@@ -1,0 +1,21 @@
+{
+    "name": "vereinperfekt/typo3-mitgliedsantrag",
+    "type": "typo3-cms-extension",
+    "description": "Mitgliedsantrag von VereinPerfekt als Inhaltselement: das Formular kommt vom Vereinsserver, die TYPO3-Website speichert nichts.",
+    "license": "EUPL-1.2",
+    "require": {
+        "typo3/cms-core": "^13.4 || ^14",
+        "typo3/cms-extbase": "^13.4 || ^14",
+        "typo3/cms-fluid": "^13.4 || ^14"
+    },
+    "autoload": {
+        "psr-4": {
+            "VereinPerfekt\\Typo3\\": "Classes/"
+        }
+    },
+    "extra": {
+        "typo3/cms": {
+            "extension-key": "vereinperfekt"
+        }
+    }
+}

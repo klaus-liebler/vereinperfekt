@@ -1,4 +1,5 @@
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -134,6 +135,7 @@ public static class Demodaten
         var cup = Turniere(db, tag, eJugend, tischtennis, jonas);
         Fundbuero(db, tag, cup, jonas, anna);
         Auswaerts(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
+        Antraege(db, tag, inklusionsteam, tischtennis);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -278,6 +280,44 @@ public static class Demodaten
     /// Fundbüro (Modul 20): drei offene Fundsachen (eine vom Hallencup, eine Wertsache), eine schon ausgegebene; eine Verlustmeldung
     /// eines Gastes, die zur Trainingsjacke passt, und eine dringende eines Mitglieds (Sportbrille) ohne Treffer.
     /// </summary>
+    /// <summary>Zwei offene Online-Anträge (über die TYPO3-Website und die eigene Seite) und die eingetragene Vereinswebsite.</summary>
+    private static void Antraege(Datenbank db, DateOnly tag, Guid inklusionsteam, Guid tischtennis)
+    {
+        var abend = new DateTimeOffset(tag.AddDays(-2).ToDateTime(new TimeOnly(19, 40)), TimeSpan.Zero);
+        db.Add(new Einbettungsseite { Adresse = "https://www.verein.example.org", Bezeichnung = "Vereinswebsite (TYPO3)", AngelegtAm = abend.AddDays(-30) });
+        var finn = new Mitgliedsantrag
+        {
+            EingegangenAm = abend, Vorname = "Finn", Nachname = "Gerdes", Geburtsdatum = new(2015, 5, 11), Geschlecht = Geschlecht.Maennlich,
+            Mail = "familie.gerdes@verein.example.org", Strasse = "Mühlenweg 4", Postleitzahl = "48268", Ort = "Greven",
+            ErziehungsberechtigtName = "Sabine Gerdes", ErziehungsberechtigtMail = "familie.gerdes@verein.example.org",
+            Unterstuetzung = "Finn braucht bei neuen Situationen etwas Vorlauf. In den ersten Wochen kommt seine Schulbegleitung mit.",
+            Probetraining = true, Quelle = "typo3", Herkunft = "https://www.verein.example.org",
+        };
+        var tobias = new Mitgliedsantrag
+        {
+            EingegangenAm = abend.AddHours(20), Vorname = "Tobias", Nachname = "Kröger", Geburtsdatum = new(1990, 2, 27), Geschlecht = Geschlecht.Maennlich,
+            Mail = "tobias.kroeger@verein.example.org", Telefon = "0171 0000000", Strasse = "Kirchstraße 9", Postleitzahl = "48268", Ort = "Greven",
+            Quelle = "direkt",
+        };
+        db.AddRange(finn, tobias);
+        db.Add(new Antragsabteilung { MitgliedsantragId = finn.Id, EinheitId = inklusionsteam });
+        db.Add(new Antragsabteilung { MitgliedsantragId = tobias.Id, EinheitId = tischtennis });
+        foreach (var (antrag, arten) in new[]
+                 {
+                     (finn, new[] { Einwilligungsart.Datenschutz, Einwilligungsart.Satzung, Einwilligungsart.Fotos, Einwilligungsart.Erziehungsberechtigte }),
+                     (tobias, new[] { Einwilligungsart.Datenschutz, Einwilligungsart.Satzung, Einwilligungsart.Veroeffentlichung }),
+                 })
+        {
+            foreach (var art in Enum.GetValues<Einwilligungsart>().Where(a => a != Einwilligungsart.Erziehungsberechtigte || antrag == finn))
+            {
+                db.Add(new Antragseinwilligung
+                {
+                    MitgliedsantragId = antrag.Id, Art = art, Erteilt = arten.Contains(art), Fassung = Antragsregeln.Fassung, Zeitpunkt = antrag.EingegangenAm,
+                });
+            }
+        }
+    }
+
     private static void Fundbuero(Datenbank db, DateOnly tag, Guid cup, Guid finder, Guid mitglied)
     {
         DateTimeOffset Am(int tage, int stunde, int minute = 0) => new(tag.AddDays(tage).ToDateTime(new TimeOnly(stunde, minute)), TimeSpan.Zero);

@@ -1,0 +1,2 @@
+# cat=basic; type=string; label=Adresse des VereinPerfekt-Servers (z. B. https://verein.example.org)
+server =

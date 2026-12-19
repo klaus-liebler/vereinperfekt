@@ -154,3 +154,11 @@ textarea { font: inherit; padding: .5rem; box-sizing: border-box; border: 1px so
 .antwort label { display: flex; flex-direction: column; gap: .25rem; flex: 1 1 12rem; }
 input.schmal { width: 5.5rem; }
 h1 small { display: block; font-size: 1rem; font-weight: normal; }
+
+/* Mitgliedsanträge und Einbettung */
+.antragsliste .unterstuetzung { background: #f3f7fb; border-left: 4px solid #1f5f99; padding: .4rem .6rem; }
+.knopfzeile { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+.knopfzeile label { display: grid; gap: .2rem; }
+textarea.code { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; white-space: pre; overflow-x: auto; box-sizing: border-box; }
+.einbettung-vorschau { width: 100%; height: 900px; border: 1px solid #ccc; border-radius: .4rem; }
+.haken-zeile { display: inline-flex; gap: .5rem; align-items: center; }

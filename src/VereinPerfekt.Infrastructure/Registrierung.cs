@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kommunikation;
@@ -31,6 +32,7 @@ public static class Registrierung
         dienste.AddSingleton<Turnierereignisse>();
         dienste.AddScoped<FundbueroDienst>();
         dienste.AddScoped<AuswaertsDienst>();
+        dienste.AddScoped<AntragDienst>();
         return dienste;
     }
 }

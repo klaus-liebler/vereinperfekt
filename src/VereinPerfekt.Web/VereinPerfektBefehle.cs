@@ -16,13 +16,16 @@ public static class VereinPerfektBefehle
             .Ansicht("Tastenkürzel und Hilfe", "hilfe", "hilfe kürzel tastatur", oeffentlich: true, nummer: 3))
         .Bereich("Mitglieder", g => g
             .Ansicht("Mitglieder", "mitglieder", "mitgliederliste personen suche stichtag abteilung", nummer: 20)
-            .Formular("Mitglied aufnehmen", "mitglieder/aufnehmen", "neues mitglied eintritt antrag aufnahme", nummer: 21))
+            .Formular("Mitglied aufnehmen", "mitglieder/aufnehmen", "neues mitglied eintritt antrag aufnahme", nummer: 21)
+            .Ansicht("Mitgliedsanträge", "mitglieder/antraege", "online antrag beitrittserklärung annehmen ablehnen", nummer: 22)
+            .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23))
         .Bereich("Konto", g => g
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))
         .Bereich("Verwaltung", g => g
             .Ansicht("Vereinsprofil", "verwaltung/vereinsprofil", "grundart begriffe stimmrecht altersgrenzen satzung", nummer: 92)
-            .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93))
+            .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93)
+            .Ansicht("Einbettung in die Website", "verwaltung/einbettung", "website typo3 wordpress iframe formular einbinden homepage", nummer: 94))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)

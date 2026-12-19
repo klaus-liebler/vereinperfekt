@@ -1,0 +1,169 @@
+@page "/mitglieder/antraege"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Antraege
+@using VereinPerfekt.Domain.Antraege
+@inject AntragDienst Dienst
+@inject TimeProvider Zeit
+
+<PageTitle>Mitgliedsanträge – VereinPerfekt</PageTitle>
+
+@* Online-Anträge bearbeiten (UC-202): annehmen legt das Mitglied an, ablehnen nur mit Grund. *@
+<h1>Mitgliedsanträge</h1>
+<p class="einleitung">
+    Anträge aus dem Online-Formular – von der eigenen Seite <a href="antrag">/antrag</a> oder eingebettet in die Vereinswebsite
+    (<a href="verwaltung/einbettung">Einbettung</a>). Annehmen legt das Mitglied mit Abteilungen, Anschrift und Telefon an.
+</p>
+
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (!freigabe.Erlaubt)
+{
+    <p class="hinweis">@freigabe.Erklaerung</p>
+}
+else
+{
+    <p>
+        <label class="haken-zeile"><input type="checkbox" @bind="alle" @bind:after="LadenAsync" /> auch entschiedene Anträge zeigen</label>
+    </p>
+    @if (antraege.Count == 0)
+    {
+        <p>@(alle ? "Noch keine Anträge eingegangen." : "Keine offenen Anträge.")</p>
+    }
+    <ul class="fundliste antragsliste">
+        @foreach (var a in antraege)
+        {
+            <li>
+                <p class="fund-kopf">
+                    <strong>@a.Name</strong> · @a.Alter Jahre · eingegangen @Vereinszeit.Lokal(a.EingegangenAm).ToString("dd.MM.yyyy HH:mm")
+                    <span class="status @(a.Stand == Antragsstand.Offen ? "offen" : a.Stand == Antragsstand.Angenommen ? "ok" : null)">@a.Stand.ToString().ToLowerInvariant()</span>
+                </p>
+                <p>@a.Anschrift · <a href="mailto:@a.Mail">@a.Mail</a>@(a.Telefon is { } t ? $" · {t}" : "")</p>
+                <p>
+                    @(a.Abteilungen.Count == 0 ? "ohne Abteilung" : string.Join(", ", a.Abteilungen))
+                    @if (a.Probetraining)
+                    {
+                        <text> · möchte erst zum Probetraining</text>
+                    }
+                </p>
+                @if (a.Erziehungsberechtigt is { } e)
+                {
+                    <p>Zustimmung erziehungsberechtigt: @e</p>
+                }
+                @if (a.Unterstuetzung is { } u)
+                {
+                    <p class="unterstuetzung"><strong>Damit alle gut mitmachen können:</strong> @u</p>
+                }
+                <p class="fussnote">
+                    Einwilligungen: @string.Join(", ", a.Einwilligungen.Select(x => $"{Anzeige.Text(x.Art)} {(x.Erteilt ? "ja" : "nein")}"))
+                    · über @Quelle(a.Quelle)@(a.Herkunft is { } h ? $" ({h})" : "")
+                </p>
+                @foreach (var d in a.MoeglicheDubletten)
+                {
+                    <p class="hinweis">Gibt es schon? <a href="personen/@d.PersonId">@d.Name</a> hat denselben Nachnamen und dasselbe Geburtsdatum.
+                        Bitte prüfen, bevor Sie annehmen.</p>
+                }
+                @if (a.Stand == Antragsstand.Offen)
+                {
+                    @if (ablehnen == a.Id)
+                    {
+                        <form class="formular" @onsubmit="() => AblehnenAsync(a.Id)" @onsubmit:preventDefault>
+                            <label>Grund (z. B. „doppelt eingereicht“, „Testantrag“) <input @bind="grund" maxlength="300" /></label>
+                            <div>
+                                <button type="submit" class="knopf">Ablehnen</button>
+                                <button type="button" class="leise" @onclick="() => ablehnen = null">abbrechen</button>
+                            </div>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="knopfzeile">
+                            <label>Eintritt <input type="date" @bind="eintritt" /></label>
+                            <BegruendeterButton Freigabe="freigabe" Beschaeftigt="beschaeftigt" OnClick="() => AnnehmenAsync(a.Id)">Annehmen</BegruendeterButton>
+                            <button type="button" class="leise" @onclick="() => { ablehnen = a.Id; grund = string.Empty; }">ablehnen …</button>
+                        </div>
+                    }
+                }
+                else if (a.Stand == Antragsstand.Angenommen && a.PersonId is { } p)
+                {
+                    <p><a href="personen/@p">zur Akte</a></p>
+                }
+                else if (a.Grund is { } g)
+                {
+                    <p class="fussnote">abgelehnt: @g</p>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private IReadOnlyList<AntragZeile> antraege = [];
+    private Freigabe freigabe = Freigabe.Ja;
+    private bool alle;
+    private bool beschaeftigt;
+    private Guid? ablehnen;
+    private string grund = string.Empty;
+    private DateOnly eintritt;
+    private string? fehler;
+    private NaechsteSchritte? schritte;
+
+    protected override async Task OnInitializedAsync()
+    {
+        eintritt = Vereinszeit.Heute(Zeit);
+        freigabe = await Dienst.DarfBearbeitenAsync();
+        await LadenAsync();
+    }
+
+    private async Task LadenAsync()
+    {
+        if (freigabe.Erlaubt)
+        {
+            antraege = await Dienst.ListeAsync(!alle);
+        }
+    }
+
+    private static string Quelle(string q) => q switch
+    {
+        "direkt" => "die eigene Seite",
+        "iframe" => "den Rahmen auf der Website",
+        "komponente" => "die Website",
+        "typo3" => "die TYPO3-Website",
+        "wordpress" => "die WordPress-Website",
+        _ => q,
+    };
+
+    private Task AnnehmenAsync(Guid id) => AusfuehrenAsync(async () => (await Dienst.AnnehmenAsync(id, eintritt)).Folgeschritte);
+
+    private Task AblehnenAsync(Guid id) => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.AblehnenAsync(id, grund);
+        ablehnen = null;
+        return r;
+    });
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        fehler = null;
+        beschaeftigt = true;
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+            schritte = null;
+        }
+        finally
+        {
+            beschaeftigt = false;
+        }
+
+        await LadenAsync();
+    }
+}

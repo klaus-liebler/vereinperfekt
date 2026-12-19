@@ -93,6 +93,21 @@ Vereinsprofil eingetragenen Websites, Rate-Limits, Bot-Schutz ohne Drittanbieter
 Einwilligungen mit Version und Zeitpunkt. Alle Komponenten erfüllen WCAG 2.2 AA (Q-21) auch im iframe; Kasse und Zahlung können
 auf eine Seite von VereinPerfekt wechseln. Der Verwaltungsbereich erzeugt die Code-Schnipsel zum Kopieren und zeigt eine Vorschau.
 
+Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
+
+- `GET /api/v1/oeffentlich/antrag` liefert Abteilungen (mit Schlüssel wie `fussball-e-jugend`), Fassung der Einwilligungen und eine
+  signierte Rechenaufgabe (Data Protection, 30 Minuten gültig); `POST /api/v1/oeffentlich/mitgliedsantrag` prüft Aufgabe (16 Nullbits,
+  mindestens drei Sekunden nach dem Laden, jede nur einmal; nach einem fachlichen Fehler wieder frei), Honigtopf-Feld und dann
+  `AntragDienst.EinreichenAsync`. Antworten: `{ ok, text, code }`, fachliche Fehler mit 422.
+- Webschutz aus webkern ist eingeschaltet (`AddWebschutz`/`UseSicherheitsheader`: CSP, `X-Frame-Options`, Rate-Limit je IP für
+  `/api/v1/oeffentlich` und `/fundbuero/verlust`). `UseAntragsFreigabe` prüft den Origin gegen `Einbettungsseite`; nur dann CORS-Header,
+  sonst 403. `/einbetten/mitgliedsantrag` darf nur in eingetragenen Websites im Rahmen stehen (`frame-ancestors`).
+- `wwwroot/einbetten/verein.js`: Web-Komponente mit Shadow DOM und konstruiertem Stylesheet (fällt nicht unter `style-src`),
+  übernimmt die Schrift der Seite, Attribute `abteilung`, `farbe`, `quelle`, `server`, `ohne-titel`; `rahmen.js`/`iframe-hoehe.js`
+  melden bzw. setzen die iframe-Höhe. Dieselbe Komponente steckt in `/antrag` und `/antrag/{abteilung}`.
+- TYPO3-Extension in `einbettung/typo3/vereinperfekt` (TYPO3 13.4/14, Inhaltselement mit FlexForm für Abteilung, Farbe, Server);
+  in TYPO3 14.3 geprüft.
+
 ## Vereinsprofil
 
 Umgesetzt in I1: `Profilvorlage` je Grundart (Sport, Musik, Theater, Partei) im Code mit Begriffen und Vorschlägen,

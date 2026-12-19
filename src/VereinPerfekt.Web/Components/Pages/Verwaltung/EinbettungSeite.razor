@@ -1,0 +1,184 @@
+@page "/verwaltung/einbettung"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Antraege
+@using VereinPerfekt.Domain.Antraege
+@inject AntragDienst Dienst
+@inject IConfiguration Konfiguration
+
+<PageTitle>Einbettung in die Website – VereinPerfekt</PageTitle>
+
+@* Einbettung des Mitgliedsantrags (FA-211): Websites eintragen (CORS, Rahmen), Code für TYPO3, Web-Komponente, iframe und Link. *@
+<h1>Einbettung in die Website</h1>
+<p class="einleitung">
+    Den Mitgliedsantrag auf der Vereinswebsite zeigen. Die Eingaben gehen direkt an VereinPerfekt; die Website speichert nichts.
+    Senden dürfen nur Websites, die hier eingetragen sind.
+</p>
+
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (!freigabe.Erlaubt)
+{
+    <p class="hinweis">@freigabe.Erklaerung</p>
+}
+else
+{
+    <div class="spalten erfassung">
+        <div>
+            <section aria-labelledby="websites">
+                <h2 id="websites">Eingetragene Websites</h2>
+                @if (seiten.Count == 0)
+                {
+                    <p>Noch keine. Ohne Eintrag funktioniert nur der direkte Link.</p>
+                }
+                <ul class="fundliste">
+                    @foreach (var s in seiten)
+                    {
+                        <li>
+                            <strong>@s.Adresse</strong>@(s.Bezeichnung is { } b ? $" – {b}" : "")
+                            <button type="button" class="leise" @onclick="() => EntfernenAsync(s.Id)" aria-label="@($"{s.Adresse} entfernen")">entfernen</button>
+                        </li>
+                    }
+                </ul>
+                <form class="formular" @onsubmit="EintragenAsync" @onsubmit:preventDefault>
+                    <label>Adresse der Website <input @bind="adresse" placeholder="https://www.verein.example.org" maxlength="200" inputmode="url" /></label>
+                    <label>Bezeichnung (optional) <input @bind="bezeichnung" placeholder="z. B. Hauptseite (TYPO3)" maxlength="120" /></label>
+                    <button type="submit" class="knopf">Website eintragen</button>
+                </form>
+            </section>
+
+            <section aria-labelledby="vorschau">
+                <h2 id="vorschau">Vorschau</h2>
+                <p class="fussnote">So sieht das Formular aus (Abschicken legt hier einen echten Antrag an).</p>
+                <iframe data-vereinperfekt src="@IframeAdresse" title="Vorschau Mitgliedsantrag" class="einbettung-vorschau"></iframe>
+            </section>
+        </div>
+
+        <div>
+            <section aria-labelledby="code">
+                <h2 id="code">Code für die Website</h2>
+                <div class="formular">
+                    <label>
+                        Vorauswahl Abteilung (optional)
+                        <select @bind="abteilung">
+                            <option value="">keine</option>
+                            @foreach (var a in abteilungen)
+                            {
+                                <option value="@a.Schluessel">@(a.Bereich is { } b ? $"{b}: {a.Name}" : a.Name)</option>
+                            }
+                        </select>
+                    </label>
+                    <label>Akzentfarbe (optional) <input type="color" @bind="farbe" /></label>
+                </div>
+
+                <h3>TYPO3 (empfohlen)</h3>
+                <p>Extension <code>vereinperfekt</code> installieren (liegt im Repository unter <code>einbettung/typo3</code>), in den Einstellungen
+                    der Extension die Adresse <code>@Server</code> eintragen, dann auf der Seite das Inhaltselement „Mitgliedsantrag“ einfügen.
+                    Abteilung und Farbe stellt die Redaktion im Inhaltselement ein.</p>
+
+                <h3>Andere Websites: Web-Komponente</h3>
+                <p class="fussnote">Passt sich der Schrift der Website an; Farbe auch über die CSS-Variable <code>--vp-farbe</code>.</p>
+                <textarea readonly class="code" rows="4" id="code-komponente" aria-label="Code Komponente">@Komponente</textarea>
+                <button type="button" class="leise" @onclick='() => KopierenAsync(Komponente, "code-komponente")'>kopieren</button>
+
+                <h3>Baukästen ohne Skripte: Rahmen (iframe)</h3>
+                <textarea readonly class="code" rows="4" id="code-iframe" aria-label="Code Iframe">@Iframe</textarea>
+                <button type="button" class="leise" @onclick='() => KopierenAsync(Iframe, "code-iframe")'>kopieren</button>
+
+                <h3>Nur ein Link</h3>
+                <textarea readonly class="code" rows="1" id="code-link" aria-label="Code Link">@Link</textarea>
+                <button type="button" class="leise" @onclick='() => KopierenAsync(Link, "code-link")'>kopieren</button>
+                @if (kopiert is not null)
+                {
+                    <p role="status" class="fussnote">@kopiert</p>
+                }
+            </section>
+        </div>
+    </div>
+}
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private Freigabe freigabe = Freigabe.Ja;
+    private IReadOnlyList<Einbettungsseite> seiten = [];
+    private IReadOnlyList<AbteilungWahl> abteilungen = [];
+    private string adresse = "";
+    private string? bezeichnung;
+    private string abteilung = "";
+    private string farbe = "#1f5f99";
+    private string? fehler;
+    private string? kopiert;
+    private NaechsteSchritte? schritte;
+
+    private string Server => (Konfiguration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/").TrimEnd('/');
+
+    private string Attribute => (abteilung.Length > 0 ? $" abteilung=\"{abteilung}\"" : "") + (farbe != "#1f5f99" ? $" farbe=\"{farbe}\"" : "");
+
+    private string Komponente => $"<script src=\"{Server}/einbetten/verein.js\" defer></script>\n<verein-mitgliedsantrag{Attribute}></verein-mitgliedsantrag>";
+
+    private string IframeAdresse => $"einbetten/mitgliedsantrag?abteilung={Uri.EscapeDataString(abteilung)}&farbe={Uri.EscapeDataString(farbe)}";
+
+    private string Iframe => $"<iframe data-vereinperfekt src=\"{Server}/{IframeAdresse}\" title=\"Mitgliedsantrag\" style=\"width:100%;height:1600px;border:0\"></iframe>\n" +
+                             $"<script src=\"{Server}/einbetten/iframe-hoehe.js\" defer></script>";
+
+    private string Link => abteilung.Length > 0 ? $"{Server}/antrag/{abteilung}" : $"{Server}/antrag";
+
+    protected override async Task OnInitializedAsync()
+    {
+        freigabe = await Dienst.DarfBearbeitenAsync();
+        abteilungen = (await Dienst.FormularAsync()).Abteilungen;
+        await LadenAsync();
+    }
+
+    private async Task LadenAsync()
+    {
+        if (freigabe.Erlaubt)
+        {
+            seiten = await Dienst.SeitenAsync();
+        }
+    }
+
+    private Task EintragenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.SeiteEintragenAsync(adresse, bezeichnung);
+        adresse = "";
+        bezeichnung = null;
+        return r;
+    });
+
+    private Task EntfernenAsync(Guid id) => AusfuehrenAsync(() => Dienst.SeiteEntfernenAsync(id));
+
+    private async Task KopierenAsync(string text, string feld)
+    {
+        try
+        {
+            var ok = await JS.InvokeAsync<bool>("vereinperfekt.kopieren", text, feld);
+            kopiert = ok ? "In die Zwischenablage kopiert." : "Text ist markiert – bitte mit Strg+C kopieren.";
+        }
+        catch (JSException)
+        {
+            kopiert = "Bitte den Text markieren und mit Strg+C kopieren.";
+        }
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        fehler = null;
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+            schritte = null;
+        }
+
+        await LadenAsync();
+    }
+}

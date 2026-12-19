@@ -8,6 +8,7 @@ using VereinPerfekt.Infrastructure.Startdaten;
 using VereinPerfekt.Web;
 using VereinPerfekt.Web.Sicherheit;
 using VereinPerfekt.Web.Components;
+using VereinPerfekt.Web.Oeffentlich;
 
 using Webkern.Oberflaeche;
 using Webkern.Sicherheit;
@@ -34,6 +35,17 @@ builder.Services.AddAnmeldung<PostgresDatenbank, VereinPerfektBruecke>(builder.C
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.AddWebkernSprachen(builder.Services, builder.Configuration, typeof(App).Assembly);
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
+// Webschutz aus webkern: Sicherheitsheader, CSP, Rate-Limit für öffentliche Pfade; eingebetteter Mitgliedsantrag nur für eingetragene Websites.
+builder.Services.AddWebschutz(builder.Configuration, o =>
+{
+    o.OeffentlichePfade.Add(VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Pfad);
+    o.OeffentlichePfade.Add("/fundbuero/verlust");
+    o.OhneCache.Add("/mitglieder");
+    o.OhneCache.Add("/personen");
+    o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;
+});
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<VereinPerfekt.Web.Oeffentlich.Rechenaufgaben>();
 builder.Services.AddDataProtection().SetApplicationName("VereinPerfekt").PersistKeysToFileSystem(new DirectoryInfo(schluesselOrdner));
 
 
@@ -56,7 +68,10 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseSicherheitsheader();
 app.UseStatusCodePagesWithReExecute("/nicht-gefunden");
+app.UseRateLimiter();
+app.UseAntragsFreigabe();
 app.UseAnmeldung();
 app.UseAuthentication();
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.UseWebkernSprachen(app);
@@ -64,6 +79,8 @@ app.UseAuthorization();
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapAnmeldung();
+app.MapAntragsSchnittstelle();
+app.MapEinbettungsSeiten();
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode().AddAdditionalAssemblies(AnmeldeOberflaeche.Seiten);
 

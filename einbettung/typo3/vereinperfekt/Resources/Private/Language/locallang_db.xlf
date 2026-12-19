@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+    <file source-language="en" target-language="de" datatype="plaintext" original="EXT:vereinperfekt/Resources/Private/Language/locallang_db.xlf">
+        <body>
+            <trans-unit id="plugin.titel"><source>Membership application (VereinPerfekt)</source><target>Mitgliedsantrag (VereinPerfekt)</target></trans-unit>
+            <trans-unit id="plugin.beschreibung"><source>Online membership form; data goes straight to VereinPerfekt.</source><target>Online-Mitgliedsantrag; die Daten gehen direkt an VereinPerfekt.</target></trans-unit>
+            <trans-unit id="flexform.blatt"><source>Form</source><target>Formular</target></trans-unit>
+            <trans-unit id="flexform.abteilung"><source>Preselected department</source><target>Vorgewählte Abteilung</target></trans-unit>
+            <trans-unit id="flexform.abteilung.hilfe"><source>Key as shown in VereinPerfekt under "Embedding", e.g. fussball; several separated by commas.</source><target>Schlüssel wie in VereinPerfekt unter „Einbettung“ angezeigt, z. B. fussball; mehrere mit Komma.</target></trans-unit>
+            <trans-unit id="flexform.farbe"><source>Accent colour</source><target>Akzentfarbe</target></trans-unit>
+            <trans-unit id="flexform.server"><source>Server (optional)</source><target>Server (optional)</target></trans-unit>
+            <trans-unit id="flexform.server.hilfe"><source>Only if different from the extension settings.</source><target>Nur, wenn abweichend von den Einstellungen der Extension.</target></trans-unit>
+        </body>
+    </file>
+</xliff>

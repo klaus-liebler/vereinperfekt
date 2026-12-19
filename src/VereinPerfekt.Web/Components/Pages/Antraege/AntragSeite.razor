@@ -1,0 +1,12 @@
+@page "/antrag"
+@page "/antrag/{Abteilung}"
+@attribute [AllowAnonymous]
+
+<PageTitle>Mitglied werden – VereinPerfekt</PageTitle>
+
+@* Mitgliedsantrag auf der eigenen Seite (UC-201): dieselbe Web-Komponente wie auf Vereinswebsites (FA-211), damit es nur ein Formular gibt. *@
+<verein-mitgliedsantrag quelle="direkt" abteilung="@Abteilung"></verein-mitgliedsantrag>
+
+@code {
+    [Parameter] public string? Abteilung { get; set; }
+}

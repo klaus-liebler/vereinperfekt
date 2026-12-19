@@ -1,0 +1,17 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:if condition="{server}">
+    <f:then>
+        <script src="{server}/einbetten/verein.js" defer></script>
+        <f:if condition="{ohneTitel}">
+            <f:then><verein-mitgliedsantrag quelle="typo3" abteilung="{abteilung}" farbe="{farbe}" ohne-titel></verein-mitgliedsantrag></f:then>
+            <f:else><verein-mitgliedsantrag quelle="typo3" abteilung="{abteilung}" farbe="{farbe}"></verein-mitgliedsantrag></f:else>
+        </f:if>
+        <noscript>
+            <p><f:translate key="LLL:EXT:vereinperfekt/Resources/Private/Language/locallang.xlf:ohneSkript" /> <a href="{server}/antrag">{server}/antrag</a></p>
+        </noscript>
+    </f:then>
+    <f:else>
+        <p><f:translate key="LLL:EXT:vereinperfekt/Resources/Private/Language/locallang.xlf:keinServer" /></p>
+    </f:else>
+</f:if>
+</html>

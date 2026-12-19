@@ -1,0 +1,38 @@
+<T3DataStructure>
+    <sheets>
+        <sDEF>
+            <ROOT>
+                <sheetTitle>LLL:EXT:vereinperfekt/Resources/Private/Language/locallang_db.xlf:flexform.blatt</sheetTitle>
+                <type>array</type>
+                <el>
+                    <settings.abteilung>
+                        <label>LLL:EXT:vereinperfekt/Resources/Private/Language/locallang_db.xlf:flexform.abteilung</label>
+                        <description>LLL:EXT:vereinperfekt/Resources/Private/Language/locallang_db.xlf:flexform.abteilung.hilfe</description>
+                        <config>
+                            <type>input</type>
+                            <size>30</size>
+                            <max>200</max>
+                            <eval>trim</eval>
+                        </config>
+                    </settings.abteilung>
+                    <settings.farbe>
+                        <label>LLL:EXT:vereinperfekt/Resources/Private/Language/locallang_db.xlf:flexform.farbe</label>
+                        <config>
+                            <type>color</type>
+                        </config>
+                    </settings.farbe>
+                    <settings.server>
+                        <label>LLL:EXT:vereinperfekt/Resources/Private/Language/locallang_db.xlf:flexform.server</label>
+                        <description>LLL:EXT:vereinperfekt/Resources/Private/Language/locallang_db.xlf:flexform.server.hilfe</description>
+                        <config>
+                            <type>link</type>
+                            <allowedTypes>
+                                <numIndex index="0">url</numIndex>
+                            </allowedTypes>
+                        </config>
+                    </settings.server>
+                </el>
+            </ROOT>
+        </sDEF>
+    </sheets>
+</T3DataStructure>

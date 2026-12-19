@@ -23,8 +23,13 @@ public class PostausgangUndProfilTests(Testdatenbank t)
     {
         public string Name => "Test";
 
-        public Task<(bool Erfolgreich, string? Bemerkung)> ZustellenAsync(Postausgangseintrag eintrag, CancellationToken abbruch = default) =>
-            Task.FromResult<(bool, string?)>((gelingt, gelingt ? null : "abgelehnt"));
+        public List<string> Adressen { get; } = [];
+
+        public Task<(bool Erfolgreich, string? Bemerkung)> ZustellenAsync(Postausgangseintrag eintrag, CancellationToken abbruch = default)
+        {
+            Adressen.Add(eintrag.Adresse);
+            return Task.FromResult<(bool, string?)>((gelingt, gelingt ? null : "abgelehnt"));
+        }
     }
 
     [Fact]
@@ -46,8 +51,13 @@ public class PostausgangUndProfilTests(Testdatenbank t)
             eintrag.Betreff.ShouldBe("Willkommen beim SC26 Greven");
             eintrag.Anlass.ShouldBe("Begrüßung");
             var p = new Postausgang(db, new FesteAusfuehrung(null, Kanal.Automatik), Zeit);
-            (await p.VersendenAsync(new Zustellung(true), A)).ShouldBeGreaterThanOrEqualTo(1);
-            (await p.VersendenAsync(new Zustellung(true), A)).ShouldBe(0);   // nichts doppelt
+            var erste = new Zustellung(true);
+            var zweite = new Zustellung(true);
+            await p.VersendenAsync(erste, A);
+            await p.VersendenAsync(zweite, A);
+            // nichts doppelt (andere Tests stellen parallel eigene Post ein, deshalb nur Gretas Adresse zählen)
+            erste.Adressen.Count(a => a == "greta.postler@verein.example.org").ShouldBe(1);
+            zweite.Adressen.ShouldNotContain("greta.postler@verein.example.org");
         }
 
         await using (var db = t.Neu())

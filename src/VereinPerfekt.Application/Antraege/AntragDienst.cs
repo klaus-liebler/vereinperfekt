@@ -1,0 +1,303 @@
+using System.Net.Mail;
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Domain.Antraege;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Verein;
+
+namespace VereinPerfekt.Application.Antraege;
+
+/// <summary>Wählbare Abteilung bzw. Mannschaft im Antrag; <see cref="Schluessel"/> für die Vorauswahl per Attribut (<c>abteilung="fussball"</c>).</summary>
+public sealed record AbteilungWahl(Guid Id, string Name, string Schluessel, string? Bereich);
+
+/// <summary>Was das öffentliche Formular braucht (auch für die Web-Komponente als JSON).</summary>
+public sealed record Antragsformular(string Verein, IReadOnlyList<AbteilungWahl> Abteilungen, string Fassung, int Volljaehrig);
+
+public sealed record AntragEntwurf(
+    string Vorname,
+    string Nachname,
+    DateOnly Geburtsdatum,
+    Geschlecht Geschlecht,
+    string Mail,
+    string? Telefon,
+    string Strasse,
+    string Postleitzahl,
+    string Ort,
+    IReadOnlyList<string> Abteilungen,
+    bool Datenschutz,
+    bool Satzung,
+    bool Fotos = false,
+    bool Veroeffentlichung = false,
+    string? ErziehungsberechtigtName = null,
+    string? ErziehungsberechtigtMail = null,
+    bool ErziehungsberechtigteZustimmung = false,
+    string? Unterstuetzung = null,
+    bool Probetraining = false);
+
+public enum Antragsstand
+{
+    Offen,
+    Angenommen,
+    Abgelehnt,
+}
+
+public sealed record AntragZeile(Guid Id, DateTimeOffset EingegangenAm, string Name, DateOnly Geburtsdatum, int Alter, string Mail, string? Telefon,
+    string Anschrift, IReadOnlyList<string> Abteilungen, IReadOnlyList<(Einwilligungsart Art, bool Erteilt)> Einwilligungen, string? Erziehungsberechtigt,
+    string? Unterstuetzung, bool Probetraining, string Quelle, string? Herkunft, Antragsstand Stand, string? Grund, Guid? PersonId,
+    IReadOnlyList<(Guid PersonId, string Name)> MoeglicheDubletten);
+
+/// <summary>
+/// Online-Mitgliedsantrag (UC-201, UC-202, FA-204, FA-211): öffentliches Einreichen ohne Konto – von der eigenen Seite, aus der Web-Komponente,
+/// dem iframe oder einem Plugin – und Bearbeitung durch die Geschäftsführung. Annehmen legt über <see cref="MitgliederDienst"/> das Mitglied an.
+/// </summary>
+public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
+{
+    public const int Volljaehrig = 18;
+
+    private DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    // ---------- öffentlich ----------
+
+    public async Task<Antragsformular> FormularAsync(CancellationToken abbruch = default)
+    {
+        var einheiten = await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().ToListAsync(abbruch);
+        var namen = einheiten.ToDictionary(e => e.EinheitId, e => e.Name);
+        var verein = einheiten.FirstOrDefault(e => e.Art == Einheitsart.Verein)?.Name ?? "Verein";
+        var wahl = einheiten.Where(e => e.Art is Einheitsart.Abteilung or Einheitsart.Gruppe)
+            .OrderBy(e => e.Art == Einheitsart.Gruppe ? namen.GetValueOrDefault(e.UebergeordneteEinheitId ?? Guid.Empty, e.Name) : e.Name, StringComparer.CurrentCulture)
+            .ThenBy(e => e.Art).ThenBy(e => e.Name, StringComparer.CurrentCulture)
+            .Select(e => new AbteilungWahl(e.EinheitId, e.Name, Schluessel(e.Name),
+                e.Art == Einheitsart.Gruppe && e.UebergeordneteEinheitId is { } u ? namen.GetValueOrDefault(u) : null))
+            .ToList();
+        return new Antragsformular(verein, wahl, Antragsregeln.Fassung, Volljaehrig);
+    }
+
+    /// <summary>„Fußball E-Jugend“ → „fussball-e-jugend“ (für Attribute und Links).</summary>
+    public static string Schluessel(string name) => Suchtext.Normalisieren(name).Replace(' ', '-');
+
+    /// <summary>Antrag einreichen (ohne Anmeldung). Prüft alles im Dienst; die Oberfläche bzw. API zeigt nur das Ergebnis.</summary>
+    public async Task<Ergebnis<Guid>> EinreichenAsync(AntragEntwurf e, string quelle, string? herkunft, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        var jetzt = zeit.GetUtcNow();
+        Pflicht(e.Vorname, "VORNAME", "Bitte den Vornamen angeben.");
+        Pflicht(e.Nachname, "NACHNAME", "Bitte den Nachnamen angeben.");
+        Pflicht(e.Strasse, "ANSCHRIFT", "Bitte Straße und Hausnummer angeben.");
+        Pflicht(e.Ort, "ANSCHRIFT", "Bitte den Ort angeben.");
+        if (string.IsNullOrWhiteSpace(e.Postleitzahl) || e.Postleitzahl.Trim().Length is < 4 or > 10)
+        {
+            throw new FachlicherFehler("PLZ", "Bitte eine gültige Postleitzahl angeben.");
+        }
+
+        if (e.Geburtsdatum > Heute || e.Geburtsdatum < Heute.AddYears(-120))
+        {
+            throw new FachlicherFehler("GEBURTSDATUM", "Bitte das Geburtsdatum prüfen.");
+        }
+
+        if (!GueltigeMail(e.Mail))
+        {
+            throw new FachlicherFehler("MAIL", "Bitte eine gültige E-Mail-Adresse angeben; dorthin schicken wir die Bestätigung.");
+        }
+
+        if (!e.Datenschutz || !e.Satzung)
+        {
+            throw new FachlicherFehler("EINWILLIGUNG", "Bitte den Datenschutzhinweis lesen und die Satzung anerkennen – ohne geht es leider nicht.");
+        }
+
+        var minderjaehrig = Lebensalter.Alter(e.Geburtsdatum, Heute) < Volljaehrig;
+        if (minderjaehrig && (string.IsNullOrWhiteSpace(e.ErziehungsberechtigtName) || !GueltigeMail(e.ErziehungsberechtigtMail) || !e.ErziehungsberechtigteZustimmung))
+        {
+            throw new FachlicherFehler("ERZIEHUNGSBERECHTIGTE",
+                "Unter 18 Jahren stimmt eine erziehungsberechtigte Person zu: bitte Name, E-Mail-Adresse und Zustimmung angeben.");
+        }
+
+        var formular = await FormularAsync(abbruch);
+        var gewaehlt = new List<Guid>();
+        foreach (var a in e.Abteilungen.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct())
+        {
+            var treffer = formular.Abteilungen.FirstOrDefault(x => x.Id.ToString() == a.Trim() || x.Schluessel == a.Trim().ToLowerInvariant())
+                          ?? throw new FachlicherFehler("ABTEILUNG", $"Die Abteilung „{a}“ gibt es nicht (mehr).");
+            gewaehlt.Add(treffer.Id);
+        }
+
+        if (gewaehlt.Count > 10)
+        {
+            throw new FachlicherFehler("ABTEILUNG", "Bitte höchstens zehn Abteilungen wählen.");
+        }
+
+        var antrag = new Mitgliedsantrag
+        {
+            EingegangenAm = jetzt, Vorname = e.Vorname.Trim(), Nachname = e.Nachname.Trim(), Geburtsdatum = e.Geburtsdatum, Geschlecht = e.Geschlecht,
+            Mail = e.Mail.Trim(), Telefon = Leer(e.Telefon), Strasse = e.Strasse.Trim(), Postleitzahl = e.Postleitzahl.Trim(), Ort = e.Ort.Trim(),
+            ErziehungsberechtigtName = minderjaehrig ? e.ErziehungsberechtigtName!.Trim() : null,
+            ErziehungsberechtigtMail = minderjaehrig ? e.ErziehungsberechtigtMail!.Trim() : null,
+            Unterstuetzung = Leer(e.Unterstuetzung), Probetraining = e.Probetraining,
+            Quelle = string.IsNullOrWhiteSpace(quelle) ? "direkt" : quelle.Trim().ToLowerInvariant()[..Math.Min(30, quelle.Trim().Length)],
+            Herkunft = Antragsregeln.Origin(herkunft),
+        };
+        db.Add(antrag);
+        db.AddRange(gewaehlt.Select(g => new Antragsabteilung { MitgliedsantragId = antrag.Id, EinheitId = g }));
+        foreach (var (art, erteilt) in new[]
+                 {
+                     (Einwilligungsart.Datenschutz, e.Datenschutz), (Einwilligungsart.Satzung, e.Satzung), (Einwilligungsart.Fotos, e.Fotos),
+                     (Einwilligungsart.Veroeffentlichung, e.Veroeffentlichung),
+                 }.Concat(minderjaehrig ? [(Einwilligungsart.Erziehungsberechtigte, e.ErziehungsberechtigteZustimmung)] : []))
+        {
+            db.Add(new Antragseinwilligung { MitgliedsantragId = antrag.Id, Art = art, Erteilt = erteilt, Fassung = Antragsregeln.Fassung, Zeitpunkt = jetzt });
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        return new(antrag.Id, NaechsteSchritte.Mit(
+            $"Danke, {antrag.Vorname}! Ihr Antrag ist angekommen. Die Geschäftsführung des {formular.Verein} meldet sich per E-Mail." +
+            (e.Probetraining ? " Zuerst geht es zum Probetraining." : "")));
+    }
+
+    // ---------- Geschäftsführung ----------
+
+    public Task<Freigabe> DarfBearbeitenAsync(CancellationToken abbruch = default) => mitglieder.DarfVerwaltenAsync(abbruch);
+
+    public async Task<IReadOnlyList<AntragZeile>> ListeAsync(bool nurOffene = true, CancellationToken abbruch = default)
+    {
+        (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
+        var antraege = await db.Q<Mitgliedsantrag>().AsNoTracking().OrderByDescending(a => a.EingegangenAm).ToListAsync(abbruch);
+        var ids = antraege.Select(a => a.Id).ToList();
+        var entscheidungen = await db.Q<Antragsentscheidung>().AsNoTracking().Where(x => ids.Contains(x.MitgliedsantragId)).ToDictionaryAsync(x => x.MitgliedsantragId, abbruch);
+        if (nurOffene)
+        {
+            antraege = antraege.Where(a => !entscheidungen.ContainsKey(a.Id)).ToList();
+        }
+
+        var abteilungen = await db.Q<Antragsabteilung>().AsNoTracking().Where(x => ids.Contains(x.MitgliedsantragId)).ToListAsync(abbruch);
+        var einwilligungen = await db.Q<Antragseinwilligung>().AsNoTracking().Where(x => ids.Contains(x.MitgliedsantragId)).ToListAsync(abbruch);
+        var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(x => x.EinheitId, x => x.Name, abbruch);
+
+        // Mögliche Dubletten: gleicher Nachname und gleiches Geburtsdatum (UC-207 hilft beim Zusammenführen)
+        var geburtstage = antraege.Select(a => a.Geburtsdatum).Distinct().ToList();
+        var kerne = await db.Gueltig<Personenkern>(Heute).Where(k => geburtstage.Contains(k.Geburtsdatum)).ToListAsync(abbruch);
+        var kernIds = kerne.Select(k => k.PersonId).ToList();
+        var personennamen = await db.Gueltig<Personenname>(Heute).Where(n => kernIds.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
+
+        return antraege.Select(a =>
+        {
+            entscheidungen.TryGetValue(a.Id, out var ent);
+            var dubletten = kerne.Where(k => k.Geburtsdatum == a.Geburtsdatum && personennamen.TryGetValue(k.PersonId, out var n)
+                                             && Suchtext.Normalisieren(n.Nachname) == Suchtext.Normalisieren(a.Nachname) && k.PersonId != ent?.PersonId)
+                .Select(k => (k.PersonId, personennamen[k.PersonId].Anzeigename)).ToList();
+            return new AntragZeile(a.Id, a.EingegangenAm, $"{a.Vorname} {a.Nachname}", a.Geburtsdatum, Lebensalter.Alter(a.Geburtsdatum, Heute), a.Mail, a.Telefon,
+                $"{a.Strasse}, {a.Postleitzahl} {a.Ort}",
+                abteilungen.Where(x => x.MitgliedsantragId == a.Id).Select(x => namen.GetValueOrDefault(x.EinheitId, "?")).ToList(),
+                einwilligungen.Where(x => x.MitgliedsantragId == a.Id).OrderBy(x => x.Art).Select(x => (x.Art, x.Erteilt)).ToList(),
+                a.ErziehungsberechtigtName is null ? null : $"{a.ErziehungsberechtigtName} ({a.ErziehungsberechtigtMail})",
+                a.Unterstuetzung, a.Probetraining, a.Quelle, a.Herkunft,
+                ent is null ? Antragsstand.Offen : ent.Angenommen ? Antragsstand.Angenommen : Antragsstand.Abgelehnt, ent?.Grund, ent?.PersonId, dubletten);
+        }).ToList();
+    }
+
+    /// <summary>Annehmen (UC-202): legt das Mitglied mit Abteilungen, Haushalt mit Anschrift und Telefon an; Begrüßung über den Postausgang.</summary>
+    public async Task<Ergebnis<Guid>> AnnehmenAsync(Guid antragId, DateOnly? eintritt = null, CancellationToken abbruch = default)
+    {
+        (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
+        var a = await OffenerAntragAsync(antragId, abbruch);
+        var abteilungen = await db.Q<Antragsabteilung>().Where(x => x.MitgliedsantragId == antragId).Select(x => x.EinheitId).ToListAsync(abbruch);
+        var tag = eintritt ?? Heute;
+        // Mitglied, Haushalt und Entscheidung gehören zusammen: entweder alles oder nichts.
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        var (personId, schritte) = await mitglieder.AufnehmenAsync(
+            new Aufnahme(a.Vorname, a.Nachname, a.Geburtsdatum, a.Geschlecht, tag, Mitgliedsstatus.Aktiv, abteilungen, a.Mail), abbruch);
+
+        var vorgang = Vorgang.Neu("Antrag angenommen", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
+        db.Add(vorgang);
+        var haushalt = new Haushalt { Bezeichnung = $"Haushalt {a.Nachname}" };
+        db.Add(haushalt);
+        db.Add(Zeitachse.Erfassen(new Anschrift { HaushaltId = haushalt.Id, Strasse = a.Strasse, Postleitzahl = a.Postleitzahl, Ort = a.Ort }, tag, null, vorgang));
+        db.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = haushalt.Id, PersonId = personId }, tag, null, vorgang));
+        if (a.Telefon is { } tel)
+        {
+            db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = personId, Art = Kontaktart.TelefonMobil, Wert = tel, Reihenfolge = 1 }, tag, null, vorgang));
+        }
+
+        db.Add(new Antragsentscheidung { MitgliedsantragId = antragId, Angenommen = true, PersonId = personId, Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = ausfuehrung.PersonId });
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        var folge = schritte.Schritte.ToList();
+        if (a.ErziehungsberechtigtName is not null)
+        {
+            folge.Insert(1, new Folgeschritt($"Erziehungsberechtigte ({a.ErziehungsberechtigtName}) in der Akte verknüpfen", $"/personen/{personId}"));
+        }
+
+        return new(personId, new NaechsteSchritte(schritte.Meldung, folge));
+    }
+
+    public async Task<NaechsteSchritte> AblehnenAsync(Guid antragId, string grund, CancellationToken abbruch = default)
+    {
+        (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
+        Pflicht(grund, "GRUND_FEHLT", "Bitte einen Grund angeben (z. B. „doppelt eingereicht“, „Testantrag“).");
+        await OffenerAntragAsync(antragId, abbruch);
+        db.Add(new Antragsentscheidung { MitgliedsantragId = antragId, Angenommen = false, Grund = grund.Trim(), Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = ausfuehrung.PersonId });
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit("Antrag abgelehnt. Bitte der Person kurz Bescheid geben.");
+    }
+
+    // ---------- Einbettung (Websites) ----------
+
+    public async Task<IReadOnlyList<Einbettungsseite>> SeitenAsync(CancellationToken abbruch = default) =>
+        await db.Q<Einbettungsseite>().AsNoTracking().OrderBy(s => s.Adresse).ToListAsync(abbruch);
+
+    /// <summary>Ist dieser Origin als Vereinswebsite eingetragen (CORS)?</summary>
+    public async Task<bool> ErlaubteHerkunftAsync(string? origin, CancellationToken abbruch = default)
+    {
+        var o = Antragsregeln.Origin(origin);
+        return o is not null && await db.Q<Einbettungsseite>().AnyAsync(s => s.Adresse == o, abbruch);
+    }
+
+    public async Task<NaechsteSchritte> SeiteEintragenAsync(string adresse, string? bezeichnung, CancellationToken abbruch = default)
+    {
+        (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
+        var origin = Antragsregeln.Origin(adresse) ?? throw new FachlicherFehler("ADRESSE", "Bitte die Adresse der Website angeben, z. B. https://www.verein.example.org.");
+        if (await db.Q<Einbettungsseite>().AnyAsync(s => s.Adresse == origin, abbruch))
+        {
+            throw new FachlicherFehler("DOPPELT", $"{origin} ist schon eingetragen.");
+        }
+
+        db.Add(new Einbettungsseite { Adresse = origin, Bezeichnung = Leer(bezeichnung), AngelegtAm = zeit.GetUtcNow() });
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"{origin} darf jetzt Formulare von VereinPerfekt einbetten.");
+    }
+
+    public async Task<NaechsteSchritte> SeiteEntfernenAsync(Guid id, CancellationToken abbruch = default)
+    {
+        (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
+        db.RemoveRange(await db.Q<Einbettungsseite>().Where(s => s.Id == id).ToListAsync(abbruch));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit("Website entfernt; eingebettete Formulare dort senden nicht mehr.");
+    }
+
+    // ---------- intern ----------
+
+    private async Task<Mitgliedsantrag> OffenerAntragAsync(Guid id, CancellationToken abbruch)
+    {
+        var a = await db.Q<Mitgliedsantrag>().FirstOrDefaultAsync(x => x.Id == id, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Antrag gibt es nicht.");
+        if (await db.Q<Antragsentscheidung>().AnyAsync(x => x.MitgliedsantragId == id, abbruch))
+        {
+            throw new FachlicherFehler("ENTSCHIEDEN", "Über diesen Antrag ist schon entschieden.");
+        }
+
+        return a;
+    }
+
+    private static bool GueltigeMail(string? mail) =>
+        !string.IsNullOrWhiteSpace(mail) && mail.Length <= 200 && MailAddress.TryCreate(mail.Trim(), out var m) && m.Host.Contains('.', StringComparison.Ordinal);
+
+    private static void Pflicht(string? wert, string code, string text)
+    {
+        if (string.IsNullOrWhiteSpace(wert))
+        {
+            throw new FachlicherFehler(code, text);
+        }
+    }
+
+    private static string? Leer(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+}

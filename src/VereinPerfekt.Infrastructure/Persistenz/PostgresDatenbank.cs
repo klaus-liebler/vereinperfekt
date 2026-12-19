@@ -15,6 +15,10 @@ public sealed class PostgresDatenbank(DbContextOptions<PostgresDatenbank> option
 {
     public const string Collation = "din5007";
 
+    /// <summary>Transaktionsgebundene Advisory-Lock von PostgreSQL.</summary>
+    public override async Task SperrenAsync(string schluessel, CancellationToken abbruch = default) =>
+        await Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtext({0}))", [schluessel], abbruch);
+
     protected override void ModellErgaenzen(ModelBuilder modell)
     {
         modell.HasPostgresExtension("btree_gist");

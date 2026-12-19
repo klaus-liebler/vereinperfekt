@@ -21,6 +21,12 @@ public abstract class Datenbank(DbContextOptions optionen)
 
     public IQueryable<T> Q<T>() where T : class => Set<T>();
 
+    /// <summary>
+    /// Sperre bis zum Ende der laufenden Transaktion, z. B. für fortlaufende Nummern (zwei gleichzeitige Aufnahmen bekommen nicht dieselbe
+    /// Mitgliedsnummer). Ohne Transaktion wirkungslos; der Anbieter setzt sie um.
+    /// </summary>
+    public virtual Task SperrenAsync(string schluessel, CancellationToken abbruch = default) => Task.CompletedTask;
+
     /// <summary>Aktuelle Versionen (aktueller Wissensstand), gültig am Tag.</summary>
     public IQueryable<T> Gueltig<T>(DateOnly tag) where T : BitemporaleVersion =>
         Set<T>().Where(v => v.ErsetztDurchId == null && v.GueltigVon <= tag && (v.GueltigBis == null || tag < v.GueltigBis));
@@ -113,6 +119,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Turniere.Spiel>().HasIndex(s => new { s.TurnierId, s.Nummer }).IsUnique();
         builder.Entity<Domain.Turniere.Geraetezugang>().HasIndex(g => g.CodeHash).IsUnique();
         builder.Entity<Domain.Turniere.Losentscheidplatz>().HasIndex(p => new { p.LosentscheidId, p.TurniermannschaftId }).IsUnique();
+        builder.Entity<Domain.Antraege.Antragsentscheidung>().HasIndex(x => x.MitgliedsantragId).IsUnique();     // eine Entscheidung je Antrag
+        builder.Entity<Domain.Antraege.Antragsabteilung>().HasIndex(x => new { x.MitgliedsantragId, x.EinheitId }).IsUnique();
+        builder.Entity<Domain.Antraege.Einbettungsseite>().HasIndex(x => x.Adresse).IsUnique();
         builder.Entity<Domain.Auswaerts.Mitfahrt>().HasIndex(m => m.MitfahrgesuchId).IsUnique();                  // ein Auto je Gesuch
         builder.Entity<Domain.Auswaerts.Kaderanpassung>().HasIndex(k => new { k.AuswaertsturnierId, k.PersonId }).IsUnique();
         builder.Entity<Domain.Fundbuero.Fundsachenausgabe>().HasIndex(a => a.FundsacheId).IsUnique();           // eine Übergabe je Fundsache

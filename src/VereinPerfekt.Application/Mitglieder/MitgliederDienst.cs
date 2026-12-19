@@ -200,6 +200,10 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         var (verein, vereinsname) = await VereinAsync(a.Eintritt, abbruch);
+        // Fortlaufende Mitgliedsnummer: gleichzeitige Aufnahmen warten aufeinander (läuft ggf. in der Transaktion des Aufrufers mit).
+        var eigeneTransaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        await using var transaktion = eigeneTransaktion;
+        await db.SperrenAsync("Mitgliedsnummer", abbruch);
         var vorgang = Vorgang.Neu("Mitglied aufgenommen", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
         db.Add(vorgang);
         var person = new Person();
@@ -226,6 +230,11 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         await db.SaveChangesAsync(abbruch);
+        if (eigeneTransaktion is not null)
+        {
+            await eigeneTransaktion.CommitAsync(abbruch);
+        }
+
         return (person.Id, NaechsteSchritte.Mit(
             $"{a.Vorname} {a.Nachname} ist Mitglied Nr. {nummer}." + (begruessung ? " Die Begrüßungsmail liegt im Postausgang." : " Ohne Mailadresse gibt es keine Begrüßungsmail."),
             new Folgeschritt("Akte öffnen", $"/personen/{person.Id}", true),

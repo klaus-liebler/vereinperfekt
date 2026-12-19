@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+    <file source-language="en" target-language="de" datatype="plaintext" original="EXT:vereinperfekt/Resources/Private/Language/locallang.xlf">
+        <body>
+            <trans-unit id="ohneSkript"><source>The form needs JavaScript. Alternatively:</source><target>Das Formular braucht JavaScript. Alternativ hier:</target></trans-unit>
+            <trans-unit id="keinServer"><source>Membership form: please enter the VereinPerfekt server address in the extension settings.</source><target>Mitgliedsantrag: Bitte in den Einstellungen der Extension die Adresse des VereinPerfekt-Servers eintragen.</target></trans-unit>
+        </body>
+    </file>
+</xliff>
