@@ -1,0 +1,38 @@
+# VereinPerfekt – Hinweise für Claude Code
+
+Open-Source-Vereinsverwaltung für Sport-, Musik- und Theatervereine und Ortsverbände; Teil der xPerfekt-Familie (VhsPerfekt,
+SchulPerfekt, FraktionPerfekt, gemeinsame Bausteine in webkern). Ansprechpartner: Klaus. Zielvereine: Reckenfelder Freilichtbühne,
+Musikverein Höpfingen, SC09 Greven, CDU Greven; Demodaten zeigen **erfundene** Vereine (TuS Lindenbrück, Musikverein Auental …).
+
+- **Spezifikation in `docs/spezifikation/` ist führend.** Fachliche Änderungen im selben Commit dort nachziehen; UC-/FA-/NFA-/Q-Nummern
+  nie neu vergeben (Schema `UC-mnn`/`FA-mnn`, m = Modulnummer). Neue UC/FA in die Moduldatei `anforderungen/module/NN-….md`,
+  NFA in `08-nichtfunktionale-anforderungen.md`, Entscheidungen in `10-entscheidungen-und-offene-fragen.md`.
+- **Inklusion ist Querschnitt** (Klaus, 19.12.2026): Modul 6 und Regeln Q-21 ff. bei jeder neuen Funktion mitdenken
+  (Begleitperson, Barrierefreiheit von Orten, WCAG 2.2 AA, keine öffentlichen Ranglisten, diskrete Ermäßigungen).
+- Oberfläche, Fachcode und Dokumentation auf Deutsch (`Mitglied`, `EintragenAsync`, `Freigabe`). Seiten, die wie ein Typ heißen
+  würden, enden auf `…Seite`.
+- Rechtliches nur als konfigurierbare Regel (Vereinsprofil, Satzung); Unverifiziertes mit „⚑ prüfen“.
+- Bedien- und Datenregeln von VhsPerfekt übernehmen: bitemporale Stammdaten, normalisiert ohne Kopien und JSON-Spalten, Automatik mit
+  Protokoll, gesperrte Aktionen erklären (`BegruendeterButton`), Folgeschritte anbieten (`NaechsteSchritte`), Rechte im Dienst prüfen.
+- KI schlägt nur vor; Tabellen, Losentscheide und Prüfregeln rechnet deterministischer Code.
+- **Direkt auf `main` arbeiten**, keine Feature-Branches, keine Pull Requests (wie SchulPerfekt). Pushen nur, wenn Klaus es freigibt
+  (Erstanlage am 19.12.2026 im Auftrag gepusht). Commit-Trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+- **Dieses Repository ist öffentlich:** keine Servernamen, Adressen, Zugangsdaten, echten Personendaten; Beispiele mit `verein.example.org`.
+- Neue Pakete nur nach Rückfrage (erlaubte Liste in `Directory.Packages.props`).
+
+## Befehle
+
+```bash
+git submodule update --init                      # extern/webkern
+dotnet build VereinPerfekt.slnx                  # Warnungen sind Fehler
+dotnet test --project tests/VereinPerfekt.Domain.Tests
+dotnet run --project src/VereinPerfekt.Web --launch-profile http   # http://localhost:5310
+```
+
+Neue Ansicht = Befehl mit fester Nummer in `src/VereinPerfekt.Web/VereinPerfektBefehle.cs` (vergebene Nummern nie ändern) oder
+`Ausnehmen(...)`. Browserprüfung per Headless-Chrome, mobil mit 390 px.
+
+## Stand (19.12.2026)
+
+Iteration I0: Spezifikation mit 22 Modulen, Turnierkern im Domain-Projekt (Spielplan, Tabelle, K.o.-Baum, Auslosung; 29 Tests),
+Vorführung Live-Erfassung (`/turnier`) und Monitor (`/monitor`) im Speicher. Nächster Schritt I1 laut `docs/spezifikation/fahrplan.md`.

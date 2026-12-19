@@ -1,0 +1,32 @@
+# Modul 8 – Turniere: Planung und Live-Erfassung ★
+
+Modul 8 der [Anforderungen](../README.md). Anwendungsfälle (UC-8nn) und funktionale Anforderungen (FA-8nn).
+
+## Anwendungsfälle
+
+Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
+
+| ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
+| --- | --- | --- | --- | --- |
+| UC-801 | Turnierleitung legt Turnier an: Sportart, Format (Gruppenphase + K.o., Liga, K.o., Schweizer System, Doppel-K.o.), Felder, Spielzeiten, Pausen | Turnierleitung | Online-Anmeldung öffnen | 1 |
+| UC-802 | Mannschaften/Spieler melden sich online an (auch Gäste ohne Konto), zahlen Startgeld, akzeptieren Ausschreibung | Gast / Mitglied | Bestätigung mit Zahlungsinfo | 1 |
+| UC-803 | Auslosung mit Setzliste (Lostöpfe, gleiche Vereine nicht in eine Gruppe), protokolliert und nachvollziehbar (Startwert) | Turnierleitung | Spielplan erzeugen | 1 |
+| UC-804 | Spielplan mit Feldern und Zeiten erzeugen, Schiedsrichter (oft spielfreie Teams) zuteilen, ausdrucken und veröffentlichen | System | Monitor starten | 1 |
+| UC-805 | Ergebnis live am Feld eintragen (Handy, Einmal-Link je Feld), Zwischenstand laufend; Endstand bestätigen | Schiedsrichter | nächstes Spiel am Feld aufrufen | 1 |
+| UC-806 | Tabelle rechnet sich nach Turnierregeln (Punkte, Tordifferenz, direkter Vergleich, Buchholz …), Gruppenplätze rücken automatisch in den K.o.-Baum | System | Turnierleitung bestätigt Übergang in die Endrunde | 1 |
+| UC-807 | Korrektur eines Ergebnisses mit Grund; Folgespiele werden neu berechnet und Betroffene gewarnt | Turnierleitung | Monitor aktualisiert sich | 1 |
+| UC-808 | Verzögerung: Spielplan schiebt sich automatisch nach hinten, Aufrufzeiten werden neu gemeldet | System | Push an Teams | 2 |
+| UC-809 | Urkunden und Ergebnislisten erzeugen, Ergebnisse an Verband melden (Export) | Turnierleitung | Bericht für Vereinswebsite | 2 |
+
+## Funktionale Anforderungen
+
+| ID | Anforderung | Prio | Phase |
+| --- | --- | --- | --- |
+| FA-801 | Formate als Kette von Stufen (Gruppenphase → K.o. → Platzierungsspiele), jede Stufe mit eigenen Regeln; Rundenturnier nach Berger-Tabelle, Hin- und Rückspiel optional | Muss | 1 |
+| FA-802 | Tabellenregeln konfigurierbar je Sportart: Punkte für Sieg/Unentschieden/Niederlage, Reihenfolge der Kriterien (Punkte, Differenz, erzielte Tore/Sätze/Bälle, direkter Vergleich, Losentscheid); Vorlagen Fußball, Handball, Volleyball, Tennis, Tischtennis, Schach (Buchholz, Sonneborn-Berger) | Muss | 1 |
+| FA-803 | K.o.-Baum mit Setzung (1 gegen letzten), Freilosen bei Nicht-Zweierpotenz, Spiel um Platz 3, Überkreuz-Zuordnung von Gruppenplätzen | Muss | 1 |
+| FA-804 | Live-Erfassung ohne Konto per Einmal-Link je Feld (FA-104), offline-fähig mit Nachsenden; Doppelerfassung wird erkannt | Muss | 1 |
+| FA-805 | Leistungsgruppen und Unified-Teams (FA-608) | Soll | 2 |
+| FA-806 | Deterministischer, protokollierter Losvorgang (Startwert und Algorithmus im Protokoll, wiederholbar) | Muss | 1 |
+| FA-807 | Ergebnisse in Echtzeit an Monitor, öffentliche Seite und App (SignalR/Blazor) | Muss | 1 |
+| FA-808 | Satz-/Spielstände (Volleyball, Tennis, Tischtennis) und Spielzeit-Uhr am Feld | Soll | 2 |

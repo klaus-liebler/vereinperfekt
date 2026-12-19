@@ -1,0 +1,75 @@
+@page "/monitor"
+@layout MonitorLayout
+@rendermode InteractiveServer
+@implements IDisposable
+@inject VorfuehrTurnier Turnier
+@inject TimeProvider Zeit
+
+<PageTitle>Monitor – Pfingstturnier</PageTitle>
+
+@* Folienplan (FA-902): Tabellen → Als Nächstes → Hinweis, je Folie einige Sekunden. Aktualisiert sich ohne Neuladen (FA-904). *@
+<div class="monitor-kopf">
+    <span>Pfingstturnier</span>
+    <span>@Zeit.GetLocalNow().ToString("HH:mm")</span>
+</div>
+
+@switch (folie % (2 + Turnier.Hinweise.Count))
+{
+    case 0:
+        <div class="monitor-tabellen" aria-live="polite">
+            @foreach (var gruppe in Turnier.Gruppen.Keys.Order())
+            {
+                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="Turnier.Tabelle(gruppe)" Name="Turnier.Name" />
+            }
+        </div>
+        break;
+    case 1:
+        <h1>Als Nächstes</h1>
+        @if (Turnier.NaechsteSpiele(4) is { Count: > 0 } naechste)
+        {
+            <ul class="monitor-spiele">
+                @foreach (var s in naechste)
+                {
+                    <li><span class="feld">Feld @s.Feld</span> <span>@s.Beginn.ToString("HH:mm")</span> @Turnier.Name(s.Begegnung.Heim) – @Turnier.Name(s.Begegnung.Gast)</li>
+                }
+            </ul>
+        }
+        else
+        {
+            <p class="monitor-gross">Gruppenphase beendet. Halbfinale:</p>
+            <ul class="monitor-spiele">
+                @foreach (var p in Turnier.HalbfinaleNachStand())
+                {
+                    <li>@Turnier.Name(p.A!.Value) – @Turnier.Name(p.B!.Value)</li>
+                }
+            </ul>
+        }
+        break;
+    default:
+        var hinweis = Turnier.Hinweise[folie % (2 + Turnier.Hinweise.Count) - 2];
+        <div class="monitor-hinweis">
+            <h1>@hinweis.Titel</h1>
+            <p class="monitor-gross">@hinweis.Text</p>
+        </div>
+        break;
+}
+
+@code {
+    private static readonly TimeSpan FolienDauer = TimeSpan.FromSeconds(8);
+    private ITimer? takt;
+    private int folie;
+
+    protected override void OnInitialized()
+    {
+        Turnier.Geaendert += Neuzeichnen;
+        takt = Zeit.CreateTimer(_ => { Interlocked.Increment(ref folie); Neuzeichnen(); }, null, FolienDauer, FolienDauer);
+    }
+
+    private void Neuzeichnen() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Turnier.Geaendert -= Neuzeichnen;
+        takt?.Dispose();
+    }
+}

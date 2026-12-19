@@ -1,0 +1,39 @@
+# Querschnittsanforderungen
+
+Diese Regeln gelten in allen Modulen. Sie stammen überwiegend aus VhsPerfekt, SchulPerfekt und FraktionPerfekt.
+
+## Bedienung
+
+| ID | Regel |
+| --- | --- |
+| Q-01 | **Folgeschritte anbieten:** nach jeder Aktion `NaechsteSchritte` mit markiertem Hauptschritt. |
+| Q-02 | **Gesperrte Aktionen erklären:** `BegruendeterButton` mit Grund im Tooltip („Bitte zuerst …“). |
+| Q-03 | **Startseite „Heute“:** nur, was jetzt zu tun ist, mit Ein-Tipp-Antworten; „Heute automatisch erledigt“ gruppiert. |
+| Q-04 | **„+ … hinzufügen“** öffnet einen kleinen Dialog; OK nennt fehlende Pflichtangaben. Löschen, Stornieren, Abstimmung schließen nur nach Rückfrage mit Objekt und Folge. |
+| Q-05 | **Befehlssuche und Alt+Nummer** aus webkern; fehlertolerante Alles-Suche streng nach Leserecht. |
+| Q-06 | **Zurück zur Liste:** Filter in der URL, Detailseiten führen zur gefilterten Liste zurück. |
+| Q-07 | **30-Minuten-Korrekturregel** für eigene Einträge, ausdrücklich nicht für Kassenbuchungen. |
+
+## Daten
+
+| ID | Regel |
+| --- | --- |
+| Q-11 | **Bitemporal:** Stammdaten, Rollen, Mitgliedschaften, Beitragsgruppen, Vergütungssätze werden nie überschrieben („ab Datum“ vs. „Korrektur“ mit Grund). |
+| Q-12 | **Normalisiert:** keine Kopien, keine JSON-Spalten für Listen, abgeleitete Werte zur Laufzeit. Ids `uuid` (UUIDv7), Tage `date`, Zeitpunkte `timestamptz` UTC. |
+| Q-13 | **Automatik mit Protokoll** (Pseudonyme), alles nach außen über den Postausgang, Demo-Schutz. |
+| Q-14 | **Robust gegen fehlerhafte Daten:** Beobachtung vor Ort geht vor Datenstand; Widersprüche anzeigen, nie stillschweigend auflösen (SchulPerfekt NFA-21). |
+| Q-15 | **Rechtliches als Regel** im Vereinsprofil bzw. aus der Satzung, mit Gültigkeit; Unverifiziertes „⚑ prüfen“. |
+| Q-16 | **KI schlägt nur vor;** Zulässigkeit, Losentscheid, Tabellen und Prüfregeln rechnet deterministischer Code. |
+
+## Inklusion und Barrierefreiheit
+
+Auftrag Klaus (19.12.2026). Ergänzt [Modul 6](module/06-inklusion-und-besondere-beduerfnisse.md).
+
+| ID | Regel |
+| --- | --- |
+| Q-21 | Oberfläche nach WCAG 2.2 AA in allen Modulen, auch Monitor, Kasse und öffentliche Seiten; Bildschirmleser- und Tastaturtest gehören zur Browserprüfung. |
+| Q-22 | Jede Terminart (Training, Probe, Turnier, Versammlung, Veranstaltung) zeigt Barrierefreiheitsmerkmale des Ortes und erlaubt eine Begleitperson. |
+| Q-23 | Jede Anmeldung (Turnier, Veranstaltung, Auswärtsfahrt, Ticket) fragt optional „Brauchst du Unterstützung?“ und leitet die Antwort nur an die Zuständigen. |
+| Q-24 | Keine Funktion setzt Schrift, Hören oder Feinmotorik voraus: große Ziele (mind. 44 px), Symbole mit Text, Vorlesen über Systemfunktionen, keine Zeitdruck-Dialoge. |
+| Q-25 | Ranglisten, Anwesenheitsquoten und Leistungsdaten sind nie öffentlich ohne Einwilligung; Leistungsgruppen statt Ausschluss. |
+| Q-26 | Kosten dürfen nicht ausschließen: Ermäßigungen und Zuschüsse diskret (nur Kasse sieht den Grund). |

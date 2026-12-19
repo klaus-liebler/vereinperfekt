@@ -1,0 +1,37 @@
+# VereinPerfekt
+
+Vereinsverwaltung für Sport-, Musik- und Theatervereine und Ortsverbände: Mitglieder, Beiträge und Finanzen, Spenden mit
+Zuwendungsbestätigung und Dankesbrief, Kassenprüfung, Training und Proben mit Räumen und Plätzen, **Turniere mit Live-Ergebnissen
+und Monitor**, Auswärtsturniere mit Fahrgemeinschaften, Versammlungen mit Abstimmungen und Protokoll, Satzung und Beschlüsse,
+Arbeitseinsätze, Kasse mit Platzreservierung und PayPal, Inventar, Fundbüro, Trainervergütung – und eine Mitglieder-App (PWA)
+mit Elternfunktionen. **Inklusion ist von Anfang an dabei:** Teilhabeprofil, Begleitpersonen, barrierefreie Orte, Leichte Sprache.
+
+Teil der xPerfekt-Familie (VhsPerfekt, SchulPerfekt, FraktionPerfekt); gemeinsame Bausteine aus
+[webkern](https://github.com/klaus-liebler/webkern).
+
+| | |
+| --- | --- |
+| ![Live-Erfassung](docs/screenshots/turnier-live-erfassung.png) | ![Monitor](docs/screenshots/turnier-monitor.png) |
+| Live-Erfassung: Ergebnis eintragen, Tabellen und Halbfinale rechnen sich sofort | Monitor für Fernseher und Beamer |
+
+## Spezifikation
+
+Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen mit 22 Modulen](docs/spezifikation/anforderungen/README.md),
+[Architektur](docs/spezifikation/architektur.md), [Fahrplan](docs/spezifikation/fahrplan.md).
+
+## Starten
+
+Voraussetzungen: .NET 11 SDK, Git.
+
+```bash
+git clone --recurse-submodules https://github.com/klaus-liebler/vereinperfekt.git
+cd vereinperfekt
+dotnet test --project tests/VereinPerfekt.Domain.Tests
+dotnet run --project src/VereinPerfekt.Web --launch-profile http
+```
+
+Dann <http://localhost:5310> öffnen. `Alt` halten und eine Nummer tippen öffnet eine Ansicht direkt, `?` zeigt alle Kürzel.
+
+## Lizenz
+
+EUPL-1.2 (wie VhsPerfekt und SchulPerfekt), siehe [LICENSE](LICENSE).

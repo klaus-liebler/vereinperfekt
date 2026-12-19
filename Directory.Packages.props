@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <!-- Zentrale Paketversionen wie in VhsPerfekt. Erlaubt: Radzen.Blazor, EF Core + PostgreSQL (Npgsql), Serilog, Quartz.NET, xUnit v3, Shouldly,
+       Bogus, Verify, ClosedXML, PDFsharp/MigraDoc, QRCoder, Markdig. Nicht verwenden: QuestPDF, Nager.Date, MediatR, AutoMapper, FluentAssertions.
+       Neue Pakete nur nach Rückfrage bei Klaus. -->
+  <ItemGroup>
+    <PackageVersion Include="Radzen.Blazor" Version="13.1.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+    <PackageVersion Include="Shouldly" Version="4.3.0" />
+  </ItemGroup>
+</Project>

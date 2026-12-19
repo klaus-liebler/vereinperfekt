@@ -1,0 +1,66 @@
+# VereinPerfekt – Architektur
+
+Stand: 19.12.2026 · Entwurf 1. Grundlage ist die Architektur von VhsPerfekt, SchulPerfekt und FraktionPerfekt; gemeinsame Bausteine
+kommen aus webkern (Git-Submodul `extern/webkern`).
+
+## Technik-Stack
+
+| Baustein | Umsetzung | Stand |
+| --- | --- | --- |
+| Laufzeit | .NET 11, C# latest, Nullable, Warnungen als Fehler | ✅ |
+| Oberfläche | ASP.NET Core Blazor Web App (SSR + InteractiveServer) mit Radzen; Handy-Seiten statisch gerendert, Live-Ansichten (Turnier, Monitor) interaktiv | ◐ Grundgerüst |
+| Gemeinsame Bausteine | `Webkern.Oberflaeche` (Befehlssuche, Alt+Nummer, Kürzelübersicht), später `Webkern.Sicherheit` (Anmeldung, Webschutz) und Deploy-Kit | ◐ Befehlssuche eingebunden |
+| Datenbank | EF Core + PostgreSQL 17 (Npgsql), Datenregeln aus VhsPerfekt (bitemporal, normalisiert, UUIDv7, `date`/`timestamptz`, ICU-Collation `DIN5007_2`, pg_trgm) | ⏳ I1 |
+| Hintergrundjobs | Quartz.NET: Postausgang, Beitragsläufe, Fristen, Erinnerungen, Fremdergebnisse | ⏳ |
+| Echtzeit | Blazor Server (SignalR) für Live-Erfassung und Monitor; Ereignis je Turnier | ◐ im Speicher |
+| Dokumente | PDFsharp/MigraDoc (Protokolle, Zuwendungsbestätigungen, Dankesbriefe, Urkunden), QRCoder (Tickets, Inventar, Einmal-Links) | ⏳ |
+| Zahlungen | Port `IZahlungsdienst`, Adapter PayPal, Mock für Entwicklung | ⏳ |
+| Tests | xUnit v3 (Microsoft.Testing.Platform), Shouldly; Browserprüfung per Headless-Chrome/Edge (CDP), mobil mit 390 px | ✅ Domain |
+
+Nicht verwenden: QuestPDF, Nager.Date, MediatR, AutoMapper, FluentAssertions. Neue Pakete nur nach Rückfrage.
+
+## Struktur
+
+```
+src/VereinPerfekt.Domain          Fachmodell ohne Abhängigkeiten (heute: Turniere – Spielplan, Tabelle, K.o.-Baum, Auslosung)
+src/VereinPerfekt.Application     Dienste/Anwendungsfälle, Ports (I…Speicher), Rechteprüfung, Protokoll        (ab I1)
+src/VereinPerfekt.Infrastructure  EF Core, Quartz-Jobs, PDF, Startdaten                                    (ab I1)
+src/VereinPerfekt.Adapters.Mocks  Mail, Push, Zahlung, Ergebnisquellen, Bank (Mocks)                       (ab I1)
+src/VereinPerfekt.Web             Blazor-Seiten, Monitor, öffentliche Seiten, Web-Komponenten
+tests/VereinPerfekt.*.Tests       je Schicht
+extern/webkern                    gemeinsame Bausteine (Submodul)
+docs/spezifikation                führende Spezifikation
+```
+
+## Turnierkern (Modul 8)
+
+Reine Funktionen im Domain-Projekt, ohne Speicherung abgeleiteter Werte:
+
+| Typ | Aufgabe | Anforderung |
+| --- | --- | --- |
+| `Rundenturnier.Spielplan` | Jeder gegen jeden nach dem Kreisverfahren (Berger), spielfrei bei ungerader Zahl, Rückrunde mit Heimrechttausch | FA-801 |
+| `Tabelle.Berechnen` | Tabelle zur Laufzeit; Regelwerke Fußball, Handball, Sätze, Schach (Buchholz, Sonneborn-Berger); direkter Vergleich unter den Gleichstehenden; unauflösbarer Gleichstand wird gemeldet statt geraten | FA-802, FA-806 |
+| `KoBaum` | Setzreihenfolge (1–8, 4–5, 2–7, 3–6 …), Freilose für die Bestgesetzten, Übergang aus Gruppen über Kreuz | FA-803 |
+| `Auslosung.InGruppen` | Lostöpfe aus der Setzliste, Vereinskollegen möglichst getrennt, wiederholbar über Startwert | FA-806 |
+
+Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
+auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
+
+## Vereinsprofil
+
+Wie das Landesprofil in SchulPerfekt: Konfiguration aus Daten (Benennungen, sichtbare Module, Altersgrenzen, Pflichtstunden, steuerliche
+Regeln mit Gültigkeit). Satzungsregeln (Fristen, Mehrheiten) kommen aus Modul 13 und überschreiben die Vorschläge des Profils.
+
+## Sicherheit und Datenschutz
+
+Zielbild und Anforderungen `WK-…` aus webkern gelten. Besonderheiten von VereinPerfekt:
+
+- **Art.-9-Daten** (Teilhabeprofil, Gesundheitshinweise, politische Meinung bei Parteien) feldverschlüsselt, Need-to-know, Zugriffsprotokoll
+  für Betroffene einsehbar (FA-603).
+- **Einmal-Links** für Ergebniserfassung, Schichteintrag und Kasse: zweckgebunden, ablaufend, ohne Zugriff auf Personendaten (FA-104).
+- **Öffentliche Seiten** (Tickets, Ergebnisse, Monitor, Mitgliedsantrag, Verlustmeldung) datensparsam, mit Rate-Limit.
+- **Monitor** ohne Anmeldung am Gerät über widerrufbaren Kopplungscode (FA-901).
+
+## Offene Punkte
+
+Siehe [Entscheidungen und offene Fragen](anforderungen/10-entscheidungen-und-offene-fragen.md).

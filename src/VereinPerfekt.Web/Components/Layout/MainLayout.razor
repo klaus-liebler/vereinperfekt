@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+@inject Befehlsregister Befehle
+
+<WebkernKuerzel />
+
+<div class="seite">
+    <header class="kopf">
+        <a class="marke" href="">Verein<strong>Perfekt</strong></a>
+        <nav aria-label="Hauptmenü">
+            <a href="" title="@Befehle.Tooltip("")">Heute</a>
+            <a href="turnier" title="@Befehle.Tooltip("turnier")">Turnier</a>
+            <a href="monitor" title="@Befehle.Tooltip("monitor")">Monitor</a>
+            <a href="hilfe" title="@Befehle.Tooltip("hilfe")">Hilfe</a>
+        </nav>
+    </header>
+    <main id="inhalt">
+        @Body
+    </main>
+</div>

@@ -1,0 +1,30 @@
+# Modul 12 – Versammlungen, Abstimmungen und Protokoll ★
+
+Modul 12 der [Anforderungen](../README.md). Anwendungsfälle (UC-12nn) und funktionale Anforderungen (FA-12nn).
+
+## Anwendungsfälle
+
+Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
+
+| ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
+| --- | --- | --- | --- | --- |
+| UC-1201 | Vorstand beruft Mitgliederversammlung ein: Termin, Ort/hybrid/virtuell, Tagesordnung; System prüft Einladungsfrist und -form nach Satzung | Vorstand | Einladung versenden (Mail, Post für Mitglieder ohne Mail) | 1 |
+| UC-1202 | Mitglieder reichen Anträge zur Tagesordnung bis zur Satzungsfrist ein | Mitglied | Vorstand nimmt Anträge in die Tagesordnung auf | 1 |
+| UC-1203 | Anwesenheit bei der Versammlung per QR-Check-in; Stimmberechtigte und Beschlussfähigkeit werden laufend angezeigt; Vollmachten/Stimmrechtsübertragung, wenn Satzung erlaubt | Versammlungsleitung | Versammlung eröffnen | 1 |
+| UC-1204 | Abstimmung offen (Handzeichen gezählt) oder elektronisch, geheim mit Stimmzettel ohne Personenbezug | Versammlungsleitung | Ergebnis ins Protokoll übernehmen | 1 |
+| UC-1205 | Wahlen (Einzelwahl, Blockwahl, Listenwahl, Stichwahl, Quoten/Parität nach Statut ⚑), Annahme der Wahl erfassen | Wahlleitung | Ämter und Rollen ab Datum setzen | 1 |
+| UC-1206 | Protokoll live mitschreiben entlang der Tagesordnung; Beschlüsse mit Wortlaut und Ergebnis | Schriftführung | Protokoll zur Unterschrift (Versammlungsleitung, Protokollführung) | 1 |
+| UC-1207 | Beschlüsse in die Beschlusssammlung übernehmen; Satzungsänderung → Anmeldung zum Vereinsregister vorbereiten | System | Registeranmeldung (Notar) vorbereiten | 1 |
+| UC-1208 | Vorstandssitzungen und Abteilungsversammlungen mit gleichem Ablauf, Umlaufbeschluss per App | Vorstand | – | 1 |
+| UC-1209 | Parteiverein: Aufstellungsversammlung mit Wahlvorschlägen, Niederschrift nach Wahlrecht ⚑ | Vorstand | Unterlagen für Wahlamt erzeugen | 3 |
+
+## Funktionale Anforderungen
+
+| ID | Anforderung | Prio | Phase |
+| --- | --- | --- | --- |
+| FA-1201 | Regeln aus der Satzung (Modul 13): Einladungsfrist, -form, Beschlussfähigkeit, Mehrheiten (einfach, 2/3, 3/4 für Satzung/Zweck ⚑ § 33 BGB), Stimmrecht, Vollmachten, hybride/virtuelle Versammlung (§ 32 Abs. 2 BGB ⚑) | Muss | 1 |
+| FA-1202 | Geheime Abstimmung: Stimmvermerk (hat abgestimmt) und Stimmzettel getrennt gespeichert, ohne Verbindung (Muster aus FraktionPerfekt) | Muss | 1 |
+| FA-1203 | Tagesordnung mit Vorlagen (Berichte, Entlastung, Wahlen, Anträge), Unterlagen je TOP, vertagte TOPs wandern in die nächste Einladung | Muss | 1 |
+| FA-1204 | Versammlungsleitung-Ansicht am Beamer (Modul 9): aktueller TOP, Abstimmungsfrage, Ergebnis | Soll | 2 |
+| FA-1205 | Protokoll als PDF mit Signatur der Unterzeichnenden (Signatur im Browser, Muster SchulPerfekt FA-2107) | Soll | 2 |
+| FA-1206 | 30-Minuten-Korrekturregel und Rückfrage vor Folgenreichem (aus FraktionPerfekt) | Muss | 1 |

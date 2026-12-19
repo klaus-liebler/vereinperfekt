@@ -1,0 +1,35 @@
+@* Tabelle einer Gruppe; Gleichstand wird angezeigt statt geraten (FA-806). *@
+<table class="tabelle">
+    <caption>@Ueberschrift</caption>
+    <thead>
+        <tr><th scope="col">Pl.</th><th scope="col">Mannschaft</th><th scope="col">Sp.</th><th scope="col">Tore</th><th scope="col">Diff.</th><th scope="col">Pkt.</th></tr>
+    </thead>
+    <tbody>
+        @foreach (var z in Zeilen)
+        {
+            <tr>
+                <td>@z.Platz@(z.Gleichstand && z.Spiele > 0 ? "*" : "")</td>
+                <th scope="row">@Name(z.Teilnehmer)</th>
+                <td>@z.Spiele</td>
+                <td>@z.Tore:@z.Gegentore</td>
+                <td>@z.Differenz.ToString("+0;-0;0")</td>
+                <td>@z.Punkte.ToString("0.#")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+@if (Zeilen.Any(z => z.Gleichstand && z.Spiele > 0))
+{
+    <p class="fussnote">* Gleichstand nach allen Kriterien – Entscheidung durch die Turnierleitung (Los).</p>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Ueberschrift { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<Tabellenzeile> Zeilen { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public Func<Guid, string> Name { get; set; } = _ => "";
+}

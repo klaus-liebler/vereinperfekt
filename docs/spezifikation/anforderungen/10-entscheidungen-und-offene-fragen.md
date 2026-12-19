@@ -1,0 +1,17 @@
+# Entscheidungen und offene Fragen
+
+| Thema | Frage | Stand |
+| --- | --- | --- |
+| Projekt-Repository | Wo liegt VereinPerfekt? | **Entschieden (Klaus, 19.12.2026):** `klaus-liebler/vereinperfekt`, Ideen aus webkern, SchulPerfekt, VhsPerfekt und FraktionPerfekt übernehmen |
+| Technik | Stack der Familie übernehmen? | **Übernommen (Vorschlag, folgt dem Auftrag):** .NET 11, Blazor Server + Radzen, EF Core + PostgreSQL 17, Quartz.NET, Serilog, webkern als Submodul |
+| Inklusion | Welchen Stellenwert hat Inklusion? | **Entschieden (Klaus, 19.12.2026):** Kinder mit besonderen Bedürfnissen und Inklusion ausdrücklich im Blick → eigenes Modul 6 und Querschnitt Q-21 ff. |
+| Zusatzmodule | Welche Module kommen über das Startziel hinaus dazu? | **Entschieden (Klaus, 19.12.2026):** Fundbüro (Modul 20), Entgeltabrechnung für Trainer (Modul 19), Spendenverwaltung mit Bescheinigung und Dankesbrief (Modul 21), Kassenprüfungs-Unterstützung (Modul 22) |
+| Lizenz | EUPL-1.2 wie die Geschwister? | Vorschlag EUPL-1.2 (Datei `LICENSE` liegt bei) – ⚑ Bestätigung Klaus |
+| Pilot | Mit welchem Verein beginnen? | Vorschlag SC09 Greven – ⚑ Entscheidung Klaus |
+| Demodaten | Erfundene Vereine statt echter? | Vorschlag erfunden (Regel aus SchulPerfekt/VhsPerfekt, öffentliches Repository) |
+| Git-Arbeitsweise | Direkt auf `main`? Pushen nur nach Freigabe? | Wie in SchulPerfekt: direkt auf `main`, keine Feature-Branches; Erstanlage am 19.12.2026 gepusht, weil der Auftrag das leere Repository befüllen sollte |
+| Datenbank | Migrationen oder `EnsureCreated`? | Entwicklungsphase wie VhsPerfekt ohne Migrationen; vor erstem Produktivbetrieb EF-Migrationen |
+| Partei | Mitgliederdaten der Partei führen oder nur abgleichen? | offen, ⚑ Schnittstelle und Datenschutz der Partei prüfen |
+| Kasse | Braucht die Abendkasse eine TSE (KassenSichV)? | offen, ⚑ steuerlich prüfen (Zweckbetrieb, offene Ladenkasse) |
+| Fremdergebnisse | Welche Quellen erlauben Abruf? | offen, ⚑ je Quelle Nutzungsbedingungen prüfen, offizielle APIs bevorzugen |
+| Zahlungsanbieter | Nur PayPal oder auch weitere? | PayPal zuerst (Auftrag), Adapter offen für weitere |

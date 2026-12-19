@@ -1,0 +1,68 @@
+/* VereinPerfekt – Grundgestaltung. Große Bedienelemente (mind. 44 px), hoher Kontrast, sichtbarer Fokus (Q-21, Q-24). */
+:root {
+    --vp-grund: #1D5C3A;
+    --vp-akzent: #E8A317;
+    --vp-hell: #F4F7F5;
+    --vp-tinte: #13201A;
+    --vp-linie: #C9D6CE;
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+    color: var(--vp-tinte);
+    background: var(--vp-hell);
+}
+
+body { margin: 0; }
+a { color: var(--vp-grund); }
+:focus-visible { outline: 3px solid var(--vp-akzent); outline-offset: 2px; }
+
+.kopf { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; padding: .75rem 1.5rem; background: var(--vp-grund); }
+.kopf a { color: #fff; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.kopf nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+.marke { font-size: 1.4rem; }
+.marke strong { color: var(--vp-akzent); }
+main { padding: 1rem 1.5rem 3rem; max-width: 1400px; }
+.einleitung { max-width: 70ch; font-size: 1.1rem; }
+
+.karten { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.karte { display: flex; flex-direction: column; gap: .5rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--vp-linie);
+         border-radius: 8px; text-decoration: none; color: inherit; }
+.karte:hover { border-color: var(--vp-grund); }
+
+.spalten { display: grid; gap: 2rem; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@media (max-width: 1000px) { .spalten { grid-template-columns: 1fr; } }
+
+table { border-collapse: collapse; width: 100%; background: #fff; margin-bottom: 1rem; }
+caption { text-align: left; font-weight: 700; padding: .5rem 0; font-size: 1.1rem; }
+th, td { padding: .4rem .5rem; border-bottom: 1px solid var(--vp-linie); text-align: left; }
+tr.gespielt { background: #EAF4EE; }
+td.ergebnis { white-space: nowrap; }
+td.ergebnis input { width: 3.5rem; min-height: 44px; font-size: 1.1rem; text-align: center; }
+button { min-height: 44px; padding: 0 1rem; border-radius: 6px; border: 1px solid var(--vp-grund); background: var(--vp-grund); color: #fff;
+         font-size: 1rem; cursor: pointer; }
+button:disabled { background: #9AA9A0; border-color: #9AA9A0; cursor: not-allowed; }
+button.leise { background: transparent; color: var(--vp-grund); }
+.paarungen li { font-size: 1.1rem; margin: .25rem 0; }
+.fussnote { font-size: .9rem; }
+.naechste-schritte { padding: .75rem 1rem; border-left: 4px solid var(--vp-akzent); background: #fff; }
+
+/* Monitor (FA-901): lesbar aus 10 m */
+.monitor { min-height: 100vh; background: #0E1A14; color: #fff; padding: 2vh 3vw; box-sizing: border-box; font-size: 2.2vw; }
+.monitor-kopf { display: flex; justify-content: space-between; color: var(--vp-akzent); font-weight: 700; font-size: 2.6vw; margin-bottom: 2vh; }
+.monitor h1 { font-size: 4vw; margin: 1vh 0 3vh; }
+.monitor table { background: transparent; color: #fff; }
+.monitor caption { color: var(--vp-akzent); font-size: 2.6vw; }
+.monitor th, .monitor td { border-color: #33473C; padding: .8vh 1vw; }
+.monitor-tabellen { display: grid; gap: 3vw; grid-template-columns: 1fr 1fr; }
+.monitor-spiele { list-style: none; padding: 0; font-size: 3vw; }
+.monitor-spiele li { margin: 2vh 0; }
+.monitor-spiele .feld { display: inline-block; min-width: 9vw; color: var(--vp-akzent); font-weight: 700; }
+.monitor-gross { font-size: 3.4vw; line-height: 1.4; }
+.monitor-hinweis { display: flex; flex-direction: column; justify-content: center; min-height: 70vh; }
+.monitor .fussnote { font-size: 1.4vw; }
+
+/* Handy (ab 360 px, NFA-10) */
+.rollbar { overflow-x: auto; }
+@media (max-width: 600px) {
+    main { padding: .75rem; }
+    .breit { display: none; }
+    td.ergebnis input { width: 2.8rem; }
+}
