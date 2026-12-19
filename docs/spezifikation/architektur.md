@@ -66,7 +66,7 @@ Baukästen erlauben oft nur HTML-Elemente, die als iframe dargestellt werden –
 | Web-Komponenten | eigene Seiten, WordPress, Joomla, TYPO3 | ein Script-Tag, Shadow DOM, ohne Framework: `<verein-mitgliedsantrag abteilung="fussball">`, `<verein-shop>`, `<verein-karten veranstaltung="…">`, `<verein-lauf>`, `<verein-spenden kampagne="…">`, `<verein-ergebnisse turnier="…">`; Farben und Schrift über CSS-Variablen |
 | iframe-Seiten | Baukästen (Jimdo, Wix u. a.) | dieselben Komponenten als eigene Seite `/einbetten/…`, Höhe passt sich per `postMessage` an, Farben per Parameter |
 | WordPress-Plugin `vereinperfekt` | WordPress | Gutenberg-Blöcke und Shortcodes (`[vereinperfekt_antrag abteilung="fussball"]`), Einstellungsseite mit Adresse und Schlüssel; lädt nur die Web-Komponente |
-| TYPO3-Extension `vereinperfekt` | TYPO3 | Plugins für Redakteure; optional serverseitige Artikelliste über Delta-Abgleich (`?geaendertSeit=`) für Suchmaschinen wie in VhsPerfekt |
+| TYPO3-Extension `vereinperfekt` (zuerst, Klaus 19.12.2026) | TYPO3 | Plugins für Redakteure; optional serverseitige Artikelliste über Delta-Abgleich (`?geaendertSeit=`) für Suchmaschinen wie in VhsPerfekt |
 | Direktlink und QR-Code | Aushang, Social Media, ohne Website | Seite unter der VereinPerfekt-Adresse, z. B. `https://verein.example.org/antrag/fussball` |
 
 Regeln: Die Website speichert nie Personendaten, Formulardaten gehen direkt vom Browser an VereinPerfekt. CORS nur für die im
