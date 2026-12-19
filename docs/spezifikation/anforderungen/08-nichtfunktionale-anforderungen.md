@@ -2,7 +2,7 @@
 
 | ID | Bereich | Anforderung |
 | --- | --- | --- |
-| NFA-01 | Lizenz | Open Source unter EUPL-1.2 wie VhsPerfekt und SchulPerfekt (Vorschlag, ⚑ Entscheidung Klaus) |
+| NFA-01 | Lizenz | Open Source unter EUPL-1.2 wie VhsPerfekt und SchulPerfekt (entschieden, Klaus 19.12.2026) |
 | NFA-02 | Betrieb | Selbst hostbar (Deploy-Kit aus webkern, Linux, systemd, nginx), PostgreSQL 17 im Docker-Image; ein Server für mehrere Vereine (Mandanten mit eigener Datenbank) |
 | NFA-03 | Mengen | Ein Verein bis 5.000 Mitglieder und 30 Abteilungen; Turnier bis 128 Teams und 16 Felder |
 | NFA-04 | Lastspitzen | Turniertag: 50 Erfassende und 1.000 Zuschauende gleichzeitig; Vorverkaufsstart: 500 gleichzeitige Platzwahlen ohne Doppelbuchung |

@@ -15,7 +15,7 @@ Vier Zielvereine mit unterschiedlichem Profil (siehe [Ziel](01-ziel-und-quellen.
 
 ## Demodaten
 
-Erfundene Vereine, keine echten Personen: **TuS Lindenbrück 1909** (Sport: Fußball, Tischtennis, Schach, Inklusionssportgruppe),
+Erfundene Vereine, keine echten Personen: **SC26 Greven** (Sport: Fußball, Tischtennis, Schach, Inklusionssportgruppe; Name von Klaus festgelegt, 19.12.2026),
 **Musikverein Auental** (Blasorchester, Jugendorchester), **Freilichtbühne am Wiesenhang** (Theater, Kinderensemble),
 **Ortsverband Brückenhain** (Partei). Ortsnamen aus der Welt von VhsPerfekt und SchulPerfekt.
 

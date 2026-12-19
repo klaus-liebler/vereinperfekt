@@ -250,9 +250,9 @@ public class AuslosungTests
     {
         var teams = new List<Teilnehmer>
         {
-            new(Guid.NewGuid(), "Lindenbrück I", "TuS Lindenbrück"),
+            new(Guid.NewGuid(), "SC26 Greven I", "SC26 Greven"),
             new(Guid.NewGuid(), "Auental I", "SV Auental"),
-            new(Guid.NewGuid(), "Lindenbrück II", "TuS Lindenbrück"),
+            new(Guid.NewGuid(), "SC26 Greven II", "SC26 Greven"),
             new(Guid.NewGuid(), "Auental II", "SV Auental"),
         };
 

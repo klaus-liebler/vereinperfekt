@@ -15,7 +15,7 @@ public sealed record Hinweis(string Titel, string Text);
 public sealed class VorfuehrTurnier
 {
     /// <summary>Startwert der Auslosung; steht im Protokoll und macht das Los wiederholbar (FA-806).</summary>
-    public const int Startwert = 1909;
+    public const int Startwert = 2026;
 
     private const int Felder = 2;
     private static readonly TimeSpan Spieldauer = TimeSpan.FromMinutes(12);
@@ -30,13 +30,13 @@ public sealed class VorfuehrTurnier
 
         Teilnehmer =
         [
-            new(Guid.CreateVersion7(), "TuS Lindenbrück I", "TuS Lindenbrück"),
+            new(Guid.CreateVersion7(), "SC26 Greven I", "SC26 Greven"),
             new(Guid.CreateVersion7(), "SV Auental", "SV Auental"),
             new(Guid.CreateVersion7(), "FC Wiesenau", "FC Wiesenau"),
             new(Guid.CreateVersion7(), "SG Brückenhain", "SG Brückenhain"),
-            new(Guid.CreateVersion7(), "TuS Lindenbrück II", "TuS Lindenbrück"),
+            new(Guid.CreateVersion7(), "SC26 Greven II", "SC26 Greven"),
             new(Guid.CreateVersion7(), "DJK Lehmbeck", "DJK Lehmbeck"),
-            new(Guid.CreateVersion7(), "Inklusionsteam Lindenbrück", "TuS Lindenbrück"),
+            new(Guid.CreateVersion7(), "SC26 Greven Inklusionsteam", "SC26 Greven"),
             new(Guid.CreateVersion7(), "SC Auental 09", "SC Auental 09"),
         ];
 
