@@ -16,6 +16,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-306 | Kassenprüfung des Geschäftsjahres – ausgebaut in [Modul 22](22-kassenpruefung.md) | Kassenprüfung | Prüfbericht für die Versammlung | 1 |
 | UC-307 | Vergütung der Trainer – ausgebaut in [Modul 19](19-verguetung-und-abrechnung-fuer-trainer.md) | Kassenwart | Auszahlung anweisen | 2 |
 
+| UC-308 | Kassenbuch für Barkassen (Vereinskasse, Abteilungskassen, Turnier-/Abendkasse): Ein- und Auszahlungen mit Beleg erfassen, Kassenbestand laufend, Kassensturz mit Zählprotokoll | Kassenwart / Kassenführende | Differenz klären, Tagesabschluss buchen | 1 |
+| UC-309 | Auslagenerstattung: Mitglied reicht Auslage mit Belegfoto, Zweck und Kostenstelle ein; Freigabe durch Budgetverantwortliche, Auszahlung per Überweisung oder aus der Barkasse | Mitglied | Status „erstattet“ an Einreichende melden | 1 |
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -27,3 +29,5 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-305 | Budget je Abteilung mit Ist-Vergleich; Abteilungsleitung sieht nur ihre Kostenstelle | Soll | 2 |
 | FA-306 | DATEV-Export und Jahresabschluss-Bericht für die Versammlung | Soll | 2 |
 | FA-307 | Wirtschaftlicher Geschäftsbetrieb: Umsatzgrenze überwachen, Hinweis an Vorstand (Grenzen als Regel ⚑) | Soll | 2 |
+| FA-308 | Kassenbuch je Barkasse: fortlaufend nummeriert, unveränderlich (Storno statt Löschen), Bestand nie negativ, Kassensturz mit Stückelung, Übergabe zwischen Kassenführenden mit Gegenzeichnung, Übernahme in die Buchhaltung mit Sphäre und Kostenstelle (GoBD ⚑) | Muss | 1 |
+| FA-309 | Auslagenerstattung: Einreichung am Handy (Foto, Betrag, Zweck, Kostenstelle, Bankverbindung aus Stammdaten), Vier-Augen-Freigabe ohne Selbstfreigabe, Auszahlung als Sammelüberweisung (pain.001) oder bar mit Kassenbuchung, Beleg bleibt an der Buchung; Verzicht auf Erstattung als Aufwandsspende möglich (Modul 21) | Muss | 1 |

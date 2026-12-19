@@ -14,6 +14,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-404 | Mitglied abonniert seinen Vereinskalender in der Kalender-App (webcal) | Mitglied | – | 0 |
 | UC-405 | Vorstand verschickt Rundbrief an Abteilung oder ganzen Verein mit Abmeldelink | Vorstand | Zustellstatistik ansehen | 1 |
 
+| UC-406 | Rundschreiben an mehrere Teams/Gruppen zugleich (z. B. alle Jugendmannschaften, D- und E-Jugend, Orchester + Jugendorchester), wahlweise nur Spieler, nur Eltern, nur Trainer oder alle; jede Person bekommt es nur einmal | Vorstand / Abteilungs- oder Jugendleitung | Lesestand je Team ansehen, Nichtleser erinnern | 1 |
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -24,3 +25,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-404 | Nachrichten an Gruppen mit Rollenfilter; keine privaten 1:1-Chats zwischen Erwachsenen und Kindern ohne Eltern (Kinderschutz, FA-505) | Muss | 1 |
 | FA-405 | Mehrsprachige Oberfläche nach webkern (de, en, es, ar, uk) und Leichte Sprache als eigene Sprachvariante (FA-607) | Soll | 1 |
 | FA-406 | Optionale Hülle für App Stores (Capacitor) erst nach Bedarf | Kann | 3 |
+| FA-407 | Empfängerauswahl aus beliebig vielen Gruppen, Abteilungen, Rollen und Merkmalen mit Vorschau „erreicht N Personen in M Familien“, Dubletten entfernt, Eltern statt Kind bei Minderjährigen; gespeicherte Verteiler; Vorlagen mit Platzhaltern (Name, Team, Termin); Anhänge; zeitversetzter Versand; Kanäle App/Push, Mail, Brief für Mitglieder ohne digitale Erreichbarkeit; Leichte Sprache und Übersetzungslink optional (Q-21 ff.); Versand nur über den Postausgang mit Protokoll | Muss | 1 |
