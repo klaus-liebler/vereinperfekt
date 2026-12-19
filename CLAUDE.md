@@ -34,5 +34,5 @@ Neue Ansicht = Befehl mit fester Nummer in `src/VereinPerfekt.Web/VereinPerfektB
 
 ## Stand (19.12.2026)
 
-Iteration I0: Spezifikation mit 23 Modulen, Turnierkern im Domain-Projekt (Spielplan, Tabelle, K.o.-Baum, Auslosung; 29 Tests),
+Iteration I0: Spezifikation mit 24 Modulen, Turnierkern im Domain-Projekt (Spielplan, Tabelle, K.o.-Baum, Auslosung; 29 Tests),
 Vorführung Live-Erfassung (`/turnier`) und Monitor (`/monitor`) im Speicher. Nächster Schritt I1 laut `docs/spezifikation/fahrplan.md`.

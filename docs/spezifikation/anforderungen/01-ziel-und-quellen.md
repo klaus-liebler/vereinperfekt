@@ -23,7 +23,7 @@ Leitgedanken (aus der xPerfekt-Familie übernommen, siehe [Quellen und übernomm
 
 ## Umfang (Endausbau)
 
-23 Module, siehe [Module im Überblick](04-module-im-ueberblick.md). Mitglieder-App als PWA, Turnier-Live-Monitor für Bildschirme
+24 Module, siehe [Module im Überblick](04-module-im-ueberblick.md). Mitglieder-App als PWA, Turnier-Live-Monitor für Bildschirme
 und Beamer, öffentliche Seiten für Ticketverkauf und Turnierergebnisse.
 
 ## Zielvereine

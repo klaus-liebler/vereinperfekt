@@ -15,3 +15,4 @@ Der Mehrwert eines gemeinsamen Systems liegt in den Ketten, die heute über Tabe
 | Veranstaltung mit Schichten beendet (14) | Arbeitsstunden ins Konto, Ersatzzahlung im Beitragslauf (3), Kassenabschluss in Finanzen (15 → 3) |
 | Austritt (2) | offene Ausleihen (16), Arbeitsstunden (14), letzte Beitragsforderung (3), Löschfristen (18) |
 | Teilhabeprofil „Rollstuhl“ freigegeben (6) | Raumwahl filtert barrierefreie Orte (7), Fahrgemeinschaft sucht passendes Auto (10), Ticket mit Begleitplatz (15) |
+| Sponsoringvertrag abgeschlossen (24) | Rechnung (3), Logo-Folie im Folienplan des Monitors (9), Einblendungen für den Sponsorenbericht gezählt, Verlängerung vorgemerkt (18) |

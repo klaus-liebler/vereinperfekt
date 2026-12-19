@@ -12,4 +12,4 @@ Stand: 19.12.2026 · Entwurf 1. Phasen siehe [Phasenplan](anforderungen/09-phase
 | I5 – Finanzen | Beiträge, SEPA, CAMT, Buchhaltung nach Sphären, Spenden mit Zuwendungsbestätigung und Dankesbrief (21), Kassenprüfung (22) | ⏳ |
 | I6 – Versammlungen | Einladung mit Fristen, Tagesordnung, Check-in, Abstimmungen und Wahlen, Protokoll, Satzung und Beschlusssammlung | ⏳ |
 | I7 – Veranstaltungen | Arbeitseinsätze, Laufevents mit offener Anmeldung und Startnummern (Modul 23), Kasse/Tickets/Saalplan mit PayPal, Einlass | ⏳ |
-| I8 – Ausbau | Inventar, Auswärtsturniere und Fahrgemeinschaften, Fremdergebnisse, Trainervergütung (19), Verbände und Ehrungen | ⏳ |
+| I8 – Ausbau | Inventar, Sponsoren und Fundraising (Modul 24), Auswärtsturniere und Fahrgemeinschaften, Fremdergebnisse, Trainervergütung (19), Verbände und Ehrungen | ⏳ |
