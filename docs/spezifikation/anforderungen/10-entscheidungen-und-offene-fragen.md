@@ -16,3 +16,4 @@
 | Fremdergebnisse | Welche Quellen erlauben Abruf? | offen, ⚑ je Quelle Nutzungsbedingungen prüfen, offizielle APIs bevorzugen |
 | Zahlungsanbieter | Nur PayPal oder auch weitere? | PayPal zuerst (Auftrag), Adapter offen für weitere |
 | Familienmodell und Rollen | Familien wie in SchulPerfekt? Mehrere Rollen je Person? | **Entschieden (Klaus, 19.12.2026):** Familienmodell aus SchulPerfekt FK-02 übernehmen; eine Person hat beliebig viele Rollen parallel (Mitglied, Trainer/in, Elternteil, Funktionär/in) – FA-209, FA-210 |
+| Veranstaltungsmodell | Wie hängen Turnier, Lauf, Konzert, Vorstellung zusammen? Wiederkehrende Veranstaltungen? | **Entschieden (Klaus, 19.12.2026):** Rahmen mit Ebenen Organisation, Helfer, Catering, Finanzen und art-abhängiger Programmebene; Vorlagen bzw. „Duplizieren ohne Live-Daten“ (FA-1404 bis FA-1407) |

@@ -46,6 +46,14 @@ Reine Funktionen im Domain-Projekt, ohne Speicherung abgeleiteter Werte:
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 
+## Veranstaltungsrahmen (Modul 14)
+
+Veranstaltung ist der gemeinsame Rahmen; Turnier, Laufevent, Konzert, Vorstellung und Versammlung sind **Programmebenen**, die am Rahmen
+hängen (eigene Tabellen mit Verweis auf die Veranstaltung, keine Typ-Spalten mit leeren Feldern). Organisation, Helfer, Catering und
+Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich. Vorlagen sind Veranstaltungen im Zustand „Vorlage“;
+„Duplizieren ohne Live-Daten“ kopiert nur Strukturtabellen (Einstufung je Tabelle: Struktur oder Live-Daten, abgesichert durch einen
+Architekturtest wie die Spalteneinstufung in VhsPerfekt) und rechnet Fristen relativ zum neuen Veranstaltungstag um.
+
 ## Vereinsprofil
 
 Wie das Landesprofil in SchulPerfekt: Konfiguration aus Daten (Benennungen, sichtbare Module, Altersgrenzen, Pflichtstunden, steuerliche

@@ -13,7 +13,6 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-403 | Übungsleitung schreibt eine Nachricht an die Gruppe inkl. Eltern | Übungsleitung | Lesebestätigung verfolgen | 0 |
 | UC-404 | Mitglied abonniert seinen Vereinskalender in der Kalender-App (webcal) | Mitglied | – | 0 |
 | UC-405 | Vorstand verschickt Rundbrief an Abteilung oder ganzen Verein mit Abmeldelink | Vorstand | Zustellstatistik ansehen | 1 |
-
 | UC-406 | Rundschreiben an mehrere Teams/Gruppen zugleich (z. B. alle Jugendmannschaften, D- und E-Jugend, Orchester + Jugendorchester), wahlweise nur Spieler, nur Eltern, nur Trainer oder alle; jede Person bekommt es nur einmal | Vorstand / Abteilungs- oder Jugendleitung | Lesestand je Team ansehen, Nichtleser erinnern | 1 |
 ## Funktionale Anforderungen
 

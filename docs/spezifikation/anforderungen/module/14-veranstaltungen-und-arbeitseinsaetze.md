@@ -2,6 +2,19 @@
 
 Modul 14 der [Anforderungen](../README.md). Anwendungsfälle (UC-14nn) und funktionale Anforderungen (FA-14nn).
 
+## Veranstaltungsmodell: ein Rahmen, mehrere Ebenen (Klaus, 19.12.2026)
+
+Jede Veranstaltung (Turnier, Laufevent, Konzert, Spielzeit der Freilichtbühne, Vereinsfest, Versammlung) ist ein **Rahmen** mit immer
+gleichen Ebenen und genau einer oder mehreren **Programmebenen**, die von der Art abhängen:
+
+| Ebene | Inhalt | Modul |
+| --- | --- | --- |
+| Organisation | Verantwortliche, Zeitplan und Aufgaben (relativ zum Veranstaltungstag), Genehmigungen (Ordnungsamt, Jugendschutz, GEMA ⚑), Orte mit Barrierefreiheit, Lageplan, Dokumente | 14, 18 |
+| Helfer | Schichten, Bedarf, Qualifikationen, Pflichtstunden | 14 |
+| Catering | Verkaufsstellen (Grill, Kuchen, Getränke), Sortiment und Preise, Kuchen-/Sachspenden, Hygienebelehrung ⚑, Hinweise für den Monitor | 14, 9 |
+| Finanzen | Budget, Kostenstelle, Kassen mit Kassenbuch, Tickets/Startgelder, Sponsoring, Abschluss und Ergebnisrechnung | 3, 15, 21 |
+| Programm | je Art: **Sport** (Turnier Modul 8, Lauf Modul 23), **Konzert** (Programmfolge, Besetzung, Noten Modul 16), **Vorstellung** (Saalplan und Tickets Modul 15, Besetzung Modul 7), **Versammlung** (Modul 12) | je Art |
+
 ## Anwendungsfälle
 
 Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
@@ -13,7 +26,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1403 | Pflichtarbeitsstunden je Mitglied/Familie: Konto, geleistete Stunden bestätigen, Ersatzzahlung über Beitragslauf | Kassenwart | Ersatzzahlung in Beitragslauf übernehmen | 2 |
 | UC-1404 | Kuchenspenden/Sachspenden erfassen | Veranstaltungsleitung | Dank versenden | 3 |
 | UC-1405 | Freilichtbühne: Spielzeit mit vielen Vorstellungen, wiederkehrende Dienste (Einlass, Bewirtung, Technik) je Vorstellung | Veranstaltungsleitung | Dienstplan veröffentlichen | 2 |
-
+| UC-1406 | Wiederkehrende Veranstaltung (Pfingstturnier, Sommerfest, Spielzeit) aus einer Vorlage oder durch „Duplizieren ohne Live-Daten“ neu anlegen: Struktur aller Ebenen wird übernommen, Termine verschieben sich relativ zum neuen Veranstaltungstag | Veranstaltungsleitung | Abweichungen zum Vorjahr prüfen, Helfer des Vorjahres anfragen | 2 |
+| UC-1407 | Nach der Veranstaltung Nachbesprechung erfassen („Lessons learned“, zu wenige Helfer am Grill, Kuchen zu früh aus); Erkenntnisse fließen auf Wunsch in die Vorlage zurück | Veranstaltungsleitung | Vorlage aktualisieren | 2 |
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -21,3 +35,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1401 | Schichten mit Bedarf, Qualifikation (Hygienebelehrung ⚑, Kasse, Jugendschutz), Mindestalter | Muss | 2 |
 | FA-1402 | Unterbesetzte Schichten hervorheben und gezielt anfragen (Besetzungsanfrage aus FraktionPerfekt) | Muss | 2 |
 | FA-1403 | Stundenkonto mit Regel aus Ordnung (Sollstunden, Befreiungen z. B. Alter, Ehrenamt, Inklusion), Ersatzbetrag | Muss | 2 |
+| FA-1404 | Veranstaltung als Rahmen mit den Ebenen Organisation, Helfer, Catering, Finanzen und einer oder mehreren Programmebenen je Art (Sport, Konzert, Vorstellung, Versammlung); neue Arten als Baustein ergänzbar, ohne den Rahmen zu ändern (NFA-15) | Muss | 2 |
+| FA-1405 | Vorlagen und „Duplizieren ohne Live-Daten“: übernommen werden Struktur und Einstellungen (Aufgaben mit relativen Fristen, Schichten und Bedarf, Verkaufsstellen und Preise, Preisstufen, Saalplan, Startnummernkreise, Turnierformat und Tabellenregeln, Folienplan des Monitors, Budgetposten); **nicht** übernommen werden Live-Daten (Anmeldungen, Teilnehmende, Ergebnisse, Tickets, Zahlungen, Kassenbuchungen, Anwesenheit, Fundsachen, Schichtzusagen). Personen-Zuordnungen (Verantwortliche, Helfer) nur als Vorschlag „wie im Vorjahr anfragen“ | Muss | 2 |
+| FA-1406 | Vorlagen sind versioniert; jede Veranstaltung merkt sich, aus welcher Vorlage(nfassung) sie entstand; Vergleich Plan/Ist zum Vorjahr (Helfer, Umsatz, Teilnehmende) als Auswertung zur Laufzeit | Soll | 2 |
+| FA-1407 | Beim Duplizieren prüft das System Gültigkeiten neu (Preise, Altersklassen-Stichtage, Ferien, Raumverfügbarkeit, abgelaufene Genehmigungen) und zeigt Abweichungen als Liste mit Folgeschritten | Muss | 2 |

@@ -17,7 +17,6 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-807 | Korrektur eines Ergebnisses mit Grund; Folgespiele werden neu berechnet und Betroffene gewarnt | Turnierleitung | Monitor aktualisiert sich | 1 |
 | UC-808 | Verzögerung: Spielplan schiebt sich automatisch nach hinten, Aufrufzeiten werden neu gemeldet | System | Push an Teams | 2 |
 | UC-809 | Urkunden und Ergebnislisten erzeugen, Ergebnisse an Verband melden (Export) | Turnierleitung | Bericht für Vereinswebsite | 2 |
-
 | UC-810 | Gastverein meldet sich mit Kader an: Einladungslink je Verein, Mannschaften, Spieler/innen mit Geburtsjahr, Pass-/Lizenznummer (falls Turnierordnung es verlangt), Betreuer/innen und Begleitpersonen; Nachmeldung und Änderungen bis zur Frist | Gastverein | Startgeld zahlen, Kader bestätigen | 1 |
 ## Funktionale Anforderungen
 
