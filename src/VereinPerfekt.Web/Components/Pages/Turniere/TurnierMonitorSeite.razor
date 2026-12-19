@@ -5,39 +5,71 @@
 @attribute [AllowAnonymous]
 @inherits TurnierAnsichtBasis
 @inject TimeProvider Zeit
+@inject MonitorDienst Monitore
 
 <PageTitle>Monitor – @(Ansicht?.Name ?? "Turnier")</PageTitle>
 
-@* Folienplan (FA-902): Tabellen → Als Nächstes → Hinweise, je Folie einige Sekunden. Aktualisiert sich ohne Neuladen (FA-904). *@
+@* Folienplan (FA-902) aus der Datenbank: Reihenfolge, Dauer und Bedingungen je Monitor; aktualisiert sich ohne Neuladen (FA-904). *@
 @if (Ladefehler is not null)
 {
     <p class="monitor-gross">@Ladefehler</p>
 }
-else if (Ansicht is { } a)
+else if (Ansicht is { } a && folien.Count > 0)
 {
+    var f = folien[index % folien.Count];
     <div class="monitor-kopf">
         <span>@a.Name</span>
         <span>@Vereinszeit.Lokal(Zeit.GetUtcNow()).ToString("HH:mm")</span>
     </div>
 
-    @switch (folie % (2 + Hinweise.Length))
+    <div aria-live="polite">
+    @switch (f.Art)
     {
-        case 0 when a.Tabellen.Count > 0 && a.Phase == Turnierphase.Gruppenphase:
-            <div class="monitor-tabellen" aria-live="polite">
+        case Folienart.Tabellen when a.Tabellen.Count > 0:
+            <div class="monitor-tabellen">
                 @foreach (var (gruppe, zeilen) in a.Tabellen)
                 {
                     <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="a.Mannschaftsname" />
                 }
             </div>
             break;
-        case 0 or 1:
+        case Folienart.Hinweise when f.HinweisIndex is { } h && h < hinweise.Count:
+            <div class="monitor-hinweis">
+                <h1>@hinweise[h].Titel</h1>
+                <p class="monitor-gross">@hinweise[h].Text</p>
+                @if (hinweise[h].Ort is { } ort)
+                {
+                    <p class="monitor-ort">📍 @ort</p>
+                }
+            </div>
+            break;
+        case Folienart.LetzteErgebnisse when a.Spiele.Any(s => s.Gespielt && Passt(s)):
+            <h1>Letzte Ergebnisse</h1>
+            <ul class="monitor-spiele">
+                @foreach (var s in a.Spiele.Where(s => s.Gespielt && Passt(s)).OrderByDescending(s => s.Beginn).ThenByDescending(s => s.Nummer).Take(6))
+                {
+                    <li><span class="feld">Feld @s.Feld</span> @s.HeimText – @s.GastText <strong class="stand">@s.ToreHeim:@s.ToreGast</strong></li>
+                }
+            </ul>
+            break;
+        case Folienart.Endrunde when a.Spiele.Any(s => s.Stufe == Spielstufe.Endrunde):
+            <h1>Endrunde</h1>
+            <ul class="monitor-spiele">
+                @foreach (var s in a.Spiele.Where(s => s.Stufe == Spielstufe.Endrunde))
+                {
+                    <li><span class="feld">@s.Runde</span> @s.HeimText – @s.GastText
+                        @if (s.Gespielt) {<strong class="stand">@s.ToreHeim:@s.ToreGast</strong>} else if (s.Laeuft) {<strong class="stand">@s.LaufendHeim:@s.LaufendGast</strong>}</li>
+                }
+            </ul>
+            break;
+        default:
             @if (a.Phase == Turnierphase.Beendet)
             {
                 var finale = a.Spiele.Last(s => s.Bezeichnung == "Finale");
                 <h1>Turniersieger</h1>
                 <p class="monitor-gross">@(finale.ToreHeim > finale.ToreGast ? finale.HeimText : finale.GastText)</p>
             }
-            else if (a.Spiele.Where(s => !s.Gespielt && (felder.Count == 0 || felder.Contains(s.Feld))).Take(4).ToList() is { Count: > 0 } naechste)
+            else if (a.Spiele.Where(s => !s.Gespielt && Passt(s)).Take(4).ToList() is { Count: > 0 } naechste)
             {
                 <h1>@(felder.Count == 1 ? $"Feld {felder.Single()}" : "Jetzt und als Nächstes")</h1>
                 <ul class="monitor-spiele">
@@ -62,25 +94,11 @@ else if (Ansicht is { } a)
                 <p class="monitor-gross">Willkommen beim @a.Name!</p>
             }
             break;
-        default:
-            var hinweis = Hinweise[folie % (2 + Hinweise.Length) - 2];
-            <div class="monitor-hinweis">
-                <h1>@hinweis.Titel</h1>
-                <p class="monitor-gross">@hinweis.Text</p>
-            </div>
-            break;
     }
+    </div>
 }
 
 @code {
-    // Hinweisfolien kommen mit dem Folienplan in die Datenbank (FA-903); bis dahin feste Beispiele.
-    private static readonly (string Titel, string Text)[] Hinweise =
-    [
-        ("Hunger?", "Grillstand am Eingang · Kuchenbuffet in der Halle · Getränke am Vereinsheim"),
-        ("Fundsachen", "Liegen gelassen? Fundsachen sind am Turniertisch – oder in der App unter Fundbüro."),
-        ("Siegerehrung", "Nach dem Finale auf Feld 1. Alle Mannschaften bekommen eine Urkunde."),
-    ];
-
     /// <summary>Kopplungscode (UC-901); ohne Code öffnet die Turnierleitung den Monitor über die Turnier-Id.</summary>
     [Parameter] public string? Code { get; set; }
 
@@ -89,6 +107,14 @@ else if (Ansicht is { } a)
 
     private IReadOnlySet<int> felder => (Felder ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).ToHashSet();
+
+    private Guid? geraetId;
+    private IReadOnlyList<Folie> folien = [];
+    private IReadOnlyList<HinweisAnsicht> hinweise = [];
+    private ITimer? takt;
+    private int index, sekunden;
+
+    private bool Passt(SpielAnsicht s) => felder.Count == 0 || felder.Contains(s.Feld);
 
     protected override async Task<bool> VorbereitenAsync()
     {
@@ -105,6 +131,7 @@ else if (Ansicht is { } a)
         }
 
         Id = zugang.TurnierId;
+        geraetId = zugang.Id;
         return true;
     }
 
@@ -113,17 +140,31 @@ else if (Ansicht is { } a)
         if (Code is not null && await Dienst.GeraetAsync(Code, Geraeteart.Monitor) is null)
         {
             Sperren("Die Kopplung dieses Monitors wurde aufgehoben.");
+            return;
         }
-    }
 
-    private static readonly TimeSpan FolienDauer = TimeSpan.FromSeconds(8);
-    private ITimer? takt;
-    private int folie;
+        (folien, hinweise) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
+    }
 
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        takt = Zeit.CreateTimer(_ => { Interlocked.Increment(ref folie); _ = InvokeAsync(StateHasChanged); }, null, FolienDauer, FolienDauer);
+        // Sekundentakt: nach Ablauf der Dauer der aktuellen Folie zur nächsten.
+        takt = Zeit.CreateTimer(_ => _ = InvokeAsync(Weiter), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private void Weiter()
+    {
+        if (folien.Count == 0)
+        {
+            return;
+        }
+
+        if (++sekunden >= folien[index % folien.Count].DauerSekunden)
+        {
+            (index, sekunden) = ((index + 1) % folien.Count, 0);
+            StateHasChanged();
+        }
     }
 
     protected override void Dispose(bool entsorgen)

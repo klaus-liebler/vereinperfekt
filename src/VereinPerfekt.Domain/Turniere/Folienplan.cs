@@ -1,0 +1,126 @@
+using System.ComponentModel;
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Domain.Turniere;
+
+/// <summary>
+/// Hinweisfolie für Monitore (UC-903, FA-903): Essensstände, Fundsachen, Siegerehrung, Sponsoren. Sichtbar im Zeitraum; „Ausblenden“
+/// setzt das Ende auf jetzt.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
+public class Hinweisfolie
+{
+    public Guid Id { get; set; } = Ids.Neu();
+
+    public Guid TurnierId { get; set; }
+
+    public string Titel { get; set; } = string.Empty;
+
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>Ort auf dem Gelände, z. B. „Eingang Halle“ (Lageplan folgt).</summary>
+    public string? Ort { get; set; }
+
+    public int Reihenfolge { get; set; }
+
+    public DateTimeOffset? SichtbarAb { get; set; }
+
+    public DateTimeOffset? SichtbarBis { get; set; }
+
+    public bool Sichtbar(DateTimeOffset jetzt) => (SichtbarAb is null || SichtbarAb <= jetzt) && (SichtbarBis is null || jetzt < SichtbarBis);
+}
+
+public enum Folienart
+{
+    Tabellen,
+    [Description("Jetzt und als Nächstes")]
+    AlsNaechstes,
+    [Description("Letzte Ergebnisse")]
+    LetzteErgebnisse,
+    Endrunde,
+    [Description("Hinweisfolien (je eine Folie)")]
+    Hinweise,
+}
+
+public enum Folienbedingung
+{
+    Immer,
+    [Description("nur während der Gruppenphase")]
+    NurGruppenphase,
+    [Description("nur in der Endrunde")]
+    NurEndrunde,
+}
+
+/// <summary>
+/// Schritt im Folienplan (FA-902). Ohne <see cref="GeraetezugangId"/> gilt er für alle Monitore des Turniers, die keinen eigenen Plan
+/// haben; mit Id nur für diesen Monitor.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
+public class Folienplanschritt
+{
+    public Guid Id { get; set; } = Ids.Neu();
+
+    public Guid TurnierId { get; set; }
+
+    public Guid? GeraetezugangId { get; set; }
+
+    public int Position { get; set; }
+
+    public Folienart Art { get; set; }
+
+    public int DauerSekunden { get; set; } = 10;
+
+    public Folienbedingung Bedingung { get; set; }
+}
+
+/// <summary>Eine Folie, wie sie der Monitor zeigt.</summary>
+public sealed record Folie(Folienart Art, int DauerSekunden, int? HinweisIndex = null);
+
+/// <summary>Planung der Monitorfolien. Reine Funktionen.</summary>
+public static class Folienplan
+{
+    /// <summary>Vorgabe, solange niemand einen Plan festlegt: Tabellen (Gruppenphase), Jetzt/Als Nächstes, Endrunde, Hinweise.</summary>
+    public static IReadOnlyList<(Folienart Art, int Dauer, Folienbedingung Bedingung)> Vorgabe { get; } =
+    [
+        (Folienart.Tabellen, 12, Folienbedingung.NurGruppenphase),
+        (Folienart.AlsNaechstes, 10, Folienbedingung.Immer),
+        (Folienart.Endrunde, 12, Folienbedingung.NurEndrunde),
+        (Folienart.Hinweise, 8, Folienbedingung.Immer),
+    ];
+
+    /// <summary>
+    /// Folienfolge für den aktuellen Stand: Bedingungen prüfen, Hinweise in je eine Folie auflösen. Bleibt nichts übrig, zeigt der
+    /// Monitor „Jetzt und als Nächstes“.
+    /// </summary>
+    public static IReadOnlyList<Folie> Folgen(IReadOnlyList<(Folienart Art, int Dauer, Folienbedingung Bedingung)> plan, Turnierphase phase,
+        int hinweise)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var folgen = new List<Folie>();
+        foreach (var (art, dauer, bedingung) in plan)
+        {
+            var passt = bedingung switch
+            {
+                Folienbedingung.NurGruppenphase => phase == Turnierphase.Gruppenphase,
+                Folienbedingung.NurEndrunde => phase is Turnierphase.Endrunde or Turnierphase.Beendet,
+                _ => true,
+            };
+            if (!passt)
+            {
+                continue;
+            }
+
+            var d = Math.Clamp(dauer, 3, 300);
+            if (art == Folienart.Hinweise)
+            {
+                folgen.AddRange(Enumerable.Range(0, hinweise).Select(i => new Folie(art, d, i)));
+            }
+            else
+            {
+                folgen.Add(new Folie(art, d));
+            }
+        }
+
+        return folgen.Count > 0 ? folgen : [new Folie(Folienart.AlsNaechstes, 10)];
+    }
+}

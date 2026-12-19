@@ -124,3 +124,6 @@ ul.jetzt li small { grid-column: 3; text-align: right; }
 ul.jetzt .feld { font-weight: 700; }
 tr.laeuft { background: #fff7e0; }
 .monitor .stand { color: #ffc940; margin-left: .5rem; }
+.monitor-ort { font-size: 2rem; color: #ffc940; }
+.folienplan li { margin: .4rem 0; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.folienplan input[type=number] { width: 4.5rem; }

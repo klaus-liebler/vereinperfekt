@@ -58,6 +58,8 @@ Geräte ohne Konto (FA-804, FA-901) bekommen einen `Geraetezugang` (Art Feld ode
 verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf als eigenes Ereignis. Neue Feld-Links widerrufen die alten; offene
 Seiten prüfen den Code bei jedem Neuladen und sperren sich.
 
+Monitorinhalte (Modul 9) verwaltet `MonitorDienst`: `Hinweisfolie` (Zeitraum statt Löschen) und `Folienplanschritt` (Art, Dauer, Bedingung; ohne Gerät für alle Monitore des Turniers, mit Gerät nur für diesen). `Folienplan.Folgen` löst Bedingungen und Hinweise zur Folienfolge auf; ohne Plan gilt `Folienplan.Vorgabe`.
+
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 

@@ -174,6 +174,13 @@ public static class Demodaten
             Quelle = "Turnierleitung", Grund = "Tor in der Schlussminute auf dem Spielbericht übersehen",
         });
 
+        // Hinweisfolien für die Monitore (UC-903)
+        db.AddRange(
+            new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 1, Titel = "Hunger?", Text = "Grillstand am Eingang · Kuchenbuffet in der Halle · Getränke am Vereinsheim", Ort = "Eingang und Halle" },
+            new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 2, Titel = "Fundsachen", Text = "Liegen gelassen? Fundsachen sind am Turniertisch – oder in der App unter Fundbüro.", Ort = "Turniertisch" },
+            new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 3, Titel = "Ruhiger Raum", Text = "Zu laut? Im Gymnastikraum neben der Halle ist es ruhig – für alle, die eine Pause brauchen.", Ort = "Gymnastikraum" },
+            new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 4, Titel = "Siegerehrung", Text = "Nach dem Finale auf Feld 1. Alle Mannschaften bekommen eine Urkunde." });
+
         db.Add(new Turnier
         {
             EinheitId = tischtennis, Name = "Vereinsmeisterschaft Tischtennis", Ort = "Turnhalle Lindenweg", Datum = tag.AddDays(28), Beginn = new TimeOnly(14, 0),

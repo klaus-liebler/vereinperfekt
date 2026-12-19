@@ -252,4 +252,40 @@ public class TurnierDienstTests(Testdatenbank t)
         await leitung.EintragenAsync(a.Spiele[0].Id, 2, 1, "Tor übersehen", A);
         (await leitung.AnsichtAsync(id, A)).Tabellen["A"].ShouldAllBe(z => !z.PerLos);
     }
+
+    [Fact]
+    public async Task Folienplan_je_Monitor_faellt_auf_Turnierplan_und_Vorgabe_zurueck_und_Hinweise_lassen_sich_ausblenden()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
+        var monitore = t.Monitore(db, Demodaten.Vorfuehrperson);
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Folientest", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball), A);
+        var (pfad, _) = await leitung.MonitorKoppelnAsync(id, "Beamer", A);
+        var beamer = (await leitung.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Monitor, A))!.Id;
+
+        var (vorgabe, eigen) = await monitore.PlanAsync(id, beamer, A);
+        (vorgabe.Count, eigen).ShouldBe((Folienplan.Vorgabe.Count, false));
+
+        await monitore.PlanSetzenAsync(id, null, [new(Folienart.AlsNaechstes, 15, Folienbedingung.Immer), new(Folienart.Hinweise, 6, Folienbedingung.Immer)], A);
+        (await monitore.PlanAsync(id, beamer, A)).Schritte.Select(s => s.Art).ShouldBe([Folienart.AlsNaechstes, Folienart.Hinweise]);
+        await monitore.PlanSetzenAsync(id, beamer, [new(Folienart.LetzteErgebnisse, 20, Folienbedingung.Immer)], A);
+        (await monitore.PlanAsync(id, beamer, A)).ShouldSatisfyAllConditions(p => p.Eigener.ShouldBeTrue(), p => p.Schritte.Single().Art.ShouldBe(Folienart.LetzteErgebnisse));
+        (await monitore.PlanAsync(id, null, A)).Schritte.Count.ShouldBe(2);
+        await monitore.PlanSetzenAsync(id, beamer, [], A);
+        (await monitore.PlanAsync(id, beamer, A)).Schritte.Count.ShouldBe(2);
+        (await Should.ThrowAsync<FachlicherFehler>(() => monitore.PlanSetzenAsync(id, null, [new(Folienart.Tabellen, 1, Folienbedingung.Immer)], A))).Grundcode.ShouldBe("DAUER");
+
+        await monitore.HinweisAnlegenAsync(id, "Grill", "Am Eingang", "Eingang", abbruch: A);
+        var (folien, hinweise) = await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A);
+        hinweise.Single().Titel.ShouldBe("Grill");
+        folien.Count(f => f.Art == Folienart.Hinweise).ShouldBe(1);
+        await monitore.HinweisAusblendenAsync(hinweise.Single().Id, A);
+        (await monitore.HinweiseAsync(id, true, A)).ShouldBeEmpty();
+        (await monitore.HinweiseAsync(id, false, A)).Single().SichtbarJetzt.ShouldBeFalse();
+
+        var fremd = t.Monitore(db, await PersonAsync(db, "lena.kemper"));
+        (await Should.ThrowAsync<FachlicherFehler>(() => fremd.HinweisAnlegenAsync(id, "x", "y", null, abbruch: A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
+    }
 }
