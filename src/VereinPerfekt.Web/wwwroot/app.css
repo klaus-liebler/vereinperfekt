@@ -60,7 +60,7 @@ button.leise { background: transparent; color: var(--vp-grund); }
 .monitor .fussnote { font-size: 1.4vw; }
 
 /* Handy (ab 360 px, NFA-10) */
-.rollbar { overflow-x: auto; }
+.rollbar { overflow-x: auto; position: relative; }
 @media (max-width: 600px) {
     main { padding: .75rem; }
     .breit { display: none; }
@@ -127,3 +127,13 @@ tr.laeuft { background: #fff7e0; }
 .monitor-ort { font-size: 2rem; color: #ffc940; }
 .folienplan li { margin: .4rem 0; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .folienplan input[type=number] { width: 4.5rem; }
+/* Meldeportal für Gastvereine (FA-809) */
+.meldeportal { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+.meldeportal h1 small, .meldeportal h2 .status { display: block; font-size: 1rem; font-weight: normal; }
+.meldung-mannschaft { border-top: 2px solid #c8d3cc; margin-top: 1.5rem; padding-top: .5rem; }
+.status.ok { color: #1b5e3b; }
+.status.offen { color: #8a5a00; }
+ul.befunde { list-style: none; padding: 0; }
+ul.befunde li.sperrt { color: #a4161a; }
+ul.befunde li.hinweis-leicht { color: #555; }
+@media (max-width: 600px) { dl.angaben { grid-template-columns: minmax(0, 1fr); } dl.angaben dd { margin-bottom: .4rem; } }

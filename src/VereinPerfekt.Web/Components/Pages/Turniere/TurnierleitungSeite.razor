@@ -163,6 +163,53 @@ else if (Ansicht is { } a)
                 <label>Hinweis für die Turnierleitung (Begleitung, Barrierefreiheit) <input @bind="neuBemerkung" maxlength="300" /></label>
                 <BegruendeterButton Typ="submit" Freigabe="melden">Melden</BegruendeterButton>
             </form>
+            @if (leiten.Erlaubt)
+            {
+                <details class="geraete" open="@(kader.Count > 0)">
+                    <summary>Online-Meldung für Gastvereine (@kader.Count(k => k.Bestaetigt) von @kader.Count Kadern bestätigt)</summary>
+                    <form class="formular" @onsubmit="AusschreibungAsync" @onsubmit:preventDefault>
+                        <label>Meldeschluss <input type="datetime-local" @bind="meldeschluss" /></label>
+                        <label>Jahrgang ab (ältester) <input type="number" min="1900" max="2100" @bind="jahrgangAb" /></label>
+                        <label>Jahrgang bis (jüngster) <input type="number" min="1900" max="2100" @bind="jahrgangBis" /></label>
+                        <label>Höchstzahl Spieler/innen <input type="number" min="1" max="99" @bind="hoechstzahl" /></label>
+                        <label class="auswahl"><input type="checkbox" @bind="passPflicht" /> Pass-/Lizenznummer verlangen</label>
+                        <button type="submit" class="knopf">Ausschreibung speichern</button>
+                    </form>
+                    <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
+                        <label>Gastverein einladen <input @bind="gastverein" maxlength="120" placeholder="z. B. SV Auental" /></label>
+                        <button type="submit" class="knopf">Einladungslink erzeugen</button>
+                    </form>
+                    @if (neueEinladung is not null)
+                    {
+                        <p>Meldelink: <a href="@neueEinladung" target="_blank"><code>@(Navigation.BaseUri)@neueEinladung</code></a> – bitte jetzt an den Verein schicken.</p>
+                    }
+                    @if (kader.Count > 0)
+                    {
+                        <div class="rollbar">
+                        <table class="liste">
+                            <caption class="unsichtbar">Gemeldete Kader</caption>
+                            <thead><tr><th scope="col">Mannschaft</th><th scope="col">Verein</th><th scope="col">Spieler/innen</th><th scope="col">Stand</th><th scope="col">Prüfung</th></tr></thead>
+                            <tbody>
+                                @foreach (var k in kader)
+                                {
+                                    <tr>
+                                        <th scope="row">
+                                            <details><summary>@k.Name</summary>
+                                                <ul>@foreach (var p in k.Kader) {<li>@p.Name (@Anzeige.Text(p.Rolle)@(p.Geburtsjahr is null ? "" : $", {p.Geburtsjahr}"))@(p.Bemerkung is null ? "" : $" – {p.Bemerkung}")</li>}</ul>
+                                            </details>
+                                        </th>
+                                        <td>@k.Verein</td>
+                                        <td>@k.Spieler</td>
+                                        <td>@(k.Bestaetigt ? $"bestätigt ({k.BestaetigtVon})" : "offen")</td>
+                                        <td>@(k.Befunde.Count == 0 ? "in Ordnung" : string.Join(" ", k.Befunde.Select(b => (b.Sperrt ? "✗ " : "ℹ ") + b.Text)))</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        </div>
+                    }
+                </details>
+            }
             <p>Die Reihenfolge ist die Setzliste: Die ersten @a.Gruppenanzahl bilden Lostopf 1, die nächsten Lostopf 2 usw.</p>
             <form class="formular" @onsubmit="AuslosenAsync" @onsubmit:preventDefault>
                 <label>Startwert (leer = das System zieht einen) <input type="number" min="1" max="999999" @bind="startwert" /></label>
@@ -250,6 +297,15 @@ else if (Ansicht is { } a)
     private bool planEigener, planGeladen;
 
     [Inject] private MonitorDienst Monitore { get; set; } = default!;
+
+    [Inject] private MeldeDienst Meldungen { get; set; } = default!;
+
+    private IReadOnlyList<KaderAnsicht> kader = [];
+    private DateTime? meldeschluss;
+    private int? jahrgangAb, jahrgangBis, hoechstzahl;
+    private bool passPflicht, ausschreibungGeladen;
+    private string gastverein = "";
+    private string? neueEinladung;
     private IReadOnlyList<(int Feld, string Pfad)>? neueLinks;
     private string? neuerMonitor;
     private string monitorName = "";
@@ -264,6 +320,13 @@ else if (Ansicht is { } a)
         endrunde = await Dienst.DarfEndrundeBestaetigenAsync(Id);
         geraete = leiten.Erlaubt ? await Dienst.GeraeteAsync(Id) : [];
         hinweise = leiten.Erlaubt ? await Monitore.HinweiseAsync(Id, false) : [];
+        kader = leiten.Erlaubt ? await Meldungen.UebersichtAsync(Id) : [];
+        if (leiten.Erlaubt && !ausschreibungGeladen)
+        {
+            var (ms, r) = await Meldungen.AusschreibungAsync(Id);
+            (meldeschluss, jahrgangAb, jahrgangBis, hoechstzahl, passPflicht, ausschreibungGeladen) =
+                (ms is { } m ? Vereinszeit.Lokal(m) : null, r.JahrgangAb, r.JahrgangBis, r.Hoechstzahl, r.PassnummerPflicht, true);
+        }
         if (leiten.Erlaubt && !planGeladen)
         {
             await PlanLadenAsync();
@@ -357,6 +420,16 @@ else if (Ansicht is { } a)
     {
         var r = await Monitore.PlanSetzenAsync(Id, PlanGeraet, []);
         planGeladen = false;
+        return r;
+    });
+
+    private Task AusschreibungAsync() => AusfuehrenAsync(() => Meldungen.AusschreibungSetzenAsync(Id,
+        meldeschluss is { } m ? new DateTimeOffset(m, Vereinszeit.Zone.GetUtcOffset(m)) : null, jahrgangAb, jahrgangBis, hoechstzahl, passPflicht));
+
+    private Task EinladenAsync() => AusfuehrenAsync(async () =>
+    {
+        var (pfad, r) = await Meldungen.EinladenAsync(Id, gastverein);
+        (neueEinladung, gastverein) = (pfad, "");
         return r;
     });
 

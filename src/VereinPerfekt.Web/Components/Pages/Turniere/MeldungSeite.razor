@@ -1,0 +1,202 @@
+@page "/meldung/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@inject MeldeDienst Dienst
+
+<PageTitle>@(portal is null ? "Turniermeldung" : $"Meldung {portal.Verein} – {portal.Turnier}")</PageTitle>
+
+@* Meldeportal für Gastvereine ohne Konto (UC-802, UC-810, FA-809). *@
+<div class="meldeportal">
+@if (geladen && portal is null)
+{
+    <h1>Turniermeldung</h1>
+    <p class="hinweis" role="alert">Dieser Meldelink gilt nicht (mehr). Bitte bei der Turnierleitung nachfragen.</p>
+}
+else if (portal is { } p)
+{
+    <h1>@p.Turnier <small>Meldung für @p.Verein</small></h1>
+    <p class="einleitung">
+        @p.Datum.ToString("dddd, dd.MM.yyyy", Kultur) · @p.Ort
+        @if (p.Meldeschluss is { } ms)
+        {
+            <br />@($"Meldeschluss: {Vereinszeit.Lokal(ms):dd.MM.yyyy HH:mm} Uhr")
+        }
+    </p>
+    <dl class="angaben">
+        <dt>Zugelassene Jahrgänge</dt><dd>@Jahrgaenge(p.Regeln)</dd>
+        <dt>Spieler/innen je Mannschaft</dt><dd>@(p.Regeln.Hoechstzahl is { } h ? $"höchstens {h} (Begleitpersonen zählen nicht mit)" : "ohne Grenze")</dd>
+        <dt>Pass-/Lizenznummer</dt><dd>@(p.Regeln.PassnummerPflicht ? "erforderlich" : "nicht erforderlich")</dd>
+    </dl>
+    <p class="fussnote">Wir speichern nur Name, Geburtsjahr und – falls verlangt – die Passnummer. Die Angaben sehen nur Sie und die Turnierleitung; öffentlich erscheint nur der Mannschaftsname.</p>
+
+    <NaechsteSchritteAnzeige Schritte="schritte" />
+    @if (fehler is not null)
+    {
+        <p class="hinweis" role="alert">@fehler</p>
+    }
+    @if (!p.Offen.Erlaubt)
+    {
+        <p class="hinweis">@p.Offen.Text</p>
+    }
+
+    @foreach (var m in p.Mannschaften)
+    {
+        <section class="meldung-mannschaft" aria-labelledby="@($"m-{m.MannschaftId}")">
+            <h2 id="@($"m-{m.MannschaftId}")">@m.Name
+                <span class="@(m.Bestaetigt ? "status ok" : "status offen")">@(m.Bestaetigt ? $"bestätigt von {m.BestaetigtVon}" : "nicht bestätigt")</span>
+            </h2>
+            @if (m.Kader.Count > 0)
+            {
+                <div class="rollbar">
+                <table class="liste">
+                    <caption class="unsichtbar">Kader @m.Name</caption>
+                    <thead><tr><th scope="col">Name</th><th scope="col">Rolle</th><th scope="col">Jahrgang</th><th scope="col">Pass-Nr.</th><th scope="col">Hinweis</th><th scope="col"><span class="unsichtbar">Aktion</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var k in m.Kader)
+                        {
+                            <tr>
+                                <th scope="row">@k.Name</th><td>@Anzeige.Text(k.Rolle)</td><td>@k.Geburtsjahr</td><td>@k.Passnummer</td><td>@k.Bemerkung</td>
+                                <td><button type="button" class="leise" disabled="@(!p.Offen.Erlaubt)" @onclick="() => EntfernenAsync(k.Id)" aria-label="@($"{k.Name} entfernen")">entfernen</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            }
+            @if (m.Befunde.Count > 0)
+            {
+                <ul class="befunde">
+                    @foreach (var b in m.Befunde)
+                    {
+                        <li class="@(b.Sperrt ? "sperrt" : "hinweis-leicht")">@(b.Sperrt ? "✗" : "ℹ") @b.Text</li>
+                    }
+                </ul>
+            }
+            @if (p.Offen.Erlaubt)
+            {
+                var e = Eingabe(m.MannschaftId);
+                <form class="formular" @onsubmit="() => EintragenAsync(m.MannschaftId)" @onsubmit:preventDefault>
+                    <label>Name <input @bind="e.Name" maxlength="120" /></label>
+                    <label>
+                        Rolle
+                        <select @bind="e.Rolle">
+                            @foreach (var r in Enum.GetValues<Kaderrolle>())
+                            {
+                                <option value="@r">@Anzeige.Text(r)</option>
+                            }
+                        </select>
+                    </label>
+                    <label>Geburtsjahr <input type="number" min="1900" max="2100" inputmode="numeric" @bind="e.Jahr" /></label>
+                    @if (p.Regeln.PassnummerPflicht)
+                    {
+                        <label>Pass-/Lizenznummer <input @bind="e.Pass" maxlength="40" /></label>
+                    }
+                    <label>Hinweis für die Turnierleitung (optional, z. B. Unterstützungsbedarf) <input @bind="e.Bemerkung" maxlength="200" /></label>
+                    <button type="submit" class="knopf">In den Kader</button>
+                </form>
+                <form class="formular" @onsubmit="() => BestaetigenAsync(m.MannschaftId)" @onsubmit:preventDefault>
+                    <label>Bestätigt durch (Name) <input @bind="e.BestaetigtVon" maxlength="120" /></label>
+                    <BegruendeterButton Typ="submit" Klasse="knopf"
+                        Freigabe="@(m.Bestaetigbar ? Freigabe.Ja : Freigabe.Nein("KADER_FEHLERHAFT", "Erst die mit ✗ markierten Punkte beheben."))">
+                        Kader und Ausschreibung bestätigen
+                    </BegruendeterButton>
+                    <button type="button" class="leise" @onclick="() => ZurueckziehenAsync(m.MannschaftId)">Mannschaft zurückziehen</button>
+                </form>
+            }
+        </section>
+    }
+
+    @if (p.Offen.Erlaubt)
+    {
+        <form class="formular" @onsubmit="MeldenAsync" @onsubmit:preventDefault>
+            <label>Weitere Mannschaft melden <input @bind="neueMannschaft" maxlength="120" placeholder="@($"z. B. {p.Verein} E1")" /></label>
+            <button type="submit" class="knopf">Mannschaft melden</button>
+        </form>
+    }
+}
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
+
+    [Parameter] public string Code { get; set; } = "";
+
+    private Portalansicht? portal;
+    private bool geladen;
+    private string? fehler;
+    private NaechsteSchritte? schritte;
+    private string neueMannschaft = "";
+    private readonly Dictionary<Guid, Eintrag> eingaben = [];
+
+    protected override async Task OnInitializedAsync() => await LadenAsync();
+
+    private async Task LadenAsync()
+    {
+        portal = await Dienst.PortalAsync(Code);
+        geladen = true;
+    }
+
+    private Eintrag Eingabe(Guid mannschaft) => eingaben.TryGetValue(mannschaft, out var e) ? e : eingaben[mannschaft] = new Eintrag();
+
+    private static string Jahrgaenge(Kaderregeln r) => (r.JahrgangAb, r.JahrgangBis) switch
+    {
+        ({ } a, { } b) when a == b => $"nur {a}",
+        ({ } a, { } b) => $"{a} bis {b}",
+        ({ } a, null) => $"ab {a}",
+        (null, { } b) => $"bis {b}",
+        _ => "ohne Grenze",
+    };
+
+    private Task MeldenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.MannschaftMeldenAsync(Code, neueMannschaft);
+        neueMannschaft = "";
+        return r;
+    });
+
+    private Task EintragenAsync(Guid m) => AusfuehrenAsync(async () =>
+    {
+        var e = eingaben[m];
+        var r = await Dienst.KaderEintragenAsync(Code, m, e.Rolle, e.Name, e.Jahr, e.Pass, e.Bemerkung);
+        (e.Name, e.Jahr, e.Pass, e.Bemerkung) = ("", null, null, null);
+        return r;
+    });
+
+    private Task EntfernenAsync(Guid kaderId) => AusfuehrenAsync(() => Dienst.KaderEntfernenAsync(Code, kaderId));
+
+    private Task BestaetigenAsync(Guid m) => AusfuehrenAsync(() => Dienst.BestaetigenAsync(Code, m, eingaben[m].BestaetigtVon));
+
+    private Task ZurueckziehenAsync(Guid m) => AusfuehrenAsync(() => Dienst.MannschaftZurueckziehenAsync(Code, m));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        fehler = null;
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+            schritte = null;
+        }
+
+        await LadenAsync();
+    }
+
+    private sealed class Eintrag
+    {
+        public string Name { get; set; } = "";
+
+        public Kaderrolle Rolle { get; set; }
+
+        public int? Jahr { get; set; }
+
+        public string? Pass { get; set; }
+
+        public string? Bemerkung { get; set; }
+
+        public string BestaetigtVon { get; set; } = "";
+    }
+}

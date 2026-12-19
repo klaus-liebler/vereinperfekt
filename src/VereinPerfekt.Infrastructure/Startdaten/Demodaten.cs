@@ -132,6 +132,9 @@ public static class Demodaten
     /// Zwei Turniere: der Hallencup der E-Jugend läuft am Turniertag (ausgelost mit Startwert 2026, die ersten Spiele haben Ergebnisse,
     /// eines davon korrigiert), die Vereinsmeisterschaft Tischtennis ist vier Wochen später noch in Planung. Gastvereine sind erfunden.
     /// </summary>
+    /// <summary>Meldelink des erfundenen Gastvereins SV Auental für den Frühjahrscup (nur Demodaten, öffentlich bekannt).</summary>
+    public const string DemoMeldecode = "SVAUENTAL-DEMO";
+
     private static void Turniere(Datenbank db, DateOnly tag, Guid eJugend, Guid tischtennis, Guid leitung)
     {
         var cup = new Turnier
@@ -187,6 +190,34 @@ public static class Demodaten
             Regelwerk = Regelwerk.Saetze, Felder = 4, SpieldauerMinuten = 20, WechselzeitMinuten = 5, Gruppen = 2, SpielUmPlatzDrei = false,
             AngelegtAm = Zeitpunkt(tag.AddDays(-3)),
         });
+
+        // Frühjahrscup mit offener Online-Meldung: Gastverein SV Auental hat eine Mannschaft gemeldet, ein Kind ist zu alt (Prüfbefund).
+        var fruehjahr = new Turnier
+        {
+            EinheitId = eJugend, Name = "Frühjahrscup E-Jugend", Ort = "Sportpark Greven-Nord", Datum = tag.AddDays(56), Beginn = new TimeOnly(10, 0),
+            Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2, AngelegtAm = Zeitpunkt(tag.AddDays(-10)),
+            Meldeschluss = Zeitpunkt(tag.AddDays(42)), JahrgangAb = 2016, JahrgangBis = 2017, KaderHoechstzahl = 10,
+        };
+        db.Add(fruehjahr);
+        var einladung = new Geraetezugang
+        {
+            TurnierId = fruehjahr.Id, Art = Geraeteart.Gastverein, Bezeichnung = "SV Auental", CodeHash = Application.Turniere.TurnierDienst.Hash(DemoMeldecode),
+            AngelegtAm = Zeitpunkt(tag.AddDays(-9)), HandelndePersonId = leitung,
+        };
+        db.Add(einladung);
+        db.Add(new Turniermannschaft { TurnierId = fruehjahr.Id, Name = "SC26 Greven E1", Verein = "SC26 Greven", Setzplatz = 1 });
+        var auental = new Turniermannschaft { TurnierId = fruehjahr.Id, Name = "SV Auental E1", Verein = "SV Auental", Setzplatz = 2, GeraetezugangId = einladung.Id };
+        db.Add(auental);
+        var gemeldet = Zeitpunkt(tag.AddDays(-5));
+        foreach (var (rolle, name, jahr, bemerkung) in new (Kaderrolle, string, int?, string?)[]
+                 {
+                     (Kaderrolle.Spieler, "Finn Auer", 2016, null), (Kaderrolle.Spieler, "Lea Brandt", 2016, null), (Kaderrolle.Spieler, "Ole Kruse", 2017, null),
+                     (Kaderrolle.Spieler, "Jona Wiese", 2017, "nutzt Hörgeräte – bitte Handzeichen beim Abpfiff"), (Kaderrolle.Spieler, "Tom Haller", 2014, null),
+                     (Kaderrolle.Betreuer, "Sandra Auer", null, null),
+                 })
+        {
+            db.Add(new Kadermitglied { TurniermannschaftId = auental.Id, Rolle = rolle, Name = name, Geburtsjahr = jahr, Bemerkung = bemerkung, ErfasstAm = gemeldet });
+        }
 
         static DateTimeOffset Zeitpunkt(DateOnly d) => new(d.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
     }

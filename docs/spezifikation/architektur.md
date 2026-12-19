@@ -60,6 +60,8 @@ Seiten prüfen den Code bei jedem Neuladen und sperren sich.
 
 Monitorinhalte (Modul 9) verwaltet `MonitorDienst`: `Hinweisfolie` (Zeitraum statt Löschen) und `Folienplanschritt` (Art, Dauer, Bedingung; ohne Gerät für alle Monitore des Turniers, mit Gerät nur für diesen). `Folienplan.Folgen` löst Bedingungen und Hinweise zur Folienfolge auf; ohne Plan gilt `Folienplan.Vorgabe`.
 
+Online-Meldung (FA-809) nutzt denselben `Geraetezugang` mit Art Gastverein. `Turniermannschaft.GeraetezugangId` hält fest, welcher Verein gemeldet hat; `Kadermitglied` (Schutzstufe sensibel, nur Geburtsjahr) und `Kaderbestaetigung` (gilt nur, solange danach nichts geändert wurde, `Kaderstand.Bestaetigt`). Die Prüfregeln der Ausschreibung stehen am `Turnier` und rechnet `Kaderpruefung` deterministisch; die Spielberechtigung selbst prüft der Verband ⚑.
+
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 

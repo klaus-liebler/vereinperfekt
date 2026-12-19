@@ -11,6 +11,10 @@ public enum Geraeteart
 
     /// <summary>Monitor (Fernseher, Beamer) ohne Anmeldung (FA-901).</summary>
     Monitor,
+
+    /// <summary>Einladung eines Gastvereins zum Meldeportal (FA-809): ein Zugang je Verein, kein Personenkonto.</summary>
+    [Description("Gastverein")]
+    Gastverein,
 }
 
 /// <summary>

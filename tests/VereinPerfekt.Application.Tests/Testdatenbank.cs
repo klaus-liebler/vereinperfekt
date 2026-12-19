@@ -54,6 +54,13 @@ public sealed class Testdatenbank : IAsyncLifetime
         return new(db, new(db, new FesteAusfuehrung(person), zeit, ereignisse), zeit, ereignisse);
     }
 
+    public Application.Turniere.MeldeDienst Meldungen(PostgresDatenbank db, Guid? person)
+    {
+        var zeit = new FesteZeit(new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
+        var ereignisse = new Application.Turniere.Turnierereignisse();
+        return new(db, new(db, new FesteAusfuehrung(person), zeit, ereignisse), zeit, ereignisse);
+    }
+
     public void SicherstellenOderUeberspringen() => Assert.SkipUnless(Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
 
     public async ValueTask InitializeAsync()

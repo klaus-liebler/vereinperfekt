@@ -288,4 +288,51 @@ public class TurnierDienstTests(Testdatenbank t)
         var fremd = t.Monitore(db, await PersonAsync(db, "lena.kemper"));
         (await Should.ThrowAsync<FachlicherFehler>(() => fremd.HinweisAnlegenAsync(id, "x", "y", null, abbruch: A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
     }
+
+    [Fact]
+    public async Task Gastverein_meldet_ueber_Einladungslink_mit_Kaderpruefung_Bestaetigung_und_Meldeschluss()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var anonym = t.Meldungen(db, null);
+
+        // Demodaten: SV Auental hat einen zu alten Spieler gemeldet
+        var demo = (await anonym.PortalAsync(Demodaten.DemoMeldecode.ToLowerInvariant(), A)).ShouldNotBeNull();
+        demo.Verein.ShouldBe("SV Auental");
+        demo.Mannschaften.Single().Befunde.ShouldContain(b => b.Sperrt && b.Text.Contains("2014"));
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.BestaetigenAsync(Demodaten.DemoMeldecode, demo.Mannschaften[0].MannschaftId, "Sandra Auer", A)))
+            .Grundcode.ShouldBe("KADER_FEHLERHAFT");
+
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
+        var melde = t.Meldungen(db, Demodaten.Vorfuehrperson);
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Meldetest", einheit.EinheitId, Testdatenbank.Turniertag.AddDays(30), new TimeOnly(10, 0), "Halle", Regelwerk.Fussball, Gruppen: 1), A);
+        var schluss = new DateTimeOffset(Testdatenbank.Turniertag.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        await melde.AusschreibungSetzenAsync(id, schluss, 2016, 2017, 3, false, A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => t.Meldungen(db, null).EinladenAsync(id, "FC Wiesenau", A))).Grundcode.ShouldBe("NICHT_ANGEMELDET");
+        var (pfad, _) = await melde.EinladenAsync(id, "FC Wiesenau", A);
+        var code = pfad["meldung/".Length..];
+
+        await anonym.MannschaftMeldenAsync(code, "FC Wiesenau E1", A);
+        var portal = (await anonym.PortalAsync(code, A))!;
+        var mannschaft = portal.Mannschaften.Single().MannschaftId;
+        portal.Offen.Erlaubt.ShouldBeTrue();
+        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Ada", 2016, null, null, A);
+        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Betreuer, "Uwe", null, null, null, A);
+        await anonym.BestaetigenAsync(code, mannschaft, "Uwe Trainer", A);
+        (await anonym.PortalAsync(code, A))!.Mannschaften.Single().Bestaetigt.ShouldBeTrue();
+
+        // Fremde Mannschaft über diesen Link: nicht erlaubt; Übersicht der Leitung zeigt Verein und Kader
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.KaderEintragenAsync(code, demo.Mannschaften[0].MannschaftId, Kaderrolle.Spieler, "X", 2016, null, null, A)))
+            .Grundcode.ShouldBe("FREMD");
+        var uebersicht = await melde.UebersichtAsync(id, A);
+        uebersicht.Single().ShouldSatisfyAllConditions(u => u.Verein.ShouldBe("FC Wiesenau"), u => u.Spieler.ShouldBe(1), u => u.Bestaetigt.ShouldBeTrue());
+        var anna = t.Meldungen(db, await PersonAsync(db, "anna.brinkmann"));
+        (await Should.ThrowAsync<FachlicherFehler>(() => anna.UebersichtAsync(id, A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
+
+        // Meldeschluss in der Vergangenheit sperrt das Portal
+        await melde.AusschreibungSetzenAsync(id, schluss.AddDays(-5), 2016, 2017, 3, false, A);
+        (await anonym.PortalAsync(code, A))!.Offen.Grundcode.ShouldBe("MELDESCHLUSS");
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.MannschaftMeldenAsync(code, "FC Wiesenau E2", A))).Grundcode.ShouldBe("MELDESCHLUSS");
+    }
 }

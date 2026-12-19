@@ -25,6 +25,7 @@ public static class Registrierung
         dienste.AddScoped<Postausgang>();
         dienste.AddScoped<TurnierDienst>();
         dienste.AddScoped<MonitorDienst>();
+        dienste.AddScoped<MeldeDienst>();
         dienste.AddSingleton<Turnierereignisse>();
         return dienste;
     }

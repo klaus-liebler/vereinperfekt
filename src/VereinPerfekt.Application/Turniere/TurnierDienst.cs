@@ -633,7 +633,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     private const string Zeichen = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // ohne 0/O, 1/I: am Fernseher abtippbar
 
     /// <summary>Neuer Code: 12 Zeichen (60 Bit) für Monitore, 24 Zeichen für Feld-Links.</summary>
-    private static string NeuerCode(int laenge) =>
+    internal static string NeuerCode(int laenge) =>
         string.Create(laenge, 0, (z, _) =>
         {
             for (var i = 0; i < z.Length; i++)

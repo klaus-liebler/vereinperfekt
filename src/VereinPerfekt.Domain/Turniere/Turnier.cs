@@ -62,6 +62,23 @@ public class Turnier
     public bool SpielUmPlatzDrei { get; set; } = true;
 
     public DateTimeOffset AngelegtAm { get; set; }
+
+    // Ausschreibung für die Online-Meldung (UC-802, UC-810, FA-809)
+
+    /// <summary>Bis wann Gastvereine melden und ihren Kader ändern können; leer = bis zur Auslosung.</summary>
+    public DateTimeOffset? Meldeschluss { get; set; }
+
+    /// <summary>Ältester zugelassener Jahrgang (z. B. 2016 für eine E-Jugend), leer = ohne Grenze.</summary>
+    public int? JahrgangAb { get; set; }
+
+    /// <summary>Jüngster zugelassener Jahrgang, leer = ohne Grenze.</summary>
+    public int? JahrgangBis { get; set; }
+
+    /// <summary>Höchstzahl Spieler/innen je Mannschaft, leer = ohne Grenze.</summary>
+    public int? KaderHoechstzahl { get; set; }
+
+    /// <summary>Verlangt die Turnierordnung eine Pass- oder Lizenznummer? (Angabe; prüfen kann sie nur der Verband ⚑)</summary>
+    public bool PassnummerPflicht { get; set; }
 }
 
 /// <summary>Gemeldete Mannschaft (oder Einzelspieler/in) eines Turniers mit Setzplatz für Lostöpfe (UC-803).</summary>
@@ -79,6 +96,9 @@ public class Turniermannschaft
 
     /// <summary>1 = stärkste Mannschaft; bestimmt den Lostopf.</summary>
     public int Setzplatz { get; set; }
+
+    /// <summary>Einladung des Gastvereins, über die die Mannschaft gemeldet wurde; leer bei Meldung durch die Turnierleitung.</summary>
+    public Guid? GeraetezugangId { get; set; }
 
     /// <summary>Hinweis für Barrierefreiheit und Begleitung (Modul 6), sichtbar nur für die Turnierleitung.</summary>
     [Schutzstufe(Schutzstufe.Intern)]
