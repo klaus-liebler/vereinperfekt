@@ -8,7 +8,7 @@
         @foreach (var z in Zeilen)
         {
             <tr>
-                <td>@z.Platz@(z.Gleichstand && z.Spiele > 0 ? "*" : "")</td>
+                <td>@z.Platz@(z.Gleichstand && z.Spiele > 0 ? "*" : "")@if (z.PerLos) {<abbr title="per Los entschieden">L</abbr>}</td>
                 <th scope="row">@Name(z.Teilnehmer)</th>
                 <td>@z.Spiele</td>
                 <td>@z.Tore:@z.Gegentore</td>
@@ -20,7 +20,11 @@
 </table>
 @if (Zeilen.Any(z => z.Gleichstand && z.Spiele > 0))
 {
-    <p class="fussnote">* Gleichstand nach allen Kriterien – Entscheidung durch die Turnierleitung (Los).</p>
+    <p class="fussnote">* Gleichstand nach allen Kriterien – Losentscheid durch die Turnierleitung.</p>
+}
+@if (Zeilen.Any(z => z.PerLos))
+{
+    <p class="fussnote">L = Platz per Los entschieden (Startwert im Protokoll).</p>
 }
 
 @code {

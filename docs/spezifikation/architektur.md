@@ -52,7 +52,7 @@ Mannschaften) und `Ergebnismeldung` (Ereignis mit Kennzeichen Endstand; Zwischen
 Turnierphase rechnet `TurnierDienst.AnsichtAsync` mit `Turnierplanung` zur Laufzeit; korrigiert jemand ein Halbfinale, ändert sich das
 Finale von selbst, und die Meldung nennt die betroffenen Spiele (UC-807). `Turnierereignisse` (Singleton) stößt Erfassung, Live-Ansicht
 und Monitor zum Neuladen an (FA-807). Unentscheidbarer Gleichstand auf einem Endrundenplatz sperrt die Bestätigung der Endrunde mit
-Begründung; der protokollierte Losentscheid folgt.
+Begründung, bis die Turnierleitung per `Losentscheid` (Startwert, gezogene Reihenfolge als `Losentscheidplatz`) entscheidet. `Tabelle.LosAnwenden` wendet ein Los nur an, solange die gleichstehende Menge genau übereinstimmt. Weicht die Ausschreibung von der Vorgabe der Sportart ab, steht die Kriterienreihenfolge als `Turnierkriterium` am Turnier.
 
 Geräte ohne Konto (FA-804, FA-901) bekommen einen `Geraetezugang` (Art Feld oder Monitor): Code aus 24 bzw. 12 Zeichen ohne
 verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf als eigenes Ereignis. Neue Feld-Links widerrufen die alten; offene

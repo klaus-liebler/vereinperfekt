@@ -112,6 +112,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Turniere.Gruppeneinteilung>().HasIndex(g => new { g.LosprotokollId, g.TurniermannschaftId }).IsUnique();
         builder.Entity<Domain.Turniere.Spiel>().HasIndex(s => new { s.TurnierId, s.Nummer }).IsUnique();
         builder.Entity<Domain.Turniere.Geraetezugang>().HasIndex(g => g.CodeHash).IsUnique();
+        builder.Entity<Domain.Turniere.Losentscheidplatz>().HasIndex(p => new { p.LosentscheidId, p.TurniermannschaftId }).IsUnique();
+        builder.Entity<Domain.Turniere.Turnierkriterium>().HasIndex(k => new { k.TurnierId, k.Position }).IsUnique();
         builder.Entity<Domain.Turniere.Geraetezugangswiderruf>().HasIndex(w => w.GeraetezugangId).IsUnique();
         ModellErgaenzen(builder);
     }

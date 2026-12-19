@@ -23,7 +23,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
 | FA-801 | Formate als Kette von Stufen (Gruppenphase → K.o. → Platzierungsspiele), jede Stufe mit eigenen Regeln; Rundenturnier nach Berger-Tabelle, Hin- und Rückspiel optional | Muss | 1 |
-| FA-802 | Tabellenregeln konfigurierbar je Sportart: Punkte für Sieg/Unentschieden/Niederlage, Reihenfolge der Kriterien (Punkte, Differenz, erzielte Tore/Sätze/Bälle, direkter Vergleich, Losentscheid); Vorlagen Fußball, Handball, Volleyball, Tennis, Tischtennis, Schach (Buchholz, Sonneborn-Berger) | Muss | 1 |
+| FA-802 | Tabellenregeln konfigurierbar je Sportart: Punkte für Sieg/Unentschieden/Niederlage, Reihenfolge der Kriterien (Punkte, Differenz, erzielte Tore/Sätze/Bälle, direkter Vergleich, Losentscheid); Vorlagen Fußball, Handball, Volleyball, Tennis, Tischtennis, Schach (Buchholz, Sonneborn-Berger); Reihenfolge je Turnier wählbar, wenn die Ausschreibung abweicht (z. B. direkter Vergleich vor Tordifferenz); Fußball-Vorgabe: Punkte, Tordifferenz, erzielte Tore, direkter Vergleich, dann Losentscheid mit Protokoll (Klaus, 19.12.2026) | Muss | 1 |
 | FA-803 | K.o.-Baum mit Setzung (1 gegen letzten), Freilosen bei Nicht-Zweierpotenz, Spiel um Platz 3, Überkreuz-Zuordnung von Gruppenplätzen | Muss | 1 |
 | FA-804 | Live-Erfassung ohne Konto per Einmal-Link je Feld (FA-104), offline-fähig mit Nachsenden; Doppelerfassung wird erkannt | Muss | 1 |
 | FA-805 | Leistungsgruppen und Unified-Teams (FA-608) | Soll | 2 |

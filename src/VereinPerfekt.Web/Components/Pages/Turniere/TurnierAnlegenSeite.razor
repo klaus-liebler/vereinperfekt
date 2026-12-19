@@ -27,10 +27,20 @@
         <label>Ort <input @bind="ort" maxlength="200" /></label>
         <label>
             Regelwerk
-            <select @bind="regelwerk">
+            <select @bind="regelwerk" @bind:after="() => variante = 0">
                 @foreach (var r in Enum.GetValues<Regelwerk>())
                 {
                     <option value="@r">@Anzeige.Text(r)</option>
+                }
+            </select>
+        </label>
+        <label>
+            Bei Punktgleichheit
+            <select @bind="variante">
+                @{ var i = 0; }
+                @foreach (var (vname, folge) in Losziehung.Varianten(regelwerk))
+                {
+                    <option value="@(i++)">@vname: @string.Join(", ", folge.Skip(1).Select(k => Anzeige.Text(k))), dann Los</option>
                 }
             </select>
         </label>
@@ -66,6 +76,7 @@
     private Regelwerk regelwerk;
     private int felder = 2, gruppen = 2, spieldauer = 12, wechselzeit = 3;
     private bool platzDrei = true;
+    private int variante;
     private string? fehler;
 
     protected override async Task OnInitializedAsync()
@@ -81,7 +92,8 @@
         fehler = null;
         try
         {
-            var (id, _) = await Dienst.AnlegenAsync(new TurnierEntwurf(name, einheitId, datum, beginn, ort, regelwerk, felder, spieldauer, wechselzeit, gruppen, platzDrei));
+            var (id, _) = await Dienst.AnlegenAsync(new TurnierEntwurf(name, einheitId, datum, beginn, ort, regelwerk, felder, spieldauer, wechselzeit, gruppen, platzDrei,
+                Losziehung.Varianten(regelwerk)[Math.Clamp(variante, 0, Losziehung.Varianten(regelwerk).Count - 1)].Reihenfolge));
             Navigation.NavigateTo($"turniere/{id}");
         }
         catch (FachlicherFehler f)

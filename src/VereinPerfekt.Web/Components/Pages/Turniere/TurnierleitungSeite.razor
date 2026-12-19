@@ -103,6 +103,14 @@ else if (Ansicht is { } a)
         </p>
         <TurnierInhalt Ansicht="a">
             <ChildContent>
+                @foreach (var (gruppe, freigabe) in losFreigaben.Where(x => x.Value.Erlaubt || x.Value.Grundcode == "GRUPPE_OFFEN"))
+                {
+                    @if (a.Tabellen[gruppe].Any(z => z.Gleichstand && z.Spiele > 0))
+                    {
+                        var g = gruppe;
+                        <p><BegruendeterButton Freigabe="freigabe" OnClick="() => LosAsync(g)">Gruppe @g: Gleichstand per Los entscheiden</BegruendeterButton></p>
+                    }
+                }
                 @if (a.Phase == Turnierphase.Gruppenphase)
                 {
                     <p><BegruendeterButton Freigabe="endrunde" OnClick="EndrundeAsync" Klasse="knopf">Endrunde bestätigen</BegruendeterButton></p>
@@ -159,6 +167,7 @@ else if (Ansicht is { } a)
     private string neuName = "", neuVerein = "", neuBemerkung = "";
     private int? startwert;
     private IReadOnlyList<Geraetezugang> geraete = [];
+    private readonly Dictionary<string, Freigabe> losFreigaben = [];
     private IReadOnlyList<(int Feld, string Pfad)>? neueLinks;
     private string? neuerMonitor;
     private string monitorName = "";
@@ -172,6 +181,14 @@ else if (Ansicht is { } a)
         auslosen = await Dienst.DarfAuslosenAsync(Id);
         endrunde = await Dienst.DarfEndrundeBestaetigenAsync(Id);
         geraete = leiten.Erlaubt ? await Dienst.GeraeteAsync(Id) : [];
+        losFreigaben.Clear();
+        if (leiten.Erlaubt && Ansicht!.Phase == Turnierphase.Gruppenphase)
+        {
+            foreach (var gruppe in Ansicht.Tabellen.Keys)
+            {
+                losFreigaben[gruppe] = await Dienst.DarfLosentscheidAsync(Id, gruppe);
+            }
+        }
         // Geänderte Ergebnisse (eigene oder von anderen Geräten) übernehmen; eigene, noch nicht gespeicherte Eingaben bleiben stehen.
         foreach (var s in Ansicht!.Spiele)
         {
@@ -224,6 +241,8 @@ else if (Ansicht is { } a)
     });
 
     private Task WiderrufenAsync(Guid id) => AusfuehrenAsync(() => Dienst.WiderrufenAsync(id));
+
+    private Task LosAsync(string gruppe) => AusfuehrenAsync(() => Dienst.LosentscheidAsync(Id, gruppe));
 
     private Task AuslosenAsync() => AusfuehrenAsync(() => Dienst.AuslosenAsync(Id, startwert));
 

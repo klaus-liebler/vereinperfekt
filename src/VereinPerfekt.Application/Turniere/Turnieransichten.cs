@@ -59,7 +59,9 @@ public sealed record Turnieransicht(
     DateTimeOffset? Losgezeitpunkt,
     IReadOnlyDictionary<string, IReadOnlyList<Tabellenzeile>> Tabellen,
     IReadOnlyList<SpielAnsicht> Spiele,
-    IReadOnlyList<(string Bezeichnung, string Heim, string Gast)> EndrundeNachStand)
+    IReadOnlyList<(string Bezeichnung, string Heim, string Gast)> EndrundeNachStand,
+    IReadOnlyList<Kriterium> Kriterien,
+    IReadOnlyList<LosAnsicht> Lose)
 {
     private readonly Dictionary<Guid, string> namen = Mannschaften.ToDictionary(m => m.Id, m => m.Name);
 
@@ -84,4 +86,8 @@ public sealed record TurnierEntwurf(
     int SpieldauerMinuten = 12,
     int WechselzeitMinuten = 3,
     int Gruppen = 2,
-    bool SpielUmPlatzDrei = true);
+    bool SpielUmPlatzDrei = true,
+    IReadOnlyList<Kriterium>? Kriterien = null);
+
+/// <summary>Protokollierter Losentscheid in einer Gruppe.</summary>
+public sealed record LosAnsicht(string Gruppe, int Startwert, DateTimeOffset Zeitpunkt, IReadOnlyList<string> Reihenfolge);

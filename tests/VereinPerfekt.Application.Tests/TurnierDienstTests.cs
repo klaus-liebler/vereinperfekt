@@ -212,4 +212,44 @@ public class TurnierDienstTests(Testdatenbank t)
         await leitung.WiderrufenAsync(monitor.Id, A);
         (await anonym.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Monitor, A)).ShouldBeNull();
     }
+
+    [Fact]
+    public async Task Gleichstand_nach_allen_Kriterien_wird_per_Los_entschieden_und_gibt_die_Endrunde_frei()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var direkt = Losziehung.Varianten(Regelwerk.Fussball)[1].Reihenfolge;
+        var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Lostest", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0),
+            "Halle", Regelwerk.Fussball, Gruppen: 1, Kriterien: direkt), A);
+        foreach (var n in new[] { "Rot", "Blau", "Gelb" })
+        {
+            await leitung.MannschaftMeldenAsync(id, n, n, abbruch: A);
+        }
+
+        await leitung.AuslosenAsync(id, 3, A);
+        var a = await leitung.AnsichtAsync(id, A);
+        a.Kriterien.ShouldBe(direkt);
+        (await leitung.DarfLosentscheidAsync(id, "A", A)).Grundcode.ShouldBe("GRUPPE_OFFEN");
+        foreach (var s in a.Spiele)
+        {
+            await leitung.EintragenAsync(s.Id, 1, 1, abbruch: A);
+        }
+
+        (await leitung.DarfEndrundeBestaetigenAsync(id, A)).Grundcode.ShouldBe("GLEICHSTAND");
+        var schritte = await leitung.LosentscheidAsync(id, "A", 99, A);
+        schritte.Meldung.ShouldContain("Startwert 99");
+
+        a = await leitung.AnsichtAsync(id, A);
+        a.Tabellen["A"].Select(z => z.Platz).ShouldBe([1, 2, 3]);
+        a.Tabellen["A"].ShouldAllBe(z => z.PerLos && !z.Gleichstand);
+        a.Lose.Single().Startwert.ShouldBe(99);
+        (await leitung.DarfLosentscheidAsync(id, "A", A)).Grundcode.ShouldBe("KEIN_GLEICHSTAND");
+        (await leitung.DarfEndrundeBestaetigenAsync(id, A)).Erlaubt.ShouldBeTrue();
+
+        // Korrektur löst den Gleichstand auf: das alte Los greift nicht mehr
+        await leitung.EintragenAsync(a.Spiele[0].Id, 2, 1, "Tor übersehen", A);
+        (await leitung.AnsichtAsync(id, A)).Tabellen["A"].ShouldAllBe(z => !z.PerLos);
+    }
 }

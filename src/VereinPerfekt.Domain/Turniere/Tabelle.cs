@@ -4,17 +4,21 @@ namespace VereinPerfekt.Domain.Turniere;
 public enum Kriterium
 {
     Punkte,
+    [System.ComponentModel.Description("Tordifferenz")]
     Differenz,
+    [System.ComponentModel.Description("erzielte Tore")]
     ErzielteTore,
     Siege,
 
     /// <summary>Punkte, dann Differenz, dann erzielte Tore nur aus den Spielen der punktgleichen Teilnehmer untereinander.</summary>
+    [System.ComponentModel.Description("direkter Vergleich")]
     DirekterVergleich,
 
     /// <summary>Summe der Punkte aller Gegner (Schach, Schweizer System).</summary>
     Buchholz,
 
     /// <summary>Summe der Punkte besiegter Gegner plus halbe Punkte der Gegner mit Remis.</summary>
+    [System.ComponentModel.Description("Sonneborn-Berger")]
     SonnebornBerger,
 }
 
@@ -54,7 +58,8 @@ public sealed record Tabellenzeile(
     decimal Punkte,
     decimal Buchholz,
     decimal SonnebornBerger,
-    bool Gleichstand)
+    bool Gleichstand,
+    bool PerLos = false)
 {
     public int Differenz => Tore - Gegentore;
 }
@@ -62,6 +67,43 @@ public sealed record Tabellenzeile(
 /// <summary>Berechnet Tabellen zur Laufzeit aus den Ergebnissen; nichts davon wird gespeichert (Regel „abgeleitete Werte zur Laufzeit“).</summary>
 public static class Tabelle
 {
+    /// <summary>
+    /// Wendet Losentscheide auf eine berechnete Tabelle an: Ein Gleichstand, dessen Teilnehmer genau einer gelosten Reihenfolge entsprechen,
+    /// wird in dieser Reihenfolge aufgelöst. Passt die Menge nicht mehr (z. B. nach einer Ergebniskorrektur), bleibt der Gleichstand stehen
+    /// und muss neu gelost werden.
+    /// </summary>
+    public static IReadOnlyList<Tabellenzeile> LosAnwenden(IReadOnlyList<Tabellenzeile> zeilen, IEnumerable<IReadOnlyList<Guid>> lose)
+    {
+        ArgumentNullException.ThrowIfNull(zeilen);
+        ArgumentNullException.ThrowIfNull(lose);
+        var ergebnis = zeilen.ToList();
+        foreach (var los in lose)
+        {
+            var menge = los.ToHashSet();
+            var gruppe = ergebnis.Where(z => z.Gleichstand && menge.Contains(z.Teilnehmer)).ToList();
+            if (gruppe.Count != menge.Count || gruppe.Select(z => z.Platz).Distinct().Count() != 1
+                || ergebnis.Count(z => z.Gleichstand && z.Platz == gruppe[0].Platz) != menge.Count)
+            {
+                continue;
+            }
+
+            var platz = gruppe[0].Platz;
+            var start = ergebnis.FindIndex(z => z.Platz == platz);
+            for (var i = 0; i < los.Count; i++)
+            {
+                var z = gruppe.Single(x => x.Teilnehmer == los[i]);
+                ergebnis[start + i] = z with { Platz = platz + i, Gleichstand = false, PerLos = true };
+            }
+        }
+
+        return ergebnis;
+    }
+
+    /// <summary>Gleichstände nach allen Kriterien (je Platz die beteiligten Teilnehmer), z. B. für den Losentscheid.</summary>
+    public static IReadOnlyList<IReadOnlyList<Guid>> Gleichstaende(IReadOnlyList<Tabellenzeile> zeilen) =>
+        zeilen.Where(z => z.Gleichstand).GroupBy(z => z.Platz).OrderBy(g => g.Key)
+            .Select(g => (IReadOnlyList<Guid>)g.Select(z => z.Teilnehmer).ToList()).ToList();
+
     public static IReadOnlyList<Tabellenzeile> Berechnen(
         IReadOnlyCollection<Guid> teilnehmer,
         IReadOnlyCollection<Spielergebnis> ergebnisse,

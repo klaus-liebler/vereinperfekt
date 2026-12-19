@@ -153,14 +153,19 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                 zwischen.GetValueOrDefault(s.Id)?.ToreHeim, zwischen.GetValueOrDefault(s.Id)?.ToreGast);
         }).ToList();
 
-        var regeln = Regelwerke.Regeln(t.Regelwerk);
+        var regeln = await RegelnAsync(t, abbruch);
+        var lose = await db.Q<Losentscheid>().AsNoTracking().Where(l => l.TurnierId == turnierId).OrderBy(l => l.Zeitpunkt).ToListAsync(abbruch);
+        var losIds = lose.Select(l => l.Id).ToList();
+        var losplaetze = await db.Q<Losentscheidplatz>().AsNoTracking().Where(p => losIds.Contains(p.LosentscheidId)).ToListAsync(abbruch);
+        IReadOnlyList<Guid> Reihenfolge(Losentscheid l) => losplaetze.Where(p => p.LosentscheidId == l.Id).OrderBy(p => p.Rang).Select(p => p.TurniermannschaftId).ToList();
         var tabellen = gruppeVon.GroupBy(g => g.Value).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(
             g => g.Key,
             g => Tabelle.Berechnen(g.Select(x => x.Key).ToList(),
                 spiele.Where(s => s.Stufe == Spielstufe.Gruppenphase && s.Gruppe == g.Key && ergebnisse.ContainsKey(s.Id))
                     .Select(s => new Spielergebnis(s.HeimMannschaftId!.Value, s.GastMannschaftId!.Value, ergebnisse[s.Id].ToreHeim, ergebnisse[s.Id].ToreGast))
                     .ToList(),
-                regeln));
+                regeln))
+            .ToDictionary(x => x.Key, x => Tabelle.LosAnwenden(x.Value, lose.Where(l => l.Gruppe == x.Key).Select(Reihenfolge)));
 
         var endrunde = spiele.Where(s => s.Stufe == Spielstufe.Endrunde).ToList();
         var phase = los is null ? Turnierphase.Planung
@@ -179,7 +184,16 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
         return new Turnieransicht(t.Id, t.Name, t.Ort, t.Datum, t.Beginn, ausrichter, t.Regelwerk, t.Felder, t.Gruppen, phase,
             mannschaften.Select(m => new MannschaftAnsicht(m.Id, m.Name, m.Verein, m.Setzplatz, gruppeVon.GetValueOrDefault(m.Id), m.Bemerkung)).ToList(),
-            los?.Startwert, los?.Verfahren, los?.Zeitpunkt, tabellen, spielansichten, vorschau);
+            los?.Startwert, los?.Verfahren, los?.Zeitpunkt, tabellen, spielansichten, vorschau, regeln.Reihenfolge,
+            lose.Select(l => new LosAnsicht(l.Gruppe, l.Startwert, l.Zeitpunkt, Reihenfolge(l).Select(m => namen.GetValueOrDefault(m, "?")).ToList())).ToList());
+    }
+
+    /// <summary>Regelwerk der Sportart, mit abweichender Kriterienreihenfolge des Turniers (FA-802).</summary>
+    private async Task<Tabellenregeln> RegelnAsync(Turnier t, CancellationToken abbruch)
+    {
+        var regeln = Regelwerke.Regeln(t.Regelwerk);
+        var eigene = await db.Q<Turnierkriterium>().AsNoTracking().Where(k => k.TurnierId == t.Id).OrderBy(k => k.Position).Select(k => k.Kriterium).ToListAsync(abbruch);
+        return eigene.Count == 0 ? regeln : regeln with { Reihenfolge = eigene };
     }
 
     private static bool EndrundeMoeglich(int gruppen) => gruppen >= 1 && (gruppen & (gruppen - 1)) == 0;
@@ -214,6 +228,16 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             AngelegtAm = zeit.GetUtcNow(),
         };
         db.Add(turnier);
+        if (entwurf.Kriterien is { Count: > 0 } kriterien && !kriterien.SequenceEqual(Regelwerke.Regeln(entwurf.Regelwerk).Reihenfolge))
+        {
+            if (kriterien[0] != Kriterium.Punkte || kriterien.Distinct().Count() != kriterien.Count)
+            {
+                throw new FachlicherFehler("KRITERIEN_UNGUELTIG", "Die Reihenfolge beginnt mit den Punkten und nennt jedes Kriterium höchstens einmal.");
+            }
+
+            db.AddRange(kriterien.Select((k, i) => new Turnierkriterium { TurnierId = turnier.Id, Position = i + 1, Kriterium = k }));
+        }
+
         await db.SaveChangesAsync(abbruch);
         return new(turnier.Id, NaechsteSchritte.Mit($"„{turnier.Name}“ ist angelegt.",
             new Folgeschritt("Mannschaften melden", $"turniere/{turnier.Id}", true)));
@@ -474,6 +498,59 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         return NaechsteSchritte.Mit(meldung);
     }
 
+    // ---------- Losentscheid ----------
+
+    /// <summary>Losentscheid ist möglich, wenn eine Gruppe fertig gespielt ist und nach allen Kriterien Gleichstand bleibt.</summary>
+    public async Task<Freigabe> DarfLosentscheidAsync(Guid turnierId, string gruppe, CancellationToken abbruch = default)
+    {
+        var leiten = await DarfLeitenAsync(turnierId, abbruch);
+        if (!leiten.Erlaubt)
+        {
+            return leiten;
+        }
+
+        var a = await AnsichtAsync(turnierId, abbruch);
+        if (a.Phase != Turnierphase.Gruppenphase || !a.Tabellen.TryGetValue(gruppe, out var zeilen))
+        {
+            return Freigabe.Nein("PHASE", "Losentscheide gibt es nur in der laufenden Gruppenphase.");
+        }
+
+        var offen = a.Spiele.Count(s => s.Stufe == Spielstufe.Gruppenphase && s.Gruppe == gruppe && !s.Gespielt);
+        if (offen > 0)
+        {
+            return Freigabe.Nein("GRUPPE_OFFEN", $"In Gruppe {gruppe} fehlen noch {offen} Ergebnisse; gelost wird erst, wenn alle Spiele gespielt sind.");
+        }
+
+        return Tabelle.Gleichstaende(zeilen).Count == 0
+            ? Freigabe.Nein("KEIN_GLEICHSTAND", $"In Gruppe {gruppe} sind alle Plätze nach den Regeln entschieden.")
+            : Freigabe.Ja;
+    }
+
+    /// <summary>
+    /// Lost alle Gleichstände einer Gruppe aus (FA-806). Ohne Startwert zieht das System einen; er steht mit der gezogenen Reihenfolge im
+    /// Protokoll und macht das Los nachprüfbar.
+    /// </summary>
+    public async Task<NaechsteSchritte> LosentscheidAsync(Guid turnierId, string gruppe, int? startwert = null, CancellationToken abbruch = default)
+    {
+        (await DarfLosentscheidAsync(turnierId, gruppe, abbruch)).Sicherstellen();
+        var a = await AnsichtAsync(turnierId, abbruch);
+        var wert = startwert ?? System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, 1_000_000);
+        var texte = new List<string>();
+        foreach (var gleich in Tabelle.Gleichstaende(a.Tabellen[gruppe]))
+        {
+            var platz = a.Tabellen[gruppe].First(z => z.Teilnehmer == gleich[0]).Platz;
+            var reihenfolge = Losziehung.Ziehen(gleich, wert);
+            var los = new Losentscheid { TurnierId = turnierId, Gruppe = gruppe, Startwert = wert, Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = ausfuehrung.PersonId };
+            db.Add(los);
+            db.AddRange(reihenfolge.Select((m, i) => new Losentscheidplatz { LosentscheidId = los.Id, TurniermannschaftId = m, Rang = i + 1 }));
+            texte.Add(string.Join(", ", reihenfolge.Select((m, i) => $"{platz + i}. {a.Mannschaftsname(m)}")));
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return NaechsteSchritte.Mit($"Gruppe {gruppe} per Los entschieden (Startwert {wert}): {string.Join("; ", texte)}.");
+    }
+
     // ---------- Endrunde ----------
 
     public async Task<Freigabe> DarfEndrundeBestaetigenAsync(Guid turnierId, CancellationToken abbruch = default)
@@ -501,7 +578,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         {
             if (zeilen.Where(z => z.Platz <= t.WeiterJeGruppe).Any(z => z.Gleichstand))
             {
-                return Freigabe.Nein("GLEICHSTAND", $"In Gruppe {gruppe} ist ein Platz für die Endrunde punktgleich und nach den Regeln nicht entschieden. Losentscheid durch die Turnierleitung ist nötig (folgt).");
+                return Freigabe.Nein("GLEICHSTAND", $"In Gruppe {gruppe} ist ein Platz für die Endrunde punktgleich und nach den Regeln nicht entschieden. Bitte per Losentscheid klären.");
             }
         }
 
