@@ -1,6 +1,6 @@
 # Module im Überblick
 
-★ = Alleinstellungsmerkmal gegenüber den untersuchten Systemen. 25 Module; Phase siehe [Phasenplan](09-phasenplan-und-pilot.md).
+★ = Alleinstellungsmerkmal gegenüber den untersuchten Systemen. 26 Module; Phase siehe [Phasenplan](09-phasenplan-und-pilot.md).
 
 | Nr. | Modul | Kurzbeschreibung | Phase |
 | --- | --- | --- | --- |
@@ -29,6 +29,7 @@
 | 23 | [Großveranstaltungen mit offener Anmeldung](module/23-grossveranstaltungen-mit-offener-anmeldung.md) | Laufevents: Anmeldung für alle, Bezahlung, Startnummern, Zeitnahme | 2 |
 | 24 | [Sponsoren und Fundraising](module/24-sponsoren-und-fundraising.md) | Sponsoren-CRM, Pakete und Gegenleistungen, Kampagnen, Fördermittel | 2 |
 | 25 | [Vereinsshop: Fanartikel und Karten](module/25-vereinsshop-fanartikel-und-karten.md) | Fanartikel, Vereinskleidung mit Sammelbestellung, ein Warenkorb mit Karten, Startplätzen und Spenden, Ausgabe beim Training | 2 |
+| 26 | [Hallenregie: Musik, Jingles und Durchsagen ★](module/26-hallenregie-und-audio.md) | Multimedia-Mischpult im Browser: Hintergrundmusik, Torjingles aus der Live-Erfassung, Ducking bei Durchsagen, synchron mit dem Monitor | 2 |
 
 ## Vereinsprofile
 

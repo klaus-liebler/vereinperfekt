@@ -50,3 +50,4 @@ Nummern werden nie neu vergeben.
 | 23 | [Großveranstaltungen mit offener Anmeldung (z. B. Laufevents)](module/23-grossveranstaltungen-mit-offener-anmeldung.md) |
 | 24 | [Sponsoren und Fundraising](module/24-sponsoren-und-fundraising.md) |
 | 25 | [Vereinsshop: Fanartikel und Karten](module/25-vereinsshop-fanartikel-und-karten.md) |
+| 26 | [Hallenregie: Musik, Jingles und Durchsagen ★](module/26-hallenregie-und-audio.md) |
