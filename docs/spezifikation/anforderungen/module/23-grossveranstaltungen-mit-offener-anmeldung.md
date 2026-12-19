@@ -16,6 +16,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-2306 | Startunterlagenausgabe am Veranstaltungstag per QR-Scan, Nachmeldung vor Ort an der Kasse (Modul 15) | Helfer | – | 2 |
 | UC-2307 | Teilnehmerliste an die Zeitnahme exportieren und Ergebnisse zurück importieren; Ergebnislisten und Urkunden je Altersklasse | Veranstaltungsleitung | Ergebnisse veröffentlichen, Urkunden zum Download | 2 |
 | UC-2308 | Inklusive Wertungen: Rollstuhl/Handbike, Läufer mit Sehbehinderung und Guide (Guide startet kostenfrei mit verbundener Startnummer), Lauf ohne Zeitwertung | Gast | – | 2 |
+| UC-2309 | **Teilnehmende drucken ihre Urkunde selbst** (Klaus, 19.12.2026): nach Freigabe der Ergebnisse Suche nach Name oder Startnummer auf der Ergebnisseite bzw. persönlicher Link in der Ergebnismail; PDF mit Zeit, Platz gesamt/Altersklasse und Foto-Link, direkt drucken oder speichern | Gast | Ergebnis teilen, Anmeldung zum nächsten Lauf | 2 |
 
 ## Funktionale Anforderungen
 
@@ -28,3 +29,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2305 | Export an Zeitnahme: RACE RESULT (Simple API bzw. CSV/Excel-Import), allgemeiner CSV-Export; Ergebnisimport aus denselben Systemen (FA-1101) | Muss | 2 |
 | FA-2306 | Leichtathletik-Wettkämpfe mit Verbandsbezug: Meldungen und Ergebnisse im LADV-Format bzw. über die LADV-API ⚑ Zugang prüfen | Soll | 3 |
 | FA-2307 | Lastspitze bei Anmeldestart ohne Überbuchung (Datenbanksperre wie FA-1502), Warteliste mit automatischem Nachrücken | Muss | 2 |
+| FA-2308 | **Urkunden zum Selbstdruck:** Vorlage je Veranstaltung und Wettbewerb (Logo, Sponsoren aus Modul 24, Unterschrift), erzeugt als PDF mit Prüfcode (QR zur Echtheitsprüfung), erst nach Ergebnisfreigabe; Korrektur eines Ergebnisses erzeugt eine neue Urkunde und macht die alte ungültig. Datenschutz: Abruf nur mit Startnummer plus Geburtsjahr oder persönlichem Link; wer der Veröffentlichung widersprochen hat, erscheint nicht in der öffentlichen Suche (Q-25). Barrierefrei: PDF/UA mit Textebene, Urkunde auch ohne Platzierung („Finisher“) für Läufe ohne Zeitwertung und inklusive Wertungen (UC-2308) | Muss | 2 |
