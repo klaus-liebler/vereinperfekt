@@ -18,6 +18,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | UC-308 | Kassenbuch für Barkassen (Vereinskasse, Abteilungskassen, Turnier-/Abendkasse): Ein- und Auszahlungen mit Beleg erfassen, Kassenbestand laufend, Kassensturz mit Zählprotokoll | Kassenwart / Kassenführende | Differenz klären, Tagesabschluss buchen | 1 |
 | UC-309 | Auslagenerstattung: Mitglied reicht Auslage mit Belegfoto, Zweck und Kostenstelle ein; Freigabe durch Budgetverantwortliche, Auszahlung per Überweisung oder aus der Barkasse | Mitglied | Status „erstattet“ an Einreichende melden | 1 |
+| UC-310 | Beitrag berechnet sich aus Alter, Status (z. B. berufstätig, Schüler/in, Studium, Ausbildung, Freiwilligendienst, ohne Einkommen, Rente) und genutzten Sparten; Interessent sieht den Beitrag schon im Online-Antrag | System | Nachweis für Ermäßigung anfordern | 1 |
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -31,3 +32,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-307 | Wirtschaftlicher Geschäftsbetrieb: Umsatzgrenze überwachen, Hinweis an Vorstand (Grenzen als Regel ⚑) | Soll | 2 |
 | FA-308 | Kassenbuch je Barkasse: fortlaufend nummeriert, unveränderlich (Storno statt Löschen), Bestand nie negativ, Kassensturz mit Stückelung, Übergabe zwischen Kassenführenden mit Gegenzeichnung, Übernahme in die Buchhaltung mit Sphäre und Kostenstelle (GoBD ⚑) | Muss | 1 |
 | FA-309 | Auslagenerstattung: Einreichung am Handy (Foto, Betrag, Zweck, Kostenstelle, Bankverbindung aus Stammdaten), Vier-Augen-Freigabe ohne Selbstfreigabe, Auszahlung als Sammelüberweisung (pain.001) oder bar mit Kassenbuchung, Beleg bleibt an der Buchung; Verzicht auf Erstattung als Aufwandsspende möglich (Modul 21) | Muss | 1 |
+| FA-310 | Beitragsregelwerk aus drei Bausteinen: Grundbeitrag nach Altersstufe (Stichtag aus Beitragsordnung, z. B. 1.1. oder Geburtstag), Statusermäßigung mit Nachweis und Ablaufdatum (Wiedervorlage, ohne Nachweis zurück auf Normalbeitrag nach Ankündigung), Spartenbeiträge je genutzter Sparte (auch mehrere, mit Höchstbetrag); dazu Familienhöchstbetrag und Härtefall. Alle Sätze bitemporal mit Gültigkeit; Wechsel durch Geburtstag, Statusende oder Spartenwechsel wirken automatisch zum nächsten Abrechnungszeitraum und werden angekündigt. Beitragsrechner im Online-Antrag und in der App; Grund der Ermäßigung sieht nur die Kasse (Q-26) | Muss | 1 |
