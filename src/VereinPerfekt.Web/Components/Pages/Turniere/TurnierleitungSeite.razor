@@ -166,13 +166,9 @@ else if (Ansicht is { } a)
             @if (leiten.Erlaubt)
             {
                 <details class="geraete" open="@(kader.Count > 0)">
-                    <summary>Online-Meldung für Gastvereine (@kader.Count(k => k.Bestaetigt) von @kader.Count Kadern bestätigt)</summary>
+                    <summary>Online-Meldung für Gastvereine @(ausschreibung.Angabe == Kaderangabe.Keine ? "(ohne Kader)" : $"({kader.Count(k => k.Bestaetigt)} von {kader.Count} Kadern bestätigt{(kader.Any(k => k.Ueberfaellig) ? ", Frist versäumt!" : "")})")</summary>
                     <form class="formular" @onsubmit="AusschreibungAsync" @onsubmit:preventDefault>
-                        <label>Meldeschluss <input type="datetime-local" @bind="meldeschluss" /></label>
-                        <label>Jahrgang ab (ältester) <input type="number" min="1900" max="2100" @bind="jahrgangAb" /></label>
-                        <label>Jahrgang bis (jüngster) <input type="number" min="1900" max="2100" @bind="jahrgangBis" /></label>
-                        <label>Höchstzahl Spieler/innen <input type="number" min="1" max="99" @bind="hoechstzahl" /></label>
-                        <label class="auswahl"><input type="checkbox" @bind="passPflicht" /> Pass-/Lizenznummer verlangen</label>
+                        <AusschreibungFelder Eingabe="ausschreibung" />
                         <button type="submit" class="knopf">Ausschreibung speichern</button>
                     </form>
                     <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
@@ -195,12 +191,12 @@ else if (Ansicht is { } a)
                                     <tr>
                                         <th scope="row">
                                             <details><summary>@k.Name</summary>
-                                                <ul>@foreach (var p in k.Kader) {<li>@p.Name (@Anzeige.Text(p.Rolle)@(p.Geburtsjahr is null ? "" : $", {p.Geburtsjahr}"))@(p.Bemerkung is null ? "" : $" – {p.Bemerkung}")</li>}</ul>
+                                                <ul>@foreach (var p in k.Kader) {<li>@(p.Rueckennummer is { } n ? $"#{n} " : "")@p.Name (@Anzeige.Text(p.Rolle)@(p.Geburtsjahr is null ? "" : $", {p.Geburtsjahr}")@(p.Position is null ? "" : $", {p.Position}"))@(p.Bemerkung is null ? "" : $" – {p.Bemerkung}")</li>}</ul>
                                             </details>
                                         </th>
                                         <td>@k.Verein</td>
                                         <td>@k.Spieler</td>
-                                        <td>@(k.Bestaetigt ? $"bestätigt ({k.BestaetigtVon})" : "offen")</td>
+                                        <td>@(!k.KaderNoetig ? "kein Kader nötig" : k.Bestaetigt ? $"bestätigt ({k.BestaetigtVon})" : k.Ueberfaellig ? "Frist versäumt" : $"offen bis {Vereinszeit.Lokal(k.Kaderfrist):dd.MM. HH:mm}")</td>
                                         <td>@(k.Befunde.Count == 0 ? "in Ordnung" : string.Join(" ", k.Befunde.Select(b => (b.Sperrt ? "✗ " : "ℹ ") + b.Text)))</td>
                                     </tr>
                                 }
@@ -301,9 +297,8 @@ else if (Ansicht is { } a)
     [Inject] private MeldeDienst Meldungen { get; set; } = default!;
 
     private IReadOnlyList<KaderAnsicht> kader = [];
-    private DateTime? meldeschluss;
-    private int? jahrgangAb, jahrgangBis, hoechstzahl;
-    private bool passPflicht, ausschreibungGeladen;
+    private AusschreibungEingabe ausschreibung = new();
+    private bool ausschreibungGeladen;
     private string gastverein = "";
     private string? neueEinladung;
     private IReadOnlyList<(int Feld, string Pfad)>? neueLinks;
@@ -324,8 +319,7 @@ else if (Ansicht is { } a)
         if (leiten.Erlaubt && !ausschreibungGeladen)
         {
             var (ms, r) = await Meldungen.AusschreibungAsync(Id);
-            (meldeschluss, jahrgangAb, jahrgangBis, hoechstzahl, passPflicht, ausschreibungGeladen) =
-                (ms is { } m ? Vereinszeit.Lokal(m) : null, r.JahrgangAb, r.JahrgangBis, r.Hoechstzahl, r.PassnummerPflicht, true);
+            (ausschreibung, ausschreibungGeladen) = (AusschreibungEingabe.Aus(ms, r), true);
         }
         if (leiten.Erlaubt && !planGeladen)
         {
@@ -423,8 +417,7 @@ else if (Ansicht is { } a)
         return r;
     });
 
-    private Task AusschreibungAsync() => AusfuehrenAsync(() => Meldungen.AusschreibungSetzenAsync(Id,
-        meldeschluss is { } m ? new DateTimeOffset(m, Vereinszeit.Zone.GetUtcOffset(m)) : null, jahrgangAb, jahrgangBis, hoechstzahl, passPflicht));
+    private Task AusschreibungAsync() => AusfuehrenAsync(() => Meldungen.AusschreibungSetzenAsync(Id, ausschreibung.MeldeschlussUtc, ausschreibung.Regeln));
 
     private Task EinladenAsync() => AusfuehrenAsync(async () =>
     {

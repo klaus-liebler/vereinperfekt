@@ -1,0 +1,125 @@
+@page "/auswaerts"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Auswaerts
+@inject AuswaertsDienst Dienst
+@inject NavigationManager Navigation
+@inject TimeProvider Zeit
+
+<PageTitle>Auswärtsturniere – VereinPerfekt</PageTitle>
+
+@* Modul 10: Einladungen anderer Vereine, Zu-/Absagen der Eltern, Mitfahrgelegenheiten, Kader für die Meldung. *@
+<h1>Auswärtsturniere</h1>
+<p class="einleitung">Einladungen anderer Vereine an unsere Mannschaften. Eltern sagen hier je Kind zu oder ab und bieten oder suchen Mitfahrgelegenheiten.</p>
+
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+<div class="spalten erfassung">
+    <section aria-labelledby="einladungen">
+        <h2 id="einladungen">Einladungen</h2>
+        @if (zeilen.Count == 0)
+        {
+            <p>Zurzeit keine Einladungen für Ihre Mannschaften.</p>
+        }
+        <ul class="fundliste">
+            @foreach (var z in zeilen)
+            {
+                <li>
+                    <p class="fund-kopf"><a href="@($"auswaerts/{z.Id}")"><strong>@z.Name</strong></a> · @z.Datum.ToString("ddd dd.MM.yyyy", Kultur)
+                        @if (z.OffenBeiMir > 0)
+                        {
+                            <span class="status offen">Ihre Antwort fehlt</span>
+                        }
+                    </p>
+                    <p>@z.Mannschaft · eingeladen von @z.Veranstalter · @z.Zusagen Zusage(n)</p>
+                </li>
+            }
+        </ul>
+    </section>
+
+    @if (mannschaften.Count > 0)
+    {
+        <section aria-labelledby="neu">
+            <h2 id="neu">Einladung einstellen</h2>
+            <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                <label>
+                    Eingeladene Mannschaft
+                    <select @bind="neu.EinheitId">
+                        @foreach (var m in mannschaften)
+                        {
+                            <option value="@m.EinheitId">@m.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>Turnier <input @bind="neu.Name" maxlength="120" placeholder="z. B. Auental-Cup E-Jugend" /></label>
+                <label>Einladender Verein <input @bind="neu.Veranstalter" maxlength="120" /></label>
+                <label>Ort <input @bind="neu.Ort" maxlength="200" /></label>
+                <label>Datum <input type="date" @bind="neu.Datum" /></label>
+                <label>Beginn (optional) <input type="time" @bind="neu.Beginn" /></label>
+                <label>Treffpunkt und Abfahrt (optional) <input @bind="neu.Treffpunkt" maxlength="200" placeholder="z. B. Vereinsheim, 8:15 Uhr" /></label>
+                <label>Rückmeldung bis <input type="datetime-local" @bind="neu.Bis" /></label>
+                <label>Hinweise für die Eltern (Kosten, Ausrüstung) <textarea rows="3" @bind="neu.Hinweis" maxlength="1000"></textarea></label>
+                <label>Wie meldet der Verein? (Link, Mail, Formular; nur für die Übungsleitung) <input @bind="neu.Meldeweg" maxlength="300" /></label>
+                <button type="submit" class="knopf">Einladung einstellen</button>
+            </form>
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
+    private IReadOnlyList<AuswaertsZeile> zeilen = [];
+    private IReadOnlyList<Einheitsangaben> mannschaften = [];
+    private Neu neu = new();
+    private string? fehler;
+
+    protected override async Task OnInitializedAsync()
+    {
+        zeilen = await Dienst.ListeAsync();
+        mannschaften = await Dienst.MannschaftenZumLeitenAsync();
+        neu.EinheitId = mannschaften.FirstOrDefault(m => m.Art == Einheitsart.Gruppe)?.EinheitId ?? mannschaften.FirstOrDefault()?.EinheitId ?? Guid.Empty;
+        neu.Datum = Vereinszeit.Heute(Zeit).AddDays(14);
+    }
+
+    private async Task AnlegenAsync()
+    {
+        fehler = null;
+        try
+        {
+            var bis = neu.Bis is { } b ? new DateTimeOffset(b, Vereinszeit.Zone.GetUtcOffset(b)) : (DateTimeOffset?)null;
+            var (id, _) = await Dienst.AnlegenAsync(new AuswaertsEntwurf(neu.EinheitId, neu.Name, neu.Veranstalter, neu.Ort, neu.Datum, neu.Beginn, neu.Treffpunkt,
+                bis, neu.Hinweis, neu.Meldeweg));
+            Navigation.NavigateTo($"auswaerts/{id}");
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+
+    private sealed class Neu
+    {
+        public Guid EinheitId { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string Veranstalter { get; set; } = "";
+
+        public string Ort { get; set; } = "";
+
+        public DateOnly Datum { get; set; }
+
+        public TimeOnly? Beginn { get; set; }
+
+        public string? Treffpunkt { get; set; }
+
+        public DateTime? Bis { get; set; }
+
+        public string? Hinweis { get; set; }
+
+        public string? Meldeweg { get; set; }
+    }
+}

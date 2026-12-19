@@ -57,7 +57,8 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         return erlaubt.OrderBy(e => e.Art).ThenBy(e => e.Name, StringComparer.CurrentCulture).ToList();
     }
 
-    private async Task<Freigabe> DarfEinheitLeitenAsync(Guid einheitId, CancellationToken abbruch)
+    /// <summary>Darf die angemeldete Person für diese Einheit Turniere leiten bzw. Einladungen verwalten (auch Modul 10)?</summary>
+    public async Task<Freigabe> DarfEinheitLeitenAsync(Guid einheitId, CancellationToken abbruch = default)
     {
         if (ausfuehrung.PersonId is not { } person)
         {
@@ -225,8 +226,14 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             EinheitId = entwurf.EinheitId, Name = entwurf.Name.Trim(), Ort = entwurf.Ort.Trim(), Datum = entwurf.Datum, Beginn = entwurf.Beginn,
             Regelwerk = entwurf.Regelwerk, Felder = entwurf.Felder, SpieldauerMinuten = entwurf.SpieldauerMinuten,
             WechselzeitMinuten = entwurf.WechselzeitMinuten, Gruppen = entwurf.Gruppen, SpielUmPlatzDrei = entwurf.SpielUmPlatzDrei,
-            AngelegtAm = zeit.GetUtcNow(),
+            AngelegtAm = zeit.GetUtcNow(), Meldeschluss = entwurf.Meldeschluss,
         };
+        if (entwurf.Ausschreibung is { } ausschreibung)
+        {
+            MeldeDienst.Pruefen(ausschreibung);
+            MeldeDienst.Uebernehmen(turnier, ausschreibung);
+        }
+
         db.Add(turnier);
         if (entwurf.Kriterien is { Count: > 0 } kriterien && !kriterien.SequenceEqual(Regelwerke.Regeln(entwurf.Regelwerk).Reihenfolge))
         {

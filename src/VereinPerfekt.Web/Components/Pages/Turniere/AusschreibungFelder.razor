@@ -1,0 +1,46 @@
+@* Ausschreibung für die Online-Meldung: Meldeschluss für die Zusage, dann was zum Kader anzugeben ist und mit welcher Vorlaufzeit (Klaus 19.12.2026). *@
+<fieldset>
+    <legend>Meldung und Kader</legend>
+    <label>Meldeschluss für Mannschaften (Zusage) <input type="datetime-local" @bind="Eingabe.Meldeschluss" /></label>
+    <label>
+        Kaderangaben
+        <select @bind="Eingabe.Angabe">
+            @foreach (var k in Enum.GetValues<Kaderangabe>())
+            {
+                <option value="@k">@Anzeige.Text(k)</option>
+            }
+        </select>
+    </label>
+    @if (Eingabe.Angabe != Kaderangabe.Keine)
+    {
+        <label>
+            Kader muss feststehen
+            <select @bind="Eingabe.Vorlauf">
+                @foreach (var (minuten, text) in Vorlaeufe)
+                {
+                    <option value="@minuten">@text</option>
+                }
+            </select>
+        </label>
+        <label class="auswahl"><input type="checkbox" @bind="Eingabe.Rueckennummer" /> Rückennummern verlangen</label>
+        <label class="auswahl"><input type="checkbox" @bind="Eingabe.Position" /> Positionen verlangen</label>
+        <label class="auswahl"><input type="checkbox" @bind="Eingabe.Pass" /> Pass-/Lizenznummer verlangen</label>
+        <label>Jahrgang ab (ältester) <input type="number" min="1900" max="2100" @bind="Eingabe.JahrgangAb" /></label>
+        <label>Jahrgang bis (jüngster) <input type="number" min="1900" max="2100" @bind="Eingabe.JahrgangBis" /></label>
+        <label>Höchstzahl Spieler/innen <input type="number" min="1" max="99" @bind="Eingabe.Hoechstzahl" /></label>
+    }
+    else
+    {
+        <p class="fussnote">Gastvereine melden nur ihre Mannschaft, z. B. bei Kinderturnieren.</p>
+    }
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public AusschreibungEingabe Eingabe { get; set; } = default!;
+
+    private static readonly (int Minuten, string Text)[] Vorlaeufe =
+    [
+        (0, "bis zum ersten Spiel"), (30, "30 Minuten vor dem ersten Spiel"), (60, "1 Stunde vor dem ersten Spiel"),
+        (1440, "1 Tag vor dem ersten Spiel"), (2880, "2 Tage vor dem ersten Spiel"), (10080, "1 Woche vor dem ersten Spiel"),
+    ];
+}

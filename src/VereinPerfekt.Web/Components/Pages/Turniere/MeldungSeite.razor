@@ -20,15 +20,22 @@ else if (portal is { } p)
         @p.Datum.ToString("dddd, dd.MM.yyyy", Kultur) · @p.Ort
         @if (p.Meldeschluss is { } ms)
         {
-            <br />@($"Meldeschluss: {Vereinszeit.Lokal(ms):dd.MM.yyyy HH:mm} Uhr")
+            <br />@($"Meldeschluss für Mannschaften: {Vereinszeit.Lokal(ms):dd.MM.yyyy HH:mm} Uhr")
         }
     </p>
+    <dl class="angaben">
+        <dt>Kader</dt><dd>@(p.Regeln.KaderNoetig ? $"muss {MeldeDienst.Vorlauftext(p.Regeln)} feststehen; zum Melden der Mannschaft reicht erst einmal der Name" : "nicht nötig – bitte nur die Mannschaft melden")</dd>
+    </dl>
+    @if (p.Regeln.KaderNoetig)
+    {
     <dl class="angaben">
         <dt>Zugelassene Jahrgänge</dt><dd>@Jahrgaenge(p.Regeln)</dd>
         <dt>Spieler/innen je Mannschaft</dt><dd>@(p.Regeln.Hoechstzahl is { } h ? $"höchstens {h} (Begleitpersonen zählen nicht mit)" : "ohne Grenze")</dd>
         <dt>Pass-/Lizenznummer</dt><dd>@(p.Regeln.PassnummerPflicht ? "erforderlich" : "nicht erforderlich")</dd>
+        <dt>Rückennummer, Position</dt><dd>@Pflichtangaben(p.Regeln)</dd>
     </dl>
-    <p class="fussnote">Wir speichern nur Name, Geburtsjahr und – falls verlangt – die Passnummer. Die Angaben sehen nur Sie und die Turnierleitung; öffentlich erscheint nur der Mannschaftsname.</p>
+    <p class="fussnote">Wir speichern nur Name, Geburtsjahr und – falls verlangt – Rückennummer, Position und Passnummer. Die Angaben sehen nur Sie und die Turnierleitung; öffentlich erscheint nur der Mannschaftsname.</p>
+    }
 
     <NaechsteSchritteAnzeige Schritte="schritte" />
     @if (fehler is not null)
@@ -44,20 +51,27 @@ else if (portal is { } p)
     {
         <section class="meldung-mannschaft" aria-labelledby="@($"m-{m.MannschaftId}")">
             <h2 id="@($"m-{m.MannschaftId}")">@m.Name
-                <span class="@(m.Bestaetigt ? "status ok" : "status offen")">@(m.Bestaetigt ? $"bestätigt von {m.BestaetigtVon}" : "nicht bestätigt")</span>
+                @if (m.KaderNoetig)
+                {
+                    <span class="@(m.Bestaetigt ? "status ok" : "status offen")">@(m.Bestaetigt ? $"Kader bestätigt von {m.BestaetigtVon}" : m.KaderOffen.Erlaubt ? $"Kader offen bis {Vereinszeit.Lokal(m.Kaderfrist):dd.MM. HH:mm} Uhr" : "Kaderfrist vorbei")</span>
+                }
+                else
+                {
+                    <span class="status ok">gemeldet</span>
+                }
             </h2>
             @if (m.Kader.Count > 0)
             {
                 <div class="rollbar">
                 <table class="liste">
                     <caption class="unsichtbar">Kader @m.Name</caption>
-                    <thead><tr><th scope="col">Name</th><th scope="col">Rolle</th><th scope="col">Jahrgang</th><th scope="col">Pass-Nr.</th><th scope="col">Hinweis</th><th scope="col"><span class="unsichtbar">Aktion</span></th></tr></thead>
+                    <thead><tr><th scope="col">Nr.</th><th scope="col">Name</th><th scope="col">Rolle</th><th scope="col">Jahrgang</th><th scope="col">Position</th><th scope="col">Pass-Nr.</th><th scope="col">Hinweis</th><th scope="col"><span class="unsichtbar">Aktion</span></th></tr></thead>
                     <tbody>
                         @foreach (var k in m.Kader)
                         {
                             <tr>
-                                <th scope="row">@k.Name</th><td>@Anzeige.Text(k.Rolle)</td><td>@k.Geburtsjahr</td><td>@k.Passnummer</td><td>@k.Bemerkung</td>
-                                <td><button type="button" class="leise" disabled="@(!p.Offen.Erlaubt)" @onclick="() => EntfernenAsync(k.Id)" aria-label="@($"{k.Name} entfernen")">entfernen</button></td>
+                                <td>@k.Rueckennummer</td><th scope="row">@k.Name</th><td>@Anzeige.Text(k.Rolle)</td><td>@k.Geburtsjahr</td><td>@k.Position</td><td>@k.Passnummer</td><td>@k.Bemerkung</td>
+                                <td><button type="button" class="leise" disabled="@(!m.KaderOffen.Erlaubt)" @onclick="() => EntfernenAsync(k.Id)" aria-label="@($"{k.Name} entfernen")">entfernen</button></td>
                             </tr>
                         }
                     </tbody>
@@ -73,7 +87,11 @@ else if (portal is { } p)
                     }
                 </ul>
             }
-            @if (p.Offen.Erlaubt)
+            @if (m.KaderNoetig && !m.KaderOffen.Erlaubt)
+            {
+                <p class="hinweis">@m.KaderOffen.Text</p>
+            }
+            @if (m.KaderOffen.Erlaubt)
             {
                 var e = Eingabe(m.MannschaftId);
                 <form class="formular" @onsubmit="() => EintragenAsync(m.MannschaftId)" @onsubmit:preventDefault>
@@ -88,6 +106,8 @@ else if (portal is { } p)
                         </select>
                     </label>
                     <label>Geburtsjahr <input type="number" min="1900" max="2100" inputmode="numeric" @bind="e.Jahr" /></label>
+                    <label>Rückennummer @(p.Regeln.RueckennummerPflicht ? "" : "(optional)") <input type="number" min="0" max="999" inputmode="numeric" @bind="e.Nummer" /></label>
+                    <label>Position @(p.Regeln.PositionPflicht ? "" : "(optional)") <input @bind="e.Position" maxlength="40" placeholder="z. B. Tor, Abwehr" /></label>
                     @if (p.Regeln.PassnummerPflicht)
                     {
                         <label>Pass-/Lizenznummer <input @bind="e.Pass" maxlength="40" /></label>
@@ -95,14 +115,25 @@ else if (portal is { } p)
                     <label>Hinweis für die Turnierleitung (optional, z. B. Unterstützungsbedarf) <input @bind="e.Bemerkung" maxlength="200" /></label>
                     <button type="submit" class="knopf">In den Kader</button>
                 </form>
+                <details>
+                    <summary>Kader aus der Zwischenablage einfügen</summary>
+                    <form class="formular" @onsubmit="() => EinfuegenAsync(m.MannschaftId)" @onsubmit:preventDefault>
+                        <label>Eine Person je Zeile: Name; Rolle; Jahrgang; Rückennummer; Position; Pass-Nr. (Tabelle aus Excel geht auch)
+                            <textarea rows="6" @bind="e.Einfuegen" placeholder="Mia Beispiel;Spieler;2016;7;Tor"></textarea></label>
+                        <button type="submit" class="knopf">Einfügen</button>
+                    </form>
+                </details>
                 <form class="formular" @onsubmit="() => BestaetigenAsync(m.MannschaftId)" @onsubmit:preventDefault>
                     <label>Bestätigt durch (Name) <input @bind="e.BestaetigtVon" maxlength="120" /></label>
                     <BegruendeterButton Typ="submit" Klasse="knopf"
                         Freigabe="@(m.Bestaetigbar ? Freigabe.Ja : Freigabe.Nein("KADER_FEHLERHAFT", "Erst die mit ✗ markierten Punkte beheben."))">
                         Kader und Ausschreibung bestätigen
                     </BegruendeterButton>
-                    <button type="button" class="leise" @onclick="() => ZurueckziehenAsync(m.MannschaftId)">Mannschaft zurückziehen</button>
                 </form>
+            }
+            @if (p.Offen.Erlaubt)
+            {
+                <button type="button" class="leise" @onclick="() => ZurueckziehenAsync(m.MannschaftId)">Mannschaft zurückziehen</button>
             }
         </section>
     }
@@ -158,10 +189,25 @@ else if (portal is { } p)
     private Task EintragenAsync(Guid m) => AusfuehrenAsync(async () =>
     {
         var e = eingaben[m];
-        var r = await Dienst.KaderEintragenAsync(Code, m, e.Rolle, e.Name, e.Jahr, e.Pass, e.Bemerkung);
-        (e.Name, e.Jahr, e.Pass, e.Bemerkung) = ("", null, null, null);
+        var r = await Dienst.KaderEintragenAsync(Code, m, e.Rolle, e.Name, e.Jahr, e.Pass, e.Bemerkung, e.Nummer, e.Position);
+        (e.Name, e.Jahr, e.Pass, e.Bemerkung, e.Nummer, e.Position) = ("", null, null, null, null, null);
         return r;
     });
+
+    private Task EinfuegenAsync(Guid m) => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.KaderEinfuegenAsync(Code, m, eingaben[m].Einfuegen);
+        eingaben[m].Einfuegen = "";
+        return r;
+    });
+
+    private static string Pflichtangaben(Kaderregeln r) => (r.RueckennummerPflicht, r.PositionPflicht) switch
+    {
+        (true, true) => "beides erforderlich",
+        (true, false) => "Rückennummer erforderlich, Position freiwillig",
+        (false, true) => "Position erforderlich, Rückennummer freiwillig",
+        _ => "freiwillig",
+    };
 
     private Task EntfernenAsync(Guid kaderId) => AusfuehrenAsync(() => Dienst.KaderEntfernenAsync(Code, kaderId));
 
@@ -198,5 +244,11 @@ else if (portal is { } p)
         public string? Bemerkung { get; set; }
 
         public string BestaetigtVon { get; set; } = "";
+
+        public int? Nummer { get; set; }
+
+        public string? Position { get; set; }
+
+        public string Einfuegen { get; set; } = "";
     }
 }

@@ -308,7 +308,7 @@ public class TurnierDienstTests(Testdatenbank t)
         var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
         var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Meldetest", einheit.EinheitId, Testdatenbank.Turniertag.AddDays(30), new TimeOnly(10, 0), "Halle", Regelwerk.Fussball, Gruppen: 1), A);
         var schluss = new DateTimeOffset(Testdatenbank.Turniertag.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        await melde.AusschreibungSetzenAsync(id, schluss, 2016, 2017, 3, false, A);
+        await melde.AusschreibungSetzenAsync(id, schluss, new Kaderregeln(2016, 2017, 3, false), A);
         (await Should.ThrowAsync<FachlicherFehler>(() => t.Meldungen(db, null).EinladenAsync(id, "FC Wiesenau", A))).Grundcode.ShouldBe("NICHT_ANGEMELDET");
         var (pfad, _) = await melde.EinladenAsync(id, "FC Wiesenau", A);
         var code = pfad["meldung/".Length..];
@@ -317,13 +317,13 @@ public class TurnierDienstTests(Testdatenbank t)
         var portal = (await anonym.PortalAsync(code, A))!;
         var mannschaft = portal.Mannschaften.Single().MannschaftId;
         portal.Offen.Erlaubt.ShouldBeTrue();
-        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Ada", 2016, null, null, A);
-        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Betreuer, "Uwe", null, null, null, A);
+        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Ada", 2016, null, null, abbruch: A);
+        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Betreuer, "Uwe", null, null, null, abbruch: A);
         await anonym.BestaetigenAsync(code, mannschaft, "Uwe Trainer", A);
         (await anonym.PortalAsync(code, A))!.Mannschaften.Single().Bestaetigt.ShouldBeTrue();
 
         // Fremde Mannschaft über diesen Link: nicht erlaubt; Übersicht der Leitung zeigt Verein und Kader
-        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.KaderEintragenAsync(code, demo.Mannschaften[0].MannschaftId, Kaderrolle.Spieler, "X", 2016, null, null, A)))
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.KaderEintragenAsync(code, demo.Mannschaften[0].MannschaftId, Kaderrolle.Spieler, "X", 2016, null, null, abbruch: A)))
             .Grundcode.ShouldBe("FREMD");
         var uebersicht = await melde.UebersichtAsync(id, A);
         uebersicht.Single().ShouldSatisfyAllConditions(u => u.Verein.ShouldBe("FC Wiesenau"), u => u.Spieler.ShouldBe(1), u => u.Bestaetigt.ShouldBeTrue());
@@ -331,8 +331,27 @@ public class TurnierDienstTests(Testdatenbank t)
         (await Should.ThrowAsync<FachlicherFehler>(() => anna.UebersichtAsync(id, A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
 
         // Meldeschluss in der Vergangenheit sperrt das Portal
-        await melde.AusschreibungSetzenAsync(id, schluss.AddDays(-5), 2016, 2017, 3, false, A);
+        await melde.AusschreibungSetzenAsync(id, schluss.AddDays(-5), new Kaderregeln(2016, 2017, 3, false), A);
         (await anonym.PortalAsync(code, A))!.Offen.Grundcode.ShouldBe("MELDESCHLUSS");
         (await Should.ThrowAsync<FachlicherFehler>(() => anonym.MannschaftMeldenAsync(code, "FC Wiesenau E2", A))).Grundcode.ShouldBe("MELDESCHLUSS");
+
+        // Klaus 19.12.2026: Der Kader muss erst vor dem ersten Spiel feststehen – nach dem Meldeschluss geht er noch
+        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Ben", 2017, null, null, abbruch: A);
+
+        // Rückennummer verlangt: fehlende und doppelte sperren; Kaderfrist 2 Tage vor dem ersten Spiel
+        await melde.AusschreibungSetzenAsync(id, schluss, new Kaderregeln(2016, 2017, 3, false, RueckennummerPflicht: true, VorlaufMinuten: 2 * 1440), A);
+        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Cem", 2016, null, null, rueckennummer: 7, abbruch: A);
+        await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Dana", 2016, null, null, rueckennummer: 7, abbruch: A);
+        var mitNummern = (await anonym.PortalAsync(code, A))!.Mannschaften.Single();
+        mitNummern.Befunde.ShouldContain(b => b.Sperrt && b.Text.Contains("Rückennummer 7 ist doppelt"));
+        mitNummern.Befunde.ShouldContain(b => b.Sperrt && b.Text == "Ada: Rückennummer fehlt.");
+        Vereinszeit.Lokal(mitNummern.Kaderfrist).ShouldBe(Testdatenbank.Turniertag.AddDays(28).ToDateTime(new TimeOnly(10, 0)));
+
+        // Kinderturnier ohne Kader: Mannschaft melden genügt, der Kader ist gesperrt
+        await melde.AusschreibungSetzenAsync(id, schluss, new Kaderregeln(null, null, null, false, Kaderangabe.Keine), A);
+        var ohne = (await anonym.PortalAsync(code, A))!.Mannschaften.Single();
+        (ohne.Befunde.Count, ohne.KaderNoetig, ohne.Ueberfaellig).ShouldBe((0, false, false));
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Eva", 2016, null, null, abbruch: A)))
+            .Grundcode.ShouldBe("KEIN_KADER");
     }
 }

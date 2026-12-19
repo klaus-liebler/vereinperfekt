@@ -148,3 +148,9 @@ ul.fundliste p { margin: .25rem 0; }
 ul.treffer { margin: .25rem 0 .5rem; padding-left: 1.25rem; }
 ul.treffer li { margin-bottom: .25rem; }
 .fund-kopf .status { font-size: .85rem; font-weight: 700; text-transform: uppercase; }
+textarea { font: inherit; padding: .5rem; box-sizing: border-box; border: 1px solid #767676; border-radius: 4px; width: 100%; }
+/* Auswärtsturniere (Modul 10) */
+.antwort { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+.antwort label { display: flex; flex-direction: column; gap: .25rem; flex: 1 1 12rem; }
+input.schmal { width: 5.5rem; }
+h1 small { display: block; font-size: 1rem; font-weight: normal; }

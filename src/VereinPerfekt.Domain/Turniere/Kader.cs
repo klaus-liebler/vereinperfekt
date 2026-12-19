@@ -14,6 +14,16 @@ public enum Kaderrolle
     Begleitperson,
 }
 
+/// <summary>Welche Kaderangaben ein Turnier verlangt (beim Anlegen festgelegt).</summary>
+public enum Kaderangabe
+{
+    /// <summary>Kein Kader, z. B. bei Kinderturnieren: gemeldet wird nur die Mannschaft.</summary>
+    [Description("kein Kader nötig")]
+    Keine,
+    [Description("Kader mit Namen")]
+    Namen,
+}
+
 /// <summary>
 /// Eintrag im Kader einer gemeldeten Mannschaft (UC-810). Datensparsam: Name, Geburtsjahr statt Geburtsdatum, Pass-Nr. nur wenn verlangt.
 /// Sichtbar nur für die Turnierleitung und den meldenden Verein; Löschung nach Frist ⚑ (Aufbewahrung je Turnierordnung prüfen).
@@ -34,7 +44,13 @@ public class Kadermitglied
 
     public string? Passnummer { get; set; }
 
-    /// <summary>z. B. Rückennummer oder Hinweis auf Unterstützungsbedarf; nur für die Turnierleitung.</summary>
+    /// <summary>Rückennummer, falls die Ausschreibung sie verlangt oder der Verein sie angibt.</summary>
+    public int? Rueckennummer { get; set; }
+
+    /// <summary>Position (z. B. Tor, Abwehr), falls verlangt.</summary>
+    public string? Position { get; set; }
+
+    /// <summary>Hinweis, z. B. auf Unterstützungsbedarf; nur für die Turnierleitung.</summary>
     public string? Bemerkung { get; set; }
 
     public DateTimeOffset ErfasstAm { get; set; }
@@ -66,8 +82,18 @@ public static class Kaderstand
     }
 }
 
-/// <summary>Regeln der Ausschreibung für die Kaderprüfung.</summary>
-public sealed record Kaderregeln(int? JahrgangAb, int? JahrgangBis, int? Hoechstzahl, bool PassnummerPflicht);
+/// <summary>
+/// Regeln der Ausschreibung für die Kaderprüfung: was anzugeben ist und mit welcher Vorlaufzeit (Klaus 19.12.2026). Die Zusage (Meldung der
+/// Mannschaft) braucht noch keinen Kader; er muss erst <see cref="VorlaufMinuten"/> vor dem ersten Spiel feststehen.
+/// </summary>
+public sealed record Kaderregeln(int? JahrgangAb, int? JahrgangBis, int? Hoechstzahl, bool PassnummerPflicht, Kaderangabe Angabe = Kaderangabe.Namen,
+    bool RueckennummerPflicht = false, bool PositionPflicht = false, int? VorlaufMinuten = null)
+{
+    public bool KaderNoetig => Angabe != Kaderangabe.Keine;
+
+    /// <summary>Bis wann der Kader feststehen muss: erstes Spiel der Mannschaft minus Vorlauf.</summary>
+    public DateTimeOffset Kaderfrist(DateTimeOffset erstesSpiel) => erstesSpiel.AddMinutes(-(VorlaufMinuten ?? 0));
+}
 
 /// <summary>Ergebnis einer Prüfung: <see cref="Sperrt"/> heißt, so kann der Kader nicht bestätigt werden.</summary>
 public sealed record Befund(string Text, bool Sperrt);
@@ -80,6 +106,11 @@ public static class Kaderpruefung
         ArgumentNullException.ThrowIfNull(regeln);
         ArgumentNullException.ThrowIfNull(kader);
         var befunde = new List<Befund>();
+        if (!regeln.KaderNoetig)
+        {
+            return befunde;
+        }
+
         var spieler = kader.Where(k => k.Rolle == Kaderrolle.Spieler).ToList();
         if (spieler.Count == 0)
         {
@@ -106,6 +137,21 @@ public static class Kaderpruefung
             {
                 befunde.Add(new($"{s.Name}: Pass- bzw. Lizenznummer fehlt.", true));
             }
+
+            if (regeln.RueckennummerPflicht && s.Rueckennummer is null)
+            {
+                befunde.Add(new($"{s.Name}: Rückennummer fehlt.", true));
+            }
+
+            if (regeln.PositionPflicht && string.IsNullOrWhiteSpace(s.Position))
+            {
+                befunde.Add(new($"{s.Name}: Position fehlt.", true));
+            }
+        }
+
+        foreach (var nummer in spieler.Where(s => s.Rueckennummer is not null).GroupBy(s => s.Rueckennummer).Where(g => g.Count() > 1))
+        {
+            befunde.Add(new($"Rückennummer {nummer.Key} ist doppelt vergeben ({string.Join(", ", nummer.Select(s => s.Name))}).", true));
         }
 
         foreach (var doppelt in kader.GroupBy(k => k.Name.Trim(), StringComparer.CurrentCultureIgnoreCase).Where(g => g.Count() > 1))

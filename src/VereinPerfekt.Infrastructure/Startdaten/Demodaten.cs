@@ -1,4 +1,5 @@
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -103,11 +104,16 @@ public static class Demodaten
             ("Paul", "Niehues", new(1991, 6, 18), Geschlecht.Maennlich, new(2018, 1, 1), Mitgliedsstatus.Ruhend, [tischtennis]),
             ("Clara", "Ahlers", new(2004, 4, 4), Geschlecht.Weiblich, new(2022, 4, 1), Mitgliedsstatus.Aktiv, [inklusion, inklusionsteam]),
         };
+        var weitereIds = new Dictionary<string, Guid>();
         foreach (var w in weitere)
         {
-            var p = d.Person(w.V, w.N, w.G, w.S, w.E);
+            var p = weitereIds[w.V] = d.Person(w.V, w.N, w.G, w.S, w.E);
             d.Mitglied(p, w.E, w.St, [verein, .. w.Abt]);
         }
+
+        // Mutter von Noah (E-Jugend), selbst kein Mitglied: sagt für ihr Kind zu und sucht eine Mitfahrgelegenheit (Modul 10)
+        var kerstin = d.Person("Kerstin", "Overbeck", new(1985, 9, 9), Geschlecht.Weiblich, null);
+        d.Sorge(weitereIds["Noah"], kerstin, Sorgeart.GemeinsamesSorgerecht);
 
         // Austritt zum Jahresende 2025 (Datenhistorie, Stichtagsliste)
         var olaf = d.Person("Olaf", "Kortmann", new(1970, 10, 10), Geschlecht.Maennlich, new(1995, 1, 1));
@@ -118,7 +124,7 @@ public static class Demodaten
         foreach (var (person, kennung) in new[]
                  {
                      (jonas, "jonas.brinkmann"), (ute, "ute.hoffmann"), (bernd, "bernd.albers"), (petra, "petra.lohmann"), (lena, "lena.kemper"),
-                     (anna, "anna.brinkmann"), (derya, "derya.yilmaz"), (olaf, "olaf.kortmann"),
+                     (anna, "anna.brinkmann"), (derya, "derya.yilmaz"), (olaf, "olaf.kortmann"), (kerstin, "kerstin.overbeck"),
                  })
         {
             db.Add(new Zugang { PersonId = person, Kennung = kennung });
@@ -127,6 +133,7 @@ public static class Demodaten
         var tag = turniertag ?? Vereinszeit.Heute(TimeProvider.System);
         var cup = Turniere(db, tag, eJugend, tischtennis, jonas);
         Fundbuero(db, tag, cup, jonas, anna);
+        Auswaerts(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -145,7 +152,7 @@ public static class Demodaten
         {
             EinheitId = eJugend, Name = "Hallencup E-Jugend", Ort = "Sporthalle am Schulzentrum", Datum = tag, Beginn = new TimeOnly(10, 0),
             Regelwerk = Regelwerk.Fussball, Felder = 2, SpieldauerMinuten = 12, WechselzeitMinuten = 3, Gruppen = 2, SpielUmPlatzDrei = true,
-            AngelegtAm = Zeitpunkt(tag.AddDays(-42)),
+            AngelegtAm = Zeitpunkt(tag.AddDays(-42)), Kaderangabe = Kaderangabe.Keine, // Kinderturnier: kein Kader nötig
         };
         db.Add(cup);
         var teams = new (string Name, string Verein, string? Bemerkung)[]
@@ -200,7 +207,7 @@ public static class Demodaten
         {
             EinheitId = eJugend, Name = "Frühjahrscup E-Jugend", Ort = "Sportpark Greven-Nord", Datum = tag.AddDays(56), Beginn = new TimeOnly(10, 0),
             Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2, AngelegtAm = Zeitpunkt(tag.AddDays(-10)),
-            Meldeschluss = Zeitpunkt(tag.AddDays(42)), JahrgangAb = 2016, JahrgangBis = 2017, KaderHoechstzahl = 10,
+            Meldeschluss = Zeitpunkt(tag.AddDays(42)), JahrgangAb = 2016, JahrgangBis = 2017, KaderHoechstzahl = 10, KaderVorlaufMinuten = 60,
         };
         db.Add(fruehjahr);
         var einladung = new Geraetezugang
@@ -226,6 +233,45 @@ public static class Demodaten
         return cup.Id;
 
         static DateTimeOffset Zeitpunkt(DateOnly d) => new(d.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// Einladung des SV Auental zum „Auental-Cup“ (Modul 10): Mats und Noah haben zugesagt, Lukas abgesagt (von der Übungsleitung eingetragen),
+    /// Mia hat noch nicht geantwortet. Anna bietet drei Plätze an, Kerstin sucht einen für Noah – die Mitfahrbörse schlägt die Zuordnung vor.
+    /// </summary>
+    private static void Auswaerts(Datenbank db, DateOnly tag, Guid eJugend, Guid trainer, Guid anna, Guid kerstin, Guid mats, Guid noah, Guid lukas)
+    {
+        DateTimeOffset Am(int tage, int stunde) => new(tag.AddDays(tage).ToDateTime(new TimeOnly(stunde, 0)), TimeSpan.Zero);
+        var a = new Auswaertsturnier
+        {
+            EinheitId = eJugend, Name = "Auental-Cup E-Jugend", Veranstalter = "SV Auental", Ort = "Auehalle, Auental", Datum = tag.AddDays(14),
+            Beginn = new TimeOnly(10, 0), Treffpunkt = "Vereinsheim SC26, 8:15 Uhr", RueckmeldungBis = Am(7, 17),
+            Hinweis = "Das Startgeld übernimmt der Verein. Bitte Hallenschuhe, Trikot und Trinkflasche mitbringen.",
+            Meldeweg = "Meldeportal des SV Auental (Link aus deren Einladung); Kader bis 1 Stunde vor dem ersten Spiel",
+            AngelegtAm = Am(-3, 18), HandelndePersonId = trainer, WeitergeleitetAm = Am(-3, 18),
+        };
+        db.Add(a);
+        db.AddRange(
+            new Auswaertsrueckmeldung { AuswaertsturnierId = a.Id, KindId = mats, Antwort = Antwort.Zusage, Zeitpunkt = Am(-3, 19), HandelndePersonId = anna },
+            new Auswaertsrueckmeldung
+            {
+                AuswaertsturnierId = a.Id, KindId = noah, Antwort = Antwort.Zusage, Bemerkung = "kann erst ab 11 Uhr", Zeitpunkt = Am(-2, 7), HandelndePersonId = kerstin,
+            },
+            new Auswaertsrueckmeldung
+            {
+                AuswaertsturnierId = a.Id, KindId = lukas, Antwort = Antwort.Absage, Bemerkung = "Familienfeier (telefonisch)", Zeitpunkt = Am(-2, 18), HandelndePersonId = trainer,
+            },
+            new Kaderanpassung { AuswaertsturnierId = a.Id, PersonId = trainer, ImKader = true, Rolle = Kaderrolle.Betreuer },
+            new Fahrangebot
+            {
+                AuswaertsturnierId = a.Id, FahrendePersonId = anna, Richtung = Fahrtrichtung.HinUndZurueck, Plaetze = 3, Kindersitze = 1, Abfahrt = "Am Sportplatz 3",
+                AngebotenAm = Am(-3, 19),
+            },
+            new Mitfahrgesuch
+            {
+                AuswaertsturnierId = a.Id, KindId = noah, Richtung = Fahrtrichtung.HinUndZurueck, Plaetze = 1, Kindersitz = true, HandelndePersonId = kerstin,
+                GesuchtAm = Am(-2, 7),
+            });
     }
 
     /// <summary>

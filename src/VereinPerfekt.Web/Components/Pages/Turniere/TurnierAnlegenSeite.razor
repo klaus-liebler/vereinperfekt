@@ -57,6 +57,7 @@
         <label>Spieldauer (Minuten) <input type="number" min="1" max="240" @bind="spieldauer" /></label>
         <label>Wechselzeit (Minuten) <input type="number" min="0" max="120" @bind="wechselzeit" /></label>
         <label class="auswahl"><input type="checkbox" @bind="platzDrei" /> Spiel um Platz 3</label>
+        <AusschreibungFelder Eingabe="ausschreibung" />
         @if (fehler is not null)
         {
             <p class="hinweis" role="alert">@fehler</p>
@@ -78,6 +79,7 @@
     private bool platzDrei = true;
     private int variante;
     private string? fehler;
+    private readonly AusschreibungEingabe ausschreibung = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -93,7 +95,8 @@
         try
         {
             var (id, _) = await Dienst.AnlegenAsync(new TurnierEntwurf(name, einheitId, datum, beginn, ort, regelwerk, felder, spieldauer, wechselzeit, gruppen, platzDrei,
-                Losziehung.Varianten(regelwerk)[Math.Clamp(variante, 0, Losziehung.Varianten(regelwerk).Count - 1)].Reihenfolge));
+                Losziehung.Varianten(regelwerk)[Math.Clamp(variante, 0, Losziehung.Varianten(regelwerk).Count - 1)].Reihenfolge,
+                ausschreibung.MeldeschlussUtc, ausschreibung.Regeln));
             Navigation.NavigateTo($"turniere/{id}");
         }
         catch (FachlicherFehler f)

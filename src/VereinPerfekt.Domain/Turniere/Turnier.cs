@@ -65,8 +65,18 @@ public class Turnier
 
     // Ausschreibung für die Online-Meldung (UC-802, UC-810, FA-809)
 
-    /// <summary>Bis wann Gastvereine melden und ihren Kader ändern können; leer = bis zur Auslosung.</summary>
+    /// <summary>Bis wann Gastvereine Mannschaften melden (zusagen) können; leer = bis zur Auslosung. Der Kader hat eine eigene Frist.</summary>
     public DateTimeOffset? Meldeschluss { get; set; }
+
+    /// <summary>Was zum Kader anzugeben ist (Klaus 19.12.2026): bei Kinderturnieren oft gar nichts.</summary>
+    public Kaderangabe Kaderangabe { get; set; } = Kaderangabe.Namen;
+
+    /// <summary>Kader muss so viele Minuten vor dem ersten Spiel der Mannschaft feststehen; leer = bis zum ersten Spiel.</summary>
+    public int? KaderVorlaufMinuten { get; set; }
+
+    public bool RueckennummerPflicht { get; set; }
+
+    public bool PositionPflicht { get; set; }
 
     /// <summary>Ältester zugelassener Jahrgang (z. B. 2016 für eine E-Jugend), leer = ohne Grenze.</summary>
     public int? JahrgangAb { get; set; }

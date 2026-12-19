@@ -8,9 +8,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
-| UC-1001 | Trainer stellt ein Auswärtsturnier ein (Ausschreibung, Meldeschluss, Kosten), Spieler/Eltern melden sich an | Übungsleitung | Meldung an Veranstalter vorbereiten | 2 |
-| UC-1002 | Mannschaftsmeldung an Veranstalter (Mail/Formular/Export), Startgeld über Kasse abrechnen | Übungsleitung | Fahrgemeinschaften bilden | 2 |
-| UC-1003 | Fahrgemeinschaften: Fahrer bieten Plätze an (Sitze, Kindersitze, Rollstuhl), Mitfahrer werden zugeordnet; Treffpunkt und Zeit | Eltern / Mitglieder | Erinnerung am Vortag | 2 |
+| UC-1001 | Trainer stellt die Einladung eines anderen Vereins ein (Termin, Ort, Treffpunkt, Rückmeldefrist, Hinweise) und leitet sie an die Eltern weiter; Eltern sagen je Kind zu oder ab (Klaus, 19.12.2026) | Übungsleitung | Meldung an Veranstalter vorbereiten | 1 |
+| UC-1002 | Trainer passt den Kader an (aus den Zusagen vorbelegt; aufnehmen, herausnehmen, Rolle, bei Bedarf Rückennummer und Position) und exportiert ihn passend für den einladenden Verein in die Zwischenablage; Startgeld über Kasse abrechnen (Phase 2) | Übungsleitung | Fahrgemeinschaften bilden | 1 |
+| UC-1003 | Fahrgemeinschaften: Eltern bieten Plätze an (Sitze, Kindersitze, Rollstuhl, Richtung) oder suchen welche für ihr Kind (mit Begleitperson); Mitfahrer werden zugeordnet; Treffpunkt und Zeit | Eltern / Mitglieder | Erinnerung am Vortag (Phase 2) | 1 |
 | UC-1004 | Einwilligungen für Fahrt im Privat-Pkw und Übernachtung prüfen | System | fehlende Einwilligungen anfragen | 2 |
 | UC-1005 | Kilometer für Fahrer erfassen (Fahrtkostenerstattung oder Spendenquittung für Verzicht ⚑) | Fahrer | Erstattung einreichen | 3 |
 
@@ -21,3 +21,12 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1001 | Auswärtsturnier als Termin mit Kader, Meldeschluss, Kosten, Ausschreibungsdokument | Muss | 2 |
 | FA-1002 | Mitfahrbörse mit automatischer Zuordnung (Vorschlag), Mensch bestätigt; Sitzplätze nie überbucht | Muss | 2 |
 | FA-1003 | Ergebnisse des Auswärtsturniers aus Modul 11 übernehmen oder von Hand eintragen | Soll | 2 |
+| FA-1004 | Weiterleiten an die Eltern über den Postausgang: an Personen mit Befugnis „Zustellung“ bzw. volljährige Spieler selbst, eine Nachricht je Person auch bei Geschwistern; nicht erreichbare Kinder werden genannt, die Übungsleitung trägt deren Antwort selbst ein | Muss | 1 |
+| FA-1005 | Zu- und Absagen je Kind durch Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen (FA-604) und volljährige Spieler bis zur Rückmeldefrist, danach nur Übungsleitung; die letzte Antwort gilt; Absage löst Mitfahrgesuche | Muss | 1 |
+| FA-1006 | Kaderexport ohne Kontaktdaten und Bemerkungen: Tabelle (Tab-getrennt für Excel und Online-Formulare), CSV, Text für E-Mail, Format des VereinPerfekt-Meldeportals (FA-814); Jahrgang oder Geburtsdatum wählbar; Kopieren in die Zwischenablage | Muss | 1 |
+
+## Umsetzung (I2 Teil 8, 19.12.2026)
+
+- `AuswaertsDienst`, Seiten `/auswaerts` (Befehl 53) und `/auswaerts/{id}`; Rechte wie Turnierleitung (Übungs-, Jugend-, Abteilungsleitung der Mannschaft, Vorstand, Geschäftsführung).
+- Mitfahrbörse: Vorschlag deterministisch (schwierige Gesuche zuerst, kleinstes passendes Auto), bestätigt wird von Fahrer/in oder Übungsleitung; Überbuchung, fehlender Kindersitz/Rollstuhlplatz und falsche Richtung sind gesperrt.
+- Offen: Einwilligung Privat-Pkw (UC-1004), Erinnerung am Vortag, Kilometer (UC-1005), Ergebnisse (FA-1003), Ausschreibungsdokument als Anhang.

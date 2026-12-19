@@ -87,7 +87,9 @@ public sealed record TurnierEntwurf(
     int WechselzeitMinuten = 3,
     int Gruppen = 2,
     bool SpielUmPlatzDrei = true,
-    IReadOnlyList<Kriterium>? Kriterien = null);
+    IReadOnlyList<Kriterium>? Kriterien = null,
+    DateTimeOffset? Meldeschluss = null,
+    Kaderregeln? Ausschreibung = null);
 
 /// <summary>Protokollierter Losentscheid in einer Gruppe.</summary>
 public sealed record LosAnsicht(string Gruppe, int Startwert, DateTimeOffset Zeitpunkt, IReadOnlyList<string> Reihenfolge);
