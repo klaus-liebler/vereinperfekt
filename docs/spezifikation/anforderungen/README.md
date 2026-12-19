@@ -47,3 +47,4 @@ Nummern werden nie neu vergeben.
 | 20 | [Fundbüro](module/20-fundbuero.md) |
 | 21 | [Spenden, Zuwendungsbestätigungen und Dank](module/21-spenden-zuwendungsbestaetigungen-und-dank.md) |
 | 22 | [Kassenprüfung](module/22-kassenpruefung.md) |
+| 23 | [Großveranstaltungen mit offener Anmeldung (z. B. Laufevents)](module/23-grossveranstaltungen-mit-offener-anmeldung.md) |

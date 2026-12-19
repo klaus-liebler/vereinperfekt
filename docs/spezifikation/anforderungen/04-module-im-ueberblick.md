@@ -1,6 +1,6 @@
 # Module im Überblick
 
-★ = Alleinstellungsmerkmal gegenüber den untersuchten Systemen. 22 Module; Phase siehe [Phasenplan](09-phasenplan-und-pilot.md).
+★ = Alleinstellungsmerkmal gegenüber den untersuchten Systemen. 23 Module; Phase siehe [Phasenplan](09-phasenplan-und-pilot.md).
 
 | Nr. | Modul | Kurzbeschreibung | Phase |
 | --- | --- | --- | --- |
@@ -26,6 +26,7 @@
 | 20 | [Fundbüro](module/20-fundbuero.md) | Fundsachen von Training und Turnier, Verlustmeldungen, Abgleich, Fristen | 1 |
 | 21 | [Spenden, Zuwendungsbestätigungen und Dank](module/21-spenden-zuwendungsbestaetigungen-und-dank.md) | Spender, Bescheinigungen nach Muster, Dankesbriefe, Spendenaktionen | 1 |
 | 22 | [Kassenprüfung ★](module/22-kassenpruefung.md) | Prüfliste, Stichproben, Auffälligkeiten, Prüfbericht zur Entlastung | 1 |
+| 23 | [Großveranstaltungen mit offener Anmeldung](module/23-grossveranstaltungen-mit-offener-anmeldung.md) | Laufevents: Anmeldung für alle, Bezahlung, Startnummern, Zeitnahme | 2 |
 
 ## Vereinsprofile
 

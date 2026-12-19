@@ -16,7 +16,7 @@ Teil der xPerfekt-Familie (VhsPerfekt, SchulPerfekt, FraktionPerfekt); gemeinsam
 
 ## Spezifikation
 
-Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen mit 22 Modulen](docs/spezifikation/anforderungen/README.md),
+Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen mit 23 Modulen](docs/spezifikation/anforderungen/README.md),
 [Architektur](docs/spezifikation/architektur.md), [Fahrplan](docs/spezifikation/fahrplan.md).
 
 ## Starten

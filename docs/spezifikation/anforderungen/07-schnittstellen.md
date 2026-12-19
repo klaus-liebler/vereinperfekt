@@ -16,3 +16,12 @@ Jede Schnittstelle liegt hinter einem Port (`I…`) mit Mock-Adapter in `VereinP
 | Zentrale Mitgliederverwaltung Partei | ein | Abgleich ⚑ | 2 | offen |
 | Website-Komponente (Web Component) | aus | Mitgliedsantrag, Tickets, Turnierergebnisse, Spenden auf der Vereinswebsite (Muster Webshop VhsPerfekt) | 2, 8, 15, 21 | geplant |
 | ZEBRA/DIVA (elektronische Zuwendungsbestätigung) | aus | ⚑ Stand prüfen | 21 | offen |
+| Zeitnahme RACE RESULT (Simple API, CSV/Excel) | beides | Teilnehmer an Zeitnahme, Ergebnisse zurück | 23 | geplant |
+| LADV (Meldungs-/Ergebnisformat, API) | beides | Leichtathletik-Meldungen und -Ergebnisse ⚑ Zugang | 23 | offen |
+| FIDE TRF | beides | Schachturniere: Meldeliste, Paarungen, Ergebnisse | 8 | geplant |
+| Kadermeldung Gastvereine | ein | Meldeportal und CSV/Excel-Vorlage; kein verbandsübergreifender Standard bekannt | 8 | geplant |
+
+**Stand der Normung (Recherche 19.12.2026):** Einen sportartübergreifenden Standard für Anmeldungen und Kadermeldungen gibt es nicht.
+Echte Standards bzw. verbreitete De-facto-Formate: FIDE TRF (Schach), LADV-Formate und -API (Leichtathletik in Deutschland),
+RACE RESULT Simple API (Zeitnahme bei Läufen). Mannschaftsmeldungen im Fußball, Handball, Tischtennis laufen über die
+Verbandssysteme (DFBnet, nuLiga/click-TT) ohne offene Schnittstelle für Vereinsturniere ⚑ prüfen.
