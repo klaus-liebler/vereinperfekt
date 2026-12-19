@@ -8,13 +8,13 @@
         <tbody>
             @foreach (var s in Spiele)
             {
-                <tr class="@(s.Gespielt ? "gespielt" : null)">
+                <tr class="@(s.Gespielt ? "gespielt" : s.Laeuft ? "laeuft" : null)">
                     <td>@s.Nummer</td>
                     <td>@Vereinszeit.Lokal(s.Beginn).ToString("HH:mm")</td>
                     <td>@s.Feld</td>
                     <td class="breit">@s.Runde</td>
                     <td>@s.HeimText – @s.GastText</td>
-                    <td class="ergebnis">@(s.Gespielt ? $"{s.ToreHeim}:{s.ToreGast}" : "–")@if (s.Meldungen > 1) {<br /><small>korrigiert</small>}</td>
+                    <td class="ergebnis">@if (s.Gespielt) {@($"{s.ToreHeim}:{s.ToreGast}")@if (s.Korrigiert) {<br /><small>korrigiert</small>}} else if (s.Laeuft) {@($"{s.LaufendHeim}:{s.LaufendGast}")<br /><small>läuft</small>} else {<span>–</span>}</td>
                 </tr>
             }
         </tbody>

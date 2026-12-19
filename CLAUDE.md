@@ -39,5 +39,5 @@ Ausschlussbedingungen, Personen/Familie/Verein bitemporal, `MitgliederDienst`, `
 Demodaten SC26 Greven. Anmeldung mit `Webkern.Sicherheit` (Brücke `Web/Sicherheit/VereinPerfektBruecke.cs`; in der Entwicklung
 Klick-Anmeldung, z. B. `jonas.brinkmann` = Geschäftsführung, `lena.kemper` = Trainerin, `anna.brinkmann` = Elternteil, `ute.hoffmann` = Vorstand). Vereinsprofil (`/verwaltung/vereinsprofil`), Postausgang mit
 Mock-Zustellung (`/postausgang`). I1 fertig. I2 Teil 1: Turniere in der Datenbank
-(`TurnierDienst`, `/turniere`, `/turniere/{id}` Leitung, `/turniere/{id}/live` und `/monitor` öffentlich; Teil 2: Feld-Links `/feld/{code}` und Monitor-Kopplung `/anzeige/{code}`; Demodaten „Hallencup
+(`TurnierDienst`, `/turniere`, `/turniere/{id}` Leitung, `/turniere/{id}/live` und `/monitor` öffentlich; Teil 2: Feld-Links `/feld/{code}` und Monitor-Kopplung `/anzeige/{code}`; Teil 3: Feldauswahl `?felder=`, Zwischenstände, Korrektur nur Turnierleitung; Demodaten „Hallencup
 E-Jugend“ am Starttag, Vereinsmeisterschaft Tischtennis in Planung), 80 Tests. Weiter mit I2 laut `docs/spezifikation/fahrplan.md`.

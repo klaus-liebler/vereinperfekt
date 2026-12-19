@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [AllowAnonymous]
 @inherits TurnierAnsichtBasis
+@inject NavigationManager Navigation
 
 <PageTitle>@(Ansicht?.Name ?? "Turnier") – live</PageTitle>
 
@@ -11,9 +12,78 @@
 }
 else if (Ansicht is { } a)
 {
+    var auswahl = Auswahl(a);
+    var spiele = auswahl is null ? a.Spiele : a.Spiele.Where(s => auswahl.Contains(s.Feld)).ToList();
     <h1>@a.Name</h1>
     <p class="einleitung">@a.Datum.ToString("dd.MM.yyyy") ab @a.Beginn.ToString("HH:mm") Uhr · @a.Ort · @Anzeige.Text(a.Phase)</p>
+
+    @* FA-811: ein Feld, mehrere oder das ganze Turnier; die Auswahl steht im Link und lässt sich teilen. *@
+    <fieldset class="feldauswahl">
+        <legend>Felder anzeigen</legend>
+        <label class="auswahl"><input type="checkbox" checked="@(auswahl is null)" @onchange="AlleWaehlen" /> ganzes Turnier</label>
+        @for (var f = 1; f <= a.Felder; f++)
+        {
+            var feld = f;
+            <label class="auswahl"><input type="checkbox" checked="@(auswahl?.Contains(feld) == true)" @onchange="e => Umschalten(a, feld, (bool)e.Value!)" /> Feld @feld</label>
+        }
+    </fieldset>
+
+    var jetzt = Jetzt(a, spiele);
+    @if (jetzt.Count > 0)
+    {
+        <section aria-labelledby="jetzt">
+            <h2 id="jetzt">Jetzt auf @(auswahl?.Count == 1 ? $"Feld {auswahl.Single()}" : "den Feldern")</h2>
+            <ul class="jetzt">
+                @foreach (var s in jetzt)
+                {
+                    <li class="@(s.Laeuft ? "laeuft" : null)">
+                        <span class="feld">Feld @s.Feld</span>
+                        <span>@s.HeimText – @s.GastText</span>
+                        <strong>@(s.Laeuft ? $"{s.LaufendHeim}:{s.LaufendGast}" : Vereinszeit.Lokal(s.Beginn).ToString("HH:mm"))</strong>
+                        @if (s.Laeuft) { <small>läuft</small> }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
     <p class="stichtag" aria-live="polite">Aktualisiert sich von selbst · Stand @Vereinszeit.Lokal(Stand!.Value).ToString("HH:mm:ss")</p>
-    <TurnierInhalt Ansicht="a" />
+    <TurnierInhalt Ansicht="a" SpieleAuswahl="spiele" />
 }
 
+@code {
+    /// <summary>Kommagetrennte Feldnummern, z. B. „1,3“; leer = ganzes Turnier.</summary>
+    [SupplyParameterFromQuery(Name = "felder")] public string? Felder { get; set; }
+
+    private SortedSet<int>? Auswahl(Turnieransicht a)
+    {
+        var felder = (Felder ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n >= 1 && n <= a.Felder).ToHashSet();
+        return felder.Count == 0 || felder.Count == a.Felder ? null : new SortedSet<int>(felder);
+    }
+
+    /// <summary>Je gewähltem Feld das laufende bzw. nächste offene Spiel.</summary>
+    private static List<SpielAnsicht> Jetzt(Turnieransicht a, IReadOnlyList<SpielAnsicht> spiele) =>
+        spiele.Where(s => !s.Gespielt).GroupBy(s => s.Feld).OrderBy(g => g.Key)
+            .Select(g => g.FirstOrDefault(s => s.Laeuft) ?? g.First()).ToList();
+
+    private void AlleWaehlen() => Setzen(null);
+
+    private void Umschalten(Turnieransicht a, int feld, bool an)
+    {
+        var neu = Auswahl(a) ?? (an ? [] : new SortedSet<int>(Enumerable.Range(1, a.Felder)));
+        if (an)
+        {
+            neu.Add(feld);
+        }
+        else
+        {
+            neu.Remove(feld);
+        }
+
+        Setzen(neu.Count == 0 ? null : string.Join(",", neu));
+    }
+
+    private void Setzen(string? felder) =>
+        Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("felder", felder), replace: true);
+}

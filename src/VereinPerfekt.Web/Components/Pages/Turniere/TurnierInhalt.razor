@@ -14,7 +14,7 @@
         }
         else
         {
-            <SpielplanAnzeige Spiele="Ansicht.Spiele" />
+            <SpielplanAnzeige Spiele="SpieleAuswahl ?? Ansicht.Spiele" />
         }
     </section>
     <section aria-labelledby="tabellen">
@@ -80,7 +80,7 @@ else
         }
         else
         {
-            <SpielplanAnzeige Spiele="Ansicht.Spiele" />
+            <SpielplanAnzeige Spiele="SpieleAuswahl ?? Ansicht.Spiele" />
         }
     </section>
 }
@@ -91,6 +91,9 @@ else
 
     /// <summary>Zusätzliches unter den Tabellen (z. B. Endrunde bestätigen).</summary>
     [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Nur diese Spiele im Spielplan (Feldauswahl der Live-Ansicht); Tabellen bleiben vollständig.</summary>
+    [Parameter] public IReadOnlyList<SpielAnsicht>? SpieleAuswahl { get; set; }
 
     /// <summary>Ersetzt den lesenden Spielplan (Erfassung).</summary>
     [Parameter] public RenderFragment? Spielplan { get; set; }

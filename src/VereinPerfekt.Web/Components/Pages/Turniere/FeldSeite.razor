@@ -40,10 +40,11 @@ else if (Ansicht is { } a)
             else
             {
                 <div class="feld-eingabe">
-                    <Zaehler Name="@aktuell.HeimText" @bind-Wert="heim" />
-                    <Zaehler Name="@aktuell.GastText" @bind-Wert="gast" />
+                    <Zaehler Name="@aktuell.HeimText" Wert="heim" WertChanged="w => ZwischenstandAsync(aktuell.Id, w, gast)" />
+                    <Zaehler Name="@aktuell.GastText" Wert="gast" WertChanged="w => ZwischenstandAsync(aktuell.Id, heim, w)" />
                 </div>
-                <button type="button" class="knopf gross" @onclick="() => SendenAsync(aktuell.Id, null)">Endstand @heim:@gast melden</button>
+                <p class="stichtag">Jedes Tor erscheint sofort als Zwischenstand in der Live-Ansicht. Zählt erst nach „Endstand melden“.</p>
+                <button type="button" class="knopf gross" @onclick="() => EndstandAsync(aktuell.Id)">Endstand @heim:@gast melden</button>
             }
         </section>
     }
@@ -51,26 +52,14 @@ else if (Ansicht is { } a)
     @if (meine.Any(s => s.Gespielt))
     {
         <details>
-            <summary>Gemeldete Spiele auf Feld @feld (Korrektur)</summary>
+            <summary>Gemeldete Spiele auf Feld @feld</summary>
             <ul class="feld-gespielt">
                 @foreach (var s in meine.Where(s => s.Gespielt))
                 {
-                    <li>
-                        Spiel @s.Nummer: @s.HeimText – @s.GastText <strong>@s.ToreHeim:@s.ToreGast</strong>
-                        <button type="button" class="leise" @onclick="() => KorrekturVorbereiten(s)">korrigieren</button>
-                    </li>
+                    <li>Spiel @s.Nummer: @s.HeimText – @s.GastText <strong>@s.ToreHeim:@s.ToreGast</strong>@(s.Korrigiert ? " (korrigiert)" : "")</li>
                 }
             </ul>
-            @if (korrektur is { } k)
-            {
-                <form class="formular" @onsubmit="() => SendenAsync(k.Id, grund)" @onsubmit:preventDefault>
-                    <p>Spiel @k.Nummer: @k.HeimText – @k.GastText</p>
-                    <label>Tore @k.HeimText <input type="number" min="0" max="999" inputmode="numeric" @bind="korrHeim" /></label>
-                    <label>Tore @k.GastText <input type="number" min="0" max="999" inputmode="numeric" @bind="korrGast" /></label>
-                    <label>Grund <input @bind="grund" required maxlength="300" /></label>
-                    <button type="submit" class="knopf">Korrektur melden</button>
-                </form>
-            }
+            <p>Stimmt ein Ergebnis nicht, bitte die Turnierleitung ansprechen: Korrekturen nimmt sie mit Grund vor.</p>
         </details>
     }
     <p class="stichtag">Stand @Vereinszeit.Lokal(Stand!.Value).ToString("HH:mm:ss") · aktualisiert sich von selbst</p>
@@ -83,9 +72,7 @@ else if (Ansicht is { } a)
     private int? feld;
     private int heim, gast;
     private Guid? letztesSpiel;
-    private SpielAnsicht? korrektur;
-    private int korrHeim, korrGast;
-    private string? grund, fehler;
+    private string? fehler;
     private NaechsteSchritte? schritte;
 
     protected override async Task<bool> VorbereitenAsync()
@@ -110,24 +97,42 @@ else if (Ansicht is { } a)
             return;
         }
 
-        // Neues Spiel am Feld: Zähler auf 0:0
-        var aktuell = Ansicht!.Spiele.FirstOrDefault(s => s.Feld == feld && !s.Gespielt)?.Id;
-        if (aktuell != letztesSpiel)
+        // Zähler zeigen den gemeldeten Zwischenstand (auch von einem zweiten Gerät am Feld), sonst 0:0 beim neuen Spiel.
+        var aktuell = Ansicht!.Spiele.FirstOrDefault(s => s.Feld == feld && !s.Gespielt);
+        if (aktuell?.Laeuft == true)
         {
-            (heim, gast, letztesSpiel) = (0, 0, aktuell);
+            (heim, gast) = (aktuell.LaufendHeim!.Value, aktuell.LaufendGast!.Value);
         }
+        else if (aktuell?.Id != letztesSpiel)
+        {
+            (heim, gast) = (0, 0);
+        }
+
+        letztesSpiel = aktuell?.Id;
     }
 
-    private void KorrekturVorbereiten(SpielAnsicht s) => (korrektur, korrHeim, korrGast, grund) = (s, s.ToreHeim!.Value, s.ToreGast!.Value, null);
+    private Task ZwischenstandAsync(Guid spielId, int h, int g)
+    {
+        (heim, gast) = (h, g);
+        return SendenAsync(() => Task.FromResult<NaechsteSchritte?>(null), async () => await Dienst.ZwischenstandPerFeldAsync(Code, spielId, h, g));
+    }
 
-    private Task SendenAsync(Guid spielId, string? begruendung) => AendernUndLadenAsync(async () =>
+    private Task EndstandAsync(Guid spielId) =>
+        SendenAsync(async () => await Dienst.EintragenPerFeldAsync(Code, spielId, heim, gast), null);
+
+    private Task SendenAsync(Func<Task<NaechsteSchritte?>> endstand, Func<Task>? zwischenstand) => AendernUndLadenAsync(async () =>
     {
         fehler = null;
         try
         {
-            var istKorrektur = korrektur?.Id == spielId && begruendung is not null;
-            schritte = await Dienst.EintragenPerFeldAsync(Code, spielId, istKorrektur ? korrHeim : heim, istKorrektur ? korrGast : gast, begruendung);
-            korrektur = null;
+            if (zwischenstand is not null)
+            {
+                await zwischenstand();
+            }
+            else
+            {
+                schritte = await endstand();
+            }
         }
         catch (FachlicherFehler f)
         {

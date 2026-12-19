@@ -120,12 +120,12 @@ else if (Ansicht is { } a)
                             {
                                 var e = Eingabe(s);
                                 var gesperrt = !leiten.Erlaubt || !s.Besetzt;
-                                <tr class="@(s.Gespielt ? "gespielt" : null)">
+                                <tr class="@(s.Gespielt ? "gespielt" : s.Laeuft ? "laeuft" : null)">
                                     <td>@s.Nummer</td>
                                     <td>@Vereinszeit.Lokal(s.Beginn).ToString("HH:mm")</td>
                                     <td>@s.Feld</td>
                                     <td class="breit">@s.Runde</td>
-                                    <td>@s.HeimText – @s.GastText@(s.Meldungen > 1 ? " (korrigiert)" : "")</td>
+                                    <td>@s.HeimText – @s.GastText@(s.Korrigiert ? " (korrigiert)" : "")@if (s.Laeuft) {<br /><small>läuft am Feld: @s.LaufendHeim:@s.LaufendGast</small>}</td>
                                     <td class="ergebnis">
                                         <input type="number" min="0" max="999" inputmode="numeric" @bind="e.Heim" @bind:event="oninput" disabled="@gesperrt"
                                                aria-label="@($"Tore {s.HeimText} in Spiel {s.Nummer}")" />

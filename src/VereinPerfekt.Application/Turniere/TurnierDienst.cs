@@ -124,6 +124,9 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var spiele = await db.Q<Spiel>().AsNoTracking().Where(s => s.TurnierId == turnierId).OrderBy(s => s.Nummer).ToListAsync(abbruch);
         var ids = spiele.Select(s => s.Id).ToList();
         var meldungen = await db.Q<Ergebnismeldung>().AsNoTracking().Where(m => ids.Contains(m.SpielId)).ToListAsync(abbruch);
+        var zwischen = meldungen.Where(m => !m.Endstand).GroupBy(m => m.SpielId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(m => m.Zeitpunkt).ThenBy(m => m.Id).Last());
+        meldungen = meldungen.Where(m => m.Endstand).ToList();
         var geltend = meldungen.GroupBy(m => m.SpielId)
             .ToDictionary(g => g.Key, g => g.OrderBy(m => m.Zeitpunkt).ThenBy(m => m.Id).Last());
         var ergebnisse = geltend.ToDictionary(x => x.Key, x => (x.Value.ToreHeim, x.Value.ToreGast));
@@ -146,7 +149,8 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             var e = geltend.GetValueOrDefault(s.Id);
             return new SpielAnsicht(s.Id, s.Nummer, s.Stufe, s.Gruppe, s.Bezeichnung, s.Feld, s.Beginn, b.Heim, b.Gast,
                 Text(b.Heim, s.HeimVorspielId, s.HeimVorspielSieger), Text(b.Gast, s.GastVorspielId, s.GastVorspielSieger),
-                e?.ToreHeim, e?.ToreGast, meldungen.Count(m => m.SpielId == s.Id));
+                e?.ToreHeim, e?.ToreGast, meldungen.Count(m => m.SpielId == s.Id),
+                zwischen.GetValueOrDefault(s.Id)?.ToreHeim, zwischen.GetValueOrDefault(s.Id)?.ToreGast);
         }).ToList();
 
         var regeln = Regelwerke.Regeln(t.Regelwerk);
@@ -327,8 +331,8 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     // ---------- Ergebnisse ----------
 
     /// <summary>
-    /// Trägt ein Ergebnis ein (UC-805) oder korrigiert es (UC-807, Grund Pflicht). Im K.o.-Spiel braucht es einen Sieger. Die Meldung
-    /// sagt, welche Folgespiele sich durch eine Korrektur ändern.
+    /// Turnierleitung trägt einen Endstand ein, live oder im Nachgang (UC-805, FA-812), oder korrigiert ihn nachträglich (UC-807, Grund
+    /// Pflicht). Im K.o.-Spiel braucht es einen Sieger. Die Meldung sagt, welche Folgespiele sich durch eine Korrektur ändern.
     /// </summary>
     public async Task<NaechsteSchritte> EintragenAsync(Guid spielId, int toreHeim, int toreGast, string? grund = null, CancellationToken abbruch = default)
     {
@@ -339,11 +343,56 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     }
 
     /// <summary>
-    /// Ergebnis per Feld-Link ohne Konto (FA-804): nur für Spiele dieses Felds. Eine zweite, abweichende Meldung für dasselbe Spiel
-    /// (Doppelerfassung von zwei Geräten) gilt als Korrektur und braucht einen Grund; dieselbe Meldung ändert nichts.
+    /// Endstand per Feld-Link ohne Konto (FA-804): nur für Spiele dieses Felds. Steht schon ein Endstand fest, ändert dieselbe Meldung
+    /// (Doppelerfassung von zwei Geräten) nichts; eine abweichende lehnt das System ab, denn korrigieren darf nur die Turnierleitung
+    /// mit Grund (Klaus, 19.12.2026).
     /// </summary>
-    public async Task<NaechsteSchritte> EintragenPerFeldAsync(string code, Guid spielId, int toreHeim, int toreGast, string? grund = null,
-        CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> EintragenPerFeldAsync(string code, Guid spielId, int toreHeim, int toreGast, CancellationToken abbruch = default)
+    {
+        var (spiel, feld) = await FeldspielAsync(code, spielId, abbruch);
+        var bisher = await GeltenderEndstandAsync(spielId, abbruch);
+        if (bisher is not null && (bisher.ToreHeim, bisher.ToreGast) != (toreHeim, toreGast))
+        {
+            throw new FachlicherFehler("NUR_TURNIERLEITUNG",
+                $"Für Spiel {spiel.Nummer} ist schon {bisher.ToreHeim}:{bisher.ToreGast} gemeldet. Korrigieren kann nur die Turnierleitung, mit Grund.",
+                "Turnierleitung");
+        }
+
+        return await EintragenAsync(spiel, toreHeim, toreGast, null, $"Feld {feld}", null, abbruch);
+    }
+
+    /// <summary>
+    /// Laufender Zwischenstand vom Feld (UC-805, FA-811): erscheint sofort in Live-Ansicht und Monitor, zählt aber nicht für die Tabelle.
+    /// Nach dem Endstand nicht mehr möglich.
+    /// </summary>
+    public async Task ZwischenstandPerFeldAsync(string code, Guid spielId, int toreHeim, int toreGast, CancellationToken abbruch = default)
+    {
+        var (spiel, feld) = await FeldspielAsync(code, spielId, abbruch);
+        if (toreHeim is < 0 or > 999 || toreGast is < 0 or > 999)
+        {
+            throw new FachlicherFehler("ERGEBNIS_UNGUELTIG", "Bitte einen Stand zwischen 0 und 999 eintragen.");
+        }
+
+        if (await GeltenderEndstandAsync(spielId, abbruch) is not null)
+        {
+            throw new FachlicherFehler("SCHON_BEENDET", $"Spiel {spiel.Nummer} hat schon einen Endstand.");
+        }
+
+        var a = await AnsichtAsync(spiel.TurnierId, abbruch);
+        if (!a.Spiele.Single(s => s.Id == spielId).Besetzt)
+        {
+            throw new FachlicherFehler("NICHT_BESETZT", $"Die Paarung von Spiel {spiel.Nummer} steht noch nicht fest.");
+        }
+
+        db.Add(new Ergebnismeldung
+        {
+            SpielId = spielId, ToreHeim = toreHeim, ToreGast = toreGast, Zeitpunkt = zeit.GetUtcNow(), Quelle = $"Feld {feld}", Endstand = false,
+        });
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(spiel.TurnierId);
+    }
+
+    private async Task<(Spiel Spiel, int Feld)> FeldspielAsync(string code, Guid spielId, CancellationToken abbruch)
     {
         var zugang = await GeraetAsync(code, Geraeteart.Feld, abbruch)
                      ?? throw new FachlicherFehler("LINK_UNGUELTIG", "Dieser Feld-Link gilt nicht mehr. Bitte bei der Turnierleitung einen neuen holen.");
@@ -353,8 +402,12 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             throw new FachlicherFehler("ANDERES_FELD", $"Über diesen Link werden nur Spiele auf Feld {zugang.Feld} eingetragen.");
         }
 
-        return await EintragenAsync(spiel, toreHeim, toreGast, grund, $"Feld {zugang.Feld}", null, abbruch);
+        return (spiel, zugang.Feld!.Value);
     }
+
+    private Task<Ergebnismeldung?> GeltenderEndstandAsync(Guid spielId, CancellationToken abbruch) =>
+        db.Q<Ergebnismeldung>().AsNoTracking().Where(m => m.SpielId == spielId && m.Endstand)
+            .OrderByDescending(m => m.Zeitpunkt).ThenByDescending(m => m.Id).FirstOrDefaultAsync(abbruch);
 
     private async Task<NaechsteSchritte> EintragenAsync(Spiel spiel, int toreHeim, int toreGast, string? grund, string quelle, Guid? person,
         CancellationToken abbruch)

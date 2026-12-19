@@ -48,7 +48,7 @@ Reine Funktionen im Domain-Projekt, ohne Speicherung abgeleiteter Werte:
 
 Gespeichert werden nur Entscheidungen und Tatsachen: `Turnier`, `Turniermannschaft` (Setzliste), `Losprotokoll` (Startwert, Verfahren,
 je Turnier einmal) mit `Gruppeneinteilung`, `Spiel` (Endrundenspiele verweisen auf Vorspiel und Sieger/Verlierer statt auf feste
-Mannschaften) und `Ergebnismeldung` (Ereignis; es gilt die jüngste, Korrektur nur mit Grund). Tabellen, Besetzung der K.o.-Spiele und
+Mannschaften) und `Ergebnismeldung` (Ereignis mit Kennzeichen Endstand; Zwischenstände vom Feld zählen nicht für die Tabelle; es gilt der jüngste Endstand, Korrektur nur durch die Turnierleitung mit Grund). Tabellen, Besetzung der K.o.-Spiele und
 Turnierphase rechnet `TurnierDienst.AnsichtAsync` mit `Turnierplanung` zur Laufzeit; korrigiert jemand ein Halbfinale, ändert sich das
 Finale von selbst, und die Meldung nennt die betroffenen Spiele (UC-807). `Turnierereignisse` (Singleton) stößt Erfassung, Live-Ansicht
 und Monitor zum Neuladen an (FA-807). Unentscheidbarer Gleichstand auf einem Endrundenplatz sperrt die Bestätigung der Endrunde mit

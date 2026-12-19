@@ -180,17 +180,29 @@ public class TurnierDienstTests(Testdatenbank t)
         var aufFeld2 = offen.First(s => s.Feld == 2);
 
         (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld2.Id, 1, 0, abbruch: A))).Grundcode.ShouldBe("ANDERES_FELD");
-        await anonym.EintragenPerFeldAsync(code1.ToLowerInvariant(), aufFeld1.Id, 2, 2, abbruch: A);
-        var meldung = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == aufFeld1.Id).SingleAsync(A);
+        // Live am Feld: Zwischenstände erscheinen in der Ansicht, zählen aber nicht für die Tabelle
+        await anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 1, 0, A);
+        await anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 1, 1, A);
+        var laufend = (await anonym.AnsichtAsync(cup, A)).Spiele.Single(s => s.Id == aufFeld1.Id);
+        (laufend.Laeuft, laufend.Gespielt, laufend.LaufendHeim, laufend.LaufendGast).ShouldBe((true, false, 1, 1));
+        (await anonym.AnsichtAsync(cup, A)).Tabellen["A"].Sum(z => z.Spiele).ShouldBe(0);
+
+        await anonym.EintragenPerFeldAsync(code1.ToLowerInvariant(), aufFeld1.Id, 2, 2, A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 3, 2, A))).Grundcode.ShouldBe("SCHON_BEENDET");
+        var gespielt = (await anonym.AnsichtAsync(cup, A)).Spiele.Single(s => s.Id == aufFeld1.Id);
+        (gespielt.Laeuft, gespielt.ToreHeim, gespielt.Meldungen).ShouldBe((false, 2, 1));
+        var meldung = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == aufFeld1.Id && m.Endstand).SingleAsync(A);
         (meldung.Quelle, meldung.HandelndePersonId).ShouldBe(("Feld 1", (Guid?)null));
 
-        // Doppelerfassung von einem zweiten Gerät: gleiche Meldung ändert nichts, abweichende braucht einen Grund
-        (await anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 2, 2, abbruch: A)).Meldung.ShouldContain("nichts geändert");
-        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, abbruch: A))).Grundcode.ShouldBe("GRUND_FEHLT");
+        // Doppelerfassung von einem zweiten Gerät: gleiche Meldung ändert nichts, abweichende darf nur die Turnierleitung (mit Grund)
+        (await anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 2, 2, A)).Meldung.ShouldContain("nichts geändert");
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, A))).Grundcode.ShouldBe("NUR_TURNIERLEITUNG");
+        (await Should.ThrowAsync<FachlicherFehler>(() => leitung.EintragenAsync(aufFeld1.Id, 3, 2, abbruch: A))).Grundcode.ShouldBe("GRUND_FEHLT");
+        (await leitung.EintragenAsync(aufFeld1.Id, 3, 2, "Schiedsrichterbericht", A)).Meldung.ShouldContain("2:2 → 3:2");
 
         await leitung.FeldLinksErzeugenAsync(cup, A);
         (await anonym.GeraetAsync(code1, Geraeteart.Feld, A)).ShouldBeNull();
-        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, "x", A))).Grundcode.ShouldBe("LINK_UNGUELTIG");
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, A))).Grundcode.ShouldBe("LINK_UNGUELTIG");
 
         var (pfad, _) = await leitung.MonitorKoppelnAsync(cup, "Beamer Halle", A);
         var monitor = await anonym.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Monitor, A);

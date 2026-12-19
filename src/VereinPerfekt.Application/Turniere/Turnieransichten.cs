@@ -20,9 +20,17 @@ public sealed record SpielAnsicht(
     string GastText,
     int? ToreHeim,
     int? ToreGast,
-    int Meldungen)
+    int Meldungen,
+    int? LaufendHeim = null,
+    int? LaufendGast = null)
 {
     public bool Gespielt => ToreHeim is not null;
+
+    /// <summary>Am Feld läuft das Spiel mit Zwischenstand, Endstand fehlt noch.</summary>
+    public bool Laeuft => !Gespielt && LaufendHeim is not null;
+
+    /// <summary>Eine Korrektur gab es, wenn mehr als ein Endstand gemeldet wurde.</summary>
+    public bool Korrigiert => Meldungen > 1;
 
     public bool Besetzt => Heim is not null && Gast is not null;
 

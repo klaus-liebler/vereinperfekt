@@ -114,3 +114,13 @@ dl.angaben dd { margin: 0; }
 .monitor-kopplung { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; font-size: 2rem; }
 .monitor-kopplung input { font-size: 2.5rem; letter-spacing: .2em; width: 14ch; }
 .monitor-kopplung button { font-size: 2rem; padding: .5rem 1.5rem; }
+/* Live-Ansicht: Feldauswahl und laufende Spiele (FA-811) */
+.feldauswahl { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; border: 1px solid #c8d3cc; border-radius: 6px; padding: .5rem 1rem; margin: 1rem 0; }
+.feldauswahl .auswahl { min-height: 44px; display: inline-flex; align-items: center; gap: .4rem; }
+ul.jetzt { list-style: none; padding: 0; display: grid; gap: .5rem; }
+ul.jetzt li { display: grid; grid-template-columns: auto 1fr auto; gap: .2rem .8rem; align-items: center; padding: .6rem .8rem; background: #fff; border-radius: 6px; border-left: 4px solid #c8d3cc; }
+ul.jetzt li.laeuft { border-left-color: #e0a100; }
+ul.jetzt li small { grid-column: 3; text-align: right; }
+ul.jetzt .feld { font-weight: 700; }
+tr.laeuft { background: #fff7e0; }
+.monitor .stand { color: #ffc940; margin-left: .5rem; }

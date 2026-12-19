@@ -165,7 +165,8 @@ public class Spiel
 }
 
 /// <summary>
-/// Gemeldetes Ergebnis eines Spiels (UC-805). Unveränderlich; eine Korrektur ist eine neue Meldung mit Grund (UC-807). Es gilt die jüngste.
+/// Gemeldetes Ergebnis eines Spiels (UC-805). Unveränderlich. Zwischenstände (<see cref="Endstand"/> = false) laufen während des Spiels
+/// am Feld mit und zählen nicht für die Tabelle; es gilt der jüngste Endstand. Eine Korrektur ist ein neuer Endstand mit Grund (UC-807).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Ergebnismeldung
@@ -188,6 +189,9 @@ public class Ergebnismeldung
 
     /// <summary>Pflicht bei Korrektur.</summary>
     public string? Grund { get; set; }
+
+    /// <summary>false: laufender Zwischenstand (Live-Erfassung am Feld).</summary>
+    public bool Endstand { get; set; } = true;
 }
 
 /// <summary>Abgeleiteter Stand eines Turniers.</summary>

@@ -14,7 +14,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-804 | Spielplan mit Feldern und Zeiten erzeugen, Schiedsrichter (oft spielfreie Teams) zuteilen, ausdrucken und veröffentlichen | System | Monitor starten | 1 |
 | UC-805 | Ergebnis live am Feld eintragen (Handy, Einmal-Link je Feld), Zwischenstand laufend; Endstand bestätigen | Schiedsrichter | nächstes Spiel am Feld aufrufen | 1 |
 | UC-806 | Tabelle rechnet sich nach Turnierregeln (Punkte, Tordifferenz, direkter Vergleich, Buchholz …), Gruppenplätze rücken automatisch in den K.o.-Baum | System | Turnierleitung bestätigt Übergang in die Endrunde | 1 |
-| UC-807 | Korrektur eines Ergebnisses mit Grund; Folgespiele werden neu berechnet und Betroffene gewarnt | Turnierleitung | Monitor aktualisiert sich | 1 |
+| UC-807 | Nachträgliche Korrektur eines Ergebnisses nur durch die Turnierleitung und nur mit Grund (Klaus, 19.12.2026); Folgespiele werden neu berechnet und Betroffene gewarnt; Feld-Links können einen gemeldeten Endstand nicht ändern | Turnierleitung | Monitor aktualisiert sich | 1 |
 | UC-808 | Verzögerung: Spielplan schiebt sich automatisch nach hinten, Aufrufzeiten werden neu gemeldet | System | Push an Teams | 2 |
 | UC-809 | Urkunden und Ergebnislisten erzeugen, Ergebnisse an Verband melden (Export) | Turnierleitung | Bericht für Vereinswebsite | 2 |
 | UC-810 | Gastverein meldet sich mit Kader an: Einladungslink je Verein, Mannschaften, Spieler/innen mit Geburtsjahr, Pass-/Lizenznummer (falls Turnierordnung es verlangt), Betreuer/innen und Begleitpersonen; Nachmeldung und Änderungen bis zur Frist | Gastverein | Startgeld zahlen, Kader bestätigen | 1 |
@@ -31,4 +31,6 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-807 | Ergebnisse in Echtzeit an Monitor, öffentliche Seite und App (SignalR/Blazor) | Muss | 1 |
 | FA-808 | Satz-/Spielstände (Volleyball, Tennis, Tischtennis) und Spielzeit-Uhr am Feld | Soll | 2 |
 | FA-809 | Meldeportal für Gastvereine ohne Mitgliedschaft: ein Vereinszugang je Gastverein (Einmal-Link, kein Personenkonto), Kaderpflege mit Prüfungen aus der Turnierordnung (Jahrgang, Höchstzahl, Spielberechtigung als Angabe ⚑ Prüfung durch Verbandssysteme nicht automatisierbar), Import per CSV/Excel-Vorlage, Datensparsamkeit und Löschung nach Frist | Muss | 1 |
+| FA-811 | Live-Ansicht und Monitor wahlweise für ein Feld, mehrere Felder oder das ganze Turnier; die Auswahl steht im Link (`?felder=1,3`) und lässt sich teilen; je gewähltem Feld „jetzt läuft“ mit Zwischenstand (Klaus, 19.12.2026) | Muss | 1 |
+| FA-812 | Ergebnisse live oder im Nachgang: am Feld laufende Zwischenstände (zählen nicht für die Tabelle, nur sichtbar), Endstand bestätigt; die Turnierleitung kann Endstände auch nachträglich eintragen (Klaus, 19.12.2026) | Muss | 1 |
 | FA-810 | Austauschformate: Schach FIDE TRF (Import der Meldeliste, Export der Ergebnisse), allgemeines CSV/Excel; verbandsspezifische Formate (nuLiga/click-TT, DFBnet) nur, wo eine offizielle Schnittstelle besteht ⚑ prüfen | Soll | 2 |

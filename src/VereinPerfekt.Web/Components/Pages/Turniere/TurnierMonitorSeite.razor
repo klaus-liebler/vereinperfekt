@@ -37,13 +37,13 @@ else if (Ansicht is { } a)
                 <h1>Turniersieger</h1>
                 <p class="monitor-gross">@(finale.ToreHeim > finale.ToreGast ? finale.HeimText : finale.GastText)</p>
             }
-            else if (a.Naechste(4) is { Count: > 0 } naechste)
+            else if (a.Spiele.Where(s => !s.Gespielt && (felder.Count == 0 || felder.Contains(s.Feld))).Take(4).ToList() is { Count: > 0 } naechste)
             {
-                <h1>Als Nächstes</h1>
+                <h1>@(felder.Count == 1 ? $"Feld {felder.Single()}" : "Jetzt und als Nächstes")</h1>
                 <ul class="monitor-spiele">
                     @foreach (var s in naechste)
                     {
-                        <li><span class="feld">Feld @s.Feld</span> <span>@Vereinszeit.Lokal(s.Beginn).ToString("HH:mm")</span> @(s.Stufe == Spielstufe.Endrunde ? $"{s.Runde}: " : "")@s.HeimText – @s.GastText</li>
+                        <li><span class="feld">Feld @s.Feld</span> <span>@(s.Laeuft ? "läuft" : Vereinszeit.Lokal(s.Beginn).ToString("HH:mm"))</span> @(s.Stufe == Spielstufe.Endrunde ? $"{s.Runde}: " : "")@s.HeimText – @s.GastText @if (s.Laeuft) {<strong class="stand">@s.LaufendHeim:@s.LaufendGast</strong>}</li>
                     }
                 </ul>
             }
@@ -83,6 +83,12 @@ else if (Ansicht is { } a)
 
     /// <summary>Kopplungscode (UC-901); ohne Code öffnet die Turnierleitung den Monitor über die Turnier-Id.</summary>
     [Parameter] public string? Code { get; set; }
+
+    /// <summary>Monitor nur für bestimmte Felder, z. B. <c>?felder=2</c> am Bildschirm neben Feld 2 (FA-811).</summary>
+    [SupplyParameterFromQuery(Name = "felder")] public string? Felder { get; set; }
+
+    private IReadOnlySet<int> felder => (Felder ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).ToHashSet();
 
     protected override async Task<bool> VorbereitenAsync()
     {
