@@ -14,7 +14,7 @@ Jede Schnittstelle liegt hinter einem Port (`I…`) mit Mock-Adapter in `VereinP
 | Ergebnisquellen (nuLiga/click-TT, fussball.de, DeWIS, Challonge, Tournify, HTML) | ein | Fremdergebnisse ⚑ Nutzungsbedingungen | 11 | geplant |
 | Verbandsmeldungen (LSB, Fachverbände, Musikverband) | aus | Bestandserhebung ⚑ Format | 17 | geplant |
 | Zentrale Mitgliederverwaltung Partei | ein | Abgleich ⚑ | 2 | offen |
-| Website-Komponente (Web Component) | aus | Mitgliedsantrag, Tickets, Turnierergebnisse, Spenden auf der Vereinswebsite (Muster Webshop VhsPerfekt) | 2, 8, 15, 21 | geplant |
+| Einbettungsbaustein: öffentliche API `/api/v1/oeffentlich`, Web-Komponenten, iframe, WordPress-Plugin, TYPO3-Extension | aus | Mitgliedsantrag, Shop mit Fanartikeln und Karten, Laufanmeldung, Spenden, Turnierergebnisse auf der Vereinswebsite (Muster Webshop VhsPerfekt) | 2, 8, 15, 21, 23, 25 | geplant |
 | ZEBRA/DIVA (elektronische Zuwendungsbestätigung) | aus | ⚑ Stand prüfen | 21 | offen |
 | Zeitnahme RACE RESULT (Simple API, CSV/Excel) | beides | Teilnehmer an Zeitnahme, Ergebnisse zurück | 23 | geplant |
 | LADV (Meldungs-/Ergebnisformat, API) | beides | Leichtathletik-Meldungen und -Ergebnisse ⚑ Zugang | 23 | offen |

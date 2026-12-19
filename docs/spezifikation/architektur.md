@@ -54,6 +54,26 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich. 
 „Duplizieren ohne Live-Daten“ kopiert nur Strukturtabellen (Einstufung je Tabelle: Struktur oder Live-Daten, abgesichert durch einen
 Architekturtest wie die Spalteneinstufung in VhsPerfekt) und rechnet Fristen relativ zum neuen Veranstaltungstag um.
 
+## Einbettung in Vereinswebsites
+
+Muster aus dem Webshop von VhsPerfekt (`docs/webshop.md`, `docs/spezifikation/buchungs-shop-plugin.md`): eine Logik in VereinPerfekt,
+dünne Hüllen für jedes Websystem. Vereinswebsites laufen meist mit WordPress, Joomla, TYPO3 oder einem Baukasten (Jimdo, Wix, IONOS);
+Baukästen erlauben oft nur HTML-Elemente, die als iframe dargestellt werden – deshalb gibt es jede Komponente auch als iframe.
+
+| Baustein | Für | Inhalt |
+| --- | --- | --- |
+| Öffentliche API `/api/v1/oeffentlich` | alle | OpenAPI 3.1, versioniert; Katalog, Verfügbarkeit, Warenkorb, Buchen mit `Idempotency-Key`, Mitgliedsantrag; Ablehnungen mit Begründungscode und Text |
+| Web-Komponenten | eigene Seiten, WordPress, Joomla, TYPO3 | ein Script-Tag, Shadow DOM, ohne Framework: `<verein-mitgliedsantrag abteilung="fussball">`, `<verein-shop>`, `<verein-karten veranstaltung="…">`, `<verein-lauf>`, `<verein-spenden kampagne="…">`, `<verein-ergebnisse turnier="…">`; Farben und Schrift über CSS-Variablen |
+| iframe-Seiten | Baukästen (Jimdo, Wix u. a.) | dieselben Komponenten als eigene Seite `/einbetten/…`, Höhe passt sich per `postMessage` an, Farben per Parameter |
+| WordPress-Plugin `vereinperfekt` | WordPress | Gutenberg-Blöcke und Shortcodes (`[vereinperfekt_antrag abteilung="fussball"]`), Einstellungsseite mit Adresse und Schlüssel; lädt nur die Web-Komponente |
+| TYPO3-Extension `vereinperfekt` | TYPO3 | Plugins für Redakteure; optional serverseitige Artikelliste über Delta-Abgleich (`?geaendertSeit=`) für Suchmaschinen wie in VhsPerfekt |
+| Direktlink und QR-Code | Aushang, Social Media, ohne Website | Seite unter der VereinPerfekt-Adresse, z. B. `https://verein.example.org/antrag/fussball` |
+
+Regeln: Die Website speichert nie Personendaten, Formulardaten gehen direkt vom Browser an VereinPerfekt. CORS nur für die im
+Vereinsprofil eingetragenen Websites, Rate-Limits, Bot-Schutz ohne Drittanbieter (Rechenaufgabe im Browser wie in VhsPerfekt),
+Einwilligungen mit Version und Zeitpunkt. Alle Komponenten erfüllen WCAG 2.2 AA (Q-21) auch im iframe; Kasse und Zahlung können
+auf eine Seite von VereinPerfekt wechseln. Der Verwaltungsbereich erzeugt die Code-Schnipsel zum Kopieren und zeigt eine Vorschau.
+
 ## Vereinsprofil
 
 Wie das Landesprofil in SchulPerfekt: Konfiguration aus Daten (Benennungen, sichtbare Module, Altersgrenzen, Pflichtstunden, steuerliche
@@ -66,7 +86,7 @@ Zielbild und Anforderungen `WK-…` aus webkern gelten. Besonderheiten von Verei
 - **Art.-9-Daten** (Teilhabeprofil, Gesundheitshinweise, politische Meinung bei Parteien) feldverschlüsselt, Need-to-know, Zugriffsprotokoll
   für Betroffene einsehbar (FA-603).
 - **Einmal-Links** für Ergebniserfassung, Schichteintrag und Kasse: zweckgebunden, ablaufend, ohne Zugriff auf Personendaten (FA-104).
-- **Öffentliche Seiten** (Tickets, Ergebnisse, Monitor, Mitgliedsantrag, Verlustmeldung) datensparsam, mit Rate-Limit.
+- **Öffentliche Seiten** (Shop, Tickets, Ergebnisse, Monitor, Mitgliedsantrag, Verlustmeldung) datensparsam, mit Rate-Limit.
 - **Monitor** ohne Anmeldung am Gerät über widerrufbaren Kopplungscode (FA-901).
 
 ## Offene Punkte

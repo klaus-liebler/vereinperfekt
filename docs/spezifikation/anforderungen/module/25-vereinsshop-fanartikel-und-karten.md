@@ -1,0 +1,43 @@
+# Modul 25 – Vereinsshop: Fanartikel und Karten
+
+Modul 25 der [Anforderungen](../README.md). Anwendungsfälle (UC-25nn) und funktionale Anforderungen (FA-25nn). Wunsch von Klaus
+(19.12.2026): „Shop für Fanartikel und Karten für Veranstaltungen“. Karten mit Sitzplatz, Abendkasse und Einlass bleiben in
+[Modul 15](15-kasse-tickets-und-platzreservierung.md); dieses Modul ist der gemeinsame Laden davor: ein Katalog, ein Warenkorb und eine
+Kasse für Fanartikel, Vereinskleidung, Karten (Modul 15), Startplätze (Modul 23) und Spenden (Modul 21). Eingebunden wird er wie
+der Mitgliedsantrag über den [Einbettungsbaustein](../../architektur.md#einbettung-in-vereinswebsites).
+
+## Anwendungsfälle
+
+Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
+
+| ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
+| --- | --- | --- | --- | --- |
+| UC-2501 | Shopverantwortliche legt Artikel an: Fanartikel (Schal, Tasse, Aufkleber), Vereinskleidung mit Größen und Farben als Varianten, Bilder mit Alternativtext, Preis, Mitgliederpreis, Bestand | Shopverantwortliche | Artikel auf der Website veröffentlichen | 2 |
+| UC-2502 | Besucher kauft auf der Vereinswebsite (eingebetteter Shop) Fanartikel und Karten in **einem** Warenkorb und bezahlt einmal | Gast / Mitglied | Abholung wählen oder Versand | 2 |
+| UC-2503 | Mitglied bestellt in der App; Mitgliederpreis und Bezahlung per Lastschrift mit dem nächsten Beitragseinzug (SEPA-Mandat vorhanden) | Mitglied | Abholtermin beim nächsten Training/der nächsten Probe | 2 |
+| UC-2504 | **Sammelbestellung** Vereinskleidung (Trikots, Trainingsanzüge, Konzertkleidung, T-Shirts zum Vereinsjubiläum): Bestellfenster mit Stichtag, Größentabelle, Beflockung mit Name und Nummer, Mindestmenge; nach Ablauf eine Lieferantenbestellung | Shopverantwortliche / Trainer/in | Lieferantenbestellung als Liste erzeugen | 2 |
+| UC-2505 | Trainer/in bestellt für das ganze Team: Kader wird vorgeschlagen, Eltern bestätigen Größe und Zahlung je Kind | Trainer/in / Elternteil | fehlende Bestätigungen erinnern | 2 |
+| UC-2506 | Ausgabe: Bestellungen werden beim Training, an der Geschäftsstelle oder an der Abendkasse per QR-Code oder Namensliste ausgegeben | Ausgabe | offene Abholungen erinnern | 2 |
+| UC-2507 | Verkauf am Stand (Turnier, Konzert, Vereinsfest) mit derselben Kasse wie Modul 15, Bestand sinkt live | Kasse | Tagesabschluss | 2 |
+| UC-2508 | Umtausch (falsche Größe), Rückgabe und Erstattung nach Widerrufsregel des Vereins ⚑ prüfen | Shopverantwortliche | Bestand zurückbuchen | 2 |
+| UC-2509 | Gutschein verkaufen und einlösen (Geschenk zu Weihnachten: Karten fürs Sommerstück, Vereinsschal) | Gast / Kasse | – | 2 |
+| UC-2510 | Kassenwart sieht Umsatz, Marge und Bestand je Artikel und Sphäre; Inventur zum Jahresende | Kassenwart | Bestandsdifferenzen buchen | 2 |
+
+## Funktionale Anforderungen
+
+| ID | Anforderung | Prio | Phase |
+| --- | --- | --- | --- |
+| FA-2501 | Artikel mit Varianten (Größe, Farbe, Ausführung) als eigene Zeilen, nicht als JSON; Preise bitemporal (Preis ab Datum); Mitgliederpreis, Kinderpreis, Staffel | Muss | 2 |
+| FA-2502 | **Ein Warenkorb für alles:** Positionen verweisen auf ein Angebot (Artikelvariante, Karte aus Modul 15, Startplatz aus Modul 23, Spende aus Modul 21, Gutschein); jede Art bringt ihre eigene Prüfung mit (Platz frei, Altersklasse passt, Bestand reicht) und begründet Ablehnungen wie die Buchungsprüfung in VhsPerfekt | Muss | 2 |
+| FA-2503 | Reservierung im Warenkorb mit Haltezeit (Plätze und knapper Bestand), Buchen alles-oder-nichts mit `Idempotency-Key` (Muster Webshop VhsPerfekt) | Muss | 2 |
+| FA-2504 | Bestand je Variante mit Bewegungen (Eingang, Verkauf, Rückgabe, Inventurdifferenz, Ausgabe an Team) als Ereignisse; Warnschwelle und Nachbestellvorschlag | Muss | 2 |
+| FA-2505 | Sammelbestellung mit Bestellfenster, Mindestmenge, Beflockung (Name, Nummer; Nummer im Team eindeutig), Größentabelle und Lieferantenliste als CSV/PDF; Zuschuss des Vereins je Team möglich | Muss | 2 |
+| FA-2506 | Lieferarten: Abholung (Training, Probe, Geschäftsstelle, Abendkasse) und Versand mit Versandkosten; Ausgabe per QR-Code wie der Einlass (FA-1505) | Muss | 2 |
+| FA-2507 | Zahlarten über Adapter: PayPal (FA-1503), Überweisung mit GiroCode, Lastschrift für Mitglieder über bestehendes Mandat, Bar/Karte am Stand; Zahlungsabgleich mit CAMT | Muss | 2 |
+| FA-2508 | Buchung in die Finanzen nach Sphären: Fanartikel und Kleidung in der Regel wirtschaftlicher Geschäftsbetrieb, Eintritt je nach Veranstaltung Zweckbetrieb; Umsatzsteuer und Kleinunternehmerregel als konfigurierbare Regel ⚑ prüfen | Muss | 2 |
+| FA-2509 | Rechnung bzw. Beleg mit Pflichtangaben aus dem Vereinsprofil, Widerrufsbelehrung, AGB und Datenschutzhinweis mit Version und Zeitpunkt der Zustimmung ⚑ Fernabsatzrecht prüfen | Muss | 2 |
+| FA-2510 | Gastkauf ohne Konto mit Datensparsamkeit (Name, Mail, bei Versand Anschrift); Kunden ohne Mitgliedschaft werden als Person mit Rolle „Kunde“ geführt, Dubletten findet die Dublettenprüfung (UC-207) | Muss | 2 |
+| FA-2511 | **Inklusion und Teilhabe:** Vereinskleidung für Teams kann der Verein ganz oder teilweise bezuschussen, ohne dass andere den Zuschuss sehen (Q-26); Größenhinweise mit Maßen statt nur Kürzeln; Shop vollständig mit Tastatur und Bildschirmleser bedienbar (Q-21); Produktbilder mit Alternativtext | Muss | 2 |
+| FA-2512 | Gutscheine mit Code, Restwert und Ablaufdatum nach Regel des Vereinsprofils ⚑ Verjährung prüfen | Soll | 2 |
+| FA-2513 | Vorverkaufsstellen (Bäckerei, Buchhandlung) verkaufen über einen Einmal-Link mit eigenem Kontingent und Abrechnung | Kann | 3 |
+| FA-2514 | Auswertungen: Umsatz, Marge, Ladenhüter, Größenverteilung für die nächste Sammelbestellung; Export für Kassenprüfung (Modul 22) | Soll | 2 |

@@ -26,3 +26,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1504 | Kasse mit Tagesabschluss, Buchung in die Finanzen (Sphäre Zweckbetrieb/wirtschaftlicher Geschäftsbetrieb), Kassensicherungsverordnung/TSE ⚑ prüfen | Muss | 2 |
 | FA-1505 | Öffentliche Seiten ohne Konto, Datensparsamkeit (nur Name und Mail), keine Gebühren für Besucher | Muss | 2 |
 | FA-1506 | Ermäßigungen, Gutscheine, Freikarten, Begleitperson frei (FA-609) | Soll | 2 |
+| FA-1507 | Karten werden im gemeinsamen Warenkorb des Vereinsshops verkauft (FA-2502), zusammen mit Fanartikeln; Einbindung über den Einbettungsbaustein (Web-Komponente `<verein-karten>`, iframe, WordPress, TYPO3) | Muss | 2 |
