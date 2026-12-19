@@ -6,7 +6,7 @@ namespace VereinPerfekt.Web;
 /// Befehlsregister (webkern): jede Ansicht mit fester Nummer für Alt+Nummer. Vergebene Nummern nie ändern.
 /// Blöcke: 1–10 häufigste Ansichten, 20er Mitglieder, 30er Finanzen, 40er Training, 50er Turniere, 60er Versammlungen,
 /// 70er Veranstaltungen und Kasse, 80er Inventar und Fundbüro, 90er Verwaltung.
-/// Turnier-Vorführung ist öffentlich; alles andere braucht eine Anmeldung, die Rechte prüfen die Dienste.
+/// Monitor und Live-Ansicht der Turniere sind öffentlich; alles andere braucht eine Anmeldung, die Rechte prüfen die Dienste.
 /// </summary>
 public static class VereinPerfektBefehle
 {
@@ -24,8 +24,9 @@ public static class VereinPerfektBefehle
             .Ansicht("Vereinsprofil", "verwaltung/vereinsprofil", "grundart begriffe stimmrecht altersgrenzen satzung", nummer: 92)
             .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93))
         .Bereich("Turniere", g => g
-            .Ansicht("Turnier: Live-Erfassung", "turnier", "ergebnis eintragen spielplan tabelle gruppenphase", oeffentlich: true, nummer: 50)
-            .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51))
+            .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
+            .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)
+            .Formular("Turnier anlegen", "turniere/neu", "neues turnier ausschreibung gruppen felder", nummer: 52))
         .Aktion("Tastenkürzel anzeigen", "webkern:kuerzel", "hilfe tastatur", oeffentlich: true)
         .Ausnehmen("/anmelden", "Anmeldung (Baustein aus webkern)")
         .Ausnehmen("/anmelden/zweiter-faktor", "Anmeldung (Baustein aus webkern)")

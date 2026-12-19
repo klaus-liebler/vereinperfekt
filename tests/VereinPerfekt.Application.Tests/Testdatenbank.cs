@@ -26,6 +26,9 @@ public sealed class Testdatenbank : IAsyncLifetime
         verbindung = new NpgsqlConnectionStringBuilder(basis) { Database = $"vereinperfekt_test_{Guid.NewGuid():N}"[..40] }.ConnectionString;
     }
 
+    /// <summary>Tag des Vorführturniers in den Testdaten.</summary>
+    public static readonly DateOnly Turniertag = new(2026, 5, 23);
+
     public bool Verfuegbar { get; private set; }
 
     public PostgresDatenbank Neu() =>
@@ -38,6 +41,12 @@ public sealed class Testdatenbank : IAsyncLifetime
         return new(db, ausfuehrung, zeit, new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
     }
 
+    public Application.Turniere.TurnierDienst Turniere(PostgresDatenbank db, Guid? person, Application.Turniere.Turnierereignisse? ereignisse = null)
+    {
+        var zeit = new FesteZeit(new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
+        return new(db, new FesteAusfuehrung(person), zeit, ereignisse ?? new Application.Turniere.Turnierereignisse());
+    }
+
     public void SicherstellenOderUeberspringen() => Assert.SkipUnless(Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
 
     public async ValueTask InitializeAsync()
@@ -46,7 +55,7 @@ public sealed class Testdatenbank : IAsyncLifetime
         {
             await using var db = Neu();
             await DatenbankInitialisierung.InitialisierenAsync(db, beiAbweichungNeuAnlegen: true);
-            await Demodaten.EinspielenAsync(db);
+            await Demodaten.EinspielenAsync(db, Turniertag);
             Verfuegbar = true;
         }
         catch (NpgsqlException)

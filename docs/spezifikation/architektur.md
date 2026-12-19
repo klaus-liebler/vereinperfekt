@@ -46,6 +46,14 @@ Reine Funktionen im Domain-Projekt, ohne Speicherung abgeleiteter Werte:
 | `KoBaum` | Setzreihenfolge (1–8, 4–5, 2–7, 3–6 …), Freilose für die Bestgesetzten, Übergang aus Gruppen über Kreuz | FA-803 |
 | `Auslosung.InGruppen` | Lostöpfe aus der Setzliste, Vereinskollegen möglichst getrennt, wiederholbar über Startwert | FA-806 |
 
+Gespeichert werden nur Entscheidungen und Tatsachen: `Turnier`, `Turniermannschaft` (Setzliste), `Losprotokoll` (Startwert, Verfahren,
+je Turnier einmal) mit `Gruppeneinteilung`, `Spiel` (Endrundenspiele verweisen auf Vorspiel und Sieger/Verlierer statt auf feste
+Mannschaften) und `Ergebnismeldung` (Ereignis; es gilt die jüngste, Korrektur nur mit Grund). Tabellen, Besetzung der K.o.-Spiele und
+Turnierphase rechnet `TurnierDienst.AnsichtAsync` mit `Turnierplanung` zur Laufzeit; korrigiert jemand ein Halbfinale, ändert sich das
+Finale von selbst, und die Meldung nennt die betroffenen Spiele (UC-807). `Turnierereignisse` (Singleton) stößt Erfassung, Live-Ansicht
+und Monitor zum Neuladen an (FA-807). Unentscheidbarer Gleichstand auf einem Endrundenplatz sperrt die Bestätigung der Endrunde mit
+Begründung; der protokollierte Losentscheid folgt.
+
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 

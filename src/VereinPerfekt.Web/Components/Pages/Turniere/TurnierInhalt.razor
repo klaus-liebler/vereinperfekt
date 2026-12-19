@@ -1,0 +1,97 @@
+@* Tabellen, Endrunde und Spielplan eines Turniers (Live-Ansicht und Turnierleitung). *@
+<div class="@(Spielplan is null ? "spalten" : "spalten erfassung")">
+@if (Spielplan is not null)
+{
+    <section aria-labelledby="spielplan">
+        <h2 id="spielplan">Spielplan</h2>
+        @if (Spielplan is not null)
+        {
+            @Spielplan
+        }
+        else if (Ansicht.Spiele.Count == 0)
+        {
+            <p class="leer">Der Spielplan entsteht mit der Auslosung.</p>
+        }
+        else
+        {
+            <SpielplanAnzeige Spiele="Ansicht.Spiele" />
+        }
+    </section>
+    <section aria-labelledby="tabellen">
+        <h2 id="tabellen">Tabellen</h2>
+        @if (Ansicht.Tabellen.Count == 0)
+        {
+            <p class="leer">Noch nicht ausgelost.</p>
+        }
+        @foreach (var (gruppe, zeilen) in Ansicht.Tabellen)
+        {
+            <div class="rollbar">
+                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" />
+            </div>
+        }
+        @if (Ansicht.EndrundeNachStand.Count > 0)
+        {
+            <h2>Endrunde nach aktuellem Stand</h2>
+            <ul class="paarungen">
+                @foreach (var (bezeichnung, heim, gast) in Ansicht.EndrundeNachStand)
+                {
+                    <li>@bezeichnung: @heim – @gast</li>
+                }
+            </ul>
+        }
+        @ChildContent
+    </section>
+}
+else
+{
+    <section aria-labelledby="tabellen">
+        <h2 id="tabellen">Tabellen</h2>
+        @if (Ansicht.Tabellen.Count == 0)
+        {
+            <p class="leer">Noch nicht ausgelost.</p>
+        }
+        @foreach (var (gruppe, zeilen) in Ansicht.Tabellen)
+        {
+            <div class="rollbar">
+                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" />
+            </div>
+        }
+        @if (Ansicht.EndrundeNachStand.Count > 0)
+        {
+            <h2>Endrunde nach aktuellem Stand</h2>
+            <ul class="paarungen">
+                @foreach (var (bezeichnung, heim, gast) in Ansicht.EndrundeNachStand)
+                {
+                    <li>@bezeichnung: @heim – @gast</li>
+                }
+            </ul>
+        }
+        @ChildContent
+    </section>
+    <section aria-labelledby="spielplan">
+        <h2 id="spielplan">Spielplan</h2>
+        @if (Spielplan is not null)
+        {
+            @Spielplan
+        }
+        else if (Ansicht.Spiele.Count == 0)
+        {
+            <p class="leer">Der Spielplan entsteht mit der Auslosung.</p>
+        }
+        else
+        {
+            <SpielplanAnzeige Spiele="Ansicht.Spiele" />
+        }
+    </section>
+}
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Turnieransicht Ansicht { get; set; } = default!;
+
+    /// <summary>Zusätzliches unter den Tabellen (z. B. Endrunde bestätigen).</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Ersetzt den lesenden Spielplan (Erfassung).</summary>
+    [Parameter] public RenderFragment? Spielplan { get; set; }
+}

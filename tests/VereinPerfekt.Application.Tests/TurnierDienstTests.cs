@@ -1,0 +1,156 @@
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Infrastructure.Persistenz;
+using VereinPerfekt.Infrastructure.Startdaten;
+
+namespace VereinPerfekt.Application.Tests;
+
+public class TurnierDienstTests(Testdatenbank t)
+{
+    private static CancellationToken A => TestContext.Current.CancellationToken;
+
+    private static async Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) =>
+        await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+
+    private static async Task<Guid> TurnierAsync(PostgresDatenbank db, string name) =>
+        await db.Q<Turnier>().Where(x => x.Name == name).Select(x => x.Id).SingleAsync(A);
+
+    [Fact]
+    public async Task Hallencup_der_Demodaten_ist_ausgelost_mit_Tabellen_und_Korrektur()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var cup = await TurnierAsync(db, "Hallencup E-Jugend");
+
+        var a = await t.Turniere(db, null).AnsichtAsync(cup, A);
+
+        a.Phase.ShouldBe(Turnierphase.Gruppenphase);
+        a.Startwert.ShouldBe(2026);
+        a.Tabellen.Keys.ShouldBe(["A", "B"]);
+        a.Tabellen.Values.ShouldAllBe(z => z.Count == 4);
+        a.Spiele.Count.ShouldBe(12);
+        a.Spiele.Count(s => s.Gespielt).ShouldBe(6);
+        var korrigiert = a.Spiele.Single(s => s.Nummer == 2);
+        (korrigiert.ToreHeim, korrigiert.ToreGast, korrigiert.Meldungen).ShouldBe((1, 0, 2));
+        a.EndrundeNachStand.Count.ShouldBe(2);
+        // Vereinskollegen getrennt: die drei SC26-Mannschaften verteilen sich auf beide Gruppen
+        a.Mannschaften.Where(m => m.Verein == "SC26 Greven").Select(m => m.Gruppe).Distinct().Count().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Leiten_duerfen_Uebungsleitung_der_Einheit_und_Geschaeftsfuehrung_aber_nicht_andere_Abteilungen()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var cup = await TurnierAsync(db, "Hallencup E-Jugend");
+        var tt = await TurnierAsync(db, "Vereinsmeisterschaft Tischtennis");
+        var lena = await PersonAsync(db, "lena.kemper");
+        var anna = await PersonAsync(db, "anna.brinkmann");
+        var petra = await PersonAsync(db, "petra.lohmann");
+
+        (await t.Turniere(db, Demodaten.Vorfuehrperson).DarfLeitenAsync(cup, A)).Erlaubt.ShouldBeTrue();
+        (await t.Turniere(db, lena).DarfLeitenAsync(tt, A)).Erlaubt.ShouldBeTrue();
+        (await t.Turniere(db, lena).DarfLeitenAsync(cup, A)).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
+        (await t.Turniere(db, petra).DarfLeitenAsync(cup, A)).Erlaubt.ShouldBeFalse();
+        (await t.Turniere(db, anna).DarfAnlegenAsync(A)).Erlaubt.ShouldBeFalse();
+        (await t.Turniere(db, null).DarfLeitenAsync(cup, A)).Grundcode.ShouldBe("NICHT_ANGEMELDET");
+
+        var spiel = (await t.Turniere(db, null).AnsichtAsync(cup, A)).Spiele.First(s => !s.Gespielt);
+        var fehler = await Should.ThrowAsync<FachlicherFehler>(() => t.Turniere(db, anna).EintragenAsync(spiel.Id, 1, 0, abbruch: A));
+        fehler.Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
+    }
+
+    [Fact]
+    public async Task Korrektur_braucht_einen_Grund_und_meldet_die_Aenderung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var cup = await TurnierAsync(db, "Hallencup E-Jugend");
+        var ereignisse = new Turnierereignisse();
+        var gemeldet = new List<Guid>();
+        ereignisse.Geaendert += gemeldet.Add;
+        var dienst = t.Turniere(db, Demodaten.Vorfuehrperson, ereignisse);
+        var spiel = (await dienst.AnsichtAsync(cup, A)).Spiele.Single(s => s.Nummer == 1);
+
+        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.EintragenAsync(spiel.Id, 5, 0, abbruch: A))).Grundcode.ShouldBe("GRUND_FEHLT");
+        (await dienst.EintragenAsync(spiel.Id, 2, 1, abbruch: A)).Meldung.ShouldContain("nichts geändert");
+        gemeldet.ShouldBeEmpty();
+
+        var schritte = await dienst.EintragenAsync(spiel.Id, 3, 1, "Tor nachgetragen", abbruch: A);
+
+        schritte.Meldung.ShouldContain("2:1 → 3:1");
+        gemeldet.ShouldBe([cup]);
+        var meldung = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == spiel.Id).OrderByDescending(m => m.Zeitpunkt).ThenByDescending(m => m.Id).FirstAsync(A);
+        (meldung.Grund, meldung.HandelndePersonId).ShouldBe(("Tor nachgetragen", Demodaten.Vorfuehrperson));
+    }
+
+    [Fact]
+    public async Task Vom_Anlegen_ueber_Los_und_Gruppenphase_bis_zum_Finale()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var lena = await PersonAsync(db, "lena.kemper");
+        var dienst = t.Turniere(db, lena);
+        var einheit = (await dienst.EinheitenZumLeitenAsync(A)).Single();
+        einheit.Name.ShouldBe("Tischtennis");
+
+        var (id, _) = await dienst.AnlegenAsync(new TurnierEntwurf("Doppel-Cup", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(14, 0),
+            "Turnhalle Lindenweg", Regelwerk.Saetze, Felder: 2, SpieldauerMinuten: 20, WechselzeitMinuten: 5, Gruppen: 2, SpielUmPlatzDrei: false), A);
+        foreach (var name in new[] { "Kemper/Demir", "Hoffmann/Brinkmann", "Niehues/Albers", "Ostendorf/Bußmann", "Terhorst/Ahlers" })
+        {
+            await dienst.MannschaftMeldenAsync(id, name, "SC26 Greven", abbruch: A);
+        }
+
+        (await dienst.DarfEndrundeBestaetigenAsync(id, A)).Grundcode.ShouldBe("PHASE");
+        await dienst.AuslosenAsync(id, 7, A);
+        (await dienst.DarfAuslosenAsync(id, A)).Grundcode.ShouldBe("AUSGELOST");
+        (await dienst.DarfMeldenAsync(id, A)).Grundcode.ShouldBe("AUSGELOST");
+
+        // Gruppenspiele: die besser Gesetzten gewinnen deutlich, damit kein Gleichstand entsteht.
+        var a = await dienst.AnsichtAsync(id, A);
+        a.Spiele.Count.ShouldBe(4);   // Gruppe mit 3 (3 Spiele) und mit 2 (1 Spiel)
+        var setz = a.Mannschaften.ToDictionary(m => m.Id, m => m.Setzplatz);
+        foreach (var s in a.Spiele.Take(3))
+        {
+            await Eintragen(s);
+        }
+
+        (await dienst.DarfEndrundeBestaetigenAsync(id, A)).Grundcode.ShouldBe("GRUPPENPHASE_OFFEN");
+        await Eintragen(a.Spiele[3]);
+        await dienst.EndrundeBestaetigenAsync(id, A);
+
+        a = await dienst.AnsichtAsync(id, A);
+        a.Phase.ShouldBe(Turnierphase.Endrunde);
+        var ko = a.Spiele.Where(s => s.Stufe == Spielstufe.Endrunde).ToList();
+        ko.Select(s => s.Runde).ShouldBe(["Halbfinale 1", "Halbfinale 2", "Finale"]);
+        ko.Min(s => s.Beginn).ShouldBeGreaterThan(a.Spiele.Where(s => s.Stufe == Spielstufe.Gruppenphase).Max(s => s.Beginn));
+        ko[2].HeimText.ShouldBe($"Sieger Spiel {ko[0].Nummer}");
+        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.EintragenAsync(ko[2].Id, 3, 0, abbruch: A))).Grundcode.ShouldBe("NICHT_BESETZT");
+        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.EintragenAsync(ko[0].Id, 2, 2, abbruch: A))).Grundcode.ShouldBe("KEIN_SIEGER");
+
+        await dienst.EintragenAsync(ko[0].Id, 3, 1, abbruch: A);
+        await dienst.EintragenAsync(ko[1].Id, 0, 3, abbruch: A);
+        a = await dienst.AnsichtAsync(id, A);
+        var finale = a.Spiele.Single(s => s.Id == ko[2].Id);
+        (finale.Heim, finale.Gast).ShouldBe((ko[0].Heim, ko[1].Gast));
+
+        // Korrektur im Halbfinale tauscht den Finalisten aus und sagt das
+        var korrektur = await dienst.EintragenAsync(ko[0].Id, 1, 3, "Ergebnis vertauscht", abbruch: A);
+        korrektur.Meldung.ShouldContain($"Spiel {finale.Nummer}");
+        a = await dienst.AnsichtAsync(id, A);
+        a.Spiele.Single(s => s.Id == ko[2].Id).Heim.ShouldBe(ko[0].Gast);
+
+        await dienst.EintragenAsync(ko[2].Id, 3, 2, abbruch: A);
+        (await dienst.AnsichtAsync(id, A)).Phase.ShouldBe(Turnierphase.Beendet);
+
+        async Task Eintragen(SpielAnsicht s)
+        {
+            var heimBesser = setz[s.Heim!.Value] < setz[s.Gast!.Value];
+            var abstand = Math.Abs(setz[s.Heim.Value] - setz[s.Gast.Value]);
+            await dienst.EintragenAsync(s.Id, heimBesser ? 3 : 3 - Math.Min(abstand, 3), heimBesser ? 3 - Math.Min(abstand, 3) : 3, abbruch: A);
+        }
+    }
+}

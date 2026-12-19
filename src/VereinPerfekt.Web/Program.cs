@@ -8,7 +8,6 @@ using VereinPerfekt.Infrastructure.Startdaten;
 using VereinPerfekt.Web;
 using VereinPerfekt.Web.Sicherheit;
 using VereinPerfekt.Web.Components;
-using VereinPerfekt.Web.Turniere;
 
 using Webkern.Oberflaeche;
 using Webkern.Sicherheit;
@@ -36,8 +35,6 @@ builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddDataProtection().SetApplicationName("VereinPerfekt").PersistKeysToFileSystem(new DirectoryInfo(schluesselOrdner));
 
-// Vorführturnier im Speicher (Iteration I0); Turniere kommen in I2 in die Datenbank.
-builder.Services.AddSingleton<VorfuehrTurnier>();
 
 var app = builder.Build();
 

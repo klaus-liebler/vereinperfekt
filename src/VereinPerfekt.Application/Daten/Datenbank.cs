@@ -108,6 +108,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.Kennung).IsUnique();
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.PersonId).IsUnique();
         builder.Entity<Domain.Identitaet.Sicherheitsereignis>().HasIndex(e => e.Zeitpunkt);
+        builder.Entity<Domain.Turniere.Losprotokoll>().HasIndex(l => l.TurnierId).IsUnique();                  // ein Los je Turnier
+        builder.Entity<Domain.Turniere.Gruppeneinteilung>().HasIndex(g => new { g.LosprotokollId, g.TurniermannschaftId }).IsUnique();
+        builder.Entity<Domain.Turniere.Spiel>().HasIndex(s => new { s.TurnierId, s.Nummer }).IsUnique();
         ModellErgaenzen(builder);
     }
 
@@ -134,6 +137,7 @@ public static class Fremdschluessel
     private static readonly Dictionary<string, string> Synonyme = new()
     {
         ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
+        ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

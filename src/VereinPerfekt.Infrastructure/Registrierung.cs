@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
 
@@ -22,6 +23,8 @@ public static class Registrierung
         dienste.AddScoped<MitgliederDienst>();
         dienste.AddScoped<VereinsprofilDienst>();
         dienste.AddScoped<Postausgang>();
+        dienste.AddScoped<TurnierDienst>();
+        dienste.AddSingleton<Turnierereignisse>();
         return dienste;
     }
 }

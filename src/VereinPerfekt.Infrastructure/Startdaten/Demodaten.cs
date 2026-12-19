@@ -2,6 +2,7 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Infrastructure.Startdaten;
@@ -18,7 +19,8 @@ public static class Demodaten
 
     private static readonly DateOnly Gruendung = new(1926, 5, 1);
 
-    public static async Task EinspielenAsync(Datenbank db, CancellationToken abbruch = default)
+    /// <param name="turniertag">Tag des laufenden Vorführturniers (Standard: heute), damit Monitor und Live-Erfassung etwas zeigen.</param>
+    public static async Task EinspielenAsync(Datenbank db, DateOnly? turniertag = null, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(db);
         var d = new Aufbau(db);
@@ -121,7 +123,65 @@ public static class Demodaten
             db.Add(new Zugang { PersonId = person, Kennung = kennung });
         }
 
+        Turniere(db, turniertag ?? Vereinszeit.Heute(TimeProvider.System), eJugend, tischtennis, jonas);
+
         await db.SaveChangesAsync(abbruch);
+    }
+
+    /// <summary>
+    /// Zwei Turniere: der Hallencup der E-Jugend läuft am Turniertag (ausgelost mit Startwert 2026, die ersten Spiele haben Ergebnisse,
+    /// eines davon korrigiert), die Vereinsmeisterschaft Tischtennis ist vier Wochen später noch in Planung. Gastvereine sind erfunden.
+    /// </summary>
+    private static void Turniere(Datenbank db, DateOnly tag, Guid eJugend, Guid tischtennis, Guid leitung)
+    {
+        var cup = new Turnier
+        {
+            EinheitId = eJugend, Name = "Hallencup E-Jugend", Ort = "Sporthalle am Schulzentrum", Datum = tag, Beginn = new TimeOnly(10, 0),
+            Regelwerk = Regelwerk.Fussball, Felder = 2, SpieldauerMinuten = 12, WechselzeitMinuten = 3, Gruppen = 2, SpielUmPlatzDrei = true,
+            AngelegtAm = Zeitpunkt(tag.AddDays(-42)),
+        };
+        db.Add(cup);
+        var teams = new (string Name, string Verein, string? Bemerkung)[]
+        {
+            ("SC26 Greven I", "SC26 Greven", null), ("SV Auental", "SV Auental", null), ("FC Wiesenau", "FC Wiesenau", null),
+            ("SG Brückenhain", "SG Brückenhain", null), ("SC26 Greven II", "SC26 Greven", null), ("DJK Lehmbeck", "DJK Lehmbeck", null),
+            ("SC26 Greven Inklusionsteam", "SC26 Greven", "Zwei Kinder mit Begleitperson; Wechselbank in Feldnähe, Spielzeit ohne Abpfiff-Pfiff (Geräusch)"),
+            ("SC Auental 09", "SC Auental 09", null),
+        };
+        var mannschaften = teams.Select((t, i) => new Turniermannschaft { TurnierId = cup.Id, Name = t.Name, Verein = t.Verein, Setzplatz = i + 1, Bemerkung = t.Bemerkung })
+            .ToList();
+        db.AddRange(mannschaften);
+        var (los, einteilung, spiele) = Application.Turniere.TurnierDienst.LosUndSpielplan(cup, mannschaften, 2026, Zeitpunkt(tag.AddDays(-7)), leitung);
+        db.Add(los);
+        db.AddRange(einteilung);
+        db.AddRange(spiele);
+
+        // Die ersten sechs Spiele sind gespielt; Spiel 2 wurde nach einem Übertragungsfehler korrigiert (UC-807).
+        int[][] tore = [[2, 1], [0, 0], [3, 1], [1, 2], [1, 1], [0, 2]];
+        var anpfiff = spiele[0].Beginn;
+        for (var i = 0; i < tore.Length; i++)
+        {
+            db.Add(new Ergebnismeldung
+            {
+                SpielId = spiele[i].Id, ToreHeim = tore[i][0], ToreGast = tore[i][1], Zeitpunkt = spiele[i].Beginn.AddMinutes(13),
+                HandelndePersonId = leitung, Quelle = $"Feld {spiele[i].Feld}",
+            });
+        }
+
+        db.Add(new Ergebnismeldung
+        {
+            SpielId = spiele[1].Id, ToreHeim = 1, ToreGast = 0, Zeitpunkt = anpfiff.AddMinutes(40), HandelndePersonId = leitung,
+            Quelle = "Turnierleitung", Grund = "Tor in der Schlussminute auf dem Spielbericht übersehen",
+        });
+
+        db.Add(new Turnier
+        {
+            EinheitId = tischtennis, Name = "Vereinsmeisterschaft Tischtennis", Ort = "Turnhalle Lindenweg", Datum = tag.AddDays(28), Beginn = new TimeOnly(14, 0),
+            Regelwerk = Regelwerk.Saetze, Felder = 4, SpieldauerMinuten = 20, WechselzeitMinuten = 5, Gruppen = 2, SpielUmPlatzDrei = false,
+            AngelegtAm = Zeitpunkt(tag.AddDays(-3)),
+        });
+
+        static DateTimeOffset Zeitpunkt(DateOnly d) => new(d.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
     }
 
     /// <summary>Hilfsaufbau mit einem gemeinsamen Startdaten-Vorgang.</summary>

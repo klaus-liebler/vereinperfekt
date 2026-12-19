@@ -1,0 +1,92 @@
+@page "/turniere/neu"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject TurnierDienst Dienst
+@inject NavigationManager Navigation
+
+<PageTitle>Turnier anlegen – VereinPerfekt</PageTitle>
+
+<h1>Turnier anlegen</h1>
+<p class="einleitung">Format: Gruppenphase, danach K.o.-Runde über Kreuz (Gruppenerste gegen Gruppenzweite). Weitere Formate folgen.</p>
+
+@if (einheiten is not null)
+{
+    <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+        <label>Name <input @bind="name" required maxlength="120" /></label>
+        <label>
+            Ausrichter
+            <select @bind="einheitId">
+                @foreach (var e in einheiten)
+                {
+                    <option value="@e.EinheitId">@e.Name</option>
+                }
+            </select>
+        </label>
+        <label>Datum <input type="date" @bind="datum" /></label>
+        <label>Beginn <input type="time" @bind="beginn" /></label>
+        <label>Ort <input @bind="ort" maxlength="200" /></label>
+        <label>
+            Regelwerk
+            <select @bind="regelwerk">
+                @foreach (var r in Enum.GetValues<Regelwerk>())
+                {
+                    <option value="@r">@Anzeige.Text(r)</option>
+                }
+            </select>
+        </label>
+        <label>Felder bzw. Platten <input type="number" min="1" max="20" @bind="felder" /></label>
+        <label>
+            Gruppen
+            <select @bind="gruppen">
+                <option value="1">1</option>
+                <option value="2">2</option>
+                <option value="4">4</option>
+                <option value="8">8</option>
+            </select>
+        </label>
+        <label>Spieldauer (Minuten) <input type="number" min="1" max="240" @bind="spieldauer" /></label>
+        <label>Wechselzeit (Minuten) <input type="number" min="0" max="120" @bind="wechselzeit" /></label>
+        <label class="auswahl"><input type="checkbox" @bind="platzDrei" /> Spiel um Platz 3</label>
+        @if (fehler is not null)
+        {
+            <p class="hinweis" role="alert">@fehler</p>
+        }
+        <BegruendeterButton Typ="submit" Freigabe="freigabe">Anlegen</BegruendeterButton>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<Einheitsangaben>? einheiten;
+    private Freigabe? freigabe;
+    private string name = "";
+    private Guid einheitId;
+    private DateOnly datum;
+    private TimeOnly beginn = new(10, 0);
+    private string ort = "";
+    private Regelwerk regelwerk;
+    private int felder = 2, gruppen = 2, spieldauer = 12, wechselzeit = 3;
+    private bool platzDrei = true;
+    private string? fehler;
+
+    protected override async Task OnInitializedAsync()
+    {
+        datum = Dienst.Heute.AddDays(14);
+        freigabe = await Dienst.DarfAnlegenAsync();
+        einheiten = await Dienst.EinheitenZumLeitenAsync();
+        einheitId = einheiten.FirstOrDefault()?.EinheitId ?? Guid.Empty;
+    }
+
+    private async Task AnlegenAsync()
+    {
+        fehler = null;
+        try
+        {
+            var (id, _) = await Dienst.AnlegenAsync(new TurnierEntwurf(name, einheitId, datum, beginn, ort, regelwerk, felder, spieldauer, wechselzeit, gruppen, platzDrei));
+            Navigation.NavigateTo($"turniere/{id}");
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+}

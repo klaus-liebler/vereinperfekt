@@ -1,0 +1,190 @@
+@page "/turniere/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits TurnierAnsichtBasis
+
+<PageTitle>@(Ansicht?.Name ?? "Turnier") – Turnierleitung</PageTitle>
+
+@if (Ladefehler is not null)
+{
+    <p class="hinweis" role="alert">@Ladefehler</p>
+}
+else if (Ansicht is { } a)
+{
+    <h1>@a.Name</h1>
+    <p class="einleitung">
+        @a.Datum.ToString("dd.MM.yyyy") ab @a.Beginn.ToString("HH:mm") Uhr · @a.Ort · Ausrichter @a.Ausrichter · @Anzeige.Text(a.Regelwerk) ·
+        <strong>@Anzeige.Text(a.Phase)</strong>
+        <br />
+        <a href="turniere/@a.Id/live">Öffentliche Live-Ansicht</a> · <a href="turniere/@a.Id/monitor" target="_blank">Monitor öffnen</a>
+    </p>
+    @if (!leiten.Erlaubt)
+    {
+        <p class="hinweis">Nur lesen: @leiten.Erklaerung</p>
+    }
+    <NaechsteSchritteAnzeige Schritte="schritte" />
+    @if (fehler is not null)
+    {
+        <p class="hinweis" role="alert">@fehler</p>
+    }
+
+    @if (a.Phase == Turnierphase.Planung)
+    {
+        <section aria-labelledby="mannschaften">
+            <h2 id="mannschaften">Gemeldet (@a.Mannschaften.Count)</h2>
+            @if (a.Mannschaften.Count > 0)
+            {
+                <ol>
+                    @foreach (var m in a.Mannschaften)
+                    {
+                        <li>@m.Name @(m.Verein != m.Name ? $"({m.Verein})" : "")@(m.Bemerkung is null ? "" : $" – {m.Bemerkung}")</li>
+                    }
+                </ol>
+            }
+            <form class="formular" @onsubmit="MeldenAsync" @onsubmit:preventDefault>
+                <label>Mannschaft bzw. Name <input @bind="neuName" maxlength="120" /></label>
+                <label>Verein <input @bind="neuVerein" maxlength="120" placeholder="leer = wie Name" /></label>
+                <label>Hinweis für die Turnierleitung (Begleitung, Barrierefreiheit) <input @bind="neuBemerkung" maxlength="300" /></label>
+                <BegruendeterButton Typ="submit" Freigabe="melden">Melden</BegruendeterButton>
+            </form>
+            <p>Die Reihenfolge ist die Setzliste: Die ersten @a.Gruppenanzahl bilden Lostopf 1, die nächsten Lostopf 2 usw.</p>
+            <form class="formular" @onsubmit="AuslosenAsync" @onsubmit:preventDefault>
+                <label>Startwert (leer = das System zieht einen) <input type="number" min="1" max="999999" @bind="startwert" /></label>
+                <BegruendeterButton Typ="submit" Freigabe="auslosen" Klasse="knopf">Auslosen und Spielplan erzeugen</BegruendeterButton>
+            </form>
+        </section>
+    }
+    else
+    {
+        <p class="einleitung">
+            Ausgelost am @Vereinszeit.Lokal(a.Losgezeitpunkt!.Value).ToString("dd.MM.yyyy HH:mm") mit Startwert <strong>@a.Startwert</strong>
+            (@a.Losverfahren). Mit gleichem Startwert und gleicher Setzliste kommt immer dasselbe Los heraus.
+        </p>
+        <TurnierInhalt Ansicht="a">
+            <ChildContent>
+                @if (a.Phase == Turnierphase.Gruppenphase)
+                {
+                    <p><BegruendeterButton Freigabe="endrunde" OnClick="EndrundeAsync" Klasse="knopf">Endrunde bestätigen</BegruendeterButton></p>
+                }
+            </ChildContent>
+            <Spielplan>
+                <div class="rollbar">
+                    <table class="liste spielplan">
+                        <caption class="unsichtbar">Spielplan mit Ergebniseingabe</caption>
+                        <thead>
+                            <tr><th scope="col">Nr.</th><th scope="col">Zeit</th><th scope="col">Feld</th><th scope="col" class="breit">Runde</th><th scope="col">Begegnung</th><th scope="col">Ergebnis</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in a.Spiele)
+                            {
+                                var e = Eingabe(s);
+                                var gesperrt = !leiten.Erlaubt || !s.Besetzt;
+                                <tr class="@(s.Gespielt ? "gespielt" : null)">
+                                    <td>@s.Nummer</td>
+                                    <td>@Vereinszeit.Lokal(s.Beginn).ToString("HH:mm")</td>
+                                    <td>@s.Feld</td>
+                                    <td class="breit">@s.Runde</td>
+                                    <td>@s.HeimText – @s.GastText@(s.Meldungen > 1 ? " (korrigiert)" : "")</td>
+                                    <td class="ergebnis">
+                                        <input type="number" min="0" max="999" inputmode="numeric" @bind="e.Heim" @bind:event="oninput" disabled="@gesperrt"
+                                               aria-label="@($"Tore {s.HeimText} in Spiel {s.Nummer}")" />
+                                        :
+                                        <input type="number" min="0" max="999" inputmode="numeric" @bind="e.Gast" @bind:event="oninput" disabled="@gesperrt"
+                                               aria-label="@($"Tore {s.GastText} in Spiel {s.Nummer}")" />
+                                        @if (s.Gespielt && !gesperrt)
+                                        {
+                                            <input class="grund-eingabe" @bind="e.Grund" placeholder="Grund der Korrektur" aria-label="@($"Grund der Korrektur in Spiel {s.Nummer}")" />
+                                        }
+                                        <button type="button" disabled="@(gesperrt || e.Heim is null || e.Gast is null)"
+                                                title="@(!s.Besetzt ? "Die Paarung steht noch nicht fest." : e.Heim is null || e.Gast is null ? "Bitte zuerst beide Ergebnisse eintragen." : "")"
+                                                @onclick="() => EintragenAsync(s)">@(s.Gespielt ? "Korrigieren" : "Eintragen")</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </Spielplan>
+        </TurnierInhalt>
+    }
+}
+
+@code {
+    private readonly Dictionary<Guid, ErgebnisEingabe> eingaben = [];
+    private readonly Dictionary<Guid, (int?, int?)> bekannt = [];
+    private Freigabe leiten = Freigabe.Ja, melden = Freigabe.Ja, auslosen = Freigabe.Ja, endrunde = Freigabe.Ja;
+    private NaechsteSchritte? schritte;
+    private string? fehler;
+    private string neuName = "", neuVerein = "", neuBemerkung = "";
+    private int? startwert;
+
+    protected override async Task NachDemLadenAsync()
+    {
+        leiten = await Dienst.DarfLeitenAsync(Id);
+        melden = await Dienst.DarfMeldenAsync(Id);
+        auslosen = await Dienst.DarfAuslosenAsync(Id);
+        endrunde = await Dienst.DarfEndrundeBestaetigenAsync(Id);
+        // Geänderte Ergebnisse (eigene oder von anderen Geräten) übernehmen; eigene, noch nicht gespeicherte Eingaben bleiben stehen.
+        foreach (var s in Ansicht!.Spiele)
+        {
+            var neu = (s.ToreHeim, s.ToreGast);
+            if (bekannt.TryGetValue(s.Id, out var alt) && alt != neu && eingaben.TryGetValue(s.Id, out var e))
+            {
+                (e.Heim, e.Gast, e.Grund) = (s.ToreHeim, s.ToreGast, null);
+            }
+
+            bekannt[s.Id] = neu;
+        }
+    }
+
+    private ErgebnisEingabe Eingabe(SpielAnsicht s)
+    {
+        if (!eingaben.TryGetValue(s.Id, out var e))
+        {
+            e = new ErgebnisEingabe { Heim = s.ToreHeim, Gast = s.ToreGast };
+            eingaben[s.Id] = e;
+        }
+
+        return e;
+    }
+
+    private Task EintragenAsync(SpielAnsicht s) => AusfuehrenAsync(async () =>
+    {
+        var e = eingaben[s.Id];
+        return await Dienst.EintragenAsync(s.Id, e.Heim!.Value, e.Gast!.Value, e.Grund);
+    });
+
+    private Task MeldenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.MannschaftMeldenAsync(Id, neuName, neuVerein, neuBemerkung);
+        (neuName, neuVerein, neuBemerkung) = ("", "", "");
+        return r;
+    });
+
+    private Task AuslosenAsync() => AusfuehrenAsync(() => Dienst.AuslosenAsync(Id, startwert));
+
+    private Task EndrundeAsync() => AusfuehrenAsync(() => Dienst.EndrundeBestaetigenAsync(Id));
+
+    private Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion) => AendernUndLadenAsync(async () =>
+    {
+        fehler = null;
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+            schritte = null;
+        }
+    });
+
+    private sealed class ErgebnisEingabe
+    {
+        public int? Heim { get; set; }
+
+        public int? Gast { get; set; }
+
+        public string? Grund { get; set; }
+    }
+}

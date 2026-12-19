@@ -1,0 +1,34 @@
+@page "/monitor"
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@inject TurnierDienst Dienst
+@inject NavigationManager Navigation
+
+<PageTitle>Monitor – VereinPerfekt</PageTitle>
+
+@* Einstieg für Fernseher und Beamer: springt zum Monitor des heutigen bzw. nächsten Turniers. Kopplungscode je Monitor folgt (FA-901). *@
+<h1>Turnier-Monitor</h1>
+@if (keins)
+{
+    <p class="leer">Es ist kein Turnier angelegt.</p>
+}
+else
+{
+    <p>Monitor wird geöffnet …</p>
+}
+
+@code {
+    private bool keins;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Dienst.AktuellesAsync() is { } id)
+        {
+            Navigation.NavigateTo($"turniere/{id}/monitor", replace: true);
+        }
+        else
+        {
+            keins = true;
+        }
+    }
+}

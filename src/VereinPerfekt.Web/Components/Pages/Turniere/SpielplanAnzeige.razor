@@ -1,0 +1,26 @@
+@* Spielplan nur lesend (Live-Ansicht); mit Eingabe in der Turnierleitung. *@
+<div class="rollbar">
+    <table class="liste spielplan">
+        <caption class="unsichtbar">Spielplan</caption>
+        <thead>
+            <tr><th scope="col">Nr.</th><th scope="col">Zeit</th><th scope="col">Feld</th><th scope="col" class="breit">Runde</th><th scope="col">Begegnung</th><th scope="col">Ergebnis</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var s in Spiele)
+            {
+                <tr class="@(s.Gespielt ? "gespielt" : null)">
+                    <td>@s.Nummer</td>
+                    <td>@Vereinszeit.Lokal(s.Beginn).ToString("HH:mm")</td>
+                    <td>@s.Feld</td>
+                    <td class="breit">@s.Runde</td>
+                    <td>@s.HeimText – @s.GastText</td>
+                    <td class="ergebnis">@(s.Gespielt ? $"{s.ToreHeim}:{s.ToreGast}" : "–")@if (s.Meldungen > 1) {<br /><small>korrigiert</small>}</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SpielAnsicht> Spiele { get; set; } = [];
+}

@@ -1,0 +1,98 @@
+@page "/turniere/{Id:guid}/monitor"
+@layout MonitorLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@inherits TurnierAnsichtBasis
+@inject TimeProvider Zeit
+
+<PageTitle>Monitor – @(Ansicht?.Name ?? "Turnier")</PageTitle>
+
+@* Folienplan (FA-902): Tabellen → Als Nächstes → Hinweise, je Folie einige Sekunden. Aktualisiert sich ohne Neuladen (FA-904). *@
+@if (Ansicht is { } a)
+{
+    <div class="monitor-kopf">
+        <span>@a.Name</span>
+        <span>@Vereinszeit.Lokal(Zeit.GetUtcNow()).ToString("HH:mm")</span>
+    </div>
+
+    @switch (folie % (2 + Hinweise.Length))
+    {
+        case 0 when a.Tabellen.Count > 0 && a.Phase == Turnierphase.Gruppenphase:
+            <div class="monitor-tabellen" aria-live="polite">
+                @foreach (var (gruppe, zeilen) in a.Tabellen)
+                {
+                    <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="a.Mannschaftsname" />
+                }
+            </div>
+            break;
+        case 0 or 1:
+            @if (a.Phase == Turnierphase.Beendet)
+            {
+                var finale = a.Spiele.Last(s => s.Bezeichnung == "Finale");
+                <h1>Turniersieger</h1>
+                <p class="monitor-gross">@(finale.ToreHeim > finale.ToreGast ? finale.HeimText : finale.GastText)</p>
+            }
+            else if (a.Naechste(4) is { Count: > 0 } naechste)
+            {
+                <h1>Als Nächstes</h1>
+                <ul class="monitor-spiele">
+                    @foreach (var s in naechste)
+                    {
+                        <li><span class="feld">Feld @s.Feld</span> <span>@Vereinszeit.Lokal(s.Beginn).ToString("HH:mm")</span> @(s.Stufe == Spielstufe.Endrunde ? $"{s.Runde}: " : "")@s.HeimText – @s.GastText</li>
+                    }
+                </ul>
+            }
+            else if (a.EndrundeNachStand.Count > 0)
+            {
+                <h1>Gruppenphase beendet</h1>
+                <ul class="monitor-spiele">
+                    @foreach (var (bezeichnung, heim, gast) in a.EndrundeNachStand)
+                    {
+                        <li>@bezeichnung: @heim – @gast</li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="monitor-gross">Willkommen beim @a.Name!</p>
+            }
+            break;
+        default:
+            var hinweis = Hinweise[folie % (2 + Hinweise.Length) - 2];
+            <div class="monitor-hinweis">
+                <h1>@hinweis.Titel</h1>
+                <p class="monitor-gross">@hinweis.Text</p>
+            </div>
+            break;
+    }
+}
+
+@code {
+    // Hinweisfolien kommen mit dem Folienplan in die Datenbank (FA-903); bis dahin feste Beispiele.
+    private static readonly (string Titel, string Text)[] Hinweise =
+    [
+        ("Hunger?", "Grillstand am Eingang · Kuchenbuffet in der Halle · Getränke am Vereinsheim"),
+        ("Fundsachen", "Liegen gelassen? Fundsachen sind am Turniertisch – oder in der App unter Fundbüro."),
+        ("Siegerehrung", "Nach dem Finale auf Feld 1. Alle Mannschaften bekommen eine Urkunde."),
+    ];
+
+    private static readonly TimeSpan FolienDauer = TimeSpan.FromSeconds(8);
+    private ITimer? takt;
+    private int folie;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        takt = Zeit.CreateTimer(_ => { Interlocked.Increment(ref folie); _ = InvokeAsync(StateHasChanged); }, null, FolienDauer, FolienDauer);
+    }
+
+    protected override void Dispose(bool entsorgen)
+    {
+        if (entsorgen)
+        {
+            takt?.Dispose();
+        }
+
+        base.Dispose(entsorgen);
+    }
+}

@@ -28,7 +28,7 @@ main { padding: 1rem 1.5rem 3rem; max-width: 1400px; }
 .karte:hover { border-color: var(--vp-grund); }
 
 .spalten { display: grid; gap: 2rem; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
-@media (max-width: 1000px) { .spalten { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .spalten { grid-template-columns: minmax(0, 1fr); } }
 
 table { border-collapse: collapse; width: 100%; background: #fff; margin-bottom: 1rem; }
 caption { text-align: left; font-weight: 700; padding: .5rem 0; font-size: 1.1rem; }
@@ -93,3 +93,9 @@ main.leer { max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
 dl.angaben { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.25rem; }
 dl.angaben dt { font-weight: 600; }
 dl.angaben dd { margin: 0; }
+/* Turnierleitung: Spielplan mit Eingabe breit, Tabellen daneben */
+.spalten.erfassung { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@media (max-width: 1000px) { .spalten.erfassung { grid-template-columns: minmax(0, 1fr); } }
+.spielplan .ergebnis { white-space: nowrap; }
+.spielplan .ergebnis input[type=number] { width: 3.5rem; }
+.grund-eingabe { width: 11rem; margin-left: .3rem; }

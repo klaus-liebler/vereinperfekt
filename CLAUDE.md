@@ -34,8 +34,10 @@ Neue Ansicht = Befehl mit fester Nummer in `src/VereinPerfekt.Web/VereinPerfektB
 
 ## Stand (19.12.2026)
 
-I0 fertig (Spezifikation mit 26 Modulen, Turnierkern, Vorführung `/turnier` und `/monitor` im Speicher). I1 Teil 1: PostgreSQL mit
+I0 fertig (Spezifikation mit 26 Modulen, Turnierkern, Vorführung im Speicher, inzwischen ersetzt). I1 Teil 1: PostgreSQL mit
 Ausschlussbedingungen, Personen/Familie/Verein bitemporal, `MitgliederDienst`, `/mitglieder`, `/mitglieder/aufnehmen`, `/personen/{id}`,
 Demodaten SC26 Greven. Anmeldung mit `Webkern.Sicherheit` (Brücke `Web/Sicherheit/VereinPerfektBruecke.cs`; in der Entwicklung
 Klick-Anmeldung, z. B. `jonas.brinkmann` = Geschäftsführung, `lena.kemper` = Trainerin, `anna.brinkmann` = Elternteil, `ute.hoffmann` = Vorstand). Vereinsprofil (`/verwaltung/vereinsprofil`), Postausgang mit
-Mock-Zustellung (`/postausgang`). I1 fertig, 69 Tests. Nächster Schritt: I2 laut `docs/spezifikation/fahrplan.md`.
+Mock-Zustellung (`/postausgang`). I1 fertig. I2 Teil 1: Turniere in der Datenbank
+(`TurnierDienst`, `/turniere`, `/turniere/{id}` Leitung, `/turniere/{id}/live` und `/monitor` öffentlich; Demodaten „Hallencup
+E-Jugend“ am Starttag, Vereinsmeisterschaft Tischtennis in Planung), 79 Tests. Weiter mit I2 laut `docs/spezifikation/fahrplan.md`.

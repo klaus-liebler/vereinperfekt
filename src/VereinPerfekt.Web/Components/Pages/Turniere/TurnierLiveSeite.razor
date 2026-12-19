@@ -1,0 +1,19 @@
+@page "/turniere/{Id:guid}/live"
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@inherits TurnierAnsichtBasis
+
+<PageTitle>@(Ansicht?.Name ?? "Turnier") – live</PageTitle>
+
+@if (Ladefehler is not null)
+{
+    <p class="hinweis" role="alert">@Ladefehler</p>
+}
+else if (Ansicht is { } a)
+{
+    <h1>@a.Name</h1>
+    <p class="einleitung">@a.Datum.ToString("dd.MM.yyyy") ab @a.Beginn.ToString("HH:mm") Uhr · @a.Ort · @Anzeige.Text(a.Phase)</p>
+    <p class="stichtag" aria-live="polite">Aktualisiert sich von selbst · Stand @Vereinszeit.Lokal(Stand!.Value).ToString("HH:mm:ss")</p>
+    <TurnierInhalt Ansicht="a" />
+}
+

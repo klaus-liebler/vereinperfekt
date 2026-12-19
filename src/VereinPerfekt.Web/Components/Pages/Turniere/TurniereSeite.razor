@@ -1,0 +1,61 @@
+@page "/turniere"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inject TurnierDienst Dienst
+
+<PageTitle>Turniere – VereinPerfekt</PageTitle>
+
+<h1>Turniere</h1>
+<p class="einleitung">
+    Spielplan, Tabellen und Endrunde rechnen sich aus den Ergebnissen. Live-Ansicht und Monitor sind ohne Anmeldung erreichbar.
+</p>
+
+<p>
+    <BegruendeterButton Freigabe="anlegen" OnClick="@(() => Navigation.NavigateTo("turniere/neu"))" Klasse="knopf">Turnier anlegen</BegruendeterButton>
+</p>
+
+@if (zeilen is null)
+{
+    <p>Lade …</p>
+}
+else if (zeilen.Count == 0)
+{
+    <p class="leer">Noch keine Turniere.</p>
+}
+else
+{
+    <div class="rollbar">
+        <table class="liste">
+            <thead>
+                <tr><th scope="col">Datum</th><th scope="col">Turnier</th><th scope="col" class="breit">Ausrichter</th><th scope="col" class="breit">Ort</th><th scope="col">Stand</th><th scope="col">Mannschaften</th><th scope="col"><span class="unsichtbar">Ansichten</span></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var z in zeilen)
+                {
+                    <tr>
+                        <td>@z.Datum.ToString("dd.MM.yyyy")</td>
+                        <th scope="row"><a href="turniere/@z.Id">@z.Name</a></th>
+                        <td class="breit">@z.Ausrichter</td>
+                        <td class="breit">@z.Ort</td>
+                        <td>@Anzeige.Text(z.Phase)</td>
+                        <td>@z.Mannschaften</td>
+                        <td><a href="turniere/@z.Id/live">Live</a> · <a href="turniere/@z.Id/monitor" target="_blank">Monitor</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private IReadOnlyList<TurnierZeile>? zeilen;
+    private Freigabe? anlegen;
+
+    protected override async Task OnInitializedAsync()
+    {
+        anlegen = await Dienst.DarfAnlegenAsync();
+        zeilen = await Dienst.ListeAsync();
+    }
+}
