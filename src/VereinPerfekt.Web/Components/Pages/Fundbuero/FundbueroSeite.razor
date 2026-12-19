@@ -1,0 +1,302 @@
+@page "/fundbuero"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Fundbuero
+@using VereinPerfekt.Domain.Fundbuero
+@inject FundbueroDienst Dienst
+@inject TimeProvider Zeit
+
+<PageTitle>Fundbüro – VereinPerfekt</PageTitle>
+
+@* Fundbüro (Modul 20): erfassen (UC-2001), Verluste mit Treffervorschlägen (UC-2003), Übergabe (UC-2004). *@
+<h1>Fundbüro</h1>
+<p class="einleitung">
+    Liegen gelassen beim Training oder Turnier? Hier steht, was gefunden wurde und wo es liegt.
+    Wertsachen und Hilfsmittel geben wir nur heraus, wenn die Person sie selbst beschreibt.
+    <a href="fundbuero/verlust">Etwas verloren? Hier melden.</a>
+</p>
+
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (ansicht is { } a)
+{
+    <div class="spalten erfassung">
+        <div>
+            <section aria-labelledby="verluste" class="fundbereich">
+                <h2 id="verluste">@(verwalten ? "Offene Verlustmeldungen" : "Meine Verlustmeldungen")</h2>
+                @if (a.Verluste.Count == 0)
+                {
+                    <p>@(verwalten ? "Keine offenen Verlustmeldungen." : "Sie haben nichts als verloren gemeldet.")</p>
+                }
+                <ul class="fundliste">
+                    @foreach (var v in a.Verluste)
+                    {
+                        <li class="@(v.Dringend ? "dringend" : null)">
+                            <p class="fund-kopf">
+                                @if (v.Dringend)
+                                {
+                                    <span class="status offen">dringend</span>
+                                }
+                                <strong>@Anzeige.Text(v.Kategorie)</strong> · verloren @Datum(v.VerlorenAm)
+                                @if (v.ErledigtAm is not null)
+                                {
+                                    <span class="status ok">erledigt</span>
+                                }
+                            </p>
+                            <p>@v.Beschreibung@(v.VermutlicherOrt is { } o ? $" – {o}" : "")@(v.Turnier is { } t ? $" ({t})" : "")</p>
+                            @if (verwalten)
+                            {
+                                <p class="fussnote">gemeldet von @v.Meldende@(v.Kontakt is { } k ? $", {k}" : "") am @Datum(v.GemeldetAm)</p>
+                            }
+                            @if (v.Treffer.Count > 0)
+                            {
+                                <p class="fussnote">Mögliche Treffer (Vorschlag, bitte selbst prüfen):</p>
+                                <ul class="treffer">
+                                    @foreach (var tr in v.Treffer)
+                                    {
+                                        var f = a.Offen.FirstOrDefault(x => x.Id == tr.FundsacheId);
+                                        if (f is null)
+                                        {
+                                            continue;
+                                        }
+                                        <li>
+                                            @(f.Beschreibung ?? $"{Anzeige.Text(f.Kategorie)} (Wertsache – bitte beim Fundbüro beschreiben)"), @f.Fundort, @Datum(f.GefundenAm)
+                                            <small>(@tr.Grund)</small>@(" ")
+                                            @if (verwalten && ausgabe?.FundsacheId == f.Id && ausgabe.Verlust?.Id == v.Id)
+                                            {
+                                                @AusgabeFormular(f)
+                                            }
+                                            else if (verwalten)
+                                            {
+                                                <button type="button" class="leise" @onclick="() => AusgabeOeffnen(f.Id, v)">ausgeben</button>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            else if (v.ErledigtAm is null)
+                            {
+                                <p class="fussnote">Bisher nichts Passendes abgegeben.</p>
+                            }
+                            @if (v.ErledigtAm is null)
+                            {
+                                <button type="button" class="leise" @onclick="() => ErledigenAsync(v.Id)">@(verwalten ? "als erledigt markieren" : "hat sich erledigt")</button>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+
+            <section aria-labelledby="offen" class="fundbereich">
+                <h2 id="offen">Gefunden (@a.Offen.Count)</h2>
+                @if (a.Offen.Count == 0)
+                {
+                    <p>Zurzeit liegt nichts im Fundbüro.</p>
+                }
+                <ul class="fundliste">
+                    @foreach (var f in a.Offen)
+                    {
+                        <li>
+                            <p class="fund-kopf"><strong>@Anzeige.Text(f.Kategorie)</strong> · gefunden @Datum(f.GefundenAm)@(f.Turnier is { } t ? $" beim {t}" : "")</p>
+                            <p>@(f.Beschreibung ?? "Wertsache – Beschreibung nur beim Fundbüro. Bitte melden und beschreiben.")</p>
+                            <p class="fussnote">Fundort: @f.Fundort@(f.Aufbewahrungsort is { } o ? $" · liegt jetzt: {o}" : "")
+                                @if (verwalten && f.PassendeVerluste > 0)
+                                {
+                                    <text> · <a href="fundbuero#verluste">@f.PassendeVerluste passende Verlustmeldung(en)</a></text>
+                                }
+                            </p>
+                            @if (verwalten)
+                            {
+                                @if (ausgabe?.FundsacheId == f.Id && ausgabe.Verlust is null)
+                                {
+                                    @AusgabeFormular(f)
+                                }
+                                else
+                                {
+                                    <button type="button" class="leise" @onclick="() => AusgabeOeffnen(f.Id, null)">ausgeben</button>
+                                }
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+
+            @if (a.Ausgegeben.Count > 0)
+            {
+                <section aria-labelledby="ausgegeben" class="fundbereich">
+                    <h2 id="ausgegeben">Zuletzt ausgegeben</h2>
+                    <ul class="fundliste">
+                        @foreach (var f in a.Ausgegeben)
+                        {
+                            <li><strong>@Anzeige.Text(f.Kategorie)</strong> · @(f.Beschreibung ?? "Wertsache") · ausgegeben @Datum(f.AusgegebenAm!.Value)@(f.AnWen is { } w ? $" an {w}" : "")</li>
+                        }
+                    </ul>
+                </section>
+            }
+        </div>
+
+        <div>
+            @if (verwalten)
+            {
+                <section aria-labelledby="erfassen">
+                    <h2 id="erfassen">Fundsache erfassen</h2>
+                    <form class="formular" @onsubmit="ErfassenAsync" @onsubmit:preventDefault>
+                        <label>
+                            Was?
+                            <select @bind="neu.Kategorie">
+                                @foreach (var k in Enum.GetValues<Fundkategorie>())
+                                {
+                                    <option value="@k">@Anzeige.Text(k)</option>
+                                }
+                            </select>
+                        </label>
+                        @if (Fundregeln.Wertsache(neu.Kategorie))
+                        {
+                            <p class="fussnote">Wertsache: Mitglieder sehen nur die Kategorie, die Beschreibung bleibt beim Fundbüro.</p>
+                        }
+                        <label>Beschreibung (Farbe, Marke, Größe, Aufdruck) <input @bind="neu.Beschreibung" maxlength="300" /></label>
+                        <label>Fundort <input @bind="neu.Fundort" maxlength="120" placeholder="z. B. Halle 2, Umkleide Gäste" /></label>
+                        <label>Gefunden am <input type="datetime-local" @bind="neu.GefundenAm" /></label>
+                        <label>
+                            Bei einem Turnier?
+                            <select @bind="neu.TurnierId">
+                                <option value="">nein</option>
+                                @foreach (var t in turniere)
+                                {
+                                    <option value="@t.Id">@t.Name (@t.Datum.ToString("dd.MM."))</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Liegt jetzt (Aufbewahrungsort) <input @bind="neu.Aufbewahrungsort" maxlength="120" placeholder="z. B. Fundkiste im Geräteraum" /></label>
+                        <button type="submit" class="knopf">Fundsache erfassen</button>
+                    </form>
+                </section>
+            }
+            else
+            {
+                <p class="fussnote">@a.Verwalten.Erklaerung</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private Fundbueroansicht? ansicht;
+    private IReadOnlyList<TurnierWahl> turniere = [];
+    private bool verwalten;
+    private string? fehler;
+    private NaechsteSchritte? schritte;
+    private Neu neu = new();
+    private Ausgabe? ausgabe;
+
+    protected override async Task OnInitializedAsync()
+    {
+        neu.GefundenAm = Jetzt();
+        turniere = await Dienst.TurniereAsync();
+        await LadenAsync();
+    }
+
+    private async Task LadenAsync()
+    {
+        ansicht = await Dienst.AnsichtAsync();
+        verwalten = ansicht.Verwalten.Erlaubt;
+    }
+
+    private DateTime Jetzt()
+    {
+        var l = Vereinszeit.Lokal(Zeit.GetUtcNow());
+        return new DateTime(l.Year, l.Month, l.Day, l.Hour, l.Minute, 0);
+    }
+
+    private static string Datum(DateTimeOffset z) => Vereinszeit.Lokal(z).ToString("dd.MM. HH:mm");
+
+    private static DateTimeOffset Utc(DateTime lokal) =>
+        new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(lokal, DateTimeKind.Unspecified), Vereinszeit.Zone), TimeSpan.Zero);
+
+    private RenderFragment AusgabeFormular(FundsacheAnsicht f) => __builder =>
+    {
+        <form class="formular" @onsubmit="AusgebenAsync" @onsubmit:preventDefault>
+            <label>An wen (bei Kindern z. B. „Mutter von Mia“) <input @bind="ausgabe!.AnWen" maxlength="120" /></label>
+            @if (f.Wertsache)
+            {
+                <label>Wie hat die Person die Sache beschrieben? (Pflicht bei Wertsachen) <input @bind="ausgabe!.Nachweis" maxlength="300" /></label>
+            }
+            @if (ausgabe!.Verlust is { } vl)
+            {
+                <p class="fussnote">Erledigt zugleich die Verlustmeldung von @vl.Meldende.</p>
+            }
+            <div>
+                <button type="submit" class="knopf">Übergabe dokumentieren</button>
+                <button type="button" class="leise" @onclick="() => ausgabe = null">abbrechen</button>
+            </div>
+        </form>
+    };
+
+    private void AusgabeOeffnen(Guid fundsache, VerlustAnsicht? verlust)
+    {
+        ausgabe = new Ausgabe { FundsacheId = fundsache, Verlust = verlust, AnWen = verlust is { Gast: false } v ? v.Meldende : "" };
+        fehler = null;
+    }
+
+    private Task ErfassenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.ErfassenAsync(new FundEntwurf(neu.Kategorie, neu.Beschreibung, neu.Fundort, Utc(neu.GefundenAm), neu.TurnierId, neu.Aufbewahrungsort));
+        neu = new Neu { GefundenAm = Jetzt(), TurnierId = neu.TurnierId, Aufbewahrungsort = neu.Aufbewahrungsort };
+        return r.Folgeschritte;
+    });
+
+    private Task AusgebenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.AusgebenAsync(ausgabe!.FundsacheId, ausgabe.AnWen, ausgabe.Nachweis, ausgabe.Verlust?.Id);
+        ausgabe = null;
+        return r;
+    });
+
+    private Task ErledigenAsync(Guid id) => AusfuehrenAsync(() => Dienst.VerlustErledigenAsync(id));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        fehler = null;
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+            schritte = null;
+        }
+
+        await LadenAsync();
+    }
+
+    private sealed class Neu
+    {
+        public Fundkategorie Kategorie { get; set; }
+
+        public string Beschreibung { get; set; } = "";
+
+        public string Fundort { get; set; } = "";
+
+        public DateTime GefundenAm { get; set; }
+
+        public Guid? TurnierId { get; set; }
+
+        public string Aufbewahrungsort { get; set; } = "";
+    }
+
+    private sealed class Ausgabe
+    {
+        public Guid FundsacheId { get; set; }
+
+        public VerlustAnsicht? Verlust { get; set; }
+
+        public string AnWen { get; set; } = "";
+
+        public string? Nachweis { get; set; }
+    }
+}

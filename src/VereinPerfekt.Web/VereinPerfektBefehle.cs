@@ -27,6 +27,9 @@ public static class VereinPerfektBefehle
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)
             .Formular("Turnier anlegen", "turniere/neu", "neues turnier ausschreibung gruppen felder", nummer: 52))
+        .Bereich("Fundbüro", g => g
+            .Ansicht("Fundbüro", "fundbuero", "fundsachen lost found verloren gefunden liegen gelassen trinkflasche", nummer: 80)
+            .Formular("Verlust melden", "fundbuero/verlust", "verloren vermisst verlustmeldung", oeffentlich: true, nummer: 81))
         .Aktion("Tastenkürzel anzeigen", "webkern:kuerzel", "hilfe tastatur", oeffentlich: true)
         .Ausnehmen("/anmelden", "Anmeldung (Baustein aus webkern)")
         .Ausnehmen("/anmelden/zweiter-faktor", "Anmeldung (Baustein aus webkern)")

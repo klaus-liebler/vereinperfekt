@@ -113,6 +113,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Turniere.Spiel>().HasIndex(s => new { s.TurnierId, s.Nummer }).IsUnique();
         builder.Entity<Domain.Turniere.Geraetezugang>().HasIndex(g => g.CodeHash).IsUnique();
         builder.Entity<Domain.Turniere.Losentscheidplatz>().HasIndex(p => new { p.LosentscheidId, p.TurniermannschaftId }).IsUnique();
+        builder.Entity<Domain.Fundbuero.Fundsachenausgabe>().HasIndex(a => a.FundsacheId).IsUnique();           // eine Übergabe je Fundsache
         builder.Entity<Domain.Turniere.Folienplanschritt>().HasIndex(f => new { f.TurnierId, f.GeraetezugangId, f.Position }).IsUnique();
         builder.Entity<Domain.Turniere.Turnierkriterium>().HasIndex(k => new { k.TurnierId, k.Position }).IsUnique();
         builder.Entity<Domain.Turniere.Geraetezugangswiderruf>().HasIndex(w => w.GeraetezugangId).IsUnique();
@@ -141,7 +142,7 @@ public static class Fremdschluessel
 
     private static readonly Dictionary<string, string> Synonyme = new()
     {
-        ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
+        ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit", ["ErfassendePerson"] = "Person", ["MeldendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
     };
 

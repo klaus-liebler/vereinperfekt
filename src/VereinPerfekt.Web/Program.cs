@@ -24,6 +24,7 @@ builder.Services.AddScoped<IAusfuehrung, AnmeldeAusfuehrung>();
 // Postausgang: Versand im Hintergrund; bis ein echter Adapter geprüft ist, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
 builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellung, VereinPerfekt.Adapters.Mocks.MockZustellung>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.PostausgangVersand>();
+builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.FundbueroAufraeumen>();
 
 // Anmeldung: Baustein aus webkern (Passwort + TOTP, Passkey; SAML/OIDC je Instanz). Klick-Anmeldung nur in der Entwicklung.
 var schluesselOrdner = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Speicher:Schluessel"] ?? "data/schluessel");

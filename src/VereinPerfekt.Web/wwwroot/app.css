@@ -137,3 +137,14 @@ ul.befunde { list-style: none; padding: 0; }
 ul.befunde li.sperrt { color: #a4161a; }
 ul.befunde li.hinweis-leicht { color: #555; }
 @media (max-width: 600px) { dl.angaben { grid-template-columns: minmax(0, 1fr); } dl.angaben dd { margin-bottom: .4rem; } }
+
+/* Fundbüro (Modul 20) */
+.fundbereich { margin-bottom: 1.5rem; }
+ul.fundliste { list-style: none; padding: 0; display: flex; flex-direction: column; gap: .75rem; }
+ul.fundliste > li { background: #fff; border: 1px solid var(--vp-linie); border-radius: 8px; padding: .75rem 1rem; }
+ul.fundliste > li.dringend { border-left: 6px solid #b45f06; }
+ul.fundliste p { margin: .25rem 0; }
+.fund-kopf { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: center; }
+ul.treffer { margin: .25rem 0 .5rem; padding-left: 1.25rem; }
+ul.treffer li { margin-bottom: .25rem; }
+.fund-kopf .status { font-size: .85rem; font-weight: 700; text-transform: uppercase; }

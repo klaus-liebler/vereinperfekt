@@ -1,0 +1,112 @@
+@page "/fundbuero/verlust"
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Fundbuero
+@using VereinPerfekt.Domain.Fundbuero
+@inject FundbueroDienst Dienst
+@inject TimeProvider Zeit
+
+<PageTitle>Verlust melden – VereinPerfekt</PageTitle>
+
+@* Verlustmeldung (UC-2003, FA-2003): auch ohne Konto, z. B. über den Link „Etwas verloren?“ auf der Live-Ansicht eines Turniers. *@
+<h1>Etwas verloren?</h1>
+<p class="einleitung">
+    Beschreiben Sie kurz, was fehlt. Wir gleichen es mit den Fundsachen ab und melden uns.
+    @if (turnier is { } t)
+    {
+        <br />@($"Turnier: {t.Name} am {t.Datum:dd.MM.yyyy}")
+    }
+</p>
+
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (schritte is null)
+{
+    <form class="formular" @onsubmit="MeldenAsync" @onsubmit:preventDefault>
+        <label>
+            Was?
+            <select @bind="kategorie">
+                @foreach (var k in Enum.GetValues<Fundkategorie>())
+                {
+                    <option value="@k">@Anzeige.Text(k)</option>
+                }
+            </select>
+        </label>
+        <label>Beschreibung (Farbe, Marke, Größe, Aufdruck, Name im Etikett) <input @bind="beschreibung" maxlength="300" /></label>
+        <label>Wo vermutlich? (optional) <input @bind="ort" maxlength="120" placeholder="z. B. Umkleide, Tribüne, Feld 2" /></label>
+        <label>Wann ungefähr? <input type="date" @bind="tag" /></label>
+        <AuthorizeView>
+            <Authorized>
+                <p class="fussnote">Sie sind angemeldet; wir melden uns über Ihre hinterlegten Kontaktdaten.</p>
+            </Authorized>
+            <NotAuthorized>
+                <label>Ihr Name <input @bind="name" maxlength="120" autocomplete="name" /></label>
+                <label>Telefon oder E-Mail für Rückfragen <input @bind="kontakt" maxlength="120" autocomplete="email" /></label>
+                <p class="fussnote">Wir speichern Name und Kontakt nur für diese Meldung und löschen sie spätestens nach @Fundregeln.LoeschfristGastdaten.Days Tagen.
+                    Fundsachen selbst zeigen wir nur Mitgliedern; Wertsachen geben wir nur gegen Beschreibung heraus.</p>
+            </NotAuthorized>
+        </AuthorizeView>
+        <button type="submit" class="knopf">Verlust melden</button>
+    </form>
+}
+else
+{
+    <button type="button" class="leise" @onclick="Neu">Weiteren Verlust melden</button>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "turnier")] public Guid? TurnierId { get; set; }
+
+    private TurnierWahl? turnier;
+    private Fundkategorie kategorie;
+    private string beschreibung = "";
+    private string? ort;
+    private DateOnly tag;
+    private string? name;
+    private string? kontakt;
+    private string? fehler;
+    private NaechsteSchritte? schritte;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tag = Vereinszeit.Heute(Zeit);
+        if (TurnierId is { } id)
+        {
+            turnier = await Dienst.TurnierAsync(id);
+            if (turnier is not null && turnier.Datum <= tag)
+            {
+                tag = turnier.Datum;
+            }
+        }
+    }
+
+    private void Neu()
+    {
+        (schritte, beschreibung, ort) = (null, "", null);
+    }
+
+    private async Task MeldenAsync()
+    {
+        fehler = null;
+        try
+        {
+            // Uhrzeit unbekannt: Mittag des Tages in Vereinszeit, damit der Abgleich ±1 Tag sauber greift.
+            var lokal = tag.ToDateTime(new TimeOnly(12, 0));
+            var utc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(lokal, Vereinszeit.Zone), TimeSpan.Zero);
+            if (utc > Zeit.GetUtcNow())
+            {
+                utc = Zeit.GetUtcNow();
+            }
+
+            schritte = await Dienst.VerlustMeldenAsync(new VerlustEntwurf(kategorie, beschreibung, ort, utc, turnier?.Id, name, kontakt));
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+}

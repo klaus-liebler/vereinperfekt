@@ -1,4 +1,5 @@
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Personen;
@@ -123,19 +124,22 @@ public static class Demodaten
             db.Add(new Zugang { PersonId = person, Kennung = kennung });
         }
 
-        Turniere(db, turniertag ?? Vereinszeit.Heute(TimeProvider.System), eJugend, tischtennis, jonas);
+        var tag = turniertag ?? Vereinszeit.Heute(TimeProvider.System);
+        var cup = Turniere(db, tag, eJugend, tischtennis, jonas);
+        Fundbuero(db, tag, cup, jonas, anna);
 
         await db.SaveChangesAsync(abbruch);
     }
 
-    /// <summary>
-    /// Zwei Turniere: der Hallencup der E-Jugend läuft am Turniertag (ausgelost mit Startwert 2026, die ersten Spiele haben Ergebnisse,
-    /// eines davon korrigiert), die Vereinsmeisterschaft Tischtennis ist vier Wochen später noch in Planung. Gastvereine sind erfunden.
-    /// </summary>
     /// <summary>Meldelink des erfundenen Gastvereins SV Auental für den Frühjahrscup (nur Demodaten, öffentlich bekannt).</summary>
     public const string DemoMeldecode = "SVAUENTAL-DEMO";
 
-    private static void Turniere(Datenbank db, DateOnly tag, Guid eJugend, Guid tischtennis, Guid leitung)
+    /// <summary>
+    /// Drei Turniere: der Hallencup der E-Jugend läuft am Turniertag (ausgelost mit Startwert 2026, die ersten Spiele haben Ergebnisse,
+    /// eines davon korrigiert), die Vereinsmeisterschaft Tischtennis ist vier Wochen später noch in Planung, der Frühjahrscup hat eine
+    /// offene Online-Meldung. Gastvereine sind erfunden. Liefert die Id des Hallencups.
+    /// </summary>
+    private static Guid Turniere(Datenbank db, DateOnly tag, Guid eJugend, Guid tischtennis, Guid leitung)
     {
         var cup = new Turnier
         {
@@ -219,7 +223,53 @@ public static class Demodaten
             db.Add(new Kadermitglied { TurniermannschaftId = auental.Id, Rolle = rolle, Name = name, Geburtsjahr = jahr, Bemerkung = bemerkung, ErfasstAm = gemeldet });
         }
 
+        return cup.Id;
+
         static DateTimeOffset Zeitpunkt(DateOnly d) => new(d.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// Fundbüro (Modul 20): drei offene Fundsachen (eine vom Hallencup, eine Wertsache), eine schon ausgegebene; eine Verlustmeldung
+    /// eines Gastes, die zur Trainingsjacke passt, und eine dringende eines Mitglieds (Sportbrille) ohne Treffer.
+    /// </summary>
+    private static void Fundbuero(Datenbank db, DateOnly tag, Guid cup, Guid finder, Guid mitglied)
+    {
+        DateTimeOffset Am(int tage, int stunde, int minute = 0) => new(tag.AddDays(tage).ToDateTime(new TimeOnly(stunde, minute)), TimeSpan.Zero);
+
+        var flasche = new Fundsache
+        {
+            Kategorie = Fundkategorie.Trinkflasche, Beschreibung = "Blaue Trinkflasche mit Einhorn-Aufkleber", Fundort = "Tribüne Sporthalle", GefundenAm = Am(0, 8, 45),
+            TurnierId = cup, Aufbewahrungsort = "Kiste am Turniertisch", ErfassendePersonId = finder,
+        };
+        var jacke = new Fundsache
+        {
+            Kategorie = Fundkategorie.Kleidung, Beschreibung = "Schwarze Trainingsjacke Größe 140, Initiale „J. W.“ im Kragen", Fundort = "Umkleide 2 (Gäste)",
+            GefundenAm = Am(-3, 17, 30), Aufbewahrungsort = "Geräteraum, Fundkiste", ErfassendePersonId = finder,
+        };
+        var kopfhoerer = new Fundsache
+        {
+            Kategorie = Fundkategorie.Elektronik, Beschreibung = "Weiße kabellose Kopfhörer im Ladeetui mit Kratzer", Fundort = "Tribüne Sporthalle",
+            GefundenAm = Am(-2, 19, 0), Aufbewahrungsort = "Geschäftsstelle, abschließbarer Schrank", ErfassendePersonId = finder,
+        };
+        var schuhe = new Fundsache
+        {
+            Kategorie = Fundkategorie.Schuhe, Beschreibung = "Graue Hallenschuhe Größe 33", Fundort = "Halle, Bank Feld 1", GefundenAm = Am(-12, 16, 0),
+            Aufbewahrungsort = "Geräteraum, Fundkiste", ErfassendePersonId = finder,
+        };
+        db.AddRange(flasche, jacke, kopfhoerer, schuhe);
+        db.Add(new Fundsachenausgabe { FundsacheId = schuhe.Id, Zeitpunkt = Am(-10, 17, 0), AnWen = "Vater von Ben (E-Jugend)", HandelndePersonId = finder });
+
+        db.AddRange(
+            new Verlustmeldung
+            {
+                Kategorie = Fundkategorie.Kleidung, Beschreibung = "Trainingsjacke schwarz, Größe 140", VermutlicherOrt = "Umkleide Gäste", VerlorenAm = Am(-3, 16, 0),
+                GemeldetAm = Am(-2, 8, 0), Name = "Sandra Wiese (Gast, SV Auental)", Kontakt = "wiese@verein.example.org",
+            },
+            new Verlustmeldung
+            {
+                Kategorie = Fundkategorie.Brille, Beschreibung = "Kinder-Sportbrille mit rotem Gummiband", VermutlicherOrt = "Halle, Training E-Jugend",
+                VerlorenAm = Am(-1, 16, 30), GemeldetAm = Am(-1, 19, 0), MeldendePersonId = mitglied,
+            });
     }
 
     /// <summary>Hilfsaufbau mit einem gemeinsamen Startdaten-Vorgang.</summary>
