@@ -1,0 +1,67 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Infrastructure.Persistenz;
+using VereinPerfekt.Infrastructure.Startdaten;
+using Webkern.Sicherheit;
+
+[assembly: AssemblyFixture(typeof(VereinPerfekt.Application.Tests.Testdatenbank))]
+
+namespace VereinPerfekt.Application.Tests;
+
+/// <summary>
+/// Eine frische Datenbank je Testlauf mit den Demodaten von SC26 Greven. Verbindung aus <c>VEREINPERFEKT_TEST_DB</c>, sonst die lokale
+/// Entwicklungsdatenbank (Benutzer „vereinperfekt“). Ohne erreichbaren Server werden die Tests übersprungen.
+/// </summary>
+public sealed class Testdatenbank : IAsyncLifetime
+{
+    private readonly string verbindung;
+
+    public Testdatenbank()
+    {
+        var basis = Environment.GetEnvironmentVariable("VEREINPERFEKT_TEST_DB")
+                    ?? "Host=127.0.0.1;Port=5432;Username=vereinperfekt;Password=entwicklung";
+        verbindung = new NpgsqlConnectionStringBuilder(basis) { Database = $"vereinperfekt_test_{Guid.NewGuid():N}"[..40] }.ConnectionString;
+    }
+
+    public bool Verfuegbar { get; private set; }
+
+    public PostgresDatenbank Neu() =>
+        new(new DbContextOptionsBuilder<PostgresDatenbank>().UseNpgsql(verbindung).MitAnmeldeSchema().Options);
+
+    public MitgliederDienst Dienst(PostgresDatenbank db, Guid? person, DateOnly heute) =>
+        new(db, new FesteAusfuehrung(person), new FesteZeit(new DateTimeOffset(heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero)));
+
+    public void SicherstellenOderUeberspringen() => Assert.SkipUnless(Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
+
+    public async ValueTask InitializeAsync()
+    {
+        try
+        {
+            await using var db = Neu();
+            await DatenbankInitialisierung.InitialisierenAsync(db, beiAbweichungNeuAnlegen: true);
+            await Demodaten.EinspielenAsync(db);
+            Verfuegbar = true;
+        }
+        catch (NpgsqlException)
+        {
+            Verfuegbar = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Verfuegbar)
+        {
+            await using var db = Neu();
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+}
+
+public sealed class FesteZeit(DateTimeOffset jetzt) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => jetzt;
+}

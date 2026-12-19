@@ -1,0 +1,98 @@
+@page "/mitglieder/aufnehmen"
+@rendermode InteractiveServer
+@inject MitgliederDienst Dienst
+
+<PageTitle>Mitglied aufnehmen – VereinPerfekt</PageTitle>
+
+<h1>Mitglied aufnehmen</h1>
+
+@if (ergebnis is not null)
+{
+    <NaechsteSchritteAnzeige Schritte="ergebnis" />
+}
+else
+{
+    <form class="formular" @onsubmit="AufnehmenAsync" @onsubmit:preventDefault>
+        <label>Vorname <input @bind="vorname" required autocomplete="off" /></label>
+        <label>Nachname <input @bind="nachname" required autocomplete="off" /></label>
+        <label>Geburtsdatum <input type="date" @bind="geburtsdatum" required /></label>
+        <label>
+            Geschlecht
+            <select @bind="geschlecht">
+                @foreach (var g in Enum.GetValues<Geschlecht>())
+                {
+                    <option value="@g">@Anzeige.Text(g)</option>
+                }
+            </select>
+        </label>
+        <label>E-Mail (optional) <input type="email" @bind="mail" /></label>
+        <label>Eintritt <input type="date" @bind="eintritt" required /></label>
+        <label>
+            Status
+            <select @bind="status">
+                @foreach (var s in Enum.GetValues<Mitgliedsstatus>())
+                {
+                    <option value="@s">@Anzeige.Text(s)</option>
+                }
+            </select>
+        </label>
+        <fieldset>
+            <legend>Abteilungen und Gruppen</legend>
+            @foreach (var e in einheiten.Where(e => e.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble))
+            {
+                <label class="auswahl"><input type="checkbox" checked="@gewaehlt.Contains(e.EinheitId)" @onchange="_ => Umschalten(e.EinheitId)" /> @e.Name</label>
+            }
+        </fieldset>
+        @if (fehler is not null)
+        {
+            <p class="hinweis" role="alert">@fehler</p>
+        }
+        <BegruendeterButton Typ="submit" Freigabe="freigabe" Beschaeftigt="beschaeftigt">Aufnehmen</BegruendeterButton>
+    </form>
+}
+
+@code {
+    private Freigabe? freigabe;
+    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private readonly HashSet<Guid> gewaehlt = [];
+    private string vorname = "", nachname = "";
+    private string? mail, fehler;
+    private DateOnly geburtsdatum = new(2015, 1, 1), eintritt;
+    private Geschlecht geschlecht = Geschlecht.OhneAngabe;
+    private Mitgliedsstatus status = Mitgliedsstatus.Aktiv;
+    private bool beschaeftigt;
+    private NaechsteSchritte? ergebnis;
+
+    protected override async Task OnInitializedAsync()
+    {
+        eintritt = Dienst.Heute;
+        freigabe = await Dienst.DarfVerwaltenAsync();
+        einheiten = await Dienst.EinheitenAsync(eintritt);
+    }
+
+    private void Umschalten(Guid id)
+    {
+        if (!gewaehlt.Remove(id))
+        {
+            gewaehlt.Add(id);
+        }
+    }
+
+    private async Task AufnehmenAsync()
+    {
+        beschaeftigt = true;
+        fehler = null;
+        try
+        {
+            (_, ergebnis) = await Dienst.AufnehmenAsync(new Aufnahme(vorname, nachname, geburtsdatum, geschlecht, eintritt, status, gewaehlt.ToList(), mail));
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+        finally
+        {
+            beschaeftigt = false;
+        }
+    }
+}

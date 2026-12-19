@@ -1,0 +1,23 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Infrastructure.Persistenz;
+
+namespace VereinPerfekt.Infrastructure;
+
+public static class Registrierung
+{
+    /// <summary>Datenbank (PostgreSQL) und Fachdienste. Verbindung aus <c>ConnectionStrings:Verein</c>.</summary>
+    public static IServiceCollection AddVereinPerfekt(this IServiceCollection dienste, IConfiguration konfiguration)
+    {
+        var verbindung = konfiguration.GetConnectionString("Verein")
+            ?? throw new InvalidOperationException("ConnectionStrings:Verein fehlt (Benutzergeheimnisse oder Umgebungsvariable ConnectionStrings__Verein).");
+        dienste.AddDbContext<PostgresDatenbank>(o => o.UseNpgsql(verbindung));
+        dienste.AddScoped<Datenbank>(s => s.GetRequiredService<PostgresDatenbank>());
+        dienste.AddSingleton(TimeProvider.System);
+        dienste.AddScoped<MitgliederDienst>();
+        return dienste;
+    }
+}

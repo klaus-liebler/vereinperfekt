@@ -25,7 +25,7 @@ Musikverein Höpfingen, SC09 Greven, CDU Greven; Demodaten zeigen **erfundene** 
 ```bash
 git submodule update --init                      # extern/webkern
 dotnet build VereinPerfekt.slnx                  # Warnungen sind Fehler
-dotnet test --project tests/VereinPerfekt.Domain.Tests
+dotnet test --solution VereinPerfekt.slnx          # Application-Tests brauchen PostgreSQL (VEREINPERFEKT_TEST_DB)
 dotnet run --project src/VereinPerfekt.Web --launch-profile http   # http://localhost:5310
 ```
 
@@ -34,5 +34,7 @@ Neue Ansicht = Befehl mit fester Nummer in `src/VereinPerfekt.Web/VereinPerfektB
 
 ## Stand (19.12.2026)
 
-Iteration I0: Spezifikation mit 26 Modulen, Turnierkern im Domain-Projekt (Spielplan, Tabelle, K.o.-Baum, Auslosung; 29 Tests),
-Vorführung Live-Erfassung (`/turnier`) und Monitor (`/monitor`) im Speicher. Nächster Schritt I1 laut `docs/spezifikation/fahrplan.md`.
+I0 fertig (Spezifikation mit 26 Modulen, Turnierkern, Vorführung `/turnier` und `/monitor` im Speicher). I1 Teil 1: PostgreSQL mit
+Ausschlussbedingungen, Personen/Familie/Verein bitemporal, `MitgliederDienst`, `/mitglieder`, `/mitglieder/aufnehmen`, `/personen/{id}`,
+Demodaten SC26 Greven (Vorführperson Jonas Brinkmann handelt in der Entwicklung, bis die Anmeldung kommt). 57 Tests.
+Nächster Schritt: Anmeldung mit `Webkern.Sicherheit`, Vereinsprofil, Postausgang (`docs/spezifikation/fahrplan.md`).

@@ -1,0 +1,17 @@
+@* Folgeschritte nach einer Aktion (Q-01, Muster VhsPerfekt): Meldung und Links, der Hauptschritt hervorgehoben. *@
+@if (Schritte is not null)
+{
+    <div class="naechste-schritte" role="status">
+        <p>@Schritte.Meldung</p>
+        <ul>
+            @foreach (var s in Schritte.Schritte)
+            {
+                <li><a href="@s.Adresse.TrimStart('/')" class="@(s == Schritte.Hauptschritt ? "haupt" : null)">@s.Text</a></li>
+            }
+        </ul>
+    </div>
+}
+
+@code {
+    [Parameter] public NaechsteSchritte? Schritte { get; set; }
+}

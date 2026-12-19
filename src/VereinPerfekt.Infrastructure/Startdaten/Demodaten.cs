@@ -1,0 +1,225 @@
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Verein;
+
+namespace VereinPerfekt.Infrastructure.Startdaten;
+
+/// <summary>
+/// Demodaten des erfundenen Vereins „SC26 Greven“ (Entscheidung Klaus, 19.12.2026): Abteilungen Fußball, Tischtennis, Schach und
+/// Inklusionssport, Familien mit Sorgebeziehungen, eine Person mit vielen Rollen (FA-209), eine Namensänderung und ein Austritt für die
+/// Datenhistorie. Alle Personen sind erfunden (öffentliches Repository).
+/// </summary>
+public static class Demodaten
+{
+    /// <summary>Person der Vorführung: Geschäftsführung, zugleich Mitglied, Trainer und Vater (FA-209).</summary>
+    public static readonly Guid Vorfuehrperson = new("01900000-0000-7000-8000-000000000001");
+
+    private static readonly DateOnly Gruendung = new(1926, 5, 1);
+
+    public static async Task EinspielenAsync(Datenbank db, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var d = new Aufbau(db);
+
+        var verein = d.Einheit("SC26 Greven", Einheitsart.Verein, null);
+        var fussball = d.Einheit("Fußball", Einheitsart.Abteilung, verein);
+        var tischtennis = d.Einheit("Tischtennis", Einheitsart.Abteilung, verein);
+        var schach = d.Einheit("Schach", Einheitsart.Abteilung, verein);
+        var inklusion = d.Einheit("Inklusionssport", Einheitsart.Abteilung, verein);
+        var eJugend = d.Einheit("Fußball E-Jugend", Einheitsart.Gruppe, fussball);
+        var inklusionsteam = d.Einheit("Inklusionsteam Fußball", Einheitsart.Gruppe, inklusion);
+        var vorstand = d.Einheit("Vorstand", Einheitsart.Gremium, verein);
+
+        // Familie Brinkmann: Vater mit vielen Rollen, Mutter, zwei Kinder
+        var jonas = d.Person("Jonas", "Brinkmann", new(1984, 3, 12), Geschlecht.Maennlich, new(2009, 1, 1), Vorfuehrperson);
+        var anna = d.Person("Anna", "Brinkmann", new(1986, 9, 2), Geschlecht.Weiblich, new(2015, 4, 1));
+        var mats = d.Person("Mats", "Brinkmann", new(2016, 6, 21), Geschlecht.Maennlich, new(2022, 8, 1));
+        var ida = d.Person("Ida", "Brinkmann", new(2019, 1, 30), Geschlecht.Weiblich, new(2025, 9, 1));
+        d.Haushalt("Brinkmann", "Am Sportplatz 3", jonas, anna, mats, ida);
+        d.Mitglied(jonas, new(2009, 1, 1), Mitgliedsstatus.Aktiv, verein, fussball);
+        d.Mitglied(anna, new(2015, 4, 1), Mitgliedsstatus.Aktiv, verein, tischtennis);
+        d.Mitglied(mats, new(2022, 8, 1), Mitgliedsstatus.Aktiv, verein, fussball, eJugend);
+        d.Mitglied(ida, new(2025, 9, 1), Mitgliedsstatus.Aktiv, verein, schach);
+        d.Funktion(jonas, verein, Rolle.Geschaeftsfuehrung, new(2021, 3, 20));
+        d.Funktion(jonas, eJugend, Rolle.Uebungsleitung, new(2022, 8, 1));
+        foreach (var kind in new[] { mats, ida })
+        {
+            d.Sorge(kind, jonas, Sorgeart.GemeinsamesSorgerecht);
+            d.Sorge(kind, anna, Sorgeart.GemeinsamesSorgerecht);
+        }
+
+        // Vorstand
+        var ute = d.Person("Ute", "Hoffmann", new(1968, 11, 5), Geschlecht.Weiblich, new(1990, 1, 1));
+        d.Mitglied(ute, new(1990, 1, 1), Mitgliedsstatus.Aktiv, verein, tischtennis);
+        d.Funktion(ute, vorstand, Rolle.Vorstand, new(2018, 3, 15));
+        var bernd = d.Person("Bernd", "Albers", new(1959, 7, 14), Geschlecht.Maennlich, new(1975, 6, 1));
+        d.Mitglied(bernd, new(1975, 6, 1), Mitgliedsstatus.Ehrenmitglied, verein, schach);
+        d.Funktion(bernd, vorstand, Rolle.Kassenwart, new(2012, 3, 10));
+        var petra = d.Person("Petra", "Lohmann", new(1972, 2, 8), Geschlecht.Weiblich, new(2001, 1, 1));
+        d.Mitglied(petra, new(2001, 1, 1), Mitgliedsstatus.Aktiv, verein, inklusion);
+        d.Funktion(petra, inklusion, Rolle.Abteilungsleitung, new(2019, 1, 1));
+        d.Funktion(petra, verein, Rolle.Inklusionsbeauftragte, new(2020, 5, 1));
+
+        // Namensänderung ab Datum (Heirat) für die Datenhistorie: Lena Schulte heißt seit 15.06.2024 Kemper
+        var lena = d.Person("Lena", "Schulte", new(1993, 4, 17), Geschlecht.Weiblich, new(2012, 2, 1));
+        d.Mitglied(lena, new(2012, 2, 1), Mitgliedsstatus.Aktiv, verein, tischtennis);
+        d.Namensaenderung(lena, "Lena", "Kemper", new(2024, 6, 15), new DateTimeOffset(2024, 6, 20, 9, 30, 0, TimeSpan.Zero));
+        d.Funktion(lena, tischtennis, Rolle.Uebungsleitung, new(2023, 1, 1));
+
+        // Familie Yilmaz: alleiniges Sorgerecht, Kind im Inklusionsteam mit Begleitperson
+        var derya = d.Person("Derya", "Yilmaz", new(1988, 12, 3), Geschlecht.Weiblich, new(2024, 3, 1));
+        var emir = d.Person("Emir", "Yilmaz", new(2014, 10, 9), Geschlecht.Maennlich, new(2024, 3, 1));
+        d.Haushalt("Yilmaz", "Lindenweg 12", derya, emir);
+        d.Mitglied(derya, new(2024, 3, 1), Mitgliedsstatus.Foerdernd, verein);
+        d.Mitglied(emir, new(2024, 3, 1), Mitgliedsstatus.Aktiv, verein, inklusion, inklusionsteam);
+        d.Sorge(emir, derya, Sorgeart.AlleinigesSorgerecht);
+        var tim = d.Person("Tim", "Rensing", new(2001, 5, 25), Geschlecht.Maennlich, null);
+        d.Bezug(emir, tim, Bezugsfunktion.Begleitperson);
+        d.Bezug(emir, anna, Bezugsfunktion.Notfallkontakt);
+
+        // Erwachsener mit rechtlicher Betreuung (Inklusion, Modul 6)
+        var karl = d.Person("Karl", "Westhues", new(1997, 8, 1), Geschlecht.Maennlich, new(2020, 1, 1));
+        var marion = d.Person("Marion", "Westhues", new(1965, 3, 19), Geschlecht.Weiblich, null);
+        d.Mitglied(karl, new(2020, 1, 1), Mitgliedsstatus.Aktiv, verein, inklusion, inklusionsteam);
+        d.Sorge(karl, marion, Sorgeart.RechtlicheBetreuung);
+
+        // Weitere Mitglieder
+        var weitere = new (string V, string N, DateOnly G, Geschlecht S, DateOnly E, Mitgliedsstatus St, Guid[] Abt)[]
+        {
+            ("Sophie", "Terhorst", new(2007, 2, 14), Geschlecht.Weiblich, new(2017, 9, 1), Mitgliedsstatus.Aktiv, [fussball]),
+            ("Lukas", "Feldkamp", new(2015, 11, 2), Geschlecht.Maennlich, new(2023, 8, 15), Mitgliedsstatus.Aktiv, [fussball, eJugend]),
+            ("Noah", "Overbeck", new(2016, 3, 8), Geschlecht.Maennlich, new(2023, 8, 15), Mitgliedsstatus.Aktiv, [fussball, eJugend]),
+            ("Mia", "Hölscher", new(2016, 7, 30), Geschlecht.Weiblich, new(2024, 1, 10), Mitgliedsstatus.Aktiv, [fussball, eJugend]),
+            ("Günter", "Bußmann", new(1948, 1, 22), Geschlecht.Maennlich, new(1966, 4, 1), Mitgliedsstatus.Ehrenmitglied, [schach]),
+            ("Elif", "Demir", new(1999, 9, 9), Geschlecht.Weiblich, new(2021, 10, 1), Mitgliedsstatus.Aktiv, [tischtennis]),
+            ("Jan", "Wöstmann", new(1979, 5, 5), Geschlecht.Maennlich, new(2003, 7, 1), Mitgliedsstatus.Passiv, [fussball]),
+            ("Hannah", "Ostendorf", new(2010, 12, 12), Geschlecht.Weiblich, new(2019, 2, 1), Mitgliedsstatus.Aktiv, [schach]),
+            ("Paul", "Niehues", new(1991, 6, 18), Geschlecht.Maennlich, new(2018, 1, 1), Mitgliedsstatus.Ruhend, [tischtennis]),
+            ("Clara", "Ahlers", new(2004, 4, 4), Geschlecht.Weiblich, new(2022, 4, 1), Mitgliedsstatus.Aktiv, [inklusion, inklusionsteam]),
+        };
+        foreach (var w in weitere)
+        {
+            var p = d.Person(w.V, w.N, w.G, w.S, w.E);
+            d.Mitglied(p, w.E, w.St, [verein, .. w.Abt]);
+        }
+
+        // Austritt zum Jahresende 2025 (Datenhistorie, Stichtagsliste)
+        var olaf = d.Person("Olaf", "Kortmann", new(1970, 10, 10), Geschlecht.Maennlich, new(1995, 1, 1));
+        d.Mitglied(olaf, new(1995, 1, 1), Mitgliedsstatus.Aktiv, verein, fussball);
+        d.Austritt(olaf, new(2026, 1, 1), new DateTimeOffset(2025, 11, 3, 15, 0, 0, TimeSpan.Zero));
+
+        await db.SaveChangesAsync(abbruch);
+    }
+
+    /// <summary>Hilfsaufbau mit einem gemeinsamen Startdaten-Vorgang.</summary>
+    private sealed class Aufbau
+    {
+        private readonly Datenbank db;
+        // Übernahme des Altbestands; wer danach eingetreten ist, hat einen eigenen Aufnahme-Vorgang (Wissenszeit passt zur Geschichte).
+        private static readonly DateOnly Uebernahme = new(2023, 1, 2);
+        private readonly Vorgang start = Vorgang.Neu("Übernahme aus Altbestand", new DateTimeOffset(2023, 1, 2, 8, 0, 0, TimeSpan.Zero), Kanal.Startdaten);
+        private readonly Dictionary<Guid, Vorgang> aufnahme = [];
+        private readonly Dictionary<Guid, List<Mitgliedschaft>> mitgliedschaften = [];
+        private readonly Dictionary<Guid, List<Personenname>> namen = [];
+        private int nummer = 1000;
+
+        public Aufbau(Datenbank db)
+        {
+            this.db = db;
+            db.Add(start);
+        }
+
+        public Guid Einheit(string name, Einheitsart art, Guid? uebergeordnet)
+        {
+            var e = new Einheit();
+            db.Add(e);
+            db.Add(Zeitachse.Erfassen(new Einheitsangaben { EinheitId = e.Id, Name = name, Art = art, UebergeordneteEinheitId = uebergeordnet },
+                Gruendung, null, start));
+            return e.Id;
+        }
+
+        public Guid Person(string vorname, string nachname, DateOnly geburt, Geschlecht geschlecht, DateOnly? eintritt, Guid? id = null)
+        {
+            var p = new Person { Id = id ?? Ids.Neu() };
+            db.Add(p);
+            var von = eintritt ?? geburt;
+            var vorgang = start;
+            if (eintritt is { } e && e > Uebernahme)
+            {
+                vorgang = Vorgang.Neu("Mitglied aufgenommen", new DateTimeOffset(e.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero), Kanal.Startdaten,
+                    Vorfuehrperson);
+                db.Add(vorgang);
+            }
+
+            aufnahme[p.Id] = vorgang;
+            var name = Zeitachse.Erfassen(new Personenname { PersonId = p.Id, Vorname = vorname, Nachname = nachname }, von, null, vorgang);
+            namen[p.Id] = [name];
+            db.Add(name);
+            db.Add(Zeitachse.Erfassen(new Personenkern { PersonId = p.Id, Geburtsdatum = geburt, Geschlecht = geschlecht }, von, null, vorgang));
+            db.Add(Zeitachse.Erfassen(new Kontaktweg
+            {
+                PersonId = p.Id, Art = Kontaktart.Mail, Wert = $"{Suchname(vorname)}.{Suchname(nachname)}@verein.example.org",
+            }, von, null, vorgang));
+            return p.Id;
+        }
+
+        public void Mitglied(Guid person, DateOnly eintritt, Mitgliedsstatus status, params Guid[] einheiten)
+        {
+            db.Add(new Mitgliedsnummer { PersonId = person, Nummer = ++nummer });
+            var liste = mitgliedschaften[person] = [];
+            foreach (var e in einheiten)
+            {
+                var m = Zeitachse.Erfassen(new Mitgliedschaft { PersonId = person, EinheitId = e, Status = status }, eintritt, null, aufnahme[person]);
+                liste.Add(m);
+                db.Add(m);
+            }
+        }
+
+        public void Funktion(Guid person, Guid einheit, Rolle rolle, DateOnly von) =>
+            db.Add(Zeitachse.Erfassen(new Funktion { PersonId = person, EinheitId = einheit, Rolle = rolle }, von, null, start));
+
+        public void Haushalt(string name, string strasse, params Guid[] personen)
+        {
+            var h = new Haushalt { Bezeichnung = $"Haushalt {name}" };
+            db.Add(h);
+            db.Add(Zeitachse.Erfassen(new Anschrift { HaushaltId = h.Id, Strasse = strasse, Postleitzahl = "48268", Ort = "Greven" },
+                new(2010, 1, 1), null, start));
+            foreach (var p in personen)
+            {
+                db.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = h.Id, PersonId = p }, new(2010, 1, 1), null, start));
+            }
+        }
+
+        public void Sorge(Guid kind, Guid person, Sorgeart art)
+        {
+            var s = new Sorgebeziehung { KindId = kind, PersonId = person };
+            db.Add(s);
+            db.Add(Zeitachse.Erfassen(new Sorgebeziehungsversion { SorgebeziehungId = s.Id, Art = art }, new(2010, 1, 1), null, start));
+        }
+
+        public void Bezug(Guid kind, Guid person, Bezugsfunktion funktion) =>
+            db.Add(Zeitachse.Erfassen(new Bezugsperson { KindId = kind, PersonId = person, Funktion = funktion }, new(2024, 3, 1), null, start));
+
+        public void Namensaenderung(Guid person, string vorname, string nachname, DateOnly ab, DateTimeOffset erfasst)
+        {
+            var v = Vorgang.Neu("Name geändert", erfasst, Kanal.Verwaltung, Vorfuehrperson, "Heirat");
+            db.Add(v);
+            var a = Zeitachse.Setzen(namen[person], new Personenname { PersonId = person, Vorname = vorname, Nachname = nachname }, ab, null, v,
+                Erfassungsart.AenderungAbDatum);
+            db.AddRange(a.Neu);
+        }
+
+        public void Austritt(Guid person, DateOnly zum, DateTimeOffset erfasst)
+        {
+            var v = Vorgang.Neu("Austritt", erfasst, Kanal.Verwaltung, Vorfuehrperson, "Kündigung zum Jahresende");
+            db.Add(v);
+            foreach (var m in mitgliedschaften[person].ToList())
+            {
+                db.AddRange(Zeitachse.Setzen([m], null, zum, null, v, Erfassungsart.AenderungAbDatum).Neu);
+            }
+        }
+
+        private static string Suchname(string s) => Application.Kern.Suchtext.Normalisieren(s).Replace(' ', '-');
+    }
+}

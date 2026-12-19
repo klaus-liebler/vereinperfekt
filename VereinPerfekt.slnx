@@ -1,10 +1,13 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/VereinPerfekt.Domain/VereinPerfekt.Domain.csproj" />
+    <Project Path="src/VereinPerfekt.Application/VereinPerfekt.Application.csproj" />
+    <Project Path="src/VereinPerfekt.Infrastructure/VereinPerfekt.Infrastructure.csproj" />
     <Project Path="src/VereinPerfekt.Web/VereinPerfekt.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/VereinPerfekt.Domain.Tests/VereinPerfekt.Domain.Tests.csproj" />
+    <Project Path="tests/VereinPerfekt.Application.Tests/VereinPerfekt.Application.Tests.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />

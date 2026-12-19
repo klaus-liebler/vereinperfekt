@@ -1,0 +1,75 @@
+@page "/mitglieder"
+@rendermode InteractiveServer
+@inject MitgliederDienst Dienst
+
+<PageTitle>Mitglieder – VereinPerfekt</PageTitle>
+
+<h1>Mitglieder</h1>
+
+@if (freigabe is { Erlaubt: false })
+{
+    <p class="hinweis" role="alert">@freigabe.Erklaerung</p>
+}
+else
+{
+    <form class="filter" @onsubmit="LadenAsync" @onsubmit:preventDefault>
+        <label>Stichtag <input type="date" @bind="stichtag" @bind:after="LadenAsync" /></label>
+        <label>
+            Abteilung/Gruppe
+            <select @bind="einheitId" @bind:after="LadenAsync">
+                <option value="">alle</option>
+                @foreach (var e in einheiten.Where(e => e.Art != Einheitsart.Verein))
+                {
+                    <option value="@e.EinheitId">@e.Name</option>
+                }
+            </select>
+        </label>
+        <label>Suche <input type="search" @bind="suche" @bind:event="oninput" @bind:after="LadenAsync" placeholder="Name oder Nummer" /></label>
+        <a class="knopf" href="mitglieder/aufnehmen">Mitglied aufnehmen</a>
+    </form>
+
+    <p class="fussnote" aria-live="polite">@zeilen.Count Personen sind am @stichtag.ToString("dd.MM.yyyy") Mitglied@(einheitId is null ? "" : " in der gewählten Einheit").</p>
+
+    <div class="rollbar">
+        <table>
+            <caption class="unsichtbar">Mitglieder am @stichtag.ToString("dd.MM.yyyy")</caption>
+            <thead>
+                <tr><th scope="col">Nr.</th><th scope="col">Name</th><th scope="col">Alter</th><th scope="col" class="breit">Abteilungen und Gruppen</th><th scope="col" class="breit">Funktionen</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var z in zeilen)
+                {
+                    <tr>
+                        <td>@z.Nummer</td>
+                        <td><a href="personen/@z.PersonId">@z.Sortiername</a></td>
+                        <td>@z.Alter</td>
+                        <td class="breit">@string.Join(", ", z.Einheiten)</td>
+                        <td class="breit">@string.Join(", ", z.Rollen)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private Freigabe? freigabe;
+    private DateOnly stichtag;
+    private Guid? einheitId;
+    private string? suche;
+    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private IReadOnlyList<MitgliedZeile> zeilen = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        stichtag = Dienst.Heute;
+        freigabe = await Dienst.DarfLesenAsync();
+        if (freigabe.Erlaubt)
+        {
+            einheiten = await Dienst.EinheitenAsync(stichtag);
+            await LadenAsync();
+        }
+    }
+
+    private async Task LadenAsync() => zeilen = await Dienst.ListeAsync(stichtag, einheitId, suche);
+}

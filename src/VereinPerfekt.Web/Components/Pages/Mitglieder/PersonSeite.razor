@@ -1,0 +1,189 @@
+@page "/personen/{PersonId:guid}"
+@rendermode InteractiveServer
+@inject MitgliederDienst Dienst
+
+<PageTitle>@(akte?.Name?.Anzeigename ?? "Person") – VereinPerfekt</PageTitle>
+
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+else if (akte is null)
+{
+    <p>Wird geladen …</p>
+}
+else
+{
+    <h1>@akte.Name?.Anzeigename</h1>
+    <p class="einleitung">
+        @if (akte.Nummer is { } nr) { <span>Mitglied Nr. @nr · </span> }
+        @if (akte.Kern is { } k) { <span>geboren @k.Geburtsdatum.ToString("dd.MM.yyyy") (@akte.Alter Jahre) · @Anzeige.Text(k.Geschlecht)</span> }
+    </p>
+    <label class="stichtag">Stand am <input type="date" @bind="stichtag" @bind:after="LadenAsync" /></label>
+
+    <NaechsteSchritteAnzeige Schritte="schritte" />
+
+    <div class="spalten">
+        <section aria-labelledby="mitgliedschaften">
+            <h2 id="mitgliedschaften">Mitgliedschaften</h2>
+            @if (akte.Mitgliedschaften.Count == 0) { <p>Keine.</p> }
+            <ul>
+                @foreach (var m in akte.Mitgliedschaften)
+                {
+                    <li>@m.Einheit: @Anzeige.Text(m.Status), @Zeitraum(m.Von, m.Bis)</li>
+                }
+            </ul>
+
+            <h2 id="funktionen">Funktionen</h2>
+            @if (akte.Funktionen.Count == 0) { <p>Keine.</p> }
+            <ul>
+                @foreach (var f in akte.Funktionen)
+                {
+                    <li>@Anzeige.Text(f.Rolle) – @f.Einheit, @Zeitraum(f.Von, f.Bis)</li>
+                }
+            </ul>
+
+            <h2 id="familie">Familie und Bezugspersonen</h2>
+            @if (akte.Familie.Count == 0) { <p>Keine.</p> }
+            <ul>
+                @foreach (var b in akte.Familie)
+                {
+                    <li>
+                        <a href="personen/@b.AnderePersonId">@b.AndererName</a>: @b.Beschreibung
+                        @if (b.Befugnisse.Count > 0)
+                        {
+                            <br /><small>Befugnisse: @string.Join(", ", b.Befugnisse.Select(x => Anzeige.Text(x)))</small>
+                        }
+                    </li>
+                }
+            </ul>
+
+            <h2 id="kontakt">Kontakt</h2>
+            <ul>
+                @foreach (var kw in akte.Kontakte)
+                {
+                    <li>@Anzeige.Text(kw.Art): @kw.Wert</li>
+                }
+            </ul>
+        </section>
+
+        <section aria-labelledby="aendern">
+            <h2 id="aendern">Ändern</h2>
+            <form class="formular" @onsubmit="NameAendernAsync" @onsubmit:preventDefault>
+                <fieldset>
+                    <legend>Name</legend>
+                    <label>Vorname <input @bind="vorname" required /></label>
+                    <label>Nachname <input @bind="nachname" required /></label>
+                    <label class="auswahl"><input type="radio" name="art" checked="@(art == Erfassungsart.AenderungAbDatum)" @onchange="() => art = Erfassungsart.AenderungAbDatum" /> Änderung ab Datum (z. B. Heirat)</label>
+                    <label class="auswahl"><input type="radio" name="art" checked="@(art == Erfassungsart.Korrektur)" @onchange="() => art = Erfassungsart.Korrektur" /> Korrektur (war schon immer so)</label>
+                    @if (art == Erfassungsart.AenderungAbDatum)
+                    {
+                        <label>gilt ab <input type="date" @bind="ab" /></label>
+                    }
+                    <label>Grund @(art == Erfassungsart.Korrektur ? "(Pflicht)" : "(optional)") <input @bind="grund" /></label>
+                    <BegruendeterButton Typ="submit" Freigabe="freigabe">Name speichern</BegruendeterButton>
+                </fieldset>
+            </form>
+            @if (akte.Mitgliedschaften.Any(m => m.Bis is null))
+            {
+                <form class="formular" @onsubmit="AustretenAsync" @onsubmit:preventDefault>
+                    <fieldset>
+                        <legend>Austritt</legend>
+                        <label>zum <input type="date" @bind="austritt" /></label>
+                        <label>Grund (optional) <input @bind="austrittGrund" /></label>
+                        <BegruendeterButton Typ="submit" Freigabe="freigabe" Klasse="leise">Austritt erfassen</BegruendeterButton>
+                    </fieldset>
+                </form>
+            }
+            @if (meldung is not null)
+            {
+                <p class="hinweis" role="alert">@meldung</p>
+            }
+        </section>
+    </div>
+
+    <section aria-labelledby="historie">
+        <h2 id="historie">Datenhistorie</h2>
+        <p class="fussnote">Jede Angabe mit Gültigkeit und Erfassung; ersetzte Versionen bleiben sichtbar (bitemporal).</p>
+        <div class="rollbar">
+            <table>
+                <thead>
+                    <tr><th scope="col">Angabe</th><th scope="col">Wert</th><th scope="col">gültig</th><th scope="col" class="breit">erfasst</th><th scope="col" class="breit">Vorgang</th><th scope="col">Stand</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var h in akte.Historie)
+                    {
+                        <tr class="@(h.Ersetzt ? "ersetzt" : null)">
+                            <td>@h.Angabe</td>
+                            <td>@h.Wert</td>
+                            <td>@Zeitraum(h.Von, h.Bis)</td>
+                            <td class="breit">@Vereinszeit.Lokal(h.Erfasst).ToString("dd.MM.yyyy HH:mm")</td>
+                            <td class="breit">@h.Vorgang@(h.Grund is null ? "" : $" ({h.Grund})")</td>
+                            <td>@(h.Ersetzt ? "ersetzt" : Anzeige.Text(h.Erfassungsart))</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid PersonId { get; set; }
+
+    private Personenakte? akte;
+    private Freigabe? freigabe;
+    private DateOnly stichtag, ab, austritt;
+    private string vorname = "", nachname = "";
+    private string? grund, austrittGrund, fehler, meldung;
+    private Erfassungsart art = Erfassungsart.AenderungAbDatum;
+    private NaechsteSchritte? schritte;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        stichtag = ab = Dienst.Heute;
+        austritt = new DateOnly(stichtag.Year, 12, 31).AddDays(1);
+        freigabe = await Dienst.DarfVerwaltenAsync();
+        schritte = null;
+        await LadenAsync();
+    }
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            akte = await Dienst.AkteAsync(PersonId, stichtag);
+            fehler = akte is null ? "Diese Person gibt es nicht." : null;
+            vorname = akte?.Name?.Vorname ?? "";
+            nachname = akte?.Name?.Nachname ?? "";
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+
+    private async Task NameAendernAsync() =>
+        await AusfuehrenAsync(() => Dienst.NameAendernAsync(PersonId, vorname, nachname, ab, art, grund));
+
+    private async Task AustretenAsync() =>
+        await AusfuehrenAsync(() => Dienst.AustretenAsync(PersonId, austritt, austrittGrund));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        meldung = null;
+        try
+        {
+            schritte = await aktion();
+            grund = austrittGrund = null;
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            meldung = f.Message;
+        }
+    }
+
+    private static string Zeitraum(DateOnly von, DateOnly? bis) =>
+        bis is { } b ? $"{von:dd.MM.yyyy} bis {b.AddDays(-1):dd.MM.yyyy}" : $"seit {von:dd.MM.yyyy}";
+}

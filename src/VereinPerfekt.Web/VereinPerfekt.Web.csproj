@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\VereinPerfekt.Domain\VereinPerfekt.Domain.csproj" />
+    <ProjectReference Include="..\VereinPerfekt.Infrastructure\VereinPerfekt.Infrastructure.csproj" />
     <!-- Gemeinsame Bausteine (Git-Submodul extern/webkern): Befehlssuche und Tastaturbefehle -->
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Oberflaeche\Webkern.Oberflaeche.csproj" />
   </ItemGroup>

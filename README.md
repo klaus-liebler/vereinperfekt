@@ -13,6 +13,8 @@ Teil der xPerfekt-Familie (VhsPerfekt, SchulPerfekt, FraktionPerfekt); gemeinsam
 | --- | --- |
 | ![Live-Erfassung](docs/screenshots/turnier-live-erfassung.png) | ![Monitor](docs/screenshots/turnier-monitor.png) |
 | Live-Erfassung: Ergebnis eintragen, Tabellen und Halbfinale rechnen sich sofort | Monitor für Fernseher und Beamer |
+| ![Mitglieder](docs/screenshots/mitglieder.png) | ![Personenakte](docs/screenshots/personenakte.png) |
+| Mitgliederliste zum Stichtag mit Abteilungen und Funktionen | Akte: alle Rollen, Familie, Datenhistorie (bitemporal) |
 
 ## Spezifikation
 
@@ -21,12 +23,14 @@ Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen 
 
 ## Starten
 
-Voraussetzungen: .NET 11 SDK, Git.
+Voraussetzungen: .NET 11 SDK, Git, PostgreSQL (ab 16) mit Benutzer `vereinperfekt` (Passwort `entwicklung`, nur lokal, siehe
+`src/VereinPerfekt.Web/appsettings.Development.json`). Beim ersten Start legt die Anwendung Datenbank, Schema und die Demodaten des
+erfundenen SC26 Greven an.
 
 ```bash
 git clone --recurse-submodules https://github.com/klaus-liebler/vereinperfekt.git
 cd vereinperfekt
-dotnet test --project tests/VereinPerfekt.Domain.Tests
+dotnet test --solution VereinPerfekt.slnx
 dotnet run --project src/VereinPerfekt.Web --launch-profile http
 ```
 

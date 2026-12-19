@@ -1,0 +1,288 @@
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Verein;
+
+namespace VereinPerfekt.Application.Mitglieder;
+
+/// <summary>
+/// Mitglieder und Personen (Modul 2): Liste zum Stichtag, Akte mit allen Rollen und Familie, Aufnahme, Namensänderung ab Datum bzw. Korrektur,
+/// Austritt. Rechte prüft der Dienst selbst (Regel aus VhsPerfekt); die Oberfläche zeigt nur die <see cref="Freigabe"/>.
+/// </summary>
+public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
+{
+    private static readonly Rolle[] VerwaltendeRollen = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung];
+
+    public DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    /// <summary>Lesen: jede Person mit einer Funktion im Verein (Vorstand, Abteilungsleitung, Übungsleitung …).</summary>
+    public async Task<Freigabe> DarfLesenAsync(CancellationToken abbruch = default) =>
+        await RollenAsync(abbruch) is { Count: > 0 }
+            ? Freigabe.Ja
+            : Freigabe.Nein("KEINE_FUNKTION", "Die Mitgliederliste sehen nur Personen mit einer Funktion im Verein.", "Vorstand, Geschäftsführung, Abteilungs- und Übungsleitung");
+
+    /// <summary>Schreiben: Vorstand, Geschäftsführung, Systemverwaltung.</summary>
+    public async Task<Freigabe> DarfVerwaltenAsync(CancellationToken abbruch = default) =>
+        (await RollenAsync(abbruch)).Any(VerwaltendeRollen.Contains)
+            ? Freigabe.Ja
+            : Freigabe.Nein("NICHT_VERWALTEND", "Mitglieder aufnehmen und ändern darf nur, wer den Verein verwaltet.", "Vorstand, Geschäftsführung");
+
+    private async Task<List<Rolle>> RollenAsync(CancellationToken abbruch)
+    {
+        if (ausfuehrung.PersonId is not { } person)
+        {
+            return [];
+        }
+
+        return await db.Gueltig<Funktion>(Heute).Where(f => f.PersonId == person).Select(f => f.Rolle).ToListAsync(abbruch);
+    }
+
+    /// <summary>Einheiten (Verein, Abteilungen, Gruppen) zum Stichtag, für Filter und Aufnahme.</summary>
+    public async Task<IReadOnlyList<Einheitsangaben>> EinheitenAsync(DateOnly stichtag, CancellationToken abbruch = default) =>
+        await db.Gueltig<Einheitsangaben>(stichtag).OrderBy(e => e.Art).ThenBy(e => e.Name).ToListAsync(abbruch);
+
+    /// <summary>Mitgliederliste zum Stichtag (FA-202), optional gefiltert nach Einheit und Suchtext (FA-205, einfache Form).</summary>
+    public async Task<IReadOnlyList<MitgliedZeile>> ListeAsync(DateOnly stichtag, Guid? einheitId = null, string? suche = null,
+        CancellationToken abbruch = default)
+    {
+        (await DarfLesenAsync(abbruch)).Sicherstellen();
+        var mitgliedschaften = await db.Gueltig<Mitgliedschaft>(stichtag)
+            .Where(m => einheitId == null || m.EinheitId == einheitId).ToListAsync(abbruch);
+        var personen = mitgliedschaften.Select(m => m.PersonId).ToHashSet();
+        if (einheitId is not null)
+        {
+            mitgliedschaften = await db.Gueltig<Mitgliedschaft>(stichtag).Where(m => personen.Contains(m.PersonId)).ToListAsync(abbruch);
+        }
+
+        var namen = await db.Gueltig<Personenname>(stichtag).Where(n => personen.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
+        var kerne = await db.Gueltig<Personenkern>(stichtag).Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
+        var nummern = await db.Q<Mitgliedsnummer>().Where(n => personen.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, n => n.Nummer, abbruch);
+        var einheiten = await db.Gueltig<Einheitsangaben>(stichtag).ToDictionaryAsync(e => e.EinheitId, abbruch);
+        var funktionen = await db.Gueltig<Funktion>(stichtag).Where(f => personen.Contains(f.PersonId)).ToListAsync(abbruch);
+
+        var zeilen = personen.Select(p =>
+        {
+            var name = namen.GetValueOrDefault(p);
+            var kern = kerne.GetValueOrDefault(p);
+            return new MitgliedZeile(p, nummern.TryGetValue(p, out var nr) ? nr : null, name?.Sortiername ?? "(ohne Namen)",
+                name?.Anzeigename ?? "(ohne Namen)", kern?.Geburtsdatum, kern is null ? null : Lebensalter.Alter(kern.Geburtsdatum, stichtag),
+                mitgliedschaften.Where(m => m.PersonId == p && einheiten.ContainsKey(m.EinheitId) && einheiten[m.EinheitId].Art != Einheitsart.Verein)
+                    .Select(m => einheiten[m.EinheitId].Name).Order(StringComparer.CurrentCulture).ToList(),
+                funktionen.Where(f => f.PersonId == p).Select(f => Anzeige.Text(f.Rolle)).Distinct().ToList());
+        });
+
+        if (!string.IsNullOrWhiteSpace(suche))
+        {
+            var s = Suchtext.Normalisieren(suche);
+            zeilen = zeilen.Where(z => Suchtext.Normalisieren(z.Sortiername).Contains(s, StringComparison.Ordinal)
+                                       || z.Nummer?.ToString(System.Globalization.CultureInfo.InvariantCulture) == suche.Trim());
+        }
+
+        return zeilen.OrderBy(z => Suchtext.Normalisieren(z.Sortiername), StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Akte einer Person zum Stichtag mit allen Rollen, Familie und Datenhistorie.</summary>
+    public async Task<Personenakte?> AkteAsync(Guid personId, DateOnly stichtag, CancellationToken abbruch = default)
+    {
+        (await DarfLesenAsync(abbruch)).Sicherstellen();
+        if (!await db.Q<Person>().AnyAsync(p => p.Id == personId, abbruch))
+        {
+            return null;
+        }
+
+        var name = await db.Gueltig<Personenname>(stichtag).FirstOrDefaultAsync(n => n.PersonId == personId, abbruch);
+        var kern = await db.Gueltig<Personenkern>(stichtag).FirstOrDefaultAsync(k => k.PersonId == personId, abbruch);
+        var nummer = await db.Q<Mitgliedsnummer>().Where(n => n.PersonId == personId).Select(n => (int?)n.Nummer).FirstOrDefaultAsync(abbruch);
+        var kontakte = await db.Gueltig<Kontaktweg>(stichtag).Where(k => k.PersonId == personId).OrderBy(k => k.Art).ThenBy(k => k.Reihenfolge)
+            .ToListAsync(abbruch);
+        var einheiten = await db.Gueltig<Einheitsangaben>(stichtag).ToDictionaryAsync(e => e.EinheitId, abbruch);
+
+        var mitgliedschaften = (await db.Q<Mitgliedschaft>().Where(m => m.PersonId == personId && m.ErsetztDurchId == null).ToListAsync(abbruch))
+            .Where(m => einheiten.ContainsKey(m.EinheitId))
+            .OrderBy(m => einheiten[m.EinheitId].Art).ThenBy(m => m.GueltigVon)
+            .Select(m => new AkteMitgliedschaft(m.EinheitId, einheiten[m.EinheitId].Name, einheiten[m.EinheitId].Art, m.Status, m.GueltigVon, m.GueltigBis))
+            .ToList();
+        var funktionen = (await db.Q<Funktion>().Where(f => f.PersonId == personId && f.ErsetztDurchId == null).ToListAsync(abbruch))
+            .Select(f => new AkteFunktion(einheiten.TryGetValue(f.EinheitId, out var e) ? e.Name : "?", f.Rolle, f.GueltigVon, f.GueltigBis))
+            .OrderBy(f => f.Von).ToList();
+
+        return new Personenakte(personId, stichtag, nummer, name, kern, kern is null ? null : Lebensalter.Alter(kern.Geburtsdatum, stichtag),
+            kontakte, mitgliedschaften, funktionen, await FamilieAsync(personId, stichtag, abbruch), await HistorieAsync(personId, abbruch));
+    }
+
+    private async Task<List<AkteBeziehung>> FamilieAsync(Guid personId, DateOnly stichtag, CancellationToken abbruch)
+    {
+        var beziehungen = await db.Q<Sorgebeziehung>().Where(s => s.KindId == personId || s.PersonId == personId).ToListAsync(abbruch);
+        var ids = beziehungen.Select(b => b.Id).ToList();
+        var versionen = await db.Gueltig<Sorgebeziehungsversion>(stichtag).Where(v => ids.Contains(v.SorgebeziehungId))
+            .ToDictionaryAsync(v => v.SorgebeziehungId, abbruch);
+        var abweichungen = await db.Gueltig<Befugnisabweichung>(stichtag).Where(a => ids.Contains(a.SorgebeziehungId)).ToListAsync(abbruch);
+        var beteiligte = beziehungen.SelectMany(b => new[] { b.KindId, b.PersonId }).Distinct().ToList();
+        var namen = await db.Gueltig<Personenname>(stichtag).Where(n => beteiligte.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
+        var kerne = await db.Gueltig<Personenkern>(stichtag).Where(k => beteiligte.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
+        var sperren = await db.Gueltig<Sperre>(stichtag).Where(s => beteiligte.Contains(s.KindId)).ToListAsync(abbruch);
+
+        var familie = new List<AkteBeziehung>();
+        foreach (var b in beziehungen.Where(b => versionen.ContainsKey(b.Id)))
+        {
+            var art = versionen[b.Id].Art;
+            var volljaehrig = kerne.TryGetValue(b.KindId, out var k) && Lebensalter.Volljaehrig(k.Geburtsdatum, stichtag);
+            var befugnisse = Befugnisregel.Wirksam(art,
+                abweichungen.Where(a => a.SorgebeziehungId == b.Id).ToDictionary(a => a.Befugnis, a => a.Erteilt), volljaehrig,
+                sperren.Any(s => s.KindId == b.KindId && s.GesperrtePersonId == b.PersonId));
+            var istKind = b.KindId == personId;
+            var andere = istKind ? b.PersonId : b.KindId;
+            var beschreibung = istKind ? $"{Anzeige.Text(art)} (sorgt für diese Person)" : $"Kind ({Anzeige.Text(art)})";
+            familie.Add(new AkteBeziehung(andere, namen.TryGetValue(andere, out var n) ? n.Anzeigename : "?", beschreibung, befugnisse));
+        }
+
+        var bezug = await db.Gueltig<Bezugsperson>(stichtag).Where(x => x.KindId == personId || x.PersonId == personId).ToListAsync(abbruch);
+        var bezugIds = bezug.SelectMany(x => new[] { x.KindId, x.PersonId }).Except(namen.Keys).ToList();
+        foreach (var n in await db.Gueltig<Personenname>(stichtag).Where(n => bezugIds.Contains(n.PersonId)).ToListAsync(abbruch))
+        {
+            namen[n.PersonId] = n;
+        }
+
+        foreach (var x in bezug)
+        {
+            var andere = x.KindId == personId ? x.PersonId : x.KindId;
+            var text = x.KindId == personId ? Anzeige.Text(x.Funktion) : $"{Anzeige.Text(x.Funktion)} für";
+            familie.Add(new AkteBeziehung(andere, namen.TryGetValue(andere, out var n) ? n.Anzeigename : "?", text, []));
+        }
+
+        return familie;
+    }
+
+    private async Task<List<Historienzeile>> HistorieAsync(Guid personId, CancellationToken abbruch)
+    {
+        var zeilen = new List<Historienzeile>();
+        foreach (var n in await db.Q<Personenname>().Include(v => v.ErfasstDurch).Where(v => v.PersonId == personId).ToListAsync(abbruch))
+        {
+            zeilen.Add(Zeile("Name", $"{n.Vorname} {n.Nachname}", n));
+        }
+
+        foreach (var k in await db.Q<Personenkern>().Include(v => v.ErfasstDurch).Where(v => v.PersonId == personId).ToListAsync(abbruch))
+        {
+            zeilen.Add(Zeile("Geburtsdatum, Geschlecht", $"{k.Geburtsdatum:dd.MM.yyyy}, {Anzeige.Text(k.Geschlecht)}", k));
+        }
+
+        foreach (var m in await db.Q<Mitgliedschaft>().Include(v => v.ErfasstDurch).Where(v => v.PersonId == personId).ToListAsync(abbruch))
+        {
+            var einheit = await db.Q<Einheitsangaben>().Where(e => e.EinheitId == m.EinheitId && e.ErsetztDurchId == null)
+                .Select(e => e.Name).FirstOrDefaultAsync(abbruch);
+            zeilen.Add(Zeile("Mitgliedschaft", $"{einheit}: {Anzeige.Text(m.Status)}", m));
+        }
+
+        return zeilen.OrderByDescending(z => z.Erfasst).ThenBy(z => z.Angabe, StringComparer.Ordinal).ToList();
+
+        static Historienzeile Zeile(string angabe, string wert, BitemporaleVersion v) =>
+            new(angabe, wert, v.GueltigVon, v.GueltigBis, v.ErfasstDurch.Zeitpunkt, v.ErfasstDurch.Art, v.Erfassungsart, v.ErfasstDurch.Grund,
+                v.ErsetztDurchId is not null);
+    }
+
+    /// <summary>Nimmt ein Mitglied auf (UC-202): Person, Name, Kern, Mitgliedsnummer, Mitgliedschaft im Verein und in Abteilungen.</summary>
+    public async Task<(Guid PersonId, NaechsteSchritte Schritte)> AufnehmenAsync(Aufnahme a, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        if (string.IsNullOrWhiteSpace(a.Vorname) || string.IsNullOrWhiteSpace(a.Nachname))
+        {
+            throw new FachlicherFehler("NAME_FEHLT", "Vor- und Nachname sind Pflicht.");
+        }
+
+        if (a.Geburtsdatum > a.Eintritt)
+        {
+            throw new FachlicherFehler("GEBURT_NACH_EINTRITT", "Das Geburtsdatum liegt nach dem Eintritt.");
+        }
+
+        var verein = await VereinAsync(a.Eintritt, abbruch);
+        var vorgang = Vorgang.Neu("Mitglied aufgenommen", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
+        db.Add(vorgang);
+        var person = new Person();
+        db.Add(person);
+        db.Add(Zeitachse.Erfassen(new Personenname { PersonId = person.Id, Vorname = a.Vorname.Trim(), Nachname = a.Nachname.Trim() }, a.Eintritt, null, vorgang));
+        db.Add(Zeitachse.Erfassen(new Personenkern { PersonId = person.Id, Geburtsdatum = a.Geburtsdatum, Geschlecht = a.Geschlecht }, a.Eintritt, null, vorgang));
+        if (!string.IsNullOrWhiteSpace(a.Mail))
+        {
+            db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = person.Id, Art = Kontaktart.Mail, Wert = a.Mail.Trim() }, a.Eintritt, null, vorgang));
+        }
+
+        var nummer = (await db.Q<Mitgliedsnummer>().MaxAsync(n => (int?)n.Nummer, abbruch) ?? 1000) + 1;
+        db.Add(new Mitgliedsnummer { PersonId = person.Id, Nummer = nummer });
+        foreach (var einheit in a.Abteilungen.Prepend(verein).Distinct())
+        {
+            db.Add(Zeitachse.Erfassen(new Mitgliedschaft { PersonId = person.Id, EinheitId = einheit, Status = a.Status }, a.Eintritt, null, vorgang));
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        return (person.Id, NaechsteSchritte.Mit($"{a.Vorname} {a.Nachname} ist Mitglied Nr. {nummer}.",
+            new Folgeschritt("Akte öffnen", $"/personen/{person.Id}", true),
+            new Folgeschritt("Weiteres Mitglied aufnehmen", "/mitglieder/aufnehmen")));
+    }
+
+    /// <summary>
+    /// Ändert den Namen ab einem Datum (z. B. Heirat) oder korrigiert ihn („war schon immer so“, mit Grund) – FA-201.
+    /// </summary>
+    public async Task<NaechsteSchritte> NameAendernAsync(Guid personId, string vorname, string nachname, DateOnly ab, Erfassungsart art,
+        string? grund, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        if (art is not (Erfassungsart.AenderungAbDatum or Erfassungsart.Korrektur))
+        {
+            throw new FachlicherFehler("ART_UNGUELTIG", "Erlaubt sind „Änderung ab Datum“ und „Korrektur“.");
+        }
+
+        var versionen = await db.Q<Personenname>().Where(n => n.PersonId == personId && n.ErsetztDurchId == null).ToListAsync(abbruch);
+        if (versionen.Count == 0)
+        {
+            throw new FachlicherFehler("PERSON_UNBEKANNT", "Zu dieser Person gibt es keinen Namen.");
+        }
+
+        var vorgang = Vorgang.Neu(art == Erfassungsart.Korrektur ? "Name korrigiert" : "Name geändert", zeit.GetUtcNow(), ausfuehrung.Kanal,
+            ausfuehrung.PersonId, string.IsNullOrWhiteSpace(grund) ? null : grund.Trim());
+        // Korrektur gilt für den ganzen bisherigen Zeitraum, Änderung ab dem Datum bis offen.
+        var von = art == Erfassungsart.Korrektur ? versionen.Min(v => v.GueltigVon) : ab;
+        var aenderung = Zeitachse.Setzen(versionen, new Personenname { PersonId = personId, Vorname = vorname.Trim(), Nachname = nachname.Trim() },
+            von, null, vorgang, art);
+        db.Add(vorgang);
+        db.Anwenden(aenderung);
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit(art == Erfassungsart.Korrektur ? "Name korrigiert." : $"Name gilt ab {ab:dd.MM.yyyy}.",
+            new Folgeschritt("Datenhistorie ansehen", $"/personen/{personId}#historie", true));
+    }
+
+    /// <summary>Austritt zum Datum (UC-204): beendet alle laufenden Mitgliedschaften; Funktionen bleiben und werden als Folgeschritt angeboten.</summary>
+    public async Task<NaechsteSchritte> AustretenAsync(Guid personId, DateOnly zum, string? grund, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var laufend = await db.Q<Mitgliedschaft>()
+            .Where(m => m.PersonId == personId && m.ErsetztDurchId == null && (m.GueltigBis == null || m.GueltigBis > zum)).ToListAsync(abbruch);
+        if (laufend.Count == 0)
+        {
+            throw new FachlicherFehler("KEINE_MITGLIEDSCHAFT", $"Zum {zum:dd.MM.yyyy} besteht keine Mitgliedschaft mehr.");
+        }
+
+        var vorgang = Vorgang.Neu("Austritt", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId, grund);
+        db.Add(vorgang);
+        foreach (var gruppe in laufend.GroupBy(m => m.EinheitId))
+        {
+            db.Anwenden(Zeitachse.Setzen(gruppe, null, zum, null, vorgang, Erfassungsart.AenderungAbDatum));
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        var hatFunktionen = await db.Q<Funktion>().AnyAsync(f => f.PersonId == personId && f.ErsetztDurchId == null && (f.GueltigBis == null || f.GueltigBis > zum), abbruch);
+        var schritte = new List<Folgeschritt> { new("Akte öffnen", $"/personen/{personId}", !hatFunktionen) };
+        if (hatFunktionen)
+        {
+            schritte.Insert(0, new Folgeschritt("Funktionen der Person prüfen", $"/personen/{personId}#funktionen", true));
+        }
+
+        return new NaechsteSchritte($"Austritt zum {zum:dd.MM.yyyy} erfasst.", schritte);
+    }
+
+    private async Task<Guid> VereinAsync(DateOnly tag, CancellationToken abbruch) =>
+        await db.Gueltig<Einheitsangaben>(tag).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch)
+        ?? throw new FachlicherFehler("KEIN_VEREIN", "Es ist noch kein Verein angelegt.");
+}

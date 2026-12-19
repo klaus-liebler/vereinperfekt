@@ -22,9 +22,10 @@ Nicht verwenden: QuestPDF, Nager.Date, MediatR, AutoMapper, FluentAssertions. Ne
 ## Struktur
 
 ```
-src/VereinPerfekt.Domain          Fachmodell ohne Abhängigkeiten (heute: Turniere – Spielplan, Tabelle, K.o.-Baum, Auslosung)
-src/VereinPerfekt.Application     Dienste/Anwendungsfälle, Ports (I…Speicher), Rechteprüfung, Protokoll        (ab I1)
-src/VereinPerfekt.Infrastructure  EF Core, Quartz-Jobs, PDF, Startdaten                                    (ab I1)
+src/VereinPerfekt.Domain          Fachmodell ohne Abhängigkeiten: Gemeinsam (Vorgang, Zeitachse, Freigabe), Personen und Familie,
+                                  Verein (Einheiten, Mitgliedschaften, Funktionen), Turniere
+src/VereinPerfekt.Application     Datenbank als Port (Modell per Konvention), Dienste mit Rechteprüfung (MitgliederDienst)
+src/VereinPerfekt.Infrastructure  PostgreSQL (Ausschlussbedingungen, DIN-5007-Collation, Schemaprüfwert), Demodaten SC26 Greven
 src/VereinPerfekt.Adapters.Mocks  Mail, Push, Zahlung, Ergebnisquellen, Bank (Mocks)                       (ab I1)
 src/VereinPerfekt.Web             Blazor-Seiten, Monitor, öffentliche Seiten, Web-Komponenten
 tests/VereinPerfekt.*.Tests       je Schicht
