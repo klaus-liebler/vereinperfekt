@@ -31,6 +31,7 @@ public static class VereinPerfektBefehle
         .Ausnehmen("/anmelden", "Anmeldung (Baustein aus webkern)")
         .Ausnehmen("/anmelden/zweiter-faktor", "Anmeldung (Baustein aus webkern)")
         .Ausnehmen("/zugang", "Zugangslink (Baustein aus webkern)")
+        .Ausnehmen("/anzeige", "Monitor koppeln: Code am Fernseher eingeben, ohne Anmeldung (UC-901)")
         .Ausnehmen("/nicht-gefunden", "Fehlerseite")
         .Ausnehmen("/fehler", "Fehlerseite");
 }

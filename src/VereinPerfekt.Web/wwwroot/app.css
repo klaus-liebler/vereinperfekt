@@ -99,3 +99,18 @@ dl.angaben dd { margin: 0; }
 .spielplan .ergebnis { white-space: nowrap; }
 .spielplan .ergebnis input[type=number] { width: 3.5rem; }
 .grund-eingabe { width: 11rem; margin-left: .3rem; }
+/* Feld-Link am Handy (UC-805) */
+.feldseite { max-width: 34rem; margin: 0 auto; padding: 1rem; }
+.feldseite h1 small { display: block; font-size: 1rem; font-weight: normal; }
+.feld-eingabe { display: grid; gap: 1rem; margin: 1rem 0; }
+.zaehler { display: grid; grid-template-columns: 1fr 3.5rem 3.5rem 3.5rem; align-items: center; gap: .5rem; }
+.zaehler-name { font-weight: 600; }
+.zaehler button { min-height: 3.5rem; font-size: 1.8rem; border-radius: .5rem; border: 1px solid #1b5e3b; background: #fff; color: #1b5e3b; }
+.zaehler button:disabled { opacity: .4; }
+.zaehler output { text-align: center; font-size: 2rem; font-weight: 700; }
+.knopf.gross { width: 100%; min-height: 3.5rem; font-size: 1.2rem; }
+.feld-gespielt li { margin: .4rem 0; }
+.geraete code { font-size: .95rem; word-break: break-all; }
+.monitor-kopplung { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; font-size: 2rem; }
+.monitor-kopplung input { font-size: 2.5rem; letter-spacing: .2em; width: 14ch; }
+.monitor-kopplung button { font-size: 2rem; padding: .5rem 1.5rem; }

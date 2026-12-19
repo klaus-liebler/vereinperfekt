@@ -54,6 +54,10 @@ Finale von selbst, und die Meldung nennt die betroffenen Spiele (UC-807). `Turni
 und Monitor zum Neuladen an (FA-807). Unentscheidbarer Gleichstand auf einem Endrundenplatz sperrt die Bestätigung der Endrunde mit
 Begründung; der protokollierte Losentscheid folgt.
 
+Geräte ohne Konto (FA-804, FA-901) bekommen einen `Geraetezugang` (Art Feld oder Monitor): Code aus 24 bzw. 12 Zeichen ohne
+verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf als eigenes Ereignis. Neue Feld-Links widerrufen die alten; offene
+Seiten prüfen den Code bei jedem Neuladen und sperren sich.
+
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 

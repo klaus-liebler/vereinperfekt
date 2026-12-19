@@ -28,6 +28,47 @@ else if (Ansicht is { } a)
         <p class="hinweis" role="alert">@fehler</p>
     }
 
+    @if (leiten.Erlaubt)
+    {
+        <details class="geraete">
+            <summary>Geräte ohne Konto: Feld-Links und Monitore (@geraete.Count aktiv)</summary>
+            <p>
+                Feld-Links geben Schiedsrichter/innen die Ergebniseingabe für ihr Feld, ohne Konto. Monitore zeigen Tabellen, nächste Spiele
+                und Hinweise. Jeder Zugang lässt sich einzeln widerrufen.
+            </p>
+            <p>
+                <button type="button" class="knopf" @onclick="FeldLinksAsync">@(geraete.Any(g => g.Art == Geraeteart.Feld) ? "Feld-Links neu erzeugen" : "Feld-Links erzeugen")</button>
+            </p>
+            @if (neueLinks is not null)
+            {
+                <ul>
+                    @foreach (var (f, pfad) in neueLinks)
+                    {
+                        <li>Feld @f: <a href="@pfad" target="_blank"><code>@(Navigation.BaseUri)@pfad</code></a></li>
+                    }
+                </ul>
+            }
+            <form class="formular" @onsubmit="MonitorAsync" @onsubmit:preventDefault>
+                <label>Monitor-Bezeichnung <input @bind="monitorName" maxlength="80" placeholder="z. B. Beamer Halle" /></label>
+                <button type="submit" class="knopf">Monitor koppeln</button>
+            </form>
+            @if (neuerMonitor is not null)
+            {
+                <p>Auf dem Gerät öffnen: <a href="@neuerMonitor" target="_blank"><code>@(Navigation.BaseUri)@neuerMonitor</code></a> oder unter <code>@(Navigation.BaseUri)anzeige</code> den Code <strong>@neuerMonitor["anzeige/".Length..]</strong> eingeben.</p>
+            }
+            @if (geraete.Count > 0)
+            {
+                <ul>
+                    @foreach (var g in geraete)
+                    {
+                        <li>@Anzeige.Text(g.Art): @g.Bezeichnung (seit @Vereinszeit.Lokal(g.AngelegtAm).ToString("dd.MM. HH:mm"))
+                            <button type="button" class="leise" @onclick="() => WiderrufenAsync(g.Id)">widerrufen</button></li>
+                    }
+                </ul>
+            }
+        </details>
+    }
+
     @if (a.Phase == Turnierphase.Planung)
     {
         <section aria-labelledby="mannschaften">
@@ -117,6 +158,12 @@ else if (Ansicht is { } a)
     private string? fehler;
     private string neuName = "", neuVerein = "", neuBemerkung = "";
     private int? startwert;
+    private IReadOnlyList<Geraetezugang> geraete = [];
+    private IReadOnlyList<(int Feld, string Pfad)>? neueLinks;
+    private string? neuerMonitor;
+    private string monitorName = "";
+
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
 
     protected override async Task NachDemLadenAsync()
     {
@@ -124,6 +171,7 @@ else if (Ansicht is { } a)
         melden = await Dienst.DarfMeldenAsync(Id);
         auslosen = await Dienst.DarfAuslosenAsync(Id);
         endrunde = await Dienst.DarfEndrundeBestaetigenAsync(Id);
+        geraete = leiten.Erlaubt ? await Dienst.GeraeteAsync(Id) : [];
         // Geänderte Ergebnisse (eigene oder von anderen Geräten) übernehmen; eigene, noch nicht gespeicherte Eingaben bleiben stehen.
         foreach (var s in Ansicht!.Spiele)
         {
@@ -160,6 +208,22 @@ else if (Ansicht is { } a)
         (neuName, neuVerein, neuBemerkung) = ("", "", "");
         return r;
     });
+
+    private Task FeldLinksAsync() => AusfuehrenAsync(async () =>
+    {
+        var (links, folge) = await Dienst.FeldLinksErzeugenAsync(Id);
+        neueLinks = links;
+        return folge;
+    });
+
+    private Task MonitorAsync() => AusfuehrenAsync(async () =>
+    {
+        var (pfad, folge) = await Dienst.MonitorKoppelnAsync(Id, monitorName);
+        (neuerMonitor, monitorName) = (pfad, "");
+        return folge;
+    });
+
+    private Task WiderrufenAsync(Guid id) => AusfuehrenAsync(() => Dienst.WiderrufenAsync(id));
 
     private Task AuslosenAsync() => AusfuehrenAsync(() => Dienst.AuslosenAsync(Id, startwert));
 

@@ -1,0 +1,27 @@
+@page "/anzeige"
+@layout MonitorLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@inject NavigationManager Navigation
+
+<PageTitle>Monitor koppeln – VereinPerfekt</PageTitle>
+
+@* Kopplung am Fernseher oder Beamer (UC-901): Code aus der Turnierleitung eingeben, ohne Anmeldung am Gerät. *@
+<h1>Monitor koppeln</h1>
+<form class="monitor-kopplung" @onsubmit="Koppeln" @onsubmit:preventDefault>
+    <label>Code aus der Turnierleitung <input @bind="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+    <button type="submit">Anzeigen</button>
+</form>
+
+@code {
+    private string code = "";
+
+    private void Koppeln()
+    {
+        var c = new string(code.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        if (c.Length > 0)
+        {
+            Navigation.NavigateTo($"anzeige/{c}");
+        }
+    }
+}

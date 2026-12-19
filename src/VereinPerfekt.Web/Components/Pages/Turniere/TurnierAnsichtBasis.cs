@@ -28,6 +28,11 @@ public abstract class TurnierAnsichtBasis : ComponentBase, IDisposable
 
     protected override async Task OnInitializedAsync()
     {
+        if (!await VorbereitenAsync())
+        {
+            return;
+        }
+
         Ereignisse.Geaendert += Geaendert;
         await LadenAsync();
     }
@@ -67,6 +72,16 @@ public abstract class TurnierAnsichtBasis : ComponentBase, IDisposable
         {
             Ladefehler = f.Message;
         }
+    }
+
+    /// <summary>Vor dem ersten Laden, z. B. um aus einem Code das Turnier zu bestimmen; false = nicht laden.</summary>
+    protected virtual Task<bool> VorbereitenAsync() => Task.FromResult(true);
+
+    /// <summary>Zeigt statt des Turniers eine Meldung (z. B. widerrufener Link).</summary>
+    protected void Sperren(string text)
+    {
+        Ansicht = null;
+        Ladefehler = text;
     }
 
     /// <summary>Für Seiten, die nach jedem Laden mehr brauchen (z. B. Freigaben).</summary>

@@ -330,12 +330,36 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     /// Trägt ein Ergebnis ein (UC-805) oder korrigiert es (UC-807, Grund Pflicht). Im K.o.-Spiel braucht es einen Sieger. Die Meldung
     /// sagt, welche Folgespiele sich durch eine Korrektur ändern.
     /// </summary>
-    public async Task<NaechsteSchritte> EintragenAsync(Guid spielId, int toreHeim, int toreGast, string? grund = null, string quelle = "Turnierleitung",
-        CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> EintragenAsync(Guid spielId, int toreHeim, int toreGast, string? grund = null, CancellationToken abbruch = default)
     {
         var spiel = await db.Q<Spiel>().FirstOrDefaultAsync(s => s.Id == spielId, abbruch)
                     ?? throw new FachlicherFehler("UNBEKANNT", "Dieses Spiel gibt es nicht.");
         (await DarfLeitenAsync(spiel.TurnierId, abbruch)).Sicherstellen();
+        return await EintragenAsync(spiel, toreHeim, toreGast, grund, "Turnierleitung", ausfuehrung.PersonId, abbruch);
+    }
+
+    /// <summary>
+    /// Ergebnis per Feld-Link ohne Konto (FA-804): nur für Spiele dieses Felds. Eine zweite, abweichende Meldung für dasselbe Spiel
+    /// (Doppelerfassung von zwei Geräten) gilt als Korrektur und braucht einen Grund; dieselbe Meldung ändert nichts.
+    /// </summary>
+    public async Task<NaechsteSchritte> EintragenPerFeldAsync(string code, Guid spielId, int toreHeim, int toreGast, string? grund = null,
+        CancellationToken abbruch = default)
+    {
+        var zugang = await GeraetAsync(code, Geraeteart.Feld, abbruch)
+                     ?? throw new FachlicherFehler("LINK_UNGUELTIG", "Dieser Feld-Link gilt nicht mehr. Bitte bei der Turnierleitung einen neuen holen.");
+        var spiel = await db.Q<Spiel>().FirstOrDefaultAsync(s => s.Id == spielId, abbruch);
+        if (spiel is null || spiel.TurnierId != zugang.TurnierId || spiel.Feld != zugang.Feld)
+        {
+            throw new FachlicherFehler("ANDERES_FELD", $"Über diesen Link werden nur Spiele auf Feld {zugang.Feld} eingetragen.");
+        }
+
+        return await EintragenAsync(spiel, toreHeim, toreGast, grund, $"Feld {zugang.Feld}", null, abbruch);
+    }
+
+    private async Task<NaechsteSchritte> EintragenAsync(Spiel spiel, int toreHeim, int toreGast, string? grund, string quelle, Guid? person,
+        CancellationToken abbruch)
+    {
+        var spielId = spiel.Id;
         if (toreHeim is < 0 or > 999 || toreGast is < 0 or > 999)
         {
             throw new FachlicherFehler("ERGEBNIS_UNGUELTIG", "Bitte ein Ergebnis zwischen 0 und 999 eintragen.");
@@ -366,7 +390,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
         db.Add(new Ergebnismeldung
         {
-            SpielId = spielId, ToreHeim = toreHeim, ToreGast = toreGast, Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = ausfuehrung.PersonId,
+            SpielId = spielId, ToreHeim = toreHeim, ToreGast = toreGast, Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = person,
             Quelle = quelle, Grund = korrektur ? grund!.Trim() : null,
         });
         await db.SaveChangesAsync(abbruch);
@@ -473,5 +497,104 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         ereignisse.Melden(turnierId);
         return NaechsteSchritte.Mit($"Endrunde bestätigt: {neu.Count} Spiele angesetzt, Beginn {Vereinszeit.Lokal(neu[0].Beginn):HH:mm} Uhr.",
             new Folgeschritt("Monitor öffnen", $"turniere/{turnierId}/monitor", true));
+    }
+    // ---------- Geräte ohne Konto: Feld-Links und Monitore ----------
+
+    private const string Zeichen = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // ohne 0/O, 1/I: am Fernseher abtippbar
+
+    /// <summary>Neuer Code: 12 Zeichen (60 Bit) für Monitore, 24 Zeichen für Feld-Links.</summary>
+    private static string NeuerCode(int laenge) =>
+        string.Create(laenge, 0, (z, _) =>
+        {
+            for (var i = 0; i < z.Length; i++)
+            {
+                z[i] = Zeichen[System.Security.Cryptography.RandomNumberGenerator.GetInt32(Zeichen.Length)];
+            }
+        });
+
+    public static string Hash(string code) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(code.Trim().ToUpperInvariant())));
+
+    /// <summary>Gültiger Gerätezugang zum Code, sonst null.</summary>
+    public async Task<Geraetezugang?> GeraetAsync(string code, Geraeteart art, CancellationToken abbruch = default)
+    {
+        if (string.IsNullOrWhiteSpace(code) || code.Length > 64)
+        {
+            return null;
+        }
+
+        var hash = Hash(code);
+        var zugang = await db.Q<Geraetezugang>().AsNoTracking().FirstOrDefaultAsync(g => g.CodeHash == hash && g.Art == art, abbruch);
+        return zugang is null || await db.Q<Geraetezugangswiderruf>().AnyAsync(w => w.GeraetezugangId == zugang.Id, abbruch) ? null : zugang;
+    }
+
+    /// <summary>Aktive Gerätezugänge eines Turniers (ohne Codes).</summary>
+    public async Task<IReadOnlyList<Geraetezugang>> GeraeteAsync(Guid turnierId, CancellationToken abbruch = default)
+    {
+        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var widerrufen = db.Q<Geraetezugangswiderruf>().Select(w => w.GeraetezugangId);
+        return await db.Q<Geraetezugang>().AsNoTracking().Where(g => g.TurnierId == turnierId && !widerrufen.Contains(g.Id))
+            .OrderBy(g => g.Art).ThenBy(g => g.Feld).ThenBy(g => g.AngelegtAm).ToListAsync(abbruch);
+    }
+
+    /// <summary>
+    /// Erzeugt je Feld einen neuen Link und widerruft die bisherigen (UC-805). Die Codes werden nur jetzt angezeigt; gespeichert ist nur
+    /// ihr Hash. Ergebnis: Feld → Pfad.
+    /// </summary>
+    public async Task<Ergebnis<IReadOnlyList<(int Feld, string Pfad)>>> FeldLinksErzeugenAsync(Guid turnierId, CancellationToken abbruch = default)
+    {
+        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var t = await db.Q<Turnier>().FirstAsync(x => x.Id == turnierId, abbruch);
+        var jetzt = zeit.GetUtcNow();
+        foreach (var alt in (await GeraeteAsync(turnierId, abbruch)).Where(g => g.Art == Geraeteart.Feld))
+        {
+            db.Add(new Geraetezugangswiderruf { GeraetezugangId = alt.Id, Zeitpunkt = jetzt, HandelndePersonId = ausfuehrung.PersonId });
+        }
+
+        var links = new List<(int, string)>();
+        for (var feld = 1; feld <= t.Felder; feld++)
+        {
+            var code = NeuerCode(24);
+            db.Add(new Geraetezugang
+            {
+                TurnierId = turnierId, Art = Geraeteart.Feld, Feld = feld, Bezeichnung = $"Feld {feld}", CodeHash = Hash(code), AngelegtAm = jetzt,
+                HandelndePersonId = ausfuehrung.PersonId,
+            });
+            links.Add((feld, $"feld/{code}"));
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);   // offene Seiten mit alten Links sperren sich
+        return new(links, NaechsteSchritte.Mit($"{links.Count} Feld-Links erzeugt; frühere Feld-Links gelten nicht mehr. Die Links sind nur jetzt sichtbar – bitte gleich weitergeben."));
+    }
+
+    /// <summary>Koppelt einen Monitor (UC-901): Link mit Code, widerrufbar.</summary>
+    public async Task<Ergebnis<string>> MonitorKoppelnAsync(Guid turnierId, string bezeichnung, CancellationToken abbruch = default)
+    {
+        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var code = NeuerCode(12);
+        var name = string.IsNullOrWhiteSpace(bezeichnung) ? "Monitor" : bezeichnung.Trim();
+        db.Add(new Geraetezugang
+        {
+            TurnierId = turnierId, Art = Geraeteart.Monitor, Bezeichnung = name, CodeHash = Hash(code), AngelegtAm = zeit.GetUtcNow(),
+            HandelndePersonId = ausfuehrung.PersonId,
+        });
+        await db.SaveChangesAsync(abbruch);
+        return new($"anzeige/{code}", NaechsteSchritte.Mit($"„{name}“ ist gekoppelt. Code {code} – auf dem Gerät die Adresse öffnen oder den Code unter /anzeige eingeben."));
+    }
+
+    public async Task<NaechsteSchritte> WiderrufenAsync(Guid geraetezugangId, CancellationToken abbruch = default)
+    {
+        var g = await db.Q<Geraetezugang>().FirstOrDefaultAsync(x => x.Id == geraetezugangId, abbruch)
+                ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Zugang gibt es nicht.");
+        (await DarfLeitenAsync(g.TurnierId, abbruch)).Sicherstellen();
+        if (!await db.Q<Geraetezugangswiderruf>().AnyAsync(w => w.GeraetezugangId == g.Id, abbruch))
+        {
+            db.Add(new Geraetezugangswiderruf { GeraetezugangId = g.Id, Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = ausfuehrung.PersonId });
+            await db.SaveChangesAsync(abbruch);
+            ereignisse.Melden(g.TurnierId);
+        }
+
+        return NaechsteSchritte.Mit($"„{g.Bezeichnung}“ ist widerrufen.");
     }
 }

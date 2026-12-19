@@ -153,4 +153,51 @@ public class TurnierDienstTests(Testdatenbank t)
             await dienst.EintragenAsync(s.Id, heimBesser ? 3 : 3 - Math.Min(abstand, 3), heimBesser ? 3 - Math.Min(abstand, 3) : 3, abbruch: A);
         }
     }
+
+    [Fact]
+    public async Task Feld_Links_erlauben_Eingabe_nur_fuer_das_eigene_Feld_und_lassen_sich_widerrufen()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
+        var anonym = t.Turniere(db, null);
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (cup, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Feldtest", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0),
+            "Halle", Regelwerk.Fussball, Gruppen: 1), A);
+        foreach (var n in new[] { "A", "B", "C", "D" })
+        {
+            await leitung.MannschaftMeldenAsync(cup, n, n, abbruch: A);
+        }
+
+        await leitung.AuslosenAsync(cup, 1, A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.FeldLinksErzeugenAsync(cup, A))).Grundcode.ShouldBe("NICHT_ANGEMELDET");
+
+        var (links, _) = await leitung.FeldLinksErzeugenAsync(cup, A);
+        links.Select(l => l.Feld).ShouldBe([1, 2]);
+        var code1 = links[0].Pfad["feld/".Length..];
+        var offen = (await anonym.AnsichtAsync(cup, A)).Spiele.Where(s => !s.Gespielt && s.Besetzt).ToList();
+        var aufFeld1 = offen.First(s => s.Feld == 1);
+        var aufFeld2 = offen.First(s => s.Feld == 2);
+
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld2.Id, 1, 0, abbruch: A))).Grundcode.ShouldBe("ANDERES_FELD");
+        await anonym.EintragenPerFeldAsync(code1.ToLowerInvariant(), aufFeld1.Id, 2, 2, abbruch: A);
+        var meldung = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == aufFeld1.Id).SingleAsync(A);
+        (meldung.Quelle, meldung.HandelndePersonId).ShouldBe(("Feld 1", (Guid?)null));
+
+        // Doppelerfassung von einem zweiten Gerät: gleiche Meldung ändert nichts, abweichende braucht einen Grund
+        (await anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 2, 2, abbruch: A)).Meldung.ShouldContain("nichts geändert");
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, abbruch: A))).Grundcode.ShouldBe("GRUND_FEHLT");
+
+        await leitung.FeldLinksErzeugenAsync(cup, A);
+        (await anonym.GeraetAsync(code1, Geraeteart.Feld, A)).ShouldBeNull();
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, "x", A))).Grundcode.ShouldBe("LINK_UNGUELTIG");
+
+        var (pfad, _) = await leitung.MonitorKoppelnAsync(cup, "Beamer Halle", A);
+        var monitor = await anonym.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Monitor, A);
+        monitor.ShouldNotBeNull().TurnierId.ShouldBe(cup);
+        (await anonym.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Feld, A)).ShouldBeNull();
+        (await leitung.GeraeteAsync(cup, A)).Count.ShouldBe(3);
+        await leitung.WiderrufenAsync(monitor.Id, A);
+        (await anonym.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Monitor, A)).ShouldBeNull();
+    }
 }

@@ -1,4 +1,5 @@
 @page "/turniere/{Id:guid}/monitor"
+@page "/anzeige/{Code}"
 @layout MonitorLayout
 @rendermode InteractiveServer
 @attribute [AllowAnonymous]
@@ -8,7 +9,11 @@
 <PageTitle>Monitor – @(Ansicht?.Name ?? "Turnier")</PageTitle>
 
 @* Folienplan (FA-902): Tabellen → Als Nächstes → Hinweise, je Folie einige Sekunden. Aktualisiert sich ohne Neuladen (FA-904). *@
-@if (Ansicht is { } a)
+@if (Ladefehler is not null)
+{
+    <p class="monitor-gross">@Ladefehler</p>
+}
+else if (Ansicht is { } a)
 {
     <div class="monitor-kopf">
         <span>@a.Name</span>
@@ -75,6 +80,35 @@
         ("Fundsachen", "Liegen gelassen? Fundsachen sind am Turniertisch – oder in der App unter Fundbüro."),
         ("Siegerehrung", "Nach dem Finale auf Feld 1. Alle Mannschaften bekommen eine Urkunde."),
     ];
+
+    /// <summary>Kopplungscode (UC-901); ohne Code öffnet die Turnierleitung den Monitor über die Turnier-Id.</summary>
+    [Parameter] public string? Code { get; set; }
+
+    protected override async Task<bool> VorbereitenAsync()
+    {
+        if (Code is null)
+        {
+            return true;
+        }
+
+        var zugang = await Dienst.GeraetAsync(Code, Geraeteart.Monitor);
+        if (zugang is null)
+        {
+            Sperren("Dieser Monitor ist nicht (mehr) gekoppelt.");
+            return false;
+        }
+
+        Id = zugang.TurnierId;
+        return true;
+    }
+
+    protected override async Task NachDemLadenAsync()
+    {
+        if (Code is not null && await Dienst.GeraetAsync(Code, Geraeteart.Monitor) is null)
+        {
+            Sperren("Die Kopplung dieses Monitors wurde aufgehoben.");
+        }
+    }
 
     private static readonly TimeSpan FolienDauer = TimeSpan.FromSeconds(8);
     private ITimer? takt;
