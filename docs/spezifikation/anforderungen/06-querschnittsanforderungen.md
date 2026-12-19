@@ -10,7 +10,7 @@ Diese Regeln gelten in allen Modulen. Sie stammen überwiegend aus VhsPerfekt, S
 | Q-02 | **Gesperrte Aktionen erklären:** `BegruendeterButton` mit Grund im Tooltip („Bitte zuerst …“). |
 | Q-03 | **Startseite „Heute“:** nur, was jetzt zu tun ist, mit Ein-Tipp-Antworten; „Heute automatisch erledigt“ gruppiert. |
 | Q-04 | **„+ … hinzufügen“** öffnet einen kleinen Dialog; OK nennt fehlende Pflichtangaben. Löschen, Stornieren, Abstimmung schließen nur nach Rückfrage mit Objekt und Folge. |
-| Q-05 | **Befehlssuche und Alt+Nummer** aus webkern; fehlertolerante Alles-Suche streng nach Leserecht. |
+| Q-05 | **Befehlssuche und Alt+Nummer** aus webkern; fehlertolerante Alles-Suche streng nach Leserecht. Ein Suchfeld findet Ansichten **und** Daten: Personen (mit Anschrift als Unterscheidung), Rechnungen und Beiträge, Turniere und Auswärtsturniere, Fundsachen, Inventar, Dokumente, Beschlüsse; „mehr Treffer“ öffnet die gefilterte Liste (Abgleich Webling, 19.12.2026). |
 | Q-06 | **Zurück zur Liste:** Filter in der URL, Detailseiten führen zur gefilterten Liste zurück. |
 | Q-07 | **30-Minuten-Korrekturregel** für eigene Einträge, ausdrücklich nicht für Kassenbuchungen. |
 

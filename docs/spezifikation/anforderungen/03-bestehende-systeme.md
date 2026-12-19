@@ -12,6 +12,7 @@ Recherche Stand 19.12.2026. Marktübersichten: [OMR Reviews Vereinssoftware](htt
 | easyVerein | Alles in einer Web-App, Mitglieder-App, Online-Mitgliedsantrag mit SEPA-Mandat, Buchhaltung mit Sphären, Spendenquittungen | Funktionsfülle ohne Führung: viele Menüs, wenig „was ist als Nächstes zu tun“ |
 | Campai | Moderne Oberfläche, Bankanbindung mit Zuordnungsvorschlägen, Beitragsläufe in wenigen Klicks | Fokus Verwaltung, wenig für Trainings- und Probenalltag |
 | ClubDesk | Website, Mitglieder, Termine und Finanzen in einem; einfache Rechte je Gruppe | Turniere, Kasse und Inklusion fehlen |
+| Webling | Klare Listenansicht mit wählbaren Feldern, gespeicherte Suchen, Gruppenbaum, Organigramm, eigene Datenfelder, Präsenzlisten, globale Suche über Mitglieder und Rechnungen, Export/Drucken/Versenden direkt aus der Liste | Turniere, Inklusion, Familienbefugnisse und Fahrgemeinschaften fehlen; Datenfelder ohne Zeitbezug |
 | SPG-Verein, WISO MeinVerein, S-Verein | Bewährte Buchhaltung, Verbandsmeldungen (LSB-Bestandserhebung), Ehrungen | Desktop-Herkunft, Mitglieder-Selbstbedienung schwach |
 | Spond, Vereinsplaner, TeamSnap | Handy zuerst: Zu-/Absage mit einem Tipp, Anwesenheit, Gruppenchat, Fahrgemeinschaften, Eltern verwalten Kinder | Keine Satzung, Versammlungen, Buchhaltung; Daten oft außerhalb der EU |
 
