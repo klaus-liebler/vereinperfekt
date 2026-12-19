@@ -18,7 +18,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-101 | Anmeldung mit dem Baustein `Webkern.Sicherheit`: Passkey, Passwort + TOTP, Zugangslink, optional SAML/OIDC; zweiter Faktor Pflicht für Vorstand, Kasse, Systemverwaltung, Inklusions- und Kinderschutzbeauftragte | Muss | 0 |
+| FA-101 | Anmeldung mit dem Baustein `Webkern.Sicherheit`: Passkey, Passwort + TOTP, Zugangslink, optional SAML/OIDC; zweiter Faktor Pflicht für Vorstand, Geschäftsführung, Kasse, Systemverwaltung, Inklusions- und Kinderschutzbeauftragte. Umgesetzt in I1: Zugang je Person (Kennung), aktiv nur mit Rolle im Verein (Mitgliedschaft, Funktion oder Sorge für ein Mitglied), Klick-Anmeldung nur in der Entwicklung | Muss | 0 |
 | FA-102 | Rollen sind Rolle × Bereich (Verein, Abteilung, Gruppe, Veranstaltung, Turnier) mit Gültigkeit von/bis, bitemporal historisiert | Muss | 0 |
 | FA-103 | Familienkonto: ein Konto verwaltet mehrere Personen (Kinder, betreute Erwachsene) mit je eigenem Recht (Sorgerecht, Vollmacht, Assistenz) | Muss | 0 |
 | FA-104 | Zweckgebundene Einmal-Links mit Ablauf (Ergebniserfassung, Schichteintrag, Kassenplatz) ohne Zugriff auf Personendaten | Muss | 1 |

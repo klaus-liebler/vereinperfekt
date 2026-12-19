@@ -8,6 +8,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/VereinPerfekt.Domain.Tests/VereinPerfekt.Domain.Tests.csproj" />
     <Project Path="tests/VereinPerfekt.Application.Tests/VereinPerfekt.Application.Tests.csproj" />
+    <Project Path="tests/VereinPerfekt.Web.Tests/VereinPerfekt.Web.Tests.csproj" />
   </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />

@@ -105,6 +105,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Verein.Mitgliedsnummer>().HasIndex(m => m.Nummer).IsUnique();     // FA-203: nie wiederverwendet
         builder.Entity<Domain.Verein.Mitgliedsnummer>().HasIndex(m => m.PersonId).IsUnique();
         builder.Entity<Domain.Personen.Sorgebeziehung>().HasIndex(s => new { s.KindId, s.PersonId }).IsUnique();
+        builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.Kennung).IsUnique();
+        builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.PersonId).IsUnique();
+        builder.Entity<Domain.Identitaet.Sicherheitsereignis>().HasIndex(e => e.Zeitpunkt);
         ModellErgaenzen(builder);
     }
 

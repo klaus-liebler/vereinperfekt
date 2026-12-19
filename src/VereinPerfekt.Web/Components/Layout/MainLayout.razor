@@ -13,6 +13,18 @@
             <a href="monitor" title="@Befehle.Tooltip("monitor")">Monitor</a>
             <a href="hilfe" title="@Befehle.Tooltip("hilfe")">Hilfe</a>
         </nav>
+        <AuthorizeView>
+            <Authorized>
+                <form class="sitzung" method="post" action="abmelden">
+                    <AntiforgeryToken />
+                    <a href="konto/sicherheit" title="Anmeldung und Sicherheit">@context.User.Identity?.Name</a>
+                    <button type="submit" class="leise">Abmelden</button>
+                </form>
+            </Authorized>
+            <NotAuthorized>
+                <a class="sitzung" href="anmelden">Anmelden</a>
+            </NotAuthorized>
+        </AuthorizeView>
     </header>
     <main id="inhalt">
         @Body

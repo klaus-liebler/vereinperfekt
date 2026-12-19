@@ -1,5 +1,6 @@
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 
@@ -12,7 +13,7 @@ namespace VereinPerfekt.Infrastructure.Startdaten;
 /// </summary>
 public static class Demodaten
 {
-    /// <summary>Person der Vorführung: Geschäftsführung, zugleich Mitglied, Trainer und Vater (FA-209).</summary>
+    /// <summary>Person der Vorführung (Zugang „jonas.brinkmann“): Geschäftsführung, zugleich Mitglied, Trainer und Vater (FA-209).</summary>
     public static readonly Guid Vorfuehrperson = new("01900000-0000-7000-8000-000000000001");
 
     private static readonly DateOnly Gruendung = new(1926, 5, 1);
@@ -108,6 +109,16 @@ public static class Demodaten
         var olaf = d.Person("Olaf", "Kortmann", new(1970, 10, 10), Geschlecht.Maennlich, new(1995, 1, 1));
         d.Mitglied(olaf, new(1995, 1, 1), Mitgliedsstatus.Aktiv, verein, fussball);
         d.Austritt(olaf, new(2026, 1, 1), new DateTimeOffset(2025, 11, 3, 15, 0, 0, TimeSpan.Zero));
+
+        // Zugänge für die Klick-Anmeldung in der Entwicklung: je eine Person pro typischer Rolle
+        foreach (var (person, kennung) in new[]
+                 {
+                     (jonas, "jonas.brinkmann"), (ute, "ute.hoffmann"), (bernd, "bernd.albers"), (petra, "petra.lohmann"), (lena, "lena.kemper"),
+                     (anna, "anna.brinkmann"), (derya, "derya.yilmaz"), (olaf, "olaf.kortmann"),
+                 })
+        {
+            db.Add(new Zugang { PersonId = person, Kennung = kennung });
+        }
 
         await db.SaveChangesAsync(abbruch);
     }

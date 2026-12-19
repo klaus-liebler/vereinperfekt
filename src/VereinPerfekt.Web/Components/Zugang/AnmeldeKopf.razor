@@ -1,0 +1,8 @@
+@* Kopf der Anmeldeseiten (systemeigen; der Rest des Bausteins „Anmeldung“ kommt aus webkern). *@
+<p class="marke leer-marke">Verein<strong>Perfekt</strong></p>
+<h1>@Titel</h1>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Titel { get; set; } = "";
+}

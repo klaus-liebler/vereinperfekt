@@ -1,5 +1,6 @@
 @page "/personen/{PersonId:guid}"
 @rendermode InteractiveServer
+@attribute [Authorize]
 @inject MitgliederDienst Dienst
 
 <PageTitle>@(akte?.Name?.Anzeigename ?? "Person") – VereinPerfekt</PageTitle>

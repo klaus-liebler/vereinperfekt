@@ -83,3 +83,10 @@ fieldset { border: 1px solid #ccc; border-radius: 6px; padding: .75rem 1rem; dis
 tr.ersetzt td { color: #6b6b6b; text-decoration: line-through; }
 .unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .stichtag { display: inline-flex; gap: .5rem; align-items: center; margin-bottom: 1rem; }
+
+/* Anmeldung (Baustein aus webkern) */
+.sitzung { margin-left: auto; display: flex; gap: .75rem; align-items: center; color: #fff; }
+.sitzung a { color: #fff; }
+.sitzung button.leise { color: #fff; border-color: rgba(255,255,255,.6); background: transparent; }
+main.leer { max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
+.leer-marke { font-size: 1.4rem; color: #1e5c3a; margin: 0; }

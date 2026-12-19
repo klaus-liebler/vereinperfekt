@@ -25,7 +25,7 @@ Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen 
 
 Voraussetzungen: .NET 11 SDK, Git, PostgreSQL (ab 16) mit Benutzer `vereinperfekt` (Passwort `entwicklung`, nur lokal, siehe
 `src/VereinPerfekt.Web/appsettings.Development.json`). Beim ersten Start legt die Anwendung Datenbank, Schema und die Demodaten des
-erfundenen SC26 Greven an.
+erfundenen SC26 Greven an; in der Entwicklung meldet man sich per Klick an (z. B. als Geschäftsführung `jonas.brinkmann`).
 
 ```bash
 git clone --recurse-submodules https://github.com/klaus-liebler/vereinperfekt.git

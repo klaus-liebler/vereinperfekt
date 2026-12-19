@@ -1,6 +1,13 @@
-<Router AppAssembly="typeof(Program).Assembly" NotFoundPage="typeof(Pages.NichtGefunden)">
+<Router AppAssembly="typeof(Program).Assembly" AdditionalAssemblies="[Webkern.Sicherheit.AnmeldeOberflaeche.Seiten]" NotFoundPage="typeof(Pages.NichtGefunden)">
     <Found Context="routeData">
-        <RouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)" />
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                <VereinPerfekt.Web.Components.Zugang.ZurAnmeldung />
+            </NotAuthorized>
+            <Authorizing>
+                <p>Anmeldung wird geprüft …</p>
+            </Authorizing>
+        </AuthorizeRouteView>
         <FocusOnNavigate RouteData="routeData" Selector="h1" />
     </Found>
 </Router>
