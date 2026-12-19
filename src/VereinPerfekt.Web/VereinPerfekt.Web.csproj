@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\VereinPerfekt.Domain\VereinPerfekt.Domain.csproj" />
     <ProjectReference Include="..\VereinPerfekt.Infrastructure\VereinPerfekt.Infrastructure.csproj" />
+    <ProjectReference Include="..\VereinPerfekt.Adapters.Mocks\VereinPerfekt.Adapters.Mocks.csproj" />
     <!-- Gemeinsame Bausteine (Git-Submodul extern/webkern): Befehlssuche und Tastaturbefehle -->
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Oberflaeche\Webkern.Oberflaeche.csproj" />
     <!-- Baustein „Anmeldung“: Passwort + TOTP, Passkey, SAML/OIDC je Instanz; systemeigen ist nur die Brücke (Sicherheit/VereinPerfektBruecke) -->

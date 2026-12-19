@@ -31,6 +31,7 @@ public static class Demodaten
         var eJugend = d.Einheit("Fußball E-Jugend", Einheitsart.Gruppe, fussball);
         var inklusionsteam = d.Einheit("Inklusionsteam Fußball", Einheitsart.Gruppe, inklusion);
         var vorstand = d.Einheit("Vorstand", Einheitsart.Gremium, verein);
+        d.Profil(verein, Vereinsart.Sport, stimmrechtAb: 16);
 
         // Familie Brinkmann: Vater mit vielen Rollen, Mutter, zwei Kinder
         var jonas = d.Person("Jonas", "Brinkmann", new(1984, 3, 12), Geschlecht.Maennlich, new(2009, 1, 1), Vorfuehrperson);
@@ -149,6 +150,9 @@ public static class Demodaten
                 Gruendung, null, start));
             return e.Id;
         }
+
+        public void Profil(Guid verein, Vereinsart art, int stimmrechtAb) =>
+            db.Add(Zeitachse.Erfassen(new Vereinseinstellung { EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb }, Gruendung, null, start));
 
         public Guid Person(string vorname, string nachname, DateOnly geburt, Geschlecht geschlecht, DateOnly? eintritt, Guid? id = null)
         {

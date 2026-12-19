@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inject MitgliederDienst Dienst
+@inject VereinsprofilDienst Profile
 
 <PageTitle>Mitglieder – VereinPerfekt</PageTitle>
 
@@ -16,7 +17,7 @@ else
     <form class="filter" @onsubmit="LadenAsync" @onsubmit:preventDefault>
         <label>Stichtag <input type="date" @bind="stichtag" @bind:after="LadenAsync" /></label>
         <label>
-            Abteilung/Gruppe
+            @(profil?.Vorlage.Abteilung ?? "Abteilung")/Gruppe
             <select @bind="einheitId" @bind:after="LadenAsync">
                 <option value="">alle</option>
                 @foreach (var e in einheiten.Where(e => e.Art != Einheitsart.Verein))
@@ -35,7 +36,7 @@ else
         <table>
             <caption class="unsichtbar">Mitglieder am @stichtag.ToString("dd.MM.yyyy")</caption>
             <thead>
-                <tr><th scope="col">Nr.</th><th scope="col">Name</th><th scope="col">Alter</th><th scope="col" class="breit">Abteilungen und Gruppen</th><th scope="col" class="breit">Funktionen</th></tr>
+                <tr><th scope="col">Nr.</th><th scope="col">Name</th><th scope="col">Alter</th><th scope="col" class="breit">@(profil?.Gliederung ?? "Abteilungen und Gruppen")</th><th scope="col" class="breit">Funktionen</th></tr>
             </thead>
             <tbody>
                 @foreach (var z in zeilen)
@@ -55,6 +56,7 @@ else
 
 @code {
     private Freigabe? freigabe;
+    private Vereinsprofil? profil;
     private DateOnly stichtag;
     private Guid? einheitId;
     private string? suche;
@@ -64,6 +66,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         stichtag = Dienst.Heute;
+        profil = await Profile.ProfilAsync(stichtag);
         freigabe = await Dienst.DarfLesenAsync();
         if (freigabe.Erlaubt)
         {

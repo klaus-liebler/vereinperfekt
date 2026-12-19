@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mock-Adapter für Entwicklung, Demo und Tests: nichts verlässt den Rechner (Demo-Schutz, Q-13). -->
+  <ItemGroup>
+    <ProjectReference Include="..\VereinPerfekt.Application\VereinPerfekt.Application.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

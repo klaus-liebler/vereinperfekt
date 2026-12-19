@@ -1,0 +1,64 @@
+@page "/postausgang"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Kommunikation
+@using VereinPerfekt.Domain.Kommunikation
+@inject Postausgang Dienst
+
+<PageTitle>Postausgang – VereinPerfekt</PageTitle>
+
+<h1>Postausgang</h1>
+<p class="einleitung">Alles, was VereinPerfekt nach außen schickt. In Entwicklung und Vorführung stellt ein Mock nur scheinbar zu.</p>
+
+@if (freigabe is { Erlaubt: false })
+{
+    <p class="hinweis" role="alert">@freigabe.Erklaerung</p>
+}
+else if (zeilen.Count == 0)
+{
+    <p>Noch keine Nachrichten.</p>
+}
+else
+{
+    <div class="rollbar">
+        <table>
+            <thead>
+                <tr><th scope="col">eingestellt</th><th scope="col">an</th><th scope="col" class="breit">Adresse</th><th scope="col">Betreff</th><th scope="col">Stand</th><th scope="col" class="breit">Bemerkung</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var z in zeilen)
+                {
+                    <tr>
+                        <td>@Vereinszeit.Lokal(z.Eingestellt).ToString("dd.MM.yyyy HH:mm")</td>
+                        <td>@z.Empfaenger</td>
+                        <td class="breit">@z.Adresse</td>
+                        <td>@z.Betreff</td>
+                        <td>@Stand(z)</td>
+                        <td class="breit">@z.Bemerkung</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private Freigabe? freigabe;
+    private IReadOnlyList<PostausgangZeile> zeilen = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        freigabe = await Dienst.DarfEinsehenAsync();
+        if (freigabe.Erlaubt)
+        {
+            zeilen = await Dienst.UebersichtAsync();
+        }
+    }
+
+    private static string Stand(PostausgangZeile z) => z.Stand switch
+    {
+        Zustellstand.Zugestellt => "zugestellt",
+        Zustellstand.Fehlgeschlagen => $"fehlgeschlagen ({z.Versuche} Versuche)",
+        _ => z.Versuche == 0 ? "wartet" : $"wartet ({z.Versuche} Versuche)",
+    };
+}

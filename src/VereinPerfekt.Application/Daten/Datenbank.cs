@@ -133,7 +133,7 @@ public static class Fremdschluessel
 
     private static readonly Dictionary<string, string> Synonyme = new()
     {
-        ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
+        ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

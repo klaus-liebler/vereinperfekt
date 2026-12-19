@@ -1,0 +1,74 @@
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Domain.Kommunikation;
+
+/// <summary>Weg einer Nachricht.</summary>
+public enum Zustellweg
+{
+    Mail,
+    Push,
+}
+
+/// <summary>
+/// Nachricht im Postausgang (Q-13: alles nach außen läuft hier durch). Unveränderlich; Versandversuche sind eigene Ereignisse, der Stand
+/// ergibt sich daraus. Empfänger ist eine Person; die Adresse wird beim Einstellen festgehalten (Nachweis, wohin geschickt wurde).
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Postausgangseintrag
+{
+    public Guid Id { get; set; } = Ids.Neu();
+
+    public Guid VorgangId { get; set; }
+
+    public Guid EmpfaengerPersonId { get; set; }
+
+    public Zustellweg Weg { get; set; }
+
+    public string Adresse { get; set; } = string.Empty;
+
+    public string Betreff { get; set; } = string.Empty;
+
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>Fachlicher Anlass, z. B. „Begrüßung“ (für Auswertung und Wiederholungsschutz).</summary>
+    public string Anlass { get; set; } = string.Empty;
+}
+
+/// <summary>Ein Versandversuch mit Ergebnis.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Zustellversuch
+{
+    public Guid Id { get; set; } = Ids.Neu();
+
+    public Guid PostausgangseintragId { get; set; }
+
+    public DateTimeOffset Zeitpunkt { get; set; }
+
+    public bool Erfolgreich { get; set; }
+
+    /// <summary>Adapter, der zugestellt hat (z. B. „Mock“, „SMTP“).</summary>
+    public string Kanal { get; set; } = string.Empty;
+
+    public string? Bemerkung { get; set; }
+}
+
+public enum Zustellstand
+{
+    Wartet,
+    Zugestellt,
+    Fehlgeschlagen,
+}
+
+public static class Zustellregel
+{
+    public const int HoechstVersuche = 5;
+
+    /// <summary>Stand aus den Versuchen: zugestellt, sobald einer gelang; fehlgeschlagen nach <see cref="HoechstVersuche"/> Fehlschlägen.</summary>
+    public static Zustellstand Stand(IReadOnlyCollection<Zustellversuch> versuche)
+    {
+        ArgumentNullException.ThrowIfNull(versuche);
+        return versuche.Any(v => v.Erfolgreich) ? Zustellstand.Zugestellt
+            : versuche.Count >= HoechstVersuche ? Zustellstand.Fehlgeschlagen
+            : Zustellstand.Wartet;
+    }
+}

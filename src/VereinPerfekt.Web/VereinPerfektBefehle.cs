@@ -20,6 +20,9 @@ public static class VereinPerfektBefehle
         .Bereich("Konto", g => g
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))
+        .Bereich("Verwaltung", g => g
+            .Ansicht("Vereinsprofil", "verwaltung/vereinsprofil", "grundart begriffe stimmrecht altersgrenzen satzung", nummer: 92)
+            .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93))
         .Bereich("Turniere", g => g
             .Ansicht("Turnier: Live-Erfassung", "turnier", "ergebnis eintragen spielplan tabelle gruppenphase", oeffentlich: true, nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51))

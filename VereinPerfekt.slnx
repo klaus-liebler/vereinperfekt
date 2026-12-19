@@ -3,6 +3,7 @@
     <Project Path="src/VereinPerfekt.Domain/VereinPerfekt.Domain.csproj" />
     <Project Path="src/VereinPerfekt.Application/VereinPerfekt.Application.csproj" />
     <Project Path="src/VereinPerfekt.Infrastructure/VereinPerfekt.Infrastructure.csproj" />
+    <Project Path="src/VereinPerfekt.Adapters.Mocks/VereinPerfekt.Adapters.Mocks.csproj" />
     <Project Path="src/VereinPerfekt.Web/VereinPerfekt.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">

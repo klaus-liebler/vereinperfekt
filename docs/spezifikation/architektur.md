@@ -24,9 +24,11 @@ Nicht verwenden: QuestPDF, Nager.Date, MediatR, AutoMapper, FluentAssertions. Ne
 ```
 src/VereinPerfekt.Domain          Fachmodell ohne Abhängigkeiten: Gemeinsam (Vorgang, Zeitachse, Freigabe), Personen und Familie,
                                   Verein (Einheiten, Mitgliedschaften, Funktionen), Turniere
-src/VereinPerfekt.Application     Datenbank als Port (Modell per Konvention), Dienste mit Rechteprüfung (MitgliederDienst)
-src/VereinPerfekt.Infrastructure  PostgreSQL (Ausschlussbedingungen, DIN-5007-Collation, Schemaprüfwert), Demodaten SC26 Greven
-src/VereinPerfekt.Adapters.Mocks  Mail, Push, Zahlung, Ergebnisquellen, Bank (Mocks)                       (ab I1)
+src/VereinPerfekt.Application     Datenbank als Port (Modell per Konvention), Dienste mit Rechteprüfung (Mitglieder, Vereinsprofil,
+                                  Postausgang), Port IZustellung
+src/VereinPerfekt.Infrastructure  PostgreSQL (Ausschlussbedingungen, DIN-5007-Collation, Schemaprüfwert), Demodaten SC26 Greven,
+                                  Hintergrunddienst Postausgang
+src/VereinPerfekt.Adapters.Mocks  Mocks ohne Versand (heute: Zustellung; später Push, Zahlung, Ergebnisquellen, Bank)
 src/VereinPerfekt.Web             Blazor-Seiten, Monitor, öffentliche Seiten, Web-Komponenten
 tests/VereinPerfekt.*.Tests       je Schicht
 extern/webkern                    gemeinsame Bausteine (Submodul)
@@ -77,6 +79,8 @@ auf eine Seite von VereinPerfekt wechseln. Der Verwaltungsbereich erzeugt die Co
 
 ## Vereinsprofil
 
+Umgesetzt in I1: `Profilvorlage` je Grundart (Sport, Musik, Theater, Partei) im Code mit Begriffen und Vorschlägen,
+`Vereinseinstellung` (bitemporal, Änderung ab Datum) überschreibt Grundart und Altersgrenzen; `Vereinsprofil` ist das Ergebnis.
 Wie das Landesprofil in SchulPerfekt: Konfiguration aus Daten (Benennungen, sichtbare Module, Altersgrenzen, Pflichtstunden, steuerliche
 Regeln mit Gültigkeit). Satzungsregeln (Fristen, Mehrheiten) kommen aus Modul 13 und überschreiben die Vorschläge des Profils.
 

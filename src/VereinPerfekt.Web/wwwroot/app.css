@@ -90,3 +90,6 @@ tr.ersetzt td { color: #6b6b6b; text-decoration: line-through; }
 .sitzung button.leise { color: #fff; border-color: rgba(255,255,255,.6); background: transparent; }
 main.leer { max-width: 34rem; margin: 3rem auto; padding: 0 1rem; }
 .leer-marke { font-size: 1.4rem; color: #1e5c3a; margin: 0; }
+dl.angaben { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1.25rem; }
+dl.angaben dt { font-weight: 600; }
+dl.angaben dd { margin: 0; }

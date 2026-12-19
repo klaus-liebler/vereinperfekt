@@ -31,8 +31,12 @@ public sealed class Testdatenbank : IAsyncLifetime
     public PostgresDatenbank Neu() =>
         new(new DbContextOptionsBuilder<PostgresDatenbank>().UseNpgsql(verbindung).MitAnmeldeSchema().Options);
 
-    public MitgliederDienst Dienst(PostgresDatenbank db, Guid? person, DateOnly heute) =>
-        new(db, new FesteAusfuehrung(person), new FesteZeit(new DateTimeOffset(heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero)));
+    public MitgliederDienst Dienst(PostgresDatenbank db, Guid? person, DateOnly heute)
+    {
+        var ausfuehrung = new FesteAusfuehrung(person);
+        var zeit = new FesteZeit(new DateTimeOffset(heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
+        return new(db, ausfuehrung, zeit, new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
+    }
 
     public void SicherstellenOderUeberspringen() => Assert.SkipUnless(Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
 

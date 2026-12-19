@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
@@ -11,7 +13,7 @@ namespace VereinPerfekt.Application.Mitglieder;
 /// Mitglieder und Personen (Modul 2): Liste zum Stichtag, Akte mit allen Rollen und Familie, Aufnahme, Namensänderung ab Datum bzw. Korrektur,
 /// Austritt. Rechte prüft der Dienst selbst (Regel aus VhsPerfekt); die Oberfläche zeigt nur die <see cref="Freigabe"/>.
 /// </summary>
-public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
+public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Postausgang postausgang)
 {
     private static readonly Rolle[] VerwaltendeRollen = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung];
 
@@ -197,19 +199,26 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             throw new FachlicherFehler("GEBURT_NACH_EINTRITT", "Das Geburtsdatum liegt nach dem Eintritt.");
         }
 
-        var verein = await VereinAsync(a.Eintritt, abbruch);
+        var (verein, vereinsname) = await VereinAsync(a.Eintritt, abbruch);
         var vorgang = Vorgang.Neu("Mitglied aufgenommen", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
         db.Add(vorgang);
         var person = new Person();
         db.Add(person);
         db.Add(Zeitachse.Erfassen(new Personenname { PersonId = person.Id, Vorname = a.Vorname.Trim(), Nachname = a.Nachname.Trim() }, a.Eintritt, null, vorgang));
         db.Add(Zeitachse.Erfassen(new Personenkern { PersonId = person.Id, Geburtsdatum = a.Geburtsdatum, Geschlecht = a.Geschlecht }, a.Eintritt, null, vorgang));
+        var nummer = (await db.Q<Mitgliedsnummer>().MaxAsync(n => (int?)n.Nummer, abbruch) ?? 1000) + 1;
+        var begruessung = false;
         if (!string.IsNullOrWhiteSpace(a.Mail))
         {
-            db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = person.Id, Art = Kontaktart.Mail, Wert = a.Mail.Trim() }, a.Eintritt, null, vorgang));
+            var mail = a.Mail.Trim();
+            db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = person.Id, Art = Kontaktart.Mail, Wert = mail }, a.Eintritt, null, vorgang));
+            // Begrüßung über den Postausgang (UC-202), in derselben Transaktion wie die Aufnahme
+            postausgang.Einstellen(vorgang, person.Id, Zustellweg.Mail, mail, $"Willkommen beim {vereinsname}",
+                $"Hallo {a.Vorname.Trim()},\n\nschön, dass du dabei bist! Deine Mitgliedsnummer ist {nummer}, Mitglied seit {a.Eintritt:dd.MM.yyyy}.\n\n" +
+                $"Viele Grüße\n{vereinsname}", "Begrüßung");
+            begruessung = true;
         }
 
-        var nummer = (await db.Q<Mitgliedsnummer>().MaxAsync(n => (int?)n.Nummer, abbruch) ?? 1000) + 1;
         db.Add(new Mitgliedsnummer { PersonId = person.Id, Nummer = nummer });
         foreach (var einheit in a.Abteilungen.Prepend(verein).Distinct())
         {
@@ -217,7 +226,8 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         await db.SaveChangesAsync(abbruch);
-        return (person.Id, NaechsteSchritte.Mit($"{a.Vorname} {a.Nachname} ist Mitglied Nr. {nummer}.",
+        return (person.Id, NaechsteSchritte.Mit(
+            $"{a.Vorname} {a.Nachname} ist Mitglied Nr. {nummer}." + (begruessung ? " Die Begrüßungsmail liegt im Postausgang." : " Ohne Mailadresse gibt es keine Begrüßungsmail."),
             new Folgeschritt("Akte öffnen", $"/personen/{person.Id}", true),
             new Folgeschritt("Weiteres Mitglied aufnehmen", "/mitglieder/aufnehmen")));
     }
@@ -282,7 +292,7 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         return new NaechsteSchritte($"Austritt zum {zum:dd.MM.yyyy} erfasst.", schritte);
     }
 
-    private async Task<Guid> VereinAsync(DateOnly tag, CancellationToken abbruch) =>
-        await db.Gueltig<Einheitsangaben>(tag).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch)
-        ?? throw new FachlicherFehler("KEIN_VEREIN", "Es ist noch kein Verein angelegt.");
+    private async Task<(Guid Id, string Name)> VereinAsync(DateOnly tag, CancellationToken abbruch) =>
+        await db.Gueltig<Einheitsangaben>(tag).Where(e => e.Art == Einheitsart.Verein).Select(e => new { e.EinheitId, e.Name }).FirstOrDefaultAsync(abbruch)
+            is { } v ? (v.EinheitId, v.Name) : throw new FachlicherFehler("KEIN_VEREIN", "Es ist noch kein Verein angelegt.");
 }

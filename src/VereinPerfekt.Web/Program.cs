@@ -22,6 +22,9 @@ builder.Services.AddBefehle(VereinPerfektBefehle.Registrieren);
 // Datenbank (PostgreSQL) und Fachdienste; gehandelt wird als angemeldete Person.
 builder.Services.AddVereinPerfekt(builder.Configuration);
 builder.Services.AddScoped<IAusfuehrung, AnmeldeAusfuehrung>();
+// Postausgang: Versand im Hintergrund; bis ein echter Adapter geprüft ist, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
+builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellung, VereinPerfekt.Adapters.Mocks.MockZustellung>();
+builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.PostausgangVersand>();
 
 // Anmeldung: Baustein aus webkern (Passwort + TOTP, Passkey; SAML/OIDC je Instanz). Klick-Anmeldung nur in der Entwicklung.
 var schluesselOrdner = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Speicher:Schluessel"] ?? "data/schluessel");

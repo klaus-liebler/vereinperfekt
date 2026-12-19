@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
 
 namespace VereinPerfekt.Infrastructure;
@@ -18,6 +20,8 @@ public static class Registrierung
         dienste.AddScoped<Datenbank>(s => s.GetRequiredService<PostgresDatenbank>());
         dienste.AddSingleton(TimeProvider.System);
         dienste.AddScoped<MitgliederDienst>();
+        dienste.AddScoped<VereinsprofilDienst>();
+        dienste.AddScoped<Postausgang>();
         return dienste;
     }
 }

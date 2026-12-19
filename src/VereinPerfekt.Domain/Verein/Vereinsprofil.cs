@@ -1,0 +1,87 @@
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Domain.Verein;
+
+/// <summary>Grundart eines Vereins; bestimmt die Vorschläge des Vereinsprofils (Spezifikation 04, „Vereinsprofile“).</summary>
+public enum Vereinsart
+{
+    Sport,
+    Musik,
+    Theater,
+    Partei,
+}
+
+/// <summary>
+/// Einstellungen des Vereins, versioniert (Änderung ab Datum): Grundart und Regeln, die die Satzung festlegt. Alles, was hier nicht
+/// steht, kommt aus der <see cref="Profilvorlage"/> der Grundart (Q-15: Rechtliches als Regel, nicht im Code verstreut).
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId))]
+public class Vereinseinstellung : BitemporaleVersion
+{
+    /// <summary>Die Einheit der Art „Verein“.</summary>
+    public Guid EinheitId { get; set; }
+
+    public Vereinsart Art { get; set; }
+
+    /// <summary>Stimmrecht in der Mitgliederversammlung ab diesem Alter (Satzung ⚑ prüfen); <c>null</c> = Vorschlag der Vorlage.</summary>
+    public int? StimmrechtAb { get; set; }
+
+    /// <summary>Ab diesem Alter dürfen Mitglieder ihre Daten in der App selbst pflegen (FA-502); <c>null</c> = Vorschlag der Vorlage.</summary>
+    public int? SelbstbedienungAb { get; set; }
+
+    /// <summary>Ab diesem Alter wird eine Begrüßungsmail an die Person selbst geschickt, sonst an die Sorgeberechtigten.</summary>
+    public int? EigeneMailAb { get; set; }
+
+    /// <summary>Turniere und Live-Monitor anbieten (Sport immer, Musik für Wertungsspiele).</summary>
+    public bool? Turniere { get; set; }
+}
+
+/// <summary>Begriffe und Vorschläge je Grundart (Tabelle „Vereinsprofile“ der Spezifikation). Die Satzung geht vor.</summary>
+public sealed record Profilvorlage(
+    Vereinsart Art,
+    string Abteilung,
+    string Abteilungen,
+    string Gruppe,
+    string Regeltermin,
+    string Leitung,
+    bool Turniere,
+    int StimmrechtAb,
+    int SelbstbedienungAb,
+    int EigeneMailAb)
+{
+    public static Profilvorlage Fuer(Vereinsart art) => art switch
+    {
+        Vereinsart.Sport => new(art, "Abteilung", "Abteilungen", "Mannschaft/Trainingsgruppe", "Training", "Übungsleitung", true, 16, 16, 16),
+        Vereinsart.Musik => new(art, "Register", "Register", "Ensemble", "Probe", "Dirigat/Registerführung", false, 16, 16, 16),
+        Vereinsart.Theater => new(art, "Produktion", "Produktionen", "Ensemble/Gewerk", "Probe", "Regie/Gewerkeleitung", false, 16, 16, 16),
+        Vereinsart.Partei => new(art, "Ortsverband", "Ortsverbände", "Arbeitskreis", "Sitzung", "Vorsitz", false, 16, 16, 16),
+        _ => throw new ArgumentOutOfRangeException(nameof(art)),
+    };
+}
+
+/// <summary>Wirksames Vereinsprofil: Vorlage der Grundart, überschrieben durch die Einstellungen des Vereins.</summary>
+public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, int StimmrechtAb, int SelbstbedienungAb, int EigeneMailAb, bool Turniere)
+{
+    public static Vereinsprofil Aus(string vereinsname, Vereinseinstellung? e)
+    {
+        var v = Profilvorlage.Fuer(e?.Art ?? Vereinsart.Sport);
+        return new(vereinsname, v, e?.StimmrechtAb ?? v.StimmrechtAb, e?.SelbstbedienungAb ?? v.SelbstbedienungAb,
+            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere);
+    }
+
+    /// <summary>Überschrift für Abteilungen und Gruppen, z. B. „Abteilungen und Gruppen“ oder „Register und Ensembles“.</summary>
+    public string Gliederung => $"{Vorlage.Abteilungen} und Gruppen";
+}
+
+/// <summary>Anzeige der Grundart.</summary>
+public static class VereinsartText
+{
+    public static string Text(Vereinsart art) => art switch
+    {
+        Vereinsart.Sport => "Sportverein",
+        Vereinsart.Musik => "Musikverein",
+        Vereinsart.Theater => "Theaterverein",
+        Vereinsart.Partei => "Partei/Ortsverband",
+        _ => art.ToString(),
+    };
+}
