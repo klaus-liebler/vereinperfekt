@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Personen;
+using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Teilhabe;
@@ -29,7 +30,13 @@ public interface IFeldschutz
 /// <summary>Angabe im Klartext; ein leerer Text heißt: keine Angabe.</summary>
 public sealed record Profilangabe(Teilhabeart Art, string Text, Teilhabesicht Sicht);
 
-public sealed record Profilfreigabe(Guid EinheitId, string Gruppe, bool Freigegeben);
+public sealed record Profilfreigabe(Guid EinheitId, string Gruppe, bool Freigegeben, bool AuchVertretung);
+
+/// <summary>Gewünschte Freigabe für die Übungsleitung einer Gruppe, auf Wunsch auch für eine Vertretung am Tag ihres Termins.</summary>
+public readonly record struct Gruppenfreigabe(Guid EinheitId, bool AuchVertretung = false)
+{
+    public static implicit operator Gruppenfreigabe(Guid einheitId) => new(einheitId);
+}
 
 public sealed record Profilzugriff(string Wer, DateTimeOffset Wann, Zugriffsart Art);
 
@@ -40,7 +47,11 @@ public sealed record Profilansicht(Guid PersonId, string Name, IReadOnlyList<Pro
     IReadOnlyList<Profilzugriff> Zugriffe, IReadOnlyList<Planzeile> Plaene);
 
 /// <summary>Was Übungsleitung oder Inklusionsbeauftragte zu einer Person sehen.</summary>
-public sealed record Hinweise(Guid PersonId, string Name, IReadOnlyList<Profilangabe> Angaben, bool HatNotfallhinweise);
+public sealed record Hinweise(Guid PersonId, string Name, IReadOnlyList<Profilangabe> Angaben, bool HatNotfallhinweise)
+{
+    /// <summary>Ob man die Person im Notfall öffnen darf; eine Vertretung nur mit Freigabe.</summary>
+    public bool Notfall { get; init; } = true;
+}
 
 /// <param name="Name">Name.</param>
 /// <param name="Bezug">Sorgeart oder Funktion.</param>
@@ -70,8 +81,8 @@ public sealed record Teilhabeuebersicht(IReadOnlyList<Wahl> Personen, IReadOnlyL
 
 /// <summary>
 /// Teilhabeprofile (UC-601, UC-602, FA-601 bis FA-603). Anlegen und freigeben dürfen nur die Person selbst (volljährig) und wer für sie
-/// einwilligen darf. Vorstand und Geschäftsführung haben bewusst keinen Zugriff: sehen dürfen nur die Übungsleitung freigegebener Gruppen und
-/// die Inklusionsbeauftragten, und jeder Zugriff wird vor der Anzeige protokolliert.
+/// einwilligen darf. Vorstand und Geschäftsführung haben bewusst keinen Zugriff: sehen dürfen nur die Übungsleitung freigegebener Gruppen,
+/// auf Wunsch der Familie deren Vertretung am Tag des Termins, und die Inklusionsbeauftragten, und jeder Zugriff wird vor der Anzeige protokolliert.
 /// </summary>
 public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IFeldschutz feldschutz)
 {
@@ -84,7 +95,7 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         var ich = Angemeldet();
         var namen = await NamenAsync(await PflegbareAsync(ich, abbruch), abbruch);
-        var geleitet = await GeleiteteAsync(ich, abbruch);
+        var geleitet = (await GeleiteteAsync(ich, abbruch)).Concat((await Vertretungen.HeuteAsync(db, ich, Heute, abbruch)).Keys).ToHashSet();
         var gruppen = await db.Gueltig<Einheitsangaben>(Heute).Where(e => geleitet.Contains(e.EinheitId)).Select(e => new Wahl(e.EinheitId, e.Name)).ToListAsync(abbruch);
         return new(namen.Select(n => new Wahl(n.Key, n.Value)).OrderByDescending(w => w.Id == ich).ThenBy(w => w.Name, StringComparer.CurrentCulture).ToList(),
             gruppen.OrderBy(g => g.Name, StringComparer.CurrentCulture).ToList(), await InklusionsbeauftragtAsync(ich, abbruch));
@@ -96,14 +107,14 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         await PflegenSicherstellenAsync(personId, abbruch);
         var angaben = (await GeltendeAsync([personId], abbruch))[personId].ToDictionary(a => a.Art);
-        var freigegeben = await db.Q<Teilhabefreigabe>().Where(f => f.PersonId == personId && f.BeendetDurchId == null).Select(f => f.EinheitId).ToListAsync(abbruch);
+        var freigegeben = await db.Q<Teilhabefreigabe>().Where(f => f.PersonId == personId && f.BeendetDurchId == null).ToDictionaryAsync(f => f.EinheitId, f => f.AuchVertretung, abbruch);
         var gruppen = await GruppenVonAsync(personId, abbruch);
         var zugriffe = await db.Q<Teilhabezugriff>().AsNoTracking().Where(z => z.PersonId == personId)
             .OrderByDescending(z => z.Vorgang.Zeitpunkt).Take(100).Select(z => new { z.Vorgang.HandelndePersonId, z.Vorgang.Zeitpunkt, z.Art }).ToListAsync(abbruch);
         var namen = await NamenAsync(zugriffe.Select(z => z.HandelndePersonId).OfType<Guid>().Append(personId), abbruch);
         return new(personId, namen.GetValueOrDefault(personId, "?"),
             Enum.GetValues<Teilhabeart>().Select(art => angaben.TryGetValue(art, out var a) ? Klartext(a) : new Profilangabe(art, "", Teilhaberegeln.Vorschlag(art))).ToList(),
-            gruppen.Select(g => new Profilfreigabe(g.Id, g.Name, freigegeben.Contains(g.Id))).ToList(),
+            gruppen.Select(g => new Profilfreigabe(g.Id, g.Name, freigegeben.ContainsKey(g.Id), freigegeben.GetValueOrDefault(g.Id))).ToList(),
             zugriffe.Select(z => new Profilzugriff(z.HandelndePersonId is { } p ? namen.GetValueOrDefault(p, "?") : "?", z.Zeitpunkt, z.Art)).ToList(),
             (await PlaeneAsync([personId], abbruch))[personId].ToList());
     }
@@ -117,7 +128,7 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     /// <param name="gruppen">Gruppen, deren Übungsleitung das Profil sehen darf; alle anderen Freigaben enden.</param>
     /// <param name="einwilligung">Ausdrückliche Einwilligung in die Speicherung (Art. 9 Abs. 2 DSGVO ⚑ prüfen); Pflicht, sobald Text dabei ist.</param>
     /// <param name="abbruch">Abbruch.</param>
-    public async Task<NaechsteSchritte> SpeichernAsync(Guid personId, IReadOnlyCollection<Profilangabe> angaben, IReadOnlyCollection<Guid> gruppen, bool einwilligung,
+    public async Task<NaechsteSchritte> SpeichernAsync(Guid personId, IReadOnlyCollection<Profilangabe> angaben, IReadOnlyCollection<Gruppenfreigabe> gruppen, bool einwilligung,
         CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(angaben);
@@ -135,7 +146,8 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var eigene = (await GruppenVonAsync(personId, abbruch)).Select(g => g.Id).ToHashSet();
-        if (gruppen.Any(g => !eigene.Contains(g)))
+        var gewuenscht = gruppen.DistinctBy(g => g.EinheitId).ToDictionary(g => g.EinheitId, g => g.AuchVertretung);
+        if (gewuenscht.Keys.Any(g => !eigene.Contains(g)))
         {
             throw new FachlicherFehler("GRUPPE_UNBEKANNT", "Freigeben lässt sich das Profil nur für Gruppen, in denen die Person aktiv ist.");
         }
@@ -158,14 +170,22 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var offen = await db.Q<Teilhabefreigabe>().Where(f => f.PersonId == personId && f.BeendetDurchId == null).ToListAsync(abbruch);
-        foreach (var f in offen.Where(f => !gruppen.Contains(f.EinheitId)))
+        foreach (var f in offen)
         {
-            f.BeendetVon(vorgang);
+            if (!gewuenscht.TryGetValue(f.EinheitId, out var auchVertretung))
+            {
+                f.BeendetVon(vorgang);
+            }
+            else if (f.AuchVertretung != auchVertretung)
+            {
+                f.AuchVertretung = auchVertretung;
+                f.GeaendertVon(vorgang);
+            }
         }
 
-        foreach (var g in gruppen.Distinct().Where(g => offen.All(f => f.EinheitId != g)))
+        foreach (var (g, auchVertretung) in gewuenscht.Where(g => offen.All(f => f.EinheitId != g.Key)))
         {
-            var f = new Teilhabefreigabe { PersonId = personId, EinheitId = g };
+            var f = new Teilhabefreigabe { PersonId = personId, EinheitId = g, AuchVertretung = auchVertretung };
             f.AngelegtVon(vorgang);
             db.Add(f);
         }
@@ -268,20 +288,24 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     // ---------- Übungsleitung und Inklusionsbeauftragte ----------
 
     /// <summary>
-    /// Selbst geleitete Gruppe (UC-602): alle aktiven Mitglieder, damit niemand durch die Liste markiert wird (Grundsatz 3), mit den praktischen
+    /// Selbst geleitete oder heute vertretene Gruppe (UC-602): alle aktiven Mitglieder, damit niemand durch die Liste markiert wird (Grundsatz 3), mit den praktischen
     /// Hinweisen derer, die das Profil freigegeben haben.
     /// </summary>
     public async Task<(string Gruppe, IReadOnlyList<Hinweise> Hinweise)> GruppeAsync(Guid einheitId, CancellationToken abbruch = default)
     {
-        if (!(await GeleiteteAsync(Angemeldet(), abbruch)).Contains(einheitId))
+        var ich = Angemeldet();
+        var leitet = (await GeleiteteAsync(ich, abbruch)).Contains(einheitId);
+        var vertreten = leitet ? null : (await Vertretungen.HeuteAsync(db, ich, Heute, abbruch)).GetValueOrDefault(einheitId);
+        if (!leitet && vertreten is null)
         {
             throw KeinZugriff();
         }
 
+        var freigegeben = leitet ? await FreigegebeneAsync([einheitId], false, abbruch) : (await FreigegebeneAsync([einheitId], true, abbruch)).Where(vertreten!.Contains).ToList();
         var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
-        var hinweise = await HinweiseAsync(await FreigegebeneAsync([einheitId], abbruch), false, abbruch);
-        var uebrige = (await AktiveAsync([einheitId], abbruch)).Except(hinweise.Select(h => h.PersonId)).ToList();
-        return (name ?? "?", hinweise.Concat((await NamenAsync(uebrige, abbruch)).Select(n => new Hinweise(n.Key, n.Value, [], false)))
+        var hinweise = await HinweiseAsync(freigegeben, false, abbruch);
+        var uebrige = (vertreten?.ToList() ?? await AktiveAsync([einheitId], abbruch)).Except(hinweise.Select(h => h.PersonId)).ToList();
+        return (name ?? "?", hinweise.Concat((await NamenAsync(uebrige, abbruch)).Select(n => new Hinweise(n.Key, n.Value, [], false) { Notfall = leitet || freigegeben.Contains(n.Key) }))
             .OrderBy(h => h.Name, StringComparer.CurrentCulture).ToList());
     }
 
@@ -298,12 +322,13 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     /// <summary>
     /// Im Notfall öffnen: für jedes aktive Mitglied der geleiteten Gruppen alle Kontakte, auch ohne Profil (Grundsatz 4, NFA-21); Angaben und
-    /// Pläne nur mit Freigabe. Steht immer als Notfall im Protokoll der Familie.
+    /// Pläne nur mit Freigabe. Eine Vertretung öffnet nur, wer für sie freigegeben ist. Steht immer als Notfall im Protokoll der Familie.
     /// </summary>
     public async Task<Notfallauskunft> NotfallAsync(Guid personId, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
-        if (!await InklusionsbeauftragtAsync(ich, abbruch) && !(await AktiveAsync(await GeleiteteAsync(ich, abbruch), abbruch)).Contains(personId))
+        if (!await InklusionsbeauftragtAsync(ich, abbruch) && !(await AktiveAsync(await GeleiteteAsync(ich, abbruch), abbruch)).Contains(personId)
+            && !(await FuerVertretungAsync(ich, abbruch)).Contains(personId))
         {
             throw KeinZugriff();
         }
@@ -314,12 +339,15 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     /// <summary>
     /// Notfallkontakte, Hinweise und Pläne einer geleiteten Gruppe für das Handy, falls am Platz kein Netz ist (FA-504, FA-602). Enthält die
-    /// Notfallangaben und wird deshalb für jede Person protokolliert. Das Gerät löscht das Paket nach der gewählten Zeit.
+    /// Notfallangaben und wird deshalb für jede Person protokolliert. Das Gerät löscht das Paket nach der gewählten Zeit, bei einer Vertretung
+    /// spätestens am Ende des Tages; sie bekommt nur, wer für sie freigegeben ist.
     /// </summary>
     public async Task<Offlinepaket> OfflineAsync(Guid einheitId, int stunden, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
-        if (!(await GeleiteteAsync(ich, abbruch)).Contains(einheitId))
+        var leitet = (await GeleiteteAsync(ich, abbruch)).Contains(einheitId);
+        var vertreten = leitet ? null : (await Vertretungen.HeuteAsync(db, ich, Heute, abbruch)).GetValueOrDefault(einheitId);
+        if (!leitet && vertreten is null)
         {
             throw KeinZugriff();
         }
@@ -329,12 +357,14 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             throw new FachlicherFehler("DAUER_UNGUELTIG", $"Bitte 1 bis {Teilhaberegeln.OfflineStundenHoechstens} Stunden wählen.");
         }
 
-        var personen = await AktiveAsync([einheitId], abbruch);
-        var freigegeben = await FreigegebeneAsync([einheitId], abbruch);
+        var freigegeben = leitet ? await FreigegebeneAsync([einheitId], false, abbruch) : (await FreigegebeneAsync([einheitId], true, abbruch)).Where(vertreten!.Contains).ToList();
+        var personen = leitet ? await AktiveAsync([einheitId], abbruch) : freigegeben;
+        var bis = zeit.GetUtcNow().AddHours(stunden);
+        var tagesende = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(Heute.AddDays(1).ToDateTime(TimeOnly.MinValue), Vereinszeit.Zone), TimeSpan.Zero);
         await ProtokollierenAsync(personen, Zugriffsart.Offline, abbruch);
         var dateien = (await db.Q<Notfallplan>().AsNoTracking().Where(p => freigegeben.Contains(p.PersonId)).ToListAsync(abbruch)).ToLookup(p => p.PersonId, Datei);
         var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
-        return new(ich, name ?? "?", zeit.GetUtcNow().AddHours(stunden), (await AuskunftAsync(personen, freigegeben, false, abbruch))
+        return new(ich, name ?? "?", leitet || bis < tagesende ? bis : tagesende, (await AuskunftAsync(personen, freigegeben, false, abbruch))
             .Select(a => new Offlineperson(a, dateien[a.Hinweise.PersonId].ToList())).ToList());
     }
 
@@ -449,18 +479,31 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     private async Task<bool> InklusionsbeauftragtAsync(Guid ich, CancellationToken abbruch) =>
         await db.Gueltig<Funktion>(Heute).AnyAsync(f => f.PersonId == ich && f.Rolle == Rolle.Inklusionsbeauftragte, abbruch);
 
+    /// <summary>Wessen Profil ich heute als Vertretung sehen darf: eingeladen und ausdrücklich auch für Vertretungen freigegeben.</summary>
+    private async Task<HashSet<Guid>> FuerVertretungAsync(Guid ich, CancellationToken abbruch)
+    {
+        var ergebnis = new HashSet<Guid>();
+        foreach (var (einheit, personen) in await Vertretungen.HeuteAsync(db, ich, Heute, abbruch))
+        {
+            ergebnis.UnionWith((await FreigegebeneAsync([einheit], true, abbruch)).Where(personen.Contains));
+        }
+
+        return ergebnis;
+    }
+
     /// <summary>Darf ich die Angaben dieser Person im Notfall sehen: als Inklusionsbeauftragte oder mit Freigabe für eine meiner Gruppen.</summary>
     private async Task<bool> AngabenSichtbarAsync(Guid ich, Guid personId, CancellationToken abbruch) =>
-        await InklusionsbeauftragtAsync(ich, abbruch) || (await FreigegebeneAsync(await GeleiteteAsync(ich, abbruch), abbruch)).Contains(personId);
+        await InklusionsbeauftragtAsync(ich, abbruch) || (await FreigegebeneAsync(await GeleiteteAsync(ich, abbruch), false, abbruch)).Contains(personId)
+        || (await FuerVertretungAsync(ich, abbruch)).Contains(personId);
 
     private async Task<List<Guid>> AktiveAsync(IReadOnlyCollection<Guid> einheiten, CancellationToken abbruch) =>
         await db.Gueltig<Mitgliedschaft>(Heute).Where(m => m.Status == Mitgliedsstatus.Aktiv && einheiten.Contains(m.EinheitId)).Select(m => m.PersonId).Distinct().ToListAsync(abbruch);
 
-    private async Task<List<Guid>> FreigegebeneAsync(IReadOnlyCollection<Guid> einheiten, CancellationToken abbruch)
+    private async Task<List<Guid>> FreigegebeneAsync(IReadOnlyCollection<Guid> einheiten, bool nurVertretung, CancellationToken abbruch)
     {
         var aktiv = db.Gueltig<Mitgliedschaft>(Heute).Where(m => m.Status == Mitgliedsstatus.Aktiv);
         return await db.Q<Teilhabefreigabe>()
-            .Where(f => f.BeendetDurchId == null && einheiten.Contains(f.EinheitId) && aktiv.Any(m => m.PersonId == f.PersonId && m.EinheitId == f.EinheitId))
+            .Where(f => f.BeendetDurchId == null && (!nurVertretung || f.AuchVertretung) && einheiten.Contains(f.EinheitId) && aktiv.Any(m => m.PersonId == f.PersonId && m.EinheitId == f.EinheitId))
             .Select(f => f.PersonId).Distinct().ToListAsync(abbruch);
     }
 

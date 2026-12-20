@@ -58,6 +58,9 @@ public class Teilhabefreigabe : BeendbarerArbeitsdatensatz
     public Guid PersonId { get; set; }
 
     public Guid EinheitId { get; set; }
+
+    /// <summary>Gilt auch für eine zugesagte Vertretung, aber nur am Tag ihres Termins (Klaus, 20.12.2026); Vorgabe nein.</summary>
+    public bool AuchVertretung { get; set; }
 }
 
 /// <summary>Jemand außerhalb der Familie hat Angaben zu einer Person gesehen (wer und wann: Vorgang); die Familie kann das einsehen.</summary>

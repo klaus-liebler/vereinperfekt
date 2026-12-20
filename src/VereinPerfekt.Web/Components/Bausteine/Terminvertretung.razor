@@ -24,6 +24,10 @@
                 {
                     <p>@b</p>
                 }
+                @if (m.Antwort == Antwort.Zusage)
+                {
+                    <p class="fussnote">Was Familien für Vertretungen freigegeben haben, steht am Tag des Termins unter <a href="teilhabe">Teilhabe</a>.</p>
+                }
                 @if (a.Antworten.Erlaubt)
                 {
                     <form class="formular" method="post" @formname="vertretung-antwort" @onsubmit="AntwortenAsync">

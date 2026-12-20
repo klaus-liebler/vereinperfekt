@@ -233,7 +233,7 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 
 `Teilhabeangabe` ist eine unveränderliche Fassung je Person und Art (was hilft, vermeiden, Kommunikation, Notfall); es gilt die jüngste. Sie ist
 ein Ereignis und nicht bitemporal, weil die Familie ihre Angaben endgültig löschen darf. `Teilhabefreigabe` (Arbeitsdaten) öffnet das Profil für
-die Übungsleitung einer Gruppe und wirkt nur, solange die Person dort aktiv ist. `Teilhabezugriff` hält jede Person fest, deren Angaben jemand
+die Übungsleitung einer Gruppe und wirkt nur, solange die Person dort aktiv ist; `AuchVertretung` öffnet es einer zugesagten Vertretung am Tag ihres Termins. `Teilhabezugriff` hält jede Person fest, deren Angaben jemand
 außerhalb der Familie angezeigt bekam; er wird vor dem Entschlüsseln gespeichert. `TeilhabeDienst` prüft alle Rechte.
 
 `Notfallplan` (Ereignis) enthält eine Datei; Bezeichnung und Inhalt sind verschlüsselt, das Format erkennt der Server am Inhalt. Notfallkontakte

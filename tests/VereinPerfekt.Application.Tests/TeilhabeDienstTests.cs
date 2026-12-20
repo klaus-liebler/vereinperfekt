@@ -101,6 +101,65 @@ public class TeilhabeDienstTests(Testdatenbank t)
     }
 
     [Fact]
+    public async Task Vertretung_sieht_das_Profil_nur_mit_eigenem_Haekchen_und_nur_am_Tag_ihres_Termins()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var tx = await db.Database.BeginTransactionAsync(A);
+        var (derya, lena, nina) = (await PersonAsync(db, "derya.yilmaz"), await PersonAsync(db, "lena.kemper"), await PersonAsync(db, "nina.rolfes"));
+        var emir = (await Dienst(db, derya).UebersichtAsync(A)).Personen.Single(p => p.Name.StartsWith("Emir", StringComparison.Ordinal)).Id;
+        var team = (await Dienst(db, derya).ProfilAsync(emir, A)).Freigaben.Single(f => f.Gruppe == "Inklusionsteam Fußball").EinheitId;
+        Profilangabe[] angaben = [new(Teilhabeart.Hilft, "Wechsel ankündigen", Teilhabesicht.Uebungsleitung), new(Teilhabeart.Vermeiden, "", Teilhabesicht.Uebungsleitung),
+            new(Teilhabeart.Notfall, "Notfallset", Teilhabesicht.NurNotfall)];
+        TeilhabeDienst Am(int tage, Guid person) => new(db, new FesteAusfuehrung(person), new FesteZeit(Jetzt.AddDays(tage)), Testdatenbank.Feldschutz);
+
+        // Lena vertritt das Inklusionsteam am zehnten Tag
+        var v = Vorgang.Neu("Vertretung zugesagt", Jetzt, Kanal.Startdaten);
+        var termin = new Domain.Termine.Gruppentermin { RegelterminId = await db.Q<Domain.Termine.Regeltermin>().Where(r => r.EinheitId == team).Select(r => r.Id).SingleAsync(A),
+            Datum = Testdatenbank.Turniertag.AddDays(10) };
+        termin.AngelegtVon(v);
+        var anfrage = new Domain.Termine.Vertretungsanfrage { GruppenterminId = termin.Id, PersonId = lena, Antwort = Domain.Termine.Antwort.Zusage };
+        anfrage.AngelegtVon(v);
+        db.AddRange(v, termin, anfrage);
+        await db.SaveChangesAsync(A);
+
+        // Vorgabe: nur die Übungsleitung. Die Vertretung sieht die Namen, aber weder Angaben noch Kontakte
+        await Dienst(db, derya).SpeichernAsync(emir, angaben, [team], true, A);
+        (await Dienst(db, derya).ProfilAsync(emir, A)).Freigaben.Single(f => f.EinheitId == team).ShouldBe(new(team, "Inklusionsteam Fußball", true, false));
+        var ohne = (await Am(10, lena).GruppeAsync(team, A)).Hinweise;
+        ohne.ShouldAllBe(h => h.Angaben.Count == 0 && !h.HatNotfallhinweise && !h.Notfall);
+        await KeinZugriffAsync(() => Am(10, lena).NotfallAsync(emir, A));
+        (await Am(10, lena).OfflineAsync(team, 3, A)).Personen.ShouldBeEmpty();
+        (await Am(10, nina).GruppeAsync(team, A)).Hinweise.Single(h => h.PersonId == emir).Angaben.ShouldHaveSingleItem();
+
+        await Dienst(db, derya).SpeichernAsync(emir, angaben, [new(team, true)], true, A);
+        (await Am(10, lena).UebersichtAsync(A)).Gruppen.ShouldContain(g => g.Id == team);
+        (await Am(10, lena).GruppeAsync(team, A)).Hinweise.Single(h => h.PersonId == emir).Angaben.Single().Text.ShouldBe("Wechsel ankündigen");
+        (await Am(10, lena).NotfallAsync(emir, A)).Hinweise.Angaben.Count.ShouldBe(2);
+        var paket = await Am(10, lena).OfflineAsync(team, 12, A);
+        paket.Personen.ShouldHaveSingleItem().Auskunft.Hinweise.PersonId.ShouldBe(emir);
+        TimeZoneInfo.ConvertTime(paket.Bis, Vereinszeit.Zone).ShouldSatisfyAllConditions(b => b.DateTime.ShouldBeLessThanOrEqualTo(Testdatenbank.Turniertag.AddDays(11).ToDateTime(TimeOnly.MinValue)));
+        (await Dienst(db, derya).ProfilAsync(emir, A)).Zugriffe.Count(z => z.Wer == "Lena Kemper").ShouldBe(3);
+
+        // Am Tag davor, danach, nach dem Widerruf und ohne Zusage: nichts
+        foreach (var tage in new[] { 9, 11 })
+        {
+            await KeinZugriffAsync(() => Am(tage, lena).GruppeAsync(team, A));
+            await KeinZugriffAsync(() => Am(tage, lena).NotfallAsync(emir, A));
+            await KeinZugriffAsync(() => Am(tage, lena).OfflineAsync(team, 3, A));
+        }
+
+        await Dienst(db, derya).SpeichernAsync(emir, angaben, [team], true, A);
+        await KeinZugriffAsync(() => Am(10, lena).NotfallAsync(emir, A));
+        anfrage.Antwort = Domain.Termine.Antwort.Absage;
+        var absage = Vorgang.Neu("Vertretung abgesagt", Jetzt, Kanal.Startdaten);
+        db.Add(absage);
+        anfrage.GeaendertVon(absage);
+        await db.SaveChangesAsync(A);
+        await KeinZugriffAsync(() => Am(10, lena).GruppeAsync(team, A));
+    }
+
+    [Fact]
     public async Task Freigabe_wirkt_nur_solange_die_Person_in_der_Gruppe_aktiv_ist()
     {
         t.SicherstellenOderUeberspringen();

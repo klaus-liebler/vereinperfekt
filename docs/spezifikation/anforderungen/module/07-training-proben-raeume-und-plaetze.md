@@ -58,7 +58,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   oder Abteilung leiten; wer zur selben Zeit selbst eine Gruppe leitet, ist markiert. Wer zuerst zusagt, vertritt, die übrigen offenen Anfragen
   erledigen sich. Bis zum Beginn kann die Leitung zurückziehen und die Vertretung wieder absagen; beide erfahren es per Mail und Mitteilung.
   Die Vertretung sieht für diesen einen Termin Rückmeldungen und Anwesenheit (bis 28 Tage danach), aber weder Übersicht noch andere
-  Termine, und kann nicht absagen oder verlegen. Teilhabeprofile öffnen sich nicht von selbst (⚑ Entscheidung Klaus). Nach einem Grund
+  Termine, und kann nicht absagen oder verlegen. Teilhabeprofile sieht sie nur, wo die Familie es ausdrücklich freigibt (FA-601). Nach einem Grund
   fragt das System nie. Fällt der Termin aus oder ändert er sich, erfährt es die Vertretung immer.
 - **Kurzfristige Abmeldung:** weniger als 24 Stunden vor Beginn geht eine Mitteilung aufs Handy an die Vertretung, sonst an die Leitung; ohne
   Namen, keine Mail.

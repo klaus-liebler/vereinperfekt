@@ -46,8 +46,9 @@
             @foreach (var f in p.Freigaben)
             {
                 <label class="auswahl"><input type="checkbox" name="Gruppen[@f.EinheitId]" value="true" checked="@(Texte is null ? f.Freigegeben : Gruppen?.ContainsKey(f.EinheitId.ToString()) == true)" /> @f.Gruppe</label>
+                <label class="auswahl unterpunkt"><input type="checkbox" name="Vertretung[@f.EinheitId]" value="true" checked="@(Texte is null ? f.AuchVertretung : Vertretung?.ContainsKey(f.EinheitId.ToString()) == true)" aria-label="@($"{f.Gruppe}: auch für Vertretungen")" /> auch für Vertretungen</label>
             }
-            <p class="fussnote">Ohne Häkchen sieht die Übungsleitung keine dieser Angaben, auch nicht im Notfall; die Notfallkontakte sieht sie dann trotzdem. Die Inklusionsbeauftragten des Vereins sehen das Profil unabhängig davon. Die Übungsleitung kann freigegebene Angaben samt Notfallhinweisen für die Dauer eines Termins auf ihr Handy laden, falls dort kein Netz ist. Die Freigabe lässt sich jederzeit zurücknehmen.</p>
+            <p class="fussnote">Ohne Häkchen sieht die Übungsleitung keine dieser Angaben, auch nicht im Notfall; die Notfallkontakte sieht sie dann trotzdem. Die Inklusionsbeauftragten des Vereins sehen das Profil unabhängig davon. Die Übungsleitung kann freigegebene Angaben samt Notfallhinweisen für die Dauer eines Termins auf ihr Handy laden, falls dort kein Netz ist. Eine Vertretung sieht das Profil nur mit dem zweiten Häkchen und nur am Tag des Termins, den sie leitet; ohne dieses Häkchen sieht sie weder Angaben noch Notfallkontakte. Die Freigabe lässt sich jederzeit zurücknehmen.</p>
         </fieldset>
         <label class="auswahl"><input type="checkbox" name="Einwilligung" value="true" /> Ich willige ein, dass der Verein diese Angaben speichert und wie oben gewählt zeigt. Ich kann das jederzeit widerrufen und alles löschen.</label>
         <button type="submit" class="knopf">Speichern</button>
@@ -119,6 +120,8 @@
 
     [SupplyParameterFromForm(FormName = "speichern")] private Dictionary<string, bool>? Gruppen { get; set; }
 
+    [SupplyParameterFromForm(FormName = "speichern")] private Dictionary<string, bool>? Vertretung { get; set; }
+
     [SupplyParameterFromForm(FormName = "speichern")] private bool Einwilligung { get; set; }
 
     [SupplyParameterFromForm(FormName = "plan")] private IFormFile? Datei { get; set; }
@@ -137,9 +140,10 @@
     {
         var angaben = Enum.GetValues<Teilhabeart>().Select(art => new Profilangabe(art, Texte?.GetValueOrDefault(art.ToString()) ?? "",
             Enum.TryParse<Teilhabesicht>(Sichten?.GetValueOrDefault(art.ToString()), out var s) ? s : Teilhaberegeln.Vorschlag(art))).ToList();
-        var gruppen = (Gruppen ?? []).Where(g => g.Value && Guid.TryParse(g.Key, out _)).Select(g => Guid.Parse(g.Key)).ToList();
+        var gruppen = (Gruppen ?? []).Where(g => g.Value && Guid.TryParse(g.Key, out _))
+            .Select(g => new Gruppenfreigabe(Guid.Parse(g.Key), Vertretung?.GetValueOrDefault(g.Key) == true)).ToList();
         schritte = await Dienst.SpeichernAsync(Id, angaben, gruppen, Einwilligung);
-        (Texte, Sichten, Gruppen) = (null, null, null);
+        (Texte, Sichten, Gruppen, Vertretung) = (null, null, null, null);
         await LadenAsync();
     });
 

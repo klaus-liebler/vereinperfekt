@@ -28,6 +28,24 @@ internal static class Vertretungen
         return !f.Erlaubt && v.Datum >= heute.AddDays(-AnwesenheitDienst.Nachtragstage) && await AngenommenAsync(db, v.Abweichung?.Id, abbruch) == ich ? Freigabe.Ja : f;
     }
 
+    /// <summary>Gruppen, die die Person heute vertritt, mit den Personen, die zu diesen Terminen eingeladen sind. Ausgefallene Termine zählen nicht.</summary>
+    public static async Task<Dictionary<Guid, HashSet<Guid>>> HeuteAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch)
+    {
+        var termine = await db.Q<Vertretungsanfrage>().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Antwort == Antwort.Zusage).Select(a => a.GruppenterminId).ToListAsync(abbruch);
+        if (termine.Count == 0)
+        {
+            return [];
+        }
+
+        var vorkommen = (await Terminplanlader.LadenAsync(db, heute, heute, abbruch)).Vorkommen(heute, heute)
+            .Where(v => v.Ausfall is null && v.Abweichung is { } a && termine.Contains(a.Id)).ToList();
+        var eingeladen = await Probenplan.EingeladenAsync(db, vorkommen.Select(v => v.Abweichung!.Id).ToList(), abbruch);
+        var einheiten = vorkommen.Select(v => v.EinheitId).ToHashSet();
+        var aktiv = (await db.Gueltig<Mitgliedschaft>(heute).Where(m => einheiten.Contains(m.EinheitId) && m.Status == Mitgliedsstatus.Aktiv).ToListAsync(abbruch)).ToLookup(m => m.EinheitId, m => m.PersonId);
+        return vorkommen.GroupBy(v => v.EinheitId).ToDictionary(g => g.Key,
+            g => g.SelectMany(v => eingeladen.GetValueOrDefault(v.Abweichung!.Id) is { } e ? aktiv[g.Key].Where(e.Contains) : aktiv[g.Key]).ToHashSet());
+    }
+
     /// <summary>Mail und Mitteilung aufs Handy, ohne zu speichern; auf dem gesperrten Bildschirm steht kein Name.</summary>
     public static async Task BenachrichtigenAsync(Postausgang post, Vorgang vorgang, IReadOnlyCollection<Guid> personen, string betreff, string text,
         string kurz, Terminschluessel termin, CancellationToken abbruch)
