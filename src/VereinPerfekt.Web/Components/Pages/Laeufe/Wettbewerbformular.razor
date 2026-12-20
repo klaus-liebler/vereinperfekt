@@ -1,0 +1,86 @@
+@using System.Globalization
+@using VereinPerfekt.Application.Laeufe
+
+@* Ein Wettbewerb mit Nummernkreis, Jahrgängen und Preisen (UC-2301, FA-2302, FA-2303). *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Name <input @bind="name" maxlength="200" placeholder="z. B. 10 km" required /></label>
+    <label>Start um <input type="time" @bind="beginn" /></label>
+    <label>Startplätze (leer = ohne Grenze) <input type="number" min="1" max="99999" @bind="hoechstzahl" /></label>
+    <label>Startnummern von <input type="number" min="1" max="99999" @bind="von" /></label>
+    <label>bis <input type="number" min="1" max="99999" @bind="bis" /></label>
+    <label>Ältester Jahrgang (leer = alle) <input type="number" min="1900" max="2100" @bind="ab" /></label>
+    <label>Jüngster Jahrgang (leer = alle) <input type="number" min="1900" max="2100" @bind="jahrgangBis" /></label>
+    <label class="auswahl"><input type="checkbox" @bind="zeit" /> mit Zeitwertung (ohne: alle sind Finisher)</label>
+    @if (zeit && Angaben is not null)
+    {
+        <label class="auswahl"><input type="checkbox" @bind="rangliste" /> Plätze und Zeiten öffentlich zeigen (bis @Liveregeln.OhneRanglisteBisAlter Jahre nie)</label>
+    }
+    <label>Strecke: Untergrund, Steigung, Breite, Runden <input @bind="strecke" maxlength="400" placeholder="z. B. Asphalt, flach, für Rollstuhl und Handbike geeignet" /></label>
+    <fieldset>
+        <legend>Startgeld (leer = kostenlos)</legend>
+        <label>Euro <input type="number" min="0" max="1000" step="0.5" @bind="euro" /></label>
+        <label>bis 17 Jahre, Euro (optional) <input type="number" min="0" max="1000" step="0.5" @bind="jugend" /></label>
+        <label>Frühbucher, Euro (optional) <input type="number" min="0" max="1000" step="0.5" @bind="frueh" /></label>
+        <label>Frühbucher bis <input type="date" @bind="fruehBis" /></label>
+        <p class="fussnote">Es zählt immer der günstigste passende Preis. Begleitpersonen starten kostenlos.</p>
+    </fieldset>
+    <button type="submit">Speichern</button>
+</form>
+
+@code {
+    private const int Jugend = 17;
+
+    [Parameter] public Wettbewerbsangaben? Angaben { get; set; }
+
+    [Parameter] public int NaechsteNummer { get; set; } = 1;
+
+    [Parameter, EditorRequired] public Func<Wettbewerbsangaben, Task> Speichern { get; set; } = null!;
+
+    private string name = "", strecke = "";
+    private TimeOnly beginn = new(10, 0);
+    private int? hoechstzahl, ab, jahrgangBis;
+    private int von, bis;
+    private bool zeit = true, rangliste = true;
+    private decimal? euro, jugend, frueh;
+    private DateOnly? fruehBis;
+    private List<Preisangabe> weitere = [];
+
+    protected override void OnInitialized()
+    {
+        (von, bis) = (NaechsteNummer, NaechsteNummer + 199);
+        if (Angaben is { } a)
+        {
+            (name, beginn, hoechstzahl, von, bis, ab, jahrgangBis, zeit, rangliste, strecke) =
+                (a.Name, a.Beginn, a.Hoechstzahl, a.NummerVon, a.NummerBis, a.JahrgangAb, a.JahrgangBis, a.Zeitwertung, a.RanglisteOeffentlich ?? true, a.Strecke ?? "");
+            weitere = [.. a.Preise];
+            euro = Nehmen(p => p is { Bis: null, BisAlter: null });
+            jugend = Nehmen(p => p is { Bis: null, BisAlter: Jugend });
+            fruehBis = weitere.Find(p => p is { Bis: not null, BisAlter: null })?.Bis;
+            frueh = Nehmen(p => p.Bis == fruehBis && p.BisAlter is null);
+        }
+    }
+
+    /// <summary>Holt einen Preis ins Formular; was hier kein Feld hat, bleibt unverändert erhalten.</summary>
+    private decimal? Nehmen(Predicate<Preisangabe> welcher)
+    {
+        var p = weitere.Find(welcher);
+        return p is not null && weitere.Remove(p) ? p.BetragCent / 100m : null;
+    }
+
+    private async Task AbsendenAsync()
+    {
+        var preise = new List<Preisangabe>(weitere);
+        void Dazu(decimal? betrag, DateOnly? tag, int? alter)
+        {
+            if (betrag is { } b)
+            {
+                preise.Add(new(tag, alter, (int)(b * 100)));
+            }
+        }
+
+        Dazu(euro, null, null);
+        Dazu(jugend, null, Jugend);
+        Dazu(fruehBis is null ? null : frueh, fruehBis, null);
+        await Speichern(new(name, beginn, hoechstzahl, von, bis, ab, jahrgangBis, zeit, Angaben is null ? null : rangliste, strecke, preise));
+    }
+}

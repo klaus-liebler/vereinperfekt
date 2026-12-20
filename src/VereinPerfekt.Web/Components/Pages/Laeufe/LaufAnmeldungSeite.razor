@@ -1,0 +1,104 @@
+@page "/lauf/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using System.Globalization
+@using VereinPerfekt.Application.Laeufe
+@using VereinPerfekt.Domain.Finanzen
+@inject LaufmeldeDienst Dienst
+@inject NavigationManager Navigation
+@inject TimeProvider Zeit
+
+@* Ausschreibung, Anmeldung ohne Konto und Abruf der Urkunde (UC-2302, UC-2309). *@
+<PageTitle>@(info?.Name ?? "Lauf")</PageTitle>
+@if (geladen && info is null)
+{
+    <h1>Lauf</h1>
+    <p class="hinweis" role="alert">Diesen Lauf gibt es nicht (mehr).</p>
+}
+else if (info is { } l)
+{
+    <h1>@l.Name</h1>
+    <p class="einleitung">@l.Datum.ToString("dddd, d. MMMM yyyy", Kultur) · @l.Ort<br />@l.Verein</p>
+    <p><a href="live/@Code">Ergebnisse live</a></p>
+    @if (Urkunde is not null)
+    {
+        <p class="hinweis" role="alert">Dazu gibt es hier keine Urkunde. Bitte Startnummer und Geburtsjahr prüfen oder den persönlichen Link aus der Anmeldemail nehmen; dort gibt es die Urkunde in jedem Fall.</p>
+    }
+    <h2>Wettbewerbe</h2>
+    <ul class="fundliste">
+        @foreach (var w in l.Wettbewerbe)
+        {
+            var a = w.Angaben;
+            <li>
+                <p><strong>@a.Name</strong>, Start @a.Beginn.ToString("HH:mm") Uhr@(a.Zeitwertung ? "" : ", ohne Zeitwertung")
+                    @if (a.JahrgangAb is not null || a.JahrgangBis is not null) { <br />@($"Jahrgänge {LaufmeldeDienst.Jahrgaenge(a.JahrgangAb, a.JahrgangBis)}") }
+                    <br />@Preise(a)
+                    @if (w.Frei is { } frei) { <br />@(frei == 0 ? "Ausgebucht, es gibt eine Warteliste" : $"{frei} Plätze frei") }
+                    @if (a.Strecke is { } strecke) { <br />@($"Strecke: {strecke}") }</p>
+            </li>
+        }
+    </ul>
+    @if (l.Barrierefreiheit is { } b)
+    {
+        <h2>Barrierefreiheit</h2>
+        <p class="umbruch">@b</p>
+    }
+    <h2>Ausschreibung</h2>
+    <p class="umbruch">@l.Text</p>
+    <h2 id="anmelden">Anmelden</h2>
+    @if (!l.Offen.Erlaubt)
+    {
+        <p class="hinweis">@l.Offen.Text</p>
+    }
+    else
+    {
+        <p>Bis @Vereinszeit.Lokal(l.Meldeschluss).ToString("dd.MM.yyyy, HH:mm") Uhr, ohne Konto.</p>
+        <Meldeformular Wettbewerbe="l.Wettbewerbe" Jahr="l.Datum.Year" Heute="Vereinszeit.Heute(Zeit)" Fehler="fehler" Absenden="AnmeldenAsync" />
+        <p class="fussnote">Wir brauchen die Angaben für Startnummer, Altersklasse und Startgeld. @l.LoeschfristTage Tage nach dem Lauf löschen wir Kontakt und Namen; nur wer zustimmt, bleibt mit Namen in der Ergebnisliste.</p>
+    }
+    @if (l.Datum <= Vereinszeit.Heute(Zeit))
+    {
+        <h2>Urkunde</h2>
+        <form class="formular" method="post" action="lauf/@Code/urkunde" data-enhance="false">
+            <AntiforgeryToken />
+            <label>Startnummer <input name="nummer" type="number" min="1" inputmode="numeric" required /></label>
+            <label>Geburtsjahr <input name="jahr" type="number" min="1900" max="2100" inputmode="numeric" required /></label>
+            <button type="submit">Urkunde herunterladen</button>
+            <p class="fussnote">Geht hier nur, wenn der Name in den Ergebnissen stehen darf. Sonst bitte den persönlichen Link aus der Anmeldemail nehmen.</p>
+        </form>
+    }
+}
+
+@code {
+    private static readonly CultureInfo Kultur = CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter] public string Code { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "urkunde")] public string? Urkunde { get; set; }
+
+    private Laufinfo? info;
+    private FachlicherFehler? fehler;
+    private bool geladen;
+
+    protected override async Task OnInitializedAsync() => (info, geladen) = (await Dienst.InfoAsync(Code), true);
+
+    private static string Preise(Wettbewerbsangaben a) => a.Preise.Count == 0 ? "kostenlos" : "Startgeld: " + string.Join(", ", a.Preise.Select(p =>
+        Geld.Text(p.BetragCent) + (p.BisAlter is { } alter ? $" bis {alter} Jahre" : "") + (p.Bis is { } tag ? $" bei Anmeldung bis {tag:dd.MM.}" : "")));
+
+    private async Task<bool> AnmeldenAsync(Meldeentwurf e)
+    {
+        fehler = null;
+        try
+        {
+            Navigation.NavigateTo($"lauf/start/{(await Dienst.AnmeldenAsync(Code, e)).Wert}?neu=1");
+            return true;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+            StateHasChanged();
+            return false;
+        }
+    }
+}

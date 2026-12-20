@@ -14,15 +14,65 @@ public sealed class PdfErzeuger : IPdfErzeuger
     public byte[] Erzeugen(IReadOnlyList<Schriftstueck> briefe)
     {
         ArgumentNullException.ThrowIfNull(briefe);
-        var dok = new Document();
-        dok.Info.Title = briefe[0].Titel;
-        var normal = dok.Styles[StyleNames.Normal]!;
-        (normal.Font.Name, normal.Font.Size) = ("Liberation Sans", 10.5);
+        var dok = Dokument(briefe[0].Titel);
         foreach (var b in briefe)
         {
             Brief(dok, b);
         }
 
+        return Speichern(dok);
+    }
+
+    public byte[] Urkunde(Urkunde urkunde)
+    {
+        ArgumentNullException.ThrowIfNull(urkunde);
+        var dok = Dokument($"{urkunde.Titel} {urkunde.Name}");
+        var s = dok.AddSection();
+        s.PageSetup = dok.DefaultPageSetup.Clone();
+        (s.PageSetup.PageWidth, s.PageSetup.PageHeight) = (Unit.FromCentimeter(29.7), Unit.FromCentimeter(21));
+        (s.PageSetup.TopMargin, s.PageSetup.BottomMargin) = (Unit.FromCentimeter(2), Unit.FromCentimeter(1.5));
+        void Mitte(string text, double groesse, bool fett, double davor)
+        {
+            var p = s.AddParagraph();
+            Zeilen(p, text);
+            (p.Format.Alignment, p.Format.Font.Size, p.Format.Font.Bold, p.Format.SpaceBefore) = (ParagraphAlignment.Center, groesse, fett, Unit.FromCentimeter(davor));
+        }
+
+        Mitte(urkunde.Verein, 14, false, 0);
+        Mitte(urkunde.Titel, 44, true, 0.5);
+        Mitte(urkunde.Name, 30, true, 0.9);
+        if (urkunde.Zusatz is { } zusatz)
+        {
+            Mitte(zusatz, 14, false, 0.1);
+        }
+
+        Mitte(urkunde.Text, 14, false, 0.6);
+        Mitte(urkunde.Ergebnis, 32, true, 0.6);
+        if (urkunde.Platz is { } platz)
+        {
+            Mitte(platz, 16, false, 0.3);
+        }
+
+        Mitte(urkunde.OrtDatum, 11, false, 0.8);
+        using var daten = QRCoder.QRCodeGenerator.GenerateQrCode(urkunde.Pruefadresse, QRCoder.QRCodeGenerator.ECCLevel.M);
+        var qr = s.AddParagraph();
+        (qr.Format.Alignment, qr.Format.SpaceBefore) = (ParagraphAlignment.Center, Unit.FromCentimeter(0.4));
+        qr.AddImage("base64:" + Convert.ToBase64String(new QRCoder.BitmapByteQRCode(daten).GetGraphic(8))).Width = Unit.FromCentimeter(2.4);
+        Mitte($"Echtheit prüfen: {urkunde.Pruefadresse}", 8, false, 0.1);
+        return Speichern(dok);
+    }
+
+    private static Document Dokument(string titel)
+    {
+        var dok = new Document();
+        dok.Info.Title = titel;
+        var normal = dok.Styles[StyleNames.Normal]!;
+        (normal.Font.Name, normal.Font.Size) = ("Liberation Sans", 10.5);
+        return dok;
+    }
+
+    private static byte[] Speichern(Document dok)
+    {
         var renderer = new PdfDocumentRenderer { Document = dok };
         renderer.RenderDocument();
         using var ziel = new MemoryStream();

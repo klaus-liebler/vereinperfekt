@@ -5,6 +5,7 @@ using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Kommunikation;
+using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 
@@ -58,6 +59,17 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         {
             MitgliedsantragId = antrag.Id, Weg = Zustellweg.Mail, Adresse = adresse, Betreff = betreff, Text = text, Anlass = anlass,
             Unterdrueckt = unterdrueckt,
+        });
+    }
+
+    /// <summary>Mail zu einer Laufmeldung (UC-2302) an einen Gast; mit <paramref name="unterdrueckt"/> nur dokumentiert.</summary>
+    public Postausgangseintrag Einstellen(Vorgang vorgang, Laufmeldung meldung, string betreff, string text, string anlass, Unterdrueckungsgrund? unterdrueckt = null)
+    {
+        ArgumentNullException.ThrowIfNull(vorgang);
+        ArgumentNullException.ThrowIfNull(meldung);
+        return Einstellen(vorgang, new Postausgangseintrag
+        {
+            LaufmeldungId = meldung.Id, Weg = Zustellweg.Mail, Adresse = meldung.Mail, Betreff = betreff, Text = text, Anlass = anlass, Unterdrueckt = unterdrueckt,
         });
     }
 
@@ -170,11 +182,14 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var antragIds = eintraege.Select(x => x.e.MitgliedsantragId).OfType<Guid>().Distinct().ToList();
         var antraege = await db.Q<Mitgliedsantrag>().AsNoTracking().Where(a => antragIds.Contains(a.Id))
             .Select(a => new { a.Id, Name = a.Vorname + " " + a.Nachname, a.Mail, a.ErziehungsberechtigtName }).ToDictionaryAsync(a => a.Id, abbruch);
+        var meldungIds = eintraege.Select(x => x.e.LaufmeldungId).OfType<Guid>().Distinct().ToList();
+        var laeufer = await db.Q<Laufmeldung>().Where(m => meldungIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name, abbruch);
         return eintraege.Select(x =>
         {
             var v = versuche[x.e.Id].OrderBy(y => y.Zeitpunkt).ToList();
             var geraet = x.e.PushaboId is { } abo ? geraete.GetValueOrDefault(abo) : null;
             var empfaenger = (x.e.EmpfaengerPersonId ?? geraet?.PersonId) is { } p ? namen.GetValueOrDefault(p)?.Anzeigename
+                : x.e.LaufmeldungId is { } lauf ? $"{laeufer.GetValueOrDefault(lauf) ?? "gelöscht"} (Laufanmeldung)"
                 : x.e.MitgliedsantragId is { } id && antraege.TryGetValue(id, out var a)
                     ? a.Mail == x.e.Adresse ? $"{a.Name} (Antrag)" : $"{a.ErziehungsberechtigtName} (Antrag {a.Name})"
                     : null;

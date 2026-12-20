@@ -48,6 +48,7 @@ builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Posta
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.TaeglichesAufraeumen>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Zahlungsabgleich>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Schichterinnerung>();
+builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Startplatzabgleich>();
 // Online-Zahlung: bis zum Mollie-Adapter nur der Testanbieter, und nur in der Entwicklung (FA-314, FA-316).
 if (builder.Environment.IsDevelopment())
 {
@@ -68,6 +69,9 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OeffentlichePfade.Add(VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Pfad);
     o.OeffentlichePfade.Add("/fundbuero/verlust");
     o.OeffentlichePfade.Add(Kalenderdateien.Pfad);
+    o.OeffentlichePfade.Add(Laufdateien.Pfad);
+    o.OhneCache.Add(Laufdateien.Pfad);
+    o.OhneCache.Add("/veranstaltungen/laeufe");
     o.OhneCache.Add("/kalender");
     o.OhneCache.Add("/mitteilungen");
     o.OhneCache.Add("/mitglieder");
@@ -122,6 +126,7 @@ app.MapFinanzen();
 app.MapVersammlungen();
 app.MapFeld();
 app.MapLive();
+app.MapLaeufe();
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode().AddAdditionalAssemblies(AnmeldeOberflaeche.Seiten);
 

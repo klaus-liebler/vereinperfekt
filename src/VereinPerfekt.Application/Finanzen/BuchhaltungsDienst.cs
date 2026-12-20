@@ -291,14 +291,14 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var zahlungen = await (from z in db.Q<Zahlung>()
                                join f in db.Q<Forderung>() on z.ForderungId equals f.Id
                                where z.BarkasseId == id
-                               select new { z.Id, f.Nummer }).ToDictionaryAsync(z => z.Id, z => z.Nummer, abbruch);
+                               select new { z.Id, f.Nummer, Gast = f.LaufmeldungId != null }).ToDictionaryAsync(z => z.Id, z => ZahlungsDienst.Verwendungszweck(z.Nummer, z.Gast), abbruch);
         long bestand = 0;
         var buch = bewegungen.Select((b, i) =>
         {
             bestand += b.BetragCent;
             var text = buchungen.TryGetValue(b.Id, out var z)
                 ? $"B{z.Nummer} {z.Wofuer}" + (z.Sphaere is null || z.Text.Length == 0 ? "" : $": {z.Text}") + (z.StornoZu is { } s ? $" (Storno zu B{s})" : "")
-                : $"Beitrag RE{zahlungen[b.Id]}";
+                : zahlungen[b.Id];
             return new Kassenbuchzeile(i + 1, b.Tag, text, b.BetragCent, bestand);
         }).ToList();
         var stuerze = await db.Q<Kassensturz>().Where(s => s.BarkasseId == id).OrderByDescending(s => s.Id)
@@ -481,7 +481,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     // ---- Jahr ----
 
-    /// <summary>Kalenderjahr, gerechnet nach dem Tag des Geldflusses. Gezahlte Beiträge zählen zum ideellen Bereich.</summary>
+    /// <summary>Kalenderjahr, gerechnet nach dem Tag des Geldflusses. Gezahlte Beiträge zählen zum ideellen Bereich, Startgelder zum Zweckbetrieb (⚑ prüfen).</summary>
     public async Task<Jahresuebersicht> JahrAsync(int jahr, CancellationToken abbruch = default)
     {
         var (von, bis) = Jahr(jahr);
@@ -497,11 +497,16 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var zahlungen = db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis);
         var ersatz = await zahlungen.Where(z => db.Q<Forderung>().Any(f => f.Id == z.ForderungId && db.Q<Beitragslauf>().Any(l => l.Id == f.BeitragslaufId && l.Art == Laufart.Pflichtstunden)))
             .SumAsync(z => z.BetragCent, abbruch);
-        foreach (var (name, cent) in new[] { ("Mitgliedsbeiträge", await zahlungen.SumAsync(z => z.BetragCent, abbruch) - ersatz), ("Ersatzbeträge für Pflichtstunden", ersatz) })   // Sphäre ⚑ prüfen
+        var start = await zahlungen.Where(z => db.Q<Forderung>().Any(f => f.Id == z.ForderungId && f.LaufmeldungId != null)).SumAsync(z => z.BetragCent, abbruch);
+        foreach (var (name, sphaere, cent) in new[]
+                 {
+                     ("Mitgliedsbeiträge", Sphaere.Ideell, await zahlungen.SumAsync(z => z.BetragCent, abbruch) - ersatz - start),
+                     ("Ersatzbeträge für Pflichtstunden", Sphaere.Ideell, ersatz), ("Startgelder aus Anmeldungen", Sphaere.Zweckbetrieb, start),
+                 })   // Sphäre ⚑ prüfen
         {
             if (cent != 0)
             {
-                zeilen.Add(new(Sphaere.Ideell, name, cent, 0));
+                zeilen.Add(new(sphaere, name, cent, 0));
             }
         }
 

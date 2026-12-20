@@ -18,6 +18,11 @@ public sealed record Anlage(string Titel, IReadOnlyList<string> Kopf, IReadOnlyL
 /// <param name="Anlage">Eigene Seite am Ende.</param>
 public sealed record Schriftstueck(IReadOnlyList<string> Absender, IReadOnlyList<string> Empfaenger, string OrtDatum, string Titel, IReadOnlyList<Absatz> Absaetze, Anlage? Anlage = null);
 
+/// <summary>Urkunde im Querformat mit QR-Code zur Echtheitsprüfung (FA-2308).</summary>
+/// <param name="Platz">Leer ohne Platzierung.</param>
+/// <param name="Pruefadresse">Adresse, die den heutigen Stand zeigt; steht als QR-Code und als Text darauf.</param>
+public sealed record Urkunde(string Verein, string Titel, string Name, string? Zusatz, string Text, string Ergebnis, string? Platz, string OrtDatum, string Pruefadresse);
+
 /// <summary>Port für PDF-Dateien.</summary>
 public interface IPdfErzeuger
 {
@@ -25,4 +30,6 @@ public interface IPdfErzeuger
 
     /// <summary>Mehrere Briefe in einer Datei, jeder beginnt auf einer neuen Seite.</summary>
     byte[] Erzeugen(IReadOnlyList<Schriftstueck> briefe);
+
+    byte[] Urkunde(Urkunde urkunde);
 }

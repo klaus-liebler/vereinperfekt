@@ -545,9 +545,9 @@ public class TurnierDienstTests(Testdatenbank t)
 
     private sealed class Direktquelle(TurnierDienst dienst, Guid turnier) : Live.ILivequelle
     {
-        public Task<IReadOnlyList<Guid>> TurniereAsync(CancellationToken abbruch) => Task.FromResult<IReadOnlyList<Guid>>([turnier]);
+        public Task<IReadOnlyList<Guid>> IdsAsync(CancellationToken abbruch) => Task.FromResult<IReadOnlyList<Guid>>([turnier]);
 
-        public Task<Turnieransicht> AnsichtAsync(Guid turnierId, CancellationToken abbruch) => dienst.AnsichtAsync(turnierId, abbruch);
+        public async Task<Live.Livedaten> LadenAsync(Guid id, CancellationToken abbruch) => Live.Livezuschnitt.Daten(await dienst.AnsichtAsync(id, abbruch));
     }
 
     [Fact]

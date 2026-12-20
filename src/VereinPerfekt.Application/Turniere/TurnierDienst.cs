@@ -251,8 +251,8 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
     /// <summary>Geltende Namensfreigaben (jüngster Eintrag je Teilnehmer/in; leer = widerrufen). Wer fehlt, hat nie eingewilligt.</summary>
     internal static async Task<IReadOnlyDictionary<Guid, Einwilligende?>> NamensfreigabenAsync(Datenbank db, IReadOnlyCollection<Guid> mannschaften, CancellationToken abbruch) =>
-        (await db.Q<Namensfreigabe>().AsNoTracking().Include(f => f.Vorgang).Where(f => mannschaften.Contains(f.TurniermannschaftId)).ToListAsync(abbruch))
-            .GroupBy(f => f.TurniermannschaftId)
+        (await db.Q<Namensfreigabe>().AsNoTracking().Include(f => f.Vorgang).Where(f => f.TurniermannschaftId != null && mannschaften.Contains(f.TurniermannschaftId.Value)).ToListAsync(abbruch))
+            .GroupBy(f => f.TurniermannschaftId!.Value)
             .ToDictionary(g => g.Key, g => g.OrderBy(f => f.Vorgang.Zeitpunkt).ThenBy(f => f.Id).Last().Einwilligung);
 
     /// <summary>Trägt eine Einwilligung oder (leer) ihren Widerruf ein; gespeichert wird beim Aufrufer.</summary>

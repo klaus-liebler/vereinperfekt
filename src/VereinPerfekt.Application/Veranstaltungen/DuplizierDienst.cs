@@ -5,6 +5,7 @@ using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
+using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Versammlungen;
@@ -55,6 +56,11 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             ersatz[t.Id] = await TurnierAsync(t, neu.Id, tage, vorgang, abbruch);
         }
 
+        foreach (var l in await db.Q<Lauf>().AsNoTracking().Where(l => l.VeranstaltungId == quelle && l.BeendetDurchId == null).ToListAsync(abbruch))
+        {
+            ersatz[l.Id] = await LaufAsync(l, neu.Id, tage, vorgang, abbruch);
+        }
+
         foreach (var v in versammlungen)
         {
             ersatz[v.Id] = await VersammlungAsync(v, neu, vorgang, abbruch);
@@ -67,6 +73,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var n = new Aufgabe
             {
                 VeranstaltungId = a.VeranstaltungId is null ? null : neu.Id, ProgrammpunktId = Neu(a.ProgrammpunktId), TurnierId = Neu(a.TurnierId), VersammlungId = Neu(a.VersammlungId),
+                LaufId = Neu(a.LaufId),
                 Ebene = a.Ebene, Reihenfolge = a.Reihenfolge, Text = a.Text, Fristtage = Aufgabenregeln.Tage(a, alt.Datum), Rolle = a.Rolle, VorbildaufgabeId = a.Id,
             };
             n.AngelegtVon(vorgang);
@@ -124,6 +131,22 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         foreach (var f in await db.Q<Folienplanschritt>().AsNoTracking().Where(f => f.TurnierId == alt.Id && f.ZugangslinkId == null).ToListAsync(abbruch))
         {
             Kopie(f, vorgang, x => x.TurnierId = neu.Id);
+        }
+
+        return neu.Id;
+    }
+
+    /// <summary>Ausschreibung, Wettbewerbe und Preise; keine Anmeldungen und Ergebnisse. Die Anmeldung bleibt zu, bis die Leitung sie öffnet.</summary>
+    private async Task<Guid> LaufAsync(Lauf alt, Guid veranstaltung, int tage, Vorgang vorgang, CancellationToken abbruch)
+    {
+        var neu = Kopie(alt, vorgang, l => (l.VeranstaltungId, l.MeldungAb, l.Meldeschluss) = (veranstaltung, null, alt.Meldeschluss.AddDays(tage)));
+        foreach (var w in await db.Q<Laufwettbewerb>().AsNoTracking().Where(w => w.LaufId == alt.Id && w.BeendetDurchId == null).ToListAsync(abbruch))
+        {
+            var id = Kopie(w, vorgang, x => (x.LaufId, x.ErgebnisseFreigegebenDurchId) = (neu.Id, null)).Id;
+            foreach (var p in await db.Q<Startpreis>().AsNoTracking().Where(p => p.LaufwettbewerbId == w.Id && p.BeendetDurchId == null).ToListAsync(abbruch))
+            {
+                Kopie(p, vorgang, x => (x.LaufwettbewerbId, x.Bis) = (id, p.Bis?.AddDays(tage)));
+            }
         }
 
         return neu.Id;
@@ -218,6 +241,14 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             if (t.Meldeschluss <= zeit.GetUtcNow())
             {
                 hinweise.Add(new("Der Meldeschluss des Turniers ist schon vorbei.", $"turniere/{t.Id}"));
+            }
+        }
+
+        foreach (var l in await db.Q<Lauf>().AsNoTracking().Where(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null).ToListAsync(abbruch))
+        {
+            if (l.MeldungAb is null)
+            {
+                hinweise.Add(new($"Die Anmeldung zu „{l.Bezeichnung}“ ist noch zu. Vor dem Öffnen Ausschreibung, Preise und Jahrgänge prüfen.", $"veranstaltungen/laeufe/{l.Id}"));
             }
         }
 

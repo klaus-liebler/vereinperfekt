@@ -1,0 +1,43 @@
+@using VereinPerfekt.Application.Laeufe
+@using VereinPerfekt.Domain.Laeufe
+
+@* Angaben eines Laufs, beim Anlegen und Ändern (UC-2301). *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Name <input @bind="name" maxlength="200" placeholder="z. B. Volkslauf" required /></label>
+    <label>Meldeschluss (im Netz) <input type="datetime-local" @bind="schluss" required /></label>
+    @if (Angaben is not null)
+    {
+        <label>Anmeldung offen ab (leer = geschlossen) <input type="datetime-local" @bind="ab" /></label>
+    }
+    <label>Ausschreibung mit Haftungshinweis und Regel zur Erstattung (⚑ Text rechtlich prüfen) <textarea rows="10" @bind="text" maxlength="10000" required></textarea></label>
+    <label>Barrierefreiheit: Parken, Wege, WC, Ruheraum, Ansprechperson <textarea rows="3" @bind="barrierefrei" maxlength="400"></textarea></label>
+    <label>Live-Seite: neue Daten höchstens alle … Sekunden <input type="number" min="@Liveregeln.TaktMindestens" max="@Liveregeln.TaktHoechstens" @bind="takt" /></label>
+    <button type="submit">Speichern</button>
+</form>
+
+@code {
+    [Parameter] public Laufangaben? Angaben { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Tag { get; set; }
+
+    [Parameter, EditorRequired] public Func<Laufangaben, Task> Speichern { get; set; } = null!;
+
+    private string name = "", text = "", barrierefrei = "";
+    private DateTime? ab;
+    private DateTime schluss;
+    private int takt = Laufregeln.TaktVorgabe;
+
+    protected override void OnInitialized()
+    {
+        schluss = Tag.AddDays(-3).ToDateTime(new(20, 0));
+        if (Angaben is { } a)
+        {
+            (name, text, barrierefrei, takt) = (a.Bezeichnung, a.Text, a.Barrierefreiheit ?? "", a.LiveTaktSekunden);
+            (ab, schluss) = (a.MeldungAb is { } m ? Vereinszeit.Lokal(m) : null, Vereinszeit.Lokal(a.Meldeschluss));
+        }
+    }
+
+    private static DateTimeOffset Utc(DateTime lokal) => new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(lokal, DateTimeKind.Unspecified), Vereinszeit.Zone), TimeSpan.Zero);
+
+    private Task AbsendenAsync() => Speichern(new(name, ab is { } x ? Utc(x) : null, Utc(schluss), text, barrierefrei, takt));
+}

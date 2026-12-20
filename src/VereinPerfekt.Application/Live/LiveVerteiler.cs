@@ -8,19 +8,24 @@ using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Application.Live;
 
-/// <summary>Woher der Verteiler den Stand der Turniere bekommt; je Aufruf ein eigener Datenbankkontext.</summary>
+/// <summary>Woher der Verteiler den Stand der Turniere und Läufe bekommt; je Aufruf ein eigener Datenbankkontext.</summary>
 public interface ILivequelle
 {
-    Task<IReadOnlyList<Guid>> TurniereAsync(CancellationToken abbruch);
+    /// <summary>Alles, wozu es eine Live-Seite gibt.</summary>
+    Task<IReadOnlyList<Guid>> IdsAsync(CancellationToken abbruch);
 
-    Task<Turnieransicht> AnsichtAsync(Guid turnierId, CancellationToken abbruch);
+    Task<Livedaten> LadenAsync(Guid id, CancellationToken abbruch);
 }
+
+/// <summary>Der ganze öffentliche Stand, fertig geschnitten.</summary>
+/// <param name="Oeffentlich">Was nur mit Erlaubnis zu sehen ist (Namen, Ranglisten). Fehlt davon beim nächsten Mal etwas, verschwindet es ohne Rücksicht auf den Takt (FA-912).</param>
+public sealed record Livedaten(int TaktSekunden, IReadOnlySet<string> Oeffentlich, IReadOnlyDictionary<string, byte[]> Pakete);
 
 /// <summary>Ein fertiges Datenpaket, einmal erzeugt und komprimiert für alle Zuschauer.</summary>
 public sealed record Livepaket(string Version, byte[] Inhalt, byte[] Gzip, byte[] Brotli, DateTimeOffset Ab);
 
 /// <summary>
-/// Hält je Turnier die Datenpakete der Live-Seite (FA-907 bis FA-909). Ein Paket bekommt nur dann eine neue Version, wenn sich sein Inhalt
+/// Hält je Turnier oder Lauf die Datenpakete der Live-Seite (FA-907 bis FA-909). Ein Paket bekommt nur dann eine neue Version, wenn sich sein Inhalt
 /// ändert: die erste Änderung nach einer Ruhephase sofort, danach je Paket höchstens alle N Sekunden; der letzte Stand kommt immer an.
 /// Die Arbeit hängt nicht von der Zahl der Zuschauer ab. Alles steht nur im Arbeitsspeicher und entsteht nach einem Neustart neu, deshalb
 /// enthält die Version eine Kennung des Serverlaufs. Singleton wie <see cref="Turnierereignisse"/>.
@@ -58,12 +63,12 @@ public sealed class LiveVerteiler : IDisposable
     /// Kurzer, dauerhafter Code für Link und QR-Code (NFA-16). Kein Geheimnis: Die Seite zeigt nur, was ohnehin öffentlich ist. Deshalb lässt er
     /// sich jederzeit wieder anzeigen und drucken.
     /// </summary>
-    public static string Code(Guid turnierId) => Convert.ToHexStringLower(SHA256.HashData(turnierId.ToByteArray()))[..10];
+    public static string Code(Guid id) => Convert.ToHexStringLower(SHA256.HashData(id.ToByteArray()))[..10];
 
     /// <summary>Aktueller Stand zum Code, sonst null.</summary>
     public async Task<Livestand?> OeffnenAsync(string code, CancellationToken abbruch = default)
     {
-        if (await TurnierAsync(code, abbruch) is not { } id)
+        if (await IdAsync(code, abbruch) is not { } id)
         {
             return null;
         }
@@ -124,9 +129,9 @@ public sealed class LiveVerteiler : IDisposable
         codesperre.Dispose();
     }
 
-    private void Geaendert(Guid turnierId)
+    private void Geaendert(Guid id)
     {
-        if (staende.TryGetValue(turnierId, out var stand))
+        if (staende.TryGetValue(id, out var stand))
         {
             stand.Veraltet = true;
             if (Volatile.Read(ref stand.Zuschauer) > 0)   // sonst rechnet erst der nächste Aufruf
@@ -166,10 +171,10 @@ public sealed class LiveVerteiler : IDisposable
             }
 
             stand.Veraltet = false;   // vor dem Laden: was währenddessen geschieht, zählt wieder als neu
-            Turnieransicht a;
+            Livedaten daten;
             try
             {
-                a = await quelle.AnsichtAsync(stand.TurnierId, abbruch);
+                daten = await quelle.LadenAsync(stand.Id, abbruch);
             }
             catch
             {
@@ -177,7 +182,7 @@ public sealed class LiveVerteiler : IDisposable
                 throw;
             }
 
-            Uebernehmen(stand, a);
+            Uebernehmen(stand, daten);
         }
         finally
         {
@@ -191,18 +196,16 @@ public sealed class LiveVerteiler : IDisposable
         return stand.Veraltet || jetzt >= stand.Faellig || jetzt - stand.Berechnet >= Auffrischen;
     }
 
-    private void Uebernehmen(Livestand stand, Turnieransicht a)
+    private void Uebernehmen(Livestand stand, Livedaten daten)
     {
         var jetzt = zeit.GetUtcNow();
-        var takt = TimeSpan.FromSeconds(a.LiveTaktSekunden);
+        var takt = TimeSpan.FromSeconds(daten.TaktSekunden);
         var erster = stand.Pakete.Count == 0;
-        // Was nicht mehr öffentlich ist (Tabellen, widerrufene Namen), verschwindet ohne Rücksicht auf den Takt (FA-912).
-        var oeffentlich = $"{a.RanglisteOeffentlich}\n{string.Join('\n', a.Mannschaften.Select(m => m.Name))}";
-        var sofort = !erster && stand.Oeffentlich != oeffentlich;
+        var sofort = !erster && !stand.Oeffentlich.IsSubsetOf(daten.Oeffentlich);
         var faellig = DateTimeOffset.MaxValue;
         var neu = ImmutableDictionary.CreateBuilder<string, Livepaket>();
         var geaendert = false;
-        foreach (var (name, inhalt) in Livezuschnitt.Pakete(a))
+        foreach (var (name, inhalt) in daten.Pakete)
         {
             var alt = stand.Pakete.GetValueOrDefault(name);
             if (alt is not null && (alt.Inhalt.AsSpan().SequenceEqual(inhalt) || (!sofort && alt.Ab + takt > jetzt)))
@@ -222,7 +225,7 @@ public sealed class LiveVerteiler : IDisposable
         }
 
         geaendert |= stand.Pakete.Keys.Any(k => !neu.ContainsKey(k));
-        (stand.Oeffentlich, stand.Takt, stand.Berechnet, stand.Pakete) = (oeffentlich, a.LiveTaktSekunden, jetzt, neu.ToImmutable());
+        (stand.Oeffentlich, stand.Takt, stand.Berechnet, stand.Pakete) = (daten.Oeffentlich, daten.TaktSekunden, jetzt, neu.ToImmutable());
         stand.Faellig = faellig;
         if (faellig != DateTimeOffset.MaxValue && Volatile.Read(ref stand.Zuschauer) > 0)
         {
@@ -241,7 +244,7 @@ public sealed class LiveVerteiler : IDisposable
         await ImHintergrundAsync(stand);
     }
 
-    private async Task<Guid?> TurnierAsync(string code, CancellationToken abbruch)
+    private async Task<Guid?> IdAsync(string code, CancellationToken abbruch)
     {
         if (codes.Karte.TryGetValue(code, out var id))
         {
@@ -253,7 +256,7 @@ public sealed class LiveVerteiler : IDisposable
         {
             if (zeit.GetUtcNow() - codes.Am >= CodesGelten)   // geratene Codes fragen die Datenbank höchstens alle 10 s
             {
-                codes = (zeit.GetUtcNow(), (await quelle.TurniereAsync(abbruch)).ToImmutableDictionary(Code));
+                codes = (zeit.GetUtcNow(), (await quelle.IdsAsync(abbruch)).ToImmutableDictionary(Code));
             }
 
             return codes.Karte.TryGetValue(code, out id) ? id : null;
@@ -276,13 +279,13 @@ public sealed class LiveVerteiler : IDisposable
     }
 }
 
-/// <summary>Veröffentlichter Stand eines Turniers; Pakete werden als Ganzes ausgetauscht und lassen sich ohne Sperre lesen.</summary>
-public sealed class Livestand(Guid turnierId)
+/// <summary>Veröffentlichter Stand eines Turniers oder Laufs; Pakete werden als Ganzes ausgetauscht und lassen sich ohne Sperre lesen.</summary>
+public sealed class Livestand(Guid id)
 {
     internal int Zuschauer;
     internal volatile bool Veraltet = true;
 
-    public Guid TurnierId { get; } = turnierId;
+    public Guid Id { get; } = id;
 
     public ImmutableDictionary<string, Livepaket> Pakete { get; internal set; } = ImmutableDictionary<string, Livepaket>.Empty;
 
@@ -291,7 +294,7 @@ public sealed class Livestand(Guid turnierId)
 
     internal SemaphoreSlim Sperre { get; } = new(1);
 
-    internal string Oeffentlich = string.Empty;   // Tabellen ja/nein und die gezeigten Namen
+    internal IReadOnlySet<string> Oeffentlich { get; set; } = ImmutableHashSet<string>.Empty;
 
     internal DateTimeOffset Berechnet { get; set; } = DateTimeOffset.MinValue;
 

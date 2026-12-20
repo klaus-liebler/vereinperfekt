@@ -7,6 +7,7 @@ using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Kommunikation;
+using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Teilhabe;
 using VereinPerfekt.Domain.Termine;
@@ -169,6 +170,7 @@ public static class Demodaten
         Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
         Versammlungen(db, tag, verein, vorstand, jonas, ute, bernd);
         Sommerfest(db, tag, verein, jonas, ute, anna, lena);
+        Laeufe(db, tag, verein, jonas);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -488,6 +490,89 @@ public static class Demodaten
         }
 
         db.Add(Zeitachse.Erfassen(new Helfernachweis { PersonId = anna, Qualifikation = Helferqualifikation.Hygienebelehrung }, tag.AddDays(-100), null, anlage));
+    }
+
+    /// <summary>Abendlauf von gestern mit Ergebnissen und der Sonnenwendlauf in sieben Wochen mit offener Anmeldung; alle Teilnehmenden erfunden.</summary>
+    private static void Laeufe(Datenbank db, DateOnly tag, Guid verein, Guid jonas)
+    {
+        const string Bedingungen = "Mit der Anmeldung bestätigen Sie, dass Sie gesund und ausreichend vorbereitet sind. Sie starten auf eigene Verantwortung.\n\n"
+                                   + "Wer bis eine Woche vor dem Lauf absagt, bekommt das Startgeld zurück. Fällt der Lauf wegen Unwetter aus, spenden wir es der Jugendabteilung.";
+        var anlage = V(db, "Lauf angelegt", Zeitpunkt(tag.AddDays(-45)), jonas);
+        Laufwettbewerb[] Lauf(string name, DateOnly am, string ort, params Laufwettbewerb[] wettbewerbe)
+        {
+            var v = Neu(new Veranstaltung { EinheitId = verein, Name = name, Ort = ort, Datum = am, Beginn = new(17, 0) }, anlage);
+            var l = Neu(new Lauf
+            {
+                VeranstaltungId = v.Id, Bezeichnung = name, MeldungAb = Zeitpunkt(tag.AddDays(-44)), Meldeschluss = Zeitpunkt(am.AddDays(-2)), Text = Bedingungen,
+                Barrierefreiheit = "Parkplätze und rollstuhlgerechtes WC direkt am Start. Ruheraum im Vereinsheim. Assistenzhunde sind willkommen.",
+            }, anlage);
+            db.AddRange(v, l);
+            foreach (var w in wettbewerbe)
+            {
+                w.LaufId = l.Id;
+                db.Add(Neu(w, anlage));
+            }
+
+            return wettbewerbe;
+        }
+
+        var jahr = tag.AddDays(-1).Year;
+        var gestern = Lauf("Auentaler Abendlauf", tag.AddDays(-1), "Sportplatz Auental",
+            new() { Name = "5 km", Beginn = new(18, 0), NummerVon = 101, NummerBis = 399, Strecke = "Asphalt, flach, zwei Runden, für Rollstuhl und Handbike geeignet" },
+            new() { Name = "10 km", Beginn = new(19, 0), NummerVon = 401, NummerBis = 699, Strecke = "Asphalt und fester Waldweg" },
+            new() { Name = "Kinderlauf 800 m", Beginn = new(17, 0), NummerVon = 1, NummerBis = 99, JahrgangAb = jahr - 11, Zeitwertung = false, RanglisteOeffentlich = false, Strecke = "Rasen, eine Runde" });
+        var kommend = Lauf("Sonnenwendlauf", tag.AddDays(49), "Vereinsheim",
+            new() { Name = "10 km", Beginn = new(18, 0), NummerVon = 401, NummerBis = 799, Hoechstzahl = 300 },
+            new() { Name = "Walking 5 km", Beginn = new(17, 30), NummerVon = 101, NummerBis = 399, Zeitwertung = false },
+            new() { Name = "Bambini 400 m", Beginn = new(17, 0), NummerVon = 1, NummerBis = 99, JahrgangAb = tag.AddDays(49).Year - 8, Zeitwertung = false, RanglisteOeffentlich = false });
+        foreach (var (w, bis, alter, cent) in new (Laufwettbewerb, DateOnly?, int?, int)[] { (kommend[0], null, null, 1400), (kommend[0], tag.AddDays(20), null, 1100), (kommend[0], null, 17, 700), (kommend[1], null, null, 800) })
+        {
+            db.Add(Neu(new Startpreis { LaufwettbewerbId = w.Id, Bis = bis, BisAlter = alter, BetragCent = cent }, anlage));
+        }
+
+        string[] frauen = ["Amelie", "Birte", "Clara", "Dunja", "Elif", "Frieda", "Greta", "Hanna", "Ida", "Jule"], maenner = ["Anton", "Bela", "Cem", "David", "Emil", "Fiete", "Gero", "Henri", "Ilja", "Jannis"];
+        string[] namen = ["Ahlers", "Bremer", "Claasen", "Dirks", "Evers", "Fehrmann", "Gosling", "Harms", "Ihben", "Janssen", "Kolthoff", "Lampe", "Möhring"];
+        var eingang = V(db, "Zum Lauf angemeldet", Zeitpunkt(tag.AddDays(-20)), null, kanal: Kanal.Oeffentlich);
+        var ergebnis = V(db, "Laufergebnisse eingetragen", Zeitpunkt(tag.AddDays(-1)), jonas);
+        for (var i = 0; i < 84; i++)
+        {
+            var w = gestern[i < 46 ? 0 : i < 70 ? 1 : 2];
+            var nummer = w.NummerVon + (i < 46 ? i : i < 70 ? i - 46 : i - 70);
+            var frau = i % 2 == 0;
+            var kind = w == gestern[2];
+            var (vorname, nachname) = ((frau ? frauen : maenner)[i * 7 % 10], namen[i * 5 % 13]);
+            var m = Neu(new Laufmeldung { LaufId = w.LaufId, Name = $"{vorname} {nachname}", Mail = $"lauf{i}@verein.example.org" }, eingang);
+            var s = Neu(new Laufstart
+            {
+                LaufmeldungId = m.Id, LaufwettbewerbId = w.Id, Vorname = vorname, Nachname = nachname, Geburtsjahr = kind ? jahr - 6 - i % 5 : jahr - 14 - i * 11 % 55, Startnummer = nummer,
+                Wertung = i == 9 ? Laufwertung.Offen : frau ? Laufwertung.Frauen : Laufwertung.Maenner, Startart = i is 3 or 8 ? Startart.Rollstuhl : Startart.ZuFuss,
+                Verein = i % 3 == 0 ? "LG Auental" : i % 3 == 1 ? "FC Wiesenau Lauftreff" : null, Zustimmung = Einwilligende.Selbst,
+            }, eingang);
+            s.Zustimmung = Laufregeln.KannMinderjaehrigSein(s.Geburtsjahr, jahr) ? Einwilligende.Vertretung : Einwilligende.Selbst;
+            db.AddRange(m, s);
+            if (i % 4 != 1)
+            {
+                var f = new Namensfreigabe { LaufstartId = s.Id, Einwilligung = s.Zustimmung, Fassung = Namensregeln.Fassung };
+                f.Durch(eingang);
+                db.Add(f);
+            }
+
+            if (i == 5)   // Guide für einen Läufer mit Sehbehinderung
+            {
+                db.Add(Neu(new Laufstart { LaufmeldungId = m.Id, LaufwettbewerbId = w.Id, Vorname = "Keno", Nachname = "Lampe", Geburtsjahr = jahr - 41, Wertung = Laufwertung.Offen, BegleiteterStartId = s.Id }, eingang));
+            }
+
+            if (i % 23 != 22)
+            {
+                var aus = i is 12 or 51;
+                var e = new Laufergebnis { LaufstartId = s.Id, Stand = aus ? Zielstand.Aufgegeben : Zielstand.ImZiel, ZeitMs = aus || kind ? null : (w == gestern[0] ? 1_120_000 : 2_380_000) + (i * i * 7 + i * 5) % 47 * 24_300 };
+                e.Durch(ergebnis);
+                db.Add(e);
+            }
+        }
+
+        (gestern[0].ErgebnisseFreigegebenDurchId, gestern[0].GeaendertDurchId) = (ergebnis.Id, ergebnis.Id);
+        (gestern[2].ErgebnisseFreigegebenDurchId, gestern[2].GeaendertDurchId) = (ergebnis.Id, ergebnis.Id);
     }
 
     /// <summary>Satzung mit einer früheren und der geltenden Fassung, Entwurf für die Hauptversammlung, dazu eine Hallenordnung.</summary>

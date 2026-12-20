@@ -182,6 +182,10 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Terminabschnitt>().HasIndex(a => new { a.GruppenterminId, a.ProbenabschnittId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => f.Nummer).IsUnique();
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => new { f.BeitragslaufId, f.ZahlerPersonId }).IsUnique();       // je Lauf eine Forderung pro Person
+        builder.Entity<Domain.Finanzen.Forderung>().ToTable(t => t.HasCheckConstraint("Forderung_Zahler",
+            "(\"ZahlerPersonId\" IS NULL) <> (\"LaufmeldungId\" IS NULL) AND (\"LaufmeldungId\" IS NULL OR \"BeitragslaufId\" IS NULL)"));
+        builder.Entity<Domain.Finanzen.Forderungsposition>().ToTable(t => t.HasCheckConstraint("Forderungsposition_Wofuer",
+            "(\"PersonId\" IS NULL) <> (\"LaufstartId\" IS NULL) AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
@@ -231,12 +235,11 @@ public abstract class Datenbank(DbContextOptions optionen)
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
             """
-            CASE "Weg" WHEN 'Push' THEN "PushaboId" IS NOT NULL AND "EmpfaengerPersonId" IS NULL AND "MitgliedsantragId" IS NULL AND "Adresse" IS NULL
-                       ELSE "PushaboId" IS NULL AND "Adresse" IS NOT NULL AND ("EmpfaengerPersonId" IS NULL) <> ("MitgliedsantragId" IS NULL) END
+            num_nonnulls("PushaboId", "EmpfaengerPersonId", "MitgliedsantragId", "LaufmeldungId") = 1 AND ("Weg" = 'Push') = ("PushaboId" IS NOT NULL) AND ("Weg" = 'Push') = ("Adresse" IS NULL)
             """));
         builder.Entity<Domain.Identitaet.Zugangslink>().ToTable(t => t.HasCheckConstraint("Zugangslink_Bezug",
             """
-            ("Art" = 'Kalender') = ("PersonId" IS NOT NULL) AND ("Art" = 'Kalender') <> ("TurnierId" IS NOT NULL)
+            num_nonnulls("PersonId", "TurnierId", "LaufmeldungId") = 1 AND ("Art" = 'Kalender') = ("PersonId" IS NOT NULL) AND ("Art" = 'Laufmeldung') = ("LaufmeldungId" IS NOT NULL)
             AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
             AND ("Art" = 'Monitor') = ("Bezeichnung" IS NOT NULL)
             """));
@@ -244,7 +247,7 @@ public abstract class Datenbank(DbContextOptions optionen)
             $"\"LiveTaktSekunden\" BETWEEN {Domain.Turniere.Liveregeln.TaktMindestens} AND {Domain.Turniere.Liveregeln.TaktHoechstens}"));
         builder.Entity<Domain.Turniere.Turniermannschaft>().HasIndex(m => new { m.TurnierId, m.Setzplatz }).IsUnique();   // zugleich Startnummer
         builder.Entity<Domain.Turniere.Namensfreigabe>().ToTable(t => t.HasCheckConstraint("Namensfreigabe_Fassung",
-            "(\"Einwilligung\" IS NULL) = (\"Fassung\" IS NULL)"));
+            "(\"Einwilligung\" IS NULL) = (\"Fassung\" IS NULL) AND (\"TurniermannschaftId\" IS NULL) <> (\"LaufstartId\" IS NULL)"));
         builder.Entity<Domain.Turniere.Turniermannschaft>().ToTable(t => t.HasCheckConstraint("Turniermannschaft_Verein",
             "\"OrganisationId\" IS NULL OR \"EinheitId\" IS NULL"));
         builder.Entity<Domain.Turniere.Kadereintrag>().ToTable(t => t.HasCheckConstraint("Kadereintrag_Bezug",
@@ -305,8 +308,17 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Veranstaltungen.Schichtzusage>().ToTable(t => t.HasCheckConstraint("Schichtzusage_Minuten", "\"GeleisteteMinuten\" BETWEEN 0 AND 1440"));
         builder.Entity<Domain.Veranstaltungen.Schicht>().ToTable(t => t.HasCheckConstraint("Schicht_Werte", "\"Bedarf\" > 0 AND \"Beginn\" <> \"Ende\" AND (\"Mindestalter\" IS NULL OR \"Mindestalter\" BETWEEN 0 AND 99)"));
         builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",
-            "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END)"
+            "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\", \"LaufId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END)"
             + " AND (\"Fristtage\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"FesteFrist\" IS NULL))"));
+        builder.Entity<Domain.Laeufe.Lauf>().ToTable(t => t.HasCheckConstraint("Lauf_LiveTakt",
+            $"\"LiveTaktSekunden\" BETWEEN {Domain.Turniere.Liveregeln.TaktMindestens} AND {Domain.Turniere.Liveregeln.TaktHoechstens}"));
+        builder.Entity<Domain.Laeufe.Laufwettbewerb>().ToTable(t => t.HasCheckConstraint("Laufwettbewerb_Werte",
+            "\"NummerVon\" > 0 AND \"NummerVon\" <= \"NummerBis\" AND (\"Hoechstzahl\" IS NULL OR \"Hoechstzahl\" > 0) AND (\"JahrgangAb\" IS NULL OR \"JahrgangBis\" IS NULL OR \"JahrgangAb\" <= \"JahrgangBis\")"));
+        builder.Entity<Domain.Laeufe.Startpreis>().ToTable(t => t.HasCheckConstraint("Startpreis_Betrag", "\"BetragCent\" >= 0"));
+        builder.Entity<Domain.Laeufe.Laufstart>().HasIndex(s => new { s.LaufwettbewerbId, s.Startnummer }).IsUnique();   // keine Doppelvergabe (FA-2303)
+        builder.Entity<Domain.Laeufe.Laufstart>().ToTable(t => t.HasCheckConstraint("Laufstart_Werte",
+            "(\"BegleiteterStartId\" IS NULL OR (\"Startnummer\" IS NULL AND NOT \"Warteliste\")) AND (NOT \"Warteliste\" OR \"Startnummer\" IS NULL) AND (\"Vorname\" IS NULL) = (\"Nachname\" IS NULL)"));
+        builder.Entity<Domain.Laeufe.Laufergebnis>().ToTable(t => t.HasCheckConstraint("Laufergebnis_Zeit", "\"ZeitMs\" IS NULL OR (\"Stand\" = 'ImZiel' AND \"ZeitMs\" > 0)"));
         ModellErgaenzen(builder);
     }
 
@@ -379,7 +391,7 @@ public static class Fremdschluessel
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
-        ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe",
+        ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

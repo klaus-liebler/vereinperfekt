@@ -5,6 +5,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="PDFsharp-MigraDoc" />
+    <PackageReference Include="QRCoder" />
     <PackageReference Include="MailKit" />
   </ItemGroup>
   <ItemGroup>

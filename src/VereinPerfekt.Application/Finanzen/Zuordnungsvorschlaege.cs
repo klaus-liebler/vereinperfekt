@@ -148,7 +148,7 @@ public static partial class Zuordnungsvorschlaege
         private Zuordnungsvorschlag? NachZahler(Kontoumsatz u)
         {
             var gleich = forderungen.Where(f => Zahlbar(f) && offen[f.Id] == u.BetragCent).ToList();
-            var konto = u.GegenIban is { } i ? gleich.Where(f => ibans[i].Contains(f.ZahlerPersonId)).ToList() : [];
+            var konto = u.GegenIban is { } i ? gleich.Where(f => f.ZahlerPersonId is { } p && ibans[i].Contains(p)).ToList() : [];
             var woerter = Woerter(u.Gegenname);
             var name = gleich.Where(f => Woerter(f.Zahler) is { Count: > 1 } w && w.IsSubsetOf(woerter)).ToList();
             return konto.Count == 1 ? new($"RE{konto[0].Nummer}, {konto[0].Zahler} (Konto und Betrag passen)", false, [Ueberweisung(konto[0], u.BetragCent)])
@@ -174,6 +174,6 @@ public static partial class Zuordnungsvorschlaege
     }
 
     /// <summary>„RE12“, „RE 0012“, auch wenn die Bank „BeitragRE12“ zusammenzieht.</summary>
-    [GeneratedRegex(@"(?:(?<!\p{L})|(?<=Beitrag))RE[\s.:-]{0,2}0*(\d{1,9})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:(?<!\p{L})|(?<=Beitrag|Startgeld))RE[\s.:-]{0,2}0*(\d{1,9})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Nummer();
 }

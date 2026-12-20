@@ -25,11 +25,14 @@ public enum Unterdrueckungsgrund
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Postausgangseintrag : Ereignissatz
 {
-    /// <summary>Empfangende Person einer Mail; leer bei Push und wenn die Mail an <see cref="MitgliedsantragId"/> geht.</summary>
+    /// <summary>Empfangende Person einer Mail; leer bei Push und wenn die Mail an einen Antrag oder eine Laufmeldung geht.</summary>
     public Guid? EmpfaengerPersonId { get; set; }
 
     /// <summary>Antrag, dessen Absender/in oder erziehungsberechtigte Person die Mail bekommt (noch keine Person, UC-201); sonst leer.</summary>
     public Guid? MitgliedsantragId { get; set; }
+
+    /// <summary>Anmeldung zu einem Lauf, deren Absender/in die Mail bekommt (Gast ohne Konto, UC-2302); sonst leer.</summary>
+    public Guid? LaufmeldungId { get; set; }
 
     public Zustellweg Weg { get; set; }
 

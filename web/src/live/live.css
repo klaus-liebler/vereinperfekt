@@ -40,7 +40,7 @@ th, td { padding: .5rem .4rem; border-bottom: 1px solid var(--linie); text-align
 tbody th { font-weight: inherit; }
 abbr { text-decoration: none; }
 label { display: grid; gap: .25rem; }
-select { min-height: 44px; font: inherit; max-width: 100%; background: var(--karte); color: inherit; border: 1px solid var(--leise); border-radius: 6px; }
+select, input, button { min-height: 44px; box-sizing: border-box; font: inherit; max-width: 100%; background: var(--karte); color: inherit; border: 1px solid var(--leise); border-radius: 6px; }
 
 .hinweis:not(:empty) { position: fixed; left: 1rem; right: 1rem; bottom: 1rem; padding: .9rem 1rem; border-radius: 8px; background: var(--tinte); color: var(--flaeche); text-align: center; }
 .unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

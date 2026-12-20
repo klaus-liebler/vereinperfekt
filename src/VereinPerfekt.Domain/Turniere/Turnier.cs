@@ -151,13 +151,15 @@ public enum Einwilligende
 }
 
 /// <summary>
-/// Einwilligung, den Namen im Einzelturnier öffentlich zu zeigen, oder ihr Widerruf (FA-912; Klaus, 20.12.2026). Unveränderlich, es gilt der
+/// Einwilligung, den Namen im Einzelturnier oder bei einem Lauf öffentlich zu zeigen, oder ihr Widerruf (FA-912, Q-25; Klaus, 20.12.2026). Unveränderlich, es gilt der
 /// jüngste Eintrag; ohne Eintrag bleibt der Name verborgen. Wer es wann eingetragen hat, steht im <see cref="Vorgang"/>.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Namensfreigabe : Ereignissatz
 {
-    public Guid TurniermannschaftId { get; set; }
+    public Guid? TurniermannschaftId { get; set; }
+
+    public Guid? LaufstartId { get; set; }
 
     /// <summary>Wer eingewilligt hat; leer = widerrufen.</summary>
     public Einwilligende? Einwilligung { get; set; }

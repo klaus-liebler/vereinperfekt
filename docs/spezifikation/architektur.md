@@ -235,6 +235,26 @@ Tagesordnungspunkt, eine Aufgabe oder eine Schicht verweist, steht in `Datenmode
 `VeranstaltungsDienst` entscheidet, wer leitet und wer den Rahmen sieht; `AufgabenDienst` liefert Checkliste, Aufgabenkorb und „Heute“ aus denselben Zeilen.
 Berechnet, nicht gespeichert: Datum der Frist (Veranstaltungstag plus `Fristtage`), Fortschritt, wer den Korb einer Rolle sieht, ob eine Rolle unbesetzt ist.
 
+## Laufevents (Modul 23)
+
+| Tabelle | Zeitlichkeit | Inhalt |
+| --- | --- | --- |
+| `Lauf` | Arbeitsdaten | Programmpunkt mit Meldefenster, Ausschreibung, Barrierefreiheit, Live-Takt; Tag und Ort stehen an der Veranstaltung |
+| `Laufwettbewerb`, `Startpreis` | Arbeitsdaten | Nummernkreis, Jahrgänge, Höchstzahl, Wertung; Preise als Zeilen mit Stichtag und Alter, der günstigste passende gilt |
+| `Laufmeldung` | Arbeitsdaten | Anmeldung und Zahler ohne Konto; Kontakt wird nach der Frist geleert (`Aufbewahrungsart.Laufmeldungen`, Vorgabe 90 Tage) |
+| `Laufstart` | Arbeitsdaten | ein Startplatz; eine Begleitperson ist ein Start mit `BegleiteterStartId` |
+| `Laufergebnis` | Ereignis | jede Korrektur eine neue Zeile; die Id der geltenden Zeile ist der Prüfcode der Urkunde |
+
+Nicht gespeichert, sondern berechnet: Alter, Altersklasse, Plätze, freie Plätze, Preis vor der Anmeldung, Stand des Startgelds, Gültigkeit einer Urkunde.
+`Forderung` hat genau einen Zahler, eine Person oder eine `Laufmeldung` (Prüfbedingung); so nutzen Startgelder Nummernkreis, GiroCode, Zahlung,
+Kontoauszug und Storno der Beiträge, ohne dass Gäste als `Person` angelegt werden. `Namensfreigabe` gilt genau für eine Mannschaft oder einen Start.
+Startnummern sind je Wettbewerb eindeutig (Index), die Nummernkreise eines Laufs überschneiden sich nicht (Prüfung im Dienst). Plätze, Nummern und
+Ergebnisse eines Laufs laufen unter einer Sperre. `Startplatzabgleich` rückt alle zwei Minuten nach und vergibt Nummern nach Zahlungseingang.
+
+Prüfung des Modells (20.12.2026): Bewusste Doppelung: Ein Start führt über die Anmeldung und über den Wettbewerb zum Lauf; der Dienst stellt sicher, dass
+beide gleich sind. Den Lauf an der Anmeldung wegzulassen ginge nicht, weil er nach dem Streichen aller Starts sonst verloren wäre. Turnier und Lauf
+bleiben getrennte Tabellen: Gemeinsam sind nur Meldeschluss und Live-Takt.
+
 ## Versammlungen (Module 12 und 13)
 
 `VersammlungsDienst` bereitet vor und lädt ein; wer zu einer Einheit gehört, wer stimmen und wer vorbereiten darf, entscheidet allein `Versammlungsrechte`.
@@ -372,13 +392,13 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 
 ## Live-Modul für Zuschauer (FA-906 bis FA-912)
 
-`LiveVerteiler` (Singleton), `Livezuschnitt`, `Liveschnittstelle`. Ablauf: Ergebnis gespeichert → `Turnierereignisse` → betroffene Pakete vormerken → nach dem Takt (FA-908) einmal erzeugen → Inhalt mit der letzten
+`LiveVerteiler` (Singleton, kennt nur fertige Pakete), `Livezuschnitt` für Turniere, `Laufzuschnitt` für Läufe, `Liveschnittstelle`. Ablauf: Ergebnis gespeichert → `Turnierereignisse` → betroffene Pakete vormerken → nach dem Takt (FA-908) einmal erzeugen → Inhalt mit der letzten
 Version vergleichen → bei Unterschied neue Version ablegen und ihre Nummer melden → Clients, die das Paket zeigen, laden es per HTTP.
 
 - Pakete sind ein berechneter Zwischenspeicher im Arbeitsspeicher, keine Tabelle: Nach einem Neustart entstehen sie neu. Damit ein Client das
   erkennt, gehört zur Version eine Kennung des Serverlaufs.
 - Die Adresse eines Pakets enthält seine Version und darf deshalb lange zwischengespeichert werden, auch von nginx; nur das Verzeichnis wird immer geprüft.
-- Der Code in `/live/{code}` ist eine Kurzkennung aus dem Hash der Turnier-Id (NFA-16), kein `Zugangslink`: Die Seite ist öffentlich, und so lässt sich der
+- Der Code in `/live/{code}` ist eine Kurzkennung aus dem Hash der Id von Turnier oder Lauf (NFA-16), kein `Zugangslink`: Die Seite ist öffentlich, und so lässt sich der
   QR-Code jederzeit wieder drucken. Es entsteht keine Tabelle; gespeichert sind nur `Turnier.LiveTaktSekunden` und `Turnier.RanglisteOeffentlich`.
 - Gerechnet wird nur, wenn jemand zuschaut, und spätestens alle 60 Sekunden, falls eine Änderung keine Meldung ausgelöst hat.
 - Der öffentliche Ausschnitt ist ein eigener Typ im Application-Projekt, damit kein Feld aus Versehen nach außen gelangt; ein Test hält die Feldliste fest.

@@ -1,0 +1,165 @@
+@using VereinPerfekt.Application.Laeufe
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Laeufe
+
+@* Anmeldung einer oder mehrerer Personen (UC-2302, UC-2308); für Gäste und für die Nachmeldung durch die Leitung. *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    @foreach (var (s, i) in starts.Select((s, i) => (s, i)))
+    {
+        <fieldset @key="s">
+            <legend>@(starts.Count == 1 ? "Wer startet?" : $"Person {i + 1}")</legend>
+            <label>
+                Wettbewerb
+                <select @bind="s.Wettbewerb" required>
+                    <option value="">bitte wählen</option>
+                    @foreach (var w in Wettbewerbe)
+                    {
+                        <option value="@w.Id">@w.Angaben.Name, @w.Angaben.Beginn.ToString("HH:mm") Uhr@(w.Frei == 0 ? " (Warteliste)" : "")</option>
+                    }
+                </select>
+            </label>
+            <label>Vorname <input @bind="s.Vorname" maxlength="200" autocomplete="@(i == 0 ? "given-name" : "off")" required /></label>
+            <label>Nachname <input @bind="s.Nachname" maxlength="200" autocomplete="@(i == 0 ? "family-name" : "off")" required /></label>
+            <label>Geburtsjahr <input type="number" min="1900" max="@Jahr" inputmode="numeric" @bind="s.Geburtsjahr" required /></label>
+            <label>
+                Wertung
+                <select @bind="s.Wertung" required>
+                    <option value="">bitte wählen</option>
+                    @foreach (var w in Enum.GetValues<Laufwertung>())
+                    {
+                        <option value="@w">@Anzeige.Text(w)</option>
+                    }
+                </select>
+            </label>
+            <label>
+                Start
+                <select @bind="s.Art">
+                    @foreach (var a in Enum.GetValues<Startart>())
+                    {
+                        <option value="@a">@Anzeige.Text(a)</option>
+                    }
+                </select>
+            </label>
+            <label>Verein oder Team (optional) <input @bind="s.Verein" maxlength="200" /></label>
+            <label class="auswahl"><input type="checkbox" @bind="s.Begleitet" /> Eine Begleitperson oder ein Guide läuft mit (kostenlos)</label>
+            @if (s.Begleitet)
+            {
+                <label>Vorname der Begleitung <input @bind="s.BegleitVorname" maxlength="200" required /></label>
+                <label>Nachname der Begleitung <input @bind="s.BegleitNachname" maxlength="200" required /></label>
+                <label>Geburtsjahr der Begleitung <input type="number" min="1900" max="@Jahr" inputmode="numeric" @bind="s.BegleitJahr" required /></label>
+            }
+            <label class="auswahl"><input type="checkbox" @bind="s.Rueckruf" /> Bitte melden Sie sich bei mir wegen Unterstützung am Start</label>
+            <label class="auswahl"><input type="checkbox" @bind="s.Oeffentlich" /> Name und Verein dürfen in den Ergebnissen im Internet stehen (freiwillig, jederzeit widerrufbar; sonst nur die Startnummer)</label>
+            @if (starts.Count > 1)
+            {
+                <button type="button" class="leise" aria-label="@($"Person {i + 1} entfernen")" @onclick="() => starts.Remove(s)">Entfernen</button>
+            }
+        </fieldset>
+    }
+    @if (starts.Count < LaufmeldeDienst.StartsHoechstens)
+    {
+        <button type="button" class="leise" @onclick="() => starts.Add(new() { Wettbewerb = starts[^1].Wettbewerb })">Weitere Person dazu</button>
+    }
+    <fieldset>
+        <legend>Wer meldet an?</legend>
+        <label>Name <input @bind="name" maxlength="200" autocomplete="name" required /></label>
+        <label>E-Mail@(Leitung ? " (optional)" : "") <input type="email" @bind="mail" maxlength="200" autocomplete="email" required="@(!Leitung)" /></label>
+        <label>Telefon (optional) <input type="tel" @bind="telefon" maxlength="50" autocomplete="tel" /></label>
+    </fieldset>
+    <label class="auswahl"><input type="checkbox" @bind="zustimmung" /> @(Leitung ? "Ausschreibung und Haftungshinweis sind unterschrieben oder mündlich bestätigt." : "Ich habe die Ausschreibung mit dem Haftungshinweis gelesen und stimme zu, auch für die von mir angemeldeten Erwachsenen.")</label>
+    @if (starts.Any(s => Jung(s.Geburtsjahr) || (s.Begleitet && Jung(s.BegleitJahr))))
+    {
+        <label class="auswahl"><input type="checkbox" @bind="eltern" /> @(Leitung ? "Die Erziehungsberechtigten der Minderjährigen haben zugestimmt." : "Ich bin für die angemeldeten Minderjährigen erziehungsberechtigt und mit dem Start einverstanden.")</label>
+    }
+    @if (Summe() is { } cent)
+    {
+        <p role="status">Startgeld: <strong>@(cent == 0 ? "kostenlos" : Geld.Text(cent))</strong></p>
+    }
+    <FehlerHinweis Fehler="Fehler" />
+    <button type="submit" class="knopf" disabled="@laeuft">Anmelden</button>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Wettbewerbsinfo> Wettbewerbe { get; set; } = [];
+
+    /// <summary>Jahr des Laufs, für Alter und Preis.</summary>
+    [Parameter, EditorRequired] public int Jahr { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Heute { get; set; }
+
+    /// <summary>Steht direkt über dem Knopf, weil das Formular auf dem Handy lang ist.</summary>
+    [Parameter] public FachlicherFehler? Fehler { get; set; }
+
+    [Parameter] public bool Leitung { get; set; }
+
+    /// <summary>Liefert, ob es geklappt hat; dann leert sich das Formular.</summary>
+    [Parameter, EditorRequired] public Func<Meldeentwurf, Task<bool>> Absenden { get; set; } = null!;
+
+    private sealed class Eingabe
+    {
+        public Guid? Wettbewerb { get; set; }
+        public string Vorname { get; set; } = "";
+        public string Nachname { get; set; } = "";
+        public int? Geburtsjahr { get; set; }
+        public Laufwertung? Wertung { get; set; }
+        public Startart Art { get; set; }
+        public string? Verein { get; set; }
+        public bool Begleitet { get; set; }
+        public string BegleitVorname { get; set; } = "";
+        public string BegleitNachname { get; set; } = "";
+        public int? BegleitJahr { get; set; }
+        public bool Rueckruf { get; set; }
+        public bool Oeffentlich { get; set; }
+    }
+
+    private List<Eingabe> starts = [];
+    private string name = "", mail = "", telefon = "";
+    private bool zustimmung, eltern, laeuft;
+
+    protected override void OnInitialized() => Leeren();
+
+    private void Leeren()
+    {
+        starts = [new() { Wettbewerb = Wettbewerbe.Count == 1 ? Wettbewerbe[0].Id : null }];
+        (name, mail, telefon, zustimmung, eltern) = ("", "", "", false, false);
+    }
+
+    private bool Jung(int? jahr) => jahr is { } j && Laufregeln.KannMinderjaehrigSein(j, Jahr);
+
+    /// <summary>Leer, solange ein Geburtsjahr fehlt. Wartende zahlen erst beim Nachrücken und zählen hier trotzdem mit.</summary>
+    private long? Summe()
+    {
+        long summe = 0;
+        foreach (var s in starts)
+        {
+            if (s.Geburtsjahr is not { } j || Wettbewerbe.FirstOrDefault(w => w.Id == s.Wettbewerb) is not { } w
+                || Laufregeln.Preis(w.Angaben.Preise.Select(p => new Startpreis { Bis = p.Bis, BisAlter = p.BisAlter, BetragCent = p.BetragCent }).ToList(), Heute, j, Jahr) is not { } cent)
+            {
+                return null;
+            }
+
+            summe += cent;
+        }
+
+        return summe;
+    }
+
+    private async Task AbsendenAsync()
+    {
+        laeuft = true;
+        try
+        {
+            // Ein undefinierter Wert lässt den Dienst nach der Wertung fragen, statt still eine anzunehmen
+            var wuensche = starts.Select(s => new Startwunsch(s.Wettbewerb ?? Guid.Empty, s.Vorname, s.Nachname, s.Geburtsjahr ?? 0, s.Wertung ?? (Laufwertung)(-1), s.Art, s.Verein, s.Oeffentlich, s.Rueckruf,
+                s.Begleitet ? new(s.BegleitVorname, s.BegleitNachname, s.BegleitJahr ?? 0) : null)).ToList();
+            if (await Absenden(new(name, mail, telefon, wuensche, zustimmung, eltern)))
+            {
+                Leeren();
+            }
+        }
+        finally
+        {
+            laeuft = false;
+        }
+    }
+}

@@ -24,7 +24,8 @@ public enum Forderungsstand
 }
 
 /// <summary>Forderung mit allem, was über ihre Bezahlung bekannt ist. <paramref name="Hindernis"/>: warum sie gerade nicht eingezogen werden kann.</summary>
-public sealed record OffeneForderung(Guid Id, int Nummer, Guid ZahlerPersonId, string Zahler, DateOnly Faellig, long BetragCent, long GezahltCent, Forderungsstand Stand,
+/// <param name="ZahlerPersonId">Leer beim Startgeld eines Gastes.</param>
+public sealed record OffeneForderung(Guid Id, int Nummer, Guid? ZahlerPersonId, string Zahler, DateOnly Faellig, long BetragCent, long GezahltCent, Forderungsstand Stand,
     string? Hindernis)
 {
     public long OffenCent => BetragCent - GezahltCent;
@@ -173,7 +174,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             return forderungen.Count;
         }
 
-        var personen = forderungen.Select(f => f.Forderung.ZahlerPersonId).ToList();
+        var personen = forderungen.Select(f => f.Forderung.Zahler).ToList();
         var mandate = konto.GlaeubigerId is null ? [] : await GueltigeMandateAsync(personen, abbruch);
         var vertretung = await Personen.Familienrechte.ZustellberechtigteAsync(db, Heute, personen, abbruch);   // z. B. rechtliche Betreuung
         var mails = await postausgang.MailadressenAsync([.. personen, .. vertretung.SelectMany(g => g)], abbruch);
@@ -184,10 +185,10 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var ohne = 0;
         foreach (var (f, z) in forderungen)
         {
-            var empfaenger = vertretung[f.ZahlerPersonId].Append(f.ZahlerPersonId).Where(mails.ContainsKey).Distinct().ToList();
+            var empfaenger = vertretung[f.Zahler].Append(f.Zahler).Where(mails.ContainsKey).Distinct().ToList();
             ohne += empfaenger.Count == 0 ? 1 : 0;
             var posten = string.Join("\n", z.Posten.Select(p => $"- {p.Mitglied}: {p.Posten.Text}, {Geld.Text(p.Posten.BetragCent)}"));
-            var zahlung = mandate.TryGetValue(f.ZahlerPersonId, out var m)
+            var zahlung = mandate.TryGetValue(f.Zahler, out var m)
                 ? $"Wir buchen den Betrag am {Bankkalender.Ab(f.Faellig):dd.MM.yyyy} oder kurz danach vom Konto {Iban.Verdeckt(m.Iban)} ab.\n" +
                   $"Mandatsreferenz: {m.Referenz}\nGläubiger-ID: {konto.GlaeubigerId}\n\nSie müssen nichts tun."
                 : $"Bitte überweisen Sie bis zum {f.Faellig:dd.MM.yyyy} an:\n{konto.Kontoinhaber}\nIBAN: {Iban.Lesbar(konto.Iban)}\nVerwendungszweck: {Verwendungszweck(f.Nummer)}";
@@ -206,7 +207,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     internal static async Task<DateOnly> FruehesteFaelligkeitAsync(Datenbank db, DateOnly heute, CancellationToken abbruch) =>
         await KontoAsync(db, heute, abbruch) is { GlaeubigerId: not null } k ? heute.AddDays(k.VorankuendigungTage) : heute;
 
-    internal static string Verwendungszweck(int forderung) => $"Beitrag RE{forderung}";
+    internal static string Verwendungszweck(int forderung, bool startgeld = false) => $"{(startgeld ? "Startgeld" : "Beitrag")} RE{forderung}";
 
     private async Task<Dictionary<Guid, SepaMandat>> GueltigeMandateAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
         await db.Q<SepaMandat>().AsNoTracking().Include(m => m.AngelegtDurch).Where(m => personen.Contains(m.PersonId) && m.BeendetDurchId == null).ToDictionaryAsync(m => m.PersonId, abbruch);
@@ -235,7 +236,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                                  orderby f.Nummer
                                  select new
                                  {
-                                     f.Id, f.Nummer, f.ZahlerPersonId, f.Faellig, f.Vorgang.Zeitpunkt, Betrag = db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent),
+                                     f.Id, f.Nummer, f.ZahlerPersonId, f.LaufmeldungId, f.Faellig, f.Vorgang.Zeitpunkt, Betrag = db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent),
                                  }).ToListAsync(abbruch);
         var ids = forderungen.Select(f => f.Id).ToList();
         var zahlungen = (await db.Q<Zahlung>().AsNoTracking().Where(z => ids.Contains(z.ForderungId)).ToListAsync(abbruch)).ToLookup(z => z.ForderungId);
@@ -243,7 +244,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                                     join e in db.Q<Lastschriftlauf>() on l.LastschriftlaufId equals e.Id
                                     where ids.Contains(l.ForderungId) && e.BeendetDurchId == null
                                     select l).AsNoTracking().ToListAsync(abbruch)).ToLookup(l => l.ForderungId);
-        var personen = forderungen.Select(f => f.ZahlerPersonId).Distinct().ToList();
+        var personen = forderungen.Select(f => f.ZahlerPersonId).OfType<Guid>().Distinct().ToList();
         var online = (await OnlinezahlungsDienst.Laufende(db).Where(o => ids.Contains(o.ForderungId)).Select(o => o.ForderungId).ToListAsync(abbruch)).ToHashSet();
         var mandate = await GueltigeMandateAsync(personen, abbruch);
         var tage = (await KontoAsync(db, Heute, abbruch))?.VorankuendigungTage ?? 0;
@@ -254,13 +255,13 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                              where mandatIds.Contains(l.SepaMandatId) && e.BeendetDurchId == null
                              group e.Ausfuehrung by l.SepaMandatId into g
                              select new { g.Key, Zuletzt = g.Max() }).ToDictionaryAsync(g => g.Key, g => g.Zuletzt, abbruch);
-        var namen = await Zahlerregel.NamenAsync(db, Heute, personen, abbruch);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. personen, .. forderungen.Select(f => f.LaufmeldungId).OfType<Guid>()], abbruch);
         return forderungen.Select(f =>
         {
             var gezahlt = zahlungen[f.Id].Sum(z => z.BetragCent);
             var gebucht = zahlungen[f.Id].Where(z => z.LastschriftId is not null).ToLookup(z => z.LastschriftId!.Value, z => z.BetragCent);
             var zurueck = lastschriften[f.Id].Where(l => gebucht[l.Id].Any(b => b < 0)).ToList();
-            var mandat = mandate.GetValueOrDefault(f.ZahlerPersonId);
+            var mandat = f.ZahlerPersonId is { } zahler ? mandate.GetValueOrDefault(zahler) : null;
             var stand = gezahlt >= f.Betrag ? Forderungsstand.Bezahlt
                 : lastschriften[f.Id].Any(l => !gebucht[l.Id].Any()) ? Forderungsstand.ImEinzug
                 : zurueck.Count > 0 ? Forderungsstand.Zurueckgegeben : Forderungsstand.Offen;
@@ -278,7 +279,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 _ when !angekuendigt && einzugAm < Heute.AddDays(tage) => $"noch nicht angekündigt, Einzug frühestens am {Bankkalender.Ab(Heute.AddDays(tage)):dd.MM.yyyy}",
                 _ => null,
             };
-            return new Stand(new(f.Id, f.Nummer, f.ZahlerPersonId, namen[f.ZahlerPersonId], f.Faellig, f.Betrag, gezahlt, stand, hindernis), mandat, angekuendigt);
+            return new Stand(new(f.Id, f.Nummer, f.ZahlerPersonId, namen[f.ZahlerPersonId ?? f.LaufmeldungId!.Value], f.Faellig, f.Betrag, gezahlt, stand, hindernis), mandat, angekuendigt);
         }).ToList();
     }
 
@@ -302,7 +303,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var eigene = await db.Q<Forderung>().Where(f => f.ZahlerPersonId == ich).Select(f => f.Id).ToListAsync(abbruch);
         var konto = await KontoAsync(db, Heute, abbruch);
         var positionen = (await db.Q<Forderungsposition>().AsNoTracking().Where(p => eigene.Contains(p.ForderungId)).OrderBy(p => p.Id).ToListAsync(abbruch)).ToLookup(p => p.ForderungId);
-        var namen = await Zahlerregel.NamenAsync(db, Heute, positionen.SelectMany(g => g).Select(p => p.PersonId).ToList(), abbruch);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, positionen.SelectMany(g => g).Select(p => p.PersonId).OfType<Guid>().ToList(), abbruch);
         var ergebnis = new List<MeinBeitrag>();
         foreach (var id in eigene)
         {
@@ -313,13 +314,34 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
             // Ohne Hindernis in einem Jahr: Der Einzug kommt von selbst.
             var zahlen = s.Zeile.Stand is Forderungsstand.Offen or Forderungsstand.Zurueckgegeben && (s.Zeile.Hindernis is not null || konto?.GlaeubigerId is null);
-            ergebnis.Add(new(s.Zeile, positionen[id].Select(p => new Positionszeile(namen[p.PersonId], p.Text, p.BetragCent)).ToList(),
+            ergebnis.Add(new(s.Zeile, positionen[id].Select(p => new Positionszeile(namen[p.PersonId!.Value], p.Text, p.BetragCent)).ToList(),
                 s.Mandat is { } m ? Iban.Verdeckt(m.Iban) : null,
-                zahlen && konto is not null ? new(konto.Kontoinhaber, Iban.Lesbar(konto.Iban), Verwendungszweck(s.Zeile.Nummer),
-                    GiroCode.Text(konto.Kontoinhaber, konto.Iban, konto.Bic, s.Zeile.OffenCent, Verwendungszweck(s.Zeile.Nummer))) : null));
+                zahlen && konto is not null ? Ueberweisung(konto, s.Zeile) : null));
         }
 
         return ergebnis.OrderByDescending(b => b.Forderung.Nummer).ToList();
+    }
+
+    private static Ueberweisungsangaben Ueberweisung(Vereinskonto konto, OffeneForderung f)
+    {
+        var zweck = Verwendungszweck(f.Nummer, f.ZahlerPersonId is null);
+        return new(konto.Kontoinhaber, Iban.Lesbar(konto.Iban), zweck, GiroCode.Text(konto.Kontoinhaber, konto.Iban, konto.Bic, f.OffenCent, zweck));
+    }
+
+    /// <summary>Startgeld einer Laufmeldung mit dem Weg zum Bezahlen; die Rechte prüft der rufende Dienst (Link der Anmeldung).</summary>
+    internal async Task<IReadOnlyList<(OffeneForderung Forderung, Ueberweisungsangaben? Ueberweisung)>> StartgeldAsync(Guid laufmeldungId, CancellationToken abbruch)
+    {
+        var konto = await KontoAsync(db, Heute, abbruch);
+        var liste = new List<(OffeneForderung, Ueberweisungsangaben?)>();
+        foreach (var id in await db.Q<Forderung>().Where(f => f.LaufmeldungId == laufmeldungId).OrderBy(f => f.Nummer).Select(f => f.Id).ToListAsync(abbruch))
+        {
+            if ((await StaendeAsync(id, Heute, abbruch)).FirstOrDefault()?.Zeile is { } f)
+            {
+                liste.Add((f, f.OffenCent > 0 && konto is not null ? Ueberweisung(konto, f) : null));
+            }
+        }
+
+        return liste;
     }
 
     // ---- Zahlungen von Hand ----
@@ -417,13 +439,13 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     /// <summary>Für Forderungen, deren Beitragsmail noch um Überweisung bat, weil es das Mandat erst danach gab.</summary>
     private async Task<int> EinzugAnkuendigenAsync(Vorgang vorgang, Vereinskonto konto, List<Stand> liste, DateOnly am, CancellationToken abbruch)
     {
-        var personen = liste.Select(s => s.Zeile.ZahlerPersonId).Distinct().ToList();
+        var personen = liste.Select(s => s.Mandat!.PersonId).Distinct().ToList();   // eingezogen wird nur mit Mandat, also nie bei Gästen
         var mails = await postausgang.MailadressenAsync(personen, abbruch);
         var verein = await Verein.VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
-        foreach (var s in liste.Where(s => mails.ContainsKey(s.Zeile.ZahlerPersonId)))
+        foreach (var s in liste.Where(s => mails.ContainsKey(s.Mandat!.PersonId)))
         {
-            postausgang.Einstellen(vorgang, s.Zeile.ZahlerPersonId, Zustellweg.Mail, mails[s.Zeile.ZahlerPersonId], $"{verein}: Wir buchen Ihren Beitrag ab",
-                $"Guten Tag,\n\nwir buchen {Geld.Text(s.Zeile.OffenCent)} für {Verwendungszweck(s.Zeile.Nummer)} am {am:dd.MM.yyyy} vom Konto {Iban.Verdeckt(s.Mandat!.Iban)} ab. " +
+            postausgang.Einstellen(vorgang, s.Mandat!.PersonId, Zustellweg.Mail, mails[s.Mandat.PersonId], $"{verein}: Wir buchen Ihren Beitrag ab",
+                $"Guten Tag,\n\nwir buchen {Geld.Text(s.Zeile.OffenCent)} für {Verwendungszweck(s.Zeile.Nummer)} am {am:dd.MM.yyyy} vom Konto {Iban.Verdeckt(s.Mandat.Iban)} ab. " +
                 $"Bitte überweisen Sie nicht zusätzlich.\nMandatsreferenz: {s.Mandat.Referenz}\nGläubiger-ID: {konto.GlaeubigerId}\n\nViele Grüße\n{verein}", "Beitrag");
         }
 
@@ -454,7 +476,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                            join m in db.Q<SepaMandat>() on l.SepaMandatId equals m.Id
                            where l.LastschriftlaufId == id
                            orderby f.Nummer
-                           select new { l.Id, f.Nummer, f.ZahlerPersonId, m.Iban, l.BetragCent }).ToListAsync(abbruch);
+                           select new { l.Id, f.Nummer, ZahlerPersonId = m.PersonId, m.Iban, l.BetragCent }).ToListAsync(abbruch);
         var ids = liste.Select(l => (Guid?)l.Id).ToList();
         var zahlungen = (await db.Q<Zahlung>().AsNoTracking().Include(z => z.Vorgang).Where(z => ids.Contains(z.LastschriftId)).ToListAsync(abbruch)).ToLookup(z => z.LastschriftId!.Value);
         var namen = await Zahlerregel.NamenAsync(db, Heute, liste.Select(l => l.ZahlerPersonId).ToList(), abbruch);

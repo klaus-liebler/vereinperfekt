@@ -1,8 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using VereinPerfekt.Application.Laeufe;
 using VereinPerfekt.Application.Live;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Turniere;
 
 namespace VereinPerfekt.Application.Tests;
@@ -27,12 +29,12 @@ public sealed class LiveVerteilerTests : IDisposable
 
         public bool Kaputt { get; set; }
 
-        public Task<IReadOnlyList<Guid>> TurniereAsync(CancellationToken abbruch) => Task.FromResult<IReadOnlyList<Guid>>([Ansicht.Id]);
+        public Task<IReadOnlyList<Guid>> IdsAsync(CancellationToken abbruch) => Task.FromResult<IReadOnlyList<Guid>>([Ansicht.Id]);
 
-        public Task<Turnieransicht> AnsichtAsync(Guid turnierId, CancellationToken abbruch)
+        public Task<Livedaten> LadenAsync(Guid id, CancellationToken abbruch)
         {
             Geladen++;
-            return Kaputt ? throw new InvalidOperationException("nachgestellt") : Task.FromResult(Ansicht);
+            return Kaputt ? throw new InvalidOperationException("nachgestellt") : Task.FromResult(Livezuschnitt.Daten(Ansicht));
         }
 
         /// <summary>Trägt ein Ergebnis ein, wie es der Turnierdienst danach liefern würde.</summary>
@@ -173,6 +175,15 @@ public sealed class LiveVerteilerTests : IDisposable
     [Fact]
     public void Oeffentlich_sind_genau_diese_Felder()
     {
+        quelle.Ergebnis(1, 1, 0);
+        var pakete = Livezuschnitt.Pakete(quelle.Ansicht).Values;
+        pakete.ShouldAllBe(p => !Encoding.UTF8.GetString(p).Contains("vertraulich"));
+        Felder(pakete).ShouldBe("beginn datum endrunde feld felder gast gegentore gleichstand gruppen heim jetzt korrigiert laeuft mannschaften name nr ort phase "
+            + "platz punkte rangliste runde spiele tabelle tore toreGast toreHeim vorschau zeit");
+    }
+
+    private static string Felder(IEnumerable<byte[]> pakete)
+    {
         var namen = new SortedSet<string>(StringComparer.Ordinal);
         void Sammeln(JsonElement e)
         {
@@ -188,15 +199,40 @@ public sealed class LiveVerteilerTests : IDisposable
             }
         }
 
-        quelle.Ergebnis(1, 1, 0);
-        foreach (var paket in Livezuschnitt.Pakete(quelle.Ansicht).Values)
+        foreach (var paket in pakete)
         {
-            Encoding.UTF8.GetString(paket).ShouldNotContain("vertraulich");
             Sammeln(JsonDocument.Parse(paket).RootElement);
         }
 
-        string.Join(" ", namen).ShouldBe("beginn datum endrunde feld felder gast gegentore gleichstand gruppen heim jetzt korrigiert laeuft mannschaften name nr ort phase "
-            + "platz punkte rangliste runde spiele tabelle tore toreGast toreHeim vorschau zeit");
+        return string.Join(" ", namen);
+    }
+
+    private static Livedaten Lauf(int starts, bool namen = true)
+    {
+        var zeilen = Enumerable.Range(1, starts).Select(i => new Ranglistenzeile(Guid.NewGuid(), i, namen ? $"Maximiliane Überlanger-Nachname {i}" : $"Startnr. {i}", namen,
+            namen ? "SG Überlanger Vereinsname mit Ortsteil, Lauftreff 1921 e. V." : null, i % 2 == 0 ? "W40" : "MU18", i % 2 == 0 ? Laufwertung.Frauen : Laufwertung.Maenner, Startart.ZuFuss, Zielstand.ImZiel, 1_200_000 + i, i, i,
+            namen ? "Überlanger-Nachname" : null)).ToList();
+        return Laufzuschnitt.Schneiden(new Lauf { VeranstaltungId = Guid.NewGuid(), Bezeichnung = "Volkslauf", Text = "vertraulich", Meldeschluss = default }, new() { EinheitId = Guid.NewGuid(), Name = "Fest", Ort = "Park", Datum = new(2026, 12, 20), Beginn = new(9, 0) },
+            [(new Laufwettbewerb { Name = "10 km", Beginn = new(10, 0), NummerVon = 1, NummerBis = starts }, zeilen)]);
+    }
+
+    [Fact]
+    public void Lauf_mit_zehntausend_Starts_bleibt_in_kleinen_Paketen()
+    {
+        var daten = Lauf(10_000);
+        daten.Pakete.Values.Max(p => p.Length).ShouldBeLessThanOrEqualTo(Livezuschnitt.BytesHoechstens);
+        daten.Pakete.Keys.Count(k => k.Split('~')[0] == "w1-frauen").ShouldBe(50);
+        daten.Pakete.Keys.Where(k => k.StartsWith("nr-", StringComparison.Ordinal)).Select(k => k.Split('~')[0]).Distinct().Count().ShouldBe(40);
+        daten.Pakete.Keys.ShouldContain("name-u");
+    }
+
+    [Fact]
+    public void Beim_Lauf_sind_genau_diese_Felder_oeffentlich()
+    {
+        var daten = Lauf(5);
+        Felder(daten.Pakete.Values).ShouldBe("art beginn datum ergebnis ergebnisse gesamt klasse klassen name nr ort paket platz rangliste verein vorlaeufig w wer wettbewerbe zeilen");
+        Lauf(5, false).Pakete.Keys.ShouldNotContain(k => k.StartsWith("name-", StringComparison.Ordinal));
+        daten.Oeffentlich.IsSubsetOf(Lauf(5, false).Oeffentlich).ShouldBeFalse();   // Widerruf: geht ohne Rücksicht auf den Takt hinaus
     }
 
     [Theory]

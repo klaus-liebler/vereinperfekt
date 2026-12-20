@@ -36,7 +36,7 @@ public class Beitragslauf : BeendbarerArbeitsdatensatz
 }
 
 /// <summary>
-/// Forderung des Vereins an eine Person (Beitrag, später auch Ticket oder Shop). Unveränderlich mit fortlaufender Nummer; Korrektur nur durch
+/// Forderung des Vereins an eine Person (Beitrag) oder an einen Gast (Startgeld), genau eines von beiden. Unveränderlich mit fortlaufender Nummer; Korrektur nur durch
 /// <see cref="Forderungsstorno"/> und neue Forderung (GoBD ⚑ prüfen). Der Betrag ist die Summe der Positionen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
@@ -44,7 +44,13 @@ public class Forderung : Ereignissatz
 {
     public int Nummer { get; set; }
 
-    public Guid ZahlerPersonId { get; set; }
+    public Guid? ZahlerPersonId { get; set; }
+
+    /// <summary>Anmeldung eines Gastes zu einem Lauf (FA-2302).</summary>
+    public Guid? LaufmeldungId { get; set; }
+
+    /// <summary>Wer zahlt, gleich ob Person oder Gast; nicht gespeichert.</summary>
+    public Guid Zahler => ZahlerPersonId ?? LaufmeldungId!.Value;
 
     public DateOnly Faellig { get; set; }
 
@@ -69,6 +75,8 @@ public enum Positionsart
     FamilieHoechstens,
     [Description("Ersatzbetrag Pflichtstunden")]
     Pflichtstunden,
+    [Description("Startgeld")]
+    Startgeld,
 }
 
 /// <summary>
@@ -82,8 +90,11 @@ public class Forderungsposition
 
     public Guid ForderungId { get; set; }
 
-    /// <summary>Das Mitglied, für das gezahlt wird.</summary>
-    public Guid PersonId { get; set; }
+    /// <summary>Das Mitglied, für das gezahlt wird; leer beim Startgeld.</summary>
+    public Guid? PersonId { get; set; }
+
+    /// <summary>Der Startplatz, für den gezahlt wird; nur beim Startgeld.</summary>
+    public Guid? LaufstartId { get; set; }
 
     /// <summary>Abteilung beim Abteilungsbeitrag, sonst leer.</summary>
     public Guid? EinheitId { get; set; }

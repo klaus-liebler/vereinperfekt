@@ -1,0 +1,113 @@
+@page "/lauf/start/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using System.Globalization
+@using VereinPerfekt.Application.Laeufe
+@using VereinPerfekt.Application.Live
+@using VereinPerfekt.Domain.Finanzen
+@inject LaufmeldeDienst Dienst
+
+@* Persönliche Seite zur Anmeldung: Startgeld, Startnummer, Einwilligung, Abmelden, Urkunde (UC-2302, UC-2305, UC-2309). *@
+<PageTitle>Meine Anmeldung</PageTitle>
+<HeadContent><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex" /></HeadContent>
+@if (geladen && m is null)
+{
+    <h1>Meine Anmeldung</h1>
+    <p class="hinweis" role="alert">Dieser Link gilt nicht (mehr). Einige Zeit nach dem Lauf löschen wir alle Anmeldungen.</p>
+}
+else if (m is { } a)
+{
+    <h1>@a.Lauf</h1>
+    <p class="einleitung">@a.Datum.ToString("dddd, d. MMMM yyyy", Kultur) · @a.Ort</p>
+    @if (Neu is not null && meldung is null)
+    {
+        <p class="naechste-schritte" role="status">Danke, die Anmeldung ist da. Diese Seite gehört Ihnen; den Link haben wir Ihnen auch gemailt.</p>
+    }
+    @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+    <FehlerHinweis Fehler="fehler" />
+    @if (a.Starts.Count == 0) { <p>Es ist niemand mehr angemeldet.</p> }
+    @foreach (var s in a.Starts)
+    {
+        <section aria-labelledby="@($"s{s.Id:N}")">
+            <h2 id="@($"s{s.Id:N}")">@s.Name</h2>
+            <p>@s.Wettbewerb, Start @s.Beginn.ToString("HH:mm") Uhr@(s.Begleitung ? ", als Begleitung" : "")<br />
+                @if (s.Ergebnis is { } e)
+                {
+                    <strong>@e</strong>
+                }
+                else if (s.Nummer is { } n)
+                {
+                    <strong>Startnummer @n</strong>
+                }
+                else
+                {
+                    <span class="status offen">@(s.Warteliste ? "auf der Warteliste" : s.Startgeld == Startgeldstand.Offen ? "Startnummer kommt nach dem Zahlungseingang" : "Startnummer folgt")</span>
+                }
+            </p>
+            @if (s.ErgebnisId is { } id)
+            {
+                <p><a href="lauf/start/@Code/urkunde/@id" target="_blank" rel="noopener">Urkunde drucken (PDF)</a></p>
+            }
+            @if (!s.Begleitung)
+            {
+                <p><NamensfreigabeEingabe Name="@s.Name" Freigabe="s.NameOeffentlich" NurVertretung="s.Minderjaehrig" Geaendert="w => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(Code, s.Id, w))" /></p>
+            }
+            @if (a.Abmelden.Erlaubt)
+            {
+                <details><summary aria-label="@($"{s.Name} abmelden")">Abmelden</summary>
+                    <p>@(s.Startgeld == Startgeldstand.Bezahlt ? "Das Startgeld ist schon gezahlt; ob es zurückgeht, steht in der Ausschreibung." : "Es ist dann nichts zu zahlen.")</p>
+                    <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AbmeldenAsync(Code, s.Id))">@s.Name jetzt abmelden</button>
+                </details>
+            }
+        </section>
+    }
+    @foreach (var (f, u) in a.Startgeld)
+    {
+        <section aria-labelledby="@($"f{f.Nummer}")">
+            <h2 id="@($"f{f.Nummer}")">Startgeld RE@(f.Nummer): @Geld.Text(f.BetragCent)</h2>
+            @if (f.OffenCent <= 0)
+            {
+                <p><strong>Bezahlt.</strong> Danke!</p>
+            }
+            else if (u is not null)
+            {
+                <p>Bitte @Geld.Text(f.OffenCent) bis zum @f.Faellig.ToString("dd.MM.yyyy") überweisen:</p>
+                <p>@u.Empfaenger<br />IBAN: @u.Iban<br />Verwendungszweck: <strong>@u.Verwendungszweck</strong></p>
+                <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(u.GiroCode)" alt="GiroCode mit denselben Angaben für die Banking-App" width="200" height="200" /></p>
+            }
+        </section>
+    }
+    <p><a href="lauf/@LiveVerteiler.Code(a.LaufId)">Zur Ausschreibung</a> · <a href="live/@LiveVerteiler.Code(a.LaufId)">Ergebnisse live</a></p>
+    @if (a.Barrierefreiheit is { } b) { <p class="umbruch">Barrierefreiheit: @b</p> }
+}
+
+@code {
+    private static readonly CultureInfo Kultur = CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter] public string Code { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "neu")] public string? Neu { get; set; }
+
+    private Meineanmeldung? m;
+    private FachlicherFehler? fehler;
+    private string? meldung;
+    private bool geladen;
+
+    protected override async Task OnInitializedAsync() => (m, geladen) = (await Dienst.MeineAsync(Code), true);
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            meldung = (await aktion()).Meldung;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        m = await Dienst.MeineAsync(Code);
+    }
+}

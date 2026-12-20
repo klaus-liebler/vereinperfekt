@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Domain.Finanzen;
+using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 
@@ -39,11 +40,12 @@ internal static class Zahlerregel
         return ergebnis;
     }
 
-    /// <summary>„Nachname, Vorname“ von heute, ersatzweise der jüngste bekannte Name; jede angefragte Id hat einen Eintrag.</summary>
+    /// <summary>„Nachname, Vorname“ von heute, ersatzweise der jüngste bekannte Name; jede angefragte Id hat einen Eintrag. Auch für Gäste (Laufmeldung).</summary>
     public static async Task<Dictionary<Guid, string>> NamenAsync(Datenbank db, DateOnly tag, IReadOnlyCollection<Guid> personen, CancellationToken abbruch)
     {
         var namen = (await db.Q<Personenname>().AsNoTracking().Where(n => n.ErsetztDurchId == null && personen.Contains(n.PersonId)).ToListAsync(abbruch)).ToLookup(n => n.PersonId);
+        var gaeste = await db.Q<Laufmeldung>().Where(m => personen.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name ?? "Gast (Name gelöscht)", abbruch);
         return personen.Distinct().ToDictionary(p => p,
-            p => (namen[p].FirstOrDefault(n => n.GiltAm(tag)) ?? namen[p].MaxBy(n => n.GueltigVon))?.Sortiername ?? "(ohne Namen)");
+            p => gaeste.TryGetValue(p, out var gast) ? gast : (namen[p].FirstOrDefault(n => n.GiltAm(tag)) ?? namen[p].MaxBy(n => n.GueltigVon))?.Sortiername ?? "(ohne Namen)");
     }
 }

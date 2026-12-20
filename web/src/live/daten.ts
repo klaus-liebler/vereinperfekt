@@ -1,25 +1,17 @@
 // Datenpakete der Live-Seite (FA-907 bis FA-911). Der Meldekanal nennt nur Versionen; geladen wird per HTTP und nur, was gerade zu sehen ist.
 
-export interface Spiel {
-	nr: number; runde: string; feld: number; zeit: string; heim: string; gast: string;
-	toreHeim?: number; toreGast?: number; laeuft: boolean; korrigiert: boolean;
-}
-export interface Zeile { platz: number; name: string; spiele: number; tore: number; gegentore: number; punkte: number; gleichstand: boolean }
-export interface Start {
-	name: string; ort: string; datum: string; beginn: string; phase: string; rangliste: boolean; felder: number; gruppen: string[];
-	endrunde: boolean; mannschaften: string[]; jetzt: Spiel[];
-}
-export interface Spiele { spiele: Spiel[]; tabelle?: Zeile[]; vorschau?: { runde: string; heim: string; gast: string }[] }
-
 export type Zustand = "laedt" | "live" | "unterbrochen" | "unbekannt";
 
 interface Paket { version: string; daten: unknown }
+
+/** Ein gerade geladenes Paket mit seinem vorigen Inhalt. */
+export interface Neu { alt: unknown; neu: unknown }
 
 const PULS = 20_000;          // so oft meldet sich der Server mindestens
 const TOT_NACH = 2.5 * PULS;  // so lange ohne Lebenszeichen gilt die Verbindung als unterbrochen
 const PAUSE_NACH = 60_000;    // im Hintergrund nach einer Minute trennen: spart Akku und Server
 
-/** Verbindung zu einem Turnier: hält die abonnierten Pakete aktuell und meldet Änderungen. */
+/** Verbindung zu einem Turnier oder Lauf: hält die abonnierten Pakete aktuell und meldet Änderungen. */
 export class Verbindung {
 	zustand: Zustand = "laedt";
 	/** Wann zuletzt feststand, dass alles aktuell ist. */
@@ -27,6 +19,7 @@ export class Verbindung {
 
 	private pakete = new Map<string, Paket>();
 	private namen: string[] = [];
+	private abgeglichen: string[] = [];
 	private versionen: Record<string, string> = {};
 	private kanal?: EventSource;
 	private wecker?: number;
@@ -34,7 +27,7 @@ export class Verbindung {
 	private fehlversuche = 0;
 	private lauf = 0;
 
-	constructor(private readonly basis: string, private readonly geaendert: (neu: Spiel[]) => void) {
+	constructor(private readonly basis: string, private readonly geaendert: (neu: Neu[]) => void) {
 		setInterval(() => this.pruefen(), 5_000);
 		document.addEventListener("visibilitychange", () => {
 			clearTimeout(this.pause);
@@ -51,14 +44,17 @@ export class Verbindung {
 		this.verbinden();
 	}
 
-	/** Ein Paket, zusammengesetzt aus seinen Teilen (spielplan, spielplan~2, …); undefined, solange etwas fehlt. */
-	start(): Start | undefined { return this.pakete.get("start")?.daten as Start | undefined; }
+	/** Ein Paket, bei geteilten der erste Teil; undefined, solange es fehlt. */
+	paket<T>(name: string): T | undefined { return this.pakete.get(name)?.daten as T | undefined; }
 
-	spiele(name: string): Spiele | undefined {
-		const teile = this.teile(name).map((t) => this.pakete.get(t)?.daten as Spiele | undefined);
-		if (teile.length === 0 || teile.some((t) => !t)) return undefined;
-		return { ...teile[0]!, spiele: teile.flatMap((t) => t!.spiele) };
+	/** Eine Liste, zusammengesetzt aus ihren Teilen (spielplan, spielplan~2, …); undefined, solange etwas fehlt. */
+	liste<T>(name: string, feld: string): T[] | undefined {
+		const teile = this.teile(name).map((t) => this.pakete.get(t)?.daten as Record<string, T[]> | undefined);
+		return teile.length === 0 || teile.some((t) => !t) ? undefined : teile.flatMap((t) => t![feld]!);
 	}
+
+	/** Abonniert, aber der Server kennt das Paket (noch) nicht. */
+	fehlt(name: string): boolean { return this.abgeglichen.includes(name) && this.teile(name).length === 0; }
 
 	private teile(name: string): string[] {
 		const nr = (t: string) => Number(t.split("~")[1] ?? 1);
@@ -109,7 +105,7 @@ export class Verbindung {
 	}
 
 	private async uebernehmen(versionen: Record<string, string>): Promise<void> {
-		const lauf = ++this.lauf;
+		const lauf = ++this.lauf, namen = this.namen;
 		const fehlend = Object.entries(versionen).filter(([n, v]) => this.pakete.get(n)?.version !== v);
 		try {
 			// Bekannte Pakete leicht versetzt laden, damit nicht alle Zuschauer im selben Augenblick fragen
@@ -120,12 +116,13 @@ export class Verbindung {
 				return [n, { version: antwort.headers.get("X-Version") ?? v, daten: await antwort.json() }] as [string, Paket];
 			}));
 			if (lauf !== this.lauf) return;   // inzwischen kam ein neuerer Stand
-			const neu = geladen.flatMap(([n, p]) => neueErgebnisse(this.pakete.get(n)?.daten as Spiele | undefined, p.daten as Spiele));
+			const neu = geladen.map(([n, p]) => ({ alt: this.pakete.get(n)?.daten, neu: p.daten }));
 			for (const [n, p] of geladen) this.pakete.set(n, p);
 			this.versionen = { ...Object.fromEntries(Object.entries(this.versionen).filter(([n]) => !this.namen.includes(n.split("~")[0]!))), ...versionen };
+			this.abgeglichen = namen;
 			this.zustand = "live";
 			this.bestaetigt = Date.now();
-			this.geaendert([...new Map(neu.map((s) => [s.nr, s])).values()]);
+			this.geaendert(neu);
 		} catch {
 			if (lauf !== this.lauf) return;
 			this.zustand = "unterbrochen";
@@ -133,16 +130,4 @@ export class Verbindung {
 			if (this.kanal) this.gestoert();
 		}
 	}
-}
-
-const beendet = (s: Spiel) => !s.laeuft && s.toreHeim !== undefined;
-
-/** Endstände, die seit dem letzten Stand dazugekommen oder geändert sind (zum Vorlesen). */
-function neueErgebnisse(alt: Spiele | undefined, neu: Spiele): Spiel[] {
-	if (!alt?.spiele || !neu.spiele) return [];
-	const vorher = new Map(alt.spiele.map((s) => [s.nr, s]));
-	return neu.spiele.filter((s) => {
-		const v = vorher.get(s.nr);
-		return beendet(s) && (!v || !beendet(v) || v.toreHeim !== s.toreHeim || v.toreGast !== s.toreGast);
-	});
 }

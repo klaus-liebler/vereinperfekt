@@ -21,12 +21,15 @@ public enum Zugangslinkart
 
     /// <summary>Persönliches Kalender-Abo (UC-404, FA-403): höchstens ein gültiger Link je Person.</summary>
     Kalender,
+
+    /// <summary>Eigene Anmeldung zu einem Lauf (UC-2302): je Mail ein neuer Link, weil nur der Hash gespeichert ist.</summary>
+    Laufmeldung,
 }
 
 /// <summary>
-/// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Monitor-Kopplung, Einladung eines Gastvereins, Kalender-Abo. Gespeichert
+/// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Monitor-Kopplung, Einladung eines Gastvereins, Kalender-Abo, Laufanmeldung. Gespeichert
 /// wird nur der SHA-256-Hash des Codes; der Code selbst wird einmal angezeigt. Ein Widerruf beendet den Link (<see cref="BeendbarerArbeitsdatensatz"/>).
-/// Turnier-Links nennen das Turnier, der Kalender-Link die Person – nie beides; Feldnummer nur beim Feld-Link, Organisation nur bei der
+/// Turnier-Links nennen das Turnier, der Kalender-Link die Person, der Anmelde-Link die Laufmeldung, immer genau eines; Feldnummer nur beim Feld-Link, Organisation nur bei der
 /// Einladung eines Gastvereins, Bezeichnung nur beim Monitor (alles andere folgt aus Feld, Organisation bzw. Person; Prüfbedingungen).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
@@ -45,6 +48,9 @@ public class Zugangslink : BeendbarerArbeitsdatensatz
 
     /// <summary>Person beim Kalender-Abo; sonst leer.</summary>
     public Guid? PersonId { get; set; }
+
+    /// <summary>Anmeldung beim Lauf; sonst leer.</summary>
+    public Guid? LaufmeldungId { get; set; }
 
     /// <summary>Name des Monitors, z. B. „Beamer Halle“; sonst leer.</summary>
     public string? Bezeichnung { get; set; }

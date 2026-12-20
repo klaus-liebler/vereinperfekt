@@ -36,6 +36,8 @@ public class Aufgabe : BeendbarerArbeitsdatensatz
 
     public Guid? VersammlungId { get; set; }
 
+    public Guid? LaufId { get; set; }
+
     /// <summary>Nur und immer bei einer Aufgabe einer Veranstaltung.</summary>
     public Veranstaltungsebene? Ebene { get; set; }
 

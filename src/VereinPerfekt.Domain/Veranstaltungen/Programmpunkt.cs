@@ -3,7 +3,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Veranstaltungen;
 
-/// <summary>Art eines Programmpunkts ohne eigene Tabelle; Turnier und Versammlung haben eigene.</summary>
+/// <summary>Art eines Programmpunkts ohne eigene Tabelle; Turnier, Lauf und Versammlung haben eigene.</summary>
 public enum Programmart
 {
     [Description("Ehrungen")]
@@ -13,15 +13,13 @@ public enum Programmart
     Konzert,
     [Description("Vorstellung")]
     Vorstellung,
-    [Description("Lauf")]
-    Lauf,
     [Description("Sonstiges")]
     Sonstiges,
 }
 
 /// <summary>
 /// Teil des Programms einer Veranstaltung (FA-1408), z. B. Konzert, Ehrungen oder Imbiss. Programmpunkte mit eigenen Regeln
-/// (<see cref="Turniere.Turnier"/>, <see cref="Versammlungen.Versammlung"/>) stehen in ihrer Tabelle. Beendet = gestrichen.
+/// (<see cref="Turniere.Turnier"/>, <see cref="Laeufe.Lauf"/>, <see cref="Versammlungen.Versammlung"/>) stehen in ihrer Tabelle. Beendet = gestrichen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Programmpunkt : BeendbarerArbeitsdatensatz

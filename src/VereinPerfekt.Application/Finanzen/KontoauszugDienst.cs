@@ -111,9 +111,9 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                                join f in db.Q<Forderung>() on g.ForderungId equals f.Id
                                where z.BeendetDurchId == null && umsatzIds.Contains(z.KontoumsatzId)
                                orderby f.Nummer
-                               select new { z.Id, z.KontoumsatzId, f.Nummer, f.ZahlerPersonId, g.Art, g.BetragCent }).ToListAsync(abbruch);
-        var namen = await Zahlerregel.NamenAsync(db, zahlungen.Heute, buchungen.Select(b => b.ZahlerPersonId).ToList(), abbruch);
-        var je = buchungen.ToLookup(b => b.KontoumsatzId, b => new Umsatzbuchung(b.Id, b.Nummer, namen[b.ZahlerPersonId], b.Art, b.BetragCent, b.Art == Zahlungsart.Ueberweisung));
+                               select new { z.Id, z.KontoumsatzId, f.Nummer, Zahler = f.ZahlerPersonId ?? f.LaufmeldungId!.Value, g.Art, g.BetragCent }).ToListAsync(abbruch);
+        var namen = await Zahlerregel.NamenAsync(db, zahlungen.Heute, buchungen.Select(b => b.Zahler).ToList(), abbruch);
+        var je = buchungen.ToLookup(b => b.KontoumsatzId, b => new Umsatzbuchung(b.Id, b.Nummer, namen[b.Zahler], b.Art, b.BetragCent, b.Art == Zahlungsart.Ueberweisung));
         var kontiert = (await (from b in db.Q<Buchung>()
                                join k in db.Q<Buchungskategorie>() on b.BuchungskategorieId equals k.Id into ks
                                from k in ks.DefaultIfEmpty()
@@ -311,8 +311,8 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                    join u in db.Q<Kontoumsatz>() on z.KontoumsatzId equals u.Id
                    join g in db.Q<Zahlung>() on z.ZahlungId equals g.Id
                    join f in db.Q<Forderung>() on g.ForderungId equals f.Id
-                   where u.GegenIban != null
-                   select new { Iban = u.GegenIban!, Person = f.ZahlerPersonId }).ToListAsync(abbruch);
+                   where u.GegenIban != null && f.ZahlerPersonId != null
+                   select new { Iban = u.GegenIban!, Person = f.ZahlerPersonId!.Value }).ToListAsync(abbruch);
         return Zuordnungsvorschlaege.Bilden(offene.Where(o => o.Uebrig == o.Umsatz.BetragCent).Select(o => o.Umsatz), await zahlungen.AlleForderungenAsync(abbruch),
             posten.Select(p => new Abgleichslastschrift(p.Id, p.ForderungId, p.Nummer, p.LaufId, p.Ausfuehrung, p.Erst, p.BetragCent,
                 frei.TryGetValue(p.Id, out var z) ? z : null, gebucht[p.Id].Any(), gebucht[p.Id].Any(zurueck => zurueck))).ToList(),

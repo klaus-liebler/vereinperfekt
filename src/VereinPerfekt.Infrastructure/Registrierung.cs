@@ -7,6 +7,7 @@ using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Laeufe;
 using VereinPerfekt.Application.Live;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Teilhabe;
@@ -64,6 +65,10 @@ public static class Registrierung
         dienste.AddScoped<SchichtDienst>();
         dienste.AddScoped<VorlagenDienst>();
         dienste.AddScoped<DuplizierDienst>();
+        dienste.AddScoped<LaufDienst>();
+        dienste.AddScoped<LaufmeldeDienst>();
+        dienste.AddScoped<LaufergebnisDienst>();
+        dienste.AddSingleton(new Application.Kern.OeffentlicheAdresse((konfiguration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/").TrimEnd('/')));
         dienste.AddScoped<HeuteDienst>();
         dienste.AddScoped<RaumDienst>();
         dienste.AddScoped<FerienDienst>();

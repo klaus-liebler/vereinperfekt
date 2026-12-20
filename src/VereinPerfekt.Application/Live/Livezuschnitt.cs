@@ -34,12 +34,18 @@ public static class Livezuschnitt
     /// <summary>Höchstens so groß ist ein Paket vor der Komprimierung (FA-910).</summary>
     public const int BytesHoechstens = 64 * 1024;
 
-    private const int SpieleJePaket = 100;
+    private const int EintraegeJePaket = 100;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
+
+    public static Livedaten Daten(Turnieransicht a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        return new(a.LiveTaktSekunden, a.Mannschaften.Select(m => m.Name).Concat(a.RanglisteOeffentlich ? ["Rangliste"] : []).ToHashSet(), Pakete(a));
+    }
 
     public static IReadOnlyDictionary<string, byte[]> Pakete(Turnieransicht a)
     {
@@ -49,14 +55,8 @@ public static class Livezuschnitt
         var vorschau = a.RanglisteOeffentlich ? a.EndrundeNachStand.Select(e => new Livepaarung(e.Bezeichnung, e.Heim, e.Gast)).ToList() : [];
         var ergebnis = new Dictionary<string, byte[]>();
 
-        void Legen(string name, List<Livespiel> liste, IReadOnlyList<Livezeile>? tabelle = null, IReadOnlyList<Livepaarung>? paarungen = null)
-        {
-            var teile = liste.Chunk(SpieleJePaket).DefaultIfEmpty([]).ToList();
-            for (var i = 0; i < teile.Count; i++)
-            {
-                ergebnis[i == 0 ? name : $"{name}~{i + 1}"] = Bytes(i == 0 ? new Livespiele(teile[i], tabelle, paarungen) : new Livespiele(teile[i]));
-            }
-        }
+        void Legen(string name, List<Livespiel> liste, IReadOnlyList<Livezeile>? tabelle = null, IReadOnlyList<Livepaarung>? paarungen = null) =>
+            Teilen(ergebnis, name, liste, (teil, erster) => erster ? new Livespiele(teil, tabelle, paarungen) : new Livespiele(teil));
 
         ergebnis["start"] = Bytes(new Livestart(a.Name, a.Ort, a.Datum, a.Beginn.ToString("HH:mm", CultureInfo.InvariantCulture), Anzeige.Text(a.Phase),
             a.RanglisteOeffentlich, a.Felder, a.Tabellen.Keys.ToList(), endrunde.Count > 0 || vorschau.Count > 0,
@@ -84,5 +84,14 @@ public static class Livezuschnitt
     private static Livespiel Spiel(SpielAnsicht s) => new(s.Nummer, s.Runde, s.Feld, Vereinszeit.Lokal(s.Beginn).ToString("HH:mm", CultureInfo.InvariantCulture),
         s.HeimText, s.GastText, s.ToreHeim ?? s.LaufendHeim, s.ToreGast ?? s.LaufendGast, s.Laeuft, s.Korrigiert);
 
-    private static byte[] Bytes<T>(T wert) => JsonSerializer.SerializeToUtf8Bytes(wert, Json);
+    /// <summary>Legt eine Liste ab, lange in mehreren Teilen: <c>name</c>, <c>name~2</c>, …</summary>
+    internal static void Teilen<T, TPaket>(Dictionary<string, byte[]> pakete, string name, IReadOnlyList<T> liste, Func<IReadOnlyList<T>, bool, TPaket> paket)
+    {
+        foreach (var (teil, i) in liste.Chunk(EintraegeJePaket).DefaultIfEmpty([]).Select((t, i) => (t, i)))
+        {
+            pakete[i == 0 ? name : $"{name}~{i + 1}"] = Bytes(paket(teil, i == 0));
+        }
+    }
+
+    internal static byte[] Bytes<T>(T wert) => JsonSerializer.SerializeToUtf8Bytes(wert, Json);
 }

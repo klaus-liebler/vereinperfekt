@@ -1,0 +1,246 @@
+@page "/veranstaltungen/laeufe/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using System.Globalization
+@using VereinPerfekt.Application.Laeufe
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Laeufe
+@inject LaufDienst Dienst
+@inject LaufmeldeDienst Meldungen
+@inject LaufergebnisDienst Ergebnisse
+@inject TimeProvider Zeit
+@inject IConfiguration Konfiguration
+
+@* Leitung eines Laufs: Wettbewerbe, Teilnehmende, Ergebnisse, Freigabe (UC-2301, UC-2304, UC-2306, UC-2307). *@
+<PageTitle>@(a?.Angaben.Bezeichnung ?? "Lauf") – VereinPerfekt</PageTitle>
+@if (a is not null) { <p><a href="veranstaltungen/@a.VeranstaltungId">@a.Veranstaltung</a></p> }
+<h1>@(a?.Angaben.Bezeichnung ?? "Lauf")</h1>
+@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+<FehlerHinweis Fehler="fehler" />
+@if (a is not null)
+{
+    var adresse = $"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/lauf/{a.Code}";
+    <p>@a.Datum.ToString("dddd, d. MMMM yyyy", Kultur) · @a.Ort<br />
+        Anmeldung: <strong>@(a.Angaben.MeldungAb is { } ab ? $"offen ab {Vereinszeit.Lokal(ab):dd.MM.yyyy HH:mm} bis {Vereinszeit.Lokal(a.Angaben.Meldeschluss):dd.MM.yyyy HH:mm} Uhr" : "noch geschlossen")</strong></p>
+    @if (a.Angaben.MeldungAb is null)
+    {
+        <p><button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.AendernAsync(Id, a.Angaben with { MeldungAb = Zeit.GetUtcNow() }))">Anmeldung jetzt öffnen</button></p>
+    }
+    <p><a href="lauf/@a.Code">Öffentliche Seite</a> · <a href="live/@a.Code">Live-Ergebnisse</a></p>
+    <details><summary>QR-Code für Plakat und Aushang</summary>
+        <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(adresse)" alt="QR-Code zur Anmeldung" width="200" height="200" /><br />@adresse</p>
+    </details>
+    <details><summary>Angaben und Ausschreibung ändern</summary>
+        <Laufformular @key="a.Angaben" Angaben="a.Angaben" Tag="a.Datum" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
+    </details>
+
+    <h2>Wettbewerbe</h2>
+    @if (a.Wettbewerbe.Count == 0) { <p>Noch keiner. Danach lässt sich die Anmeldung öffnen.</p> }
+    <ul class="fundliste">
+        @foreach (var w in a.Wettbewerbe)
+        {
+            <li @key="w.Id">
+                <p><strong>@w.Angaben.Name</strong>, @w.Angaben.Beginn.ToString("HH:mm") Uhr, Nummern @w.Angaben.NummerVon–@w.Angaben.NummerBis<br />
+                    @w.Angemeldet@(w.Angaben.Hoechstzahl is { } h ? $" von {h}" : "") angemeldet@(w.Warteliste > 0 ? $", {w.Warteliste} auf der Warteliste" : "")@(w.OhneNummer > 0 ? $", {w.OhneNummer} ohne Nummer" : "")@(w.Ergebnisse > 0 ? $", {w.Ergebnisse} Ergebnisse" : "")
+                    @if (w.Freigegeben) { <text> </text><span class="status ok">freigegeben</span> }</p>
+                <details><summary aria-label="@($"{w.Angaben.Name} ändern")">Ändern</summary>
+                    <Wettbewerbformular @key="w.Angaben" Angaben="w.Angaben" Speichern="e => AusfuehrenAsync(() => Dienst.WettbewerbSpeichernAsync(Id, w.Id, e))" />
+                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.WettbewerbStreichenAsync(Id, w.Id))">Wettbewerb streichen</button>
+                </details>
+                @if (w.Ergebnisse > 0)
+                {
+                    <p class="knopfreihe">
+                        <button type="button" class="leise" aria-expanded="@(rangliste?.Id == w.Id ? "true" : "false")" @onclick="() => RanglisteAsync(w)">Ergebnisse ansehen</button>
+                        <button type="button" @onclick="() => AusfuehrenAsync(() => Ergebnisse.FreigebenAsync(Id, w.Id, !w.Freigegeben))">@(w.Freigegeben ? "Freigabe zurücknehmen" : "Prüfung fertig, Urkunden freigeben")</button>
+                    </p>
+                }
+                @if (rangliste is { } r && r.Id == w.Id)
+                {
+                    <div class="rollbar"><table class="liste">
+                        <caption class="unsichtbar">Ergebnisse @w.Angaben.Name</caption>
+                        <thead><tr><th scope="col">Platz</th><th scope="col">Nr.</th><th scope="col">Name</th><th scope="col">Klasse</th><th scope="col">Platz Klasse</th><th scope="col">Ergebnis</th></tr></thead>
+                        <tbody>@foreach (var z in r.Zeilen) { <tr><td>@z.Gesamt</td><td>@z.Nummer</td><th scope="row">@z.Wer</th><td>@z.Klasse</td><td>@z.Platz</td><td>@z.Ergebnis</td></tr> }</tbody>
+                    </table></div>
+                    <p class="fussnote">Plätze je Wertung (Frauen, Männer, offen). Nur hier mit allen Namen; öffentlich gelten Einwilligung und Altersgrenze.</p>
+                }
+            </li>
+        }
+    </ul>
+    <details><summary>Wettbewerb ergänzen</summary>
+        <Wettbewerbformular @key="a.Wettbewerbe.Count" NaechsteNummer="@(a.Wettbewerbe.Count == 0 ? 1 : (a.Wettbewerbe.Max(w => w.Angaben.NummerBis) / 100 + 1) * 100 + 1)" Speichern="e => AusfuehrenAsync(() => Dienst.WettbewerbSpeichernAsync(Id, null, e))" />
+    </details>
+
+    @if (a.Wettbewerbe.Count > 0)
+    {
+        <h2>Teilnehmende</h2>
+        <div class="filter">
+            <label>Suchen (Name oder Nummer) <input type="search" @bind="suche" @bind:event="oninput" /></label>
+            <label>Zeigen
+                <select @bind="filter">
+                    <option value="alle">alle Angemeldeten</option>
+                    <option value="offen">Startgeld offen</option>
+                    <option value="ausgabe">Startunterlagen nicht abgeholt</option>
+                    <option value="warten">Warteliste</option>
+                    <option value="rueckruf">Unterstützung gewünscht</option>
+                    <option value="doppelt">vielleicht doppelt</option>
+                    <option value="ab">Abgemeldete</option>
+                </select>
+            </label>
+        </div>
+        var treffer = Treffer().ToList();
+        <p role="status">@treffer.Count @(treffer.Count == 1 ? "Start" : "Starts")@(treffer.Count > Hoechstens ? $", gezeigt werden die ersten {Hoechstens}; bitte genauer suchen" : "").</p>
+        @foreach (var z in treffer.Take(Hoechstens))
+        {
+            <details class="posten" @key="z.Id">
+                <summary>@(z.Nummer.Length > 0 ? $"{z.Nummer}: " : "")@z.Name <span class="status @(z.Warteliste || z.Startgeld == Startgeldstand.Offen ? "offen" : "ok")">@Stand(z)</span></summary>
+                <p>@z.Wettbewerb@(z.Begleitung ? ", Begleitung" : $", {z.Klasse}"), Jahrgang @z.Geburtsjahr@(z.Verein is { } verein ? $", {verein}" : "")
+                    @if (z.Kontakt is { } k) { <br />@($"Angemeldet von {k}") }
+                    @if (z.Rueckruf) { <br /><strong>Bitte wegen Unterstützung am Start melden.</strong> }
+                    @if (z.Doppelt) { <br /><strong>Derselbe Name und Jahrgang ist noch einmal gemeldet.</strong> }</p>
+                @if (!z.Abgemeldet)
+                {
+                    <p class="knopfreihe">
+                        @if (z.Nummer.Length > 0)
+                        {
+                            <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AusgabeAsync(z.Id, !z.Ausgegeben))">@(z.Ausgegeben ? "Ausgabe zurücknehmen" : "Startunterlagen ausgegeben")</button>
+                        }
+                        else if (!z.Warteliste && !z.Begleitung)
+                        {
+                            <button type="button" @onclick="() => AusfuehrenAsync(() => Meldungen.NummerVergebenAsync(Id, z.Id, null))">Nummer schon jetzt vergeben</button>
+                        }
+                        <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AbmeldenAsync(z.Id, null))">Abmelden</button>
+                    </p>
+                    @if (!z.Begleitung)
+                    {
+                        <p><NamensfreigabeEingabe Name="@z.Name" Freigabe="z.NameOeffentlich" NurVertretung="Laufregeln.KannMinderjaehrigSein(z.Geburtsjahr, a.Datum.Year)" Geaendert="w => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(z.Id, w))" /></p>
+                    }
+                }
+            </details>
+        }
+        @if (a.Datum >= Heute)
+        {
+            <details><summary>Nachmelden</summary>
+                <p>Auch nach dem Meldeschluss. Bar kassiert? Die Kasse bucht die Zahlung unter „Offene Forderungen“, die Nummer vergeben Sie hier sofort.</p>
+                <Meldeformular Leitung="true" Fehler="fehler" Jahr="a.Datum.Year" Heute="Heute" Wettbewerbe="a.Wettbewerbe.Select(w => new Wettbewerbsinfo(w.Id, w.Angaben, w.Angaben.Hoechstzahl - w.Angemeldet)).ToList()" Absenden="e => AusfuehrenAsync(() => Meldungen.NachmeldenAsync(Id, e))" />
+            </details>
+        }
+        <form method="post" action="@($"veranstaltungen/laeufe/{Id}/zeitnahme")" data-enhance="false">
+            <AntiforgeryToken />
+            <button type="submit" class="leise">Liste für die Zeitnahme (CSV)</button>
+        </form>
+
+        @if (a.Datum <= Heute)
+        {
+            <h2>Ergebnisse eintragen</h2>
+            <form class="formular" @onsubmit="PruefenAsync" @onsubmit:preventDefault>
+                <label>Je Zeile Startnummer und Zeit, auch aus Excel oder der Zeitnahme kopiert. Statt der Zeit: im Ziel, DNF, DNS, DSQ.
+                    <textarea rows="6" @bind="eingabe" placeholder="@Muster"></textarea></label>
+                <button type="submit">Prüfen</button>
+            </form>
+            @if (geprueft is { } g)
+            {
+                var falsch = g.Where(z => z.Fehler is not null).ToList();
+                var geaendert = g.Where(z => z.Fehler is null && z.Bisher is not null && !z.Unveraendert).ToList();
+                <p role="status">@g.Count Zeilen gelesen, @g.Count(z => z.Fehler is null && z.Bisher is null) neu, @geaendert.Count geändert, @falsch.Count fehlerhaft.</p>
+                @if (falsch.Count > 0)
+                {
+                    <ul class="befunde">@foreach (var z in falsch) { <li class="sperrt">✗ Zeile @z.Zeile (@z.Nummer): @z.Fehler</li> }</ul>
+                }
+                @if (geaendert.Count > 0)
+                {
+                    <ul class="befunde">@foreach (var z in geaendert) { <li class="hinweis-leicht">ℹ Nr. @z.Nummer: @z.Bisher wird @z.Neu</li> }</ul>
+                    <label>Grund der Korrektur <input @bind="grund" maxlength="200" /></label>
+                }
+                @if (falsch.Count == 0 && g.Any(z => !z.Unveraendert))
+                {
+                    <p><button type="button" class="knopf" @onclick="EintragenAsync">Eintragen</button></p>
+                }
+            }
+        }
+    }
+}
+
+@code {
+    private const int Hoechstens = 50;
+
+    private const string Muster = "101;42:07\n102;1:02:33\n103;DNF";
+
+    private static readonly CultureInfo Kultur = CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter] public Guid Id { get; set; }
+
+    private Laufansicht? a;
+    private IReadOnlyList<Teilnehmerzeile> teilnehmende = [];
+    private (Guid Id, IReadOnlyList<Ranglistenzeile> Zeilen)? rangliste;
+    private IReadOnlyList<Ergebniszeile>? geprueft;
+    private FachlicherFehler? fehler;
+    private string? meldung, grund;
+    private string suche = "", filter = "alle", eingabe = "";
+
+    private DateOnly Heute => Vereinszeit.Heute(Zeit);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task LadenAsync() => (a, teilnehmende) = (await Dienst.AnsichtAsync(Id), await Dienst.TeilnehmendeAsync(Id));
+
+    private IEnumerable<Teilnehmerzeile> Treffer()
+    {
+        var gesucht = Suchtext.Normalisieren(suche);
+        return teilnehmende.Where(z => z.Abgemeldet == (filter == "ab") && filter switch
+            {
+                "offen" => z.Startgeld == Startgeldstand.Offen,
+                "ausgabe" => z is { Ausgegeben: false, Warteliste: false },
+                "warten" => z.Warteliste,
+                "rueckruf" => z.Rueckruf,
+                "doppelt" => z.Doppelt,
+                _ => true,
+            } && (gesucht.Length == 0 || z.Nummer.Split(' ')[0] == suche.Trim() || Suchtext.Normalisieren(z.Name).Contains(gesucht, StringComparison.Ordinal)))
+            .OrderBy(z => z.Name, StringComparer.CurrentCulture);
+    }
+
+    private static string Stand(Teilnehmerzeile z) => z.Abgemeldet ? "abgemeldet" : z.Warteliste ? "Warteliste" : z.Ausgegeben ? "abgeholt" : z.Begleitung ? "Begleitung" : Anzeige.Text(z.Startgeld);
+
+    private async Task RanglisteAsync(Wettbewerbszeile w) => rangliste = rangliste?.Id == w.Id ? null : (w.Id, await Ergebnisse.RanglisteAsync(Id, w.Id));
+
+    private async Task PruefenAsync()
+    {
+        (fehler, meldung) = (null, null);
+        geprueft = await Ergebnisse.PruefenAsync(Id, eingabe);
+    }
+
+    private async Task EintragenAsync()
+    {
+        if (await AusfuehrenAsync(() => Ergebnisse.EintragenAsync(Id, eingabe, grund)))
+        {
+            (eingabe, grund, geprueft) = ("", null, null);
+        }
+    }
+
+    private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            meldung = (await aktion()).Meldung;
+            await LadenAsync();
+            rangliste = rangliste is { } r && a!.Wettbewerbe.Any(w => w.Id == r.Id) ? (r.Id, await Ergebnisse.RanglisteAsync(Id, r.Id)) : null;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        StateHasChanged();
+        return fehler is null;
+    }
+}

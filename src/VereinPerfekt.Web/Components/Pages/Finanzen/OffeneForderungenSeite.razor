@@ -28,7 +28,7 @@
             </p>
             @if (darfFuehren)
             {
-                <p><a href="finanzen/person/@f.ZahlerPersonId">Mandat und Beitrag</a></p>
+                @if (f.ZahlerPersonId is { } zahler) { <p><a href="finanzen/person/@zahler">Mandat und Beitrag</a></p> }
                 @if (f.Stand != Forderungsstand.ImEinzug)
                 {
                     <form class="formular" @onsubmit="() => BuchenAsync(f)" @onsubmit:preventDefault>

@@ -5,6 +5,7 @@ using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
@@ -22,6 +23,7 @@ internal sealed record Aufgabenbezug(Veranstaltung Veranstaltung, Guid? PunktId,
         var punkte = (await db.Q<Programmpunkt>().Where(p => ids.Contains(p.Id)).Select(p => new { p.Id, p.VeranstaltungId, p.Titel, Weg = p.BeendetDurchId != null }).ToListAsync(abbruch))
             .Concat(await db.Q<Turnier>().Where(t => ids.Contains(t.Id)).Select(t => new { t.Id, t.VeranstaltungId, Titel = t.Bezeichnung ?? "Turnier", Weg = false }).ToListAsync(abbruch))
             .Concat(await db.Q<Versammlung>().Where(v => ids.Contains(v.Id)).Select(v => new { v.Id, v.VeranstaltungId, Titel = "Versammlung", Weg = v.BeendetDurchId != null }).ToListAsync(abbruch))
+            .Concat(await db.Q<Lauf>().Where(l => ids.Contains(l.Id)).Select(l => new { l.Id, l.VeranstaltungId, Titel = l.Bezeichnung, Weg = l.BeendetDurchId != null }).ToListAsync(abbruch))
             .ToDictionary(p => p.Id);
         var rahmen = aufgaben.Select(a => a.VeranstaltungId).OfType<Guid>().Concat(punkte.Values.Select(p => p.VeranstaltungId)).Distinct().ToList();
         var veranstaltungen = await db.Q<Veranstaltung>().AsNoTracking().Where(v => rahmen.Contains(v.Id)).ToDictionaryAsync(v => v.Id, abbruch);
@@ -33,20 +35,21 @@ internal sealed record Aufgabenbezug(Veranstaltung Veranstaltung, Guid? PunktId,
         });
     }
 
-    private static Guid? PunktVon(Aufgabe a) => a.ProgrammpunktId ?? a.TurnierId ?? a.VersammlungId;
+    private static Guid? PunktVon(Aufgabe a) => a.ProgrammpunktId ?? a.TurnierId ?? a.VersammlungId ?? a.LaufId;
 
     /// <summary>Alle nicht gestrichenen Aufgaben der Veranstaltung und ihrer Programmpunkte, in der Reihenfolge der Checkliste.</summary>
     public static Task<List<Aufgabe>> AufgabenAsync(Datenbank db, Guid veranstaltungId, CancellationToken abbruch) =>
         db.Q<Aufgabe>().Where(a => a.BeendetDurchId == null && (a.VeranstaltungId == veranstaltungId
                 || db.Q<Programmpunkt>().Any(p => p.Id == a.ProgrammpunktId && p.VeranstaltungId == veranstaltungId && p.BeendetDurchId == null)
                 || db.Q<Turnier>().Any(t => t.Id == a.TurnierId && t.VeranstaltungId == veranstaltungId)
-                || db.Q<Versammlung>().Any(v => v.Id == a.VersammlungId && v.VeranstaltungId == veranstaltungId && v.BeendetDurchId == null)))
+                || db.Q<Versammlung>().Any(v => v.Id == a.VersammlungId && v.VeranstaltungId == veranstaltungId && v.BeendetDurchId == null)
+                || db.Q<Lauf>().Any(l => l.Id == a.LaufId && l.VeranstaltungId == veranstaltungId && l.BeendetDurchId == null)))
             .OrderBy(a => a.Reihenfolge).ThenBy(a => a.Id).ToListAsync(abbruch);
 
     /// <summary>Hängt die Aufgabe an die Veranstaltung oder einen ihrer Programmpunkte.</summary>
     public static async Task SetzenAsync(Datenbank db, Aufgabe a, Guid veranstaltungId, Guid? punktId, CancellationToken abbruch)
     {
-        (a.VeranstaltungId, a.ProgrammpunktId, a.TurnierId, a.VersammlungId) = (null, null, null, null);
+        (a.VeranstaltungId, a.ProgrammpunktId, a.TurnierId, a.VersammlungId, a.LaufId) = (null, null, null, null, null);
         if (punktId is not { } id)
         {
             a.VeranstaltungId = veranstaltungId;
@@ -63,6 +66,10 @@ internal sealed record Aufgabenbezug(Veranstaltung Veranstaltung, Guid? PunktId,
         {
             a.VersammlungId = id;
         }
+        else if (await db.Q<Lauf>().AnyAsync(l => l.Id == id && l.VeranstaltungId == veranstaltungId && l.BeendetDurchId == null, abbruch))
+        {
+            a.LaufId = id;
+        }
         else
         {
             throw new FachlicherFehler("UNBEKANNT", "Diesen Programmpunkt gibt es nicht mehr.");
@@ -71,7 +78,7 @@ internal sealed record Aufgabenbezug(Veranstaltung Veranstaltung, Guid? PunktId,
 }
 
 /// <param name="VeranstaltungId">Leer = allgemeine Aufgabe, dann auch ohne Programmpunkt, Ebene und Fristtage.</param>
-/// <param name="PunktId">Programmpunkt, Turnier oder Versammlung der Veranstaltung; leer = die ganze Veranstaltung.</param>
+/// <param name="PunktId">Programmpunkt, Turnier, Lauf oder Versammlung der Veranstaltung; leer = die ganze Veranstaltung.</param>
 /// <param name="Ebene">Bereich der Checkliste.</param>
 /// <param name="Text">Was zu tun ist.</param>
 /// <param name="Fristtage">Tage nach der Veranstaltung, negativ = davor.</param>

@@ -18,7 +18,7 @@ namespace VereinPerfekt.Application.Finanzen;
 /// </summary>
 public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, ZahlungsDienst zahlungen)
 {
-    private const string Sperre = "Beitragslauf";
+    internal const string Sperre = "Beitragslauf";
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -353,6 +353,11 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         db.Add(storno);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
+        if (f.LaufmeldungId is not null)
+        {
+            return NaechsteSchritte.Mit($"Forderung {f.Nummer} ist storniert. Der Startplatz bleibt, bis die Leitung ihn abmeldet.", new Folgeschritt("Offene Forderungen", "/finanzen/offen", true));
+        }
+
         var art = await db.Q<Beitragslauf>().Where(l => l.Id == f.BeitragslaufId).Select(l => l.Art).FirstOrDefaultAsync(abbruch);
         return NaechsteSchritte.Mit($"Forderung {f.Nummer} ist storniert.", new Folgeschritt("Nachlauf vorbereiten", Vorbereitung(art), true));
     }
@@ -415,9 +420,9 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var ids = forderungen.Select(f => f.Id).ToList();
         var positionen = (await db.Q<Forderungsposition>().AsNoTracking().Where(p => ids.Contains(p.ForderungId)).OrderBy(p => p.Id).ToListAsync(abbruch)).ToLookup(p => p.ForderungId);
         var storniert = (await db.Q<Forderungsstorno>().Where(s => ids.Contains(s.ForderungId)).Select(s => s.ForderungId).ToListAsync(abbruch)).ToHashSet();
-        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. forderungen.Select(f => f.ZahlerPersonId), .. positionen.SelectMany(g => g).Select(p => p.PersonId)], abbruch);
-        return forderungen.Select(f => new Forderungszeile(f.Id, f.Nummer, namen[f.ZahlerPersonId], f.Faellig, storniert.Contains(f.Id),
-            positionen[f.Id].Select(p => new Positionszeile(namen[p.PersonId], p.Text, p.BetragCent)).ToList())).ToList();
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. forderungen.Select(f => f.Zahler), .. positionen.SelectMany(g => g).Select(p => p.PersonId).OfType<Guid>()], abbruch);
+        return forderungen.Select(f => new Forderungszeile(f.Id, f.Nummer, namen[f.Zahler], f.Faellig, storniert.Contains(f.Id),
+            positionen[f.Id].Select(p => new Positionszeile(namen[p.PersonId!.Value], p.Text, p.BetragCent)).ToList())).ToList();
     }
 
     // ---- Rechnen ----
@@ -539,7 +544,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                join f in db.Q<Forderung>() on p.ForderungId equals f.Id
                join l in db.Q<Beitragslauf>() on f.BeitragslaufId equals l.Id
                where l.Art == art && l.Von <= z.Bis && z.Von <= l.Bis && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
-               group p by p.PersonId into g
+               group p by p.PersonId!.Value into g
                select new { g.Key, Summe = g.Sum(p => p.Art == Positionsart.Aufnahmegebuehr || p.Art == Positionsart.ErmaessigungAufnahme ? 0 : p.BetragCent) }).ToDictionaryAsync(g => g.Key, g => g.Summe, abbruch);
 
     private async Task FristPruefenAsync(DateOnly faellig, CancellationToken abbruch)

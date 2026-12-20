@@ -1,0 +1,35 @@
+@page "/urkunde/{Id:guid}"
+@layout LeeresLayout
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Laeufe
+@inject LaufergebnisDienst Dienst
+
+@* Echtheitsprüfung über den QR-Code der Urkunde (FA-2308). *@
+<PageTitle>Urkunde prüfen</PageTitle>
+<h1>Urkunde prüfen</h1>
+@if (p is null)
+{
+    <p class="hinweis" role="alert">Diese Urkunde kennen wir nicht.</p>
+}
+else if (!p.Gueltig)
+{
+    <p class="hinweis" role="alert">Diese Urkunde gilt nicht mehr: Das Ergebnis wurde inzwischen berichtigt oder zurückgenommen. Die aktuelle Urkunde gibt es über den persönlichen Link.</p>
+}
+else
+{
+    <p class="naechste-schritte"><strong>Echt.</strong> Diese Urkunde gibt das aktuelle Ergebnis wieder.</p>
+    <dl class="angaben">
+        <dt>Lauf</dt><dd>@p.Lauf, @p.Datum.ToString("dd.MM.yyyy"), @p.Wettbewerb</dd>
+        <dt>Wer</dt><dd>@p.Wer</dd>
+        <dt>Ergebnis</dt><dd>@p.Ergebnis@(p.Platz is { } platz ? $", {platz}" : "")</dd>
+    </dl>
+    <p class="fussnote">Ohne Einwilligung zeigen wir statt des Namens die Startnummer, bei Kindern keine Zeiten und Plätze.</p>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Urkundenpruefung? p;
+
+    protected override async Task OnInitializedAsync() => p = await Dienst.EchtheitAsync(Id);
+}

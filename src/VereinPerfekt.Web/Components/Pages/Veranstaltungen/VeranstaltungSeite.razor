@@ -7,6 +7,7 @@
 @inject AufgabenDienst Aufgaben
 @inject SchichtDienst Schichten
 @inject DuplizierDienst Duplizierer
+@inject VereinPerfekt.Application.Laeufe.LaufDienst Laeufe
 @inject NavigationManager Navigation
 
 @* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
@@ -35,7 +36,8 @@
         {
             <li @key="p.Id">
                 <p><strong>@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr: " : "")@p.Titel</strong> (@p.Art)@(p.Ort is { } o ? $", {o}" : "")
-                    @if (p.Link is { } link) { <a href="@link">Öffnen</a> }</p>
+                    @if (p.Link is { } link) { <a href="@link">Öffnen</a> }
+                    @if (p.Art == "Lauf" && a.Leiten.Erlaubt) { <text> · </text><a href="veranstaltungen/laeufe/@p.Id">Leitung</a> }</p>
                 @if (p.Eigen is not null && a.Leiten.Erlaubt)
                 {
                     <details><summary aria-label="@($"Ändern: {p.Titel}")">Ändern</summary>
@@ -49,6 +51,10 @@
     @if (a.Leiten.Erlaubt)
     {
         <details><summary>Programmpunkt ergänzen</summary><Programmformular Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAnlegenAsync(Id, e))" /></details>
+        @if (a.Angaben.Datum >= Dienst.Heute && !a.Abgesagt)
+        {
+            <details><summary>Lauf mit offener Anmeldung ergänzen</summary><VereinPerfekt.Web.Components.Pages.Laeufe.Laufformular Tag="a.Angaben.Datum" Speichern="LaufAnlegenAsync" /></details>
+        }
     }
 
     @if (c.Leiten || c.Zeilen.Count > 0)
@@ -169,6 +175,20 @@
         }
 
         return (e.Name.Replace($"{e.Datum.Year}", $"{tag.Year}", StringComparison.Ordinal), tag);
+    }
+
+    private async Task LaufAnlegenAsync(VereinPerfekt.Application.Laeufe.Laufangaben e)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            Navigation.NavigateTo($"veranstaltungen/laeufe/{(await Laeufe.AnlegenAsync(Id, e)).Id}");
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+            StateHasChanged();
+        }
     }
 
     private async Task DuplizierenAsync()

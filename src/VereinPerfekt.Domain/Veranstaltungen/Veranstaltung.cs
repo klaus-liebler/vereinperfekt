@@ -5,7 +5,7 @@ namespace VereinPerfekt.Domain.Veranstaltungen;
 /// <summary>
 /// Veranstaltung als Rahmen (Modul 14, Entscheidung Klaus 20.12.2026): Name, Ort, Tag und verantwortliche Einheit stehen nur hier. Was dort
 /// stattfindet, sind typisierte Programmpunkte mit eigener Tabelle und <c>VeranstaltungId</c>: heute <see cref="Turniere.Turnier"/> (eigenes
-/// Turnier), <see cref="Versammlungen.Versammlung"/>, <see cref="Auswaerts.Auswaertsteilnahme"/> (Teilnahme an einem fremden Turnier) und
+/// Turnier), <see cref="Laeufe.Lauf"/>, <see cref="Versammlungen.Versammlung"/>, <see cref="Auswaerts.Auswaertsteilnahme"/> (Teilnahme an einem fremden Turnier) und
 /// <see cref="Programmpunkt"/> für alles ohne eigene Regeln (Konzert, Ehrungen, Geselliges).
 /// Helfer, Catering, Fundsachen und Mitfahrbörse hängen an der Veranstaltung, nicht am Programmpunkt. Beendet = abgesagt.
 /// </summary>
