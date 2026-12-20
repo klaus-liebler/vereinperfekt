@@ -26,3 +26,27 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-406 | Optionale Hülle für App Stores (Capacitor) erst nach Bedarf | Kann | 3 |
 | FA-407 | Empfängerauswahl aus beliebig vielen Gruppen, Abteilungen, Rollen und Merkmalen mit Vorschau „erreicht N Personen in M Familien“, Dubletten entfernt, Eltern statt Kind bei Minderjährigen; gespeicherte Verteiler; Vorlagen mit Platzhaltern (Name, Team, Termin); Anhänge; zeitversetzter Versand; Kanäle App/Push, Mail, Brief für Mitglieder ohne digitale Erreichbarkeit; Leichte Sprache und Übersetzungslink optional (Q-21 ff.); Versand nur über den Postausgang mit Protokoll | Muss | 1 |
 | FA-408 | **Formulare und Umfragen** (Abgleich Webling, 19.12.2026): einfache Formulare aus Bausteinen (Ja/Nein, Auswahl, Text, Datum) für Rückmeldungen, Helferabfragen und Umfragen; an Gruppen versenden (FA-407) oder öffentlich einbetten (FA-211); Antworten je Person auswertbar, Eltern antworten für Kinder; anonyme Umfragen ohne Personenbezug | Soll | 2 |
+| FA-409 | **Mailversand über Brevo** (Klaus, 20.12.2026): Adapter `Brevo` hinter dem vorhandenen Port `IZustellung`, über die REST-Schnittstelle für Transaktionsmails (`HttpClient`, kein neues Paket). Der API-Schlüssel kommt nur aus der Serverkonfiguration. Je Empfänger eine eigene Mail, keine Kontaktlisten bei Brevo. Im Log steht nur die Ausgangs-Id. Jede Anfrage trägt die Ausgangs-Id als Kennzeichen (`tags`) | Muss | 1 |
+| FA-410 | **Rückmeldungen von Brevo** (Webhook): zugestellt, weich oder hart abgewiesen, blockiert, Spam-Beschwerde, abgemeldet. Sie stehen am Zustellversuch. Nach einer harten Abweisung zeigt der Kontaktweg „unzustellbar, bitte prüfen“; gelöscht wird nichts, eine neue Adresse hebt den Hinweis auf. Jede Meldung wirkt höchstens einmal, auch doppelt oder in falscher Reihenfolge | Muss | 1 |
+| FA-411 | **Tageskontingent je Verein:** Der Versand läuft in Paketen bis zum eingestellten Kontingent; der Rest geht am Folgetag hinaus und steht im Postausgang als „wartet auf Kontingent“. Vorrang haben Anmeldung, Absagen und Fristen vor Rundschreiben | Muss | 1 |
+| FA-412 | **Weitere Wege:** Mock für Entwicklung und Tests; Umleitung aller Mails an eine Testadresse (wie SchulPerfekt); allgemeiner SMTP-Adapter als Rückfall, auch für das SMTP-Relay von Brevo. SMTP braucht das Paket MailKit und wird erst nach Freigabe durch Klaus gebaut | Muss | 1 |
+
+## Regeln zum Mailversand über Brevo (geplant)
+
+Stand der Recherche 20.12.2026 aus der Dokumentation von Brevo, ⚑ vor dem Einsatz mit einem Testkonto prüfen:
+
+- **Webhook absichern:** Brevo dokumentiert keine Signatur der Meldungen. Deshalb ein langes zufälliges Token, das beim Anlegen des Webhooks als
+  Bearer-Token hinterlegt wird, dazu wenn möglich die veröffentlichten IP-Bereiche. Eine Meldung ohne passendes Token wird verworfen. Eine Meldung ändert
+  nur den Zustellstand einer bekannten Mail, sonst nichts.
+- **Doppelte Meldungen:** Eine eindeutige Ereignis-Id ist nicht dokumentiert. Schlüssel ist deshalb Nachrichten-Id, Ereignis und Zeitpunkt.
+- **Doppelter Versand:** Ein Idempotenzschlüssel beim Senden ist nicht dokumentiert. Bleibt die Antwort aus, wartet das System auf die Rückmeldung und
+  sendet nicht blind noch einmal; nach einer Frist entscheidet ein Mensch.
+- **Klickverfolgung:** Wie man sie je Mail abschaltet, ist nicht dokumentiert. Umgeschriebene Links wären ein Datenschutzproblem, und persönliche Links
+  (Kaderlink, Kalender) liefen über Brevo. Einsatz erst, wenn die Verfolgung im Konto nachweislich aus ist ⚑.
+- **Kontingent:** Der Gratistarif erlaubt 300 Mails am Tag; nach Testberichten gemeinsam für alle Mailarten und mit einem Brevo-Hinweis am Ende jeder
+  Mail ⚑. Das Kontingent ist deshalb eine Einstellung. Läuft es über, gilt die Mail als wartend, nicht als Fehlversuch.
+- **Absender:** Das Vereinsprofil erklärt SPF, DKIM und DMARC für die Absenderdomäne. Ohne bestätigte Domäne bleibt der echte Versand gesperrt.
+- **Datenschutz:** Brevo ist Auftragsverarbeiter; Vertrag, Speicherort und Aufbewahrung der Protokolle bei Brevo ⚑ prüfen. Gesundheitsangaben stehen nie in
+  einer Mail, nur der Link ins System.
+- **Datenmodell:** Der `Zustellversuch` bekommt die Nachrichten-Id des Anbieters, jede Rückmeldung ist eine eigene Zeile daran. „Unzustellbar“ wird aus
+  der letzten harten Abweisung und der Adresse berechnet, nicht am Kontaktweg gespeichert.
