@@ -10,6 +10,7 @@ using VereinPerfekt.Infrastructure.Startdaten;
 using VereinPerfekt.Infrastructure.Zustellung;
 using VereinPerfekt.Web;
 using VereinPerfekt.Web.Sicherheit;
+using VereinPerfekt.Web.Startdaten;
 using VereinPerfekt.Web.Components;
 using VereinPerfekt.Web.Oeffentlich;
 
@@ -25,6 +26,12 @@ builder.Services.AddBefehle(VereinPerfektBefehle.Registrieren);
 
 // Datenbank (PostgreSQL) und Fachdienste; gehandelt wird als angemeldete Person.
 builder.Services.AddVereinPerfekt(builder.Configuration);
+// Nur Entwicklung: „Entwicklung:Zeitpunkt“ stellt die Uhr für die Vorführung „Eine turbulente Woche“ (docs/praesentation).
+if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<DateTimeOffset?>("Entwicklung:Zeitpunkt") is { } zeitpunkt)
+{
+    builder.Services.AddSingleton<TimeProvider>(new Vorfuehruhr(zeitpunkt));
+}
+
 builder.Services.AddScoped<IAusfuehrung, AnmeldeAusfuehrung>();
 // Postausgang: Versand im Hintergrund. Was keinen echten Adapter hat, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
 // Mails gehen erst mit Mail:Smtp:Host und Mail:Umleitung wirklich hinaus, ohne Umleitung nur in der Produktion mit Mail:Echtbetrieb.
@@ -97,7 +104,8 @@ using (var bereich = app.Services.CreateScope())
     var neu = await DatenbankInitialisierung.InitialisierenAsync(db, app.Configuration.GetValue<bool>("Datenbank:BeiAbweichungNeuAnlegen"));
     if (neu && app.Configuration.GetValue<bool>("Datenbank:Demodaten"))
     {
-        await Demodaten.EinspielenAsync(db, feldschutz: bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Teilhabe.IFeldschutz>());
+        var tag = app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr ? Vereinswoche.Samstag : (DateOnly?)null;
+        await Demodaten.EinspielenAsync(db, tag, feldschutz: bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Teilhabe.IFeldschutz>());
     }
 }
 
@@ -127,6 +135,13 @@ app.MapVersammlungen();
 app.MapFeld();
 app.MapLive();
 app.MapLaeufe();
+if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr uhr)
+{
+    app.MapPost("/entwicklung/uhr", (DateTimeOffset zeit) => { uhr.Stellen(zeit); return Results.Ok(zeit); }).AllowAnonymous().DisableAntiforgery();
+    app.MapPost("/entwicklung/vereinswoche/{abschnitt}", async (string abschnitt) => Results.Text(await Vereinswoche.AbschnittAsync(app.Services, abschnitt))).AllowAnonymous().DisableAntiforgery();
+    app.MapGet("/entwicklung/ziel/{name}", (string name) => Vereinswoche.Ziel(name) is { } pfad ? Results.LocalRedirect(pfad) : Results.NotFound()).AllowAnonymous();
+}
+
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode().AddAdditionalAssemblies(AnmeldeOberflaeche.Seiten);
 

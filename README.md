@@ -16,6 +16,9 @@ Teil der xPerfekt-Familie (VhsPerfekt, SchulPerfekt, FraktionPerfekt); gemeinsam
 | ![Mitglieder](docs/screenshots/mitglieder.png) | ![Personenakte](docs/screenshots/personenakte.png) |
 | Mitgliederliste zum Stichtag mit Abteilungen und Funktionen | Akte: alle Rollen, Familie, Datenhistorie (bitemporal) |
 
+**Präsentation:** [Eine turbulente Woche beim SC26 Greven](docs/praesentation/vereinswoche/vereinswoche.pdf) zeigt die Anwendung von Samstag bis Freitag im
+Vereinsalltag, mit echten Bildschirmfotos und erfundenen Daten ([Drehbuch](docs/praesentation/vereinswoche/drehbuch.md)).
+
 ## Spezifikation
 
 Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen mit 26 Modulen](docs/spezifikation/anforderungen/README.md),

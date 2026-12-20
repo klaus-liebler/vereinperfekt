@@ -16,7 +16,23 @@ a { color: var(--vp-grund); }
 
 .kopf { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; padding: .75rem 1.5rem; background: var(--vp-grund); }
 .kopf a { color: #fff; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
-.kopf nav { display: flex; flex-wrap: wrap; gap: 1.25rem; }
+/* Das Menü ist auf dem Handy ein Popover hinter „Menü“, sonst steht es immer in der zweiten Zeile. */
+.kopf nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; order: 3; flex-basis: 100%; position: static; width: auto; height: auto; margin: 0; padding: 0; border: 0;
+            background: none; overflow: visible; }
+.menueknopf { display: none; border-color: #fff; }
+h1 { overflow-wrap: break-word; }
+.kopf .nur-handy { display: none; }
+@media (max-width: 700px) {
+    .kopf .nur-handy { display: inline-flex; align-items: center; justify-content: center; margin-top: .5rem; border-color: #fff; }
+    .kopf { gap: .5rem; padding: .5rem .75rem; flex-wrap: nowrap; }
+    .kopf .sitzung { min-width: 0; }
+    .kopf .sitzung a { display: block; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kopf .sitzung button { display: none; }
+    .kopf nav:not(:popover-open) { display: none; }
+    .kopf nav:popover-open { position: absolute; inset: 60px 0 auto 0; width: 100%; box-sizing: border-box; flex-direction: column; padding: .5rem 1.25rem 1rem; background: var(--vp-grund); box-shadow: 0 8px 16px #0005; }
+    .menueknopf { display: inline-flex; align-items: center; order: 3; }
+    h1 { font-size: 1.6rem; }
+}
 .marke { font-size: 1.4rem; }
 .marke strong { color: var(--vp-akzent); }
 main { padding: 1rem 1.5rem 3rem; max-width: 1400px; }
@@ -79,7 +95,7 @@ input[type=checkbox], input[type=radio] { min-height: auto; width: 1.25rem; heig
 fieldset { box-sizing: border-box; min-width: 0; margin-inline: 0; border: 1px solid #ccc; border-radius: 6px; padding: .75rem 1rem; display: flex; flex-direction: column; gap: .75rem; }
 .formular label.unterpunkt { margin-left: 1.8rem; }
 .knopfreihe { display: flex; flex-wrap: wrap; gap: .75rem; }
-.knopf { display: inline-block; padding: .6rem 1rem; min-height: 44px; box-sizing: border-box; border-radius: 4px; background: var(--akzent, #0b5394); color: #fff; text-decoration: none; }
+.knopf { display: inline-block; padding: .6rem 1rem; min-height: 44px; box-sizing: border-box; border-radius: 4px; background: var(--vp-grund); color: #fff; text-decoration: none; }
 .hinweis { padding: .75rem 1rem; border-left: 4px solid #b45f06; background: #fff4e5; }
 .begruendet { display: inline-flex; flex-direction: column; gap: .25rem; }
 .begruendet .grund { font-size: .9rem; color: #5a5a5a; }

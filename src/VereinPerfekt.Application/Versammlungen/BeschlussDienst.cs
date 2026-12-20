@@ -26,7 +26,7 @@ namespace VereinPerfekt.Application.Versammlungen;
 /// <param name="Vertraulich">Warum ihn nicht alle Mitglieder sehen; leer = nicht vertraulich.</param>
 /// <param name="Betrifft">Name der Person oder Organisation dazu.</param>
 public sealed record Beschlusszeile(Guid Id, Guid EinheitId, string Einheit, DateOnly Datum, string Text, string? Ergebnis, Guid? VersammlungId, string? Versammlung, bool Umlauf, Beschlussstand Stand, DateTimeOffset? StandSeit,
-    string? Grund, Guid? ErsetztDurch, bool Pflegen, Vertraulichkeitsangabe? Vertraulich, string? Betrifft);
+    string? Grund, Guid? ErsetztDurch, bool Pflegen, Vertraulichkeitsangabe? Vertraulich, string? Betrifft, bool Nachgetragen);
 
 /// <summary>Worum es geht. Mit Person oder Organisation ist der Beschluss von selbst vertraulich, auch ohne Thema.</summary>
 public sealed record Vertraulichkeitsangabe(Vertraulichkeitsthema Thema, Guid? PersonId, Guid? OrganisationId)
@@ -104,7 +104,7 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                 !Intern(x.Einheit) ? null : x.A is { } a ? string.Join(", ", zahlen[a.Id].Select(o => $"{Anzeige.Text(o.Art)} {o.Stimmen}"))
                     : x.U is { } u ? string.Join(", ", new[] { Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung }.Select(o => $"{Anzeige.Text(o)} {umlaufzahlen[u.Id].Count(s => s == o)}")) : null,
                 Intern(x.Einheit) ? x.Versammlung : null, Intern(x.Einheit) ? x.R?.Name : null, x.U is not null, x.B.Stand, x.B.GeaendertDurch?.Zeitpunkt, Intern(x.Einheit) ? x.B.GeaendertDurch?.Grund : null, x.B.ErsetzenderBeschlussId,
-                Leitet(x.Einheit), vertraulich.GetValueOrDefault(x.B.Id) is { } g ? new(g.Thema, g.PersonId, g.OrganisationId) : null, betrifft.GetValueOrDefault(x.B.Id))).ToList(),
+                Leitet(x.Einheit), vertraulich.GetValueOrDefault(x.B.Id) is { } g ? new(g.Thema, g.PersonId, g.OrganisationId) : null, betrifft.GetValueOrDefault(x.B.Id), x.A is null && x.U is null)).ToList(),
             await UmlaeufeAsync(ich, leitend, meine, name, abbruch), einheiten.Where(e => Leitet(e.EinheitId)).ToList(),
             einheiten.Where(e => e.Art == Einheitsart.Gremium && (Leitet(e.EinheitId) || meine.Contains(e.EinheitId))).ToList());
     }

@@ -30,7 +30,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - Eingangsbestätigung: Zustellung mit echtem Mail-Adapter (bisher nur Mock).
 - Fundsachen-Folie: Lesbarkeit aus 10 m am echten Fernseher, lange Beschreibungen.
 - Liste „Abzugeben“: Bedienung am Handy und mit Screenreader.
-- App: Installation auf echtem iPhone und Android, Offline-Seite dort; Menü am Handy nimmt viel Platz ein.
+- App: Installation auf echtem iPhone und Android, Offline-Seite dort; Menü am Handy (Popover hinter „Menü“) auf echten Geräten und mit Screenreader.
 - Mitteilungen aufs Handy: Empfang auf echtem iPhone (installierte App) und Android, Antippen öffnet die richtige Seite, Firefox und Chrome.
 - Nachrichten an die Gruppe: Bedienung mit Screenreader, Antippen der Mitteilung auf echten Handys, Link in der Mail mit echtem Mail-Adapter.
 - Hinweise ohne Netz: auf echtem iPhone und Android laden, Flugmodus, Plan öffnen, Ablauf der Zeit; Datenschutz der Ablage auf dem Gerät ⚑ prüfen.

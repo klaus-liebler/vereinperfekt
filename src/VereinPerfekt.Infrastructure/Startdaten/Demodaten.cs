@@ -418,7 +418,7 @@ public static class Demodaten
         Ordnungen(db, tag, verein, ute);
 
         // Vorstandssitzung heute Abend, eingeladen vor acht Tagen; die Hauptversammlung ist noch in Vorbereitung
-        var anlage = V(db, "Versammlung angelegt", Zeitpunkt(tag.AddDays(-9)), jonas);
+        var anlage = V(db, "Versammlung angelegt", Zeitpunkt(tag.AddDays(-16)), jonas);
         Guid Anlegen(Guid einheit, string name, string ort, DateOnly datum, params (Punktart, string, string?)[] punkte)
         {
             var r = Neu(new Veranstaltung { EinheitId = einheit, Name = name, Ort = ort, Datum = datum, Beginn = new(19, 30) }, anlage);

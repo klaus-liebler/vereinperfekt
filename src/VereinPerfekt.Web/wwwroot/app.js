@@ -16,6 +16,12 @@ window.vereinperfekt = {
     }
 };
 
+// Menü auf dem Handy nach der Auswahl schließen; die Seite wechselt ohne Neuladen.
+document.addEventListener('click', function (e) {
+    const menue = e.target instanceof Element && e.target.closest('a') ? e.target.closest('#menue') : null;
+    if (menue && menue.matches(':popover-open')) { menue.hidePopover(); }
+});
+
 // Drucken ohne Inline-Skript (CSP): Knöpfe mit data-drucken.
 document.addEventListener('click', function (e) {
     if (e.target instanceof Element && e.target.closest('[data-drucken]')) { window.print(); }

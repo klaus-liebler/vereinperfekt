@@ -17,6 +17,8 @@ public abstract class TurnierAnsichtBasis : ComponentBase, IDisposable
 
     [Inject] protected TurnierDienst Dienst { get; set; } = default!;
 
+    [Inject] private TimeProvider Uhr { get; set; } = default!;
+
     [Inject] private Turnierereignisse Ereignisse { get; set; } = default!;
 
     protected Turnieransicht? Ansicht { get; private set; }
@@ -64,7 +66,7 @@ public abstract class TurnierAnsichtBasis : ComponentBase, IDisposable
         try
         {
             Ansicht = await AnsichtLadenAsync();
-            Stand = DateTimeOffset.UtcNow;
+            Stand = Uhr.GetUtcNow();
             Ladefehler = null;
             await NachDemLadenAsync();
         }

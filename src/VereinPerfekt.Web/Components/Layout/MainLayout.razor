@@ -7,7 +7,8 @@
 <div class="seite">
     <header class="kopf">
         <a class="marke" href="">Verein<strong>Perfekt</strong></a>
-        <nav aria-label="Hauptmenü">
+        <button type="button" class="menueknopf" popovertarget="menue">Menü</button>
+        <nav id="menue" aria-label="Hauptmenü" popover>
             <a href="" title="@Befehle.Tooltip("")">Heute</a>
             <a href="nachrichten" title="@Befehle.Tooltip("nachrichten")">Nachrichten</a>
             <a href="mitglieder" title="@Befehle.Tooltip("mitglieder")">Mitglieder</a>
@@ -21,10 +22,11 @@
             <a href="auswaerts" title="@Befehle.Tooltip("auswaerts")">Auswärts</a>
             <a href="fundbuero" title="@Befehle.Tooltip("fundbuero")">Fundbüro</a>
             <a href="hilfe" title="@Befehle.Tooltip("hilfe")">Hilfe</a>
+            <AuthorizeView><button type="submit" form="abmelden" class="nur-handy">Abmelden</button></AuthorizeView>
         </nav>
         <AuthorizeView>
             <Authorized>
-                <form class="sitzung" method="post" action="abmelden" data-angemeldet="@Ausfuehrung.PersonId">
+                <form id="abmelden" class="sitzung" method="post" action="abmelden" data-angemeldet="@Ausfuehrung.PersonId">
                     <AntiforgeryToken />
                     <a href="konto/sicherheit" title="Anmeldung und Sicherheit">@context.User.Identity?.Name</a>
                     <button type="submit" class="leise">Abmelden</button>
