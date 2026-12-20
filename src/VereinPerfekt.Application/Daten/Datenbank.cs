@@ -223,7 +223,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Umlaufstimme>().HasIndex(s => new { s.UmlaufverfahrenId, s.PersonId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.AbstimmungId).IsUnique();
         builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.UmlaufverfahrenId).IsUnique();
-        builder.Entity<Domain.Versammlungen.Beschlussveroeffentlichung>().HasIndex(v => v.BeschlussId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Versammlungen.Vertraulichkeit>().HasIndex(v => v.TagesordnungspunktId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Versammlungen.Vertraulichkeit>().HasIndex(v => v.UmlaufverfahrenId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Versammlungen.Vertraulichkeit>().HasIndex(v => v.BeschlussId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Einladungsempfaenger>().HasIndex(e => new { e.VersammlungseinladungId, e.PersonId, e.FuerPersonId }).IsUnique();
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
@@ -290,6 +292,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Beschluss>().ToTable(t => t.HasCheckConstraint("Beschluss_Herkunft",
             "num_nonnulls(\"AbstimmungId\", \"UmlaufverfahrenId\", \"EinheitId\") = 1 AND (\"EinheitId\" IS NULL) = (\"Datum\" IS NULL) AND (\"EinheitId\" IS NULL) = (\"Text\" IS NULL)"
             + " AND (\"Stand\" = 'Ersetzt') = (\"ErsetzenderBeschlussId\" IS NOT NULL) AND \"ErsetzenderBeschlussId\" IS DISTINCT FROM \"Id\""));
+        builder.Entity<Domain.Versammlungen.Vertraulichkeit>().ToTable(t => t.HasCheckConstraint("Vertraulichkeit_Bezug",
+            "num_nonnulls(\"TagesordnungspunktId\", \"UmlaufverfahrenId\", \"BeschlussId\") = 1 AND (\"Thema\" <> 'Person' OR \"PersonId\" IS NOT NULL) AND (\"Thema\" <> 'Organisation' OR \"OrganisationId\" IS NOT NULL)"));
         builder.Entity<Domain.Versammlungen.Satzungsregel>().ToTable(t => t.HasCheckConstraint("Satzungsregel_Wert", "\"Wert\" >= 0"));
         builder.Entity<Domain.Veranstaltungen.Veranstaltungsleitung>().HasIndex(l => new { l.VeranstaltungId, l.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",

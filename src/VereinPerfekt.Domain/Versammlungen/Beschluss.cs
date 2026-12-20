@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Versammlungen;
@@ -72,14 +73,46 @@ public class Beschluss : Arbeitsdatensatz
     public Guid? ErsetzenderBeschlussId { get; set; }
 }
 
+public enum Vertraulichkeitsthema
+{
+    [Description("vertraulich aus anderem Grund")]
+    Markiert,
+    [Description("betrifft eine Person")]
+    Person,
+    [Description("betrifft eine Firma oder einen anderen Verein")]
+    Organisation,
+    [Description("Personalangelegenheit")]
+    Personal,
+    Vertrag,
+    [Description("Ausschluss eines Mitglieds")]
+    Ausschluss,
+    [Description("Härtefall oder Ermäßigung")]
+    Haertefall,
+    [Description("Mahnung oder Zahlungsrückstand")]
+    Mahnung,
+    [Description("Ehrung vor der Bekanntgabe")]
+    Ehrung,
+}
+
 /// <summary>
-/// Beschluss eines Gremiums, den alle Mitglieder lesen dürfen (Klaus, 20.12.2026). Ohne Zeile sehen ihn nur das Gremium, Vorstand und
-/// Geschäftsführung. Beendet = zurückgenommen.
+/// Warum ein Beschluss vertraulich ist (FA-1305, Klaus, 20.12.2026). Ohne geltende Zeile sehen ihn alle Mitglieder. Am Tagesordnungspunkt und am
+/// Umlauf steht sie schon vor dem Beschluss; der gefasste Beschluss bekommt dann seine eigene, denn aus einem Punkt können mehrere entstehen.
+/// Beendet = aufgehoben, immer mit Grund im Vorgang. Genau ein Bezug ist gesetzt (Prüfbedingung).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Beschlussveroeffentlichung : BeendbarerArbeitsdatensatz
+public class Vertraulichkeit : BeendbarerArbeitsdatensatz
 {
-    public Guid BeschlussId { get; set; }
+    public Guid? TagesordnungspunktId { get; set; }
+
+    public Guid? UmlaufverfahrenId { get; set; }
+
+    public Guid? BeschlussId { get; set; }
+
+    public Vertraulichkeitsthema Thema { get; set; }
+
+    public Guid? PersonId { get; set; }
+
+    public Guid? OrganisationId { get; set; }
 }
 
 public static class Umlaufregel

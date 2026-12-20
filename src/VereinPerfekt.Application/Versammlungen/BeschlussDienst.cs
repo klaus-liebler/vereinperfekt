@@ -23,10 +23,21 @@ namespace VereinPerfekt.Application.Versammlungen;
 /// <param name="Grund">Warum er sich geändert hat.</param>
 /// <param name="ErsetztDurch">Jüngerer Beschluss.</param>
 /// <param name="Pflegen">Darf den Stand ändern.</param>
-/// <param name="Veroeffentlicht">Alle Mitglieder dürfen ihn lesen.</param>
-/// <param name="Veroeffentlichen">Darf ihn für alle Mitglieder freigeben und das zurücknehmen.</param>
+/// <param name="Vertraulich">Warum ihn nicht alle Mitglieder sehen; leer = nicht vertraulich.</param>
+/// <param name="Betrifft">Name der Person oder Organisation dazu.</param>
 public sealed record Beschlusszeile(Guid Id, Guid EinheitId, string Einheit, DateOnly Datum, string Text, string? Ergebnis, Guid? VersammlungId, string? Versammlung, bool Umlauf, Beschlussstand Stand, DateTimeOffset? StandSeit,
-    string? Grund, Guid? ErsetztDurch, bool Pflegen, bool Veroeffentlicht, bool Veroeffentlichen);
+    string? Grund, Guid? ErsetztDurch, bool Pflegen, Vertraulichkeitsangabe? Vertraulich, string? Betrifft);
+
+/// <summary>Worum es geht. Mit Person oder Organisation ist der Beschluss von selbst vertraulich, auch ohne Thema.</summary>
+public sealed record Vertraulichkeitsangabe(Vertraulichkeitsthema Thema, Guid? PersonId, Guid? OrganisationId)
+{
+    public static Vertraulichkeitsangabe? Aus(Vertraulichkeitsthema? thema, Guid? person, Guid? organisation) =>
+        thema is { } t ? new(t, person, organisation) : person is not null ? new(Vertraulichkeitsthema.Person, person, organisation)
+            : organisation is not null ? new(Vertraulichkeitsthema.Organisation, null, organisation) : null;
+}
+
+/// <summary>Auswahl für die Angabe „Worum geht es?“.</summary>
+public sealed record Vertraulichkeitsauswahl(IReadOnlyList<(Guid Id, string Name)> Personen, IReadOnlyList<(Guid Id, string Name)> Organisationen);
 
 /// <param name="Id">Verfahren.</param>
 /// <param name="Einheit">Gremium.</param>
@@ -50,9 +61,9 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
     /// <summary>
-    /// Beschlüsse sieht, wer zur Einheit gehört, dazu Vorstand und Geschäftsführung; Beschlüsse eines Gremiums also nicht alle Mitglieder (Klaus,
-    /// 20.12.2026). Ein veröffentlichter Gremienbeschluss steht allen Mitgliedern offen, aber nur mit Wortlaut, Datum und Stand: Stimmenzahl,
-    /// Sitzung und Gründe bleiben im Gremium.
+    /// Beschlüsse eines Gremiums sehen alle Mitglieder, aber nur mit Wortlaut, Datum und Stand: Stimmenzahl, Sitzung und Gründe bleiben im Gremium.
+    /// Vertrauliche sehen nur das Gremium, Vorstand und Geschäftsführung (FA-1305, Klaus, 20.12.2026). Beschlüsse eines Vereins oder einer
+    /// Abteilung sieht, wer dazugehört, vertrauliche nur die Leitung.
     /// </summary>
     public async Task<Beschlusslage> LageAsync(string? suche = null, bool nurGeltende = false, CancellationToken abbruch = default)
     {
@@ -64,7 +75,8 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var name = einheiten.ToDictionary(e => e.EinheitId, e => e.Name);
         var gremien = einheiten.Where(e => e.Art == Einheitsart.Gremium).Select(e => e.EinheitId).ToHashSet();
         bool Intern(Guid e) => Leitet(e) || meine.Contains(e);
-        var veroeffentlicht = (await db.Q<Beschlussveroeffentlichung>().Where(x => x.BeendetDurchId == null).Select(x => x.BeschlussId).ToListAsync(abbruch)).ToHashSet();
+        var vertraulich = await db.Q<Vertraulichkeit>().AsNoTracking().Where(x => x.BeendetDurchId == null && x.BeschlussId != null).ToDictionaryAsync(x => x.BeschlussId!.Value, abbruch);
+        bool Sichtbar(Guid beschluss, Guid e) => Leitet(e) || (vertraulich.ContainsKey(beschluss) ? gremien.Contains(e) && meine.Contains(e) : gremien.Contains(e) ? meine.Count > 0 : meine.Contains(e));
 
         var alle = (await (from b in db.Q<Beschluss>().AsNoTracking().Include(b => b.GeaendertDurch)
                            join a0 in db.Q<Abstimmung>() on b.AbstimmungId equals a0.Id into abstimmungen
@@ -80,8 +92,9 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                            select new { B = b, A = a, R = r, U = u, Versammlung = (Guid?)v.Id, UmlaufEnde = (DateTimeOffset?)u.GeschlossenDurch!.Zeitpunkt }).ToListAsync(abbruch))
             .Where(x => !nurGeltende || x.B.Stand == Beschlussstand.Gilt)
             .Select(x => (x.B, x.A, x.R, x.U, x.Versammlung, Einheit: x.B.EinheitId ?? x.U?.EinheitId ?? x.R!.EinheitId, Datum: x.B.Datum ?? x.R?.Datum ?? Tag(x.UmlaufEnde!.Value), Text: x.B.Text ?? x.U?.Text ?? x.A!.Text))
-            .Where(x => Intern(x.Einheit) || (veroeffentlicht.Contains(x.B.Id) && meine.Count > 0))
+            .Where(x => Sichtbar(x.B.Id, x.Einheit))
             .Where(x => string.IsNullOrWhiteSpace(suche) || suche.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => x.Text.Contains(w, StringComparison.CurrentCultureIgnoreCase))).ToList();
+        var betrifft = await BetrifftAsync(alle.Select(x => vertraulich.GetValueOrDefault(x.B.Id)).OfType<Vertraulichkeit>().ToList(), abbruch);
         var ids = alle.Select(x => x.A?.Id).OfType<Guid>().ToList();
         var zahlen = (await db.Q<Abstimmungsoption>().AsNoTracking().Where(o => ids.Contains(o.AbstimmungId)).OrderBy(o => o.Reihenfolge).ToListAsync(abbruch)).ToLookup(o => o.AbstimmungId);
         var umlaufIds = alle.Select(x => x.U?.Id).OfType<Guid>().ToList();
@@ -91,13 +104,13 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                 !Intern(x.Einheit) ? null : x.A is { } a ? string.Join(", ", zahlen[a.Id].Select(o => $"{Anzeige.Text(o.Art)} {o.Stimmen}"))
                     : x.U is { } u ? string.Join(", ", new[] { Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung }.Select(o => $"{Anzeige.Text(o)} {umlaufzahlen[u.Id].Count(s => s == o)}")) : null,
                 Intern(x.Einheit) ? x.Versammlung : null, Intern(x.Einheit) ? x.R?.Name : null, x.U is not null, x.B.Stand, x.B.GeaendertDurch?.Zeitpunkt, Intern(x.Einheit) ? x.B.GeaendertDurch?.Grund : null, x.B.ErsetzenderBeschlussId,
-                Leitet(x.Einheit), veroeffentlicht.Contains(x.B.Id), leitend is null && gremien.Contains(x.Einheit))).ToList(),
+                Leitet(x.Einheit), vertraulich.GetValueOrDefault(x.B.Id) is { } g ? new(g.Thema, g.PersonId, g.OrganisationId) : null, betrifft.GetValueOrDefault(x.B.Id))).ToList(),
             await UmlaeufeAsync(ich, leitend, meine, name, abbruch), einheiten.Where(e => Leitet(e.EinheitId)).ToList(),
             einheiten.Where(e => e.Art == Einheitsart.Gremium && (Leitet(e.EinheitId) || meine.Contains(e.EinheitId))).ToList());
     }
 
     /// <summary>Beschluss aus der Zeit vor dem Programm nachtragen.</summary>
-    public async Task<NaechsteSchritte> NachtragenAsync(Guid einheitId, DateOnly datum, string text, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> NachtragenAsync(Guid einheitId, DateOnly datum, string text, Vertraulichkeitsangabe? vertraulich, CancellationToken abbruch = default)
     {
         (await Versammlungsrechte.VorbereitenAsync(db, ausfuehrung, Heute, einheitId, abbruch)).Sicherstellen();
         if (datum > Heute || datum.Year < 1800)
@@ -106,8 +119,10 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         var b = new Beschluss { EinheitId = einheitId, Datum = datum, Text = Wortlaut(text) };
-        b.AngelegtVon(db.NeuerVorgang("Beschluss nachgetragen", ausfuehrung, zeit));
+        var vorgang = db.NeuerVorgang("Beschluss nachgetragen", ausfuehrung, zeit);
+        b.AngelegtVon(vorgang);
         db.Add(b);
+        await VermerkenAsync(new() { BeschlussId = b.Id }, vertraulich, vorgang, abbruch);
         return await FertigAsync("Der Beschluss steht in der Sammlung.", abbruch);
     }
 
@@ -131,32 +146,132 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return await FertigAsync($"Stand: {Anzeige.Text(stand)}.", abbruch);
     }
 
-    /// <summary>Einen Gremienbeschluss für alle Mitglieder freigeben oder das zurücknehmen; nur Vorstand und Geschäftsführung.</summary>
-    public async Task<NaechsteSchritte> VeroeffentlichenAsync(Guid id, bool oeffentlich, CancellationToken abbruch = default)
+    // ---- Vertraulichkeit ----
+
+    /// <summary>Einen gefassten Beschluss vertraulich machen, das Thema ändern oder die Vertraulichkeit aufheben (<paramref name="angabe"/> leer, nur mit Grund).</summary>
+    public async Task<NaechsteSchritte> VertraulichAsync(Guid id, Vertraulichkeitsangabe? angabe, string? grund, CancellationToken abbruch = default)
     {
-        if ((await LageAsync(abbruch: abbruch)).Beschluesse.FirstOrDefault(x => x.Id == id) is not { Veroeffentlichen: true })
+        if ((await LageAsync(abbruch: abbruch)).Beschluesse.FirstOrDefault(x => x.Id == id) is not { Pflegen: true })
         {
-            throw new FachlicherFehler("KEINE_BEFUGNIS", "Beschlüsse eines Gremiums veröffentlichen Vorstand und Geschäftsführung.", "Vorstand, Geschäftsführung");
+            throw new FachlicherFehler("KEINE_BEFUGNIS", "Was vertraulich ist, legen Vorstand und Geschäftsführung fest, in einer Abteilung auch die Abteilungsleitung.", "Vorstand, Geschäftsführung");
         }
 
-        var bisher = await db.Q<Beschlussveroeffentlichung>().FirstOrDefaultAsync(x => x.BeschlussId == id && x.BeendetDurchId == null, abbruch);
-        if (oeffentlich && bisher is null)
+        return await ErsetzenAsync(await db.Q<Vertraulichkeit>().FirstOrDefaultAsync(x => x.BeschlussId == id && x.BeendetDurchId == null, abbruch), new() { BeschlussId = id }, angabe, grund, abbruch);
+    }
+
+    /// <summary>Dasselbe für einen Tagesordnungspunkt, bevor er beschlossen ist: Beschlüsse dazu sind dann von Anfang an vertraulich.</summary>
+    public async Task<NaechsteSchritte> PunktVertraulichAsync(Guid punktId, Vertraulichkeitsangabe? angabe, string? grund, CancellationToken abbruch = default)
+    {
+        var einheit = await (from p in db.Q<Tagesordnungspunkt>()
+                             join v in db.Q<Versammlung>() on p.VersammlungId equals v.Id
+                             join r in db.Q<Veranstaltung>() on v.VeranstaltungId equals r.Id
+                             where p.Id == punktId && p.BeendetDurchId == null
+                             select (Guid?)r.EinheitId).FirstOrDefaultAsync(abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Tagesordnungspunkt gibt es nicht mehr.");
+        (await Versammlungsrechte.VorbereitenAsync(db, ausfuehrung, Heute, einheit, abbruch)).Sicherstellen();
+        if (await db.Q<Beschluss>().AnyAsync(b => db.Q<Abstimmung>().Any(a => a.Id == b.AbstimmungId && a.TagesordnungspunktId == punktId), abbruch))
         {
-            bisher = new() { BeschlussId = id };
-            bisher.AngelegtVon(db.NeuerVorgang("Beschluss für Mitglieder veröffentlicht", ausfuehrung, zeit));
-            db.Add(bisher);
-        }
-        else if (!oeffentlich)
-        {
-            bisher?.BeendetVon(db.NeuerVorgang("Veröffentlichung eines Beschlusses zurückgenommen", ausfuehrung, zeit));
+            throw new FachlicherFehler("SCHON_BESCHLOSSEN", "Dazu ist schon beschlossen. Bitte ändern Sie das am Beschluss.", abhilfe: new("Beschlüsse", "beschluesse"));
         }
 
-        return await FertigAsync(oeffentlich ? "Alle Mitglieder können den Wortlaut jetzt lesen, ohne Stimmenzahl und Sitzung." : "Den Beschluss sehen wieder nur das Gremium, Vorstand und Geschäftsführung.", abbruch);
+        return await ErsetzenAsync(await db.Q<Vertraulichkeit>().FirstOrDefaultAsync(x => x.TagesordnungspunktId == punktId && x.BeendetDurchId == null, abbruch), new() { TagesordnungspunktId = punktId }, angabe, grund, abbruch);
+    }
+
+    /// <summary>Vertrauliche Punkte einer Versammlung, für alle, die sie vorbereiten.</summary>
+    public async Task<IReadOnlyDictionary<Guid, Vertraulichkeitsangabe>> VertraulichePunkteAsync(Guid versammlungId, CancellationToken abbruch = default)
+    {
+        var einheit = await db.Q<Veranstaltung>().Where(r => db.Q<Versammlung>().Any(v => v.Id == versammlungId && v.VeranstaltungId == r.Id)).Select(r => r.EinheitId).FirstOrDefaultAsync(abbruch);
+        return !(await Versammlungsrechte.VorbereitenAsync(db, ausfuehrung, Heute, einheit, abbruch)).Erlaubt ? new Dictionary<Guid, Vertraulichkeitsangabe>()
+            : await db.Q<Vertraulichkeit>().Where(x => x.BeendetDurchId == null && db.Q<Tagesordnungspunkt>().Any(p => p.Id == x.TagesordnungspunktId && p.VersammlungId == versammlungId))
+                .ToDictionaryAsync(x => x.TagesordnungspunktId!.Value, x => new Vertraulichkeitsangabe(x.Thema, x.PersonId, x.OrganisationId), abbruch);
+    }
+
+    /// <summary>Personen und Organisationen zum Verknüpfen; Namen aller Mitglieder nur für Vorstand und Geschäftsführung, sonst die der eigenen Abteilung.</summary>
+    public async Task<Vertraulichkeitsauswahl> AuswahlAsync(CancellationToken abbruch = default)
+    {
+        var leitend = await Versammlungsrechte.EinheitenAsync(db, Angemeldet(), Heute, abbruch);
+        if (leitend is { Count: 0 })
+        {
+            return new([], []);
+        }
+
+        var personen = await db.Gueltig<Mitgliedschaft>(Heute).Where(m => leitend == null || leitend.Contains(m.EinheitId)).Select(m => m.PersonId)
+            .Union(db.Gueltig<Funktion>(Heute).Where(f => leitend == null || leitend.Contains(f.EinheitId)).Select(f => f.PersonId)).ToListAsync(abbruch);
+        return new((await Versammlungsrechte.NamenAsync(db, Heute, personen, abbruch)).Select(n => (n.Key, n.Value)).OrderBy(n => n.Value, StringComparer.CurrentCulture).ToList(),
+            (await db.Q<Organisation>().Select(o => new { o.Id, o.Name }).ToListAsync(abbruch)).Select(o => (o.Id, o.Name)).OrderBy(o => o.Name, StringComparer.CurrentCulture).ToList());
+    }
+
+    private async Task<NaechsteSchritte> ErsetzenAsync(Vertraulichkeit? bisher, Vertraulichkeit neu, Vertraulichkeitsangabe? angabe, string? grund, CancellationToken abbruch)
+    {
+        if (bisher is not null && angabe is null)
+        {
+            bisher.BeendetVon(db.NeuerVorgang("Vertraulichkeit eines Beschlusses aufgehoben", ausfuehrung, zeit, VersammlungsDienst.Kurz(grund, "Bitte begründen, warum das nicht mehr vertraulich ist")));
+        }
+        else if (angabe is not null && (bisher is null || new Vertraulichkeitsangabe(bisher.Thema, bisher.PersonId, bisher.OrganisationId) != angabe))
+        {
+            var vorgang = db.NeuerVorgang(bisher is null ? "Beschluss als vertraulich markiert" : "Grund der Vertraulichkeit geändert", ausfuehrung, zeit, VersammlungsDienst.Leer(grund));
+            if (bisher is null)
+            {
+                await VermerkenAsync(neu, angabe, vorgang, abbruch);
+            }
+            else
+            {
+                await PruefenAsync(angabe, abbruch);
+                (bisher.Thema, bisher.PersonId, bisher.OrganisationId) = (angabe.Thema, angabe.PersonId, angabe.OrganisationId);
+                bisher.GeaendertVon(vorgang);
+            }
+        }
+
+        return await FertigAsync(angabe is null ? "Nicht vertraulich." : "Vertraulich: Das sehen nur das Gremium, Vorstand und Geschäftsführung.", abbruch);
+    }
+
+    private async Task VermerkenAsync(Vertraulichkeit neu, Vertraulichkeitsangabe? angabe, Vorgang vorgang, CancellationToken abbruch)
+    {
+        if (angabe is null)
+        {
+            return;
+        }
+
+        await PruefenAsync(angabe, abbruch);
+        (neu.Thema, neu.PersonId, neu.OrganisationId) = (angabe.Thema, angabe.PersonId, angabe.OrganisationId);
+        neu.AngelegtVon(vorgang);
+        db.Add(neu);
+    }
+
+    /// <summary>Verknüpfen lässt sich nur, was man in der Auswahl auch sieht.</summary>
+    private async Task PruefenAsync(Vertraulichkeitsangabe a, CancellationToken abbruch)
+    {
+        var auswahl = a.PersonId is null && a.OrganisationId is null ? new([], []) : await AuswahlAsync(abbruch);
+        if (!Enum.IsDefined(a.Thema) || (a.Thema == Vertraulichkeitsthema.Person && a.PersonId is null) || (a.Thema == Vertraulichkeitsthema.Organisation && a.OrganisationId is null)
+            || (a.PersonId is { } p && auswahl.Personen.All(x => x.Id != p)) || (a.OrganisationId is { } o && auswahl.Organisationen.All(x => x.Id != o)))
+        {
+            throw new FachlicherFehler("BEZUG_FEHLT", "Bitte die Person oder Organisation auswählen, um die es geht.");
+        }
+    }
+
+    /// <summary>Der gefasste Beschluss übernimmt die Vertraulichkeit seines Tagesordnungspunkts oder Umlaufs.</summary>
+    internal static void Uebernehmen(Datenbank db, Beschluss b, Vertraulichkeit vorher, Vorgang vorgang)
+    {
+        var neu = new Vertraulichkeit { BeschlussId = b.Id, Thema = vorher.Thema, PersonId = vorher.PersonId, OrganisationId = vorher.OrganisationId };
+        neu.AngelegtVon(vorgang);
+        db.Add(neu);
+    }
+
+    private async Task<Dictionary<Guid, string>> BetrifftAsync(IReadOnlyCollection<Vertraulichkeit> zeilen, CancellationToken abbruch)
+    {
+        var organisationIds = zeilen.Select(z => z.OrganisationId).OfType<Guid>().Distinct().ToList();
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, zeilen.Select(z => z.PersonId).OfType<Guid>().Distinct().ToList(), abbruch);
+        foreach (var o in await db.Q<Organisation>().Where(o => organisationIds.Contains(o.Id)).Select(o => new { o.Id, o.Name }).ToListAsync(abbruch))
+        {
+            namen[o.Id] = o.Name;
+        }
+
+        return zeilen.Where(z => (z.PersonId ?? z.OrganisationId) is not null)
+            .ToDictionary(z => z.BeschlussId!.Value, z => string.Join(", ", new[] { z.PersonId, z.OrganisationId }.OfType<Guid>().Select(i => namen.GetValueOrDefault(i, "?"))));
     }
 
     // ---- Umlauf ----
 
-    public async Task<NaechsteSchritte> UmlaufStartenAsync(Guid gremiumId, string text, string? bemerkung, DateOnly bis, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> UmlaufStartenAsync(Guid gremiumId, string text, string? bemerkung, DateOnly bis, Vertraulichkeitsangabe? vertraulich, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
         var mitglieder = await GremiumAsync(gremiumId, abbruch);
@@ -174,6 +289,7 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var u = new Umlaufverfahren { EinheitId = gremiumId, Text = Wortlaut(text), Bemerkung = VersammlungsDienst.Leer(bemerkung), Bis = bis };
         u.AngelegtVon(vorgang);
         db.Add(u);
+        await VermerkenAsync(new() { UmlaufverfahrenId = u.Id }, vertraulich, vorgang, abbruch);
         var an = mitglieder.Where(m => m != ich).ToList();
         await postausgang.PushEinstellenAsync(vorgang, an, "Umlaufbeschluss", $"Bitte bis {bis:dd.MM.} abstimmen.", "beschluesse", "Umlaufbeschluss", abbruch);
         foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
@@ -260,7 +376,13 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var b = new Beschluss { UmlaufverfahrenId = u.Id };
         b.AngelegtVon(vorgang);
         db.Add(b);
-        return "Der Beschluss ist gefasst und steht in der Sammlung.";
+        if (await db.Q<Vertraulichkeit>().FirstOrDefaultAsync(x => x.UmlaufverfahrenId == u.Id && x.BeendetDurchId == null, abbruch) is { } vertraulich)
+        {
+            Uebernehmen(db, b, vertraulich, vorgang);
+            return "Der Beschluss ist gefasst und steht in der Sammlung. Er ist vertraulich.";
+        }
+
+        return "Der Beschluss ist gefasst und steht in der Sammlung. Alle Mitglieder können ihn lesen.";
     }
 
     private async Task<List<Umlaufzeile>> UmlaeufeAsync(Guid ich, HashSet<Guid>? leitend, HashSet<Guid> meine, Dictionary<Guid, string> einheiten, CancellationToken abbruch)

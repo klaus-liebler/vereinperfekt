@@ -83,13 +83,14 @@ public class BeschlussTests(Testdatenbank t)
         (await GrundcodeAsync(() => spaeter.Sitzung.ErgebnisBerichtigenAsync(abstimmung, new Dictionary<Guid, int>(), "x", A))).ShouldBe("SCHON_BESCHLOSSEN");
         (await GrundcodeAsync(() => spaeter.Sitzung.AbstimmungVerwerfenAsync(abstimmung, "x", A))).ShouldNotBeNull();
 
-        // Vorstandsbeschlüsse und das Protokoll sehen nicht alle Mitglieder; pflegen darf der Vorstand
+        // Den Wortlaut lesen alle Mitglieder, Stimmenzahl, Sitzung und Protokoll nicht; pflegen darf der Vorstand
         var anna = await DiensteAsync(db, "anna.brinkmann", Tag, 20);
-        (await anna.Beschluesse.LageAsync(abbruch: A)).Beschluesse.ShouldNotContain(x => x.Id == zeile.Id);
+        var gelesen = (await anna.Beschluesse.LageAsync(abbruch: A)).Beschluesse.Single(x => x.Id == zeile.Id);
+        (gelesen.Text, gelesen.Ergebnis, gelesen.VersammlungId, gelesen.Versammlung, gelesen.Pflegen).ShouldBe(("Der Verein kauft zwei Netze.", null, null, null, false));
         (await GrundcodeAsync(() => anna.Protokoll.DateiAsync(id, A))).ShouldBe("KEINE_VERSAMMLUNG");
         (await GrundcodeAsync(() => anna.Beschluesse.StandSetzenAsync(zeile.Id, Beschlussstand.Erledigt, null, "x", A))).ShouldBe("KEINE_BEFUGNIS");
-        (await GrundcodeAsync(() => anna.Beschluesse.NachtragenAsync(vorstand, Tag, "x", A))).ShouldBe("NICHT_EINBERUFEN");
-        await ute.Beschluesse.NachtragenAsync(vorstand, Tag.AddYears(-3), "Alte Netze bleiben.", A);
+        (await GrundcodeAsync(() => anna.Beschluesse.NachtragenAsync(vorstand, Tag, "x", null, A))).ShouldBe("NICHT_EINBERUFEN");
+        await ute.Beschluesse.NachtragenAsync(vorstand, Tag.AddYears(-3), "Alte Netze bleiben.", null, A);
         var alt = (await ute.Beschluesse.LageAsync("Alte Netze", abbruch: A)).Beschluesse.ShouldHaveSingleItem();
         (await GrundcodeAsync(() => ute.Beschluesse.StandSetzenAsync(zeile.Id, Beschlussstand.Ersetzt, alt.Id, "x", A))).ShouldBe("ERSATZ_FEHLT");   // älter
         await ute.Beschluesse.StandSetzenAsync(alt.Id, Beschlussstand.Ersetzt, zeile.Id, "Neue Netze", A);
@@ -106,13 +107,13 @@ public class BeschlussTests(Testdatenbank t)
         var einheiten = await db.Gueltig<Einheitsangaben>(tag).ToListAsync(A);
         var vorstand = einheiten.Single(e => e.Name == "Vorstand").EinheitId;
         var (ute, bernd, anna) = ((await DiensteAsync(db, "ute.hoffmann", tag, 9)).Beschluesse, (await DiensteAsync(db, "bernd.albers", tag, 10)).Beschluesse, (await DiensteAsync(db, "anna.brinkmann", tag, 10)).Beschluesse);
-        (await GrundcodeAsync(() => ute.UmlaufStartenAsync(einheiten.Single(e => e.Art == Einheitsart.Verein).EinheitId, "x", null, tag, A))).ShouldBe("KEIN_GREMIUM");
-        (await GrundcodeAsync(() => ute.UmlaufStartenAsync(vorstand, "x", null, tag.AddDays(-1), A))).ShouldBe("ANGABEN_UNVOLLSTAENDIG");
+        (await GrundcodeAsync(() => ute.UmlaufStartenAsync(einheiten.Single(e => e.Art == Einheitsart.Verein).EinheitId, "x", null, tag, null, A))).ShouldBe("KEIN_GREMIUM");
+        (await GrundcodeAsync(() => ute.UmlaufStartenAsync(vorstand, "x", null, tag.AddDays(-1), null, A))).ShouldBe("ANGABEN_UNVOLLSTAENDIG");
 
         // Eine Gegenstimme genügt, und der Beschluss ist nicht gefasst
         async Task<Guid> StartenAsync(string text)
         {
-            await ute.UmlaufStartenAsync(vorstand, text, "Angebot liegt vor", tag.AddDays(7), A);
+            await ute.UmlaufStartenAsync(vorstand, text, "Angebot liegt vor", tag.AddDays(7), null, A);
             return (await ute.LageAsync(abbruch: A)).Umlaeufe.Single(x => x.Text == text).Id;
         }
 
@@ -133,22 +134,82 @@ public class BeschlussTests(Testdatenbank t)
         var b = (await bernd.LageAsync("Umlauf zwei", abbruch: A)).Beschluesse.ShouldHaveSingleItem();
         (b.Umlauf, b.Datum, b.Ergebnis).ShouldBe((true, tag, "Ja 2, Nein 0, Enthaltung 0"));
 
-        // Vorstandsbeschlüsse sehen Mitglieder erst nach der Veröffentlichung, und dann ohne Stimmenzahl
-        (b.Veroeffentlicht, b.Veroeffentlichen).ShouldBe((false, false));   // Kasse gehört zum Gremium, veröffentlicht aber nicht
-        (await anna.LageAsync("Umlauf zwei", abbruch: A)).Beschluesse.ShouldBeEmpty();
-        (await GrundcodeAsync(() => bernd.VeroeffentlichenAsync(b.Id, true, A))).ShouldBe("KEINE_BEFUGNIS");
-        (await GrundcodeAsync(() => anna.VeroeffentlichenAsync(b.Id, true, A))).ShouldBe("KEINE_BEFUGNIS");
-        await ute.VeroeffentlichenAsync(b.Id, true, A);
-        var gelesen = (await anna.LageAsync("Umlauf zwei", abbruch: A)).Beschluesse.ShouldHaveSingleItem();
-        (gelesen.Ergebnis, gelesen.Pflegen, gelesen.Veroeffentlichen, gelesen.Veroeffentlicht).ShouldBe((null, false, false, true));
-        (await db.Q<Vorgang>().CountAsync(v => v.Art == "Beschluss für Mitglieder veröffentlicht", A)).ShouldBe(1);
-        await ute.VeroeffentlichenAsync(b.Id, false, A);
-        (await anna.LageAsync("Umlauf zwei", abbruch: A)).Beschluesse.ShouldBeEmpty();
+        // Mitglieder lesen ihn, bis er vertraulich wird; aufheben geht nur mit Grund
+        async Task<bool> LiestAsync(BeschlussDienst wer, string text) => (await wer.LageAsync(text, abbruch: A)).Beschluesse.Count == 1;
+        (await LiestAsync(anna, "Umlauf zwei")).ShouldBeTrue();
+        var markiert = new Vertraulichkeitsangabe(Vertraulichkeitsthema.Markiert, null, null);
+        (await GrundcodeAsync(() => bernd.VertraulichAsync(b.Id, markiert, null, A))).ShouldBe("KEINE_BEFUGNIS");
+        (await GrundcodeAsync(() => anna.VertraulichAsync(b.Id, markiert, null, A))).ShouldBe("KEINE_BEFUGNIS");
+        await ute.VertraulichAsync(b.Id, markiert, null, A);
+        (await anna.LageAsync(abbruch: A)).Beschluesse.ShouldNotContain(x => x.Id == b.Id);
+        (await LiestAsync(bernd, "Umlauf zwei")).ShouldBeTrue();   // gehört zum Gremium
+        (await GrundcodeAsync(() => ute.VertraulichAsync(b.Id, null, " ", A))).ShouldBe("TEXT_FEHLT");
+        await ute.VertraulichAsync(b.Id, null, "Ist bekannt gegeben", A);
+        (await LiestAsync(anna, "Umlauf zwei")).ShouldBeTrue();
+        (await db.Q<Vertraulichkeit>().Include(v => v.BeendetDurch).SingleAsync(v => v.BeschlussId == b.Id, A)).BeendetDurch!.Grund.ShouldBe("Ist bekannt gegeben");
+
+        // Mit Person oder persönlichem Thema ist er von Anfang an vertraulich, auch ohne dass jemand daran denkt
+        var lena = await PersonAsync(db, "lena.kemper");
+        Vertraulichkeitsangabe.Aus(null, lena, null)!.Thema.ShouldBe(Vertraulichkeitsthema.Person);
+        Vertraulichkeitsangabe.Aus(null, null, null).ShouldBeNull();
+        (await GrundcodeAsync(() => ute.UmlaufStartenAsync(vorstand, "x", null, tag, new(Vertraulichkeitsthema.Person, null, null), A))).ShouldBe("BEZUG_FEHLT");
+        (await bernd.AuswahlAsync(A)).Personen.ShouldBeEmpty();   // Namen aller Mitglieder nur für Vorstand und Geschäftsführung
+        await ute.UmlaufStartenAsync(vorstand, "Umlauf Honorar", null, tag.AddDays(7), Vertraulichkeitsangabe.Aus(null, lena, null), A);
+        var honorar = (await ute.LageAsync(abbruch: A)).Umlaeufe.Single(x => x.Text == "Umlauf Honorar").Id;
+        await ute.UmlaufAbstimmenAsync(honorar, Optionsart.Ja, A);
+        (await bernd.UmlaufAbstimmenAsync(honorar, Optionsart.Ja, A)).Meldung.ShouldContain("vertraulich");
+        (await LiestAsync(anna, "Umlauf Honorar")).ShouldBeFalse();
+        (await ute.LageAsync("Umlauf Honorar", abbruch: A)).Beschluesse.ShouldHaveSingleItem().Betrifft.ShouldBe("Lena Kemper");
+        await ute.NachtragenAsync(vorstand, tag.AddYears(-1), "Mahnung Altfall", new(Vertraulichkeitsthema.Mahnung, null, null), A);
+        (await LiestAsync(anna, "Mahnung Altfall")).ShouldBeFalse();
 
         // Zurückziehen darf, wer gestartet hat
         var dritter = await StartenAsync("Umlauf drei");
         (await GrundcodeAsync(() => anna.UmlaufBeendenAsync(dritter, true, A))).ShouldBe("NICHT_EINBERUFEN");
         await ute.UmlaufBeendenAsync(dritter, true, A);
         (await ute.LageAsync(abbruch: A)).Umlaeufe.ShouldNotContain(x => x.Id == dritter);
+    }
+
+    [Fact]
+    public async Task Tagesordnungspunkt_zu_Personen_fuehrt_zu_vertraulichem_Beschluss()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var tag = Tag.AddDays(20);
+        var vorstand = await db.Gueltig<Einheitsangaben>(tag).Where(e => e.Name == "Vorstand").Select(e => e.EinheitId).SingleAsync(A);
+        var (u, b) = (await PersonAsync(db, "ute.hoffmann"), await PersonAsync(db, "bernd.albers"));
+        var (id, _) = await (await DiensteAsync(db, "ute.hoffmann", tag.AddDays(-10), 9)).Vorbereitung.AnlegenAsync(new(vorstand, "Sitzung zu Personen", tag, new(19, 0), "Vereinsheim", Versammlungsform.Praesenz, null), A);
+        var vorher = await DiensteAsync(db, "ute.hoffmann", tag.AddDays(-10), 9);
+        await vorher.Vorbereitung.EinladenAsync(id, null, A);
+        var ute = await DiensteAsync(db, "ute.hoffmann", tag, 17);
+        await ute.Sitzung.EinlassOeffnenAsync(id, A);
+        await ute.Sitzung.EintragenAsync(id, u, null, false, A);
+        await ute.Sitzung.EintragenAsync(id, b, null, false, A);
+        await ute.Sitzung.EroeffnenAsync(id, u, b, A);
+        foreach (var (art, titel) in new[] { (Punktart.Antrag, "Punkt offen"), (Punktart.Antrag, "Punkt Ausschluss"), (Punktart.Wahl, "Punkt Jugendleitung") })
+        {
+            await ute.Sitzung.PunktErgaenzenAsync(id, art, titel, A);
+            var punkt = (await ute.Sitzung.AnsichtAsync(id, A)).Punkte.Single(p => p.Titel == titel).Id;
+            if (titel == "Punkt Ausschluss")
+            {
+                var anna0 = await DiensteAsync(db, "anna.brinkmann", tag, 17);
+                (await GrundcodeAsync(() => anna0.Beschluesse.PunktVertraulichAsync(punkt, null, "x", A))).ShouldBe("NICHT_EINBERUFEN");
+                await ute.Beschluesse.PunktVertraulichAsync(punkt, new(Vertraulichkeitsthema.Ausschluss, null, null), null, A);
+                (await ute.Beschluesse.VertraulichePunkteAsync(id, A)).Keys.ShouldBe([punkt]);
+                (await anna0.Beschluesse.VertraulichePunkteAsync(id, A)).ShouldBeEmpty();
+            }
+
+            await ute.Sitzung.AbstimmungEroeffnenAsync(punkt, new($"Beschluss zu {titel}", Abstimmungsverfahren.Handzeichen, Mehrheit.Einfach, null, [], null, null), A);
+            var offen = (await ute.Sitzung.AnsichtAsync(id, A)).OffeneAbstimmung!;
+            await ute.Sitzung.AbstimmungBeendenAsync(offen.Id, offen.Optionen.Zip([2, 0, 0]).ToDictionary(x => x.First.Id, x => x.Second), A);
+        }
+
+        await ute.Sitzung.SchliessenAsync(id, true, A);
+        (await ute.Protokoll.FertigstellenAsync(id, null, A)).Meldung.ShouldContain("übernommen: 3, davon für alle Mitglieder lesbar: 1");
+        var anna = await DiensteAsync(db, "anna.brinkmann", tag, 20);
+        (await anna.Beschluesse.LageAsync("Beschluss zu Punkt", abbruch: A)).Beschluesse.Select(x => x.Text).ShouldBe(["Beschluss zu Punkt offen"]);
+        (await ute.Beschluesse.LageAsync("Beschluss zu Punkt", abbruch: A)).Beschluesse.Count(x => x.Vertraulich is not null).ShouldBe(2);
+        var ausschluss = (await ute.Sitzung.AnsichtAsync(id, A)).Punkte.Single(p => p.Titel == "Punkt Ausschluss").Id;
+        (await GrundcodeAsync(() => ute.Beschluesse.PunktVertraulichAsync(ausschluss, null, "x", A))).ShouldBe("SCHON_BESCHLOSSEN");
     }
 }

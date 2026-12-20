@@ -1,0 +1,23 @@
+@using VereinPerfekt.Application.Versammlungen
+
+<form class="formular" @onsubmit="() => Speichern(angabe, grund)" @onsubmit:preventDefault>
+    <Vertraulichkeitswahl @bind-Angabe="angabe" Auswahl="Auswahl" />
+    @if (Bisher is not null && angabe is null)
+    {
+        <label>Warum ist das nicht mehr vertraulich? <input maxlength="200" required @bind="grund" /></label>
+    }
+    <button type="submit" class="leise">Speichern</button>
+</form>
+
+@code {
+    private Vertraulichkeitsangabe? angabe;
+    private string? grund;
+
+    [Parameter] public Vertraulichkeitsangabe? Bisher { get; set; }
+
+    [Parameter, EditorRequired] public Vertraulichkeitsauswahl Auswahl { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Func<Vertraulichkeitsangabe?, string?, Task> Speichern { get; set; } = null!;
+
+    protected override void OnInitialized() => angabe = Bisher;
+}

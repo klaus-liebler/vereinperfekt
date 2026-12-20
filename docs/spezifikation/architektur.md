@@ -229,7 +229,7 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Stimmvermerk`, `Stimmzettel` | Ereignis ohne Vorgang | geheime Stimme am Handy: wer abgestimmt hat und was gestimmt wurde, ohne Verbindung |
 | `Versammlungsprotokoll` | Ereignis | fertige Datei; eine Berichtigung ist eine neue Zeile mit Grund |
 | `Beschluss` | Arbeitsdaten | gefasster Beschluss mit Stand; Wortlaut und Datum stehen an Abstimmung oder Umlauf, nur Nachträge tragen sie selbst (genau eine Herkunft, Prüfbedingung) |
-| `Beschlussveroeffentlichung` | Arbeitsdaten | Beschluss eines Gremiums, den alle Mitglieder lesen dürfen; beendet = zurückgenommen |
+| `Vertraulichkeit` | Arbeitsdaten | warum ein Beschluss nicht für alle Mitglieder lesbar ist: Thema, Person, Organisation; hängt an genau einem von Tagesordnungspunkt, Umlauf oder Beschluss. Beim Fassen bekommt der Beschluss eine eigene Zeile, weil aus einem Punkt mehrere Beschlüsse entstehen und jeder für sich aufgehoben wird; beendet = aufgehoben, mit Grund |
 | `Umlaufverfahren`, `Umlaufstimme` | Arbeitsdaten | Abstimmung eines Gremiums ohne Sitzung, namentlich und bis zum Ende änderbar |
 | `Ordnung`, `Ordnungsfassung` | Arbeitsdaten | Satzung und Ordnungen; Fassung mit Wortlaut, Beschluss und Tag der Eintragung im Vereinsregister, änderbar nur als Entwurf |
 | `Ordnungsgeltung` | Bitemporal (je Ordnung) | welche Fassung wann gilt; ohne Geltung ist eine Fassung ein Entwurf |
@@ -245,7 +245,8 @@ Grenze: Solange die Abstimmung läuft, entstehen Vermerk und Zettel in derselben
 in dieser Zeit (und in Sicherungen aus dieser Zeit) einander zuordnen. Für Wahlen mit hohem Schutzbedarf bleibt der Papierzettel (⚑ prüfen).
 
 **Protokoll und Beschlüsse:** `ProtokollDienst` erzeugt die PDF aus Mitschrift und Ergebnissen; angenommene Beschlüsse kommen dabei in die Sammlung (`BeschlussDienst`,
-`/beschluesse`). Danach lässt sich das Ergebnis nicht mehr berichtigen. Beschlüsse sieht, wer zur Einheit gehört, Vorstandsbeschlüsse also nur nach ausdrücklicher Veröffentlichung alle Mitglieder (FA-1305). Im Umlauf
+`/beschluesse`). Danach lässt sich das Ergebnis nicht mehr berichtigen. Beschlüsse eines Gremiums lesen alle Mitglieder, außer sie sind
+vertraulich (FA-1305, `Vertraulichkeit`); andere sieht, wer zur Einheit gehört. Im Umlauf
 müssen alle zustimmen, außer die Regel „Umlauf mit Mehrheit“ ist eingetragen (⚑ § 32 Abs. 3 BGB).
 
 **Satzung und Ordnungen (Modul 13):** `OrdnungsDienst`, `/ordnungen`. Ein Entwurf geht als PDF mit den Änderungen zu einem Tagesordnungspunkt und gilt erst mit Beschluss, bei der

@@ -57,19 +57,18 @@
         @foreach (var b in l.Beschluesse)
         {
             <li @key="b.Id">
-                <Sprungziel Anker="@($"b-{b.Id}")"><p class="fund-kopf"><strong>@b.Datum.ToString("dd.MM.yyyy") · @b.Einheit</strong> <span class="status @(b.Stand == Beschlussstand.Gilt ? "ok" : "offen")">@Anzeige.Text(b.Stand)</span>@if (b.Veroeffentlicht) { <text> </text><span class="status">für Mitglieder veröffentlicht</span> }</p>
+                <Sprungziel Anker="@($"b-{b.Id}")"><p class="fund-kopf"><strong>@b.Datum.ToString("dd.MM.yyyy") · @b.Einheit</strong> <span class="status @(b.Stand == Beschlussstand.Gilt ? "ok" : "offen")">@Anzeige.Text(b.Stand)</span>@if (b.Vertraulich is { } art) { <text> </text><span class="status offen">vertraulich: @Anzeige.Text(art.Thema)@(b.Betrifft is { } wen ? $" ({wen})" : "")</span> }</p>
                 <p class="umbruch">@b.Text</p></Sprungziel>
                 <p>@if (b.VersammlungId is { } v) { <a href="versammlungen/@v/sitzung">@b.Versammlung</a> } else { <text>@(b.Umlauf ? "Im Umlauf beschlossen" : "Nachgetragen")</text> }@(b.Ergebnis is { } e ? $": {e}" : "")</p>
                 @if (b.Grund is { } g) { <p>@b.StandSeit?.ToString("dd.MM.yyyy"): @g</p> }
                 @if (l.Beschluesse.FirstOrDefault(x => x.Id == b.ErsetztDurch) is { } neu) { <p>Ersetzt durch den <a href="beschluesse#b-@neu.Id">Beschluss vom @neu.Datum.ToString("dd.MM.yyyy")</a></p> }
-                @if (b.Veroeffentlichen)
-                {
-                    <button type="button" class="leise" aria-label="@($"{(b.Veroeffentlicht ? "Veröffentlichung zurücknehmen" : "Für Mitglieder veröffentlichen")}: {b.Text}")" @onclick="() => AusfuehrenAsync(() => Dienst.VeroeffentlichenAsync(b.Id, !b.Veroeffentlicht))">@(b.Veroeffentlicht ? "Veröffentlichung zurücknehmen" : "Für Mitglieder veröffentlichen")</button>
-                }
                 @if (b.Pflegen)
                 {
                     <details><summary aria-label="@($"Stand ändern: {b.Text}")">Stand ändern</summary>
                         <Beschlusspflege Beschluss="b" Juengere="l.Beschluesse.Where(x => x.Id != b.Id && x.Datum >= b.Datum && x.ErsetztDurch != b.Id).ToList()" Speichern="(s, e, g) => AusfuehrenAsync(() => Dienst.StandSetzenAsync(b.Id, s, e, g))" />
+                    </details>
+                    <details @key="(b.Id, b.Vertraulich)"><summary aria-label="@($"Wer darf das lesen? {b.Text}")">Wer darf das lesen?</summary>
+                        <Vertraulichkeitspflege Bisher="b.Vertraulich" Auswahl="auswahl" Speichern="(v, g) => AusfuehrenAsync(() => Dienst.VertraulichAsync(b.Id, v, g))" />
                     </details>
                 }
             </li>
@@ -79,10 +78,11 @@
     @if (l.Umlaufgremien.Count > 0)
     {
         <details><summary>Umlaufbeschluss starten</summary>
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmlaufStartenAsync(gremium, wortlaut, bemerkung, bis))" @onsubmit:preventDefault>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmlaufStartenAsync(gremium, wortlaut, bemerkung, bis, vertraulich))" @onsubmit:preventDefault>
                 <label>Gremium <select @bind="gremium"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Umlaufgremien) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
                 <label>Wortlaut des Beschlusses <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
                 <label>Begründung <textarea rows="3" maxlength="4000" @bind="bemerkung"></textarea></label>
+                <Vertraulichkeitswahl @bind-Angabe="vertraulich" Auswahl="auswahl" />
                 <label>Abstimmen bis <input type="date" required @bind="bis" /></label>
                 <button type="submit">Starten und benachrichtigen</button>
             </form>
@@ -91,10 +91,11 @@
     @if (l.Nachtragbar.Count > 0)
     {
         <details><summary>Älteren Beschluss nachtragen</summary>
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachtragenAsync(einheit, datum, wortlaut))" @onsubmit:preventDefault>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachtragenAsync(einheit, datum, wortlaut, vertraulich))" @onsubmit:preventDefault>
                 <label>Wer hat beschlossen? <select @bind="einheit"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Nachtragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
                 <label>Datum <input type="date" required @bind="datum" /></label>
                 <label>Wortlaut <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
+                <Vertraulichkeitswahl @bind-Angabe="vertraulich" Auswahl="auswahl" />
                 <button type="submit">Nachtragen</button>
             </form>
         </details>
@@ -111,13 +112,16 @@
     private bool nurGeltende;
     private Guid gremium, einheit;
     private DateOnly bis, datum;
+    private Vertraulichkeitsangabe? vertraulich;
+    private Vertraulichkeitsauswahl auswahl = new([], []);
 
     [Inject] private TimeProvider Zeit { get; set; } = default!;
 
-    protected override Task OnInitializedAsync()
+    protected override async Task OnInitializedAsync()
     {
         (bis, datum) = (Vereinszeit.Heute(Zeit).AddDays(7), Vereinszeit.Heute(Zeit));
-        return AusfuehrenAsync(null);
+        await AusfuehrenAsync(null);
+        auswahl = l is null ? auswahl : await Dienst.AuswahlAsync();
     }
 
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
@@ -128,7 +132,7 @@
             if (aktion is not null)
             {
                 schritte = await aktion();
-                (wortlaut, bemerkung) = (string.Empty, null);
+                (wortlaut, bemerkung, vertraulich) = (string.Empty, null, null);
             }
 
             l = await Dienst.LageAsync(suche, nurGeltende);

@@ -1,0 +1,41 @@
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+
+@* „Worum geht es?“ (FA-1305): Mit Person, Organisation oder einem persönlichen Thema ist der Beschluss von selbst vertraulich. *@
+<label>Worum geht es? <select value="@thema" @onchange="e => MeldenAsync(e.Value?.ToString() ?? string.Empty, person, organisation)">
+    <option value="">Allgemeines, alle Mitglieder dürfen es lesen</option>
+    @foreach (var t in Enum.GetValues<Vertraulichkeitsthema>().Where(t => t is not (Vertraulichkeitsthema.Person or Vertraulichkeitsthema.Organisation) || Auswahl.Personen.Count > 0)) { <option value="@t">@Anzeige.Text(t)</option> }
+</select></label>
+@if (Auswahl.Personen.Count > 0)
+{
+    <label>Person, um die es geht <select value="@person" @onchange="e => MeldenAsync(thema, e.Value?.ToString() ?? string.Empty, organisation)"><option value="">keine</option>@foreach (var (id, name) in Auswahl.Personen) { <option value="@id">@name</option> }</select></label>
+}
+@if (Auswahl.Organisationen.Count > 0)
+{
+    <label>Firma oder Verein <select value="@organisation" @onchange="e => MeldenAsync(thema, person, e.Value?.ToString() ?? string.Empty)"><option value="">keine</option>@foreach (var (id, name) in Auswahl.Organisationen) { <option value="@id">@name</option> }</select></label>
+}
+<p class="fussnote">@(Angabe is null ? "Nicht vertraulich." : "Vertraulich: Das sehen nur das Gremium, Vorstand und Geschäftsführung. Mitglieder sehen nicht einmal, dass es den Beschluss gibt.")</p>
+
+@code {
+    private string thema = string.Empty, person = string.Empty, organisation = string.Empty;
+
+    [Parameter] public Vertraulichkeitsangabe? Angabe { get; set; }
+
+    [Parameter] public EventCallback<Vertraulichkeitsangabe?> AngabeChanged { get; set; }
+
+    [Parameter, EditorRequired] public Vertraulichkeitsauswahl Auswahl { get; set; } = null!;
+
+    protected override void OnParametersSet() => (thema, person, organisation) = (Angabe?.Thema.ToString() ?? "", Angabe?.PersonId?.ToString() ?? "", Angabe?.OrganisationId?.ToString() ?? "");
+
+    private Task MeldenAsync(string t, string p, string o)
+    {
+        // Ohne Person gilt „betrifft eine Person“ nicht mehr, sonst bliebe ein Thema ohne Bezug stehen
+        Vertraulichkeitsthema? gewaehlt = Enum.TryParse<Vertraulichkeitsthema>(t, out var x) ? x : null;
+        if ((gewaehlt == Vertraulichkeitsthema.Person && person.Length > 0 && p.Length == 0) || (gewaehlt == Vertraulichkeitsthema.Organisation && organisation.Length > 0 && o.Length == 0))
+        {
+            gewaehlt = null;
+        }
+
+        return AngabeChanged.InvokeAsync(Vertraulichkeitsangabe.Aus(gewaehlt, Guid.TryParse(p, out var g) ? g : null, Guid.TryParse(o, out var h) ? h : null));
+    }
+}

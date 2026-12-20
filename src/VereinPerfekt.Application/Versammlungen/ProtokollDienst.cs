@@ -48,16 +48,31 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         db.Add(neu);
         var gefasst = a.Punkte.Where(p => p.Art != Punktart.Formalie).SelectMany(p => p.Abstimmungen).Where(x => x is { Sitze: null, Ergebnis.Angenommen: true }).Select(x => x.Id).ToList();
         var vorhanden = await db.Q<Beschluss>().Where(b => b.AbstimmungId != null && gefasst.Contains(b.AbstimmungId.Value)).Select(b => b.AbstimmungId!.Value).ToListAsync(abbruch);
+        var punkte = a.Punkte.Select(p => p.Id).ToList();
+        var vertraulich = await db.Q<Vertraulichkeit>().AsNoTracking().Where(x => x.BeendetDurchId == null && punkte.Contains(x.TagesordnungspunktId!.Value)).ToDictionaryAsync(x => x.TagesordnungspunktId!.Value, abbruch);
+        var gremium = await db.Q<Versammlung>().AnyAsync(v => v.Id == versammlungId && db.Q<Veranstaltung>().Any(r => r.Id == v.VeranstaltungId
+            && db.Gueltig<Einheitsangaben>(Vereinszeit.Heute(zeit)).Any(e => e.EinheitId == r.EinheitId && e.Art == Einheitsart.Gremium)), abbruch);
+        var offen = 0;
         foreach (var x in gefasst.Except(vorhanden))
         {
             var b = new Beschluss { AbstimmungId = x };
             b.AngelegtVon(vorgang);
             db.Add(b);
+            var punkt = a.Punkte.Single(p => p.Abstimmungen.Any(y => y.Id == x));
+            // Wen ein Gremium in ein Amt holt, ist eine Personalangelegenheit, auch wenn nur mit Ja oder Nein abgestimmt wurde
+            if ((vertraulich.GetValueOrDefault(punkt.Id) ?? (gremium && punkt.Art == Punktart.Wahl ? new Vertraulichkeit { Thema = Vertraulichkeitsthema.Personal } : null)) is { } v)
+            {
+                BeschlussDienst.Uebernehmen(db, b, v, vorgang);
+            }
+            else
+            {
+                offen++;
+            }
         }
 
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return NaechsteSchritte.Mit("Das Protokoll ist fertig. Bitte drucken und unterschreiben lassen." + (gefasst.Count > vorhanden.Count ? $" Beschlüsse in die Sammlung übernommen: {gefasst.Count - vorhanden.Count}." : ""),
+        return NaechsteSchritte.Mit("Das Protokoll ist fertig. Bitte drucken und unterschreiben lassen." + (gefasst.Count > vorhanden.Count ? $" Beschlüsse in die Sammlung übernommen: {gefasst.Count - vorhanden.Count}{(gremium ? $", davon für alle Mitglieder lesbar: {offen}" : "")}." : ""),
             a.Punkte.Any(p => p.Art == Punktart.Satzungsaenderung && p.Abstimmungen.Any(x => gefasst.Contains(x.Id)))
                 ? new Folgeschritt("Neue Satzung zum Vereinsregister anmelden, nach der Eintragung in Kraft setzen", "/ordnungen", true)
                 : new Folgeschritt("Beschlüsse", "/beschluesse", false));

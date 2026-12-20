@@ -173,6 +173,14 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             db.Add(p);
         }
 
+        var vertagtIds = vertagt.Select(p => (Guid?)p.Id).ToList();
+        foreach (var x in await db.Q<Vertraulichkeit>().AsNoTracking().Where(x => x.BeendetDurchId == null && vertagtIds.Contains(x.TagesordnungspunktId)).ToListAsync(abbruch))
+        {
+            var neu = new Vertraulichkeit { TagesordnungspunktId = punkte.Single(p => p.VertagterPunktId == x.TagesordnungspunktId).Id, Thema = x.Thema, PersonId = x.PersonId, OrganisationId = x.OrganisationId };
+            neu.AngelegtVon(vorgang);
+            db.Add(neu);
+        }
+
         await db.SaveChangesAsync(abbruch);
         var bis = regeln.LetzterEinladungstag(e.Datum);
         return (v.Id, NaechsteSchritte.Mit($"„{r.Name}“ ist angelegt{(vertagt.Count > 0 ? $", {vertagt.Count} vertagte Punkte sind übernommen" : "")}. " +

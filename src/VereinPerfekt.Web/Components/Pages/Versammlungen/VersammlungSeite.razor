@@ -57,6 +57,14 @@
                         <button type="button" class="leise" aria-label="@($"{p.Titel} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.PunktEntfernenAsync(p.Id), true)">Entfernen</button>
                     </div>
                 }
+                @if (auswahl is not null)
+                {
+                    var angabe = vertraulich.GetValueOrDefault(p.Id);
+                    <details @key="(p.Id, angabe)"><summary aria-label="@($"Vertraulichkeit: {p.Titel}")">@(angabe is null ? "Vertraulich?" : $"Vertraulich: {Anzeige.Text(angabe.Thema)}")</summary>
+                        <p>Beschlüsse stehen nach dem Protokoll in der Sammlung. Alle Mitglieder lesen sie dort, außer sie sind vertraulich.</p>
+                        <Vertraulichkeitspflege Bisher="angabe" Auswahl="auswahl" Speichern="(v, g) => AusfuehrenAsync(() => Beschluesse.PunktVertraulichAsync(p.Id, v, g))" />
+                    </details>
+                }
                 @if (a.Vorbereiten.Erlaubt && a.Stand is not (Versammlungsstand.Abgesagt or Versammlungsstand.Geschlossen))
                 {
                     <details><summary>Unterlage ablegen</summary><label>PDF oder Bild <InputFile OnChange="e => UnterlageAsync(p.Id, e)" accept=".pdf,image/jpeg,image/png" /></label></details>
@@ -198,6 +206,10 @@
     private string titel = string.Empty, rahmenTitel = string.Empty, antragTitel = string.Empty, antragText = string.Empty;
     private string? text, absage, ablehnung, einladungsgrund;
     private TimeOnly? rahmenBeginn;
+    private Vertraulichkeitsauswahl? auswahl;
+    private IReadOnlyDictionary<Guid, Vertraulichkeitsangabe> vertraulich = new Dictionary<Guid, Vertraulichkeitsangabe>();
+
+    [Inject] private BeschlussDienst Beschluesse { get; set; } = null!;
 
     [Parameter] public Guid Id { get; set; }
 
@@ -230,6 +242,11 @@
             Leeren();
             (rahmenTitel, rahmenBeginn, antragTitel, antragText, absage, ablehnung, einladungsgrund) = (string.Empty, null, string.Empty, string.Empty, null, null, null);
             a = await Dienst.AnsichtAsync(Id);
+            if (a.Vorbereiten.Erlaubt && a.Stand != Versammlungsstand.Abgesagt)
+            {
+                auswahl ??= await Beschluesse.AuswahlAsync();
+                vertraulich = await Beschluesse.VertraulichePunkteAsync(Id);
+            }
         }
         catch (FachlicherFehler f)
         {
