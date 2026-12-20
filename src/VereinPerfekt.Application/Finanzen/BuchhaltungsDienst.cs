@@ -7,7 +7,7 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Finanzen;
 
-public sealed record Kategoriezeile(Guid Id, string Name, Sphaere Sphaere, bool Beendet, bool Benutzt);
+public sealed record Kategoriezeile(Guid Id, string Name, Sphaere Sphaere, bool Beendet, bool FuerSpenden);
 
 public sealed record Kostenstelle(Guid EinheitId, string Name);
 
@@ -79,7 +79,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         await LesenAsync(abbruch);
         return (await db.Q<Buchungskategorie>().Where(k => auchBeendete || k.BeendetDurchId == null)
-                .Select(k => new Kategoriezeile(k.Id, k.Name, k.Sphaere, k.BeendetDurchId != null, db.Q<Buchung>().Any(b => b.BuchungskategorieId == k.Id))).ToListAsync(abbruch))
+                .Select(k => new Kategoriezeile(k.Id, k.Name, k.Sphaere, k.BeendetDurchId != null, k.FuerSpenden)).ToListAsync(abbruch))
             .OrderBy(k => k.Sphaere).ThenBy(k => k.Name, StringComparer.Create(new("de-DE"), true)).ToList();
     }
 
@@ -105,22 +105,27 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         ArgumentNullException.ThrowIfNull(db);
         foreach (var (name, sphaere) in Uebliche)
         {
-            var k = new Buchungskategorie { Name = name, Sphaere = sphaere };
+            var k = new Buchungskategorie { Name = name, Sphaere = sphaere, FuerSpenden = name == "Spenden" };
             k.AngelegtVon(vorgang);
             db.Add(k);
         }
     }
 
-    public async Task<NaechsteSchritte> KategorieAnlegenAsync(string name, Sphaere sphaere, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> KategorieAnlegenAsync(string name, Sphaere sphaere, bool fuerSpenden = false, CancellationToken abbruch = default)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         var n = Pflicht(name, "Bitte einen Namen angeben.");
+        if (fuerSpenden && sphaere != Sphaere.Ideell)
+        {
+            throw new FachlicherFehler("SPENDE_NUR_IDEELL", "Spenden gehören in den ideellen Bereich. Gibt es eine Gegenleistung, ist es keine Spende.");
+        }
+
         if (await db.Q<Buchungskategorie>().AnyAsync(k => k.Name == n && k.Sphaere == sphaere && k.BeendetDurchId == null, abbruch))
         {
             throw new FachlicherFehler("KATEGORIE_VORHANDEN", $"„{n}“ gibt es in diesem Bereich schon.");
         }
 
-        var neu = new Buchungskategorie { Name = n, Sphaere = sphaere };
+        var neu = new Buchungskategorie { Name = n, Sphaere = sphaere, FuerSpenden = fuerSpenden };
         neu.AngelegtVon(db.NeuerVorgang("Buchungskategorie angelegt", ausfuehrung, zeit));
         db.Add(neu);
         await db.SaveChangesAsync(abbruch);
@@ -379,8 +384,14 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             await Kassenbuch.PruefenAsync(db, kasse, tag, b.KontoumsatzId is null ? -b.BetragCent : b.BetragCent, Heute, abbruch);
         }
 
+        var vorgang = db.NeuerVorgang("Buchung storniert", ausfuehrung, zeit, g);
+        if (await db.Q<Spende>().FirstOrDefaultAsync(s => s.BuchungId == b.Id && s.BeendetDurchId == null, abbruch) is { } spende)
+        {
+            await SpendenDienst.BeendenAsync(db, spende, vorgang, abbruch);
+        }
+
         var neu = await BuchenAsync(tag, -b.BetragCent, b.Text, b.BuchungskategorieId is { } k ? new(k, b.EinheitId) : null, b.KontoumsatzId, b.BarkasseId, b.Id,
-            db.NeuerVorgang("Buchung storniert", ausfuehrung, zeit, g), abbruch);
+            vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit($"Buchung B{b.Nummer} ist durch B{neu.Nummer} aufgehoben.", b.KontoumsatzId is null ? new Folgeschritt("Barkassen", "/finanzen/kasse", true)

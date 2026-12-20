@@ -4,7 +4,7 @@ using VereinPerfekt.Application.Kern;
 
 namespace VereinPerfekt.Web.Sicherheit;
 
-/// <summary>SEPA-Datei (FA-302) und Belege (FA-303). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
+/// <summary>SEPA-Datei (FA-302), Belege (FA-303) und Briefe an Spender (FA-2102, FA-2104). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
 public static class Finanzdateien
 {
     public static IEndpointRouteBuilder MapFinanzen(this IEndpointRouteBuilder app)
@@ -21,6 +21,15 @@ public static class Finanzdateien
                 var beleg = await dienst.BelegAsync(id, kontext.RequestAborted);
                 return Results.File(beleg.Inhalt, Anzeige.Text(beleg.Format));
             })).RequireAuthorization();
+        app.MapPost("/finanzen/zuwendung/{id:guid}", (Guid id, SpendenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            {
+                var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
+                return Results.File(inhalt, "application/pdf", name);
+            })).RequireAuthorization();
+        app.MapPost("/finanzen/spenden/{id:guid}/dankbrief", (Guid id, SpendenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+                Results.File(await dienst.DankbriefAsync(id, kontext.RequestAborted), "application/pdf", "dankesbrief.pdf"))).RequireAuthorization();
         return app;
     }
 }

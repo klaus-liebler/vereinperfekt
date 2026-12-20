@@ -135,7 +135,7 @@ public static class Demodaten
         d.Zahler(anna, jonas);
         // Veröffentlichte Beispielnummern, keine echten Konten
         d.Vereinskonto(verein, "SC26 Greven e. V.", "DE89370400440532013000", "DE98ZZZ09999999999");
-        d.Buchhaltung();
+        d.Buchhaltung(verein);
         d.Mandat(jonas, "VP-00001", "Jonas Brinkmann", "DE02120300000000202051");
         d.Mandat(ute, "VP-00002", "Ute Hoffmann", "DE02500105170137075030");
 
@@ -626,12 +626,19 @@ public static class Demodaten
         public void Ermaessigung(Guid person, Ermaessigungsart art, DateOnly von, DateOnly bis) =>
             db.Add(Zeitachse.Erfassen(new Ermaessigung { PersonId = person, Art = art }, von, bis, start));
 
-        public void Buchhaltung()
+        public void Buchhaltung(Guid verein)
         {
             Application.Finanzen.BuchhaltungsDienst.Vorrat(db, start);
             var kasse = new Barkasse { Name = "Vereinskasse" };
             kasse.AngelegtVon(start);
             db.Add(kasse);
+            // Erfundener Bescheid, erfundene Steuernummer
+            db.Add(Zeitachse.Erfassen(new Gemeinnuetzigkeit
+            {
+                EinheitId = verein, Bescheid = Bescheidart.Freistellung, Finanzamt = "Steinfurt", Steuernummer = "311/0000/0000", BescheidVom = new(2025, 3, 14),
+                Veranlagungszeitraum = "2021 bis 2023", Zwecke = "des Sports",
+            }, new(2025, 4, 1), null, start));
+            db.Add(Zeitachse.Erfassen(new Vereinsanschrift { EinheitId = verein, Strasse = "Am Sportpark 26", Postleitzahl = "48268", Ort = "Greven" }, new(2025, 1, 1), null, start));
         }
 
         public void Vereinskonto(Guid verein, string inhaber, string iban, string glaeubigerId) =>

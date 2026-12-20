@@ -26,6 +26,9 @@ public class Buchungskategorie : BeendbarerArbeitsdatensatz
     public string Name { get; set; } = string.Empty;
 
     public Sphaere Sphaere { get; set; }
+
+    /// <summary>Einnahmen hier sind Spenden (Modul 21); nur im ideellen Bereich, denn für eine Gegenleistung gibt es keine Zuwendungsbestätigung.</summary>
+    public bool FuerSpenden { get; set; }
 }
 
 /// <summary>Barkasse (FA-308). Der Bestand wird aus Buchungen und Barzahlungen gerechnet; aufgelöst = beendet.</summary>

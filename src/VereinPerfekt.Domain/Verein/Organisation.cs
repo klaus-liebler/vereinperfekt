@@ -13,4 +13,9 @@ public class Organisation : Arbeitsdatensatz
 
     /// <summary>Sitz, zur Unterscheidung gleichnamiger Vereine; leer = unbekannt.</summary>
     public string? Ort { get; set; }
+
+    /// <summary>Anschrift für Briefe, z. B. an spendende Firmen; leer = unbekannt.</summary>
+    public string? Strasse { get; set; }
+
+    public string? Postleitzahl { get; set; }
 }

@@ -120,8 +120,8 @@ public class BuchhaltungTests(Testdatenbank t)
         (jahr.OffeneUmsaetze, jahr.ZahlungenOhneUmsatz, jahr.AusgabenOhneBeleg).ShouldBe((0, 0, 1));
 
         // Beendete Kategorie: alte Buchungen bleiben lesbar, neue gehen nicht
-        await buch.KategorieAnlegenAsync("Tombola", Sphaere.Wirtschaftlich, A);
-        (await GrundcodeAsync(() => buch.KategorieAnlegenAsync("Tombola", Sphaere.Wirtschaftlich, A))).ShouldBe("KATEGORIE_VORHANDEN");
+        await buch.KategorieAnlegenAsync("Tombola", Sphaere.Wirtschaftlich, false, A);
+        (await GrundcodeAsync(() => buch.KategorieAnlegenAsync("Tombola", Sphaere.Wirtschaftlich, false, A))).ShouldBe("KATEGORIE_VORHANDEN");
         var tombola = (await buch.KategorienAsync(false, A)).Single(k => k.Name == "Tombola").Id;
         await buch.KategorieBeendenAsync(tombola, A);
         (await GrundcodeAsync(() => buch.BarBuchenAsync(kasse, new(2035, 5, 4), 100, new(tombola), "Los", A))).ShouldBe("KATEGORIE_UNBEKANNT");

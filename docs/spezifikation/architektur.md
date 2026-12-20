@@ -146,6 +146,12 @@ nur an der `Buchungskategorie`. Berechnet werden Bestand, Nummer im Kassenbuch u
 Umbuchungen vom Tag der Bank abweichen kann, und der erwartete Bestand im `Kassensturz`, weil am selben Tag weitere Buchungen folgen können. Alles läuft unter
 der Sperre des Zahlungsverkehrs. `Dateiformat` (PDF, JPEG, PNG) gilt für Belege und Notfallpläne.
 
+**Spenden:** `SpendenDienst`. `Spende` verbindet eine Buchung mit Person oder `Organisation`; Tag und Betrag stehen nur an der Buchung. `Zuwendungsbestaetigung`
+hält Nummer und Datei, `Bestaetigungsposition` je Zeile eine Spende oder Zahlung; Empfänger und Summe folgen daraus. Dass nichts doppelt bestätigt ist, prüft der
+Dienst unter der Sperre des Zahlungsverkehrs. `Gemeinnuetzigkeit`, `Vereinsanschrift` und `Textvorlage` sind bitemporal je Verein.
+
+**PDF:** Port `IPdfErzeuger` mit `Schriftstueck`, Umsetzung mit PDFsharp/MigraDoc und eingebetteter Schrift Liberation Sans (`Infrastructure/Schriften`).
+
 **Online-Zahlung:** `IZahlungsanbieter` ist der Port (anlegen, Stand, erstatten, Auskunft), `OnlinezahlungsDienst` der einzige Nutzer. `Zahlartfreigabe` hält die
 Freischaltung, `Onlinezahlung` den begonnenen Vorgang; bezahlt ist er, sobald eine `Zahlung` darauf verweist. Aufrufe beim Anbieter laufen nie innerhalb
 einer Transaktion. `MockZahlungsanbieter` gibt es nur in der Entwicklung, seine Bezahlseite ist `/entwicklung/zahlung/{Referenz}`.

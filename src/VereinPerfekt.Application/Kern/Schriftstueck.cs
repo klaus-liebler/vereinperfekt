@@ -1,0 +1,25 @@
+namespace VereinPerfekt.Application.Kern;
+
+/// <param name="Text">Darf Zeilenumbrüche enthalten.</param>
+/// <param name="Fett">Hervorgehoben.</param>
+/// <param name="Klein">Kleingedrucktes.</param>
+public sealed record Absatz(string Text, bool Fett = false, bool Klein = false);
+
+/// <param name="Kopf">Überschriften; die letzte Spalte steht rechts (Beträge).</param>
+/// <param name="Zeilen">Je Zeile so viele Werte wie Überschriften.</param>
+public sealed record Anlage(string Titel, IReadOnlyList<string> Kopf, IReadOnlyList<IReadOnlyList<string>> Zeilen);
+
+/// <summary>Brief oder Bescheinigung auf dem Briefpapier des Vereins.</summary>
+/// <param name="Absender">Name, darunter die Anschrift.</param>
+/// <param name="Empfaenger">Zeilen des Anschriftfelds.</param>
+/// <param name="OrtDatum">Rechts über dem Titel.</param>
+/// <param name="Titel">Überschrift, auch Titel der Datei.</param>
+/// <param name="Absaetze">Text.</param>
+/// <param name="Anlage">Eigene Seite am Ende.</param>
+public sealed record Schriftstueck(IReadOnlyList<string> Absender, IReadOnlyList<string> Empfaenger, string OrtDatum, string Titel, IReadOnlyList<Absatz> Absaetze, Anlage? Anlage = null);
+
+/// <summary>Port für PDF-Dateien.</summary>
+public interface IPdfErzeuger
+{
+    byte[] Erzeugen(Schriftstueck schriftstueck);
+}

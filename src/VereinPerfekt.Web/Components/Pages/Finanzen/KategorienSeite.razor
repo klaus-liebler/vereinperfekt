@@ -24,7 +24,7 @@
         <ul class="fundliste">
             @foreach (var k in g)
             {
-                <li>@k.Name
+                <li>@k.Name@(k.FuerSpenden && k.Name != "Spenden" ? " (Spenden)" : "")
                     @if (darfFuehren)
                     {
                         <button type="button" class="leise" aria-label="@($"„{k.Name}“ nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.KategorieBeendenAsync(k.Id))">Nicht mehr anbieten</button>
@@ -36,7 +36,7 @@
     @if (darfFuehren)
     {
         <h2>Neue Kategorie</h2>
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KategorieAnlegenAsync(name, sphaere))" @onsubmit:preventDefault>
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KategorieAnlegenAsync(name, sphaere, fuerSpenden && sphaere == Sphaere.Ideell))" @onsubmit:preventDefault>
             <label>Name <input maxlength="100" required @bind="name" /></label>
             <label>
                 Bereich
@@ -47,6 +47,10 @@
                     }
                 </select>
             </label>
+            @if (sphaere == Sphaere.Ideell)
+            {
+                <label class="auswahl"><input type="checkbox" @bind="fuerSpenden" /> Einnahmen hier sind Spenden</label>
+            }
             <button type="submit">Anlegen</button>
         </form>
         <p class="fussnote">Welche Einnahme in welchen Bereich gehört, klären Sie im Zweifel mit der Steuerberatung. Der Bereich einer Kategorie lässt sich später nicht ändern.</p>
@@ -57,7 +61,7 @@
     private IReadOnlyList<Kategoriezeile>? liste;
     private FachlicherFehler? fehler;
     private NaechsteSchritte? schritte;
-    private bool darfFuehren;
+    private bool darfFuehren, fuerSpenden;
     private string name = string.Empty;
     private Sphaere sphaere;
 

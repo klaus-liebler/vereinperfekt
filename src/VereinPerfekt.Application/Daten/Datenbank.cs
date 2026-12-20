@@ -194,6 +194,12 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Buchung>().ToTable(t => t.HasCheckConstraint("Buchung_Werte",
             "\"BetragCent\" <> 0 AND (\"KontoumsatzId\" IS NOT NULL OR \"BarkasseId\" IS NOT NULL) AND (\"BuchungskategorieId\" IS NULL) = (\"KontoumsatzId\" IS NOT NULL AND \"BarkasseId\" IS NOT NULL) AND (\"EinheitId\" IS NULL OR \"BuchungskategorieId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Buchungskategorie>().HasIndex(k => new { k.Name, k.Sphaere }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Buchungskategorie>().ToTable(t => t.HasCheckConstraint("Buchungskategorie_Spenden", "NOT \"FuerSpenden\" OR \"Sphaere\" = 'Ideell'"));
+        builder.Entity<Domain.Finanzen.Spende>().HasIndex(s => s.BuchungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Spende>().ToTable(t => t.HasCheckConstraint("Spende_EinSpender", "(\"SpenderPersonId\" IS NULL) <> (\"OrganisationId\" IS NULL)"));
+        builder.Entity<Domain.Finanzen.Spendendank>().HasIndex(d => d.SpendeId).IsUnique();
+        builder.Entity<Domain.Finanzen.Zuwendungsbestaetigung>().HasIndex(z => z.Nummer).IsUnique();
+        builder.Entity<Domain.Finanzen.Bestaetigungsposition>().ToTable(t => t.HasCheckConstraint("Bestaetigungsposition_EinsVonBeiden", "(\"SpendeId\" IS NULL) <> (\"ZahlungId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Barkasse>().HasIndex(k => k.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Kassenzaehlung>().HasIndex(z => new { z.KassensturzId, z.StueckCent }).IsUnique();
         builder.Entity<Domain.Finanzen.Kassenzaehlung>().ToTable(t => t.HasCheckConstraint("Kassenzaehlung_Werte", "\"Anzahl\" > 0 AND \"StueckCent\" > 0"));
@@ -324,7 +330,7 @@ public static class Fremdschluessel
     {
         ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
         ["UebergeordneterRaum"] = "Raum",
-        ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
+        ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung",
     };

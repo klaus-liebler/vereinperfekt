@@ -1,0 +1,95 @@
+@page "/finanzen/spenden/angaben"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject SpendenDienst Dienst
+
+@* Bescheid des Finanzamts, Anschrift des Vereins, Text des Dankesbriefs (FA-2102, FA-2104). *@
+<PageTitle>Gemeinnützigkeit und Dankesbrief – VereinPerfekt</PageTitle>
+<p><a href="finanzen/spenden">Spenden</a></p>
+<h1>Gemeinnützigkeit und Dankesbrief</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (fuehren is not null)
+{
+    <form class="formular" @onsubmit="() => AusfuehrenAsync(AngabenAsync)" @onsubmit:preventDefault>
+        <h2>Angaben aus dem Bescheid</h2>
+        <label>
+            Bescheid
+            <select @bind="bescheid">
+                @foreach (var b in Enum.GetValues<Bescheidart>())
+                {
+                    <option value="@b">@Anzeige.Text(b)</option>
+                }
+            </select>
+        </label>
+        <label>Finanzamt <input maxlength="100" required @bind="finanzamt" /></label>
+        <label>Steuernummer <input maxlength="30" required @bind="steuernummer" /></label>
+        <label>Datum des Bescheids <input type="date" required @bind="vom" /></label>
+        @if (bescheid == Bescheidart.Freistellung)
+        {
+            <label>Letzter Veranlagungszeitraum, z. B. „2022 bis 2024“ <input maxlength="50" required @bind="zeitraum" /></label>
+        }
+        <label>Förderung … (z. B. „des Sports“ oder „der Kunst und Kultur“) <input maxlength="400" required @bind="zwecke" /></label>
+        <label class="auswahl"><input type="checkbox" @bind="beitraege" /> Mitgliedsbeiträge sind steuerlich abziehbar</label>
+        <p class="fussnote">Bei Sport, Heimatpflege und Kultur als Freizeitgestaltung sind Mitgliedsbeiträge nicht abziehbar. Fragen Sie im Zweifel die Steuerberatung.</p>
+        <h2>Anschrift des Vereins</h2>
+        <label>Straße und Hausnummer <input maxlength="100" required @bind="strasse" /></label>
+        <label>Postleitzahl <input maxlength="10" required @bind="plz" /></label>
+        <label>Ort <input maxlength="100" required @bind="ort" /></label>
+        <BegruendeterButton Typ="submit" Freigabe="fuehren">Speichern</BegruendeterButton>
+    </form>
+    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.DankvorlageAendernAsync(betreff, text))" @onsubmit:preventDefault>
+        <h2>Dankesbrief</h2>
+        <label>Betreff <input maxlength="200" required @bind="betreff" /></label>
+        <label>Text <textarea rows="12" maxlength="4000" required @bind="text"></textarea></label>
+        <p class="fussnote">Platzhalter: @string.Join(", ", SpendenDienst.Platzhalter.Select(p => "{" + p + "}"))</p>
+        <BegruendeterButton Typ="submit" Freigabe="fuehren">Brief speichern</BegruendeterButton>
+    </form>
+}
+
+@code {
+    private Freigabe? fuehren;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private Bescheidart bescheid;
+    private DateOnly vom;
+    private bool beitraege;
+    private string finanzamt = string.Empty, steuernummer = string.Empty, zwecke = string.Empty, strasse = string.Empty, plz = string.Empty, ort = string.Empty;
+    private string betreff = string.Empty, text = string.Empty;
+    private string? zeitraum;
+
+    protected override Task OnInitializedAsync()
+    {
+        vom = Dienst.Heute;
+        return AusfuehrenAsync(null);
+    }
+
+    private Task<NaechsteSchritte> AngabenAsync() => Dienst.AngabenAendernAsync(new(bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort));
+
+    private async Task LadenAsync()
+    {
+        if (await Dienst.AngabenAsync() is { } a)
+        {
+            (bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort) = a;
+        }
+
+        (betreff, text) = await Dienst.DankvorlageAsync();
+        fuehren = await Dienst.DarfFuehrenAsync();
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

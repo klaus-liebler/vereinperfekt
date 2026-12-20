@@ -4,6 +4,11 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="PDFsharp-MigraDoc" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Liberation Sans (SIL OFL 1.1) für PDFs, siehe Schriften/README.md -->
+    <EmbeddedResource Include="Schriften\*.ttf" LogicalName="VereinPerfekt.Schriften.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\VereinPerfekt.Application\VereinPerfekt.Application.csproj" />

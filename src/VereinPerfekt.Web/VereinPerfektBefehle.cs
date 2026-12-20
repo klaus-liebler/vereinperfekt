@@ -35,7 +35,9 @@ public static class VereinPerfektBefehle
             .Ansicht("Buchungen", "finanzen/buchungen", "buchhaltung beleg rechnung storno ausgabe einnahme", nummer: 38)
             .Ansicht("Einnahmen und Ausgaben", "finanzen/jahr", "eür überschuss jahr sphäre zweckbetrieb auswertung", nummer: 39)
             .Formular("Barkassen", "finanzen/kasse", "kassenbuch kassensturz bargeld zählen abendkasse", nummer: 45)
-            .Ansicht("Buchungskategorien", "finanzen/kategorien", "kontenplan sphäre kategorie", nummer: 46))
+            .Ansicht("Buchungskategorien", "finanzen/kategorien", "kontenplan sphäre kategorie", nummer: 46)
+            .Ansicht("Spenden", "finanzen/spenden", "spende zuwendungsbestätigung spendenquittung dankesbrief", nummer: 47)
+            .Formular("Gemeinnützigkeit und Dankesbrief", "finanzen/spenden/angaben", "freistellungsbescheid finanzamt steuernummer anschrift vorlage", nummer: 48))
         .Bereich("Konto", g => g
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))
