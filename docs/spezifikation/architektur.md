@@ -27,8 +27,8 @@ src/VereinPerfekt.Domain          Fachmodell ohne Abhängigkeiten: Gemeinsam (Vo
 src/VereinPerfekt.Application     Datenbank als Port (Modell per Konvention), Dienste mit Rechteprüfung (Mitglieder, Vereinsprofil,
                                   Postausgang), Port IZustellung
 src/VereinPerfekt.Infrastructure  PostgreSQL (Ausschlussbedingungen, DIN-5007-Collation, Schemaprüfwert), Demodaten SC26 Greven,
-                                  Hintergrunddienst Postausgang
-src/VereinPerfekt.Adapters.Mocks  Mocks ohne Versand (heute: Zustellung; später Push, Zahlung, Ergebnisquellen, Bank)
+                                  Hintergrunddienst Postausgang, Adapter Web Push
+src/VereinPerfekt.Adapters.Mocks  Mocks ohne Versand (heute: Zustellung; später Zahlung, Ergebnisquellen, Bank)
 src/VereinPerfekt.Web             Blazor-Seiten, Monitor, öffentliche Seiten, Web-Komponenten
 tests/VereinPerfekt.*.Tests       je Schicht
 extern/webkern                    gemeinsame Bausteine (Submodul)
@@ -64,6 +64,21 @@ Online-Meldung (FA-809) nutzt denselben `Geraetezugang` mit Art Gastverein. `Tur
 
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
+
+## Mitteilungen aufs Handy (Modul 4)
+
+`Pushabo` ist ein angemeldeter Browser einer Person. Der Postausgang bekommt je Gerät einen Eintrag, damit ein Fehlschlag nur dieses Gerät
+wiederholt. Meldet der Push-Dienst das Gerät als verschwunden (404/410), endet das Abo sofort; Endpunkt und Schlüssel werden dabei gelöscht.
+Jeder Adapter (`IZustellung`) nennt die Wege, für die er zuständig ist. `WebPush` verschlüsselt ohne Zusatzpaket (RFC 8291, 8292).
+
+| Einstellung | Bedeutung |
+| --- | --- |
+| `Push:Art` | `WebPush` schaltet den echten Versand ein; sonst nur Mock, und `/mitteilungen` bietet keine Anmeldung an |
+| `Push:Kontakt` | Pflicht bei `WebPush`: Kontakt des Betreibers für die Push-Dienste (`mailto:…` oder `https://…`) |
+
+Das Schlüsselpaar entsteht beim ersten Start als `vapid.json` im Schlüsselordner (`Speicher:Schluessel`). Es gehört in die Datensicherung:
+Geht es verloren, müssen alle ihre Geräte neu anmelden. Ziele sind nur die Push-Dienste der Browserhersteller (`Pushregeln`), weil der Server
+eine vom Gerät gelieferte Adresse aufruft. Im Browser braucht Web Push HTTPS (außer auf `localhost`).
 
 ## Veranstaltungsrahmen (Modul 14)
 

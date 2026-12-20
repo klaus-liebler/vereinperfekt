@@ -3,18 +3,28 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Kommunikation;
 
+/// <summary>Ergebnis eines Versuchs. Mit <paramref name="EmpfaengerWeg"/> gibt es keinen weiteren; ein Gerät wird dann abgemeldet.</summary>
+public sealed record Zustellergebnis(bool Erfolgreich, string? Bemerkung, bool EmpfaengerWeg = false);
+
 /// <summary>Port zur Zustellung (Mail, Push). Echte Adapter erst nach Prüfung; in Entwicklung und Demo der Mock (Demo-Schutz, Q-13).</summary>
 public interface IZustellung
 {
     string Name { get; }
 
-    Task<(bool Erfolgreich, string? Bemerkung)> ZustellenAsync(Postausgangseintrag eintrag, CancellationToken abbruch = default);
+    /// <summary>Wofür der Adapter zuständig ist; andere Nachrichten bekommt er nicht.</summary>
+    IReadOnlyList<Zustellweg> Wege { get; }
+
+    /// <param name="eintrag">Die Nachricht.</param>
+    /// <param name="geraet">Das Gerät bei <see cref="Zustellweg.Push"/>, sonst <c>null</c>.</param>
+    /// <param name="abbruch">Abbruch beim Herunterfahren.</param>
+    Task<Zustellergebnis> ZustellenAsync(Postausgangseintrag eintrag, Pushabo? geraet, CancellationToken abbruch = default);
 }
 
 /// <summary>Zeile der Postausgangsübersicht.</summary>
@@ -51,37 +61,74 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         });
     }
 
+    /// <summary>
+    /// Mitteilung auf alle angemeldeten Geräte der Personen (FA-402), ohne zu speichern. Sie erscheint auf dem gesperrten Bildschirm: keine Namen,
+    /// nichts Vertrauliches; Einzelheiten stehen hinter dem Link. Gesperrte Zugänge bekommen nichts.
+    /// </summary>
+    /// <returns>Die Personen mit mindestens einem Gerät; ist die Menge leer, braucht es auch keinen Vorgang.</returns>
+    public async Task<IReadOnlySet<Guid>> PushEinstellenAsync(Vorgang vorgang, IReadOnlyCollection<Guid> personen, string titel, string text, string link, string anlass,
+        CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(vorgang);
+        var gesperrt = db.Gueltig<Zugangssperre>(Vereinszeit.Heute(zeit)).Select(s => s.ZugangId);
+        var abos = await db.Q<Pushabo>().AsNoTracking().Where(a => personen.Contains(a.PersonId) && a.BeendetAm == null
+            && db.Q<Zugang>().Any(z => z.PersonId == a.PersonId && !gesperrt.Contains(z.Id))).ToListAsync(abbruch);
+        foreach (var a in abos)
+        {
+            Einstellen(new Postausgangseintrag
+            {
+                VorgangId = vorgang.Id, EmpfaengerPersonId = a.PersonId, Weg = Zustellweg.Push, PushaboId = a.Id, Adresse = a.Geraet, Betreff = titel, Text = text,
+                Link = link, Anlass = anlass,
+            });
+        }
+
+        return abos.Select(a => a.PersonId).ToHashSet();
+    }
+
     private Postausgangseintrag Einstellen(Postausgangseintrag e)
     {
         db.Add(e);
         return e;
     }
 
-    /// <summary>Ein Versanddurchlauf: alle wartenden Nachrichten über den Adapter; liefert die Zahl der Versuche.</summary>
+    /// <summary>Ein Versanddurchlauf: alle wartenden Nachrichten, für die der Adapter zuständig ist; liefert die Zahl der Versuche.</summary>
     public async Task<int> VersendenAsync(IZustellung zustellung, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(zustellung);
+        var wege = zustellung.Wege;
         var wartend = await db.Q<Postausgangseintrag>()
-            .Where(e => e.Unterdrueckt == null && !db.Q<Zustellversuch>().Any(v => v.PostausgangseintragId == e.Id && v.Erfolgreich)
+            .Where(e => e.Unterdrueckt == null && wege.Contains(e.Weg)
+                        && !db.Q<Zustellversuch>().Any(v => v.PostausgangseintragId == e.Id && (v.Erfolgreich || v.Endgueltig))
                         && db.Q<Zustellversuch>().Count(v => v.PostausgangseintragId == e.Id) < Zustellregel.HoechstVersuche)
             .OrderBy(e => e.Id).Take(100).ToListAsync(abbruch);
         foreach (var e in wartend)
         {
-            bool ok;
-            string? bemerkung;
+            var geraet = e.PushaboId is { } id ? await db.Q<Pushabo>().FirstAsync(a => a.Id == id, abbruch) : null;
+            Zustellergebnis ergebnis;
             try
             {
-                (ok, bemerkung) = await zustellung.ZustellenAsync(e, abbruch);
+                ergebnis = geraet is { BeendetAm: not null }
+                    ? new(false, "Gerät ist abgemeldet", EmpfaengerWeg: true)
+                    : await zustellung.ZustellenAsync(e, geraet, abbruch);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !abbruch.IsCancellationRequested)   // auch Zeitüberschreitung
             {
-                (ok, bemerkung) = (false, ex.GetType().Name);
+                ergebnis = new(false, ex.GetType().Name);
             }
 
-            db.Add(new Zustellversuch { PostausgangseintragId = e.Id, Zeitpunkt = zeit.GetUtcNow(), Erfolgreich = ok, Kanal = zustellung.Name, Bemerkung = bemerkung });
+            if (ergebnis.EmpfaengerWeg && geraet is { BeendetAm: null })
+            {
+                geraet.Beenden(zeit.GetUtcNow());
+            }
+
+            db.Add(new Zustellversuch
+            {
+                PostausgangseintragId = e.Id, Zeitpunkt = zeit.GetUtcNow(), Erfolgreich = ergebnis.Erfolgreich, Endgueltig = ergebnis.EmpfaengerWeg,
+                Kanal = zustellung.Name, Bemerkung = ergebnis.Bemerkung,
+            });
+            await db.SaveChangesAsync(abbruch);   // je Nachricht: ein Abbruch verschickt höchstens die laufende doppelt
         }
 
-        await db.SaveChangesAsync(abbruch);
         return wartend.Count;
     }
 

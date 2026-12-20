@@ -179,10 +179,12 @@ public class AntragDienstTests(Testdatenbank t)
 
         public string Name => "Test";
 
-        public Task<(bool Erfolgreich, string? Bemerkung)> ZustellenAsync(Postausgangseintrag eintrag, CancellationToken abbruch = default)
+        public IReadOnlyList<Zustellweg> Wege => [Zustellweg.Mail];
+
+        public Task<Zustellergebnis> ZustellenAsync(Postausgangseintrag eintrag, Pushabo? geraet, CancellationToken abbruch = default)
         {
             Adressen.Add(eintrag.Adresse);
-            return Task.FromResult<(bool, string?)>((true, null));
+            return Task.FromResult(new Zustellergebnis(true, null));
         }
     }
 

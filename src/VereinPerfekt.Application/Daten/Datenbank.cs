@@ -130,6 +130,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Turniere.Geraetezugangswiderruf>().HasIndex(w => w.GeraetezugangId).IsUnique();
         builder.Entity<Domain.Termine.Kalenderabo>().HasIndex(a => a.CodeHash).IsUnique();
         builder.Entity<Domain.Termine.Kalenderabo>().HasIndex(a => a.PersonId).IsUnique().HasFilter("\"WiderrufenAm\" IS NULL");   // ein gültiger Link je Person
+        builder.Entity<Domain.Kommunikation.Pushabo>().HasIndex(a => a.Endpunkt).IsUnique().HasFilter("\"BeendetAm\" IS NULL");   // ein Browser meldet einer Person
+        builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Geraet_bei_Push",
+            "(\"Weg\" = 'Push') = (\"PushaboId\" IS NOT NULL)"));
         // Nachricht an eine Person oder an die antragstellende Person eines Mitgliedsantrags, nie beides und nie keines
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_ein_Empfaenger",
             "(\"EmpfaengerPersonId\" IS NULL) <> (\"MitgliedsantragId\" IS NULL)"));
@@ -154,7 +157,7 @@ public static class Fremdschluessel
 {
     public static readonly IReadOnlySet<string> Polymorph = new HashSet<string> { "BezugId", "GegenstandId" };
 
-    public static readonly IReadOnlySet<string> LangeTexte = new HashSet<string> { "Text", "Grund", "Bemerkung", "Notizen" };
+    public static readonly IReadOnlySet<string> LangeTexte = new HashSet<string> { "Text", "Grund", "Bemerkung", "Notizen", "Endpunkt" };
 
     private static readonly Dictionary<string, string> Synonyme = new()
     {

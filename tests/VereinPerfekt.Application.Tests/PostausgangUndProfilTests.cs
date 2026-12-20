@@ -23,12 +23,14 @@ public class PostausgangUndProfilTests(Testdatenbank t)
     {
         public string Name => "Test";
 
+        public IReadOnlyList<Zustellweg> Wege => [Zustellweg.Mail];
+
         public List<string> Adressen { get; } = [];
 
-        public Task<(bool Erfolgreich, string? Bemerkung)> ZustellenAsync(Postausgangseintrag eintrag, CancellationToken abbruch = default)
+        public Task<Zustellergebnis> ZustellenAsync(Postausgangseintrag eintrag, Pushabo? geraet, CancellationToken abbruch = default)
         {
             Adressen.Add(eintrag.Adresse);
-            return Task.FromResult<(bool, string?)>((gelingt, gelingt ? null : "abgelehnt"));
+            return Task.FromResult(new Zustellergebnis(gelingt, gelingt ? null : "abgelehnt"));
         }
     }
 

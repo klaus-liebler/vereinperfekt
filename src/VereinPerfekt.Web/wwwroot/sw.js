@@ -22,3 +22,23 @@ self.addEventListener('fetch', (e) => {
         e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
     }
 });
+
+// Mitteilungen (FA-402): anzeigen und beim Antippen die passende Seite öffnen, aber nur innerhalb von VereinPerfekt.
+self.addEventListener('push', (e) => {
+    let daten = {};
+    try { daten = e.data ? e.data.json() : {}; } catch { /* leere Mitteilung: Vorgabe unten */ }
+    e.waitUntil(self.registration.showNotification(daten.titel || 'VereinPerfekt', {
+        body: daten.text || '', icon: 'marke/icon-192.png', lang: 'de', data: { link: daten.link || '' }
+    }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+    e.notification.close();
+    const start = self.registration.scope;
+    const ziel = new URL((e.notification.data && e.notification.data.link) || '', start).href;
+    const adresse = ziel.startsWith(start) ? ziel : start;
+    e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((fenster) => {
+        const offen = fenster.find((f) => f.url === adresse);
+        return offen ? offen.focus() : self.clients.openWindow(adresse);
+    }));
+});

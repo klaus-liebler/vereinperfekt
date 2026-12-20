@@ -41,3 +41,46 @@ if ('serviceWorker' in navigator) {
     });
     document.addEventListener('toggle', zeigen, true);   // Seite kann inzwischen ohne Neuladen gewechselt haben
 })();
+
+// Mitteilungen aufs Handy (FA-402): Erlaubnis erfragen, Gerät beim Push-Dienst des Browsers anmelden, Formular ausfüllen und abschicken.
+document.addEventListener('click', async function (e) {
+    const knopf = e.target instanceof Element ? e.target.closest('[data-push-anmelden]') : null;
+    if (!knopf) { return; }
+    const formular = knopf.closest('form');
+    const status = formular.querySelector('[data-push-status]');
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        status.textContent = 'Dieser Browser kann hier keine Mitteilungen empfangen. Auf iPhone und iPad bitte zuerst zum Home-Bildschirm hinzufügen.';
+        return;
+    }
+    knopf.disabled = true;
+    try {
+        if (await Notification.requestPermission() !== 'granted') {
+            status.textContent = 'Mitteilungen sind nicht erlaubt. Sie können das in den Einstellungen des Browsers für diese Seite ändern.';
+            return;
+        }
+        status.textContent = 'Gerät wird angemeldet …';
+        const sw = await Promise.race([navigator.serviceWorker.ready,
+            new Promise(function (_, ablehnen) { setTimeout(function () { ablehnen(new Error('Zeitüberschreitung')); }, 10000); })]);
+        const text = atob(knopf.dataset.pushAnmelden.replace(/-/g, '+').replace(/_/g, '/'));
+        const wunsch = { userVisibleOnly: true, applicationServerKey: Uint8Array.from(text, function (c) { return c.charCodeAt(0); }) };
+        let abo;
+        try {
+            abo = await sw.pushManager.subscribe(wunsch);
+        } catch (fehler) {
+            // Frühere Anmeldung mit einem anderen Schlüssel des Servers: abmelden und neu versuchen
+            const alt = await sw.pushManager.getSubscription();
+            if (!alt) { throw fehler; }
+            await alt.unsubscribe();
+            abo = await sw.pushManager.subscribe(wunsch);
+        }
+        const daten = abo.toJSON();
+        formular.elements.Endpunkt.value = daten.endpoint;
+        formular.elements.P256dh.value = daten.keys.p256dh;
+        formular.elements.Auth.value = daten.keys.auth;
+        formular.submit();
+    } catch (fehler) {
+        status.textContent = 'Das hat nicht geklappt (' + fehler.message + '). Bitte später noch einmal versuchen.';
+    } finally {
+        knopf.disabled = false;
+    }
+});

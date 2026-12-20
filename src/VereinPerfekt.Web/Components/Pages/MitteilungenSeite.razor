@@ -1,0 +1,97 @@
+@page "/mitteilungen"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Kommunikation
+@inject PushaboDienst Dienst
+
+<PageTitle>Mitteilungen aufs Handy – VereinPerfekt</PageTitle>
+
+@* Statisch gerendert (FA-401). Die Erlaubnis muss der Browser direkt beim Tippen erfragen (Safari), deshalb füllt app.js das Formular und schickt es ab. *@
+<h1>Mitteilungen aufs Handy</h1>
+<p class="einleitung">
+    Bei einer neuen Einladung oder einer Änderung an Ihrer Mitfahrt meldet sich dieses Gerät. Namen von Kindern stehen nie in der
+    Mitteilung, denn sie erscheint auch auf dem gesperrten Bildschirm. Einladungen kommen weiterhin auch per Mail.
+</p>
+
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (Dienst.OeffentlicherSchluessel is not { } schluessel)
+{
+    <p class="hinweis">Mitteilungen aufs Handy sind für diesen Verein noch nicht eingeschaltet.</p>
+}
+else
+{
+    <form method="post" @formname="anmelden" @onsubmit="AnmeldenAsync">
+        <AntiforgeryToken />
+        <input type="hidden" name="Endpunkt" />
+        <input type="hidden" name="P256dh" />
+        <input type="hidden" name="Auth" />
+        <button type="button" data-push-anmelden="@schluessel">Auf diesem Gerät einschalten</button>
+        <p role="status" data-push-status></p>
+    </form>
+    <p class="fussnote">
+        iPhone und iPad: zuerst in Safari über „Teilen“ und „Zum Home-Bildschirm“ installieren, dann von dort öffnen und hier einschalten.
+        Auf einem gemeinsam genutzten Gerät sehen alle die Mitteilungen.
+    </p>
+}
+
+@if (geraete.Count > 0)
+{
+    <section aria-labelledby="geraete">
+        <h2 id="geraete">Meine Geräte</h2>
+        <ul class="fundliste">
+            @foreach (var g in geraete)
+            {
+                <li>
+                    <div class="terminantwort">
+                        <span><strong>@g.Geraet</strong>, seit @Vereinszeit.Lokal(g.AngemeldetAm).ToString("dd.MM.yyyy")</span>
+                        <form method="post" @formname="@($"abmelden-{g.Id:N}")" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbmeldenAsync(g.Id))">
+                            <AntiforgeryToken />
+                            <button type="submit" class="leise" aria-label="@($"{g.Geraet} abmelden")">abmelden</button>
+                        </form>
+                    </div>
+                </li>
+            }
+        </ul>
+        <form method="post" @formname="testen" @onsubmit="() => AusfuehrenAsync(() => Dienst.TestenAsync())">
+            <AntiforgeryToken />
+            <button type="submit" class="leise">Testmitteilung schicken</button>
+        </form>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<Pushgeraet> geraete = [];
+    private NaechsteSchritte? schritte;
+    private string? fehler;
+
+    [CascadingParameter] private HttpContext? Kontext { get; set; }
+
+    [SupplyParameterFromForm] private string? Endpunkt { get; set; }
+
+    [SupplyParameterFromForm] private string? P256dh { get; set; }
+
+    [SupplyParameterFromForm] private string? Auth { get; set; }
+
+    protected override async Task OnInitializedAsync() => geraete = await Dienst.MeineAsync();
+
+    private Task AnmeldenAsync() =>
+        AusfuehrenAsync(() => Dienst.AnmeldenAsync(Endpunkt, P256dh, Auth, Kontext?.Request.Headers.UserAgent.ToString()));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+
+        geraete = await Dienst.MeineAsync();
+    }
+}

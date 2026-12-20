@@ -9,7 +9,8 @@ Jede Schnittstelle liegt hinter einem Port (`I…`) mit Mock-Adapter in `VereinP
 | EBICS / FinTS | beides | direkte Bankanbindung ⚑ | 3 | offen |
 | DATEV | aus | Buchungsexport | 3 | geplant |
 | PayPal Checkout + Webhooks | beides | Ticket- und Spendenzahlung | 15, 21 | geplant |
-| Mail (SMTP), Web Push (VAPID) | aus | Postausgang | 4 | geplant |
+| Mail (SMTP) | aus | Postausgang | 4 | geplant |
+| Web Push (VAPID) an die Push-Dienste von Google, Mozilla, Microsoft und Apple; Inhalt verschlüsselt, der Dienst sieht nur Gerät und Zeitpunkt ⚑ prüfen: Datenschutzhinweis und Drittland | aus | Postausgang | 4 | umgesetzt 20.12.2026, aus bis `Push:Art=WebPush` |
 | ICS/webcal | aus | Kalender-Abo | 4 | geplant |
 | Ergebnisquellen (nuLiga/click-TT, fussball.de, DeWIS, Challonge, Tournify, HTML) | ein | Fremdergebnisse ⚑ Nutzungsbedingungen | 11 | geplant |
 | Verbandsmeldungen (LSB, Fachverbände, Musikverband) | aus | Bestandserhebung ⚑ Format | 17 | geplant |

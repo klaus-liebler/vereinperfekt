@@ -36,11 +36,18 @@ public class Postausgangseintrag
 
     public Zustellweg Weg { get; set; }
 
+    /// <summary>Gerät bei <see cref="Zustellweg.Push"/> (ein Eintrag je Gerät, damit ein Fehlschlag nicht an alle wiederholt); sonst leer.</summary>
+    public Guid? PushaboId { get; set; }
+
+    /// <summary>Mailadresse bzw. Bezeichnung des Geräts.</summary>
     public string Adresse { get; set; } = string.Empty;
 
     public string Betreff { get; set; } = string.Empty;
 
     public string Text { get; set; } = string.Empty;
+
+    /// <summary>Seite, die eine Mitteilung beim Antippen öffnet (Pfad ohne führenden Schrägstrich).</summary>
+    public string? Link { get; set; }
 
     /// <summary>Fachlicher Anlass, z. B. „Begrüßung“ (für Auswertung und Wiederholungsschutz).</summary>
     public string Anlass { get; set; } = string.Empty;
@@ -61,6 +68,9 @@ public class Zustellversuch
 
     public bool Erfolgreich { get; set; }
 
+    /// <summary>Den Empfänger gibt es nicht mehr (z. B. Gerät abgemeldet): kein weiterer Versuch.</summary>
+    public bool Endgueltig { get; set; }
+
     /// <summary>Adapter, der zugestellt hat (z. B. „Mock“, „SMTP“).</summary>
     public string Kanal { get; set; } = string.Empty;
 
@@ -79,12 +89,12 @@ public static class Zustellregel
 {
     public const int HoechstVersuche = 5;
 
-    /// <summary>Stand aus den Versuchen: zugestellt, sobald einer gelang; fehlgeschlagen nach <see cref="HoechstVersuche"/> Fehlschlägen.</summary>
+    /// <summary>Stand aus den Versuchen: zugestellt, sobald einer gelang; fehlgeschlagen nach <see cref="HoechstVersuche"/> Fehlschlägen oder einem endgültigen.</summary>
     public static Zustellstand Stand(IReadOnlyCollection<Zustellversuch> versuche)
     {
         ArgumentNullException.ThrowIfNull(versuche);
         return versuche.Any(v => v.Erfolgreich) ? Zustellstand.Zugestellt
-            : versuche.Count >= HoechstVersuche ? Zustellstand.Fehlgeschlagen
+            : versuche.Count >= HoechstVersuche || versuche.Any(v => v.Endgueltig) ? Zustellstand.Fehlgeschlagen
             : Zustellstand.Wartet;
     }
 }

@@ -27,6 +27,7 @@ public static class Registrierung
         dienste.AddScoped<MitgliederDienst>();
         dienste.AddScoped<VereinsprofilDienst>();
         dienste.AddScoped<Postausgang>();
+        dienste.AddScoped<PushaboDienst>();
         dienste.AddScoped<TurnierDienst>();
         dienste.AddScoped<MonitorDienst>();
         dienste.AddScoped<MeldeDienst>();

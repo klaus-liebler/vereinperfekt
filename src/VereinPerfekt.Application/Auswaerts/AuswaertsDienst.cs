@@ -268,7 +268,9 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             .GroupBy(k => k.PersonId).ToDictionary(g => g.Key, g => g.OrderBy(k => k.Verwendung != Kontaktverwendung.Zustellung).ThenBy(k => k.Reihenfolge).First().Wert);
         var vorgang = Vorgang.Neu("Einladung Auswärtsturnier weitergeleitet", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
         db.Add(vorgang);
-        var erreicht = new HashSet<Guid>();
+        var mitGeraet = await postausgang.PushEinstellenAsync(vorgang, empfaenger.Keys, "Neue Einladung", $"{a.Name} am {a.Datum:dd.MM.}: bitte zu- oder absagen.",
+            $"auswaerts/{a.Id}", "Auswärtsturnier", abbruch);
+        var erreicht = empfaenger.Where(e => mitGeraet.Contains(e.Key)).SelectMany(e => e.Value).ToHashSet();
         var gesendet = 0;
         foreach (var (person, kinder) in empfaenger)
         {
@@ -292,8 +294,8 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         a.WeitergeleitetAm = zeit.GetUtcNow();
         await db.SaveChangesAsync(abbruch);
         var ohne = mannschaft.Where(k => !erreicht.Contains(k)).Select(k => namen.GetValueOrDefault(k, "?")).Order(StringComparer.CurrentCulture).ToList();
-        return NaechsteSchritte.Mit($"{gesendet} Nachricht(en) im Postausgang." +
-            (ohne.Count > 0 ? $" Nicht erreichbar (keine Eltern mit Mailadresse hinterlegt): {string.Join(", ", ohne)}. Deren Antwort bitte selbst eintragen." : ""),
+        return NaechsteSchritte.Mit($"{gesendet} Mail(s) im Postausgang{(mitGeraet.Count > 0 ? $", dazu Mitteilungen aufs Handy für {mitGeraet.Count} Person(en)" : "")}." +
+            (ohne.Count > 0 ? $" Nicht erreichbar (keine Eltern mit Mailadresse oder angemeldetem Handy): {string.Join(", ", ohne)}. Deren Antwort bitte selbst eintragen." : ""),
             new Folgeschritt("Postausgang ansehen", "postausgang"));
     }
 
@@ -456,6 +458,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             .ToListAsync(abbruch);
         Mitfahrboerse.Passt(a, g, belegt).Sicherstellen();
         db.Add(new Mitfahrt { FahrangebotId = angebotId, MitfahrgesuchId = gesuchId, BestaetigtAm = zeit.GetUtcNow(), HandelndePersonId = ich });
+        await MitfahrtMeldenAsync(g.AuswaertsturnierId, [g.HandelndePersonId], "Mitfahrt bestätigt", "Es gibt einen Platz für Ihr Gesuch.", abbruch);
         await db.SaveChangesAsync(abbruch);
         var namen = await NamenAsync([g.KindId, a.FahrendePersonId], abbruch);
         return NaechsteSchritte.Mit($"{namen.GetValueOrDefault(g.KindId, "?")} fährt bei {namen.GetValueOrDefault(a.FahrendePersonId, "?")} mit.");
@@ -473,7 +476,11 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                 throw new FachlicherFehler("FREMD", "Nur eigene Angebote zurückziehen.");
             }
 
-            db.RemoveRange(await db.Q<Mitfahrt>().Where(m => m.FahrangebotId == aid).ToListAsync(abbruch));
+            var fahrten = await db.Q<Mitfahrt>().Where(m => m.FahrangebotId == aid).ToListAsync(abbruch);
+            var gesuche = fahrten.Select(m => m.MitfahrgesuchId).ToList();
+            await MitfahrtMeldenAsync(a.AuswaertsturnierId, await db.Q<Mitfahrgesuch>().Where(x => gesuche.Contains(x.Id)).Select(x => x.HandelndePersonId).ToListAsync(abbruch),
+                "Mitfahrt fällt aus", AndereMitfahrt, abbruch);
+            db.RemoveRange(fahrten);
             db.Remove(a);
             await db.SaveChangesAsync(abbruch);
             return NaechsteSchritte.Mit("Angebot zurückgezogen; zugeordnete Kinder suchen wieder.");
@@ -492,6 +499,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         {
             // Fahrer oder Leitung löst nur die Zuordnung, das Gesuch bleibt
             db.Remove(fahrt);
+            await MitfahrtMeldenAsync(g.AuswaertsturnierId, [g.HandelndePersonId], "Mitfahrt fällt aus", AndereMitfahrt, abbruch);
             await db.SaveChangesAsync(abbruch);
             return NaechsteSchritte.Mit("Mitfahrt gelöst; das Kind sucht wieder.");
         }
@@ -507,6 +515,20 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     }
 
     // ---------- Hilfen ----------
+
+    private const string AndereMitfahrt = "Bitte eine andere Mitfahrgelegenheit suchen.";
+
+    /// <summary>Mitteilung aufs Handy der Suchenden (ohne Speichern); wer selbst handelt, weiß es schon.</summary>
+    private async Task MitfahrtMeldenAsync(Guid id, IEnumerable<Guid?> personen, string titel, string text, CancellationToken abbruch)
+    {
+        var an = personen.OfType<Guid>().Where(p => p != ausfuehrung.PersonId).Distinct().ToList();
+        var a = await LadenAsync(id, abbruch);
+        var vorgang = Vorgang.Neu(titel, zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
+        if ((await postausgang.PushEinstellenAsync(vorgang, an, titel, $"{a.Name} am {a.Datum:dd.MM.}: {text}", $"auswaerts/{id}#mitfahren", "Mitfahrt", abbruch)).Count > 0)
+        {
+            db.Add(vorgang);
+        }
+    }
 
     internal Freigabe RueckmeldungOffen(Auswaertsturnier a) =>
         a.RueckmeldungBis is { } bis && zeit.GetUtcNow() > bis

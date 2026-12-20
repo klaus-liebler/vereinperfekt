@@ -2,9 +2,11 @@ using Microsoft.AspNetCore.DataProtection;
 using Radzen;
 
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Infrastructure;
 using VereinPerfekt.Infrastructure.Persistenz;
 using VereinPerfekt.Infrastructure.Startdaten;
+using VereinPerfekt.Infrastructure.Zustellung;
 using VereinPerfekt.Web;
 using VereinPerfekt.Web.Sicherheit;
 using VereinPerfekt.Web.Components;
@@ -23,12 +25,15 @@ builder.Services.AddBefehle(VereinPerfektBefehle.Registrieren);
 builder.Services.AddVereinPerfekt(builder.Configuration);
 builder.Services.AddScoped<IAusfuehrung, AnmeldeAusfuehrung>();
 // Postausgang: Versand im Hintergrund; bis ein echter Adapter geprüft ist, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
-builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellung, VereinPerfekt.Adapters.Mocks.MockZustellung>();
+// Mitteilungen aufs Handy gehen erst mit Push:Art=WebPush wirklich hinaus.
+var schluesselOrdner = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Speicher:Schluessel"] ?? "data/schluessel");
+Zustellweg[] nurScheinbar = builder.Services.AddWebPush(builder.Configuration, schluesselOrdner) ? [Zustellweg.Mail] : [Zustellweg.Mail, Zustellweg.Push];
+builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellung>(s =>
+    new VereinPerfekt.Adapters.Mocks.MockZustellung(s.GetRequiredService<ILogger<VereinPerfekt.Adapters.Mocks.MockZustellung>>(), nurScheinbar));
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.PostausgangVersand>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.TaeglichesAufraeumen>();
 
 // Anmeldung: Baustein aus webkern (Passwort + TOTP, Passkey; SAML/OIDC je Instanz). Klick-Anmeldung nur in der Entwicklung.
-var schluesselOrdner = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Speicher:Schluessel"] ?? "data/schluessel");
 builder.Services.AddAnmeldeOberflaeche<VereinPerfekt.Web.Components.Layout.LeeresLayout, VereinPerfekt.Web.Components.Zugang.AnmeldeKopf>();
 builder.Services.AddAnmeldung<PostgresDatenbank, VereinPerfektBruecke>(builder.Configuration, schluesselOrdner, "vereinperfekt",
     builder.Configuration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/");
@@ -42,6 +47,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OeffentlichePfade.Add("/fundbuero/verlust");
     o.OeffentlichePfade.Add(Kalenderdateien.Pfad);
     o.OhneCache.Add("/kalender");
+    o.OhneCache.Add("/mitteilungen");
     o.OhneCache.Add("/mitglieder");
     o.OhneCache.Add("/personen");
     o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;

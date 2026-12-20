@@ -6,7 +6,7 @@ using VereinPerfekt.Application.Kommunikation;
 
 namespace VereinPerfekt.Infrastructure.Hintergrund;
 
-/// <summary>Versendet den Postausgang im Takt (<c>Postausgang:TaktSekunden</c>, Vorgabe 30) über den eingetragenen Adapter.</summary>
+/// <summary>Versendet den Postausgang im Takt (<c>Postausgang:TaktSekunden</c>, Vorgabe 30) über die eingetragenen Adapter.</summary>
 public sealed partial class PostausgangVersand(IServiceScopeFactory bereiche, IConfiguration k, ILogger<PostausgangVersand> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -17,8 +17,12 @@ public sealed partial class PostausgangVersand(IServiceScopeFactory bereiche, IC
             try
             {
                 await using var bereich = bereiche.CreateAsyncScope();
-                var anzahl = await bereich.ServiceProvider.GetRequiredService<Postausgang>()
-                    .VersendenAsync(bereich.ServiceProvider.GetRequiredService<IZustellung>(), stoppingToken);
+                var anzahl = 0;
+                foreach (var adapter in bereich.ServiceProvider.GetServices<IZustellung>())
+                {
+                    anzahl += await bereich.ServiceProvider.GetRequiredService<Postausgang>().VersendenAsync(adapter, stoppingToken);
+                }
+
                 if (anzahl > 0)
                 {
                     Versandt(log, anzahl);
