@@ -25,6 +25,8 @@
                 <dt>Stimmrecht ab</dt><dd>@profil.StimmrechtAb Jahren</dd>
                 <dt>Selbstbedienung in der App ab</dt><dd>@profil.SelbstbedienungAb Jahren</dd>
                 <dt>Eigene Mail ab</dt><dd>@profil.EigeneMailAb Jahren</dd>
+                <dt>Kaderdaten löschen</dt><dd>@profil.Fristen.Kaderdaten Tage nach dem Turnier</dd>
+                <dt>Fundsachen aufbewahren</dt><dd>@profil.Fristen.Fundsachen Tage, Wertsachen und Hilfsmittel @profil.Fristen.Wertsachen Tage</dd>
             </dl>
         </section>
 
@@ -45,6 +47,14 @@
                 <label>Selbstbedienung ab (Jahre) <input type="number" min="0" max="99" @bind="selbstbedienungAb" /></label>
                 <label>Eigene Mail ab (Jahre) <input type="number" min="0" max="99" @bind="eigeneMailAb" /></label>
                 <label class="auswahl"><input type="checkbox" @bind="turniere" /> Turniere anbieten</label>
+                <fieldset>
+                    <legend>Aufbewahrungsfristen in Tagen (⚑ rechtlich noch nicht geprüft)</legend>
+                    <label>Kaderdaten von Gastvereinen, nach dem Turnier <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristKader" /></label>
+                    <label>Fundsachen <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristFund" /></label>
+                    <label>Wertsachen und Hilfsmittel <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristWert" /></label>
+                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen und @Aufbewahrungsfristen.Vorgabe.Wertsachen Tage.
+                        Eine kürzere Frist löscht ältere Kaderdaten beim nächsten täglichen Lauf endgültig.</p>
+                </fieldset>
                 <label>gilt ab <input type="date" @bind="ab" /></label>
                 @if (fehler is not null)
                 {
@@ -61,6 +71,7 @@
     private Freigabe? freigabe;
     private Vereinsart art;
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb;
+    private int fristKader, fristFund, fristWert;
     private bool turniere;
     private DateOnly ab;
     private string? fehler;
@@ -81,6 +92,7 @@
         selbstbedienungAb = profil.SelbstbedienungAb;
         eigeneMailAb = profil.EigeneMailAb;
         turniere = profil.Turniere;
+        (fristKader, fristFund, fristWert) = profil.Fristen;
     }
 
     private async Task SpeichernAsync()
@@ -88,7 +100,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab);
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert));
             await LadenAsync();
         }
         catch (FachlicherFehler f)

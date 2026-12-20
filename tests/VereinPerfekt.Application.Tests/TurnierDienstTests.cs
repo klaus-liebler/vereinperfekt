@@ -306,8 +306,8 @@ public class TurnierDienstTests(Testdatenbank t)
             return (turnier.Id, m.Id);
         }
 
-        var alt = await MitKaderAsync("Löschfrist alt", Testdatenbank.Turniertag.AddDays(-Kaderloeschung.Frist - 1));
-        var jung = await MitKaderAsync("Löschfrist jung", Testdatenbank.Turniertag.AddDays(-Kaderloeschung.Frist));
+        var alt = await MitKaderAsync("Löschfrist alt", Testdatenbank.Turniertag.AddDays(-91));
+        var jung = await MitKaderAsync("Löschfrist jung", Testdatenbank.Turniertag.AddDays(-90));
 
         (await t.Meldungen(db, null).KaderdatenLoeschenAsync(A)).ShouldBe(1);
         (await db.Q<Kadermitglied>().CountAsync(k => k.TurniermannschaftId == alt.Mannschaft, A)).ShouldBe(0);

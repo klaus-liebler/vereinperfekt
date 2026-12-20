@@ -22,7 +22,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2001 | Fundsache mit Foto (verkleinert im Browser), Kategorie (Kleidung, Trinkflasche, Schuhe, Ausrüstung, Brille, Hilfsmittel, Schmuck, Elektronik, Geld, Schlüssel, Sonstiges), Fundort, Fundzeit, Bezug zu Termin/Turnier/Veranstaltung | Muss | 1 |
 | FA-2002 | Sichtbarkeit: Fotos nur für Mitglieder bzw. Turnierteilnehmende, Wertsachen (Schmuck, Handy, Geld, Schlüssel) und Hilfsmittel ohne Foto und Beschreibung (Mitglieder sehen nur die Kategorie) und nur mit Beschreibung durch den Anfragenden herausgegeben | Muss | 1 |
 | FA-2003 | Öffentliche Verlustmeldung für Gäste ohne Konto mit Datensparsamkeit (Name, Kontakt) und Löschung nach Frist | Muss | 1 |
-| FA-2004 | Fristen und Verbleib als Regel des Vereins; Wertgrenze für Abgabe an das städtische Fundbüro ⚑ | Soll | 2 |
+| FA-2004 | Fristen und Verbleib als Regel des Vereins; Wertgrenze für Abgabe an das städtische Fundbüro ⚑. Stand 20.12.2026: Fristen im Vereinsprofil änderbar, Vorgabe 90 Tage, Wertsachen und Hilfsmittel 14 Tage (Klaus, 20.12.2026; ⚑ prüfen, rechtlich ungeprüft, § 965 ff. BGB); Verbleib und Wertgrenze je Verein noch offen | Soll | 2 |
 | FA-2005 | Gefundene Vereinsgegenstände (Ball mit Inventar-QR) werden direkt dem Inventar zugeordnet (Modul 16) | Kann | 2 |
 | FA-2006 | Hilfsmittel (Hörgerät, Orthese, Insulinpumpe) und Brillen sind dringend: Verlustmeldungen dazu stehen beim Fundbüro oben und sind markiert (Inklusion, Modul 6) | Muss | 1 |
 | FA-2008 | Fundsachen-Folie auf dem Turnier-Monitor (UC-2005): nur unkritische Sachen dieses Turniers mit Kategorie und Beschreibung, ohne Fundort und Aufbewahrungsort; bei Wertsachen und Hilfsmitteln nur der Hinweis, dass etwas abgegeben wurde. Die Turnierleitung nimmt die Folie bewusst in den Folienplan auf | Soll | 2 |
@@ -33,9 +33,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - `FundbueroDienst`: Fundbüro sind alle mit einer Funktion im Verein; Mitglieder sehen Fundsachen (Wertsachen nur als Kategorie) und ihre eigenen Verlustmeldungen.
 - Seiten `/fundbuero` (Befehl 80) und `/fundbuero/verlust` (Befehl 81, öffentlich, `?turnier=` vom Link auf der Live-Ansicht).
 - Übergabe mit „an wen“, bei Wertsachen Pflicht-Nachweis; eine Übergabe je Fundsache, sie erledigt die zugehörige Verlustmeldung.
-- Automatik `TaeglichesAufraeumen` löscht täglich Name und Kontakt von Gästen nach 90 Tagen ⚑ (Vereinsregel folgt mit FA-2004).
+- Automatik `TaeglichesAufraeumen` löscht täglich Name und Kontakt von Gästen nach 90 Tagen ⚑ (fest, noch nicht im Vereinsprofil).
 - Seit 20.12.2026 (I2 Teil 12): Fundsachen-Folie (FA-2008, `Folienart.Fundsachen`, aktualisiert sich bei Erfassung und Ausgabe) und Abgabe
-  nach Frist (UC-2006): Liste „Abzugeben“ unter `/fundbuero`, Verbleib gespendet, entsorgt oder städtisches Fundbüro. Vorgaben 90 Tage,
-  Wertsachen und Hilfsmittel 14 Tage und nur an das städtische Fundbüro ⚑ (§ 965 ff. BGB und Frist mit dem Verein klären). Eine passende offene
+  nach Frist (UC-2006): Liste „Abzugeben“ unter `/fundbuero`, Verbleib gespendet, entsorgt oder städtisches Fundbüro. Frist aus dem Vereinsprofil (FA-2004), Vorgabe 90 Tage,
+  Wertsachen und Hilfsmittel 14 Tage und nur an das städtische Fundbüro ⚑ (§ 965 ff. BGB prüfen). Eine passende offene
   Verlustmeldung sperrt die Abgabe.
-- Noch offen: Fotos (Bildablage, dann auch auf der Folie), UC-2002, Fristen und Wertgrenze je Verein einstellbar (FA-2004), FA-2005.
+- Noch offen: Fotos (Bildablage, dann auch auf der Folie), UC-2002, Verbleib und Wertgrenze je Verein (FA-2004), FA-2005.

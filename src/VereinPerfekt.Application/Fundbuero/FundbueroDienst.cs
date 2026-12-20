@@ -26,7 +26,7 @@ public sealed record VerlustAnsicht(Guid Id, Fundkategorie Kategorie, string Bes
 }
 
 public sealed record Fundbueroansicht(Freigabe Verwalten, IReadOnlyList<FundsacheAnsicht> Offen, IReadOnlyList<FundsacheAnsicht> Ausgegeben,
-    IReadOnlyList<VerlustAnsicht> Verluste);
+    IReadOnlyList<VerlustAnsicht> Verluste, Aufbewahrungsfristen Fristen);
 
 public sealed record FundEntwurf(Fundkategorie Kategorie, string Beschreibung, string Fundort, DateTimeOffset GefundenAm, Guid? TurnierId, string Aufbewahrungsort);
 
@@ -74,6 +74,7 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var verwalten = await DarfVerwaltenAsync(abbruch);
         var darf = verwalten.Erlaubt;
         var jetzt = zeit.GetUtcNow();
+        var fristen = await FristenAsync(abbruch);
         var sachen = await db.Q<Fundsache>().AsNoTracking().ToListAsync(abbruch);
         var ausgaben = await db.Q<Fundsachenausgabe>().AsNoTracking().ToDictionaryAsync(a => a.FundsacheId, abbruch);
         var turniere = await db.Q<Turnier>().AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, abbruch);
@@ -90,7 +91,7 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var verdeckt = wert && !darf;
             ausgaben.TryGetValue(s.Id, out var a);
             var passend = darf && a is null ? alleOffenenVerluste.Count(v => Fundabgleich.Treffer(v, [s]).Count > 0) : 0;
-            var abgabeAb = Fundregeln.AbgabeAb(s.Kategorie, s.GefundenAm);
+            var abgabeAb = Fundregeln.AbgabeAb(s.Kategorie, s.GefundenAm, fristen);
             return new FundsacheAnsicht(s.Id, s.Kategorie, wert, verdeckt ? null : s.Beschreibung, s.Fundort, s.GefundenAm,
                 s.TurnierId is { } t ? turniere.GetValueOrDefault(t) : null, verdeckt ? null : s.Aufbewahrungsort, a?.Zeitpunkt, darf ? a?.AnWen : null, passend,
                 a?.Verbleib, abgabeAb, a is null && abgabeAb <= jetzt);
@@ -110,8 +111,11 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             offeneSachen.OrderByDescending(s => s.GefundenAm).Select(Ansicht).ToList(),
             sachen.Where(s => ausgaben.TryGetValue(s.Id, out var a) && a.Zeitpunkt > jetzt.AddDays(-30))
                 .OrderByDescending(s => ausgaben[s.Id].Zeitpunkt).Select(Ansicht).ToList(),
-            verluste);
+            verluste, fristen);
     }
+
+    private async Task<Aufbewahrungsfristen> FristenAsync(CancellationToken abbruch) =>
+        (await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen;
 
     /// <summary>Turniere der letzten 30 und nächsten 7 Tage für die Auswahl beim Erfassen und Melden.</summary>
     public async Task<IReadOnlyList<TurnierWahl>> TurniereAsync(CancellationToken abbruch = default)
@@ -225,7 +229,7 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         var jetzt = zeit.GetUtcNow();
-        var ab = Fundregeln.AbgabeAb(sache.Kategorie, sache.GefundenAm);
+        var ab = Fundregeln.AbgabeAb(sache.Kategorie, sache.GefundenAm, await FristenAsync(abbruch));
         if (jetzt < ab)
         {
             throw new FachlicherFehler("FRIST", $"Der Verein bewahrt diese Sache noch bis {Vereinszeit.Lokal(ab):dd.MM.yyyy} auf.");

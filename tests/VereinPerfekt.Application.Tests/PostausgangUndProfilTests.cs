@@ -84,8 +84,43 @@ public class PostausgangUndProfilTests(Testdatenbank t)
         var ute = await db.Gueltig<Personenname>(Heute).Where(n => n.Nachname == "Hoffmann").Select(n => n.PersonId).SingleAsync(A);
         (await new VereinsprofilDienst(db, new FesteAusfuehrung(Demodaten.Vorfuehrperson), Zeit).DarfAendernAsync(A)).Grundcode.ShouldBe("NICHT_VORSTAND");
         var dienst = new VereinsprofilDienst(db, new FesteAusfuehrung(ute), Zeit);
-        await dienst.AendernAsync(Vereinsart.Sport, 14, null, null, null, new(2027, 7, 1), A);
+        await dienst.AendernAsync(Vereinsart.Sport, 14, null, null, null, new(2027, 7, 1), abbruch: A);
         (await dienst.ProfilAsync(Heute, A)).StimmrechtAb.ShouldBe(16);
         (await dienst.ProfilAsync(new(2027, 7, 1), A)).StimmrechtAb.ShouldBe(14);
+    }
+
+    [Fact]
+    public async Task Aufbewahrungsfristen_aus_dem_Vereinsprofil_gelten_fuer_Kader_und_Fundbuero()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var tag = Testdatenbank.Turniertag;
+        var zeit = new FesteZeit(new DateTimeOffset(tag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
+        var ute = await db.Gueltig<Personenname>(tag).Where(n => n.Nachname == "Hoffmann").Select(n => n.PersonId).SingleAsync(A);
+        var profil = new VereinsprofilDienst(db, new FesteAusfuehrung(ute), zeit);
+        (await profil.ProfilAsync(tag, A)).Fristen.ShouldBe(new Aufbewahrungsfristen(90, 90, 14));
+        (await Should.ThrowAsync<FachlicherFehler>(() => profil.AendernAsync(Vereinsart.Sport, 16, null, null, null, tag, new(0, 90, 14), A)))
+            .Grundcode.ShouldBe("FRIST_UNGUELTIG");
+
+        await using var zuruecknehmen = await db.Database.BeginTransactionAsync(A);   // andere Tests rechnen mit der Vorgabe
+        await profil.AendernAsync(Vereinsart.Sport, 16, null, null, null, tag, new(10, 5, 14), A);
+        var gespeichert = await db.Gueltig<Vereinseinstellung>(tag).SingleAsync(A);
+        (gespeichert.FristKaderdaten, gespeichert.FristFundsachen, gespeichert.FristWertsachen).ShouldBe((10, 5, null));   // gleich der Vorgabe: folgt ihr
+
+        var turnier = new Domain.Turniere.Turnier { EinheitId = gespeichert.EinheitId, Name = "Fristtest", Ort = "Halle", Datum = tag.AddDays(-11), Beginn = new(10, 0) };
+        var mannschaft = new Domain.Turniere.Turniermannschaft { TurnierId = turnier.Id, Name = "Fristtest E1", Verein = "FC Wiesenau", Setzplatz = 1 };
+        var kader = new Domain.Turniere.Kadermitglied { TurniermannschaftId = mannschaft.Id, Name = "Ada" };
+        db.AddRange(turnier, mannschaft, kader);
+        await db.SaveChangesAsync(A);
+        await t.Meldungen(db, null).KaderdatenLoeschenAsync(A);
+        (await db.Q<Domain.Turniere.Kadermitglied>().AnyAsync(k => k.Id == kader.Id, A)).ShouldBeFalse();
+
+        var fundbuero = new Application.Fundbuero.FundbueroDienst(db, new FesteAusfuehrung(ute), zeit, new Application.Turniere.Turnierereignisse());
+        var vorSechsTagen = zeit.GetUtcNow().AddDays(-6);
+        var schal = (await fundbuero.ErfassenAsync(new(Domain.Fundbuero.Fundkategorie.Kleidung, "Schal Fristtest", "Halle", vorSechsTagen, null, "Kiste"), A)).Wert;
+        var kette = (await fundbuero.ErfassenAsync(new(Domain.Fundbuero.Fundkategorie.Schmuck, "Kette Fristtest", "Halle", vorSechsTagen, null, "Tresor"), A)).Wert;
+        var offen = (await fundbuero.AnsichtAsync(A)).Offen;
+        (offen.Single(f => f.Id == schal).AbgabeFaellig, offen.Single(f => f.Id == kette).AbgabeFaellig).ShouldBe((true, false));
+        await fundbuero.AbgebenAsync(schal, Domain.Fundbuero.Fundverbleib.Gespendet, A);
     }
 }

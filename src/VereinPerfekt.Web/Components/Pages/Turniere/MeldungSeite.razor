@@ -34,7 +34,7 @@ else if (portal is { } p)
         <dt>Pass-/Lizenznummer</dt><dd>@(p.Regeln.PassnummerPflicht ? "erforderlich" : "nicht erforderlich")</dd>
         <dt>Rückennummer, Position</dt><dd>@Pflichtangaben(p.Regeln)</dd>
     </dl>
-    <p class="fussnote">Wir speichern nur Name, Geburtsjahr und – falls verlangt – Rückennummer, Position und Passnummer. Die Angaben sehen nur Sie und die Turnierleitung; öffentlich erscheint nur der Mannschaftsname. @Kaderloeschung.Frist Tage nach dem Turnier löschen wir den Kader.</p>
+    <p class="fussnote">Wir speichern nur Name, Geburtsjahr und – falls verlangt – Rückennummer, Position und Passnummer. Die Angaben sehen nur Sie und die Turnierleitung; öffentlich erscheint nur der Mannschaftsname. @p.KaderLoeschfrist Tage nach dem Turnier löschen wir den Kader.</p>
     }
 
     <NaechsteSchritteAnzeige Schritte="schritte" />

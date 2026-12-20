@@ -21,7 +21,7 @@ public sealed record KaderAnsicht(Guid MannschaftId, string Name, string Verein,
 
 /// <summary>Was ein Gastverein im Meldeportal sieht.</summary>
 public sealed record Portalansicht(Guid TurnierId, string Turnier, DateOnly Datum, string Ort, string Verein, DateTimeOffset? Meldeschluss,
-    Kaderregeln Regeln, Freigabe Offen, IReadOnlyList<KaderAnsicht> Mannschaften);
+    Kaderregeln Regeln, Freigabe Offen, IReadOnlyList<KaderAnsicht> Mannschaften, int KaderLoeschfrist);
 
 /// <summary>
 /// Online-Meldung (UC-802, UC-810, FA-809): Die Turnierleitung lädt Gastvereine per Link ein (ein Zugang je Verein, kein Personenkonto).
@@ -130,7 +130,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, TimeProvid
 
         var t = await db.Q<Turnier>().AsNoTracking().FirstAsync(x => x.Id == zugang.TurnierId, abbruch);
         return new Portalansicht(t.Id, t.Name, t.Datum, t.Ort, zugang.Bezeichnung, t.Meldeschluss, Regeln(t), await OffenAsync(t, abbruch),
-            await KaderAsync(t, zugang.Id, abbruch));
+            await KaderAsync(t, zugang.Id, abbruch), await LoeschfristAsync(abbruch));
     }
 
     public async Task<NaechsteSchritte> MannschaftMeldenAsync(string code, string name, CancellationToken abbruch = default)
@@ -256,12 +256,13 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, TimeProvid
     // ---------- Automatik ----------
 
     /// <summary>
-    /// Löscht Kader und Bestätigungen vergangener Turniere nach <see cref="Kaderloeschung.Frist"/> (FA-809). Mannschaften und Ergebnisse
+    /// Löscht Kader und Bestätigungen vergangener Turniere nach der Frist im Vereinsprofil (FA-809). Mannschaften und Ergebnisse
     /// bleiben. Liefert die Zahl der gelöschten Kadereinträge; das Protokoll nennt nur die Anzahl, keine Namen.
     /// </summary>
     public async Task<int> KaderdatenLoeschenAsync(CancellationToken abbruch = default)
     {
-        var grenze = Vereinszeit.Heute(zeit).AddDays(-Kaderloeschung.Frist);
+        var frist = await LoeschfristAsync(abbruch);
+        var grenze = Vereinszeit.Heute(zeit).AddDays(-frist);
         var mannschaften = db.Q<Turniermannschaft>().Where(m => db.Q<Turnier>().Any(t => t.Id == m.TurnierId && t.Datum < grenze)).Select(m => m.Id);
         var kader = await db.Q<Kadermitglied>().Where(k => mannschaften.Contains(k.TurniermannschaftId)).ToListAsync(abbruch);
         var bestaetigungen = await db.Q<Kaderbestaetigung>().Where(b => mannschaften.Contains(b.TurniermannschaftId)).ToListAsync(abbruch);
@@ -272,13 +273,16 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, TimeProvid
 
         db.RemoveRange(kader);
         db.RemoveRange(bestaetigungen);
-        db.Add(Vorgang.Neu("Kaderdaten gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {Kaderloeschung.Frist} Tage nach dem Turnier",
+        db.Add(Vorgang.Neu("Kaderdaten gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Turnier",
             grund: $"{kader.Count} Kadereinträge"));
         await db.SaveChangesAsync(abbruch);
         return kader.Count;
     }
 
     // ---------- intern ----------
+
+    private async Task<int> LoeschfristAsync(CancellationToken abbruch) =>
+        (await Verein.VereinsprofilDienst.ProfilAsync(db, Vereinszeit.Heute(zeit), abbruch)).Fristen.Kaderdaten;
 
     private static Kaderregeln Regeln(Turnier t) =>
         new(t.JahrgangAb, t.JahrgangBis, t.KaderHoechstzahl, t.PassnummerPflicht, t.Kaderangabe, t.RueckennummerPflicht, t.PositionPflicht, t.KaderVorlaufMinuten);
@@ -348,7 +352,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, TimeProvid
         var ids = mannschaften.Select(m => m.Id).ToList();
         var kader = await db.Q<Kadermitglied>().AsNoTracking().Where(k => ids.Contains(k.TurniermannschaftId)).ToListAsync(abbruch);
         var bestaetigungen = await db.Q<Kaderbestaetigung>().AsNoTracking().Where(b => ids.Contains(b.TurniermannschaftId)).ToListAsync(abbruch);
-        var geloescht = Kaderloeschung.Faellig(t.Datum, Vereinszeit.Heute(zeit));
+        var geloescht = Kaderloeschung.Faellig(t.Datum, Vereinszeit.Heute(zeit), await LoeschfristAsync(abbruch));
         // Nach der Löschfrist wird kein Kader mehr erwartet (sonst erschiene er als versäumt).
         var regeln = geloescht ? Regeln(t) with { Angabe = Kaderangabe.Keine } : Regeln(t);
         var ergebnis = new List<KaderAnsicht>();

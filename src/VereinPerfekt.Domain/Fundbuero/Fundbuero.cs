@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Domain.Fundbuero;
 
@@ -50,14 +51,12 @@ public static class Fundregeln
     /// <summary>Gastdaten einer Verlustmeldung werden nach dieser Frist gelöscht (FA-2003; Vereinsregel, Vorgabe 90 Tage ⚑).</summary>
     public static readonly TimeSpan LoeschfristGastdaten = TimeSpan.FromDays(90);
 
-    /// <summary>So lange bewahrt der Verein Fundsachen auf, bevor er sie spendet oder entsorgt (UC-2006; Vereinsregel, Vorgabe 90 Tage ⚑).</summary>
-    public static readonly TimeSpan Aufbewahrung = TimeSpan.FromDays(90);
-
-    /// <summary>Wertsachen gehen früher weg, und nur an das städtische Fundbüro (§ 965 ff. BGB ⚑ prüfen; Vorgabe 14 Tage ⚑).</summary>
-    public static readonly TimeSpan AufbewahrungWertsachen = TimeSpan.FromDays(14);
-
-    /// <summary>Ab wann eine nicht abgeholte Sache abzugeben ist.</summary>
-    public static DateTimeOffset AbgabeAb(Fundkategorie k, DateTimeOffset gefundenAm) => gefundenAm + (Wertsache(k) ? AufbewahrungWertsachen : Aufbewahrung);
+    /// <summary>Ab wann eine nicht abgeholte Sache abzugeben ist (UC-2006); Wertsachen früher, weil sie nur ans städtische Fundbüro gehen.</summary>
+    public static DateTimeOffset AbgabeAb(Fundkategorie k, DateTimeOffset gefundenAm, Aufbewahrungsfristen fristen)
+    {
+        ArgumentNullException.ThrowIfNull(fristen);
+        return gefundenAm.AddDays(Wertsache(k) ? fristen.Wertsachen : fristen.Fundsachen);
+    }
 
     /// <summary>Was mit einer nicht abgeholten Sache geschehen darf.</summary>
     public static IReadOnlyList<Fundverbleib> Abgabewege(Fundkategorie k) =>

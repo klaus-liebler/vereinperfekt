@@ -13,7 +13,10 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
-    public async Task<Vereinsprofil> ProfilAsync(DateOnly stichtag, CancellationToken abbruch = default)
+    public Task<Vereinsprofil> ProfilAsync(DateOnly stichtag, CancellationToken abbruch = default) => ProfilAsync(db, stichtag, abbruch);
+
+    /// <summary>Für andere Fachdienste, die nur eine Regel des Vereins brauchen (keine Rechteprüfung, das Profil ist nicht vertraulich).</summary>
+    internal static async Task<Vereinsprofil> ProfilAsync(Datenbank db, DateOnly stichtag, CancellationToken abbruch)
     {
         var verein = await db.Gueltig<Einheitsangaben>(stichtag).Where(e => e.Art == Einheitsart.Verein).FirstOrDefaultAsync(abbruch);
         if (verein is null)
@@ -38,8 +41,9 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     }
 
     /// <summary>Setzt die Einstellungen ab dem Datum (bis offen); frühere Zeiträume bleiben erhalten.</summary>
+    /// <param name="fristen">Aufbewahrungsfristen; <c>null</c> oder ein Wert gleich der Vorgabe heißt: der Verein folgt der Vorgabe.</param>
     public async Task<NaechsteSchritte> AendernAsync(Vereinsart art, int? stimmrechtAb, int? selbstbedienungAb, int? eigeneMailAb, bool? turniere,
-        DateOnly ab, CancellationToken abbruch = default)
+        DateOnly ab, Aufbewahrungsfristen? fristen = null, CancellationToken abbruch = default)
     {
         (await DarfAendernAsync(abbruch)).Sicherstellen();
         foreach (var (wert, name) in new[] { (stimmrechtAb, "Stimmrecht"), (selbstbedienungAb, "Selbstbedienung"), (eigeneMailAb, "Eigene Mail") })
@@ -47,6 +51,16 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             if (wert is < 0 or > 99)
             {
                 throw new FachlicherFehler("ALTER_UNGUELTIG", $"{name}: Alter zwischen 0 und 99 angeben.");
+            }
+        }
+
+        var vorgabe = Aufbewahrungsfristen.Vorgabe;
+        var f = fristen ?? vorgabe;
+        foreach (var (tage, name) in new[] { (f.Kaderdaten, "Kaderdaten"), (f.Fundsachen, "Fundsachen"), (f.Wertsachen, "Wertsachen") })
+        {
+            if (tage is < 1 or > Aufbewahrungsfristen.Hoechstens)
+            {
+                throw new FachlicherFehler("FRIST_UNGUELTIG", $"{name}: Frist zwischen 1 und {Aufbewahrungsfristen.Hoechstens} Tagen angeben.");
             }
         }
 
@@ -58,8 +72,12 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         db.Anwenden(Zeitachse.Setzen(bisher, new Vereinseinstellung
         {
             EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, SelbstbedienungAb = selbstbedienungAb, EigeneMailAb = eigeneMailAb, Turniere = turniere,
+            FristKaderdaten = Abweichung(f.Kaderdaten, vorgabe.Kaderdaten), FristFundsachen = Abweichung(f.Fundsachen, vorgabe.Fundsachen),
+            FristWertsachen = Abweichung(f.Wertsachen, vorgabe.Wertsachen),
         }, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"Vereinsprofil gilt ab {ab:dd.MM.yyyy}.", new Folgeschritt("Zur Startseite", "/", true));
     }
+
+    private static int? Abweichung(int wert, int vorgabe) => wert == vorgabe ? null : wert;
 }

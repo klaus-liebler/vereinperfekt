@@ -26,7 +26,7 @@ public enum Kaderangabe
 
 /// <summary>
 /// Eintrag im Kader einer gemeldeten Mannschaft (UC-810). Datensparsam: Name, Geburtsjahr statt Geburtsdatum, Pass-Nr. nur wenn verlangt.
-/// Sichtbar nur für die Turnierleitung und den meldenden Verein; gelöscht nach <see cref="Kaderloeschung.Frist"/>.
+/// Sichtbar nur für die Turnierleitung und den meldenden Verein; gelöscht nach der Frist im Vereinsprofil (<see cref="Kaderloeschung"/>).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
 [Schutzstufe(Schutzstufe.Sensibel)]
@@ -75,10 +75,8 @@ public class Kaderbestaetigung
 /// <summary>Kaderdaten (meist von Kindern anderer Vereine) bleiben nur so lange, wie Rückfragen zum Turnier zu erwarten sind (FA-809).</summary>
 public static class Kaderloeschung
 {
-    /// <summary>Frist nach dem Turniertag; Vereinsregel, Vorgabe 90 Tage ⚑ (Aufbewahrung je Turnierordnung prüfen).</summary>
-    public const int Frist = 90;
-
-    public static bool Faellig(DateOnly turniertag, DateOnly heute) => turniertag.AddDays(Frist) < heute;
+    /// <param name="frist">Tage nach dem Turnier, <see cref="Verein.Aufbewahrungsfristen.Kaderdaten"/>.</param>
+    public static bool Faellig(DateOnly turniertag, DateOnly heute, int frist) => turniertag.AddDays(frist) < heute;
 }
 
 /// <summary>Gilt die jüngste Bestätigung noch? Nein, wenn danach jemand eingetragen oder entfernt wurde.</summary>

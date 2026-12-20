@@ -34,6 +34,31 @@ public class Vereinseinstellung : BitemporaleVersion
 
     /// <summary>Turniere und Live-Monitor anbieten (Sport immer, Musik für Wertungsspiele).</summary>
     public bool? Turniere { get; set; }
+
+    // Aufbewahrungsfristen in Tagen; null = Vorgabe (Aufbewahrungsfristen.Vorgabe), damit eine geklärte Vorgabe überall ankommt.
+
+    public int? FristKaderdaten { get; set; }
+
+    public int? FristFundsachen { get; set; }
+
+    public int? FristWertsachen { get; set; }
+}
+
+/// <summary>
+/// Aufbewahrungsfristen in Tagen (FA-809, FA-2004), je Verein im Vereinsprofil änderbar. Die Vorgabe hat Klaus am 20.12.2026 bestätigt;
+/// rechtlich ist sie ungeprüft (⚑ prüfen: DSGVO und Turnierordnungen, § 965 ff. BGB).
+/// </summary>
+/// <param name="Kaderdaten">Kader von Gastvereinen: Löschung so viele Tage nach dem Turnier.</param>
+/// <param name="Fundsachen">Danach darf der Verein Fundsachen spenden oder entsorgen.</param>
+/// <param name="Wertsachen">Danach gehen Wertsachen und Hilfsmittel an das städtische Fundbüro.</param>
+public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen)
+{
+    public const int Hoechstens = 730;
+
+    public static Aufbewahrungsfristen Vorgabe { get; } = new(90, 90, 14);
+
+    public static Aufbewahrungsfristen Aus(Vereinseinstellung? e) =>
+        new(e?.FristKaderdaten ?? Vorgabe.Kaderdaten, e?.FristFundsachen ?? Vorgabe.Fundsachen, e?.FristWertsachen ?? Vorgabe.Wertsachen);
 }
 
 /// <summary>Begriffe und Vorschläge je Grundart (Tabelle „Vereinsprofile“ der Spezifikation). Die Satzung geht vor.</summary>
@@ -60,13 +85,14 @@ public sealed record Profilvorlage(
 }
 
 /// <summary>Wirksames Vereinsprofil: Vorlage der Grundart, überschrieben durch die Einstellungen des Vereins.</summary>
-public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, int StimmrechtAb, int SelbstbedienungAb, int EigeneMailAb, bool Turniere)
+public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, int StimmrechtAb, int SelbstbedienungAb, int EigeneMailAb, bool Turniere,
+    Aufbewahrungsfristen Fristen)
 {
     public static Vereinsprofil Aus(string vereinsname, Vereinseinstellung? e)
     {
         var v = Profilvorlage.Fuer(e?.Art ?? Vereinsart.Sport);
         return new(vereinsname, v, e?.StimmrechtAb ?? v.StimmrechtAb, e?.SelbstbedienungAb ?? v.SelbstbedienungAb,
-            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere);
+            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(e));
     }
 
     /// <summary>Überschrift für Abteilungen und Gruppen, z. B. „Abteilungen und Gruppen“ oder „Register und Ensembles“.</summary>
