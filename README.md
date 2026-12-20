@@ -3,7 +3,7 @@
 Vereinsverwaltung für Sport-, Musik- und Theatervereine und Ortsverbände: Mitglieder, Beiträge und Finanzen, Spenden mit
 Zuwendungsbestätigung und Dankesbrief, Kassenprüfung, Training und Proben mit Räumen und Plätzen, **Turniere mit Live-Ergebnissen
 und Monitor**, Auswärtsturniere mit Fahrgemeinschaften, Versammlungen mit Abstimmungen und Protokoll, Satzung und Beschlüsse,
-Arbeitseinsätze, Kasse mit Platzreservierung und PayPal, Inventar, Fundbüro, Trainervergütung – und eine Mitglieder-App (PWA)
+Arbeitseinsätze, Kasse mit Platzreservierung und Online-Zahlung, Inventar, Fundbüro, Trainervergütung – und eine Mitglieder-App (PWA)
 mit Elternfunktionen. **Inklusion ist von Anfang an dabei:** Teilhabeprofil, Begleitpersonen, barrierefreie Orte, Leichte Sprache.
 
 Teil der xPerfekt-Familie (VhsPerfekt, SchulPerfekt, FraktionPerfekt); gemeinsame Bausteine aus

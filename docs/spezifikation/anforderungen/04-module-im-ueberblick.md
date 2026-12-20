@@ -18,7 +18,7 @@
 | 12 | [Versammlungen, Abstimmungen und Protokoll ★](module/12-versammlungen-abstimmungen-und-protokoll.md) | Einladung mit Frist, Tagesordnung, Beschlussfähigkeit, Wahlen, Protokoll | 1 |
 | 13 | [Satzung, Ordnungen und Beschlusssammlung](module/13-satzung-ordnungen-und-beschlusssammlung.md) | Fassungen, Gültigkeit, Verweise, Beschlusslage | 1 |
 | 14 | [Veranstaltungen und Arbeitseinsätze](module/14-veranstaltungen-und-arbeitseinsaetze.md) | Schichtpläne, Helfer, Pflichtstunden | 2 |
-| 15 | [Kasse, Tickets und Platzreservierung ★](module/15-kasse-tickets-und-platzreservierung.md) | Saalplan, Inline-Reservierung, PayPal, Abendkasse, Einlass | 2 |
+| 15 | [Kasse, Tickets und Platzreservierung ★](module/15-kasse-tickets-und-platzreservierung.md) | Saalplan, Inline-Reservierung, Online-Zahlung, Abendkasse, Einlass | 2 |
 | 16 | [Inventar, Ausleihe und Wartung](module/16-inventar-ausleihe-und-wartung.md) | Instrumente, Ballmaschinen, Schachbretter, Noten, Kostüme | 2 |
 | 17 | [Verbände, Ehrungen und Statistik](module/17-verbaende-ehrungen-und-statistik.md) | Bestandsmeldungen, Jubiläen, Auswertungen | 2 |
 | 18 | [Aufgaben, Dokumente und Automatik](module/18-aufgaben-dokumente-und-automatik.md) | Aufgabenkörbe, Ablage, Fristen, Protokoll der Automatik | 0 |

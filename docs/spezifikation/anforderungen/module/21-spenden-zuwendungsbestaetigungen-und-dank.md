@@ -13,7 +13,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-2103 | Zuwendungsbestätigung nach amtlichem Muster ⚑ (Geld, Sach, Aufwandsspende/Verzicht auf Erstattung) als Einzel- oder Sammelbestätigung zum Jahresende | Kassenwart | per Post/Mail versenden | 1 |
 | UC-2104 | Vereinfachter Spendennachweis bis zur Betragsgrenze ⚑ (Buchungsbestätigung + Beleg) für den Spender abrufbar | Spender | – | 2 |
 | UC-2105 | Zweckgebundene Spenden (Jugendabteilung, neue Instrumente, Inklusionsprojekt) mit Verwendungsnachweis | Kassenwart | Spender über Verwendung informieren | 2 |
-| UC-2106 | Spendenaktion/Crowdfunding mit Ziel und Fortschritt auf der Vereinsseite, Online-Spende per PayPal/Überweisung (GiroCode) | Vorstand | Dankesseite und Brief | 2 |
+| UC-2106 | Spendenaktion/Crowdfunding mit Ziel und Fortschritt auf der Vereinsseite, Online-Spende über die freigeschalteten Zahlarten (FA-312; Wero nicht über Stripe) oder Überweisung mit GiroCode | Vorstand | Dankesseite und Brief | 2 |
 | UC-2107 | Sponsoring (Leistung und Gegenleistung) getrennt von Spenden – ausgebaut in [Modul 24](24-sponsoren-und-fundraising.md) | Vorstand | Gegenleistung planen | 2 |
 | UC-2108 | Spenderübersicht: Historie, Jubiläumsdank, Einwilligung für Nennung auf der Spendertafel | Vorstand | – | 2 |
 

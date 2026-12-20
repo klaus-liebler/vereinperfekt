@@ -33,7 +33,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2504 | Bestand je Variante mit Bewegungen (Eingang, Verkauf, Rückgabe, Inventurdifferenz, Ausgabe an Team) als Ereignisse; Warnschwelle und Nachbestellvorschlag | Muss | 2 |
 | FA-2505 | Sammelbestellung mit Bestellfenster, Mindestmenge, Beflockung (Name, Nummer; Nummer im Team eindeutig), Größentabelle und Lieferantenliste als CSV/PDF; Zuschuss des Vereins je Team möglich | Muss | 2 |
 | FA-2506 | Lieferarten: Abholung (Training, Probe, Geschäftsstelle, Abendkasse) und Versand mit Versandkosten; Ausgabe per QR-Code wie der Einlass (FA-1505) | Muss | 2 |
-| FA-2507 | Zahlarten über Adapter: PayPal (FA-1503), Überweisung mit GiroCode, Lastschrift für Mitglieder über bestehendes Mandat, Bar/Karte am Stand; Zahlungsabgleich mit CAMT | Muss | 2 |
+| FA-2507 | Zahlarten über die Zahlungsschnittstelle (FA-312): Online-Zahlung, Überweisung mit GiroCode, Lastschrift für Mitglieder über bestehendes Mandat, Bar/Karte am Stand; Zahlungsabgleich mit CAMT | Muss | 2 |
 | FA-2508 | Buchung in die Finanzen nach Sphären: Fanartikel und Kleidung in der Regel wirtschaftlicher Geschäftsbetrieb, Eintritt je nach Veranstaltung Zweckbetrieb; Umsatzsteuer und Kleinunternehmerregel als konfigurierbare Regel ⚑ prüfen | Muss | 2 |
 | FA-2509 | Rechnung bzw. Beleg mit Pflichtangaben aus dem Vereinsprofil, Widerrufsbelehrung, AGB und Datenschutzhinweis mit Version und Zeitpunkt der Zustimmung ⚑ Fernabsatzrecht prüfen | Muss | 2 |
 | FA-2510 | Gastkauf ohne Konto mit Datensparsamkeit (Name, Mail, bei Versand Anschrift); Kunden ohne Mitgliedschaft werden als Person mit Rolle „Kunde“ geführt, Dubletten findet die Dublettenprüfung (UC-207) | Muss | 2 |

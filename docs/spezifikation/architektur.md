@@ -14,7 +14,7 @@ kommen aus webkern (Git-Submodul `extern/webkern`).
 | Hintergrundjobs | Quartz.NET: Postausgang, Beitragsläufe, Fristen, Erinnerungen, Fremdergebnisse | ⏳ |
 | Echtzeit | Blazor Server (SignalR) für Live-Erfassung und Monitor; Ereignis je Turnier | ◐ im Speicher |
 | Dokumente | PDFsharp/MigraDoc (Protokolle, Zuwendungsbestätigungen, Dankesbriefe, Urkunden), QRCoder (Tickets, Inventar, Einmal-Links) | ⏳ |
-| Zahlungen | Port `IZahlungsdienst`, Adapter PayPal, Mock für Entwicklung | ⏳ |
+| Zahlungen | Port `IZahlungsanbieter` (FA-312), Adapter SEPA-Lastschrift und GiroCode, danach ein Sammeldienst (Vorschlag Mollie), Mock für Entwicklung; Zugangsdaten nur in der Konfiguration | ⏳ |
 | Tests | xUnit v3 (Microsoft.Testing.Platform), Shouldly; Browserprüfung per Headless-Chrome/Edge (CDP), mobil mit 390 px | ✅ Domain |
 
 Nicht verwenden: QuestPDF, Nager.Date, MediatR, AutoMapper, FluentAssertions. Neue Pakete nur nach Rückfrage.
