@@ -62,9 +62,10 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     }
 
     /// <summary>Für wen darf die angemeldete Person antworten? Sich selbst (volljährig), Kinder mit Befugnis „An- und Abmeldung“, begleitete Personen.</summary>
-    private async Task<HashSet<Guid>> VertreteneAsync(CancellationToken abbruch)
+    private Task<HashSet<Guid>> VertreteneAsync(CancellationToken abbruch) => VertreteneAsync(Angemeldet(), abbruch);
+
+    internal async Task<HashSet<Guid>> VertreteneAsync(Guid ich, CancellationToken abbruch)
     {
-        var ich = Angemeldet();
         var ergebnis = new HashSet<Guid>();
         if (await db.Gueltig<Personenkern>(Heute).AnyAsync(k => k.PersonId == ich, abbruch)
             && Lebensalter.Volljaehrig((await db.Gueltig<Personenkern>(Heute).FirstAsync(k => k.PersonId == ich, abbruch)).Geburtsdatum, Heute))
@@ -367,6 +368,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         {
             AuswaertsturnierId = id, KindId = kindId, Antwort = antwort, Bemerkung = Leer(bemerkung), Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = ausfuehrung.PersonId,
         });
+        var gesuchGeloescht = false;
         if (antwort == Antwort.Absage)
         {
             // Wer absagt, braucht keine Mitfahrgelegenheit mehr
@@ -374,13 +376,14 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var gids = gesuche.Select(g => g.Id).ToList();
             db.RemoveRange(await db.Q<Mitfahrt>().Where(m => gids.Contains(m.MitfahrgesuchId)).ToListAsync(abbruch));
             db.RemoveRange(gesuche);
+            gesuchGeloescht = gesuche.Count > 0;
         }
 
         await db.SaveChangesAsync(abbruch);
         var name = (await NamenAsync([kindId], abbruch)).GetValueOrDefault(kindId, "?").Split(' ')[0];
         return antwort == Antwort.Zusage
             ? NaechsteSchritte.Mit($"Zusage für {name} gespeichert. Mitfahrgelegenheit anbieten oder suchen?", new Folgeschritt("Zur Mitfahrbörse", $"auswaerts/{id}#mitfahren", true))
-            : NaechsteSchritte.Mit($"Absage für {name} gespeichert.");
+            : NaechsteSchritte.Mit($"Absage für {name} gespeichert." + (gesuchGeloescht ? " Das Mitfahrgesuch ist damit auch gelöscht." : ""));
     }
 
     // ---------- Mitfahrbörse ----------
@@ -505,7 +508,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
     // ---------- Hilfen ----------
 
-    private Freigabe RueckmeldungOffen(Auswaertsturnier a) =>
+    internal Freigabe RueckmeldungOffen(Auswaertsturnier a) =>
         a.RueckmeldungBis is { } bis && zeit.GetUtcNow() > bis
             ? Freigabe.Nein("FRIST_VORBEI", $"Die Rückmeldefrist ist am {Vereinszeit.Lokal(bis):dd.MM. HH:mm} Uhr abgelaufen. Änderungen bitte direkt mit der Übungsleitung klären.",
                 "Übungsleitung")

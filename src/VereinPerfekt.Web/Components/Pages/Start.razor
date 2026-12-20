@@ -1,35 +1,152 @@
 @page "/"
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Application.Auswaerts
+@using VereinPerfekt.Domain.Auswaerts
+@inject IAusfuehrung Ausfuehrung
+@inject HeuteDienst Dienst
+@inject AuswaertsDienst Auswaerts
 
 <PageTitle>Heute – VereinPerfekt</PageTitle>
 
-<h1>VereinPerfekt</h1>
-<p class="einleitung">
-    Mitglieder, Finanzen, Training und Proben, Turniere mit Live-Ergebnissen, Versammlungen, Kasse mit Platzreservierung und vieles mehr –
-    für Sport-, Musik- und Theatervereine und Ortsverbände. Inklusion ist von Anfang an dabei.
-</p>
-
-<section aria-labelledby="schon-da">
-    <h2 id="schon-da">Schon zum Ausprobieren</h2>
-    <div class="karten">
-        <a class="karte" href="mitglieder">
-            <strong>Mitglieder</strong>
-            <span>Liste zum Stichtag, Akte mit allen Rollen, Familie und Datenhistorie (Demodaten SC26 Greven).</span>
-        </a>
-        <a class="karte" href="turniere">
-            <strong>Turniere</strong>
-            <span>Hallencup E-Jugend: Auslosung mit Protokoll, Ergebnisse eintragen und korrigieren, Endrunde bestätigen.</span>
-        </a>
-        <a class="karte" href="monitor">
-            <strong>Turnier-Monitor</strong>
-            <span>Für Fernseher oder Beamer: Tabellen, nächste Spiele, Hinweise auf Essensstände.</span>
-        </a>
-    </div>
-</section>
-
-<section aria-labelledby="geplant">
-    <h2 id="geplant">Geplant</h2>
-    <p>
-        Die Spezifikation mit allen 26 Modulen steht im Repository unter <code>docs/spezifikation</code>.
-        Tipp: <kbd>Alt</kbd> halten und eine Nummer tippen öffnet eine Ansicht direkt, <kbd>?</kbd> zeigt alle Kürzel.
+@* Startseite „Heute“ (UC-402). Statisch gerendert mit einfachen Formularen (FA-401): bleibt in der Halle mit schlechtem Netz bedienbar. *@
+@if (Ausfuehrung.PersonId is null)
+{
+    <h1>VereinPerfekt</h1>
+    <p class="einleitung">
+        Mitglieder, Turniere mit Live-Ergebnissen, Fundbüro und vieles mehr – für Sport-, Musik- und Theatervereine und Ortsverbände.
+        Inklusion ist von Anfang an dabei.
     </p>
-</section>
+    <p><a class="knopf" href="anmelden">Anmelden</a></p>
+    <section aria-labelledby="offen">
+        <h2 id="offen">Ohne Anmeldung</h2>
+        <div class="karten">
+            <a class="karte" href="monitor"><strong>Turnier live</strong><span>Tabellen, Ergebnisse und die nächsten Spiele.</span></a>
+            <a class="karte" href="antrag"><strong>Mitglied werden</strong><span>Online-Antrag ausfüllen.</span></a>
+            <a class="karte" href="fundbuero/verlust"><strong>Etwas verloren?</strong><span>Verlust melden, das Fundbüro meldet sich.</span></a>
+        </div>
+    </section>
+}
+else if (ansicht is { } a)
+{
+    <h1>@(a.Vorname.Length > 0 ? $"Hallo {a.Vorname}" : "Heute")</h1>
+    <NaechsteSchritteAnzeige Schritte="schritte" />
+    @if (fehler is not null)
+    {
+        <p class="hinweis" role="alert">@fehler</p>
+    }
+
+    @if (a.Aufgaben.Count > 0)
+    {
+        <section aria-labelledby="aufgaben">
+            <h2 id="aufgaben">Zu tun</h2>
+            <ul class="fundliste">
+                @foreach (var x in a.Aufgaben)
+                {
+                    <li><a href="@x.Link">@x.Text</a></li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section aria-labelledby="termine">
+        <h2 id="termine">Nächste Termine</h2>
+        @if (a.Termine.Count == 0)
+        {
+            <p>In den nächsten @HeuteDienst.Vorschautage Tagen steht nichts an.</p>
+        }
+        <ul class="fundliste termine">
+            @foreach (var t in a.Termine)
+            {
+                <li class="@(t.AntwortFehlt ? "dringend" : null)">
+                    <p class="fund-kopf">
+                        <strong>@Tag(t.Datum, a.Heute)</strong>@(t.Beginn is { } b ? $" ab {b:HH:mm} Uhr" : "")
+                        @if (t.AntwortFehlt)
+                        {
+                            <span class="status offen">Antwort fehlt</span>
+                        }
+                    </p>
+                    <p><a href="@t.Link">@t.Titel</a> · @t.Mannschaft</p>
+                    <p>@t.Ort@(t.Treffpunkt is { } p ? $" · Treffpunkt: {p}" : "")</p>
+                    @foreach (var k in t.Personen)
+                    {
+                        <div class="terminantwort">
+                            <span>@(k.Ich ? "Ich" : k.Vorname): <strong>@Stand(k.Antwort)</strong></span>
+                            @if (k.DarfAntworten)
+                            {
+                                <form method="post" @formname="@($"antwort-{t.Id:N}-{k.PersonId:N}")" @onsubmit="() => AntwortenAsync(t.Id, k.PersonId)">
+                                    <AntiforgeryToken />
+                                    @if (k.Antwort != Antwort.Zusage)
+                                    {
+                                        <button type="submit" name="Wahl" value="@Antwort.Zusage" aria-label="@($"{Wer(k)} für {t.Titel} zusagen")">zusagen</button>
+                                    }
+                                    @if (k.Antwort != Antwort.Absage)
+                                    {
+                                        <button type="submit" class="leise" name="Wahl" value="@Antwort.Absage" aria-label="@($"{Wer(k)} für {t.Titel} absagen")">absagen</button>
+                                    }
+                                </form>
+                            }
+                        </div>
+                    }
+                    @if (t.AntwortFehlt && t.RueckmeldungBis is { } bis)
+                    {
+                        <p class="fussnote">Bitte bis @Vereinszeit.Lokal(bis).ToString("ddd dd.MM. HH:mm", Kultur) Uhr antworten.</p>
+                    }
+                </li>
+            }
+        </ul>
+        <p><a href="kalender">Termine in die eigene Kalender-App übernehmen</a></p>
+    </section>
+
+    <details class="aufs-handy">
+        <summary>VereinPerfekt aufs Handy holen</summary>
+        <p><button type="button" data-installieren hidden>App installieren</button></p>
+        <ul>
+            <li><strong>iPhone und iPad (Safari):</strong> Teilen antippen, dann „Zum Home-Bildschirm“.</li>
+            <li><strong>Android (Chrome):</strong> Menü mit den drei Punkten, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.</li>
+        </ul>
+    </details>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
+    private HeuteAnsicht? ansicht;
+    private NaechsteSchritte? schritte;
+    private string? fehler;
+
+    [SupplyParameterFromForm] private string? Wahl { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Ausfuehrung.PersonId is not null)
+        {
+            ansicht = await Dienst.AnsichtAsync();
+        }
+    }
+
+    private async Task AntwortenAsync(Guid termin, Guid person)
+    {
+        if (!Enum.TryParse<Antwort>(Wahl, out var antwort) || !Enum.IsDefined(antwort))
+        {
+            fehler = "Bitte „zusagen“ oder „absagen“ wählen.";
+            return;
+        }
+
+        try
+        {
+            schritte = await Auswaerts.AntwortenAsync(termin, person, antwort, null);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+
+        ansicht = await Dienst.AnsichtAsync();
+    }
+
+    private static string Wer(Terminperson p) => p.Ich ? "Mich" : p.Vorname;
+
+    private static string Stand(Antwort? a) => a is { } x ? Anzeige.Text(x) : "noch offen";
+
+    private static string Tag(DateOnly d, DateOnly heute) =>
+        d == heute ? "Heute" : d == heute.AddDays(1) ? "Morgen" : d.ToString("dddd, d. MMMM", Kultur);
+}

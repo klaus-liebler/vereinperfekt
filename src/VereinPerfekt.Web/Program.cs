@@ -40,6 +40,8 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
 {
     o.OeffentlichePfade.Add(VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Pfad);
     o.OeffentlichePfade.Add("/fundbuero/verlust");
+    o.OeffentlichePfade.Add(Kalenderdateien.Pfad);
+    o.OhneCache.Add("/kalender");
     o.OhneCache.Add("/mitglieder");
     o.OhneCache.Add("/personen");
     o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;
@@ -81,6 +83,7 @@ app.MapStaticAssets();
 app.MapAnmeldung();
 app.MapAntragsSchnittstelle();
 app.MapEinbettungsSeiten();
+app.MapKalenderabo();
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode().AddAdditionalAssemblies(AnmeldeOberflaeche.Seiten);
 

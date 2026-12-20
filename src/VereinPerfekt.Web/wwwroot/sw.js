@@ -1,0 +1,24 @@
+// Service Worker von VereinPerfekt (FA-401): Seiten kommen immer frisch vom Server (Rechte, aktuelle Daten) und landen nie im Cache,
+// weil sich mehrere Personen ein Gerät teilen können. Ohne Netz erscheint die Offline-Seite. Alles andere lädt der Browser selbst.
+const HUELLE = 'vp-huelle-v1';   // neue Nummer löscht alte Stände
+const DATEIEN = ['offline.html', 'offline.css', 'favicon.svg'];
+const OFFLINE = new URL('offline.html', self.registration.scope).href;
+
+self.addEventListener('install', (e) => {
+    e.waitUntil(caches.open(HUELLE).then((c) => c.addAll(DATEIEN)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+    e.waitUntil(caches.keys().then((namen) => Promise.all(namen.filter((n) => n.startsWith('vp-') && n !== HUELLE).map((n) => caches.delete(n))))
+        .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+    const url = new URL(e.request.url);
+    if (url.origin !== self.location.origin) { return; }
+    if (e.request.mode === 'navigate') {
+        e.respondWith(fetch(e.request).catch(() => caches.match(OFFLINE)));
+    } else if (e.request.method === 'GET' && DATEIEN.some((d) => new URL(d, self.registration.scope).href === url.href)) {
+        e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+    }
+});

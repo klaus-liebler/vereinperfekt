@@ -116,6 +116,13 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
   Datenbank), eingestellt in derselben Transaktion wie der Antrag, Kanal `OnlineAntrag`.
   Über der Mailgrenze wird der Eintrag mit `Unterdrueckt = Mailgrenze` nur dokumentiert; der Versand übergeht ihn.
 
+## Mitglieder-App
+
+- `HeuteDienst` sammelt Termine aus den Fachmodulen (heute Auswärtsturniere und eigene Turniere) und rechnet, für wen die angemeldete
+  Person antworten darf. Die Startseite ist statisch gerendert mit einfachen Formularen, ohne Blazor-Verbindung.
+- `Kalenderabo` speichert nur den SHA-256-Hash; `/kalender/abo/{code}.ics` ist ohne Anmeldung abrufbar und unterliegt dem Rate-Limit.
+- `wwwroot/sw.js` hält nur die Offline-Seite vor. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
+
 ## Vereinsprofil
 
 Umgesetzt in I1: `Profilvorlage` je Grundart (Sport, Musik, Theater, Partei) im Code mit Begriffen und Vorschlägen,

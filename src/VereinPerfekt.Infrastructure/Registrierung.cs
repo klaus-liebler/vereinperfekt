@@ -7,6 +7,7 @@ using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
@@ -33,6 +34,8 @@ public static class Registrierung
         dienste.AddScoped<FundbueroDienst>();
         dienste.AddScoped<AuswaertsDienst>();
         dienste.AddScoped<AntragDienst>();
+        dienste.AddScoped<HeuteDienst>();
+        dienste.AddScoped<KalenderaboDienst>();
         return dienste;
     }
 }

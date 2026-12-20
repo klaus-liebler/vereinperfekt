@@ -13,6 +13,7 @@ public static class VereinPerfektBefehle
     public static void Registrieren(BefehlsBauer b) => b
         .Bereich("Übersicht", g => g
             .Ansicht("Heute", "", "start startseite", oeffentlich: true, nummer: 1)
+            .Ansicht("Kalender-Abo", "kalender", "termine ical webcal kalender app abonnieren handy outlook google", nummer: 4)
             .Ansicht("Tastenkürzel und Hilfe", "hilfe", "hilfe kürzel tastatur", oeffentlich: true, nummer: 3))
         .Bereich("Mitglieder", g => g
             .Ansicht("Mitglieder", "mitglieder", "mitgliederliste personen suche stichtag abteilung", nummer: 20)

@@ -94,7 +94,7 @@ public class AuswaertsDienstTests(Testdatenbank t)
         (await t.Auswaerts(db, anna).ZuordnenAsync(neu.GesuchId, zweites, A)).Meldung.ShouldBe("Noah Overbeck fährt bei Anna Brinkmann mit.");
 
         // Absage löscht das Gesuch samt Mitfahrt
-        await t.Auswaerts(db, kerstin).AntwortenAsync(id, noah, Antwort.Absage, null, A);
+        (await t.Auswaerts(db, kerstin).AntwortenAsync(id, noah, Antwort.Absage, null, A)).Meldung.ShouldContain("Mitfahrgesuch");
         (await leitung.AnsichtAsync(id, A)).Gesuche.ShouldBeEmpty();
         await t.Auswaerts(db, kerstin).AntwortenAsync(id, noah, Antwort.Zusage, null, A);
 

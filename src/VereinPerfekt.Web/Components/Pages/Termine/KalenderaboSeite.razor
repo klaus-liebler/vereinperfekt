@@ -1,0 +1,94 @@
+@page "/kalender"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Web.Oeffentlich
+@inject KalenderaboDienst Dienst
+@inject IConfiguration Konfiguration
+@inject IJSRuntime Js
+
+<PageTitle>Kalender-Abo – VereinPerfekt</PageTitle>
+
+@* Persönliches Kalender-Abo (UC-404, FA-403): Link nur einmal sichtbar, jederzeit widerrufbar. *@
+<h1>Termine in der eigenen Kalender-App</h1>
+<p class="einleitung">
+    Mit einem persönlichen Link zeigt Ihre Kalender-App die Termine Ihrer Familie und Ihrer Mannschaften und hält sie aktuell.
+    Wer den Link kennt, sieht diese Termine mit Vornamen und Rückmeldung. Bitte nicht weitergeben.
+</p>
+
+<NaechsteSchritteAnzeige Schritte="schritte" />
+
+@if (link is not null)
+{
+    <section aria-labelledby="link">
+        <h2 id="link">Ihr Link</h2>
+        @if (Antragslink.NurLokal(server))
+        {
+            <p class="hinweis">Als öffentliche Adresse ist nur dieser Rechner eingetragen (Verein:OeffentlicheAdresse). Auf anderen Geräten funktioniert der Link nicht.</p>
+        }
+        <p><a class="knopf" href="@webcal">In der Kalender-App öffnen</a></p>
+        <div class="formular">
+            <label>Oder Adresse von Hand eintragen (Google Kalender: „Per URL hinzufügen“)
+                <input id="kalenderlink" readonly value="@link" />
+            </label>
+            <div><button type="button" class="leise" @onclick="KopierenAsync">Link kopieren</button> <span role="status">@kopiert</span></div>
+        </div>
+    </section>
+}
+else if (aktivSeit is { } seit)
+{
+    <p>Sie haben seit dem @Vereinszeit.Lokal(seit).ToString("dd.MM.yyyy") einen gültigen Link. Er lässt sich aus Sicherheitsgründen nicht noch einmal anzeigen.</p>
+}
+
+<div class="knopfzeile">
+    <button type="button" @onclick="ErzeugenAsync">@(aktivSeit is null ? "Kalender-Link erzeugen" : "Neuen Link erzeugen (alter wird ungültig)")</button>
+    @if (aktivSeit is not null)
+    {
+        <button type="button" class="leise" @onclick="WiderrufenAsync">Link sperren</button>
+    }
+</div>
+
+@code {
+    private DateTimeOffset? aktivSeit;
+    private NaechsteSchritte? schritte;
+    private string server = string.Empty;
+    private string? link;
+    private string? webcal;
+    private string? kopiert;
+
+    protected override async Task OnInitializedAsync()
+    {
+        server = Antragslink.Server(Konfiguration);
+        aktivSeit = await Dienst.AktivSeitAsync();
+    }
+
+    private async Task ErzeugenAsync()
+    {
+        (var code, schritte) = await Dienst.ErzeugenAsync();
+        link = $"{server}/kalender/abo/{code}.ics";
+        webcal = "webcal" + link[link.IndexOf("://", StringComparison.Ordinal)..];
+        kopiert = null;
+        aktivSeit = await Dienst.AktivSeitAsync();
+    }
+
+    private async Task WiderrufenAsync()
+    {
+        schritte = await Dienst.WiderrufenAsync();
+        (link, webcal, kopiert, aktivSeit) = (null, null, null, null);
+    }
+
+    private async Task KopierenAsync()
+    {
+        var ok = false;
+        try
+        {
+            ok = await Js.InvokeAsync<bool>("vereinperfekt.kopieren", link, "kalenderlink");
+        }
+        catch (JSException)
+        {
+            // Hinweis unten
+        }
+
+        kopiert = ok ? "Kopiert." : "Bitte den Link markieren und selbst kopieren.";
+    }
+}

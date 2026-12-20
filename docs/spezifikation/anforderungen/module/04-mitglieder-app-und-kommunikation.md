@@ -9,7 +9,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
 | UC-401 | Mitglied installiert die App vom Startbildschirm-Hinweis (PWA) und meldet sich mit Passkey an | Mitglied | Benachrichtigungen erlauben | 0 |
-| UC-402 | Startseite „Heute“ zeigt nächste Termine mit Ein-Tipp-Zu-/Absage, offene Abstimmungen, eigene Schichten | Mitglied | – | 0 |
+| UC-402 | Startseite „Heute“ zeigt nächste Termine mit Ein-Tipp-Zu-/Absage, offene Abstimmungen, eigene Schichten. Stand 20.12.2026: Auswärtsturniere mit Zu-/Absage je Kind, eigene Turniere, Aufgaben der Verwaltung (Anträge, Fundsachen); Training, Abstimmungen und Schichten folgen mit ihren Modulen | Mitglied | – | 0 |
 | UC-403 | Übungsleitung schreibt eine Nachricht an die Gruppe inkl. Eltern | Übungsleitung | Lesebestätigung verfolgen | 0 |
 | UC-404 | Mitglied abonniert seinen Vereinskalender in der Kalender-App (webcal) | Mitglied | – | 0 |
 | UC-405 | Vorstand verschickt Rundbrief an Abteilung oder ganzen Verein mit Abmeldelink | Vorstand | Zustellstatistik ansehen | 1 |
@@ -18,9 +18,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-401 | PWA mit Manifest, Service Worker, Offline-Seite, App-Shortcuts (aus FraktionPerfekt); Handy-Seiten statisch gerendert, ab 360 px | Muss | 0 |
+| FA-401 | PWA mit Manifest, Service Worker, Offline-Seite, App-Shortcuts (aus FraktionPerfekt); Handy-Seiten statisch gerendert, ab 360 px. Stand 20.12.2026: installierbar mit Offline-Seite; Seiten kommen nie aus dem Cache (geteilte Geräte, Rechte). Eingaben ohne Netz werden noch nicht gepuffert | Muss | 0 |
 | FA-402 | Web Push (VAPID) und Mail über den Postausgang; Inhalte auf dem Sperrbildschirm ohne vertrauliche Angaben | Muss | 0 |
-| FA-403 | Persönliches Kalender-Abo mit widerrufbarem Token (nur als Hash gespeichert) | Muss | 0 |
+| FA-403 | Persönliches Kalender-Abo mit widerrufbarem Token (nur als Hash gespeichert). Stand 20.12.2026: umgesetzt unter `/kalender`; je Person gilt ein Link, ein neuer ersetzt den alten; endet mit Widerruf oder gesperrtem Zugang; enthält Vornamen und Rückmeldung, aber keine Bemerkungen, abgesagte Termine fehlen | Muss | 0 |
 | FA-404 | Nachrichten an Gruppen mit Rollenfilter; keine privaten 1:1-Chats zwischen Erwachsenen und Kindern ohne Eltern (Kinderschutz, FA-505) | Muss | 1 |
 | FA-405 | Mehrsprachige Oberfläche nach webkern (de, en, es, ar, uk) und Leichte Sprache als eigene Sprachvariante (FA-607) | Soll | 1 |
 | FA-406 | Optionale Hülle für App Stores (Capacitor) erst nach Bedarf | Kann | 3 |

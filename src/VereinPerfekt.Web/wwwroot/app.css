@@ -178,3 +178,10 @@ img.qr { display: block; width: 200px; height: auto; background: #fff; }
     :root { background: #fff; }
     .aushang { page: aushang; border: 0; margin: 0 auto; padding: 0; break-inside: avoid; }
 }
+
+/* Startseite „Heute“ (UC-402) */
+.terminantwort { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; padding: .4rem 0; border-top: 1px solid var(--vp-linie); max-width: 36rem; }
+.terminantwort form { display: flex; gap: .5rem; }
+.termine > li { max-width: 48rem; }
+.aufs-handy { margin-top: 1.5rem; }
+.aufs-handy summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
