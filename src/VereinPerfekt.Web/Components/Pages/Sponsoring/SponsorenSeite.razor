@@ -8,12 +8,17 @@
 
 @* Sponsoren und Förderer mit laufenden Verträgen (UC-2401). *@
 <PageTitle>Sponsoren – VereinPerfekt</PageTitle>
-<h1>Sponsoren</h1>
+<Seitenkopf Titel="Sponsoren">
+    @if (liste is not null)
+    {
+        <a href="sponsoren/pakete">Sponsoringpakete</a>
+        <a href="foerderung/auswertung">Einnahmen nach Quelle</a>
+    }
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
 @if (liste is { } l)
 {
-    <p class="knopfreihe"><a href="sponsoren/pakete">Sponsoringpakete</a> <a href="spendenaktionen">Spendenaktionen</a> <a href="foerderung">Fördermittel</a> <a href="foerderung/auswertung">Einnahmen nach Quelle</a></p>
     @if (l.Count == 0) { <p>Noch kein Sponsor aufgenommen.</p> }
     <ul class="fundliste">
         @foreach (var s in l)

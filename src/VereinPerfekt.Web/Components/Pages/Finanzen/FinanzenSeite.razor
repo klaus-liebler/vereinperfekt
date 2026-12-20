@@ -5,36 +5,43 @@
 @using VereinPerfekt.Domain.Finanzen
 @inject BeitragsDienst Dienst
 @inject PruefungsDienst Pruefungen
+@inject ZahlungsDienst Zahlungen
+@inject BuchhaltungsDienst Buchhaltung
 
-@* Übersicht der Beitragsläufe (UC-301). *@
+@* Übersicht der Finanzen: Kennzahlen, Wege zu den Aufgaben, Beitragsläufe (UC-301). *@
 <PageTitle>Finanzen – VereinPerfekt</PageTitle>
-<h1>Finanzen</h1>
+<Seitenkopf Titel="Finanzen">
+    @if (laeufe is not null)
+    {
+        <a href="finanzen/auszug">Kontoauszug einlesen</a>
+        <a class="knopf" href="finanzen/beitragslauf">Beitragslauf vorbereiten</a>
+    }
+</Seitenkopf>
 <FehlerHinweis Fehler="fehler" />
-@if (darfPruefungen)
+@if (laeufe is null && darfPruefungen)
 {
-    <p><a href="finanzen/pruefung">Jahresabschluss und Kassenprüfung</a></p>
+    <p><a class="knopf" href="finanzen/pruefung">Jahresabschluss und Kassenprüfung</a></p>
 }
 @if (laeufe is not null)
 {
-    <p class="knopfreihe">
-        <a class="knopf" href="finanzen/beitragslauf">Beitragslauf vorbereiten</a>
-        <a class="knopf" href="finanzen/einzug">Lastschrifteinzug</a>
-        <a class="knopf" href="finanzen/auszug">Kontoauszug</a>
-        <a href="finanzen/offen">Offene Forderungen</a>
-        <a href="finanzen/buchungen">Buchungen</a>
-        <a href="finanzen/kasse">Barkassen</a>
-        <a href="finanzen/jahr">Einnahmen und Ausgaben</a>
-        <a href="finanzen/spenden">Spenden</a>
-        <a href="finanzen/kategorien">Kategorien</a>
-        <a href="finanzen/beitragsordnung">Beitragsordnung</a>
-        <a href="finanzen/verguetung">Vergütung</a>
-        <a href="finanzen/pflichtstunden">Pflichtstunden</a>
-        <a href="finanzen/konto">Vereinskonto</a>
-    </p>
+    <div class="kennzahlen">
+        <Kennzahl Name="Offene Forderungen" Wert="@Geld.Text(offen.Sum(f => f.OffenCent))" Zusatz="@($"{offen.Count} {(offen.Count == 1 ? "Rechnung" : "Rechnungen")}")" Ziel="finanzen/offen" />
+        <Kennzahl Name="Überfällig" Wert="@Geld.Text(ueberfaellig.Sum(f => f.OffenCent))" Zusatz="@($"{ueberfaellig.Count} {(ueberfaellig.Count == 1 ? "Rechnung" : "Rechnungen")}")" Ziel="finanzen/offen" />
+        <Kennzahl Name="In den Barkassen" Wert="@Geld.Text(kassen.Sum(k => k.BestandCent))" Zusatz="@($"{kassen.Count} {(kassen.Count == 1 ? "Kasse" : "Kassen")}")" Ziel="finanzen/kasse" />
+        <Kennzahl Name="@($"Ergebnis {jahr}")" Wert="@Geld.Text(ergebnis)" Zusatz="Einnahmen minus Ausgaben" Ziel="finanzen/jahr" />
+    </div>
+    <div class="wege">
+        <nav class="flaeche" aria-labelledby="weg-beitraege"><h2 id="weg-beitraege">Beiträge</h2>
+            <a href="finanzen/einzug">Lastschrifteinzug</a><a href="finanzen/offen">Offene Forderungen</a><a href="finanzen/beitragsordnung">Beitragsordnung</a><a href="finanzen/pflichtstunden">Pflichtstunden</a></nav>
+        <nav class="flaeche" aria-labelledby="weg-buchhaltung"><h2 id="weg-buchhaltung">Buchhaltung</h2>
+            <a href="finanzen/buchungen">Buchungen</a><a href="finanzen/kasse">Barkassen</a><a href="finanzen/jahr">Einnahmen und Ausgaben</a>@if (darfPruefungen) { <a href="finanzen/pruefung">Jahresabschluss und Kassenprüfung</a> }</nav>
+        <nav class="flaeche" aria-labelledby="weg-weiteres"><h2 id="weg-weiteres">Spenden, Vergütung, Einstellungen</h2>
+            <a href="finanzen/spenden">Spenden</a><a href="finanzen/verguetung">Vergütung</a><a href="finanzen/kategorien">Kategorien</a><a href="finanzen/konto">Vereinskonto</a></nav>
+    </div>
     <h2>Beitragsläufe</h2>
     @if (laeufe.Count == 0)
     {
-        <p>Noch kein Beitragslauf.</p>
+        <p class="leer">Noch kein Beitragslauf.</p>
     }
     <ul class="fundliste">
         @foreach (var l in laeufe)
@@ -53,15 +60,25 @@
 
 @code {
     private IReadOnlyList<Laufzeile>? laeufe;
+    private IReadOnlyList<OffeneForderung> offen = [], ueberfaellig = [];
+    private IReadOnlyList<Kassenzeile> kassen = [];
     private FachlicherFehler? fehler;
     private bool darfPruefungen;
+    private int jahr;
+    private long ergebnis;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            jahr = Zahlungen.Heute.Year;
             darfPruefungen = (await Pruefungen.DarfSehenAsync()).Erlaubt;
-            laeufe = await Dienst.LaeufeAsync();
+            var liste = await Dienst.LaeufeAsync();
+            offen = await Zahlungen.ForderungenAsync();
+            ueberfaellig = [.. offen.Where(f => f.Faellig < Zahlungen.Heute)];
+            kassen = await Buchhaltung.KassenAsync();
+            ergebnis = (await Buchhaltung.JahrAsync(jahr)).Ergebnis();
+            laeufe = liste;
         }
         catch (FachlicherFehler f)
         {

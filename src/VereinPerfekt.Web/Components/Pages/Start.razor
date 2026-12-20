@@ -31,18 +31,28 @@
 }
 else if (ansicht is { } a)
 {
-    <h1>@(a.Vorname.Length > 0 ? $"Hallo {a.Vorname}" : "Heute")</h1>
+    <Seitenkopf Titel="@(a.Vorname.Length > 0 ? $"Hallo {a.Vorname}" : "Heute")" Unterzeile="@a.Heute.ToString("dddd, d. MMMM yyyy", Kultur)" />
+    @if (zahlen.Count > 0)
+    {
+        <div class="kennzahlen">
+            @foreach (var z in zahlen)
+            {
+                <Kennzahl Name="@z.Name" Wert="@z.Wert" Zusatz="@z.Zusatz" Ziel="@z.Ziel" />
+            }
+        </div>
+    }
     <NaechsteSchritteAnzeige Schritte="schritte" />
     @if (fehler is not null)
     {
         <p class="hinweis" role="alert">@fehler</p>
     }
 
+    <div class="@(zahlen.Count > 0 ? "zweispaltig" : null)">
     @if (a.Aufgaben.Count > 0)
     {
-        <section aria-labelledby="aufgaben">
+        <section class="flaeche" aria-labelledby="aufgaben">
             <h2 id="aufgaben">Zu tun</h2>
-            <ul class="fundliste">
+            <ul class="fundliste kompakt">
                 @foreach (var x in a.Aufgaben)
                 {
                     <li><a href="@x.Link">@x.Text</a></li>
@@ -51,7 +61,7 @@ else if (ansicht is { } a)
         </section>
     }
 
-    <section aria-labelledby="termine">
+    <section class="flaeche" aria-labelledby="termine">
         <h2 id="termine">Nächste Termine</h2>
         @if (a.Termine.Count == 0)
         {
@@ -119,6 +129,7 @@ else if (ansicht is { } a)
         </ul>
         <p><a href="kalender">Termine in die eigene Kalender-App übernehmen</a> · <a href="mitteilungen">Mitteilungen aufs Handy</a> · <a href="beitraege">Meine Beiträge</a> · <a href="teilhabe">Teilhabe: was hilft</a> · <a href="geburtstage">Geburtstage</a></p>
     </section>
+    </div>
 
     <details class="aufs-handy">
         <summary>VereinPerfekt aufs Handy holen</summary>
@@ -135,6 +146,15 @@ else if (ansicht is { } a)
     private HeuteAnsicht? ansicht;
     private NaechsteSchritte? schritte;
     private string? fehler;
+    private readonly List<Zahl> zahlen = [];
+
+    private sealed record Zahl(string Name, string Wert, string Zusatz, string Ziel);
+
+    [CascadingParameter] private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? Anmeldung { get; set; }
+
+    [Inject] private MitgliederDienst Mitglieder { get; set; } = default!;
+
+    [Inject] private VereinPerfekt.Application.Finanzen.ZahlungsDienst Zahlungen { get; set; } = default!;
 
     [SupplyParameterFromForm] private string? Wahl { get; set; }
 
@@ -143,6 +163,19 @@ else if (ansicht is { } a)
         if (Ausfuehrung.PersonId is not null)
         {
             ansicht = await Dienst.AnsichtAsync();
+            if (Anmeldung is { } wer && Layout.Hauptmenue.Verwaltet((await wer).User) && (await Mitglieder.DarfLesenAsync()).Erlaubt)
+            {
+                var liste = await Mitglieder.ListeAsync(ansicht.Heute);
+                zahlen.Add(new("Mitglieder", $"{liste.Count}", $"{liste.Count(m => m.Alter < 18)} unter 18 Jahren", "mitglieder"));
+                zahlen.Add(new("Zu tun", $"{ansicht.Aufgaben.Count}", "offene Punkte für mich", "aufgaben"));
+                if ((await Zahlungen.DarfLesenAsync()).Erlaubt)
+                {
+                    var offen = await Zahlungen.ForderungenAsync();
+                    zahlen.Add(new("Offene Forderungen", VereinPerfekt.Domain.Finanzen.Geld.Text(offen.Sum(f => f.OffenCent)), $"{offen.Count} Rechnungen, {offen.Count(f => f.Faellig < ansicht.Heute)} überfällig", "finanzen/offen"));
+                }
+
+                zahlen.Add(new("Termine", $"{ansicht.Termine.Count(t => t.Datum < ansicht.Heute.AddDays(7))}", "in den nächsten 7 Tagen", "training"));
+            }
         }
     }
 

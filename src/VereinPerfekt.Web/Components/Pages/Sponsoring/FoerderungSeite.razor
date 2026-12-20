@@ -9,13 +9,13 @@
 
 @* Förderanträge mit Stand und nächster Frist (UC-2406). *@
 <PageTitle>Fördermittel – VereinPerfekt</PageTitle>
-<p><a href="sponsoren">Sponsoren</a></p>
-<h1>Fördermittel</h1>
+<Seitenkopf Titel="Fördermittel" Zurueck="sponsoren" ZurueckText="Sponsoren">
+    @if (liste is not null) { <a href="foerderung/zahlen">Zahlen für Förderanträge</a> }
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
 @if (liste is { } l)
 {
-    <p><a href="foerderung/zahlen">Zahlen für Förderanträge</a></p>
     @if (l.Count == 0) { <p>Noch kein Antrag erfasst.</p> }
     <ul class="fundliste">
         @foreach (var a in l)

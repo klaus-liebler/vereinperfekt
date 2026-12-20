@@ -6,7 +6,13 @@
 
 <PageTitle>Mitglieder – VereinPerfekt</PageTitle>
 
-<h1>Mitglieder</h1>
+<Seitenkopf Titel="Mitglieder" Angesagt Unterzeile="@(freigabe is { Erlaubt: true } ? $"{zeilen.Count} Personen sind am {stichtag:dd.MM.yyyy} Mitglied{(einheitId is null ? "" : " in der gewählten Einheit")}" : null)">
+    @if (freigabe is { Erlaubt: true })
+    {
+        <a href="mitglieder/antraege">Online-Anträge</a>
+        <a class="knopf" href="mitglieder/aufnehmen">Mitglied aufnehmen</a>
+    }
+</Seitenkopf>
 
 @if (freigabe is { Erlaubt: false })
 {
@@ -14,7 +20,7 @@
 }
 else
 {
-    <form class="filter" @onsubmit="LadenAsync" @onsubmit:preventDefault>
+    <form class="filter flaeche" @onsubmit="LadenAsync" @onsubmit:preventDefault>
         <label>Stichtag <input type="date" @bind="stichtag" @bind:after="LadenAsync" /></label>
         <label>
             @(profil?.Vorlage.Abteilung ?? "Abteilung")/Gruppe
@@ -27,16 +33,9 @@ else
             </select>
         </label>
         <label>Suche <input type="search" @bind="suche" @bind:event="oninput" @bind:after="LadenAsync" placeholder="Name oder Nummer" /></label>
-        <a class="knopf" href="mitglieder/aufnehmen">Mitglied aufnehmen</a>
-        <a href="mitglieder/antraege">Online-Anträge</a>
-        <a href="mitglieder/ehrungen">Ehrungen</a>
-        <a href="mitglieder/verbaende">Verbände</a>
-        <a href="mitglieder/statistik">Auswertungen</a>
     </form>
 
-    <p class="fussnote" aria-live="polite">@zeilen.Count Personen sind am @stichtag.ToString("dd.MM.yyyy") Mitglied@(einheitId is null ? "" : " in der gewählten Einheit").</p>
-
-    <div class="rollbar">
+    <div class="rollbar flaeche tabelle">
         <table>
             <caption class="unsichtbar">Mitglieder am @stichtag.ToString("dd.MM.yyyy")</caption>
             <thead>
@@ -50,7 +49,7 @@ else
                         <td><a href="personen/@z.PersonId">@z.Sortiername</a></td>
                         <td>@z.Alter</td>
                         <td class="breit">@string.Join(", ", z.Einheiten)</td>
-                        <td class="breit">@string.Join(", ", z.Rollen)</td>
+                        <td class="breit">@foreach (var r in z.Rollen) { <span class="marker">@r</span> }</td>
                     </tr>
                 }
             </tbody>

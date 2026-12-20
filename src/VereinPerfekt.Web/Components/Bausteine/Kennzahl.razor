@@ -1,0 +1,9 @@
+@* Kachel mit einer Zahl; steht in einem Rahmen mit der Klasse „kennzahlen“. *@
+<a class="kennzahl" href="@Ziel"><span>@Name</span><strong>@Wert</strong><small>@Zusatz</small></a>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Wert { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Ziel { get; set; } = string.Empty;
+    [Parameter] public string? Zusatz { get; set; }
+}

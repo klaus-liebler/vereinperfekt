@@ -9,17 +9,19 @@
 
 @* Sortiment, Absatz und Einstellungen des Shops (UC-2501, UC-2510). *@
 <PageTitle>Vereinsshop: Sortiment – VereinPerfekt</PageTitle>
-<h1>Vereinsshop<small>Sortiment und Bestand</small></h1>
+<Seitenkopf Titel="Vereinsshop" Unterzeile="Sortiment und Bestand">
+    @if (v is not null)
+    {
+        <a href="shop">Shop ansehen</a>
+        <a href="shop/ausgabe">Ausgabe und Verkauf</a>
+        <a class="knopf" href="shop/verwaltung/neu">Artikel anlegen</a>
+    }
+</Seitenkopf>
 <FehlerHinweis Fehler="fehler" />
 @if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
 @if (v is { } a)
 {
     @if (a.Einstellung is null) { <p class="hinweis">Der Shop ist noch nicht eingerichtet. Bitte zuerst unten die Einstellungen ausfüllen.</p> }
-    <p class="knopfreihe">
-        <a class="knopf" href="shop/verwaltung/neu">Artikel anlegen</a>
-        <a href="shop/ausgabe">Ausgabe und Verkauf</a>
-        <a href="shop">Shop ansehen</a>
-    </p>
     @if (a.Artikel.Any(x => !x.Sammelbestellung && x.Varianten.Any(w => w.Knapp)))
     {
         <section aria-labelledby="knapp"><h2 id="knapp">Bald nachbestellen</h2>

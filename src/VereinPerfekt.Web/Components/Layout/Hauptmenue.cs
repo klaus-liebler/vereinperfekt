@@ -1,0 +1,70 @@
+using System.Security.Claims;
+using VereinPerfekt.Domain.Verein;
+
+namespace VereinPerfekt.Web.Components.Layout;
+
+/// <param name="Rollen">Wer den Punkt im Seitenmenü sieht; leer = jede Person mit einer Funktion. Rechte prüfen weiter die Dienste.</param>
+public sealed record Menuepunkt(string Gruppe, string Titel, string Ziel, string Symbol, params Rolle[] Rollen);
+
+/// <summary>
+/// Hauptmenü in zwei Gestalten: Wer eine Funktion im Verein hat, bekommt das gruppierte Seitenmenü wie in den anderen xPerfekt-Systemen, nur mit den
+/// Punkten der eigenen Rollen. Mitglieder und Eltern bekommen die kurze Leiste fürs Handy.
+/// </summary>
+public static class Hauptmenue
+{
+    private static readonly Rolle[] Leitung = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung];
+    private static readonly Rolle[] Kasse = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Kassenwart];
+    private static readonly Rolle[] Trainer = [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung];
+
+    private static readonly Menuepunkt[] verwaltung =
+    [
+        new("Übersicht", "Heute", "", "haus"), new("Übersicht", "Aufgaben", "aufgaben", "haken"), new("Übersicht", "Nachrichten", "nachrichten", "brief"),
+        new("Mitglieder", "Mitglieder", "mitglieder", "personen"), new("Mitglieder", "Anträge", "mitglieder/antraege", "blatt", Leitung),
+        new("Mitglieder", "Ehrungen", "mitglieder/ehrungen", "stern", Leitung), new("Mitglieder", "Geburtstage", "geburtstage", "kalender", [.. Leitung, .. Trainer]),
+        new("Mitglieder", "Verbände", "mitglieder/verbaende", "hammer", Leitung), new("Mitglieder", "Auswertungen", "mitglieder/statistik", "balken", Leitung),
+        new("Sport und Proben", "Training", "training", "uhr"), new("Sport und Proben", "Belegung", "training/belegung", "kalender"), new("Sport und Proben", "Turniere", "turniere", "pokal"),
+        new("Sport und Proben", "Auswärts", "auswaerts", "bus"), new("Sport und Proben", "Monitor", "monitor", "monitor"),
+        new("Vereinsleben", "Veranstaltungen", "veranstaltungen", "kalender"), new("Vereinsleben", "Versammlungen", "versammlungen", "hammer"),
+        new("Vereinsleben", "Beschlüsse", "beschluesse", "blatt"), new("Vereinsleben", "Ordnungen", "ordnungen", "blatt"),
+        new("Geld", "Finanzen", "finanzen", "muenze", Kasse), new("Geld", "Offene Forderungen", "finanzen/offen", "uhr", Kasse), new("Geld", "Buchungen", "finanzen/buchungen", "blatt", Kasse),
+        new("Geld", "Kassenprüfung", "finanzen/pruefung", "haken", [.. Kasse, Rolle.Kassenpruefung]), new("Geld", "Abrechnungen", "abrechnung/freigabe", "haken", [.. Kasse, Rolle.Abteilungsleitung]),
+        new("Geld", "Sponsoren", "sponsoren", "hand", [.. Kasse, Rolle.Sponsoring]), new("Geld", "Spendenaktionen", "spendenaktionen", "hand", [.. Kasse, Rolle.Sponsoring]),
+        new("Geld", "Fördermittel", "foerderung", "balken", [.. Kasse, Rolle.Sponsoring]),
+        new("Material", "Inventar", "inventar", "kiste"), new("Material", "Shop", "shop", "tasche"), new("Material", "Shop-Ausgabe", "shop/ausgabe", "tasche", [.. Leitung, Rolle.Shop]),
+        new("Material", "Fundbüro", "fundbuero", "lupe"),
+        new("Verwaltung", "Postausgang", "postausgang", "brief", Leitung), new("Verwaltung", "Vereinsprofil", "verwaltung/vereinsprofil", "rad", Leitung),
+        new("Verwaltung", "Website und Aushang", "verwaltung/einbettung", "monitor", Leitung), new("Verwaltung", "Zugänge", "verwaltung/zugaenge", "personen", Leitung),
+        new("Für mich", "Meine Beiträge", "beitraege", "muenze"), new("Für mich", "Meine Abrechnung", "abrechnung", "uhr", Trainer), new("Für mich", "Teilhabe", "teilhabe", "hand"),
+        new("Für mich", "Kalender-Abo", "kalender", "kalender"),
+    ];
+
+    private static readonly Menuepunkt[] mitglied =
+    [
+        new("", "Heute", "", "haus"), new("", "Training", "training", "uhr"), new("", "Nachrichten", "nachrichten", "brief"), new("", "Beiträge", "beitraege", "muenze"),
+        new("Mehr", "Aufgaben", "aufgaben", "haken"), new("Mehr", "Turniere", "turniere", "pokal"), new("Mehr", "Auswärts", "auswaerts", "bus"),
+        new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Versammlungen", "versammlungen", "hammer"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
+        new("Mehr", "Ordnungen", "ordnungen", "blatt"), new("Mehr", "Inventar", "inventar", "kiste"), new("Mehr", "Shop", "shop", "tasche"), new("Mehr", "Fundbüro", "fundbuero", "lupe"),
+        new("Mehr", "Geburtstage", "geburtstage", "stern"), new("Mehr", "Teilhabe", "teilhabe", "hand"), new("Mehr", "Mitteilungen", "mitteilungen", "brief"),
+        new("Mehr", "Kalender-Abo", "kalender", "kalender"),
+    ];
+
+    /// <summary>Hat die Person eine Funktion im Verein, also Verwaltungsarbeit?</summary>
+    public static bool Verwaltet(ClaimsPrincipal person) => Enum.GetValues<Rolle>().Any(r => person.IsInRole(r.ToString()));
+
+    public static IReadOnlyList<Menuepunkt> Fuer(ClaimsPrincipal person) => Verwaltet(person)
+        ? [.. verwaltung.Where(p => p.Rollen.Length == 0 || p.Rollen.Any(r => person.IsInRole(r.ToString())))]
+        : mitglied;
+
+    /// <summary>Der Menüpunkt zur geöffneten Seite: das längste passende Ziel, damit nie zwei Punkte zugleich hervorgehoben sind.</summary>
+    public static Menuepunkt? Aktiv(IEnumerable<Menuepunkt> menue, string pfad)
+    {
+        ArgumentNullException.ThrowIfNull(pfad);
+        var seite = pfad.Split('?', '#')[0].Trim('/');
+        if (seite.StartsWith("personen/", StringComparison.Ordinal))
+        {
+            seite = "mitglieder";
+        }
+
+        return menue.Where(p => p.Ziel == seite || (p.Ziel.Length > 0 && seite.StartsWith(p.Ziel + "/", StringComparison.Ordinal))).MaxBy(p => p.Ziel.Length);
+    }
+}

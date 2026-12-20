@@ -7,16 +7,15 @@
 
 @* Termine und Regeltermine der Gruppen (UC-701, FA-702). Statisch gerendert mit einfachen Formularen (FA-401). *@
 <PageTitle>Training und Proben – VereinPerfekt</PageTitle>
-<h1>Training und Proben</h1>
-<p class="knopfreihe">
-    @if (planbar)
-    {
-        <a class="knopf" href="@Neu("regel")">Regeltermin anlegen</a>
-        <a class="knopf" href="@Neu("zusatz")">Zusatztermin anlegen</a>
-    }
+<Seitenkopf Titel="Training und Proben">
     <a href="training/belegung">Belegungsplan</a>
     <a href="training/raeume">Räume, Plätze und Ferien</a>
-</p>
+    @if (planbar)
+    {
+        <a href="@Neu("zusatz")">Zusatztermin anlegen</a>
+        <a class="knopf" href="@Neu("regel")">Regeltermin anlegen</a>
+    }
+</Seitenkopf>
 
 @if (ansicht is { } a)
 {

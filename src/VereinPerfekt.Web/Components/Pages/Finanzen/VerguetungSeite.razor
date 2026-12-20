@@ -7,14 +7,18 @@
 
 @* Stufen, Vereinbarungen, Freibeträge und Nachweise der Übungsleitungen (Modul 19). *@
 <PageTitle>Vergütung – VereinPerfekt</PageTitle>
-<p><a href="finanzen">Finanzen</a></p>
-<h1>Vergütung<small>Übungsleitung, Dirigat und Ehrenamt</small></h1>
+<Seitenkopf Titel="Vergütung" Unterzeile="Übungsleitung, Dirigat und Ehrenamt" Zurueck="finanzen" ZurueckText="Finanzen">
+    @if (u is not null)
+    {
+        <a href="abrechnung/freigabe">Abrechnungen freigeben</a>
+        <a class="knopf" href="finanzen/verguetung/auszahlung">Auszahlungen</a>
+    }
+</Seitenkopf>
 <FehlerHinweis Fehler="fehler" />
 @if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
 @if (u is { } x)
 {
     var darf = x.Verwalten.Erlaubt;
-    <p class="knopfreihe"><a class="knopf" href="finanzen/verguetung/auszahlung">Auszahlungen</a> <a href="abrechnung/freigabe">Abrechnungen freigeben</a></p>
     <h2>Vereinbarungen</h2>
     @if (x.Vereinbarungen.Count == 0) { <p>Noch keine.</p> }
     <ul class="fundliste">@foreach (var v in x.Vereinbarungen)

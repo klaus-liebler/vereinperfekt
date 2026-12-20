@@ -7,11 +7,17 @@
 
 @* Alle Veranstaltungen des Vereins als Rahmen (Modul 14): Feste, Turniere, Versammlungen, Konzerte. *@
 <PageTitle>Veranstaltungen – VereinPerfekt</PageTitle>
-<h1>Veranstaltungen</h1>
+<Seitenkopf Titel="Veranstaltungen">
+    <a href="aufgaben">Meine Aufgaben</a>
+    @if (l is { DarfAnlegen: true })
+    {
+        <a href="veranstaltungen/vorlagen">Vorlagen</a>
+        <a class="knopf" href="veranstaltungen/neu">Veranstaltung anlegen</a>
+    }
+</Seitenkopf>
 <FehlerHinweis Fehler="fehler" />
 @if (l is not null)
 {
-    <p class="knopfreihe">@if (l.DarfAnlegen) { <a class="knopf" href="veranstaltungen/neu">Veranstaltung anlegen</a> } <a href="aufgaben">Meine Aufgaben</a></p>
     @if (l.Kommende.Count == 0) { <p>Es steht keine Veranstaltung an.</p> }
     @Zeilen(l.Kommende)
     @if (stunden is { Zeilen.Count: > 0 } m)
