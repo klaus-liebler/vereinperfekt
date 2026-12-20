@@ -120,7 +120,8 @@ auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 
 ## Beiträge und Forderungen (Modul 3)
 
-`Beitragsordnung`, `Beitragssatz`, `Ermaessigungssatz`, `Ermaessigung` und `Beitragszahler` sind bitemporal. Ein `Beitragssatz` kennt nur den Beginn
+`Beitragsordnung`, `Beitragssatz`, `Ermaessigungssatz`, `Ermaessigungsteil`, `Ermaessigung` und `Beitragszahler` sind bitemporal.
+`Ermaessigungsteil` ordnet einer Ermäßigung die Beitragsteile zu, eine Zeile je Teil; ohne Zeile gilt sie für alle. Ein `Beitragssatz` kennt nur den Beginn
 seiner Altersstufe; sie endet, wo die nächste beginnt, so kann keine Lücke entstehen. `Beitragsrechner` (Domain) rechnet ohne Datenbank.
 
 `Beitragslauf` (Arbeitsdaten) hält nur Zeitraum, Fälligkeit, Vorlage und Freigabe. Berechnet wird immer neu; `Beitragsvorschau.Pruefwert` (SHA-256 über

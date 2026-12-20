@@ -159,4 +159,32 @@ public class BeitragsDienstTests(Testdatenbank t)
         (await kasse.PersonAsync(sophie, A))!.Zahler.ShouldBe("Hoffmann, Ute");
         (await Should.ThrowAsync<FachlicherFehler>(async () => await kasse.ZahlerSetzenAsync(sophie, await MitNameAsync(db, "Mats", "Brinkmann"), A))).Grundcode.ShouldBe("ZAHLER_MINDERJAEHRIG");
     }
+
+    [Fact]
+    public async Task Ermaessigung_gilt_fuer_die_gewaehlten_Beitragsteile_ab_Datum_auch_im_Haertefall()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var kasse = await DienstAsync(db, "bernd.albers");
+        await using var transaktion = await db.Database.BeginTransactionAsync(A);   // wird nicht übernommen
+        var elif = await MitNameAsync(db, "Elif", "Demir");
+        // Ohne Festlegung gelten alle Teile: 60 € Grundbeitrag und 12 € Abteilung im Halbjahr, Studium 50 %
+        (await kasse.OrdnungAsync(new(2026, 1, 1), A)).Ermaessigungen.ShouldAllBe(r => r.Teile.Count == 3);
+        long Elif(Beitragsvorschau v) => v.Zahler.SelectMany(z => z.Posten).Where(p => p.Posten.PersonId == elif).Sum(p => p.Posten.BetragCent);
+        Elif(await kasse.VorschauAsync(new(2027, 1, 1), A)).ShouldBe(3600);
+
+        await kasse.ErmaessigungRegelnAsync(Ermaessigungsart.Studium, 50, [Beitragsteil.Grundbeitrag], new(2027, 1, 1), A);
+        Elif(await kasse.VorschauAsync(new(2027, 1, 1), A)).ShouldBe(3000 + 1200);
+        Elif(await kasse.VorschauAsync(new(2026, 1, 1), A)).ShouldBe(3600);      // vorher unverändert
+        var regel = (await kasse.OrdnungAsync(new(2027, 1, 1), A)).Ermaessigungen.Single(r => r.Art == Ermaessigungsart.Studium);
+        (regel.Prozent, regel.Teile.Single()).ShouldBe((50, Beitragsteil.Grundbeitrag));
+
+        await kasse.ErmaessigungSetzenAsync(elif, Ermaessigungsart.Haertefall, 100, new(2029, 1, 1), new(2029, 12, 31), A);
+        await kasse.ErmaessigungRegelnAsync(Ermaessigungsart.Haertefall, 0, [Beitragsteil.Abteilungen], new(2029, 1, 1), A);
+        Elif(await kasse.VorschauAsync(new(2029, 1, 1), A)).ShouldBe(6000);
+        (await Should.ThrowAsync<FachlicherFehler>(() => kasse.ErmaessigungRegelnAsync(Ermaessigungsart.Studium, 50, [], new(2027, 1, 1), A))).Grundcode.ShouldBe("TEIL_FEHLT");
+        var vorstand = await DienstAsync(db, "ute.hoffmann");
+        (await Should.ThrowAsync<FachlicherFehler>(() => vorstand.ErmaessigungRegelnAsync(Ermaessigungsart.Studium, 50, [Beitragsteil.Grundbeitrag], new(2027, 1, 1), A)))
+            .Grundcode.ShouldBe("NICHT_KASSENWART");
+    }
 }

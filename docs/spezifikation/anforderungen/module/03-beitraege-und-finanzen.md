@@ -59,10 +59,12 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Höchstbetrag für alle Abteilungen einer Person und Höchstbetrag je Familie (gleicher Haushalt, ab zwei Mitgliedern).
 - **Stichtag** ist der erste Tag des Zeitraums, bei späterem Eintritt der Eintrittstag. Geburtstag, Statusende und Wechsel der Abteilung wirken
   deshalb zum nächsten Zeitraum. Bei Ein- und Austritt zählen angefangene Monate, umstellbar auf den ganzen Zeitraum.
-- **Reihenfolge:** Grundbeitrag, Abteilungen, deren Höchstbetrag, Aufnahmegebühr, Ermäßigung auf alles davon, zuletzt der Familienhöchstbetrag ohne
-  Aufnahmegebühr. Der Familienabzug wird im Verhältnis verteilt, auf den Cent genau.
+- **Reihenfolge:** Grundbeitrag, Abteilungen, deren Höchstbetrag, Aufnahmegebühr, Ermäßigung auf die gewählten Teile, zuletzt der
+  Familienhöchstbetrag ohne Aufnahmegebühr. Der Familienabzug wird im Verhältnis verteilt, auf den Cent genau.
 - **Ermäßigung** hat ein Ablaufdatum (nur Rente darf ohne). Danach gilt der normale Beitrag, und der Trockenlauf weist darauf hin. Der Prozentsatz
   steht in der Beitragsordnung, beim Härtefall an der Person. Den Grund sieht nur die Kasse (Q-26); Lauf und Forderung nennen nur „Ermäßigung“.
+- **Wofür eine Ermäßigung gilt** (Klaus, 20.12.2026), legt der Verein je Grund und ab einem Datum fest: Grundbeitrag, Abteilungen und Gruppen,
+  Aufnahmegebühr. Vorgabe ist der ganze Beitrag. Das gilt auch für den Härtefall. Spätere Zusatzbeiträge (FA-311) kommen als weiterer Teil dazu.
 - **Wer zahlt:** Erwachsene selbst, für Minderjährige eine Person mit der Befugnis „Zahlung“, zuerst aus demselben Haushalt. Die Kasse kann eine andere
   Person eintragen. Je zahlende Person entsteht eine Forderung für die ganze Familie.
 - **Trockenlauf** rechnet, ohne zu speichern, und nennt jedes Mitglied, für das nichts gefordert werden kann (Geburtsdatum, Satz oder Zahler fehlt).

@@ -27,10 +27,19 @@
             </tbody>
         </table>
     </div>
-    @if (a.Ermaessigungen.Count > 0)
-    {
-        <p>Ermäßigung auf den ganzen Beitrag: @string.Join(", ", a.Ermaessigungen.OrderBy(e => e.Key).Select(e => $"{Anzeige.Text(e.Key)} {e.Value} %")). Härtefälle entscheidet die Kasse einzeln.</p>
-    }
+    <h2>Ermäßigungen</h2>
+    <div class="rollbar">
+        <table>
+            <thead><tr><th scope="col">Grund</th><th scope="col">Höhe</th><th scope="col">gilt für</th></tr></thead>
+            <tbody>
+                @foreach (var e in a.Ermaessigungen.Where(e => e.Prozent > 0 || e.Art == Ermaessigungsart.Haertefall))
+                {
+                    <tr><td>@Anzeige.Text(e.Art)</td><td>@(e.Art == Ermaessigungsart.Haertefall ? "im Einzelfall" : $"{e.Prozent} %")</td><td>@(e.Teile.Count == Enum.GetValues<Beitragsteil>().Length ? "den ganzen Beitrag" : string.Join(", ", e.Teile.Select(t => Anzeige.Text(t))))</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <h2>Regeln</h2>
     @if (a.Ordnung is { } o)
     {
         <p>Einzug @Anzeige.Text(o.Zeitraum), bei Ein- und Austritt @(o.Anteilig ? "nach angefangenen Monaten" : "für den ganzen Zeitraum"). Aufnahmegebühr @Geld.Text(o.AufnahmegebuehrCent).
@@ -101,14 +110,28 @@
                         <legend>Ermäßigung</legend>
                         <label>
                             Grund
-                            <select @bind="art">
-                                @foreach (var x in Enum.GetValues<Ermaessigungsart>().Where(x => x != Ermaessigungsart.Haertefall))
+                            <select @bind="art" @bind:after="ErmaessigungZeigen">
+                                @foreach (var x in Enum.GetValues<Ermaessigungsart>())
                                 {
                                     <option value="@x">@Anzeige.Text(x)</option>
                                 }
                             </select>
                         </label>
-                        <label>Prozent (0 = keine) <input type="number" min="0" max="100" @bind="prozent" /></label>
+                        @if (art == Ermaessigungsart.Haertefall)
+                        {
+                            <p class="fussnote">Die Höhe entscheidet die Kasse bei der Person.</p>
+                        }
+                        else
+                        {
+                            <label>Prozent (0 = keine) <input type="number" min="0" max="100" @bind="prozent" /></label>
+                        }
+                        <fieldset>
+                            <legend>gilt für</legend>
+                            @foreach (var x in Enum.GetValues<Beitragsteil>())
+                            {
+                                <label class="auswahl"><input type="checkbox" checked="@teile.Contains(x)" @onchange="e => { if (e.Value is true) { teile.Add(x); } else { teile.Remove(x); } }" /> @Anzeige.Text(x)</label>
+                            }
+                        </fieldset>
                         <button type="submit">Ermäßigung speichern</button>
                     </fieldset>
                 </form>
@@ -131,12 +154,14 @@
     private int abAlter, prozent;
     private decimal? jahresbetrag, abteilungenHoechstens, familieHoechstens;
     private decimal aufnahme;
+    private HashSet<Beitragsteil> teile = [.. Enum.GetValues<Beitragsteil>()];
 
     protected override async Task OnInitializedAsync()
     {
         stichtag = ab = Dienst.Heute;
         fuehren = await Dienst.DarfFuehrenAsync();
         await LadenAsync();
+        ErmaessigungZeigen();
         einheit = ansicht?.Einheiten.FirstOrDefault()?.EinheitId ?? Guid.Empty;
         if (ansicht?.Ordnung is { } o)
         {
@@ -150,7 +175,16 @@
 
     private Task SatzAsync() => AusfuehrenAsync(() => Dienst.SatzSetzenAsync(einheit, status, abAlter, Cent(jahresbetrag), ab));
 
-    private Task ErmaessigungAsync() => AusfuehrenAsync(() => Dienst.ErmaessigungssatzSetzenAsync(art, prozent, ab));
+    /// <summary>Füllt das Formular mit dem, was für den gewählten Grund gilt.</summary>
+    private void ErmaessigungZeigen()
+    {
+        if (ansicht?.Ermaessigungen.FirstOrDefault(e => e.Art == art) is { } regel)
+        {
+            (prozent, teile) = (regel.Prozent, [.. regel.Teile]);
+        }
+    }
+
+    private Task ErmaessigungAsync() => AusfuehrenAsync(() => Dienst.ErmaessigungRegelnAsync(art, prozent, teile, ab));
 
     private Task RegelnAsync() => AusfuehrenAsync(() =>
         Dienst.OrdnungAendernAsync(new(zeitraum, anteilig, Cent(aufnahme) ?? 0, Cent(abteilungenHoechstens), Cent(familieHoechstens)), ab));

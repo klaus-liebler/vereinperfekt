@@ -7,7 +7,10 @@ namespace VereinPerfekt.Application.Finanzen;
 
 public sealed record Satzzeile(Guid EinheitId, string Einheit, bool Grundbeitrag, Mitgliedsstatus Status, int AbAlter, long JahresbetragCent);
 
-public sealed record Ordnungsansicht(Beitragsordnung? Ordnung, IReadOnlyList<Satzzeile> Saetze, IReadOnlyDictionary<Ermaessigungsart, int> Ermaessigungen,
+/// <summary>Höhe und Reichweite einer Ermäßigung; beim Härtefall ist <paramref name="Prozent"/> 0, weil er an der Person steht.</summary>
+public sealed record Ermaessigungsregel(Ermaessigungsart Art, int Prozent, IReadOnlyList<Beitragsteil> Teile);
+
+public sealed record Ordnungsansicht(Beitragsordnung? Ordnung, IReadOnlyList<Satzzeile> Saetze, IReadOnlyList<Ermaessigungsregel> Ermaessigungen,
     IReadOnlyList<Einheitsangaben> Einheiten);
 
 public sealed record Ordnungsentwurf(Beitragszeitraum Zeitraum, bool Anteilig, long AufnahmegebuehrCent, long? AbteilungenHoechstensCent, long? FamilieHoechstensCent);

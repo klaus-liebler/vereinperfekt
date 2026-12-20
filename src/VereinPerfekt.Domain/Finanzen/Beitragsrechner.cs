@@ -14,8 +14,13 @@ public sealed record Abteilungsteilnahme(Guid EinheitId, string Name, Mitgliedss
 /// <param name="Abteilungen">Abteilungen und Gruppen.</param>
 /// <param name="ErmaessigungProzent">0 bis 100.</param>
 /// <param name="HaushaltId">Hauptwohnung, für den Familienhöchstbetrag.</param>
+/// <param name="ErmaessigungTeile">Beitragsteile, für die die Ermäßigung gilt; <c>null</c> = alle.</param>
 public sealed record Beitragsmitglied(Guid PersonId, int? Alter, Mitgliedsstatus Status, int Mitgliedsmonate, bool Neu,
-    IReadOnlyList<Abteilungsteilnahme> Abteilungen, int ErmaessigungProzent = 0, Guid? HaushaltId = null);
+    IReadOnlyList<Abteilungsteilnahme> Abteilungen, int ErmaessigungProzent = 0, Guid? HaushaltId = null,
+    IReadOnlyCollection<Beitragsteil>? ErmaessigungTeile = null)
+{
+    internal int Ermaessigung(Beitragsteil teil) => ErmaessigungTeile?.Contains(teil) == false ? 0 : Math.Clamp(ErmaessigungProzent, 0, 100);
+}
 
 public sealed record Beitragsposten(Guid PersonId, Guid? EinheitId, Positionsart Art, long BetragCent, string Text);
 
@@ -61,7 +66,7 @@ public sealed record Abrechnungszeitraum(DateOnly Von, DateOnly Bis, string Text
 
 /// <summary>
 /// Beitrag nach Alter, Status und Abteilungen (FA-301, FA-310), deterministisch und ohne Datenbank. Reihenfolge: Grundbeitrag, Abteilungen,
-/// deren Höchstbetrag, Aufnahmegebühr, Ermäßigung auf alles davon, zuletzt der Familienhöchstbetrag.
+/// deren Höchstbetrag, Aufnahmegebühr, Ermäßigung auf die gewählten Teile davon, zuletzt der Familienhöchstbetrag.
 /// </summary>
 public static class Beitragsrechner
 {
@@ -140,12 +145,17 @@ public static class Beitragsrechner
             Dazu(Positionsart.Aufnahmegebuehr, ordnung.AufnahmegebuehrCent, "Aufnahmegebühr");
         }
 
-        if (m.ErmaessigungProzent > 0)
+        // Erst summieren, dann runden. Die Aufnahmegebühr bleibt getrennt, weil sie nicht zum Familienhöchstbetrag zählt.
+        long Abzug(Func<Beitragsposten, int> prozent) => -(long)Math.Round(posten.Sum(p => p.BetragCent * prozent(p)) / 100m, MidpointRounding.AwayFromZero);
+        var laufend = Abzug(p => p.Art switch
         {
-            var summe = posten.Sum(p => p.BetragCent);
-            Dazu(Positionsart.Ermaessigung, -(long)Math.Round(summe * Math.Min(m.ErmaessigungProzent, 100) / 100m, MidpointRounding.AwayFromZero), "Ermäßigung");
-        }
-
+            Positionsart.Grundbeitrag => m.Ermaessigung(Beitragsteil.Grundbeitrag),
+            Positionsart.Abteilungsbeitrag or Positionsart.AbteilungenHoechstens => m.Ermaessigung(Beitragsteil.Abteilungen),
+            _ => 0,
+        });
+        var aufnahme = Abzug(p => p.Art == Positionsart.Aufnahmegebuehr ? m.Ermaessigung(Beitragsteil.Aufnahmegebuehr) : 0);
+        Dazu(Positionsart.Ermaessigung, laufend, "Ermäßigung");
+        Dazu(Positionsart.ErmaessigungAufnahme, aufnahme, "Ermäßigung auf die Aufnahmegebühr");
         return posten;
     }
 
@@ -156,8 +166,7 @@ public static class Beitragsrechner
         var abzuege = new List<Beitragsposten>();
         foreach (var haushalt in mitglieder.Where(m => m.HaushaltId is not null).GroupBy(m => m.HaushaltId!.Value))
         {
-            // Die Aufnahmegebühr zählt nicht mit, auch nicht ihr ermäßigter Teil.
-            var beitraege = haushalt.Select(m => (m.PersonId, Cent: OhneAufnahme(posten.Where(p => p.PersonId == m.PersonId).ToList(), m.ErmaessigungProzent)))
+            var beitraege = haushalt.Select(m => (m.PersonId, Cent: posten.Where(p => p.PersonId == m.PersonId && ZaehltZurFamilie(p.Art)).Sum(p => p.BetragCent)))
                 .Where(b => b.Cent > 0).OrderBy(b => b.PersonId).ToList();
             var schon = schonBerechnet.GetValueOrDefault(haushalt.Key);
             var summe = beitraege.Sum(b => b.Cent);
@@ -177,9 +186,6 @@ public static class Beitragsrechner
         return abzuege;
     }
 
-    private static long OhneAufnahme(List<Beitragsposten> posten, int ermaessigung)
-    {
-        var aufnahme = posten.Where(p => p.Art == Positionsart.Aufnahmegebuehr).Sum(p => p.BetragCent);
-        return posten.Sum(p => p.BetragCent) - (long)Math.Round(aufnahme * (100 - Math.Min(ermaessigung, 100)) / 100m, MidpointRounding.AwayFromZero);
-    }
+    /// <summary>Die Aufnahmegebühr und ihre Ermäßigung zählen nicht zum Familienhöchstbetrag.</summary>
+    public static bool ZaehltZurFamilie(Positionsart art) => art is not (Positionsart.Aufnahmegebuehr or Positionsart.ErmaessigungAufnahme);
 }

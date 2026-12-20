@@ -51,6 +51,8 @@ public enum Positionsart
     Aufnahmegebuehr,
     [Description("Ermäßigung")]
     Ermaessigung,
+    [Description("Ermäßigung Aufnahmegebühr")]
+    ErmaessigungAufnahme,
     [Description("Familienhöchstbetrag")]
     FamilieHoechstens,
 }

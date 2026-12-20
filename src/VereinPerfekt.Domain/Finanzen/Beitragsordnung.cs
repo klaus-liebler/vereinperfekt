@@ -94,6 +94,31 @@ public class Ermaessigungssatz : BitemporaleVersion
     public int Prozent { get; set; }
 }
 
+/// <summary>Teile des Beitrags, für die der Verein eine Ermäßigung gelten lassen kann (Klaus, 20.12.2026).</summary>
+public enum Beitragsteil
+{
+    [Description("Grundbeitrag")]
+    Grundbeitrag,
+    [Description("Abteilungen und Gruppen")]
+    Abteilungen,
+    [Description("Aufnahmegebühr")]
+    Aufnahmegebuehr,
+}
+
+/// <summary>
+/// Die Ermäßigung (auch der Härtefall) gilt für diesen Beitragsteil. Eine Zeile je Teil, versioniert. Hat eine Ermäßigung keine Zeile, hat der Verein
+/// nichts eingeschränkt und sie gilt für alle Teile.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId), nameof(Art), nameof(Teil))]
+public class Ermaessigungsteil : BitemporaleVersion
+{
+    public Guid EinheitId { get; set; }
+
+    public Ermaessigungsart Art { get; set; }
+
+    public Beitragsteil Teil { get; set; }
+}
+
 /// <summary>
 /// Ermäßigung einer Person, solange der Nachweis gilt (<c>GueltigBis</c> = Ablauf; danach wieder der normale Beitrag). Den Grund sieht nur die
 /// Kasse (Q-26).

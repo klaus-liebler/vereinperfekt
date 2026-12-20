@@ -37,7 +37,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return new(await db.Gueltig<Beitragsordnung>(stichtag).FirstOrDefaultAsync(abbruch),
             einheiten.SelectMany(e => saetze[e.EinheitId].OrderBy(s => s.Status).ThenBy(s => s.AbAlter)
                 .Select(s => new Satzzeile(e.EinheitId, e.Name, e.Art == Einheitsart.Verein, s.Status, s.AbAlter, s.JahresbetragCent))).ToList(),
-            await db.Gueltig<Ermaessigungssatz>(stichtag).ToDictionaryAsync(s => s.Art, s => s.Prozent, abbruch), einheiten);
+            await ErmaessigungsregelnAsync(stichtag, abbruch), einheiten);
     }
 
     public async Task<NaechsteSchritte> OrdnungAendernAsync(Ordnungsentwurf entwurf, DateOnly ab, CancellationToken abbruch = default)
@@ -89,21 +89,49 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             : $"Die Stufe ab {abAlter} Jahren entfällt ab {ab:dd.MM.yyyy}.", Trockenlauf);
     }
 
-    public async Task<NaechsteSchritte> ErmaessigungssatzSetzenAsync(Ermaessigungsart art, int prozent, DateOnly ab, CancellationToken abbruch = default)
+    /// <param name="art">Grund der Ermäßigung.</param>
+    /// <param name="prozent">0 = keine Ermäßigung. Beim Härtefall ohne Bedeutung, dort entscheidet die Kasse je Person.</param>
+    /// <param name="teile">Beitragsteile, für die sie gilt; mindestens einer.</param>
+    /// <param name="ab">Gilt ab.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    public async Task<NaechsteSchritte> ErmaessigungRegelnAsync(Ermaessigungsart art, int prozent, IReadOnlyCollection<Beitragsteil> teile, DateOnly ab, CancellationToken abbruch = default)
     {
+        ArgumentNullException.ThrowIfNull(teile);
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
-        if (art == Ermaessigungsart.Haertefall)
+        var haertefall = art == Ermaessigungsart.Haertefall;
+        ProzentPruefen(haertefall ? 0 : prozent, 0);
+        if (teile.Count == 0)
         {
-            throw new FachlicherFehler("HAERTEFALL_EINZELN", "Den Härtefall entscheiden Sie bei der Person.");
+            throw new FachlicherFehler("TEIL_FEHLT", "Bitte mindestens einen Beitragsteil wählen. Soll es keine Ermäßigung geben, tragen Sie 0 Prozent ein.");
         }
 
-        ProzentPruefen(prozent, 0);
         var verein = await VereinAsync(ab, abbruch);
-        var bisher = await db.Q<Ermaessigungssatz>().Where(s => s.EinheitId == verein && s.Art == art && s.ErsetztDurchId == null).ToListAsync(abbruch);
-        db.Anwenden(Zeitachse.Setzen(bisher, prozent == 0 ? null : new Ermaessigungssatz { EinheitId = verein, Art = art, Prozent = prozent }, ab, null,
-            db.NeuerVorgang("Ermäßigungssatz geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
+        var vorgang = db.NeuerVorgang("Ermäßigung in der Beitragsordnung geändert", ausfuehrung, zeit);
+        if (!haertefall)
+        {
+            var bisher = await db.Q<Ermaessigungssatz>().Where(s => s.EinheitId == verein && s.Art == art && s.ErsetztDurchId == null).ToListAsync(abbruch);
+            db.Anwenden(Zeitachse.Setzen(bisher, prozent == 0 ? null : new Ermaessigungssatz { EinheitId = verein, Art = art, Prozent = prozent }, ab, null,
+                vorgang, Erfassungsart.AenderungAbDatum));
+        }
+
+        var zeilen = (await db.Q<Ermaessigungsteil>().Where(t => t.EinheitId == verein && t.Art == art && t.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(t => t.Teil);
+        foreach (var teil in Enum.GetValues<Beitragsteil>())
+        {
+            db.Anwenden(Zeitachse.Setzen(zeilen[teil].ToList(), teile.Contains(teil) ? new Ermaessigungsteil { EinheitId = verein, Art = art, Teil = teil } : null, ab, null,
+                vorgang, Erfassungsart.AenderungAbDatum));
+        }
+
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"{Anzeige.Text(art)}: {prozent} % Ermäßigung ab {ab:dd.MM.yyyy}.", Trockenlauf);
+        var wofuer = string.Join(", ", teile.Distinct().Order().Select(t => Anzeige.Text(t)));
+        return NaechsteSchritte.Mit($"{Anzeige.Text(art)}{(haertefall ? "" : $": {prozent} %")}, gilt ab {ab:dd.MM.yyyy} für: {wofuer}.", Trockenlauf);
+    }
+
+    private async Task<List<Ermaessigungsregel>> ErmaessigungsregelnAsync(DateOnly tag, CancellationToken abbruch)
+    {
+        var prozente = await db.Gueltig<Ermaessigungssatz>(tag).ToDictionaryAsync(s => s.Art, s => s.Prozent, abbruch);
+        var teile = (await db.Gueltig<Ermaessigungsteil>(tag).ToListAsync(abbruch)).ToLookup(t => t.Art, t => t.Teil);
+        return Enum.GetValues<Ermaessigungsart>().Select(a =>
+            new Ermaessigungsregel(a, prozente.GetValueOrDefault(a), teile[a].Any() ? teile[a].Order().ToList() : Enum.GetValues<Beitragsteil>())).ToList();
     }
 
     private static Folgeschritt Trockenlauf => new("Trockenlauf ansehen", "/finanzen/beitragslauf", true);
@@ -397,7 +425,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var einheiten = await db.Gueltig<Einheitsangaben>(zeitraum.Bis).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var kerne = (await db.Ueberschneidend<Personenkern>(zeitraum.Von, ende).AsNoTracking().Where(k => personen.Contains(k.PersonId)).ToListAsync(abbruch)).ToLookup(k => k.PersonId);
         var ermaessigungen = (await db.Q<Ermaessigung>().AsNoTracking().Where(e => e.ErsetztDurchId == null && personen.Contains(e.PersonId)).ToListAsync(abbruch)).ToLookup(e => e.PersonId);
-        var prozente = await db.Gueltig<Ermaessigungssatz>(zeitraum.Von).ToDictionaryAsync(s => s.Art, s => s.Prozent, abbruch);
+        var regeln = (await ErmaessigungsregelnAsync(zeitraum.Von, abbruch)).ToDictionary(r => r.Art);
         var haushalte = (await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.Hauptwohnung).ToListAsync(abbruch))
             .GroupBy(h => h.PersonId).ToDictionary(g => g.Key, g => g.Min(h => h.HaushaltId));
 
@@ -420,8 +448,8 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 ersterEintritt[p] >= zeitraum.Von,
                 abteilungen[p].Where(a => a.GiltAm(stichtag) && einheiten.ContainsKey(a.EinheitId))
                     .Select(a => new Abteilungsteilnahme(a.EinheitId, einheiten[a.EinheitId], a.Status)).OrderBy(a => a.Name, StringComparer.Ordinal).ToList(),
-                ermaessigung is null ? 0 : ermaessigung.Prozent ?? prozente.GetValueOrDefault(ermaessigung.Art),
-                haushalte.TryGetValue(p, out var h) ? h : null));
+                ermaessigung is null ? 0 : ermaessigung.Prozent ?? regeln[ermaessigung.Art].Prozent,
+                haushalte.TryGetValue(p, out var h) ? h : null, ermaessigung is null ? null : regeln[ermaessigung.Art].Teile));
         }
 
         var ergebnis = Beitragsrechner.Rechnen(ordnung, await db.Gueltig<Beitragssatz>(zeitraum.Von).ToListAsync(abbruch), mitglieder, zeitraum,
@@ -462,7 +490,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                join l in db.Q<Beitragslauf>() on f.BeitragslaufId equals l.Id
                where l.Von <= z.Bis && z.Von <= l.Bis && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
                group p by p.PersonId into g
-               select new { g.Key, Summe = g.Sum(p => p.Art == Positionsart.Aufnahmegebuehr ? 0 : p.BetragCent) }).ToDictionaryAsync(g => g.Key, g => g.Summe, abbruch);
+               select new { g.Key, Summe = g.Sum(p => p.Art == Positionsart.Aufnahmegebuehr || p.Art == Positionsart.ErmaessigungAufnahme ? 0 : p.BetragCent) }).ToDictionaryAsync(g => g.Key, g => g.Summe, abbruch);
 
     private async Task FristPruefenAsync(DateOnly faellig, CancellationToken abbruch)
     {

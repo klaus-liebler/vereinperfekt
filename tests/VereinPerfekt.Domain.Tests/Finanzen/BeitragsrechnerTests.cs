@@ -62,9 +62,21 @@ public class BeitragsrechnerTests
     public void Hoechstbetrag_der_Abteilungen_dann_Aufnahmegebuehr_dann_Ermaessigung()
     {
         var p = Beitragsrechner.Rechnen(Ordnung(aufnahme: 1000, abteilungen: 10000), Saetze, [Mitglied(30, neu: true, ermaessigung: 50, abteilungen: [Schach, Tennis])], Jahr).Posten;
-        p.Select(x => x.BetragCent).ShouldBe([12000, 2400, 9000, -1400, 1000, -11500]);
-        p[^1].Text.ShouldBe("Ermäßigung");   // ohne Grund (Q-26)
+        p.Select(x => x.BetragCent).ShouldBe([12000, 2400, 9000, -1400, 1000, -11000, -500]);
+        p[^2].Text.ShouldBe("Ermäßigung");   // ohne Grund (Q-26)
         Summe(Ordnung(aufnahme: 1000), Mitglied(30, neu: true, ermaessigung: 100)).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData(-6000, Beitragsteil.Grundbeitrag)]
+    [InlineData(-5000, Beitragsteil.Abteilungen)]   // nach dem Höchstbetrag
+    [InlineData(-500, Beitragsteil.Aufnahmegebuehr)]
+    [InlineData(-11000, Beitragsteil.Grundbeitrag, Beitragsteil.Abteilungen)]
+    public void Ermaessigung_gilt_nur_fuer_die_gewaehlten_Teile(long abzug, params Beitragsteil[] teile)
+    {
+        var m = Mitglied(30, neu: true, ermaessigung: 50, abteilungen: [Schach, Tennis]) with { ErmaessigungTeile = teile };
+        Beitragsrechner.Rechnen(Ordnung(aufnahme: 1000, abteilungen: 10000), Saetze, [m], Jahr).Posten
+            .Where(p => p.Art is Positionsart.Ermaessigung or Positionsart.ErmaessigungAufnahme).Sum(p => p.BetragCent).ShouldBe(abzug);
     }
 
     [Fact]
