@@ -366,6 +366,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Shop.Bestandsbewegung>().ToTable(t => t.HasCheckConstraint("Bestandsbewegung_Menge", "\"Menge\" <> 0"));
         builder.Entity<Domain.Shop.Artikelposten>().ToTable(t => t.HasCheckConstraint("Artikelposten_Menge", "\"Menge\" > 0 AND (\"Aufdruck\" IS NULL AND \"Rueckennummer\" IS NULL OR \"Menge\" = 1)"));
         builder.Entity<Domain.Shop.Artikelposten>().HasOne<Domain.Shop.Artikelpreis>().WithMany().HasForeignKey(p => new { p.ArtikelpreisId, p.ArtikelvarianteId }).HasPrincipalKey(p => new { p.Id, p.ArtikelvarianteId }).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Domain.Finanzen.Verguetungsvereinbarung>().ToTable(t => t.HasCheckConstraint("Verguetungsvereinbarung_Satz",
+            "num_nonnulls(\"VerguetungsstufeId\", \"SatzCent\") = 1 AND (\"SatzCent\" IS NULL OR \"SatzCent\" > 0)"));
+        builder.Entity<Domain.Finanzen.Verguetungsabrechnung>().HasIndex(a => new { a.PersonId, a.Monat }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Inventar.Inventarstueck>().HasIndex(s => s.Nummer).IsUnique();
         builder.Entity<Domain.Inventar.Inventarstueck>().ToTable(t => t.HasCheckConstraint("Inventarstueck_Werte",
             "\"Nummer\" > 0 AND \"Teile\" > 0 AND (\"AnschaffungCent\" IS NULL OR \"AnschaffungCent\" >= 0) AND (\"Nutzungsjahre\" IS NULL OR \"Nutzungsjahre\" > 0)"));

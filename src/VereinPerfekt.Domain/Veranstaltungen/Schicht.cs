@@ -3,19 +3,6 @@ using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Veranstaltungen;
 
-/// <summary>Was jemand für eine Schicht nachweisen soll (FA-1401).</summary>
-public enum Helferqualifikation
-{
-    [Description("Hygienebelehrung")]
-    Hygienebelehrung,
-    [Description("Einweisung Kasse")]
-    Kasse,
-    [Description("Einweisung Jugendschutz")]
-    Jugendschutz,
-    [Description("Erste Hilfe")]
-    ErsteHilfe,
-}
-
 /// <summary>
 /// Helferschicht einer Veranstaltung (FA-1401): keine Aufgabe, sondern eine Zeit mit mehreren Plätzen. Der Tag zählt ab dem Veranstaltungstag und
 /// wandert mit, wenn verlegt wird. Beendet = gestrichen.
@@ -43,7 +30,7 @@ public class Schicht : BeendbarerArbeitsdatensatz
 
     public int? Mindestalter { get; set; }
 
-    public Helferqualifikation? Qualifikation { get; set; }
+    public Qualifikation? Qualifikation { get; set; }
 
     /// <summary>Was mitzubringen ist, wo man sich meldet, ob die Schicht im Sitzen geht.</summary>
     public string? Bemerkung { get; set; }
@@ -69,15 +56,6 @@ public class Schichtzusage : BeendbarerArbeitsdatensatz
 
     /// <summary>Von der Leitung bestätigte Zeit; 0 = war nicht da, leer = noch nicht bestätigt.</summary>
     public int? GeleisteteMinuten { get; set; }
-}
-
-/// <summary>Nachweis einer Person, z. B. Hygienebelehrung, mit Gültigkeit (⚑ prüfen: Fristen der Auffrischung).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(PersonId), nameof(Qualifikation))]
-public class Helfernachweis : BitemporaleVersion
-{
-    public Guid PersonId { get; set; }
-
-    public Helferqualifikation Qualifikation { get; set; }
 }
 
 /// <summary>Aufruf an eine Abteilung oder Gruppe, freie Schichten zu übernehmen (FA-1402).</summary>

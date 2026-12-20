@@ -26,3 +26,18 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1904 | Lizenzen der Übungsleitung mit Ablauf (Verlängerung nötig), Einfluss auf Satz und Zuschüsse | Muss | 2 |
 | FA-1905 | Keine eigene Lohnbuchhaltung: Minijobs werden als Export an Lohnprogramm/Steuerberatung übergeben (Abgrenzung) | Muss | 3 |
 | FA-1906 | Vergütungsdaten nur für Vorstand, Kassenwart und die Person selbst; Abteilungsleitung sieht nur Stunden | Muss | 2 |
+
+## Stand der Umsetzung (20.12.2026)
+
+Umgesetzt: Stufen mit Stundensatz und nötiger Lizenz, Vereinbarungen je Person und Gruppe (Stufe oder eigener Satz je Stunde, Termin oder Monat) mit Ausdruck zur Unterschrift; Monatsabrechnung am Handy
+aus der erfassten Anwesenheit, abweichende Zeiten mit Grund, Fahrten, Auslagen und Pauschalen; Freigabe durch eine zweite Person; Überweisungsdatei (pain.001.001.09) und Buchung der Abbuchung je
+Abteilung; Freibeträge je Person und Jahr mit jährlicher Erklärung und Warnung ab 90 %; Lizenzen mit Erinnerung 90 Tage vor Ablauf; Minijobs als CSV für das Lohnbüro.
+
+Regeln: Beträge sehen nur die Person selbst, Kasse, Vorstand und Geschäftsführung; die Abteilungsleitung sieht Stunden und gibt nur ihre Gruppen frei. Niemand vereinbart oder gibt die eigene Vergütung
+frei. Abgerechnet werden abgeschlossene Monate, höchstens sechs zurück. Gibt es für Gruppe und Abteilung eine Vereinbarung, gilt die nähere. Der Betrag steht nach dem Einreichen fest; ein neuer Satz
+ändert Abgerechnetes nicht.
+
+Entschieden mit Empfehlung: Lizenzen der Übungsleitung und Nachweise der Helfenden (Hygiene, Führerschein …) stehen in derselben Tabelle `Qualifikationsnachweis`. Freibeträge zählen nach dem Tag der
+Zahlung ⚑. Vorgaben Stand 2026, je Verein mit Gültigkeit änderbar ⚑: 3.300 € Übungsleiter-, 960 € Ehrenamtspauschale im Jahr, 603 € Minijob im Monat, 30 Cent je Kilometer.
+
+Offen (Phase 3): Jahresbescheinigung (UC-1906), Zuschussantrag (UC-1907); Mustervereinbarung rechtlich prüfen ⚑.

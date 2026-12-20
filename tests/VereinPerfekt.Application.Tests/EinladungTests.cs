@@ -57,7 +57,7 @@ public class EinladungTests(Testdatenbank t)
         // „Heute“ zeigt die Einladung, obwohl das Fest weit weg ist.
         var wer = new FesteAusfuehrung(anna.Ich);
         var heute = new HeuteDienst(db, wer, Zeit, t.Auswaerts(db, anna.Ich), t.Dienst(db, anna.Ich, Heute), new(db, wer, Zeit, new Application.Turniere.Turnierereignisse()),
-            new(db, wer, Zeit, anna.V, new(db, wer, Zeit)));
+            new(db, wer, Zeit, anna.V, new(db, wer, Zeit)), new(db, wer, Zeit, new(db, wer, Zeit)));
         (await heute.AnsichtAsync(A)).Aufgaben.ShouldContain(x => x.Text.StartsWith("Einladung: Weihnachtsfeier"));
 
         await anna.E.AntwortenAsync(id, ida, Antwort.Zusage, 2, "ohne Nüsse", A);

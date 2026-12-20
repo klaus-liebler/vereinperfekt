@@ -721,7 +721,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private static FachlicherFehler KeinKonto() => new("KEIN_KONTO", "Für Lastschriften fehlen Vereinskonto oder Gläubiger-ID.", abhilfe: new("Vereinskonto eintragen", "finanzen/konto"));
 
-    private static void BankverbindungPruefen(string inhaber, string iban, string? bic)
+    internal static void BankverbindungPruefen(string inhaber, string iban, string? bic)
     {
         if (string.IsNullOrWhiteSpace(inhaber))
         {
@@ -739,5 +739,5 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
     }
 
-    private static string? Leer(string? text) => Iban.Normalisieren(text) is { Length: > 0 } s ? s : null;
+    internal static string? Leer(string? text) => Iban.Normalisieren(text) is { Length: > 0 } s ? s : null;
 }

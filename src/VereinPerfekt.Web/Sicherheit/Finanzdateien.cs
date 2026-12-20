@@ -4,7 +4,7 @@ using VereinPerfekt.Application.Kern;
 
 namespace VereinPerfekt.Web.Sicherheit;
 
-/// <summary>SEPA-Datei (FA-302), Belege (FA-303) und Briefe an Spender (FA-2102, FA-2104) und Prüfbericht (FA-2206). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
+/// <summary>SEPA-Dateien (FA-302, UC-1903), Minijobliste (FA-1905), Belege (FA-303) und Briefe an Spender (FA-2102, FA-2104) und Prüfbericht (FA-2206). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
 public static class Finanzdateien
 {
     public static IEndpointRouteBuilder MapFinanzen(this IEndpointRouteBuilder app)
@@ -15,6 +15,15 @@ public static class Finanzdateien
                 var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/xml", name);
             })).RequireAuthorization();
+        app.MapPost("/finanzen/verguetung/auszahlung/{id:guid}/datei", (Guid id, AbrechnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            {
+                var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
+                return Results.File(inhalt, "application/xml", name);
+            })).RequireAuthorization();
+        app.MapPost("/finanzen/verguetung/minijobs/{monat:datetime}", (DateTime monat, AbrechnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+                Results.File(await dienst.LohnlisteAsync(DateOnly.FromDateTime(monat), kontext.RequestAborted), "text/csv", $"minijobs-{monat:yyyy-MM}.csv"))).RequireAuthorization();
         app.MapPost("/finanzen/beleg/{id:guid}", (Guid id, BuchhaltungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
             {

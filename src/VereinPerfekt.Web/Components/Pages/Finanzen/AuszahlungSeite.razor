@@ -1,0 +1,94 @@
+@page "/finanzen/verguetung/auszahlung"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject AbrechnungsDienst Dienst
+@inject BuchhaltungsDienst Buchhaltung
+
+@* Überweisung der freigegebenen Abrechnungen als Datei, Buchung je Kostenstelle (UC-1903), Minijobliste (FA-1905). *@
+<PageTitle>Auszahlungen – VereinPerfekt</PageTitle>
+<p><a href="finanzen/verguetung">Vergütung</a></p>
+<h1>Auszahlungen</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+@if (a is { } x)
+{
+    <h2>Freigegeben, noch nicht überwiesen</h2>
+    @if (x.Bereit.Count == 0) { <p>Nichts offen.</p> }
+    <ul class="fundliste">@foreach (var z in x.Bereit)
+    {
+        <li @key="z.Id"><p><strong>@z.Person</strong>, @AbrechnungsDienst.Monatsname(z.Monat), @Geld.Text(z.SummeCent ?? 0)@(z.FreigegebenVon is { } f ? $" · freigegeben von {f}" : "")</p><Abrechnungsposten Zeile="z" /></li>
+    }</ul>
+    @if (x.OhneKonto.Count > 0) { <p class="hinweis">Ohne Bankverbindung, wird ausgelassen: @string.Join(", ", x.OhneKonto). Das Konto trägt jede Person selbst unter „Meine Abrechnung“ ein.</p> }
+    @if (x.Fuehren.Erlaubt && x.Bereit.Count > 0)
+    {
+        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AuszahlenAsync(am))" @onsubmit:preventDefault>
+            <label>Überweisen am <input type="date" required min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="am" /></label><button type="submit">Überweisung zusammenstellen</button></form>
+    }
+    <h2>Überweisungen</h2>
+    @if (x.Auszahlungen.Count == 0) { <p>Noch keine.</p> }
+    <ul class="fundliste">@foreach (var z in x.Auszahlungen)
+    {
+        <li @key="z.Id"><p><strong>@z.Ausfuehrung.ToString("dd.MM.yyyy")</strong>@(z.Verworfen ? "" : $", {Geld.Text(z.SummeCent)}, {z.Abrechnungen} {(z.Abrechnungen == 1 ? "Abrechnung" : "Abrechnungen")}") <span class="status @(z.Gebucht ? "ok" : "offen")">@(z.Verworfen ? "verworfen" : z.Gebucht ? "gebucht" : "noch nicht gebucht")</span></p>
+            @if (x.Fuehren.Erlaubt && !z.Verworfen)
+            {
+                <div class="knopfreihe"><form method="post" action="finanzen/verguetung/auszahlung/@z.Id/datei" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise">Datei für die Bank</button></form>
+                    @if (!z.Gebucht) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(z.Id))">Verwerfen</button> }</div>
+                @if (!z.Gebucht && z.Umsaetze.Count > 0)
+                {
+                    <form class="filter" @onsubmit="() => BuchenAsync(z)" @onsubmit:preventDefault>
+                        <label>Abbuchung vom Konto <select @bind="umsatz">@foreach (var y in z.Umsaetze) { <option value="@y.Id">@y.Text</option> }</select></label>
+                        <label>Kategorie <select required @bind="kategorie"><option value="">bitte wählen</option>@foreach (var k in kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }</select></label>
+                        <button type="submit">Je Abteilung buchen</button></form>
+                }
+                else if (!z.Gebucht) { <p class="fussnote">Nach der Ausführung den Kontoauszug einlesen; die passende Abbuchung erscheint dann hier.</p> }
+            }</li>
+    }</ul>
+    @if (x.Minijobmonate.Count > 0)
+    {
+        <h2>Minijobs für das Lohnbüro</h2>
+        <p class="knopfreihe">@foreach (var m in x.Minijobmonate) { <form @key="m" method="post" action="finanzen/verguetung/minijobs/@m.ToString("yyyy-MM-dd")" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise">@AbrechnungsDienst.Monatsname(m) (CSV)</button></form> }</p>
+    }
+}
+
+@code {
+    private Auszahlungsansicht? a;
+    private IReadOnlyList<Kategoriezeile> kategorien = [];
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+    private DateOnly am;
+    private Guid umsatz;
+    private Guid? kategorie;
+
+    protected override async Task OnInitializedAsync()
+    {
+        am = Bankkalender.Ab(Dienst.Heute.AddDays(1));
+        try
+        {
+            a = await Dienst.AuszahlungenAsync();
+            kategorien = await Buchhaltung.KategorienAsync();
+            kategorie = kategorien.FirstOrDefault(k => k.Name.Contains("Übungsleitung", StringComparison.Ordinal))?.Id;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private Task BuchenAsync(Auszahlungszeile z) => AusfuehrenAsync(() => Dienst.BuchenAsync(z.Id, z.Umsaetze.Any(y => y.Id == umsatz) ? umsatz : z.Umsaetze[0].Id, kategorie ?? default));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await aktion();
+            a = await Dienst.AuszahlungenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

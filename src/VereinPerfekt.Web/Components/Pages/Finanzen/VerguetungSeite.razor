@@ -1,0 +1,143 @@
+@page "/finanzen/verguetung"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject VerguetungsDienst Dienst
+
+@* Stufen, Vereinbarungen, Freibeträge und Nachweise der Übungsleitungen (Modul 19). *@
+<PageTitle>Vergütung – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Vergütung<small>Übungsleitung, Dirigat und Ehrenamt</small></h1>
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+@if (u is { } x)
+{
+    var darf = x.Verwalten.Erlaubt;
+    <p class="knopfreihe"><a class="knopf" href="finanzen/verguetung/auszahlung">Auszahlungen</a> <a href="abrechnung/freigabe">Abrechnungen freigeben</a></p>
+    <h2>Vereinbarungen</h2>
+    @if (x.Vereinbarungen.Count == 0) { <p>Noch keine.</p> }
+    <ul class="fundliste">@foreach (var v in x.Vereinbarungen)
+    {
+        <li @key="v.Id"><p><strong>@v.Person</strong>, @v.Einheit: @v.Satz, @Anzeige.Text(v.Art)<br /><small>ab @v.Ab.ToString("dd.MM.yyyy")@(v.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "")</small>@if (v.Hinweis is { } h) { <br /><span class="status offen">@h</span> }</p>
+            <p class="knopfreihe"><a href="finanzen/verguetung/vereinbarung/@v.Id" aria-label="@($"Vereinbarung mit {v.Person} drucken")">Drucken</a></p>
+            @if (darf && v.Bis is null)
+            {
+                <details><summary>Beenden</summary><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(v.Id, ende))" @onsubmit:preventDefault><label>Letzter Tag <input type="date" required @bind="ende" /></label><button type="submit" class="leise">Beenden</button></form></details>
+            }</li>
+    }</ul>
+    @if (darf)
+    {
+        <details class="posten"><summary>Vergütung vereinbaren oder ändern</summary>
+            <form class="formular" @onsubmit="VereinbarenAsync" @onsubmit:preventDefault>
+                <label>Person <select required @bind="person"><option value="">bitte wählen</option>@foreach (var p in personen) { <option value="@p.Id">@p.Name</option> }</select></label>
+                <label>Für <select required @bind="einheit"><option value="">bitte wählen</option>@foreach (var e in einheiten) { <option value="@e.Id">@e.Name</option> }</select></label>
+                <label>Art ⚑ <select @bind="art">@foreach (var y in Enum.GetValues<Verguetungsart>().Where(y => y != Verguetungsart.Aufwandsersatz)) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
+                <label>Satz <select @bind="stufe">@foreach (var y in x.Stufen) { <option value="@y.Id">@y.Name, @Geld.Text(y.SatzCent) je Stunde</option> }<option value="">eigener Satz</option></select></label>
+                @if (stufe is null)
+                {
+                    <label>Gezahlt wird <select @bind="satzart">@foreach (var y in Enum.GetValues<Satzart>()) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
+                    <label>Betrag in Euro <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="satz" /></label>
+                }
+                <label>Gilt ab <input type="date" required @bind="ab" /></label>
+                <label>Letzter Tag (leer = bis auf Weiteres) <input type="date" @bind="bis" /></label>
+                <button type="submit" class="knopf">Speichern</button>
+            </form></details>
+    }
+
+    <h2>Freibeträge @Dienst.Heute.Year</h2>
+    @if (x.Freibetraege.Count == 0) { <p>Niemand nutzt einen Freibetrag.</p> }
+    @foreach (var f in x.Freibetraege) { <Freibetragsanzeige @key="(f.PersonId, f.Art)" Zeile="f" MitName="true" /> }
+    <p class="fussnote">Es zählt der Tag der Zahlung ⚑. Noch nicht Bezahltes zählt zu diesem Jahr.</p>
+
+    <h2 id="nachweise">Lizenzen und Nachweise</h2>
+    <ul>@foreach (var n in x.Nachweise) { <li>@n.Person: @Anzeige.Text(n.Qualifikation), @(n.Bis is { } b ? $"gültig bis {b:dd.MM.yyyy}" : "unbefristet")</li> }</ul>
+    @if (darf)
+    {
+        <details class="posten"><summary>Nachweis eintragen</summary>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachweisAsync(person ?? default, qualifikation, ausgestellt, gueltigBis))" @onsubmit:preventDefault>
+                <label>Person <select required @bind="person"><option value="">bitte wählen</option>@foreach (var p in personen) { <option value="@p.Id">@p.Name</option> }</select></label>
+                <label>Nachweis <select @bind="qualifikation">@foreach (var y in Enum.GetValues<Qualifikation>()) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
+                <label>Ausgestellt am <input type="date" required @bind="ausgestellt" /></label>
+                <label>Gültig bis (leer = unbefristet) <input type="date" @bind="gueltigBis" /></label>
+                <button type="submit">Eintragen</button>
+            </form></details>
+    }
+
+    <h2>Stufen</h2>
+    <ul class="fundliste">@foreach (var y in x.Stufen)
+    {
+        <li @key="y.Id"><p><strong>@y.Name</strong>, @Geld.Text(y.SatzCent) je Stunde@(y.Naechster is { } n ? $", ab {n.Ab:dd.MM.yyyy} {Geld.Text(n.SatzCent)}" : "")@(y.Qualifikation is { } q ? $" · mit Nachweis „{Anzeige.Text(q)}“" : "")</p>
+            @if (darf) { <details><summary>Satz ändern</summary><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.SatzAendernAsync(y.Id, Cent(stufensatz), ab))" @onsubmit:preventDefault><label>Euro je Stunde <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="stufensatz" /></label><label>Ab <input type="date" required @bind="ab" /></label><button type="submit" class="leise">Ändern</button></form></details> }</li>
+    }</ul>
+    @if (darf)
+    {
+        <details class="posten"><summary>Stufe anlegen</summary>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.StufeAnlegenAsync(stufenname, stufennachweis, Cent(stufensatz)))" @onsubmit:preventDefault>
+                <label>Name <input maxlength="100" required @bind="stufenname" placeholder="z. B. mit C-Lizenz" /></label>
+                <label>Nachweis, der dafür nötig ist <select @bind="stufennachweis"><option value="">keiner</option>@foreach (var y in Enum.GetValues<Qualifikation>()) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
+                <label>Euro je Stunde <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="stufensatz" /></label>
+                <button type="submit">Anlegen</button>
+            </form></details>
+        <details class="posten"><summary>Steuerliche Grenzen ⚑</summary>
+            <ul>@foreach (var g in x.Grenzen) { <li>@Anzeige.Text(g.Art): @Geld.Text(g.BetragCent) @(g.Art == Verguetungsart.Minijob ? "im Monat" : "im Jahr") (@(g.Ab is { } d ? $"ab {d:dd.MM.yyyy}" : "Vorgabe, Stand 2026"))</li> }</ul>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GrenzeSetzenAsync(grenzart, Cent(grenze), ab))" @onsubmit:preventDefault>
+                <label>Grenze <select @bind="grenzart">@foreach (var g in x.Grenzen) { <option value="@g.Art">@Anzeige.Text(g.Art)</option> }</select></label>
+                <label>Betrag in Euro <input type="number" min="1" step="0.01" inputmode="decimal" class="schmal" required @bind="grenze" /></label>
+                <label>Gilt ab <input type="date" required @bind="ab" /></label>
+                <button type="submit">Ändern</button>
+            </form></details>
+    }
+}
+
+@code {
+    private Verguetungsuebersicht? u;
+    private IReadOnlyList<(Guid Id, string Name)> personen = [], einheiten = [];
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+    private Guid? person, einheit, stufe;
+    private Verguetungsart art, grenzart;
+    private Satzart satzart;
+    private Qualifikation qualifikation = Qualifikation.LizenzC;
+    private Qualifikation? stufennachweis;
+    private decimal? satz, stufensatz, grenze;
+    private string? stufenname;
+    private DateOnly ab, ende, ausgestellt;
+    private DateOnly? bis, gueltigBis;
+
+    private static int Cent(decimal? euro) => (int)Math.Round((euro ?? 0) * 100, MidpointRounding.AwayFromZero);
+
+    protected override async Task OnInitializedAsync()
+    {
+        ab = new(Dienst.Heute.Year, Dienst.Heute.Month, 1);
+        ende = ab.AddMonths(1).AddDays(-1);
+        ausgestellt = Dienst.Heute;
+        try
+        {
+            u = await Dienst.UebersichtAsync();
+            (personen, einheiten) = await Dienst.WaehlbarAsync();
+            stufe = u.Stufen.Select(x => (Guid?)x.Id).FirstOrDefault();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private Task VereinbarenAsync() => AusfuehrenAsync(() => Dienst.VereinbarenAsync(new(person ?? default, einheit ?? default, art, stufe is null ? satzart : Satzart.Stunde, stufe, stufe is null ? Cent(satz) : null, ab, bis)));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await aktion();
+            (satz, stufensatz, grenze, stufenname) = (null, null, null, null);
+            u = await Dienst.UebersichtAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

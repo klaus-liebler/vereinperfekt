@@ -52,7 +52,7 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             return false;
         }
 
-        var schichten = await db.Q<Schicht>().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null && s.Qualifikation == Helferqualifikation.Kasse
+        var schichten = await db.Q<Schicht>().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null && s.Qualifikation == Qualifikation.Kasse
                                                          && db.Q<Schichtzusage>().Any(z => z.SchichtId == s.Id && z.PersonId == ich && z.BeendetDurchId == null)).ToListAsync(abbruch);
         return schichten.Any(s => v.Datum.AddDays(s.Tagversatz) == Heute || (s.Ende <= s.Beginn && v.Datum.AddDays(s.Tagversatz + 1) == Heute));
     }

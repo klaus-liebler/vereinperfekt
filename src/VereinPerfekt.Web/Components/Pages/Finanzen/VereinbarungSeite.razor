@@ -1,0 +1,48 @@
+@page "/finanzen/verguetung/vereinbarung/{Id:guid}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject VerguetungsDienst Dienst
+
+@* Vergütungsvereinbarung zum Ausdrucken und Unterschreiben (UC-1901). *@
+<PageTitle>Vergütungsvereinbarung – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <FehlerHinweis Fehler="fehler" />
+    @if (d is not null) { <p class="knopfreihe"><button type="button" data-drucken>Drucken</button></p> }
+</div>
+@if (d is { } x)
+{
+    var z = x.Zeile;
+    <article class="aushang vertrag">
+        <h1>Vereinbarung über eine Vergütung</h1>
+        <p>zwischen <strong>@x.Verein</strong> und <strong>@z.Person</strong>@(x.Anschrift is { } a ? $", {a.Strasse}, {a.Postleitzahl} {a.Ort}" : "").</p>
+        <ol>
+            <li>@z.Person übernimmt ab @z.Ab.ToString("dd.MM.yyyy")@(z.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "") eine Tätigkeit für <strong>@z.Einheit</strong>.</li>
+            <li>Vergütet wird mit <strong>@z.Satz</strong>.@(z.Satz.EndsWith(')') ? " Ändert der Vorstand den Satz der Stufe, gilt der neue Satz ab dem genannten Tag." : "")</li>
+            <li>Abgerechnet wird monatlich nach der erfassten Anwesenheit; eine zweite Person gibt die Abrechnung frei.</li>
+            <li>@(x.GrenzeCent is { } g ? $"Die Vergütung wird als {Anzeige.Text(z.Art)} gezahlt. Steuerfrei sind derzeit bis {Geld.Text(g)} im Jahr, für alle Tätigkeiten dieser Art zusammen. Die Person erklärt jährlich, was sie davon woanders nutzt."
+                : $"Die Vergütung wird als {Anzeige.Text(z.Art)} gezahlt.")</li>
+        </ol>
+        <p class="unterschriften"><span>Ort, Datum, für den Verein</span><span>Ort, Datum, @z.Person</span></p>
+        <p class="fussnote nur-bildschirm">⚑ Muster, vor dem Einsatz rechtlich und steuerlich prüfen.</p>
+    </article>
+}
+
+@code {
+    private Vereinbarungsdruck? d;
+    private FachlicherFehler? fehler;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            d = await Dienst.DruckAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

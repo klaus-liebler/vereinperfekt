@@ -12,7 +12,7 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Veranstaltungen;
 
-public sealed record Schichtentwurf(string Titel, int Tagversatz, TimeOnly Beginn, TimeOnly Ende, string? Ort, int Bedarf, int? Mindestalter, Helferqualifikation? Qualifikation, string? Bemerkung);
+public sealed record Schichtentwurf(string Titel, int Tagversatz, TimeOnly Beginn, TimeOnly Ende, string? Ort, int Bedarf, int? Mindestalter, Qualifikation? Qualifikation, string? Bemerkung);
 
 /// <param name="Vertreten">Man selbst, ein Kind oder eine begleitete Person.</param>
 /// <param name="NachweisFehlt">Der verlangte Nachweis ist am Tag der Schicht nicht eingetragen.</param>
@@ -263,8 +263,7 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             throw new FachlicherFehler("DATUM_UNGUELTIG", "Bitte den Tag der Belehrung angeben, nicht in der Zukunft, und das Ende danach.");
         }
 
-        var bisher = await db.Q<Helfernachweis>().Where(n => n.PersonId == z.PersonId && n.Qualifikation == q).ToListAsync(abbruch);
-        db.Anwenden(Zeitachse.Setzen(bisher, new Helfernachweis { PersonId = z.PersonId, Qualifikation = q }, ab, bis?.AddDays(1), db.NeuerVorgang("Nachweis eingetragen", ausfuehrung, zeit, "Nachweis gesehen"), Erfassungsart.Korrektur));
+        await Finanzen.VerguetungsDienst.EintragenAsync(db, z.PersonId, q, ab, bis, db.NeuerVorgang("Nachweis eingetragen", ausfuehrung, zeit, "Nachweis gesehen"), abbruch);
         return await FertigAsync(v.Id, $"Nachweis „{Anzeige.Text(q)}“ ist eingetragen.", abbruch);
     }
 
@@ -394,10 +393,10 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     /// <summary>Die veranstaltende Einheit und alles darunter, ohne Gremien.</summary>
     private Task<IReadOnlyList<Einheitsangaben>> AnfragbarAsync(Veranstaltung v, CancellationToken abbruch) => EinladungsDienst.EinheitenUnterAsync(db, Heute, v.EinheitId, abbruch);
 
-    private async Task<List<Helfernachweis>> NachweiseAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
-        await db.Q<Helfernachweis>().AsNoTracking().Where(n => personen.Contains(n.PersonId)).ToListAsync(abbruch);
+    private async Task<List<Qualifikationsnachweis>> NachweiseAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
+        await db.Q<Qualifikationsnachweis>().AsNoTracking().Where(n => personen.Contains(n.PersonId)).ToListAsync(abbruch);
 
-    private static bool Gilt(List<Helfernachweis> nachweise, Guid person, Helferqualifikation q, DateOnly tag) =>
+    private static bool Gilt(List<Qualifikationsnachweis> nachweise, Guid person, Qualifikation q, DateOnly tag) =>
         nachweise.Where(n => n.PersonId == person && n.Qualifikation == q).AlsStichtag(tag).Any();
 
     private async Task<Dictionary<Guid, DateOnly?>> GeburtAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>

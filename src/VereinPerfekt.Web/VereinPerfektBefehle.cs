@@ -73,6 +73,11 @@ public static class VereinPerfektBefehle
             .Ansicht("Ausgabe und Verkauf", "shop/ausgabe", "shop abholung ausgeben stand kassieren umtausch rückgabe", nummer: 84)
             .Ansicht("Sortiment und Bestand", "shop/verwaltung", "shop artikel größen lager inventur sammelbestellung lieferant preis", nummer: 85)
             .Formular("Artikel anlegen", "shop/verwaltung/neu", "shop neuer artikel", nummer: 86))
+        .Bereich("Vergütung", g => g
+            .Ansicht("Meine Abrechnung", "abrechnung", "trainer übungsleiter stunden monat geld konto fahrtkosten", nummer: 96)
+            .Ansicht("Abrechnungen freigeben", "abrechnung/freigabe", "trainer stunden vier augen", nummer: 97)
+            .Ansicht("Vergütung", "finanzen/verguetung", "trainer satz vereinbarung lizenz freibetrag übungsleiterpauschale minijob", nummer: 98)
+            .Ansicht("Auszahlungen", "finanzen/verguetung/auszahlung", "trainer überweisung sepa lohnbüro", nummer: 99))
         .Bereich("Inventar", g => g
             .Ansicht("Inventar", "inventar", "geräte instrumente noten trikots schlüssel ausleihe verliehen mangel wartung prüfung", nummer: 87)
             .Formular("Gegenstand aufnehmen", "inventar/neu", "inventar gerät instrument neu", nummer: 88)

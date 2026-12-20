@@ -296,7 +296,7 @@ public partial class KartenTests(Testdatenbank t)
         var abend = Beginn.AddHours(-1);
         (await GrundcodeAsync(async () => await (await AlsAsync(db, "lena.kemper", abend)).A.AnsichtAsync(id, A))).ShouldBe("KEINE_KASSENSCHICHT");
         var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(null), new FesteZeit(Jetzt));
-        var schicht = new Schicht { VeranstaltungId = v, Titel = "Abendkasse", Beginn = new(18, 0), Ende = new(20, 0), Qualifikation = Helferqualifikation.Kasse };
+        var schicht = new Schicht { VeranstaltungId = v, Titel = "Abendkasse", Beginn = new(18, 0), Ende = new(20, 0), Qualifikation = Qualifikation.Kasse };
         var zusage = new Schichtzusage { SchichtId = schicht.Id, PersonId = lenaId };
         schicht.AngelegtVon(vorgang);
         zusage.AngelegtVon(vorgang);

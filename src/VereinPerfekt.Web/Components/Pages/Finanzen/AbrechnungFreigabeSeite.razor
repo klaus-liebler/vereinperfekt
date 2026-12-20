@@ -1,0 +1,53 @@
+@page "/abrechnung/freigabe"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject AbrechnungsDienst Dienst
+
+@* Vier-Augen-Freigabe der Monatsabrechnungen (FA-1902); die Abteilungsleitung sieht nur Stunden. *@
+<PageTitle>Abrechnungen freigeben – VereinPerfekt</PageTitle>
+<h1>Abrechnungen freigeben</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+@if (zeilen is { Count: 0 }) { <p>Nichts freizugeben.</p> }
+<ul class="fundliste">
+    @foreach (var z in zeilen ?? [])
+    {
+        <li @key="z.Id"><p><strong>@z.Person</strong>, @AbrechnungsDienst.Monatsname(z.Monat)@(z.SummeCent is { } c ? $", {Geld.Text(c)}" : "")</p>
+            <Abrechnungsposten Zeile="z" />
+            <p class="knopfreihe"><button type="button" aria-label="@($"{z.Person}, {AbrechnungsDienst.Monatsname(z.Monat)} freigeben")" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(z.Id))">Freigeben</button></p>
+            <details><summary>Zurückgeben</summary>
+                <form class="filter" @onsubmit="() => ZurueckAsync(z.Id)" @onsubmit:preventDefault><label>Was stimmt nicht? <input maxlength="400" required @bind="grund" /></label><button type="submit" class="leise">Zurückgeben</button></form></details></li>
+    }
+</ul>
+
+@code {
+    private IReadOnlyList<Abrechnungszeile>? zeilen;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+    private string? grund;
+
+    protected override async Task OnInitializedAsync() => zeilen = await Dienst.ZurFreigabeAsync();
+
+    private Task ZurueckAsync(Guid id) => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.ZurueckgebenAsync(id, grund);
+        grund = null;
+        return r;
+    });
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await aktion();
+            zeilen = await Dienst.ZurFreigabeAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

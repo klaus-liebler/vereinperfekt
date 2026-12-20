@@ -62,7 +62,7 @@ public sealed record HeuteAnsicht(string Vorname, DateOnly Heute, IReadOnlyList<
 /// entstehen aus Auswärtsturnieren, eigenen Turnieren und den Regel- und Zusatzterminen der Gruppen (Modul 7).
 /// </summary>
 public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, AuswaertsDienst auswaerts, MitgliederDienst mitglieder,
-    FundbueroDienst fundbuero, AufgabenDienst aufgabenDienst)
+    FundbueroDienst fundbuero, AufgabenDienst aufgabenDienst, Finanzen.AbrechnungsDienst abrechnungen)
 {
     /// <summary>So weit schaut die Startseite voraus.</summary>
     public const int Vorschautage = 60;
@@ -252,6 +252,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             aufgaben.Add(new(antraege == 1 ? "1 Mitgliedsantrag wartet auf eine Entscheidung" : $"{antraege} Mitgliedsanträge warten auf eine Entscheidung", "mitglieder/antraege"));
         }
 
+        aufgaben.AddRange(await abrechnungen.ZuTunAsync(abbruch));
         aufgaben.AddRange(await Inventar.InventarDienst.ZuTunAsync(db, ich, Heute, abbruch));
 
         var fundsachen = await fundbuero.AnsichtAsync(abbruch);

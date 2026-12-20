@@ -37,7 +37,7 @@ public class SchichtTests(Testdatenbank t)
         return (v, new(db, wer, zeit, v, t.Auswaerts(db, person, jetzt), post), person);
     }
 
-    private static Schichtentwurf Entwurf(string titel, int bedarf = 1, int versatz = 0, int von = 14, int bis = 17, int? alter = null, Helferqualifikation? q = null) =>
+    private static Schichtentwurf Entwurf(string titel, int bedarf = 1, int versatz = 0, int von = 14, int bis = 17, int? alter = null, Qualifikation? q = null) =>
         new(titel, versatz, new(von, 0), new(bis, 0), null, bedarf, alter, q, null);
 
     private static async Task<Guid> FestAsync(PostgresDatenbank db, VeranstaltungsDienst v, string name) =>
@@ -106,7 +106,7 @@ public class SchichtTests(Testdatenbank t)
         (await GrundcodeAsync(() => jonas.S.AnfragenAsync(id, Guid.CreateVersion7(), A))).ShouldBe("EINHEIT_UNGUELTIG");
         var tischtennis = (await jonas.S.PlanAsync(id, A)).Anfragbar.Single(e => e.Name == "Tischtennis").EinheitId;
         (await GrundcodeAsync(() => jonas.S.AnfragenAsync(id, tischtennis, A))).ShouldBe("ALLES_BESETZT");
-        await jonas.S.AnlegenAsync(id, Entwurf("Küche", 2, q: Helferqualifikation.Hygienebelehrung), A);
+        await jonas.S.AnlegenAsync(id, Entwurf("Küche", 2, q: Qualifikation.Hygienebelehrung), A);
         await jonas.S.AnlegenAsync(id, Entwurf("Aufbau", 1, versatz: -1, von: 10, bis: 12), A);
         await jonas.S.AnfragenAsync(id, tischtennis, A);
         (await GrundcodeAsync(() => jonas.S.AnfragenAsync(id, tischtennis, A))).ShouldBe("SCHON_GEFRAGT");

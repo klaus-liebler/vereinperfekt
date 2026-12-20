@@ -178,6 +178,7 @@ public static class Demodaten
         Konzert(db, tag, verein, jonas, anna);
         Shop(db, tag, verein, bernd, anna, mats);
         Inventar(db, tag, jonas, anna, eJugend);
+        Verguetung(db, tag, inklusionsteam, tischtennis, ute, petra, nina, lena);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -485,9 +486,9 @@ public static class Demodaten
         var plan = new[]
         {
             (S: new Schicht { Titel = "Aufbau", Tagversatz = -1, Beginn = new(17, 0), Ende = new(20, 0), Bedarf = 4 }, Dabei: new[] { jonas, ute }),
-            (S: new Schicht { Titel = "Kuchen und Kaffee", Beginn = new(13, 30), Ende = new(17, 0), Bedarf = 3, Qualifikation = Helferqualifikation.Hygienebelehrung, Bemerkung = "Geht auch im Sitzen." }, Dabei: [anna]),
-            (S: new Schicht { Titel = "Grill", Beginn = new(16, 30), Ende = new(20, 0), Bedarf = 2, Mindestalter = 16, Qualifikation = Helferqualifikation.Hygienebelehrung }, Dabei: [lena]),
-            (S: new Schicht { Titel = "Getränke", Beginn = new(20, 0), Ende = new(0, 30), Bedarf = 2, Mindestalter = 18, Qualifikation = Helferqualifikation.Jugendschutz }, Dabei: [jonas]),
+            (S: new Schicht { Titel = "Kuchen und Kaffee", Beginn = new(13, 30), Ende = new(17, 0), Bedarf = 3, Qualifikation = Qualifikation.Hygienebelehrung, Bemerkung = "Geht auch im Sitzen." }, Dabei: [anna]),
+            (S: new Schicht { Titel = "Grill", Beginn = new(16, 30), Ende = new(20, 0), Bedarf = 2, Mindestalter = 16, Qualifikation = Qualifikation.Hygienebelehrung }, Dabei: [lena]),
+            (S: new Schicht { Titel = "Getränke", Beginn = new(20, 0), Ende = new(0, 30), Bedarf = 2, Mindestalter = 18, Qualifikation = Qualifikation.Jugendschutz }, Dabei: [jonas]),
         };
         foreach (var (s, dabei) in plan)
         {
@@ -496,7 +497,7 @@ public static class Demodaten
             db.AddRange(dabei.Select(p => Neu(new Schichtzusage { SchichtId = s.Id, PersonId = p }, anlage)));
         }
 
-        db.Add(Zeitachse.Erfassen(new Helfernachweis { PersonId = anna, Qualifikation = Helferqualifikation.Hygienebelehrung }, tag.AddDays(-100), null, anlage));
+        db.Add(Zeitachse.Erfassen(new Qualifikationsnachweis { PersonId = anna, Qualifikation = Qualifikation.Hygienebelehrung }, tag.AddDays(-100), null, anlage));
     }
 
     /// <summary>Abendlauf von gestern mit Ergebnissen und der Sonnenwendlauf in sieben Wochen mit offener Anmeldung; alle Teilnehmenden erfunden.</summary>
@@ -668,6 +669,68 @@ public static class Demodaten
         var foto = Neu(new Bild { Alternativtext = alternativ, Format = Dateiformat.Png, Inhalt = inhalt.ToArray() }, vorgang);
         db.Add(foto);
         return foto.Id;
+    }
+
+    /// <summary>Vergütung: Nina Rolfes hat den Vormonat noch nicht abgerechnet, Lena Kemper wartet auf die Freigabe, der Monat davor ist freigegeben.</summary>
+    private static void Verguetung(Datenbank db, DateOnly tag, Guid inklusionsteam, Guid tischtennis, Guid ute, Guid petra, Guid nina, Guid lena)
+    {
+        var ab = new DateOnly(tag.Year - 1, 1, 1);
+        var v = V(db, "Vergütung vereinbart", Zeitpunkt(tag.AddDays(-80)), ute);
+        Guid Stufe(string name, Qualifikation? nachweis, int cent)
+        {
+            var s = Neu(new Verguetungsstufe { Name = name, Qualifikation = nachweis }, v);
+            db.AddRange(s, Zeitachse.Erfassen(new Stufensatz { VerguetungsstufeId = s.Id, SatzCent = cent }, ab, null, v));
+            return s.Id;
+        }
+
+        Stufe("ohne Lizenz", null, 1200);
+        var stufeC = Stufe("mit C-Lizenz", Qualifikation.LizenzC, 1800);
+        var stufeB = Stufe("mit B-Lizenz", Qualifikation.LizenzB, 2400);
+        foreach (var (person, einheit, stufe, nachweis, bis, name, iban) in new[]
+                 {
+                     (nina, inklusionsteam, stufeB, Qualifikation.LizenzB, tag.AddDays(500), "Nina Rolfes", "DE75512108001245126199"),
+                     (lena, tischtennis, stufeC, Qualifikation.LizenzC, tag.AddDays(60), "Lena Kemper", "DE12500105170648489890"),
+                 })
+        {
+            db.AddRange(Zeitachse.Erfassen(new Verguetungsvereinbarung { PersonId = person, EinheitId = einheit, Art = Verguetungsart.Uebungsleiterpauschale, Satzart = Satzart.Stunde, VerguetungsstufeId = stufe }, ab, null, v),
+                Zeitachse.Erfassen(new Qualifikationsnachweis { PersonId = person, Qualifikation = nachweis }, tag.AddDays(-700), bis, v),
+                Zeitachse.Erfassen(new Auszahlungskonto { PersonId = person, Kontoinhaber = name, Iban = iban }, tag.AddDays(-80), null, V(db, "Auszahlungskonto geändert", Zeitpunkt(tag.AddDays(-80)), person)));
+            var erklaerung = new Freibetragserklaerung { PersonId = person, Jahr = tag.Year, Art = Verguetungsart.Uebungsleiterpauschale, AnderweitigCent = person == lena ? 60000 : 0 };
+            erklaerung.Durch(V(db, "Nutzung des Freibetrags erklärt", Zeitpunkt(tag.AddDays(-75)), person));
+            db.Add(erklaerung);
+        }
+
+        var vormonat = new DateOnly(tag.Year, tag.Month, 1).AddMonths(-1);
+        var regel = db.Set<Regeltermin>().Local.First(r => r.EinheitId == inklusionsteam).Id;
+        for (var d = tag.AddDays(3 - 7); d >= vormonat; d = d.AddDays(-7))
+        {
+            if (d.Month == vormonat.Month)
+            {
+                var da = V(db, "Anwesenheit eingetragen", Zeitpunkt(d), nina);
+                var g = Neu(new Gruppentermin { RegelterminId = regel, Datum = d }, da);
+                db.AddRange(g, Neu(new Anwesenheit { GruppenterminId = g.Id, PersonId = nina, Rolle = Anwesenheitsrolle.Leitung, Minuten = 90 }, da));
+            }
+        }
+
+        void Abrechnen(Guid person, Guid einheit, DateOnly monat, int satz, int termine, int minuten, Guid? freigabe)
+        {
+            var a = Neu(new Verguetungsabrechnung { PersonId = person, Monat = monat }, V(db, "Abrechnung eingereicht", Zeitpunkt(tag.AddDays(-12)), person));
+            if (freigabe is not null)
+            {
+                a.FreigegebenDurch = V(db, "Abrechnung freigegeben", Zeitpunkt(tag.AddDays(-10)), freigabe);
+                a.GeaendertVon(a.FreigegebenDurch);
+            }
+
+            db.Add(a);
+            db.AddRange(Enumerable.Range(0, termine).Select(i => new Abrechnungsposition
+            {
+                VerguetungsabrechnungId = a.Id, EinheitId = einheit, Tag = monat.AddDays(2 + 7 * i), Art = Verguetungsart.Uebungsleiterpauschale, Text = "Termin geleitet", Minuten = minuten, BetragCent = satz * minuten / 60,
+            }));
+        }
+
+        Abrechnen(nina, inklusionsteam, vormonat.AddMonths(-1), 2400, 4, 90, petra);
+        Abrechnen(lena, tischtennis, vormonat.AddMonths(-1), 1800, 4, 150, ute);
+        Abrechnen(lena, tischtennis, vormonat, 1800, 4, 150, null);
     }
 
     /// <summary>Inventar: verliehen, überfällig, reserviert, mit Mangel und mit fälliger Prüfung.</summary>

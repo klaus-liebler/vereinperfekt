@@ -181,6 +181,35 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return Gebucht(b);
     }
 
+    /// <summary>Bucht einen ganzen Kontoumsatz auf mehrere Kostenstellen; die Teile müssen genau aufgehen.</summary>
+    public async Task<NaechsteSchritte> UmsatzAufteilenAsync(Guid umsatzId, IReadOnlyList<(Kontierung Wohin, long BetragCent, string? Text)> teile, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(teile);
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        var (umsatz, rest) = await UmsatzAsync(umsatzId, abbruch);
+        if (teile.Sum(t => t.BetragCent) != rest || teile.Any(t => Math.Sign(t.BetragCent) != Math.Sign(rest)))
+        {
+            throw new FachlicherFehler("BETRAG_UNGUELTIG", $"Die Teile ergeben nicht den offenen Betrag von {Geld.Text(rest)}.");
+        }
+
+        var tag = await Jahresschluss.NachtragAsync(db, umsatz.Buchungstag, Heute, abbruch);
+        var vorgang = db.NeuerVorgang("Kontoumsatz aufgeteilt gebucht", ausfuehrung, zeit);
+        foreach (var (wohin, cent, text) in teile)
+        {
+            await BuchenAsync(tag, cent, text, wohin, umsatz.Id, null, null, vorgang, abbruch);
+            await db.SaveChangesAsync(abbruch);   // die nächste Nummer zählt weiter
+        }
+
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
+        return NaechsteSchritte.Mit($"{Geld.Text(rest)} sind auf {teile.Count} Kostenstellen gebucht.", new Folgeschritt("Buchungen", "/finanzen/buchungen", true));
+    }
+
     /// <summary>Bargeld vom Konto abgehoben oder eingezahlt: der ganze Umsatz wechselt zwischen Konto und Kasse.</summary>
     public async Task<NaechsteSchritte> UmsatzAlsBargeldAsync(Guid umsatzId, Guid kasseId, CancellationToken abbruch = default)
     {

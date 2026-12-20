@@ -60,7 +60,7 @@ public class DuplizierTests(Testdatenbank t)
         await jonas.A.AnlegenAsync(Aufgabe(id, "Technik", -14, person: lena.Ich, punkt: programm.Single(p => p.Titel == "Band").Id), A);
         await jonas.A.AnlegenAsync(Aufgabe(id, "Genehmigung", fest: tag.AddDays(-30), rolle: Rolle.Geschaeftsfuehrung), A);
         await jonas.A.ErledigtAsync((await jonas.A.ChecklisteAsync(id, A)).Zeilen[1].Id, true, A);
-        await jonas.S.AnlegenAsync(id, new("Grill", 0, new(14, 0), new(17, 0), null, 2, 16, Helferqualifikation.Hygienebelehrung, "Schürze"), A);
+        await jonas.S.AnlegenAsync(id, new("Grill", 0, new(14, 0), new(17, 0), null, 2, 16, Qualifikation.Hygienebelehrung, "Schürze"), A);
         await lena.S.EintragenAsync((await lena.S.PlanAsync(id, A)).Schichten[0].Id, lena.Ich, A);
         await jonas.Vorlagen.AusVeranstaltungAsync(id, null, "Dorffest Vorlage", A);
 

@@ -9,14 +9,15 @@ namespace VereinPerfekt.Application.Finanzen;
 public sealed record SepaPosten(string EndToEndId, long BetragCent, string MandatReferenz, DateOnly MandatDatum, bool ErsteNutzung, string Kontoinhaber, string Iban,
     string? Bic, string Verwendungszweck);
 
+/// <summary>Eine Überweisung des Vereins.</summary>
+public sealed record SepaUeberweisung(string EndToEndId, long BetragCent, string Empfaenger, string Iban, string? Bic, string Verwendungszweck);
+
 /// <summary>
-/// SEPA-Basislastschrift pain.008.001.08 (DK-Spezifikation, Anlage 3), übernommen aus VhsPerfekt. Andere Zeichen als im SEPA-Zeichensatz werden
+/// SEPA-Basislastschrift pain.008.001.08 und Überweisung pain.001.001.09 (DK-Spezifikation, Anlage 3), übernommen aus VhsPerfekt. Andere Zeichen als im SEPA-Zeichensatz werden
 /// umschrieben (ä → ae).
 /// </summary>
 public static class SepaDatei
 {
-    private static readonly XNamespace Ns = "urn:iso:std:iso:20022:tech:xsd:pain.008.001.08";
-
     public static byte[] Lastschrift(string nachrichtId, DateTimeOffset erstellt, DateOnly ausfuehrung, Vereinskonto konto, IReadOnlyCollection<SepaPosten> posten)
     {
         ArgumentNullException.ThrowIfNull(konto);
@@ -35,13 +36,43 @@ public static class SepaDatei
                     Bank("DbtrAgt", p.Bic), E("Dbtr", E("Nm", Text(p.Kontoinhaber, 70))), E("DbtrAcct", E("Id", E("IBAN", p.Iban))),
                     E("RmtInf", E("Ustrd", Text(p.Verwendungszweck, 140)))))));
         var dokument = E("Document", E("CstmrDrctDbtInitn",
-            E("GrpHdr", E("MsgId", Text(nachrichtId, 35)), E("CreDtTm", erstellt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)),
+            E("GrpHdr", E("MsgId", Text(nachrichtId, 35)), E("CreDtTm", Zeitpunkt(erstellt)),
                 E("NbOfTxs", posten.Count), E("CtrlSum", Betrag(posten)), E("InitgPty", E("Nm", Text(konto.Kontoinhaber, 70)))),
             gruppen));
+        return Bytes(dokument, "pain.008.001.08");
+    }
+
+    public static byte[] Ueberweisung(string nachrichtId, DateTimeOffset erstellt, DateOnly ausfuehrung, Vereinskonto konto, IReadOnlyCollection<SepaUeberweisung> posten)
+    {
+        ArgumentNullException.ThrowIfNull(konto);
+        ArgumentNullException.ThrowIfNull(posten);
+        var summe = Betrag(posten.Sum(p => p.BetragCent));
+        return Bytes(E("Document", E("CstmrCdtTrfInitn",
+            E("GrpHdr", E("MsgId", Text(nachrichtId, 35)), E("CreDtTm", Zeitpunkt(erstellt)), E("NbOfTxs", posten.Count), E("CtrlSum", summe), E("InitgPty", E("Nm", Text(konto.Kontoinhaber, 70)))),
+            E("PmtInf",
+                E("PmtInfId", $"{Text(nachrichtId, 32)}-1"), E("PmtMtd", "TRF"), E("BtchBookg", "true"), E("NbOfTxs", posten.Count), E("CtrlSum", summe),
+                E("PmtTpInf", E("SvcLvl", E("Cd", "SEPA"))), E("ReqdExctnDt", E("Dt", Tag(ausfuehrung))),
+                E("Dbtr", E("Nm", Text(konto.Kontoinhaber, 70))), E("DbtrAcct", E("Id", E("IBAN", konto.Iban))), Bank("DbtrAgt", konto.Bic), E("ChrgBr", "SLEV"),
+                posten.Select(p => E("CdtTrfTxInf",
+                    E("PmtId", E("EndToEndId", Text(p.EndToEndId, 35))), E("Amt", E("InstdAmt", new XAttribute("Ccy", "EUR"), Betrag(p.BetragCent))),
+                    p.Bic is null ? null : Bank("CdtrAgt", p.Bic), E("Cdtr", E("Nm", Text(p.Empfaenger, 70))), E("CdtrAcct", E("Id", E("IBAN", p.Iban))),
+                    E("RmtInf", E("Ustrd", Text(p.Verwendungszweck, 140)))))))), "pain.001.001.09");
+    }
+
+    private static byte[] Bytes(XElement dokument, string schema)
+    {
+        XNamespace ns = "urn:iso:std:iso:20022:tech:xsd:" + schema;
+        foreach (var e in dokument.DescendantsAndSelf())
+        {
+            e.Name = ns + e.Name.LocalName;
+        }
+
         return Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + dokument);
     }
 
-    private static XElement E(string name, params object?[] inhalt) => new(Ns + name, inhalt);
+    private static string Zeitpunkt(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+
+    private static XElement E(string name, params object?[] inhalt) => new(name, inhalt);
 
     private static XElement Bank(string name, string? bic) =>
         E(name, E("FinInstnId", bic is { Length: > 0 } ? E("BICFI", bic) : E("Othr", E("Id", "NOTPROVIDED"))));

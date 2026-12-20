@@ -1,0 +1,189 @@
+@page "/abrechnung"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject AbrechnungsDienst Dienst
+
+@* Stunden prüfen und einreichen, am Handy (UC-1902). *@
+<PageTitle>Meine Abrechnung – VereinPerfekt</PageTitle>
+<h1>Meine Abrechnung</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+@if (a is { } x)
+{
+    @if (!x.Betrifft)
+    {
+        <p>Für Sie ist keine Vergütung vereinbart. Das macht der Vorstand.</p>
+    }
+    else
+    {
+        @foreach (var z in x.Zurueckgegeben) { <p class="hinweis">@AbrechnungsDienst.Monatsname(z.Monat) wurde zurückgegeben: @z.Grund</p> }
+        @foreach (var e in x.Erklaerungen)
+        {
+            <form class="formular" @onsubmit="() => ErklaerenAsync(e.Art)" @onsubmit:preventDefault>
+                <h2>@Anzeige.Text(e.Art) @Dienst.Heute.Year</h2>
+                <p>Bis @Geld.Text(e.GrenzeCent) im Jahr sind steuerfrei, zusammen für alle Vereine ⚑. Wie viel bekommen Sie dieses Jahr woanders?</p>
+                <label>Betrag in Euro (0 = nur hier) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" required @bind="anderweitig" /></label>
+                <button type="submit" class="knopf">Erklären</button>
+            </form>
+        }
+        @if (monat is { } m)
+        {
+            <form class="formular" @onsubmit="() => EinreichenAsync(m)" @onsubmit:preventDefault>
+                <h2 id="monat">@AbrechnungsDienst.Monatsname(m)</h2>
+                <p>Die Zeiten kommen aus der Anwesenheit. Stimmt etwas nicht, ändern Sie die Minuten und schreiben kurz, warum.</p>
+                <ul class="fundliste">
+                    @foreach (var z in stunden)
+                    {
+                        <li @key="z.L"><p><strong>@z.L.Tag.ToString("dddd, dd.MM.")</strong> @z.L.Einheit@(z.L.AnwesenheitId is null ? $": {z.L.Text}" : "") · @Geld.Text((z.L with { Minuten = z.Minuten }).BetragCent)</p>
+                            @if (z.L.AnwesenheitId is not null)
+                            {
+                                <label>Minuten <input type="number" min="0" max="1440" inputmode="numeric" class="schmal" required @bind="z.Minuten" aria-label="@($"Minuten am {z.L.Tag:dd.MM.}")" /></label>
+                                @if (z.Minuten != z.L.Minuten) { <label>Warum anders? <input maxlength="200" required @bind="z.Grund" /></label> }
+                            }
+                        </li>
+                    }
+                    @foreach (var z in zusatz)
+                    {
+                        <li @key="z"><p>@z.Tag.ToString("dd.MM."): @z.Text@(z.Kilometer is { } km ? $", {km} km" : "") · @Geld.Text(z.Kilometer * Verguetungsregeln.KilometerCent ?? z.BetragCent ?? 0)</p>
+                            <button type="button" class="leise" aria-label="@($"{z.Text} entfernen")" @onclick="() => zusatz.Remove(z)">Entfernen</button></li>
+                    }
+                </ul>
+                <p role="status"><strong>Zusammen @Geld.Text(stunden.Sum(z => (z.L with { Minuten = z.Minuten }).BetragCent) + zusatz.Sum(z => z.Kilometer * Verguetungsregeln.KilometerCent ?? z.BetragCent ?? 0))</strong></p>
+                <button type="submit" class="knopf">Einreichen</button>
+            </form>
+            <details class="posten"><summary>Fahrt, Auslage oder Pauschale dazu</summary>
+                <form class="formular" @onsubmit="Dazu" @onsubmit:preventDefault>
+                    <label>Was? <select @bind="art"><option value="km">Fahrt mit dem Auto (@(Verguetungsregeln.KilometerCent) Cent je km ⚑)</option><option value="auslage">Auslage</option><option value="turnier">Turnier, Auftritt oder Lehrgang</option></select></label>
+                    <label>Tag <input type="date" required min="@m.ToString("yyyy-MM-dd")" max="@m.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd")" @bind="tag" /></label>
+                    <label>Wofür? <input maxlength="200" required @bind="text" placeholder="@(art == "km" ? "z. B. Auswärtsturnier Auental" : "z. B. Trainerlehrgang")" /></label>
+                    @if (x.Einheiten.Count > 1) { <label>Gruppe <select @bind="einheit">@foreach (var e in x.Einheiten) { <option value="@e.Id">@e.Name</option> }</select></label> }
+                    <label>@(art == "km" ? "Kilometer, hin und zurück" : "Betrag in Euro") <input type="number" min="@(art == "km" ? "1" : "0.01")" step="@(art == "km" ? "1" : "0.01")" inputmode="decimal" class="schmal" required @bind="betrag" /></label>
+                    <button type="submit">Dazu</button>
+                </form></details>
+        }
+        else if (x.Offen.Count == 0) { <p>Alles abgerechnet. Der laufende Monat kommt am Monatsende dazu.</p> }
+        @if (x.Offen.Count > 0)
+        {
+            <h2>Noch nicht abgerechnet</h2>
+            <ul class="fundliste">@foreach (var o in x.Offen)
+            {
+                <li @key="o.Monat"><p><strong>@AbrechnungsDienst.Monatsname(o.Monat)</strong>, @Abrechnungsposten.Stunden(o.Minuten), @Geld.Text(o.SummeCent)</p>
+                    @if (o.Monat != monat) { <button type="button" @onclick="() => OeffnenAsync(o.Monat)">Prüfen und einreichen</button> }</li>
+            }</ul>
+        }
+        @if (x.Abrechnungen.Count > 0)
+        {
+            <h2>Eingereicht</h2>
+            <ul class="fundliste">@foreach (var z in x.Abrechnungen)
+            {
+                <li @key="z.Id"><p><strong>@AbrechnungsDienst.Monatsname(z.Monat)</strong>, @Geld.Text(z.SummeCent ?? 0) <span class="status @(z.Stand == Abrechnungsstand.Eingereicht ? "offen" : "ok")">@Anzeige.Text(z.Stand)@(z.Ausfuehrung is { } am ? $" am {am:dd.MM.yyyy}" : "")</span></p>
+                    <Abrechnungsposten Zeile="z" />
+                    @if (z.Stand is Abrechnungsstand.Eingereicht or Abrechnungsstand.Freigegeben) { <button type="button" class="leise" aria-label="@($"{AbrechnungsDienst.Monatsname(z.Monat)} zurückziehen")" @onclick="() => AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(z.Id))">Zurückziehen</button> }</li>
+            }</ul>
+        }
+        @if (x.Freibetraege.Count > 0)
+        {
+            <h2>Steuerfrei genutzt</h2>
+            @foreach (var f in x.Freibetraege) { <Freibetragsanzeige Zeile="f" /> }
+        }
+        <h2>Konto und Vereinbarung</h2>
+        @foreach (var v in x.Vereinbarungen) { <p><a href="finanzen/verguetung/vereinbarung/@v.Id">@v.Text</a></p> }
+        @if (x.Konto is { } k) { <p>Überwiesen wird auf @k.Iban[..4] … @k.Iban[^4..], @k.Kontoinhaber.</p> }
+        <details class="posten" open="@(x.Konto is null)"><summary>@(x.Konto is null ? "Konto angeben" : "Konto ändern")</summary>
+            <form class="formular" @onsubmit="KontoAsync" @onsubmit:preventDefault>
+                <label>Kontoinhaber/in <input maxlength="70" required autocomplete="name" @bind="inhaber" /></label>
+                <label>IBAN <input maxlength="42" required autocomplete="off" @bind="iban" /></label>
+                <label>BIC (nur bei ausländischen Konten) <input maxlength="11" autocomplete="off" @bind="bic" /></label>
+                <button type="submit">Speichern</button>
+            </form></details>
+    }
+}
+
+@code {
+    private sealed class Stunde(Leistung l)
+    {
+        public Leistung L { get; } = l;
+        public int? Minuten { get; set; } = l.Minuten;
+        public string? Grund { get; set; }
+    }
+
+    private MeineAbrechnung? a;
+    private List<Stunde> stunden = [];
+    private readonly List<Zusatzposten> zusatz = [];
+    private DateOnly? monat;
+    private DateOnly tag;
+    private decimal? anderweitig, betrag;
+    private string art = "km", inhaber = "", iban = "";
+    private string? text, bic;
+    private Guid einheit;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task LadenAsync()
+    {
+        a = await Dienst.MeineAsync();
+        einheit = a.Einheiten.Select(e => e.Id).FirstOrDefault();
+        if (monat is not { } m || a.Offen.All(o => o.Monat != m))
+        {
+            monat = null;
+            if (a.Offen.Count > 0)
+            {
+                await OeffnenAsync(a.Offen[0].Monat);
+            }
+        }
+    }
+
+    private async Task OeffnenAsync(DateOnly m)
+    {
+        (monat, tag) = (m, m.AddMonths(1).AddDays(-1));
+        zusatz.Clear();
+        stunden = (await Dienst.VorschlagAsync(m)).Select(l => new Stunde(l)).ToList();
+    }
+
+    private void Dazu()
+    {
+        zusatz.Add(new(einheit, tag, text ?? "", art == "km" ? null : (int)Math.Round((betrag ?? 0) * 100), art == "km" ? (int)(betrag ?? 0) : null,
+            art == "turnier" ? stunden.FirstOrDefault()?.L.Art ?? Verguetungsart.Aufwandsersatz : Verguetungsart.Aufwandsersatz));
+        (text, betrag) = (null, null);
+    }
+
+    private Task EinreichenAsync(DateOnly m) => AusfuehrenAsync(() =>
+        Dienst.EinreichenAsync(m, stunden.Where(s => s.L.AnwesenheitId is not null).Select(s => new Stundenangabe(s.L.AnwesenheitId!.Value, s.Minuten ?? 0, s.Grund)).ToList(), zusatz));
+
+    private Task ErklaerenAsync(Verguetungsart was) => AusfuehrenAsync(() => Dienst.ErklaerenAsync(was, (int)Math.Round((anderweitig ?? 0) * 100)));
+
+    private Task KontoAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.KontoSetzenAsync(inhaber, iban, bic);
+        (inhaber, iban, bic) = ("", "", null);
+        return r;
+    });
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}
