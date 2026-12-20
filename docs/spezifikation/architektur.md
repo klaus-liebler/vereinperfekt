@@ -156,6 +156,25 @@ Dienst unter der Sperre des Zahlungsverkehrs. `Gemeinnuetzigkeit`, `Vereinsansch
 Freischaltung, `Onlinezahlung` den begonnenen Vorgang; bezahlt ist er, sobald eine `Zahlung` darauf verweist. Aufrufe beim Anbieter laufen nie innerhalb
 einer Transaktion. `MockZahlungsanbieter` gibt es nur in der Entwicklung, seine Bezahlseite ist `/entwicklung/zahlung/{Referenz}`.
 
+## Mailversand (Modul 4)
+
+`MailZustellung` ist der einzige Weg vom Postausgang zu einem echten Versand. Sie setzt Umleitung und Antwortadresse und gibt die fertige Mail an den Port
+`IMailversand` (`SmtpVersand`, später Brevo). Ob überhaupt echt verschickt wird, entscheidet `AddMailversand` beim Start.
+
+| Einstellung | Umgebungsvariable | Bedeutung |
+| --- | --- | --- |
+| `Mail:Umleitung` | `Mail__Umleitung` | Testmodus: alle Mails an diese Adresse, z. B. `test@verein.example.org` |
+| `Mail:AntwortAn` | `Mail__AntwortAn` | Antwortadresse (Reply-To), leer = keine |
+| `Mail:Absender` | `Mail__Absender` | Pflicht, sobald echt verschickt wird |
+| `Mail:Absendername` | `Mail__Absendername` | Vorgabe „VereinPerfekt“ |
+| `Mail:Echtbetrieb` | `Mail__Echtbetrieb` | `true` = ohne Umleitung an die Empfänger, nur in der Produktion |
+| `Mail:Smtp:Host` | `Mail__Smtp__Host` | Mailserver; leer = kein echter Versand |
+| `Mail:Smtp:Port` | `Mail__Smtp__Port` | Vorgabe 587 |
+| `Mail:Smtp:Sicherheit` | `Mail__Smtp__Sicherheit` | `StartTls` (Vorgabe), `Tls` oder `Keine` (nur ohne Anmeldung, für einen Mailserver auf demselben Rechner) |
+| `Mail:Smtp:Benutzer`, `Mail:Smtp:Kennwort` | `Mail__Smtp__Benutzer`, `Mail__Smtp__Kennwort` | leer = ohne Anmeldung |
+
+In der Entwicklung stehen diese Werte in `dotnet user-secrets`, auf dem Server in der nicht eingecheckten `.env`.
+
 ## Mitteilungen aufs Handy (Modul 4)
 
 `Pushabo` ist ein angemeldeter Browser einer Person. Der Postausgang bekommt je Gerät einen Eintrag, damit ein Fehlschlag nur dieses Gerät

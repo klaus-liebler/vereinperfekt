@@ -29,7 +29,16 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-409 | **Mailversand über Brevo** (Klaus, 20.12.2026): Adapter `Brevo` hinter dem vorhandenen Port `IZustellung`, über die REST-Schnittstelle für Transaktionsmails (`HttpClient`, kein neues Paket). Der API-Schlüssel kommt nur aus der Serverkonfiguration. Je Empfänger eine eigene Mail, keine Kontaktlisten bei Brevo. Im Log steht nur die Ausgangs-Id. Jede Anfrage trägt die Ausgangs-Id als Kennzeichen (`tags`) | Muss | 1 |
 | FA-410 | **Rückmeldungen von Brevo** (Webhook): zugestellt, weich oder hart abgewiesen, blockiert, Spam-Beschwerde, abgemeldet. Sie stehen am Zustellversuch. Nach einer harten Abweisung zeigt der Kontaktweg „unzustellbar, bitte prüfen“; gelöscht wird nichts, eine neue Adresse hebt den Hinweis auf. Jede Meldung wirkt höchstens einmal, auch doppelt oder in falscher Reihenfolge | Muss | 1 |
 | FA-411 | **Tageskontingent je Verein:** Der Versand läuft in Paketen bis zum eingestellten Kontingent; der Rest geht am Folgetag hinaus und steht im Postausgang als „wartet auf Kontingent“. Vorrang haben Anmeldung, Absagen und Fristen vor Rundschreiben | Muss | 1 |
-| FA-412 | **Weitere Wege:** Mock für Entwicklung und Tests; Umleitung aller Mails an eine Testadresse (wie SchulPerfekt); allgemeiner SMTP-Adapter als Rückfall, auch für das SMTP-Relay von Brevo. SMTP nutzt das Paket MailKit (freigegeben von Klaus, 20.12.2026) | Muss | 1 |
+| FA-412 | ✅ **Weitere Wege:** Mock für Entwicklung und Tests; Umleitung aller Mails an eine Testadresse (wie SchulPerfekt); allgemeiner SMTP-Adapter als Rückfall, auch für das SMTP-Relay von Brevo. SMTP nutzt das Paket MailKit (freigegeben von Klaus, 20.12.2026) | Muss | 1 |
+
+## Regeln zum Testmodus und SMTP (umgesetzt 20.12.2026)
+
+- **Umleitung** (Klaus, 20.12.2026): Ist `Mail:Umleitung` gesetzt, geht jede Mail an diese eine Adresse, gleich über welchen Anbieter. Der Betreff beginnt mit
+  „[Test → Person …]“, der Text nennt oben die eigentliche Adresse. Der Postausgang zeigt den Testmodus deutlich an.
+- **Antwortadresse:** `Mail:AntwortAn` gilt für alle Mails, leer = keine.
+- **Sicherheitsnetz:** Ohne Umleitung wird nur in der Produktion und nur mit `Mail:Echtbetrieb=true` verschickt. Sonst bleibt es beim Mock, auch wenn ein Mailserver
+  eingetragen ist. So schreibt auch ein Testserver, der als Produktion läuft, nie versehentlich echte Mitglieder an.
+- Adressen, Servernamen und Kennwörter stehen nie im Repository, nie im Log und nie in der Oberfläche. Ungültige Angaben verhindern den Start.
 
 ## Regeln zum Mailversand über Brevo (geplant)
 

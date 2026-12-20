@@ -3,7 +3,7 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <!-- Zentrale Paketversionen wie in VhsPerfekt. Erlaubt: Radzen.Blazor, EF Core + PostgreSQL (Npgsql), Serilog, Quartz.NET, xUnit v3, Shouldly,
-       Bogus, Verify, ClosedXML, PDFsharp/MigraDoc, QRCoder, Markdig. Nicht verwenden: QuestPDF, Nager.Date, MediatR, AutoMapper, FluentAssertions.
+       Bogus, Verify, ClosedXML, PDFsharp/MigraDoc, QRCoder, Markdig, MailKit. Nicht verwenden: QuestPDF, Nager.Date, MediatR, AutoMapper, FluentAssertions.
        Neue Pakete nur nach Rückfrage bei Klaus. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
@@ -17,6 +17,7 @@
     <!-- von PDFsharp verlangte 8.0.1 hat bekannte Sicherheitslücken; transitiv gehoben wie in VhsPerfekt -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
     <PackageVersion Include="PDFsharp-MigraDoc" Version="6.2.4" />
+    <PackageVersion Include="MailKit" Version="5.0.0" />
     <PackageVersion Include="Radzen.Blazor" Version="13.1.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.3" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />

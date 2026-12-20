@@ -26,11 +26,22 @@ builder.Services.AddBefehle(VereinPerfektBefehle.Registrieren);
 // Datenbank (PostgreSQL) und Fachdienste; gehandelt wird als angemeldete Person.
 builder.Services.AddVereinPerfekt(builder.Configuration);
 builder.Services.AddScoped<IAusfuehrung, AnmeldeAusfuehrung>();
-// Postausgang: Versand im Hintergrund; bis ein echter Adapter geprüft ist, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
+// Postausgang: Versand im Hintergrund. Was keinen echten Adapter hat, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
+// Mails gehen erst mit Mail:Smtp:Host und Mail:Umleitung wirklich hinaus, ohne Umleitung nur in der Produktion mit Mail:Echtbetrieb.
 // Mitteilungen aufs Handy gehen erst mit Push:Art=WebPush wirklich hinaus.
 var schluesselOrdner = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Speicher:Schluessel"] ?? "data/schluessel");
 builder.Services.AddFeldschutz(builder.Configuration, schluesselOrdner);
-Zustellweg[] nurScheinbar = builder.Services.AddWebPush(builder.Configuration, schluesselOrdner) ? [Zustellweg.Mail] : [Zustellweg.Mail, Zustellweg.Push];
+var nurScheinbar = new List<Zustellweg>();
+if (!builder.Services.AddMailversand(builder.Configuration, builder.Environment.IsProduction()))
+{
+    nurScheinbar.Add(Zustellweg.Mail);
+}
+
+if (!builder.Services.AddWebPush(builder.Configuration, schluesselOrdner))
+{
+    nurScheinbar.Add(Zustellweg.Push);
+}
+
 builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellung>(s =>
     new VereinPerfekt.Adapters.Mocks.MockZustellung(s.GetRequiredService<ILogger<VereinPerfekt.Adapters.Mocks.MockZustellung>>(), nurScheinbar));
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.PostausgangVersand>();

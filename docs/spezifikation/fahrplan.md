@@ -58,6 +58,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   Aufbewahrung und Verfahrensdokumentation nach GoBD ⚑; Beleg-PDF auf echten Handys öffnen.
 - Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster und einer Steuerberatung abgleichen ⚑; Aufbewahrungsfrist des Doppels und Löschen alter
   Spenderdaten ⚑ (FA-2107); Hinweis, wenn ein bestätigter Beitrag später zurückgeht; alle Bestätigungen eines Jahres auf einmal; Unterschrift als Bild.
+- Mailversand über SMTP mit einem echten Mailserver prüfen (bisher nur Aufbau der Mail und Umleitung getestet).
 - GiroCode mit mehreren Banking-Apps scannen; Erstattung einer Online-Zahlung auch in der Oberfläche anbieten (bisher nur im Dienst).
 - Gäste: auf echten Handys ausprobieren, Bedienung mit Screenreader; Zahl der Besuche bis zur Nachfrage (heute fest 3) je Verein einstellbar machen.
 - Ferienimport: echte Dateien der KMK für die anderen Länder hochladen (geprüft ist nur Nordrhein-Westfalen 2026/2027).

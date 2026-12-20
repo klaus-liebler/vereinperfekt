@@ -5,6 +5,7 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="PDFsharp-MigraDoc" />
+    <PackageReference Include="MailKit" />
   </ItemGroup>
   <ItemGroup>
     <!-- Liberation Sans (SIL OFL 1.1) für PDFs, siehe Schriften/README.md -->
