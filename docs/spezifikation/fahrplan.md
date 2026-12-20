@@ -26,6 +26,7 @@ Regel (Klaus, 20.12.2026): In der heißen Entwicklungsphase richtet sich der Pr�
 Postausgang, Rechte und Prüfregeln bekommen sofort Tests; Oberfläche ohne Verflechtung wird nur gebaut und kurz angesehen. Was dabei
 ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 
+- Alles-Suche (Q-05, fertig 20.12.2026): mit einem großen Verein (über 1.000 Mitglieder, mehrere Jahre) die Antwortzeit messen; mit Vorleseprogramm prüfen.
 - Bestandsmeldung: XML-Datei einmal beim Landessportbund einlesen.
 - Vergütung: Überweisungsdatei mit der Hausbank prüfen, Minijobliste mit einem Lohnbüro abstimmen.
 - QR-Code und Aushang: Code mit echten Handys scannen, Ausdruck auf Papier (Chrome, Edge, Firefox, Safari), Tastatur und Screenreader.

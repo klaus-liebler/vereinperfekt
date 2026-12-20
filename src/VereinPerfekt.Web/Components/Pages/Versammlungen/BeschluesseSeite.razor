@@ -56,7 +56,7 @@
     <ul class="fundliste">
         @foreach (var b in l.Beschluesse)
         {
-            <li @key="b.Id">
+            <li @key="b.Id" id="beschluss-@b.Id">
                 <Sprungziel Anker="@($"b-{b.Id}")"><p class="fund-kopf"><strong>@b.Datum.ToString("dd.MM.yyyy") · @b.Einheit</strong> <span class="status @(b.Stand == Beschlussstand.Gilt ? "ok" : "offen")">@Anzeige.Text(b.Stand)</span>@if (b.Vertraulich is { } art) { <text> </text><span class="status offen">vertraulich: @Anzeige.Text(art.Thema)@(b.Betrifft is { } wen ? $" ({wen})" : "")</span> }</p>
                 <p class="umbruch">@b.Text</p></Sprungziel>
                 <p>@if (b.VersammlungId is { } v) { <a href="versammlungen/@v/sitzung">@b.Versammlung</a> } else { <text>@(b.Umlauf ? "Im Umlauf beschlossen" : b.Nachgetragen ? "Nachgetragen" : "In einer Sitzung beschlossen")</text> }@(b.Ergebnis is { } e ? $": {e}" : "")</p>

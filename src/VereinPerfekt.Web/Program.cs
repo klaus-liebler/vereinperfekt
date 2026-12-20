@@ -151,6 +151,7 @@ app.MapRegie();
 app.MapLaeufe();
 app.MapZahlungsmeldung();
 app.MapKarten();
+app.MapSuche();
 app.MapShop();
 app.MapInventar();
 app.MapSponsoring();

@@ -33,6 +33,25 @@ h1 { overflow-wrap: break-word; }
     .menueknopf { display: inline-flex; align-items: center; order: 3; }
     h1 { font-size: 1.6rem; }
 }
+/* Alles-Suche: auf dem Handy eine eigene Zeile unter Marke und Menü. */
+.allessuche { position: relative; flex: 1 1 14rem; max-width: 34rem; }
+.allessuche input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 .9rem; border: 1px solid #fff; border-radius: 6px; font: inherit; background: #fff; color: var(--vp-tinte); }
+.allessuche input::placeholder { color: #55665c; opacity: 1; }
+.allessuche-liste { position: absolute; z-index: 50; inset: calc(100% + 4px) 0 auto 0; max-height: 70vh; overflow-y: auto; padding: .25rem 0 .5rem; background: #fff; color: var(--vp-tinte); border: 1px solid var(--vp-linie); border-radius: 8px; box-shadow: 0 8px 24px #0004; }
+.allessuche-gruppe { padding: .6rem 1rem .2rem; font-size: .85rem; font-weight: 700; color: #55665c; }
+.kopf .allessuche-liste a, .allessuche-mehr { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 100%; box-sizing: border-box; min-height: 44px; padding: .3rem 1rem; border: 0; border-radius: 0; background: none; color: var(--vp-tinte); font: inherit; text-align: left; overflow-wrap: anywhere; }
+.kopf .allessuche-liste a > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.allessuche-liste small { color: #55665c; }
+.allessuche-liste .allessuche-mehr { color: var(--vp-grund); text-decoration: underline; }
+.allessuche-liste [role=option]:hover { background: var(--vp-hell); }
+.kopf .allessuche-liste [aria-selected=true] { background: #dfeae3; box-shadow: inset 4px 0 var(--vp-grund); }
+.allessuche-hinweis { margin: 0; padding: .75rem 1rem; }
+@media (max-width: 700px) {
+    .kopf:has(.allessuche) { flex-wrap: wrap; }
+    .kopf:has(.allessuche) .sitzung { flex: 1 1 0; text-align: right; }
+    .allessuche { order: 4; flex-basis: 100%; max-width: none; }
+}
+
 .marke { font-size: 1.4rem; }
 .marke strong { color: var(--vp-akzent); }
 main { padding: 1rem 1.5rem 3rem; max-width: 1400px; }

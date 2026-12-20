@@ -29,6 +29,12 @@
         </nav>
         <AuthorizeView>
             <Authorized>
+                <div class="allessuche" role="search">
+                    <input id="allessuche" type="text" role="combobox" inputmode="search" enterkeyhint="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Alles durchsuchen"
+                           aria-label="Alles durchsuchen" aria-expanded="false" aria-controls="allessuche-liste" aria-autocomplete="list" aria-keyshortcuts="Control+K" title="Strg+K oder /" />
+                    <div id="allessuche-liste" class="allessuche-liste" role="listbox" aria-label="Treffer" hidden></div>
+                    <span class="unsichtbar" id="allessuche-stand" role="status"></span>
+                </div>
                 <form id="abmelden" class="sitzung" method="post" action="abmelden" data-angemeldet="@Ausfuehrung.PersonId">
                     <AntiforgeryToken />
                     <a href="konto/sicherheit" title="Anmeldung und Sicherheit">@context.User.Identity?.Name</a>
