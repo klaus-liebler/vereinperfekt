@@ -58,7 +58,9 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit("Das Protokoll ist fertig. Bitte drucken und unterschreiben lassen." + (gefasst.Count > vorhanden.Count ? $" Beschlüsse in die Sammlung übernommen: {gefasst.Count - vorhanden.Count}." : ""),
-            new Folgeschritt("Beschlüsse", "/beschluesse", false));
+            a.Punkte.Any(p => p.Art == Punktart.Satzungsaenderung && p.Abstimmungen.Any(x => gefasst.Contains(x.Id)))
+                ? new Folgeschritt("Neue Satzung zum Vereinsregister anmelden, nach der Eintragung in Kraft setzen", "/ordnungen", true)
+                : new Folgeschritt("Beschlüsse", "/beschluesse", false));
     }
 
     /// <summary>Jüngstes Protokoll; lesen dürfen es alle, die zur Versammlung gehören.</summary>

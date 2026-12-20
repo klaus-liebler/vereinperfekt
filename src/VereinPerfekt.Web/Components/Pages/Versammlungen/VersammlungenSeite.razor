@@ -11,7 +11,7 @@
 @if (l is not null)
 {
     <p class="knopfreihe">@if (l.DarfAnlegen) { <a class="knopf" href="versammlungen/neu">Versammlung vorbereiten</a> }
-        <a href="beschluesse">Beschlüsse</a> @if (l.DarfAnlegen) { <a href="verwaltung/satzungsregeln">Regeln aus der Satzung</a> }</p>
+        <a href="beschluesse">Beschlüsse</a> <a href="ordnungen">Satzung und Ordnungen</a> @if (l.DarfAnlegen) { <a href="verwaltung/satzungsregeln">Regeln aus der Satzung</a> }</p>
     <h2>Kommende</h2>
     @Zeilen(l.Kommende)
     @if (l.Vergangene.Count > 0)

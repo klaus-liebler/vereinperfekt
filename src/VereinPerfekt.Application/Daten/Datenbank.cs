@@ -218,6 +218,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Versammlungsteilnahme>().HasIndex(t => new { t.VersammlungId, t.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().HasIndex(o => new { o.AbstimmungId, o.Reihenfolge }).IsUnique();
         builder.Entity<Domain.Versammlungen.Stimmvermerk>().HasIndex(v => new { v.AbstimmungId, v.PersonId }).IsUnique();   // eine Stimme je Person
+        builder.Entity<Domain.Versammlungen.Ordnung>().HasIndex(o => o.Name).IsUnique();
+        builder.Entity<Domain.Versammlungen.Ordnung>().HasIndex(o => o.Art).IsUnique().HasFilter("\"Art\" = 'Satzung'");
         builder.Entity<Domain.Versammlungen.Umlaufstimme>().HasIndex(s => new { s.UmlaufverfahrenId, s.PersonId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.AbstimmungId).IsUnique();
         builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.UmlaufverfahrenId).IsUnique();

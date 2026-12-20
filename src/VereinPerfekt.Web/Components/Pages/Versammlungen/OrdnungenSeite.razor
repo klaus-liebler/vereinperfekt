@@ -1,0 +1,88 @@
+@page "/ordnungen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+@inject OrdnungsDienst Dienst
+@inject BeschlussDienst Beschluesse
+@inject NavigationManager Navigation
+
+@* „Was gilt?“: Satzung, Ordnungen und Suche darin (Modul 13). *@
+<PageTitle>Satzung und Ordnungen – VereinPerfekt</PageTitle>
+<h1>Satzung und Ordnungen</h1>
+<FehlerHinweis Fehler="fehler" />
+<form class="filter" @onsubmit="SuchenAsync" @onsubmit:preventDefault>
+    <label>Was gilt? <input type="search" minlength="2" maxlength="100" required placeholder="z. B. Kündigung" @bind="suche" /></label>
+    <button type="submit">Suchen</button>
+</form>
+@if (treffer is not null)
+{
+    <section aria-live="polite">
+        <h2>Gefunden: @(treffer.Count + funde.Count)</h2>
+        <ul class="fundliste">
+            @foreach (var t in treffer)
+            {
+                <li><p class="fund-kopf"><a href="ordnungen/@t.OrdnungId#s-@t.Nr"><strong>@t.Ordnung@(t.Titel.Length > 0 ? $", {t.Titel}" : "")</strong></a></p>
+                    <p>@foreach (var (text, fund) in Stuecke(t.Auszug)) { if (fund) { <mark>@text</mark> } else { @text } }</p></li>
+            }
+            @foreach (var b in funde)
+            {
+                <li><p class="fund-kopf"><a href="beschluesse#b-@b.Id"><strong>Beschluss vom @b.Datum.ToString("dd.MM.yyyy"), @b.Einheit</strong></a></p><p class="umbruch">@b.Text</p></li>
+            }
+        </ul>
+        @if (treffer.Count + funde.Count == 0) { <p>Dazu steht nichts in den geltenden Ordnungen und Beschlüssen.</p> }
+    </section>
+}
+<h2>Alle Ordnungen</h2>
+@if (liste.Count == 0) { <p>Noch keine.</p> }
+<ul class="fundliste">
+    @foreach (var o in liste)
+    {
+        <li><p class="fund-kopf"><a href="ordnungen/@o.Id"><strong>@o.Name</strong></a> @if (o.Entwurf) { <span class="status offen">Entwurf</span> }</p>
+            <p>@(o.GiltSeit is { } seit ? $"gilt seit {seit:dd.MM.yyyy}" : "gilt noch nicht")@(o.KuenftigAb is { } ab ? $", neue Fassung ab {ab:dd.MM.yyyy}" : "")</p></li>
+    }
+</ul>
+<p><a href="beschluesse">Beschlüsse</a></p>
+@if (darf?.Erlaubt == true)
+{
+    <details><summary>Ordnung anlegen</summary>
+        <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+            <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Ordnungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
+            <label>Eigener Name @(art == Ordnungsart.Andere ? "" : "(freiwillig)") <input maxlength="200" required="@(art == Ordnungsart.Andere)" @bind="name" /></label>
+            <button type="submit">Anlegen</button>
+        </form>
+    </details>
+}
+
+@code {
+    private IReadOnlyList<Ordnungszeile> liste = [];
+    private IReadOnlyList<Ordnungstreffer>? treffer;
+    private IReadOnlyList<Beschlusszeile> funde = [];
+    private Freigabe? darf;
+    private FachlicherFehler? fehler;
+    private Ordnungsart art;
+    private string? name;
+    private string suche = string.Empty;
+
+    protected override Task OnInitializedAsync() => VersuchenAsync(async () => (liste, darf) = (await Dienst.ListeAsync(), await Dienst.DarfPflegenAsync()));
+
+    private Task SuchenAsync() => VersuchenAsync(async () => (treffer, funde) = (await Dienst.SuchenAsync(suche), (await Beschluesse.LageAsync(suche, true)).Beschluesse));
+
+    private Task AnlegenAsync() => VersuchenAsync(async () => Navigation.NavigateTo($"ordnungen/{(await Dienst.AnlegenAsync(art, name)).Id}"));
+
+    private static IEnumerable<(string Text, bool Treffer)> Stuecke(string auszug) =>
+        auszug.Split(OrdnungsDienst.TrefferVon).SelectMany((t, i) => i == 0 ? [(t, false)] : new[] { (t.Split(OrdnungsDienst.TrefferBis)[0], true), (string.Join("", t.Split(OrdnungsDienst.TrefferBis).Skip(1)), false) });
+
+    private async Task VersuchenAsync(Func<Task> aktion)
+    {
+        fehler = null;
+        try
+        {
+            await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

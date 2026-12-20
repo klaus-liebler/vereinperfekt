@@ -1,0 +1,20 @@
+@inject NavigationManager Navigation
+
+@* Ziel eines Links mit „#…“. Blazor lädt den Inhalt erst nach dem Seitenwechsel, deshalb springt die Seite hier selbst hin und setzt den Fokus. *@
+<section id="@Anker" tabindex="-1" @ref="element">@ChildContent</section>
+
+@code {
+    private ElementReference element;
+
+    [Parameter, EditorRequired] public string Anker { get; set; } = default!;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Navigation.Uri.EndsWith($"#{Anker}", StringComparison.Ordinal))
+        {
+            await element.FocusAsync();
+        }
+    }
+}

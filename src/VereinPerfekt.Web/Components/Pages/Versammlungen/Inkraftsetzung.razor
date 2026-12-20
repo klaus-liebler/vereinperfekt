@@ -1,0 +1,37 @@
+@using VereinPerfekt.Application.Versammlungen
+@inject BeschlussDienst Beschluesse
+@inject TimeProvider Zeit
+
+<form class="formular" @onsubmit="() => Speichern(ab, beschluss == Guid.Empty ? null : beschluss, beschluss == Guid.Empty ? am : null, beschluss == Guid.Empty ? von : null, eingetragen, ohneRegister)" @onsubmit:preventDefault>
+    <label>Beschluss <select @bind="beschluss"><option value="@Guid.Empty">nicht in der Sammlung, hier eintragen</option>@foreach (var b in lage.Beschluesse.Where(b => b.Pflegen)) { <option value="@b.Id">@b.Datum.ToString("dd.MM.yyyy"), @b.Einheit: @(b.Text.Length > 50 ? b.Text[..50] + "…" : b.Text)</option> }</select></label>
+    @if (beschluss == Guid.Empty)
+    {
+        <label>Beschlossen am <input type="date" required @bind="am" /></label>
+        <label>Beschlossen von <select @bind="von"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in lage.Nachtragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+    }
+    @if (Satzung)
+    {
+        <label class="auswahl"><input type="checkbox" @bind="ohneRegister" /> Der Verein steht nicht im Vereinsregister</label>
+        @if (!ohneRegister) { <label>Im Vereinsregister eingetragen am <input type="date" required @bind="eingetragen" /></label> }
+    }
+    <label>Gilt ab <input type="date" required @bind="ab" /></label>
+    <button type="submit">In Kraft setzen</button>
+</form>
+
+@code {
+    private Beschlusslage lage = new([], [], [], []);
+    private Guid beschluss, von;
+    private DateOnly ab;
+    private DateOnly? am, eingetragen;
+    private bool ohneRegister;
+
+    [Parameter] public bool Satzung { get; set; }
+
+    [Parameter, EditorRequired] public Func<DateOnly, Guid?, DateOnly?, Guid?, DateOnly?, bool, Task> Speichern { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ab = Vereinszeit.Heute(Zeit);
+        lage = await Beschluesse.LageAsync(nurGeltende: true);
+    }
+}

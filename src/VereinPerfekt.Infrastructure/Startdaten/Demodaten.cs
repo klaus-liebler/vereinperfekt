@@ -411,6 +411,8 @@ public static class Demodaten
             Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.Ladungsfrist, Wert = 14, Fundstelle = "§ 9 Abs. 2" }, new(2025, 1, 1), null, regeln),
             Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.Antragsfrist, Wert = 7, Fundstelle = "§ 9 Abs. 3" }, new(2025, 1, 1), null, regeln));
 
+        Ordnungen(db, tag, verein, ute);
+
         // Vorstandssitzung heute Abend, eingeladen vor acht Tagen; die Hauptversammlung ist noch in Vorbereitung
         var anlage = V(db, "Versammlung angelegt", Zeitpunkt(tag.AddDays(-9)), jonas);
         Guid Anlegen(Guid einheit, string name, string ort, DateOnly datum, params (Punktart, string, string?)[] punkte)
@@ -437,6 +439,52 @@ public static class Demodaten
         einladung.Durch(V(db, "Einladung zur Versammlung", Zeitpunkt(tag.AddDays(-8)), jonas));
         db.Add(einladung);
         db.AddRange(new[] { ute, bernd }.Select(p => new Einladungsempfaenger { VersammlungseinladungId = einladung.Id, PersonId = p, FuerPersonId = p, Weg = Einladungsweg.Mail }));
+    }
+
+    /// <summary>Satzung mit einer früheren und der geltenden Fassung, Entwurf für die Hauptversammlung, dazu eine Hallenordnung.</summary>
+    private static void Ordnungen(Datenbank db, DateOnly tag, Guid verein, Guid ute)
+    {
+        var v = V(db, "Ordnungen eingetragen", Zeitpunkt(tag.AddDays(-60)), ute);
+        static string Satzung(string vorstand, string jugend) => $"""
+            § 1 Name und Sitz
+            Der Verein heißt SC26 Greven und hat seinen Sitz in Greven.
+            § 5 Austritt
+            Der Austritt ist zum Ende eines Kalenderjahres möglich. Die Kündigung muss bis zum 30. November beim Vorstand eingehen.
+            § 8 Vorstand
+            {vorstand}
+            § 9 Mitgliederversammlung
+            Die Mitgliederversammlung findet einmal im Jahr statt.
+            Der Vorstand beruft sie mit einer Frist von zwei Wochen per Mail oder Brief ein.
+            Anträge sind spätestens eine Woche vorher beim Vorstand einzureichen.
+            § 12 Jugendvertretung
+            {jugend}
+            """;
+        void Fassung(Ordnung o, string text, DateOnly? beschlossen, DateOnly? eingetragen, DateOnly ab, DateOnly? bis)
+        {
+            var f = Neu(new Ordnungsfassung { OrdnungId = o.Id, Text = text, EingetragenAm = eingetragen }, v);
+            if (beschlossen is { } am)
+            {
+                var b = Neu(new Beschluss { EinheitId = verein, Datum = am, Text = $"{o.Name}: neue Fassung beschlossen." }, v);
+                db.Add(b);
+                f.BeschlussId = b.Id;
+                db.Add(Zeitachse.Erfassen(new Ordnungsgeltung { OrdnungId = o.Id, OrdnungsfassungId = f.Id }, ab, bis, v));
+            }
+
+            db.Add(f);
+        }
+
+        var satzung = Neu(new Ordnung { Art = Ordnungsart.Satzung, Name = "Satzung" }, v);
+        var halle = Neu(new Ordnung { Art = Ordnungsart.Hallenordnung, Name = "Hallen- und Platzordnung" }, v);
+        db.AddRange(satzung, halle);
+        Fassung(satzung, Satzung("Der Vorstand besteht aus zwei Personen.", "Die Jugend wählt eine Sprecherin oder einen Sprecher."), new(2018, 3, 9), new(2018, 5, 2), new(2018, 5, 2), new(2024, 6, 3));
+        Fassung(satzung, Satzung("Der Vorstand besteht aus Vorsitz, Kasse und Jugendleitung.", "Die Jugend wählt eine Sprecherin oder einen Sprecher."), new(2024, 3, 15), new(2024, 6, 3), new(2024, 6, 3), null);
+        Fassung(satzung, Satzung("Der Vorstand besteht aus Vorsitz, Kasse, Jugendleitung und der Jugendvertretung.", "Die Jugend wählt eine Sprecherin oder einen Sprecher mit Sitz und Stimme im Vorstand."), null, null, tag, null);
+        Fassung(halle, """
+            § 1 Schuhe
+            Die Halle wird nur mit hellen Sohlen betreten.
+            § 2 Schlüssel
+            Wer zuletzt geht, schaltet das Licht aus und schließt ab.
+            """, new(2022, 10, 4), null, new(2022, 11, 1), null);
     }
 
     private static void Nachricht(Datenbank db, DateOnly tag, Guid eJugend, Guid trainer, Guid anna, Guid kerstin, Guid mats, Guid noah)

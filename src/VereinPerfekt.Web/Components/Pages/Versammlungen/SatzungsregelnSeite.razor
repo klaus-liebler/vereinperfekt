@@ -13,7 +13,7 @@
 <FehlerHinweis Fehler="fehler" />
 @if (darf is not null)
 {
-    <p>Danach prüft das Programm Einladung, Stimmrecht und Abstimmungen. Ohne Eintrag gilt ein üblicher Wert. Vergleichen Sie jede Regel mit Ihrer Satzung. Ab welchem Alter Mitglieder stimmen dürfen, steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
+    <p>Danach prüft das Programm Einladung, Stimmrecht und Abstimmungen. Ohne Eintrag gilt ein üblicher Wert. Vergleichen Sie jede Regel mit Ihrer <a href="ordnungen">Satzung</a>. Ab welchem Alter Mitglieder stimmen dürfen, steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
     <p><label>Regeln für <select @bind="einheit" @bind:after="() => AusfuehrenAsync(null)">@foreach (var e in einheiten) { <option value="@e.EinheitId">@(e.Art == Domain.Verein.Einheitsart.Verein ? $"{e.Name}: Mitglieder und Abteilungen" : e.Name)</option> }</select></label></p>
     <ul class="fundliste">
         @foreach (var r in regeln)

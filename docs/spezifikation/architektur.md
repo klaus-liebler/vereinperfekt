@@ -230,6 +230,8 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Versammlungsprotokoll` | Ereignis | fertige Datei; eine Berichtigung ist eine neue Zeile mit Grund |
 | `Beschluss` | Arbeitsdaten | gefasster Beschluss mit Stand; Wortlaut und Datum stehen an Abstimmung oder Umlauf, nur Nachträge tragen sie selbst (genau eine Herkunft, Prüfbedingung) |
 | `Umlaufverfahren`, `Umlaufstimme` | Arbeitsdaten | Abstimmung eines Gremiums ohne Sitzung, namentlich und bis zum Ende änderbar |
+| `Ordnung`, `Ordnungsfassung` | Arbeitsdaten | Satzung und Ordnungen; Fassung mit Wortlaut, Beschluss und Tag der Eintragung im Vereinsregister, änderbar nur als Entwurf |
+| `Ordnungsgeltung` | Bitemporal (je Ordnung) | welche Fassung wann gilt; ohne Geltung ist eine Fassung ein Entwurf |
 | `Versammlungseinladung`, `Einladungsempfaenger` | Ereignis, Unterzeile | Nachweis je Person, für welches Mitglied und auf welchem Weg (Mail, Brief, nicht erreichbar) |
 
 Berechnet, nicht gespeichert: ob rechtzeitig eingeladen wurde, ob ein Punkt rechtzeitig angekündigt war (es gibt eine rechtzeitige Einladung, die jünger ist als
@@ -244,6 +246,11 @@ in dieser Zeit (und in Sicherungen aus dieser Zeit) einander zuordnen. Für Wahl
 **Protokoll und Beschlüsse:** `ProtokollDienst` erzeugt die PDF aus Mitschrift und Ergebnissen; angenommene Beschlüsse kommen dabei in die Sammlung (`BeschlussDienst`,
 `/beschluesse`). Danach lässt sich das Ergebnis nicht mehr berichtigen. Beschlüsse sieht, wer zur Einheit gehört, Vorstandsbeschlüsse also nicht alle Mitglieder. Im Umlauf
 müssen alle zustimmen, außer die Regel „Umlauf mit Mehrheit“ ist eingetragen (⚑ § 32 Abs. 3 BGB).
+
+**Satzung und Ordnungen (Modul 13):** `OrdnungsDienst`, `/ordnungen`. Ein Entwurf geht als PDF mit den Änderungen zu einem Tagesordnungspunkt und gilt erst mit Beschluss, bei der
+Satzung erst nach der Eintragung im Vereinsregister (⚑ § 71 BGB; nicht eingetragene Vereine kreuzen das an). Gliederung und Vergleich rechnet `Ordnungstext`. Die Suche läuft
+mit der deutschen Volltextsuche von PostgreSQL je Abschnitt über die heute geltenden Fassungen, ohne eigene Spalte und ohne Index: Ein Verein hat höchstens ein paar Dutzend Ordnungen.
+Beschlüsse durchsucht das Programm nach Wortteilen. Die Werte für Fristen und Mehrheiten (`Satzungsregel`) trägt der Vorstand selbst ein; aus dem Text liest das Programm nichts heraus.
 
 **Ämter nach der Wahl:** Eintragen darf nur, wer Versammlungen einberufen darf; eine Abteilungsversammlung vergibt nur Ämter ihrer Abteilung, „Systemverwaltung“ ist nicht wählbar.
 

@@ -33,6 +33,12 @@ public static class Versammlungsdateien
                 var (name, inhalt) = await dienst.AnwesenheitslisteAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
+        app.MapPost("/ordnungen/fassung/{id:guid}/pdf", (Guid id, OrdnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            {
+                var (name, inhalt) = await dienst.PdfAsync(id, kontext.RequestAborted);
+                return Results.File(inhalt, "application/pdf", name);
+            })).RequireAuthorization();
         return app;
     }
 }
