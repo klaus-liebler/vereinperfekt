@@ -72,6 +72,16 @@ public class Beschluss : Arbeitsdatensatz
     public Guid? ErsetzenderBeschlussId { get; set; }
 }
 
+/// <summary>
+/// Beschluss eines Gremiums, den alle Mitglieder lesen dürfen (Klaus, 20.12.2026). Ohne Zeile sehen ihn nur das Gremium, Vorstand und
+/// Geschäftsführung. Beendet = zurückgenommen.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Beschlussveroeffentlichung : BeendbarerArbeitsdatensatz
+{
+    public Guid BeschlussId { get; set; }
+}
+
 public static class Umlaufregel
 {
     /// <param name="ja">Zustimmungen.</param>

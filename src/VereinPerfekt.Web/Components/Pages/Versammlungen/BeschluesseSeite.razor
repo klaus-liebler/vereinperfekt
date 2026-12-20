@@ -57,11 +57,15 @@
         @foreach (var b in l.Beschluesse)
         {
             <li @key="b.Id">
-                <Sprungziel Anker="@($"b-{b.Id}")"><p class="fund-kopf"><strong>@b.Datum.ToString("dd.MM.yyyy") · @b.Einheit</strong> <span class="status @(b.Stand == Beschlussstand.Gilt ? "ok" : "offen")">@Anzeige.Text(b.Stand)</span></p>
+                <Sprungziel Anker="@($"b-{b.Id}")"><p class="fund-kopf"><strong>@b.Datum.ToString("dd.MM.yyyy") · @b.Einheit</strong> <span class="status @(b.Stand == Beschlussstand.Gilt ? "ok" : "offen")">@Anzeige.Text(b.Stand)</span>@if (b.Veroeffentlicht) { <text> </text><span class="status">für Mitglieder veröffentlicht</span> }</p>
                 <p class="umbruch">@b.Text</p></Sprungziel>
                 <p>@if (b.VersammlungId is { } v) { <a href="versammlungen/@v/sitzung">@b.Versammlung</a> } else { <text>@(b.Umlauf ? "Im Umlauf beschlossen" : "Nachgetragen")</text> }@(b.Ergebnis is { } e ? $": {e}" : "")</p>
                 @if (b.Grund is { } g) { <p>@b.StandSeit?.ToString("dd.MM.yyyy"): @g</p> }
                 @if (l.Beschluesse.FirstOrDefault(x => x.Id == b.ErsetztDurch) is { } neu) { <p>Ersetzt durch den <a href="beschluesse#b-@neu.Id">Beschluss vom @neu.Datum.ToString("dd.MM.yyyy")</a></p> }
+                @if (b.Veroeffentlichen)
+                {
+                    <button type="button" class="leise" aria-label="@($"{(b.Veroeffentlicht ? "Veröffentlichung zurücknehmen" : "Für Mitglieder veröffentlichen")}: {b.Text}")" @onclick="() => AusfuehrenAsync(() => Dienst.VeroeffentlichenAsync(b.Id, !b.Veroeffentlicht))">@(b.Veroeffentlicht ? "Veröffentlichung zurücknehmen" : "Für Mitglieder veröffentlichen")</button>
+                }
                 @if (b.Pflegen)
                 {
                     <details><summary aria-label="@($"Stand ändern: {b.Text}")">Stand ändern</summary>

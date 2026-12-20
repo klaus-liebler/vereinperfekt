@@ -21,3 +21,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1302 | Strukturierte Regeln aus der Satzung (Fristen, Mehrheiten, Stimmrecht, Kündigungsfrist, Beitragsfälligkeit) mit Verweis auf den Paragraphen; Module lesen diese Regeln | Muss | 1 |
 | FA-1303 | Beschluss mit Wortlaut, Gremium, Datum, Abstimmungsergebnis, Bezug (Ordnung, Antrag, Aufgabe) | Muss | 1 |
 | FA-1304 | Volltextsuche (PostgreSQL tsvector, Muster Wiki aus FraktionPerfekt) | Muss | 1 |
+| FA-1305 | Beschlüsse eines Gremiums sehen nur das Gremium, Vorstand und Geschäftsführung (Klaus, 20.12.2026). Vorstand und Geschäftsführung können einzelne für alle Mitglieder veröffentlichen; diese sehen dann Wortlaut, Datum und Stand, nicht Stimmenzahl, Sitzung und Gründe | Muss | 1 |

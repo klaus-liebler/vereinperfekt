@@ -23,8 +23,10 @@ namespace VereinPerfekt.Application.Versammlungen;
 /// <param name="Grund">Warum er sich geändert hat.</param>
 /// <param name="ErsetztDurch">Jüngerer Beschluss.</param>
 /// <param name="Pflegen">Darf den Stand ändern.</param>
+/// <param name="Veroeffentlicht">Alle Mitglieder dürfen ihn lesen.</param>
+/// <param name="Veroeffentlichen">Darf ihn für alle Mitglieder freigeben und das zurücknehmen.</param>
 public sealed record Beschlusszeile(Guid Id, Guid EinheitId, string Einheit, DateOnly Datum, string Text, string? Ergebnis, Guid? VersammlungId, string? Versammlung, bool Umlauf, Beschlussstand Stand, DateTimeOffset? StandSeit,
-    string? Grund, Guid? ErsetztDurch, bool Pflegen);
+    string? Grund, Guid? ErsetztDurch, bool Pflegen, bool Veroeffentlicht, bool Veroeffentlichen);
 
 /// <param name="Id">Verfahren.</param>
 /// <param name="Einheit">Gremium.</param>
@@ -47,7 +49,11 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
-    /// <summary>Beschlüsse sieht, wer zur Einheit gehört, dazu Vorstand und Geschäftsführung; Beschlüsse eines Gremiums also nicht alle Mitglieder.</summary>
+    /// <summary>
+    /// Beschlüsse sieht, wer zur Einheit gehört, dazu Vorstand und Geschäftsführung; Beschlüsse eines Gremiums also nicht alle Mitglieder (Klaus,
+    /// 20.12.2026). Ein veröffentlichter Gremienbeschluss steht allen Mitgliedern offen, aber nur mit Wortlaut, Datum und Stand: Stimmenzahl,
+    /// Sitzung und Gründe bleiben im Gremium.
+    /// </summary>
     public async Task<Beschlusslage> LageAsync(string? suche = null, bool nurGeltende = false, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
@@ -56,6 +62,9 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var einheiten = (await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().ToListAsync(abbruch)).OrderBy(e => e.Art).ThenBy(e => e.Name, StringComparer.CurrentCulture).ToList();
         bool Leitet(Guid e) => leitend is null || leitend.Contains(e);
         var name = einheiten.ToDictionary(e => e.EinheitId, e => e.Name);
+        var gremien = einheiten.Where(e => e.Art == Einheitsart.Gremium).Select(e => e.EinheitId).ToHashSet();
+        bool Intern(Guid e) => Leitet(e) || meine.Contains(e);
+        var veroeffentlicht = (await db.Q<Beschlussveroeffentlichung>().Where(x => x.BeendetDurchId == null).Select(x => x.BeschlussId).ToListAsync(abbruch)).ToHashSet();
 
         var alle = (await (from b in db.Q<Beschluss>().AsNoTracking().Include(b => b.GeaendertDurch)
                            join a0 in db.Q<Abstimmung>() on b.AbstimmungId equals a0.Id into abstimmungen
@@ -71,7 +80,7 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                            select new { B = b, A = a, R = r, U = u, Versammlung = (Guid?)v.Id, UmlaufEnde = (DateTimeOffset?)u.GeschlossenDurch!.Zeitpunkt }).ToListAsync(abbruch))
             .Where(x => !nurGeltende || x.B.Stand == Beschlussstand.Gilt)
             .Select(x => (x.B, x.A, x.R, x.U, x.Versammlung, Einheit: x.B.EinheitId ?? x.U?.EinheitId ?? x.R!.EinheitId, Datum: x.B.Datum ?? x.R?.Datum ?? Tag(x.UmlaufEnde!.Value), Text: x.B.Text ?? x.U?.Text ?? x.A!.Text))
-            .Where(x => Leitet(x.Einheit) || meine.Contains(x.Einheit))
+            .Where(x => Intern(x.Einheit) || (veroeffentlicht.Contains(x.B.Id) && meine.Count > 0))
             .Where(x => string.IsNullOrWhiteSpace(suche) || suche.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => x.Text.Contains(w, StringComparison.CurrentCultureIgnoreCase))).ToList();
         var ids = alle.Select(x => x.A?.Id).OfType<Guid>().ToList();
         var zahlen = (await db.Q<Abstimmungsoption>().AsNoTracking().Where(o => ids.Contains(o.AbstimmungId)).OrderBy(o => o.Reihenfolge).ToListAsync(abbruch)).ToLookup(o => o.AbstimmungId);
@@ -79,9 +88,10 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var umlaufzahlen = (await db.Q<Umlaufstimme>().AsNoTracking().Where(s => umlaufIds.Contains(s.UmlaufverfahrenId)).ToListAsync(abbruch)).ToLookup(s => s.UmlaufverfahrenId, s => s.Art);
 
         return new(alle.OrderByDescending(x => x.Datum).ThenByDescending(x => x.B.Id).Select(x => new Beschlusszeile(x.B.Id, x.Einheit, name.GetValueOrDefault(x.Einheit, "?"), x.Datum, x.Text,
-                x.A is { } a ? string.Join(", ", zahlen[a.Id].Select(o => $"{Anzeige.Text(o.Art)} {o.Stimmen}"))
+                !Intern(x.Einheit) ? null : x.A is { } a ? string.Join(", ", zahlen[a.Id].Select(o => $"{Anzeige.Text(o.Art)} {o.Stimmen}"))
                     : x.U is { } u ? string.Join(", ", new[] { Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung }.Select(o => $"{Anzeige.Text(o)} {umlaufzahlen[u.Id].Count(s => s == o)}")) : null,
-                x.Versammlung, x.R?.Name, x.U is not null, x.B.Stand, x.B.GeaendertDurch?.Zeitpunkt, x.B.GeaendertDurch?.Grund, x.B.ErsetzenderBeschlussId, Leitet(x.Einheit))).ToList(),
+                Intern(x.Einheit) ? x.Versammlung : null, Intern(x.Einheit) ? x.R?.Name : null, x.U is not null, x.B.Stand, x.B.GeaendertDurch?.Zeitpunkt, Intern(x.Einheit) ? x.B.GeaendertDurch?.Grund : null, x.B.ErsetzenderBeschlussId,
+                Leitet(x.Einheit), veroeffentlicht.Contains(x.B.Id), leitend is null && gremien.Contains(x.Einheit))).ToList(),
             await UmlaeufeAsync(ich, leitend, meine, name, abbruch), einheiten.Where(e => Leitet(e.EinheitId)).ToList(),
             einheiten.Where(e => e.Art == Einheitsart.Gremium && (Leitet(e.EinheitId) || meine.Contains(e.EinheitId))).ToList());
     }
@@ -119,6 +129,29 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         (b.Stand, b.ErsetzenderBeschlussId) = (stand, ersetztDurch);
         b.GeaendertVon(db.NeuerVorgang("Stand eines Beschlusses geändert", ausfuehrung, zeit, VersammlungsDienst.Kurz(grund, "Bitte einen Grund angeben")));
         return await FertigAsync($"Stand: {Anzeige.Text(stand)}.", abbruch);
+    }
+
+    /// <summary>Einen Gremienbeschluss für alle Mitglieder freigeben oder das zurücknehmen; nur Vorstand und Geschäftsführung.</summary>
+    public async Task<NaechsteSchritte> VeroeffentlichenAsync(Guid id, bool oeffentlich, CancellationToken abbruch = default)
+    {
+        if ((await LageAsync(abbruch: abbruch)).Beschluesse.FirstOrDefault(x => x.Id == id) is not { Veroeffentlichen: true })
+        {
+            throw new FachlicherFehler("KEINE_BEFUGNIS", "Beschlüsse eines Gremiums veröffentlichen Vorstand und Geschäftsführung.", "Vorstand, Geschäftsführung");
+        }
+
+        var bisher = await db.Q<Beschlussveroeffentlichung>().FirstOrDefaultAsync(x => x.BeschlussId == id && x.BeendetDurchId == null, abbruch);
+        if (oeffentlich && bisher is null)
+        {
+            bisher = new() { BeschlussId = id };
+            bisher.AngelegtVon(db.NeuerVorgang("Beschluss für Mitglieder veröffentlicht", ausfuehrung, zeit));
+            db.Add(bisher);
+        }
+        else if (!oeffentlich)
+        {
+            bisher?.BeendetVon(db.NeuerVorgang("Veröffentlichung eines Beschlusses zurückgenommen", ausfuehrung, zeit));
+        }
+
+        return await FertigAsync(oeffentlich ? "Alle Mitglieder können den Wortlaut jetzt lesen, ohne Stimmenzahl und Sitzung." : "Den Beschluss sehen wieder nur das Gremium, Vorstand und Geschäftsführung.", abbruch);
     }
 
     // ---- Umlauf ----

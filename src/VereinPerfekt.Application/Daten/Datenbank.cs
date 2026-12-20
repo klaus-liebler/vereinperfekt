@@ -223,6 +223,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Umlaufstimme>().HasIndex(s => new { s.UmlaufverfahrenId, s.PersonId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.AbstimmungId).IsUnique();
         builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.UmlaufverfahrenId).IsUnique();
+        builder.Entity<Domain.Versammlungen.Beschlussveroeffentlichung>().HasIndex(v => v.BeschlussId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Einladungsempfaenger>().HasIndex(e => new { e.VersammlungseinladungId, e.PersonId, e.FuerPersonId }).IsUnique();
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
@@ -290,6 +291,10 @@ public abstract class Datenbank(DbContextOptions optionen)
             "num_nonnulls(\"AbstimmungId\", \"UmlaufverfahrenId\", \"EinheitId\") = 1 AND (\"EinheitId\" IS NULL) = (\"Datum\" IS NULL) AND (\"EinheitId\" IS NULL) = (\"Text\" IS NULL)"
             + " AND (\"Stand\" = 'Ersetzt') = (\"ErsetzenderBeschlussId\" IS NOT NULL) AND \"ErsetzenderBeschlussId\" IS DISTINCT FROM \"Id\""));
         builder.Entity<Domain.Versammlungen.Satzungsregel>().ToTable(t => t.HasCheckConstraint("Satzungsregel_Wert", "\"Wert\" >= 0"));
+        builder.Entity<Domain.Veranstaltungen.Veranstaltungsleitung>().HasIndex(l => new { l.VeranstaltungId, l.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",
+            "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END)"
+            + " AND (\"Fristtage\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"FesteFrist\" IS NULL))"));
         ModellErgaenzen(builder);
     }
 

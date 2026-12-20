@@ -46,9 +46,9 @@ public sealed record Termin(Guid Id, Terminart Art, string Titel, string Mannsch
 }
 
 /// <summary>Was zu tun ist: ungelesene Nachrichten und Aufgaben der eigenen Funktion im Verein.</summary>
-public sealed record Aufgabe(string Text, string Link);
+public sealed record ZuTun(string Text, string Link);
 
-public sealed record HeuteAnsicht(string Vorname, DateOnly Heute, IReadOnlyList<Termin> Termine, IReadOnlyList<Aufgabe> Aufgaben);
+public sealed record HeuteAnsicht(string Vorname, DateOnly Heute, IReadOnlyList<Termin> Termine, IReadOnlyList<ZuTun> Aufgaben);
 
 /// <summary>
 /// Startseite „Heute“ (UC-402): die nächsten Termine der eigenen Familie und der geleiteten Mannschaften sowie offene Aufgaben. Termine
@@ -161,9 +161,9 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         return termine.Select(t => t with { Feiertag = profil.Feiertag(t.Datum) }).OrderBy(t => t.Datum).ThenBy(t => t.Beginn).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
     }
 
-    private async Task<IReadOnlyList<Aufgabe>> AufgabenAsync(Guid ich, CancellationToken abbruch)
+    private async Task<IReadOnlyList<ZuTun>> AufgabenAsync(Guid ich, CancellationToken abbruch)
     {
-        var aufgaben = new List<Aufgabe>();
+        var aufgaben = new List<ZuTun>();
         if (await NachrichtenDienst.Ungelesen(db, ich).CountAsync(abbruch) is > 0 and var nachrichten)
         {
             aufgaben.Add(new(nachrichten == 1 ? "1 Nachricht ist noch nicht gelesen" : $"{nachrichten} Nachrichten sind noch nicht gelesen", "nachrichten"));

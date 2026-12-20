@@ -423,7 +423,7 @@ public static class Demodaten
             db.AddRange(punkte.Select((p, i) => Neu(new Tagesordnungspunkt { VersammlungId = v.Id, Reihenfolge = i + 1, Art = p.Item1, Titel = p.Item2, Text = p.Item3 }, anlage)));
             if (einheit == verein)
             {
-                db.Add(Neu(new Rahmenpunkt { VeranstaltungId = r.Id, Beginn = new(21, 0), Titel = "Ehrungen und gemeinsamer Imbiss" }, anlage));
+                db.Add(Neu(new Programmpunkt { VeranstaltungId = r.Id, Art = Programmart.Ehrungen, Beginn = new(21, 0), Titel = "Ehrungen und gemeinsamer Imbiss" }, anlage));
             }
 
             return v.Id;

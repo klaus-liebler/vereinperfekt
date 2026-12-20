@@ -121,17 +121,6 @@ public class Versammlungsantrag : BeendbarerArbeitsdatensatz
     public string Text { get; set; } = string.Empty;
 }
 
-/// <summary>Teil des Rahmenprogramms einer Veranstaltung, z. B. Ehrungen oder Imbiss. Ändert an Frist und Beschlussfähigkeit nichts.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Rahmenpunkt : BeendbarerArbeitsdatensatz
-{
-    public Guid VeranstaltungId { get; set; }
-
-    public TimeOnly? Beginn { get; set; }
-
-    public string Titel { get; set; } = string.Empty;
-}
-
 /// <summary>Versandte Einladung; der Zeitpunkt des Vorgangs zählt für die Ladungsfrist. Weitere Zeilen sind Nachträge.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Versammlungseinladung : Ereignissatz

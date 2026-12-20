@@ -133,6 +133,18 @@ public class BeschlussTests(Testdatenbank t)
         var b = (await bernd.LageAsync("Umlauf zwei", abbruch: A)).Beschluesse.ShouldHaveSingleItem();
         (b.Umlauf, b.Datum, b.Ergebnis).ShouldBe((true, tag, "Ja 2, Nein 0, Enthaltung 0"));
 
+        // Vorstandsbeschlüsse sehen Mitglieder erst nach der Veröffentlichung, und dann ohne Stimmenzahl
+        (b.Veroeffentlicht, b.Veroeffentlichen).ShouldBe((false, false));   // Kasse gehört zum Gremium, veröffentlicht aber nicht
+        (await anna.LageAsync("Umlauf zwei", abbruch: A)).Beschluesse.ShouldBeEmpty();
+        (await GrundcodeAsync(() => bernd.VeroeffentlichenAsync(b.Id, true, A))).ShouldBe("KEINE_BEFUGNIS");
+        (await GrundcodeAsync(() => anna.VeroeffentlichenAsync(b.Id, true, A))).ShouldBe("KEINE_BEFUGNIS");
+        await ute.VeroeffentlichenAsync(b.Id, true, A);
+        var gelesen = (await anna.LageAsync("Umlauf zwei", abbruch: A)).Beschluesse.ShouldHaveSingleItem();
+        (gelesen.Ergebnis, gelesen.Pflegen, gelesen.Veroeffentlichen, gelesen.Veroeffentlicht).ShouldBe((null, false, false, true));
+        (await db.Q<Vorgang>().CountAsync(v => v.Art == "Beschluss für Mitglieder veröffentlicht", A)).ShouldBe(1);
+        await ute.VeroeffentlichenAsync(b.Id, false, A);
+        (await anna.LageAsync("Umlauf zwei", abbruch: A)).Beschluesse.ShouldBeEmpty();
+
         // Zurückziehen darf, wer gestartet hat
         var dritter = await StartenAsync("Umlauf drei");
         (await GrundcodeAsync(() => anna.UmlaufBeendenAsync(dritter, true, A))).ShouldBe("NICHT_EINBERUFEN");

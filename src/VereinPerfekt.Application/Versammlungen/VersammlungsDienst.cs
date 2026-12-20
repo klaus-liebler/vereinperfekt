@@ -256,7 +256,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             punkte.Select((p, i) => new Punktzeile(p.Id, i + 1, p.Art, p.Titel, p.Text, p.Stand,
                 einladungen.Count > 0 && !einladungen.Any(e => e.Vorgang.Zeitpunkt >= p.AngelegtDurch.Zeitpunkt && Rechtzeitig(e.Vorgang.Zeitpunkt)), p.VertagterPunktId is not null,
                 antraege.FirstOrDefault(a => a.Id == p.VersammlungsantragId) is { } a ? Von(a) : null, unterlagen[p.Id].ToList())).ToList(),
-            (await db.Q<Rahmenpunkt>().AsNoTracking().Where(r => r.VeranstaltungId == g.Rahmen.Id && r.BeendetDurchId == null).OrderBy(r => r.Beginn).ThenBy(r => r.Titel).ToListAsync(abbruch))
+            (await db.Q<Programmpunkt>().AsNoTracking().Where(r => r.VeranstaltungId == g.Rahmen.Id && r.BeendetDurchId == null).OrderBy(r => r.Beginn).ThenBy(r => r.Titel).ToListAsync(abbruch))
                 .Select(r => new Programmzeile(r.Id, r.Beginn, r.Titel)).ToList(),
             antraege.Select(a => new Antragszeile(a.Id, a.Titel, a.Text, Von(a), a.AngelegtDurch.Zeitpunkt, punkte.Any(p => p.VersammlungsantragId == a.Id), a.BeendetDurch is { } b ? b.Grund ?? "zurückgezogen" : null,
                 a.AngelegtDurch.HandelndePersonId == ich)).Where(a => vorbereiten.Erlaubt || a.Aufgenommen || a.VonMir).ToList(),
@@ -355,7 +355,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     public async Task<NaechsteSchritte> RahmenpunktAnlegenAsync(Guid id, TimeOnly? beginn, string titel, CancellationToken abbruch = default)
     {
         var g = await ZumVorbereitenAsync(id, abbruch);
-        var r = new Rahmenpunkt { VeranstaltungId = g.Rahmen.Id, Beginn = beginn, Titel = Kurz(titel, "Bitte sagen, was im Rahmenprogramm stattfindet") };
+        var r = new Programmpunkt { VeranstaltungId = g.Rahmen.Id, Art = Programmart.Sonstiges, Beginn = beginn, Titel = Kurz(titel, "Bitte sagen, was im Rahmenprogramm stattfindet") };
         r.AngelegtVon(db.NeuerVorgang("Rahmenprogramm ergänzt", ausfuehrung, zeit));
         db.Add(r);
         await db.SaveChangesAsync(abbruch);
@@ -365,7 +365,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     public async Task<NaechsteSchritte> RahmenpunktEntfernenAsync(Guid id, Guid rahmenpunktId, CancellationToken abbruch = default)
     {
         var g = await ZumVorbereitenAsync(id, abbruch);
-        var r = await db.Q<Rahmenpunkt>().FirstOrDefaultAsync(x => x.Id == rahmenpunktId && x.VeranstaltungId == g.Rahmen.Id && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Programmteil gibt es nicht mehr.");
+        var r = await db.Q<Programmpunkt>().FirstOrDefaultAsync(x => x.Id == rahmenpunktId && x.VeranstaltungId == g.Rahmen.Id && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Programmteil gibt es nicht mehr.");
         r.BeendetVon(db.NeuerVorgang("Rahmenprogramm gekürzt", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         return Schritte(id, $"„{r.Titel}“ ist aus dem Rahmenprogramm genommen.");
@@ -511,7 +511,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     private async Task<IReadOnlyList<string>> TextAsync(Geladen g, Satzungsregeln regeln, DateOnly tag, CancellationToken abbruch)
     {
         var punkte = await PunkteAsync(db, g.V.Id, abbruch);
-        var rahmen = await db.Q<Rahmenpunkt>().AsNoTracking().Where(r => r.VeranstaltungId == g.Rahmen.Id && r.BeendetDurchId == null).OrderBy(r => r.Beginn).ThenBy(r => r.Titel).ToListAsync(abbruch);
+        var rahmen = await db.Q<Programmpunkt>().AsNoTracking().Where(r => r.VeranstaltungId == g.Rahmen.Id && r.BeendetDurchId == null).OrderBy(r => r.Beginn).ThenBy(r => r.Titel).ToListAsync(abbruch);
         var ort = g.V.Form == Versammlungsform.Virtuell ? "" : $"\nOrt: {g.Rahmen.Ort}";
         var online = g.V.Onlinezugang is { } o ? $"\nOnline: {o}" : "";
         var text = new List<string>
@@ -553,7 +553,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var am = einladungen[^1].Vorgang.Zeitpunkt;
         return await db.Q<Versammlung>().AnyAsync(v => v.Id == g.V.Id && v.GeaendertDurch!.Zeitpunkt > am, abbruch)
             || await db.Q<Tagesordnungspunkt>().AnyAsync(p => p.VersammlungId == g.V.Id && (p.BeendetDurchId == null ? p.AngelegtDurch.Zeitpunkt > am : p.AngelegtDurch.Zeitpunkt <= am && p.BeendetDurch!.Zeitpunkt > am), abbruch)
-            || await db.Q<Rahmenpunkt>().AnyAsync(p => p.VeranstaltungId == g.Rahmen.Id && (p.BeendetDurchId == null ? p.AngelegtDurch.Zeitpunkt > am : p.AngelegtDurch.Zeitpunkt <= am && p.BeendetDurch!.Zeitpunkt > am), abbruch);
+            || await db.Q<Programmpunkt>().AnyAsync(p => p.VeranstaltungId == g.Rahmen.Id && (p.BeendetDurchId == null ? p.AngelegtDurch.Zeitpunkt > am : p.AngelegtDurch.Zeitpunkt <= am && p.BeendetDurch!.Zeitpunkt > am), abbruch);
     }
 
     private Task<List<Versammlungseinladung>> EinladungenAsync(Guid id, CancellationToken abbruch) =>
