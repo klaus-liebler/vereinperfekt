@@ -88,7 +88,7 @@ Reine Funktionen im Domain-Projekt, ohne Speicherung abgeleiteter Werte:
 
 Gespeichert werden nur Entscheidungen und Tatsachen: `Turnier` (Programmpunkt einer `Veranstaltung`), `Turniermannschaft` (Setzliste),
 `Losprotokoll` (Startwert, Verfahren; Gruppeneinteilung je Turnier einmal) mit `Gruppeneinteilung`, `Spiel` (Endrundenspiele verweisen auf Vorspiel und Sieger/Verlierer statt auf feste
-Mannschaften) und `Ergebnismeldung` (Ereignis mit Kennzeichen Endstand; Zwischenstände vom Feld zählen nicht für die Tabelle; es gilt der jüngste Endstand, Korrektur nur durch die Turnierleitung mit Grund). Tabellen, Besetzung der K.o.-Spiele und
+Mannschaften) und `Ergebnismeldung` (Ereignis mit Art Zwischenstand, Endstand oder Abweichung; nur Endstände zählen für die Tabelle; es gilt der jüngste Endstand, Korrektur nur durch die Turnierleitung mit Grund). Tabellen, Besetzung der K.o.-Spiele und
 Turnierphase rechnet `TurnierDienst.AnsichtAsync` mit `Turnierplanung` zur Laufzeit; korrigiert jemand ein Halbfinale, ändert sich das
 Finale von selbst, und die Meldung nennt die betroffenen Spiele (UC-807). `Turnierereignisse` (Singleton) stößt Erfassung, Live-Ansicht
 und Monitor zum Neuladen an (FA-807). Unentscheidbarer Gleichstand auf einem Endrundenplatz sperrt die Bestätigung der Endrunde mit
@@ -97,6 +97,14 @@ Begründung, bis die Turnierleitung per Los (`Losprotokoll` mit Zweck Gleichstan
 Geräte ohne Konto (FA-804, FA-901) bekommen einen `Zugangslink` (Art Feld oder Monitor): Code aus 24 bzw. 12 Zeichen ohne
 verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf beendet ihn. Neue Feld-Links widerrufen die alten; offene
 Seiten prüfen den Code bei jedem Neuladen und sperren sich.
+
+Eingabe am Feld ohne Netz (FA-804): `/feld/{code}` läuft ganz im Browser (`wwwroot/feld.js`, Daten über `Feldschnittstelle`). Jede Eingabe
+liegt zuerst im `localStorage`, je Spiel nur die jüngste, und geht dann an den Server; ohne Netz neu geöffnet liefert der Service Worker
+`feld-offline.html`. Das Gerät vergibt die Id der `Ergebnismeldung` und behält sie beim Nachsenden; kommt dieselbe Id noch einmal, ändert
+sich nichts, auch nicht nach einer Korrektur. Meldungen zu einem Spiel laufen nacheinander (Zeilensperre auf `Spiel`). Widerspricht ein
+Endstand vom Feld dem geltenden, wird er als Abweichung gespeichert und erscheint bei der Turnierleitung, bis diese den Endstand bestätigt
+oder korrigiert; „erledigt“ wird berechnet (jüngerer Endstand), nicht gespeichert. Fachlich abgelehnte Endstände bleiben auf dem Gerät
+sichtbar. Alter der Eingabe misst das Gerät als Dauer, damit eine falsch gehende Uhr nicht stört; ab einer Minute steht es im Vorgang.
 
 Monitorinhalte (Modul 9) verwaltet `MonitorDienst`: `Hinweisfolie` (Zeitraum statt Löschen) und `Folienplanschritt` (Art, Dauer, Bedingung; ohne Gerät für alle Monitore des Turniers, mit Gerät nur für diesen). `Folienplan.Folgen` löst Bedingungen und Hinweise zur Folienfolge auf; ohne Plan gilt `Folienplan.Vorgabe`.
 
@@ -185,7 +193,7 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 - `HeuteDienst` sammelt Termine aus den Fachmodulen (heute Auswärtsturniere und eigene Turniere) und rechnet, für wen die angemeldete
   Person antworten darf. Die Startseite ist statisch gerendert mit einfachen Formularen, ohne Blazor-Verbindung.
 - Das Kalender-Abo ist ein `Zugangslink` (Art Kalender, höchstens einer je Person gültig) und speichert nur den SHA-256-Hash; `/kalender/abo/{code}.ics` ist ohne Anmeldung abrufbar und unterliegt dem Rate-Limit.
-- `wwwroot/sw.js` hält nur die Offline-Seite und die leere Seite `hinweise-offline.html` vor, nie Seiten mit Daten. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
+- `wwwroot/sw.js` hält nur die Offline-Seite und die leere Seite `hinweise-offline.html` sowie die Feld-Seite ohne Daten (`feld-offline.html`, `feld.js`, `app.css`) vor, nie Seiten mit Daten. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
 
 ## Teilhabeprofil und Feldschutz (Modul 6)
 

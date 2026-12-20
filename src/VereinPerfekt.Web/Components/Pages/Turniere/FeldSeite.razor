@@ -1,144 +1,15 @@
 @page "/feld/{Code}"
-@using VereinPerfekt.Domain.Identitaet
 @layout LeeresLayout
-@rendermode InteractiveServer
 @attribute [AllowAnonymous]
-@inherits TurnierAnsichtBasis
 
-<PageTitle>@(feld is null ? "Feld-Link" : $"Feld {feld} – {Ansicht?.Name}")</PageTitle>
+<PageTitle>Feld-Link – VereinPerfekt</PageTitle>
 
-@* Ergebniseingabe am Feld ohne Konto (UC-805, FA-804): große Knöpfe, nur die Spiele dieses Felds. *@
-<div class="feldseite">
-@if (Ladefehler is not null)
-{
-    <h1>Feld-Link</h1>
-    <p class="hinweis" role="alert">@Ladefehler</p>
-}
-else if (Ansicht is { } a)
-{
-    <h1>Feld @feld <small>@a.Name</small></h1>
-    <NaechsteSchritteAnzeige Schritte="schritte" />
-    @if (fehler is not null)
-    {
-        <p class="hinweis" role="alert">@fehler</p>
-    }
-
-    var meine = a.Spiele.Where(s => s.Feld == feld).ToList();
-    var aktuell = meine.FirstOrDefault(s => !s.Gespielt);
-    @if (aktuell is null)
-    {
-        <p class="leer">Auf diesem Feld ist kein Spiel mehr offen. Danke!</p>
-    }
-    else
-    {
-        <section class="feld-aktuell" aria-labelledby="aktuell">
-            <h2 id="aktuell">Spiel @aktuell.Nummer · @Vereinszeit.Lokal(aktuell.Beginn).ToString("HH:mm") · @aktuell.Runde</h2>
-            @if (!aktuell.Besetzt)
-            {
-                <p>@aktuell.HeimText – @aktuell.GastText</p>
-                <p class="hinweis">Die Paarung steht noch nicht fest; die Seite aktualisiert sich von selbst.</p>
-            }
-            else
-            {
-                <div class="feld-eingabe">
-                    <Zaehler Name="@aktuell.HeimText" Wert="heim" WertChanged="w => ZwischenstandAsync(aktuell.Id, w, gast)" />
-                    <Zaehler Name="@aktuell.GastText" Wert="gast" WertChanged="w => ZwischenstandAsync(aktuell.Id, heim, w)" />
-                </div>
-                <p class="stichtag">Jedes Tor erscheint sofort als Zwischenstand in der Live-Ansicht. Zählt erst nach „Endstand melden“.</p>
-                <button type="button" class="knopf gross" @onclick="() => EndstandAsync(aktuell.Id)">Endstand @heim:@gast melden</button>
-            }
-        </section>
-    }
-
-    @if (meine.Any(s => s.Gespielt))
-    {
-        <details>
-            <summary>Gemeldete Spiele auf Feld @feld</summary>
-            <ul class="feld-gespielt">
-                @foreach (var s in meine.Where(s => s.Gespielt))
-                {
-                    <li>Spiel @s.Nummer: @s.HeimText – @s.GastText <strong>@s.ToreHeim:@s.ToreGast</strong>@(s.Korrigiert ? " (korrigiert)" : "")</li>
-                }
-            </ul>
-            <p>Stimmt ein Ergebnis nicht, bitte die Turnierleitung ansprechen: Korrekturen nimmt sie mit Grund vor.</p>
-        </details>
-    }
-    <p class="stichtag">Stand @Vereinszeit.Lokal(Stand!.Value).ToString("HH:mm:ss") · aktualisiert sich von selbst</p>
-}
-</div>
+@* Ergebniseingabe am Feld ohne Konto (UC-805, FA-804). Läuft ganz im Browser (feld.js), damit sie auch ohne Netz weitergeht; ohne Netz neu
+   geöffnet kommt dieselbe Seite aus feld-offline.html. Daten und Meldungen über Oeffentlich/Feldschnittstelle. *@
+<div class="feldseite" id="feld"><p>Wird geladen …</p></div>
+<noscript><p class="hinweis">Für die Eingabe am Feld muss JavaScript eingeschaltet sein.</p></noscript>
+<script src="@Assets["feld.js"]" defer></script>
 
 @code {
     [Parameter] public string Code { get; set; } = "";
-
-    private int? feld;
-    private int heim, gast;
-    private Guid? letztesSpiel;
-    private string? fehler;
-    private NaechsteSchritte? schritte;
-
-    protected override async Task<bool> VorbereitenAsync()
-    {
-        var zugang = await Dienst.GeraetAsync(Code, Zugangslinkart.Feld);
-        if (zugang is null)
-        {
-            Sperren("Dieser Feld-Link gilt nicht (mehr). Bitte bei der Turnierleitung einen neuen holen.");
-            return false;
-        }
-
-        Id = zugang.TurnierId.GetValueOrDefault();   // Feld- und Monitor-Links nennen immer ein Turnier
-        feld = zugang.Feld;
-        return true;
-    }
-
-    protected override async Task NachDemLadenAsync()
-    {
-        if (await Dienst.GeraetAsync(Code, Zugangslinkart.Feld) is null)
-        {
-            Sperren("Dieser Feld-Link wurde widerrufen. Bitte bei der Turnierleitung einen neuen holen.");
-            return;
-        }
-
-        // Zähler zeigen den gemeldeten Zwischenstand (auch von einem zweiten Gerät am Feld), sonst 0:0 beim neuen Spiel.
-        var aktuell = Ansicht!.Spiele.FirstOrDefault(s => s.Feld == feld && !s.Gespielt);
-        if (aktuell?.Laeuft == true)
-        {
-            (heim, gast) = (aktuell.LaufendHeim!.Value, aktuell.LaufendGast!.Value);
-        }
-        else if (aktuell?.Id != letztesSpiel)
-        {
-            (heim, gast) = (0, 0);
-        }
-
-        letztesSpiel = aktuell?.Id;
-    }
-
-    private Task ZwischenstandAsync(Guid spielId, int h, int g)
-    {
-        (heim, gast) = (h, g);
-        return SendenAsync(() => Task.FromResult<NaechsteSchritte?>(null), async () => await Dienst.ZwischenstandPerFeldAsync(Code, spielId, h, g));
-    }
-
-    private Task EndstandAsync(Guid spielId) =>
-        SendenAsync(async () => await Dienst.EintragenPerFeldAsync(Code, spielId, heim, gast), null);
-
-    private Task SendenAsync(Func<Task<NaechsteSchritte?>> endstand, Func<Task>? zwischenstand) => AendernUndLadenAsync(async () =>
-    {
-        fehler = null;
-        try
-        {
-            if (zwischenstand is not null)
-            {
-                await zwischenstand();
-            }
-            else
-            {
-                schritte = await endstand();
-            }
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f.Message;
-            schritte = null;
-        }
-    });
 }

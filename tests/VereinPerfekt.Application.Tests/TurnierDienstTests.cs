@@ -158,6 +158,101 @@ public class TurnierDienstTests(Testdatenbank t)
         }
     }
 
+    /// <summary>Turnier mit vier Mannschaften; liefert den Code für Feld 1 und dessen erstes Spiel.</summary>
+    private static async Task<(Guid Cup, string Code, Guid Spiel)> FeldturnierAsync(TurnierDienst leitung, string name)
+    {
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (cup, _) = await leitung.AnlegenAsync(new TurnierEntwurf(name, einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball, Gruppen: 1), A);
+        foreach (var n in new[] { "A", "B", "C", "D" })
+        {
+            await leitung.MannschaftMeldenAsync(cup, n, n, abbruch: A);
+        }
+
+        await leitung.AuslosenAsync(cup, 1, A);
+        var (links, _) = await leitung.FeldLinksErzeugenAsync(cup, A);
+        return (cup, links.Single(l => l.Feld == 1).Pfad["feld/".Length..], (await leitung.AnsichtAsync(cup, A)).Spiele.First(s => s.Feld == 1).Id);
+    }
+
+    [Fact]
+    public async Task Nachgesendete_Meldungen_zaehlen_nur_einmal_auch_nach_einer_Korrektur()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
+        var gemeldet = new List<Guid>();
+        var ereignisse = new Turnierereignisse();
+        ereignisse.Geaendert += gemeldet.Add;
+        var feld = t.Turniere(db, null, ereignisse);
+        var (cup, code, spiel) = await FeldturnierAsync(leitung, "Funkloch");
+        var stand = new Geraetesendung(Ids.Neu(), TimeSpan.Zero);
+        await feld.ZwischenstandPerFeldAsync(code, spiel, 1, 0, stand, A);
+        await feld.ZwischenstandPerFeldAsync(code, spiel, 1, 0, stand, A);
+
+        var ende = new Geraetesendung(Ids.Neu(), TimeSpan.FromMinutes(12.5));
+        await feld.EintragenPerFeldAsync(code, spiel, 2, 1, ende, A);
+        await feld.ZwischenstandPerFeldAsync(code, spiel, 1, 0, stand, A);   // verspätete Wiederholung nach dem Endstand
+        (await feld.EintragenPerFeldAsync(code, spiel, 2, 1, ende, A)).Meldung.ShouldContain("schon angekommen");
+        gemeldet.ShouldBe([cup, cup], "nur echte Änderungen");
+        var meldungen = await db.Q<Ergebnismeldung>().AsNoTracking().Include(m => m.Vorgang).Where(m => m.SpielId == spiel).OrderBy(m => m.Id).ToListAsync(A);
+        meldungen.Select(m => (m.Id, m.Art, m.Vorgang.Grund)).ShouldBe([(stand.Kennung, Meldungsart.Zwischenstand, null),
+            (ende.Kennung, Meldungsart.Endstand, "Ohne Netz erfasst, 12 Minuten später nachgesendet")]);
+
+        // Antwort ging verloren, inzwischen hat die Turnierleitung korrigiert: kein neuer Widerspruch
+        await leitung.EintragenAsync(spiel, 2, 2, "Schiedsrichterbericht", A);
+        await feld.EintragenPerFeldAsync(code, spiel, 2, 1, ende, A);
+        var s = (await feld.AnsichtAsync(cup, A)).Spiele.Single(x => x.Id == spiel);
+        (s.ToreHeim, s.ToreGast, s.Strittig, s.Korrigiert).ShouldBe((2, 2, false, true));
+
+        var anderes = (await feld.AnsichtAsync(cup, A)).Spiele.Last(x => x.Feld == 1).Id;
+        (await Should.ThrowAsync<FachlicherFehler>(() => feld.EintragenPerFeldAsync(code, anderes, 2, 1, ende, A))).Grundcode.ShouldBe("KENNUNG_UNGUELTIG");
+    }
+
+    [Fact]
+    public async Task Abweichende_Meldung_zaehlt_nicht_und_wartet_auf_die_Turnierleitung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
+        var feld = t.Turniere(db, null);
+        var (cup, code, spiel) = await FeldturnierAsync(leitung, "Widerspruch");
+        async Task<SpielAnsicht> StandAsync() => (await feld.AnsichtAsync(cup, A)).Spiele.Single(x => x.Id == spiel);
+        await feld.EintragenPerFeldAsync(code, spiel, 2, 1, new(Ids.Neu(), TimeSpan.Zero), A);
+        var zweite = new Geraetesendung(Ids.Neu(), TimeSpan.Zero);
+        (await feld.EintragenPerFeldAsync(code, spiel, 3, 1, zweite, A)).Meldung.ShouldContain("steht schon 2:1 fest");
+        await feld.EintragenPerFeldAsync(code, spiel, 3, 1, zweite, A);
+        await feld.EintragenPerFeldAsync(code, spiel, 3, 1, new(Ids.Neu(), TimeSpan.Zero), A);
+        (await db.Q<Ergebnismeldung>().CountAsync(m => m.SpielId == spiel && m.Art == Meldungsart.Abweichung, A)).ShouldBe(1);
+        var s = await StandAsync();
+        (s.ToreHeim, s.ToreGast, s.AbweichendHeim, s.AbweichendGast, s.Korrigiert).ShouldBe((2, 1, 3, 1, false));
+
+        (await leitung.EintragenAsync(spiel, 2, 1, abbruch: A)).Meldung.ShouldContain("bleibt bei 2:1");
+        s = await StandAsync();
+        (s.Strittig, s.Korrigiert).ShouldBe((false, false), "bestätigt ist nicht korrigiert");
+
+        await feld.EintragenPerFeldAsync(code, spiel, 4, 1, new(Ids.Neu(), TimeSpan.Zero), A);
+        (await StandAsync()).Strittig.ShouldBeTrue();
+        await leitung.EintragenAsync(spiel, 4, 1, "Abweichende Meldung vom Feld übernommen", A);
+        s = await StandAsync();
+        (s.ToreHeim, s.Strittig, s.Korrigiert).ShouldBe((4, false, true));
+    }
+
+    [Fact]
+    public async Task Gleichzeitige_Endstaende_zweier_Geraete_ergeben_einen_Endstand_und_einen_Widerspruch()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (cup, code, spiel) = await FeldturnierAsync(t.Turniere(db, Demodaten.Vorfuehrperson), "Gleichzeitig");
+        await Task.WhenAll(Enumerable.Range(1, 6).Select(async i =>
+        {
+            await using var eigene = t.Neu();
+            await t.Turniere(eigene, null).EintragenPerFeldAsync(code, spiel, i, 0, new(Ids.Neu(), TimeSpan.Zero), A);
+        }));
+        var arten = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == spiel).Select(m => m.Art).ToListAsync(A);
+        arten.Count(a => a == Meldungsart.Endstand).ShouldBe(1);
+        arten.Count(a => a == Meldungsart.Abweichung).ShouldBe(5);
+        (await t.Turniere(db, null).AnsichtAsync(cup, A)).Spiele.Single(s => s.Id == spiel).Strittig.ShouldBeTrue();
+    }
+
     [Fact]
     public async Task Feld_Links_erlauben_Eingabe_nur_fuer_das_eigene_Feld_und_lassen_sich_widerrufen()
     {
@@ -185,29 +280,29 @@ public class TurnierDienstTests(Testdatenbank t)
 
         (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld2.Id, 1, 0, abbruch: A))).Grundcode.ShouldBe("ANDERES_FELD");
         // Live am Feld: Zwischenstände erscheinen in der Ansicht, zählen aber nicht für die Tabelle
-        await anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 1, 0, A);
-        await anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 1, 1, A);
+        await anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 1, 0, abbruch: A);
+        await anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 1, 1, abbruch: A);
         var laufend = (await anonym.AnsichtAsync(cup, A)).Spiele.Single(s => s.Id == aufFeld1.Id);
         (laufend.Laeuft, laufend.Gespielt, laufend.LaufendHeim, laufend.LaufendGast).ShouldBe((true, false, 1, 1));
         (await anonym.AnsichtAsync(cup, A)).Tabellen["A"].Sum(z => z.Spiele).ShouldBe(0);
 
-        await anonym.EintragenPerFeldAsync(code1.ToLowerInvariant(), aufFeld1.Id, 2, 2, A);
-        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 3, 2, A))).Grundcode.ShouldBe("SCHON_BEENDET");
+        await anonym.EintragenPerFeldAsync(code1.ToLowerInvariant(), aufFeld1.Id, 2, 2, abbruch: A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 3, 2, abbruch: A))).Grundcode.ShouldBe("SCHON_BEENDET");
         var gespielt = (await anonym.AnsichtAsync(cup, A)).Spiele.Single(s => s.Id == aufFeld1.Id);
         (gespielt.Laeuft, gespielt.ToreHeim, gespielt.Meldungen).ShouldBe((false, 2, 1));
-        var meldung = await db.Q<Ergebnismeldung>().Include(m => m.Vorgang).Where(m => m.SpielId == aufFeld1.Id && m.Endstand).SingleAsync(A);
+        var meldung = await db.Q<Ergebnismeldung>().Include(m => m.Vorgang).Where(m => m.SpielId == aufFeld1.Id && m.Art == Meldungsart.Endstand).SingleAsync(A);
         (meldung.Vorgang.Kanal, meldung.Vorgang.HandelndePersonId).ShouldBe((Kanal.Zugangslink, (Guid?)null));
         (await db.Q<Zugangslink>().SingleAsync(l => l.Id == meldung.Vorgang.ZugangslinkId, A)).Feld.ShouldBe(1);
 
         // Doppelerfassung von einem zweiten Gerät: gleiche Meldung ändert nichts, abweichende darf nur die Turnierleitung (mit Grund)
-        (await anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 2, 2, A)).Meldung.ShouldContain("nichts geändert");
-        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, A))).Grundcode.ShouldBe("NUR_TURNIERLEITUNG");
+        (await anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 2, 2, abbruch: A)).Meldung.ShouldContain("nichts geändert");
+        (await anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, abbruch: A)).Meldung.ShouldContain("zur Prüfung");
         (await Should.ThrowAsync<FachlicherFehler>(() => leitung.EintragenAsync(aufFeld1.Id, 3, 2, abbruch: A))).Grundcode.ShouldBe("GRUND_FEHLT");
         (await leitung.EintragenAsync(aufFeld1.Id, 3, 2, "Schiedsrichterbericht", A)).Meldung.ShouldContain("2:2 → 3:2");
 
         await leitung.FeldLinksErzeugenAsync(cup, A);
         (await anonym.GeraetAsync(code1, Zugangslinkart.Feld, A)).ShouldBeNull();
-        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, A))).Grundcode.ShouldBe("LINK_UNGUELTIG");
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, abbruch: A))).Grundcode.ShouldBe("LINK_UNGUELTIG");
 
         var (pfad, _) = await leitung.MonitorKoppelnAsync(cup, "Beamer Halle", A);
         var monitor = await anonym.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Monitor, A);

@@ -29,6 +29,21 @@ else if (Ansicht is { } a)
         <p class="hinweis" role="alert">@fehler</p>
     }
 
+    @if (leiten.Erlaubt && a.Spiele.Any(s => s.Strittig))
+    {
+        <section class="hinweis" aria-labelledby="strittig">
+            <h2 id="strittig">Widersprüchliche Ergebnisse vom Feld</h2>
+            @foreach (var s in a.Spiele.Where(s => s.Strittig))
+            {
+                <p>Spiel @s.Nummer, Feld @s.Feld: @s.HeimText – @s.GastText. Es gilt <strong>@s.ToreHeim:@s.ToreGast</strong>, ein Gerät am Feld meldet <strong>@s.AbweichendHeim:@s.AbweichendGast</strong>.</p>
+                <p class="knopfreihe">
+                    <button type="button" class="leise" @onclick="() => EntscheidenAsync(s, false)">@s.ToreHeim:@s.ToreGast bleibt</button>
+                    <button type="button" class="leise" @onclick="() => EntscheidenAsync(s, true)">@s.AbweichendHeim:@s.AbweichendGast übernehmen</button>
+                </p>
+            }
+        </section>
+    }
+
     @if (leiten.Erlaubt)
     {
         <details class="geraete">
@@ -364,6 +379,10 @@ else if (Ansicht is { } a)
         var e = eingaben[s.Id];
         return await Dienst.EintragenAsync(s.Id, e.Heim!.Value, e.Gast!.Value, e.Grund);
     });
+
+    private Task EntscheidenAsync(SpielAnsicht s, bool uebernehmen) => AusfuehrenAsync(() => uebernehmen
+        ? Dienst.EintragenAsync(s.Id, s.AbweichendHeim!.Value, s.AbweichendGast!.Value, "Abweichende Meldung vom Feld übernommen")
+        : Dienst.EintragenAsync(s.Id, s.ToreHeim!.Value, s.ToreGast!.Value));
 
     private Task MeldenAsync() => AusfuehrenAsync(async () =>
     {

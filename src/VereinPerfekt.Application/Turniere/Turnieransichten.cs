@@ -22,15 +22,20 @@ public sealed record SpielAnsicht(
     int? ToreGast,
     int Meldungen,
     int? LaufendHeim = null,
-    int? LaufendGast = null)
+    int? LaufendGast = null,
+    int? AbweichendHeim = null,
+    int? AbweichendGast = null)
 {
     public bool Gespielt => ToreHeim is not null;
 
     /// <summary>Am Feld läuft das Spiel mit Zwischenstand, Endstand fehlt noch.</summary>
     public bool Laeuft => !Gespielt && LaufendHeim is not null;
 
-    /// <summary>Eine Korrektur gab es, wenn mehr als ein Endstand gemeldet wurde.</summary>
+    /// <summary>Wurde das Ergebnis nachträglich geändert? Ein bestätigter Endstand zählt nicht als Korrektur.</summary>
     public bool Korrigiert => Meldungen > 1;
+
+    /// <summary>Ein Gerät am Feld hat einen anderen Endstand gemeldet; die Turnierleitung muss entscheiden (FA-804).</summary>
+    public bool Strittig => AbweichendHeim is not null;
 
     public bool Besetzt => Heim is not null && Gast is not null;
 
@@ -94,3 +99,11 @@ public sealed record TurnierEntwurf(
 
 /// <summary>Protokollierter Losentscheid in einer Gruppe.</summary>
 public sealed record LosAnsicht(string Gruppe, int Startwert, DateTimeOffset Zeitpunkt, IReadOnlyList<string> Reihenfolge);
+
+/// <summary>Was ein Gerät am Feld zu einer Meldung mitschickt (FA-804).</summary>
+/// <param name="Kennung">Vom Gerät vergebene Id der Meldung; bleibt beim Nachsenden gleich.</param>
+/// <param name="Alter">Zeit seit der Eingabe, vom Gerät gemessen (unabhängig davon, ob dessen Uhr stimmt).</param>
+public sealed record Geraetesendung(Guid Kennung, TimeSpan Alter)
+{
+    public string? Hinweis => Alter >= TimeSpan.FromMinutes(1) ? $"Ohne Netz erfasst, {(int)Math.Min(Alter.TotalMinutes, 99999)} Minuten später nachgesendet" : null;
+}

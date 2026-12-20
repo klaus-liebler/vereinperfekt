@@ -214,10 +214,24 @@ public class Spiel : Arbeitsdatensatz
     public bool GastVorspielSieger { get; set; } = true;
 }
 
+public enum Meldungsart
+{
+    /// <summary>Laufender Stand vom Feld; nur sichtbar, zählt nicht für die Tabelle.</summary>
+    Zwischenstand,
+
+    /// <summary>Zählt; es gilt der jüngste. Eine Korrektur ist ein neuer Endstand mit Grund (UC-807).</summary>
+    Endstand,
+
+    /// <summary>
+    /// Endstand vom Feld, der dem geltenden widerspricht (Doppelerfassung, FA-804). Zählt nicht und wartet auf die Turnierleitung; erledigt,
+    /// sobald ein jüngerer Endstand vorliegt.
+    /// </summary>
+    Abweichung,
+}
+
 /// <summary>
-/// Gemeldetes Ergebnis eines Spiels (UC-805). Unveränderlich. Zwischenstände (<see cref="Endstand"/> = false) laufen während des Spiels
-/// am Feld mit und zählen nicht für die Tabelle; es gilt der jüngste Endstand. Eine Korrektur ist ein neuer Endstand mit Grund (UC-807).
-/// Wer, wann, über welches Feld und mit welchem Grund: im <see cref="Vorgang"/>.
+/// Gemeldetes Ergebnis eines Spiels (UC-805). Unveränderlich. Wer, wann, über welches Feld und mit welchem Grund: im <see cref="Vorgang"/>.
+/// Meldungen vom Feld bringen ihre Id mit: Kommt dieselbe nach einem Funkloch noch einmal, ist sie schon da und zählt nicht doppelt.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Ergebnismeldung : Ereignissatz
@@ -228,8 +242,7 @@ public class Ergebnismeldung : Ereignissatz
 
     public int ToreGast { get; set; }
 
-    /// <summary>false: laufender Zwischenstand (Live-Erfassung am Feld).</summary>
-    public bool Endstand { get; set; } = true;
+    public Meldungsart Art { get; set; } = Meldungsart.Endstand;
 }
 
 /// <summary>Abgeleiteter Stand eines Turniers.</summary>
