@@ -159,10 +159,15 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Gruppeneinstellung` | bitemporal | Zusagepflicht einer Gruppe; ohne Zeile gilt Abmelden |
 | `Rueckmeldung` | Ereignis | Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Termin (Prüfbedingung: genau eins); die letzte gilt |
 | `Vertretungsanfrage` | Arbeitsdaten | Frage an eine Person, einen Termin zu leiten, mit Antwort; beendet = erledigt. Eindeutig: eine laufende Anfrage je Person und höchstens eine Zusage je Termin |
+| `Besetzungsposten`, `Besetzung` | Arbeitsdaten | Rolle, Stimme oder Position einer Gruppe und wer sie als Erst- oder Zweitbesetzung hat |
+| `Probenabschnitt`, `Abschnittsposten` | Arbeitsdaten | Szene, Stück oder Übung mit Reihenfolge und die Posten darin; ohne Posten = ganze Gruppe |
+| `Terminabschnitt` | Arbeitsdaten | Probenplan: welcher Abschnitt an welchem Termin dran ist |
 | `Anwesenheit` | Arbeitsdaten | eine Zeile je Termin und Person mit Rolle und Stand; Minuten nur und immer bei anwesender Leitung (Prüfbedingung) |
 
 - Abweichung und Zusatztermin sind eine Tabelle (Prüfbedingung: Regeltermin xor Einheit), damit spätere Angaben zum einzelnen Termin
   (Zusagen, Anwesenheit) genau ein Ziel haben. Die Zeile entsteht erst, wenn es zu dem Tag etwas zu speichern gibt.
+- Wer zu einer Probe eingeladen ist, wird aus Probenplan und Besetzung berechnet und nie gespeichert. Das Notenarchiv (UC-1605) soll später auf
+  `Probenabschnitt` verweisen und keine zweite Stückliste anlegen.
 - `Vertretungsanfrage` ist keine `Rueckmeldung`: Gefragt ist jemand von außerhalb der Gruppe, die Zusage ist je Termin eindeutig und gibt Rechte.
 - `Rueckmeldung` ersetzt die frühere `Auswaertsrueckmeldung`: eine Tabelle für dieselbe Aussage, nicht eine je Modul.
 - `Anwesenheit.Rolle` steht in der Zeile, obwohl Mitgliedschaft und Funktion bekannt sind: Sie hält fest, als was jemand an diesem Tag da war

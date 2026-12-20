@@ -146,6 +146,11 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             var r = new Rueckmeldung { GruppenterminId = termin.Id, PersonId = personId, Antwort = antwort, Bemerkung = text };
             r.Durch(vorgang);
             db.Add(r);
+            if (antwort == Antwort.Absage && letzte?.Antwort != Antwort.Absage)
+            {
+                await Probenplan.ZweitbesetzungHinweisenAsync(db, postausgang, zeit, v, termin.Id, personId, abbruch);
+            }
+
             if (antwort == Antwort.Absage && letzte?.Antwort != Antwort.Absage && v.Datum.ToDateTime(v.Beginn) - Vereinszeit.Lokal(zeit.GetUtcNow()) < Kurzfristig)
             {
                 await KurzfristigMeldenAsync(v, ich, abbruch);
@@ -279,8 +284,17 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             .OrderBy(z => z.Rolle).ThenBy(z => z.Zusatz == "Vertretung").ThenBy(z => z.Name, StringComparer.CurrentCulture).ToList();
     }
 
-    private async Task<HashSet<Guid>> MitgliederAsync(Terminvorkommen v, CancellationToken abbruch) =>
-        (await db.Gueltig<Mitgliedschaft>(v.Datum).Where(m => m.EinheitId == v.EinheitId && m.Status == Mitgliedsstatus.Aktiv).Select(m => m.PersonId).ToListAsync(abbruch)).ToHashSet();
+    /// <summary>Wer aus der Gruppe eingeladen ist: alle, oder nach Probenplan nur die gebrauchten Personen (FA-704).</summary>
+    private async Task<HashSet<Guid>> MitgliederAsync(Terminvorkommen v, CancellationToken abbruch)
+    {
+        var alle = (await db.Gueltig<Mitgliedschaft>(v.Datum).Where(m => m.EinheitId == v.EinheitId && m.Status == Mitgliedsstatus.Aktiv).Select(m => m.PersonId).ToListAsync(abbruch)).ToHashSet();
+        if (v.Abweichung is { } a && (await Probenplan.EingeladenAsync(db, [a.Id], abbruch)).GetValueOrDefault(a.Id) is { } eingeladen)
+        {
+            alle.IntersectWith(eingeladen);
+        }
+
+        return alle;
+    }
 
     private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, DateOnly tag, CancellationToken abbruch) =>
         (await db.Gueltig<Personenname>(tag).Where(n => ids.Contains(n.PersonId)).ToListAsync(abbruch)).GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => g.First().Anzeigename);

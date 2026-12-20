@@ -1,0 +1,70 @@
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject BesetzungDienst Dienst
+
+@* Probenplan eines Termins (UC-704). Die Seite lädt die Ansicht, siehe Terminvertretung. *@
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (Ansicht is { } a && (a.Geplant.Count > 0 || a.Auswahl.Count > 0))
+{
+    <section aria-labelledby="probenplan">
+        <h2 id="probenplan">@a.Begriffe.Abschnitte</h2>
+        @if (a.Geplant.Count > 0)
+        {
+            <ul>
+                @foreach (var g in a.Geplant)
+                {
+                    <li>@g.Titel</li>
+                }
+            </ul>
+        }
+        <p>@(a.Alle ? "Eingeladen ist die ganze Gruppe." : "Eingeladen ist nur, wer dafür gebraucht wird.")</p>
+        @foreach (var p in a.Posten.Where(p => p.Personen.Any(x => x.Abgesagt) || p.Offen))
+        {
+            <p class="hinweis"><strong>@p.Name:</strong> @(p.Personen.Count == 0 ? "nicht besetzt" : string.Join(", ", p.Personen.Select(x => $"{x.Name}{(x.Art == Besetzungsart.Zweitbesetzung ? " (Zweitbesetzung)" : "")} {(x.Abgesagt ? "kommt nicht" : "ist dabei")}")))</p>
+        }
+        @if (a.Planen.Erlaubt)
+        {
+            <form class="formular" method="post" @formname="probenplan" @onsubmit="PlanenAsync">
+                <AntiforgeryToken />
+                <fieldset>
+                    <legend>Was ist dran? Ohne Auswahl ist die ganze Gruppe eingeladen.</legend>
+                    @foreach (var x in a.Auswahl)
+                    {
+                        <label class="auswahl"><input type="checkbox" name="Abschnitt[@x.Id]" value="true" checked="@a.Geplant.Any(g => g.Id == x.Id)" /> @x.Titel@(x.Posten.Count == 0 ? " (ganze Gruppe)" : "")</label>
+                    }
+                </fieldset>
+                <button type="submit">Plan speichern</button>
+            </form>
+        }
+    </section>
+}
+
+@code {
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    [Parameter, EditorRequired] public Terminschluessel Schluessel { get; set; }
+
+    [Parameter, EditorRequired] public ProbeAnsicht? Ansicht { get; set; }
+
+    /// <summary>Die Seite lädt danach neu.</summary>
+    [Parameter] public EventCallback Geaendert { get; set; }
+
+    [SupplyParameterFromForm] private Dictionary<Guid, bool>? Abschnitt { get; set; }
+
+    private async Task PlanenAsync()
+    {
+        try
+        {
+            schritte = await Dienst.PlanenAsync(Schluessel, (Abschnitt ?? []).Where(x => x.Value).Select(x => x.Key).ToList());
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await Geaendert.InvokeAsync();
+    }
+}

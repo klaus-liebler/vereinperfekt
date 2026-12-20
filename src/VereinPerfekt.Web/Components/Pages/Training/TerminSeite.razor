@@ -5,6 +5,7 @@
 @inject TrainingDienst Dienst
 @inject RaumDienst Raeume
 @inject VertretungDienst Vertretungen
+@inject BesetzungDienst Besetzungen
 
 @* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
@@ -49,8 +50,9 @@
 
     @if (!t.FaelltAus && Terminschluessel.Lesen(Schluessel) is { } termin)
     {
-        <Terminteilnahme Schluessel="termin" />
-        <Terminvertretung Schluessel="termin" Ansicht="vertretung" Geaendert="() => AusfuehrenAsync(null)" />
+        <Terminprobe Schluessel="termin" Ansicht="probe" Geaendert="NeuLadenAsync" />
+        <Terminteilnahme @key="stand" Schluessel="termin" />
+        <Terminvertretung Schluessel="termin" Ansicht="vertretung" Geaendert="NeuLadenAsync" />
     }
 
     @if (a.Aendern.Erlaubt && t.FaelltAus)
@@ -110,6 +112,10 @@
     [SupplyParameterFromForm] private bool Gesendet { get; set; }
 
     private VertretungAnsicht? vertretung;
+    private ProbeAnsicht? probe;
+
+    /// <summary>Ändert sich nach jeder Änderung, damit die Teilnahmeliste neu lädt.</summary>
+    private int stand;
 
     [SupplyParameterFromForm] private string? Grund { get; set; }
 
@@ -133,6 +139,12 @@
         await AusfuehrenAsync(null);
     }
 
+    private async Task NeuLadenAsync()
+    {
+        await AusfuehrenAsync(null);
+        stand++;
+    }
+
     private Task AusfallenAsync() => AusfuehrenAsync(s => Dienst.AusfallenAsync(s, Grund, Informieren));
 
     private Task StattfindenAsync() => AusfuehrenAsync(s => Dienst.StattfindenAsync(s, RaumTeilen, Informieren));
@@ -153,6 +165,7 @@
 
             ansicht = await Dienst.TerminAsync(s);
             vertretung = await Vertretungen.AnsichtAsync(s);
+            probe = await Besetzungen.ProbeAsync(s);
         }
         catch (FachlicherFehler f)
         {

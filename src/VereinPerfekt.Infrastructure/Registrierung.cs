@@ -43,6 +43,7 @@ public static class Registrierung
         dienste.AddScoped<FerienDienst>();
         dienste.AddScoped<AnwesenheitDienst>();
         dienste.AddScoped<VertretungDienst>();
+        dienste.AddScoped<BesetzungDienst>();
         dienste.AddScoped<TrainingDienst>();
         dienste.AddScoped<KalenderaboDienst>();
         return dienste;

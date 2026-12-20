@@ -1,0 +1,157 @@
+@page "/training/besetzung/{Id:guid}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject BesetzungDienst Dienst
+
+@* Rollen, Stimmen oder Positionen einer Gruppe und worin sie vorkommen (UC-705); nur für die Leitung. *@
+<PageTitle>@Titel – VereinPerfekt</PageTitle>
+<p><a href="training?gruppe=@Id">Termine der Gruppe</a></p>
+<h1>@Titel</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (ansicht is { } a)
+{
+    var b = a.Begriffe;
+    <section aria-labelledby="posten">
+        <h2 id="posten">@b.Postenliste</h2>
+        <ul class="fundliste">
+            @foreach (var p in a.Posten)
+            {
+                <li>
+                    <strong>@p.Name</strong>
+                    @if (p.Personen.Count == 0)
+                    {
+                        <p>nicht besetzt</p>
+                    }
+                    @foreach (var x in p.Personen)
+                    {
+                        <div class="terminantwort">
+                            <span>@x.Name@(x.Art == Besetzungsart.Zweitbesetzung ? " (Zweitbesetzung)" : "")</span>
+                            <form method="post" @formname="@($"frei-{x.Id:N}")" @onsubmit="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(x.Id))">
+                                <AntiforgeryToken />
+                                <button type="submit" class="leise" aria-label="@($"{x.Name} aus {p.Name} nehmen")">entfernen</button>
+                            </form>
+                        </div>
+                    }
+                    <details>
+                        <summary>Besetzen oder streichen</summary>
+                        <form class="formular" method="post" @formname="@($"besetzen-{p.Id:N}")" @onsubmit="() => BesetzenAsync(p.Id)">
+                            <AntiforgeryToken />
+                            <label>Person
+                                <select name="Person" required>
+                                    <option value="">Bitte wählen</option>
+                                    @foreach (var (id, name) in a.Mitglieder)
+                                    {
+                                        <option value="@id">@name</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="auswahl"><input type="checkbox" name="Zweitbesetzung" value="true" /> als Zweitbesetzung</label>
+                            <button type="submit" aria-label="@($"{p.Name} besetzen")">Besetzen</button>
+                        </form>
+                        <form method="post" @formname="@($"streichen-{p.Id:N}")" @onsubmit="() => AusfuehrenAsync(() => Dienst.PostenStreichenAsync(p.Id))">
+                            <AntiforgeryToken />
+                            <button type="submit" class="leise" aria-label="@($"{p.Name} streichen")">streichen</button>
+                        </form>
+                    </details>
+                </li>
+            }
+        </ul>
+        <form class="formular" method="post" @formname="posten-neu" @onsubmit="() => AusfuehrenAsync(() => Dienst.PostenAnlegenAsync(Id, Namen))">
+            <AntiforgeryToken />
+            <label>Neu, je Zeile ein Eintrag <textarea name="Namen" rows="3" required></textarea></label>
+            <button type="submit">@b.Postenliste anlegen</button>
+        </form>
+    </section>
+
+    <section aria-labelledby="abschnitte">
+        <h2 id="abschnitte">@b.Abschnitte</h2>
+        <p>Am einzelnen Termin wählen Sie aus, was dran ist. Eingeladen ist dann nur, wer dafür gebraucht wird.</p>
+        <ul class="fundliste">
+            @foreach (var x in a.Abschnitte)
+            {
+                <li>
+                    <strong>@x.Titel</strong>
+                    <p>@(x.Posten.Count == 0 ? "ganze Gruppe" : string.Join(", ", a.Posten.Where(p => x.Posten.Contains(p.Id)).Select(p => p.Name)))</p>
+                    <details>
+                        <summary>Wer kommt vor?</summary>
+                        <form class="formular" method="post" @formname="@($"abschnitt-{x.Id:N}")" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbschnittBesetzenAsync(x.Id, Gewaehlt()))">
+                            <AntiforgeryToken />
+                            <fieldset>
+                                <legend>@x.Titel, ohne Auswahl die ganze Gruppe</legend>
+                                @foreach (var p in a.Posten)
+                                {
+                                    <label class="auswahl"><input type="checkbox" name="Posten[@p.Id]" value="true" checked="@x.Posten.Contains(p.Id)" /> @p.Name</label>
+                                }
+                            </fieldset>
+                            <button type="submit" aria-label="@($"{x.Titel} speichern")">Speichern</button>
+                        </form>
+                        <form method="post" @formname="@($"abschnitt-weg-{x.Id:N}")" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbschnittStreichenAsync(x.Id))">
+                            <AntiforgeryToken />
+                            <button type="submit" class="leise" aria-label="@($"{x.Titel} streichen")">streichen</button>
+                        </form>
+                    </details>
+                </li>
+            }
+        </ul>
+        <form class="formular" method="post" @formname="abschnitt-neu" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbschnitteAnlegenAsync(Id, Abschnitte))">
+            <AntiforgeryToken />
+            <label>Neu, je Zeile ein Eintrag <textarea name="Abschnitte" rows="3" required></textarea></label>
+            <button type="submit">@b.Abschnitte anlegen</button>
+        </form>
+    </section>
+}
+
+@code {
+    private BesetzungAnsicht? ansicht;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    private string Titel => ansicht is null ? "Besetzung" : $"Besetzung {ansicht.Gruppe}";
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromForm] private string? Namen { get; set; }
+
+    [SupplyParameterFromForm] private string? Abschnitte { get; set; }
+
+    [SupplyParameterFromForm] private Guid? Person { get; set; }
+
+    [SupplyParameterFromForm] private bool Zweitbesetzung { get; set; }
+
+    [SupplyParameterFromForm] private Dictionary<Guid, bool>? Posten { get; set; }
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private List<Guid> Gewaehlt() => (Posten ?? []).Where(p => p.Value).Select(p => p.Key).ToList();
+
+    private Task BesetzenAsync(Guid posten) => AusfuehrenAsync(() => Person is { } p
+        ? Dienst.BesetzenAsync(posten, p, Zweitbesetzung ? Besetzungsart.Zweitbesetzung : Besetzungsart.Erstbesetzung)
+        : throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte eine Person wählen."));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        try
+        {
+            if (aktion is not null)
+            {
+                schritte = await aktion();
+            }
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        try
+        {
+            ansicht = await Dienst.AnsichtAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler ??= f;
+        }
+    }
+}

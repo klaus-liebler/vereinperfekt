@@ -121,6 +121,8 @@ public sealed record Profilvorlage(
     string Gruppe,
     string Regeltermin,
     string Leitung,
+    string Postenliste,
+    string Abschnitte,
     bool Turniere,
     int StimmrechtAb,
     int SelbstbedienungAb,
@@ -128,10 +130,10 @@ public sealed record Profilvorlage(
 {
     public static Profilvorlage Fuer(Vereinsart art) => art switch
     {
-        Vereinsart.Sport => new(art, "Abteilung", "Abteilungen", "Mannschaft/Trainingsgruppe", "Training", "Übungsleitung", true, 16, 16, 16),
-        Vereinsart.Musik => new(art, "Register", "Register", "Ensemble", "Probe", "Dirigat/Registerführung", false, 16, 16, 16),
-        Vereinsart.Theater => new(art, "Produktion", "Produktionen", "Ensemble/Gewerk", "Probe", "Regie/Gewerkeleitung", false, 16, 16, 16),
-        Vereinsart.Partei => new(art, "Ortsverband", "Ortsverbände", "Arbeitskreis", "Sitzung", "Vorsitz", false, 16, 16, 16),
+        Vereinsart.Sport => new(art, "Abteilung", "Abteilungen", "Mannschaft/Trainingsgruppe", "Training", "Übungsleitung", "Positionen", "Übungen", true, 16, 16, 16),
+        Vereinsart.Musik => new(art, "Register", "Register", "Ensemble", "Probe", "Dirigat/Registerführung", "Stimmen", "Stücke", false, 16, 16, 16),
+        Vereinsart.Theater => new(art, "Produktion", "Produktionen", "Ensemble/Gewerk", "Probe", "Regie/Gewerkeleitung", "Rollen", "Szenen", false, 16, 16, 16),
+        Vereinsart.Partei => new(art, "Ortsverband", "Ortsverbände", "Arbeitskreis", "Sitzung", "Vorsitz", "Zuständigkeiten", "Themen", false, 16, 16, 16),
         _ => throw new ArgumentOutOfRangeException(nameof(art)),
     };
 }

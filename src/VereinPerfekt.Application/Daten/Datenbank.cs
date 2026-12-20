@@ -173,6 +173,11 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Vertretungsanfrage>().HasIndex(a => new { a.GruppenterminId, a.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Vertretungsanfrage>().HasIndex(a => a.GruppenterminId, "Vertretungsanfrage_eine_Zusage").IsUnique()       // eine Vertretung je Termin
             .HasFilter("\"Antwort\" = 'Zusage' AND \"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Besetzungsposten>().HasIndex(p => new { p.EinheitId, p.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Besetzung>().HasIndex(b => new { b.BesetzungspostenId, b.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Probenabschnitt>().HasIndex(a => new { a.EinheitId, a.Titel }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Abschnittsposten>().HasIndex(a => new { a.ProbenabschnittId, a.BesetzungspostenId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Terminabschnitt>().HasIndex(a => new { a.GruppenterminId, a.ProbenabschnittId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",

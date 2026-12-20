@@ -28,7 +28,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-706 | Belegungsplan als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
 
-## Regeln (umgesetzt in I4 Teil 1 bis 3)
+## Regeln (umgesetzt in I4 Teil 1 bis 4)
 
 - **Wer darf was:** Termine plant die Übungs-, Jugend- oder Abteilungsleitung der Gruppe, der Vorstand oder die Geschäftsführung. Räume
   pflegen und sperren Abteilungsleitung, Vorstand und Geschäftsführung. Ferien trägt ein, wer die Einheit leitet; Ferien des Vereins oder
@@ -62,6 +62,14 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   fragt das System nie. Fällt der Termin aus oder ändert er sich, erfährt es die Vertretung immer.
 - **Kurzfristige Abmeldung:** weniger als 24 Stunden vor Beginn geht eine Mitteilung aufs Handy an die Vertretung, sonst an die Leitung; ohne
   Namen, keine Mail.
+- **Besetzung** (UC-705): Die Leitung legt je Gruppe Rollen, Stimmen oder Positionen an (Begriff je Vereinsart) und besetzt sie mit Mitgliedern
+  der Gruppe, auch mehrfach und als Zweitbesetzung. Ebenso Szenen, Stücke oder Übungen und wer darin vorkommt. Die ganze Besetzung sieht
+  nur die Leitung.
+- **Probenplan** (UC-704, FA-704): Am Termin wählt die Leitung aus, was geprobt wird. Eingeladen sind dann nur Erst- und Zweitbesetzung der
+  gebrauchten Posten; bei den anderen steht der Termin weder auf „Heute“ noch im Kalender-Abo. Im Zweifel sind alle eingeladen: ohne
+  Auswahl, wenn ein Abschnitt keine Posten nennt oder noch niemand besetzt ist. Nachrichten gehen weiter an die ganze Gruppe.
+- **Zweitbesetzung** (FA-705): Sagt eine Erstbesetzung ab, bekommen die Zweitbesetzungen der gebrauchten Posten Mail und Mitteilung, bei
+  Minderjährigen die Eltern; ohne den Namen der absagenden Person. Die Leitung sieht am Termin, welche Posten betroffen oder unbesetzt sind.
 - **Übersicht** (FA-707): nur für die Leitung, alphabetisch, ohne Rangfolge. Familien sehen nur den Stand der eigenen Personen.
 - **Löschfrist:** Anwesenheit, Rückmeldungen und Vertretungsanfragen werden ein Jahr nach dem Termin gelöscht (je Verein änderbar, ⚑ prüfen).
 - **Doppelbelegung:** Das System lehnt sie ab und nennt die andere Gruppe und den Tag. Wer „Raum teilen“ ankreuzt, darf ihn gemeinsam nutzen;

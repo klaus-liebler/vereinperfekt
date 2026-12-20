@@ -125,6 +125,11 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         bool Vertritt(Terminvorkommen v) => v.Abweichung is { } a && vertretungen.Contains(a.Id);
         var trainings = (await Terminplanlader.LadenAsync(db, Heute, von, abbruch)).Vorkommen(von, bis, vertretungen.Count > 0 ? null : meine)
             .Where(v => meine.Contains(v.EinheitId) || Vertritt(v)).ToList();
+        var eingeladen = await Probenplan.EingeladenAsync(db, trainings.Select(v => v.Abweichung?.Id).OfType<Guid>().ToList(), abbruch);
+        List<Guid> Teilnehmende(Terminvorkommen v) => mitgliedschaften.Where(m => m.EinheitId == v.EinheitId).Select(m => m.PersonId).Distinct()
+            .Where(p => v.Abweichung is not { } a || eingeladen.GetValueOrDefault(a.Id) is not { } e || e.Contains(p)).ToList();
+        // Nach Probenplan nicht gebraucht: kein Termin
+        trainings = trainings.Where(v => geleitet.Contains(v.EinheitId) || Vertritt(v) || Teilnehmende(v).Count > 0).ToList();
         var pflicht = await Rueckmeldungen.ZusagepflichtAsync(db, trainings.Select(v => v.EinheitId).ToHashSet(), abbruch);
         var abmeldungen = await Rueckmeldungen.LetzteAsync(db, trainings.Select(v => v.Abweichung?.Id).OfType<Guid>().ToList(), abbruch);
         termine.AddRange(trainings.Select(v =>
@@ -135,7 +140,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             return new Termin(v.Schluessel.Kennung, Terminart.Training, bezeichnung, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.Datum, v.Beginn,
                 raum is null ? "" : raum.Adresse is { } ort ? $"{raum.Pfad}, {ort}" : raum.Pfad, null, null,
                 offen, $"training/termin/{v.Schluessel}",
-                mitgliedschaften.Where(m => m.EinheitId == v.EinheitId).Select(m => m.PersonId).Distinct()
+                Teilnehmende(v)
                     .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person,
                         abmeldungen.GetValueOrDefault((v.Abweichung?.Id ?? Guid.Empty, p))?.Antwort, offen.Erlaubt && vertreten.Contains(p)))
                     .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), v.Ende, v.Ausfall,
