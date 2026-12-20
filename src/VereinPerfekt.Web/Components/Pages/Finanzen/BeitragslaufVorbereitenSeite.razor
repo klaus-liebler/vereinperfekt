@@ -1,0 +1,61 @@
+@page "/finanzen/beitragslauf"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject BeitragsDienst Dienst
+
+@* Trockenlauf ohne Speichern, dann Vorlage zur Freigabe (UC-301). *@
+<PageTitle>Beitragslauf vorbereiten – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Beitragslauf vorbereiten</h1>
+<p class="einleitung">Der Trockenlauf rechnet nur. Forderungen entstehen erst, wenn eine zweite Person freigibt.</p>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+<div class="filter">
+    <label>Zeitraum, in dem dieser Tag liegt <input type="date" @bind="tag" @bind:after="RechnenAsync" /></label>
+</div>
+@if (vorschau is not null && schritte is null)
+{
+    <VorschauAnzeige Vorschau="vorschau" />
+    @if (vorschau.Zahler.Count > 0)
+    {
+        <form class="formular" @onsubmit="VorlegenAsync" @onsubmit:preventDefault>
+            <label>Fällig am <input type="date" min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="faellig" /></label>
+            <BegruendeterButton Typ="submit" Freigabe="fuehren">Zur Freigabe vorlegen</BegruendeterButton>
+        </form>
+    }
+}
+
+@code {
+    private DateOnly tag, faellig;
+    private Beitragsvorschau? vorschau;
+    private Freigabe? fuehren;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tag = Dienst.Heute;
+        faellig = tag.AddDays(21);
+        fuehren = await Dienst.DarfFuehrenAsync();
+        await RechnenAsync();
+    }
+
+    private Task RechnenAsync() => AusfuehrenAsync(async () => vorschau = await Dienst.VorschauAsync(tag));
+
+    private Task VorlegenAsync() => AusfuehrenAsync(async () => schritte = (await Dienst.VorlegenAsync(tag, faellig)).Schritte);
+
+    private async Task AusfuehrenAsync(Func<Task> aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

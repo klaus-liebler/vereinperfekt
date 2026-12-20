@@ -118,6 +118,17 @@ dieselbe Organisation, der Vorgang den Link. `Kadereintrag` (Schutzstufe sensibe
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 
+## Beiträge und Forderungen (Modul 3)
+
+`Beitragsordnung`, `Beitragssatz`, `Ermaessigungssatz`, `Ermaessigung` und `Beitragszahler` sind bitemporal. Ein `Beitragssatz` kennt nur den Beginn
+seiner Altersstufe; sie endet, wo die nächste beginnt, so kann keine Lücke entstehen. `Beitragsrechner` (Domain) rechnet ohne Datenbank.
+
+`Beitragslauf` (Arbeitsdaten) hält nur Zeitraum, Fälligkeit, Vorlage und Freigabe. Berechnet wird immer neu; `Beitragsvorschau.Pruefwert` (SHA-256 über
+alle Posten) sichert, dass genau das Gesehene freigegeben wird. Die Freigabe legt `Forderung` (fortlaufende Nummer) mit `Forderungsposition` an. Beide sind
+Ereignisse, `Forderungsstorno` ebenso. Summen und der Stand einer Forderung werden berechnet. Bewusst festgeschrieben sind zwei Angaben, die sich auch
+herleiten ließen: Text und Betrag der Position (Beleg) und die Fälligkeit an der Forderung, weil Forderungen später auch ohne Beitragslauf entstehen.
+Beträge sind ganze Cent. `Kassenrechte` zählt nur Funktionen im Verein oder in einem Gremium.
+
 ## Mitteilungen aufs Handy (Modul 4)
 
 `Pushabo` ist ein angemeldeter Browser einer Person. Der Postausgang bekommt je Gerät einen Eintrag, damit ein Fehlschlag nur dieses Gerät

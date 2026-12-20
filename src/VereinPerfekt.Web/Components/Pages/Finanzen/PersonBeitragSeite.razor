@@ -1,0 +1,110 @@
+@page "/finanzen/person/{PersonId:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject BeitragsDienst Dienst
+
+@* Ermäßigung und Zahler einer Person; den Grund sieht nur die Kasse (Q-26). *@
+<PageTitle>Beitrag – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Beitrag: @person?.Name</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (person is { } p)
+{
+    <p><a href="personen/@PersonId">Zur Akte</a></p>
+    <div class="spalten">
+        <section aria-labelledby="ermaessigung">
+            <h2 id="ermaessigung">Ermäßigung</h2>
+            <p class="fussnote">Den Grund sieht nur die Kasse. In Beitragslauf und Forderung steht „Ermäßigung“ ohne Grund.</p>
+            @if (p.Ermaessigungen.Count == 0)
+            {
+                <p>Keine eingetragen.</p>
+            }
+            <ul>
+                @foreach (var e in p.Ermaessigungen)
+                {
+                    <li>@Anzeige.Text(e.Art)@(e.Prozent is { } x ? $" ({x} %)" : ""), ab @e.GueltigVon.ToString("dd.MM.yyyy")@(e.GueltigBis is { } b ? $" bis {b.AddDays(-1):dd.MM.yyyy}" : "")</li>
+                }
+            </ul>
+            <form class="formular" @onsubmit="ErmaessigungAsync" @onsubmit:preventDefault>
+                <label>
+                    Grund
+                    <select @bind="art">
+                        <option value="">keine Ermäßigung mehr</option>
+                        @foreach (var x in Enum.GetValues<Ermaessigungsart>())
+                        {
+                            <option value="@x">@Anzeige.Text(x)</option>
+                        }
+                    </select>
+                </label>
+                @if (art == Ermaessigungsart.Haertefall)
+                {
+                    <label>Ermäßigung in Prozent <input type="number" min="1" max="100" @bind="prozent" /></label>
+                }
+                <label>gilt ab <input type="date" @bind="ab" /></label>
+                @if (art is not null)
+                {
+                    <label>Nachweis gilt bis @(art == Ermaessigungsart.Rente ? "(darf fehlen)" : "") <input type="date" @bind="bis" /></label>
+                }
+                <button type="submit">Ermäßigung speichern</button>
+            </form>
+        </section>
+        <section aria-labelledby="zahler">
+            <h2 id="zahler">Wer zahlt</h2>
+            <p>Heute: <strong>@(p.Zahler ?? "niemand bekannt")</strong></p>
+            <form class="formular" @onsubmit="ZahlerAsync" @onsubmit:preventDefault>
+                <label>
+                    Zahlende Person
+                    <select @bind="zahler">
+                        <option value="">wie üblich: Erwachsene selbst, sonst die Eltern</option>
+                        @foreach (var z in p.MoeglicheZahler)
+                        {
+                            <option value="@z.PersonId">@z.Name</option>
+                        }
+                    </select>
+                </label>
+                <button type="submit">Speichern</button>
+            </form>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid PersonId { get; set; }
+
+    private PersonBeitrag? person;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private Ermaessigungsart? art;
+    private int? prozent;
+    private DateOnly ab;
+    private DateOnly? bis;
+    private Guid? zahler;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ab = Dienst.Heute;
+        await AusfuehrenAsync(null);
+    }
+
+    private Task ErmaessigungAsync() => AusfuehrenAsync(() => Dienst.ErmaessigungSetzenAsync(PersonId, art, prozent, ab, art is null ? null : bis));
+
+    private Task ZahlerAsync() => AusfuehrenAsync(() => Dienst.ZahlerSetzenAsync(PersonId, zahler));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            person = await Dienst.PersonAsync(PersonId) ?? throw new FachlicherFehler("PERSON_UNBEKANNT", "Diese Person gibt es nicht.");
+            zahler = person.FesterZahlerId;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

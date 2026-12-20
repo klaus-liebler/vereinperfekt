@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Application.Auswaerts;
+using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Live;
@@ -30,6 +31,7 @@ public static class Registrierung
         dienste.AddScoped<VereinsprofilDienst>();
         dienste.AddScoped<Postausgang>();
         dienste.AddScoped<PushaboDienst>();
+        dienste.AddScoped<BeitragsDienst>();
         dienste.AddScoped<TurnierDienst>();
         dienste.AddScoped<MonitorDienst>();
         dienste.AddScoped<MeldeDienst>();

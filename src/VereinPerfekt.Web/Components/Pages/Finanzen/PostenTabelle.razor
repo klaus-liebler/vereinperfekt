@@ -1,0 +1,18 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+
+<div class="rollbar">
+    <table>
+        <thead><tr><th scope="col">Für</th><th scope="col">Was</th><th scope="col" class="betrag">Betrag</th></tr></thead>
+        <tbody>
+            @foreach (var p in Zeilen)
+            {
+                <tr><td>@p.Mitglied</td><td>@p.Text</td><td class="betrag">@Geld.Text(p.BetragCent)</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Positionszeile> Zeilen { get; set; } = [];
+}

@@ -1,0 +1,44 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+
+@* Ergebnis des Trockenlaufs: erst was fehlt, dann wer wie viel zahlt. *@
+<p><strong>@Vorschau.Zeitraum.Text</strong> (@Vorschau.Zeitraum.Von.ToString("dd.MM.yyyy") bis @Vorschau.Zeitraum.Bis.ToString("dd.MM.yyyy")):
+    @Vorschau.Zahler.Count @(Vorschau.Zahler.Count == 1 ? "Forderung" : "Forderungen") über zusammen <strong>@Geld.Text(Vorschau.SummeCent)</strong>.
+    @if (Vorschau.SchonBerechnet > 0)
+    {
+        <text>@Vorschau.SchonBerechnet Mitglieder sind in diesem Zeitraum schon abgerechnet.</text>
+    }
+</p>
+@if (Vorschau.Abweichungen.Count > 0)
+{
+    <div class="hinweis">
+        <p><strong>Für diese Mitglieder entsteht keine Forderung:</strong></p>
+        <ul>
+            @foreach (var a in Vorschau.Abweichungen)
+            {
+                <li><a href="finanzen/person/@a.PersonId">@a.Name</a>: @a.Text</li>
+            }
+        </ul>
+    </div>
+}
+@if (Vorschau.Hinweise.Count > 0)
+{
+    <h3>Zur Kenntnis</h3>
+    <ul>
+        @foreach (var h in Vorschau.Hinweise)
+        {
+            <li><a href="finanzen/person/@h.PersonId">@h.Name</a>: @h.Text</li>
+        }
+    </ul>
+}
+@foreach (var z in Vorschau.Zahler)
+{
+    <details class="posten">
+        <summary>@z.Name: @Geld.Text(z.SummeCent)</summary>
+        <PostenTabelle Zeilen="z.Posten.Select(p => new Positionszeile(p.Mitglied, p.Posten.Text, p.Posten.BetragCent)).ToList()" />
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public Beitragsvorschau Vorschau { get; set; } = null!;
+}

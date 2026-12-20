@@ -23,6 +23,10 @@ public static class VereinPerfektBefehle
             .Ansicht("Mitgliedsanträge", "mitglieder/antraege", "online antrag beitrittserklärung annehmen ablehnen", nummer: 22)
             .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23)
             .Ansicht("Teilhabe", "teilhabe", "inklusion teilhabeprofil unterstützung was hilft notfall hinweise freigabe", nummer: 24))
+        .Bereich("Finanzen", g => g
+            .Ansicht("Finanzen", "finanzen", "beiträge kasse forderungen beitragsläufe geld", nummer: 30)
+            .Ansicht("Beitragsordnung", "finanzen/beitragsordnung", "beitrag satz altersstufe ermäßigung aufnahmegebühr familienbeitrag", nummer: 31)
+            .Formular("Beitragslauf vorbereiten", "finanzen/beitragslauf", "beitrag einziehen trockenlauf abrechnung freigabe", nummer: 32))
         .Bereich("Konto", g => g
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))

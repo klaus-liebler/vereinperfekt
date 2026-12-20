@@ -192,3 +192,5 @@ img.qr { display: block; width: 200px; height: auto; background: #fff; }
 
 /* Nachrichten: Zeilenumbrüche des Textes bleiben erhalten */
 .nachricht { white-space: pre-line; max-width: 70ch; overflow-wrap: anywhere; }
+th.betrag, td.betrag { text-align: right; white-space: nowrap; }
+.posten summary { min-height: 44px; display: list-item; padding-block: .6rem; box-sizing: border-box; cursor: pointer; }

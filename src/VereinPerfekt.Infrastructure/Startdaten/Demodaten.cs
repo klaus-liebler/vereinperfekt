@@ -2,6 +2,7 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Auswaerts;
+using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -127,6 +128,11 @@ public static class Demodaten
         // Mutter von Noah (E-Jugend), selbst kein Mitglied: sagt für ihr Kind zu und sucht eine Mitfahrgelegenheit (Modul 10)
         var kerstin = d.Person("Kerstin", "Overbeck", new(1985, 9, 9), Geschlecht.Weiblich, null);
         d.Sorge(weitereIds["Noah"], kerstin, Sorgeart.GemeinsamesSorgerecht);
+
+        // Beitragsordnung (erfundene Beträge) mit Familienhöchstbetrag; Elif studiert, für Anna zahlt Jonas mit
+        d.Beitragsordnung(verein, (tischtennis, 2400), (schach, 1200));
+        d.Ermaessigung(weitereIds["Elif"], Ermaessigungsart.Studium, new(2025, 10, 1), new(2027, 10, 1));
+        d.Zahler(anna, jonas);
 
         // Austritt zum Jahresende 2025 (Datenhistorie, Stichtagsliste)
         var olaf = d.Person("Olaf", "Kortmann", new(1970, 10, 10), Geschlecht.Maennlich, new(1995, 1, 1));
@@ -589,6 +595,34 @@ public static class Demodaten
                 db.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = h.Id, PersonId = p }, new(2010, 1, 1), null, start));
             }
         }
+
+        public void Beitragsordnung(Guid verein, params (Guid Abteilung, long JahrCent)[] abteilungen)
+        {
+            DateOnly ab = new(2025, 1, 1);
+            db.Add(Zeitachse.Erfassen(new Beitragsordnung
+            {
+                EinheitId = verein, Zeitraum = Beitragszeitraum.Halbjahr, Anteilig = true, AufnahmegebuehrCent = 1000, FamilieHoechstensCent = 24000,
+            }, ab, null, start));
+            foreach (var (einheit, status, alter, cent) in new (Guid, Mitgliedsstatus, int, long)[]
+                     {
+                         (verein, Mitgliedsstatus.Aktiv, 0, 6000), (verein, Mitgliedsstatus.Aktiv, 18, 12000), (verein, Mitgliedsstatus.Passiv, 0, 4800),
+                         (verein, Mitgliedsstatus.Foerdernd, 0, 3600), (verein, Mitgliedsstatus.Ehrenmitglied, 0, 0), (verein, Mitgliedsstatus.Ruhend, 0, 0),
+                     }.Concat(abteilungen.Select(a => (a.Abteilung, Mitgliedsstatus.Aktiv, 0, a.JahrCent))))
+            {
+                db.Add(Zeitachse.Erfassen(new Beitragssatz { EinheitId = einheit, Status = status, AbAlter = alter, JahresbetragCent = cent }, ab, null, start));
+            }
+
+            foreach (var art in new[] { Ermaessigungsart.Studium, Ermaessigungsart.Ausbildung, Ermaessigungsart.Freiwilligendienst, Ermaessigungsart.OhneEinkommen })
+            {
+                db.Add(Zeitachse.Erfassen(new Ermaessigungssatz { EinheitId = verein, Art = art, Prozent = 50 }, ab, null, start));
+            }
+        }
+
+        public void Ermaessigung(Guid person, Ermaessigungsart art, DateOnly von, DateOnly bis) =>
+            db.Add(Zeitachse.Erfassen(new Ermaessigung { PersonId = person, Art = art }, von, bis, start));
+
+        public void Zahler(Guid person, Guid zahler) =>
+            db.Add(Zeitachse.Erfassen(new Beitragszahler { PersonId = person, ZahlerPersonId = zahler }, new(2025, 1, 1), null, start));
 
         public void Sorge(Guid kind, Guid person, Sorgeart art)
         {

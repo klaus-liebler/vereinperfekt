@@ -53,6 +53,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OhneCache.Add("/mitteilungen");
     o.OhneCache.Add("/mitglieder");
     o.OhneCache.Add("/personen");
+    o.OhneCache.Add("/finanzen");
     o.OhneCache.Add("/nachrichten");
     o.OhneCache.Add("/teilhabe");
     o.OhneCache.Add("/training");

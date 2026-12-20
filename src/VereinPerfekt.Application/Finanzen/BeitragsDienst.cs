@@ -1,0 +1,472 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Personen;
+using VereinPerfekt.Domain.Finanzen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Verein;
+
+namespace VereinPerfekt.Application.Finanzen;
+
+/// <summary>
+/// Beitragsordnung, Ermäßigungen, Zahler und Beitragslauf (UC-301, UC-310, FA-301, FA-310). Der Trockenlauf speichert nichts; erst die Freigabe durch
+/// eine zweite Person legt Forderungen an, und zwar genau die, die sie gesehen hat (<see cref="Beitragsvorschau.Pruefwert"/>).
+/// </summary>
+public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
+{
+    private const string Sperre = "Beitragslauf";
+
+    public DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    public Task<Freigabe> DarfLesenAsync(CancellationToken abbruch = default) => Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch);
+
+    public Task<Freigabe> DarfFuehrenAsync(CancellationToken abbruch = default) => Kassenrechte.FuehrenAsync(db, ausfuehrung, Heute, abbruch);
+
+    // ---- Beitragsordnung ----
+
+    public async Task<Ordnungsansicht> OrdnungAsync(DateOnly stichtag, CancellationToken abbruch = default)
+    {
+        (await DarfLesenAsync(abbruch)).Sicherstellen();
+        var einheiten = await db.Gueltig<Einheitsangaben>(stichtag).Where(e => e.Art != Einheitsart.Gremium).ToListAsync(abbruch);
+        einheiten = [.. einheiten.OrderBy(e => e.Art).ThenBy(e => e.Name, StringComparer.CurrentCulture)];
+        var saetze = (await db.Gueltig<Beitragssatz>(stichtag).ToListAsync(abbruch)).ToLookup(s => s.EinheitId);
+        return new(await db.Gueltig<Beitragsordnung>(stichtag).FirstOrDefaultAsync(abbruch),
+            einheiten.SelectMany(e => saetze[e.EinheitId].OrderBy(s => s.Status).ThenBy(s => s.AbAlter)
+                .Select(s => new Satzzeile(e.EinheitId, e.Name, e.Art == Einheitsart.Verein, s.Status, s.AbAlter, s.JahresbetragCent))).ToList(),
+            await db.Gueltig<Ermaessigungssatz>(stichtag).ToDictionaryAsync(s => s.Art, s => s.Prozent, abbruch), einheiten);
+    }
+
+    public async Task<NaechsteSchritte> OrdnungAendernAsync(Ordnungsentwurf entwurf, DateOnly ab, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(entwurf);
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        BetragPruefen(entwurf.AufnahmegebuehrCent);
+        BetragPruefen(entwurf.AbteilungenHoechstensCent);
+        BetragPruefen(entwurf.FamilieHoechstensCent);
+        var verein = await VereinAsync(ab, abbruch);
+        var bisher = await db.Q<Beitragsordnung>().Where(o => o.EinheitId == verein && o.ErsetztDurchId == null).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, new Beitragsordnung
+        {
+            EinheitId = verein, Zeitraum = entwurf.Zeitraum, Anteilig = entwurf.Anteilig, AufnahmegebuehrCent = entwurf.AufnahmegebuehrCent,
+            AbteilungenHoechstensCent = entwurf.AbteilungenHoechstensCent, FamilieHoechstensCent = entwurf.FamilieHoechstensCent,
+        }, ab, null, db.NeuerVorgang("Beitragsordnung geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Die Regeln gelten ab {ab:dd.MM.yyyy}.", Trockenlauf);
+    }
+
+    /// <param name="einheit">Verein (Grundbeitrag), Abteilung oder Gruppe (Zusatzbeitrag).</param>
+    /// <param name="status">Mitgliedsstatus in dieser Einheit.</param>
+    /// <param name="abAlter">Beginn der Altersstufe.</param>
+    /// <param name="jahresbetragCent"><c>null</c> = die Stufe entfällt ab dem Datum.</param>
+    /// <param name="ab">Gilt ab.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    public async Task<NaechsteSchritte> SatzSetzenAsync(Guid einheit, Mitgliedsstatus status, int abAlter, long? jahresbetragCent, DateOnly ab,
+        CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        BetragPruefen(jahresbetragCent);
+        if (abAlter is < 0 or > 120)
+        {
+            throw new FachlicherFehler("ALTER_UNGUELTIG", "Bitte ein Alter zwischen 0 und 120 angeben.");
+        }
+
+        if (!await db.Gueltig<Einheitsangaben>(ab).AnyAsync(e => e.EinheitId == einheit && e.Art != Einheitsart.Gremium, abbruch))
+        {
+            throw new FachlicherFehler("EINHEIT_UNBEKANNT", "Diese Abteilung oder Gruppe gibt es am gewählten Tag nicht.");
+        }
+
+        var bisher = await db.Q<Beitragssatz>().Where(s => s.EinheitId == einheit && s.Status == status && s.AbAlter == abAlter && s.ErsetztDurchId == null).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, jahresbetragCent is { } cent
+            ? new Beitragssatz { EinheitId = einheit, Status = status, AbAlter = abAlter, JahresbetragCent = cent }
+            : null, ab, null, db.NeuerVorgang("Beitragssatz geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit(jahresbetragCent is { } c
+            ? $"{Geld.Text(c)} im Jahr ab {abAlter} Jahren, gültig ab {ab:dd.MM.yyyy}."
+            : $"Die Stufe ab {abAlter} Jahren entfällt ab {ab:dd.MM.yyyy}.", Trockenlauf);
+    }
+
+    public async Task<NaechsteSchritte> ErmaessigungssatzSetzenAsync(Ermaessigungsart art, int prozent, DateOnly ab, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        if (art == Ermaessigungsart.Haertefall)
+        {
+            throw new FachlicherFehler("HAERTEFALL_EINZELN", "Den Härtefall entscheiden Sie bei der Person.");
+        }
+
+        ProzentPruefen(prozent, 0);
+        var verein = await VereinAsync(ab, abbruch);
+        var bisher = await db.Q<Ermaessigungssatz>().Where(s => s.EinheitId == verein && s.Art == art && s.ErsetztDurchId == null).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, prozent == 0 ? null : new Ermaessigungssatz { EinheitId = verein, Art = art, Prozent = prozent }, ab, null,
+            db.NeuerVorgang("Ermäßigungssatz geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"{Anzeige.Text(art)}: {prozent} % Ermäßigung ab {ab:dd.MM.yyyy}.", Trockenlauf);
+    }
+
+    private static Folgeschritt Trockenlauf => new("Trockenlauf ansehen", "/finanzen/beitragslauf", true);
+
+    // ---- Angaben zur Person ----
+
+    /// <summary>Ermäßigung mit Grund und Zahler: nur für die Kasse (Q-26).</summary>
+    public async Task<PersonBeitrag?> PersonAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        if (!await db.Q<Person>().AnyAsync(p => p.Id == personId, abbruch))
+        {
+            return null;
+        }
+
+        var fest = await db.Gueltig<Beitragszahler>(Heute).Where(z => z.PersonId == personId).Select(z => (Guid?)z.ZahlerPersonId).FirstOrDefaultAsync(abbruch);
+        var zahler = (await Zahlerregel.ZahlerAsync(db, Heute, [personId], abbruch)).GetValueOrDefault(personId);
+        // Zur Auswahl stehen Haushalt, Sorgeberechtigte und wer schon eingetragen ist.
+        var haushalte = db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.PersonId == personId).Select(h => h.HaushaltId);
+        var moegliche = await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => haushalte.Contains(h.HaushaltId)).Select(h => h.PersonId).ToListAsync(abbruch);
+        moegliche.AddRange((await Familienrechte.VertretungenAsync(db, Heute, s => s.KindId == personId, abbruch)).Select(v => v.PersonId));
+        moegliche.AddRange([personId, fest ?? personId]);
+        var volljaehrig = await Familienrechte.VolljaehrigeAsync(db, Heute, moegliche, abbruch);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. moegliche, personId, zahler], abbruch);
+        return new(personId, namen[personId],
+            await db.Q<Ermaessigung>().AsNoTracking().Where(e => e.PersonId == personId && e.ErsetztDurchId == null).OrderByDescending(e => e.GueltigVon).ToListAsync(abbruch),
+            fest, zahler == Guid.Empty ? null : namen[zahler],
+            moegliche.Distinct().Where(volljaehrig.Contains).Select(p => new Zahlerwahl(p, namen[p])).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList());
+    }
+
+    /// <param name="personId">Das Mitglied.</param>
+    /// <param name="art"><c>null</c> = keine Ermäßigung mehr ab dem Datum.</param>
+    /// <param name="prozent">Nur beim Härtefall.</param>
+    /// <param name="ab">Gilt ab.</param>
+    /// <param name="nachweisBis">Letzter Tag, für den der Nachweis gilt; nur bei Rente darf er fehlen.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    public async Task<NaechsteSchritte> ErmaessigungSetzenAsync(Guid personId, Ermaessigungsart? art, int? prozent, DateOnly ab, DateOnly? nachweisBis,
+        CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        if (art == Ermaessigungsart.Haertefall)
+        {
+            ProzentPruefen(prozent ?? 0, 1);
+        }
+
+        if (art is not null and not Ermaessigungsart.Rente && nachweisBis is null)
+        {
+            throw new FachlicherFehler("ABLAUF_FEHLT", "Bitte angeben, bis wann der Nachweis gilt. Danach gilt wieder der normale Beitrag.");
+        }
+
+        var bisher = await db.Q<Ermaessigung>().Where(e => e.PersonId == personId && e.ErsetztDurchId == null).ToListAsync(abbruch);
+        var vorgang = db.NeuerVorgang("Ermäßigung geändert", ausfuehrung, zeit);
+        // Erst alles ab dem Datum beenden, dann die neue bis zum Ablauf setzen; sonst lebte nach dem Ablauf eine alte wieder auf.
+        db.Anwenden(Zeitachse.Setzen(bisher, null, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
+        if (art is { } a)
+        {
+            var neu = new Ermaessigung { PersonId = personId, Art = a, Prozent = a == Ermaessigungsart.Haertefall ? prozent : null };
+            db.Add(Zeitachse.Erfassen(neu, ab, nachweisBis?.AddDays(1), vorgang));
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit(art is null ? $"Ab {ab:dd.MM.yyyy} gilt der normale Beitrag." : "Die Ermäßigung ist eingetragen.", Trockenlauf);
+    }
+
+    /// <param name="personId">Das Mitglied.</param>
+    /// <param name="zahler"><c>null</c> = Regel: Erwachsene selbst, sonst die Eltern.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    public async Task<NaechsteSchritte> ZahlerSetzenAsync(Guid personId, Guid? zahler, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        if (zahler is { } z && !(await Familienrechte.VolljaehrigeAsync(db, Heute, [z], abbruch)).Contains(z))
+        {
+            throw new FachlicherFehler("ZAHLER_MINDERJAEHRIG", "Zahlen kann nur eine volljährige Person.");
+        }
+
+        var bisher = await db.Q<Beitragszahler>().Where(b => b.PersonId == personId && b.ErsetztDurchId == null).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, zahler is { } neu ? new Beitragszahler { PersonId = personId, ZahlerPersonId = neu } : null, Heute, null,
+            db.NeuerVorgang("Beitragszahler geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit("Gespeichert, gilt ab dem nächsten Beitragslauf.", Trockenlauf);
+    }
+
+    // ---- Beitragslauf ----
+
+    /// <summary>Trockenlauf für den Zeitraum, in dem der Tag liegt.</summary>
+    public async Task<Beitragsvorschau> VorschauAsync(DateOnly tag, CancellationToken abbruch = default)
+    {
+        (await DarfLesenAsync(abbruch)).Sicherstellen();
+        return await RechnenAsync(tag, abbruch);
+    }
+
+    public async Task<(Guid LaufId, NaechsteSchritte Schritte)> VorlegenAsync(DateOnly tag, DateOnly faellig, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        if (faellig < Heute)
+        {
+            throw new FachlicherFehler("FAELLIG_VERGANGEN", "Die Fälligkeit liegt in der Vergangenheit.");
+        }
+
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Sperre, abbruch);
+        if (await db.Q<Beitragslauf>().AnyAsync(l => l.FreigegebenDurchId == null && l.BeendetDurchId == null, abbruch))
+        {
+            throw new FachlicherFehler("LAUF_OFFEN", "Es wartet schon ein Beitragslauf auf Freigabe. Bitte erst freigeben oder verwerfen.",
+                abhilfe: new("Zu den Finanzen", "finanzen"));
+        }
+
+        var vorschau = await RechnenAsync(tag, abbruch);
+        if (vorschau.Zahler.Count == 0)
+        {
+            throw new FachlicherFehler("NICHTS_ZU_FORDERN", "Für diesen Zeitraum ist nichts zu fordern.");
+        }
+
+        var lauf = new Beitragslauf { Von = vorschau.Zeitraum.Von, Bis = vorschau.Zeitraum.Bis, Faellig = faellig };
+        lauf.AngelegtVon(db.NeuerVorgang("Beitragslauf vorgelegt", ausfuehrung, zeit));
+        db.Add(lauf);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return (lauf.Id, NaechsteSchritte.Mit($"Der Beitragslauf {vorschau.Zeitraum.Text} wartet auf die Freigabe durch eine zweite Person.",
+            new Folgeschritt("Lauf ansehen", $"/finanzen/beitragslauf/{lauf.Id}", true)));
+    }
+
+    /// <summary>Freigabe durch eine zweite Person: legt die Forderungen an, aber nur genau die gesehenen.</summary>
+    public async Task<NaechsteSchritte> FreigebenAsync(Guid laufId, string pruefwert, CancellationToken abbruch = default)
+    {
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Sperre, abbruch);
+        var lauf = await OffenerLaufAsync(laufId, abbruch);
+        (await Kassenrechte.FreigebenAsync(db, ausfuehrung, Heute, lauf.AngelegtDurch.HandelndePersonId, abbruch)).Sicherstellen();
+        var vorschau = await RechnenAsync(lauf.Von, abbruch);
+        if (vorschau.Pruefwert != pruefwert)
+        {
+            throw new FachlicherFehler("ZWISCHENZEITLICH_GEAENDERT",
+                "Seit dem Öffnen der Seite haben sich Daten geändert. Bitte die neue Berechnung prüfen und dann freigeben.");
+        }
+
+        var vorgang = db.NeuerVorgang("Beitragslauf freigegeben", ausfuehrung, zeit);
+        (lauf.FreigegebenDurch, lauf.FreigegebenDurchId) = (vorgang, vorgang.Id);
+        var nummer = await db.Q<Forderung>().MaxAsync(f => (int?)f.Nummer, abbruch) ?? 0;
+        foreach (var z in vorschau.Zahler)
+        {
+            var f = new Forderung { Nummer = ++nummer, ZahlerPersonId = z.PersonId, Faellig = lauf.Faellig, BeitragslaufId = lauf.Id };
+            f.Durch(vorgang);
+            db.Add(f);
+            db.AddRange(z.Posten.Select(p => new Forderungsposition
+            {
+                ForderungId = f.Id, PersonId = p.Posten.PersonId, EinheitId = p.Posten.EinheitId, Art = p.Posten.Art, BetragCent = p.Posten.BetragCent, Text = p.Posten.Text,
+            }));
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"{vorschau.Zahler.Count} Forderungen über zusammen {Geld.Text(vorschau.SummeCent)} sind angelegt, fällig am {lauf.Faellig:dd.MM.yyyy}.",
+            new Folgeschritt("Alle Beitragsläufe", "/finanzen", true));
+    }
+
+    public async Task<NaechsteSchritte> VerwerfenAsync(Guid laufId, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Sperre, abbruch);
+        var lauf = await OffenerLaufAsync(laufId, abbruch);
+        lauf.BeendetVon(db.NeuerVorgang("Beitragslauf verworfen", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit("Der Beitragslauf ist verworfen, es wurde nichts gefordert.", new Folgeschritt("Neu vorbereiten", "/finanzen/beitragslauf", true));
+    }
+
+    /// <summary>Storno statt Löschen. Danach sind die Mitglieder in diesem Zeitraum wieder frei und kommen in den nächsten Nachlauf.</summary>
+    public async Task<NaechsteSchritte> StornierenAsync(Guid forderungId, string? grund, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        if (string.IsNullOrWhiteSpace(grund))
+        {
+            throw new FachlicherFehler("GRUND_FEHLT", "Ein Storno braucht einen Grund.");
+        }
+
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Sperre, abbruch);
+        var f = await db.Q<Forderung>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == forderungId, abbruch)
+                ?? throw new FachlicherFehler("FORDERUNG_UNBEKANNT", "Diese Forderung gibt es nicht.");
+        if (await db.Q<Forderungsstorno>().AnyAsync(s => s.ForderungId == forderungId, abbruch))
+        {
+            throw new FachlicherFehler("SCHON_STORNIERT", "Diese Forderung ist schon storniert.");
+        }
+
+        var storno = new Forderungsstorno { ForderungId = forderungId };
+        storno.Durch(db.NeuerVorgang("Forderung storniert", ausfuehrung, zeit, grund));
+        db.Add(storno);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"Forderung {f.Nummer} ist storniert.", new Folgeschritt("Nachlauf vorbereiten", "/finanzen/beitragslauf", true));
+    }
+
+    public async Task<IReadOnlyList<Laufzeile>> LaeufeAsync(CancellationToken abbruch = default)
+    {
+        (await DarfLesenAsync(abbruch)).Sicherstellen();
+        return await LaufzeilenAsync(await db.Q<Beitragslauf>().AsNoTracking().Include(l => l.AngelegtDurch).Include(l => l.FreigegebenDurch)
+            .OrderByDescending(l => l.Id).ToListAsync(abbruch), abbruch);
+    }
+
+    public async Task<Laufansicht?> LaufAsync(Guid id, CancellationToken abbruch = default)
+    {
+        (await DarfLesenAsync(abbruch)).Sicherstellen();
+        var lauf = await db.Q<Beitragslauf>().AsNoTracking().Include(l => l.AngelegtDurch).Include(l => l.FreigegebenDurch).FirstOrDefaultAsync(l => l.Id == id, abbruch);
+        if (lauf is null)
+        {
+            return null;
+        }
+
+        var zeile = (await LaufzeilenAsync([lauf], abbruch))[0];
+        return new(zeile, zeile.Stand == Laufstand.Vorgelegt ? await RechnenAsync(lauf.Von, abbruch) : null,
+            await ForderungenAsync(db.Q<Forderung>().Where(f => f.BeitragslaufId == id), abbruch),
+            await Kassenrechte.FreigebenAsync(db, ausfuehrung, Heute, lauf.AngelegtDurch.HandelndePersonId, abbruch), await DarfFuehrenAsync(abbruch));
+    }
+
+    private async Task<Beitragslauf> OffenerLaufAsync(Guid id, CancellationToken abbruch)
+    {
+        var lauf = await db.Q<Beitragslauf>().Include(l => l.AngelegtDurch).FirstOrDefaultAsync(l => l.Id == id, abbruch)
+                   ?? throw new FachlicherFehler("LAUF_UNBEKANNT", "Diesen Beitragslauf gibt es nicht.");
+        return lauf.FreigegebenDurchId is null && !lauf.Beendet ? lauf
+            : throw new FachlicherFehler("LAUF_ERLEDIGT", "Dieser Beitragslauf ist schon freigegeben oder verworfen.");
+    }
+
+    private async Task<List<Laufzeile>> LaufzeilenAsync(List<Beitragslauf> laeufe, CancellationToken abbruch)
+    {
+        var ids = laeufe.Select(l => l.Id).ToList();
+        var posten = (await (from f in db.Q<Forderung>()
+                             where f.BeitragslaufId != null && ids.Contains(f.BeitragslaufId.Value) && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
+                             join p in db.Q<Forderungsposition>() on f.Id equals p.ForderungId
+                             group p by new { Lauf = f.BeitragslaufId!.Value, f.Id } into g
+                             select new { g.Key.Lauf, Summe = g.Sum(p => p.BetragCent) }).ToListAsync(abbruch)).ToLookup(g => g.Lauf, g => g.Summe);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. laeufe.SelectMany(l => new[] { l.AngelegtDurch.HandelndePersonId, l.FreigegebenDurch?.HandelndePersonId }).OfType<Guid>()], abbruch);
+        string? Wer(Vorgang? v) => v?.HandelndePersonId is { } p ? namen[p] : null;
+        return laeufe.Select(l => new Laufzeile(l.Id, Zeitraum(l).Text, l.Faellig,
+            l.Beendet ? Laufstand.Verworfen : l.FreigegebenDurchId is null ? Laufstand.Vorgelegt : Laufstand.Freigegeben,
+            Wer(l.AngelegtDurch), Wer(l.FreigegebenDurch), posten[l.Id].Count(), posten[l.Id].Sum())).ToList();
+    }
+
+    private static Abrechnungszeitraum Zeitraum(Beitragslauf l) => Abrechnungszeitraum.Um(l.Von, new Abrechnungszeitraum(l.Von, l.Bis, "").Monate switch
+    {
+        12 => Beitragszeitraum.Jahr, 6 => Beitragszeitraum.Halbjahr, _ => Beitragszeitraum.Quartal,
+    });
+
+    private async Task<List<Forderungszeile>> ForderungenAsync(IQueryable<Forderung> auswahl, CancellationToken abbruch)
+    {
+        var forderungen = await auswahl.AsNoTracking().OrderBy(f => f.Nummer).ToListAsync(abbruch);
+        var ids = forderungen.Select(f => f.Id).ToList();
+        var positionen = (await db.Q<Forderungsposition>().AsNoTracking().Where(p => ids.Contains(p.ForderungId)).OrderBy(p => p.Id).ToListAsync(abbruch)).ToLookup(p => p.ForderungId);
+        var storniert = (await db.Q<Forderungsstorno>().Where(s => ids.Contains(s.ForderungId)).Select(s => s.ForderungId).ToListAsync(abbruch)).ToHashSet();
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. forderungen.Select(f => f.ZahlerPersonId), .. positionen.SelectMany(g => g).Select(p => p.PersonId)], abbruch);
+        return forderungen.Select(f => new Forderungszeile(f.Id, f.Nummer, namen[f.ZahlerPersonId], f.Faellig, storniert.Contains(f.Id),
+            positionen[f.Id].Select(p => new Positionszeile(namen[p.PersonId], p.Text, p.BetragCent)).ToList())).ToList();
+    }
+
+    // ---- Rechnen ----
+
+    private async Task<Beitragsvorschau> RechnenAsync(DateOnly tag, CancellationToken abbruch)
+    {
+        // Es gilt die Ordnung am ersten Tag des Zeitraums; dessen Länge steht in der Ordnung selbst.
+        var jetzt = await db.Gueltig<Beitragsordnung>(tag).FirstOrDefaultAsync(abbruch) ?? throw KeineOrdnung(tag);
+        var beginn = Abrechnungszeitraum.Um(tag, jetzt.Zeitraum).Von;
+        var ordnung = await db.Gueltig<Beitragsordnung>(beginn).FirstOrDefaultAsync(abbruch) ?? throw KeineOrdnung(beginn);
+        var zeitraum = Abrechnungszeitraum.Um(beginn, ordnung.Zeitraum);
+        var ende = zeitraum.Bis.AddDays(1);
+
+        var mitgliedschaften = await db.Ueberschneidend<Mitgliedschaft>(zeitraum.Von, ende).AsNoTracking().ToListAsync(abbruch);
+        var imVerein = mitgliedschaften.Where(m => m.EinheitId == ordnung.EinheitId).ToLookup(m => m.PersonId);
+        var berechnet = await SchonBerechnetAsync(zeitraum, abbruch);
+        var personen = imVerein.Select(g => g.Key).Where(p => !berechnet.ContainsKey(p)).ToList();
+        var ersterEintritt = await db.Q<Mitgliedschaft>().Where(m => m.EinheitId == ordnung.EinheitId && m.ErsetztDurchId == null && personen.Contains(m.PersonId))
+            .GroupBy(m => m.PersonId).Select(g => new { g.Key, Von = g.Min(m => m.GueltigVon) }).ToDictionaryAsync(g => g.Key, g => g.Von, abbruch);
+        var abteilungen = mitgliedschaften.Where(m => m.EinheitId != ordnung.EinheitId).ToLookup(m => m.PersonId);
+        var einheiten = await db.Gueltig<Einheitsangaben>(zeitraum.Bis).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
+        var kerne = (await db.Ueberschneidend<Personenkern>(zeitraum.Von, ende).AsNoTracking().Where(k => personen.Contains(k.PersonId)).ToListAsync(abbruch)).ToLookup(k => k.PersonId);
+        var ermaessigungen = (await db.Q<Ermaessigung>().AsNoTracking().Where(e => e.ErsetztDurchId == null && personen.Contains(e.PersonId)).ToListAsync(abbruch)).ToLookup(e => e.PersonId);
+        var prozente = await db.Gueltig<Ermaessigungssatz>(zeitraum.Von).ToDictionaryAsync(s => s.Art, s => s.Prozent, abbruch);
+        var haushalte = (await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.Hauptwohnung).ToListAsync(abbruch))
+            .GroupBy(h => h.PersonId).ToDictionary(g => g.Key, g => g.Min(h => h.HaushaltId));
+
+        var abgelaufen = new List<Guid>();
+        var mitglieder = new List<Beitragsmitglied>();
+        foreach (var p in personen)
+        {
+            var versionen = imVerein[p].OrderBy(m => m.GueltigVon).ToList();
+            var stichtag = versionen[0].GueltigVon > zeitraum.Von ? versionen[0].GueltigVon : zeitraum.Von;
+            var ermaessigung = ermaessigungen[p].FirstOrDefault(e => e.GiltAm(stichtag));
+            if (ermaessigung is null && ermaessigungen[p].Any(e => e.GueltigBis is { } bis && bis <= stichtag && bis > stichtag.AddYears(-1)))
+            {
+                abgelaufen.Add(p);
+            }
+
+            mitglieder.Add(new(p,
+                kerne[p].FirstOrDefault(k => k.GiltAm(stichtag)) is { } kern ? Lebensalter.Alter(kern.Geburtsdatum, stichtag) : null,
+                versionen[0].Status,
+                Enumerable.Range(0, zeitraum.Monate).Select(zeitraum.Von.AddMonths).Count(m => versionen.Any(v => v.Ueberschneidet(m, m.AddMonths(1)))),
+                ersterEintritt[p] >= zeitraum.Von,
+                abteilungen[p].Where(a => a.GiltAm(stichtag) && einheiten.ContainsKey(a.EinheitId))
+                    .Select(a => new Abteilungsteilnahme(a.EinheitId, einheiten[a.EinheitId], a.Status)).OrderBy(a => a.Name, StringComparer.Ordinal).ToList(),
+                ermaessigung is null ? 0 : ermaessigung.Prozent ?? prozente.GetValueOrDefault(ermaessigung.Art),
+                haushalte.TryGetValue(p, out var h) ? h : null));
+        }
+
+        var ergebnis = Beitragsrechner.Rechnen(ordnung, await db.Gueltig<Beitragssatz>(zeitraum.Von).ToListAsync(abbruch), mitglieder, zeitraum,
+            berechnet.Where(b => haushalte.ContainsKey(b.Key)).GroupBy(b => haushalte[b.Key]).ToDictionary(g => g.Key, g => g.Sum(b => b.Value)));
+
+        var betroffen = ergebnis.Posten.Select(p => p.PersonId).Distinct().ToList();
+        var zahler = await Zahlerregel.ZahlerAsync(db, Heute, betroffen, abbruch);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. personen, .. zahler.Values], abbruch);
+        var gruppen = ergebnis.Posten.Where(p => zahler.ContainsKey(p.PersonId)).GroupBy(p => zahler[p.PersonId])
+            .Select(g => new Zahlervorschau(g.Key, namen[g.Key],
+                g.OrderBy(p => p.PersonId != g.Key).ThenBy(p => namen[p.PersonId], StringComparer.Ordinal).ThenBy(p => p.PersonId)
+                    .Select(p => new Vorschauposten(namen[p.PersonId], p)).ToList()))
+            .Where(g => g.SummeCent > 0).OrderBy(g => g.Name, StringComparer.Ordinal).ThenBy(g => g.PersonId).ToList();
+        List<Beitragshinweis> Hinweise(IEnumerable<(Guid Person, string Text)> liste) =>
+            liste.Select(x => new Beitragshinweis(x.Person, namen[x.Person], x.Text)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+        return new(zeitraum, gruppen,
+            Hinweise(ergebnis.Abweichungen.Select(a => (a.PersonId, Anzeige.Text(a.Grund)))
+                .Concat(betroffen.Where(p => !zahler.ContainsKey(p)).Select(p => (p, Anzeige.Text(Beitragsabweichung.KeinZahler))))),
+            Hinweise(abgelaufen.Select(p => (p, "Nachweis für die Ermäßigung ist abgelaufen, es gilt der normale Beitrag"))),
+            berechnet.Count, Pruefwert(zeitraum, gruppen));
+    }
+
+    private static string Pruefwert(Abrechnungszeitraum zeitraum, List<Zahlervorschau> gruppen)
+    {
+        var text = new StringBuilder().Append(CultureInfo.InvariantCulture, $"{zeitraum.Von:yyyy-MM-dd}|{zeitraum.Bis:yyyy-MM-dd}");
+        foreach (var (z, p) in gruppen.SelectMany(g => g.Posten.Select(p => (g.PersonId, p.Posten))))
+        {
+            text.Append(CultureInfo.InvariantCulture, $"\n{z:N}|{p.PersonId:N}|{p.EinheitId:N}|{p.Art}|{p.BetragCent}|{p.Text}");
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+    }
+
+    /// <summary>Mitglieder mit gültiger Forderung, deren Lauf den Zeitraum berührt, und was für sie ohne Aufnahmegebühr gefordert ist.</summary>
+    private async Task<Dictionary<Guid, long>> SchonBerechnetAsync(Abrechnungszeitraum z, CancellationToken abbruch) =>
+        await (from p in db.Q<Forderungsposition>()
+               join f in db.Q<Forderung>() on p.ForderungId equals f.Id
+               join l in db.Q<Beitragslauf>() on f.BeitragslaufId equals l.Id
+               where l.Von <= z.Bis && z.Von <= l.Bis && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
+               group p by p.PersonId into g
+               select new { g.Key, Summe = g.Sum(p => p.Art == Positionsart.Aufnahmegebuehr ? 0 : p.BetragCent) }).ToDictionaryAsync(g => g.Key, g => g.Summe, abbruch);
+
+    private async Task<Guid> VereinAsync(DateOnly tag, CancellationToken abbruch) =>
+        await db.Gueltig<Einheitsangaben>(tag).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch)
+        ?? throw new FachlicherFehler("KEIN_VEREIN", "Es ist noch kein Verein angelegt.");
+
+    private static FachlicherFehler KeineOrdnung(DateOnly tag) => new("KEINE_ORDNUNG", $"Am {tag:dd.MM.yyyy} gilt keine Beitragsordnung.",
+        abhilfe: new("Beitragsordnung eintragen", "finanzen/beitragsordnung"));
+
+    private static void BetragPruefen(long? cent)
+    {
+        if (cent is < 0 or > 1_000_000)
+        {
+            throw new FachlicherFehler("BETRAG_UNGUELTIG", "Bitte einen Betrag zwischen 0 und 10.000 € angeben.");
+        }
+    }
+
+    private static void ProzentPruefen(int prozent, int mindestens)
+    {
+        if (prozent < mindestens || prozent > 100)
+        {
+            throw new FachlicherFehler("PROZENT_UNGUELTIG", $"Bitte {mindestens} bis 100 Prozent angeben.");
+        }
+    }
+}

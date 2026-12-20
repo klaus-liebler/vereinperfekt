@@ -1,0 +1,86 @@
+@page "/finanzen/beitragslauf/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject BeitragsDienst Dienst
+
+@* Ein Beitragslauf: vor der Freigabe die aktuelle Berechnung, danach die Forderungen mit Storno. *@
+<PageTitle>Beitragslauf – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Beitragslauf @ansicht?.Lauf.Zeitraum</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (ansicht is { } a)
+{
+    <p>Stand: <strong>@Anzeige.Text(a.Lauf.Stand)</strong>, fällig am @a.Lauf.Faellig.ToString("dd.MM.yyyy"), vorgelegt von @(a.Lauf.VorgelegtVon ?? "System")@(a.Lauf.FreigegebenVon is { } f ? $", freigegeben von {f}" : "")</p>
+    @if (a.Vorschau is { } v)
+    {
+        <VorschauAnzeige Vorschau="v" />
+        <p class="knopfreihe">
+            <BegruendeterButton Freigabe="a.DarfFreigeben" OnClick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(Id, v.Pruefwert))">Freigeben und Forderungen anlegen</BegruendeterButton>
+            @if (a.DarfFuehren.Erlaubt)
+            {
+                <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(Id))">Verwerfen</button>
+            }
+        </p>
+    }
+    @foreach (var x in a.Forderungen)
+    {
+        <details class="posten">
+            <summary>Nr. @x.Nummer, @x.Zahler: @Geld.Text(x.SummeCent)@(x.Storniert ? " (storniert)" : "")</summary>
+            <PostenTabelle Zeilen="x.Positionen" />
+            @if (!x.Storniert && a.DarfFuehren.Erlaubt)
+            {
+                <form class="filter" @onsubmit="() => StornierenAsync(x.Id)" @onsubmit:preventDefault>
+                    <label>Grund für das Storno <input maxlength="400" required value="@gruende.GetValueOrDefault(x.Id)" @onchange="e => gruende[x.Id] = e.Value as string" /></label>
+                    <button type="submit" class="leise" aria-label="@($"Forderung {x.Nummer} stornieren")">stornieren</button>
+                </form>
+            }
+        </details>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private readonly Dictionary<Guid, string?> gruende = [];
+    private Laufansicht? ansicht;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        schritte = null;
+        await LadenAsync();
+    }
+
+    private Task StornierenAsync(Guid id) => AusfuehrenAsync(() => Dienst.StornierenAsync(id, gruende.GetValueOrDefault(id)));
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            ansicht = await Dienst.LaufAsync(Id) ?? throw new FachlicherFehler("LAUF_UNBEKANNT", "Diesen Beitragslauf gibt es nicht.");
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await LadenAsync();
+    }
+}

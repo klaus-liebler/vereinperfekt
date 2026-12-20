@@ -180,6 +180,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Probenabschnitt>().HasIndex(a => new { a.EinheitId, a.Titel }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Abschnittsposten>().HasIndex(a => new { a.ProbenabschnittId, a.BesetzungspostenId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Terminabschnitt>().HasIndex(a => new { a.GruppenterminId, a.ProbenabschnittId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => f.Nummer).IsUnique();
+        builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => new { f.BeitragslaufId, f.ZahlerPersonId }).IsUnique();       // je Lauf eine Forderung pro Person
+        builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
@@ -223,6 +226,13 @@ public abstract class Datenbank(DbContextOptions optionen)
             """
             ("Minuten" IS NOT NULL) = ("Rolle" = 'Leitung' AND "Stand" = 'Anwesend') AND ("Minuten" IS NULL OR "Minuten" BETWEEN 1 AND 1440)
             """));
+        builder.Entity<Domain.Finanzen.Beitragslauf>().ToTable(t => t.HasCheckConstraint("Beitragslauf_Stand",
+            "\"Von\" < \"Bis\" AND (\"FreigegebenDurchId\" IS NULL OR \"BeendetDurchId\" IS NULL)"));
+        builder.Entity<Domain.Finanzen.Beitragssatz>().ToTable(t => t.HasCheckConstraint("Beitragssatz_Werte", "\"JahresbetragCent\" >= 0 AND \"AbAlter\" >= 0"));
+        builder.Entity<Domain.Finanzen.Ermaessigungssatz>().ToTable(t => t.HasCheckConstraint("Ermaessigungssatz_Prozent",
+            "\"Art\" <> 'Haertefall' AND \"Prozent\" BETWEEN 1 AND 100"));
+        builder.Entity<Domain.Finanzen.Ermaessigung>().ToTable(t => t.HasCheckConstraint("Ermaessigung_Prozent",
+            "(\"Art\" = 'Haertefall') = (\"Prozent\" IS NOT NULL) AND (\"Prozent\" IS NULL OR \"Prozent\" BETWEEN 1 AND 100)"));
         ModellErgaenzen(builder);
     }
 
@@ -292,7 +302,7 @@ public static class Fremdschluessel
     {
         ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
         ["UebergeordneterRaum"] = "Raum",
-        ["FuerPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
+        ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
     };
 

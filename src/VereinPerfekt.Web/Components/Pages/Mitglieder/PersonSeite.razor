@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inject MitgliederDienst Dienst
+@inject VereinPerfekt.Application.Finanzen.BeitragsDienst Beitraege
 
 <PageTitle>@(akte?.Name?.Anzeigename ?? "Person") – VereinPerfekt</PageTitle>
 
@@ -34,6 +35,11 @@ else
                     <li>@m.Einheit: @Anzeige.Text(m.Status), @Zeitraum(m.Von, m.Bis)</li>
                 }
             </ul>
+
+            @if (kasse is { Erlaubt: true })
+            {
+                <p><a href="finanzen/person/@PersonId">Ermäßigung und Zahler</a></p>
+            }
 
             <h2 id="funktionen">Funktionen</h2>
             @if (akte.Funktionen.Count == 0) { <p>Keine.</p> }
@@ -133,7 +139,7 @@ else
     [Parameter] public Guid PersonId { get; set; }
 
     private Personenakte? akte;
-    private Freigabe? freigabe;
+    private Freigabe? freigabe, kasse;
     private DateOnly stichtag, ab, austritt;
     private string vorname = "", nachname = "";
     private string? grund, austrittGrund, fehler, meldung;
@@ -145,6 +151,7 @@ else
         stichtag = ab = Dienst.Heute;
         austritt = new DateOnly(stichtag.Year, 12, 31).AddDays(1);
         freigabe = await Dienst.DarfVerwaltenAsync();
+        kasse = await Beitraege.DarfFuehrenAsync();
         schritte = null;
         await LadenAsync();
     }

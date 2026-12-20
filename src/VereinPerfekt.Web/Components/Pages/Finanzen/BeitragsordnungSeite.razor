@@ -1,0 +1,185 @@
+@page "/finanzen/beitragsordnung"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject BeitragsDienst Dienst
+
+@* Beitragsordnung (FA-301, FA-310): Regeln, Sätze nach Alter und Status, Ermäßigungen; alles gilt ab einem Datum. *@
+<PageTitle>Beitragsordnung – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Beitragsordnung</h1>
+<p class="einleitung">Alle Beträge gelten je Jahr. Es gilt, was am ersten Tag des Abrechnungszeitraums eingetragen ist; wer später eintritt, wird nach Alter und Abteilung am Eintrittstag eingestuft.</p>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (ansicht is { } a)
+{
+    <label class="stichtag">Stand am <input type="date" @bind="stichtag" @bind:after="LadenAsync" /></label>
+    <h2>Beiträge</h2>
+    <div class="rollbar">
+        <table>
+            <thead><tr><th scope="col">Für</th><th scope="col">Status</th><th scope="col">ab Alter</th><th scope="col" class="betrag">im Jahr</th></tr></thead>
+            <tbody>
+                @foreach (var s in a.Saetze)
+                {
+                    <tr><td>@(s.Grundbeitrag ? "Grundbeitrag" : s.Einheit)</td><td>@Anzeige.Text(s.Status)</td><td>@s.AbAlter</td><td class="betrag">@Geld.Text(s.JahresbetragCent)</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (a.Ermaessigungen.Count > 0)
+    {
+        <p>Ermäßigung auf den ganzen Beitrag: @string.Join(", ", a.Ermaessigungen.OrderBy(e => e.Key).Select(e => $"{Anzeige.Text(e.Key)} {e.Value} %")). Härtefälle entscheidet die Kasse einzeln.</p>
+    }
+    @if (a.Ordnung is { } o)
+    {
+        <p>Einzug @Anzeige.Text(o.Zeitraum), bei Ein- und Austritt @(o.Anteilig ? "nach angefangenen Monaten" : "für den ganzen Zeitraum"). Aufnahmegebühr @Geld.Text(o.AufnahmegebuehrCent).
+            Höchstens @(o.AbteilungenHoechstensCent is { } h ? Geld.Text(h) : "unbegrenzt") für alle Abteilungen einer Person und @(o.FamilieHoechstensCent is { } fam ? Geld.Text(fam) : "unbegrenzt") je Familie (Haushalt).</p>
+    }
+    else
+    {
+        <p class="hinweis">An diesem Tag gelten noch keine Regeln. Ohne sie gibt es keinen Beitragslauf.</p>
+    }
+
+    @if (fuehren is { Erlaubt: false } f)
+    {
+        <p class="fussnote">@f.Erklaerung</p>
+    }
+    else
+    {
+        <h2>Ändern</h2>
+        <label class="stichtag">gilt ab <input type="date" @bind="ab" /></label>
+        <div class="spalten">
+            <form class="formular" @onsubmit="SatzAsync" @onsubmit:preventDefault>
+                <fieldset>
+                    <legend>Beitrag</legend>
+                    <label>
+                        Für
+                        <select @bind="einheit">
+                            @foreach (var e in a.Einheiten)
+                            {
+                                <option value="@e.EinheitId">@(e.Art == Einheitsart.Verein ? "Grundbeitrag (alle)" : e.Name)</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        Status
+                        <select @bind="status">
+                            @foreach (var x in Enum.GetValues<Mitgliedsstatus>())
+                            {
+                                <option value="@x">@Anzeige.Text(x)</option>
+                            }
+                        </select>
+                    </label>
+                    <label>ab Alter <input type="number" min="0" max="120" @bind="abAlter" /></label>
+                    <label>Euro im Jahr (leer = Stufe entfällt) <input type="number" min="0" max="10000" step="0.01" @bind="jahresbetrag" /></label>
+                    <button type="submit">Beitrag speichern</button>
+                </fieldset>
+            </form>
+            <div>
+                <form class="formular" @onsubmit="RegelnAsync" @onsubmit:preventDefault>
+                    <fieldset>
+                        <legend>Regeln</legend>
+                        <label>
+                            Einzug
+                            <select @bind="zeitraum">
+                                @foreach (var x in Enum.GetValues<Beitragszeitraum>())
+                                {
+                                    <option value="@x">@Anzeige.Text(x)</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="auswahl"><input type="checkbox" @bind="anteilig" /> bei Ein- und Austritt nur angefangene Monate</label>
+                        <label>Aufnahmegebühr in Euro <input type="number" min="0" max="10000" step="0.01" @bind="aufnahme" /></label>
+                        <label>Höchstens je Person für alle Abteilungen, Euro im Jahr (leer = unbegrenzt) <input type="number" min="0" max="10000" step="0.01" @bind="abteilungenHoechstens" /></label>
+                        <label>Höchstens je Familie, Euro im Jahr (leer = unbegrenzt) <input type="number" min="0" max="10000" step="0.01" @bind="familieHoechstens" /></label>
+                        <button type="submit">Regeln speichern</button>
+                    </fieldset>
+                </form>
+                <form class="formular" @onsubmit="ErmaessigungAsync" @onsubmit:preventDefault>
+                    <fieldset>
+                        <legend>Ermäßigung</legend>
+                        <label>
+                            Grund
+                            <select @bind="art">
+                                @foreach (var x in Enum.GetValues<Ermaessigungsart>().Where(x => x != Ermaessigungsart.Haertefall))
+                                {
+                                    <option value="@x">@Anzeige.Text(x)</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Prozent (0 = keine) <input type="number" min="0" max="100" @bind="prozent" /></label>
+                        <button type="submit">Ermäßigung speichern</button>
+                    </fieldset>
+                </form>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private Ordnungsansicht? ansicht;
+    private Freigabe? fuehren;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private DateOnly stichtag, ab;
+    private Guid einheit;
+    private Mitgliedsstatus status;
+    private Ermaessigungsart art;
+    private Beitragszeitraum zeitraum;
+    private bool anteilig = true;
+    private int abAlter, prozent;
+    private decimal? jahresbetrag, abteilungenHoechstens, familieHoechstens;
+    private decimal aufnahme;
+
+    protected override async Task OnInitializedAsync()
+    {
+        stichtag = ab = Dienst.Heute;
+        fuehren = await Dienst.DarfFuehrenAsync();
+        await LadenAsync();
+        einheit = ansicht?.Einheiten.FirstOrDefault()?.EinheitId ?? Guid.Empty;
+        if (ansicht?.Ordnung is { } o)
+        {
+            (zeitraum, anteilig, aufnahme) = (o.Zeitraum, o.Anteilig, o.AufnahmegebuehrCent / 100m);
+            ab = Abrechnungszeitraum.Um(ab, zeitraum).Bis.AddDays(1);   // ab dem nächsten Einzug, im laufenden wirkt es nicht mehr
+            (abteilungenHoechstens, familieHoechstens) = (o.AbteilungenHoechstensCent / 100m, o.FamilieHoechstensCent / 100m);
+        }
+    }
+
+    private static long? Cent(decimal? euro) => euro is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) : null;
+
+    private Task SatzAsync() => AusfuehrenAsync(() => Dienst.SatzSetzenAsync(einheit, status, abAlter, Cent(jahresbetrag), ab));
+
+    private Task ErmaessigungAsync() => AusfuehrenAsync(() => Dienst.ErmaessigungssatzSetzenAsync(art, prozent, ab));
+
+    private Task RegelnAsync() => AusfuehrenAsync(() =>
+        Dienst.OrdnungAendernAsync(new(zeitraum, anteilig, Cent(aufnahme) ?? 0, Cent(abteilungenHoechstens), Cent(familieHoechstens)), ab));
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            ansicht = await Dienst.OrdnungAsync(stichtag);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await aktion();
+            stichtag = ab;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await LadenAsync();
+    }
+}

@@ -1,0 +1,53 @@
+@page "/finanzen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject BeitragsDienst Dienst
+
+@* Übersicht der Beitragsläufe (UC-301). *@
+<PageTitle>Finanzen – VereinPerfekt</PageTitle>
+<h1>Finanzen</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (laeufe is not null)
+{
+    <p class="knopfreihe">
+        <a class="knopf" href="finanzen/beitragslauf">Beitragslauf vorbereiten</a>
+        <a href="finanzen/beitragsordnung">Beitragsordnung</a>
+    </p>
+    <h2>Beitragsläufe</h2>
+    @if (laeufe.Count == 0)
+    {
+        <p>Noch kein Beitragslauf.</p>
+    }
+    <ul class="fundliste">
+        @foreach (var l in laeufe)
+        {
+            <li>
+                <p class="fund-kopf"><a href="finanzen/beitragslauf/@l.Id"><strong>@l.Zeitraum</strong></a> <span class="status @(l.Stand == Laufstand.Vorgelegt ? "offen" : "ok")">@Anzeige.Text(l.Stand)</span></p>
+                @if (l.Stand == Laufstand.Freigegeben)
+                {
+                    <p>@l.Forderungen Forderungen, zusammen @Geld.Text(l.SummeCent), fällig am @l.Faellig.ToString("dd.MM.yyyy")</p>
+                }
+                <p class="fussnote">vorgelegt von @(l.VorgelegtVon ?? "System")@(l.FreigegebenVon is { } f ? $", freigegeben von {f}" : "")</p>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private IReadOnlyList<Laufzeile>? laeufe;
+    private FachlicherFehler? fehler;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            laeufe = await Dienst.LaeufeAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

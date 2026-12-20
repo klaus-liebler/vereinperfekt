@@ -8,7 +8,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
-| UC-301 | Kassenwart startet Beitragslauf als Trockenlauf, prüft Abweichungen und gibt im Vier-Augen-Prinzip frei | Kassenwart | SEPA-Datei erzeugen und Vorabinformation versenden | 1 |
+| UC-301 | ⏳ Kassenwart startet Beitragslauf als Trockenlauf, prüft Abweichungen und gibt im Vier-Augen-Prinzip frei | Kassenwart | SEPA-Datei erzeugen und Vorabinformation versenden | 1 |
 | UC-302 | Kontoauszug (CAMT) einlesen; Zahlungen werden Forderungen vorgeschlagen, Mensch bestätigt | Kassenwart | Rücklastschriften bearbeiten | 1 |
 | UC-303 | Rücklastschrift: Gebühr belasten, Mitglied informieren, Mahnstufe | System | Zahlungserinnerung prüfen | 1 |
 | UC-304 | Beleg fotografieren (Handy) und Auslage einreichen, Abteilungsleitung gibt frei | Mitglied | Erstattung anweisen | 1 |
@@ -17,7 +17,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-307 | Vergütung der Trainer – ausgebaut in [Modul 19](19-verguetung-und-abrechnung-fuer-trainer.md) | Kassenwart | Auszahlung anweisen | 2 |
 | UC-308 | Kassenbuch für Barkassen (Vereinskasse, Abteilungskassen, Turnier-/Abendkasse): Ein- und Auszahlungen mit Beleg erfassen, Kassenbestand laufend, Kassensturz mit Zählprotokoll | Kassenwart / Kassenführende | Differenz klären, Tagesabschluss buchen | 1 |
 | UC-309 | Auslagenerstattung: Mitglied reicht Auslage mit Belegfoto, Zweck und Kostenstelle ein; Freigabe durch Budgetverantwortliche, Auszahlung per Überweisung oder aus der Barkasse | Mitglied | Status „erstattet“ an Einreichende melden | 1 |
-| UC-310 | Beitrag berechnet sich aus Alter, Status (z. B. berufstätig, Schüler/in, Studium, Ausbildung, Freiwilligendienst, ohne Einkommen, Rente) und genutzten Sparten; Interessent sieht den Beitrag schon im Online-Antrag | System | Nachweis für Ermäßigung anfordern | 1 |
+| UC-310 | ⏳ Beitrag berechnet sich aus Alter, Status (z. B. berufstätig, Schüler/in, Studium, Ausbildung, Freiwilligendienst, ohne Einkommen, Rente) und genutzten Sparten; Interessent sieht den Beitrag schon im Online-Antrag | System | Nachweis für Ermäßigung anfordern | 1 |
 | UC-311 | Nutzungsabhängiger Zusatzbeitrag je besuchter Probe/Training („Dirigentenabgabe“, Hallengeld): Betrag ergibt sich aus der erfassten Anwesenheit (FA-703) und wird mit dem nächsten Beitragslauf eingezogen | System / Kassenwart | Abrechnung je Mitglied vor dem Einzug ankündigen | 1 |
 ## Funktionale Anforderungen
 
@@ -50,3 +50,21 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   freigeschaltet; nur Euro, nicht wiederkehrend, Erstattung bis 730 Tage, Rückbuchung bis 120 Tage. Bei Stripe ist Wero für Deutschland eine Vorschau,
   ebenfalls nicht wiederkehrend, und die Bedingungen schließen Crowdfunding auf Spendenbasis aus. Für Spenden und Fundraising (Module 21 und 24)
   bietet das System Wero über Stripe deshalb nicht an; das gehört in die Auskunft des Adapters nach FA-312.
+
+## Regeln zum Beitragslauf (umgesetzt 20.12.2026)
+
+- **Beitragsordnung** (`/finanzen/beitragsordnung`): Jahresbeträge je Einheit, Mitgliedsstatus und Altersstufe. Beim Verein ist der Satz der
+  Grundbeitrag, bei einer Abteilung oder Gruppe der Zusatzbeitrag. Dazu Einzug jährlich, halbjährlich oder vierteljährlich, Aufnahmegebühr,
+  Höchstbetrag für alle Abteilungen einer Person und Höchstbetrag je Familie (gleicher Haushalt, ab zwei Mitgliedern).
+- **Stichtag** ist der erste Tag des Zeitraums, bei späterem Eintritt der Eintrittstag. Geburtstag, Statusende und Wechsel der Abteilung wirken
+  deshalb zum nächsten Zeitraum. Bei Ein- und Austritt zählen angefangene Monate, umstellbar auf den ganzen Zeitraum.
+- **Reihenfolge:** Grundbeitrag, Abteilungen, deren Höchstbetrag, Aufnahmegebühr, Ermäßigung auf alles davon, zuletzt der Familienhöchstbetrag ohne
+  Aufnahmegebühr. Der Familienabzug wird im Verhältnis verteilt, auf den Cent genau.
+- **Ermäßigung** hat ein Ablaufdatum (nur Rente darf ohne). Danach gilt der normale Beitrag, und der Trockenlauf weist darauf hin. Der Prozentsatz
+  steht in der Beitragsordnung, beim Härtefall an der Person. Den Grund sieht nur die Kasse (Q-26); Lauf und Forderung nennen nur „Ermäßigung“.
+- **Wer zahlt:** Erwachsene selbst, für Minderjährige eine Person mit der Befugnis „Zahlung“, zuerst aus demselben Haushalt. Die Kasse kann eine andere
+  Person eintragen. Je zahlende Person entsteht eine Forderung für die ganze Familie.
+- **Trockenlauf** rechnet, ohne zu speichern, und nennt jedes Mitglied, für das nichts gefordert werden kann (Geburtsdatum, Satz oder Zahler fehlt).
+- **Vier Augen:** Die Kasse legt vor, eine andere Person aus Vorstand, Geschäftsführung oder Kasse gibt frei. Hat sich seit dem Ansehen etwas
+  geändert, lehnt das System ab und zeigt die neue Berechnung.
+- **Nachlauf:** Wer im Zeitraum schon eine gültige Forderung hat, wird übersprungen. Korrigiert wird mit Storno und Nachlauf, nie durch Löschen.
