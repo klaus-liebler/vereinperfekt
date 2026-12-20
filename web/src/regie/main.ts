@@ -2,7 +2,7 @@ import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { type Kanal, Klangwerk, MUSTER, type Muster, STUECKE } from "./klang.ts";
 import "./regie.css";
 
-interface KlangInfo { id: string; name: string; art: "Musik" | "Jingle" | "Spot"; urheber: string; recht: string; lizenz?: string }
+interface KlangInfo { id: string; name: string; art: "Musik" | "Jingle" | "Spot"; urheber: string; lizenz: string }
 interface Jingle { ereignis: string; mannschaft?: string; klang?: string; muster?: Muster }
 interface Ereignis { id: string; art: string; feld: number; heim: string; gast: string; stand: string; mannschaft?: string; mannschaftId?: string }
 interface Stand {
@@ -12,7 +12,7 @@ interface Stand {
 interface Feld { taste: string; name: string; klang?: KlangInfo; muster?: Muster }
 
 const ADRESSE = location.pathname.replace(/\/+$/, "");
-const EINGEBAUT: KlangInfo[] = STUECKE.map((id) => ({ id, name: id, art: "Musik", urheber: "VereinPerfekt, im Pult erzeugt", recht: "ohne Lizenzfrage" }));
+const EINGEBAUT: KlangInfo[] = STUECKE.map((id) => ({ id, name: id, art: "Musik", urheber: "VereinPerfekt, im Pult erzeugt", lizenz: "ohne Lizenzfrage" }));
 const TASTEN = "1234567890qwertzuiop";
 const EREIGNISTEXT: Record<string, string> = { Tor: "Tor", Anpfiff: "Anpfiff", Spielende: "Schlusspfiff", Turniersieg: "Turniersieg" };
 
@@ -247,7 +247,7 @@ class Medienpult extends LitElement {
 					<h2 id="t-musik">Musik</h2>
 					<div class=${`laeuft${this.werk.abgesenkt && musik ? " geduckt" : ""}`}>
 						<p class="titel">${this.stueck && musik ? this.stueck.name : "Keine Musik"}</p>
-						<p class="leise">${this.stueck && musik ? html`${this.stueck.urheber} · ${this.stueck.lizenz ?? this.stueck.recht}` : "Stück unten antippen"}</p>
+						<p class="leise">${this.stueck && musik ? html`${this.stueck.urheber} · ${this.stueck.lizenz}` : "Stück unten antippen"}</p>
 						<p class="leise" aria-hidden="true">${musik ? `${musik.dauer === Infinity ? "Schleife" : `noch ${zeit(this.werk.rest(musik))}`}${this.werk.abgesenkt ? " · abgesenkt" : ""}` : " "}</p>
 					</div>
 					<div class="knoepfe">

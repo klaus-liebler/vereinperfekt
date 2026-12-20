@@ -52,6 +52,16 @@ public static class Spielereignisse
 
 public static class Regieregeln
 {
+    /// <summary>Bei freien Lizenzen und Pixabay muss der Weg zum Original erhalten bleiben (Namensnennung, Nachweis).</summary>
+    public static bool BrauchtLink(Musiklizenz lizenz) => lizenz is Musiklizenz.Cc0 or Musiklizenz.CcBy or Musiklizenz.CcBySa or Musiklizenz.Pixabay;
+
+    /// <summary>Was an der Quelle fehlt; null = in Ordnung.</summary>
+    public static string? Quellenmangel(Musiklizenz lizenz, string? quelle) =>
+        lizenz == Musiklizenz.EigeneAufnahme ? null
+        : !BrauchtLink(lizenz) ? (quelle is null ? "Bitte die Quelle angeben, z. B. „CD der Band, 2019“." : null)
+        : Uri.TryCreate(quelle, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? null
+        : "Bitte den Link zur Seite angeben, von der das Stück stammt (https://…).";
+
     /// <summary>Ältere Ereignisse lösen weder Jingle noch Animation aus, z. B. nach einem Verbindungsabbruch.</summary>
     public static readonly TimeSpan Frisch = TimeSpan.FromSeconds(15);
 

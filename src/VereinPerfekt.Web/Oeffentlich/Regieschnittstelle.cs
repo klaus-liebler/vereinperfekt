@@ -120,7 +120,7 @@ public static class Regieschnittstelle
             s.Einstellung.AbsenkungDb, blende = s.Einstellung.BlendeMillisekunden, hoechst = s.Einstellung.HoechstlautstaerkeProzent, ausloesung = s.Einstellung.Ausloesung.ToString(),
             ruheVon = s.RuheVon?.ToUnixTimeMilliseconds(), ruheBis = s.RuheBis?.ToUnixTimeMilliseconds(),
         },
-        klaenge = s.Klaenge.Select(k => new { k.Id, name = k.Bezeichnung, art = k.Art.ToString(), k.Urheber, recht = Anzeige.Text(k.Recht), k.Lizenz }),
+        klaenge = s.Klaenge.Select(k => new { k.Id, name = k.Bezeichnung, art = k.Art.ToString(), k.Urheber, lizenz = Anzeige.Text(k.Lizenz) + (k.Quelle is null ? "" : $" · {k.Quelle}") }),
         jingles = s.Jingles.Select(j => new { ereignis = j.Ereignis.ToString(), mannschaft = j.MannschaftId, klang = j.KlangId, muster = j.Muster?.ToString() }),
         ereignisse = s.Ereignisse.Select(e => new
         {

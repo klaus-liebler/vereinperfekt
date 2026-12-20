@@ -15,17 +15,29 @@ public enum Klangart
     Spot,
 }
 
-/// <summary>Rechte an einer Datei (FA-2607). ⚑ Auch eine freie Lizenz klärt nicht, ob der Urheber Mitglied der GEMA ist.</summary>
-public enum Musikrecht
+/// <summary>Woher der Verein das Recht hat, eine Datei zu spielen (FA-2607).</summary>
+public enum Musiklizenz
 {
-    [Description("GEMA-pflichtig")]
-    GemaPflichtig,
-
-    [Description("GEMA-frei")]
-    GemaFrei,
-
     [Description("eigene Aufnahme")]
     EigeneAufnahme,
+
+    [Description("gekauft (CD, Download)")]
+    Gekauft,
+
+    [Description("CC0, frei ohne Bedingungen")]
+    Cc0,
+
+    [Description("CC BY, Namen nennen")]
+    CcBy,
+
+    [Description("CC BY-SA, Namen nennen, gleiche Bedingungen")]
+    CcBySa,
+
+    [Description("Pixabay Content License")]
+    Pixabay,
+
+    [Description("andere Lizenz")]
+    Andere,
 }
 
 public enum Klangformat
@@ -56,10 +68,13 @@ public class Klang : BeendbarerArbeitsdatensatz
     /// <summary>Wer das Stück gemacht hat; steht am Pult, solange es läuft.</summary>
     public string Urheber { get; set; } = string.Empty;
 
-    public Musikrecht Recht { get; set; }
+    public Musiklizenz Lizenz { get; set; }
 
-    /// <summary>Lizenz und Quelle, z. B. „CC BY 4.0, Adresse der Seite“; bei eigener Aufnahme leer.</summary>
-    public string? Lizenz { get; set; }
+    /// <summary>Adresse der Seite oder woher das Stück stammt; bei eigener Aufnahme freiwillig.</summary>
+    public string? Quelle { get; set; }
+
+    /// <summary>Gehört in die Meldung an die GEMA. ⚑ Auch eine freie Lizenz klärt nicht, ob der Urheber Mitglied der GEMA ist.</summary>
+    public bool GemaPflichtig { get; set; }
 
     public Klangformat Format { get; set; }
 

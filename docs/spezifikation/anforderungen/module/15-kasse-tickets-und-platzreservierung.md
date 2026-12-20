@@ -12,7 +12,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1502 | Besucher wählt auf der Vereinswebsite (eingebettete Komponente, Muster Webshop VhsPerfekt) Plätze im Plan und reserviert inline | Gast | Online-Zahlung (FA-312) oder Abholung an der Abendkasse | 2 |
 | UC-1503 | Online-Zahlung mit einer freigeschalteten Zahlart; Ticket mit QR-Code per Mail und in der Wallet ⚑ | Gast | – | 2 |
 | UC-1504 | Abendkasse am Tablet: Verkauf, Reservierungen einlösen, Bar/Karte, Tagesabschluss | Kasse | Kassenabschluss an Kassenwart | 2 |
-| UC-1505 | Einlass scannt QR-Tickets (offline-fähig) | Einlass | – | 2 |
+| UC-1505 | Einlass scannt QR-Tickets (offline-fähig; liest der Browser selbst keine QR-Codes, etwa am iPhone, übernimmt jsQR) | Einlass | – | 2 |
 | UC-1506 | Turniereintritt und Vereinsfest: einfache Kasse ohne Plätze | Kasse | – | 2 |
 | UC-1507 | Nicht abgeholte Reservierungen werden zur Frist freigegeben | System | Restplätze an Abendkasse | 2 |
 
@@ -40,5 +40,5 @@ Abendkasse mit Karte → Einbettung von einer anderen Website (Handy und breit).
 
 Vorgaben, je Verkauf oder später je Verein zu bestätigen: Online-Zahlung hält Plätze 60 Minuten, die Auswahl 15 Minuten, Überweisung 7 Tage.
 
-Offen: Wallet-Karten ⚑ (UC-1503); Gutscheine (FA-1506); gemeinsamer Warenkorb mit dem Shop (FA-1507); QR-Leser für iPhones (Paket); TSE und Belegausgabe ⚑ (FA-1504);
+Offen: Wallet-Karten ⚑ (UC-1503); Gutscheine (FA-1506); gemeinsamer Warenkorb mit dem Shop (FA-1507); TSE und Belegausgabe ⚑ (FA-1504);
 Mollie mit Testkonto. Weitere Punkte im [Fahrplan](../../fahrplan.md) unter „Vor dem ersten Release nachholen“.

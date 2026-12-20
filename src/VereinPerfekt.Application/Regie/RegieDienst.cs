@@ -12,9 +12,9 @@ namespace VereinPerfekt.Application.Regie;
 
 public sealed record Regieeinstellung(int AbsenkungDb, int BlendeMillisekunden, int HoechstlautstaerkeProzent, Jingleausloesung Ausloesung, TimeOnly? RuheVon, TimeOnly? RuheBis, Toranimation Toranimation);
 
-public sealed record Klangzeile(Guid Id, string Bezeichnung, Klangart Art, string Urheber, Musikrecht Recht, string? Lizenz);
+public sealed record Klangzeile(Guid Id, string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig);
 
-public sealed record Klangangaben(string Bezeichnung, Klangart Art, string Urheber, Musikrecht Recht, string? Lizenz);
+public sealed record Klangangaben(string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig);
 
 public sealed record Jinglezeile(Spielereignisart Ereignis, Guid? MannschaftId, Guid? KlangId, Klangmuster? Muster);
 
@@ -56,7 +56,7 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var ids = nutzung.Select(n => n.Key).ToList();
         var gespielt = (await Zeilen(db.Q<Klang>().Where(k => ids.Contains(k.Id))).ToListAsync(abbruch)).ToDictionary(k => k.Id);   // auch entfernte
         return new(a.Name, await EinstellungAsync(turnierId, abbruch), await KlaengeAsync(abbruch), await JinglesAsync(turnierId, abbruch), a.Mannschaften,
-            nutzung.Select(n => new Nutzungszeile(gespielt[n.Key], n.Zahl, n.Zuletzt)).OrderBy(n => n.Klang.Recht).ThenBy(n => n.Klang.Bezeichnung, StringComparer.CurrentCulture).ToList(),
+            nutzung.Select(n => new Nutzungszeile(gespielt[n.Key], n.Zahl, n.Zuletzt)).OrderByDescending(n => n.Klang.GemaPflichtig).ThenBy(n => n.Klang.Bezeichnung, StringComparer.CurrentCulture).ToList(),
             await db.Q<Zugangslink>().AsNoTracking().Include(z => z.AngelegtDurch).Where(z => z.TurnierId == turnierId && z.Art == Zugangslinkart.Regie && z.BeendetDurchId == null).ToListAsync(abbruch));
     }
 
@@ -112,21 +112,21 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         }
 
         var format = Regieregeln.Format(inhalt) ?? throw new FachlicherFehler("FORMAT_UNBEKANNT", "Bitte eine Datei als MP3, OGG, WAV oder M4A wählen.");
-        var lizenz = VersammlungsDienst.Leer(e.Lizenz);
-        if (e.Recht != Musikrecht.EigeneAufnahme && lizenz is null)
+        var quelle = VersammlungsDienst.Leer(e.Quelle);
+        if (Regieregeln.Quellenmangel(e.Lizenz, quelle) is { } mangel)
         {
-            throw new FachlicherFehler("LIZENZ_FEHLT", "Bitte Lizenz und Quelle angeben, z. B. „CC BY 4.0“ mit Adresse der Seite oder „CD, GEMA-pflichtig“.");
+            throw new FachlicherFehler("QUELLE_FEHLT", mangel);
         }
 
-        if (lizenz?.Length > 400)
+        if (quelle?.Length > 400)
         {
-            throw new FachlicherFehler("ZU_LANG", "Lizenz und Quelle dürfen höchstens 400 Zeichen haben.");
+            throw new FachlicherFehler("ZU_LANG", "Die Quelle darf höchstens 400 Zeichen haben.");
         }
 
         var k = new Klang
         {
             Bezeichnung = VersammlungsDienst.Kurz(e.Bezeichnung, "Bitte einen Titel angeben."), Urheber = VersammlungsDienst.Kurz(e.Urheber, "Bitte angeben, von wem das Stück ist."),
-            Art = e.Art, Recht = e.Recht, Lizenz = lizenz, Format = format, Inhalt = inhalt,
+            Art = e.Art, Lizenz = e.Lizenz, Quelle = quelle, GemaPflichtig = e.GemaPflichtig, Format = format, Inhalt = inhalt,
         };
         k.AngelegtVon(db.NeuerVorgang("Klang hochgeladen", ausfuehrung, zeit));
         db.Add(k);
@@ -321,7 +321,7 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         (await Zeilen(db.Q<Klang>().Where(k => k.BeendetDurchId == null)).ToListAsync(abbruch)).OrderBy(k => k.Art).ThenBy(k => k.Bezeichnung, StringComparer.CurrentCulture).ToList();
 
     /// <summary>Ohne den Inhalt: Dateien sind groß.</summary>
-    private static IQueryable<Klangzeile> Zeilen(IQueryable<Klang> klaenge) => klaenge.Select(k => new Klangzeile(k.Id, k.Bezeichnung, k.Art, k.Urheber, k.Recht, k.Lizenz));
+    private static IQueryable<Klangzeile> Zeilen(IQueryable<Klang> klaenge) => klaenge.Select(k => new Klangzeile(k.Id, k.Bezeichnung, k.Art, k.Urheber, k.Lizenz, k.Quelle, k.GemaPflichtig));
 
     private async Task<IReadOnlyList<Jinglezeile>> JinglesAsync(Guid turnierId, CancellationToken abbruch)
     {

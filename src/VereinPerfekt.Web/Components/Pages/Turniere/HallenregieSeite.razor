@@ -100,7 +100,7 @@
             <ul class="liste">
                 @foreach (var k in a.Klaenge)
                 {
-                    <li><strong>@k.Bezeichnung</strong> (@Anzeige.Text(k.Art)) von @k.Urheber · @Anzeige.Text(k.Recht)@(k.Lizenz is null ? "" : $" · {k.Lizenz}")
+                    <li><strong>@k.Bezeichnung</strong> (@Anzeige.Text(k.Art)) von @k.Urheber · @Anzeige.Text(k.Lizenz)@(k.Quelle is null ? "" : $" · {k.Quelle}")@(k.GemaPflichtig ? " · GEMA" : "")
                         <button type="button" class="leise" aria-label="@($"{k.Bezeichnung} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.EntfernenAsync(Id, k.Id))">entfernen</button></li>
                 }
             </ul>
@@ -115,14 +115,26 @@
                         <option value="@x">@Anzeige.Text(x)</option>
                     }
                 </select></label>
-            <label>Rechte
-                <select @bind="recht">
-                    @foreach (var x in Enum.GetValues<Musikrecht>())
+            <label>Lizenz
+                <select @bind="lizenz">
+                    @foreach (var x in Enum.GetValues<Musiklizenz>())
                     {
                         <option value="@x">@Anzeige.Text(x)</option>
                     }
                 </select></label>
-            <label>Lizenz und Quelle @(recht == Musikrecht.EigeneAufnahme ? "(freiwillig)" : "")<input maxlength="400" required="@(recht != Musikrecht.EigeneAufnahme)" @bind="lizenz" /></label>
+            @if (Regieregeln.BrauchtLink(lizenz))
+            {
+                <label>Link zur Quelle <input type="url" maxlength="400" required @bind="quelle" placeholder="https://…" /></label>
+            }
+            else
+            {
+                <label>Quelle @(lizenz == Musiklizenz.EigeneAufnahme ? "(freiwillig)" : "")<input maxlength="400" required="@(lizenz != Musiklizenz.EigeneAufnahme)" @bind="quelle" /></label>
+            }
+            @if (lizenz == Musiklizenz.Pixabay)
+            {
+                <p class="fussnote">Musik von Pixabay darf im Verein laufen, aber nicht als Datei weitergegeben werden. In einem Live-Stream kann die Plattform sie als geschützt erkennen (Content ID) und den Ton sperren.</p>
+            }
+            <label class="auswahl"><input type="checkbox" @bind="gema" /> Bei der GEMA melden (im Zweifel ja)</label>
             <label>Datei (MP3, OGG, WAV oder M4A, höchstens @(Klang.HoechstensBytes / 1024 / 1024) MB) <InputFile @key="dateiwahl" OnChange="e => datei = e.File" accept="audio/*,.mp3,.ogg,.wav,.m4a" /></label>
             <button type="submit" class="knopf">Hochladen</button>
         </form>
@@ -137,11 +149,11 @@
         else
         {
             <div class="tabelle"><table>
-                <thead><tr><th scope="col">Titel</th><th scope="col">Von</th><th scope="col">Rechte</th><th scope="col">Einsätze</th><th scope="col">Zuletzt</th></tr></thead>
+                <thead><tr><th scope="col">Titel</th><th scope="col">Von</th><th scope="col">Lizenz</th><th scope="col">GEMA</th><th scope="col">Einsätze</th><th scope="col">Zuletzt</th></tr></thead>
                 <tbody>
                     @foreach (var n in a.Nutzung)
                     {
-                        <tr><td>@n.Klang.Bezeichnung</td><td>@n.Klang.Urheber</td><td>@Anzeige.Text(n.Klang.Recht)</td><td>@n.Einsaetze</td><td>@Vereinszeit.Lokal(n.Zuletzt).ToString("dd.MM.yyyy HH:mm")</td></tr>
+                        <tr><td>@n.Klang.Bezeichnung</td><td>@n.Klang.Urheber</td><td>@Anzeige.Text(n.Klang.Lizenz)</td><td>@(n.Klang.GemaPflichtig ? "ja" : "nein")</td><td>@n.Einsaetze</td><td>@Vereinszeit.Lokal(n.Zuletzt).ToString("dd.MM.yyyy HH:mm")</td></tr>
                     }
                 </tbody>
             </table></div>
@@ -155,10 +167,11 @@
     private Regieansicht? ansicht;
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
-    private string? link, lizenz;
+    private string? link, quelle;
     private string titel = "", urheber = "";
     private Klangart art;
-    private Musikrecht recht;
+    private Musiklizenz lizenz;
+    private bool gema = true;
     private IBrowserFile? datei;
     private int dateiwahl, hoechst, absenkung, blende;
     private Jingleausloesung ausloesung;
@@ -191,10 +204,10 @@
         }
 
         using var inhalt = new MemoryStream();
-        await using var quelle = datei.OpenReadStream(Klang.HoechstensBytes);
-        await quelle.CopyToAsync(inhalt);
-        var ergebnis = await Dienst.HochladenAsync(Id, new(titel, art, urheber, recht, lizenz), inhalt.ToArray());
-        (titel, urheber, lizenz, datei) = ("", "", null, null);
+        await using var strom = datei.OpenReadStream(Klang.HoechstensBytes);
+        await strom.CopyToAsync(inhalt);
+        var ergebnis = await Dienst.HochladenAsync(Id, new(titel, art, urheber, lizenz, quelle, gema), inhalt.ToArray());
+        (titel, urheber, quelle, datei) = ("", "", null, null);
         dateiwahl++;   // leert die Dateiauswahl
         return ergebnis;
     }

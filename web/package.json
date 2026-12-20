@@ -7,10 +7,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && vite build --mode regie && vite build --mode monitor",
+    "build": "tsc --noEmit && vite build && vite build --mode regie && vite build --mode monitor && vite build --mode qr",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "jsqr": "^1.4.0",
     "lit": "^3.3.2",
     "three": "^0.170.0"
   },

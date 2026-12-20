@@ -77,7 +77,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - Vereinsshop: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist rechtlich prüfen ⚑; Umsatzsteuer ⚑; Bezahlen mit einem Mollie-Testkonto; Ausgabe mit echten Handys.
 - Vorlagen und Duplizieren: Vergleich mit dem Vorjahr (FA-1406: Helfer, Umsatz, Teilnehmende); Spielzeit mit vielen Vorstellungen; mitgelieferte Listen mit den
   Zielvereinen durchgehen; Vorlage direkt bearbeiten statt über eine Checkliste, falls das im Alltag fehlt.
-- Kasse und Tickets: Einlass mit echten Handys (QR-Leser gibt es nur in Chrome auf Android; für iPhones fehlt ein Paket), Flugmodus, zwei Eingänge zugleich; Mollie mit
+- Kasse und Tickets: Einlass mit echten Handys (iPhone liest über jsQR, bisher nur mit nachgestelltem Kamerabild geprüft), Flugmodus, zwei Eingänge zugleich; Mollie mit
   Testkonto; TSE und Belegpflicht ⚑; Auszahlungen von Mollie und Kartengerät als Geldtransit buchen (sonst zählt Eintritt doppelt, wenn der Kontoauszug ihn als Einnahme
   bucht); Rückbuchungen aus dem Mollie-Konto kommen nicht von selbst an; irrtümlichen Einlass zurücknehmen.
 - Laufevents: Anmeldestart mit vielen gleichzeitigen Anmeldungen messen; Altersklassen, Rundung der Zeiten, Haftungstext und steuerlichen Bereich der

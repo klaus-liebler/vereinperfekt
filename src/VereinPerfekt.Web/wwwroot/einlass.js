@@ -48,7 +48,8 @@
     // ---------- Karte prüfen ----------
     async function pruefen(eingabe) {
         const karte = eingabe.toUpperCase().replace(/[^A-Z0-9]/g, '');
-        if (!karte || prueft || (karte === zuletzt.karte && Date.now() - zuletzt.zeit < 4000)) { return; }   // die Kamera sieht dieselbe Karte mehrmals
+        if (!karte || prueft) { return; }
+        if (karte === zuletzt.karte && Date.now() - zuletzt.zeit < 4000) { zuletzt.zeit = Date.now(); return; }   // dieselbe Karte liegt noch vor der Kamera
         prueft = true;
         const meldung = { id: kennung(), karte: karte, erfasst: Date.now() };
         try {
@@ -109,18 +110,36 @@
     }
 
     // ---------- Kamera ----------
+    // Der Leser des Browsers ist schneller; Safari auf dem iPhone hat keinen, dort liest jsQR.
+    async function qrLeser() {
+        try {
+            if (window.BarcodeDetector && (await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
+                const leser = new window.BarcodeDetector({ formats: ['qr_code'] });
+                return async function (b) { const codes = await leser.detect(b); return codes.length ? codes[0].rawValue : null; };
+            }
+        } catch { /* dann jsQR */ }
+        return (await import('/qr/leser.js')).lesen;
+    }
+
     async function kamera() {
         if (strom) { strom.getTracks().forEach(function (t) { t.stop(); }); strom = null; zeigen(); return; }
         try {
             strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         } catch { antwort = { ok: false, text: 'Die Kamera ist nicht freigegeben. Bitte im Browser erlauben oder den Code eintippen.' }; zeigen(); return; }
-        const leser = new window.BarcodeDetector({ formats: ['qr_code'] });
+        let lesen;
+        try { lesen = await qrLeser(); } catch {
+            strom.getTracks().forEach(function (t) { t.stop(); });
+            strom = null;
+            antwort = { ok: false, text: 'Der QR-Leser ließ sich nicht laden. Bitte einmal mit Netz öffnen oder den Code eintippen.' };
+            zeigen();
+            return;
+        }
         zeigen();
         bild.srcObject = strom;
         await bild.play();
         const takt = async function () {
             if (!strom) { return; }
-            try { const codes = await leser.detect(bild); if (codes.length) { await pruefen(codes[0].rawValue); } } catch { /* Bild noch nicht bereit */ }
+            try { const code = await lesen(bild); if (code) { await pruefen(code); } } catch { /* Bild noch nicht bereit */ }
             setTimeout(takt, 200);
         };
         takt();
@@ -140,12 +159,12 @@
     const titel = neu('h1', 'Einlass', seite), stand = neu('p', '', seite, { class: 'stichtag' }), hinweise = neu('div', '', seite);
     const ergebnis = neu('div', '', seite, { role: 'status', 'aria-live': 'assertive' });
     const bild = neu('video', '', seite, { class: 'einlass-bild', playsinline: '', muted: '', hidden: '' });
-    const kameraknopf = window.BarcodeDetector && navigator.mediaDevices ? neu('button', 'Kamera einschalten', seite, { type: 'button', class: 'knopf gross' }) : null;
+    const kameraknopf = navigator.mediaDevices ? neu('button', 'Kamera einschalten', seite, { type: 'button', class: 'knopf gross' }) : null;
     if (kameraknopf) { kameraknopf.addEventListener('click', kamera); }
     const formular = neu('form', '', seite, { class: 'formular' });
     const feld = neu('input', '', neu('label', 'Code der Karte eintippen', formular), { autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', maxlength: '20', required: '', placeholder: 'XXXX-XXXX-XXXX' });
     neu('button', 'Prüfen', formular, { type: 'submit' });
-    if (!kameraknopf) { neu('p', 'Dieser Browser kann hier keine QR-Codes lesen. Auf Android geht es mit Chrome.', formular, { class: 'fussnote' }); }
+    if (!kameraknopf) { neu('p', 'Dieser Browser gibt die Kamera nicht frei. Bitte über https:// öffnen oder den Code eintippen.', formular, { class: 'fussnote' }); }
     formular.addEventListener('submit', function (e) { e.preventDefault(); zuletzt.karte = ''; pruefen(feld.value).then(function () { feld.value = ''; feld.focus(); }); });
 
     function zeigen() {

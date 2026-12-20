@@ -45,4 +45,4 @@ Dann <http://localhost:5310> öffnen. `Alt` halten und eine Nummer tippen öffne
 
 ## Lizenz
 
-EUPL-1.2 (wie VhsPerfekt und SchulPerfekt), siehe [LICENSE](LICENSE).
+EUPL-1.2 (wie VhsPerfekt und SchulPerfekt), siehe [LICENSE](LICENSE). Fremde Bestandteile: [docs/drittlizenzen.md](docs/drittlizenzen.md).

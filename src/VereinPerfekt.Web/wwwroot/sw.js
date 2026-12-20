@@ -1,7 +1,7 @@
 // Service Worker von VereinPerfekt (FA-401): Seiten kommen immer frisch vom Server (Rechte, aktuelle Daten) und landen nie im Cache,
 // weil sich mehrere Personen ein Gerät teilen können. Ohne Netz erscheint die Offline-Seite. Alles andere lädt der Browser selbst.
-const HUELLE = 'vp-huelle-v4';   // neue Nummer löscht alte Stände
-const DATEIEN = ['offline.html', 'offline.css', 'favicon.svg', 'hinweise-offline.html', 'hinweise-offline.js', 'feld-offline.html', 'feld.js', 'einlass-offline.html', 'einlass.js', 'app.css'];
+const HUELLE = 'vp-huelle-v5';   // neue Nummer löscht alte Stände
+const DATEIEN = ['offline.html', 'offline.css', 'favicon.svg', 'hinweise-offline.html', 'hinweise-offline.js', 'feld-offline.html', 'feld.js', 'einlass-offline.html', 'einlass.js', 'qr/leser.js', 'app.css'];
 const OFFLINE = new URL('offline.html', self.registration.scope).href;
 const FELD = new URL('feld/', self.registration.scope).href, FELDSEITE = new URL('feld-offline.html', self.registration.scope).href;   // Eingabe am Feld (FA-804)
 const EINLASS = new URL('einlass/', self.registration.scope).href, EINLASSSEITE = new URL('einlass-offline.html', self.registration.scope).href;   // Einlass (UC-1505)

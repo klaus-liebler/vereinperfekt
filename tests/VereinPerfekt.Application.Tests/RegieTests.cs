@@ -130,10 +130,11 @@ public class RegieTests(Testdatenbank t)
         await using var db = t.Neu();
         var x = await AufbauenAsync(db, "Regie Jingle");
         var pult = await PultcodeAsync(x);
-        var angaben = new Klangangaben("Torhymne Regietest", Klangart.Jingle, "Jugendabteilung", Musikrecht.EigeneAufnahme, null);
+        var angaben = new Klangangaben("Torhymne Regietest", Klangart.Jingle, "Jugendabteilung", Musiklizenz.EigeneAufnahme, null, false);
 
         (await Should.ThrowAsync<FachlicherFehler>(() => x.Regie.HochladenAsync(x.Turnier, angaben, "<html>kein Ton</html>"u8.ToArray(), A))).Grundcode.ShouldBe("FORMAT_UNBEKANNT");
-        (await Should.ThrowAsync<FachlicherFehler>(() => x.Regie.HochladenAsync(x.Turnier, angaben with { Recht = Musikrecht.GemaFrei }, Mp3, A))).Grundcode.ShouldBe("LIZENZ_FEHLT");
+        (await Should.ThrowAsync<FachlicherFehler>(() => x.Regie.HochladenAsync(x.Turnier, angaben with { Lizenz = Musiklizenz.Gekauft }, Mp3, A))).Grundcode.ShouldBe("QUELLE_FEHLT");
+        (await Should.ThrowAsync<FachlicherFehler>(() => x.Regie.HochladenAsync(x.Turnier, angaben with { Lizenz = Musiklizenz.Pixabay, Quelle = "Pixabay" }, Mp3, A))).Grundcode.ShouldBe("QUELLE_FEHLT");
         await x.Regie.HochladenAsync(x.Turnier, angaben, Mp3, A);
         var ansicht = await x.Regie.AnsichtAsync(x.Turnier, A);
         var klang = ansicht.Klaenge.Single(k => k.Bezeichnung == angaben.Bezeichnung);
