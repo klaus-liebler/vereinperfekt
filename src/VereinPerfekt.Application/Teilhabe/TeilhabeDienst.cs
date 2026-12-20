@@ -18,6 +18,12 @@ public interface IFeldschutz
 
     /// <exception cref="FachlicherFehler">Der Schlüssel fehlt oder der Wert ist verändert.</exception>
     string Entschluesseln(string geheimtext, string bindung);
+
+    /// <inheritdoc cref="Verschluesseln(string, string)"/>
+    byte[] Verschluesseln(byte[] klartext, string bindung);
+
+    /// <inheritdoc cref="Entschluesseln(string, string)"/>
+    byte[] Entschluesseln(byte[] geheim, string bindung);
 }
 
 /// <summary>Angabe im Klartext; ein leerer Text heißt: keine Angabe.</summary>
@@ -25,14 +31,32 @@ public sealed record Profilangabe(Teilhabeart Art, string Text, Teilhabesicht Si
 
 public sealed record Profilfreigabe(Guid EinheitId, string Gruppe, bool Freigegeben);
 
-public sealed record Profilzugriff(string Wer, DateTimeOffset Wann, bool Notfall);
+public sealed record Profilzugriff(string Wer, DateTimeOffset Wann, Zugriffsart Art);
+
+public sealed record Planzeile(Guid Id, string Bezeichnung, Planformat Format);
 
 /// <summary>Das ganze Profil für die Person selbst und ihre Vertretenden.</summary>
 public sealed record Profilansicht(Guid PersonId, string Name, IReadOnlyList<Profilangabe> Angaben, IReadOnlyList<Profilfreigabe> Freigaben,
-    IReadOnlyList<Profilzugriff> Zugriffe);
+    IReadOnlyList<Profilzugriff> Zugriffe, IReadOnlyList<Planzeile> Plaene);
 
 /// <summary>Was Übungsleitung oder Inklusionsbeauftragte zu einer Person sehen.</summary>
 public sealed record Hinweise(Guid PersonId, string Name, IReadOnlyList<Profilangabe> Angaben, bool HatNotfallhinweise);
+
+/// <param name="Name">Name.</param>
+/// <param name="Bezug">Sorgeart oder Funktion.</param>
+/// <param name="Nummern">Telefonnummern, für Notfälle hinterlegte zuerst.</param>
+/// <param name="Sperren">Gerichtliche oder behördliche Sperren gegen diese Person.</param>
+public sealed record Notfallkontakt(string Name, string Bezug, IReadOnlyList<string> Nummern, IReadOnlyList<Sperrart> Sperren);
+
+/// <summary>Was im Notfall zu einer Person zu sehen ist: immer alle Kontakte, Angaben und Pläne nur mit Freigabe.</summary>
+public sealed record Notfallauskunft(Hinweise Hinweise, IReadOnlyList<Notfallkontakt> Kontakte, IReadOnlyList<Planzeile> Plaene);
+
+public sealed record Plandatei(string Bezeichnung, Planformat Format, byte[] Inhalt);
+
+public sealed record Offlineperson(Notfallauskunft Auskunft, IReadOnlyList<Plandatei> Plaene);
+
+/// <summary>Hinweise einer Gruppe für das Handy der Übungsleitung, zu löschen nach <paramref name="Bis"/>.</summary>
+public sealed record Offlinepaket(Guid FuerPersonId, string Gruppe, DateTimeOffset Bis, IReadOnlyList<Offlineperson> Personen);
 
 public sealed record Wahl(Guid Id, string Name);
 
@@ -69,12 +93,13 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var freigegeben = await db.Q<Teilhabefreigabe>().Where(f => f.PersonId == personId && f.BeendetDurchId == null).Select(f => f.EinheitId).ToListAsync(abbruch);
         var gruppen = await GruppenVonAsync(personId, abbruch);
         var zugriffe = await db.Q<Teilhabezugriff>().AsNoTracking().Where(z => z.PersonId == personId)
-            .OrderByDescending(z => z.Vorgang.Zeitpunkt).Take(100).Select(z => new { z.Vorgang.HandelndePersonId, z.Vorgang.Zeitpunkt, z.Notfall }).ToListAsync(abbruch);
+            .OrderByDescending(z => z.Vorgang.Zeitpunkt).Take(100).Select(z => new { z.Vorgang.HandelndePersonId, z.Vorgang.Zeitpunkt, z.Art }).ToListAsync(abbruch);
         var namen = await NamenAsync(zugriffe.Select(z => z.HandelndePersonId).OfType<Guid>().Append(personId), abbruch);
         return new(personId, namen.GetValueOrDefault(personId, "?"),
             Enum.GetValues<Teilhabeart>().Select(art => angaben.TryGetValue(art, out var a) ? Klartext(a) : new Profilangabe(art, "", Teilhaberegeln.Vorschlag(art))).ToList(),
             gruppen.Select(g => new Profilfreigabe(g.Id, g.Name, freigegeben.Contains(g.Id))).ToList(),
-            zugriffe.Select(z => new Profilzugriff(z.HandelndePersonId is { } p ? namen.GetValueOrDefault(p, "?") : "?", z.Zeitpunkt, z.Notfall)).ToList());
+            zugriffe.Select(z => new Profilzugriff(z.HandelndePersonId is { } p ? namen.GetValueOrDefault(p, "?") : "?", z.Zeitpunkt, z.Art)).ToList(),
+            (await PlaeneAsync([personId], abbruch))[personId].ToList());
     }
 
     /// <summary>
@@ -144,20 +169,102 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             : "Gespeichert. Das Profil ist für keine Gruppe freigegeben; die Übungsleitung sieht es nicht.");
     }
 
-    /// <summary>Löscht alle Angaben in allen Fassungen und alle Freigaben endgültig. Das Zugriffsprotokoll bleibt der Familie erhalten.</summary>
+    /// <summary>Löscht alle Angaben in allen Fassungen, Notfallpläne und Freigaben endgültig. Das Zugriffsprotokoll bleibt der Familie bis zum Fristende.</summary>
     public async Task<NaechsteSchritte> LoeschenAsync(Guid personId, CancellationToken abbruch = default)
     {
         await PflegenSicherstellenAsync(personId, abbruch);
         db.RemoveRange(await db.Q<Teilhabeangabe>().Where(a => a.PersonId == personId).ToListAsync(abbruch));
+        db.RemoveRange(await db.Q<Notfallplan>().Where(p => p.PersonId == personId).ToListAsync(abbruch));
         db.RemoveRange(await db.Q<Teilhabefreigabe>().Where(f => f.PersonId == personId).ToListAsync(abbruch));
         db.NeuerVorgang("Teilhabeprofil gelöscht", ausfuehrung, zeit);
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit("Das Teilhabeprofil ist gelöscht.");
     }
 
+    /// <summary>Notfallplan hochladen (FA-602): PDF, JPEG oder PNG, erkannt am Inhalt.</summary>
+    public async Task<NaechsteSchritte> PlanHinzufuegenAsync(Guid personId, string? bezeichnung, byte[] inhalt, bool einwilligung, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(inhalt);
+        await PflegenSicherstellenAsync(personId, abbruch);
+        if (!einwilligung)
+        {
+            throw new FachlicherFehler("EINWILLIGUNG_FEHLT", "Bitte der Speicherung zustimmen. Ohne Einwilligung speichert der Verein den Plan nicht.");
+        }
+
+        if (inhalt.Length > Teilhaberegeln.PlanBytesHoechstens || Teilhaberegeln.Format(inhalt) is not { } format)
+        {
+            throw new FachlicherFehler("PLAN_UNGUELTIG", $"Bitte eine PDF-Datei oder ein Foto (JPEG, PNG) mit höchstens {Teilhaberegeln.PlanBytesHoechstens / 1024 / 1024} MB wählen.");
+        }
+
+        if (await db.Q<Notfallplan>().CountAsync(p => p.PersonId == personId, abbruch) >= Teilhaberegeln.PlaeneHoechstens)
+        {
+            throw new FachlicherFehler("ZU_VIELE_PLAENE", $"Mehr als {Teilhaberegeln.PlaeneHoechstens} Notfallpläne sind nicht möglich. Bitte zuerst einen alten löschen.");
+        }
+
+        var name = string.IsNullOrWhiteSpace(bezeichnung) ? "Notfallplan" : bezeichnung.Trim();
+        var plan = new Notfallplan { PersonId = personId, Format = format };
+        plan.Geheimtext = feldschutz.Verschluesseln(name.Length > 100 ? name[..100] : name, plan.Bindung);
+        plan.Geheiminhalt = feldschutz.Verschluesseln(inhalt, plan.Bindung);
+        plan.Durch(db.NeuerVorgang("Notfallplan gespeichert (mit Einwilligung)", ausfuehrung, zeit));
+        db.Add(plan);
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit("Der Notfallplan ist gespeichert. Die Übungsleitung freigegebener Gruppen sieht ihn nur im Notfall.");
+    }
+
+    public async Task<NaechsteSchritte> PlanLoeschenAsync(Guid personId, Guid planId, CancellationToken abbruch = default)
+    {
+        await PflegenSicherstellenAsync(personId, abbruch);
+        db.Remove(await db.Q<Notfallplan>().SingleOrDefaultAsync(p => p.Id == planId && p.PersonId == personId, abbruch) ?? throw KeinZugriff());
+        db.NeuerVorgang("Notfallplan gelöscht", ausfuehrung, zeit);
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit("Der Notfallplan ist gelöscht.");
+    }
+
+    /// <summary>Datei eines Notfallplans. Für die Familie ohne Protokoll, sonst nur mit Freigabe und als Notfall protokolliert.</summary>
+    public async Task<Plandatei> PlanOeffnenAsync(Guid planId, CancellationToken abbruch = default)
+    {
+        var ich = Angemeldet();
+        var plan = await db.Q<Notfallplan>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == planId, abbruch) ?? throw KeinZugriff();
+        if (!(await PflegbareAsync(ich, abbruch)).Contains(plan.PersonId))
+        {
+            if (!await AngabenSichtbarAsync(ich, plan.PersonId, abbruch))
+            {
+                throw KeinZugriff();
+            }
+
+            await ProtokollierenAsync([plan.PersonId], Zugriffsart.Notfall, abbruch);
+        }
+
+        return Datei(plan);
+    }
+
+    /// <summary>
+    /// Löscht das Zugriffsprotokoll nach der Frist im Vereinsprofil (FA-603; Vorgabe 1 Jahr, Klaus, 20.12.2026 ⚑ prüfen) samt den Vorgängen, die
+    /// nur diesen Zugriff festhalten. Liefert die Zahl der gelöschten Zugriffe.
+    /// </summary>
+    public async Task<int> AlteZugriffeLoeschenAsync(CancellationToken abbruch = default)
+    {
+        var frist = (await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Teilhabezugriffe;
+        var grenze = zeit.GetUtcNow().AddDays(-frist);
+        var alte = await db.Q<Teilhabezugriff>().Include(z => z.Vorgang).Where(z => z.Vorgang.Zeitpunkt < grenze).ToListAsync(abbruch);
+        if (alte.Count == 0)
+        {
+            return 0;
+        }
+
+        db.RemoveRange(alte);
+        db.RemoveRange(alte.Select(z => z.Vorgang).Distinct());
+        db.Add(Vorgang.Neu("Zugriffsprotokoll gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Zugriff", grund: $"{alte.Count} Zugriffe"));
+        await db.SaveChangesAsync(abbruch);
+        return alte.Count;
+    }
+
     // ---------- Übungsleitung und Inklusionsbeauftragte ----------
 
-    /// <summary>Praktische Hinweise einer selbst geleiteten Gruppe (UC-602).</summary>
+    /// <summary>
+    /// Selbst geleitete Gruppe (UC-602): alle aktiven Mitglieder, damit niemand durch die Liste markiert wird (Grundsatz 3), mit den praktischen
+    /// Hinweisen derer, die das Profil freigegeben haben.
+    /// </summary>
     public async Task<(string Gruppe, IReadOnlyList<Hinweise> Hinweise)> GruppeAsync(Guid einheitId, CancellationToken abbruch = default)
     {
         if (!(await GeleiteteAsync(Angemeldet(), abbruch)).Contains(einheitId))
@@ -166,7 +273,10 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
-        return (name ?? "?", await HinweiseAsync(await FreigegebeneAsync([einheitId], abbruch), false, false, abbruch));
+        var hinweise = await HinweiseAsync(await FreigegebeneAsync([einheitId], abbruch), false, abbruch);
+        var uebrige = (await AktiveAsync([einheitId], abbruch)).Except(hinweise.Select(h => h.PersonId)).ToList();
+        return (name ?? "?", hinweise.Concat((await NamenAsync(uebrige, abbruch)).Select(n => new Hinweise(n.Key, n.Value, [], false)))
+            .OrderBy(h => h.Name, StringComparer.CurrentCulture).ToList());
     }
 
     /// <summary>Alle Profile für die Inklusionsbeauftragten, ohne die Notfallangaben.</summary>
@@ -177,49 +287,131 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             throw KeinZugriff();
         }
 
-        return await HinweiseAsync(await db.Q<Teilhabeangabe>().Select(a => a.PersonId).Distinct().ToListAsync(abbruch), true, false, abbruch);
+        return await HinweiseAsync(await db.Q<Teilhabeangabe>().Select(a => a.PersonId).Union(db.Q<Notfallplan>().Select(p => p.PersonId)).ToListAsync(abbruch), true, abbruch);
     }
 
-    /// <summary>Im Notfall öffnen: zeigt auch die Notfallhinweise und steht als Notfall im Protokoll der Familie.</summary>
-    public async Task<Hinweise> NotfallAsync(Guid personId, CancellationToken abbruch = default)
+    /// <summary>
+    /// Im Notfall öffnen: für jedes aktive Mitglied der geleiteten Gruppen alle Kontakte, auch ohne Profil (Grundsatz 4, NFA-21); Angaben und
+    /// Pläne nur mit Freigabe. Steht immer als Notfall im Protokoll der Familie.
+    /// </summary>
+    public async Task<Notfallauskunft> NotfallAsync(Guid personId, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
-        var beauftragt = await InklusionsbeauftragtAsync(ich, abbruch);
-        if (!beauftragt && !(await FreigegebeneAsync(await GeleiteteAsync(ich, abbruch), abbruch)).Contains(personId))
+        if (!await InklusionsbeauftragtAsync(ich, abbruch) && !(await AktiveAsync(await GeleiteteAsync(ich, abbruch), abbruch)).Contains(personId))
         {
             throw KeinZugriff();
         }
 
-        return (await HinweiseAsync([personId], beauftragt, true, abbruch)).SingleOrDefault() ?? throw KeinZugriff();
+        await ProtokollierenAsync([personId], Zugriffsart.Notfall, abbruch);
+        return (await AuskunftAsync([personId], await AngabenSichtbarAsync(ich, personId, abbruch) ? [personId] : [], await InklusionsbeauftragtAsync(ich, abbruch), abbruch)).Single();
     }
 
-    private async Task<IReadOnlyList<Hinweise>> HinweiseAsync(IReadOnlyCollection<Guid> personen, bool beauftragt, bool notfall, CancellationToken abbruch)
+    /// <summary>
+    /// Notfallkontakte, Hinweise und Pläne einer geleiteten Gruppe für das Handy, falls am Platz kein Netz ist (FA-504, FA-602). Enthält die
+    /// Notfallangaben und wird deshalb für jede Person protokolliert. Das Gerät löscht das Paket nach der gewählten Zeit.
+    /// </summary>
+    public async Task<Offlinepaket> OfflineAsync(Guid einheitId, int stunden, CancellationToken abbruch = default)
     {
-        var geltend = await GeltendeAsync(personen, abbruch);
-        var treffer = geltend.Select(g => (Person: g.Key, Alle: g.ToList(), Sichtbar: g.Where(a => Teilhaberegeln.Sichtbar(a.Sicht, beauftragt, notfall)).ToList()))
-            .Where(x => x.Sichtbar.Count > 0 || x.Alle.Any(a => a.Sicht == Teilhabesicht.NurNotfall)).ToList();
-        if (treffer.Count > 0)
+        var ich = Angemeldet();
+        if (!(await GeleiteteAsync(ich, abbruch)).Contains(einheitId))
         {
-            // Erst protokollieren, dann entschlüsseln: Ohne Protokoll gibt es keine Angaben. Auch „hat Notfallhinweise“ ist eine Angabe.
-            var vorgang = db.NeuerVorgang(notfall ? "Teilhabeprofil im Notfall geöffnet" : "Teilhabehinweise angesehen", ausfuehrung, zeit);
-            foreach (var p in treffer.Select(x => x.Person))
-            {
-                var z = new Teilhabezugriff { PersonId = p, Notfall = notfall };
-                z.Durch(vorgang);
-                db.Add(z);
-            }
-
-            await db.SaveChangesAsync(abbruch);
+            throw KeinZugriff();
         }
 
+        if (stunden is < 1 or > Teilhaberegeln.OfflineStundenHoechstens)
+        {
+            throw new FachlicherFehler("DAUER_UNGUELTIG", $"Bitte 1 bis {Teilhaberegeln.OfflineStundenHoechstens} Stunden wählen.");
+        }
+
+        var personen = await AktiveAsync([einheitId], abbruch);
+        var freigegeben = await FreigegebeneAsync([einheitId], abbruch);
+        await ProtokollierenAsync(personen, Zugriffsart.Offline, abbruch);
+        var dateien = (await db.Q<Notfallplan>().AsNoTracking().Where(p => freigegeben.Contains(p.PersonId)).ToListAsync(abbruch)).ToLookup(p => p.PersonId, Datei);
+        var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
+        return new(ich, name ?? "?", zeit.GetUtcNow().AddHours(stunden), (await AuskunftAsync(personen, freigegeben, false, abbruch))
+            .Select(a => new Offlineperson(a, dateien[a.Hinweise.PersonId].ToList())).ToList());
+    }
+
+    private async Task<IReadOnlyList<Notfallauskunft>> AuskunftAsync(IReadOnlyCollection<Guid> personen, IReadOnlyCollection<Guid> mitAngaben, bool beauftragt,
+        CancellationToken abbruch)
+    {
+        var angaben = await GeltendeAsync(mitAngaben, abbruch);
+        var plaene = await PlaeneAsync(mitAngaben, abbruch);
+        var kontakte = await KontakteAsync(personen, abbruch);
+        var namen = await NamenAsync(personen, abbruch);
+        return personen.Select(p => new Notfallauskunft(
+                new(p, namen.GetValueOrDefault(p, "?"), angaben[p].Where(a => Teilhaberegeln.Sichtbar(a.Sicht, beauftragt, true)).OrderBy(a => a.Art).Select(Klartext).ToList(), false),
+                kontakte[p].ToList(), plaene[p].ToList()))
+            .OrderBy(a => a.Hinweise.Name, StringComparer.CurrentCulture).ToList();
+    }
+
+    /// <summary>
+    /// Alle hinterlegten Kontakte je Person: Sorgeberechtigte, Notfallkontakte, dann weitere Bezugspersonen. Auch gesperrte Personen erscheinen
+    /// (FA-210: im Notfall immer alle), aber zuletzt und mit der Sperre, damit niemand ahnungslos anruft.
+    /// </summary>
+    private async Task<ILookup<Guid, Notfallkontakt>> KontakteAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch)
+    {
+        var bezuege = (await Familienrechte.VertretungenAsync(db, Heute, s => personen.Contains(s.KindId), abbruch))
+            .Select(v => (Kind: v.KindId, v.PersonId, Rang: 0, Reihenfolge: (int)v.Art, Bezug: Anzeige.Text(v.Art)))
+            .Concat((await db.Gueltig<Bezugsperson>(Heute).Where(b => personen.Contains(b.KindId)).ToListAsync(abbruch))
+                .Select(b => (Kind: b.KindId, b.PersonId, Rang: b.Funktion == Bezugsfunktion.Notfallkontakt ? 1 : 2, b.Reihenfolge, Bezug: Anzeige.Text(b.Funktion))))
+            .ToList();
+        var ids = bezuege.Select(b => b.PersonId).Distinct().ToList();
+        var namen = await NamenAsync(ids, abbruch);
+        var nummern = (await db.Gueltig<Kontaktweg>(Heute).Where(k => ids.Contains(k.PersonId) && k.Art != Kontaktart.Mail).ToListAsync(abbruch))
+            .OrderByDescending(k => k.Verwendung == Kontaktverwendung.Notfall).ThenBy(k => k.Art).ThenBy(k => k.Reihenfolge).ToLookup(k => k.PersonId, k => k.Wert);
+        var sperren = (await db.Gueltig<Sperre>(Heute).Where(s => personen.Contains(s.KindId)).ToListAsync(abbruch)).ToLookup(s => (s.KindId, s.GesperrtePersonId), s => s.Art);
+        return bezuege.GroupBy(b => (b.Kind, b.PersonId))
+            .Select(g => (g.Key, Bester: g.Min(b => (b.Rang, b.Reihenfolge)), Bezug: string.Join(", ", g.OrderBy(b => b.Rang).Select(b => b.Bezug).Distinct())))
+            .OrderBy(x => sperren[x.Key].Any()).ThenBy(x => x.Bester)
+            .ToLookup(x => x.Key.Kind, x => new Notfallkontakt(namen.GetValueOrDefault(x.Key.PersonId, "?"), x.Bezug, nummern[x.Key.PersonId].ToList(), sperren[x.Key].ToList()));
+    }
+
+    private async Task<IReadOnlyList<Hinweise>> HinweiseAsync(IReadOnlyCollection<Guid> personen, bool beauftragt, CancellationToken abbruch)
+    {
+        var geltend = await GeltendeAsync(personen, abbruch);
+        var mitPlan = await db.Q<Notfallplan>().Where(p => personen.Contains(p.PersonId)).Select(p => p.PersonId).Distinct().ToListAsync(abbruch);
+        var treffer = personen.Select(p => (Person: p, Sichtbar: geltend[p].Where(a => Teilhaberegeln.Sichtbar(a.Sicht, beauftragt, false)).ToList(),
+                Notfall: mitPlan.Contains(p) || geltend[p].Any(a => a.Sicht == Teilhabesicht.NurNotfall)))
+            .Where(x => x.Sichtbar.Count > 0 || x.Notfall).ToList();
+
+        // Auch „hat Notfallhinweise“ ist eine Angabe und steht im Protokoll.
+        await ProtokollierenAsync(treffer.Select(x => x.Person).ToList(), Zugriffsart.Hinweise, abbruch);
         var namen = await NamenAsync(treffer.Select(x => x.Person), abbruch);
-        return treffer.Select(x => new Hinweise(x.Person, namen.GetValueOrDefault(x.Person, "?"), x.Sichtbar.OrderBy(a => a.Art).Select(Klartext).ToList(),
-            x.Alle.Any(a => a.Sicht == Teilhabesicht.NurNotfall))).OrderBy(h => h.Name, StringComparer.CurrentCulture).ToList();
+        return treffer.Select(x => new Hinweise(x.Person, namen.GetValueOrDefault(x.Person, "?"), x.Sichtbar.OrderBy(a => a.Art).Select(Klartext).ToList(), x.Notfall))
+            .OrderBy(h => h.Name, StringComparer.CurrentCulture).ToList();
+    }
+
+    /// <summary>Immer vor dem Entschlüsseln aufrufen: Ohne Protokoll gibt es keine Angaben.</summary>
+    private async Task ProtokollierenAsync(IReadOnlyCollection<Guid> personen, Zugriffsart art, CancellationToken abbruch)
+    {
+        if (personen.Count == 0)
+        {
+            return;
+        }
+
+        var vorgang = db.NeuerVorgang("Teilhabeprofil geöffnet", ausfuehrung, zeit);
+        foreach (var p in personen)
+        {
+            var z = new Teilhabezugriff { PersonId = p, Art = art };
+            z.Durch(vorgang);
+            db.Add(z);
+        }
+
+        await db.SaveChangesAsync(abbruch);
     }
 
     // ---------- intern ----------
 
     private Profilangabe Klartext(Teilhabeangabe a) => new(a.Art, feldschutz.Entschluesseln(a.Geheimtext, a.Bindung), a.Sicht);
+
+    private Plandatei Datei(Notfallplan p) => new(feldschutz.Entschluesseln(p.Geheimtext, p.Bindung), p.Format, feldschutz.Entschluesseln(p.Geheiminhalt, p.Bindung));
+
+    /// <summary>Notfallpläne ohne Inhalt.</summary>
+    private async Task<ILookup<Guid, Planzeile>> PlaeneAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
+        (await db.Q<Notfallplan>().Where(p => personen.Contains(p.PersonId)).OrderBy(p => p.Vorgang.Zeitpunkt).ThenBy(p => p.Id)
+            .Select(p => new Notfallplan { Id = p.Id, PersonId = p.PersonId, Format = p.Format, Geheimtext = p.Geheimtext }).ToListAsync(abbruch))
+        .ToLookup(p => p.PersonId, p => new Planzeile(p.Id, feldschutz.Entschluesseln(p.Geheimtext, p.Bindung), p.Format));
 
     /// <summary>Jüngste Fassung je Person und Art.</summary>
     private async Task<ILookup<Guid, Teilhabeangabe>> GeltendeAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
@@ -249,6 +441,13 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private async Task<bool> InklusionsbeauftragtAsync(Guid ich, CancellationToken abbruch) =>
         await db.Gueltig<Funktion>(Heute).AnyAsync(f => f.PersonId == ich && f.Rolle == Rolle.Inklusionsbeauftragte, abbruch);
+
+    /// <summary>Darf ich die Angaben dieser Person im Notfall sehen: als Inklusionsbeauftragte oder mit Freigabe für eine meiner Gruppen.</summary>
+    private async Task<bool> AngabenSichtbarAsync(Guid ich, Guid personId, CancellationToken abbruch) =>
+        await InklusionsbeauftragtAsync(ich, abbruch) || (await FreigegebeneAsync(await GeleiteteAsync(ich, abbruch), abbruch)).Contains(personId);
+
+    private async Task<List<Guid>> AktiveAsync(IReadOnlyCollection<Guid> einheiten, CancellationToken abbruch) =>
+        await db.Gueltig<Mitgliedschaft>(Heute).Where(m => m.Status == Mitgliedsstatus.Aktiv && einheiten.Contains(m.EinheitId)).Select(m => m.PersonId).Distinct().ToListAsync(abbruch);
 
     private async Task<List<Guid>> FreigegebeneAsync(IReadOnlyCollection<Guid> einheiten, CancellationToken abbruch)
     {

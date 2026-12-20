@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @inject Befehlsregister Befehle
+@inject IAusfuehrung Ausfuehrung
 
 <WebkernKuerzel />
 
@@ -19,7 +20,7 @@
         </nav>
         <AuthorizeView>
             <Authorized>
-                <form class="sitzung" method="post" action="abmelden">
+                <form class="sitzung" method="post" action="abmelden" data-angemeldet="@Ausfuehrung.PersonId">
                     <AntiforgeryToken />
                     <a href="konto/sicherheit" title="Anmeldung und Sicherheit">@context.User.Identity?.Name</a>
                     <button type="submit" class="leise">Abmelden</button>

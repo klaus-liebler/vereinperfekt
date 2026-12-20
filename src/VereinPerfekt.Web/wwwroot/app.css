@@ -76,6 +76,7 @@ input, select { font: inherit; padding: .5rem; min-height: 44px; box-sizing: bor
 input[type=checkbox], input[type=radio] { min-height: auto; width: 1.25rem; height: 1.25rem; }
 .formular > *, fieldset > *, fieldset label > * { min-width: 0; max-width: 100%; }
 fieldset { min-width: 0; margin-inline: 0; border: 1px solid #ccc; border-radius: 6px; padding: .75rem 1rem; display: flex; flex-direction: column; gap: .75rem; }
+.knopfreihe { display: flex; flex-wrap: wrap; gap: .75rem; }
 .knopf { display: inline-block; padding: .6rem 1rem; min-height: 44px; box-sizing: border-box; border-radius: 4px; background: var(--akzent, #0b5394); color: #fff; text-decoration: none; }
 .hinweis { padding: .75rem 1rem; border-left: 4px solid #b45f06; background: #fff4e5; }
 .begruendet { display: inline-flex; flex-direction: column; gap: .25rem; }

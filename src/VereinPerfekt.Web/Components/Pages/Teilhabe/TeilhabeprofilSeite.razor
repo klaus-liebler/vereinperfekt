@@ -47,11 +47,40 @@
             {
                 <label class="auswahl"><input type="checkbox" name="Gruppen[@f.EinheitId]" value="true" checked="@(Texte is null ? f.Freigegeben : Gruppen?.ContainsKey(f.EinheitId.ToString()) == true)" /> @f.Gruppe</label>
             }
-            <p class="fussnote">Ohne Häkchen sieht die Übungsleitung nichts, auch nicht im Notfall. Die Inklusionsbeauftragten des Vereins sehen das Profil unabhängig davon. Die Freigabe lässt sich jederzeit zurücknehmen.</p>
+            <p class="fussnote">Ohne Häkchen sieht die Übungsleitung keine dieser Angaben, auch nicht im Notfall; die Notfallkontakte sieht sie dann trotzdem. Die Inklusionsbeauftragten des Vereins sehen das Profil unabhängig davon. Die Übungsleitung kann freigegebene Angaben samt Notfallhinweisen für die Dauer eines Termins auf ihr Handy laden, falls dort kein Netz ist. Die Freigabe lässt sich jederzeit zurücknehmen.</p>
         </fieldset>
         <label class="auswahl"><input type="checkbox" name="Einwilligung" value="true" /> Ich willige ein, dass der Verein diese Angaben speichert und wie oben gewählt zeigt. Ich kann das jederzeit widerrufen und alles löschen.</label>
         <button type="submit" class="knopf">Speichern</button>
     </form>
+
+    <section aria-labelledby="plaene">
+        <h2 id="plaene">Notfallpläne</h2>
+        <p>Zum Beispiel ein vom Arzt ausgefüllter Plan. Nur im Notfall zu sehen, mit derselben Freigabe wie oben.</p>
+        @foreach (var plan in p.Plaene)
+        {
+            <p>@plan.Bezeichnung</p>
+            <div class="knopfreihe">
+                <form method="post" action="@($"teilhabe/plan/{plan.Id}")" target="_blank">
+                    <AntiforgeryToken />
+                    <button type="submit" class="leise" aria-label="@($"{plan.Bezeichnung} ansehen")">Ansehen</button>
+                </form>
+                <form method="post" @formname="@($"plan-loeschen-{plan.Id}")" @onsubmit="() => PlanLoeschenAsync(plan.Id)">
+                    <AntiforgeryToken />
+                    <button type="submit" class="leise" aria-label="@($"{plan.Bezeichnung} löschen")">Löschen</button>
+                </form>
+            </div>
+        }
+        @if (p.Plaene.Count < Teilhaberegeln.PlaeneHoechstens)
+        {
+            <form class="formular" method="post" enctype="multipart/form-data" @formname="plan" @onsubmit="PlanSpeichernAsync">
+                <AntiforgeryToken />
+                <label>Datei (PDF oder Foto, höchstens @(Teilhaberegeln.PlanBytesHoechstens / 1024 / 1024) MB) <input type="file" name="Datei" accept="application/pdf,image/jpeg,image/png" required /></label>
+                <label>Bezeichnung <input name="Bezeichnung" maxlength="100" value="@Bezeichnung" placeholder="Notfallplan" /></label>
+                <label class="auswahl"><input type="checkbox" name="PlanEinwilligung" value="true" /> Ich willige ein, dass der Verein diesen Plan speichert und im Notfall zeigt.</label>
+                <button type="submit" class="knopf">Plan hochladen</button>
+            </form>
+        }
+    </section>
 
     <section aria-labelledby="zugriffe">
         <h2 id="zugriffe">Wer hat das Profil geöffnet?</h2>
@@ -62,7 +91,7 @@
         <ul>
             @foreach (var z in p.Zugriffe)
             {
-                <li>@Vereinszeit.Lokal(z.Wann).ToString("dd.MM.yyyy HH:mm"): @z.Wer@(z.Notfall ? " (im Notfall geöffnet)" : "")</li>
+                <li>@Vereinszeit.Lokal(z.Wann).ToString("dd.MM.yyyy HH:mm"): @z.Wer, @Anzeige.Text(z.Art)</li>
             }
         </ul>
     </section>
@@ -71,7 +100,7 @@
         <h2 id="loeschen">Profil löschen</h2>
         <form class="formular" method="post" @formname="loeschen" @onsubmit="LoeschenAsync">
             <AntiforgeryToken />
-            <label class="auswahl"><input type="checkbox" name="Bestaetigt" value="true" required /> Alle Angaben und Freigaben endgültig löschen</label>
+            <label class="auswahl"><input type="checkbox" name="Bestaetigt" value="true" required /> Alle Angaben, Notfallpläne und Freigaben endgültig löschen</label>
             <button type="submit" class="leise">Löschen</button>
         </form>
     </section>
@@ -92,6 +121,12 @@
 
     [SupplyParameterFromForm(FormName = "speichern")] private bool Einwilligung { get; set; }
 
+    [SupplyParameterFromForm(FormName = "plan")] private IFormFile? Datei { get; set; }
+
+    [SupplyParameterFromForm(FormName = "plan")] private string? Bezeichnung { get; set; }
+
+    [SupplyParameterFromForm(FormName = "plan")] private bool PlanEinwilligung { get; set; }
+
     [SupplyParameterFromForm(FormName = "loeschen")] private bool Bestaetigt { get; set; }
 
     protected override Task OnInitializedAsync() => VersuchenAsync(LadenAsync);
@@ -105,6 +140,26 @@
         var gruppen = (Gruppen ?? []).Where(g => g.Value && Guid.TryParse(g.Key, out _)).Select(g => Guid.Parse(g.Key)).ToList();
         schritte = await Dienst.SpeichernAsync(Id, angaben, gruppen, Einwilligung);
         (Texte, Sichten, Gruppen) = (null, null, null);
+        await LadenAsync();
+    });
+
+    private Task PlanSpeichernAsync() => VersuchenAsync(async () =>
+    {
+        // Zu große Dateien gar nicht erst einlesen; der Dienst lehnt den leeren Inhalt mit der passenden Meldung ab.
+        using var inhalt = new MemoryStream();
+        if (Datei is { Length: <= Teilhaberegeln.PlanBytesHoechstens })
+        {
+            await Datei.CopyToAsync(inhalt);
+        }
+
+        schritte = await Dienst.PlanHinzufuegenAsync(Id, Bezeichnung, inhalt.ToArray(), PlanEinwilligung);
+        Bezeichnung = null;
+        await LadenAsync();
+    });
+
+    private Task PlanLoeschenAsync(Guid plan) => VersuchenAsync(async () =>
+    {
+        schritte = await Dienst.PlanLoeschenAsync(Id, plan);
         await LadenAsync();
     });
 

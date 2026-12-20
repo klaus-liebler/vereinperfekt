@@ -14,10 +14,28 @@
 }
 else
 {
-    <p class="fussnote">Vertraulich: nur für Ihre Aufgabe, bitte nicht weitergeben. Die Familien sehen, dass Sie die Hinweise geöffnet haben.</p>
+    <p class="fussnote">Vertraulich: nur für Ihre Aufgabe, bitte nicht weitergeben. Die Familien sehen, dass Sie die Hinweise geöffnet haben. „Im Notfall öffnen“ zeigt alle Notfallkontakte.</p>
     @if (hinweise.Count == 0)
     {
         <p>Keine freigegebenen Hinweise.</p>
+    }
+    @if (Id is { } gruppe)
+    {
+        <form class="formular" action="@($"teilhabe/gruppe/{gruppe}/offline")" method="post" data-hinweise-laden>
+            <AntiforgeryToken />
+            <label>
+                Kein Netz am Platz? Notfallkontakte und Hinweise vorher aufs Handy laden für
+                <select name="stunden">
+                    <option value="3">3 Stunden</option>
+                    <option value="6">6 Stunden</option>
+                    <option value="12">12 Stunden (Turniertag)</option>
+                </select>
+            </label>
+            <button type="button" data-hinweise-knopf>Aufs Handy laden</button>
+            <p class="fussnote">Nur auf dem eigenen Handy mit Bildschirmsperre. Beim Abmelden löscht die App alles, nach Ablauf der Zeit beim nächsten Öffnen.</p>
+            <p role="status" data-hinweise-status></p>
+            <p><a href="hinweise-offline.html">Geladene Hinweise ansehen</a></p>
+        </form>
     }
     <ul class="fundliste">
         @foreach (var h in hinweise)
@@ -26,12 +44,13 @@ else
                 <HinweisAnzeige Hinweis="h" />
                 @if (h.HatNotfallhinweise)
                 {
-                    <form method="post" action="@($"teilhabe/notfall/{h.PersonId}")">
-                        <input type="hidden" name="_handler" value="oeffnen" />
-                        <AntiforgeryToken />
-                        <button type="submit" aria-label="@($"Notfallhinweise für {h.Name} öffnen")">Im Notfall öffnen</button>
-                    </form>
+                    <p>Für den Notfall sind Hinweise hinterlegt.</p>
                 }
+                <form method="post" action="@($"teilhabe/notfall/{h.PersonId}")">
+                    <input type="hidden" name="_handler" value="oeffnen" />
+                    <AntiforgeryToken />
+                    <button type="submit" class="leise" aria-label="@($"Notfallkontakte und Hinweise für {h.Name} öffnen")">Im Notfall öffnen</button>
+                </form>
             </li>
         }
     </ul>

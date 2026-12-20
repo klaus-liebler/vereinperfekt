@@ -185,7 +185,7 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 - `HeuteDienst` sammelt Termine aus den Fachmodulen (heute Auswärtsturniere und eigene Turniere) und rechnet, für wen die angemeldete
   Person antworten darf. Die Startseite ist statisch gerendert mit einfachen Formularen, ohne Blazor-Verbindung.
 - Das Kalender-Abo ist ein `Zugangslink` (Art Kalender, höchstens einer je Person gültig) und speichert nur den SHA-256-Hash; `/kalender/abo/{code}.ics` ist ohne Anmeldung abrufbar und unterliegt dem Rate-Limit.
-- `wwwroot/sw.js` hält nur die Offline-Seite vor. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
+- `wwwroot/sw.js` hält nur die Offline-Seite und die leere Seite `hinweise-offline.html` vor, nie Seiten mit Daten. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
 
 ## Teilhabeprofil und Feldschutz (Modul 6)
 
@@ -193,6 +193,14 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 ein Ereignis und nicht bitemporal, weil die Familie ihre Angaben endgültig löschen darf. `Teilhabefreigabe` (Arbeitsdaten) öffnet das Profil für
 die Übungsleitung einer Gruppe und wirkt nur, solange die Person dort aktiv ist. `Teilhabezugriff` hält jede Person fest, deren Angaben jemand
 außerhalb der Familie angezeigt bekam; er wird vor dem Entschlüsseln gespeichert. `TeilhabeDienst` prüft alle Rechte.
+
+`Notfallplan` (Ereignis) enthält eine Datei; Bezeichnung und Inhalt sind verschlüsselt, das Format erkennt der Server am Inhalt. Notfallkontakte
+werden nicht gespeichert, sondern aus Sorgebeziehungen, Bezugspersonen, Kontaktwegen und Sperren berechnet. Abruf von Plänen und Offline-Paket nur
+per POST mit Fälschungsschutz (`TeilhabeDateien`).
+
+Ohne Netz: `hinweise-offline.js` legt das Paket einer Gruppe in der IndexedDB des Geräts ab, erst nach einem Tipp der Übungsleitung. Gelöscht
+wird beim Abmelden, sobald eine andere Person angemeldet ist und nach Ablauf der Zeit beim nächsten Öffnen. Das Paket liegt dort
+unverschlüsselt; es schützt die Bildschirmsperre des Handys (⚑ prüfen).
 
 `IFeldschutz` verschlüsselt mit AES-256-GCM. Jeder Wert trägt die Kennung seines Schlüssels und ist an seine Zeile gebunden, ein kopierter
 Geheimtext lässt sich also nicht lesen. Schlüsselwechsel: neuen Hauptschlüssel ans Ende der Liste setzen; alte Werte bleiben lesbar.

@@ -89,6 +89,9 @@ public static class Demodaten
         var tim = d.Person("Tim", "Rensing", new(2001, 5, 25), Geschlecht.Maennlich, null);
         d.Bezug(emir, tim, Bezugsfunktion.Begleitperson);
         d.Bezug(emir, anna, Bezugsfunktion.Notfallkontakt);
+        d.Telefon(derya, "0171 0000001");
+        d.Telefon(tim, "0171 0000002");
+        d.Telefon(anna, "0171 0000003");
 
         // Erwachsener mit rechtlicher Betreuung (Inklusion, Modul 6)
         var karl = d.Person("Karl", "Westhues", new(1997, 8, 1), Geschlecht.Maennlich, new(2020, 1, 1));
@@ -527,6 +530,9 @@ public static class Demodaten
             db.Add(s);
             db.Add(Zeitachse.Erfassen(new Sorgebeziehungsversion { SorgebeziehungId = s.Id, Art = art }, new(2010, 1, 1), null, start));
         }
+
+        public void Telefon(Guid person, string nummer) =>
+            db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = person, Art = Kontaktart.TelefonMobil, Wert = nummer, Reihenfolge = 1 }, new(2024, 3, 1), null, start));
 
         public void Bezug(Guid kind, Guid person, Bezugsfunktion funktion) =>
             db.Add(Zeitachse.Erfassen(new Bezugsperson { KindId = kind, PersonId = person, Funktion = funktion }, new(2024, 3, 1), null, start));

@@ -3,11 +3,11 @@
 @using VereinPerfekt.Application.Teilhabe
 @inject TeilhabeDienst Dienst
 
-<PageTitle>Notfallhinweise – VereinPerfekt</PageTitle>
+<PageTitle>Im Notfall – VereinPerfekt</PageTitle>
 
 @* Öffnen nur per Formular, nie durch bloßes Aufrufen eines Links: Es steht als Notfall im Protokoll der Familie. *@
 <p><a href="teilhabe">Teilhabe</a></p>
-<h1>Notfallhinweise</h1>
+<h1>Im Notfall</h1>
 @if (fehler is not null)
 {
     <p class="hinweis" role="alert">@fehler</p>
@@ -16,7 +16,39 @@
 @if (hinweis is { } h)
 {
     <p><strong>In Lebensgefahr zuerst den Notruf 112 wählen.</strong></p>
-    <HinweisAnzeige Hinweis="h" />
+    <HinweisAnzeige Hinweis="h.Hinweise" />
+    @foreach (var plan in h.Plaene)
+    {
+        <form method="post" action="@($"teilhabe/plan/{plan.Id}")" target="_blank">
+            <AntiforgeryToken />
+            <button type="submit">@plan.Bezeichnung öffnen</button>
+        </form>
+    }
+    <h2>Kontakte</h2>
+    @if (h.Kontakte.Count == 0)
+    {
+        <p>Keine Kontakte hinterlegt. Bitte die Geschäftsstelle fragen.</p>
+    }
+    <ul class="fundliste">
+        @foreach (var k in h.Kontakte)
+        {
+            <li>
+                <strong>@k.Name</strong> (@k.Bezug)
+                @if (k.Sperren.Count > 0)
+                {
+                    <p class="hinweis"><strong>Achtung: @string.Join(", ", k.Sperren.Select(s => Anzeige.Text(s)))</strong></p>
+                }
+                @foreach (var nummer in k.Nummern)
+                {
+                    <p><a href="@($"tel:{string.Concat(nummer.Where(z => char.IsAsciiDigit(z) || z == '+'))}")">@nummer</a></p>
+                }
+                @if (k.Nummern.Count == 0)
+                {
+                    <p>Keine Telefonnummer hinterlegt.</p>
+                }
+            </li>
+        }
+    </ul>
 }
 else
 {
@@ -27,7 +59,7 @@ else
 }
 
 @code {
-    private Hinweise? hinweis;
+    private Notfallauskunft? hinweis;
     private string? fehler;
 
     [Parameter] public Guid Id { get; set; }

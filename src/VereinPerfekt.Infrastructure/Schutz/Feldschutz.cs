@@ -9,7 +9,7 @@ namespace VereinPerfekt.Infrastructure.Schutz;
 
 /// <summary>
 /// Feldverschlüsselung mit AES-256-GCM (FA-603, webkern WK-403/404). Ein Wert besteht aus Format (1 Byte), Schlüsselkennung (4), Nonce (12),
-/// Prüfwert (16) und Geheimtext, als Base64. Verschlüsselt wird mit dem letzten Schlüssel, entschlüsselt mit dem, den die Kennung nennt; so
+/// Prüfwert (16) und Geheimtext; Texte als Base64, Dateien binär. Verschlüsselt wird mit dem letzten Schlüssel, entschlüsselt mit dem, den die Kennung nennt; so
 /// lassen sich Schlüssel wechseln, ohne alte Werte zu verlieren.
 /// </summary>
 public sealed class Feldschutz : IFeldschutz
@@ -31,45 +31,52 @@ public sealed class Feldschutz : IFeldschutz
         schluessel = hauptschluessel.Select(h => (Ableiten(h, "Kennung", Kennungslaenge), Ableiten(h, "AES-256-GCM", 32))).ToList();
     }
 
-    public string Verschluesseln(string klartext, string bindung)
-    {
-        ArgumentNullException.ThrowIfNull(klartext);
-        var (kennung, k) = schluessel[^1];
-        var text = Encoding.UTF8.GetBytes(klartext);
-        var wert = new byte[Kopf + text.Length];
-        wert[0] = Format;
-        kennung.CopyTo(wert, 1);
-        var nonce = wert.AsSpan(1 + Kennungslaenge, Noncelaenge);
-        RandomNumberGenerator.Fill(nonce);
-        using var aes = new AesGcm(k, Pruefwertlaenge);
-        aes.Encrypt(nonce, text, wert.AsSpan(Kopf), wert.AsSpan(1 + Kennungslaenge + Noncelaenge, Pruefwertlaenge), Encoding.UTF8.GetBytes(bindung));
-        return Convert.ToBase64String(wert);
-    }
+    public string Verschluesseln(string klartext, string bindung) => Convert.ToBase64String(Verschluesseln(Encoding.UTF8.GetBytes(klartext), bindung));
 
     public string Entschluesseln(string geheimtext, string bindung)
     {
         ArgumentNullException.ThrowIfNull(geheimtext);
         var wert = new byte[geheimtext.Length];
-        if (!Convert.TryFromBase64String(geheimtext, wert, out var laenge) || laenge < Kopf || wert[0] != Format)
+        return Convert.TryFromBase64String(geheimtext, wert, out var laenge) ? Encoding.UTF8.GetString(Entschluesseln(wert[..laenge], bindung)) : throw Unlesbar();
+    }
+
+    public byte[] Verschluesseln(byte[] klartext, string bindung)
+    {
+        ArgumentNullException.ThrowIfNull(klartext);
+        var (kennung, k) = schluessel[^1];
+        var wert = new byte[Kopf + klartext.Length];
+        wert[0] = Format;
+        kennung.CopyTo(wert, 1);
+        var nonce = wert.AsSpan(1 + Kennungslaenge, Noncelaenge);
+        RandomNumberGenerator.Fill(nonce);
+        using var aes = new AesGcm(k, Pruefwertlaenge);
+        aes.Encrypt(nonce, klartext, wert.AsSpan(Kopf), wert.AsSpan(1 + Kennungslaenge + Noncelaenge, Pruefwertlaenge), Encoding.UTF8.GetBytes(bindung));
+        return wert;
+    }
+
+    public byte[] Entschluesseln(byte[] geheim, string bindung)
+    {
+        ArgumentNullException.ThrowIfNull(geheim);
+        if (geheim.Length < Kopf || geheim[0] != Format)
         {
             throw Unlesbar();
         }
 
-        var kennung = wert.AsSpan(1, Kennungslaenge).ToArray();
+        var kennung = geheim[1..(1 + Kennungslaenge)];
         var k = schluessel.Where(s => s.Kennung.AsSpan().SequenceEqual(kennung)).Select(s => s.Schluessel).FirstOrDefault() ?? throw Unlesbar();
-        var text = new byte[laenge - Kopf];
+        var klartext = new byte[geheim.Length - Kopf];
         try
         {
             using var aes = new AesGcm(k, Pruefwertlaenge);
-            aes.Decrypt(wert.AsSpan(1 + Kennungslaenge, Noncelaenge), wert.AsSpan(Kopf, text.Length), wert.AsSpan(1 + Kennungslaenge + Noncelaenge, Pruefwertlaenge),
-                text, Encoding.UTF8.GetBytes(bindung));
+            aes.Decrypt(geheim.AsSpan(1 + Kennungslaenge, Noncelaenge), geheim.AsSpan(Kopf), geheim.AsSpan(1 + Kennungslaenge + Noncelaenge, Pruefwertlaenge),
+                klartext, Encoding.UTF8.GetBytes(bindung));
         }
         catch (AuthenticationTagMismatchException)
         {
             throw Unlesbar();
         }
 
-        return Encoding.UTF8.GetString(text);
+        return klartext;
     }
 
     private static byte[] Ableiten(byte[] hauptschluessel, string zweck, int laenge) =>

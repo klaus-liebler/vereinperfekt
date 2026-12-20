@@ -36,7 +36,7 @@ public class Vereinseinstellung : BitemporaleVersion
     public bool? Turniere { get; set; }
 }
 
-/// <summary>Daten mit eigener Aufbewahrungsfrist (FA-404, FA-809, FA-2004); neue Arten kommen hier dazu, nicht als neue Spalten.</summary>
+/// <summary>Daten mit eigener Aufbewahrungsfrist (FA-404, FA-603, FA-809, FA-2004); neue Arten kommen hier dazu, nicht als neue Spalten.</summary>
 public enum Aufbewahrungsart
 {
     /// <summary>Kader von Gastvereinen: Löschung so viele Tage nach dem Turnier.</summary>
@@ -50,6 +50,7 @@ public enum Aufbewahrungsart
 
     /// <summary>Gruppennachrichten samt Empfängern, Lesebestätigungen und verschickten Kopien: Löschung so viele Tage nach dem Versand.</summary>
     Nachrichten,
+    Teilhabezugriffe,
 }
 
 /// <summary>
@@ -68,25 +69,27 @@ public class Aufbewahrungsfrist : BitemporaleVersion
 }
 
 /// <summary>
-/// Aufbewahrungsfristen in Tagen (FA-404, FA-809, FA-2004), je Verein im Vereinsprofil änderbar. Die Vorgabe hat Klaus am 20.12.2026 bestätigt;
+/// Aufbewahrungsfristen in Tagen (FA-404, FA-603, FA-809, FA-2004), je Verein im Vereinsprofil änderbar. Die Vorgabe hat Klaus am 20.12.2026 bestätigt;
 /// rechtlich ist sie ungeprüft (⚑ prüfen: DSGVO und Turnierordnungen, § 965 ff. BGB).
 /// </summary>
 /// <param name="Kaderdaten">Kader von Gastvereinen: Löschung so viele Tage nach dem Turnier.</param>
 /// <param name="Fundsachen">Danach darf der Verein Fundsachen spenden oder entsorgen.</param>
 /// <param name="Wertsachen">Danach gehen Wertsachen und Hilfsmittel an das städtische Fundbüro.</param>
 /// <param name="Nachrichten">Gruppennachrichten und Lesebestätigungen: Löschung so viele Tage nach dem Versand.</param>
-public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen, int Nachrichten)
+/// <param name="Teilhabezugriffe">Protokoll, wer ein Teilhabeprofil geöffnet hat: Löschung so viele Tage nach dem Zugriff.</param>
+public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen, int Nachrichten, int Teilhabezugriffe)
 {
     public const int Hoechstens = 730;
 
-    public static Aufbewahrungsfristen Vorgabe { get; } = new(90, 90, 14, 365);
+    public static Aufbewahrungsfristen Vorgabe { get; } = new(90, 90, 14, 365, 365);
 
     public static Aufbewahrungsfristen Aus(IEnumerable<Aufbewahrungsfrist> festgelegt)
     {
         ArgumentNullException.ThrowIfNull(festgelegt);
         var tage = festgelegt.ToDictionary(f => f.Art, f => f.Tage);
         return new(tage.GetValueOrDefault(Aufbewahrungsart.Kaderdaten, Vorgabe.Kaderdaten), tage.GetValueOrDefault(Aufbewahrungsart.Fundsachen, Vorgabe.Fundsachen),
-            tage.GetValueOrDefault(Aufbewahrungsart.Wertsachen, Vorgabe.Wertsachen), tage.GetValueOrDefault(Aufbewahrungsart.Nachrichten, Vorgabe.Nachrichten));
+            tage.GetValueOrDefault(Aufbewahrungsart.Wertsachen, Vorgabe.Wertsachen), tage.GetValueOrDefault(Aufbewahrungsart.Nachrichten, Vorgabe.Nachrichten),
+            tage.GetValueOrDefault(Aufbewahrungsart.Teilhabezugriffe, Vorgabe.Teilhabezugriffe));
     }
 
     public int Tage(Aufbewahrungsart art) => art switch
@@ -95,6 +98,7 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
         Aufbewahrungsart.Fundsachen => Fundsachen,
         Aufbewahrungsart.Wertsachen => Wertsachen,
         Aufbewahrungsart.Nachrichten => Nachrichten,
+        Aufbewahrungsart.Teilhabezugriffe => Teilhabezugriffe,
         _ => throw new ArgumentOutOfRangeException(nameof(art)),
     };
 }

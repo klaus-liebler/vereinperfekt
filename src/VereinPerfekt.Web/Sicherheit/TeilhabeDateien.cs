@@ -1,0 +1,68 @@
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Teilhabe;
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Web.Sicherheit;
+
+/// <summary>
+/// Notfallpläne und das Offline-Paket für die Übungsleitung (FA-602). Nur per POST mit Fälschungsschutz, weil jeder Abruf im Protokoll der
+/// Familie steht; Rechte prüft <see cref="TeilhabeDienst"/>.
+/// </summary>
+public static class TeilhabeDateien
+{
+    public static IEndpointRouteBuilder MapTeilhabe(this IEndpointRouteBuilder app)
+    {
+        app.MapPost("/teilhabe/plan/{id:guid}", (Guid id, TeilhabeDienst dienst, IAntiforgery schutz, HttpContext kontext) => AntwortenAsync(schutz, kontext, async () =>
+        {
+            var plan = await dienst.PlanOeffnenAsync(id, kontext.RequestAborted);
+            return Results.File(plan.Inhalt, Anzeige.Text(plan.Format));
+        })).RequireAuthorization();
+
+        app.MapPost("/teilhabe/gruppe/{id:guid}/offline", (Guid id, [FromForm] int stunden, TeilhabeDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            AntwortenAsync(schutz, kontext, async () =>
+            {
+                var paket = await dienst.OfflineAsync(id, stunden, kontext.RequestAborted);
+                return Results.Json(new
+                {
+                    paket.FuerPersonId,
+                    paket.Gruppe,
+                    paket.Bis,
+                    Personen = paket.Personen.Select(p => new
+                    {
+                        p.Auskunft.Hinweise.Name,
+                        Angaben = p.Auskunft.Hinweise.Angaben.Select(a => new { Art = Anzeige.Text(a.Art), a.Text }),
+                        Kontakte = p.Auskunft.Kontakte.Select(k => new { k.Name, k.Bezug, k.Nummern, Sperren = k.Sperren.Select(s => Anzeige.Text(s)) }),
+                        Plaene = p.Plaene.Select(d => new { d.Bezeichnung, Typ = Anzeige.Text(d.Format), d.Inhalt }),
+                    }),
+                });
+            })).RequireAuthorization();
+        return app;
+    }
+
+    private static async Task<IResult> AntwortenAsync(IAntiforgery schutz, HttpContext kontext, Func<Task<IResult>> aktion)
+    {
+        kontext.Response.Headers.CacheControl = "no-store";
+        if (!await schutz.IsRequestValidAsync(kontext))
+        {
+            return Results.BadRequest(new { text = "Bitte die Seite neu laden." });
+        }
+
+        // Wie bei den Seiten: den geprüften Anmeldezustand der Anfrage übergeben, sonst handelt der Dienst ohne Person (AnmeldeAusfuehrung).
+        if (kontext.RequestServices.GetRequiredService<AuthenticationStateProvider>() is IHostEnvironmentAuthenticationStateProvider anmeldung)
+        {
+            anmeldung.SetAuthenticationState(Task.FromResult(new AuthenticationState(kontext.User)));
+        }
+
+        try
+        {
+            return await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            return Results.Json(new { text = f.Message }, statusCode: f.Grundcode == "KEIN_ZUGRIFF" ? StatusCodes.Status403Forbidden : StatusCodes.Status422UnprocessableEntity);
+        }
+    }
+}

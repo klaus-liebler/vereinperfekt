@@ -28,6 +28,7 @@
                 <dt>Kaderdaten löschen</dt><dd>@profil.Fristen.Kaderdaten Tage nach dem Turnier</dd>
                 <dt>Fundsachen aufbewahren</dt><dd>@profil.Fristen.Fundsachen Tage, Wertsachen und Hilfsmittel @profil.Fristen.Wertsachen Tage</dd>
                 <dt>Nachrichten löschen</dt><dd>@profil.Fristen.Nachrichten Tage nach dem Versand, samt Lesebestätigungen</dd>
+                <dt>Zugriffsprotokoll löschen</dt><dd>@profil.Fristen.Teilhabezugriffe Tage nach dem Öffnen eines Teilhabeprofils</dd>
             </dl>
         </section>
 
@@ -54,8 +55,9 @@
                     <label>Fundsachen <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristFund" /></label>
                     <label>Wertsachen und Hilfsmittel <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristWert" /></label>
                     <label>Nachrichten an Gruppen und Lesebestätigungen <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristNachricht" /></label>
-                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen und @Aufbewahrungsfristen.Vorgabe.Nachrichten Tage.
-                        Eine kürzere Frist löscht ältere Kaderdaten und Nachrichten beim nächsten täglichen Lauf endgültig.</p>
+                    <label>Protokoll, wer ein Teilhabeprofil geöffnet hat <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristZugriff" /></label>
+                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten und @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe Tage.
+                        Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten und Protokolle beim nächsten täglichen Lauf endgültig.</p>
                 </fieldset>
                 <label>gilt ab <input type="date" @bind="ab" /></label>
                 @if (fehler is not null)
@@ -73,7 +75,7 @@
     private Freigabe? freigabe;
     private Vereinsart art;
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb;
-    private int fristKader, fristFund, fristWert, fristNachricht;
+    private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff;
     private bool turniere;
     private DateOnly ab;
     private string? fehler;
@@ -94,7 +96,7 @@
         selbstbedienungAb = profil.SelbstbedienungAb;
         eigeneMailAb = profil.EigeneMailAb;
         turniere = profil.Turniere;
-        (fristKader, fristFund, fristWert, fristNachricht) = profil.Fristen;
+        (fristKader, fristFund, fristWert, fristNachricht, fristZugriff) = profil.Fristen;
     }
 
     private async Task SpeichernAsync()
@@ -102,7 +104,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht));
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff));
             await LadenAsync();
         }
         catch (FachlicherFehler f)

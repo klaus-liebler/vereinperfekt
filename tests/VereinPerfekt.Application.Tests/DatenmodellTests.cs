@@ -36,9 +36,12 @@ public class DatenmodellTests
         var listen = Datenbank.Entitaetstypen.SelectMany(t => t.GetProperties()
                 .Where(p => p.PropertyType != typeof(string) && typeof(System.Collections.IEnumerable).IsAssignableFrom(p.PropertyType))
                 .Select(p => $"{t.Name}.{p.Name}"))
-            .ToList();
+            .Except(Dateien).ToList();
         listen.ShouldBeEmpty();
     }
+
+    /// <summary>Verschlüsselte Dateien: ein unteilbarer Wert, keine Liste. Jede weitere Spalte hier einzeln nennen und begründen.</summary>
+    private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt"];
 
     private static Zeitlichkeitsart Art(Type t) => t.GetCustomAttribute<ZeitlichkeitAttribute>()!.Art;
 
