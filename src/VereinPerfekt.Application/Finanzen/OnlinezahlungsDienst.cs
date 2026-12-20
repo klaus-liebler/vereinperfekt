@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
@@ -117,7 +118,14 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     /// <param name="zahlart">Gewählte Zahlart.</param>
     /// <param name="rueckkehr">Baut aus der Id der Online-Zahlung die Rückkehradresse.</param>
     /// <param name="abbruch">Abbruch.</param>
-    public async Task<Uri> BeginnenAsync(Guid forderungId, Onlinezahlart zahlart, Func<Guid, Uri> rueckkehr, CancellationToken abbruch = default)
+    public Task<Uri> BeginnenAsync(Guid forderungId, Onlinezahlart zahlart, Func<Guid, Uri> rueckkehr, CancellationToken abbruch = default) =>
+        BeginnenAsync(forderungId, ausfuehrung.PersonId is { } ich ? f => f.ZahlerPersonId == ich : f => false, zahlart, rueckkehr, abbruch);
+
+    /// <summary>Dasselbe für einen Gast; dass ihm die Bestellung gehört, hat der rufende Dienst am Link geprüft.</summary>
+    internal Task<Uri> BeginnenAsync(Bestellung bestellung, Guid forderungId, Onlinezahlart zahlart, Func<Guid, Uri> rueckkehr, CancellationToken abbruch) =>
+        BeginnenAsync(forderungId, f => f.BestellungId == bestellung.Id, zahlart, rueckkehr, abbruch);
+
+    private async Task<Uri> BeginnenAsync(Guid forderungId, Expression<Func<Forderung, bool>> eigene, Onlinezahlart zahlart, Func<Guid, Uri> rueckkehr, CancellationToken abbruch)
     {
         ArgumentNullException.ThrowIfNull(rueckkehr);
         var laufend = await Laufende().Where(o => o.ForderungId == forderungId).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(abbruch);
@@ -130,7 +138,7 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         await using (var transaktion = await db.Database.BeginTransactionAsync(abbruch))
         {
             await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-            if (ausfuehrung.PersonId is not { } ich || !await db.Q<Forderung>().AnyAsync(f => f.Id == forderungId && f.ZahlerPersonId == ich, abbruch))
+            if (!await db.Q<Forderung>().Where(eigene).AnyAsync(f => f.Id == forderungId, abbruch))
             {
                 throw new FachlicherFehler("FORDERUNG_UNBEKANNT", "Diese Forderung gibt es nicht.");
             }
@@ -155,7 +163,8 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
             var vorhanden = await Laufende().FirstOrDefaultAsync(x => x.ForderungId == forderungId, abbruch);
             if (vorhanden is null)
             {
-                var name = (await AktiveAsync(abbruch)).FirstOrDefault(f => f.Zweck == Zahlungszweck.Beitrag && f.Zahlart == zahlart)?.Anbieter;
+                var zweck = await ZweckAsync(db, forderungId, abbruch);
+                var name = (await AktiveAsync(abbruch)).FirstOrDefault(f => f.Zweck == zweck && f.Zahlart == zahlart)?.Anbieter;
                 if (name is null || !adapter.Any(a => a.Name == name))
                 {
                     throw new FachlicherFehler("ZAHLART_UNMOEGLICH", "Diese Zahlart ist gerade nicht eingeschaltet.");
@@ -175,8 +184,8 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         Anbieterzahlung stand;
         if (o.Referenz is null)
         {
-            var nummer = await db.Q<Forderung>().Where(f => f.Id == forderungId).Select(f => f.Nummer).SingleAsync(abbruch);
-            stand = await a.AnlegenAsync(new(o.Id, o.BetragCent, ZahlungsDienst.Verwendungszweck(nummer), o.Zahlart, rueckkehr(o.Id)), abbruch);
+            var f = await db.Q<Forderung>().AsNoTracking().SingleAsync(x => x.Id == forderungId, abbruch);
+            stand = await a.AnlegenAsync(new(o.Id, o.BetragCent, ZahlungsDienst.Verwendungszweck(f.Nummer, f.BestellungId is not null), o.Zahlart, rueckkehr(o.Id)), abbruch);
             o.Referenz = stand.Referenz;
             o.GeaendertVon(db.NeuerVorgang("Online-Zahlung beim Anbieter angelegt", ausfuehrung, zeit));
             await db.SaveChangesAsync(abbruch);
@@ -242,6 +251,7 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     {
         var namen = adapter.Select(a => a.Name).ToList();
         var erledigt = 0;
+        var fehler = new List<Exception>();
         // Der Anbieter hat nie geantwortet und niemand hat es noch einmal versucht: freigeben, sonst bliebe die Forderung gesperrt.
         var gestern = zeit.GetUtcNow().AddDays(-1);
         var verwaist = await db.Q<Onlinezahlung>().Where(o => o.BeendetDurchId == null && o.Referenz == null && o.AngelegtDurch.Zeitpunkt < gestern).ToListAsync(abbruch);
@@ -255,10 +265,18 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
 
         foreach (var id in await Laufende().Where(o => o.Referenz != null && namen.Contains(o.Anbieter)).Select(o => o.Id).ToListAsync(abbruch))
         {
-            erledigt += await AbgleichenAsync(id, abbruch) == Anbieterstand.Offen ? 0 : 1;
+            try
+            {
+                erledigt += await AbgleichenAsync(id, abbruch) == Anbieterstand.Offen ? 0 : 1;
+            }
+            catch (Exception e) when (!abbruch.IsCancellationRequested)
+            {
+                fehler.Add(e);   // eine unklare Zahlung hält die anderen nicht auf
+                db.NeuBeginnen();
+            }
         }
 
-        return erledigt;
+        return fehler.Count == 0 ? erledigt : throw new AggregateException("Online-Zahlungen ohne klare Auskunft", fehler);
     }
 
     /// <summary>Erstattet eine Online-Zahlung ganz oder teilweise über den Anbieter.</summary>
@@ -287,6 +305,24 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
 
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit($"{Geld.Text(betragCent)} werden erstattet.", new Folgeschritt("Offene Forderungen", "/finanzen/offen", true));
+    }
+
+    /// <summary>Zweck nach den Positionen; je Forderung gibt es heute nur eine Art.</summary>
+    internal static async Task<Zahlungszweck> ZweckAsync(Datenbank db, Guid forderungId, CancellationToken abbruch) =>
+        await db.Q<Forderungsposition>().Where(p => p.ForderungId == forderungId).Select(p => p.Art).FirstAsync(abbruch) switch
+        {
+            Positionsart.Startgeld => Zahlungszweck.Startgeld,
+            Positionsart.Eintritt => Zahlungszweck.Ticket,
+            _ => Zahlungszweck.Beitrag,
+        };
+
+    /// <summary>Meldung des Anbieters: nur ein Anlass nachzusehen (FA-313). Unbekannte Nummern bleiben ohne Folge und ohne Auskunft.</summary>
+    public async Task MeldungAsync(string name, string referenz, CancellationToken abbruch = default)
+    {
+        if (await db.Q<Onlinezahlung>().Where(o => o.Anbieter == name && o.Referenz == referenz).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(abbruch) is { } id)
+        {
+            await AbgleichenAsync(id, abbruch);
+        }
     }
 
     private IQueryable<Onlinezahlung> Laufende() => Laufende(db);

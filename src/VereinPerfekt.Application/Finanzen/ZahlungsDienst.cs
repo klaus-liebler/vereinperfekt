@@ -24,7 +24,7 @@ public enum Forderungsstand
 }
 
 /// <summary>Forderung mit allem, was über ihre Bezahlung bekannt ist. <paramref name="Hindernis"/>: warum sie gerade nicht eingezogen werden kann.</summary>
-/// <param name="ZahlerPersonId">Leer beim Startgeld eines Gastes.</param>
+/// <param name="ZahlerPersonId">Leer, wenn ein Gast zahlt.</param>
 public sealed record OffeneForderung(Guid Id, int Nummer, Guid? ZahlerPersonId, string Zahler, DateOnly Faellig, long BetragCent, long GezahltCent, Forderungsstand Stand,
     string? Hindernis)
 {
@@ -207,7 +207,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     internal static async Task<DateOnly> FruehesteFaelligkeitAsync(Datenbank db, DateOnly heute, CancellationToken abbruch) =>
         await KontoAsync(db, heute, abbruch) is { GlaeubigerId: not null } k ? heute.AddDays(k.VorankuendigungTage) : heute;
 
-    internal static string Verwendungszweck(int forderung, bool startgeld = false) => $"{(startgeld ? "Startgeld" : "Beitrag")} RE{forderung}";
+    internal static string Verwendungszweck(int forderung, bool gast = false) => $"{(gast ? "Bestellung" : "Beitrag")} RE{forderung}";
 
     private async Task<Dictionary<Guid, SepaMandat>> GueltigeMandateAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
         await db.Q<SepaMandat>().AsNoTracking().Include(m => m.AngelegtDurch).Where(m => personen.Contains(m.PersonId) && m.BeendetDurchId == null).ToDictionaryAsync(m => m.PersonId, abbruch);
@@ -236,7 +236,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                                  orderby f.Nummer
                                  select new
                                  {
-                                     f.Id, f.Nummer, f.ZahlerPersonId, f.LaufmeldungId, f.Faellig, f.Vorgang.Zeitpunkt, Betrag = db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent),
+                                     f.Id, f.Nummer, f.ZahlerPersonId, f.BestellungId, f.Faellig, f.Vorgang.Zeitpunkt, Betrag = db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent),
                                  }).ToListAsync(abbruch);
         var ids = forderungen.Select(f => f.Id).ToList();
         var zahlungen = (await db.Q<Zahlung>().AsNoTracking().Where(z => ids.Contains(z.ForderungId)).ToListAsync(abbruch)).ToLookup(z => z.ForderungId);
@@ -255,7 +255,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                              where mandatIds.Contains(l.SepaMandatId) && e.BeendetDurchId == null
                              group e.Ausfuehrung by l.SepaMandatId into g
                              select new { g.Key, Zuletzt = g.Max() }).ToDictionaryAsync(g => g.Key, g => g.Zuletzt, abbruch);
-        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. personen, .. forderungen.Select(f => f.LaufmeldungId).OfType<Guid>()], abbruch);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. personen, .. forderungen.Select(f => f.BestellungId).OfType<Guid>()], abbruch);
         return forderungen.Select(f =>
         {
             var gezahlt = zahlungen[f.Id].Sum(z => z.BetragCent);
@@ -279,7 +279,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 _ when !angekuendigt && einzugAm < Heute.AddDays(tage) => $"noch nicht angekündigt, Einzug frühestens am {Bankkalender.Ab(Heute.AddDays(tage)):dd.MM.yyyy}",
                 _ => null,
             };
-            return new Stand(new(f.Id, f.Nummer, f.ZahlerPersonId, namen[f.ZahlerPersonId ?? f.LaufmeldungId!.Value], f.Faellig, f.Betrag, gezahlt, stand, hindernis), mandat, angekuendigt);
+            return new Stand(new(f.Id, f.Nummer, f.ZahlerPersonId, namen[f.ZahlerPersonId ?? f.BestellungId!.Value], f.Faellig, f.Betrag, gezahlt, stand, hindernis), mandat, angekuendigt);
         }).ToList();
     }
 
@@ -328,12 +328,12 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return new(konto.Kontoinhaber, Iban.Lesbar(konto.Iban), zweck, GiroCode.Text(konto.Kontoinhaber, konto.Iban, konto.Bic, f.OffenCent, zweck));
     }
 
-    /// <summary>Startgeld einer Laufmeldung mit dem Weg zum Bezahlen; die Rechte prüft der rufende Dienst (Link der Anmeldung).</summary>
-    internal async Task<IReadOnlyList<(OffeneForderung Forderung, Ueberweisungsangaben? Ueberweisung)>> StartgeldAsync(Guid laufmeldungId, CancellationToken abbruch)
+    /// <summary>Forderungen einer Bestellung mit dem Weg zum Bezahlen; die Rechte prüft der rufende Dienst (Link des Gastes).</summary>
+    internal async Task<IReadOnlyList<(OffeneForderung Forderung, Ueberweisungsangaben? Ueberweisung)>> BestellungAsync(Guid bestellungId, CancellationToken abbruch)
     {
         var konto = await KontoAsync(db, Heute, abbruch);
         var liste = new List<(OffeneForderung, Ueberweisungsangaben?)>();
-        foreach (var id in await db.Q<Forderung>().Where(f => f.LaufmeldungId == laufmeldungId).OrderBy(f => f.Nummer).Select(f => f.Id).ToListAsync(abbruch))
+        foreach (var id in await db.Q<Forderung>().Where(f => f.BestellungId == bestellungId).OrderBy(f => f.Nummer).Select(f => f.Id).ToListAsync(abbruch))
         {
             if ((await StaendeAsync(id, Heute, abbruch)).FirstOrDefault()?.Zeile is { } f)
             {

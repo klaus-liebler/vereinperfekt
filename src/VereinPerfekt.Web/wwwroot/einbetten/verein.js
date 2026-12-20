@@ -3,6 +3,7 @@
  * Einbinden:
  *   <script src="https://verein.example.org/einbetten/verein.js" defer></script>
  *   <verein-mitgliedsantrag abteilung="fussball" farbe="#0b6e4f"></verein-mitgliedsantrag>
+ *   <verein-karten code="…"></verein-karten> zeigt Platzwahl und Kartenkauf; den Code nennt die Seite des Kartenverkaufs.
  * Attribute: abteilung (Schlüssel oder Id, vorgewählt), farbe (#rgb/#rrggbb), quelle (typo3, wordpress, …), server (sonst Herkunft dieses Skripts),
  *   ohne-titel (wenn die Seite selbst schon eine Überschrift zeigt).
  * Gestaltung von außen über CSS-Variablen: --vp-farbe, --vp-schrift, --vp-rand, --vp-radius.
@@ -254,5 +255,28 @@
     }
   }
 
+  /**
+   * Kartenkauf mit Platzwahl (FA-1505): <verein-karten code="…"></verein-karten>. Zeigt die Seite von VereinPerfekt im Rahmen und passt dessen Höhe an.
+   * Bezahlt wird danach auf einer eigenen Seite, weil Zahlungsanbieter sich nicht in fremde Seiten einbetten lassen.
+   */
+  class VereinKarten extends HTMLElement {
+    connectedCallback() {
+      const code = this.getAttribute('code') || '';
+      if (this.firstChild || !/^[A-Za-z0-9_-]+$/.test(code)) { return; }
+      const server = (this.getAttribute('server') || skriptServer).replace(/\/$/, '');
+      const rahmen = document.createElement('iframe');
+      rahmen.src = server + '/karten/' + code + '?rahmen=1';
+      rahmen.title = 'Karten kaufen';
+      rahmen.style.cssText = 'width:100%;height:900px;border:0';
+      this.append(rahmen);
+      window.addEventListener('message', (e) => {
+        if (e.source === rahmen.contentWindow && e.origin === new URL(server).origin && e.data && e.data.typ === 'vereinperfekt-hoehe') {
+          rahmen.style.height = (Number(e.data.hoehe) || 0) + 20 + 'px';
+        }
+      });
+    }
+  }
+
+  customElements.define('verein-karten', VereinKarten);
   customElements.define('verein-mitgliedsantrag', VereinMitgliedsantrag);
 })();

@@ -1,0 +1,137 @@
+@page "/karten/bestellung/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using System.Globalization
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Finanzen
+@inject KartenkaufDienst Dienst
+@inject OnlinezahlungsDienst Online
+
+@* Persönliche Seite einer Bestellung: bezahlen, Karten zeigen, drucken, abbestellen (UC-1503, UC-1507). *@
+<PageTitle>Meine Karten</PageTitle>
+<HeadContent><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex" /></HeadContent>
+@if (geladen && m is null)
+{
+    <h1>Meine Karten</h1>
+    <p class="hinweis" role="alert">Dieser Link gilt nicht (mehr). Einige Zeit nach der Veranstaltung löschen wir alle Bestellungen.</p>
+}
+else if (m is { } b)
+{
+    var gueltig = b.Karten.Where(k => !k.Ungueltig).ToList();
+    <h1>@b.Name</h1>
+    <p class="einleitung">@b.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @b.Beginn.ToString("HH:mm") Uhr@(b.Einlass is { } e ? $" (Einlass ab {e:HH:mm} Uhr)" : "")<br />@b.Ort · @b.Verein</p>
+    @if (b.Abgesagt) { <p class="hinweis" role="alert"><strong>Die Veranstaltung fällt aus.</strong> Bezahltes Geld bekommen Sie zurück; der Verein meldet sich.</p> }
+    @if (rueckkehr is { } r) { <Zahlungsrueckkehr Stand="r" /> }
+    else if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Diese Seite gehört Ihnen.@(b.Zahlweg == Zahlweg.Online && b.Offen.Count > 0 ? "" : " Den Link haben wir Ihnen auch gemailt.")</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+    <FehlerHinweis Fehler="fehler" />
+
+    @if (!b.Abgesagt && b.FreiAb is { } frei)
+    {
+        var bis = Vereinszeit.Lokal(frei);
+        <section aria-labelledby="zahlen">
+            <h2 id="zahlen">@(b.Offen.Count > 0 ? $"Noch zu zahlen: {Geld.Text(b.Offen.Sum(o => o.Forderung.OffenCent))}" : "Noch nicht bezahlt")</h2>
+            <p>@(b.Zahlweg switch
+            {
+                Zahlweg.Online => $"Die Plätze sind bis {bis:HH:mm} Uhr für Sie reserviert.",
+                Zahlweg.Ueberweisung => $"Das Geld muss bis zum {bis.AddDays(-1):dd.MM.yyyy} bei uns sein. Danach werden die Plätze wieder frei.",
+                _ => $"Bitte bis {bis:HH:mm} Uhr am {bis:dd.MM.yyyy} an der Abendkasse abholen und bezahlen. Danach werden die Plätze wieder frei.",
+            })</p>
+            @if (b.ZahlungLaeuft) { <p>Eine Zahlung ist begonnen. Sie können sie hier fortsetzen.</p> }
+            @if (b.Zahlarten.Count > 0)
+            {
+                <Onlinezahlen Zahlarten="b.Zahlarten" Zurueck="@($"karten/bestellung/{Code}")" Bezahlen="(art, zurueck) => Dienst.BezahlenAsync(Code, art, zurueck)" />
+            }
+            @if (b.Zahlweg == Zahlweg.Ueberweisung)
+            {
+                @foreach (var (f, u) in b.Offen)
+                {
+                    if (u is not null) { <Ueberweisungsblock @key="f.Nummer" Angaben="u" BetragCent="f.OffenCent" /> }
+                }
+            }
+        </section>
+    }
+
+    <h2>@(gueltig.Count == 0 ? "Keine gültigen Karten" : gueltig.Any(k => k.Code is not null) ? "Karten" : "Reservierte Plätze")</h2>
+    @if (gueltig.Count == 0) { <p>Diese Bestellung ist abbestellt oder verfallen.</p> }
+    @if (!b.Abgesagt && gueltig.Any(k => k.Code is not null))
+    {
+        <p><a class="knopf" href="karten/bestellung/@Code/pdf" target="_blank" rel="noopener">Alle Karten als PDF</a></p>
+        <p>Am Einlass den QR-Code zeigen, auf dem Handy oder ausgedruckt. Jede Karte gilt einmal.</p>
+    }
+    <ul class="fundliste">
+        @foreach (var k in gueltig)
+        {
+            <li class="eintrittskarte" @key="k.Id">
+                <p><strong>@k.Platz</strong><br />@k.Art, @Geld.Text(k.BetragCent)@(k.Entwertet ? " · schon eingelassen" : "")</p>
+                @if (k.Code is { } nummer && !b.Abgesagt)
+                {
+                    <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(nummer)" alt="@($"QR-Code der Karte {nummer}")" width="200" height="200" /><br /><code>@nummer</code></p>
+                }
+                @if (b.Abbestellen.Erlaubt && gueltig.Count > 1)
+                {
+                    <p><button type="button" class="leise" aria-label="@($"{k.Platz} abbestellen")" @onclick="() => AbbestellenAsync(k.Id)">Diese abbestellen</button></p>
+                }
+            </li>
+        }
+    </ul>
+    @if (b.Abbestellen.Erlaubt)
+    {
+        <details><summary>Alles abbestellen</summary>
+            <p>Die Plätze werden sofort frei, zu zahlen ist dann nichts.</p>
+            <button type="button" @onclick="() => AbbestellenAsync(null)">Jetzt alles abbestellen</button>
+        </details>
+    }
+    else if (gueltig.Count > 0 && !b.Abgesagt) { <p class="fussnote">@b.Abbestellen.Erklaerung</p> }
+    @if (b.Barrierefreiheit is { } barrierefrei) { <h2>Barrierefreiheit</h2><p class="umbruch">@barrierefrei</p> }
+}
+
+@code {
+    private static readonly CultureInfo Kultur = CultureInfo.GetCultureInfo("de-DE");
+
+    private Meinekarten? m;
+    private Anbieterstand? rueckkehr;
+    private FachlicherFehler? fehler;
+    private string? meldung;
+    private bool geladen;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "neu")] public string? Neu { get; set; }
+
+    [SupplyParameterFromQuery(Name = "zahlung")] public Guid? Zahlung { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Zahlung is { } z)
+        {
+            try
+            {
+                rueckkehr = await Online.AbgleichenAsync(z);
+            }
+            catch (FachlicherFehler)
+            {
+                rueckkehr = Anbieterstand.Offen;   // Anbieter antwortet gerade nicht; der Abgleich läuft jede Minute weiter
+            }
+        }
+
+        (m, geladen) = (await Dienst.MeineAsync(Code), true);
+    }
+
+    private async Task AbbestellenAsync(Guid? karte)
+    {
+        (fehler, meldung, rueckkehr) = (null, null, null);
+        try
+        {
+            meldung = (await Dienst.AbbestellenAsync(Code, karte)).Meldung;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        m = await Dienst.MeineAsync(Code);
+    }
+}

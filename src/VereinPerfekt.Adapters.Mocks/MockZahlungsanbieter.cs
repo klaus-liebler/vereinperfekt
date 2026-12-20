@@ -18,7 +18,7 @@ public sealed class MockZahlungsanbieter : IZahlungsanbieter
     public string Name => "Testanbieter";
 
     public IReadOnlySet<(Zahlungszweck Zweck, Onlinezahlart Zahlart)> Moeglich { get; } =
-        new HashSet<(Zahlungszweck, Onlinezahlart)> { (Zahlungszweck.Beitrag, Onlinezahlart.PayPal), (Zahlungszweck.Beitrag, Onlinezahlart.Karte) };
+        new[] { Zahlungszweck.Beitrag, Zahlungszweck.Startgeld, Zahlungszweck.Ticket }.SelectMany(z => new[] { (z, Onlinezahlart.PayPal), (z, Onlinezahlart.Karte) }).ToHashSet();
 
     public long Erstattet => erstattungen.Values.Sum();
 

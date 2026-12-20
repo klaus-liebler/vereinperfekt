@@ -3,7 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kommunikation;
-using VereinPerfekt.Application.Laeufe;
+using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
@@ -13,7 +13,7 @@ namespace VereinPerfekt.Infrastructure.Hintergrund;
 /// <summary>
 /// Löscht einmal täglich abgelaufene Personendaten: Name und Kontakt von Gästen in Verlustmeldungen (FA-2003), Kader vergangener
 /// Turniere (FA-809), Nachrichten an Gruppen samt Lesebestätigungen (FA-404), das Zugriffsprotokoll der Teilhabeprofile (FA-603) und
-/// Anwesenheit samt Rückmeldungen (FA-703) Gäste bei Training und Proben (UC-206) und Anmeldungen zu Läufen (FA-2301). Scheitert ein Schritt, laufen die anderen trotzdem.
+/// Anwesenheit samt Rückmeldungen (FA-703) Gäste bei Training und Proben (UC-206) und Bestellungen von Gästen (FA-2301, FA-1505). Scheitert ein Schritt, laufen die anderen trotzdem.
 /// </summary>
 public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, ILogger<TaeglichesAufraeumen> log) : BackgroundService
 {
@@ -28,7 +28,7 @@ public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, 
             await AusfuehrenAsync("Zugriffsprotokoll Teilhabe", d => d.GetRequiredService<TeilhabeDienst>().AlteZugriffeLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Anwesenheit", d => d.GetRequiredService<AnwesenheitDienst>().AlteLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Gäste", d => d.GetRequiredService<GastDienst>().AlteLoeschenAsync(stoppingToken));
-            await AusfuehrenAsync("Laufanmeldungen", d => d.GetRequiredService<LaufmeldeDienst>().AlteLoeschenAsync(stoppingToken));
+            await AusfuehrenAsync("Bestellungen von Gästen", d => d.GetRequiredService<BestellDienst>().AlteLoeschenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));
     }

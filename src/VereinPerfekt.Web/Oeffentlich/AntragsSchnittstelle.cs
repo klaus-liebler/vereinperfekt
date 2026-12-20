@@ -66,7 +66,7 @@ public static class AntragsSchnittstelle
                 return;
             }
         }
-        else if (pfad.StartsWithSegments(EinbettenPfad + "/mitgliedsantrag"))
+        else if (pfad.StartsWithSegments(EinbettenPfad + "/mitgliedsantrag") || (pfad.StartsWithSegments(Einlassschnittstelle.Kartenpfad) && kontext.Request.Query.ContainsKey("rahmen")))
         {
             var dienst = kontext.RequestServices.GetRequiredService<AntragDienst>();
             kontext.Items[Freigabe] = string.Join(' ', (await dienst.SeitenAsync(kontext.RequestAborted)).Select(s => s.Adresse));
@@ -75,9 +75,14 @@ public static class AntragsSchnittstelle
         await weiter();
     });
 
-    /// <summary>Für <c>WebschutzOptionen.Ergaenzen</c>: CORS für eingetragene Origins, Rahmen nur in eingetragenen Websites.</summary>
+    /// <summary>Für <c>WebschutzOptionen.Ergaenzen</c>: CORS für eingetragene Origins, Rahmen nur in eingetragenen Websites, Kamera nur am Einlass.</summary>
     public static void Ergaenzen(HttpContext kontext, IHeaderDictionary h)
     {
+        if (kontext.Request.Path.StartsWithSegments(Einlassschnittstelle.Einlasspfad))
+        {
+            h["Permissions-Policy"] = h["Permissions-Policy"].ToString().Replace("camera=()", "camera=(self)", StringComparison.Ordinal);   // QR-Codes lesen
+        }
+
         if (kontext.Items[Freigabe] is not string freigabe)
         {
             return;

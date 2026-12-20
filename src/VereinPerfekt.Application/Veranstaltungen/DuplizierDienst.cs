@@ -5,6 +5,7 @@ using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
+using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
@@ -59,6 +60,11 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         foreach (var l in await db.Q<Lauf>().AsNoTracking().Where(l => l.VeranstaltungId == quelle && l.BeendetDurchId == null).ToListAsync(abbruch))
         {
             ersatz[l.Id] = await LaufAsync(l, neu.Id, tage, vorgang, abbruch);
+        }
+
+        foreach (var k in await db.Q<Kartenverkauf>().AsNoTracking().Where(k => k.VeranstaltungId == quelle && k.BeendetDurchId == null).ToListAsync(abbruch))
+        {
+            ersatz[k.Id] = await KartenverkaufAsync(k, neu.Id, tage, vorgang, abbruch);
         }
 
         foreach (var v in versammlungen)
@@ -147,6 +153,18 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             {
                 Kopie(p, vorgang, x => (x.LaufwettbewerbId, x.Bis) = (id, p.Bis?.AddDays(tage)));
             }
+        }
+
+        return neu.Id;
+    }
+
+    /// <summary>Saalplan, Zeiten und Preise; keine Bestellungen und Karten. Der Verkauf bleibt zu, bis die Leitung ihn öffnet.</summary>
+    private async Task<Guid> KartenverkaufAsync(Kartenverkauf alt, Guid veranstaltung, int tage, Vorgang vorgang, CancellationToken abbruch)
+    {
+        var neu = Kopie(alt, vorgang, k => (k.VeranstaltungId, k.VerkaufAb, k.VerkaufBis) = (veranstaltung, null, Verschoben(alt.VerkaufBis, tage)!.Value));
+        foreach (var p in await db.Q<Kartenpreis>().AsNoTracking().Where(p => p.KartenverkaufId == alt.Id && p.BeendetDurchId == null).ToListAsync(abbruch))
+        {
+            Kopie(p, vorgang, x => x.KartenverkaufId = neu.Id);
         }
 
         return neu.Id;
@@ -250,6 +268,11 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             {
                 hinweise.Add(new($"Die Anmeldung zu „{l.Bezeichnung}“ ist noch zu. Vor dem Öffnen Ausschreibung, Preise und Jahrgänge prüfen.", $"veranstaltungen/laeufe/{l.Id}"));
             }
+        }
+
+        foreach (var k in await db.Q<Kartenverkauf>().AsNoTracking().Where(k => k.VeranstaltungId == v.Id && k.BeendetDurchId == null && k.VerkaufAb == null).ToListAsync(abbruch))
+        {
+            hinweise.Add(new($"Der Kartenverkauf „{k.Bezeichnung}“ ist noch zu. Vor dem Öffnen Saalplan und Preise prüfen.", $"veranstaltungen/karten/{k.Id}"));
         }
 
         foreach (var s in await db.Q<Versammlung>().AsNoTracking().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null).ToListAsync(abbruch))

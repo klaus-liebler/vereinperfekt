@@ -1,0 +1,69 @@
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Karten
+
+@* Saalplan als Reihen von Knöpfen: mit Maus, Finger, Tastatur und Vorlesefunktion bedienbar (FA-1505). Zustand nie nur über Farbe. *@
+<div class="saalplan" role="group" aria-label="@Beschriftung">
+    <p class="saalplan-buehne">Bühne</p>
+    @foreach (var zeile in zeilen)
+    {
+        if (zeile.Gruppe != vorige[zeile.Y])
+        {
+            <p class="saalplan-bereich" @key="@($"g{zeile.Y}")">@zeile.Name</p>
+        }
+        <div class="saalplan-reihe" role="group" aria-label="@($"{zeile.Name}, Reihe {zeile.Reihe}")" @key="zeile.Y">
+            <span class="saalplan-name" aria-hidden="true">@zeile.Reihe</span>
+            @for (var x = 0; x <= breite; x++)
+            {
+                if (zeile.Plaetze.GetValueOrDefault(x) is not { } p)
+                {
+                    <span class="saalplan-luecke"></span>
+                    continue;
+                }
+
+                var (weg, an) = (Belegt?.Contains(p.Id) == true, Gewaehlt.Contains(p.Id));
+                <button type="button" class="@Klasse(p, weg, an)" disabled="@weg" aria-pressed="@(an ? "true" : "false")" title="@Text(p, zeile, weg)" aria-label="@Text(p, zeile, weg)" @onclick="() => Umschalten.InvokeAsync(p)">@Zeichen(p, weg, an)</button>
+            }
+        </div>
+    }
+</div>
+<p class="fussnote"><span aria-hidden="true">✓ gewählt · ✕ vergeben · ♿ Rollstuhlplatz · B Begleitplatz daneben · unterstrichen: kurzer, stufenloser Weg zum Ausgang</span></p>
+
+@code {
+    private sealed record Zeile(int Y, Guid Gruppe, string Name, string Reihe, Dictionary<int, Platz> Plaetze);
+
+    private List<Zeile> zeilen = [];
+    private Dictionary<int, Guid> vorige = [];
+    private int breite;
+    private Saalplanansicht? gezeichnet;
+
+    [Parameter, EditorRequired] public Saalplanansicht Plan { get; set; } = null!;
+
+    [Parameter] public IReadOnlySet<Guid>? Belegt { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyCollection<Guid> Gewaehlt { get; set; } = [];
+
+    [Parameter] public EventCallback<Platz> Umschalten { get; set; }
+
+    [Parameter] public string Beschriftung { get; set; } = "Saalplan";
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(gezeichnet, Plan))
+        {
+            return;
+        }
+
+        gezeichnet = Plan;
+        var namen = Plan.Gruppen.ToDictionary(g => g.Id, g => g.Name);
+        zeilen = Plan.Plaetze.GroupBy(p => p.Y).OrderBy(g => g.Key).Select(g => new Zeile(g.Key, g.First().PlatzgruppeId, namen[g.First().PlatzgruppeId], g.First().Reihe, g.ToDictionary(p => p.X))).ToList();
+        vorige = zeilen.Select((z, i) => (z.Y, i == 0 ? Guid.Empty : zeilen[i - 1].Gruppe)).ToDictionary();
+        breite = Plan.Plaetze.Count == 0 ? 0 : Plan.Plaetze.Max(p => p.X);
+    }
+
+    private static string Klasse(Platz p, bool weg, bool an) => $"platz{(weg ? " weg" : "")}{(an ? " an" : "")}{(p.Art == Platzart.Sitzplatz ? "" : " besonders")}{(p.AmAusgang ? " ausgang" : "")}";
+
+    private static string Zeichen(Platz p, bool weg, bool an) => an ? "✓" : weg ? "✕" : p.Art switch { Platzart.Rollstuhl => "♿", Platzart.Begleitung => "B", _ => $"{p.Nummer}" };
+
+    private static string Text(Platz p, Zeile z, bool weg) =>
+        $"Reihe {z.Reihe}, {(p.Art == Platzart.Sitzplatz ? "Platz" : Anzeige.Text(p.Art))} {p.Nummer}{(p.AmAusgang ? ", nahe am Ausgang" : "")}{(weg ? ", vergeben" : "")}";
+}

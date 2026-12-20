@@ -47,6 +47,12 @@ public abstract class Datenbank(DbContextOptions optionen)
     /// </summary>
     public virtual Task SperrenAsync(string schluessel, CancellationToken abbruch = default) => Task.CompletedTask;
 
+    /// <summary>
+    /// Vergisst alles Geladene und nicht Gespeicherte. Eine offene Seite behält ihre Datenbankverbindung; ohne diesen Schnitt sähe ihre nächste Aktion
+    /// veraltete Zeilen und speicherte Reste einer abgelehnten mit. Aufzurufen am Anfang einer schreibenden Aktion.
+    /// </summary>
+    public void NeuBeginnen() => ChangeTracker.Clear();
+
     /// <summary>Aktuelle Versionen (aktueller Wissensstand), gültig am Tag.</summary>
     public IQueryable<T> Gueltig<T>(DateOnly tag) where T : BitemporaleVersion =>
         Set<T>().Where(v => v.ErsetztDurchId == null && v.GueltigVon <= tag && (v.GueltigBis == null || tag < v.GueltigBis));
@@ -113,6 +119,11 @@ public abstract class Datenbank(DbContextOptions optionen)
                 if (p.Name == "Id")
                 {
                     continue;
+                }
+
+                if (Fremdschluessel.Zusammengesetzt.Contains((typ.Name, p.Name)))
+                {
+                    continue;   // unten als Schlüssel über zwei Spalten
                 }
 
                 var ziel = Fremdschluessel.Ziel(typ, p.Name);
@@ -183,9 +194,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => f.Nummer).IsUnique();
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => new { f.BeitragslaufId, f.ZahlerPersonId }).IsUnique();       // je Lauf eine Forderung pro Person
         builder.Entity<Domain.Finanzen.Forderung>().ToTable(t => t.HasCheckConstraint("Forderung_Zahler",
-            "(\"ZahlerPersonId\" IS NULL) <> (\"LaufmeldungId\" IS NULL) AND (\"LaufmeldungId\" IS NULL OR \"BeitragslaufId\" IS NULL)"));
+            "(\"ZahlerPersonId\" IS NULL) <> (\"BestellungId\" IS NULL) AND (\"BestellungId\" IS NULL OR \"BeitragslaufId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsposition>().ToTable(t => t.HasCheckConstraint("Forderungsposition_Wofuer",
-            "(\"PersonId\" IS NULL) <> (\"LaufstartId\" IS NULL) AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL)"));
+            "num_nonnulls(\"PersonId\", \"LaufstartId\", \"KarteId\") = 1 AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
@@ -235,11 +246,11 @@ public abstract class Datenbank(DbContextOptions optionen)
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
             """
-            num_nonnulls("PushaboId", "EmpfaengerPersonId", "MitgliedsantragId", "LaufmeldungId") = 1 AND ("Weg" = 'Push') = ("PushaboId" IS NOT NULL) AND ("Weg" = 'Push') = ("Adresse" IS NULL)
+            num_nonnulls("PushaboId", "EmpfaengerPersonId", "MitgliedsantragId", "BestellungId") = 1 AND ("Weg" = 'Push') = ("PushaboId" IS NOT NULL) AND ("Weg" = 'Push') = ("Adresse" IS NULL)
             """));
         builder.Entity<Domain.Identitaet.Zugangslink>().ToTable(t => t.HasCheckConstraint("Zugangslink_Bezug",
             """
-            num_nonnulls("PersonId", "TurnierId", "LaufmeldungId") = 1 AND ("Art" = 'Kalender') = ("PersonId" IS NOT NULL) AND ("Art" = 'Laufmeldung') = ("LaufmeldungId" IS NOT NULL)
+            num_nonnulls("PersonId", "TurnierId", "BestellungId", "KartenverkaufId") = 1 AND ("Art" = 'Kalender') = ("PersonId" IS NOT NULL) AND ("Art" = 'Bestellung') = ("BestellungId" IS NOT NULL) AND ("Art" = 'Einlass') = ("KartenverkaufId" IS NOT NULL)
             AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
             AND ("Art" = 'Monitor') = ("Bezeichnung" IS NOT NULL)
             """));
@@ -319,6 +330,21 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Laeufe.Laufstart>().ToTable(t => t.HasCheckConstraint("Laufstart_Werte",
             "(\"BegleiteterStartId\" IS NULL OR (\"Startnummer\" IS NULL AND NOT \"Warteliste\")) AND (NOT \"Warteliste\" OR \"Startnummer\" IS NULL) AND (\"Vorname\" IS NULL) = (\"Nachname\" IS NULL)"));
         builder.Entity<Domain.Laeufe.Laufergebnis>().ToTable(t => t.HasCheckConstraint("Laufergebnis_Zeit", "\"ZeitMs\" IS NULL OR (\"Stand\" = 'ImZiel' AND \"ZeitMs\" > 0)"));
+        builder.Entity<Domain.Karten.Saalplan>().HasIndex(s => s.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Karten.Platzgruppe>().HasIndex(g => new { g.SaalplanId, g.Name }).IsUnique();
+        builder.Entity<Domain.Karten.Platz>().HasIndex(p => new { p.SaalplanId, p.Reihe, p.Nummer }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Karten.Platz>().HasIndex(p => new { p.SaalplanId, p.X, p.Y }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Karten.Platz>().HasOne<Domain.Karten.Platzgruppe>().WithMany().HasForeignKey(p => new { p.PlatzgruppeId, p.SaalplanId }).HasPrincipalKey(g => new { g.Id, g.SaalplanId }).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Domain.Karten.Kartenverkauf>().ToTable(t => t.HasCheckConstraint("Kartenverkauf_Werte",
+            "(\"SaalplanId\" IS NULL) <> (\"Kontingent\" IS NULL) AND (\"Kontingent\" IS NULL OR \"Kontingent\" > 0) AND \"AbholungMinuten\" BETWEEN 0 AND 1440"));
+        builder.Entity<Domain.Karten.Kartenpreis>().HasIndex(p => new { p.KartenverkaufId, p.PlatzgruppeId, p.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Karten.Kartenpreis>().HasIndex(p => new { p.KartenverkaufId, p.Name }).IsUnique().HasFilter("\"PlatzgruppeId\" IS NULL AND \"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Karten.Kartenpreis>().ToTable(t => t.HasCheckConstraint("Kartenpreis_Betrag", "\"BetragCent\" >= 0 AND (\"Art\" NOT IN ('Begleitung', 'Freikarte') OR \"BetragCent\" = 0)"));
+        builder.Entity<Domain.Karten.Karte>().HasIndex(k => new { k.KartenverkaufId, k.PlatzId }).IsUnique().HasFilter("\"PlatzId\" IS NOT NULL AND \"BeendetDurchId\" IS NULL");   // keine Doppelbuchung (FA-1502)
+        builder.Entity<Domain.Karten.Karte>().HasIndex(k => k.Code).IsUnique();
+        builder.Entity<Domain.Karten.Karte>().HasOne<Domain.Karten.Kartenpreis>().WithMany().HasForeignKey(k => new { k.KartenpreisId, k.KartenverkaufId }).HasPrincipalKey(p => new { p.Id, p.KartenverkaufId }).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Domain.Karten.Karte>().ToTable(t => t.HasCheckConstraint("Karte_Stand",
+            "(\"Code\" IS NULL) = (\"AusgestelltDurchId\" IS NULL) AND (\"EntwertetDurchId\" IS NULL OR \"AusgestelltDurchId\" IS NOT NULL)"));
         ModellErgaenzen(builder);
     }
 
@@ -378,6 +404,9 @@ public sealed class UtcKonverter() : Microsoft.EntityFrameworkCore.Storage.Value
 public static class Fremdschluessel
 {
     public static readonly IReadOnlySet<string> Polymorph = new HashSet<string> { "BezugId", "GegenstandId" };
+
+    /// <summary>Verweise, die zusammen mit einer zweiten Spalte geprüft werden: Platzgruppe und Platz im selben Saalplan, Preis und Karte im selben Verkauf.</summary>
+    public static readonly IReadOnlySet<(string Tabelle, string Spalte)> Zusammengesetzt = new HashSet<(string, string)> { ("Platz", "PlatzgruppeId"), ("Karte", "KartenpreisId") };
 
     /// <summary>Verweise auf den Vorgang heißen nach dem, was er getan hat: ErfasstDurchId, AngelegtDurchId, BeendetDurchId …</summary>
     private const string VorgangEndung = "Durch";

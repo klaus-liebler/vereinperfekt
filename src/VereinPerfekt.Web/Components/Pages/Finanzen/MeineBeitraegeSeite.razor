@@ -13,12 +13,7 @@
 <FehlerHinweis Fehler="fehler" />
 @if (rueckkehr is { } r)
 {
-    <p class="@(r == Anbieterstand.Bezahlt ? "naechste-schritte" : "hinweis")" role="status">@(r switch
-    {
-        Anbieterstand.Bezahlt => "Ihre Zahlung ist angekommen. Danke!",
-        Anbieterstand.Offen => "Die Zahlung ist noch nicht bestätigt. Sie müssen nichts tun, wir sehen weiter nach.",
-        _ => "Die Zahlung wurde abgebrochen. Es wurde nichts abgebucht.",
-    })</p>
+    <Zahlungsrueckkehr Stand="r" />
 }
 @if (liste is { Count: 0 })
 {

@@ -353,9 +353,9 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         db.Add(storno);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        if (f.LaufmeldungId is not null)
+        if (f.BestellungId is not null)
         {
-            return NaechsteSchritte.Mit($"Forderung {f.Nummer} ist storniert. Der Startplatz bleibt, bis die Leitung ihn abmeldet.", new Folgeschritt("Offene Forderungen", "/finanzen/offen", true));
+            return NaechsteSchritte.Mit($"Forderung {f.Nummer} ist storniert. Startplatz oder Karten bleiben, bis die Leitung sie abmeldet oder storniert.", new Folgeschritt("Offene Forderungen", "/finanzen/offen", true));
         }
 
         var art = await db.Q<Beitragslauf>().Where(l => l.Id == f.BeitragslaufId).Select(l => l.Art).FirstOrDefaultAsync(abbruch);

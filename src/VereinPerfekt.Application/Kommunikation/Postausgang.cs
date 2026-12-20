@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -62,14 +63,14 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         });
     }
 
-    /// <summary>Mail zu einer Laufmeldung (UC-2302) an einen Gast; mit <paramref name="unterdrueckt"/> nur dokumentiert.</summary>
-    public Postausgangseintrag Einstellen(Vorgang vorgang, Laufmeldung meldung, string betreff, string text, string anlass, Unterdrueckungsgrund? unterdrueckt = null)
+    /// <summary>Mail zu einer Bestellung (UC-2302, UC-1503) an einen Gast; mit <paramref name="unterdrueckt"/> nur dokumentiert.</summary>
+    public Postausgangseintrag Einstellen(Vorgang vorgang, Bestellung bestellung, string betreff, string text, string anlass, Unterdrueckungsgrund? unterdrueckt = null)
     {
         ArgumentNullException.ThrowIfNull(vorgang);
-        ArgumentNullException.ThrowIfNull(meldung);
+        ArgumentNullException.ThrowIfNull(bestellung);
         return Einstellen(vorgang, new Postausgangseintrag
         {
-            LaufmeldungId = meldung.Id, Weg = Zustellweg.Mail, Adresse = meldung.Mail, Betreff = betreff, Text = text, Anlass = anlass, Unterdrueckt = unterdrueckt,
+            BestellungId = bestellung.Id, Weg = Zustellweg.Mail, Adresse = bestellung.Mail, Betreff = betreff, Text = text, Anlass = anlass, Unterdrueckt = unterdrueckt,
         });
     }
 
@@ -182,14 +183,14 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var antragIds = eintraege.Select(x => x.e.MitgliedsantragId).OfType<Guid>().Distinct().ToList();
         var antraege = await db.Q<Mitgliedsantrag>().AsNoTracking().Where(a => antragIds.Contains(a.Id))
             .Select(a => new { a.Id, Name = a.Vorname + " " + a.Nachname, a.Mail, a.ErziehungsberechtigtName }).ToDictionaryAsync(a => a.Id, abbruch);
-        var meldungIds = eintraege.Select(x => x.e.LaufmeldungId).OfType<Guid>().Distinct().ToList();
-        var laeufer = await db.Q<Laufmeldung>().Where(m => meldungIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name, abbruch);
+        var bestellungIds = eintraege.Select(x => x.e.BestellungId).OfType<Guid>().Distinct().ToList();
+        var gaeste = await db.Q<Bestellung>().Where(m => bestellungIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name, abbruch);
         return eintraege.Select(x =>
         {
             var v = versuche[x.e.Id].OrderBy(y => y.Zeitpunkt).ToList();
             var geraet = x.e.PushaboId is { } abo ? geraete.GetValueOrDefault(abo) : null;
             var empfaenger = (x.e.EmpfaengerPersonId ?? geraet?.PersonId) is { } p ? namen.GetValueOrDefault(p)?.Anzeigename
-                : x.e.LaufmeldungId is { } lauf ? $"{laeufer.GetValueOrDefault(lauf) ?? "gelöscht"} (Laufanmeldung)"
+                : x.e.BestellungId is { } b ? $"{gaeste.GetValueOrDefault(b) ?? "gelöscht"} (Gast)"
                 : x.e.MitgliedsantragId is { } id && antraege.TryGetValue(id, out var a)
                     ? a.Mail == x.e.Adresse ? $"{a.Name} (Antrag)" : $"{a.ErziehungsberechtigtName} (Antrag {a.Name})"
                     : null;

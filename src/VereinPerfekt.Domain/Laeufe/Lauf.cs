@@ -83,23 +83,6 @@ public class Startpreis : BeendbarerArbeitsdatensatz
     public int BetragCent { get; set; }
 }
 
-/// <summary>
-/// Anmeldung eines Gastes ohne Konto (UC-2302, FA-2301) für eine oder mehrere Personen; zahlt auch das Startgeld. Name und Kontakt sind nach der
-/// Löschfrist leer, die Zeile bleibt als Bezug der Forderung.
-/// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-[Schutzstufe(Schutzstufe.Sensibel)]
-public class Laufmeldung : Arbeitsdatensatz
-{
-    public Guid LaufId { get; set; }
-
-    public string? Name { get; set; }
-
-    public string? Mail { get; set; }
-
-    public string? Telefon { get; set; }
-}
-
 /// <summary>Wertungsklasse nach eigener Angabe; niemand muss sich festlegen.</summary>
 public enum Laufwertung
 {
@@ -132,7 +115,7 @@ public enum Startart
 [Schutzstufe(Schutzstufe.Sensibel)]
 public class Laufstart : BeendbarerArbeitsdatensatz
 {
-    public Guid LaufmeldungId { get; set; }
+    public Guid BestellungId { get; set; }
 
     public Guid LaufwettbewerbId { get; set; }
 

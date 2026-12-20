@@ -1,0 +1,43 @@
+@page "/veranstaltungen/saalplaene"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Karten
+@inject SaalplanDienst Dienst
+@inject NavigationManager Navigation
+
+@* Saalpläne der Spielstätten, wiederverwendbar für jeden Kartenverkauf (UC-1501). *@
+<PageTitle>Saalpläne – VereinPerfekt</PageTitle>
+<p><a href="veranstaltungen">Veranstaltungen</a></p>
+<h1>Saalpläne</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (liste is not null)
+{
+    <p class="einleitung">Ein Saalplan gilt für die Spielstätte und lässt sich für jede Vorstellung wieder nehmen. Ohne feste Plätze brauchen Sie keinen.</p>
+    @if (liste.Count == 0) { <p>Noch keiner.</p> }
+    <ul class="fundliste">
+        @foreach (var s in liste) { <li @key="s.Id"><p><a href="veranstaltungen/saalplaene/@s.Id"><strong>@s.Name</strong></a>, @s.Plaetze Plätze</p></li> }
+    </ul>
+    <form class="filter" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+        <label>Neuer Saalplan <input maxlength="200" required @bind="name" placeholder="z. B. Freilichtbühne" /></label>
+        <button type="submit">Anlegen</button>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<Saalplanzeile>? liste;
+    private FachlicherFehler? fehler;
+    private string name = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { liste = await Dienst.ListeAsync(); }
+        catch (FachlicherFehler f) { fehler = f; }
+    }
+
+    private async Task AnlegenAsync()
+    {
+        fehler = null;
+        try { Navigation.NavigateTo($"veranstaltungen/saalplaene/{(await Dienst.AnlegenAsync(name)).Id}"); }
+        catch (FachlicherFehler f) { fehler = f; }
+    }
+}

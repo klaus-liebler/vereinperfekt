@@ -1,0 +1,52 @@
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Finanzen
+
+@* Eine Bestellung für Leitung und Kasse: Karten drucken oder stornieren (UC-1506). *@
+<details class="posten">
+    <summary>@(Bestellung.Name ?? "Verkauf vor Ort"), @gueltig.Count @(gueltig.Count == 1 ? "Karte" : "Karten")
+        <span class="status @(Bestellung.OffenCent > 0 || Bestellung.ZuErstattenCent > 0 ? "offen" : "ok")">@Stand()</span></summary>
+    <p>Bestellt am @Vereinszeit.Lokal(Bestellung.Bestellt).ToString("dd.MM.yyyy, HH:mm") Uhr, Zahlweg: @Anzeige.Text(Bestellung.Zahlweg)
+        @if (Bestellung.Mail is { } mail) { <br />@mail }
+        @if (Bestellung.FreiAb is { } frei) { <br />@($"Ohne Zahlung frei ab {Vereinszeit.Lokal(frei):dd.MM.yyyy HH:mm} Uhr") }</p>
+    @if (gueltig.Any(k => k.Code is not null)) { <p><a href="veranstaltungen/karten/@Verkauf/pdf/@Bestellung.Id" target="_blank" rel="noopener">Karten drucken (PDF)</a></p> }
+    @if (gueltig.Count > 0)
+    {
+        <form class="formular" @onsubmit="() => Stornieren([.. gewaehlt], grund, bar)" @onsubmit:preventDefault>
+            <fieldset><legend>Stornieren</legend>
+                @foreach (var k in gueltig)
+                {
+                    <label class="auswahl" @key="k.Id"><input type="checkbox" disabled="@k.Entwertet" checked="@gewaehlt.Contains(k.Id)" @onchange="e => Waehlen(k.Id, e.Value is true)" /> @k.Platz, @k.Art, @Geld.Text(k.BetragCent)@(k.Entwertet ? " (schon eingelassen)" : "")</label>
+                }
+                <label>Grund <input maxlength="200" required @bind="grund" /></label>
+                @if (Bestellung.OffenCent == 0) { <label class="auswahl"><input type="checkbox" @bind="bar" /> Geld gleich bar aus der Kasse zurückgeben</label> }
+                <button type="submit" class="leise" disabled="@(gewaehlt.Count == 0)">Ausgewählte stornieren</button>
+            </fieldset>
+        </form>
+    }
+</details>
+
+@code {
+    private readonly HashSet<Guid> gewaehlt = [];
+    private List<Kartenzeile> gueltig = [];
+    private string? grund;
+    private bool bar;
+
+    [Parameter, EditorRequired] public Bestellzeile Bestellung { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Guid Verkauf { get; set; }
+
+    [Parameter, EditorRequired] public Func<IReadOnlyCollection<Guid>, string?, bool, Task> Stornieren { get; set; } = null!;
+
+    protected override void OnParametersSet()
+    {
+        gueltig = Bestellung.Karten.Where(k => !k.Ungueltig).ToList();
+        gewaehlt.IntersectWith(gueltig.Select(k => k.Id));
+    }
+
+    private void Waehlen(Guid id, bool an)
+    {
+        if (an) { gewaehlt.Add(id); } else { gewaehlt.Remove(id); }
+    }
+
+    private string Stand() => Bestellung.ZuErstattenCent > 0 ? $"{Geld.Text(Bestellung.ZuErstattenCent)} erstatten" : Bestellung.OffenCent > 0 ? $"{Geld.Text(Bestellung.OffenCent)} offen" : "bezahlt";
+}

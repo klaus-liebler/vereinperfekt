@@ -1,0 +1,12 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+
+@* Überweisungsdaten mit GiroCode. *@
+<p>@Geld.Text(BetragCent) an @Angaben.Empfaenger<br />IBAN: @Angaben.Iban<br />Verwendungszweck: <strong>@Angaben.Verwendungszweck</strong></p>
+<p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(Angaben.GiroCode)" alt="GiroCode mit denselben Angaben für die Banking-App" width="200" height="200" /></p>
+
+@code {
+    [Parameter, EditorRequired] public Ueberweisungsangaben Angaben { get; set; } = null!;
+
+    [Parameter, EditorRequired] public long BetragCent { get; set; }
+}

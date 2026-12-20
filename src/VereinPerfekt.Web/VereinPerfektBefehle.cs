@@ -64,7 +64,8 @@ public static class VereinPerfektBefehle
             .Ansicht("Veranstaltungen", "veranstaltungen", "fest konzert sommerfest programm checkliste helfer arbeitseinsatz", nummer: 70)
             .Formular("Veranstaltung anlegen", "veranstaltungen/neu", "neues fest planen konzert vorstellung", nummer: 71)
             .Ansicht("Aufgaben", "aufgaben", "todo zu tun erledigen aufgabenkorb zuständig", nummer: 72)
-            .Ansicht("Checklisten-Vorlagen", "veranstaltungen/vorlagen", "vorlage checkliste pfingstturnier konzert jahreshauptversammlung wiederverwenden", nummer: 73))
+            .Ansicht("Checklisten-Vorlagen", "veranstaltungen/vorlagen", "vorlage checkliste pfingstturnier konzert jahreshauptversammlung wiederverwenden", nummer: 73)
+            .Ansicht("Saalpläne", "veranstaltungen/saalplaene", "saalplan plätze reihen sitzplatz rollstuhlplatz bühne karten tickets", nummer: 74))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)

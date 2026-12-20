@@ -81,6 +81,10 @@ public enum Zahlungsart
     Bar,
     [Description("online")]
     Online,
+
+    /// <summary>Karte am Gerät der Abendkasse; die Bank schreibt die Summe später gut.</summary>
+    [Description("Karte vor Ort")]
+    Karte,
 }
 
 /// <summary>

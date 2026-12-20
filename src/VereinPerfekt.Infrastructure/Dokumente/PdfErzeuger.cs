@@ -54,12 +54,48 @@ public sealed class PdfErzeuger : IPdfErzeuger
         }
 
         Mitte(urkunde.OrtDatum, 11, false, 0.8);
-        using var daten = QRCoder.QRCodeGenerator.GenerateQrCode(urkunde.Pruefadresse, QRCoder.QRCodeGenerator.ECCLevel.M);
-        var qr = s.AddParagraph();
-        (qr.Format.Alignment, qr.Format.SpaceBefore) = (ParagraphAlignment.Center, Unit.FromCentimeter(0.4));
-        qr.AddImage("base64:" + Convert.ToBase64String(new QRCoder.BitmapByteQRCode(daten).GetGraphic(8))).Width = Unit.FromCentimeter(2.4);
+        QrCode(s, urkunde.Pruefadresse, 2.4, 0.4);
         Mitte($"Echtheit prüfen: {urkunde.Pruefadresse}", 8, false, 0.1);
         return Speichern(dok);
+    }
+
+    public byte[] Karten(IReadOnlyList<Eintrittskarte> karten)
+    {
+        ArgumentNullException.ThrowIfNull(karten);
+        var dok = Dokument(karten[0].Titel);
+        foreach (var k in karten)
+        {
+            var s = dok.AddSection();
+            s.PageSetup = dok.DefaultPageSetup.Clone();
+            (s.PageSetup.PageWidth, s.PageSetup.PageHeight) = (Unit.FromCentimeter(10.5), Unit.FromCentimeter(14.8));
+            s.PageSetup.TopMargin = s.PageSetup.BottomMargin = s.PageSetup.LeftMargin = s.PageSetup.RightMargin = Unit.FromCentimeter(0.8);
+            void Zeile(string text, double groesse, bool fett, double davor)
+            {
+                var p = s.AddParagraph(text);
+                (p.Format.Font.Size, p.Format.Font.Bold, p.Format.SpaceBefore) = (groesse, fett, Unit.FromCentimeter(davor));
+            }
+
+            Zeile(k.Verein, 9, false, 0);
+            Zeile(k.Titel, 16, true, 0.1);
+            Zeile(k.Wann, 9.5, false, 0.2);
+            Zeile(k.Ort, 9.5, false, 0.05);
+            Zeile(k.Platz, 13, true, 0.35);
+            Zeile(k.Art, 9.5, false, 0.05);
+            QrCode(s, k.Code, 5, 0.4);
+            var code = s.AddParagraph(k.Code);
+            (code.Format.Alignment, code.Format.Font.Size, code.Format.Font.Bold) = (ParagraphAlignment.Center, 12, true);
+            Zeile("Der Code gilt einmal. Bitte nicht weitergeben oder veröffentlichen.", 7.5, false, 0.2);
+        }
+
+        return Speichern(dok);
+    }
+
+    private static void QrCode(Section s, string inhalt, double breite, double davor)
+    {
+        using var daten = QRCoder.QRCodeGenerator.GenerateQrCode(inhalt, QRCoder.QRCodeGenerator.ECCLevel.M);
+        var qr = s.AddParagraph();
+        (qr.Format.Alignment, qr.Format.SpaceBefore) = (ParagraphAlignment.Center, Unit.FromCentimeter(davor));
+        qr.AddImage("base64:" + Convert.ToBase64String(new QRCoder.BitmapByteQRCode(daten).GetGraphic(8))).Width = Unit.FromCentimeter(breite);
     }
 
     private static Document Dokument(string titel)

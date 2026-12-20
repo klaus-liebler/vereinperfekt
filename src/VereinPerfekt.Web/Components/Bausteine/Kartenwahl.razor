@@ -1,0 +1,153 @@
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Karten
+
+@* Karten auswählen, auf der öffentlichen Seite wie an der Abendkasse: Plätze im Saalplan oder nur Stückzahlen (UC-1502, UC-1504). *@
+@if (Plan is { } plan)
+{
+    <div class="filter">
+        <label>Wie viele Plätze nebeneinander? <input type="number" min="1" max="@Hoechstens" inputmode="numeric" @bind="anzahl" class="schmal" /></label>
+        @if (plan.Gruppen.Count > 1)
+        {
+            <label>Bereich <select @bind="bereich"><option value="">egal</option>@foreach (var g in plan.Gruppen) { <option value="@g.Id">@g.Name@(AbPreis(g.Id) is { } ab ? $", ab {Geld.Text(ab)}" : "")</option> }</select></label>
+        }
+        <button type="button" class="leise" @onclick="VorschlagenAsync">Gute Plätze vorschlagen</button>
+    </div>
+    <p>Oder selbst im Plan auswählen:</p>
+    <div class="rollbar" tabindex="0" role="region" aria-label="Saalplan, seitlich verschiebbar"><Platzwahl Plan="plan" Belegt="Belegt" Gewaehlt="wahl.Select(w => w.Platz!.Id).ToList()" Umschalten="UmschaltenAsync" /></div>
+    @if (hinweis is not null) { <p class="hinweis" role="alert">@hinweis</p> }
+    @if (wahl.Count > 0)
+    {
+        <ul class="kartenliste" aria-label="Ausgewählte Plätze">
+            @foreach (var w in wahl)
+            {
+                var p = w.Platz!;
+                <li @key="p.Id">
+                    <label>@Name(p) <select value="@w.Preis" @onchange="e => PreisAsync(w, e.Value)">@foreach (var k in Moeglich(p)) { <option value="@k.Id">@k.Name, @Geld.Text(k.BetragCent)</option> }</select></label>
+                    <button type="button" class="leise" aria-label="@($"{Name(p)} wieder abwählen")" @onclick="() => UmschaltenAsync(p)">Abwählen</button>
+                </li>
+            }
+        </ul>
+    }
+}
+else
+{
+    <div class="stueckzahlen">
+        @foreach (var k in Preise)
+        {
+            <label @key="k.Id">@k.Name, @Geld.Text(k.BetragCent)
+                <input type="number" min="0" max="@Hoechstens" inputmode="numeric" value="@wahl.Count(w => w.Preis == k.Id)" @onchange="e => MengeAsync(k, e.Value)" />
+            </label>
+        }
+    </div>
+}
+<p role="status"><strong>@(wahl.Count == 0 ? "Noch keine Karte gewählt." : $"{wahl.Count} {(wahl.Count == 1 ? "Karte" : "Karten")}, zusammen {Geld.Text(SummeCent)}")</strong></p>
+
+@code {
+    private sealed class Eintrag
+    {
+        public Platz? Platz { get; init; }
+
+        public Guid Preis { get; set; }
+    }
+
+    private readonly List<Eintrag> wahl = [];
+    private int anzahl = 2;
+    private string bereich = "";
+    private string? hinweis;
+
+    [Parameter] public Saalplanansicht? Plan { get; set; }
+
+    [Parameter] public IReadOnlySet<Guid> Belegt { get; set; } = new HashSet<Guid>();
+
+    [Parameter, EditorRequired] public IReadOnlyList<Kartenpreis> Preise { get; set; } = [];
+
+    [Parameter] public int Hoechstens { get; set; } = Kartenregeln.HoechstensJeBestellung;
+
+    /// <summary>Auswahl und Summe nach jeder Änderung.</summary>
+    [Parameter] public EventCallback<(IReadOnlyList<Kartenwunsch> Karten, long Cent)> Geaendert { get; set; }
+
+    private long SummeCent => wahl.Sum(w => (long)(Preise.FirstOrDefault(p => p.Id == w.Preis)?.BetragCent ?? 0));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (wahl.RemoveAll(w => w.Platz is { } p && Belegt.Contains(p.Id)) > 0)
+        {
+            hinweis = "Ein gewählter Platz ist inzwischen vergeben. Bitte einen anderen wählen.";
+            await MeldenAsync();
+        }
+    }
+
+    private string Name(Platz p) => $"{Plan!.Gruppen.First(g => g.Id == p.PlatzgruppeId).Name}, Reihe {p.Reihe}, {(p.Art == Platzart.Sitzplatz ? "Platz" : Anzeige.Text(p.Art))} {p.Nummer}";
+
+    private List<Kartenpreis> Moeglich(Platz p) => Preise.Where(k => k.PlatzgruppeId is null || k.PlatzgruppeId == p.PlatzgruppeId).OrderBy(k => k.Art).ToList();
+
+    private int? AbPreis(Guid gruppe) => Preise.Where(p => p.Art is Kartenart.Normal && (p.PlatzgruppeId is null || p.PlatzgruppeId == gruppe)).Min(p => (int?)p.BetragCent);
+
+    private Task MeldenAsync() => Geaendert.InvokeAsync(([.. wahl.Select(w => new Kartenwunsch(w.Platz?.Id, w.Preis))], SummeCent));
+
+    private void Dazu(Platz p)
+    {
+        var moeglich = Moeglich(p);
+        if (moeglich.Count == 0)
+        {
+            hinweis = "Für diesen Bereich gibt es noch keinen Preis.";
+            return;
+        }
+
+        var vorgabe = p.Art == Platzart.Begleitung ? moeglich.Find(k => k.Art == Kartenart.Begleitung) : null;
+        wahl.Add(new() { Platz = p, Preis = (vorgabe ?? moeglich[0]).Id });
+    }
+
+    private Task UmschaltenAsync(Platz p)
+    {
+        hinweis = null;
+        if (wahl.RemoveAll(w => w.Platz!.Id == p.Id) == 0)
+        {
+            if (wahl.Count >= Hoechstens)
+            {
+                hinweis = $"Mehr als {Hoechstens} Karten gehen hier nicht auf einmal.";
+                return Task.CompletedTask;
+            }
+
+            Dazu(p);
+        }
+
+        return MeldenAsync();
+    }
+
+    private Task VorschlagenAsync()
+    {
+        hinweis = null;
+        var gruppe = Guid.TryParse(bereich, out var g) ? g : (Guid?)null;
+        var frei = Plan!.Plaetze.Where(p => !Belegt.Contains(p.Id) && (gruppe is null || p.PlatzgruppeId == gruppe)).ToList();
+        var gefunden = Kartenregeln.Zusammen(frei, Plan.Plaetze, Math.Clamp(anzahl, 1, Hoechstens));
+        if (gefunden.Count == 0)
+        {
+            hinweis = "So viele Plätze nebeneinander sind hier nicht mehr frei. Bitte weniger, einen anderen Bereich oder einzelne Plätze im Plan wählen.";
+            return Task.CompletedTask;
+        }
+
+        wahl.Clear();
+        foreach (var p in gefunden)
+        {
+            Dazu(p);
+        }
+
+        return MeldenAsync();
+    }
+
+    private Task PreisAsync(Eintrag w, object? wert)
+    {
+        w.Preis = Guid.TryParse(wert as string, out var id) ? id : w.Preis;
+        return MeldenAsync();
+    }
+
+    private Task MengeAsync(Kartenpreis k, object? wert)
+    {
+        var n = int.TryParse(wert as string, out var x) ? Math.Clamp(x, 0, Hoechstens) : 0;
+        wahl.RemoveAll(w => w.Preis == k.Id);
+        wahl.AddRange(Enumerable.Range(0, n).Select(_ => new Eintrag { Preis = k.Id }));
+        return MeldenAsync();
+    }
+}

@@ -1,13 +1,13 @@
 @page "/entwicklung/zahlung/{Referenz}"
 @rendermode InteractiveServer
-@attribute [Authorize]
+@attribute [AllowAnonymous]
 @using VereinPerfekt.Adapters.Mocks
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject IServiceProvider Dienste
 @inject NavigationManager Navigation
 
-@* Ersatz für die Seite des Zahlungsanbieters; den Testanbieter gibt es nur in der Entwicklung. *@
+@* Ersatz für die Seite des Zahlungsanbieters; den Testanbieter gibt es nur in der Entwicklung. Ohne Anmeldung, weil auch Gäste bezahlen. *@
 <PageTitle>Testzahlung – VereinPerfekt</PageTitle>
 <h1>Testzahlung</h1>
 @if (auftrag is { } a)

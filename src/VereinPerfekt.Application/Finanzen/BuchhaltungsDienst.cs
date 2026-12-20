@@ -3,6 +3,7 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Finanzen;
@@ -291,7 +292,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var zahlungen = await (from z in db.Q<Zahlung>()
                                join f in db.Q<Forderung>() on z.ForderungId equals f.Id
                                where z.BarkasseId == id
-                               select new { z.Id, f.Nummer, Gast = f.LaufmeldungId != null }).ToDictionaryAsync(z => z.Id, z => ZahlungsDienst.Verwendungszweck(z.Nummer, z.Gast), abbruch);
+                               select new { z.Id, f.Nummer, Gast = f.BestellungId != null }).ToDictionaryAsync(z => z.Id, z => ZahlungsDienst.Verwendungszweck(z.Nummer, z.Gast), abbruch);
         long bestand = 0;
         var buch = bewegungen.Select((b, i) =>
         {
@@ -314,8 +315,17 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <param name="abbruch">Abbruch.</param>
     public async Task<(long DifferenzCent, NaechsteSchritte Schritte)> KassensturzAsync(Guid kasseId, IReadOnlyDictionary<int, int> stuecke, CancellationToken abbruch = default)
     {
-        ArgumentNullException.ThrowIfNull(stuecke);
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        var (soll, ist) = await ZaehlenAsync(kasseId, stuecke, abbruch);
+        return (ist - soll, NaechsteSchritte.Mit(ist == soll ? $"Die Kasse stimmt: {Geld.Text(ist)}."
+                : $"Gezählt {Geld.Text(ist)}, erwartet {Geld.Text(soll)}. Es {(ist > soll ? "sind" : "fehlen")} {Geld.Text(Math.Abs(ist - soll))}{(ist > soll ? " zu viel" : "")}. Bitte klären; bleibt es dabei, unter „Kassendifferenz“ buchen.",
+            new Folgeschritt("Barkassen", "/finanzen/kasse", true)));
+    }
+
+    /// <summary>Kassensturz; die Rechte prüft der rufende Dienst (Kasse des Vereins oder Abendkasse).</summary>
+    internal async Task<(long Soll, long Ist)> ZaehlenAsync(Guid kasseId, IReadOnlyDictionary<int, int> stuecke, CancellationToken abbruch)
+    {
+        ArgumentNullException.ThrowIfNull(stuecke);
         if (stuecke.Any(s => !Kassenzaehlung.Stuecke.Contains(s.Key) || s.Value is < 0 or > 100_000))
         {
             throw new FachlicherFehler("ZAEHLUNG_UNGUELTIG", "Eine Anzahl ist nicht möglich.");
@@ -335,10 +345,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         db.AddRange(stuecke.Where(s => s.Value > 0).Select(s => new Kassenzaehlung { KassensturzId = sturz.Id, StueckCent = s.Key, Anzahl = s.Value }));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        var ist = stuecke.Sum(s => (long)s.Key * s.Value);
-        return (ist - soll, NaechsteSchritte.Mit(ist == soll ? $"Die Kasse stimmt: {Geld.Text(ist)}."
-                : $"Gezählt {Geld.Text(ist)}, erwartet {Geld.Text(soll)}. Es {(ist > soll ? "sind" : "fehlen")} {Geld.Text(Math.Abs(ist - soll))}{(ist > soll ? " zu viel" : "")}. Bitte klären; bleibt es dabei, unter „Kassendifferenz“ buchen.",
-            new Folgeschritt("Barkassen", "/finanzen/kasse", true)));
+        return (soll, stuecke.Sum(s => (long)s.Key * s.Value));
     }
 
     // ---- Buchungen ----
@@ -497,10 +504,34 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var zahlungen = db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis);
         var ersatz = await zahlungen.Where(z => db.Q<Forderung>().Any(f => f.Id == z.ForderungId && db.Q<Beitragslauf>().Any(l => l.Id == f.BeitragslaufId && l.Art == Laufart.Pflichtstunden)))
             .SumAsync(z => z.BetragCent, abbruch);
-        var start = await zahlungen.Where(z => db.Q<Forderung>().Any(f => f.Id == z.ForderungId && f.LaufmeldungId != null)).SumAsync(z => z.BetragCent, abbruch);
+        var start = await zahlungen.Where(z => db.Q<Forderungsposition>().Any(p => p.ForderungId == z.ForderungId && p.Art == Positionsart.Startgeld)).SumAsync(z => z.BetragCent, abbruch);
+        // Eintritt zählt in der Kategorie, die am Kartenverkauf steht; eine Forderung gehört immer zu genau einem Verkauf.
+        var eintritt = await (from z in zahlungen
+                              let kategorie = (from p in db.Q<Forderungsposition>()
+                                               join x in db.Q<Karte>() on p.KarteId equals x.Id
+                                               join k in db.Q<Kartenverkauf>() on x.KartenverkaufId equals k.Id
+                                               where p.ForderungId == z.ForderungId
+                                               select (Guid?)k.BuchungskategorieId).FirstOrDefault()
+                              join k in db.Q<Buchungskategorie>() on kategorie equals k.Id
+                              select new { k.Sphaere, k.Name, z.BetragCent }).ToListAsync(abbruch);
+        foreach (var g in eintritt.GroupBy(e => (e.Sphaere, e.Name)))
+        {
+            var i = zeilen.FindIndex(z => z.Sphaere == g.Key.Sphaere && z.Kategorie == g.Key.Name);
+            var bisher = i < 0 ? new(g.Key.Sphaere, g.Key.Name, 0, 0) : zeilen[i];
+            var neu = bisher with { EinnahmenCent = bisher.EinnahmenCent + g.Sum(e => e.BetragCent) };
+            if (i < 0)
+            {
+                zeilen.Add(neu);
+            }
+            else
+            {
+                zeilen[i] = neu;
+            }
+        }
+
         foreach (var (name, sphaere, cent) in new[]
                  {
-                     ("Mitgliedsbeiträge", Sphaere.Ideell, await zahlungen.SumAsync(z => z.BetragCent, abbruch) - ersatz - start),
+                     ("Mitgliedsbeiträge", Sphaere.Ideell, await zahlungen.SumAsync(z => z.BetragCent, abbruch) - ersatz - start - eintritt.Sum(e => e.BetragCent)),
                      ("Ersatzbeträge für Pflichtstunden", Sphaere.Ideell, ersatz), ("Startgelder aus Anmeldungen", Sphaere.Zweckbetrieb, start),
                  })   // Sphäre ⚑ prüfen
         {

@@ -1,0 +1,54 @@
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Karten
+
+@* Preisliste eines Kartenverkaufs: je Bereich oder für alle (FA-1504). Verkaufte Karten behalten ihren Preis. *@
+<form @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    @for (var i = 0; i < zeilen.Count; i++)
+    {
+        var z = zeilen[i];
+        <fieldset class="filter" @key="z">
+            <legend class="unsichtbar">Preis @(i + 1)</legend>
+            <label>Art <select @bind="z.Art">@foreach (var x in Enum.GetValues<Kartenart>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+            <label>Name <input maxlength="200" required @bind="z.Name" /></label>
+            @if (Gruppen.Count > 0)
+            {
+                <label>Bereich <select @bind="z.Gruppe"><option value="">alle</option>@foreach (var g in Gruppen) { <option value="@g.Id">@g.Name</option> }</select></label>
+            }
+            @if (z.Art is Kartenart.Normal or Kartenart.Ermaessigt) { <label>Euro <input type="number" min="0" max="1000" step="0.01" required class="schmal" @bind="z.Euro" /></label> }
+            <button type="button" class="leise" aria-label="@($"Preis {z.Name} streichen")" @onclick="() => zeilen.Remove(z)">Streichen</button>
+        </fieldset>
+    }
+    <p class="knopfreihe">
+        <button type="button" class="leise" @onclick="() => zeilen.Add(new())">Preis ergänzen</button>
+        <button type="submit">Preise speichern</button>
+    </p>
+    <p class="fussnote">Begleitpersonen und Freikarten kosten nichts. Freikarten gibt es nur an der Kasse. Auf der Karte steht bei Ermäßigungen nur „ermäßigt“, nie der Grund.</p>
+</form>
+
+@code {
+    private sealed class Zeile
+    {
+        public string Gruppe { get; set; } = "";
+
+        public Kartenart Art { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public decimal Euro { get; set; }
+    }
+
+    private List<Zeile> zeilen = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<Kartenpreisangabe> Preise { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<Platzgruppe> Gruppen { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<IReadOnlyList<Kartenpreisangabe>, Task> Speichern { get; set; } = null!;
+
+    protected override void OnInitialized() => zeilen = Preise.Count > 0
+        ? [.. Preise.Select(p => new Zeile { Gruppe = $"{p.PlatzgruppeId}", Art = p.Art, Name = p.Name, Euro = p.BetragCent / 100m })]
+        : [.. (Gruppen.Count > 0 ? Gruppen.Select(g => $"{g.Id}") : [""]).Select(g => new Zeile { Gruppe = g, Name = "Erwachsene", Euro = 10 }), new() { Art = Kartenart.Begleitung, Name = "Begleitperson" }];
+
+    private Task AbsendenAsync() => Speichern([.. zeilen.Select(z => new Kartenpreisangabe(Guid.TryParse(z.Gruppe, out var g) ? g : null, z.Art, z.Name,
+        z.Art is Kartenart.Normal or Kartenart.Ermaessigt ? (int)Math.Round(z.Euro * 100, MidpointRounding.AwayFromZero) : 0))]);
+}

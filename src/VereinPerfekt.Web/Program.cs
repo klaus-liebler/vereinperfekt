@@ -7,6 +7,7 @@ using VereinPerfekt.Infrastructure;
 using VereinPerfekt.Infrastructure.Persistenz;
 using VereinPerfekt.Infrastructure.Schutz;
 using VereinPerfekt.Infrastructure.Startdaten;
+using VereinPerfekt.Infrastructure.Zahlung;
 using VereinPerfekt.Infrastructure.Zustellung;
 using VereinPerfekt.Web;
 using VereinPerfekt.Web.Sicherheit;
@@ -55,8 +56,9 @@ builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Posta
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.TaeglichesAufraeumen>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Zahlungsabgleich>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Schichterinnerung>();
-builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Startplatzabgleich>();
-// Online-Zahlung: bis zum Mollie-Adapter nur der Testanbieter, und nur in der Entwicklung (FA-314, FA-316).
+builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Platzabgleich>();
+// Online-Zahlung: Mollie, sobald ein Schlüssel konfiguriert ist (FA-316); der Testanbieter ohne Geld nur in der Entwicklung (FA-314).
+builder.Services.AddMollie(builder.Configuration, builder.Environment.IsProduction());
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddSingleton<VereinPerfekt.Adapters.Mocks.MockZahlungsanbieter>();
@@ -77,6 +79,11 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OeffentlichePfade.Add("/fundbuero/verlust");
     o.OeffentlichePfade.Add(Kalenderdateien.Pfad);
     o.OeffentlichePfade.Add(Laufdateien.Pfad);
+    o.OeffentlichePfade.Add(MollieAnbieter.Meldepfad);
+    o.OeffentlichePfade.Add(Einlassschnittstelle.Kartenpfad);
+    o.OhneCache.Add(Einlassschnittstelle.Kartenpfad);
+    o.OhneCache.Add(Einlassschnittstelle.Einlasspfad);
+    o.OhneCache.Add("/veranstaltungen/karten");
     o.OhneCache.Add(Laufdateien.Pfad);
     o.OhneCache.Add("/veranstaltungen/laeufe");
     o.OhneCache.Add("/kalender");
@@ -135,6 +142,8 @@ app.MapVersammlungen();
 app.MapFeld();
 app.MapLive();
 app.MapLaeufe();
+app.MapZahlungsmeldung();
+app.MapKarten();
 if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr uhr)
 {
     app.MapPost("/entwicklung/uhr", (DateTimeOffset zeit) => { uhr.Stellen(zeit); return Results.Ok(zeit); }).AllowAnonymous().DisableAntiforgery();

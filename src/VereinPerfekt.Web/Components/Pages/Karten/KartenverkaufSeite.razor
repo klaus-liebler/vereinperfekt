@@ -1,0 +1,147 @@
+@page "/veranstaltungen/karten/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using System.Globalization
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Finanzen
+@inject KartenDienst Dienst
+@inject AbendkasseDienst Kasse
+@inject TimeProvider Zeit
+@inject IConfiguration Konfiguration
+
+@* Leitung eines Kartenverkaufs: Angaben, Preise, Stand, Bestellungen, Einlass (UC-1501, UC-1505, UC-1506). *@
+<PageTitle>@(a?.Angaben.Bezeichnung ?? "Kartenverkauf") – VereinPerfekt</PageTitle>
+@if (a is not null) { <p><a href="veranstaltungen/@a.VeranstaltungId">@a.Veranstaltung</a></p> }
+<h1>@(a?.Angaben.Bezeichnung ?? "Kartenverkauf")</h1>
+@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+<FehlerHinweis Fehler="fehler" />
+@if (a is not null)
+{
+    var server = VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration);
+    <p>@a.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @a.Angaben.Beginn.ToString("HH:mm") Uhr · @a.Ort · @(a.Saalplan ?? "freie Platzwahl")<br />
+        Online-Verkauf: <strong>@(a.Angaben.VerkaufAb is { } ab ? $"offen ab {Vereinszeit.Lokal(ab):dd.MM.yyyy HH:mm} bis {Vereinszeit.Lokal(a.Angaben.VerkaufBis):dd.MM.yyyy HH:mm} Uhr" : "noch geschlossen")</strong></p>
+    <dl class="angaben">
+        <dt>Plätze</dt><dd>@a.Stand.Plaetze, davon frei @a.Stand.Frei</dd>
+        <dt>Verkauft</dt><dd>@a.Stand.Ausgestellt@(a.Stand.Gehalten > 0 ? $", dazu {a.Stand.Gehalten} reserviert oder noch nicht bezahlt" : "")</dd>
+        @if (a.Stand.Eingelassen > 0) { <dt>Im Haus</dt><dd>@a.Stand.Eingelassen</dd> }
+        <dt>Eingenommen</dt><dd>@Geld.Text(a.Stand.EingenommenCent)</dd>
+    </dl>
+    <p class="knopfreihe">
+        @if (a.Angaben.VerkaufAb is null && a.Preise.Count > 0)
+        {
+            <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AendernAsync(Id, a.Angaben with { VerkaufAb = Zeit.GetUtcNow() }))">Online-Verkauf jetzt öffnen</button>
+        }
+        <a class="knopf" href="veranstaltungen/karten/@Id/kasse">Abendkasse</a>
+        <a href="karten/@a.Code">Öffentliche Seite</a>
+    </p>
+
+    <details class="posten" open="@(a.Preise.Count == 0)"><summary>Preise (@a.Preise.Count)</summary>
+        <Preisformular @key="a.Preise" Preise="a.Preise" Gruppen="a.Gruppen" Speichern="p => AusfuehrenAsync(() => Dienst.PreiseSpeichernAsync(Id, p))" />
+    </details>
+    <details class="posten"><summary>Angaben ändern</summary>
+        <Verkaufsformular @key="a.Angaben" Angaben="a.Angaben" Tag="a.Datum" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
+        <p><button type="button" class="leise" @onclick="StreichenAsync">Kartenverkauf streichen</button></p>
+    </details>
+    <details class="posten"><summary>Plakat und Website: QR-Code und Code zum Einbetten</summary>
+        <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/karten/{a.Code}")" alt="QR-Code zum Kartenkauf" width="200" height="200" /><br />@server/karten/@a.Code</p>
+        <p>Auf der Vereinswebsite zeigt dieser Code die Platzwahl direkt auf der Seite. Die Website muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
+        <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{server}/einbetten/verein.js\" defer></script>\n<verein-karten code=\"{a.Code}\"></verein-karten>")</textarea>
+    </details>
+    <details class="posten" open="@(einlass is not null)"><summary>Einlass mit dem Handy</summary>
+        <p>Wer am Einlass steht, öffnet diesen Link auf dem Handy, ohne Anmeldung. Er prüft Karten auch, wenn das Netz ausfällt. Ein neuer Link macht den alten ungültig.</p>
+        @if (einlass is { } link)
+        {
+            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/einlass/{link}")" alt="QR-Code zur Einlass-Seite" width="200" height="200" /><br /><a href="einlass/@link">@server/einlass/@link</a></p>
+            <p class="fussnote">Der Link wird nur jetzt angezeigt.</p>
+        }
+        <button type="button" @onclick="EinlassAsync">@(a.EinlassLink ? "Neuen Einlass-Link erstellen" : "Einlass-Link erstellen")</button>
+    </details>
+
+    <h2>Bestellungen</h2>
+    @if (bestellungen.Sum(b => b.ZuErstattenCent) is > 0 and var summe)
+    {
+        <p class="hinweis">Zu erstatten: @Geld.Text(summe). Online-Zahlungen erstattet die Kasse unter <a href="finanzen/offen">Offene Forderungen</a>.</p>
+    }
+    <div class="filter">
+        <label>Suchen (Name oder E-Mail) <input type="search" @bind="suche" @bind:event="oninput" /></label>
+        <label>Zeigen <select @bind="filter"><option value="alle">alle</option><option value="offen">noch nicht bezahlt</option><option value="erstatten">zu erstatten</option></select></label>
+    </div>
+    var treffer = Treffer().ToList();
+    <p role="status">@treffer.Count @(treffer.Count == 1 ? "Bestellung" : "Bestellungen")@(treffer.Count > Hoechstens ? $", gezeigt werden die ersten {Hoechstens}; bitte genauer suchen" : "").</p>
+    @foreach (var b in treffer.Take(Hoechstens))
+    {
+        <Bestellanzeige @key="b.Id" Bestellung="b" Verkauf="Id" Stornieren="(karten, grund, bar) => AusfuehrenAsync(() => Kasse.StornierenAsync(Id, b.Id, karten, grund, bar))" />
+    }
+}
+
+@code {
+    private const int Hoechstens = 50;
+
+    private static readonly CultureInfo Kultur = CultureInfo.GetCultureInfo("de-DE");
+
+    private Verkaufsansicht? a;
+    private IReadOnlyList<Bestellzeile> bestellungen = [];
+    private FachlicherFehler? fehler;
+    private string? meldung, einlass;
+    private string suche = "", filter = "alle";
+
+    [Parameter] public Guid Id { get; set; }
+
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task LadenAsync() => (a, bestellungen) = (await Dienst.AnsichtAsync(Id), await Dienst.BestellungenAsync(Id));
+
+    private IEnumerable<Bestellzeile> Treffer()
+    {
+        var gesucht = Suchtext.Normalisieren(suche);
+        return bestellungen.Where(b => filter switch { "offen" => b.OffenCent > 0, "erstatten" => b.ZuErstattenCent > 0, _ => true }
+                                       && (gesucht.Length == 0 || Suchtext.Normalisieren($"{b.Name} {b.Mail}").Contains(gesucht, StringComparison.Ordinal)));
+    }
+
+    private Task EinlassAsync() => AusfuehrenAsync(async () =>
+    {
+        einlass = await Dienst.EinlassLinkAsync(Id);
+        return NaechsteSchritte.Mit("Der Einlass-Link ist erstellt.", new Folgeschritt("Öffnen", $"/einlass/{einlass}", true));
+    });
+
+    private async Task StreichenAsync()
+    {
+        var zurueck = $"veranstaltungen/{a!.VeranstaltungId}";
+        if (await AusfuehrenAsync(() => Dienst.StreichenAsync(Id), laden: false))
+        {
+            Navigation.NavigateTo(zurueck);
+        }
+    }
+
+    private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion, bool laden = true)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            meldung = (await aktion()).Meldung;
+            if (laden)
+            {
+                await LadenAsync();
+            }
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        StateHasChanged();
+        return fehler is null;
+    }
+}

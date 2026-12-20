@@ -175,7 +175,7 @@ public sealed class LaufergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         var starts = await db.Q<Laufstart>().AsNoTracking().Where(s => s.LaufwettbewerbId == w.Id && s.BeendetDurchId == null && s.Startnummer != null).ToListAsync(abbruch);
         var ergebnisse = await GeltendeAsync(db, starts.Select(s => s.Id).ToList(), abbruch);
-        var freigaben = oeffentlich ? await Startplaetze.NamensfreigabenAsync(db, w.LaufId, null, abbruch) : [];
+        var freigaben = oeffentlich ? await Startplaetze.NamensfreigabenAsync(db, Startplaetze.DesLaufs(db, w.LaufId), abbruch) : [];
         var plaetze = w.Zeitwertung
             ? Laufregeln.Plaetze(starts.Where(s => ergebnisse.ContainsKey(s.Id)).Select(s => new Wertungszeile(s.Id, s.Wertung, s.Startart, s.Geburtsjahr, ergebnisse[s.Id].Stand, ergebnisse[s.Id].ZeitMs)), jahr)
             : new Dictionary<Guid, Laufplatz>();
@@ -200,7 +200,7 @@ public sealed class LaufergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         var zugang = await meldungen.ZugangAsync(code, abbruch);
         var start = await db.Q<Laufergebnis>().Where(e => e.Id == ergebnisId).Select(e => e.LaufstartId).FirstOrDefaultAsync(abbruch);
-        return zugang is { } z && await db.Q<Laufstart>().AnyAsync(s => s.Id == start && s.LaufmeldungId == z.Meldung.Id, abbruch) ? await ErzeugenAsync(start, false, abbruch) : throw KeineUrkunde();
+        return zugang is { } z && await db.Q<Laufstart>().AnyAsync(s => s.Id == start && s.BestellungId == z.Meldung.Id, abbruch) ? await ErzeugenAsync(start, false, abbruch) : throw KeineUrkunde();
     }
 
     /// <summary>
@@ -212,7 +212,7 @@ public sealed class LaufergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var lauf = await LaufmeldeDienst.IdAsync(db, laufCode, abbruch) ?? throw KeineUrkunde();
         var start = await db.Q<Laufstart>().Where(s => s.Startnummer == startnummer && s.Geburtsjahr == geburtsjahr && s.BeendetDurchId == null
                                                        && db.Q<Laufwettbewerb>().Any(w => w.Id == s.LaufwettbewerbId && w.LaufId == lauf)).Select(s => (Guid?)s.Id).FirstOrDefaultAsync(abbruch);
-        return start is { } id && (await Startplaetze.NamensfreigabenAsync(db, lauf, null, abbruch)).GetValueOrDefault(id) is not null ? await ErzeugenAsync(id, true, abbruch) : throw KeineUrkunde();
+        return start is { } id && (await Startplaetze.NamensfreigabenAsync(db, Startplaetze.DesLaufs(db, lauf), abbruch)).GetValueOrDefault(id) is not null ? await ErzeugenAsync(id, true, abbruch) : throw KeineUrkunde();
     }
 
     private static FachlicherFehler KeineUrkunde() => new("KEINE_URKUNDE", "Dazu gibt es keine Urkunde. Bitte Startnummer und Geburtsjahr prüfen oder den persönlichen Link aus der Anmeldemail nehmen; dort gibt es die Urkunde in jedem Fall.");

@@ -6,6 +6,7 @@ using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Personen;
@@ -171,6 +172,7 @@ public static class Demodaten
         Versammlungen(db, tag, verein, vorstand, jonas, ute, bernd);
         Sommerfest(db, tag, verein, jonas, ute, anna, lena);
         Laeufe(db, tag, verein, jonas);
+        Konzert(db, tag, verein, jonas, anna);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -541,10 +543,10 @@ public static class Demodaten
             var frau = i % 2 == 0;
             var kind = w == gestern[2];
             var (vorname, nachname) = ((frau ? frauen : maenner)[i * 7 % 10], namen[i * 5 % 13]);
-            var m = Neu(new Laufmeldung { LaufId = w.LaufId, Name = $"{vorname} {nachname}", Mail = $"lauf{i}@verein.example.org" }, eingang);
+            var m = Neu(new Bestellung { Name = $"{vorname} {nachname}", Mail = $"lauf{i}@verein.example.org" }, eingang);
             var s = Neu(new Laufstart
             {
-                LaufmeldungId = m.Id, LaufwettbewerbId = w.Id, Vorname = vorname, Nachname = nachname, Geburtsjahr = kind ? jahr - 6 - i % 5 : jahr - 14 - i * 11 % 55, Startnummer = nummer,
+                BestellungId = m.Id, LaufwettbewerbId = w.Id, Vorname = vorname, Nachname = nachname, Geburtsjahr = kind ? jahr - 6 - i % 5 : jahr - 14 - i * 11 % 55, Startnummer = nummer,
                 Wertung = i == 9 ? Laufwertung.Offen : frau ? Laufwertung.Frauen : Laufwertung.Maenner, Startart = i is 3 or 8 ? Startart.Rollstuhl : Startart.ZuFuss,
                 Verein = i % 3 == 0 ? "LG Auental" : i % 3 == 1 ? "FC Wiesenau Lauftreff" : null, Zustimmung = Einwilligende.Selbst,
             }, eingang);
@@ -559,7 +561,7 @@ public static class Demodaten
 
             if (i == 5)   // Guide für einen Läufer mit Sehbehinderung
             {
-                db.Add(Neu(new Laufstart { LaufmeldungId = m.Id, LaufwettbewerbId = w.Id, Vorname = "Keno", Nachname = "Lampe", Geburtsjahr = jahr - 41, Wertung = Laufwertung.Offen, BegleiteterStartId = s.Id }, eingang));
+                db.Add(Neu(new Laufstart { BestellungId = m.Id, LaufwettbewerbId = w.Id, Vorname = "Keno", Nachname = "Lampe", Geburtsjahr = jahr - 41, Wertung = Laufwertung.Offen, BegleiteterStartId = s.Id }, eingang));
             }
 
             if (i % 23 != 22)
@@ -573,6 +575,83 @@ public static class Demodaten
 
         (gestern[0].ErgebnisseFreigegebenDurchId, gestern[0].GeaendertDurchId) = (ergebnis.Id, ergebnis.Id);
         (gestern[2].ErgebnisseFreigegebenDurchId, gestern[2].GeaendertDurchId) = (ergebnis.Id, ergebnis.Id);
+    }
+
+    /// <summary>Einlass-Link des Konzerts (nur Demodaten, öffentlich bekannt).</summary>
+    public const string DemoEinlasscode = "KONZERT-DEMO";
+
+    /// <summary>Konzert des befreundeten Musikvereins in zwölf Tagen: Saalplan mit Rollstuhlplätzen, offener Verkauf, einige Karten verkauft oder reserviert.</summary>
+    private static void Konzert(Datenbank db, DateOnly tag, Guid verein, Guid jonas, Guid anna)
+    {
+        var anlage = V(db, "Kartenverkauf angelegt", Zeitpunkt(tag.AddDays(-25)), jonas);
+        var plan = Neu(new Saalplan { Name = "Bürgersaal Auental" }, anlage);
+        var parkett = Neu(new Platzgruppe { SaalplanId = plan.Id, Name = "Parkett", Reihenfolge = 0 }, anlage);
+        var empore = Neu(new Platzgruppe { SaalplanId = plan.Id, Name = "Empore", Reihenfolge = 1 }, anlage);
+        db.AddRange(plan, parkett, empore);
+        var plaetze = new List<Platz>();
+        for (var r = 0; r < 11; r++)
+        {
+            var oben = r >= 8;
+            for (var n = 1; n <= 14; n++)
+            {
+                plaetze.Add(Neu(new Platz
+                {
+                    SaalplanId = plan.Id, PlatzgruppeId = oben ? empore.Id : parkett.Id, Reihe = $"{(char)('A' + r)}", Nummer = n, X = n - 1 + (n > 7 ? 1 : 0), Y = r,
+                    Art = r > 0 ? Platzart.Sitzplatz : n is 1 or 14 ? Platzart.Rollstuhl : n is 2 or 13 ? Platzart.Begleitung : Platzart.Sitzplatz, AmAusgang = r == 7 && (n is 1 or 14),
+                }, anlage));
+            }
+        }
+
+        db.AddRange(plaetze);
+        var v = Neu(new Veranstaltung { EinheitId = verein, Name = "Frühjahrskonzert im Bürgersaal", Ort = "Bürgersaal Auental", Datum = tag.AddDays(12), Beginn = new(18, 30) }, anlage);
+        var k = Neu(new Kartenverkauf
+        {
+            VeranstaltungId = v.Id, Bezeichnung = "Frühjahrskonzert mit dem Musikverein Auental", Beginn = new(19, 30), Einlass = new(18, 45), SaalplanId = plan.Id, VerkaufAb = Zeitpunkt(tag.AddDays(-20)),
+            VerkaufBis = Zeitpunkt(tag.AddDays(12)), Reservierung = true, AbholungMinuten = Kartenregeln.AbholungVorgabe, BarkasseId = db.Set<Barkasse>().Local.Single().Id,
+            BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(x => x.Name == "Eintritte").Id,
+            Text = "Filmmusik und Märsche, rund zwei Stunden mit Pause. In der Pause verkauft die Jugend Brezeln und Getränke.",
+            Barrierefreiheit = "Stufenloser Eingang an der Parkseite, rollstuhlgerechtes WC im Erdgeschoss. Die Empore ist nur über eine Treppe erreichbar.",
+        }, anlage);
+        Kartenpreis Preis(Platzgruppe? g, Kartenart art, string name, int cent) => Neu(new Kartenpreis { KartenverkaufId = k.Id, PlatzgruppeId = g?.Id, Art = art, Name = name, BetragCent = cent }, anlage);
+        var (unten, jugend, hoch) = (Preis(parkett, Kartenart.Normal, "Erwachsene", 1200), Preis(parkett, Kartenart.Ermaessigt, "Ermäßigt", 600), Preis(empore, Kartenart.Normal, "Erwachsene", 900));
+        db.AddRange(v, k, Neu(new Veranstaltungsleitung { VeranstaltungId = v.Id, PersonId = anna }, anlage), unten, jugend, hoch, Preis(empore, Kartenart.Ermaessigt, "Ermäßigt", 450),
+            Preis(null, Kartenart.Begleitung, "Begleitperson", 0), Preis(null, Kartenart.Freikarte, "Freikarte", 0),
+            Neu(new Zugangslink { Art = Zugangslinkart.Einlass, KartenverkaufId = k.Id, CodeHash = Zugangslink.Hash(DemoEinlasscode) }, anlage));
+
+        var kaeufe = new (string Name, string Reihe, int Ab, int Anzahl, bool Bezahlt)[]
+        {
+            ("Familie Harms", "B", 4, 4, true), ("Dörte Claasen", "C", 6, 2, true), ("Gero Ihben", "C", 9, 2, false), ("Hanna Lampe", "D", 1, 3, true),
+            ("Enno Bremer", "E", 8, 5, false), ("Frieda Möhring", "I", 6, 2, true), ("Ilja Gosling", "F", 3, 2, true), ("Jule Evers", "J", 7, 4, true),
+        };
+        var nummer = 0;
+        foreach (var x in kaeufe)
+        {
+            var vorgang = V(db, "Karten bestellt", Zeitpunkt(tag.AddDays(-12 + nummer)), null, kanal: Kanal.Oeffentlich);
+            var b = Neu(new Bestellung { Name = x.Name, Mail = $"konzert{++nummer}@verein.example.org", Zahlweg = x.Bezahlt ? Zahlweg.Ueberweisung : Zahlweg.VorOrt }, vorgang);
+            var f = new Forderung { Nummer = nummer, BestellungId = b.Id, Faellig = v.Datum };
+            f.Durch(vorgang);
+            db.AddRange(b, f);
+            var summe = 0;
+            foreach (var p in plaetze.Where(p => p.Reihe == x.Reihe && p.Nummer >= x.Ab && p.Nummer < x.Ab + x.Anzahl))
+            {
+                var preis = p.PlatzgruppeId == empore.Id ? hoch : p.Nummer == x.Ab + 2 ? jugend : unten;
+                var karte = Neu(new Karte { BestellungId = b.Id, KartenverkaufId = k.Id, KartenpreisId = preis.Id, PlatzId = p.Id }, vorgang);
+                if (x.Bezahlt)
+                {
+                    (karte.Code, karte.AusgestelltDurch, karte.AusgestelltDurchId) = (Kartenregeln.NeuerCode(), vorgang, vorgang.Id);
+                }
+
+                summe += preis.BetragCent;
+                db.AddRange(karte, new Forderungsposition { ForderungId = f.Id, KarteId = karte.Id, Art = Positionsart.Eintritt, BetragCent = preis.BetragCent, Text = "Eintrittskarte" });
+            }
+
+            if (x.Bezahlt)
+            {
+                var z = new Domain.Finanzen.Zahlung { ForderungId = f.Id, Art = Zahlungsart.Ueberweisung, BetragCent = summe, Buchungstag = DateOnly.FromDateTime(Vereinszeit.Lokal(vorgang.Zeitpunkt)) };
+                z.Durch(vorgang);
+                db.Add(z);
+            }
+        }
     }
 
     /// <summary>Satzung mit einer früheren und der geltenden Fassung, Entwurf für die Hauptversammlung, dazu eine Hallenordnung.</summary>

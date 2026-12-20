@@ -174,6 +174,6 @@ public static partial class Zuordnungsvorschlaege
     }
 
     /// <summary>„RE12“, „RE 0012“, auch wenn die Bank „BeitragRE12“ zusammenzieht.</summary>
-    [GeneratedRegex(@"(?:(?<!\p{L})|(?<=Beitrag|Startgeld))RE[\s.:-]{0,2}0*(\d{1,9})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:(?<!\p{L})|(?<=Beitrag|Bestellung))RE[\s.:-]{0,2}0*(\d{1,9})(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Nummer();
 }

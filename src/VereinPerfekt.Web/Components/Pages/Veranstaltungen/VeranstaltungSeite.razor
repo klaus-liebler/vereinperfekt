@@ -8,6 +8,7 @@
 @inject SchichtDienst Schichten
 @inject DuplizierDienst Duplizierer
 @inject VereinPerfekt.Application.Laeufe.LaufDienst Laeufe
+@inject VereinPerfekt.Application.Karten.KartenDienst Karten
 @inject NavigationManager Navigation
 
 @* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
@@ -54,6 +55,7 @@
         @if (a.Angaben.Datum >= Dienst.Heute && !a.Abgesagt)
         {
             <details><summary>Lauf mit offener Anmeldung ergänzen</summary><VereinPerfekt.Web.Components.Pages.Laeufe.Laufformular Tag="a.Angaben.Datum" Speichern="LaufAnlegenAsync" /></details>
+            <details><summary>Kartenverkauf ergänzen</summary><VereinPerfekt.Web.Components.Pages.Karten.Verkaufsformular Tag="a.Angaben.Datum" Vorschlag="@a.Angaben.Name" Beginn="a.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" /></details>
         }
     }
 
@@ -177,12 +179,16 @@
         return (e.Name.Replace($"{e.Datum.Year}", $"{tag.Year}", StringComparison.Ordinal), tag);
     }
 
-    private async Task LaufAnlegenAsync(VereinPerfekt.Application.Laeufe.Laufangaben e)
+    private Task VerkaufAnlegenAsync(VereinPerfekt.Application.Karten.Verkaufsangaben e) => WeiterAsync(async () => $"veranstaltungen/karten/{(await Karten.AnlegenAsync(Id, e)).Id}");
+
+    private Task LaufAnlegenAsync(VereinPerfekt.Application.Laeufe.Laufangaben e) => WeiterAsync(async () => $"veranstaltungen/laeufe/{(await Laeufe.AnlegenAsync(Id, e)).Id}");
+
+    private async Task WeiterAsync(Func<Task<string>> anlegen)
     {
         (fehler, meldung) = (null, null);
         try
         {
-            Navigation.NavigateTo($"veranstaltungen/laeufe/{(await Laeufe.AnlegenAsync(Id, e)).Id}");
+            Navigation.NavigateTo(await anlegen());
         }
         catch (FachlicherFehler f)
         {

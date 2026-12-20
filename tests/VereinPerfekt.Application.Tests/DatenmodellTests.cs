@@ -77,17 +77,17 @@ public class DatenmodellTests
     }
 
     /// <summary>„Duplizieren ohne Live-Daten“ (FA-1405) kopiert diese Tabellen …</summary>
-    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis"];
+    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis"];
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
     private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
-        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufmeldung", "Laufstart"];
+        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte"];
 
     /// <summary>Eine neue Tabelle an einer Veranstaltung muss sich entscheiden, sonst fehlt sie beim Duplizieren unbemerkt.</summary>
     [Fact]
     public void Tabellen_einer_Veranstaltung_sind_Struktur_oder_Live_Daten()
     {
-        string[] teile = ["Veranstaltung", "Programmpunkt", "Turnier", "Versammlung", "Tagesordnungspunkt", "Aufgabe", "Schicht", "Lauf", "Laufwettbewerb"];
+        string[] teile = ["Veranstaltung", "Programmpunkt", "Turnier", "Versammlung", "Tagesordnungspunkt", "Aufgabe", "Schicht", "Lauf", "Laufwettbewerb", "Kartenverkauf"];
         var tabellen = Datenbank.Entitaetstypen.Where(t => t.GetProperties().Any(p => p.Name.EndsWith("Id", StringComparison.Ordinal) && p.Name != "Id" && Fremdschluessel.Ziel(t, p.Name) is { } ziel && teile.Contains(ziel.Name)))
             .Select(t => t.Name).Order().ToList();
         tabellen.ShouldBe(Struktur.Concat(Livedaten).Order().ToList());
@@ -97,6 +97,6 @@ public class DatenmodellTests
     private static readonly string[] FachlicheZeitpunkte =
     [
         "Fundsache.GefundenAm", "Verlustmeldung.VerlorenAm", "Spiel.Beginn", "Turnier.Meldeschluss", "Auswaertsteilnahme.RueckmeldungBis",
-        "Lauf.MeldungAb", "Lauf.Meldeschluss", "Hinweisfolie.SichtbarAb", "Hinweisfolie.SichtbarBis",
+        "Lauf.MeldungAb", "Lauf.Meldeschluss", "Kartenverkauf.VerkaufAb", "Kartenverkauf.VerkaufBis", "Hinweisfolie.SichtbarAb", "Hinweisfolie.SichtbarBis",
     ];
 }

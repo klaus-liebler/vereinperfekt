@@ -1,0 +1,142 @@
+@page "/karten/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using System.Globalization
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Karten
+@inject KartenkaufDienst Dienst
+@inject NavigationManager Navigation
+
+@* Karten kaufen oder reservieren ohne Konto (UC-1502). Mit ?rahmen=1 auf der Vereinswebsite eingebettet: Bezahlt wird dann auf einer eigenen Seite. *@
+<PageTitle>@(a?.Name ?? "Karten")</PageTitle>
+<div class="kartenkauf">
+    @if (geladen && a is null)
+    {
+        <h1>Karten</h1>
+        <p class="hinweis" role="alert">Diesen Kartenverkauf gibt es nicht (mehr).</p>
+    }
+    else if (a is { } k)
+    {
+        <h1>@k.Name</h1>
+        <p class="einleitung">@k.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @k.Beginn.ToString("HH:mm") Uhr@(k.Einlass is { } e ? $" (Einlass ab {e:HH:mm} Uhr)" : "")<br />@k.Ort<br />@k.Verein</p>
+        @if (k.Text is { } text) { <p class="umbruch">@text</p> }
+        @if (k.Barrierefreiheit is { } barrierefrei)
+        {
+            <h2>Barrierefreiheit</h2>
+            <p class="umbruch">@barrierefrei</p>
+        }
+        @if (fertig is { } seite)
+        {
+            <p class="naechste-schritte" role="status">@meldung</p>
+            <p><a class="knopf" href="@Navigation.ToAbsoluteUri($"karten/bestellung/{seite}")" target="_top">@(zahlweg == Zahlweg.Online ? "Weiter zum Bezahlen" : "Zu meinen Karten")</a></p>
+        }
+        else if (!k.Offen.Erlaubt)
+        {
+            <p class="hinweis">@k.Offen.Text</p>
+        }
+        else if (k.Frei == 0)
+        {
+            <p class="hinweis">Ausverkauft. Manchmal werden reservierte Plätze wieder frei; schauen Sie gern später noch einmal.</p>
+        }
+        else
+        {
+            <h2>Karten wählen</h2>
+            <p>@(k.Frei <= 20 ? $"Noch {k.Frei} Karten. " : "")Höchstens @Kartenregeln.HoechstensJeBestellung je Bestellung.</p>
+            <Kartenwahl Plan="k.Plan" Belegt="k.Belegt" Preise="k.Preise" Geaendert="x => (karten, cent) = x" />
+            @if (karten.Count > 0)
+            {
+                <h2>Bestellen</h2>
+                <form class="formular" @onsubmit="BestellenAsync" @onsubmit:preventDefault>
+                    <label>Name <input autocomplete="name" maxlength="200" required @bind="name" /></label>
+                    <label>E-Mail (dorthin kommen die Karten) <input type="email" autocomplete="email" maxlength="200" required @bind="mail" /></label>
+                    @if (cent > 0)
+                    {
+                        <fieldset><legend>Bezahlen</legend>
+                            @foreach (var w in k.Zahlwege)
+                            {
+                                <label class="auswahl" @key="w"><input type="radio" name="zahlweg" checked="@(zahlweg == w)" @onchange="() => zahlweg = w" /> @Text(w, k)</label>
+                            }
+                        </fieldset>
+                    }
+                    <FehlerHinweis Fehler="fehler" />
+                    <button type="submit" class="knopf gross" disabled="@laeuft">@(cent == 0 ? "Kostenlos bestellen" : zahlweg == Zahlweg.VorOrt ? $"Für {Geld.Text(cent)} reservieren" : $"Zahlungspflichtig bestellen: {Geld.Text(cent)}")</button>
+                </form>
+                <p class="fussnote">Name und E-Mail brauchen wir nur für diese Bestellung. @k.LoeschfristTage Tage nach der Veranstaltung löschen wir beides.</p>
+            }
+        }
+    }
+</div>
+@if (Rahmen is not null) { <script src="@Assets["einbetten/rahmen.js"]" defer></script> }
+
+@code {
+    private static readonly CultureInfo Kultur = CultureInfo.GetCultureInfo("de-DE");
+
+    private Kartenangebot? a;
+    private IReadOnlyList<Kartenwunsch> karten = [];
+    private FachlicherFehler? fehler;
+    private string? fertig, meldung;
+    private string name = "", mail = "";
+    private Zahlweg zahlweg;
+    private long cent;
+    private bool geladen, laeuft;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "rahmen")] public string? Rahmen { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LadenAsync();
+        zahlweg = a?.Zahlwege.FirstOrDefault() ?? default;
+        geladen = true;
+    }
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            a = await Dienst.AngebotAsync(Code);
+        }
+        catch (FachlicherFehler)
+        {
+            a = null;   // gestrichen
+        }
+    }
+
+    private static string Text(Zahlweg w, Kartenangebot k) => w switch
+    {
+        Zahlweg.Online => "Jetzt online, die Karten kommen sofort",
+        Zahlweg.Ueberweisung => $"Überweisung innerhalb von {Kartenregeln.UeberweisungTage} Tagen, dann kommen die Karten",
+        _ => $"An der Abendkasse, abholen bis {k.Beginn.AddMinutes(-k.AbholungMinuten):HH:mm} Uhr",
+    };
+
+    private async Task BestellenAsync()
+    {
+        if (laeuft)
+        {
+            return;
+        }
+
+        (fehler, laeuft) = (null, true);
+        try
+        {
+            var r = await Dienst.BestellenAsync(Code, new(name, mail, zahlweg, karten));
+            if (Rahmen is null)
+            {
+                Navigation.NavigateTo($"karten/bestellung/{r.Wert}?neu=1");
+                return;
+            }
+
+            (fertig, meldung) = (r.Wert, r.Folgeschritte.Meldung);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+            await LadenAsync();   // was inzwischen vergeben ist, sofort zeigen
+        }
+
+        laeuft = false;
+    }
+}

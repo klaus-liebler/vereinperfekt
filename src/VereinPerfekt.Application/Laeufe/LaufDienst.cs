@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Finanzen;
+using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Live;
 using VereinPerfekt.Application.Turniere;
@@ -243,12 +244,12 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var (_, v) = await ZumLeitenAsync(laufId, abbruch);
         var zeilen = await (from s in db.Q<Laufstart>()
                             join w in db.Q<Laufwettbewerb>() on s.LaufwettbewerbId equals w.Id
-                            join m in db.Q<Laufmeldung>() on s.LaufmeldungId equals m.Id
+                            join m in db.Q<Bestellung>() on s.BestellungId equals m.Id
                             where w.LaufId == laufId
                             orderby w.Beginn, w.NummerVon, s.Id
                             select new { Start = s, Wettbewerb = w.Name, m.Name, m.Mail, m.Telefon }).AsNoTracking().ToListAsync(abbruch);
         var geld = await Startplaetze.StaendeAsync(db, zeilen.Select(z => z.Start.Id).ToList(), abbruch);
-        var freigaben = await Startplaetze.NamensfreigabenAsync(db, laufId, null, abbruch);
+        var freigaben = await Startplaetze.NamensfreigabenAsync(db, Startplaetze.DesLaufs(db, laufId), abbruch);
         var nummern = zeilen.ToDictionary(z => z.Start.Id, z => z.Start.Startnummer);
         static string Schluessel(Laufstart s) => $"{s.LaufwettbewerbId}|{Suchtext.Normalisieren($"{s.Vorname} {s.Nachname}")}|{s.Geburtsjahr}";
         var doppelt = zeilen.Where(z => !z.Start.Beendet && z.Start.Nachname is not null).GroupBy(z => Schluessel(z.Start)).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();

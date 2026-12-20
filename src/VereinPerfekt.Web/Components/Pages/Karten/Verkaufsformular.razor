@@ -1,0 +1,79 @@
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Karten
+@inject KartenDienst Dienst
+
+@* Angaben eines Kartenverkaufs, beim Anlegen und Ändern (UC-1501). *@
+@if (auswahl is null) { return; }
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Was steht auf der Karte? <input @bind="name" maxlength="200" placeholder="z. B. Frühjahrskonzert" required /></label>
+    <label>Beginn <input type="time" @bind="beginn" required /></label>
+    <label>Einlass ab (freiwillig) <input type="time" @bind="einlass" /></label>
+    <label>Plätze
+        <select @bind="plan">
+            <option value="">freie Platzwahl</option>
+            @foreach (var s in auswahl.Saalplaene) { <option value="@s.Id">@s.Name (@s.Plaetze Plätze)</option> }
+        </select>
+    </label>
+    @if (plan.Length == 0) { <label>Höchstzahl der Karten <input type="number" min="1" max="100000" @bind="kontingent" required /></label> }
+    <p class="fussnote"><a href="veranstaltungen/saalplaene">Saalpläne anlegen und ändern</a></p>
+    @if (Angaben is not null) { <label>Online-Verkauf offen ab (leer = geschlossen) <input type="datetime-local" @bind="ab" /></label> }
+    <label>Online-Verkauf bis <input type="datetime-local" @bind="bis" required /></label>
+    <label class="auswahl"><input type="checkbox" @bind="reservierung" /> Reservieren und an der Abendkasse zahlen</label>
+    @if (reservierung) { <label>Nicht abgeholte Reservierungen werden frei: Minuten vor Beginn <input type="number" min="0" max="1440" @bind="abholung" required /></label> }
+    <label>Eintritt buchen als
+        <select @bind="kategorie" required>
+            <option value="">Bitte wählen</option>
+            @foreach (var k in auswahl.Kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }
+        </select>
+    </label>
+    <p class="fussnote">Ob Eintritt zum Zweckbetrieb gehört, hängt von Veranstaltung und Satzung ab (⚑ mit der Steuerberatung klären).</p>
+    <label>Barkasse der Abendkasse
+        <select @bind="kasse"><option value="">keine, nur Kartenzahlung</option>@foreach (var b in auswahl.Kassen) { <option value="@b.Id">@b.Name</option> }</select>
+    </label>
+    <label>Hinweise, z. B. Pause, Bewirtung, Wetter <textarea rows="3" maxlength="400" @bind="text"></textarea></label>
+    <label>Barrierefreiheit: Wege, WC, Höranlage, Ansprechperson <textarea rows="3" maxlength="400" @bind="barrierefrei"></textarea></label>
+    <button type="submit">Speichern</button>
+</form>
+
+@code {
+    private Verkaufsauswahl? auswahl;
+    private string name = "", plan = "", kategorie = "", kasse = "", text = "", barrierefrei = "";
+    private TimeOnly beginn = new(19, 30);
+    private TimeOnly? einlass;
+    private int? kontingent = 100;
+    private DateTime? ab;
+    private DateTime bis;
+    private bool reservierung = true;
+    private int abholung = Kartenregeln.AbholungVorgabe;
+
+    [Parameter] public Verkaufsangaben? Angaben { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Tag { get; set; }
+
+    /// <summary>Vorschlag aus der Veranstaltung.</summary>
+    [Parameter] public string Vorschlag { get; set; } = "";
+
+    [Parameter] public TimeOnly? Beginn { get; set; }
+
+    [Parameter, EditorRequired] public Func<Verkaufsangaben, Task> Speichern { get; set; } = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        (name, beginn) = (Vorschlag, Beginn ?? beginn);
+        bis = Tag.ToDateTime(beginn).AddHours(-2);
+        if (Angaben is { } a)
+        {
+            (name, beginn, einlass, plan, kontingent) = (a.Bezeichnung, a.Beginn, a.Einlass, $"{a.SaalplanId}", a.Kontingent);
+            (ab, bis) = (a.VerkaufAb is { } x ? Vereinszeit.Lokal(x) : null, Vereinszeit.Lokal(a.VerkaufBis));
+            (reservierung, abholung, kategorie, kasse, text, barrierefrei) = (a.Reservierung, a.AbholungMinuten, $"{a.KategorieId}", $"{a.BarkasseId}", a.Text ?? "", a.Barrierefreiheit ?? "");
+        }
+
+        auswahl = await Dienst.AuswahlAsync();
+    }
+
+    private static Guid? Id(string wert) => Guid.TryParse(wert, out var id) ? id : null;
+
+    private static DateTimeOffset Zeitpunkt(DateTime lokal) => Kartenregeln.Beginn(DateOnly.FromDateTime(lokal), TimeOnly.FromDateTime(lokal)).ToUniversalTime();
+
+    private Task AbsendenAsync() => Speichern(new(name, beginn, einlass, Id(plan), plan.Length == 0 ? kontingent : null, ab is { } x ? Zeitpunkt(x) : null, Zeitpunkt(bis), reservierung, abholung, Id(kategorie) ?? Guid.Empty, Id(kasse), text, barrierefrei));
+}

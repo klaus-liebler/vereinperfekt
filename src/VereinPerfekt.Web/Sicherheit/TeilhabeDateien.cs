@@ -51,6 +51,13 @@ public static class TeilhabeDateien
             return Results.BadRequest(new { text = "Bitte die Seite neu laden." });
         }
 
+        return await AlsPersonAsync(kontext, aktion);
+    }
+
+    /// <summary>Wie <see cref="AntwortenAsync"/>, für reine Abrufe per Link ohne Fälschungsschutz.</summary>
+    internal static async Task<IResult> AlsPersonAsync(HttpContext kontext, Func<Task<IResult>> aktion)
+    {
+        kontext.Response.Headers.CacheControl = "no-store";
         // Wie bei den Seiten: den geprüften Anmeldezustand der Anfrage übergeben, sonst handelt der Dienst ohne Person (AnmeldeAusfuehrung).
         if (kontext.RequestServices.GetRequiredService<AuthenticationStateProvider>() is IHostEnvironmentAuthenticationStateProvider anmeldung)
         {

@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Finanzen;
+using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Personen;
@@ -7,6 +9,7 @@ using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Application.Laeufe;
 using VereinPerfekt.Application.Live;
+using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
@@ -123,7 +126,9 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
             .Concat((await db.Q<Programmpunkt>().AsNoTracking().Where(p => p.VeranstaltungId == v.Id && p.BeendetDurchId == null).ToListAsync(abbruch))
                 .Select(p => new Programmteil(p.Id, Anzeige.Text(p.Art), p.Titel, p.Beginn, p.Ende, p.Ort, null, p.Art)))
             .Concat((await db.Q<Lauf>().AsNoTracking().Where(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null).ToListAsync(abbruch))
-                .Select(l => new Programmteil(l.Id, "Lauf", l.Bezeichnung, v.Beginn, null, null, $"lauf/{LiveVerteiler.Code(l.Id)}", null)));
+                .Select(l => new Programmteil(l.Id, "Lauf", l.Bezeichnung, v.Beginn, null, null, $"lauf/{LiveVerteiler.Code(l.Id)}", null)))
+            .Concat((await db.Q<Kartenverkauf>().AsNoTracking().Where(k => k.VeranstaltungId == v.Id && k.BeendetDurchId == null).ToListAsync(abbruch))
+                .Select(k => new Programmteil(k.Id, "Kartenverkauf", k.Bezeichnung, k.Beginn, null, null, $"karten/{LiveVerteiler.Code(k.Id)}", null)));
         return teile.OrderBy(t => t.Beginn ?? TimeOnly.MaxValue).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
     }
 
@@ -187,10 +192,10 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         v.GeaendertVon(vorgang);
         var helfer = verlegt ? await SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, v, $"Verlegt: {v.Name}",
             $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt, Ihre Schicht wandert mit. Wenn Sie da nicht können, tragen Sie sich bitte aus.", abbruch) : 0;
-        var laeufer = verlegt ? await LaufmeldeDienst.AlleBenachrichtigenAsync(db, postausgang, vorgang, v.Id, $"Verlegt: {v.Name}",
-            $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt, Ihre Anmeldung gilt weiter. Wenn Sie da nicht können, melden Sie sich bitte über Ihren persönlichen Link ab.", abbruch) : 0;
+        var gaeste = verlegt ? await BestellDienst.AlleBenachrichtigenAsync(db, postausgang, vorgang, v.Id, $"Verlegt: {v.Name}",
+            $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt, Ihre Anmeldung und Ihre Karten gelten weiter. Wenn Sie da nicht können, sagen Sie bitte über Ihren persönlichen Link ab.", abbruch) : 0;
         await db.SaveChangesAsync(abbruch);
-        return Schritte(id, verlegt ? $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt. Checkliste und Schichten sind mitgewandert.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(laeufer > 0 ? $" Anmeldungen zum Lauf benachrichtigt: {laeufer}; bitte dort den Meldeschluss prüfen." : "")}" : "Die Angaben sind gespeichert.");
+        return Schritte(id, verlegt ? $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt. Checkliste und Schichten sind mitgewandert.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(gaeste > 0 ? $" Gäste benachrichtigt: {gaeste}; bitte Meldeschluss und Verkaufszeit prüfen." : "")}" : "Die Angaben sind gespeichert.");
     }
 
     public async Task<NaechsteSchritte> AbsagenAsync(Guid id, string? grund, CancellationToken abbruch = default)
@@ -201,9 +206,9 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var vorgang = db.NeuerVorgang("Veranstaltung abgesagt", ausfuehrung, zeit, grund);
         v.BeendetVon(vorgang);
         var helfer = await SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, v, $"Abgesagt: {v.Name}", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} fällt aus, Ihre Schicht entfällt. Grund: {grund}", abbruch);
-        var laeufer = await LaufmeldeDienst.AlleBenachrichtigenAsync(db, postausgang, vorgang, v.Id, $"Abgesagt: {v.Name}", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} fällt leider aus. Grund: {grund}\n\nOb gezahltes Startgeld zurückgeht, steht in der Ausschreibung.", abbruch);
+        var gaeste = await BestellDienst.AlleBenachrichtigenAsync(db, postausgang, vorgang, v.Id, $"Abgesagt: {v.Name}", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} fällt leider aus. Grund: {grund}\n\nWie es mit schon gezahltem Geld weitergeht, sagt Ihnen der Verein.", abbruch);
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(laeufer > 0 ? $" Anmeldungen zum Lauf benachrichtigt: {laeufer}." : "")}", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
+        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(gaeste > 0 ? $" Gäste benachrichtigt: {gaeste}." : "")}", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
     }
 
     private async Task<Freigabe> AendernDarfAsync(Veranstaltung v, CancellationToken abbruch) =>

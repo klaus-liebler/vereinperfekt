@@ -1,9 +1,10 @@
 // Service Worker von VereinPerfekt (FA-401): Seiten kommen immer frisch vom Server (Rechte, aktuelle Daten) und landen nie im Cache,
 // weil sich mehrere Personen ein Gerät teilen können. Ohne Netz erscheint die Offline-Seite. Alles andere lädt der Browser selbst.
-const HUELLE = 'vp-huelle-v3';   // neue Nummer löscht alte Stände
-const DATEIEN = ['offline.html', 'offline.css', 'favicon.svg', 'hinweise-offline.html', 'hinweise-offline.js', 'feld-offline.html', 'feld.js', 'app.css'];
+const HUELLE = 'vp-huelle-v4';   // neue Nummer löscht alte Stände
+const DATEIEN = ['offline.html', 'offline.css', 'favicon.svg', 'hinweise-offline.html', 'hinweise-offline.js', 'feld-offline.html', 'feld.js', 'einlass-offline.html', 'einlass.js', 'app.css'];
 const OFFLINE = new URL('offline.html', self.registration.scope).href;
 const FELD = new URL('feld/', self.registration.scope).href, FELDSEITE = new URL('feld-offline.html', self.registration.scope).href;   // Eingabe am Feld (FA-804)
+const EINLASS = new URL('einlass/', self.registration.scope).href, EINLASSSEITE = new URL('einlass-offline.html', self.registration.scope).href;   // Einlass (UC-1505)
 const HINWEISE = new URL('hinweise-offline.html', self.registration.scope).href;   // zeigt nur, was die Übungsleitung selbst geladen hat (FA-602)
 
 self.addEventListener('install', (e) => {
@@ -19,7 +20,7 @@ self.addEventListener('fetch', (e) => {
     const url = new URL(e.request.url);
     if (url.origin !== self.location.origin) { return; }
     if (e.request.mode === 'navigate') {
-        e.respondWith(fetch(e.request).catch(() => caches.match(url.href === HINWEISE ? HINWEISE : url.href.startsWith(FELD) ? FELDSEITE : OFFLINE)));
+        e.respondWith(fetch(e.request).catch(() => caches.match(url.href === HINWEISE ? HINWEISE : url.href.startsWith(FELD) ? FELDSEITE : url.href.startsWith(EINLASS) ? EINLASSSEITE : OFFLINE)));
     } else if (e.request.method === 'GET' && DATEIEN.some((d) => new URL(d, self.registration.scope).href === url.href)) {
         e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
     }

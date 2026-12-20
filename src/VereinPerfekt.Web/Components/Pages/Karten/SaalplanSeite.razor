@@ -1,0 +1,121 @@
+@page "/veranstaltungen/saalplaene/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Karten
+@inject SaalplanDienst Dienst
+
+@* Saalplan zeichnen: Blöcke anlegen, dann einzelne Plätze anpassen (UC-1501, FA-1501, FA-609). *@
+<PageTitle>@(a?.Name ?? "Saalplan") – VereinPerfekt</PageTitle>
+<p><a href="veranstaltungen/saalplaene">Saalpläne</a></p>
+<h1>@(a?.Name ?? "Saalplan")</h1>
+@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+<FehlerHinweis Fehler="fehler" />
+@if (a is not null)
+{
+    <p>@a.Plaetze.Count Plätze@(a.Plaetze.Count(p => p.Art == Platzart.Rollstuhl) is > 0 and var r ? $", davon {r} für Rollstühle" : "")</p>
+    @if (a.Plaetze.Count > 0)
+    {
+        <p>Plätze antippen, dann unten ändern oder entfernen. <label class="haken-zeile"><input type="checkbox" @bind="reihenweise" /> ganze Reihen auswählen</label></p>
+        <div class="rollbar" tabindex="0" role="region" aria-label="Saalplan, seitlich verschiebbar"><Platzwahl Plan="a" Gewaehlt="gewaehlt" Umschalten="Umschalten" /></div>
+        @if (gewaehlt.Count > 0)
+        {
+            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.PlaetzeAendernAsync(Id, gewaehlt, art, ausgang))" @onsubmit:preventDefault>
+                <label>@gewaehlt.Count ausgewählt, sind <select @bind="art">@foreach (var x in Enum.GetValues<Platzart>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+                <label class="auswahl"><input type="checkbox" @bind="ausgang" /> kurzer, stufenloser Weg zum Ausgang</label>
+                <button type="submit">Übernehmen</button>
+                <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.PlaetzeEntfernenAsync(Id, gewaehlt))">Aus dem Plan nehmen</button>
+                <button type="button" class="leise" @onclick="() => gewaehlt.Clear()">Auswahl aufheben</button>
+            </form>
+        }
+    }
+    <details class="posten" open="@(a.Plaetze.Count == 0)"><summary>Block mit Reihen einzeichnen</summary>
+        <form class="formular" @onsubmit="BlockAsync" @onsubmit:preventDefault>
+            <label>Bereich mit eigenem Preis <input maxlength="200" required @bind="gruppe" placeholder="z. B. Parkett" list="bereiche" /></label>
+            <datalist id="bereiche">@foreach (var g in a.Gruppen) { <option value="@g.Name"></option> }</datalist>
+            <label>Erste Reihe heißt („1“ oder „A“, weitere zählen hoch) <input maxlength="3" required @bind="reihe" /></label>
+            <label>Anzahl Reihen <input type="number" min="1" max="100" required @bind="reihen" /></label>
+            <label>Plätze je Reihe <input type="number" min="1" max="100" required @bind="plaetze" /></label>
+            <label>Gang nach Platz (leer = kein Gang) <input type="number" min="1" max="99" @bind="gang" /></label>
+            <label>Links einrücken um so viele Plätze <input type="number" min="0" max="99" @bind="einrueckung" /></label>
+            <label>Nummer des ersten Platzes <input type="number" min="1" max="999" required @bind="nummer" /></label>
+            <button type="submit">Einzeichnen</button>
+        </form>
+    </details>
+    <details class="posten"><summary>Name ändern oder ausblenden</summary>
+        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmbenennenAsync(Id, name))" @onsubmit:preventDefault>
+            <label>Name <input maxlength="200" required @bind="name" /></label>
+            <button type="submit">Speichern</button>
+        </form>
+        <p><button type="button" class="leise" @onclick="AusblendenAsync">Nicht mehr zur Auswahl anbieten</button></p>
+    </details>
+}
+
+@code {
+    private readonly HashSet<Guid> gewaehlt = [];
+    private Saalplanansicht? a;
+    private FachlicherFehler? fehler;
+    private string? meldung;
+    private string name = "", gruppe = "", reihe = "1";
+    private int reihen = 10, plaetze = 20, einrueckung, nummer = 1;
+    private int? gang;
+    private Platzart art;
+    private bool ausgang, reihenweise;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
+
+    protected override Task OnParametersSetAsync() => AusfuehrenAsync(null);
+
+    private void Umschalten(Platz p)
+    {
+        var plaetze = reihenweise ? a!.Plaetze.Where(x => x.Y == p.Y).Select(x => x.Id).ToList() : [p.Id];
+        if (gewaehlt.Contains(p.Id))
+        {
+            gewaehlt.ExceptWith(plaetze);
+        }
+        else
+        {
+            gewaehlt.UnionWith(plaetze);
+            (art, ausgang) = gewaehlt.Count == 1 ? (p.Art, p.AmAusgang) : (art, ausgang);
+        }
+    }
+
+    private async Task BlockAsync()
+    {
+        await AusfuehrenAsync(() => Dienst.BlockAsync(Id, new(gruppe, reihe, reihen, plaetze, gang, einrueckung, nummer)));
+        if (fehler is null)
+        {
+            reihe = "";   // die nächste Reihe heißt anders
+        }
+    }
+
+    private async Task AusblendenAsync()
+    {
+        await AusfuehrenAsync(() => Dienst.AusblendenAsync(Id), laden: false);
+        if (fehler is null)
+        {
+            Navigation.NavigateTo("veranstaltungen/saalplaene");
+        }
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion, bool laden = true)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            meldung = aktion is null ? null : (await aktion()).Meldung;
+            if (laden)
+            {
+                a = await Dienst.AnsichtAsync(Id);
+                name = a.Name;
+                gewaehlt.Clear();
+            }
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

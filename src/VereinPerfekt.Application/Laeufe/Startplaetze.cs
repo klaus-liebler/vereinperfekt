@@ -32,28 +32,12 @@ internal static class Startplaetze
 
     /// <summary>Fordert das Startgeld für neue Startplätze einer Meldung in einer Forderung; was nichts kostet, fehlt darin.</summary>
     /// <returns>Geforderter Betrag.</returns>
-    public static async Task<long> FordernAsync(Datenbank db, Vorgang vorgang, Laufmeldung meldung, DateOnly heute, DateOnly lauftag, IReadOnlyCollection<(Laufstart Start, string Wettbewerb, int Cent)> posten,
+    public static async Task<long> FordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, DateOnly heute, DateOnly lauftag, IReadOnlyCollection<(Laufstart Start, string Wettbewerb, int Cent)> posten,
         CancellationToken abbruch)
     {
-        var bezahlen = posten.Where(p => p.Cent > 0).ToList();
-        if (bezahlen.Count == 0)
-        {
-            return 0;
-        }
-
-        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-        // Auch der Beitragslauf vergibt Nummern und sperrt dafür seinen eigenen Schlüssel.
-        await db.SperrenAsync(BeitragsDienst.Sperre, abbruch);
-        var f = new Forderung
-        {
-            Nummer = (await db.Q<Forderung>().MaxAsync(x => (int?)x.Nummer, abbruch) ?? 0) + 1, LaufmeldungId = meldung.Id,
-            Faellig = heute.AddDays(14) < lauftag ? heute.AddDays(14) : lauftag > heute ? lauftag : heute,
-        };
-        f.Durch(vorgang);
-        db.Add(f);
         // Kein Name im Beleg: Er bliebe sonst nach der Löschfrist stehen.
-        db.AddRange(bezahlen.Select(p => new Forderungsposition { ForderungId = f.Id, LaufstartId = p.Start.Id, Art = Positionsart.Startgeld, BetragCent = p.Cent, Text = $"Startplatz {p.Wettbewerb}" }));
-        return bezahlen.Sum(p => (long)p.Cent);
+        return await BestellDienst.FordernAsync(db, vorgang, bestellungId, heute.AddDays(14) < lauftag ? heute.AddDays(14) : lauftag > heute ? lauftag : heute,
+            posten.Select(p => new Forderungsposition { LaufstartId = p.Start.Id, Art = Positionsart.Startgeld, BetragCent = p.Cent, Text = $"Startplatz {p.Wettbewerb}" }), abbruch);
     }
 
     /// <summary>Frei ist ein Platz nur, wenn nie etwas gefordert wurde: Ein Storno macht ihn nicht kostenlos.</summary>
@@ -94,9 +78,7 @@ internal static class Startplaetze
                 continue;
             }
 
-            var storno = new Forderungsstorno { ForderungId = id };
-            storno.Durch(vorgang);
-            db.Add(storno);
+            BestellDienst.Stornieren(db, id, vorgang);
             var rest = await (from p in db.Q<Forderungsposition>()
                               join s in db.Q<Laufstart>() on p.LaufstartId equals s.Id
                               join w in db.Q<Laufwettbewerb>() on s.LaufwettbewerbId equals w.Id
@@ -104,19 +86,19 @@ internal static class Startplaetze
                               select new { Start = s, w.Name, p.BetragCent }).ToListAsync(abbruch);
             if (rest.Count > 0)
             {
-                var meldung = await db.Q<Laufmeldung>().SingleAsync(m => m.Id == start.LaufmeldungId, abbruch);
-                await FordernAsync(db, vorgang, meldung, heute, lauftag, rest.Select(r => (r.Start, r.Name, (int)r.BetragCent)).ToList(), abbruch);
+                await FordernAsync(db, vorgang, start.BestellungId, heute, lauftag, rest.Select(r => (r.Start, r.Name, (int)r.BetragCent)).ToList(), abbruch);
             }
         }
 
         return gezahlt;
     }
 
+    public static IQueryable<Laufstart> DesLaufs(Datenbank db, Guid laufId) => db.Q<Laufstart>().Where(s => db.Q<Laufwettbewerb>().Any(w => w.Id == s.LaufwettbewerbId && w.LaufId == laufId));
+
     /// <summary>Geltende Namensfreigaben (jüngster Eintrag; leer = widerrufen). Wer fehlt, hat nie eingewilligt.</summary>
-    public static async Task<Dictionary<Guid, Einwilligende?>> NamensfreigabenAsync(Datenbank db, Guid laufId, Guid? meldungId, CancellationToken abbruch) =>
+    public static async Task<Dictionary<Guid, Einwilligende?>> NamensfreigabenAsync(Datenbank db, IQueryable<Laufstart> starts, CancellationToken abbruch) =>
         (await (from f in db.Q<Namensfreigabe>()
-                join s in db.Q<Laufstart>() on f.LaufstartId equals s.Id
-                where (meldungId == null || s.LaufmeldungId == meldungId) && db.Q<Laufmeldung>().Any(m => m.Id == s.LaufmeldungId && m.LaufId == laufId)
+                join s in starts on f.LaufstartId equals s.Id
                 select new { s.Id, f.Einwilligung, f.Vorgang.Zeitpunkt, Zeile = f.Id }).ToListAsync(abbruch))
         .GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.OrderBy(f => f.Zeitpunkt).ThenBy(f => f.Zeile).Last().Einwilligung);
 

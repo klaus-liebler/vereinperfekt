@@ -1,0 +1,37 @@
+@using VereinPerfekt.Domain.Finanzen
+@inject NavigationManager Navigation
+
+@* Knöpfe der eingeschalteten Online-Zahlarten für Gäste; danach geht es auf die Seite des Zahlungsanbieters (FA-312). *@
+<FehlerHinweis Fehler="fehler" />
+<p class="knopfreihe">
+    @foreach (var art in Zahlarten)
+    {
+        <button type="button" disabled="@laeuft" @onclick="() => BezahlenAsync(art)">Mit @Anzeige.Text(art) bezahlen</button>
+    }
+</p>
+
+@code {
+    private FachlicherFehler? fehler;
+    private bool laeuft;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Onlinezahlart> Zahlarten { get; set; } = [];
+
+    /// <summary>Beginnt die Zahlung; bekommt, wohin der Anbieter zurückschickt, und liefert seine Seite.</summary>
+    [Parameter, EditorRequired] public Func<Onlinezahlart, Func<Guid, Uri>, Task<Uri>> Bezahlen { get; set; } = null!;
+
+    /// <summary>Pfad dieser Seite ohne Anfrageteil.</summary>
+    [Parameter, EditorRequired] public string Zurueck { get; set; } = "";
+
+    private async Task BezahlenAsync(Onlinezahlart art)
+    {
+        (fehler, laeuft) = (null, true);
+        try
+        {
+            Navigation.NavigateTo((await Bezahlen(art, id => Navigation.ToAbsoluteUri($"{Zurueck}?zahlung={id}"))).AbsoluteUri, forceLoad: true);
+        }
+        catch (FachlicherFehler f)
+        {
+            (fehler, laeuft) = (f, false);
+        }
+    }
+}

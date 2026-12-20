@@ -23,6 +23,12 @@ public sealed record Schriftstueck(IReadOnlyList<string> Absender, IReadOnlyList
 /// <param name="Pruefadresse">Adresse, die den heutigen Stand zeigt; steht als QR-Code und als Text darauf.</param>
 public sealed record Urkunde(string Verein, string Titel, string Name, string? Zusatz, string Text, string Ergebnis, string? Platz, string OrtDatum, string Pruefadresse);
 
+/// <summary>Eintrittskarte mit QR-Code (UC-1503). Ohne Namen: Wer die Karte hat, darf hinein.</summary>
+/// <param name="Wann">Tag, Beginn und Einlass.</param>
+/// <param name="Art">Kartenart und Preis.</param>
+/// <param name="Code">Inhalt des QR-Codes, auch zum Abtippen.</param>
+public sealed record Eintrittskarte(string Verein, string Titel, string Wann, string Ort, string Platz, string Art, string Code);
+
 /// <summary>Port für PDF-Dateien.</summary>
 public interface IPdfErzeuger
 {
@@ -32,4 +38,7 @@ public interface IPdfErzeuger
     byte[] Erzeugen(IReadOnlyList<Schriftstueck> briefe);
 
     byte[] Urkunde(Urkunde urkunde);
+
+    /// <summary>Eintrittskarten, jede auf einer eigenen Seite in A6.</summary>
+    byte[] Karten(IReadOnlyList<Eintrittskarte> karten);
 }

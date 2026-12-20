@@ -30,7 +30,7 @@ public partial class LaufTests(Testdatenbank t)
 
     private static readonly OeffentlicheAdresse Adresse = new("https://verein.example.org");
 
-    private sealed record Dienste(VeranstaltungsDienst V, LaufDienst L, LaufmeldeDienst M, LaufergebnisDienst E, ZahlungsDienst Z, DuplizierDienst D, BeitragsDienst B);
+    private sealed record Dienste(VeranstaltungsDienst V, LaufDienst L, LaufmeldeDienst M, LaufergebnisDienst E, ZahlungsDienst Z, DuplizierDienst D, BeitragsDienst BD, BestellDienst B);
 
     private static CancellationToken A => TestContext.Current.CancellationToken;
 
@@ -46,8 +46,9 @@ public partial class LaufTests(Testdatenbank t)
         var v = new VeranstaltungsDienst(db, wer, zeit, t.Turniere(db, person), post);
         var l = new LaufDienst(db, wer, zeit, v, new());
         var z = new ZahlungsDienst(db, wer, zeit, post);
-        var m = new LaufmeldeDienst(db, wer, zeit, post, z, l, new(), Adresse);
-        return new(v, l, m, new(db, wer, zeit, l, m, new(), new PdfErzeuger(), Adresse), z, new(db, wer, zeit, v), new(db, wer, zeit, z));
+        var b = new BestellDienst(db, zeit, post, new(db, wer, zeit, []), Adresse);
+        var m = new LaufmeldeDienst(db, wer, zeit, b, z, l, new());
+        return new(v, l, m, new(db, wer, zeit, l, m, new(), new PdfErzeuger(), Adresse), z, new(db, wer, zeit, v), new(db, wer, zeit, z), b);
     }
 
     private static DateTimeOffset Uhr(DateOnly tag, int stunde) => new(tag.ToDateTime(new(stunde, 0)), TimeSpan.Zero);
@@ -105,7 +106,7 @@ public partial class LaufTests(Testdatenbank t)
         var seite = (await gast.M.MeineAsync(meine, A))!;
         var (forderung, ueberweisung) = seite.Startgeld.ShouldHaveSingleItem();
         (forderung.BetragCent, forderung.ZahlerPersonId, forderung.Zahler).ShouldBe((1600, null, "Mara Beispiel"));
-        ueberweisung!.Verwendungszweck.ShouldBe($"Startgeld RE{forderung.Nummer}");
+        ueberweisung!.Verwendungszweck.ShouldBe($"Bestellung RE{forderung.Nummer}");
         seite.Starts.Count.ShouldBe(3);
         seite.Starts.ShouldAllBe(s => s.Nummer == null);
         (await gast.M.AbgleichenAsync(lauf, A)).ShouldBe(0);
@@ -158,7 +159,7 @@ public partial class LaufTests(Testdatenbank t)
         var frei = seiten.First(s => !s.Start.Warteliste);
         (await gast.M.AbmeldenAsync(frei.Code, frei.Start.Id, A)).Meldung.ShouldContain("nichts zu zahlen");
         (await gast.M.MeineAsync(frei.Code, A))!.Startgeld.ShouldBeEmpty();
-        var spaet = (await gast.M.AnmeldenAsync(code, Meldung("spaet", Start(w[0], "Später")), A)).Wert;
+        var spaet = (await (await AlsAsync(db, null, Heute.AddDays(1))).M.AnmeldenAsync(code, Meldung("spaet", Start(w[0], "Später")), A)).Wert;
         (await gast.M.MeineAsync(spaet, A))!.Starts.Single().Warteliste.ShouldBeTrue();
         var spaeter = await AlsAsync(db, null, Heute.AddDays(10));
         (await spaeter.M.AbgleichenAsync(lauf, A)).ShouldBe(1);
@@ -271,10 +272,10 @@ public partial class LaufTests(Testdatenbank t)
         // Widerruf wirkt sofort; nach der Frist bleiben nur Namen mit Einwilligung
         await gast.M.NamensfreigabeAsync(meine, starts.Single(s => s.Name == "Kind Beispiel").Id, null, A);
         (await LaufergebnisDienst.ZeilenAsync(db, wettbewerb, Lauftag.Year, true, A)).Count(z => z.MitName).ShouldBe(1);
-        await (await AlsAsync(db, null, Lauftag.AddDays(91))).M.AlteLoeschenAsync(A);
+        await (await AlsAsync(db, null, Lauftag.AddDays(91))).B.AlteLoeschenAsync(A);
         await using var danach = t.Neu();
         (await danach.Q<Laufstart>().Where(s => s.Nachname != null && danach.Q<Laufwettbewerb>().Any(x => x.Id == s.LaufwettbewerbId && x.LaufId == lauf)).Select(s => s.Vorname).ToListAsync(A)).ShouldBe(["Anke"]);
-        (await danach.Q<Laufmeldung>().SingleAsync(m => m.LaufId == lauf, A)).Mail.ShouldBeNull();
+        (await danach.Q<Bestellung>().SingleAsync(m => danach.Q<Laufstart>().Any(s => s.BestellungId == m.Id && danach.Q<Laufwettbewerb>().Any(x => x.Id == s.LaufwettbewerbId && x.LaufId == lauf)), A)).Mail.ShouldBeNull();
         (await MailsAsync(danach, "lauf")).ShouldBeEmpty();
         (await (await AlsAsync(danach, null)).M.MeineAsync(meine, A)).ShouldBeNull();
     }
@@ -287,7 +288,7 @@ public partial class LaufTests(Testdatenbank t)
         var (v, _, code, w) = await LaufAsync(db, "Lauf Absage", Strecke("5 km", 1, 50));
         var gast = await AlsAsync(db, null);
         await gast.M.AnmeldenAsync(code, Meldung("absage", Start(w[0], "Mara")), A);
-        (await (await AlsAsync(db, "jonas.brinkmann")).V.AbsagenAsync(v, "Unwetter", A)).Meldung.ShouldContain("Anmeldungen zum Lauf benachrichtigt: 1");
+        (await (await AlsAsync(db, "jonas.brinkmann")).V.AbsagenAsync(v, "Unwetter", A)).Meldung.ShouldContain("Gäste benachrichtigt: 1");
         (await MailsAsync(db, "absage")).Last().ShouldContain("Unwetter");
         (await gast.M.InfoAsync(code, A))!.Offen.Grundcode.ShouldBe("ABGESAGT");
     }

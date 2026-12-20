@@ -1,0 +1,174 @@
+@page "/veranstaltungen/karten/{Id:guid}/kasse"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Karten
+@inject AbendkasseDienst Dienst
+
+@* Abendkasse: verkaufen, Reservierungen einlösen, stornieren, zählen (UC-1504, UC-1506). Große Knöpfe, wenig Schritte. *@
+<PageTitle>Abendkasse @a?.Name – VereinPerfekt</PageTitle>
+<h1>Abendkasse<small>@a?.Name</small></h1>
+<FehlerHinweis Fehler="fehler" />
+@if (meldung is not null) { <p class="naechste-schritte" role="status">@meldung</p> }
+@if (a is not null)
+{
+    @if (bon is { } b)
+    {
+        <section class="kassenbon" aria-labelledby="bon">
+            <h2 id="bon">@b.Meldung</h2>
+            @if (b.RueckgeldCent > 0) { <p class="rueckgeld">Zurück: <strong>@Geld.Text(b.RueckgeldCent.Value)</strong></p> }
+            <p>@b.Karten.Count @(b.Karten.Count == 1 ? "Karte" : "Karten"): @string.Join("; ", b.Karten.Select(k => k.Platz).Distinct())</p>
+            <p class="knopfreihe">
+                @if (b.Karten.Any(k => k.Code is not null)) { <a class="knopf" href="veranstaltungen/karten/@Id/pdf/@b.BestellungId" target="_blank" rel="noopener">Karten drucken</a> }
+                <button type="button" @onclick="() => bon = null">Nächster Verkauf</button>
+            </p>
+            @if (b.Karten.Count <= 4 && b.Karten.Any(k => k.Code is not null))
+            {
+                <details><summary>QR-Codes zum Abfotografieren</summary>
+                    <div class="knopfreihe">@foreach (var k in b.Karten.Where(k => k.Code is not null)) { <figure><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(k.Code!)" alt="@($"QR-Code {k.Platz}")" width="200" height="200" /><figcaption>@k.Platz<br />@k.Code</figcaption></figure> }</div>
+                </details>
+            }
+        </section>
+    }
+    else
+    {
+        <p>@a.Stand.Frei von @a.Stand.Plaetze Plätzen frei@(a.Stand.Gehalten > 0 ? $", {a.Stand.Gehalten} reserviert" : "").</p>
+        <Kartenwahl @key="runde" Plan="a.Plan" Belegt="a.Belegt" Preise="a.Preise" Hoechstens="Math.Min(Kartenregeln.HoechstensJeVerkauf, Math.Max(1, a.Stand.Frei))" Geaendert="x => (karten, cent) = x" />
+        @if (karten.Count > 0)
+        {
+            <div class="filter">
+                @if (a.Barkasse is not null) { <label>Gegeben (Euro, freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="gegeben" /></label> }
+                @if (a.Barkasse is not null) { <button type="button" class="kassenknopf" disabled="@laeuft" @onclick="() => VerkaufenAsync(Zahlungsart.Bar)">@Geld.Text(cent) bar</button> }
+                <button type="button" class="kassenknopf" disabled="@laeuft" @onclick="() => VerkaufenAsync(Zahlungsart.Karte)">@Geld.Text(cent) mit Karte</button>
+            </div>
+            <p class="fussnote">Mit Karte: erst am eigenen Kartengerät kassieren, dann hier tippen.</p>
+            <details><summary>Nur reservieren oder Karten mailen lassen</summary>
+                <div class="filter">
+                    <label>Name <input maxlength="200" @bind="name" /></label>
+                    <button type="button" class="leise" @onclick="() => VerkaufenAsync(null)">Reservieren</button>
+                </div>
+            </details>
+        }
+    }
+
+    <h2>Abholen und bezahlen (@a.Offene.Count)</h2>
+    @if (a.Offene.Count > 0)
+    {
+        <label>Name suchen <input type="search" @bind="suche" @bind:event="oninput" /></label>
+        <ul class="fundliste">
+            @foreach (var o in a.Offene.Where(o => Suchtext.Normalisieren(o.Name ?? "").Contains(Suchtext.Normalisieren(suche), StringComparison.Ordinal)).Take(20))
+            {
+                <li @key="o.Id">
+                    <p><strong>@(o.Name ?? "ohne Namen")</strong>: @string.Join("; ", o.Karten.Where(k => !k.Ungueltig).Select(k => $"{k.Platz}, {k.Art}"))</p>
+                    <p class="knopfreihe">
+                        @if (a.Barkasse is not null) { <button type="button" disabled="@laeuft" aria-label="@($"{o.Name}: {Geld.Text(o.OffenCent)} bar kassieren")" @onclick="() => EinloesenAsync(o, Zahlungsart.Bar)">@Geld.Text(o.OffenCent) bar</button> }
+                        <button type="button" disabled="@laeuft" aria-label="@($"{o.Name}: {Geld.Text(o.OffenCent)} mit Karte kassieren")" @onclick="() => EinloesenAsync(o, Zahlungsart.Karte)">@Geld.Text(o.OffenCent) mit Karte</button>
+                    </p>
+                </li>
+            }
+        </ul>
+    }
+
+    @if (letzter is { } l)
+    {
+        <h2>Letzter Verkauf</h2>
+        <form class="filter" @onsubmit="StornierenAsync" @onsubmit:preventDefault>
+            <p>@l.Karten.Count @(l.Karten.Count == 1 ? "Karte" : "Karten"), @Geld.Text(l.SummeCent)</p>
+            <label>Vertan? Grund <input maxlength="200" required @bind="grund" placeholder="z. B. verklickt" /></label>
+            <label class="auswahl"><input type="checkbox" @bind="barZurueck" /> Geld bar zurückgegeben</label>
+            <button type="submit" class="leise">Ganz stornieren</button>
+        </form>
+    }
+
+    <h2>Abrechnen</h2>
+    <p>Heute an dieser Kasse: <strong>@Geld.Text(a.BarCent) bar</strong>, @Geld.Text(a.KarteCent) mit Karte.</p>
+    @if (a.Barkasse is { } kasse)
+    {
+        <details class="posten"><summary>Barkasse „@kasse.Name“ zählen</summary>
+            <form class="formular" @onsubmit="ZaehlenAsync" @onsubmit:preventDefault>
+                <div class="stueckzahlen">
+                    @foreach (var s in Kassenzaehlung.Stuecke)
+                    {
+                        <label @key="s">@(s >= 100 ? $"{s / 100} €" : $"{s} ct") <input type="number" min="0" max="100000" inputmode="numeric" value="@(stuecke.TryGetValue(s, out var n) ? n : null)" @onchange="e => stuecke[s] = int.TryParse(e.Value as string, out var x) ? x : 0" /></label>
+                    }
+                </div>
+                <p role="status">Gezählt: <strong>@Geld.Text(stuecke.Sum(s => (long)s.Key * s.Value))</strong></p>
+                <button type="submit">Zählung festhalten</button>
+            </form>
+        </details>
+    }
+    <p class="fussnote">Ob diese Kasse eine technische Sicherheitseinrichtung (TSE) und Belege braucht, hängt vom Einsatz ab (⚑ mit der Steuerberatung klären).</p>
+}
+
+@code {
+    private readonly Dictionary<int, int> stuecke = [];
+    private Abendkasse? a;
+    private Kassenbon? bon, letzter;
+    private IReadOnlyList<Kartenwunsch> karten = [];
+    private FachlicherFehler? fehler;
+    private string? meldung, name, grund;
+    private string suche = "";
+    private long cent;
+    private decimal? gegeben;
+    private bool barZurueck = true, laeuft;
+    private int runde;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override Task OnParametersSetAsync() => AusfuehrenAsync(() => Task.CompletedTask);
+
+    private int? GegebenCent => gegeben is { } g ? (int)Math.Round(g * 100, MidpointRounding.AwayFromZero) : null;
+
+    private Task VerkaufenAsync(Zahlungsart? art) => AusfuehrenAsync(async () =>
+        Fertig(await Dienst.VerkaufenAsync(Id, new(karten, art, name, null, art == Zahlungsart.Bar ? GegebenCent : null)), art));
+
+    private Task EinloesenAsync(Bestellzeile o, Zahlungsart art) => AusfuehrenAsync(async () => Fertig(await Dienst.EinloesenAsync(Id, o.Id, art), art));
+
+    private void Fertig(Kassenbon neu, Zahlungsart? art)
+    {
+        (bon, letzter, barZurueck) = (neu, neu, art == Zahlungsart.Bar);
+        (karten, cent, gegeben, name, suche, runde) = ([], 0, null, null, "", runde + 1);
+    }
+
+    private Task StornierenAsync() => AusfuehrenAsync(async () =>
+    {
+        meldung = (await Dienst.StornierenAsync(Id, letzter!.BestellungId, [.. letzter.Karten.Select(k => k.Id)], grund, barZurueck)).Meldung;
+        (bon, letzter, grund) = (null, null, null);
+    });
+
+    private Task ZaehlenAsync() => AusfuehrenAsync(async () =>
+    {
+        meldung = (await Dienst.AbschliessenAsync(Id, stuecke)).Schritte.Meldung;
+        stuecke.Clear();
+    });
+
+    private async Task AusfuehrenAsync(Func<Task> aktion)
+    {
+        if (laeuft)
+        {
+            return;   // Doppeltipp
+        }
+
+        (fehler, meldung, laeuft) = (null, null, true);
+        try
+        {
+            await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        try
+        {
+            a = await Dienst.AnsichtAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler ??= f;
+        }
+
+        laeuft = false;
+    }
+}

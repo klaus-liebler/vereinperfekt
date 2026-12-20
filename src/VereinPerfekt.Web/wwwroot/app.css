@@ -216,3 +216,35 @@ th.betrag, td.betrag { text-align: right; white-space: nowrap; }
 
 /* Lange Wörter wie „Jahreshauptversammlung“ passen auf dem Handy in die Zeile */
 h1, h2, h3 { overflow-wrap: break-word; hyphens: auto; }
+
+/* Karten: Saalplan, Abendkasse, Einlass (Modul 15). Plätze mindestens 32 px (WCAG 2.5.8), Zustand immer auch als Zeichen. */
+.kartenkauf { max-width: 60rem; }
+main.leer:has(.kartenkauf) { max-width: 60rem; margin-top: 1rem; }
+.saalplan { display: inline-block; padding: .5rem; background: #fff; border: 1px solid var(--vp-linie); border-radius: 8px; }
+.saalplan-buehne { margin: 0 0 .75rem 2.5rem; padding: .25rem; text-align: center; background: var(--vp-tinte); color: #fff; border-radius: 4px; }
+.saalplan-bereich { margin: .5rem 0 .25rem 2.5rem; font-weight: 700; }
+.saalplan-reihe { display: flex; gap: 4px; margin-bottom: 4px; align-items: center; }
+.saalplan-name { width: 2.25rem; flex: none; text-align: right; padding-right: .25rem; font-size: .85rem; position: sticky; left: 0; background: #fff; z-index: 1; box-sizing: border-box; }
+.saalplan-luecke, .platz { width: 32px; height: 32px; flex: none; box-sizing: border-box; }
+.platz { min-height: 0; padding: 0; font-size: .8rem; border: 1px solid var(--vp-grund); border-radius: 6px 6px 3px 3px; background: #fff; color: var(--vp-tinte); }
+.platz:hover:not(:disabled) { background: #E3EEE7; }
+.platz.besonders { border: 2px solid #1f5f99; background: #EAF2FA; }
+.platz.ausgang { text-decoration: underline; border-bottom-width: 4px; }
+.platz.an { background: var(--vp-grund); color: #fff; font-weight: 700; font-size: 1rem; }
+.platz.weg, .platz.weg:disabled { background: #D9D9D9; border-color: #8a8a8a; color: #4a4a4a; }
+.kartenliste { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.kartenliste li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.kartenliste label { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: center; }
+.kartenliste select { max-width: 100%; }
+.stueckzahlen { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); margin-bottom: 1rem; }
+.stueckzahlen label { display: flex; flex-direction: column; gap: .25rem; font-weight: 600; }
+.kassenknopf { min-height: 3.5rem; font-size: 1.2rem; }
+.kassenbon { padding: .5rem 1rem 1rem; background: #fff; border: 2px solid var(--vp-grund); border-radius: 8px; max-width: 40rem; }
+.rueckgeld { font-size: 1.6rem; }
+.kassenbon figure { margin: 0; }
+.eintrittskarte code { font-size: 1.2rem; letter-spacing: .05em; }
+.einlass-bild { width: 100%; max-height: 50vh; object-fit: cover; border-radius: 8px; background: #000; }
+.einlass-antwort { margin: 1rem 0; padding: 1rem; border-radius: 8px; color: #fff; }
+.einlass-antwort.ja { background: #1b5e3b; }
+.einlass-antwort.nein { background: #a4161a; }
+.einlass-gross { font-size: 1.6rem; font-weight: 700; margin: 0; }

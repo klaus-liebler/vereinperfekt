@@ -241,15 +241,16 @@ Berechnet, nicht gespeichert: Datum der Frist (Veranstaltungstag plus `Fristtage
 | --- | --- | --- |
 | `Lauf` | Arbeitsdaten | Programmpunkt mit Meldefenster, Ausschreibung, Barrierefreiheit, Live-Takt; Tag und Ort stehen an der Veranstaltung |
 | `Laufwettbewerb`, `Startpreis` | Arbeitsdaten | Nummernkreis, Jahrgänge, Höchstzahl, Wertung; Preise als Zeilen mit Stichtag und Alter, der günstigste passende gilt |
-| `Laufmeldung` | Arbeitsdaten | Anmeldung und Zahler ohne Konto; Kontakt wird nach der Frist geleert (`Aufbewahrungsart.Laufmeldungen`, Vorgabe 90 Tage) |
+| `Bestellung` | Arbeitsdaten | Zahler ohne Konto, für Läufe und Karten gemeinsam; Kontakt wird nach der Frist geleert (`Aufbewahrungsart.Bestellungen`, Vorgabe 90 Tage) |
+| `Saalplan`, `Platzgruppe`, `Platz`, `Kartenverkauf`, `Kartenpreis`, `Karte` | Arbeitsdaten | Karten: gehalten, ausgestellt (`AusgestelltDurch`), eingelassen (`EntwertetDurch`); je Vorstellung und Platz höchstens eine gültige Karte (eindeutiger Index) |
 | `Laufstart` | Arbeitsdaten | ein Startplatz; eine Begleitperson ist ein Start mit `BegleiteterStartId` |
 | `Laufergebnis` | Ereignis | jede Korrektur eine neue Zeile; die Id der geltenden Zeile ist der Prüfcode der Urkunde |
 
 Nicht gespeichert, sondern berechnet: Alter, Altersklasse, Plätze, freie Plätze, Preis vor der Anmeldung, Stand des Startgelds, Gültigkeit einer Urkunde.
-`Forderung` hat genau einen Zahler, eine Person oder eine `Laufmeldung` (Prüfbedingung); so nutzen Startgelder Nummernkreis, GiroCode, Zahlung,
+`Forderung` hat genau einen Zahler, eine Person oder eine `Bestellung` (Prüfbedingung); so nutzen Startgelder Nummernkreis, GiroCode, Zahlung,
 Kontoauszug und Storno der Beiträge, ohne dass Gäste als `Person` angelegt werden. `Namensfreigabe` gilt genau für eine Mannschaft oder einen Start.
 Startnummern sind je Wettbewerb eindeutig (Index), die Nummernkreise eines Laufs überschneiden sich nicht (Prüfung im Dienst). Plätze, Nummern und
-Ergebnisse eines Laufs laufen unter einer Sperre. `Startplatzabgleich` rückt alle zwei Minuten nach und vergibt Nummern nach Zahlungseingang.
+Ergebnisse eines Laufs laufen unter einer Sperre. `Platzabgleich` rückt jede Minute nach, gibt unbezahlte Karten frei und vergibt Nummern nach Zahlungseingang.
 
 Prüfung des Modells (20.12.2026): Bewusste Doppelung: Ein Start führt über die Anmeldung und über den Wettbewerb zum Lauf; der Dienst stellt sicher, dass
 beide gleich sind. Den Lauf an der Anmeldung wegzulassen ginge nicht, weil er nach dem Streichen aller Starts sonst verloren wäre. Turnier und Lauf

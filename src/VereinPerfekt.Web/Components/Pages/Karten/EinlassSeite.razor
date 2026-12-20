@@ -1,0 +1,16 @@
+@page "/einlass/{Code}"
+@layout LeeresLayout
+@attribute [AllowAnonymous]
+
+<PageTitle>Einlass – VereinPerfekt</PageTitle>
+<HeadContent><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex" /></HeadContent>
+
+@* Einlass mit dem Handy ohne Konto (UC-1505). Läuft ganz im Browser (einlass.js), damit er auch ohne Netz weitergeht; ohne Netz neu geöffnet
+   kommt dieselbe Seite aus einlass-offline.html. Daten über Oeffentlich/Einlassschnittstelle. *@
+<div class="feldseite" id="einlass"><p>Wird geladen …</p></div>
+<noscript><p class="hinweis">Für den Einlass muss JavaScript eingeschaltet sein.</p></noscript>
+<script src="@Assets["einlass.js"]" defer></script>
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+}

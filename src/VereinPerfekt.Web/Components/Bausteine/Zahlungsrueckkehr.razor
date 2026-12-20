@@ -1,0 +1,13 @@
+@using VereinPerfekt.Application.Finanzen
+
+@* Ergebnis nach der Rückkehr vom Zahlungsanbieter. *@
+<p class="@(Stand == Anbieterstand.Bezahlt ? "naechste-schritte" : "hinweis")" role="status">@(Stand switch
+{
+    Anbieterstand.Bezahlt => "Ihre Zahlung ist angekommen. Danke!",
+    Anbieterstand.Offen => "Die Zahlung ist noch nicht bestätigt. Sie müssen nichts tun, wir sehen weiter nach.",
+    _ => "Die Zahlung wurde abgebrochen. Es wurde nichts abgebucht.",
+})</p>
+
+@code {
+    [Parameter, EditorRequired] public Anbieterstand Stand { get; set; }
+}
