@@ -14,6 +14,8 @@ Musikverein Höpfingen, SC09 Greven, CDU Greven; Demodaten zeigen **erfundene** 
 - Rechtliches nur als konfigurierbare Regel (Vereinsprofil, Satzung); Unverifiziertes mit „⚑ prüfen“.
 - Bedien- und Datenregeln von VhsPerfekt übernehmen: bitemporale Stammdaten, normalisiert ohne Kopien und JSON-Spalten, Automatik mit
   Protokoll, gesperrte Aktionen erklären (`BegruendeterButton`), Folgeschritte anbieten (`NaechsteSchritte`), Rechte im Dienst prüfen.
+- **Datenbankmodell sauber halten** (Klaus, 20.12.2026): ab und an prüfen, ob es noch den SQL-Normalformen genügt und ob sich Tabellen
+  sinnvoll zusammenfassen oder abstrahieren lassen; Befunde Klaus vorlegen.
 - KI schlägt nur vor; Tabellen, Losentscheide und Prüfregeln rechnet deterministischer Code.
 - **Direkt auf `main` arbeiten**, keine Feature-Branches, keine Pull Requests (wie SchulPerfekt). **Klaus pusht immer selbst**
   (20.12.2026): nie pushen und nicht danach fragen, nur lokal committen und am Ende die noch nicht gepushten Commits nennen. Commit-Trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
