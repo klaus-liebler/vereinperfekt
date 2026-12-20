@@ -1,0 +1,484 @@
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Auswaerts;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Versammlungen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Kommunikation;
+using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Veranstaltungen;
+using VereinPerfekt.Domain.Verein;
+
+namespace VereinPerfekt.Application.Veranstaltungen;
+
+public sealed record Schichtentwurf(string Titel, int Tagversatz, TimeOnly Beginn, TimeOnly Ende, string? Ort, int Bedarf, int? Mindestalter, Helferqualifikation? Qualifikation, string? Bemerkung);
+
+/// <param name="Vertreten">Man selbst, ein Kind oder eine begleitete Person.</param>
+/// <param name="NachweisFehlt">Der verlangte Nachweis ist am Tag der Schicht nicht eingetragen.</param>
+/// <param name="Minuten">Bestätigte Zeit.</param>
+public sealed record Helferzeile(Guid ZusageId, Guid PersonId, string Name, bool Vertreten, bool SuchtErsatz, bool NachweisFehlt, int? Minuten);
+
+/// <param name="Helfer">Die Leitung sieht alle Namen, andere nur sich und die eigene Familie.</param>
+/// <param name="Eintragbar">Wen die angemeldete Person hier noch eintragen kann.</param>
+public sealed record Schichtzeile(Guid Id, Schichtentwurf Angaben, DateTime Von, DateTime Bis, int Besetzt, int ErsatzGesucht, IReadOnlyList<Helferzeile> Helfer, IReadOnlyList<Personenwahl> Eintragbar, bool Begonnen, bool Vorbei)
+{
+    public int Frei => Math.Max(0, Angaben.Bedarf - Besetzt);
+}
+
+/// <param name="Anfragbar">Einheiten, deren Mitglieder die Leitung um Hilfe bitten kann.</param>
+public sealed record Schichtplan(IReadOnlyList<Schichtzeile> Schichten, bool Leiten, IReadOnlyList<Einheitsangaben> Anfragbar, DateTimeOffset? LetzteAnfrage)
+{
+    public int Frei => Schichten.Where(s => !s.Begonnen).Sum(s => s.Frei);
+}
+
+/// <summary>
+/// Arbeitseinsätze (UC-1401, UC-1402, FA-1401, FA-1402): Schichten mit Bedarf, Zusagen für sich und die Familie, Ersatzsuche, Anfragen, Erinnerung
+/// am Vortag und bestätigte Stunden. Wer hilft, sieht nur die Leitung; alle anderen sehen freie Plätze.
+/// </summary>
+public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, VeranstaltungsDienst veranstaltungen, AuswaertsDienst familie, Postausgang postausgang)
+{
+    private DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    private DateTime Jetzt => Vereinszeit.Lokal(zeit.GetUtcNow());
+
+    // ---- Lesen ----
+
+    public async Task<Schichtplan> PlanAsync(Guid veranstaltungId, CancellationToken abbruch = default)
+    {
+        var ich = Angemeldet();
+        var v = await veranstaltungen.SehenAsync(veranstaltungId, abbruch);
+        var leiten = (await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt;
+        var schichten = (await db.Q<Schicht>().AsNoTracking().Where(s => s.VeranstaltungId == veranstaltungId && s.BeendetDurchId == null).ToListAsync(abbruch))
+            .Select(s => (S: s, Z: Schichtregeln.Zeitraum(s, v.Datum))).OrderBy(x => x.Z.Von).ThenBy(x => x.Z.Bis).ThenBy(x => x.S.Titel, StringComparer.CurrentCulture).ToList();
+        var ids = schichten.Select(x => x.S.Id).ToList();
+        var zusagen = (await db.Q<Schichtzusage>().AsNoTracking().Where(z => ids.Contains(z.SchichtId) && z.BeendetDurchId == null).OrderBy(z => z.Id).ToListAsync(abbruch)).ToLookup(z => z.SchichtId);
+        var vertreten = await familie.VertreteneAsync(ich, abbruch);
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, zusagen.SelectMany(g => g).Where(z => leiten || vertreten.Contains(z.PersonId)).Select(z => z.PersonId).Concat(vertreten).Distinct().ToList(), abbruch);
+        var nachweise = leiten || vertreten.Count > 0 ? await NachweiseAsync(zusagen.SelectMany(g => g).Select(z => z.PersonId).Distinct().ToList(), abbruch) : [];
+        var geburt = await GeburtAsync(vertreten, abbruch);
+        var jetzt = Jetzt;
+        var zeilen = schichten.Select(x =>
+        {
+            var (s, z) = x;
+            var dabei = zusagen[s.Id].ToList();
+            var ersatz = dabei.Count(d => d.ErsatzGesuchtDurchId is not null);
+            var offen = !v.Beendet && z.Von > jetzt && (dabei.Count < s.Bedarf || ersatz > 0);
+            return new Schichtzeile(s.Id, new(s.Titel, s.Tagversatz, s.Beginn, s.Ende, s.Ort, s.Bedarf, s.Mindestalter, s.Qualifikation, s.Bemerkung), z.Von, z.Bis, dabei.Count, ersatz,
+                dabei.Where(d => leiten || vertreten.Contains(d.PersonId)).Select(d => new Helferzeile(d.Id, d.PersonId, namen.GetValueOrDefault(d.PersonId, "?"), vertreten.Contains(d.PersonId), d.ErsatzGesuchtDurchId is not null,
+                    s.Qualifikation is { } q && !Gilt(nachweise, d.PersonId, q, DateOnly.FromDateTime(z.Von)), d.GeleisteteMinuten)).OrderBy(h => h.Name, StringComparer.CurrentCulture).ToList(),
+                offen ? vertreten.Where(p => dabei.All(d => d.PersonId != p) && AltGenug(s, geburt.GetValueOrDefault(p), z.Von)).Select(p => new Personenwahl(p, namen.GetValueOrDefault(p, "?"))).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList() : [],
+                z.Von <= jetzt, z.Bis <= jetzt);
+        }).ToList();
+        return new(zeilen, leiten && !v.Beendet, leiten ? await AnfragbarAsync(v, abbruch) : [],
+            leiten ? await db.Q<Helferanfrage>().Where(a => a.VeranstaltungId == veranstaltungId).MaxAsync(a => (DateTimeOffset?)a.Vorgang.Zeitpunkt, abbruch) : null);
+    }
+
+    /// <summary>Bestätigte Einsatzzeit in Minuten, für sich und die Familie.</summary>
+    public async Task<IReadOnlyList<(string Name, int Minuten)>> MeineZeitAsync(int jahr, CancellationToken abbruch = default)
+    {
+        var vertreten = await familie.VertreteneAsync(Angemeldet(), abbruch);
+        var summen = await (from z in db.Q<Schichtzusage>()
+                            join s in db.Q<Schicht>() on z.SchichtId equals s.Id
+                            join v in db.Q<Veranstaltung>() on s.VeranstaltungId equals v.Id
+                            where z.BeendetDurchId == null && z.GeleisteteMinuten > 0 && vertreten.Contains(z.PersonId) && v.Datum.Year == jahr
+                            group z.GeleisteteMinuten!.Value by z.PersonId into g
+                            select new { g.Key, Minuten = g.Sum() }).ToListAsync(abbruch);
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, summen.Select(s => s.Key).ToList(), abbruch);
+        return summen.Select(s => (namen.GetValueOrDefault(s.Key, "?"), s.Minuten)).OrderBy(s => s.Item1, StringComparer.CurrentCulture).ToList();
+    }
+
+    // ---- Plan pflegen ----
+
+    public async Task<NaechsteSchritte> AnlegenAsync(Guid veranstaltungId, Schichtentwurf e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
+        var s = new Schicht { VeranstaltungId = veranstaltungId };
+        Uebernehmen(s, e);
+        s.AngelegtVon(db.NeuerVorgang("Schicht angelegt", ausfuehrung, zeit));
+        db.Add(s);
+        return await FertigAsync(veranstaltungId, $"„{s.Titel}“ steht im Schichtplan.", abbruch);
+    }
+
+    /// <summary>Ändern; verschiebt sich die Zeit, erfahren es alle, die zugesagt haben.</summary>
+    public async Task<NaechsteSchritte> AendernAsync(Guid schichtId, Schichtentwurf e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        var (s, v) = await ZumLeitenAsync(schichtId, abbruch);
+        var vorher = Schichtregeln.Zeitraum(s, v.Datum);
+        Uebernehmen(s, e);
+        var vorgang = db.NeuerVorgang("Schicht geändert", ausfuehrung, zeit);
+        s.GeaendertVon(vorgang);
+        var neu = Schichtregeln.Zeitraum(s, v.Datum);
+        var informiert = neu == vorher ? 0 : await BenachrichtigenAsync(db, postausgang, vorgang, Heute, await HelferAsync(db, [s.Id], abbruch), v.Id, "Schicht verschoben",
+            $"Die Schicht „{s.Titel}“ bei „{v.Name}“ ist jetzt {Wann(neu)}. Wenn Sie da nicht können, tragen Sie sich bitte aus.", abbruch);
+        return await FertigAsync(v.Id, "Die Schicht ist geändert." + Informiert(informiert), abbruch);
+    }
+
+    public async Task<NaechsteSchritte> StreichenAsync(Guid schichtId, CancellationToken abbruch = default)
+    {
+        var (s, v) = await ZumLeitenAsync(schichtId, abbruch);
+        var vorgang = db.NeuerVorgang("Schicht gestrichen", ausfuehrung, zeit);
+        s.BeendetVon(vorgang);
+        var informiert = await BenachrichtigenAsync(db, postausgang, vorgang, Heute, await HelferAsync(db, [s.Id], abbruch), v.Id, "Schicht entfällt", $"Die Schicht „{s.Titel}“ bei „{v.Name}“ ({Wann(Schichtregeln.Zeitraum(s, v.Datum))}) entfällt.", abbruch);
+        return await FertigAsync(v.Id, $"„{s.Titel}“ ist gestrichen." + Informiert(informiert), abbruch);
+    }
+
+    // ---- Zusagen ----
+
+    /// <summary>
+    /// Für sich, ein Kind oder eine begleitete Person zusagen; die Leitung trägt auch andere Volljährige ein. Ist die Schicht voll, aber jemand sucht
+    /// Ersatz, wird diese Person abgelöst.
+    /// </summary>
+    public async Task<NaechsteSchritte> EintragenAsync(Guid schichtId, Guid personId, CancellationToken abbruch = default)
+    {
+        var ich = Angemeldet();
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync($"Helfer {personId}", abbruch);      // gegen zwei überlappende Zusagen derselben Person
+        await db.SperrenAsync($"Schicht {schichtId}", abbruch);    // gegen mehr Zusagen als Plätze
+        var (s, v) = await LadenAsync(schichtId, abbruch);
+        await veranstaltungen.SehenAsync(v.Id, abbruch);
+        var vertreten = (await familie.VertreteneAsync(ich, abbruch)).Contains(personId);
+        if (!vertreten && !((await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt && (await veranstaltungen.WaehlbareAsync(v, abbruch)).Any(p => p.Id == personId)))
+        {
+            throw new FachlicherFehler("NICHT_FUER_ANDERE", "Eintragen können Sie sich selbst und Ihre Kinder. Andere Volljährige trägt die Veranstaltungsleitung ein.", "Veranstaltungsleitung");
+        }
+
+        var zeitraum = Schichtregeln.Zeitraum(s, v.Datum);
+        if (v.Beendet || zeitraum.Von <= Jetzt)
+        {
+            throw new FachlicherFehler("SCHICHT_BEGONNEN", "Für diese Schicht kann man sich nicht mehr eintragen.");
+        }
+
+        if (!AltGenug(s, (await GeburtAsync([personId], abbruch)).GetValueOrDefault(personId), zeitraum.Von))
+        {
+            throw new FachlicherFehler("ZU_JUNG", $"Für diese Schicht muss man mindestens {s.Mindestalter} Jahre alt sein.");
+        }
+
+        var dabei = await db.Q<Schichtzusage>().Where(z => z.SchichtId == schichtId && z.BeendetDurchId == null).OrderBy(z => z.Id).ToListAsync(abbruch);
+        if (dabei.Any(z => z.PersonId == personId))
+        {
+            throw new FachlicherFehler("SCHON_DABEI", "Diese Person ist schon eingetragen.");
+        }
+
+        var andere = await (from z in db.Q<Schichtzusage>()
+                            join x in db.Q<Schicht>() on z.SchichtId equals x.Id
+                            join r in db.Q<Veranstaltung>() on x.VeranstaltungId equals r.Id
+                            where z.PersonId == personId && z.BeendetDurchId == null && x.BeendetDurchId == null && r.BeendetDurchId == null && r.Datum >= v.Datum.AddDays(-30) && r.Datum <= v.Datum.AddDays(30)
+                            select new { x, r }).AsNoTracking().ToListAsync(abbruch);
+        if (andere.FirstOrDefault(a => Schichtregeln.Ueberschneidet(Schichtregeln.Zeitraum(a.x, a.r.Datum), zeitraum)) is { } doppelt)
+        {
+            throw new FachlicherFehler("UEBERSCHNEIDUNG", $"Zur selben Zeit ist schon „{doppelt.x.Titel}“ bei „{doppelt.r.Name}“ zugesagt.");
+        }
+
+        var vorgang = db.NeuerVorgang("Für Schicht zugesagt", ausfuehrung, zeit);
+        if (dabei.Count >= s.Bedarf)
+        {
+            var abgeloest = dabei.Where(z => z.ErsatzGesuchtDurchId is not null).OrderBy(z => z.ErsatzGesuchtDurchId).FirstOrDefault() ?? throw new FachlicherFehler("SCHICHT_VOLL", "Diese Schicht ist inzwischen voll. Vielleicht passt eine andere?");
+            abgeloest.BeendetVon(vorgang);
+            await db.SaveChangesAsync(abbruch);
+            await BenachrichtigenAsync(db, postausgang, vorgang, Heute, [abgeloest.PersonId], v.Id, "Ersatz gefunden", $"Für „{s.Titel}“ bei „{v.Name}“ ({Wann(zeitraum)}) springt jemand ein. Sie sind ausgetragen.", abbruch);
+        }
+
+        var neu = new Schichtzusage { SchichtId = schichtId, PersonId = personId };
+        neu.AngelegtVon(vorgang);
+        db.Add(neu);
+        if (!vertreten)
+        {
+            await BenachrichtigenAsync(db, postausgang, vorgang, Heute, [personId], v.Id, "Für eine Schicht eingetragen", $"Die Veranstaltungsleitung hat Sie für „{s.Titel}“ bei „{v.Name}“ eingetragen, {Wann(zeitraum)}. Wenn das nicht passt, tragen Sie sich bitte aus.", abbruch);
+        }
+
+        var nachweis = s.Qualifikation is { } q && !Gilt(await NachweiseAsync([personId], abbruch), personId, q, DateOnly.FromDateTime(zeitraum.Von))
+            ? $" Für diese Schicht braucht es: {Anzeige.Text(q)}. Bitte melden Sie sich dazu bei der Veranstaltungsleitung." : "";
+        var fertig = await FertigAsync(v.Id, $"Danke! Eingetragen für „{s.Titel}“, {Wann(zeitraum)}.{nachweis}", abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return fertig;
+    }
+
+    /// <summary>Austragen bis zum Beginn; die Leitung erfährt es.</summary>
+    public async Task<NaechsteSchritte> AustragenAsync(Guid zusageId, CancellationToken abbruch = default)
+    {
+        var (z, s, v, vertreten) = await ZusageAsync(zusageId, abbruch);
+        VorBeginn(s, v);
+        var vorgang = db.NeuerVorgang("Aus Schicht ausgetragen", ausfuehrung, zeit);
+        z.BeendetVon(vorgang);
+        var wann = Wann(Schichtregeln.Zeitraum(s, v.Datum));
+        if (vertreten)
+        {
+            var leitung = (await LeitendeAsync(v, abbruch)).Where(p => p != ausfuehrung.PersonId).ToList();
+            await postausgang.PushEinstellenAsync(vorgang, leitung, "Helfer fehlt", $"„{s.Titel}“ bei „{v.Name}“: Jemand hat sich ausgetragen.", Link(v.Id), "Schicht", abbruch);
+        }
+        else
+        {
+            await BenachrichtigenAsync(db, postausgang, vorgang, Heute, [z.PersonId], v.Id, "Schicht entfällt für Sie", $"Die Veranstaltungsleitung hat Sie aus „{s.Titel}“ bei „{v.Name}“ ({wann}) ausgetragen.", abbruch);
+        }
+
+        return await FertigAsync(v.Id, $"Ausgetragen aus „{s.Titel}“, {wann}.", abbruch);
+    }
+
+    /// <summary>Ersatz suchen oder doch selbst kommen. Wer sucht, bleibt eingetragen, bis jemand übernimmt.</summary>
+    public async Task<NaechsteSchritte> ErsatzSuchenAsync(Guid zusageId, bool sucht, CancellationToken abbruch = default)
+    {
+        var (z, s, v, _) = await ZusageAsync(zusageId, abbruch);
+        VorBeginn(s, v);
+        if (z.ErsatzGesuchtDurchId is not null != sucht)
+        {
+            var vorgang = db.NeuerVorgang(sucht ? "Ersatz für Schicht gesucht" : "Kein Ersatz mehr nötig", ausfuehrung, zeit);
+            z.ErsatzGesuchtDurch = sucht ? vorgang : null;
+            z.ErsatzGesuchtDurchId = sucht ? vorgang.Id : null;
+            z.GeaendertVon(vorgang);
+        }
+
+        return await FertigAsync(v.Id, sucht ? "Der Platz ist als „Ersatz gesucht“ sichtbar. Bis jemand übernimmt, zählt Ihre Zusage weiter." : "Ihre Zusage gilt wieder fest.", abbruch);
+    }
+
+    // ---- Leitung: Anfragen, Nachweise, Stunden ----
+
+    /// <summary>Bittet die Mitglieder einer Einheit um Hilfe, außer wer schon dabei ist (FA-1402). Höchstens einmal am Tag je Einheit.</summary>
+    public async Task<NaechsteSchritte> AnfragenAsync(Guid veranstaltungId, Guid einheitId, CancellationToken abbruch = default)
+    {
+        var v = await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
+        if ((await AnfragbarAsync(v, abbruch)).All(e => e.EinheitId != einheitId))
+        {
+            throw new FachlicherFehler("EINHEIT_UNGUELTIG", "Fragen können Sie die veranstaltende Einheit und ihre Gruppen.");
+        }
+
+        var frei = (await PlanAsync(veranstaltungId, abbruch)).Schichten.Where(s => !s.Begonnen && (s.Frei > 0 || s.ErsatzGesucht > 0)).ToList();
+        if (frei.Count == 0)
+        {
+            throw new FachlicherFehler("ALLES_BESETZT", "Alle Schichten sind besetzt.");
+        }
+
+        var gestern = zeit.GetUtcNow().AddDays(-1);
+        if (await db.Q<Helferanfrage>().AnyAsync(a => a.VeranstaltungId == veranstaltungId && a.EinheitId == einheitId && a.Vorgang.Zeitpunkt > gestern, abbruch))
+        {
+            throw new FachlicherFehler("SCHON_GEFRAGT", "Diese Gruppe haben Sie in den letzten 24 Stunden schon gefragt.");
+        }
+
+        var vorgang = db.NeuerVorgang("Helfer angefragt", ausfuehrung, zeit);
+        var a = new Helferanfrage { VeranstaltungId = veranstaltungId, EinheitId = einheitId };
+        a.Durch(vorgang);
+        db.Add(a);
+        var dabei = await HelferAsync(db, (await db.Q<Schicht>().Where(s => s.VeranstaltungId == veranstaltungId && s.BeendetDurchId == null).Select(s => s.Id).ToListAsync(abbruch)), abbruch);
+        var gefragt = (await db.Gueltig<Mitgliedschaft>(Heute).Where(m => m.EinheitId == einheitId && m.Status != Mitgliedsstatus.Ruhend).Select(m => m.PersonId).Distinct().ToListAsync(abbruch)).Except(dabei).ToList();
+        var anzahl = await BenachrichtigenAsync(db, postausgang, vorgang, Heute, gefragt, v.Id, $"Helfer gesucht: {v.Name}",
+            $"Für „{v.Name}“ am {v.Datum:dd.MM.yyyy} fehlen noch Helferinnen und Helfer:\n\n{string.Join("\n", frei.Select(s => $"– {s.Angaben.Titel}, {Wann((s.Von, s.Bis))}: {(s.Frei > 0 ? $"{s.Frei} frei" : "Ersatz gesucht")}"))}\n\nEintragen können Sie sich in VereinPerfekt unter „Veranstaltungen“. Jede Stunde hilft.", abbruch);
+        return await FertigAsync(veranstaltungId, anzahl == 0 ? "Niemand aus dieser Gruppe ist per Mail oder Handy erreichbar." : anzahl == 1 ? "1 Person ist angefragt." : $"{anzahl} Personen sind angefragt.", abbruch);
+    }
+
+    /// <summary>Nachweis einer eingetragenen Person festhalten (gesehen von der Leitung).</summary>
+    public async Task<NaechsteSchritte> NachweisEintragenAsync(Guid zusageId, DateOnly ab, DateOnly? bis, CancellationToken abbruch = default)
+    {
+        var (z, s, v, _) = await ZusageAsync(zusageId, abbruch);
+        (await veranstaltungen.LeitenAsync(v, abbruch)).Sicherstellen();
+        if (s.Qualifikation is not { } q || ab > Heute || bis < ab)
+        {
+            throw new FachlicherFehler("DATUM_UNGUELTIG", "Bitte den Tag der Belehrung angeben, nicht in der Zukunft, und das Ende danach.");
+        }
+
+        var bisher = await db.Q<Helfernachweis>().Where(n => n.PersonId == z.PersonId && n.Qualifikation == q).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, new Helfernachweis { PersonId = z.PersonId, Qualifikation = q }, ab, bis?.AddDays(1), db.NeuerVorgang("Nachweis eingetragen", ausfuehrung, zeit, "Nachweis gesehen"), Erfassungsart.Korrektur));
+        return await FertigAsync(v.Id, $"Nachweis „{Anzeige.Text(q)}“ ist eingetragen.", abbruch);
+    }
+
+    /// <summary>Geleistete Zeit einer Person bestätigen; 0 = war nicht da.</summary>
+    public async Task<NaechsteSchritte> ZeitBestaetigenAsync(Guid zusageId, int minuten, CancellationToken abbruch = default)
+    {
+        var (z, s, v, _) = await ZusageAsync(zusageId, abbruch);
+        (await veranstaltungen.LeitenAsync(v, abbruch)).Sicherstellen();
+        if (minuten is < 0 or > 1440 || Schichtregeln.Zeitraum(s, v.Datum).Von > Jetzt)
+        {
+            throw new FachlicherFehler("ZEIT_UNGUELTIG", "Bestätigen lassen sich höchstens 24 Stunden und erst, wenn die Schicht begonnen hat.");
+        }
+
+        z.GeleisteteMinuten = minuten;
+        z.GeaendertVon(db.NeuerVorgang("Einsatzzeit bestätigt", ausfuehrung, zeit));
+        return await FertigAsync(v.Id, "Die Zeit ist bestätigt.", abbruch);
+    }
+
+    /// <summary>Alle noch offenen Zeiten beendeter Schichten wie geplant bestätigen.</summary>
+    public async Task<NaechsteSchritte> AlleBestaetigenAsync(Guid veranstaltungId, CancellationToken abbruch = default)
+    {
+        var v = await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
+        var offen = await (from z in db.Q<Schichtzusage>()
+                           join s in db.Q<Schicht>() on z.SchichtId equals s.Id
+                           where s.VeranstaltungId == veranstaltungId && s.BeendetDurchId == null && z.BeendetDurchId == null && z.GeleisteteMinuten == null
+                           select new { z, s }).ToListAsync(abbruch);
+        offen = offen.Where(x => Schichtregeln.Zeitraum(x.s, v.Datum).Bis <= Jetzt).ToList();
+        if (offen.Count > 0)
+        {
+            var vorgang = db.NeuerVorgang("Einsatzzeiten wie geplant bestätigt", ausfuehrung, zeit);
+            foreach (var x in offen)
+            {
+                x.z.GeleisteteMinuten = Schichtregeln.Minuten(Schichtregeln.Zeitraum(x.s, v.Datum));
+                x.z.GeaendertVon(vorgang);
+            }
+        }
+
+        return await FertigAsync(veranstaltungId, offen.Count == 0 ? "Es gibt keine offenen Zeiten beendeter Schichten." : offen.Count == 1 ? "1 Einsatz ist wie geplant bestätigt." : $"{offen.Count} Einsätze sind wie geplant bestätigt.", abbruch);
+    }
+
+    // ---- Automatik und andere Dienste ----
+
+    /// <summary>Erinnert am Vortag an die Schicht (UC-1402), jede Zusage einmal. Läuft stündlich, schreibt aber nur tagsüber.</summary>
+    public async Task<int> ErinnernAsync(CancellationToken abbruch = default)
+    {
+        if (Jetzt.Hour is < 9 or >= 20)
+        {
+            return 0;
+        }
+
+        var morgen = Heute.AddDays(1);
+        var offen = (await (from z in db.Q<Schichtzusage>()
+                            join s in db.Q<Schicht>() on z.SchichtId equals s.Id
+                            join v in db.Q<Veranstaltung>() on s.VeranstaltungId equals v.Id
+                            where z.BeendetDurchId == null && z.ErinnertDurchId == null && s.BeendetDurchId == null && v.BeendetDurchId == null && v.Datum >= Heute.AddDays(-60) && v.Datum <= Heute.AddDays(60)
+                            select new { z, s, v }).ToListAsync(abbruch)).Where(x => x.v.Datum.AddDays(x.s.Tagversatz) == morgen).ToList();
+        if (offen.Count == 0)
+        {
+            return 0;
+        }
+
+        var vorgang = db.AutomatikVorgang("An Schicht erinnert", "Erinnerung am Vortag", zeit);
+        foreach (var g in offen.GroupBy(x => x.s.Id))
+        {
+            var (s, v) = (g.First().s, g.First().v);
+            await BenachrichtigenAsync(db, postausgang, vorgang, Heute, g.Select(x => x.z.PersonId).ToList(), v.Id, $"Morgen: {s.Titel}",
+                $"Morgen ist die Schicht „{s.Titel}“ bei „{v.Name}“: {Wann(Schichtregeln.Zeitraum(s, v.Datum))}, {s.Ort ?? v.Ort}.{(s.Bemerkung is { } b ? $" {b}" : "")}", abbruch);
+            foreach (var x in g)
+            {
+                (x.z.ErinnertDurch, x.z.ErinnertDurchId) = (vorgang, vorgang.Id);
+            }
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        return offen.Count;
+    }
+
+    /// <summary>Verlegt oder abgesagt: Wer zugesagt hat, bekommt Bescheid. Rückgabe: erreichte Personen.</summary>
+    internal static async Task<int> AlleHelferAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, Veranstaltung v, string betreff, string text, CancellationToken abbruch) =>
+        await BenachrichtigenAsync(db, postausgang, vorgang, heute,
+            await HelferAsync(db, await db.Q<Schicht>().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null).Select(s => s.Id).ToListAsync(abbruch), abbruch), v.Id, betreff, text, abbruch);
+
+    /// <summary>Freie Plätze in den nächsten zwei Wochen, für die benannte Leitung; ohne benannte Leitung für die Person, die angelegt hat (Startseite).</summary>
+    internal static async Task<IReadOnlyList<(Veranstaltung V, int Frei)>> UnterbesetztAsync(Datenbank db, Guid person, DateOnly heute, CancellationToken abbruch)
+    {
+        var bis = heute.AddDays(Schichtregeln.HinweisTage);
+        var meine = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.BeendetDurchId == null && v.Datum >= heute && v.Datum <= bis
+            && (db.Q<Veranstaltungsleitung>().Any(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null)
+                ? db.Q<Veranstaltungsleitung>().Any(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null && l.PersonId == person) : v.AngelegtDurch.HandelndePersonId == person)).ToListAsync(abbruch);
+        var ids = meine.Select(v => v.Id).ToList();
+        var plaetze = await db.Q<Schicht>().Where(s => ids.Contains(s.VeranstaltungId) && s.BeendetDurchId == null)
+            .Select(s => new { s.VeranstaltungId, s.Bedarf, Besetzt = db.Q<Schichtzusage>().Count(z => z.SchichtId == s.Id && z.BeendetDurchId == null) }).ToListAsync(abbruch);
+        return meine.Select(v => (v, plaetze.Where(p => p.VeranstaltungId == v.Id).Sum(p => Math.Max(0, p.Bedarf - p.Besetzt)))).Where(x => x.Item2 > 0).ToList();
+    }
+
+    // ---- Helfer ----
+
+    internal static string Link(Guid veranstaltung) => $"veranstaltungen/{veranstaltung}#schichten";
+
+    private static string Wann((DateTime Von, DateTime Bis) z) => $"{z.Von:dd.MM.yyyy}, {z.Von:HH:mm} bis {z.Bis:HH:mm} Uhr";
+
+    private static string Informiert(int anzahl) => anzahl == 0 ? "" : anzahl == 1 ? " 1 Person ist benachrichtigt." : $" {anzahl} Personen sind benachrichtigt.";
+
+    private static Task<List<Guid>> HelferAsync(Datenbank db, IReadOnlyCollection<Guid> schichten, CancellationToken abbruch) =>
+        db.Q<Schichtzusage>().Where(z => schichten.Contains(z.SchichtId) && z.BeendetDurchId == null).Select(z => z.PersonId).Distinct().ToListAsync(abbruch);
+
+    /// <summary>Mail und Mitteilung an die Personen; für Minderjährige an die Zustellberechtigten.</summary>
+    private static async Task<int> BenachrichtigenAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, Guid veranstaltung, string betreff, string text, CancellationToken abbruch)
+    {
+        if (personen.Count == 0)
+        {
+            return 0;
+        }
+
+        var an = (await Versammlungsrechte.EmpfaengerAsync(db, personen.Select(p => new Teilnahmeberechtigt(p, "ohne Stimme")).ToList(), heute, abbruch)).Select(e => e.Person).Distinct().ToList();
+        var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, betreff, "Einzelheiten stehen in VereinPerfekt.", Link(veranstaltung), "Schicht", abbruch)).ToHashSet();
+        foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
+        {
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"Guten Tag,\n\n{text}", "Schicht");
+            erreicht.Add(person);
+        }
+
+        return erreicht.Count;
+    }
+
+    private async Task<List<Guid>> LeitendeAsync(Veranstaltung v, CancellationToken abbruch)
+    {
+        var benannt = await db.Q<Veranstaltungsleitung>().Where(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null).Select(l => l.PersonId).ToListAsync(abbruch);
+        return benannt.Count > 0 ? benannt : await db.Q<Vorgang>().Where(x => x.Id == v.AngelegtDurchId && x.HandelndePersonId != null).Select(x => x.HandelndePersonId!.Value).ToListAsync(abbruch);
+    }
+
+    /// <summary>Die veranstaltende Einheit und alles darunter, ohne Gremien.</summary>
+    private async Task<IReadOnlyList<Einheitsangaben>> AnfragbarAsync(Veranstaltung v, CancellationToken abbruch)
+    {
+        var alle = await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().ToListAsync(abbruch);
+        var unter = new HashSet<Guid> { v.EinheitId };
+        while (alle.Where(e => e.UebergeordneteEinheitId is { } o && unter.Contains(o)).Select(e => e.EinheitId).Any(unter.Add))
+        {
+        }
+
+        return alle.Where(e => unter.Contains(e.EinheitId) && e.Art != Einheitsart.Gremium).OrderBy(e => e.EinheitId != v.EinheitId).ThenBy(e => e.Name, StringComparer.CurrentCulture).ToList();
+    }
+
+    private async Task<List<Helfernachweis>> NachweiseAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
+        await db.Q<Helfernachweis>().AsNoTracking().Where(n => personen.Contains(n.PersonId)).ToListAsync(abbruch);
+
+    private static bool Gilt(List<Helfernachweis> nachweise, Guid person, Helferqualifikation q, DateOnly tag) =>
+        nachweise.Where(n => n.PersonId == person && n.Qualifikation == q).AlsStichtag(tag).Any();
+
+    private async Task<Dictionary<Guid, DateOnly?>> GeburtAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
+        await db.Gueltig<Personenkern>(Heute).Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, k => (DateOnly?)k.Geburtsdatum, abbruch);
+
+    private static bool AltGenug(Schicht s, DateOnly? geburt, DateTime von) => s.Mindestalter is not { } ab || (geburt is { } g && Lebensalter.Alter(g, DateOnly.FromDateTime(von)) >= ab);
+
+    private static void Uebernehmen(Schicht s, Schichtentwurf e)
+    {
+        if (e.Beginn == e.Ende || e.Bedarf is < 1 or > Schichtregeln.HoechstbedarfJeSchicht || Math.Abs(e.Tagversatz) > 30 || e.Mindestalter is < 0 or > 99 || (e.Qualifikation is { } q && !Enum.IsDefined(q)) || e.Ort?.Length > 200 || e.Bemerkung?.Length > 1000)
+        {
+            throw new FachlicherFehler("SCHICHT_UNVOLLSTAENDIG", $"Bitte Beginn und Ende und einen Bedarf zwischen 1 und {Schichtregeln.HoechstbedarfJeSchicht} angeben.");
+        }
+
+        (s.Titel, s.Tagversatz, s.Beginn, s.Ende, s.Ort, s.Bedarf, s.Mindestalter, s.Qualifikation, s.Bemerkung) =
+            (VersammlungsDienst.Kurz(e.Titel, "Bitte sagen, was zu tun ist, z. B. „Grill“"), e.Tagversatz, e.Beginn, e.Ende, VersammlungsDienst.Leer(e.Ort), e.Bedarf, e.Mindestalter, e.Qualifikation, VersammlungsDienst.Leer(e.Bemerkung));
+    }
+
+    private void VorBeginn(Schicht s, Veranstaltung v)
+    {
+        if (Schichtregeln.Zeitraum(s, v.Datum).Von <= Jetzt)
+        {
+            throw new FachlicherFehler("SCHICHT_BEGONNEN", "Die Schicht hat schon begonnen. Bitte sprechen Sie mit der Veranstaltungsleitung.");
+        }
+    }
+
+    private async Task<(Schicht S, Veranstaltung V)> LadenAsync(Guid id, CancellationToken abbruch)
+    {
+        var s = await db.Q<Schicht>().FirstOrDefaultAsync(x => x.Id == id && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Schicht gibt es nicht mehr.");
+        return (s, await veranstaltungen.LadenAsync(s.VeranstaltungId, abbruch));
+    }
+
+    private async Task<(Schicht S, Veranstaltung V)> ZumLeitenAsync(Guid id, CancellationToken abbruch)
+    {
+        var (s, v) = await LadenAsync(id, abbruch);
+        await veranstaltungen.ZumLeitenAsync(v.Id, abbruch);
+        return (s, v);
+    }
+
+    /// <summary>Geltende Zusage, die man ändern darf: die eigene, die der Familie oder als Veranstaltungsleitung jede.</summary>
+    private async Task<(Schichtzusage Z, Schicht S, Veranstaltung V, bool Vertreten)> ZusageAsync(Guid id, CancellationToken abbruch)
+    {
+        var z = await db.Q<Schichtzusage>().FirstOrDefaultAsync(x => x.Id == id && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Zusage gibt es nicht mehr.");
+        var (s, v) = await LadenAsync(z.SchichtId, abbruch);
+        var vertreten = (await familie.VertreteneAsync(Angemeldet(), abbruch)).Contains(z.PersonId);
+        return vertreten || (await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt ? (z, s, v, vertreten) : throw new FachlicherFehler("UNBEKANNT", "Diese Zusage gibt es nicht mehr.");
+    }
+
+    private Guid Angemeldet() => ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
+
+    private async Task<NaechsteSchritte> FertigAsync(Guid veranstaltung, string meldung, CancellationToken abbruch)
+    {
+        await db.SaveChangesAsync(abbruch);
+        return VeranstaltungsDienst.Schritte(veranstaltung, meldung);
+    }
+}

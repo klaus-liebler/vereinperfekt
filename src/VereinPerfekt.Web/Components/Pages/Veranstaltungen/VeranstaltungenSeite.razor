@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @using VereinPerfekt.Application.Veranstaltungen
 @inject VeranstaltungsDienst Dienst
+@inject SchichtDienst Schichten
 
 @* Alle Veranstaltungen des Vereins als Rahmen (Modul 14): Feste, Turniere, Versammlungen, Konzerte. *@
 <PageTitle>Veranstaltungen – VereinPerfekt</PageTitle>
@@ -13,6 +14,7 @@
     <p class="knopfreihe">@if (l.DarfAnlegen) { <a class="knopf" href="veranstaltungen/neu">Veranstaltung anlegen</a> } <a href="aufgaben">Meine Aufgaben</a></p>
     @if (l.Kommende.Count == 0) { <p>Es steht keine Veranstaltung an.</p> }
     @Zeilen(l.Kommende)
+    @if (stunden.Count > 0) { <p>Bestätigte Helferstunden @Dienst.Heute.Year: @string.Join(", ", stunden.Select(s => $"{s.Name} {s.Minuten / 60m:0.#} Stunden")). Vielen Dank!</p> }
     @if (l.Vergangene.Count > 0)
     {
         <h2>Vergangene</h2>
@@ -23,6 +25,7 @@
 @code {
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private Veranstaltungsliste? l;
+    private IReadOnlyList<(string Name, int Minuten)> stunden = [];
     private FachlicherFehler? fehler;
 
     protected override async Task OnInitializedAsync()
@@ -30,6 +33,7 @@
         try
         {
             l = await Dienst.ListeAsync();
+            stunden = await Schichten.MeineZeitAsync(Dienst.Heute.Year);
         }
         catch (FachlicherFehler f)
         {

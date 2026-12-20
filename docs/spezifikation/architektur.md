@@ -215,6 +215,10 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich.
 | `Veranstaltungsleitung` | Arbeitsdaten | zusätzlich benannte Leitung; die Leitung der Einheit, Vorstand und Geschäftsführung dürfen es ohnehin |
 | `Programmpunkt` | Arbeitsdaten | Programm ohne eigene Fachtabelle (Ehrungen, Geselliges, Konzert …); `Turnier` und `Versammlung` verweisen selbst auf die Veranstaltung |
 | `Aufgabe` | Arbeitsdaten | einzige Aufgabentabelle: hängt an höchstens einem von Veranstaltung, Programmpunkt, Turnier, Versammlung (Prüfbedingung); ohne Bezug ist es eine allgemeine Aufgabe |
+| `Schicht` | Arbeitsdaten | Zeitfenster mit Bedarf; Tag relativ zum Veranstaltungstag wie bei der Aufgabe, freie Plätze werden gerechnet |
+| `Schichtzusage` | Arbeitsdaten | eine geltende Zusage je Schicht und Person (eindeutiger Index); „sucht Ersatz“ und „erinnert“ als Verweis auf den Vorgang, bestätigte Minuten |
+| `Helfernachweis` | Bitemporal | Nachweis je Person und Art, unabhängig von Veranstaltungen |
+| `Helferanfrage` | Ereignis | welche Einheit wann um Hilfe gebeten wurde; die Nachrichten selbst stehen im Postausgang |
 
 `VeranstaltungsDienst` entscheidet, wer leitet und wer den Rahmen sieht; `AufgabenDienst` liefert Checkliste, Aufgabenkorb und „Heute“ aus denselben Zeilen.
 Berechnet, nicht gespeichert: Datum der Frist (Veranstaltungstag plus `Fristtage`), Fortschritt, wer den Korb einer Rolle sieht, ob eine Rolle unbesetzt ist.

@@ -296,6 +296,9 @@ public abstract class Datenbank(DbContextOptions optionen)
             "num_nonnulls(\"TagesordnungspunktId\", \"UmlaufverfahrenId\", \"BeschlussId\") = 1 AND (\"Thema\" <> 'Person' OR \"PersonId\" IS NOT NULL) AND (\"Thema\" <> 'Organisation' OR \"OrganisationId\" IS NOT NULL)"));
         builder.Entity<Domain.Versammlungen.Satzungsregel>().ToTable(t => t.HasCheckConstraint("Satzungsregel_Wert", "\"Wert\" >= 0"));
         builder.Entity<Domain.Veranstaltungen.Veranstaltungsleitung>().HasIndex(l => new { l.VeranstaltungId, l.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Veranstaltungen.Schichtzusage>().HasIndex(z => new { z.SchichtId, z.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Veranstaltungen.Schichtzusage>().ToTable(t => t.HasCheckConstraint("Schichtzusage_Minuten", "\"GeleisteteMinuten\" BETWEEN 0 AND 1440"));
+        builder.Entity<Domain.Veranstaltungen.Schicht>().ToTable(t => t.HasCheckConstraint("Schicht_Werte", "\"Bedarf\" > 0 AND \"Beginn\" <> \"Ende\" AND (\"Mindestalter\" IS NULL OR \"Mindestalter\" BETWEEN 0 AND 99)"));
         builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",
             "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END)"
             + " AND (\"Fristtage\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"FesteFrist\" IS NULL))"));

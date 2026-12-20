@@ -25,7 +25,7 @@ public class HeuteDienstTests(Testdatenbank t)
         var zeit = new FesteZeit(new DateTimeOffset(Testdatenbank.Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
         var ausfuehrung = new FesteAusfuehrung(person);
         return new(db, ausfuehrung, zeit, t.Auswaerts(db, person), t.Dienst(db, person, Testdatenbank.Turniertag),
-            new(db, ausfuehrung, zeit, new Application.Turniere.Turnierereignisse()), new(db, ausfuehrung, zeit, new(db, ausfuehrung, zeit, t.Turniere(db, person)), new(db, ausfuehrung, zeit)));
+            new(db, ausfuehrung, zeit, new Application.Turniere.Turnierereignisse()), new(db, ausfuehrung, zeit, new(db, ausfuehrung, zeit, t.Turniere(db, person), new(db, ausfuehrung, zeit)), new(db, ausfuehrung, zeit)));
     }
 
     private KalenderaboDienst Abo(PostgresDatenbank db, Guid? person) => new(db, new FesteAusfuehrung(person),

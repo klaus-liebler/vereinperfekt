@@ -5,6 +5,7 @@
 @using VereinPerfekt.Domain.Veranstaltungen
 @inject VeranstaltungsDienst Dienst
 @inject AufgabenDienst Aufgaben
+@inject SchichtDienst Schichten
 
 @* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
 <PageTitle>@(a?.Angaben.Name ?? "Veranstaltung") – VereinPerfekt</PageTitle>
@@ -72,6 +73,11 @@
         }
     }
 
+    @if (plan is not null && (plan.Leiten || plan.Schichten.Count > 0))
+    {
+        <Schichtplananzeige Id="Id" Plan="plan" Personen="a.Waehlbar" Aktion="AusfuehrenAsync" />
+    }
+
     @if (a.Leiten.Erlaubt)
     {
         <h2>Leitung</h2>
@@ -106,6 +112,7 @@
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private Veranstaltungsansicht? a;
     private Checkliste? c;
+    private Schichtplan? plan;
     private FachlicherFehler? fehler;
     private string? meldung, grund;
     private string leitung = string.Empty;
@@ -124,7 +131,7 @@
     {
         try
         {
-            (a, c) = (await Dienst.AnsichtAsync(Id), await Aufgaben.ChecklisteAsync(Id));
+            (a, c, plan) = (await Dienst.AnsichtAsync(Id), await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id));
         }
         catch (FachlicherFehler f)
         {

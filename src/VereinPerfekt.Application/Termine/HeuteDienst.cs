@@ -29,6 +29,9 @@ public enum Terminart
 
     /// <summary>Versammlung oder Sitzung, zu der eingeladen ist (Modul 12).</summary>
     Versammlung,
+
+    /// <summary>Zugesagte Helferschicht (Modul 14).</summary>
+    Schicht,
 }
 
 /// <summary>Wen der Termin betrifft (man selbst, ein Kind, eine begleitete Person) und die bisherige Antwort.</summary>
@@ -130,6 +133,17 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                                  select new { s, v }).ToListAsync(abbruch))
             .Select(x => new Termin(x.s.Id, Terminart.Versammlung, x.v.Name, einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Datum, x.s.Beginn, x.v.Ort, null, null,
                 Freigabe.Nein("KEINE_RUECKMELDUNG", "Für Versammlungen gibt es keine Zu- oder Absage."), $"versammlungen/{x.s.Id}", [])));
+        // Aufbau und Abbau liegen bis zu 30 Tage neben dem Veranstaltungstag
+        termine.AddRange((await (from z in db.Q<Schichtzusage>().AsNoTracking()
+                                 join s in db.Q<Schicht>().AsNoTracking() on z.SchichtId equals s.Id
+                                 join v in db.Q<Veranstaltung>().AsNoTracking() on s.VeranstaltungId equals v.Id
+                                 where z.BeendetDurchId == null && s.BeendetDurchId == null && v.BeendetDurchId == null && betroffen.Contains(z.PersonId) && v.Datum >= von.AddDays(-30) && v.Datum <= bis.AddDays(30)
+                                 select new { z, s, v }).ToListAsync(abbruch))
+            .Where(x => x.v.Datum.AddDays(x.s.Tagversatz) >= von && x.v.Datum.AddDays(x.s.Tagversatz) <= bis).GroupBy(x => x.s.Id)
+            .Select(g => (g.First().s, g.First().v, Personen: g.Select(x => x.z.PersonId).ToList()))
+            .Select(x => new Termin(x.s.Id, Terminart.Schicht, $"Helfen: {x.s.Titel}", x.v.Name, x.v.Datum.AddDays(x.s.Tagversatz), x.s.Beginn, x.s.Ort ?? x.v.Ort, null, null,
+                Freigabe.Nein("KEINE_RUECKMELDUNG", "Austragen können Sie sich im Schichtplan der Veranstaltung."), SchichtDienst.Link(x.v.Id),
+                x.Personen.Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, Antwort.Zusage, false)).OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), x.s.Ende)));
         var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
         var bezeichnung = profil.Vorlage.Regeltermin;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
@@ -180,6 +194,9 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             (z.ImKorb ? $"{Anzeige.Text(z.Angaben.Rolle!.Value)}: " : "") + z.Angaben.Text + (z.Veranstaltung is { } v ? $" ({v})" : "")
             + (z.Frist is { } f ? z.Ueberfaellig ? $", überfällig seit {f:dd.MM.}" : $", bis {f:dd.MM.}" : ""),
             z.Angaben.VeranstaltungId is { } id ? $"veranstaltungen/{id}#aufgabe-{z.Id}" : "aufgaben")));
+
+        aufgaben.AddRange((await SchichtDienst.UnterbesetztAsync(db, ich, Heute, abbruch)).Select(x => new ZuTun(
+            $"{x.V.Name} am {x.V.Datum:dd.MM.}: {(x.Frei == 1 ? "1 Helferplatz ist" : $"{x.Frei} Helferplätze sind")} noch frei", SchichtDienst.Link(x.V.Id))));
 
         var gefragt = (await db.Q<Vertretungsanfrage>().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Antwort == null).Select(a => a.GruppenterminId).ToListAsync(abbruch)).ToHashSet();
         if (gefragt.Count > 0)

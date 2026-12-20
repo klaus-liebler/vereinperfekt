@@ -1,0 +1,124 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+@inject SchichtDienst Dienst
+
+@* Arbeitseinsätze (UC-1401, UC-1402): Mitglieder sehen freie Plätze und sich selbst, die Leitung alle Namen. *@
+<Sprungziel Anker="schichten">
+    <h2>Helfen</h2>
+    <p>@(Plan.Schichten.Count == 0 ? "Noch keine Schichten." : Plan.Schichten.All(s => s.Begonnen) ? "Alle Schichten haben begonnen oder sind vorbei." : Plan.Frei == 0 ? "Alle Plätze sind besetzt." : Plan.Frei == 1 ? "1 Platz ist noch frei." : $"{Plan.Frei} Plätze sind noch frei.")</p>
+</Sprungziel>
+@foreach (var tag in Plan.Schichten.GroupBy(s => DateOnly.FromDateTime(s.Von)))
+{
+    <h3 @key="tag.Key">@tag.Key.ToString("dddd, d. MMMM", Kultur)</h3>
+    <ul class="fundliste">
+        @foreach (var s in tag)
+        {
+            <li @key="s.Id" class="@(!s.Begonnen && Plan.Leiten && s.Frei > 0 ? "dringend" : null)">
+                <p class="fund-kopf"><strong>@s.Angaben.Titel</strong> @s.Von.ToString("HH:mm")–@s.Bis.ToString("HH:mm") Uhr
+                    <span class="status @(s.Frei == 0 ? "ok" : "offen")">@(s.Vorbei ? "vorbei" : s.Frei == 0 ? s.ErsatzGesucht > 0 ? "Ersatz gesucht" : "besetzt" : $"{s.Frei} von {s.Angaben.Bedarf} frei")</span></p>
+                @if (Hinweise(s) is { Length: > 0 } h) { <p class="fussnote">@h</p> }
+                @foreach (var z in s.Helfer)
+                {
+                    <div class="terminantwort" @key="z.ZusageId">
+                        <span><strong>@z.Name</strong>@(z.SuchtErsatz ? ", sucht Ersatz" : "")@(z.Minuten is { } m ? m == 0 ? ", war nicht da" : $", {m / 60m:0.#} Stunden bestätigt" : "")
+                            @if (z.NachweisFehlt) { @(" ") <span class="status offen">Nachweis fehlt: @Anzeige.Text(s.Angaben.Qualifikation!.Value)</span> }</span>
+                        @if (!s.Begonnen && (z.Vertreten || Plan.Leiten))
+                        {
+                            <span class="knopfreihe">
+                                <button type="button" class="leise" aria-label="@($"{z.Name}: {(z.SuchtErsatz ? "kommt doch" : "Ersatz suchen")}, {s.Angaben.Titel}")" @onclick="() => Aktion(() => Dienst.ErsatzSuchenAsync(z.ZusageId, !z.SuchtErsatz))">@(z.SuchtErsatz ? "Kommt doch" : "Ersatz suchen")</button>
+                                <button type="button" class="leise" aria-label="@($"{z.Name} austragen: {s.Angaben.Titel}")" @onclick="() => Aktion(() => Dienst.AustragenAsync(z.ZusageId))">Austragen</button>
+                            </span>
+                        }
+                    </div>
+                    @if (Plan.Leiten && z.NachweisFehlt)
+                    {
+                        <details><summary aria-label="@($"Nachweis eintragen: {z.Name}")">Nachweis eintragen</summary>
+                            <form class="filter" @onsubmit="() => Aktion(() => Dienst.NachweisEintragenAsync(z.ZusageId, nachweisAb, nachweisBis))" @onsubmit:preventDefault>
+                                <label>Belehrt am <input type="date" required @bind="nachweisAb" /></label>
+                                <label>Gilt bis (leer = offen) <input type="date" @bind="nachweisBis" /></label>
+                                <button type="submit" class="leise">Nachweis gesehen</button>
+                            </form>
+                        </details>
+                    }
+                    @if (Plan.Leiten && s.Begonnen)
+                    {
+                        <details><summary aria-label="@($"Zeit bestätigen: {z.Name}")">Zeit bestätigen</summary>
+                            <form class="filter" @onsubmit="() => Aktion(() => Dienst.ZeitBestaetigenAsync(z.ZusageId, (int)(stunden * 60)))" @onsubmit:preventDefault>
+                                <label>Stunden (0 = war nicht da) <input type="number" min="0" max="24" step="0.25" class="schmal" required @bind="stunden" /></label>
+                                <button type="submit" class="leise">Bestätigen</button>
+                            </form>
+                        </details>
+                    }
+                }
+                @if (s.Eintragbar.Count > 0)
+                {
+                    <div class="knopfreihe">
+                        @foreach (var p in s.Eintragbar)
+                        {
+                            <button type="button" aria-label="@($"{p.Name} hilft: {s.Angaben.Titel}")" @onclick="() => Aktion(() => Dienst.EintragenAsync(s.Id, p.Id))">@p.Name hilft</button>
+                        }
+                    </div>
+                }
+                @if (Plan.Leiten)
+                {
+                    <details><summary aria-label="@($"Schicht bearbeiten: {s.Angaben.Titel}")">Bearbeiten</summary>
+                        @if (!s.Begonnen)
+                        {
+                            <form class="filter" @onsubmit="() => Aktion(() => Dienst.EintragenAsync(s.Id, Guid.TryParse(person, out var p) ? p : Guid.Empty))" @onsubmit:preventDefault>
+                                <label>Jemanden eintragen <select required @bind="person"><option value="">Bitte wählen</option>@foreach (var p in Personen.Where(p => s.Helfer.All(h => h.PersonId != p.Id))) { <option value="@p.Id">@p.Name</option> }</select></label>
+                                <button type="submit" class="leise">Eintragen</button>
+                            </form>
+                        }
+                        <Schichtformular Angaben="s.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.AendernAsync(s.Id, e))" />
+                        <button type="button" class="leise" @onclick="() => Aktion(() => Dienst.StreichenAsync(s.Id))">Schicht streichen</button>
+                    </details>
+                }
+            </li>
+        }
+    </ul>
+}
+@if (Plan.Leiten)
+{
+    <details><summary>Schicht ergänzen</summary><Schichtformular Angaben="neu" Knopf="In den Schichtplan" Speichern="e => Aktion(() => Dienst.AnlegenAsync(Id, e))" /></details>
+    @if (Plan.Schichten.Any(s => !s.Begonnen && (s.Frei > 0 || s.ErsatzGesucht > 0)))
+    {
+        <details><summary>Helfer anfragen</summary>
+            <p>Die Mitglieder bekommen die freien Schichten per Mail und als Mitteilung, bei Kindern die Eltern. Wer schon hilft, wird nicht gefragt.@(Plan.LetzteAnfrage is { } am ? $" Zuletzt gefragt am {Vereinszeit.Lokal(am):dd.MM.yyyy}." : "")</p>
+            <form class="filter" @onsubmit="() => Aktion(() => Dienst.AnfragenAsync(Id, Guid.TryParse(einheit, out var e) ? e : Guid.Empty))" @onsubmit:preventDefault>
+                <label>Wen fragen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Plan.Anfragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                <button type="submit">Anfrage senden</button>
+            </form>
+        </details>
+    }
+    @if (Plan.Schichten.Any(s => s.Vorbei && s.Helfer.Any(h => h.Minuten is null)))
+    {
+        <button type="button" @onclick="() => Aktion(() => Dienst.AlleBestaetigenAsync(Id))">Alle offenen Zeiten wie geplant bestätigen</button>
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private static readonly Schichtentwurf neu = new("", 0, new(10, 0), new(13, 0), null, 2, null, null, null);
+    private string person = string.Empty, einheit = string.Empty;
+    private DateOnly nachweisAb;
+    private DateOnly? nachweisBis;
+    private decimal stunden;
+
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    [Parameter, EditorRequired] public Schichtplan Plan { get; set; } = null!;
+
+    [Parameter] public IReadOnlyList<Personenwahl> Personen { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    [Inject] private TimeProvider Zeit { get; set; } = null!;
+
+    protected override void OnInitialized() => nachweisAb = Vereinszeit.Heute(Zeit);
+
+    private static string Hinweise(Schichtzeile s) => string.Join(" · ", new[]
+    {
+        s.Angaben.Ort, s.Angaben.Mindestalter is { } a ? $"ab {a} Jahren" : null, s.Angaben.Qualifikation is { } q ? $"braucht: {Anzeige.Text(q)}" : null, s.Angaben.Bemerkung,
+        s.Frei > 0 && s.ErsatzGesucht > 0 ? "außerdem sucht jemand Ersatz" : null,
+    }.OfType<string>());
+}

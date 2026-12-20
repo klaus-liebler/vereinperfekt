@@ -47,6 +47,7 @@ builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellun
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.PostausgangVersand>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.TaeglichesAufraeumen>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Zahlungsabgleich>();
+builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Schichterinnerung>();
 // Online-Zahlung: bis zum Mollie-Adapter nur der Testanbieter, und nur in der Entwicklung (FA-314, FA-316).
 if (builder.Environment.IsDevelopment())
 {

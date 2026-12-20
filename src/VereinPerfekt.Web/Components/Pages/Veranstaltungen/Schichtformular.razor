@@ -1,0 +1,40 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+
+<form class="formular" @onsubmit="() => Speichern(new(titel, versatz, beginn, ende, ort, bedarf, mindestalter, Enum.TryParse<Helferqualifikation>(qualifikation, out var q) ? q : null, bemerkung))" @onsubmit:preventDefault>
+    <label>Was ist zu tun? <input maxlength="200" required @bind="titel" placeholder="Grill, Kuchen, Kasse, Einlass …" /></label>
+    <label>Tage nach der Veranstaltung (0 = am Tag selbst, -1 = Aufbau am Vortag) <input type="number" min="-30" max="30" class="schmal" required @bind="versatz" /></label>
+    <label>Beginn <input type="time" required @bind="beginn" /></label>
+    <label>Ende (vor dem Beginn = am nächsten Tag) <input type="time" required @bind="ende" /></label>
+    <label>Wie viele werden gebraucht? <input type="number" min="1" max="@Schichtregeln.HoechstbedarfJeSchicht" class="schmal" required @bind="bedarf" /></label>
+    <label>Mindestalter (leer = keines) <input type="number" min="0" max="99" class="schmal" @bind="mindestalter" /></label>
+    <label>Nachweis <select @bind="qualifikation"><option value="">keiner</option>@foreach (var x in Enum.GetValues<Helferqualifikation>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+    <label>Ort, wenn abweichend <input maxlength="200" @bind="ort" /></label>
+    <label>Hinweis, z. B. „geht auch im Sitzen“ <input maxlength="1000" @bind="bemerkung" /></label>
+    <button type="submit">@Knopf</button>
+</form>
+
+@code {
+    private string titel = string.Empty, qualifikation = string.Empty;
+    private string? ort, bemerkung;
+    private int versatz, bedarf;
+    private int? mindestalter;
+    private TimeOnly beginn, ende;
+    private Schichtentwurf? geladen;
+
+    [Parameter, EditorRequired] public Schichtentwurf Angaben { get; set; } = null!;
+
+    [Parameter, EditorRequired] public string Knopf { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public Func<Schichtentwurf, Task> Speichern { get; set; } = null!;
+
+    protected override void OnParametersSet()
+    {
+        if (geladen != Angaben)
+        {
+            geladen = Angaben;
+            (titel, versatz, beginn, ende, ort, bedarf, mindestalter, qualifikation, bemerkung) =
+                (Angaben.Titel, Angaben.Tagversatz, Angaben.Beginn, Angaben.Ende, Angaben.Ort, Angaben.Bedarf, Angaben.Mindestalter, Angaben.Qualifikation?.ToString() ?? "", Angaben.Bemerkung);
+        }
+    }
+}

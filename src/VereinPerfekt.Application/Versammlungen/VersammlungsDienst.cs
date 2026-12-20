@@ -193,6 +193,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var g = await ZumVorbereitenAsync(id, abbruch);
         await PruefenAsync(e, abbruch);
         var vorgang = db.NeuerVorgang("Versammlung geändert", ausfuehrung, zeit);
+        var verlegt = g.Rahmen.Datum != e.Datum;
         (g.Rahmen.Name, g.Rahmen.Ort, g.Rahmen.Datum) = (e.Name.Trim(), Ort(e), e.Datum);
         if (g.Rahmen.Beginn is null || g.Rahmen.Beginn == g.V.Beginn || g.Rahmen.Beginn > e.Beginn)
         {
@@ -202,6 +203,11 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         (g.V.Form, g.V.Beginn, g.V.Onlinezugang) = (e.Form, e.Beginn, Leer(e.Onlinezugang));
         g.Rahmen.GeaendertVon(vorgang);
         g.V.GeaendertVon(vorgang);
+        if (verlegt)
+        {
+            await Veranstaltungen.SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, g.Rahmen, $"Verlegt: {g.Rahmen.Name}", $"„{g.Rahmen.Name}“ ist auf den {g.Rahmen.Datum:dd.MM.yyyy} verlegt, Ihre Schicht wandert mit. Wenn Sie da nicht können, tragen Sie sich bitte aus.", abbruch);
+        }
+
         await db.SaveChangesAsync(abbruch);
         return Schritte(id, "Die Angaben sind gespeichert.");
     }

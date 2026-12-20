@@ -471,6 +471,22 @@ public static class Demodaten
         Aufgabe(Veranstaltungsebene.Catering, "Getränke bestellen", -14, lena);
         Aufgabe(Veranstaltungsebene.Finanzen, "Wechselgeld holen", -2, rolle: Rolle.Kassenwart);
         Aufgabe(Veranstaltungsebene.Programm, "Tontechnik leihen", -21, punkt: musik);
+
+        var plan = new[]
+        {
+            (S: new Schicht { Titel = "Aufbau", Tagversatz = -1, Beginn = new(17, 0), Ende = new(20, 0), Bedarf = 4 }, Dabei: new[] { jonas, ute }),
+            (S: new Schicht { Titel = "Kuchen und Kaffee", Beginn = new(13, 30), Ende = new(17, 0), Bedarf = 3, Qualifikation = Helferqualifikation.Hygienebelehrung, Bemerkung = "Geht auch im Sitzen." }, Dabei: [anna]),
+            (S: new Schicht { Titel = "Grill", Beginn = new(16, 30), Ende = new(20, 0), Bedarf = 2, Mindestalter = 16, Qualifikation = Helferqualifikation.Hygienebelehrung }, Dabei: [lena]),
+            (S: new Schicht { Titel = "Getränke", Beginn = new(20, 0), Ende = new(0, 30), Bedarf = 2, Mindestalter = 18, Qualifikation = Helferqualifikation.Jugendschutz }, Dabei: [jonas]),
+        };
+        foreach (var (s, dabei) in plan)
+        {
+            s.VeranstaltungId = fest.Id;
+            db.Add(Neu(s, anlage));
+            db.AddRange(dabei.Select(p => Neu(new Schichtzusage { SchichtId = s.Id, PersonId = p }, anlage)));
+        }
+
+        db.Add(Zeitachse.Erfassen(new Helfernachweis { PersonId = anna, Qualifikation = Helferqualifikation.Hygienebelehrung }, tag.AddDays(-100), null, anlage));
     }
 
     /// <summary>Satzung mit einer früheren und der geltenden Fassung, Entwurf für die Hauptversammlung, dazu eine Hallenordnung.</summary>

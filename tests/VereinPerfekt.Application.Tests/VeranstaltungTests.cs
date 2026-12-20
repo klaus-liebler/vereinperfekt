@@ -30,7 +30,7 @@ public class VeranstaltungTests(Testdatenbank t)
     {
         var person = await PersonAsync(db, kennung);
         var wer = new FesteAusfuehrung(person);
-        var v = new VeranstaltungsDienst(db, wer, Zeit, t.Turniere(db, person));
+        var v = new VeranstaltungsDienst(db, wer, Zeit, t.Turniere(db, person), new Postausgang(db, wer, Zeit));
         return (v, new(db, wer, Zeit, v, new Postausgang(db, wer, Zeit)));
     }
 

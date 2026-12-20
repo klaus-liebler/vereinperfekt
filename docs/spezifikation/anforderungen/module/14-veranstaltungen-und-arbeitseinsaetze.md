@@ -35,6 +35,17 @@ keine eigene Tabelle. Aufgabenkorb, „Heute“ und Checkliste zeigen dieselbe Z
   Veranstaltung. Minderjährige werden nicht zuständig.
 - **Abgrenzung:** Helferschichten (FA-1401) sind keine Aufgaben. „Grillschicht besetzen“ ist ein Punkt, die Schicht selbst ist eine Schicht.
 
+## Schichten (20.12.2026)
+
+- **Eintragen** können sich Mitglieder selbst, Eltern ihre Kinder; die Veranstaltungsleitung trägt andere Volljährige ein, etwa nach einem Anruf.
+  Geprüft werden freie Plätze, Mindestalter am Tag der Schicht und Überschneidung mit anderen Zusagen. Austragen geht bis zum Beginn, die Leitung erfährt es.
+- **Namen** der Helfenden sieht nur die Veranstaltungsleitung; alle anderen sehen freie Plätze und die eigene Familie. Keine Rangliste der Stunden.
+- **Tausch:** Wer Ersatz sucht, bleibt eingetragen, bis jemand den Platz übernimmt. So entsteht keine Lücke.
+- **Fehlender Nachweis** (z. B. Hygienebelehrung ⚑) wird angezeigt, sperrt aber nicht; die Leitung trägt ihn ein, wenn sie ihn gesehen hat.
+- **Anfragen** gehen an die Mitglieder der veranstaltenden Einheit oder einer ihrer Gruppen, bei Kindern an die Eltern, je Gruppe höchstens einmal in 24 Stunden.
+- **Erinnerung** am Vortag zwischen 9 und 20 Uhr. Wird die Veranstaltung verlegt oder abgesagt, bekommen alle Helfenden Bescheid.
+- **Stunden** bestätigt die Leitung nach der Schicht, einzeln oder alle wie geplant. Das Stundenkonto mit Sollstunden (FA-1403) baut darauf auf.
+
 ## Anwendungsfälle
 
 Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.

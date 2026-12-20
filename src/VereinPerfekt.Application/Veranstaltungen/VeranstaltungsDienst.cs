@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Versammlungen;
@@ -30,7 +31,7 @@ public sealed record Veranstaltungsansicht(Guid Id, string Einheit, Veranstaltun
     IReadOnlyList<Programmteil> Programm, IReadOnlyList<Personenwahl> Leitung, IReadOnlyList<Personenwahl> Waehlbar);
 
 /// <summary>Veranstaltungen als Rahmen mit Programm und Leitung (Modul 14, FA-1404, FA-1408). Aufgaben und Schichten haben eigene Dienste.</summary>
-public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere)
+public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, Postausgang postausgang)
 {
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -177,18 +178,24 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         Pruefen(e);
         var verlegt = v.Datum != e.Datum;
         (v.Name, v.Ort, v.Datum, v.Beginn) = (e.Name.Trim(), e.Ort.Trim(), e.Datum, e.Beginn);
-        v.GeaendertVon(db.NeuerVorgang("Veranstaltung geändert", ausfuehrung, zeit));
+        var vorgang = db.NeuerVorgang("Veranstaltung geändert", ausfuehrung, zeit);
+        v.GeaendertVon(vorgang);
+        var helfer = verlegt ? await SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, v, $"Verlegt: {v.Name}",
+            $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt, Ihre Schicht wandert mit. Wenn Sie da nicht können, tragen Sie sich bitte aus.", abbruch) : 0;
         await db.SaveChangesAsync(abbruch);
-        return Schritte(id, verlegt ? $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt. Die Fristen der Checkliste sind mitgewandert." : "Die Angaben sind gespeichert.");
+        return Schritte(id, verlegt ? $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt. Checkliste und Schichten sind mitgewandert.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}" : "Die Angaben sind gespeichert.");
     }
 
     public async Task<NaechsteSchritte> AbsagenAsync(Guid id, string? grund, CancellationToken abbruch = default)
     {
         var v = await ZumLeitenAsync(id, abbruch);
         (await AbsagenDarfAsync(v, abbruch)).Sicherstellen();
-        v.BeendetVon(db.NeuerVorgang("Veranstaltung abgesagt", ausfuehrung, zeit, VersammlungsDienst.Kurz(grund, "Bitte einen Grund angeben")));
+        grund = VersammlungsDienst.Kurz(grund, "Bitte einen Grund angeben, die Helfer lesen ihn");
+        var vorgang = db.NeuerVorgang("Veranstaltung abgesagt", ausfuehrung, zeit, grund);
+        v.BeendetVon(vorgang);
+        var helfer = await SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, v, $"Abgesagt: {v.Name}", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} fällt aus, Ihre Schicht entfällt. Grund: {grund}", abbruch);
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
+        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
     }
 
     private async Task<Freigabe> AendernDarfAsync(Veranstaltung v, CancellationToken abbruch) =>
