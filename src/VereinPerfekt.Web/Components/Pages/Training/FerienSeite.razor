@@ -1,0 +1,143 @@
+@page "/training/ferien"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject FerienDienst Dienst
+@inject TrainingDienst Training
+
+@* Schulferien aus einer Kalenderdatei (FA-702): hochladen, Vorschau, übernehmen. Die Vorschau schickt nur die ausgewählten Zeiträume zurück. *@
+<PageTitle>Ferien importieren – VereinPerfekt</PageTitle>
+<p><a href="training/raeume">Räume, Plätze und Ferien</a></p>
+<h1>Ferien aus Kalenderdatei</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (einheiten.Count == 0)
+{
+    <p>Ferien trägt ein, wer eine Gruppe oder Abteilung leitet, für den ganzen Verein Vorstand oder Geschäftsführung.</p>
+}
+else if (vorschau is { } v)
+{
+    <h2>Vorschau für @einheiten.FirstOrDefault(e => e.EinheitId == EinheitId)?.Name</h2>
+    <p>Noch ist nichts eingetragen.</p>
+    @if (v.Zeilen.Count == 0)
+    {
+        <p>In der Datei stehen keine kommenden Zeiträume.</p>
+    }
+    else
+    {
+        <form class="formular" method="post" @formname="uebernehmen" @onsubmit="UebernehmenAsync">
+            <AntiforgeryToken />
+            <input type="hidden" name="EinheitId" value="@EinheitId" />
+            <fieldset>
+                <legend>Was übernommen wird</legend>
+                @foreach (var z in v.Zeilen)
+                {
+                    <label class="auswahl">
+                        <input type="checkbox" name="Auswahl" value="@Wert(z.Zeit)" checked="@z.Vorausgewaehlt" disabled="@(z.Stand == Ferienstand.Vorhanden)" />
+                        <span>
+                            <strong>@z.Zeit.Bezeichnung</strong>: @Zeitraum(z.Zeit)<br />
+                            @(z.Stand switch
+                            {
+                                Ferienstand.Vorhanden => "schon eingetragen",
+                                Ferienstand.Geaendert => $"ändert den Eintrag {Zeitraum(z.Bisher!)}",
+                                Ferienstand.Aufgehoben => "war eingetragen und wurde aufgehoben",
+                                _ => "neu",
+                            })@(z.Betroffen > 0 ? $", {z.Betroffen} {(z.Betroffen == 1 ? "Termin fällt" : "Termine fallen")} dadurch aus" : "")
+                        </span>
+                    </label>
+                }
+            </fieldset>
+            <button type="submit" class="knopf">Auswahl übernehmen</button>
+        </form>
+    }
+    @if (v.Vergangen > 0)
+    {
+        <p>@v.Vergangen vergangene @(v.Vergangen == 1 ? "Zeitraum" : "Zeiträume") ausgelassen.</p>
+    }
+    @if (v.Uebersprungen.Count > 0)
+    {
+        <p>Nicht übernehmbar:</p>
+        <ul>
+            @foreach (var u in v.Uebersprungen)
+            {
+                <li>@u</li>
+            }
+        </ul>
+    }
+    <p><a href="training/ferien">Andere Datei wählen</a></p>
+}
+else if (schritte is null)
+{
+    <p class="einleitung">Viele Kultusministerien bieten die Schulferien ihres Bundeslands als Kalenderdatei (.ics) an. Bitte dort herunterladen und hier auswählen. Vor dem Eintragen zeigt eine Vorschau, was sich ändert.</p>
+    <form class="formular" method="post" enctype="multipart/form-data" @formname="hochladen" @onsubmit="HochladenAsync">
+        <AntiforgeryToken />
+        <label>
+            Gilt für
+            <select name="EinheitId">
+                @foreach (var e in einheiten)
+                {
+                    <option value="@e.EinheitId" selected="@(e.EinheitId == EinheitId)">@e.Name</option>
+                }
+            </select>
+        </label>
+        <label>Kalenderdatei (.ics, höchstens @(Ferienkalender.HoechstensBytes / 1024) KB) <input type="file" name="Datei" accept=".ics,text/calendar" required /></label>
+        <button type="submit" class="knopf">Vorschau anzeigen</button>
+    </form>
+}
+
+@code {
+    private const string Tagformat = "yyyyMMdd";
+    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private Ferienvorschau? vorschau;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    [SupplyParameterFromForm] private Guid EinheitId { get; set; }
+
+    [SupplyParameterFromForm(FormName = "hochladen")] private IFormFile? Datei { get; set; }
+
+    [SupplyParameterFromForm(FormName = "uebernehmen")] private string[]? Auswahl { get; set; }
+
+    protected override async Task OnInitializedAsync() => einheiten = await Training.PlanbareEinheitenAsync();
+
+    private Task HochladenAsync() => AusfuehrenAsync(async () =>
+    {
+        if (Datei is not { Length: > 0 } datei)
+        {
+            throw new FachlicherFehler("DATEI_FEHLT", "Bitte eine Kalenderdatei auswählen.");
+        }
+
+        if (datei.Length > Ferienkalender.HoechstensBytes)
+        {
+            throw new FachlicherFehler("DATEI_ZU_GROSS", $"Die Datei ist größer als {Ferienkalender.HoechstensBytes / 1024} KB. Bitte nur die Ferientermine hochladen.");
+        }
+
+        using var speicher = new MemoryStream();
+        await datei.CopyToAsync(speicher);
+        vorschau = await Dienst.VorschauAsync(EinheitId, speicher.ToArray());
+    });
+
+    private Task UebernehmenAsync() => AusfuehrenAsync(async () =>
+        schritte = await Dienst.UebernehmenAsync(EinheitId, (Auswahl ?? []).Select(Lesen).OfType<Ferienzeit>().ToList()));
+
+    private async Task AusfuehrenAsync(Func<Task> aktion)
+    {
+        try
+        {
+            await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private static string Wert(Ferienzeit z) => $"{z.Von.ToString(Tagformat)}-{z.Bis.ToString(Tagformat)}-{z.Bezeichnung}";
+
+    private static Ferienzeit? Lesen(string wert) =>
+        wert.Split('-', 3) is [var von, var bis, var name] && DateOnly.TryParseExact(von, Tagformat, out var v) && DateOnly.TryParseExact(bis, Tagformat, out var b)
+            ? new(name, v, b) : null;
+
+    private static string Zeitraum(Ferienzeit z) => z.Von == z.Bis ? z.Von.ToString("dd.MM.yyyy") : $"{z.Von:dd.MM.yyyy} bis {z.Bis:dd.MM.yyyy}";
+}

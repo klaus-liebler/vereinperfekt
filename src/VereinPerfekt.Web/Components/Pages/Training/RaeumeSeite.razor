@@ -80,6 +80,10 @@
         <section aria-labelledby="sperren">
             <h2 id="sperren">Ferien und gesperrte Räume</h2>
             <p class="fussnote">In dieser Zeit fallen die Regeltermine aus. Ferien des Vereins gelten für alle Gruppen, Ferien einer Abteilung für ihre Gruppen. Regeltermine mit „auch in den Ferien“ finden statt.</p>
+            @if (einheiten.Count > 0)
+            {
+                <p><a href="training/ferien">Schulferien aus Kalenderdatei übernehmen</a></p>
+            }
             @if (sperrzeiten.Count == 0)
             {
                 <p>Nichts eingetragen.</p>

@@ -35,7 +35,8 @@ public static class VereinPerfektBefehle
             .Ansicht("Training und Proben", "training", "termine regeltermin probe sitzung ausfall absagen verlegen wöchentlich", nummer: 40)
             .Formular("Termin anlegen", "training/neu", "regeltermin zusatztermin training probe neu hallenzeit", nummer: 41)
             .Ansicht("Belegungsplan", "training/belegung", "halle platz raum belegt frei doppelt belegung", nummer: 42)
-            .Ansicht("Räume, Plätze und Ferien", "training/raeume", "halle hallenteil platz proberaum bühne ferien sperre barrierefrei", nummer: 43))
+            .Ansicht("Räume, Plätze und Ferien", "training/raeume", "halle hallenteil platz proberaum bühne ferien sperre barrierefrei", nummer: 43)
+            .Formular("Ferien importieren", "training/ferien", "schulferien kalenderdatei ical ics hochladen bundesland", nummer: 44))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)

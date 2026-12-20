@@ -166,6 +166,41 @@ public class TrainingDienstTests(Testdatenbank t)
             .ShouldBe("KEINE_RAUMPFLEGE");
     }
 
+    private static byte[] Kalender(params (string Name, DateOnly Von, DateOnly Nach)[] zeiten) => System.Text.Encoding.UTF8.GetBytes("BEGIN:VCALENDAR\r\n"
+        + string.Concat(zeiten.Select(z => $"BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:{z.Von:yyyyMMdd}\r\nDTEND;VALUE=DATE:{z.Nach:yyyyMMdd}\r\nSUMMARY:{z.Name}\r\nEND:VEVENT\r\n")) + "END:VCALENDAR");
+
+    [Fact]
+    public async Task Ferienimport_zeigt_erst_die_Vorschau_und_traegt_beim_zweiten_Mal_nichts_doppelt_ein()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        FerienDienst Dienst(Guid person) => new(db, new FesteAusfuehrung(person), Zeit, t.Turniere(db, person));
+        var dienst = Dienst(await PersonAsync(db, "jonas.brinkmann"));
+        var verein = await EinheitAsync(db, "SC26 Greven");
+        var vorher = await db.Q<Sperrzeit>().CountAsync(A);
+        var datei = Kalender(("Vorbei", Heute.AddDays(-30), Heute.AddDays(-20)), ("Osterferien", Heute.AddDays(8), Heute.AddDays(15)), ("Pfingstferien", Heute.AddDays(50), Heute.AddDays(55)));
+
+        (await GrundcodeAsync(async () => await Dienst(await PersonAsync(db, "lena.kemper")).VorschauAsync(verein, datei, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        var v = await dienst.VorschauAsync(verein, datei, A);
+        (v.Vergangen, v.Zeilen.Count, v.Zeilen[0].Stand, v.Zeilen[0].Betroffen).ShouldBe((1, 2, Ferienstand.Neu, 3));   // drei Gruppen mit je einem Termin
+        (await db.Q<Sperrzeit>().CountAsync(A)).ShouldBe(vorher);
+
+        var auswahl = v.Zeilen.Where(z => z.Vorausgewaehlt).Select(z => z.Zeit).ToList();
+        await dienst.UebernehmenAsync(verein, auswahl, A);
+        (await dienst.UebernehmenAsync(verein, auswahl, A)).Meldung.ShouldContain("schon eingetragen");
+        (await db.Q<Sperrzeit>().CountAsync(A)).ShouldBe(vorher + 2);
+        (await dienst.VorschauAsync(verein, datei, A)).Zeilen.ShouldAllBe(z => z.Stand == Ferienstand.Vorhanden && z.Betroffen == 0);
+
+        // Berichtigte Datei ändert den Eintrag, ein aufgehobener kommt nicht von selbst wieder
+        var pfingsten = await db.Q<Sperrzeit>().SingleAsync(s => s.Bezeichnung == "Pfingstferien", A);
+        await (await RaeumeAsync(db, "jonas.brinkmann")).AufhebenAsync(pfingsten.Id, A);
+        v = await dienst.VorschauAsync(verein, Kalender(("Osterferien", Heute.AddDays(8), Heute.AddDays(16)), ("Pfingstferien", Heute.AddDays(50), Heute.AddDays(55))), A);
+        v.Zeilen.Select(z => (z.Stand, z.Vorausgewaehlt)).ShouldBe([(Ferienstand.Geaendert, true), (Ferienstand.Aufgehoben, false)]);
+        await dienst.UebernehmenAsync(verein, [v.Zeilen[0].Zeit], A);
+        (await db.Q<Sperrzeit>().SingleAsync(s => s.Bezeichnung == "Osterferien", A)).Bis.ShouldBe(Heute.AddDays(15));
+    }
+
     [Fact]
     public async Task Verlegen_meldet_der_Gruppe_den_neuen_Tag()
     {

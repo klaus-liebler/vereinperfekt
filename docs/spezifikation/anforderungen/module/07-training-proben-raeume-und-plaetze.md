@@ -21,7 +21,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
 | FA-701 | Ressourcen (Halle, Hallenteil, Platz, Feld, Bahn, Proberaum, Bühne) hierarchisch; Teilbelegung (z. B. Drittelhalle) | Muss | 1 |
-| FA-702 | Regeltermine mit Serien, Ferienkalender (Land aus Vereinsprofil ⚑), Ausnahmen; Änderungen nur für die Zukunft | Muss | 1 |
+| FA-702 | Regeltermine mit Serien, Ferienkalender (Schulferien aus hochgeladener Kalenderdatei, mit Vorschau und ohne Dubletten bei Wiederholung), Ausnahmen; Änderungen nur für die Zukunft | Muss | 1 |
 | FA-703 | Anwesenheit für Teilnehmende und Übungsleitung getrennt; Übungsleiterstunden als Grundlage für Abrechnung (FA-304) | Muss | 1 |
 | FA-704 | Szenen-/Stückplanung: Probe lädt nur Personen ein, deren Rollen/Stimmen in den geprobten Szenen/Stücken vorkommen | Soll | 2 |
 | FA-705 | Zweitbesetzung/Vertretung: bei Absage der Erstbesetzung automatisch Hinweis an Zweitbesetzung | Soll | 2 |
@@ -37,7 +37,13 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Krankheiten zu nennen. Den Grund sehen nur die Gruppe, ihre Familien und die Leitung, alle anderen nur „fällt aus“.
 - **Ferien und Sperren:** Regeltermine fallen in den Ferien aus, außer sie finden „auch in den Ferien“ statt. Zusatztermine und auf einen
   Ferientag verlegte Termine finden statt, weil sie jemand bewusst dorthin gelegt hat. Eine Raumsperre trifft jeden Termin in diesem Raum,
-  seinen Teilen und dem Ganzen. Ferien werden von Hand eingetragen; die Schulferien des Landes ⚑ folgen.
+  seinen Teilen und dem Ganzen.
+- **Schulferien aus Kalenderdatei** (Klaus, 20.12.2026): Der Verein lädt eine iCal-Datei (.ics) hoch, z. B. die Ferientermine des
+  Kultusministeriums seines Bundeslands; VereinPerfekt ruft selbst nichts aus dem Internet ab. Eine Vorschau zeigt je Zeitraum, ob er neu
+  ist, schon eingetragen ist, einen Eintrag ändert oder schon einmal aufgehoben wurde, und wie viele Termine ausfallen. Eingetragen wird
+  nur die Auswahl. Dieselbe Datei noch einmal ergibt keine Dubletten; gleicher Name mit überschneidendem Zeitraum ändert den vorhandenen
+  Eintrag. Wiederholte Termine (RRULE) werden genannt, aber nicht übernommen. Einzelne freie Tage und Raumsperren lassen sich weiter von
+  Hand eintragen.
 - **Doppelbelegung:** Das System lehnt sie ab und nennt die andere Gruppe und den Tag. Wer „Raum teilen“ ankreuzt, darf ihn gemeinsam nutzen;
   das steht im Vorgang. Geprüft wird ein Jahr voraus.
 - **Barrierefreiheit:** Jeder Raum nennt stufenlosen Zugang und Rollstuhl-WC mit „ja“, „nein“ oder „nicht bekannt“; die Angabe steht schon bei
