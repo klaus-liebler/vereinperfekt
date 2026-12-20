@@ -34,7 +34,7 @@ public static class TeilhabeDateien
                     {
                         p.Auskunft.Hinweise.Name,
                         Angaben = p.Auskunft.Hinweise.Angaben.Select(a => new { Art = Anzeige.Text(a.Art), a.Text }),
-                        Kontakte = p.Auskunft.Kontakte.Select(k => new { k.Name, k.Bezug, k.Nummern, Sperren = k.Sperren.Select(s => Anzeige.Text(s)) }),
+                        Kontakte = p.Auskunft.Kontakte.Select(k => new { k.Name, k.Bezug, k.Nummern, k.OhneNummer, Sperren = k.Sperren.Select(s => Anzeige.Text(s)) }),
                         Plaene = p.Plaene.Select(d => new { d.Bezeichnung, Typ = Anzeige.Text(d.Format), d.Inhalt }),
                     }),
                 });

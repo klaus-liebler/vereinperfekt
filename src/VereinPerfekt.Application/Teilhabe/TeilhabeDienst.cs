@@ -44,9 +44,15 @@ public sealed record Hinweise(Guid PersonId, string Name, IReadOnlyList<Profilan
 
 /// <param name="Name">Name.</param>
 /// <param name="Bezug">Sorgeart oder Funktion.</param>
-/// <param name="Nummern">Telefonnummern, für Notfälle hinterlegte zuerst.</param>
+/// <param name="Nummern">Telefonnummern, für Notfälle hinterlegte zuerst; immer leer bei <see cref="OhneNummer"/>.</param>
 /// <param name="Sperren">Gerichtliche oder behördliche Sperren gegen diese Person.</param>
-public sealed record Notfallkontakt(string Name, string Bezug, IReadOnlyList<string> Nummern, IReadOnlyList<Sperrart> Sperren);
+public sealed record Notfallkontakt(string Name, string Bezug, IReadOnlyList<string> Nummern, IReadOnlyList<Sperrart> Sperren)
+{
+    /// <summary>Kontakt- oder Auskunftssperre: nur Name und Warnung, keine Nummer (Klaus, 20.12.2026). Ein Abholverbot sperrt nur das Abholen.</summary>
+    public bool OhneNummer => NummerGesperrt(Sperren);
+
+    internal static bool NummerGesperrt(IEnumerable<Sperrart> sperren) => sperren.Any(s => s is Sperrart.Kontaktsperre or Sperrart.Auskunftssperre);
+}
 
 /// <summary>Was im Notfall zu einer Person zu sehen ist: immer alle Kontakte, Angaben und Pläne nur mit Freigabe.</summary>
 public sealed record Notfallauskunft(Hinweise Hinweise, IReadOnlyList<Notfallkontakt> Kontakte, IReadOnlyList<Planzeile> Plaene);
@@ -347,7 +353,7 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     /// <summary>
     /// Alle hinterlegten Kontakte je Person: Sorgeberechtigte, Notfallkontakte, dann weitere Bezugspersonen. Auch gesperrte Personen erscheinen
-    /// (FA-210: im Notfall immer alle), aber zuletzt und mit der Sperre, damit niemand ahnungslos anruft.
+    /// (FA-210: im Notfall immer alle), aber zuletzt und mit der Sperre; bei Kontakt- oder Auskunftssperre verlässt die Nummer den Dienst nicht.
     /// </summary>
     private async Task<ILookup<Guid, Notfallkontakt>> KontakteAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch)
     {
@@ -364,7 +370,8 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return bezuege.GroupBy(b => (b.Kind, b.PersonId))
             .Select(g => (g.Key, Bester: g.Min(b => (b.Rang, b.Reihenfolge)), Bezug: string.Join(", ", g.OrderBy(b => b.Rang).Select(b => b.Bezug).Distinct())))
             .OrderBy(x => sperren[x.Key].Any()).ThenBy(x => x.Bester)
-            .ToLookup(x => x.Key.Kind, x => new Notfallkontakt(namen.GetValueOrDefault(x.Key.PersonId, "?"), x.Bezug, nummern[x.Key.PersonId].ToList(), sperren[x.Key].ToList()));
+            .ToLookup(x => x.Key.Kind, x => new Notfallkontakt(namen.GetValueOrDefault(x.Key.PersonId, "?"), x.Bezug,
+                Notfallkontakt.NummerGesperrt(sperren[x.Key]) ? [] : nummern[x.Key.PersonId].ToList(), sperren[x.Key].ToList()));
     }
 
     private async Task<IReadOnlyList<Hinweise>> HinweiseAsync(IReadOnlyCollection<Guid> personen, bool beauftragt, CancellationToken abbruch)

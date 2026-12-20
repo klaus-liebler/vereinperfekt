@@ -36,13 +36,13 @@
                 <strong>@k.Name</strong> (@k.Bezug)
                 @if (k.Sperren.Count > 0)
                 {
-                    <p class="hinweis"><strong>Achtung: @string.Join(", ", k.Sperren.Select(s => Anzeige.Text(s)))</strong></p>
+                    <p class="hinweis"><strong>Achtung: @string.Join(", ", k.Sperren.Select(s => Anzeige.Text(s)))</strong>@(k.OhneNummer ? ". Nicht anrufen, keine Auskunft geben." : "")</p>
                 }
                 @foreach (var nummer in k.Nummern)
                 {
                     <p><a href="@($"tel:{string.Concat(nummer.Where(z => char.IsAsciiDigit(z) || z == '+'))}")">@nummer</a></p>
                 }
-                @if (k.Nummern.Count == 0)
+                @if (k.Nummern.Count == 0 && !k.OhneNummer)
                 {
                     <p>Keine Telefonnummer hinterlegt.</p>
                 }

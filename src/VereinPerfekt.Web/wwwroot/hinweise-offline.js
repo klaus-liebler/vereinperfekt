@@ -78,8 +78,8 @@
             if (!p.kontakte.length) { neu('p', 'Keine Kontakte hinterlegt.', kasten); }
             p.kontakte.forEach(function (k) {
                 neu('h2', k.name + ' (' + k.bezug + ')', kasten);
-                if (k.sperren.length) { neu('p', 'Achtung: ' + k.sperren.join(', '), kasten).className = 'achtung'; }
-                if (!k.nummern.length) { neu('p', 'Keine Telefonnummer hinterlegt.', kasten); }
+                if (k.sperren.length) { neu('p', 'Achtung: ' + k.sperren.join(', ') + (k.ohneNummer ? '. Nicht anrufen, keine Auskunft geben.' : ''), kasten).className = 'achtung'; }
+                if (!k.nummern.length && !k.ohneNummer) { neu('p', 'Keine Telefonnummer hinterlegt.', kasten); }
                 k.nummern.forEach(function (n) { neu('a', n, neu('p', '', kasten)).href = 'tel:' + n.replace(/[^0-9+]/g, ''); });
             });
         });

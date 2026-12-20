@@ -21,5 +21,5 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-501 | Eltern-Kind-Verknüpfung mit Sorgerechtsstatus; getrennt lebende Eltern mit getrennten Konten. Sperren gehen den Befugnissen vor: Ein Abholverbot nimmt nur das Abholen, Auskunfts- und Kontaktsperre nehmen alles (Klaus, 20.12.2026) | Muss | 1 |
 | FA-502 | Altersgrenzen (Selbstbedienung, Stimmrecht, Einwilligungsfähigkeit) aus Vereinsprofil und Satzung | Muss | 1 |
 | FA-503 | Führungszeugnis nur als Vermerk (Datum der Einsicht, Ergebnis „ohne Eintrag“), keine Kopie speichern (§ 72a SGB VIII ⚑) | Muss | 1 |
-| FA-504 | Notfallkontakte und Gesundheitshinweise für Übungsleitung im Termin sichtbar, offline auf dem Handy verfügbar. Umgesetzt je Gruppe unter `/teilhabe` (FA-602); die Verknüpfung mit dem einzelnen Termin folgt mit der Trainingsverwaltung (Modul 7) | Muss | 1 |
+| FA-504 | Notfallkontakte und Gesundheitshinweise für Übungsleitung im Termin sichtbar, offline auf dem Handy verfügbar. Umgesetzt je Gruppe unter `/teilhabe` (FA-602); Personen mit Kontakt- oder Auskunftssperre erscheinen nur mit Name und Warnung, ohne Telefonnummer (Klaus, 20.12.2026); die Verknüpfung mit dem einzelnen Termin folgt mit der Trainingsverwaltung (Modul 7) | Muss | 1 |
 | FA-505 | Kommunikation mit Minderjährigen nur in Gruppen oder mit Eltern in Kopie (Schutzkonzept) | Muss | 1 |

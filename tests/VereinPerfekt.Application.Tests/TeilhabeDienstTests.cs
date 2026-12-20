@@ -122,7 +122,7 @@ public class TeilhabeDienstTests(Testdatenbank t)
     }
 
     [Fact]
-    public async Task Im_Notfall_erscheinen_alle_Kontakte_gesperrte_zuletzt_und_mit_Hinweis()
+    public async Task Im_Notfall_erscheinen_alle_Kontakte_gesperrte_zuletzt_und_ohne_Nummer()
     {
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
@@ -132,12 +132,20 @@ public class TeilhabeDienstTests(Testdatenbank t)
         (await Dienst(db, nina).NotfallAsync(emir, A)).Kontakte.Select(k => (k.Name, k.Bezug, k.Nummern.Count))
             .ShouldBe([("Derya Yilmaz", "alleiniges Sorgerecht", 1), ("Anna Brinkmann", "Notfallkontakt", 1), ("Tim Rensing", "Begleitperson", 1)]);
 
-        var v = Vorgang.Neu("Sperre eingetragen", Jetzt, Kanal.Startdaten);
-        db.Add(v);
-        db.Add(Zeitachse.Erfassen(new Domain.Personen.Sperre { KindId = emir, GesperrtePersonId = derya, Art = Domain.Personen.Sperrart.Kontaktsperre }, Testdatenbank.Turniertag, null, v));
-        await db.SaveChangesAsync(A);
-        var letzter = (await Dienst(db, nina).NotfallAsync(emir, A)).Kontakte[^1];
-        (letzter.Name, letzter.Sperren.Single()).ShouldBe(("Derya Yilmaz", Domain.Personen.Sperrart.Kontaktsperre));
+        // Abholverbot: Nummer bleibt. Kontakt- oder Auskunftssperre: Name und Warnung, die Nummer verlässt den Dienst nicht.
+        foreach (var (art, nummern) in new[] { (Domain.Personen.Sperrart.Abholverbot, 1), (Domain.Personen.Sperrart.Kontaktsperre, 0), (Domain.Personen.Sperrart.Auskunftssperre, 0) })
+        {
+            await tx.CreateSavepointAsync("sperre", A);
+            var v = Vorgang.Neu("Sperre eingetragen", Jetzt, Kanal.Startdaten);
+            db.Add(v);
+            db.Add(Zeitachse.Erfassen(new Domain.Personen.Sperre { KindId = emir, GesperrtePersonId = derya, Art = art }, Testdatenbank.Turniertag, null, v));
+            await db.SaveChangesAsync(A);
+            var letzter = (await Dienst(db, nina).NotfallAsync(emir, A)).Kontakte[^1];
+            (letzter.Name, letzter.Sperren.Single(), letzter.Nummern.Count, letzter.OhneNummer).ShouldBe(("Derya Yilmaz", art, nummern, nummern == 0));
+            await tx.RollbackToSavepointAsync("sperre", A);
+            db.ChangeTracker.Clear();
+        }
+
         await tx.RollbackAsync(A);
     }
 
