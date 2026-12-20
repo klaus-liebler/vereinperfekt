@@ -150,6 +150,10 @@ der Sperre des Zahlungsverkehrs. `Dateiformat` (PDF, JPEG, PNG) gilt für Belege
 hält Nummer und Datei, `Bestaetigungsposition` je Zeile eine Spende oder Zahlung; Empfänger und Summe folgen daraus. Dass nichts doppelt bestätigt ist, prüft der
 Dienst unter der Sperre des Zahlungsverkehrs. `Gemeinnuetzigkeit`, `Vereinsanschrift` und `Textvorlage` sind bitemporal je Verein.
 
+**Jahresabschluss und Kassenprüfung:** `PruefungsDienst`, Regeln in `Pruefregeln`. `Jahresschluss` ist die einzige Stelle, die festgeschriebene Jahre kennt: eingegebene Tage
+lehnt sie ab, Nachträge verlegt sie auf heute. Jeder Dienst, der `Buchung` oder `Zahlung` mit einem Tag anlegt, fragt sie unter der Sperre des Zahlungsverkehrs.
+Auffälligkeiten, „geprüft“ und „abgeschlossen“ werden berechnet. `Kassenrechte.JahrLesenAsync` prüft das Leserecht auf ein Jahr und protokolliert die Kassenprüfung.
+
 **PDF:** Port `IPdfErzeuger` mit `Schriftstueck`, Umsetzung mit PDFsharp/MigraDoc und eingebetteter Schrift Liberation Sans (`Infrastructure/Schriften`).
 
 **Online-Zahlung:** `IZahlungsanbieter` ist der Port (anlegen, Stand, erstatten, Auskunft), `OnlinezahlungsDienst` der einzige Nutzer. `Zahlartfreigabe` hält die

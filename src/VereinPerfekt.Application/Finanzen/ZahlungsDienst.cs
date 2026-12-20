@@ -333,7 +333,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre, abbruch);
         var f = (await StaendeAsync(forderungId, Heute, abbruch)).FirstOrDefault()?.Zeile ?? throw new FachlicherFehler("FORDERUNG_UNBEKANNT", "Diese Forderung gibt es nicht oder sie ist storniert.");
-        TagPruefen(tag);
+        await TagPruefenAsync(tag, abbruch);
         if (f.Stand == Forderungsstand.ImEinzug)
         {
             throw new FachlicherFehler("IM_EINZUG", "Für diese Forderung läuft eine Lastschrift. Bitte erst den Einzug buchen oder verwerfen.", abhilfe: new("Zu den Einzügen", "finanzen/einzug"));
@@ -520,7 +520,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre, abbruch);
         var lauf = await LaufAsync(einzugId, abbruch);
-        TagPruefen(tag);
+        await TagPruefenAsync(tag, abbruch);
         if (lauf.Beendet || tag < lauf.Ausfuehrung)
         {
             throw new FachlicherFehler("NOCH_NICHT", lauf.Beendet ? "Dieser Einzug ist verworfen." : $"Der Einzug wird erst am {lauf.Ausfuehrung:dd.MM.yyyy} ausgeführt.");
@@ -565,7 +565,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre, abbruch);
         var l = await db.Q<Lastschrift>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == lastschriftId, abbruch) ?? throw new FachlicherFehler("LASTSCHRIFT_UNBEKANNT", "Diese Lastschrift gibt es nicht.");
-        TagPruefen(tag);
+        await TagPruefenAsync(tag, abbruch);
         var gebucht = await db.Q<Zahlung>().AsNoTracking().Where(z => z.LastschriftId == lastschriftId).ToListAsync(abbruch);
         if (gebucht.Sum(z => z.BetragCent) != l.BetragCent || gebucht.Any(z => z.Buchungstag > tag))
         {
@@ -589,12 +589,14 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     private async Task<Lastschriftlauf> LaufAsync(Guid id, CancellationToken abbruch) =>
         await db.Q<Lastschriftlauf>().Include(l => l.AngelegtDurch).FirstOrDefaultAsync(l => l.Id == id, abbruch) ?? throw new FachlicherFehler("EINZUG_UNBEKANNT", "Diesen Einzug gibt es nicht.");
 
-    private void TagPruefen(DateOnly tag)
+    private async Task TagPruefenAsync(DateOnly tag, CancellationToken abbruch)
     {
         if (tag > Heute)
         {
             throw new FachlicherFehler("TAG_ZUKUNFT", "Der Buchungstag liegt in der Zukunft.");
         }
+
+        await Jahresschluss.SicherstellenAsync(db, tag, abbruch);
     }
 
     private static FachlicherFehler KeinKonto() => new("KEIN_KONTO", "Für Lastschriften fehlen Vereinskonto oder Gläubiger-ID.", abhilfe: new("Vereinskonto eintragen", "finanzen/konto"));

@@ -195,7 +195,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         {
             foreach (var z in vorschlaege[o.Umsatz.Id].Ziele)
             {
-                Verknuepfen(o.Umsatz, z, vorgang);
+                await VerknuepfenAsync(o.Umsatz, z, vorgang, abbruch);
             }
         }
 
@@ -231,7 +231,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             throw new FachlicherFehler("BETRAG_UNGUELTIG", rest > 0 ? "Diese Forderung ist schon bezahlt." : "Zu dieser Forderung ist nichts gezahlt, was erstattet werden könnte.");
         }
 
-        Verknuepfen(umsatz, new(f.Id, Zahlungsart.Ueberweisung, cent), db.NeuerVorgang("Kontoumsatz zugeordnet", ausfuehrung, zeit));
+        await VerknuepfenAsync(umsatz, new(f.Id, Zahlungsart.Ueberweisung, cent), db.NeuerVorgang("Kontoumsatz zugeordnet", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit($"{Geld.Text(cent)} gehören jetzt zu RE{f.Nummer}." + (rest == cent ? "" : $" {Geld.Text(rest - cent)} sind noch offen."),
@@ -259,7 +259,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         z.BeendetVon(vorgang);
         if (zahlung.VorgangId == z.AngelegtDurchId)
         {
-            zahlungen.Zahlung(zahlung.ForderungId, zahlung.Art, -zahlung.BetragCent, zahlung.Buchungstag, null, vorgang);
+            zahlungen.Zahlung(zahlung.ForderungId, zahlung.Art, -zahlung.BetragCent, await Jahresschluss.NachtragAsync(db, zahlung.Buchungstag, zahlungen.Heute, abbruch), null, vorgang);
         }
 
         await db.SaveChangesAsync(abbruch);
@@ -267,11 +267,12 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return NaechsteSchritte.Mit("Die Zuordnung ist gelöst.", new Folgeschritt("Kontoauszug", "/finanzen/auszug", true));
     }
 
-    private void Verknuepfen(Kontoumsatz umsatz, Zuordnungsziel z, Vorgang vorgang)
+    private async Task VerknuepfenAsync(Kontoumsatz umsatz, Zuordnungsziel z, Vorgang vorgang, CancellationToken abbruch)
     {
+        var tag = await Jahresschluss.NachtragAsync(db, umsatz.Buchungstag, zahlungen.Heute, abbruch);
         var zuordnung = new Umsatzzuordnung
         {
-            KontoumsatzId = umsatz.Id, ZahlungId = z.ZahlungId ?? zahlungen.Zahlung(z.ForderungId, z.Art, z.BetragCent, umsatz.Buchungstag, z.LastschriftId, vorgang),
+            KontoumsatzId = umsatz.Id, ZahlungId = z.ZahlungId ?? zahlungen.Zahlung(z.ForderungId, z.Art, z.BetragCent, tag, z.LastschriftId, vorgang),
         };
         zuordnung.AngelegtVon(vorgang);
         db.Add(zuordnung);

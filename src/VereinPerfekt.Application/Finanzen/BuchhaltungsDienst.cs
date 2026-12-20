@@ -73,6 +73,8 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     private async Task LesenAsync(CancellationToken abbruch) => (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
 
+    private Task JahrLesenAsync(int jahr, Guid? beleg, CancellationToken abbruch) => Kassenrechte.JahrLesenAsync(db, ausfuehrung, zeit, jahr, beleg, abbruch);
+
     // ---- Kategorien und Kostenstellen ----
 
     public async Task<IReadOnlyList<Kategoriezeile>> KategorienAsync(bool auchBeendete = false, CancellationToken abbruch = default)
@@ -170,7 +172,8 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             throw new FachlicherFehler("BETRAG_UNGUELTIG", $"Von diesem Umsatz sind {Geld.Text(rest)} offen.");
         }
 
-        var b = await BuchenAsync(umsatz.Buchungstag, cent, text, wohin, umsatz.Id, null, null, db.NeuerVorgang("Kontoumsatz gebucht", ausfuehrung, zeit), abbruch);
+        var tag = await Jahresschluss.NachtragAsync(db, umsatz.Buchungstag, Heute, abbruch);
+        var b = await BuchenAsync(tag, cent, text, wohin, umsatz.Id, null, null, db.NeuerVorgang("Kontoumsatz gebucht", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return Gebucht(b);
@@ -186,6 +189,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         // Die Bank bucht oft Tage später, das Kassenbuch läuft aber nur vorwärts.
         var bewegungen = await Kassenbuch.BewegungenAsync(db, kasseId, abbruch);
         var tag = bewegungen.Count > 0 && bewegungen[^1].Tag > umsatz.Buchungstag ? bewegungen[^1].Tag : umsatz.Buchungstag;
+        tag = await Jahresschluss.NachtragAsync(db, tag, Heute, abbruch);
         await Kassenbuch.PruefenAsync(db, kasseId, tag, -rest, Heute, abbruch);
         var b = await BuchenAsync(tag, rest, null, null, umsatz.Id, kasseId, null, db.NeuerVorgang("Bargeld umgebucht", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
@@ -270,6 +274,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        await Jahresschluss.SicherstellenAsync(db, tag, abbruch);
         await Kassenbuch.PruefenAsync(db, kasseId, tag, betragCent, Heute, abbruch);
         var b = await BuchenAsync(tag, betragCent, t, wohin, null, kasseId, null, db.NeuerVorgang("Bar gebucht", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
@@ -376,11 +381,11 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             throw new FachlicherFehler("SCHON_STORNIERT", "Diese Buchung ist schon storniert oder selbst ein Storno.");
         }
 
-        var tag = b.Tag;
+        var tag = await Jahresschluss.NachtragAsync(db, b.Tag, Heute, abbruch);
         if (b.BarkasseId is { } kasse)
         {
             var bewegungen = await Kassenbuch.BewegungenAsync(db, kasse, abbruch);
-            tag = bewegungen[^1].Tag;
+            tag = await Jahresschluss.NachtragAsync(db, bewegungen[^1].Tag, Heute, abbruch);
             await Kassenbuch.PruefenAsync(db, kasse, tag, b.KontoumsatzId is null ? -b.BetragCent : b.BetragCent, Heute, abbruch);
         }
 
@@ -401,9 +406,15 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <summary>Buchungen eines Kalenderjahres, die neuesten zuerst.</summary>
     public async Task<IReadOnlyList<Buchungszeile>> BuchungenAsync(int jahr, CancellationToken abbruch = default)
     {
-        await LesenAsync(abbruch);
+        await JahrLesenAsync(jahr, null, abbruch);
+        return (await ZeilenDesJahresAsync(jahr, abbruch)).OrderByDescending(b => b.Nummer).ToList();
+    }
+
+    /// <summary>Ohne eigene Prüfung des Rechts, für die Kassenprüfung.</summary>
+    internal Task<List<Buchungszeile>> ZeilenDesJahresAsync(int jahr, CancellationToken abbruch)
+    {
         var (von, bis) = Jahr(jahr);
-        return (await ZeilenAsync(db.Q<Buchung>().Where(b => b.Tag >= von && b.Tag < bis), abbruch)).OrderByDescending(b => b.Nummer).ToList();
+        return ZeilenAsync(db.Q<Buchung>().Where(b => b.Tag >= von && b.Tag < bis), abbruch);
     }
 
     private async Task<List<Buchungszeile>> ZeilenAsync(IQueryable<Buchung> auswahl, CancellationToken abbruch)
@@ -460,8 +471,12 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     public async Task<Buchungsbeleg> BelegAsync(Guid belegId, CancellationToken abbruch = default)
     {
-        await LesenAsync(abbruch);
-        return await db.Q<Buchungsbeleg>().AsNoTracking().FirstOrDefaultAsync(b => b.Id == belegId, abbruch) ?? throw new FachlicherFehler("BELEG_UNBEKANNT", "Diesen Beleg gibt es nicht.");
+        var jahr = await (from x in db.Q<Buchungsbeleg>()
+                          join b in db.Q<Buchung>() on x.BuchungId equals b.Id
+                          where x.Id == belegId
+                          select (int?)b.Tag.Year).FirstOrDefaultAsync(abbruch) ?? throw new FachlicherFehler("BELEG_UNBEKANNT", "Diesen Beleg gibt es nicht.");
+        await JahrLesenAsync(jahr, belegId, abbruch);
+        return await db.Q<Buchungsbeleg>().AsNoTracking().SingleAsync(b => b.Id == belegId, abbruch);
     }
 
     // ---- Jahr ----
@@ -469,8 +484,8 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <summary>Kalenderjahr, gerechnet nach dem Tag des Geldflusses. Gezahlte Beiträge zählen zum ideellen Bereich.</summary>
     public async Task<Jahresuebersicht> JahrAsync(int jahr, CancellationToken abbruch = default)
     {
-        await LesenAsync(abbruch);
         var (von, bis) = Jahr(jahr);
+        await JahrLesenAsync(jahr, null, abbruch);
         var buchungen = await (from b in db.Q<Buchung>()
                                join k in db.Q<Buchungskategorie>() on b.BuchungskategorieId equals k.Id
                                where b.Tag >= von && b.Tag < bis

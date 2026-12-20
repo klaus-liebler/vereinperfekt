@@ -19,7 +19,7 @@ internal sealed class VereinPerfektBruecke(Datenbank db, TimeProvider zeit, ICon
 {
     public static readonly IReadOnlySet<Rolle> PflichtZumZweitenFaktor = new HashSet<Rolle>
     {
-        Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Kassenwart, Rolle.Systemverwaltung,
+        Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Kassenwart, Rolle.Kassenpruefung, Rolle.Systemverwaltung,
         Rolle.Inklusionsbeauftragte, Rolle.Kinderschutzbeauftragte,   // sehen besonders geschützte Daten (Modul 5, 6)
     };
 

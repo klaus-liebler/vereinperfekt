@@ -125,6 +125,8 @@ public static class Demodaten
             d.Mitglied(p, w.E, w.St, [verein, .. w.Abt]);
         }
 
+        d.Funktion(weitereIds["Günter"], vorstand, Rolle.Kassenpruefung, new(2020, 3, 12));
+
         // Mutter von Noah (E-Jugend), selbst kein Mitglied: sagt für ihr Kind zu und sucht eine Mitfahrgelegenheit (Modul 10)
         var kerstin = d.Person("Kerstin", "Overbeck", new(1985, 9, 9), Geschlecht.Weiblich, null);
         d.Sorge(weitereIds["Noah"], kerstin, Sorgeart.GemeinsamesSorgerecht);
@@ -149,7 +151,7 @@ public static class Demodaten
                  {
                      (jonas, "jonas.brinkmann"), (ute, "ute.hoffmann"), (bernd, "bernd.albers"), (petra, "petra.lohmann"), (lena, "lena.kemper"),
                      (anna, "anna.brinkmann"), (derya, "derya.yilmaz"), (olaf, "olaf.kortmann"), (kerstin, "kerstin.overbeck"),
-                     (nina, "nina.rolfes"),
+                     (nina, "nina.rolfes"), (weitereIds["Günter"], "guenter.bussmann"),
                  })
         {
             db.Add(new Zugang { PersonId = person, Kennung = kennung });

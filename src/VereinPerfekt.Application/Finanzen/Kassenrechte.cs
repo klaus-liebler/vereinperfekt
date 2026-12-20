@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Verein;
 
@@ -12,13 +13,50 @@ namespace VereinPerfekt.Application.Finanzen;
 /// </summary>
 internal static class Kassenrechte
 {
-    private static readonly Rolle[] Lesende = [Rolle.Kassenwart, Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Kassenpruefung];
+    private static readonly Rolle[] Lesende = [Rolle.Kassenwart, Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
 
     private static readonly Rolle[] Freigebende = [Rolle.Kassenwart, Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
 
     public static async Task<Freigabe> LesenAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
         (await RollenAsync(db, a, heute, abbruch)).Any(Lesende.Contains) ? Freigabe.Ja
-            : Freigabe.Nein("KEINE_KASSE", "Die Finanzen des Vereins sehen nur Kasse, Vorstand, Geschäftsführung und Kassenprüfung.", "Kassenwart/in, Vorstand");
+            : Freigabe.Nein("KEINE_KASSE", "Die Finanzen des Vereins sehen nur Kasse, Vorstand und Geschäftsführung, die Kassenprüfung nur das freigegebene Jahr.", "Kassenwart/in, Vorstand");
+
+    public static async Task<Freigabe> VorstandAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
+        (await RollenAsync(db, a, heute, abbruch)).Any(r => r is Rolle.Vorstand or Rolle.Geschaeftsfuehrung) ? Freigabe.Ja
+            : Freigabe.Nein("NICHT_VORSTAND", "Das machen Vorstand oder Geschäftsführung.", "Vorstand, Geschäftsführung");
+
+    /// <summary>Übersicht der Kassenprüfungen und fertige Berichte, noch ohne Zahlen.</summary>
+    public static async Task<Freigabe> PruefungenSehenAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
+        (await RollenAsync(db, a, heute, abbruch)).Contains(Rolle.Kassenpruefung) ? Freigabe.Ja : await LesenAsync(db, a, heute, abbruch);
+
+    /// <summary>Gewählt, die Prüfung des Jahres läuft, und niemand prüft die eigene Kassenführung.</summary>
+    public static async Task<Freigabe> PruefenAsync(Datenbank db, IAusfuehrung a, DateOnly heute, int jahr, CancellationToken abbruch)
+    {
+        var rollen = await RollenAsync(db, a, heute, abbruch);
+        return !rollen.Contains(Rolle.Kassenpruefung) ? Freigabe.Nein("NICHT_KASSENPRUEFUNG", "Das macht die gewählte Kassenprüfung.", "Kassenprüfung")
+            : rollen.Any(Lesende.Contains) ? Freigabe.Nein("EIGENE_KASSE", "Wer Kasse, Vorstand oder Geschäftsführung ist, kann die Kasse nicht selbst prüfen.", "andere Person der Kassenprüfung")
+            : await db.Q<Kassenpruefung>().AnyAsync(p => p.Jahr == jahr && p.BeendetDurchId == null, abbruch) ? Freigabe.Ja
+            : Freigabe.Nein("PRUEFUNG_NICHT_OFFEN", $"Für das Jahr {jahr} läuft keine Kassenprüfung. Das Leserecht gilt von der Eröffnung bis zum Prüfbericht.", "Vorstand eröffnet die Prüfung",
+                new("Kassenprüfung", "finanzen/pruefung"));
+    }
+
+    /// <summary>Leserecht auf ein Jahr. Zugriffe der Kassenprüfung stehen danach im Protokoll (FA-2201).</summary>
+    public static async Task JahrLesenAsync(Datenbank db, IAusfuehrung a, TimeProvider zeit, int jahr, Guid? beleg, CancellationToken abbruch)
+    {
+        var heute = Vereinszeit.Heute(zeit);
+        var rollen = await RollenAsync(db, a, heute, abbruch);
+        if (rollen.Any(Lesende.Contains) || !rollen.Contains(Rolle.Kassenpruefung))
+        {
+            (await LesenAsync(db, a, heute, abbruch)).Sicherstellen();
+            return;
+        }
+
+        (await PruefenAsync(db, a, heute, jahr, abbruch)).Sicherstellen();
+        var zugriff = new Pruefzugriff { KassenpruefungId = await db.Q<Kassenpruefung>().Where(p => p.Jahr == jahr).Select(p => p.Id).SingleAsync(abbruch), BuchungsbelegId = beleg };
+        zugriff.Durch(db.NeuerVorgang("Kassenprüfung: Zahlen oder Beleg geöffnet", a, zeit));
+        db.Add(zugriff);
+        await db.SaveChangesAsync(abbruch);
+    }
 
     public static async Task<Freigabe> FuehrenAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
         (await RollenAsync(db, a, heute, abbruch)).Contains(Rolle.Kassenwart) ? Freigabe.Ja

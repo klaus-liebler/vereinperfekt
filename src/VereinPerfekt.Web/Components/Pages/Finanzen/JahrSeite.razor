@@ -56,9 +56,11 @@
     private FachlicherFehler? fehler;
     private int jahr;
 
+    [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
+
     protected override Task OnInitializedAsync()
     {
-        jahr = Dienst.Heute.Year;
+        jahr = Jahr ?? Dienst.Heute.Year;
         return LadenAsync();
     }
 

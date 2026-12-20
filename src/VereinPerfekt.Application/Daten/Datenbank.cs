@@ -200,6 +200,12 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Spendendank>().HasIndex(d => d.SpendeId).IsUnique();
         builder.Entity<Domain.Finanzen.Zuwendungsbestaetigung>().HasIndex(z => z.Nummer).IsUnique();
         builder.Entity<Domain.Finanzen.Bestaetigungsposition>().ToTable(t => t.HasCheckConstraint("Bestaetigungsposition_EinsVonBeiden", "(\"SpendeId\" IS NULL) <> (\"ZahlungId\" IS NULL)"));
+        builder.Entity<Domain.Finanzen.Jahresabschluss>().HasIndex(j => j.Jahr).IsUnique();
+        builder.Entity<Domain.Finanzen.Kassenpruefung>().HasIndex(p => p.Jahr).IsUnique();
+        builder.Entity<Domain.Finanzen.Pruefergebnis>().HasIndex(e => new { e.KassenpruefungId, e.PruefpunktId }).IsUnique();
+        builder.Entity<Domain.Finanzen.Stichprobenposition>().HasIndex(x => new { x.StichprobeId, x.BuchungId }).IsUnique();
+        builder.Entity<Domain.Finanzen.Pruefbericht>().HasIndex(b => b.KassenpruefungId).IsUnique();
+        builder.Entity<Domain.Finanzen.Pruefschwelle>().ToTable(t => t.HasCheckConstraint("Pruefschwelle_Werte", "\"BarCent\" > 0 AND \"RundCent\" > 0"));
         builder.Entity<Domain.Finanzen.Barkasse>().HasIndex(k => k.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Kassenzaehlung>().HasIndex(z => new { z.KassensturzId, z.StueckCent }).IsUnique();
         builder.Entity<Domain.Finanzen.Kassenzaehlung>().ToTable(t => t.HasCheckConstraint("Kassenzaehlung_Werte", "\"Anzahl\" > 0 AND \"StueckCent\" > 0"));

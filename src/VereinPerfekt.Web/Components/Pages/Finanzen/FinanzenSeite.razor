@@ -4,11 +4,16 @@
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject BeitragsDienst Dienst
+@inject PruefungsDienst Pruefungen
 
 @* Übersicht der Beitragsläufe (UC-301). *@
 <PageTitle>Finanzen – VereinPerfekt</PageTitle>
 <h1>Finanzen</h1>
 <FehlerHinweis Fehler="fehler" />
+@if (darfPruefungen)
+{
+    <p><a href="finanzen/pruefung">Jahresabschluss und Kassenprüfung</a></p>
+}
 @if (laeufe is not null)
 {
     <p class="knopfreihe">
@@ -47,11 +52,13 @@
 @code {
     private IReadOnlyList<Laufzeile>? laeufe;
     private FachlicherFehler? fehler;
+    private bool darfPruefungen;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            darfPruefungen = (await Pruefungen.DarfSehenAsync()).Erlaubt;
             laeufe = await Dienst.LaeufeAsync();
         }
         catch (FachlicherFehler f)

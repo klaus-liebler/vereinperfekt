@@ -36,6 +36,7 @@ public static class Registrierung
         dienste.AddScoped<KontoauszugDienst>();
         dienste.AddScoped<BuchhaltungsDienst>();
         dienste.AddScoped<SpendenDienst>();
+        dienste.AddScoped<PruefungsDienst>();
         dienste.AddSingleton<Application.Kern.IPdfErzeuger, Dokumente.PdfErzeuger>();
         dienste.AddScoped<OnlinezahlungsDienst>();
         dienste.AddScoped<TurnierDienst>();
