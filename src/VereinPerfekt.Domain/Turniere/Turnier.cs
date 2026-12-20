@@ -57,6 +57,12 @@ public class Turnier : Arbeitsdatensatz
 
     public bool SpielUmPlatzDrei { get; set; } = true;
 
+    /// <summary>Ob Tabellen öffentlich zu sehen sind (FA-912); bei Kindern Vorgabe nein (<see cref="Liveregeln.RanglisteVorgabe"/>).</summary>
+    public bool RanglisteOeffentlich { get; set; } = true;
+
+    /// <summary>Live-Seite: höchstens alle so viele Sekunden ein neues Datenpaket (FA-908).</summary>
+    public int LiveTaktSekunden { get; set; } = Liveregeln.TaktVorgabe;
+
     // Ausschreibung für die Online-Meldung (UC-802, UC-810, FA-809)
 
     /// <summary>Bis wann Gastvereine Mannschaften melden (zusagen) können; leer = bis zur Auslosung. Der Kader hat eine eigene Frist.</summary>
@@ -83,6 +89,23 @@ public class Turnier : Arbeitsdatensatz
 
     /// <summary>Verlangt die Turnierordnung eine Pass- oder Lizenznummer? (Angabe; prüfen kann sie nur der Verband ⚑)</summary>
     public bool PassnummerPflicht { get; set; }
+}
+
+/// <summary>Regeln der Live-Seite (FA-908, FA-912).</summary>
+public static class Liveregeln
+{
+    /// <summary>Vorgabe für Turniere in Sekunden (Klaus, 20.12.2026).</summary>
+    public const int TaktVorgabe = 15;
+
+    public const int TaktMindestens = 5;
+
+    public const int TaktHoechstens = 300;
+
+    /// <summary>Bis zu diesem Alter sind Tabellen in der Vorgabe nicht öffentlich (⚑ prüfen: Verbände ziehen die Grenze verschieden).</summary>
+    public const int OhneRanglisteBisAlter = 11;
+
+    /// <summary>Vorgabe beim Anlegen: öffentlich, außer bei Turnieren für Kinder bis 11 Jahre (ältester zugelassener Jahrgang).</summary>
+    public static bool RanglisteVorgabe(int? jahrgangAb, int jahr) => jahrgangAb is null || jahr - jahrgangAb > OhneRanglisteBisAlter;
 }
 
 /// <summary>

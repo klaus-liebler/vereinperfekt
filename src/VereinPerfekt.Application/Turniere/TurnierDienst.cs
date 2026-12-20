@@ -230,7 +230,10 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         return new Turnieransicht(t.Id, v.Id, Turniername(v, t), v.Ort, v.Datum, t.Beginn, ausrichter, t.Regelwerk, t.Felder, t.Gruppen, phase,
             mannschaften.Select(m => new MannschaftAnsicht(m.Id, m.Name, vereine[m.Id], m.Setzplatz, gruppeVon.GetValueOrDefault(m.Id), m.Bemerkung)).ToList(),
             los?.Startwert, los?.Verfahren, los?.Vorgang.Zeitpunkt, tabellen, spielansichten, vorschau, regeln.Reihenfolge,
-            lose.Select(l => new LosAnsicht(l.Gruppe!, l.Startwert, l.Vorgang.Zeitpunkt, Reihenfolge(l).Select(m => namen.GetValueOrDefault(m, "?")).ToList())).ToList());
+            lose.Select(l => new LosAnsicht(l.Gruppe!, l.Startwert, l.Vorgang.Zeitpunkt, Reihenfolge(l).Select(m => namen.GetValueOrDefault(m, "?")).ToList())).ToList())
+        {
+            RanglisteOeffentlich = t.RanglisteOeffentlich, LiveTaktSekunden = t.LiveTaktSekunden,
+        };
     }
 
     /// <summary>Regelwerk der Sportart, mit abweichender Kriterienreihenfolge des Turniers (FA-802).</summary>
@@ -286,6 +289,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         {
             MeldeDienst.Pruefen(ausschreibung);
             MeldeDienst.Uebernehmen(turnier, ausschreibung);
+            turnier.RanglisteOeffentlich = Liveregeln.RanglisteVorgabe(turnier.JahrgangAb, entwurf.Datum.Year);
         }
 
         db.Add(turnier);
@@ -795,6 +799,24 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         return NaechsteSchritte.Mit($"Endrunde bestätigt: {neu.Count} Spiele angesetzt, Beginn {Vereinszeit.Lokal(neu[0].Beginn):HH:mm} Uhr.",
             new Folgeschritt("Monitor öffnen", $"turniere/{turnierId}/monitor", true));
     }
+
+    /// <summary>Live-Seite einstellen (FA-908, FA-912): Takt der Datenpakete und ob Tabellen öffentlich sind.</summary>
+    public async Task<NaechsteSchritte> LiveEinstellenAsync(Guid turnierId, int taktSekunden, bool ranglisteOeffentlich, CancellationToken abbruch = default)
+    {
+        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        if (taktSekunden is < Liveregeln.TaktMindestens or > Liveregeln.TaktHoechstens)
+        {
+            throw new FachlicherFehler("TAKT_UNGUELTIG", $"Bitte einen Takt von {Liveregeln.TaktMindestens} bis {Liveregeln.TaktHoechstens} Sekunden wählen.");
+        }
+
+        var t = await db.Q<Turnier>().FirstAsync(x => x.Id == turnierId, abbruch);
+        (t.LiveTaktSekunden, t.RanglisteOeffentlich) = (taktSekunden, ranglisteOeffentlich);
+        t.GeaendertVon(db.NeuerVorgang("Live-Seite eingestellt", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return NaechsteSchritte.Mit(ranglisteOeffentlich ? "Gespeichert. Tabellen sind öffentlich zu sehen." : "Gespeichert. Tabellen sieht jetzt nur die Turnierleitung.");
+    }
+
     // ---------- Geräte ohne Konto: Feld-Links und Monitore ----------
 
     private const string Zeichen = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // ohne 0/O, 1/I: am Fernseher abtippbar

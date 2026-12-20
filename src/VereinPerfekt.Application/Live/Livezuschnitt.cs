@@ -1,0 +1,88 @@
+using System.Globalization;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Turniere;
+
+namespace VereinPerfekt.Application.Live;
+
+// Öffentlicher Ausschnitt eines Turniers (FA-906, FA-912). Nur diese Felder verlassen den Server ohne Anmeldung; eigene Typen, damit nichts
+// aus Versehen mitkommt (z. B. Bemerkungen zu Mannschaften). Ein Test hält die Feldliste fest.
+
+/// <summary>Einstieg: Kopf der Seite, welche Teile es gibt und je Feld das laufende bzw. nächste Spiel.</summary>
+public sealed record Livestart(string Name, string Ort, DateOnly Datum, string Beginn, string Phase, bool Rangliste, int Felder, IReadOnlyList<string> Gruppen,
+    bool Endrunde, IReadOnlyList<string> Mannschaften, IReadOnlyList<Livespiel> Jetzt);
+
+public sealed record Livespiel(int Nr, string Runde, int Feld, string Zeit, string Heim, string Gast, int? ToreHeim, int? ToreGast, bool Laeuft, bool Korrigiert);
+
+public sealed record Livezeile(int Platz, string Name, int Spiele, int Tore, int Gegentore, decimal Punkte, bool Gleichstand);
+
+public sealed record Livepaarung(string Runde, string Heim, string Gast);
+
+/// <summary>Spiele einer Gruppe, eines Felds, der Endrunde oder des ganzen Plans; Tabelle und Vorschau nur bei öffentlicher Rangliste.</summary>
+public sealed record Livespiele(IReadOnlyList<Livespiel> Spiele, IReadOnlyList<Livezeile>? Tabelle = null, IReadOnlyList<Livepaarung>? Vorschau = null);
+
+/// <summary>
+/// Schneidet den Stand eines Turniers in Datenpakete (FA-910): <c>start</c>, <c>gruppe-A</c>, <c>feld-1</c>, <c>endrunde</c>, <c>spielplan</c>.
+/// Lange Spiellisten werden geteilt (<c>spielplan</c>, <c>spielplan~2</c>, …). Ohne Uhrzeit der Erzeugung, damit gleicher Stand gleiche Bytes ergibt.
+/// </summary>
+public static class Livezuschnitt
+{
+    /// <summary>Höchstens so groß ist ein Paket vor der Komprimierung (FA-910).</summary>
+    public const int BytesHoechstens = 64 * 1024;
+
+    private const int SpieleJePaket = 100;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static IReadOnlyDictionary<string, byte[]> Pakete(Turnieransicht a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        var spiele = a.Spiele.Select(s => (Quelle: s, Live: Spiel(s))).ToList();
+        var endrunde = spiele.Where(s => s.Quelle.Stufe == Spielstufe.Endrunde).Select(s => s.Live).ToList();
+        var vorschau = a.RanglisteOeffentlich ? a.EndrundeNachStand.Select(e => new Livepaarung(e.Bezeichnung, e.Heim, e.Gast)).ToList() : [];
+        var ergebnis = new Dictionary<string, byte[]>();
+
+        void Legen(string name, List<Livespiel> liste, IReadOnlyList<Livezeile>? tabelle = null, IReadOnlyList<Livepaarung>? paarungen = null)
+        {
+            var teile = liste.Chunk(SpieleJePaket).DefaultIfEmpty([]).ToList();
+            for (var i = 0; i < teile.Count; i++)
+            {
+                ergebnis[i == 0 ? name : $"{name}~{i + 1}"] = Bytes(i == 0 ? new Livespiele(teile[i], tabelle, paarungen) : new Livespiele(teile[i]));
+            }
+        }
+
+        ergebnis["start"] = Bytes(new Livestart(a.Name, a.Ort, a.Datum, a.Beginn.ToString("HH:mm", CultureInfo.InvariantCulture), Anzeige.Text(a.Phase),
+            a.RanglisteOeffentlich, a.Felder, a.Tabellen.Keys.ToList(), endrunde.Count > 0 || vorschau.Count > 0,
+            a.Mannschaften.Select(m => m.Name).Distinct().Order(StringComparer.CurrentCulture).ToList(),
+            spiele.Where(s => !s.Quelle.Gespielt).GroupBy(s => s.Quelle.Feld).OrderBy(g => g.Key)
+                .Select(g => (g.FirstOrDefault(s => s.Quelle.Laeuft) is { Live: not null } l ? l : g.First()).Live).ToList()));
+        foreach (var (gruppe, zeilen) in a.Tabellen)
+        {
+            Legen($"gruppe-{gruppe}", spiele.Where(s => s.Quelle.Stufe == Spielstufe.Gruppenphase && s.Quelle.Gruppe == gruppe).Select(s => s.Live).ToList(),
+                a.RanglisteOeffentlich
+                    ? zeilen.Select(z => new Livezeile(z.Platz, a.Mannschaftsname(z.Teilnehmer), z.Spiele, z.Tore, z.Gegentore, z.Punkte, z.Gleichstand)).ToList()
+                    : null);
+        }
+
+        for (var feld = 1; feld <= a.Felder; feld++)
+        {
+            Legen($"feld-{feld}", spiele.Where(s => s.Quelle.Feld == feld).Select(s => s.Live).ToList());
+        }
+
+        Legen("endrunde", endrunde, paarungen: vorschau.Count > 0 ? vorschau : null);
+        Legen("spielplan", spiele.Select(s => s.Live).ToList());
+        return ergebnis;
+    }
+
+    private static Livespiel Spiel(SpielAnsicht s) => new(s.Nummer, s.Runde, s.Feld, Vereinszeit.Lokal(s.Beginn).ToString("HH:mm", CultureInfo.InvariantCulture),
+        s.HeimText, s.GastText, s.ToreHeim ?? s.LaufendHeim, s.ToreGast ?? s.LaufendGast, s.Laeuft, s.Korrigiert);
+
+    private static byte[] Bytes<T>(T wert) => JsonSerializer.SerializeToUtf8Bytes(wert, Json);
+}

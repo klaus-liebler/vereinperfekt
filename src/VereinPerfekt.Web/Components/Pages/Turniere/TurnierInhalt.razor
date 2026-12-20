@@ -52,27 +52,32 @@
 }
 else
 {
+    var tabellen = Ansicht.RanglisteOeffentlich ? Ansicht.Tabellen : new Dictionary<string, IReadOnlyList<Tabellenzeile>>();
     <section aria-labelledby="tabellen">
         <h2 id="tabellen">Tabellen</h2>
-        @if (Ansicht.Tabellen.Count == 0)
+        @if (!Ansicht.RanglisteOeffentlich)
+        {
+            <p class="leer">Bei diesem Turnier gibt es keine öffentliche Tabelle. Im Mittelpunkt steht das Spielen.</p>
+        }
+        else if (Ansicht.Tabellen.Count == 0)
         {
             <p class="leer">Noch nicht ausgelost.</p>
         }
-        @foreach (var (gruppe, zeilen) in Ansicht.Tabellen)
+        @foreach (var (gruppe, zeilen) in tabellen)
         {
             <div class="rollbar">
                 <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" />
             </div>
         }
-        @if (Ansicht.Tabellen.Count > 0)
+        @if (tabellen.Count > 0)
         {
             <p class="fussnote">Bei Punktgleichheit entscheiden: @string.Join(", ", Ansicht.Kriterien.Skip(1).Select(k => Anzeige.Text(k))), danach das Los.</p>
         }
-        @foreach (var l in Ansicht.Lose)
+        @foreach (var l in Ansicht.Lose.Where(_ => Ansicht.RanglisteOeffentlich))
         {
             <p class="fussnote">Losentscheid Gruppe @l.Gruppe am @Vereinszeit.Lokal(l.Zeitpunkt).ToString("dd.MM. HH:mm") mit Startwert @l.Startwert: @string.Join(" vor ", l.Reihenfolge).</p>
         }
-        @if (Ansicht.EndrundeNachStand.Count > 0)
+        @if (Ansicht.RanglisteOeffentlich && Ansicht.EndrundeNachStand.Count > 0)
         {
             <h2>Endrunde nach aktuellem Stand</h2>
             <ul class="paarungen">

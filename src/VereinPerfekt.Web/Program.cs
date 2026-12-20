@@ -98,6 +98,7 @@ app.MapEinbettungsSeiten();
 app.MapKalenderabo();
 app.MapTeilhabe();
 app.MapFeld();
+app.MapLive();
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode().AddAdditionalAssemblies(AnmeldeOberflaeche.Seiten);
 

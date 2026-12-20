@@ -193,6 +193,8 @@ public abstract class Datenbank(DbContextOptions optionen)
             AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
             AND ("Art" = 'Monitor') = ("Bezeichnung" IS NOT NULL)
             """));
+        builder.Entity<Domain.Turniere.Turnier>().ToTable(t => t.HasCheckConstraint("Turnier_LiveTakt",
+            $"\"LiveTaktSekunden\" BETWEEN {Domain.Turniere.Liveregeln.TaktMindestens} AND {Domain.Turniere.Liveregeln.TaktHoechstens}"));
         builder.Entity<Domain.Turniere.Turniermannschaft>().ToTable(t => t.HasCheckConstraint("Turniermannschaft_Verein",
             "\"OrganisationId\" IS NULL OR \"EinheitId\" IS NULL"));
         builder.Entity<Domain.Turniere.Kadereintrag>().ToTable(t => t.HasCheckConstraint("Kadereintrag_Bezug",

@@ -26,7 +26,7 @@ else if (Ansicht is { } a && folien.Count > 0)
     <div aria-live="polite">
     @switch (f.Art)
     {
-        case Folienart.Tabellen when a.Tabellen.Count > 0:
+        case Folienart.Tabellen when a.RanglisteOeffentlich && a.Tabellen.Count > 0:
             <div class="monitor-tabellen">
                 @foreach (var (gruppe, zeilen) in a.Tabellen)
                 {
@@ -160,6 +160,10 @@ else if (Ansicht is { } a && folien.Count > 0)
         }
 
         (folien, hinweise, fundsachen) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
+        if (!Ansicht.RanglisteOeffentlich)
+        {
+            folien = folien.Where(f => f.Art != Folienart.Tabellen).ToList();
+        }
     }
 
     protected override async Task OnInitializedAsync()

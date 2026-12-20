@@ -233,15 +233,17 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 - Das Kalender-Abo ist ein `Zugangslink` (Art Kalender, höchstens einer je Person gültig) und speichert nur den SHA-256-Hash; `/kalender/abo/{code}.ics` ist ohne Anmeldung abrufbar und unterliegt dem Rate-Limit.
 - `wwwroot/sw.js` hält nur die Offline-Seite und die leere Seite `hinweise-offline.html` sowie die Feld-Seite ohne Daten (`feld-offline.html`, `feld.js`, `app.css`) vor, nie Seiten mit Daten. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
 
-## Live-Modul für Zuschauer (geplant, FA-906 bis FA-912)
+## Live-Modul für Zuschauer (FA-906 bis FA-912)
 
-Ablauf: Ergebnis gespeichert → `Turnierereignisse` → betroffene Pakete vormerken → nach dem Takt (FA-908) einmal erzeugen → Inhalt mit der letzten
+`LiveVerteiler` (Singleton), `Livezuschnitt`, `Liveschnittstelle`. Ablauf: Ergebnis gespeichert → `Turnierereignisse` → betroffene Pakete vormerken → nach dem Takt (FA-908) einmal erzeugen → Inhalt mit der letzten
 Version vergleichen → bei Unterschied neue Version ablegen und ihre Nummer melden → Clients, die das Paket zeigen, laden es per HTTP.
 
 - Pakete sind ein berechneter Zwischenspeicher im Arbeitsspeicher, keine Tabelle: Nach einem Neustart entstehen sie neu. Damit ein Client das
   erkennt, gehört zur Version eine Kennung des Serverlaufs.
 - Die Adresse eines Pakets enthält seine Version und darf deshalb lange zwischengespeichert werden, auch von nginx; nur das Verzeichnis wird immer geprüft.
-- `/live/{code}` benutzt einen `Zugangslink`, keine Turnier-Id; ein Widerruf beendet auch den Meldekanal.
+- Der Code in `/live/{code}` ist eine Kurzkennung aus dem Hash der Turnier-Id (NFA-16), kein `Zugangslink`: Die Seite ist öffentlich, und so lässt sich der
+  QR-Code jederzeit wieder drucken. Es entsteht keine Tabelle; gespeichert sind nur `Turnier.LiveTaktSekunden` und `Turnier.RanglisteOeffentlich`.
+- Gerechnet wird nur, wenn jemand zuschaut, und spätestens alle 60 Sekunden, falls eine Änderung keine Meldung ausgelöst hat.
 - Der öffentliche Ausschnitt ist ein eigener Typ im Application-Projekt, damit kein Feld aus Versehen nach außen gelangt; ein Test hält die Feldliste fest.
 
 Oberfläche im Ordner `web/`, aufgebaut wie in Podium (Vite, Lit, TypeScript; three.js und `@types/three` erst mit FA-913), Typprüfung `tsc --noEmit`:
@@ -249,7 +251,8 @@ Oberfläche im Ordner `web/`, aufgebaut wie in Podium (Vite, Lit, TypeScript; th
 - Zwei getrennte Programmpakete: die Handy-Seite nur mit Lit, Monitor und Leinwand mit three.js. Die Handy-Seite lädt nie three.js.
 - **Anders als Podium keine Einzeldatei:** Der Webschutz erlaubt keine Inline-Skripte. Vite schreibt gewöhnliche Dateien mit Prüfsumme im Namen nach
   `src/VereinPerfekt.Web/wwwroot/live` und `wwwroot/anzeige`; das Plugin `vite-firmware-single-file` wird nicht gebraucht.
-- Das Bauergebnis wird eingecheckt, damit `dotnet build` und die Installation ohne Node laufen. ⚑ Absichern, dass Quelle und Ergebnis zusammenpassen.
+- Das Bauergebnis wird eingecheckt, damit `dotnet build` und die Installation ohne Node laufen. Nach jeder Änderung in `web/`: `npm install` (einmal), dann
+  `npm run build`. Ein Test vergleicht die Prüfsumme der Quelle (`web/gebaut.sha256`) und schlägt an, wenn das Bauen vergessen wurde.
 - Beim Entwickeln leitet der Vite-Server die Datenabrufe an das laufende ASP.NET-Programm weiter.
 - `wwwroot/anzeige` darf die bestehenden Adressen `/anzeige` und `/anzeige/{code}` (Kopplung) nicht verdecken.
 

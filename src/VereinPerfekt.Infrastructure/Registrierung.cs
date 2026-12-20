@@ -6,6 +6,7 @@ using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Live;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Termine;
@@ -33,6 +34,8 @@ public static class Registrierung
         dienste.AddScoped<MonitorDienst>();
         dienste.AddScoped<MeldeDienst>();
         dienste.AddSingleton<Turnierereignisse>();
+        dienste.AddSingleton<ILivequelle, Livequelle>();
+        dienste.AddSingleton<LiveVerteiler>();
         dienste.AddScoped<FundbueroDienst>();
         dienste.AddScoped<NachrichtenDienst>();
         dienste.AddScoped<TeilhabeDienst>();

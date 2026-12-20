@@ -240,6 +240,7 @@ public static class Demodaten
         {
             VeranstaltungId = nord.Id, Beginn = new TimeOnly(10, 0), Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2,
             Meldeschluss = Zeitpunkt(tag.AddDays(42)), JahrgangAb = 2016, JahrgangBis = 2017, KaderHoechstzahl = 10, KaderVorlaufMinuten = 60,
+            RanglisteOeffentlich = false, // Kinder: Vorgabe nach FA-912; der Hallencup zeigt seine Tabellen bewusst
         }, ausschreibung);
         db.AddRange(nord, fruehjahr);
         var auental = gastvereine["SV Auental"];

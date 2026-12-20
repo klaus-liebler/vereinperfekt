@@ -71,6 +71,11 @@ public sealed record Turnieransicht(
 {
     private readonly Dictionary<Guid, string> namen = Mannschaften.ToDictionary(m => m.Id, m => m.Name);
 
+    /// <summary>Ob Tabellen und was sich daraus ergibt öffentlich zu sehen sind (FA-912); die Turnierleitung sieht sie immer.</summary>
+    public bool RanglisteOeffentlich { get; init; } = true;
+
+    public int LiveTaktSekunden { get; init; } = Liveregeln.TaktVorgabe;
+
     public string Mannschaftsname(Guid id) => namen.GetValueOrDefault(id, "?");
 
     public bool GruppenphaseFertig => Spiele.Where(s => s.Stufe == Spielstufe.Gruppenphase).All(s => s.Gespielt)

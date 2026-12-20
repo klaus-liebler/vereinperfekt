@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @inherits TurnierAnsichtBasis
 @using VereinPerfekt.Domain.Identitaet
+@using VereinPerfekt.Web.Oeffentlich
 
 <PageTitle>@(Ansicht?.Name ?? "Turnier") – Turnierleitung</PageTitle>
 
@@ -46,6 +47,25 @@ else if (Ansicht is { } a)
 
     @if (leiten.Erlaubt)
     {
+        var liveAdresse = $"{Antragslink.Server(Konfiguration)}/{Liveschnittstelle.Pfad(a.Id)}";
+        <details class="geraete">
+            <summary>Live-Seite für Zuschauer: Link, QR-Code und Einstellungen</summary>
+            <p>
+                Stand, Ergebnisse und nächste Spiele fürs Handy, ohne Anmeldung. Die Seite hält sich selbst aktuell:
+                <a href="@Liveschnittstelle.Pfad(a.Id)" target="_blank">@liveAdresse</a>
+            </p>
+            @if (Antragslink.NurLokal(Antragslink.Server(Konfiguration)))
+            {
+                <p class="hinweis">@Antragslink.HinweisLokal</p>
+            }
+            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(liveAdresse)" alt="@($"QR-Code zu {liveAdresse}")" width="200" height="200" /></p>
+            <form class="formular" @onsubmit="LiveAsync" @onsubmit:preventDefault>
+                <label class="auswahl"><input type="checkbox" @bind="liveRangliste" /> Tabellen öffentlich zeigen</label>
+                <p class="fussnote">Gilt für Live-Seite, Live-Ansicht und Monitor. Bei Turnieren für Kinder bis @Liveregeln.OhneRanglisteBisAlter Jahre ist die Vorgabe aus.</p>
+                <label>Neue Daten höchstens alle … Sekunden <input type="number" min="@Liveregeln.TaktMindestens" max="@Liveregeln.TaktHoechstens" @bind="liveTakt" /></label>
+                <button type="submit" class="knopf">Einstellungen speichern</button>
+            </form>
+        </details>
         <details class="geraete">
             <summary>Geräte ohne Konto: Feld-Links und Monitore (@geraete.Count aktiv)</summary>
             <p>
@@ -307,6 +327,10 @@ else if (Ansicht is { } a)
     private string planFuer = "";
     private List<Planschritt> plan = [];
     private bool planEigener, planGeladen;
+    private bool liveRangliste, liveGeladen;
+    private int liveTakt;
+
+    [Inject] private IConfiguration Konfiguration { get; set; } = default!;
 
     [Inject] private MonitorDienst Monitore { get; set; } = default!;
 
@@ -340,6 +364,11 @@ else if (Ansicht is { } a)
         if (leiten.Erlaubt && !planGeladen)
         {
             await PlanLadenAsync();
+        }
+
+        if (!liveGeladen)
+        {
+            (liveRangliste, liveTakt, liveGeladen) = (Ansicht!.RanglisteOeffentlich, Ansicht.LiveTaktSekunden, true);
         }
 
         losFreigaben.Clear();
@@ -454,6 +483,8 @@ else if (Ansicht is { } a)
     });
 
     private Task AusblendenAsync(Guid id) => AusfuehrenAsync(() => Monitore.HinweisAusblendenAsync(id));
+
+    private Task LiveAsync() => AusfuehrenAsync(() => Dienst.LiveEinstellenAsync(Id, liveTakt, liveRangliste));
 
     private Task LosAsync(string gruppe) => AusfuehrenAsync(() => Dienst.LosentscheidAsync(Id, gruppe));
 
