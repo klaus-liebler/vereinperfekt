@@ -25,6 +25,19 @@ public enum Fundkategorie
     Sonstiges,
 }
 
+/// <summary>Verbleib einer Fundsache, die nicht mehr beim Verein liegt.</summary>
+public enum Fundverbleib
+{
+    [Description("zurückgegeben")]
+    Zurueckgegeben,
+    [Description("gespendet")]
+    Gespendet,
+    [Description("entsorgt")]
+    Entsorgt,
+    [Description("an das städtische Fundbüro abgegeben")]
+    StaedtischesFundbuero,
+}
+
 public static class Fundregeln
 {
     /// <summary>Wertsachen: Details nur für das Fundbüro; herausgegeben wird nur gegen Beschreibung durch die anfragende Person (FA-2002).</summary>
@@ -36,6 +49,19 @@ public static class Fundregeln
 
     /// <summary>Gastdaten einer Verlustmeldung werden nach dieser Frist gelöscht (FA-2003; Vereinsregel, Vorgabe 90 Tage ⚑).</summary>
     public static readonly TimeSpan LoeschfristGastdaten = TimeSpan.FromDays(90);
+
+    /// <summary>So lange bewahrt der Verein Fundsachen auf, bevor er sie spendet oder entsorgt (UC-2006; Vereinsregel, Vorgabe 90 Tage ⚑).</summary>
+    public static readonly TimeSpan Aufbewahrung = TimeSpan.FromDays(90);
+
+    /// <summary>Wertsachen gehen früher weg, und nur an das städtische Fundbüro (§ 965 ff. BGB ⚑ prüfen; Vorgabe 14 Tage ⚑).</summary>
+    public static readonly TimeSpan AufbewahrungWertsachen = TimeSpan.FromDays(14);
+
+    /// <summary>Ab wann eine nicht abgeholte Sache abzugeben ist.</summary>
+    public static DateTimeOffset AbgabeAb(Fundkategorie k, DateTimeOffset gefundenAm) => gefundenAm + (Wertsache(k) ? AufbewahrungWertsachen : Aufbewahrung);
+
+    /// <summary>Was mit einer nicht abgeholten Sache geschehen darf.</summary>
+    public static IReadOnlyList<Fundverbleib> Abgabewege(Fundkategorie k) =>
+        Wertsache(k) ? [Fundverbleib.StaedtischesFundbuero] : [Fundverbleib.Gespendet, Fundverbleib.Entsorgt, Fundverbleib.StaedtischesFundbuero];
 }
 
 /// <summary>Fundsache (UC-2001, FA-2001). Ein Foto folgt mit der Bildablage (verkleinert im Browser).</summary>
@@ -62,7 +88,9 @@ public class Fundsache
     public Guid? ErfassendePersonId { get; set; }
 }
 
-/// <summary>Übergabe an die Besitzerin bzw. den Besitzer (UC-2004). Danach gilt die Fundsache als erledigt.</summary>
+/// <summary>
+/// Übergabe an die Besitzerin bzw. den Besitzer (UC-2004) oder Abgabe nach der Frist (UC-2006). Danach gilt die Fundsache als erledigt.
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Fundsachenausgabe
 {
@@ -72,7 +100,9 @@ public class Fundsachenausgabe
 
     public DateTimeOffset Zeitpunkt { get; set; }
 
-    /// <summary>An wen (Name; bei Kindern auch „Mutter von …“).</summary>
+    public Fundverbleib Verbleib { get; set; }
+
+    /// <summary>An wen (Name; bei Kindern auch „Mutter von …“); leer bei Abgabe nach der Frist.</summary>
     public string AnWen { get; set; } = string.Empty;
 
     /// <summary>Bei Wertsachen: Wie hat die Person die Sache beschrieben? (Nachweis)</summary>

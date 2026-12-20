@@ -8,7 +8,8 @@ namespace VereinPerfekt.Application.Turniere;
 
 /// <summary>Eine Mannschaft im Meldeportal bzw. in der Übersicht der Turnierleitung.</summary>
 public sealed record KaderAnsicht(Guid MannschaftId, string Name, string Verein, IReadOnlyList<Kadermitglied> Kader, IReadOnlyList<Befund> Befunde,
-    bool Bestaetigt, DateTimeOffset? BestaetigtAm, string? BestaetigtVon, DateTimeOffset Kaderfrist, Freigabe KaderOffen, bool KaderNoetig)
+    bool Bestaetigt, DateTimeOffset? BestaetigtAm, string? BestaetigtVon, DateTimeOffset Kaderfrist, Freigabe KaderOffen, bool KaderNoetig,
+    bool KaderGeloescht = false)
 {
     /// <summary>Frist vorbei und Kader nicht bestätigt: die Turnierleitung muss nachfassen.</summary>
     public bool Ueberfaellig => KaderNoetig && !Bestaetigt && !KaderOffen.Erlaubt;
@@ -252,6 +253,31 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, TimeProvid
         return NaechsteSchritte.Mit($"Kader von „{m.Name}“ ist bestätigt. Änderungen sind {Vorlauftext(Regeln(t))} möglich und verlangen eine neue Bestätigung.");
     }
 
+    // ---------- Automatik ----------
+
+    /// <summary>
+    /// Löscht Kader und Bestätigungen vergangener Turniere nach <see cref="Kaderloeschung.Frist"/> (FA-809). Mannschaften und Ergebnisse
+    /// bleiben. Liefert die Zahl der gelöschten Kadereinträge; das Protokoll nennt nur die Anzahl, keine Namen.
+    /// </summary>
+    public async Task<int> KaderdatenLoeschenAsync(CancellationToken abbruch = default)
+    {
+        var grenze = Vereinszeit.Heute(zeit).AddDays(-Kaderloeschung.Frist);
+        var mannschaften = db.Q<Turniermannschaft>().Where(m => db.Q<Turnier>().Any(t => t.Id == m.TurnierId && t.Datum < grenze)).Select(m => m.Id);
+        var kader = await db.Q<Kadermitglied>().Where(k => mannschaften.Contains(k.TurniermannschaftId)).ToListAsync(abbruch);
+        var bestaetigungen = await db.Q<Kaderbestaetigung>().Where(b => mannschaften.Contains(b.TurniermannschaftId)).ToListAsync(abbruch);
+        if (kader.Count + bestaetigungen.Count == 0)
+        {
+            return 0;
+        }
+
+        db.RemoveRange(kader);
+        db.RemoveRange(bestaetigungen);
+        db.Add(Vorgang.Neu("Kaderdaten gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {Kaderloeschung.Frist} Tage nach dem Turnier",
+            grund: $"{kader.Count} Kadereinträge"));
+        await db.SaveChangesAsync(abbruch);
+        return kader.Count;
+    }
+
     // ---------- intern ----------
 
     private static Kaderregeln Regeln(Turnier t) =>
@@ -322,7 +348,9 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, TimeProvid
         var ids = mannschaften.Select(m => m.Id).ToList();
         var kader = await db.Q<Kadermitglied>().AsNoTracking().Where(k => ids.Contains(k.TurniermannschaftId)).ToListAsync(abbruch);
         var bestaetigungen = await db.Q<Kaderbestaetigung>().AsNoTracking().Where(b => ids.Contains(b.TurniermannschaftId)).ToListAsync(abbruch);
-        var regeln = Regeln(t);
+        var geloescht = Kaderloeschung.Faellig(t.Datum, Vereinszeit.Heute(zeit));
+        // Nach der Löschfrist wird kein Kader mehr erwartet (sonst erschiene er als versäumt).
+        var regeln = geloescht ? Regeln(t) with { Angabe = Kaderangabe.Keine } : Regeln(t);
         var ergebnis = new List<KaderAnsicht>();
         foreach (var m in mannschaften)
         {
@@ -331,7 +359,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, TimeProvid
             var letzte = bestaetigungen.Where(b => b.TurniermannschaftId == m.Id).OrderBy(b => b.Zeitpunkt).LastOrDefault();
             var (frist, offen) = await KaderfristAsync(t, m.Id, abbruch);
             ergebnis.Add(new KaderAnsicht(m.Id, m.Name, m.Verein, eigene, Kaderpruefung.Pruefen(regeln, eigene), Kaderstand.Bestaetigt(letzte, eigene),
-                letzte?.Zeitpunkt, letzte?.BestaetigtVon, frist, offen, regeln.KaderNoetig));
+                letzte?.Zeitpunkt, letzte?.BestaetigtVon, frist, offen, regeln.KaderNoetig, geloescht));
         }
 
         return ergebnis;

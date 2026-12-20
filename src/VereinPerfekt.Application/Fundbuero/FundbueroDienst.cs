@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
@@ -11,7 +12,8 @@ namespace VereinPerfekt.Application.Fundbuero;
 
 /// <summary>Eine Fundsache, wie die angemeldete Person sie sehen darf. Bei Wertsachen sehen Nicht-Verantwortliche nur die Kategorie (FA-2002).</summary>
 public sealed record FundsacheAnsicht(Guid Id, Fundkategorie Kategorie, bool Wertsache, string? Beschreibung, string Fundort, DateTimeOffset GefundenAm,
-    string? Turnier, string? Aufbewahrungsort, DateTimeOffset? AusgegebenAm, string? AnWen, int PassendeVerluste)
+    string? Turnier, string? Aufbewahrungsort, DateTimeOffset? AusgegebenAm, string? AnWen, int PassendeVerluste, Fundverbleib? Verbleib,
+    DateTimeOffset AbgabeAb, bool AbgabeFaellig)
 {
     public bool Ausgegeben => AusgegebenAm is not null;
 }
@@ -39,7 +41,7 @@ public sealed record TurnierWahl(Guid Id, string Name, DateOnly Datum);
 /// (<see cref="Fundabgleich"/>), Übergabe dokumentieren (UC-2004). Verantwortlich ist, wer im Verein eine Funktion hat
 /// (Übungsleitung, Gerätewart, Vorstand …). Gastdaten löscht die Automatik nach <see cref="Fundregeln.LoeschfristGastdaten"/>.
 /// </summary>
-public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
+public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Turnierereignisse ereignisse)
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -88,8 +90,10 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var verdeckt = wert && !darf;
             ausgaben.TryGetValue(s.Id, out var a);
             var passend = darf && a is null ? alleOffenenVerluste.Count(v => Fundabgleich.Treffer(v, [s]).Count > 0) : 0;
+            var abgabeAb = Fundregeln.AbgabeAb(s.Kategorie, s.GefundenAm);
             return new FundsacheAnsicht(s.Id, s.Kategorie, wert, verdeckt ? null : s.Beschreibung, s.Fundort, s.GefundenAm,
-                s.TurnierId is { } t ? turniere.GetValueOrDefault(t) : null, verdeckt ? null : s.Aufbewahrungsort, a?.Zeitpunkt, darf ? a?.AnWen : null, passend);
+                s.TurnierId is { } t ? turniere.GetValueOrDefault(t) : null, verdeckt ? null : s.Aufbewahrungsort, a?.Zeitpunkt, darf ? a?.AnWen : null, passend,
+                a?.Verbleib, abgabeAb, a is null && abgabeAb <= jetzt);
         }
 
         var namen = await NamenAsync(sichtbareVerluste.Select(v => v.MeldendePersonId), abbruch);
@@ -151,6 +155,7 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         };
         db.Add(sache);
         await db.SaveChangesAsync(abbruch);
+        MonitorMelden(sache);
 
         var passend = (await db.Q<Verlustmeldung>().AsNoTracking().Where(v => v.ErledigtAm == null).ToListAsync(abbruch))
             .Count(v => Fundabgleich.Treffer(v, [sache]).Count > 0);
@@ -196,7 +201,54 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             HandelndePersonId = ausfuehrung.PersonId, VerlustmeldungId = verlustmeldungId,
         });
         await db.SaveChangesAsync(abbruch);
+        MonitorMelden(sache);
         return NaechsteSchritte.Mit($"Ausgabe an {anWen.Trim()} dokumentiert." + (verlustmeldungId is null ? string.Empty : " Die Verlustmeldung ist erledigt."));
+    }
+
+    /// <summary>
+    /// Nicht abgeholte Fundsache nach der Frist abgeben (UC-2006): spenden, entsorgen oder an das städtische Fundbüro. Wertsachen und
+    /// Hilfsmittel nur an das städtische Fundbüro; passt noch eine offene Verlustmeldung, ist sie zuerst zu klären.
+    /// </summary>
+    public async Task<NaechsteSchritte> AbgebenAsync(Guid fundsacheId, Fundverbleib verbleib, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var sache = await db.Q<Fundsache>().FirstOrDefaultAsync(s => s.Id == fundsacheId, abbruch)
+                    ?? throw new FachlicherFehler("UNBEKANNT", "Diese Fundsache gibt es nicht.");
+        if (await db.Q<Fundsachenausgabe>().AnyAsync(a => a.FundsacheId == fundsacheId, abbruch))
+        {
+            throw new FachlicherFehler("SCHON_AUSGEGEBEN", "Diese Fundsache ist schon ausgegeben.");
+        }
+
+        if (!Fundregeln.Abgabewege(sache.Kategorie).Contains(verbleib))
+        {
+            throw new FachlicherFehler("ABGABEWEG", "Wertsachen und Hilfsmittel gehen nur an das städtische Fundbüro.");
+        }
+
+        var jetzt = zeit.GetUtcNow();
+        var ab = Fundregeln.AbgabeAb(sache.Kategorie, sache.GefundenAm);
+        if (jetzt < ab)
+        {
+            throw new FachlicherFehler("FRIST", $"Der Verein bewahrt diese Sache noch bis {Vereinszeit.Lokal(ab):dd.MM.yyyy} auf.");
+        }
+
+        if ((await db.Q<Verlustmeldung>().AsNoTracking().Where(v => v.ErledigtAm == null).ToListAsync(abbruch)).Any(v => Fundabgleich.Treffer(v, [sache]).Count > 0))
+        {
+            throw new FachlicherFehler("PASSENDE_MELDUNG", "Dazu gibt es noch eine passende offene Verlustmeldung. Bitte zuerst dort nachfragen oder sie erledigen.");
+        }
+
+        db.Add(new Fundsachenausgabe { FundsacheId = fundsacheId, Zeitpunkt = jetzt, Verbleib = verbleib, HandelndePersonId = ausfuehrung.PersonId });
+        await db.SaveChangesAsync(abbruch);
+        MonitorMelden(sache);
+        return NaechsteSchritte.Mit($"Dokumentiert: {Anzeige.Text(verbleib)}.");
+    }
+
+    /// <summary>Die Fundsachen-Folie offener Monitore zieht sofort nach (UC-2005).</summary>
+    private void MonitorMelden(Fundsache sache)
+    {
+        if (sache.TurnierId is { } t)
+        {
+            ereignisse.Melden(t);
+        }
     }
 
     /// <summary>Verlustmeldung als erledigt markieren (Fundbüro oder die meldende Person selbst).</summary>

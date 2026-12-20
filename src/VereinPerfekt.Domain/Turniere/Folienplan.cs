@@ -40,6 +40,10 @@ public enum Folienart
     Endrunde,
     [Description("Hinweisfolien (je eine Folie)")]
     Hinweise,
+
+    /// <summary>Beim Turnier Gefundenes (UC-2005); erscheint nur, wenn etwas zu zeigen ist. Bewusst nicht in der Vorgabe.</summary>
+    [Description("Fundsachen vom Turnier")]
+    Fundsachen,
 }
 
 public enum Folienbedingung
@@ -93,7 +97,7 @@ public static class Folienplan
     /// Monitor „Jetzt und als Nächstes“.
     /// </summary>
     public static IReadOnlyList<Folie> Folgen(IReadOnlyList<(Folienart Art, int Dauer, Folienbedingung Bedingung)> plan, Turnierphase phase,
-        int hinweise)
+        int hinweise, bool fundsachen = false)
     {
         ArgumentNullException.ThrowIfNull(plan);
         var folgen = new List<Folie>();
@@ -105,7 +109,7 @@ public static class Folienplan
                 Folienbedingung.NurEndrunde => phase is Turnierphase.Endrunde or Turnierphase.Beendet,
                 _ => true,
             };
-            if (!passt)
+            if (!passt || (art == Folienart.Fundsachen && !fundsachen))
             {
                 continue;
             }

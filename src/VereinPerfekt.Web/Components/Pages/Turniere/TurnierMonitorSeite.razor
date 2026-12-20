@@ -43,6 +43,20 @@ else if (Ansicht is { } a && folien.Count > 0)
                 }
             </div>
             break;
+        case Folienart.Fundsachen when !fundsachen.Leer:
+            <h1>Liegen geblieben?</h1>
+            <ul class="monitor-spiele">
+                @foreach (var (kategorie, beschreibung) in fundsachen.Sachen)
+                {
+                    <li><span class="feld">@Anzeige.Text(kategorie).Split(" (")[0]</span> @beschreibung</li>
+                }
+                @if (fundsachen.Weitere > 0)
+                {
+                    <li>… und @fundsachen.Weitere weitere</li>
+                }
+            </ul>
+            <p class="monitor-ort">@(fundsachen.Wertsachen ? "Auch Wertsachen wurden abgegeben: bitte bei der Turnierleitung beschreiben." : "Abholen bei der Turnierleitung.")</p>
+            break;
         case Folienart.LetzteErgebnisse when a.Spiele.Any(s => s.Gespielt && Passt(s)):
             <h1>Letzte Ergebnisse</h1>
             <ul class="monitor-spiele">
@@ -111,6 +125,7 @@ else if (Ansicht is { } a && folien.Count > 0)
     private Guid? geraetId;
     private IReadOnlyList<Folie> folien = [];
     private IReadOnlyList<HinweisAnsicht> hinweise = [];
+    private FundFolie fundsachen = new([], 0, false);
     private ITimer? takt;
     private int index, sekunden;
 
@@ -143,7 +158,7 @@ else if (Ansicht is { } a && folien.Count > 0)
             return;
         }
 
-        (folien, hinweise) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
+        (folien, hinweise, fundsachen) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
     }
 
     protected override async Task OnInitializedAsync()

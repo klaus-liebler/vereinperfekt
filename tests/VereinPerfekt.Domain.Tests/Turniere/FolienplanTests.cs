@@ -20,4 +20,12 @@ public class FolienplanTests
         Folienplan.Folgen([(Folienart.Hinweise, 5, Folienbedingung.Immer)], Turnierphase.Planung, 0).ShouldBe([new Folie(Folienart.AlsNaechstes, 10)]);
         Folienplan.Folgen([(Folienart.Tabellen, 1, Folienbedingung.Immer)], Turnierphase.Planung, 0).Single().DauerSekunden.ShouldBe(3);
     }
+
+    [Fact]
+    public void Fundsachen_erscheinen_nur_wenn_es_welche_gibt()
+    {
+        (Folienart, int, Folienbedingung)[] plan = [(Folienart.AlsNaechstes, 10, Folienbedingung.Immer), (Folienart.Fundsachen, 8, Folienbedingung.Immer)];
+        Folienplan.Folgen(plan, Turnierphase.Gruppenphase, 0).Count.ShouldBe(1);
+        Folienplan.Folgen(plan, Turnierphase.Gruppenphase, 0, fundsachen: true).Last().Art.ShouldBe(Folienart.Fundsachen);
+    }
 }

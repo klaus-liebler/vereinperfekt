@@ -196,7 +196,7 @@ else if (Ansicht is { } a)
                                         </th>
                                         <td>@k.Verein</td>
                                         <td>@k.Spieler</td>
-                                        <td>@(!k.KaderNoetig ? "kein Kader nötig" : k.Bestaetigt ? $"bestätigt ({k.BestaetigtVon})" : k.Ueberfaellig ? "Frist versäumt" : $"offen bis {Vereinszeit.Lokal(k.Kaderfrist):dd.MM. HH:mm}")</td>
+                                        <td>@(k.KaderGeloescht ? "Kader nach Frist gelöscht" : !k.KaderNoetig ? "kein Kader nötig" : k.Bestaetigt ? $"bestätigt ({k.BestaetigtVon})" : k.Ueberfaellig ? "Frist versäumt" : $"offen bis {Vereinszeit.Lokal(k.Kaderfrist):dd.MM. HH:mm}")</td>
                                         <td>@(k.Befunde.Count == 0 ? "in Ordnung" : string.Join(" ", k.Befunde.Select(b => (b.Sperrt ? "✗ " : "ℹ ") + b.Text)))</td>
                                     </tr>
                                 }

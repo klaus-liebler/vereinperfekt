@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Turniere;
 
@@ -10,6 +11,14 @@ public sealed record Planschritt(Folienart Art, int DauerSekunden, Folienbedingu
 
 /// <summary>Hinweis zur Anzeige und Pflege.</summary>
 public sealed record HinweisAnsicht(Guid Id, string Titel, string Text, string? Ort, DateTimeOffset? SichtbarAb, DateTimeOffset? SichtbarBis, bool SichtbarJetzt);
+
+/// <summary>Fundsachen-Folie (UC-2005): nur unkritische Sachen mit Beschreibung; von Wertsachen und Hilfsmitteln nur, dass es welche gibt.</summary>
+public sealed record FundFolie(IReadOnlyList<(Fundkategorie Kategorie, string Beschreibung)> Sachen, int Weitere, bool Wertsachen)
+{
+    public const int Hoechstzahl = 6;
+
+    public bool Leer => Sachen.Count == 0 && !Wertsachen;
+}
 
 /// <summary>
 /// Monitorinhalte (Modul 9): Hinweisfolien und Folienpläne je Turnier bzw. je Monitor. Lesen ist öffentlich (der Monitor läuft ohne
@@ -76,12 +85,27 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, TimeProv
     }
 
     /// <summary>Folien für den Monitor jetzt (Bedingungen und sichtbare Hinweise berücksichtigt).</summary>
-    public async Task<(IReadOnlyList<Folie> Folien, IReadOnlyList<HinweisAnsicht> Hinweise)> FolienAsync(Guid turnierId, Guid? geraetId,
+    public async Task<(IReadOnlyList<Folie> Folien, IReadOnlyList<HinweisAnsicht> Hinweise, FundFolie Fundsachen)> FolienAsync(Guid turnierId, Guid? geraetId,
         Turnierphase phase, CancellationToken abbruch = default)
     {
         var (plan, _) = await PlanAsync(turnierId, geraetId, abbruch);
         var hinweise = await HinweiseAsync(turnierId, true, abbruch);
-        return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count), hinweise);
+        var fund = await FundsachenAsync(turnierId, abbruch);
+        return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count, !fund.Leer), hinweise, fund);
+    }
+
+    /// <summary>
+    /// Offene Fundsachen dieses Turniers für den Monitor. Öffentlich sichtbar, deshalb ohne Fundort und Aufbewahrungsort (wer die Sache
+    /// abholt, kann den Fundort nennen) und bei Wertsachen und Hilfsmitteln auch ohne Kategorie (FA-2002, diskret).
+    /// </summary>
+    public async Task<FundFolie> FundsachenAsync(Guid turnierId, CancellationToken abbruch = default)
+    {
+        var offen = await db.Q<Fundsache>().AsNoTracking()
+            .Where(s => s.TurnierId == turnierId && !db.Q<Fundsachenausgabe>().Any(a => a.FundsacheId == s.Id))
+            .OrderByDescending(s => s.GefundenAm).ToListAsync(abbruch);
+        var zeigbar = offen.Where(s => !Fundregeln.Wertsache(s.Kategorie)).ToList();
+        return new FundFolie(zeigbar.Take(FundFolie.Hoechstzahl).Select(s => (s.Kategorie, s.Beschreibung)).ToList(),
+            Math.Max(0, zeigbar.Count - FundFolie.Hoechstzahl), zeigbar.Count < offen.Count);
     }
 
     /// <summary>Setzt den Plan des Turniers (<paramref name="geraetId"/> leer) oder eines Monitors; ein leerer Plan stellt die Vorgabe wieder her.</summary>

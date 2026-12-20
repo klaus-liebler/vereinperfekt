@@ -1,0 +1,48 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using VereinPerfekt.Application.Fundbuero;
+using VereinPerfekt.Application.Turniere;
+
+namespace VereinPerfekt.Infrastructure.Hintergrund;
+
+/// <summary>
+/// Löscht einmal täglich abgelaufene Personendaten: Name und Kontakt von Gästen in Verlustmeldungen (FA-2003) und Kader vergangener
+/// Turniere (FA-809). Scheitert ein Schritt, laufen die anderen trotzdem.
+/// </summary>
+public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, ILogger<TaeglichesAufraeumen> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var takt = new PeriodicTimer(TimeSpan.FromHours(24));
+        do
+        {
+            await AusfuehrenAsync("Gastdaten im Fundbüro", d => d.GetRequiredService<FundbueroDienst>().GastdatenLoeschenAsync(stoppingToken));
+            await AusfuehrenAsync("Kaderdaten", d => d.GetRequiredService<MeldeDienst>().KaderdatenLoeschenAsync(stoppingToken));
+        }
+        while (await takt.WaitForNextTickAsync(stoppingToken));
+    }
+
+    private async Task AusfuehrenAsync(string was, Func<IServiceProvider, Task<int>> schritt)
+    {
+        try
+        {
+            await using var bereich = bereiche.CreateAsyncScope();
+            var anzahl = await schritt(bereich.ServiceProvider);
+            if (anzahl > 0)
+            {
+                Geloescht(log, was, anzahl);
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Fehler(log, was, e);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Aufräumen: {Was}, {Anzahl} Einträge gelöscht")]
+    private static partial void Geloescht(ILogger log, string was, int anzahl);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Aufräumen fehlgeschlagen: {Was}")]
+    private static partial void Fehler(ILogger log, string was, Exception e);
+}

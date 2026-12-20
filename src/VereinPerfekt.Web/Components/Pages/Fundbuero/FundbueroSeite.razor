@@ -8,7 +8,7 @@
 
 <PageTitle>Fundbüro – VereinPerfekt</PageTitle>
 
-@* Fundbüro (Modul 20): erfassen (UC-2001), Verluste mit Treffervorschlägen (UC-2003), Übergabe (UC-2004). *@
+@* Fundbüro (Modul 20): erfassen (UC-2001), Verluste mit Treffervorschlägen (UC-2003), Übergabe (UC-2004), Abgabe nach Frist (UC-2006). *@
 <h1>Fundbüro</h1>
 <p class="einleitung">
     Liegen gelassen beim Training oder Turnier? Hier steht, was gefunden wurde und wo es liegt.
@@ -91,6 +91,37 @@
                 </ul>
             </section>
 
+            @if (verwalten && a.Offen.Where(f => f.AbgabeFaellig).ToList() is { Count: > 0 } abgabe)
+            {
+                <section aria-labelledby="abgabe" class="fundbereich">
+                    <h2 id="abgabe">Abzugeben (@abgabe.Count)</h2>
+                    <p class="fussnote">Aufbewahrungsfrist abgelaufen (@Fundregeln.Aufbewahrung.Days Tage, Wertsachen und Hilfsmittel @Fundregeln.AufbewahrungWertsachen.Days Tage).
+                        Wertsachen und Hilfsmittel gehen nur an das städtische Fundbüro.</p>
+                    <ul class="fundliste">
+                        @foreach (var f in abgabe)
+                        {
+                            <li>
+                                <p><strong>@Anzeige.Text(f.Kategorie)</strong> · @f.Beschreibung · gefunden @Datum(f.GefundenAm) · liegt: @f.Aufbewahrungsort</p>
+                                @if (f.PassendeVerluste > 0)
+                                {
+                                    <p class="hinweis">Erst klären: <a href="fundbuero#verluste">@f.PassendeVerluste passende Verlustmeldung(en)</a></p>
+                                }
+                                else
+                                {
+                                    <div class="knopfzeile">
+                                        @foreach (var weg in Fundregeln.Abgabewege(f.Kategorie))
+                                        {
+                                            <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AbgebenAsync(f.Id, weg))"
+                                                    aria-label="@($"{f.Beschreibung}: {Anzeige.Text(weg)}")">@Anzeige.Text(weg)</button>
+                                        }
+                                    </div>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+
             <section aria-labelledby="offen" class="fundbereich">
                 <h2 id="offen">Gefunden (@a.Offen.Count)</h2>
                 @if (a.Offen.Count == 0)
@@ -132,7 +163,7 @@
                     <ul class="fundliste">
                         @foreach (var f in a.Ausgegeben)
                         {
-                            <li><strong>@Anzeige.Text(f.Kategorie)</strong> · @(f.Beschreibung ?? "Wertsache") · ausgegeben @Datum(f.AusgegebenAm!.Value)@(f.AnWen is { } w ? $" an {w}" : "")</li>
+                            <li><strong>@Anzeige.Text(f.Kategorie)</strong> · @(f.Beschreibung ?? "Wertsache") · @Anzeige.Text(f.Verbleib!.Value) @Datum(f.AusgegebenAm!.Value)@(f.AnWen is { Length: > 0 } w ? $" an {w}" : "")</li>
                         }
                     </ul>
                 </section>
@@ -171,6 +202,10 @@
                                 }
                             </select>
                         </label>
+                        @if (neu.TurnierId is not null && !Fundregeln.Wertsache(neu.Kategorie))
+                        {
+                            <p class="fussnote">Die Beschreibung kann auf dem Turnier-Monitor erscheinen: bitte keine Namen (z. B. vom Namensschild) eintragen.</p>
+                        }
                         <label>Liegt jetzt (Aufbewahrungsort) <input @bind="neu.Aufbewahrungsort" maxlength="120" placeholder="z. B. Fundkiste im Geräteraum" /></label>
                         <button type="submit" class="knopf">Fundsache erfassen</button>
                     </form>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -18,8 +19,8 @@ public class FundbueroDienstTests(Testdatenbank t)
     private static async Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) =>
         await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
 
-    private static FundbueroDienst Dienst(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null) =>
-        new(db, new FesteAusfuehrung(person), new FesteZeit(jetzt ?? Jetzt));
+    private static FundbueroDienst Dienst(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null, Turnierereignisse? ereignisse = null) =>
+        new(db, new FesteAusfuehrung(person), new FesteZeit(jetzt ?? Jetzt), ereignisse ?? new Turnierereignisse());
 
     [Fact]
     public async Task Fundbuero_sieht_Kontakt_und_Treffer_Mitglied_sieht_nur_eigene_Meldung_und_keine_Wertsachendetails()
@@ -78,6 +79,65 @@ public class FundbueroDienstTests(Testdatenbank t)
         var danach = await dienst.AnsichtAsync(A);
         danach.Verluste.ShouldNotContain(v => v.Id == verlust.Id);
         danach.Ausgegeben.ShouldContain(f => f.Id == erfasst.Wert && f.AnWen == "Kim Test");
+    }
+
+    [Fact]
+    public async Task Nicht_Abgeholtes_wird_erst_nach_der_Frist_abgegeben_Wertsachen_nur_ans_staedtische_Fundbuero()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var jonas = await PersonAsync(db, "jonas.brinkmann");
+        // Zwei Jahre vor dem Turniertag, damit weder Demodaten noch andere Tests passen
+        var damals = Jetzt.AddYears(-2);
+        var muetze = (await Dienst(db, jonas, damals).ErfassenAsync(new FundEntwurf(Fundkategorie.Kleidung, "Mütze Abgabetest", "Halle", damals, null, "Kiste"), A)).Wert;
+        var ring = (await Dienst(db, jonas, damals).ErfassenAsync(new FundEntwurf(Fundkategorie.Schmuck, "Ring Abgabetest", "Halle", damals, null, "Tresor"), A)).Wert;
+
+        var nach20 = Dienst(db, jonas, damals.AddDays(20));
+        (await Should.ThrowAsync<FachlicherFehler>(() => nach20.AbgebenAsync(muetze, Fundverbleib.Gespendet, A))).Grundcode.ShouldBe("FRIST");
+        (await Should.ThrowAsync<FachlicherFehler>(() => nach20.AbgebenAsync(ring, Fundverbleib.Entsorgt, A))).Grundcode.ShouldBe("ABGABEWEG");
+        var offen = (await nach20.AnsichtAsync(A)).Offen;
+        (offen.Single(f => f.Id == muetze).AbgabeFaellig, offen.Single(f => f.Id == ring).AbgabeFaellig).ShouldBe((false, true));
+        await nach20.AbgebenAsync(ring, Fundverbleib.StaedtischesFundbuero, A);
+
+        var nach91 = Dienst(db, jonas, damals.AddDays(91));
+        // von einem Mitglied, damit der Löschfrist-Test der Gastdaten unberührt bleibt
+        var anna = await PersonAsync(db, "anna.brinkmann");
+        await Dienst(db, anna, damals.AddDays(1)).VerlustMeldenAsync(
+            new VerlustEntwurf(Fundkategorie.Kleidung, "Mütze Abgabetest", null, damals.AddHours(-1), null, null, null), A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => nach91.AbgebenAsync(muetze, Fundverbleib.Gespendet, A))).Grundcode.ShouldBe("PASSENDE_MELDUNG");
+        await nach91.VerlustErledigenAsync((await nach91.AnsichtAsync(A)).Verluste.Single(v => v.Beschreibung == "Mütze Abgabetest").Id, A);
+        await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, anna, damals.AddDays(91)).AbgebenAsync(muetze, Fundverbleib.Gespendet, A));
+        await nach91.AbgebenAsync(muetze, Fundverbleib.Gespendet, A);
+        (await nach91.AnsichtAsync(A)).Ausgegeben.Single(f => f.Id == muetze).Verbleib.ShouldBe(Fundverbleib.Gespendet);
+        (await Should.ThrowAsync<FachlicherFehler>(() => nach91.AbgebenAsync(muetze, Fundverbleib.Entsorgt, A))).Grundcode.ShouldBe("SCHON_AUSGEGEBEN");
+    }
+
+    [Fact]
+    public async Task Monitor_zeigt_Fundsachen_des_Turniers_ohne_Wertsachen_und_ohne_Orte()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var jonas = await PersonAsync(db, "jonas.brinkmann");
+        var leitung = t.Turniere(db, jonas);
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Fundfolientest", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball), A);
+        var monitore = t.Monitore(db, null);
+        (await monitore.FundsachenAsync(id, A)).Leer.ShouldBeTrue();
+
+        var ereignisse = new Turnierereignisse();
+        var gemeldet = new List<Guid>();
+        ereignisse.Geaendert += gemeldet.Add;
+        var dienst = Dienst(db, jonas, null, ereignisse);
+        var schal = (await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Kleidung, "Schal, grün", "Umkleide 3", Jetzt, id, "Geräteraum"), A)).Wert;
+        await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Hilfsmittel, "Hörgerät links", "Tribüne", Jetzt, id, "Turniertisch"), A);
+
+        var folie = await monitore.FundsachenAsync(id, A);
+        folie.Sachen.ShouldBe([(Fundkategorie.Kleidung, "Schal, grün")]);
+        (folie.Wertsachen, folie.Weitere).ShouldBe((true, 0));
+
+        await dienst.AusgebenAsync(schal, "Vater von Ben", null, null, A);
+        (await monitore.FundsachenAsync(id, A)).Sachen.ShouldBeEmpty();
+        gemeldet.ShouldBe([id, id, id]);
     }
 
     [Fact]

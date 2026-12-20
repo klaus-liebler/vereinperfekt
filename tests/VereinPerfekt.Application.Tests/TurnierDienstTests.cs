@@ -278,7 +278,7 @@ public class TurnierDienstTests(Testdatenbank t)
         (await Should.ThrowAsync<FachlicherFehler>(() => monitore.PlanSetzenAsync(id, null, [new(Folienart.Tabellen, 1, Folienbedingung.Immer)], A))).Grundcode.ShouldBe("DAUER");
 
         await monitore.HinweisAnlegenAsync(id, "Grill", "Am Eingang", "Eingang", abbruch: A);
-        var (folien, hinweise) = await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A);
+        var (folien, hinweise, _) = await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A);
         hinweise.Single().Titel.ShouldBe("Grill");
         folien.Count(f => f.Art == Folienart.Hinweise).ShouldBe(1);
         await monitore.HinweisAusblendenAsync(hinweise.Single().Id, A);
@@ -287,6 +287,36 @@ public class TurnierDienstTests(Testdatenbank t)
 
         var fremd = t.Monitore(db, await PersonAsync(db, "lena.kemper"));
         (await Should.ThrowAsync<FachlicherFehler>(() => fremd.HinweisAnlegenAsync(id, "x", "y", null, abbruch: A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
+    }
+
+    [Fact]
+    public async Task Kaderdaten_vergangener_Turniere_werden_nach_der_Frist_geloescht_Mannschaften_bleiben()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var einheit = (await t.Turniere(db, Demodaten.Vorfuehrperson).EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend").EinheitId;
+
+        async Task<(Guid Turnier, Guid Mannschaft)> MitKaderAsync(string name, DateOnly datum)
+        {
+            var turnier = new Turnier { EinheitId = einheit, Name = name, Ort = "Halle", Datum = datum, Beginn = new(10, 0) };
+            var m = new Turniermannschaft { TurnierId = turnier.Id, Name = name + " E1", Verein = "FC Wiesenau", Setzplatz = 1 };
+            db.AddRange(turnier, m, new Kadermitglied { TurniermannschaftId = m.Id, Name = "Ada" },
+                new Kaderbestaetigung { TurniermannschaftId = m.Id, Eintraege = 1, BestaetigtVon = "Uwe" });
+            await db.SaveChangesAsync(A);
+            return (turnier.Id, m.Id);
+        }
+
+        var alt = await MitKaderAsync("Löschfrist alt", Testdatenbank.Turniertag.AddDays(-Kaderloeschung.Frist - 1));
+        var jung = await MitKaderAsync("Löschfrist jung", Testdatenbank.Turniertag.AddDays(-Kaderloeschung.Frist));
+
+        (await t.Meldungen(db, null).KaderdatenLoeschenAsync(A)).ShouldBe(1);
+        (await db.Q<Kadermitglied>().CountAsync(k => k.TurniermannschaftId == alt.Mannschaft, A)).ShouldBe(0);
+        (await db.Q<Kaderbestaetigung>().CountAsync(k => k.TurniermannschaftId == alt.Mannschaft, A)).ShouldBe(0);
+        (await db.Q<Kadermitglied>().CountAsync(k => k.TurniermannschaftId == jung.Mannschaft, A)).ShouldBe(1);
+        var ansicht = (await t.Meldungen(db, Demodaten.Vorfuehrperson).UebersichtAsync(alt.Turnier, A)).Single();
+        (ansicht.KaderGeloescht, ansicht.Ueberfaellig, ansicht.Befunde.Count).ShouldBe((true, false, 0));
+        (await db.Q<Vorgang>().SingleAsync(v => v.Art == "Kaderdaten gelöscht", A)).Grund.ShouldBe("1 Kadereinträge");
+        (await t.Meldungen(db, null).KaderdatenLoeschenAsync(A)).ShouldBe(0);
     }
 
     [Fact]
