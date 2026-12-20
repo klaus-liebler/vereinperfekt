@@ -23,9 +23,6 @@ public class Lauf : BeendbarerArbeitsdatensatz
     /// <summary>Ausschreibung, Teilnahmebedingungen und Haftungshinweis; steht auch in der Bestätigungsmail (Nachweis, was zugestimmt wurde).</summary>
     public string Text { get; set; } = string.Empty;
 
-    /// <summary>Wege, Parken, Toiletten, Ruheraum, Ansprechperson (Q-23).</summary>
-    public string? Barrierefreiheit { get; set; }
-
     /// <summary>Live-Seite: höchstens alle so viele Sekunden ein neues Datenpaket (FA-908).</summary>
     public int LiveTaktSekunden { get; set; } = Laufregeln.TaktVorgabe;
 }

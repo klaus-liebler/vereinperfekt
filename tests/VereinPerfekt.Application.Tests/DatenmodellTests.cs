@@ -80,7 +80,7 @@ public class DatenmodellTests
     private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis"];
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
-    private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
+    private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Veranstaltungseinladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
         "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte"];
 
     /// <summary>Eine neue Tabelle an einer Veranstaltung muss sich entscheiden, sonst fehlt sie beim Duplizieren unbemerkt.</summary>

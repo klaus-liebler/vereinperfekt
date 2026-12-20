@@ -98,9 +98,6 @@ public class Kartenverkauf : BeendbarerArbeitsdatensatz
     public Guid? BarkasseId { get; set; }
 
     public string? Text { get; set; }
-
-    /// <summary>Wege, Höranlage, Begleitung.</summary>
-    public string? Barrierefreiheit { get; set; }
 }
 
 public enum Kartenart

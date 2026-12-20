@@ -29,6 +29,7 @@ else
         <label>Suche <input type="search" @bind="suche" @bind:event="oninput" @bind:after="LadenAsync" placeholder="Name oder Nummer" /></label>
         <a class="knopf" href="mitglieder/aufnehmen">Mitglied aufnehmen</a>
         <a href="mitglieder/antraege">Online-Anträge</a>
+        <a href="mitglieder/jubilaeen">Jubiläen</a>
     </form>
 
     <p class="fussnote" aria-live="polite">@zeilen.Count Personen sind am @stichtag.ToString("dd.MM.yyyy") Mitglied@(einheitId is null ? "" : " in der gewählten Einheit").</p>

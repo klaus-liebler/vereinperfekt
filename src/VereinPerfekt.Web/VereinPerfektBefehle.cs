@@ -21,6 +21,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Mitglieder", "mitglieder", "mitgliederliste personen suche stichtag abteilung", nummer: 20)
             .Formular("Mitglied aufnehmen", "mitglieder/aufnehmen", "neues mitglied eintritt antrag aufnahme", nummer: 21)
             .Ansicht("Mitgliedsanträge", "mitglieder/antraege", "online antrag beitrittserklärung annehmen ablehnen", nummer: 22)
+            .Ansicht("Jubiläen", "mitglieder/jubilaeen", "ehrung ehrungen jubiläum 25 40 50 jahre mitglied", nummer: 25)
             .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23)
             .Ansicht("Teilhabe", "teilhabe", "inklusion teilhabeprofil unterstützung was hilft notfall hinweise freigabe", nummer: 24))
         .Bereich("Finanzen", g => g

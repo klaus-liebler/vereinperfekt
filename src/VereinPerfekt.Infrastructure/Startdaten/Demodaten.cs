@@ -502,11 +502,11 @@ public static class Demodaten
         var anlage = V(db, "Lauf angelegt", Zeitpunkt(tag.AddDays(-45)), jonas);
         Laufwettbewerb[] Lauf(string name, DateOnly am, string ort, params Laufwettbewerb[] wettbewerbe)
         {
-            var v = Neu(new Veranstaltung { EinheitId = verein, Name = name, Ort = ort, Datum = am, Beginn = new(17, 0) }, anlage);
+            var v = Neu(new Veranstaltung { EinheitId = verein, Name = name, Ort = ort, Datum = am, Beginn = new(17, 0),
+                Barrierefreiheit = "Parkplätze und rollstuhlgerechtes WC direkt am Start. Ruheraum im Vereinsheim. Assistenzhunde sind willkommen." }, anlage);
             var l = Neu(new Lauf
             {
                 VeranstaltungId = v.Id, Bezeichnung = name, MeldungAb = Zeitpunkt(tag.AddDays(-44)), Meldeschluss = Zeitpunkt(am.AddDays(-2)), Text = Bedingungen,
-                Barrierefreiheit = "Parkplätze und rollstuhlgerechtes WC direkt am Start. Ruheraum im Vereinsheim. Assistenzhunde sind willkommen.",
             }, anlage);
             db.AddRange(v, l);
             foreach (var w in wettbewerbe)
@@ -603,14 +603,14 @@ public static class Demodaten
         }
 
         db.AddRange(plaetze);
-        var v = Neu(new Veranstaltung { EinheitId = verein, Name = "Frühjahrskonzert im Bürgersaal", Ort = "Bürgersaal Auental", Datum = tag.AddDays(12), Beginn = new(18, 30) }, anlage);
+        var v = Neu(new Veranstaltung { EinheitId = verein, Name = "Frühjahrskonzert im Bürgersaal", Ort = "Bürgersaal Auental", Datum = tag.AddDays(12), Beginn = new(18, 30),
+            Barrierefreiheit = "Stufenloser Eingang an der Parkseite, rollstuhlgerechtes WC im Erdgeschoss. Die Empore ist nur über eine Treppe erreichbar." }, anlage);
         var k = Neu(new Kartenverkauf
         {
             VeranstaltungId = v.Id, Bezeichnung = "Frühjahrskonzert mit dem Musikverein Auental", Beginn = new(19, 30), Einlass = new(18, 45), SaalplanId = plan.Id, VerkaufAb = Zeitpunkt(tag.AddDays(-20)),
             VerkaufBis = Zeitpunkt(tag.AddDays(12)), Reservierung = true, AbholungMinuten = Kartenregeln.AbholungVorgabe, BarkasseId = db.Set<Barkasse>().Local.Single().Id,
             BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(x => x.Name == "Eintritte").Id,
             Text = "Filmmusik und Märsche, rund zwei Stunden mit Pause. In der Pause verkauft die Jugend Brezeln und Getränke.",
-            Barrierefreiheit = "Stufenloser Eingang an der Parkseite, rollstuhlgerechtes WC im Erdgeschoss. Die Empore ist nur über eine Treppe erreichbar.",
         }, anlage);
         Kartenpreis Preis(Platzgruppe? g, Kartenart art, string name, int cent) => Neu(new Kartenpreis { KartenverkaufId = k.Id, PlatzgruppeId = g?.Id, Art = art, Name = name, BetragCent = cent }, anlage);
         var (unten, jugend, hoch) = (Preis(parkett, Kartenart.Normal, "Erwachsene", 1200), Preis(parkett, Kartenart.Ermaessigt, "Ermäßigt", 600), Preis(empore, Kartenart.Normal, "Erwachsene", 900));

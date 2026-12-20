@@ -112,7 +112,8 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             .OrderBy(f => f.Von).ToList();
 
         return new Personenakte(personId, stichtag, nummer, name, kern, kern is null ? null : Lebensalter.Alter(kern.Geburtsdatum, stichtag),
-            kontakte, mitgliedschaften, funktionen, await FamilieAsync(personId, stichtag, abbruch), await HistorieAsync(personId, abbruch));
+            kontakte, mitgliedschaften, funktionen, await FamilieAsync(personId, stichtag, abbruch), await HistorieAsync(personId, abbruch),
+            (await Briefe.AnschriftenAsync(db, stichtag, [personId], abbruch)).GetValueOrDefault(personId));
     }
 
     private async Task<List<AkteBeziehung>> FamilieAsync(Guid personId, DateOnly stichtag, CancellationToken abbruch)
@@ -165,6 +166,17 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             var einheit = await db.Q<Einheitsangaben>().Where(e => e.EinheitId == m.EinheitId && e.ErsetztDurchId == null)
                 .Select(e => e.Name).FirstOrDefaultAsync(abbruch);
             zeilen.Add(Zeile("Mitgliedschaft", $"{einheit}: {Anzeige.Text(m.Status)}", m));
+        }
+
+        foreach (var k in await db.Q<Kontaktweg>().Include(v => v.ErfasstDurch).Where(v => v.PersonId == personId).ToListAsync(abbruch))
+        {
+            zeilen.Add(Zeile(Anzeige.Text(k.Art), k.Wert, k));
+        }
+
+        var haushalte = db.Q<Haushaltsmitgliedschaft>().Where(h => h.PersonId == personId && h.ErsetztDurchId == null);
+        foreach (var a in await db.Q<Anschrift>().Include(v => v.ErfasstDurch).Where(v => haushalte.Any(h => h.HaushaltId == v.HaushaltId)).ToListAsync(abbruch))
+        {
+            zeilen.Add(Zeile("Anschrift des Haushalts", a.Einzeilig, a));
         }
 
         return zeilen.OrderByDescending(z => z.Erfasst).ThenBy(z => z.Angabe, StringComparer.Ordinal).ToList();

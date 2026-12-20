@@ -1,0 +1,113 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Termine
+@using VereinPerfekt.Domain.Veranstaltungen
+@inject EinladungsDienst Dienst
+
+@* Einladung mit Zu- und Absage für die Familie; für die Leitung die Übersicht und das Einladen (UC-1410). *@
+@if (Ansicht.Meine.Count > 0)
+{
+    <h2 id="einladung">Einladung</h2>
+    <p class="umbruch">@Ansicht.Text</p>
+    @if (Ansicht.AntwortBis is { } bis) { <p>Bitte bis @bis.ToString("dddd, d. MMMM", Kultur) antworten.</p> }
+    @foreach (var m in Ansicht.Meine)
+    {
+        var e = Eingabe(m);
+        <form class="formular" @key="m.PersonId" @onsubmit:preventDefault>
+            <fieldset>
+                <legend>@m.Name: @(m.Antwort switch { Antwort.Zusage => "ist dabei", Antwort.Absage => "kommt nicht", _ => "Antwort fehlt" })@(m.Mitgebracht > 0 ? $", bringt {m.Mitgebracht} mit" : "")</legend>
+                @if (Ansicht.Antworten.Erlaubt)
+                {
+                    <label>Wie viele kommen noch mit? (Begleitperson, Partner) <input type="number" min="0" max="@Einladungsregeln.HoechstensMitgebracht" @bind="e.Mitgebracht" /></label>
+                    <label>Was sollen wir wissen? (Essen, Platz, Unterstützung; freiwillig, liest nur die Leitung) <input maxlength="300" @bind="e.Bemerkung" /></label>
+                    <p>
+                        <button type="button" @onclick="() => AntwortenAsync(m, Antwort.Zusage)" aria-label="@($"{m.Name} zusagen")">Dabei</button>
+                        <button type="button" class="leise" @onclick="() => AntwortenAsync(m, Antwort.Absage)" aria-label="@($"{m.Name} absagen")">Leider nicht</button>
+                    </p>
+                }
+            </fieldset>
+        </form>
+    }
+}
+@if (Ansicht.Alle is { } alle && (alle.Count > 0 || Ansicht.Einladbar.Count > 0))
+{
+    <h2 id="gaeste">Gäste</h2>
+    @if (alle.Count > 0)
+    {
+        <p><strong>@Ansicht.Erwartet Menschen</strong> erwartet: @alle.Count(z => z.Antwort == Antwort.Zusage) Zusagen, dazu @alle.Where(z => z.Antwort == Antwort.Zusage).Sum(z => z.Mitgebracht) mitgebrachte Gäste. @alle.Count(z => z.Antwort == Antwort.Absage) Absagen, @alle.Count(z => z.Antwort is null) ohne Antwort.</p>
+        <div class="rollbar">
+            <table>
+                <thead><tr><th scope="col">Name</th><th scope="col">Antwort</th><th scope="col">bringt mit</th><th scope="col">Hinweis</th></tr></thead>
+                <tbody>
+                    @foreach (var z in alle.OrderBy(z => z.Antwort is null).ThenBy(z => z.Antwort))
+                    {
+                        <tr @key="z.PersonId"><td>@z.Name</td><td>@(z.Antwort switch { Antwort.Zusage => "dabei", Antwort.Absage => "kommt nicht", _ => "offen" })</td><td>@(z.Mitgebracht > 0 ? z.Mitgebracht : "")</td><td>@z.Bemerkung</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    @if (Ansicht.Einladbar.Count > 0)
+    {
+        <details><summary>@(alle.Count > 0 ? "Weitere Gruppe einladen" : "Mitglieder einladen")</summary>
+            <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
+                <label>Wen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Ansicht.Einladbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                <label>Ein paar Worte dazu <textarea rows="4" maxlength="2000" required @bind="text"></textarea></label>
+                <label>Antwort erbeten bis <input type="date" required max="@Tag.ToString("yyyy-MM-dd")" @bind="frist" /></label>
+                <p class="fussnote">Tag, Ort und Barrierefreiheit stehen automatisch in der Mail. Für Kinder bekommen die Eltern die Einladung.</p>
+                <button type="submit">Einladen</button>
+            </form>
+        </details>
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+
+    private sealed class Eintrag(int mitgebracht, string? bemerkung)
+    {
+        public int Mitgebracht { get; set; } = mitgebracht;
+
+        public string? Bemerkung { get; set; } = bemerkung;
+    }
+
+    private readonly Dictionary<Guid, Eintrag> eingaben = [];
+    private string einheit = string.Empty, text = string.Empty;
+    private DateOnly frist;
+
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Tag { get; set; }
+
+    [Parameter, EditorRequired] public Einladungsansicht Ansicht { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    protected override void OnInitialized() => frist = Tag.AddDays(-14);
+
+    private Eintrag Eingabe(Gastzeile m)
+    {
+        if (!eingaben.TryGetValue(m.PersonId, out var e))
+        {
+            eingaben[m.PersonId] = e = new(m.Mitgebracht, m.Bemerkung);
+        }
+
+        return e;
+    }
+
+    private async Task AntwortenAsync(Gastzeile m, Antwort antwort)
+    {
+        var e = Eingabe(m);
+        if (await Aktion(() => Dienst.AntwortenAsync(Id, m.PersonId, antwort, e.Mitgebracht, e.Bemerkung)))
+        {
+            eingaben.Remove(m.PersonId);
+        }
+    }
+
+    private async Task EinladenAsync()
+    {
+        if (await Aktion(() => Dienst.EinladenAsync(Id, Guid.TryParse(einheit, out var e) ? e : Guid.Empty, text, frist)))
+        {
+            (einheit, text) = (string.Empty, string.Empty);
+        }
+    }
+}

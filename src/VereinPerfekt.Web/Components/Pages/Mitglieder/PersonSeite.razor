@@ -67,6 +67,7 @@ else
 
             <h2 id="kontakt">Kontakt</h2>
             <ul>
+                @if (akte.Anschrift is { } wohnt) { <li>@wohnt.Strasse, @wohnt.Postleitzahl @wohnt.Ort</li> }
                 @foreach (var kw in akte.Kontakte)
                 {
                     <li>@Anzeige.Text(kw.Art): @kw.Wert</li>
@@ -91,6 +92,10 @@ else
                     <BegruendeterButton Typ="submit" Freigabe="freigabe">Name speichern</BegruendeterButton>
                 </fieldset>
             </form>
+            @if (freigabe is { Erlaubt: true })
+            {
+                <Bestandspflege @key="PersonId" @ref="pflege" PersonId="PersonId" Aktion="AusfuehrenAsync" />
+            }
             @if (akte.Mitgliedschaften.Any(m => m.Bis is null))
             {
                 <form class="formular" @onsubmit="AustretenAsync" @onsubmit:preventDefault>
@@ -145,6 +150,7 @@ else
     private string? grund, austrittGrund, fehler, meldung;
     private Erfassungsart art = Erfassungsart.AenderungAbDatum;
     private NaechsteSchritte? schritte;
+    private Bestandspflege? pflege;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -183,8 +189,13 @@ else
         try
         {
             schritte = await aktion();
+            StateHasChanged();
             grund = austrittGrund = null;
             await LadenAsync();
+            if (pflege is not null)
+            {
+                await pflege.LadenAsync();
+            }
         }
         catch (FachlicherFehler f)
         {

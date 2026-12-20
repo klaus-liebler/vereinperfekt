@@ -165,7 +165,7 @@ public static class Vereinswoche
             foreach (var v in await l.LesenAsync(db => db.Q<Veranstaltung>().Where(v => v.Name == "Sonnenwendlauf" || v.Name == "Frühjahrscup E-Jugend").ToListAsync()))
             {
                 var lauf = v.Name == "Sonnenwendlauf";
-                await d.AendernAsync(v.Id, new(v.EinheitId, lauf ? v.Name : "Sommercup E-Jugend", v.Ort, lauf ? new(2027, 6, 19) : new(2027, 7, 3), v.Beginn));
+                await d.AendernAsync(v.Id, new(v.EinheitId, lauf ? v.Name : "Sommercup E-Jugend", v.Ort, lauf ? new(2027, 6, 19) : new(2027, 7, 3), v.Beginn, v.Barrierefreiheit));
             }
         }));
     }

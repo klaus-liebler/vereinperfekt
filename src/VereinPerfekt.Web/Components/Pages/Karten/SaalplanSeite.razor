@@ -16,7 +16,7 @@
     <p>@a.Plaetze.Count Plätze@(a.Plaetze.Count(p => p.Art == Platzart.Rollstuhl) is > 0 and var r ? $", davon {r} für Rollstühle" : "")</p>
     @if (a.Plaetze.Count > 0)
     {
-        <p>Plätze antippen, dann unten ändern oder entfernen. <label class="haken-zeile"><input type="checkbox" @bind="reihenweise" /> ganze Reihen auswählen</label></p>
+        <p>Plätze antippen, dann unten ändern oder entfernen. <label class="auswahl"><input type="checkbox" @bind="reihenweise" /> ganze Reihen auswählen</label></p>
         <div class="rollbar" tabindex="0" role="region" aria-label="Saalplan, seitlich verschiebbar"><Platzwahl Plan="a" Gewaehlt="gewaehlt" Umschalten="Umschalten" /></div>
         @if (gewaehlt.Count > 0)
         {

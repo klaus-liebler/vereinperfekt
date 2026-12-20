@@ -51,7 +51,9 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var v = await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
         var l = new Lauf { VeranstaltungId = v.Id };
         Uebernehmen(l, e, v);
-        l.AngelegtVon(db.NeuerVorgang("Lauf angelegt", ausfuehrung, zeit));
+        var vorgang = db.NeuerVorgang("Lauf angelegt", ausfuehrung, zeit);
+        VeranstaltungsDienst.BarrierefreiheitSetzen(v, e.Barrierefreiheit ?? v.Barrierefreiheit, vorgang);
+        l.AngelegtVon(vorgang);
         db.Add(l);
         await db.SaveChangesAsync(abbruch);
         return (l.Id, NaechsteSchritte.Mit($"„{l.Bezeichnung}“ ist angelegt. Jetzt kommen die Wettbewerbe.", new Folgeschritt("Wettbewerbe eintragen", $"/veranstaltungen/laeufe/{l.Id}", true)));
@@ -68,7 +70,9 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
 
         var offen = l.MeldungAb is not null;
         Uebernehmen(l, e, v);
-        l.GeaendertVon(db.NeuerVorgang("Lauf geändert", ausfuehrung, zeit));
+        var vorgang = db.NeuerVorgang("Lauf geändert", ausfuehrung, zeit);
+        VeranstaltungsDienst.BarrierefreiheitSetzen(v, e.Barrierefreiheit, vorgang);
+        l.GeaendertVon(vorgang);
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(laufId);
         return Schritte(laufId, l.MeldungAb is { } ab && !offen ? $"Die Anmeldung ist offen{(ab > zeit.GetUtcNow() ? $" ab {Vereinszeit.Lokal(ab):dd.MM.yyyy HH:mm} Uhr" : "")}." : "Gespeichert.");
@@ -107,8 +111,8 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             throw new FachlicherFehler("TAKT", $"Der Takt liegt zwischen {Liveregeln.TaktMindestens} und {Liveregeln.TaktHoechstens} Sekunden.");
         }
 
-        (l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, l.Barrierefreiheit, l.LiveTaktSekunden) =
-            (VersammlungsDienst.Kurz(e.Bezeichnung, "Bitte einen Namen angeben, z. B. „Volkslauf“"), e.MeldungAb, e.Meldeschluss, e.Text.Trim(), Hinweis(e.Barrierefreiheit), e.LiveTaktSekunden);
+        (l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, l.LiveTaktSekunden) =
+            (VersammlungsDienst.Kurz(e.Bezeichnung, "Bitte einen Namen angeben, z. B. „Volkslauf“"), e.MeldungAb, e.Meldeschluss, e.Text.Trim(), e.LiveTaktSekunden);
     }
 
     private static string? Hinweis(string? text) => VersammlungsDienst.Leer(text) is not { } t ? null
@@ -225,7 +229,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
                 g.Key, Angemeldet = g.Count(s => !s.Warteliste), Warteliste = g.Count(s => s.Warteliste), OhneNummer = g.Count(s => !s.Warteliste && s.Startnummer == null),
                 Ergebnisse = g.Count(s => db.Q<Laufergebnis>().Any(e => e.LaufstartId == s.Id)),
             }).ToDictionaryAsync(g => g.Key, abbruch);
-        return new(l.Id, v.Id, v.Name, v.Datum, v.Ort, new(l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, l.Barrierefreiheit, l.LiveTaktSekunden), LiveVerteiler.Code(l.Id),
+        return new(l.Id, v.Id, v.Name, v.Datum, v.Ort, new(l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, v.Barrierefreiheit, l.LiveTaktSekunden), LiveVerteiler.Code(l.Id),
             wettbewerbe.Select(w =>
             {
                 var z = zahlen.GetValueOrDefault(w.Id);

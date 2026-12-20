@@ -7,6 +7,7 @@
 @inject HeuteDienst Dienst
 @inject AuswaertsDienst Auswaerts
 @inject AnwesenheitDienst Anwesenheit
+@inject VereinPerfekt.Application.Veranstaltungen.EinladungsDienst Einladungen
 
 <PageTitle>Heute – VereinPerfekt</PageTitle>
 
@@ -155,7 +156,8 @@ else if (ansicht is { } a)
 
         try
         {
-            schritte = termin.Schluessel is { } s ? await Anwesenheit.AntwortenAsync(s, person, antwort, null) : await Auswaerts.AntwortenAsync(termin.Id, person, antwort, null);
+            schritte = termin.Schluessel is { } s ? await Anwesenheit.AntwortenAsync(s, person, antwort, null)
+                : termin.Art == Terminart.Veranstaltung ? await Einladungen.AntwortenAsync(termin.Id, person, antwort) : await Auswaerts.AntwortenAsync(termin.Id, person, antwort, null);
         }
         catch (FachlicherFehler f)
         {

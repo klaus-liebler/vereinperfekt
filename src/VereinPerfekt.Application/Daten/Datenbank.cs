@@ -196,7 +196,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Forderung>().ToTable(t => t.HasCheckConstraint("Forderung_Zahler",
             "(\"ZahlerPersonId\" IS NULL) <> (\"BestellungId\" IS NULL) AND (\"BestellungId\" IS NULL OR \"BeitragslaufId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsposition>().ToTable(t => t.HasCheckConstraint("Forderungsposition_Wofuer",
-            "num_nonnulls(\"PersonId\", \"LaufstartId\", \"KarteId\") = 1 AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL)"));
+            "num_nonnulls(\"PersonId\", \"LaufstartId\", \"KarteId\") = 1 AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
@@ -277,7 +277,11 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Sperrzeit>().ToTable(t => t.HasCheckConstraint("Sperrzeit_Bezug",
             "(\"EinheitId\" IS NULL) <> (\"RaumId\" IS NULL) AND \"Von\" <= \"Bis\""));
         builder.Entity<Domain.Termine.Rueckmeldung>().ToTable(t => t.HasCheckConstraint("Rueckmeldung_Bezug",
-            "(\"AuswaertsteilnahmeId\" IS NULL) <> (\"GruppenterminId\" IS NULL)"));
+            """
+            num_nonnulls("AuswaertsteilnahmeId", "GruppenterminId", "VeranstaltungId") = 1
+            AND ("Mitgebracht" = 0 OR ("VeranstaltungId" IS NOT NULL AND "Antwort" = 'Zusage' AND "Mitgebracht" BETWEEN 1 AND 5))
+            """));
+        builder.Entity<Domain.Veranstaltungen.Veranstaltungseinladung>().HasIndex(e => new { e.VeranstaltungId, e.EinheitId }).IsUnique();
         builder.Entity<Domain.Termine.Gast>().ToTable(t => t.HasCheckConstraint("Gast_Herkunft",
             "(\"MitgliedsantragId\" IS NULL) <> (\"Name\" IS NULL) AND (\"MitgliedsantragId\" IS NULL OR \"Telefon\" IS NULL)"));
         builder.Entity<Domain.Termine.Anwesenheit>().ToTable(t => t.HasCheckConstraint("Anwesenheit_Minuten",

@@ -67,7 +67,9 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var k = new Kartenverkauf { VeranstaltungId = v.Id };
         await UebernehmenAsync(k, e, v, abbruch);
         k.VerkaufAb = null;   // erst Preise, dann öffnen
-        k.AngelegtVon(db.NeuerVorgang("Kartenverkauf angelegt", ausfuehrung, zeit));
+        var vorgang = db.NeuerVorgang("Kartenverkauf angelegt", ausfuehrung, zeit);
+        VeranstaltungsDienst.BarrierefreiheitSetzen(v, e.Barrierefreiheit ?? v.Barrierefreiheit, vorgang);
+        k.AngelegtVon(vorgang);
         db.Add(k);
         await db.SaveChangesAsync(abbruch);
         return (k.Id, NaechsteSchritte.Mit($"„{k.Bezeichnung}“ ist angelegt. Jetzt kommen die Preise.", new Folgeschritt("Preise eintragen", Pfad(k.Id), true)));
@@ -99,6 +101,7 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             (await db.Q<Kartenpreis>().Where(p => p.KartenverkaufId == id && p.PlatzgruppeId != null && p.BeendetDurchId == null).ToListAsync(abbruch)).ForEach(p => p.BeendetVon(vorgang));
         }
 
+        VeranstaltungsDienst.BarrierefreiheitSetzen(v, e.Barrierefreiheit, vorgang);
         k.GeaendertVon(vorgang);
         await db.SaveChangesAsync(abbruch);
         if (k.VerkaufAb is not null)
@@ -145,7 +148,7 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 
         (k.Bezeichnung, k.Beginn, k.Einlass, k.SaalplanId, k.Kontingent) = (VersammlungsDienst.Kurz(e.Bezeichnung, "Bitte einen Namen angeben, z. B. „Frühjahrskonzert“"), e.Beginn, e.Einlass, e.SaalplanId, e.Kontingent);
         (k.VerkaufAb, k.VerkaufBis, k.Reservierung, k.AbholungMinuten) = (e.VerkaufAb, e.VerkaufBis, e.Reservierung, e.AbholungMinuten);
-        (k.BuchungskategorieId, k.BarkasseId, k.Text, k.Barrierefreiheit) = (e.KategorieId, e.BarkasseId, Hinweis(e.Text), Hinweis(e.Barrierefreiheit));
+        (k.BuchungskategorieId, k.BarkasseId, k.Text) = (e.KategorieId, e.BarkasseId, Hinweis(e.Text));
     }
 
     private static string? Hinweis(string? text) => VersammlungsDienst.Leer(text) is not { } t ? null
@@ -231,7 +234,7 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     {
         var (k, v) = await ZumLeitenAsync(id, abbruch);
         var plan = k.SaalplanId is { } p ? await SaalplanDienst.LadenAsync(db, p, abbruch) : null;
-        var angaben = new Verkaufsangaben(k.Bezeichnung, k.Beginn, k.Einlass, k.SaalplanId, k.Kontingent, k.VerkaufAb, k.VerkaufBis, k.Reservierung, k.AbholungMinuten, k.BuchungskategorieId, k.BarkasseId, k.Text, k.Barrierefreiheit);
+        var angaben = new Verkaufsangaben(k.Bezeichnung, k.Beginn, k.Einlass, k.SaalplanId, k.Kontingent, k.VerkaufAb, k.VerkaufBis, k.Reservierung, k.AbholungMinuten, k.BuchungskategorieId, k.BarkasseId, k.Text, v.Barrierefreiheit);
         return new(id, v.Id, v.Name, v.Datum, v.Ort, angaben, plan?.Name, plan?.Gruppen ?? [], (await Kartenbestand.PreiseAsync(db, id, abbruch)).Select(x => new Kartenpreisangabe(x.PlatzgruppeId, x.Art, x.Name, x.BetragCent)).ToList(),
             LiveVerteiler.Code(id), await StandAsync(db, k, abbruch), await db.Q<Zugangslink>().AnyAsync(z => z.KartenverkaufId == id && z.BeendetDurchId == null, abbruch));
     }

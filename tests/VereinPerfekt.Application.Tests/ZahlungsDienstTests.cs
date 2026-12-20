@@ -97,6 +97,20 @@ public class ZahlungsDienstTests(Testdatenbank t)
         (await Aktuell(jonas)).Stand.ShouldBe(Forderungsstand.Bezahlt);
         var rUte = await Aktuell(ute);
         (rUte.Stand, rUte.Hindernis).ShouldBe((Forderungsstand.Zurueckgegeben, "Lastschrift mit diesem Mandat wurde zurückgegeben"));
+
+        // Freundlich erinnern, mit den Kosten der Bank als eigener Forderung, die nie vom zurückgegebenen Konto geholt wird
+        (await GrundcodeAsync(() => vorstand.ErinnernAsync(rUte.Id, new(2027, 8, 24), 0, A))).ShouldBe("NICHT_KASSENWART");
+        (await GrundcodeAsync(() => kasse.ErinnernAsync(rUte.Id, new(2027, 8, 12), 0, A))).ShouldBe("FRIST_UNGUELTIG");
+        (await GrundcodeAsync(() => kasse.ErinnernAsync(rUte.Id, new(2027, 8, 24), 2001, A))).ShouldBe("KOSTEN_UNGUELTIG");
+        (await GrundcodeAsync(() => kasse.ErinnernAsync(rJonas.Id, new(2027, 8, 24), 0, A))).ShouldBe("NICHTS_ZU_ERINNERN");
+        db.ChangeTracker.Clear();
+        await kasse.ErinnernAsync(rUte.Id, new(2027, 8, 24), 350, A);
+        (await GrundcodeAsync(() => kasse.ErinnernAsync(rUte.Id, new(2027, 8, 24), 0, A))).ShouldBe("FRIST_LAEUFT");
+        ((await Aktuell(ute)).Erinnerungen, (await Aktuell(ute)).ErinnertBis).ShouldBe((1, new DateOnly(2027, 8, 24)));
+        var kosten = (await kasse.ForderungenAsync(false, A)).Single(f => f.ZahlerPersonId == ute && f.Faellig == new DateOnly(2027, 8, 24));
+        (kosten.OffenCent, kosten.Hindernis).ShouldBe((350L, "Lastschrift mit diesem Mandat wurde zurückgegeben"));
+        (await db.Q<Postausgangseintrag>().SingleAsync(p => p.EmpfaengerPersonId == ute && p.Betreff.EndsWith("Zahlungserinnerung"), A)).Text
+            .ShouldSatisfyAllConditions(m => m.ShouldContain("72,00 €"), m => m.ShouldContain("3,50 €"), m => m.ShouldContain("vertraulich"));
         await kasse.ZahlungEintragenAsync(rUte.Id, Zahlungsart.Ueberweisung, 5000, new(2027, 8, 9), null, A);
         (await GrundcodeAsync(() => kasse.ZahlungEintragenAsync(rUte.Id, Zahlungsart.Bar, 2201, new(2027, 8, 9), null, A))).ShouldBe("BETRAG_UNGUELTIG");
         var vereinskasse = await db.Q<Barkasse>().Where(k => k.Name == "Vereinskasse").Select(k => k.Id).SingleAsync(A);

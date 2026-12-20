@@ -77,7 +77,7 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var ids = wettbewerbe.Select(w => w.Id).ToList();
         var preise = (await db.Q<Startpreis>().AsNoTracking().Where(p => ids.Contains(p.LaufwettbewerbId) && p.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(p => p.LaufwettbewerbId);
         var belegt = await Startplaetze.BelegtAsync(db, id, abbruch);
-        return new(id, l.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Datum, v.Ort, l.Text, l.Barrierefreiheit, l.Meldeschluss, Offen(l, v), await FristAsync(abbruch),
+        return new(id, l.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Datum, v.Ort, l.Text, v.Barrierefreiheit, l.Meldeschluss, Offen(l, v), await FristAsync(abbruch),
             wettbewerbe.Select(w => new Wettbewerbsinfo(w.Id, new(w.Name, w.Beginn, w.Hoechstzahl, w.NummerVon, w.NummerBis, w.JahrgangAb, w.JahrgangBis, w.Zeitwertung, w.RanglisteOeffentlich, w.Strecke,
                 LaufDienst.Preise(preise[w.Id])), w.Hoechstzahl is { } h ? Math.Max(0, h - belegt.GetValueOrDefault(w.Id)) : null)).ToList());
     }
@@ -275,7 +275,7 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var geld = await Startplaetze.StaendeAsync(db, ids, abbruch);
         var freigaben = await Startplaetze.NamensfreigabenAsync(db, db.Q<Laufstart>().Where(s => s.BestellungId == meldung.Id), abbruch);
         var ergebnisse = await LaufergebnisDienst.GeltendeAsync(db, ids, abbruch);
-        return new(l.Id, l.Bezeichnung, v.Datum, v.Ort, l.Text, l.Barrierefreiheit, AbmeldenDarf(v), starts.Select(x =>
+        return new(l.Id, l.Bezeichnung, v.Datum, v.Ort, l.Text, v.Barrierefreiheit, AbmeldenDarf(v), starts.Select(x =>
         {
             var s = x.Start;
             var haupt = s.BegleiteterStartId is { } b ? starts.Find(y => y.Start.Id == b)?.Start : s;

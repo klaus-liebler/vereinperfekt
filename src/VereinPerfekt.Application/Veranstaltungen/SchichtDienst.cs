@@ -381,7 +381,8 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         db.Q<Schichtzusage>().Where(z => schichten.Contains(z.SchichtId) && z.BeendetDurchId == null).Select(z => z.PersonId).Distinct().ToListAsync(abbruch);
 
     /// <summary>Mail und Mitteilung an die Personen; für Minderjährige an die Zustellberechtigten.</summary>
-    private static async Task<int> BenachrichtigenAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, Guid veranstaltung, string betreff, string text, CancellationToken abbruch)
+    internal static async Task<int> BenachrichtigenAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, Guid veranstaltung, string betreff, string text, CancellationToken abbruch,
+        string anlass = "Schicht")
     {
         if (personen.Count == 0)
         {
@@ -389,10 +390,10 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         var an = (await Versammlungsrechte.EmpfaengerAsync(db, personen.Select(p => new Teilnahmeberechtigt(p, "ohne Stimme")).ToList(), heute, abbruch)).Select(e => e.Person).Distinct().ToList();
-        var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, betreff, "Einzelheiten stehen in VereinPerfekt.", Link(veranstaltung), "Schicht", abbruch)).ToHashSet();
+        var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, betreff, "Einzelheiten stehen in VereinPerfekt.", anlass == "Schicht" ? Link(veranstaltung) : $"veranstaltungen/{veranstaltung}", anlass, abbruch)).ToHashSet();
         foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
         {
-            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"Guten Tag,\n\n{text}", "Schicht");
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"Guten Tag,\n\n{text}", anlass);
             erreicht.Add(person);
         }
 
@@ -406,16 +407,7 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     }
 
     /// <summary>Die veranstaltende Einheit und alles darunter, ohne Gremien.</summary>
-    private async Task<IReadOnlyList<Einheitsangaben>> AnfragbarAsync(Veranstaltung v, CancellationToken abbruch)
-    {
-        var alle = await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().ToListAsync(abbruch);
-        var unter = new HashSet<Guid> { v.EinheitId };
-        while (alle.Where(e => e.UebergeordneteEinheitId is { } o && unter.Contains(o)).Select(e => e.EinheitId).Any(unter.Add))
-        {
-        }
-
-        return alle.Where(e => unter.Contains(e.EinheitId) && e.Art != Einheitsart.Gremium).OrderBy(e => e.EinheitId != v.EinheitId).ThenBy(e => e.Name, StringComparer.CurrentCulture).ToList();
-    }
+    private Task<IReadOnlyList<Einheitsangaben>> AnfragbarAsync(Veranstaltung v, CancellationToken abbruch) => EinladungsDienst.EinheitenUnterAsync(db, Heute, v.EinheitId, abbruch);
 
     private async Task<List<Helfernachweis>> NachweiseAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
         await db.Q<Helfernachweis>().AsNoTracking().Where(n => personen.Contains(n.PersonId)).ToListAsync(abbruch);

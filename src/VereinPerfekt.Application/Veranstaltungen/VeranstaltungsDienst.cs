@@ -20,7 +20,7 @@ using VereinPerfekt.Domain.Versammlungen;
 
 namespace VereinPerfekt.Application.Veranstaltungen;
 
-public sealed record Veranstaltungsentwurf(Guid EinheitId, string Name, string Ort, DateOnly Datum, TimeOnly? Beginn);
+public sealed record Veranstaltungsentwurf(Guid EinheitId, string Name, string Ort, DateOnly Datum, TimeOnly? Beginn, string? Barrierefreiheit = null);
 
 public sealed record Programmentwurf(Programmart Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort);
 
@@ -111,7 +111,7 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var leitung = await db.Q<Veranstaltungsleitung>().Where(l => l.VeranstaltungId == id && l.BeendetDurchId == null).Select(l => l.PersonId).ToListAsync(abbruch);
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, leitung, abbruch);
         var offen = leiten.Erlaubt && v.Beendet ? Freigabe.Nein("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : leiten;
-        return new(id, einheit, new(v.EinheitId, v.Name, v.Ort, v.Datum, v.Beginn), v.Beendet, offen, offen.Erlaubt ? await AendernDarfAsync(v, abbruch) : offen, offen.Erlaubt ? await AbsagenDarfAsync(v, abbruch) : offen,
+        return new(id, einheit, new(v.EinheitId, v.Name, v.Ort, v.Datum, v.Beginn, v.Barrierefreiheit), v.Beendet, offen, offen.Erlaubt ? await AendernDarfAsync(v, abbruch) : offen, offen.Erlaubt ? await AbsagenDarfAsync(v, abbruch) : offen,
             await ProgrammAsync(v, abbruch), leitung.Select(p => new Personenwahl(p, namen.GetValueOrDefault(p, "?"))).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList(),
             offen.Erlaubt ? await WaehlbareAsync(v, abbruch) : []);
     }
@@ -166,7 +166,9 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         await AnlegenSicherstellenAsync(e.EinheitId, abbruch);
         Pruefen(e);
         var v = new Veranstaltung { EinheitId = e.EinheitId, Name = e.Name.Trim(), Ort = e.Ort.Trim(), Datum = e.Datum, Beginn = e.Beginn };
-        v.AngelegtVon(db.NeuerVorgang("Veranstaltung angelegt", ausfuehrung, zeit));
+        var vorgang = db.NeuerVorgang("Veranstaltung angelegt", ausfuehrung, zeit);
+        v.AngelegtVon(vorgang);
+        BarrierefreiheitSetzen(v, e.Barrierefreiheit, vorgang);
         db.Add(v);
         await db.SaveChangesAsync(abbruch);
         return (v.Id, Schritte(v.Id, $"„{v.Name}“ ist angelegt.", "Programm und Checkliste füllen"));
@@ -189,6 +191,7 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var verlegt = v.Datum != e.Datum;
         (v.Name, v.Ort, v.Datum, v.Beginn) = (e.Name.Trim(), e.Ort.Trim(), e.Datum, e.Beginn);
         var vorgang = db.NeuerVorgang("Veranstaltung geändert", ausfuehrung, zeit);
+        BarrierefreiheitSetzen(v, e.Barrierefreiheit, vorgang);
         v.GeaendertVon(vorgang);
         var helfer = verlegt ? await SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, v, $"Verlegt: {v.Name}",
             $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt, Ihre Schicht wandert mit. Wenn Sie da nicht können, tragen Sie sich bitte aus.", abbruch) : 0;
@@ -315,6 +318,22 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         }
 
         (p.Art, p.Titel, p.Beginn, p.Ende, p.Ort) = (e.Art, VersammlungsDienst.Kurz(e.Titel, "Bitte sagen, was stattfindet"), e.Beginn, e.Ende, VersammlungsDienst.Leer(e.Ort));
+    }
+
+    /// <summary>Auch Lauf und Kartenverkauf zeigen und ändern diese Angabe.</summary>
+    internal static void BarrierefreiheitSetzen(Veranstaltung v, string? text, Vorgang vorgang)
+    {
+        text = VersammlungsDienst.Leer(text);
+        if (text?.Length > 400)
+        {
+            throw new FachlicherFehler("ZU_LANG", "Hinweise dürfen höchstens 400 Zeichen haben.");
+        }
+
+        if (text != v.Barrierefreiheit)
+        {
+            v.Barrierefreiheit = text;
+            v.GeaendertVon(vorgang);
+        }
     }
 
     internal void Pruefen(Veranstaltungsentwurf e)

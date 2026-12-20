@@ -24,7 +24,7 @@ public sealed record Personenakte(
     IReadOnlyList<AkteMitgliedschaft> Mitgliedschaften,
     IReadOnlyList<AkteFunktion> Funktionen,
     IReadOnlyList<AkteBeziehung> Familie,
-    IReadOnlyList<Historienzeile> Historie);
+    IReadOnlyList<Historienzeile> Historie, Kern.Postanschrift? Anschrift = null);
 
 public sealed record AkteMitgliedschaft(Guid EinheitId, string Einheit, Einheitsart Art, Mitgliedsstatus Status, DateOnly Von, DateOnly? Bis);
 

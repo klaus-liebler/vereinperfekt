@@ -22,6 +22,9 @@ public class Veranstaltung : BeendbarerArbeitsdatensatz
 
     public string Ort { get; set; } = string.Empty;
 
+    /// <summary>Wege, Parken, Toiletten, Höranlage, Ruheraum, Ansprechperson (Q-23); gilt für alle Programmpunkte.</summary>
+    public string? Barrierefreiheit { get; set; }
+
     public DateOnly Datum { get; set; }
 
     /// <summary>Beginn des Rahmens (Einlass, Treffen); Programmpunkte können später beginnen. Leer = noch offen.</summary>

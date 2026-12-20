@@ -10,7 +10,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | --- | --- | --- | --- | --- |
 | UC-301 | ⏳ Kassenwart startet Beitragslauf als Trockenlauf, prüft Abweichungen und gibt im Vier-Augen-Prinzip frei | Kassenwart | SEPA-Datei erzeugen und Vorabinformation versenden | 1 |
 | UC-302 | Kontoauszug (CAMT) einlesen; Zahlungen werden Forderungen vorgeschlagen, Mensch bestätigt | Kassenwart | Rücklastschriften bearbeiten | 1 |
-| UC-303 | Rücklastschrift: Gebühr belasten, Mitglied informieren, Mahnstufe | System | Zahlungserinnerung prüfen | 1 |
+| UC-303 | Rücklastschrift: Gebühr belasten, Mitglied informieren, Mahnstufe. Umgesetzt 20.12.2026: freundliche Erinnerung mit neuer Frist an Zahlende und Vertretungen (Stufe = Anzahl), Kosten der Bank auf Wunsch als eigene Forderung, höchstens der berechnete Betrag ⚑; sie werden nie vom zurückgegebenen Konto eingezogen | System | Zahlungserinnerung prüfen | 1 |
 | UC-304 | Beleg fotografieren (Handy) und Auslage einreichen, Abteilungsleitung gibt frei | Mitglied | Erstattung anweisen | 1 |
 | UC-305 | Spenden und Zuwendungsbestätigungen – ausgebaut in [Modul 21](21-spenden-zuwendungsbestaetigungen-und-dank.md) | Kassenwart | Dankesbrief | 1 |
 | UC-306 | Kassenprüfung des Geschäftsjahres – ausgebaut in [Modul 22](22-kassenpruefung.md) | Kassenprüfung | Prüfbericht für die Versammlung | 1 |

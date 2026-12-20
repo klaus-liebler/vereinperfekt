@@ -20,7 +20,7 @@
     {
         <details class="posten">
             <summary>@f.Zahler: @Geld.Text(f.OffenCent) <span class="status @(f.Stand is Forderungsstand.Bezahlt or Forderungsstand.ImEinzug ? "ok" : "offen")">@Anzeige.Text(f.Stand)</span></summary>
-            <p>Nr. @f.Nummer, fällig am @f.Faellig.ToString("dd.MM.yyyy"), gefordert @Geld.Text(f.BetragCent), gezahlt @Geld.Text(f.GezahltCent).
+            <p>Nr. @f.Nummer, fällig am @f.Faellig.ToString("dd.MM.yyyy"), gefordert @Geld.Text(f.BetragCent), gezahlt @Geld.Text(f.GezahltCent).@(f.Erinnerungen > 0 ? $" {(f.Erinnerungen == 1 ? "Einmal" : $"{f.Erinnerungen}-mal")} erinnert, Frist {f.ErinnertBis:dd.MM.yyyy}." : "")
                 @if (f.Stand is Forderungsstand.Offen or Forderungsstand.Zurueckgegeben)
                 {
                     <text>Einzug: @(f.Hindernis ?? "möglich").</text>
@@ -29,6 +29,17 @@
             @if (darfFuehren)
             {
                 @if (f.ZahlerPersonId is { } zahler) { <p><a href="finanzen/person/@zahler">Mandat und Beitrag</a></p> }
+                @if (f.ZahlerPersonId is not null && (f.Stand == Forderungsstand.Zurueckgegeben || (f.Stand == Forderungsstand.Offen && f.Faellig < Dienst.Heute)) && !(f.ErinnertBis >= Dienst.Heute))
+                {
+                    <form class="formular" @onsubmit="() => ErinnernAsync(f)" @onsubmit:preventDefault>
+                        <label>Neue Frist <input type="date" required min="@Dienst.Heute.AddDays(ZahlungsDienst.MindestfristTage).ToString("yyyy-MM-dd")" @bind="frist" /></label>
+                        @if (f.Stand == Forderungsstand.Zurueckgegeben)
+                        {
+                            <label>Kosten der Bank weitergeben, in Euro (leer = der Verein trägt sie) <input type="number" step="0.01" min="0" max="20" @bind="kosten" /></label>
+                        }
+                        <button type="submit" aria-label="@($"An Forderung {f.Nummer} erinnern")">Freundlich erinnern</button>
+                    </form>
+                }
                 @if (f.Stand != Forderungsstand.ImEinzug)
                 {
                     <form class="formular" @onsubmit="() => BuchenAsync(f)" @onsubmit:preventDefault>
@@ -69,12 +80,12 @@
     private Zahlungsart art = Zahlungsart.Ueberweisung;
     private IReadOnlyList<Kassenzeile> kassen = [];
     private Guid kasse;
-    private decimal? euro;
-    private DateOnly tag;
+    private decimal? euro, kosten;
+    private DateOnly tag, frist;
 
     protected override Task OnInitializedAsync()
     {
-        tag = Dienst.Heute;
+        (tag, frist) = (Dienst.Heute, Dienst.Heute.AddDays(14));
         return AusfuehrenAsync(null);
     }
 
@@ -84,11 +95,14 @@
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
         kassen = await Buchhaltung.KassenAsync();
         kasse = kassen.Any(k => k.Id == kasse) || kassen.Count == 0 ? kasse : kassen[0].Id;
-        euro = null;
+        (euro, kosten) = (null, null);
     }
 
     private Task BuchenAsync(OffeneForderung f) =>
         AusfuehrenAsync(() => Dienst.ZahlungEintragenAsync(f.Id, art, euro is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) : f.OffenCent, tag, art == Zahlungsart.Bar && kassen.Count > 0 ? kasse : null));
+
+    private Task ErinnernAsync(OffeneForderung f) =>
+        AusfuehrenAsync(() => Dienst.ErinnernAsync(f.Id, frist, f.Stand == Forderungsstand.Zurueckgegeben ? (long)Math.Round((kosten ?? 0) * 100, MidpointRounding.AwayFromZero) : 0));
 
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {

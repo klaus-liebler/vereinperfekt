@@ -10,7 +10,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | --- | --- | --- | --- | --- |
 | UC-201 | Interessent stellt Online-Mitgliedsantrag mit SEPA-Mandat (bei Minderjährigen mit Zustimmung der Erziehungsberechtigten) | Interessent | Antrag prüfen und aufnehmen | 0 |
 | UC-202 | Geschäftsführung nimmt Antrag an; Mitgliedsnummer, Beitragsgruppe, Abteilungen und Konto entstehen | Geschäftsführung | Begrüßungsmail mit Zugangslink senden | 0 |
-| UC-203 | Mitglied ändert Anschrift oder Bankverbindung selbst „ab Datum“ | Mitglied | Neues SEPA-Mandat bestätigen | 0 |
+| UC-203 | Mitglied ändert Anschrift oder Bankverbindung selbst „ab Datum“. Die Geschäftsführung ändert sie in der Akte (umgesetzt 20.12.2026: Umzug allein oder mit dem ganzen Haushalt, Mail und Telefon, Wechsel der Abteilung); durch das Mitglied selbst offen | Mitglied | Neues SEPA-Mandat bestätigen | 0 |
 | UC-204 | Austritt zum Satzungstermin (Kündigungsfrist aus Satzung) mit Bestätigung | Mitglied / Geschäftsführung | Inventar-Rückgabe und offene Arbeitsstunden prüfen | 0 |
 | UC-205 | Wechsel der Beitragsgruppe zum Stichtag (Kind → Jugend → Erwachsen, Familie, ermäßigt) | System | betroffene Mitglieder informieren | 1 |
 | UC-206 | Probetraining/Schnupperprobe für Nichtmitglieder mit Rückfrage nach X Terminen (umgesetzt am Termin, X = 3, siehe Regeln in [Modul 7](07-training-proben-raeume-und-plaetze.md)) | Übungsleitung | Mitgliedsantrag senden | 1 |

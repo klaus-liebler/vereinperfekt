@@ -86,6 +86,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1407 | Nach der Veranstaltung Nachbesprechung erfassen („Lessons learned“, zu wenige Helfer am Grill, Kuchen zu früh aus); Erkenntnisse fließen auf Wunsch in die Vorlage zurück | Veranstaltungsleitung | Vorlage aktualisieren | 2 |
 | UC-1408 | Vorstand plant die Jahreshauptversammlung mit Rahmenprogramm (Ehrungen, Imbiss, geselliger Teil): eine Veranstaltung mit den Programmpunkten Versammlung, Ehrungen und Geselliges; die Einladung enthält Tagesordnung und Programm, die Ladungsfrist prüft nur der Versammlungsteil | Vorstand | Einladung mit Frist laut Satzung versenden, Helfer für Imbiss anfragen | 2 |
 | UC-1409 | Veranstaltungsleitung arbeitet die Checkliste ab: Punkte je Ebene und Programmpunkt, aus einer Vorlage oder aus dem Vorjahr erzeugt, mit Frist und Zuständigkeit; offene und überfällige stehen oben | Veranstaltungsleitung, Zuständige | Überfällige Punkte neu zuweisen | 2 |
+| UC-1410 | Einladung zu Fest oder Feier (z. B. Weihnachtsfeier) an den Verein oder einzelne Gruppen; Mitglieder und Eltern für ihre Kinder sagen zu oder ab und nennen Begleitpersonen und Bedarf | Veranstaltungsleitung, Mitglied, Eltern | Helferschichten ausschreiben | 2 |
 
 ## Funktionale Anforderungen
 
@@ -103,4 +104,6 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1410 | Fristen zählen **relativ zum Veranstaltungstag** (14 Tage vorher, 2 Tage danach); gespeichert sind nur die Tage, das Datum wird gerechnet und wandert mit, wenn die Veranstaltung verlegt wird | Muss | 2 |
 | FA-1411 | **Checklisten-Vorlagen** je Veranstaltungsart oder Art des Programmpunkts („Pfingstturnier“, „Konzert“, „Jahreshauptversammlung“) mit Text, Ebene, relativer Frist und zuständiger Rolle, nie mit Personen. Es sind Kopiervorlagen: Erzeugte Punkte sind eigenständig und ändern sich mit der Vorlage nicht mit. Zweimal dieselbe Vorlage anwenden warnt vor Dubletten. Die Fassung der Vorlage steht an der Veranstaltung (FA-1406) | Muss | 2 |
 | FA-1412 | Beim Duplizieren (FA-1405) kommen alle Punkte mit, aber ohne Erledigt-Stand. Wer im Vorjahr zuständig war, erscheint nur als Vorschlag „wie im Vorjahr“ und wird erst mit Bestätigung der Veranstaltungsleitung zuständig | Muss | 2 |
+| FA-1413 | **Einladung mit Rückmeldung** (umgesetzt 20.12.2026): Text und Antwortfrist je eingeladener Einheit, Ort und Barrierefreiheit stehen in jeder Mail; für Minderjährige antworten die Eltern; bis zu 5 Menschen ohne eigene Einladung (Begleitperson, Partner); Hinweise liest nur die Leitung, die Gesamtzahl wird gerechnet. Wer über mehrere Gruppen eingeladen ist, bekommt eine Mail. Rückmeldungen werden nach der Frist für Anwesenheit gelöscht | Muss | 2 |
+| FA-1414 | Barrierefreiheit ist eine Angabe der Veranstaltung (des Orts) und gilt für alle Programmpunkte, auch Lauf und Kartenverkauf | Muss | 2 |
 

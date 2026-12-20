@@ -79,6 +79,10 @@ public enum Positionsart
     Startgeld,
     [Description("Eintritt")]
     Eintritt,
+
+    /// <summary>Was die Bank dem Verein für eine zurückgegebene Lastschrift berechnet (UC-303).</summary>
+    [Description("Kosten der Rücklastschrift")]
+    Ruecklastschrift,
 }
 
 /// <summary>
@@ -101,6 +105,9 @@ public class Forderungsposition
     /// <summary>Die Eintrittskarte, für die gezahlt wird; nur beim Eintritt.</summary>
     public Guid? KarteId { get; set; }
 
+    /// <summary>Die zurückgegebene Lastschrift, deren Kosten weitergegeben werden; nur bei <see cref="Positionsart.Ruecklastschrift"/>.</summary>
+    public Guid? LastschriftId { get; set; }
+
     /// <summary>Abteilung beim Abteilungsbeitrag, sonst leer.</summary>
     public Guid? EinheitId { get; set; }
 
@@ -116,4 +123,14 @@ public class Forderungsposition
 public class Forderungsstorno : Ereignissatz
 {
     public Guid ForderungId { get; set; }
+}
+
+/// <summary>Zahlungserinnerung zu einer offenen Forderung (UC-303); die Stufe ist ihre Anzahl.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Zahlungserinnerung : Ereignissatz
+{
+    public Guid ForderungId { get; set; }
+
+    /// <summary>Neue Frist; vorher gibt es keine weitere Erinnerung.</summary>
+    public DateOnly ZahlbarBis { get; set; }
 }

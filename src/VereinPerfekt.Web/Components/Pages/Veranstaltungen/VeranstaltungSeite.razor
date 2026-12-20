@@ -7,6 +7,7 @@
 @inject AufgabenDienst Aufgaben
 @inject SchichtDienst Schichten
 @inject DuplizierDienst Duplizierer
+@inject EinladungsDienst Einladungen
 @inject VereinPerfekt.Application.Laeufe.LaufDienst Laeufe
 @inject VereinPerfekt.Application.Karten.KartenDienst Karten
 @inject NavigationManager Navigation
@@ -20,6 +21,8 @@
 @if (a is not null && c is not null)
 {
     <p>@if (a.Abgesagt) { <strong class="status offen">Abgesagt. </strong> }@a.Angaben.Datum.ToString("dddd, d. MMMM yyyy", Kultur)@(a.Angaben.Beginn is { } b ? $", {b:HH:mm} Uhr" : "")<br />@a.Angaben.Ort · @a.Einheit</p>
+    @if (a.Angaben.Barrierefreiheit is { } wege) { <p class="umbruch"><strong>Barrierefreiheit:</strong> @wege</p> }
+    @if (gaeste is not null) { <Einladungsanzeige @key="Id" Id="Id" Tag="a.Angaben.Datum" Ansicht="gaeste" Aktion="AusfuehrenAsync" /> }
     @if (a.Aendern.Erlaubt)
     {
         <details><summary>Name, Tag oder Ort ändern</summary><Veranstaltungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" /></details>
@@ -65,7 +68,7 @@
         @if (c.Fortschritt.Count > 0)
         {
             <p>@c.Fortschritt.Sum(f => f.Erledigt) von @c.Fortschritt.Sum(f => f.Gesamt) erledigt@(c.Zeilen.Count(z => z.Ueberfaellig) is > 0 and var n ? $", {n} überfällig" : "").</p>
-            <label class="haken-zeile"><input type="checkbox" @bind="mitErledigten" /> Erledigte zeigen</label>
+            <label class="auswahl"><input type="checkbox" @bind="mitErledigten" /> Erledigte zeigen</label>
             @if (c.Zeilen.Where(z => z.Ueberfaellig).ToList() is { Count: > 0 } ueberfaellig)
             {
                 <h3>Überfällig</h3>
@@ -137,6 +140,7 @@
     private Veranstaltungsansicht? a;
     private Checkliste? c;
     private Schichtplan? plan;
+    private Einladungsansicht? gaeste;
     private Vorjahr? vorjahr;
     private string neuerName = string.Empty;
     private DateOnly neuerTag;
@@ -158,7 +162,7 @@
     {
         try
         {
-            (a, c, plan, vorjahr) = (await Dienst.AnsichtAsync(Id), await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id));
+            (a, c, plan, vorjahr, gaeste) = (await Dienst.AnsichtAsync(Id), await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id));
             (neuerName, neuerTag) = NaechstesMal(a.Angaben);
         }
         catch (FachlicherFehler f)

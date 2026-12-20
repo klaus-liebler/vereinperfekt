@@ -26,7 +26,7 @@ public enum Forderungsstand
 /// <summary>Forderung mit allem, was über ihre Bezahlung bekannt ist. <paramref name="Hindernis"/>: warum sie gerade nicht eingezogen werden kann.</summary>
 /// <param name="ZahlerPersonId">Leer, wenn ein Gast zahlt.</param>
 public sealed record OffeneForderung(Guid Id, int Nummer, Guid? ZahlerPersonId, string Zahler, DateOnly Faellig, long BetragCent, long GezahltCent, Forderungsstand Stand,
-    string? Hindernis)
+    string? Hindernis, int Erinnerungen = 0, DateOnly? ErinnertBis = null)
 {
     public long OffenCent => BetragCent - GezahltCent;
 }
@@ -54,6 +54,11 @@ public sealed record Mandatsentwurf(string Kontoinhaber, string Iban, string? Bi
 public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Postausgang postausgang)
 {
     internal const string Sperre = "Zahlungsverkehr";
+
+    /// <summary>So viel Zeit lässt eine Zahlungserinnerung mindestens.</summary>
+    public const int MindestfristTage = 7;
+
+    private const long HoechsteRueckgabekostenCent = 2000;
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -256,6 +261,13 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                              group e.Ausfuehrung by l.SepaMandatId into g
                              select new { g.Key, Zuletzt = g.Max() }).ToDictionaryAsync(g => g.Key, g => g.Zuletzt, abbruch);
         var namen = await Zahlerregel.NamenAsync(db, Heute, [.. personen, .. forderungen.Select(f => f.BestellungId).OfType<Guid>()], abbruch);
+        var erinnert = (await db.Q<Zahlungserinnerung>().Where(e => ids.Contains(e.ForderungId)).GroupBy(e => e.ForderungId)
+            .Select(g => new { g.Key, Zahl = g.Count(), Bis = g.Max(e => e.ZahlbarBis) }).ToListAsync(abbruch)).ToDictionary(e => e.Key);
+        // Kosten einer Rücklastschrift nicht wieder von dem Konto holen, das sie ausgelöst hat
+        var kostenMandat = await (from p in db.Q<Forderungsposition>()
+                                  join l in db.Q<Lastschrift>() on p.LastschriftId equals l.Id
+                                  where ids.Contains(p.ForderungId)
+                                  select new { p.ForderungId, l.SepaMandatId }).ToDictionaryAsync(p => p.ForderungId, p => p.SepaMandatId, abbruch);
         return forderungen.Select(f =>
         {
             var gezahlt = zahlungen[f.Id].Sum(z => z.BetragCent);
@@ -272,14 +284,15 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 _ when mandat is null => "kein Mandat",
                 _ when online.Contains(f.Id) => "Online-Zahlung begonnen",
                 // Nach einer Rückgabe nicht noch einmal vom selben Konto versuchen, das kostet wieder Gebühren.
-                _ when zurueck.Any(l => l.SepaMandatId == mandat.Id) => "Lastschrift mit diesem Mandat wurde zurückgegeben",
+                _ when zurueck.Any(l => l.SepaMandatId == mandat.Id) || kostenMandat.GetValueOrDefault(f.Id) == mandat.Id => "Lastschrift mit diesem Mandat wurde zurückgegeben",
                 _ when (genutzt.TryGetValue(mandat.Id, out var zuletzt) ? zuletzt : mandat.UnterschriebenAm).AddMonths(SepaMandat.VerfallMonate) < einzugAm =>
                     "Mandat verfallen (36 Monate nicht genutzt)",
                 _ when f.Faellig > einzugAm => $"erst am {f.Faellig:dd.MM.yyyy} fällig",
                 _ when !angekuendigt && einzugAm < Heute.AddDays(tage) => $"noch nicht angekündigt, Einzug frühestens am {Bankkalender.Ab(Heute.AddDays(tage)):dd.MM.yyyy}",
                 _ => null,
             };
-            return new Stand(new(f.Id, f.Nummer, f.ZahlerPersonId, namen[f.ZahlerPersonId ?? f.BestellungId!.Value], f.Faellig, f.Betrag, gezahlt, stand, hindernis), mandat, angekuendigt);
+            return new Stand(new(f.Id, f.Nummer, f.ZahlerPersonId, namen[f.ZahlerPersonId ?? f.BestellungId!.Value], f.Faellig, f.Betrag, gezahlt, stand, hindernis,
+                erinnert.GetValueOrDefault(f.Id)?.Zahl ?? 0, erinnert.GetValueOrDefault(f.Id)?.Bis), mandat, angekuendigt);
         }).ToList();
     }
 
@@ -601,6 +614,86 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit("Die Rücklastschrift ist gebucht, die Forderung ist wieder offen.", new Folgeschritt("Offene Forderungen", "/finanzen/offen", true));
+    }
+
+    /// <summary>
+    /// Freundliche Zahlungserinnerung mit neuer Frist (UC-303), nach einer Rücklastschrift auf Wunsch samt den Kosten der Bank als eigener Forderung.
+    /// ⚑ prüfen: weitergeben darf der Verein nur, was ihm die Bank tatsächlich berechnet hat.
+    /// </summary>
+    public async Task<NaechsteSchritte> ErinnernAsync(Guid forderungId, DateOnly zahlbarBis, long kostenCent = 0, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        if (zahlbarBis < Heute.AddDays(MindestfristTage) || zahlbarBis > Heute.AddDays(90))
+        {
+            throw new FachlicherFehler("FRIST_UNGUELTIG", $"Bitte mindestens {MindestfristTage} und höchstens 90 Tage Zeit geben.");
+        }
+
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Sperre, abbruch);
+        var f = (await StaendeAsync(forderungId, Heute, abbruch)).FirstOrDefault()?.Zeile ?? throw new FachlicherFehler("FORDERUNG_UNBEKANNT", "Diese Forderung gibt es nicht oder sie ist storniert.");
+        if (f.ZahlerPersonId is not { } zahler || f.Stand is Forderungsstand.Bezahlt or Forderungsstand.ImEinzug || (f.Stand == Forderungsstand.Offen && f.Faellig >= Heute))
+        {
+            throw new FachlicherFehler("NICHTS_ZU_ERINNERN", "Erinnern können Sie Mitglieder an fällige offene Forderungen, nicht während eines Einzugs.");
+        }
+
+        if (f.ErinnertBis >= Heute)
+        {
+            throw new FachlicherFehler("FRIST_LAEUFT", $"Die letzte Erinnerung gibt noch Zeit bis zum {f.ErinnertBis:dd.MM.yyyy}.");
+        }
+
+        var konto = await KontoAsync(db, Heute, abbruch) ?? throw new FachlicherFehler("KEIN_KONTO", "Für die Überweisung fehlt das Vereinskonto.", abhilfe: new("Vereinskonto eintragen", "finanzen/konto"));
+        var vorgang = db.NeuerVorgang("Zahlungserinnerung", ausfuehrung, zeit);
+        var kosten = kostenCent == 0 ? null : await KostenFordernAsync(f, kostenCent, zahlbarBis, vorgang, abbruch);
+        var e = new Zahlungserinnerung { ForderungId = forderungId, ZahlbarBis = zahlbarBis };
+        e.Durch(vorgang);
+        db.Add(e);
+
+        var verein = await Verein.VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
+        var betroffen = (await Personen.Familienrechte.ZustellberechtigteAsync(db, Heute, [zahler], abbruch))[zahler].Append(zahler).Distinct().ToList();
+        var mails = await postausgang.MailadressenAsync(betroffen, abbruch);
+        var anlass = f.Stand == Forderungsstand.Zurueckgegeben ? "die Bank hat unsere Lastschrift zurückgegeben" : $"für die Forderung vom {f.Faellig:dd.MM.yyyy} ist noch kein Geld angekommen";
+        var weitere = kosten is null ? "" : $"\n- {Geld.Text(kostenCent)} Kosten der Bank für die Rückgabe, Verwendungszweck: {Verwendungszweck(kosten.Nummer)}";
+        var text = $"Guten Tag,\n\n{anlass}. Das kann viele Gründe haben.\n\nBitte überweisen Sie bis zum {zahlbarBis:dd.MM.yyyy} an:\n{konto.Kontoinhaber}\nIBAN: {Iban.Lesbar(konto.Iban)}\n" +
+                   $"- {Geld.Text(f.OffenCent)}, Verwendungszweck: {Verwendungszweck(f.Nummer)}{weitere}\n\n" +
+                   "Einfacher geht es unter „Meine Beiträge“: Dort steht ein QR-Code für die Banking-App. Wenn der Betrag gerade nicht passt, melden Sie sich bitte bei der Kasse. " +
+                   $"Wir finden eine Lösung, und das bleibt vertraulich. Haben Sie schon gezahlt, ist alles gut.\n\nViele Grüße\n{verein}";
+        var betreff = $"{verein}: {(f.Erinnerungen == 0 ? "" : $"{f.Erinnerungen + 1}. ")}Zahlungserinnerung";
+        foreach (var (person, mail) in mails)
+        {
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, text, "Zahlungserinnerung");
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit(mails.Count > 0 ? $"Die Erinnerung geht per Mail an {f.Zahler}, Frist {zahlbarBis:dd.MM.yyyy}." : $"{f.Zahler} hat keine Mailadresse: Bitte anrufen oder schreiben. Frist {zahlbarBis:dd.MM.yyyy}.",
+            new Folgeschritt("Postausgang ansehen", "/postausgang", mails.Count > 0), new Folgeschritt("Offene Forderungen", "/finanzen/offen", mails.Count == 0));
+    }
+
+    private async Task<Forderung> KostenFordernAsync(OffeneForderung f, long cent, DateOnly faellig, Vorgang vorgang, CancellationToken abbruch)
+    {
+        var lastschrift = await (from z in db.Q<Zahlung>()
+                                 where z.ForderungId == f.Id && z.LastschriftId != null && z.BetragCent < 0
+                                 orderby z.Buchungstag descending, z.Id descending
+                                 select z.LastschriftId).FirstOrDefaultAsync(abbruch)
+                          ?? throw new FachlicherFehler("KEINE_RUECKGABE", "Kosten gibt es nur nach einer Rücklastschrift.");
+        if (cent is < 0 or > HoechsteRueckgabekostenCent)
+        {
+            throw new FachlicherFehler("KOSTEN_UNGUELTIG", $"Weitergeben können Sie nur, was die Bank berechnet hat, höchstens {Geld.Text(HoechsteRueckgabekostenCent)}.");
+        }
+
+        if (await db.Q<Forderungsposition>().AnyAsync(p => p.LastschriftId == lastschrift && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == p.ForderungId), abbruch))
+        {
+            throw new FachlicherFehler("SCHON_BERECHNET", "Die Kosten dieser Rücklastschrift sind schon gefordert.");
+        }
+
+        await db.SperrenAsync(BeitragsDienst.Sperre, abbruch);   // auch der Beitragslauf vergibt Nummern
+        var neu = new Forderung { Nummer = (await db.Q<Forderung>().MaxAsync(x => (int?)x.Nummer, abbruch) ?? 0) + 1, ZahlerPersonId = f.ZahlerPersonId, Faellig = faellig };
+        neu.Durch(vorgang);
+        db.AddRange(neu, new Forderungsposition
+        {
+            ForderungId = neu.Id, PersonId = f.ZahlerPersonId, LastschriftId = lastschrift, Art = Positionsart.Ruecklastschrift, BetragCent = cent, Text = $"Kosten der Bank für die Rücklastschrift zu RE{f.Nummer}",
+        });
+        return neu;
     }
 
     internal Guid Zahlung(Guid forderung, Zahlungsart art, long cent, DateOnly tag, Guid? lastschrift, Vorgang vorgang, Guid? barkasse = null)

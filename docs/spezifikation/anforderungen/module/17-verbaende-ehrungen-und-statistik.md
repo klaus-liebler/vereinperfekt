@@ -9,7 +9,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
 | UC-1701 | Jährliche Bestandsmeldung an Landessportbund/Fachverbände bzw. Musikverband nach Alter und Geschlecht | Geschäftsführung | Export hochladen | 2 |
-| UC-1702 | Ehrungen: Jubiläen (25/40/50 Jahre), Verbandsehrungen nach Ordnung, Vorschlagsliste vor der Versammlung | System | Urkunden erzeugen | 2 |
+| UC-1702 | Ehrungen: Jubiläen (25/40/50 Jahre), Verbandsehrungen nach Ordnung, Vorschlagsliste vor der Versammlung. Umgesetzt 20.12.2026: Liste der Vereinsjubiläen `/mitglieder/jubilaeen` (ununterbrochene Mitgliedschaft) | System | Urkunden erzeugen | 2 |
 | UC-1703 | Auswertungen: Mitgliederentwicklung, Ein-/Austritte, Altersstruktur, Anwesenheit, Arbeitsstunden | Vorstand | – | 2 |
 | UC-1704 | Geburtstagsliste für Übungsleitung (nur mit Einwilligung) | System | Gruß senden | 2 |
 

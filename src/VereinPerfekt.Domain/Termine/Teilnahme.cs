@@ -12,7 +12,7 @@ public enum Antwort
 }
 
 /// <summary>
-/// Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Training (Ereignis; die letzte gilt), genau eins von beiden. Eltern mit
+/// Zu- oder Absage einer Person zu einem Auswärtsturnier, einem Training oder einer Veranstaltung mit Einladung (Ereignis; die letzte gilt), genau eins davon. Eltern mit
 /// Befugnis „An- und Abmeldung“, Begleitpersonen, Volljährige selbst oder die Übungsleitung; wer, steht im Vorgang.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
@@ -22,10 +22,15 @@ public class Rueckmeldung : Ereignissatz
 
     public Guid? GruppenterminId { get; set; }
 
+    public Guid? VeranstaltungId { get; set; }
+
     /// <summary>Wer kommt oder nicht (Kind, Jugendliche, Erwachsene).</summary>
     public Guid PersonId { get; set; }
 
     public Antwort Antwort { get; set; }
+
+    /// <summary>Weitere Menschen ohne eigene Einladung, z. B. eine Begleitperson; nur bei der Zusage zu einer Veranstaltung.</summary>
+    public int Mitgebracht { get; set; }
 
     /// <summary>Hinweis für die Übungsleitung (z. B. „erst ab 11 Uhr“, Unterstützungsbedarf).</summary>
     public string? Bemerkung { get; set; }

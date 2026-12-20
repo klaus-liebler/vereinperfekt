@@ -1,0 +1,76 @@
+@using VereinPerfekt.Application.Kern
+@inject BestandspflegeDienst Dienst
+
+@* Umzug, Kontaktdaten und Abteilungswechsel in der Akte (UC-203). *@
+@if (a is not null)
+{
+    <details open="@Offen"><summary>Umzug</summary>
+        <form class="formular" @onsubmit="() => Aktion(() => Dienst.UmziehenAsync(PersonId, new(strasse, plz, ort), ab, ganzerHaushalt))" @onsubmit:preventDefault>
+            <label>Straße und Hausnummer <input required maxlength="200" @bind="strasse" /></label>
+            <label>Postleitzahl <input required maxlength="10" inputmode="numeric" @bind="plz" /></label>
+            <label>Ort <input required maxlength="100" @bind="ort" /></label>
+            <label>gilt ab <input type="date" required @bind="ab" /></label>
+            @if (a.Mitbewohnende.Count > 0)
+            {
+                <label class="auswahl"><input type="checkbox" @bind="ganzerHaushalt" /> Der ganze Haushalt zieht um: auch @string.Join(", ", a.Mitbewohnende)</label>
+            }
+            <button type="submit">Neue Anschrift speichern</button>
+        </form>
+    </details>
+    <details><summary>Mail und Telefon</summary>
+        <form class="formular" @onsubmit="() => Aktion(() => Dienst.KontaktAendernAsync(PersonId, mail, telefon))" @onsubmit:preventDefault>
+            <label>E-Mail <input type="email" maxlength="200" @bind="mail" /></label>
+            <label>Mobiltelefon <input type="tel" maxlength="50" @bind="telefon" /></label>
+            <button type="submit">Kontaktdaten speichern</button>
+        </form>
+    </details>
+    <details open="@Offen"><summary>Abteilungen wechseln</summary>
+        <form class="formular" @onsubmit="() => Aktion(() => Dienst.AbteilungenAendernAsync(PersonId, gewaehlt, abWechsel))" @onsubmit:preventDefault>
+            <fieldset><legend>Dabei in</legend>
+                @foreach (var e in einheiten)
+                {
+                    <label class="auswahl"><input type="checkbox" checked="@gewaehlt.Contains(e.EinheitId)" @onchange="x => Waehlen(e.EinheitId, x.Value is true)" /> @e.Name</label>
+                }
+            </fieldset>
+            <label>gilt ab <input type="date" required @bind="abWechsel" /></label>
+            <button type="submit">Abteilungen speichern</button>
+        </form>
+    </details>
+}
+
+@code {
+    private Pflegeangaben? a;
+    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private HashSet<Guid> gewaehlt = [];
+    private string strasse = "", plz = "", ort = "";
+    private string? mail, telefon;
+    private DateOnly ab, abWechsel;
+    private bool ganzerHaushalt = true;
+
+    [Parameter, EditorRequired] public Guid PersonId { get; set; }
+
+    /// <summary>Formulare gleich aufgeklappt zeigen.</summary>
+    [Parameter] public bool Offen { get; set; }
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task> Aktion { get; set; } = null!;
+
+    [Inject] private MitgliederDienst Mitglieder { get; set; } = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        (ab, abWechsel) = (Dienst.Heute, Dienst.Heute);
+        einheiten = (await Mitglieder.EinheitenAsync(Dienst.Heute)).Where(e => e.Art is Einheitsart.Abteilung or Einheitsart.Gruppe).ToList();
+        await LadenAsync();
+    }
+
+    /// <summary>Nach einer Änderung neu füllen.</summary>
+    public async Task LadenAsync()
+    {
+        a = await Dienst.AngabenAsync(PersonId);
+        (strasse, plz, ort) = (a.Anschrift?.Strasse ?? "", a.Anschrift?.Postleitzahl ?? "", a.Anschrift?.Ort ?? "");
+        (mail, telefon, gewaehlt) = (a.Mail, a.Telefon, a.Einheiten.ToHashSet());
+        StateHasChanged();
+    }
+
+    private void Waehlen(Guid einheit, bool dabei) => _ = dabei ? gewaehlt.Add(einheit) : gewaehlt.Remove(einheit);
+}

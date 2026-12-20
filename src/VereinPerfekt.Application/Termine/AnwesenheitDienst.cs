@@ -380,7 +380,9 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var grenze = Heute.AddDays(-frist);
         var termine = db.Q<Gruppentermin>().Where(g => (g.NeuesDatum ?? g.Datum) < grenze).Select(g => g.Id);
         var anwesenheit = await db.Q<Anwesenheit>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
-        var rueckmeldungen = await db.Q<Rueckmeldung>().Include(r => r.Vorgang).Where(r => r.GruppenterminId != null && termine.Contains(r.GruppenterminId.Value)).ToListAsync(abbruch);
+        var feste = db.Q<Domain.Veranstaltungen.Veranstaltung>().Where(v => v.Datum < grenze).Select(v => v.Id);
+        var rueckmeldungen = await db.Q<Rueckmeldung>().Include(r => r.Vorgang)
+            .Where(r => (r.GruppenterminId != null && termine.Contains(r.GruppenterminId.Value)) || (r.VeranstaltungId != null && feste.Contains(r.VeranstaltungId.Value))).ToListAsync(abbruch);
         var anfragen = await db.Q<Vertretungsanfrage>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
         if (anwesenheit.Count + rueckmeldungen.Count + anfragen.Count == 0)
         {
