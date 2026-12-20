@@ -27,10 +27,14 @@ public enum Zugangslinkart
 
     /// <summary>Gerät am Einlass (UC-1505): entwertet Karten einer Vorstellung, auch ohne Netz.</summary>
     Einlass,
+
+    /// <summary>Gerät am Mischpult der Halle (FA-2609): Musik, Jingles und Durchsagen eines Turniers.</summary>
+    [Description("Medienpult")]
+    Regie,
 }
 
 /// <summary>
-/// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Monitor-Kopplung, Einladung eines Gastvereins, Kalender-Abo, Bestellung eines Gastes, Einlass. Gespeichert
+/// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Monitor-Kopplung, Einladung eines Gastvereins, Kalender-Abo, Bestellung eines Gastes, Einlass, Medienpult. Gespeichert
 /// wird nur der SHA-256-Hash des Codes; der Code selbst wird einmal angezeigt. Ein Widerruf beendet den Link (<see cref="BeendbarerArbeitsdatensatz"/>).
 /// Turnier-Links nennen das Turnier, der Kalender-Link die Person, der Link eines Gastes die Bestellung, der Einlass-Link die Vorstellung, immer genau eines; Feldnummer nur beim Feld-Link, Organisation nur bei der
 /// Einladung eines Gastvereins, Bezeichnung nur beim Monitor (alles andere folgt aus Feld, Organisation bzw. Person; Prüfbedingungen).

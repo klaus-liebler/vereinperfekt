@@ -66,6 +66,9 @@ public class Turnier : Arbeitsdatensatz
     /// <summary>Ob Tabellen öffentlich zu sehen sind (FA-912); bei Kindern Vorgabe nein (<see cref="Liveregeln.RanglisteVorgabe"/>).</summary>
     public bool RanglisteOeffentlich { get; set; } = true;
 
+    /// <summary>Wie die Monitore ein Tor feiern (UC-2602).</summary>
+    public Toranimation Toranimation { get; set; }
+
     /// <summary>Live-Seite: höchstens alle so viele Sekunden ein neues Datenpaket (FA-908).</summary>
     public int LiveTaktSekunden { get; set; } = Liveregeln.TaktVorgabe;
 
@@ -95,6 +98,19 @@ public class Turnier : Arbeitsdatensatz
 
     /// <summary>Verlangt die Turnierordnung eine Pass- oder Lizenznummer? (Angabe; prüfen kann sie nur der Verband ⚑)</summary>
     public bool PassnummerPflicht { get; set; }
+}
+
+public enum Toranimation
+{
+    [Description("mit Bewegung")]
+    Bewegt,
+
+    /// <summary>Nur Text ohne Bewegung; gilt von selbst, wenn das Gerät reduzierte Bewegung verlangt.</summary>
+    [Description("ruhig, ohne Bewegung")]
+    Ruhig,
+
+    [Description("gar nicht")]
+    Aus,
 }
 
 /// <summary>Regeln der Live-Seite (FA-908, FA-912).</summary>

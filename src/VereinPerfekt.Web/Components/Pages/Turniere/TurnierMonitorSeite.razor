@@ -7,6 +7,8 @@
 @inherits TurnierAnsichtBasis
 @inject TimeProvider Zeit
 @inject MonitorDienst Monitore
+@inject VereinPerfekt.Application.Regie.RegieDienst Regie
+@inject IJSRuntime JS
 
 <PageTitle>Monitor – @(Ansicht?.Name ?? "Turnier")</PageTitle>
 
@@ -18,6 +20,13 @@
 else if (Ansicht is { } a && folien.Count > 0)
 {
     var f = folien[index % folien.Count];
+    @* Toranimation (FA-913): das Element spielt jedes Ereignis einmal; die Mannschaft steht im Text, Torschützen nennt sie nie. *@
+    <tor-animation ereignis="@einblendung?.Tor?.Ereignis.Id" mannschaft="@einblendung?.Tor?.Mannschaft" heim="@einblendung?.Tor?.Heim" gast="@einblendung?.Tor?.Gast"
+                   stand="@(einblendung?.Tor is { } tor ? $"{tor.Ereignis.ToreHeim}:{tor.Ereignis.ToreGast}" : null)" ruhig="@(einblendung?.Animation == Toranimation.Ruhig)"></tor-animation>
+    @if (einblendung is { Durchsage: { } durchsage } && Zeit.GetUtcNow() < einblendung.DurchsageBis)
+    {
+        <div class="monitor-durchsage" role="alert"><strong>Durchsage</strong><p>@durchsage</p></div>
+    }
     <div class="monitor-kopf">
         <span>@a.Name</span>
         <span>@Vereinszeit.Lokal(Zeit.GetUtcNow()).ToString("HH:mm")</span>
@@ -127,6 +136,7 @@ else if (Ansicht is { } a && folien.Count > 0)
     private IReadOnlyList<Folie> folien = [];
     private IReadOnlyList<HinweisAnsicht> hinweise = [];
     private FundFolie fundsachen = new([], 0, false);
+    private VereinPerfekt.Application.Regie.Monitoreinblendung? einblendung;
     private ITimer? takt;
     private int index, sekunden;
 
@@ -159,6 +169,7 @@ else if (Ansicht is { } a && folien.Count > 0)
             return;
         }
 
+        einblendung = await Regie.EinblendungAsync(Ansicht!, felder);
         (folien, hinweise, fundsachen) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
         if (!Ansicht.RanglisteOeffentlich)
         {
@@ -173,8 +184,29 @@ else if (Ansicht is { } a && folien.Count > 0)
         takt = Zeit.CreateTimer(_ => _ = InvokeAsync(Weiter), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("import", $"./monitor/tor.js?v={typeof(TurnierMonitorSeite).Assembly.ManifestModule.ModuleVersionId:N}");
+            }
+            catch (Exception f) when (f is JSException or JSDisconnectedException)
+            {
+                // ohne das Programm bleibt der Monitor, wie er ist
+            }
+        }
+    }
+
     private void Weiter()
     {
+        if (einblendung?.DurchsageBis is { } bis && bis <= Zeit.GetUtcNow())
+        {
+            einblendung = einblendung with { Durchsage = null, DurchsageBis = null };
+            StateHasChanged();
+        }
+
         if (folien.Count == 0)
         {
             return;

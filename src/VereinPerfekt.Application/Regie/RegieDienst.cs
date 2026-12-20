@@ -1,0 +1,339 @@
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Application.Versammlungen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Regie;
+using VereinPerfekt.Domain.Turniere;
+
+namespace VereinPerfekt.Application.Regie;
+
+public sealed record Regieeinstellung(int AbsenkungDb, int BlendeMillisekunden, int HoechstlautstaerkeProzent, Jingleausloesung Ausloesung, TimeOnly? RuheVon, TimeOnly? RuheBis, Toranimation Toranimation);
+
+public sealed record Klangzeile(Guid Id, string Bezeichnung, Klangart Art, string Urheber, Musikrecht Recht, string? Lizenz);
+
+public sealed record Klangangaben(string Bezeichnung, Klangart Art, string Urheber, Musikrecht Recht, string? Lizenz);
+
+public sealed record Jinglezeile(Spielereignisart Ereignis, Guid? MannschaftId, Guid? KlangId, Klangmuster? Muster);
+
+/// <param name="Einsaetze">Wie oft das Stück beim Turnier lief.</param>
+public sealed record Nutzungszeile(Klangzeile Klang, int Einsaetze, DateTimeOffset Zuletzt);
+
+public sealed record Regieansicht(string Name, Regieeinstellung Einstellung, IReadOnlyList<Klangzeile> Klaenge, IReadOnlyList<Jinglezeile> Jingles, IReadOnlyList<MannschaftAnsicht> Mannschaften,
+    IReadOnlyList<Nutzungszeile> Nutzung, IReadOnlyList<Zugangslink> Geraete);
+
+/// <summary>Ereignis mit den öffentlichen Namen (bei Einzelturnieren ohne Einwilligung nur die Startnummer).</summary>
+public sealed record Regieereignis(Spielereignis Ereignis, int Feld, string Heim, string Gast, Guid? MannschaftId)
+{
+    public string? Mannschaft => Ereignis.Heim switch { true => Heim, false => Gast, _ => null };
+}
+
+/// <summary>Was die Monitore gerade groß zeigen.</summary>
+public sealed record Monitoreinblendung(Regieereignis? Tor, string? Durchsage, DateTimeOffset? DurchsageBis, Toranimation Animation);
+
+/// <summary>Stand für das Pult.</summary>
+public sealed record Pultstand(string Name, DateTimeOffset Jetzt, Regieeinstellung Einstellung, DateTimeOffset? RuheVon, DateTimeOffset? RuheBis, IReadOnlyList<Klangzeile> Klaenge, IReadOnlyList<Jinglezeile> Jingles,
+    IReadOnlyList<Regieereignis> Ereignisse, IReadOnlyList<SpielAnsicht> Naechste, IReadOnlyList<HinweisAnsicht> Hinweise);
+
+/// <summary>
+/// Hallenregie (Modul 26): Klänge, Jingles und Durchsagen eines Turniers. Einrichten darf die Turnierleitung; das Pult arbeitet mit einem Link ohne
+/// Konto (FA-2609) und sieht nur, was öffentlich ist.
+/// </summary>
+public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, MonitorDienst monitore, Turnierereignisse ereignisse)
+{
+    public const int DurchsageHoechstens = 300;
+
+    // ---- Einrichten ----
+
+    public async Task<Regieansicht> AnsichtAsync(Guid turnierId, CancellationToken abbruch = default)
+    {
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var a = await turniere.EigeneAnsichtAsync(turnierId, abbruch);
+        var nutzung = await db.Q<Klangeinsatz>().Where(e => e.TurnierId == turnierId).GroupBy(e => e.KlangId)
+            .Select(g => new { g.Key, Zahl = g.Count(), Zuletzt = g.Max(e => e.Vorgang.Zeitpunkt) }).ToListAsync(abbruch);
+        var ids = nutzung.Select(n => n.Key).ToList();
+        var gespielt = (await Zeilen(db.Q<Klang>().Where(k => ids.Contains(k.Id))).ToListAsync(abbruch)).ToDictionary(k => k.Id);   // auch entfernte
+        return new(a.Name, await EinstellungAsync(turnierId, abbruch), await KlaengeAsync(abbruch), await JinglesAsync(turnierId, abbruch), a.Mannschaften,
+            nutzung.Select(n => new Nutzungszeile(gespielt[n.Key], n.Zahl, n.Zuletzt)).OrderBy(n => n.Klang.Recht).ThenBy(n => n.Klang.Bezeichnung, StringComparer.CurrentCulture).ToList(),
+            await db.Q<Zugangslink>().AsNoTracking().Include(z => z.AngelegtDurch).Where(z => z.TurnierId == turnierId && z.Art == Zugangslinkart.Regie && z.BeendetDurchId == null).ToListAsync(abbruch));
+    }
+
+    public async Task<NaechsteSchritte> EinstellenAsync(Guid turnierId, Regieeinstellung e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        if (e.AbsenkungDb is < 6 or > 60 || e.BlendeMillisekunden is < 50 or > 5000 || e.HoechstlautstaerkeProzent is < 10 or > 100)
+        {
+            throw new FachlicherFehler("EINSTELLUNG", "Absenkung 6 bis 60 dB, Blende 50 bis 5.000 Millisekunden, Höchstlautstärke 10 bis 100 Prozent.");
+        }
+
+        if (e.RuheVon is null != e.RuheBis is null || e.RuheVon >= e.RuheBis)
+        {
+            throw new FachlicherFehler("RUHEZEIT", "Bitte Beginn und Ende der ruhigen Zeit angeben, das Ende nach dem Beginn.");
+        }
+
+        var vorgang = db.NeuerVorgang("Hallenregie eingestellt", ausfuehrung, zeit);
+        var r = await db.Q<Hallenregie>().FirstOrDefaultAsync(x => x.TurnierId == turnierId, abbruch);
+        if (r is null)
+        {
+            r = new Hallenregie { TurnierId = turnierId };
+            r.AngelegtVon(vorgang);
+            db.Add(r);
+        }
+        else
+        {
+            r.GeaendertVon(vorgang);
+        }
+
+        (r.AbsenkungDb, r.BlendeMillisekunden, r.HoechstlautstaerkeProzent, r.Ausloesung, r.RuheVon, r.RuheBis) =
+            (e.AbsenkungDb, e.BlendeMillisekunden, e.HoechstlautstaerkeProzent, e.Ausloesung, e.RuheVon, e.RuheBis);
+        var t = await db.Q<Turnier>().SingleAsync(x => x.Id == turnierId, abbruch);
+        if (t.Toranimation != e.Toranimation)
+        {
+            t.Toranimation = e.Toranimation;
+            t.GeaendertVon(vorgang);
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return Schritte(turnierId, "Gespeichert. Pult und Monitore übernehmen es sofort.");
+    }
+
+    public async Task<NaechsteSchritte> HochladenAsync(Guid turnierId, Klangangaben e, byte[] inhalt, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        ArgumentNullException.ThrowIfNull(inhalt);
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        if (inhalt.Length > Klang.HoechstensBytes)
+        {
+            throw new FachlicherFehler("DATEI_ZU_GROSS", $"Eine Datei darf höchstens {Klang.HoechstensBytes / 1024 / 1024} MB groß sein.");
+        }
+
+        var format = Regieregeln.Format(inhalt) ?? throw new FachlicherFehler("FORMAT_UNBEKANNT", "Bitte eine Datei als MP3, OGG, WAV oder M4A wählen.");
+        var lizenz = VersammlungsDienst.Leer(e.Lizenz);
+        if (e.Recht != Musikrecht.EigeneAufnahme && lizenz is null)
+        {
+            throw new FachlicherFehler("LIZENZ_FEHLT", "Bitte Lizenz und Quelle angeben, z. B. „CC BY 4.0“ mit Adresse der Seite oder „CD, GEMA-pflichtig“.");
+        }
+
+        if (lizenz?.Length > 400)
+        {
+            throw new FachlicherFehler("ZU_LANG", "Lizenz und Quelle dürfen höchstens 400 Zeichen haben.");
+        }
+
+        var k = new Klang
+        {
+            Bezeichnung = VersammlungsDienst.Kurz(e.Bezeichnung, "Bitte einen Titel angeben."), Urheber = VersammlungsDienst.Kurz(e.Urheber, "Bitte angeben, von wem das Stück ist."),
+            Art = e.Art, Recht = e.Recht, Lizenz = lizenz, Format = format, Inhalt = inhalt,
+        };
+        k.AngelegtVon(db.NeuerVorgang("Klang hochgeladen", ausfuehrung, zeit));
+        db.Add(k);
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return Schritte(turnierId, $"„{k.Bezeichnung}“ ist da.");
+    }
+
+    /// <summary>Nimmt einen Klang aus dem Angebot; Zuordnungen fallen auf den eingebauten Klang zurück, die Nutzungsliste bleibt.</summary>
+    public async Task<NaechsteSchritte> EntfernenAsync(Guid turnierId, Guid klangId, CancellationToken abbruch = default)
+    {
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var k = await db.Q<Klang>().FirstOrDefaultAsync(x => x.Id == klangId && x.BeendetDurchId == null, abbruch) ?? throw Unbekannt();
+        db.RemoveRange(await db.Q<Jinglezuordnung>().Where(j => j.KlangId == klangId).ToListAsync(abbruch));
+        k.BeendetVon(db.NeuerVorgang("Klang entfernt", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return Schritte(turnierId, $"„{k.Bezeichnung}“ ist entfernt.");
+    }
+
+    /// <summary>Legt den Klang zu einem Ereignis fest; ohne Klang und Muster gilt wieder die Vorgabe.</summary>
+    public async Task<NaechsteSchritte> ZuordnenAsync(Guid turnierId, Jinglezeile e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        if (e.KlangId is not null && e.Muster is not null)
+        {
+            throw new FachlicherFehler("KLANG_UNGUELTIG", "Bitte entweder eine Datei oder einen eingebauten Klang wählen.");
+        }
+
+        if (e.KlangId is { } klang && !await db.Q<Klang>().AnyAsync(k => k.Id == klang && k.BeendetDurchId == null, abbruch))
+        {
+            throw Unbekannt();
+        }
+
+        if (e.MannschaftId is { } m && (e.Ereignis != Spielereignisart.Tor || !await db.Q<Turniermannschaft>().AnyAsync(x => x.Id == m && x.TurnierId == turnierId, abbruch)))
+        {
+            throw new FachlicherFehler("MANNSCHAFT_UNGUELTIG", "Einen eigenen Jingle gibt es für Tore einer Mannschaft dieses Turniers.");
+        }
+
+        var vorgang = db.NeuerVorgang("Jingle zugeordnet", ausfuehrung, zeit);
+        var j = await db.Q<Jinglezuordnung>().FirstOrDefaultAsync(x => x.TurnierId == turnierId && x.Ereignis == e.Ereignis && x.TurniermannschaftId == e.MannschaftId, abbruch);
+        if (e.KlangId is null && e.Muster is null)
+        {
+            if (j is not null)
+            {
+                db.Remove(j);
+            }
+        }
+        else
+        {
+            if (j is null)
+            {
+                j = new Jinglezuordnung { TurnierId = turnierId, Ereignis = e.Ereignis, TurniermannschaftId = e.MannschaftId };
+                j.AngelegtVon(vorgang);
+                db.Add(j);
+            }
+            else
+            {
+                j.GeaendertVon(vorgang);
+            }
+
+            (j.KlangId, j.Muster) = (e.KlangId, e.Muster);
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return Schritte(turnierId, "Der Jingle ist zugeordnet.");
+    }
+
+    /// <summary>Link für das Gerät am Mischpult (FA-2609); ein neuer Link ersetzt den alten.</summary>
+    public async Task<Ergebnis<string>> PultLinkAsync(Guid turnierId, CancellationToken abbruch = default)
+    {
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var vorgang = db.NeuerVorgang("Link für das Medienpult erzeugt", ausfuehrung, zeit);
+        foreach (var alt in await db.Q<Zugangslink>().Where(z => z.TurnierId == turnierId && z.Art == Zugangslinkart.Regie && z.BeendetDurchId == null).ToListAsync(abbruch))
+        {
+            alt.BeendetVon(vorgang);
+        }
+
+        var code = TurnierDienst.NeuerCode(24);
+        var link = new Zugangslink { TurnierId = turnierId, Art = Zugangslinkart.Regie, CodeHash = Zugangslink.Hash(code) };
+        link.AngelegtVon(vorgang);
+        db.Add(link);
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return new($"regie/{code}", NaechsteSchritte.Mit("Der Link ist nur jetzt sichtbar. Bitte am Gerät öffnen, das an der Lautsprecheranlage hängt."));
+    }
+
+    // ---- Pult (mit Link) ----
+
+    public async Task<Guid?> TurnierAsync(string code, CancellationToken abbruch = default) => (await turniere.GeraetAsync(code, Zugangslinkart.Regie, abbruch))?.TurnierId;
+
+    public async Task<Pultstand> PultAsync(string code, CancellationToken abbruch = default)
+    {
+        var (turnierId, _) = await LinkAsync(code, abbruch);
+        var (a, jetzt) = (await turniere.AnsichtAsync(turnierId, abbruch), zeit.GetUtcNow());
+        var e = await EinstellungAsync(turnierId, abbruch);
+        DateTimeOffset? Am(TimeOnly? um) => um is { } u ? Domain.Karten.Kartenregeln.Beginn(a.Datum, u) : null;
+        return new(a.Name, jetzt, e, Am(e.RuheVon), Am(e.RuheBis), await KlaengeAsync(abbruch), await JinglesAsync(turnierId, abbruch), await EreignisseAsync(a, jetzt, abbruch),
+            a.Spiele.Where(s => !s.Gespielt).OrderBy(s => s.Beginn).ThenBy(s => s.Feld).Take(4).ToList(), await monitore.HinweiseAsync(turnierId, true, abbruch));
+    }
+
+    public async Task<(Klangformat Format, byte[] Inhalt)> DateiAsync(string code, Guid klangId, CancellationToken abbruch = default)
+    {
+        await LinkAsync(code, abbruch);
+        var k = await db.Q<Klang>().AsNoTracking().Where(x => x.Id == klangId && x.BeendetDurchId == null).Select(x => new { x.Format, x.Inhalt }).FirstOrDefaultAsync(abbruch) ?? throw Unbekannt();
+        return (k.Format, k.Inhalt);
+    }
+
+    /// <summary>Die Durchsage steht sofort als Text auf allen Monitoren, auch wenn die Regie selbst spricht.</summary>
+    public async Task DurchsagenAsync(string code, string? text, CancellationToken abbruch = default)
+    {
+        var (turnierId, link) = await LinkAsync(code, abbruch);
+        if (VersammlungsDienst.Leer(text) is not { Length: <= DurchsageHoechstens } kurz)
+        {
+            throw new FachlicherFehler("TEXT_UNGUELTIG", $"Eine Durchsage hat 1 bis {DurchsageHoechstens} Zeichen.");
+        }
+
+        var d = new Durchsage { TurnierId = turnierId, Text = kurz };
+        d.Durch(db.NeuerVorgang("Durchsage", ausfuehrung, zeit, zugangslink: link));
+        db.Add(d);
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+    }
+
+    public async Task GespieltAsync(string code, Guid klangId, CancellationToken abbruch = default)
+    {
+        var (turnierId, link) = await LinkAsync(code, abbruch);
+        if (!await db.Q<Klang>().AnyAsync(k => k.Id == klangId, abbruch))
+        {
+            throw Unbekannt();
+        }
+
+        var e = new Klangeinsatz { TurnierId = turnierId, KlangId = klangId };
+        e.Durch(db.NeuerVorgang("Klang gespielt", ausfuehrung, zeit, zugangslink: link));
+        db.Add(e);
+        await db.SaveChangesAsync(abbruch);
+    }
+
+    // ---- Monitor (öffentlich) ----
+
+    /// <param name="felder">Nur Tore auf diesen Feldern; leer = alle.</param>
+    public async Task<Monitoreinblendung> EinblendungAsync(Turnieransicht a, IReadOnlySet<int> felder, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(felder);
+        var jetzt = zeit.GetUtcNow();
+        var e = await EinstellungAsync(a.Id, abbruch);
+        var tor = e.Toranimation == Toranimation.Aus ? null
+            : (await EreignisseAsync(a, jetzt, abbruch)).LastOrDefault(x => x.Ereignis.Art == Spielereignisart.Tor && (felder.Count == 0 || felder.Contains(x.Feld)));
+        var ab = jetzt.AddMinutes(-1);
+        var d = await db.Q<Durchsage>().AsNoTracking().Where(x => x.TurnierId == a.Id && x.Vorgang.Zeitpunkt > ab).OrderByDescending(x => x.Vorgang.Zeitpunkt).ThenByDescending(x => x.Id)
+            .Select(x => new { x.Text, x.Vorgang.Zeitpunkt }).FirstOrDefaultAsync(abbruch);
+        var bis = d is null ? (DateTimeOffset?)null : d.Zeitpunkt + Regieregeln.Lesezeit(d.Text);
+        var ruhig = Regieregeln.Ruhig(e.RuheVon, e.RuheBis, TimeOnly.FromDateTime(Vereinszeit.Lokal(jetzt)));
+        return new(tor, bis > jetzt ? d!.Text : null, bis, ruhig && e.Toranimation == Toranimation.Bewegt ? Toranimation.Ruhig : e.Toranimation);
+    }
+
+    // ---- Gemeinsames ----
+
+    private async Task<IReadOnlyList<Regieereignis>> EreignisseAsync(Turnieransicht a, DateTimeOffset jetzt, CancellationToken abbruch)
+    {
+        var ab = jetzt - Regieregeln.Frisch;
+        var spiele = a.Spiele.ToDictionary(s => s.Id);
+        var ids = spiele.Keys.ToList();
+        var bewegt = await db.Q<Ergebnismeldung>().Where(m => ids.Contains(m.SpielId) && m.Vorgang.Zeitpunkt >= ab).Select(m => m.SpielId).Distinct().ToListAsync(abbruch);
+        if (bewegt.Count == 0)
+        {
+            return [];
+        }
+
+        var meldungen = await db.Q<Ergebnismeldung>().AsNoTracking().Include(m => m.Vorgang).Where(m => bewegt.Contains(m.SpielId)).ToListAsync(abbruch);
+        return meldungen.GroupBy(m => m.SpielId).SelectMany(g =>
+        {
+            var s = spiele[g.Key];
+            return Spielereignisse.Ableiten(g.OrderBy(m => m.Vorgang.Zeitpunkt).ThenBy(m => m.Id)
+                    .Select(m => new Spielmeldung(m.Id, m.Art, m.ToreHeim, m.ToreGast, m.Vorgang.Zeitpunkt, m.Vorgang.Grund is not null)))
+                .Select(e => e.Art == Spielereignisart.Spielende && s.Bezeichnung == "Finale" ? e with { Art = Spielereignisart.Turniersieg } : e)
+                .Select(e => new Regieereignis(e, s.Feld, s.HeimText, s.GastText, e.Heim switch { true => s.Heim, false => s.Gast, _ => null }));
+        }).Where(e => e.Ereignis.Zeitpunkt >= ab).OrderBy(e => e.Ereignis.Zeitpunkt).ToList();
+    }
+
+    private async Task<Regieeinstellung> EinstellungAsync(Guid turnierId, CancellationToken abbruch)
+    {
+        var r = await db.Q<Hallenregie>().AsNoTracking().FirstOrDefaultAsync(x => x.TurnierId == turnierId, abbruch) ?? new Hallenregie();
+        var animation = await db.Q<Turnier>().Where(t => t.Id == turnierId).Select(t => t.Toranimation).FirstOrDefaultAsync(abbruch);
+        return new(r.AbsenkungDb, r.BlendeMillisekunden, r.HoechstlautstaerkeProzent, r.Ausloesung, r.RuheVon, r.RuheBis, animation);
+    }
+
+    private async Task<IReadOnlyList<Klangzeile>> KlaengeAsync(CancellationToken abbruch) =>
+        (await Zeilen(db.Q<Klang>().Where(k => k.BeendetDurchId == null)).ToListAsync(abbruch)).OrderBy(k => k.Art).ThenBy(k => k.Bezeichnung, StringComparer.CurrentCulture).ToList();
+
+    /// <summary>Ohne den Inhalt: Dateien sind groß.</summary>
+    private static IQueryable<Klangzeile> Zeilen(IQueryable<Klang> klaenge) => klaenge.Select(k => new Klangzeile(k.Id, k.Bezeichnung, k.Art, k.Urheber, k.Recht, k.Lizenz));
+
+    private async Task<IReadOnlyList<Jinglezeile>> JinglesAsync(Guid turnierId, CancellationToken abbruch)
+    {
+        var liste = await db.Q<Jinglezuordnung>().AsNoTracking().Where(j => j.TurnierId == turnierId).Select(j => new Jinglezeile(j.Ereignis, j.TurniermannschaftId, j.KlangId, j.Muster)).ToListAsync(abbruch);
+        return [.. liste, .. Enum.GetValues<Spielereignisart>().Where(a => !liste.Any(j => j.Ereignis == a && j.MannschaftId is null)).Select(a => new Jinglezeile(a, null, null, Regieregeln.Vorgabe(a)))];
+    }
+
+    private async Task<(Guid TurnierId, Guid Link)> LinkAsync(string code, CancellationToken abbruch) =>
+        await turniere.GeraetAsync(code, Zugangslinkart.Regie, abbruch) is { TurnierId: { } t } z ? (t, z.Id)
+            : throw new FachlicherFehler("LINK_UNGUELTIG", "Dieser Link für das Medienpult gilt nicht mehr. Bitte bei der Turnierleitung einen neuen holen.");
+
+    private static FachlicherFehler Unbekannt() => new("KLANG_UNBEKANNT", "Diesen Klang gibt es nicht (mehr).");
+
+    private static NaechsteSchritte Schritte(Guid turnierId, string meldung) => NaechsteSchritte.Mit(meldung, new Folgeschritt("Zum Turnier", $"/turniere/{turnierId}"));
+}

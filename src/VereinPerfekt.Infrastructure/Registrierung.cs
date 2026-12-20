@@ -52,6 +52,7 @@ public static class Registrierung
         dienste.AddScoped<OnlinezahlungsDienst>();
         dienste.AddScoped<TurnierDienst>();
         dienste.AddScoped<MonitorDienst>();
+        dienste.AddScoped<Application.Regie.RegieDienst>();
         dienste.AddScoped<MeldeDienst>();
         dienste.AddSingleton<Turnierereignisse>();
         dienste.AddSingleton<ILivequelle, Livequelle>();

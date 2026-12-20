@@ -98,7 +98,7 @@ Namen im Einzelturnier (FA-912): `Namensfreigabe` ist ein Ereignis (Einwilligung
 nur `TurnierDienst`: `AnsichtAsync` ist die öffentliche Ansicht und deshalb die Vorgabe, `EigeneAnsichtAsync` zeigt der Turnierleitung alles. Der Setzplatz ist
 je Turnier eindeutig und zugleich die Startnummer.
 
-Geräte ohne Konto (FA-804, FA-901) bekommen einen `Zugangslink` (Art Feld oder Monitor): Code aus 24 bzw. 12 Zeichen ohne
+Geräte ohne Konto (FA-804, FA-901, FA-2609) bekommen einen `Zugangslink` (Art Feld, Monitor oder Regie): Code aus 24 bzw. 12 Zeichen ohne
 verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf beendet ihn. Neue Feld-Links widerrufen die alten; offene
 Seiten prüfen den Code bei jedem Neuladen und sperren sich.
 

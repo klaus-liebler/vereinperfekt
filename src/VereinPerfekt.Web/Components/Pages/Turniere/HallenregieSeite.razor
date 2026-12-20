@@ -1,0 +1,224 @@
+@page "/turniere/{Id:guid}/regie"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Regie
+@using VereinPerfekt.Domain.Regie
+@inject RegieDienst Dienst
+@inject NavigationManager Navigation
+
+<PageTitle>Hallenregie – @(ansicht?.Name ?? "Turnier")</PageTitle>
+
+@* Einrichten der Hallenregie (UC-2601); gespielt wird am Medienpult unter /regie/{code}. *@
+<h1>Hallenregie</h1>
+<p class="einleitung"><a href="turniere/@Id">@(ansicht?.Name ?? "Zurück zum Turnier")</a>: Musik, Jingles und Durchsagen. Gespielt wird am Medienpult, einem Laptop oder Tablet an der Lautsprecheranlage.</p>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler.Message</p>
+}
+
+@if (ansicht is { } a)
+{
+    <section aria-labelledby="pult">
+        <h2 id="pult">Medienpult</h2>
+        <p>Das Pult braucht kein Konto, nur einen Link. @(a.Geraete.Count > 0 ? $"Ein Link ist aktiv (seit {Vereinszeit.Lokal(a.Geraete[0].AngelegtDurch.Zeitpunkt):dd.MM. HH:mm}); ein neuer macht ihn ungültig." : "Noch gibt es keinen Link.")</p>
+        <button type="button" class="knopf" @onclick="LinkAsync">@(a.Geraete.Count > 0 ? "Neuen Link erzeugen" : "Link erzeugen")</button>
+        @if (link is not null)
+        {
+            <p>Am Gerät öffnen: <a href="@link" target="_blank"><code>@(Navigation.BaseUri)@link</code></a></p>
+        }
+    </section>
+
+    <section aria-labelledby="einstellen">
+        <h2 id="einstellen">Einstellungen</h2>
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(EinstellenAsync)" @onsubmit:preventDefault>
+            <label>Tor, Anpfiff und Abpfiff am Pult
+                <select @bind="ausloesung">
+                    @foreach (var x in Enum.GetValues<Jingleausloesung>())
+                    {
+                        <option value="@x">@Anzeige.Text(x)</option>
+                    }
+                </select></label>
+            <label>Toranimation auf dem Monitor
+                <select @bind="animation">
+                    @foreach (var x in Enum.GetValues<Toranimation>())
+                    {
+                        <option value="@x">@Anzeige.Text(x)</option>
+                    }
+                </select></label>
+            <label>Höchstlautstärke in Prozent <input type="number" min="10" max="100" step="5" required @bind="hoechst" /></label>
+            <label>Musik bei Durchsage leiser um (dB) <input type="number" min="6" max="60" required @bind="absenkung" /></label>
+            <label>Blende in Millisekunden <input type="number" min="50" max="5000" step="50" required @bind="blende" /></label>
+            <label>Ruhige Zeit von <input type="time" @bind="ruheVon" /></label>
+            <label>bis <input type="time" @bind="ruheBis" /></label>
+            <p class="leise">In der ruhigen Zeit bleiben Musik und Jingles aus, und der Monitor zeigt Tore ohne Bewegung, z. B. für Bambini oder ein Inklusionsspiel.</p>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+    </section>
+
+    <section aria-labelledby="jingles">
+        <h2 id="jingles">Welcher Klang wann?</h2>
+        <div class="tabelle"><table>
+            <thead><tr><th scope="col">Ereignis</th><th scope="col">Klang</th></tr></thead>
+            <tbody>
+                @foreach (var (ereignis, mannschaft, name) in Zeilen(a))
+                {
+                    var j = a.Jingles.FirstOrDefault(x => x.Ereignis == ereignis && x.MannschaftId == mannschaft);
+                    <tr><td>@name</td><td>
+                        <select aria-label="@($"Klang für {name}")" value="@Wert(j)" @onchange="e => AusfuehrenAsync(() => ZuordnenAsync(ereignis, mannschaft, e.Value as string))">
+                            <option value="">@(mannschaft is null ? $"Vorgabe ({Regieregeln.Vorgabe(ereignis)})" : "wie für alle")</option>
+                            <optgroup label="eingebaut">
+                                @foreach (var m in Enum.GetValues<Klangmuster>())
+                                {
+                                    <option value="@m">@m</option>
+                                }
+                            </optgroup>
+                            @if (a.Klaenge.Any(k => k.Art != Klangart.Musik))
+                            {
+                                <optgroup label="eigene Dateien">
+                                    @foreach (var k in a.Klaenge.Where(k => k.Art != Klangart.Musik))
+                                    {
+                                        <option value="@k.Id">@k.Bezeichnung</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select></td></tr>
+                }
+            </tbody>
+        </table></div>
+    </section>
+
+    <section aria-labelledby="dateien">
+        <h2 id="dateien">Eigene Musik und Jingles</h2>
+        <p class="hinweis">Für Musik bei einer öffentlichen Veranstaltung braucht der Verein meist eine Anmeldung bei der GEMA, auch wenn die Datei gekauft ist. Manche Landessportbünde haben dafür Pauschalverträge. ⚑ prüfen</p>
+        @if (a.Klaenge.Count == 0)
+        {
+            <p>Noch keine Dateien. Das Pult hat eigene Klänge und zwei einfache Musikstücke eingebaut.</p>
+        }
+        else
+        {
+            <ul class="liste">
+                @foreach (var k in a.Klaenge)
+                {
+                    <li><strong>@k.Bezeichnung</strong> (@Anzeige.Text(k.Art)) von @k.Urheber · @Anzeige.Text(k.Recht)@(k.Lizenz is null ? "" : $" · {k.Lizenz}")
+                        <button type="button" class="leise" aria-label="@($"{k.Bezeichnung} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.EntfernenAsync(Id, k.Id))">entfernen</button></li>
+                }
+            </ul>
+        }
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(HochladenAsync)" @onsubmit:preventDefault>
+            <label>Titel <input maxlength="200" required @bind="titel" /></label>
+            <label>Von wem <input maxlength="200" required @bind="urheber" placeholder="z. B. Band oder Jugendabteilung" /></label>
+            <label>Verwendung
+                <select @bind="art">
+                    @foreach (var x in Enum.GetValues<Klangart>())
+                    {
+                        <option value="@x">@Anzeige.Text(x)</option>
+                    }
+                </select></label>
+            <label>Rechte
+                <select @bind="recht">
+                    @foreach (var x in Enum.GetValues<Musikrecht>())
+                    {
+                        <option value="@x">@Anzeige.Text(x)</option>
+                    }
+                </select></label>
+            <label>Lizenz und Quelle @(recht == Musikrecht.EigeneAufnahme ? "(freiwillig)" : "")<input maxlength="400" required="@(recht != Musikrecht.EigeneAufnahme)" @bind="lizenz" /></label>
+            <label>Datei (MP3, OGG, WAV oder M4A, höchstens @(Klang.HoechstensBytes / 1024 / 1024) MB) <InputFile @key="dateiwahl" OnChange="e => datei = e.File" accept="audio/*,.mp3,.ogg,.wav,.m4a" /></label>
+            <button type="submit" class="knopf">Hochladen</button>
+        </form>
+    </section>
+
+    <section aria-labelledby="gema">
+        <h2 id="gema">Gespielt bei diesem Turnier</h2>
+        @if (a.Nutzung.Count == 0)
+        {
+            <p>Noch nichts gespielt. Hier entsteht die Liste für die GEMA von selbst.</p>
+        }
+        else
+        {
+            <div class="tabelle"><table>
+                <thead><tr><th scope="col">Titel</th><th scope="col">Von</th><th scope="col">Rechte</th><th scope="col">Einsätze</th><th scope="col">Zuletzt</th></tr></thead>
+                <tbody>
+                    @foreach (var n in a.Nutzung)
+                    {
+                        <tr><td>@n.Klang.Bezeichnung</td><td>@n.Klang.Urheber</td><td>@Anzeige.Text(n.Klang.Recht)</td><td>@n.Einsaetze</td><td>@Vereinszeit.Lokal(n.Zuletzt).ToString("dd.MM.yyyy HH:mm")</td></tr>
+                    }
+                </tbody>
+            </table></div>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Regieansicht? ansicht;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+    private string? link, lizenz;
+    private string titel = "", urheber = "";
+    private Klangart art;
+    private Musikrecht recht;
+    private IBrowserFile? datei;
+    private int dateiwahl, hoechst, absenkung, blende;
+    private Jingleausloesung ausloesung;
+    private Toranimation animation;
+    private TimeOnly? ruheVon, ruheBis;
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private static IEnumerable<(Spielereignisart Ereignis, Guid? Mannschaft, string Name)> Zeilen(Regieansicht a) =>
+        Enum.GetValues<Spielereignisart>().Select(e => (e, (Guid?)null, Anzeige.Text(e)))
+            .Concat(a.Mannschaften.Select(m => (Spielereignisart.Tor, (Guid?)m.Id, $"Tor für {m.Name}")));
+
+    private static string Wert(Jinglezeile? j) => j?.KlangId?.ToString() ?? j?.Muster?.ToString() ?? "";
+
+    private Task<NaechsteSchritte> ZuordnenAsync(Spielereignisart ereignis, Guid? mannschaft, string? wert) =>
+        Dienst.ZuordnenAsync(Id, new(ereignis, mannschaft, Guid.TryParse(wert, out var k) ? k : null, Enum.TryParse<Klangmuster>(wert, out var m) ? m : null));
+
+    private Task<NaechsteSchritte> EinstellenAsync() => Dienst.EinstellenAsync(Id, new(absenkung, blende, hoechst, ausloesung, ruheVon, ruheBis, animation));
+
+    private async Task<NaechsteSchritte> HochladenAsync()
+    {
+        if (datei is null)
+        {
+            throw new FachlicherFehler("DATEI_FEHLT", "Bitte eine Datei wählen.");
+        }
+
+        if (datei.Size > Klang.HoechstensBytes)
+        {
+            throw new FachlicherFehler("DATEI_ZU_GROSS", $"Eine Datei darf höchstens {Klang.HoechstensBytes / 1024 / 1024} MB groß sein.");
+        }
+
+        using var inhalt = new MemoryStream();
+        await using var quelle = datei.OpenReadStream(Klang.HoechstensBytes);
+        await quelle.CopyToAsync(inhalt);
+        var ergebnis = await Dienst.HochladenAsync(Id, new(titel, art, urheber, recht, lizenz), inhalt.ToArray());
+        (titel, urheber, lizenz, datei) = ("", "", null, null);
+        dateiwahl++;   // leert die Dateiauswahl
+        return ergebnis;
+    }
+
+    private Task LinkAsync() => AusfuehrenAsync(async () =>
+    {
+        var e = await Dienst.PultLinkAsync(Id);
+        link = e.Wert;
+        return e.Folgeschritte;
+    });
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            ansicht = await Dienst.AnsichtAsync(Id);
+            var e = ansicht.Einstellung;
+            (ausloesung, animation, hoechst, absenkung, blende, ruheVon, ruheBis) = (e.Ausloesung, e.Toranimation, e.HoechstlautstaerkeProzent, e.AbsenkungDb, e.BlendeMillisekunden, e.RuheVon, e.RuheBis);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

@@ -22,12 +22,20 @@ public class LiveseiteTests
     {
         var web = Path.Combine(Wurzel(), "web");
         var dateien = new[] { "index.html", "package.json", "vite.config.ts" }
-            .Concat(Directory.EnumerateFiles(Path.Combine(web, "src"), "*", SearchOption.AllDirectories).Where(d => Path.GetExtension(d) is ".ts" or ".css")
+            .Concat(Directory.EnumerateFiles(Path.Combine(web, "src"), "*", SearchOption.AllDirectories).Where(d => Path.GetExtension(d) is ".ts" or ".css" or ".html")
                 .Select(d => Path.GetRelativePath(web, d).Replace('\\', '/')))
             .Order(StringComparer.Ordinal);
         var text = string.Concat(dateien.Select(d => $"{d}\n{File.ReadAllText(Path.Combine(web, d)).ReplaceLineEndings("\n")}\n"));
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))
             .ShouldBe(File.ReadAllText(Path.Combine(web, "gebaut.sha256")).Trim(), "Quelle geändert: in web/ „npm run build“ ausführen und das Ergebnis mit einchecken.");
+    }
+
+    [Fact]
+    public void Medienpult_hat_keine_Inline_Skripte()
+    {
+        var seite = File.ReadAllText(Path.Combine(Wurzel(), "src", "VereinPerfekt.Web", "wwwroot", "regie", "index.html"));
+        seite.Split("<script").Skip(1).ShouldAllBe(s => s.Contains("src=\"./assets/") && s.Contains("></script>"));
+        seite.ShouldNotContain("<style");
     }
 
     [Fact]

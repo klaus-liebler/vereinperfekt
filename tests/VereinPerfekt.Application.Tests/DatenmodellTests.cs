@@ -41,7 +41,8 @@ public class DatenmodellTests
     }
 
     /// <summary>Dateien: ein unteilbarer Wert, keine Liste. Jede weitere Spalte hier einzeln nennen und begründen.</summary>
-    private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt", "Buchungsbeleg.Inhalt", "Zuwendungsbestaetigung.Inhalt", "Pruefbericht.Inhalt", "Versammlungsunterlage.Inhalt", "Versammlungsprotokoll.Inhalt"];
+    private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt", "Buchungsbeleg.Inhalt", "Zuwendungsbestaetigung.Inhalt", "Pruefbericht.Inhalt", "Versammlungsunterlage.Inhalt", "Versammlungsprotokoll.Inhalt",
+        "Klang.Inhalt"];
 
     private static Zeitlichkeitsart Art(Type t) => t.GetCustomAttribute<ZeitlichkeitAttribute>()!.Art;
 
@@ -77,11 +78,11 @@ public class DatenmodellTests
     }
 
     /// <summary>„Duplizieren ohne Live-Daten“ (FA-1405) kopiert diese Tabellen …</summary>
-    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis"];
+    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Hallenregie", "Jinglezuordnung", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis"];
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
     private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Veranstaltungseinladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
-        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte"];
+        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte", "Durchsage", "Klangeinsatz"];
 
     /// <summary>Eine neue Tabelle an einer Veranstaltung muss sich entscheiden, sonst fehlt sie beim Duplizieren unbemerkt.</summary>
     [Fact]

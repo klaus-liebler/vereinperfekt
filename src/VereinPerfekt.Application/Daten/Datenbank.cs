@@ -254,6 +254,13 @@ public abstract class Datenbank(DbContextOptions optionen)
             AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
             AND ("Art" = 'Monitor') = ("Bezeichnung" IS NOT NULL)
             """));
+        builder.Entity<Domain.Regie.Hallenregie>().HasIndex(r => r.TurnierId).IsUnique();
+        builder.Entity<Domain.Regie.Hallenregie>().ToTable(t => t.HasCheckConstraint("Hallenregie_Ruhe",
+            "(\"RuheVon\" IS NULL) = (\"RuheBis\" IS NULL) AND (\"RuheVon\" IS NULL OR \"RuheVon\" < \"RuheBis\")"));
+        builder.Entity<Domain.Regie.Jinglezuordnung>().HasIndex(j => new { j.TurnierId, j.Ereignis, j.TurniermannschaftId }).IsUnique();
+        builder.Entity<Domain.Regie.Jinglezuordnung>().HasIndex(j => new { j.TurnierId, j.Ereignis }).IsUnique().HasFilter("\"TurniermannschaftId\" IS NULL");
+        builder.Entity<Domain.Regie.Jinglezuordnung>().ToTable(t => t.HasCheckConstraint("Jinglezuordnung_Klang",
+            "(\"KlangId\" IS NULL) <> (\"Muster\" IS NULL) AND (\"TurniermannschaftId\" IS NULL OR \"Ereignis\" = 'Tor')"));
         builder.Entity<Domain.Turniere.Turnier>().ToTable(t => t.HasCheckConstraint("Turnier_LiveTakt",
             $"\"LiveTaktSekunden\" BETWEEN {Domain.Turniere.Liveregeln.TaktMindestens} AND {Domain.Turniere.Liveregeln.TaktHoechstens}"));
         builder.Entity<Domain.Turniere.Turniermannschaft>().HasIndex(m => new { m.TurnierId, m.Setzplatz }).IsUnique();   // zugleich Startnummer

@@ -139,6 +139,17 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             Kopie(f, vorgang, x => x.TurnierId = neu.Id);
         }
 
+        foreach (var r in await db.Q<Domain.Regie.Hallenregie>().AsNoTracking().Where(r => r.TurnierId == alt.Id).ToListAsync(abbruch))
+        {
+            Kopie(r, vorgang, x => x.TurnierId = neu.Id);
+        }
+
+        // Jingles einzelner Mannschaften entfallen mit den Mannschaften
+        foreach (var j in await db.Q<Domain.Regie.Jinglezuordnung>().AsNoTracking().Where(j => j.TurnierId == alt.Id && j.TurniermannschaftId == null).ToListAsync(abbruch))
+        {
+            Kopie(j, vorgang, x => x.TurnierId = neu.Id);
+        }
+
         return neu.Id;
     }
 

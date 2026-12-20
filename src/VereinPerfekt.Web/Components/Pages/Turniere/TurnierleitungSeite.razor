@@ -19,6 +19,10 @@ else if (Ansicht is { } a)
         <strong>@Anzeige.Text(a.Phase)</strong>
         <br />
         <a href="turniere/@a.Id/live">Öffentliche Live-Ansicht</a> · <a href="turniere/@a.Id/monitor" target="_blank">Monitor öffnen</a>
+        @if (leiten.Erlaubt)
+        {
+            <text> · <a href="turniere/@a.Id/regie">Hallenregie: Musik, Jingles, Durchsagen</a></text>
+        }
     </p>
     @if (!leiten.Erlaubt)
     {

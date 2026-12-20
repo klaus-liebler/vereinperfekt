@@ -141,6 +141,7 @@ app.MapFinanzen();
 app.MapVersammlungen();
 app.MapFeld();
 app.MapLive();
+app.MapRegie();
 app.MapLaeufe();
 app.MapZahlungsmeldung();
 app.MapKarten();

@@ -24,13 +24,27 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-2601 | Audio-Engine im Browser (Web Audio API): Kanäle Musik, Jingles, Durchsage mit eigener Lautstärke, Hauptregler, Limiter gegen Übersteuerung; Dateien werden vorab geladen und lokal zwischengespeichert, damit die Regie auch bei schlechtem Netz läuft | Muss | 2 |
-| FA-2602 | **Ducking:** Musik wird bei Jingle oder Durchsage um einstellbare dB mit Ein-/Ausblendzeit abgesenkt; Auslöser Taste (Push-to-talk) oder Pegel am Mikrofon (Sprecherkennung mit Schwelle und Haltezeit) | Muss | 2 |
-| FA-2603 | **Ereigniskopplung:** Ereignisse der Live-Erfassung (Tor, Spielbeginn, Halbzeit, Spielende, Turniersieg) über dieselbe Push-Verbindung wie der Monitor; Zuordnung Ereignis → Jingle je Mannschaft bzw. Standard; Gastmannschaften bekommen einen neutralen Jingle; Regie kann automatisch ausgelöste Jingles sperren oder nur vorschlagen | Muss | 2 |
-| FA-2604 | Synchron mit dem Monitor (Modul 9): Toranimation und Jingle starten zeitgleich (gemeinsamer Zeitstempel, Ausgleich der Verzögerung je Gerät einstellbar) | Soll | 2 |
-| FA-2605 | Soundboard mit großen Schaltflächen (mind. 44 px, Q-24), Tastenkürzel, Farben je Kategorie, Restzeit-Anzeige; bedienbar per Touch und Tastatur | Muss | 2 |
-| FA-2606 | Playlisten mit Überblendung, Pausenmusik nach Spielplan (startet automatisch in der Pause, stoppt bei Anpfiff) | Soll | 2 |
-| FA-2607 | **Rechte an Musik:** jede Datei mit Quelle und Lizenzangabe (GEMA-pflichtig, GEMA-frei, eigene Aufnahme); Nutzungsprotokoll je Veranstaltung als Liste für die GEMA-Meldung; Hinweis auf Pauschalverträge der Landessportbünde ⚑ prüfen; Sponsorenspots aus Modul 24 | Muss | 2 |
-| FA-2608 | **Inklusion und Rücksicht:** Höchstlautstärke je Veranstaltung, „ruhige Zeiten“ ohne Musik und Jingles (z. B. für Inklusionsspiele, Bambini, reizempfindliche Teilnehmende), jede Durchsage zusätzlich als Text auf dem Monitor (Hörbehinderung, Q-21), keine Jingles, die Gegner verspotten | Muss | 2 |
-| FA-2609 | Einmal-Link für das Regie-Gerät wie Feld-Links (FA-104), ohne Zugriff auf Personendaten | Muss | 2 |
+| FA-2601 | ✅ Audio-Engine im Browser (Web Audio API): Kanäle Musik, Jingles, Durchsage mit eigener Lautstärke, Hauptregler, Limiter gegen Übersteuerung; Dateien werden vorab geladen und lokal zwischengespeichert, damit die Regie auch bei schlechtem Netz läuft | Muss | 2 |
+| FA-2602 | Teil 1 ✅: Taste und Sprachausgabe; Mikrofonpegel als Auslöser offen. **Ducking:** Musik wird bei Jingle oder Durchsage um einstellbare dB mit Ein-/Ausblendzeit abgesenkt; Auslöser Taste (Push-to-talk) oder Pegel am Mikrofon (Sprecherkennung mit Schwelle und Haltezeit) | Muss | 2 |
+| FA-2603 | Teil 1 ✅: Tor, Anpfiff, Spielende, Turniersieg; Halbzeit kennt die Live-Erfassung noch nicht. **Ereigniskopplung:** Ereignisse der Live-Erfassung (Tor, Spielbeginn, Halbzeit, Spielende, Turniersieg) über dieselbe Push-Verbindung wie der Monitor; Zuordnung Ereignis → Jingle je Mannschaft bzw. Standard; Gastmannschaften bekommen einen neutralen Jingle; Regie kann automatisch ausgelöste Jingles sperren oder nur vorschlagen | Muss | 2 |
+| FA-2604 | Teil 1 ✅: Monitor und Pult hören auf dieselbe Meldung; Ausgleich je Gerät offen. Synchron mit dem Monitor (Modul 9): Toranimation und Jingle starten zeitgleich (gemeinsamer Zeitstempel, Ausgleich der Verzögerung je Gerät einstellbar) | Soll | 2 |
+| FA-2605 | ✅ Soundboard mit großen Schaltflächen (mind. 44 px, Q-24), Tastenkürzel, Farben je Kategorie, Restzeit-Anzeige; bedienbar per Touch und Tastatur | Muss | 2 |
+| FA-2606 | Teil 1 ✅: Überblendung und Reihenfolge; Kopplung an den Spielplan offen. Playlisten mit Überblendung, Pausenmusik nach Spielplan (startet automatisch in der Pause, stoppt bei Anpfiff) | Soll | 2 |
+| FA-2607 | ✅ **Rechte an Musik:** jede Datei mit Quelle und Lizenzangabe (GEMA-pflichtig, GEMA-frei, eigene Aufnahme); Nutzungsprotokoll je Veranstaltung als Liste für die GEMA-Meldung; Hinweis auf Pauschalverträge der Landessportbünde ⚑ prüfen; Sponsorenspots aus Modul 24 | Muss | 2 |
+| FA-2608 | ✅ **Inklusion und Rücksicht:** Höchstlautstärke je Veranstaltung, „ruhige Zeiten“ ohne Musik und Jingles (z. B. für Inklusionsspiele, Bambini, reizempfindliche Teilnehmende), jede Durchsage zusätzlich als Text auf dem Monitor (Hörbehinderung, Q-21), keine Jingles, die Gegner verspotten | Muss | 2 |
+| FA-2609 | ✅ Einmal-Link für das Regie-Gerät wie Feld-Links (FA-104), ohne Zugriff auf Personendaten | Muss | 2 |
 | FA-2610 | Ausgabe über die Audioausgabe des Geräts an das Mischpult der Halle; optional MIDI-Controller für Fader und Tasten (Web MIDI) ⚑ Browserunterstützung prüfen | Kann | 3 |
+
+## Umsetzung (20.12.2026)
+
+- **Einrichten** (`/turniere/{id}/regie`, `RegieDienst`) darf die Turnierleitung: eigene Dateien (MP3, OGG, WAV, M4A bis 12 MB) mit Urheber, Rechten und
+  Lizenz, Klang je Ereignis und je Mannschaft, Absenkung, Blende, Höchstlautstärke, ruhige Zeit, Toranimation. Die Dateien gehören dem Verein und stehen bei
+  jedem Turnier zur Wahl.
+- **Medienpult** (`/regie/{code}`, Quelle `web/src/regie`) arbeitet ohne Konto mit einem Link, den ein neuer ablöst. Musik und Klänge laufen weiter, wenn das
+  Netz ausfällt; gespielte Stücke trägt das Pult danach nach. Sechs Klänge und zwei Musikstücke erzeugt der Browser selbst, ohne Datei und Lizenzfrage.
+- **Ereignisse** berechnet `Spielereignisse` aus den Ergebnismeldungen, gespeichert wird nichts doppelt. Korrekturen, Sprünge über mehrere Tore, ohne Netz
+  erfasste Meldungen und alles, was älter als 15 Sekunden ist, bleiben still.
+- **Durchsagen** stehen als Text auf allen Monitoren, je nach Länge 10 bis 45 Sekunden. Die Sprachausgabe nutzt die Stimme des Geräts; manche Browser
+  schicken den Text dafür an ihren Hersteller ⚑ prüfen, deshalb keine Personennamen vorlesen lassen, die nicht öffentlich sind.
+- **GEMA:** Die Liste „Gespielt bei diesem Turnier“ entsteht von selbst, auch für später entfernte Dateien. Eine freie Lizenz (etwa Creative Commons) sagt
+  nichts darüber, ob der Urheber Mitglied der GEMA ist ⚑ prüfen.

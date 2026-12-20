@@ -921,7 +921,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     {
         (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
         return await db.Q<Zugangslink>().AsNoTracking().Include(g => g.AngelegtDurch)
-            .Where(g => g.TurnierId == turnierId && g.BeendetDurchId == null && (g.Art == Zugangslinkart.Feld || g.Art == Zugangslinkart.Monitor))
+            .Where(g => g.TurnierId == turnierId && g.BeendetDurchId == null && (g.Art == Zugangslinkart.Feld || g.Art == Zugangslinkart.Monitor || g.Art == Zugangslinkart.Regie))
             .OrderBy(g => g.Art).ThenBy(g => g.Feld).ThenBy(g => g.AngelegtDurch.Zeitpunkt).ToListAsync(abbruch);
     }
 
@@ -934,6 +934,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             Zugangslinkart.Feld => $"Feld {link.Feld}",
             Zugangslinkart.Gastverein => organisation ?? "Gastverein",
             Zugangslinkart.Kalender => "Kalender-Abo",
+            Zugangslinkart.Regie => "Mischpult",
             _ => link.Bezeichnung ?? "Monitor",
         };
     }

@@ -1,20 +1,22 @@
 {
   "name": "vereinperfekt-web",
   "version": "1.0.0",
-  "description": "VereinPerfekt – Live-Seite für Teilnehmende und Zuschauer (FA-906)",
+  "description": "VereinPerfekt – Live-Seite, Medienpult und Toranimation",
   "license": "EUPL-1.2",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --mode regie && vite build --mode monitor",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "lit": "^3.3.2"
+    "lit": "^3.3.2",
+    "three": "^0.170.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/three": "^0.170.0",
     "typescript": "^5.7.0",
     "vite": "^6.0.0"
   }
