@@ -163,6 +163,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Auswaerts.Mitfahrt>().HasIndex(m => m.MitfahrgesuchId).IsUnique()                  // ein Auto je Gesuch
             .HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Fundbuero.Fundsachenausgabe>().HasIndex(a => a.FundsacheId).IsUnique();           // eine Übergabe je Fundsache
+        builder.Entity<Domain.Kommunikation.Nachrichtenempfaenger>().HasIndex(e => new { e.GruppennachrichtId, e.PersonId, e.FuerPersonId }).IsUnique();
+        builder.Entity<Domain.Kommunikation.Lesebestaetigung>().HasIndex(l => new { l.GruppennachrichtId, l.PersonId }).IsUnique();
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
@@ -253,7 +255,7 @@ public static class Fremdschluessel
     private static readonly Dictionary<string, string> Synonyme = new()
     {
         ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
-        ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
+        ["FuerPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
     };
 

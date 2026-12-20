@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -86,23 +87,8 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             ergebnis.Add(ich);
         }
 
-        var beziehungen = await db.Q<Sorgebeziehung>().Where(s => s.PersonId == ich).ToListAsync(abbruch);
-        var ids = beziehungen.Select(b => b.Id).ToList();
-        var versionen = await db.Gueltig<Sorgebeziehungsversion>(Heute).Where(v => ids.Contains(v.SorgebeziehungId)).ToDictionaryAsync(v => v.SorgebeziehungId, abbruch);
-        var abweichungen = await db.Gueltig<Befugnisabweichung>(Heute).Where(x => ids.Contains(x.SorgebeziehungId)).ToListAsync(abbruch);
-        var kinder = beziehungen.Select(b => b.KindId).ToList();
-        var kerne = await db.Gueltig<Personenkern>(Heute).Where(k => kinder.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
-        var sperren = await db.Gueltig<Sperre>(Heute).Where(s => s.GesperrtePersonId == ich).Select(s => s.KindId).ToListAsync(abbruch);
-        foreach (var b in beziehungen.Where(b => versionen.ContainsKey(b.Id)))
-        {
-            var volljaehrig = kerne.TryGetValue(b.KindId, out var k) && Lebensalter.Volljaehrig(k.Geburtsdatum, Heute);
-            var befugnisse = Befugnisregel.Wirksam(versionen[b.Id].Art,
-                abweichungen.Where(x => x.SorgebeziehungId == b.Id).ToDictionary(x => x.Befugnis, x => x.Erteilt), volljaehrig, sperren.Contains(b.KindId));
-            if (befugnisse.Contains(Befugnis.Abmeldung))
-            {
-                ergebnis.Add(b.KindId);
-            }
-        }
+        ergebnis.UnionWith((await Familienrechte.VertretungenAsync(db, Heute, s => s.PersonId == ich, abbruch))
+            .Where(v => v.Befugnisse.Contains(Befugnis.Abmeldung)).Select(v => v.KindId));
 
         // Begleitperson „meldet mit an“ (FA-604)
         foreach (var kind in await db.Gueltig<Bezugsperson>(Heute).Where(x => x.PersonId == ich && x.Funktion == Bezugsfunktion.Begleitperson).Select(x => x.KindId)
@@ -276,12 +262,13 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var a = await LadenAsync(id, abbruch);
         (await turniere.DarfEinheitLeitenAsync(a.EinheitId, abbruch)).Sicherstellen();
         var mannschaft = await MannschaftAsync(a.EinheitId, abbruch);
-        var kerne = await db.Gueltig<Personenkern>(Heute).Where(k => mannschaft.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
+        var volljaehrige = await Familienrechte.VolljaehrigeAsync(db, Heute, mannschaft, abbruch);
+        var vertretende = await Familienrechte.ZustellberechtigteAsync(db, Heute, mannschaft, abbruch);
         var empfaenger = new Dictionary<Guid, List<Guid>>();
         foreach (var kind in mannschaft)
         {
-            var volljaehrig = kerne.TryGetValue(kind, out var k) && Lebensalter.Volljaehrig(k.Geburtsdatum, Heute);
-            var liste = volljaehrig ? [kind] : await ZustellberechtigteAsync(kind, abbruch);
+            // Erwachsene bekommen die Einladung selbst, bei rechtlicher Betreuung zusätzlich die betreuende Person
+            var liste = volljaehrige.Contains(kind) ? vertretende[kind].Prepend(kind) : vertretende[kind];
             foreach (var p in liste)
             {
                 (empfaenger.TryGetValue(p, out var l) ? l : empfaenger[p] = []).Add(kind);
@@ -290,8 +277,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
         var alle = empfaenger.Keys.Concat(mannschaft).Distinct().ToList();
         var namen = await NamenAsync(alle, abbruch);
-        var mails = (await db.Gueltig<Kontaktweg>(Heute).Where(k => alle.Contains(k.PersonId) && k.Art == Kontaktart.Mail).ToListAsync(abbruch))
-            .GroupBy(k => k.PersonId).ToDictionary(g => g.Key, g => g.OrderBy(k => k.Verwendung != Kontaktverwendung.Zustellung).ThenBy(k => k.Reihenfolge).First().Wert);
+        var mails = await postausgang.MailadressenAsync(empfaenger.Keys, abbruch);
         var vorgang = db.NeuerVorgang("Einladung Auswärtsturnier weitergeleitet", ausfuehrung, zeit);
         var (ort, beginn, t) = (a.Veranstaltung.Ort, a.Veranstaltung.Beginn, a.Teilnahme);
         var mitGeraet = await postausgang.PushEinstellenAsync(vorgang, empfaenger.Keys, "Neue Einladung", $"{a.Name} am {a.Datum:dd.MM.}: bitte zu- oder absagen.",
@@ -603,19 +589,6 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     private async Task<Dictionary<Guid, Auswaertsrueckmeldung>> LetzteAntwortenAsync(Guid id, CancellationToken abbruch) =>
         (await db.Q<Auswaertsrueckmeldung>().AsNoTracking().Include(r => r.Vorgang).Where(r => r.AuswaertsteilnahmeId == id).ToListAsync(abbruch))
         .GroupBy(r => r.PersonId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Vorgang.Zeitpunkt).ThenByDescending(r => r.Id).First());
-
-    private async Task<List<Guid>> ZustellberechtigteAsync(Guid kind, CancellationToken abbruch)
-    {
-        var beziehungen = await db.Q<Sorgebeziehung>().Where(s => s.KindId == kind).ToListAsync(abbruch);
-        var ids = beziehungen.Select(b => b.Id).ToList();
-        var versionen = await db.Gueltig<Sorgebeziehungsversion>(Heute).Where(v => ids.Contains(v.SorgebeziehungId)).ToDictionaryAsync(v => v.SorgebeziehungId, abbruch);
-        var abweichungen = await db.Gueltig<Befugnisabweichung>(Heute).Where(x => ids.Contains(x.SorgebeziehungId)).ToListAsync(abbruch);
-        var gesperrt = await db.Gueltig<Sperre>(Heute).Where(s => s.KindId == kind).Select(s => s.GesperrtePersonId).ToListAsync(abbruch);
-        return beziehungen.Where(b => versionen.ContainsKey(b.Id))
-            .Where(b => Befugnisregel.Wirksam(versionen[b.Id].Art, abweichungen.Where(x => x.SorgebeziehungId == b.Id).ToDictionary(x => x.Befugnis, x => x.Erteilt),
-                false, gesperrt.Contains(b.PersonId)).Contains(Befugnis.Zustellung))
-            .Select(b => b.PersonId).ToList();
-    }
 
     private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, CancellationToken abbruch) =>
         ids.Count == 0

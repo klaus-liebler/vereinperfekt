@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
@@ -116,28 +117,17 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
     private async Task<List<AkteBeziehung>> FamilieAsync(Guid personId, DateOnly stichtag, CancellationToken abbruch)
     {
-        var beziehungen = await db.Q<Sorgebeziehung>().Where(s => s.KindId == personId || s.PersonId == personId).ToListAsync(abbruch);
-        var ids = beziehungen.Select(b => b.Id).ToList();
-        var versionen = await db.Gueltig<Sorgebeziehungsversion>(stichtag).Where(v => ids.Contains(v.SorgebeziehungId))
-            .ToDictionaryAsync(v => v.SorgebeziehungId, abbruch);
-        var abweichungen = await db.Gueltig<Befugnisabweichung>(stichtag).Where(a => ids.Contains(a.SorgebeziehungId)).ToListAsync(abbruch);
-        var beteiligte = beziehungen.SelectMany(b => new[] { b.KindId, b.PersonId }).Distinct().ToList();
+        var vertretungen = await Familienrechte.VertretungenAsync(db, stichtag, s => s.KindId == personId || s.PersonId == personId, abbruch);
+        var beteiligte = vertretungen.SelectMany(v => new[] { v.KindId, v.PersonId }).Distinct().ToList();
         var namen = await db.Gueltig<Personenname>(stichtag).Where(n => beteiligte.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
-        var kerne = await db.Gueltig<Personenkern>(stichtag).Where(k => beteiligte.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
-        var sperren = await db.Gueltig<Sperre>(stichtag).Where(s => beteiligte.Contains(s.KindId)).ToListAsync(abbruch);
 
         var familie = new List<AkteBeziehung>();
-        foreach (var b in beziehungen.Where(b => versionen.ContainsKey(b.Id)))
+        foreach (var v in vertretungen)
         {
-            var art = versionen[b.Id].Art;
-            var volljaehrig = kerne.TryGetValue(b.KindId, out var k) && Lebensalter.Volljaehrig(k.Geburtsdatum, stichtag);
-            var befugnisse = Befugnisregel.Wirksam(art,
-                abweichungen.Where(a => a.SorgebeziehungId == b.Id).ToDictionary(a => a.Befugnis, a => a.Erteilt), volljaehrig,
-                sperren.Any(s => s.KindId == b.KindId && s.GesperrtePersonId == b.PersonId));
-            var istKind = b.KindId == personId;
-            var andere = istKind ? b.PersonId : b.KindId;
-            var beschreibung = istKind ? $"{Anzeige.Text(art)} (sorgt für diese Person)" : $"Kind ({Anzeige.Text(art)})";
-            familie.Add(new AkteBeziehung(andere, namen.TryGetValue(andere, out var n) ? n.Anzeigename : "?", beschreibung, befugnisse));
+            var istKind = v.KindId == personId;
+            var andere = istKind ? v.PersonId : v.KindId;
+            var beschreibung = istKind ? $"{Anzeige.Text(v.Art)} (sorgt für diese Person)" : $"Kind ({Anzeige.Text(v.Art)})";
+            familie.Add(new AkteBeziehung(andere, namen.TryGetValue(andere, out var n) ? n.Anzeigename : "?", beschreibung, v.Befugnisse));
         }
 
         var bezug = await db.Gueltig<Bezugsperson>(stichtag).Where(x => x.KindId == personId || x.PersonId == personId).ToListAsync(abbruch);

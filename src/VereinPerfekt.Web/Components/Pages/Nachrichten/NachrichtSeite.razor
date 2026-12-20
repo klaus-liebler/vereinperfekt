@@ -1,0 +1,89 @@
+@page "/nachrichten/{Id:guid}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Kommunikation
+@inject NachrichtenDienst Dienst
+
+<PageTitle>@(ansicht?.Betreff ?? "Nachricht") – VereinPerfekt</PageTitle>
+
+<p><a href="nachrichten">Alle Nachrichten</a></p>
+@if (fehler is not null)
+{
+    <h1>Nachricht</h1>
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (ansicht is { } a)
+{
+    <h1>@a.Betreff</h1>
+    <p>@a.Von an @a.Gruppe (@Anzeige.Text(a.Kreis)) · @Zeit(a.Gesendet)</p>
+    <p class="nachricht">@a.Text</p>
+
+    @if (a.DarfBestaetigen)
+    {
+        <form method="post" @formname="gelesen" @onsubmit="BestaetigenAsync">
+            <AntiforgeryToken />
+            <button type="submit">Gelesen</button>
+        </form>
+        <p class="fussnote">Die Leitung der Gruppe sieht, wer die Nachricht wann als gelesen bestätigt hat.</p>
+    }
+    else if (a.GelesenAm is { } am)
+    {
+        <p role="status">Von Ihnen als gelesen bestätigt am @Zeit(am).</p>
+    }
+
+    @if (a.Lesestand is { } stand)
+    {
+        <section aria-labelledby="lesestand">
+            <h2 id="lesestand">Lesestand: @stand.Count(z => z.Gelesen) von @stand.Count</h2>
+            <p class="fussnote">Bei Kindern genügt es, wenn eine der Personen bestätigt hat.</p>
+            <ul class="fundliste">
+                @foreach (var z in stand)
+                {
+                    <li class="@(z.Gelesen ? null : "dringend")">
+                        <p class="fund-kopf"><strong>@z.Mitglied</strong> <span class="status @(z.Gelesen ? null : "offen")">@(z.Gelesen ? "gelesen" : z.Leser.Count == 0 ? "nicht zugestellt" : "noch nicht gelesen")</span></p>
+                        @if (z.Leser.Count == 0)
+                        {
+                            <p>Für dieses Mitglied ist niemand eingetragen, der Nachrichten bekommen darf. Bitte persönlich informieren.</p>
+                        }
+                        @foreach (var l in z.Leser)
+                        {
+                            <p>@l.Name: @(l.GelesenAm is { } g ? $"gelesen am {Zeit(g)}" : "noch nicht gelesen")@(l.Benachrichtigt ? "" : " (ohne Mail und Handy-Mitteilung, sieht sie nur in der App)")</p>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private NachrichtAnsicht? ansicht;
+    private string? fehler;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override Task OnInitializedAsync() => LadenAsync();
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            ansicht = await Dienst.AnsichtAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+
+    private async Task BestaetigenAsync()
+    {
+        if (ansicht is not null)
+        {
+            await Dienst.BestaetigenAsync(Id);
+            await LadenAsync();
+        }
+    }
+
+    private static string Zeit(DateTimeOffset z) => Vereinszeit.Lokal(z).ToString("dd.MM.yyyy HH:mm");
+}

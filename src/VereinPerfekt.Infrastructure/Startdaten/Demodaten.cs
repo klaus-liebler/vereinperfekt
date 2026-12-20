@@ -4,6 +4,7 @@ using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
@@ -137,6 +138,7 @@ public static class Demodaten
         Fundbuero(db, tag, hallencup, jonas, anna);
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
+        Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -372,6 +374,25 @@ public static class Demodaten
     private static DateTimeOffset Zeitpunkt(DateOnly d) => new(d.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
 
     /// <summary>Vorgang der Demodaten mit erfundenem Zeitpunkt.</summary>
+    /// <summary>Nachricht an die E-Jugend (UC-403): Anna hat sie gelesen, Kerstin noch nicht; für Lukas und Mia sind keine Eltern erfasst.</summary>
+    private static void Nachricht(Datenbank db, DateOnly tag, Guid eJugend, Guid trainer, Guid anna, Guid kerstin, Guid mats, Guid noah)
+    {
+        DateTimeOffset Am(int tage, int stunde) => new(tag.AddDays(tage).ToDateTime(new TimeOnly(stunde, 0)), TimeSpan.Zero);
+        var n = new Gruppennachricht
+        {
+            EinheitId = eJugend, Kreis = Empfaengerkreis.Alle, Betreff = "Trikots und Helfer für den Hallencup",
+            Text = "Liebe Eltern, liebe Kinder,\n\nbitte bringt zum Hallencup das blaue Trikot mit. Am Kuchenstand fehlen noch zwei Helfer.\n\nViele Grüße\nJonas",
+        };
+        n.Durch(V(db, "Nachricht an Gruppe", Am(-1, 18), trainer));
+        var gelesen = new Lesebestaetigung { GruppennachrichtId = n.Id, PersonId = anna };
+        gelesen.Durch(V(db, "Nachricht gelesen", Am(-1, 19), anna, kanal: Kanal.App));
+        db.AddRange(n, gelesen);
+        foreach (var (person, fuer) in new[] { (trainer, trainer), (trainer, mats), (anna, mats), (kerstin, noah) })
+        {
+            db.Add(new Nachrichtenempfaenger { GruppennachrichtId = n.Id, PersonId = person, FuerPersonId = fuer });
+        }
+    }
+
     private static Vorgang V(Datenbank db, string art, DateTimeOffset zeitpunkt, Guid? person, string? grund = null, Kanal kanal = Kanal.Verwaltung)
     {
         var v = Vorgang.Neu(art, zeitpunkt, kanal, person, grund);

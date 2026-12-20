@@ -33,6 +33,7 @@ public static class Registrierung
         dienste.AddScoped<MeldeDienst>();
         dienste.AddSingleton<Turnierereignisse>();
         dienste.AddScoped<FundbueroDienst>();
+        dienste.AddScoped<NachrichtenDienst>();
         dienste.AddScoped<AuswaertsDienst>();
         dienste.AddScoped<AntragDienst>();
         dienste.AddScoped<HeuteDienst>();

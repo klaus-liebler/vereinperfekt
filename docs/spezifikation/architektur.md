@@ -121,6 +121,14 @@ Das Schlüsselpaar entsteht beim ersten Start als `vapid.json` im Schlüsselordn
 Geht es verloren, müssen alle ihre Geräte neu anmelden. Ziele sind nur die Push-Dienste der Browserhersteller (`Pushregeln`), weil der Server
 eine vom Gerät gelieferte Adresse aufruft. Im Browser braucht Web Push HTTPS (außer auf `localhost`).
 
+## Nachrichten an Gruppen (Modul 4)
+
+`Gruppennachricht` (Ereignis) trägt Gruppe, Empfängerkreis, Betreff und Text; `Nachrichtenempfaenger` hält als Unterzeile fest, wer sie für
+welches Mitglied bekommen hat (Nachweis, weil sich Gruppe und Familie ändern), `Lesebestaetigung` ist ein eigenes Ereignis je Person.
+`Nachrichtenregeln.Empfaenger` wählt deterministisch aus. Nicht gespeichert, sondern berechnet: wer benachrichtigt wurde (Postausgang am
+selben Vorgang) und für welche Mitglieder niemand erfasst war (Mitgliedschaften zum Wissensstand des Versands). `Familienrechte` ist die eine
+Stelle, die Sorgebeziehung, Abweichung, Volljährigkeit und Sperre zu wirksamen Befugnissen zusammenführt (Akte, Auswärtsturniere, Nachrichten).
+
 ## Veranstaltungsrahmen (Modul 14)
 
 Veranstaltung ist der gemeinsame Rahmen; Turnier, Laufevent, Konzert, Vorstellung, Versammlung, Ehrungen und Geselliges sind

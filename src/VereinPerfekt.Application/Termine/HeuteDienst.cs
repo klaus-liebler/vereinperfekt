@@ -3,6 +3,7 @@ using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Antraege;
@@ -33,7 +34,7 @@ public sealed record Termin(Guid Id, Terminart Art, string Titel, string Mannsch
     public bool Abgesagt => Personen.Count > 0 && Personen.All(p => p.Antwort == Antwort.Absage);
 }
 
-/// <summary>Was für die eigene Funktion im Verein zu tun ist.</summary>
+/// <summary>Was zu tun ist: ungelesene Nachrichten und Aufgaben der eigenen Funktion im Verein.</summary>
 public sealed record Aufgabe(string Text, string Link);
 
 public sealed record HeuteAnsicht(string Vorname, DateOnly Heute, IReadOnlyList<Termin> Termine, IReadOnlyList<Aufgabe> Aufgaben);
@@ -54,7 +55,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     {
         var ich = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
         return new HeuteAnsicht((await VornamenAsync([ich], abbruch)).GetValueOrDefault(ich, ""), Heute,
-            await TermineAsync(ich, Heute, Heute.AddDays(Vorschautage), abbruch), await AufgabenAsync(abbruch));
+            await TermineAsync(ich, Heute, Heute.AddDays(Vorschautage), abbruch), await AufgabenAsync(ich, abbruch));
     }
 
     /// <summary>Termine einer Person im Zeitraum (Tage einschließlich). Ohne Rechteprüfung: nur für die Person selbst und ihr Kalender-Abo.</summary>
@@ -108,9 +109,14 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         return termine.OrderBy(t => t.Datum).ThenBy(t => t.Beginn).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
     }
 
-    private async Task<IReadOnlyList<Aufgabe>> AufgabenAsync(CancellationToken abbruch)
+    private async Task<IReadOnlyList<Aufgabe>> AufgabenAsync(Guid ich, CancellationToken abbruch)
     {
         var aufgaben = new List<Aufgabe>();
+        if (await NachrichtenDienst.Ungelesen(db, ich).CountAsync(abbruch) is > 0 and var nachrichten)
+        {
+            aufgaben.Add(new(nachrichten == 1 ? "1 Nachricht ist noch nicht gelesen" : $"{nachrichten} Nachrichten sind noch nicht gelesen", "nachrichten"));
+        }
+
         if ((await mitglieder.DarfVerwaltenAsync(abbruch)).Erlaubt
             && await db.Q<Mitgliedsantrag>().CountAsync(a => !db.Q<Antragsentscheidung>().Any(e => e.MitgliedsantragId == a.Id), abbruch) is > 0 and var antraege)
         {

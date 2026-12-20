@@ -1,0 +1,109 @@
+@page "/nachrichten"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Kommunikation
+@using VereinPerfekt.Domain.Kommunikation
+@inject NachrichtenDienst Dienst
+@inject NavigationManager Navigation
+
+<PageTitle>Nachrichten – VereinPerfekt</PageTitle>
+
+@* Nachrichten der Leitung an ihre Gruppe (UC-403). Statisch gerendert mit einfachen Formularen (FA-401). *@
+<h1>Nachrichten</h1>
+<p class="einleitung">Nachrichten der Übungsleitung an ihre Gruppe. Bei Minderjährigen geht jede Nachricht immer auch an die Eltern.</p>
+
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+<div class="spalten erfassung">
+    <section aria-labelledby="liste">
+        <h2 id="liste">Alle Nachrichten</h2>
+        @if (zeilen.Count == 0)
+        {
+            <p>Noch keine Nachrichten.</p>
+        }
+        <ul class="fundliste">
+            @foreach (var z in zeilen)
+            {
+                <li class="@(z.Ungelesen ? "dringend" : null)">
+                    <p class="fund-kopf"><a href="@($"nachrichten/{z.Id}")"><strong>@z.Betreff</strong></a>
+                        @if (z.Ungelesen)
+                        {
+                            <span class="status offen">noch nicht gelesen</span>
+                        }
+                    </p>
+                    <p>@z.Gruppe · @(z.VonMir ? "von mir" : $"von {z.Von}") · @Vereinszeit.Lokal(z.Gesendet).ToString("dd.MM.yyyy HH:mm")</p>
+                </li>
+            }
+        </ul>
+    </section>
+
+    @if (gruppen.Count > 0)
+    {
+        <section aria-labelledby="neu">
+            <h2 id="neu">Nachricht schreiben</h2>
+            <form class="formular" method="post" @formname="senden" @onsubmit="SendenAsync">
+                <AntiforgeryToken />
+                <label>
+                    Gruppe
+                    <select name="EinheitId">
+                        @foreach (var g in gruppen)
+                        {
+                            <option value="@g.EinheitId" selected="@(g.EinheitId == EinheitId)">@g.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>
+                    Empfänger
+                    <select name="Kreis">
+                        @foreach (var k in Enum.GetValues<Empfaengerkreis>())
+                        {
+                            <option value="@k" selected="@(k == Kreis)">@Anzeige.Text(k)</option>
+                        }
+                    </select>
+                </label>
+                <label>Betreff <input name="Betreff" value="@Betreff" maxlength="@Nachrichtenregeln.HoechstlaengeBetreff" required /></label>
+                <label>Nachricht <textarea name="Text" rows="8" maxlength="@Nachrichtenregeln.HoechstlaengeText" required>@Text</textarea></label>
+                <p class="fussnote">Der Text geht auch per Mail an alle Empfänger: bitte nichts Vertrauliches über einzelne Personen schreiben.</p>
+                <button type="submit" class="knopf">An die Gruppe senden</button>
+            </form>
+        </section>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<NachrichtZeile> zeilen = [];
+    private IReadOnlyList<Einheitsangaben> gruppen = [];
+    private string? fehler;
+
+    [SupplyParameterFromForm] private Guid EinheitId { get; set; }
+
+    [SupplyParameterFromForm] private Empfaengerkreis Kreis { get; set; }
+
+    [SupplyParameterFromForm] private string? Betreff { get; set; }
+
+    [SupplyParameterFromForm] private string? Text { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        zeilen = await Dienst.ListeAsync();
+        gruppen = await Dienst.GruppenAsync();
+    }
+
+    private async Task SendenAsync()
+    {
+        Guid id;
+        try
+        {
+            id = await Dienst.SendenAsync(EinheitId, Kreis, Betreff, Text);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+            return;
+        }
+
+        Navigation.NavigateTo($"nachrichten/{id}");   // Weiterleitung: Neuladen schickt die Nachricht nicht noch einmal
+    }
+}

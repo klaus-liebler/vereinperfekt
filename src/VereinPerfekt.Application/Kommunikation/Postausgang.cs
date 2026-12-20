@@ -84,6 +84,12 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         return abos.Select(a => a.PersonId).ToHashSet();
     }
 
+    /// <summary>Mailadresse je Person (Zustelladresse vor den übrigen); wer keine hat, fehlt.</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> MailadressenAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch = default) =>
+        (await db.Gueltig<Kontaktweg>(Vereinszeit.Heute(zeit)).Where(k => personen.Contains(k.PersonId) && k.Art == Kontaktart.Mail).ToListAsync(abbruch))
+        .GroupBy(k => k.PersonId)
+        .ToDictionary(g => g.Key, g => g.OrderBy(k => k.Verwendung != Kontaktverwendung.Zustellung).ThenBy(k => k.Reihenfolge).First().Wert);
+
     private Postausgangseintrag Einstellen(Vorgang vorgang, Postausgangseintrag e)
     {
         e.Durch(vorgang);

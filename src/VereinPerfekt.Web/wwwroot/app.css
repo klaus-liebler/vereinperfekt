@@ -185,3 +185,6 @@ img.qr { display: block; width: 200px; height: auto; background: #fff; }
 .termine > li { max-width: 48rem; }
 .aufs-handy { margin-top: 1.5rem; }
 .aufs-handy summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+
+/* Nachrichten: Zeilenumbrüche des Textes bleiben erhalten */
+.nachricht { white-space: pre-line; max-width: 70ch; overflow-wrap: anywhere; }

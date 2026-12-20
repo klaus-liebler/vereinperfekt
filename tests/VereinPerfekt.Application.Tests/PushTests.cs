@@ -132,7 +132,7 @@ public class PushTests(Testdatenbank t)
 
         var cup = await Testdatenbank.EinladungAsync(db, "Push-Cup", A);
         (await t.Auswaerts(db, await PersonAsync(db, "jonas.brinkmann")).WeiterleitenAsync(cup, A)).Meldung.ShouldContain("Mitteilungen aufs Handy für 1 Person(en)");
-        var eintrag = await db.Q<Postausgangseintrag>().SingleAsync(e => e.PushaboId == geraet.Id, A);
+        var eintrag = await db.Q<Postausgangseintrag>().SingleAsync(e => e.PushaboId == geraet.Id && e.Anlass == "Auswärtsturnier", A);
         (eintrag.EmpfaengerPersonId, eintrag.Weg, eintrag.Link, eintrag.Adresse).ShouldBe((null, Zustellweg.Push, $"auswaerts/{cup}", null));   // folgt aus dem Gerät
         (await Post(db, await PersonAsync(db, "jonas.brinkmann")).UebersichtAsync(A)).Single(z => z.Id == eintrag.Id).Adresse.ShouldBe("Chrome auf Android");
         (eintrag.Betreff + eintrag.Text).ShouldNotContain("Noah");

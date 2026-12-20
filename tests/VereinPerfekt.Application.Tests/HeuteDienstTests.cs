@@ -60,7 +60,7 @@ public class HeuteDienstTests(Testdatenbank t)
         await using var db = t.Neu();
         var eltern = await Heute(db, await PersonAsync(db, "kerstin.overbeck")).AnsichtAsync(A);
         eltern.Termine.ShouldContain(x => x.Art == Terminart.EigenesTurnier && x.Datum == Testdatenbank.Turniertag);
-        eltern.Aufgaben.ShouldBeEmpty();
+        eltern.Aufgaben.ShouldAllBe(x => x.Link == "nachrichten");
 
         await using var zuruecknehmen = await db.Database.BeginTransactionAsync(A);
         var antrag = new Domain.Antraege.Mitgliedsantrag { Vorname = "Test", Nachname = "Heute" };
