@@ -2,13 +2,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using VereinPerfekt.Application.Fundbuero;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Turniere;
 
 namespace VereinPerfekt.Infrastructure.Hintergrund;
 
 /// <summary>
-/// Löscht einmal täglich abgelaufene Personendaten: Name und Kontakt von Gästen in Verlustmeldungen (FA-2003) und Kader vergangener
-/// Turniere (FA-809). Scheitert ein Schritt, laufen die anderen trotzdem.
+/// Löscht einmal täglich abgelaufene Personendaten: Name und Kontakt von Gästen in Verlustmeldungen (FA-2003), Kader vergangener
+/// Turniere (FA-809) und Nachrichten an Gruppen samt Lesebestätigungen (FA-404). Scheitert ein Schritt, laufen die anderen trotzdem.
 /// </summary>
 public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, ILogger<TaeglichesAufraeumen> log) : BackgroundService
 {
@@ -19,6 +20,7 @@ public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, 
         {
             await AusfuehrenAsync("Gastdaten im Fundbüro", d => d.GetRequiredService<FundbueroDienst>().GastdatenLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Kaderdaten", d => d.GetRequiredService<MeldeDienst>().KaderdatenLoeschenAsync(stoppingToken));
+            await AusfuehrenAsync("Nachrichten", d => d.GetRequiredService<NachrichtenDienst>().AbgelaufeneLoeschenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));
     }

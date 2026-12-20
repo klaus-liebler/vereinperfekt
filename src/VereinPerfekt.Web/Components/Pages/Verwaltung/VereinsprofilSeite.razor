@@ -27,6 +27,7 @@
                 <dt>Eigene Mail ab</dt><dd>@profil.EigeneMailAb Jahren</dd>
                 <dt>Kaderdaten löschen</dt><dd>@profil.Fristen.Kaderdaten Tage nach dem Turnier</dd>
                 <dt>Fundsachen aufbewahren</dt><dd>@profil.Fristen.Fundsachen Tage, Wertsachen und Hilfsmittel @profil.Fristen.Wertsachen Tage</dd>
+                <dt>Nachrichten löschen</dt><dd>@profil.Fristen.Nachrichten Tage nach dem Versand, samt Lesebestätigungen</dd>
             </dl>
         </section>
 
@@ -52,8 +53,9 @@
                     <label>Kaderdaten von Gastvereinen, nach dem Turnier <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristKader" /></label>
                     <label>Fundsachen <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristFund" /></label>
                     <label>Wertsachen und Hilfsmittel <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristWert" /></label>
-                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen und @Aufbewahrungsfristen.Vorgabe.Wertsachen Tage.
-                        Eine kürzere Frist löscht ältere Kaderdaten beim nächsten täglichen Lauf endgültig.</p>
+                    <label>Nachrichten an Gruppen und Lesebestätigungen <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristNachricht" /></label>
+                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen und @Aufbewahrungsfristen.Vorgabe.Nachrichten Tage.
+                        Eine kürzere Frist löscht ältere Kaderdaten und Nachrichten beim nächsten täglichen Lauf endgültig.</p>
                 </fieldset>
                 <label>gilt ab <input type="date" @bind="ab" /></label>
                 @if (fehler is not null)
@@ -71,7 +73,7 @@
     private Freigabe? freigabe;
     private Vereinsart art;
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb;
-    private int fristKader, fristFund, fristWert;
+    private int fristKader, fristFund, fristWert, fristNachricht;
     private bool turniere;
     private DateOnly ab;
     private string? fehler;
@@ -92,7 +94,7 @@
         selbstbedienungAb = profil.SelbstbedienungAb;
         eigeneMailAb = profil.EigeneMailAb;
         turniere = profil.Turniere;
-        (fristKader, fristFund, fristWert) = profil.Fristen;
+        (fristKader, fristFund, fristWert, fristNachricht) = profil.Fristen;
     }
 
     private async Task SpeichernAsync()
@@ -100,7 +102,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert));
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht));
             await LadenAsync();
         }
         catch (FachlicherFehler f)

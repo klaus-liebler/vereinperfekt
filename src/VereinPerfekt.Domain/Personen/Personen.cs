@@ -199,7 +199,10 @@ public enum Sperrart
     Abholverbot,
 }
 
-/// <summary>Gerichtliche oder behördliche Sperre gegen eine Person in Bezug auf ein Kind; geht allen Befugnissen vor.</summary>
+/// <summary>
+/// Gerichtliche oder behördliche Sperre gegen eine Person in Bezug auf ein Kind; geht den Befugnissen vor. Ein Abholverbot nimmt nur das
+/// Abholen, jede andere Sperre alle Befugnisse (<see cref="Befugnisregel.Wirksam"/>).
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(KindId), nameof(GesperrtePersonId), nameof(Art))]
 [Schutzstufe(Schutzstufe.Sensibel)]
 public class Sperre : BitemporaleVersion
@@ -252,13 +255,15 @@ public static class Befugnisregel
         && befugnis is Befugnis.Auskunft or Befugnis.Zustellung or Befugnis.Einwilligung or Befugnis.Abmeldung or Befugnis.Zahlung;
 
     /// <summary>
-    /// Wirksame Befugnisse zum Stichtag: Standard der Art, dann einzelne Abweichungen, dann Ende mit Volljährigkeit; eine Sperre geht allem vor
-    /// (SchulPerfekt FK-02). Notfallkontakte sind davon unberührt (FA-210).
+    /// Wirksame Befugnisse zum Stichtag: Standard der Art, dann einzelne Abweichungen, dann Ende mit Volljährigkeit; zuletzt die Sperren:
+    /// Ein Abholverbot nimmt nur das Abholen (Klaus, 20.12.2026), jede andere Sperre alles (SchulPerfekt FK-02). Notfallkontakte sind davon unberührt (FA-210).
     /// </summary>
-    public static IReadOnlyList<Befugnis> Wirksam(Sorgeart art, IReadOnlyDictionary<Befugnis, bool> abweichungen, bool volljaehrig, bool gesperrt)
+    public static IReadOnlyList<Befugnis> Wirksam(Sorgeart art, IReadOnlyDictionary<Befugnis, bool> abweichungen, bool volljaehrig,
+        IReadOnlyCollection<Sperrart> sperren)
     {
         ArgumentNullException.ThrowIfNull(abweichungen);
-        if (gesperrt)
+        ArgumentNullException.ThrowIfNull(sperren);
+        if (sperren.Any(s => s != Sperrart.Abholverbot))
         {
             return [];
         }
@@ -266,6 +271,7 @@ public static class Befugnisregel
         return Enum.GetValues<Befugnis>()
             .Where(b => abweichungen.TryGetValue(b, out var erteilt) ? erteilt : Standard(art, b))
             .Where(b => !volljaehrig || !EndetMitVolljaehrigkeit(art, b))
+            .Where(b => b != Befugnis.Abholung || sperren.Count == 0)
             .ToList();
     }
 }

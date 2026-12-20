@@ -196,6 +196,38 @@ public sealed class NachrichtenDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         await db.SaveChangesAsync(abbruch);
     }
 
+    /// <summary>
+    /// Löscht Gruppennachrichten nach der Frist im Vereinsprofil (FA-404): samt Empfängern, Lesebestätigungen und den verschickten Kopien im
+    /// Postausgang, sonst bliebe der Text dort stehen. Vom Versand bleibt der Vorgang (wer, wann, ohne Inhalt); der Vorgang einer
+    /// Lesebestätigung sagt nur, wer wann gelesen hat, und geht mit. Liefert die Zahl der gelöschten Nachrichten.
+    /// </summary>
+    public async Task<int> AbgelaufeneLoeschenAsync(CancellationToken abbruch = default)
+    {
+        var frist = (await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Nachrichten;
+        var grenze = zeit.GetUtcNow().AddDays(-frist);
+        var nachrichten = await db.Q<Gruppennachricht>().Where(n => n.Vorgang.Zeitpunkt < grenze).ToListAsync(abbruch);
+        if (nachrichten.Count == 0)
+        {
+            return 0;
+        }
+
+        var ids = nachrichten.Select(n => n.Id).ToList();
+        var vorgaenge = nachrichten.Select(n => n.VorgangId).ToList();
+        var post = await db.Q<Postausgangseintrag>().Where(e => vorgaenge.Contains(e.VorgangId)).ToListAsync(abbruch);
+        var postIds = post.Select(e => e.Id).ToList();
+        var gelesen = await db.Q<Lesebestaetigung>().Include(l => l.Vorgang).Where(l => ids.Contains(l.GruppennachrichtId)).ToListAsync(abbruch);
+        db.RemoveRange(await db.Q<Zustellversuch>().Where(v => postIds.Contains(v.PostausgangseintragId)).ToListAsync(abbruch));
+        db.RemoveRange(post);
+        db.RemoveRange(gelesen);
+        db.RemoveRange(gelesen.Select(l => l.Vorgang));
+        db.RemoveRange(await db.Q<Nachrichtenempfaenger>().Where(e => ids.Contains(e.GruppennachrichtId)).ToListAsync(abbruch));
+        db.RemoveRange(nachrichten);
+        db.Add(Vorgang.Neu("Nachrichten gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Versand",
+            grund: $"{nachrichten.Count} Nachrichten, {gelesen.Count} Lesebestätigungen"));
+        await db.SaveChangesAsync(abbruch);
+        return nachrichten.Count;
+    }
+
     private static FachlicherFehler NichtGefunden() => new("NACHRICHT_UNBEKANNT", "Diese Nachricht gibt es nicht, oder sie ging nicht an Sie.");
 
     private static string Name(Dictionary<Guid, string> namen, Guid? person) => person is { } p ? namen.GetValueOrDefault(p, "?") : "?";

@@ -70,7 +70,7 @@ Konzepte und sinnvolle Abstraktionen prüfen und Befunde vorlegen.
   nur einen Verweis mehr.
 - **Postausgang:** Push-Einträge verweisen nur auf das `Pushabo` (Person und Gerätename folgen daraus); Mails halten Adresse und Text als
   Nachweis fest, was wohin ging.
-- **Aufbewahrungsfristen** stehen bitemporal als eine Zeile je `Aufbewahrungsart` (Kaderdaten, Fundsachen, Wertsachen); fehlt eine, gilt die
+- **Aufbewahrungsfristen** stehen bitemporal als eine Zeile je `Aufbewahrungsart` (Kaderdaten, Fundsachen, Wertsachen, Nachrichten); fehlt eine, gilt die
   Vorgabe.
 - Bewusst flach: `Mitgliedsantrag` (unveränderlicher Beleg dessen, was eingereicht wurde), `Kaderbestaetigung.Eintraege` und
   `BestaetigtVon` (Beleg, was ein Gastverein bestätigt hat).

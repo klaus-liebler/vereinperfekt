@@ -18,7 +18,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-501 | Eltern-Kind-Verknüpfung mit Sorgerechtsstatus; getrennt lebende Eltern mit getrennten Konten | Muss | 1 |
+| FA-501 | Eltern-Kind-Verknüpfung mit Sorgerechtsstatus; getrennt lebende Eltern mit getrennten Konten. Sperren gehen den Befugnissen vor: Ein Abholverbot nimmt nur das Abholen, Auskunfts- und Kontaktsperre nehmen alles (Klaus, 20.12.2026) | Muss | 1 |
 | FA-502 | Altersgrenzen (Selbstbedienung, Stimmrecht, Einwilligungsfähigkeit) aus Vereinsprofil und Satzung | Muss | 1 |
 | FA-503 | Führungszeugnis nur als Vermerk (Datum der Einsicht, Ergebnis „ohne Eintrag“), keine Kopie speichern (§ 72a SGB VIII ⚑) | Muss | 1 |
 | FA-504 | Notfallkontakte und Gesundheitshinweise für Übungsleitung im Termin sichtbar, offline auf dem Handy verfügbar | Muss | 1 |

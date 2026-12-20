@@ -99,4 +99,52 @@ public class NachrichtenDienstTests(Testdatenbank t)
         stand.Single(z => z.Mitglied == "Emir Yilmaz").Leser.ShouldBeEmpty();
         await tx.RollbackAsync(A);
     }
+
+    [Fact]
+    public async Task Abholverbot_schliesst_nicht_von_Nachrichten_aus()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (petra, derya) = (await PersonAsync(db, "petra.lohmann"), await PersonAsync(db, "derya.yilmaz"));
+        var team = await EinheitAsync(db, "Inklusionsteam Fußball");
+        await using var tx = await db.Database.BeginTransactionAsync(A);
+        var emir = await db.Q<Sorgebeziehung>().Where(s => s.PersonId == derya).Select(s => s.KindId).SingleAsync(A);
+        var v = Vorgang.Neu("Testsperre", Jetzt, Kanal.Startdaten);
+        db.AddRange(v, new Sperre { KindId = emir, GesperrtePersonId = derya, Art = Sperrart.Abholverbot, GueltigVon = Testdatenbank.Turniertag, ErfasstDurchId = v.Id });
+        await db.SaveChangesAsync(A);
+
+        var id = await Dienst(db, petra).SendenAsync(team, Empfaengerkreis.Eltern, "Sommerfest", "Wer bringt Salat mit?", A);
+        (await Dienst(db, derya).AnsichtAsync(id, A)).DarfBestaetigen.ShouldBeTrue();
+        await tx.RollbackAsync(A);
+    }
+
+    [Fact]
+    public async Task Nach_der_Frist_verschwindet_die_Nachricht_mit_allen_Kopien()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (jonas, kerstin) = (await PersonAsync(db, "jonas.brinkmann"), await PersonAsync(db, "kerstin.overbeck"));
+        var eJugend = await EinheitAsync(db, "Fußball E-Jugend");
+        await using var tx = await db.Database.BeginTransactionAsync(A);   // sonst verschickt ein anderer Test die Kopie, während sie gelöscht wird
+        var vorher = Jetzt.AddDays(-366);
+        var alt = await Dienst(db, jonas, vorher).SendenAsync(eJugend, Empfaengerkreis.Alle, "Altes Fristtest", "Alter Text", A);
+        await Dienst(db, kerstin, vorher).BestaetigenAsync(alt, A);
+        var neu = await Dienst(db, jonas, Jetzt.AddDays(-364)).SendenAsync(eJugend, Empfaengerkreis.Alle, "Neues Fristtest", "Neuer Text", A);
+        var versand = await db.Q<Gruppennachricht>().Where(n => n.Id == alt).Select(n => n.VorgangId).SingleAsync(A);
+        var gelesen = await db.Q<Lesebestaetigung>().Where(l => l.GruppennachrichtId == alt).Select(l => l.VorgangId).SingleAsync(A);
+        // Eine verschickte Kopie mit Versuch, unabhängig davon, wer in den Demodaten eine Mailadresse hat
+        var kopie = new Postausgangseintrag { VorgangId = versand, EmpfaengerPersonId = kerstin, Adresse = "a@verein.example.org", Betreff = "Altes Fristtest", Text = "Alter Text" };
+        db.AddRange(kopie, new Zustellversuch { PostausgangseintragId = kopie.Id, Zeitpunkt = vorher, Erfolgreich = true, Kanal = "Mock" });
+        await db.SaveChangesAsync(A);
+
+        db.ChangeTracker.Clear();
+        (await Dienst(db, null).AbgelaufeneLoeschenAsync(A)).ShouldBe(1);
+        (await db.Q<Gruppennachricht>().Where(n => n.Id == alt || n.Id == neu).Select(n => n.Id).ToListAsync(A)).ShouldBe([neu]);
+        (await db.Q<Postausgangseintrag>().AnyAsync(e => e.VorgangId == versand, A)).ShouldBeFalse("sonst bliebe der Text im Postausgang stehen");
+        (await db.Q<Vorgang>().Where(v => v.Id == versand || v.Id == gelesen).Select(v => v.Id).ToListAsync(A)).ShouldBe([versand]);
+        var protokoll = await db.Q<Vorgang>().SingleAsync(v => v.Art == "Nachrichten gelöscht", A);
+        (protokoll.Kanal, protokoll.Regel, protokoll.Grund).ShouldBe((Kanal.Automatik, "Löschfrist 365 Tage nach dem Versand", "1 Nachrichten, 1 Lesebestätigungen"));
+        (await Dienst(db, null).AbgelaufeneLoeschenAsync(A)).ShouldBe(0);
+        await tx.RollbackAsync(A);
+    }
 }

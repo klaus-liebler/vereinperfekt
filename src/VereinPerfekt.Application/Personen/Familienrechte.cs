@@ -23,11 +23,10 @@ internal static class Familienrechte
         var versionen = await db.Gueltig<Sorgebeziehungsversion>(tag).Where(v => ids.Contains(v.SorgebeziehungId)).ToDictionaryAsync(v => v.SorgebeziehungId, abbruch);
         var abweichungen = (await db.Gueltig<Befugnisabweichung>(tag).Where(a => ids.Contains(a.SorgebeziehungId)).ToListAsync(abbruch)).ToLookup(a => a.SorgebeziehungId);
         var volljaehrige = await VolljaehrigeAsync(db, tag, kinder, abbruch);
-        var sperren = (await db.Gueltig<Sperre>(tag).Where(s => kinder.Contains(s.KindId)).Select(s => new { s.KindId, s.GesperrtePersonId }).ToListAsync(abbruch))
-            .Select(s => (s.KindId, s.GesperrtePersonId)).ToHashSet();
+        var sperren = (await db.Gueltig<Sperre>(tag).Where(s => kinder.Contains(s.KindId)).ToListAsync(abbruch)).ToLookup(s => (s.KindId, s.GesperrtePersonId), s => s.Art);
         return beziehungen.Where(b => versionen.ContainsKey(b.Id))
             .Select(b => new Vertretung(b.KindId, b.PersonId, versionen[b.Id].Art, Befugnisregel.Wirksam(versionen[b.Id].Art,
-                abweichungen[b.Id].ToDictionary(a => a.Befugnis, a => a.Erteilt), volljaehrige.Contains(b.KindId), sperren.Contains((b.KindId, b.PersonId)))))
+                abweichungen[b.Id].ToDictionary(a => a.Befugnis, a => a.Erteilt), volljaehrige.Contains(b.KindId), sperren[(b.KindId, b.PersonId)].ToList())))
             .ToList();
     }
 
