@@ -18,3 +18,6 @@
 | NFA-14 | Qualität | Build mit Warnungen als Fehler, Tests für Rechte und Grenzfälle, Architekturtests für Datenregeln, Browserprüfung |
 | NFA-15 | Erweiterbarkeit | Vereinsprofile, Turnierformate, Tabellenregeln und Adapter ohne Änderung des Kerns ergänzbar |
 | NFA-16 | Pseudonyme | Kurzkennungen aus SHA-256 der Id (10 Hex-Zeichen), nie aus dem Id-Präfix (SchulPerfekt NFA-20) |
+| NFA-17 | Live-Modul, Last | 10.000 Zuschauende gleichzeitig je Veranstaltung auf einem Server (FA-906). Der Aufwand zum Erzeugen der Pakete hängt nicht von ihrer Zahl ab; Lasttest vor dem ersten großen Lauf ⚑ Zielwert bestätigen |
+| NFA-18 | Live-Modul, Aktualität | Neues ist nach höchstens N Sekunden (FA-908) plus 2 s sichtbar, nach einer Ruhephase nach 2 s. NFA-05 gilt weiter für Monitor und Erfassung |
+| NFA-19 | Live-Modul, Größe | erste Ansicht höchstens 100 KiB komprimiert (Programm, Gestaltung und erste Pakete, ohne Bilder), je Paket höchstens 64 KiB unkomprimiert |

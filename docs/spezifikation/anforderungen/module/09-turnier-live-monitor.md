@@ -13,6 +13,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-903 | Hinweisfolien einblenden: Essensstände (Grill am Eingang, Kuchenbuffet in der Halle), Sponsoren, Fundsachen, Siegerehrung | Veranstaltungsleitung | Zeitplan der Hinweise festlegen | 1 |
 | UC-904 | Durchsage-Folie sofort einblenden („Team Blau bitte zu Feld 2“) | Turnierleitung | – | 2 |
 | UC-905 | Zuschauer sehen dieselben Inhalte auf dem Handy per QR-Code | Gast | Turnier abonnieren (Push) | 1 |
+| UC-906 | Teilnehmende und Zuschauer verfolgen ein Turnier oder einen Lauf live auf dem Handy: Stand, Ergebnisse, nächste Spiele; die Seite hält sich selbst aktuell (Klaus, 20.12.2026) | Gast | eigene Mannschaft oder Startnummer merken | 1 |
 
 ## Funktionale Anforderungen
 
@@ -23,3 +24,22 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-903 | Hinweise und Werbung als eigene Inhalte mit Bild, Gültigkeit und Ort (Essensverkaufsstellen mit Lageplan) | Muss | 1 |
 | FA-904 | Aktualisierung ohne Neuladen; bei Verbindungsverlust letzter Stand mit Zeitstempel | Muss | 1 |
 | FA-905 | Auch für Belegungsplan (FA-706) und Vereinsheim-Infobildschirm nutzbar | Kann | 2 |
+| FA-906 | **Live-Modul für Teilnehmende und Zuschauer** (Klaus, 20.12.2026): schlanke Einzelseiten-Anwendung unter `/live/{code}`, zuerst fürs Handy, ohne Anmeldung, statisch ausgeliefert und ohne Blazor-Verbindung je Zuschauer. Zeigt aktuellen Turnierstand, laufende und nächste Spiele, Tabellen und Ergebnisse; für Läufe FA-2309 | Muss | 1 |
+| FA-907 | **Datenpakete:** Der Server erzeugt jedes Paket einmal, unabhängig von der Zahl der Zuschauer, als versioniertes JSON (ETag, Cache-Control, komprimiert). Ein neues Paket entsteht nur, wenn sich sein Inhalt geändert hat | Muss | 1 |
+| FA-908 | **Takt:** Die erste Änderung nach einer Ruhephase geht sofort hinaus, danach je Paket höchstens alle N Sekunden; die letzte Änderung geht nie verloren. N ist je Veranstaltung einstellbar, Vorgabe 15 s für Turniere, 30 s für Läufe (⚑ Klaus) | Muss | 1 |
+| FA-909 | **Melden statt senden:** Ein Kanal meldet nur „Paket X hat jetzt Version 17“, der Client lädt das Paket per HTTP. Er abonniert nur die Pakete, die er gerade anzeigt. Nach einem Abbruch verbindet er sich mit wachsendem, zufällig gestreutem Abstand neu und gleicht zuerst die Versionen ab; ohne Kanal fragt er alle N Sekunden. Vorschlag: Server-Sent Events, WebSocket nur, falls nötig (⚑ Klaus) | Muss | 1 |
+| FA-910 | **Pakete fachlich geschnitten**, beim Turnier je Gruppe, je Feld, Endrunde und Spielplan, dazu ein Verzeichnis der Pakete mit Version. Höchstens 64 KiB je Paket vor der Komprimierung; größere werden geteilt | Muss | 1 |
+| FA-911 | **Neuladen überflüssig machen:** immer sichtbar „Live – aktualisiert vor 12 s“, bei Abbruch „Verbindung unterbrochen, wird neu aufgebaut“ mit dem letzten Stand (FA-904). F5 und Strg+R zeigen kurz „Nicht nötig, die Seite aktualisiert sich selbst“; auf dem Handy löst Ziehen kein Neuladen aus (`overscroll-behavior`). Kein `beforeunload`-Dialog, siehe Regeln | Muss | 1 |
+| FA-912 | **Inklusion und Datenschutz** (Q-21, Q-25): je Wettbewerb einstellbar, ob es eine öffentliche Rangliste gibt, bei Kindern Vorgabe „nein“; Namen nur mit Einwilligung, sonst Startnummer bzw. nur die Mannschaft. Was nicht öffentlich ist, steht auch nicht im Datenpaket. Neues wird höflich vorgelesen (`aria-live="polite"`), der Fokus springt nicht, keine Animation bei `prefers-reduced-motion` | Muss | 1 |
+
+## Regeln zum Live-Modul (geplant, Fahrplan I4b)
+
+- **Warum kein `beforeunload`?** Klaus wünscht einen Hinweis, dass Neuladen nichts bringt. Aktuelle Browser zeigen dort keinen eigenen Text, sondern
+  nur eine allgemeine Frage, die auch beim Schließen und beim Antippen eines Links erscheint; außerdem kann die Seite dann nicht mehr sofort aus dem
+  Zurück-Speicher des Browsers kommen. Deshalb FA-911. Der Knopf „Neu laden“ im Browser lässt sich nicht abfangen; die Seite lädt dann
+  einfach neu, und das ist billig, weil die Pakete zwischengespeichert sind.
+- **Warum 64 KiB?** Geschätzt passen rund 1.000 Ergebniszeilen hinein, komprimiert etwa 10 bis 15 KiB. Bei 4 KiB wären es rund 60 Zeilen und für
+  einen großen Lauf weit über hundert Pakete. ⚑ Mit echten Daten nachmessen.
+- **Rechte an einer Stelle:** Der Server entscheidet beim Erzeugen des Pakets, was öffentlich ist; der Client filtert nie. Ein Widerruf der Einwilligung
+  erzeugt sofort ein neues Paket, ohne auf den Takt zu warten.
+- **Bestehende Seiten:** `/turniere/{id}/live` und `/monitor` bleiben vorerst. Monitore können später dieselben Pakete lesen.

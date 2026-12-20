@@ -229,6 +229,17 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 - Das Kalender-Abo ist ein `Zugangslink` (Art Kalender, höchstens einer je Person gültig) und speichert nur den SHA-256-Hash; `/kalender/abo/{code}.ics` ist ohne Anmeldung abrufbar und unterliegt dem Rate-Limit.
 - `wwwroot/sw.js` hält nur die Offline-Seite und die leere Seite `hinweise-offline.html` sowie die Feld-Seite ohne Daten (`feld-offline.html`, `feld.js`, `app.css`) vor, nie Seiten mit Daten. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
 
+## Live-Modul für Zuschauer (geplant, FA-906 bis FA-912)
+
+Ablauf: Ergebnis gespeichert → `Turnierereignisse` → betroffene Pakete vormerken → nach dem Takt (FA-908) einmal erzeugen → Inhalt mit der letzten
+Version vergleichen → bei Unterschied neue Version ablegen und ihre Nummer melden → Clients, die das Paket zeigen, laden es per HTTP.
+
+- Pakete sind ein berechneter Zwischenspeicher im Arbeitsspeicher, keine Tabelle: Nach einem Neustart entstehen sie neu. Damit ein Client das
+  erkennt, gehört zur Version eine Kennung des Serverlaufs.
+- Die Adresse eines Pakets enthält seine Version und darf deshalb lange zwischengespeichert werden, auch von nginx; nur das Verzeichnis wird immer geprüft.
+- `/live/{code}` benutzt einen `Zugangslink`, keine Turnier-Id; ein Widerruf beendet auch den Meldekanal.
+- Der öffentliche Ausschnitt ist ein eigener Typ im Application-Projekt, damit kein Feld aus Versehen nach außen gelangt; ein Test hält die Feldliste fest.
+
 ## Teilhabeprofil und Feldschutz (Modul 6)
 
 `Teilhabeangabe` ist eine unveränderliche Fassung je Person und Art (was hilft, vermeiden, Kommunikation, Notfall); es gilt die jüngste. Sie ist
