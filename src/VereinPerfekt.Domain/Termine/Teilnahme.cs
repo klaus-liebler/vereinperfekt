@@ -1,0 +1,84 @@
+using System.ComponentModel;
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Domain.Termine;
+
+public enum Antwort
+{
+    [Description("kommt mit")]
+    Zusage,
+    [Description("kommt nicht mit")]
+    Absage,
+}
+
+/// <summary>
+/// Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Training (Ereignis; die letzte gilt), genau eins von beiden. Eltern mit
+/// Befugnis „An- und Abmeldung“, Begleitpersonen, Volljährige selbst oder die Übungsleitung; wer, steht im Vorgang.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Rueckmeldung : Ereignissatz
+{
+    public Guid? AuswaertsteilnahmeId { get; set; }
+
+    public Guid? GruppenterminId { get; set; }
+
+    /// <summary>Wer kommt oder nicht (Kind, Jugendliche, Erwachsene).</summary>
+    public Guid PersonId { get; set; }
+
+    public Antwort Antwort { get; set; }
+
+    /// <summary>Hinweis für die Übungsleitung (z. B. „erst ab 11 Uhr“, Unterstützungsbedarf).</summary>
+    public string? Bemerkung { get; set; }
+}
+
+/// <summary>
+/// Regeln einer Gruppe für ihre Termine, versioniert. Fehlt eine Zeile, gilt: Alle sind dabei, bis sie sich abmelden (Klaus, 20.12.2026).
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId))]
+public class Gruppeneinstellung : BitemporaleVersion
+{
+    public Guid EinheitId { get; set; }
+
+    /// <summary>Wer kommen will, sagt zu; ohne Antwort gilt niemand als dabei.</summary>
+    public bool Zusagepflicht { get; set; }
+}
+
+public enum Anwesenheitsrolle
+{
+    /// <summary>Mitglied der Gruppe; nur diese Anwesenheiten zählen für einen Beitrag je besuchter Probe (UC-311).</summary>
+    Teilnehmend,
+
+    /// <summary>Begleitperson eines Mitglieds (FA-604); zahlt nichts und zählt in keiner Quote.</summary>
+    Begleitung,
+
+    /// <summary>Übungsleitung oder Vertretung, mit Minuten für die Abrechnung (FA-304).</summary>
+    Leitung,
+}
+
+public enum Anwesenheitsstand
+{
+    [Description("da")]
+    Anwesend,
+    [Description("entschuldigt")]
+    Entschuldigt,
+    [Description("fehlt")]
+    Fehlt,
+}
+
+/// <summary>
+/// Wer bei einem Termin war (FA-703), je Person genau einmal. Wird nach der Frist im Vereinsprofil gelöscht; Abrechnungen behalten eigene Belege.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Anwesenheit : Arbeitsdatensatz
+{
+    public Guid GruppenterminId { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    public Anwesenheitsrolle Rolle { get; set; }
+
+    public Anwesenheitsstand Stand { get; set; }
+
+    /// <summary>Geleistete Minuten; nur und immer bei anwesender Leitung.</summary>
+    public int? Minuten { get; set; }
+}

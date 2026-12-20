@@ -30,6 +30,7 @@
                 <dt>Fundsachen aufbewahren</dt><dd>@profil.Fristen.Fundsachen Tage, Wertsachen und Hilfsmittel @profil.Fristen.Wertsachen Tage</dd>
                 <dt>Nachrichten löschen</dt><dd>@profil.Fristen.Nachrichten Tage nach dem Versand, samt Lesebestätigungen</dd>
                 <dt>Zugriffsprotokoll löschen</dt><dd>@profil.Fristen.Teilhabezugriffe Tage nach dem Öffnen eines Teilhabeprofils</dd>
+                <dt>Anwesenheit löschen</dt><dd>@profil.Fristen.Anwesenheit Tage nach dem Termin, samt Ab- und Zusagen</dd>
             </dl>
         </section>
 
@@ -67,8 +68,9 @@
                     <label>Wertsachen und Hilfsmittel <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristWert" /></label>
                     <label>Nachrichten an Gruppen und Lesebestätigungen <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristNachricht" /></label>
                     <label>Protokoll, wer ein Teilhabeprofil geöffnet hat <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristZugriff" /></label>
-                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten und @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe Tage.
-                        Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten und Protokolle beim nächsten täglichen Lauf endgültig.</p>
+                    <label>Anwesenheit, Ab- und Zusagen bei Training und Proben <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristAnwesenheit" /></label>
+                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten, @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe und @Aufbewahrungsfristen.Vorgabe.Anwesenheit Tage.
+                        Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten, Protokolle und Anwesenheiten beim nächsten täglichen Lauf endgültig.</p>
                 </fieldset>
                 <label>gilt ab <input type="date" @bind="ab" /></label>
                 @if (fehler is not null)
@@ -87,7 +89,7 @@
     private Vereinsart art;
     private Bundesland? land;
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb;
-    private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff;
+    private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit;
     private bool turniere;
     private DateOnly ab;
     private string? fehler;
@@ -109,7 +111,7 @@
         eigeneMailAb = profil.EigeneMailAb;
         turniere = profil.Turniere;
         land = profil.Land;
-        (fristKader, fristFund, fristWert, fristNachricht, fristZugriff) = profil.Fristen;
+        (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit) = profil.Fristen;
     }
 
     private async Task SpeichernAsync()
@@ -117,7 +119,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff), land);
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit), land);
             await LadenAsync();
         }
         catch (FachlicherFehler f)

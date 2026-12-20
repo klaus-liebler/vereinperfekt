@@ -169,6 +169,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Teilhabe.Teilhabefreigabe>().HasIndex(f => new { f.PersonId, f.EinheitId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Gruppentermin>().HasIndex(g => new { g.RegelterminId, g.Datum }).IsUnique()               // eine Abweichung je Tag
             .HasFilter("\"RegelterminId\" IS NOT NULL");
+        builder.Entity<Domain.Termine.Anwesenheit>().HasIndex(a => new { a.GruppenterminId, a.PersonId }).IsUnique();           // je Person ein Eintrag je Termin
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
@@ -199,6 +200,12 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Termine.Sperrzeit>().ToTable(t => t.HasCheckConstraint("Sperrzeit_Bezug",
             "(\"EinheitId\" IS NULL) <> (\"RaumId\" IS NULL) AND \"Von\" <= \"Bis\""));
+        builder.Entity<Domain.Termine.Rueckmeldung>().ToTable(t => t.HasCheckConstraint("Rueckmeldung_Bezug",
+            "(\"AuswaertsteilnahmeId\" IS NULL) <> (\"GruppenterminId\" IS NULL)"));
+        builder.Entity<Domain.Termine.Anwesenheit>().ToTable(t => t.HasCheckConstraint("Anwesenheit_Minuten",
+            """
+            ("Minuten" IS NOT NULL) = ("Rolle" = 'Leitung' AND "Stand" = 'Anwesend') AND ("Minuten" IS NULL OR "Minuten" BETWEEN 1 AND 1440)
+            """));
         ModellErgaenzen(builder);
     }
 

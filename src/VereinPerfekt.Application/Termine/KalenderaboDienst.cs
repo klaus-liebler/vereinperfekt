@@ -70,7 +70,7 @@ public sealed class KalenderaboDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var termine = await heute.TermineAsync(person, tag.AddDays(-30), tag.AddDays(365), abbruch);
         return Kalenderdatei.Erzeugen(verein, termine.Where(t => !t.Abgesagt && t.Ausfall is null).Select(t => new Kalendereintrag(t.Id, $"{t.Titel} ({t.Mannschaft})", t.Datum, t.Beginn, t.Ort,
             string.Join('\n', new[] { t.Treffpunkt is { } p ? $"Treffpunkt: {p}" : null }
-                .Concat(t.Personen.Select(x => t.Art == Terminart.Training ? x.Vorname : $"{x.Vorname}: {(x.Antwort is { } a ? Anzeige.Text(a) : "Antwort fehlt")}"))
+                .Concat(t.Personen.Select(x => t.Art == Terminart.Training ? x.Antwort == Antwort.Absage ? $"{x.Vorname}: abgemeldet" : t.Zusagepflicht && x.Antwort is null ? $"{x.Vorname}: Antwort fehlt" : x.Vorname : $"{x.Vorname}: {(x.Antwort is { } a ? Anzeige.Text(a) : "Antwort fehlt")}"))
                 .Append($"{server}/{t.Link}").OfType<string>()), t.Ende)), zeit.GetUtcNow());
     }
 

@@ -155,10 +155,16 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Raum`, `Raumangaben` | Stammsatz, bitemporal | Name, Art, übergeordneter Raum, Anschrift, Barrierefreiheit; Leeres gilt vom übergeordneten Raum |
 | `Regeltermin`, `Regelterminangaben` | Stammsatz (Gruppe), bitemporal | Wochentag, Beginn, Ende, Raum; „ab Datum ändern“ ist eine neue Version, die Gültigkeit ist die Saison |
 | `Gruppentermin` | Arbeitsdaten | ein einzelner Termin, über den etwas bekannt ist: Abweichung eines Regeltermins an einem Tag oder Zusatztermin; abgesagt = beendet |
-| `Sperrzeit` | Arbeitsdaten | Ferien einer Einheit oder gesperrter Raum (Prüfbedingung: genau eins) |
+| `Sperrzeit` | Arbeitsdaten | Ferien einer Einheit oder gesperrter Raum (Prüfbedingung: genau eins); `Importkennung` = UID der Kalenderdatei |
+| `Gruppeneinstellung` | bitemporal | Zusagepflicht einer Gruppe; ohne Zeile gilt Abmelden |
+| `Rueckmeldung` | Ereignis | Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Termin (Prüfbedingung: genau eins); die letzte gilt |
+| `Anwesenheit` | Arbeitsdaten | eine Zeile je Termin und Person mit Rolle und Stand; Minuten nur und immer bei anwesender Leitung (Prüfbedingung) |
 
 - Abweichung und Zusatztermin sind eine Tabelle (Prüfbedingung: Regeltermin xor Einheit), damit spätere Angaben zum einzelnen Termin
   (Zusagen, Anwesenheit) genau ein Ziel haben. Die Zeile entsteht erst, wenn es zu dem Tag etwas zu speichern gibt.
+- `Rueckmeldung` ersetzt die frühere `Auswaertsrueckmeldung`: eine Tabelle für dieselbe Aussage, nicht eine je Modul.
+- `Anwesenheit.Rolle` steht in der Zeile, obwohl Mitgliedschaft und Funktion bekannt sind: Sie hält fest, als was jemand an diesem Tag da war
+  (z. B. Vertretung), und ändert sich nicht, wenn eine Funktion später endet. Summen und Quoten werden gerechnet, nie gespeichert.
 - `Terminschluessel` (Regeltermin und Plantag bzw. Zusatztermin) benennt jeden Termin, auch ohne Zeile; daraus entsteht die
   gleichbleibende Kennung im Kalender-Abo.
 - Ein Training ist keine `Veranstaltung`: Diese trägt einmalige Anlässe mit Programmpunkten, Fundsachen und Mitfahrbörse.

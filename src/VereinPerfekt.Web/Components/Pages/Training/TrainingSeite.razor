@@ -102,7 +102,7 @@
                         }
                         @if (r.DarfAendern)
                         {
-                            <p><a href="@($"training/regeltermin/{r.Id}")" aria-label="@($"Regeltermin {r.Gruppe} {r.Angaben.Wochentag} ändern oder beenden")">ändern oder beenden</a></p>
+                            <p><a href="@($"training/regeltermin/{r.Id}")" aria-label="@($"Regeltermin {r.Gruppe} {r.Angaben.Wochentag} ändern oder beenden")">ändern oder beenden</a> · <a href="@($"training/gruppe/{r.EinheitId}")" aria-label="@($"Anwesenheit {r.Gruppe}")">Anwesenheit</a></p>
                         }
                     </li>
                 }

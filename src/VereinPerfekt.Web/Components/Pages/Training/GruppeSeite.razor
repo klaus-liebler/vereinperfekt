@@ -1,0 +1,126 @@
+@page "/training/gruppe/{Id:guid}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@inject AnwesenheitDienst Dienst
+
+@* Anwesenheit einer Gruppe, nur für die Leitung (FA-703, FA-707): alphabetisch, keine Rangfolge. *@
+<PageTitle>@Titel – VereinPerfekt</PageTitle>
+<p><a href="training?gruppe=@Id">Termine der Gruppe</a></p>
+<h1>@Titel</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (ansicht is { } a)
+{
+    @if (a.Offen.Count > 0)
+    {
+        <section aria-labelledby="offen">
+            <h2 id="offen">Noch nicht eingetragen</h2>
+            <ul class="fundliste">
+                @foreach (var o in a.Offen)
+                {
+                    <li><a href="@($"training/termin/{o.Schluessel}")">@o.Datum.ToString("dddd, d. MMMM", Kultur), @o.Beginn.ToString("HH:mm") Uhr</a></li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section aria-labelledby="uebersicht">
+        <h2 id="uebersicht">Übersicht</h2>
+        <form class="filter" method="get" action="training/gruppe/@Id">
+            <label>von <input type="date" name="von" value="@a.Von.ToString("yyyy-MM-dd")" /></label>
+            <label>bis <input type="date" name="bis" value="@a.Bis.ToString("yyyy-MM-dd")" /></label>
+            <button type="submit">Anzeigen</button>
+        </form>
+        <p>@a.Termine @(a.Termine == 1 ? "Termin" : "Termine") mit eingetragener Anwesenheit. Diese Übersicht sieht nur die Leitung.</p>
+        @if (a.Teilnehmende.Count > 0)
+        {
+            <table>
+                <caption>Gruppe</caption>
+                <thead><tr><th scope="col">Name</th><th scope="col">da</th><th scope="col">ent­schuldigt</th><th scope="col">fehlt</th><th scope="col">Anteil</th></tr></thead>
+                <tbody>
+                    @foreach (var s in a.Teilnehmende)
+                    {
+                        <tr><th scope="row">@s.Name</th><td>@s.Da</td><td>@s.Entschuldigt</td><td>@s.Fehlt</td><td>@s.Prozent&nbsp;%</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @if (a.Leitung.Count > 0)
+        {
+            <table>
+                <caption>Leitung</caption>
+                <thead><tr><th scope="col">Name</th><th scope="col">Termine</th><th scope="col">Stunden</th></tr></thead>
+                <tbody>
+                    @foreach (var s in a.Leitung)
+                    {
+                        <tr><th scope="row">@s.Name</th><td>@s.Da</td><td>@((s.Minuten / 60m).ToString("0.##", Kultur))</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @if (a.Begleitung.Count > 0)
+        {
+            <table>
+                <caption>Begleitpersonen</caption>
+                <thead><tr><th scope="col">Name</th><th scope="col">da</th></tr></thead>
+                <tbody>
+                    @foreach (var s in a.Begleitung)
+                    {
+                        <tr><th scope="row">@s.Name</th><td>@s.Da</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </section>
+
+    <section aria-labelledby="regel">
+        <h2 id="regel">Abmelden oder zusagen</h2>
+        <p>@(a.Zusagepflicht ? "Zurzeit muss zusagen, wer kommt. Ohne Antwort gilt niemand als dabei." : "Zurzeit sind alle dabei, bis sie sich abmelden.")</p>
+        <form class="formular" method="post" @formname="regel" @onsubmit="UmstellenAsync">
+            <AntiforgeryToken />
+            <input type="hidden" name="Zusagepflicht" value="@(a.Zusagepflicht ? "false" : "true")" />
+            <button type="submit">@(a.Zusagepflicht ? "Auf Abmelden umstellen" : "Auf Zusagen umstellen")</button>
+        </form>
+    </section>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
+    private Gruppenuebersicht? ansicht;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    private string Titel => ansicht is null ? "Anwesenheit" : $"Anwesenheit {ansicht.Gruppe}";
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "von")] private string? Von { get; set; }
+
+    [SupplyParameterFromQuery(Name = "bis")] private string? Bis { get; set; }
+
+    [SupplyParameterFromForm] private bool Zusagepflicht { get; set; }
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private Task UmstellenAsync() => AusfuehrenAsync(() => Dienst.ZusagepflichtSetzenAsync(Id, Zusagepflicht));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        try
+        {
+            if (aktion is not null)
+            {
+                schritte = await aktion();
+            }
+
+            ansicht = await Dienst.UebersichtAsync(Id, Tag(Von), Tag(Bis));
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private static DateOnly? Tag(string? s) => DateOnly.TryParseExact(s, "yyyy-MM-dd", out var d) ? d : null;
+}

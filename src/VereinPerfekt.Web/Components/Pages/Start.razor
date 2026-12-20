@@ -2,9 +2,11 @@
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Application.Auswaerts
 @using VereinPerfekt.Domain.Auswaerts
+@using VereinPerfekt.Domain.Termine
 @inject IAusfuehrung Ausfuehrung
 @inject HeuteDienst Dienst
 @inject AuswaertsDienst Auswaerts
+@inject AnwesenheitDienst Anwesenheit
 
 <PageTitle>Heute – VereinPerfekt</PageTitle>
 
@@ -79,25 +81,25 @@ else if (ansicht is { } a)
                     {
                         <p>Grund: @grund</p>
                     }
-                    @if (t.Art == Terminart.Training && t.Personen.Count > 0)
+                    @if (t.Art == Terminart.Training && t.Ausfall is not null && t.Personen.Count > 0)
                     {
                         <p>Für @string.Join(", ", t.Personen.Select(x => x.Ich ? "mich" : x.Vorname))</p>
                     }
-                    @foreach (var k in t.Art == Terminart.Training ? [] : t.Personen)
+                    @foreach (var k in t.Ausfall is not null ? [] : t.Personen)
                     {
                         <div class="terminantwort">
-                            <span>@(k.Ich ? "Ich" : k.Vorname): <strong>@Stand(k.Antwort)</strong></span>
+                            <span>@(k.Ich ? "Ich" : k.Vorname): <strong>@(t.Art == Terminart.Training ? Terminteilnahme.Text(k.Antwort, t.Zusagepflicht) : Stand(k.Antwort))</strong></span>
                             @if (k.DarfAntworten)
                             {
-                                <form method="post" @formname="@($"antwort-{t.Id:N}-{k.PersonId:N}")" @onsubmit="() => AntwortenAsync(t.Id, k.PersonId)">
+                                <form method="post" @formname="@($"antwort-{t.Id:N}-{k.PersonId:N}")" @onsubmit="() => AntwortenAsync(t, k.PersonId)">
                                     <AntiforgeryToken />
-                                    @if (k.Antwort != Antwort.Zusage)
+                                    @if (t.Zusagepflicht ? k.Antwort != Antwort.Zusage : k.Antwort == Antwort.Absage)
                                     {
-                                        <button type="submit" name="Wahl" value="@Antwort.Zusage" aria-label="@($"{Wer(k)} für {t.Titel} zusagen")">zusagen</button>
+                                        <button type="submit" name="Wahl" value="@Antwort.Zusage" aria-label="@(t.Zusagepflicht ? $"{Wer(k)} für {t.Titel} am {t.Datum:dd.MM.} zusagen" : $"{(k.Ich ? "Ich" : k.Vorname)}: kommt doch, {t.Titel} am {t.Datum:dd.MM.}")">@(t.Zusagepflicht ? "zusagen" : "kommt doch")</button>
                                     }
                                     @if (k.Antwort != Antwort.Absage)
                                     {
-                                        <button type="submit" class="leise" name="Wahl" value="@Antwort.Absage" aria-label="@($"{Wer(k)} für {t.Titel} absagen")">absagen</button>
+                                        <button type="submit" class="leise" name="Wahl" value="@Antwort.Absage" aria-label="@(t.Zusagepflicht ? $"{Wer(k)} für {t.Titel} am {t.Datum:dd.MM.} absagen" : $"{(k.Ich ? "Ich" : k.Vorname)}: kommt nicht, {t.Titel} am {t.Datum:dd.MM.}")">@(t.Zusagepflicht ? "absagen" : "kommt nicht")</button>
                                     }
                                 </form>
                             }
@@ -139,7 +141,7 @@ else if (ansicht is { } a)
         }
     }
 
-    private async Task AntwortenAsync(Guid termin, Guid person)
+    private async Task AntwortenAsync(Termin termin, Guid person)
     {
         if (!Enum.TryParse<Antwort>(Wahl, out var antwort) || !Enum.IsDefined(antwort))
         {
@@ -149,7 +151,7 @@ else if (ansicht is { } a)
 
         try
         {
-            schritte = await Auswaerts.AntwortenAsync(termin, person, antwort, null);
+            schritte = termin.Schluessel is { } s ? await Anwesenheit.AntwortenAsync(s, person, antwort, null) : await Auswaerts.AntwortenAsync(termin.Id, person, antwort, null);
         }
         catch (FachlicherFehler f)
         {

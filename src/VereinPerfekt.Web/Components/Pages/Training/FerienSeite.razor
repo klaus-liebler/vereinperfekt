@@ -29,6 +29,7 @@ else if (vorschau is { } v)
         <form class="formular" method="post" @formname="uebernehmen" @onsubmit="UebernehmenAsync">
             <AntiforgeryToken />
             <input type="hidden" name="EinheitId" value="@EinheitId" />
+            <input type="hidden" name="Uebernehmen" value="true" />
             <fieldset>
                 <legend>Was übernommen wird</legend>
                 @foreach (var z in v.Zeilen)
@@ -67,7 +68,13 @@ else if (vorschau is { } v)
     }
     <p><a href="training/ferien">Andere Datei wählen</a></p>
 }
-else if (schritte is null)
+else if (Uebernehmen)
+{
+    @* Das Absenden der Vorschau braucht ihr Formular auch hier; die Datei selbst liegt dann nicht mehr vor *@
+    <form hidden method="post" @formname="uebernehmen" @onsubmit="UebernehmenAsync"><AntiforgeryToken /></form>
+    <p><a href="training/ferien">Andere Datei wählen</a></p>
+}
+else
 {
     <p class="einleitung">Die <a href="https://www.kmk.org/service/ferienregelung/ferienkalender.html" rel="noopener">Kultusministerkonferenz</a> bietet die Schulferien je Bundesland als Kalenderdatei (.ics) an. Bitte dort herunterladen und hier auswählen. Vor dem Eintragen zeigt eine Vorschau, was sich ändert.</p>
     <p>Bewegliche Ferientage legt jede Schule selbst fest. Sie lassen sich unter <a href="training/raeume">Räume, Plätze und Ferien</a> einzeln eintragen.</p>
@@ -99,6 +106,8 @@ else if (schritte is null)
     [SupplyParameterFromForm(FormName = "hochladen")] private IFormFile? Datei { get; set; }
 
     [SupplyParameterFromForm(FormName = "uebernehmen")] private string[]? Auswahl { get; set; }
+
+    [SupplyParameterFromForm(FormName = "uebernehmen")] private bool Uebernehmen { get; set; }
 
     protected override async Task OnInitializedAsync() => einheiten = await Training.PlanbareEinheitenAsync();
 

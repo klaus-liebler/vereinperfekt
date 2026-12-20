@@ -41,6 +41,11 @@
         }
     </dl>
 
+    @if (!t.FaelltAus && Terminschluessel.Lesen(Schluessel) is { } termin)
+    {
+        <Terminteilnahme Schluessel="termin" />
+    }
+
     @if (a.Aendern.Erlaubt && t.FaelltAus)
     {
         <form class="formular" method="post" @formname="stattfinden" @onsubmit="StattfindenAsync">

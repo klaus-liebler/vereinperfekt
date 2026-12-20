@@ -4,13 +4,15 @@ using Microsoft.Extensions.Logging;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Teilhabe;
+using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
 
 namespace VereinPerfekt.Infrastructure.Hintergrund;
 
 /// <summary>
 /// Löscht einmal täglich abgelaufene Personendaten: Name und Kontakt von Gästen in Verlustmeldungen (FA-2003), Kader vergangener
-/// Turniere (FA-809), Nachrichten an Gruppen samt Lesebestätigungen (FA-404) und das Zugriffsprotokoll der Teilhabeprofile (FA-603). Scheitert ein Schritt, laufen die anderen trotzdem.
+/// Turniere (FA-809), Nachrichten an Gruppen samt Lesebestätigungen (FA-404), das Zugriffsprotokoll der Teilhabeprofile (FA-603) und
+/// Anwesenheit samt Rückmeldungen (FA-703). Scheitert ein Schritt, laufen die anderen trotzdem.
 /// </summary>
 public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, ILogger<TaeglichesAufraeumen> log) : BackgroundService
 {
@@ -23,6 +25,7 @@ public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, 
             await AusfuehrenAsync("Kaderdaten", d => d.GetRequiredService<MeldeDienst>().KaderdatenLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Nachrichten", d => d.GetRequiredService<NachrichtenDienst>().AbgelaufeneLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Zugriffsprotokoll Teilhabe", d => d.GetRequiredService<TeilhabeDienst>().AlteZugriffeLoeschenAsync(stoppingToken));
+            await AusfuehrenAsync("Anwesenheit", d => d.GetRequiredService<AnwesenheitDienst>().AlteLoeschenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));
     }

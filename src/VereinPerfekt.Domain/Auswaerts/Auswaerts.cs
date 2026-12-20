@@ -34,32 +34,6 @@ public class Auswaertsteilnahme : Arbeitsdatensatz
     public Vorgang? WeitergeleitetDurch { get; set; }
 }
 
-public enum Antwort
-{
-    [Description("kommt mit")]
-    Zusage,
-    [Description("kommt nicht mit")]
-    Absage,
-}
-
-/// <summary>
-/// Zu- oder Absage einer Spielerin oder eines Spielers (Ereignis; die letzte gilt). Eltern mit Befugnis „An- und Abmeldung“, Volljährige selbst
-/// oder die Übungsleitung; wer, steht im Vorgang.
-/// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Auswaertsrueckmeldung : Ereignissatz
-{
-    public Guid AuswaertsteilnahmeId { get; set; }
-
-    /// <summary>Wer mitkommt oder nicht (Kind, Jugendliche, Erwachsene).</summary>
-    public Guid PersonId { get; set; }
-
-    public Antwort Antwort { get; set; }
-
-    /// <summary>Hinweis für die Übungsleitung (z. B. „erst ab 11 Uhr“, Unterstützungsbedarf).</summary>
-    public string? Bemerkung { get; set; }
-}
-
 public enum Fahrtrichtung
 {
     [Description("hin und zurück")]

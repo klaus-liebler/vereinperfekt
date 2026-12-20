@@ -8,6 +8,7 @@ using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Auswaerts;
+using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Turniere;
@@ -30,12 +31,14 @@ public sealed record Terminperson(Guid PersonId, string Vorname, bool Ich, Antwo
 
 public sealed record Termin(Guid Id, Terminart Art, string Titel, string Mannschaft, DateOnly Datum, TimeOnly? Beginn, string Ort, string? Treffpunkt,
     DateTimeOffset? RueckmeldungBis, Freigabe Antworten, string Link, IReadOnlyList<Terminperson> Personen,
-    TimeOnly? Ende = null, string? Ausfall = null, string? Feiertag = null)
+    TimeOnly? Ende = null, string? Ausfall = null, string? Feiertag = null,
+    Terminschluessel? Schluessel = null, bool Zusagepflicht = true, bool Geleitet = false)
 {
-    public bool AntwortFehlt => Personen.Any(p => p.DarfAntworten && p.Antwort is null);
+    /// <summary>Ohne Zusagepflicht gelten alle als dabei; dann fehlt keine Antwort.</summary>
+    public bool AntwortFehlt => Zusagepflicht && Personen.Any(p => p.DarfAntworten && p.Antwort is null);
 
-    /// <summary>Alle Betroffenen haben abgesagt: gehört nicht in den Kalender.</summary>
-    public bool Abgesagt => Personen.Count > 0 && Personen.All(p => p.Antwort == Antwort.Absage);
+    /// <summary>Alle Betroffenen haben abgesagt: gehört nicht in den Kalender, außer man leitet die Gruppe.</summary>
+    public bool Abgesagt => !Geleitet && Personen.Count > 0 && Personen.All(p => p.Antwort == Antwort.Absage);
 }
 
 /// <summary>Was zu tun ist: ungelesene Nachrichten und Aufgaben der eigenen Funktion im Verein.</summary>
@@ -83,9 +86,9 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                                  where v.Datum >= von && v.Datum <= bis && meine.Contains(v.EinheitId)
                                  select new { t, v }).ToListAsync(abbruch);
         var ids = einladungen.Select(a => a.t.Id).ToList();
-        var antworten = (await db.Q<Auswaertsrueckmeldung>().AsNoTracking().Include(r => r.Vorgang)
-                .Where(r => ids.Contains(r.AuswaertsteilnahmeId) && betroffen.Contains(r.PersonId)).ToListAsync(abbruch))
-            .GroupBy(r => (r.AuswaertsteilnahmeId, r.PersonId)).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last().Antwort);
+        var antworten = (await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang)
+                .Where(r => r.AuswaertsteilnahmeId != null && ids.Contains(r.AuswaertsteilnahmeId.Value) && betroffen.Contains(r.PersonId)).ToListAsync(abbruch))
+            .GroupBy(r => (r.AuswaertsteilnahmeId!.Value, r.PersonId)).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last().Antwort);
         var termine = einladungen.Select(x =>
         {
             var (a, v) = (x.t, x.v);
@@ -95,7 +98,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                     antworten.TryGetValue((a.Id, p), out var antwort) ? antwort : null, offen.Erlaubt && vertreten.Contains(p)))
                 .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList();
             return new Termin(a.Id, Terminart.Auswaertsturnier, v.Name, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.Datum, v.Beginn, v.Ort, a.Treffpunkt,
-                a.RueckmeldungBis, offen, $"auswaerts/{a.Id}", personen);
+                a.RueckmeldungBis, offen, $"auswaerts/{a.Id}", personen, Geleitet: geleitet.Contains(v.EinheitId));
         }).ToList();
 
         // Eigene Turniere auch, wenn die Abteilung oder der ganze Verein über der eigenen Mannschaft ausrichtet
@@ -117,15 +120,22 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
         var bezeichnung = profil.Vorlage.Regeltermin;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
-        termine.AddRange((await Terminplanlader.LadenAsync(db, Heute, von, abbruch)).Vorkommen(von, bis, meine).Select(v =>
+        var trainings = (await Terminplanlader.LadenAsync(db, Heute, von, abbruch)).Vorkommen(von, bis, meine);
+        var pflicht = await Rueckmeldungen.ZusagepflichtAsync(db, meine, abbruch);
+        var abmeldungen = await Rueckmeldungen.LetzteAsync(db, trainings.Select(v => v.Abweichung?.Id).OfType<Guid>().ToList(), abbruch);
+        termine.AddRange(trainings.Select(v =>
         {
+            var offen = v.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", "Der Termin fällt aus.")
+                : Rueckmeldungen.Begonnen(v, zeit) ? Freigabe.Nein("BEGONNEN", "Der Termin hat schon begonnen.") : Freigabe.Ja;
             var raum = v.RaumId is { } r ? raeume.GetValueOrDefault(r) : null;
             return new Termin(v.Schluessel.Kennung, Terminart.Training, bezeichnung, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.Datum, v.Beginn,
                 raum is null ? "" : raum.Adresse is { } ort ? $"{raum.Pfad}, {ort}" : raum.Pfad, null, null,
-                Freigabe.Nein("KEINE_RUECKMELDUNG", "Für Training und Proben gibt es noch keine Zu- oder Absage."), $"training/termin/{v.Schluessel}",
+                offen, $"training/termin/{v.Schluessel}",
                 mitgliedschaften.Where(m => m.EinheitId == v.EinheitId).Select(m => m.PersonId).Distinct()
-                    .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, null, false))
-                    .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), v.Ende, v.Ausfall);
+                    .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person,
+                        abmeldungen.GetValueOrDefault((v.Abweichung?.Id ?? Guid.Empty, p))?.Antwort, offen.Erlaubt && vertreten.Contains(p)))
+                    .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), v.Ende, v.Ausfall,
+                Schluessel: v.Schluessel, Zusagepflicht: pflicht(v.EinheitId, v.Datum), Geleitet: geleitet.Contains(v.EinheitId));
         }));
         return termine.Select(t => t with { Feiertag = profil.Feiertag(t.Datum) }).OrderBy(t => t.Datum).ThenBy(t => t.Beginn).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
     }
@@ -136,6 +146,19 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         if (await NachrichtenDienst.Ungelesen(db, ich).CountAsync(abbruch) is > 0 and var nachrichten)
         {
             aufgaben.Add(new(nachrichten == 1 ? "1 Nachricht ist noch nicht gelesen" : $"{nachrichten} Nachrichten sind noch nicht gelesen", "nachrichten"));
+        }
+
+        // Nur Gruppen, die die Anwesenheit schon einmal eingetragen haben: Wer sie nicht nutzt, wird nicht erinnert
+        var geleitet = await db.Gueltig<Funktion>(Heute).Where(f => f.PersonId == ich && f.Rolle == Rolle.Uebungsleitung).Select(f => f.EinheitId).Distinct().ToListAsync(abbruch);
+        foreach (var gruppe in geleitet)
+        {
+            if (await db.Q<Anwesenheit>().AnyAsync(a => db.Q<Gruppentermin>().Any(g => g.Id == a.GruppenterminId
+                    && (g.EinheitId == gruppe || db.Q<Regeltermin>().Any(r => r.Id == g.RegelterminId && r.EinheitId == gruppe))), abbruch)
+                && (await AnwesenheitDienst.OhneAnwesenheitAsync(db, Heute, zeit, [gruppe], 7, abbruch)).Count is > 0 and var offene)
+            {
+                var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == gruppe).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
+                aufgaben.Add(new($"Anwesenheit eintragen: {name}, {(offene == 1 ? "1 Termin" : $"{offene} Termine")}", $"training/gruppe/{gruppe}"));
+            }
         }
 
         if ((await mitglieder.DarfVerwaltenAsync(abbruch)).Erlaubt

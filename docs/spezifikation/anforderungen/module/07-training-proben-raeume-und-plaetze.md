@@ -28,7 +28,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-706 | Belegungsplan als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
 
-## Regeln (umgesetzt in I4 Teil 1)
+## Regeln (umgesetzt in I4 Teil 1 und 2)
 
 - **Wer darf was:** Termine plant die Übungs-, Jugend- oder Abteilungsleitung der Gruppe, der Vorstand oder die Geschäftsführung. Räume
   pflegen und sperren Abteilungsleitung, Vorstand und Geschäftsführung. Ferien trägt ein, wer die Einheit leitet; Ferien des Vereins oder
@@ -46,6 +46,16 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Schule fest; sie, einzelne freie Tage und Raumsperren lassen sich von Hand eintragen.
 - **Gesetzliche Feiertage** berechnet derselbe Baustein aus dem Bundesland im Vereinsprofil (⚑ Sonderfälle prüfen). Sie stehen am Termin,
   sagen ihn aber nicht ab; ob Training ist, entscheidet die Leitung.
+- **Rückmeldung** (Klaus, 20.12.2026): Alle Mitglieder der Gruppe gelten als dabei, bis sie sich abmelden. Die Leitung kann ihre Gruppe ab
+  heute auf Zusagepflicht umstellen; dann gilt ohne Antwort niemand als dabei. Antworten dürfen Eltern mit Befugnis „An- und Abmeldung“,
+  Begleitpersonen, Volljährige selbst und die Leitung, bis der Termin beginnt; die letzte Antwort gilt. Der Hinweis dazu ist freiwillig.
+- **Anwesenheit** (FA-703): ab dem Tag des Termins, getrennt für Gruppe, Begleitpersonen und Leitung. Die Liste ist aus den Rückmeldungen
+  vorausgefüllt, gespeichert wird erst mit dem Knopf; was vor Ort zu sehen ist, geht vor. Begleitpersonen und Vertretungen sind nicht
+  vorbelegt. Die Leitung bekommt Minuten (Vorgabe: Dauer des Termins) als Grundlage der Übungsleiterabrechnung (FA-304).
+- **Beitrag je besuchter Probe** (UC-311): Grundlage ist die Zahl der Termine, an denen ein Mitglied der Gruppe als „da“ eingetragen ist.
+  Begleitpersonen und Leitung zählen nicht. Die Abrechnung (I5) legt eigene Belege an und hängt nicht an der Löschfrist.
+- **Übersicht** (FA-707): nur für die Leitung, alphabetisch, ohne Rangfolge. Familien sehen nur den Stand der eigenen Personen.
+- **Löschfrist:** Anwesenheit und Rückmeldungen werden ein Jahr nach dem Termin gelöscht (je Verein änderbar, ⚑ prüfen).
 - **Doppelbelegung:** Das System lehnt sie ab und nennt die andere Gruppe und den Tag. Wer „Raum teilen“ ankreuzt, darf ihn gemeinsam nutzen;
   das steht im Vorgang. Geprüft wird ein Jahr voraus.
 - **Barrierefreiheit:** Jeder Raum nennt stufenlosen Zugang und Rollstuhl-WC mit „ja“, „nein“ oder „nicht bekannt“; die Angabe steht schon bei

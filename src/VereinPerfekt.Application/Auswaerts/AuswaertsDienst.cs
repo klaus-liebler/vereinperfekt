@@ -5,6 +5,7 @@ using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Auswaerts;
+using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
@@ -386,7 +387,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         var vorgang = db.NeuerVorgang(antwort == Antwort.Zusage ? "Zusage Auswärtsturnier" : "Absage Auswärtsturnier", ausfuehrung, zeit);
-        var rueckmeldung = new Auswaertsrueckmeldung { AuswaertsteilnahmeId = id, PersonId = kindId, Antwort = antwort, Bemerkung = Leer(bemerkung) };
+        var rueckmeldung = new Rueckmeldung { AuswaertsteilnahmeId = id, PersonId = kindId, Antwort = antwort, Bemerkung = Leer(bemerkung) };
         rueckmeldung.Durch(vorgang);
         db.Add(rueckmeldung);
         var gesuchGeloescht = false;
@@ -586,8 +587,8 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     private async Task<Guid> TeilnahmeZurVeranstaltungAsync(Guid veranstaltungId, CancellationToken abbruch) =>
         await db.Q<Auswaertsteilnahme>().Where(t => t.VeranstaltungId == veranstaltungId).Select(t => t.Id).FirstAsync(abbruch);
 
-    private async Task<Dictionary<Guid, Auswaertsrueckmeldung>> LetzteAntwortenAsync(Guid id, CancellationToken abbruch) =>
-        (await db.Q<Auswaertsrueckmeldung>().AsNoTracking().Include(r => r.Vorgang).Where(r => r.AuswaertsteilnahmeId == id).ToListAsync(abbruch))
+    private async Task<Dictionary<Guid, Rueckmeldung>> LetzteAntwortenAsync(Guid id, CancellationToken abbruch) =>
+        (await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang).Where(r => r.AuswaertsteilnahmeId == id).ToListAsync(abbruch))
         .GroupBy(r => r.PersonId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Vorgang.Zeitpunkt).ThenByDescending(r => r.Id).First());
 
     private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, CancellationToken abbruch) =>

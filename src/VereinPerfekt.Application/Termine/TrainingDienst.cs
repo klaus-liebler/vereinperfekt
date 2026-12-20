@@ -26,6 +26,34 @@ internal static class Terminplanlader
         await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.UebergeordneteEinheitId, abbruch),
         await db.Gueltig<Raumangaben>(heute).ToDictionaryAsync(r => r.RaumId, r => r.UebergeordneterRaumId, abbruch));
 
+    public static async Task<Terminvorkommen> FindenAsync(Datenbank db, DateOnly heute, Terminschluessel s, CancellationToken abbruch) =>
+        (await LadenAsync(db, heute, Frueheste(s, heute), abbruch)).Finden(s) ?? throw NichtGefunden();
+
+    /// <summary>Ab wann der Plan geladen werden muss: Ein Termin kann auch vorverlegt sein; Zusatztermine kennen ihren Tag erst aus der Datenbank.</summary>
+    private static DateOnly Frueheste(Terminschluessel s, DateOnly heute) => s.Plantag is not { } p ? DateOnly.MinValue : p < heute ? p : heute;
+
+    public static FachlicherFehler NichtGefunden() => new("TERMIN_UNBEKANNT", "Diesen Termin gibt es nicht (mehr).");
+
+    /// <summary>Die gespeicherte Zeile zum Termin; bei einem Regeltermin entsteht sie, sobald es zu dem Tag etwas zu speichern gibt.</summary>
+    public static async Task<(Gruppentermin Termin, bool Neu)> GruppenterminAsync(Datenbank db, Terminschluessel s, Vorgang vorgang, CancellationToken abbruch)
+    {
+        if (s.Plantag is not { } tag)
+        {
+            return (await db.Q<Gruppentermin>().FirstAsync(x => x.Id == s.Id, abbruch), false);
+        }
+
+        if ((db.Set<Gruppentermin>().Local.FirstOrDefault(x => x.RegelterminId == s.Id && x.Datum == tag)
+             ?? await db.Q<Gruppentermin>().FirstOrDefaultAsync(x => x.RegelterminId == s.Id && x.Datum == tag, abbruch)) is { } g)
+        {
+            return (g, false);
+        }
+
+        g = new Gruppentermin { RegelterminId = s.Id, Datum = tag };
+        g.AngelegtVon(vorgang);
+        db.Add(g);
+        return (g, true);
+    }
+
     /// <summary>Wer Turniere einer Einheit leitet, plant auch ihre Termine; nur die Erklärung lautet anders.</summary>
     public static async Task<Freigabe> DarfLeitenAsync(TurnierDienst turniere, Guid einheit, CancellationToken abbruch)
     {
@@ -124,7 +152,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public async Task<TerminAnsicht> TerminAsync(Terminschluessel schluessel, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
-        var v = (await Terminplanlader.LadenAsync(db, Heute, Frueheste(schluessel), abbruch)).Finden(schluessel) ?? throw NichtGefunden();
+        var v = await Terminplanlader.FindenAsync(db, Heute, schluessel, abbruch);
         var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
         var leiten = await DarfLeitenAsync(v.EinheitId, abbruch);
@@ -136,10 +164,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private static readonly Freigabe Vorbei = Freigabe.Nein("VORBEI", "Der Termin ist vorbei; geändert werden nur kommende Termine.");
 
-    /// <summary>Ab wann der Plan geladen werden muss: Ein Termin kann auch vorverlegt sein; Zusatztermine kennen ihren Tag erst aus der Datenbank.</summary>
-    private DateOnly Frueheste(Terminschluessel s) => s.Plantag is not { } p ? DateOnly.MinValue : p < Heute ? p : Heute;
-
-    private static FachlicherFehler NichtGefunden() => new("TERMIN_UNBEKANNT", "Diesen Termin gibt es nicht (mehr).");
+    private static FachlicherFehler NichtGefunden() => Terminplanlader.NichtGefunden();
 
     /// <summary>Regeltermin zum Bearbeiten, nur für die Leitung.</summary>
     public async Task<RegelterminZeile> RegelterminAsync(Guid id, CancellationToken abbruch = default)
@@ -354,26 +379,20 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     private async Task<Terminvorkommen> ZumAendernAsync(Terminschluessel schluessel, CancellationToken abbruch)
     {
         Angemeldet();
-        var v = (await Terminplanlader.LadenAsync(db, Heute, Frueheste(schluessel), abbruch)).Finden(schluessel) ?? throw NichtGefunden();
+        var v = await Terminplanlader.FindenAsync(db, Heute, schluessel, abbruch);
         (await DarfLeitenAsync(v.EinheitId, abbruch)).Sicherstellen();
         return v.Datum >= Heute ? v : throw new FachlicherFehler(Vorbei.Grundcode, Vorbei.Text);
     }
 
-    /// <summary>Die gespeicherte Zeile zum Termin; bei einem Regeltermin entsteht sie mit der ersten Abweichung.</summary>
+    /// <summary>Die Zeile zum Termin, um sie zu ändern.</summary>
     private async Task<Gruppentermin> GespeichertAsync(Terminschluessel s, Vorgang vorgang, CancellationToken abbruch)
     {
-        var g = s.Plantag is { } tag
-            ? await db.Q<Gruppentermin>().FirstOrDefaultAsync(x => x.RegelterminId == s.Id && x.Datum == tag, abbruch)
-            : await db.Q<Gruppentermin>().FirstAsync(x => x.Id == s.Id, abbruch);
-        if (g is not null)
+        var (g, neu) = await Terminplanlader.GruppenterminAsync(db, s, vorgang, abbruch);
+        if (!neu)
         {
             g.GeaendertVon(vorgang);
-            return g;
         }
 
-        g = new Gruppentermin { RegelterminId = s.Id, Datum = s.Plantag!.Value };
-        g.AngelegtVon(vorgang);
-        db.Add(g);
         return g;
     }
 

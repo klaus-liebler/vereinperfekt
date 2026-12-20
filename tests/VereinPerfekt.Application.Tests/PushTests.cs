@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Domain.Auswaerts;
+using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Kommunikation;

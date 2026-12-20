@@ -18,7 +18,8 @@ using Webkern.Sicherheit;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddRazorComponents().AddInteractiveServerComponents();
+builder.Services.AddRazorComponents(o => o.MaxFormMappingCollectionSize = 1000)   // Anwesenheit großer Ensembles
+    .AddInteractiveServerComponents();
 builder.Services.AddRadzenComponents();
 builder.Services.AddBefehle(VereinPerfektBefehle.Registrieren);
 

@@ -1,0 +1,163 @@
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject AnwesenheitDienst Dienst
+
+@* Rückmeldung der Familie und Anwesenheit durch die Leitung an einem Termin (UC-703). Einfache Formulare ohne Skript (FA-401). *@
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (ansicht is { } a)
+{
+    @if (a.Meine.Count > 0 && (a.Antworten.Erlaubt || a.Meine.Any(m => m.Stand is not null)))
+    {
+        <section aria-labelledby="rueckmeldung">
+            <h2 id="rueckmeldung">@(a.Zusagepflicht ? "Zu- oder absagen" : "Kommt jemand nicht?")</h2>
+            @if (a.Antworten.Erlaubt)
+            {
+                <p>@(a.Zusagepflicht ? "Wer kommt, sagt bitte zu." : "Alle gelten als dabei. Bitte nur Bescheid geben, wer nicht kommt.")</p>
+            }
+            @foreach (var m in a.Meine)
+            {
+                <form class="formular" method="post" @formname="@($"antwort-{m.PersonId:N}")" @onsubmit="() => AntwortenAsync(m.PersonId)">
+                    <AntiforgeryToken />
+                    <p>@(m.Ich ? "Ich" : m.Name): <strong>@(m.Stand is { } s ? Anzeige.Text(s) : Text(m.Antwort, a.Zusagepflicht))</strong></p>
+                    @if (a.Antworten.Erlaubt)
+                    {
+                        <label>Hinweis für die Leitung (freiwillig) <input name="Bemerkung" value="@m.Bemerkung" maxlength="400" /></label>
+                        <p class="fussnote">Eine Krankheit muss niemand nennen.</p>
+                        <p class="knopfreihe">
+                            @if (m.Antwort != Antwort.Absage)
+                            {
+                                <button type="submit" name="Wahl" value="@Antwort.Absage" aria-label="@(a.Zusagepflicht ? $"{Wer(m)} absagen" : $"{(m.Ich ? "Ich" : m.Name)}: kommt nicht")">@(a.Zusagepflicht ? "absagen" : "kommt nicht")</button>
+                            }
+                            @if (m.Antwort == Antwort.Absage || (a.Zusagepflicht && m.Antwort is null))
+                            {
+                                <button type="submit" class="knopf" name="Wahl" value="@Antwort.Zusage" aria-label="@(a.Zusagepflicht ? $"{Wer(m)} zusagen" : $"{(m.Ich ? "Ich" : m.Name)}: kommt doch")">@(a.Zusagepflicht ? "zusagen" : "kommt doch")</button>
+                            }
+                        </p>
+                    }
+                </form>
+            }
+        </section>
+    }
+
+    @if (a.Liste.Count > 0)
+    {
+        <section aria-labelledby="anwesenheit">
+            <h2 id="anwesenheit">@(a.Erfassen.Erlaubt ? "Anwesenheit" : "Rückmeldungen")</h2>
+            <p>Dabei: @a.Dabei, abgemeldet: @a.Abgemeldet@(a.Zusagepflicht ? $", ohne Antwort: {a.Offen}" : "")</p>
+            @if (a.Erfassen.Erlaubt)
+            {
+                <form class="formular" method="post" @formname="anwesenheit" @onsubmit="ErfassenAsync">
+                    <AntiforgeryToken />
+                    @if (!a.Erfasst)
+                    {
+                        <p class="hinweis">Vorausgefüllt aus den Rückmeldungen, noch nicht gespeichert. Es zählt, wer wirklich da ist.</p>
+                    }
+                    @foreach (var gruppe in a.Liste.GroupBy(z => z.Rolle))
+                    {
+                        <fieldset>
+                            <legend>@Ueberschrift(gruppe.Key)</legend>
+                            @foreach (var z in gruppe)
+                            {
+                                <div class="terminantwort">
+                                    <label for="stand-@z.PersonId.ToString("N")">@z.Name@(z.Zusatz is { } zusatz ? $" ({zusatz})" : "")</label>
+                                    <select id="stand-@z.PersonId.ToString("N")" name="Stand[@z.PersonId]">
+                                        @if (z.Gespeichert is null && z.Vorschlag is null)
+                                        {
+                                            <option value="">nicht eintragen</option>
+                                        }
+                                        @foreach (var s in Enum.GetValues<Anwesenheitsstand>())
+                                        {
+                                            <option value="@s" selected="@(s == (z.Gespeichert ?? z.Vorschlag))">@Anzeige.Text(s)</option>
+                                        }
+                                    </select>
+                                    @if (z.Rolle == Anwesenheitsrolle.Leitung)
+                                    {
+                                        <label>Minuten <input type="number" name="Minuten[@z.PersonId]" value="@z.Minuten" min="1" max="1440" inputmode="numeric" /></label>
+                                    }
+                                </div>
+                                @if (Rueckmeldung(z) is { } r)
+                                {
+                                    <p class="fussnote">@r</p>
+                                }
+                            }
+                        </fieldset>
+                    }
+                    <button type="submit" class="knopf">Anwesenheit speichern</button>
+                </form>
+            }
+            else
+            {
+                <ul class="fundliste">
+                    @foreach (var z in a.Liste.Where(z => z.Rolle == Anwesenheitsrolle.Teilnehmend && (z.Antwort is not null || a.Zusagepflicht)))
+                    {
+                        <li>@z.Name: @Text(z.Antwort, a.Zusagepflicht)@(z.Bemerkung is { } b ? $" – {b}" : "")</li>
+                    }
+                </ul>
+            }
+            <p><a href="training/gruppe/@a.EinheitId">Übersicht der Gruppe, Abmelden oder Zusagen einstellen</a></p>
+        </section>
+    }
+}
+
+@code {
+    private TeilnahmeAnsicht? ansicht;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    [Parameter, EditorRequired] public Terminschluessel Schluessel { get; set; }
+
+    [SupplyParameterFromForm] private string? Wahl { get; set; }
+
+    [SupplyParameterFromForm] private string? Bemerkung { get; set; }
+
+    [SupplyParameterFromForm] private Dictionary<Guid, string>? Stand { get; set; }
+
+    [SupplyParameterFromForm] private Dictionary<Guid, string>? Minuten { get; set; }
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private Task AntwortenAsync(Guid person) => AusfuehrenAsync(() => Enum.TryParse<Antwort>(Wahl, out var antwort)
+        ? Dienst.AntwortenAsync(Schluessel, person, antwort, Bemerkung) : throw new FachlicherFehler("ANTWORT_UNGUELTIG", "Bitte eine Antwort wählen."));
+
+    private Task ErfassenAsync() => AusfuehrenAsync(() => Dienst.ErfassenAsync(Schluessel, (Stand ?? [])
+        .Select(s => new Anwesenheitseintrag(s.Key, Enum.TryParse<Anwesenheitsstand>(s.Value, out var stand) ? stand : null,
+            int.TryParse(Minuten?.GetValueOrDefault(s.Key), out var m) ? m : null)).ToList()));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        try
+        {
+            if (aktion is not null)
+            {
+                schritte = await aktion();
+            }
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        ansicht = await Dienst.TeilnahmeAsync(Schluessel);
+    }
+
+    private static string Wer(Teilnahmeperson m) => m.Ich ? "Mich" : m.Name;
+
+    internal static string Text(Antwort? a, bool zusagepflicht) => a switch
+    {
+        Antwort.Absage => zusagepflicht ? "abgesagt" : "abgemeldet",
+        Antwort.Zusage => zusagepflicht ? "zugesagt" : "dabei",
+        _ => zusagepflicht ? "noch offen" : "dabei",
+    };
+
+    private static string Ueberschrift(Anwesenheitsrolle r) => r switch
+    {
+        Anwesenheitsrolle.Begleitung => "Begleitpersonen",
+        Anwesenheitsrolle.Leitung => "Leitung",
+        _ => "Gruppe",
+    };
+
+    private static string? Rueckmeldung(Anwesenheitszeile z) => z.Antwort is null ? null
+        : (z.Antwort == Antwort.Absage ? "hat sich abgemeldet" : "hat zugesagt") + (z.Bemerkung is { } b ? $": {b}" : "");
+}

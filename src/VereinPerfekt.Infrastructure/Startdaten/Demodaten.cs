@@ -149,7 +149,7 @@ public static class Demodaten
         Fundbuero(db, tag, hallencup, jonas, anna);
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
-        Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas);
+        Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, [mats, weitereIds["Noah"], weitereIds["Lukas"]]);
         Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
         Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
 
@@ -287,9 +287,9 @@ public static class Demodaten
         }, eingestellt);
         db.AddRange(cup, a);
 
-        Auswaertsrueckmeldung Antwort(Guid person, Antwort antwort, string? bemerkung, Vorgang v)
+        Rueckmeldung Antwort(Guid person, Antwort antwort, string? bemerkung, Vorgang v)
         {
-            var r = new Auswaertsrueckmeldung { AuswaertsteilnahmeId = a.Id, PersonId = person, Antwort = antwort, Bemerkung = bemerkung };
+            var r = new Rueckmeldung { AuswaertsteilnahmeId = a.Id, PersonId = person, Antwort = antwort, Bemerkung = bemerkung };
             r.Durch(v);
             return r;
         }
@@ -297,9 +297,9 @@ public static class Demodaten
         var annaAbend = V(db, "Rückmeldung und Fahrangebot", Am(-3, 19), anna, kanal: Kanal.App);
         var kerstinMorgen = V(db, "Rückmeldung und Mitfahrgesuch", Am(-2, 7), kerstin, kanal: Kanal.App);
         db.AddRange(
-            Antwort(mats, Domain.Auswaerts.Antwort.Zusage, null, annaAbend),
-            Antwort(noah, Domain.Auswaerts.Antwort.Zusage, "kann erst ab 11 Uhr", kerstinMorgen),
-            Antwort(lukas, Domain.Auswaerts.Antwort.Absage, "Familienfeier (telefonisch)", V(db, "Rückmeldung eingetragen", Am(-2, 18), trainer)));
+            Antwort(mats, Domain.Termine.Antwort.Zusage, null, annaAbend),
+            Antwort(noah, Domain.Termine.Antwort.Zusage, "kann erst ab 11 Uhr", kerstinMorgen),
+            Antwort(lukas, Domain.Termine.Antwort.Absage, "Familienfeier (telefonisch)", V(db, "Rückmeldung eingetragen", Am(-2, 18), trainer)));
         db.Add(Neu(new Kadereintrag { AuswaertsteilnahmeId = a.Id, PersonId = trainer, Rolle = Kaderrolle.Betreuer }, eingestellt));
         db.Add(Neu(new Fahrangebot
         {
@@ -432,7 +432,7 @@ public static class Demodaten
     }
 
     /// <summary>Räume mit Teilflächen, wöchentliche Trainings, ein Ausfall und Ferien (Modul 7).</summary>
-    private static void Training(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid inklusionsteam, Guid tischtennis, Guid leitung)
+    private static void Training(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid inklusionsteam, Guid tischtennis, Guid leitung, Guid[] spieler)
     {
         var saison = tag.AddDays(-90);
         var v = V(db, "Räume und Trainingszeiten eingetragen", Zeitpunkt(saison), leitung);
@@ -470,6 +470,21 @@ public static class Demodaten
         var g = Neu(new Gruppentermin { RegelterminId = training, Datum = ausfall }, abgesagt);
         g.BeendetVon(abgesagt);
         db.Add(g);
+
+        // Die letzten beiden Wochen mit Anwesenheit: einer fehlte einmal entschuldigt
+        foreach (var woche in new[] { 1, 2 })
+        {
+            var am = ausfall.AddDays(-7 * woche);
+            var eingetragen = V(db, "Anwesenheit eingetragen", Zeitpunkt(am), leitung);
+            var termin = Neu(new Gruppentermin { RegelterminId = training, Datum = am }, eingetragen);
+            db.Add(termin);
+            db.AddRange(spieler.Select((p, i) => Neu(new Anwesenheit
+            {
+                GruppenterminId = termin.Id, PersonId = p, Stand = i == woche ? Anwesenheitsstand.Entschuldigt : Anwesenheitsstand.Anwesend,
+            }, eingetragen)));
+            db.Add(Neu(new Anwesenheit { GruppenterminId = termin.Id, PersonId = leitung, Rolle = Anwesenheitsrolle.Leitung, Minuten = 90 }, eingetragen));
+        }
+
         db.Add(Neu(new Sperrzeit { EinheitId = verein, Bezeichnung = "Trainingsfreie Ferienwoche", Von = tag.AddDays(28), Bis = tag.AddDays(34) }, v));
     }
 
