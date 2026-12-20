@@ -25,7 +25,17 @@ public sealed record Veranstaltungsentwurf(Guid EinheitId, string Name, string O
 public sealed record Programmentwurf(Programmart Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort);
 
 /// <summary>Programmpunkt jeder Art. <paramref name="Link"/> führt zu Turnier oder Versammlung; <paramref name="Eigen"/> = hier änderbar.</summary>
-public sealed record Programmteil(Guid Id, string Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort, string? Link, Programmart? Eigen);
+public sealed record Programmteil(Guid Id, string Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort, string? Link, Programmart? Eigen)
+{
+    /// <summary>Seite der Leitung, wo <see cref="Link"/> auf die öffentliche Seite führt.</summary>
+    public string? Verwalten => Art switch
+    {
+        "Turnier" => $"turniere/{Id}",
+        "Lauf" => $"veranstaltungen/laeufe/{Id}",
+        "Kartenverkauf" => $"veranstaltungen/karten/{Id}",
+        _ => null,
+    };
+}
 
 public sealed record Personenwahl(Guid Id, string Name);
 

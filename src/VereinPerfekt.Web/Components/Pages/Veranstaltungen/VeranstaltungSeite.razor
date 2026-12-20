@@ -22,7 +22,7 @@
 {
     <p>@if (a.Abgesagt) { <strong class="status offen">Abgesagt. </strong> }@a.Angaben.Datum.ToString("dddd, d. MMMM yyyy", Kultur)@(a.Angaben.Beginn is { } b ? $", {b:HH:mm} Uhr" : "")<br />@a.Angaben.Ort · @a.Einheit</p>
     @if (a.Angaben.Barrierefreiheit is { } wege) { <p class="umbruch"><strong>Barrierefreiheit:</strong> @wege</p> }
-    @if (gaeste is not null) { <Einladungsanzeige @key="Id" Id="Id" Tag="a.Angaben.Datum" Ansicht="gaeste" Aktion="AusfuehrenAsync" /> }
+    @if (gaeste is not null) { <Einladungsanzeige @key="@($"gaeste-{Id}")" Id="Id" Tag="a.Angaben.Datum" Ansicht="gaeste" Aktion="AusfuehrenAsync" /> }
     @if (a.Aendern.Erlaubt)
     {
         <details><summary>Name, Tag oder Ort ändern</summary><Veranstaltungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" /></details>
@@ -40,8 +40,8 @@
         {
             <li @key="p.Id">
                 <p><strong>@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr: " : "")@p.Titel</strong> (@p.Art)@(p.Ort is { } o ? $", {o}" : "")
-                    @if (p.Link is { } link) { <a href="@link">Öffnen</a> }
-                    @if (p.Art == "Lauf" && a.Leiten.Erlaubt) { <text> · </text><a href="veranstaltungen/laeufe/@p.Id">Leitung</a> }</p>
+                    @if (p.Link is { } link) { <text> · </text><a href="@link" aria-label="@($"{p.Titel} öffnen")">Öffnen</a> }
+                    @if (p.Verwalten is { } verwalten && a.Leiten.Erlaubt) { <text> · </text><a href="@verwalten" aria-label="@($"{p.Titel} verwalten")">Verwalten</a> }</p>
                 @if (p.Eigen is not null && a.Leiten.Erlaubt)
                 {
                     <details><summary aria-label="@($"Ändern: {p.Titel}")">Ändern</summary>
@@ -55,10 +55,10 @@
     @if (a.Leiten.Erlaubt)
     {
         <details><summary>Programmpunkt ergänzen</summary><Programmformular Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAnlegenAsync(Id, e))" /></details>
-        @if (a.Angaben.Datum >= Dienst.Heute && !a.Abgesagt)
+        @if (verkauf is not null)
         {
             <details><summary>Lauf mit offener Anmeldung ergänzen</summary><VereinPerfekt.Web.Components.Pages.Laeufe.Laufformular Tag="a.Angaben.Datum" Speichern="LaufAnlegenAsync" /></details>
-            <details><summary>Kartenverkauf ergänzen</summary><VereinPerfekt.Web.Components.Pages.Karten.Verkaufsformular Tag="a.Angaben.Datum" Vorschlag="@a.Angaben.Name" Beginn="a.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" /></details>
+            <details><summary>Kartenverkauf ergänzen</summary><VereinPerfekt.Web.Components.Pages.Karten.Verkaufsformular Auswahl="verkauf" Tag="a.Angaben.Datum" Vorschlag="@a.Angaben.Name" Beginn="a.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" /></details>
         }
     }
 
@@ -142,6 +142,7 @@
     private Schichtplan? plan;
     private Einladungsansicht? gaeste;
     private Vorjahr? vorjahr;
+    private VereinPerfekt.Application.Karten.Verkaufsauswahl? verkauf;
     private string neuerName = string.Empty;
     private DateOnly neuerTag;
     private FachlicherFehler? fehler;
@@ -162,7 +163,10 @@
     {
         try
         {
-            (a, c, plan, vorjahr, gaeste) = (await Dienst.AnsichtAsync(Id), await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id));
+            // erst alles laden, dann zeigen: Bausteine wie die Vorlagenwahl laden selbst und teilen sich die Datenbankverbindung
+            var neu = await Dienst.AnsichtAsync(Id);
+            verkauf = neu.Leiten.Erlaubt && neu.Angaben.Datum >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
+            (c, plan, vorjahr, gaeste, a) = (await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id), neu);
             (neuerName, neuerTag) = NaechstesMal(a.Angaben);
         }
         catch (FachlicherFehler f)

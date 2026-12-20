@@ -39,7 +39,7 @@
         <Preisformular @key="a.Preise" Preise="a.Preise" Gruppen="a.Gruppen" Speichern="p => AusfuehrenAsync(() => Dienst.PreiseSpeichernAsync(Id, p))" />
     </details>
     <details class="posten"><summary>Angaben ändern</summary>
-        <Verkaufsformular @key="a.Angaben" Angaben="a.Angaben" Tag="a.Datum" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
+        <Verkaufsformular @key="a.Angaben" Auswahl="auswahl" Angaben="a.Angaben" Tag="a.Datum" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
         <p><button type="button" class="leise" @onclick="StreichenAsync">Kartenverkauf streichen</button></p>
     </details>
     <details class="posten"><summary>Plakat und Website: QR-Code und Code zum Einbetten</summary>
@@ -101,7 +101,9 @@
         }
     }
 
-    private async Task LadenAsync() => (a, bestellungen) = (await Dienst.AnsichtAsync(Id), await Dienst.BestellungenAsync(Id));
+    private async Task LadenAsync() => (a, bestellungen, auswahl) = (await Dienst.AnsichtAsync(Id), await Dienst.BestellungenAsync(Id), await Dienst.AuswahlAsync());
+
+    private Verkaufsauswahl auswahl = null!;
 
     private IEnumerable<Bestellzeile> Treffer()
     {

@@ -27,3 +27,18 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1505 | Öffentliche Seiten ohne Konto, Datensparsamkeit (nur Name und Mail), keine Gebühren für Besucher | Muss | 2 |
 | FA-1506 | Ermäßigungen, Gutscheine, Freikarten, Begleitperson frei (FA-609) | Soll | 2 |
 | FA-1507 | Karten werden im gemeinsamen Warenkorb des Vereinsshops verkauft (FA-2502), zusammen mit Fanartikeln; Einbindung über den Einbettungsbaustein (Web-Komponente `<verein-karten>`, iframe, WordPress, TYPO3) | Muss | 2 |
+
+## Stand der Umsetzung (20.12.2026)
+
+Umgesetzt: Saalpläne unter `/veranstaltungen/saalplaene` (Bereiche, Reihen, Rollstuhl- und Begleitplätze, kurze Wege); Kartenverkauf als Programmpunkt einer Veranstaltung
+mit festen Plätzen oder Höchstzahl; öffentliche Kaufseite `/karten/{code}`, auch eingebettet mit `<verein-karten>` auf Websites, die unter `/verwaltung/einbettung` eingetragen
+sind; Bezahlen online (Testanbieter in der Entwicklung, Mollie vorbereitet), per Überweisung mit GiroCode oder an der Abendkasse; Karten mit QR-Code auf dem Handy und als PDF;
+Abendkasse mit Kassenzählung; Einlass `/einlass/{code}` mit Liste für den Betrieb ohne Netz, jede Karte gilt einmal; Buchung in den gewählten Bereich.
+
+Am 20.12.2026 im Browser durchgespielt: Veranstaltung → Plätze wählen → bestellen → mit dem Testanbieter zahlen → PDF → Einlass (gültig, schon eingelassen, ungültig) →
+Abendkasse mit Karte → Einbettung von einer anderen Website (Handy und breit).
+
+Vorgaben, je Verkauf oder später je Verein zu bestätigen: Online-Zahlung hält Plätze 60 Minuten, die Auswahl 15 Minuten, Überweisung 7 Tage.
+
+Offen: Wallet-Karten ⚑ (UC-1503); Gutscheine (FA-1506); gemeinsamer Warenkorb mit dem Shop (FA-1507); QR-Leser für iPhones (Paket); TSE und Belegausgabe ⚑ (FA-1504);
+Mollie mit Testkonto. Weitere Punkte im [Fahrplan](../../fahrplan.md) unter „Vor dem ersten Release nachholen“.

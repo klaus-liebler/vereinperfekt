@@ -1,9 +1,7 @@
 @using VereinPerfekt.Application.Karten
 @using VereinPerfekt.Domain.Karten
-@inject KartenDienst Dienst
 
 @* Angaben eines Kartenverkaufs, beim Anlegen und Ändern (UC-1501). *@
-@if (auswahl is null) { return; }
 <form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
     <label>Was steht auf der Karte? <input @bind="name" maxlength="200" placeholder="z. B. Frühjahrskonzert" required /></label>
     <label>Beginn <input type="time" @bind="beginn" required /></label>
@@ -11,7 +9,7 @@
     <label>Plätze
         <select @bind="plan">
             <option value="">freie Platzwahl</option>
-            @foreach (var s in auswahl.Saalplaene) { <option value="@s.Id">@s.Name (@s.Plaetze Plätze)</option> }
+            @foreach (var s in Auswahl.Saalplaene) { <option value="@s.Id">@s.Name (@s.Plaetze Plätze)</option> }
         </select>
     </label>
     @if (plan.Length == 0) { <label>Höchstzahl der Karten <input type="number" min="1" max="100000" @bind="kontingent" required /></label> }
@@ -23,12 +21,12 @@
     <label>Eintritt buchen als
         <select @bind="kategorie" required>
             <option value="">Bitte wählen</option>
-            @foreach (var k in auswahl.Kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }
+            @foreach (var k in Auswahl.Kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }
         </select>
     </label>
     <p class="fussnote">Ob Eintritt zum Zweckbetrieb gehört, hängt von Veranstaltung und Satzung ab (⚑ mit der Steuerberatung klären).</p>
     <label>Barkasse der Abendkasse
-        <select @bind="kasse"><option value="">keine, nur Kartenzahlung</option>@foreach (var b in auswahl.Kassen) { <option value="@b.Id">@b.Name</option> }</select>
+        <select @bind="kasse"><option value="">keine, nur Kartenzahlung</option>@foreach (var b in Auswahl.Kassen) { <option value="@b.Id">@b.Name</option> }</select>
     </label>
     <label>Hinweise, z. B. Pause, Bewirtung, Wetter <textarea rows="3" maxlength="400" @bind="text"></textarea></label>
     <label>Barrierefreiheit: Wege, WC, Höranlage, Ansprechperson <textarea rows="3" maxlength="400" @bind="barrierefrei"></textarea></label>
@@ -36,7 +34,6 @@
 </form>
 
 @code {
-    private Verkaufsauswahl? auswahl;
     private string name = "", plan = "", kategorie = "", kasse = "", text = "", barrierefrei = "";
     private TimeOnly beginn = new(19, 30);
     private TimeOnly? einlass;
@@ -48,6 +45,9 @@
 
     [Parameter] public Verkaufsangaben? Angaben { get; set; }
 
+    /// <summary>Lädt die Seite: Zwei Bausteine, die gleichzeitig selbst laden, teilen sich eine Datenbankverbindung und stören sich.</summary>
+    [Parameter, EditorRequired] public Verkaufsauswahl Auswahl { get; set; } = null!;
+
     [Parameter, EditorRequired] public DateOnly Tag { get; set; }
 
     /// <summary>Vorschlag aus der Veranstaltung.</summary>
@@ -57,7 +57,7 @@
 
     [Parameter, EditorRequired] public Func<Verkaufsangaben, Task> Speichern { get; set; } = null!;
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         (name, beginn) = (Vorschlag, Beginn ?? beginn);
         bis = Tag.ToDateTime(beginn).AddHours(-2);
@@ -67,8 +67,6 @@
             (ab, bis) = (a.VerkaufAb is { } x ? Vereinszeit.Lokal(x) : null, Vereinszeit.Lokal(a.VerkaufBis));
             (reservierung, abholung, kategorie, kasse, text, barrierefrei) = (a.Reservierung, a.AbholungMinuten, $"{a.KategorieId}", $"{a.BarkasseId}", a.Text ?? "", a.Barrierefreiheit ?? "");
         }
-
-        auswahl = await Dienst.AuswahlAsync();
     }
 
     private static Guid? Id(string wert) => Guid.TryParse(wert, out var id) ? id : null;

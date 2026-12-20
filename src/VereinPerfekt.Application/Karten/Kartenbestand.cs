@@ -182,7 +182,7 @@ internal static class Kartenbestand
                 from s in ps.DefaultIfEmpty()
                 join g in db.Q<Platzgruppe>() on s.PlatzgruppeId equals g.Id into gs
                 from g in gs.DefaultIfEmpty()
-                orderby k.Id
+                orderby g.Name, s.Reihe.Length, s.Reihe, s.Nummer, k.Id
                 select new { Karte = k, p.Art, p.BetragCent, Platz = s, Gruppe = g == null ? null : g.Name }).AsNoTracking().ToListAsync(abbruch))
         .Select(z => new Kartenzeile(z.Karte.Id, z.Karte.BestellungId, z.Platz is null ? "Freie Platzwahl" : Platztext(z.Gruppe, z.Platz), Anzeige.Text(z.Art), z.BetragCent, z.Karte.Code,
             z.Karte.EntwertetDurchId is not null, z.Karte.Beendet)).ToList();

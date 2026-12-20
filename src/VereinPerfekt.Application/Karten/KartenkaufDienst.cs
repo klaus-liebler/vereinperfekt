@@ -214,7 +214,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         gueltig.Count == 0 ? Freigabe.Nein("KEINE_KARTEN", "Hier gibt es nichts mehr abzubestellen.")
         : zeit.GetUtcNow() >= Kartenbestand.Beginn(k, v) || gueltig.Any(x => x.Entwertet) ? Freigabe.Nein("SCHON_BEGONNEN", "Die Veranstaltung hat schon begonnen.")
         : geld?.Laeuft == true ? Freigabe.Nein("ZAHLUNG_LAEUFT", "Eine Online-Zahlung läuft noch. Bitte erst abschließen oder abbrechen.")
-        : geld?.IstCent > 0 ? Freigabe.Nein("BEZAHLT", "Bezahlte Karten nimmt der Verein zurück, wenn er das anbietet. Bitte schreiben Sie ihm.", "Verein")
+        : geld?.IstCent > 0 ? Freigabe.Nein("BEZAHLT", "Bezahlte Karten nimmt der Verein zurück, wenn er das anbietet. Bitte schreiben Sie ihm.")
         : Freigabe.Ja;
 
     /// <summary>Gibt Plätze zurück, die noch nicht bezahlt sind.</summary>
