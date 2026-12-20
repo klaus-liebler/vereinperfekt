@@ -217,6 +217,9 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return (await StaendeAsync(null, Heute, abbruch)).Select(s => s.Zeile).Where(z => auchBezahlte || z.Stand != Forderungsstand.Bezahlt).ToList();
     }
 
+    /// <summary>Auch bezahlte, ohne Rechteprüfung.</summary>
+    internal async Task<List<OffeneForderung>> AlleForderungenAsync(CancellationToken abbruch) => (await StaendeAsync(null, Heute, abbruch)).Select(s => s.Zeile).ToList();
+
     /// <param name="Zeile">Anzeige.</param>
     /// <param name="Mandat">Gültiges Mandat der zahlenden Person.</param>
     /// <param name="Angekuendigt">Der Einzug stand schon in der Beitragsmail; sonst kündigt ihn erst der Einzug an.</param>
@@ -479,24 +482,34 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             throw KeinKonto();
         }
 
+        var posten = await EinzugspostenAsync(einzugId, abbruch);
+        return ($"lastschrift-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Lastschrift(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto,
+            posten.Select(p => new SepaPosten(p.Id.ToString("N"), p.BetragCent, p.Mandat.Referenz, p.Mandat.UnterschriebenAm, p.Erst,
+                p.Mandat.Kontoinhaber, p.Mandat.Iban, p.Mandat.Bic, Verwendungszweck(p.Nummer))).ToList()));
+    }
+
+    internal sealed record Einzugsposten(Guid Id, Guid ForderungId, int Nummer, Guid LaufId, DateOnly Ausfuehrung, long BetragCent, SepaMandat Mandat, bool Erst);
+
+    /// <summary>Lastschriften eines oder aller nicht verworfenen Einzüge; <c>Erst</c> = erste Nutzung des Mandats.</summary>
+    internal async Task<List<Einzugsposten>> EinzugspostenAsync(Guid? einzugId, CancellationToken abbruch)
+    {
         var posten = await (from l in db.Q<Lastschrift>()
+                            join lauf in db.Q<Lastschriftlauf>() on l.LastschriftlaufId equals lauf.Id
                             join f in db.Q<Forderung>() on l.ForderungId equals f.Id
                             join m in db.Q<SepaMandat>() on l.SepaMandatId equals m.Id
-                            where l.LastschriftlaufId == einzugId
-                            orderby f.Nummer
+                            where (einzugId == null || lauf.Id == einzugId) && lauf.BeendetDurchId == null
+                            orderby f.Nummer, l.Id
                             select new
                             {
-                                l.Id, f.Nummer, l.BetragCent, Mandat = m,
+                                l.Id, l.ForderungId, f.Nummer, LaufId = lauf.Id, lauf.Ausfuehrung, l.BetragCent, Mandat = m,
                                 Frueher = (from x in db.Q<Lastschrift>()
                                            join e in db.Q<Lastschriftlauf>() on x.LastschriftlaufId equals e.Id
-                                           where x.SepaMandatId == m.Id && e.BeendetDurchId == null && e.AngelegtDurch.Zeitpunkt < erstellt
+                                           where x.SepaMandatId == m.Id && e.BeendetDurchId == null && e.AngelegtDurch.Zeitpunkt < lauf.AngelegtDurch.Zeitpunkt
                                            select x.Id).Any(),
                             }).AsNoTracking().ToListAsync(abbruch);
         // Zwei Forderungen mit demselben neuen Mandat: Nur die erste ist die Erstlastschrift.
-        var erste = new HashSet<Guid>();
-        return ($"lastschrift-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Lastschrift(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto,
-            posten.Select(p => new SepaPosten(p.Id.ToString("N"), p.BetragCent, p.Mandat.Referenz, p.Mandat.UnterschriebenAm, !p.Frueher && erste.Add(p.Mandat.Id),
-                p.Mandat.Kontoinhaber, p.Mandat.Iban, p.Mandat.Bic, Verwendungszweck(p.Nummer))).ToList()));
+        var erste = new HashSet<(Guid, Guid)>();
+        return posten.Select(p => new Einzugsposten(p.Id, p.ForderungId, p.Nummer, p.LaufId, p.Ausfuehrung, p.BetragCent, p.Mandat, !p.Frueher && erste.Add((p.LaufId, p.Mandat.Id)))).ToList();
     }
 
     /// <summary>Die Bank hat den Einzug gutgeschrieben: bucht alle noch offenen Lastschriften als bezahlt.</summary>
@@ -564,11 +577,12 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return NaechsteSchritte.Mit("Die Rücklastschrift ist gebucht, die Forderung ist wieder offen.", new Folgeschritt("Offene Forderungen", "/finanzen/offen", true));
     }
 
-    private void Zahlung(Guid forderung, Zahlungsart art, long cent, DateOnly tag, Guid? lastschrift, Vorgang vorgang)
+    internal Guid Zahlung(Guid forderung, Zahlungsart art, long cent, DateOnly tag, Guid? lastschrift, Vorgang vorgang)
     {
         var z = new Zahlung { ForderungId = forderung, Art = art, BetragCent = cent, Buchungstag = tag, LastschriftId = lastschrift };
         z.Durch(vorgang);
         db.Add(z);
+        return z.Id;
     }
 
     private async Task<Lastschriftlauf> LaufAsync(Guid id, CancellationToken abbruch) =>

@@ -5,7 +5,7 @@ Jede Schnittstelle liegt hinter einem Port (`I…`) mit Mock-Adapter in `VereinP
 | Schnittstelle | Richtung | Zweck | Modul | Stand |
 | --- | --- | --- | --- | --- |
 | SEPA pain.008 / pain.001 | aus | Lastschrift, Überweisung (Vergütung, Erstattung) | 3, 19 | geplant |
-| CAMT.053 | ein | Kontoauszüge, Zahlungsabgleich | 3, 21 | geplant |
+| CAMT.053 | ein | Kontoauszüge, Zahlungsabgleich | 3, 21 | umgesetzt (20.12.2026) |
 | EBICS / FinTS | beides | direkte Bankanbindung ⚑ | 3 | offen |
 | DATEV | aus | Buchungsexport | 3 | geplant |
 | Zahlungsanbieter (Port nach FA-312; zuerst Mollie) | beides | Online-Zahlung und Erstattung für Tickets, Startgelder, Shop und Spenden: PayPal, Karte, Apple Pay, Google Pay, Wero ⚑ | 15, 21, 23, 24, 25 | geplant |

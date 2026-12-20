@@ -33,6 +33,7 @@ public static class Registrierung
         dienste.AddScoped<PushaboDienst>();
         dienste.AddScoped<BeitragsDienst>();
         dienste.AddScoped<ZahlungsDienst>();
+        dienste.AddScoped<KontoauszugDienst>();
         dienste.AddScoped<OnlinezahlungsDienst>();
         dienste.AddScoped<TurnierDienst>();
         dienste.AddScoped<MonitorDienst>();

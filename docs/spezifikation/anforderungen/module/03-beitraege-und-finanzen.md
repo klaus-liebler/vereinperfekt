@@ -98,6 +98,20 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Erstattung** ganz oder in Teilen über den Anbieter, höchstens das Gezahlte. Der Schlüssel verhindert eine doppelte Erstattung nach einem Abbruch.
 - Bis zum Mollie-Adapter gibt es nur den Testanbieter, und nur in der Entwicklung. Meldungen des Anbieters (FA-313) kommen mit Mollie dazu.
 
+## Regeln zum Kontoauszug (umgesetzt 20.12.2026)
+
+- **Einlesen** (`/finanzen/auszug`): CAMT.053, einzeln oder als ZIP der Bank, höchstens 10 MB. Angenommen wird nur ein Auszug des Vereinskontos, dessen
+  Anfangssaldo und Umsätze genau den Endsaldo ergeben. Vorgemerkte Umsätze zählen nicht. Passen die Salden zweier Auszüge nicht aneinander, weist die Seite
+  auf den fehlenden Zeitraum hin.
+- **Nichts doppelt:** Dieselbe Datei oder ein überlappender Zeitraum bringt keinen Umsatz zweimal. Umsätze werden nie geändert oder gelöscht.
+- **Vorschläge** kommen aus festen Regeln, nicht aus KI. Eindeutig sind unsere Referenz aus der Lastschrift, die Summe eines Einzugs und die Nummer „RE…“ mit
+  genauem Betrag. Nur diese lassen sich gesammelt bestätigen. Teilzahlung, zu viel Gezahltes und Treffer über Konto oder Name werden einzeln geprüft.
+- **Schon von Hand eingetragen:** Der Umsatz wird mit der Zahlung verknüpft, nicht noch einmal gebucht.
+- **Doppelt überwiesen:** Der zweite Eingang bekommt keinen Vorschlag und bleibt offen.
+- **Rücklastschrift:** Die Forderung ist wieder offen. Gebühren der Bank bleiben als Rest für die Buchhaltung stehen.
+- **Lösen:** Eine falsche Zuordnung wird durch eine Gegenzahlung aufgehoben. Lastschriften lassen sich hier nicht lösen.
+- Einlesen und zuordnen darf nur die Kasse; Vorstand, Geschäftsführung und Kassenprüfung lesen mit. ⚑ Aufbewahrungsfrist der Auszüge prüfen.
+
 ## Online-Mandat (entschieden 20.12.2026, noch nicht gebaut)
 
 Mitglieder sollen ihr SEPA-Mandat später selbst online erteilen können (FA-317), aber erst, wenn die Bank des Vereins zugestimmt hat. Der Verein schaltet das im

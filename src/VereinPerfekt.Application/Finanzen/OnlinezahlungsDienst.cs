@@ -242,6 +242,17 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     {
         var namen = adapter.Select(a => a.Name).ToList();
         var erledigt = 0;
+        // Der Anbieter hat nie geantwortet und niemand hat es noch einmal versucht: freigeben, sonst bliebe die Forderung gesperrt.
+        var gestern = zeit.GetUtcNow().AddDays(-1);
+        var verwaist = await db.Q<Onlinezahlung>().Where(o => o.BeendetDurchId == null && o.Referenz == null && o.AngelegtDurch.Zeitpunkt < gestern).ToListAsync(abbruch);
+        if (verwaist.Count > 0)
+        {
+            var vorgang = db.NeuerVorgang("Online-Zahlung ohne Antwort des Anbieters beendet", ausfuehrung, zeit);
+            verwaist.ForEach(o => o.BeendetVon(vorgang));
+            await db.SaveChangesAsync(abbruch);
+            erledigt += verwaist.Count;
+        }
+
         foreach (var id in await Laufende().Where(o => o.Referenz != null && namen.Contains(o.Anbieter)).Select(o => o.Id).ToListAsync(abbruch))
         {
             erledigt += await AbgleichenAsync(id, abbruch) == Anbieterstand.Offen ? 0 : 1;

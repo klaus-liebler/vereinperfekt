@@ -188,6 +188,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Zahlung>().HasIndex(z => z.OnlinezahlungId).IsUnique().HasFilter("\"BetragCent\" > 0");   // ein Eingang je Online-Zahlung
         builder.Entity<Domain.Finanzen.Onlinezahlung>().HasIndex(o => new { o.Anbieter, o.Referenz }).IsUnique();
         builder.Entity<Domain.Finanzen.Zahlartfreigabe>().HasIndex(f => new { f.Zweck, f.Zahlart }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Umsatzzuordnung>().HasIndex(z => z.ZahlungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // eine Zahlung, ein Umsatz
+        builder.Entity<Domain.Finanzen.Kontoumsatz>().HasIndex(u => u.Buchungstag);
+        builder.Entity<Domain.Finanzen.Kontoumsatz>().ToTable(t => t.HasCheckConstraint("Kontoumsatz_Betrag", "\"BetragCent\" <> 0"));
         builder.Entity<Domain.Finanzen.Lastschrift>().HasIndex(l => new { l.LastschriftlaufId, l.ForderungId }).IsUnique();
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
