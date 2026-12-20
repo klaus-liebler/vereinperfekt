@@ -381,24 +381,9 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         db.Q<Schichtzusage>().Where(z => schichten.Contains(z.SchichtId) && z.BeendetDurchId == null).Select(z => z.PersonId).Distinct().ToListAsync(abbruch);
 
     /// <summary>Mail und Mitteilung an die Personen; für Minderjährige an die Zustellberechtigten.</summary>
-    internal static async Task<int> BenachrichtigenAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, Guid veranstaltung, string betreff, string text, CancellationToken abbruch,
-        string anlass = "Schicht")
-    {
-        if (personen.Count == 0)
-        {
-            return 0;
-        }
-
-        var an = (await Versammlungsrechte.EmpfaengerAsync(db, personen.Select(p => new Teilnahmeberechtigt(p, "ohne Stimme")).ToList(), heute, abbruch)).Select(e => e.Person).Distinct().ToList();
-        var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, betreff, "Einzelheiten stehen in VereinPerfekt.", anlass == "Schicht" ? Link(veranstaltung) : $"veranstaltungen/{veranstaltung}", anlass, abbruch)).ToHashSet();
-        foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
-        {
-            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"Guten Tag,\n\n{text}", anlass);
-            erreicht.Add(person);
-        }
-
-        return erreicht.Count;
-    }
+    internal static Task<int> BenachrichtigenAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, Guid veranstaltung, string betreff, string text, CancellationToken abbruch,
+        string anlass = "Schicht") =>
+        Familienpost.AnAsync(db, postausgang, vorgang, heute, personen, anlass == "Schicht" ? Link(veranstaltung) : $"veranstaltungen/{veranstaltung}", betreff, text, anlass, abbruch);
 
     private async Task<List<Guid>> LeitendeAsync(Veranstaltung v, CancellationToken abbruch)
     {

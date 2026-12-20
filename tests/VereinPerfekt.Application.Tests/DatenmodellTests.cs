@@ -42,7 +42,7 @@ public class DatenmodellTests
 
     /// <summary>Dateien: ein unteilbarer Wert, keine Liste. Jede weitere Spalte hier einzeln nennen und begründen.</summary>
     private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt", "Buchungsbeleg.Inhalt", "Zuwendungsbestaetigung.Inhalt", "Pruefbericht.Inhalt", "Versammlungsunterlage.Inhalt", "Versammlungsprotokoll.Inhalt",
-        "Klang.Inhalt", "Artikelbild.Inhalt"];
+        "Klang.Inhalt", "Bild.Inhalt"];
 
     private static Zeitlichkeitsart Art(Type t) => t.GetCustomAttribute<ZeitlichkeitAttribute>()!.Art;
 
@@ -97,7 +97,7 @@ public class DatenmodellTests
     /// <summary>Zeitpunkte, die etwas in der Welt beschreiben und nicht, wann jemand etwas eingetragen hat.</summary>
     private static readonly string[] FachlicheZeitpunkte =
     [
-        "Fundsache.GefundenAm", "Verlustmeldung.VerlorenAm", "Spiel.Beginn", "Turnier.Meldeschluss", "Auswaertsteilnahme.RueckmeldungBis",
+        "Fundsache.GefundenAm", "Inventarreservierung.Beginn", "Inventarreservierung.Ende", "Verlustmeldung.VerlorenAm", "Spiel.Beginn", "Turnier.Meldeschluss", "Auswaertsteilnahme.RueckmeldungBis",
         "Lauf.MeldungAb", "Lauf.Meldeschluss", "Kartenverkauf.VerkaufAb", "Kartenverkauf.VerkaufBis", "Hinweisfolie.SichtbarAb", "Hinweisfolie.SichtbarBis",
     ];
 }

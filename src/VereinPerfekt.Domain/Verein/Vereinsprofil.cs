@@ -64,6 +64,9 @@ public enum Aufbewahrungsart
 
     /// <summary>Anmeldungen zu Läufen und Kartenkäufe: Name und Kontakt so viele Tage nach der Veranstaltung; Namen mit Einwilligung bleiben in der Ergebnisliste.</summary>
     Bestellungen,
+
+    /// <summary>Ausleihen aus dem Inventar: Löschung so viele Tage nach der Rückgabe.</summary>
+    Ausleihen,
 }
 
 /// <summary>
@@ -93,11 +96,12 @@ public class Aufbewahrungsfrist : BitemporaleVersion
 /// <param name="Anwesenheit">Anwesenheit und Rückmeldungen: Löschung so viele Tage nach dem Termin; Abrechnungen behalten eigene Belege.</param>
 /// <param name="Gaeste">Gäste und Probetraining: Löschung so viele Tage nach dem Besuch (Klaus, 20.12.2026).</param>
 /// <param name="Bestellungen">Anmeldungen zu Läufen und Kartenkäufe: Löschung so viele Tage nach der Veranstaltung, Vorgabe wie bei Gästen.</param>
-public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen, int Nachrichten, int Teilhabezugriffe, int Anwesenheit, int Gaeste, int Bestellungen)
+/// <param name="Ausleihen">Ausleihen aus dem Inventar: Löschung so viele Tage nach der Rückgabe.</param>
+public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen, int Nachrichten, int Teilhabezugriffe, int Anwesenheit, int Gaeste, int Bestellungen, int Ausleihen)
 {
     public const int Hoechstens = 730;
 
-    public static Aufbewahrungsfristen Vorgabe { get; } = new(90, 90, 14, 365, 365, 365, 90, 90);
+    public static Aufbewahrungsfristen Vorgabe { get; } = new(90, 90, 14, 365, 365, 365, 90, 90, 365);
 
     public static Aufbewahrungsfristen Aus(IEnumerable<Aufbewahrungsfrist> festgelegt)
     {
@@ -107,7 +111,8 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
             tage.GetValueOrDefault(Aufbewahrungsart.Wertsachen, Vorgabe.Wertsachen), tage.GetValueOrDefault(Aufbewahrungsart.Nachrichten, Vorgabe.Nachrichten),
             tage.GetValueOrDefault(Aufbewahrungsart.Teilhabezugriffe, Vorgabe.Teilhabezugriffe),
             tage.GetValueOrDefault(Aufbewahrungsart.Anwesenheit, Vorgabe.Anwesenheit), tage.GetValueOrDefault(Aufbewahrungsart.Gaeste, Vorgabe.Gaeste),
-            tage.GetValueOrDefault(Aufbewahrungsart.Bestellungen, Vorgabe.Bestellungen));
+            tage.GetValueOrDefault(Aufbewahrungsart.Bestellungen, Vorgabe.Bestellungen),
+            tage.GetValueOrDefault(Aufbewahrungsart.Ausleihen, Vorgabe.Ausleihen));
     }
 
     public int Tage(Aufbewahrungsart art) => art switch
@@ -120,6 +125,7 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
         Aufbewahrungsart.Anwesenheit => Anwesenheit,
         Aufbewahrungsart.Gaeste => Gaeste,
         Aufbewahrungsart.Bestellungen => Bestellungen,
+        Aufbewahrungsart.Ausleihen => Ausleihen,
         _ => throw new ArgumentOutOfRangeException(nameof(art)),
     };
 }

@@ -327,19 +327,11 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         foreach (var z in zeilen)
         {
             var s = z.Start;
-            text.AppendJoin(';', s.Startnummer, Feld(s.Nachname), Feld(s.Vorname), s.Geburtsjahr, s.Wertung switch { Laufwertung.Frauen => "W", Laufwertung.Maenner => "M", _ => "X" }, Feld(s.Verein), Feld(z.Name),
+            text.AppendJoin(';', s.Startnummer, Csv.Feld(s.Nachname), Csv.Feld(s.Vorname), s.Geburtsjahr, s.Wertung switch { Laufwertung.Frauen => "W", Laufwertung.Maenner => "M", _ => "X" }, Csv.Feld(s.Verein), Csv.Feld(z.Name),
                 Laufregeln.Klasse(s.Wertung, s.Startart, s.Geburtsjahr, v.Datum.Year)).Append("\r\n");
         }
 
         return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.ToString())];
-    }
-
-    /// <summary>Was Gäste eingeben, darf in der Tabelle keine Formel werden.</summary>
-    internal static string Feld(string? wert)
-    {
-        var w = wert ?? string.Empty;
-        w = w.Length > 0 && w[0] is '=' or '+' or '-' or '@' or '\t' ? "'" + w : w;
-        return w.AsSpan().IndexOfAny(";\"\r\n") >= 0 ? $"\"{w.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : w;
     }
 
     internal static NaechsteSchritte Schritte(Guid laufId, string meldung) => NaechsteSchritte.Mit(meldung, new Folgeschritt("Zum Lauf", $"/veranstaltungen/laeufe/{laufId}", true));

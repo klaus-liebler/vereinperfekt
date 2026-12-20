@@ -55,7 +55,7 @@ builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellun
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.PostausgangVersand>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.TaeglichesAufraeumen>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Zahlungsabgleich>();
-builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Schichterinnerung>();
+builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Erinnerungen>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Platzabgleich>();
 // Online-Zahlung: Mollie, sobald ein Schlüssel konfiguriert ist (FA-316); der Testanbieter ohne Geld nur in der Entwicklung (FA-314).
 builder.Services.AddMollie(builder.Configuration, builder.Environment.IsProduction());
@@ -150,6 +150,7 @@ app.MapLaeufe();
 app.MapZahlungsmeldung();
 app.MapKarten();
 app.MapShop();
+app.MapInventar();
 if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr uhr)
 {
     app.MapPost("/entwicklung/uhr", (DateTimeOffset zeit) => { uhr.Stellen(zeit); return Results.Ok(zeit); }).AllowAnonymous().DisableAntiforgery();

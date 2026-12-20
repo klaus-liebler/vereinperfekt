@@ -1,0 +1,37 @@
+@page "/inventar/etiketten"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Inventar
+@inject InventarDienst Dienst
+@inject NavigationManager Navigation
+
+@* Etiketten mit QR-Code (UC-1601), 24 auf A4. Der Code führt zur Seite des Gegenstands, dort lässt sich ein Mangel melden. *@
+<PageTitle>Etiketten – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <p><a href="inventar">Inventar</a></p>
+    <h1>Etiketten drucken</h1>
+    <form class="filter" method="get" action="inventar/etiketten">
+        <label>Nummern, z. B. 3, 5-9 (leer = alle) <input name="nummern" value="@Nummern" pattern="[0-9 ,\-]*" /></label>
+        <button type="submit" class="leise">Anzeigen</button>
+        <button type="button" data-drucken>Drucken</button>
+    </form>
+    <p class="fussnote">Passt auf Etikettenbögen mit 3 × 8 Etiketten (70 × 37 mm). Beim Drucken „Tatsächliche Größe“ und keine Ränder wählen.</p>
+</div>
+<ul class="etiketten">
+    @foreach (var z in zeilen)
+    {
+        <li><img src="@Webkern.Sicherheit.QrCode.SvgDatenUri(Navigation.ToAbsoluteUri($"inventar/nr/{z.Stueck.Nummer}").AbsoluteUri)" alt="" /><div><strong>@z.Nummer</strong><span>@z.Stueck.Bezeichnung</span></div></li>
+    }
+</ul>
+
+@code {
+    private IReadOnlyList<Stueckzeile> zeilen = [];
+
+    [SupplyParameterFromQuery(Name = "nummern")] public string? Nummern { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var bereiche = (Nummern ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Split('-', StringSplitOptions.TrimEntries))
+            .Where(t => int.TryParse(t[0], out _) && int.TryParse(t[^1], out _)).Select(t => (Von: int.Parse(t[0]), Bis: int.Parse(t[^1]))).ToList();
+        zeilen = (await Dienst.AnsichtAsync()).Stuecke.Where(z => bereiche.Count == 0 || bereiche.Any(b => z.Stueck.Nummer >= b.Von && z.Stueck.Nummer <= b.Bis)).OrderBy(z => z.Stueck.Nummer).ToList();
+    }
+}

@@ -75,21 +75,18 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var bestand = await Shopbestand.BestandAsync(db, vids, abbruch);
         var verkauft = await db.Q<Artikelposten>().Where(p => vids.Contains(p.ArtikelvarianteId) && p.BeendetDurchId == null).GroupBy(p => p.ArtikelvarianteId).Select(g => new { g.Key, Menge = g.Sum(p => p.Menge) })
             .ToDictionaryAsync(g => g.Key, g => g.Menge, abbruch);
-        var bilder = await db.Q<Artikelbild>().Where(b => ids.Contains(b.ArtikelId)).Select(b => new { b.ArtikelId, b.Id, b.Alternativtext }).ToDictionaryAsync(b => b.ArtikelId, abbruch);
+        var bilder = await Bilder.TexteAsync(db, artikel.Select(a => a.BildId), abbruch);
         var zeilen = varianten.Select(v => (v.ArtikelId, Zeile: new Variantenzeile(v.Id, v.Name, preise[v.Id].FirstOrDefault(p => p.Gruppe == Preisgruppe.Normal)?.BetragCent ?? 0,
             preise[v.Id].FirstOrDefault(p => p.Gruppe == Preisgruppe.Mitglied)?.BetragCent, v.Warnschwelle, bestand[v.Id], verkauft.GetValueOrDefault(v.Id)))).ToLookup(v => v.ArtikelId, v => v.Zeile);
-        return artikel.Select(a => new Artikelzeile(a.Id, a.Name, a.Text, a.Veroeffentlicht, a.Aufdruck, a.BestellungBis, a.Mindestmenge, a.EingetroffenDurchId is not null, bilder.GetValueOrDefault(a.Id)?.Id,
-            bilder.GetValueOrDefault(a.Id)?.Alternativtext, [.. zeilen[a.Id]])).ToList();
+        return artikel.Select(a => new Artikelzeile(a.Id, a.Name, a.Text, a.Veroeffentlicht, a.Aufdruck, a.BestellungBis, a.Mindestmenge, a.EingetroffenDurchId is not null, a.BildId,
+            a.BildId is { } b ? bilder[b] : null, [.. zeilen[a.Id]])).ToList();
     }
 
     /// <summary>Bild eines veröffentlichten Artikels; unveröffentlichte sieht nur, wer den Shop führt.</summary>
     public async Task<(Dateiformat Format, byte[] Inhalt)?> BildAsync(Guid bildId, CancellationToken abbruch = default)
     {
-        var bild = await (from b in db.Q<Artikelbild>()
-                          join a in db.Q<Artikel>() on b.ArtikelId equals a.Id
-                          where b.Id == bildId
-                          select new { b.Format, b.Inhalt, Frei = a.Veroeffentlicht && a.BeendetDurchId == null }).FirstOrDefaultAsync(abbruch);
-        return bild is not null && (bild.Frei || (await DarfAsync(abbruch)).Erlaubt) ? (bild.Format, bild.Inhalt) : null;
+        var frei = await db.Q<Artikel>().Where(a => a.BildId == bildId).Select(a => (bool?)(a.Veroeffentlicht && a.BeendetDurchId == null)).FirstOrDefaultAsync(abbruch);
+        return frei is { } f && (f || (await DarfAsync(abbruch)).Erlaubt) ? await Bilder.LadenAsync(db, bildId, abbruch) : null;
     }
 
     public async Task<IReadOnlyList<Bewegungszeile>> BewegungenAsync(Guid artikelId, CancellationToken abbruch = default)
@@ -290,26 +287,12 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     public async Task<NaechsteSchritte> BildSetzenAsync(Guid id, byte[]? inhalt, string? alternativtext, CancellationToken abbruch = default)
     {
         var a = await LadenAsync(id, abbruch);
-        var bild = await db.Q<Artikelbild>().FirstOrDefaultAsync(b => b.ArtikelId == id, abbruch);
-        if (bild is not null)
-        {
-            db.Remove(bild);   // neue Id, damit niemand das alte Bild aus dem Zwischenspeicher sieht
-            await db.SaveChangesAsync(abbruch);
-        }
-
-        if (inhalt is not null)
-        {
-            if (inhalt.Length > Artikelbild.HoechstensBytes || Dateiformate.Erkennen(inhalt) is not (Dateiformat.Jpeg or Dateiformat.Png))
-            {
-                throw new FachlicherFehler("BILD", $"Bitte ein Foto als JPG oder PNG mit höchstens {Artikelbild.HoechstensBytes / 1024 / 1024} MB.");
-            }
-
-            var neu = new Artikelbild { ArtikelId = id, Alternativtext = VersammlungsDienst.Kurz(alternativtext, "Bitte beschreiben, was auf dem Bild zu sehen ist"), Format = Dateiformate.Erkennen(inhalt)!.Value, Inhalt = inhalt };
-            neu.AngelegtVon(db.NeuerVorgang("Artikelbild geändert", ausfuehrung, zeit));
-            db.Add(neu);
-        }
-
+        var vorgang = db.NeuerVorgang("Artikelbild geändert", ausfuehrung, zeit);
+        var alt = a.BildId;
+        a.BildId = Bilder.Neu(db, vorgang, inhalt, alternativtext);
+        a.GeaendertVon(vorgang);
         await db.SaveChangesAsync(abbruch);
+        await Bilder.LoeschenAsync(db, alt, abbruch);
         return Schritte(a, inhalt is null ? "Das Bild ist entfernt." : "Das Bild ist gespeichert.");
     }
 
@@ -404,18 +387,10 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var sb = new StringBuilder("Artikel;Ausführung;Menge;Name;Nummer\r\n");
         foreach (var g in zeilen.GroupBy(z => (z.Artikel, z.Variante, z.Aufdruck, z.Rueckennummer)).OrderBy(g => reihenfolge[g.First().VarianteId]).ThenBy(g => g.Key.Rueckennummer))
         {
-            sb.Append(CultureInfo.InvariantCulture, $"{Feld(g.Key.Artikel)};{Feld(g.Key.Variante)};{g.Sum(z => z.Menge)};{Feld(g.Key.Aufdruck)};{g.Key.Rueckennummer}\r\n");
+            sb.Append(CultureInfo.InvariantCulture, $"{Csv.Feld(g.Key.Artikel)};{Csv.Feld(g.Key.Variante)};{g.Sum(z => z.Menge)};{Csv.Feld(g.Key.Aufdruck)};{g.Key.Rueckennummer}\r\n");
         }
 
         return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(sb.ToString())];
-    }
-
-    /// <summary>Nie als Formel: Den Aufdruck geben Gäste frei ein, und die Liste öffnet jemand in der Tabellenkalkulation.</summary>
-    private static string Feld(string? s)
-    {
-        s ??= "";
-        s = s.Length > 0 && "=+-@\t".Contains(s[0], StringComparison.Ordinal) ? "'" + s : s;
-        return s.AsSpan().IndexOfAny(";\"\r\n") >= 0 ? $"\"{s.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : s;
     }
 
     private Task<List<Postenzeile>> SammelpostenAsync(Guid artikelId, CancellationToken abbruch) =>

@@ -1,0 +1,53 @@
+@using VereinPerfekt.Domain.Gemeinsam
+
+@* Foto mit Alternativtext hochladen oder entfernen; für Artikel im Shop und Gegenstände im Inventar. *@
+@if (Adresse is { } bild) { <p><img class="artikelbild" src="@bild" alt="@Alternativtext" /></p> }
+<form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
+    <label>Foto (JPG oder PNG, höchstens @(Bild.HoechstensBytes / 1024 / 1024) MB) <InputFile @key="dateiwahl" OnChange="e => datei = e.File" accept="image/jpeg,image/png" /></label>
+    <label>Was ist zu sehen? (für Menschen, die das Bild nicht sehen) <input maxlength="200" required @bind="text" /></label>
+    <p class="knopfreihe"><button type="submit" disabled="@(datei is null)">Foto speichern</button>
+        @if (Adresse is not null) { <button type="button" class="leise" @onclick="() => Speichern(null, null)">Foto entfernen</button> }</p>
+    @if (fehler is not null) { <p class="hinweis" role="alert">@fehler</p> }
+</form>
+
+@code {
+    private IBrowserFile? datei;
+    private string? geladen, fehler;
+    private string text = "";
+    private int dateiwahl;
+
+    /// <summary>Adresse des jetzigen Fotos.</summary>
+    [Parameter] public string? Adresse { get; set; }
+
+    [Parameter] public string? Alternativtext { get; set; }
+
+    [Parameter, EditorRequired] public Func<byte[]?, string?, Task> Speichern { get; set; } = (_, _) => Task.CompletedTask;
+
+    protected override void OnParametersSet()
+    {
+        if (geladen != Alternativtext)
+        {
+            (geladen, text) = (Alternativtext, Alternativtext ?? "");
+        }
+    }
+
+    private async Task SpeichernAsync()
+    {
+        fehler = null;
+        if (datei is null || datei.Size > Bild.HoechstensBytes)
+        {
+            fehler = $"Bitte ein Foto mit höchstens {Bild.HoechstensBytes / 1024 / 1024} MB wählen.";
+            return;
+        }
+
+        using var inhalt = new MemoryStream();
+        await using (var quelle = datei.OpenReadStream(Bild.HoechstensBytes))
+        {
+            await quelle.CopyToAsync(inhalt);
+        }
+
+        await Speichern(inhalt.ToArray(), text);
+        datei = null;
+        dateiwahl++;   // leert die Dateiauswahl
+    }
+}

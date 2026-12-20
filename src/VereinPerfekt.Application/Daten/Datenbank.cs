@@ -360,13 +360,20 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Shop.Artikel>().HasIndex(a => a.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Shop.Artikel>().ToTable(t => t.HasCheckConstraint("Artikel_Sammelbestellung",
             "(\"Mindestmenge\" IS NULL OR (\"Mindestmenge\" > 0 AND \"BestellungBis\" IS NOT NULL)) AND (\"EingetroffenDurchId\" IS NULL OR \"BestellungBis\" IS NOT NULL)"));
-        builder.Entity<Domain.Shop.Artikelbild>().HasIndex(b => b.ArtikelId).IsUnique();
         builder.Entity<Domain.Shop.Artikelvariante>().HasIndex(v => new { v.ArtikelId, v.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Shop.Artikelpreis>().HasIndex(p => new { p.ArtikelvarianteId, p.Gruppe }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Shop.Artikelpreis>().ToTable(t => t.HasCheckConstraint("Artikelpreis_Betrag", "\"BetragCent\" >= 0"));
         builder.Entity<Domain.Shop.Bestandsbewegung>().ToTable(t => t.HasCheckConstraint("Bestandsbewegung_Menge", "\"Menge\" <> 0"));
         builder.Entity<Domain.Shop.Artikelposten>().ToTable(t => t.HasCheckConstraint("Artikelposten_Menge", "\"Menge\" > 0 AND (\"Aufdruck\" IS NULL AND \"Rueckennummer\" IS NULL OR \"Menge\" = 1)"));
         builder.Entity<Domain.Shop.Artikelposten>().HasOne<Domain.Shop.Artikelpreis>().WithMany().HasForeignKey(p => new { p.ArtikelpreisId, p.ArtikelvarianteId }).HasPrincipalKey(p => new { p.Id, p.ArtikelvarianteId }).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Domain.Inventar.Inventarstueck>().HasIndex(s => s.Nummer).IsUnique();
+        builder.Entity<Domain.Inventar.Inventarstueck>().ToTable(t => t.HasCheckConstraint("Inventarstueck_Werte",
+            "\"Nummer\" > 0 AND \"Teile\" > 0 AND (\"AnschaffungCent\" IS NULL OR \"AnschaffungCent\" >= 0) AND (\"Nutzungsjahre\" IS NULL OR \"Nutzungsjahre\" > 0)"));
+        builder.Entity<Domain.Inventar.Ausleihe>().HasIndex(a => a.InventarstueckId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // nur an einer Stelle zugleich
+        builder.Entity<Domain.Inventar.Ausleihe>().ToTable(t => t.HasCheckConstraint("Ausleihe_Werte", "num_nonnulls(\"PersonId\", \"EinheitId\") = 1 AND (\"KautionCent\" IS NULL OR \"KautionCent\" > 0)"));
+        builder.Entity<Domain.Inventar.Inventarreservierung>().ToTable(t => t.HasCheckConstraint("Inventarreservierung_Wann",
+            "num_nonnulls(\"EinheitId\", \"Beginn\", \"Ende\") = (CASE WHEN \"RegelterminId\" IS NULL THEN 3 ELSE 0 END) AND (\"Beginn\" IS NULL OR \"Beginn\" < \"Ende\")"));
+        builder.Entity<Domain.Inventar.Prueffrist>().ToTable(t => t.HasCheckConstraint("Prueffrist_Monate", "\"Monate\" > 0"));
         ModellErgaenzen(builder);
     }
 

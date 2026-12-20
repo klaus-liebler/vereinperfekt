@@ -1,0 +1,53 @@
+@page "/inventar/leihvertrag/{Id:guid}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Inventar
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Inventar
+@inject AusleiheDienst Dienst
+
+@* Leihvertrag zum Ausdrucken und Unterschreiben (UC-1602); bei Minderjährigen unterschreiben die Eltern. *@
+<PageTitle>Leihvertrag – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <FehlerHinweis Fehler="fehler" />
+    @if (v is { } n) { <p class="knopfreihe"><a href="inventar/@n.Stueck.Id">@n.Stueck.Bezeichnung</a> <button type="button" data-drucken>Drucken</button></p> }
+</div>
+@if (v is { } x)
+{
+    var s = x.Stueck;
+    <article class="aushang vertrag">
+        <h1>Leihvertrag</h1>
+        <p>zwischen <strong>@x.Verein</strong> (Verleiher) und <strong>@x.Wer</strong>@(x.Anschrift is { } a ? $", {a.Strasse}, {a.Postleitzahl} {a.Ort}" : "")@(x.Minderjaehrig ? $", vertreten durch {(x.Vertretende.Count > 0 ? string.Join(" und ", x.Vertretende) : "die Eltern")}" : "").</p>
+        <h2>Gegenstand</h2>
+        <p><strong>@s.Bezeichnung</strong>, @Inventarregeln.Nummer(s.Nummer)@(s.Teile > 1 ? $", {s.Teile} Teile" : "")@(s.Modell is { } m ? $", {m}" : "")@(s.Seriennummer is { } r ? $", Seriennummer {r}" : "")@(s.Text is { } t ? $". {t}" : "")</p>
+        <h2>Dauer</h2>
+        <p>Ausgabe am @x.Seit.ToString("dd.MM.yyyy"), @(x.Bis is { } b ? $"Rückgabe bis {b:dd.MM.yyyy}" : "Rückgabe auf Wunsch einer Seite, spätestens mit dem Austritt aus dem Verein").@(s.RaumId is null && s.Lagerplatz is null ? "" : $" Rückgabeort: {x.Rueckgabeort}.")</p>
+        <h2>Vereinbarung</h2>
+        <ol>
+            <li>Der Gegenstand bleibt Eigentum des Vereins und wird nicht an andere weitergegeben.</li>
+            <li>Schäden und Verlust werden dem Verein sofort gemeldet. Für Schäden haftet, wer sie vorsätzlich oder fahrlässig verursacht.</li>
+            <li>@(x.KautionCent is { } k ? $"Die Kaution von {Geld.Text(k)} wird bei vollständiger Rückgabe ohne Schaden erstattet." : "Eine Kaution wird nicht verlangt.")</li>
+            <li>Ob der Gegenstand versichert ist, klären beide Seiten vor der Ausgabe.</li>
+        </ol>
+        <p class="unterschriften"><span>Ort, Datum, für den Verein</span><span>Ort, Datum, @(x.Minderjaehrig ? "gesetzliche Vertretung" : x.Wer)</span></p>
+        <p class="fussnote nur-bildschirm">⚑ Muster, vor dem Einsatz rechtlich prüfen.</p>
+    </article>
+}
+
+@code {
+    private Leihvertrag? v;
+    private FachlicherFehler? fehler;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            v = await Dienst.VertragAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

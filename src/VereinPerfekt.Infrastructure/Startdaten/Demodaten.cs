@@ -6,6 +6,7 @@ using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Inventar;
 using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Laeufe;
@@ -130,6 +131,7 @@ public static class Demodaten
         }
 
         d.Funktion(weitereIds["Günter"], vorstand, Rolle.Kassenpruefung, new(2020, 3, 12));
+        d.Funktion(weitereIds["Günter"], verein, Rolle.Geraetewart, new(2022, 1, 1));
 
         // Mutter von Noah (E-Jugend), selbst kein Mitglied: sagt für ihr Kind zu und sucht eine Mitfahrgelegenheit (Modul 10)
         var kerstin = d.Person("Kerstin", "Overbeck", new(1985, 9, 9), Geschlecht.Weiblich, null);
@@ -175,6 +177,7 @@ public static class Demodaten
         Laeufe(db, tag, verein, jonas);
         Konzert(db, tag, verein, jonas, anna);
         Shop(db, tag, verein, bernd, anna, mats);
+        Inventar(db, tag, jonas, anna, eJugend);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -656,6 +659,60 @@ public static class Demodaten
         }
     }
 
+    /// <summary>Foto aus den eingebetteten, selbst gezeichneten Bildern.</summary>
+    private static Guid Foto(Datenbank db, Vorgang vorgang, string datei, string alternativ)
+    {
+        using var quelle = typeof(Demodaten).Assembly.GetManifestResourceStream($"VereinPerfekt.Bilder.{datei}.png")!;
+        using var inhalt = new MemoryStream();
+        quelle.CopyTo(inhalt);
+        var foto = Neu(new Bild { Alternativtext = alternativ, Format = Dateiformat.Png, Inhalt = inhalt.ToArray() }, vorgang);
+        db.Add(foto);
+        return foto.Id;
+    }
+
+    /// <summary>Inventar: verliehen, überfällig, reserviert, mit Mangel und mit fälliger Prüfung.</summary>
+    private static void Inventar(Datenbank db, DateOnly tag, Guid jonas, Guid anna, Guid eJugend)
+    {
+        var v = V(db, "Gegenstand ins Inventar aufgenommen", Zeitpunkt(tag.AddDays(-60)), jonas);
+        var halle = db.Set<Raumangaben>().Local.First(r => r.Name == "Sporthalle Lindenweg").RaumId;
+        var heim = db.Set<Raumangaben>().Local.First(r => r.Name == "Vereinsheim, Obergeschoss").RaumId;
+        var nummer = 0;
+        Inventarstueck Neues(string name, Inventarkategorie art, Guid raum, string platz, bool ausleihbar, int? cent = null, int? jahre = null, int teile = 1, string? modell = null, string? text = null)
+        {
+            var s = Neu(new Inventarstueck
+            {
+                Nummer = ++nummer, Bezeichnung = name, Kategorie = art, RaumId = raum, Lagerplatz = platz, Ausleihbar = ausleihbar, Teile = teile, Modell = modell, Text = text,
+                AnschaffungCent = cent, AngeschafftAm = cent is null ? null : new(2025, 3, 1), Nutzungsjahre = jahre,
+            }, v);
+            db.Add(s);
+            return s;
+        }
+
+        var ballmaschine = Neues("Ballmaschine Tischtennis", Inventarkategorie.Sportgeraet, halle, "Geräteraum, links", false, 129900, 8, text: "Netzteil und Fangnetz gehören dazu. Nach dem Training leeren.");
+        ballmaschine.BildId = Foto(db, v, "ballmaschine", "Ballmaschine mit gelben Bällen im Trichter");
+        var defi = Neues("Defibrillator", Inventarkategorie.Sicherheit, halle, "Eingang, Wandkasten", false, 159000, 10, text: "Im Notfall 112 rufen, einschalten und den Ansagen folgen.");
+        defi.BildId = Foto(db, v, "defibrillator", "Grüner Koffer mit Herz und Blitz");
+        var trikots = Neues("Trikotsatz E-Jugend, grün", Inventarkategorie.Kleidung, heim, "Schrank 1", false, 48000, teile: 14);
+        trikots.BildId = Foto(db, v, "trikot", "Grünes Trikot mit goldenem Streifen");
+        var schach = Neues("Schachuhr, digital", Inventarkategorie.Spielmaterial, heim, "Schrank 2, oben", true, 4500);
+        Neues("Schachbretter mit Figuren", Inventarkategorie.Spielmaterial, heim, "Schrank 2, unten", true, 36000, teile: 12);
+        var box = Neues("Lautsprecher mit Funkmikrofon", Inventarkategorie.Technik, heim, "Regal hinten", true, 38900, 5);
+
+        void Verleihen(Inventarstueck s, int vorTagen, Guid? person, Guid? gruppe, DateOnly? bis, int? kaution = null) =>
+            db.Add(Neu(new Ausleihe { InventarstueckId = s.Id, PersonId = person, EinheitId = gruppe, RueckgabeBis = bis, KautionCent = kaution }, V(db, "Gegenstand ausgegeben", Zeitpunkt(tag.AddDays(-vorTagen)), jonas)));
+        Verleihen(trikots, 50, null, eJugend, null);
+        Verleihen(schach, 20, anna, null, tag.AddDays(2), 2000);
+        Verleihen(box, 12, jonas, null, tag.AddDays(-3));
+        var tischtennis = db.Set<Regeltermin>().Local.First(r => r.EinheitId != eJugend && db.Set<Regelterminangaben>().Local.Any(a => a.RegelterminId == r.Id && a.Beginn == new TimeOnly(19, 0)));
+        db.Add(Neu(new Inventarreservierung { InventarstueckId = ballmaschine.Id, RegelterminId = tischtennis.Id }, v));
+        db.Add(Neu(new Mangel { InventarstueckId = ballmaschine.Id, Text = "Fangnetz hat ein Loch" }, V(db, "Mangel gemeldet", Zeitpunkt(tag.AddDays(-5)), anna)));
+        db.Add(Neu(new Prueffrist { InventarstueckId = defi.Id, Name = "Batterie und Elektroden", Monate = 6, ErstesMal = tag.AddDays(12) }, v));
+        var strom = Neu(new Prueffrist { InventarstueckId = ballmaschine.Id, Name = "Elektroprüfung", Monate = 24, ErstesMal = tag.AddDays(-40) }, v);
+        var pruefung = new Inventarpruefung { PrueffristId = strom.Id, GeprueftAm = tag.AddDays(-45), Bestanden = true };
+        pruefung.Durch(V(db, "Gegenstand geprüft", Zeitpunkt(tag.AddDays(-45)), jonas, "Elektro Beispiel GmbH, keine Mängel"));
+        db.AddRange(strom, pruefung);
+    }
+
     /// <summary>Vereinsshop: Schal und Tasse ab Lager, Trikots als laufende Sammelbestellung, drei Bestellungen.</summary>
     private static void Shop(Datenbank db, DateOnly tag, Guid verein, Guid bernd, Guid anna, Guid kind)
     {
@@ -669,11 +726,8 @@ public static class Demodaten
         (Artikel Artikel, Dictionary<string, (Artikelvariante Variante, Artikelpreis Preis, Artikelpreis Mitglied)> Varianten) Neuer(Artikel a, string bild, string alternativ, int cent, int mitglied, int bestand, params string[] namen)
         {
             a.Veroeffentlicht = true;
+            a.BildId = Foto(db, anlage, bild, alternativ);
             db.Add(Neu(a, anlage));
-            using var quelle = typeof(Demodaten).Assembly.GetManifestResourceStream($"VereinPerfekt.Bilder.{bild}.png")!;
-            using var inhalt = new MemoryStream();
-            quelle.CopyTo(inhalt);
-            db.Add(Neu(new Artikelbild { ArtikelId = a.Id, Alternativtext = alternativ, Format = Dateiformat.Png, Inhalt = inhalt.ToArray() }, anlage));
             var varianten = new Dictionary<string, (Artikelvariante, Artikelpreis, Artikelpreis)>();
             foreach (var (name, i) in namen.Select((n, i) => (n, i)))
             {

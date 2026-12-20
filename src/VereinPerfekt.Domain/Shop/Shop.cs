@@ -48,25 +48,12 @@ public class Artikel : BeendbarerArbeitsdatensatz
     /// <summary>Wird mit Name oder Nummer bedruckt.</summary>
     public bool Aufdruck { get; set; }
 
+    public Guid? BildId { get; set; }
+
     /// <summary>Die Sammelbestellung ist geliefert und liegt zum Abholen bereit.</summary>
     public Guid? EingetroffenDurchId { get; set; }
 
     public Vorgang? EingetroffenDurch { get; set; }
-}
-
-/// <summary>Bild eines Artikels, höchstens eines. Der Alternativtext ist Pflicht (Q-21).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Artikelbild : Arbeitsdatensatz
-{
-    public const int HoechstensBytes = 3 * 1024 * 1024;
-
-    public Guid ArtikelId { get; set; }
-
-    public string Alternativtext { get; set; } = string.Empty;
-
-    public Dateiformat Format { get; set; }
-
-    public byte[] Inhalt { get; set; } = [];
 }
 
 /// <summary>Größe, Farbe oder Ausführung; jeder Artikel hat mindestens eine (FA-2501).</summary>

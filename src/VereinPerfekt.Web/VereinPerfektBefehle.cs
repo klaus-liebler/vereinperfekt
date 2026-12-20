@@ -73,6 +73,10 @@ public static class VereinPerfektBefehle
             .Ansicht("Ausgabe und Verkauf", "shop/ausgabe", "shop abholung ausgeben stand kassieren umtausch rückgabe", nummer: 84)
             .Ansicht("Sortiment und Bestand", "shop/verwaltung", "shop artikel größen lager inventur sammelbestellung lieferant preis", nummer: 85)
             .Formular("Artikel anlegen", "shop/verwaltung/neu", "shop neuer artikel", nummer: 86))
+        .Bereich("Inventar", g => g
+            .Ansicht("Inventar", "inventar", "geräte instrumente noten trikots schlüssel ausleihe verliehen mangel wartung prüfung", nummer: 87)
+            .Formular("Gegenstand aufnehmen", "inventar/neu", "inventar gerät instrument neu", nummer: 88)
+            .Ansicht("Etiketten drucken", "inventar/etiketten", "inventar qr code aufkleber", nummer: 89))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)

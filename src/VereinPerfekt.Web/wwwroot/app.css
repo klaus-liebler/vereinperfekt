@@ -261,3 +261,20 @@ main.leer:has(.kartenkauf) { max-width: 60rem; margin-top: 1rem; }
 .shopartikel .preis { font-weight: 700; }
 .shopartikel form { margin-top: auto; }
 .artikelbild { max-width: min(100%, 320px); border-radius: 8px; }
+
+/* Inventar (Modul 16) */
+.inventarliste > li { display: flex; gap: .75rem; align-items: center; }
+.inventarliste > li > img { width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: 6px; }
+.inventarliste > li > p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.etiketten { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, 70mm); }
+.etiketten > li { box-sizing: border-box; width: 70mm; height: 37mm; padding: 3mm; display: flex; gap: 3mm; align-items: center; background: #fff; color: #000; overflow: hidden; break-inside: avoid; outline: 1px dashed var(--vp-linie); }
+.etiketten img { width: 28mm; height: 28mm; flex: none; }
+.etiketten div { display: grid; gap: 1mm; min-width: 0; font-size: 10pt; }
+.etiketten strong { font-size: 13pt; }
+.aushang.vertrag { text-align: left; }
+.aushang.vertrag h1 { font-size: 1.8rem; }
+.aushang.vertrag h2 { font-size: 1.1rem; }
+.unterschriften { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-top: 5rem; }
+.unterschriften span { border-top: 1px solid currentColor; padding-top: .25rem; font-size: .9rem; }
+@page etiketten { size: A4 portrait; margin: 0; }
+@media print { body:has(.etiketten) { page: etiketten; } .etiketten > li { outline: 0; } }

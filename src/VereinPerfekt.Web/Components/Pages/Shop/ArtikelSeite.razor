@@ -59,13 +59,7 @@
         }
 
         <section aria-labelledby="bild"><h2 id="bild">Bild</h2>
-            @if (x.BildId is { } bild) { <p><img class="artikelbild" src="shop/bild/@bild" alt="@x.Alternativtext" /></p> }
-            <form class="formular" @onsubmit="BildAsync" @onsubmit:preventDefault>
-                <label>Foto (JPG oder PNG, höchstens @(Artikelbild.HoechstensBytes / 1024 / 1024) MB) <InputFile @key="dateiwahl" OnChange="e => datei = e.File" accept="image/jpeg,image/png" /></label>
-                <label>Was ist zu sehen? (für Menschen, die das Bild nicht sehen) <input maxlength="200" required @bind="alternativ" /></label>
-                <p class="knopfreihe"><button type="submit" disabled="@(datei is null)">Bild speichern</button>
-                    @if (x.BildId is not null) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.BildSetzenAsync(x.Id, null, null))">Bild entfernen</button> }</p>
-            </form>
+            <Fotowahl Adresse="@(x.BildId is { } bild ? $"shop/bild/{bild}" : null)" Alternativtext="@x.Alternativtext" Speichern="(inhalt, text) => AusfuehrenAsync(() => Dienst.BildSetzenAsync(x.Id, inhalt, text))" />
         </section>
     }
 
@@ -116,13 +110,12 @@
     private IReadOnlyList<int> doppelt = [];
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
-    private IBrowserFile? datei;
-    private string name = "", alternativ = "";
+    private string name = "";
     private string? text, grund;
     private DateOnly? bis;
     private Guid variante;
     private int? mindest;
-    private int menge, dateiwahl;
+    private int menge;
     private Bewegungsart bewegung;
     private bool aufdruck, sammel, geladen;
 
@@ -149,7 +142,7 @@
             return;
         }
 
-        (name, text, aufdruck, sammel, bis, mindest, alternativ) = (x.Name, x.Text, x.Aufdruck, x.Sammelbestellung, x.BestellungBis, x.Mindestmenge, x.Alternativtext ?? "");
+        (name, text, aufdruck, sammel, bis, mindest) = (x.Name, x.Text, x.Aufdruck, x.Sammelbestellung, x.BestellungBis, x.Mindestmenge);
         varianten = [.. x.Varianten.Select(v => new Eingabe { Id = v.Id, Name = v.Name, Preis = v.PreisCent / 100m, Mitglied = v.MitgliedCent / 100m, Warnen = v.Warnschwelle })];
         variante = x.Varianten.Any(v => v.Id == variante) ? variante : x.Varianten[0].Id;
         bewegungen = await Dienst.BewegungenAsync(x.Id);
@@ -184,22 +177,6 @@
     {
         var r = await Dienst.BuchenAsync(variante, bewegung, menge, grund);
         (menge, grund) = (0, null);
-        return r;
-    });
-
-    private Task BildAsync() => AusfuehrenAsync(async () =>
-    {
-        if (datei is null || datei.Size > Artikelbild.HoechstensBytes)
-        {
-            throw new FachlicherFehler("BILD", $"Bitte ein Foto mit höchstens {Artikelbild.HoechstensBytes / 1024 / 1024} MB wählen.");
-        }
-
-        using var inhalt = new MemoryStream();
-        await using var quelle = datei.OpenReadStream(Artikelbild.HoechstensBytes);
-        await quelle.CopyToAsync(inhalt);
-        var r = await Dienst.BildSetzenAsync(a!.Id, inhalt.ToArray(), alternativ);
-        datei = null;
-        dateiwahl++;   // leert die Dateiauswahl
         return r;
     });
 

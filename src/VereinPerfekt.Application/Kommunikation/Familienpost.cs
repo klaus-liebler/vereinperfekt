@@ -1,0 +1,30 @@
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Versammlungen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Kommunikation;
+using VereinPerfekt.Domain.Versammlungen;
+
+namespace VereinPerfekt.Application.Kommunikation;
+
+/// <summary>Mail und Mitteilung an Personen, bei Minderjährigen und rechtlicher Betreuung an die Zustellberechtigten. Speichert nicht selbst.</summary>
+internal static class Familienpost
+{
+    /// <returns>Erreichte Personen.</returns>
+    public static async Task<int> AnAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, string link, string betreff, string text, string anlass, CancellationToken abbruch)
+    {
+        if (personen.Count == 0)
+        {
+            return 0;
+        }
+
+        var an = (await Versammlungsrechte.EmpfaengerAsync(db, personen.Select(p => new Teilnahmeberechtigt(p, "ohne Stimme")).ToList(), heute, abbruch)).Select(e => e.Person).Distinct().ToList();
+        var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, betreff, "Einzelheiten stehen in VereinPerfekt.", link, anlass, abbruch)).ToHashSet();
+        foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
+        {
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"Guten Tag,\n\n{text}", anlass);
+            erreicht.Add(person);
+        }
+
+        return erreicht.Count;
+    }
+}
