@@ -167,6 +167,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
   (z. B. Vertretung), und ändert sich nicht, wenn eine Funktion später endet. Summen und Quoten werden gerechnet, nie gespeichert.
 - `Terminschluessel` (Regeltermin und Plantag bzw. Zusatztermin) benennt jeden Termin, auch ohne Zeile; daraus entsteht die
   gleichbleibende Kennung im Kalender-Abo.
+- Geplant (I7): `Aufgabe` als einzige Aufgabentabelle, auch für Checklisten von Veranstaltungen (FA-1805). Die Frist einer Veranstaltungsaufgabe
+  ist eine Zahl von Tagen, kein gespeichertes Datum; gerechnete Hinweise auf „Heute“ bekommen keine Zeile.
 - Ein Training ist keine `Veranstaltung`: Diese trägt einmalige Anlässe mit Programmpunkten, Fundsachen und Mitfahrbörse.
 - Doppelbelegung wird nach dem Schreiben in derselben Transaktion geprüft; die Sperre `raumbelegung` ordnet gleichzeitige Änderungen.
   Ohne Einverständnis wird zurückgerollt. Eine Datenbankbedingung kann das nicht leisten, weil Serien, Ausfälle und Teilflächen berechnet sind.

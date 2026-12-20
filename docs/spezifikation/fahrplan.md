@@ -14,7 +14,7 @@ sinnvolle Abstraktionen geprüft; Befunde gehen an Klaus (Entscheidung 20.12.202
 | I4 – Training und Proben | Räume und Plätze, Regeltermine, Anwesenheit, Besetzung | ⏳ Teil 1 (20.12.2026): Räume und Plätze mit Teilflächen und Barrierefreiheit (FA-701), wöchentliche Regeltermine mit Änderung ab Datum, Zusatztermine, Absagen und Verlegen mit Nachricht an Gruppe und Eltern (UC-701, UC-702), Ferien und Raumsperren (FA-702), Doppelbelegung und Belegungsplan (UC-706); Anzeige auf „Heute“ und im Kalender-Abo. Teil 2 (20.12.2026): Abmelden oder Zusagen je Gruppe auf „Heute“ und am Termin, Anwesenheit für Gruppe, Begleitpersonen und Leitung mit Minuten, Übersicht `/training/gruppe/{id}` nur für die Leitung, Löschfrist 1 Jahr (UC-703, FA-703, FA-707; Grundlage für UC-311). Offen: Vertretung anfragen (UC-702), Hinweis an die Leitung bei kurzfristiger Abmeldung, Gäste und Probetraining in der Anwesenheit; danach Probenplan und Besetzung (UC-704, UC-705); Termine über Mitternacht. Nachtrag (20.12.2026): Schulferien aus Kalenderdatei, `/training/ferien` (FA-702), und Feiertage je Bundesland aus `Webkern.Kalender` |
 | I5 – Finanzen | Beiträge, SEPA, CAMT, Buchhaltung nach Sphären, Spenden mit Zuwendungsbestätigung und Dankesbrief (21), Kassenprüfung (22) | ⏳ |
 | I6 – Versammlungen | Einladung mit Fristen, Tagesordnung, Check-in, Abstimmungen und Wahlen, Protokoll, Satzung und Beschlusssammlung | ⏳ |
-| I7 – Veranstaltungen | Arbeitseinsätze, Laufevents mit offener Anmeldung und Startnummern (Modul 23), Kasse/Tickets/Saalplan mit PayPal, Einlass, Vereinsshop mit Fanartikeln, Sammelbestellung und gemeinsamem Warenkorb (Modul 25), Hallenregie mit Musik, Torjingles und Ducking (Modul 26) | ⏳ |
+| I7 – Veranstaltungen | Arbeitseinsätze, Checklisten mit Vorlagen (FA-1409 bis FA-1412, FA-1805), Laufevents mit offener Anmeldung und Startnummern (Modul 23), Kasse/Tickets/Saalplan mit PayPal, Einlass, Vereinsshop mit Fanartikeln, Sammelbestellung und gemeinsamem Warenkorb (Modul 25), Hallenregie mit Musik, Torjingles und Ducking (Modul 26) | ⏳ |
 | I8 – Ausbau | Inventar, Sponsoren und Fundraising (Modul 24), Auswärtsturniere und Fahrgemeinschaften, Fremdergebnisse, Trainervergütung (19), Verbände und Ehrungen | ⏳ |
 
 ## Vor dem ersten Release nachholen
@@ -39,7 +39,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - Training und Proben (`/training`, `/training/belegung`, `/training/raeume`): Seitentests ohne Befugnis, Bedienung mit Screenreader; nur am Desktop
   mit 390 px durchgespielt.
 - Anwesenheit: auf echten Handys am Spielfeldrand und mit einer Gruppe von über 60 Personen ausprobieren; Eingabe ohne Netz (bisher nur mit Netz).
-- Ferienimport: echte Dateien der KMK für mehrere Länder hochladen (bisher nur selbst geschriebene Dateien).
+- Ferienimport: echte Dateien der KMK für die anderen Länder hochladen (geprüft ist nur Nordrhein-Westfalen 2026/2027).
 - Feiertage: Sonderfälle je Land gegen die Feiertagsgesetze prüfen (⚑, Liste im README von webkern).
 - Kalender-Abo: Abruf durch Apple Kalender, Google Kalender und Outlook über die öffentliche Adresse.
 - Datenmodell-Umbau (20.12.2026): Oberfläche von Fundbüro (Veranstaltungsauswahl), Turnierleitung (Geräteliste), Auswärtsseite und

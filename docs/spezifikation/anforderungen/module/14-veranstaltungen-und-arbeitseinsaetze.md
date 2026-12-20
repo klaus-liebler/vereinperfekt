@@ -23,6 +23,18 @@ Protokoll; Modul 12). Catering, Helfer, Einladung und Kasse laufen einmal für d
 eine kleine Veranstaltung mit nur dem Programmpunkt Versammlung, ein Sommerfest eine ohne. Vorlagen (FA-1405) duplizieren die
 Programmpunkte samt Tagesordnungsgerüst, aber ohne Live-Daten (Anwesenheit, Stimmen, Protokolltext).
 
+## Checkliste: Punkte sind Aufgaben (20.12.2026)
+
+Ein Punkt der Checkliste ist eine **Aufgabe** (Modul 18) mit Bezug zur Veranstaltung oder zum Programmpunkt, kein eigener Begriff und
+keine eigene Tabelle. Aufgabenkorb, „Heute“ und Checkliste zeigen dieselbe Zeile; wer sie an einer Stelle abhakt, hat sie überall erledigt.
+
+- **Auf „Heute“ der Person** steht ein Punkt, für den sie zuständig ist, ab zwei Wochen vor der Frist und danach, bis er erledigt ist.
+  Punkte ohne Frist stehen dort ebenfalls. Ist eine Rolle zuständig, steht der Punkt in ihrem Korb, bis ihn jemand übernimmt.
+- **Ohne Zuständigkeit** steht ein Punkt nur in der Checkliste.
+- **Sehen und abhaken** dürfen die Veranstaltungsleitung und die Zuständigen. Wer nur einen Punkt hat, sieht nur diesen und den Rahmen der
+  Veranstaltung. Minderjährige werden nicht zuständig.
+- **Abgrenzung:** Helferschichten (FA-1401) sind keine Aufgaben. „Grillschicht besetzen“ ist ein Punkt, die Schicht selbst ist eine Schicht.
+
 ## Anwendungsfälle
 
 Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
@@ -37,6 +49,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1406 | Wiederkehrende Veranstaltung (Pfingstturnier, Sommerfest, Spielzeit) aus einer Vorlage oder durch „Duplizieren ohne Live-Daten“ neu anlegen: Struktur aller Ebenen wird übernommen, Termine verschieben sich relativ zum neuen Veranstaltungstag | Veranstaltungsleitung | Abweichungen zum Vorjahr prüfen, Helfer des Vorjahres anfragen | 2 |
 | UC-1407 | Nach der Veranstaltung Nachbesprechung erfassen („Lessons learned“, zu wenige Helfer am Grill, Kuchen zu früh aus); Erkenntnisse fließen auf Wunsch in die Vorlage zurück | Veranstaltungsleitung | Vorlage aktualisieren | 2 |
 | UC-1408 | Vorstand plant die Jahreshauptversammlung mit Rahmenprogramm (Ehrungen, Imbiss, geselliger Teil): eine Veranstaltung mit den Programmpunkten Versammlung, Ehrungen und Geselliges; die Einladung enthält Tagesordnung und Programm, die Ladungsfrist prüft nur der Versammlungsteil | Vorstand | Einladung mit Frist laut Satzung versenden, Helfer für Imbiss anfragen | 2 |
+| UC-1409 | Veranstaltungsleitung arbeitet die Checkliste ab: Punkte je Ebene und Programmpunkt, aus einer Vorlage oder aus dem Vorjahr erzeugt, mit Frist und Zuständigkeit; offene und überfällige stehen oben | Veranstaltungsleitung, Zuständige | Überfällige Punkte neu zuweisen | 2 |
+
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -49,3 +63,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1406 | Vorlagen sind versioniert; jede Veranstaltung merkt sich, aus welcher Vorlage(nfassung) sie entstand; Vergleich Plan/Ist zum Vorjahr (Helfer, Umsatz, Teilnehmende) als Auswertung zur Laufzeit | Soll | 2 |
 | FA-1407 | Beim Duplizieren prüft das System Gültigkeiten neu (Preise, Altersklassen-Stichtage, Ferien, Raumverfügbarkeit, abgelaufene Genehmigungen) und zeigt Abweichungen als Liste mit Folgeschritten | Muss | 2 |
 | FA-1408 | **Programmpunkte** (Klaus, 20.12.2026): je Veranstaltung beliebig viele Programmpunkte mit Typ (Versammlung, Turnier, Lauf, Konzert, Vorstellung, Ehrungen, Geselliges), Zeitfenster und Ort; typabhängige Daten in eigenen Tabellen mit Verweis auf den Programmpunkt (keine leeren Typ-Spalten); Einladung, Aushang und Monitor zeigen das Gesamtprogramm; Rechte am Programmpunkt können von der Veranstaltung abweichen (z. B. Versammlungsleitung) | Muss | 2 |
+| FA-1409 | **Checkliste** (Wunsch Klaus, 20.12.2026; Vorbild ToDo-Listen aus FraktionPerfekt) je Veranstaltung und je Programmpunkt. Ein Punkt hat Text, Reihenfolge, Ebene (Organisation, Helfer, Catering, Finanzen, Programm), freiwillig eine Frist und eine Zuständigkeit (Person oder Rolle). Abhaken hält im Vorgang fest, wer wann; Zurücknehmen ist möglich. Fortschritt je Ebene („7 von 12 erledigt“) wird gerechnet, nicht gespeichert | Muss | 2 |
+| FA-1410 | Fristen zählen **relativ zum Veranstaltungstag** (14 Tage vorher, 2 Tage danach); gespeichert sind nur die Tage, das Datum wird gerechnet und wandert mit, wenn die Veranstaltung verlegt wird | Muss | 2 |
+| FA-1411 | **Checklisten-Vorlagen** je Veranstaltungsart oder Art des Programmpunkts („Pfingstturnier“, „Konzert“, „Jahreshauptversammlung“) mit Text, Ebene, relativer Frist und zuständiger Rolle, nie mit Personen. Es sind Kopiervorlagen: Erzeugte Punkte sind eigenständig und ändern sich mit der Vorlage nicht mit. Zweimal dieselbe Vorlage anwenden warnt vor Dubletten. Die Fassung der Vorlage steht an der Veranstaltung (FA-1406) | Muss | 2 |
+| FA-1412 | Beim Duplizieren (FA-1405) kommen alle Punkte mit, aber ohne Erledigt-Stand. Wer im Vorjahr zuständig war, erscheint nur als Vorschlag „wie im Vorjahr“ und wird erst mit Bestätigung der Veranstaltungsleitung zuständig | Muss | 2 |
+
