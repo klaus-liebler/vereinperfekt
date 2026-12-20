@@ -1,0 +1,48 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@inject VeranstaltungsDienst Dienst
+@inject AufgabenDienst Aufgaben
+@inject SchichtDienst Schichten
+
+@* Nach dem Duplizieren: was zu prüfen ist und wer beim letzten Mal dabei war (FA-1407, FA-1412). Nichts davon gilt, bevor die Leitung es bestätigt. *@
+<h2>Aus dem Vorbild</h2>
+<p>Übernommen von <a href="veranstaltungen/@Daten.VeranstaltungId">@Daten.Name</a> am @Daten.Datum.ToString("dd.MM.yyyy").</p>
+@if (Daten.Hinweise.Count > 0)
+{
+    <h3>Bitte prüfen</h3>
+    <ul>@foreach (var h in Daten.Hinweise) { <li>@h.Text @if (h.Link is { } link) { @(" ") <a href="@link" aria-label="@($"Ansehen: {h.Text}")">Ansehen</a> }</li> }</ul>
+}
+@if (Daten.Leitung.Count + Daten.Aufgaben.Count + Daten.Helfer > 0)
+{
+    <details><summary>Wer war beim letzten Mal dabei?</summary>
+        @if (Daten.Leitung.Count > 0)
+        {
+            <h3>Leitung</h3>
+            <div class="knopfreihe">@foreach (var p in Daten.Leitung) { <button type="button" class="leise" @key="p.Id" @onclick="() => Aktion(() => Dienst.LeitungBenennenAsync(Id, p.Id))">@p.Name leitet wieder mit</button> }</div>
+        }
+        @if (Daten.Aufgaben.Count > 0)
+        {
+            <h3>Aufgaben</h3>
+            <ul class="fundliste">
+                @foreach (var x in Daten.Aufgaben)
+                {
+                    <li @key="x.AufgabeId"><p><strong>@x.Text</strong><br />zuletzt @x.Person.Name</p>
+                        <button type="button" class="leise" aria-label="@($"Wieder {x.Person.Name}: {x.Text}")" @onclick="() => Aktion(() => Aufgaben.ZuweisenAsync(x.AufgabeId, x.Person.Id))">Wieder zuständig</button></li>
+                }
+            </ul>
+        }
+        @if (Daten.Helfer > 0)
+        {
+            <h3>Helferinnen und Helfer</h3>
+            <p>@(Daten.Helfer == 1 ? "1 Person hat" : $"{Daten.Helfer} Personen haben") beim letzten Mal geholfen und hier noch nicht zugesagt.</p>
+            <button type="button" @onclick="() => Aktion(() => Schichten.AnfragenAsync(Id, null))">Wieder anfragen</button>
+        }
+    </details>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    [Parameter, EditorRequired] public Vorjahr Daten { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+}

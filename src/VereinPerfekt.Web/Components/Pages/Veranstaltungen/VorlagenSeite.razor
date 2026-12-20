@@ -1,0 +1,82 @@
+@page "/veranstaltungen/vorlagen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+@inject VorlagenDienst Dienst
+
+@* Vorlagen für Checklisten (FA-1411): eigene und mitgelieferte. Angewendet werden sie auf der Seite der Veranstaltung. *@
+<PageTitle>Checklisten-Vorlagen – VereinPerfekt</PageTitle>
+<p><a href="veranstaltungen">Veranstaltungen</a></p>
+<h1>Checklisten-Vorlagen</h1>
+@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+<FehlerHinweis Fehler="fehler" />
+@if (l is not null)
+{
+    <p>Eine Vorlage wenden Sie bei der Veranstaltung an, dort unter „Checkliste“. Dort speichern Sie auch eine überarbeitete Checkliste als neue Fassung.</p>
+    @if (l.Vorlagen.Count == 0) { <p>Noch keine eigene Vorlage.</p> }
+    <ul class="fundliste">
+        @foreach (var v in l.Vorlagen)
+        {
+            <li @key="v.Id">
+                <p class="fund-kopf"><strong>@v.Name</strong></p>
+                <p class="fussnote">Fassung @v.Fassung vom @Vereinszeit.Lokal(v.Vom).ToString("dd.MM.yyyy") · @(v.Benutzt == 0 ? "noch nicht benutzt" : v.Benutzt == 1 ? "bei 1 Veranstaltung benutzt" : $"bei {v.Benutzt} Veranstaltungen benutzt")</p>
+                <details><summary aria-label="@($"Punkte ansehen: {v.Name}")">@v.Punkte.Count Punkte ansehen</summary>
+                    @Punkte(v.Punkte)
+                    @if (l.Pflegen) { <button type="button" class="leise" aria-label="@($"Vorlage entfernen: {v.Name}")" @onclick="() => AusfuehrenAsync(() => Dienst.EntfernenAsync(v.Id))">Vorlage entfernen</button> }
+                </details>
+            </li>
+        }
+    </ul>
+    @if (l.Pflegen && l.Vorschlaege.Count > 0)
+    {
+        <h2>Mitgelieferte Listen</h2>
+        <ul class="fundliste">
+            @foreach (var v in l.Vorschlaege)
+            {
+                <li @key="v.Name">
+                    <p class="fund-kopf"><strong>@v.Name</strong></p>
+                    <details><summary aria-label="@($"Punkte ansehen: {v.Name}")">@v.Punkte.Count Punkte ansehen</summary>@Punkte(v.Punkte)</details>
+                    <button type="button" aria-label="@($"Als Vorlage übernehmen: {v.Name}")" @onclick="() => AusfuehrenAsync(() => Dienst.VorschlagUebernehmenAsync(v.Name))">Als Vorlage übernehmen</button>
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private Vorlagenliste? l;
+    private FachlicherFehler? fehler;
+    private string? meldung;
+
+    protected override Task OnInitializedAsync() => LadenAsync();
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            l = await Dienst.ListeAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            meldung = (await aktion()).Meldung;
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private static RenderFragment Punkte(IReadOnlyList<Vorlagenpunkt> punkte) =>
+        @<ul>@foreach (var p in punkte) { <li>@p.Text <span class="fussnote">(@string.Join(", ", new[] { Anzeige.Text(p.Ebene), p.Fristtage is { } t ? Aufgabenregeln.Text(t) : null, p.Rolle is { } r ? Anzeige.Text(r) : null }.OfType<string>()))</span></li> }</ul>;
+}

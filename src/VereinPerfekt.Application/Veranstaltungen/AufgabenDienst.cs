@@ -215,6 +215,10 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return Schritte(e.VeranstaltungId, "Die Aufgabe ist geändert.");
     }
 
+    /// <summary>Nur die Zuständigkeit ändern, z. B. „wie im Vorjahr“ bestätigen.</summary>
+    public async Task<NaechsteSchritte> ZuweisenAsync(Guid id, Guid personId, CancellationToken abbruch = default) =>
+        await AendernAsync(id, (await ZumAendernAsync(id, abbruch)).Zeile.Angaben with { PersonId = personId }, abbruch);
+
     public async Task<NaechsteSchritte> EntfernenAsync(Guid id, CancellationToken abbruch = default)
     {
         var (a, z) = await ZumAendernAsync(id, abbruch);

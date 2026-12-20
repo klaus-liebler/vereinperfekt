@@ -235,11 +235,11 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
     // ---- Leitung: Anfragen, Nachweise, Stunden ----
 
-    /// <summary>Bittet die Mitglieder einer Einheit um Hilfe, außer wer schon dabei ist (FA-1402). Höchstens einmal am Tag je Einheit.</summary>
-    public async Task<NaechsteSchritte> AnfragenAsync(Guid veranstaltungId, Guid einheitId, CancellationToken abbruch = default)
+    /// <summary>Bittet die Mitglieder einer Einheit um Hilfe oder, ohne Einheit, alle vom letzten Mal, außer wer schon dabei ist (FA-1402). Höchstens einmal am Tag je Gruppe.</summary>
+    public async Task<NaechsteSchritte> AnfragenAsync(Guid veranstaltungId, Guid? einheitId, CancellationToken abbruch = default)
     {
         var v = await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
-        if ((await AnfragbarAsync(v, abbruch)).All(e => e.EinheitId != einheitId))
+        if (einheitId is null ? v.VorbildveranstaltungId is null : (await AnfragbarAsync(v, abbruch)).All(e => e.EinheitId != einheitId))
         {
             throw new FachlicherFehler("EINHEIT_UNGUELTIG", "Fragen können Sie die veranstaltende Einheit und ihre Gruppen.");
         }
@@ -261,7 +261,7 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         a.Durch(vorgang);
         db.Add(a);
         var dabei = await HelferAsync(db, (await db.Q<Schicht>().Where(s => s.VeranstaltungId == veranstaltungId && s.BeendetDurchId == null).Select(s => s.Id).ToListAsync(abbruch)), abbruch);
-        var gefragt = (await db.Gueltig<Mitgliedschaft>(Heute).Where(m => m.EinheitId == einheitId && m.Status != Mitgliedsstatus.Ruhend).Select(m => m.PersonId).Distinct().ToListAsync(abbruch)).Except(dabei).ToList();
+        var gefragt = einheitId is null ? await VorjahreshelferAsync(db, v, (await veranstaltungen.WaehlbareAsync(v, abbruch)).Select(p => p.Id).ToList(), Heute, abbruch) : (await db.Gueltig<Mitgliedschaft>(Heute).Where(m => m.EinheitId == einheitId && m.Status != Mitgliedsstatus.Ruhend).Select(m => m.PersonId).Distinct().ToListAsync(abbruch)).Except(dabei).ToList();
         var anzahl = await BenachrichtigenAsync(db, postausgang, vorgang, Heute, gefragt, v.Id, $"Helfer gesucht: {v.Name}",
             $"Für „{v.Name}“ am {v.Datum:dd.MM.yyyy} fehlen noch Helferinnen und Helfer:\n\n{string.Join("\n", frei.Select(s => $"– {s.Angaben.Titel}, {Wann((s.Von, s.Bis))}: {(s.Frei > 0 ? $"{s.Frei} frei" : "Ersatz gesucht")}"))}\n\nEintragen können Sie sich in VereinPerfekt unter „Veranstaltungen“. Jede Stunde hilft.", abbruch);
         return await FertigAsync(veranstaltungId, anzahl == 0 ? "Niemand aus dieser Gruppe ist per Mail oder Handy erreichbar." : anzahl == 1 ? "1 Person ist angefragt." : $"{anzahl} Personen sind angefragt.", abbruch);
@@ -375,6 +375,15 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     }
 
     // ---- Helfer ----
+
+    /// <summary>Wer beim Vorbild geholfen hat und noch dazugehört, aber hier noch nicht zugesagt hat.</summary>
+    internal static async Task<List<Guid>> VorjahreshelferAsync(Datenbank db, Veranstaltung v, IReadOnlyCollection<Guid> waehlbar, DateOnly heute, CancellationToken abbruch)
+    {
+        IQueryable<Guid> Helfende(Guid? veranstaltung) => db.Q<Schichtzusage>().Where(z => z.BeendetDurchId == null && db.Q<Schicht>().Any(s => s.Id == z.SchichtId && s.VeranstaltungId == veranstaltung && s.BeendetDurchId == null)).Select(z => z.PersonId);
+        var hier = Helfende(v.Id);
+        var mitglieder = db.Gueltig<Mitgliedschaft>(heute).Where(m => m.Status != Mitgliedsstatus.Ruhend).Select(m => m.PersonId);
+        return await Helfende(v.VorbildveranstaltungId).Where(p => !hier.Contains(p) && (waehlbar.Contains(p) || mitglieder.Contains(p))).Distinct().ToListAsync(abbruch);
+    }
 
     internal static string Link(Guid veranstaltung) => $"veranstaltungen/{veranstaltung}#schichten";
 

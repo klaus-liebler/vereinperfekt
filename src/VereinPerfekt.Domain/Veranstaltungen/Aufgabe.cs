@@ -52,6 +52,9 @@ public class Aufgabe : BeendbarerArbeitsdatensatz
 
     public Guid? PersonId { get; set; }
 
+    /// <summary>Dieselbe Aufgabe der Veranstaltung, aus der dupliziert wurde; wer dort zuständig war, wird hier nur vorgeschlagen (FA-1412).</summary>
+    public Guid? VorbildaufgabeId { get; set; }
+
     public Guid? ErledigtDurchId { get; set; }
 
     public Vorgang? ErledigtDurch { get; set; }
@@ -70,6 +73,13 @@ public static class Aufgabenregeln
     {
         ArgumentNullException.ThrowIfNull(a);
         return a.FesteFrist ?? (a.Fristtage is { } t ? veranstaltungstag?.AddDays(t) : null);
+    }
+
+    /// <summary>Frist als Tage nach der Veranstaltung; ein fester Tag wird umgerechnet (für Vorlagen und Kopien).</summary>
+    public static int? Tage(Aufgabe a, DateOnly veranstaltungstag)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        return a.Fristtage ?? (a.FesteFrist is { } f ? f.DayNumber - veranstaltungstag.DayNumber : null);
     }
 
     /// <summary>Ohne Frist steht eine Aufgabe immer auf „Heute“, sonst ab zwei Wochen vorher, bis sie erledigt ist.</summary>

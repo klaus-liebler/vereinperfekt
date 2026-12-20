@@ -1,0 +1,82 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@inject VorlagenDienst Dienst
+
+@* Vorlage anwenden oder die Checkliste als Vorlage speichern (FA-1411, UC-1407). *@
+<details><summary>Vorlagen</summary>
+    @if (angewendet.Count > 0)
+    {
+        <p>In dieser Checkliste: @string.Join(", ", angewendet.Select(a => $"„{a.Vorlage}“ (Fassung {a.Fassung}, {Vereinszeit.Lokal(a.Am):dd.MM.yyyy})")).</p>
+    }
+    @if (vorlagen.Count > 0)
+    {
+        <form class="filter" @onsubmit="AnwendenAsync" @onsubmit:preventDefault>
+            <label>Vorlage anwenden <select required @bind="vorlage"><option value="">Bitte wählen</option>@foreach (var v in vorlagen) { <option value="@v.Id">@v.Name (@v.Punkte.Count Punkte)</option> }</select></label>
+            @if (Programm.Count > 0)
+            {
+                <label>Für <select @bind="punkt"><option value="">die ganze Veranstaltung</option>@foreach (var p in Programm) { <option value="@p.Id">@p.Titel</option> }</select></label>
+            }
+            @if (angewendet.Count > 0)
+            {
+                <label class="haken-zeile"><input type="checkbox" @bind="nochmal" /> noch einmal, auch wenn die Punkte dann doppelt dastehen</label>
+            }
+            <button type="submit">Punkte übernehmen</button>
+        </form>
+    }
+    else
+    {
+        <p>Noch keine Vorlage.</p>
+    }
+    @if (Speicherbar && pflegen)
+    {
+        <form class="filter" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
+            <label>Diese Checkliste speichern als <select @bind="ziel"><option value="">neue Vorlage</option>@foreach (var v in vorlagen) { <option value="@v.Id">neue Fassung von „@v.Name“</option> }</select></label>
+            @if (ziel.Length == 0) { <label>Name <input maxlength="200" required @bind="name" /></label> }
+            <button type="submit" class="leise">Als Vorlage speichern</button>
+        </form>
+        <p class="fussnote">Gespeichert werden Text, Bereich, Frist und Rolle, keine Personen.</p>
+    }
+    <p><a href="veranstaltungen/vorlagen">Alle Vorlagen ansehen</a></p>
+</details>
+
+@code {
+    private IReadOnlyList<Vorlagenzeile> vorlagen = [];
+    private IReadOnlyList<Anwendungszeile> angewendet = [];
+    private string vorlage = string.Empty, punkt = string.Empty, ziel = string.Empty;
+    private string? name;
+    private bool nochmal, pflegen;
+
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    [Parameter] public IReadOnlyList<Programmteil> Programm { get; set; } = [];
+
+    [Parameter] public bool Speicherbar { get; set; }
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    protected override Task OnInitializedAsync() => LadenAsync();
+
+    private async Task LadenAsync()
+    {
+        angewendet = await Dienst.AngewendetAsync(Id);
+        var l = await Dienst.ListeAsync();
+        (vorlagen, pflegen) = (l.Vorlagen, l.Pflegen);
+    }
+
+    private async Task AnwendenAsync()
+    {
+        if (Guid.TryParse(vorlage, out var v) && await Aktion(() => Dienst.AnwendenAsync(Id, v, Guid.TryParse(punkt, out var p) ? p : null, nochmal)))
+        {
+            (vorlage, nochmal) = (string.Empty, false);
+            await LadenAsync();
+        }
+    }
+
+    private async Task SpeichernAsync()
+    {
+        if (await Aktion(() => Dienst.AusVeranstaltungAsync(Id, Guid.TryParse(ziel, out var z) ? z : null, name)))
+        {
+            (ziel, name) = (string.Empty, null);
+            await LadenAsync();
+        }
+    }
+}

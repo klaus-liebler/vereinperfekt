@@ -86,8 +86,8 @@ public class Helferanfrage : Ereignissatz
 {
     public Guid VeranstaltungId { get; set; }
 
-    /// <summary>Wer gefragt wurde.</summary>
-    public Guid EinheitId { get; set; }
+    /// <summary>Wessen Mitglieder gefragt wurden; leer = wer beim Vorbild geholfen hat.</summary>
+    public Guid? EinheitId { get; set; }
 }
 
 public static class Schichtregeln

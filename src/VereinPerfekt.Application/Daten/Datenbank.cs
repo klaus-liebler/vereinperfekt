@@ -296,6 +296,8 @@ public abstract class Datenbank(DbContextOptions optionen)
             "num_nonnulls(\"TagesordnungspunktId\", \"UmlaufverfahrenId\", \"BeschlussId\") = 1 AND (\"Thema\" <> 'Person' OR \"PersonId\" IS NOT NULL) AND (\"Thema\" <> 'Organisation' OR \"OrganisationId\" IS NOT NULL)"));
         builder.Entity<Domain.Versammlungen.Satzungsregel>().ToTable(t => t.HasCheckConstraint("Satzungsregel_Wert", "\"Wert\" >= 0"));
         builder.Entity<Domain.Veranstaltungen.Veranstaltungsleitung>().HasIndex(l => new { l.VeranstaltungId, l.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Veranstaltungen.Checklistenfassung>().HasIndex(f => new { f.ChecklistenvorlageId, f.Nummer }).IsUnique();
+        builder.Entity<Domain.Veranstaltungen.Checklistenpunkt>().HasIndex(p => new { p.ChecklistenfassungId, p.Reihenfolge }).IsUnique();
         builder.Entity<Domain.Veranstaltungen.Schichtzusage>().HasIndex(z => new { z.SchichtId, z.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Veranstaltungen.Schichtzusage>().ToTable(t => t.HasCheckConstraint("Schichtzusage_Minuten", "\"GeleisteteMinuten\" BETWEEN 0 AND 1440"));
         builder.Entity<Domain.Veranstaltungen.Schicht>().ToTable(t => t.HasCheckConstraint("Schicht_Werte", "\"Bedarf\" > 0 AND \"Beginn\" <> \"Ende\" AND (\"Mindestalter\" IS NULL OR \"Mindestalter\" BETWEEN 0 AND 99)"));
@@ -374,6 +376,7 @@ public static class Fremdschluessel
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
+        ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

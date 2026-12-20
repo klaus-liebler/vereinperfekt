@@ -219,6 +219,13 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich.
 | `Schichtzusage` | Arbeitsdaten | eine geltende Zusage je Schicht und Person (eindeutiger Index); „sucht Ersatz“ und „erinnert“ als Verweis auf den Vorgang, bestätigte Minuten |
 | `Helfernachweis` | Bitemporal | Nachweis je Person und Art, unabhängig von Veranstaltungen |
 | `Helferanfrage` | Ereignis | welche Einheit wann um Hilfe gebeten wurde; die Nachrichten selbst stehen im Postausgang |
+| `Checklistenvorlage` | Arbeitsdaten | Name einer Vorlage; der Inhalt steht in den Fassungen |
+| `Checklistenfassung`, `Checklistenpunkt` | Ereignis mit Unterzeilen | unveränderliche Fassung mit ihren Punkten, nie mit Personen; beim Anwenden entstehen eigenständige `Aufgabe`n |
+| `Vorlagenanwendung` | Ereignis | aus welcher Fassung die Checkliste einer Veranstaltung entstand |
+
+**Duplizieren** (`DuplizierDienst`, FA-1405) kopiert die Struktur einer Veranstaltung; `Veranstaltung.VorbildveranstaltungId` und `Aufgabe.VorbildaufgabeId` merken sich die
+Herkunft. Vorschläge „wie im Vorjahr“ und Prüfhinweise werden daraus gerechnet und nie gespeichert. Jede Tabelle, die auf eine Veranstaltung, einen Programmpunkt, einen
+Tagesordnungspunkt, eine Aufgabe oder eine Schicht verweist, steht in `DatenmodellTests` als Struktur oder als Live-Daten; eine neue Tabelle ohne diese Entscheidung lässt den Test scheitern.
 
 `VeranstaltungsDienst` entscheidet, wer leitet und wer den Rahmen sieht; `AufgabenDienst` liefert Checkliste, Aufgabenkorb und „Heute“ aus denselben Zeilen.
 Berechnet, nicht gespeichert: Datum der Frist (Veranstaltungstag plus `Fristtage`), Fortschritt, wer den Korb einer Rolle sieht, ob eine Rolle unbesetzt ist.

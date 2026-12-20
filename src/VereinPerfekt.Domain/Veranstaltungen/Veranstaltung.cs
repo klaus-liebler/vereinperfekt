@@ -26,4 +26,7 @@ public class Veranstaltung : BeendbarerArbeitsdatensatz
 
     /// <summary>Beginn des Rahmens (Einlass, Treffen); Programmpunkte können später beginnen. Leer = noch offen.</summary>
     public TimeOnly? Beginn { get; set; }
+
+    /// <summary>Veranstaltung, aus der diese dupliziert wurde (FA-1406); Grundlage für „wie im Vorjahr“.</summary>
+    public Guid? VorbildveranstaltungId { get; set; }
 }

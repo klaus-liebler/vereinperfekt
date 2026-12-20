@@ -49,7 +49,7 @@ public class DatenmodellTests
     private static readonly HashSet<string> TechnischeProtokolle = ["Sicherheitsereignis", "Zustellversuch"];
 
     /// <summary>Unterzeilen eines Ereignisses, die dessen Vorgang teilen (gehören zu genau einer Zeile mit Vorgang).</summary>
-    private static readonly HashSet<string> Unterzeilen = ["Antragsabteilung", "Antragseinwilligung", "Bestaetigungsposition", "Einladungsempfaenger", "Forderungsposition", "Gruppeneinteilung", "Kassenzaehlung", "Kontoumsatz", "Lastschrift", "Losentscheidplatz", "Nachrichtenempfaenger",
+    private static readonly HashSet<string> Unterzeilen = ["Antragsabteilung", "Antragseinwilligung", "Bestaetigungsposition", "Checklistenpunkt", "Einladungsempfaenger", "Forderungsposition", "Gruppeneinteilung", "Kassenzaehlung", "Kontoumsatz", "Lastschrift", "Losentscheidplatz", "Nachrichtenempfaenger",
         "Stimmvermerk", "Stimmzettel"];   // bewusst ohne Vorgang: geheime Wahl (FA-1202)
 
     [Fact]
@@ -74,6 +74,23 @@ public class DatenmodellTests
                 .Select(p => $"{t.Name}.{p.Name}"))
             .Except(FachlicheZeitpunkte).ToList();
         doppelt.ShouldBeEmpty();
+    }
+
+    /// <summary>„Duplizieren ohne Live-Daten“ (FA-1405) kopiert diese Tabellen …</summary>
+    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Vorlagenanwendung"];
+
+    /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
+    private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
+        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung"];
+
+    /// <summary>Eine neue Tabelle an einer Veranstaltung muss sich entscheiden, sonst fehlt sie beim Duplizieren unbemerkt.</summary>
+    [Fact]
+    public void Tabellen_einer_Veranstaltung_sind_Struktur_oder_Live_Daten()
+    {
+        string[] teile = ["Veranstaltung", "Programmpunkt", "Turnier", "Versammlung", "Tagesordnungspunkt", "Aufgabe", "Schicht"];
+        var tabellen = Datenbank.Entitaetstypen.Where(t => t.GetProperties().Any(p => p.Name.EndsWith("Id", StringComparison.Ordinal) && p.Name != "Id" && Fremdschluessel.Ziel(t, p.Name) is { } ziel && teile.Contains(ziel.Name)))
+            .Select(t => t.Name).Order().ToList();
+        tabellen.ShouldBe(Struktur.Concat(Livedaten).Order().ToList());
     }
 
     /// <summary>Zeitpunkte, die etwas in der Welt beschreiben und nicht, wann jemand etwas eingetragen hat.</summary>

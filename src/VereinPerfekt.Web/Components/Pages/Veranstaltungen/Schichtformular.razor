@@ -1,7 +1,7 @@
 @using VereinPerfekt.Application.Veranstaltungen
 @using VereinPerfekt.Domain.Veranstaltungen
 
-<form class="formular" @onsubmit="() => Speichern(new(titel, versatz, beginn, ende, ort, bedarf, mindestalter, Enum.TryParse<Helferqualifikation>(qualifikation, out var q) ? q : null, bemerkung))" @onsubmit:preventDefault>
+<form class="formular" @onsubmit="() => AbsendenAsync(new(titel, versatz, beginn, ende, ort, bedarf, mindestalter, Enum.TryParse<Helferqualifikation>(qualifikation, out var q) ? q : null, bemerkung))" @onsubmit:preventDefault>
     <label>Was ist zu tun? <input maxlength="200" required @bind="titel" placeholder="Grill, Kuchen, Kasse, Einlass …" /></label>
     <label>Tage nach der Veranstaltung (0 = am Tag selbst, -1 = Aufbau am Vortag) <input type="number" min="-30" max="30" class="schmal" required @bind="versatz" /></label>
     <label>Beginn <input type="time" required @bind="beginn" /></label>
@@ -26,7 +26,16 @@
 
     [Parameter, EditorRequired] public string Knopf { get; set; } = string.Empty;
 
-    [Parameter, EditorRequired] public Func<Schichtentwurf, Task> Speichern { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<Schichtentwurf, Task<bool>> Speichern { get; set; } = null!;
+
+    private async Task AbsendenAsync(Schichtentwurf e)
+    {
+        if (await Speichern(e))
+        {
+            geladen = null;   // neu laden: geänderte Angaben oder leeres Formular
+            OnParametersSet();
+        }
+    }
 
     protected override void OnParametersSet()
     {

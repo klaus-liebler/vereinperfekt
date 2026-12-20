@@ -154,37 +154,44 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         v.AngelegtVon(vorgang);
         db.AddRange(r, v);
 
-        // Vertagte Punkte früherer Versammlungen derselben Einheit stehen vor „Verschiedenes“
+        var vertagt = await TagesordnungAsync(db, v.Id, e.EinheitId, (einheit.Art == Einheitsart.Gremium ? Sitzung : Mitgliederversammlung).Select(p => new Tagesordnungspunkt { Art = p.Art, Titel = p.Titel }).ToList(), vorgang, abbruch);
+        await db.SaveChangesAsync(abbruch);
+        var bis = regeln.LetzterEinladungstag(e.Datum);
+        return (v.Id, NaechsteSchritte.Mit($"„{r.Name}“ ist angelegt{(vertagt > 0 ? $", {vertagt} vertagte Punkte sind übernommen" : "")}. " +
+            (bis < Heute ? "Für die Ladungsfrist ist es schon zu spät." : $"Die Einladung muss spätestens am {bis:dd.MM.yyyy} hinaus."), new Folgeschritt("Tagesordnung prüfen und einladen", $"/versammlungen/{v.Id}", true)));
+    }
+
+    /// <summary>
+    /// Legt die Tagesordnung an. Vertagte Punkte früherer Versammlungen derselben Einheit stehen vor dem letzten Punkt („Verschiedenes“) und bleiben
+    /// vertraulich, wenn sie es waren. Rückgabe: Zahl der vertagten Punkte.
+    /// </summary>
+    internal static async Task<int> TagesordnungAsync(Datenbank db, Guid versammlungId, Guid einheitId, List<Tagesordnungspunkt> geruest, Vorgang vorgang, CancellationToken abbruch)
+    {
         var vertagt = await (from p in db.Q<Tagesordnungspunkt>().AsNoTracking()
                              join alt in db.Q<Versammlung>() on p.VersammlungId equals alt.Id
                              join rahmen in db.Q<Veranstaltung>() on alt.VeranstaltungId equals rahmen.Id
-                             where rahmen.EinheitId == e.EinheitId && p.BeendetDurchId == null && p.Stand == Punktstand.Vertagt
+                             where rahmen.EinheitId == einheitId && p.BeendetDurchId == null && p.Stand == Punktstand.Vertagt
                                    && !db.Q<Tagesordnungspunkt>().Any(n => n.VertagterPunktId == p.Id && n.BeendetDurchId == null)
                              orderby rahmen.Datum, p.Reihenfolge
                              select p).ToListAsync(abbruch);
-        var vorlage = einheit.Art == Einheitsart.Gremium ? Sitzung : Mitgliederversammlung;
-        var punkte = vorlage[..^1].Select(p => new Tagesordnungspunkt { Art = p.Art, Titel = p.Titel })
-            .Concat(vertagt.Select(p => new Tagesordnungspunkt { Art = p.Art, Titel = p.Titel, Text = p.Text, VertagterPunktId = p.Id }))
-            .Append(new() { Art = vorlage[^1].Art, Titel = vorlage[^1].Titel }).ToList();
+        var punkte = geruest.ToList();
+        punkte.InsertRange(Math.Max(0, punkte.Count - 1), vertagt.Select(p => new Tagesordnungspunkt { Art = p.Art, Titel = p.Titel, Text = p.Text, VertagterPunktId = p.Id }));
         foreach (var (p, i) in punkte.Select((p, i) => (p, i)))
         {
-            (p.VersammlungId, p.Reihenfolge) = (v.Id, i + 1);
+            (p.VersammlungId, p.Reihenfolge) = (versammlungId, i + 1);
             p.AngelegtVon(vorgang);
             db.Add(p);
         }
 
-        var vertagtIds = vertagt.Select(p => (Guid?)p.Id).ToList();
-        foreach (var x in await db.Q<Vertraulichkeit>().AsNoTracking().Where(x => x.BeendetDurchId == null && vertagtIds.Contains(x.TagesordnungspunktId)).ToListAsync(abbruch))
+        var ids = vertagt.Select(p => (Guid?)p.Id).ToList();
+        foreach (var x in await db.Q<Vertraulichkeit>().AsNoTracking().Where(x => x.BeendetDurchId == null && ids.Contains(x.TagesordnungspunktId)).ToListAsync(abbruch))
         {
             var neu = new Vertraulichkeit { TagesordnungspunktId = punkte.Single(p => p.VertagterPunktId == x.TagesordnungspunktId).Id, Thema = x.Thema, PersonId = x.PersonId, OrganisationId = x.OrganisationId };
             neu.AngelegtVon(vorgang);
             db.Add(neu);
         }
 
-        await db.SaveChangesAsync(abbruch);
-        var bis = regeln.LetzterEinladungstag(e.Datum);
-        return (v.Id, NaechsteSchritte.Mit($"„{r.Name}“ ist angelegt{(vertagt.Count > 0 ? $", {vertagt.Count} vertagte Punkte sind übernommen" : "")}. " +
-            (bis < Heute ? "Für die Ladungsfrist ist es schon zu spät." : $"Die Einladung muss spätestens am {bis:dd.MM.yyyy} hinaus."), new Folgeschritt("Tagesordnung prüfen und einladen", $"/versammlungen/{v.Id}", true)));
+        return vertagt.Count;
     }
 
     public async Task<NaechsteSchritte> AendernAsync(Guid id, Versammlungsentwurf e, CancellationToken abbruch = default)
