@@ -207,9 +207,17 @@ Stelle, die Sorgebeziehung, Abweichung, Volljährigkeit und Sperre zu wirksamen 
 Veranstaltung ist der gemeinsame Rahmen; Turnier, Laufevent, Konzert, Vorstellung, Versammlung, Ehrungen und Geselliges sind
 **Programmpunkte** (FA-1408, eine Veranstaltung kann mehrere haben, z. B. Hauptversammlung mit Rahmenprogramm), die am Rahmen
 hängen (eigene Tabellen mit Verweis auf die Veranstaltung, keine Typ-Spalten mit leeren Feldern). Organisation, Helfer, Catering und
-Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich. Vorlagen sind Veranstaltungen im Zustand „Vorlage“;
-„Duplizieren ohne Live-Daten“ kopiert nur Strukturtabellen (Einstufung je Tabelle: Struktur oder Live-Daten, abgesichert durch einen
-Architekturtest wie die Spalteneinstufung in VhsPerfekt) und rechnet Fristen relativ zum neuen Veranstaltungstag um.
+Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich.
+
+| Tabelle | Zeitlichkeit | Inhalt |
+| --- | --- | --- |
+| `Veranstaltung` | Arbeitsdaten | Einheit, Name, Ort, Tag, Beginn; beendet = abgesagt |
+| `Veranstaltungsleitung` | Arbeitsdaten | zusätzlich benannte Leitung; die Leitung der Einheit, Vorstand und Geschäftsführung dürfen es ohnehin |
+| `Programmpunkt` | Arbeitsdaten | Programm ohne eigene Fachtabelle (Ehrungen, Geselliges, Konzert …); `Turnier` und `Versammlung` verweisen selbst auf die Veranstaltung |
+| `Aufgabe` | Arbeitsdaten | einzige Aufgabentabelle: hängt an höchstens einem von Veranstaltung, Programmpunkt, Turnier, Versammlung (Prüfbedingung); ohne Bezug ist es eine allgemeine Aufgabe |
+
+`VeranstaltungsDienst` entscheidet, wer leitet und wer den Rahmen sieht; `AufgabenDienst` liefert Checkliste, Aufgabenkorb und „Heute“ aus denselben Zeilen.
+Berechnet, nicht gespeichert: Datum der Frist (Veranstaltungstag plus `Fristtage`), Fortschritt, wer den Korb einer Rolle sieht, ob eine Rolle unbesetzt ist.
 
 ## Versammlungen (Module 12 und 13)
 
@@ -223,7 +231,6 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Tagesordnungspunkt` | Arbeitsdaten | Reihenfolge, Art, Titel, Erläuterung, Stand und Protokolltext; verweist auf einen Antrag oder den vertagten Punkt |
 | `Versammlungsantrag` | Arbeitsdaten | Antrag eines Mitglieds (Person des Vorgangs); aufgenommen = ein Punkt verweist darauf |
 | `Versammlungsunterlage` | Ereignis | Datei zu einem Punkt |
-| `Rahmenpunkt` | Arbeitsdaten | Rahmenprogramm der Veranstaltung ohne Einfluss auf die Versammlung |
 | `Versammlungsteilnahme` | Arbeitsdaten | Wer da ist, selbst, online oder mit Vollmacht vertreten; beendet = gegangen |
 | `Abstimmung`, `Abstimmungsoption` | Arbeitsdaten | Wortlaut, Verfahren, Mehrheit, bei Wahlen Sitze und Amt; Antworten und Bewerbungen mit Stimmenzahl und Annahme |
 | `Stimmvermerk`, `Stimmzettel` | Ereignis ohne Vorgang | geheime Stimme am Handy: wer abgestimmt hat und was gestimmt wurde, ohne Verbindung |
@@ -292,7 +299,7 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
   (z. B. Vertretung), und ändert sich nicht, wenn eine Funktion später endet. Summen und Quoten werden gerechnet, nie gespeichert.
 - `Terminschluessel` (Regeltermin und Plantag bzw. Zusatztermin) benennt jeden Termin, auch ohne Zeile; daraus entsteht die
   gleichbleibende Kennung im Kalender-Abo.
-- Geplant (I7): `Aufgabe` als einzige Aufgabentabelle, auch für Checklisten von Veranstaltungen (FA-1805). Die Frist einer Veranstaltungsaufgabe
+- `Aufgabe` als einzige Aufgabentabelle, auch für Checklisten von Veranstaltungen (FA-1805). Die Frist einer Veranstaltungsaufgabe
   ist eine Zahl von Tagen, kein gespeichertes Datum; gerechnete Hinweise auf „Heute“ bekommen keine Zeile.
 - Ein Training ist keine `Veranstaltung`: Diese trägt einmalige Anlässe mit Programmpunkten, Fundsachen und Mitfahrbörse.
 - Doppelbelegung wird nach dem Schreiben in derselben Transaktion geprüft; die Sperre `raumbelegung` ordnet gleichzeitige Änderungen.

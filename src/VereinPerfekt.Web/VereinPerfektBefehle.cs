@@ -59,6 +59,10 @@ public static class VereinPerfektBefehle
             .Ansicht("Beschlüsse", "beschluesse", "beschlusssammlung umlaufbeschluss umlauf vorstand wortlaut aufgehoben ersetzt", nummer: 62)
             .Ansicht("Satzung und Ordnungen", "ordnungen", "satzung beitragsordnung jugendordnung hallenordnung was gilt paragraph schutzkonzept", nummer: 63)
             .Ansicht("Regeln aus der Satzung", "verwaltung/satzungsregeln", "ladungsfrist quorum beschlussfähigkeit stimmrecht vollmacht mehrheit", nummer: 64))
+        .Bereich("Veranstaltungen", g => g
+            .Ansicht("Veranstaltungen", "veranstaltungen", "fest konzert sommerfest programm checkliste helfer arbeitseinsatz", nummer: 70)
+            .Formular("Veranstaltung anlegen", "veranstaltungen/neu", "neues fest planen konzert vorstellung", nummer: 71)
+            .Ansicht("Aufgaben", "aufgaben", "todo zu tun erledigen aufgabenkorb zuständig", nummer: 72))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)

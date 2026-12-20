@@ -1,0 +1,313 @@
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Personen;
+using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Application.Versammlungen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Veranstaltungen;
+using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Domain.Versammlungen;
+
+namespace VereinPerfekt.Application.Veranstaltungen;
+
+public sealed record Veranstaltungsentwurf(Guid EinheitId, string Name, string Ort, DateOnly Datum, TimeOnly? Beginn);
+
+public sealed record Programmentwurf(Programmart Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort);
+
+/// <summary>Programmpunkt jeder Art. <paramref name="Link"/> führt zu Turnier oder Versammlung; <paramref name="Eigen"/> = hier änderbar.</summary>
+public sealed record Programmteil(Guid Id, string Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort, string? Link, Programmart? Eigen);
+
+public sealed record Personenwahl(Guid Id, string Name);
+
+public sealed record Veranstaltungszeile(Guid Id, string Name, string Einheit, DateOnly Datum, TimeOnly? Beginn, string Ort, bool Abgesagt, bool Leite);
+
+public sealed record Veranstaltungsliste(IReadOnlyList<Veranstaltungszeile> Kommende, IReadOnlyList<Veranstaltungszeile> Vergangene, bool DarfAnlegen);
+
+public sealed record Veranstaltungsansicht(Guid Id, string Einheit, Veranstaltungsentwurf Angaben, bool Abgesagt, Freigabe Leiten, Freigabe Aendern, Freigabe Absagen,
+    IReadOnlyList<Programmteil> Programm, IReadOnlyList<Personenwahl> Leitung, IReadOnlyList<Personenwahl> Waehlbar);
+
+/// <summary>Veranstaltungen als Rahmen mit Programm und Leitung (Modul 14, FA-1404, FA-1408). Aufgaben und Schichten haben eigene Dienste.</summary>
+public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere)
+{
+    public DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    // ---- Rechte ----
+
+    public async Task<Freigabe> LeitenAsync(Guid id, CancellationToken abbruch = default) => await LeitenAsync(await LadenAsync(id, abbruch), abbruch);
+
+    /// <summary>Leitung: benannte Personen und die Leitung der verantwortlichen Einheit, dazu Vorstand und Geschäftsführung.</summary>
+    internal async Task<Freigabe> LeitenAsync(Veranstaltung v, CancellationToken abbruch)
+    {
+        if (ausfuehrung.PersonId is not { } ich)
+        {
+            return Freigabe.Nein("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
+        }
+
+        return await db.Q<Veranstaltungsleitung>().AnyAsync(l => l.VeranstaltungId == v.Id && l.PersonId == ich && l.BeendetDurchId == null, abbruch)
+               || (await turniere.DarfEinheitLeitenAsync(v.EinheitId, abbruch)).Erlaubt
+            ? Freigabe.Ja
+            : Freigabe.Nein("KEINE_VERANSTALTUNGSLEITUNG", "Das macht die Veranstaltungsleitung.", "Veranstaltungsleitung, Leitung der Abteilung oder Gruppe, Vorstand, Geschäftsführung");
+    }
+
+    /// <summary>Lädt zum Ändern; abgesagte Veranstaltungen bleiben, wie sie sind.</summary>
+    internal async Task<Veranstaltung> ZumLeitenAsync(Guid id, CancellationToken abbruch)
+    {
+        var v = await LadenAsync(id, abbruch);
+        (await LeitenAsync(v, abbruch)).Sicherstellen();
+        return v.Beendet ? throw new FachlicherFehler("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : v;
+    }
+
+    /// <summary>
+    /// Den Rahmen sehen alle Angemeldeten; bei Gremien nur deren Mitglieder und die Leitung, vor der Einladung zu einer Versammlung nur die Leitung.
+    /// Wer eine Aufgabe hat, sieht ihn immer.
+    /// </summary>
+    private async Task<List<(Veranstaltung V, bool Leite)>> SichtbareAsync(IReadOnlyCollection<Veranstaltung> alle, CancellationToken abbruch)
+    {
+        var ich = Angemeldet();
+        var ids = alle.Select(v => v.Id).ToList();
+        var leite = (await db.Q<Veranstaltungsleitung>().Where(l => l.PersonId == ich && l.BeendetDurchId == null).Select(l => l.VeranstaltungId).ToListAsync(abbruch)).ToHashSet();
+        var einheiten = (await turniere.EinheitenZumLeitenAsync(abbruch)).Select(e => e.EinheitId).ToHashSet();
+        var meine = await Versammlungsrechte.MeineEinheitenAsync(db, ich, Heute, abbruch);
+        var gremien = (await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Gremium).Select(e => e.EinheitId).ToListAsync(abbruch)).ToHashSet();
+        var uneingeladen = (await db.Q<Versammlung>().Where(s => ids.Contains(s.VeranstaltungId) && s.BeendetDurchId == null && !db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id))
+            .Select(s => s.VeranstaltungId).ToListAsync(abbruch)).ToHashSet();
+        var aufgaben = await db.Q<Aufgabe>().AsNoTracking().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Ebene != null).ToListAsync(abbruch);
+        var mitAufgabe = (await Aufgabenbezug.VeranstaltungenAsync(db, aufgaben, abbruch)).Values.Select(b => b.Veranstaltung.Id).ToHashSet();
+        return alle.Select(v => (V: v, Leite: leite.Contains(v.Id) || einheiten.Contains(v.EinheitId)))
+            .Where(x => x.Leite || mitAufgabe.Contains(x.V.Id) || (!uneingeladen.Contains(x.V.Id) && (!gremien.Contains(x.V.EinheitId) || meine.Contains(x.V.EinheitId)))).ToList();
+    }
+
+    // ---- Lesen ----
+
+    public async Task<Veranstaltungsliste> ListeAsync(CancellationToken abbruch = default)
+    {
+        Angemeldet();
+        var ab = Heute.AddYears(-1);
+        var alle = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.OrganisationId == null && v.Datum >= ab).ToListAsync(abbruch);
+        var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
+        var zeilen = (await SichtbareAsync(alle, abbruch)).Select(x => new Veranstaltungszeile(x.V.Id, x.V.Name, namen.GetValueOrDefault(x.V.EinheitId, "?"), x.V.Datum, x.V.Beginn, x.V.Ort, x.V.Beendet, x.Leite)).ToList();
+        return new(zeilen.Where(z => z.Datum >= Heute).OrderBy(z => z.Datum).ThenBy(z => z.Beginn).ToList(), zeilen.Where(z => z.Datum < Heute).OrderByDescending(z => z.Datum).ToList(),
+            (await turniere.DarfAnlegenAsync(abbruch)).Erlaubt);
+    }
+
+    /// <summary>Einheiten, für die die angemeldete Person Veranstaltungen anlegen darf.</summary>
+    public Task<IReadOnlyList<Einheitsangaben>> EinheitenAsync(CancellationToken abbruch = default) => turniere.EinheitenZumLeitenAsync(abbruch);
+
+    public async Task<Veranstaltungsansicht> AnsichtAsync(Guid id, CancellationToken abbruch = default)
+    {
+        var v = await SehenAsync(id, abbruch);
+        var leiten = await LeitenAsync(v, abbruch);
+        var einheit = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == v.EinheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "?";
+        var leitung = await db.Q<Veranstaltungsleitung>().Where(l => l.VeranstaltungId == id && l.BeendetDurchId == null).Select(l => l.PersonId).ToListAsync(abbruch);
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, leitung, abbruch);
+        var offen = leiten.Erlaubt && v.Beendet ? Freigabe.Nein("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : leiten;
+        return new(id, einheit, new(v.EinheitId, v.Name, v.Ort, v.Datum, v.Beginn), v.Beendet, offen, offen.Erlaubt ? await AendernDarfAsync(v, abbruch) : offen, offen.Erlaubt ? await AbsagenDarfAsync(v, abbruch) : offen,
+            await ProgrammAsync(v, abbruch), leitung.Select(p => new Personenwahl(p, namen.GetValueOrDefault(p, "?"))).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList(),
+            offen.Erlaubt ? await WaehlbareAsync(v, abbruch) : []);
+    }
+
+    /// <summary>Das ganze Programm: Turniere, Versammlungen und einfache Programmpunkte.</summary>
+    private async Task<IReadOnlyList<Programmteil>> ProgrammAsync(Veranstaltung v, CancellationToken abbruch)
+    {
+        var teile = (await db.Q<Turnier>().AsNoTracking().Where(t => t.VeranstaltungId == v.Id).ToListAsync(abbruch))
+            .Select(t => new Programmteil(t.Id, "Turnier", t.Bezeichnung ?? v.Name, t.Beginn, null, null, $"turniere/{t.Id}/live", null))
+            .Concat((await db.Q<Versammlung>().AsNoTracking().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null).ToListAsync(abbruch))
+                .Select(s => new Programmteil(s.Id, "Versammlung", v.Name, s.Beginn, null, null, $"versammlungen/{s.Id}", null)))
+            .Concat((await db.Q<Programmpunkt>().AsNoTracking().Where(p => p.VeranstaltungId == v.Id && p.BeendetDurchId == null).ToListAsync(abbruch))
+                .Select(p => new Programmteil(p.Id, Anzeige.Text(p.Art), p.Titel, p.Beginn, p.Ende, p.Ort, null, p.Art)));
+        return teile.OrderBy(t => t.Beginn ?? TimeOnly.MaxValue).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
+    }
+
+    /// <summary>Wer Leitung oder Aufgaben übernehmen kann: volljährige Mitglieder der Einheit und der übergeordneten, deren Funktionen und Eltern von Mitgliedern der Einheit.</summary>
+    internal async Task<IReadOnlyList<Personenwahl>> WaehlbareAsync(Veranstaltung v, CancellationToken abbruch)
+    {
+        var um = await EinheitenUmAsync(db, Heute, v.EinheitId, abbruch);
+        var mitglieder = await db.Gueltig<Mitgliedschaft>(Heute).Where(m => um.Contains(m.EinheitId)).Select(m => new { m.PersonId, m.EinheitId }).ToListAsync(abbruch);
+        var funktionen = await db.Gueltig<Funktion>(Heute).Where(f => um.Contains(f.EinheitId)).Select(f => f.PersonId).ToListAsync(abbruch);
+        var kinder = mitglieder.Where(m => m.EinheitId == v.EinheitId).Select(m => m.PersonId).ToList();
+        var eltern = (await Familienrechte.ZustellberechtigteAsync(db, Heute, kinder, abbruch)).SelectMany(g => g);
+        var alle = mitglieder.Select(m => m.PersonId).Concat(funktionen).Concat(eltern).Distinct().ToList();
+        var erwachsene = await Familienrechte.VolljaehrigeAsync(db, Heute, alle, abbruch);
+        return (await Versammlungsrechte.NamenAsync(db, Heute, erwachsene, abbruch)).Select(n => new Personenwahl(n.Key, n.Value)).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList();
+    }
+
+    /// <summary>Die Einheit, alle übergeordneten und deren Gremien: Dort sitzen die Rollen, die eine Veranstaltung der Einheit betreffen.</summary>
+    internal static async Task<HashSet<Guid>> EinheitenUmAsync(Datenbank db, DateOnly heute, Guid einheitId, CancellationToken abbruch)
+    {
+        var alle = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, abbruch);
+        var um = new HashSet<Guid>();
+        for (Guid? e = einheitId; e is { } id && um.Add(id); e = alle.GetValueOrDefault(id)?.UebergeordneteEinheitId)
+        {
+        }
+
+        um.UnionWith(alle.Values.Where(e => e.Art == Einheitsart.Gremium && e.UebergeordneteEinheitId is { } o && um.Contains(o)).Select(e => e.EinheitId).ToList());
+        return um;
+    }
+
+    // ---- Anlegen und Ändern ----
+
+    public async Task<(Guid Id, NaechsteSchritte Schritte)> AnlegenAsync(Veranstaltungsentwurf e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        await AnlegenSicherstellenAsync(e.EinheitId, abbruch);
+        Pruefen(e);
+        var v = new Veranstaltung { EinheitId = e.EinheitId, Name = e.Name.Trim(), Ort = e.Ort.Trim(), Datum = e.Datum, Beginn = e.Beginn };
+        v.AngelegtVon(db.NeuerVorgang("Veranstaltung angelegt", ausfuehrung, zeit));
+        db.Add(v);
+        await db.SaveChangesAsync(abbruch);
+        return (v.Id, Schritte(v.Id, $"„{v.Name}“ ist angelegt.", "Programm und Checkliste füllen"));
+    }
+
+    internal async Task AnlegenSicherstellenAsync(Guid einheitId, CancellationToken abbruch)
+    {
+        if (!(await turniere.DarfEinheitLeitenAsync(einheitId, abbruch)).Erlaubt)
+        {
+            throw new FachlicherFehler("NICHT_ANLEGEN", "Veranstaltungen legen Vorstand, Geschäftsführung und die Leitung der Abteilung oder Gruppe an.", "Vorstand, Geschäftsführung, Abteilungsleitung");
+        }
+    }
+
+    public async Task<NaechsteSchritte> AendernAsync(Guid id, Veranstaltungsentwurf e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        var v = await ZumLeitenAsync(id, abbruch);
+        (await AendernDarfAsync(v, abbruch)).Sicherstellen();
+        Pruefen(e);
+        var verlegt = v.Datum != e.Datum;
+        (v.Name, v.Ort, v.Datum, v.Beginn) = (e.Name.Trim(), e.Ort.Trim(), e.Datum, e.Beginn);
+        v.GeaendertVon(db.NeuerVorgang("Veranstaltung geändert", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        return Schritte(id, verlegt ? $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt. Die Fristen der Checkliste sind mitgewandert." : "Die Angaben sind gespeichert.");
+    }
+
+    public async Task<NaechsteSchritte> AbsagenAsync(Guid id, string? grund, CancellationToken abbruch = default)
+    {
+        var v = await ZumLeitenAsync(id, abbruch);
+        (await AbsagenDarfAsync(v, abbruch)).Sicherstellen();
+        v.BeendetVon(db.NeuerVorgang("Veranstaltung abgesagt", ausfuehrung, zeit, VersammlungsDienst.Kurz(grund, "Bitte einen Grund angeben")));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
+    }
+
+    private async Task<Freigabe> AendernDarfAsync(Veranstaltung v, CancellationToken abbruch) =>
+        await db.Q<Versammlung>().AnyAsync(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null, abbruch)
+            ? Freigabe.Nein("VERSAMMLUNG", "Tag, Ort und Name ändern Sie bei der Versammlung, weil davon die Ladungsfrist abhängt.")
+            : await db.Q<Spiel>().AnyAsync(s => db.Q<Turnier>().Any(t => t.Id == s.TurnierId && t.VeranstaltungId == v.Id), abbruch)
+                ? Freigabe.Nein("SPIELPLAN_STEHT", "Das Turnier ist schon ausgelost, der Spielplan hängt an Tag und Uhrzeit.") : Freigabe.Ja;
+
+    private async Task<Freigabe> AbsagenDarfAsync(Veranstaltung v, CancellationToken abbruch) =>
+        v.Datum < Heute ? Freigabe.Nein("VORBEI", "Die Veranstaltung ist vorbei.")
+            : await db.Q<Versammlung>().AnyAsync(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null, abbruch) ? Freigabe.Nein("VERSAMMLUNG", "Sagen Sie zuerst die Versammlung ab, die Eingeladenen bekommen dann Bescheid.")
+            : await db.Q<Turnier>().AnyAsync(t => t.VeranstaltungId == v.Id, abbruch) ? Freigabe.Nein("TURNIER", "Zu dieser Veranstaltung gehört ein Turnier. Das lässt sich noch nicht absagen.") : Freigabe.Ja;
+
+    // ---- Programm und Leitung ----
+
+    public async Task<NaechsteSchritte> ProgrammpunktAnlegenAsync(Guid id, Programmentwurf e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        await ZumLeitenAsync(id, abbruch);
+        var p = new Programmpunkt { VeranstaltungId = id };
+        Uebernehmen(p, e);
+        p.AngelegtVon(db.NeuerVorgang("Programmpunkt angelegt", ausfuehrung, zeit));
+        db.Add(p);
+        await db.SaveChangesAsync(abbruch);
+        return Schritte(id, $"„{p.Titel}“ steht im Programm.");
+    }
+
+    public async Task<NaechsteSchritte> ProgrammpunktAendernAsync(Guid punktId, Programmentwurf e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        var p = await PunktZumLeitenAsync(punktId, abbruch);
+        Uebernehmen(p, e);
+        p.GeaendertVon(db.NeuerVorgang("Programmpunkt geändert", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        return Schritte(p.VeranstaltungId, "Der Programmpunkt ist geändert.");
+    }
+
+    /// <summary>Streicht den Programmpunkt; seine Aufgaben entfallen mit ihm.</summary>
+    public async Task<NaechsteSchritte> ProgrammpunktEntfernenAsync(Guid punktId, CancellationToken abbruch = default)
+    {
+        var p = await PunktZumLeitenAsync(punktId, abbruch);
+        p.BeendetVon(db.NeuerVorgang("Programmpunkt gestrichen", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        return Schritte(p.VeranstaltungId, $"„{p.Titel}“ ist aus dem Programm genommen.");
+    }
+
+    public async Task<NaechsteSchritte> LeitungBenennenAsync(Guid id, Guid personId, CancellationToken abbruch = default)
+    {
+        var v = await ZumLeitenAsync(id, abbruch);
+        if ((await WaehlbareAsync(v, abbruch)).FirstOrDefault(p => p.Id == personId) is not { } person)
+        {
+            throw new FachlicherFehler("PERSON_PASST_NICHT", "Leiten können volljährige Mitglieder, Eltern und Funktionsträger.");
+        }
+
+        if (await db.Q<Veranstaltungsleitung>().AnyAsync(l => l.VeranstaltungId == id && l.PersonId == personId && l.BeendetDurchId == null, abbruch))
+        {
+            return Schritte(id, $"{person.Name} gehört schon zur Leitung.");
+        }
+
+        var l = new Veranstaltungsleitung { VeranstaltungId = id, PersonId = personId };
+        l.AngelegtVon(db.NeuerVorgang("Veranstaltungsleitung benannt", ausfuehrung, zeit));
+        db.Add(l);
+        await db.SaveChangesAsync(abbruch);
+        return Schritte(id, $"{person.Name} leitet die Veranstaltung jetzt mit.");
+    }
+
+    public async Task<NaechsteSchritte> LeitungBeendenAsync(Guid id, Guid personId, CancellationToken abbruch = default)
+    {
+        await ZumLeitenAsync(id, abbruch);
+        if (await db.Q<Veranstaltungsleitung>().FirstOrDefaultAsync(l => l.VeranstaltungId == id && l.PersonId == personId && l.BeendetDurchId == null, abbruch) is { } leitung)
+        {
+            leitung.BeendetVon(db.NeuerVorgang("Veranstaltungsleitung beendet", ausfuehrung, zeit));
+            await db.SaveChangesAsync(abbruch);
+        }
+
+        return Schritte(id, "Die Leitung ist geändert.");
+    }
+
+    // ---- Helfer ----
+
+    internal async Task<Veranstaltung> SehenAsync(Guid id, CancellationToken abbruch)
+    {
+        var v = await LadenAsync(id, abbruch);
+        return (await SichtbareAsync([v], abbruch)).Count > 0 ? v
+            : throw new FachlicherFehler("NICHT_SICHTBAR", "Diese Veranstaltung sehen nur die Beteiligten.", abhilfe: new("Veranstaltungen", "veranstaltungen"));
+    }
+
+    internal async Task<Veranstaltung> LadenAsync(Guid id, CancellationToken abbruch) =>
+        await db.Q<Veranstaltung>().FirstOrDefaultAsync(v => v.Id == id && v.OrganisationId == null, abbruch)
+        ?? throw new FachlicherFehler("VERANSTALTUNG_UNBEKANNT", "Diese Veranstaltung gibt es nicht.", abhilfe: new("Veranstaltungen", "veranstaltungen"));
+
+    private async Task<Programmpunkt> PunktZumLeitenAsync(Guid id, CancellationToken abbruch)
+    {
+        var p = await db.Q<Programmpunkt>().FirstOrDefaultAsync(x => x.Id == id && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Programmpunkt gibt es nicht mehr.");
+        await ZumLeitenAsync(p.VeranstaltungId, abbruch);
+        return p;
+    }
+
+    private static void Uebernehmen(Programmpunkt p, Programmentwurf e)
+    {
+        if (!Enum.IsDefined(e.Art) || (e.Ende is not null && (e.Beginn is null || e.Ende == e.Beginn)) || e.Ort?.Length > 200)
+        {
+            throw new FachlicherFehler("PROGRAMMPUNKT_UNVOLLSTAENDIG", "Zu einem Ende gehört ein Beginn, der davon abweicht.");
+        }
+
+        (p.Art, p.Titel, p.Beginn, p.Ende, p.Ort) = (e.Art, VersammlungsDienst.Kurz(e.Titel, "Bitte sagen, was stattfindet"), e.Beginn, e.Ende, VersammlungsDienst.Leer(e.Ort));
+    }
+
+    internal void Pruefen(Veranstaltungsentwurf e)
+    {
+        VersammlungsDienst.Kurz(e.Name, "Bitte einen Namen angeben, z. B. „Sommerfest“");
+        VersammlungsDienst.Kurz(e.Ort, "Bitte einen Ort angeben");
+        if (e.Datum < Heute || e.Datum > Heute.AddYears(5))
+        {
+            throw new FachlicherFehler("TAG_UNGUELTIG", "Bitte einen Tag ab heute angeben.");
+        }
+    }
+
+    private Guid Angemeldet() => ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
+
+    internal static NaechsteSchritte Schritte(Guid id, string meldung, string weiter = "Zur Veranstaltung") => NaechsteSchritte.Mit(meldung, new Folgeschritt(weiter, $"/veranstaltungen/{id}", true));
+}

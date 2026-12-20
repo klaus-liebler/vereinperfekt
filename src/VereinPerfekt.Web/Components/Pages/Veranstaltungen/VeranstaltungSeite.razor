@@ -1,0 +1,157 @@
+@page "/veranstaltungen/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+@inject VeranstaltungsDienst Dienst
+@inject AufgabenDienst Aufgaben
+
+@* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
+<PageTitle>@(a?.Angaben.Name ?? "Veranstaltung") – VereinPerfekt</PageTitle>
+<p><a href="veranstaltungen">Veranstaltungen</a></p>
+<h1>@(a?.Angaben.Name ?? "Veranstaltung")</h1>
+@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+<FehlerHinweis Fehler="fehler" />
+@if (a is not null && c is not null)
+{
+    <p>@if (a.Abgesagt) { <strong class="status offen">Abgesagt. </strong> }@a.Angaben.Datum.ToString("dddd, d. MMMM yyyy", Kultur)@(a.Angaben.Beginn is { } b ? $", {b:HH:mm} Uhr" : "")<br />@a.Angaben.Ort · @a.Einheit</p>
+    @if (a.Aendern.Erlaubt)
+    {
+        <details><summary>Name, Tag oder Ort ändern</summary><Veranstaltungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" /></details>
+    }
+
+    <h2>Programm</h2>
+    @if (a.Programm.Count == 0) { <p>Noch kein Programm.</p> }
+    <ul class="fundliste">
+        @foreach (var p in a.Programm)
+        {
+            <li @key="p.Id">
+                <p><strong>@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr: " : "")@p.Titel</strong> (@p.Art)@(p.Ort is { } o ? $", {o}" : "")
+                    @if (p.Link is { } link) { <a href="@link">Öffnen</a> }</p>
+                @if (p.Eigen is not null && a.Leiten.Erlaubt)
+                {
+                    <details><summary aria-label="@($"Ändern: {p.Titel}")">Ändern</summary>
+                        <Programmformular Teil="p" Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAendernAsync(p.Id, e))" />
+                        <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ProgrammpunktEntfernenAsync(p.Id))">Aus dem Programm nehmen</button>
+                    </details>
+                }
+            </li>
+        }
+    </ul>
+    @if (a.Leiten.Erlaubt)
+    {
+        <details><summary>Programmpunkt ergänzen</summary><Programmformular Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAnlegenAsync(Id, e))" /></details>
+    }
+
+    @if (c.Leiten || c.Zeilen.Count > 0)
+    {
+        <h2>@(c.Fortschritt.Count > 0 || c.Leiten ? "Checkliste" : "Ihre Aufgaben")</h2>
+        @if (c.Fortschritt.Count > 0)
+        {
+            <p>@c.Fortschritt.Sum(f => f.Erledigt) von @c.Fortschritt.Sum(f => f.Gesamt) erledigt@(c.Zeilen.Count(z => z.Ueberfaellig) is > 0 and var n ? $", {n} überfällig" : "").</p>
+            <label class="haken-zeile"><input type="checkbox" @bind="mitErledigten" /> Erledigte zeigen</label>
+            @if (c.Zeilen.Where(z => z.Ueberfaellig).ToList() is { Count: > 0 } ueberfaellig)
+            {
+                <h3>Überfällig</h3>
+                <Aufgabenliste OhneVeranstaltung Zeilen="ueberfaellig" Programm="a.Programm" Waehlbar="a.Waehlbar" Aktion="AusfuehrenAsync" />
+            }
+            @foreach (var f in c.Fortschritt)
+            {
+                var zeilen = c.Zeilen.Where(z => z.Angaben.Ebene == f.Ebene && !z.Ueberfaellig && (mitErledigten || !z.Erledigt)).ToList();
+                <h3 @key="f.Ebene">@Anzeige.Text(f.Ebene): @f.Erledigt von @f.Gesamt erledigt</h3>
+                <Aufgabenliste @key="@($"l-{f.Ebene}")" Zeilen="zeilen" Programm="a.Programm" Waehlbar="a.Waehlbar" Sortierbar Aktion="AusfuehrenAsync" />
+            }
+        }
+        else if (c.Zeilen.Count > 0)
+        {
+            <Aufgabenliste OhneVeranstaltung Zeilen="c.Zeilen" Aktion="AusfuehrenAsync" />
+        }
+        @if (c.Leiten)
+        {
+            <details><summary>Aufgabe ergänzen</summary><Aufgabenformular Neu Angaben="neueAufgabe" Programm="a.Programm" Waehlbar="a.Waehlbar" Knopf="Auf die Liste" Speichern="e => AusfuehrenAsync(() => Aufgaben.AnlegenAsync(e))" /></details>
+        }
+    }
+
+    @if (a.Leiten.Erlaubt)
+    {
+        <h2>Leitung</h2>
+        <p>Die Leitung der Einheit „@a.Einheit“, Vorstand und Geschäftsführung dürfen hier immer alles. Weitere Personen:</p>
+        <ul>
+            @foreach (var p in a.Leitung)
+            {
+                <li @key="p.Id">@p.Name <button type="button" class="leise" aria-label="@($"{p.Name} aus der Leitung nehmen")" @onclick="() => AusfuehrenAsync(() => Dienst.LeitungBeendenAsync(Id, p.Id))">Entfernen</button></li>
+            }
+        </ul>
+        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungBenennenAsync(Id, Guid.TryParse(leitung, out var p) ? p : Guid.Empty))" @onsubmit:preventDefault>
+            <label>Person <select required @bind="leitung"><option value="">Bitte wählen</option>@foreach (var p in a.Waehlbar.Where(w => a.Leitung.All(l => l.Id != w.Id))) { <option value="@p.Id">@p.Name</option> }</select></label>
+            <button type="submit" class="leise">Leitet mit</button>
+        </form>
+        @if (a.Absagen.Erlaubt)
+        {
+            <details><summary>Veranstaltung absagen</summary>
+                <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbsagenAsync(Id, grund))" @onsubmit:preventDefault>
+                    <label>Grund <input maxlength="200" required @bind="grund" /></label>
+                    <button type="submit" class="leise">Absagen</button>
+                </form>
+            </details>
+        }
+    }
+    else if (a.Leitung.Count > 0)
+    {
+        <p>Leitung: @string.Join(", ", a.Leitung.Select(l => l.Name))</p>
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private Veranstaltungsansicht? a;
+    private Checkliste? c;
+    private FachlicherFehler? fehler;
+    private string? meldung, grund;
+    private string leitung = string.Empty;
+    private bool mitErledigten;
+    private Aufgabenentwurf neueAufgabe = null!;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        neueAufgabe = new(Id, null, Veranstaltungsebene.Organisation, "", -14, null, null, null);
+        await LadenAsync();
+    }
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            (a, c) = (await Dienst.AnsichtAsync(Id), await Aufgaben.ChecklisteAsync(Id));
+        }
+        catch (FachlicherFehler f)
+        {
+            (a, c, fehler) = (null, null, f);
+        }
+    }
+
+    private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            meldung = (await aktion()).Meldung;
+            leitung = string.Empty;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        var erfolg = fehler is null;
+        if (erfolg)
+        {
+            await LadenAsync();
+        }
+
+        StateHasChanged();
+        return erfolg;
+    }
+}

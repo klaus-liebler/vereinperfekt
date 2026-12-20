@@ -6,6 +6,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Application.Veranstaltungen;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Termine;
@@ -55,7 +56,7 @@ public sealed record HeuteAnsicht(string Vorname, DateOnly Heute, IReadOnlyList<
 /// entstehen aus Auswärtsturnieren, eigenen Turnieren und den Regel- und Zusatzterminen der Gruppen (Modul 7).
 /// </summary>
 public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, AuswaertsDienst auswaerts, MitgliederDienst mitglieder,
-    FundbueroDienst fundbuero)
+    FundbueroDienst fundbuero, AufgabenDienst aufgabenDienst)
 {
     /// <summary>So weit schaut die Startseite voraus.</summary>
     public const int Vorschautage = 60;
@@ -173,6 +174,12 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         {
             aufgaben.Add(new(umlaeufe == 1 ? "1 Umlaufbeschluss wartet auf Ihre Stimme" : $"{umlaeufe} Umlaufbeschlüsse warten auf Ihre Stimme", "beschluesse"));
         }
+
+        // Gespeicherte Aufgaben (FA-1805); alles andere hier ist berechnet
+        aufgaben.AddRange((await aufgabenDienst.HeuteAsync(abbruch)).Select(z => new ZuTun(
+            (z.ImKorb ? $"{Anzeige.Text(z.Angaben.Rolle!.Value)}: " : "") + z.Angaben.Text + (z.Veranstaltung is { } v ? $" ({v})" : "")
+            + (z.Frist is { } f ? z.Ueberfaellig ? $", überfällig seit {f:dd.MM.}" : $", bis {f:dd.MM.}" : ""),
+            z.Angaben.VeranstaltungId is { } id ? $"veranstaltungen/{id}#aufgabe-{z.Id}" : "aufgaben")));
 
         var gefragt = (await db.Q<Vertretungsanfrage>().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Antwort == null).Select(a => a.GruppenterminId).ToListAsync(abbruch)).ToHashSet();
         if (gefragt.Count > 0)

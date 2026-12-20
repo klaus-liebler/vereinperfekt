@@ -1,0 +1,85 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+@inject AufgabenDienst Dienst
+
+@* Zeilen einer Checkliste oder eines Korbs. Dieselbe Aufgabe sieht überall gleich aus. *@
+<ul class="fundliste">
+    @foreach (var z in Zeilen)
+    {
+        <li @key="z.Id" class="@(z.Ueberfaellig ? "dringend" : null)">
+            <Sprungziel Anker="@($"aufgabe-{z.Id}")">
+                <p class="fund-kopf"><strong>@z.Angaben.Text</strong>
+                    @if (z.Erledigt) { <span class="status ok">erledigt</span> } else if (z.Ueberfaellig) { <span class="status offen">überfällig</span> }</p>
+                <p class="fussnote">@Einzelheiten(z)</p>
+                @if (z.RolleUnbesetzt && !z.Erledigt) { <p class="hinweis">Für „@Anzeige.Text(z.Angaben.Rolle!.Value)“ ist niemand eingetragen. Bitte eine Person zuweisen.</p> }
+            </Sprungziel>
+            <div class="knopfreihe">
+                @if (z.Abhaken) { <button type="button" class="@(z.Erledigt ? "leise" : null)" aria-label="@($"{(z.Erledigt ? "Wieder öffnen" : "Erledigt")}: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.ErledigtAsync(z.Id, !z.Erledigt))">@(z.Erledigt ? "Wieder öffnen" : "Erledigt")</button> }
+                @if (!z.Erledigt && z.Angaben.PersonId is null && (z.ImKorb || z.Aendern)) { <button type="button" class="leise" aria-label="@($"Ich kümmere mich: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.UebernehmenAsync(z.Id))">Ich kümmere mich</button> }
+                @if (!z.Erledigt && z.Meine && (z.Angaben.Rolle is not null || z.Angaben.Ebene is not null)) { <button type="button" class="leise" aria-label="@($"Abgeben: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.AbgebenAsync(z.Id))">Abgeben</button> }
+            </div>
+            @if (z.Aendern && !z.Erledigt)
+            {
+                <details><summary aria-label="@($"Ändern: {z.Angaben.Text}")">Ändern</summary>
+                    <Aufgabenformular Angaben="z.Angaben" Programm="Programm" Waehlbar="Waehlbar" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.AendernAsync(z.Id, e))" />
+                    <div class="knopfreihe">
+                        @if (Sortierbar)
+                        {
+                            <button type="button" class="leise" aria-label="@($"Nach oben: {z.Angaben.Text}")" @onclick="() => Aktion(() => SchiebenAsync(z.Id, -1))">Nach oben</button>
+                            <button type="button" class="leise" aria-label="@($"Nach unten: {z.Angaben.Text}")" @onclick="() => Aktion(() => SchiebenAsync(z.Id, 1))">Nach unten</button>
+                        }
+                        <button type="button" class="leise" aria-label="@($"Streichen: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.EntfernenAsync(z.Id))">Streichen</button>
+                    </div>
+                </details>
+            }
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Aufgabenzeile> Zeilen { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Programmteil> Programm { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Personenwahl> Waehlbar { get; set; } = [];
+
+    [Parameter] public bool Sortierbar { get; set; }
+
+    /// <summary>Auf der Seite der Veranstaltung: ihr Name steht schon oben.</summary>
+    [Parameter] public bool OhneVeranstaltung { get; set; }
+
+    /// <summary>Führt die Aktion aus und lädt die Seite neu; <c>false</c> bei einem Fehler.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    private async Task<NaechsteSchritte> SchiebenAsync(Guid id, int richtung)
+    {
+        await Dienst.VerschiebenAsync(id, richtung);
+        return NaechsteSchritte.Mit("Die Reihenfolge ist geändert.");
+    }
+
+    private string Einzelheiten(Aufgabenzeile z)
+    {
+        var teile = new List<string>();
+        if (Sortierbar || OhneVeranstaltung)
+        {
+            teile.AddRange(z.Punkt is { } punkt ? [punkt] : []);
+        }
+        else if (z.Veranstaltung is { } v)
+        {
+            teile.Add(z.Punkt is { } p ? $"{v}, {p}" : v);
+        }
+
+        if (z.Frist is { } f)
+        {
+            teile.Add($"bis {f:dd.MM.yyyy}" + (z.Angaben.Fristtage is { } t ? $" ({Aufgabenregeln.Text(t)})" : ""));
+        }
+
+        teile.Add(z.Person ?? (z.Angaben.Rolle is { } r ? $"im Korb: {Anzeige.Text(r)}" : "noch niemand zuständig"));
+        if (z.Erledigt)
+        {
+            teile.Add($"erledigt {(z.ErledigtVon is { } w ? $"von {w} " : "")}am {Vereinszeit.Lokal(z.ErledigtAm!.Value):dd.MM.yyyy}");
+        }
+
+        return string.Join(" · ", teile);
+    }
+}

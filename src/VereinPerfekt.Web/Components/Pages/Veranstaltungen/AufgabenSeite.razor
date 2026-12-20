@@ -1,0 +1,86 @@
+@page "/aufgaben"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Veranstaltungen
+@inject AufgabenDienst Dienst
+
+@* Aufgabenkorb (UC-1801, FA-1805): eigene Aufgaben, die Körbe der eigenen Rollen und was man vergeben hat. *@
+<PageTitle>Aufgaben – VereinPerfekt</PageTitle>
+<h1>Aufgaben</h1>
+@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+<FehlerHinweis Fehler="fehler" />
+@if (k is not null)
+{
+    <h2>Meine Aufgaben</h2>
+    @if (k.Meine.Count == 0) { <p>Zurzeit ist nichts offen.</p> }
+    <Aufgabenliste Zeilen="k.Meine" Waehlbar="k.Waehlbar" Aktion="AusfuehrenAsync" />
+    @if (k.Koerbe.Count > 0)
+    {
+        <h2>In den Körben meiner Rollen</h2>
+        <p>Diese Aufgaben sieht jede Person mit derselben Rolle, bis jemand eine übernimmt.</p>
+        <Aufgabenliste Zeilen="k.Koerbe" Waehlbar="k.Waehlbar" Aktion="AusfuehrenAsync" />
+    }
+    @if (k.Vergeben.Count > 0)
+    {
+        <h2>Von mir vergeben</h2>
+        <Aufgabenliste Zeilen="k.Vergeben" Waehlbar="k.Waehlbar" Aktion="AusfuehrenAsync" />
+    }
+    <details><summary>Aufgabe anlegen</summary>
+        @if (!k.DarfVergeben)
+        {
+            <p>Sie können Aufgaben für sich selbst anlegen.</p>
+        }
+        <Aufgabenformular Neu Angaben="neu" Waehlbar="k.DarfVergeben ? k.Waehlbar : ich" Knopf="Anlegen" Speichern="e => AusfuehrenAsync(() => Dienst.AnlegenAsync(e))" />
+    </details>
+}
+
+@code {
+    private Aufgabenkorb? k;
+    private FachlicherFehler? fehler;
+    private string? meldung;
+    private Aufgabenentwurf neu = null!;
+    private IReadOnlyList<Personenwahl> ich = [];
+
+    [Inject] private IAusfuehrung Ausfuehrung { get; set; } = null!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ich = Ausfuehrung.PersonId is { } p ? [new(p, "Ich")] : [];
+        neu = new(null, null, null, "", null, null, null, Ausfuehrung.PersonId);
+        await LadenAsync();
+    }
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            k = await Dienst.KorbAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            meldung = (await aktion()).Meldung;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        var erfolg = fehler is null;
+        if (erfolg)
+        {
+            await LadenAsync();
+        }
+
+        StateHasChanged();
+        return erfolg;
+    }
+}

@@ -1,0 +1,70 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+
+@* Aufgabe einer Checkliste oder, ohne Veranstaltung, eine allgemeine Aufgabe (FA-1805). *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Was ist zu tun? <input maxlength="200" required @bind="text" /></label>
+    @if (Angaben.VeranstaltungId is not null)
+    {
+        <label>Bereich <select @bind="ebene">@foreach (var e in Enum.GetValues<Veranstaltungsebene>()) { <option value="@e">@Anzeige.Text(e)</option> }</select></label>
+        @if (Programm.Count > 0)
+        {
+            <label>Gehört zu <select @bind="punkt"><option value="">ganze Veranstaltung</option>@foreach (var p in Programm) { <option value="@p.Id">@p.Art: @p.Titel</option> }</select></label>
+        }
+        <label>Frist <select @bind="fristart"><option value="vorher">Tage vorher</option><option value="danach">Tage danach</option><option value="fest">fester Tag</option><option value="ohne">ohne Frist</option></select></label>
+        @if (fristart is "vorher" or "danach") { <label>Tage <input type="number" class="schmal" min="0" max="@Aufgabenregeln.HoechstensTage" required @bind="tage" /></label> }
+    }
+    @if (Angaben.VeranstaltungId is null || fristart == "fest")
+    {
+        <label>Bis @(Angaben.VeranstaltungId is null ? "(freiwillig)" : "") <input type="date" @bind="bis" /></label>
+    }
+    <label>Rolle, die sich kümmert <select @bind="rolle"><option value="">keine</option>@foreach (var r in Enum.GetValues<Rolle>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
+    <label>Person <select @bind="person"><option value="">@(rolle.Length > 0 ? "wer die Rolle hat" : "noch niemand")</option>@foreach (var p in Waehlbar) { <option value="@p.Id">@p.Name</option> }</select></label>
+    <button type="submit">@Knopf</button>
+</form>
+
+@code {
+    private string text = string.Empty, punkt = string.Empty, rolle = string.Empty, person = string.Empty, fristart = "ohne";
+    private Veranstaltungsebene ebene;
+    private int tage = 14;
+    private DateOnly? bis;
+    private Aufgabenentwurf? geladen;
+
+    [Parameter, EditorRequired] public Aufgabenentwurf Angaben { get; set; } = null!;
+
+    [Parameter] public IReadOnlyList<Programmteil> Programm { get; set; } = [];
+
+    [Parameter] public IReadOnlyList<Personenwahl> Waehlbar { get; set; } = [];
+
+    [Parameter, EditorRequired] public string Knopf { get; set; } = string.Empty;
+
+    /// <summary>Nach dem Speichern leeren (Formular für neue Aufgaben).</summary>
+    [Parameter] public bool Neu { get; set; }
+
+    [Parameter] public Func<Aufgabenentwurf, Task<bool>> Speichern { get; set; } = _ => Task.FromResult(false);
+
+    protected override void OnParametersSet()
+    {
+        if (geladen == Angaben)
+        {
+            return;
+        }
+
+        geladen = Angaben;
+        (text, ebene, punkt, rolle, person, bis) = (Angaben.Text, Angaben.Ebene ?? default, Angaben.PunktId?.ToString() ?? "", Angaben.Rolle?.ToString() ?? "", Angaben.PersonId?.ToString() ?? "", Angaben.FesteFrist);
+        fristart = Angaben.Fristtage switch { null => bis is null ? "ohne" : "fest", > 0 => "danach", _ => "vorher" };
+        tage = Math.Abs(Angaben.Fristtage ?? 14);
+    }
+
+    private async Task AbsendenAsync()
+    {
+        var allgemein = Angaben.VeranstaltungId is null;
+        var e = new Aufgabenentwurf(Angaben.VeranstaltungId, punkt.Length > 0 ? Guid.Parse(punkt) : null, allgemein ? null : ebene, text,
+            allgemein ? null : fristart switch { "vorher" => -tage, "danach" => tage, _ => null }, allgemein || fristart == "fest" ? bis : null,
+            rolle.Length > 0 ? Enum.Parse<Rolle>(rolle) : null, person.Length > 0 ? Guid.Parse(person) : null);
+        if (await Speichern(e) && Neu)
+        {
+            text = string.Empty;
+        }
+    }
+}

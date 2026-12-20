@@ -1,0 +1,40 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Was findet statt? <input maxlength="200" required @bind="titel" /></label>
+    <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Programmart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
+    <label>Beginn <input type="time" @bind="beginn" /></label>
+    <label>Ende <input type="time" @bind="ende" /></label>
+    <label>Ort, wenn abweichend <input maxlength="200" @bind="ort" /></label>
+    <button type="submit">@(Teil is null ? "Ins Programm" : "Speichern")</button>
+</form>
+
+@code {
+    private string titel = string.Empty;
+    private string? ort;
+    private Programmart art;
+    private TimeOnly? beginn, ende;
+    private Programmteil? geladen;
+
+    [Parameter] public Programmteil? Teil { get; set; }
+
+    [Parameter] public EventCallback<Programmentwurf> Speichern { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Teil is { Eigen: { } a } t && t != geladen)
+        {
+            (geladen, titel, art, beginn, ende, ort) = (t, t.Titel, a, t.Beginn, t.Ende, t.Ort);
+        }
+    }
+
+    private async Task AbsendenAsync()
+    {
+        await Speichern.InvokeAsync(new(art, titel, beginn, ende, ort));
+        if (Teil is null)
+        {
+            (titel, beginn, ende, ort) = (string.Empty, null, null, null);
+        }
+    }
+}

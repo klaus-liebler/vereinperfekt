@@ -47,7 +47,8 @@ public class TrainingDienstTests(Testdatenbank t)
         var person = await PersonAsync(db, kennung);
         var ausfuehrung = new FesteAusfuehrung(person);
         return await new HeuteDienst(db, ausfuehrung, Zeit, t.Auswaerts(db, person), t.Dienst(db, person, Heute),
-            new(db, ausfuehrung, Zeit, new Application.Turniere.Turnierereignisse())).AnsichtAsync(A);
+            new(db, ausfuehrung, Zeit, new Application.Turniere.Turnierereignisse()),
+            new(db, ausfuehrung, Zeit, new(db, ausfuehrung, Zeit, t.Turniere(db, person)), new(db, ausfuehrung, Zeit))).AnsichtAsync(A);
     }
 
     private static async Task<string?> GrundcodeAsync(Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode;

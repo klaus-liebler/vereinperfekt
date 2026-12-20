@@ -12,6 +12,7 @@ using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Application.Veranstaltungen;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Infrastructure.Persistenz;
@@ -57,6 +58,8 @@ public static class Registrierung
         dienste.AddScoped<TeilhabeDienst>();
         dienste.AddScoped<AuswaertsDienst>();
         dienste.AddScoped<AntragDienst>();
+        dienste.AddScoped<VeranstaltungsDienst>();
+        dienste.AddScoped<AufgabenDienst>();
         dienste.AddScoped<HeuteDienst>();
         dienste.AddScoped<RaumDienst>();
         dienste.AddScoped<FerienDienst>();

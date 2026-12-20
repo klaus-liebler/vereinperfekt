@@ -1,0 +1,44 @@
+@page "/veranstaltungen/neu"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Veranstaltungen
+@inject VeranstaltungsDienst Dienst
+
+@* UC-1401: erst der Rahmen, dann Programm, Checkliste und Helfer. *@
+<PageTitle>Veranstaltung anlegen – VereinPerfekt</PageTitle>
+<p><a href="veranstaltungen">Veranstaltungen</a></p>
+<h1>Veranstaltung anlegen</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is null && vorgabe is not null)
+{
+    <p>Für ein <a href="turniere/neu">Turnier</a> oder eine <a href="versammlungen/neu">Versammlung</a> gibt es eigene Formulare. Die Veranstaltung dazu entsteht dort von selbst.</p>
+    <Veranstaltungsangaben Angaben="vorgabe" Einheiten="einheiten" Knopf="Anlegen" Speichern="AnlegenAsync" />
+}
+
+@code {
+    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private Veranstaltungsentwurf? vorgabe;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+
+    protected override async Task OnInitializedAsync()
+    {
+        einheiten = await Dienst.EinheitenAsync();
+        vorgabe = einheiten.Count == 0 ? null : new(einheiten[0].EinheitId, "", "", Dienst.Heute.AddDays(60), null);
+        fehler = einheiten.Count > 0 ? null : new("NICHT_ANLEGEN", "Veranstaltungen legen Vorstand, Geschäftsführung und die Leitung der Abteilung oder Gruppe an.", "Vorstand, Geschäftsführung, Abteilungsleitung");
+    }
+
+    private async Task AnlegenAsync(Veranstaltungsentwurf e)
+    {
+        fehler = null;
+        try
+        {
+            schritte = (await Dienst.AnlegenAsync(e)).Schritte;
+        }
+        catch (FachlicherFehler f)
+        {
+            (fehler, vorgabe) = (f, e);
+        }
+    }
+}

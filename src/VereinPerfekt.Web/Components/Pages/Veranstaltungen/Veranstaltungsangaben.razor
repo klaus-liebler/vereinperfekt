@@ -1,0 +1,40 @@
+@using VereinPerfekt.Application.Veranstaltungen
+
+@* Name, Tag und Ort; beim Anlegen, Ändern und Duplizieren gleich. *@
+<form class="formular" @onsubmit="() => Speichern.InvokeAsync(new(einheit, name, ort, datum, beginn))" @onsubmit:preventDefault>
+    @if (Einheiten is not null)
+    {
+        <label>Wer veranstaltet? <select @bind="einheit">@foreach (var e in Einheiten) { <option value="@e.EinheitId">@e.Name (@Anzeige.Text(e.Art))</option> }</select></label>
+    }
+    <label>Name <input maxlength="200" required @bind="name" placeholder="Sommerfest, Frühjahrskonzert …" /></label>
+    <label>Tag <input type="date" required @bind="datum" /></label>
+    <label>Beginn (wenn bekannt) <input type="time" @bind="beginn" /></label>
+    <label>Ort <input maxlength="200" required @bind="ort" /></label>
+    <button type="submit">@Knopf</button>
+</form>
+
+@code {
+    private Guid einheit;
+    private string name = string.Empty, ort = string.Empty;
+    private DateOnly datum;
+    private TimeOnly? beginn;
+    private Veranstaltungsentwurf? geladen;
+
+    [Parameter, EditorRequired] public Veranstaltungsentwurf Angaben { get; set; } = null!;
+
+    /// <summary>Auswahl beim Anlegen; sonst leer.</summary>
+    [Parameter] public IReadOnlyList<Einheitsangaben>? Einheiten { get; set; }
+
+    [Parameter, EditorRequired] public string Knopf { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<Veranstaltungsentwurf> Speichern { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (geladen != Angaben)
+        {
+            geladen = Angaben;
+            (einheit, name, ort, datum, beginn) = (Angaben.EinheitId, Angaben.Name, Angaben.Ort, Angaben.Datum, Angaben.Beginn);
+        }
+    }
+}

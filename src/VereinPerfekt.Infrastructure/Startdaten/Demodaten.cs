@@ -167,6 +167,7 @@ public static class Demodaten
         Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
         Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
         Versammlungen(db, tag, verein, vorstand, jonas, ute, bernd);
+        Sommerfest(db, tag, verein, jonas, ute, anna, lena);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -439,6 +440,37 @@ public static class Demodaten
         einladung.Durch(V(db, "Einladung zur Versammlung", Zeitpunkt(tag.AddDays(-8)), jonas));
         db.Add(einladung);
         db.AddRange(new[] { ute, bernd }.Select(p => new Einladungsempfaenger { VersammlungseinladungId = einladung.Id, PersonId = p, FuerPersonId = p, Weg = Einladungsweg.Mail }));
+    }
+
+    /// <summary>Sommerfest in fünf Wochen: Anna leitet mit, ein Teil der Checkliste ist erledigt, eine Aufgabe überfällig, zwei liegen in Körben.</summary>
+    private static void Sommerfest(Datenbank db, DateOnly tag, Guid verein, Guid jonas, Guid ute, Guid anna, Guid lena)
+    {
+        var anlage = V(db, "Veranstaltung angelegt", Zeitpunkt(tag.AddDays(-50)), jonas);
+        var fest = Neu(new Veranstaltung { EinheitId = verein, Name = "Sommerfest", Ort = "Vereinsheim und Kunstrasenplatz", Datum = tag.AddDays(36), Beginn = new(14, 0) }, anlage);
+        var spiele = Neu(new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Geselliges, Titel = "Spielenachmittag für alle", Beginn = new(14, 0), Ende = new(17, 0) }, anlage);
+        var musik = Neu(new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Konzert, Titel = "Musik am Grill", Beginn = new(18, 0), Ende = new(22, 0), Ort = "Terrasse" }, anlage);
+        db.AddRange(fest, spiele, musik, Neu(new Veranstaltungsleitung { VeranstaltungId = fest.Id, PersonId = anna }, anlage));
+        var erledigt = V(db, "Aufgabe erledigt", Zeitpunkt(tag.AddDays(-30)), ute);
+        var i = 0;
+        void Aufgabe(Veranstaltungsebene ebene, string text, int tage, Guid? person = null, Rolle? rolle = null, Programmpunkt? punkt = null, bool fertig = false)
+        {
+            var a = Neu(new Aufgabe { VeranstaltungId = punkt is null ? fest.Id : null, ProgrammpunktId = punkt?.Id, Ebene = ebene, Reihenfolge = ++i, Text = text, Fristtage = tage, PersonId = person, Rolle = rolle }, anlage);
+            if (fertig)
+            {
+                a.GeaendertVon(erledigt);
+                (a.ErledigtDurch, a.ErledigtDurchId) = (erledigt, erledigt.Id);
+            }
+
+            db.Add(a);
+        }
+
+        Aufgabe(Veranstaltungsebene.Organisation, "Termin mit der Gemeinde abstimmen", -70, ute, fertig: true);
+        Aufgabe(Veranstaltungsebene.Organisation, "Ausschank anzeigen (Vorgaben der Gemeinde prüfen)", -38, anna);
+        Aufgabe(Veranstaltungsebene.Organisation, "Barrierefreien Zugang und Toilette prüfen", -28, rolle: Rolle.Inklusionsbeauftragte);
+        Aufgabe(Veranstaltungsebene.Helfer, "Helferinnen und Helfer ansprechen", -28, anna);
+        Aufgabe(Veranstaltungsebene.Catering, "Getränke bestellen", -14, lena);
+        Aufgabe(Veranstaltungsebene.Finanzen, "Wechselgeld holen", -2, rolle: Rolle.Kassenwart);
+        Aufgabe(Veranstaltungsebene.Programm, "Tontechnik leihen", -21, punkt: musik);
     }
 
     /// <summary>Satzung mit einer früheren und der geltenden Fassung, Entwurf für die Hauptversammlung, dazu eine Hallenordnung.</summary>

@@ -1,0 +1,50 @@
+@page "/veranstaltungen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Veranstaltungen
+@inject VeranstaltungsDienst Dienst
+
+@* Alle Veranstaltungen des Vereins als Rahmen (Modul 14): Feste, Turniere, Versammlungen, Konzerte. *@
+<PageTitle>Veranstaltungen – VereinPerfekt</PageTitle>
+<h1>Veranstaltungen</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (l is not null)
+{
+    <p class="knopfreihe">@if (l.DarfAnlegen) { <a class="knopf" href="veranstaltungen/neu">Veranstaltung anlegen</a> } <a href="aufgaben">Meine Aufgaben</a></p>
+    @if (l.Kommende.Count == 0) { <p>Es steht keine Veranstaltung an.</p> }
+    @Zeilen(l.Kommende)
+    @if (l.Vergangene.Count > 0)
+    {
+        <h2>Vergangene</h2>
+        @Zeilen(l.Vergangene)
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private Veranstaltungsliste? l;
+    private FachlicherFehler? fehler;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            l = await Dienst.ListeAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private static RenderFragment Zeilen(IReadOnlyList<Veranstaltungszeile> zeilen) =>
+        @<ul class="fundliste">
+            @foreach (var z in zeilen)
+            {
+                <li @key="z.Id">
+                    <p class="fund-kopf"><a href="veranstaltungen/@z.Id"><strong>@z.Name</strong></a>@if (z.Abgesagt) { <span class="status offen">abgesagt</span> } else if (z.Leite) { <span class="status ok">Sie leiten</span> }</p>
+                    <p>@z.Datum.ToString("ddd, d. MMMM yyyy", Kultur)@(z.Beginn is { } b ? $", {b:HH:mm} Uhr" : ""), @z.Ort · @z.Einheit</p>
+                </li>
+            }
+        </ul>;
+}
