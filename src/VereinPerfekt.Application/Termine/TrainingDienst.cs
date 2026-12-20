@@ -197,9 +197,9 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     private async Task<Ergebnis<Guid>> AendernAsync(Regeltermin r, bool neu, RegelterminEntwurf e, CancellationToken abbruch)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (!Enum.IsDefined(e.Wochentag) || e.Ende <= e.Beginn || e.BisEinschliesslich < e.Ab)
+        if (!Enum.IsDefined(e.Wochentag) || !Terminplan.ZeitenGueltig(e.Beginn, e.Ende) || e.BisEinschliesslich < e.Ab)
         {
-            throw new FachlicherFehler("ZEITEN_UNGUELTIG", "Bitte Wochentag, Beginn und ein späteres Ende angeben; „gilt bis“ darf nicht vor „gilt ab“ liegen.");
+            throw new FachlicherFehler("ZEITEN_UNGUELTIG", "Bitte Wochentag, Beginn und Ende angeben (über Mitternacht höchstens 12 Stunden); „gilt bis“ darf nicht vor „gilt ab“ liegen.");
         }
 
         ZukunftPruefen(e.Ab);
@@ -360,14 +360,16 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
         await db.SperrenAsync(Terminplanlader.Sperre, abbruch);
         var wert = await schreiben();
-        var plan = await Terminplanlader.LadenAsync(db, Heute, von, abbruch);
-        var ende = von.AddDays(365);
-        var konflikte = plan.Konflikte(plan.Vorkommen(von, bis < ende ? bis.Value : ende)).Where(k => eigene(k.A) || eigene(k.B)).ToList();
+        // Einen Tag mehr auf beiden Seiten: Termine können über Mitternacht gehen
+        var plan = await Terminplanlader.LadenAsync(db, Heute, von.AddDays(-1), abbruch);
+        var ende = bis is { } b && b < von.AddDays(365) ? b : von.AddDays(365);
+        bool Geprueft(Terminvorkommen v) => eigene(v) && v.Datum >= von && v.Datum <= ende;
+        var konflikte = plan.Konflikte(plan.Vorkommen(von.AddDays(-1), ende.AddDays(1))).Where(k => Geprueft(k.A) || Geprueft(k.B)).ToList();
         if (konflikte.Count > 0 && !trotzBelegung)
         {
             await (transaktion?.RollbackAsync(abbruch) ?? db.Database.CurrentTransaction!.RollbackToSavepointAsync(Marke, abbruch));
             db.ChangeTracker.Clear();
-            var k = eigene(konflikte[0].A) ? konflikte[0].B : konflikte[0].A;
+            var k = Geprueft(konflikte[0].A) ? konflikte[0].B : konflikte[0].A;
             var gruppe = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == k.EinheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
             throw new FachlicherFehler("RAUM_BELEGT", $"Der Raum ist schon belegt: {gruppe} am {k.Datum:dd.MM.yyyy}, {k.Beginn:HH:mm}–{k.Ende:HH:mm} Uhr"
                 + (konflikte.Count > 1 ? $" und {konflikte.Count - 1} weitere Male" : "") + ". Bitte anders planen oder „Raum teilen“ ankreuzen.",
@@ -462,9 +464,9 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     private void TerminPruefen(DateOnly datum, TimeOnly beginn, TimeOnly ende)
     {
         ZukunftPruefen(datum);
-        if (ende <= beginn)
+        if (!Terminplan.ZeitenGueltig(beginn, ende))
         {
-            throw new FachlicherFehler("ZEITEN_UNGUELTIG", "Das Ende muss nach dem Beginn liegen.");
+            throw new FachlicherFehler("ZEITEN_UNGUELTIG", "Das Ende muss nach dem Beginn liegen. Über Mitternacht darf ein Termin höchstens 12 Stunden dauern.");
         }
     }
 

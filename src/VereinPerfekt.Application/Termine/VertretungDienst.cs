@@ -13,6 +13,9 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Termine;
 
+/// <summary>Was eine Vertretung jetzt darf: für diese Personen, bis zu diesem Zeitpunkt (Ortszeit).</summary>
+internal sealed record Vertretungsrecht(HashSet<Guid> Personen, DateTime Bis);
+
 /// <summary>Was Training, Anwesenheit und „Heute“ gemeinsam über Vertretungen wissen müssen.</summary>
 internal static class Vertretungen
 {
@@ -28,22 +31,27 @@ internal static class Vertretungen
         return !f.Erlaubt && v.Datum >= heute.AddDays(-AnwesenheitDienst.Nachtragstage) && await AngenommenAsync(db, v.Abweichung?.Id, abbruch) == ich ? Freigabe.Ja : f;
     }
 
-    /// <summary>Gruppen, die die Person heute vertritt, mit den Personen, die zu diesen Terminen eingeladen sind. Ausgefallene Termine zählen nicht.</summary>
-    public static async Task<Dictionary<Guid, HashSet<Guid>>> HeuteAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch)
+    /// <summary>
+    /// Gruppen, die die Person heute vertritt, mit den Personen, die zu diesen Terminen eingeladen sind. Geht ein Termin über Mitternacht, gilt das bis zu
+    /// seinem Ende. Ausgefallene Termine zählen nicht.
+    /// </summary>
+    public static async Task<Dictionary<Guid, Vertretungsrecht>> HeuteAsync(Datenbank db, Guid ich, TimeProvider zeit, CancellationToken abbruch)
     {
+        var (jetzt, heute) = (Vereinszeit.Lokal(zeit.GetUtcNow()), Vereinszeit.Heute(zeit));
         var termine = await db.Q<Vertretungsanfrage>().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Antwort == Antwort.Zusage).Select(a => a.GruppenterminId).ToListAsync(abbruch);
         if (termine.Count == 0)
         {
             return [];
         }
 
-        var vorkommen = (await Terminplanlader.LadenAsync(db, heute, heute, abbruch)).Vorkommen(heute, heute)
-            .Where(v => v.Ausfall is null && v.Abweichung is { } a && termine.Contains(a.Id)).ToList();
+        var vorkommen = (await Terminplanlader.LadenAsync(db, heute, heute.AddDays(-1), abbruch)).Vorkommen(heute.AddDays(-1), heute)
+            .Where(v => (v.Datum == heute || v.EndetAm > jetzt) && v.Ausfall is null && v.Abweichung is { } a && termine.Contains(a.Id)).ToList();
         var eingeladen = await Probenplan.EingeladenAsync(db, vorkommen.Select(v => v.Abweichung!.Id).ToList(), abbruch);
         var einheiten = vorkommen.Select(v => v.EinheitId).ToHashSet();
         var aktiv = (await db.Gueltig<Mitgliedschaft>(heute).Where(m => einheiten.Contains(m.EinheitId) && m.Status == Mitgliedsstatus.Aktiv).ToListAsync(abbruch)).ToLookup(m => m.EinheitId, m => m.PersonId);
         return vorkommen.GroupBy(v => v.EinheitId).ToDictionary(g => g.Key,
-            g => g.SelectMany(v => eingeladen.GetValueOrDefault(v.Abweichung!.Id) is { } e ? aktiv[g.Key].Where(e.Contains) : aktiv[g.Key]).ToHashSet());
+            g => new Vertretungsrecht(g.SelectMany(v => eingeladen.GetValueOrDefault(v.Abweichung!.Id) is { } e ? aktiv[g.Key].Where(e.Contains) : aktiv[g.Key]).ToHashSet(),
+                g.Max(v => v.Datum.AddDays(1).ToDateTime(TimeOnly.MinValue) is var tagesende && tagesende > v.EndetAm ? tagesende : v.EndetAm)));
     }
 
     /// <summary>Mail und Mitteilung aufs Handy, ohne zu speichern; auf dem gesperrten Bildschirm steht kein Name.</summary>
@@ -126,8 +134,8 @@ public sealed class VertretungDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var erwachsene = await Familienrechte.VolljaehrigeAsync(db, v.Datum, personen, abbruch);
         var namen = await NamenAsync(erwachsene, abbruch);
         var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
-        var gleichzeitig = (await Terminplanlader.LadenAsync(db, Heute, v.Datum, abbruch)).Vorkommen(v.Datum, v.Datum)
-            .Where(x => x.Schluessel != v.Schluessel && x.Ausfall is null && x.Beginn < v.Ende && v.Beginn < x.Ende).ToList();
+        var gleichzeitig = (await Terminplanlader.LadenAsync(db, Heute, v.Datum.AddDays(-1), abbruch)).Vorkommen(v.Datum.AddDays(-1), v.Datum.AddDays(1))
+            .Where(x => x.Schluessel != v.Schluessel && x.Ausfall is null && x.BeginntAm < v.EndetAm && v.BeginntAm < x.EndetAm).ToList();
         return erwachsene.Select(p =>
         {
             var eigene = funktionen.Where(f => f.PersonId == p).ToList();

@@ -65,7 +65,8 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     {
         var ich = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
         return new HeuteAnsicht((await VornamenAsync([ich], abbruch)).GetValueOrDefault(ich, ""), Heute,
-            (await TermineAsync(ich, Heute, Heute.AddDays(Vorschautage), abbruch))
+            (await TermineAsync(ich, Heute.AddDays(-1), Heute.AddDays(Vorschautage), abbruch))
+                .Where(t => t.Datum >= Heute || (t.Ende < t.Beginn && Heute.ToDateTime(t.Ende.Value) > Vereinszeit.Lokal(zeit.GetUtcNow())))   // läuft noch seit gestern Abend
                 .Where(t => t.Art != Terminart.Training || t.Vertretung || t.Datum < Heute.AddDays(VorschautageTraining)).ToList(), await AufgabenAsync(ich, abbruch));
     }
 

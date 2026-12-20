@@ -46,7 +46,7 @@ else if (schritte is null)
             <WochentagAuswahl Wert="Tag" />
         }
         <label>Beginn <input type="time" name="Beginn" value="@Beginn?.ToString("HH:mm")" required /></label>
-        <label>Ende <input type="time" name="Ende" value="@Ende?.ToString("HH:mm")" required /></label>
+        <label>Ende (vor dem Beginn = am nächsten Tag) <input type="time" name="Ende" value="@Ende?.ToString("HH:mm")" required /></label>
         <RaumAuswahl Raeume="raeume" Wert="RaumId" />
         @if (zusatz)
         {

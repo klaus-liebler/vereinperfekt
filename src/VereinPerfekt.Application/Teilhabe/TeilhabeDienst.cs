@@ -95,7 +95,7 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         var ich = Angemeldet();
         var namen = await NamenAsync(await PflegbareAsync(ich, abbruch), abbruch);
-        var geleitet = (await GeleiteteAsync(ich, abbruch)).Concat((await Vertretungen.HeuteAsync(db, ich, Heute, abbruch)).Keys).ToHashSet();
+        var geleitet = (await GeleiteteAsync(ich, abbruch)).Concat((await Vertretungen.HeuteAsync(db, ich, zeit, abbruch)).Keys).ToHashSet();
         var gruppen = await db.Gueltig<Einheitsangaben>(Heute).Where(e => geleitet.Contains(e.EinheitId)).Select(e => new Wahl(e.EinheitId, e.Name)).ToListAsync(abbruch);
         return new(namen.Select(n => new Wahl(n.Key, n.Value)).OrderByDescending(w => w.Id == ich).ThenBy(w => w.Name, StringComparer.CurrentCulture).ToList(),
             gruppen.OrderBy(g => g.Name, StringComparer.CurrentCulture).ToList(), await InklusionsbeauftragtAsync(ich, abbruch));
@@ -295,16 +295,16 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         var ich = Angemeldet();
         var leitet = (await GeleiteteAsync(ich, abbruch)).Contains(einheitId);
-        var vertreten = leitet ? null : (await Vertretungen.HeuteAsync(db, ich, Heute, abbruch)).GetValueOrDefault(einheitId);
+        var vertreten = leitet ? null : (await Vertretungen.HeuteAsync(db, ich, zeit, abbruch)).GetValueOrDefault(einheitId);
         if (!leitet && vertreten is null)
         {
             throw KeinZugriff();
         }
 
-        var freigegeben = leitet ? await FreigegebeneAsync([einheitId], false, abbruch) : (await FreigegebeneAsync([einheitId], true, abbruch)).Where(vertreten!.Contains).ToList();
+        var freigegeben = leitet ? await FreigegebeneAsync([einheitId], false, abbruch) : (await FreigegebeneAsync([einheitId], true, abbruch)).Where(vertreten!.Personen.Contains).ToList();
         var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
         var hinweise = await HinweiseAsync(freigegeben, false, abbruch);
-        var uebrige = (vertreten?.ToList() ?? await AktiveAsync([einheitId], abbruch)).Except(hinweise.Select(h => h.PersonId)).ToList();
+        var uebrige = (vertreten?.Personen.ToList() ?? await AktiveAsync([einheitId], abbruch)).Except(hinweise.Select(h => h.PersonId)).ToList();
         return (name ?? "?", hinweise.Concat((await NamenAsync(uebrige, abbruch)).Select(n => new Hinweise(n.Key, n.Value, [], false) { Notfall = leitet || freigegeben.Contains(n.Key) }))
             .OrderBy(h => h.Name, StringComparer.CurrentCulture).ToList());
     }
@@ -340,13 +340,13 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     /// <summary>
     /// Notfallkontakte, Hinweise und Pläne einer geleiteten Gruppe für das Handy, falls am Platz kein Netz ist (FA-504, FA-602). Enthält die
     /// Notfallangaben und wird deshalb für jede Person protokolliert. Das Gerät löscht das Paket nach der gewählten Zeit, bei einer Vertretung
-    /// spätestens am Ende des Tages; sie bekommt nur, wer für sie freigegeben ist.
+    /// spätestens am Ende des Tages oder des Termins; sie bekommt nur, wer für sie freigegeben ist.
     /// </summary>
     public async Task<Offlinepaket> OfflineAsync(Guid einheitId, int stunden, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
         var leitet = (await GeleiteteAsync(ich, abbruch)).Contains(einheitId);
-        var vertreten = leitet ? null : (await Vertretungen.HeuteAsync(db, ich, Heute, abbruch)).GetValueOrDefault(einheitId);
+        var vertreten = leitet ? null : (await Vertretungen.HeuteAsync(db, ich, zeit, abbruch)).GetValueOrDefault(einheitId);
         if (!leitet && vertreten is null)
         {
             throw KeinZugriff();
@@ -357,14 +357,18 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             throw new FachlicherFehler("DAUER_UNGUELTIG", $"Bitte 1 bis {Teilhaberegeln.OfflineStundenHoechstens} Stunden wählen.");
         }
 
-        var freigegeben = leitet ? await FreigegebeneAsync([einheitId], false, abbruch) : (await FreigegebeneAsync([einheitId], true, abbruch)).Where(vertreten!.Contains).ToList();
+        var freigegeben = leitet ? await FreigegebeneAsync([einheitId], false, abbruch) : (await FreigegebeneAsync([einheitId], true, abbruch)).Where(vertreten!.Personen.Contains).ToList();
         var personen = leitet ? await AktiveAsync([einheitId], abbruch) : freigegeben;
         var bis = zeit.GetUtcNow().AddHours(stunden);
-        var tagesende = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(Heute.AddDays(1).ToDateTime(TimeOnly.MinValue), Vereinszeit.Zone), TimeSpan.Zero);
+        if (vertreten is not null && new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(vertreten.Bis, Vereinszeit.Zone), TimeSpan.Zero) is var schluss && schluss < bis)
+        {
+            bis = schluss;
+        }
+
         await ProtokollierenAsync(personen, Zugriffsart.Offline, abbruch);
         var dateien = (await db.Q<Notfallplan>().AsNoTracking().Where(p => freigegeben.Contains(p.PersonId)).ToListAsync(abbruch)).ToLookup(p => p.PersonId, Datei);
         var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
-        return new(ich, name ?? "?", leitet || bis < tagesende ? bis : tagesende, (await AuskunftAsync(personen, freigegeben, false, abbruch))
+        return new(ich, name ?? "?", bis, (await AuskunftAsync(personen, freigegeben, false, abbruch))
             .Select(a => new Offlineperson(a, dateien[a.Hinweise.PersonId].ToList())).ToList());
     }
 
@@ -483,9 +487,9 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     private async Task<HashSet<Guid>> FuerVertretungAsync(Guid ich, CancellationToken abbruch)
     {
         var ergebnis = new HashSet<Guid>();
-        foreach (var (einheit, personen) in await Vertretungen.HeuteAsync(db, ich, Heute, abbruch))
+        foreach (var (einheit, recht) in await Vertretungen.HeuteAsync(db, ich, zeit, abbruch))
         {
-            ergebnis.UnionWith((await FreigegebeneAsync([einheit], true, abbruch)).Where(personen.Contains));
+            ergebnis.UnionWith((await FreigegebeneAsync([einheit], true, abbruch)).Where(recht.Personen.Contains));
         }
 
         return ergebnis;

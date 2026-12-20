@@ -13,6 +13,7 @@ public class KalenderdateiTests
     public void Beginn_wird_mit_Sommer_und_Winterzeit_nach_UTC_umgerechnet()
     {
         Datei(new Kalendereintrag(Guid.NewGuid(), "A", new(2026, 6, 6), new(10, 0), null, null)).ShouldContain("DTSTART:20260606T080000Z\r\nDTEND:20260606T110000Z\r\n");
+        Datei(new Kalendereintrag(Guid.NewGuid(), "A", new(2026, 12, 6), new(22, 0), null, null, new(1, 0))).ShouldContain("DTEND:20261207T000000Z");   // über Mitternacht
         Datei(new Kalendereintrag(Guid.NewGuid(), "A", new(2026, 12, 6), new(10, 0), null, null)).ShouldContain("DTSTART:20261206T090000Z\r\n");
     }
 

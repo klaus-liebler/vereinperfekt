@@ -13,7 +13,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-203 | Mitglied ändert Anschrift oder Bankverbindung selbst „ab Datum“ | Mitglied | Neues SEPA-Mandat bestätigen | 0 |
 | UC-204 | Austritt zum Satzungstermin (Kündigungsfrist aus Satzung) mit Bestätigung | Mitglied / Geschäftsführung | Inventar-Rückgabe und offene Arbeitsstunden prüfen | 0 |
 | UC-205 | Wechsel der Beitragsgruppe zum Stichtag (Kind → Jugend → Erwachsen, Familie, ermäßigt) | System | betroffene Mitglieder informieren | 1 |
-| UC-206 | Probetraining/Schnupperprobe für Nichtmitglieder mit Rückfrage nach X Terminen | Übungsleitung | Mitgliedsantrag senden | 1 |
+| UC-206 | Probetraining/Schnupperprobe für Nichtmitglieder mit Rückfrage nach X Terminen (umgesetzt am Termin, X = 3, siehe Regeln in [Modul 7](07-training-proben-raeume-und-plaetze.md)) | Übungsleitung | Mitgliedsantrag senden | 1 |
 | UC-207 | Dubletten zusammenführen (gleiche Person in zwei Abteilungen erfasst) | Geschäftsführung | Datenhistorie prüfen | 1 |
 | UC-208 | Webmaster bindet den Mitgliedsantrag in die bestehende Vereinswebsite ein (WordPress, TYPO3, Joomla, Baukasten wie Jimdo oder Wix, selbst gebaute Seite): Code-Schnipsel bzw. Plugin aus der Verwaltung kopieren, Abteilung vorauswählen, Farben anpassen | Webmaster | Testantrag absenden und in der Verwaltung sehen | 0 |
 

@@ -106,4 +106,19 @@ public class TerminplanTests
         new Terminschluessel(id, Montag).Kennung.ShouldNotBe(new Terminschluessel(id, Montag.AddDays(7)).Kennung);
         new Terminschluessel(id, null).Kennung.ShouldBe(id);
     }
+
+    [Fact]
+    public void Termin_ueber_Mitternacht_belegt_den_Raum_bis_in_den_naechsten_Tag()
+    {
+        var nacht = Woche(Chor, A, 22, 1);
+        Gruppentermin Frueh(int beginn) => new() { EinheitId = Jugend, Datum = Montag.AddDays(1), Beginn = new(beginn, 0), Ende = new(9, 0), RaumId = Halle };
+        var plan = Plan([nacht], [Frueh(0), Frueh(1)]);
+        plan.Finden(new(nacht.R.Id, Montag))!.EndetAm.ShouldBe(Montag.AddDays(1).ToDateTime(new(1, 0)));
+        plan.Konflikte(plan.Vorkommen(Montag, Montag.AddDays(1))).Count(k => k.A.EinheitId == Chor).ShouldBe(1);
+
+        Terminplan.ZeitenGueltig(new(22, 0), new(1, 0)).ShouldBeTrue();
+        Terminplan.ZeitenGueltig(new(22, 0), new(0, 0)).ShouldBeTrue();
+        Terminplan.ZeitenGueltig(new(18, 0), new(18, 0)).ShouldBeFalse();
+        Terminplan.ZeitenGueltig(new(18, 0), new(17, 30)).ShouldBeFalse();
+    }
 }

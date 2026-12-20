@@ -1,0 +1,84 @@
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject GastDienst Dienst
+
+@* Gäste und Probetraining (UC-206), nur für die Leitung. Die Seite lädt die Ansicht, siehe Terminvertretung. *@
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (Ansicht is { } a && (a.Erfassen.Erlaubt || a.Gaeste.Count > 0))
+{
+    <section aria-labelledby="gaeste">
+        <h2 id="gaeste">Gäste und Probetraining</h2>
+        @if (a.Erfassen.Erlaubt)
+        {
+            <form class="formular" method="post" @formname="gaeste" @onsubmit="SpeichernAsync">
+                <AntiforgeryToken />
+                @if (a.Gaeste.Count > 0)
+                {
+                    <fieldset>
+                        <legend>Wer war da?</legend>
+                        @foreach (var g in a.Gaeste)
+                        {
+                            <label class="auswahl"><input type="checkbox" name="Da[@g.Id]" value="true" checked="@g.Da" /> @Beschreibung(g)</label>
+                            @if (g.Nachfragen)
+                            {
+                                <p class="fussnote">War schon @(g.Besuche)-mal da. @(g.AusAntrag ? "Der Mitgliedsantrag liegt vor; wenn es passt, bitte der Geschäftsführung Bescheid geben." : "Ein guter Zeitpunkt, um nach einer Mitgliedschaft zu fragen.")</p>
+                            }
+                        }
+                    </fieldset>
+                }
+                <label>Neuer Gast (Name) <input name="Name" maxlength="100" autocomplete="off" value="@(fehler is null ? null : Name)" /></label>
+                <label>Telefon für den Notfall (freiwillig) <input type="tel" name="Telefon" maxlength="50" autocomplete="off" value="@(fehler is null ? null : Telefon)" /></label>
+                <button type="submit">Gäste speichern</button>
+                <p class="fussnote">Wer Mitglied werden möchte, füllt den <a href="antrag/@a.EinheitId">Mitgliedsantrag</a> aus.</p>
+            </form>
+        }
+        else
+        {
+            <ul class="fundliste">
+                @foreach (var g in a.Gaeste)
+                {
+                    <li>@Beschreibung(g)</li>
+                }
+            </ul>
+            <p class="fussnote">@a.Erfassen.Text</p>
+        }
+    </section>
+}
+
+@code {
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    [Parameter, EditorRequired] public Terminschluessel Schluessel { get; set; }
+
+    /// <summary>Leer, wenn die angemeldete Person den Termin nicht leitet.</summary>
+    [Parameter, EditorRequired] public GaesteAnsicht? Ansicht { get; set; }
+
+    /// <summary>Die Seite lädt danach neu.</summary>
+    [Parameter] public EventCallback Geaendert { get; set; }
+
+    [SupplyParameterFromForm] private Dictionary<Guid, bool>? Da { get; set; }
+
+    [SupplyParameterFromForm] private string? Name { get; set; }
+
+    [SupplyParameterFromForm] private string? Telefon { get; set; }
+
+    private async Task SpeichernAsync()
+    {
+        try
+        {
+            schritte = await Dienst.SpeichernAsync(Schluessel, (Da ?? []).Where(x => x.Value).Select(x => x.Key).ToList(), Name, Telefon);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await Geaendert.InvokeAsync();
+    }
+
+    private static string Beschreibung(Gastzeile g) =>
+        g.Name + (g.Alter is { } alter ? $", {alter} Jahre" : "") + (g.AusAntrag ? ", Probetraining" : "") + (g.Telefon is { } t ? $", Tel. {t}" : "");
+}

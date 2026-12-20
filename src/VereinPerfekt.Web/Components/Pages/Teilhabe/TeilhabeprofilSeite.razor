@@ -142,6 +142,11 @@
             Enum.TryParse<Teilhabesicht>(Sichten?.GetValueOrDefault(art.ToString()), out var s) ? s : Teilhaberegeln.Vorschlag(art))).ToList();
         var gruppen = (Gruppen ?? []).Where(g => g.Value && Guid.TryParse(g.Key, out _))
             .Select(g => new Gruppenfreigabe(Guid.Parse(g.Key), Vertretung?.GetValueOrDefault(g.Key) == true)).ToList();
+        if ((Vertretung ?? []).Any(v => v.Value && Gruppen?.GetValueOrDefault(v.Key) != true))
+        {
+            throw new FachlicherFehler("GRUPPE_FEHLT", "„Auch für Vertretungen“ gilt nur zusammen mit der Freigabe für die Gruppe. Bitte beides ankreuzen oder beides weglassen.");
+        }
+
         schritte = await Dienst.SpeichernAsync(Id, angaben, gruppen, Einwilligung);
         (Texte, Sichten, Gruppen, Vertretung) = (null, null, null, null);
         await LadenAsync();

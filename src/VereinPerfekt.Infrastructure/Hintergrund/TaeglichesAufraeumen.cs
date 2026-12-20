@@ -12,7 +12,7 @@ namespace VereinPerfekt.Infrastructure.Hintergrund;
 /// <summary>
 /// Löscht einmal täglich abgelaufene Personendaten: Name und Kontakt von Gästen in Verlustmeldungen (FA-2003), Kader vergangener
 /// Turniere (FA-809), Nachrichten an Gruppen samt Lesebestätigungen (FA-404), das Zugriffsprotokoll der Teilhabeprofile (FA-603) und
-/// Anwesenheit samt Rückmeldungen (FA-703). Scheitert ein Schritt, laufen die anderen trotzdem.
+/// Anwesenheit samt Rückmeldungen (FA-703) und Gäste bei Training und Proben (UC-206). Scheitert ein Schritt, laufen die anderen trotzdem.
 /// </summary>
 public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, ILogger<TaeglichesAufraeumen> log) : BackgroundService
 {
@@ -26,6 +26,7 @@ public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, 
             await AusfuehrenAsync("Nachrichten", d => d.GetRequiredService<NachrichtenDienst>().AbgelaufeneLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Zugriffsprotokoll Teilhabe", d => d.GetRequiredService<TeilhabeDienst>().AlteZugriffeLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Anwesenheit", d => d.GetRequiredService<AnwesenheitDienst>().AlteLoeschenAsync(stoppingToken));
+            await AusfuehrenAsync("Gäste", d => d.GetRequiredService<GastDienst>().AlteLoeschenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));
     }

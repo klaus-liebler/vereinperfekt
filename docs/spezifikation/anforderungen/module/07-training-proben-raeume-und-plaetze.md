@@ -28,7 +28,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-706 | Belegungsplan als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
 
-## Regeln (umgesetzt in I4 Teil 1 bis 4)
+## Regeln (umgesetzt in I4)
 
 - **Wer darf was:** Termine plant die Übungs-, Jugend- oder Abteilungsleitung der Gruppe, der Vorstand oder die Geschäftsführung. Räume
   pflegen und sperren Abteilungsleitung, Vorstand und Geschäftsführung. Ferien trägt ein, wer die Einheit leitet; Ferien des Vereins oder
@@ -52,6 +52,14 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Anwesenheit** (FA-703): ab dem Tag des Termins, getrennt für Gruppe, Begleitpersonen und Leitung. Die Liste ist aus den Rückmeldungen
   vorausgefüllt, gespeichert wird erst mit dem Knopf; was vor Ort zu sehen ist, geht vor. Begleitpersonen und Vertretungen sind nicht
   vorbelegt. Die Leitung bekommt Minuten (Vorgabe: Dauer des Termins) als Grundlage der Übungsleiterabrechnung (FA-304).
+- **Gäste und Probetraining** (UC-206): Wer im Mitgliedsantrag „erst Probetraining“ gewählt hat, steht von selbst bei den Terminen der gewünschten Gruppe,
+  mit Alter und Telefon, aber ohne die Angabe zur Unterstützung (die sieht nur die Geschäftsführung). Spontane Gäste trägt die Leitung mit Namen und
+  freiwilliger Notfallnummer ein. Ab dem dritten Besuch erinnert die Seite daran, nach einer Mitgliedschaft zu fragen. Ist über den Antrag entschieden,
+  verschwindet die Person aus der Gästeliste. Gäste zählen in keiner Quote und für keinen Beitrag; sehen kann sie nur die Leitung oder Vertretung.
+  Gelöscht wird 90 Tage nach dem letzten Besuch (Vorgabe, je Verein änderbar, ⚑ Klaus). ⚑ prüfen: Versicherungsschutz von Nichtmitgliedern.
+- **Termine über Mitternacht:** Liegt das Ende vor dem Beginn, endet der Termin am nächsten Tag, höchstens 12 Stunden nach dem Beginn (Schutz vor
+  Tippfehlern). Er gehört zum Tag, an dem er beginnt; Ferien und Raumsperren prüfen nur diesen Tag. Doppelbelegung, Kalender-Abo, „Heute“ und der Zugriff
+  einer Vertretung rechnen bis zum wirklichen Ende.
 - **Beitrag je besuchter Probe** (UC-311): Grundlage ist die Zahl der Termine, an denen ein Mitglied der Gruppe als „da“ eingetragen ist.
   Begleitpersonen und Leitung zählen nicht. Die Abrechnung (I5) legt eigene Belege an und hängt nicht an der Löschfrist.
 - **Vertretung** (UC-702): Die Leitung fragt am Termin eine oder mehrere Personen. Gefragt werden können Volljährige, die im Verein eine Gruppe

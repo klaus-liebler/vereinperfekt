@@ -169,6 +169,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Teilhabe.Teilhabefreigabe>().HasIndex(f => new { f.PersonId, f.EinheitId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Gruppentermin>().HasIndex(g => new { g.RegelterminId, g.Datum }).IsUnique()               // eine Abweichung je Tag
             .HasFilter("\"RegelterminId\" IS NOT NULL");
+        builder.Entity<Domain.Termine.Gast>().HasIndex(g => new { g.EinheitId, g.MitgliedsantragId }).IsUnique();
+        builder.Entity<Domain.Termine.Gastbesuch>().HasIndex(b => new { b.GruppenterminId, b.GastId }).IsUnique();
         builder.Entity<Domain.Termine.Anwesenheit>().HasIndex(a => new { a.GruppenterminId, a.PersonId }).IsUnique();           // je Person ein Eintrag je Termin
         builder.Entity<Domain.Termine.Vertretungsanfrage>().HasIndex(a => new { a.GruppenterminId, a.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Vertretungsanfrage>().HasIndex(a => a.GruppenterminId, "Vertretungsanfrage_eine_Zusage").IsUnique()       // eine Vertretung je Termin
@@ -200,16 +202,18 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Turniere.Losprotokoll>().ToTable(t => t.HasCheckConstraint("Losprotokoll_Gruppe",
             "(\"Zweck\" = 'Gleichstand') = (\"Gruppe\" IS NOT NULL)"));
-        builder.Entity<Domain.Termine.Regelterminangaben>().ToTable(t => t.HasCheckConstraint("Regelterminangaben_Zeit", "\"Beginn\" < \"Ende\""));
+        builder.Entity<Domain.Termine.Regelterminangaben>().ToTable(t => t.HasCheckConstraint("Regelterminangaben_Zeit", "\"Beginn\" <> \"Ende\""));
         builder.Entity<Domain.Termine.Gruppentermin>().ToTable(t => t.HasCheckConstraint("Gruppentermin_Bezug",
             """
-            ("RegelterminId" IS NULL) <> ("EinheitId" IS NULL) AND ("Beginn" IS NULL) = ("Ende" IS NULL) AND ("Beginn" IS NULL OR "Beginn" < "Ende")
+            ("RegelterminId" IS NULL) <> ("EinheitId" IS NULL) AND ("Beginn" IS NULL) = ("Ende" IS NULL) AND ("Beginn" IS NULL OR "Beginn" <> "Ende")
             AND ("RegelterminId" IS NOT NULL OR ("Beginn" IS NOT NULL AND "NeuesDatum" IS NULL))
             """));
         builder.Entity<Domain.Termine.Sperrzeit>().ToTable(t => t.HasCheckConstraint("Sperrzeit_Bezug",
             "(\"EinheitId\" IS NULL) <> (\"RaumId\" IS NULL) AND \"Von\" <= \"Bis\""));
         builder.Entity<Domain.Termine.Rueckmeldung>().ToTable(t => t.HasCheckConstraint("Rueckmeldung_Bezug",
             "(\"AuswaertsteilnahmeId\" IS NULL) <> (\"GruppenterminId\" IS NULL)"));
+        builder.Entity<Domain.Termine.Gast>().ToTable(t => t.HasCheckConstraint("Gast_Herkunft",
+            "(\"MitgliedsantragId\" IS NULL) <> (\"Name\" IS NULL) AND (\"MitgliedsantragId\" IS NULL OR \"Telefon\" IS NULL)"));
         builder.Entity<Domain.Termine.Anwesenheit>().ToTable(t => t.HasCheckConstraint("Anwesenheit_Minuten",
             """
             ("Minuten" IS NOT NULL) = ("Rolle" = 'Leitung' AND "Stand" = 'Anwesend') AND ("Minuten" IS NULL OR "Minuten" BETWEEN 1 AND 1440)

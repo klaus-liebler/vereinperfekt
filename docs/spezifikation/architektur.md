@@ -162,6 +162,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Besetzungsposten`, `Besetzung` | Arbeitsdaten | Rolle, Stimme oder Position einer Gruppe und wer sie als Erst- oder Zweitbesetzung hat |
 | `Probenabschnitt`, `Abschnittsposten` | Arbeitsdaten | Szene, Stück oder Übung mit Reihenfolge und die Posten darin; ohne Posten = ganze Gruppe |
 | `Terminabschnitt` | Arbeitsdaten | Probenplan: welcher Abschnitt an welchem Termin dran ist |
+| `Gast` | Arbeitsdaten | Nichtmitglied bei einer Gruppe, aus einem Mitgliedsantrag oder mit Namen (Prüfbedingung: genau eins); verschwindet mit dem letzten Besuch |
+| `Gastbesuch` | Arbeitsdaten | Gast war bei diesem Termin; keine Zeile = nicht da |
 | `Anwesenheit` | Arbeitsdaten | eine Zeile je Termin und Person mit Rolle und Stand; Minuten nur und immer bei anwesender Leitung (Prüfbedingung) |
 
 - Abweichung und Zusatztermin sind eine Tabelle (Prüfbedingung: Regeltermin xor Einheit), damit spätere Angaben zum einzelnen Termin
@@ -169,6 +171,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 - Wer zu einer Probe eingeladen ist, wird aus Probenplan und Besetzung berechnet und nie gespeichert. Das Notenarchiv (UC-1605) soll später auf
   `Probenabschnitt` verweisen und keine zweite Stückliste anlegen.
 - `Vertretungsanfrage` ist keine `Rueckmeldung`: Gefragt ist jemand von außerhalb der Gruppe, die Zusage ist je Termin eindeutig und gibt Rechte.
+- `Gast` ist keine `Person` (keine Akte, kurze Frist) und `Gastbesuch` keine `Anwesenheit`: Rolle, Stand und Minuten gibt es dort nicht, und Quoten und
+  Beiträge können Gäste so nie versehentlich mitzählen. Die Zahl der Besuche wird gerechnet.
 - `Rueckmeldung` ersetzt die frühere `Auswaertsrueckmeldung`: eine Tabelle für dieselbe Aussage, nicht eine je Modul.
 - `Anwesenheit.Rolle` steht in der Zeile, obwohl Mitgliedschaft und Funktion bekannt sind: Sie hält fest, als was jemand an diesem Tag da war
   (z. B. Vertretung), und ändert sich nicht, wenn eine Funktion später endet. Summen und Quoten werden gerechnet, nie gespeichert.

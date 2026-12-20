@@ -43,7 +43,7 @@ public static class Kalenderdatei
                 Zeile(sb, "DTSTART:" + Utc(beginn));
                 if (e.Ende is { } ende)
                 {
-                    var bis = e.Datum.ToDateTime(ende);
+                    var bis = e.Datum.AddDays(ende < b ? 1 : 0).ToDateTime(ende);   // über Mitternacht
                     Zeile(sb, "DTEND:" + Utc(new DateTimeOffset(bis, Vereinszeit.Zone.GetUtcOffset(bis))));
                 }
                 else

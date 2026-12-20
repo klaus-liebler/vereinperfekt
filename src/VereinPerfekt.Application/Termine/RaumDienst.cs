@@ -195,9 +195,9 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     public async Task<IReadOnlyList<Belegung>> BelegungAsync(DateOnly ab, Guid? raumId = null, CancellationToken abbruch = default)
     {
         Angemeldet();
-        var plan = await Terminplanlader.LadenAsync(db, Heute, ab, abbruch);
+        var plan = await Terminplanlader.LadenAsync(db, Heute, ab.AddDays(-1), abbruch);
         var alle = plan.Vorkommen(ab, ab.AddDays(6)).Where(v => v.Ausfall is null).ToList();
-        var doppelt = plan.Konflikte(alle).SelectMany(k => new[] { k.A.Schluessel, k.B.Schluessel }).ToHashSet();
+        var doppelt = plan.Konflikte(plan.Vorkommen(ab.AddDays(-1), ab.AddDays(7))).SelectMany(k => new[] { k.A.Schluessel, k.B.Schluessel }).ToHashSet();
         var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var raeume = (await RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id, r => r.Pfad);
         return alle.Where(v => raumId is not { } r || v.RaumId is { } x && plan.Ueberschneidet(x, r))

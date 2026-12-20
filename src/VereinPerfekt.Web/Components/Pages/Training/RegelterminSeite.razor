@@ -20,7 +20,7 @@
             <AntiforgeryToken />
             <WochentagAuswahl Wert="Tag ?? z.Angaben.Wochentag" />
             <label>Beginn <input type="time" name="Beginn" value="@((Beginn ?? z.Angaben.Beginn).ToString("HH:mm"))" required /></label>
-            <label>Ende <input type="time" name="Ende" value="@((Ende ?? z.Angaben.Ende).ToString("HH:mm"))" required /></label>
+            <label>Ende (vor dem Beginn = am nächsten Tag) <input type="time" name="Ende" value="@((Ende ?? z.Angaben.Ende).ToString("HH:mm"))" required /></label>
             <RaumAuswahl Raeume="raeume" Wert="@(Gesendet ? RaumId : z.Angaben.RaumId)" />
             <label>Gilt ab <input type="date" name="Ab" value="@Datum(Ab ?? heute)" min="@Datum(heute)" required /></label>
             <label>Nur bis einschließlich (leer = auf Dauer) <input type="date" name="Bis" value="@Datum(Bis)" min="@Datum(heute)" /></label>

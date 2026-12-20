@@ -6,6 +6,7 @@
 @inject RaumDienst Raeume
 @inject VertretungDienst Vertretungen
 @inject BesetzungDienst Besetzungen
+@inject GastDienst Gaeste
 
 @* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
@@ -23,7 +24,7 @@
     }
     <dl class="angaben">
         <dt>Wann</dt>
-        <dd>@t.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr@(a.Plantag is { } p ? $" (verlegt vom {p:dd.MM.yyyy})" : t.Verlegt ? " (geändert)" : "")</dd>
+        <dd>@t.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr@(t.Ende < t.Beginn ? " am nächsten Tag" : "")@(a.Plantag is { } p ? $" (verlegt vom {p:dd.MM.yyyy})" : t.Verlegt ? " (geändert)" : "")</dd>
         @if (t.Feiertag is { } f)
         {
             <dt>Feiertag</dt>
@@ -52,6 +53,7 @@
     {
         <Terminprobe Schluessel="termin" Ansicht="probe" Geaendert="NeuLadenAsync" />
         <Terminteilnahme @key="stand" Schluessel="termin" />
+        <Termingaeste Schluessel="termin" Ansicht="gaeste" Geaendert="NeuLadenAsync" />
         <Terminvertretung Schluessel="termin" Ansicht="vertretung" Geaendert="NeuLadenAsync" />
     }
 
@@ -86,7 +88,7 @@
                     <input type="hidden" name="Gesendet" value="true" />
                     <label>Tag <input type="date" name="Datum" value="@((Datum ?? t.Datum).ToString("yyyy-MM-dd"))" required /></label>
                     <label>Beginn <input type="time" name="Beginn" value="@((Beginn ?? t.Beginn).ToString("HH:mm"))" required /></label>
-                    <label>Ende <input type="time" name="Ende" value="@((Ende ?? t.Ende).ToString("HH:mm"))" required /></label>
+                    <label>Ende (vor dem Beginn = am nächsten Tag) <input type="time" name="Ende" value="@((Ende ?? t.Ende).ToString("HH:mm"))" required /></label>
                     <RaumAuswahl Raeume="raeume" Wert="@(Beginn is null ? t.Raum?.Id : RaumId)" />
                     <label>Hinweis für die Gruppe (freiwillig) <input name="Hinweis" value="@(Beginn is null ? t.Hinweis : Hinweis)" maxlength="400" /></label>
                     <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(!Gesendet || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
@@ -113,6 +115,7 @@
 
     private VertretungAnsicht? vertretung;
     private ProbeAnsicht? probe;
+    private GaesteAnsicht? gaeste;
 
     /// <summary>Ändert sich nach jeder Änderung, damit die Teilnahmeliste neu lädt.</summary>
     private int stand;
@@ -166,6 +169,7 @@
             ansicht = await Dienst.TerminAsync(s);
             vertretung = await Vertretungen.AnsichtAsync(s);
             probe = await Besetzungen.ProbeAsync(s);
+            gaeste = await Gaeste.AnsichtAsync(s);
         }
         catch (FachlicherFehler f)
         {

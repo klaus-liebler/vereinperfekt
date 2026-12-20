@@ -39,7 +39,13 @@ public readonly record struct Terminschluessel(Guid Id, DateOnly? Plantag)
 /// <param name="Verlegt">Weicht in Tag, Zeit oder Raum vom Regeltermin ab.</param>
 /// <param name="Ausfall">Warum er ausfällt; leer = findet statt.</param>
 public sealed record Terminvorkommen(Terminschluessel Schluessel, Guid EinheitId, DateOnly Datum, TimeOnly Beginn, TimeOnly Ende, Guid? RaumId,
-    Gruppentermin? Abweichung, bool Verlegt, string? Ausfall);
+    Gruppentermin? Abweichung, bool Verlegt, string? Ausfall)
+{
+    public DateTime BeginntAm => Datum.ToDateTime(Beginn);
+
+    /// <summary>Liegt das Ende vor dem Beginn, endet der Termin am nächsten Tag.</summary>
+    public DateTime EndetAm => Datum.AddDays(Ende < Beginn ? 1 : 0).ToDateTime(Ende);
+}
 
 /// <summary>
 /// Berechnet die einzelnen Termine aus Regelterminen, Abweichungen, Zusatzterminen und Sperrzeiten (FA-702) und findet Doppelbelegungen
@@ -55,6 +61,11 @@ public sealed record Terminplan(IReadOnlyList<Regeltermin> Regeltermine, IReadOn
     IReadOnlyList<Sperrzeit> Sperrzeiten, IReadOnlyDictionary<Guid, Guid?> Einheiten, IReadOnlyDictionary<Guid, Guid?> Raeume)
 {
     public const string OhneGrund = "Ohne Angabe eines Grundes";
+
+    /// <summary>So lange darf ein Termin über Mitternacht höchstens dauern; länger ist es eher ein Tippfehler (18:00 bis 17:30).</summary>
+    public static readonly TimeSpan NachtsHoechstens = TimeSpan.FromHours(12);
+
+    public static bool ZeitenGueltig(TimeOnly beginn, TimeOnly ende) => ende > beginn || (ende < beginn && ende - beginn <= NachtsHoechstens);
 
     public static Wochentag Tag(DateOnly d) => (Wochentag)(((int)d.DayOfWeek + 6) % 7);
 
@@ -146,17 +157,13 @@ public sealed record Terminplan(IReadOnlyList<Regeltermin> Regeltermine, IReadOn
         return false;
     }
 
-    /// <summary>Doppelbelegungen: zwei stattfindende Termine zur selben Zeit im selben Raum oder in einem Raum und seinem Teil.</summary>
+    /// <summary>Doppelbelegungen: zwei stattfindende Termine zur selben Zeit im selben Raum oder in einem Raum und seinem Teil, auch über Mitternacht.</summary>
     public IReadOnlyList<(Terminvorkommen A, Terminvorkommen B)> Konflikte(IEnumerable<Terminvorkommen> vorkommen)
     {
         ArgumentNullException.ThrowIfNull(vorkommen);
-        return vorkommen.Where(v => v.Ausfall is null && v.RaumId is not null).GroupBy(v => v.Datum).OrderBy(g => g.Key)
-            .SelectMany(tag =>
-            {
-                var liste = tag.OrderBy(v => v.Beginn).ToList();
-                return liste.SelectMany((a, i) => liste.Skip(i + 1)
-                    .Where(b => b.Beginn < a.Ende && a.Beginn < b.Ende && Ueberschneidet(a.RaumId!.Value, b.RaumId!.Value)).Select(b => (a, b)));
-            }).ToList();
+        var liste = vorkommen.Where(v => v.Ausfall is null && v.RaumId is not null).OrderBy(v => v.BeginntAm).ToList();
+        return liste.SelectMany((a, i) => liste.Skip(i + 1).TakeWhile(b => b.BeginntAm < a.EndetAm)
+            .Where(b => Ueberschneidet(a.RaumId!.Value, b.RaumId!.Value)).Select(b => (a, b))).ToList();
     }
 
     private static DateOnly Erster(DateOnly ab, Wochentag tag) => ab.AddDays(((int)tag - (int)Tag(ab) + 7) % 7);
