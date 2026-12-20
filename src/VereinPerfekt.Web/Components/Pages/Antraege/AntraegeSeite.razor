@@ -62,6 +62,11 @@ else
                     Einwilligungen: @string.Join(", ", a.Einwilligungen.Select(x => $"{Anzeige.Text(x.Art)} {(x.Erteilt ? "ja" : "nein")}"))
                     · über @Quelle(a.Quelle)@(a.Herkunft is { } h ? $" ({h})" : "")
                 </p>
+                @if (a.UnterdrueckteBestaetigungen.Count > 0)
+                {
+                    <p class="hinweis">Keine Eingangsbestätigung an @string.Join(" und ", a.UnterdrueckteBestaetigungen): Mailgrenze erreicht
+                        (höchstens @Antragsregeln.BestaetigungenJeTag je Adresse in 24 Stunden). Sie wird nicht nachgeholt, bitte selbst melden.</p>
+                }
                 @foreach (var d in a.MoeglicheDubletten)
                 {
                     <p class="hinweis">Gibt es schon? <a href="personen/@d.PersonId">@d.Name</a> hat denselben Nachnamen und dasselbe Geburtsdatum.

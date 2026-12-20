@@ -9,6 +9,13 @@ public enum Zustellweg
     Push,
 }
 
+/// <summary>Warum eine Nachricht bewusst nicht verschickt wird.</summary>
+public enum Unterdrueckungsgrund
+{
+    /// <summary>Für diese Adresse gab es in den letzten 24 Stunden schon genug Nachrichten zu diesem Anlass.</summary>
+    Mailgrenze,
+}
+
 /// <summary>
 /// Nachricht im Postausgang (Q-13: alles nach außen läuft hier durch). Unveränderlich; Versandversuche sind eigene Ereignisse, der Stand
 /// ergibt sich daraus. Empfänger ist genau eines von beiden: eine Person oder – solange es noch keine gibt – wer einen Mitgliedsantrag gestellt
@@ -37,6 +44,9 @@ public class Postausgangseintrag
 
     /// <summary>Fachlicher Anlass, z. B. „Begrüßung“ (für Auswertung und Wiederholungsschutz).</summary>
     public string Anlass { get; set; } = string.Empty;
+
+    /// <summary>Gesetzt, wenn die Nachricht nur dokumentiert, aber nie verschickt und auch nicht nachgeholt wird; sonst leer.</summary>
+    public Unterdrueckungsgrund? Unterdrueckt { get; set; }
 }
 
 /// <summary>Ein Versandversuch mit Ergebnis.</summary>
@@ -62,6 +72,7 @@ public enum Zustellstand
     Wartet,
     Zugestellt,
     Fehlgeschlagen,
+    Unterdrueckt,
 }
 
 public static class Zustellregel

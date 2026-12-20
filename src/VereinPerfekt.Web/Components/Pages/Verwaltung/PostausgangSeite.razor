@@ -59,6 +59,7 @@ else
     {
         Zustellstand.Zugestellt => "zugestellt",
         Zustellstand.Fehlgeschlagen => $"fehlgeschlagen ({z.Versuche} Versuche)",
+        Zustellstand.Unterdrueckt => "unterdrückt",
         _ => z.Versuche == 0 ? "wartet" : $"wartet ({z.Versuche} Versuche)",
     };
 }

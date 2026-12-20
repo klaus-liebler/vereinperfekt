@@ -150,8 +150,40 @@ public class AntragDienstTests(Testdatenbank t)
             await d.EinreichenAsync(Kind("Grenze") with { Mail = $"grenze{i}@verein.example.org", ErziehungsberechtigtMail = "grenze-eltern@verein.example.org" }, "direkt", null, A);
         }
 
-        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == "grenze-eltern@verein.example.org", A)).ShouldBe(Antragsregeln.BestaetigungenJeTag);
-        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == $"grenze{Antragsregeln.BestaetigungenJeTag}@verein.example.org", A)).ShouldBe(1);
+        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == "grenze-eltern@verein.example.org" && p.Unterdrueckt == null, A)).ShouldBe(Antragsregeln.BestaetigungenJeTag);
+        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == $"grenze{Antragsregeln.BestaetigungenJeTag}@verein.example.org" && p.Unterdrueckt == null, A)).ShouldBe(1);
+
+        // Die unterdrückte Mail ist am Antrag und im Postausgang sichtbar und wird nie verschickt.
+        var jonas = await PersonAsync(db, "jonas.brinkmann");
+        var antraege = (await Dienst(db, jonas).ListeAsync(true, A)).Where(a => a.Name.EndsWith("Grenze", StringComparison.Ordinal)).ToList();
+        var betroffen = antraege.Single(a => a.UnterdrueckteBestaetigungen.Count > 0);
+        betroffen.Mail.ShouldBe($"grenze{Antragsregeln.BestaetigungenJeTag}@verein.example.org");
+        betroffen.UnterdrueckteBestaetigungen.ShouldBe(["grenze-eltern@verein.example.org"]);
+
+        var post = new Postausgang(db, new FesteAusfuehrung(jonas), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero)));
+        await using var zuruecknehmen = await db.Database.BeginTransactionAsync(A);   // andere Tests behalten ihren Postausgang
+        var zustellung = new Merkzustellung();
+        while (await post.VersendenAsync(zustellung, A) > 0)
+        {
+        }
+
+        zustellung.Adressen.Count(x => x == "grenze-eltern@verein.example.org").ShouldBe(Antragsregeln.BestaetigungenJeTag);
+        var zeile = (await post.UebersichtAsync(A)).Single(z => z.Adresse == "grenze-eltern@verein.example.org" && z.Stand == Zustellstand.Unterdrueckt);
+        zeile.Versuche.ShouldBe(0);
+        zeile.Bemerkung.ShouldNotBeNull().ShouldContain("Mailgrenze");
+    }
+
+    private sealed class Merkzustellung : IZustellung
+    {
+        public List<string> Adressen { get; } = [];
+
+        public string Name => "Test";
+
+        public Task<(bool Erfolgreich, string? Bemerkung)> ZustellenAsync(Postausgangseintrag eintrag, CancellationToken abbruch = default)
+        {
+            Adressen.Add(eintrag.Adresse);
+            return Task.FromResult<(bool, string?)>((true, null));
+        }
     }
 
     [Fact]
@@ -168,7 +200,7 @@ public class AntragDienstTests(Testdatenbank t)
         var letzter = await d.EinreichenAsync(Kind("Vielfach") with { Mail = "VIELFACH@verein.example.org", ErziehungsberechtigtMail = "vielfach@verein.example.org" }, "direkt", null, A);
         letzter.Folgeschritte.Meldung.ShouldNotContain("Bestätigung");
         (await db.Q<Mitgliedsantrag>().CountAsync(a => a.Nachname == "Vielfach", A)).ShouldBe(Antragsregeln.BestaetigungenJeTag + 1);
-        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == "vielfach@verein.example.org", A)).ShouldBe(Antragsregeln.BestaetigungenJeTag);
+        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == "vielfach@verein.example.org" && p.Unterdrueckt == null, A)).ShouldBe(Antragsregeln.BestaetigungenJeTag);
     }
 
     [Fact]

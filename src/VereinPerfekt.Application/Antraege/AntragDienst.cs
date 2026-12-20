@@ -49,7 +49,7 @@ public enum Antragsstand
 public sealed record AntragZeile(Guid Id, DateTimeOffset EingegangenAm, string Name, DateOnly Geburtsdatum, int Alter, string Mail, string? Telefon,
     string Anschrift, IReadOnlyList<string> Abteilungen, IReadOnlyList<(Einwilligungsart Art, bool Erteilt)> Einwilligungen, string? Erziehungsberechtigt,
     string? Unterstuetzung, bool Probetraining, string Quelle, string? Herkunft, Antragsstand Stand, string? Grund, Guid? PersonId,
-    IReadOnlyList<(Guid PersonId, string Name)> MoeglicheDubletten);
+    IReadOnlyList<(Guid PersonId, string Name)> MoeglicheDubletten, IReadOnlyList<string> UnterdrueckteBestaetigungen);
 
 /// <summary>
 /// Online-Mitgliedsantrag (UC-201, UC-202, FA-204, FA-211): öffentliches Einreichen ohne Konto – von der eigenen Seite, aus der Web-Komponente,
@@ -166,31 +166,25 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     /// Eingangsbestätigung in derselben Transaktion wie der Antrag (FA-204), bei Minderjährigen auch an die erziehungsberechtigte Person (bei
     /// gleicher Adresse nur eine Mail). Die Adressen sind ungeprüft und können Fremden gehören: Der Text enthält deshalb nichts frei
     /// Eingegebenes (kein Name, keine Angaben zur Unterstützung), und je Adresse gibt es höchstens
-    /// <see cref="Antragsregeln.BestaetigungenJeTag"/> in 24 Stunden. Liefert die Adressen, an die eine Bestätigung geht.
+    /// <see cref="Antragsregeln.BestaetigungenJeTag"/> in 24 Stunden. Darüber hinaus steht sie nur als „unterdrückt“ im Postausgang, damit die
+    /// Geschäftsführung nachfassen kann; nachgeholt wird nichts. Liefert die Adressen, an die eine Bestätigung geht.
     /// </summary>
     private async Task<IReadOnlyList<string>> BestaetigungenEinstellenAsync(Mitgliedsantrag antrag, string verein, IReadOnlyList<AbteilungWahl> abteilungen,
         CancellationToken abbruch)
     {
         var empfaenger = new List<string>();
-        foreach (var adresse in new[] { antrag.Mail, antrag.ErziehungsberechtigtMail }.OfType<string>().Distinct())
-        {
-            if (await BestaetigungenSeitGesternAsync(adresse, antrag.EingegangenAm, abbruch) < Antragsregeln.BestaetigungenJeTag)
-            {
-                empfaenger.Add(adresse);
-            }
-        }
-
-        if (empfaenger.Count == 0)
-        {
-            return empfaenger;
-        }
-
         var vorgang = Vorgang.Neu("Mitgliedsantrag eingegangen", antrag.EingegangenAm, Kanal.OnlineAntrag);
         db.Add(vorgang);
         var eingang = $"{Vereinszeit.Lokal(antrag.EingegangenAm):dd.MM.yyyy 'um' HH:mm} Uhr";
         var wunsch = abteilungen.Count == 0 ? "" : $"Gewünscht: {string.Join(", ", abteilungen.Select(a => a.Bereich is { } b ? $"{b}: {a.Name}" : a.Name))}\n";
-        foreach (var adresse in empfaenger)
+        foreach (var adresse in new[] { antrag.Mail, antrag.ErziehungsberechtigtMail }.OfType<string>().Distinct())
         {
+            var unterdrueckt = await BestaetigungenSeitGesternAsync(adresse, antrag.EingegangenAm, abbruch) >= Antragsregeln.BestaetigungenJeTag;
+            if (!unterdrueckt)
+            {
+                empfaenger.Add(adresse);
+            }
+
             // Teilen sich Kind und Eltern eine Adresse, lesen meist die Eltern: dann die Fassung für Erziehungsberechtigte.
             var eltern = adresse == antrag.ErziehungsberechtigtMail;
             postausgang.Einstellen(vorgang, antrag, adresse,
@@ -205,7 +199,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                 "noch nicht die Mitgliedschaft.\n\n" +
                 (eltern ? "Sie wissen nichts davon oder sind nicht einverstanden? Dann" : "Sie haben keinen Antrag gestellt? Dann hat jemand Ihre Adresse angegeben;") +
                 $" geben Sie uns bitte kurz Bescheid.\n\nViele Grüße\n{verein}",
-                AnlassEingang);
+                AnlassEingang, unterdrueckt ? Unterdrueckungsgrund.Mailgrenze : null);
         }
 
         return empfaenger;
@@ -214,7 +208,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     private Task<int> BestaetigungenSeitGesternAsync(string adresse, DateTimeOffset jetzt, CancellationToken abbruch)
     {
         var seit = jetzt.AddHours(-24);
-        return db.Q<Postausgangseintrag>().Where(e => e.Anlass == AnlassEingang && e.Adresse == adresse)
+        return db.Q<Postausgangseintrag>().Where(e => e.Anlass == AnlassEingang && e.Adresse == adresse && e.Unterdrueckt == null)
             .Join(db.Q<Vorgang>().Where(v => v.Zeitpunkt > seit), e => e.VorgangId, v => v.Id, (e, _) => e.Id).CountAsync(abbruch);
     }
 
@@ -237,6 +231,10 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var einwilligungen = await db.Q<Antragseinwilligung>().AsNoTracking().Where(x => ids.Contains(x.MitgliedsantragId)).ToListAsync(abbruch);
         var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(x => x.EinheitId, x => x.Name, abbruch);
 
+        var unterdrueckt = await db.Q<Postausgangseintrag>().AsNoTracking()
+            .Where(p => p.MitgliedsantragId != null && ids.Contains(p.MitgliedsantragId.Value) && p.Anlass == AnlassEingang && p.Unterdrueckt != null)
+            .Select(p => new { p.MitgliedsantragId, p.Adresse }).ToListAsync(abbruch);
+
         // Mögliche Dubletten: gleicher Nachname und gleiches Geburtsdatum (UC-207 hilft beim Zusammenführen)
         var geburtstage = antraege.Select(a => a.Geburtsdatum).Distinct().ToList();
         var kerne = await db.Gueltig<Personenkern>(Heute).Where(k => geburtstage.Contains(k.Geburtsdatum)).ToListAsync(abbruch);
@@ -255,7 +253,8 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                 einwilligungen.Where(x => x.MitgliedsantragId == a.Id).OrderBy(x => x.Art).Select(x => (x.Art, x.Erteilt)).ToList(),
                 a.ErziehungsberechtigtName is null ? null : $"{a.ErziehungsberechtigtName} ({a.ErziehungsberechtigtMail})",
                 a.Unterstuetzung, a.Probetraining, a.Quelle, a.Herkunft,
-                ent is null ? Antragsstand.Offen : ent.Angenommen ? Antragsstand.Angenommen : Antragsstand.Abgelehnt, ent?.Grund, ent?.PersonId, dubletten);
+                ent is null ? Antragsstand.Offen : ent.Angenommen ? Antragsstand.Angenommen : Antragsstand.Abgelehnt, ent?.Grund, ent?.PersonId, dubletten,
+                unterdrueckt.Where(p => p.MitgliedsantragId == a.Id).Select(p => p.Adresse).ToList());
         }).ToList();
     }
 

@@ -114,6 +114,7 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
   nur der eigene Rechner, warnt die Seite.
 - Eingangsbestätigung (bei Minderjährigen auch an die erziehungsberechtigte Person): `Postausgangseintrag` geht an genau einen Empfänger, `EmpfaengerPersonId` oder `MitgliedsantragId` (geprüft in der
   Datenbank), eingestellt in derselben Transaktion wie der Antrag, Kanal `OnlineAntrag`.
+  Über der Mailgrenze wird der Eintrag mit `Unterdrueckt = Mailgrenze` nur dokumentiert; der Versand übergeht ihn.
 
 ## Vereinsprofil
 

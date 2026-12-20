@@ -38,13 +38,16 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     }
 
     /// <summary>Mail zu einem Mitgliedsantrag (UC-201) an die antragstellende oder erziehungsberechtigte Person, die es als Person noch nicht gibt.</summary>
-    public Postausgangseintrag Einstellen(Vorgang vorgang, Mitgliedsantrag antrag, string adresse, string betreff, string text, string anlass)
+    /// <remarks>Mit <paramref name="unterdrueckt"/> wird sie nur dokumentiert, nicht verschickt.</remarks>
+    public Postausgangseintrag Einstellen(Vorgang vorgang, Mitgliedsantrag antrag, string adresse, string betreff, string text, string anlass,
+        Unterdrueckungsgrund? unterdrueckt = null)
     {
         ArgumentNullException.ThrowIfNull(vorgang);
         ArgumentNullException.ThrowIfNull(antrag);
         return Einstellen(new Postausgangseintrag
         {
             VorgangId = vorgang.Id, MitgliedsantragId = antrag.Id, Weg = Zustellweg.Mail, Adresse = adresse, Betreff = betreff, Text = text, Anlass = anlass,
+            Unterdrueckt = unterdrueckt,
         });
     }
 
@@ -59,7 +62,7 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     {
         ArgumentNullException.ThrowIfNull(zustellung);
         var wartend = await db.Q<Postausgangseintrag>()
-            .Where(e => !db.Q<Zustellversuch>().Any(v => v.PostausgangseintragId == e.Id && v.Erfolgreich)
+            .Where(e => e.Unterdrueckt == null && !db.Q<Zustellversuch>().Any(v => v.PostausgangseintragId == e.Id && v.Erfolgreich)
                         && db.Q<Zustellversuch>().Count(v => v.PostausgangseintragId == e.Id) < Zustellregel.HoechstVersuche)
             .OrderBy(e => e.Id).Take(100).ToListAsync(abbruch);
         foreach (var e in wartend)
@@ -119,7 +122,8 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                     ? a.Mail == x.e.Adresse ? $"{a.Name} (Antrag)" : $"{a.ErziehungsberechtigtName} (Antrag {a.Name})"
                     : null;
             return new PostausgangZeile(x.e.Id, x.Zeitpunkt, empfaenger ?? "?", x.e.Adresse,
-                x.e.Betreff, x.e.Anlass, Zustellregel.Stand(v), v.Count, v.LastOrDefault()?.Bemerkung);
+                x.e.Betreff, x.e.Anlass, x.e.Unterdrueckt is null ? Zustellregel.Stand(v) : Zustellstand.Unterdrueckt, v.Count,
+                x.e.Unterdrueckt is { } grund ? $"{grund}: nicht verschickt, wird nicht nachgeholt" : v.LastOrDefault()?.Bemerkung);
         }).ToList();
     }
 }
