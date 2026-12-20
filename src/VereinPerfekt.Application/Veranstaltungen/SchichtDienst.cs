@@ -74,20 +74,6 @@ public sealed class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             leiten ? await db.Q<Helferanfrage>().Where(a => a.VeranstaltungId == veranstaltungId).MaxAsync(a => (DateTimeOffset?)a.Vorgang.Zeitpunkt, abbruch) : null);
     }
 
-    /// <summary>Bestätigte Einsatzzeit in Minuten, für sich und die Familie.</summary>
-    public async Task<IReadOnlyList<(string Name, int Minuten)>> MeineZeitAsync(int jahr, CancellationToken abbruch = default)
-    {
-        var vertreten = await familie.VertreteneAsync(Angemeldet(), abbruch);
-        var summen = await (from z in db.Q<Schichtzusage>()
-                            join s in db.Q<Schicht>() on z.SchichtId equals s.Id
-                            join v in db.Q<Veranstaltung>() on s.VeranstaltungId equals v.Id
-                            where z.BeendetDurchId == null && z.GeleisteteMinuten > 0 && vertreten.Contains(z.PersonId) && v.Datum.Year == jahr
-                            group z.GeleisteteMinuten!.Value by z.PersonId into g
-                            select new { g.Key, Minuten = g.Sum() }).ToListAsync(abbruch);
-        var namen = await Versammlungsrechte.NamenAsync(db, Heute, summen.Select(s => s.Key).ToList(), abbruch);
-        return summen.Select(s => (namen.GetValueOrDefault(s.Key, "?"), s.Minuten)).OrderBy(s => s.Item1, StringComparer.CurrentCulture).ToList();
-    }
-
     // ---- Plan pflegen ----
 
     public async Task<NaechsteSchritte> AnlegenAsync(Guid veranstaltungId, Schichtentwurf e, CancellationToken abbruch = default)

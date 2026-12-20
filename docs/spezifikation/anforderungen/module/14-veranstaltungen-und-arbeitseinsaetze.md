@@ -57,7 +57,19 @@ keine eigene Tabelle. Aufgabenkorb, „Heute“ und Checkliste zeigen dieselbe Z
 - **Fehlender Nachweis** (z. B. Hygienebelehrung ⚑) wird angezeigt, sperrt aber nicht; die Leitung trägt ihn ein, wenn sie ihn gesehen hat.
 - **Anfragen** gehen an die Mitglieder der veranstaltenden Einheit oder einer ihrer Gruppen, bei Kindern an die Eltern, je Gruppe höchstens einmal in 24 Stunden.
 - **Erinnerung** am Vortag zwischen 9 und 20 Uhr. Wird die Veranstaltung verlegt oder abgesagt, bekommen alle Helfenden Bescheid.
-- **Stunden** bestätigt die Leitung nach der Schicht, einzeln oder alle wie geplant. Das Stundenkonto mit Sollstunden (FA-1403) baut darauf auf.
+- **Stunden** bestätigt die Leitung nach der Schicht, einzeln oder alle wie geplant. Sie zählen im Stundenkonto (FA-1403).
+
+## Pflichtstunden (20.12.2026)
+
+- **Regel** (`/finanzen/pflichtstunden`, Kasse): Stunden im Jahr je Mitgliedsstatus und Altersstufe, Ersatzbetrag je fehlender Stunde, Ausgleich in der Familie
+  (gleicher Haushalt) ja oder nein. Sie gilt je Kalenderjahr ab dem 1. Januar. Ohne Regel gibt es keine Pflichtstunden. ⚑ prüfen: Grundlage in Satzung oder Ordnung.
+- **Soll:** je Monat der Mitgliedschaft ein Zwölftel. Das Alter zählt am 1. Januar, bei späterem Eintritt am Eintrittstag.
+- **Geleistet** sind bestätigte Schichten und Gutschriften der Kasse, z. B. für Platzpflege. Hilft im Haushalt jemand ohne eigenes Soll, zählt das für die Familie mit.
+- **Befreiung** (Q-26): Zur Wahl stehen nur „Ehrenamt im Verein“ und „persönliche Gründe“, Gesundheitsangaben werden nicht erfasst. Jeder berührte Monat entfällt. Nur die Kasse
+  sieht sie; das Mitglied sieht nur, dass kein Soll besteht.
+- **Ersatzbetrag:** nur für abgeschlossene Jahre, als eigener Lauf neben dem Beitragslauf mit Trockenlauf, Freigabe durch eine zweite Person, Mail und Lastschrift oder
+  Überweisung. Der Trockenlauf nennt Schichten, deren Zeit noch niemand bestätigt hat. Ermäßigungen und Familienhöchstbetrag des Beitrags gelten hier nicht.
+- **Anzeige:** Mitglieder sehen ihr Konto und das ihrer Kinder unter „Veranstaltungen“. Die Liste der Kasse ist nach Namen sortiert, es gibt keine Rangliste.
 
 ## Anwendungsfälle
 

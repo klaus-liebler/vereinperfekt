@@ -496,6 +496,8 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             var zahlungen = await (from z in db.Q<Zahlung>()
                                    join f in db.Q<Forderung>() on z.ForderungId equals f.Id
                                    where z.Buchungstag >= von && z.Buchungstag <= bis && !bestaetigt.Any(p => p.ZahlungId == z.Id)
+                                         // Der Ersatz für Pflichtstunden gilt hier nicht als abziehbarer Beitrag (⚑ prüfen).
+                                         && !db.Q<Beitragslauf>().Any(l => l.Id == f.BeitragslaufId && l.Art == Laufart.Pflichtstunden)
                                    select new { z.Id, z.ForderungId, z.Buchungstag, z.BetragCent, f.ZahlerPersonId }).ToListAsync(abbruch);
             // Je Forderung zählt, was nach Rücklastschriften und Erstattungen geblieben ist.
             liste.AddRange(zahlungen.GroupBy(z => z.ForderungId).Where(g => g.Sum(z => z.BetragCent) > 0)

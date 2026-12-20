@@ -166,7 +166,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     // ---- Vorankündigung (aufgerufen von der Freigabe des Beitragslaufs, in deren Transaktion) ----
 
     /// <summary>Stellt je Forderung eine Mail ein: Ankündigung des Einzugs oder Bitte um Überweisung. Liefert, wer keine Mailadresse hat.</summary>
-    internal async Task<int> AnkuendigenAsync(Vorgang vorgang, IReadOnlyCollection<(Forderung Forderung, Zahlervorschau Zahler)> forderungen, string zeitraum, CancellationToken abbruch)
+    internal async Task<int> AnkuendigenAsync(Vorgang vorgang, IReadOnlyCollection<(Forderung Forderung, Zahlervorschau Zahler)> forderungen, Laufart art, Abrechnungszeitraum zeitraum, CancellationToken abbruch)
     {
         if (await KontoAsync(db, Heute, abbruch) is not { } konto)
         {
@@ -178,6 +178,9 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var vertretung = await Personen.Familienrechte.ZustellberechtigteAsync(db, Heute, personen, abbruch);   // z. B. rechtliche Betreuung
         var mails = await postausgang.MailadressenAsync([.. personen, .. vertretung.SelectMany(g => g)], abbruch);
         var verein = await Verein.VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
+        var (betreff, wofuer) = art == Laufart.Pflichtstunden
+            ? ($"Ersatzbetrag {zeitraum.Text}", $"der Ersatzbetrag für nicht geleistete Pflichtstunden {zeitraum.Von.Year}")
+            : ($"Beitrag {zeitraum.Text}", $"der Beitrag für {zeitraum.Text}");
         var ohne = 0;
         foreach (var (f, z) in forderungen)
         {
@@ -188,11 +191,11 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 ? $"Wir buchen den Betrag am {Bankkalender.Ab(f.Faellig):dd.MM.yyyy} oder kurz danach vom Konto {Iban.Verdeckt(m.Iban)} ab.\n" +
                   $"Mandatsreferenz: {m.Referenz}\nGläubiger-ID: {konto.GlaeubigerId}\n\nSie müssen nichts tun."
                 : $"Bitte überweisen Sie bis zum {f.Faellig:dd.MM.yyyy} an:\n{konto.Kontoinhaber}\nIBAN: {Iban.Lesbar(konto.Iban)}\nVerwendungszweck: {Verwendungszweck(f.Nummer)}";
-            var text = $"Guten Tag,\n\nder Beitrag für {zeitraum} beträgt {Geld.Text(z.SummeCent)}:\n\n{posten}\n\n{zahlung}\n\n" +
+            var text = $"Guten Tag,\n\n{wofuer} beträgt {Geld.Text(z.SummeCent)}:\n\n{posten}\n\n{zahlung}\n\n" +
                        $"Wenn der Betrag gerade nicht passt, melden Sie sich bitte bei der Kasse. Das bleibt vertraulich.\n\nViele Grüße\n{verein}";
             foreach (var p in empfaenger)
             {
-                postausgang.Einstellen(vorgang, p, Zustellweg.Mail, mails[p], $"{verein}: Beitrag {zeitraum}", text, "Beitrag");
+                postausgang.Einstellen(vorgang, p, Zustellweg.Mail, mails[p], $"{verein}: {betreff}", text, "Beitrag");
             }
         }
 

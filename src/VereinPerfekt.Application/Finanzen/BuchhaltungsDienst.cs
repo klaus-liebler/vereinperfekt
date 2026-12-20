@@ -495,9 +495,14 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var zeilen = buchungen.GroupBy(b => (b.Key.Sphaere, b.Key.Name))
             .Select(g => new Jahreszeile(g.Key.Sphaere, g.Key.Name, g.Where(b => b.Key.Einnahme).Sum(b => b.Summe), g.Where(b => !b.Key.Einnahme).Sum(b => b.Summe))).ToList();
         var zahlungen = db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis);
-        if (await zahlungen.SumAsync(z => z.BetragCent, abbruch) is not 0 and var beitraege)
+        var ersatz = await zahlungen.Where(z => db.Q<Forderung>().Any(f => f.Id == z.ForderungId && db.Q<Beitragslauf>().Any(l => l.Id == f.BeitragslaufId && l.Art == Laufart.Pflichtstunden)))
+            .SumAsync(z => z.BetragCent, abbruch);
+        foreach (var (name, cent) in new[] { ("Mitgliedsbeiträge", await zahlungen.SumAsync(z => z.BetragCent, abbruch) - ersatz), ("Ersatzbeträge für Pflichtstunden", ersatz) })   // Sphäre ⚑ prüfen
         {
-            zeilen.Add(new(Sphaere.Ideell, "Mitgliedsbeiträge", beitraege, 0));
+            if (cent != 0)
+            {
+                zeilen.Add(new(Sphaere.Ideell, name, cent, 0));
+            }
         }
 
         var offen = (await KontoauszugDienst.OffeneAsync(db, null, abbruch)).Count(o => o.Umsatz.Buchungstag >= von && o.Umsatz.Buchungstag < bis);

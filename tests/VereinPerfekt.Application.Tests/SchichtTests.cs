@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Veranstaltungen;
@@ -139,8 +140,14 @@ public class SchichtTests(Testdatenbank t)
         var danach = await AlsAsync(db, "jonas.brinkmann", 51);
         await danach.S.AlleBestaetigenAsync(id, A);
         var jahr = Heute.AddDays(50).Year;
-        (await lena.S.MeineZeitAsync(jahr, A)).ShouldBe([("Lena Kemper", 300)]);
+        async Task<bool> GeleistetAsync(int minuten)
+        {
+            var konto = new StundenkontoDienst(db, new FesteAusfuehrung(lena.Ich), new FesteZeit(new DateTimeOffset(Heute.AddDays(51).ToDateTime(new(9, 0)), TimeSpan.Zero)), t.Auswaerts(db, lena.Ich));
+            return (await konto.MeineAsync(jahr, A)).Zeilen.Single(z => z.Konto.PersonId == lena.Ich).Konto.Geleistet == minuten;
+        }
+
+        (await GeleistetAsync(300)).ShouldBeTrue();
         await danach.S.ZeitBestaetigenAsync(zusage.ZusageId, 0, A);
-        (await lena.S.MeineZeitAsync(jahr, A)).ShouldBe([("Lena Kemper", 120)]);
+        (await GeleistetAsync(120)).ShouldBeTrue();
     }
 }

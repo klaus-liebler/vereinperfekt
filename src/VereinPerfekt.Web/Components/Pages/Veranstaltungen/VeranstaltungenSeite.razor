@@ -3,7 +3,7 @@
 @attribute [Authorize]
 @using VereinPerfekt.Application.Veranstaltungen
 @inject VeranstaltungsDienst Dienst
-@inject SchichtDienst Schichten
+@inject VereinPerfekt.Application.Finanzen.StundenkontoDienst Stunden
 
 @* Alle Veranstaltungen des Vereins als Rahmen (Modul 14): Feste, Turniere, Versammlungen, Konzerte. *@
 <PageTitle>Veranstaltungen – VereinPerfekt</PageTitle>
@@ -14,7 +14,20 @@
     <p class="knopfreihe">@if (l.DarfAnlegen) { <a class="knopf" href="veranstaltungen/neu">Veranstaltung anlegen</a> } <a href="aufgaben">Meine Aufgaben</a></p>
     @if (l.Kommende.Count == 0) { <p>Es steht keine Veranstaltung an.</p> }
     @Zeilen(l.Kommende)
-    @if (stunden.Count > 0) { <p>Bestätigte Helferstunden @Dienst.Heute.Year: @string.Join(", ", stunden.Select(s => $"{s.Name} {s.Minuten / 60m:0.#} Stunden")). Vielen Dank!</p> }
+    @if (stunden is { Zeilen.Count: > 0 } m)
+    {
+        <h2>Meine Helferstunden @Dienst.Heute.Year</h2>
+        <ul>
+            @foreach (var z in m.Zeilen)
+            {
+                <li @key="z.Konto.PersonId">@z.Name: @Zahl(z.Konto.Geleistet)@(z.Konto.Soll > 0 ? $" von {Zahl(z.Konto.Soll)}" : "") Stunden bestätigt@(z.Konto.AusFamilie > 0 ? $", {Zahl(z.Konto.AusFamilie)} aus der Familie angerechnet" : "")@(z.Konto.Fehlend > 0 ? $", es fehlen noch {Zahl(z.Konto.Fehlend)}" : "")</li>
+            }
+        </ul>
+        @if (m.ErsatzCentJeStunde > 0 && m.Zeilen.Any(z => z.Konto.Fehlend > 0))
+        {
+            <p class="fussnote">Fehlt am Jahresende etwas, kostet jede Stunde @VereinPerfekt.Domain.Finanzen.Geld.Text(m.ErsatzCentJeStunde). Wenn Helfen gerade nicht geht, sprechen Sie die Kasse an. Das bleibt vertraulich.</p>
+        }
+    }
     @if (l.Vergangene.Count > 0)
     {
         <h2>Vergangene</h2>
@@ -25,7 +38,7 @@
 @code {
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private Veranstaltungsliste? l;
-    private IReadOnlyList<(string Name, int Minuten)> stunden = [];
+    private VereinPerfekt.Application.Finanzen.MeineStunden? stunden;
     private FachlicherFehler? fehler;
 
     protected override async Task OnInitializedAsync()
@@ -33,13 +46,15 @@
         try
         {
             l = await Dienst.ListeAsync();
-            stunden = await Schichten.MeineZeitAsync(Dienst.Heute.Year);
+            stunden = await Stunden.MeineAsync(Dienst.Heute.Year);
         }
         catch (FachlicherFehler f)
         {
             fehler = f;
         }
     }
+
+    private static string Zahl(int minuten) => (minuten / 60m).ToString("0.##", Kultur);
 
     private static RenderFragment Zeilen(IReadOnlyList<Veranstaltungszeile> zeilen) =>
         @<ul class="fundliste">

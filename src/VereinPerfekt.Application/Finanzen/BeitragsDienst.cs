@@ -223,7 +223,20 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return await RechnenAsync(tag, abbruch);
     }
 
-    public async Task<(Guid LaufId, NaechsteSchritte Schritte)> VorlegenAsync(DateOnly tag, DateOnly faellig, CancellationToken abbruch = default)
+    /// <summary>Trockenlauf der Ersatzbeträge für nicht geleistete Pflichtstunden eines abgeschlossenen Jahres (UC-1403).</summary>
+    public async Task<Beitragsvorschau> PflichtstundenVorschauAsync(int jahr, CancellationToken abbruch = default)
+    {
+        (await DarfLesenAsync(abbruch)).Sicherstellen();
+        return await PflichtstundenAsync(jahr, abbruch);
+    }
+
+    public Task<(Guid LaufId, NaechsteSchritte Schritte)> VorlegenAsync(DateOnly tag, DateOnly faellig, CancellationToken abbruch = default) =>
+        VorlegenAsync(Laufart.Beitrag, faellig, () => RechnenAsync(tag, abbruch), abbruch);
+
+    public Task<(Guid LaufId, NaechsteSchritte Schritte)> PflichtstundenVorlegenAsync(int jahr, DateOnly faellig, CancellationToken abbruch = default) =>
+        VorlegenAsync(Laufart.Pflichtstunden, faellig, () => PflichtstundenAsync(jahr, abbruch), abbruch);
+
+    private async Task<(Guid LaufId, NaechsteSchritte Schritte)> VorlegenAsync(Laufart art, DateOnly faellig, Func<Task<Beitragsvorschau>> rechnen, CancellationToken abbruch)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         if (faellig < Heute)
@@ -241,13 +254,13 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 abhilfe: new("Zu den Finanzen", "finanzen"));
         }
 
-        var vorschau = await RechnenAsync(tag, abbruch);
+        var vorschau = await rechnen();
         if (vorschau.Zahler.Count == 0)
         {
             throw new FachlicherFehler("NICHTS_ZU_FORDERN", "Für diesen Zeitraum ist nichts zu fordern.");
         }
 
-        var lauf = new Beitragslauf { Von = vorschau.Zeitraum.Von, Bis = vorschau.Zeitraum.Bis, Faellig = faellig };
+        var lauf = new Beitragslauf { Art = art, Von = vorschau.Zeitraum.Von, Bis = vorschau.Zeitraum.Bis, Faellig = faellig };
         lauf.AngelegtVon(db.NeuerVorgang("Beitragslauf vorgelegt", ausfuehrung, zeit));
         db.Add(lauf);
         await db.SaveChangesAsync(abbruch);
@@ -263,7 +276,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await db.SperrenAsync(Sperre, abbruch);
         var lauf = await OffenerLaufAsync(laufId, abbruch);
         (await Kassenrechte.FreigebenAsync(db, ausfuehrung, Heute, lauf.AngelegtDurch.HandelndePersonId, abbruch)).Sicherstellen();
-        var vorschau = await RechnenAsync(lauf.Von, abbruch);
+        var vorschau = await RechnenAsync(lauf, abbruch);
         if (vorschau.Pruefwert != pruefwert)
         {
             throw new FachlicherFehler("ZWISCHENZEITLICH_GEAENDERT",
@@ -287,7 +300,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             }));
         }
 
-        var ohneMail = await zahlungen.AnkuendigenAsync(vorgang, neu, vorschau.Zeitraum.Text, abbruch);
+        var ohneMail = await zahlungen.AnkuendigenAsync(vorgang, neu, lauf.Art, vorschau.Zeitraum, abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit($"{vorschau.Zahler.Count} Forderungen über zusammen {Geld.Text(vorschau.SummeCent)} sind angelegt, fällig am {lauf.Faellig:dd.MM.yyyy}."
@@ -305,7 +318,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         lauf.BeendetVon(db.NeuerVorgang("Beitragslauf verworfen", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return NaechsteSchritte.Mit("Der Beitragslauf ist verworfen, es wurde nichts gefordert.", new Folgeschritt("Neu vorbereiten", "/finanzen/beitragslauf", true));
+        return NaechsteSchritte.Mit("Der Beitragslauf ist verworfen, es wurde nichts gefordert.", new Folgeschritt("Neu vorbereiten", Vorbereitung(lauf.Art), true));
     }
 
     /// <summary>Storno statt Löschen. Danach sind die Mitglieder in diesem Zeitraum wieder frei und kommen in den nächsten Nachlauf.</summary>
@@ -340,7 +353,8 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         db.Add(storno);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return NaechsteSchritte.Mit($"Forderung {f.Nummer} ist storniert.", new Folgeschritt("Nachlauf vorbereiten", "/finanzen/beitragslauf", true));
+        var art = await db.Q<Beitragslauf>().Where(l => l.Id == f.BeitragslaufId).Select(l => l.Art).FirstOrDefaultAsync(abbruch);
+        return NaechsteSchritte.Mit($"Forderung {f.Nummer} ist storniert.", new Folgeschritt("Nachlauf vorbereiten", Vorbereitung(art), true));
     }
 
     public async Task<IReadOnlyList<Laufzeile>> LaeufeAsync(CancellationToken abbruch = default)
@@ -360,7 +374,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var zeile = (await LaufzeilenAsync([lauf], abbruch))[0];
-        return new(zeile, zeile.Stand == Laufstand.Vorgelegt ? await RechnenAsync(lauf.Von, abbruch) : null,
+        return new(zeile, zeile.Stand == Laufstand.Vorgelegt ? await RechnenAsync(lauf, abbruch) : null,
             await ForderungenAsync(db.Q<Forderung>().Where(f => f.BeitragslaufId == id), abbruch),
             await Kassenrechte.FreigebenAsync(db, ausfuehrung, Heute, lauf.AngelegtDurch.HandelndePersonId, abbruch), await DarfFuehrenAsync(abbruch));
     }
@@ -388,7 +402,9 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             Wer(l.AngelegtDurch), Wer(l.FreigegebenDurch), posten[l.Id].Count(), posten[l.Id].Sum())).ToList();
     }
 
-    private static Abrechnungszeitraum Zeitraum(Beitragslauf l) => Abrechnungszeitraum.Um(l.Von, new Abrechnungszeitraum(l.Von, l.Bis, "").Monate switch
+    private static string Vorbereitung(Laufart art) => art == Laufart.Pflichtstunden ? "/finanzen/pflichtstunden" : "/finanzen/beitragslauf";
+
+    private static Abrechnungszeitraum Zeitraum(Beitragslauf l) => l.Art == Laufart.Pflichtstunden ? Stundenjahr(l.Von.Year) : Abrechnungszeitraum.Um(l.Von, new Abrechnungszeitraum(l.Von, l.Bis, "").Monate switch
     {
         12 => Beitragszeitraum.Jahr, 6 => Beitragszeitraum.Halbjahr, _ => Beitragszeitraum.Quartal,
     });
@@ -406,6 +422,32 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     // ---- Rechnen ----
 
+    private static Abrechnungszeitraum Stundenjahr(int jahr) => new(new(jahr, 1, 1), new(jahr, 12, 31), $"Pflichtstunden {jahr}");
+
+    private Task<Beitragsvorschau> RechnenAsync(Beitragslauf lauf, CancellationToken abbruch) =>
+        lauf.Art == Laufart.Pflichtstunden ? PflichtstundenAsync(lauf.Von.Year, abbruch) : RechnenAsync(lauf.Von, abbruch);
+
+    private async Task<Beitragsvorschau> PflichtstundenAsync(int jahr, CancellationToken abbruch)
+    {
+        if (jahr is < 2000 || jahr >= Heute.Year)
+        {
+            throw new FachlicherFehler("JAHR_LAEUFT", $"Abrechnen lassen sich nur abgeschlossene Jahre. {jahr} kann ab dem 01.01.{jahr + 1} abgerechnet werden.");
+        }
+
+        var stand = await Stundenrechnung.RechnenAsync(db, jahr, Heute, abbruch);
+        if (stand.Regel is null)
+        {
+            throw new FachlicherFehler("KEINE_REGEL", $"Für {jahr} sind keine Pflichtstunden festgelegt.");
+        }
+
+        var zeitraum = Stundenjahr(jahr);
+        var berechnet = await SchonBerechnetAsync(Laufart.Pflichtstunden, zeitraum, abbruch);
+        var posten = stand.Konten.Values.Where(k => k.ErsatzCent > 0 && !berechnet.ContainsKey(k.PersonId)).OrderBy(k => k.PersonId)
+            .Select(k => new Beitragsposten(k.PersonId, null, Positionsart.Pflichtstunden, k.ErsatzCent, $"Pflichtstunden {jahr}: {Stundenrechnung.Stunden(k.Fehlend)} nicht geleistet")).ToList();
+        return await VorschauAsync(zeitraum, posten, stand.OhneAlter.Select(p => (p, Beitragsabweichung.AlterUnbekannt)).ToList(),
+            posten.Where(p => stand.Unbestaetigt.Contains(p.PersonId)).Select(p => (p.PersonId, "Eine Schicht ist noch nicht bestätigt, der Betrag kann sich ändern")).ToList(), berechnet.Count, abbruch);
+    }
+
     private async Task<Beitragsvorschau> RechnenAsync(DateOnly tag, CancellationToken abbruch)
     {
         // Es gilt die Ordnung am ersten Tag des Zeitraums; dessen Länge steht in der Ordnung selbst.
@@ -417,7 +459,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
         var mitgliedschaften = await db.Ueberschneidend<Mitgliedschaft>(zeitraum.Von, ende).AsNoTracking().ToListAsync(abbruch);
         var imVerein = mitgliedschaften.Where(m => m.EinheitId == ordnung.EinheitId).ToLookup(m => m.PersonId);
-        var berechnet = await SchonBerechnetAsync(zeitraum, abbruch);
+        var berechnet = await SchonBerechnetAsync(Laufart.Beitrag, zeitraum, abbruch);
         var personen = imVerein.Select(g => g.Key).Where(p => !berechnet.ContainsKey(p)).ToList();
         var ersterEintritt = await db.Q<Mitgliedschaft>().Where(m => m.EinheitId == ordnung.EinheitId && m.ErsetztDurchId == null && personen.Contains(m.PersonId))
             .GroupBy(m => m.PersonId).Select(g => new { g.Key, Von = g.Min(m => m.GueltigVon) }).ToDictionaryAsync(g => g.Key, g => g.Von, abbruch);
@@ -455,10 +497,18 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var ergebnis = Beitragsrechner.Rechnen(ordnung, await db.Gueltig<Beitragssatz>(zeitraum.Von).ToListAsync(abbruch), mitglieder, zeitraum,
             berechnet.Where(b => haushalte.ContainsKey(b.Key)).GroupBy(b => haushalte[b.Key]).ToDictionary(g => g.Key, g => g.Sum(b => b.Value)));
 
-        var betroffen = ergebnis.Posten.Select(p => p.PersonId).Distinct().ToList();
+        return await VorschauAsync(zeitraum, ergebnis.Posten, ergebnis.Abweichungen,
+            abgelaufen.Select(p => (p, "Nachweis für die Ermäßigung ist abgelaufen, es gilt der normale Beitrag")).ToList(), berechnet.Count, abbruch);
+    }
+
+    /// <summary>Fasst Posten je zahlender Person zusammen, für beide Laufarten.</summary>
+    private async Task<Beitragsvorschau> VorschauAsync(Abrechnungszeitraum zeitraum, IReadOnlyList<Beitragsposten> posten, IReadOnlyList<(Guid PersonId, Beitragsabweichung Grund)> abweichungen,
+        IReadOnlyList<(Guid PersonId, string Text)> hinweise, int schonBerechnet, CancellationToken abbruch)
+    {
+        var betroffen = posten.Select(p => p.PersonId).Distinct().ToList();
         var zahler = await Zahlerregel.ZahlerAsync(db, Heute, betroffen, abbruch);
-        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. personen, .. zahler.Values], abbruch);
-        var gruppen = ergebnis.Posten.Where(p => zahler.ContainsKey(p.PersonId)).GroupBy(p => zahler[p.PersonId])
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. betroffen, .. abweichungen.Select(a => a.PersonId), .. hinweise.Select(h => h.PersonId), .. zahler.Values], abbruch);
+        var gruppen = posten.Where(p => zahler.ContainsKey(p.PersonId)).GroupBy(p => zahler[p.PersonId])
             .Select(g => new Zahlervorschau(g.Key, namen[g.Key],
                 g.OrderBy(p => p.PersonId != g.Key).ThenBy(p => namen[p.PersonId], StringComparer.Ordinal).ThenBy(p => p.PersonId)
                     .Select(p => new Vorschauposten(namen[p.PersonId], p)).ToList()))
@@ -466,10 +516,10 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         List<Beitragshinweis> Hinweise(IEnumerable<(Guid Person, string Text)> liste) =>
             liste.Select(x => new Beitragshinweis(x.Person, namen[x.Person], x.Text)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
         return new(zeitraum, gruppen,
-            Hinweise(ergebnis.Abweichungen.Select(a => (a.PersonId, Anzeige.Text(a.Grund)))
+            Hinweise(abweichungen.Select(a => (a.PersonId, Anzeige.Text(a.Grund)))
                 .Concat(betroffen.Where(p => !zahler.ContainsKey(p)).Select(p => (p, Anzeige.Text(Beitragsabweichung.KeinZahler))))),
-            Hinweise(abgelaufen.Select(p => (p, "Nachweis für die Ermäßigung ist abgelaufen, es gilt der normale Beitrag"))),
-            berechnet.Count, Pruefwert(zeitraum, gruppen));
+            Hinweise(hinweise),
+            schonBerechnet, Pruefwert(zeitraum, gruppen));
     }
 
     private static string Pruefwert(Abrechnungszeitraum zeitraum, List<Zahlervorschau> gruppen)
@@ -484,11 +534,11 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     }
 
     /// <summary>Mitglieder mit gültiger Forderung, deren Lauf den Zeitraum berührt, und was für sie ohne Aufnahmegebühr gefordert ist.</summary>
-    private async Task<Dictionary<Guid, long>> SchonBerechnetAsync(Abrechnungszeitraum z, CancellationToken abbruch) =>
+    private async Task<Dictionary<Guid, long>> SchonBerechnetAsync(Laufart art, Abrechnungszeitraum z, CancellationToken abbruch) =>
         await (from p in db.Q<Forderungsposition>()
                join f in db.Q<Forderung>() on p.ForderungId equals f.Id
                join l in db.Q<Beitragslauf>() on f.BeitragslaufId equals l.Id
-               where l.Von <= z.Bis && z.Von <= l.Bis && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
+               where l.Art == art && l.Von <= z.Bis && z.Von <= l.Bis && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
                group p by p.PersonId into g
                select new { g.Key, Summe = g.Sum(p => p.Art == Positionsart.Aufnahmegebuehr || p.Art == Positionsart.ErmaessigungAufnahme ? 0 : p.BetragCent) }).ToDictionaryAsync(g => g.Key, g => g.Summe, abbruch);
 

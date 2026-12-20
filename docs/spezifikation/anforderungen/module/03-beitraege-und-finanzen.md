@@ -38,7 +38,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-313 | **Zahlungsstatus:** Eine Meldung des Anbieters (Webhook) ist nur der Anstoß. Die Signatur wird geprüft, soweit der Anbieter eine mitschickt; Betrag und Status holt das System immer selbst beim Anbieter. Jede Meldung wird höchstens einmal wirksam, auch doppelt oder in falscher Reihenfolge. Ein regelmäßiger Abgleich findet verlorene Meldungen. Die Rückkehr auf die Seite gilt nie als Zahlungsbeleg | Muss | 2 |
 | FA-314 | **Freischaltung im Vereinsprofil:** Der Verein schaltet Adapter und Zahlarten je Zweck ein, mit Hinweis auf Gebühren. Zugangsdaten stehen nur in der Konfiguration des Servers, nie im Repository und nie in der Oberfläche. In der Entwicklung läuft ein Mock ohne echte Zahlung | Muss | 1 |
 | FA-315 | **Adapter zum Start ohne Dienstleister:** SEPA-Lastschrift als pain.008-Datei (Mandat mit Mandatsreferenz, Gläubiger-ID, Vorankündigung; FA-302) und Überweisung mit GiroCode (EPC-QR). Bestätigt wird von Hand, später über den Kontoauszug (CAMT.053, UC-302) | Muss | 1 |
-| FA-316 | **Erster Online-Adapter ist Mollie** (Klaus, 20.12.2026; PayPal über das verknüpfte PayPal-Konto des Vereins, Karte, Apple Pay, Google Pay, Wero). Stripe ist nur eine mögliche spätere Alternative. ⚑ vor I7 prüfen: Gebühren und Vertrag zur Auftragsverarbeitung | Muss | 2 |
+| FA-316 | **Erster Online-Adapter ist Mollie** (Klaus, 20.12.2026; PayPal über das verknüpfte PayPal-Konto des Vereins, Karte, Apple Pay, Google Pay, Wero). Stripe ist nur eine mögliche spätere Alternative. Gebühren und Datenschutz: siehe „Stand der Recherche zu Mollie“ | Muss | 2 |
 | FA-317 | **SEPA-Mandat online erteilen** durch die zahlende Person, nur nach Freischaltung je Verein (Vorgabe aus; Zustimmung der Bank ⚑) | Soll | 2 |
 
 ## Regeln zu Zahlungen (geplant)
@@ -47,6 +47,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Eine Zahlung, eine Forderung, ein Beleg:** Das Fachmodul (Beitrag, Ticket, Shop) kennt nur die Forderung. Zahlung und Erstattung sind Ereignisse
   daran, Gebühren des Anbieters eine eigene Buchung. Kartendaten speichert das System nie; sie werden nur auf der Seite des Anbieters eingegeben.
 - **Niemand wird ausgeschlossen** (Q-21, Q-26): Zu jeder Online-Zahlart gibt es einen Weg ohne Kundenkonto beim Anbieter, z. B. Überweisung oder bar.
+- **Stand der Recherche zu Mollie, 20.12.2026, ⚑ vor dem Einsatz prüfen:** Mollie sieht sich laut eigener Hilfe als eigenständiger Verantwortlicher, nicht als
+  Auftragsverarbeiter. Dann braucht es keinen Vertrag zur Auftragsverarbeitung, aber einen Hinweis im Datenschutzhinweis des Vereins. Gebühren laut einer Fachseite
+  (onlinemarktplatz.de, Dezember 2025, nicht bei Mollie selbst geprüft): keine Grundgebühr, Privatkarten aus der EU etwa 1,8 % + 0,25 €, SEPA-Lastschrift 0,35 €; bei
+  PayPal kommen dessen eigene Gebühren dazu.
 - **Stand der Recherche zu Wero, 20.12.2026, ⚑ vor dem Einsatz prüfen:** Bei Mollie ist Wero in Deutschland noch Beta und wird über den Support
   freigeschaltet; nur Euro, nicht wiederkehrend, Erstattung bis 730 Tage, Rückbuchung bis 120 Tage. Bei Stripe ist Wero für Deutschland eine Vorschau,
   ebenfalls nicht wiederkehrend, und die Bedingungen schließen Crowdfunding auf Spendenbasis aus. Für Spenden und Fundraising (Module 21 und 24)

@@ -272,6 +272,9 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Finanzen.Beitragslauf>().ToTable(t => t.HasCheckConstraint("Beitragslauf_Stand",
             "\"Von\" < \"Bis\" AND (\"FreigegebenDurchId\" IS NULL OR \"BeendetDurchId\" IS NULL)"));
+        builder.Entity<Domain.Finanzen.Pflichtstundenregel>().ToTable(t => t.HasCheckConstraint("Pflichtstundenregel_Ersatz", "\"ErsatzCentJeStunde\" >= 0"));
+        builder.Entity<Domain.Finanzen.Pflichtstundensatz>().ToTable(t => t.HasCheckConstraint("Pflichtstundensatz_Werte", "\"Minuten\" >= 0 AND \"AbAlter\" >= 0"));
+        builder.Entity<Domain.Finanzen.Stundengutschrift>().ToTable(t => t.HasCheckConstraint("Stundengutschrift_Minuten", "\"Minuten\" BETWEEN 1 AND 1440"));
         builder.Entity<Domain.Finanzen.Lastschrift>().ToTable(t => t.HasCheckConstraint("Lastschrift_Betrag", "\"BetragCent\" > 0"));
         builder.Entity<Domain.Finanzen.Zahlung>().ToTable(t => t.HasCheckConstraint("Zahlung_Werte",
             "\"BetragCent\" <> 0 AND (\"Art\" = 'Lastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Online') = (\"OnlinezahlungId\" IS NOT NULL) AND (\"Art\" = 'Bar') = (\"BarkasseId\" IS NOT NULL)"));

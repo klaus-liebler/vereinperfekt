@@ -3,6 +3,16 @@ using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Finanzen;
 
+public enum Laufart
+{
+    [Description("Beitrag")]
+    Beitrag,
+
+    /// <summary>Ersatzbetrag für nicht geleistete Pflichtstunden eines Kalenderjahrs (FA-1403).</summary>
+    [Description("Pflichtstunden")]
+    Pflichtstunden,
+}
+
 /// <summary>
 /// Beitragslauf für einen Zeitraum (UC-301). Solange er auf Freigabe wartet, gibt es nur diese Zeile; gerechnet wird immer neu. Die Freigabe durch
 /// eine zweite Person legt die Forderungen an. Verworfen = beendet.
@@ -10,6 +20,8 @@ namespace VereinPerfekt.Domain.Finanzen;
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Beitragslauf : BeendbarerArbeitsdatensatz
 {
+    public Laufart Art { get; set; }
+
     public DateOnly Von { get; set; }
 
     /// <summary>Letzter Tag des Zeitraums.</summary>
@@ -55,6 +67,8 @@ public enum Positionsart
     ErmaessigungAufnahme,
     [Description("Familienhöchstbetrag")]
     FamilieHoechstens,
+    [Description("Ersatzbetrag Pflichtstunden")]
+    Pflichtstunden,
 }
 
 /// <summary>

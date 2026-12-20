@@ -134,6 +134,7 @@ public static class Demodaten
 
         // Beitragsordnung (erfundene Beträge) mit Familienhöchstbetrag; Elif studiert, für Anna zahlt Jonas mit
         d.Beitragsordnung(verein, (tischtennis, 2400), (schach, 1200));
+        d.Pflichtstunden(verein, befreit: ute, gutschriften: [(jonas, new(2025, 4, 12), 300), (anna, new(2025, 9, 20), 240), (lena, new(2025, 9, 20), 480)]);
         d.Ermaessigung(weitereIds["Elif"], Ermaessigungsart.Studium, new(2025, 10, 1), new(2027, 10, 1));
         d.Zahler(anna, jonas);
         // Veröffentlichte Beispielnummern, keine echten Konten
@@ -755,6 +756,25 @@ public static class Demodaten
             foreach (var art in new[] { Ermaessigungsart.Studium, Ermaessigungsart.Ausbildung, Ermaessigungsart.Freiwilligendienst, Ermaessigungsart.OhneEinkommen })
             {
                 db.Add(Zeitachse.Erfassen(new Ermaessigungssatz { EinheitId = verein, Art = art, Prozent = 50 }, ab, null, start));
+            }
+        }
+
+        /// <summary>Vorjahr und laufendes Jahr: 8 Stunden ab 16, ab 65 keine, 12 € je fehlender Stunde, in der Familie gemeinsam.</summary>
+        public void Pflichtstunden(Guid verein, Guid befreit, params (Guid Person, DateOnly Tag, int Minuten)[] gutschriften)
+        {
+            DateOnly ab = new(2025, 1, 1);
+            db.Add(Zeitachse.Erfassen(new Pflichtstundenregel { EinheitId = verein, ErsatzCentJeStunde = 1200, FamilieGemeinsam = true }, ab, null, start));
+            foreach (var (alter, minuten) in new[] { (16, 480), (65, 0) })
+            {
+                db.Add(Zeitachse.Erfassen(new Pflichtstundensatz { EinheitId = verein, Status = Mitgliedsstatus.Aktiv, AbAlter = alter, Minuten = minuten }, ab, null, start));
+            }
+
+            db.Add(Zeitachse.Erfassen(new Pflichtstundenbefreiung { PersonId = befreit, Grundart = Befreiungsgrund.Ehrenamt }, ab, null, start));
+            foreach (var (person, tag, minuten) in gutschriften)
+            {
+                var g = new Stundengutschrift { PersonId = person, Datum = tag, Minuten = minuten, Taetigkeit = "Platzpflege" };
+                g.AngelegtVon(start);
+                db.Add(g);
             }
         }
 
