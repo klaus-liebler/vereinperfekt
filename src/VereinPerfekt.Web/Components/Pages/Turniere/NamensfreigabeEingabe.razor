@@ -1,0 +1,24 @@
+@* Stand der Namensfreigabe einer gemeldeten Person mit Widerruf bzw. nachträglicher Einwilligung (FA-912). *@
+@if (Freigabe is { } f)
+{
+    <span>Name öffentlich (@Anzeige.Text(f))</span>
+    <button type="button" class="leise" aria-label="@($"Einwilligung für {Name} widerrufen")" @onclick="() => Geaendert.InvokeAsync(null)">widerrufen</button>
+}
+else
+{
+    <span>nur Startnummer öffentlich</span>
+    @foreach (var e in Enum.GetValues<Einwilligende>().Where(e => !NurVertretung || e == Einwilligende.Vertretung))
+    {
+        <button type="button" class="leise" aria-label="@($"Einwilligung für {Name}: {Anzeige.Text(e)}")" @onclick="() => Geaendert.InvokeAsync(e)">Einwilligung: @Anzeige.Text(e)</button>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+
+    [Parameter] public Einwilligende? Freigabe { get; set; }
+
+    [Parameter] public bool NurVertretung { get; set; }
+
+    [Parameter] public EventCallback<Einwilligende?> Geaendert { get; set; }
+}

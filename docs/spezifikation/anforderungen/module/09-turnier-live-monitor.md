@@ -47,7 +47,12 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   zeigt nur, was ohnehin öffentlich ist.
 - **Keine öffentliche Tabelle** gilt auch für Live-Ansicht und Monitor. Vorgabe beim Anlegen: aus, wenn der älteste zugelassene Jahrgang in dem Jahr
   höchstens 11 wird (bis E-Jugend; Klaus, 20.12.2026); ohne Jahrgangsangabe an. Die Turnierleitung sieht die Tabelle immer.
-- **Einzelspieler:** Heute stehen nur Mannschaftsnamen in den Paketen. Bei Turnieren mit Einzelmeldung (Schach, Tischtennis) ist der Name der einer Person;
-  ⚑ vor dem ersten Einsatz dort fehlt die Einwilligung in die Veröffentlichung (FA-912).
+- **Einzelturnier** (Schach, Tischtennis; Einstellung am Turnier): Gemeldet werden Personen. Bei der Meldung gibt es das Häkchen „Name öffentlich in
+  Live-Ansicht, Monitor und Ergebnissen zeigen“, Vorgabe aus (Klaus, 20.12.2026). Ohne Häkchen steht überall öffentlich nur „Startnr. 7“, auch auf der
+  Seite am Feld. Alle Namen sieht nur die Turnierleitung, nicht jedes angemeldete Mitglied.
+- **Wer willigt ein?** Die volljährige Person selbst, sonst Erziehungsberechtigte oder rechtliche Betreuung. Sind nach der Ausschreibung alle minderjährig,
+  lässt das System nur Letzteres zu; sonst gilt die Angabe bei der Meldung ⚑. Eintragen und widerrufen können Turnierleitung und meldender Verein, auch
+  nach Meldeschluss und Auslosung.
+- **Widerruf** wirkt sofort auf neue Abrufe, ohne auf den Takt zu warten. Was ein Gerät schon geladen hat, lässt sich nicht zurückholen.
 - **Im Hintergrund** trennt die Seite nach einer Minute die Verbindung und holt beim Zurückkehren alles nach. Das schont den Akku.
 - **Bestehende Seiten:** `/turniere/{id}/live` und `/monitor` bleiben vorerst. Monitore können später dieselben Pakete lesen.

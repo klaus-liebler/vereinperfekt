@@ -62,6 +62,8 @@ else if (Ansicht is { } a)
             <form class="formular" @onsubmit="LiveAsync" @onsubmit:preventDefault>
                 <label class="auswahl"><input type="checkbox" @bind="liveRangliste" /> Tabellen öffentlich zeigen</label>
                 <p class="fussnote">Gilt für Live-Seite, Live-Ansicht und Monitor. Bei Turnieren für Kinder bis @Liveregeln.OhneRanglisteBisAlter Jahre ist die Vorgabe aus.</p>
+                <label class="auswahl"><input type="checkbox" @bind="liveEinzel" /> Einzelturnier: gemeldet werden Personen, keine Mannschaften</label>
+                <p class="fussnote">Im Einzelturnier steht öffentlich nur die Startnummer, außer es liegt eine Einwilligung vor.</p>
                 <label>Neue Daten höchstens alle … Sekunden <input type="number" min="@Liveregeln.TaktMindestens" max="@Liveregeln.TaktHoechstens" @bind="liveTakt" /></label>
                 <button type="submit" class="knopf">Einstellungen speichern</button>
             </form>
@@ -180,6 +182,27 @@ else if (Ansicht is { } a)
         </details>
     }
 
+    @if (leiten.Erlaubt && a.Einzelturnier && a.Mannschaften.Count > 0)
+    {
+        <details class="geraete">
+            <summary>Namen in der Öffentlichkeit (@a.Mannschaften.Count(m => m.NameOeffentlich) von @a.Mannschaften.Count mit Einwilligung)</summary>
+            <p>
+                Ohne Einwilligung steht in Live-Ansicht, Monitor und Ergebnissen nur die Startnummer; hier sehen Sie immer die Namen. Bei Minderjährigen
+                willigen die Erziehungsberechtigten ein. Ein Widerruf ist jederzeit möglich und wirkt sofort.
+            </p>
+            <ul>
+                @foreach (var m in a.Mannschaften)
+                {
+                    var freigabe = kader.FirstOrDefault(k => k.MannschaftId == m.Id)?.NameOeffentlich;
+                    <li @key="m.Id">
+                        @Namensregeln.Startnummer(m.Setzplatz): @m.Name –
+                        <NamensfreigabeEingabe Name="@m.Name" Freigabe="freigabe" NurVertretung="nurVertretung" Geaendert="e => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(m.Id, e))" />
+                    </li>
+                }
+            </ul>
+        </details>
+    }
+
     @if (a.Phase == Turnierphase.Planung)
     {
         <section aria-labelledby="mannschaften">
@@ -194,9 +217,13 @@ else if (Ansicht is { } a)
                 </ol>
             }
             <form class="formular" @onsubmit="MeldenAsync" @onsubmit:preventDefault>
-                <label>Mannschaft bzw. Name <input @bind="neuName" maxlength="120" /></label>
-                <label>Verein <input @bind="neuVerein" maxlength="120" placeholder="leer = wie Name" /></label>
+                <label>@(a.Einzelturnier ? "Name der Person" : "Mannschaft") <input @bind="neuName" maxlength="120" /></label>
+                <label>Verein <input @bind="neuVerein" maxlength="120" placeholder="leer = ohne Verein" /></label>
                 <label>Hinweis für die Turnierleitung (Begleitung, Barrierefreiheit) <input @bind="neuBemerkung" maxlength="300" /></label>
+                @if (a.Einzelturnier)
+                {
+                    <NamensfreigabeWahl @bind-Einwilligung="neuFreigabe" NurVertretung="nurVertretung" />
+                }
                 <BegruendeterButton Typ="submit" Freigabe="melden">Melden</BegruendeterButton>
             </form>
             @if (leiten.Erlaubt)
@@ -319,6 +346,8 @@ else if (Ansicht is { } a)
     private NaechsteSchritte? schritte;
     private string? fehler;
     private string neuName = "", neuVerein = "", neuBemerkung = "";
+    private Einwilligende? neuFreigabe;
+    private bool nurVertretung => Namensregeln.NurVertretung(ausschreibung.JahrgangAb, Ansicht!.Datum.Year);
     private int? startwert;
     private IReadOnlyList<Zugangslink> geraete = [];
     private readonly Dictionary<string, Freigabe> losFreigaben = [];
@@ -327,7 +356,7 @@ else if (Ansicht is { } a)
     private string planFuer = "";
     private List<Planschritt> plan = [];
     private bool planEigener, planGeladen;
-    private bool liveRangliste, liveGeladen;
+    private bool liveRangliste, liveEinzel, liveGeladen;
     private int liveTakt;
 
     [Inject] private IConfiguration Konfiguration { get; set; } = default!;
@@ -346,6 +375,8 @@ else if (Ansicht is { } a)
     private string monitorName = "";
 
     [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    protected override Task<Turnieransicht> AnsichtLadenAsync() => Dienst.EigeneAnsichtAsync(Id);
 
     protected override async Task NachDemLadenAsync()
     {
@@ -368,7 +399,7 @@ else if (Ansicht is { } a)
 
         if (!liveGeladen)
         {
-            (liveRangliste, liveTakt, liveGeladen) = (Ansicht!.RanglisteOeffentlich, Ansicht.LiveTaktSekunden, true);
+            (liveRangliste, liveEinzel, liveTakt, liveGeladen) = (Ansicht!.RanglisteOeffentlich, Ansicht.Einzelturnier, Ansicht.LiveTaktSekunden, true);
         }
 
         losFreigaben.Clear();
@@ -415,8 +446,8 @@ else if (Ansicht is { } a)
 
     private Task MeldenAsync() => AusfuehrenAsync(async () =>
     {
-        var r = await Dienst.MannschaftMeldenAsync(Id, neuName, neuVerein, neuBemerkung);
-        (neuName, neuVerein, neuBemerkung) = ("", "", "");
+        var r = await Dienst.MannschaftMeldenAsync(Id, neuName, neuVerein, neuBemerkung, Ansicht!.Einzelturnier ? neuFreigabe : null);
+        (neuName, neuVerein, neuBemerkung, neuFreigabe) = ("", "", "", null);
         return r;
     });
 
@@ -484,7 +515,7 @@ else if (Ansicht is { } a)
 
     private Task AusblendenAsync(Guid id) => AusfuehrenAsync(() => Monitore.HinweisAusblendenAsync(id));
 
-    private Task LiveAsync() => AusfuehrenAsync(() => Dienst.LiveEinstellenAsync(Id, liveTakt, liveRangliste));
+    private Task LiveAsync() => AusfuehrenAsync(() => Dienst.LiveEinstellenAsync(Id, liveTakt, liveRangliste, liveEinzel));
 
     private Task LosAsync(string gruppe) => AusfuehrenAsync(() => Dienst.LosentscheidAsync(Id, gruppe));
 

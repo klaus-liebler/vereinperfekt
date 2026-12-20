@@ -1,0 +1,33 @@
+@* Einwilligung in die Veröffentlichung des Namens im Einzelturnier (FA-912); Vorgabe aus. *@
+<label class="auswahl"><input type="checkbox" checked="@(Einwilligung is not null)" @onchange="UmschaltenAsync" /> @Namensregeln.Text</label>
+@if (Einwilligung is not null)
+{
+    @if (NurVertretung)
+    {
+        <p class="fussnote">Einwilligung durch: @Anzeige.Text(Einwilligende.Vertretung)</p>
+    }
+    else
+    {
+        <label>
+            Eingewilligt hat
+            <select value="@Einwilligung" @onchange="e => EinwilligungChanged.InvokeAsync(Enum.Parse<Einwilligende>((string)e.Value!))">
+                @foreach (var e in Enum.GetValues<Einwilligende>())
+                {
+                    <option value="@e">@Anzeige.Text(e)</option>
+                }
+            </select>
+        </label>
+    }
+}
+<p class="fussnote">Freiwillig und jederzeit widerrufbar. Ohne Häkchen steht öffentlich nur die Startnummer. Für Minderjährige entscheiden die Erziehungsberechtigten.</p>
+
+@code {
+    [Parameter] public Einwilligende? Einwilligung { get; set; }
+
+    [Parameter] public EventCallback<Einwilligende?> EinwilligungChanged { get; set; }
+
+    [Parameter] public bool NurVertretung { get; set; }
+
+    /// <summary>Vorausgewählt ist die Vertretung: Im Zweifel fragt man bei den Eltern nach.</summary>
+    private Task UmschaltenAsync(ChangeEventArgs e) => EinwilligungChanged.InvokeAsync((bool)e.Value! ? Einwilligende.Vertretung : null);
+}

@@ -44,6 +44,12 @@ public class Turnier : Arbeitsdatensatz
 
     public Regelwerk Regelwerk { get; set; }
 
+    /// <summary>
+    /// Gemeldet werden einzelne Personen statt Mannschaften (Schach, Tischtennis). Öffentlich steht dann nur die Startnummer, solange keine
+    /// <see cref="Namensfreigabe"/> vorliegt (FA-912).
+    /// </summary>
+    public bool Einzelturnier { get; set; }
+
     public int Felder { get; set; } = 2;
 
     public int SpieldauerMinuten { get; set; } = 12;
@@ -126,12 +132,52 @@ public class Turniermannschaft : Arbeitsdatensatz
     /// <summary>Eigene Einheit (Mannschaft des ausrichtenden Vereins).</summary>
     public Guid? EinheitId { get; set; }
 
-    /// <summary>1 = stärkste Mannschaft; bestimmt den Lostopf.</summary>
+    /// <summary>1 = stärkste Mannschaft; bestimmt den Lostopf. Im Turnier eindeutig und zugleich die Startnummer im Einzelturnier.</summary>
     public int Setzplatz { get; set; }
 
     /// <summary>Hinweis für Barrierefreiheit und Begleitung (Modul 6), sichtbar nur für die Turnierleitung.</summary>
     [Schutzstufe(Schutzstufe.Intern)]
     public string? Bemerkung { get; set; }
+}
+
+/// <summary>Wer in die Veröffentlichung des Namens einwilligt.</summary>
+public enum Einwilligende
+{
+    [Description("Teilnehmer/in selbst, volljährig")]
+    Selbst,
+
+    [Description("Erziehungsberechtigte oder rechtliche Betreuung")]
+    Vertretung,
+}
+
+/// <summary>
+/// Einwilligung, den Namen im Einzelturnier öffentlich zu zeigen, oder ihr Widerruf (FA-912; Klaus, 20.12.2026). Unveränderlich, es gilt der
+/// jüngste Eintrag; ohne Eintrag bleibt der Name verborgen. Wer es wann eingetragen hat, steht im <see cref="Vorgang"/>.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Namensfreigabe : Ereignissatz
+{
+    public Guid TurniermannschaftId { get; set; }
+
+    /// <summary>Wer eingewilligt hat; leer = widerrufen.</summary>
+    public Einwilligende? Einwilligung { get; set; }
+
+    /// <summary>Fassung des Textes, dem zugestimmt wurde; leer beim Widerruf.</summary>
+    public string? Fassung { get; set; }
+}
+
+/// <summary>Regeln für Namen im Einzelturnier (FA-912).</summary>
+public static class Namensregeln
+{
+    /// <summary>Fassung des Einwilligungstextes; ändert sich der Text, steigt die Fassung (⚑ Text prüfen).</summary>
+    public const string Fassung = "2026-12";
+
+    public const string Text = "Name öffentlich in Live-Ansicht, Monitor und Ergebnissen zeigen";
+
+    public static string Startnummer(int setzplatz) => $"Startnr. {setzplatz}";
+
+    /// <summary>Sind nach der Ausschreibung alle minderjährig, können nur die Erziehungsberechtigten einwilligen.</summary>
+    public static bool NurVertretung(int? jahrgangAb, int jahr) => jahrgangAb is { } j && jahr - j < 18;
 }
 
 /// <summary>Wozu gelost wurde.</summary>

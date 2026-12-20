@@ -195,6 +195,9 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Turniere.Turnier>().ToTable(t => t.HasCheckConstraint("Turnier_LiveTakt",
             $"\"LiveTaktSekunden\" BETWEEN {Domain.Turniere.Liveregeln.TaktMindestens} AND {Domain.Turniere.Liveregeln.TaktHoechstens}"));
+        builder.Entity<Domain.Turniere.Turniermannschaft>().HasIndex(m => new { m.TurnierId, m.Setzplatz }).IsUnique();   // zugleich Startnummer
+        builder.Entity<Domain.Turniere.Namensfreigabe>().ToTable(t => t.HasCheckConstraint("Namensfreigabe_Fassung",
+            "(\"Einwilligung\" IS NULL) = (\"Fassung\" IS NULL)"));
         builder.Entity<Domain.Turniere.Turniermannschaft>().ToTable(t => t.HasCheckConstraint("Turniermannschaft_Verein",
             "\"OrganisationId\" IS NULL OR \"EinheitId\" IS NULL"));
         builder.Entity<Domain.Turniere.Kadereintrag>().ToTable(t => t.HasCheckConstraint("Kadereintrag_Bezug",

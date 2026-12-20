@@ -229,7 +229,7 @@ public static class Demodaten
         }, planung);
         db.AddRange(meisterschaft, Neu(new Turnier
         {
-            VeranstaltungId = meisterschaft.Id, Beginn = new TimeOnly(14, 0), Regelwerk = Regelwerk.Saetze, Felder = 4, SpieldauerMinuten = 20, WechselzeitMinuten = 5,
+            VeranstaltungId = meisterschaft.Id, Beginn = new TimeOnly(14, 0), Regelwerk = Regelwerk.Saetze, Einzelturnier = true, Felder = 4, SpieldauerMinuten = 20, WechselzeitMinuten = 5,
             Gruppen = 2, SpielUmPlatzDrei = false,
         }, planung));
 

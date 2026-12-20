@@ -94,6 +94,10 @@ Finale von selbst, und die Meldung nennt die betroffenen Spiele (UC-807). `Turni
 und Monitor zum Neuladen an (FA-807). Unentscheidbarer Gleichstand auf einem Endrundenplatz sperrt die Bestätigung der Endrunde mit
 Begründung, bis die Turnierleitung per Los (`Losprotokoll` mit Zweck Gleichstand, gezogene Reihenfolge als `Losentscheidplatz`) entscheidet. `Tabelle.LosAnwenden` wendet ein Los nur an, solange die gleichstehende Menge genau übereinstimmt. Weicht die Ausschreibung von der Vorgabe der Sportart ab, steht die Kriterienreihenfolge als `Turnierkriterium` am Turnier.
 
+Namen im Einzelturnier (FA-912): `Namensfreigabe` ist ein Ereignis (Einwilligung oder Widerruf, es gilt der jüngste Eintrag). Öffentliche Namen entscheidet
+nur `TurnierDienst`: `AnsichtAsync` ist die öffentliche Ansicht und deshalb die Vorgabe, `EigeneAnsichtAsync` zeigt der Turnierleitung alles. Der Setzplatz ist
+je Turnier eindeutig und zugleich die Startnummer.
+
 Geräte ohne Konto (FA-804, FA-901) bekommen einen `Zugangslink` (Art Feld oder Monitor): Code aus 24 bzw. 12 Zeichen ohne
 verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf beendet ihn. Neue Feld-Links widerrufen die alten; offene
 Seiten prüfen den Code bei jedem Neuladen und sperren sich.

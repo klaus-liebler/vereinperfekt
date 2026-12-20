@@ -452,7 +452,7 @@ public class TurnierDienstTests(Testdatenbank t)
         var (pfad, _) = await melde.EinladenAsync(id, "FC Wiesenau", A);
         var code = pfad["meldung/".Length..];
 
-        await anonym.MannschaftMeldenAsync(code, "FC Wiesenau E1", A);
+        await anonym.MannschaftMeldenAsync(code, "FC Wiesenau E1", abbruch: A);
         var portal = (await anonym.PortalAsync(code, A))!;
         var mannschaft = portal.Mannschaften.Single().MannschaftId;
         portal.Offen.Erlaubt.ShouldBeTrue();
@@ -472,7 +472,7 @@ public class TurnierDienstTests(Testdatenbank t)
         // Meldeschluss in der Vergangenheit sperrt das Portal
         await melde.AusschreibungSetzenAsync(id, schluss.AddDays(-5), new Kaderregeln(2016, 2017, 3, false), A);
         (await anonym.PortalAsync(code, A))!.Offen.Grundcode.ShouldBe("MELDESCHLUSS");
-        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.MannschaftMeldenAsync(code, "FC Wiesenau E2", A))).Grundcode.ShouldBe("MELDESCHLUSS");
+        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.MannschaftMeldenAsync(code, "FC Wiesenau E2", abbruch: A))).Grundcode.ShouldBe("MELDESCHLUSS");
 
         // Klaus 19.12.2026: Der Kader muss erst vor dem ersten Spiel feststehen – nach dem Meldeschluss geht er noch
         await anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Ben", 2017, null, null, abbruch: A);
@@ -492,5 +492,101 @@ public class TurnierDienstTests(Testdatenbank t)
         (ohne.Befunde.Count, ohne.KaderNoetig, ohne.Ueberfaellig).ShouldBe((0, false, false));
         (await Should.ThrowAsync<FachlicherFehler>(() => anonym.KaderEintragenAsync(code, mannschaft, Kaderrolle.Spieler, "Eva", 2016, null, null, abbruch: A)))
             .Grundcode.ShouldBe("KEIN_KADER");
+    }
+
+    [Fact]
+    public async Task Einzelturnier_zeigt_oeffentlich_nur_Namen_mit_Einwilligung_und_der_Widerruf_wirkt_sofort()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var ereignisse = new Turnierereignisse();
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson, ereignisse);
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Schnellschach", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle",
+            Regelwerk.Schach, Gruppen: 1, Einzelturnier: true), A);
+        await leitung.MannschaftMeldenAsync(id, "Ada Beispiel", "SV Auental", "braucht einen ruhigen Platz", Einwilligende.Selbst, A);
+        (await leitung.MannschaftMeldenAsync(id, "Ben Beispiel", "FC Wiesenau", abbruch: A)).Meldung.ShouldContain("Startnr. 2");
+        await leitung.MannschaftMeldenAsync(id, "Cem Beispiel", "", abbruch: A);
+        await leitung.AuslosenAsync(id, 1, A);
+
+        // Turnierleitung sieht alles, alle anderen nur Namen mit Einwilligung; nirgends Bemerkung oder Verein der übrigen
+        var intern = await leitung.EigeneAnsichtAsync(id, A);
+        intern.Mannschaften.Select(m => m.Name).ShouldBe(["Ada Beispiel", "Ben Beispiel", "Cem Beispiel"]);
+        intern.Mannschaften.Select(m => m.NameOeffentlich).ShouldBe([true, false, false]);
+        foreach (var offen in new[] { await leitung.AnsichtAsync(id, A), await t.Turniere(db, await PersonAsync(db, "anna.brinkmann")).EigeneAnsichtAsync(id, A) })
+        {
+            offen.Mannschaften.Select(m => (m.Name, m.Bemerkung)).ShouldBe([("Ada Beispiel", null), ("Startnr. 2", null), ("Startnr. 3", null)]);
+            offen.Mannschaften[1].Verein.ShouldBeEmpty();
+            offen.Mannschaftsname(offen.Mannschaften[1].Id).ShouldBe("Startnr. 2");
+            offen.Spiele.SelectMany(s => new[] { s.HeimText, s.GastText }).Distinct().Order(StringComparer.Ordinal).ShouldBe(["Ada Beispiel", "Startnr. 2", "Startnr. 3"]);
+        }
+
+        // Datenpakete der Live-Seite: keine Namen ohne Einwilligung, Widerruf ohne Warten auf den Takt
+        var uhr = new FesteZeit(new DateTimeOffset(Testdatenbank.Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
+        using var verteiler = new Live.LiveVerteiler(new Direktquelle(leitung, id), ereignisse, uhr);
+        async Task<string> AllesAsync() => string.Concat((await verteiler.OeffnenAsync(Live.LiveVerteiler.Code(id), A))!.Pakete.Values.Select(p => System.Text.Encoding.UTF8.GetString(p.Inhalt)));
+        var pakete = await AllesAsync();
+        pakete.ShouldContain("Ada Beispiel");
+        pakete.ShouldContain("Startnr. 2");
+        new[] { "Ben", "Cem", "Wiesenau", "ruhigen" }.ShouldAllBe(x => !pakete.Contains(x));
+
+        await leitung.EintragenAsync(intern.Spiele[0].Id, 2, 0, abbruch: A);
+        (await AllesAsync()).ShouldContain("\"toreHeim\":2");   // startet die Wartezeit des Takts
+        await leitung.NamensfreigabeAsync(intern.Mannschaften[0].Id, null, A);
+        (await AllesAsync()).ShouldNotContain("Beispiel");
+        await leitung.NamensfreigabeAsync(intern.Mannschaften[1].Id, Einwilligende.Vertretung, A);
+        (await AllesAsync()).ShouldContain("Ben Beispiel");
+
+        // Rechte und Schutz vor versehentlichem Veröffentlichen
+        var anna = t.Turniere(db, await PersonAsync(db, "anna.brinkmann"));
+        (await Should.ThrowAsync<FachlicherFehler>(() => anna.NamensfreigabeAsync(intern.Mannschaften[2].Id, Einwilligende.Selbst, A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
+        (await Should.ThrowAsync<FachlicherFehler>(() => leitung.LiveEinstellenAsync(id, 15, true, false, A))).Grundcode.ShouldBe("EINZEL_HAT_MELDUNGEN");
+    }
+
+    private sealed class Direktquelle(TurnierDienst dienst, Guid turnier) : Live.ILivequelle
+    {
+        public Task<IReadOnlyList<Guid>> TurniereAsync(CancellationToken abbruch) => Task.FromResult<IReadOnlyList<Guid>>([turnier]);
+
+        public Task<Turnieransicht> AnsichtAsync(Guid turnierId, CancellationToken abbruch) => dienst.AnsichtAsync(turnierId, abbruch);
+    }
+
+    [Fact]
+    public async Task Gastverein_traegt_Einwilligung_der_Eltern_ein_und_widerruft_auch_nach_Meldeschluss()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
+        var melde = t.Meldungen(db, Demodaten.Vorfuehrperson);
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var jahr = Testdatenbank.Turniertag.Year;
+        var schluss = new DateTimeOffset(Testdatenbank.Turniertag.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Jugendschach", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle",
+            Regelwerk.Schach, Gruppen: 1, Meldeschluss: schluss, Ausschreibung: new Kaderregeln(jahr - 17, jahr - 8, null, false, Kaderangabe.Keine), Einzelturnier: true), A);
+        var (pfad, _) = await melde.EinladenAsync(id, "FC Wiesenau", A);
+        var code = pfad["meldung/".Length..];
+        var gast = t.Meldungen(db, null);
+        await leitung.MannschaftMeldenAsync(id, "Dana Muster", "SV Auental", abbruch: A);
+
+        (await Should.ThrowAsync<FachlicherFehler>(() => gast.MannschaftMeldenAsync(code, "Emil Muster", Einwilligende.Selbst, A))).Grundcode.ShouldBe("NUR_ELTERN");
+        db.ChangeTracker.Clear();
+        await gast.MannschaftMeldenAsync(code, "Emil Muster", Einwilligende.Vertretung, A);
+        await gast.MannschaftMeldenAsync(code, "Dana Muster", abbruch: A);   // gleicher Name bei einem anderen Verein: erlaubt und nicht verraten
+        var portal = (await gast.PortalAsync(code, A))!;
+        (portal.Einzelturnier, portal.NurVertretung).ShouldBe((true, true));
+        portal.Mannschaften.Select(m => (m.Startnummer, m.NameOeffentlich)).ShouldBe([(2, Einwilligende.Vertretung), (3, null)]);
+
+        // Zurückgezogen: Freigabe weg, Startnummer nicht doppelt vergeben
+        await gast.MannschaftZurueckziehenAsync(code, portal.Mannschaften[1].MannschaftId, A);
+        await gast.MannschaftZurueckziehenAsync(code, portal.Mannschaften[0].MannschaftId, A);
+        await gast.MannschaftMeldenAsync(code, "Emil Muster", Einwilligende.Vertretung, A);
+        await leitung.MannschaftMeldenAsync(id, "Fine Muster", "", abbruch: A);
+        (await leitung.AnsichtAsync(id, A)).Mannschaften.Select(m => m.Name).ShouldBe(["Startnr. 1", "Emil Muster", "Startnr. 3"]);
+
+        await melde.AusschreibungSetzenAsync(id, schluss.AddDays(-5), new Kaderregeln(jahr - 17, jahr - 8, null, false, Kaderangabe.Keine), A);
+        var emil = (await gast.PortalAsync(code, A))!.Mannschaften.Single();
+        await gast.NamensfreigabeAsync(code, emil.MannschaftId, null, A);
+        (await leitung.AnsichtAsync(id, A)).Mannschaften.ShouldAllBe(m => m.Name.StartsWith("Startnr."));
+        var dana = (await leitung.EigeneAnsichtAsync(id, A)).Mannschaften[0].Id;
+        (await Should.ThrowAsync<FachlicherFehler>(() => gast.NamensfreigabeAsync(code, dana, Einwilligende.Vertretung, A))).Grundcode.ShouldBe("FREMD");
     }
 }

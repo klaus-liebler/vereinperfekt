@@ -196,8 +196,9 @@ public sealed class LiveVerteiler : IDisposable
         var jetzt = zeit.GetUtcNow();
         var takt = TimeSpan.FromSeconds(a.LiveTaktSekunden);
         var erster = stand.Pakete.Count == 0;
-        // Was nicht mehr öffentlich ist, verschwindet ohne Rücksicht auf den Takt (FA-912).
-        var sofort = !erster && stand.Rangliste != a.RanglisteOeffentlich;
+        // Was nicht mehr öffentlich ist (Tabellen, widerrufene Namen), verschwindet ohne Rücksicht auf den Takt (FA-912).
+        var oeffentlich = $"{a.RanglisteOeffentlich}\n{string.Join('\n', a.Mannschaften.Select(m => m.Name))}";
+        var sofort = !erster && stand.Oeffentlich != oeffentlich;
         var faellig = DateTimeOffset.MaxValue;
         var neu = ImmutableDictionary.CreateBuilder<string, Livepaket>();
         var geaendert = false;
@@ -221,7 +222,7 @@ public sealed class LiveVerteiler : IDisposable
         }
 
         geaendert |= stand.Pakete.Keys.Any(k => !neu.ContainsKey(k));
-        (stand.Rangliste, stand.Takt, stand.Berechnet, stand.Pakete) = (a.RanglisteOeffentlich, a.LiveTaktSekunden, jetzt, neu.ToImmutable());
+        (stand.Oeffentlich, stand.Takt, stand.Berechnet, stand.Pakete) = (oeffentlich, a.LiveTaktSekunden, jetzt, neu.ToImmutable());
         stand.Faellig = faellig;
         if (faellig != DateTimeOffset.MaxValue && Volatile.Read(ref stand.Zuschauer) > 0)
         {
@@ -290,7 +291,7 @@ public sealed class Livestand(Guid turnierId)
 
     internal SemaphoreSlim Sperre { get; } = new(1);
 
-    internal bool Rangliste { get; set; }
+    internal string Oeffentlich = string.Empty;   // Tabellen ja/nein und die gezeigten Namen
 
     internal DateTimeOffset Berechnet { get; set; } = DateTimeOffset.MinValue;
 

@@ -34,7 +34,7 @@ else if (portal is { } p)
         <dt>Pass-/Lizenznummer</dt><dd>@(p.Regeln.PassnummerPflicht ? "erforderlich" : "nicht erforderlich")</dd>
         <dt>Rückennummer, Position</dt><dd>@Pflichtangaben(p.Regeln)</dd>
     </dl>
-    <p class="fussnote">Wir speichern nur Name, Geburtsjahr und – falls verlangt – Rückennummer, Position und Passnummer. Die Angaben sehen nur Sie und die Turnierleitung; öffentlich erscheint nur der Mannschaftsname. @p.KaderLoeschfrist Tage nach dem Turnier löschen wir den Kader.</p>
+    <p class="fussnote">Wir speichern nur Name, Geburtsjahr und – falls verlangt – Rückennummer, Position und Passnummer. Die Angaben sehen nur Sie und die Turnierleitung; öffentlich erscheint nur @(p.Einzelturnier ? "die Startnummer, mit Einwilligung auch der Name" : "der Mannschaftsname"). @p.KaderLoeschfrist Tage nach dem Turnier löschen wir den Kader.</p>
     }
 
     <NaechsteSchritteAnzeige Schritte="schritte" />
@@ -60,6 +60,13 @@ else if (portal is { } p)
                     <span class="status ok">gemeldet</span>
                 }
             </h2>
+            @if (p.Einzelturnier)
+            {
+                <p>
+                    @Namensregeln.Startnummer(m.Startnummer):
+                    <NamensfreigabeEingabe Name="@m.Name" Freigabe="m.NameOeffentlich" NurVertretung="p.NurVertretung" Geaendert="e => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(Code, m.MannschaftId, e))" />
+                </p>
+            }
             @if (m.Kader.Count > 0)
             {
                 <div class="rollbar">
@@ -133,7 +140,7 @@ else if (portal is { } p)
             }
             @if (p.Offen.Erlaubt)
             {
-                <button type="button" class="leise" @onclick="() => ZurueckziehenAsync(m.MannschaftId)">Mannschaft zurückziehen</button>
+                <button type="button" class="leise" @onclick="() => ZurueckziehenAsync(m.MannschaftId)">@(p.Einzelturnier ? "Meldung" : "Mannschaft") zurückziehen</button>
             }
         </section>
     }
@@ -141,8 +148,12 @@ else if (portal is { } p)
     @if (p.Offen.Erlaubt)
     {
         <form class="formular" @onsubmit="MeldenAsync" @onsubmit:preventDefault>
-            <label>Weitere Mannschaft melden <input @bind="neueMannschaft" maxlength="120" placeholder="@($"z. B. {p.Verein} E1")" /></label>
-            <button type="submit" class="knopf">Mannschaft melden</button>
+            <label>Weitere @(p.Einzelturnier ? "Person" : "Mannschaft") melden <input @bind="neueMannschaft" maxlength="120" placeholder="@(p.Einzelturnier ? "Vor- und Nachname" : $"z. B. {p.Verein} E1")" /></label>
+            @if (p.Einzelturnier)
+            {
+                <NamensfreigabeWahl @bind-Einwilligung="neueFreigabe" NurVertretung="p.NurVertretung" />
+            }
+            <button type="submit" class="knopf">@(p.Einzelturnier ? "Person" : "Mannschaft") melden</button>
         </form>
     }
 }
@@ -158,6 +169,7 @@ else if (portal is { } p)
     private string? fehler;
     private NaechsteSchritte? schritte;
     private string neueMannschaft = "";
+    private Einwilligende? neueFreigabe;
     private readonly Dictionary<Guid, Eintrag> eingaben = [];
 
     protected override async Task OnInitializedAsync() => await LadenAsync();
@@ -181,8 +193,8 @@ else if (portal is { } p)
 
     private Task MeldenAsync() => AusfuehrenAsync(async () =>
     {
-        var r = await Dienst.MannschaftMeldenAsync(Code, neueMannschaft);
-        neueMannschaft = "";
+        var r = await Dienst.MannschaftMeldenAsync(Code, neueMannschaft, neueFreigabe);
+        (neueMannschaft, neueFreigabe) = ("", null);
         return r;
     });
 

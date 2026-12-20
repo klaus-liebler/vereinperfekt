@@ -44,7 +44,11 @@ public sealed record SpielAnsicht(
 }
 
 /// <summary>Eine Mannschaft mit ihrer Gruppe (falls ausgelost).</summary>
-public sealed record MannschaftAnsicht(Guid Id, string Name, string Verein, int Setzplatz, string? Gruppe, string? Bemerkung);
+public sealed record MannschaftAnsicht(Guid Id, string Name, string Verein, int Setzplatz, string? Gruppe, string? Bemerkung)
+{
+    /// <summary>Im Einzelturnier: liegt die Einwilligung vor, den Namen öffentlich zu zeigen (FA-912)? Bei Mannschaften immer ja.</summary>
+    public bool NameOeffentlich { get; init; } = true;
+}
 
 /// <summary>Vollständiger, zur Laufzeit berechneter Stand eines Turniers (Tabellen und Besetzungen werden nicht gespeichert).</summary>
 public sealed record Turnieransicht(
@@ -74,6 +78,9 @@ public sealed record Turnieransicht(
     /// <summary>Ob Tabellen und was sich daraus ergibt öffentlich zu sehen sind (FA-912); die Turnierleitung sieht sie immer.</summary>
     public bool RanglisteOeffentlich { get; init; } = true;
 
+    /// <summary>Teilnehmende sind einzelne Personen; in der öffentlichen Ansicht steht ohne Einwilligung nur die Startnummer.</summary>
+    public bool Einzelturnier { get; init; }
+
     public int LiveTaktSekunden { get; init; } = Liveregeln.TaktVorgabe;
 
     public string Mannschaftsname(Guid id) => namen.GetValueOrDefault(id, "?");
@@ -100,7 +107,8 @@ public sealed record TurnierEntwurf(
     bool SpielUmPlatzDrei = true,
     IReadOnlyList<Kriterium>? Kriterien = null,
     DateTimeOffset? Meldeschluss = null,
-    Kaderregeln? Ausschreibung = null);
+    Kaderregeln? Ausschreibung = null,
+    bool Einzelturnier = false);
 
 /// <summary>Protokollierter Losentscheid in einer Gruppe.</summary>
 public sealed record LosAnsicht(string Gruppe, int Startwert, DateTimeOffset Zeitpunkt, IReadOnlyList<string> Reihenfolge);

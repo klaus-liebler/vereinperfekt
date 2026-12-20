@@ -63,7 +63,7 @@ public abstract class TurnierAnsichtBasis : ComponentBase, IDisposable
     {
         try
         {
-            Ansicht = await Dienst.AnsichtAsync(Id);
+            Ansicht = await AnsichtLadenAsync();
             Stand = DateTimeOffset.UtcNow;
             Ladefehler = null;
             await NachDemLadenAsync();
@@ -73,6 +73,9 @@ public abstract class TurnierAnsichtBasis : ComponentBase, IDisposable
             Ladefehler = f.Message;
         }
     }
+
+    /// <summary>Vorgabe: die öffentliche Ansicht (FA-912).</summary>
+    protected virtual Task<Turnieransicht> AnsichtLadenAsync() => Dienst.AnsichtAsync(Id);
 
     /// <summary>Vor dem ersten Laden, z. B. um aus einem Code das Turnier zu bestimmen; false = nicht laden.</summary>
     protected virtual Task<bool> VorbereitenAsync() => Task.FromResult(true);

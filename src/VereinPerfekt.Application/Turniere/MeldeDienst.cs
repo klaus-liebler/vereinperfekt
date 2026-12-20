@@ -18,12 +18,23 @@ public sealed record KaderAnsicht(Guid MannschaftId, string Name, string Verein,
 
     public int Spieler => Kader.Count(k => k.Rolle == Kaderrolle.Spieler);
 
+    /// <summary>Im Einzelturnier: wer eingewilligt hat, den Namen öffentlich zu zeigen; leer = nur die Startnummer (FA-912).</summary>
+    public Einwilligende? NameOeffentlich { get; init; }
+
+    public int Startnummer { get; init; }
+
     public bool Bestaetigbar => !Befunde.Any(b => b.Sperrt);
 }
 
 /// <summary>Was ein Gastverein im Meldeportal sieht.</summary>
 public sealed record Portalansicht(Guid TurnierId, string Turnier, DateOnly Datum, string Ort, string Verein, DateTimeOffset? Meldeschluss,
-    Kaderregeln Regeln, Freigabe Offen, IReadOnlyList<KaderAnsicht> Mannschaften, int KaderLoeschfrist);
+    Kaderregeln Regeln, Freigabe Offen, IReadOnlyList<KaderAnsicht> Mannschaften, int KaderLoeschfrist)
+{
+    public bool Einzelturnier { get; init; }
+
+    /// <summary>Alle Zugelassenen sind minderjährig: Einwilligen können nur Erziehungsberechtigte.</summary>
+    public bool NurVertretung { get; init; }
+}
 
 /// <summary>
 /// Online-Meldung (UC-802, UC-810, FA-809): Die Turnierleitung lädt Gastvereine per Link ein (ein Zugang je Verein, kein Personenkonto).
@@ -135,10 +146,30 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         var (t, v) = await turniere.LadenAsync(zugang.TurnierId!.Value, abbruch: abbruch);
         var verein = await db.Q<Domain.Verein.Organisation>().Where(o => o.Id == zugang.OrganisationId).Select(o => o.Name).FirstAsync(abbruch);
         return new Portalansicht(t.Id, TurnierDienst.Turniername(v, t), v.Datum, v.Ort, verein, t.Meldeschluss, Regeln(t), await OffenAsync(t, abbruch),
-            await KaderAsync(t, v, zugang.OrganisationId, abbruch), await LoeschfristAsync(abbruch));
+            await KaderAsync(t, v, zugang.OrganisationId, abbruch), await LoeschfristAsync(abbruch))
+        {
+            Einzelturnier = t.Einzelturnier, NurVertretung = Namensregeln.NurVertretung(t.JahrgangAb, v.Datum.Year),
+        };
     }
 
-    public async Task<NaechsteSchritte> MannschaftMeldenAsync(string code, string name, CancellationToken abbruch = default)
+    /// <summary>
+    /// Einwilligung oder Widerruf für einen eigenen Namen (FA-912). Anders als die Meldung selbst auch nach Meldeschluss und Auslosung, solange der
+    /// Link gilt; danach nimmt die Turnierleitung den Widerruf entgegen.
+    /// </summary>
+    public async Task<NaechsteSchritte> NamensfreigabeAsync(string code, Guid mannschaftId, Einwilligende? einwilligung, CancellationToken abbruch = default)
+    {
+        var zugang = await turniere.GeraetAsync(code, Zugangslinkart.Gastverein, abbruch)
+                     ?? throw new FachlicherFehler("LINK_UNGUELTIG", "Dieser Meldelink gilt nicht (mehr). Bitte bei der Turnierleitung nachfragen.");
+        var (t, v) = await turniere.LadenAsync(zugang.TurnierId!.Value, abbruch: abbruch);
+        var m = await EigeneMannschaftAsync(zugang, mannschaftId, abbruch);
+        TurnierDienst.Namensfreigeben(db, t, v.Datum.Year, m.Id, einwilligung,
+            db.NeuerVorgang(einwilligung is null ? "Namensfreigabe widerrufen" : "Namensfreigabe erteilt", ausfuehrung, zeit, zugangslink: zugang.Id));
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(t.Id);
+        return NaechsteSchritte.Mit(TurnierDienst.Freigabetext(m, einwilligung));
+    }
+
+    public async Task<NaechsteSchritte> MannschaftMeldenAsync(string code, string name, Einwilligende? nameOeffentlich = null, CancellationToken abbruch = default)
     {
         var (zugang, t) = await OffenerZugangAsync(code, abbruch);
         if (string.IsNullOrWhiteSpace(name))
@@ -147,17 +178,26 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         }
 
         var vorhandene = await db.Q<Turniermannschaft>().Where(m => m.TurnierId == t.Id).ToListAsync(abbruch);
-        if (vorhandene.Any(m => string.Equals(m.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase)))
+        // Im Einzelturnier nur unter den eigenen prüfen: Gleiche Namen gibt es, und die Meldung verriete sonst fremde Teilnehmende.
+        if (vorhandene.Any(m => (!t.Einzelturnier || m.OrganisationId == zugang.OrganisationId) && string.Equals(m.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase)))
         {
             throw new FachlicherFehler("DOPPELT", $"Eine Mannschaft „{name.Trim()}“ ist schon gemeldet. Bitte einen eindeutigen Namen wählen.");
         }
 
-        var mannschaft = new Turniermannschaft { TurnierId = t.Id, Name = name.Trim(), OrganisationId = zugang.OrganisationId, Setzplatz = vorhandene.Count + 1 };
-        mannschaft.AngelegtVon(db.NeuerVorgang("Mannschaft gemeldet", ausfuehrung, zeit, zugangslink: zugang.Id));
+        var mannschaft = new Turniermannschaft { TurnierId = t.Id, Name = name.Trim(), OrganisationId = zugang.OrganisationId, Setzplatz = TurnierDienst.NaechsterSetzplatz(vorhandene) };
+        var vorgang = db.NeuerVorgang("Mannschaft gemeldet", ausfuehrung, zeit, zugangslink: zugang.Id);
+        mannschaft.AngelegtVon(vorgang);
         db.Add(mannschaft);
+        if (nameOeffentlich is not null)
+        {
+            var jahr = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.Datum.Year).FirstAsync(abbruch);
+            TurnierDienst.Namensfreigeben(db, t, jahr, mannschaft.Id, nameOeffentlich, vorgang);
+        }
+
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(t.Id);
-        return NaechsteSchritte.Mit($"„{name.Trim()}“ ist gemeldet. Jetzt den Kader eintragen und bestätigen.");
+        return NaechsteSchritte.Mit($"„{name.Trim()}“ ist gemeldet." + TurnierDienst.OhneFreigabe(t, mannschaft, nameOeffentlich) +
+            (Regeln(t).KaderNoetig ? " Jetzt den Kader eintragen und bestätigen." : string.Empty));
     }
 
     public async Task<NaechsteSchritte> MannschaftZurueckziehenAsync(string code, Guid mannschaftId, CancellationToken abbruch = default)
@@ -166,6 +206,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         var m = await EigeneMannschaftAsync(zugang, mannschaftId, abbruch);
         db.RemoveRange(await db.Q<Kadereintrag>().Where(k => k.TurniermannschaftId == m.Id).ToListAsync(abbruch));
         db.RemoveRange(await db.Q<Kaderbestaetigung>().Where(k => k.TurniermannschaftId == m.Id).ToListAsync(abbruch));
+        db.RemoveRange(await db.Q<Namensfreigabe>().Where(f => f.TurniermannschaftId == m.Id).ToListAsync(abbruch));
         db.Remove(m);
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(t.Id);
@@ -369,6 +410,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         var geloescht = Kaderloeschung.Faellig(v.Datum, Vereinszeit.Heute(zeit), await LoeschfristAsync(abbruch));
         // Nach der Löschfrist wird kein Kader mehr erwartet (sonst erschiene er als versäumt).
         var regeln = geloescht ? Regeln(t) with { Angabe = Kaderangabe.Keine } : Regeln(t);
+        var freigaben = await TurnierDienst.NamensfreigabenAsync(db, mannschaften.Select(m => m.Id).ToList(), abbruch);
         var ergebnis = new List<KaderAnsicht>();
         foreach (var m in mannschaften)
         {
@@ -377,7 +419,10 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
             var letzte = bestaetigungen.Where(b => b.TurniermannschaftId == m.Id).OrderBy(b => b.Vorgang.Zeitpunkt).LastOrDefault();
             var (frist, offen) = await KaderfristAsync(t, v.Datum, m.Id, abbruch);
             ergebnis.Add(new KaderAnsicht(m.Id, m.Name, vereine[m.Id], eigene, Kaderpruefung.Pruefen(regeln, eigene), Kaderstand.Bestaetigt(letzte, eigene),
-                letzte?.Vorgang.Zeitpunkt, letzte?.BestaetigtVon, frist, offen, regeln.KaderNoetig, geloescht));
+                letzte?.Vorgang.Zeitpunkt, letzte?.BestaetigtVon, frist, offen, regeln.KaderNoetig, geloescht)
+            {
+                NameOeffentlich = freigaben.GetValueOrDefault(m.Id), Startnummer = m.Setzplatz,
+            });
         }
 
         return ergebnis;

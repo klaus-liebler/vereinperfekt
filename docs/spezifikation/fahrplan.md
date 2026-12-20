@@ -45,6 +45,8 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   Löschfrist für die Besetzung ausgetretener Mitglieder (FA-1803).
 - Live-Seite: Lasttest mit 10.000 Zuschauern hinter nginx (Verbindungsgrenzen, HTTP/2; NFA-17). Bisher nur auf einem Rechner mit 2.000 Meldekanälen
   ohne Datenabruf geprüft. Echte Handys, Screenreader, schlechtes Netz; QR-Code auch als Monitor-Folie.
+- Einzelturnier: Eltern und volljährige Mitglieder willigen in der App selbst ein und widerrufen dort (heute über Turnierleitung oder meldenden Verein;
+  dafür muss die Meldung die Person kennen). Löschfrist für Namen nach dem Turnier ⚑. Überschriften „Mannschaft“ in Tabellen und Live-Seite anpassen.
 - Gäste: auf echten Handys ausprobieren, Bedienung mit Screenreader; Zahl der Besuche bis zur Nachfrage (heute fest 3) je Verein einstellbar machen.
 - Ferienimport: echte Dateien der KMK für die anderen Länder hochladen (geprüft ist nur Nordrhein-Westfalen 2026/2027).
 - Feiertage: Sonderfälle je Land gegen die Feiertagsgesetze prüfen (⚑, Liste im README von webkern).
