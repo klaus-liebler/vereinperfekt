@@ -68,3 +68,17 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Vier Augen:** Die Kasse legt vor, eine andere Person aus Vorstand, Geschäftsführung oder Kasse gibt frei. Hat sich seit dem Ansehen etwas
   geändert, lehnt das System ab und zeigt die neue Berechnung.
 - **Nachlauf:** Wer im Zeitraum schon eine gültige Forderung hat, wird übersprungen. Korrigiert wird mit Storno und Nachlauf, nie durch Löschen.
+
+## Regeln zu Mandat und Einzug (umgesetzt 20.12.2026)
+
+- **Vereinskonto** (`/finanzen/konto`): Kontoinhaber, IBAN, Gläubiger-ID, Vorlauf der Ankündigung (Vorgabe 14 Tage ⚑). Ohne Gläubiger-ID wird nur um
+  Überweisung gebeten. Ein Beitragslauf kann nicht früher fällig werden, als die Ankündigung es zulässt.
+- **Mandat:** höchstens eines je zahlender Person, eingetragen von der Kasse nach dem unterschriebenen Vordruck. Eine neue Bankverbindung ist ein neues
+  Mandat. Nach 36 Monaten ohne Nutzung gilt es nicht mehr. Die IBAN sieht nur die Kasse vollständig; Mails und Listen zeigen die letzten vier Stellen.
+- **Vorankündigung:** Mit der Freigabe des Beitragslaufs geht an jede zahlende Person eine Mail mit der Aufstellung: entweder Einzugstag, Konto,
+  Mandatsreferenz und Gläubiger-ID oder die Bitte um Überweisung. Kam das Mandat erst danach, kündigt der Einzug selbst an und hält den Vorlauf ein.
+  Wer keine Mailadresse hat, wird der Kasse als Anzahl gemeldet.
+- **Einzug** (`/finanzen/einzug`): eine Datei pain.008.001.08 je Bankgeschäftstag (T2-Kalender), Erst- und Folgelastschriften getrennt. Die Datei wird bei
+  jedem Abruf gleich erzeugt und nicht gespeichert. ⚑ Vor dem ersten echten Einzug mit dem Prüfprogramm der Hausbank testen.
+- **Buchen von Hand:** Gutschrift des ganzen Einzugs, einzelne Rücklastschrift, Überweisung, Barzahlung, Erstattung. Nach einer Rücklastschrift wird mit
+  demselben Mandat nicht noch einmal versucht, diese Forderung einzuziehen. Eine Forderung mit Zahlung oder laufendem Einzug lässt sich nicht stornieren.

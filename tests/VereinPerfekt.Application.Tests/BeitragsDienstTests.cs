@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -14,6 +15,7 @@ namespace VereinPerfekt.Application.Tests;
 /// Beitragslauf mit den Demodaten. Jeder Test nimmt ein eigenes Halbjahr oder rollt zurück, damit sich die Tests nicht stören; andere Testklassen
 /// legen währenddessen Mitglieder an, deshalb zählen hier nur die Familien der Demodaten.
 /// </summary>
+[Collection("Finanzen")]
 public class BeitragsDienstTests(Testdatenbank t)
 {
     private static readonly DateOnly Heute = new(2026, 12, 19);
@@ -26,8 +28,12 @@ public class BeitragsDienstTests(Testdatenbank t)
     private static async Task<Guid> MitNameAsync(PostgresDatenbank db, string vorname, string nachname) =>
         await db.Gueltig<Personenname>(Heute).Where(n => n.Vorname == vorname && n.Nachname == nachname).Select(n => n.PersonId).SingleAsync(A);
 
-    private static async Task<BeitragsDienst> DienstAsync(PostgresDatenbank db, string kennung) =>
-        new(db, new FesteAusfuehrung(await PersonAsync(db, kennung)), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero)));
+    private static async Task<BeitragsDienst> DienstAsync(PostgresDatenbank db, string kennung)
+    {
+        var wer = new FesteAusfuehrung(await PersonAsync(db, kennung));
+        var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
+        return new(db, wer, zeit, new ZahlungsDienst(db, wer, zeit, new Postausgang(db, wer, zeit)));
+    }
 
     private static long Fuer(Beitragsvorschau v, string mitglied) =>
         v.Zahler.SelectMany(z => z.Posten).Where(p => p.Mitglied == mitglied).Sum(p => p.Posten.BetragCent);

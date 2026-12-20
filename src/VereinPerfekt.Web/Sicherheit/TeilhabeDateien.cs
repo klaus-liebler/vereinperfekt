@@ -42,7 +42,8 @@ public static class TeilhabeDateien
         return app;
     }
 
-    private static async Task<IResult> AntwortenAsync(IAntiforgery schutz, HttpContext kontext, Func<Task<IResult>> aktion)
+    /// <summary>Datei nur mit gültigem Fälschungsschutz und Anmeldung, nie im Zwischenspeicher; auch für <see cref="Finanzdateien"/>.</summary>
+    internal static async Task<IResult> AntwortenAsync(IAntiforgery schutz, HttpContext kontext, Func<Task<IResult>> aktion)
     {
         kontext.Response.Headers.CacheControl = "no-store";
         if (!await schutz.IsRequestValidAsync(kontext))

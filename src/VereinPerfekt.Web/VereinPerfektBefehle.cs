@@ -26,7 +26,10 @@ public static class VereinPerfektBefehle
         .Bereich("Finanzen", g => g
             .Ansicht("Finanzen", "finanzen", "beiträge kasse forderungen beitragsläufe geld", nummer: 30)
             .Ansicht("Beitragsordnung", "finanzen/beitragsordnung", "beitrag satz altersstufe ermäßigung aufnahmegebühr familienbeitrag", nummer: 31)
-            .Formular("Beitragslauf vorbereiten", "finanzen/beitragslauf", "beitrag einziehen trockenlauf abrechnung freigabe", nummer: 32))
+            .Formular("Beitragslauf vorbereiten", "finanzen/beitragslauf", "beitrag einziehen trockenlauf abrechnung freigabe", nummer: 32)
+            .Formular("Vereinskonto", "finanzen/konto", "iban bank gläubiger-id lastschrift vorankündigung", nummer: 33)
+            .Ansicht("Offene Forderungen", "finanzen/offen", "offene posten überweisung barzahlung erstattung bezahlt", nummer: 34)
+            .Formular("Lastschrifteinzug", "finanzen/einzug", "sepa lastschrift einziehen bank datei rücklastschrift", nummer: 35))
         .Bereich("Konto", g => g
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))

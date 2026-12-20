@@ -183,6 +183,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => f.Nummer).IsUnique();
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => new { f.BeitragslaufId, f.ZahlerPersonId }).IsUnique();       // je Lauf eine Forderung pro Person
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
+        builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
+        builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
+        builder.Entity<Domain.Finanzen.Lastschrift>().HasIndex(l => new { l.LastschriftlaufId, l.ForderungId }).IsUnique();
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
@@ -228,6 +231,9 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Finanzen.Beitragslauf>().ToTable(t => t.HasCheckConstraint("Beitragslauf_Stand",
             "\"Von\" < \"Bis\" AND (\"FreigegebenDurchId\" IS NULL OR \"BeendetDurchId\" IS NULL)"));
+        builder.Entity<Domain.Finanzen.Lastschrift>().ToTable(t => t.HasCheckConstraint("Lastschrift_Betrag", "\"BetragCent\" > 0"));
+        builder.Entity<Domain.Finanzen.Zahlung>().ToTable(t => t.HasCheckConstraint("Zahlung_Werte",
+            "\"BetragCent\" <> 0 AND (\"Art\" = 'Lastschrift') = (\"LastschriftId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Beitragssatz>().ToTable(t => t.HasCheckConstraint("Beitragssatz_Werte", "\"JahresbetragCent\" >= 0 AND \"AbAlter\" >= 0"));
         builder.Entity<Domain.Finanzen.Ermaessigungssatz>().ToTable(t => t.HasCheckConstraint("Ermaessigungssatz_Prozent",
             "\"Art\" <> 'Haertefall' AND \"Prozent\" BETWEEN 1 AND 100"));

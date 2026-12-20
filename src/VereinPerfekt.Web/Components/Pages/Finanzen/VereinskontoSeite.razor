@@ -1,0 +1,63 @@
+@page "/finanzen/konto"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject ZahlungsDienst Dienst
+
+@* Vereinskonto und Gläubiger-ID für Überweisung und Lastschrift (FA-302). *@
+<PageTitle>Vereinskonto – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Vereinskonto</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (fuehren is not null)
+{
+    <form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
+        <label>Kontoinhaber <input maxlength="70" required @bind="inhaber" /></label>
+        <label>IBAN <input maxlength="42" required autocomplete="off" @bind="iban" /></label>
+        <label>BIC (bei deutschen Konten nicht nötig) <input maxlength="11" autocomplete="off" @bind="bic" /></label>
+        <label>Gläubiger-ID (nur für Lastschriften) <input maxlength="42" autocomplete="off" @bind="glaeubigerId" /></label>
+        <p class="fussnote">Die Gläubiger-ID vergibt die Deutsche Bundesbank kostenlos. Ohne sie bittet VereinPerfekt um Überweisung.</p>
+        <label>Einzug so viele Tage vorher ankündigen <input type="number" min="1" max="60" @bind="tage" /></label>
+        <p class="fussnote">Üblich sind 14 Tage. Kürzer geht es nur, wenn das so vereinbart ist.</p>
+        <BegruendeterButton Typ="submit" Freigabe="fuehren">Speichern</BegruendeterButton>
+    </form>
+}
+
+@code {
+    private Freigabe? fuehren;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private string inhaber = string.Empty, iban = string.Empty;
+    private string? bic, glaeubigerId;
+    private int tage = 14;
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private async Task LadenAsync()
+    {
+        if (await Dienst.KontoAsync() is { } k)
+        {
+            (inhaber, iban, bic, glaeubigerId, tage) = (k.Kontoinhaber, Iban.Lesbar(k.Iban), k.Bic, k.GlaeubigerId, k.VorankuendigungTage);
+        }
+
+        fuehren = await Dienst.DarfFuehrenAsync();
+    }
+
+    private Task SpeichernAsync() => AusfuehrenAsync(() => Dienst.KontoAendernAsync(new(inhaber, iban, bic, glaeubigerId, tage)));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

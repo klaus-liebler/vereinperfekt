@@ -1,0 +1,89 @@
+@page "/finanzen/einzug/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject ZahlungsDienst Dienst
+
+@* Ein Einzug: Datei laden, gutgeschrieben buchen, Rückgaben. *@
+<PageTitle>Einzug – VereinPerfekt</PageTitle>
+<p><a href="finanzen/einzug">Lastschrifteinzug</a></p>
+<h1>Einzug @ansicht?.Einzug.Ausfuehrung.ToString("dd.MM.yyyy")</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (ansicht is { } a)
+{
+    <p>@a.Einzug.Lastschriften Lastschriften über zusammen <strong>@Geld.Text(a.Einzug.SummeCent)</strong>@(a.Einzug.Verworfen ? ", verworfen" : "")</p>
+    @if (darfFuehren && !a.Einzug.Verworfen)
+    {
+        <form method="post" action="@($"finanzen/einzug/{Id}/datei")">
+            <AntiforgeryToken />
+            <button type="submit">SEPA-Datei laden</button>
+        </form>
+        <p class="fussnote">Die Datei (pain.008) reichen Sie im Online-Banking des Vereins ein. Sie enthält Bankverbindungen: Bitte danach löschen.</p>
+        @if (a.Einzug.Gebucht < a.Einzug.Lastschriften)
+        {
+            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.EinzugBuchenAsync(Id, tag))" @onsubmit:preventDefault>
+                <label>Von der Bank gutgeschrieben am <input type="date" @bind="tag" /></label>
+                <button type="submit">Als bezahlt buchen</button>
+            </form>
+            @if (a.Einzug.Gebucht == 0)
+            {
+                <p><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EinzugVerwerfenAsync(Id))">Nicht eingereicht: verwerfen</button></p>
+            }
+        }
+    }
+    @foreach (var l in a.Lastschriften)
+    {
+        <details class="posten">
+            <summary>@l.Zahler: @Geld.Text(l.BetragCent)@(l.ZurueckAm is not null ? " (zurückgegeben)" : l.GebuchtAm is not null ? " (bezahlt)" : "")</summary>
+            <p>Forderung @l.Forderung, Konto @l.Konto@(l.GebuchtAm is { } g ? $", gebucht am {g:dd.MM.yyyy}" : "")@(l.ZurueckAm is { } z ? $", zurück am {z:dd.MM.yyyy}" : "")@(l.Grund is { } w ? $": {w}" : "")</p>
+            @if (darfFuehren && l is { GebuchtAm: not null, ZurueckAm: null })
+            {
+                <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.RueckgabeBuchenAsync(l.Id, tag, grund))" @onsubmit:preventDefault>
+                    <label>Zurückgegeben am <input type="date" @bind="tag" /></label>
+                    <label>Grund laut Bank <input maxlength="200" @bind="grund" /></label>
+                    <button type="submit" class="leise" aria-label="@($"Rücklastschrift zu Forderung {l.Forderung} buchen")">Rücklastschrift buchen</button>
+                </form>
+            }
+        </details>
+    }
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Einzugsansicht? ansicht;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private bool darfFuehren;
+    private DateOnly tag;
+    private string? grund;
+
+    protected override Task OnParametersSetAsync()
+    {
+        tag = Dienst.Heute;
+        return AusfuehrenAsync(null);
+    }
+
+    private async Task LadenAsync()
+    {
+        ansicht = await Dienst.EinzugAsync(Id) ?? throw new FachlicherFehler("EINZUG_UNBEKANNT", "Diesen Einzug gibt es nicht.");
+        darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        grund = null;
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

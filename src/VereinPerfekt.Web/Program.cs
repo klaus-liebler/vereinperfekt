@@ -98,6 +98,7 @@ app.MapAntragsSchnittstelle();
 app.MapEinbettungsSeiten();
 app.MapKalenderabo();
 app.MapTeilhabe();
+app.MapFinanzen();
 app.MapFeld();
 app.MapLive();
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);

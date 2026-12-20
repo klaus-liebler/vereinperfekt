@@ -4,6 +4,7 @@
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject BeitragsDienst Dienst
+@inject ZahlungsDienst Zahlungen
 
 @* Ermäßigung und Zahler einer Person; den Grund sieht nur die Kasse (Q-26). *@
 <PageTitle>Beitrag – VereinPerfekt</PageTitle>
@@ -68,6 +69,29 @@
                 <button type="submit">Speichern</button>
             </form>
         </section>
+        <section aria-labelledby="mandat">
+            <h2 id="mandat">SEPA-Mandat</h2>
+            @if (mandat is { } m)
+            {
+                <p>@m.Referenz, unterschrieben am @m.UnterschriebenAm.ToString("dd.MM.yyyy")<br />@m.Kontoinhaber, @Iban.Lesbar(m.Iban)</p>
+                <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Zahlungen.MandatWiderrufenAsync(PersonId))">Mandat ist widerrufen</button>
+            }
+            else
+            {
+                <p>Kein Mandat, der Beitrag wird überwiesen.</p>
+            }
+            <form class="formular" @onsubmit="MandatAsync" @onsubmit:preventDefault>
+                <fieldset>
+                    <legend>@(mandat is null ? "Unterschriebenes Mandat eintragen" : "Neues Mandat (ersetzt das bisherige)")</legend>
+                    <label>Kontoinhaber/in <input maxlength="70" required @bind="inhaber" /></label>
+                    <label>IBAN <input maxlength="42" required autocomplete="off" @bind="iban" /></label>
+                    <label>BIC (nur bei ausländischen Konten) <input maxlength="11" autocomplete="off" @bind="bic" /></label>
+                    <label>Unterschrieben am <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="unterschrieben" /></label>
+                    <label>Mandatsreferenz (leer = automatisch) <input maxlength="35" @bind="referenz" /></label>
+                    <button type="submit">Mandat speichern</button>
+                </fieldset>
+            </form>
+        </section>
     </div>
 }
 
@@ -82,16 +106,22 @@
     private DateOnly ab;
     private DateOnly? bis;
     private Guid? zahler;
+    private SepaMandat? mandat;
+    private string inhaber = string.Empty, iban = string.Empty;
+    private string? bic, referenz;
+    private DateOnly unterschrieben;
 
     protected override async Task OnParametersSetAsync()
     {
-        ab = Dienst.Heute;
+        ab = unterschrieben = Dienst.Heute;
         await AusfuehrenAsync(null);
     }
 
     private Task ErmaessigungAsync() => AusfuehrenAsync(() => Dienst.ErmaessigungSetzenAsync(PersonId, art, prozent, ab, art is null ? null : bis));
 
     private Task ZahlerAsync() => AusfuehrenAsync(() => Dienst.ZahlerSetzenAsync(PersonId, zahler));
+
+    private Task MandatAsync() => AusfuehrenAsync(() => Zahlungen.MandatErfassenAsync(PersonId, new(inhaber, iban, bic, unterschrieben, referenz)));
 
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
@@ -101,6 +131,8 @@
             schritte = aktion is null ? null : await aktion();
             person = await Dienst.PersonAsync(PersonId) ?? throw new FachlicherFehler("PERSON_UNBEKANNT", "Diese Person gibt es nicht.");
             zahler = person.FesterZahlerId;
+            mandat = await Zahlungen.MandatAsync(PersonId);
+            (inhaber, iban, bic, referenz) = (string.Empty, string.Empty, null, null);
         }
         catch (FachlicherFehler f)
         {

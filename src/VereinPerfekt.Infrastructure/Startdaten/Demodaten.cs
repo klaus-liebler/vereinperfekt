@@ -133,6 +133,10 @@ public static class Demodaten
         d.Beitragsordnung(verein, (tischtennis, 2400), (schach, 1200));
         d.Ermaessigung(weitereIds["Elif"], Ermaessigungsart.Studium, new(2025, 10, 1), new(2027, 10, 1));
         d.Zahler(anna, jonas);
+        // Veröffentlichte Beispielnummern, keine echten Konten
+        d.Vereinskonto(verein, "SC26 Greven e. V.", "DE89370400440532013000", "DE98ZZZ09999999999");
+        d.Mandat(jonas, "VP-00001", "Jonas Brinkmann", "DE02120300000000202051");
+        d.Mandat(ute, "VP-00002", "Ute Hoffmann", "DE02500105170137075030");
 
         // Austritt zum Jahresende 2025 (Datenhistorie, Stichtagsliste)
         var olaf = d.Person("Olaf", "Kortmann", new(1970, 10, 10), Geschlecht.Maennlich, new(1995, 1, 1));
@@ -620,6 +624,16 @@ public static class Demodaten
 
         public void Ermaessigung(Guid person, Ermaessigungsart art, DateOnly von, DateOnly bis) =>
             db.Add(Zeitachse.Erfassen(new Ermaessigung { PersonId = person, Art = art }, von, bis, start));
+
+        public void Vereinskonto(Guid verein, string inhaber, string iban, string glaeubigerId) =>
+            db.Add(Zeitachse.Erfassen(new Vereinskonto { EinheitId = verein, Kontoinhaber = inhaber, Iban = iban, GlaeubigerId = glaeubigerId }, new(2025, 1, 1), null, start));
+
+        public void Mandat(Guid person, string referenz, string inhaber, string iban)
+        {
+            var mandat = new SepaMandat { PersonId = person, Referenz = referenz, Kontoinhaber = inhaber, Iban = iban, UnterschriebenAm = new(2025, 1, 10) };
+            mandat.AngelegtVon(start);
+            db.Add(mandat);
+        }
 
         public void Zahler(Guid person, Guid zahler) =>
             db.Add(Zeitachse.Erfassen(new Beitragszahler { PersonId = person, ZahlerPersonId = zahler }, new(2025, 1, 1), null, start));

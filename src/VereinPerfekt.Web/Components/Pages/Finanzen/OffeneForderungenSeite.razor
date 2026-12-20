@@ -1,0 +1,89 @@
+@page "/finanzen/offen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject ZahlungsDienst Dienst
+
+@* Offene Forderungen; Überweisung, Barzahlung und Erstattung von Hand. *@
+<PageTitle>Offene Forderungen – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Offene Forderungen</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (liste is not null)
+{
+    <label class="auswahl"><input type="checkbox" @bind="auchBezahlte" @bind:after="() => AusfuehrenAsync(null)" /> auch bezahlte zeigen</label>
+    <p>@liste.Count @(liste.Count == 1 ? "Forderung" : "Forderungen"), offen sind zusammen <strong>@Geld.Text(liste.Sum(f => f.OffenCent))</strong>.</p>
+    @foreach (var f in liste)
+    {
+        <details class="posten">
+            <summary>@f.Zahler: @Geld.Text(f.OffenCent) <span class="status @(f.Stand is Forderungsstand.Bezahlt or Forderungsstand.ImEinzug ? "ok" : "offen")">@Anzeige.Text(f.Stand)</span></summary>
+            <p>Nr. @f.Nummer, fällig am @f.Faellig.ToString("dd.MM.yyyy"), gefordert @Geld.Text(f.BetragCent), gezahlt @Geld.Text(f.GezahltCent).
+                @if (f.Stand is Forderungsstand.Offen or Forderungsstand.Zurueckgegeben)
+                {
+                    <text>Einzug: @(f.Hindernis ?? "möglich").</text>
+                }
+            </p>
+            @if (darfFuehren)
+            {
+                <p><a href="finanzen/person/@f.ZahlerPersonId">Mandat und Beitrag</a></p>
+                @if (f.Stand != Forderungsstand.ImEinzug)
+                {
+                    <form class="formular" @onsubmit="() => BuchenAsync(f)" @onsubmit:preventDefault>
+                        <label>
+                            Zahlung
+                            <select @bind="art">
+                                <option value="@Zahlungsart.Ueberweisung">@Anzeige.Text(Zahlungsart.Ueberweisung)</option>
+                                <option value="@Zahlungsart.Bar">@Anzeige.Text(Zahlungsart.Bar)</option>
+                            </select>
+                        </label>
+                        <label>Euro (leer = alles Offene, mit Minus = Erstattung) <input type="number" step="0.01" min="-10000" max="10000" @bind="euro" /></label>
+                        <label>Buchungstag <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="tag" /></label>
+                        <button type="submit" aria-label="@($"Zahlung zu Forderung {f.Nummer} buchen")">Buchen</button>
+                    </form>
+                }
+            }
+        </details>
+    }
+}
+
+@code {
+    private IReadOnlyList<OffeneForderung>? liste;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private bool auchBezahlte, darfFuehren;
+    private Zahlungsart art = Zahlungsart.Ueberweisung;
+    private decimal? euro;
+    private DateOnly tag;
+
+    protected override Task OnInitializedAsync()
+    {
+        tag = Dienst.Heute;
+        return AusfuehrenAsync(null);
+    }
+
+    private async Task LadenAsync()
+    {
+        liste = await Dienst.ForderungenAsync(auchBezahlte);
+        darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        euro = null;
+    }
+
+    private Task BuchenAsync(OffeneForderung f) =>
+        AusfuehrenAsync(() => Dienst.ZahlungEintragenAsync(f.Id, art, euro is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) : f.OffenCent, tag));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

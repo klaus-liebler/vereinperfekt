@@ -129,6 +129,12 @@ Ereignisse, `Forderungsstorno` ebenso. Summen und der Stand einer Forderung werd
 herleiten ließen: Text und Betrag der Position (Beleg) und die Fälligkeit an der Forderung, weil Forderungen später auch ohne Beitragslauf entstehen.
 Beträge sind ganze Cent. `Kassenrechte` zählt nur Funktionen im Verein oder in einem Gremium.
 
+`Vereinskonto` ist bitemporal, `SepaMandat` und `Lastschriftlauf` sind Arbeitsdaten mit Ende. `Lastschrift` verbindet Lauf, Forderung und Mandat;
+`Zahlung` ist die einzige Geldbewegung (positiv oder negativ). Ob eine Forderung offen, im Einzug, zurückgegeben oder bezahlt ist, ob eine
+Lastschrift die erste ist und ob ein Mandat verfallen ist, wird daraus berechnet. Festgeschrieben ist der Betrag der Lastschrift, weil die Bank genau
+diesen bekommen hat. Der zweite Weg zur Forderung (`Zahlung.ForderungId` neben `LastschriftId`) ist nötig, weil Überweisungen keine Lastschrift haben.
+Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stammt aus VhsPerfekt und wäre ein Kandidat für webkern.
+
 ## Mitteilungen aufs Handy (Modul 4)
 
 `Pushabo` ist ein angemeldeter Browser einer Person. Der Postausgang bekommt je Gerät einen Eintrag, damit ein Fehlschlag nur dieses Gerät

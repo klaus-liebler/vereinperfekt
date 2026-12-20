@@ -16,7 +16,7 @@ namespace VereinPerfekt.Application.Finanzen;
 /// Beitragsordnung, Ermäßigungen, Zahler und Beitragslauf (UC-301, UC-310, FA-301, FA-310). Der Trockenlauf speichert nichts; erst die Freigabe durch
 /// eine zweite Person legt Forderungen an, und zwar genau die, die sie gesehen hat (<see cref="Beitragsvorschau.Pruefwert"/>).
 /// </summary>
-public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
+public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, ZahlungsDienst zahlungen)
 {
     private const string Sperre = "Beitragslauf";
 
@@ -203,6 +203,8 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             throw new FachlicherFehler("FAELLIG_VERGANGEN", "Die Fälligkeit liegt in der Vergangenheit.");
         }
 
+        await FristPruefenAsync(faellig, abbruch);
+
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre, abbruch);
         if (await db.Q<Beitragslauf>().AnyAsync(l => l.FreigegebenDurchId == null && l.BeendetDurchId == null, abbruch))
@@ -240,23 +242,29 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 "Seit dem Öffnen der Seite haben sich Daten geändert. Bitte die neue Berechnung prüfen und dann freigeben.");
         }
 
+        await FristPruefenAsync(lauf.Faellig, abbruch);
         var vorgang = db.NeuerVorgang("Beitragslauf freigegeben", ausfuehrung, zeit);
         (lauf.FreigegebenDurch, lauf.FreigegebenDurchId) = (vorgang, vorgang.Id);
         var nummer = await db.Q<Forderung>().MaxAsync(f => (int?)f.Nummer, abbruch) ?? 0;
+        var neu = new List<(Forderung, Zahlervorschau)>();
         foreach (var z in vorschau.Zahler)
         {
             var f = new Forderung { Nummer = ++nummer, ZahlerPersonId = z.PersonId, Faellig = lauf.Faellig, BeitragslaufId = lauf.Id };
             f.Durch(vorgang);
             db.Add(f);
+            neu.Add((f, z));
             db.AddRange(z.Posten.Select(p => new Forderungsposition
             {
                 ForderungId = f.Id, PersonId = p.Posten.PersonId, EinheitId = p.Posten.EinheitId, Art = p.Posten.Art, BetragCent = p.Posten.BetragCent, Text = p.Posten.Text,
             }));
         }
 
+        var ohneMail = await zahlungen.AnkuendigenAsync(vorgang, neu, vorschau.Zeitraum.Text, abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return NaechsteSchritte.Mit($"{vorschau.Zahler.Count} Forderungen über zusammen {Geld.Text(vorschau.SummeCent)} sind angelegt, fällig am {lauf.Faellig:dd.MM.yyyy}.",
+        return NaechsteSchritte.Mit($"{vorschau.Zahler.Count} Forderungen über zusammen {Geld.Text(vorschau.SummeCent)} sind angelegt, fällig am {lauf.Faellig:dd.MM.yyyy}."
+                                    + ZahlungsDienst.OhneMail(ohneMail),
+            new Folgeschritt("Offene Forderungen", "/finanzen/offen"),
             new Folgeschritt("Alle Beitragsläufe", "/finanzen", true));
     }
 
@@ -283,11 +291,22 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre, abbruch);
+        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         var f = await db.Q<Forderung>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == forderungId, abbruch)
                 ?? throw new FachlicherFehler("FORDERUNG_UNBEKANNT", "Diese Forderung gibt es nicht.");
         if (await db.Q<Forderungsstorno>().AnyAsync(s => s.ForderungId == forderungId, abbruch))
         {
             throw new FachlicherFehler("SCHON_STORNIERT", "Diese Forderung ist schon storniert.");
+        }
+
+        if (await db.Q<Zahlung>().Where(z => z.ForderungId == forderungId).SumAsync(z => z.BetragCent, abbruch) != 0
+            || await (from l in db.Q<Lastschrift>()
+                      join e in db.Q<Lastschriftlauf>() on l.LastschriftlaufId equals e.Id
+                      where l.ForderungId == forderungId && e.BeendetDurchId == null && !db.Q<Zahlung>().Any(z => z.LastschriftId == l.Id)
+                      select l.Id).AnyAsync(abbruch))
+        {
+            throw new FachlicherFehler("SCHON_GEZAHLT", "Zu dieser Forderung ist Geld eingegangen oder ein Einzug läuft. Bitte erst erstatten oder den Einzug verwerfen.",
+                abhilfe: new("Offene Forderungen", "finanzen/offen"));
         }
 
         var storno = new Forderungsstorno { ForderungId = forderungId };
@@ -446,6 +465,15 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                where l.Von <= z.Bis && z.Von <= l.Bis && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
                group p by p.PersonId into g
                select new { g.Key, Summe = g.Sum(p => p.Art == Positionsart.Aufnahmegebuehr ? 0 : p.BetragCent) }).ToDictionaryAsync(g => g.Key, g => g.Summe, abbruch);
+
+    private async Task FristPruefenAsync(DateOnly faellig, CancellationToken abbruch)
+    {
+        var ab = await ZahlungsDienst.FruehesteFaelligkeitAsync(db, Heute, abbruch);
+        if (faellig < ab)
+        {
+            throw new FachlicherFehler("FRIST_ZU_KURZ", $"Lastschriften müssen rechtzeitig angekündigt werden. Fällig sein kann der Beitrag frühestens am {ab:dd.MM.yyyy}.");
+        }
+    }
 
     private async Task<Guid> VereinAsync(DateOnly tag, CancellationToken abbruch) =>
         await db.Gueltig<Einheitsangaben>(tag).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch)
