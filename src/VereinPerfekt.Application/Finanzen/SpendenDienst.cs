@@ -29,7 +29,7 @@ public sealed record Spendertreffer(Spender Spender, string Name, string? Ort);
 /// <param name="Bestaetigung">Nummer der gültigen Bestätigung.</param>
 /// <param name="Vorschlag">Wer es nach Konto oder Name sein könnte.</param>
 public sealed record Spendenzeile(Guid BuchungId, int Nummer, DateOnly Tag, long BetragCent, string Angaben, Guid? SpendeId, string? Spender, string? Zweck, bool NennungErlaubt,
-    DateOnly? Gedankt, int? Bestaetigung, Spendertreffer? Vorschlag);
+    DateOnly? Gedankt, int? Bestaetigung, Spendertreffer? Vorschlag, Guid? KampagneId = null);
 
 /// <summary>Noch nicht bestätigte Zuwendungen eines Jahres.</summary>
 public sealed record Zuwendende(Spender Spender, string Name, long SpendenCent, long BeitraegeCent, bool AnschriftFehlt);
@@ -106,7 +106,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var anschriften = await AnschriftenAsync(offen.Select(o => o.Spender).Distinct().ToList(), abbruch);
         return new(zeilen.Select(z => new Spendenzeile(z.Id, z.Nummer, z.Tag, z.BetragCent, z.Text ?? string.Join(": ", new[] { z.Gegenname, z.Verwendungszweck }.Where(t => !string.IsNullOrWhiteSpace(t))),
                 z.Spende?.Id, z.Spende is null ? null : namen[Aus(z.Spende)], z.Spende?.Zweck, z.Spende?.NennungErlaubt ?? false, z.Gedankt is { } g ? DateOnly.FromDateTime(Vereinszeit.Lokal(g)) : null, z.Bestaetigt,
-                z.Spende is null && Vorschlag(z.GegenIban, z.Gegenname) is { } v ? new(v, namen[v], null) : null)).ToList(),
+                z.Spende is null && Vorschlag(z.GegenIban, z.Gegenname) is { } v ? new(v, namen[v], null) : null, z.Spende?.SpendenkampagneId)).ToList(),
             offen.GroupBy(o => o.Spender).Select(g => new Zuwendende(g.Key, namen[g.Key], g.Where(o => o.SpendeId is not null).Sum(o => o.Cent), g.Where(o => o.SpendeId is null).Sum(o => o.Cent),
                 !anschriften.ContainsKey(g.Key))).OrderBy(z => z.Name, StringComparer.CurrentCulture).ToList(),
             nummern.Select(n => new Bestaetigungszeile(n.Id, n.Nummer, n.Tag, namen[n.Spender], n.Cent, n.Beendet)).ToList(),

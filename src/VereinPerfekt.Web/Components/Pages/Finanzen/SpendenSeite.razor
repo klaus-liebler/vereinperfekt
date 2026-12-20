@@ -3,7 +3,9 @@
 @attribute [Authorize]
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Application.Sponsoring
 @inject SpendenDienst Dienst
+@inject KampagnenDienst Aktionen
 
 @* Spenden zuordnen, danken, bestätigen (Modul 21). *@
 <PageTitle>Spenden – VereinPerfekt</PageTitle>
@@ -40,6 +42,11 @@
                     }
                 </div>
                 <label class="auswahl"><input type="checkbox" checked="@s.NennungErlaubt" @onchange="e => AusfuehrenAsync(() => Dienst.NennungAendernAsync(id, e.Value is true))" /> darf öffentlich als Spenderin oder Spender genannt werden</label>
+                @if (aktionen.Count > 0)
+                {
+                    <label>Spendenaktion <select value="@s.KampagneId" @onchange="e => AusfuehrenAsync(() => Aktionen.ZuordnenAsync(id, Guid.TryParse(e.Value?.ToString(), out var k) ? k : null))">
+                        <option value="">nach Kennwort im Verwendungszweck</option>@foreach (var k in aktionen) { <option value="@k.Id">@k.Angaben.Bezeichnung</option> }</select></label>
+                }
             }
             else if (darfFuehren)
             {
@@ -132,6 +139,7 @@
 
 @code {
     private Spendenansicht? ansicht;
+    private IReadOnlyList<Kampagnenzeile> aktionen = [];
     private IReadOnlyList<Spendertreffer>? treffer;
     private FachlicherFehler? fehler;
     private NaechsteSchritte? schritte;
@@ -151,6 +159,7 @@
         jahr = Math.Clamp(jahr, 2000, 2200);
         ansicht = await Dienst.AnsichtAsync(jahr);
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        aktionen = darfFuehren ? await Aktionen.ListeAsync() : [];
         (treffer, nennung, istFirma, original) = (null, false, false, false);
         suche = strasse = plz = ort = grund = string.Empty;
         zweck = firma = vorname = nachname = mail = null;

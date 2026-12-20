@@ -1,0 +1,31 @@
+@page "/foerderung/auswertung"
+@inherits Aktionsseite
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Sponsoring
+@using VereinPerfekt.Domain.Finanzen
+@inject SponsoringDienst Dienst
+
+@* Einnahmen je Quelle und Verlängerungen der Sponsoren (FA-2407). *@
+<PageTitle>Einnahmen nach Quelle – VereinPerfekt</PageTitle>
+<p><a href="sponsoren">Sponsoren</a></p>
+<h1>Einnahmen nach Quelle</h1>
+<p class="filter"><label>Jahr <input type="number" min="2000" max="2200" @bind="jahr" @bind:after="() => AusfuehrenAsync(null)" /></label></p>
+<FehlerHinweis Fehler="Fehler" />
+@if (a is { } x)
+{
+    <div class="rollbar" tabindex="0" role="region" aria-label="Einnahmen nach Quelle"><table class="auswertung">
+        <thead><tr><th scope="col">Quelle</th><th scope="col">@x.Jahr</th></tr></thead>
+        <tbody>@foreach (var q in x.Quellen) { <tr @key="q.Name"><th scope="row">@q.Name</th><td>@Geld.Text(q.Cent) <meter aria-hidden="true" min="0" max="@Math.Max(1, x.Quellen.Max(y => y.Cent))" value="@Math.Max(0, q.Cent)"></meter></td></tr> }</tbody></table></div>
+    <p class="fussnote">Gezählt wird der Tag, an dem das Geld da war. Bargeld aus der Abendkasse zählt erst, wenn es gebucht ist.</p>
+    <p>@(x.Auslaufend == 0 ? $"{x.Jahr} ist noch kein Sponsoringvertrag ausgelaufen." : $"{x.Jahr} endeten {x.Auslaufend} Laufzeiten, {x.Verlaengert} davon wurden verlängert ({x.Verlaengert * 100 / x.Auslaufend} %).")</p>
+}
+
+@code {
+    private Foerderauswertung? a;
+    private int jahr;
+
+    protected override void OnInitialized() => jahr = Dienst.Heute.Year;
+
+    protected override async Task LadenAsync() => a = await Dienst.AuswertungAsync(jahr);
+}

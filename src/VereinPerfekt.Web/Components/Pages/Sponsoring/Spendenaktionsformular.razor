@@ -1,0 +1,40 @@
+@using VereinPerfekt.Application.Sponsoring
+
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Wofür sammeln Sie? <input maxlength="200" required @bind="name" /></label>
+    <label>Beschreibung <textarea rows="4" maxlength="4000" required @bind="text"></textarea></label>
+    <label>Ziel in Euro <input type="number" step="1" min="1" required @bind="ziel" /></label>
+    <label>Beginn <input type="date" required @bind="ab" /></label>
+    <label>Ende, falls geplant <input type="date" @bind="bis" /></label>
+    @if (Angaben is null) { <label>Kennwort für den Verwendungszweck <input maxlength="30" pattern="[a-z0-9\-]{4,30}" title="4 bis 30 Kleinbuchstaben, Ziffern oder Bindestriche" required autocapitalize="none" @bind="kennwort" /></label> }
+    <button type="submit">Speichern</button>
+</form>
+
+@code {
+    private Kampagnenentwurf? geladen;
+    private string name = "", text = "", kennwort = "";
+    private decimal? ziel;
+    private DateOnly ab;
+    private DateOnly? bis;
+
+    [Parameter] public Kampagnenentwurf? Angaben { get; set; }
+
+    [Parameter] public DateOnly Heute { get; set; }
+
+    [Parameter, EditorRequired] public Func<Kampagnenentwurf, Task> Speichern { get; set; } = _ => Task.CompletedTask;
+
+    protected override void OnParametersSet()
+    {
+        if (Angaben is { } a && geladen != a)
+        {
+            geladen = a;
+            (name, text, ziel, ab, bis, kennwort) = (a.Bezeichnung, a.Text, a.ZielCent / 100m, a.Ab, a.Bis, a.Kennwort);
+        }
+        else if (ab == default)
+        {
+            ab = Heute;
+        }
+    }
+
+    private Task AbsendenAsync() => Speichern(new(name, text, (long)Math.Round((ziel ?? 0) * 100), ab, bis, kennwort));
+}

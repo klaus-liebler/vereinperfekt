@@ -1,0 +1,59 @@
+@page "/sponsoren/pakete"
+@inherits Aktionsseite
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Sponsoring
+@using VereinPerfekt.Domain.Finanzen
+@inject SponsoringDienst Dienst
+
+@* Sponsoringpakete (UC-2402), gedruckt als Angebotsblatt für Gespräche. *@
+<PageTitle>Sponsoringpakete – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <p><a href="sponsoren">Sponsoren</a></p>
+    <h1>Sponsoringpakete</h1>
+    <NaechsteSchritteAnzeige Schritte="Schritte" />
+    <FehlerHinweis Fehler="Fehler" />
+</div>
+@if (pakete is { } l)
+{
+    <div class="nur-bildschirm">
+        @if (l.Count > 0) { <p><button type="button" class="leise" data-drucken>Als Angebotsblatt drucken</button></p> } else { <p>Noch kein Paket angelegt.</p> }
+        @foreach (var p in l)
+        {
+            <details class="posten" @key="p.Id">
+                <summary>@p.Angaben.Bezeichnung: @Geld.Text(p.Angaben.JahrespreisCent) im Jahr <span class="status ok">@(p.Angaben.Kontingent is { } k ? $"{p.Vergeben} von {k} vergeben" : p.Vergeben == 1 ? "1 Vertrag" : $"{p.Vergeben} Verträge")</span></summary>
+                <Paketformular Angaben="p.Angaben" Kategorien="kategorien" Speichern="e => AusfuehrenAsync(async () => (await Dienst.PaketSpeichernAsync(p.Id, e)).Folgeschritte)" />
+                <p class="fussnote">Änderungen gelten für neue Verträge.</p>
+                <button type="button" class="leise" aria-label="@($"{p.Angaben.Bezeichnung} nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.PaketBeendenAsync(p.Id))">Nicht mehr anbieten</button>
+            </details>
+        }
+        <details class="posten"><summary>Paket anlegen</summary>
+            <Paketformular @key="l.Count" Kategorien="kategorien" Speichern="e => AusfuehrenAsync(async () => (await Dienst.PaketSpeichernAsync(null, e)).Folgeschritte)" />
+        </details>
+    </div>
+    <article class="aushang vertrag nur-druck">
+        <h1>Werden Sie Partner von @verein</h1>
+        @foreach (var p in l)
+        {
+            <section @key="p.Id">
+                <h2>@p.Angaben.Bezeichnung: @Geld.Text(p.Angaben.JahrespreisCent) im Jahr@(p.Angaben.UmsatzsteuerProzent > 0 ? $" zuzüglich {p.Angaben.UmsatzsteuerProzent} % Umsatzsteuer" : "")</h2>
+                @if (p.Angaben.Text is { } t) { <p class="umbruch">@t</p> }
+                <ul>@foreach (var g in p.Angaben.Leistungen) { <li>@g.Text</li> }</ul>
+                @if (p.Angaben.Kontingent is { } k) { <p>Noch @Math.Max(0, k - p.Vergeben) frei</p> }
+            </section>
+        }
+    </article>
+}
+
+@code {
+    private IReadOnlyList<Paketzeile>? pakete;
+    private IReadOnlyList<Buchungskategorie> kategorien = [];
+    private string verein = "";
+
+    protected override async Task LadenAsync()
+    {
+        kategorien = await Dienst.KategorienAsync();
+        verein = await Dienst.VereinAsync();
+        pakete = await Dienst.PaketeAsync();
+    }
+}

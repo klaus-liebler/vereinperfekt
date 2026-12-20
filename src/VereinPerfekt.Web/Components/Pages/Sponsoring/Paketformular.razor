@@ -1,0 +1,67 @@
+@using VereinPerfekt.Application.Sponsoring
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Sponsoring
+
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Bezeichnung <input maxlength="200" required @bind="name" /></label>
+    <label>Beschreibung für Gespräche <textarea rows="3" maxlength="4000" @bind="text"></textarea></label>
+    <label>Preis im Jahr in Euro, ohne Umsatzsteuer <input type="number" step="0.01" min="0" required @bind="preis" /></label>
+    <label>Wie oft gibt es das Paket? (leer = unbegrenzt) <input type="number" min="1" max="1000" @bind="kontingent" /></label>
+    <label>Einnahmen buchen unter <select required @bind="kategorie">@foreach (var k in Kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }</select></label>
+    <label>Umsatzsteuer <select @bind="steuer"><option value="0">keine (Kleinunternehmer)</option><option value="7">7 %</option><option value="19">19 %</option></select></label>
+    <p class="fussnote">⚑ Welcher Satz gilt, klären Sie bitte mit der Steuerberatung.</p>
+    <fieldset><legend>Gegenleistungen</legend>
+        @foreach (var z in leistungen)
+        {
+            <div class="knopfreihe" @key="z">
+                <select aria-label="Art der Gegenleistung" @bind="z.Art">@foreach (var a in Enum.GetValues<Leistungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select>
+                <input aria-label="Beschreibung der Gegenleistung" maxlength="200" required @bind="z.Text" />
+                <button type="button" class="leise" aria-label="@($"Gegenleistung entfernen: {z.Text}")" @onclick="() => leistungen.Remove(z)">Entfernen</button>
+            </div>
+        }
+        <button type="button" class="leise" @onclick="() => leistungen.Add(new())">Gegenleistung hinzufügen</button>
+    </fieldset>
+    <button type="submit">Speichern</button>
+</form>
+
+@code {
+    private sealed class Zeile
+    {
+        public Leistungsart Art { get; set; }
+
+        public string Text { get; set; } = "";
+    }
+
+    private List<Zeile> leistungen = [new()];
+    private Paketentwurf? geladen;
+    private string name = "", kategorie = "";
+    private string? text;
+    private decimal? preis;
+    private int? kontingent;
+    private int steuer;
+
+    [Parameter] public Paketentwurf? Angaben { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<Buchungskategorie> Kategorien { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<Paketentwurf, Task> Speichern { get; set; } = _ => Task.CompletedTask;
+
+    protected override void OnParametersSet()
+    {
+        if (kategorie.Length == 0 && Kategorien.Count > 0)
+        {
+            kategorie = Kategorien[0].Id.ToString();
+        }
+
+        if (Angaben is not { } a || ReferenceEquals(geladen, a))
+        {
+            return;
+        }
+
+        geladen = a;
+        (name, text, preis, kontingent, kategorie, steuer) = (a.Bezeichnung, a.Text, a.JahrespreisCent / 100m, a.Kontingent, a.BuchungskategorieId.ToString(), a.UmsatzsteuerProzent);
+        leistungen = a.Leistungen.Select(l => new Zeile { Art = l.Art, Text = l.Text }).ToList();
+    }
+
+    private Task AbsendenAsync() => Speichern(new(name, text, (long)Math.Round((preis ?? 0) * 100), kontingent, Guid.TryParse(kategorie, out var k) ? k : Guid.Empty, steuer, leistungen.Select(l => new Leistungsangabe(l.Art, l.Text)).ToList()));
+}

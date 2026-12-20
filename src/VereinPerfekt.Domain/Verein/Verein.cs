@@ -89,6 +89,8 @@ public enum Rolle
     Geraetewart,
     [Description("Vereinsshop")]
     Shop,
+    [Description("Sponsoring und Fundraising")]
+    Sponsoring,
     Systemverwaltung,
 }
 

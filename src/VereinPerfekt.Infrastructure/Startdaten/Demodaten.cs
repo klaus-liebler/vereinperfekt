@@ -7,6 +7,7 @@ using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Inventar;
+using VereinPerfekt.Domain.Sponsoring;
 using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Laeufe;
@@ -180,6 +181,7 @@ public static class Demodaten
         Inventar(db, tag, jonas, anna, eJugend);
         Verguetung(db, tag, inklusionsteam, tischtennis, ute, petra, nina, lena);
         Verbaende(db, tag, jonas, anna, mats, verein, [fussball, tischtennis, schach], bernd, ute);
+        Sponsoren(db, tag, ute, bernd, inklusionsteam);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -670,6 +672,101 @@ public static class Demodaten
         var foto = Neu(new Bild { Alternativtext = alternativ, Format = Dateiformat.Png, Inhalt = inhalt.ToArray() }, vorgang);
         db.Add(foto);
         return foto.Id;
+    }
+
+    /// <summary>Zwei erfundene Sponsoren mit Vertrag, eine Anfrage, eine Spendenaktion und ein bewilligter Förderantrag.</summary>
+    private static void Sponsoren(Datenbank db, DateOnly tag, Guid ute, Guid bernd, Guid inklusionsteam)
+    {
+        var v = V(db, "Sponsoring eingerichtet", Zeitpunkt(tag.AddDays(-400)), ute);
+        var werbung = db.Set<Buchungskategorie>().Local.Single(k => k.Name == "Werbung und Sponsoring").Id;
+        var spenden = db.Set<Buchungskategorie>().Local.Single(k => k.Name == "Spenden").Id;
+        Guid Paket(string name, string text, int euro, int? kontingent, params (Leistungsart Art, string Text)[] leistungen)
+        {
+            var p = new Sponsoringpaket();
+            db.AddRange(p, Zeitachse.Erfassen(new Paketangaben { SponsoringpaketId = p.Id, Bezeichnung = name, Text = text, JahrespreisCent = euro * 100, Kontingent = kontingent, BuchungskategorieId = werbung }, tag.AddDays(-400), null, v));
+            foreach (var (art, was) in leistungen)
+            {
+                db.Add(Neu(new Paketleistung { SponsoringpaketId = p.Id, Art = art, Text = was }, v));
+            }
+
+            return p.Id;
+        }
+
+        Organisation Firma(string name, string strasse, string? logo, string? alternativ, (string Vor, string Nach, string Bereich, string Telefon) partner)
+        {
+            var o = Neu(new Organisation { Name = name, Strasse = strasse, Postleitzahl = "48268", Ort = "Greven", BetreuendePersonId = ute, LogoBildId = logo is null ? null : Foto(db, v, logo, alternativ!) }, v);
+            var person = new Person();
+            db.AddRange(o, person, Zeitachse.Erfassen(new Personenname { PersonId = person.Id, Vorname = partner.Vor, Nachname = partner.Nach }, tag.AddDays(-400), null, v),
+                Zeitachse.Erfassen(new Kontaktweg { PersonId = person.Id, Art = Kontaktart.TelefonFest, Wert = partner.Telefon }, tag.AddDays(-400), null, v),
+                Neu(new Ansprechpartner { OrganisationId = o.Id, PersonId = person.Id, Aufgabenbereich = partner.Bereich }, v));
+            return o;
+        }
+
+        void Kontakt(Organisation o, int vorTagen, Kontaktanlass anlass, string text)
+        {
+            var k = new Sponsorkontakt { OrganisationId = o.Id, Tag = tag.AddDays(-vorTagen), Anlass = anlass, Text = text };
+            k.Durch(V(db, "Kontakt mit Sponsor notiert", Zeitpunkt(tag.AddDays(-vorTagen)), ute));
+            db.Add(k);
+        }
+
+        List<Gegenleistung> Vertrag(Organisation o, Guid paket, DateOnly ab, int euro, Zahlungsrhythmus rhythmus)
+        {
+            var vertrag = new Sponsoringvertrag { OrganisationId = o.Id, SponsoringpaketId = paket };
+            db.AddRange(vertrag, Zeitachse.Erfassen(new Vertragsangaben { SponsoringvertragId = vertrag.Id, JahresbetragCent = euro * 100, Rhythmus = rhythmus }, ab, ab.AddMonths(12), v));
+            var leistungen = db.Set<Paketleistung>().Local.Where(l => l.SponsoringpaketId == paket).Select(l => Neu(new Gegenleistung { SponsoringvertragId = vertrag.Id, Art = l.Art, Text = l.Text }, v)).ToList();
+            db.AddRange(leistungen);
+            return leistungen;
+        }
+
+        var partner = Paket("Turnierpartner", "Ihr Logo auf den Bildschirmen aller Heimturniere, dazu eine Bande am Platz.", 600, null,
+            (Leistungsart.Monitor, "Logo auf dem Monitor bei allen Heimturnieren"), (Leistungsart.Bande, "Bande am Hauptplatz, 3 m"), (Leistungsart.Freikarten, "4 Freikarten für das Sommerfest"));
+        var bande = Paket("Bande", "Eine Bande am Hauptplatz für ein Jahr.", 250, 12, (Leistungsart.Bande, "Bande am Hauptplatz, 3 m"), (Leistungsart.Monitor, "Logo auf dem Monitor beim Hallencup"));
+        Paket("Trikotsponsor", "Ihr Name auf den Trikots einer Jugendmannschaft.", 900, 2, (Leistungsart.Trikot, "Schriftzug auf 14 Trikots"), (Leistungsart.Website, "Nennung auf der Website"));
+        var baeckerei = Firma("Bäckerei Ährengold", "Backgasse 3", "logo-baeckerei", "Logo: Ähre, daneben Bäckerei Ährengold", ("Frida", "Korn", "Inhaberin", "02571 000101"));
+        var elektro = Firma("Elektro Funkenflug", "Stromweg 8", "logo-elektro", "Logo: gelber Blitz, daneben Elektro Funkenflug", ("Volker", "Watt", "Geschäftsführung", "02571 000102"));
+        var autohaus = Firma("Autohaus Beispiel", "Ringstraße 40", null, null, ("Carla", "Lenker", "Marketing", "02571 000103"));
+        var erbracht = Vertrag(baeckerei, partner, tag.AddDays(40).AddMonths(-12), 600, Zahlungsrhythmus.Halbjaehrlich)[1];
+        Vertrag(elektro, bande, tag.AddMonths(-4), 250, Zahlungsrhythmus.Jaehrlich);
+        var nachweis = new Leistungsnachweis { GegenleistungId = erbracht.Id, Tag = tag.AddDays(-200), Text = "Bande hängt links neben der Anzeigetafel." };
+        nachweis.Durch(V(db, "Gegenleistung nachgewiesen", Zeitpunkt(tag.AddDays(-200)), ute));
+        db.Add(nachweis);
+        Kontakt(baeckerei, 30, Kontaktanlass.Gespraech, "Frau Korn war mit dem letzten Turnier sehr zufrieden und möchte über die Verlängerung sprechen.");
+        Kontakt(autohaus, 12, Kontaktanlass.Telefonat, "Interesse an den Trikots der E-Jugend. Möchte ein schriftliches Angebot.");
+        db.Add(Neu(new Aufgabe { Text = "Angebot für Trikotsponsor schicken", FesteFrist = tag.AddDays(5), PersonId = ute, OrganisationId = autohaus.Id }, V(db, "Aufgabe angelegt", Zeitpunkt(tag.AddDays(-12)), ute)));
+
+        // Spendenaktion: drei gebuchte Spenden, eine davon mit Namen
+        db.Add(Neu(new Spendenkampagne
+        {
+            Bezeichnung = "Zwei neue Tischtennisplatten", Kennwort = "platten", ZielCent = 180000, Ab = tag.AddDays(-45), Bis = tag.AddDays(60),
+            Text = "Unsere Platten sind 20 Jahre alt und wackeln. Mit zwei neuen, unterfahrbaren Platten können auch Menschen im Rollstuhl mitspielen.",
+        }, V(db, "Spendenaktion begonnen", Zeitpunkt(tag.AddDays(-45)), ute)));
+        var kasse = db.Set<Barkasse>().Local.Single().Id;
+        foreach (var (euro, vorTagen, wer, i) in new[] { (500, 40, elektro.Id, 1), (250, 25, baeckerei.Id, 2), (120, 8, (Guid?)null, 3) })
+        {
+            var buchung = new Buchung { Nummer = i, Tag = tag.AddDays(-vorTagen), BetragCent = euro * 100, Text = "Spende Platten", BuchungskategorieId = spenden, BarkasseId = kasse };
+            var vorgang = V(db, "Bar gebucht", Zeitpunkt(tag.AddDays(-vorTagen)), bernd);
+            buchung.Durch(vorgang);
+            db.Add(buchung);
+            if (wer is { } o)
+            {
+                db.Add(Neu(new Spende { BuchungId = buchung.Id, OrganisationId = o, NennungErlaubt = i == 1 }, vorgang));
+            }
+        }
+
+        var stadt = Neu(new Organisation { Name = "Stadt Auental", Ort = "Auental" }, v);
+        var antrag = Neu(new Foerderantrag
+        {
+            OrganisationId = stadt.Id, Bezeichnung = "Rampe am Vereinsheim", EinheitId = inklusionsteam, Text = "Programm „Sport ohne Stufen“. Auflage: mindestens 20 % Eigenanteil, Belege fünf Jahre aufbewahren.",
+        }, V(db, "Förderung beantragt", Zeitpunkt(tag.AddDays(-90)), ute));
+        db.AddRange(stadt, antrag);
+        foreach (var (art, vorTagen, euro) in new[] { (Foerderschrittart.Beantragt, 90, 6000), (Foerderschrittart.Bewilligt, 20, 5000) })
+        {
+            var schritt = new Foerderschritt { FoerderantragId = antrag.Id, Art = art, Tag = tag.AddDays(-vorTagen), BetragCent = euro * 100 };
+            schritt.Durch(V(db, "Förderung " + (art == Foerderschrittart.Beantragt ? "beantragt" : "bewilligt"), Zeitpunkt(tag.AddDays(-vorTagen)), ute));
+            db.Add(schritt);
+        }
+
+        db.Add(Neu(new Aufgabe { Text = "Verwendungsnachweis einreichen", FesteFrist = tag.AddDays(120), PersonId = ute, FoerderantragId = antrag.Id }, V(db, "Aufgabe angelegt", Zeitpunkt(tag.AddDays(-20)), ute)));
     }
 
     /// <summary>Verbände mit erfundenen Nummern, Ehrungsregeln, eine frühere Ehrung und die Bestandsmeldung zum Jahresanfang.</summary>

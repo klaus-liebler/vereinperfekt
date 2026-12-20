@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Sponsoring;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -91,13 +92,14 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
     }
 
     /// <summary>Folien für den Monitor jetzt (Bedingungen und sichtbare Hinweise berücksichtigt).</summary>
-    public async Task<(IReadOnlyList<Folie> Folien, IReadOnlyList<HinweisAnsicht> Hinweise, FundFolie Fundsachen)> FolienAsync(Guid turnierId, Guid? geraetId,
+    public async Task<(IReadOnlyList<Folie> Folien, IReadOnlyList<HinweisAnsicht> Hinweise, FundFolie Fundsachen, IReadOnlyList<Sponsorlogo> Sponsoren)> FolienAsync(Guid turnierId, Guid? geraetId,
         Turnierphase phase, CancellationToken abbruch = default)
     {
         var (plan, _) = await PlanAsync(turnierId, geraetId, abbruch);
         var hinweise = await HinweiseAsync(turnierId, true, abbruch);
         var fund = await FundsachenAsync(turnierId, abbruch);
-        return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count, !fund.Leer), hinweise, fund);
+        var sponsoren = await SponsoringDienst.LogosAsync(db, Vereinszeit.Heute(zeit), abbruch);
+        return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count, !fund.Leer, sponsoren.Count > 0), hinweise, fund, sponsoren);
     }
 
     /// <summary>

@@ -292,6 +292,15 @@
     seite() { return { pfad: '/shop', titel: 'Vereinsshop' }; }
   }
 
+  /** <verein-spendenaktion code="platten"></verein-spendenaktion>: Ziel, Stand und Überweisungsdaten einer Spendenaktion. */
+  class VereinSpendenaktion extends VereinRahmen {
+    seite() {
+      const code = this.getAttribute('code') || '';
+      return /^[a-z0-9-]+$/.test(code) ? { pfad: '/spenden/' + code, titel: 'Spendenaktion' } : null;
+    }
+  }
+
+  customElements.define('verein-spendenaktion', VereinSpendenaktion);
   customElements.define('verein-karten', VereinKarten);
   customElements.define('verein-shop', VereinShop);
   customElements.define('verein-mitgliedsantrag', VereinMitgliedsantrag);

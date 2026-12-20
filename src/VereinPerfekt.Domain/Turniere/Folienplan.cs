@@ -42,6 +42,9 @@ public enum Folienart
     /// <summary>Beim Turnier Gefundenes (UC-2005); erscheint nur, wenn etwas zu zeigen ist. Bewusst nicht in der Vorgabe.</summary>
     [Description("Fundsachen vom Turnier")]
     Fundsachen,
+
+    /// <summary>Logos der Sponsoren, denen das vertraglich zusteht (UC-2404); erscheint nur, wenn es welche gibt.</summary>
+    Sponsoren,
 }
 
 public enum Folienbedingung
@@ -79,13 +82,14 @@ public sealed record Folie(Folienart Art, int DauerSekunden, int? HinweisIndex =
 /// <summary>Planung der Monitorfolien. Reine Funktionen.</summary>
 public static class Folienplan
 {
-    /// <summary>Vorgabe, solange niemand einen Plan festlegt: Tabellen (Gruppenphase), Jetzt/Als Nächstes, Endrunde, Hinweise.</summary>
+    /// <summary>Vorgabe, solange niemand einen Plan festlegt: Tabellen (Gruppenphase), Jetzt/Als Nächstes, Endrunde, Hinweise, Sponsoren.</summary>
     public static IReadOnlyList<(Folienart Art, int Dauer, Folienbedingung Bedingung)> Vorgabe { get; } =
     [
         (Folienart.Tabellen, 12, Folienbedingung.NurGruppenphase),
         (Folienart.AlsNaechstes, 10, Folienbedingung.Immer),
         (Folienart.Endrunde, 12, Folienbedingung.NurEndrunde),
         (Folienart.Hinweise, 8, Folienbedingung.Immer),
+        (Folienart.Sponsoren, 8, Folienbedingung.Immer),
     ];
 
     /// <summary>
@@ -93,7 +97,7 @@ public static class Folienplan
     /// Monitor „Jetzt und als Nächstes“.
     /// </summary>
     public static IReadOnlyList<Folie> Folgen(IReadOnlyList<(Folienart Art, int Dauer, Folienbedingung Bedingung)> plan, Turnierphase phase,
-        int hinweise, bool fundsachen = false)
+        int hinweise, bool fundsachen = false, bool sponsoren = false)
     {
         ArgumentNullException.ThrowIfNull(plan);
         var folgen = new List<Folie>();
@@ -105,7 +109,7 @@ public static class Folienplan
                 Folienbedingung.NurEndrunde => phase is Turnierphase.Endrunde or Turnierphase.Beendet,
                 _ => true,
             };
-            if (!passt || (art == Folienart.Fundsachen && !fundsachen))
+            if (!passt || (art == Folienart.Fundsachen && !fundsachen) || (art == Folienart.Sponsoren && !sponsoren))
             {
                 continue;
             }

@@ -15,6 +15,8 @@ internal static class Kassenrechte
 {
     private static readonly Rolle[] Lesende = [Rolle.Kassenwart, Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
 
+    private static readonly Rolle[] Sponsoringrollen = [Rolle.Sponsoring, Rolle.Kassenwart, Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
+
     private static readonly Rolle[] Freigebende = [Rolle.Kassenwart, Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
 
     public static async Task<Freigabe> LesenAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
@@ -29,6 +31,17 @@ internal static class Kassenrechte
     public static async Task<Freigabe> ShopAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
         (await RollenAsync(db, a, heute, abbruch)).Any(r => r is Rolle.Shop or Rolle.Kassenwart or Rolle.Vorstand or Rolle.Geschaeftsfuehrung) ? Freigabe.Ja
             : Freigabe.Nein("NICHT_SHOP", "Den Vereinsshop führen die Shopverantwortlichen, Kasse, Vorstand und Geschäftsführung.", "Vorstand");
+
+    /// <summary>Sponsoren, Spendenaktionen und Fördermittel.</summary>
+    public static async Task<Freigabe> SponsoringAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
+        (await RollenAsync(db, a, heute, abbruch)).Any(Sponsoringrollen.Contains) ? Freigabe.Ja
+            : Freigabe.Nein("NICHT_SPONSORING", "Um Sponsoren und Fördermittel kümmern sich das Sponsoringteam, Kasse, Vorstand und Geschäftsführung.", "Vorstand");
+
+    public static IQueryable<Guid> Sponsoringteam(Datenbank db, DateOnly heute)
+    {
+        var einheiten = Vereinsweit(db, heute);
+        return db.Gueltig<Funktion>(heute).Where(f => Sponsoringrollen.Contains(f.Rolle) && einheiten.Contains(f.EinheitId)).Select(f => f.PersonId).Distinct();
+    }
 
     /// <summary>Übersicht der Kassenprüfungen und fertige Berichte, noch ohne Zahlen.</summary>
     public static async Task<Freigabe> PruefungenSehenAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
@@ -82,7 +95,10 @@ internal static class Kassenrechte
             return [];
         }
 
-        var einheiten = db.Gueltig<Einheitsangaben>(heute).Where(e => e.Art == Einheitsart.Verein || e.Art == Einheitsart.Gremium).Select(e => e.EinheitId);
+        var einheiten = Vereinsweit(db, heute);
         return await db.Gueltig<Funktion>(heute).Where(f => f.PersonId == person && einheiten.Contains(f.EinheitId)).Select(f => f.Rolle).ToListAsync(abbruch);
     }
+
+    private static IQueryable<Guid> Vereinsweit(Datenbank db, DateOnly heute) =>
+        db.Gueltig<Einheitsangaben>(heute).Where(e => e.Art == Einheitsart.Verein || e.Art == Einheitsart.Gremium).Select(e => e.EinheitId);
 }

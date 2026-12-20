@@ -40,11 +40,16 @@ internal static class Zahlerregel
         return ergebnis;
     }
 
-    /// <summary>„Nachname, Vorname“ von heute, ersatzweise der jüngste bekannte Name; jede angefragte Id hat einen Eintrag. Auch für Gäste (Bestellung).</summary>
+    /// <summary>„Nachname, Vorname“ von heute, ersatzweise der jüngste bekannte Name; jede angefragte Id hat einen Eintrag. Auch für Gäste (Bestellung) und Sponsoren.</summary>
     public static async Task<Dictionary<Guid, string>> NamenAsync(Datenbank db, DateOnly tag, IReadOnlyCollection<Guid> personen, CancellationToken abbruch)
     {
         var namen = (await db.Q<Personenname>().AsNoTracking().Where(n => n.ErsetztDurchId == null && personen.Contains(n.PersonId)).ToListAsync(abbruch)).ToLookup(n => n.PersonId);
         var gaeste = await db.Q<Bestellung>().Where(m => personen.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name ?? (m.Zahlweg == Zahlweg.VorOrt ? "Verkauf vor Ort" : "Gast (Name gelöscht)"), abbruch);
+        foreach (var o in await db.Q<Organisation>().Where(o => personen.Contains(o.Id)).Select(o => new { o.Id, o.Name }).ToListAsync(abbruch))
+        {
+            gaeste[o.Id] = o.Name;
+        }
+
         return personen.Distinct().ToDictionary(p => p,
             p => gaeste.TryGetValue(p, out var gast) ? gast : (namen[p].FirstOrDefault(n => n.GiltAm(tag)) ?? namen[p].MaxBy(n => n.GueltigVon))?.Sortiername ?? "(ohne Namen)");
     }

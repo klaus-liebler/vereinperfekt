@@ -53,6 +53,15 @@ else if (Ansicht is { } a && folien.Count > 0)
                 }
             </div>
             break;
+        case Folienart.Sponsoren when sponsoren.Count > 0:
+            <h1>Danke an unsere Sponsoren</h1>
+            <ul class="monitor-sponsoren">
+                @foreach (var s in sponsoren)
+                {
+                    <li>@if (s.MitLogo) { <img src="sponsor/@s.OrganisationId/logo" alt="@s.Name" /> } else { <strong>@s.Name</strong> }</li>
+                }
+            </ul>
+            break;
         case Folienart.Fundsachen when !fundsachen.Leer:
             <h1>Liegen geblieben?</h1>
             <ul class="monitor-spiele">
@@ -135,6 +144,7 @@ else if (Ansicht is { } a && folien.Count > 0)
     private Guid? geraetId;
     private IReadOnlyList<Folie> folien = [];
     private IReadOnlyList<HinweisAnsicht> hinweise = [];
+    private IReadOnlyList<VereinPerfekt.Application.Sponsoring.Sponsorlogo> sponsoren = [];
     private FundFolie fundsachen = new([], 0, false);
     private VereinPerfekt.Application.Regie.Monitoreinblendung? einblendung;
     private ITimer? takt;
@@ -170,7 +180,7 @@ else if (Ansicht is { } a && folien.Count > 0)
         }
 
         einblendung = await Regie.EinblendungAsync(Ansicht!, felder);
-        (folien, hinweise, fundsachen) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
+        (folien, hinweise, fundsachen, sponsoren) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
         if (!Ansicht.RanglisteOeffentlich)
         {
             folien = folien.Where(f => f.Art != Folienart.Tabellen).ToList();

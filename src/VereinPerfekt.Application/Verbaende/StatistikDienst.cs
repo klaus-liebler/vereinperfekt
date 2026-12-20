@@ -35,6 +35,12 @@ public sealed class StatistikDienst(Datenbank db, TimeProvider zeit, MitgliederD
     public async Task<Statistik> AuswertenAsync(DateOnly stichtag, CancellationToken abbruch = default)
     {
         (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        return await RechnenAsync(db, stichtag, Heute, abbruch);
+    }
+
+    /// <summary>Ohne Rechteprüfung; auch für die Zahlen in Förderanträgen (UC-2407).</summary>
+    internal static async Task<Statistik> RechnenAsync(Datenbank db, DateOnly stichtag, DateOnly rechentag, CancellationToken abbruch)
+    {
         var einheiten = await db.Gueltig<Einheitsangaben>(stichtag).AsNoTracking().ToListAsync(abbruch);
         var verein = einheiten.FirstOrDefault(e => e.Art == Einheitsart.Verein) ?? throw new FachlicherFehler("VOR_DEM_VEREIN", "An diesem Tag ist noch kein Verein erfasst.");
         var zeiten = await db.Q<Mitgliedschaft>().AsNoTracking().Where(m => m.ErsetztDurchId == null).ToListAsync(abbruch);
@@ -44,10 +50,10 @@ public sealed class StatistikDienst(Datenbank db, TimeProvider zeit, MitgliederD
         var alter = heute.Where(m => kerne.ContainsKey(m.PersonId)).Select(m => kerne[m.PersonId]).ToLookup(k => Altersgruppen.Von(Lebensalter.Alter(k.Geburtsdatum, stichtag)), k => k.Geschlecht);
         var abteilungen = einheiten.Where(e => e.Art is Einheitsart.Abteilung or Einheitsart.Ensemble)
             .Select(e => (e.Name, Anzahl: zeiten.Where(m => m.EinheitId == e.EinheitId && m.GiltAm(stichtag)).Select(m => m.PersonId).Distinct().Count())).OrderByDescending(e => e.Anzahl).ThenBy(e => e.Name, StringComparer.CurrentCulture).ToList();
-        var stunden = await Stundenrechnung.RechnenAsync(db, stichtag.Year, Heute, abbruch);
+        var stunden = await Stundenrechnung.RechnenAsync(db, stichtag.Year, rechentag, abbruch);
         return new(stichtag, heute.Count, heute.GroupBy(m => m.Status).OrderBy(g => g.Key).Select(g => (g.Key, g.Count())).ToList(), abteilungen,
             Enum.GetValues<Altersgruppe>().Select(g => new Alterszeile(g, alter[g].Count(x => x == Geschlecht.Weiblich), alter[g].Count(x => x == Geschlecht.Maennlich), alter[g].Count(x => x is Geschlecht.Divers or Geschlecht.OhneAngabe))).ToList(),
-            heute.Count(m => !kerne.ContainsKey(m.PersonId)), Entwicklung(imVerein, stichtag), await AnwesenheitAsync(stichtag, einheiten, abbruch),
+            heute.Count(m => !kerne.ContainsKey(m.PersonId)), Entwicklung(imVerein, stichtag), await AnwesenheitAsync(db, stichtag, einheiten, abbruch),
             stunden.Konten.Values.Sum(k => k.Geleistet), stunden.Konten.Values.Count(k => k.Geleistet > 0));
     }
 
@@ -66,7 +72,7 @@ public sealed class StatistikDienst(Datenbank db, TimeProvider zeit, MitgliederD
         }).ToList();
     }
 
-    private async Task<List<Anwesenheitszeile>> AnwesenheitAsync(DateOnly stichtag, List<Einheitsangaben> einheiten, CancellationToken abbruch)
+    private static async Task<List<Anwesenheitszeile>> AnwesenheitAsync(Datenbank db, DateOnly stichtag, List<Einheitsangaben> einheiten, CancellationToken abbruch)
     {
         var ab = stichtag.AddYears(-1);
         var zeilen = await (from a in db.Q<Anwesenheit>()

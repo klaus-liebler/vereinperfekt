@@ -6,6 +6,7 @@ using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Laeufe;
+using VereinPerfekt.Domain.Sponsoring;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
@@ -89,7 +90,10 @@ public sealed record Aufgabenentwurf(Guid? VeranstaltungId, Guid? PunktId, Veran
 
 /// <param name="RolleUnbesetzt">Für die Rolle ist niemand eingetragen: Der Korb bleibt liegen.</param>
 public sealed record Aufgabenzeile(Guid Id, Aufgabenentwurf Angaben, string? Punkt, string? Veranstaltung, DateOnly? Frist, string? Person, bool RolleUnbesetzt, bool Erledigt,
-    string? ErledigtVon, DateTimeOffset? ErledigtAm, bool Ueberfaellig, bool Meine, bool ImKorb, bool Abhaken, bool Aendern);
+    string? ErledigtVon, DateTimeOffset? ErledigtAm, bool Ueberfaellig, bool Meine, bool ImKorb, bool Abhaken, bool Aendern, Sprungziel? Ziel = null);
+
+/// <summary>Worum es bei einer allgemeinen Aufgabe geht, höchstens eines davon.</summary>
+public sealed record Aufgabenanlass(Guid? OrganisationId = null, Guid? FoerderantragId = null);
 
 public sealed record Fortschritt(Veranstaltungsebene Ebene, int Erledigt, int Gesamt);
 
@@ -149,6 +153,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         var ich = Angemeldet();
         var bezug = await Aufgabenbezug.VeranstaltungenAsync(db, aufgaben, abbruch);
+        var anlaesse = await AnlaesseAsync(aufgaben, abbruch);
         var vorgangIds = aufgaben.Select(a => a.ErledigtDurchId).OfType<Guid>().Concat(aufgaben.Where(a => a.Ebene is null).Select(a => a.AngelegtDurchId)).ToList();
         var vorgaenge = await db.Q<Vorgang>().AsNoTracking().Where(v => vorgangIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, abbruch);
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, aufgaben.Select(a => a.PersonId).Concat(vorgaenge.Values.Select(v => v.HandelndePersonId)).OfType<Guid>().Distinct().ToList(), abbruch);
@@ -163,9 +168,27 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             var v = a.ErledigtDurchId is { } e ? vorgaenge[e] : null;
             return new Aufgabenzeile(a.Id, new(b?.Veranstaltung.Id, b?.PunktId, a.Ebene, a.Text, a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId), b?.Punkt, b?.Veranstaltung.Name, frist,
                 a.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : null, a.PersonId is null && rolle?.Count == 0, a.Erledigt, v?.HandelndePersonId is { } w ? namen.GetValueOrDefault(w) : null, v?.Zeitpunkt,
-                !a.Erledigt && frist < Heute, meine, korb, (leiten || meine || korb || eigene) && b?.Gestrichen != true, leiten || eigene);
+                !a.Erledigt && frist < Heute, meine, korb, (leiten || meine || korb || eigene) && b?.Gestrichen != true, leiten || eigene,
+                (a.FoerderantragId ?? a.OrganisationId) is { } ziel ? anlaesse[ziel] : null);
         }).ToList();
     }
+
+    private async Task<Dictionary<Guid, Sprungziel>> AnlaesseAsync(IReadOnlyCollection<Aufgabe> aufgaben, CancellationToken abbruch)
+    {
+        var (firmen, antraege) = (aufgaben.Select(a => a.OrganisationId).OfType<Guid>().Distinct().ToList(), aufgaben.Select(a => a.FoerderantragId).OfType<Guid>().Distinct().ToList());
+        var ziele = firmen.Count == 0 ? [] : await db.Q<Organisation>().Where(o => firmen.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => new Sprungziel(o.Name, $"sponsoren/{o.Id}"), abbruch);
+        foreach (var f in antraege.Count == 0 ? [] : await db.Q<Foerderantrag>().Where(f => antraege.Contains(f.Id)).Select(f => new { f.Id, f.Bezeichnung }).ToListAsync(abbruch))
+        {
+            ziele[f.Id] = new(f.Bezeichnung, $"foerderung/{f.Id}");
+        }
+
+        return ziele;
+    }
+
+    /// <summary>Offene Aufgaben zu einem Sponsor oder Förderantrag; die Rechte daran prüft der Aufrufer.</summary>
+    internal async Task<IReadOnlyList<Aufgabenzeile>> ZumAnlassAsync(Aufgabenanlass anlass, CancellationToken abbruch) =>
+        Sortiert(await ZeilenAsync(await db.Q<Aufgabe>().Where(a => a.BeendetDurchId == null && a.ErledigtDurchId == null
+            && ((anlass.OrganisationId != null && a.OrganisationId == anlass.OrganisationId) || (anlass.FoerderantragId != null && a.FoerderantragId == anlass.FoerderantragId))).ToListAsync(abbruch), false, abbruch));
 
     /// <summary>
     /// Wer den Korb einer Rolle sieht: bei einer Veranstaltung die Rolleninhaber der Einheit, der übergeordneten und ihrer Gremien, bei einer
@@ -186,10 +209,15 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     // ---- Schreiben ----
 
-    public async Task<NaechsteSchritte> AnlegenAsync(Aufgabenentwurf e, CancellationToken abbruch = default)
+    public Task<NaechsteSchritte> AnlegenAsync(Aufgabenentwurf e, CancellationToken abbruch = default) => AnlegenAsync(e, null, abbruch);
+
+    /// <param name="e">Angaben.</param>
+    /// <param name="anlass">Sponsor oder Förderantrag; die Rechte daran prüft der Aufrufer.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    internal async Task<NaechsteSchritte> AnlegenAsync(Aufgabenentwurf e, Aufgabenanlass? anlass, CancellationToken abbruch)
     {
         ArgumentNullException.ThrowIfNull(e);
-        var a = new Aufgabe();
+        var a = new Aufgabe { OrganisationId = anlass?.OrganisationId, FoerderantragId = anlass?.FoerderantragId };
         await UebernehmenAsync(a, e, abbruch);
         a.Reihenfolge = e.VeranstaltungId is { } v ? ((await Aufgabenbezug.AufgabenAsync(db, v, abbruch)).LastOrDefault()?.Reihenfolge ?? 0) + 1 : 0;
         var vorgang = db.NeuerVorgang("Aufgabe angelegt", ausfuehrung, zeit);

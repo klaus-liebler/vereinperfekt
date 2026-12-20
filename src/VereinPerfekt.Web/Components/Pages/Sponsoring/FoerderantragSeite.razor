@@ -1,0 +1,116 @@
+@page "/foerderung/{Id:guid}"
+@inherits Aktionsseite
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Sponsoring
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Sponsoring
+@using VereinPerfekt.Web.Components.Pages.Veranstaltungen
+@inject FoerderDienst Dienst
+
+@* Ein Förderantrag: Schritte, Fristen, Einnahmen und Ausgaben für den Verwendungsnachweis (UC-2406). *@
+<PageTitle>@(x?.Zeile.Bezeichnung ?? "Förderung") – VereinPerfekt</PageTitle>
+<p><a href="foerderung">Fördermittel</a></p>
+<h1>@(x?.Zeile.Bezeichnung ?? "Förderung")</h1>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (x is { } a)
+{
+    <p>@a.Zeile.Geber@(a.Kostenstelle is { } k ? $", für {k}" : "")</p>
+    @if (a.Text is { } t) { <p class="umbruch">@t</p> }
+    <h2>Stand</h2>
+    <ul class="fundliste">
+        @foreach (var s in a.Schritte)
+        {
+            <li><strong>@s.Tag.ToString("dd.MM.yyyy"): @Anzeige.Text(s.Art)</strong>@(s.BetragCent is { } c ? $", {Geld.Text(c)}" : "")@(s.Wer is { } w ? $" (erfasst von {w})" : "")</li>
+        }
+    </ul>
+    @if (a.Moeglich.Count > 0)
+    {
+        <form class="formular" @onsubmit="SchrittAsync" @onsubmit:preventDefault>
+            <label>Nächster Schritt <select @bind="art">@foreach (var m in a.Moeglich) { <option value="@m">@Anzeige.Text(m)</option> }</select></label>
+            <label>Tag <input type="date" required @bind="tag" /></label>
+            @if (art is Foerderschrittart.Bewilligt or Foerderschrittart.Abgerufen) { <label>Betrag in Euro <input type="number" step="0.01" min="0.01" required @bind="betrag" /></label> }
+            @if (art == Foerderschrittart.Bewilligt) { <label>Verwendungsnachweis fällig am <input type="date" @bind="nachweisBis" /></label> }
+            <button type="submit">Eintragen</button>
+        </form>
+    }
+    <h2 id="frist">Fristen und Auflagen</h2>
+    <Aufgabenliste Zeilen="a.Fristen" OhneVeranstaltung Aktion="AusfuehrenAsync" />
+    <form class="formular" @onsubmit="FristAsync" @onsubmit:preventDefault>
+        <label>Was ist zu tun? <input maxlength="200" required @bind="frist" /></label>
+        <label>bis zum <input type="date" required @bind="fristBis" /></label>
+        <button type="submit" class="leise">Frist vormerken</button>
+    </form>
+    <h2>Einnahmen und Ausgaben</h2>
+    @if (!a.DarfKasse.Erlaubt) { <p>@a.DarfKasse.Text</p> }
+    else
+    {
+        <p>Erhalten: <strong>@Geld.Text(a.ErhaltenCent)</strong>, ausgegeben: <strong>@Geld.Text(a.VerwendetCent)</strong></p>
+        @if (a.Mittel.Count > 0)
+        {
+            <div class="rollbar" tabindex="0" role="region" aria-label="Zugeordnete Buchungen"><table class="auswertung">
+                <thead><tr><th scope="col">Buchung</th><th scope="col">Text</th><th scope="col">Betrag</th><th scope="col">Belege</th><th scope="col">Zuordnung</th></tr></thead>
+                <tbody>@foreach (var m in a.Mittel)
+                {
+                    <tr @key="m.BuchungId"><th scope="row">B@(m.Nummer), @m.Tag.ToString("dd.MM.yy")</th><td>@m.Text (@m.Kategorie)</td><td>@Geld.Text(m.BetragCent)</td><td>@(m.Belege == 0 && m.BetragCent < 0 ? "fehlt" : m.Belege)</td>
+                        <td><button type="button" class="leise" aria-label="@($"Buchung B{m.Nummer} lösen")" @onclick="() => AusfuehrenAsync(() => Dienst.LoesenAsync(m.ZuordnungId!.Value))">Lösen</button></td></tr>
+                }</tbody></table></div>
+            <form method="post" action="foerderung/@Id/nachweis" data-enhance="false"><AntiforgeryToken /><button type="submit">Verwendungsnachweis als Tabelle laden</button></form>
+        }
+        <form class="filter" @onsubmit="SuchenAsync" @onsubmit:preventDefault>
+            <label>Buchung suchen <input maxlength="80" placeholder="Text, Empfänger, Kategorie" @bind="suche" /></label>
+            <button type="submit" class="leise">Suchen</button>
+        </form>
+        @if (treffer is { } tr)
+        {
+            @if (tr.Count == 0) { <p role="status">Keine freie Buchung gefunden.@(a.Kostenstelle is { } ks ? $" Gesucht wird nur in „{ks}“." : "")</p> }
+            <ul class="fundliste">@foreach (var m in tr) { <li @key="m.BuchungId"><button type="button" class="leise" @onclick="() => ZuordnenAsync(m.BuchungId)">B@(m.Nummer), @m.Tag.ToString("dd.MM.yyyy"): @Geld.Text(m.BetragCent), @m.Text (@m.Kategorie)</button></li> }</ul>
+        }
+    }
+    @if (a.Mittel.Count == 0) { <p><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(Id))">Antrag entfernen</button></p> }
+}
+
+@code {
+    private Foerderansicht? x;
+    private IReadOnlyList<Mittelzeile>? treffer;
+    private Foerderschrittart art;
+    private DateOnly tag;
+    private DateOnly? nachweisBis, fristBis;
+    private decimal? betrag;
+    private string frist = "", suche = "";
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        x = await Dienst.AnsichtAsync(Id);
+        (art, tag, betrag, nachweisBis, treffer) = (x.Moeglich.FirstOrDefault(), Dienst.Heute, (x.Zeile.BewilligtCent ?? x.Zeile.BeantragtCent) / 100m, null, null);
+    }
+
+    private Task SchrittAsync() => AusfuehrenAsync(() => Dienst.SchrittAsync(Id, art, tag, art is Foerderschrittart.Bewilligt or Foerderschrittart.Abgerufen ? Cent(betrag) : null, nachweisBis));
+
+    private async Task FristAsync()
+    {
+        if (fristBis is { } bis && await AusfuehrenAsync(() => Dienst.FristAsync(Id, frist, bis)))
+        {
+            (frist, fristBis) = ("", null);
+        }
+    }
+
+    private async Task SuchenAsync()
+    {
+        IReadOnlyList<Mittelzeile> gefunden = [];
+        if (await AusfuehrenAsync(async () =>
+        {
+            gefunden = await Dienst.VorschlaegeAsync(Id, suche);
+            return NaechsteSchritte.Mit(gefunden.Count == 1 ? "1 Buchung gefunden." : $"{gefunden.Count} Buchungen gefunden.");
+        }))
+        {
+            treffer = gefunden;   // das Neuladen hat die Liste geleert
+        }
+    }
+
+    private Task ZuordnenAsync(Guid buchung) => AusfuehrenAsync(() => Dienst.ZuordnenAsync(Id, buchung));
+}

@@ -21,7 +21,7 @@ public enum Veranstaltungsebene
 
 /// <summary>
 /// Die eine Aufgabentabelle (FA-1805), auch für Checklisten von Veranstaltungen (FA-1409). Höchstens ein Bezug: die Veranstaltung oder einer
-/// ihrer Programmpunkte. Die Frist ist ein fester Tag oder, bei einer Veranstaltung, eine Zahl von Tagen; den Tag rechnet
+/// ihrer Programmpunkte, ein Sponsor oder ein Förderantrag. Die Frist ist ein fester Tag oder, bei einer Veranstaltung, eine Zahl von Tagen; den Tag rechnet
 /// <see cref="Aufgabenregeln.Frist"/>. Zuständig ist eine Rolle (Korb), eine Person oder beides: Dann hat die Person die Aufgabe aus dem Korb.
 /// Wer zugewiesen, übernommen oder erledigt hat, steht im Vorgang. Beendet = gestrichen.
 /// </summary>
@@ -37,6 +37,12 @@ public class Aufgabe : BeendbarerArbeitsdatensatz
     public Guid? VersammlungId { get; set; }
 
     public Guid? LaufId { get; set; }
+
+    /// <summary>Wiedervorlage zu einem Sponsor oder Förderer (FA-2401); wie <see cref="FoerderantragId"/> nur bei einer allgemeinen Aufgabe.</summary>
+    public Guid? OrganisationId { get; set; }
+
+    /// <summary>Frist eines Förderantrags (FA-2406).</summary>
+    public Guid? FoerderantragId { get; set; }
 
     /// <summary>Nur und immer bei einer Aufgabe einer Veranstaltung.</summary>
     public Veranstaltungsebene? Ebene { get; set; }

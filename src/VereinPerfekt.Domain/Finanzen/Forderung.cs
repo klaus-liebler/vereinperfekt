@@ -36,8 +36,8 @@ public class Beitragslauf : BeendbarerArbeitsdatensatz
 }
 
 /// <summary>
-/// Forderung des Vereins an eine Person (Beitrag) oder an einen Gast (Startgeld, Eintritt), genau eines von beiden. Unveränderlich mit fortlaufender Nummer; Korrektur nur durch
-/// <see cref="Forderungsstorno"/> und neue Forderung (GoBD ⚑ prüfen). Der Betrag ist die Summe der Positionen.
+/// Forderung des Vereins an eine Person (Beitrag), einen Gast (Startgeld, Eintritt) oder einen Sponsor, genau eines davon. Unveränderlich mit
+/// fortlaufender Nummer; Korrektur nur durch <see cref="Forderungsstorno"/> und neue Forderung (GoBD ⚑ prüfen). Der Betrag ist die Summe der Positionen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Forderung : Ereignissatz
@@ -49,8 +49,11 @@ public class Forderung : Ereignissatz
     /// <summary>Bestellung eines Gastes (FA-2302, FA-1503).</summary>
     public Guid? BestellungId { get; set; }
 
-    /// <summary>Wer zahlt, gleich ob Person oder Gast; nicht gespeichert.</summary>
-    public Guid Zahler => ZahlerPersonId ?? BestellungId!.Value;
+    /// <summary>Sponsor (FA-2403).</summary>
+    public Guid? OrganisationId { get; set; }
+
+    /// <summary>Wer zahlt, gleich ob Person, Gast oder Sponsor; nicht gespeichert.</summary>
+    public Guid Zahler => ZahlerPersonId ?? BestellungId ?? OrganisationId!.Value;
 
     public DateOnly Faellig { get; set; }
 
@@ -81,6 +84,10 @@ public enum Positionsart
     Eintritt,
     [Description("Artikel")]
     Ware,
+    [Description("Sponsoring")]
+    Sponsoring,
+    [Description("Umsatzsteuer")]
+    Umsatzsteuer,
 
     /// <summary>Was die Bank dem Verein für eine zurückgegebene Lastschrift berechnet (UC-303).</summary>
     [Description("Kosten der Rücklastschrift")]
@@ -109,6 +116,12 @@ public class Forderungsposition
 
     /// <summary>Was im Shop bestellt wurde; nur bei <see cref="Positionsart.Ware"/>.</summary>
     public Guid? ArtikelpostenId { get; set; }
+
+    /// <summary>Der Vertrag, für den gezahlt wird; nur bei <see cref="Positionsart.Sponsoring"/> und der <see cref="Positionsart.Umsatzsteuer"/> dazu.</summary>
+    public Guid? SponsoringvertragId { get; set; }
+
+    /// <summary>Beginn des Zeitraums, für den der Sponsor zahlt, nur bei <see cref="Positionsart.Sponsoring"/>; sagt mit dem Vertrag, welche Rate berechnet ist.</summary>
+    public DateOnly? LeistungAb { get; set; }
 
     /// <summary>Die zurückgegebene Lastschrift, deren Kosten weitergegeben werden; nur bei <see cref="Positionsart.Ruecklastschrift"/>.</summary>
     public Guid? LastschriftId { get; set; }

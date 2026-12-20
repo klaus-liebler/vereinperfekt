@@ -217,7 +217,12 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         aufgaben.AddRange((await aufgabenDienst.HeuteAsync(abbruch)).Select(z => new ZuTun(
             (z.ImKorb ? $"{Anzeige.Text(z.Angaben.Rolle!.Value)}: " : "") + z.Angaben.Text + (z.Veranstaltung is { } v ? $" ({v})" : "")
             + (z.Frist is { } f ? z.Ueberfaellig ? $", überfällig seit {f:dd.MM.}" : $", bis {f:dd.MM.}" : ""),
-            z.Angaben.VeranstaltungId is { } id ? $"veranstaltungen/{id}#aufgabe-{z.Id}" : "aufgaben")));
+            z.Angaben.VeranstaltungId is { } id ? $"veranstaltungen/{id}#aufgabe-{z.Id}" : z.Ziel?.Adresse ?? "aufgaben")));
+
+        if (await Sponsoring.SponsoringDienst.LaufenAusAsync(db, ich, Heute, abbruch) is > 0 and var verlaengern)
+        {
+            aufgaben.Add(new(verlaengern == 1 ? "1 Sponsoringvertrag läuft bald aus" : $"{verlaengern} Sponsoringverträge laufen bald aus", "sponsoren"));
+        }
 
         aufgaben.AddRange((await SchichtDienst.UnterbesetztAsync(db, ich, Heute, abbruch)).Select(x => new ZuTun(
             $"{x.V.Name} am {x.V.Datum:dd.MM.}: {(x.Frei == 1 ? "1 Helferplatz ist" : $"{x.Frei} Helferplätze sind")} noch frei", SchichtDienst.Link(x.V.Id))));

@@ -56,6 +56,9 @@ public class Spende : BeendbarerArbeitsdatensatz
     /// <summary>Wunsch der Spenderin oder des Spenders, z. B. „neue Tischtennisplatten“; leer = frei verwendbar.</summary>
     public string? Zweck { get; set; }
 
+    /// <summary>Spendenaktion, zu der die Spende zählt (UC-2405).</summary>
+    public Guid? SpendenkampagneId { get; set; }
+
     /// <summary>Einwilligung, öffentlich genannt zu werden (FA-2107); widerruflich.</summary>
     public bool NennungErlaubt { get; set; }
 }

@@ -71,6 +71,9 @@ button.leise { background: transparent; color: var(--vp-grund); }
 .monitor-spiele { list-style: none; padding: 0; font-size: 3vw; }
 .monitor-spiele li { margin: 2vh 0; }
 .monitor-spiele .feld { display: inline-block; min-width: 9vw; color: var(--vp-akzent); font-weight: 700; }
+.monitor-sponsoren { list-style: none; padding: 0; display: grid; gap: 2vw; grid-template-columns: repeat(auto-fit, minmax(24vw, 1fr)); }
+.monitor-sponsoren li { display: grid; place-items: center; min-height: 26vh; padding: 1.5vw; background: #fff; color: #14261c; border-radius: 1.2vw; font-size: 2.6vw; text-align: center; overflow-wrap: anywhere; }
+.monitor-sponsoren img { max-width: 100%; max-height: 30vh; object-fit: contain; }
 .monitor-gross { font-size: 3.4vw; line-height: 1.4; }
 .monitor-durchsage { position: fixed; left: 2vw; right: 2vw; bottom: 3vh; z-index: 11; background: #FFC940; color: #1B1300; border-radius: 1.5vw; padding: 1.5vh 2.5vw; font-size: 2.6vw; line-height: 1.25; box-shadow: 0 1vw 4vw #000A; }
 .monitor-durchsage strong { font-size: 1.6vw; text-transform: uppercase; letter-spacing: .06em; }
@@ -285,3 +288,10 @@ table.auswertung { width: auto; min-width: min(100%, 34rem); }
 table.auswertung td, table.auswertung tbody th { font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.auswertung meter { width: min(9rem, 28vw); vertical-align: middle; margin-left: .5rem; }
 .aushang.urkunde { text-align: center; padding: 3rem 1.5rem; }
+
+/* Sponsoren und Spendenaktionen (Modul 24) */
+.sponsorlogo { max-width: min(100%, 260px); max-height: 130px; object-fit: contain; border-radius: 6px; }
+.spendenstand { font-size: 1.15rem; }
+.spendenstand meter { display: block; width: 100%; height: 1.4rem; margin: .4rem 0; }
+.aushang.vertrag img { max-width: 60mm; max-height: 45mm; }
+@media screen { .nur-druck { display: none; } }

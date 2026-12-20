@@ -31,3 +31,26 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2405 | Kampagnen mit Ziel, Fortschritt zur Laufzeit aus gebuchten Spenden, Spendenseite als Web-Komponente, Einwilligung zur öffentlichen Nennung (FA-2107) | Muss | 2 |
 | FA-2406 | Fördermittelverwaltung: Programm, Antrag, Bewilligung, Auflagen, Abruf, Zweckbindung als Kostenstelle, Verwendungsnachweis mit Belegen; Fristen in den Aufgabenkörben (Modul 18) | Muss | 2 |
 | FA-2407 | Auswertungen: Einnahmen je Quelle (Beiträge, Spenden, Sponsoring, Fördermittel, Veranstaltungen) und Jahr, Verlängerungsquote der Sponsoren | Soll | 2 |
+
+## Stand der Umsetzung (20.12.2026)
+
+Umgesetzt (UC-2401 bis UC-2407): Sponsoren mit Logo, Ansprechpartnern, Kontaktverlauf und Wiedervorlage (`/sponsoren`); Pakete mit Preis, Kontingent und Gegenleistungen, gedruckt als Angebotsblatt
+(`/sponsoren/pakete`); Verträge mit Laufzeit, Zahlungsrhythmus, Rechnungen als PDF, Nachweisen mit Foto, Verlängerung und Bericht (`/sponsoren/vertrag/{id}`); Folie „Sponsoren“ auf den Turnier-Monitoren;
+Spendenaktionen mit Ziel (`/spendenaktionen`), öffentliche Seite mit GiroCode (`/spenden/{kennwort}`) und Web-Komponente `<verein-spendenaktion code="…">`; Fördermittel vom Antrag bis zum
+Verwendungsnachweis (`/foerderung`); Zahlen für Anträge (`/foerderung/zahlen`); Einnahmen nach Quelle und Verlängerungsquote (`/foerderung/auswertung`). Neue Rolle „Sponsoring“; Kasse, Vorstand und
+Geschäftsführung dürfen dasselbe.
+
+Regeln:
+- Eine Sponsorenrechnung ist eine Forderung wie jede andere: Kontoauszug, offene Posten und Storno gelten unverändert. Die Einnahme zählt in der Kategorie des Pakets.
+- Pakete dürfen keine Spendenkategorie haben, und Spenden lassen sich keiner Förderung zuordnen.
+- Ein Kontingent wird an jedem Tag der Laufzeit geprüft, nicht nur heute.
+- Der Stand einer Spendenaktion wird aus gebuchten Spenden gerechnet: Kennwort im Verwendungszweck oder Zuordnung von Hand. Das Kennwort bleibt fest und wird nie zweimal vergeben.
+- Ausgaben einer Förderung sind Buchungen; jede gehört zu höchstens einer Förderung.
+- Fristen sind Aufgaben (Modul 18), nicht eine eigene Liste.
+- In den Zahlen für Anträge stehen Gruppen unter fünf Personen ohne Zahl.
+
+Entschieden mit Empfehlung: Verlängerung wird 90 Tage vor Ende vorgeschlagen, Rechnungen lassen sich 30 Tage vor dem Zeitraum schreiben, Zahlungsziel 14 Tage. Rechnung und Bericht lädt das Team herunter
+und verschickt sie selbst.
+
+Offen: Umsatzsteuer ⚑ (je Paket 0, 7 oder 19 %; bei 0 % steht § 19 UStG auf der Rechnung) und Pflichtangaben der Rechnung ⚑; Zählung der Einblendungen (Soll-Teil von FA-2404); Logos auf der Website
+und in Programmheften; Online-Zahlung auf der Spendenseite, sobald das Mollie-Testkonto da ist; Crowdfunding und Bußgelder (UC-2408, Phase 3).

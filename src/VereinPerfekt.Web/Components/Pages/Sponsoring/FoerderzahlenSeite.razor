@@ -1,0 +1,48 @@
+@page "/foerderung/zahlen"
+@inherits Aktionsseite
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Sponsoring
+@using VereinPerfekt.Domain.Sponsoring
+@inject FoerderDienst Dienst
+
+@* Zusammengefasste Zahlen für Förderanträge, zum Drucken (UC-2407). *@
+<PageTitle>Zahlen für Förderanträge – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <p><a href="foerderung">Fördermittel</a></p>
+    <form class="filter" @onsubmit:preventDefault><label>Stichtag <input type="date" required @bind="stichtag" @bind:after="() => AusfuehrenAsync(null)" /></label> <button type="button" class="leise" data-drucken>Drucken</button></form>
+    <FehlerHinweis Fehler="Fehler" />
+</div>
+<h1>Zahlen für Förderanträge</h1>
+@if (z is { } x)
+{
+    <p><strong>@x.Mitglieder Mitglieder</strong> am @x.Stichtag.ToString("dd.MM.yyyy")</p>
+    @Gruppen("Alter", x.Alter)
+    @if (x.Abteilungen.Count > 0) { @Gruppen("Abteilung", x.Abteilungen) }
+    <p class="fussnote">„–“: Gruppen mit weniger als @Sponsoringregeln.KleinsteGruppe Mitgliedern nennen wir nicht, damit niemand erkennbar ist. Fehlt nur eine, lassen wir die nächstgrößere ebenfalls weg.</p>
+    <h2>In den zwölf Monaten davor</h2>
+    <dl class="angaben">
+        <dt>Abgerechnete Trainerstunden</dt><dd>@((x.Trainerminuten / 60m).ToString("0.#"))</dd>
+        <dt>Stunden in Arbeitseinsätzen @x.Stichtag.Year</dt><dd>@((x.Helferminuten / 60m).ToString("0.#"))@(x.Helfende >= Sponsoringregeln.KleinsteGruppe ? $" von {x.Helfende} Personen" : "")</dd>
+    </dl>
+    @if (x.Teilnahme.Count > 0)
+    {
+        <div class="rollbar" tabindex="0" role="region" aria-label="Teilnahme je Gruppe"><table class="auswertung">
+            <thead><tr><th scope="col">Gruppe</th><th scope="col">Termine mit Anwesenheit</th><th scope="col">Teilnehmende im Schnitt</th></tr></thead>
+            <tbody>@foreach (var g in x.Teilnahme) { <tr @key="g.Gruppe"><th scope="row">@g.Gruppe</th><td>@g.Termine</td><td>@g.ImSchnitt.ToString("0.#")</td></tr> }</tbody></table></div>
+    }
+}
+
+@code {
+    private Antragszahlen? z;
+    private DateOnly stichtag;
+
+    protected override void OnInitialized() => stichtag = Dienst.Heute;
+
+    protected override async Task LadenAsync() => z = await Dienst.ZahlenAsync(stichtag);
+
+    private static RenderFragment Gruppen(string titel, IReadOnlyList<Antragsgruppe> gruppen) =>
+        @<div class="rollbar" tabindex="0" role="region" aria-label="@($"Mitglieder nach {titel}")"><table class="auswertung">
+            <thead><tr><th scope="col">@titel</th><th scope="col">Mitglieder</th></tr></thead>
+            <tbody>@foreach (var g in gruppen) { <tr @key="g.Name"><th scope="row">@g.Name</th><td>@(g.Anzahl?.ToString() ?? "–")</td></tr> }</tbody></table></div>;
+}

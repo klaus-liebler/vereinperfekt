@@ -1,0 +1,61 @@
+@page "/spenden/{Code}"
+@layout LeeresLayout
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Sponsoring
+@using VereinPerfekt.Domain.Finanzen
+@inject KampagnenDienst Dienst
+
+@* Öffentliche Seite einer Spendenaktion (UC-2405), ohne Anmeldung und ohne Skript. Mit ?rahmen=1 in der Vereinswebsite. *@
+<PageTitle>@(s?.Kampagne.Angaben.Bezeichnung ?? "Spenden")</PageTitle>
+<div class="kartenkauf">
+    @if (s is not { } x)
+    {
+        <h1>Spenden</h1>
+        <p class="hinweis" role="alert">Diese Spendenaktion gibt es nicht (mehr).</p>
+    }
+    else
+    {
+        var k = x.Kampagne;
+        <h1>@k.Angaben.Bezeichnung</h1>
+        <p class="einleitung">@x.Verein@(k.Angaben.Bis is { } bis ? $", bis {bis:dd.MM.yyyy}" : "")</p>
+        <p class="umbruch">@k.Angaben.Text</p>
+        <div class="spendenstand"><strong>@Geld.Text(k.StandCent)</strong> von @Geld.Text(k.Angaben.ZielCent)
+            <meter min="0" max="100" value="@k.Prozent" aria-label="@($"{k.Prozent} Prozent erreicht")"></meter></div>
+        @if (k.StandCent >= k.Angaben.ZielCent) { <p><strong>Ziel erreicht, vielen Dank!</strong> Weitere Spenden kommen demselben Zweck zugute.</p> }
+        @if (x.Ueberweisung is { } u)
+        {
+            <h2>Spenden per Überweisung</h2>
+            <form method="get" class="knopfreihe" aria-label="Betrag wählen">
+                @if (Rahmen is not null) { <input type="hidden" name="rahmen" value="1" /> }
+                @foreach (var e in new[] { 10, 25, 50, 100 }) { <button type="submit" name="betrag" value="@e" class="@(e == euro ? null : "leise")" aria-pressed="@(e == euro ? "true" : "false")">@e €</button> }
+            </form>
+            <Ueberweisungsblock Angaben="u" BetragCent="euro * 100" />
+            <p class="fussnote">Jeder andere Betrag geht auch. Wichtig ist der Verwendungszweck, dann zählt die Spende für diese Aktion. Der Stand ändert sich, sobald das Geld verbucht ist.</p>
+        }
+        else if (k.Angaben.Bis is { } zuEnde) { <p>Die Aktion ist beendet (@zuEnde.ToString("dd.MM.yyyy")). Danke an alle, die geholfen haben!</p> }
+        @if (x.Namen.Count > 0)
+        {
+            <h2>Danke</h2>
+            <p>@string.Join(", ", x.Namen)</p>
+            <p class="fussnote">Genannt wird nur, wer zugestimmt hat.</p>
+        }
+    }
+</div>
+@if (Rahmen is not null) { <script src="@Assets["einbetten/rahmen.js"]" defer></script> }
+
+@code {
+    private Spendenseite? s;
+    private int euro;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "rahmen")] public string? Rahmen { get; set; }
+
+    [SupplyParameterFromQuery(Name = "betrag")] public string? Betrag { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        euro = int.TryParse(Betrag, out var b) && b is >= 1 and <= 10000 ? b : 25;
+        s = await Dienst.SeiteAsync(Code, euro * 100L);
+    }
+}

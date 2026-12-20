@@ -194,9 +194,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => f.Nummer).IsUnique();
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => new { f.BeitragslaufId, f.ZahlerPersonId }).IsUnique();       // je Lauf eine Forderung pro Person
         builder.Entity<Domain.Finanzen.Forderung>().ToTable(t => t.HasCheckConstraint("Forderung_Zahler",
-            "(\"ZahlerPersonId\" IS NULL) <> (\"BestellungId\" IS NULL) AND (\"BestellungId\" IS NULL OR \"BeitragslaufId\" IS NULL)"));
+            "num_nonnulls(\"ZahlerPersonId\", \"BestellungId\", \"OrganisationId\") = 1 AND (\"ZahlerPersonId\" IS NOT NULL OR \"BeitragslaufId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsposition>().ToTable(t => t.HasCheckConstraint("Forderungsposition_Wofuer",
-            "(\"Art\" = 'Ware') = (\"ArtikelpostenId\" IS NOT NULL) AND num_nonnulls(\"LaufstartId\", \"KarteId\", \"ArtikelpostenId\") + num_nonnulls(\"PersonId\") BETWEEN 1 AND (CASE WHEN \"Art\" = 'Ware' THEN 2 ELSE 1 END) AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL)"));
+            "(\"Art\" = 'Ware') = (\"ArtikelpostenId\" IS NOT NULL) AND num_nonnulls(\"LaufstartId\", \"KarteId\", \"ArtikelpostenId\", \"SponsoringvertragId\") + num_nonnulls(\"PersonId\") BETWEEN 1 AND (CASE WHEN \"Art\" = 'Ware' THEN 2 ELSE 1 END) AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL) AND (\"Art\" IN ('Sponsoring', 'Umsatzsteuer')) = (\"SponsoringvertragId\" IS NOT NULL) AND (\"Art\" = 'Sponsoring') = (\"LeistungAb\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
@@ -330,7 +330,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Veranstaltungen.Schichtzusage>().ToTable(t => t.HasCheckConstraint("Schichtzusage_Minuten", "\"GeleisteteMinuten\" BETWEEN 0 AND 1440"));
         builder.Entity<Domain.Veranstaltungen.Schicht>().ToTable(t => t.HasCheckConstraint("Schicht_Werte", "\"Bedarf\" > 0 AND \"Beginn\" <> \"Ende\" AND (\"Mindestalter\" IS NULL OR \"Mindestalter\" BETWEEN 0 AND 99)"));
         builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",
-            "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\", \"LaufId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END)"
+            "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\", \"LaufId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END) AND num_nonnulls(\"Ebene\", \"OrganisationId\", \"FoerderantragId\") <= 1"
             + " AND (\"Fristtage\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"FesteFrist\" IS NULL))"));
         builder.Entity<Domain.Laeufe.Lauf>().ToTable(t => t.HasCheckConstraint("Lauf_LiveTakt",
             $"\"LiveTaktSekunden\" BETWEEN {Domain.Turniere.Liveregeln.TaktMindestens} AND {Domain.Turniere.Liveregeln.TaktHoechstens}"));
@@ -374,6 +374,10 @@ public abstract class Datenbank(DbContextOptions optionen)
             "\"Nummer\" > 0 AND \"Teile\" > 0 AND (\"AnschaffungCent\" IS NULL OR \"AnschaffungCent\" >= 0) AND (\"Nutzungsjahre\" IS NULL OR \"Nutzungsjahre\" > 0)"));
         builder.Entity<Domain.Inventar.Ausleihe>().HasIndex(a => a.InventarstueckId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // nur an einer Stelle zugleich
         builder.Entity<Domain.Inventar.Ausleihe>().ToTable(t => t.HasCheckConstraint("Ausleihe_Werte", "num_nonnulls(\"PersonId\", \"EinheitId\") = 1 AND (\"KautionCent\" IS NULL OR \"KautionCent\" > 0)"));
+        builder.Entity<Domain.Sponsoring.Ansprechpartner>().HasIndex(a => new { a.OrganisationId, a.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Sponsoring.Rechnung>().HasIndex(r => r.ForderungId).IsUnique();
+        builder.Entity<Domain.Sponsoring.Spendenkampagne>().HasIndex(k => k.Kennwort).IsUnique();
+        builder.Entity<Domain.Sponsoring.Foerderbuchung>().HasIndex(b => b.BuchungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // keine Doppelförderung
         builder.Entity<Domain.Inventar.Inventarreservierung>().ToTable(t => t.HasCheckConstraint("Inventarreservierung_Wann",
             "num_nonnulls(\"EinheitId\", \"Beginn\", \"Ende\") = (CASE WHEN \"RegelterminId\" IS NULL THEN 3 ELSE 0 END) AND (\"Beginn\" IS NULL OR \"Beginn\" < \"Ende\")"));
         builder.Entity<Domain.Inventar.Prueffrist>().ToTable(t => t.HasCheckConstraint("Prueffrist_Monate", "\"Monate\" > 0"));
@@ -452,7 +456,7 @@ public static class Fremdschluessel
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
-        ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart",
+        ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["LogoBild"] = "Bild", ["BetreuendePerson"] = "Person",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

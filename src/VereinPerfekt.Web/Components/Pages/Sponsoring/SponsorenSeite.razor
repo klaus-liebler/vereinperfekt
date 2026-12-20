@@ -1,0 +1,55 @@
+@page "/sponsoren"
+@inherits Aktionsseite
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Sponsoring
+@using VereinPerfekt.Domain.Finanzen
+@inject SponsorDienst Dienst
+
+@* Sponsoren und Förderer mit laufenden Verträgen (UC-2401). *@
+<PageTitle>Sponsoren – VereinPerfekt</PageTitle>
+<h1>Sponsoren</h1>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is { } l)
+{
+    <p class="knopfreihe"><a href="sponsoren/pakete">Sponsoringpakete</a> <a href="spendenaktionen">Spendenaktionen</a> <a href="foerderung">Fördermittel</a> <a href="foerderung/auswertung">Einnahmen nach Quelle</a></p>
+    @if (l.Count == 0) { <p>Noch kein Sponsor aufgenommen.</p> }
+    <ul class="fundliste">
+        @foreach (var s in l)
+        {
+            <li @key="s.Id">
+                <p class="fund-kopf"><a href="sponsoren/@s.Id"><strong>@s.Name</strong></a>
+                    @if (s.LaufendCent > 0) { <span class="status ok">@Geld.Text(s.LaufendCent) im Jahr</span> } else { <span class="status offen">kein laufender Vertrag</span> }</p>
+                <p class="fussnote">@Einzelheiten(s)</p>
+            </li>
+        }
+    </ul>
+    <details><summary>Sponsor aufnehmen</summary>
+        <form class="formular" @onsubmit="AufnehmenAsync" @onsubmit:preventDefault>
+            <label>Name der Firma oder Organisation <input maxlength="200" required @bind="name" /></label>
+            <button type="submit">Aufnehmen</button>
+        </form>
+    </details>
+}
+
+@code {
+    private IReadOnlyList<Sponsorzeile>? liste;
+    private string name = "";
+
+    protected override async Task LadenAsync() => liste = await Dienst.ListeAsync();
+
+    private async Task AufnehmenAsync()
+    {
+        if (await AusfuehrenAsync(async () => (await Dienst.AufnehmenAsync(name)).Folgeschritte))
+        {
+            name = "";
+        }
+    }
+
+    private static string Einzelheiten(Sponsorzeile s) => string.Join(" · ", new[]
+    {
+        s.Ort, s.EndetAm is { } e ? $"Vertrag bis {e:dd.MM.yyyy}" : null, s.Betreuung is { } b ? $"betreut von {b}" : "noch niemand zuständig",
+        s.LetzterKontakt is { } k ? $"letzter Kontakt {k:dd.MM.yyyy}" : "noch kein Kontakt notiert",
+    }.Where(x => x is not null));
+}

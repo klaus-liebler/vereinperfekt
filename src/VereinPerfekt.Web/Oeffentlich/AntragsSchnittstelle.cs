@@ -66,7 +66,7 @@ public static class AntragsSchnittstelle
                 return;
             }
         }
-        else if (pfad.StartsWithSegments(EinbettenPfad + "/mitgliedsantrag") || ((pfad.StartsWithSegments(Einlassschnittstelle.Kartenpfad) || pfad == Shopdateien.Pfad) && kontext.Request.Query.ContainsKey("rahmen")))
+        else if (pfad.StartsWithSegments(EinbettenPfad + "/mitgliedsantrag") || ((pfad.StartsWithSegments(Einlassschnittstelle.Kartenpfad) || pfad == Shopdateien.Pfad || pfad.StartsWithSegments(Sicherheit.Sponsoringdateien.Spendenpfad)) && kontext.Request.Query.ContainsKey("rahmen")))
         {
             var dienst = kontext.RequestServices.GetRequiredService<AntragDienst>();
             kontext.Items[Freigabe] = string.Join(' ', (await dienst.SeitenAsync(kontext.RequestAborted)).Select(s => s.Adresse));

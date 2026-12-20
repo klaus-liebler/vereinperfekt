@@ -5,6 +5,7 @@ using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Shop;
+using VereinPerfekt.Domain.Sponsoring;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Finanzen;
@@ -322,7 +323,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var zahlungen = await (from z in db.Q<Zahlung>()
                                join f in db.Q<Forderung>() on z.ForderungId equals f.Id
                                where z.BarkasseId == id
-                               select new { z.Id, f.Nummer, Gast = f.BestellungId != null }).ToDictionaryAsync(z => z.Id, z => ZahlungsDienst.Verwendungszweck(z.Nummer, z.Gast), abbruch);
+                               select new { z.Id, f.Nummer, Gast = f.BestellungId != null, Sponsor = f.OrganisationId != null }).ToDictionaryAsync(z => z.Id, z => ZahlungsDienst.Verwendungszweck(z.Nummer, z.Gast, z.Sponsor), abbruch);
         long bestand = 0;
         var buch = bewegungen.Select((b, i) =>
         {
@@ -544,12 +545,23 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                                                select (Guid?)k.BuchungskategorieId).FirstOrDefault()
                               join k in db.Q<Buchungskategorie>() on kategorie equals k.Id
                               select new { k.Sphaere, k.Name, z.BetragCent }).ToListAsync(abbruch);
+        // Sponsoring zählt in der Kategorie, die am Tag der Zahlung am Paket stand; mit Umsatzsteuer, denn gerechnet wird der Geldfluss.
+        var pakete = (await db.Q<Paketangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(a => a.SponsoringpaketId);
+        var bereiche = await db.Q<Buchungskategorie>().AsNoTracking().ToDictionaryAsync(k => k.Id, abbruch);
+        foreach (var z in await (from z in zahlungen
+                                 join p in db.Q<Forderungsposition>().Where(p => p.Art == Positionsart.Sponsoring) on z.ForderungId equals p.ForderungId
+                                 join v in db.Q<Sponsoringvertrag>() on p.SponsoringvertragId equals v.Id
+                                 select new { z.Buchungstag, z.BetragCent, v.SponsoringpaketId }).ToListAsync(abbruch))
+        {
+            var k = bereiche[(pakete[z.SponsoringpaketId].FirstOrDefault(a => a.GiltAm(z.Buchungstag)) ?? pakete[z.SponsoringpaketId].MaxBy(a => a.GueltigVon)!).BuchungskategorieId];
+            eintritt.Add(new { k.Sphaere, k.Name, z.BetragCent });
+        }
+
         // Der Shop zählt in der Kategorie, die am Tag der Zahlung galt.
         var shopangaben = await db.Q<Shopangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch);
-        var kategorien = await db.Q<Buchungskategorie>().AsNoTracking().Where(k => shopangaben.Select(a => a.BuchungskategorieId).Contains(k.Id)).ToDictionaryAsync(k => k.Id, abbruch);
         foreach (var z in await zahlungen.Where(z => db.Q<Forderungsposition>().Any(p => p.ForderungId == z.ForderungId && p.Art == Positionsart.Ware)).Select(z => new { z.Buchungstag, z.BetragCent }).ToListAsync(abbruch))
         {
-            var k = kategorien[(shopangaben.FirstOrDefault(a => a.GiltAm(z.Buchungstag)) ?? shopangaben.MaxBy(a => a.GueltigVon)!).BuchungskategorieId];
+            var k = bereiche[(shopangaben.FirstOrDefault(a => a.GiltAm(z.Buchungstag)) ?? shopangaben.MaxBy(a => a.GueltigVon)!).BuchungskategorieId];
             eintritt.Add(new { k.Sphaere, k.Name, z.BetragCent });
         }
 

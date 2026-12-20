@@ -1,0 +1,37 @@
+using Microsoft.AspNetCore.Components;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Web.Components.Bausteine;
+
+/// <summary>Seite, die lädt, Aktionen ausführt und danach neu lädt; Fehler und Folgeschritte zeigt sie oben an.</summary>
+public abstract class Aktionsseite : ComponentBase
+{
+    protected FachlicherFehler? Fehler { get; private set; }
+
+    protected NaechsteSchritte? Schritte { get; private set; }
+
+    protected abstract Task LadenAsync();
+
+    protected override Task OnParametersSetAsync() => AusfuehrenAsync(null);
+
+    /// <summary>Führt die Aktion aus und lädt neu; <c>false</c> bei einem fachlichen Fehler.</summary>
+    protected async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (Fehler, Schritte) = (null, null);
+        try
+        {
+            Schritte = aktion is null ? null : await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            Fehler = f;
+        }
+
+        StateHasChanged();   // Unterbausteine rufen das als Parameter auf
+        return Fehler is null;
+    }
+
+    protected static long Cent(decimal? euro) => (long)Math.Round((euro ?? 0) * 100, MidpointRounding.AwayFromZero);
+}

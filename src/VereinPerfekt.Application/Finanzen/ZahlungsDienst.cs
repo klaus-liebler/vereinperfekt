@@ -212,7 +212,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     internal static async Task<DateOnly> FruehesteFaelligkeitAsync(Datenbank db, DateOnly heute, CancellationToken abbruch) =>
         await KontoAsync(db, heute, abbruch) is { GlaeubigerId: not null } k ? heute.AddDays(k.VorankuendigungTage) : heute;
 
-    internal static string Verwendungszweck(int forderung, bool gast = false) => $"{(gast ? "Bestellung" : "Beitrag")} RE{forderung}";
+    internal static string Verwendungszweck(int forderung, bool gast = false, bool sponsor = false) => $"{(sponsor ? "Rechnung" : gast ? "Bestellung" : "Beitrag")} RE{forderung}";
 
     private async Task<Dictionary<Guid, SepaMandat>> GueltigeMandateAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
         await db.Q<SepaMandat>().AsNoTracking().Include(m => m.AngelegtDurch).Where(m => personen.Contains(m.PersonId) && m.BeendetDurchId == null).ToDictionaryAsync(m => m.PersonId, abbruch);
@@ -241,7 +241,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                                  orderby f.Nummer
                                  select new
                                  {
-                                     f.Id, f.Nummer, f.ZahlerPersonId, f.BestellungId, f.Faellig, f.Vorgang.Zeitpunkt, Betrag = db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent),
+                                     f.Id, f.Nummer, f.ZahlerPersonId, Zahler = f.ZahlerPersonId ?? f.BestellungId ?? f.OrganisationId!.Value, f.Faellig, f.Vorgang.Zeitpunkt, Betrag = db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent),
                                      Ware = db.Q<Forderungsposition>().Any(p => p.ForderungId == f.Id && p.Art == Positionsart.Ware),
                                  }).ToListAsync(abbruch);
         var ids = forderungen.Select(f => f.Id).ToList();
@@ -261,7 +261,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                              where mandatIds.Contains(l.SepaMandatId) && e.BeendetDurchId == null
                              group e.Ausfuehrung by l.SepaMandatId into g
                              select new { g.Key, Zuletzt = g.Max() }).ToDictionaryAsync(g => g.Key, g => g.Zuletzt, abbruch);
-        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. personen, .. forderungen.Select(f => f.BestellungId).OfType<Guid>()], abbruch);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, forderungen.Select(f => f.Zahler).Distinct().ToList(), abbruch);
         var erinnert = (await db.Q<Zahlungserinnerung>().Where(e => ids.Contains(e.ForderungId)).GroupBy(e => e.ForderungId)
             .Select(g => new { g.Key, Zahl = g.Count(), Bis = g.Max(e => e.ZahlbarBis) }).ToListAsync(abbruch)).ToDictionary(e => e.Key);
         // Kosten einer Rücklastschrift nicht wieder von dem Konto holen, das sie ausgelöst hat
@@ -293,7 +293,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 _ when !angekuendigt && einzugAm < Heute.AddDays(tage) => $"noch nicht angekündigt, Einzug frühestens am {Bankkalender.Ab(Heute.AddDays(tage)):dd.MM.yyyy}",
                 _ => null,
             };
-            return new Stand(new(f.Id, f.Nummer, f.ZahlerPersonId, namen[f.ZahlerPersonId ?? f.BestellungId!.Value], f.Faellig, f.Betrag, gezahlt, stand, hindernis,
+            return new Stand(new(f.Id, f.Nummer, f.ZahlerPersonId, namen[f.Zahler], f.Faellig, f.Betrag, gezahlt, stand, hindernis,
                 erinnert.GetValueOrDefault(f.Id)?.Zahl ?? 0, erinnert.GetValueOrDefault(f.Id)?.Bis), mandat, angekuendigt);
         }).ToList();
     }

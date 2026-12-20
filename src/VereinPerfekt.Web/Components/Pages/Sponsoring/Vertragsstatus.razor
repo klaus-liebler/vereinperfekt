@@ -1,0 +1,7 @@
+@using VereinPerfekt.Application.Sponsoring
+
+<span class="status @(Stand is Vertragsstand.LaeuftAus ? "offen" : "ok")">@(Stand switch { Vertragsstand.Kuenftig => "beginnt noch", Vertragsstand.Laeuft => "läuft", Vertragsstand.LaeuftAus => "läuft bald aus", _ => "beendet" })</span>
+
+@code {
+    [Parameter, EditorRequired] public Vertragsstand Stand { get; set; }
+}

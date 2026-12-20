@@ -1,0 +1,124 @@
+@page "/sponsoren/vertrag/{Id:guid}"
+@inherits Aktionsseite
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Sponsoring
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Sponsoring
+@inject SponsoringDienst Dienst
+
+@* Vertrag: Rechnungen je Zahlungszeitraum, Gegenleistungen mit Nachweis, Verlängerung (UC-2403, UC-2404). *@
+<PageTitle>Sponsoringvertrag – VereinPerfekt</PageTitle>
+@if (x is { } v)
+{
+    var z = v.Zeile;
+    <p><a href="sponsoren/@z.OrganisationId">@z.Firma</a></p>
+    <h1>@z.Paket</h1>
+    <NaechsteSchritteAnzeige Schritte="Schritte" />
+    <FehlerHinweis Fehler="Fehler" />
+    <p><Vertragsstatus Stand="z.Stand" /> @z.Ab.ToString("dd.MM.yyyy") bis @z.LetzterTag.ToString("dd.MM.yyyy"), @Geld.Text(z.JahresbetragCent) im Jahr@(v.UmsatzsteuerProzent > 0 ? $" zuzüglich {v.UmsatzsteuerProzent} % Umsatzsteuer" : ""), Zahlung @Anzeige.Text(z.Rhythmus)</p>
+    <h2>Gegenleistungen</h2>
+    @foreach (var g in v.Leistungen)
+    {
+        <details class="posten" @key="g.Id">
+            <summary>@g.Text <span class="status @(g.Nachweise.Count > 0 ? "ok" : "offen")">@(g.Nachweise.Count > 0 ? "nachgewiesen" : "offen")</span></summary>
+            @foreach (var n in g.Nachweise)
+            {
+                <p>@n.Tag.ToString("dd.MM.yyyy")@(n.Text is { } t ? $": {t}" : "")</p>
+                @if (n.BildId is { } bild) { <p><img class="artikelbild" src="sponsoren/bild/@bild" alt="@n.Bildtext" loading="lazy" /></p> }
+            }
+            <form class="formular" @onsubmit="() => NachweisAsync(g.Id, null, null)" @onsubmit:preventDefault>
+                <label>Tag <input type="date" required @bind="tag" /></label>
+                <label>Was wurde geleistet? <input maxlength="200" @bind="nachweis" /></label>
+                <button type="submit">Ohne Foto nachweisen</button>
+            </form>
+            <p>Oder mit Foto:</p>
+            <Fotowahl Speichern="(inhalt, alt) => NachweisAsync(g.Id, inhalt, alt)" />
+            @if (g.Nachweise.Count == 0) { <button type="button" class="leise" aria-label="@($"Streichen: {g.Text}")" @onclick="() => AusfuehrenAsync(() => Dienst.LeistungStreichenAsync(g.Id))">Streichen</button> }
+        </details>
+    }
+    <details class="posten"><summary>Gegenleistung ergänzen</summary>
+        <form class="formular" @onsubmit="ErgaenzenAsync" @onsubmit:preventDefault>
+            <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Leistungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
+            <label>Beschreibung <input maxlength="200" required @bind="leistung" /></label>
+            <button type="submit">Ergänzen</button>
+        </form>
+    </details>
+    <p><a href="sponsoren/vertrag/@Id/bericht">Bericht für den Sponsor</a></p>
+    <h2>Rechnungen</h2>
+    <ul class="fundliste">
+        @foreach (var r in v.Raten)
+        {
+            <li @key="r.Rate.Ab"><p class="fund-kopf"><strong>@r.Rate.Ab.ToString("dd.MM.yyyy") bis @r.Rate.Bis.AddDays(-1).ToString("dd.MM.yyyy"): @Geld.Text(r.Rate.NettoCent)</strong>
+                <span class="status @(r.Bezahlt ? "ok" : "offen")">@(r.Bezahlt ? "bezahlt" : r.ForderungId is not null ? "Rechnung geschrieben" : r.Berechenbar ? "Rechnung fehlt" : "später")</span></p>
+                @if (r.ForderungId is { } f)
+                {
+                    <form method="post" action="sponsoren/rechnung/@f" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise">Rechnung @r.Nummer laden</button></form>
+                }
+                else if (r.Berechenbar) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.RechnungAsync(Id, r.Rate.Ab))">Rechnung schreiben</button> }
+            </li>
+        }
+    </ul>
+    <p class="fussnote">Rechnungen lassen sich 30 Tage vor dem Zeitraum schreiben. Stornieren und Zahlungen: <a href="finanzen/offen">Offene Forderungen</a></p>
+    @if (z.Stand != Vertragsstand.Beendet)
+    {
+        <h2>Laufzeit</h2>
+        <details class="posten"><summary>Verlängern</summary>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.VerlaengernAsync(Id, monate, Cent(betrag), rhythmus))" @onsubmit:preventDefault>
+                <p>Die Verlängerung beginnt am @z.LetzterTag.AddDays(1).ToString("dd.MM.yyyy").</p>
+                <label>Monate <input type="number" min="1" max="120" required @bind="monate" /></label>
+                <label>Betrag im Jahr in Euro, ohne Umsatzsteuer <input type="number" step="0.01" min="1" required @bind="betrag" /></label>
+                <label>Zahlung <select @bind="rhythmus">@foreach (var r in Enum.GetValues<Zahlungsrhythmus>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
+                <button type="submit">Verlängern</button>
+            </form>
+        </details>
+        <details class="posten"><summary>Vorzeitig beenden</summary>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(Id, ende, grund))" @onsubmit:preventDefault>
+                <label>Letzter Tag <input type="date" required @bind="ende" /></label>
+                <label>Grund <input maxlength="200" required @bind="grund" /></label>
+                <button type="submit" class="leise">Beenden</button>
+            </form>
+        </details>
+    }
+}
+else
+{
+    <p><a href="sponsoren">Sponsoren</a></p>
+    <h1>Sponsoringvertrag</h1>
+    <FehlerHinweis Fehler="Fehler" />
+}
+
+@code {
+    private Vertragsansicht? x;
+    private DateOnly tag, ende;
+    private string? nachweis;
+    private string leistung = "", grund = "";
+    private Leistungsart art;
+    private int monate = 12;
+    private decimal? betrag;
+    private Zahlungsrhythmus rhythmus;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        x = await Dienst.VertragAsync(Id);
+        (tag, ende, betrag, rhythmus) = (Dienst.Heute, x.Zeile.LetzterTag, x.Zeile.JahresbetragCent / 100m, x.Zeile.Rhythmus);
+    }
+
+    private async Task NachweisAsync(Guid gegenleistung, byte[]? foto, string? alt)
+    {
+        if (await AusfuehrenAsync(() => Dienst.NachweisAsync(gegenleistung, tag, nachweis, foto, alt)))
+        {
+            nachweis = null;
+        }
+    }
+
+    private async Task ErgaenzenAsync()
+    {
+        if (await AusfuehrenAsync(() => Dienst.LeistungErgaenzenAsync(Id, art, leistung)))
+        {
+            leistung = "";
+        }
+    }
+}

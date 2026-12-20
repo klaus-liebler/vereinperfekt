@@ -52,6 +52,13 @@ public static class VereinPerfektBefehle
             .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93)
             .Ansicht("Einbettung in die Website", "verwaltung/einbettung", "website typo3 wordpress iframe formular einbinden homepage", nummer: 94)
             .Ansicht("Aushang Mitglied werden", "verwaltung/einbettung/aushang", "qr code plakat drucken a4 schwarzes brett mitgliedsantrag", nummer: 95))
+        .Bereich("Sponsoren und Förderung", g => g
+            .Ansicht("Sponsoren", "sponsoren", "sponsor firma förderer ansprechpartner werbung vertrag bande", nummer: 10)
+            .Ansicht("Sponsoringpakete", "sponsoren/pakete", "paket bande trikot leistung preis kontingent", nummer: 11)
+            .Ansicht("Spendenaktionen", "spendenaktionen", "kampagne fundraising spendenziel sammeln crowdfunding", nummer: 12)
+            .Ansicht("Fördermittel", "foerderung", "zuschuss förderantrag stiftung bewilligung verwendungsnachweis", nummer: 13)
+            .Ansicht("Einnahmen nach Quelle", "foerderung/auswertung", "sponsoring spenden beiträge verlängerungsquote", nummer: 14)
+            .Ansicht("Zahlen für Förderanträge", "foerderung/zahlen", "mitgliederzahlen altersgruppen trainerstunden antrag", nummer: 15))
         .Bereich("Training und Proben", g => g
             .Ansicht("Training und Proben", "training", "termine regeltermin probe sitzung ausfall absagen verlegen wöchentlich", nummer: 40)
             .Formular("Termin anlegen", "training/neu", "regeltermin zusatztermin training probe neu hallenzeit", nummer: 41)

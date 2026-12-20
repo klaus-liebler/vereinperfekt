@@ -79,6 +79,10 @@ public static class Registrierung
         dienste.AddScoped<Application.Shop.ShopDienst>();
         dienste.AddScoped<Application.Finanzen.VerguetungsDienst>();
         dienste.AddScoped<Application.Finanzen.AbrechnungsDienst>();
+        dienste.AddScoped<Application.Sponsoring.SponsoringDienst>();
+        dienste.AddScoped<Application.Sponsoring.SponsorDienst>();
+        dienste.AddScoped<Application.Sponsoring.KampagnenDienst>();
+        dienste.AddScoped<Application.Sponsoring.FoerderDienst>();
         dienste.AddScoped<Application.Inventar.InventarDienst>();
         dienste.AddScoped<Application.Inventar.AusleiheDienst>();
         dienste.AddScoped<Application.Shop.ShopkaufDienst>();

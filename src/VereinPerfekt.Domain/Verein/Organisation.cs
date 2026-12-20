@@ -18,4 +18,10 @@ public class Organisation : Arbeitsdatensatz
     public string? Strasse { get; set; }
 
     public string? Postleitzahl { get; set; }
+
+    /// <summary>Logo für Monitor und Sponsorenliste.</summary>
+    public Guid? LogoBildId { get; set; }
+
+    /// <summary>Wer sich im Verein um den Sponsor oder Förderer kümmert (FA-2401).</summary>
+    public Guid? BetreuendePersonId { get; set; }
 }

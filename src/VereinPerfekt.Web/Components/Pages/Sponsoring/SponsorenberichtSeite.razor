@@ -1,0 +1,50 @@
+@page "/sponsoren/vertrag/{Id:guid}/bericht"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Sponsoring
+@inject SponsoringDienst Dienst
+
+@* Bericht für den Sponsor zum Ausdrucken oder als PDF speichern (UC-2404). *@
+<PageTitle>Sponsorenbericht – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <FehlerHinweis Fehler="fehler" />
+    @if (v is not null) { <p class="knopfreihe"><a href="sponsoren/vertrag/@Id">Zum Vertrag</a> <button type="button" data-drucken>Drucken</button></p> }
+</div>
+@if (v is { } x)
+{
+    <article class="aushang vertrag">
+        <h1>Danke, @x.Zeile.Firma!</h1>
+        <p>@x.Verein und Ihre Partnerschaft „@x.Zeile.Paket“, @x.Zeile.Ab.ToString("dd.MM.yyyy") bis @x.Zeile.LetzterTag.ToString("dd.MM.yyyy")</p>
+        <p>Das haben wir für Sie getan:</p>
+        @foreach (var g in x.Leistungen)
+        {
+            <section>
+                <h2>@g.Text</h2>
+                @if (g.Nachweise.Count == 0) { <p>folgt noch</p> }
+                @foreach (var n in g.Nachweise)
+                {
+                    <p>@n.Tag.ToString("dd.MM.yyyy")@(n.Text is { } t ? $": {t}" : "")</p>
+                    @if (n.BildId is { } bild) { <p><img src="sponsoren/bild/@bild" alt="@n.Bildtext" /></p> }
+                }
+            </section>
+        }
+    </article>
+}
+
+@code {
+    private Vertragsansicht? v;
+    private FachlicherFehler? fehler;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            v = await Dienst.VertragAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

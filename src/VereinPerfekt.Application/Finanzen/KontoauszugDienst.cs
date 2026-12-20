@@ -111,7 +111,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                                join f in db.Q<Forderung>() on g.ForderungId equals f.Id
                                where z.BeendetDurchId == null && umsatzIds.Contains(z.KontoumsatzId)
                                orderby f.Nummer
-                               select new { z.Id, z.KontoumsatzId, f.Nummer, Zahler = f.ZahlerPersonId ?? f.BestellungId!.Value, g.Art, g.BetragCent }).ToListAsync(abbruch);
+                               select new { z.Id, z.KontoumsatzId, f.Nummer, Zahler = f.ZahlerPersonId ?? f.BestellungId ?? f.OrganisationId!.Value, g.Art, g.BetragCent }).ToListAsync(abbruch);
         var namen = await Zahlerregel.NamenAsync(db, zahlungen.Heute, buchungen.Select(b => b.Zahler).ToList(), abbruch);
         var je = buchungen.ToLookup(b => b.KontoumsatzId, b => new Umsatzbuchung(b.Id, b.Nummer, namen[b.Zahler], b.Art, b.BetragCent, b.Art == Zahlungsart.Ueberweisung));
         var kontiert = (await (from b in db.Q<Buchung>()

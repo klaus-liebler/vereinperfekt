@@ -10,7 +10,7 @@
             <Sprungziel Anker="@($"aufgabe-{z.Id}")">
                 <p class="fund-kopf"><strong>@z.Angaben.Text</strong>
                     @if (z.Erledigt) { <span class="status ok">erledigt</span> } else if (z.Ueberfaellig) { <span class="status offen">überfällig</span> }</p>
-                <p class="fussnote">@Einzelheiten(z)</p>
+                <p class="fussnote">@Einzelheiten(z)@if (!OhneVeranstaltung && z.Ziel is { } ziel) { <text> · <a href="@ziel.Adresse">@ziel.Text</a></text> }</p>
                 @if (z.RolleUnbesetzt && !z.Erledigt) { <p class="hinweis">Für „@Anzeige.Text(z.Angaben.Rolle!.Value)“ ist niemand eingetragen. Bitte eine Person zuweisen.</p> }
             </Sprungziel>
             <div class="knopfreihe">
@@ -45,7 +45,7 @@
 
     [Parameter] public bool Sortierbar { get; set; }
 
-    /// <summary>Auf der Seite der Veranstaltung: ihr Name steht schon oben.</summary>
+    /// <summary>Auf der Seite, um die es geht: ihr Name steht schon oben.</summary>
     [Parameter] public bool OhneVeranstaltung { get; set; }
 
     /// <summary>Führt die Aktion aus und lädt die Seite neu; <c>false</c> bei einem Fehler.</summary>
