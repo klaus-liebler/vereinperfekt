@@ -11,8 +11,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Eigene Beiträge mit GiroCode und Online-Zahlung über den Testanbieter. Jeder Test fordert einen eigenen Betrag ohne Beitragslauf.</summary>
-[Collection("Finanzen")]
-public class OnlinezahlungTests(Testdatenbank t)
+public class OnlinezahlungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly FesteZeit Zeit = new(new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero));
 

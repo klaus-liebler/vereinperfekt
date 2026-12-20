@@ -14,8 +14,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Mandate, Einzug, Rückgabe und Zahlung von der Freigabe bis „bezahlt“, mit den Demodaten im zweiten Halbjahr 2027.</summary>
-[Collection("Finanzen")]
-public class ZahlungsDienstTests(Testdatenbank t)
+public class ZahlungsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static CancellationToken A => TestContext.Current.CancellationToken;
 
@@ -60,7 +59,7 @@ public class ZahlungsDienstTests(Testdatenbank t)
         var (am, vorschau) = await kasse.EinzugVorschauAsync(new(2027, 8, 1), A);
         am.ShouldBe(faellig);
         vorschau.Where(f => f.Hindernis is null).Select(f => f.Zahler).ShouldBe(["Brinkmann, Jonas", "Hoffmann, Ute"], ignoreOrder: true);
-        vorschau.ShouldContain(f => f.ZahlerPersonId == elif && f.Hindernis == "noch nicht angekündigt, Einzug frühestens am 03.08.2027");
+        vorschau.Single(f => f.ZahlerPersonId == elif).Hindernis.ShouldBe("noch nicht angekündigt, Einzug frühestens am 03.08.2027");
         vorschau.ShouldContain(f => f.Hindernis == "kein Mandat");
         (await GrundcodeAsync(() => kasse.EinzugErstellenAsync(new(2027, 8, 1), A))).ShouldBe("AUSFUEHRUNG_UNGUELTIG");
 

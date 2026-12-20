@@ -11,8 +11,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Vergütung (Modul 19): Vorschlag aus der Anwesenheit, Einreichen, Vier-Augen-Freigabe, Überweisungsdatei, Buchung, Freibeträge.</summary>
-[Collection("Finanzen")]
-public class VerguetungTests(Testdatenbank t)
+public class VerguetungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

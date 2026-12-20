@@ -9,7 +9,7 @@ using VereinPerfekt.Infrastructure.Startdaten;
 
 namespace VereinPerfekt.Application.Tests;
 
-public class MitgliederDienstTests(Testdatenbank t)
+public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = new(2026, 12, 19);
 

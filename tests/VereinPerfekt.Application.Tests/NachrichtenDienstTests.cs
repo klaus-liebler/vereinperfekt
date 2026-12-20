@@ -11,7 +11,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Nachrichten an die Gruppe samt Eltern (UC-403): Empfänger, Rechte, Lesebestätigung, Postausgang.</summary>
-public class NachrichtenDienstTests(Testdatenbank t)
+public class NachrichtenDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateTimeOffset Jetzt = new(Testdatenbank.Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
 

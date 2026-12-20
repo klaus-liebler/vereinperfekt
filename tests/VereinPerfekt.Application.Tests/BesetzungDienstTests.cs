@@ -13,7 +13,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Besetzung und Probenplan am Beispiel der E-Jugend. Jeder Test läuft in einer Transaktion, die er nicht abschließt.</summary>
-public class BesetzungDienstTests(Testdatenbank t)
+public class BesetzungDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Tag = Testdatenbank.Turniertag.AddDays(10);
 

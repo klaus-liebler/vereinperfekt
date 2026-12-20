@@ -14,8 +14,7 @@ namespace VereinPerfekt.Application.Tests;
 /// Jahresabschluss und Kassenprüfung (Modul 22). Ein Abschluss gilt auch für alle früheren Jahre der gemeinsamen Testdatenbank, deshalb spielt alles im
 /// Jahr 2021, vor den Jahren der anderen Tests.
 /// </summary>
-[Collection("Finanzen")]
-public class KassenpruefungTests(Testdatenbank t)
+public class KassenpruefungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly FesteZeit Zeit = new(new DateTimeOffset(2022, 3, 1, 10, 0, 0, TimeSpan.Zero));
 

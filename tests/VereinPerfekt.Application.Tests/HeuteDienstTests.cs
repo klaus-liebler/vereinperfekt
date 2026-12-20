@@ -11,7 +11,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Startseite „Heute“ und Kalender-Abo; jeder Test legt eine eigene Einladung an, damit andere Tests nicht stören.</summary>
-public class HeuteDienstTests(Testdatenbank t)
+public class HeuteDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private const string Server = "https://verein.example.org";
 

@@ -14,8 +14,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Versammlungen (Modul 12): Frist, Einladung, Tagesordnung und Anträge.</summary>
-[Collection("Finanzen")]
-public class VersammlungTests(Testdatenbank t)
+public class VersammlungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

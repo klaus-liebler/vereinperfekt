@@ -11,7 +11,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 
 namespace VereinPerfekt.Application.Tests;
 
-public class AuswaertsDienstTests(Testdatenbank t)
+public class AuswaertsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static CancellationToken A => TestContext.Current.CancellationToken;
 

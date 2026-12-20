@@ -6,7 +6,7 @@ using VereinPerfekt.Domain.Turniere;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Die Datenbank lehnt Änderungen ab, die nicht zur Zeitlichkeit der Tabelle passen (Klaus, 20.12.2026: Modell sauber halten).</summary>
-public class ZeitlichkeitswaechterTests(Testdatenbank t)
+public class ZeitlichkeitswaechterTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static CancellationToken A => TestContext.Current.CancellationToken;
 

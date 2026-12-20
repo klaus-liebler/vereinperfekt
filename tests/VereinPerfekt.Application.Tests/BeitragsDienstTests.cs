@@ -15,8 +15,7 @@ namespace VereinPerfekt.Application.Tests;
 /// Beitragslauf mit den Demodaten. Jeder Test nimmt ein eigenes Halbjahr oder rollt zurück, damit sich die Tests nicht stören; andere Testklassen
 /// legen währenddessen Mitglieder an, deshalb zählen hier nur die Familien der Demodaten.
 /// </summary>
-[Collection("Finanzen")]
-public class BeitragsDienstTests(Testdatenbank t)
+public class BeitragsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = new(2026, 12, 19);
 

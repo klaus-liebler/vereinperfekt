@@ -17,8 +17,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Checklisten-Vorlagen und „Duplizieren ohne Live-Daten“ (UC-1406, UC-1407, FA-1405 bis FA-1407, FA-1411, FA-1412).</summary>
-[Collection("Finanzen")]
-public class DuplizierTests(Testdatenbank t)
+public class DuplizierTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

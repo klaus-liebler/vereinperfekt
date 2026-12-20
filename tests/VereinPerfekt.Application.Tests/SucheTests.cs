@@ -20,8 +20,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Alles-Suche (Q-05): Jede Person findet genau, was sie auch in den Listen läse. Eigene Suchwörter je Test, damit andere Tests nicht stören.</summary>
-[Collection("Finanzen")]
-public class SucheTests(Testdatenbank t)
+public class SucheTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static CancellationToken A => TestContext.Current.CancellationToken;
 

@@ -12,8 +12,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Veranstaltung als Rahmen, Programm, Checkliste und Aufgabenkorb (Modul 14, FA-1805).</summary>
-[Collection("Finanzen")]
-public class VeranstaltungTests(Testdatenbank t)
+public class VeranstaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
     private static readonly FesteZeit Zeit = new(new DateTimeOffset(Heute.ToDateTime(new(9, 0)), TimeSpan.Zero));

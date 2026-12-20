@@ -11,7 +11,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Abmelden, Zusagen und Anwesenheit. Jeder Test läuft in einer Transaktion, die er nicht abschließt.</summary>
-public class AnwesenheitDienstTests(Testdatenbank t)
+public class AnwesenheitDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Start = Testdatenbank.Turniertag;
     private static readonly DateOnly Trainingstag = Start.AddDays(10);   // Demodaten: E-Jugend 17:00–18:30, Inklusionsteam 17:30–19:00

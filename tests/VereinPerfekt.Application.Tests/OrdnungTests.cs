@@ -13,8 +13,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Satzung und Ordnungen in Fassungen (UC-1301 bis UC-1303); die Demodaten enthalten eine Satzung mit zwei Fassungen und einem Entwurf.</summary>
-[Collection("Finanzen")]
-public class OrdnungTests(Testdatenbank t)
+public class OrdnungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

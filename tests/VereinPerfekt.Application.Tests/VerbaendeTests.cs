@@ -14,8 +14,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Verbände, Ehrungen und Statistik (Modul 17): Zahlen zum Stichtag, Meldungen mit dem Wissen von damals, Ehrungsregeln, Geburtstage mit Einwilligung.</summary>
-[Collection("Finanzen")]
-public class VerbaendeTests(Testdatenbank t)
+public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

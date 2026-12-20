@@ -22,8 +22,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Kartenverkauf, Abendkasse und Einlass (Modul 15).</summary>
-[Collection("Finanzen")]
-public partial class KartenTests(Testdatenbank t)
+public partial class KartenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

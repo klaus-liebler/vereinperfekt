@@ -13,8 +13,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Kontoauszüge lesen, zuordnen und wieder lösen.</summary>
-[Collection("Finanzen")]
-public class KontoauszugTests(Testdatenbank t)
+public class KontoauszugTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private const string Konto = "DE89370400440532013000";
 

@@ -9,7 +9,7 @@ using VereinPerfekt.Infrastructure.Medien;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Musikliste und Serverordner (FA-2611, FA-2612); ohne Netz, der Webserver ist nachgestellt.</summary>
-public sealed class MusikTests(Testdatenbank t) : IDisposable
+public sealed class MusikTests(Testdatenbank t) : IClassFixture<Testdatenbank>, IDisposable
 {
     private readonly string ordner = Directory.CreateTempSubdirectory("musik").FullName;
 

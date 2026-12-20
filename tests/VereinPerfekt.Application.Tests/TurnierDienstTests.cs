@@ -9,8 +9,7 @@ using VereinPerfekt.Infrastructure.Startdaten;
 
 namespace VereinPerfekt.Application.Tests;
 
-[Collection("Automatik löscht Kaderdaten")]   // beide rufen die Löschautomatik für die ganze Datenbank auf und dürfen nicht gleichzeitig laufen
-public class TurnierDienstTests(Testdatenbank t)
+public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static CancellationToken A => TestContext.Current.CancellationToken;
 

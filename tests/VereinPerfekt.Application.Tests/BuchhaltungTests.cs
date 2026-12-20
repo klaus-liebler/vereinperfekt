@@ -11,8 +11,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Buchungen nach Sphären, Barkasse und Jahresübersicht; alles im sonst leeren Jahr 2035.</summary>
-[Collection("Finanzen")]
-public class BuchhaltungTests(Testdatenbank t)
+public class BuchhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly FesteZeit Zeit = new(new DateTimeOffset(2035, 6, 30, 10, 0, 0, TimeSpan.Zero));
 

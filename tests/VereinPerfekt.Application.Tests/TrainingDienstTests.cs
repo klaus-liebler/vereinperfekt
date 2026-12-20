@@ -12,7 +12,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Training, Ausfall, Räume und Belegung. Jeder Test läuft in einer Transaktion, die er nicht abschließt, damit andere nicht stören.</summary>
-public class TrainingDienstTests(Testdatenbank t)
+public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
     private static readonly DateOnly Ausfalltag = Heute.AddDays(3);   // aus den Demodaten: E-Jugend abgesagt, Inklusionsteam findet statt

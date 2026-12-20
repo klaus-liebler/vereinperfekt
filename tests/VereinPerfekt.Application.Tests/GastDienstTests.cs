@@ -11,7 +11,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Gäste und Probetraining (UC-206): Anträge erscheinen von selbst, Rechte, Zählung, Löschen.</summary>
-public class GastDienstTests(Testdatenbank t)
+public class GastDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Start = Testdatenbank.Turniertag;
 

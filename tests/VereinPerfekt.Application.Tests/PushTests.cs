@@ -17,7 +17,7 @@ using VereinPerfekt.Infrastructure.Zustellung;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Mitteilungen aufs Handy (FA-402): Verschlüsselung, Anmeldung der Geräte, Inhalt ohne Namen und Versand.</summary>
-public class PushTests(Testdatenbank t)
+public class PushTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     // Beispiel aus RFC 8291, Anhang A
     private const string Geraeteschluessel = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";

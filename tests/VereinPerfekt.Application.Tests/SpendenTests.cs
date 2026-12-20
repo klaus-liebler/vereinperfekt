@@ -12,8 +12,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Spenden zuordnen, danken, bestätigen; alles im sonst leeren Jahr 2036.</summary>
-[Collection("Finanzen")]
-public class SpendenTests(Testdatenbank t)
+public class SpendenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static CancellationToken A => TestContext.Current.CancellationToken;
 

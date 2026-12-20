@@ -15,8 +15,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Sponsoren, Spendenaktionen, Fördermittel (Modul 24). Geldflüsse im sonst leeren Jahr 2041.</summary>
-[Collection("Finanzen")]
-public class SponsoringTests(Testdatenbank t)
+public class SponsoringTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = new(2041, 3, 10);
 

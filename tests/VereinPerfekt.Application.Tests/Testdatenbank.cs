@@ -7,24 +7,82 @@ using VereinPerfekt.Infrastructure.Persistenz;
 using VereinPerfekt.Infrastructure.Startdaten;
 using Webkern.Sicherheit;
 
-[assembly: AssemblyFixture(typeof(VereinPerfekt.Application.Tests.Testdatenbank))]
+[assembly: AssemblyFixture(typeof(VereinPerfekt.Application.Tests.Testvorlage))]
 
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>
-/// Eine frische Datenbank je Testlauf mit den Demodaten von SC26 Greven. Verbindung aus <c>VEREINPERFEKT_TEST_DB</c>, sonst die lokale
+/// Vorlage mit den Demodaten von SC26 Greven, einmal je Testlauf angelegt. Verbindung aus <c>VEREINPERFEKT_TEST_DB</c>, sonst die lokale
 /// Entwicklungsdatenbank (Benutzer „vereinperfekt“). Ohne erreichbaren Server werden die Tests übersprungen.
 /// </summary>
-public sealed class Testdatenbank : IAsyncLifetime
+public sealed class Testvorlage : IAsyncLifetime
 {
-    private readonly string verbindung;
+    private readonly NpgsqlConnectionStringBuilder basis = new(Environment.GetEnvironmentVariable("VEREINPERFEKT_TEST_DB")
+        ?? "Host=127.0.0.1;Port=5432;Username=vereinperfekt;Password=entwicklung") { Database = Name("vorlage") };
 
-    public Testdatenbank()
+    public bool Verfuegbar { get; private set; }
+
+    private static string Name(string art) => $"vereinperfekt_test_{art}_{Guid.NewGuid():N}"[..48];
+
+    public async ValueTask InitializeAsync()
     {
-        var basis = Environment.GetEnvironmentVariable("VEREINPERFEKT_TEST_DB")
-                    ?? "Host=127.0.0.1;Port=5432;Username=vereinperfekt;Password=entwicklung";
-        verbindung = new NpgsqlConnectionStringBuilder(basis) { Database = $"vereinperfekt_test_{Guid.NewGuid():N}"[..40] }.ConnectionString;
+        try
+        {
+            // Ohne Pool: Solange jemand mit der Vorlage verbunden ist, lässt sie sich nicht kopieren.
+            await using var db = Testdatenbank.Neu(new NpgsqlConnectionStringBuilder(basis.ConnectionString) { Pooling = false }.ConnectionString);
+            await DatenbankInitialisierung.InitialisierenAsync(db, beiAbweichungNeuAnlegen: true);
+            await Demodaten.EinspielenAsync(db, Testdatenbank.Turniertag, Testdatenbank.Feldschutz);
+            Verfuegbar = true;
+        }
+        catch (NpgsqlException)
+        {
+            Verfuegbar = false;
+        }
     }
+
+    public string Kopie()
+    {
+        var ziel = new NpgsqlConnectionStringBuilder(basis.ConnectionString) { Database = Name("kopie"), MaxPoolSize = 20 };
+        Ausfuehren($"""CREATE DATABASE "{ziel.Database}" TEMPLATE "{basis.Database}" """);
+        return ziel.ConnectionString;
+    }
+
+    public void Loeschen(string verbindung)
+    {
+        using (var verbunden = new NpgsqlConnection(verbindung))
+        {
+            NpgsqlConnection.ClearPool(verbunden);
+        }
+
+        Ausfuehren($"""DROP DATABASE IF EXISTS "{new NpgsqlConnectionStringBuilder(verbindung).Database}" WITH (FORCE)""");
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        if (Verfuegbar)
+        {
+            Loeschen(basis.ConnectionString);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private void Ausfuehren(string sql)
+    {
+        using var verbindung = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(basis.ConnectionString) { Database = "postgres", Pooling = false }.ConnectionString);
+        verbindung.Open();
+        using var befehl = new NpgsqlCommand(sql, verbindung);
+        befehl.ExecuteNonQuery();
+    }
+}
+
+/// <summary>
+/// Jeder Test beginnt mit <see cref="SicherstellenOderUeberspringen"/> und bekommt dort eine frische Kopie der Vorlage. So hängt kein Ergebnis davon ab,
+/// welche Tests vorher liefen.
+/// </summary>
+public sealed class Testdatenbank(Testvorlage vorlage) : IDisposable
+{
+    private string? verbindung;
 
     /// <summary>Feldschutz mit einem Schlüssel nur für diesen Testlauf.</summary>
     public static readonly Application.Teilhabe.IFeldschutz Feldschutz =
@@ -33,9 +91,11 @@ public sealed class Testdatenbank : IAsyncLifetime
     /// <summary>Tag des Vorführturniers in den Testdaten.</summary>
     public static readonly DateOnly Turniertag = new(2026, 5, 23);
 
-    public bool Verfuegbar { get; private set; }
+    public bool Verfuegbar => vorlage.Verfuegbar;
 
-    public PostgresDatenbank Neu() =>
+    public PostgresDatenbank Neu() => Neu(verbindung ?? throw new InvalidOperationException("Zuerst SicherstellenOderUeberspringen aufrufen."));
+
+    internal static PostgresDatenbank Neu(string verbindung) =>
         new(new DbContextOptionsBuilder<PostgresDatenbank>().UseNpgsql(verbindung).MitAnmeldeSchema().Options);
 
     public MitgliederDienst Dienst(PostgresDatenbank db, Guid? person, DateOnly heute)
@@ -94,29 +154,19 @@ public sealed class Testdatenbank : IAsyncLifetime
             new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
     }
 
-    public void SicherstellenOderUeberspringen() => Assert.SkipUnless(Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
-
-    public async ValueTask InitializeAsync()
+    public void SicherstellenOderUeberspringen()
     {
-        try
-        {
-            await using var db = Neu();
-            await DatenbankInitialisierung.InitialisierenAsync(db, beiAbweichungNeuAnlegen: true);
-            await Demodaten.EinspielenAsync(db, Turniertag, Feldschutz);
-            Verfuegbar = true;
-        }
-        catch (NpgsqlException)
-        {
-            Verfuegbar = false;
-        }
+        Assert.SkipUnless(Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
+        Dispose();
+        verbindung = vorlage.Kopie();
     }
 
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
-        if (Verfuegbar)
+        if (verbindung is not null)
         {
-            await using var db = Neu();
-            await db.Database.EnsureDeletedAsync();
+            vorlage.Loeschen(verbindung);
+            verbindung = null;
         }
     }
 }

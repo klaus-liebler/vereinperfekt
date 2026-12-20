@@ -14,8 +14,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Einladung zum Fest mit Zu- und Absage (UC-1410, FA-1413).</summary>
-[Collection("Finanzen")]
-public class EinladungTests(Testdatenbank t)
+public class EinladungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

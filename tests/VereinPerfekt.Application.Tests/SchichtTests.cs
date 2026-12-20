@@ -14,8 +14,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Arbeitseinsätze: Bedarf, Zusagen, Ersatz, Nachweise, Erinnerung und Stunden (UC-1401, UC-1402, FA-1401, FA-1402).</summary>
-[Collection("Finanzen")]
-public class SchichtTests(Testdatenbank t)
+public class SchichtTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

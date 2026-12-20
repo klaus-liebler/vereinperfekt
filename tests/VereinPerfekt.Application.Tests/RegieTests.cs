@@ -10,7 +10,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 
 namespace VereinPerfekt.Application.Tests;
 
-public class RegieTests(Testdatenbank t)
+public class RegieTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly byte[] Mp3 = [.. "ID3\u0004"u8, .. new byte[60]];
     private static readonly HashSet<int> AlleFelder = [];

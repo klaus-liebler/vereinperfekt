@@ -12,7 +12,7 @@ using VereinPerfekt.Infrastructure.Schutz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Teilhabeprofil (Modul 6): wer pflegt, wer was sieht, Protokoll, Verschlüsselung, endgültiges Löschen.</summary>
-public class TeilhabeDienstTests(Testdatenbank t)
+public class TeilhabeDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateTimeOffset Jetzt = new(Testdatenbank.Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);
 

@@ -21,8 +21,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Laufevents mit offener Anmeldung (Modul 23).</summary>
-[Collection("Finanzen")]
-public partial class LaufTests(Testdatenbank t)
+public partial class LaufTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

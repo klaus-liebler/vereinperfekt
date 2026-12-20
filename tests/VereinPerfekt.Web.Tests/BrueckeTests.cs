@@ -5,11 +5,11 @@ using Microsoft.Extensions.Hosting;
 using VereinPerfekt.Application.Tests;
 using VereinPerfekt.Web.Sicherheit;
 
-[assembly: AssemblyFixture(typeof(VereinPerfekt.Application.Tests.Testdatenbank))]
+[assembly: AssemblyFixture(typeof(VereinPerfekt.Application.Tests.Testvorlage))]
 
 namespace VereinPerfekt.Web.Tests;
 
-public sealed class BrueckeTests(Testdatenbank t)
+public sealed class BrueckeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static CancellationToken A => TestContext.Current.CancellationToken;
 

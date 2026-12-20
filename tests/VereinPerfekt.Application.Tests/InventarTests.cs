@@ -13,8 +13,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Inventar (Modul 16): Ausleihe, Reservierung, Mängel, Prüffristen, Austritt. Alles in einer Transaktion, die zurückgerollt wird.</summary>
-[Collection("Finanzen")]
-public class InventarTests(Testdatenbank t)
+public class InventarTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 
@@ -82,7 +81,7 @@ public class InventarTests(Testdatenbank t)
         (await wart.StueckAsync(id, A)).Zeile.Stand.ShouldBe("da");
 
         (await (await AlsAsync(db, "jonas.brinkmann", 300)).L.AlteLoeschenAsync(A)).ShouldBe(0);
-        (await (await AlsAsync(db, "jonas.brinkmann", 367)).L.AlteLoeschenAsync(A)).ShouldBeGreaterThanOrEqualTo(1);
+        (await (await AlsAsync(db, "jonas.brinkmann", 367)).L.AlteLoeschenAsync(A)).ShouldBe(1);
         await wart.AusmusternAsync(id, "verkauft", A);
         (await wart.AnsichtAsync(A)).Stuecke.ShouldNotContain(s => s.Stueck.Id == id);
         System.Text.Encoding.UTF8.GetString(await wart.ListeAsync(A)).ShouldContain("Testhorn");

@@ -13,8 +13,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Protokoll, Beschlusssammlung und Umlaufbeschluss (UC-1206 bis UC-1208, UC-1304).</summary>
-[Collection("Finanzen")]
-public class BeschlussTests(Testdatenbank t)
+public class BeschlussTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Tag = Testdatenbank.Turniertag.AddDays(100);
 

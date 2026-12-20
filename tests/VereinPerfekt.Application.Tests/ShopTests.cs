@@ -15,8 +15,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Vereinsshop (Modul 25): Bestand, Bestellung, Zahlung, Ausgabe, Sammelbestellung.</summary>
-[Collection("Finanzen")]
-public class ShopTests(Testdatenbank t)
+public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 

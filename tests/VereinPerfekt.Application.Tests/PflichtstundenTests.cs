@@ -14,8 +14,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Pflichtstunden und Ersatzbetrag (UC-1403, FA-1403). Demodaten: 8 Stunden ab 16, ab 65 keine, 12 € je Stunde, Familie gemeinsam.</summary>
-[Collection("Finanzen")]
-public class PflichtstundenTests(Testdatenbank t)
+public class PflichtstundenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = new(2026, 12, 19);
 

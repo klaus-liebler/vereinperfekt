@@ -12,8 +12,7 @@ using VereinPerfekt.Infrastructure.Persistenz;
 namespace VereinPerfekt.Application.Tests;
 
 /// <summary>Durchführung einer Versammlung (Modul 12): Check-in, Quorum, Vollmacht, geheime Abstimmung, Wahl und Ämter.</summary>
-[Collection("Finanzen")]
-public class SitzungTests(Testdatenbank t)
+public class SitzungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
     private static readonly DateOnly Heute = Testdatenbank.Turniertag;
 
