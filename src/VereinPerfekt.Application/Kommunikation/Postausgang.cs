@@ -37,14 +37,14 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         });
     }
 
-    /// <summary>Mail an die antragstellende Person, die es als Person noch nicht gibt (UC-201); Adresse aus dem Antrag.</summary>
-    public Postausgangseintrag Einstellen(Vorgang vorgang, Mitgliedsantrag antrag, string betreff, string text, string anlass)
+    /// <summary>Mail zu einem Mitgliedsantrag (UC-201) an die antragstellende oder erziehungsberechtigte Person, die es als Person noch nicht gibt.</summary>
+    public Postausgangseintrag Einstellen(Vorgang vorgang, Mitgliedsantrag antrag, string adresse, string betreff, string text, string anlass)
     {
         ArgumentNullException.ThrowIfNull(vorgang);
         ArgumentNullException.ThrowIfNull(antrag);
         return Einstellen(new Postausgangseintrag
         {
-            VorgangId = vorgang.Id, MitgliedsantragId = antrag.Id, Weg = Zustellweg.Mail, Adresse = antrag.Mail, Betreff = betreff, Text = text, Anlass = anlass,
+            VorgangId = vorgang.Id, MitgliedsantragId = antrag.Id, Weg = Zustellweg.Mail, Adresse = adresse, Betreff = betreff, Text = text, Anlass = anlass,
         });
     }
 
@@ -110,12 +110,14 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var namen = await db.Gueltig<Personenname>(heute).Where(n => personen.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
         var antragIds = eintraege.Select(x => x.e.MitgliedsantragId).OfType<Guid>().Distinct().ToList();
         var antraege = await db.Q<Mitgliedsantrag>().AsNoTracking().Where(a => antragIds.Contains(a.Id))
-            .Select(a => new { a.Id, Name = a.Vorname + " " + a.Nachname }).ToDictionaryAsync(a => a.Id, a => $"{a.Name} (Antrag)", abbruch);
+            .Select(a => new { a.Id, Name = a.Vorname + " " + a.Nachname, a.Mail, a.ErziehungsberechtigtName }).ToDictionaryAsync(a => a.Id, abbruch);
         return eintraege.Select(x =>
         {
             var v = versuche[x.e.Id].OrderBy(y => y.Zeitpunkt).ToList();
             var empfaenger = x.e.EmpfaengerPersonId is { } p ? namen.GetValueOrDefault(p)?.Anzeigename
-                : x.e.MitgliedsantragId is { } a ? antraege.GetValueOrDefault(a) : null;
+                : x.e.MitgliedsantragId is { } id && antraege.TryGetValue(id, out var a)
+                    ? a.Mail == x.e.Adresse ? $"{a.Name} (Antrag)" : $"{a.ErziehungsberechtigtName} (Antrag {a.Name})"
+                    : null;
             return new PostausgangZeile(x.e.Id, x.Zeitpunkt, empfaenger ?? "?", x.e.Adresse,
                 x.e.Betreff, x.e.Anlass, Zustellregel.Stand(v), v.Count, v.LastOrDefault()?.Bemerkung);
         }).ToList();

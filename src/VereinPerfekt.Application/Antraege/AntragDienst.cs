@@ -137,7 +137,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             EingegangenAm = jetzt, Vorname = e.Vorname.Trim(), Nachname = e.Nachname.Trim(), Geburtsdatum = e.Geburtsdatum, Geschlecht = e.Geschlecht,
             Mail = e.Mail.Trim().ToLowerInvariant(), Telefon = Leer(e.Telefon), Strasse = e.Strasse.Trim(), Postleitzahl = e.Postleitzahl.Trim(), Ort = e.Ort.Trim(),
             ErziehungsberechtigtName = minderjaehrig ? e.ErziehungsberechtigtName!.Trim() : null,
-            ErziehungsberechtigtMail = minderjaehrig ? e.ErziehungsberechtigtMail!.Trim() : null,
+            ErziehungsberechtigtMail = minderjaehrig ? e.ErziehungsberechtigtMail!.Trim().ToLowerInvariant() : null,
             Unterstuetzung = Leer(e.Unterstuetzung), Probetraining = e.Probetraining,
             Quelle = string.IsNullOrWhiteSpace(quelle) ? "direkt" : quelle.Trim().ToLowerInvariant()[..Math.Min(30, quelle.Trim().Length)],
             Herkunft = Antragsregeln.Origin(herkunft),
@@ -153,41 +153,69 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             db.Add(new Antragseinwilligung { MitgliedsantragId = antrag.Id, Art = art, Erteilt = erteilt, Fassung = Antragsregeln.Fassung, Zeitpunkt = jetzt });
         }
 
-        var bestaetigt = await BestaetigungEinstellenAsync(antrag, formular.Verein, gewaehlt, abbruch);
+        var bestaetigt = await BestaetigungenEinstellenAsync(antrag, formular.Verein, gewaehlt, abbruch);
         await db.SaveChangesAsync(abbruch);
         return new(antrag.Id, NaechsteSchritte.Mit(
             $"Danke, {antrag.Vorname}! Ihr Antrag ist angekommen." +
-            (bestaetigt ? $" Eine Bestätigung geht an {antrag.Mail}." : "") +
+            (bestaetigt.Count > 0 ? $" Eine Bestätigung geht an {string.Join(" und ", bestaetigt)}." : "") +
             $" Die Geschäftsführung des {formular.Verein} meldet sich per E-Mail." +
             (e.Probetraining ? " Zuerst geht es zum Probetraining." : "")));
     }
 
     /// <summary>
-    /// Eingangsbestätigung in derselben Transaktion wie der Antrag (FA-204). Die Adresse ist ungeprüft und kann einer fremden Person gehören:
-    /// Der Text enthält deshalb nichts frei Eingegebenes (kein Name, keine Angaben zur Unterstützung), und je Adresse gibt es höchstens
-    /// <see cref="Antragsregeln.BestaetigungenJeTag"/> in 24 Stunden.
+    /// Eingangsbestätigung in derselben Transaktion wie der Antrag (FA-204), bei Minderjährigen auch an die erziehungsberechtigte Person (bei
+    /// gleicher Adresse nur eine Mail). Die Adressen sind ungeprüft und können Fremden gehören: Der Text enthält deshalb nichts frei
+    /// Eingegebenes (kein Name, keine Angaben zur Unterstützung), und je Adresse gibt es höchstens
+    /// <see cref="Antragsregeln.BestaetigungenJeTag"/> in 24 Stunden. Liefert die Adressen, an die eine Bestätigung geht.
     /// </summary>
-    private async Task<bool> BestaetigungEinstellenAsync(Mitgliedsantrag antrag, string verein, IReadOnlyList<AbteilungWahl> abteilungen, CancellationToken abbruch)
+    private async Task<IReadOnlyList<string>> BestaetigungenEinstellenAsync(Mitgliedsantrag antrag, string verein, IReadOnlyList<AbteilungWahl> abteilungen,
+        CancellationToken abbruch)
     {
-        var seit = antrag.EingegangenAm.AddHours(-24);
-        var bisher = await db.Q<Postausgangseintrag>().Where(e => e.Anlass == AnlassEingang && e.Adresse == antrag.Mail)
-            .Join(db.Q<Vorgang>().Where(v => v.Zeitpunkt > seit), e => e.VorgangId, v => v.Id, (e, _) => e.Id).CountAsync(abbruch);
-        if (bisher >= Antragsregeln.BestaetigungenJeTag)
+        var empfaenger = new List<string>();
+        foreach (var adresse in new[] { antrag.Mail, antrag.ErziehungsberechtigtMail }.OfType<string>().Distinct())
         {
-            return false;
+            if (await BestaetigungenSeitGesternAsync(adresse, antrag.EingegangenAm, abbruch) < Antragsregeln.BestaetigungenJeTag)
+            {
+                empfaenger.Add(adresse);
+            }
+        }
+
+        if (empfaenger.Count == 0)
+        {
+            return empfaenger;
         }
 
         var vorgang = Vorgang.Neu("Mitgliedsantrag eingegangen", antrag.EingegangenAm, Kanal.OnlineAntrag);
         db.Add(vorgang);
+        var eingang = $"{Vereinszeit.Lokal(antrag.EingegangenAm):dd.MM.yyyy 'um' HH:mm} Uhr";
         var wunsch = abteilungen.Count == 0 ? "" : $"Gewünscht: {string.Join(", ", abteilungen.Select(a => a.Bereich is { } b ? $"{b}: {a.Name}" : a.Name))}\n";
-        postausgang.Einstellen(vorgang, antrag, $"Ihr Mitgliedsantrag beim {verein} ist angekommen",
-            $"Guten Tag,\n\nvielen Dank! Ihr Mitgliedsantrag ist am {Vereinszeit.Lokal(antrag.EingegangenAm):dd.MM.yyyy 'um' HH:mm} Uhr bei uns eingegangen.\n" + wunsch +
-            (antrag.Probetraining ? "Zuerst geht es zum Probetraining.\n" : "") +
-            "\nSo geht es weiter: Die Geschäftsführung prüft den Antrag und meldet sich per E-Mail. Diese Nachricht bestätigt nur den Eingang, " +
-            "noch nicht die Mitgliedschaft.\n\n" +
-            $"Sie haben keinen Antrag gestellt? Dann hat jemand Ihre Adresse angegeben; bitte geben Sie uns kurz Bescheid.\n\nViele Grüße\n{verein}",
-            AnlassEingang);
-        return true;
+        foreach (var adresse in empfaenger)
+        {
+            // Teilen sich Kind und Eltern eine Adresse, lesen meist die Eltern: dann die Fassung für Erziehungsberechtigte.
+            var eltern = adresse == antrag.ErziehungsberechtigtMail;
+            postausgang.Einstellen(vorgang, antrag, adresse,
+                eltern ? $"Mitgliedsantrag beim {verein}: Ihre Zustimmung als erziehungsberechtigte Person" : $"Ihr Mitgliedsantrag beim {verein} ist angekommen",
+                "Guten Tag,\n\n" +
+                (eltern
+                    ? $"am {eingang} ist bei uns ein Mitgliedsantrag für eine minderjährige Person eingegangen. Darin sind Sie als erziehungsberechtigt " +
+                      "angegeben, und der Mitgliedschaft wurde in Ihrem Namen zugestimmt.\n"
+                    : $"vielen Dank! Ihr Mitgliedsantrag ist am {eingang} bei uns eingegangen.\n") +
+                wunsch + (antrag.Probetraining ? "Zuerst geht es zum Probetraining.\n" : "") +
+                "\nSo geht es weiter: Die Geschäftsführung prüft den Antrag und meldet sich per E-Mail. Diese Nachricht bestätigt nur den Eingang, " +
+                "noch nicht die Mitgliedschaft.\n\n" +
+                (eltern ? "Sie wissen nichts davon oder sind nicht einverstanden? Dann" : "Sie haben keinen Antrag gestellt? Dann hat jemand Ihre Adresse angegeben;") +
+                $" geben Sie uns bitte kurz Bescheid.\n\nViele Grüße\n{verein}",
+                AnlassEingang);
+        }
+
+        return empfaenger;
+    }
+
+    private Task<int> BestaetigungenSeitGesternAsync(string adresse, DateTimeOffset jetzt, CancellationToken abbruch)
+    {
+        var seit = jetzt.AddHours(-24);
+        return db.Q<Postausgangseintrag>().Where(e => e.Anlass == AnlassEingang && e.Adresse == adresse)
+            .Join(db.Q<Vorgang>().Where(v => v.Zeitpunkt > seit), e => e.VorgangId, v => v.Id, (e, _) => e.Id).CountAsync(abbruch);
     }
 
     // ---------- Geschäftsführung ----------

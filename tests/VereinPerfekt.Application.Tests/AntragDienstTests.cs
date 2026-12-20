@@ -94,11 +94,11 @@ public class AntragDienstTests(Testdatenbank t)
     {
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
-        var e = Kind("Bestaetigt") with { Vorname = "https://boese.example.com", Mail = "Bestaetigt@verein.example.org" };
+        var e = Kind("Bestaetigt") with { Vorname = "https://boese.example.com", Mail = "Bestaetigt@verein.example.org", ErziehungsberechtigtMail = "Bestaetigt-Eltern@verein.example.org" };
         var ergebnis = await Dienst(db, null).EinreichenAsync(e, "direkt", null, A);
-        ergebnis.Folgeschritte.Meldung.ShouldContain("Bestätigung geht an bestaetigt@verein.example.org");
+        ergebnis.Folgeschritte.Meldung.ShouldContain("Bestätigung geht an bestaetigt@verein.example.org und bestaetigt-eltern@verein.example.org");
 
-        var post = await db.Q<Postausgangseintrag>().SingleAsync(p => p.MitgliedsantragId == ergebnis.Wert, A);
+        var post = await db.Q<Postausgangseintrag>().SingleAsync(p => p.MitgliedsantragId == ergebnis.Wert && p.Adresse == "bestaetigt@verein.example.org", A);
         (post.EmpfaengerPersonId, post.Adresse, post.Anlass).ShouldBe((null, "bestaetigt@verein.example.org", AntragDienst.AnlassEingang));
         post.Betreff.ShouldBe("Ihr Mitgliedsantrag beim SC26 Greven ist angekommen");
         post.Text.ShouldContain("19.12.2026 um 11:00 Uhr");
@@ -111,8 +111,47 @@ public class AntragDienstTests(Testdatenbank t)
 
         var jonas = await PersonAsync(db, "jonas.brinkmann");
         var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
-        (await new Postausgang(db, new FesteAusfuehrung(jonas), zeit).UebersichtAsync(A)).Single(z => z.Id == post.Id)
-            .Empfaenger.ShouldBe("https://boese.example.com Bestaetigt (Antrag)");
+        var uebersicht = await new Postausgang(db, new FesteAusfuehrung(jonas), zeit).UebersichtAsync(A);
+        uebersicht.Single(z => z.Id == post.Id).Empfaenger.ShouldBe("https://boese.example.com Bestaetigt (Antrag)");
+        uebersicht.Single(z => z.Adresse == "bestaetigt-eltern@verein.example.org").Empfaenger
+            .ShouldBe("Eva Bestaetigt (Antrag https://boese.example.com Bestaetigt)");
+    }
+
+    [Fact]
+    public async Task Erziehungsberechtigte_bekommen_eine_eigene_Bestaetigung_bei_gleicher_Adresse_nur_eine_Erwachsene_keine()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var d = Dienst(db, null);
+        var getrennt = (await d.EinreichenAsync(Kind("Getrennt") with { Mail = "kind@verein.example.org", ErziehungsberechtigtMail = "eltern@verein.example.org" },
+            "direkt", null, A)).Wert;
+        var eltern = await db.Q<Postausgangseintrag>().SingleAsync(p => p.MitgliedsantragId == getrennt && p.Adresse == "eltern@verein.example.org", A);
+        eltern.Text.ShouldContain("als erziehungsberechtigt angegeben");
+        eltern.Text.ShouldNotContain("Getrennt");
+        eltern.Text.ShouldNotContain("Begleitperson");
+        (await db.Q<Postausgangseintrag>().CountAsync(p => p.MitgliedsantragId == getrennt, A)).ShouldBe(2);
+
+        var gleich = (await d.EinreichenAsync(Kind("Gleich") with { Mail = "gleich@verein.example.org", ErziehungsberechtigtMail = "Gleich@verein.example.org" },
+            "direkt", null, A)).Wert;
+        (await db.Q<Postausgangseintrag>().SingleAsync(p => p.MitgliedsantragId == gleich, A)).Text.ShouldContain("als erziehungsberechtigt angegeben");
+
+        var erwachsen = (await d.EinreichenAsync(Kind("Erwachsen") with { Geburtsdatum = new(1990, 1, 1), Mail = "erwachsen@verein.example.org" }, "direkt", null, A)).Wert;
+        (await db.Q<Postausgangseintrag>().SingleAsync(p => p.MitgliedsantragId == erwachsen, A)).Adresse.ShouldBe("erwachsen@verein.example.org");
+    }
+
+    [Fact]
+    public async Task Ist_die_Grenze_fuer_die_Eltern_erreicht_bekommt_das_Kind_trotzdem_seine_Bestaetigung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var d = Dienst(db, null);
+        for (var i = 0; i <= Antragsregeln.BestaetigungenJeTag; i++)
+        {
+            await d.EinreichenAsync(Kind("Grenze") with { Mail = $"grenze{i}@verein.example.org", ErziehungsberechtigtMail = "grenze-eltern@verein.example.org" }, "direkt", null, A);
+        }
+
+        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == "grenze-eltern@verein.example.org", A)).ShouldBe(Antragsregeln.BestaetigungenJeTag);
+        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == $"grenze{Antragsregeln.BestaetigungenJeTag}@verein.example.org", A)).ShouldBe(1);
     }
 
     [Fact]
@@ -123,10 +162,10 @@ public class AntragDienstTests(Testdatenbank t)
         var d = Dienst(db, null);
         for (var i = 0; i < Antragsregeln.BestaetigungenJeTag; i++)
         {
-            await d.EinreichenAsync(Kind("Vielfach") with { Mail = "vielfach@verein.example.org" }, "direkt", null, A);
+            await d.EinreichenAsync(Kind("Vielfach") with { Mail = "vielfach@verein.example.org", ErziehungsberechtigtMail = "vielfach@verein.example.org" }, "direkt", null, A);
         }
 
-        var letzter = await d.EinreichenAsync(Kind("Vielfach") with { Mail = "VIELFACH@verein.example.org" }, "direkt", null, A);
+        var letzter = await d.EinreichenAsync(Kind("Vielfach") with { Mail = "VIELFACH@verein.example.org", ErziehungsberechtigtMail = "vielfach@verein.example.org" }, "direkt", null, A);
         letzter.Folgeschritte.Meldung.ShouldNotContain("Bestätigung");
         (await db.Q<Mitgliedsantrag>().CountAsync(a => a.Nachname == "Vielfach", A)).ShouldBe(Antragsregeln.BestaetigungenJeTag + 1);
         (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == "vielfach@verein.example.org", A)).ShouldBe(Antragsregeln.BestaetigungenJeTag);

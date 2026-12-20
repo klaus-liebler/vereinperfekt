@@ -24,7 +24,7 @@ public class Postausgangseintrag
     /// <summary>Empfangende Person; leer, wenn die Nachricht an <see cref="MitgliedsantragId"/> geht.</summary>
     public Guid? EmpfaengerPersonId { get; set; }
 
-    /// <summary>Antrag, dessen Absender/in die Nachricht bekommt (noch keine Person, UC-201); sonst leer.</summary>
+    /// <summary>Antrag, dessen Absender/in oder erziehungsberechtigte Person die Nachricht bekommt (noch keine Person, UC-201); sonst leer.</summary>
     public Guid? MitgliedsantragId { get; set; }
 
     public Zustellweg Weg { get; set; }
