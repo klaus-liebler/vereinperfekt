@@ -23,7 +23,8 @@ Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen 
 
 ## Starten
 
-Voraussetzungen: .NET 11 SDK, Git, PostgreSQL (ab 16) mit Benutzer `vereinperfekt` (Passwort `entwicklung`, nur lokal, siehe
+Voraussetzungen: .NET 11 SDK, Git, PostgreSQL 17 (am einfachsten mit Docker Desktop: `docker compose -f deploy/docker-compose.yml up -d --wait`,
+sonst ab Version 16 mit Benutzer `vereinperfekt`, Passwort `entwicklung`, nur lokal, siehe
 `src/VereinPerfekt.Web/appsettings.Development.json`). Beim ersten Start legt die Anwendung Datenbank, Schema und die Demodaten des
 erfundenen SC26 Greven an; in der Entwicklung meldet man sich per Klick an (z. B. als Geschäftsführung `jonas.brinkmann`).
 
@@ -33,6 +34,9 @@ cd vereinperfekt
 dotnet test --solution VereinPerfekt.slnx
 dotnet run --project src/VereinPerfekt.Web --launch-profile http
 ```
+
+Datenbank neu anlegen (alle lokalen Daten sind danach weg) und starten: `.\werkzeuge\db-neu.ps1` in PowerShell. Hat sich nur das Schema geändert,
+genügt ein normaler Start: Die Anwendung legt die Datenbank dann von selbst neu an.
 
 Dann <http://localhost:5310> öffnen. `Alt` halten und eine Nummer tippen öffnet eine Ansicht direkt, `?` zeigt alle Kürzel.
 

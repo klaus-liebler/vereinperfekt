@@ -1,0 +1,20 @@
+# VereinPerfekt: PostgreSQL 17 nur für die Entwicklung (auf dem eigenen Rechner, nur über 127.0.0.1 erreichbar).
+# Bequem über werkzeuge/db-neu.ps1; von Hand: docker compose -f deploy/docker-compose.yml up -d --wait
+name: vereinperfekt
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: vereinperfekt
+      # Nur für die lokale Entwicklung, wie in appsettings.Development.json; ein Server bekommt einen eigenen Zufallswert.
+      POSTGRES_PASSWORD: entwicklung
+    ports:
+      - "127.0.0.1:${VEREINPERFEKT_DB_PORT:-5432}:5432"
+    volumes:
+      - vereinperfekt-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U vereinperfekt"]
+      interval: 2s
+      retries: 30
+volumes:
+  vereinperfekt-db:
