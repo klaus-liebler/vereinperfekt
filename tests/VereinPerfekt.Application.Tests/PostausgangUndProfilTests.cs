@@ -29,7 +29,7 @@ public class PostausgangUndProfilTests(Testdatenbank t)
 
         public Task<Zustellergebnis> ZustellenAsync(Postausgangseintrag eintrag, Pushabo? geraet, CancellationToken abbruch = default)
         {
-            Adressen.Add(eintrag.Adresse);
+            Adressen.Add(eintrag.Adresse!);   // Mail hat immer eine Adresse (Prüfbedingung)
             return Task.FromResult(new Zustellergebnis(gelingt, gelingt ? null : "abgelehnt"));
         }
     }
@@ -107,15 +107,22 @@ public class PostausgangUndProfilTests(Testdatenbank t)
         await using var zuruecknehmen = await db.Database.BeginTransactionAsync(A);   // andere Tests rechnen mit der Vorgabe
         await profil.AendernAsync(Vereinsart.Sport, 16, null, null, null, tag, new(10, 5, 14), A);
         var gespeichert = await db.Gueltig<Vereinseinstellung>(tag).SingleAsync(A);
-        (gespeichert.FristKaderdaten, gespeichert.FristFundsachen, gespeichert.FristWertsachen).ShouldBe((10, 5, null));   // gleich der Vorgabe: folgt ihr
+        (await db.Gueltig<Aufbewahrungsfrist>(tag).Where(f => f.EinheitId == gespeichert.EinheitId).Select(f => new { f.Art, f.Tage }).ToListAsync(A))
+            .Select(f => (f.Art, f.Tage)).ShouldBe([(Aufbewahrungsart.Kaderdaten, 10), (Aufbewahrungsart.Fundsachen, 5)], ignoreOrder: true);   // Wertsachen gleich der Vorgabe: folgt ihr
 
-        var turnier = new Domain.Turniere.Turnier { EinheitId = gespeichert.EinheitId, Name = "Fristtest", Ort = "Halle", Datum = tag.AddDays(-11), Beginn = new(10, 0) };
-        var mannschaft = new Domain.Turniere.Turniermannschaft { TurnierId = turnier.Id, Name = "Fristtest E1", Verein = "FC Wiesenau", Setzplatz = 1 };
-        var kader = new Domain.Turniere.Kadermitglied { TurniermannschaftId = mannschaft.Id, Name = "Ada" };
-        db.AddRange(turnier, mannschaft, kader);
+        var v = Vorgang.Neu("Testdaten", zeit.GetUtcNow().AddDays(-20), Kanal.Startdaten);
+        var veranstaltung = new Domain.Veranstaltungen.Veranstaltung { EinheitId = gespeichert.EinheitId, Name = "Fristtest", Ort = "Halle", Datum = tag.AddDays(-11) };
+        var turnier = new Domain.Turniere.Turnier { VeranstaltungId = veranstaltung.Id, Beginn = new(10, 0) };
+        var mannschaft = new Domain.Turniere.Turniermannschaft { TurnierId = turnier.Id, Name = "Fristtest E1", Setzplatz = 1 };
+        var kader = new Domain.Turniere.Kadereintrag { TurniermannschaftId = mannschaft.Id, Name = "Ada" };
+        veranstaltung.AngelegtVon(v);
+        turnier.AngelegtVon(v);
+        mannschaft.AngelegtVon(v);
+        kader.AngelegtVon(v);
+        db.AddRange(v, veranstaltung, turnier, mannschaft, kader);
         await db.SaveChangesAsync(A);
         await t.Meldungen(db, null).KaderdatenLoeschenAsync(A);
-        (await db.Q<Domain.Turniere.Kadermitglied>().AnyAsync(k => k.Id == kader.Id, A)).ShouldBeFalse();
+        (await db.Q<Domain.Turniere.Kadereintrag>().AnyAsync(k => k.Id == kader.Id, A)).ShouldBeFalse();
 
         var fundbuero = new Application.Fundbuero.FundbueroDienst(db, new FesteAusfuehrung(ute), zeit, new Application.Turniere.Turnierereignisse());
         var vorSechsTagen = zeit.GetUtcNow().AddDays(-6);

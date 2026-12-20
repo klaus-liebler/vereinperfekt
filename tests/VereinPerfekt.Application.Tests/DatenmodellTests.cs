@@ -39,4 +39,43 @@ public class DatenmodellTests
             .ToList();
         listen.ShouldBeEmpty();
     }
+
+    private static Zeitlichkeitsart Art(Type t) => t.GetCustomAttribute<ZeitlichkeitAttribute>()!.Art;
+
+    /// <summary>Technische Protokolle mit eigenem Zeitpunkt (ein Vorgang je Zeile brächte nur Masse).</summary>
+    private static readonly HashSet<string> TechnischeProtokolle = ["Sicherheitsereignis", "Zustellversuch"];
+
+    /// <summary>Unterzeilen eines Ereignisses, die dessen Vorgang teilen (gehören zu genau einer Zeile mit Vorgang).</summary>
+    private static readonly HashSet<string> Unterzeilen = ["Antragsabteilung", "Antragseinwilligung", "Gruppeneinteilung", "Losentscheidplatz"];
+
+    [Fact]
+    public void Jede_Tabelle_hat_eine_ehrliche_Zeitlichkeit()
+    {
+        Datenbank.Entitaetstypen.Where(t => t.GetCustomAttribute<ZeitlichkeitAttribute>() is null).Select(t => t.Name).ToList().ShouldBeEmpty();
+        // Arbeitsdaten tragen Anlage und Änderung als Vorgang; Ereignisse ihren Vorgang (Ausnahmen: technische Protokolle und Unterzeilen)
+        Datenbank.Entitaetstypen.Where(t => Art(t) == Zeitlichkeitsart.Arbeitsdaten && !typeof(Arbeitsdatensatz).IsAssignableFrom(t))
+            .Select(t => t.Name).ToList().ShouldBeEmpty();
+        Datenbank.Entitaetstypen.Where(t => Art(t) == Zeitlichkeitsart.Ereignis && t != typeof(Vorgang) && !typeof(Ereignissatz).IsAssignableFrom(t)
+                                            && !TechnischeProtokolle.Contains(t.Name) && !Unterzeilen.Contains(t.Name))
+            .Select(t => t.Name).ToList().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Zeitpunkt_handelnde_Person_und_Grund_stehen_nur_im_Vorgang()
+    {
+        var doppelt = Datenbank.Entitaetstypen.Where(t => t != typeof(Vorgang) && !TechnischeProtokolle.Contains(t.Name))
+            .SelectMany(t => t.GetProperties().Where(p => p.CanWrite && p.DeclaringType != typeof(BitemporaleVersion)
+                                                          && (p.Name is "Zeitpunkt" or "Grund" or "HandelndePersonId"
+                                                              || p.PropertyType == typeof(DateTimeOffset) || p.PropertyType == typeof(DateTimeOffset?)))
+                .Select(p => $"{t.Name}.{p.Name}"))
+            .Except(FachlicheZeitpunkte).ToList();
+        doppelt.ShouldBeEmpty();
+    }
+
+    /// <summary>Zeitpunkte, die etwas in der Welt beschreiben und nicht, wann jemand etwas eingetragen hat.</summary>
+    private static readonly string[] FachlicheZeitpunkte =
+    [
+        "Fundsache.GefundenAm", "Verlustmeldung.VerlorenAm", "Spiel.Beginn", "Turnier.Meldeschluss", "Auswaertsteilnahme.RueckmeldungBis",
+        "Hinweisfolie.SichtbarAb", "Hinweisfolie.SichtbarBis",
+    ];
 }

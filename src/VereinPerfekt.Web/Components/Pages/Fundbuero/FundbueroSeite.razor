@@ -47,7 +47,7 @@
                                     <span class="status ok">erledigt</span>
                                 }
                             </p>
-                            <p>@v.Beschreibung@(v.VermutlicherOrt is { } o ? $" – {o}" : "")@(v.Turnier is { } t ? $" ({t})" : "")</p>
+                            <p>@v.Beschreibung@(v.VermutlicherOrt is { } o ? $" – {o}" : "")@(v.Veranstaltung is { } t ? $" ({t})" : "")</p>
                             @if (verwalten)
                             {
                                 <p class="fussnote">gemeldet von @v.Meldende@(v.Kontakt is { } k ? $", {k}" : "") am @Datum(v.GemeldetAm)</p>
@@ -132,7 +132,7 @@
                     @foreach (var f in a.Offen)
                     {
                         <li>
-                            <p class="fund-kopf"><strong>@Anzeige.Text(f.Kategorie)</strong> · gefunden @Datum(f.GefundenAm)@(f.Turnier is { } t ? $" beim {t}" : "")</p>
+                            <p class="fund-kopf"><strong>@Anzeige.Text(f.Kategorie)</strong> · gefunden @Datum(f.GefundenAm)@(f.Veranstaltung is { } t ? $" bei „{t}“" : "")</p>
                             <p>@(f.Beschreibung ?? "Wertsache – Beschreibung nur beim Fundbüro. Bitte melden und beschreiben.")</p>
                             <p class="fussnote">Fundort: @f.Fundort@(f.Aufbewahrungsort is { } o ? $" · liegt jetzt: {o}" : "")
                                 @if (verwalten && f.PassendeVerluste > 0)
@@ -193,18 +193,18 @@
                         <label>Fundort <input @bind="neu.Fundort" maxlength="120" placeholder="z. B. Halle 2, Umkleide Gäste" /></label>
                         <label>Gefunden am <input type="datetime-local" @bind="neu.GefundenAm" /></label>
                         <label>
-                            Bei einem Turnier?
-                            <select @bind="neu.TurnierId">
+                            Bei einer Veranstaltung?
+                            <select @bind="neu.VeranstaltungId">
                                 <option value="">nein</option>
-                                @foreach (var t in turniere)
+                                @foreach (var t in veranstaltungen)
                                 {
                                     <option value="@t.Id">@t.Name (@t.Datum.ToString("dd.MM."))</option>
                                 }
                             </select>
                         </label>
-                        @if (neu.TurnierId is not null && !Fundregeln.Wertsache(neu.Kategorie))
+                        @if (neu.VeranstaltungId is not null && !Fundregeln.Wertsache(neu.Kategorie))
                         {
-                            <p class="fussnote">Die Beschreibung kann auf dem Turnier-Monitor erscheinen: bitte keine Namen (z. B. vom Namensschild) eintragen.</p>
+                            <p class="fussnote">Die Beschreibung kann auf dem Monitor der Veranstaltung erscheinen: bitte keine Namen (z. B. vom Namensschild) eintragen.</p>
                         }
                         <label>Liegt jetzt (Aufbewahrungsort) <input @bind="neu.Aufbewahrungsort" maxlength="120" placeholder="z. B. Fundkiste im Geräteraum" /></label>
                         <button type="submit" class="knopf">Fundsache erfassen</button>
@@ -221,7 +221,7 @@
 
 @code {
     private Fundbueroansicht? ansicht;
-    private IReadOnlyList<TurnierWahl> turniere = [];
+    private IReadOnlyList<VeranstaltungWahl> veranstaltungen = [];
     private bool verwalten;
     private string? fehler;
     private NaechsteSchritte? schritte;
@@ -231,7 +231,7 @@
     protected override async Task OnInitializedAsync()
     {
         neu.GefundenAm = Jetzt();
-        turniere = await Dienst.TurniereAsync();
+        veranstaltungen = await Dienst.VeranstaltungenAsync();
         await LadenAsync();
     }
 
@@ -279,8 +279,8 @@
 
     private Task ErfassenAsync() => AusfuehrenAsync(async () =>
     {
-        var r = await Dienst.ErfassenAsync(new FundEntwurf(neu.Kategorie, neu.Beschreibung, neu.Fundort, Utc(neu.GefundenAm), neu.TurnierId, neu.Aufbewahrungsort));
-        neu = new Neu { GefundenAm = Jetzt(), TurnierId = neu.TurnierId, Aufbewahrungsort = neu.Aufbewahrungsort };
+        var r = await Dienst.ErfassenAsync(new FundEntwurf(neu.Kategorie, neu.Beschreibung, neu.Fundort, Utc(neu.GefundenAm), neu.VeranstaltungId, neu.Aufbewahrungsort));
+        neu = new Neu { GefundenAm = Jetzt(), VeranstaltungId = neu.VeranstaltungId, Aufbewahrungsort = neu.Aufbewahrungsort };
         return r.Folgeschritte;
     });
 
@@ -319,7 +319,7 @@
 
         public DateTime GefundenAm { get; set; }
 
-        public Guid? TurnierId { get; set; }
+        public Guid? VeranstaltungId { get; set; }
 
         public string Aufbewahrungsort { get; set; } = "";
     }

@@ -41,9 +41,9 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     public Postausgangseintrag Einstellen(Vorgang vorgang, Guid empfaenger, Zustellweg weg, string adresse, string betreff, string text, string anlass)
     {
         ArgumentNullException.ThrowIfNull(vorgang);
-        return Einstellen(new Postausgangseintrag
+        return Einstellen(vorgang, new Postausgangseintrag
         {
-            VorgangId = vorgang.Id, EmpfaengerPersonId = empfaenger, Weg = weg, Adresse = adresse, Betreff = betreff, Text = text, Anlass = anlass,
+            EmpfaengerPersonId = empfaenger, Weg = weg, Adresse = adresse, Betreff = betreff, Text = text, Anlass = anlass,
         });
     }
 
@@ -54,9 +54,9 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     {
         ArgumentNullException.ThrowIfNull(vorgang);
         ArgumentNullException.ThrowIfNull(antrag);
-        return Einstellen(new Postausgangseintrag
+        return Einstellen(vorgang, new Postausgangseintrag
         {
-            VorgangId = vorgang.Id, MitgliedsantragId = antrag.Id, Weg = Zustellweg.Mail, Adresse = adresse, Betreff = betreff, Text = text, Anlass = anlass,
+            MitgliedsantragId = antrag.Id, Weg = Zustellweg.Mail, Adresse = adresse, Betreff = betreff, Text = text, Anlass = anlass,
             Unterdrueckt = unterdrueckt,
         });
     }
@@ -71,22 +71,22 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     {
         ArgumentNullException.ThrowIfNull(vorgang);
         var gesperrt = db.Gueltig<Zugangssperre>(Vereinszeit.Heute(zeit)).Select(s => s.ZugangId);
-        var abos = await db.Q<Pushabo>().AsNoTracking().Where(a => personen.Contains(a.PersonId) && a.BeendetAm == null
+        var abos = await db.Q<Pushabo>().AsNoTracking().Where(a => personen.Contains(a.PersonId) && a.BeendetDurchId == null
             && db.Q<Zugang>().Any(z => z.PersonId == a.PersonId && !gesperrt.Contains(z.Id))).ToListAsync(abbruch);
         foreach (var a in abos)
         {
-            Einstellen(new Postausgangseintrag
+            Einstellen(vorgang, new Postausgangseintrag
             {
-                VorgangId = vorgang.Id, EmpfaengerPersonId = a.PersonId, Weg = Zustellweg.Push, PushaboId = a.Id, Adresse = a.Geraet, Betreff = titel, Text = text,
-                Link = link, Anlass = anlass,
+                Weg = Zustellweg.Push, PushaboId = a.Id, Betreff = titel, Text = text, Link = link, Anlass = anlass,
             });
         }
 
         return abos.Select(a => a.PersonId).ToHashSet();
     }
 
-    private Postausgangseintrag Einstellen(Postausgangseintrag e)
+    private Postausgangseintrag Einstellen(Vorgang vorgang, Postausgangseintrag e)
     {
+        e.Durch(vorgang);
         db.Add(e);
         return e;
     }
@@ -107,7 +107,7 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             Zustellergebnis ergebnis;
             try
             {
-                ergebnis = geraet is { BeendetAm: not null }
+                ergebnis = geraet is { BeendetDurchId: not null }
                     ? new(false, "Gerät ist abgemeldet", EmpfaengerWeg: true)
                     : await zustellung.ZustellenAsync(e, geraet, abbruch);
             }
@@ -116,9 +116,9 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                 ergebnis = new(false, ex.GetType().Name);
             }
 
-            if (ergebnis.EmpfaengerWeg && geraet is { BeendetAm: null })
+            if (ergebnis.EmpfaengerWeg && geraet is { BeendetDurchId: null })
             {
-                geraet.Beenden(zeit.GetUtcNow());
+                geraet.Beenden(db.AutomatikVorgang("Gerät abgemeldet", "Push-Dienst meldet: Empfänger gibt es nicht mehr", zeit));
             }
 
             db.Add(new Zustellversuch
@@ -156,7 +156,10 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var ids = eintraege.Select(x => x.e.Id).ToList();
         var versuche = (await db.Q<Zustellversuch>().Where(v => ids.Contains(v.PostausgangseintragId)).ToListAsync(abbruch))
             .ToLookup(v => v.PostausgangseintragId);
-        var personen = eintraege.Select(x => x.e.EmpfaengerPersonId).OfType<Guid>().Distinct().ToList();
+        var aboIds = eintraege.Select(x => x.e.PushaboId).OfType<Guid>().Distinct().ToList();
+        var geraete = await db.Q<Pushabo>().AsNoTracking().Where(a => aboIds.Contains(a.Id))
+            .Select(a => new { a.Id, a.PersonId, a.Geraet }).ToDictionaryAsync(a => a.Id, abbruch);
+        var personen = eintraege.Select(x => x.e.EmpfaengerPersonId).OfType<Guid>().Concat(geraete.Values.Select(g => g.PersonId)).Distinct().ToList();
         var namen = await db.Gueltig<Personenname>(heute).Where(n => personen.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
         var antragIds = eintraege.Select(x => x.e.MitgliedsantragId).OfType<Guid>().Distinct().ToList();
         var antraege = await db.Q<Mitgliedsantrag>().AsNoTracking().Where(a => antragIds.Contains(a.Id))
@@ -164,11 +167,12 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         return eintraege.Select(x =>
         {
             var v = versuche[x.e.Id].OrderBy(y => y.Zeitpunkt).ToList();
-            var empfaenger = x.e.EmpfaengerPersonId is { } p ? namen.GetValueOrDefault(p)?.Anzeigename
+            var geraet = x.e.PushaboId is { } abo ? geraete.GetValueOrDefault(abo) : null;
+            var empfaenger = (x.e.EmpfaengerPersonId ?? geraet?.PersonId) is { } p ? namen.GetValueOrDefault(p)?.Anzeigename
                 : x.e.MitgliedsantragId is { } id && antraege.TryGetValue(id, out var a)
                     ? a.Mail == x.e.Adresse ? $"{a.Name} (Antrag)" : $"{a.ErziehungsberechtigtName} (Antrag {a.Name})"
                     : null;
-            return new PostausgangZeile(x.e.Id, x.Zeitpunkt, empfaenger ?? "?", x.e.Adresse,
+            return new PostausgangZeile(x.e.Id, x.Zeitpunkt, empfaenger ?? "?", x.e.Adresse ?? geraet?.Geraet ?? "?",
                 x.e.Betreff, x.e.Anlass, x.e.Unterdrueckt is null ? Zustellregel.Stand(v) : Zustellstand.Unterdrueckt, v.Count,
                 x.e.Unterdrueckt is { } grund ? $"{grund}: nicht verschickt, wird nicht nachgeholt" : v.LastOrDefault()?.Bemerkung);
         }).ToList();

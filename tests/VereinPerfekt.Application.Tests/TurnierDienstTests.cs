@@ -3,6 +3,7 @@ using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Infrastructure.Persistenz;
 using VereinPerfekt.Infrastructure.Startdaten;
 
@@ -16,7 +17,8 @@ public class TurnierDienstTests(Testdatenbank t)
         await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
 
     private static async Task<Guid> TurnierAsync(PostgresDatenbank db, string name) =>
-        await db.Q<Turnier>().Where(x => x.Name == name).Select(x => x.Id).SingleAsync(A);
+        await (from x in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on x.VeranstaltungId equals v.Id
+               where (x.Bezeichnung ?? v.Name) == name select x.Id).SingleAsync(A);
 
     [Fact]
     public async Task Hallencup_der_Demodaten_ist_ausgelost_mit_Tabellen_und_Korrektur()
@@ -83,8 +85,9 @@ public class TurnierDienstTests(Testdatenbank t)
 
         schritte.Meldung.ShouldContain("2:1 → 3:1");
         gemeldet.ShouldBe([cup]);
-        var meldung = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == spiel.Id).OrderByDescending(m => m.Zeitpunkt).ThenByDescending(m => m.Id).FirstAsync(A);
-        (meldung.Grund, meldung.HandelndePersonId).ShouldBe(("Tor nachgetragen", Demodaten.Vorfuehrperson));
+        var meldung = await db.Q<Ergebnismeldung>().Include(m => m.Vorgang).Where(m => m.SpielId == spiel.Id)
+            .OrderByDescending(m => m.Vorgang.Zeitpunkt).ThenByDescending(m => m.Id).FirstAsync(A);
+        (meldung.Vorgang.Grund, meldung.Vorgang.HandelndePersonId).ShouldBe(("Tor nachgetragen", Demodaten.Vorfuehrperson));
     }
 
     [Fact]
@@ -191,8 +194,9 @@ public class TurnierDienstTests(Testdatenbank t)
         (await Should.ThrowAsync<FachlicherFehler>(() => anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 3, 2, A))).Grundcode.ShouldBe("SCHON_BEENDET");
         var gespielt = (await anonym.AnsichtAsync(cup, A)).Spiele.Single(s => s.Id == aufFeld1.Id);
         (gespielt.Laeuft, gespielt.ToreHeim, gespielt.Meldungen).ShouldBe((false, 2, 1));
-        var meldung = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == aufFeld1.Id && m.Endstand).SingleAsync(A);
-        (meldung.Quelle, meldung.HandelndePersonId).ShouldBe(("Feld 1", (Guid?)null));
+        var meldung = await db.Q<Ergebnismeldung>().Include(m => m.Vorgang).Where(m => m.SpielId == aufFeld1.Id && m.Endstand).SingleAsync(A);
+        (meldung.Vorgang.Kanal, meldung.Vorgang.HandelndePersonId).ShouldBe((Kanal.Zugangslink, (Guid?)null));
+        (await db.Q<Zugangslink>().SingleAsync(l => l.Id == meldung.Vorgang.ZugangslinkId, A)).Feld.ShouldBe(1);
 
         // Doppelerfassung von einem zweiten Gerät: gleiche Meldung ändert nichts, abweichende darf nur die Turnierleitung (mit Grund)
         (await anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 2, 2, A)).Meldung.ShouldContain("nichts geändert");
@@ -201,16 +205,16 @@ public class TurnierDienstTests(Testdatenbank t)
         (await leitung.EintragenAsync(aufFeld1.Id, 3, 2, "Schiedsrichterbericht", A)).Meldung.ShouldContain("2:2 → 3:2");
 
         await leitung.FeldLinksErzeugenAsync(cup, A);
-        (await anonym.GeraetAsync(code1, Geraeteart.Feld, A)).ShouldBeNull();
+        (await anonym.GeraetAsync(code1, Zugangslinkart.Feld, A)).ShouldBeNull();
         (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, A))).Grundcode.ShouldBe("LINK_UNGUELTIG");
 
         var (pfad, _) = await leitung.MonitorKoppelnAsync(cup, "Beamer Halle", A);
-        var monitor = await anonym.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Monitor, A);
+        var monitor = await anonym.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Monitor, A);
         monitor.ShouldNotBeNull().TurnierId.ShouldBe(cup);
-        (await anonym.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Feld, A)).ShouldBeNull();
+        (await anonym.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Feld, A)).ShouldBeNull();
         (await leitung.GeraeteAsync(cup, A)).Count.ShouldBe(3);
         await leitung.WiderrufenAsync(monitor.Id, A);
-        (await anonym.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Monitor, A)).ShouldBeNull();
+        (await anonym.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Monitor, A)).ShouldBeNull();
     }
 
     [Fact]
@@ -263,7 +267,7 @@ public class TurnierDienstTests(Testdatenbank t)
         var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
         var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Folientest", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball), A);
         var (pfad, _) = await leitung.MonitorKoppelnAsync(id, "Beamer", A);
-        var beamer = (await leitung.GeraetAsync(pfad["anzeige/".Length..], Geraeteart.Monitor, A))!.Id;
+        var beamer = (await leitung.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Monitor, A))!.Id;
 
         var (vorgabe, eigen) = await monitore.PlanAsync(id, beamer, A);
         (vorgabe.Count, eigen).ShouldBe((Folienplan.Vorgabe.Count, false));
@@ -298,10 +302,18 @@ public class TurnierDienstTests(Testdatenbank t)
 
         async Task<(Guid Turnier, Guid Mannschaft)> MitKaderAsync(string name, DateOnly datum)
         {
-            var turnier = new Turnier { EinheitId = einheit, Name = name, Ort = "Halle", Datum = datum, Beginn = new(10, 0) };
-            var m = new Turniermannschaft { TurnierId = turnier.Id, Name = name + " E1", Verein = "FC Wiesenau", Setzplatz = 1 };
-            db.AddRange(turnier, m, new Kadermitglied { TurniermannschaftId = m.Id, Name = "Ada" },
-                new Kaderbestaetigung { TurniermannschaftId = m.Id, Eintraege = 1, BestaetigtVon = "Uwe" });
+            var v = Vorgang.Neu("Testdaten", new DateTimeOffset(Testdatenbank.Turniertag.AddDays(-100).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), Kanal.Startdaten);
+            var veranstaltung = new Veranstaltung { EinheitId = einheit, Name = name, Ort = "Halle", Datum = datum };
+            var turnier = new Turnier { VeranstaltungId = veranstaltung.Id, Beginn = new(10, 0) };
+            var m = new Turniermannschaft { TurnierId = turnier.Id, Name = name + " E1", Setzplatz = 1 };
+            var k = new Kadereintrag { TurniermannschaftId = m.Id, Name = "Ada" };
+            var b = new Kaderbestaetigung { TurniermannschaftId = m.Id, Eintraege = 1, BestaetigtVon = "Uwe" };
+            veranstaltung.AngelegtVon(v);
+            turnier.AngelegtVon(v);
+            m.AngelegtVon(v);
+            k.AngelegtVon(v);
+            b.Durch(v);
+            db.AddRange(v, veranstaltung, turnier, m, k, b);
             await db.SaveChangesAsync(A);
             return (turnier.Id, m.Id);
         }
@@ -310,9 +322,9 @@ public class TurnierDienstTests(Testdatenbank t)
         var jung = await MitKaderAsync("Löschfrist jung", Testdatenbank.Turniertag.AddDays(-90));
 
         (await t.Meldungen(db, null).KaderdatenLoeschenAsync(A)).ShouldBe(1);
-        (await db.Q<Kadermitglied>().CountAsync(k => k.TurniermannschaftId == alt.Mannschaft, A)).ShouldBe(0);
+        (await db.Q<Kadereintrag>().CountAsync(k => k.TurniermannschaftId == alt.Mannschaft, A)).ShouldBe(0);
         (await db.Q<Kaderbestaetigung>().CountAsync(k => k.TurniermannschaftId == alt.Mannschaft, A)).ShouldBe(0);
-        (await db.Q<Kadermitglied>().CountAsync(k => k.TurniermannschaftId == jung.Mannschaft, A)).ShouldBe(1);
+        (await db.Q<Kadereintrag>().CountAsync(k => k.TurniermannschaftId == jung.Mannschaft, A)).ShouldBe(1);
         var ansicht = (await t.Meldungen(db, Demodaten.Vorfuehrperson).UebersichtAsync(alt.Turnier, A)).Single();
         (ansicht.KaderGeloescht, ansicht.Ueberfaellig, ansicht.Befunde.Count).ShouldBe((true, false, 0));
         (await db.Q<Vorgang>().SingleAsync(v => v.Art == "Kaderdaten gelöscht", A)).Grund.ShouldBe("1 Kadereinträge");

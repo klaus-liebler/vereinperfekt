@@ -41,6 +41,25 @@ public sealed class Testdatenbank : IAsyncLifetime
         return new(db, ausfuehrung, zeit, new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
     }
 
+    /// <summary>Weitere Einladung zu einem Auswärtsturnier des FC Wiesenau für die Mannschaft des Auental-Cups der Demodaten (20 Tage nach dem Turniertag).</summary>
+    public static async Task<Guid> EinladungAsync(PostgresDatenbank db, string name, CancellationToken abbruch)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var einheit = await db.Q<Domain.Veranstaltungen.Veranstaltung>().Where(v => v.Name == "Auental-Cup E-Jugend").Select(v => v.EinheitId).SingleAsync(abbruch);
+        var wiesenau = await db.Q<Domain.Verein.Organisation>().Where(o => o.Name == "FC Wiesenau").Select(o => o.Id).SingleAsync(abbruch);
+        var vorgang = Vorgang.Neu("Testdaten", new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(8, 0)), TimeSpan.Zero), Kanal.Startdaten);
+        var veranstaltung = new Domain.Veranstaltungen.Veranstaltung
+        {
+            EinheitId = einheit, OrganisationId = wiesenau, Name = name, Ort = "Wiesenau", Datum = Turniertag.AddDays(20), Beginn = new(10, 0),
+        };
+        var teilnahme = new Domain.Auswaerts.Auswaertsteilnahme { VeranstaltungId = veranstaltung.Id };
+        veranstaltung.AngelegtVon(vorgang);
+        teilnahme.AngelegtVon(vorgang);
+        db.AddRange(vorgang, veranstaltung, teilnahme);
+        await db.SaveChangesAsync(abbruch);
+        return teilnahme.Id;
+    }
+
     public Application.Turniere.TurnierDienst Turniere(PostgresDatenbank db, Guid? person, Application.Turniere.Turnierereignisse? ereignisse = null)
     {
         var zeit = new FesteZeit(new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
@@ -51,14 +70,16 @@ public sealed class Testdatenbank : IAsyncLifetime
     {
         var zeit = new FesteZeit(new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
         var ereignisse = new Application.Turniere.Turnierereignisse();
-        return new(db, new(db, new FesteAusfuehrung(person), zeit, ereignisse), zeit, ereignisse);
+        var ausfuehrung = new FesteAusfuehrung(person);
+        return new(db, new(db, ausfuehrung, zeit, ereignisse), ausfuehrung, zeit, ereignisse);
     }
 
     public Application.Turniere.MeldeDienst Meldungen(PostgresDatenbank db, Guid? person)
     {
         var zeit = new FesteZeit(new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
         var ereignisse = new Application.Turniere.Turnierereignisse();
-        return new(db, new(db, new FesteAusfuehrung(person), zeit, ereignisse), zeit, ereignisse);
+        var ausfuehrung = new FesteAusfuehrung(person);
+        return new(db, new(db, ausfuehrung, zeit, ereignisse), ausfuehrung, zeit, ereignisse);
     }
 
     public Application.Auswaerts.AuswaertsDienst Auswaerts(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null)

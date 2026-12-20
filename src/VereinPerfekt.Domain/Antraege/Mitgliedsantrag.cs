@@ -9,15 +9,13 @@ namespace VereinPerfekt.Domain.Antraege;
 /// <summary>
 /// Online-Mitgliedsantrag (UC-201, FA-204), eingegangen über die eigene Seite, eine eingebettete Web-Komponente, ein iframe oder ein Plugin
 /// (FA-211). Noch keine Person: Erst die Annahme durch die Geschäftsführung legt das Mitglied an (UC-202). Die Website speichert nichts.
+/// Unveränderlicher Beleg des Eingangs (Eingang = Zeitpunkt des Vorgangs); deshalb stehen die Angaben hier flach und nicht in den
+/// Personentabellen (begründete Ausnahme von „keine Kopien“: die Person entsteht erst mit der Annahme).
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 [Schutzstufe(Schutzstufe.Sensibel)]
-public class Mitgliedsantrag
+public class Mitgliedsantrag : Ereignissatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
-    public DateTimeOffset EingegangenAm { get; set; }
-
     public string Vorname { get; set; } = string.Empty;
 
     public string Nachname { get; set; } = string.Empty;
@@ -54,8 +52,8 @@ public class Mitgliedsantrag
     public string? Herkunft { get; set; }
 }
 
-/// <summary>Gewünschte Abteilung bzw. Mannschaft eines Antrags (eine Zeile je Einheit).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
+/// <summary>Gewünschte Abteilung bzw. Mannschaft eines Antrags (eine Zeile je Einheit); Teil des unveränderlichen Antrags.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Antragsabteilung
 {
     public Guid Id { get; set; } = Ids.Neu();
@@ -79,7 +77,10 @@ public enum Einwilligungsart
     Erziehungsberechtigte,
 }
 
-/// <summary>Einwilligung mit Fassung und Zeitpunkt (Regel aus der Architektur: Einwilligungen mit Version und Zeitpunkt).</summary>
+/// <summary>
+/// Einwilligung mit Fassung (Regel aus der Architektur: Einwilligungen mit Version und Zeitpunkt); Teil des Antrags, der Zeitpunkt ist der
+/// Eingang des Antrags.
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Antragseinwilligung
 {
@@ -93,41 +94,31 @@ public class Antragseinwilligung
 
     /// <summary>Fassung des Textes, dem zugestimmt wurde, z. B. „2026-12“.</summary>
     public string Fassung { get; set; } = string.Empty;
-
-    public DateTimeOffset Zeitpunkt { get; set; }
 }
 
-/// <summary>Entscheidung über einen Antrag (UC-202): angenommen mit der neuen Person oder abgelehnt mit Grund. Eine je Antrag.</summary>
+/// <summary>
+/// Entscheidung über einen Antrag (UC-202): angenommen mit der neuen Person oder abgelehnt; der Grund einer Ablehnung steht im Vorgang. Eine je
+/// Antrag.
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Antragsentscheidung
+public class Antragsentscheidung : Ereignissatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid MitgliedsantragId { get; set; }
 
     public bool Angenommen { get; set; }
 
     public Guid? PersonId { get; set; }
-
-    public string? Grund { get; set; }
-
-    public DateTimeOffset Zeitpunkt { get; set; }
-
-    public Guid? HandelndePersonId { get; set; }
 }
 
-/// <summary>Website, auf der Formulare von VereinPerfekt eingebettet werden dürfen (CORS, FA-211). Eine Zeile je Origin.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Einbettungsseite
+/// <summary>Website, auf der Formulare von VereinPerfekt eingebettet werden dürfen (CORS, FA-211). Höchstens eine gültige Zeile je Origin;
+/// Entfernen beendet sie.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Einbettungsseite : BeendbarerArbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     /// <summary>Origin ohne Pfad, z. B. <c>https://www.verein.example.org</c>.</summary>
     public string Adresse { get; set; } = string.Empty;
 
     public string? Bezeichnung { get; set; }
-
-    public DateTimeOffset AngelegtAm { get; set; }
 }
 
 /// <summary>Regeln für Anträge und Einbettung.</summary>

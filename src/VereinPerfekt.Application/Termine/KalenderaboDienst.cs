@@ -21,7 +21,8 @@ public sealed class KalenderaboDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     public async Task<DateTimeOffset?> AktivSeitAsync(CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
-        return (await db.Q<Kalenderabo>().AsNoTracking().FirstOrDefaultAsync(a => a.PersonId == ich && a.WiderrufenAm == null, abbruch))?.AngelegtAm;
+        return await db.Q<Zugangslink>().AsNoTracking().Where(a => a.Art == Zugangslinkart.Kalender && a.PersonId == ich && a.BeendetDurchId == null)
+            .Select(a => (DateTimeOffset?)a.AngelegtDurch.Zeitpunkt).FirstOrDefaultAsync(abbruch);
     }
 
     /// <summary>Neuer Link; ein früherer gilt ab sofort nicht mehr. Liefert den Code (nur jetzt sichtbar).</summary>
@@ -30,8 +31,11 @@ public sealed class KalenderaboDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var ich = Angemeldet();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync($"kalenderabo:{ich}", abbruch);
-        var ersetzt = await BeendenAsync(ich, abbruch);
-        var (abo, code) = Kalenderabo.Erzeugen(ich, zeit.GetUtcNow());
+        var vorgang = db.NeuerVorgang("Kalender-Link erzeugt", ausfuehrung, zeit);
+        var ersetzt = await BeendenAsync(ich, () => vorgang, abbruch);
+        var code = Zugangslink.LangerCode();
+        var abo = new Zugangslink { Art = Zugangslinkart.Kalender, PersonId = ich, CodeHash = Zugangslink.Hash(code) };
+        abo.AngelegtVon(vorgang);
         db.Add(abo);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
@@ -39,7 +43,7 @@ public sealed class KalenderaboDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     }
 
     public async Task<NaechsteSchritte> WiderrufenAsync(CancellationToken abbruch = default) =>
-        NaechsteSchritte.Mit(await BeendenAsync(Angemeldet(), abbruch)
+        NaechsteSchritte.Mit(await BeendenAsync(Angemeldet(), () => db.NeuerVorgang("Kalender-Link widerrufen", ausfuehrung, zeit), abbruch)
             ? "Der Kalender-Link gilt nicht mehr. Das Abo können Sie jetzt auch in der Kalender-App löschen."
             : "Es gab keinen gültigen Kalender-Link.");
 
@@ -52,32 +56,40 @@ public sealed class KalenderaboDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             return null;
         }
 
-        var hash = Kalenderabo.Hash(code);
+        var hash = Zugangslink.Hash(code);
         var tag = Vereinszeit.Heute(zeit);
-        if (await db.Q<Kalenderabo>().AsNoTracking().FirstOrDefaultAsync(a => a.CodeHash == hash && a.WiderrufenAm == null, abbruch) is not { } abo
-            || await db.Q<Zugang>().AsNoTracking().FirstOrDefaultAsync(z => z.PersonId == abo.PersonId, abbruch) is not { } zugang
+        if (await db.Q<Zugangslink>().AsNoTracking().FirstOrDefaultAsync(a => a.CodeHash == hash && a.Art == Zugangslinkart.Kalender
+                && a.BeendetDurchId == null, abbruch) is not { PersonId: { } person }
+            || await db.Q<Zugang>().AsNoTracking().FirstOrDefaultAsync(z => z.PersonId == person, abbruch) is not { } zugang
             || await db.Gueltig<Zugangssperre>(tag).AnyAsync(s => s.ZugangId == zugang.Id, abbruch))
         {
             return null;
         }
 
         var verein = (await db.Gueltig<Einheitsangaben>(tag).FirstOrDefaultAsync(e => e.Art == Einheitsart.Verein, abbruch))?.Name ?? "Verein";
-        var termine = await heute.TermineAsync(abo.PersonId, tag.AddDays(-30), tag.AddDays(365), abbruch);
+        var termine = await heute.TermineAsync(person, tag.AddDays(-30), tag.AddDays(365), abbruch);
         return Kalenderdatei.Erzeugen(verein, termine.Where(t => !t.Abgesagt).Select(t => new Kalendereintrag(t.Id, $"{t.Titel} ({t.Mannschaft})", t.Datum, t.Beginn, t.Ort,
             string.Join('\n', new[] { t.Treffpunkt is { } p ? $"Treffpunkt: {p}" : null }
                 .Concat(t.Personen.Select(x => $"{x.Vorname}: {(x.Antwort is { } a ? Anzeige.Text(a) : "Antwort fehlt")}"))
                 .Append($"{server}/{t.Link}").OfType<string>()))), zeit.GetUtcNow());
     }
 
-    private async Task<bool> BeendenAsync(Guid person, CancellationToken abbruch)
+    /// <summary>Beendet gültige Links der Person; den Vorgang gibt es nur, wenn es einen gab.</summary>
+    private async Task<bool> BeendenAsync(Guid person, Func<Vorgang> vorgang, CancellationToken abbruch)
     {
-        var alte = await db.Q<Kalenderabo>().Where(a => a.PersonId == person && a.WiderrufenAm == null).ToListAsync(abbruch);
-        foreach (var a in alte)
+        var alte = await db.Q<Zugangslink>().Where(a => a.Art == Zugangslinkart.Kalender && a.PersonId == person && a.BeendetDurchId == null)
+            .ToListAsync(abbruch);
+        if (alte.Count > 0)
         {
-            a.WiderrufenAm = zeit.GetUtcNow();
+            var v = vorgang();
+            foreach (var a in alte)
+            {
+                a.BeendetVon(v);
+            }
+
+            await db.SaveChangesAsync(abbruch);
         }
 
-        await db.SaveChangesAsync(abbruch);
         return alte.Count > 0;
     }
 }

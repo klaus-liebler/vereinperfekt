@@ -49,7 +49,7 @@ else if (Ansicht is { } a)
 
     <p class="stichtag" aria-live="polite">Aktualisiert sich von selbst · Stand @Vereinszeit.Lokal(Stand!.Value).ToString("HH:mm:ss")</p>
     <TurnierInhalt Ansicht="a" SpieleAuswahl="spiele" />
-    <p class="fussnote"><a href="@($"fundbuero/verlust?turnier={a.Id}")">Etwas verloren? Hier melden (Fundbüro).</a></p>
+    <p class="fussnote"><a href="@($"fundbuero/verlust?veranstaltung={a.VeranstaltungId}")">Etwas verloren? Hier melden (Fundbüro).</a></p>
 }
 
 @code {

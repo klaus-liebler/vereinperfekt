@@ -183,7 +183,7 @@ public class AntragDienstTests(Testdatenbank t)
 
         public Task<Zustellergebnis> ZustellenAsync(Postausgangseintrag eintrag, Pushabo? geraet, CancellationToken abbruch = default)
         {
-            Adressen.Add(eintrag.Adresse);
+            Adressen.Add(eintrag.Adresse!);   // Mail hat immer eine Adresse (Prüfbedingung)
             return Task.FromResult(new Zustellergebnis(true, null));
         }
     }

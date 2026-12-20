@@ -25,24 +25,36 @@ public enum Kaderangabe
 }
 
 /// <summary>
-/// Eintrag im Kader einer gemeldeten Mannschaft (UC-810). Datensparsam: Name, Geburtsjahr statt Geburtsdatum, Pass-Nr. nur wenn verlangt.
-/// Sichtbar nur für die Turnierleitung und den meldenden Verein; gelöscht nach der Frist im Vereinsprofil (<see cref="Kaderloeschung"/>).
+/// Eintrag im Kader einer Mannschaft bei einem Turnier (UC-810, UC-1004): entweder einer gemeldeten Mannschaft im eigenen Turnier oder der
+/// eigenen Mannschaft bei einer <see cref="Auswaerts.Auswaertsteilnahme"/> – genau eines. Wer im Verein ist, steht als Person drin; Gäste
+/// datensparsam mit Name und Geburtsjahr statt Geburtsdatum, Pass-Nr. nur wenn verlangt – genau eines von Person und Name (Prüfbedingungen).
+/// Sichtbar nur für die Turnierleitung und den meldenden Verein; Gastdaten werden nach der Frist im Vereinsprofil gelöscht (<see cref="Kaderloeschung"/>).
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 [Schutzstufe(Schutzstufe.Sensibel)]
-public class Kadermitglied
+public class Kadereintrag : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
+    public Guid? TurniermannschaftId { get; set; }
 
-    public Guid TurniermannschaftId { get; set; }
+    public Guid? AuswaertsteilnahmeId { get; set; }
 
-    public Kaderrolle Rolle { get; set; }
+    /// <summary>Person aus dem eigenen Verein; sonst leer.</summary>
+    public Guid? PersonId { get; set; }
 
-    public string Name { get; set; } = string.Empty;
+    /// <summary>Name eines Gastes (ohne Person); sonst leer.</summary>
+    public string? Name { get; set; }
 
+    /// <summary>Geburtsjahr eines Gastes; bei Personen folgt es aus dem Geburtsdatum und bleibt leer.</summary>
     public int? Geburtsjahr { get; set; }
 
     public string? Passnummer { get; set; }
+
+    /// <summary>
+    /// false: bewusst nicht im Kader, obwohl zugesagt (Auswärts: Zusage heißt sonst „im Kader“). Bei gemeldeten Gästen immer true.
+    /// </summary>
+    public bool Aufgestellt { get; set; } = true;
+
+    public Kaderrolle Rolle { get; set; }
 
     /// <summary>Rückennummer, falls die Ausschreibung sie verlangt oder der Verein sie angibt.</summary>
     public int? Rueckennummer { get; set; }
@@ -53,22 +65,20 @@ public class Kadermitglied
     /// <summary>Hinweis, z. B. auf Unterstützungsbedarf; nur für die Turnierleitung.</summary>
     public string? Bemerkung { get; set; }
 
-    public DateTimeOffset ErfasstAm { get; set; }
+    /// <summary>Zeitpunkt der Anlage bzw. letzten Änderung (Vorgänge müssen geladen sein).</summary>
+    public DateTimeOffset Stand => (GeaendertDurch ?? AngelegtDurch).Zeitpunkt;
 }
 
 /// <summary>Der meldende Verein bestätigt Kader und Ausschreibung (UC-810 Folgeschritt). Spätere Änderungen verlangen eine neue Bestätigung.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Kaderbestaetigung
+public class Kaderbestaetigung : Ereignissatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid TurniermannschaftId { get; set; }
 
-    public DateTimeOffset Zeitpunkt { get; set; }
-
-    /// <summary>Anzahl der Kadereinträge bei der Bestätigung; weicht der Kader ab, gilt die Bestätigung nicht mehr.</summary>
+    /// <summary>Anzahl der Kadereinträge bei der Bestätigung (Nachweis); weicht der Kader ab, gilt die Bestätigung nicht mehr.</summary>
     public int Eintraege { get; set; }
 
+    /// <summary>Name, mit dem die meldende Person bestätigt hat (Gäste haben kein Konto).</summary>
     public string BestaetigtVon { get; set; } = string.Empty;
 }
 
@@ -82,10 +92,10 @@ public static class Kaderloeschung
 /// <summary>Gilt die jüngste Bestätigung noch? Nein, wenn danach jemand eingetragen oder entfernt wurde.</summary>
 public static class Kaderstand
 {
-    public static bool Bestaetigt(Kaderbestaetigung? letzte, IReadOnlyCollection<Kadermitglied> kader)
+    public static bool Bestaetigt(Kaderbestaetigung? letzte, IReadOnlyCollection<Kadereintrag> kader)
     {
         ArgumentNullException.ThrowIfNull(kader);
-        return letzte is not null && letzte.Eintraege == kader.Count && kader.All(k => k.ErfasstAm <= letzte.Zeitpunkt);
+        return letzte is not null && letzte.Eintraege == kader.Count && kader.All(k => k.Stand <= letzte.Vorgang.Zeitpunkt);
     }
 }
 
@@ -108,7 +118,7 @@ public sealed record Befund(string Text, bool Sperrt);
 /// <summary>Prüfregeln aus der Turnierordnung (FA-809). Deterministisch; die Spielberechtigung selbst prüft der Verband ⚑.</summary>
 public static class Kaderpruefung
 {
-    public static IReadOnlyList<Befund> Pruefen(Kaderregeln regeln, IReadOnlyCollection<Kadermitglied> kader)
+    public static IReadOnlyList<Befund> Pruefen(Kaderregeln regeln, IReadOnlyCollection<Kadereintrag> kader)
     {
         ArgumentNullException.ThrowIfNull(regeln);
         ArgumentNullException.ThrowIfNull(kader);
@@ -161,7 +171,7 @@ public static class Kaderpruefung
             befunde.Add(new($"Rückennummer {nummer.Key} ist doppelt vergeben ({string.Join(", ", nummer.Select(s => s.Name))}).", true));
         }
 
-        foreach (var doppelt in kader.GroupBy(k => k.Name.Trim(), StringComparer.CurrentCultureIgnoreCase).Where(g => g.Count() > 1))
+        foreach (var doppelt in kader.GroupBy(k => (k.Name ?? string.Empty).Trim(), StringComparer.CurrentCultureIgnoreCase).Where(g => g.Count() > 1))
         {
             befunde.Add(new($"{doppelt.Key} steht mehrfach im Kader.", false));
         }

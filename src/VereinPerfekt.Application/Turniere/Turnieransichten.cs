@@ -44,6 +44,7 @@ public sealed record MannschaftAnsicht(Guid Id, string Name, string Verein, int 
 /// <summary>Vollständiger, zur Laufzeit berechneter Stand eines Turniers (Tabellen und Besetzungen werden nicht gespeichert).</summary>
 public sealed record Turnieransicht(
     Guid Id,
+    Guid VeranstaltungId,
     string Name,
     string Ort,
     DateOnly Datum,

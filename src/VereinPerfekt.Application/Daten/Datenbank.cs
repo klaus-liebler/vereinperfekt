@@ -21,6 +21,26 @@ public abstract class Datenbank(DbContextOptions optionen)
 
     public IQueryable<T> Q<T>() where T : class => Set<T>();
 
+    /// <summary>Legt den Vorgang einer schreibenden Aktion an (wer, wann, über welchen Kanal, warum) und merkt ihn zum Speichern vor.</summary>
+    public Vorgang NeuerVorgang(string art, Kern.IAusfuehrung ausfuehrung, TimeProvider zeit, string? grund = null, Guid? zugangslink = null)
+    {
+        ArgumentNullException.ThrowIfNull(ausfuehrung);
+        ArgumentNullException.ThrowIfNull(zeit);
+        var vorgang = Vorgang.Neu(art, zeit.GetUtcNow(), zugangslink is null ? ausfuehrung.Kanal : Kanal.Zugangslink, ausfuehrung.PersonId,
+            string.IsNullOrWhiteSpace(grund) ? null : grund.Trim(), zugangslink: zugangslink);
+        Add(vorgang);
+        return vorgang;
+    }
+
+    /// <summary>Vorgang der Automatik: ohne handelnde Person, mit der Regel, die gehandelt hat.</summary>
+    public Vorgang AutomatikVorgang(string art, string regel, TimeProvider zeit)
+    {
+        ArgumentNullException.ThrowIfNull(zeit);
+        var vorgang = Vorgang.Neu(art, zeit.GetUtcNow(), Kanal.Automatik, regel: regel);
+        Add(vorgang);
+        return vorgang;
+    }
+
     /// <summary>
     /// Sperre bis zum Ende der laufenden Transaktion, z. B. für fortlaufende Nummern (zwei gleichzeitige Aufnahmen bekommen nicht dieselbe
     /// Mitgliedsnummer). Ohne Transaktion wirkungslos; der Anbieter setzt sie um.
@@ -48,6 +68,18 @@ public abstract class Datenbank(DbContextOptions optionen)
         Set<T>().AddRange(aenderung.Neu);
     }
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        Zeitlichkeitswaechter.Pruefen(ChangeTracker);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        Zeitlichkeitswaechter.Pruefen(ChangeTracker);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
@@ -69,10 +101,6 @@ public abstract class Datenbank(DbContextOptions optionen)
             e.ToTable(typ.Name);
             if (typeof(BitemporaleVersion).IsAssignableFrom(typ))
             {
-                e.HasOne(typeof(Vorgang), nameof(BitemporaleVersion.ErfasstDurch)).WithMany()
-                    .HasForeignKey(nameof(BitemporaleVersion.ErfasstDurchId)).OnDelete(DeleteBehavior.Restrict);
-                e.HasOne(typeof(Vorgang), nameof(BitemporaleVersion.ErsetztDurch)).WithMany()
-                    .HasForeignKey(nameof(BitemporaleVersion.ErsetztDurchId)).OnDelete(DeleteBehavior.Restrict);
                 var schluessel = typ.GetCustomAttribute<ZeitlichkeitAttribute>()!.Schluessel;
                 if (schluessel.Count > 0)
                 {
@@ -82,20 +110,22 @@ public abstract class Datenbank(DbContextOptions optionen)
 
             foreach (var p in typ.GetProperties().Where(p => p.CanWrite && (p.PropertyType == typeof(Guid) || p.PropertyType == typeof(Guid?))))
             {
-                if (p.Name is "Id" or nameof(BitemporaleVersion.ErfasstDurchId) or nameof(BitemporaleVersion.ErsetztDurchId))
+                if (p.Name == "Id")
                 {
                     continue;
                 }
 
                 var ziel = Fremdschluessel.Ziel(typ, p.Name);
-                if (ziel is not null)
-                {
-                    e.HasOne(ziel).WithMany().HasForeignKey(p.Name).OnDelete(DeleteBehavior.Restrict);
-                }
-                else
+                if (ziel is null)
                 {
                     e.HasIndex(p.Name);
+                    continue;
                 }
+
+                // Mit Navigationseigenschaft (z. B. ErfasstDurch, Vorgang, AngelegtDurch) über diese, sonst ohne.
+                var navigation = typ.GetProperty(p.Name[..^2]);
+                var beziehung = navigation is not null && navigation.PropertyType == ziel ? e.HasOne(ziel, navigation.Name) : e.HasOne(ziel);
+                beziehung.WithMany().HasForeignKey(p.Name).OnDelete(DeleteBehavior.Restrict);
             }
 
             foreach (var p in typ.GetProperties().Where(p => p.CanWrite && p.PropertyType == typeof(string)))
@@ -114,34 +144,92 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.Kennung).IsUnique();
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.PersonId).IsUnique();
         builder.Entity<Domain.Identitaet.Sicherheitsereignis>().HasIndex(e => e.Zeitpunkt);
-        builder.Entity<Domain.Turniere.Losprotokoll>().HasIndex(l => l.TurnierId).IsUnique();                  // ein Los je Turnier
+        builder.Entity<Domain.Identitaet.Zugangslink>().HasIndex(z => z.CodeHash).IsUnique();
+        builder.Entity<Domain.Identitaet.Zugangslink>().HasIndex(z => z.PersonId).IsUnique()                    // ein gültiger Kalender-Link je Person
+            .HasFilter("\"Art\" = 'Kalender' AND \"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Turniere.Losprotokoll>().HasIndex(l => l.TurnierId).IsUnique()                    // eine Gruppenauslosung je Turnier
+            .HasFilter("\"Zweck\" = 'Gruppeneinteilung'");
         builder.Entity<Domain.Turniere.Gruppeneinteilung>().HasIndex(g => new { g.LosprotokollId, g.TurniermannschaftId }).IsUnique();
+        builder.Entity<Domain.Turniere.Losentscheidplatz>().HasIndex(p => new { p.LosprotokollId, p.TurniermannschaftId }).IsUnique();
         builder.Entity<Domain.Turniere.Spiel>().HasIndex(s => new { s.TurnierId, s.Nummer }).IsUnique();
-        builder.Entity<Domain.Turniere.Geraetezugang>().HasIndex(g => g.CodeHash).IsUnique();
-        builder.Entity<Domain.Turniere.Losentscheidplatz>().HasIndex(p => new { p.LosentscheidId, p.TurniermannschaftId }).IsUnique();
+        builder.Entity<Domain.Turniere.Folienplanschritt>().HasIndex(f => new { f.TurnierId, f.ZugangslinkId, f.Position }).IsUnique();
+        builder.Entity<Domain.Turniere.Turnierkriterium>().HasIndex(k => new { k.TurnierId, k.Position }).IsUnique();
+        builder.Entity<Domain.Turniere.Kadereintrag>().HasIndex(k => new { k.AuswaertsteilnahmeId, k.PersonId }).IsUnique()
+            .HasFilter("\"AuswaertsteilnahmeId\" IS NOT NULL AND \"PersonId\" IS NOT NULL");
         builder.Entity<Domain.Antraege.Antragsentscheidung>().HasIndex(x => x.MitgliedsantragId).IsUnique();     // eine Entscheidung je Antrag
         builder.Entity<Domain.Antraege.Antragsabteilung>().HasIndex(x => new { x.MitgliedsantragId, x.EinheitId }).IsUnique();
-        builder.Entity<Domain.Antraege.Einbettungsseite>().HasIndex(x => x.Adresse).IsUnique();
-        builder.Entity<Domain.Auswaerts.Mitfahrt>().HasIndex(m => m.MitfahrgesuchId).IsUnique();                  // ein Auto je Gesuch
-        builder.Entity<Domain.Auswaerts.Kaderanpassung>().HasIndex(k => new { k.AuswaertsturnierId, k.PersonId }).IsUnique();
+        builder.Entity<Domain.Antraege.Einbettungsseite>().HasIndex(x => x.Adresse).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Auswaerts.Auswaertsteilnahme>().HasIndex(a => a.VeranstaltungId).IsUnique();
+        builder.Entity<Domain.Auswaerts.Mitfahrt>().HasIndex(m => m.MitfahrgesuchId).IsUnique()                  // ein Auto je Gesuch
+            .HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Fundbuero.Fundsachenausgabe>().HasIndex(a => a.FundsacheId).IsUnique();           // eine Übergabe je Fundsache
-        builder.Entity<Domain.Turniere.Folienplanschritt>().HasIndex(f => new { f.TurnierId, f.GeraetezugangId, f.Position }).IsUnique();
-        builder.Entity<Domain.Turniere.Turnierkriterium>().HasIndex(k => new { k.TurnierId, k.Position }).IsUnique();
-        builder.Entity<Domain.Turniere.Geraetezugangswiderruf>().HasIndex(w => w.GeraetezugangId).IsUnique();
-        builder.Entity<Domain.Termine.Kalenderabo>().HasIndex(a => a.CodeHash).IsUnique();
-        builder.Entity<Domain.Termine.Kalenderabo>().HasIndex(a => a.PersonId).IsUnique().HasFilter("\"WiderrufenAm\" IS NULL");   // ein gültiger Link je Person
-        builder.Entity<Domain.Kommunikation.Pushabo>().HasIndex(a => a.Endpunkt).IsUnique().HasFilter("\"BeendetAm\" IS NULL");   // ein Browser meldet einer Person
-        builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Geraet_bei_Push",
-            "(\"Weg\" = 'Push') = (\"PushaboId\" IS NOT NULL)"));
-        // Nachricht an eine Person oder an die antragstellende Person eines Mitgliedsantrags, nie beides und nie keines
-        builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_ein_Empfaenger",
-            "(\"EmpfaengerPersonId\" IS NULL) <> (\"MitgliedsantragId\" IS NULL)"));
+
+        // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
+        builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
+            """
+            CASE "Weg" WHEN 'Push' THEN "PushaboId" IS NOT NULL AND "EmpfaengerPersonId" IS NULL AND "MitgliedsantragId" IS NULL AND "Adresse" IS NULL
+                       ELSE "PushaboId" IS NULL AND "Adresse" IS NOT NULL AND ("EmpfaengerPersonId" IS NULL) <> ("MitgliedsantragId" IS NULL) END
+            """));
+        builder.Entity<Domain.Identitaet.Zugangslink>().ToTable(t => t.HasCheckConstraint("Zugangslink_Bezug",
+            """
+            ("Art" = 'Kalender') = ("PersonId" IS NOT NULL) AND ("Art" = 'Kalender') <> ("TurnierId" IS NOT NULL)
+            AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
+            AND ("Art" = 'Monitor') = ("Bezeichnung" IS NOT NULL)
+            """));
+        builder.Entity<Domain.Turniere.Turniermannschaft>().ToTable(t => t.HasCheckConstraint("Turniermannschaft_Verein",
+            "\"OrganisationId\" IS NULL OR \"EinheitId\" IS NULL"));
+        builder.Entity<Domain.Turniere.Kadereintrag>().ToTable(t => t.HasCheckConstraint("Kadereintrag_Bezug",
+            """
+            ("TurniermannschaftId" IS NULL) <> ("AuswaertsteilnahmeId" IS NULL) AND ("PersonId" IS NULL) <> ("Name" IS NULL)
+            AND ("PersonId" IS NULL OR "Geburtsjahr" IS NULL)
+            """));
+        builder.Entity<Domain.Turniere.Losprotokoll>().ToTable(t => t.HasCheckConstraint("Losprotokoll_Gruppe",
+            "(\"Zweck\" = 'Gleichstand') = (\"Gruppe\" IS NOT NULL)"));
         ModellErgaenzen(builder);
     }
 
     /// <summary>Anbieterspezifische Ergänzungen (Collation, Erweiterungen).</summary>
     protected virtual void ModellErgaenzen(ModelBuilder modell)
     {
+    }
+}
+
+/// <summary>
+/// Setzt die Zeitlichkeit beim Speichern durch, damit sich niemand an ihr vorbeischreibt: Stammsätze und Ereignisse ändern sich nie,
+/// bitemporale Versionen nur im Verweis auf den ersetzenden Vorgang und werden nie gelöscht, Arbeitsdaten nur zusammen mit einem neuen
+/// Vorgang (<c>GeaendertDurchId</c>, <c>BeendetDurchId</c> …). Löschen von Stammsätzen, Ereignissen und Arbeitsdaten bleibt für Löschfristen erlaubt.
+/// </summary>
+public static class Zeitlichkeitswaechter
+{
+    public static void Pruefen(Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker tracker)
+    {
+        ArgumentNullException.ThrowIfNull(tracker);
+        foreach (var eintrag in tracker.Entries())
+        {
+            var typ = eintrag.Entity.GetType();
+            var art = typ.GetCustomAttribute<ZeitlichkeitAttribute>()?.Art;
+            if (art is null || eintrag.State is not (EntityState.Modified or EntityState.Deleted))
+            {
+                continue;
+            }
+
+            var geaendert = eintrag.Properties.Where(p => p.IsModified).Select(p => p.Metadata.Name).ToList();
+            var fehler = (art, eintrag.State) switch
+            {
+                (Zeitlichkeitsart.Bitemporal, EntityState.Deleted) => "Bitemporale Versionen werden nie gelöscht, nur ersetzt",
+                (Zeitlichkeitsart.Bitemporal, _) when geaendert.Any(p => p != nameof(BitemporaleVersion.ErsetztDurchId)) =>
+                    $"Bitemporale Versionen ändern sich nur im Ersetzen ({string.Join(", ", geaendert)})",
+                (Zeitlichkeitsart.Stammsatz or Zeitlichkeitsart.Ereignis, EntityState.Modified) =>
+                    $"{art} ist unveränderlich ({string.Join(", ", geaendert)})",
+                (Zeitlichkeitsart.Arbeitsdaten, EntityState.Modified) when !geaendert.Any(p => p.EndsWith("DurchId", StringComparison.Ordinal)) =>
+                    $"Änderung an Arbeitsdaten ohne Vorgang ({string.Join(", ", geaendert)})",
+                _ => null,
+            };
+            if (fehler is not null)
+            {
+                throw new InvalidOperationException($"{typ.Name}: {fehler}.");
+            }
+        }
     }
 }
 
@@ -157,11 +245,15 @@ public static class Fremdschluessel
 {
     public static readonly IReadOnlySet<string> Polymorph = new HashSet<string> { "BezugId", "GegenstandId" };
 
+    /// <summary>Verweise auf den Vorgang heißen nach dem, was er getan hat: ErfasstDurchId, AngelegtDurchId, BeendetDurchId …</summary>
+    private const string VorgangEndung = "Durch";
+
     public static readonly IReadOnlySet<string> LangeTexte = new HashSet<string> { "Text", "Grund", "Bemerkung", "Notizen", "Endpunkt" };
 
     private static readonly Dictionary<string, string> Synonyme = new()
     {
-        ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit", ["ErfassendePerson"] = "Person", ["MeldendePerson"] = "Person", ["FahrendePerson"] = "Person",
+        ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
+        ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
     };
 
@@ -177,7 +269,11 @@ public static class Fremdschluessel
         }
 
         var name = spalte[..^2];
-        if (Synonyme.TryGetValue(name, out var synonym))
+        if (name.EndsWith(VorgangEndung, StringComparison.Ordinal))
+        {
+            name = nameof(Vorgang);
+        }
+        else if (Synonyme.TryGetValue(name, out var synonym))
         {
             name = synonym;
         }

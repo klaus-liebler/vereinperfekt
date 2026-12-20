@@ -134,7 +134,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 
         var antrag = new Mitgliedsantrag
         {
-            EingegangenAm = jetzt, Vorname = e.Vorname.Trim(), Nachname = e.Nachname.Trim(), Geburtsdatum = e.Geburtsdatum, Geschlecht = e.Geschlecht,
+            Vorname = e.Vorname.Trim(), Nachname = e.Nachname.Trim(), Geburtsdatum = e.Geburtsdatum, Geschlecht = e.Geschlecht,
             Mail = e.Mail.Trim().ToLowerInvariant(), Telefon = Leer(e.Telefon), Strasse = e.Strasse.Trim(), Postleitzahl = e.Postleitzahl.Trim(), Ort = e.Ort.Trim(),
             ErziehungsberechtigtName = minderjaehrig ? e.ErziehungsberechtigtName!.Trim() : null,
             ErziehungsberechtigtMail = minderjaehrig ? e.ErziehungsberechtigtMail!.Trim().ToLowerInvariant() : null,
@@ -142,6 +142,9 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             Quelle = string.IsNullOrWhiteSpace(quelle) ? "direkt" : quelle.Trim().ToLowerInvariant()[..Math.Min(30, quelle.Trim().Length)],
             Herkunft = Antragsregeln.Origin(herkunft),
         };
+        var vorgang = Vorgang.Neu("Mitgliedsantrag eingegangen", jetzt, Kanal.OnlineAntrag);
+        db.Add(vorgang);
+        antrag.Durch(vorgang);
         db.Add(antrag);
         db.AddRange(gewaehlt.Select(g => new Antragsabteilung { MitgliedsantragId = antrag.Id, EinheitId = g.Id }));
         foreach (var (art, erteilt) in new[]
@@ -150,10 +153,10 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                      (Einwilligungsart.Veroeffentlichung, e.Veroeffentlichung),
                  }.Concat(minderjaehrig ? [(Einwilligungsart.Erziehungsberechtigte, e.ErziehungsberechtigteZustimmung)] : []))
         {
-            db.Add(new Antragseinwilligung { MitgliedsantragId = antrag.Id, Art = art, Erteilt = erteilt, Fassung = Antragsregeln.Fassung, Zeitpunkt = jetzt });
+            db.Add(new Antragseinwilligung { MitgliedsantragId = antrag.Id, Art = art, Erteilt = erteilt, Fassung = Antragsregeln.Fassung });
         }
 
-        var bestaetigt = await BestaetigungenEinstellenAsync(antrag, formular.Verein, gewaehlt, abbruch);
+        var bestaetigt = await BestaetigungenEinstellenAsync(antrag, vorgang, formular.Verein, gewaehlt, abbruch);
         await db.SaveChangesAsync(abbruch);
         return new(antrag.Id, NaechsteSchritte.Mit(
             $"Danke, {antrag.Vorname}! Ihr Antrag ist angekommen." +
@@ -169,17 +172,15 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     /// <see cref="Antragsregeln.BestaetigungenJeTag"/> in 24 Stunden. Darüber hinaus steht sie nur als „unterdrückt“ im Postausgang, damit die
     /// Geschäftsführung nachfassen kann; nachgeholt wird nichts. Liefert die Adressen, an die eine Bestätigung geht.
     /// </summary>
-    private async Task<IReadOnlyList<string>> BestaetigungenEinstellenAsync(Mitgliedsantrag antrag, string verein, IReadOnlyList<AbteilungWahl> abteilungen,
+    private async Task<IReadOnlyList<string>> BestaetigungenEinstellenAsync(Mitgliedsantrag antrag, Vorgang vorgang, string verein, IReadOnlyList<AbteilungWahl> abteilungen,
         CancellationToken abbruch)
     {
         var empfaenger = new List<string>();
-        var vorgang = Vorgang.Neu("Mitgliedsantrag eingegangen", antrag.EingegangenAm, Kanal.OnlineAntrag);
-        db.Add(vorgang);
-        var eingang = $"{Vereinszeit.Lokal(antrag.EingegangenAm):dd.MM.yyyy 'um' HH:mm} Uhr";
+        var eingang = $"{Vereinszeit.Lokal(vorgang.Zeitpunkt):dd.MM.yyyy 'um' HH:mm} Uhr";
         var wunsch = abteilungen.Count == 0 ? "" : $"Gewünscht: {string.Join(", ", abteilungen.Select(a => a.Bereich is { } b ? $"{b}: {a.Name}" : a.Name))}\n";
         foreach (var adresse in new[] { antrag.Mail, antrag.ErziehungsberechtigtMail }.OfType<string>().Distinct())
         {
-            var unterdrueckt = await BestaetigungenSeitGesternAsync(adresse, antrag.EingegangenAm, abbruch) >= Antragsregeln.BestaetigungenJeTag;
+            var unterdrueckt = await BestaetigungenSeitGesternAsync(adresse, vorgang.Zeitpunkt, abbruch) >= Antragsregeln.BestaetigungenJeTag;
             if (!unterdrueckt)
             {
                 empfaenger.Add(adresse);
@@ -219,9 +220,9 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     public async Task<IReadOnlyList<AntragZeile>> ListeAsync(bool nurOffene = true, CancellationToken abbruch = default)
     {
         (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
-        var antraege = await db.Q<Mitgliedsantrag>().AsNoTracking().OrderByDescending(a => a.EingegangenAm).ToListAsync(abbruch);
+        var antraege = await db.Q<Mitgliedsantrag>().AsNoTracking().Include(a => a.Vorgang).OrderByDescending(a => a.Vorgang.Zeitpunkt).ToListAsync(abbruch);
         var ids = antraege.Select(a => a.Id).ToList();
-        var entscheidungen = await db.Q<Antragsentscheidung>().AsNoTracking().Where(x => ids.Contains(x.MitgliedsantragId)).ToDictionaryAsync(x => x.MitgliedsantragId, abbruch);
+        var entscheidungen = await db.Q<Antragsentscheidung>().AsNoTracking().Include(x => x.Vorgang).Where(x => ids.Contains(x.MitgliedsantragId)).ToDictionaryAsync(x => x.MitgliedsantragId, abbruch);
         if (nurOffene)
         {
             antraege = antraege.Where(a => !entscheidungen.ContainsKey(a.Id)).ToList();
@@ -247,14 +248,14 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             var dubletten = kerne.Where(k => k.Geburtsdatum == a.Geburtsdatum && personennamen.TryGetValue(k.PersonId, out var n)
                                              && Suchtext.Normalisieren(n.Nachname) == Suchtext.Normalisieren(a.Nachname) && k.PersonId != ent?.PersonId)
                 .Select(k => (k.PersonId, personennamen[k.PersonId].Anzeigename)).ToList();
-            return new AntragZeile(a.Id, a.EingegangenAm, $"{a.Vorname} {a.Nachname}", a.Geburtsdatum, Lebensalter.Alter(a.Geburtsdatum, Heute), a.Mail, a.Telefon,
+            return new AntragZeile(a.Id, a.Vorgang.Zeitpunkt, $"{a.Vorname} {a.Nachname}", a.Geburtsdatum, Lebensalter.Alter(a.Geburtsdatum, Heute), a.Mail, a.Telefon,
                 $"{a.Strasse}, {a.Postleitzahl} {a.Ort}",
                 abteilungen.Where(x => x.MitgliedsantragId == a.Id).Select(x => namen.GetValueOrDefault(x.EinheitId, "?")).ToList(),
                 einwilligungen.Where(x => x.MitgliedsantragId == a.Id).OrderBy(x => x.Art).Select(x => (x.Art, x.Erteilt)).ToList(),
                 a.ErziehungsberechtigtName is null ? null : $"{a.ErziehungsberechtigtName} ({a.ErziehungsberechtigtMail})",
                 a.Unterstuetzung, a.Probetraining, a.Quelle, a.Herkunft,
-                ent is null ? Antragsstand.Offen : ent.Angenommen ? Antragsstand.Angenommen : Antragsstand.Abgelehnt, ent?.Grund, ent?.PersonId, dubletten,
-                unterdrueckt.Where(p => p.MitgliedsantragId == a.Id).Select(p => p.Adresse).ToList());
+                ent is null ? Antragsstand.Offen : ent.Angenommen ? Antragsstand.Angenommen : Antragsstand.Abgelehnt, ent?.Vorgang.Grund, ent?.PersonId, dubletten,
+                unterdrueckt.Where(p => p.MitgliedsantragId == a.Id).Select(p => p.Adresse).OfType<string>().ToList());
         }).ToList();
     }
 
@@ -270,8 +271,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var (personId, schritte) = await mitglieder.AufnehmenAsync(
             new Aufnahme(a.Vorname, a.Nachname, a.Geburtsdatum, a.Geschlecht, tag, Mitgliedsstatus.Aktiv, abteilungen, a.Mail), abbruch);
 
-        var vorgang = Vorgang.Neu("Antrag angenommen", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
-        db.Add(vorgang);
+        var vorgang = db.NeuerVorgang("Antrag angenommen", ausfuehrung, zeit);
         var haushalt = new Haushalt { Bezeichnung = $"Haushalt {a.Nachname}" };
         db.Add(haushalt);
         db.Add(Zeitachse.Erfassen(new Anschrift { HaushaltId = haushalt.Id, Strasse = a.Strasse, Postleitzahl = a.Postleitzahl, Ort = a.Ort }, tag, null, vorgang));
@@ -281,7 +281,9 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = personId, Art = Kontaktart.TelefonMobil, Wert = tel, Reihenfolge = 1 }, tag, null, vorgang));
         }
 
-        db.Add(new Antragsentscheidung { MitgliedsantragId = antragId, Angenommen = true, PersonId = personId, Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = ausfuehrung.PersonId });
+        var entscheidung = new Antragsentscheidung { MitgliedsantragId = antragId, Angenommen = true, PersonId = personId };
+        entscheidung.Durch(vorgang);
+        db.Add(entscheidung);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         var folge = schritte.Schritte.ToList();
@@ -298,7 +300,9 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
         Pflicht(grund, "GRUND_FEHLT", "Bitte einen Grund angeben (z. B. „doppelt eingereicht“, „Testantrag“).");
         await OffenerAntragAsync(antragId, abbruch);
-        db.Add(new Antragsentscheidung { MitgliedsantragId = antragId, Angenommen = false, Grund = grund.Trim(), Zeitpunkt = zeit.GetUtcNow(), HandelndePersonId = ausfuehrung.PersonId });
+        var entscheidung = new Antragsentscheidung { MitgliedsantragId = antragId, Angenommen = false };
+        entscheidung.Durch(db.NeuerVorgang("Antrag abgelehnt", ausfuehrung, zeit, grund));
+        db.Add(entscheidung);
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit("Antrag abgelehnt. Bitte der Person kurz Bescheid geben.");
     }
@@ -306,25 +310,27 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     // ---------- Einbettung (Websites) ----------
 
     public async Task<IReadOnlyList<Einbettungsseite>> SeitenAsync(CancellationToken abbruch = default) =>
-        await db.Q<Einbettungsseite>().AsNoTracking().OrderBy(s => s.Adresse).ToListAsync(abbruch);
+        await db.Q<Einbettungsseite>().AsNoTracking().Where(s => s.BeendetDurchId == null).OrderBy(s => s.Adresse).ToListAsync(abbruch);
 
     /// <summary>Ist dieser Origin als Vereinswebsite eingetragen (CORS)?</summary>
     public async Task<bool> ErlaubteHerkunftAsync(string? origin, CancellationToken abbruch = default)
     {
         var o = Antragsregeln.Origin(origin);
-        return o is not null && await db.Q<Einbettungsseite>().AnyAsync(s => s.Adresse == o, abbruch);
+        return o is not null && await db.Q<Einbettungsseite>().AnyAsync(s => s.Adresse == o && s.BeendetDurchId == null, abbruch);
     }
 
     public async Task<NaechsteSchritte> SeiteEintragenAsync(string adresse, string? bezeichnung, CancellationToken abbruch = default)
     {
         (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
         var origin = Antragsregeln.Origin(adresse) ?? throw new FachlicherFehler("ADRESSE", "Bitte die Adresse der Website angeben, z. B. https://www.verein.example.org.");
-        if (await db.Q<Einbettungsseite>().AnyAsync(s => s.Adresse == origin, abbruch))
+        if (await db.Q<Einbettungsseite>().AnyAsync(s => s.Adresse == origin && s.BeendetDurchId == null, abbruch))
         {
             throw new FachlicherFehler("DOPPELT", $"{origin} ist schon eingetragen.");
         }
 
-        db.Add(new Einbettungsseite { Adresse = origin, Bezeichnung = Leer(bezeichnung), AngelegtAm = zeit.GetUtcNow() });
+        var seite = new Einbettungsseite { Adresse = origin, Bezeichnung = Leer(bezeichnung) };
+        seite.AngelegtVon(db.NeuerVorgang("Website für Einbettung eingetragen", ausfuehrung, zeit));
+        db.Add(seite);
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"{origin} darf jetzt Formulare von VereinPerfekt einbetten.");
     }
@@ -332,7 +338,13 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     public async Task<NaechsteSchritte> SeiteEntfernenAsync(Guid id, CancellationToken abbruch = default)
     {
         (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
-        db.RemoveRange(await db.Q<Einbettungsseite>().Where(s => s.Id == id).ToListAsync(abbruch));
+        var seiten = await db.Q<Einbettungsseite>().Where(s => s.Id == id && s.BeendetDurchId == null).ToListAsync(abbruch);
+        if (seiten.Count > 0)
+        {
+            var vorgang = db.NeuerVorgang("Website für Einbettung entfernt", ausfuehrung, zeit);
+            seiten.ForEach(s => s.BeendetVon(vorgang));
+        }
+
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit("Website entfernt; eingebettete Formulare dort senden nicht mehr.");
     }

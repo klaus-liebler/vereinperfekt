@@ -22,8 +22,8 @@ public sealed class PushaboDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     public async Task<IReadOnlyList<Pushgeraet>> MeineAsync(CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
-        return await db.Q<Pushabo>().AsNoTracking().Where(a => a.PersonId == ich && a.BeendetAm == null).OrderBy(a => a.AngemeldetAm)
-            .Select(a => new Pushgeraet(a.Id, a.Geraet, a.AngemeldetAm)).ToListAsync(abbruch);
+        return await db.Q<Pushabo>().AsNoTracking().Where(a => a.PersonId == ich && a.BeendetDurchId == null).OrderBy(a => a.AngelegtDurch.Zeitpunkt)
+            .Select(a => new Pushgeraet(a.Id, a.Geraet, a.AngelegtDurch.Zeitpunkt)).ToListAsync(abbruch);
     }
 
     /// <summary>Gerät anmelden. War derselbe Browser schon angemeldet (auch für eine andere Person), endet die frühere Anmeldung.</summary>
@@ -42,19 +42,22 @@ public sealed class PushaboDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync("pushabo", abbruch);
-        foreach (var alt in await db.Q<Pushabo>().Where(a => a.Endpunkt == endpunkt && a.BeendetAm == null).ToListAsync(abbruch))
+        var vorgang = db.NeuerVorgang("Gerät für Mitteilungen angemeldet", ausfuehrung, zeit);
+        foreach (var alt in await db.Q<Pushabo>().Where(a => a.Endpunkt == endpunkt && a.BeendetDurchId == null).ToListAsync(abbruch))
         {
-            alt.Beenden(zeit.GetUtcNow());
+            alt.Beenden(vorgang);
         }
 
         await db.SaveChangesAsync(abbruch);
-        if (await db.Q<Pushabo>().CountAsync(a => a.PersonId == ich && a.BeendetAm == null, abbruch) >= Pushregeln.HoechstensGeraete)
+        if (await db.Q<Pushabo>().CountAsync(a => a.PersonId == ich && a.BeendetDurchId == null, abbruch) >= Pushregeln.HoechstensGeraete)
         {
             throw new FachlicherFehler("ZU_VIELE_GERAETE", $"Höchstens {Pushregeln.HoechstensGeraete} Geräte. Bitte zuerst ein altes abmelden.");
         }
 
         var geraet = Pushregeln.Geraetename(browserkennung);
-        db.Add(new Pushabo { PersonId = ich, Endpunkt = endpunkt!, P256dh = p256dh!, Auth = auth!, Geraet = geraet, AngemeldetAm = zeit.GetUtcNow() });
+        var abo = new Pushabo { PersonId = ich, Endpunkt = endpunkt!, P256dh = p256dh!, Auth = auth!, Geraet = geraet };
+        abo.AngelegtVon(vorgang);
+        db.Add(abo);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit($"Mitteilungen sind auf diesem Gerät eingeschaltet ({geraet}). Schicken Sie sich am besten gleich eine Testmitteilung.");
@@ -63,9 +66,9 @@ public sealed class PushaboDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     public async Task<NaechsteSchritte> AbmeldenAsync(Guid id, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
-        var abo = await db.Q<Pushabo>().FirstOrDefaultAsync(a => a.Id == id && a.PersonId == ich && a.BeendetAm == null, abbruch)
+        var abo = await db.Q<Pushabo>().FirstOrDefaultAsync(a => a.Id == id && a.PersonId == ich && a.BeendetDurchId == null, abbruch)
                   ?? throw new FachlicherFehler("UNBEKANNT", "Dieses Gerät ist nicht (mehr) angemeldet.");
-        abo.Beenden(zeit.GetUtcNow());
+        abo.Beenden(db.NeuerVorgang("Gerät für Mitteilungen abgemeldet", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"„{abo.Geraet}“ bekommt keine Mitteilungen mehr.");
     }

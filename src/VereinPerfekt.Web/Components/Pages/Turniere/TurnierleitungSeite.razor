@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits TurnierAnsichtBasis
+@using VereinPerfekt.Domain.Identitaet
 
 <PageTitle>@(Ansicht?.Name ?? "Turnier") – Turnierleitung</PageTitle>
 
@@ -37,7 +38,7 @@ else if (Ansicht is { } a)
                 und Hinweise. Jeder Zugang lässt sich einzeln widerrufen.
             </p>
             <p>
-                <button type="button" class="knopf" @onclick="FeldLinksAsync">@(geraete.Any(g => g.Art == Geraeteart.Feld) ? "Feld-Links neu erzeugen" : "Feld-Links erzeugen")</button>
+                <button type="button" class="knopf" @onclick="FeldLinksAsync">@(geraete.Any(g => g.Art == Zugangslinkart.Feld) ? "Feld-Links neu erzeugen" : "Feld-Links erzeugen")</button>
             </p>
             @if (neueLinks is not null)
             {
@@ -61,7 +62,7 @@ else if (Ansicht is { } a)
                 <ul>
                     @foreach (var g in geraete)
                     {
-                        <li>@Anzeige.Text(g.Art): @g.Bezeichnung (seit @Vereinszeit.Lokal(g.AngelegtAm).ToString("dd.MM. HH:mm"))
+                        <li>@Anzeige.Text(g.Art): @TurnierDienst.Anzeige(g) (seit @Vereinszeit.Lokal(g.AngelegtDurch.Zeitpunkt).ToString("dd.MM. HH:mm"))
                             <button type="button" class="leise" @onclick="() => WiderrufenAsync(g.Id)">widerrufen</button></li>
                     }
                 </ul>
@@ -105,9 +106,9 @@ else if (Ansicht is { } a)
                 Plan für
                 <select value="@planFuer" @onchange="PlanWaehlenAsync">
                     <option value="">alle Monitore des Turniers</option>
-                    @foreach (var g in geraete.Where(g => g.Art == Geraeteart.Monitor))
+                    @foreach (var g in geraete.Where(g => g.Art == Zugangslinkart.Monitor))
                     {
-                        <option value="@g.Id">@g.Bezeichnung</option>
+                        <option value="@g.Id">@TurnierDienst.Anzeige(g)</option>
                     }
                 </select>
             </label>
@@ -284,7 +285,7 @@ else if (Ansicht is { } a)
     private string? fehler;
     private string neuName = "", neuVerein = "", neuBemerkung = "";
     private int? startwert;
-    private IReadOnlyList<Geraetezugang> geraete = [];
+    private IReadOnlyList<Zugangslink> geraete = [];
     private readonly Dictionary<string, Freigabe> losFreigaben = [];
     private IReadOnlyList<HinweisAnsicht> hinweise = [];
     private string hTitel = "", hText = "", hOrt = "";

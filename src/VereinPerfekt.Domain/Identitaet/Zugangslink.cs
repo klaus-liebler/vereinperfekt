@@ -1,0 +1,63 @@
+using System.ComponentModel;
+using System.Security.Cryptography;
+using System.Text;
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Domain.Identitaet;
+
+/// <summary>Wofür ein Link ohne Konto gilt.</summary>
+public enum Zugangslinkart
+{
+    /// <summary>Ergebniseingabe für ein Feld eines Turniers (FA-804, FA-104).</summary>
+    [Description("Feld-Link")]
+    Feld,
+
+    /// <summary>Monitor (Fernseher, Beamer) eines Turniers ohne Anmeldung (FA-901).</summary>
+    Monitor,
+
+    /// <summary>Einladung eines Gastvereins zum Meldeportal eines Turniers (FA-809): ein Link je Verein, kein Personenkonto.</summary>
+    [Description("Gastverein")]
+    Gastverein,
+
+    /// <summary>Persönliches Kalender-Abo (UC-404, FA-403): höchstens ein gültiger Link je Person.</summary>
+    Kalender,
+}
+
+/// <summary>
+/// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Monitor-Kopplung, Einladung eines Gastvereins, Kalender-Abo. Gespeichert
+/// wird nur der SHA-256-Hash des Codes; der Code selbst wird einmal angezeigt. Ein Widerruf beendet den Link (<see cref="BeendbarerArbeitsdatensatz"/>).
+/// Turnier-Links nennen das Turnier, der Kalender-Link die Person – nie beides; Feldnummer nur beim Feld-Link, Organisation nur bei der
+/// Einladung eines Gastvereins, Bezeichnung nur beim Monitor (alles andere folgt aus Feld, Organisation bzw. Person; Prüfbedingungen).
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Zugangslink : BeendbarerArbeitsdatensatz
+{
+    public Zugangslinkart Art { get; set; }
+
+    /// <summary>Turnier bei Feld, Monitor und Gastverein; sonst leer.</summary>
+    public Guid? TurnierId { get; set; }
+
+    /// <summary>Feldnummer bei Feld-Links.</summary>
+    public int? Feld { get; set; }
+
+    /// <summary>Eingeladener Gastverein; sonst leer.</summary>
+    public Guid? OrganisationId { get; set; }
+
+    /// <summary>Person beim Kalender-Abo; sonst leer.</summary>
+    public Guid? PersonId { get; set; }
+
+    /// <summary>Name des Monitors, z. B. „Beamer Halle“; sonst leer.</summary>
+    public string? Bezeichnung { get; set; }
+
+    public string CodeHash { get; set; } = string.Empty;
+
+    /// <summary>Hash eines Codes; Groß- und Kleinschreibung und Leerzeichen am Rand zählen nicht (Codes werden auch abgetippt).</summary>
+    public static string Hash(string code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(code.Trim().ToUpperInvariant())));
+    }
+
+    /// <summary>Langer Zufallscode für Links, die niemand abtippt (Kalender).</summary>
+    public static string LangerCode() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+}

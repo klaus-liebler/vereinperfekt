@@ -6,13 +6,14 @@ using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Fundbuero;
 
 /// <summary>Eine Fundsache, wie die angemeldete Person sie sehen darf. Bei Wertsachen sehen Nicht-Verantwortliche nur die Kategorie (FA-2002).</summary>
 public sealed record FundsacheAnsicht(Guid Id, Fundkategorie Kategorie, bool Wertsache, string? Beschreibung, string Fundort, DateTimeOffset GefundenAm,
-    string? Turnier, string? Aufbewahrungsort, DateTimeOffset? AusgegebenAm, string? AnWen, int PassendeVerluste, Fundverbleib? Verbleib,
+    string? Veranstaltung, string? Aufbewahrungsort, DateTimeOffset? AusgegebenAm, string? AnWen, int PassendeVerluste, Fundverbleib? Verbleib,
     DateTimeOffset AbgabeAb, bool AbgabeFaellig)
 {
     public bool Ausgegeben => AusgegebenAm is not null;
@@ -20,7 +21,7 @@ public sealed record FundsacheAnsicht(Guid Id, Fundkategorie Kategorie, bool Wer
 
 /// <summary>Eine Verlustmeldung mit möglichen Treffern. Gäste-Kontaktdaten nur für das Fundbüro.</summary>
 public sealed record VerlustAnsicht(Guid Id, Fundkategorie Kategorie, string Beschreibung, string? VermutlicherOrt, DateTimeOffset VerlorenAm,
-    DateTimeOffset GemeldetAm, string? Turnier, string Meldende, string? Kontakt, bool Gast, DateTimeOffset? ErledigtAm, IReadOnlyList<Fundtreffer> Treffer)
+    DateTimeOffset GemeldetAm, string? Veranstaltung, string Meldende, string? Kontakt, bool Gast, DateTimeOffset? ErledigtAm, IReadOnlyList<Fundtreffer> Treffer)
 {
     public bool Dringend => Fundregeln.Dringend(Kategorie) && ErledigtAm is null;
 }
@@ -28,13 +29,14 @@ public sealed record VerlustAnsicht(Guid Id, Fundkategorie Kategorie, string Bes
 public sealed record Fundbueroansicht(Freigabe Verwalten, IReadOnlyList<FundsacheAnsicht> Offen, IReadOnlyList<FundsacheAnsicht> Ausgegeben,
     IReadOnlyList<VerlustAnsicht> Verluste, Aufbewahrungsfristen Fristen);
 
-public sealed record FundEntwurf(Fundkategorie Kategorie, string Beschreibung, string Fundort, DateTimeOffset GefundenAm, Guid? TurnierId, string Aufbewahrungsort);
+public sealed record FundEntwurf(Fundkategorie Kategorie, string Beschreibung, string Fundort, DateTimeOffset GefundenAm, Guid? VeranstaltungId,
+    string Aufbewahrungsort);
 
-public sealed record VerlustEntwurf(Fundkategorie Kategorie, string Beschreibung, string? VermutlicherOrt, DateTimeOffset VerlorenAm, Guid? TurnierId,
+public sealed record VerlustEntwurf(Fundkategorie Kategorie, string Beschreibung, string? VermutlicherOrt, DateTimeOffset VerlorenAm, Guid? VeranstaltungId,
     string? Name, string? Kontakt);
 
-/// <summary>Kurzangabe eines Turniers für Auswahllisten und den Turnierlink der Verlustmeldung.</summary>
-public sealed record TurnierWahl(Guid Id, string Name, DateOnly Datum);
+/// <summary>Kurzangabe einer Veranstaltung für Auswahllisten und den Link „Etwas verloren?“ der Verlustmeldung.</summary>
+public sealed record VeranstaltungWahl(Guid Id, string Name, DateOnly Datum);
 
 /// <summary>
 /// Fundbüro (Modul 20): Fundsachen erfassen (UC-2001), Verlust melden auch ohne Konto (UC-2003, FA-2003), Abgleich als Vorschlag
@@ -76,13 +78,14 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var jetzt = zeit.GetUtcNow();
         var fristen = await FristenAsync(abbruch);
         var sachen = await db.Q<Fundsache>().AsNoTracking().ToListAsync(abbruch);
-        var ausgaben = await db.Q<Fundsachenausgabe>().AsNoTracking().ToDictionaryAsync(a => a.FundsacheId, abbruch);
-        var turniere = await db.Q<Turnier>().AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, abbruch);
-        var verlusteQuelle = db.Q<Verlustmeldung>().AsNoTracking();
-        var alleOffenenVerluste = await verlusteQuelle.Where(v => v.ErledigtAm == null).ToListAsync(abbruch);
+        var ausgaben = await db.Q<Fundsachenausgabe>().AsNoTracking().Include(a => a.Vorgang).ToDictionaryAsync(a => a.FundsacheId, abbruch);
+        var veranstaltungen = await db.Q<Veranstaltung>().AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, abbruch);
+        var verlusteQuelle = db.Q<Verlustmeldung>().AsNoTracking().Include(v => v.AngelegtDurch).Include(v => v.BeendetDurch);
+        var alleOffenenVerluste = await verlusteQuelle.Where(v => v.BeendetDurchId == null).ToListAsync(abbruch);
         var sichtbareVerluste = darf
             ? alleOffenenVerluste
-            : await verlusteQuelle.Where(v => v.MeldendePersonId == person && (v.ErledigtAm == null || v.ErledigtAm > jetzt.AddDays(-30))).ToListAsync(abbruch);
+            : await verlusteQuelle.Where(v => v.AngelegtDurch.HandelndePersonId == person && (v.BeendetDurchId == null || v.BeendetDurch!.Zeitpunkt > jetzt.AddDays(-30)))
+                .ToListAsync(abbruch);
         var offeneSachen = sachen.Where(s => !ausgaben.ContainsKey(s.Id)).ToList();
 
         FundsacheAnsicht Ansicht(Fundsache s)
@@ -93,42 +96,43 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var passend = darf && a is null ? alleOffenenVerluste.Count(v => Fundabgleich.Treffer(v, [s]).Count > 0) : 0;
             var abgabeAb = Fundregeln.AbgabeAb(s.Kategorie, s.GefundenAm, fristen);
             return new FundsacheAnsicht(s.Id, s.Kategorie, wert, verdeckt ? null : s.Beschreibung, s.Fundort, s.GefundenAm,
-                s.TurnierId is { } t ? turniere.GetValueOrDefault(t) : null, verdeckt ? null : s.Aufbewahrungsort, a?.Zeitpunkt, darf ? a?.AnWen : null, passend,
+                s.VeranstaltungId is { } t ? veranstaltungen.GetValueOrDefault(t) : null, verdeckt ? null : s.Aufbewahrungsort, a?.Vorgang.Zeitpunkt, darf ? a?.AnWen : null, passend,
                 a?.Verbleib, abgabeAb, a is null && abgabeAb <= jetzt);
         }
 
-        var namen = await NamenAsync(sichtbareVerluste.Select(v => v.MeldendePersonId), abbruch);
+        var namen = await NamenAsync(sichtbareVerluste.Select(v => v.AngelegtDurch.HandelndePersonId), abbruch);
         var verluste = sichtbareVerluste
-            .Select(v => new VerlustAnsicht(v.Id, v.Kategorie, v.Beschreibung, v.VermutlicherOrt, v.VerlorenAm, v.GemeldetAm,
-                v.TurnierId is { } t ? turniere.GetValueOrDefault(t) : null,
-                v.MeldendePersonId is { } p ? namen.GetValueOrDefault(p, "?") : v.Name ?? "(Gast, Daten gelöscht)",
-                darf ? v.Kontakt : null, v.MeldendePersonId is null, v.ErledigtAm,
-                v.ErledigtAm is null ? Fundabgleich.Treffer(v, offeneSachen) : []))
+            .Select(v => new VerlustAnsicht(v.Id, v.Kategorie, v.Beschreibung, v.VermutlicherOrt, v.VerlorenAm, v.AngelegtDurch.Zeitpunkt,
+                v.VeranstaltungId is { } t ? veranstaltungen.GetValueOrDefault(t) : null,
+                v.AngelegtDurch.HandelndePersonId is { } p ? namen.GetValueOrDefault(p, "?") : v.Name ?? "(Gast, Daten gelöscht)",
+                darf ? v.Kontakt : null, v.AngelegtDurch.HandelndePersonId is null, v.BeendetDurch?.Zeitpunkt,
+                v.BeendetDurchId is null ? Fundabgleich.Treffer(v, offeneSachen) : []))
             .OrderByDescending(v => v.Dringend).ThenBy(v => v.ErledigtAm is not null).ThenByDescending(v => v.GemeldetAm)
             .ToList();
 
         return new Fundbueroansicht(verwalten,
             offeneSachen.OrderByDescending(s => s.GefundenAm).Select(Ansicht).ToList(),
-            sachen.Where(s => ausgaben.TryGetValue(s.Id, out var a) && a.Zeitpunkt > jetzt.AddDays(-30))
-                .OrderByDescending(s => ausgaben[s.Id].Zeitpunkt).Select(Ansicht).ToList(),
+            sachen.Where(s => ausgaben.TryGetValue(s.Id, out var a) && a.Vorgang.Zeitpunkt > jetzt.AddDays(-30))
+                .OrderByDescending(s => ausgaben[s.Id].Vorgang.Zeitpunkt).Select(Ansicht).ToList(),
             verluste, fristen);
     }
 
     private async Task<Aufbewahrungsfristen> FristenAsync(CancellationToken abbruch) =>
         (await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen;
 
-    /// <summary>Turniere der letzten 30 und nächsten 7 Tage für die Auswahl beim Erfassen und Melden.</summary>
-    public async Task<IReadOnlyList<TurnierWahl>> TurniereAsync(CancellationToken abbruch = default)
+    /// <summary>Eigene Veranstaltungen der letzten 30 und nächsten 7 Tage für die Auswahl beim Erfassen und Melden.</summary>
+    public async Task<IReadOnlyList<VeranstaltungWahl>> VeranstaltungenAsync(CancellationToken abbruch = default)
     {
         var von = Heute.AddDays(-30);
         var bis = Heute.AddDays(7);
-        return await db.Q<Turnier>().AsNoTracking().Where(t => t.Datum >= von && t.Datum <= bis).OrderByDescending(t => t.Datum)
-            .Select(t => new TurnierWahl(t.Id, t.Name, t.Datum)).ToListAsync(abbruch);
+        return await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.OrganisationId == null && v.Datum >= von && v.Datum <= bis).OrderByDescending(v => v.Datum)
+            .Select(v => new VeranstaltungWahl(v.Id, v.Name, v.Datum)).ToListAsync(abbruch);
     }
 
-    /// <summary>Turnier zum Link „Etwas verloren?“ (öffentlich, nur Name und Datum).</summary>
-    public async Task<TurnierWahl?> TurnierAsync(Guid id, CancellationToken abbruch = default) =>
-        await db.Q<Turnier>().AsNoTracking().Where(t => t.Id == id).Select(t => new TurnierWahl(t.Id, t.Name, t.Datum)).FirstOrDefaultAsync(abbruch);
+    /// <summary>Veranstaltung zum Link „Etwas verloren?“ (öffentlich, nur Name und Datum).</summary>
+    public async Task<VeranstaltungWahl?> VeranstaltungAsync(Guid id, CancellationToken abbruch = default) =>
+        await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.Id == id && v.OrganisationId == null).Select(v => new VeranstaltungWahl(v.Id, v.Name, v.Datum))
+            .FirstOrDefaultAsync(abbruch);
 
     // ---------- Fundbüro ----------
 
@@ -154,14 +158,15 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
         var sache = new Fundsache
         {
-            Kategorie = e.Kategorie, Beschreibung = e.Beschreibung.Trim(), Fundort = e.Fundort.Trim(), GefundenAm = e.GefundenAm, TurnierId = e.TurnierId,
-            Aufbewahrungsort = e.Aufbewahrungsort.Trim(), ErfassendePersonId = ausfuehrung.PersonId,
+            Kategorie = e.Kategorie, Beschreibung = e.Beschreibung.Trim(), Fundort = e.Fundort.Trim(), GefundenAm = e.GefundenAm, VeranstaltungId = e.VeranstaltungId,
+            Aufbewahrungsort = e.Aufbewahrungsort.Trim(),
         };
+        sache.AngelegtVon(db.NeuerVorgang("Fundsache erfasst", ausfuehrung, zeit));
         db.Add(sache);
         await db.SaveChangesAsync(abbruch);
-        MonitorMelden(sache);
+        await MonitorMeldenAsync(sache, abbruch);
 
-        var passend = (await db.Q<Verlustmeldung>().AsNoTracking().Where(v => v.ErledigtAm == null).ToListAsync(abbruch))
+        var passend = (await db.Q<Verlustmeldung>().AsNoTracking().Where(v => v.BeendetDurchId == null).ToListAsync(abbruch))
             .Count(v => Fundabgleich.Treffer(v, [sache]).Count > 0);
         var wert = Fundregeln.Wertsache(e.Kategorie) ? " Wertsache: Herausgabe nur, wenn die Person sie selbst beschreibt." : string.Empty;
         return new(sache.Id, passend > 0
@@ -191,21 +196,25 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("NACHWEIS_FEHLT", "Wertsache: Bitte notieren, wie die Person die Sache beschrieben hat (Farbe, Hülle, Gravur …).");
         }
 
-        var jetzt = zeit.GetUtcNow();
+        var vorgang = db.NeuerVorgang("Fundsache ausgegeben", ausfuehrung, zeit);
         if (verlustmeldungId is { } vid)
         {
             var verlust = await db.Q<Verlustmeldung>().FirstOrDefaultAsync(v => v.Id == vid, abbruch)
                           ?? throw new FachlicherFehler("UNBEKANNT", "Diese Verlustmeldung gibt es nicht.");
-            verlust.ErledigtAm ??= jetzt;
+            if (verlust.BeendetDurchId is null)
+            {
+                verlust.BeendetVon(vorgang);
+            }
         }
 
-        db.Add(new Fundsachenausgabe
+        var ausgabe = new Fundsachenausgabe
         {
-            FundsacheId = fundsacheId, Zeitpunkt = jetzt, AnWen = anWen.Trim(), Nachweis = string.IsNullOrWhiteSpace(nachweis) ? null : nachweis.Trim(),
-            HandelndePersonId = ausfuehrung.PersonId, VerlustmeldungId = verlustmeldungId,
-        });
+            FundsacheId = fundsacheId, AnWen = anWen.Trim(), Nachweis = string.IsNullOrWhiteSpace(nachweis) ? null : nachweis.Trim(), VerlustmeldungId = verlustmeldungId,
+        };
+        ausgabe.Durch(vorgang);
+        db.Add(ausgabe);
         await db.SaveChangesAsync(abbruch);
-        MonitorMelden(sache);
+        await MonitorMeldenAsync(sache, abbruch);
         return NaechsteSchritte.Mit($"Ausgabe an {anWen.Trim()} dokumentiert." + (verlustmeldungId is null ? string.Empty : " Die Verlustmeldung ist erledigt."));
     }
 
@@ -235,38 +244,47 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("FRIST", $"Der Verein bewahrt diese Sache noch bis {Vereinszeit.Lokal(ab):dd.MM.yyyy} auf.");
         }
 
-        if ((await db.Q<Verlustmeldung>().AsNoTracking().Where(v => v.ErledigtAm == null).ToListAsync(abbruch)).Any(v => Fundabgleich.Treffer(v, [sache]).Count > 0))
+        if ((await db.Q<Verlustmeldung>().AsNoTracking().Where(v => v.BeendetDurchId == null).ToListAsync(abbruch)).Any(v => Fundabgleich.Treffer(v, [sache]).Count > 0))
         {
             throw new FachlicherFehler("PASSENDE_MELDUNG", "Dazu gibt es noch eine passende offene Verlustmeldung. Bitte zuerst dort nachfragen oder sie erledigen.");
         }
 
-        db.Add(new Fundsachenausgabe { FundsacheId = fundsacheId, Zeitpunkt = jetzt, Verbleib = verbleib, HandelndePersonId = ausfuehrung.PersonId });
+        var abgabe = new Fundsachenausgabe { FundsacheId = fundsacheId, Verbleib = verbleib };
+        abgabe.Durch(db.NeuerVorgang("Fundsache abgegeben", ausfuehrung, zeit));
+        db.Add(abgabe);
         await db.SaveChangesAsync(abbruch);
-        MonitorMelden(sache);
+        await MonitorMeldenAsync(sache, abbruch);
         return NaechsteSchritte.Mit($"Dokumentiert: {Anzeige.Text(verbleib)}.");
     }
 
     /// <summary>Die Fundsachen-Folie offener Monitore zieht sofort nach (UC-2005).</summary>
-    private void MonitorMelden(Fundsache sache)
+    private async Task MonitorMeldenAsync(Fundsache sache, CancellationToken abbruch)
     {
-        if (sache.TurnierId is { } t)
+        if (sache.VeranstaltungId is { } v)
         {
-            ereignisse.Melden(t);
+            foreach (var t in await db.Q<Turnier>().Where(t => t.VeranstaltungId == v).Select(t => t.Id).ToListAsync(abbruch))
+            {
+                ereignisse.Melden(t);
+            }
         }
     }
 
     /// <summary>Verlustmeldung als erledigt markieren (Fundbüro oder die meldende Person selbst).</summary>
     public async Task<NaechsteSchritte> VerlustErledigenAsync(Guid verlustmeldungId, CancellationToken abbruch = default)
     {
-        var verlust = await db.Q<Verlustmeldung>().FirstOrDefaultAsync(v => v.Id == verlustmeldungId, abbruch)
+        var verlust = await db.Q<Verlustmeldung>().Include(v => v.AngelegtDurch).FirstOrDefaultAsync(v => v.Id == verlustmeldungId, abbruch)
                       ?? throw new FachlicherFehler("UNBEKANNT", "Diese Verlustmeldung gibt es nicht.");
-        if (ausfuehrung.PersonId is null || (verlust.MeldendePersonId != ausfuehrung.PersonId && !(await DarfVerwaltenAsync(abbruch)).Erlaubt))
+        if (ausfuehrung.PersonId is null || (verlust.AngelegtDurch.HandelndePersonId != ausfuehrung.PersonId && !(await DarfVerwaltenAsync(abbruch)).Erlaubt))
         {
             throw new FachlicherFehler("FREMD", "Erledigen können die meldende Person und das Fundbüro.");
         }
 
-        verlust.ErledigtAm ??= zeit.GetUtcNow();
-        await db.SaveChangesAsync(abbruch);
+        if (verlust.BeendetDurchId is null)
+        {
+            verlust.BeendetVon(db.NeuerVorgang("Verlustmeldung erledigt", ausfuehrung, zeit));
+            await db.SaveChangesAsync(abbruch);
+        }
+
         return NaechsteSchritte.Mit("Verlustmeldung erledigt.");
     }
 
@@ -296,17 +314,23 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("DATUM", "Bitte ein Datum aus den letzten zwölf Monaten angeben.");
         }
 
-        if (e.TurnierId is { } tid && !await db.Q<Turnier>().AnyAsync(t => t.Id == tid, abbruch))
+        if (e.VeranstaltungId is { } vid && !await db.Q<Veranstaltung>().AnyAsync(v => v.Id == vid, abbruch))
         {
-            throw new FachlicherFehler("UNBEKANNT", "Dieses Turnier gibt es nicht.");
+            throw new FachlicherFehler("UNBEKANNT", "Diese Veranstaltung gibt es nicht.");
         }
 
         var verlust = new Verlustmeldung
         {
             Kategorie = e.Kategorie, Beschreibung = e.Beschreibung.Trim(), VermutlicherOrt = string.IsNullOrWhiteSpace(e.VermutlicherOrt) ? null : e.VermutlicherOrt.Trim(),
-            VerlorenAm = e.VerlorenAm, GemeldetAm = jetzt, TurnierId = e.TurnierId, MeldendePersonId = ausfuehrung.PersonId,
-            Name = gast ? e.Name!.Trim() : null, Kontakt = gast ? e.Kontakt!.Trim() : null,
+            VerlorenAm = e.VerlorenAm, VeranstaltungId = e.VeranstaltungId, Name = gast ? e.Name!.Trim() : null, Kontakt = gast ? e.Kontakt!.Trim() : null,
         };
+        var vorgang = db.NeuerVorgang("Verlust gemeldet", ausfuehrung, zeit);
+        if (gast)
+        {
+            vorgang.Kanal = Kanal.Oeffentlich;
+        }
+
+        verlust.AngelegtVon(vorgang);
         db.Add(verlust);
         await db.SaveChangesAsync(abbruch);
 
@@ -333,11 +357,21 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     {
         var grenze = zeit.GetUtcNow() - Fundregeln.LoeschfristGastdaten;
         var alt = await db.Q<Verlustmeldung>()
-            .Where(v => v.MeldendePersonId == null && v.GemeldetAm < grenze && (v.Name != null || v.Kontakt != null)).ToListAsync(abbruch);
+            .Where(v => v.AngelegtDurch.HandelndePersonId == null && v.AngelegtDurch.Zeitpunkt < grenze && (v.Name != null || v.Kontakt != null)).ToListAsync(abbruch);
+        if (alt.Count == 0)
+        {
+            return 0;
+        }
+
+        var vorgang = db.AutomatikVorgang("Gastdaten von Verlustmeldungen gelöscht", $"Löschfrist {Fundregeln.LoeschfristGastdaten.Days} Tage", zeit);
         foreach (var v in alt)
         {
             (v.Name, v.Kontakt) = (null, null);
-            v.ErledigtAm ??= zeit.GetUtcNow();
+            v.GeaendertVon(vorgang);
+            if (v.BeendetDurchId is null)
+            {
+                v.BeendetVon(vorgang);
+            }
         }
 
         await db.SaveChangesAsync(abbruch);

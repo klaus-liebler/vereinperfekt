@@ -7,13 +7,13 @@ public class FundabgleichTests
     private static readonly DateTimeOffset Tag = new(2026, 5, 23, 10, 0, 0, TimeSpan.Zero);
 
     private static Fundsache F(Fundkategorie k, string beschreibung, double tageNachVerlust, Guid? turnier = null) =>
-        new() { Kategorie = k, Beschreibung = beschreibung, Fundort = "Halle", GefundenAm = Tag.AddDays(tageNachVerlust), TurnierId = turnier };
+        new() { Kategorie = k, Beschreibung = beschreibung, Fundort = "Halle", GefundenAm = Tag.AddDays(tageNachVerlust), VeranstaltungId = turnier };
 
     [Fact]
     public void Gleiche_Kategorie_gemeinsame_Woerter_Naehe_und_Turnier_ergeben_die_Reihenfolge()
     {
         var turnier = Guid.NewGuid();
-        var verlust = new Verlustmeldung { Kategorie = Fundkategorie.Kleidung, Beschreibung = "Schwarze Trainingsjacke Größe 140", VerlorenAm = Tag, TurnierId = turnier };
+        var verlust = new Verlustmeldung { Kategorie = Fundkategorie.Kleidung, Beschreibung = "Schwarze Trainingsjacke Größe 140", VerlorenAm = Tag, VeranstaltungId = turnier };
         var passend = F(Fundkategorie.Kleidung, "Trainingsjacke schwarz, Größe 140", 0.5, turnier);
         var aehnlich = F(Fundkategorie.Kleidung, "Rote Mütze", 1);
         var spaet = F(Fundkategorie.Kleidung, "Trainingsjacke", 40);
@@ -24,7 +24,7 @@ public class FundabgleichTests
 
         treffer.Select(t => t.FundsacheId).ShouldBe([passend.Id, aehnlich.Id]);
         treffer[0].Punkte.ShouldBe(10 + 3 * 5 + 5 + 10); // trainingsjacke, größe, 140 (nicht „schwarze“ ↔ „schwarz“)
-        treffer[0].Grund.ShouldContain("gleiches Turnier");
+        treffer[0].Grund.ShouldContain("gleiche Veranstaltung");
         treffer[1].Punkte.ShouldBe(15);
     }
 

@@ -7,27 +7,14 @@ using VereinPerfekt.Domain.Turniere;
 namespace VereinPerfekt.Domain.Auswaerts;
 
 /// <summary>
-/// Einladung eines anderen Vereins zu dessen Turnier (Modul 10, UC-1001): Die Übungsleitung stellt sie für ihre Mannschaft ein und leitet sie
-/// an die Eltern weiter; die Eltern sagen je Kind zu oder ab.
+/// Teilnahme der eigenen Mannschaft an einem Turnier eines anderen Vereins (Modul 10, UC-1001): Programmpunkt einer fremden
+/// <see cref="Veranstaltungen.Veranstaltung"/> (Name, Ort, Tag, einladender Verein und eingeladene Mannschaft stehen dort). Die Übungsleitung
+/// stellt die Einladung ein und leitet sie an die Eltern weiter; die Eltern sagen je Kind zu oder ab.
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Auswaertsturnier
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Auswaertsteilnahme : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
-    /// <summary>Eingeladene Mannschaft bzw. Gruppe; ihre Mitglieder werden gefragt.</summary>
-    public Guid EinheitId { get; set; }
-
-    public string Name { get; set; } = string.Empty;
-
-    /// <summary>Einladender Verein.</summary>
-    public string Veranstalter { get; set; } = string.Empty;
-
-    public string Ort { get; set; } = string.Empty;
-
-    public DateOnly Datum { get; set; }
-
-    public TimeOnly? Beginn { get; set; }
+    public Guid VeranstaltungId { get; set; }
 
     /// <summary>Treffpunkt und Zeit zur Abfahrt, z. B. „Vereinsheim 8:15 Uhr“.</summary>
     public string? Treffpunkt { get; set; }
@@ -41,12 +28,10 @@ public class Auswaertsturnier
     /// <summary>Wie der einladende Verein die Meldung erwartet (Link zum Meldeportal, Mailadresse, Formular).</summary>
     public string? Meldeweg { get; set; }
 
-    public DateTimeOffset AngelegtAm { get; set; }
+    /// <summary>Vorgang, mit dem die Einladung zuletzt an die Eltern ging (leer = noch nicht weitergeleitet).</summary>
+    public Guid? WeitergeleitetDurchId { get; set; }
 
-    public Guid? HandelndePersonId { get; set; }
-
-    /// <summary>Wann die Einladung zuletzt an die Eltern ging (leer = noch nicht weitergeleitet).</summary>
-    public DateTimeOffset? WeitergeleitetAm { get; set; }
+    public Vorgang? WeitergeleitetDurch { get; set; }
 }
 
 public enum Antwort
@@ -57,45 +42,22 @@ public enum Antwort
     Absage,
 }
 
-/// <summary>Zu- oder Absage für ein Kind (Ereignis; die letzte gilt). Eltern mit Befugnis „An- und Abmeldung“, Volljährige selbst oder die Übungsleitung.</summary>
+/// <summary>
+/// Zu- oder Absage einer Spielerin oder eines Spielers (Ereignis; die letzte gilt). Eltern mit Befugnis „An- und Abmeldung“, Volljährige selbst
+/// oder die Übungsleitung; wer, steht im Vorgang.
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Auswaertsrueckmeldung
+public class Auswaertsrueckmeldung : Ereignissatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
+    public Guid AuswaertsteilnahmeId { get; set; }
 
-    public Guid AuswaertsturnierId { get; set; }
-
-    /// <summary>Das Kind bzw. die Spielerin oder der Spieler.</summary>
-    public Guid KindId { get; set; }
+    /// <summary>Wer mitkommt oder nicht (Kind, Jugendliche, Erwachsene).</summary>
+    public Guid PersonId { get; set; }
 
     public Antwort Antwort { get; set; }
 
     /// <summary>Hinweis für die Übungsleitung (z. B. „erst ab 11 Uhr“, Unterstützungsbedarf).</summary>
     public string? Bemerkung { get; set; }
-
-    public DateTimeOffset Zeitpunkt { get; set; }
-
-    public Guid? HandelndePersonId { get; set; }
-}
-
-/// <summary>Anpassung des Kaders durch die Übungsleitung (UC-1002): jemanden trotz Zusage herausnehmen oder ohne Zusage bzw. als Betreuer aufnehmen.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Kaderanpassung
-{
-    public Guid Id { get; set; } = Ids.Neu();
-
-    public Guid AuswaertsturnierId { get; set; }
-
-    public Guid PersonId { get; set; }
-
-    public bool ImKader { get; set; }
-
-    public Kaderrolle Rolle { get; set; }
-
-    /// <summary>Nur wenn der einladende Verein sie verlangt.</summary>
-    public int? Rueckennummer { get; set; }
-
-    public string? Position { get; set; }
 }
 
 public enum Fahrtrichtung
@@ -108,13 +70,14 @@ public enum Fahrtrichtung
     Zurueck,
 }
 
-/// <summary>Mitfahrgelegenheit (UC-1003): freie Plätze, Kindersitze, Rollstuhlplatz (UC-609).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Fahrangebot
+/// <summary>
+/// Mitfahrgelegenheit (UC-1003) zu einer Veranstaltung: freie Plätze, Kindersitze, Rollstuhlplatz (UC-609). Zurückziehen beendet das Angebot
+/// und seine Mitfahrten.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Fahrangebot : BeendbarerArbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
-    public Guid AuswaertsturnierId { get; set; }
+    public Guid VeranstaltungId { get; set; }
 
     public Guid FahrendePersonId { get; set; }
 
@@ -128,47 +91,33 @@ public class Fahrangebot
     public bool Rollstuhlplatz { get; set; }
 
     public string? Abfahrt { get; set; }
-
-    public DateTimeOffset AngebotenAm { get; set; }
 }
 
-/// <summary>Gesuch einer Mitfahrgelegenheit für ein Kind, ggf. mit Begleitperson, Kindersitz oder Rollstuhl.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Mitfahrgesuch
+/// <summary>Gesuch einer Mitfahrgelegenheit, ggf. mit Begleitperson, Kindersitz oder Rollstuhl. Zurückziehen beendet Gesuch und Mitfahrt.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Mitfahrgesuch : BeendbarerArbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
+    public Guid VeranstaltungId { get; set; }
 
-    public Guid AuswaertsturnierId { get; set; }
-
-    public Guid KindId { get; set; }
+    public Guid MitfahrendePersonId { get; set; }
 
     public Fahrtrichtung Richtung { get; set; }
 
-    /// <summary>Benötigte Plätze (Kind plus Begleitperson).</summary>
+    /// <summary>Benötigte Plätze (Person plus Begleitperson).</summary>
     public int Plaetze { get; set; } = 1;
 
     public bool Kindersitz { get; set; }
 
     public bool Rollstuhl { get; set; }
-
-    public Guid? HandelndePersonId { get; set; }
-
-    public DateTimeOffset GesuchtAm { get; set; }
 }
 
-/// <summary>Bestätigte Zuordnung Gesuch → Angebot (ein Angebot je Gesuch; FA-1002: nie überbucht).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Mitfahrt
+/// <summary>Bestätigte Zuordnung Gesuch → Angebot (höchstens eine laufende je Gesuch; FA-1002: nie überbucht). Aufheben beendet sie.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Mitfahrt : BeendbarerArbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid FahrangebotId { get; set; }
 
     public Guid MitfahrgesuchId { get; set; }
-
-    public DateTimeOffset BestaetigtAm { get; set; }
-
-    public Guid? HandelndePersonId { get; set; }
 }
 
 /// <summary>Regeln der Mitfahrbörse: passt ein Gesuch noch in ein Angebot? Vorschlag deterministisch, Menschen bestätigen.</summary>
@@ -219,11 +168,11 @@ public static class Mitfahrboerse
         ArgumentNullException.ThrowIfNull(zugeordnet);
         var belegung = angebote.ToDictionary(a => a.Id, a => zugeordnet.TryGetValue(a.Id, out var l) ? new List<Mitfahrgesuch>(l) : []);
         var ergebnis = new List<(Guid, Guid)>();
-        foreach (var g in offen.OrderByDescending(g => g.Rollstuhl).ThenByDescending(g => g.Kindersitz).ThenByDescending(g => g.Plaetze).ThenBy(g => g.GesuchtAm)
+        foreach (var g in offen.OrderByDescending(g => g.Rollstuhl).ThenByDescending(g => g.Kindersitz).ThenByDescending(g => g.Plaetze).ThenBy(g => g.AngelegtDurch.Zeitpunkt)
                      .ThenBy(g => g.Id))
         {
             var ziel = angebote.Where(a => Passt(a, g, belegung[a.Id]).Erlaubt)
-                .OrderBy(a => Frei(a, belegung[a.Id]).Plaetze).ThenBy(a => a.AngebotenAm).ThenBy(a => a.Id).FirstOrDefault();
+                .OrderBy(a => Frei(a, belegung[a.Id]).Plaetze).ThenBy(a => a.AngelegtDurch.Zeitpunkt).ThenBy(a => a.Id).FirstOrDefault();
             if (ziel is not null)
             {
                 belegung[ziel.Id].Add(g);
@@ -343,10 +292,10 @@ public static class Kaderexport
     /// Liest eingefügte Zeilen im Meldeportal-Format „Name;Rolle;Jahrgang;Rückennummer;Position;Pass-Nr.“ (auch Tab-getrennt, alles nach dem Namen optional).
     /// Unlesbare Zeilen kommen mit Grund zurück.
     /// </summary>
-    public static (IReadOnlyList<Kadermitglied> Gelesen, IReadOnlyList<string> Fehler) Einlesen(string text)
+    public static (IReadOnlyList<Kadereintrag> Gelesen, IReadOnlyList<string> Fehler) Einlesen(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var gelesen = new List<Kadermitglied>();
+        var gelesen = new List<Kadereintrag>();
         var fehler = new List<string>();
         var nr = 0;
         foreach (var roh in text.Split('\n'))
@@ -405,7 +354,7 @@ public static class Kaderexport
                 nummer = n;
             }
 
-            gelesen.Add(new Kadermitglied
+            gelesen.Add(new Kadereintrag
             {
                 Name = name, Rolle = rolle, Geburtsjahr = jahr, Rueckennummer = nummer,
                 Position = teile.Length > 4 && teile[4].Length > 0 ? teile[4] : null,

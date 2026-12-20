@@ -1,4 +1,5 @@
 @page "/feld/{Code}"
+@using VereinPerfekt.Domain.Identitaet
 @layout LeeresLayout
 @rendermode InteractiveServer
 @attribute [AllowAnonymous]
@@ -77,21 +78,21 @@ else if (Ansicht is { } a)
 
     protected override async Task<bool> VorbereitenAsync()
     {
-        var zugang = await Dienst.GeraetAsync(Code, Geraeteart.Feld);
+        var zugang = await Dienst.GeraetAsync(Code, Zugangslinkart.Feld);
         if (zugang is null)
         {
             Sperren("Dieser Feld-Link gilt nicht (mehr). Bitte bei der Turnierleitung einen neuen holen.");
             return false;
         }
 
-        Id = zugang.TurnierId;
+        Id = zugang.TurnierId.GetValueOrDefault();   // Feld- und Monitor-Links nennen immer ein Turnier
         feld = zugang.Feld;
         return true;
     }
 
     protected override async Task NachDemLadenAsync()
     {
-        if (await Dienst.GeraetAsync(Code, Geraeteart.Feld) is null)
+        if (await Dienst.GeraetAsync(Code, Zugangslinkart.Feld) is null)
         {
             Sperren("Dieser Feld-Link wurde widerrufen. Bitte bei der Turnierleitung einen neuen holen.");
             return;

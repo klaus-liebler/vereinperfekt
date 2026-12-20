@@ -1,0 +1,28 @@
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Domain.Veranstaltungen;
+
+/// <summary>
+/// Veranstaltung als Rahmen (Modul 14, Entscheidung Klaus 20.12.2026): Name, Ort, Tag und verantwortliche Einheit stehen nur hier. Was dort
+/// stattfindet, sind typisierte Programmpunkte mit eigener Tabelle und <c>VeranstaltungId</c>: heute <see cref="Turniere.Turnier"/> (eigenes
+/// Turnier) und <see cref="Auswaerts.Auswaertsteilnahme"/> (Teilnahme an einem fremden Turnier), später Versammlung, Konzert, Vorstellung.
+/// Helfer, Catering, Fundsachen und Mitfahrbörse hängen an der Veranstaltung, nicht am Programmpunkt.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Veranstaltung : Arbeitsdatensatz
+{
+    /// <summary>Verantwortliche eigene Einheit (Abteilung, Mannschaft); ihre Leitung und Übungsleitung dürfen die Veranstaltung leiten.</summary>
+    public Guid EinheitId { get; set; }
+
+    /// <summary>Ausrichtender fremder Verein; leer = der eigene Verein richtet aus.</summary>
+    public Guid? OrganisationId { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public string Ort { get; set; } = string.Empty;
+
+    public DateOnly Datum { get; set; }
+
+    /// <summary>Beginn des Rahmens (Einlass, Treffen); Programmpunkte können später beginnen. Leer = noch offen.</summary>
+    public TimeOnly? Beginn { get; set; }
+}

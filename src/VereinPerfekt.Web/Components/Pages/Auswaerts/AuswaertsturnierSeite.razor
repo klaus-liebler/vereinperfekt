@@ -192,7 +192,7 @@ else if (a is not null)
                         var vorschlag = a.Vorschlag.FirstOrDefault(v => v.GesuchId == g.Id);
                         var angebot = a.Angebote.FirstOrDefault(o => o.Id == vorschlag.AngebotId);
                         <li>
-                            <p class="fund-kopf"><strong>@g.Kind</strong> · @Anzeige.Text(g.Richtung) · @g.Plaetze Platz/Plätze@(g.Kindersitz ? " · Kindersitz" : "")@(g.Rollstuhl ? " · Rollstuhl" : "")</p>
+                            <p class="fund-kopf"><strong>@g.Person</strong> · @Anzeige.Text(g.Richtung) · @g.Plaetze Platz/Plätze@(g.Kindersitz ? " · Kindersitz" : "")@(g.Rollstuhl ? " · Rollstuhl" : "")</p>
                             @if (g.Fahrer is not null)
                             {
                                 <p><span class="status ok">fährt bei @g.Fahrer mit</span></p>
@@ -234,7 +234,7 @@ else if (a is not null)
                         <label>Abfahrt (optional) <input @bind="angebotEingabe.Abfahrt" maxlength="120" placeholder="z. B. Vereinsheim" /></label>
                         <button type="submit" class="knopf">Plätze anbieten</button>
                     </form>
-                    var zugesagt = a.Teilnehmer.Where(t => t.DarfAntworten && t.Antwort == Antwort.Zusage && !a.Gesuche.Any(g => g.KindId == t.PersonId)).ToList();
+                    var zugesagt = a.Teilnehmer.Where(t => t.DarfAntworten && t.Antwort == Antwort.Zusage && !a.Gesuche.Any(g => g.PersonId == t.PersonId)).ToList();
                     @if (zugesagt.Count > 0)
                     {
                         if (gesuchEingabe.Kind is not { } gewaehlt || !zugesagt.Any(z => z.PersonId == gewaehlt))
@@ -349,7 +349,7 @@ else if (a is not null)
     private Task SuchenAsync() => AusfuehrenAsync(async () =>
     {
         var e = gesuchEingabe;
-        var kind = e.Kind ?? a!.Teilnehmer.FirstOrDefault(t => t.DarfAntworten && t.Antwort == Antwort.Zusage && !a.Gesuche.Any(g => g.KindId == t.PersonId))?.PersonId
+        var kind = e.Kind ?? a!.Teilnehmer.FirstOrDefault(t => t.DarfAntworten && t.Antwort == Antwort.Zusage && !a.Gesuche.Any(g => g.PersonId == t.PersonId))?.PersonId
                    ?? Guid.Empty;
         var r = await Dienst.SuchenAsync(Id, kind, e.Richtung, e.Plaetze, e.Kindersitz, e.Rollstuhl);
         gesuchEingabe = new();

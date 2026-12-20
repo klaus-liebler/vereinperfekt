@@ -1,0 +1,16 @@
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Domain.Verein;
+
+/// <summary>
+/// Fremder Verein bzw. Organisation (Gastverein, einladender Verein, später Verband, Sponsor, Firma): einmal erfasst statt als Freitext in jeder
+/// Meldung. Der eigene Verein ist keine Organisation, sondern die <see cref="Einheit"/> der Art „Verein“.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Organisation : Arbeitsdatensatz
+{
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Sitz, zur Unterscheidung gleichnamiger Vereine; leer = unbekannt.</summary>
+    public string? Ort { get; set; }
+}

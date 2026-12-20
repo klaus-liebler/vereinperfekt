@@ -34,14 +34,34 @@ public class Vereinseinstellung : BitemporaleVersion
 
     /// <summary>Turniere und Live-Monitor anbieten (Sport immer, Musik für Wertungsspiele).</summary>
     public bool? Turniere { get; set; }
+}
 
-    // Aufbewahrungsfristen in Tagen; null = Vorgabe (Aufbewahrungsfristen.Vorgabe), damit eine geklärte Vorgabe überall ankommt.
+/// <summary>Daten mit eigener Aufbewahrungsfrist (FA-809, FA-2004); neue Arten kommen hier dazu, nicht als neue Spalten.</summary>
+public enum Aufbewahrungsart
+{
+    /// <summary>Kader von Gastvereinen: Löschung so viele Tage nach dem Turnier.</summary>
+    Kaderdaten,
 
-    public int? FristKaderdaten { get; set; }
+    /// <summary>Danach darf der Verein Fundsachen spenden oder entsorgen.</summary>
+    Fundsachen,
 
-    public int? FristFundsachen { get; set; }
+    /// <summary>Danach gehen Wertsachen und Hilfsmittel an das städtische Fundbüro.</summary>
+    Wertsachen,
+}
 
-    public int? FristWertsachen { get; set; }
+/// <summary>
+/// Vom Verein festgelegte Aufbewahrungsfrist einer Datenart in Tagen, versioniert (Änderung ab Datum). Fehlt eine Zeile, gilt die Vorgabe
+/// (<see cref="Aufbewahrungsfristen.Vorgabe"/>), damit eine geklärte Vorgabe überall ankommt.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId), nameof(Art))]
+public class Aufbewahrungsfrist : BitemporaleVersion
+{
+    /// <summary>Die Einheit der Art „Verein“.</summary>
+    public Guid EinheitId { get; set; }
+
+    public Aufbewahrungsart Art { get; set; }
+
+    public int Tage { get; set; }
 }
 
 /// <summary>
@@ -57,8 +77,21 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
 
     public static Aufbewahrungsfristen Vorgabe { get; } = new(90, 90, 14);
 
-    public static Aufbewahrungsfristen Aus(Vereinseinstellung? e) =>
-        new(e?.FristKaderdaten ?? Vorgabe.Kaderdaten, e?.FristFundsachen ?? Vorgabe.Fundsachen, e?.FristWertsachen ?? Vorgabe.Wertsachen);
+    public static Aufbewahrungsfristen Aus(IEnumerable<Aufbewahrungsfrist> festgelegt)
+    {
+        ArgumentNullException.ThrowIfNull(festgelegt);
+        var tage = festgelegt.ToDictionary(f => f.Art, f => f.Tage);
+        return new(tage.GetValueOrDefault(Aufbewahrungsart.Kaderdaten, Vorgabe.Kaderdaten), tage.GetValueOrDefault(Aufbewahrungsart.Fundsachen, Vorgabe.Fundsachen),
+            tage.GetValueOrDefault(Aufbewahrungsart.Wertsachen, Vorgabe.Wertsachen));
+    }
+
+    public int Tage(Aufbewahrungsart art) => art switch
+    {
+        Aufbewahrungsart.Kaderdaten => Kaderdaten,
+        Aufbewahrungsart.Fundsachen => Fundsachen,
+        Aufbewahrungsart.Wertsachen => Wertsachen,
+        _ => throw new ArgumentOutOfRangeException(nameof(art)),
+    };
 }
 
 /// <summary>Begriffe und Vorschläge je Grundart (Tabelle „Vereinsprofile“ der Spezifikation). Die Satzung geht vor.</summary>
@@ -88,11 +121,11 @@ public sealed record Profilvorlage(
 public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, int StimmrechtAb, int SelbstbedienungAb, int EigeneMailAb, bool Turniere,
     Aufbewahrungsfristen Fristen)
 {
-    public static Vereinsprofil Aus(string vereinsname, Vereinseinstellung? e)
+    public static Vereinsprofil Aus(string vereinsname, Vereinseinstellung? e, IEnumerable<Aufbewahrungsfrist>? fristen = null)
     {
         var v = Profilvorlage.Fuer(e?.Art ?? Vereinsart.Sport);
         return new(vereinsname, v, e?.StimmrechtAb ?? v.StimmrechtAb, e?.SelbstbedienungAb ?? v.SelbstbedienungAb,
-            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(e));
+            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []));
     }
 
     /// <summary>Überschrift für Abteilungen und Gruppen, z. B. „Abteilungen und Gruppen“ oder „Register und Ensembles“.</summary>

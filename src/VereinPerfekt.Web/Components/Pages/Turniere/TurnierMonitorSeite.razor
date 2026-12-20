@@ -1,4 +1,5 @@
 @page "/turniere/{Id:guid}/monitor"
+@using VereinPerfekt.Domain.Identitaet
 @page "/anzeige/{Code}"
 @layout MonitorLayout
 @rendermode InteractiveServer
@@ -138,21 +139,21 @@ else if (Ansicht is { } a && folien.Count > 0)
             return true;
         }
 
-        var zugang = await Dienst.GeraetAsync(Code, Geraeteart.Monitor);
+        var zugang = await Dienst.GeraetAsync(Code, Zugangslinkart.Monitor);
         if (zugang is null)
         {
             Sperren("Dieser Monitor ist nicht (mehr) gekoppelt.");
             return false;
         }
 
-        Id = zugang.TurnierId;
+        Id = zugang.TurnierId.GetValueOrDefault();   // Feld- und Monitor-Links nennen immer ein Turnier
         geraetId = zugang.Id;
         return true;
     }
 
     protected override async Task NachDemLadenAsync()
     {
-        if (Code is not null && await Dienst.GeraetAsync(Code, Geraeteart.Monitor) is null)
+        if (Code is not null && await Dienst.GeraetAsync(Code, Zugangslinkart.Monitor) is null)
         {
             Sperren("Die Kopplung dieses Monitors wurde aufgehoben.");
             return;

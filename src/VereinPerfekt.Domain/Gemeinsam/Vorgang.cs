@@ -12,6 +12,14 @@ public enum Kanal
     Import,
     Automatik,
     Startdaten,
+
+    /// <summary>Link ohne Konto (Feld-Link, Einladung eines Gastvereins); welcher, steht in <see cref="Vorgang.ZugangslinkId"/>.</summary>
+    [Description("Link ohne Konto")]
+    Zugangslink,
+
+    /// <summary>Öffentliches Formular ohne Anmeldung (z. B. Verlustmeldung).</summary>
+    [Description("öffentliches Formular")]
+    Oeffentlich,
 }
 
 /// <summary>
@@ -37,9 +45,13 @@ public class Vorgang
 
     public Kanal Kanal { get; set; }
 
+    /// <summary>Link ohne Konto, über den gehandelt wurde (Kanal <see cref="Kanal.Zugangslink"/>); sonst leer.</summary>
+    public Guid? ZugangslinkId { get; set; }
+
     /// <summary>Pflicht bei Korrektur und Rückdatierung.</summary>
     public string? Grund { get; set; }
 
-    public static Vorgang Neu(string art, DateTimeOffset zeitpunkt, Kanal kanal, Guid? handelnd = null, string? grund = null, string? regel = null) =>
-        new() { Art = art, Zeitpunkt = zeitpunkt, Kanal = kanal, HandelndePersonId = handelnd, Grund = grund, Regel = regel };
+    public static Vorgang Neu(string art, DateTimeOffset zeitpunkt, Kanal kanal, Guid? handelnd = null, string? grund = null, string? regel = null,
+        Guid? zugangslink = null) =>
+        new() { Art = art, Zeitpunkt = zeitpunkt, Kanal = kanal, HandelndePersonId = handelnd, Grund = grund, Regel = regel, ZugangslinkId = zugangslink };
 }

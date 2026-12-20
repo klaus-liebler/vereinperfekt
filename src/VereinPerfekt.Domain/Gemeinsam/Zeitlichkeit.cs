@@ -10,8 +10,18 @@ public enum Zeitlichkeitsart
     /// <summary>Gültigkeitszeit und Wissenszeit; Versionen werden nie geändert, nur ersetzt.</summary>
     Bitemporal,
 
-    /// <summary>Tatsache mit Zeitpunkt, unveränderlich; Korrektur nur durch Gegen- oder Korrekturereignis.</summary>
+    /// <summary>
+    /// Tatsache, unveränderlich; Korrektur nur durch Gegen- oder Korrekturereignis. Wann und durch wen steht im <see cref="Vorgang"/>
+    /// (<see cref="Ereignissatz"/>) oder im Ereignis, zu dem die Zeile gehört.
+    /// </summary>
     Ereignis,
+
+    /// <summary>
+    /// Arbeitsstand einer Planung (Turnier, Mitfahrbörse, Fundsache): darf geändert werden, ohne Versionen. Anlage und letzte Änderung
+    /// verweisen auf einen <see cref="Vorgang"/> (<see cref="Arbeitsdatensatz"/>); ein fachliches Ende (widerrufen, zurückgezogen, erledigt)
+    /// ist eine Spalte <c>BeendetDurchId</c>, nie ein Löschen oder ein eigener Zeitstempel.
+    /// </summary>
+    Arbeitsdaten,
 }
 
 /// <summary>

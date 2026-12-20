@@ -4,11 +4,13 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Termine;
@@ -67,18 +69,23 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var vornamen = await VornamenAsync(betroffen, abbruch);
 
         var meine = mitgliedschaften.Select(m => m.EinheitId).Concat(geleitet).ToHashSet();
-        var einladungen = await db.Q<Auswaertsturnier>().AsNoTracking().Where(a => a.Datum >= von && a.Datum <= bis && meine.Contains(a.EinheitId)).ToListAsync(abbruch);
-        var ids = einladungen.Select(a => a.Id).ToList();
-        var antworten = (await db.Q<Auswaertsrueckmeldung>().AsNoTracking().Where(r => ids.Contains(r.AuswaertsturnierId) && betroffen.Contains(r.KindId)).ToListAsync(abbruch))
-            .GroupBy(r => (r.AuswaertsturnierId, r.KindId)).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Zeitpunkt).ThenBy(r => r.Id).Last().Antwort);
-        var termine = einladungen.Select(a =>
+        var einladungen = await (from t in db.Q<Auswaertsteilnahme>().AsNoTracking()
+                                 join v in db.Q<Veranstaltung>().AsNoTracking() on t.VeranstaltungId equals v.Id
+                                 where v.Datum >= von && v.Datum <= bis && meine.Contains(v.EinheitId)
+                                 select new { t, v }).ToListAsync(abbruch);
+        var ids = einladungen.Select(a => a.t.Id).ToList();
+        var antworten = (await db.Q<Auswaertsrueckmeldung>().AsNoTracking().Include(r => r.Vorgang)
+                .Where(r => ids.Contains(r.AuswaertsteilnahmeId) && betroffen.Contains(r.PersonId)).ToListAsync(abbruch))
+            .GroupBy(r => (r.AuswaertsteilnahmeId, r.PersonId)).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last().Antwort);
+        var termine = einladungen.Select(x =>
         {
-            var offen = auswaerts.RueckmeldungOffen(a);
-            var personen = mitgliedschaften.Where(m => m.EinheitId == a.EinheitId).Select(m => m.PersonId).Distinct()
+            var (a, v) = (x.t, x.v);
+            var offen = auswaerts.RueckmeldungOffen(new Einladung(a, v, string.Empty));
+            var personen = mitgliedschaften.Where(m => m.EinheitId == v.EinheitId).Select(m => m.PersonId).Distinct()
                 .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person,
                     antworten.TryGetValue((a.Id, p), out var antwort) ? antwort : null, offen.Erlaubt && vertreten.Contains(p)))
                 .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList();
-            return new Termin(a.Id, Terminart.Auswaertsturnier, a.Name, einheiten.GetValueOrDefault(a.EinheitId)?.Name ?? "?", a.Datum, a.Beginn, a.Ort, a.Treffpunkt,
+            return new Termin(a.Id, Terminart.Auswaertsturnier, v.Name, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.Datum, v.Beginn, v.Ort, a.Treffpunkt,
                 a.RueckmeldungBis, offen, $"auswaerts/{a.Id}", personen);
         }).ToList();
 
@@ -91,9 +98,13 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             }
         }
 
-        termine.AddRange((await db.Q<Turnier>().AsNoTracking().Where(t => t.Datum >= von && t.Datum <= bis && ausrichtend.Contains(t.EinheitId)).ToListAsync(abbruch))
-            .Select(t => new Termin(t.Id, Terminart.EigenesTurnier, t.Name, einheiten.GetValueOrDefault(t.EinheitId)?.Name ?? "?", t.Datum, t.Beginn, t.Ort, null, null,
-                Freigabe.Nein("KEINE_RUECKMELDUNG", "Für eigene Turniere gibt es keine Zu- oder Absage."), $"turniere/{t.Id}/live", [])));
+        termine.AddRange((await (from t in db.Q<Turnier>().AsNoTracking()
+                                 join v in db.Q<Veranstaltung>().AsNoTracking() on t.VeranstaltungId equals v.Id
+                                 where v.Datum >= von && v.Datum <= bis && ausrichtend.Contains(v.EinheitId)
+                                 select new { t, v }).ToListAsync(abbruch))
+            .Select(x => new Termin(x.t.Id, Terminart.EigenesTurnier, TurnierDienst.Turniername(x.v, x.t),
+                einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Datum, x.t.Beginn, x.v.Ort, null, null,
+                Freigabe.Nein("KEINE_RUECKMELDUNG", "Für eigene Turniere gibt es keine Zu- oder Absage."), $"turniere/{x.t.Id}/live", [])));
         return termine.OrderBy(t => t.Datum).ThenBy(t => t.Beginn).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
     }
 

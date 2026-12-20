@@ -27,23 +27,19 @@ public static class Regelwerke
 }
 
 /// <summary>
-/// Turnier (UC-801) mit Format Gruppenphase → K.o. (FA-801). Der Stand (Planung, Gruppenphase, Endrunde, beendet) wird nicht gespeichert,
-/// sondern aus Auslosung, Spielen und Ergebnissen abgeleitet (<see cref="Turnierphase"/>).
+/// Turnier (UC-801) mit Format Gruppenphase → K.o. (FA-801) als Programmpunkt einer <see cref="Veranstaltungen.Veranstaltung"/>: Name, Ort, Tag und
+/// verantwortliche Einheit stehen dort, hier nur, was das Turnier ausmacht. Der Stand (Planung, Gruppenphase, Endrunde, beendet) wird nicht
+/// gespeichert, sondern aus Auslosung, Spielen und Ergebnissen abgeleitet (<see cref="Turnierphase"/>).
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Turnier
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Turnier : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
+    public Guid VeranstaltungId { get; set; }
 
-    /// <summary>Ausrichtende Einheit (Abteilung oder Mannschaft); ihre Leitung und Übungsleitung dürfen das Turnier leiten.</summary>
-    public Guid EinheitId { get; set; }
+    /// <summary>Zusatz, wenn eine Veranstaltung mehrere Turniere hat (z. B. „E-Jugend“); sonst leer.</summary>
+    public string? Bezeichnung { get; set; }
 
-    public string Name { get; set; } = string.Empty;
-
-    public string Ort { get; set; } = string.Empty;
-
-    public DateOnly Datum { get; set; }
-
+    /// <summary>Anpfiff des ersten Spiels.</summary>
     public TimeOnly Beginn { get; set; }
 
     public Regelwerk Regelwerk { get; set; }
@@ -60,8 +56,6 @@ public class Turnier
     public int WeiterJeGruppe { get; set; } = 2;
 
     public bool SpielUmPlatzDrei { get; set; } = true;
-
-    public DateTimeOffset AngelegtAm { get; set; }
 
     // Ausschreibung für die Online-Meldung (UC-802, UC-810, FA-809)
 
@@ -91,45 +85,60 @@ public class Turnier
     public bool PassnummerPflicht { get; set; }
 }
 
-/// <summary>Gemeldete Mannschaft (oder Einzelspieler/in) eines Turniers mit Setzplatz für Lostöpfe (UC-803).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Turniermannschaft
+/// <summary>
+/// Gemeldete Mannschaft (oder Einzelspieler/in) eines Turniers mit Setzplatz für Lostöpfe (UC-803). Der Verein ist entweder eine fremde
+/// <see cref="Verein.Organisation"/> oder eine eigene <see cref="Verein.Einheit"/>, höchstens eines (Prüfbedingung); bei Einzelspielern ohne
+/// Verein beides leer. Vereinskollegen werden bei der Auslosung möglichst getrennt.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Turniermannschaft : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid TurnierId { get; set; }
 
     public string Name { get; set; } = string.Empty;
 
-    /// <summary>Verein der Mannschaft; Vereinskollegen werden bei der Auslosung möglichst getrennt.</summary>
-    public string Verein { get; set; } = string.Empty;
+    /// <summary>Fremder Verein; gemeldet über dessen Einladung oder durch die Turnierleitung.</summary>
+    public Guid? OrganisationId { get; set; }
+
+    /// <summary>Eigene Einheit (Mannschaft des ausrichtenden Vereins).</summary>
+    public Guid? EinheitId { get; set; }
 
     /// <summary>1 = stärkste Mannschaft; bestimmt den Lostopf.</summary>
     public int Setzplatz { get; set; }
-
-    /// <summary>Einladung des Gastvereins, über die die Mannschaft gemeldet wurde; leer bei Meldung durch die Turnierleitung.</summary>
-    public Guid? GeraetezugangId { get; set; }
 
     /// <summary>Hinweis für Barrierefreiheit und Begleitung (Modul 6), sichtbar nur für die Turnierleitung.</summary>
     [Schutzstufe(Schutzstufe.Intern)]
     public string? Bemerkung { get; set; }
 }
 
-/// <summary>Protokoll des Losvorgangs (FA-806): Startwert und Verfahren machen das Los wiederholbar. Je Turnier höchstens einmal.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Losprotokoll
+/// <summary>Wozu gelost wurde.</summary>
+public enum Loszweck
 {
-    public Guid Id { get; set; } = Ids.Neu();
+    /// <summary>Einteilung in Gruppen (FA-806); je Turnier höchstens einmal.</summary>
+    Gruppeneinteilung,
 
+    /// <summary>Losentscheid bei Gleichstand nach allen Tabellenkriterien in einer Gruppe (FA-802).</summary>
+    Gleichstand,
+}
+
+/// <summary>
+/// Protokoll einer Losziehung (FA-806, FA-802): Startwert und Verfahren machen das Los wiederholbar. Das Ergebnis steht bei der Gruppeneinteilung
+/// in <see cref="Gruppeneinteilung"/>, beim Gleichstand in <see cref="Losentscheidplatz"/>. Unveränderlich; passt ein Gleichstand nach einer
+/// Korrektur nicht mehr, wird neu gelost.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Losprotokoll : Ereignissatz
+{
     public Guid TurnierId { get; set; }
 
-    public DateTimeOffset Zeitpunkt { get; set; }
+    public Loszweck Zweck { get; set; }
+
+    /// <summary>Gruppe beim Gleichstand; bei der Gruppeneinteilung leer.</summary>
+    public string? Gruppe { get; set; }
 
     public int Startwert { get; set; }
 
     public string Verfahren { get; set; } = string.Empty;
-
-    public Guid? HandelndePersonId { get; set; }
 }
 
 /// <summary>Ergebnis der Auslosung: Mannschaft in Gruppe (festgehalten, weil spätere Rückzüge die Setzliste ändern können).</summary>
@@ -145,6 +154,19 @@ public class Gruppeneinteilung
     public string Gruppe { get; set; } = string.Empty;
 }
 
+/// <summary>Gezogener Rang einer Mannschaft in einem Losentscheid bei Gleichstand (1 = vorne).</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Losentscheidplatz
+{
+    public Guid Id { get; set; } = Ids.Neu();
+
+    public Guid LosprotokollId { get; set; }
+
+    public Guid TurniermannschaftId { get; set; }
+
+    public int Rang { get; set; }
+}
+
 public enum Spielstufe
 {
     Gruppenphase,
@@ -156,11 +178,9 @@ public enum Spielstufe
 /// aus einem Vorspiel (Sieger bzw. Verlierer). So wird nichts Abgeleitetes gespeichert: korrigiert jemand ein Halbfinale, ändert sich das
 /// Finale von selbst (UC-807).
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Spiel
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Spiel : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid TurnierId { get; set; }
 
     public int Nummer { get; set; }
@@ -197,28 +217,16 @@ public class Spiel
 /// <summary>
 /// Gemeldetes Ergebnis eines Spiels (UC-805). Unveränderlich. Zwischenstände (<see cref="Endstand"/> = false) laufen während des Spiels
 /// am Feld mit und zählen nicht für die Tabelle; es gilt der jüngste Endstand. Eine Korrektur ist ein neuer Endstand mit Grund (UC-807).
+/// Wer, wann, über welches Feld und mit welchem Grund: im <see cref="Vorgang"/>.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Ergebnismeldung
+public class Ergebnismeldung : Ereignissatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid SpielId { get; set; }
 
     public int ToreHeim { get; set; }
 
     public int ToreGast { get; set; }
-
-    public DateTimeOffset Zeitpunkt { get; set; }
-
-    /// <summary>Angemeldete Person; leer bei Erfassung per Feld-Link (FA-804).</summary>
-    public Guid? HandelndePersonId { get; set; }
-
-    /// <summary>Woher die Meldung kam, z. B. „Turnierleitung“ oder „Feld 2“.</summary>
-    public string Quelle { get; set; } = string.Empty;
-
-    /// <summary>Pflicht bei Korrektur.</summary>
-    public string? Grund { get; set; }
 
     /// <summary>false: laufender Zwischenstand (Live-Erfassung am Feld).</summary>
     public bool Endstand { get; set; } = true;

@@ -2,45 +2,10 @@ using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Turniere;
 
-/// <summary>
-/// Losentscheid bei Gleichstand nach allen Tabellenkriterien (FA-802, FA-806): Startwert im Protokoll, die gezogene Reihenfolge steht in
-/// <see cref="Losentscheidplatz"/>. Unveränderlich; passt der Gleichstand nach einer Korrektur nicht mehr, wird neu gelost.
-/// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Losentscheid
-{
-    public Guid Id { get; set; } = Ids.Neu();
-
-    public Guid TurnierId { get; set; }
-
-    public string Gruppe { get; set; } = string.Empty;
-
-    public int Startwert { get; set; }
-
-    public DateTimeOffset Zeitpunkt { get; set; }
-
-    public Guid? HandelndePersonId { get; set; }
-}
-
-/// <summary>Gezogener Rang einer Mannschaft in einem Losentscheid (1 = vorne).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Losentscheidplatz
-{
-    public Guid Id { get; set; } = Ids.Neu();
-
-    public Guid LosentscheidId { get; set; }
-
-    public Guid TurniermannschaftId { get; set; }
-
-    public int Rang { get; set; }
-}
-
 /// <summary>Reihenfolge der Tabellenkriterien eines Turniers, wenn die Ausschreibung von der Vorgabe der Sportart abweicht (FA-802).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Turnierkriterium
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Turnierkriterium : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid TurnierId { get; set; }
 
     public int Position { get; set; }

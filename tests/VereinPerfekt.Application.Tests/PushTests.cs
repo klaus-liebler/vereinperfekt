@@ -130,16 +130,11 @@ public class PushTests(Testdatenbank t)
         geraet.Geraet.ShouldBe("Chrome auf Android");
         (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, anna, vapid).AbmeldenAsync(geraet.Id, A))).Grundcode.ShouldBe("UNBEKANNT");
 
-        var vorlage = await db.Q<Auswaertsturnier>().AsNoTracking().SingleAsync(x => x.Name == "Auental-Cup E-Jugend", A);
-        var cup = new Auswaertsturnier
-        {
-            EinheitId = vorlage.EinheitId, Name = "Push-Cup", Veranstalter = "FC Wiesenau", Ort = "Wiesenau", Datum = Testdatenbank.Turniertag.AddDays(20), AngelegtAm = Jetzt,
-        };
-        db.Add(cup);
-        await db.SaveChangesAsync(A);
-        (await t.Auswaerts(db, await PersonAsync(db, "jonas.brinkmann")).WeiterleitenAsync(cup.Id, A)).Meldung.ShouldContain("Mitteilungen aufs Handy für 1 Person(en)");
+        var cup = await Testdatenbank.EinladungAsync(db, "Push-Cup", A);
+        (await t.Auswaerts(db, await PersonAsync(db, "jonas.brinkmann")).WeiterleitenAsync(cup, A)).Meldung.ShouldContain("Mitteilungen aufs Handy für 1 Person(en)");
         var eintrag = await db.Q<Postausgangseintrag>().SingleAsync(e => e.PushaboId == geraet.Id, A);
-        (eintrag.EmpfaengerPersonId, eintrag.Weg, eintrag.Link, eintrag.Adresse).ShouldBe((kerstin, Zustellweg.Push, $"auswaerts/{cup.Id}", "Chrome auf Android"));
+        (eintrag.EmpfaengerPersonId, eintrag.Weg, eintrag.Link, eintrag.Adresse).ShouldBe((null, Zustellweg.Push, $"auswaerts/{cup}", null));   // folgt aus dem Gerät
+        (await Post(db, await PersonAsync(db, "jonas.brinkmann")).UebersichtAsync(A)).Single(z => z.Id == eintrag.Id).Adresse.ShouldBe("Chrome auf Android");
         (eintrag.Betreff + eintrag.Text).ShouldNotContain("Noah");
 
         // Der Push-Dienst kennt das Gerät nicht mehr: ein Versuch, dann ist es abgemeldet und seine Schlüssel sind gelöscht.
@@ -164,19 +159,13 @@ public class PushTests(Testdatenbank t)
         await Dienst(db, anna, vapid).AnmeldenAsync(Endpunkt(), Geraeteschluessel, Geheimnis, null, A);
         var geraet = (await Dienst(db, anna, vapid).MeineAsync(A)).Single().Id;
 
-        var vorlage = await db.Q<Auswaertsturnier>().AsNoTracking().SingleAsync(x => x.Name == "Auental-Cup E-Jugend", A);
-        var cup = new Auswaertsturnier
-        {
-            EinheitId = vorlage.EinheitId, Name = "Mitfahr-Cup", Veranstalter = "FC Wiesenau", Ort = "Wiesenau", Datum = Testdatenbank.Turniertag.AddDays(20), AngelegtAm = Jetzt,
-        };
-        db.Add(cup);
-        await db.SaveChangesAsync(A);
+        var cup = await Testdatenbank.EinladungAsync(db, "Mitfahr-Cup", A);
         var eltern = t.Auswaerts(db, anna);
-        var kind = (await eltern.AnsichtAsync(cup.Id, A)).Teilnehmer.First(x => x.DarfAntworten).PersonId;
-        await eltern.AntwortenAsync(cup.Id, kind, Antwort.Zusage, null, A);
-        await eltern.SuchenAsync(cup.Id, kind, Fahrtrichtung.Hin, 1, false, false, A);
-        await t.Auswaerts(db, leitung).AnbietenAsync(cup.Id, Fahrtrichtung.Hin, 2, 0, false, null, A);
-        var ansicht = await t.Auswaerts(db, leitung).AnsichtAsync(cup.Id, A);
+        var kind = (await eltern.AnsichtAsync(cup, A)).Teilnehmer.First(x => x.DarfAntworten).PersonId;
+        await eltern.AntwortenAsync(cup, kind, Antwort.Zusage, null, A);
+        await eltern.SuchenAsync(cup, kind, Fahrtrichtung.Hin, 1, false, false, A);
+        await t.Auswaerts(db, leitung).AnbietenAsync(cup, Fahrtrichtung.Hin, 2, 0, false, null, A);
+        var ansicht = await t.Auswaerts(db, leitung).AnsichtAsync(cup, A);
         await t.Auswaerts(db, leitung).ZuordnenAsync(ansicht.Gesuche.Single().Id, ansicht.Angebote.Single().Id, A);
         await t.Auswaerts(db, leitung).ZurueckziehenAsync(ansicht.Angebote.Single().Id, null, A);
         (await db.Q<Postausgangseintrag>().Where(e => e.PushaboId == geraet && e.Anlass == "Mitfahrt").OrderBy(e => e.Id).Select(e => e.Betreff).ToListAsync(A))

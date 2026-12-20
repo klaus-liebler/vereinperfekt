@@ -1,3 +1,4 @@
+using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Turniere;
 
@@ -8,10 +9,16 @@ public class AuswaertsTests
     private static readonly DateTimeOffset T = new(2026, 5, 1, 8, 0, 0, TimeSpan.Zero);
 
     private static Fahrangebot A(int plaetze, int kindersitze = 0, bool rollstuhl = false, Fahrtrichtung r = Fahrtrichtung.HinUndZurueck, int minute = 0) =>
-        new() { Plaetze = plaetze, Kindersitze = kindersitze, Rollstuhlplatz = rollstuhl, Richtung = r, AngebotenAm = T.AddMinutes(minute) };
+        Am(new Fahrangebot { Plaetze = plaetze, Kindersitze = kindersitze, Rollstuhlplatz = rollstuhl, Richtung = r }, minute);
 
     private static Mitfahrgesuch G(int plaetze = 1, bool kindersitz = false, bool rollstuhl = false, Fahrtrichtung r = Fahrtrichtung.HinUndZurueck, int minute = 0) =>
-        new() { Plaetze = plaetze, Kindersitz = kindersitz, Rollstuhl = rollstuhl, Richtung = r, GesuchtAm = T.AddMinutes(minute) };
+        Am(new Mitfahrgesuch { Plaetze = plaetze, Kindersitz = kindersitz, Rollstuhl = rollstuhl, Richtung = r }, minute);
+
+    private static T2 Am<T2>(T2 zeile, int minute) where T2 : Arbeitsdatensatz
+    {
+        zeile.AngelegtVon(Vorgang.Neu("Test", T.AddMinutes(minute), Kanal.App));
+        return zeile;
+    }
 
     [Fact]
     public void Mitfahrboerse_ueberbucht_nie_und_beachtet_Kindersitz_Rollstuhl_und_Richtung()
@@ -77,8 +84,8 @@ public class AuswaertsTests
         var regeln = new Kaderregeln(null, null, null, false, Kaderangabe.Namen, RueckennummerPflicht: true, PositionPflicht: true, VorlaufMinuten: 60);
         var befunde = Kaderpruefung.Pruefen(regeln,
         [
-            new Kadermitglied { Name = "Ada", Rueckennummer = 5, Position = "Tor" }, new Kadermitglied { Name = "Ben", Rueckennummer = 5 },
-            new Kadermitglied { Name = "Cem" },
+            new Kadereintrag { Name = "Ada", Rueckennummer = 5, Position = "Tor" }, new Kadereintrag { Name = "Ben", Rueckennummer = 5 },
+            new Kadereintrag { Name = "Cem" },
         ]);
         befunde.Where(b => b.Sperrt).Select(b => b.Text).ShouldBe(
             ["Ben: Position fehlt.", "Cem: Rückennummer fehlt.", "Cem: Position fehlt.", "Rückennummer 5 ist doppelt vergeben (Ada, Ben)."], ignoreOrder: true);

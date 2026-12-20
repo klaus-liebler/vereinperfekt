@@ -18,7 +18,8 @@ public class AuswaertsDienstTests(Testdatenbank t)
         await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
 
     private static async Task<Guid> DemoAsync(PostgresDatenbank db) =>
-        await db.Q<Auswaertsturnier>().Where(a => a.Name == "Auental-Cup E-Jugend").Select(a => a.Id).SingleAsync(A);
+        await (from a in db.Q<Auswaertsteilnahme>() join v in db.Q<Domain.Veranstaltungen.Veranstaltung>() on a.VeranstaltungId equals v.Id
+               where v.Name == "Auental-Cup E-Jugend" select a.Id).SingleAsync(A);
 
     [Fact]
     public async Task Demo_Trainer_sieht_alle_Rueckmeldungen_Eltern_nur_ihr_Kind_Fremde_nichts()

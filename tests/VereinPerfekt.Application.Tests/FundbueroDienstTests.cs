@@ -6,6 +6,7 @@ using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Infrastructure.Persistenz;
 
 namespace VereinPerfekt.Application.Tests;
@@ -44,7 +45,7 @@ public class FundbueroDienstTests(Testdatenbank t)
         mitglied.Verluste[0].Kontakt.ShouldBeNull();
         var kopfhoerer = mitglied.Offen.Single(f => f.Kategorie == Fundkategorie.Elektronik);
         (kopfhoerer.Beschreibung, kopfhoerer.Aufbewahrungsort).ShouldBe((null, null));
-        mitglied.Offen.Single(f => f.Kategorie == Fundkategorie.Trinkflasche).Turnier.ShouldBe("Hallencup E-Jugend");
+        mitglied.Offen.Single(f => f.Kategorie == Fundkategorie.Trinkflasche).Veranstaltung.ShouldBe("Hallencup E-Jugend");
         await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, anna).ErfassenAsync(
             new FundEntwurf(Fundkategorie.Kleidung, "Mütze", "Halle", Jetzt, null, "Kiste"), A));
     }
@@ -55,7 +56,7 @@ public class FundbueroDienstTests(Testdatenbank t)
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
         var jonas = await PersonAsync(db, "jonas.brinkmann");
-        var cup = await db.Q<Turnier>().Where(x => x.Name == "Hallencup E-Jugend").Select(x => x.Id).SingleAsync(A);
+        var cup = await db.Q<Veranstaltung>().Where(x => x.Name == "Hallencup E-Jugend").Select(x => x.Id).SingleAsync(A);
 
         // Gast ohne Kontakt wird abgewiesen, mit Kontakt angenommen; er sieht keine Fundsachen, nur dass es Treffer geben könnte
         await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, null).VerlustMeldenAsync(
@@ -70,7 +71,7 @@ public class FundbueroDienstTests(Testdatenbank t)
 
         var verlust = (await dienst.AnsichtAsync(A)).Verluste.Single(v => v.Meldende == "Kim Test");
         verlust.Treffer[0].FundsacheId.ShouldBe(erfasst.Wert);
-        verlust.Treffer[0].Grund.ShouldContain("gleiches Turnier");
+        verlust.Treffer[0].Grund.ShouldContain("gleiche Veranstaltung");
 
         (await Should.ThrowAsync<FachlicherFehler>(() => dienst.AusgebenAsync(erfasst.Wert, "Kim Test", null, verlust.Id, A))).Grundcode.ShouldBe("NACHWEIS_FEHLT");
         await dienst.AusgebenAsync(erfasst.Wert, "Kim Test", "rote Glitzerhülle, Sperrbild Hund", verlust.Id, A);
@@ -121,6 +122,7 @@ public class FundbueroDienstTests(Testdatenbank t)
         var leitung = t.Turniere(db, jonas);
         var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
         var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Fundfolientest", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball), A);
+        var veranstaltung = (await leitung.AnsichtAsync(id, A)).VeranstaltungId;
         var monitore = t.Monitore(db, null);
         (await monitore.FundsachenAsync(id, A)).Leer.ShouldBeTrue();
 
@@ -128,8 +130,8 @@ public class FundbueroDienstTests(Testdatenbank t)
         var gemeldet = new List<Guid>();
         ereignisse.Geaendert += gemeldet.Add;
         var dienst = Dienst(db, jonas, null, ereignisse);
-        var schal = (await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Kleidung, "Schal, grün", "Umkleide 3", Jetzt, id, "Geräteraum"), A)).Wert;
-        await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Hilfsmittel, "Hörgerät links", "Tribüne", Jetzt, id, "Turniertisch"), A);
+        var schal = (await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Kleidung, "Schal, grün", "Umkleide 3", Jetzt, veranstaltung, "Geräteraum"), A)).Wert;
+        await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Hilfsmittel, "Hörgerät links", "Tribüne", Jetzt, veranstaltung, "Turniertisch"), A);
 
         var folie = await monitore.FundsachenAsync(id, A);
         folie.Sachen.ShouldBe([(Fundkategorie.Kleidung, "Schal, grün")]);
@@ -156,7 +158,7 @@ public class FundbueroDienstTests(Testdatenbank t)
         db.ChangeTracker.Clear();
         var geloescht = await db.Q<Verlustmeldung>().SingleAsync(v => v.Beschreibung == "Schlüsselbund mit Fußball-Anhänger", A);
         (geloescht.Name, geloescht.Kontakt).ShouldBe((null, null));
-        geloescht.ErledigtAm.ShouldNotBeNull();
-        (await db.Q<Verlustmeldung>().CountAsync(v => v.MeldendePersonId != null && v.ErledigtAm == null, A)).ShouldBeGreaterThan(0); // Mitglieder bleiben
+        geloescht.BeendetDurchId.ShouldNotBeNull();
+        (await db.Q<Verlustmeldung>().CountAsync(v => v.AngelegtDurch.HandelndePersonId != null && v.BeendetDurchId == null, A)).ShouldBeGreaterThan(0); // Mitglieder bleiben
     }
 }

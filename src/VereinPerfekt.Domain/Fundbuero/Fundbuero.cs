@@ -64,11 +64,9 @@ public static class Fundregeln
 }
 
 /// <summary>Fundsache (UC-2001, FA-2001). Ein Foto folgt mit der Bildablage (verkleinert im Browser).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Fundsache
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Fundsache : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Fundkategorie Kategorie { get; set; }
 
     public string Beschreibung { get; set; } = string.Empty;
@@ -78,26 +76,20 @@ public class Fundsache
 
     public DateTimeOffset GefundenAm { get; set; }
 
-    /// <summary>Bezug zum Turnier, falls dort gefunden.</summary>
-    public Guid? TurnierId { get; set; }
+    /// <summary>Bezug zur Veranstaltung (Turnier, Fest, Konzert), falls dort gefunden.</summary>
+    public Guid? VeranstaltungId { get; set; }
 
     /// <summary>Wo die Sache jetzt liegt, z. B. „Kiste im Geräteraum“.</summary>
     public string Aufbewahrungsort { get; set; } = string.Empty;
-
-    public Guid? ErfassendePersonId { get; set; }
 }
 
 /// <summary>
 /// Übergabe an die Besitzerin bzw. den Besitzer (UC-2004) oder Abgabe nach der Frist (UC-2006). Danach gilt die Fundsache als erledigt.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Fundsachenausgabe
+public class Fundsachenausgabe : Ereignissatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid FundsacheId { get; set; }
-
-    public DateTimeOffset Zeitpunkt { get; set; }
 
     public Fundverbleib Verbleib { get; set; }
 
@@ -107,21 +99,18 @@ public class Fundsachenausgabe
     /// <summary>Bei Wertsachen: Wie hat die Person die Sache beschrieben? (Nachweis)</summary>
     public string? Nachweis { get; set; }
 
-    public Guid? HandelndePersonId { get; set; }
-
     /// <summary>Verlustmeldung, die damit erledigt ist (falls vorhanden).</summary>
     public Guid? VerlustmeldungId { get; set; }
 }
 
 /// <summary>
-/// Verlustmeldung (UC-2003, FA-2003) von Mitgliedern oder Gästen ohne Konto. Name und Kontakt von Gästen werden nach
-/// <see cref="Fundregeln.LoeschfristGastdaten"/> gelöscht.
+/// Verlustmeldung (UC-2003, FA-2003) von Mitgliedern oder Gästen ohne Konto; wer gemeldet hat, steht im Vorgang der Anlage (bei Gästen ohne
+/// Person). Name und Kontakt von Gästen werden nach <see cref="Fundregeln.LoeschfristGastdaten"/> gelöscht. Erledigt (gefunden, zurückgezogen,
+/// Gastdaten gelöscht) = beendet.
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Verlustmeldung
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Verlustmeldung : BeendbarerArbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Fundkategorie Kategorie { get; set; }
 
     public string Beschreibung { get; set; } = string.Empty;
@@ -130,27 +119,19 @@ public class Verlustmeldung
 
     public DateTimeOffset VerlorenAm { get; set; }
 
-    public DateTimeOffset GemeldetAm { get; set; }
-
-    public Guid? TurnierId { get; set; }
-
-    /// <summary>Angemeldetes Mitglied; leer bei Gästen.</summary>
-    public Guid? MeldendePersonId { get; set; }
+    public Guid? VeranstaltungId { get; set; }
 
     [Schutzstufe(Schutzstufe.Sensibel)]
     public string? Name { get; set; }
 
     [Schutzstufe(Schutzstufe.Sensibel)]
     public string? Kontakt { get; set; }
-
-    /// <summary>Gefunden, zurückgezogen oder Gastdaten gelöscht.</summary>
-    public DateTimeOffset? ErledigtAm { get; set; }
 }
 
 /// <summary>Ein möglicher Treffer zwischen Verlustmeldung und Fundsache mit Punktzahl (höher = wahrscheinlicher).</summary>
 public sealed record Fundtreffer(Guid FundsacheId, int Punkte, string Grund);
 
-/// <summary>Abgleich Verlust ↔ Fund (UC-2003): gleiche Kategorie, zeitliche Nähe, gemeinsame Wörter, gleiches Turnier. Nur Vorschlag.</summary>
+/// <summary>Abgleich Verlust ↔ Fund (UC-2003): gleiche Kategorie, zeitliche Nähe, gemeinsame Wörter, gleiche Veranstaltung. Nur Vorschlag.</summary>
 public static class Fundabgleich
 {
     private static readonly HashSet<string> Fuellwoerter = new(StringComparer.OrdinalIgnoreCase)
@@ -178,12 +159,12 @@ public static class Fundabgleich
             }
 
             var gemeinsam = woerter.Intersect(Woerter(f.Beschreibung + " " + f.Fundort), StringComparer.OrdinalIgnoreCase).ToList();
-            var punkte = 10 + gemeinsam.Count * 5 + (abstand <= TimeSpan.FromDays(2) ? 5 : 0) + (verlust.TurnierId is not null && verlust.TurnierId == f.TurnierId ? 10 : 0);
+            var punkte = 10 + gemeinsam.Count * 5 + (abstand <= TimeSpan.FromDays(2) ? 5 : 0) + (verlust.VeranstaltungId is not null && verlust.VeranstaltungId == f.VeranstaltungId ? 10 : 0);
             var grund = string.Join(", ", new[]
             {
                 "gleiche Kategorie",
                 gemeinsam.Count > 0 ? $"gemeinsam: {string.Join(", ", gemeinsam)}" : null,
-                verlust.TurnierId is not null && verlust.TurnierId == f.TurnierId ? "gleiches Turnier" : null,
+                verlust.VeranstaltungId is not null && verlust.VeranstaltungId == f.VeranstaltungId ? "gleiche Veranstaltung" : null,
             }.Where(x => x is not null));
             treffer.Add(new Fundtreffer(f.Id, punkte, grund));
         }

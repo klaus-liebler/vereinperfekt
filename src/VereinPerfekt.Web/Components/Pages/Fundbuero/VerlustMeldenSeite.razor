@@ -8,13 +8,13 @@
 
 <PageTitle>Verlust melden – VereinPerfekt</PageTitle>
 
-@* Verlustmeldung (UC-2003, FA-2003): auch ohne Konto, z. B. über den Link „Etwas verloren?“ auf der Live-Ansicht eines Turniers. *@
+@* Verlustmeldung (UC-2003, FA-2003): auch ohne Konto, z. B. über den Link „Etwas verloren?“ auf der Live-Ansicht eines Turniers (mit der Veranstaltung). *@
 <h1>Etwas verloren?</h1>
 <p class="einleitung">
     Beschreiben Sie kurz, was fehlt. Wir gleichen es mit den Fundsachen ab und melden uns.
-    @if (turnier is { } t)
+    @if (veranstaltung is { } t)
     {
-        <br />@($"Turnier: {t.Name} am {t.Datum:dd.MM.yyyy}")
+        <br />@($"Veranstaltung: {t.Name} am {t.Datum:dd.MM.yyyy}")
     }
 </p>
 
@@ -59,9 +59,9 @@ else
 }
 
 @code {
-    [SupplyParameterFromQuery(Name = "turnier")] public Guid? TurnierId { get; set; }
+    [SupplyParameterFromQuery(Name = "veranstaltung")] public Guid? VeranstaltungId { get; set; }
 
-    private TurnierWahl? turnier;
+    private VeranstaltungWahl? veranstaltung;
     private Fundkategorie kategorie;
     private string beschreibung = "";
     private string? ort;
@@ -74,12 +74,12 @@ else
     protected override async Task OnInitializedAsync()
     {
         tag = Vereinszeit.Heute(Zeit);
-        if (TurnierId is { } id)
+        if (VeranstaltungId is { } id)
         {
-            turnier = await Dienst.TurnierAsync(id);
-            if (turnier is not null && turnier.Datum <= tag)
+            veranstaltung = await Dienst.VeranstaltungAsync(id);
+            if (veranstaltung is not null && veranstaltung.Datum <= tag)
             {
-                tag = turnier.Datum;
+                tag = veranstaltung.Datum;
             }
         }
     }
@@ -102,7 +102,7 @@ else
                 utc = Zeit.GetUtcNow();
             }
 
-            schritte = await Dienst.VerlustMeldenAsync(new VerlustEntwurf(kategorie, beschreibung, ort, utc, turnier?.Id, name, kontakt));
+            schritte = await Dienst.VerlustMeldenAsync(new VerlustEntwurf(kategorie, beschreibung, ort, utc, veranstaltung?.Id, name, kontakt));
         }
         catch (FachlicherFehler f)
         {

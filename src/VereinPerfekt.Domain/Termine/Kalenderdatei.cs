@@ -5,37 +5,6 @@ using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Termine;
 
-/// <summary>
-/// Persönliches Kalender-Abo (UC-404, FA-403): Der Link enthält einen zufälligen Code, gespeichert wird nur dessen SHA-256-Hash. Je Person
-/// gilt höchstens ein Link; wer ihn verliert, erzeugt einen neuen und macht den alten damit ungültig.
-/// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Kalenderabo
-{
-    public Guid Id { get; set; } = Ids.Neu();
-
-    public Guid PersonId { get; set; }
-
-    public string CodeHash { get; set; } = string.Empty;
-
-    public DateTimeOffset AngelegtAm { get; set; }
-
-    public DateTimeOffset? WiderrufenAm { get; set; }
-
-    /// <summary>Neues Abo und sein Code; der Code ist nur hier einmal sichtbar.</summary>
-    public static (Kalenderabo Abo, string Code) Erzeugen(Guid personId, DateTimeOffset jetzt)
-    {
-        var code = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        return (new Kalenderabo { PersonId = personId, CodeHash = Hash(code), AngelegtAm = jetzt }, code);
-    }
-
-    public static string Hash(string code)
-    {
-        ArgumentNullException.ThrowIfNull(code);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
-    }
-}
-
 /// <summary>Ein Termin für die Kalenderdatei; ohne <see cref="Beginn"/> ganztägig.</summary>
 public sealed record Kalendereintrag(Guid Id, string Titel, DateOnly Datum, TimeOnly? Beginn, string? Ort, string? Beschreibung);
 

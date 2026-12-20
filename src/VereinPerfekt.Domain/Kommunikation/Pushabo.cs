@@ -7,11 +7,9 @@ namespace VereinPerfekt.Domain.Kommunikation;
 /// Ein Gerät (genauer: ein Browser), auf dem eine Person Mitteilungen erlaubt hat (FA-402). Mit dem Ende des Abos werden Endpunkt und
 /// Schlüssel geleert; die Zeile bleibt als Nachweis, wohin der Postausgang geschickt hat.
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Pushabo
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Pushabo : BeendbarerArbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid PersonId { get; set; }
 
     /// <summary>Adresse beim Push-Dienst des Browserherstellers; wer sie und die Schlüssel kennt, kann das Gerät ansprechen.</summary>
@@ -26,13 +24,11 @@ public class Pushabo
     /// <summary>Anzeige, z. B. „Chrome auf Android“.</summary>
     public string Geraet { get; set; } = string.Empty;
 
-    public DateTimeOffset AngemeldetAm { get; set; }
-
-    public DateTimeOffset? BeendetAm { get; set; }
-
-    public void Beenden(DateTimeOffset jetzt)
+    /// <summary>Abmelden: Endpunkt und Schlüssel löschen, die Zeile bleibt als Nachweis.</summary>
+    public void Beenden(Vorgang vorgang)
     {
-        (BeendetAm, Endpunkt, P256dh, Auth) = (jetzt, string.Empty, string.Empty, string.Empty);
+        BeendetVon(vorgang);
+        (Endpunkt, P256dh, Auth) = (string.Empty, string.Empty, string.Empty);
     }
 }
 

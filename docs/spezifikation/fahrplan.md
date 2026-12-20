@@ -1,6 +1,9 @@
 # VereinPerfekt – Fahrplan
 
-Stand: 19.12.2026 · Entwurf 1. Phasen siehe [Phasenplan](anforderungen/09-phasenplan-und-pilot.md).
+Stand: 20.12.2026 · Entwurf 1. Phasen siehe [Phasenplan](anforderungen/09-phasenplan-und-pilot.md).
+
+Nach jedem Fahrplan-Punkt (jedem Teil einer Iteration) wird das Datenmodell auf Normalformen, Redundanzen, doppelte Konzepte und
+sinnvolle Abstraktionen geprüft; Befunde gehen an Klaus (Entscheidung 20.12.2026). Letzte Prüfung mit Umbau: 20.12.2026 nach I3 Teil 2.
 
 | Iteration | Inhalt | Stand |
 | --- | --- | --- |
@@ -28,3 +31,5 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - App: Installation auf echtem iPhone und Android, Offline-Seite dort; Menü am Handy nimmt viel Platz ein.
 - Mitteilungen aufs Handy: Empfang auf echtem iPhone (installierte App) und Android, Antippen öffnet die richtige Seite, Firefox und Chrome.
 - Kalender-Abo: Abruf durch Apple Kalender, Google Kalender und Outlook über die öffentliche Adresse.
+- Datenmodell-Umbau (20.12.2026): Oberfläche von Fundbüro (Veranstaltungsauswahl), Turnierleitung (Geräteliste), Auswärtsseite und
+  Verlustmeldung mit Veranstaltung nur kurz angesehen, ohne eigene Seitentests.

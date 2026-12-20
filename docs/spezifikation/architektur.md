@@ -1,6 +1,6 @@
 # VereinPerfekt – Architektur
 
-Stand: 19.12.2026 · Entwurf 1. Grundlage ist die Architektur von VhsPerfekt, SchulPerfekt und FraktionPerfekt; gemeinsame Bausteine
+Stand: 20.12.2026 · Entwurf 1. Grundlage ist die Architektur von VhsPerfekt, SchulPerfekt und FraktionPerfekt; gemeinsame Bausteine
 kommen aus webkern (Git-Submodul `extern/webkern`).
 
 ## Technik-Stack
@@ -35,6 +35,46 @@ extern/webkern                    gemeinsame Bausteine (Submodul)
 docs/spezifikation                führende Spezifikation
 ```
 
+## Datenmodell und Zeitlichkeit
+
+Jede Tabelle hat genau eine Zeitlichkeit (`[Zeitlichkeit]`), die `Zeitlichkeitswaechter` beim Speichern durchsetzt; Architekturtests in
+`DatenmodellTests` prüfen die Regeln. Klaus, 20.12.2026: nach jedem Fahrplan-Punkt das Modell auf Normalformen, Redundanzen, doppelte
+Konzepte und sinnvolle Abstraktionen prüfen und Befunde vorlegen.
+
+| Zeitlichkeit | Bedeutung | Spalten | Ändern / Löschen |
+| --- | --- | --- | --- |
+| Bitemporal | Stammdaten mit Gültigkeit und Wissenszeit (Q-11) | `ErfasstDurchId`, `ErsetztDurchId`, Gültigkeit | nur Ersetzen / nie |
+| Stammsatz | Identitätsanker ohne eigene Merkmale (Person, Einheit, Zugang) | nur Id | nie / nie |
+| Ereignis | unveränderliche Tatsache (`Ereignissatz`) | `VorgangId` | nie / nur Löschfrist |
+| Arbeitsdaten | änderbarer Arbeitsstand (`Arbeitsdatensatz`) | `AngelegtDurchId`, `GeaendertDurchId`; beendbar zusätzlich `BeendetDurchId` | nur mit neuem Vorgang / Löschfrist |
+
+- **Vorgang** ist der einzige Träger von Zeitpunkt, handelnder Person, Kanal, Grund und Automatikregel. Keine Tabelle hat eigene Spalten
+  `Zeitpunkt`, `HandelndePersonId`, `Grund` oder `…Am`. Ausnahmen: technische Protokolle (`Sicherheitsereignis`, `Zustellversuch`) und
+  fachliche Zeitpunkte, die etwas in der Welt beschreiben (`GefundenAm`, `VerlorenAm`, `Meldeschluss`, `RueckmeldungBis`, Sichtbarkeit).
+  Links ohne Konto handeln mit Kanal `Zugangslink` und `Vorgang.ZugangslinkId`, öffentliche Formulare mit Kanal `Oeffentlich`.
+- Vorgänge nur über `Datenbank.NeuerVorgang`/`AutomatikVorgang` (oder ausdrücklich `db.Add`): Ein Vorgang, den EF nur über eine Navigation
+  an einer schon gespeicherten Zeile findet, hielte es für vorhanden und versuchte, ihn zu ändern.
+- **Ein Widerrufsmuster:** Alles, was endet (Link widerrufen, Gerät abgemeldet, Angebot zurückgezogen, Verlust erledigt, Website entfernt),
+  ist `BeendbarerArbeitsdatensatz` mit `BeendetDurchId`.
+- **Zugangslink** fasst Feld-Link, Monitor-Kopplung, Einladung eines Gastvereins und Kalender-Abo zusammen (Art, nur der SHA-256-Hash des
+  Codes; Prüfbedingung: Turnier-Links nennen ein Turnier, der Kalender-Link eine Person, Organisation nur beim Gastverein, Bezeichnung nur
+  beim Monitor).
+- **Veranstaltung** trägt Name, Ort, Tag, verantwortliche Einheit und ggf. ausrichtenden fremden Verein; Programmpunkte (`Turnier`,
+  `Auswaertsteilnahme`) verweisen darauf. Fundsachen, Verlustmeldungen und die Mitfahrbörse hängen an der Veranstaltung.
+- **Organisation** ist ein fremder Verein (Gastmannschaft, Ausrichter eines Auswärtsturniers); eigene Mannschaften verweisen auf ihre
+  `Einheit` (Prüfbedingung: nie beides).
+- **Kadereintrag** ist die eine Kaderzeile für eigene Turniere (Gastverein, Name) und Auswärtsturniere (eigene Person) mit `Aufgestellt`;
+  Prüfbedingung: genau ein Bezug und Person xor Name.
+- **Losprotokoll** mit `Zweck` (Gruppeneinteilung einmal je Turnier, Gleichstand je Gruppe) und Plätzen in `Gruppeneinteilung` bzw.
+  `Losentscheidplatz`. `Gruppe` bleibt ein Text („A“, „B“): Eine Gruppe hat außer ihrem Namen keine Merkmale, eine eigene Tabelle brächte
+  nur einen Verweis mehr.
+- **Postausgang:** Push-Einträge verweisen nur auf das `Pushabo` (Person und Gerätename folgen daraus); Mails halten Adresse und Text als
+  Nachweis fest, was wohin ging.
+- **Aufbewahrungsfristen** stehen bitemporal als eine Zeile je `Aufbewahrungsart` (Kaderdaten, Fundsachen, Wertsachen); fehlt eine, gilt die
+  Vorgabe.
+- Bewusst flach: `Mitgliedsantrag` (unveränderlicher Beleg dessen, was eingereicht wurde), `Kaderbestaetigung.Eintraege` und
+  `BestaetigtVon` (Beleg, was ein Gastverein bestätigt hat).
+
 ## Turnierkern (Modul 8)
 
 Reine Funktionen im Domain-Projekt, ohne Speicherung abgeleiteter Werte:
@@ -46,21 +86,22 @@ Reine Funktionen im Domain-Projekt, ohne Speicherung abgeleiteter Werte:
 | `KoBaum` | Setzreihenfolge (1–8, 4–5, 2–7, 3–6 …), Freilose für die Bestgesetzten, Übergang aus Gruppen über Kreuz | FA-803 |
 | `Auslosung.InGruppen` | Lostöpfe aus der Setzliste, Vereinskollegen möglichst getrennt, wiederholbar über Startwert | FA-806 |
 
-Gespeichert werden nur Entscheidungen und Tatsachen: `Turnier`, `Turniermannschaft` (Setzliste), `Losprotokoll` (Startwert, Verfahren,
-je Turnier einmal) mit `Gruppeneinteilung`, `Spiel` (Endrundenspiele verweisen auf Vorspiel und Sieger/Verlierer statt auf feste
+Gespeichert werden nur Entscheidungen und Tatsachen: `Turnier` (Programmpunkt einer `Veranstaltung`), `Turniermannschaft` (Setzliste),
+`Losprotokoll` (Startwert, Verfahren; Gruppeneinteilung je Turnier einmal) mit `Gruppeneinteilung`, `Spiel` (Endrundenspiele verweisen auf Vorspiel und Sieger/Verlierer statt auf feste
 Mannschaften) und `Ergebnismeldung` (Ereignis mit Kennzeichen Endstand; Zwischenstände vom Feld zählen nicht für die Tabelle; es gilt der jüngste Endstand, Korrektur nur durch die Turnierleitung mit Grund). Tabellen, Besetzung der K.o.-Spiele und
 Turnierphase rechnet `TurnierDienst.AnsichtAsync` mit `Turnierplanung` zur Laufzeit; korrigiert jemand ein Halbfinale, ändert sich das
 Finale von selbst, und die Meldung nennt die betroffenen Spiele (UC-807). `Turnierereignisse` (Singleton) stößt Erfassung, Live-Ansicht
 und Monitor zum Neuladen an (FA-807). Unentscheidbarer Gleichstand auf einem Endrundenplatz sperrt die Bestätigung der Endrunde mit
-Begründung, bis die Turnierleitung per `Losentscheid` (Startwert, gezogene Reihenfolge als `Losentscheidplatz`) entscheidet. `Tabelle.LosAnwenden` wendet ein Los nur an, solange die gleichstehende Menge genau übereinstimmt. Weicht die Ausschreibung von der Vorgabe der Sportart ab, steht die Kriterienreihenfolge als `Turnierkriterium` am Turnier.
+Begründung, bis die Turnierleitung per Los (`Losprotokoll` mit Zweck Gleichstand, gezogene Reihenfolge als `Losentscheidplatz`) entscheidet. `Tabelle.LosAnwenden` wendet ein Los nur an, solange die gleichstehende Menge genau übereinstimmt. Weicht die Ausschreibung von der Vorgabe der Sportart ab, steht die Kriterienreihenfolge als `Turnierkriterium` am Turnier.
 
-Geräte ohne Konto (FA-804, FA-901) bekommen einen `Geraetezugang` (Art Feld oder Monitor): Code aus 24 bzw. 12 Zeichen ohne
-verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf als eigenes Ereignis. Neue Feld-Links widerrufen die alten; offene
+Geräte ohne Konto (FA-804, FA-901) bekommen einen `Zugangslink` (Art Feld oder Monitor): Code aus 24 bzw. 12 Zeichen ohne
+verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf beendet ihn. Neue Feld-Links widerrufen die alten; offene
 Seiten prüfen den Code bei jedem Neuladen und sperren sich.
 
 Monitorinhalte (Modul 9) verwaltet `MonitorDienst`: `Hinweisfolie` (Zeitraum statt Löschen) und `Folienplanschritt` (Art, Dauer, Bedingung; ohne Gerät für alle Monitore des Turniers, mit Gerät nur für diesen). `Folienplan.Folgen` löst Bedingungen und Hinweise zur Folienfolge auf; ohne Plan gilt `Folienplan.Vorgabe`.
 
-Online-Meldung (FA-809) nutzt denselben `Geraetezugang` mit Art Gastverein. `Turniermannschaft.GeraetezugangId` hält fest, welcher Verein gemeldet hat; `Kadermitglied` (Schutzstufe sensibel, nur Geburtsjahr) und `Kaderbestaetigung` (gilt nur, solange danach nichts geändert wurde, `Kaderstand.Bestaetigt`). Die Prüfregeln der Ausschreibung stehen am `Turnier` und rechnet `Kaderpruefung` deterministisch; die Spielberechtigung selbst prüft der Verband ⚑.
+Online-Meldung (FA-809) nutzt denselben `Zugangslink` mit Art Gastverein und `OrganisationId`; die gemeldete `Turniermannschaft` trägt
+dieselbe Organisation, der Vorgang den Link. `Kadereintrag` (Schutzstufe sensibel, nur Geburtsjahr) und `Kaderbestaetigung` (gilt nur, solange danach nichts geändert wurde, `Kaderstand.Bestaetigt`). Die Prüfregeln der Ausschreibung stehen am `Turnier` und rechnet `Kaderpruefung` deterministisch; die Spielberechtigung selbst prüft der Verband ⚑.
 
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
@@ -135,7 +176,7 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 
 - `HeuteDienst` sammelt Termine aus den Fachmodulen (heute Auswärtsturniere und eigene Turniere) und rechnet, für wen die angemeldete
   Person antworten darf. Die Startseite ist statisch gerendert mit einfachen Formularen, ohne Blazor-Verbindung.
-- `Kalenderabo` speichert nur den SHA-256-Hash; `/kalender/abo/{code}.ics` ist ohne Anmeldung abrufbar und unterliegt dem Rate-Limit.
+- Das Kalender-Abo ist ein `Zugangslink` (Art Kalender, höchstens einer je Person gültig) und speichert nur den SHA-256-Hash; `/kalender/abo/{code}.ics` ist ohne Anmeldung abrufbar und unterliegt dem Rate-Limit.
 - `wwwroot/sw.js` hält nur die Offline-Seite vor. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
 
 ## Vereinsprofil

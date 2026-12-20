@@ -1,11 +1,16 @@
+using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Turniere;
 
 namespace VereinPerfekt.Domain.Tests.Turniere;
 
 public class KaderpruefungTests
 {
-    private static Kadermitglied K(string name, int? jahr, Kaderrolle rolle = Kaderrolle.Spieler, string? pass = null) =>
-        new() { Name = name, Geburtsjahr = jahr, Rolle = rolle, Passnummer = pass };
+    private static Kadereintrag K(string name, int? jahr, Kaderrolle rolle = Kaderrolle.Spieler, string? pass = null, DateTimeOffset? erfasst = null)
+    {
+        var k = new Kadereintrag { Name = name, Geburtsjahr = jahr, Rolle = rolle, Passnummer = pass };
+        k.AngelegtVon(Vorgang.Neu("Kader gemeldet", erfasst ?? DateTimeOffset.UnixEpoch, Kanal.Zugangslink));
+        return k;
+    }
 
     [Fact]
     public void Jahrgang_Hoechstzahl_und_Passnummer_sperren_fehlender_Betreuer_ist_nur_Hinweis()
@@ -28,14 +33,14 @@ public class KaderpruefungTests
     public void Begleitpersonen_zaehlen_nicht_zur_Hoechstzahl_und_Bestaetigung_verfaellt_bei_Aenderung()
     {
         var regeln = new Kaderregeln(null, null, 1, false);
-        List<Kadermitglied> kader = [K("Ada", 2016), K("Tim", null, Kaderrolle.Begleitperson), K("Uwe", null, Kaderrolle.Betreuer)];
+        List<Kadereintrag> kader = [K("Ada", 2016), K("Tim", null, Kaderrolle.Begleitperson), K("Uwe", null, Kaderrolle.Betreuer)];
         Kaderpruefung.Pruefen(regeln, kader).ShouldBeEmpty();
 
         var t0 = DateTimeOffset.UnixEpoch;
-        var best = new Kaderbestaetigung { Zeitpunkt = t0.AddHours(1), Eintraege = 3 };
+        var best = new Kaderbestaetigung { Eintraege = 3 };
+        best.Durch(Vorgang.Neu("Kader bestätigt", t0.AddHours(1), Kanal.Zugangslink));
         Kaderstand.Bestaetigt(best, kader).ShouldBeTrue();
-        kader.Add(K("Neu", 2016));
-        kader[^1].ErfasstAm = t0.AddHours(2);
+        kader.Add(K("Neu", 2016, erfasst: t0.AddHours(2)));
         Kaderstand.Bestaetigt(best, kader).ShouldBeFalse();
     }
 }

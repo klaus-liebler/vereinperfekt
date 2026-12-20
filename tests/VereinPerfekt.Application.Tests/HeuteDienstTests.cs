@@ -31,18 +31,7 @@ public class HeuteDienstTests(Testdatenbank t)
     private KalenderaboDienst Abo(PostgresDatenbank db, Guid? person) => new(db, new FesteAusfuehrung(person),
         new FesteZeit(new DateTimeOffset(Testdatenbank.Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero)), Heute(db, person));
 
-    private static async Task<Guid> EinladungAsync(PostgresDatenbank db, string name)
-    {
-        var vorlage = await db.Q<Auswaertsturnier>().SingleAsync(x => x.Name == "Auental-Cup E-Jugend", A);
-        var neu = new Auswaertsturnier
-        {
-            EinheitId = vorlage.EinheitId, Name = name, Veranstalter = "FC Wiesenau", Ort = "Wiesenau", Datum = Testdatenbank.Turniertag.AddDays(20),
-            Beginn = new(10, 0), AngelegtAm = vorlage.AngelegtAm,
-        };
-        db.Add(neu);
-        await db.SaveChangesAsync(A);
-        return neu.Id;
-    }
+    private static Task<Guid> EinladungAsync(PostgresDatenbank db, string name) => Testdatenbank.EinladungAsync(db, name, A);
 
     [Fact]
     public async Task Eltern_sehen_nur_ihre_Kinder_die_Antwort_zaehlt_sofort_und_Fremde_sehen_den_Termin_nicht()
@@ -74,7 +63,9 @@ public class HeuteDienstTests(Testdatenbank t)
         eltern.Aufgaben.ShouldBeEmpty();
 
         await using var zuruecknehmen = await db.Database.BeginTransactionAsync(A);
-        db.Add(new Domain.Antraege.Mitgliedsantrag { Vorname = "Test", Nachname = "Heute", EingegangenAm = DateTimeOffset.UnixEpoch });
+        var antrag = new Domain.Antraege.Mitgliedsantrag { Vorname = "Test", Nachname = "Heute" };
+        antrag.Durch(Vorgang.Neu("Mitgliedsantrag eingegangen", DateTimeOffset.UnixEpoch, Kanal.OnlineAntrag));
+        db.Add(antrag);
         await db.SaveChangesAsync(A);
         (await Heute(db, await PersonAsync(db, "jonas.brinkmann")).AnsichtAsync(A)).Aufgaben.ShouldContain(x => x.Link == "mitglieder/antraege");
     }
@@ -93,7 +84,7 @@ public class HeuteDienstTests(Testdatenbank t)
 
         var dienst = Abo(db, kerstin);
         var (erster, _) = await dienst.ErzeugenAsync(A);
-        (await db.Q<Kalenderabo>().AnyAsync(x => x.CodeHash == erster, A)).ShouldBeFalse();   // nur der Hash steht in der Datenbank
+        (await db.Q<Zugangslink>().AnyAsync(x => x.CodeHash == erster, A)).ShouldBeFalse();   // nur der Hash steht in der Datenbank
         // Abruf ohne Anmeldung
         var text = (await Abo(db, null).DateiAsync(erster, Server, A)).ShouldNotBeNull().Replace("\r\n ", "", StringComparison.Ordinal);
         text.ShouldContain("SUMMARY:Kalender-Cup (Fußball E-Jugend)");

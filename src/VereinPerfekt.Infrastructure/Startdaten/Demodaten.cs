@@ -6,6 +6,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Infrastructure.Startdaten;
@@ -132,9 +133,9 @@ public static class Demodaten
         }
 
         var tag = turniertag ?? Vereinszeit.Heute(TimeProvider.System);
-        var cup = Turniere(db, tag, eJugend, tischtennis, jonas);
-        Fundbuero(db, tag, cup, jonas, anna);
-        Auswaerts(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
+        var (hallencup, auental) = Turniere(db, tag, eJugend, tischtennis, jonas);
+        Fundbuero(db, tag, hallencup, jonas, anna);
+        Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
 
         await db.SaveChangesAsync(abbruch);
@@ -146,28 +147,39 @@ public static class Demodaten
     /// <summary>
     /// Drei Turniere: der Hallencup der E-Jugend läuft am Turniertag (ausgelost mit Startwert 2026, die ersten Spiele haben Ergebnisse,
     /// eines davon korrigiert), die Vereinsmeisterschaft Tischtennis ist vier Wochen später noch in Planung, der Frühjahrscup hat eine
-    /// offene Online-Meldung. Gastvereine sind erfunden. Liefert die Id des Hallencups.
+    /// offene Online-Meldung. Gastvereine sind erfunden. Liefert die Veranstaltung des Hallencups und den SV Auental.
     /// </summary>
-    private static Guid Turniere(Datenbank db, DateOnly tag, Guid eJugend, Guid tischtennis, Guid leitung)
+    private static (Guid Hallencup, Guid Auental) Turniere(Datenbank db, DateOnly tag, Guid eJugend, Guid tischtennis, Guid leitung)
     {
-        var cup = new Turnier
+        var anlage = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-42)), leitung);
+        var gastvereine = new[] { "SV Auental", "FC Wiesenau", "SG Brückenhain", "DJK Lehmbeck", "SC Auental 09" }
+            .ToDictionary(n => n, n => Neu(new Organisation { Name = n }, anlage));
+        db.AddRange(gastvereine.Values);
+
+        var halle = Neu(new Veranstaltung { EinheitId = eJugend, Name = "Hallencup E-Jugend", Ort = "Sporthalle am Schulzentrum", Datum = tag, Beginn = new TimeOnly(9, 30) },
+            anlage);
+        var cup = Neu(new Turnier
         {
-            EinheitId = eJugend, Name = "Hallencup E-Jugend", Ort = "Sporthalle am Schulzentrum", Datum = tag, Beginn = new TimeOnly(10, 0),
-            Regelwerk = Regelwerk.Fussball, Felder = 2, SpieldauerMinuten = 12, WechselzeitMinuten = 3, Gruppen = 2, SpielUmPlatzDrei = true,
-            AngelegtAm = Zeitpunkt(tag.AddDays(-42)), Kaderangabe = Kaderangabe.Keine, // Kinderturnier: kein Kader nötig
-        };
-        db.Add(cup);
-        var teams = new (string Name, string Verein, string? Bemerkung)[]
+            VeranstaltungId = halle.Id, Beginn = new TimeOnly(10, 0), Regelwerk = Regelwerk.Fussball, Felder = 2, SpieldauerMinuten = 12, WechselzeitMinuten = 3,
+            Gruppen = 2, SpielUmPlatzDrei = true, Kaderangabe = Kaderangabe.Keine, // Kinderturnier: kein Kader nötig
+        }, anlage);
+        db.AddRange(halle, cup);
+        var teams = new (string Name, string? Gast, string? Bemerkung)[]
         {
-            ("SC26 Greven I", "SC26 Greven", null), ("SV Auental", "SV Auental", null), ("FC Wiesenau", "FC Wiesenau", null),
-            ("SG Brückenhain", "SG Brückenhain", null), ("SC26 Greven II", "SC26 Greven", null), ("DJK Lehmbeck", "DJK Lehmbeck", null),
-            ("SC26 Greven Inklusionsteam", "SC26 Greven", "Zwei Kinder mit Begleitperson; Wechselbank in Feldnähe, Spielzeit ohne Abpfiff-Pfiff (Geräusch)"),
+            ("SC26 Greven I", null, null), ("SV Auental", "SV Auental", null), ("FC Wiesenau", "FC Wiesenau", null),
+            ("SG Brückenhain", "SG Brückenhain", null), ("SC26 Greven II", null, null), ("DJK Lehmbeck", "DJK Lehmbeck", null),
+            ("SC26 Greven Inklusionsteam", null, "Zwei Kinder mit Begleitperson; Wechselbank in Feldnähe, Spielzeit ohne Abpfiff-Pfiff (Geräusch)"),
             ("SC Auental 09", "SC Auental 09", null),
         };
-        var mannschaften = teams.Select((t, i) => new Turniermannschaft { TurnierId = cup.Id, Name = t.Name, Verein = t.Verein, Setzplatz = i + 1, Bemerkung = t.Bemerkung })
-            .ToList();
+        var mannschaften = teams.Select((t, i) => Neu(new Turniermannschaft
+        {
+            TurnierId = cup.Id, Name = t.Name, OrganisationId = t.Gast is { } g ? gastvereine[g].Id : null, EinheitId = t.Gast is null ? eJugend : null,
+            Setzplatz = i + 1, Bemerkung = t.Bemerkung,
+        }, anlage)).ToList();
         db.AddRange(mannschaften);
-        var (los, einteilung, spiele) = Application.Turniere.TurnierDienst.LosUndSpielplan(cup, mannschaften, 2026, Zeitpunkt(tag.AddDays(-7)), leitung);
+        var vereine = mannschaften.ToDictionary(m => m.Id, m => m.OrganisationId is { } o ? gastvereine.Values.First(x => x.Id == o).Name : "SC26 Greven");
+        var (los, einteilung, spiele) = Application.Turniere.TurnierDienst.LosUndSpielplan(cup, halle.Datum, mannschaften, vereine, 2026,
+            V(db, "Gruppen ausgelost", Zeitpunkt(tag.AddDays(-7)), leitung));
         db.Add(los);
         db.AddRange(einteilung);
         db.AddRange(spiele);
@@ -177,51 +189,55 @@ public static class Demodaten
         var anpfiff = spiele[0].Beginn;
         for (var i = 0; i < tore.Length; i++)
         {
-            db.Add(new Ergebnismeldung
-            {
-                SpielId = spiele[i].Id, ToreHeim = tore[i][0], ToreGast = tore[i][1], Zeitpunkt = spiele[i].Beginn.AddMinutes(13),
-                HandelndePersonId = leitung, Quelle = $"Feld {spiele[i].Feld}",
-            });
+            var meldung = new Ergebnismeldung { SpielId = spiele[i].Id, ToreHeim = tore[i][0], ToreGast = tore[i][1] };
+            meldung.Durch(V(db, "Ergebnis gemeldet", spiele[i].Beginn.AddMinutes(13), leitung));
+            db.Add(meldung);
         }
 
-        db.Add(new Ergebnismeldung
-        {
-            SpielId = spiele[1].Id, ToreHeim = 1, ToreGast = 0, Zeitpunkt = anpfiff.AddMinutes(40), HandelndePersonId = leitung,
-            Quelle = "Turnierleitung", Grund = "Tor in der Schlussminute auf dem Spielbericht übersehen",
-        });
+        var korrektur = new Ergebnismeldung { SpielId = spiele[1].Id, ToreHeim = 1, ToreGast = 0 };
+        korrektur.Durch(V(db, "Ergebnis korrigiert", anpfiff.AddMinutes(40), leitung, "Tor in der Schlussminute auf dem Spielbericht übersehen"));
+        db.Add(korrektur);
 
         // Hinweisfolien für die Monitore (UC-903)
-        db.AddRange(
+        db.AddRange(new[]
+        {
             new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 1, Titel = "Hunger?", Text = "Grillstand am Eingang · Kuchenbuffet in der Halle · Getränke am Vereinsheim", Ort = "Eingang und Halle" },
             new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 2, Titel = "Fundsachen", Text = "Liegen gelassen? Fundsachen sind am Turniertisch – oder in der App unter Fundbüro.", Ort = "Turniertisch" },
             new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 3, Titel = "Ruhiger Raum", Text = "Zu laut? Im Gymnastikraum neben der Halle ist es ruhig – für alle, die eine Pause brauchen.", Ort = "Gymnastikraum" },
-            new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 4, Titel = "Siegerehrung", Text = "Nach dem Finale auf Feld 1. Alle Mannschaften bekommen eine Urkunde." });
+            new Hinweisfolie { TurnierId = cup.Id, Reihenfolge = 4, Titel = "Siegerehrung", Text = "Nach dem Finale auf Feld 1. Alle Mannschaften bekommen eine Urkunde." },
+        }.Select(h => Neu(h, anlage)));
 
-        db.Add(new Turnier
+        var planung = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-3)), leitung);
+        var meisterschaft = Neu(new Veranstaltung
         {
             EinheitId = tischtennis, Name = "Vereinsmeisterschaft Tischtennis", Ort = "Turnhalle Lindenweg", Datum = tag.AddDays(28), Beginn = new TimeOnly(14, 0),
-            Regelwerk = Regelwerk.Saetze, Felder = 4, SpieldauerMinuten = 20, WechselzeitMinuten = 5, Gruppen = 2, SpielUmPlatzDrei = false,
-            AngelegtAm = Zeitpunkt(tag.AddDays(-3)),
-        });
+        }, planung);
+        db.AddRange(meisterschaft, Neu(new Turnier
+        {
+            VeranstaltungId = meisterschaft.Id, Beginn = new TimeOnly(14, 0), Regelwerk = Regelwerk.Saetze, Felder = 4, SpieldauerMinuten = 20, WechselzeitMinuten = 5,
+            Gruppen = 2, SpielUmPlatzDrei = false,
+        }, planung));
 
         // Frühjahrscup mit offener Online-Meldung: Gastverein SV Auental hat eine Mannschaft gemeldet, ein Kind ist zu alt (Prüfbefund).
-        var fruehjahr = new Turnier
+        var ausschreibung = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-10)), leitung);
+        var nord = Neu(new Veranstaltung { EinheitId = eJugend, Name = "Frühjahrscup E-Jugend", Ort = "Sportpark Greven-Nord", Datum = tag.AddDays(56) }, ausschreibung);
+        var fruehjahr = Neu(new Turnier
         {
-            EinheitId = eJugend, Name = "Frühjahrscup E-Jugend", Ort = "Sportpark Greven-Nord", Datum = tag.AddDays(56), Beginn = new TimeOnly(10, 0),
-            Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2, AngelegtAm = Zeitpunkt(tag.AddDays(-10)),
+            VeranstaltungId = nord.Id, Beginn = new TimeOnly(10, 0), Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2,
             Meldeschluss = Zeitpunkt(tag.AddDays(42)), JahrgangAb = 2016, JahrgangBis = 2017, KaderHoechstzahl = 10, KaderVorlaufMinuten = 60,
-        };
-        db.Add(fruehjahr);
-        var einladung = new Geraetezugang
+        }, ausschreibung);
+        db.AddRange(nord, fruehjahr);
+        var auental = gastvereine["SV Auental"];
+        var einladung = Neu(new Zugangslink
         {
-            TurnierId = fruehjahr.Id, Art = Geraeteart.Gastverein, Bezeichnung = "SV Auental", CodeHash = Application.Turniere.TurnierDienst.Hash(DemoMeldecode),
-            AngelegtAm = Zeitpunkt(tag.AddDays(-9)), HandelndePersonId = leitung,
-        };
+            Art = Zugangslinkart.Gastverein, TurnierId = fruehjahr.Id, OrganisationId = auental.Id, CodeHash = Zugangslink.Hash(DemoMeldecode),
+        }, V(db, "Gastverein eingeladen", Zeitpunkt(tag.AddDays(-9)), leitung));
         db.Add(einladung);
-        db.Add(new Turniermannschaft { TurnierId = fruehjahr.Id, Name = "SC26 Greven E1", Verein = "SC26 Greven", Setzplatz = 1 });
-        var auental = new Turniermannschaft { TurnierId = fruehjahr.Id, Name = "SV Auental E1", Verein = "SV Auental", Setzplatz = 2, GeraetezugangId = einladung.Id };
-        db.Add(auental);
-        var gemeldet = Zeitpunkt(tag.AddDays(-5));
+        db.Add(Neu(new Turniermannschaft { TurnierId = fruehjahr.Id, Name = "SC26 Greven E1", EinheitId = eJugend, Setzplatz = 1 }, ausschreibung));
+        var gemeldet = V(db, "Mannschaft gemeldet", Zeitpunkt(tag.AddDays(-5)), null);
+        (gemeldet.Kanal, gemeldet.ZugangslinkId) = (Kanal.Zugangslink, einladung.Id);
+        var auentalE1 = Neu(new Turniermannschaft { TurnierId = fruehjahr.Id, Name = "SV Auental E1", OrganisationId = auental.Id, Setzplatz = 2 }, gemeldet);
+        db.Add(auentalE1);
         foreach (var (rolle, name, jahr, bemerkung) in new (Kaderrolle, string, int?, string?)[]
                  {
                      (Kaderrolle.Spieler, "Finn Auer", 2016, null), (Kaderrolle.Spieler, "Lea Brandt", 2016, null), (Kaderrolle.Spieler, "Ole Kruse", 2017, null),
@@ -229,76 +245,77 @@ public static class Demodaten
                      (Kaderrolle.Betreuer, "Sandra Auer", null, null),
                  })
         {
-            db.Add(new Kadermitglied { TurniermannschaftId = auental.Id, Rolle = rolle, Name = name, Geburtsjahr = jahr, Bemerkung = bemerkung, ErfasstAm = gemeldet });
+            db.Add(Neu(new Kadereintrag { TurniermannschaftId = auentalE1.Id, Rolle = rolle, Name = name, Geburtsjahr = jahr, Bemerkung = bemerkung }, gemeldet));
         }
 
-        return cup.Id;
-
-        static DateTimeOffset Zeitpunkt(DateOnly d) => new(d.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
+        return (halle.Id, auental.Id);
     }
 
     /// <summary>
     /// Einladung des SV Auental zum „Auental-Cup“ (Modul 10): Mats und Noah haben zugesagt, Lukas abgesagt (von der Übungsleitung eingetragen),
     /// Mia hat noch nicht geantwortet. Anna bietet drei Plätze an, Kerstin sucht einen für Noah – die Mitfahrbörse schlägt die Zuordnung vor.
     /// </summary>
-    private static void Auswaerts(Datenbank db, DateOnly tag, Guid eJugend, Guid trainer, Guid anna, Guid kerstin, Guid mats, Guid noah, Guid lukas)
+    private static void Auswaerts(Datenbank db, DateOnly tag, Guid eJugend, Guid auental, Guid trainer, Guid anna, Guid kerstin, Guid mats, Guid noah, Guid lukas)
     {
         DateTimeOffset Am(int tage, int stunde) => new(tag.AddDays(tage).ToDateTime(new TimeOnly(stunde, 0)), TimeSpan.Zero);
-        var a = new Auswaertsturnier
+        var eingestellt = V(db, "Einladung eingestellt und weitergeleitet", Am(-3, 18), trainer);
+        var cup = Neu(new Veranstaltung
         {
-            EinheitId = eJugend, Name = "Auental-Cup E-Jugend", Veranstalter = "SV Auental", Ort = "Auehalle, Auental", Datum = tag.AddDays(14),
-            Beginn = new TimeOnly(10, 0), Treffpunkt = "Vereinsheim SC26, 8:15 Uhr", RueckmeldungBis = Am(7, 17),
+            EinheitId = eJugend, OrganisationId = auental, Name = "Auental-Cup E-Jugend", Ort = "Auehalle, Auental", Datum = tag.AddDays(14), Beginn = new TimeOnly(10, 0),
+        }, eingestellt);
+        var a = Neu(new Auswaertsteilnahme
+        {
+            VeranstaltungId = cup.Id, Treffpunkt = "Vereinsheim SC26, 8:15 Uhr", RueckmeldungBis = Am(7, 17),
             Hinweis = "Das Startgeld übernimmt der Verein. Bitte Hallenschuhe, Trikot und Trinkflasche mitbringen.",
             Meldeweg = "Meldeportal des SV Auental (Link aus deren Einladung); Kader bis 1 Stunde vor dem ersten Spiel",
-            AngelegtAm = Am(-3, 18), HandelndePersonId = trainer, WeitergeleitetAm = Am(-3, 18),
-        };
-        db.Add(a);
+            WeitergeleitetDurchId = eingestellt.Id,
+        }, eingestellt);
+        db.AddRange(cup, a);
+
+        Auswaertsrueckmeldung Antwort(Guid person, Antwort antwort, string? bemerkung, Vorgang v)
+        {
+            var r = new Auswaertsrueckmeldung { AuswaertsteilnahmeId = a.Id, PersonId = person, Antwort = antwort, Bemerkung = bemerkung };
+            r.Durch(v);
+            return r;
+        }
+
+        var annaAbend = V(db, "Rückmeldung und Fahrangebot", Am(-3, 19), anna, kanal: Kanal.App);
+        var kerstinMorgen = V(db, "Rückmeldung und Mitfahrgesuch", Am(-2, 7), kerstin, kanal: Kanal.App);
         db.AddRange(
-            new Auswaertsrueckmeldung { AuswaertsturnierId = a.Id, KindId = mats, Antwort = Antwort.Zusage, Zeitpunkt = Am(-3, 19), HandelndePersonId = anna },
-            new Auswaertsrueckmeldung
-            {
-                AuswaertsturnierId = a.Id, KindId = noah, Antwort = Antwort.Zusage, Bemerkung = "kann erst ab 11 Uhr", Zeitpunkt = Am(-2, 7), HandelndePersonId = kerstin,
-            },
-            new Auswaertsrueckmeldung
-            {
-                AuswaertsturnierId = a.Id, KindId = lukas, Antwort = Antwort.Absage, Bemerkung = "Familienfeier (telefonisch)", Zeitpunkt = Am(-2, 18), HandelndePersonId = trainer,
-            },
-            new Kaderanpassung { AuswaertsturnierId = a.Id, PersonId = trainer, ImKader = true, Rolle = Kaderrolle.Betreuer },
-            new Fahrangebot
-            {
-                AuswaertsturnierId = a.Id, FahrendePersonId = anna, Richtung = Fahrtrichtung.HinUndZurueck, Plaetze = 3, Kindersitze = 1, Abfahrt = "Am Sportplatz 3",
-                AngebotenAm = Am(-3, 19),
-            },
-            new Mitfahrgesuch
-            {
-                AuswaertsturnierId = a.Id, KindId = noah, Richtung = Fahrtrichtung.HinUndZurueck, Plaetze = 1, Kindersitz = true, HandelndePersonId = kerstin,
-                GesuchtAm = Am(-2, 7),
-            });
+            Antwort(mats, Domain.Auswaerts.Antwort.Zusage, null, annaAbend),
+            Antwort(noah, Domain.Auswaerts.Antwort.Zusage, "kann erst ab 11 Uhr", kerstinMorgen),
+            Antwort(lukas, Domain.Auswaerts.Antwort.Absage, "Familienfeier (telefonisch)", V(db, "Rückmeldung eingetragen", Am(-2, 18), trainer)));
+        db.Add(Neu(new Kadereintrag { AuswaertsteilnahmeId = a.Id, PersonId = trainer, Rolle = Kaderrolle.Betreuer }, eingestellt));
+        db.Add(Neu(new Fahrangebot
+        {
+            VeranstaltungId = cup.Id, FahrendePersonId = anna, Richtung = Fahrtrichtung.HinUndZurueck, Plaetze = 3, Kindersitze = 1, Abfahrt = "Am Sportplatz 3",
+        }, annaAbend));
+        db.Add(Neu(new Mitfahrgesuch { VeranstaltungId = cup.Id, MitfahrendePersonId = noah, Richtung = Fahrtrichtung.HinUndZurueck, Plaetze = 1, Kindersitz = true },
+            kerstinMorgen));
     }
 
-    /// <summary>
-    /// Fundbüro (Modul 20): drei offene Fundsachen (eine vom Hallencup, eine Wertsache), eine schon ausgegebene; eine Verlustmeldung
-    /// eines Gastes, die zur Trainingsjacke passt, und eine dringende eines Mitglieds (Sportbrille) ohne Treffer.
-    /// </summary>
     /// <summary>Zwei offene Online-Anträge (über die TYPO3-Website und die eigene Seite) und die eingetragene Vereinswebsite.</summary>
     private static void Antraege(Datenbank db, DateOnly tag, Guid inklusionsteam, Guid tischtennis)
     {
         var abend = new DateTimeOffset(tag.AddDays(-2).ToDateTime(new TimeOnly(19, 40)), TimeSpan.Zero);
-        db.Add(new Einbettungsseite { Adresse = "https://www.verein.example.org", Bezeichnung = "Vereinswebsite (TYPO3)", AngelegtAm = abend.AddDays(-30) });
+        db.Add(Neu(new Einbettungsseite { Adresse = "https://www.verein.example.org", Bezeichnung = "Vereinswebsite (TYPO3)" },
+            V(db, "Website für Einbettung eingetragen", abend.AddDays(-30), Vorfuehrperson)));
         var finn = new Mitgliedsantrag
         {
-            EingegangenAm = abend, Vorname = "Finn", Nachname = "Gerdes", Geburtsdatum = new(2015, 5, 11), Geschlecht = Geschlecht.Maennlich,
+            Vorname = "Finn", Nachname = "Gerdes", Geburtsdatum = new(2015, 5, 11), Geschlecht = Geschlecht.Maennlich,
             Mail = "familie.gerdes@verein.example.org", Strasse = "Mühlenweg 4", Postleitzahl = "48268", Ort = "Greven",
             ErziehungsberechtigtName = "Sabine Gerdes", ErziehungsberechtigtMail = "familie.gerdes@verein.example.org",
             Unterstuetzung = "Finn braucht bei neuen Situationen etwas Vorlauf. In den ersten Wochen kommt seine Schulbegleitung mit.",
             Probetraining = true, Quelle = "typo3", Herkunft = "https://www.verein.example.org",
         };
+        finn.Durch(V(db, "Mitgliedsantrag eingegangen", abend, null, kanal: Kanal.OnlineAntrag));
         var tobias = new Mitgliedsantrag
         {
-            EingegangenAm = abend.AddHours(20), Vorname = "Tobias", Nachname = "Kröger", Geburtsdatum = new(1990, 2, 27), Geschlecht = Geschlecht.Maennlich,
+            Vorname = "Tobias", Nachname = "Kröger", Geburtsdatum = new(1990, 2, 27), Geschlecht = Geschlecht.Maennlich,
             Mail = "tobias.kroeger@verein.example.org", Telefon = "0171 0000000", Strasse = "Kirchstraße 9", Postleitzahl = "48268", Ort = "Greven",
             Quelle = "direkt",
         };
+        tobias.Durch(V(db, "Mitgliedsantrag eingegangen", abend.AddHours(20), null, kanal: Kanal.OnlineAntrag));
         db.AddRange(finn, tobias);
         db.Add(new Antragsabteilung { MitgliedsantragId = finn.Id, EinheitId = inklusionsteam });
         db.Add(new Antragsabteilung { MitgliedsantragId = tobias.Id, EinheitId = tischtennis });
@@ -310,52 +327,62 @@ public static class Demodaten
         {
             foreach (var art in Enum.GetValues<Einwilligungsart>().Where(a => a != Einwilligungsart.Erziehungsberechtigte || antrag == finn))
             {
-                db.Add(new Antragseinwilligung
-                {
-                    MitgliedsantragId = antrag.Id, Art = art, Erteilt = arten.Contains(art), Fassung = Antragsregeln.Fassung, Zeitpunkt = antrag.EingegangenAm,
-                });
+                db.Add(new Antragseinwilligung { MitgliedsantragId = antrag.Id, Art = art, Erteilt = arten.Contains(art), Fassung = Antragsregeln.Fassung });
             }
         }
     }
 
-    private static void Fundbuero(Datenbank db, DateOnly tag, Guid cup, Guid finder, Guid mitglied)
+    /// <summary>
+    /// Fundbüro (Modul 20): drei offene Fundsachen (eine vom Hallencup, eine Wertsache), eine schon ausgegebene; eine Verlustmeldung
+    /// eines Gastes, die zur Trainingsjacke passt, und eine dringende eines Mitglieds (Sportbrille) ohne Treffer.
+    /// </summary>
+    private static void Fundbuero(Datenbank db, DateOnly tag, Guid hallencup, Guid finder, Guid mitglied)
     {
         DateTimeOffset Am(int tage, int stunde, int minute = 0) => new(tag.AddDays(tage).ToDateTime(new TimeOnly(stunde, minute)), TimeSpan.Zero);
+        Fundsache Fund(Fundkategorie k, string beschreibung, string fundort, DateTimeOffset gefunden, string aufbewahrung, Guid? veranstaltung = null) =>
+            Neu(new Fundsache
+            {
+                Kategorie = k, Beschreibung = beschreibung, Fundort = fundort, GefundenAm = gefunden, VeranstaltungId = veranstaltung, Aufbewahrungsort = aufbewahrung,
+            }, V(db, "Fundsache erfasst", gefunden.AddMinutes(10), finder));
 
-        var flasche = new Fundsache
-        {
-            Kategorie = Fundkategorie.Trinkflasche, Beschreibung = "Blaue Trinkflasche mit Einhorn-Aufkleber", Fundort = "Tribüne Sporthalle", GefundenAm = Am(0, 8, 45),
-            TurnierId = cup, Aufbewahrungsort = "Kiste am Turniertisch", ErfassendePersonId = finder,
-        };
-        var jacke = new Fundsache
-        {
-            Kategorie = Fundkategorie.Kleidung, Beschreibung = "Schwarze Trainingsjacke Größe 140, Initiale „J. W.“ im Kragen", Fundort = "Umkleide 2 (Gäste)",
-            GefundenAm = Am(-3, 17, 30), Aufbewahrungsort = "Geräteraum, Fundkiste", ErfassendePersonId = finder,
-        };
-        var kopfhoerer = new Fundsache
-        {
-            Kategorie = Fundkategorie.Elektronik, Beschreibung = "Weiße kabellose Kopfhörer im Ladeetui mit Kratzer", Fundort = "Tribüne Sporthalle",
-            GefundenAm = Am(-2, 19, 0), Aufbewahrungsort = "Geschäftsstelle, abschließbarer Schrank", ErfassendePersonId = finder,
-        };
-        var schuhe = new Fundsache
-        {
-            Kategorie = Fundkategorie.Schuhe, Beschreibung = "Graue Hallenschuhe Größe 33", Fundort = "Halle, Bank Feld 1", GefundenAm = Am(-12, 16, 0),
-            Aufbewahrungsort = "Geräteraum, Fundkiste", ErfassendePersonId = finder,
-        };
+        var flasche = Fund(Fundkategorie.Trinkflasche, "Blaue Trinkflasche mit Einhorn-Aufkleber", "Tribüne Sporthalle", Am(0, 8, 45), "Kiste am Turniertisch",
+            hallencup);
+        var jacke = Fund(Fundkategorie.Kleidung, "Schwarze Trainingsjacke Größe 140, Initiale „J. W.“ im Kragen", "Umkleide 2 (Gäste)", Am(-3, 17, 30),
+            "Geräteraum, Fundkiste");
+        var kopfhoerer = Fund(Fundkategorie.Elektronik, "Weiße kabellose Kopfhörer im Ladeetui mit Kratzer", "Tribüne Sporthalle", Am(-2, 19, 0),
+            "Geschäftsstelle, abschließbarer Schrank");
+        var schuhe = Fund(Fundkategorie.Schuhe, "Graue Hallenschuhe Größe 33", "Halle, Bank Feld 1", Am(-12, 16, 0), "Geräteraum, Fundkiste");
         db.AddRange(flasche, jacke, kopfhoerer, schuhe);
-        db.Add(new Fundsachenausgabe { FundsacheId = schuhe.Id, Zeitpunkt = Am(-10, 17, 0), AnWen = "Vater von Ben (E-Jugend)", HandelndePersonId = finder });
+        var ausgabe = new Fundsachenausgabe { FundsacheId = schuhe.Id, AnWen = "Vater von Ben (E-Jugend)" };
+        ausgabe.Durch(V(db, "Fundsache ausgegeben", Am(-10, 17, 0), finder));
+        db.Add(ausgabe);
 
-        db.AddRange(
-            new Verlustmeldung
-            {
-                Kategorie = Fundkategorie.Kleidung, Beschreibung = "Trainingsjacke schwarz, Größe 140", VermutlicherOrt = "Umkleide Gäste", VerlorenAm = Am(-3, 16, 0),
-                GemeldetAm = Am(-2, 8, 0), Name = "Sandra Wiese (Gast, SV Auental)", Kontakt = "wiese@verein.example.org",
-            },
-            new Verlustmeldung
-            {
-                Kategorie = Fundkategorie.Brille, Beschreibung = "Kinder-Sportbrille mit rotem Gummiband", VermutlicherOrt = "Halle, Training E-Jugend",
-                VerlorenAm = Am(-1, 16, 30), GemeldetAm = Am(-1, 19, 0), MeldendePersonId = mitglied,
-            });
+        db.Add(Neu(new Verlustmeldung
+        {
+            Kategorie = Fundkategorie.Kleidung, Beschreibung = "Trainingsjacke schwarz, Größe 140", VermutlicherOrt = "Umkleide Gäste", VerlorenAm = Am(-3, 16, 0),
+            Name = "Sandra Wiese (Gast, SV Auental)", Kontakt = "wiese@verein.example.org",
+        }, V(db, "Verlust gemeldet", Am(-2, 8, 0), null, kanal: Kanal.Oeffentlich)));
+        db.Add(Neu(new Verlustmeldung
+        {
+            Kategorie = Fundkategorie.Brille, Beschreibung = "Kinder-Sportbrille mit rotem Gummiband", VermutlicherOrt = "Halle, Training E-Jugend",
+            VerlorenAm = Am(-1, 16, 30),
+        }, V(db, "Verlust gemeldet", Am(-1, 19, 0), mitglied, kanal: Kanal.App)));
+    }
+
+    private static DateTimeOffset Zeitpunkt(DateOnly d) => new(d.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
+
+    /// <summary>Vorgang der Demodaten mit erfundenem Zeitpunkt.</summary>
+    private static Vorgang V(Datenbank db, string art, DateTimeOffset zeitpunkt, Guid? person, string? grund = null, Kanal kanal = Kanal.Verwaltung)
+    {
+        var v = Vorgang.Neu(art, zeitpunkt, kanal, person, grund);
+        db.Add(v);
+        return v;
+    }
+
+    private static T Neu<T>(T zeile, Vorgang vorgang) where T : Arbeitsdatensatz
+    {
+        zeile.AngelegtVon(vorgang);
+        return zeile;
     }
 
     /// <summary>Hilfsaufbau mit einem gemeinsamen Startdaten-Vorgang.</summary>

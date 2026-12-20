@@ -18,20 +18,17 @@ public enum Unterdrueckungsgrund
 
 /// <summary>
 /// Nachricht im Postausgang (Q-13: alles nach außen läuft hier durch). Unveränderlich; Versandversuche sind eigene Ereignisse, der Stand
-/// ergibt sich daraus. Empfänger ist genau eines von beiden: eine Person oder – solange es noch keine gibt – wer einen Mitgliedsantrag gestellt
-/// hat. Die Adresse wird beim Einstellen festgehalten (Nachweis, wohin geschickt wurde).
+/// ergibt sich daraus. Empfänger ist je nach Weg genau eines (Prüfbedingung): per Mail eine Person oder – solange es noch keine gibt – wer einen
+/// Mitgliedsantrag gestellt hat, mit der beim Einstellen festgehaltenen Adresse (Nachweis, wohin geschickt wurde); per Push ein Gerät
+/// (<see cref="Pushabo"/>), aus dem Person und Gerätename folgen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Postausgangseintrag
+public class Postausgangseintrag : Ereignissatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
-    public Guid VorgangId { get; set; }
-
-    /// <summary>Empfangende Person; leer, wenn die Nachricht an <see cref="MitgliedsantragId"/> geht.</summary>
+    /// <summary>Empfangende Person einer Mail; leer bei Push und wenn die Mail an <see cref="MitgliedsantragId"/> geht.</summary>
     public Guid? EmpfaengerPersonId { get; set; }
 
-    /// <summary>Antrag, dessen Absender/in oder erziehungsberechtigte Person die Nachricht bekommt (noch keine Person, UC-201); sonst leer.</summary>
+    /// <summary>Antrag, dessen Absender/in oder erziehungsberechtigte Person die Mail bekommt (noch keine Person, UC-201); sonst leer.</summary>
     public Guid? MitgliedsantragId { get; set; }
 
     public Zustellweg Weg { get; set; }
@@ -39,8 +36,8 @@ public class Postausgangseintrag
     /// <summary>Gerät bei <see cref="Zustellweg.Push"/> (ein Eintrag je Gerät, damit ein Fehlschlag nicht an alle wiederholt); sonst leer.</summary>
     public Guid? PushaboId { get; set; }
 
-    /// <summary>Mailadresse bzw. Bezeichnung des Geräts.</summary>
-    public string Adresse { get; set; } = string.Empty;
+    /// <summary>Mailadresse beim Einstellen; leer bei Push.</summary>
+    public string? Adresse { get; set; }
 
     public string Betreff { get; set; } = string.Empty;
 
@@ -56,7 +53,10 @@ public class Postausgangseintrag
     public Unterdrueckungsgrund? Unterdrueckt { get; set; }
 }
 
-/// <summary>Ein Versandversuch mit Ergebnis.</summary>
+/// <summary>
+/// Ein Versandversuch mit Ergebnis. Technisches Protokoll des Versanddienstes mit eigenem Zeitpunkt (wie <c>Sicherheitsereignis</c>): ein
+/// Vorgang je Versuch brächte nichts außer Masse.
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Zustellversuch
 {

@@ -25,8 +25,13 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         }
 
         var einstellung = await db.Gueltig<Vereinseinstellung>(stichtag).FirstOrDefaultAsync(e => e.EinheitId == verein.EinheitId, abbruch);
-        return Vereinsprofil.Aus(verein.Name, einstellung);
+        var fristen = await db.Gueltig<Aufbewahrungsfrist>(stichtag).Where(f => f.EinheitId == verein.EinheitId).ToListAsync(abbruch);
+        return Vereinsprofil.Aus(verein.Name, einstellung, fristen);
     }
+
+    /// <summary>Name des eigenen Vereins am Stichtag.</summary>
+    internal static async Task<string> VereinsnameAsync(Datenbank db, DateOnly stichtag, CancellationToken abbruch) =>
+        await db.Gueltig<Einheitsangaben>(stichtag).Where(e => e.Art == Einheitsart.Verein).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "Verein";
 
     public async Task<Freigabe> DarfAendernAsync(CancellationToken abbruch = default)
     {
@@ -67,17 +72,26 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var verein = await db.Gueltig<Einheitsangaben>(ab).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch)
                      ?? throw new FachlicherFehler("KEIN_VEREIN", "Es ist noch kein Verein angelegt.");
         var bisher = await db.Q<Vereinseinstellung>().Where(e => e.EinheitId == verein && e.ErsetztDurchId == null).ToListAsync(abbruch);
-        var vorgang = Vorgang.Neu("Vereinsprofil geändert", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
-        db.Add(vorgang);
+        var vorgang = db.NeuerVorgang("Vereinsprofil geändert", ausfuehrung, zeit);
         db.Anwenden(Zeitachse.Setzen(bisher, new Vereinseinstellung
         {
             EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, SelbstbedienungAb = selbstbedienungAb, EigeneMailAb = eigeneMailAb, Turniere = turniere,
-            FristKaderdaten = Abweichung(f.Kaderdaten, vorgabe.Kaderdaten), FristFundsachen = Abweichung(f.Fundsachen, vorgabe.Fundsachen),
-            FristWertsachen = Abweichung(f.Wertsachen, vorgabe.Wertsachen),
         }, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
+
+        // Fristen je Datenart: eine Version nur, wo der Verein von der Vorgabe abweicht; zurück zur Vorgabe beendet die Abweichung.
+        var bisherigeFristen = await db.Q<Aufbewahrungsfrist>().Where(x => x.EinheitId == verein && x.ErsetztDurchId == null).ToListAsync(abbruch);
+        foreach (var fristart in Enum.GetValues<Aufbewahrungsart>())
+        {
+            var tage = f.Tage(fristart);
+            var eigene = bisherigeFristen.Where(x => x.Art == fristart).ToList();
+            if (tage == vorgabe.Tage(fristart) ? eigene.Any(x => x.Ueberschneidet(ab, null)) : !eigene.Any(x => x.GiltAm(ab) && x.Tage == tage))
+            {
+                db.Anwenden(Zeitachse.Setzen(eigene, tage == vorgabe.Tage(fristart) ? null : new Aufbewahrungsfrist { EinheitId = verein, Art = fristart, Tage = tage },
+                    ab, null, vorgang, Erfassungsart.AenderungAbDatum));
+            }
+        }
+
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"Vereinsprofil gilt ab {ab:dd.MM.yyyy}.", new Folgeschritt("Zur Startseite", "/", true));
     }
-
-    private static int? Abweichung(int wert, int vorgabe) => wert == vorgabe ? null : wert;
 }

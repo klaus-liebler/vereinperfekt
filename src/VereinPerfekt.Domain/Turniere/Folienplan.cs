@@ -7,11 +7,9 @@ namespace VereinPerfekt.Domain.Turniere;
 /// Hinweisfolie für Monitore (UC-903, FA-903): Essensstände, Fundsachen, Siegerehrung, Sponsoren. Sichtbar im Zeitraum; „Ausblenden“
 /// setzt das Ende auf jetzt.
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Hinweisfolie
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Hinweisfolie : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid TurnierId { get; set; }
 
     public string Titel { get; set; } = string.Empty;
@@ -56,17 +54,15 @@ public enum Folienbedingung
 }
 
 /// <summary>
-/// Schritt im Folienplan (FA-902). Ohne <see cref="GeraetezugangId"/> gilt er für alle Monitore des Turniers, die keinen eigenen Plan
+/// Schritt im Folienplan (FA-902). Ohne <see cref="ZugangslinkId"/> gilt er für alle Monitore des Turniers, die keinen eigenen Plan
 /// haben; mit Id nur für diesen Monitor.
 /// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
-public class Folienplanschritt
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Folienplanschritt : Arbeitsdatensatz
 {
-    public Guid Id { get; set; } = Ids.Neu();
-
     public Guid TurnierId { get; set; }
 
-    public Guid? GeraetezugangId { get; set; }
+    public Guid? ZugangslinkId { get; set; }
 
     public int Position { get; set; }
 

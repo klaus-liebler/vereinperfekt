@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Turniere;
 
 namespace VereinPerfekt.Application.Turniere;
@@ -24,7 +26,7 @@ public sealed record FundFolie(IReadOnlyList<(Fundkategorie Kategorie, string Be
 /// Monitorinhalte (Modul 9): Hinweisfolien und Folienpläne je Turnier bzw. je Monitor. Lesen ist öffentlich (der Monitor läuft ohne
 /// Anmeldung); ändern darf die Turnierleitung.
 /// </summary>
-public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, TimeProvider zeit, Turnierereignisse ereignisse)
+public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfuehrung ausfuehrung, TimeProvider zeit, Turnierereignisse ereignisse)
 {
     public async Task<IReadOnlyList<HinweisAnsicht>> HinweiseAsync(Guid turnierId, bool nurSichtbare, CancellationToken abbruch = default)
     {
@@ -49,11 +51,13 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, TimeProv
         }
 
         var naechste = await db.Q<Hinweisfolie>().Where(h => h.TurnierId == turnierId).Select(h => (int?)h.Reihenfolge).MaxAsync(abbruch) ?? 0;
-        db.Add(new Hinweisfolie
+        var hinweis = new Hinweisfolie
         {
             TurnierId = turnierId, Titel = titel.Trim(), Text = text.Trim(), Ort = string.IsNullOrWhiteSpace(ort) ? null : ort.Trim(),
             Reihenfolge = naechste + 1, SichtbarAb = ab, SichtbarBis = bis,
-        });
+        };
+        hinweis.AngelegtVon(db.NeuerVorgang("Hinweisfolie angelegt", ausfuehrung, zeit));
+        db.Add(hinweis);
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(turnierId);
         return NaechsteSchritte.Mit($"Hinweis „{titel.Trim()}“ ist auf den Monitoren.");
@@ -65,7 +69,9 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, TimeProv
         var h = await db.Q<Hinweisfolie>().FirstOrDefaultAsync(x => x.Id == hinweisId, abbruch)
                 ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Hinweis gibt es nicht.");
         (await turniere.DarfLeitenAsync(h.TurnierId, abbruch)).Sicherstellen();
-        h.SichtbarBis = zeit.GetUtcNow();
+        var vorgang = db.NeuerVorgang("Hinweisfolie ausgeblendet", ausfuehrung, zeit);
+        h.SichtbarBis = vorgang.Zeitpunkt;
+        h.GeaendertVon(vorgang);
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(h.TurnierId);
         return NaechsteSchritte.Mit($"Hinweis „{h.Titel}“ ist ausgeblendet.");
@@ -75,10 +81,10 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, TimeProv
     public async Task<(IReadOnlyList<Planschritt> Schritte, bool Eigener)> PlanAsync(Guid turnierId, Guid? geraetId, CancellationToken abbruch = default)
     {
         var schritte = await db.Q<Folienplanschritt>().AsNoTracking()
-            .Where(f => f.TurnierId == turnierId && (f.GeraetezugangId == geraetId || f.GeraetezugangId == null))
+            .Where(f => f.TurnierId == turnierId && (f.ZugangslinkId == geraetId || f.ZugangslinkId == null))
             .ToListAsync(abbruch);
-        var eigene = schritte.Where(f => f.GeraetezugangId == geraetId).OrderBy(f => f.Position).ToList();
-        var gewaehlt = eigene.Count > 0 ? eigene : schritte.Where(f => f.GeraetezugangId == null).OrderBy(f => f.Position).ToList();
+        var eigene = schritte.Where(f => f.ZugangslinkId == geraetId).OrderBy(f => f.Position).ToList();
+        var gewaehlt = eigene.Count > 0 ? eigene : schritte.Where(f => f.ZugangslinkId == null).OrderBy(f => f.Position).ToList();
         return gewaehlt.Count > 0
             ? (gewaehlt.Select(f => new Planschritt(f.Art, f.DauerSekunden, f.Bedingung)).ToList(), eigene.Count > 0)
             : (Folienplan.Vorgabe.Select(v => new Planschritt(v.Art, v.Dauer, v.Bedingung)).ToList(), false);
@@ -95,13 +101,14 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, TimeProv
     }
 
     /// <summary>
-    /// Offene Fundsachen dieses Turniers für den Monitor. Öffentlich sichtbar, deshalb ohne Fundort und Aufbewahrungsort (wer die Sache
+    /// Offene Fundsachen der Veranstaltung dieses Turniers für den Monitor. Öffentlich sichtbar, deshalb ohne Fundort und Aufbewahrungsort (wer die Sache
     /// abholt, kann den Fundort nennen) und bei Wertsachen und Hilfsmitteln auch ohne Kategorie (FA-2002, diskret).
     /// </summary>
     public async Task<FundFolie> FundsachenAsync(Guid turnierId, CancellationToken abbruch = default)
     {
         var offen = await db.Q<Fundsache>().AsNoTracking()
-            .Where(s => s.TurnierId == turnierId && !db.Q<Fundsachenausgabe>().Any(a => a.FundsacheId == s.Id))
+            .Where(s => db.Q<Turnier>().Any(t => t.Id == turnierId && t.VeranstaltungId == s.VeranstaltungId)
+                        && !db.Q<Fundsachenausgabe>().Any(a => a.FundsacheId == s.Id))
             .OrderByDescending(s => s.GefundenAm).ToListAsync(abbruch);
         var zeigbar = offen.Where(s => !Fundregeln.Wertsache(s.Kategorie)).ToList();
         return new FundFolie(zeigbar.Take(FundFolie.Hoechstzahl).Select(s => (s.Kategorie, s.Beschreibung)).ToList(),
@@ -113,7 +120,7 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, TimeProv
     {
         ArgumentNullException.ThrowIfNull(schritte);
         (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
-        if (geraetId is { } g && !await db.Q<Geraetezugang>().AnyAsync(x => x.Id == g && x.TurnierId == turnierId && x.Art == Geraeteart.Monitor, abbruch))
+        if (geraetId is { } g && !await db.Q<Zugangslink>().AnyAsync(x => x.Id == g && x.TurnierId == turnierId && x.Art == Zugangslinkart.Monitor, abbruch))
         {
             throw new FachlicherFehler("UNBEKANNT", "Diesen Monitor gibt es in diesem Turnier nicht.");
         }
@@ -123,12 +130,19 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, TimeProv
             throw new FachlicherFehler("DAUER", "Eine Folie steht 3 bis 300 Sekunden.");
         }
 
-        db.RemoveRange(await db.Q<Folienplanschritt>().Where(f => f.TurnierId == turnierId && f.GeraetezugangId == geraetId).ToListAsync(abbruch));
+        var vorgang = db.NeuerVorgang(schritte.Count == 0 ? "Folienplan zurückgesetzt" : "Folienplan gesetzt", ausfuehrung, zeit);
+        db.RemoveRange(await db.Q<Folienplanschritt>().Where(f => f.TurnierId == turnierId && f.ZugangslinkId == geraetId).ToListAsync(abbruch));
         await db.SaveChangesAsync(abbruch);   // erst löschen, dann neu: eindeutige Positionen
-        db.AddRange(schritte.Select((s, i) => new Folienplanschritt
+        foreach (var (s, i) in schritte.Select((s, i) => (s, i)))
         {
-            TurnierId = turnierId, GeraetezugangId = geraetId, Position = i + 1, Art = s.Art, DauerSekunden = s.DauerSekunden, Bedingung = s.Bedingung,
-        }));
+            var schritt = new Folienplanschritt
+            {
+                TurnierId = turnierId, ZugangslinkId = geraetId, Position = i + 1, Art = s.Art, DauerSekunden = s.DauerSekunden, Bedingung = s.Bedingung,
+            };
+            schritt.AngelegtVon(vorgang);
+            db.Add(schritt);
+        }
+
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(turnierId);
         return NaechsteSchritte.Mit(schritte.Count == 0
