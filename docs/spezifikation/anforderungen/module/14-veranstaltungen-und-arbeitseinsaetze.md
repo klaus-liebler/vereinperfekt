@@ -15,6 +15,14 @@ gleichen Ebenen und genau einer oder mehreren **Programmebenen**, die von der Ar
 | Finanzen | Budget, Kostenstelle, Kassen mit Kassenbuch, Tickets/Startgelder, Sponsoring, Abschluss und Ergebnisrechnung | 3, 15, 21 |
 | Programm | je Art: **Sport** (Turnier Modul 8, Lauf Modul 23), **Konzert** (Programmfolge, Besetzung, Noten Modul 16), **Vorstellung** (Saalplan und Tickets Modul 15, Besetzung Modul 7), **Versammlung** (Modul 12) | je Art |
 
+**Programmpunkte (Klaus, 20.12.2026):** Die Programmebene besteht aus einem oder mehreren **Programmpunkten** mit eigenem Typ und
+Zeitfenster: Versammlung, Turnier, Lauf, Konzert, Vorstellung, Ehrungen, geselliger Teil. Viele Hauptversammlungen finden mit
+Rahmenprogramm statt; das ist *eine* Veranstaltung mit mehreren Programmpunkten, nicht zwei Veranstaltungen. Das Formale hängt nur am
+Programmpunkt **Versammlung** (Ladungsfrist laut Satzung, Tagesordnung, Anwesenheit und Stimmrecht, Beschlussfähigkeit, Abstimmungen,
+Protokoll; Modul 12). Catering, Helfer, Einladung und Kasse laufen einmal für die ganze Veranstaltung. Eine reine Vorstandssitzung ist
+eine kleine Veranstaltung mit nur dem Programmpunkt Versammlung, ein Sommerfest eine ohne. Vorlagen (FA-1405) duplizieren die
+Programmpunkte samt Tagesordnungsgerüst, aber ohne Live-Daten (Anwesenheit, Stimmen, Protokolltext).
+
 ## Anwendungsfälle
 
 Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
@@ -28,6 +36,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1405 | Freilichtbühne: Spielzeit mit vielen Vorstellungen, wiederkehrende Dienste (Einlass, Bewirtung, Technik) je Vorstellung | Veranstaltungsleitung | Dienstplan veröffentlichen | 2 |
 | UC-1406 | Wiederkehrende Veranstaltung (Pfingstturnier, Sommerfest, Spielzeit) aus einer Vorlage oder durch „Duplizieren ohne Live-Daten“ neu anlegen: Struktur aller Ebenen wird übernommen, Termine verschieben sich relativ zum neuen Veranstaltungstag | Veranstaltungsleitung | Abweichungen zum Vorjahr prüfen, Helfer des Vorjahres anfragen | 2 |
 | UC-1407 | Nach der Veranstaltung Nachbesprechung erfassen („Lessons learned“, zu wenige Helfer am Grill, Kuchen zu früh aus); Erkenntnisse fließen auf Wunsch in die Vorlage zurück | Veranstaltungsleitung | Vorlage aktualisieren | 2 |
+| UC-1408 | Vorstand plant die Jahreshauptversammlung mit Rahmenprogramm (Ehrungen, Imbiss, geselliger Teil): eine Veranstaltung mit den Programmpunkten Versammlung, Ehrungen und Geselliges; die Einladung enthält Tagesordnung und Programm, die Ladungsfrist prüft nur der Versammlungsteil | Vorstand | Einladung mit Frist laut Satzung versenden, Helfer für Imbiss anfragen | 2 |
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -39,3 +48,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1405 | Vorlagen und „Duplizieren ohne Live-Daten“: übernommen werden Struktur und Einstellungen (Aufgaben mit relativen Fristen, Schichten und Bedarf, Verkaufsstellen und Preise, Preisstufen, Saalplan, Startnummernkreise, Turnierformat und Tabellenregeln, Folienplan des Monitors, Budgetposten); **nicht** übernommen werden Live-Daten (Anmeldungen, Teilnehmende, Ergebnisse, Tickets, Zahlungen, Kassenbuchungen, Anwesenheit, Fundsachen, Schichtzusagen). Personen-Zuordnungen (Verantwortliche, Helfer) nur als Vorschlag „wie im Vorjahr anfragen“ | Muss | 2 |
 | FA-1406 | Vorlagen sind versioniert; jede Veranstaltung merkt sich, aus welcher Vorlage(nfassung) sie entstand; Vergleich Plan/Ist zum Vorjahr (Helfer, Umsatz, Teilnehmende) als Auswertung zur Laufzeit | Soll | 2 |
 | FA-1407 | Beim Duplizieren prüft das System Gültigkeiten neu (Preise, Altersklassen-Stichtage, Ferien, Raumverfügbarkeit, abgelaufene Genehmigungen) und zeigt Abweichungen als Liste mit Folgeschritten | Muss | 2 |
+| FA-1408 | **Programmpunkte** (Klaus, 20.12.2026): je Veranstaltung beliebig viele Programmpunkte mit Typ (Versammlung, Turnier, Lauf, Konzert, Vorstellung, Ehrungen, Geselliges), Zeitfenster und Ort; typabhängige Daten in eigenen Tabellen mit Verweis auf den Programmpunkt (keine leeren Typ-Spalten); Einladung, Aushang und Monitor zeigen das Gesamtprogramm; Rechte am Programmpunkt können von der Veranstaltung abweichen (z. B. Versammlungsleitung) | Muss | 2 |

@@ -28,3 +28,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1204 | Versammlungsleitung-Ansicht am Beamer (Modul 9): aktueller TOP, Abstimmungsfrage, Ergebnis | Soll | 2 |
 | FA-1205 | Protokoll als PDF mit Signatur der Unterzeichnenden (Signatur im Browser, Muster SchulPerfekt FA-2107) | Soll | 2 |
 | FA-1206 | 30-Minuten-Korrekturregel und Rückfrage vor Folgenreichem (aus FraktionPerfekt) | Muss | 1 |
+| FA-1207 | **Versammlung als Programmpunkt einer Veranstaltung** (Klaus, 20.12.2026, FA-1408): Jede Versammlung hängt an einer Veranstaltung (Modul 14); Ladungsfrist, Tagesordnung, Anwesenheit, Stimmrecht, Beschlussfähigkeit, Abstimmungen und Protokoll gehören nur zum Programmpunkt Versammlung. Ein Rahmenprogramm (Ehrungen, Imbiss, Geselliges) ändert weder Frist noch Quorum; das Protokoll umfasst nur den Versammlungsteil, Ehrungen können als Tagesordnungspunkt darauf verweisen | Muss | 1 |

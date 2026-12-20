@@ -67,7 +67,8 @@ auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 
 ## Veranstaltungsrahmen (Modul 14)
 
-Veranstaltung ist der gemeinsame Rahmen; Turnier, Laufevent, Konzert, Vorstellung und Versammlung sind **Programmebenen**, die am Rahmen
+Veranstaltung ist der gemeinsame Rahmen; Turnier, Laufevent, Konzert, Vorstellung, Versammlung, Ehrungen und Geselliges sind
+**Programmpunkte** (FA-1408, eine Veranstaltung kann mehrere haben, z. B. Hauptversammlung mit Rahmenprogramm), die am Rahmen
 hängen (eigene Tabellen mit Verweis auf die Veranstaltung, keine Typ-Spalten mit leeren Feldern). Organisation, Helfer, Catering und
 Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich. Vorlagen sind Veranstaltungen im Zustand „Vorlage“;
 „Duplizieren ohne Live-Daten“ kopiert nur Strukturtabellen (Einstufung je Tabelle: Struktur oder Live-Daten, abgesichert durch einen
