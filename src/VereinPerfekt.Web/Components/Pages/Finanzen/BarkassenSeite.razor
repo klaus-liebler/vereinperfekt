@@ -36,9 +36,9 @@
                 <form class="formular" @onsubmit="BuchenAsync" @onsubmit:preventDefault>
                     <label>
                         Art
-                        <select @bind="ausgabe">
-                            <option value="True">Ausgabe</option>
-                            <option value="False">Einnahme</option>
+                        <select @bind="vorzeichen">
+                            <option value="-1">Ausgabe</option>
+                            <option value="1">Einnahme</option>
                         </select>
                     </label>
                     <label>Euro <input type="number" step="0.01" min="0.01" max="100000" required @bind="euro" /></label>
@@ -119,7 +119,8 @@
     private NaechsteSchritte? schritte;
     private Kontierung? wohin;
     private Guid gewaehlt;
-    private bool darfFuehren, ausgabe = true;
+    private bool darfFuehren;
+    private int vorzeichen = -1;
     private decimal? euro;
     private DateOnly tag;
     private string text = string.Empty, name = string.Empty;
@@ -146,7 +147,7 @@
     private Task BuchenAsync() => wohin is not { } w || euro is not { } e ? Task.CompletedTask : AusfuehrenAsync(async () =>
     {
         var cent = (long)Math.Round(e * 100, MidpointRounding.AwayFromZero);
-        var (_, s) = await Dienst.BarBuchenAsync(gewaehlt, tag, ausgabe ? -cent : cent, w, text);
+        var (_, s) = await Dienst.BarBuchenAsync(gewaehlt, tag, vorzeichen * cent, w, text);
         (euro, text) = (null, string.Empty);
         return s;
     });
