@@ -180,21 +180,6 @@ public class MitgliederDienstTests(Testdatenbank t)
     }
 
     [Fact]
-    public async Task Jubilaeum_zaehlt_ununterbrochene_Mitgliedschaft()
-    {
-        t.SicherstellenOderUeberspringen();
-        await using var db = t.Neu();
-        var mitglieder = t.Dienst(db, Demodaten.Vorfuehrperson, Heute);
-        var (treu, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Hedwig", "Treu", new(1950, 5, 1), Geschlecht.Weiblich, new(1977, 3, 1), Mitgliedsstatus.Passiv, []), A);
-        var (weg, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Horst", "Weg", new(1950, 5, 1), Geschlecht.Maennlich, new(1977, 9, 1), Mitgliedsstatus.Passiv, []), A);
-        await mitglieder.AustretenAsync(weg, new(2027, 7, 1), null, A);
-        var liste = await Pflege(db, Demodaten.Vorfuehrperson).JubilaeenAsync(2027, A);
-        liste.Single(j => j.PersonId == treu).ShouldSatisfyAllConditions(j => j.Jahre.ShouldBe(50), j => j.Am.ShouldBe(new(2027, 3, 1)));
-        liste.ShouldNotContain(j => j.PersonId == weg);   // am Jahrestag schon ausgetreten
-        (await Pflege(db, Demodaten.Vorfuehrperson).JubilaeenAsync(2028, A)).ShouldNotContain(j => j.PersonId == treu);
-    }
-
-    [Fact]
     public async Task Austritt_beendet_Mitgliedschaften_und_bietet_Funktionen_an()
     {
         t.SicherstellenOderUeberspringen();

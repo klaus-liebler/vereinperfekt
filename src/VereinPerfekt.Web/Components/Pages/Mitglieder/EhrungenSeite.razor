@@ -1,0 +1,106 @@
+@page "/mitglieder/ehrungen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Verbaende
+@inject EhrungsDienst Dienst
+
+@* Vorschlagsliste nach der Ehrungsordnung, Verleihen und Urkunde (UC-1702, FA-1703). *@
+<PageTitle>Ehrungen – VereinPerfekt</PageTitle>
+<p><a href="mitglieder">Mitglieder</a></p>
+<h1>Ehrungen @jahr</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+@if (regeln is { } rs)
+{
+    <form class="filter" @onsubmit:preventDefault><label>Jahr <input type="number" min="1900" max="2200" class="schmal" @bind="jahr" @bind:after="() => AusfuehrenAsync(null)" /></label>
+        <label>Tag der Verleihung <input type="date" required @bind="tag" /></label></form>
+    @if (rs.Count == 0)
+    {
+        <p>Noch ist nicht festgelegt, wofür der Verein ehrt.</p>
+        <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.UeblicheAnlegenAsync())">Übliche Jubiläen übernehmen (@string.Join(", ", Ehrungsregeln.Ueblich) Jahre)</button>
+    }
+    else if (vorschlaege.Count == 0) { <p>Im Jahr @jahr ist niemand zu ehren.</p> }
+    <ul class="fundliste">@foreach (var v in vorschlaege)
+    {
+        <li @key="(v.PersonId, v.Regel.Id)"><p><strong><a href="personen/@v.PersonId">@v.Name</a></strong>, @v.Regel.Bezeichnung@(v.Regel.Verband is { } o ? $" ({o})" : "")<br /><small>erreicht am @v.Am.ToString("dd.MM.yyyy")</small>
+            @if (v.Verliehen is { } t) { <br /><span class="status ok">geehrt am @t.ToString("dd.MM.yyyy")</span> }</p>
+            @if (v.Verliehen is null) { <button type="button" aria-label="@($"{v.Name}: {v.Regel.Bezeichnung} als geehrt eintragen")" @onclick="() => VerleihenAsync(v.PersonId, v.Regel.Id)">Als geehrt eintragen</button> }</li>
+    }</ul>
+    <details class="posten"><summary>Ehrung aus besonderem Anlass</summary>
+        <form class="formular" @onsubmit="() => VerleihenAsync(person ?? default, null)" @onsubmit:preventDefault>
+            <label>Wer? <select required @bind="person"><option value="">bitte wählen</option>@foreach (var p in personen) { <option value="@p.Id">@p.Name</option> }</select></label>
+            <label>Wofür? <input maxlength="200" required @bind="anlass" placeholder="z. B. Ehrennadel für das Jugendzeltlager" /></label>
+            <button type="submit">Eintragen</button>
+        </form></details>
+    @if (verliehen.Count > 0)
+    {
+        <h2>Verliehen</h2>
+        <ul class="fundliste">@foreach (var e in verliehen)
+        {
+            <li @key="e.Id"><p><strong>@e.Name</strong>, @e.Anlass@(e.Verband is { } o ? $" ({o})" : "")<br /><small>@e.Tag.ToString("dd.MM.yyyy")</small></p>
+                <p class="knopfreihe"><a href="mitglieder/ehrungen/@e.Id/urkunde" aria-label="@($"Urkunde für {e.Name}")">Urkunde</a> <button type="button" class="leise" aria-label="@($"Ehrung von {e.Name} zurücknehmen")" @onclick="() => AusfuehrenAsync(() => Dienst.ZuruecknehmenAsync(e.Id))">Zurücknehmen</button></p></li>
+        }</ul>
+    }
+    <h2>Wofür wir ehren</h2>
+    <ul class="fundliste">@foreach (var r in rs)
+    {
+        <li @key="r.Id"><p><strong>@r.Bezeichnung</strong>: @r.Jahre Jahre @(r.Rolle is { } x ? $"im Amt {Anzeige.Text(x)}" : "Mitglied")@(r.MitUnterbrechung ? ", frühere Zeiten zählen mit" : ", ohne Unterbrechung")@(r.Verband is { } o ? $", durch {o}" : "")</p>
+            <button type="button" class="leise" aria-label="@($"{r.Bezeichnung} nicht mehr ehren")" @onclick="() => AusfuehrenAsync(() => Dienst.RegelBeendenAsync(r.Id))">Entfernen</button></li>
+    }</ul>
+    <details class="posten"><summary>Regel anlegen</summary>
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RegelAnlegenAsync(bezeichnung, jahre, rolle, verband, mitUnterbrechung))" @onsubmit:preventDefault>
+            <label>Bezeichnung <input maxlength="200" required @bind="bezeichnung" placeholder="z. B. Goldene Ehrennadel" /></label>
+            <label>Nach wie vielen Jahren? <input type="number" min="1" max="100" class="schmal" required @bind="jahre" /></label>
+            <label>Jahre als <select @bind="rolle"><option value="">Mitglied</option>@foreach (var x in Enum.GetValues<Rolle>().Where(x => x != Rolle.Systemverwaltung)) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+            <label>Verband, der ehrt (leer = der Verein) <input maxlength="200" @bind="verband" /></label>
+            <label class="auswahl"><input type="checkbox" @bind="mitUnterbrechung" /> Zeiten vor einer Unterbrechung zählen mit</label>
+            <button type="submit">Anlegen</button>
+        </form></details>
+    <p class="fussnote">Maßgeblich ist die Ehrungsordnung des Vereins (⚑ prüfen).</p>
+}
+
+@code {
+    private int jahr, jahre = 25;
+    private DateOnly tag;
+    private IReadOnlyList<Regelzeile>? regeln;
+    private IReadOnlyList<Ehrungsvorschlag> vorschlaege = [];
+    private IReadOnlyList<Ehrungszeile> verliehen = [];
+    private IReadOnlyList<(Guid Id, string Name)> personen = [];
+    private Guid? person;
+    private Rolle? rolle;
+    private string? anlass, bezeichnung, verband;
+    private bool mitUnterbrechung;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    protected override Task OnInitializedAsync()
+    {
+        (jahr, tag) = (Dienst.Heute.Year, Dienst.Heute);
+        return AusfuehrenAsync(null);
+    }
+
+    private Task VerleihenAsync(Guid wer, Guid? regel) => AusfuehrenAsync(async () => (await Dienst.VerleihenAsync(wer, regel, anlass, tag)).Folgeschritte);
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            if (aktion is not null)
+            {
+                schritte = await aktion();
+                (anlass, bezeichnung, verband) = (null, null, null);
+            }
+
+            var r = await Dienst.RegelnAsync();
+            vorschlaege = jahr is >= 1900 and <= 2200 ? await Dienst.VorschlaegeAsync(jahr) : [];
+            verliehen = await Dienst.VerlieheneAsync();
+            personen = personen.Count > 0 ? personen : await Dienst.PersonenAsync();
+            regeln = r;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

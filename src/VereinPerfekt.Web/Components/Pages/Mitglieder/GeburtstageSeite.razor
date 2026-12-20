@@ -1,0 +1,56 @@
+@page "/geburtstage"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Verbaende
+@inject GeburtstagsDienst Dienst
+
+@* Geburtstage der eigenen Gruppe, nur mit Einwilligung (UC-1704). *@
+<PageTitle>Geburtstage – VereinPerfekt</PageTitle>
+<h1>Geburtstage</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+@if (a is { } x)
+{
+    @if (x.Leitet)
+    {
+        <h2>In Ihren Gruppen</h2>
+        @if (x.Bald.Count == 0) { <p>In den nächsten @GeburtstagsDienst.Vorschautage Tagen hat niemand Geburtstag, der das freigegeben hat.</p> }
+        <ul class="fundliste">@foreach (var g in x.Bald)
+        {
+            <li @key="g.PersonId"><p><strong>@g.Name</strong> wird @g.Alter am @g.Tag.ToString("dddd, d. MMMM")<br /><small>@string.Join(", ", g.Gruppen)</small>@if (g.Gegruesst) { <span class="status ok"> Gruß geschickt</span> }</p>
+                @if (!g.Gegruesst && g.Tag <= Dienst.Heute)
+                {
+                    <details><summary>Gruß senden</summary><form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GruessenAsync(g.PersonId, gruss))" @onsubmit:preventDefault><label>Text <textarea rows="3" maxlength="1000" required @bind="gruss"></textarea></label><button type="submit">Senden</button></form></details>
+                }</li>
+        }</ul>
+    }
+    <h2>Darf die Leitung den Geburtstag sehen?</h2>
+    <p>Trainerinnen, Trainer und Abteilungsleitung sehen dann Tag und Alter, damit sie gratulieren können. Niemand sonst. Das lässt sich jederzeit ändern.</p>
+    @foreach (var w in x.Eigene)
+    {
+        <label class="auswahl" @key="w.PersonId"><input type="checkbox" checked="@w.Erteilt" @onchange="e => AusfuehrenAsync(() => Dienst.SetzenAsync(w.PersonId, e.Value is true))" /> @(w.Ich ? "Mein Geburtstag" : w.Name)</label>
+    }
+}
+
+@code {
+    private Geburtstagsansicht? a;
+    private string? gruss = "alles Gute zum Geburtstag! Bis zum nächsten Training.";
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            a = await Dienst.AnsichtAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

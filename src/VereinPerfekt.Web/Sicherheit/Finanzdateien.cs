@@ -4,7 +4,7 @@ using VereinPerfekt.Application.Kern;
 
 namespace VereinPerfekt.Web.Sicherheit;
 
-/// <summary>SEPA-Dateien (FA-302, UC-1903), Minijobliste (FA-1905), Belege (FA-303) und Briefe an Spender (FA-2102, FA-2104) und Prüfbericht (FA-2206). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
+/// <summary>SEPA-Dateien (FA-302, UC-1903), Minijobliste (FA-1905), Bestandsmeldung (UC-1701), Belege (FA-303) und Briefe an Spender (FA-2102, FA-2104) und Prüfbericht (FA-2206). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
 public static class Finanzdateien
 {
     public static IEndpointRouteBuilder MapFinanzen(this IEndpointRouteBuilder app)
@@ -24,6 +24,13 @@ public static class Finanzdateien
         app.MapPost("/finanzen/verguetung/minijobs/{monat:datetime}", (DateTime monat, AbrechnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
                 Results.File(await dienst.LohnlisteAsync(DateOnly.FromDateTime(monat), kontext.RequestAborted), "text/csv", $"minijobs-{monat:yyyy-MM}.csv"))).RequireAuthorization();
+        app.MapPost("/mitglieder/verbaende/{id:guid}/{stichtag:datetime}/{art:regex(^(xml|csv)$)}", (Guid id, DateTime stichtag, string art, Application.Verbaende.VerbandsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            {
+                var tag = DateOnly.FromDateTime(stichtag);
+                var (name, inhalt) = art == "xml" ? await dienst.XmlAsync(id, tag, kontext.RequestAborted) : await dienst.CsvAsync(id, tag, kontext.RequestAborted);
+                return Results.File(inhalt, art == "xml" ? "application/xml" : "text/csv", name);
+            })).RequireAuthorization();
         app.MapPost("/finanzen/beleg/{id:guid}", (Guid id, BuchhaltungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
             {

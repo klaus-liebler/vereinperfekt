@@ -277,4 +277,11 @@ main.leer:has(.kartenkauf) { max-width: 60rem; margin-top: 1rem; }
 .unterschriften { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-top: 5rem; }
 .unterschriften span { border-top: 1px solid currentColor; padding-top: .25rem; font-size: .9rem; }
 @page etiketten { size: A4 portrait; margin: 0; }
-@media print { body:has(.etiketten) { page: etiketten; } .etiketten > li { outline: 0; } }
+@media print { body:has(.etiketten) { page: etiketten; }
+    body:has(.aushang) { page: aushang; } .etiketten > li { outline: 0; } }
+
+/* Auswertungen: Balken wiederholen die Zahl daneben */
+table.auswertung { width: auto; min-width: min(100%, 34rem); }
+table.auswertung td, table.auswertung tbody th { font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.auswertung meter { width: min(9rem, 28vw); vertical-align: middle; margin-left: .5rem; }
+.aushang.urkunde { text-align: center; padding: 3rem 1.5rem; }

@@ -5,7 +5,7 @@
 const [, , B = 'http://localhost:5310', konten = 'jonas.brinkmann,bernd.albers,anna.brinkmann,lena.kemper'] = process.argv;
 const JE_MUSTER = 4;   // so viele Seiten derselben Art, z. B. vier Personen
 const START = ['', 'veranstaltungen', 'turniere', 'training', 'finanzen', 'mitglieder', 'hilfe', 'versammlungen', 'beschluesse', 'ordnungen', 'aufgaben', 'auswaerts', 'fundbuero', 'teilhabe',
-  'beitraege', 'nachrichten', 'kalender', 'mitteilungen', 'postausgang', 'verwaltung/vereinsprofil', 'veranstaltungen/vorlagen', 'veranstaltungen/saalplaene', 'antrag', 'shop', 'shop/verwaltung', 'shop/ausgabe', 'shop/bestellungen', 'inventar', 'inventar/etiketten', 'abrechnung', 'abrechnung/freigabe', 'finanzen/verguetung', 'finanzen/verguetung/auszahlung'].map(p => '/' + p);
+  'beitraege', 'nachrichten', 'kalender', 'mitteilungen', 'postausgang', 'verwaltung/vereinsprofil', 'veranstaltungen/vorlagen', 'veranstaltungen/saalplaene', 'antrag', 'shop', 'shop/verwaltung', 'shop/ausgabe', 'shop/bestellungen', 'mitglieder/ehrungen', 'mitglieder/verbaende', 'mitglieder/statistik', 'geburtstage', 'inventar', 'inventar/etiketten', 'abrechnung', 'abrechnung/freigabe', 'finanzen/verguetung', 'finanzen/verguetung/auszahlung'].map(p => '/' + p);
 
 const entmaskt = s => s.replaceAll('&amp;', '&').replaceAll('&#x2B;', '+');
 

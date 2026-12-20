@@ -1,0 +1,43 @@
+@page "/mitglieder/ehrungen/{Id:guid}/urkunde"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Verbaende
+@inject EhrungsDienst Dienst
+
+<PageTitle>Urkunde – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <p><a href="mitglieder/ehrungen">Ehrungen</a></p>
+    <FehlerHinweis Fehler="fehler" />
+    @if (u is not null) { <p class="knopfreihe"><button type="button" data-drucken>Drucken</button></p> }
+</div>
+@if (u is { } x)
+{
+    <article class="aushang urkunde">
+        <p class="aushang-verein">@x.Verein</p>
+        <h1>Urkunde</h1>
+        <p>@(x.Verband is { } v ? $"Im Namen von {v} ehren wir" : "Wir ehren")</p>
+        <h2>@x.Name</h2>
+        <p class="aushang-abteilung">@x.Anlass</p>
+        <p>@(x.Jahre is { } j ? $"{j} Jahre {(x.Amt ? "Einsatz im Ehrenamt" : "Treue zum Verein")}: Dafür danken wir von Herzen." : "Dafür danken wir von Herzen.")</p>
+        <p>@x.Ort, @x.Tag.ToString("d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("de-DE"))</p>
+        <p class="unterschriften"><span>Vorstand</span><span>Vorstand</span></p>
+    </article>
+}
+
+@code {
+    private Urkundendruck? u;
+    private FachlicherFehler? fehler;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            u = await Dienst.UrkundeAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

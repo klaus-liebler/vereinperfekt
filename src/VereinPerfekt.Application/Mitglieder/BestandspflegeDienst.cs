@@ -11,15 +11,9 @@ namespace VereinPerfekt.Application.Mitglieder;
 /// <param name="Einheiten">Abteilungen und Gruppen, in denen die Person heute Mitglied ist.</param>
 public sealed record Pflegeangaben(Postanschrift? Anschrift, IReadOnlyList<string> Mitbewohnende, string? Mail, string? Telefon, IReadOnlyList<Guid> Einheiten);
 
-/// <param name="Jahre">Volle Mitgliedsjahre am Jahrestag.</param>
-public sealed record Jubilaeum(Guid PersonId, string Name, int Jahre, DateOnly Eintritt, DateOnly Am, bool Ehrenmitglied);
-
-/// <summary>Laufende Pflege des Bestands (UC-203, UC-1702): Umzug, Kontaktdaten, Abteilungswechsel und Jubiläen. Rechte wie im <see cref="MitgliederDienst"/>.</summary>
+/// <summary>Laufende Pflege des Bestands (UC-203): Umzug, Kontaktdaten und Abteilungswechsel. Rechte wie im <see cref="MitgliederDienst"/>.</summary>
 public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
 {
-    /// <summary>Runde Mitgliedsjahre. ⚑ Was der Verein ehrt, regelt seine Ehrungsordnung (FA-1703, noch nicht einstellbar).</summary>
-    public static readonly IReadOnlyList<int> Jubilaeumsjahre = [25, 40, 50, 60, 70, 75, 80];
-
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
     public async Task<Pflegeangaben> AngabenAsync(Guid personId, CancellationToken abbruch = default)
@@ -156,39 +150,6 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
         await db.SaveChangesAsync(abbruch);
         string Namen(List<Guid> liste) => string.Join(", ", liste.Select(e => alle[e].Name).Order(StringComparer.CurrentCulture));
         return Schritte(personId, $"Ab {ab:dd.MM.yyyy}:{(dazu.Count > 0 ? $" neu in {Namen(dazu)}." : "")}{(weg.Count > 0 ? $" Nicht mehr in {Namen(weg)}." : "")} Der nächste Beitragslauf rechnet damit.", "mitgliedschaften");
-    }
-
-    /// <summary>Wer in diesem Jahr rund ist; gezählt wird die letzte ununterbrochene Mitgliedschaft im Verein.</summary>
-    public async Task<IReadOnlyList<Jubilaeum>> JubilaeenAsync(int jahr, CancellationToken abbruch = default)
-    {
-        (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
-        var verein = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).FirstAsync(abbruch);
-        var zeitraeume = await db.Q<Mitgliedschaft>().AsNoTracking().Where(m => m.EinheitId == verein && m.ErsetztDurchId == null).ToListAsync(abbruch);
-        var liste = new List<Jubilaeum>();
-        foreach (var g in zeitraeume.GroupBy(m => m.PersonId))
-        {
-            var folge = g.OrderByDescending(m => m.GueltigVon).ToList();
-            var eintritt = folge[0].GueltigVon;
-            foreach (var m in folge.Skip(1))
-            {
-                if (m.GueltigBis != eintritt)
-                {
-                    break;   // Lücke: zählt neu
-                }
-
-                eintritt = m.GueltigVon;
-            }
-
-            var jahre = jahr - eintritt.Year;
-            if (Jubilaeumsjahre.Contains(jahre) && folge[0].GiltAm(eintritt.AddYears(jahre)))
-            {
-                liste.Add(new(g.Key, string.Empty, jahre, eintritt, eintritt.AddYears(jahre), folge[0].Status == Mitgliedsstatus.Ehrenmitglied));
-            }
-        }
-
-        var personen = liste.Select(j => j.PersonId).ToList();
-        var namen = (await db.Gueltig<Personenname>(Heute).Where(n => personen.Contains(n.PersonId)).ToListAsync(abbruch)).ToDictionary(n => n.PersonId, n => n.Anzeigename);
-        return liste.Select(j => j with { Name = namen.GetValueOrDefault(j.PersonId, "?") }).OrderByDescending(j => j.Jahre).ThenBy(j => j.Am).ThenBy(j => j.Name, StringComparer.CurrentCulture).ToList();
     }
 
     /// <summary>Haushalt der Person, bei mehreren die Hauptwohnung.</summary>

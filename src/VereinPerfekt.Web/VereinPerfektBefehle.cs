@@ -21,7 +21,10 @@ public static class VereinPerfektBefehle
             .Ansicht("Mitglieder", "mitglieder", "mitgliederliste personen suche stichtag abteilung", nummer: 20)
             .Formular("Mitglied aufnehmen", "mitglieder/aufnehmen", "neues mitglied eintritt antrag aufnahme", nummer: 21)
             .Ansicht("Mitgliedsanträge", "mitglieder/antraege", "online antrag beitrittserklärung annehmen ablehnen", nummer: 22)
-            .Ansicht("Jubiläen", "mitglieder/jubilaeen", "ehrung ehrungen jubiläum 25 40 50 jahre mitglied", nummer: 25)
+            .Ansicht("Ehrungen", "mitglieder/ehrungen", "ehrung jubiläum jubiläen 25 40 50 jahre mitglied urkunde ehrennadel", nummer: 25)
+            .Ansicht("Verbände und Bestandsmeldung", "mitglieder/verbaende", "landessportbund musikverband bestandserhebung statistik melden fachverband", nummer: 26)
+            .Ansicht("Auswertungen", "mitglieder/statistik", "statistik mitgliederentwicklung altersstruktur eintritte austritte anwesenheit", nummer: 27)
+            .Ansicht("Geburtstage", "geburtstage", "geburtstag gratulieren gruß freigeben", nummer: 28)
             .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23)
             .Ansicht("Teilhabe", "teilhabe", "inklusion teilhabeprofil unterstützung was hilft notfall hinweise freigabe", nummer: 24))
         .Bereich("Finanzen", g => g

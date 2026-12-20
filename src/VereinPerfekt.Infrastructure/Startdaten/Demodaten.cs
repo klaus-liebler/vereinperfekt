@@ -179,6 +179,7 @@ public static class Demodaten
         Shop(db, tag, verein, bernd, anna, mats);
         Inventar(db, tag, jonas, anna, eJugend);
         Verguetung(db, tag, inklusionsteam, tischtennis, ute, petra, nina, lena);
+        Verbaende(db, tag, jonas, anna, mats, verein, [fussball, tischtennis, schach], bernd, ute);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -669,6 +670,50 @@ public static class Demodaten
         var foto = Neu(new Bild { Alternativtext = alternativ, Format = Dateiformat.Png, Inhalt = inhalt.ToArray() }, vorgang);
         db.Add(foto);
         return foto.Id;
+    }
+
+    /// <summary>Verbände mit erfundenen Nummern, Ehrungsregeln, eine frühere Ehrung und die Bestandsmeldung zum Jahresanfang.</summary>
+    private static void Verbaende(Datenbank db, DateOnly tag, Guid jonas, Guid anna, Guid mats, Guid verein, Guid[] abteilungen, Guid bernd, Guid ute)
+    {
+        var v = V(db, "Verbände und Ehrungen eingetragen", Zeitpunkt(tag.AddDays(-85)), jonas);
+        Organisation Verband(string name)
+        {
+            var o = Neu(new Organisation { Name = name, Ort = "Auental" }, v);
+            db.Add(o);
+            return o;
+        }
+
+        var sportbund = Verband("Landessportbund Auenland");
+        db.Add(Zeitachse.Erfassen(new Verbandszugehoerigkeit { EinheitId = verein, OrganisationId = sportbund.Id, Vereinsnummer = "900123" }, new(1975, 1, 1), null, v));
+        foreach (var (einheit, name, code) in abteilungen.Zip(["Fußballverband Auenland", "Tischtennisverband Auenland", "Schachbund Auenland"], ["901", "902", "903"]))
+        {
+            db.Add(Zeitachse.Erfassen(new Verbandszugehoerigkeit { EinheitId = einheit, OrganisationId = Verband(name).Id, Fachcode = code }, new(1990, 1, 1), null, v));
+        }
+
+        Ehrungsregel Regel(string name, int jahre, Rolle? rolle = null, Guid? von = null, bool mitUnterbrechung = false)
+        {
+            var r = Neu(new Ehrungsregel { Bezeichnung = name, Jahre = jahre, Rolle = rolle, OrganisationId = von, MitUnterbrechung = mitUnterbrechung }, v);
+            db.Add(r);
+            return r;
+        }
+
+        Regel("Silberne Ehrennadel", 25);
+        Regel("Goldene Ehrennadel", 40);
+        var fuenfzig = Regel("50 Jahre Mitgliedschaft", 50);
+        Regel("60 Jahre Mitgliedschaft", 60);
+        Regel("Verdienstnadel für Kassenführung", 15, Rolle.Kassenwart, sportbund.Id, true);
+        db.Add(Neu(new Ehrung { PersonId = bernd, EhrungsregelId = fuenfzig.Id, Tag = new(2025, 6, 14) }, v));
+        db.Add(Neu(new Ehrung { PersonId = ute, Anlass = "Ehrennadel für das Jugendzeltlager", Tag = new(2024, 3, 8) }, v));
+
+        var meldung = new Bestandsmeldung { OrganisationId = sportbund.Id, Stichtag = new(tag.Year, 1, 1) };
+        meldung.Durch(V(db, "Bestand gemeldet", Zeitpunkt(tag.AddDays(-70)), jonas));
+        db.Add(meldung);
+        foreach (var person in new[] { anna, mats })
+        {
+            var f = new Geburtstagsfreigabe { PersonId = person, Erteilt = true, Fassung = Ehrungsregeln.Geburtstagsfassung };
+            f.Durch(V(db, "Geburtstag freigegeben", Zeitpunkt(tag.AddDays(-40)), anna));
+            db.Add(f);
+        }
     }
 
     /// <summary>Vergütung: Nina Rolfes hat den Vormonat noch nicht abgerechnet, Lena Kemper wartet auf die Freigabe, der Monat davor ist freigegeben.</summary>
