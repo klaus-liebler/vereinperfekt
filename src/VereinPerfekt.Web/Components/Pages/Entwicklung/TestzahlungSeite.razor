@@ -1,0 +1,44 @@
+@page "/entwicklung/zahlung/{Referenz}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Adapters.Mocks
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject IServiceProvider Dienste
+@inject NavigationManager Navigation
+
+@* Ersatz für die Seite des Zahlungsanbieters; den Testanbieter gibt es nur in der Entwicklung. *@
+<PageTitle>Testzahlung – VereinPerfekt</PageTitle>
+<h1>Testzahlung</h1>
+@if (auftrag is { } a)
+{
+    <p class="hinweis">Testanbieter der Entwicklung: Es fließt kein Geld.</p>
+    <p>@a.Verwendungszweck: <strong>@Geld.Text(a.BetragCent)</strong> mit @Anzeige.Text(a.Zahlart)</p>
+    <p class="knopfreihe">
+        <button type="button" @onclick="() => Fertig(Anbieterstand.Bezahlt)">Bezahlen</button>
+        <button type="button" class="leise" @onclick="() => Fertig(Anbieterstand.Abgebrochen)">Abbrechen</button>
+    </p>
+}
+else
+{
+    <p>Diese Testzahlung gibt es nicht.</p>
+}
+
+@code {
+    [Parameter] public string Referenz { get; set; } = string.Empty;
+
+    private MockZahlungsanbieter? mock;
+    private Zahlungsauftrag? auftrag;
+
+    protected override void OnParametersSet()
+    {
+        mock = Dienste.GetService<MockZahlungsanbieter>();
+        auftrag = mock?.Auftrag(Referenz);
+    }
+
+    private void Fertig(Anbieterstand stand)
+    {
+        mock!.Setzen(Referenz, stand);
+        Navigation.NavigateTo(auftrag!.Rueckkehr.AbsoluteUri, forceLoad: true);
+    }
+}

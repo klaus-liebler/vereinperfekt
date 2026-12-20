@@ -39,6 +39,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-314 | **Freischaltung im Vereinsprofil:** Der Verein schaltet Adapter und Zahlarten je Zweck ein, mit Hinweis auf Gebühren. Zugangsdaten stehen nur in der Konfiguration des Servers, nie im Repository und nie in der Oberfläche. In der Entwicklung läuft ein Mock ohne echte Zahlung | Muss | 1 |
 | FA-315 | **Adapter zum Start ohne Dienstleister:** SEPA-Lastschrift als pain.008-Datei (Mandat mit Mandatsreferenz, Gläubiger-ID, Vorankündigung; FA-302) und Überweisung mit GiroCode (EPC-QR). Bestätigt wird von Hand, später über den Kontoauszug (CAMT.053, UC-302) | Muss | 1 |
 | FA-316 | **Erster Online-Adapter ist Mollie** (Klaus, 20.12.2026; PayPal über das verknüpfte PayPal-Konto des Vereins, Karte, Apple Pay, Google Pay, Wero). Stripe ist nur eine mögliche spätere Alternative. ⚑ vor I7 prüfen: Gebühren und Vertrag zur Auftragsverarbeitung | Muss | 2 |
+| FA-317 | **SEPA-Mandat online erteilen** durch die zahlende Person, nur nach Freischaltung je Verein (Vorgabe aus; Zustimmung der Bank ⚑) | Soll | 2 |
 
 ## Regeln zu Zahlungen (geplant)
 
@@ -82,3 +83,21 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   jedem Abruf gleich erzeugt und nicht gespeichert. ⚑ Vor dem ersten echten Einzug mit dem Prüfprogramm der Hausbank testen.
 - **Buchen von Hand:** Gutschrift des ganzen Einzugs, einzelne Rücklastschrift, Überweisung, Barzahlung, Erstattung. Nach einer Rücklastschrift wird mit
   demselben Mandat nicht noch einmal versucht, diese Forderung einzuziehen. Eine Forderung mit Zahlung oder laufendem Einzug lässt sich nicht stornieren.
+
+## Regeln zu „Meine Beiträge“ und Online-Zahlung (umgesetzt 20.12.2026)
+
+- **Meine Beiträge** (`/beitraege`): Wer zahlt, sieht seine Forderungen mit Aufstellung. Kommt der Einzug von selbst, steht nur das da. Sonst gibt es
+  Bankdaten und GiroCode (EPC069-12) mit Betrag und Verwendungszweck, dazu den Hinweis auf die Kasse, wenn der Betrag gerade nicht passt (Q-26).
+- **Freischaltung** auf der Seite Vereinskonto: je Zweck und Zahlart, Vorgabe aus. Angeboten wird nur, was der eingerichtete Adapter kann.
+- **Ablauf:** Erst wird die Zahlung bei uns angelegt, dann beim Anbieter mit ihrer Id als Idempotenzschlüssel. Bei der Rückkehr und alle zehn Minuten
+  fragt das System den Stand ab. Gebucht wird genau einmal und nur der Betrag, den der Anbieter nennt. Ein zweiter Klick führt zur selben Zahlung.
+- **Keine doppelte Zahlung:** Solange eine Online-Zahlung läuft, wird die Forderung nicht eingezogen und nicht storniert; während eines Einzugs lässt
+  sich nicht online zahlen.
+- **Erstattung** ganz oder in Teilen über den Anbieter, höchstens das Gezahlte. Der Schlüssel verhindert eine doppelte Erstattung nach einem Abbruch.
+- Bis zum Mollie-Adapter gibt es nur den Testanbieter, und nur in der Entwicklung. Meldungen des Anbieters (FA-313) kommen mit Mollie dazu.
+
+## Online-Mandat (entschieden 20.12.2026, noch nicht gebaut)
+
+Mitglieder sollen ihr SEPA-Mandat später selbst online erteilen können (FA-317), aber erst, wenn die Bank des Vereins zugestimmt hat. Der Verein schaltet das im
+Vereinsprofil ein: „Online-Mandate erlaubt, mit Bank abgestimmt“, Vorgabe aus. ⚑ Inkassovereinbarung und Nachweis der Erteilung prüfen. Bis dahin trägt die
+Kasse unterschriebene Mandate ein.

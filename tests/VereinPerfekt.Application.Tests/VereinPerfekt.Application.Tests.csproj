@@ -13,6 +13,7 @@
     <Using Include="Shouldly" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\VereinPerfekt.Adapters.Mocks\VereinPerfekt.Adapters.Mocks.csproj" />
     <ProjectReference Include="..\..\src\VereinPerfekt.Infrastructure\VereinPerfekt.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

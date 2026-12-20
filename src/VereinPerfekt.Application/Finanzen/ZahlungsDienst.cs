@@ -30,6 +30,12 @@ public sealed record OffeneForderung(Guid Id, int Nummer, Guid ZahlerPersonId, s
     public long OffenCent => BetragCent - GezahltCent;
 }
 
+/// <summary>Angaben für eine Überweisung; <paramref name="GiroCode"/> ist der Inhalt des QR-Codes.</summary>
+public sealed record Ueberweisungsangaben(string Empfaenger, string Iban, string Verwendungszweck, string GiroCode);
+
+/// <summary>Eigene Forderung. Ohne <paramref name="Ueberweisung"/> ist nichts zu tun: bezahlt oder der Einzug kommt von selbst.</summary>
+public sealed record MeinBeitrag(OffeneForderung Forderung, IReadOnlyList<Positionszeile> Positionen, string? Konto, Ueberweisungsangaben? Ueberweisung);
+
 public sealed record Einzugszeile(Guid Id, DateOnly Ausfuehrung, int Lastschriften, long SummeCent, bool Verworfen, int Gebucht);
 
 public sealed record Lastschriftzeile(Guid Id, int Forderung, Guid ZahlerPersonId, string Zahler, string Konto, long BetragCent, DateOnly? GebuchtAm, DateOnly? ZurueckAm, string? Grund);
@@ -232,6 +238,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                                     where ids.Contains(l.ForderungId) && e.BeendetDurchId == null
                                     select l).AsNoTracking().ToListAsync(abbruch)).ToLookup(l => l.ForderungId);
         var personen = forderungen.Select(f => f.ZahlerPersonId).Distinct().ToList();
+        var online = (await OnlinezahlungsDienst.Laufende(db).Where(o => ids.Contains(o.ForderungId)).Select(o => o.ForderungId).ToListAsync(abbruch)).ToHashSet();
         var mandate = await GueltigeMandateAsync(personen, abbruch);
         var tage = (await KontoAsync(db, Heute, abbruch))?.VorankuendigungTage ?? 0;
         var einzugSeit = await db.Q<Vereinskonto>().Where(k => k.GlaeubigerId != null).MinAsync(k => (DateTimeOffset?)k.ErfasstDurch.Zeitpunkt, abbruch);
@@ -256,6 +263,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             {
                 Forderungsstand.Bezahlt or Forderungsstand.ImEinzug => Anzeige.Text(stand),
                 _ when mandat is null => "kein Mandat",
+                _ when online.Contains(f.Id) => "Online-Zahlung begonnen",
                 // Nach einer Rückgabe nicht noch einmal vom selben Konto versuchen, das kostet wieder Gebühren.
                 _ when zurueck.Any(l => l.SepaMandatId == mandat.Id) => "Lastschrift mit diesem Mandat wurde zurückgegeben",
                 _ when (genutzt.TryGetValue(mandat.Id, out var zuletzt) ? zuletzt : mandat.UnterschriebenAm).AddMonths(SepaMandat.VerfallMonate) < einzugAm =>
@@ -268,15 +276,55 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }).ToList();
     }
 
+    /// <summary>Lastschriften in nicht verworfenen Einzügen, die noch nicht gebucht sind.</summary>
+    internal static IQueryable<Lastschrift> OffeneLastschriften(Datenbank db) =>
+        from l in db.Q<Lastschrift>()
+        join e in db.Q<Lastschriftlauf>() on l.LastschriftlaufId equals e.Id
+        where e.BeendetDurchId == null && !db.Q<Zahlung>().Any(z => z.LastschriftId == l.Id)
+        select l;
+
+    // ---- Eigene Beiträge ----
+
+    /// <summary>Was die angemeldete Person für sich und ihre Familie zahlt, mit dem Weg zum Bezahlen.</summary>
+    public async Task<IReadOnlyList<MeinBeitrag>> MeineAsync(CancellationToken abbruch = default)
+    {
+        if (ausfuehrung.PersonId is not { } ich)
+        {
+            throw new FachlicherFehler("KEIN_ZUGRIFF", "Bitte anmelden.");
+        }
+
+        var eigene = await db.Q<Forderung>().Where(f => f.ZahlerPersonId == ich).Select(f => f.Id).ToListAsync(abbruch);
+        var konto = await KontoAsync(db, Heute, abbruch);
+        var positionen = (await db.Q<Forderungsposition>().AsNoTracking().Where(p => eigene.Contains(p.ForderungId)).OrderBy(p => p.Id).ToListAsync(abbruch)).ToLookup(p => p.ForderungId);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, positionen.SelectMany(g => g).Select(p => p.PersonId).ToList(), abbruch);
+        var ergebnis = new List<MeinBeitrag>();
+        foreach (var id in eigene)
+        {
+            if ((await StaendeAsync(id, Bankkalender.Ab(Heute.AddYears(1)), abbruch)).FirstOrDefault() is not { } s)
+            {
+                continue;   // storniert
+            }
+
+            // Ohne Hindernis in einem Jahr: Der Einzug kommt von selbst.
+            var zahlen = s.Zeile.Stand is Forderungsstand.Offen or Forderungsstand.Zurueckgegeben && (s.Zeile.Hindernis is not null || konto?.GlaeubigerId is null);
+            ergebnis.Add(new(s.Zeile, positionen[id].Select(p => new Positionszeile(namen[p.PersonId], p.Text, p.BetragCent)).ToList(),
+                s.Mandat is { } m ? Iban.Verdeckt(m.Iban) : null,
+                zahlen && konto is not null ? new(konto.Kontoinhaber, Iban.Lesbar(konto.Iban), Verwendungszweck(s.Zeile.Nummer),
+                    GiroCode.Text(konto.Kontoinhaber, konto.Iban, konto.Bic, s.Zeile.OffenCent, Verwendungszweck(s.Zeile.Nummer))) : null));
+        }
+
+        return ergebnis.OrderByDescending(b => b.Forderung.Nummer).ToList();
+    }
+
     // ---- Zahlungen von Hand ----
 
     /// <summary>Überweisung oder Barzahlung; ein negativer Betrag ist eine Erstattung.</summary>
     public async Task<NaechsteSchritte> ZahlungEintragenAsync(Guid forderungId, Zahlungsart art, long betragCent, DateOnly tag, CancellationToken abbruch = default)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
-        if (art == Zahlungsart.Lastschrift || !Enum.IsDefined(art))
+        if (art is not (Zahlungsart.Ueberweisung or Zahlungsart.Bar))
         {
-            throw new FachlicherFehler("ART_UNGUELTIG", "Lastschriften buchen Sie beim Einzug.");
+            throw new FachlicherFehler("ART_UNGUELTIG", "Von Hand buchen Sie nur Überweisung und Barzahlung.");
         }
 
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);

@@ -11,7 +11,7 @@ Jede Schnittstelle liegt hinter einem Port (`I…`) mit Mock-Adapter in `VereinP
 | Zahlungsanbieter (Port nach FA-312; zuerst Mollie) | beides | Online-Zahlung und Erstattung für Tickets, Startgelder, Shop und Spenden: PayPal, Karte, Apple Pay, Google Pay, Wero ⚑ | 15, 21, 23, 24, 25 | geplant |
 | GiroCode (EPC-QR) | aus | Überweisung mit ausgefülltem Zweck | 3, 15, 21, 23, 25 | geplant |
 | Mail über Brevo (REST, Webhook) | beides | Postausgang: Versand und Rückmeldungen (FA-409 bis FA-411) | 4 | geplant |
-| Mail (SMTP) | aus | Postausgang, Rückfall (FA-412) | 4 | geplant, Paket MailKit nach Freigabe |
+| Mail (SMTP) | aus | Postausgang, Rückfall (FA-412) | 4 | geplant, mit MailKit |
 | Web Push (VAPID) an die Push-Dienste von Google, Mozilla, Microsoft und Apple; Inhalt verschlüsselt, der Dienst sieht nur Gerät und Zeitpunkt ⚑ prüfen: Datenschutzhinweis und Drittland | aus | Postausgang | 4 | umgesetzt 20.12.2026, aus bis `Push:Art=WebPush` |
 | ICS/webcal | aus | Kalender-Abo | 4 | geplant |
 | Ergebnisquellen (nuLiga/click-TT, fussball.de, DeWIS, Challonge, Tournify, HTML) | ein | Fremdergebnisse ⚑ Nutzungsbedingungen | 11 | geplant |

@@ -35,6 +35,13 @@ builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellun
     new VereinPerfekt.Adapters.Mocks.MockZustellung(s.GetRequiredService<ILogger<VereinPerfekt.Adapters.Mocks.MockZustellung>>(), nurScheinbar));
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.PostausgangVersand>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.TaeglichesAufraeumen>();
+builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Zahlungsabgleich>();
+// Online-Zahlung: bis zum Mollie-Adapter nur der Testanbieter, und nur in der Entwicklung (FA-314, FA-316).
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddSingleton<VereinPerfekt.Adapters.Mocks.MockZahlungsanbieter>();
+    builder.Services.AddSingleton<VereinPerfekt.Application.Finanzen.IZahlungsanbieter>(s => s.GetRequiredService<VereinPerfekt.Adapters.Mocks.MockZahlungsanbieter>());
+}
 
 // Anmeldung: Baustein aus webkern (Passwort + TOTP, Passkey; SAML/OIDC je Instanz). Klick-Anmeldung nur in der Entwicklung.
 builder.Services.AddAnmeldeOberflaeche<VereinPerfekt.Web.Components.Layout.LeeresLayout, VereinPerfekt.Web.Components.Zugang.AnmeldeKopf>();
@@ -54,6 +61,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OhneCache.Add("/mitglieder");
     o.OhneCache.Add("/personen");
     o.OhneCache.Add("/finanzen");
+    o.OhneCache.Add("/beitraege");
     o.OhneCache.Add("/nachrichten");
     o.OhneCache.Add("/teilhabe");
     o.OhneCache.Add("/training");

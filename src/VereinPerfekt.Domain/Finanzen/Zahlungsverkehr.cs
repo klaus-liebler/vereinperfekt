@@ -79,6 +79,8 @@ public enum Zahlungsart
     Ueberweisung,
     [Description("bar")]
     Bar,
+    [Description("online")]
+    Online,
 }
 
 /// <summary>
@@ -99,6 +101,9 @@ public class Zahlung : Ereignissatz
 
     /// <summary>Nur bei der Art Lastschrift.</summary>
     public Guid? LastschriftId { get; set; }
+
+    /// <summary>Nur bei der Art Online.</summary>
+    public Guid? OnlinezahlungId { get; set; }
 }
 
 /// <summary>IBAN und Gläubiger-ID mit Prüfziffern nach ISO 7064 (Modulo 97).</summary>

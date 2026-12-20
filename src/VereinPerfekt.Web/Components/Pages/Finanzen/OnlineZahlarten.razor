@@ -1,0 +1,43 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject OnlinezahlungsDienst Dienst
+
+@* Freischaltung der Online-Zahlarten je Zweck (FA-314). *@
+<h2>Online-Zahlung</h2>
+<FehlerHinweis Fehler="fehler" />
+@if (zeilen is { Count: 0 })
+{
+    <p>Auf diesem Server ist kein Zahlungsanbieter eingerichtet.</p>
+}
+else if (zeilen is not null)
+{
+    <p class="fussnote">Der Anbieter verlangt für jede Zahlung eine Gebühr. Überweisung und Lastschrift bleiben immer möglich.</p>
+    @foreach (var z in zeilen)
+    {
+        <label class="auswahl"><input type="checkbox" checked="@z.Eingeschaltet" disabled="@(!DarfFuehren)" @onchange="e => SchaltenAsync(z, e.Value is true)" /> @Anzeige.Text(z.Zweck): @Anzeige.Text(z.Zahlart) (@z.Anbieter)</label>
+    }
+}
+
+@code {
+    [Parameter] public bool DarfFuehren { get; set; }
+
+    private IReadOnlyList<Zahlartzeile>? zeilen;
+    private FachlicherFehler? fehler;
+
+    protected override async Task OnInitializedAsync() => zeilen = await Dienst.FreischaltungAsync();
+
+    private async Task SchaltenAsync(Zahlartzeile z, bool ein)
+    {
+        fehler = null;
+        try
+        {
+            await Dienst.SchaltenAsync(z.Zweck, z.Zahlart, z.Anbieter, ein);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        zeilen = await Dienst.FreischaltungAsync();
+    }
+}

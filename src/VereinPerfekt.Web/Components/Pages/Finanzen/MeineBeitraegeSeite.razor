@@ -1,0 +1,104 @@
+@page "/beitraege"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject ZahlungsDienst Dienst
+@inject OnlinezahlungsDienst Online
+@inject NavigationManager Navigation
+
+@* Eigene Beiträge (FA-315): Aufstellung, GiroCode, Online-Zahlung. Rückkehr vom Anbieter mit ?zahlung=…: nur ein Anlass nachzusehen. *@
+<PageTitle>Meine Beiträge – VereinPerfekt</PageTitle>
+<h1>Meine Beiträge</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (rueckkehr is { } r)
+{
+    <p class="@(r == Anbieterstand.Bezahlt ? "naechste-schritte" : "hinweis")" role="status">@(r switch
+    {
+        Anbieterstand.Bezahlt => "Ihre Zahlung ist angekommen. Danke!",
+        Anbieterstand.Offen => "Die Zahlung ist noch nicht bestätigt. Sie müssen nichts tun, wir sehen weiter nach.",
+        _ => "Die Zahlung wurde abgebrochen. Es wurde nichts abgebucht.",
+    })</p>
+}
+@if (liste is { Count: 0 })
+{
+    <p>Für Sie ist nichts gefordert.</p>
+}
+@foreach (var b in liste ?? [])
+{
+    var f = b.Forderung;
+    <section aria-labelledby="@($"f{f.Nummer}")">
+        <h2 id="@($"f{f.Nummer}")">Beitrag RE@(f.Nummer): @Geld.Text(f.BetragCent)</h2>
+        <PostenTabelle Zeilen="b.Positionen" />
+        @if (f.Stand == Forderungsstand.Bezahlt)
+        {
+            <p><strong>Bezahlt.</strong> Danke!</p>
+        }
+        else if (b.Ueberweisung is not { } u)
+        {
+            <p>@Geld.Text(f.OffenCent) buchen wir ab dem @f.Faellig.ToString("dd.MM.yyyy")@(b.Konto is { } k ? $" vom Konto {k}" : "") ab. Sie müssen nichts tun.</p>
+        }
+        else
+        {
+            @if (f.Stand == Forderungsstand.Zurueckgegeben)
+            {
+                <p class="hinweis">Die Lastschrift hat nicht geklappt. Bitte überweisen Sie.</p>
+            }
+            <p><strong>Noch offen: @Geld.Text(f.OffenCent)</strong>, bitte bis zum @f.Faellig.ToString("dd.MM.yyyy").</p>
+            @if (zahlarten.Count > 0)
+            {
+                <p class="knopfreihe">
+                    @foreach (var z in zahlarten)
+                    {
+                        <button type="button" disabled="@laeuft" aria-label="@($"Beitrag RE{f.Nummer} mit {Anzeige.Text(z)} bezahlen")" @onclick="() => BezahlenAsync(f.Id, z)">@Anzeige.Text(z)</button>
+                    }
+                </p>
+            }
+            <h3>Überweisen</h3>
+            <p>@u.Empfaenger<br />IBAN: @u.Iban<br />Verwendungszweck: @u.Verwendungszweck</p>
+            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(u.GiroCode)" alt="GiroCode mit denselben Angaben für die Banking-App" width="200" height="200" /></p>
+            <p class="fussnote">In der Banking-App „QR-Überweisung“ oder „GiroCode“ wählen und scannen. Passt der Betrag gerade nicht? Bitte melden Sie sich bei der Kasse, das bleibt vertraulich.</p>
+        }
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "zahlung")] private Guid? Zahlung { get; set; }
+
+    private IReadOnlyList<MeinBeitrag>? liste;
+    private IReadOnlyList<Onlinezahlart> zahlarten = [];
+    private Anbieterstand? rueckkehr;
+    private FachlicherFehler? fehler;
+    private bool laeuft;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (Zahlung is { } z)
+            {
+                rueckkehr = await Online.AbgleichenAsync(z);
+            }
+
+            zahlarten = await Online.ZahlartenAsync(Zahlungszweck.Beitrag);
+            liste = await Dienst.MeineAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task BezahlenAsync(Guid forderung, Onlinezahlart art)
+    {
+        (fehler, laeuft) = (null, true);
+        try
+        {
+            Navigation.NavigateTo((await Online.BeginnenAsync(forderung, art, id => Navigation.ToAbsoluteUri($"beitraege?zahlung={id}"))).AbsoluteUri, forceLoad: true);
+        }
+        catch (FachlicherFehler f)
+        {
+            (fehler, laeuft) = (f, false);
+        }
+    }
+}

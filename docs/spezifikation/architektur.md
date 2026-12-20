@@ -135,6 +135,10 @@ Lastschrift die erste ist und ob ein Mandat verfallen ist, wird daraus berechnet
 diesen bekommen hat. Der zweite Weg zur Forderung (`Zahlung.ForderungId` neben `LastschriftId`) ist nötig, weil Überweisungen keine Lastschrift haben.
 Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stammt aus VhsPerfekt und wäre ein Kandidat für webkern.
 
+**Online-Zahlung:** `IZahlungsanbieter` ist der Port (anlegen, Stand, erstatten, Auskunft), `OnlinezahlungsDienst` der einzige Nutzer. `Zahlartfreigabe` hält die
+Freischaltung, `Onlinezahlung` den begonnenen Vorgang; bezahlt ist er, sobald eine `Zahlung` darauf verweist. Aufrufe beim Anbieter laufen nie innerhalb
+einer Transaktion. `MockZahlungsanbieter` gibt es nur in der Entwicklung, seine Bezahlseite ist `/entwicklung/zahlung/{Referenz}`.
+
 ## Mitteilungen aufs Handy (Modul 4)
 
 `Pushabo` ist ein angemeldeter Browser einer Person. Der Postausgang bekommt je Gerät einen Eintrag, damit ein Fehlschlag nur dieses Gerät

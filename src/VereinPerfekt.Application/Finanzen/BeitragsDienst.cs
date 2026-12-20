@@ -300,12 +300,10 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         if (await db.Q<Zahlung>().Where(z => z.ForderungId == forderungId).SumAsync(z => z.BetragCent, abbruch) != 0
-            || await (from l in db.Q<Lastschrift>()
-                      join e in db.Q<Lastschriftlauf>() on l.LastschriftlaufId equals e.Id
-                      where l.ForderungId == forderungId && e.BeendetDurchId == null && !db.Q<Zahlung>().Any(z => z.LastschriftId == l.Id)
-                      select l.Id).AnyAsync(abbruch))
+            || await ZahlungsDienst.OffeneLastschriften(db).AnyAsync(l => l.ForderungId == forderungId, abbruch)
+            || await OnlinezahlungsDienst.Laufende(db).AnyAsync(o => o.ForderungId == forderungId, abbruch))
         {
-            throw new FachlicherFehler("SCHON_GEZAHLT", "Zu dieser Forderung ist Geld eingegangen oder ein Einzug läuft. Bitte erst erstatten oder den Einzug verwerfen.",
+            throw new FachlicherFehler("SCHON_GEZAHLT", "Zu dieser Forderung ist Geld eingegangen oder eine Zahlung läuft. Bitte erst erstatten, den Einzug verwerfen oder abwarten.",
                 abhilfe: new("Offene Forderungen", "finanzen/offen"));
         }
 
