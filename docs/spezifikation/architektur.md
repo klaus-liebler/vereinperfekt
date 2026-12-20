@@ -240,6 +240,15 @@ Version vergleichen → bei Unterschied neue Version ablegen und ihre Nummer mel
 - `/live/{code}` benutzt einen `Zugangslink`, keine Turnier-Id; ein Widerruf beendet auch den Meldekanal.
 - Der öffentliche Ausschnitt ist ein eigener Typ im Application-Projekt, damit kein Feld aus Versehen nach außen gelangt; ein Test hält die Feldliste fest.
 
+Oberfläche im Ordner `web/`, aufgebaut wie in Podium (Vite, Lit, TypeScript; three.js und `@types/three` erst mit FA-913), Typprüfung `tsc --noEmit`:
+
+- Zwei getrennte Programmpakete: die Handy-Seite nur mit Lit, Monitor und Leinwand mit three.js. Die Handy-Seite lädt nie three.js.
+- **Anders als Podium keine Einzeldatei:** Der Webschutz erlaubt keine Inline-Skripte. Vite schreibt gewöhnliche Dateien mit Prüfsumme im Namen nach
+  `src/VereinPerfekt.Web/wwwroot/live` und `wwwroot/anzeige`; das Plugin `vite-firmware-single-file` wird nicht gebraucht.
+- Das Bauergebnis wird eingecheckt, damit `dotnet build` und die Installation ohne Node laufen. ⚑ Absichern, dass Quelle und Ergebnis zusammenpassen.
+- Beim Entwickeln leitet der Vite-Server die Datenabrufe an das laufende ASP.NET-Programm weiter.
+- `wwwroot/anzeige` darf die bestehenden Adressen `/anzeige` und `/anzeige/{code}` (Kopplung) nicht verdecken.
+
 ## Teilhabeprofil und Feldschutz (Modul 6)
 
 `Teilhabeangabe` ist eine unveränderliche Fassung je Person und Art (was hilft, vermeiden, Kommunikation, Notfall); es gilt die jüngste. Sie ist
