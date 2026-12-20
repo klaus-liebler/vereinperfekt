@@ -110,6 +110,10 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
   in TYPO3 14.3 geprüft.
 - WordPress-Plugin in `einbettung/wordpress/vereinperfekt` (ab 6.5): dynamischer Block (Editor-Skript ohne Build-Schritt) und
   Shortcode `[vereinperfekt_antrag]`, Einstellungsseite für die Serveradresse; in WordPress 6.9 geprüft.
+- QR-Code (QRCoder über `Webkern.Sicherheit.QrCode`, kein neues Paket) und Aushang A4 zeigen auf `Verein:OeffentlicheAdresse`; steht dort
+  nur der eigene Rechner, warnt die Seite.
+- Eingangsbestätigung: `Postausgangseintrag` geht an genau einen Empfänger, `EmpfaengerPersonId` oder `MitgliedsantragId` (geprüft in der
+  Datenbank), eingestellt in derselben Transaktion wie der Antrag, Kanal `OnlineAntrag`.
 
 ## Vereinsprofil
 

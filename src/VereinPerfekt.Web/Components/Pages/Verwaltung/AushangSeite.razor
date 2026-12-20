@@ -1,0 +1,86 @@
+@page "/verwaltung/einbettung/aushang"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Antraege
+@using VereinPerfekt.Web.Oeffentlich
+@inject AntragDienst Dienst
+@inject IConfiguration Konfiguration
+
+<PageTitle>Aushang „Mitglied werden“ – VereinPerfekt</PageTitle>
+
+@* Druckbarer Aushang A4 mit QR-Code zum Mitgliedsantrag (FA-211). Beim Drucken bleibt nur der Aushang übrig (app.css, @media print). *@
+<div class="nur-bildschirm">
+    <h1>Aushang „Mitglied werden“</h1>
+    <p class="einleitung">Für das Schwarze Brett, die Halle oder den Infostand: eine Seite A4 mit QR-Code zum Online-Antrag.</p>
+    @if (!freigabe.Erlaubt)
+    {
+        <p class="hinweis">@freigabe.Erklaerung</p>
+    }
+    else if (formular is not null)
+    {
+        @if (unbekannt)
+        {
+            <p class="hinweis" role="alert">Die Abteilung „@Abteilung“ gibt es nicht (mehr); der Aushang gilt für den ganzen Verein.</p>
+        }
+        @if (Antragslink.NurLokal(server))
+        {
+            <p class="hinweis">@Antragslink.HinweisLokal</p>
+        }
+        <form class="filter" method="get" action="verwaltung/einbettung/aushang">
+            <label>
+                Abteilung
+                <select name="abteilung">
+                    <option value="">ganzer Verein</option>
+                    @foreach (var a in formular.Abteilungen)
+                    {
+                        <option value="@a.Schluessel" selected="@(a == wahl)">@(a.Bereich is { } b ? $"{b}: {a.Name}" : a.Name)</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="leise">Anzeigen</button>
+            <button type="button" data-drucken>Drucken</button>
+        </form>
+        <p><a href="verwaltung/einbettung">zurück zur Einbettung</a></p>
+    }
+</div>
+
+@if (formular is not null)
+{
+    <article class="aushang" aria-label="Vorschau Aushang">
+        <p class="aushang-verein">@formular.Verein</p>
+        <h2>Mitglied werden</h2>
+        @if (wahl is not null)
+        {
+            <p class="aushang-abteilung">@wahl.Name</p>
+        }
+        <p>QR-Code mit der Handykamera scannen und den Antrag gleich online ausfüllen.</p>
+        <img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(link)" alt="@($"QR-Code zu {link}")" />
+        <p>oder im Browser öffnen:<br /><span class="aushang-adresse">@link</span></p>
+        <p>Alle sind willkommen. Wer Unterstützung braucht, kann das im Antrag angeben. Auch ein Probetraining ist möglich.</p>
+    </article>
+}
+
+@code {
+    [SupplyParameterFromQuery] private string? Abteilung { get; set; }
+
+    private Freigabe freigabe = Freigabe.Ja;
+    private Antragsformular? formular;
+    private AbteilungWahl? wahl;
+    private bool unbekannt;
+    private string server = "";
+    private string link = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        freigabe = await Dienst.DarfBearbeitenAsync();
+        if (!freigabe.Erlaubt)
+        {
+            return;
+        }
+
+        formular = await Dienst.FormularAsync();
+        wahl = formular.Abteilungen.FirstOrDefault(a => a.Schluessel == Abteilung);
+        unbekannt = wahl is null && !string.IsNullOrEmpty(Abteilung);
+        server = Antragslink.Server(Konfiguration);
+        link = Antragslink.Adresse(server, wahl?.Schluessel);
+    }
+}

@@ -18,6 +18,9 @@ Musikverein Höpfingen, SC09 Greven, CDU Greven; Demodaten zeigen **erfundene** 
 - **Direkt auf `main` arbeiten**, keine Feature-Branches, keine Pull Requests (wie SchulPerfekt). Pushen nur, wenn Klaus es freigibt
   (Erstanlage am 19.12.2026 im Auftrag gepusht). Commit-Trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - **Dieses Repository ist öffentlich:** keine Servernamen, Adressen, Zugangsdaten, echten Personendaten; Beispiele mit `verein.example.org`.
+- **Prüfaufwand nach Komplexität** (Klaus, 20.12.2026, heiße Entwicklungsphase): Dienste, Datenmodell, Postausgang, Rechte und Prüfregeln mit
+  Tests; Oberfläche ohne Verflechtung nur bauen und kurz ansehen, nicht bei jeder Änderung die ganze Suite. Ausgelassenes in `fahrplan.md`
+  unter „Vor dem ersten Release nachholen“ notieren.
 - Neue Pakete nur nach Rückfrage (erlaubte Liste in `Directory.Packages.props`).
 
 ## Befehle
@@ -32,7 +35,7 @@ dotnet run --project src/VereinPerfekt.Web --launch-profile http   # http://loca
 Neue Ansicht = Befehl mit fester Nummer in `src/VereinPerfekt.Web/VereinPerfektBefehle.cs` (vergebene Nummern nie ändern) oder
 `Ausnehmen(...)`. Browserprüfung per Headless-Chrome, mobil mit 390 px.
 
-## Stand (19.12.2026)
+## Stand (20.12.2026)
 
 I0 fertig (Spezifikation mit 26 Modulen, Turnierkern, Vorführung im Speicher, inzwischen ersetzt). I1 Teil 1: PostgreSQL mit
 Ausschlussbedingungen, Personen/Familie/Verein bitemporal, `MitgliederDienst`, `/mitglieder`, `/mitglieder/aufnehmen`, `/personen/{id}`,
@@ -40,4 +43,4 @@ Demodaten SC26 Greven. Anmeldung mit `Webkern.Sicherheit` (Brücke `Web/Sicherhe
 Klick-Anmeldung, z. B. `jonas.brinkmann` = Geschäftsführung, `lena.kemper` = Trainerin, `anna.brinkmann` = Elternteil, `ute.hoffmann` = Vorstand). Vereinsprofil (`/verwaltung/vereinsprofil`), Postausgang mit
 Mock-Zustellung (`/postausgang`). I1 fertig. I2 Teil 1: Turniere in der Datenbank
 (`TurnierDienst`, `/turniere`, `/turniere/{id}` Leitung, `/turniere/{id}/live` und `/monitor` öffentlich; Teil 2: Feld-Links `/feld/{code}` und Monitor-Kopplung `/anzeige/{code}`; Teil 3: Feldauswahl `?felder=`, Zwischenstände, Korrektur nur Turnierleitung; Teil 4: Losentscheid, Kriterienreihenfolge je Turnier; Teil 5: Hinweisfolien und Folienplan (`MonitorDienst`); Teil 6: Online-Meldung mit Kader (`MeldeDienst`, `/meldung/{code}`, Demo-Link `/meldung/SVAUENTAL-DEMO`); Teil 7: Fundbüro (`FundbueroDienst`, `/fundbuero`, öffentlich `/fundbuero/verlust`, Automatik `FundbueroAufraeumen`); Teil 8: Auswärtsturniere (`AuswaertsDienst`, `/auswaerts`, Mitfahrbörse, Kaderexport; `kerstin.overbeck` = Mutter ohne Mitgliedschaft), Kaderangaben und Kaderfrist je Turnier; Demodaten „Hallencup
-E-Jugend“ am Starttag, Vereinsmeisterschaft Tischtennis in Planung, Fundsachen und Verlustmeldungen, Einladung „Auental-Cup“); Teil 9: Online-Mitgliedsantrag und Einbettung (`AntragDienst`, `/mitglieder/antraege`, `/verwaltung/einbettung`, öffentlich `/antrag`, `/einbetten/mitgliedsantrag`, API `/api/v1/oeffentlich`, Web-Komponente `wwwroot/einbetten/verein.js`, TYPO3-Extension unter `einbettung/typo3/vereinperfekt`, WordPress-Plugin unter `einbettung/wordpress/vereinperfekt`; Webschutz aus webkern ist aktiv, keine Inline-Skripte oder `<style>`-Elemente), 120 Tests. Weiter mit I2 laut `docs/spezifikation/fahrplan.md`.
+E-Jugend“ am Starttag, Vereinsmeisterschaft Tischtennis in Planung, Fundsachen und Verlustmeldungen, Einladung „Auental-Cup“); Teil 9: Online-Mitgliedsantrag und Einbettung (`AntragDienst`, `/mitglieder/antraege`, `/verwaltung/einbettung`, öffentlich `/antrag`, `/einbetten/mitgliedsantrag`, API `/api/v1/oeffentlich`, Web-Komponente `wwwroot/einbetten/verein.js`, TYPO3-Extension unter `einbettung/typo3/vereinperfekt`, WordPress-Plugin unter `einbettung/wordpress/vereinperfekt`; Webschutz aus webkern ist aktiv, keine Inline-Skripte oder `<style>`-Elemente); Teil 11: QR-Code und Aushang (`/verwaltung/einbettung/aushang`), Eingangsbestätigung über den Postausgang (Empfänger Person oder Mitgliedsantrag), 128 Tests. Weiter mit I2 laut `docs/spezifikation/fahrplan.md`.

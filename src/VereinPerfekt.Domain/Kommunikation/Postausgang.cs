@@ -11,7 +11,8 @@ public enum Zustellweg
 
 /// <summary>
 /// Nachricht im Postausgang (Q-13: alles nach außen läuft hier durch). Unveränderlich; Versandversuche sind eigene Ereignisse, der Stand
-/// ergibt sich daraus. Empfänger ist eine Person; die Adresse wird beim Einstellen festgehalten (Nachweis, wohin geschickt wurde).
+/// ergibt sich daraus. Empfänger ist genau eines von beiden: eine Person oder – solange es noch keine gibt – wer einen Mitgliedsantrag gestellt
+/// hat. Die Adresse wird beim Einstellen festgehalten (Nachweis, wohin geschickt wurde).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Postausgangseintrag
@@ -20,7 +21,11 @@ public class Postausgangseintrag
 
     public Guid VorgangId { get; set; }
 
-    public Guid EmpfaengerPersonId { get; set; }
+    /// <summary>Empfangende Person; leer, wenn die Nachricht an <see cref="MitgliedsantragId"/> geht.</summary>
+    public Guid? EmpfaengerPersonId { get; set; }
+
+    /// <summary>Antrag, dessen Absender/in die Nachricht bekommt (noch keine Person, UC-201); sonst leer.</summary>
+    public Guid? MitgliedsantragId { get; set; }
 
     public Zustellweg Weg { get; set; }
 

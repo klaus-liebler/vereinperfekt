@@ -128,6 +128,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Turniere.Folienplanschritt>().HasIndex(f => new { f.TurnierId, f.GeraetezugangId, f.Position }).IsUnique();
         builder.Entity<Domain.Turniere.Turnierkriterium>().HasIndex(k => new { k.TurnierId, k.Position }).IsUnique();
         builder.Entity<Domain.Turniere.Geraetezugangswiderruf>().HasIndex(w => w.GeraetezugangId).IsUnique();
+        // Nachricht an eine Person oder an die antragstellende Person eines Mitgliedsantrags, nie beides und nie keines
+        builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_ein_Empfaenger",
+            "(\"EmpfaengerPersonId\" IS NULL) <> (\"MitgliedsantragId\" IS NULL)"));
         ModellErgaenzen(builder);
     }
 

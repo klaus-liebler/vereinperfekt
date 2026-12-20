@@ -25,7 +25,8 @@ public static class VereinPerfektBefehle
         .Bereich("Verwaltung", g => g
             .Ansicht("Vereinsprofil", "verwaltung/vereinsprofil", "grundart begriffe stimmrecht altersgrenzen satzung", nummer: 92)
             .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93)
-            .Ansicht("Einbettung in die Website", "verwaltung/einbettung", "website typo3 wordpress iframe formular einbinden homepage", nummer: 94))
+            .Ansicht("Einbettung in die Website", "verwaltung/einbettung", "website typo3 wordpress iframe formular einbinden homepage", nummer: 94)
+            .Ansicht("Aushang Mitglied werden", "verwaltung/einbettung/aushang", "qr code plakat drucken a4 schwarzes brett mitgliedsantrag", nummer: 95))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)

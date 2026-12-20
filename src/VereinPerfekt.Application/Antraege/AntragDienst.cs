@@ -2,9 +2,11 @@ using System.Net.Mail;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 
@@ -53,9 +55,11 @@ public sealed record AntragZeile(Guid Id, DateTimeOffset EingegangenAm, string N
 /// Online-Mitgliedsantrag (UC-201, UC-202, FA-204, FA-211): öffentliches Einreichen ohne Konto – von der eigenen Seite, aus der Web-Komponente,
 /// dem iframe oder einem Plugin – und Bearbeitung durch die Geschäftsführung. Annehmen legt über <see cref="MitgliederDienst"/> das Mitglied an.
 /// </summary>
-public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
+public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, Postausgang postausgang)
 {
     public const int Volljaehrig = 18;
+
+    public const string AnlassEingang = "Eingangsbestätigung Mitgliedsantrag";
 
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -115,12 +119,12 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         }
 
         var formular = await FormularAsync(abbruch);
-        var gewaehlt = new List<Guid>();
+        var gewaehlt = new List<AbteilungWahl>();
         foreach (var a in e.Abteilungen.Where(a => !string.IsNullOrWhiteSpace(a)).Distinct())
         {
             var treffer = formular.Abteilungen.FirstOrDefault(x => x.Id.ToString() == a.Trim() || x.Schluessel == a.Trim().ToLowerInvariant())
                           ?? throw new FachlicherFehler("ABTEILUNG", $"Die Abteilung „{a}“ gibt es nicht (mehr).");
-            gewaehlt.Add(treffer.Id);
+            gewaehlt.Add(treffer);
         }
 
         if (gewaehlt.Count > 10)
@@ -131,7 +135,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var antrag = new Mitgliedsantrag
         {
             EingegangenAm = jetzt, Vorname = e.Vorname.Trim(), Nachname = e.Nachname.Trim(), Geburtsdatum = e.Geburtsdatum, Geschlecht = e.Geschlecht,
-            Mail = e.Mail.Trim(), Telefon = Leer(e.Telefon), Strasse = e.Strasse.Trim(), Postleitzahl = e.Postleitzahl.Trim(), Ort = e.Ort.Trim(),
+            Mail = e.Mail.Trim().ToLowerInvariant(), Telefon = Leer(e.Telefon), Strasse = e.Strasse.Trim(), Postleitzahl = e.Postleitzahl.Trim(), Ort = e.Ort.Trim(),
             ErziehungsberechtigtName = minderjaehrig ? e.ErziehungsberechtigtName!.Trim() : null,
             ErziehungsberechtigtMail = minderjaehrig ? e.ErziehungsberechtigtMail!.Trim() : null,
             Unterstuetzung = Leer(e.Unterstuetzung), Probetraining = e.Probetraining,
@@ -139,7 +143,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             Herkunft = Antragsregeln.Origin(herkunft),
         };
         db.Add(antrag);
-        db.AddRange(gewaehlt.Select(g => new Antragsabteilung { MitgliedsantragId = antrag.Id, EinheitId = g }));
+        db.AddRange(gewaehlt.Select(g => new Antragsabteilung { MitgliedsantragId = antrag.Id, EinheitId = g.Id }));
         foreach (var (art, erteilt) in new[]
                  {
                      (Einwilligungsart.Datenschutz, e.Datenschutz), (Einwilligungsart.Satzung, e.Satzung), (Einwilligungsart.Fotos, e.Fotos),
@@ -149,10 +153,41 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             db.Add(new Antragseinwilligung { MitgliedsantragId = antrag.Id, Art = art, Erteilt = erteilt, Fassung = Antragsregeln.Fassung, Zeitpunkt = jetzt });
         }
 
+        var bestaetigt = await BestaetigungEinstellenAsync(antrag, formular.Verein, gewaehlt, abbruch);
         await db.SaveChangesAsync(abbruch);
         return new(antrag.Id, NaechsteSchritte.Mit(
-            $"Danke, {antrag.Vorname}! Ihr Antrag ist angekommen. Die Geschäftsführung des {formular.Verein} meldet sich per E-Mail." +
+            $"Danke, {antrag.Vorname}! Ihr Antrag ist angekommen." +
+            (bestaetigt ? $" Eine Bestätigung geht an {antrag.Mail}." : "") +
+            $" Die Geschäftsführung des {formular.Verein} meldet sich per E-Mail." +
             (e.Probetraining ? " Zuerst geht es zum Probetraining." : "")));
+    }
+
+    /// <summary>
+    /// Eingangsbestätigung in derselben Transaktion wie der Antrag (FA-204). Die Adresse ist ungeprüft und kann einer fremden Person gehören:
+    /// Der Text enthält deshalb nichts frei Eingegebenes (kein Name, keine Angaben zur Unterstützung), und je Adresse gibt es höchstens
+    /// <see cref="Antragsregeln.BestaetigungenJeTag"/> in 24 Stunden.
+    /// </summary>
+    private async Task<bool> BestaetigungEinstellenAsync(Mitgliedsantrag antrag, string verein, IReadOnlyList<AbteilungWahl> abteilungen, CancellationToken abbruch)
+    {
+        var seit = antrag.EingegangenAm.AddHours(-24);
+        var bisher = await db.Q<Postausgangseintrag>().Where(e => e.Anlass == AnlassEingang && e.Adresse == antrag.Mail)
+            .Join(db.Q<Vorgang>().Where(v => v.Zeitpunkt > seit), e => e.VorgangId, v => v.Id, (e, _) => e.Id).CountAsync(abbruch);
+        if (bisher >= Antragsregeln.BestaetigungenJeTag)
+        {
+            return false;
+        }
+
+        var vorgang = Vorgang.Neu("Mitgliedsantrag eingegangen", antrag.EingegangenAm, Kanal.OnlineAntrag);
+        db.Add(vorgang);
+        var wunsch = abteilungen.Count == 0 ? "" : $"Gewünscht: {string.Join(", ", abteilungen.Select(a => a.Bereich is { } b ? $"{b}: {a.Name}" : a.Name))}\n";
+        postausgang.Einstellen(vorgang, antrag, $"Ihr Mitgliedsantrag beim {verein} ist angekommen",
+            $"Guten Tag,\n\nvielen Dank! Ihr Mitgliedsantrag ist am {Vereinszeit.Lokal(antrag.EingegangenAm):dd.MM.yyyy 'um' HH:mm} Uhr bei uns eingegangen.\n" + wunsch +
+            (antrag.Probetraining ? "Zuerst geht es zum Probetraining.\n" : "") +
+            "\nSo geht es weiter: Die Geschäftsführung prüft den Antrag und meldet sich per E-Mail. Diese Nachricht bestätigt nur den Eingang, " +
+            "noch nicht die Mitgliedschaft.\n\n" +
+            $"Sie haben keinen Antrag gestellt? Dann hat jemand Ihre Adresse angegeben; bitte geben Sie uns kurz Bescheid.\n\nViele Grüße\n{verein}",
+            AnlassEingang);
+        return true;
     }
 
     // ---------- Geschäftsführung ----------
@@ -289,7 +324,8 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     }
 
     private static bool GueltigeMail(string? mail) =>
-        !string.IsNullOrWhiteSpace(mail) && mail.Length <= 200 && MailAddress.TryCreate(mail.Trim(), out var m) && m.Host.Contains('.', StringComparison.Ordinal);
+        !string.IsNullOrWhiteSpace(mail) && mail.Length <= 200 && MailAddress.TryCreate(mail.Trim(), out var m)
+        && m.Address == mail.Trim() && m.Host.Contains('.', StringComparison.Ordinal);   // nur die Adresse, kein „Name <adresse>“
 
     private static void Pflicht(string? wert, string code, string text)
     {

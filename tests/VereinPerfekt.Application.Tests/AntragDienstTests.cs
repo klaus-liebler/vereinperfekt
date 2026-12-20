@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
@@ -22,7 +24,8 @@ public class AntragDienstTests(Testdatenbank t)
     private AntragDienst Dienst(PostgresDatenbank db, Guid? person)
     {
         var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
-        return new(db, new FesteAusfuehrung(person), zeit, t.Dienst(db, person, Heute));
+        var ausfuehrung = new FesteAusfuehrung(person);
+        return new(db, ausfuehrung, zeit, t.Dienst(db, person, Heute), new Postausgang(db, ausfuehrung, zeit));
     }
 
     private static AntragEntwurf Kind(string nachname) => new(
@@ -54,6 +57,8 @@ public class AntragDienstTests(Testdatenbank t)
             .Grundcode.ShouldBe("EINWILLIGUNG");
         (await Should.ThrowAsync<FachlicherFehler>(() => d.EinreichenAsync(Kind("Falsch") with { Mail = "keine-mail" }, "direkt", null, A)))
             .Grundcode.ShouldBe("MAIL");
+        (await Should.ThrowAsync<FachlicherFehler>(() => d.EinreichenAsync(Kind("Falsch") with { Mail = "Text <a@verein.example.org>" }, "direkt", null, A)))
+            .Grundcode.ShouldBe("MAIL");
         (await Should.ThrowAsync<FachlicherFehler>(() => d.EinreichenAsync(Kind("Unbekannt") with { Abteilungen = ["Reiten"] }, "direkt", null, A)))
             .Grundcode.ShouldBe("ABTEILUNG");
         (await db.Q<Mitgliedsantrag>().CountAsync(a => a.Nachname == "Ohnezustimmung" || a.Nachname == "Falsch", A)).ShouldBe(0);
@@ -82,6 +87,60 @@ public class AntragDienstTests(Testdatenbank t)
         (await db.Gueltig<Kontaktweg>(Heute).CountAsync(k => k.PersonId == person && k.Art == Kontaktart.TelefonMobil, A)).ShouldBe(1);
         (await gf.ListeAsync(true, A)).ShouldNotContain(z => z.Id == id);
         (await Should.ThrowAsync<FachlicherFehler>(() => gf.AnnehmenAsync(id, Heute, A))).Grundcode.ShouldBe("ENTSCHIEDEN");
+    }
+
+    [Fact]
+    public async Task Einreichen_stellt_Bestaetigung_ohne_freie_Eingaben_ein_und_der_Postausgang_nennt_den_Antrag()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var e = Kind("Bestaetigt") with { Vorname = "https://boese.example.com", Mail = "Bestaetigt@verein.example.org" };
+        var ergebnis = await Dienst(db, null).EinreichenAsync(e, "direkt", null, A);
+        ergebnis.Folgeschritte.Meldung.ShouldContain("Bestätigung geht an bestaetigt@verein.example.org");
+
+        var post = await db.Q<Postausgangseintrag>().SingleAsync(p => p.MitgliedsantragId == ergebnis.Wert, A);
+        (post.EmpfaengerPersonId, post.Adresse, post.Anlass).ShouldBe((null, "bestaetigt@verein.example.org", AntragDienst.AnlassEingang));
+        post.Betreff.ShouldBe("Ihr Mitgliedsantrag beim SC26 Greven ist angekommen");
+        post.Text.ShouldContain("19.12.2026 um 11:00 Uhr");
+        post.Text.ShouldContain("Fußball: Fußball E-Jugend");
+        post.Text.ShouldNotContain("boese.example.com");
+        post.Text.ShouldNotContain("Bestaetigt");
+        post.Text.ShouldNotContain("Begleitperson");
+        (await db.Q<Vorgang>().SingleAsync(v => v.Id == post.VorgangId, A)).ShouldSatisfyAllConditions(
+            v => v.Kanal.ShouldBe(Kanal.OnlineAntrag), v => v.HandelndePersonId.ShouldBeNull());
+
+        var jonas = await PersonAsync(db, "jonas.brinkmann");
+        var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
+        (await new Postausgang(db, new FesteAusfuehrung(jonas), zeit).UebersichtAsync(A)).Single(z => z.Id == post.Id)
+            .Empfaenger.ShouldBe("https://boese.example.com Bestaetigt (Antrag)");
+    }
+
+    [Fact]
+    public async Task Je_Adresse_gibt_es_nur_begrenzt_viele_Bestaetigungen_der_Antrag_geht_trotzdem_ein()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var d = Dienst(db, null);
+        for (var i = 0; i < Antragsregeln.BestaetigungenJeTag; i++)
+        {
+            await d.EinreichenAsync(Kind("Vielfach") with { Mail = "vielfach@verein.example.org" }, "direkt", null, A);
+        }
+
+        var letzter = await d.EinreichenAsync(Kind("Vielfach") with { Mail = "VIELFACH@verein.example.org" }, "direkt", null, A);
+        letzter.Folgeschritte.Meldung.ShouldNotContain("Bestätigung");
+        (await db.Q<Mitgliedsantrag>().CountAsync(a => a.Nachname == "Vielfach", A)).ShouldBe(Antragsregeln.BestaetigungenJeTag + 1);
+        (await db.Q<Postausgangseintrag>().CountAsync(p => p.Adresse == "vielfach@verein.example.org", A)).ShouldBe(Antragsregeln.BestaetigungenJeTag);
+    }
+
+    [Fact]
+    public async Task Nachricht_braucht_genau_einen_Empfaenger()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var vorgang = Vorgang.Neu("Test", new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero), Kanal.Automatik);
+        db.Add(vorgang);
+        db.Add(new Postausgangseintrag { VorgangId = vorgang.Id, Adresse = "niemand@verein.example.org" });
+        await Should.ThrowAsync<DbUpdateException>(() => db.SaveChangesAsync(A));
     }
 
     [Fact]

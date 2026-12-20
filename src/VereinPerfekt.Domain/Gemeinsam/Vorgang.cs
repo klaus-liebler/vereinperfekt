@@ -29,7 +29,7 @@ public class Vorgang
     /// <summary>Erfassungszeit (UTC) = Wissenszeit aller Versionen dieses Vorgangs.</summary>
     public DateTimeOffset Zeitpunkt { get; set; }
 
-    /// <summary>Handelnde Person; <c>null</c> bei Automatik und Startdaten.</summary>
+    /// <summary>Handelnde Person; <c>null</c> bei Automatik, Startdaten und öffentlichem Online-Antrag.</summary>
     public Guid? HandelndePersonId { get; set; }
 
     /// <summary>Bei Automatik: die Regel, die gehandelt hat.</summary>

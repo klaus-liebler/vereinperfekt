@@ -162,3 +162,19 @@ h1 small { display: block; font-size: 1rem; font-weight: normal; }
 textarea.code { width: 100%; font-family: ui-monospace, monospace; font-size: .85rem; white-space: pre; overflow-x: auto; box-sizing: border-box; }
 .einbettung-vorschau { width: 100%; height: 900px; border: 1px solid #ccc; border-radius: .4rem; }
 .haken-zeile { display: inline-flex; gap: .5rem; align-items: center; }
+/* QR-Code und Aushang (FA-211) */
+img.qr { display: block; width: 200px; height: auto; background: #fff; }
+.aushang { background: #fff; color: #000; border: 1px solid var(--vp-linie); max-width: 180mm; margin: 1rem auto; padding: 1.5rem; box-sizing: border-box; text-align: center;
+           font-size: 1.35rem; line-height: 1.4; overflow-wrap: anywhere; }
+.aushang h2 { font-size: clamp(2.2rem, 9vw, 4rem); line-height: 1.1; margin: .5rem 0; overflow-wrap: normal; }
+.aushang .aushang-verein { font-size: 1.8rem; font-weight: 700; margin: 0; }
+.aushang .aushang-abteilung { font-size: 1.9rem; margin: .25rem 0 1rem; }
+.aushang img.qr { width: min(100%, 85mm); margin: 0 auto; }
+.aushang .aushang-adresse { font-weight: 700; }
+@page aushang { size: A4 portrait; margin: 15mm; }
+@media print {
+    .kopf, .nur-bildschirm { display: none !important; }
+    main { padding: 0; max-width: none; }
+    :root { background: #fff; }
+    .aushang { page: aushang; border: 0; margin: 0 auto; padding: 0; break-inside: avoid; }
+}

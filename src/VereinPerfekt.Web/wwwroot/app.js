@@ -15,3 +15,8 @@ window.vereinperfekt = {
         try { return document.execCommand('copy'); } catch (e) { return false; }
     }
 };
+
+// Drucken ohne Inline-Skript (CSP): Knöpfe mit data-drucken.
+document.addEventListener('click', function (e) {
+    if (e.target instanceof Element && e.target.closest('[data-drucken]')) { window.print(); }
+});

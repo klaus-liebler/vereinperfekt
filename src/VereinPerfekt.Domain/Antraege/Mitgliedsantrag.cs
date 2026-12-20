@@ -136,6 +136,12 @@ public static class Antragsregeln
     /// <summary>Fassung der Einwilligungstexte; ändert sich der Text, steigt die Fassung (⚑ Texte mit dem Verein abstimmen).</summary>
     public const string Fassung = "2026-12";
 
+    /// <summary>
+    /// Höchstens so viele Eingangsbestätigungen je Mailadresse in 24 Stunden: genug für eine Familie mit mehreren Kindern, zu wenig, um über
+    /// das öffentliche Formular ein fremdes Postfach zu füllen. Der Antrag selbst geht immer ein.
+    /// </summary>
+    public const int BestaetigungenJeTag = 6;
+
     /// <summary>Normalisiert eine Website-Adresse auf ihren Origin (Schema, Host, ggf. Port); <c>null</c>, wenn keine gültige http(s)-Adresse.</summary>
     public static string? Origin(string? adresse)
     {

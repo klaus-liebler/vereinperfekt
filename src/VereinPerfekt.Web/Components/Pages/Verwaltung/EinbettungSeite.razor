@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @using VereinPerfekt.Application.Antraege
 @using VereinPerfekt.Domain.Antraege
+@using VereinPerfekt.Web.Oeffentlich
 @inject AntragDienst Dienst
 @inject IConfiguration Konfiguration
 
@@ -99,6 +100,16 @@ else
                 <h3>Nur ein Link</h3>
                 <textarea readonly class="code" rows="1" id="code-link" aria-label="Code Link">@Link</textarea>
                 <button type="button" class="leise" @onclick='() => KopierenAsync(Link, "code-link")'>kopieren</button>
+                <p class="fussnote">Für Social Media, E-Mails oder die Vereinszeitung.</p>
+
+                <h3>QR-Code und Aushang</h3>
+                <p>Der QR-Code öffnet den Antrag@(AbteilungName is { } name ? $" mit vorgewählter Abteilung „{name}“" : "") auf dem Handy.</p>
+                @if (Antragslink.NurLokal(Server))
+                {
+                    <p class="hinweis">@Antragslink.HinweisLokal</p>
+                }
+                <img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(Link)" alt="@($"QR-Code zu {Link}")" width="200" height="200" />
+                <p><a class="knopf" href="@Antragslink.Aushang(abteilung)">Aushang (A4) ansehen und drucken</a></p>
                 @if (kopiert is not null)
                 {
                     <p role="status" class="fussnote">@kopiert</p>
@@ -122,7 +133,9 @@ else
     private string? kopiert;
     private NaechsteSchritte? schritte;
 
-    private string Server => (Konfiguration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/").TrimEnd('/');
+    private string Server => Antragslink.Server(Konfiguration);
+
+    private string? AbteilungName => abteilungen.FirstOrDefault(a => a.Schluessel == abteilung)?.Name;
 
     private string Attribute => (abteilung.Length > 0 ? $" abteilung=\"{abteilung}\"" : "") + (farbe != "#1f5f99" ? $" farbe=\"{farbe}\"" : "");
 
@@ -136,7 +149,7 @@ else
     private string Shortcode => "[vereinperfekt_antrag" + (abteilung.Length > 0 ? $" abteilung=\"{abteilung}\"" : "") +
                                 (farbe != "#1f5f99" ? $" farbe=\"{farbe}\"" : "") + "]";
 
-    private string Link => abteilung.Length > 0 ? $"{Server}/antrag/{abteilung}" : $"{Server}/antrag";
+    private string Link => Antragslink.Adresse(Server, abteilung);
 
     protected override async Task OnInitializedAsync()
     {
