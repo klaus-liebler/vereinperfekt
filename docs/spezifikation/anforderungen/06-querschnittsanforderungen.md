@@ -37,4 +37,4 @@ Auftrag Klaus (19.12.2026). Ergänzt [Modul 6](module/06-inklusion-und-besondere
 | Q-24 | Keine Funktion setzt Schrift, Hören oder Feinmotorik voraus: große Ziele (mind. 44 px), Symbole mit Text, Vorlesen über Systemfunktionen, keine Zeitdruck-Dialoge. |
 | Q-25 | Ranglisten, Anwesenheitsquoten und Leistungsdaten sind nie öffentlich ohne Einwilligung; Leistungsgruppen statt Ausschluss. |
 | Q-26 | Kosten dürfen nicht ausschließen: Ermäßigungen und Zuschüsse diskret (nur Kasse sieht den Grund). |
-| Q-27 | Wer nur vorübergehend zuständig ist (Vertretung, Aushilfe), sieht besonders geschützte Angaben nur mit ausdrücklicher Freigabe der Familie, nur für die Dauer der Aufgabe und protokolliert (Klaus, 20.12.2026). |
+| Q-27 | Wer nur vorübergehend zuständig ist (Vertretung, Aushilfe), sieht besonders geschützte Angaben nur mit ausdrücklicher Freigabe der Familie, nur für die Dauer der Aufgabe und protokolliert (Klaus, 20.12.2026). Notfallkontakte sieht sie in dieser Zeit immer (Grundsatz 4, Modul 6). |

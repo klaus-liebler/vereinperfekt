@@ -88,7 +88,7 @@ public class Aufbewahrungsfrist : BitemporaleVersion
 /// <param name="Nachrichten">Gruppennachrichten und Lesebestätigungen: Löschung so viele Tage nach dem Versand.</param>
 /// <param name="Teilhabezugriffe">Protokoll, wer ein Teilhabeprofil geöffnet hat: Löschung so viele Tage nach dem Zugriff.</param>
 /// <param name="Anwesenheit">Anwesenheit und Rückmeldungen: Löschung so viele Tage nach dem Termin; Abrechnungen behalten eigene Belege.</param>
-/// <param name="Gaeste">Gäste und Probetraining: Löschung so viele Tage nach dem Besuch (Vorgabe noch nicht bestätigt, ⚑ prüfen).</param>
+/// <param name="Gaeste">Gäste und Probetraining: Löschung so viele Tage nach dem Besuch (Klaus, 20.12.2026).</param>
 public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen, int Nachrichten, int Teilhabezugriffe, int Anwesenheit, int Gaeste)
 {
     public const int Hoechstens = 730;

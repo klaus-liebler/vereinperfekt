@@ -46,18 +46,11 @@ else
                 {
                     <p>Für den Notfall sind Hinweise hinterlegt.</p>
                 }
-                @if (h.Notfall)
-                {
-                    <form method="post" action="@($"teilhabe/notfall/{h.PersonId}")">
-                        <input type="hidden" name="_handler" value="oeffnen" />
-                        <AntiforgeryToken />
-                        <button type="submit" class="leise" aria-label="@($"Notfallkontakte und Hinweise für {h.Name} öffnen")">Im Notfall öffnen</button>
-                    </form>
-                }
-                else
-                {
-                    <p>Für Vertretungen nicht freigegeben. Im Notfall bitte die Leitung der Gruppe anrufen.</p>
-                }
+                <form method="post" action="@($"teilhabe/notfall/{h.PersonId}")">
+                    <input type="hidden" name="_handler" value="oeffnen" />
+                    <AntiforgeryToken />
+                    <button type="submit" class="leise" aria-label="@($"Notfallkontakte und Hinweise für {h.Name} öffnen")">Im Notfall öffnen</button>
+                </form>
             </li>
         }
     </ul>

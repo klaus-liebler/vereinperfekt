@@ -56,7 +56,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   mit Alter und Telefon, aber ohne die Angabe zur Unterstützung (die sieht nur die Geschäftsführung). Spontane Gäste trägt die Leitung mit Namen und
   freiwilliger Notfallnummer ein. Ab dem dritten Besuch erinnert die Seite daran, nach einer Mitgliedschaft zu fragen. Ist über den Antrag entschieden,
   verschwindet die Person aus der Gästeliste. Gäste zählen in keiner Quote und für keinen Beitrag; sehen kann sie nur die Leitung oder Vertretung.
-  Gelöscht wird 90 Tage nach dem letzten Besuch (Vorgabe, je Verein änderbar, ⚑ Klaus). ⚑ prüfen: Versicherungsschutz von Nichtmitgliedern.
+  Gelöscht wird 90 Tage nach dem letzten Besuch (Vorgabe, je Verein änderbar; Klaus, 20.12.2026). ⚑ prüfen: Versicherungsschutz von Nichtmitgliedern.
 - **Termine über Mitternacht:** Liegt das Ende vor dem Beginn, endet der Termin am nächsten Tag, höchstens 12 Stunden nach dem Beginn (Schutz vor
   Tippfehlern). Er gehört zum Tag, an dem er beginnt; Ferien und Raumsperren prüfen nur diesen Tag. Doppelbelegung, Kalender-Abo, „Heute“ und der Zugriff
   einer Vertretung rechnen bis zum wirklichen Ende.

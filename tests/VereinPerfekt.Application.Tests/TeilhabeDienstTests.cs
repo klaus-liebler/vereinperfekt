@@ -123,13 +123,24 @@ public class TeilhabeDienstTests(Testdatenbank t)
         db.AddRange(v, termin, anfrage);
         await db.SaveChangesAsync(A);
 
-        // Vorgabe: nur die Übungsleitung. Die Vertretung sieht die Namen, aber weder Angaben noch Kontakte
+        // Vorgabe: nur die Übungsleitung. Die Vertretung sieht Namen und im Notfall die Kontakte, aber keine Angaben und Pläne
         await Dienst(db, derya).SpeichernAsync(emir, angaben, [team], true, A);
         (await Dienst(db, derya).ProfilAsync(emir, A)).Freigaben.Single(f => f.EinheitId == team).ShouldBe(new(team, "Inklusionsteam Fußball", true, false));
         var ohne = (await Am(10, lena).GruppeAsync(team, A)).Hinweise;
-        ohne.ShouldAllBe(h => h.Angaben.Count == 0 && !h.HatNotfallhinweise && !h.Notfall);
-        await KeinZugriffAsync(() => Am(10, lena).NotfallAsync(emir, A));
-        (await Am(10, lena).OfflineAsync(team, 3, A)).Personen.ShouldBeEmpty();
+        ohne.ShouldAllBe(h => h.Angaben.Count == 0 && !h.HatNotfallhinweise);
+        await Dienst(db, derya).PlanHinzufuegenAsync(emir, "Anfallsplan", "%PDF-1.7 nachgestellt"u8.ToArray(), true, A);
+        var plan = (await Dienst(db, derya).ProfilAsync(emir, A)).Plaene.Single().Id;
+        var nurKontakte = await Am(10, lena).NotfallAsync(emir, A);
+        nurKontakte.Kontakte.ShouldContain(k => k.Nummern.Count > 0);
+        (nurKontakte.Hinweise.Angaben.Count, nurKontakte.Plaene.Count).ShouldBe((0, 0));
+        await KeinZugriffAsync(() => Am(10, lena).PlanOeffnenAsync(plan, A));
+        await KeinZugriffAsync(() => Am(10, lena).NotfallAsync(derya, A));   // nicht in der Gruppe
+        var offline = (await Am(10, lena).OfflineAsync(team, 3, A)).Personen;
+        offline.Select(p => p.Auskunft.Hinweise.PersonId).ShouldBe(ohne.Select(h => h.PersonId), ignoreOrder: true);
+        offline.ShouldAllBe(p => p.Auskunft.Hinweise.Angaben.Count == 0 && p.Plaene.Count == 0);
+        (await Dienst(db, derya).ProfilAsync(emir, A)).Zugriffe.Where(z => z.Wer == "Lena Kemper").Select(z => z.Art).ShouldBe([Zugriffsart.Notfall, Zugriffsart.Offline], ignoreOrder: true);
+        await Dienst(db, derya).PlanLoeschenAsync(emir, plan, A);
+
         (await Am(10, nina).GruppeAsync(team, A)).Hinweise.Single(h => h.PersonId == emir).Angaben.ShouldHaveSingleItem();
 
         await Dienst(db, derya).SpeichernAsync(emir, angaben, [new(team, true)], true, A);
@@ -137,9 +148,9 @@ public class TeilhabeDienstTests(Testdatenbank t)
         (await Am(10, lena).GruppeAsync(team, A)).Hinweise.Single(h => h.PersonId == emir).Angaben.Single().Text.ShouldBe("Wechsel ankündigen");
         (await Am(10, lena).NotfallAsync(emir, A)).Hinweise.Angaben.Count.ShouldBe(2);
         var paket = await Am(10, lena).OfflineAsync(team, 12, A);
-        paket.Personen.ShouldHaveSingleItem().Auskunft.Hinweise.PersonId.ShouldBe(emir);
+        paket.Personen.Where(p => p.Auskunft.Hinweise.Angaben.Count > 0).ShouldHaveSingleItem().Auskunft.Hinweise.PersonId.ShouldBe(emir);
         TimeZoneInfo.ConvertTime(paket.Bis, Vereinszeit.Zone).ShouldSatisfyAllConditions(b => b.DateTime.ShouldBeLessThanOrEqualTo(Testdatenbank.Turniertag.AddDays(11).ToDateTime(TimeOnly.MinValue)));
-        (await Dienst(db, derya).ProfilAsync(emir, A)).Zugriffe.Count(z => z.Wer == "Lena Kemper").ShouldBe(3);
+        (await Dienst(db, derya).ProfilAsync(emir, A)).Zugriffe.Count(z => z.Wer == "Lena Kemper").ShouldBe(5);
 
         // Am Tag davor, danach, nach dem Widerruf und ohne Zusage: nichts
         foreach (var tage in new[] { 9, 11 })
@@ -150,13 +161,22 @@ public class TeilhabeDienstTests(Testdatenbank t)
         }
 
         await Dienst(db, derya).SpeichernAsync(emir, angaben, [team], true, A);
-        await KeinZugriffAsync(() => Am(10, lena).NotfallAsync(emir, A));
+        (await Am(10, lena).NotfallAsync(emir, A)).Hinweise.Angaben.ShouldBeEmpty();
+
+        // Kontaktsperre: Name und Warnung, keine Nummer
+        var gesperrt = Vorgang.Neu("Sperre eingetragen", Jetzt, Kanal.Startdaten);
+        db.Add(gesperrt);
+        db.Add(Zeitachse.Erfassen(new Domain.Personen.Sperre { KindId = emir, GesperrtePersonId = derya, Art = Domain.Personen.Sperrart.Kontaktsperre }, Testdatenbank.Turniertag, null, gesperrt));
+        await db.SaveChangesAsync(A);
+        (await Am(10, lena).NotfallAsync(emir, A)).Kontakte.Single(k => k.Sperren.Count > 0).ShouldSatisfyAllConditions(k => k.OhneNummer.ShouldBeTrue(), k => k.Nummern.ShouldBeEmpty());
+
         anfrage.Antwort = Domain.Termine.Antwort.Absage;
         var absage = Vorgang.Neu("Vertretung abgesagt", Jetzt, Kanal.Startdaten);
         db.Add(absage);
         anfrage.GeaendertVon(absage);
         await db.SaveChangesAsync(A);
         await KeinZugriffAsync(() => Am(10, lena).GruppeAsync(team, A));
+        await KeinZugriffAsync(() => Am(10, lena).NotfallAsync(emir, A));
     }
 
     [Fact]

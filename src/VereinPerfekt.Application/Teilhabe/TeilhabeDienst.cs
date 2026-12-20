@@ -47,11 +47,7 @@ public sealed record Profilansicht(Guid PersonId, string Name, IReadOnlyList<Pro
     IReadOnlyList<Profilzugriff> Zugriffe, IReadOnlyList<Planzeile> Plaene);
 
 /// <summary>Was Übungsleitung oder Inklusionsbeauftragte zu einer Person sehen.</summary>
-public sealed record Hinweise(Guid PersonId, string Name, IReadOnlyList<Profilangabe> Angaben, bool HatNotfallhinweise)
-{
-    /// <summary>Ob man die Person im Notfall öffnen darf; eine Vertretung nur mit Freigabe.</summary>
-    public bool Notfall { get; init; } = true;
-}
+public sealed record Hinweise(Guid PersonId, string Name, IReadOnlyList<Profilangabe> Angaben, bool HatNotfallhinweise);
 
 /// <param name="Name">Name.</param>
 /// <param name="Bezug">Sorgeart oder Funktion.</param>
@@ -305,7 +301,7 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
         var hinweise = await HinweiseAsync(freigegeben, false, abbruch);
         var uebrige = (vertreten?.Personen.ToList() ?? await AktiveAsync([einheitId], abbruch)).Except(hinweise.Select(h => h.PersonId)).ToList();
-        return (name ?? "?", hinweise.Concat((await NamenAsync(uebrige, abbruch)).Select(n => new Hinweise(n.Key, n.Value, [], false) { Notfall = leitet || freigegeben.Contains(n.Key) }))
+        return (name ?? "?", hinweise.Concat((await NamenAsync(uebrige, abbruch)).Select(n => new Hinweise(n.Key, n.Value, [], false)))
             .OrderBy(h => h.Name, StringComparer.CurrentCulture).ToList());
     }
 
@@ -322,13 +318,14 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     /// <summary>
     /// Im Notfall öffnen: für jedes aktive Mitglied der geleiteten Gruppen alle Kontakte, auch ohne Profil (Grundsatz 4, NFA-21); Angaben und
-    /// Pläne nur mit Freigabe. Eine Vertretung öffnet nur, wer für sie freigegeben ist. Steht immer als Notfall im Protokoll der Familie.
+    /// Pläne nur mit Freigabe. Das gilt auch für eine Vertretung am Tag ihres Termins (Klaus, 20.12.2026). Steht immer als Notfall im Protokoll
+    /// der Familie.
     /// </summary>
     public async Task<Notfallauskunft> NotfallAsync(Guid personId, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
         if (!await InklusionsbeauftragtAsync(ich, abbruch) && !(await AktiveAsync(await GeleiteteAsync(ich, abbruch), abbruch)).Contains(personId)
-            && !(await FuerVertretungAsync(ich, abbruch)).Contains(personId))
+            && !(await Vertretungen.HeuteAsync(db, ich, zeit, abbruch)).Values.Any(v => v.Personen.Contains(personId)))
         {
             throw KeinZugriff();
         }
@@ -340,7 +337,7 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     /// <summary>
     /// Notfallkontakte, Hinweise und Pläne einer geleiteten Gruppe für das Handy, falls am Platz kein Netz ist (FA-504, FA-602). Enthält die
     /// Notfallangaben und wird deshalb für jede Person protokolliert. Das Gerät löscht das Paket nach der gewählten Zeit, bei einer Vertretung
-    /// spätestens am Ende des Tages oder des Termins; sie bekommt nur, wer für sie freigegeben ist.
+    /// spätestens am Ende des Tages oder des Termins; Angaben und Pläne bekommt sie nur mit Freigabe für Vertretungen.
     /// </summary>
     public async Task<Offlinepaket> OfflineAsync(Guid einheitId, int stunden, CancellationToken abbruch = default)
     {
@@ -358,7 +355,7 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var freigegeben = leitet ? await FreigegebeneAsync([einheitId], false, abbruch) : (await FreigegebeneAsync([einheitId], true, abbruch)).Where(vertreten!.Personen.Contains).ToList();
-        var personen = leitet ? await AktiveAsync([einheitId], abbruch) : freigegeben;
+        var personen = vertreten?.Personen.ToList() ?? await AktiveAsync([einheitId], abbruch);
         var bis = zeit.GetUtcNow().AddHours(stunden);
         if (vertreten is not null && new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(vertreten.Bis, Vereinszeit.Zone), TimeSpan.Zero) is var schluss && schluss < bis)
         {
