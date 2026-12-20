@@ -120,7 +120,7 @@ public class KontoauszugTests(Testdatenbank t)
         var teil = await Forderung("lena.kemper", 7202);
         var name = await Forderung("derya.yilmaz", 7303);
         var hand = await Forderung("lena.kemper", 7404);
-        await kasse.ZahlungEintragenAsync(hand.Id, Zahlungsart.Ueberweisung, 7404, new(2032, 3, 2), A);
+        await kasse.ZahlungEintragenAsync(hand.Id, Zahlungsart.Ueberweisung, 7404, new(2032, 3, 2), null, A);
         var lastschriftForderung = await Forderung("ute.hoffmann", 7505);
         // Einzug vom 01.03. mit einer Lastschrift, noch nicht gebucht
         var ute = await Person("ute.hoffmann");

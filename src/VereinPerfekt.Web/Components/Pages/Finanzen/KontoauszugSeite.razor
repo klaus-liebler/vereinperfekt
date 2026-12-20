@@ -5,6 +5,7 @@
 @using VereinPerfekt.Domain.Finanzen
 @inject KontoauszugDienst Dienst
 @inject ZahlungsDienst Zahlungen
+@inject BuchhaltungsDienst Buchhaltung
 
 @* Kontoauszug einlesen, Vorschläge bestätigen, von Hand zuordnen (UC-302). *@
 <PageTitle>Kontoauszug – VereinPerfekt</PageTitle>
@@ -56,7 +57,11 @@
                     }
                 </p>
             }
-            @if (u.RestCent != 0 && u.Buchungen.Count > 0)
+            @foreach (var b in u.Kontiert)
+            {
+                <p>@Geld.Text(b.BetragCent) als @b.Wofuer (<a href="@($"finanzen/buchungen?jahr={u.Umsatz.Buchungstag.Year}")">B@(b.Nummer)</a>)</p>
+            }
+            @if (u.RestCent != 0 && u.Buchungen.Count + u.Kontiert.Count > 0)
             {
                 <p>Noch nicht zugeordnet: <strong>@Geld.Text(u.RestCent)</strong></p>
             }
@@ -79,6 +84,15 @@
                     </label>
                     <button type="submit" class="leise" disabled="@laeuft">Zuordnen</button>
                 </form>
+                <form class="formular" @onsubmit="() => BuchenAsync(u)" @onsubmit:preventDefault>
+                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Wert="Kontierung(u)" WertChanged="w => kontierung[u.Umsatz.Id] = w" />
+                    <label>Euro (leer = alles Offene) <input type="number" step="0.01" min="0.01" @onchange="e => teile[u.Umsatz.Id] = decimal.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null" /></label>
+                    <button type="submit" class="leise" disabled="@laeuft">Als @(u.RestCent > 0 ? "Einnahme" : "Ausgabe") buchen</button>
+                </form>
+                @foreach (var k in kassen)
+                {
+                    <p><button type="button" class="leise" disabled="@laeuft" @onclick="() => AusfuehrenAsync(() => Buchhaltung.UmsatzAlsBargeldAsync(u.Umsatz.Id, k.Id))">@(u.RestCent > 0 ? $"Bargeld aus „{k.Name}“ eingezahlt" : $"Bargeld für „{k.Name}“ abgehoben")</button></p>
+                }
             }
         </details>
     }
@@ -90,6 +104,11 @@
 
 @code {
     private readonly Dictionary<Guid, Guid?> wahl = [];
+    private readonly Dictionary<Guid, Kontierung?> kontierung = [];
+    private readonly Dictionary<Guid, decimal?> teile = [];
+    private IReadOnlyList<Kategoriezeile> kategorien = [];
+    private IReadOnlyList<Kostenstelle> kostenstellen = [];
+    private IReadOnlyList<Kassenzeile> kassen = [];
     private Kontoansicht? ansicht;
     private IReadOnlyList<OffeneForderung> forderungen = [];
     private FachlicherFehler? fehler;
@@ -98,7 +117,7 @@
 
     protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
 
-    private static string Stand(Umsatzzeile u) => u.RestCent == 0 ? "zugeordnet" : u.Buchungen.Count > 0 ? "Rest offen" : u.Vorschlag is { } v ? (v.Sicher ? "eindeutiger Vorschlag" : "bitte prüfen") : "offen";
+    private static string Stand(Umsatzzeile u) => u.RestCent == 0 ? "zugeordnet" : u.RestCent != u.Umsatz.BetragCent ? "Rest offen" : u.Vorschlag is { } v ? (v.Sicher ? "eindeutiger Vorschlag" : "bitte prüfen") : "offen";
 
     private static string Rueckgabe(string code) => code switch
     {
@@ -128,6 +147,16 @@
 
     private Task ZuordnenAsync(Umsatzzeile u) => wahl.GetValueOrDefault(u.Umsatz.Id) is { } f ? AusfuehrenAsync(() => Dienst.ZuordnenAsync(u.Umsatz.Id, f)) : Task.CompletedTask;
 
+    /// <summary>Vorbelegt mit der letzten Buchung zum selben Konto.</summary>
+    private Kontierung? Kontierung(Umsatzzeile u) => kontierung.TryGetValue(u.Umsatz.Id, out var k) ? k : u.Zuletzt;
+
+    private Task BuchenAsync(Umsatzzeile u) => Kontierung(u) is not { } k ? Task.CompletedTask : AusfuehrenAsync(async () =>
+    {
+        var s = await Buchhaltung.UmsatzBuchenAsync(u.Umsatz.Id, k, teile.GetValueOrDefault(u.Umsatz.Id) is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) * Math.Sign(u.RestCent) : null);
+        teile.Remove(u.Umsatz.Id);
+        return s;
+    });
+
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         if (laeuft)
@@ -150,6 +179,7 @@
             ansicht = await Dienst.AnsichtAsync(auchErledigte);
             darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
             forderungen = await Zahlungen.ForderungenAsync(auchBezahlte: true);
+            (kategorien, kostenstellen, kassen) = (await Buchhaltung.KategorienAsync(), await Buchhaltung.KostenstellenAsync(), await Buchhaltung.KassenAsync());
         }
         catch (FachlicherFehler f)
         {

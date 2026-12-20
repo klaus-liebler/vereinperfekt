@@ -40,7 +40,7 @@ public readonly record struct Gruppenfreigabe(Guid EinheitId, bool AuchVertretun
 
 public sealed record Profilzugriff(string Wer, DateTimeOffset Wann, Zugriffsart Art);
 
-public sealed record Planzeile(Guid Id, string Bezeichnung, Planformat Format);
+public sealed record Planzeile(Guid Id, string Bezeichnung, Dateiformat Format);
 
 /// <summary>Das ganze Profil für die Person selbst und ihre Vertretenden.</summary>
 public sealed record Profilansicht(Guid PersonId, string Name, IReadOnlyList<Profilangabe> Angaben, IReadOnlyList<Profilfreigabe> Freigaben,
@@ -64,7 +64,7 @@ public sealed record Notfallkontakt(string Name, string Bezug, IReadOnlyList<str
 /// <summary>Was im Notfall zu einer Person zu sehen ist: immer alle Kontakte, Angaben und Pläne nur mit Freigabe.</summary>
 public sealed record Notfallauskunft(Hinweise Hinweise, IReadOnlyList<Notfallkontakt> Kontakte, IReadOnlyList<Planzeile> Plaene);
 
-public sealed record Plandatei(string Bezeichnung, Planformat Format, byte[] Inhalt);
+public sealed record Plandatei(string Bezeichnung, Dateiformat Format, byte[] Inhalt);
 
 public sealed record Offlineperson(Notfallauskunft Auskunft, IReadOnlyList<Plandatei> Plaene);
 
@@ -213,7 +213,7 @@ public sealed class TeilhabeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             throw new FachlicherFehler("EINWILLIGUNG_FEHLT", "Bitte der Speicherung zustimmen. Ohne Einwilligung speichert der Verein den Plan nicht.");
         }
 
-        if (inhalt.Length > Teilhaberegeln.PlanBytesHoechstens || Teilhaberegeln.Format(inhalt) is not { } format)
+        if (inhalt.Length > Teilhaberegeln.PlanBytesHoechstens || Dateiformate.Erkennen(inhalt) is not { } format)
         {
             throw new FachlicherFehler("PLAN_UNGUELTIG", $"Bitte eine PDF-Datei oder ein Foto (JPEG, PNG) mit höchstens {Teilhaberegeln.PlanBytesHoechstens / 1024 / 1024} MB wählen.");
         }

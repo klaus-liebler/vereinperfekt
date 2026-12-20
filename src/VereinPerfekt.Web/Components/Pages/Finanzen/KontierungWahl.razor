@@ -1,0 +1,53 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+
+@* Auswahl von Kategorie und Kostenstelle für eine Buchung. *@
+<label>
+    Kategorie
+    <select required value="@Wert?.KategorieId" @onchange="KategorieAsync">
+        <option value="">bitte wählen</option>
+        @foreach (var g in Kategorien.GroupBy(k => k.Sphaere))
+        {
+            <optgroup label="@Anzeige.Text(g.Key)">
+                @foreach (var k in g)
+                {
+                    <option value="@k.Id">@k.Name</option>
+                }
+            </optgroup>
+        }
+    </select>
+</label>
+<label>
+    Abteilung
+    <select value="@einheit" @onchange="EinheitAsync">
+        <option value="">ganzer Verein</option>
+        @foreach (var k in Kostenstellen)
+        {
+            <option value="@k.EinheitId">@k.Name</option>
+        }
+    </select>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Kategoriezeile> Kategorien { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<Kostenstelle> Kostenstellen { get; set; } = [];
+
+    [Parameter] public Kontierung? Wert { get; set; }
+
+    [Parameter] public EventCallback<Kontierung?> WertChanged { get; set; }
+
+    private Guid? einheit;
+
+    protected override void OnParametersSet() => einheit = Wert is null ? einheit : Wert.EinheitId;
+
+    private static Guid? Id(ChangeEventArgs e) => Guid.TryParse(e.Value as string, out var g) ? g : null;
+
+    private Task KategorieAsync(ChangeEventArgs e) => WertChanged.InvokeAsync(Id(e) is { } k ? new(k, einheit) : null);
+
+    private Task EinheitAsync(ChangeEventArgs e)
+    {
+        einheit = Id(e);
+        return WertChanged.InvokeAsync(Wert is { } w ? w with { EinheitId = einheit } : null);
+    }
+}

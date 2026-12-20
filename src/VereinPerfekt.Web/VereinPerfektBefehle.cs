@@ -31,7 +31,11 @@ public static class VereinPerfektBefehle
             .Ansicht("Offene Forderungen", "finanzen/offen", "offene posten überweisung barzahlung erstattung bezahlt", nummer: 34)
             .Formular("Lastschrifteinzug", "finanzen/einzug", "sepa lastschrift einziehen bank datei rücklastschrift", nummer: 35)
             .Ansicht("Meine Beiträge", "beitraege", "rechnung bezahlen girocode überweisen paypal", nummer: 36)
-            .Ansicht("Kontoauszug", "finanzen/auszug", "camt bank umsätze zahlungseingang zuordnen abgleich kontostand", nummer: 37))
+            .Ansicht("Kontoauszug", "finanzen/auszug", "camt bank umsätze zahlungseingang zuordnen abgleich kontostand", nummer: 37)
+            .Ansicht("Buchungen", "finanzen/buchungen", "buchhaltung beleg rechnung storno ausgabe einnahme", nummer: 38)
+            .Ansicht("Einnahmen und Ausgaben", "finanzen/jahr", "eür überschuss jahr sphäre zweckbetrieb auswertung", nummer: 39)
+            .Formular("Barkassen", "finanzen/kasse", "kassenbuch kassensturz bargeld zählen abendkasse", nummer: 45)
+            .Ansicht("Buchungskategorien", "finanzen/kategorien", "kontenplan sphäre kategorie", nummer: 46))
         .Bereich("Konto", g => g
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))

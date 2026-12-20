@@ -92,7 +92,7 @@ public class Notfallplan : Ereignissatz
 {
     public Guid PersonId { get; set; }
 
-    public Planformat Format { get; set; }
+    public Dateiformat Format { get; set; }
 
     /// <summary>Bezeichnung, verschlüsselt.</summary>
     public string Geheimtext { get; set; } = string.Empty;
@@ -101,16 +101,6 @@ public class Notfallplan : Ereignissatz
     public byte[] Geheiminhalt { get; set; } = [];
 
     public string Bindung => $"{nameof(Notfallplan)}|{Id:N}|{PersonId:N}";
-}
-
-public enum Planformat
-{
-    [Description("application/pdf")]
-    Pdf,
-    [Description("image/jpeg")]
-    Jpeg,
-    [Description("image/png")]
-    Png,
 }
 
 public static class Teilhaberegeln
@@ -123,13 +113,6 @@ public static class Teilhaberegeln
 
     /// <summary>Wie lange Hinweise höchstens auf dem Handy bleiben: ein Turniertag.</summary>
     public const int OfflineStundenHoechstens = 12;
-
-    /// <summary>Format nach dem Inhalt, nicht nach Dateiname oder Angabe des Browsers; <c>null</c> = nicht erlaubt.</summary>
-    public static Planformat? Format(ReadOnlySpan<byte> inhalt) =>
-        inhalt.StartsWith("%PDF-"u8) ? Planformat.Pdf
-        : inhalt.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? Planformat.Jpeg
-        : inhalt.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ? Planformat.Png
-        : null;
 
     /// <summary>Welche Angaben jemand in seiner Rolle sieht; im Notfall kommen die Notfallangaben dazu.</summary>
     public static bool Sichtbar(Teilhabesicht sicht, bool inklusionsbeauftragt, bool notfall) => sicht switch

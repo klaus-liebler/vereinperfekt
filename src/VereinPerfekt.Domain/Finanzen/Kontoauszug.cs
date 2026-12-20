@@ -28,7 +28,7 @@ public class Kontoauszug : Ereignissatz
 [Schutzstufe(Schutzstufe.Sensibel)]
 public class Kontoumsatz
 {
-    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid Id { get; set; } = Ids.Neu();
 
     public Guid KontoauszugId { get; set; }
 

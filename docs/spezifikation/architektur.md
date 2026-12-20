@@ -140,6 +140,12 @@ Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stamm
 Bank geliefert hat. `Umsatzzuordnung` verbindet einen Umsatz mit den Zahlungen darin, jede Zahlung mit höchstens einem Umsatz. Ob ein Umsatz erledigt ist,
 wird daraus gerechnet und nicht gespeichert.
 
+**Buchhaltung:** `BuchhaltungsDienst` bucht, `Kassenbuch` hält die gemeinsamen Regeln der Barkassen für Buchungen und Barzahlungen. `Buchung` hat eine
+Kategorie oder verbindet Kontoumsatz und Barkasse (Umbuchung); `Zahlung` und `Buchung` überschneiden sich nie, die Jahresübersicht liest beide. Die Sphäre steht
+nur an der `Buchungskategorie`. Berechnet werden Bestand, Nummer im Kassenbuch und „storniert“. Festgeschrieben sind der Tag der Buchung, weil er bei
+Umbuchungen vom Tag der Bank abweichen kann, und der erwartete Bestand im `Kassensturz`, weil am selben Tag weitere Buchungen folgen können. Alles läuft unter
+der Sperre des Zahlungsverkehrs. `Dateiformat` (PDF, JPEG, PNG) gilt für Belege und Notfallpläne.
+
 **Online-Zahlung:** `IZahlungsanbieter` ist der Port (anlegen, Stand, erstatten, Auskunft), `OnlinezahlungsDienst` der einzige Nutzer. `Zahlartfreigabe` hält die
 Freischaltung, `Onlinezahlung` den begonnenen Vorgang; bezahlt ist er, sobald eine `Zahlung` darauf verweist. Aufrufe beim Anbieter laufen nie innerhalb
 einer Transaktion. `MockZahlungsanbieter` gibt es nur in der Entwicklung, seine Bezahlseite ist `/entwicklung/zahlung/{Referenz}`.

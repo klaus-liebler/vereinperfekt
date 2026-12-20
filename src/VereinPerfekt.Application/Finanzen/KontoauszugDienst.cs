@@ -12,7 +12,13 @@ public sealed record Umsatzbuchung(Guid ZuordnungId, int Forderung, string Zahle
 /// <param name="RestCent">Noch nicht zugeordnet.</param>
 /// <param name="Buchungen">Wozu er gehört.</param>
 /// <param name="Vorschlag">Nur für ganz offene Umsätze.</param>
-public sealed record Umsatzzeile(Kontoumsatz Umsatz, long RestCent, IReadOnlyList<Umsatzbuchung> Buchungen, Zuordnungsvorschlag? Vorschlag);
+/// <param name="Kontiert">Was davon sonst gebucht ist; Stornos stehen mit dabei.</param>
+/// <param name="Zuletzt">So wurde der letzte Umsatz mit demselben Konto gebucht.</param>
+public sealed record Umsatzzeile(Kontoumsatz Umsatz, long RestCent, IReadOnlyList<Umsatzbuchung> Buchungen, Zuordnungsvorschlag? Vorschlag, IReadOnlyList<Umsatzkontierung> Kontiert,
+    Kontierung? Zuletzt);
+
+/// <summary>Buchung der Buchhaltung zu einem Umsatz.</summary>
+public sealed record Umsatzkontierung(int Nummer, string Wofuer, long BetragCent);
 
 /// <param name="Bis">Tag des letzten Auszugs.</param>
 /// <param name="SaldoCent">Endsaldo laut Bank.</param>
@@ -93,7 +99,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     public async Task<Kontoansicht> AnsichtAsync(bool auchErledigte = false, CancellationToken abbruch = default)
     {
         (await zahlungen.DarfLesenAsync(abbruch)).Sicherstellen();
-        var offene = await OffeneAsync(abbruch);
+        var offene = await OffeneAsync(db, null, abbruch);
         var vorschlaege = await VorschlaegeAsync(offene, abbruch);
         var ids = offene.Select(o => o.Umsatz.Id).ToList();
         var fertige = db.Q<Kontoumsatz>().AsNoTracking().Where(u => !ids.Contains(u.Id));
@@ -108,9 +114,25 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                                select new { z.Id, z.KontoumsatzId, f.Nummer, f.ZahlerPersonId, g.Art, g.BetragCent }).ToListAsync(abbruch);
         var namen = await Zahlerregel.NamenAsync(db, zahlungen.Heute, buchungen.Select(b => b.ZahlerPersonId).ToList(), abbruch);
         var je = buchungen.ToLookup(b => b.KontoumsatzId, b => new Umsatzbuchung(b.Id, b.Nummer, namen[b.ZahlerPersonId], b.Art, b.BetragCent, b.Art == Zahlungsart.Ueberweisung));
+        var kontiert = (await (from b in db.Q<Buchung>()
+                               join k in db.Q<Buchungskategorie>() on b.BuchungskategorieId equals k.Id into ks
+                               from k in ks.DefaultIfEmpty()
+                               where b.KontoumsatzId != null && umsatzIds.Contains(b.KontoumsatzId.Value)
+                               orderby b.Nummer
+                               select new { Umsatz = b.KontoumsatzId!.Value, b.Nummer, k.Name, b.BetragCent }).ToListAsync(abbruch))
+            .ToLookup(b => b.Umsatz, b => new Umsatzkontierung(b.Nummer, b.Name ?? "Bargeld", b.BetragCent));
+        var konten = offene.Select(o => o.Umsatz.GegenIban).OfType<string>().Distinct().ToList();
+        var zuletzt = (await (from b in db.Q<Buchung>()
+                              join u in db.Q<Kontoumsatz>() on b.KontoumsatzId equals u.Id
+                              join k in db.Q<Buchungskategorie>() on b.BuchungskategorieId equals k.Id
+                              where u.GegenIban != null && konten.Contains(u.GegenIban) && k.BeendetDurchId == null && b.StornierteBuchungId == null
+                                    && !db.Q<Buchung>().Any(x => x.StornierteBuchungId == b.Id)
+                              select new { u.GegenIban, Eingang = u.BetragCent > 0, b.Nummer, KategorieId = k.Id, b.EinheitId }).ToListAsync(abbruch))
+            .GroupBy(b => (b.GegenIban!, b.Eingang)).ToDictionary(g => g.Key, g => g.MaxBy(b => b.Nummer) is { } b ? new Kontierung(b.KategorieId, b.EinheitId) : null);
         return new(await StandAsync(abbruch),
             alle.OrderByDescending(u => u.Umsatz.Buchungstag).ThenByDescending(u => u.Umsatz.Id)
-                .Select(u => new Umsatzzeile(u.Umsatz, u.Uebrig, je[u.Umsatz.Id].ToList(), vorschlaege.GetValueOrDefault(u.Umsatz.Id))).ToList(),
+                .Select(u => new Umsatzzeile(u.Umsatz, u.Uebrig, je[u.Umsatz.Id].ToList(), vorschlaege.GetValueOrDefault(u.Umsatz.Id), kontiert[u.Umsatz.Id].ToList(),
+                    u.Umsatz.GegenIban is { } i && u.Uebrig != 0 ? zuletzt.GetValueOrDefault((i, u.Umsatz.BetragCent > 0)) : null)).ToList(),
             await fertige.CountAsync(abbruch) - erledigte.Count);
     }
 
@@ -148,7 +170,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-        var offene = await OffeneAsync(abbruch);
+        var offene = await OffeneAsync(db, null, abbruch);
         var vorschlaege = await VorschlaegeAsync(offene, abbruch);
         var gueltig = offene.Where(o => vorschlaege.TryGetValue(o.Umsatz.Id, out var v) && bestaetigt.GetValueOrDefault(o.Umsatz.Id) == v.Text).ToList();
         if (gueltig.Count == 0)
@@ -190,7 +212,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-        var (umsatz, rest) = (await OffeneAsync(abbruch)).FirstOrDefault(o => o.Umsatz.Id == umsatzId);
+        var (umsatz, rest) = (await OffeneAsync(db, umsatzId, abbruch)).FirstOrDefault();
         if (umsatz is null)
         {
             throw new FachlicherFehler("UMSATZ_ERLEDIGT", "Dieser Umsatz ist schon ganz zugeordnet.");
@@ -256,13 +278,13 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     }
 
     /// <summary>Umsätze, die noch nicht oder nur zum Teil zugeordnet sind, in der Reihenfolge der Vorschläge.</summary>
-    private async Task<List<(Kontoumsatz Umsatz, long Uebrig)>> OffeneAsync(CancellationToken abbruch) =>
+    internal static async Task<List<(Kontoumsatz Umsatz, long Uebrig)>> OffeneAsync(Datenbank db, Guid? nur, CancellationToken abbruch) =>
         (await (from u in db.Q<Kontoumsatz>().AsNoTracking()
                 let zugeordnet = (from z in db.Q<Umsatzzuordnung>()
                                   join g in db.Q<Zahlung>() on z.ZahlungId equals g.Id
                                   where z.KontoumsatzId == u.Id && z.BeendetDurchId == null
-                                  select g.BetragCent).Sum()
-                where zugeordnet != u.BetragCent
+                                  select g.BetragCent).Sum() + db.Q<Buchung>().Where(b => b.KontoumsatzId == u.Id).Sum(b => b.BetragCent)
+                where (nur == null || u.Id == nur) && zugeordnet != u.BetragCent
                 orderby u.Buchungstag, u.Id
                 select new { u, Rest = u.BetragCent - zugeordnet }).ToListAsync(abbruch)).Select(x => (x.u, x.Rest)).ToList();
 

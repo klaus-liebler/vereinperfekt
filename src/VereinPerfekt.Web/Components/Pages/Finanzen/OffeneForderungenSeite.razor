@@ -4,6 +4,7 @@
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject ZahlungsDienst Dienst
+@inject BuchhaltungsDienst Buchhaltung
 
 @* Offene Forderungen; Überweisung, Barzahlung und Erstattung von Hand. *@
 <PageTitle>Offene Forderungen – VereinPerfekt</PageTitle>
@@ -38,6 +39,18 @@
                                 <option value="@Zahlungsart.Bar">@Anzeige.Text(Zahlungsart.Bar)</option>
                             </select>
                         </label>
+                        @if (art == Zahlungsart.Bar && kassen.Count > 1)
+                        {
+                            <label>
+                                Barkasse
+                                <select @bind="kasse">
+                                    @foreach (var k in kassen)
+                                    {
+                                        <option value="@k.Id">@k.Name</option>
+                                    }
+                                </select>
+                            </label>
+                        }
                         <label>Euro (leer = alles Offene, mit Minus = Erstattung) <input type="number" step="0.01" min="-10000" max="10000" @bind="euro" /></label>
                         <label>Buchungstag <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="tag" /></label>
                         <button type="submit" aria-label="@($"Zahlung zu Forderung {f.Nummer} buchen")">Buchen</button>
@@ -54,6 +67,8 @@
     private NaechsteSchritte? schritte;
     private bool auchBezahlte, darfFuehren;
     private Zahlungsart art = Zahlungsart.Ueberweisung;
+    private IReadOnlyList<Kassenzeile> kassen = [];
+    private Guid kasse;
     private decimal? euro;
     private DateOnly tag;
 
@@ -67,11 +82,13 @@
     {
         liste = await Dienst.ForderungenAsync(auchBezahlte);
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        kassen = await Buchhaltung.KassenAsync();
+        kasse = kassen.Any(k => k.Id == kasse) || kassen.Count == 0 ? kasse : kassen[0].Id;
         euro = null;
     }
 
     private Task BuchenAsync(OffeneForderung f) =>
-        AusfuehrenAsync(() => Dienst.ZahlungEintragenAsync(f.Id, art, euro is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) : f.OffenCent, tag));
+        AusfuehrenAsync(() => Dienst.ZahlungEintragenAsync(f.Id, art, euro is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) : f.OffenCent, tag, art == Zahlungsart.Bar && kassen.Count > 0 ? kasse : null));
 
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {

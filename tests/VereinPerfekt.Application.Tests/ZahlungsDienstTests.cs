@@ -68,7 +68,7 @@ public class ZahlungsDienstTests(Testdatenbank t)
         var rJonas = (await kasse.ForderungenAsync(false, A)).Single(f => f.ZahlerPersonId == jonas && f.Faellig == faellig);
         rJonas.Stand.ShouldBe(Forderungsstand.ImEinzug);
         (await GrundcodeAsync(() => kasse.EinzugErstellenAsync(am, A))).ShouldBe("NICHTS_EINZUZIEHEN");
-        (await GrundcodeAsync(() => kasse.ZahlungEintragenAsync(rJonas.Id, Zahlungsart.Ueberweisung, 12000, new(2027, 7, 20), A))).ShouldBe("IM_EINZUG");
+        (await GrundcodeAsync(() => kasse.ZahlungEintragenAsync(rJonas.Id, Zahlungsart.Ueberweisung, 12000, new(2027, 7, 20), null, A))).ShouldBe("IM_EINZUG");
         (await GrundcodeAsync(() => beitraege.StornierenAsync(rJonas.Id, "Test", A))).ShouldBe("SCHON_GEZAHLT");
 
         // Datei: zweimal dieselbe, beide Mandate zum ersten Mal genutzt; nur die Kasse bekommt sie.
@@ -97,13 +97,14 @@ public class ZahlungsDienstTests(Testdatenbank t)
         (await Aktuell(jonas)).Stand.ShouldBe(Forderungsstand.Bezahlt);
         var rUte = await Aktuell(ute);
         (rUte.Stand, rUte.Hindernis).ShouldBe((Forderungsstand.Zurueckgegeben, "Lastschrift mit diesem Mandat wurde zurückgegeben"));
-        await kasse.ZahlungEintragenAsync(rUte.Id, Zahlungsart.Ueberweisung, 5000, new(2027, 8, 9), A);
-        (await GrundcodeAsync(() => kasse.ZahlungEintragenAsync(rUte.Id, Zahlungsart.Bar, 2201, new(2027, 8, 9), A))).ShouldBe("BETRAG_UNGUELTIG");
-        await kasse.ZahlungEintragenAsync(rUte.Id, Zahlungsart.Bar, 2200, new(2027, 8, 9), A);
+        await kasse.ZahlungEintragenAsync(rUte.Id, Zahlungsart.Ueberweisung, 5000, new(2027, 8, 9), null, A);
+        (await GrundcodeAsync(() => kasse.ZahlungEintragenAsync(rUte.Id, Zahlungsart.Bar, 2201, new(2027, 8, 9), null, A))).ShouldBe("BETRAG_UNGUELTIG");
+        var vereinskasse = await db.Q<Barkasse>().Where(k => k.Name == "Vereinskasse").Select(k => k.Id).SingleAsync(A);
+        await kasse.ZahlungEintragenAsync(rUte.Id, Zahlungsart.Bar, 2200, new(2027, 8, 9), vereinskasse, A);
         (await Aktuell(ute)).Stand.ShouldBe(Forderungsstand.Bezahlt);
 
         // Nach einer Erstattung wieder offen: zweiter Einzug mit Folgelastschrift (Jonas) und Erstlastschrift (Elif, mit eigener Ankündigung)
-        await kasse.ZahlungEintragenAsync(rJonas.Id, Zahlungsart.Ueberweisung, -12000, new(2027, 8, 10), A);
+        await kasse.ZahlungEintragenAsync(rJonas.Id, Zahlungsart.Ueberweisung, -12000, new(2027, 8, 10), null, A);
         var (zweiter, _) = await kasse.EinzugErstellenAsync(new(2027, 8, 24), A);
         xml = XDocument.Parse(Encoding.UTF8.GetString((await kasse.DateiAsync(zweiter, A)).Inhalt)).Root!;
         xml.Descendants(xml.Name.Namespace + "PmtInf").Select(p => (Werte(p, "SeqTp")[0], Werte(p, "CtrlSum")[0])).ShouldBe([("FRST", "36.00"), ("RCUR", "120.00")]);

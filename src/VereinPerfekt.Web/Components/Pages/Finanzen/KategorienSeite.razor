@@ -1,0 +1,86 @@
+@page "/finanzen/kategorien"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject BuchhaltungsDienst Dienst
+
+@* Buchungskategorien je Sphäre (FA-303). *@
+<PageTitle>Buchungskategorien – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Buchungskategorien</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+<p>Jede Kategorie gehört zu einem steuerlichen Bereich. Kommt dieselbe Sache in zwei Bereichen vor, legen Sie zwei Kategorien an, z. B. „Hallenmiete Training“ und „Hallenmiete Fest“.</p>
+@if (liste is not null)
+{
+    @if (liste.Count == 0 && darfFuehren)
+    {
+        <p><button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.UeblicheKategorienAsync())">Übliche Kategorien anlegen</button></p>
+    }
+    @foreach (var g in liste.GroupBy(k => k.Sphaere))
+    {
+        <h2>@Anzeige.Text(g.Key)</h2>
+        <ul class="fundliste">
+            @foreach (var k in g)
+            {
+                <li>@k.Name
+                    @if (darfFuehren)
+                    {
+                        <button type="button" class="leise" aria-label="@($"„{k.Name}“ nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.KategorieBeendenAsync(k.Id))">Nicht mehr anbieten</button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+    @if (darfFuehren)
+    {
+        <h2>Neue Kategorie</h2>
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KategorieAnlegenAsync(name, sphaere))" @onsubmit:preventDefault>
+            <label>Name <input maxlength="100" required @bind="name" /></label>
+            <label>
+                Bereich
+                <select @bind="sphaere">
+                    @foreach (var s in Enum.GetValues<Sphaere>())
+                    {
+                        <option value="@s">@Anzeige.Text(s)</option>
+                    }
+                </select>
+            </label>
+            <button type="submit">Anlegen</button>
+        </form>
+        <p class="fussnote">Welche Einnahme in welchen Bereich gehört, klären Sie im Zweifel mit der Steuerberatung. Der Bereich einer Kategorie lässt sich später nicht ändern.</p>
+    }
+}
+
+@code {
+    private IReadOnlyList<Kategoriezeile>? liste;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private bool darfFuehren;
+    private string name = string.Empty;
+    private Sphaere sphaere;
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private async Task LadenAsync()
+    {
+        liste = await Dienst.KategorienAsync();
+        darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        name = string.Empty;
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

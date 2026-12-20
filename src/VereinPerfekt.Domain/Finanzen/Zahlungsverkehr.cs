@@ -104,6 +104,9 @@ public class Zahlung : Ereignissatz
 
     /// <summary>Nur bei der Art Online.</summary>
     public Guid? OnlinezahlungId { get; set; }
+
+    /// <summary>Nur bei der Art Bar: die Kasse, in der das Geld liegt.</summary>
+    public Guid? BarkasseId { get; set; }
 }
 
 /// <summary>IBAN und Gläubiger-ID mit Prüfziffern nach ISO 7064 (Modulo 97).</summary>

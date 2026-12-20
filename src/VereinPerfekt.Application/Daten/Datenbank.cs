@@ -188,6 +188,15 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Zahlung>().HasIndex(z => z.OnlinezahlungId).IsUnique().HasFilter("\"BetragCent\" > 0");   // ein Eingang je Online-Zahlung
         builder.Entity<Domain.Finanzen.Onlinezahlung>().HasIndex(o => new { o.Anbieter, o.Referenz }).IsUnique();
         builder.Entity<Domain.Finanzen.Zahlartfreigabe>().HasIndex(f => new { f.Zweck, f.Zahlart }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Buchung>().HasIndex(b => b.Nummer).IsUnique();
+        builder.Entity<Domain.Finanzen.Buchung>().HasIndex(b => b.Tag);
+        builder.Entity<Domain.Finanzen.Buchung>().HasIndex(b => b.StornierteBuchungId).IsUnique();
+        builder.Entity<Domain.Finanzen.Buchung>().ToTable(t => t.HasCheckConstraint("Buchung_Werte",
+            "\"BetragCent\" <> 0 AND (\"KontoumsatzId\" IS NOT NULL OR \"BarkasseId\" IS NOT NULL) AND (\"BuchungskategorieId\" IS NULL) = (\"KontoumsatzId\" IS NOT NULL AND \"BarkasseId\" IS NOT NULL) AND (\"EinheitId\" IS NULL OR \"BuchungskategorieId\" IS NOT NULL)"));
+        builder.Entity<Domain.Finanzen.Buchungskategorie>().HasIndex(k => new { k.Name, k.Sphaere }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Barkasse>().HasIndex(k => k.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Kassenzaehlung>().HasIndex(z => new { z.KassensturzId, z.StueckCent }).IsUnique();
+        builder.Entity<Domain.Finanzen.Kassenzaehlung>().ToTable(t => t.HasCheckConstraint("Kassenzaehlung_Werte", "\"Anzahl\" > 0 AND \"StueckCent\" > 0"));
         builder.Entity<Domain.Finanzen.Umsatzzuordnung>().HasIndex(z => z.ZahlungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // eine Zahlung, ein Umsatz
         builder.Entity<Domain.Finanzen.Kontoumsatz>().HasIndex(u => u.Buchungstag);
         builder.Entity<Domain.Finanzen.Kontoumsatz>().ToTable(t => t.HasCheckConstraint("Kontoumsatz_Betrag", "\"BetragCent\" <> 0"));
@@ -239,7 +248,7 @@ public abstract class Datenbank(DbContextOptions optionen)
             "\"Von\" < \"Bis\" AND (\"FreigegebenDurchId\" IS NULL OR \"BeendetDurchId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Lastschrift>().ToTable(t => t.HasCheckConstraint("Lastschrift_Betrag", "\"BetragCent\" > 0"));
         builder.Entity<Domain.Finanzen.Zahlung>().ToTable(t => t.HasCheckConstraint("Zahlung_Werte",
-            "\"BetragCent\" <> 0 AND (\"Art\" = 'Lastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Online') = (\"OnlinezahlungId\" IS NOT NULL)"));
+            "\"BetragCent\" <> 0 AND (\"Art\" = 'Lastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Online') = (\"OnlinezahlungId\" IS NOT NULL) AND (\"Art\" = 'Bar') = (\"BarkasseId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Onlinezahlung>().ToTable(t => t.HasCheckConstraint("Onlinezahlung_Betrag", "\"BetragCent\" > 0"));
         builder.Entity<Domain.Finanzen.Beitragssatz>().ToTable(t => t.HasCheckConstraint("Beitragssatz_Werte", "\"JahresbetragCent\" >= 0 AND \"AbAlter\" >= 0"));
         builder.Entity<Domain.Finanzen.Ermaessigungssatz>().ToTable(t => t.HasCheckConstraint("Ermaessigungssatz_Prozent",
@@ -317,6 +326,7 @@ public static class Fremdschluessel
         ["UebergeordneterRaum"] = "Raum",
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
+        ["StornierteBuchung"] = "Buchung",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

@@ -321,8 +321,8 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     // ---- Zahlungen von Hand ----
 
-    /// <summary>Überweisung oder Barzahlung; ein negativer Betrag ist eine Erstattung.</summary>
-    public async Task<NaechsteSchritte> ZahlungEintragenAsync(Guid forderungId, Zahlungsart art, long betragCent, DateOnly tag, CancellationToken abbruch = default)
+    /// <summary>Überweisung oder Barzahlung; ein negativer Betrag ist eine Erstattung. Ohne Barkasse gilt die einzige.</summary>
+    public async Task<NaechsteSchritte> ZahlungEintragenAsync(Guid forderungId, Zahlungsart art, long betragCent, DateOnly tag, Guid? barkasseId = null, CancellationToken abbruch = default)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         if (art is not (Zahlungsart.Ueberweisung or Zahlungsart.Bar))
@@ -346,7 +346,8 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 : $"Offen sind {Geld.Text(f.OffenCent)}. Mehr oder nichts lässt sich nicht buchen.");
         }
 
-        Zahlung(forderungId, art, betragCent, tag, null, db.NeuerVorgang(betragCent < 0 ? "Erstattung eingetragen" : "Zahlung eingetragen", ausfuehrung, zeit));
+        var kasse = art == Zahlungsart.Bar ? (await Kassenbuch.PruefenAsync(db, barkasseId, tag, betragCent, Heute, abbruch)).Kasse : (Guid?)null;
+        Zahlung(forderungId, art, betragCent, tag, null, db.NeuerVorgang(betragCent < 0 ? "Erstattung eingetragen" : "Zahlung eingetragen", ausfuehrung, zeit), kasse);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         var rest = f.OffenCent - betragCent;
@@ -577,9 +578,9 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return NaechsteSchritte.Mit("Die Rücklastschrift ist gebucht, die Forderung ist wieder offen.", new Folgeschritt("Offene Forderungen", "/finanzen/offen", true));
     }
 
-    internal Guid Zahlung(Guid forderung, Zahlungsart art, long cent, DateOnly tag, Guid? lastschrift, Vorgang vorgang)
+    internal Guid Zahlung(Guid forderung, Zahlungsart art, long cent, DateOnly tag, Guid? lastschrift, Vorgang vorgang, Guid? barkasse = null)
     {
-        var z = new Zahlung { ForderungId = forderung, Art = art, BetragCent = cent, Buchungstag = tag, LastschriftId = lastschrift };
+        var z = new Zahlung { ForderungId = forderung, Art = art, BetragCent = cent, Buchungstag = tag, LastschriftId = lastschrift, BarkasseId = barkasse };
         z.Durch(vorgang);
         db.Add(z);
         return z.Id;

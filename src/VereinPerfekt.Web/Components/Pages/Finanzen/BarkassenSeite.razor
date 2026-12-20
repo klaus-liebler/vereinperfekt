@@ -1,0 +1,174 @@
+@page "/finanzen/kasse"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject BuchhaltungsDienst Dienst
+
+@* Barkassen: buchen, Kassenbuch, Kassensturz (FA-308). *@
+<PageTitle>Barkassen – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Barkassen</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (kassen is not null)
+{
+    @if (kassen.Count > 1)
+    {
+        <label>
+            Kasse
+            <select @bind="gewaehlt" @bind:after="() => AusfuehrenAsync(null)">
+                @foreach (var k in kassen)
+                {
+                    <option value="@k.Id">@k.Name (@Geld.Text(k.BestandCent))</option>
+                }
+            </select>
+        </label>
+    }
+    @if (ansicht is { } a)
+    {
+        <h2>@a.Kasse.Name</h2>
+        <p>Bestand: <strong>@Geld.Text(a.Kasse.BestandCent)</strong></p>
+        @if (darfFuehren)
+        {
+            <details class="posten" open>
+                <summary>Einnahme oder Ausgabe buchen</summary>
+                <form class="formular" @onsubmit="BuchenAsync" @onsubmit:preventDefault>
+                    <label>
+                        Art
+                        <select @bind="ausgabe">
+                            <option value="True">Ausgabe</option>
+                            <option value="False">Einnahme</option>
+                        </select>
+                    </label>
+                    <label>Euro <input type="number" step="0.01" min="0.01" max="100000" required @bind="euro" /></label>
+                    <label>Tag <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" required @bind="tag" /></label>
+                    <label>Wofür <input maxlength="200" required @bind="text" /></label>
+                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" @bind-Wert="wohin" />
+                    <button type="submit">Buchen</button>
+                </form>
+                <p class="fussnote">Geld zwischen Konto und Kasse buchen Sie beim <a href="finanzen/auszug">Kontoauszug</a>.</p>
+            </details>
+            <details class="posten">
+                <summary>Kassensturz: Geld zählen</summary>
+                <form class="formular" @onsubmit="SturzAsync" @onsubmit:preventDefault>
+                    <div class="spalten">
+                        @foreach (var s in Kassenzaehlung.Stuecke)
+                        {
+                            <label>@(s >= 100 ? $"{s / 100} €" : $"{s} ct") <input type="number" min="0" max="100000" inputmode="numeric" value="@(stuecke.TryGetValue(s, out var n) ? n : null)" @onchange="e => stuecke[s] = int.TryParse(e.Value as string, out var x) ? x : 0" /></label>
+                        }
+                    </div>
+                    <p role="status">Gezählt: <strong>@Geld.Text(stuecke.Sum(s => (long)s.Key * s.Value))</strong></p>
+                    <button type="submit">Zählung festhalten</button>
+                </form>
+            </details>
+        }
+        <h2>Kassenbuch</h2>
+        @if (a.Buch.Count == 0)
+        {
+            <p>Noch keine Buchung.</p>
+        }
+        else
+        {
+            <div class="rollbar">
+                <table>
+                    <thead><tr><th scope="col">Nr.</th><th scope="col">Tag</th><th scope="col">Was</th><th scope="col" class="betrag">Betrag</th><th scope="col" class="betrag">Bestand</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in a.Buch.Reverse().Take(100))
+                        {
+                            <tr><td>@b.Nummer</td><td>@b.Tag.ToString("dd.MM.yyyy")</td><td>@b.Text</td><td class="betrag">@Geld.Text(b.BetragCent)</td><td class="betrag">@Geld.Text(b.BestandCent)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (a.Stuerze.Count > 0)
+        {
+            <h2>Kassenstürze</h2>
+            <ul class="fundliste">
+                @foreach (var s in a.Stuerze.Take(20))
+                {
+                    <li>@s.Tag.ToString("dd.MM.yyyy"): gezählt @Geld.Text(s.GezaehltCent), @(s.DifferenzCent == 0 ? "stimmt" : $"Differenz {Geld.Text(s.DifferenzCent)}")@(s.Wer is { } w ? $" ({w})" : "")</li>
+                }
+            </ul>
+        }
+        @if (darfFuehren && a.Kasse.BestandCent == 0)
+        {
+            <p><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.KasseAufloesenAsync(a.Kasse.Id))">Kasse auflösen</button></p>
+        }
+    }
+    @if (darfFuehren)
+    {
+        <details class="posten">
+            <summary>Neue Barkasse</summary>
+            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.KasseAnlegenAsync(name))" @onsubmit:preventDefault>
+                <label>Name <input maxlength="100" required @bind="name" /></label>
+                <button type="submit">Anlegen</button>
+            </form>
+        </details>
+    }
+}
+
+@code {
+    private readonly Dictionary<int, int> stuecke = [];
+    private IReadOnlyList<Kassenzeile>? kassen;
+    private IReadOnlyList<Kategoriezeile> kategorien = [];
+    private IReadOnlyList<Kostenstelle> kostenstellen = [];
+    private Kassenansicht? ansicht;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private Kontierung? wohin;
+    private Guid gewaehlt;
+    private bool darfFuehren, ausgabe = true;
+    private decimal? euro;
+    private DateOnly tag;
+    private string text = string.Empty, name = string.Empty;
+
+    protected override Task OnInitializedAsync()
+    {
+        tag = Dienst.Heute;
+        return AusfuehrenAsync(null);
+    }
+
+    private async Task LadenAsync()
+    {
+        kassen = await Dienst.KassenAsync();
+        darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        if (kassen.All(k => k.Id != gewaehlt))
+        {
+            gewaehlt = kassen.Count > 0 ? kassen[0].Id : Guid.Empty;
+        }
+
+        ansicht = gewaehlt == Guid.Empty ? null : await Dienst.KasseAsync(gewaehlt);
+        (kategorien, kostenstellen) = (await Dienst.KategorienAsync(), await Dienst.KostenstellenAsync());
+    }
+
+    private Task BuchenAsync() => wohin is not { } w || euro is not { } e ? Task.CompletedTask : AusfuehrenAsync(async () =>
+    {
+        var cent = (long)Math.Round(e * 100, MidpointRounding.AwayFromZero);
+        var (_, s) = await Dienst.BarBuchenAsync(gewaehlt, tag, ausgabe ? -cent : cent, w, text);
+        (euro, text) = (null, string.Empty);
+        return s;
+    });
+
+    private Task SturzAsync() => AusfuehrenAsync(async () =>
+    {
+        var (_, s) = await Dienst.KassensturzAsync(gewaehlt, stuecke);
+        stuecke.Clear();
+        return s;
+    });
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

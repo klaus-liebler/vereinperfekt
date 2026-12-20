@@ -1,9 +1,10 @@
 using Microsoft.AspNetCore.Antiforgery;
 using VereinPerfekt.Application.Finanzen;
+using VereinPerfekt.Application.Kern;
 
 namespace VereinPerfekt.Web.Sicherheit;
 
-/// <summary>SEPA-Datei zum Einreichen bei der Bank (FA-302). Sie enthält Bankverbindungen, deshalb nur per POST mit Fälschungsschutz.</summary>
+/// <summary>SEPA-Datei (FA-302) und Belege (FA-303). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
 public static class Finanzdateien
 {
     public static IEndpointRouteBuilder MapFinanzen(this IEndpointRouteBuilder app)
@@ -13,6 +14,12 @@ public static class Finanzdateien
             {
                 var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/xml", name);
+            })).RequireAuthorization();
+        app.MapPost("/finanzen/beleg/{id:guid}", (Guid id, BuchhaltungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            {
+                var beleg = await dienst.BelegAsync(id, kontext.RequestAborted);
+                return Results.File(beleg.Inhalt, Anzeige.Text(beleg.Format));
             })).RequireAuthorization();
         return app;
     }

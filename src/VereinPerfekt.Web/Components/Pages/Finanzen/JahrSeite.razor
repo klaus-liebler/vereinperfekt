@@ -1,0 +1,79 @@
+@page "/finanzen/jahr"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject BuchhaltungsDienst Dienst
+
+@* Einnahmen-Überschuss-Rechnung nach Sphären (FA-303). *@
+<PageTitle>Einnahmen und Ausgaben – VereinPerfekt</PageTitle>
+<p><a href="finanzen">Finanzen</a></p>
+<h1>Einnahmen und Ausgaben</h1>
+<FehlerHinweis Fehler="fehler" />
+<p class="filter"><label>Jahr <input type="number" min="2000" max="2200" @bind="jahr" @bind:after="LadenAsync" /></label></p>
+@if (uebersicht is { } u)
+{
+    @if (u.OffeneUmsaetze + u.ZahlungenOhneUmsatz + u.AusgabenOhneBeleg > 0)
+    {
+        <div class="hinweis">
+            <p>Noch zu klären:</p>
+            <ul>
+                @if (u.OffeneUmsaetze > 0) { <li><a href="finanzen/auszug">@u.OffeneUmsaetze @(u.OffeneUmsaetze == 1 ? "Kontoumsatz ist" : "Kontoumsätze sind") nicht zugeordnet</a></li> }
+                @if (u.ZahlungenOhneUmsatz > 0) { <li>Bei @u.ZahlungenOhneUmsatz @(u.ZahlungenOhneUmsatz == 1 ? "Forderung" : "Forderungen") fehlt die Zahlung noch auf dem Kontoauszug</li> }
+                @if (u.AusgabenOhneBeleg > 0) { <li><a href="@($"finanzen/buchungen?jahr={u.Jahr}&ohneBeleg=true")">@u.AusgabenOhneBeleg @(u.AusgabenOhneBeleg == 1 ? "Ausgabe" : "Ausgaben") ohne Beleg</a></li> }
+            </ul>
+        </div>
+    }
+    @if (u.Zeilen.Count == 0)
+    {
+        <p>In diesem Jahr ist nichts gebucht.</p>
+    }
+    else
+    {
+        @foreach (var g in u.Zeilen.GroupBy(z => z.Sphaere))
+        {
+            <h2>@Anzeige.Text(g.Key)</h2>
+            <div class="rollbar">
+                <table>
+                    <thead><tr><th scope="col">Kategorie</th><th scope="col" class="betrag">Einnahmen</th><th scope="col" class="betrag">Ausgaben</th></tr></thead>
+                    <tbody>
+                        @foreach (var z in g)
+                        {
+                            <tr><td>@z.Kategorie</td><td class="betrag">@Betrag(z.EinnahmenCent)</td><td class="betrag">@Betrag(-z.AusgabenCent)</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><th scope="row">Ergebnis @Geld.Text(u.Ergebnis(g.Key))</th><td class="betrag">@Betrag(g.Sum(z => z.EinnahmenCent))</td><td class="betrag">@Betrag(-g.Sum(z => z.AusgabenCent))</td></tr></tfoot>
+                </table>
+            </div>
+        }
+        <p><strong>Ergebnis des Jahres: @Geld.Text(u.Ergebnis())</strong></p>
+    }
+    <p class="fussnote">Es zählt der Tag, an dem das Geld geflossen ist. Umbuchungen zwischen Konto und Barkasse zählen nicht mit.</p>
+}
+
+@code {
+    private Jahresuebersicht? uebersicht;
+    private FachlicherFehler? fehler;
+    private int jahr;
+
+    protected override Task OnInitializedAsync()
+    {
+        jahr = Dienst.Heute.Year;
+        return LadenAsync();
+    }
+
+    private static string Betrag(long cent) => cent == 0 ? "–" : Geld.Text(cent);
+
+    private async Task LadenAsync()
+    {
+        fehler = null;
+        try
+        {
+            uebersicht = await Dienst.JahrAsync(jahr);
+        }
+        catch (FachlicherFehler f)
+        {
+            (fehler, uebersicht) = (f, null);
+        }
+    }
+}

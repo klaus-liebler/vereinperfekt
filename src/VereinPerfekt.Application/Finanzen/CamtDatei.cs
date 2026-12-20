@@ -164,7 +164,7 @@ public static class CamtDatei
             Buchungstag = tag, BetragCent = betrag, Rueckgabecode = Kurz(rueckgabe, 10),
             Gegenname = Kurz(Wert(parteien, partei, "Pty", "Nm") ?? Wert(parteien, partei, "Nm"), 140),
             GegenIban = Kurz(Iban.Normalisieren(Wert(parteien, partei + "Acct", "Id", "IBAN")), 34),
-            Verwendungszweck = Kurz(zweck.Length > 0 ? zweck : Wert(n, "AddtlNtryInf"), 500) ?? string.Empty,
+            Verwendungszweck = Kurz(zweck.Length > 0 ? zweck : Wert(n, "AddtlNtryInf"), 400) ?? string.Empty,
             EndToEndReferenz = e2e is "NOTPROVIDED" ? null : Kurz(e2e, 35),
             Bankreferenz = Kurz(Wert(d, "Refs", "AcctSvcrRef") ?? Wert(n, "AcctSvcrRef"), 35),
         };

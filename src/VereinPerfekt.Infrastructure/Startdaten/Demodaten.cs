@@ -135,6 +135,7 @@ public static class Demodaten
         d.Zahler(anna, jonas);
         // Veröffentlichte Beispielnummern, keine echten Konten
         d.Vereinskonto(verein, "SC26 Greven e. V.", "DE89370400440532013000", "DE98ZZZ09999999999");
+        d.Buchhaltung();
         d.Mandat(jonas, "VP-00001", "Jonas Brinkmann", "DE02120300000000202051");
         d.Mandat(ute, "VP-00002", "Ute Hoffmann", "DE02500105170137075030");
 
@@ -624,6 +625,14 @@ public static class Demodaten
 
         public void Ermaessigung(Guid person, Ermaessigungsart art, DateOnly von, DateOnly bis) =>
             db.Add(Zeitachse.Erfassen(new Ermaessigung { PersonId = person, Art = art }, von, bis, start));
+
+        public void Buchhaltung()
+        {
+            Application.Finanzen.BuchhaltungsDienst.Vorrat(db, start);
+            var kasse = new Barkasse { Name = "Vereinskasse" };
+            kasse.AngelegtVon(start);
+            db.Add(kasse);
+        }
 
         public void Vereinskonto(Guid verein, string inhaber, string iban, string glaeubigerId) =>
             db.Add(Zeitachse.Erfassen(new Vereinskonto { EinheitId = verein, Kontoinhaber = inhaber, Iban = iban, GlaeubigerId = glaeubigerId }, new(2025, 1, 1), null, start));
