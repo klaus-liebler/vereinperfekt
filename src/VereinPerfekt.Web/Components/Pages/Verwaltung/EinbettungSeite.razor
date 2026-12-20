@@ -80,6 +80,13 @@ else
                     der Extension die Adresse <code>@Server</code> eintragen, dann auf der Seite das Inhaltselement „Mitgliedsantrag“ einfügen.
                     Abteilung und Farbe stellt die Redaktion im Inhaltselement ein.</p>
 
+                <h3>WordPress</h3>
+                <p>Plugin <code>vereinperfekt</code> (im Repository unter <code>einbettung/wordpress</code>) nach <code>wp-content/plugins</code>
+                    kopieren und aktivieren, unter Einstellungen → VereinPerfekt die Adresse <code>@Server</code> eintragen, dann den Block
+                    „Mitgliedsantrag (VereinPerfekt)“ einfügen oder den Shortcode verwenden:</p>
+                <textarea readonly class="code" rows="1" id="code-wordpress" aria-label="Shortcode WordPress">@Shortcode</textarea>
+                <button type="button" class="leise" @onclick='() => KopierenAsync(Shortcode, "code-wordpress")'>kopieren</button>
+
                 <h3>Andere Websites: Web-Komponente</h3>
                 <p class="fussnote">Passt sich der Schrift der Website an; Farbe auch über die CSS-Variable <code>--vp-farbe</code>.</p>
                 <textarea readonly class="code" rows="4" id="code-komponente" aria-label="Code Komponente">@Komponente</textarea>
@@ -125,6 +132,9 @@ else
 
     private string Iframe => $"<iframe data-vereinperfekt src=\"{Server}/{IframeAdresse}\" title=\"Mitgliedsantrag\" style=\"width:100%;height:1600px;border:0\"></iframe>\n" +
                              $"<script src=\"{Server}/einbetten/iframe-hoehe.js\" defer></script>";
+
+    private string Shortcode => "[vereinperfekt_antrag" + (abteilung.Length > 0 ? $" abteilung=\"{abteilung}\"" : "") +
+                                (farbe != "#1f5f99" ? $" farbe=\"{farbe}\"" : "") + "]";
 
     private string Link => abteilung.Length > 0 ? $"{Server}/antrag/{abteilung}" : $"{Server}/antrag";
 

@@ -108,6 +108,8 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
   melden bzw. setzen die iframe-Höhe. Dieselbe Komponente steckt in `/antrag` und `/antrag/{abteilung}`.
 - TYPO3-Extension in `einbettung/typo3/vereinperfekt` (TYPO3 13.4/14, Inhaltselement mit FlexForm für Abteilung, Farbe, Server);
   in TYPO3 14.3 geprüft.
+- WordPress-Plugin in `einbettung/wordpress/vereinperfekt` (ab 6.5): dynamischer Block (Editor-Skript ohne Build-Schritt) und
+  Shortcode `[vereinperfekt_antrag]`, Einstellungsseite für die Serveradresse; in WordPress 6.9 geprüft.
 
 ## Vereinsprofil
 

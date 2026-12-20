@@ -1,0 +1,18 @@
+{
+    "$schema": "https://schemas.wp.org/trunk/block.json",
+    "apiVersion": 3,
+    "name": "vereinperfekt/mitgliedsantrag",
+    "title": "Mitgliedsantrag (VereinPerfekt)",
+    "category": "widgets",
+    "icon": "id-alt",
+    "description": "Online-Mitgliedsantrag; die Daten gehen direkt an VereinPerfekt.",
+    "keywords": ["verein", "mitglied", "antrag", "formular"],
+    "textdomain": "vereinperfekt",
+    "attributes": {
+        "abteilung": { "type": "string", "default": "" },
+        "farbe": { "type": "string", "default": "" },
+        "ohneTitel": { "type": "boolean", "default": false }
+    },
+    "supports": { "html": false },
+    "editorScript": "file:./editor.js"
+}
