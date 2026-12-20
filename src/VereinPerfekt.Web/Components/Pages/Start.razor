@@ -73,6 +73,10 @@ else if (ansicht is { } a)
                     </p>
                     <p><a href="@t.Link">@t.Titel</a> · @t.Mannschaft</p>
                     <p>@t.Ort@(t.Treffpunkt is { } p ? $" · Treffpunkt: {p}" : "")</p>
+                    @if (t.Vertretung)
+                    {
+                        <p>Sie vertreten die Leitung.</p>
+                    }
                     @if (t.Feiertag is { } f)
                     {
                         <p>Feiertag: @f</p>

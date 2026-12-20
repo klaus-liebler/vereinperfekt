@@ -75,7 +75,7 @@ public sealed record RegelterminZeile(Guid Id, Guid EinheitId, string Gruppe, Re
 public sealed record TrainingAnsicht(string Bezeichnung, IReadOnlyList<(Guid Id, string Name)> Gruppen, Guid? Gruppe, IReadOnlyList<Trainingszeile> Termine,
     IReadOnlyList<RegelterminZeile> Regeltermine);
 
-public sealed record TerminAnsicht(string Bezeichnung, Trainingszeile Termin, DateOnly? Plantag, Freigabe Aendern);
+public sealed record TerminAnsicht(string Bezeichnung, Trainingszeile Termin, DateOnly? Plantag, Freigabe Aendern, string? Vertretung = null);
 
 /// <param name="TrotzBelegung">Die Leitung weiß, dass der Raum schon belegt ist, und teilt ihn sich mit der anderen Gruppe.</param>
 public sealed record RegelterminEntwurf(Wochentag Wochentag, TimeOnly Beginn, TimeOnly Ende, Guid? RaumId, bool AuchInFerien, DateOnly Ab, DateOnly? BisEinschliesslich,
@@ -86,7 +86,7 @@ public sealed record RegelterminEntwurf(Wochentag Wochentag, TimeOnly Beginn, Ti
 /// (Training, Probe, Sitzung), sagt das Vereinsprofil.
 /// </summary>
 public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, NachrichtenDienst nachrichten,
-    Auswaerts.AuswaertsDienst auswaerts)
+    Auswaerts.AuswaertsDienst auswaerts, Postausgang postausgang)
 {
     public const int Vorschautage = 28;
 
@@ -156,10 +156,12 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
         var leiten = await DarfLeitenAsync(v.EinheitId, abbruch);
-        var betroffen = leiten.Erlaubt || (await MeineGruppenAsync(ich, abbruch)).Contains(v.EinheitId);
+        var vertritt = await Vertretungen.AngenommenAsync(db, v.Abweichung?.Id, abbruch);
+        var betroffen = leiten.Erlaubt || vertritt == ich || (await MeineGruppenAsync(ich, abbruch)).Contains(v.EinheitId);
+        var vertretung = betroffen && vertritt is not null ? await db.Gueltig<Domain.Personen.Personenname>(Heute).FirstOrDefaultAsync(n => n.PersonId == vertritt, abbruch) : null;
         var profil = await ProfilAsync(abbruch);
         return new(profil.Vorlage.Regeltermin, Zeile(v, profil, namen, raeume, betroffen), schluessel.Plantag is { } p && p != v.Datum ? p : null,
-            leiten.Erlaubt && v.Datum < Heute ? Vorbei : leiten);
+            leiten.Erlaubt && v.Datum < Heute ? Vorbei : leiten, vertretung?.Anzeigename);
     }
 
     private static readonly Freigabe Vorbei = Freigabe.Nein("VORBEI", "Der Termin ist vorbei; geändert werden nur kommende Termine.");
@@ -277,6 +279,8 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             }
 
             (g.Beginn, g.Ende, g.RaumId, g.Hinweis) = (beginn, ende, raumId, Hinweis(hinweis));
+            await VertretungInformierenAsync(g.Id, vorgang, schluessel, "Vertretung: Termin geändert",
+                $"Der Termin am {Tag(alt.Datum)}, den Sie vertreten, ist jetzt am {Tag(datum)}, {beginn:HH:mm}–{ende:HH:mm} Uhr. Passt das nicht, sagen Sie bitte am Termin ab.", abbruch);
             await db.SaveChangesAsync(abbruch);
             var raum = raumId is { } x ? (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).FirstOrDefault(r => r.Id == x)?.Pfad : null;
             return await InformierenAsync(informieren, alt.EinheitId, $"{await BezeichnungAsync(abbruch)} am {Tag(alt.Datum)}: geändert",
@@ -303,7 +307,9 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         await db.SperrenAsync(Terminplanlader.Sperre, abbruch);
         var vorgang = db.NeuerVorgang("Termin fällt aus", ausfuehrung, zeit, text);
-        (await GespeichertAsync(schluessel, vorgang, abbruch)).BeendetVon(vorgang);
+        var g = await GespeichertAsync(schluessel, vorgang, abbruch);
+        g.BeendetVon(vorgang);
+        await VertretungInformierenAsync(g.Id, vorgang, schluessel, "Vertretung: Termin fällt aus", $"Der Termin am {Tag(v.Datum)} um {v.Beginn:HH:mm} Uhr, den Sie vertreten, fällt aus.", abbruch);
         await db.SaveChangesAsync(abbruch);
         var wer = await InformierenAsync(informieren, v.EinheitId, $"{await BezeichnungAsync(abbruch)} am {Tag(v.Datum)} fällt aus",
             $"Der Termin am {Tag(v.Datum)} um {v.Beginn:HH:mm} Uhr fällt aus.\n\nGrund: {text}", abbruch);
@@ -329,7 +335,9 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var (wer, folge) = await BelegenAsync(async () =>
         {
             var vorgang = db.NeuerVorgang("Termin findet doch statt", ausfuehrung, zeit, trotzBelegung ? "Raum wird geteilt" : null);
-            (await GespeichertAsync(schluessel, vorgang, abbruch)).FindetStatt(vorgang);
+            var g = await GespeichertAsync(schluessel, vorgang, abbruch);
+            g.FindetStatt(vorgang);
+            await VertretungInformierenAsync(g.Id, vorgang, schluessel, "Vertretung: Termin findet doch statt", $"Der Termin am {Tag(v.Datum)} um {v.Beginn:HH:mm} Uhr, den Sie vertreten, findet doch statt.", abbruch);
             await db.SaveChangesAsync(abbruch);
             return await InformierenAsync(informieren, v.EinheitId, $"{await BezeichnungAsync(abbruch)} am {Tag(v.Datum)} findet doch statt",
                 $"Der Termin am {Tag(v.Datum)} um {v.Beginn:HH:mm} Uhr findet doch statt.", abbruch);
@@ -394,6 +402,15 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         return g;
+    }
+
+    /// <summary>Die Vertretung gehört nicht zur Gruppe und bekommt deren Nachricht nicht; sie erfährt jede Änderung.</summary>
+    private async Task VertretungInformierenAsync(Guid termin, Vorgang vorgang, Terminschluessel schluessel, string betreff, string text, CancellationToken abbruch)
+    {
+        if (await Vertretungen.AngenommenAsync(db, termin, abbruch) is { } p)
+        {
+            await Vertretungen.BenachrichtigenAsync(postausgang, vorgang, [p], betreff, text, "Bitte den Termin ansehen.", schluessel, abbruch);
+        }
     }
 
     /// <summary>Nachricht an die Gruppe samt Eltern. Erreicht sie niemanden, bleibt die Änderung trotzdem bestehen; die Antwort sagt es.</summary>

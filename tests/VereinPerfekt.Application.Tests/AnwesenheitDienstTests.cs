@@ -35,7 +35,8 @@ public class AnwesenheitDienstTests(Testdatenbank t)
     {
         var person = await PersonAsync(db, kennung);
         var zeit = new LaufendeZeit(new DateTimeOffset((tag ?? Start).ToDateTime(new TimeOnly(stunde, 0)), TimeSpan.Zero));
-        return new(db, new FesteAusfuehrung(person), zeit, t.Turniere(db, person), t.Auswaerts(db, person));
+        var ausfuehrung = new FesteAusfuehrung(person);
+        return new(db, ausfuehrung, zeit, t.Turniere(db, person), t.Auswaerts(db, person), new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
     }
 
     private static async Task<string?> GrundcodeAsync(Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode;
@@ -129,6 +130,74 @@ public class AnwesenheitDienstTests(Testdatenbank t)
         (sicht.Meine.Single().Stand, sicht.Liste.Count).ShouldBe((Anwesenheitsstand.Entschuldigt, 0));
         (await GrundcodeAsync(() => mutter.UebersichtAsync(team, abbruch: A))).ShouldBe("KEINE_GRUPPENLEITUNG");
         (await GrundcodeAsync(() => mutter.ErfassenAsync(termin, [new(emir, Anwesenheitsstand.Anwesend)], A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+    }
+
+    [Fact]
+    public async Task Vertretung_wer_zuerst_zusagt_leitet_diesen_einen_Termin()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        async Task<VertretungDienst> VertretungAsync(string kennung)
+        {
+            var person = await PersonAsync(db, kennung);
+            var (ausfuehrung, zeit) = (new FesteAusfuehrung(person), new LaufendeZeit());
+            return new(db, ausfuehrung, zeit, t.Turniere(db, person), new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
+        }
+
+        var (termin, emir) = (await TerminAsync(db, "Inklusionsteam Fußball"), await VornameAsync(db, "Emir"));
+        var (nina, lena, petra) = (await VertretungAsync("nina.rolfes"), await VertretungAsync("lena.kemper"), await VertretungAsync("petra.lohmann"));
+        var (lenaId, petraId) = (await PersonAsync(db, "lena.kemper"), await PersonAsync(db, "petra.lohmann"));
+        var kandidaten = (await nina.AnsichtAsync(termin, A)).Kandidaten;
+        kandidaten.Select(k => k.PersonId).ShouldBe([lenaId, petraId, await PersonAsync(db, "jonas.brinkmann")], ignoreOrder: true);
+        kandidaten.Where(k => k.Termine.Count > 0).ShouldHaveSingleItem().Name.ShouldBe("Jonas Brinkmann");   // E-Jugend trainiert zur selben Zeit
+        (await GrundcodeAsync(() => lena.AnfragenAsync(termin, [petraId], null, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(async () => await nina.AnfragenAsync(termin, [await PersonAsync(db, "derya.yilmaz")], null, A))).ShouldBe("NICHT_FRAGBAR");
+        (await GrundcodeAsync(() => lena.AntwortenAsync(termin, Antwort.Zusage, A))).ShouldBe("ERLEDIGT");   // nicht gefragt
+
+        await nina.AnfragenAsync(termin, [lenaId, petraId], "Schlüssel im Vereinsheim", A);
+        (await (await DienstAsync(db, "lena.kemper")).TeilnahmeAsync(termin, A)).Liste.ShouldBeEmpty();   // gefragt ist noch nicht zugesagt
+        await lena.AntwortenAsync(termin, Antwort.Zusage, A);
+        (await GrundcodeAsync(() => petra.AntwortenAsync(termin, Antwort.Zusage, A))).ShouldBe("ERLEDIGT");
+        (await GrundcodeAsync(() => nina.AnfragenAsync(termin, [petraId], null, A))).ShouldBe("VERTRETUNG_GEFUNDEN");
+        (await nina.AnsichtAsync(termin, A)).Gestellt.ShouldHaveSingleItem().Antwort.ShouldBe(Antwort.Zusage);
+
+        // Die Vertretung trägt die Anwesenheit ein; andere Termine und die Übersicht bleiben ihr verschlossen
+        var amTag = await DienstAsync(db, "lena.kemper", Trainingstag, 18);
+        var liste = (await amTag.TeilnahmeAsync(termin, A)).Liste;
+        liste.Single(z => z.PersonId == lenaId).Vorschlag.ShouldBe(Anwesenheitsstand.Anwesend);
+        liste.Single(z => z.Rolle == Anwesenheitsrolle.Leitung && z.PersonId != lenaId).Vorschlag.ShouldBeNull();
+        await amTag.ErfassenAsync(termin, [new(emir, Anwesenheitsstand.Anwesend), new(lenaId, Anwesenheitsstand.Anwesend)], A);
+        (await GrundcodeAsync(async () => await amTag.ErfassenAsync(await TerminAsync(db, "Inklusionsteam Fußball", Trainingstag.AddDays(-7)), [], A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(async () => await amTag.UebersichtAsync(await EinheitAsync(db, "Inklusionsteam Fußball"), abbruch: A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await (await DienstAsync(db, "lena.kemper", Trainingstag.AddDays(29))).TeilnahmeAsync(termin, A)).Liste.ShouldBeEmpty();
+
+        await nina.ZurueckziehenAsync(termin, lenaId, A);
+        (await amTag.TeilnahmeAsync(termin, A)).Liste.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Kurzfristige_Abmeldung_geht_ohne_Namen_als_Mitteilung_an_die_Leitung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var (termin, noah, jonas) = (await TerminAsync(db, "Fußball E-Jugend"), await VornameAsync(db, "Noah"), await PersonAsync(db, "jonas.brinkmann"));
+        var geraet = new Domain.Kommunikation.Pushabo { PersonId = jonas, Endpunkt = "https://push.example.org/kurz", P256dh = "x", Auth = "x" };
+        geraet.AngelegtVon(db.NeuerVorgang("Testdaten", new FesteAusfuehrung(jonas), new LaufendeZeit()));
+        db.Add(geraet);
+        await db.SaveChangesAsync(A);
+        Task<List<string>> MitteilungenAsync() => db.Q<Domain.Kommunikation.Postausgangseintrag>().Where(e => e.PushaboId == geraet.Id).Select(e => e.Text).ToListAsync(A);
+
+        await (await DienstAsync(db, "kerstin.overbeck", Trainingstag.AddDays(-3))).AntwortenAsync(termin, noah, Antwort.Absage, null, A);
+        (await MitteilungenAsync()).ShouldBeEmpty();
+        var kurz = await DienstAsync(db, "kerstin.overbeck", Trainingstag);
+        await kurz.AntwortenAsync(termin, noah, Antwort.Zusage, null, A);
+        await kurz.AntwortenAsync(termin, noah, Antwort.Absage, null, A);
+        (await MitteilungenAsync()).ShouldHaveSingleItem().ShouldNotContain("Noah");
+
+        // Die Mitteilung im Postausgang hält die Löschfrist nicht auf
+        (await (await DienstAsync(db, "jonas.brinkmann", Trainingstag.AddDays(400))).AlteLoeschenAsync(A)).ShouldBeGreaterThanOrEqualTo(3);
     }
 
     [Fact]

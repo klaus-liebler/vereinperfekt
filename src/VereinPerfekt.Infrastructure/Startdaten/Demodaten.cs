@@ -149,7 +149,7 @@ public static class Demodaten
         Fundbuero(db, tag, hallencup, jonas, anna);
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
-        Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, [mats, weitereIds["Noah"], weitereIds["Lukas"]]);
+        Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, nina, lena, [mats, weitereIds["Noah"], weitereIds["Lukas"]]);
         Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
         Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
 
@@ -432,7 +432,7 @@ public static class Demodaten
     }
 
     /// <summary>Räume mit Teilflächen, wöchentliche Trainings, ein Ausfall und Ferien (Modul 7).</summary>
-    private static void Training(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid inklusionsteam, Guid tischtennis, Guid leitung, Guid[] spieler)
+    private static void Training(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid inklusionsteam, Guid tischtennis, Guid leitung, Guid teamleitung, Guid gefragt, Guid[] spieler)
     {
         var saison = tag.AddDays(-90);
         var v = V(db, "Räume und Trainingszeiten eingetragen", Zeitpunkt(saison), leitung);
@@ -464,7 +464,7 @@ public static class Demodaten
         // Drei Tage nach dem Turniertag, damit die Vorführung immer einen Ausfall und ein stattfindendes Training zeigt
         var ausfall = tag.AddDays(3);
         var training = Woche(eJugend, Terminplan.Tag(ausfall), new(17, 0), new(18, 30), drittelA);
-        Woche(inklusionsteam, Terminplan.Tag(ausfall), new(17, 30), new(19, 0), drittelB);
+        var team = Woche(inklusionsteam, Terminplan.Tag(ausfall), new(17, 30), new(19, 0), drittelB);
         Woche(tischtennis, Terminplan.Tag(tag.AddDays(4)), new(19, 0), new(21, 30), halle);
         var abgesagt = V(db, "Termin fällt aus", Zeitpunkt(tag.AddDays(-1)), leitung, "Halle wegen Schulaufführung belegt");
         var g = Neu(new Gruppentermin { RegelterminId = training, Datum = ausfall }, abgesagt);
@@ -484,6 +484,12 @@ public static class Demodaten
             }, eingetragen)));
             db.Add(Neu(new Anwesenheit { GruppenterminId = termin.Id, PersonId = leitung, Rolle = Anwesenheitsrolle.Leitung, Minuten = 90 }, eingetragen));
         }
+
+        // Offene Anfrage: Wer vertritt das Inklusionsteam in gut zwei Wochen?
+        var anfrage = V(db, "Vertretung angefragt", Zeitpunkt(tag.AddDays(-1)), teamleitung);
+        var gesucht = Neu(new Gruppentermin { RegelterminId = team, Datum = ausfall.AddDays(14) }, anfrage);
+        db.Add(gesucht);
+        db.Add(Neu(new Vertretungsanfrage { GruppenterminId = gesucht.Id, PersonId = gefragt, Bemerkung = "Schlüssel liegt im Vereinsheim." }, anfrage));
 
         db.Add(Neu(new Sperrzeit { EinheitId = verein, Bezeichnung = "Trainingsfreie Ferienwoche", Von = tag.AddDays(28), Bis = tag.AddDays(34) }, v));
     }

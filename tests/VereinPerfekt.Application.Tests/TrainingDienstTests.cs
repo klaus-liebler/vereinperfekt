@@ -33,7 +33,7 @@ public class TrainingDienstTests(Testdatenbank t)
         var person = await PersonAsync(db, kennung);
         var ausfuehrung = new FesteAusfuehrung(person);
         return new(db, ausfuehrung, Zeit, t.Turniere(db, person),
-            new NachrichtenDienst(db, ausfuehrung, Zeit, t.Turniere(db, person), new Postausgang(db, ausfuehrung, Zeit)), t.Auswaerts(db, person));
+            new NachrichtenDienst(db, ausfuehrung, Zeit, t.Turniere(db, person), new Postausgang(db, ausfuehrung, Zeit)), t.Auswaerts(db, person), new Postausgang(db, ausfuehrung, Zeit));
     }
 
     private async Task<RaumDienst> RaeumeAsync(PostgresDatenbank db, string kennung)

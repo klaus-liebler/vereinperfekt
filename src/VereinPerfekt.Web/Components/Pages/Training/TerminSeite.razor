@@ -4,6 +4,7 @@
 @using VereinPerfekt.Domain.Termine
 @inject TrainingDienst Dienst
 @inject RaumDienst Raeume
+@inject VertretungDienst Vertretungen
 
 @* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
@@ -34,6 +35,11 @@
             <dt>Barrierefreiheit</dt>
             <dd>@r.Barrierefreiheit@(r.Hinweise.Count > 0 ? $". {string.Join(". ", r.Hinweise)}" : "")</dd>
         }
+        @if (a.Vertretung is { } wer)
+        {
+            <dt>Vertretung</dt>
+            <dd>@wer leitet diesen Termin.</dd>
+        }
         @if (t.Hinweis is { } h)
         {
             <dt>Hinweis</dt>
@@ -44,6 +50,7 @@
     @if (!t.FaelltAus && Terminschluessel.Lesen(Schluessel) is { } termin)
     {
         <Terminteilnahme Schluessel="termin" />
+        <Terminvertretung Schluessel="termin" Ansicht="vertretung" Geaendert="() => AusfuehrenAsync(null)" />
     }
 
     @if (a.Aendern.Erlaubt && t.FaelltAus)
@@ -102,6 +109,8 @@
 
     [SupplyParameterFromForm] private bool Gesendet { get; set; }
 
+    private VertretungAnsicht? vertretung;
+
     [SupplyParameterFromForm] private string? Grund { get; set; }
 
     [SupplyParameterFromForm] private bool Informieren { get; set; }
@@ -143,6 +152,7 @@
             }
 
             ansicht = await Dienst.TerminAsync(s);
+            vertretung = await Vertretungen.AnsichtAsync(s);
         }
         catch (FachlicherFehler f)
         {

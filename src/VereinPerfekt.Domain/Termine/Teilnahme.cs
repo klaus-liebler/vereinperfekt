@@ -82,3 +82,20 @@ public class Anwesenheit : Arbeitsdatensatz
     /// <summary>Geleistete Minuten; nur und immer bei anwesender Leitung.</summary>
     public int? Minuten { get; set; }
 }
+
+/// <summary>
+/// Anfrage an eine Person, die Leitung an einem Termin zu vertreten (UC-702). Beendet heißt: zurückgezogen, oder jemand anderes hat zugesagt.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Vertretungsanfrage : BeendbarerArbeitsdatensatz
+{
+    public Guid GruppenterminId { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>Leer = noch keine Antwort.</summary>
+    public Antwort? Antwort { get; set; }
+
+    /// <summary>Für die gefragte Person, z. B. „Schlüssel liegt im Vereinsheim“.</summary>
+    public string? Bemerkung { get; set; }
+}

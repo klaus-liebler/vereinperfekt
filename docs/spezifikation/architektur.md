@@ -158,10 +158,12 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Sperrzeit` | Arbeitsdaten | Ferien einer Einheit oder gesperrter Raum (Prüfbedingung: genau eins); `Importkennung` = UID der Kalenderdatei |
 | `Gruppeneinstellung` | bitemporal | Zusagepflicht einer Gruppe; ohne Zeile gilt Abmelden |
 | `Rueckmeldung` | Ereignis | Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Termin (Prüfbedingung: genau eins); die letzte gilt |
+| `Vertretungsanfrage` | Arbeitsdaten | Frage an eine Person, einen Termin zu leiten, mit Antwort; beendet = erledigt. Eindeutig: eine laufende Anfrage je Person und höchstens eine Zusage je Termin |
 | `Anwesenheit` | Arbeitsdaten | eine Zeile je Termin und Person mit Rolle und Stand; Minuten nur und immer bei anwesender Leitung (Prüfbedingung) |
 
 - Abweichung und Zusatztermin sind eine Tabelle (Prüfbedingung: Regeltermin xor Einheit), damit spätere Angaben zum einzelnen Termin
   (Zusagen, Anwesenheit) genau ein Ziel haben. Die Zeile entsteht erst, wenn es zu dem Tag etwas zu speichern gibt.
+- `Vertretungsanfrage` ist keine `Rueckmeldung`: Gefragt ist jemand von außerhalb der Gruppe, die Zusage ist je Termin eindeutig und gibt Rechte.
 - `Rueckmeldung` ersetzt die frühere `Auswaertsrueckmeldung`: eine Tabelle für dieselbe Aussage, nicht eine je Modul.
 - `Anwesenheit.Rolle` steht in der Zeile, obwohl Mitgliedschaft und Funktion bekannt sind: Sie hält fest, als was jemand an diesem Tag da war
   (z. B. Vertretung), und ändert sich nicht, wenn eine Funktion später endet. Summen und Quoten werden gerechnet, nie gespeichert.

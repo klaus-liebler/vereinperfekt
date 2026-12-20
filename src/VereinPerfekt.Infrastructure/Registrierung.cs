@@ -42,6 +42,7 @@ public static class Registrierung
         dienste.AddScoped<RaumDienst>();
         dienste.AddScoped<FerienDienst>();
         dienste.AddScoped<AnwesenheitDienst>();
+        dienste.AddScoped<VertretungDienst>();
         dienste.AddScoped<TrainingDienst>();
         dienste.AddScoped<KalenderaboDienst>();
         return dienste;

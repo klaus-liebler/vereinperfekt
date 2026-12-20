@@ -28,7 +28,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-706 | Belegungsplan als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
 
-## Regeln (umgesetzt in I4 Teil 1 und 2)
+## Regeln (umgesetzt in I4 Teil 1 bis 3)
 
 - **Wer darf was:** Termine plant die Übungs-, Jugend- oder Abteilungsleitung der Gruppe, der Vorstand oder die Geschäftsführung. Räume
   pflegen und sperren Abteilungsleitung, Vorstand und Geschäftsführung. Ferien trägt ein, wer die Einheit leitet; Ferien des Vereins oder
@@ -54,8 +54,16 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   vorbelegt. Die Leitung bekommt Minuten (Vorgabe: Dauer des Termins) als Grundlage der Übungsleiterabrechnung (FA-304).
 - **Beitrag je besuchter Probe** (UC-311): Grundlage ist die Zahl der Termine, an denen ein Mitglied der Gruppe als „da“ eingetragen ist.
   Begleitpersonen und Leitung zählen nicht. Die Abrechnung (I5) legt eigene Belege an und hängt nicht an der Löschfrist.
+- **Vertretung** (UC-702): Die Leitung fragt am Termin eine oder mehrere Personen. Gefragt werden können Volljährige, die im Verein eine Gruppe
+  oder Abteilung leiten; wer zur selben Zeit selbst eine Gruppe leitet, ist markiert. Wer zuerst zusagt, vertritt, die übrigen offenen Anfragen
+  erledigen sich. Bis zum Beginn kann die Leitung zurückziehen und die Vertretung wieder absagen; beide erfahren es per Mail und Mitteilung.
+  Die Vertretung sieht für diesen einen Termin Rückmeldungen und Anwesenheit (bis 28 Tage danach), aber weder Übersicht noch andere
+  Termine, und kann nicht absagen oder verlegen. Teilhabeprofile öffnen sich nicht von selbst (⚑ Entscheidung Klaus). Nach einem Grund
+  fragt das System nie. Fällt der Termin aus oder ändert er sich, erfährt es die Vertretung immer.
+- **Kurzfristige Abmeldung:** weniger als 24 Stunden vor Beginn geht eine Mitteilung aufs Handy an die Vertretung, sonst an die Leitung; ohne
+  Namen, keine Mail.
 - **Übersicht** (FA-707): nur für die Leitung, alphabetisch, ohne Rangfolge. Familien sehen nur den Stand der eigenen Personen.
-- **Löschfrist:** Anwesenheit und Rückmeldungen werden ein Jahr nach dem Termin gelöscht (je Verein änderbar, ⚑ prüfen).
+- **Löschfrist:** Anwesenheit, Rückmeldungen und Vertretungsanfragen werden ein Jahr nach dem Termin gelöscht (je Verein änderbar, ⚑ prüfen).
 - **Doppelbelegung:** Das System lehnt sie ab und nennt die andere Gruppe und den Tag. Wer „Raum teilen“ ankreuzt, darf ihn gemeinsam nutzen;
   das steht im Vorgang. Geprüft wird ein Jahr voraus.
 - **Barrierefreiheit:** Jeder Raum nennt stufenlosen Zugang und Rollstuhl-WC mit „ja“, „nein“ oder „nicht bekannt“; die Angabe steht schon bei

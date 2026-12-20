@@ -170,6 +170,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Gruppentermin>().HasIndex(g => new { g.RegelterminId, g.Datum }).IsUnique()               // eine Abweichung je Tag
             .HasFilter("\"RegelterminId\" IS NOT NULL");
         builder.Entity<Domain.Termine.Anwesenheit>().HasIndex(a => new { a.GruppenterminId, a.PersonId }).IsUnique();           // je Person ein Eintrag je Termin
+        builder.Entity<Domain.Termine.Vertretungsanfrage>().HasIndex(a => new { a.GruppenterminId, a.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Vertretungsanfrage>().HasIndex(a => a.GruppenterminId, "Vertretungsanfrage_eine_Zusage").IsUnique()       // eine Vertretung je Termin
+            .HasFilter("\"Antwort\" = 'Zusage' AND \"BeendetDurchId\" IS NULL");
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",

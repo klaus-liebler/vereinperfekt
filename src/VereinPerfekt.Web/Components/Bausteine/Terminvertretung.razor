@@ -1,0 +1,126 @@
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject VertretungDienst Dienst
+
+@* Vertretung der Leitung an einem Termin: fragen und antworten (UC-702). Einfache Formulare ohne Skript (FA-401).
+   Die Seite lädt die Ansicht: Zwei Bausteine, die selbst laden, würden dieselbe Datenbankverbindung gleichzeitig nutzen. *@
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (Ansicht is { } a)
+{
+    @if (a.Meine is { } m)
+    {
+        <section aria-labelledby="meine-vertretung">
+            <h2 id="meine-vertretung">Vertretung gesucht</h2>
+            @if (m.Erledigt)
+            {
+                <p>Diese Anfrage hat sich erledigt: Sie ist zurückgezogen, oder jemand anderes hat zugesagt.</p>
+            }
+            else
+            {
+                <p>@m.Von fragt, ob Sie diesen Termin leiten.@(m.Antwort is { } x ? $" Ihre Antwort: {(x == Antwort.Zusage ? "Ich vertrete" : "Ich kann nicht")}." : "")</p>
+                @if (m.Bemerkung is { } b)
+                {
+                    <p>@b</p>
+                }
+                @if (a.Antworten.Erlaubt)
+                {
+                    <form class="formular" method="post" @formname="vertretung-antwort" @onsubmit="AntwortenAsync">
+                        <AntiforgeryToken />
+                        <p class="knopfreihe">
+                            @if (m.Antwort != Antwort.Zusage)
+                            {
+                                <button type="submit" class="knopf" name="Wahl" value="@Antwort.Zusage">Ich vertrete</button>
+                            }
+                            @if (m.Antwort != Antwort.Absage)
+                            {
+                                <button type="submit" name="Wahl" value="@Antwort.Absage">@(m.Antwort is null ? "Ich kann nicht" : "Ich kann doch nicht")</button>
+                            }
+                        </p>
+                    </form>
+                }
+            }
+        </section>
+    }
+
+    @if (a.Anfragen.Erlaubt || a.Gestellt.Count > 0)
+    {
+        <section aria-labelledby="vertretung">
+            <h2 id="vertretung">Vertretung</h2>
+            @foreach (var g in a.Gestellt)
+            {
+                <div class="terminantwort">
+                    <span>@g.Name: <strong>@(g.Antwort switch { Antwort.Zusage => "vertritt", Antwort.Absage => "kann nicht", _ => "noch keine Antwort" })</strong></span>
+                    @if (a.Anfragen.Erlaubt)
+                    {
+                        <form method="post" @formname="@($"zurueck-{g.PersonId:N}")" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(Schluessel, g.PersonId))">
+                            <AntiforgeryToken />
+                            <button type="submit" class="leise" aria-label="@($"Anfrage an {g.Name} zurückziehen")">zurückziehen</button>
+                        </form>
+                    }
+                </div>
+            }
+            @if (a.Anfragen.Erlaubt && !a.Gefunden)
+            {
+                @if (a.Kandidaten.Count == 0)
+                {
+                    <p>Niemand mehr zu fragen: Vertreten können Volljährige, die im Verein eine Gruppe oder Abteilung leiten.</p>
+                }
+                else
+                {
+                    <form class="formular" method="post" @formname="vertretung-anfrage" @onsubmit="AnfragenAsync">
+                        <AntiforgeryToken />
+                        <fieldset>
+                            <legend>Wen fragen? Wer zuerst zusagt, vertritt.</legend>
+                            @foreach (var k in a.Kandidaten)
+                            {
+                                <label class="auswahl"><input type="checkbox" name="Gefragt[@k.PersonId]" value="true" /> @k.Name (@k.Gruppen)@(k.Termine.Count > 0 ? $", leitet dann selbst: {string.Join(", ", k.Termine)}" : "")</label>
+                            }
+                        </fieldset>
+                        <label>Nachricht dazu (freiwillig) <input name="Anfragetext" maxlength="400" placeholder="z. B. Schlüssel liegt im Vereinsheim" /></label>
+                        <p class="fussnote">Den Grund muss niemand nennen, auch keine Krankheit.</p>
+                        <button type="submit">Vertretung anfragen</button>
+                    </form>
+                }
+            }
+        </section>
+    }
+}
+
+@code {
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    [Parameter, EditorRequired] public Terminschluessel Schluessel { get; set; }
+
+    [Parameter, EditorRequired] public VertretungAnsicht? Ansicht { get; set; }
+
+    /// <summary>Die Seite lädt danach neu.</summary>
+    [Parameter] public EventCallback Geaendert { get; set; }
+
+    [SupplyParameterFromForm] private string? Wahl { get; set; }
+
+    [SupplyParameterFromForm] private string? Anfragetext { get; set; }
+
+    [SupplyParameterFromForm] private Dictionary<Guid, bool>? Gefragt { get; set; }
+
+    private Task AntwortenAsync() => AusfuehrenAsync(() => Enum.TryParse<Antwort>(Wahl, out var antwort)
+        ? Dienst.AntwortenAsync(Schluessel, antwort) : throw new FachlicherFehler("ANTWORT_UNGUELTIG", "Bitte zusagen oder ablehnen."));
+
+    private Task AnfragenAsync() => AusfuehrenAsync(() => Dienst.AnfragenAsync(Schluessel, (Gefragt ?? []).Where(g => g.Value).Select(g => g.Key).ToList(), Anfragetext));
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await Geaendert.InvokeAsync();
+    }
+}

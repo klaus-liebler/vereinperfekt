@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -81,10 +82,13 @@ public sealed record Gruppenuebersicht(string Gruppe, string Bezeichnung, bool Z
 /// Rückmeldung und Anwesenheit bei Training und Proben (UC-703, FA-703, FA-707). Vorgabe: Alle sind dabei, bis sie sich abmelden; eine Gruppe
 /// kann Zusagen verlangen. Listen und Quoten sieht nur die Leitung, alphabetisch und nie als Rangfolge.
 /// </summary>
-public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, AuswaertsDienst auswaerts)
+public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, AuswaertsDienst auswaerts, Postausgang postausgang)
 {
     /// <summary>So lange erinnert das System an Termine ohne eingetragene Anwesenheit.</summary>
     public const int Nachtragstage = 28;
+
+    /// <summary>Abmeldungen so kurz vor dem Beginn erfährt die Leitung als Mitteilung aufs Handy.</summary>
+    public static readonly TimeSpan Kurzfristig = TimeSpan.FromHours(24);
 
     private const int MinutenHoechstens = 24 * 60;
 
@@ -94,6 +98,8 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 
     private Task<Freigabe> DarfLeitenAsync(Guid einheit, CancellationToken abbruch) => Terminplanlader.DarfLeitenAsync(turniere, einheit, abbruch);
 
+    private Task<Freigabe> DarfBetreuenAsync(Terminvorkommen v, CancellationToken abbruch) => Vertretungen.DarfBetreuenAsync(db, turniere, Angemeldet(), v, Heute, abbruch);
+
     // ---------- Rückmeldung ----------
 
     public async Task<TeilnahmeAnsicht> TeilnahmeAsync(Terminschluessel schluessel, CancellationToken abbruch = default)
@@ -102,7 +108,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var v = await Terminplanlader.FindenAsync(db, Heute, schluessel, abbruch);
         var mitglieder = await MitgliederAsync(v, abbruch);
         var meine = (await auswaerts.VertreteneAsync(ich, abbruch)).Where(mitglieder.Contains).ToList();
-        var leitend = (await DarfLeitenAsync(v.EinheitId, abbruch)).Erlaubt;
+        var leitend = (await DarfBetreuenAsync(v, abbruch)).Erlaubt;
         var pflicht = (await Rueckmeldungen.ZusagepflichtAsync(db, [v.EinheitId], abbruch))(v.EinheitId, v.Datum);
         var liste = await ListeAsync(v, mitglieder, pflicht, ich, abbruch);
         var jePerson = liste.ToDictionary(z => z.PersonId);
@@ -125,7 +131,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         await db.SperrenAsync(Terminplanlader.Sperre, abbruch);
         var v = await Terminplanlader.FindenAsync(db, Heute, schluessel, abbruch);
         var vertreten = (await auswaerts.VertreteneAsync(ich, abbruch)).Contains(personId);
-        if (!(await MitgliederAsync(v, abbruch)).Contains(personId) || (!vertreten && !(await DarfLeitenAsync(v.EinheitId, abbruch)).Erlaubt))
+        if (!(await MitgliederAsync(v, abbruch)).Contains(personId) || (!vertreten && !(await DarfBetreuenAsync(v, abbruch)).Erlaubt))
         {
             throw new FachlicherFehler("KEINE_BEFUGNIS", "Ab- und zusagen können Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen, volljährige Mitglieder selbst und die Leitung.");
         }
@@ -140,6 +146,11 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             var r = new Rueckmeldung { GruppenterminId = termin.Id, PersonId = personId, Antwort = antwort, Bemerkung = text };
             r.Durch(vorgang);
             db.Add(r);
+            if (antwort == Antwort.Absage && letzte?.Antwort != Antwort.Absage && v.Datum.ToDateTime(v.Beginn) - Vereinszeit.Lokal(zeit.GetUtcNow()) < Kurzfristig)
+            {
+                await KurzfristigMeldenAsync(v, ich, abbruch);
+            }
+
             await db.SaveChangesAsync(abbruch);
         }
 
@@ -150,6 +161,19 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 
         return NaechsteSchritte.Mit($"{name} ist für {v.Datum:dd.MM.yyyy} {(antwort == Antwort.Absage ? "abgemeldet" : "dabei")}.",
             new Folgeschritt("Zum Termin", $"training/termin/{schluessel}"), new Folgeschritt("Nächste Termine", "/", true));
+    }
+
+    /// <summary>Mitteilung an die Vertretung, sonst an die Leitung der Gruppe. Keine Mail und kein Name: Wer fehlt, steht am Termin.</summary>
+    private async Task KurzfristigMeldenAsync(Terminvorkommen v, Guid ich, CancellationToken abbruch)
+    {
+        var an = await Vertretungen.AngenommenAsync(db, v.Abweichung?.Id, abbruch) is { } vertretung ? [vertretung]
+            : await db.Gueltig<Funktion>(v.Datum).Where(f => f.EinheitId == v.EinheitId && f.Rolle == Rolle.Uebungsleitung).Select(f => f.PersonId).Distinct().ToListAsync(abbruch);
+        an.Remove(ich);
+        // Eigener Vorgang ohne Person: Der Vorgang der Rückmeldung wird nach der Frist gelöscht, der Postausgang bleibt
+        var vorgang = Vorgang.Neu("Kurzfristige Abmeldung gemeldet", zeit.GetUtcNow(), Kanal.Automatik, regel: "Abmeldung weniger als 24 Stunden vor Beginn");
+        db.Add(vorgang);
+        await postausgang.PushEinstellenAsync(vorgang, an, "Kurzfristige Abmeldung", $"{await GruppeAsync(v.EinheitId, abbruch)}, {v.Datum:dd.MM.} {v.Beginn:HH:mm} Uhr: Jemand kommt nicht.",
+            $"training/termin/{v.Schluessel}", "Abmeldung", abbruch);
     }
 
     private Freigabe AntwortenMoeglich(Terminvorkommen v) =>
@@ -167,7 +191,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         await db.SperrenAsync(Terminplanlader.Sperre, abbruch);
         var v = await Terminplanlader.FindenAsync(db, Heute, schluessel, abbruch);
-        (await DarfLeitenAsync(v.EinheitId, abbruch)).Sicherstellen();
+        (await DarfBetreuenAsync(v, abbruch)).Sicherstellen();
         ErfassenMoeglich(v, await FristAsync(abbruch)).Sicherstellen();
 
         var liste = (await ListeAsync(v, await MitgliederAsync(v, abbruch), false, ich, abbruch)).ToDictionary(z => z.PersonId);
@@ -231,17 +255,20 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             .ToLookup(b => b.PersonId, b => b.KindId);
         var leitung = (await db.Gueltig<Funktion>(v.Datum).Where(f => f.EinheitId == v.EinheitId && f.Rolle == Rolle.Uebungsleitung).Select(f => f.PersonId).ToListAsync(abbruch)).ToHashSet();
 
+        var vertritt = await Vertretungen.AngenommenAsync(db, terminId, abbruch);
+
         // Je Person eine Rolle: was eingetragen ist, sonst Leitung vor Mitglied vor Begleitung. Wer sonst einträgt, kann sich als Vertretung nennen.
-        var personen = mitglieder.Concat(leitung).Concat(begleitet.Select(b => b.Key)).Concat(eintraege.Keys).Append(ich).ToHashSet();
+        var personen = mitglieder.Concat(leitung).Concat(begleitet.Select(b => b.Key)).Concat(eintraege.Keys).Append(ich).Append(vertritt ?? ich).ToHashSet();
         var namen = await NamenAsync(personen, v.Datum, abbruch);
         return personen.Select(p =>
             {
                 var e = eintraege.GetValueOrDefault(p);
                 var r = antworten.GetValueOrDefault((terminId, p));
-                var rolle = e?.Rolle ?? (leitung.Contains(p) ? Anwesenheitsrolle.Leitung : mitglieder.Contains(p) ? Anwesenheitsrolle.Teilnehmend
+                var rolle = e?.Rolle ?? (leitung.Contains(p) || p == vertritt ? Anwesenheitsrolle.Leitung : mitglieder.Contains(p) ? Anwesenheitsrolle.Teilnehmend
                     : begleitet.Contains(p) ? Anwesenheitsrolle.Begleitung : Anwesenheitsrolle.Leitung);
                 var vertretung = rolle == Anwesenheitsrolle.Leitung && !leitung.Contains(p);
-                Anwesenheitsstand? vorschlag = vertretung || rolle == Anwesenheitsrolle.Begleitung ? null
+                // Gibt es eine zugesagte Vertretung, ist sie vorbelegt und die eigentliche Leitung nicht
+                Anwesenheitsstand? vorschlag = rolle == Anwesenheitsrolle.Begleitung || (rolle == Anwesenheitsrolle.Leitung && p != vertritt && (vertretung || vertritt is not null)) ? null
                     : r?.Antwort == Antwort.Absage ? Anwesenheitsstand.Entschuldigt
                     : pflicht && r is null && rolle == Anwesenheitsrolle.Teilnehmend ? Anwesenheitsstand.Fehlt : Anwesenheitsstand.Anwesend;
                 return new Anwesenheitszeile(p, namen.GetValueOrDefault(p, "?"), rolle,
@@ -330,7 +357,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     private async Task<int> FristAsync(CancellationToken abbruch) => (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Anwesenheit;
 
     /// <summary>
-    /// Löscht Anwesenheit und Rückmeldungen nach der Frist im Vereinsprofil (Automatik, täglich). Vorgänge der Rückmeldungen verschwinden mit,
+    /// Löscht Anwesenheit, Rückmeldungen und Vertretungsanfragen nach der Frist im Vereinsprofil (Automatik, täglich). Vorgänge der Rückmeldungen verschwinden mit,
     /// weil sie zeigen, wer wann geantwortet hat, außer ein Termin braucht sie noch.
     /// </summary>
     public async Task<int> AlteLoeschenAsync(CancellationToken abbruch = default)
@@ -340,7 +367,8 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var termine = db.Q<Gruppentermin>().Where(g => (g.NeuesDatum ?? g.Datum) < grenze).Select(g => g.Id);
         var anwesenheit = await db.Q<Anwesenheit>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
         var rueckmeldungen = await db.Q<Rueckmeldung>().Include(r => r.Vorgang).Where(r => r.GruppenterminId != null && termine.Contains(r.GruppenterminId.Value)).ToListAsync(abbruch);
-        if (anwesenheit.Count + rueckmeldungen.Count == 0)
+        var anfragen = await db.Q<Vertretungsanfrage>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
+        if (anwesenheit.Count + rueckmeldungen.Count + anfragen.Count == 0)
         {
             return 0;
         }
@@ -348,11 +376,12 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var vorgaenge = rueckmeldungen.Select(r => r.VorgangId).ToList();
         var gebraucht = (await db.Q<Gruppentermin>().Where(g => vorgaenge.Contains(g.AngelegtDurchId)).Select(g => g.AngelegtDurchId).ToListAsync(abbruch)).ToHashSet();
         db.RemoveRange(anwesenheit);
+        db.RemoveRange(anfragen);
         db.RemoveRange(rueckmeldungen);
         db.RemoveRange(rueckmeldungen.Select(r => r.Vorgang).Where(x => !gebraucht.Contains(x.Id)).Distinct());
         db.Add(Vorgang.Neu("Anwesenheit gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Termin",
-            grund: $"{anwesenheit.Count} Anwesenheiten, {rueckmeldungen.Count} Rückmeldungen"));
+            grund: $"{anwesenheit.Count} Anwesenheiten, {rueckmeldungen.Count} Rückmeldungen, {anfragen.Count} Vertretungsanfragen"));
         await db.SaveChangesAsync(abbruch);
-        return anwesenheit.Count + rueckmeldungen.Count;
+        return anwesenheit.Count + rueckmeldungen.Count + anfragen.Count;
     }
 }
