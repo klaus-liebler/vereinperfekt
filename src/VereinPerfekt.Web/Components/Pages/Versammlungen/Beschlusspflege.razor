@@ -1,0 +1,26 @@
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+
+<form class="formular" @onsubmit="() => Speichern(stand, stand == Beschlussstand.Ersetzt && ersatz != Guid.Empty ? ersatz : null, grund)" @onsubmit:preventDefault>
+    <label>Stand <select @bind="stand">@foreach (var s in Enum.GetValues<Beschlussstand>()) { <option value="@s">@Anzeige.Text(s)</option> }</select></label>
+    @if (stand == Beschlussstand.Ersetzt)
+    {
+        <label>Ersetzt durch <select @bind="ersatz"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var b in Juengere) { <option value="@b.Id">@b.Datum.ToString("dd.MM.yyyy"): @(b.Text.Length > 60 ? b.Text[..60] + "…" : b.Text)</option> }</select></label>
+    }
+    <label>Grund <input maxlength="200" required @bind="grund" /></label>
+    <button type="submit" class="leise">Speichern</button>
+</form>
+
+@code {
+    private Beschlussstand stand;
+    private Guid ersatz;
+    private string grund = string.Empty;
+
+    [Parameter, EditorRequired] public Beschlusszeile Beschluss { get; set; } = default!;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Beschlusszeile> Juengere { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<Beschlussstand, Guid?, string, Task> Speichern { get; set; } = default!;
+
+    protected override void OnInitialized() => (stand, ersatz) = (Beschluss.Stand, Beschluss.ErsetztDurch ?? Guid.Empty);
+}

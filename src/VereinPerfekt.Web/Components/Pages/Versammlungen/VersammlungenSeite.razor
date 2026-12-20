@@ -10,10 +10,8 @@
 <FehlerHinweis Fehler="fehler" />
 @if (l is not null)
 {
-    @if (l.DarfAnlegen)
-    {
-        <p class="knopfreihe"><a class="knopf" href="versammlungen/neu">Versammlung vorbereiten</a> <a href="verwaltung/satzungsregeln">Regeln aus der Satzung</a></p>
-    }
+    <p class="knopfreihe">@if (l.DarfAnlegen) { <a class="knopf" href="versammlungen/neu">Versammlung vorbereiten</a> }
+        <a href="beschluesse">Beschlüsse</a> @if (l.DarfAnlegen) { <a href="verwaltung/satzungsregeln">Regeln aus der Satzung</a> }</p>
     <h2>Kommende</h2>
     @Zeilen(l.Kommende)
     @if (l.Vergangene.Count > 0)

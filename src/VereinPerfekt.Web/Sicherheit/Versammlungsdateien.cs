@@ -21,6 +21,18 @@ public static class Versammlungsdateien
                 var u = await dienst.UnterlageAsync(id, kontext.RequestAborted);
                 return Results.File(u.Inhalt, Anzeige.Text(u.Format));
             })).RequireAuthorization();
+        app.MapPost("/versammlungen/{id:guid}/protokoll", (Guid id, ProtokollDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            {
+                var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
+                return Results.File(inhalt, "application/pdf", name);
+            })).RequireAuthorization();
+        app.MapPost("/versammlungen/{id:guid}/anwesenheit", (Guid id, ProtokollDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            {
+                var (name, inhalt) = await dienst.AnwesenheitslisteAsync(id, kontext.RequestAborted);
+                return Results.File(inhalt, "application/pdf", name);
+            })).RequireAuthorization();
         return app;
     }
 }

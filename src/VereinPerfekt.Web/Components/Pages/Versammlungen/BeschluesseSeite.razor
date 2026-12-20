@@ -1,0 +1,137 @@
+@page "/beschluesse"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+@inject BeschlussDienst Dienst
+
+@* Beschlusssammlung (UC-1304) und Umlaufbeschlüsse der Gremien (UC-1208). *@
+<PageTitle>Beschlüsse – VereinPerfekt</PageTitle>
+<p><a href="versammlungen">Versammlungen</a></p>
+<h1>Beschlüsse</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (l is not null)
+{
+    @foreach (var u in l.Umlaeufe)
+    {
+        <section class="posten" @key="u.Id">
+            <h2>Umlauf: @u.Einheit</h2>
+            <p class="umbruch"><strong>@u.Text</strong></p>
+            @if (u.Bemerkung is { } b) { <p class="umbruch">@b</p> }
+            <p>Von @u.Von, bis @u.Bis.ToString("dd.MM.yyyy"). @(u.AlleNoetig ? "Alle müssen zustimmen." : "Es genügt, wenn mehr als die Hälfte zustimmt.")</p>
+            @if (u.DarfAbstimmen)
+            {
+                <fieldset>
+                    <legend>Ihre Stimme</legend>
+                    <div class="knopfreihe">
+                        @foreach (var s in stimmarten)
+                        {
+                            <button type="button" class="leise" aria-pressed="@(u.MeineStimme == s ? "true" : "false")" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufAbstimmenAsync(u.Id, s))">@(u.MeineStimme == s ? "✓ " : "")@Anzeige.Text(s)</button>
+                        }
+                    </div>
+                    <p class="fussnote">Im Umlauf sehen alle im Gremium, wer wie abstimmt.</p>
+                </fieldset>
+            }
+            <details><summary>@u.Stimmen.Count(s => s.Stimme is not null) von @u.Stimmen.Count haben abgestimmt</summary>
+                <ul>@foreach (var (name, stimme) in u.Stimmen) { <li>@name: @(stimme is { } s ? Anzeige.Text(s) : "noch nicht")</li> }</ul>
+            </details>
+            @if (u.Beenden)
+            {
+                <div class="knopfreihe"><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, false))">Beenden und auszählen</button>
+                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, true))">Zurückziehen</button></div>
+            }
+        </section>
+    }
+
+    <form class="filter" @onsubmit="() => AusfuehrenAsync(null)" @onsubmit:preventDefault>
+        <label>Suche im Wortlaut <input type="search" maxlength="100" @bind="suche" /></label>
+        <label class="auswahl"><input type="checkbox" @bind="nurGeltende" /> nur geltende</label>
+        <button type="submit" class="leise">Suchen</button>
+    </form>
+    @if (l.Beschluesse.Count == 0)
+    {
+        <p>@(string.IsNullOrWhiteSpace(suche) && !nurGeltende ? "Noch keine Beschlüsse. Sie kommen mit dem fertigen Protokoll einer Versammlung in diese Sammlung." : "Nichts gefunden.")</p>
+    }
+    <ul class="fundliste">
+        @foreach (var b in l.Beschluesse)
+        {
+            <li @key="b.Id" id="b-@b.Id">
+                <p class="fund-kopf"><strong>@b.Datum.ToString("dd.MM.yyyy") · @b.Einheit</strong> <span class="status @(b.Stand == Beschlussstand.Gilt ? "ok" : "offen")">@Anzeige.Text(b.Stand)</span></p>
+                <p class="umbruch">@b.Text</p>
+                <p>@if (b.VersammlungId is { } v) { <a href="versammlungen/@v/sitzung">@b.Versammlung</a> } else { <text>@(b.Umlauf ? "Im Umlauf beschlossen" : "Nachgetragen")</text> }@(b.Ergebnis is { } e ? $": {e}" : "")</p>
+                @if (b.Grund is { } g) { <p>@b.StandSeit?.ToString("dd.MM.yyyy"): @g</p> }
+                @if (l.Beschluesse.FirstOrDefault(x => x.Id == b.ErsetztDurch) is { } neu) { <p>Ersetzt durch den <a href="beschluesse#b-@neu.Id">Beschluss vom @neu.Datum.ToString("dd.MM.yyyy")</a></p> }
+                @if (b.Pflegen)
+                {
+                    <details><summary aria-label="@($"Stand ändern: {b.Text}")">Stand ändern</summary>
+                        <Beschlusspflege Beschluss="b" Juengere="l.Beschluesse.Where(x => x.Id != b.Id && x.Datum >= b.Datum && x.ErsetztDurch != b.Id).ToList()" Speichern="(s, e, g) => AusfuehrenAsync(() => Dienst.StandSetzenAsync(b.Id, s, e, g))" />
+                    </details>
+                }
+            </li>
+        }
+    </ul>
+
+    @if (l.Umlaufgremien.Count > 0)
+    {
+        <details><summary>Umlaufbeschluss starten</summary>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmlaufStartenAsync(gremium, wortlaut, bemerkung, bis))" @onsubmit:preventDefault>
+                <label>Gremium <select @bind="gremium"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Umlaufgremien) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                <label>Wortlaut des Beschlusses <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
+                <label>Begründung <textarea rows="3" maxlength="4000" @bind="bemerkung"></textarea></label>
+                <label>Abstimmen bis <input type="date" required @bind="bis" /></label>
+                <button type="submit">Starten und benachrichtigen</button>
+            </form>
+        </details>
+    }
+    @if (l.Nachtragbar.Count > 0)
+    {
+        <details><summary>Älteren Beschluss nachtragen</summary>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachtragenAsync(einheit, datum, wortlaut))" @onsubmit:preventDefault>
+                <label>Wer hat beschlossen? <select @bind="einheit"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Nachtragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                <label>Datum <input type="date" required @bind="datum" /></label>
+                <label>Wortlaut <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
+                <button type="submit">Nachtragen</button>
+            </form>
+        </details>
+    }
+}
+
+@code {
+    private static readonly Optionsart[] stimmarten = [Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung];
+    private Beschlusslage? l;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private string? suche, bemerkung;
+    private string wortlaut = string.Empty;
+    private bool nurGeltende;
+    private Guid gremium, einheit;
+    private DateOnly bis, datum;
+
+    [Inject] private TimeProvider Zeit { get; set; } = default!;
+
+    protected override Task OnInitializedAsync()
+    {
+        (bis, datum) = (Vereinszeit.Heute(Zeit).AddDays(7), Vereinszeit.Heute(Zeit));
+        return AusfuehrenAsync(null);
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            if (aktion is not null)
+            {
+                schritte = await aktion();
+                (wortlaut, bemerkung) = (string.Empty, null);
+            }
+
+            l = await Dienst.LageAsync(suche, nurGeltende);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

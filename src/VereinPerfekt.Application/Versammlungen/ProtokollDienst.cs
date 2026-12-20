@@ -1,0 +1,151 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Veranstaltungen;
+using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Domain.Versammlungen;
+
+namespace VereinPerfekt.Application.Versammlungen;
+
+/// <param name="FertigAm">Stand der jüngsten Datei; leer = noch kein Protokoll.</param>
+/// <param name="Veraltet">Seitdem wurde mitgeschrieben oder berichtigt.</param>
+/// <param name="Fertigstellen">Darf das Protokoll fertigstellen.</param>
+/// <param name="Beschluesse">Beschlüsse in der Sammlung aus dieser Versammlung.</param>
+public sealed record Protokollstand(DateTimeOffset? FertigAm, bool Veraltet, Freigabe Fertigstellen, int Beschluesse);
+
+/// <summary>Protokoll aus Mitschrift und Abstimmungen (UC-1206) und Übernahme der Beschlüsse in die Sammlung (UC-1207).</summary>
+public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, SitzungsDienst sitzungen, IPdfErzeuger pdf)
+{
+    private static readonly CultureInfo Deutsch = CultureInfo.GetCultureInfo("de-DE");
+
+    private DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    public async Task<Protokollstand> StandAsync(Guid versammlungId, CancellationToken abbruch = default) => await StandAsync(await sitzungen.AnsichtAsync(versammlungId, abbruch), abbruch);
+
+    private async Task<Protokollstand> StandAsync(Sitzungsansicht a, CancellationToken abbruch)
+    {
+        var fertig = await db.Q<Versammlungsprotokoll>().Where(p => p.VersammlungId == a.Id).MaxAsync(p => (DateTimeOffset?)p.Vorgang.Zeitpunkt, abbruch);
+        var punkte = a.Punkte.Select(p => p.Id).ToList();
+        var veraltet = fertig is { } am && await db.Q<Tagesordnungspunkt>().AnyAsync(p => punkte.Contains(p.Id) && p.GeaendertDurch!.Zeitpunkt > am, abbruch);
+        return new(fertig, veraltet, !a.Leiten.Erlaubt ? a.Leiten : a.Stand == Versammlungsstand.Geschlossen ? Freigabe.Ja : Freigabe.Nein("LAEUFT_NOCH", "Das Protokoll lässt sich nach dem Ende der Versammlung fertigstellen."),
+            await db.Q<Beschluss>().CountAsync(b => db.Q<Abstimmung>().Any(x => x.Id == b.AbstimmungId && punkte.Contains(x.TagesordnungspunktId)), abbruch));
+    }
+
+    /// <summary>Erzeugt die Datei zum Unterschreiben. Beim ersten Mal kommen die Beschlüsse in die Sammlung; eine Berichtigung braucht einen Grund.</summary>
+    public async Task<NaechsteSchritte> FertigstellenAsync(Guid versammlungId, string? grund, CancellationToken abbruch = default)
+    {
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync($"Protokoll {versammlungId}", abbruch);
+        var a = await sitzungen.AnsichtAsync(versammlungId, abbruch);
+        var stand = await StandAsync(a, abbruch);
+        stand.Fertigstellen.Sicherstellen();
+        grund = stand.FertigAm is null ? null : VersammlungsDienst.Kurz(grund, "Das Protokoll ist schon fertig. Bitte sagen, was berichtigt ist");
+        var vorgang = db.NeuerVorgang(stand.FertigAm is null ? "Protokoll fertiggestellt" : "Protokoll berichtigt", ausfuehrung, zeit, grund);
+        var neu = new Versammlungsprotokoll { VersammlungId = versammlungId, Inhalt = pdf.Erzeugen(await SchriftstueckAsync(a, grund, abbruch)) };
+        neu.Durch(vorgang);
+        db.Add(neu);
+        var gefasst = a.Punkte.Where(p => p.Art != Punktart.Formalie).SelectMany(p => p.Abstimmungen).Where(x => x is { Sitze: null, Ergebnis.Angenommen: true }).Select(x => x.Id).ToList();
+        var vorhanden = await db.Q<Beschluss>().Where(b => b.AbstimmungId != null && gefasst.Contains(b.AbstimmungId.Value)).Select(b => b.AbstimmungId!.Value).ToListAsync(abbruch);
+        foreach (var x in gefasst.Except(vorhanden))
+        {
+            var b = new Beschluss { AbstimmungId = x };
+            b.AngelegtVon(vorgang);
+            db.Add(b);
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit("Das Protokoll ist fertig. Bitte drucken und unterschreiben lassen." + (gefasst.Count > vorhanden.Count ? $" Beschlüsse in die Sammlung übernommen: {gefasst.Count - vorhanden.Count}." : ""),
+            new Folgeschritt("Beschlüsse", "/beschluesse", false));
+    }
+
+    /// <summary>Jüngstes Protokoll; lesen dürfen es alle, die zur Versammlung gehören.</summary>
+    public async Task<(string Name, byte[] Inhalt)> DateiAsync(Guid versammlungId, CancellationToken abbruch = default)
+    {
+        var a = await sitzungen.AnsichtAsync(versammlungId, abbruch);
+        var inhalt = await db.Q<Versammlungsprotokoll>().AsNoTracking().Where(p => p.VersammlungId == versammlungId).OrderByDescending(p => p.Vorgang.Zeitpunkt).ThenByDescending(p => p.Id).Select(p => p.Inhalt).FirstOrDefaultAsync(abbruch)
+                     ?? throw new FachlicherFehler("KEIN_PROTOKOLL", "Das Protokoll ist noch nicht fertig.");
+        return ($"protokoll-{a.Datum:yyyy-MM-dd}.pdf", inhalt);
+    }
+
+    /// <summary>Liste der Anwesenden mit Uhrzeiten, nur für Leitung und Vorstand; im Protokoll stehen bei Mitgliederversammlungen nur Zahlen.</summary>
+    public async Task<(string Name, byte[] Inhalt)> AnwesenheitslisteAsync(Guid versammlungId, CancellationToken abbruch = default)
+    {
+        var a = await sitzungen.AnsichtAsync(versammlungId, abbruch);
+        a.Leiten.Sicherstellen();
+        var teilnahmen = await db.Q<Versammlungsteilnahme>().AsNoTracking().Include(t => t.AngelegtDurch).Include(t => t.BeendetDurch).Where(t => t.VersammlungId == versammlungId).ToListAsync(abbruch);
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, teilnahmen.SelectMany(t => new[] { t.PersonId, t.BevollmaechtigtePersonId ?? t.PersonId }).Distinct().ToList(), abbruch);
+        var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
+        return ($"anwesenheit-{a.Datum:yyyy-MM-dd}.pdf", pdf.Erzeugen(new Schriftstueck(absender, [], $"{ort}, {Heute:dd.MM.yyyy}", $"Anwesenheitsliste: {a.Name}",
+            [new($"{a.Datum.ToString("dddd, d. MMMM yyyy", Deutsch)}. Die Liste enthält personenbezogene Daten und gehört nur zu den Unterlagen des Vorstands.")],
+            new("Anwesende", ["Name", "Teilnahme", "Von", "Bis"], teilnahmen.OrderBy(t => namen.GetValueOrDefault(t.PersonId, "?"), StringComparer.CurrentCulture).ThenBy(t => t.AngelegtDurch.Zeitpunkt)
+                .Select(t => (IReadOnlyList<string>)[namen.GetValueOrDefault(t.PersonId, "?"), t.BevollmaechtigtePersonId is { } b ? $"Vollmacht an {namen.GetValueOrDefault(b, "?")}" : t.Online ? "online" : "vor Ort",
+                    Uhr(t.AngelegtDurch.Zeitpunkt), t.BeendetDurch is { } e ? Uhr(e.Zeitpunkt) : a.GeschlossenAm is { } g ? Uhr(g) : ""]).ToList()))));
+    }
+
+    private async Task<Schriftstueck> SchriftstueckAsync(Sitzungsansicht a, string? grund, CancellationToken abbruch)
+    {
+        var v = await db.Q<Versammlung>().AsNoTracking().SingleAsync(x => x.Id == a.Id, abbruch);
+        var r = await db.Q<Veranstaltung>().AsNoTracking().SingleAsync(x => x.Id == v.VeranstaltungId, abbruch);
+        var einheit = await db.Gueltig<Einheitsangaben>(a.Datum).SingleAsync(e => e.EinheitId == a.EinheitId, abbruch);
+        var einladungen = await db.Q<Versammlungseinladung>().Where(e => e.VersammlungId == a.Id).OrderBy(e => e.Vorgang.Zeitpunkt).Select(e => e.Vorgang.Zeitpunkt).ToListAsync(abbruch);
+        var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
+        var text = new List<Absatz>
+        {
+            new($"{einheit.Name}\n{a.Datum.ToString("dddd, d. MMMM yyyy", Deutsch)}, {Uhr(a.EroeffnetAm!.Value)} bis {Uhr(a.GeschlossenAm!.Value)} Uhr\nOrt: {r.Ort} ({Anzeige.Text(v.Form)})\nLeitung: {a.Leitung}\nProtokoll: {a.Protokoll}"),
+            new($"Eingeladen am {string.Join(", ", einladungen.Select(e => Vereinszeit.Lokal(e).ToString("dd.MM.yyyy", Deutsch)).Distinct())}. "
+                + (a.Punkte.All(p => p.ZuSpaet) ? "Die Ladungsfrist war nicht eingehalten. " : "")
+                + $"Zu Beginn waren {a.StimmenZuBeginn} von {a.Stimmberechtigte} Stimmen anwesend oder vertreten, nötig waren {a.NoetigeStimmen}. Die Versammlung war {(a.StimmenZuBeginn >= a.NoetigeStimmen ? "" : "zu Beginn nicht ")}beschlussfähig."),
+        };
+        if (einheit.Art == Einheitsart.Gremium)
+        {
+            text.Add(new($"Anwesend: {string.Join(", ", a.Anwesende.Select(p => p.Name + (p.VertretenDurch is { } b ? $" (vertreten durch {b})" : "")))}"));
+        }
+
+        foreach (var p in a.Punkte)
+        {
+            text.Add(new($"{p.Nummer}. {p.Titel}", Fett: true));
+            if (p.ZuSpaet && !a.Punkte.All(x => x.ZuSpaet))
+            {
+                text.Add(new("Dieser Punkt war nicht rechtzeitig in der Einladung angekündigt.", Klein: true));
+            }
+
+            if (p.Protokolltext is { } t)
+            {
+                text.Add(new(t));
+            }
+
+            text.AddRange(p.Abstimmungen.Where(x => !x.Offen).Select(x => new Absatz(Ergebnis(x))));
+            if (p.Stand == Punktstand.Vertagt)
+            {
+                text.Add(new("Vertagt auf die nächste Versammlung."));
+            }
+        }
+
+        if (grund is not null)
+        {
+            text.Add(new($"Berichtigte Fassung vom {Heute:dd.MM.yyyy}: {grund}", Klein: true));
+        }
+
+        text.AddRange(new[] { $"{a.Leitung}, Versammlungsleitung", $"{a.Protokoll}, Protokoll" }.Select(x => new Absatz($"\n\n______________________________\n{x}")));
+        return new(absender, [], $"{ort}, {Heute:dd.MM.yyyy}", $"Protokoll: {a.Name}", text);
+    }
+
+    /// <summary>Abstimmung in Worten, für Protokoll und Beschlusssammlung gleich.</summary>
+    internal static string Ergebnis(Abstimmungsansicht a)
+    {
+        var zahlen = string.Join(", ", a.Optionen.Where(o => o.Stimmen is not null).Select(o => $"{o.Name} {o.Stimmen}"));
+        var wie = $"{zahlen} ({Anzeige.Text(a.Verfahren)}{(a.Auswahl ? "" : $", nötig: {Anzeige.Text(a.Mehrheit)}")})";
+        if (a.Sitze is null)
+        {
+            return $"Beschluss: {a.Text}\n{(a.Ergebnis!.Angenommen ? "Angenommen" : "Abgelehnt")}: {wie}";
+        }
+
+        var gewaehlt = a.Optionen.Where(o => o.Gewaehlt).Select(o => $"{o.Name} ({o.Angenommen switch { true => "nimmt die Wahl an", false => "nimmt die Wahl nicht an", _ => "Annahme offen" }})").ToList();
+        return $"{(a.Text.StartsWith("Wahl", StringComparison.Ordinal) ? "" : "Wahl: ")}{a.Text}\n{wie}\n{(gewaehlt.Count > 0 ? $"Gewählt: {string.Join(", ", gewaehlt)}" : a.Ergebnis!.Stichwahl.Count > 0 ? "Niemand hat die nötige Mehrheit, es folgt eine Stichwahl." : "Niemand ist gewählt.")}";
+    }
+
+    private static string Uhr(DateTimeOffset z) => Vereinszeit.Lokal(z).ToString("HH:mm", Deutsch);
+}

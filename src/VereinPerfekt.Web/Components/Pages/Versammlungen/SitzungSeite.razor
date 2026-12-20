@@ -144,9 +144,23 @@
                         <Mitschrift Punkt="p" Speichern="(s, m) => AusfuehrenAsync(() => Dienst.PunktFuehrenAsync(p.Id, s, m))" />
                     </details>
                 }
+                @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Geschlossen)
+                {
+                    <details><summary>Text für das Protokoll</summary>
+                        <Mitschrift Punkt="p" NurText="true" Speichern="(s, m) => AusfuehrenAsync(() => Dienst.PunktFuehrenAsync(p.Id, s, m))" />
+                    </details>
+                }
+                else if (a.Stand == Versammlungsstand.Geschlossen && p.Protokolltext is { } text)
+                {
+                    <p class="umbruch">@text</p>
+                }
             </li>
         }
     </ul>
+    @if (a.Stand == Versammlungsstand.Geschlossen)
+    {
+        <Protokollbereich @key="stand" VersammlungId="Id" Exklusiv="ExklusivAsync" />
+    }
 
     @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Laeuft)
     {
@@ -174,6 +188,7 @@
     private string titel = string.Empty;
     private bool online, vertagen, entsorgt;
     private ITimer? takt;
+    private int stand;
 
     [Parameter] public Guid Id { get; set; }
 
@@ -226,6 +241,7 @@
             if (aktion is not null)
             {
                 schritte = await aktion();
+                stand++;
                 (grund, titel, person, vollmacht, online, vertagen) = (null, string.Empty, Guid.Empty, Guid.Empty, false, false);
             }
         }

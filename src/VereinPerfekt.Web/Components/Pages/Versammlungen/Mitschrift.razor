@@ -3,7 +3,7 @@
 
 <form class="formular" @onsubmit="() => Speichern(stand, text)" @onsubmit:preventDefault>
     <label>Protokoll zu „@Punkt.Titel“ <textarea rows="4" maxlength="20000" @bind="text"></textarea></label>
-    <label>Stand <select @bind="stand">@foreach (var s in Enum.GetValues<Punktstand>()) { <option value="@s">@Anzeige.Text(s)</option> }</select></label>
+    @if (!NurText) { <label>Stand <select @bind="stand">@foreach (var s in Enum.GetValues<Punktstand>()) { <option value="@s">@Anzeige.Text(s)</option> }</select></label> }
     <button type="submit" class="leise">Speichern</button>
 </form>
 
@@ -12,6 +12,9 @@
     private string? text;
 
     [Parameter, EditorRequired] public Sitzungspunkt Punkt { get; set; } = default!;
+
+    /// <summary>Nach dem Ende steht der Stand fest.</summary>
+    [Parameter] public bool NurText { get; set; }
 
     [Parameter, EditorRequired] public Func<Punktstand, string?, Task> Speichern { get; set; } = default!;
 

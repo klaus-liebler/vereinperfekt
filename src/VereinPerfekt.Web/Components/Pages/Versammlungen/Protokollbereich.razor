@@ -1,0 +1,71 @@
+@using VereinPerfekt.Application.Versammlungen
+@inject ProtokollDienst Dienst
+
+@* Protokoll nach dem Ende der Versammlung (UC-1206). *@
+<h2>Protokoll</h2>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (s is not null)
+{
+    @if (s.FertigAm is { } am)
+    {
+        <p>Fertig seit @Vereinszeit.Lokal(am).ToString("dd.MM.yyyy, HH:mm") Uhr.@(s.Beschluesse > 0 ? " " : "")@if (s.Beschluesse > 0) { <a href="beschluesse">Beschlüsse in der Sammlung: @s.Beschluesse</a> }</p>
+        @if (s.Veraltet && s.Fertigstellen.Erlaubt) { <p class="hinweis">Seitdem wurde am Text oder an den Ergebnissen etwas geändert. Das steht noch nicht im Protokoll.</p> }
+        <form method="post" action="versammlungen/@VersammlungId/protokoll" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Protokoll ansehen</button></form>
+    }
+    else
+    {
+        <p>Das Protokoll ist noch nicht fertig.</p>
+    }
+    @if (s.Fertigstellen.Erlaubt)
+    {
+        <form class="formular" @onsubmit="FertigstellenAsync" @onsubmit:preventDefault>
+            @if (s.FertigAm is not null) { <label>Was ist berichtigt? <input maxlength="200" required @bind="grund" /></label> }
+            else { <p>Prüfen Sie zuerst die Texte zu den Punkten. Angenommene Beschlüsse kommen mit dem Protokoll in die Sammlung.</p> }
+            <button type="submit" class="@(s.FertigAm is null ? null : "leise")">@(s.FertigAm is null ? "Protokoll fertigstellen" : "Berichtigte Fassung erstellen")</button>
+        </form>
+        <form method="post" action="versammlungen/@VersammlungId/anwesenheit" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Anwesenheitsliste</button></form>
+    }
+}
+
+@code {
+    private Protokollstand? s;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private string? grund;
+
+    [Parameter, EditorRequired] public Guid VersammlungId { get; set; }
+
+    /// <summary>Führt Datenbankarbeit der Seite nacheinander aus.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task>, Task> Exklusiv { get; set; } = default!;
+
+    protected override Task OnInitializedAsync() => Exklusiv(LadenAsync);
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            s = await Dienst.StandAsync(VersammlungId);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private Task FertigstellenAsync() => Exklusiv(async () =>
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await Dienst.FertigstellenAsync(VersammlungId, grund);
+            grund = null;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await LadenAsync();
+    });
+}

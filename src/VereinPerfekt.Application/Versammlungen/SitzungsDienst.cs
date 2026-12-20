@@ -47,8 +47,12 @@ public sealed record Sitzungspunkt(Guid Id, int Nummer, Punktart Art, string Tit
 /// <param name="BinDa">Ich bin angemeldet.</param>
 /// <param name="Punkte">Tagesordnung.</param>
 /// <param name="Leiten">Darf leiten.</param>
+/// <param name="EroeffnetAm">Beginn.</param>
+/// <param name="GeschlossenAm">Ende.</param>
+/// <param name="StimmenZuBeginn">Stimmen im Saal bei der Eröffnung.</param>
 public sealed record Sitzungsansicht(Guid Id, Guid EinheitId, string Name, DateOnly Datum, Versammlungsstand Stand, bool Einlass, string? Einlasscode, bool OnlineMoeglich, string? Onlinezugang, string? Leitung, string? Protokoll,
-    int Stimmberechtigte, int Stimmen, int NoetigeStimmen, int Vollmachten, IReadOnlyList<Anwesend> Anwesende, IReadOnlyList<Personenwahl> Fehlende, bool BinDa, IReadOnlyList<Sitzungspunkt> Punkte, Freigabe Leiten)
+    int Stimmberechtigte, int Stimmen, int NoetigeStimmen, int Vollmachten, IReadOnlyList<Anwesend> Anwesende, IReadOnlyList<Personenwahl> Fehlende, bool BinDa, IReadOnlyList<Sitzungspunkt> Punkte, Freigabe Leiten,
+    DateTimeOffset? EroeffnetAm, DateTimeOffset? GeschlossenAm, int StimmenZuBeginn)
 {
     public bool Beschlussfaehig => Stimmen >= NoetigeStimmen;
 
@@ -99,7 +103,8 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
             !leiten ? [] : saal.Mitglieder.Keys.Where(m => da.All(t => t.PersonId != m)).Select(m => new Personenwahl(m, Name(m))).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList(),
             da.Any(t => t.PersonId == ich && t.BevollmaechtigtePersonId is null),
             punkte.Select((p, i) => new Sitzungspunkt(p.Id, i + 1, p.Art, p.Titel, p.Text, p.Stand, leiten ? p.Protokolltext : null,
-                !einladungen.Any(e => e >= p.AngelegtDurch.Zeitpunkt && DateOnly.FromDateTime(Vereinszeit.Lokal(e)) <= letzter), abstimmungen[p.Id].ToList())).ToList(), g.Leiten);
+                !einladungen.Any(e => e >= p.AngelegtDurch.Zeitpunkt && DateOnly.FromDateTime(Vereinszeit.Lokal(e)) <= letzter), abstimmungen[p.Id].ToList())).ToList(), g.Leiten,
+            g.V.EroeffnetDurch?.Zeitpunkt, g.V.GeschlossenDurch?.Zeitpunkt, g.V.EroeffnetDurch is { } beginn ? saal.Stimmen(beginn.Zeitpunkt) : 0);
     }
 
     // ---- Einlass und Anwesenheit ----
@@ -262,11 +267,16 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
         return await FertigAsync(id, "Der Punkt steht auf der Tagesordnung. Beschlüsse dazu sind anfechtbar, weil er nicht in der Einladung stand.", abbruch);
     }
 
-    /// <summary>Mitschrift und Stand eines Punktes (UC-1206).</summary>
+    /// <summary>Mitschrift und Stand eines Punktes (UC-1206); den Text auch noch nach dem Ende.</summary>
     public async Task<NaechsteSchritte> PunktFuehrenAsync(Guid punktId, Punktstand stand, string? protokolltext, CancellationToken abbruch = default)
     {
         var p = await db.Q<Tagesordnungspunkt>().FirstOrDefaultAsync(x => x.Id == punktId && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Punkt gibt es nicht.");
-        await LaufendAsync(p.VersammlungId, abbruch);
+        var g = await ZumLeitenAsync(p.VersammlungId, abbruch);
+        if (g.V.EroeffnetDurchId is null || (g.V.GeschlossenDurchId is not null && stand != p.Stand))
+        {
+            throw new FachlicherFehler("LAEUFT_NICHT", g.V.EroeffnetDurchId is null ? "Die Versammlung ist noch nicht eröffnet." : "Nach dem Ende lässt sich nur noch der Text des Protokolls ergänzen.");
+        }
+
         if (!Enum.IsDefined(stand) || protokolltext?.Length > 20_000)
         {
             throw new FachlicherFehler("TEXT_ZU_LANG", "Die Mitschrift zu einem Punkt darf höchstens 20.000 Zeichen haben.");
@@ -297,15 +307,16 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
 
         var abgestimmt = await db.Q<Abstimmung>().Where(a => ids.Contains(a.TagesordnungspunktId) && a.BeendetDurchId == null).Select(a => a.TagesordnungspunktId).Distinct().ToListAsync(abbruch);
         var offen = punkte.Where(p => p.Stand == Punktstand.Offen).ToList();
-        if (offen.Count > 0 && !offeneVertagen)
+        bool Behandelt(Tagesordnungspunkt p) => p.Art is Punktart.Formalie or Punktart.Verschiedenes || abgestimmt.Contains(p.Id);   // gehören zu jeder Versammlung, nie vertagen
+        if (offen.Any(p => !Behandelt(p)) && !offeneVertagen)
         {
-            throw new FachlicherFehler("OFFENE_PUNKTE", $"Noch offen: {string.Join(", ", offen.Select(p => $"„{p.Titel}“"))}. Bitte als behandelt eintragen oder vertagen.");
+            throw new FachlicherFehler("OFFENE_PUNKTE", $"Noch offen: {string.Join(", ", offen.Where(p => !Behandelt(p)).Select(p => $"„{p.Titel}“"))}. Bitte als behandelt eintragen oder vertagen.");
         }
 
         var vorgang = db.NeuerVorgang("Versammlung geschlossen", ausfuehrung, zeit);
         foreach (var p in offen)
         {
-            p.Stand = abgestimmt.Contains(p.Id) ? Punktstand.Behandelt : Punktstand.Vertagt;
+            p.Stand = Behandelt(p) ? Punktstand.Behandelt : Punktstand.Vertagt;
             p.GeaendertVon(vorgang);
         }
 
@@ -319,7 +330,7 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
     private async Task<Geladen> LadenAsync(Guid id, CancellationToken abbruch, bool nurLesen = false)
     {
         var ich = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
-        var v = await db.Q<Versammlung>().AsTracking(nurLesen ? QueryTrackingBehavior.NoTracking : QueryTrackingBehavior.TrackAll).FirstOrDefaultAsync(x => x.Id == id, abbruch)
+        var v = await db.Q<Versammlung>().AsTracking(nurLesen ? QueryTrackingBehavior.NoTracking : QueryTrackingBehavior.TrackAll).Include(x => x.EroeffnetDurch).Include(x => x.GeschlossenDurch).FirstOrDefaultAsync(x => x.Id == id, abbruch)
                 ?? throw new FachlicherFehler("VERSAMMLUNG_UNBEKANNT", "Diese Versammlung gibt es nicht.", abhilfe: new("Versammlungen", "versammlungen"));
         var r = await db.Q<Veranstaltung>().AsNoTracking().SingleAsync(x => x.Id == v.VeranstaltungId, abbruch);
         var leiten = await Versammlungsrechte.SehenAsync(db, ausfuehrung, Heute, id, r.EinheitId, abbruch);

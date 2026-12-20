@@ -218,6 +218,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Versammlungsteilnahme>().HasIndex(t => new { t.VersammlungId, t.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().HasIndex(o => new { o.AbstimmungId, o.Reihenfolge }).IsUnique();
         builder.Entity<Domain.Versammlungen.Stimmvermerk>().HasIndex(v => new { v.AbstimmungId, v.PersonId }).IsUnique();   // eine Stimme je Person
+        builder.Entity<Domain.Versammlungen.Umlaufstimme>().HasIndex(s => new { s.UmlaufverfahrenId, s.PersonId }).IsUnique();
+        builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.AbstimmungId).IsUnique();
+        builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.UmlaufverfahrenId).IsUnique();
         builder.Entity<Domain.Versammlungen.Einladungsempfaenger>().HasIndex(e => new { e.VersammlungseinladungId, e.PersonId, e.FuerPersonId }).IsUnique();
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
@@ -280,6 +283,10 @@ public abstract class Datenbank(DbContextOptions optionen)
             "(\"Sitze\" IS NULL OR \"Sitze\" > 0) AND (\"Rolle\" IS NULL) = (\"EinheitId\" IS NULL) AND (\"Rolle\" IS NULL OR \"Sitze\" IS NOT NULL)"));
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().ToTable(t => t.HasCheckConstraint("Abstimmungsoption_Person",
             "(\"Art\" = 'Person') = (\"PersonId\" IS NOT NULL) AND (\"Angenommen\" IS NULL OR \"PersonId\" IS NOT NULL) AND (\"Stimmen\" IS NULL OR \"Stimmen\" >= 0)"));
+        builder.Entity<Domain.Versammlungen.Umlaufstimme>().ToTable(t => t.HasCheckConstraint("Umlaufstimme_Art", "\"Art\" <> 'Person'"));
+        builder.Entity<Domain.Versammlungen.Beschluss>().ToTable(t => t.HasCheckConstraint("Beschluss_Herkunft",
+            "num_nonnulls(\"AbstimmungId\", \"UmlaufverfahrenId\", \"EinheitId\") = 1 AND (\"EinheitId\" IS NULL) = (\"Datum\" IS NULL) AND (\"EinheitId\" IS NULL) = (\"Text\" IS NULL)"
+            + " AND (\"Stand\" = 'Ersetzt') = (\"ErsetzenderBeschlussId\" IS NOT NULL) AND \"ErsetzenderBeschlussId\" IS DISTINCT FROM \"Id\""));
         builder.Entity<Domain.Versammlungen.Satzungsregel>().ToTable(t => t.HasCheckConstraint("Satzungsregel_Wert", "\"Wert\" >= 0"));
         ModellErgaenzen(builder);
     }
@@ -352,7 +359,7 @@ public static class Fremdschluessel
         ["UebergeordneterRaum"] = "Raum",
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
-        ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["VertagterPunkt"] = "Tagesordnungspunkt",
+        ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

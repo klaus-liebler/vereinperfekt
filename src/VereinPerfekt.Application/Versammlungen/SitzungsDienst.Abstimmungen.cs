@@ -261,6 +261,11 @@ public sealed partial class SitzungsDienst
             throw new FachlicherFehler("NICHT_BERICHTIGBAR", "Berichtigen lässt sich nur ein von Hand gezähltes Ergebnis, bei dem noch niemand die Wahl angenommen hat.");
         }
 
+        if (await db.Q<Beschluss>().AnyAsync(b => b.AbstimmungId == abstimmungId, abbruch))
+        {
+            throw new FachlicherFehler("SCHON_BESCHLOSSEN", "Das Protokoll ist fertig und der Beschluss steht in der Sammlung. Ein Fehler darin braucht einen neuen Beschluss.", abhilfe: new("Beschlüsse", "beschluesse"));
+        }
+
         if (zeit.GetUtcNow() - ende.Zeitpunkt > Abstimmungsregeln.KorrekturOhneGrund)
         {
             grund = VersammlungsDienst.Kurz(grund, "Das Ergebnis ist älter als 30 Minuten. Bitte sagen, warum Sie es berichtigen");

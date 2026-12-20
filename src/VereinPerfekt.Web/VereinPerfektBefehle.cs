@@ -56,6 +56,7 @@ public static class VereinPerfektBefehle
         .Bereich("Versammlungen", g => g
             .Ansicht("Versammlungen", "versammlungen", "mitgliederversammlung jahreshauptversammlung vorstandssitzung tagesordnung einladung antrag abstimmung", nummer: 60)
             .Formular("Versammlung vorbereiten", "versammlungen/neu", "einberufen einladen hauptversammlung sitzung anlegen", nummer: 61)
+            .Ansicht("Beschlüsse", "beschluesse", "beschlusssammlung umlaufbeschluss umlauf vorstand wortlaut aufgehoben ersetzt", nummer: 62)
             .Ansicht("Regeln aus der Satzung", "verwaltung/satzungsregeln", "ladungsfrist quorum beschlussfähigkeit stimmrecht vollmacht mehrheit", nummer: 64))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)

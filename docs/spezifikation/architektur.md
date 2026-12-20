@@ -227,6 +227,9 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Versammlungsteilnahme` | Arbeitsdaten | Wer da ist, selbst, online oder mit Vollmacht vertreten; beendet = gegangen |
 | `Abstimmung`, `Abstimmungsoption` | Arbeitsdaten | Wortlaut, Verfahren, Mehrheit, bei Wahlen Sitze und Amt; Antworten und Bewerbungen mit Stimmenzahl und Annahme |
 | `Stimmvermerk`, `Stimmzettel` | Ereignis ohne Vorgang | geheime Stimme am Handy: wer abgestimmt hat und was gestimmt wurde, ohne Verbindung |
+| `Versammlungsprotokoll` | Ereignis | fertige Datei; eine Berichtigung ist eine neue Zeile mit Grund |
+| `Beschluss` | Arbeitsdaten | gefasster Beschluss mit Stand; Wortlaut und Datum stehen an Abstimmung oder Umlauf, nur Nachträge tragen sie selbst (genau eine Herkunft, Prüfbedingung) |
+| `Umlaufverfahren`, `Umlaufstimme` | Arbeitsdaten | Abstimmung eines Gremiums ohne Sitzung, namentlich und bis zum Ende änderbar |
 | `Versammlungseinladung`, `Einladungsempfaenger` | Ereignis, Unterzeile | Nachweis je Person, für welches Mitglied und auf welchem Weg (Mail, Brief, nicht erreichbar) |
 
 Berechnet, nicht gespeichert: ob rechtzeitig eingeladen wurde, ob ein Punkt rechtzeitig angekündigt war (es gibt eine rechtzeitige Einladung, die jünger ist als
@@ -237,6 +240,10 @@ Das Ergebnis einer Abstimmung rechnet `Abstimmungsregeln`, gespeichert sind nur 
 **Geheime Abstimmung (FA-1202):** Vermerk und Zettel haben zufällige Ids und keinen Zeitpunkt. Am Ende bleiben nur die Summen, die Zettel werden gelöscht.
 Grenze: Solange die Abstimmung läuft, entstehen Vermerk und Zettel in derselben Datenbanktransaktion; wer direkten Zugriff auf den Datenbankserver hat, könnte sie
 in dieser Zeit (und in Sicherungen aus dieser Zeit) einander zuordnen. Für Wahlen mit hohem Schutzbedarf bleibt der Papierzettel (⚑ prüfen).
+
+**Protokoll und Beschlüsse:** `ProtokollDienst` erzeugt die PDF aus Mitschrift und Ergebnissen; angenommene Beschlüsse kommen dabei in die Sammlung (`BeschlussDienst`,
+`/beschluesse`). Danach lässt sich das Ergebnis nicht mehr berichtigen. Beschlüsse sieht, wer zur Einheit gehört, Vorstandsbeschlüsse also nicht alle Mitglieder. Im Umlauf
+müssen alle zustimmen, außer die Regel „Umlauf mit Mehrheit“ ist eingetragen (⚑ § 32 Abs. 3 BGB).
 
 **Ämter nach der Wahl:** Eintragen darf nur, wer Versammlungen einberufen darf; eine Abteilungsversammlung vergibt nur Ämter ihrer Abteilung, „Systemverwaltung“ ist nicht wählbar.
 

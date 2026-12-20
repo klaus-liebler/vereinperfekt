@@ -169,6 +169,11 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             aufgaben.Add(new(nachrichten == 1 ? "1 Nachricht ist noch nicht gelesen" : $"{nachrichten} Nachrichten sind noch nicht gelesen", "nachrichten"));
         }
 
+        if (await Versammlungen.BeschlussDienst.OhneMeineStimmeAsync(db, ich, Heute, abbruch) is > 0 and var umlaeufe)
+        {
+            aufgaben.Add(new(umlaeufe == 1 ? "1 Umlaufbeschluss wartet auf Ihre Stimme" : $"{umlaeufe} Umlaufbeschlüsse warten auf Ihre Stimme", "beschluesse"));
+        }
+
         var gefragt = (await db.Q<Vertretungsanfrage>().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Antwort == null).Select(a => a.GruppenterminId).ToListAsync(abbruch)).ToHashSet();
         if (gefragt.Count > 0)
         {
