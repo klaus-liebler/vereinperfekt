@@ -167,7 +167,7 @@ public class TrainingDienstTests(Testdatenbank t)
     }
 
     private static byte[] Kalender(params (string Name, DateOnly Von, DateOnly Nach)[] zeiten) => System.Text.Encoding.UTF8.GetBytes("BEGIN:VCALENDAR\r\n"
-        + string.Concat(zeiten.Select(z => $"BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:{z.Von:yyyyMMdd}\r\nDTEND;VALUE=DATE:{z.Nach:yyyyMMdd}\r\nSUMMARY:{z.Name}\r\nEND:VEVENT\r\n")) + "END:VCALENDAR");
+        + string.Concat(zeiten.Select(z => $"BEGIN:VEVENT\r\nUID:{z.Name}@example.org\r\nDTSTART;VALUE=DATE:{z.Von:yyyyMMdd}\r\nDTEND;VALUE=DATE:{z.Nach:yyyyMMdd}\r\nSUMMARY:{z.Name}\r\nEND:VEVENT\r\n")) + "END:VCALENDAR");
 
     [Fact]
     public async Task Ferienimport_zeigt_erst_die_Vorschau_und_traegt_beim_zweiten_Mal_nichts_doppelt_ein()
@@ -199,6 +199,25 @@ public class TrainingDienstTests(Testdatenbank t)
         v.Zeilen.Select(z => (z.Stand, z.Vorausgewaehlt)).ShouldBe([(Ferienstand.Geaendert, true), (Ferienstand.Aufgehoben, false)]);
         await dienst.UebernehmenAsync(verein, [v.Zeilen[0].Zeit], A);
         (await db.Q<Sperrzeit>().SingleAsync(s => s.Bezeichnung == "Osterferien", A)).Bis.ShouldBe(Heute.AddDays(15));
+
+        // Die Kennung der Datei erkennt den Eintrag auch ohne überschneidenden Zeitraum wieder
+        v = await dienst.VorschauAsync(verein, Kalender(("Osterferien", Heute.AddDays(40), Heute.AddDays(45))), A);
+        (v.Zeilen.Single().Stand, v.Zeilen.Single().Bisher!.Bis).ShouldBe((Ferienstand.Geaendert, Heute.AddDays(15)));
+        (await GrundcodeAsync(() => dienst.VorschauAsync(verein, "<html>"u8.ToArray(), A))).ShouldBe("KEINE_KALENDERDATEI");
+    }
+
+    [Fact]
+    public async Task Feiertag_steht_am_Termin_sagt_ihn_aber_nicht_ab()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var training = await TrainingAsync(db, "jonas.brinkmann");
+        var eJugend = await EinheitAsync(db, "Fußball E-Jugend");
+        var feiertag = Enumerable.Range(1, 400).Select(Heute.AddDays).First(d => d is { Month: 10, Day: 3 });
+        var s = (await training.ZusatzterminAsync(eJugend, feiertag, new(10, 0), new(11, 0), null, null, abbruch: A)).Wert;
+        var z = (await training.TerminAsync(s, A)).Termin;
+        (z.Feiertag, z.FaelltAus).ShouldBe(("Tag der Deutschen Einheit", false));
     }
 
     [Fact]

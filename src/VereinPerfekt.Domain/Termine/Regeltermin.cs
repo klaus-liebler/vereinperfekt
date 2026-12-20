@@ -146,4 +146,7 @@ public class Sperrzeit : BeendbarerArbeitsdatensatz
 
     /// <summary>Letzter Tag, einschließlich.</summary>
     public DateOnly Bis { get; set; }
+
+    /// <summary>UID aus der Kalenderdatei, um den Eintrag beim nächsten Import wiederzuerkennen; leer, wenn von Hand eingetragen.</summary>
+    public string? Importkennung { get; set; }
 }

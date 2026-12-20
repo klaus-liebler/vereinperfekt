@@ -38,12 +38,14 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Ferien und Sperren:** Regeltermine fallen in den Ferien aus, außer sie finden „auch in den Ferien“ statt. Zusatztermine und auf einen
   Ferientag verlegte Termine finden statt, weil sie jemand bewusst dorthin gelegt hat. Eine Raumsperre trifft jeden Termin in diesem Raum,
   seinen Teilen und dem Ganzen.
-- **Schulferien aus Kalenderdatei** (Klaus, 20.12.2026): Der Verein lädt eine iCal-Datei (.ics) hoch, z. B. die Ferientermine des
-  Kultusministeriums seines Bundeslands; VereinPerfekt ruft selbst nichts aus dem Internet ab. Eine Vorschau zeigt je Zeitraum, ob er neu
+- **Schulferien aus Kalenderdatei** (Klaus, 20.12.2026; Baustein `Webkern.Kalender` für alle xPerfekt-Systeme): Der Verein lädt eine
+  iCal-Datei (.ics) hoch, z. B. die Ferientermine der KMK für sein Bundesland; VereinPerfekt ruft selbst nichts aus dem Internet ab. Eine Vorschau zeigt je Zeitraum, ob er neu
   ist, schon eingetragen ist, einen Eintrag ändert oder schon einmal aufgehoben wurde, und wie viele Termine ausfallen. Eingetragen wird
-  nur die Auswahl. Dieselbe Datei noch einmal ergibt keine Dubletten; gleicher Name mit überschneidendem Zeitraum ändert den vorhandenen
-  Eintrag. Wiederholte Termine (RRULE) werden genannt, aber nicht übernommen. Einzelne freie Tage und Raumsperren lassen sich weiter von
-  Hand eintragen.
+  nur die Auswahl. Dieselbe Datei noch einmal ergibt keine Dubletten; gleiche Kennung (UID) oder gleicher Name mit überschneidendem
+  Zeitraum ändert den vorhandenen Eintrag. Wiederholte Termine (RRULE) werden genannt, aber nicht übernommen. Bewegliche Ferientage legt jede
+  Schule fest; sie, einzelne freie Tage und Raumsperren lassen sich von Hand eintragen.
+- **Gesetzliche Feiertage** berechnet derselbe Baustein aus dem Bundesland im Vereinsprofil (⚑ Sonderfälle prüfen). Sie stehen am Termin,
+  sagen ihn aber nicht ab; ob Training ist, entscheidet die Leitung.
 - **Doppelbelegung:** Das System lehnt sie ab und nennt die andere Gruppe und den Tag. Wer „Raum teilen“ ankreuzt, darf ihn gemeinsam nutzen;
   das steht im Vorgang. Geprüft wird ein Jahr voraus.
 - **Barrierefreiheit:** Jeder Raum nennt stufenlosen Zugang und Rollstuhl-WC mit „ja“, „nein“ oder „nicht bekannt“; die Angabe steht schon bei

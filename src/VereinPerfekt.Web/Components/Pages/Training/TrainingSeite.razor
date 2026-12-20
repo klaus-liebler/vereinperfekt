@@ -60,6 +60,10 @@
                             }
                         </p>
                         <p>@t.Gruppe@(t.Raum is { } r ? $" · {r.Pfad}" : "")</p>
+                        @if (t.Feiertag is { } f)
+                        {
+                            <p>Feiertag: @f</p>
+                        }
                         @if (t.Ausfallgrund is { } grund)
                         {
                             <p>Grund: @grund</p>

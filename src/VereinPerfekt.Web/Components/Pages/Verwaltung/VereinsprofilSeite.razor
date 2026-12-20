@@ -18,6 +18,7 @@
             <h2 id="wirksam">Gilt heute</h2>
             <dl class="angaben">
                 <dt>Verein</dt><dd>@profil.Vereinsname (@VereinsartText.Text(profil.Vorlage.Art))</dd>
+                <dt>Bundesland</dt><dd>@(profil.Land is { } l ? l.Name() : "nicht angegeben, Feiertage werden nicht angezeigt")</dd>
                 <dt>Gliederung</dt><dd>@profil.Vorlage.Abteilung → @profil.Vorlage.Gruppe</dd>
                 <dt>Regeltermin heißt</dt><dd>@profil.Vorlage.Regeltermin</dd>
                 <dt>Leitung heißt</dt><dd>@profil.Vorlage.Leitung</dd>
@@ -48,6 +49,16 @@
                 <label>Stimmrecht ab (Jahre) <input type="number" min="0" max="99" @bind="stimmrechtAb" /></label>
                 <label>Selbstbedienung ab (Jahre) <input type="number" min="0" max="99" @bind="selbstbedienungAb" /></label>
                 <label>Eigene Mail ab (Jahre) <input type="number" min="0" max="99" @bind="eigeneMailAb" /></label>
+                <label>
+                    Bundesland (für Feiertage)
+                    <select @bind="land">
+                        <option value="">nicht angegeben</option>
+                        @foreach (var b in Enum.GetValues<Bundesland>())
+                        {
+                            <option value="@b">@b.Name()</option>
+                        }
+                    </select>
+                </label>
                 <label class="auswahl"><input type="checkbox" @bind="turniere" /> Turniere anbieten</label>
                 <fieldset>
                     <legend>Aufbewahrungsfristen in Tagen (⚑ rechtlich noch nicht geprüft)</legend>
@@ -74,6 +85,7 @@
     private Vereinsprofil? profil;
     private Freigabe? freigabe;
     private Vereinsart art;
+    private Bundesland? land;
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb;
     private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff;
     private bool turniere;
@@ -96,6 +108,7 @@
         selbstbedienungAb = profil.SelbstbedienungAb;
         eigeneMailAb = profil.EigeneMailAb;
         turniere = profil.Turniere;
+        land = profil.Land;
         (fristKader, fristFund, fristWert, fristNachricht, fristZugriff) = profil.Fristen;
     }
 
@@ -104,7 +117,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff));
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff), land);
             await LadenAsync();
         }
         catch (FachlicherFehler f)

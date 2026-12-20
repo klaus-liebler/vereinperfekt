@@ -514,7 +514,7 @@ public static class Demodaten
         }
 
         public void Profil(Guid verein, Vereinsart art, int stimmrechtAb) =>
-            db.Add(Zeitachse.Erfassen(new Vereinseinstellung { EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb }, Gruendung, null, start));
+            db.Add(Zeitachse.Erfassen(new Vereinseinstellung { EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, Bundesland = Webkern.Kalender.Bundesland.NordrheinWestfalen }, Gruendung, null, start));
 
         public Guid Person(string vorname, string nachname, DateOnly geburt, Geschlecht geschlecht, DateOnly? eintritt, Guid? id = null)
         {

@@ -5,6 +5,7 @@ using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Kalender;
 
 namespace VereinPerfekt.Application.Termine;
 
@@ -15,7 +16,7 @@ public enum Ferienstand
     /// <summary>Derselbe Zeitraum ist schon eingetragen.</summary>
     Vorhanden,
 
-    /// <summary>Gleicher Name, aber andere Tage: Der Import ändert den vorhandenen Eintrag.</summary>
+    /// <summary>Derselbe Eintrag (Kennung der Datei, sonst gleicher Name und überschneidender Zeitraum) mit anderen Tagen: Der Import ändert den vorhandenen Eintrag.</summary>
     Geaendert,
 
     /// <summary>War eingetragen und wurde aufgehoben; kommt nur auf ausdrückliche Auswahl wieder.</summary>
@@ -26,7 +27,7 @@ public enum Ferienstand
 /// <param name="Stand">Was der Import damit täte.</param>
 /// <param name="Bisher">Bei einer Änderung der heute eingetragene Zeitraum.</param>
 /// <param name="Betroffen">So viele Termine fallen dadurch zusätzlich aus.</param>
-public sealed record Ferienzeile(Ferienzeit Zeit, Ferienstand Stand, Ferienzeit? Bisher, int Betroffen)
+public sealed record Ferienzeile(Ferienzeitraum Zeit, Ferienstand Stand, Ferienzeitraum? Bisher, int Betroffen)
 {
     /// <summary>In der Vorschau angekreuzt.</summary>
     public bool Vorausgewaehlt => Stand is Ferienstand.Neu or Ferienstand.Geaendert;
@@ -46,7 +47,7 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     public async Task<Ferienvorschau> VorschauAsync(Guid einheitId, byte[] datei, CancellationToken abbruch = default)
     {
         await DarfAsync(einheitId, abbruch);
-        var inhalt = Ferienkalender.Lesen(datei);
+        var inhalt = Lesen(datei);
         var kommend = inhalt.Zeiten.Where(z => z.Bis >= Heute).ToList();
         if (inhalt.Zeiten.Count == 0)
         {
@@ -63,7 +64,7 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             if (stand != Ferienstand.Vorhanden)
             {
                 var von = z.Von > Heute ? z.Von : Heute;
-                var mit = plan with { Sperrzeiten = [.. plan.Sperrzeiten, new Sperrzeit { EinheitId = einheitId, Bezeichnung = z.Bezeichnung, Von = z.Von, Bis = z.Bis }] };
+                var mit = plan with { Sperrzeiten = [.. plan.Sperrzeiten, new Sperrzeit { EinheitId = einheitId, Bezeichnung = z.Name, Von = z.Von, Bis = z.Bis }] };
                 betroffen = mit.Vorkommen(von, z.Bis).Count(v => v.Ausfall is not null) - plan.Vorkommen(von, z.Bis).Count(v => v.Ausfall is not null);
             }
 
@@ -77,12 +78,12 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     /// Übernimmt die ausgewählten Zeiträume. Der Abgleich läuft hier noch einmal, damit doppeltes Absenden oder ein zweiter Import nichts
     /// doppelt einträgt.
     /// </summary>
-    public async Task<NaechsteSchritte> UebernehmenAsync(Guid einheitId, IReadOnlyCollection<Ferienzeit> auswahl, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> UebernehmenAsync(Guid einheitId, IReadOnlyCollection<Ferienzeitraum> auswahl, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(auswahl);
         await DarfAsync(einheitId, abbruch);
         if (auswahl.Count is 0 or > Ferienkalender.HoechstensEintraege
-            || auswahl.Any(z => string.IsNullOrWhiteSpace(z.Bezeichnung) || z.Bezeichnung.Length > Ferienkalender.HoechstlaengeBezeichnung || z.Bis < z.Von
+            || auswahl.Any(z => string.IsNullOrWhiteSpace(z.Name) || z.Name.Length > Ferienkalender.HoechstlaengeName || z.Kennung?.Length > Ferienkalender.HoechstlaengeKennung || z.Bis < z.Von
                                 || z.Bis < Heute || z.Bis > z.Von.AddDays(365)))
         {
             throw new FachlicherFehler("AUSWAHL_UNGUELTIG", "Bitte mindestens einen kommenden Zeitraum aus der Vorschau auswählen.");
@@ -104,13 +105,13 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             vorgang ??= db.NeuerVorgang("Ferien aus Kalenderdatei übernommen", ausfuehrung, zeit);
             if (stand == Ferienstand.Geaendert)
             {
-                (alt!.Von, alt.Bis) = (z.Von, z.Bis);
+                (alt!.Bezeichnung, alt.Von, alt.Bis, alt.Importkennung) = (z.Name, z.Von, z.Bis, z.Kennung ?? alt.Importkennung);
                 alt.GeaendertVon(vorgang);
                 geaendert++;
             }
             else
             {
-                var s = new Sperrzeit { EinheitId = einheitId, Bezeichnung = z.Bezeichnung, Von = z.Von, Bis = z.Bis };
+                var s = new Sperrzeit { EinheitId = einheitId, Bezeichnung = z.Name, Von = z.Von, Bis = z.Bis, Importkennung = z.Kennung };
                 s.AngelegtVon(vorgang);
                 db.Add(s);
                 bestand.Add(s);
@@ -138,10 +139,28 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         }
     }
 
+    /// <summary>Der gemeinsame Baustein kennt unsere Fehler nicht; seine Meldung ist schon für Menschen geschrieben.</summary>
+    private static Ferienkalenderinhalt Lesen(byte[] datei)
+    {
+        try
+        {
+            return Ferienkalender.Lesen(datei);
+        }
+        catch (KalenderdateiException e)
+        {
+            throw new FachlicherFehler(e.Art switch
+            {
+                Kalenderfehlerart.KeineKalenderdatei => "KEINE_KALENDERDATEI",
+                Kalenderfehlerart.DateiZuGross => "DATEI_ZU_GROSS",
+                _ => "ZU_VIELE_EINTRAEGE",
+            }, e.Message);
+        }
+    }
+
     private Task<List<Sperrzeit>> BestandAsync(Guid einheitId, CancellationToken abbruch) =>
         db.Q<Sperrzeit>().Where(s => s.EinheitId == einheitId && s.Bis >= Heute).ToListAsync(abbruch);
 
-    private static (Ferienstand Stand, Sperrzeit? Alt) Abgleichen(Ferienzeit z, List<Sperrzeit> bestand)
+    private static (Ferienstand Stand, Sperrzeit? Alt) Abgleichen(Ferienzeitraum z, List<Sperrzeit> bestand)
     {
         var laufend = bestand.Where(s => !s.Beendet).ToList();
         if (laufend.Any(s => s.Von == z.Von && s.Bis == z.Bis))
@@ -149,7 +168,9 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             return (Ferienstand.Vorhanden, null);
         }
 
-        var alt = laufend.FirstOrDefault(s => s.Bezeichnung == z.Bezeichnung && s.Von <= z.Bis && z.Von <= s.Bis);
-        return (alt is not null ? Ferienstand.Geaendert : bestand.Any(s => s.Beendet && s.Von == z.Von && s.Bis == z.Bis) ? Ferienstand.Aufgehoben : Ferienstand.Neu, alt);
+        var alt = (z.Kennung is { } k ? laufend.FirstOrDefault(s => s.Importkennung == k) : null)
+                  ?? laufend.FirstOrDefault(s => s.Bezeichnung == z.Name && s.Von <= z.Bis && z.Von <= s.Bis);
+        return (alt is not null ? Ferienstand.Geaendert : bestand.Any(s => s.Beendet && ((s.Von == z.Von && s.Bis == z.Bis) || (z.Kennung is not null && s.Importkennung == z.Kennung)))
+            ? Ferienstand.Aufgehoben : Ferienstand.Neu, alt);
     }
 }

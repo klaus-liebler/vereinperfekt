@@ -30,7 +30,7 @@ public sealed record Terminperson(Guid PersonId, string Vorname, bool Ich, Antwo
 
 public sealed record Termin(Guid Id, Terminart Art, string Titel, string Mannschaft, DateOnly Datum, TimeOnly? Beginn, string Ort, string? Treffpunkt,
     DateTimeOffset? RueckmeldungBis, Freigabe Antworten, string Link, IReadOnlyList<Terminperson> Personen,
-    TimeOnly? Ende = null, string? Ausfall = null)
+    TimeOnly? Ende = null, string? Ausfall = null, string? Feiertag = null)
 {
     public bool AntwortFehlt => Personen.Any(p => p.DarfAntworten && p.Antwort is null);
 
@@ -114,7 +114,8 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             .Select(x => new Termin(x.t.Id, Terminart.EigenesTurnier, TurnierDienst.Turniername(x.v, x.t),
                 einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Datum, x.t.Beginn, x.v.Ort, null, null,
                 Freigabe.Nein("KEINE_RUECKMELDUNG", "Für eigene Turniere gibt es keine Zu- oder Absage."), $"turniere/{x.t.Id}/live", [])));
-        var bezeichnung = (await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Vorlage.Regeltermin;
+        var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
+        var bezeichnung = profil.Vorlage.Regeltermin;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
         termine.AddRange((await Terminplanlader.LadenAsync(db, Heute, von, abbruch)).Vorkommen(von, bis, meine).Select(v =>
         {
@@ -126,7 +127,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                     .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, null, false))
                     .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), v.Ende, v.Ausfall);
         }));
-        return termine.OrderBy(t => t.Datum).ThenBy(t => t.Beginn).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
+        return termine.Select(t => t with { Feiertag = profil.Feiertag(t.Datum) }).OrderBy(t => t.Datum).ThenBy(t => t.Beginn).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
     }
 
     private async Task<IReadOnlyList<Aufgabe>> AufgabenAsync(Guid ich, CancellationToken abbruch)

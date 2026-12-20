@@ -1,4 +1,5 @@
 using VereinPerfekt.Domain.Gemeinsam;
+using Webkern.Kalender;
 
 namespace VereinPerfekt.Domain.Verein;
 
@@ -31,6 +32,9 @@ public class Vereinseinstellung : BitemporaleVersion
 
     /// <summary>Ab diesem Alter wird eine Begrüßungsmail an die Person selbst geschickt, sonst an die Sorgeberechtigten.</summary>
     public int? EigeneMailAb { get; set; }
+
+    /// <summary>Bundesland für die gesetzlichen Feiertage; <c>null</c> = nicht angegeben, dann nennt das System keine Feiertage.</summary>
+    public Bundesland? Bundesland { get; set; }
 
     /// <summary>Turniere und Live-Monitor anbieten (Sport immer, Musik für Wertungsspiele).</summary>
     public bool? Turniere { get; set; }
@@ -128,17 +132,20 @@ public sealed record Profilvorlage(
 
 /// <summary>Wirksames Vereinsprofil: Vorlage der Grundart, überschrieben durch die Einstellungen des Vereins.</summary>
 public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, int StimmrechtAb, int SelbstbedienungAb, int EigeneMailAb, bool Turniere,
-    Aufbewahrungsfristen Fristen)
+    Aufbewahrungsfristen Fristen, Bundesland? Land = null)
 {
     public static Vereinsprofil Aus(string vereinsname, Vereinseinstellung? e, IEnumerable<Aufbewahrungsfrist>? fristen = null)
     {
         var v = Profilvorlage.Fuer(e?.Art ?? Vereinsart.Sport);
         return new(vereinsname, v, e?.StimmrechtAb ?? v.StimmrechtAb, e?.SelbstbedienungAb ?? v.SelbstbedienungAb,
-            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []));
+            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.Bundesland);
     }
 
     /// <summary>Überschrift für Abteilungen und Gruppen, z. B. „Abteilungen und Gruppen“ oder „Register und Ensembles“.</summary>
     public string Gliederung => $"{Vorlage.Abteilungen} und Gruppen";
+
+    /// <summary>Gesetzlicher Feiertag an diesem Tag, z. B. „Ostermontag“; <c>null</c> = keiner oder Bundesland nicht angegeben.</summary>
+    public string? Feiertag(DateOnly tag) => Land is { } l && Feiertage.Am(tag, l) is { } f ? f.Landesweit ? f.Name : $"{f.Name} (nur {f.NurIn})" : null;
 }
 
 /// <summary>Anzeige der Grundart.</summary>

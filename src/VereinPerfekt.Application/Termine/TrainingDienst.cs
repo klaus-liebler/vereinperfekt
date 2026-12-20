@@ -38,7 +38,7 @@ internal static class Terminplanlader
 
 /// <summary>Ein Termin für die Anzeige. <paramref name="Ausfallgrund"/> sehen nur die Gruppe, ihre Familien und die Leitung.</summary>
 public sealed record Trainingszeile(Terminschluessel Schluessel, Guid EinheitId, string Gruppe, DateOnly Datum, TimeOnly Beginn, TimeOnly Ende, RaumAnsicht? Raum,
-    bool Verlegt, bool FaelltAus, string? Ausfallgrund, string? Hinweis);
+    bool Verlegt, bool FaelltAus, string? Ausfallgrund, string? Hinweis, string? Feiertag);
 
 /// <summary>Regeltermin mit seiner heute geltenden oder nächsten Fassung und angekündigten Änderungen.</summary>
 public sealed record RegelterminZeile(Guid Id, Guid EinheitId, string Gruppe, Regelterminangaben Angaben, RaumAnsicht? Raum, IReadOnlyList<Regelterminangaben> Spaeter,
@@ -70,7 +70,9 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private Task<Freigabe> DarfLeitenAsync(Guid einheit, CancellationToken abbruch) => Terminplanlader.DarfLeitenAsync(turniere, einheit, abbruch);
 
-    private async Task<string> BezeichnungAsync(CancellationToken abbruch) => (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Vorlage.Regeltermin;
+    private Task<Vereinsprofil> ProfilAsync(CancellationToken abbruch) => VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
+
+    private async Task<string> BezeichnungAsync(CancellationToken abbruch) => (await ProfilAsync(abbruch)).Vorlage.Regeltermin;
 
     /// <summary>Gruppen, für die die angemeldete Person Termine anlegen darf.</summary>
     public async Task<IReadOnlyList<Einheitsangaben>> PlanbareGruppenAsync(CancellationToken abbruch = default) =>
@@ -96,6 +98,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var mitTerminen = plan.Regeltermine.Select(r => r.EinheitId).Concat(plan.Gruppentermine.Select(g => g.EinheitId).OfType<Guid>()).Where(namen.ContainsKey).ToHashSet();
         var gewaehlt = gruppe is { } g && namen.ContainsKey(g) ? [g] : meine;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
+        var profil = await ProfilAsync(abbruch);
         var leitung = new Dictionary<Guid, bool>();
         foreach (var e in gewaehlt.Where(mitTerminen.Contains))
         {
@@ -103,20 +106,20 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var termine = plan.Vorkommen(Heute, Heute.AddDays(Vorschautage - 1), gewaehlt)
-            .Select(v => Zeile(v, namen, raeume, meine.Contains(v.EinheitId) || leitung.GetValueOrDefault(v.EinheitId))).ToList();
+            .Select(v => Zeile(v, profil, namen, raeume, meine.Contains(v.EinheitId) || leitung.GetValueOrDefault(v.EinheitId))).ToList();
         var regeltermine = plan.Regeltermine.Where(r => gewaehlt.Contains(r.EinheitId)).Select(r =>
             {
                 var versionen = plan.Angaben.Where(a => a.RegelterminId == r.Id && (a.GueltigBis is null || a.GueltigBis > Heute)).OrderBy(a => a.GueltigVon).ToList();
                 return versionen.Count == 0 ? null : new RegelterminZeile(r.Id, r.EinheitId, namen.GetValueOrDefault(r.EinheitId, "?"), versionen[0],
                     versionen[0].RaumId is { } x ? raeume.GetValueOrDefault(x) : null, versionen.Skip(1).ToList(), leitung.GetValueOrDefault(r.EinheitId));
             }).OfType<RegelterminZeile>().OrderBy(r => r.Gruppe, StringComparer.CurrentCulture).ThenBy(r => r.Angaben.Wochentag).ThenBy(r => r.Angaben.Beginn).ToList();
-        return new(await BezeichnungAsync(abbruch), mitTerminen.Select(e => (e, namen[e])).OrderBy(x => x.Item2, StringComparer.CurrentCulture).ToList(),
+        return new(profil.Vorlage.Regeltermin, mitTerminen.Select(e => (e, namen[e])).OrderBy(x => x.Item2, StringComparer.CurrentCulture).ToList(),
             gruppe, termine, regeltermine);
     }
 
-    private static Trainingszeile Zeile(Terminvorkommen v, Dictionary<Guid, string> namen, Dictionary<Guid, RaumAnsicht> raeume, bool betroffen) =>
+    private static Trainingszeile Zeile(Terminvorkommen v, Vereinsprofil profil, Dictionary<Guid, string> namen, Dictionary<Guid, RaumAnsicht> raeume, bool betroffen) =>
         new(v.Schluessel, v.EinheitId, namen.GetValueOrDefault(v.EinheitId, "?"), v.Datum, v.Beginn, v.Ende, v.RaumId is { } r ? raeume.GetValueOrDefault(r) : null,
-            v.Verlegt, v.Ausfall is not null, betroffen ? v.Ausfall : null, betroffen ? v.Abweichung?.Hinweis : null);
+            v.Verlegt, v.Ausfall is not null, betroffen ? v.Ausfall : null, betroffen ? v.Abweichung?.Hinweis : null, profil.Feiertag(v.Datum));
 
     public async Task<TerminAnsicht> TerminAsync(Terminschluessel schluessel, CancellationToken abbruch = default)
     {
@@ -126,7 +129,8 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
         var leiten = await DarfLeitenAsync(v.EinheitId, abbruch);
         var betroffen = leiten.Erlaubt || (await MeineGruppenAsync(ich, abbruch)).Contains(v.EinheitId);
-        return new(await BezeichnungAsync(abbruch), Zeile(v, namen, raeume, betroffen), schluessel.Plantag is { } p && p != v.Datum ? p : null,
+        var profil = await ProfilAsync(abbruch);
+        return new(profil.Vorlage.Regeltermin, Zeile(v, profil, namen, raeume, betroffen), schluessel.Plantag is { } p && p != v.Datum ? p : null,
             leiten.Erlaubt && v.Datum < Heute ? Vorbei : leiten);
     }
 

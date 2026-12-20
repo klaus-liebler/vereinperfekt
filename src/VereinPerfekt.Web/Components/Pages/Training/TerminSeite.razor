@@ -22,6 +22,11 @@
     <dl class="angaben">
         <dt>Wann</dt>
         <dd>@t.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr@(a.Plantag is { } p ? $" (verlegt vom {p:dd.MM.yyyy})" : t.Verlegt ? " (geändert)" : "")</dd>
+        @if (t.Feiertag is { } f)
+        {
+            <dt>Feiertag</dt>
+            <dd>@f@(a.Aendern.Erlaubt && !t.FaelltAus ? ". Der Termin findet statt, solange ihn niemand absagt." : "")</dd>
+        }
         <dt>Wo</dt>
         <dd>@(t.Raum?.Pfad ?? "noch offen oder außerhalb")@(t.Raum?.Adresse is { } ort ? $", {ort}" : "")</dd>
         @if (t.Raum is { } r)
