@@ -1,0 +1,139 @@
+@page "/teilhabe/{Id:guid}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Teilhabe
+@using VereinPerfekt.Domain.Teilhabe
+@inject TeilhabeDienst Dienst
+
+<PageTitle>Teilhabeprofil – VereinPerfekt</PageTitle>
+
+<p><a href="teilhabe">Teilhabe</a></p>
+<h1>@(profil is null ? "Teilhabeprofil" : $"Teilhabeprofil {profil.Name}")</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (profil is { } p)
+{
+    <p class="einleitung">Alles ist freiwillig. Bitte beschreiben Sie, was hilft; eine Diagnose braucht der Verein nicht.</p>
+    <form class="formular" method="post" @formname="speichern" @onsubmit="SpeichernAsync">
+        <AntiforgeryToken />
+        @foreach (var a in p.Angaben)
+        {
+            var text = Texte?.GetValueOrDefault(a.Art.ToString()) ?? a.Text;
+            var sicht = Sichten?.GetValueOrDefault(a.Art.ToString()) ?? a.Sicht.ToString();
+            <fieldset>
+                <legend>@Anzeige.Text(a.Art)</legend>
+                <label>@Beispiel(a.Art) <textarea name="Texte[@a.Art]" rows="3" maxlength="@Teilhaberegeln.Hoechstlaenge">@text</textarea></label>
+                <label>
+                    Wer sieht das?
+                    <select name="Sichten[@a.Art]">
+                        @foreach (var s in Enum.GetValues<Teilhabesicht>())
+                        {
+                            <option value="@s" selected="@(s.ToString() == sicht)">@Anzeige.Text(s)</option>
+                        }
+                    </select>
+                </label>
+            </fieldset>
+        }
+        <fieldset>
+            <legend>Freigabe für die Übungsleitung</legend>
+            @if (p.Freigaben.Count == 0)
+            {
+                <p>Zurzeit in keiner Gruppe aktiv.</p>
+            }
+            @foreach (var f in p.Freigaben)
+            {
+                <label class="auswahl"><input type="checkbox" name="Gruppen[@f.EinheitId]" value="true" checked="@(Texte is null ? f.Freigegeben : Gruppen?.ContainsKey(f.EinheitId.ToString()) == true)" /> @f.Gruppe</label>
+            }
+            <p class="fussnote">Ohne Häkchen sieht die Übungsleitung nichts, auch nicht im Notfall. Die Inklusionsbeauftragten des Vereins sehen das Profil unabhängig davon. Die Freigabe lässt sich jederzeit zurücknehmen.</p>
+        </fieldset>
+        <label class="auswahl"><input type="checkbox" name="Einwilligung" value="true" /> Ich willige ein, dass der Verein diese Angaben speichert und wie oben gewählt zeigt. Ich kann das jederzeit widerrufen und alles löschen.</label>
+        <button type="submit" class="knopf">Speichern</button>
+    </form>
+
+    <section aria-labelledby="zugriffe">
+        <h2 id="zugriffe">Wer hat das Profil geöffnet?</h2>
+        @if (p.Zugriffe.Count == 0)
+        {
+            <p>Bisher niemand außerhalb der Familie.</p>
+        }
+        <ul>
+            @foreach (var z in p.Zugriffe)
+            {
+                <li>@Vereinszeit.Lokal(z.Wann).ToString("dd.MM.yyyy HH:mm"): @z.Wer@(z.Notfall ? " (im Notfall geöffnet)" : "")</li>
+            }
+        </ul>
+    </section>
+
+    <section aria-labelledby="loeschen">
+        <h2 id="loeschen">Profil löschen</h2>
+        <form class="formular" method="post" @formname="loeschen" @onsubmit="LoeschenAsync">
+            <AntiforgeryToken />
+            <label class="auswahl"><input type="checkbox" name="Bestaetigt" value="true" required /> Alle Angaben und Freigaben endgültig löschen</label>
+            <button type="submit" class="leise">Löschen</button>
+        </form>
+    </section>
+}
+
+@code {
+    private Profilansicht? profil;
+    private NaechsteSchritte? schritte;
+    private string? fehler;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "speichern")] private Dictionary<string, string>? Texte { get; set; }
+
+    [SupplyParameterFromForm(FormName = "speichern")] private Dictionary<string, string>? Sichten { get; set; }
+
+    [SupplyParameterFromForm(FormName = "speichern")] private Dictionary<string, bool>? Gruppen { get; set; }
+
+    [SupplyParameterFromForm(FormName = "speichern")] private bool Einwilligung { get; set; }
+
+    [SupplyParameterFromForm(FormName = "loeschen")] private bool Bestaetigt { get; set; }
+
+    protected override Task OnInitializedAsync() => VersuchenAsync(LadenAsync);
+
+    private async Task LadenAsync() => profil = await Dienst.ProfilAsync(Id);
+
+    private Task SpeichernAsync() => VersuchenAsync(async () =>
+    {
+        var angaben = Enum.GetValues<Teilhabeart>().Select(art => new Profilangabe(art, Texte?.GetValueOrDefault(art.ToString()) ?? "",
+            Enum.TryParse<Teilhabesicht>(Sichten?.GetValueOrDefault(art.ToString()), out var s) ? s : Teilhaberegeln.Vorschlag(art))).ToList();
+        var gruppen = (Gruppen ?? []).Where(g => g.Value && Guid.TryParse(g.Key, out _)).Select(g => Guid.Parse(g.Key)).ToList();
+        schritte = await Dienst.SpeichernAsync(Id, angaben, gruppen, Einwilligung);
+        (Texte, Sichten, Gruppen) = (null, null, null);
+        await LadenAsync();
+    });
+
+    private Task LoeschenAsync() => VersuchenAsync(async () =>
+    {
+        if (Bestaetigt)
+        {
+            schritte = await Dienst.LoeschenAsync(Id);
+            await LadenAsync();
+        }
+    });
+
+    private async Task VersuchenAsync(Func<Task> aktion)
+    {
+        try
+        {
+            await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+
+    private static string Beispiel(Teilhabeart art) => art switch
+    {
+        Teilhabeart.Hilft => "z. B. feste Bezugsperson, Änderungen vorher ankündigen, Pausen, Rückzugsort",
+        Teilhabeart.Vermeiden => "z. B. laute Pfiffe, Gedränge",
+        Teilhabeart.Kommunikation => "z. B. Gebärden, Bildkarten, kurze Sätze",
+        _ => "Was ist im Notfall zu tun, und wen rufen wir an?",
+    };
+}

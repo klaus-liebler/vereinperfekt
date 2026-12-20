@@ -26,6 +26,10 @@ public sealed class Testdatenbank : IAsyncLifetime
         verbindung = new NpgsqlConnectionStringBuilder(basis) { Database = $"vereinperfekt_test_{Guid.NewGuid():N}"[..40] }.ConnectionString;
     }
 
+    /// <summary>Feldschutz mit einem Schlüssel nur für diesen Testlauf.</summary>
+    public static readonly Application.Teilhabe.IFeldschutz Feldschutz =
+        new Infrastructure.Schutz.Feldschutz([System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)]);
+
     /// <summary>Tag des Vorführturniers in den Testdaten.</summary>
     public static readonly DateOnly Turniertag = new(2026, 5, 23);
 
@@ -98,7 +102,7 @@ public sealed class Testdatenbank : IAsyncLifetime
         {
             await using var db = Neu();
             await DatenbankInitialisierung.InitialisierenAsync(db, beiAbweichungNeuAnlegen: true);
-            await Demodaten.EinspielenAsync(db, Turniertag);
+            await Demodaten.EinspielenAsync(db, Turniertag, Feldschutz);
             Verfuegbar = true;
         }
         catch (NpgsqlException)

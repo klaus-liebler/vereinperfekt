@@ -5,6 +5,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Infrastructure;
 using VereinPerfekt.Infrastructure.Persistenz;
+using VereinPerfekt.Infrastructure.Schutz;
 using VereinPerfekt.Infrastructure.Startdaten;
 using VereinPerfekt.Infrastructure.Zustellung;
 using VereinPerfekt.Web;
@@ -27,6 +28,7 @@ builder.Services.AddScoped<IAusfuehrung, AnmeldeAusfuehrung>();
 // Postausgang: Versand im Hintergrund; bis ein echter Adapter geprüft ist, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
 // Mitteilungen aufs Handy gehen erst mit Push:Art=WebPush wirklich hinaus.
 var schluesselOrdner = Path.Combine(builder.Environment.ContentRootPath, builder.Configuration["Speicher:Schluessel"] ?? "data/schluessel");
+builder.Services.AddFeldschutz(builder.Configuration, schluesselOrdner);
 Zustellweg[] nurScheinbar = builder.Services.AddWebPush(builder.Configuration, schluesselOrdner) ? [Zustellweg.Mail] : [Zustellweg.Mail, Zustellweg.Push];
 builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellung>(s =>
     new VereinPerfekt.Adapters.Mocks.MockZustellung(s.GetRequiredService<ILogger<VereinPerfekt.Adapters.Mocks.MockZustellung>>(), nurScheinbar));
@@ -50,6 +52,8 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OhneCache.Add("/mitteilungen");
     o.OhneCache.Add("/mitglieder");
     o.OhneCache.Add("/personen");
+    o.OhneCache.Add("/nachrichten");
+    o.OhneCache.Add("/teilhabe");
     o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;
 });
 builder.Services.AddMemoryCache();
@@ -66,7 +70,7 @@ using (var bereich = app.Services.CreateScope())
     var neu = await DatenbankInitialisierung.InitialisierenAsync(db, app.Configuration.GetValue<bool>("Datenbank:BeiAbweichungNeuAnlegen"));
     if (neu && app.Configuration.GetValue<bool>("Datenbank:Demodaten"))
     {
-        await Demodaten.EinspielenAsync(db);
+        await Demodaten.EinspielenAsync(db, feldschutz: bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Teilhabe.IFeldschutz>());
     }
 }
 

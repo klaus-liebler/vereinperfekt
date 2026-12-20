@@ -1,0 +1,58 @@
+@page "/teilhabe/gruppe/{Id:guid}"
+@page "/teilhabe/alle"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Teilhabe
+@inject TeilhabeDienst Dienst
+
+<PageTitle>Hinweise – VereinPerfekt</PageTitle>
+
+<p><a href="teilhabe">Teilhabe</a></p>
+<h1>Hinweise @titel</h1>
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+else
+{
+    <p class="fussnote">Vertraulich: nur für Ihre Aufgabe, bitte nicht weitergeben. Die Familien sehen, dass Sie die Hinweise geöffnet haben.</p>
+    @if (hinweise.Count == 0)
+    {
+        <p>Keine freigegebenen Hinweise.</p>
+    }
+    <ul class="fundliste">
+        @foreach (var h in hinweise)
+        {
+            <li>
+                <HinweisAnzeige Hinweis="h" />
+                @if (h.HatNotfallhinweise)
+                {
+                    <form method="post" action="@($"teilhabe/notfall/{h.PersonId}")">
+                        <input type="hidden" name="_handler" value="oeffnen" />
+                        <AntiforgeryToken />
+                        <button type="submit" aria-label="@($"Notfallhinweise für {h.Name} öffnen")">Im Notfall öffnen</button>
+                    </form>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private IReadOnlyList<Hinweise> hinweise = [];
+    private string titel = "";
+    private string? fehler;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            (titel, hinweise) = Id is { } id ? await Dienst.GruppeAsync(id) : ("aller Profile", await Dienst.AlleAsync());
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+}

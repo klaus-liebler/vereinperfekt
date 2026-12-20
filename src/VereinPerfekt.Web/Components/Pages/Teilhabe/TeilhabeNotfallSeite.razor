@@ -1,0 +1,46 @@
+@page "/teilhabe/notfall/{Id:guid}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Teilhabe
+@inject TeilhabeDienst Dienst
+
+<PageTitle>Notfallhinweise – VereinPerfekt</PageTitle>
+
+@* Öffnen nur per Formular, nie durch bloßes Aufrufen eines Links: Es steht als Notfall im Protokoll der Familie. *@
+<p><a href="teilhabe">Teilhabe</a></p>
+<h1>Notfallhinweise</h1>
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (hinweis is { } h)
+{
+    <p><strong>In Lebensgefahr zuerst den Notruf 112 wählen.</strong></p>
+    <HinweisAnzeige Hinweis="h" />
+}
+else
+{
+    <form method="post" @formname="oeffnen" @onsubmit="OeffnenAsync">
+        <AntiforgeryToken />
+        <button type="submit">Im Notfall öffnen</button>
+    </form>
+}
+
+@code {
+    private Hinweise? hinweis;
+    private string? fehler;
+
+    [Parameter] public Guid Id { get; set; }
+
+    private async Task OeffnenAsync()
+    {
+        try
+        {
+            hinweis = await Dienst.NotfallAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+}

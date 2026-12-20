@@ -1,4 +1,5 @@
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Fundbuero;
@@ -6,6 +7,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Teilhabe;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
@@ -25,7 +27,8 @@ public static class Demodaten
     private static readonly DateOnly Gruendung = new(1926, 5, 1);
 
     /// <param name="turniertag">Tag des laufenden Vorführturniers (Standard: heute), damit Monitor und Live-Erfassung etwas zeigen.</param>
-    public static async Task EinspielenAsync(Datenbank db, DateOnly? turniertag = null, CancellationToken abbruch = default)
+    /// <param name="feldschutz">Verschlüsselt das Teilhabeprofil der Demodaten; ohne ihn gibt es keines.</param>
+    public static async Task EinspielenAsync(Datenbank db, DateOnly? turniertag = null, IFeldschutz? feldschutz = null, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(db);
         var d = new Aufbau(db);
@@ -92,6 +95,9 @@ public static class Demodaten
         var marion = d.Person("Marion", "Westhues", new(1965, 3, 19), Geschlecht.Weiblich, null);
         d.Mitglied(karl, new(2020, 1, 1), Mitgliedsstatus.Aktiv, verein, inklusion, inklusionsteam);
         d.Sorge(karl, marion, Sorgeart.RechtlicheBetreuung);
+        // Übungsleiterin des Inklusionsteams, selbst kein Mitglied
+        var nina = d.Person("Nina", "Rolfes", new(1995, 5, 11), Geschlecht.Weiblich, null);
+        d.Funktion(nina, inklusionsteam, Rolle.Uebungsleitung, new(2025, 1, 1));
 
         // Weitere Mitglieder
         var weitere = new (string V, string N, DateOnly G, Geschlecht S, DateOnly E, Mitgliedsstatus St, Guid[] Abt)[]
@@ -128,6 +134,7 @@ public static class Demodaten
                  {
                      (jonas, "jonas.brinkmann"), (ute, "ute.hoffmann"), (bernd, "bernd.albers"), (petra, "petra.lohmann"), (lena, "lena.kemper"),
                      (anna, "anna.brinkmann"), (derya, "derya.yilmaz"), (olaf, "olaf.kortmann"), (kerstin, "kerstin.overbeck"),
+                     (nina, "nina.rolfes"),
                  })
         {
             db.Add(new Zugang { PersonId = person, Kennung = kennung });
@@ -139,6 +146,7 @@ public static class Demodaten
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
         Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
+        Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -391,6 +399,31 @@ public static class Demodaten
         {
             db.Add(new Nachrichtenempfaenger { GruppennachrichtId = n.Id, PersonId = person, FuerPersonId = fuer });
         }
+    }
+
+    /// <summary>Teilhabeprofil für Emir (UC-601), von seiner Mutter angelegt und für das Inklusionsteam freigegeben.</summary>
+    private static void Teilhabe(Datenbank db, DateOnly tag, IFeldschutz? feldschutz, Guid derya, Guid emir, Guid inklusionsteam)
+    {
+        if (feldschutz is null)
+        {
+            return;
+        }
+
+        var v = V(db, "Teilhabeprofil gespeichert (mit Einwilligung)", new(tag.AddDays(-10).ToDateTime(new TimeOnly(20, 0)), TimeSpan.Zero), derya, kanal: Kanal.App);
+        foreach (var (art, text) in new[]
+                 {
+                     (Teilhabeart.Hilft, "Braucht eine Ankündigung vor jedem Übungswechsel. Eine feste Bezugsperson (Tim) und kurze Pausen helfen."),
+                     (Teilhabeart.Vermeiden, "Laute Pfiffe und Gedränge am Eingang."),
+                     (Teilhabeart.Notfall, "Notfallset im blauen Rucksack, Plan liegt bei. Danach sofort die Mutter anrufen."),
+                 })
+        {
+            var a = new Teilhabeangabe { PersonId = emir, Art = art, Sicht = Teilhaberegeln.Vorschlag(art) };
+            a.Geheimtext = feldschutz.Verschluesseln(text, a.Bindung);
+            a.Durch(v);
+            db.Add(a);
+        }
+
+        db.Add(Neu(new Teilhabefreigabe { PersonId = emir, EinheitId = inklusionsteam }, v));
     }
 
     private static Vorgang V(Datenbank db, string art, DateTimeOffset zeitpunkt, Guid? person, string? grund = null, Kanal kanal = Kanal.Verwaltung)

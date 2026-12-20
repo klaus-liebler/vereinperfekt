@@ -21,7 +21,8 @@ public static class VereinPerfektBefehle
             .Ansicht("Mitglieder", "mitglieder", "mitgliederliste personen suche stichtag abteilung", nummer: 20)
             .Formular("Mitglied aufnehmen", "mitglieder/aufnehmen", "neues mitglied eintritt antrag aufnahme", nummer: 21)
             .Ansicht("Mitgliedsanträge", "mitglieder/antraege", "online antrag beitrittserklärung annehmen ablehnen", nummer: 22)
-            .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23))
+            .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23)
+            .Ansicht("Teilhabe", "teilhabe", "inklusion teilhabeprofil unterstützung was hilft notfall hinweise freigabe", nummer: 24))
         .Bereich("Konto", g => g
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))
@@ -43,6 +44,7 @@ public static class VereinPerfektBefehle
         .Ausnehmen("/anmelden/zweiter-faktor", "Anmeldung (Baustein aus webkern)")
         .Ausnehmen("/zugang", "Zugangslink (Baustein aus webkern)")
         .Ausnehmen("/anzeige", "Monitor koppeln: Code am Fernseher eingeben, ohne Anmeldung (UC-901)")
+        .Ausnehmen("/teilhabe/alle", "Nur für Inklusionsbeauftragte, erreichbar über „Teilhabe“")
         .Ausnehmen("/nicht-gefunden", "Fehlerseite")
         .Ausnehmen("/fehler", "Fehlerseite");
 }

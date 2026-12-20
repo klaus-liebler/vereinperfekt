@@ -34,9 +34,9 @@ eigenes Modul **und** ein Querschnitt, der in allen anderen Modulen gilt ([Quers
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-601 | Teilhabeprofil als versioniertes Merkmal mit drei Sichtbarkeitsstufen: „Übungsleitung meiner Gruppen“, „Inklusionsbeauftragte“, „nur Notfall“; Freigabe je Gruppe widerrufbar | Muss | 1 |
-| FA-602 | Notfallhinweise und Notfallpläne (z. B. Krampfanfall, Unterzuckerung) als Dokument am Profil, offline auf dem Handy der Übungsleitung für die Dauer des Termins | Muss | 1 |
-| FA-603 | Feldverschlüsselung für Gesundheits- und Teilhabedaten (AES-256-GCM, Schlüssel je Mandant, webkern WK-403 ff.), Zugriffsprotokoll für Betroffene einsehbar | Muss | 1 |
+| FA-601 | ✅ Teilhabeprofil als versioniertes Merkmal mit drei Sichtbarkeitsstufen: „Übungsleitung meiner Gruppen“, „Inklusionsbeauftragte“, „nur Notfall“; Freigabe je Gruppe widerrufbar. Pflegen und freigeben dürfen nur die Person selbst (volljährig) und wer für sie einwilligen darf; Vorstand und Geschäftsführung haben keinen Zugriff. Ohne Freigabe sieht die Übungsleitung nichts, auch nicht im Notfall; Inklusionsbeauftragte sehen die Profile ohne Freigabe. Speichern nur mit ausdrücklicher Einwilligung, Löschen entfernt alle Fassungen (⚑ prüfen) | Muss | 1 |
+| FA-602 | Notfallhinweise und Notfallpläne (z. B. Krampfanfall, Unterzuckerung) als Dokument am Profil, offline auf dem Handy der Übungsleitung für die Dauer des Termins. Umgesetzt: Notfallhinweise als Text, „Im Notfall öffnen“ mit Eintrag im Zugriffsprotokoll. Offen: Dokumente, Offline-Anzeige, Anzeige aller Notfallkontakte | Muss | 1 |
+| FA-603 | ✅ Feldverschlüsselung für Gesundheits- und Teilhabedaten (AES-256-GCM, Schlüssel je Mandant, webkern WK-403 ff.), Zugriffsprotokoll für Betroffene einsehbar | Muss | 1 |
 | FA-604 | Assistenz/Begleitperson als Rolle „Begleitung“ einer Person: Termine, Zu-/Absage, Zutritt, kein Zugriff auf andere Mitglieder; Begleitung zählt bei Belegungs- und Fahrplanung mit | Muss | 1 |
 | FA-605 | Barrierefreiheitsmerkmale an Räumen, Plätzen und Veranstaltungsorten (stufenlos, rollstuhlgerechtes WC, induktive Höranlage, Rückzugsraum, reizarme Zone, Parkplatz) – gefiltert bei Raumwahl und angezeigt bei Terminen | Muss | 1 |
 | FA-606 | Betreuungsschlüssel je Gruppe (Regel) und Warnung, wenn zugesagte Teilnehmende den Schlüssel übersteigen; nur als Hinweis, nie als Sperre | Soll | 2 |

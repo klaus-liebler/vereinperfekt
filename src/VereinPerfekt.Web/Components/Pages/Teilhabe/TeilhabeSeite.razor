@@ -1,0 +1,52 @@
+@page "/teilhabe"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Teilhabe
+@inject TeilhabeDienst Dienst
+
+<PageTitle>Teilhabe – VereinPerfekt</PageTitle>
+
+@* Modul 6. Statisch gerendert (FA-401). Diese Übersicht nennt keine Inhalte und wird deshalb nicht protokolliert. *@
+<h1>Teilhabe</h1>
+<p class="einleitung">
+    Was hilft, damit alle gut mitmachen können? Hier beschreiben Sie freiwillig, was Ihnen oder Ihrem Kind guttut. Sie entscheiden, wer es sieht.
+</p>
+
+@if (uebersicht is { } u)
+{
+    @if (u.Personen.Count > 0)
+    {
+        <section aria-labelledby="familie">
+            <h2 id="familie">Meine Profile</h2>
+            <ul class="fundliste">
+                @foreach (var p in u.Personen)
+                {
+                    <li><a href="@($"teilhabe/{p.Id}")">@p.Name</a></li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (u.Gruppen.Count > 0 || u.Inklusionsbeauftragt)
+    {
+        <section aria-labelledby="gruppen">
+            <h2 id="gruppen">Hinweise für meine Aufgabe</h2>
+            <p class="fussnote">Die Familien sehen, wer ihre Hinweise wann geöffnet hat.</p>
+            <ul class="fundliste">
+                @foreach (var g in u.Gruppen)
+                {
+                    <li><a href="@($"teilhabe/gruppe/{g.Id}")">@g.Name</a></li>
+                }
+                @if (u.Inklusionsbeauftragt)
+                {
+                    <li><a href="teilhabe/alle">Alle Profile (Inklusionsbeauftragte)</a></li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private Teilhabeuebersicht? uebersicht;
+
+    protected override async Task OnInitializedAsync() => uebersicht = await Dienst.UebersichtAsync();
+}

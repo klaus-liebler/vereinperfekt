@@ -165,6 +165,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Fundbuero.Fundsachenausgabe>().HasIndex(a => a.FundsacheId).IsUnique();           // eine Übergabe je Fundsache
         builder.Entity<Domain.Kommunikation.Nachrichtenempfaenger>().HasIndex(e => new { e.GruppennachrichtId, e.PersonId, e.FuerPersonId }).IsUnique();
         builder.Entity<Domain.Kommunikation.Lesebestaetigung>().HasIndex(l => new { l.GruppennachrichtId, l.PersonId }).IsUnique();
+        builder.Entity<Domain.Teilhabe.Teilhabeangabe>().HasIndex(a => new { a.PersonId, a.Art, a.VorgangId }).IsUnique();     // eine Fassung je Art und Vorgang
+        builder.Entity<Domain.Teilhabe.Teilhabefreigabe>().HasIndex(f => new { f.PersonId, f.EinheitId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
@@ -250,7 +252,7 @@ public static class Fremdschluessel
     /// <summary>Verweise auf den Vorgang heißen nach dem, was er getan hat: ErfasstDurchId, AngelegtDurchId, BeendetDurchId …</summary>
     private const string VorgangEndung = "Durch";
 
-    public static readonly IReadOnlySet<string> LangeTexte = new HashSet<string> { "Text", "Grund", "Bemerkung", "Notizen", "Endpunkt" };
+    public static readonly IReadOnlySet<string> LangeTexte = new HashSet<string> { "Text", "Grund", "Bemerkung", "Notizen", "Endpunkt", "Geheimtext" };
 
     private static readonly Dictionary<string, string> Synonyme = new()
     {

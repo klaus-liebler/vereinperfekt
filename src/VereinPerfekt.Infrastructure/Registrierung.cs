@@ -7,6 +7,7 @@ using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Fundbuero;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
@@ -34,6 +35,7 @@ public static class Registrierung
         dienste.AddSingleton<Turnierereignisse>();
         dienste.AddScoped<FundbueroDienst>();
         dienste.AddScoped<NachrichtenDienst>();
+        dienste.AddScoped<TeilhabeDienst>();
         dienste.AddScoped<AuswaertsDienst>();
         dienste.AddScoped<AntragDienst>();
         dienste.AddScoped<HeuteDienst>();

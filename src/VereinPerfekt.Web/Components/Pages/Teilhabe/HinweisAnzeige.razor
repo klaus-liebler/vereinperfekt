@@ -1,0 +1,11 @@
+@using VereinPerfekt.Application.Teilhabe
+
+<p class="fund-kopf"><strong>@Hinweis.Name</strong></p>
+@foreach (var a in Hinweis.Angaben)
+{
+    <p class="nachricht"><strong>@Anzeige.Text(a.Art):</strong> @a.Text</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Hinweise Hinweis { get; set; } = null!;
+}

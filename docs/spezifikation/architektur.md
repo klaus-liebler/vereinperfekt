@@ -187,6 +187,23 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 - Das Kalender-Abo ist ein `Zugangslink` (Art Kalender, höchstens einer je Person gültig) und speichert nur den SHA-256-Hash; `/kalender/abo/{code}.ics` ist ohne Anmeldung abrufbar und unterliegt dem Rate-Limit.
 - `wwwroot/sw.js` hält nur die Offline-Seite vor. Wird sie geändert, die Nummer in `HUELLE` erhöhen.
 
+## Teilhabeprofil und Feldschutz (Modul 6)
+
+`Teilhabeangabe` ist eine unveränderliche Fassung je Person und Art (was hilft, vermeiden, Kommunikation, Notfall); es gilt die jüngste. Sie ist
+ein Ereignis und nicht bitemporal, weil die Familie ihre Angaben endgültig löschen darf. `Teilhabefreigabe` (Arbeitsdaten) öffnet das Profil für
+die Übungsleitung einer Gruppe und wirkt nur, solange die Person dort aktiv ist. `Teilhabezugriff` hält jede Person fest, deren Angaben jemand
+außerhalb der Familie angezeigt bekam; er wird vor dem Entschlüsseln gespeichert. `TeilhabeDienst` prüft alle Rechte.
+
+`IFeldschutz` verschlüsselt mit AES-256-GCM. Jeder Wert trägt die Kennung seines Schlüssels und ist an seine Zeile gebunden, ein kopierter
+Geheimtext lässt sich also nicht lesen. Schlüsselwechsel: neuen Hauptschlüssel ans Ende der Liste setzen; alte Werte bleiben lesbar.
+
+| Einstellung | Bedeutung |
+| --- | --- |
+| `Feldschutz:Schluesseldatei` | Pfad zur Datei mit den Hauptschlüsseln (Docker Secret, systemd-Credential). Ohne Angabe entsteht `feldschutz.json` im Schlüsselordner |
+
+**Die Schlüsseldatei gehört in die Datensicherung, getrennt von der Datenbank.** Geht sie verloren, sind alle Teilhabeangaben verloren. Eine
+Instanz führt einen Verein und hat eigene Schlüssel; mit mehreren Vereinen je Instanz muss die Ableitung den Mandanten enthalten (WK-404).
+
 ## Vereinsprofil
 
 Umgesetzt in I1: `Profilvorlage` je Grundart (Sport, Musik, Theater, Partei) im Code mit Begriffen und Vorschlägen,

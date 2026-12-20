@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Domain.Kommunikation;
+using VereinPerfekt.Infrastructure.Schutz;
 
 namespace VereinPerfekt.Infrastructure.Zustellung;
 
@@ -154,22 +155,11 @@ public static class WebPushRegistrierung
 
     private static (string Oeffentlich, string Privat) SchluesselLaden(string datei)
     {
-        if (File.Exists(datei))
+        var s = Schluesselablage.LadenOderErzeugen(datei, () =>
         {
-            var s = JsonSerializer.Deserialize<Schluesseldatei>(File.ReadAllText(datei)) ?? throw new InvalidOperationException($"{datei} ist leer.");
-            return (s.Oeffentlich, s.Privat);
-        }
-
-        Directory.CreateDirectory(Path.GetDirectoryName(datei)!);
-        var neu = WebPush.SchluesselErzeugen();
-        var optionen = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-        if (!OperatingSystem.IsWindows())
-        {
-            optionen.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        }
-
-        using var strom = new FileStream(datei, optionen);
-        JsonSerializer.Serialize(strom, new Schluesseldatei(neu.Oeffentlich, neu.Privat));
-        return neu;
+            var (oeffentlich, privat) = WebPush.SchluesselErzeugen();
+            return new Schluesseldatei(oeffentlich, privat);
+        });
+        return (s.Oeffentlich, s.Privat);
     }
 }

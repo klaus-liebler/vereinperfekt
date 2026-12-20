@@ -11,6 +11,7 @@ using VereinPerfekt.Infrastructure.Startdaten;
 
 namespace VereinPerfekt.Application.Tests;
 
+[Collection("Automatik löscht Kaderdaten")]   // beide rufen die Löschautomatik für die ganze Datenbank auf und dürfen nicht gleichzeitig laufen
 public class PostausgangUndProfilTests(Testdatenbank t)
 {
     private static readonly DateOnly Heute = new(2026, 12, 19);
