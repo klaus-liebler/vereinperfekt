@@ -125,6 +125,12 @@ public class VersammlungTests(Testdatenbank t)
         var kinder = await db.Gueltig<Personenkern>(Heute).Where(k => k.Geburtsdatum > Heute.AddYears(-16)).Select(k => k.PersonId).ToListAsync(A);
         alle.Values.Where(m => kinder.Contains(m.PersonId)).ShouldAllBe(m => !m.Stimmrecht);
 
+        // Der Vorstand hat eigene Regeln mit kürzerer Frist, ohne die zum Stimmrecht der Mitglieder; die Abteilung folgt dem Verein
+        var vorstand = await EinheitAsync(db, "Vorstand");
+        (await Versammlungsrechte.RegelnAsync(db, vorstand, Heute, A))[Satzungsregelart.Ladungsfrist].ShouldBe(new(7, null, false));
+        (await Versammlungsrechte.RegelnAsync(db, await EinheitAsync(db, "Tischtennis"), Heute, A))[Satzungsregelart.Ladungsfrist].ShouldBe(new(14, "§ 9 Abs. 2", true));
+        (await GrundcodeAsync(async () => await (await DienstAsync(db, "ute.hoffmann", Heute)).RegelAendernAsync(vorstand, Satzungsregelart.StimmrechtPassiv, 1, null, Heute, A))).ShouldBe("REGEL_UNGUELTIG");
+
         // Gremium: wer dort eine Funktion hat, ohne Kassenprüfung
         (await Versammlungsrechte.MitgliederAsync(db, await EinheitAsync(db, "Vorstand"), Heute, A)).Select(m => m.PersonId)
             .ShouldBe([await PersonAsync(db, "ute.hoffmann"), await PersonAsync(db, "bernd.albers")], ignoreOrder: true);

@@ -1,0 +1,37 @@
+@using VereinPerfekt.Application.Versammlungen
+
+@* Rückfrage vor dem Folgenreichen (FA-1206): Das Amt gibt Rechte im Programm. *@
+<details @ontoggle="OeffnenAsync"><summary>Amt „@Anzeige.Text(Abstimmung.Rolle!.Value)“ eintragen</summary>
+    <form class="formular" @onsubmit="() => Speichern(ab, aus)" @onsubmit:preventDefault>
+        <p>@string.Join(", ", Abstimmung.Optionen.Where(o => o.Angenommen == true).Select(o => o.Name)) bekommt das Amt und die Rechte dazu im Programm.</p>
+        <label>Ab <input type="date" required @bind="ab" /></label>
+        @if (bisher.Count > 0)
+        {
+            <fieldset><legend>Wer scheidet aus?</legend>
+                @foreach (var p in bisher)
+                {
+                    <label class="auswahl" @key="p.PersonId"><input type="checkbox" checked="@aus.Contains(p.PersonId)" @onchange="_ => { if (!aus.Remove(p.PersonId)) { aus.Add(p.PersonId); } }" /> @p.Name (seit @p.Seit.ToString("dd.MM.yyyy"))</label>
+                }
+            </fieldset>
+        }
+        <button type="submit">Amt eintragen</button>
+    </form>
+</details>
+
+@code {
+    private readonly HashSet<Guid> aus = [];
+    private IReadOnlyList<Amtsinhaber> bisher = [];
+    private DateOnly ab;
+
+    [Parameter, EditorRequired] public Abstimmungsansicht Abstimmung { get; set; } = default!;
+
+    [Parameter, EditorRequired] public DateOnly Datum { get; set; }
+
+    [Parameter, EditorRequired] public Func<Task<IReadOnlyList<Amtsinhaber>>> Laden { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<DateOnly, IReadOnlyCollection<Guid>, Task> Speichern { get; set; } = default!;
+
+    protected override void OnInitialized() => ab = Datum;
+
+    private async Task OeffnenAsync() => bisher = await Laden();
+}

@@ -1,0 +1,40 @@
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+
+@{ var e = Abstimmung.Ergebnis!; }
+<div class="posten">
+    <p class="umbruch">@Abstimmung.Text <span class="status @(e.Angenommen ? "ok" : "offen")">@(Abstimmung.Sitze is null ? (e.Angenommen ? "angenommen" : "abgelehnt") : e.Stichwahl.Count > 0 ? "Stichwahl nötig" : e.Gewaehlt.Count > 0 ? "gewählt" : "niemand gewählt")</span></p>
+    <p>@string.Join(", ", Abstimmung.Optionen.Where(o => o.Stimmen is not null).Select(o => $"{o.Name} {o.Stimmen}"))</p>
+    <p class="fussnote">@Anzeige.Text(Abstimmung.Verfahren), @Abstimmung.Stimmen Stimmen im Saal@(Abstimmung.Auswahl ? "" : $", nötig: {Anzeige.Text(Abstimmung.Mehrheit)}")</p>
+    @foreach (var o in Abstimmung.Optionen.Where(o => o.Gewaehlt))
+    {
+        <p class="fund-kopf" @key="o.Id"><strong>@o.Name</strong> @(o.Angenommen switch { true => "nimmt die Wahl an", false => "nimmt die Wahl nicht an", _ => "ist gewählt" })
+            @if (Leiten && o.Angenommen is null)
+            {
+                <button type="button" aria-label="@($"{o.Name} nimmt an")" @onclick="() => Annahme(o.Id, true)">Nimmt an</button>
+                <button type="button" class="leise" aria-label="@($"{o.Name} nimmt nicht an")" @onclick="() => Annahme(o.Id, false)">Nimmt nicht an</button>
+            }</p>
+    }
+    @if (Leiten && e.Stichwahl.Count > 0)
+    {
+        <button type="button" @onclick="() => Stichwahl()">Stichwahl eröffnen</button>
+    }
+    @if (Leiten && Abstimmung.Verfahren != Abstimmungsverfahren.Elektronisch && Abstimmung.Optionen.All(o => o.Angenommen is null))
+    {
+        <details><summary>Verzählt?</summary><Auszaehlung Abstimmung="Abstimmung" GrundNoetig="GrundNoetig" Speichern="Berichtigen" /></details>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Abstimmungsansicht Abstimmung { get; set; } = default!;
+
+    [Parameter] public bool Leiten { get; set; }
+
+    [Parameter] public bool GrundNoetig { get; set; }
+
+    [Parameter, EditorRequired] public Func<Guid, bool, Task> Annahme { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<Task> Stichwahl { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<IReadOnlyDictionary<Guid, int>, string?, Task> Berichtigen { get; set; } = default!;
+}

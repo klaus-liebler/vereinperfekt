@@ -1,0 +1,265 @@
+@page "/versammlungen/{Id:guid}/sitzung"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@implements IDisposable
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+@inject SitzungsDienst Dienst
+@inject Versammlungsereignisse Ereignisse
+@inject NavigationManager Navigation
+@inject TimeProvider Zeit
+
+@* Während der Versammlung: Check-in und Abstimmen für alle, dazu Leitung und Protokoll (UC-1203 bis UC-1206). *@
+<PageTitle>@(a?.Name ?? "Versammlung") – VereinPerfekt</PageTitle>
+<p><a href="versammlungen/@Id">Tagesordnung und Einladung</a></p>
+<h1>@(a?.Name ?? "Versammlung")</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (a is not null)
+{
+    <p><span class="status @(a.Stand == Versammlungsstand.Laeuft ? "ok" : "offen")">@(a.Stand == Versammlungsstand.Eingeladen && a.Einlass ? "Einlass läuft" : Anzeige.Text(a.Stand))</span>
+        @if (a.Leitung is not null) { <text>&nbsp;Leitung: @a.Leitung, Protokoll: @a.Protokoll</text> }</p>
+    @if (a.Stand != Versammlungsstand.Geschlossen && a.Einlass)
+    {
+        <p role="status"><strong>@a.Stimmen von @a.Stimmberechtigte Stimmen</strong> sind da oder vertreten. @(a.Beschlussfaehig ? "Beschlussfähig." : $"Nicht beschlussfähig, nötig sind {a.NoetigeStimmen}.")</p>
+        @if (a.BinDa)
+        {
+            <p class="status ok">Sie sind angemeldet.</p>
+            @if (a.Onlinezugang is { } zugang) { <p>Online: @zugang</p> }
+        }
+        else
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AnmeldenAsync(Id, code, false))" @onsubmit:preventDefault>
+                <h2>Anmelden</h2>
+                <label>Code aus dem Raum <input maxlength="20" autocomplete="off" autocapitalize="characters" @bind="code" /></label>
+                <div class="knopfreihe"><button type="submit">Ich bin da</button>
+                    @if (a.OnlineMoeglich) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AnmeldenAsync(Id, null, true))">Ich nehme online teil</button> }</div>
+            </form>
+        }
+    }
+
+    @if (a.OffeneAbstimmung is { } laufend)
+    {
+        <section class="posten" aria-live="polite">
+            <h2>@(laufend.Sitze is null ? "Abstimmung läuft" : "Wahl läuft")</h2>
+            <p class="umbruch"><strong>@laufend.Text</strong></p>
+            @if (laufend.Verfahren != Abstimmungsverfahren.Elektronisch)
+            {
+                <p>@Anzeige.Text(laufend.Verfahren) – @laufend.Stimmen Stimmen im Saal.</p>
+            }
+            else if (laufend.MeineStimmen.Count == 0)
+            {
+                <p>Für Sie ist hier nichts mehr abzugeben.</p>
+            }
+            @foreach (var fuer in laufend.MeineStimmen)
+            {
+                <Stimmabgabe @key="(laufend.Id, fuer.PersonId)" Abstimmung="laufend" Fuer="fuer" MitName="@(laufend.MeineStimmen.Count > 1)" Abgeben="o => AusfuehrenAsync(() => Dienst.AbstimmenAsync(laufend.Id, fuer.PersonId, o))" />
+            }
+            @if (a.Leiten.Erlaubt)
+            {
+                <Auszaehlung @key="laufend.Id" Abstimmung="laufend" Speichern="(z, _) => AusfuehrenAsync(() => Dienst.AbstimmungBeendenAsync(laufend.Id, z))" />
+                <details><summary>Abstimmung gilt nicht</summary>
+                    <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbstimmungVerwerfenAsync(laufend.Id, grund))" @onsubmit:preventDefault>
+                        <label>Grund <input maxlength="200" required @bind="grund" /></label><button type="submit" class="leise">Verwerfen</button>
+                    </form>
+                </details>
+            }
+        </section>
+    }
+
+    @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Eingeladen)
+    {
+        @if (!a.Einlass)
+        {
+            <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.EinlassOeffnenAsync(Id))">Einlass öffnen</button>
+        }
+        else
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EroeffnenAsync(Id, leitung, protokoll))" @onsubmit:preventDefault>
+                <h2>Versammlung eröffnen</h2>
+                <label>Leitung <select @bind="leitung"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var p in alle) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                <label>Protokoll <select @bind="protokoll"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var p in alle) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                <button type="submit">Eröffnen</button>
+            </form>
+        }
+    }
+
+    @if (a.Einlasscode is { } einlass)
+    {
+        <details open="@(a.Stand == Versammlungsstand.Eingeladen)"><summary>QR-Code für den Check-in</summary>
+            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{Navigation.BaseUri}versammlungen/{Id}/sitzung?code={einlass}")" alt="QR-Code für den Check-in" width="200" height="200" /></p>
+            <p>Code zum Abtippen: <strong>@einlass</strong></p>
+        </details>
+        <details><summary>Anwesende (@a.Anwesende.Count)</summary>
+            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.EintragenAsync(Id, person, vollmacht == Guid.Empty ? null : vollmacht, online))" @onsubmit:preventDefault>
+                <label>Person <select @bind="person"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var p in a.Fehlende) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                @if (a.Vollmachten > 0)
+                {
+                    <label>Vollmacht an <select @bind="vollmacht"><option value="@Guid.Empty">ist selbst da</option>@foreach (var p in a.Anwesende.Where(x => x.VertretenDurch is null)) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                }
+                @if (a.OnlineMoeglich) { <label class="auswahl"><input type="checkbox" @bind="online" /> nimmt online teil</label> }
+                <button type="submit" class="leise">Anmelden</button>
+            </form>
+            <ul class="fundliste">
+                @foreach (var p in a.Anwesende)
+                {
+                    <li @key="p.TeilnahmeId"><p class="fund-kopf"><strong>@p.Name</strong>@(p.VertretenDurch is { } v ? $" vertreten durch {v}" : p.Online ? " online" : "")
+                        @if (p.OhneStimmrecht is { } ohne) { <span>ohne Stimme: @ohne</span> }
+                        <button type="button" class="leise" aria-label="@($"{p.Name} abmelden")" @onclick="() => AusfuehrenAsync(() => Dienst.GegangenAsync(Id, p.TeilnahmeId))">Abmelden</button></p></li>
+                }
+            </ul>
+        </details>
+    }
+
+    <h2>Tagesordnung</h2>
+    @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Laeuft && a.Punkte.All(p => p.ZuSpaet))
+    {
+        <p class="hinweis">Die Einladung ging nach der Ladungsfrist hinaus. Alle Beschlüsse sind anfechtbar.</p>
+    }
+    <ul class="fundliste">
+        @foreach (var p in a.Punkte)
+        {
+            <li @key="p.Id">
+                <p class="fund-kopf"><strong>@p.Nummer. @p.Titel</strong> @if (p.Stand != Punktstand.Offen) { <span class="status ok">@Anzeige.Text(p.Stand)</span> }</p>
+                @foreach (var x in p.Abstimmungen.Where(x => !x.Offen))
+                {
+                    <Abstimmungsergebnisanzeige @key="x.Id" Abstimmung="x" Leiten="@(a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Laeuft)" Annahme="(o, ja) => AusfuehrenAsync(() => Dienst.AnnahmeAsync(o, ja))"
+                        Stichwahl="() => AusfuehrenAsync(() => Dienst.StichwahlAsync(x.Id))" Berichtigen="(z, g) => AusfuehrenAsync(() => Dienst.ErgebnisBerichtigenAsync(x.Id, z, g))"
+                        GrundNoetig="@(Zeit.GetUtcNow() - x.BeendetAm > Abstimmungsregeln.KorrekturOhneGrund)" />
+                    @if (a.Leiten.Erlaubt && x.Rolle is not null && x.Optionen.Any(o => o.Angenommen == true))
+                    {
+                        <Amtseintrag @key="(x.Id, 1)" Abstimmung="x" Datum="a.Datum" Laden="() => Dienst.AmtsinhaberAsync(x.Id)" Speichern="(ab, aus) => AusfuehrenAsync(() => Dienst.AemterSetzenAsync(x.Id, ab, aus))" />
+                    }
+                }
+                @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Laeuft)
+                {
+                    @if (p.ZuSpaet && !a.Punkte.All(x => x.ZuSpaet)) { <p class="hinweis">Dieser Punkt stand nicht rechtzeitig in der Einladung. Beschlüsse dazu sind anfechtbar.</p> }
+                    @if (p.Stand != Punktstand.Vertagt && a.OffeneAbstimmung is null)
+                    {
+                        <details><summary>@(p.Art == Punktart.Wahl ? "Wahl eröffnen" : "Abstimmen lassen")</summary>
+                            <Abstimmungseingabe Punkt="p" Bewerbbare="bewerbbare" Aemter="aemter" Eroeffnen="e => AusfuehrenAsync(() => Dienst.AbstimmungEroeffnenAsync(p.Id, e))" />
+                        </details>
+                    }
+                    <details><summary>Mitschreiben</summary>
+                        <Mitschrift Punkt="p" Speichern="(s, m) => AusfuehrenAsync(() => Dienst.PunktFuehrenAsync(p.Id, s, m))" />
+                    </details>
+                }
+            </li>
+        }
+    </ul>
+
+    @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Laeuft)
+    {
+        <details><summary>Dringlichen Punkt ergänzen</summary>
+            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.PunktErgaenzenAsync(Id, Punktart.Antrag, titel))" @onsubmit:preventDefault>
+                <label>Titel <input maxlength="200" required @bind="titel" /></label><button type="submit" class="leise">Ergänzen</button>
+            </form>
+        </details>
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SchliessenAsync(Id, vertagen))" @onsubmit:preventDefault>
+            <label class="auswahl"><input type="checkbox" @bind="vertagen" /> Offene Punkte auf die nächste Versammlung vertagen</label>
+            <button type="submit">Versammlung schließen</button>
+        </form>
+    }
+}
+
+@code {
+    private readonly SemaphoreSlim sperre = new(1, 1);
+    private Sitzungsansicht? a;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private IReadOnlyList<Personenwahl> bewerbbare = [];
+    private IReadOnlyList<(VereinPerfekt.Domain.Verein.Rolle Rolle, Guid EinheitId, string Name)> aemter = [];
+    private Guid leitung, protokoll, person, vollmacht;
+    private string? code, grund;
+    private string titel = string.Empty;
+    private bool online, vertagen, entsorgt;
+    private ITimer? takt;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "code")] public string? Coderaum { get; set; }
+
+    private IEnumerable<Personenwahl> alle => a!.Fehlende.Concat(a.Anwesende.Where(x => x.VertretenDurch is null).Select(x => new Personenwahl(x.PersonId, x.Name))).OrderBy(p => p.Name, StringComparer.CurrentCulture);
+
+    protected override async Task OnInitializedAsync()
+    {
+        code = Coderaum;
+        Ereignisse.Geaendert += Geaendert;
+        await AusfuehrenAsync(null);
+        if (a?.Leiten.Erlaubt == true && a.Stand != Versammlungsstand.Geschlossen)
+        {
+            await ExklusivAsync(async () => (bewerbbare, aemter) = (await Dienst.BewerbbareAsync(Id), await Dienst.AemterAsync(Id)));
+            // Abgegebene Stimmen meldet der Dienst nicht einzeln; die Leitung fragt nach, solange am Handy abgestimmt wird
+            takt = Zeit.CreateTimer(_ => { if (a?.OffeneAbstimmung is { Verfahren: Abstimmungsverfahren.Elektronisch }) { Geaendert(Id); } }, null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
+        }
+    }
+
+    private void Geaendert(Guid id)
+    {
+        if (id == Id && !entsorgt)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                await ExklusivAsync(LadenAsync);
+                StateHasChanged();
+            });
+        }
+    }
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            a = await Dienst.AnsichtAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion) => ExklusivAsync(async () =>
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            if (aktion is not null)
+            {
+                schritte = await aktion();
+                (grund, titel, person, vollmacht, online, vertagen) = (null, string.Empty, Guid.Empty, Guid.Empty, false, false);
+            }
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await LadenAsync();
+    });
+
+    /// <summary>Ladevorgänge nacheinander, weil sich die Seite den Datenbankkontext der Verbindung teilt.</summary>
+    private async Task ExklusivAsync(Func<Task> arbeit)
+    {
+        if (entsorgt)
+        {
+            return;
+        }
+
+        await sperre.WaitAsync();
+        try
+        {
+            await arbeit();
+        }
+        finally
+        {
+            sperre.Release();
+        }
+    }
+
+    public void Dispose()
+    {
+        entsorgt = true;
+        Ereignisse.Geaendert -= Geaendert;
+        takt?.Dispose();
+    }
+}

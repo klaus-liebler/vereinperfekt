@@ -49,7 +49,7 @@ public enum Regeleinheit
 [Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId), nameof(Art))]
 public class Satzungsregel : BitemporaleVersion
 {
-    /// <summary>Die Einheit der Art „Verein“.</summary>
+    /// <summary>Der Verein (gilt auch für Abteilungsversammlungen) oder ein Gremium mit eigenen Regeln, z. B. der Vorstand.</summary>
     public Guid EinheitId { get; set; }
 
     public Satzungsregelart Art { get; set; }
@@ -70,10 +70,13 @@ public sealed record Regelwert(int Wert, string? Fundstelle, bool Eingetragen);
 /// Geltende Regeln für Versammlungen (FA-1201). Die Vorgaben sind übliche Werte und ersetzen nicht den Blick in die Satzung (⚑ prüfen: §§ 32, 33 BGB,
 /// Satzung des Vereins).
 /// </summary>
-public sealed class Satzungsregeln(IReadOnlyDictionary<Satzungsregelart, Regelwert> eingetragen)
+public sealed class Satzungsregeln(IReadOnlyDictionary<Satzungsregelart, Regelwert> eingetragen, bool gremium = false)
 {
-    public static int Vorgabe(Satzungsregelart art) => art switch
+    /// <summary>Gremien tagen mit kürzerer Frist und ohne Frist für Anträge.</summary>
+    public static int Vorgabe(Satzungsregelart art, bool gremium) => art switch
     {
+        Satzungsregelart.Ladungsfrist when gremium => 7,
+        Satzungsregelart.Antragsfrist when gremium => 0,
         Satzungsregelart.Ladungsfrist => 14,
         Satzungsregelart.Antragsfrist => 7,
         Satzungsregelart.EinladungPerMail or Satzungsregelart.StimmrechtPassiv or Satzungsregelart.StimmrechtEhrenmitglied => 1,
@@ -88,7 +91,11 @@ public sealed class Satzungsregeln(IReadOnlyDictionary<Satzungsregelart, Regelwe
         _ => (Regeleinheit.JaNein, 1),
     };
 
-    public Regelwert this[Satzungsregelart art] => eingetragen.GetValueOrDefault(art) ?? new(Vorgabe(art), null, false);
+    /// <summary>In einem Gremium stimmen alle ab, die dort ein Amt haben; die Regeln zum Stimmrecht der Mitglieder gelten dort nicht.</summary>
+    public static bool GiltFuer(Satzungsregelart art, bool gremium) => !gremium || art is not (Satzungsregelart.StimmrechtPassiv or Satzungsregelart.StimmrechtFoerdernd
+        or Satzungsregelart.StimmrechtEhrenmitglied or Satzungsregelart.StimmrechtRuhend);
+
+    public Regelwert this[Satzungsregelart art] => eingetragen.GetValueOrDefault(art) ?? new(Vorgabe(art, gremium), null, false);
 
     public bool Ja(Satzungsregelart art) => this[art].Wert != 0;
 

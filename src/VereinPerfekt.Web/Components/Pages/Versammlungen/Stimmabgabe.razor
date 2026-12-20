@@ -1,0 +1,55 @@
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+
+@* Stimmzettel am Handy (FA-1202): bei mehreren Sitzen Kästchen, sonst genau eine Antwort. *@
+<form class="formular" @onsubmit="() => Abgeben.InvokeAsync(gewaehlt)" @onsubmit:preventDefault>
+    <fieldset>
+        <legend>@(MitName ? $"Stimme von {Fuer.Name}" : "Ihre Stimme")@(mehrere ? $": höchstens {Abstimmung.Sitze} ankreuzen" : "")</legend>
+        @foreach (var o in Abstimmung.Optionen.Where(o => o.Waehlbar))
+        {
+            <label class="auswahl" @key="o.Id">
+                <input type="@(mehrere ? "checkbox" : "radio")" name="stimme-@Abstimmung.Id-@Fuer.PersonId" checked="@gewaehlt.Contains(o.Id)" @onchange="_ => Ankreuzen(o)" /> @o.Name
+            </label>
+        }
+    </fieldset>
+    @if (!Abstimmung.Auswahl && Abstimmung.Sitze is not null)
+    {
+        <p>Zur Wahl stehen: @string.Join(", ", Abstimmung.Optionen.Where(o => !o.Waehlbar).Select(o => o.Name))</p>
+    }
+    <button type="submit" disabled="@(gewaehlt.Count == 0)">Geheim abstimmen</button>
+    <p class="fussnote">Gespeichert wird nur, dass Sie abgestimmt haben, nicht wie. Ändern lässt sich die Stimme danach nicht.</p>
+</form>
+
+@code {
+    private readonly HashSet<Guid> gewaehlt = [];
+
+    [Parameter, EditorRequired] public Abstimmungsansicht Abstimmung { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Personenwahl Fuer { get; set; } = default!;
+
+    [Parameter] public bool MitName { get; set; }
+
+    [Parameter] public EventCallback<IReadOnlyCollection<Guid>> Abgeben { get; set; }
+
+    private bool mehrere => Abstimmung.Auswahl && Abstimmung.Sitze > 1;
+
+    private void Ankreuzen(Optionszeile o)
+    {
+        if (mehrere && gewaehlt.Remove(o.Id))
+        {
+            return;
+        }
+
+        // Enthaltung und Personen schließen sich aus
+        if (!mehrere || o.Art != Optionsart.Person)
+        {
+            gewaehlt.Clear();
+        }
+        else
+        {
+            gewaehlt.RemoveWhere(g => Abstimmung.Optionen.Any(x => x.Id == g && x.Art != Optionsart.Person));
+        }
+
+        gewaehlt.Add(o.Id);
+    }
+}

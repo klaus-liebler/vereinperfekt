@@ -40,8 +40,15 @@ internal static class Versammlungsrechte
         return funktionen.Any(f => Verwaltend.Contains(f.Rolle)) ? null : funktionen.Where(f => f.Rolle == Rolle.Abteilungsleitung).Select(f => f.EinheitId).ToHashSet();
     }
 
-    public static async Task<Satzungsregeln> RegelnAsync(Datenbank db, DateOnly tag, CancellationToken abbruch) =>
-        new(await db.Gueltig<Satzungsregel>(tag).ToDictionaryAsync(r => r.Art, r => new Regelwert(r.Wert, r.Fundstelle, true), abbruch));
+    /// <summary>Regeln für Versammlungen der Einheit: Ein Gremium hat eigene, Abteilungen richten sich nach dem Verein.</summary>
+    public static async Task<Satzungsregeln> RegelnAsync(Datenbank db, Guid einheitId, DateOnly tag, CancellationToken abbruch)
+    {
+        var gremium = await db.Gueltig<Einheitsangaben>(tag).AnyAsync(e => e.EinheitId == einheitId && e.Art == Einheitsart.Gremium, abbruch);
+        return new(await (from r in db.Gueltig<Satzungsregel>(tag)
+                          join e in db.Gueltig<Einheitsangaben>(tag) on r.EinheitId equals e.EinheitId
+                          where gremium ? r.EinheitId == einheitId : e.Art == Einheitsart.Verein
+                          select r).ToDictionaryAsync(r => r.Art, r => new Regelwert(r.Wert, r.Fundstelle, true), abbruch), gremium);
+    }
 
     /// <summary>
     /// Mitglieder der Einheit am Tag. In einem Gremium sind es die Personen mit einer Funktion darin (ohne Kassenprüfung), alle mit Stimme; sonst
@@ -55,7 +62,7 @@ internal static class Versammlungsrechte
                 .Select(p => new Teilnahmeberechtigt(p, null)).ToList();
         }
 
-        var regeln = await RegelnAsync(db, tag, abbruch);
+        var regeln = await RegelnAsync(db, einheitId, tag, abbruch);
         var ab = (await Verein.VereinsprofilDienst.ProfilAsync(db, tag, abbruch)).StimmrechtAb;
         var mitglieder = await db.Gueltig<Mitgliedschaft>(tag).Where(m => m.EinheitId == einheitId).Select(m => new { m.PersonId, m.Status }).ToListAsync(abbruch);
         var ids = mitglieder.Select(m => m.PersonId).ToList();

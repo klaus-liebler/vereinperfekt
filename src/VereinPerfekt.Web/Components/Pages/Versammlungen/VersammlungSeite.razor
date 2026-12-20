@@ -15,6 +15,11 @@
 {
     <p><span class="status @(a.Stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(a.Stand)</span> @a.Einheit</p>
     <p>@a.Angaben.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @a.Angaben.Beginn.ToString("HH:mm") Uhr<br />@a.Angaben.Ort (@Anzeige.Text(a.Angaben.Form))@if (a.Angaben.Onlinezugang is { } o) { <br /><text>Online: @o</text> }</p>
+    @if (a.Stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (a.Stand == Versammlungsstand.Eingeladen && a.Angaben.Datum == Dienst.Heute))
+    {
+        <p><a class="knopf" href="versammlungen/@Id/sitzung">@(a.Stand == Versammlungsstand.Geschlossen ? "Verlauf und Ergebnisse" : "Zur Versammlung")</a></p>
+    }
+
     @if (a.Aendern.Erlaubt)
     {
         <details><summary>Angaben ändern oder absagen</summary>

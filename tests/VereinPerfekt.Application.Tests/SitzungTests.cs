@@ -1,0 +1,182 @@
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Versammlungen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Domain.Versammlungen;
+using VereinPerfekt.Infrastructure.Dokumente;
+using VereinPerfekt.Infrastructure.Persistenz;
+
+namespace VereinPerfekt.Application.Tests;
+
+/// <summary>Durchführung einer Versammlung (Modul 12): Check-in, Quorum, Vollmacht, geheime Abstimmung, Wahl und Ämter.</summary>
+[Collection("Finanzen")]
+public class SitzungTests(Testdatenbank t)
+{
+    private static readonly DateOnly Heute = Testdatenbank.Turniertag;
+
+    private static CancellationToken A => TestContext.Current.CancellationToken;
+
+    private static async Task<string> GrundcodeAsync(Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode;
+
+    private static Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) => db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+
+    private static FesteZeit Zeit(DateOnly tag, int stunde, int minute = 0) => new(new DateTimeOffset(tag.ToDateTime(new(stunde, minute)), TimeSpan.Zero));
+
+    private static async Task<SitzungsDienst> DienstAsync(PostgresDatenbank db, string kennung, DateOnly tag, int stunde = 17, int minute = 0) =>
+        new(db, new FesteAusfuehrung(await PersonAsync(db, kennung)), Zeit(tag, stunde, minute), new Versammlungsereignisse());
+
+    private static async Task<VersammlungsDienst> VorbereitungAsync(PostgresDatenbank db, DateOnly tag)
+    {
+        var (wer, zeit) = (new FesteAusfuehrung(await PersonAsync(db, "ute.hoffmann")), Zeit(tag, 9));
+        return new(db, wer, zeit, new Postausgang(db, wer, zeit), new PdfErzeuger());
+    }
+
+    private static Abstimmungsentwurf Frage(string text, Abstimmungsverfahren verfahren = Abstimmungsverfahren.Handzeichen, Mehrheit mehrheit = Mehrheit.Einfach) => new(text, verfahren, mehrheit, null, [], null, null);
+
+    private static Dictionary<Guid, int> Zahlen(Abstimmungsansicht a, params int[] zahlen) => a.Optionen.Where(o => o.Waehlbar).Zip(zahlen).ToDictionary(x => x.First.Id, x => x.Second);
+
+    [Fact]
+    public async Task Versammlung_mit_geheimer_Abstimmung_Vollmacht_und_Wahl()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var tag = Heute.AddDays(20);
+        var verein = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).SingleAsync(A);
+        var vorbereitung = await VorbereitungAsync(db, Heute);
+        await vorbereitung.RegelAendernAsync(verein, Satzungsregelart.Vollmachten, 1, "§ 10", Heute, A);
+        var (id, _) = await vorbereitung.AnlegenAsync(new(verein, "Versammlung mit Wahl", tag, new(19, 0), "Vereinsheim", Versammlungsform.Hybrid, "https://verein.example.org/video"), A);
+        await vorbereitung.EinladenAsync(id, null, A);
+
+        var (anna, guenter, lena, derya) = (await PersonAsync(db, "anna.brinkmann"), await PersonAsync(db, "guenter.bussmann"), await PersonAsync(db, "lena.kemper"), await PersonAsync(db, "derya.yilmaz"));
+        (await GrundcodeAsync(async () => await (await DienstAsync(db, "ute.hoffmann", Heute)).EinlassOeffnenAsync(id, A))).ShouldBe("NICHT_HEUTE");
+        var ute = await DienstAsync(db, "ute.hoffmann", tag);
+        var utePerson = await PersonAsync(db, "ute.hoffmann");
+        var annaDienst = await DienstAsync(db, "anna.brinkmann", tag);
+        (await GrundcodeAsync(() => annaDienst.EinlassOeffnenAsync(id, A))).ShouldBe("NICHT_EINBERUFEN");
+        (await GrundcodeAsync(() => annaDienst.AnmeldenAsync(id, "X", false, A))).ShouldBe("KEIN_EINLASS");
+        await ute.EinlassOeffnenAsync(id, A);
+        var ansicht = await ute.AnsichtAsync(id, A);
+        (await annaDienst.AnsichtAsync(id, A)).Einlasscode.ShouldBeNull();
+        (await GrundcodeAsync(() => annaDienst.AnmeldenAsync(id, "FALSCH", false, A))).ShouldBe("CODE_FALSCH");
+        await annaDienst.AnmeldenAsync(id, ansicht.Einlasscode!.ToLowerInvariant(), false, A);
+        (await GrundcodeAsync(() => annaDienst.AnmeldenAsync(id, null, true, A))).ShouldBe("SCHON_DA");
+        await (await DienstAsync(db, "derya.yilmaz", tag)).AnmeldenAsync(id, null, true, A);   // online, förderndes Mitglied ohne Stimme
+
+        // Vollmacht: nur an Anwesende und höchstens eine
+        (await GrundcodeAsync(() => ute.EintragenAsync(id, guenter, utePerson, false, A))).ShouldBe("VOLLMACHT_UNGUELTIG");
+        await ute.EintragenAsync(id, guenter, anna, false, A);
+        (await GrundcodeAsync(() => ute.EintragenAsync(id, lena, anna, false, A))).ShouldBe("VOLLMACHT_UNGUELTIG");
+        ansicht = await ute.AnsichtAsync(id, A);
+        (ansicht.Stimmen, ansicht.Anwesende.Count, ansicht.Anwesende.Single(x => x.PersonId == derya).OhneStimmrecht is null).ShouldBe((2, 3, false));
+        (await GrundcodeAsync(() => ute.AbstimmungEroeffnenAsync(ansicht.Punkte[0].Id, Frage("Zu früh"), A))).ShouldBe("LAEUFT_NICHT");
+        await ute.EroeffnenAsync(id, utePerson, lena, A);
+
+        // Geheime Abstimmung am Handy: eine Stimme selbst, eine mit Vollmacht; niemand sieht, wer wie gestimmt hat
+        var punkt = ansicht.Punkte[1].Id;
+        await ute.AbstimmungEroeffnenAsync(punkt, Frage("Der Beitrag bleibt gleich.", Abstimmungsverfahren.Elektronisch), A);
+        (await GrundcodeAsync(() => ute.AbstimmungEroeffnenAsync(punkt, Frage("Zweite"), A))).ShouldBe("ABSTIMMUNG_LAEUFT");
+        var offen = (await annaDienst.AnsichtAsync(id, A)).OffeneAbstimmung!;
+        offen.MeineStimmen.Select(m => m.PersonId).ShouldBe([anna, guenter], ignoreOrder: true);
+        Guid Option(Optionsart art) => offen.Optionen.Single(o => o.Art == art).Id;
+        (await GrundcodeAsync(() => annaDienst.AbstimmenAsync(offen.Id, anna, [Option(Optionsart.Ja), Option(Optionsart.Nein)], A))).ShouldBe("STIMMZETTEL_UNGUELTIG");
+        (await GrundcodeAsync(async () => await (await DienstAsync(db, "derya.yilmaz", tag)).AbstimmenAsync(offen.Id, derya, [Option(Optionsart.Ja)], A))).ShouldBe("KEIN_STIMMRECHT");
+        (await GrundcodeAsync(async () => await (await DienstAsync(db, "guenter.bussmann", tag)).AbstimmenAsync(offen.Id, guenter, [Option(Optionsart.Ja)], A))).ShouldBe("KEIN_STIMMRECHT");
+        var ab = new DateTimeOffset(tag.ToDateTime(default), TimeSpan.Zero);
+        var vorgaenge = await db.Q<Vorgang>().CountAsync(v => v.Zeitpunkt >= ab && v.HandelndePersonId == anna, A);
+        await annaDienst.AbstimmenAsync(offen.Id, anna, [Option(Optionsart.Ja)], A);
+        (await GrundcodeAsync(() => annaDienst.AbstimmenAsync(offen.Id, anna, [Option(Optionsart.Nein)], A))).ShouldBe("SCHON_ABGESTIMMT");
+        await annaDienst.AbstimmenAsync(offen.Id, guenter, [Option(Optionsart.Enthaltung)], A);
+        (await db.Q<Vorgang>().CountAsync(v => v.Zeitpunkt >= ab && v.HandelndePersonId == anna, A)).ShouldBe(vorgaenge);
+        offen = (await ute.AnsichtAsync(id, A)).OffeneAbstimmung!;
+        (offen.Abgegeben, offen.Stimmen, offen.Optionen.All(o => o.Stimmen is null)).ShouldBe((2, 2, true));
+        (await GrundcodeAsync(() => ute.SchliessenAsync(id, true, A))).ShouldBe("ABSTIMMUNG_LAEUFT");
+        await ute.AbstimmungBeendenAsync(offen.Id, new Dictionary<Guid, int>(), A);
+        var fertig = (await annaDienst.AnsichtAsync(id, A)).Punkte[1].Abstimmungen.Single();
+        fertig.Optionen.Select(o => o.Stimmen).ShouldBe([1, 0, 1]);
+        fertig.Ergebnis!.Angenommen.ShouldBeTrue();
+        (await db.Q<Stimmzettel>().CountAsync(A)).ShouldBe(0);
+        (await GrundcodeAsync(() => ute.ErgebnisBerichtigenAsync(fertig.Id, Zahlen(fertig, 0, 1, 0), "x", A))).ShouldBe("NICHT_BERICHTIGBAR");
+
+        // Wahl mit drei Bewerbungen um einen Sitz: Stichwahl, Annahme, Amt ab Datum
+        (await GrundcodeAsync(() => ute.AbstimmungEroeffnenAsync(punkt, new("Systemverwaltung", Abstimmungsverfahren.Papier, Mehrheit.Einfach, 1, [anna], Rolle.Systemverwaltung, verein), A))).ShouldBe("AMT_UNGUELTIG");
+        await ute.EintragenAsync(id, lena, null, false, A);
+        await ute.EintragenAsync(id, utePerson, null, false, A);
+        await ute.AbstimmungEroeffnenAsync(punkt, new("Kassenprüfung", Abstimmungsverfahren.Papier, Mehrheit.Einfach, 1, [anna, lena, guenter], Rolle.Kassenpruefung, verein), A);
+        var wahl = (await ute.AnsichtAsync(id, A)).OffeneAbstimmung!;
+        wahl.Auswahl.ShouldBeTrue();
+        (await GrundcodeAsync(() => ute.AbstimmungBeendenAsync(wahl.Id, Zahlen(wahl, 2, 2, 1, 0), A))).ShouldBe("ZAEHLUNG_PASST_NICHT");
+        await ute.AbstimmungBeendenAsync(wahl.Id, Zahlen(wahl, 2, 1, 0, 1), A);
+        (await ute.ErgebnisBerichtigenAsync(wahl.Id, Zahlen(wahl, 2, 2, 0, 0), null, A)).Meldung.ShouldContain("Stichwahl");
+        var spaet = await DienstAsync(db, "ute.hoffmann", tag, 17, 31);
+        (await GrundcodeAsync(() => spaet.ErgebnisBerichtigenAsync(wahl.Id, Zahlen(wahl, 2, 1, 0, 1), null, A))).ShouldBe("TEXT_FEHLT");
+        await ute.StichwahlAsync(wahl.Id, A);
+        var stich = (await ute.AnsichtAsync(id, A)).OffeneAbstimmung!;
+        stich.Optionen.Count.ShouldBe(3);
+        await ute.AbstimmungBeendenAsync(stich.Id, Zahlen(stich, 1, 3, 0), A);
+        var sieger = (await ute.AnsichtAsync(id, A)).Punkte[1].Abstimmungen.Single(x => x.Id == stich.Id).Optionen.Single(o => o.Gewaehlt);
+        sieger.Name.ShouldBe("Lena Kemper");
+        (await GrundcodeAsync(() => ute.AemterSetzenAsync(stich.Id, tag, [], A))).ShouldBe("AMT_UNGUELTIG");
+        await ute.AnnahmeAsync(sieger.Id, true, A);
+        (await GrundcodeAsync(async () => await (await DienstAsync(db, "lena.kemper", tag)).AemterSetzenAsync(stich.Id, tag, [], A))).ShouldBe("NICHT_EINBERUFEN");   // Protokoll führen genügt dafür nicht
+        await ute.AemterSetzenAsync(stich.Id, tag.AddDays(1), [], A);
+        (await db.Gueltig<Funktion>(tag).AnyAsync(f => f.PersonId == lena && f.Rolle == Rolle.Kassenpruefung, A)).ShouldBeFalse();
+        (await db.Gueltig<Funktion>(tag.AddDays(1)).AnyAsync(f => f.PersonId == lena && f.Rolle == Rolle.Kassenpruefung && f.EinheitId == verein, A)).ShouldBeTrue();
+
+        // Wer geht, nimmt die Vollmacht mit; die Stimmenzahl früherer Abstimmungen bleibt
+        var spaeter = await DienstAsync(db, "ute.hoffmann", tag, 18);
+        await spaeter.GegangenAsync(id, (await ute.AnsichtAsync(id, A)).Anwesende.Single(x => x.PersonId == anna).TeilnahmeId, A);
+        ansicht = await spaeter.AnsichtAsync(id, A);
+        (ansicht.Stimmen, ansicht.Punkte[1].Abstimmungen[^1].Stimmen).ShouldBe((2, 4));
+
+        // Mitschrift durch das Protokoll, Schließen mit Vertagen, vertagte Punkte kommen in die nächste Versammlung
+        var protokoll = await DienstAsync(db, "lena.kemper", tag, 18, 5);
+        await protokoll.PunktFuehrenAsync(ansicht.Punkte[0].Id, Punktstand.Behandelt, "Begrüßung durch Ute Hoffmann.", A);
+        (await GrundcodeAsync(() => protokoll.PunktFuehrenAsync(punkt, Punktstand.Vertagt, null, A))).ShouldBe("SCHON_ABGESTIMMT");
+        (await GrundcodeAsync(() => protokoll.SchliessenAsync(id, false, A))).ShouldBe("OFFENE_PUNKTE");
+        await protokoll.PunktErgaenzenAsync(id, Punktart.Antrag, "Dringlich: Dach", A);
+        (await spaeter.AnsichtAsync(id, A)).Punkte.Single(p => p.Titel == "Dringlich: Dach").ZuSpaet.ShouldBeTrue();
+        await protokoll.SchliessenAsync(id, true, A);
+        ansicht = await spaeter.AnsichtAsync(id, A);
+        (ansicht.Stand, ansicht.Punkte[1].Stand, ansicht.Punkte[2].Stand).ShouldBe((Versammlungsstand.Geschlossen, Punktstand.Behandelt, Punktstand.Vertagt));
+        (await GrundcodeAsync(() => annaDienst.AnmeldenAsync(id, "X", false, A))).ShouldBe("KEIN_EINLASS");
+        var (naechste, schritte) = await (await VorbereitungAsync(db, tag.AddDays(1))).AnlegenAsync(new(verein, "Nächste", tag.AddDays(60), new(19, 0), "Vereinsheim", Versammlungsform.Praesenz, null), A);
+        schritte.Meldung.ShouldContain("vertagte Punkte");
+        (await (await VorbereitungAsync(db, tag.AddDays(1))).AnsichtAsync(naechste, A)).Punkte.Single(p => p.Titel == "Dringlich: Dach").Vertagt.ShouldBeTrue();
+        await vorbereitung.RegelAendernAsync(verein, Satzungsregelart.Vollmachten, 0, null, Heute, A);
+    }
+
+    [Fact]
+    public async Task Ohne_genug_Stimmen_keine_Abstimmung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var vorstand = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Name == "Vorstand").Select(e => e.EinheitId).SingleAsync(A);
+        var tag = Heute.AddDays(70);
+        var vorbereitung = await VorbereitungAsync(db, Heute.AddDays(40));
+        await vorbereitung.RegelAendernAsync(vorstand, Satzungsregelart.Beschlussfaehigkeit, 51, null, Heute.AddDays(60), A);
+        var (id, _) = await vorbereitung.AnlegenAsync(new(vorstand, "Sitzung", tag, new(19, 0), "Vereinsheim", Versammlungsform.Praesenz, null), A);
+        var ute = await DienstAsync(db, "ute.hoffmann", tag);
+        (await GrundcodeAsync(() => ute.EinlassOeffnenAsync(id, A))).ShouldBe("NICHT_EINGELADEN");
+        await vorbereitung.EinladenAsync(id, null, A);
+        await ute.EinlassOeffnenAsync(id, A);
+        var (u, b) = (await PersonAsync(db, "ute.hoffmann"), await PersonAsync(db, "bernd.albers"));
+        await ute.EintragenAsync(id, u, null, false, A);
+        var anna = await PersonAsync(db, "anna.brinkmann");
+        (await GrundcodeAsync(() => ute.EintragenAsync(id, anna, null, false, A))).ShouldBe("KEIN_MITGLIED");
+        await ute.EroeffnenAsync(id, u, b, A);
+        var a = await ute.AnsichtAsync(id, A);
+        (a.Stimmen, a.NoetigeStimmen, a.Beschlussfaehig).ShouldBe((1, 2, false));
+        (await GrundcodeAsync(() => ute.AbstimmungEroeffnenAsync(a.Punkte[0].Id, Frage("x"), A))).ShouldBe("NICHT_BESCHLUSSFAEHIG");
+        await ute.EintragenAsync(id, b, null, false, A);
+        await ute.AbstimmungEroeffnenAsync(a.Punkte[0].Id, Frage("x", mehrheit: Mehrheit.ZweiDrittel), A);
+        var offen = (await ute.AnsichtAsync(id, A)).OffeneAbstimmung!;
+        (await GrundcodeAsync(() => ute.AbstimmungVerwerfenAsync(offen.Id, "", A))).ShouldBe("TEXT_FEHLT");
+        (await ute.AbstimmungBeendenAsync(offen.Id, Zahlen(offen, 1, 1, 0), A)).Meldung.ShouldBe("Abgelehnt.");
+        await ute.AbstimmungVerwerfenAsync(offen.Id, "Wortlaut falsch", A);
+        (await ute.AnsichtAsync(id, A)).Punkte[0].Abstimmungen.ShouldBeEmpty();
+        await vorbereitung.RegelAendernAsync(vorstand, Satzungsregelart.Beschlussfaehigkeit, 0, null, Heute.AddDays(60), A);
+    }
+}

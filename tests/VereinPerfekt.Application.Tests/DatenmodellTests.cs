@@ -49,7 +49,8 @@ public class DatenmodellTests
     private static readonly HashSet<string> TechnischeProtokolle = ["Sicherheitsereignis", "Zustellversuch"];
 
     /// <summary>Unterzeilen eines Ereignisses, die dessen Vorgang teilen (gehören zu genau einer Zeile mit Vorgang).</summary>
-    private static readonly HashSet<string> Unterzeilen = ["Antragsabteilung", "Antragseinwilligung", "Bestaetigungsposition", "Einladungsempfaenger", "Forderungsposition", "Gruppeneinteilung", "Kassenzaehlung", "Kontoumsatz", "Lastschrift", "Losentscheidplatz", "Nachrichtenempfaenger"];
+    private static readonly HashSet<string> Unterzeilen = ["Antragsabteilung", "Antragseinwilligung", "Bestaetigungsposition", "Einladungsempfaenger", "Forderungsposition", "Gruppeneinteilung", "Kassenzaehlung", "Kontoumsatz", "Lastschrift", "Losentscheidplatz", "Nachrichtenempfaenger",
+        "Stimmvermerk", "Stimmzettel"];   // bewusst ohne Vorgang: geheime Wahl (FA-1202)
 
     [Fact]
     public void Jede_Tabelle_hat_eine_ehrliche_Zeitlichkeit()

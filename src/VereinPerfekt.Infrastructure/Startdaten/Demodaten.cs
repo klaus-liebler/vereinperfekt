@@ -428,7 +428,7 @@ public static class Demodaten
         }
 
         var sitzung = Anlegen(vorstand, "Vorstandssitzung", "Vereinsheim", tag, (Punktart.Formalie, "Begrüßung und Beschlussfähigkeit", null),
-            (Punktart.Bericht, "Bericht aus den Abteilungen", null), (Punktart.Antrag, "Neue Ballmaschine für Tischtennis", "Angebot über 1.450 Euro, Zuschuss ist beantragt."), (Punktart.Verschiedenes, "Verschiedenes", null));
+            (Punktart.Bericht, "Bericht aus den Abteilungen", null), (Punktart.Antrag, "Neue Ballmaschine für Tischtennis", "Angebot über 1.450 Euro, Zuschuss ist beantragt."), (Punktart.Wahl, "Wahl der Jugendleitung bis zur Hauptversammlung", null), (Punktart.Verschiedenes, "Verschiedenes", null));
         Anlegen(verein, "Jahreshauptversammlung", "Vereinsheim, großer Saal", tag.AddDays(35), (Punktart.Formalie, "Begrüßung, Feststellung der ordnungsgemäßen Einladung und der Beschlussfähigkeit", null),
             (Punktart.Bericht, "Bericht des Vorstands", null), (Punktart.Bericht, "Kassenbericht", null), (Punktart.Bericht, "Bericht der Kassenprüfung", null), (Punktart.Entlastung, "Entlastung des Vorstands", null),
             (Punktart.Wahl, "Wahl der Kassenprüfung", null), (Punktart.Satzungsaenderung, "Änderung der Satzung, § 12 Jugendvertretung", "Die Jugend bekommt einen Sitz im Vorstand. Den neuen Wortlaut finden Sie in den Unterlagen."),

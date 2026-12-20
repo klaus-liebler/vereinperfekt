@@ -33,6 +33,13 @@ public class Versammlung : BeendbarerArbeitsdatensatz
 
     public Guid? ProtokollPersonId { get; set; }
 
+    /// <summary>Code im Raum (QR) für den Check-in am eigenen Handy; gilt nur zusammen mit der Anmeldung und nur bis zum Ende der Versammlung.</summary>
+    public string? Einlasscode { get; set; }
+
+    public Guid? EinlassDurchId { get; set; }
+
+    public Vorgang? EinlassDurch { get; set; }
+
     public Guid? EroeffnetDurchId { get; set; }
 
     public Vorgang? EroeffnetDurch { get; set; }

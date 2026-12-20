@@ -39,6 +39,8 @@ public static class Registrierung
         dienste.AddScoped<SpendenDienst>();
         dienste.AddScoped<PruefungsDienst>();
         dienste.AddScoped<VersammlungsDienst>();
+        dienste.AddScoped<SitzungsDienst>();
+        dienste.AddSingleton<Versammlungsereignisse>();
         dienste.AddSingleton<Application.Kern.IPdfErzeuger, Dokumente.PdfErzeuger>();
         dienste.AddScoped<OnlinezahlungsDienst>();
         dienste.AddScoped<TurnierDienst>();

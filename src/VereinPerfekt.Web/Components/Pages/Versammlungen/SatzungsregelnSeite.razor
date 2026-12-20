@@ -14,6 +14,7 @@
 @if (darf is not null)
 {
     <p>Danach prüft das Programm Einladung, Stimmrecht und Abstimmungen. Ohne Eintrag gilt ein üblicher Wert. Vergleichen Sie jede Regel mit Ihrer Satzung. Ab welchem Alter Mitglieder stimmen dürfen, steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
+    <p><label>Regeln für <select @bind="einheit" @bind:after="() => AusfuehrenAsync(null)">@foreach (var e in einheiten) { <option value="@e.EinheitId">@(e.Art == Domain.Verein.Einheitsart.Verein ? $"{e.Name}: Mitglieder und Abteilungen" : e.Name)</option> }</select></label></p>
     <ul class="fundliste">
         @foreach (var r in regeln)
         {
@@ -25,7 +26,7 @@
                 }
                 else
                 {
-                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RegelAendernAsync(r.Art, wert, fundstelle, ab))" @onsubmit:preventDefault>
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RegelAendernAsync(einheit, r.Art, wert, fundstelle, ab))" @onsubmit:preventDefault>
                         @if (r.Einheit == Regeleinheit.JaNein)
                         {
                             <label>Wert <select @bind="wert"><option value="1">ja</option><option value="0">nein</option></select></label>
@@ -46,6 +47,8 @@
 
 @code {
     private IReadOnlyList<Regelzeile> regeln = [];
+    private IReadOnlyList<Domain.Verein.Einheitsangaben> einheiten = [];
+    private Guid einheit;
     private Freigabe? darf;
     private FachlicherFehler? fehler;
     private NaechsteSchritte? schritte;
@@ -54,7 +57,12 @@
     private string? fundstelle;
     private DateOnly ab;
 
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+    protected override async Task OnInitializedAsync()
+    {
+        einheiten = await Dienst.RegeleinheitenAsync();
+        einheit = einheiten[0].EinheitId;
+        await AusfuehrenAsync(null);
+    }
 
     private static string Text(Regelzeile r) => r.Einheit switch
     {
@@ -70,7 +78,7 @@
         try
         {
             schritte = aktion is null ? null : await aktion();
-            (regeln, darf, offen) = (await Dienst.RegelnAsync(), await Dienst.DarfRegelnAendernAsync(), null);
+            (regeln, darf, offen) = (await Dienst.RegelnAsync(einheit), await Dienst.DarfRegelnAendernAsync(), null);
         }
         catch (FachlicherFehler f)
         {

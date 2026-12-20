@@ -1,0 +1,43 @@
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+
+@* Ergebnis eintragen oder berichtigen; am Handy zählt das Programm. *@
+<form class="formular" @onsubmit="() => Speichern(zahlen, grund)" @onsubmit:preventDefault>
+    @if (Abstimmung.Verfahren == Abstimmungsverfahren.Elektronisch)
+    {
+        <p role="status">Abgegeben: <strong>@Abstimmung.Abgegeben von @Abstimmung.Stimmen</strong></p>
+    }
+    else
+    {
+        <div class="filter">
+            @foreach (var o in Abstimmung.Optionen.Where(o => o.Waehlbar))
+            {
+                <label @key="o.Id">@o.Name <input type="number" class="schmal" min="0" max="@(Abstimmung.Stimmen)" required value="@zahlen.GetValueOrDefault(o.Id)" @onchange="e => zahlen[o.Id] = int.TryParse((string?)e.Value, out var n) ? n : 0" /></label>
+            }
+        </div>
+    }
+    @if (GrundNoetig)
+    {
+        <label>Grund der Berichtigung <input maxlength="200" required @bind="grund" /></label>
+    }
+    <button type="submit">@(Abstimmung.Offen ? "Abstimmung beenden" : "Berichtigen")</button>
+</form>
+
+@code {
+    private readonly Dictionary<Guid, int> zahlen = [];
+    private string? grund;
+
+    [Parameter, EditorRequired] public Abstimmungsansicht Abstimmung { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<IReadOnlyDictionary<Guid, int>, string?, Task> Speichern { get; set; } = default!;
+
+    [Parameter] public bool GrundNoetig { get; set; }
+
+    protected override void OnInitialized()
+    {
+        foreach (var o in Abstimmung.Optionen.Where(o => o.Waehlbar && Abstimmung.Verfahren != Abstimmungsverfahren.Elektronisch))
+        {
+            zahlen[o.Id] = o.Stimmen ?? 0;
+        }
+    }
+}

@@ -84,28 +84,37 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     public Task<Freigabe> DarfRegelnAendernAsync(CancellationToken abbruch = default) => Finanzen.Kassenrechte.VorstandAsync(db, ausfuehrung, Heute, abbruch);
 
-    public async Task<IReadOnlyList<Regelzeile>> RegelnAsync(CancellationToken abbruch = default)
+    /// <summary>Der Verein und seine Gremien: Für sie lassen sich eigene Regeln eintragen.</summary>
+    public async Task<IReadOnlyList<Einheitsangaben>> RegeleinheitenAsync(CancellationToken abbruch = default)
     {
         Angemeldet();
-        var regeln = await Versammlungsrechte.RegelnAsync(db, Heute, abbruch);
-        return Enum.GetValues<Satzungsregelart>().Select(a => new Regelzeile(a, Satzungsregeln.Form(a).Einheit, Satzungsregeln.Form(a).Hoechstens, regeln[a])).ToList();
+        return await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().Where(e => e.Art == Einheitsart.Verein || e.Art == Einheitsart.Gremium).OrderBy(e => e.Art == Einheitsart.Verein ? 0 : 1).ThenBy(e => e.Name).ToListAsync(abbruch);
     }
 
-    public async Task<NaechsteSchritte> RegelAendernAsync(Satzungsregelart art, int wert, string? fundstelle, DateOnly ab, CancellationToken abbruch = default)
+    public async Task<IReadOnlyList<Regelzeile>> RegelnAsync(Guid einheitId, CancellationToken abbruch = default)
+    {
+        var gremium = await RegeleinheitAsync(einheitId, abbruch) == Einheitsart.Gremium;
+        var regeln = await Versammlungsrechte.RegelnAsync(db, einheitId, Heute, abbruch);
+        return Enum.GetValues<Satzungsregelart>().Where(a => Satzungsregeln.GiltFuer(a, gremium)).Select(a => new Regelzeile(a, Satzungsregeln.Form(a).Einheit, Satzungsregeln.Form(a).Hoechstens, regeln[a])).ToList();
+    }
+
+    public async Task<NaechsteSchritte> RegelAendernAsync(Guid einheitId, Satzungsregelart art, int wert, string? fundstelle, DateOnly ab, CancellationToken abbruch = default)
     {
         (await DarfRegelnAendernAsync(abbruch)).Sicherstellen();
-        if (!Enum.IsDefined(art) || wert < 0 || wert > Satzungsregeln.Form(art).Hoechstens || fundstelle?.Length > 100)
+        if (!Enum.IsDefined(art) || !Satzungsregeln.GiltFuer(art, await RegeleinheitAsync(einheitId, abbruch) == Einheitsart.Gremium) || wert < 0 || wert > Satzungsregeln.Form(art).Hoechstens || fundstelle?.Length > 100)
         {
             throw new FachlicherFehler("REGEL_UNGUELTIG", $"Bitte einen Wert zwischen 0 und {Satzungsregeln.Form(art).Hoechstens} angeben, die Fundstelle mit höchstens 100 Zeichen.");
         }
 
-        var verein = await db.Gueltig<Einheitsangaben>(ab).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).SingleAsync(abbruch);
-        var bisher = await db.Q<Satzungsregel>().Where(r => r.EinheitId == verein && r.Art == art && r.ErsetztDurchId == null).ToListAsync(abbruch);
-        db.Anwenden(Zeitachse.Setzen(bisher, new Satzungsregel { EinheitId = verein, Art = art, Wert = wert, Fundstelle = Leer(fundstelle) }, ab, null,
+        var bisher = await db.Q<Satzungsregel>().Where(r => r.EinheitId == einheitId && r.Art == art && r.ErsetztDurchId == null).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, new Satzungsregel { EinheitId = einheitId, Art = art, Wert = wert, Fundstelle = Leer(fundstelle) }, ab, null,
             db.NeuerVorgang("Regel aus der Satzung geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"„{Anzeige.Text(art)}“ gilt ab {ab:dd.MM.yyyy}.", new Folgeschritt("Versammlungen", "/versammlungen", true));
     }
+
+    private async Task<Einheitsart> RegeleinheitAsync(Guid id, CancellationToken abbruch) =>
+        (await RegeleinheitenAsync(abbruch)).FirstOrDefault(e => e.EinheitId == id)?.Art ?? throw new FachlicherFehler("UNBEKANNT", "Eigene Regeln haben nur der Verein und seine Gremien.");
 
     // ---- Übersicht und Anlegen ----
 
@@ -222,7 +231,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var g = await LadenAsync(id, abbruch);
         var vorbereiten = await Versammlungsrechte.SehenAsync(db, ausfuehrung, Heute, id, g.Rahmen.EinheitId, abbruch);
         var einladungen = await EinladungenAsync(id, abbruch);
-        var regeln = await Versammlungsrechte.RegelnAsync(db, g.Rahmen.Datum, abbruch);
+        var regeln = await Versammlungsrechte.RegelnAsync(db, g.Rahmen.EinheitId, g.Rahmen.Datum, abbruch);
         var letzter = regeln.LetzterEinladungstag(g.Rahmen.Datum);
         bool Rechtzeitig(DateTimeOffset am) => LokalerTag(am) <= letzter;
         var punkte = await db.Q<Tagesordnungspunkt>().AsNoTracking().Include(p => p.AngelegtDurch).Where(p => p.VersammlungId == id && p.BeendetDurchId == null).OrderBy(p => p.Reihenfolge).ToListAsync(abbruch);
@@ -263,7 +272,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         await ZumVorbereitenAsync(id, abbruch);
         (titel, text) = PunktPruefen(art, titel, text);
-        await EinreihenAsync(new() { VersammlungId = id, Art = art, Titel = titel, Text = text }, db.NeuerVorgang("Tagesordnungspunkt angelegt", ausfuehrung, zeit), abbruch);
+        await EinreihenAsync(db, new() { VersammlungId = id, Art = art, Titel = titel, Text = text }, db.NeuerVorgang("Tagesordnungspunkt angelegt", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
         return Schritte(id, $"„{titel}“ steht auf der Tagesordnung.");
     }
@@ -301,7 +310,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         var p = await PunktAsync(punktId, abbruch);
         await ZumVorbereitenAsync(p.VersammlungId, abbruch);
-        var alle = await PunkteAsync(p.VersammlungId, abbruch);
+        var alle = await PunkteAsync(db, p.VersammlungId, abbruch);
         var i = alle.IndexOf(p);
         var ziel = i + Math.Sign(richtung);
         if (ziel >= 0 && ziel < alle.Count && ziel != i)
@@ -383,7 +392,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         var a = await AntragAsync(antragId, abbruch);
         await ZumVorbereitenAsync(a.VersammlungId, abbruch);
-        await EinreihenAsync(new() { VersammlungId = a.VersammlungId, Art = Punktart.Antrag, Titel = a.Titel, Text = a.Text.Length <= 4000 ? a.Text : null, VersammlungsantragId = a.Id },
+        await EinreihenAsync(db, new() { VersammlungId = a.VersammlungId, Art = Punktart.Antrag, Titel = a.Titel, Text = a.Text.Length <= 4000 ? a.Text : null, VersammlungsantragId = a.Id },
             db.NeuerVorgang("Antrag aufgenommen", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
         return Schritte(a.VersammlungId, $"„{a.Titel}“ steht auf der Tagesordnung. Schicken Sie einen Nachtrag zur Einladung.");
@@ -410,7 +419,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     public async Task<NaechsteSchritte> EinladenAsync(Guid id, string? grund, CancellationToken abbruch = default)
     {
         var g = await ZumVorbereitenAsync(id, abbruch);
-        var regeln = await Versammlungsrechte.RegelnAsync(db, g.Rahmen.Datum, abbruch);
+        var regeln = await Versammlungsrechte.RegelnAsync(db, g.Rahmen.EinheitId, g.Rahmen.Datum, abbruch);
         if (g.V.Form != Versammlungsform.Praesenz && g.V.Onlinezugang is null)
         {
             throw new FachlicherFehler("ONLINEZUGANG_FEHLT", "Bitte zuerst angeben, wie man online teilnimmt. Das gehört in die Einladung.");
@@ -484,7 +493,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var anschriften = await Briefe.AnschriftenAsync(db, Heute, personen, abbruch);
         var namen = await NamenAsync(empfaenger.SelectMany(e => new[] { e.Person, e.Fuer }).Distinct().ToList(), abbruch);
         var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
-        var text = await TextAsync(g, await Versammlungsrechte.RegelnAsync(db, g.Rahmen.Datum, abbruch), tag, abbruch);
+        var text = await TextAsync(g, await Versammlungsrechte.RegelnAsync(db, g.Rahmen.EinheitId, g.Rahmen.Datum, abbruch), tag, abbruch);
         var briefe = personen.Where(anschriften.ContainsKey).OrderBy(p => namen[p], StringComparer.CurrentCulture).Select(p => new Schriftstueck(absender,
             [namen[p], anschriften[p].Strasse, $"{anschriften[p].Postleitzahl} {anschriften[p].Ort}"], $"{ort}, {tag:dd.MM.yyyy}", Titel(einladungen.Count > 1, g.Rahmen),
             text.Prepend(Anrede(namen, p, empfaenger)).Select(a => new Absatz(a)).ToList())).ToList();
@@ -501,7 +510,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     private async Task<IReadOnlyList<string>> TextAsync(Geladen g, Satzungsregeln regeln, DateOnly tag, CancellationToken abbruch)
     {
-        var punkte = await PunkteAsync(g.V.Id, abbruch);
+        var punkte = await PunkteAsync(db, g.V.Id, abbruch);
         var rahmen = await db.Q<Rahmenpunkt>().AsNoTracking().Where(r => r.VeranstaltungId == g.Rahmen.Id && r.BeendetDurchId == null).OrderBy(r => r.Beginn).ThenBy(r => r.Titel).ToListAsync(abbruch);
         var ort = g.V.Form == Versammlungsform.Virtuell ? "" : $"\nOrt: {g.Rahmen.Ort}";
         var online = g.V.Onlinezugang is { } o ? $"\nOnline: {o}" : "";
@@ -527,7 +536,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     // ---- Hilfen ----
 
-    private static Versammlungsstand Stand(Versammlung v, bool eingeladen) => v.Beendet ? Versammlungsstand.Abgesagt : v.GeschlossenDurchId is not null ? Versammlungsstand.Geschlossen
+    internal static Versammlungsstand Stand(Versammlung v, bool eingeladen) => v.Beendet ? Versammlungsstand.Abgesagt : v.GeschlossenDurchId is not null ? Versammlungsstand.Geschlossen
         : v.EroeffnetDurchId is not null ? Versammlungsstand.Laeuft : eingeladen ? Versammlungsstand.Eingeladen : Versammlungsstand.Vorbereitung;
 
     private static Freigabe Aenderbar(Versammlung v, Freigabe vorbereiten) => !vorbereiten.Erlaubt ? vorbereiten : v.Beendet ? Freigabe.Nein("ABGESAGT", "Die Versammlung ist abgesagt.")
@@ -577,7 +586,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             throw new FachlicherFehler("FORM_PASST_NICHT", "Wer online teilnehmen kann, braucht die Form „vor Ort und online“ oder „nur online“.");
         }
 
-        var regeln = await Versammlungsrechte.RegelnAsync(db, e.Datum, abbruch);
+        var regeln = await Versammlungsrechte.RegelnAsync(db, e.EinheitId, e.Datum, abbruch);
         return e.Form == Versammlungsform.Virtuell && !regeln.Ja(Satzungsregelart.VirtuelleVersammlung)
             ? throw new FachlicherFehler("VIRTUELL_NICHT_ERLAUBT", "Eine rein virtuelle Versammlung braucht die Satzung oder einen Beschluss der Mitglieder. Vor Ort mit Online-Teilnahme geht auch ohne.",
                 "Vorstand trägt die Regel ein", new("Regeln aus der Satzung", "verwaltung/satzungsregeln"))
@@ -591,9 +600,9 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             : (Kurz(titel, "Bitte einen Titel für den Punkt angeben"), Leer(text));
 
     /// <summary>Neue Punkte kommen vor „Verschiedenes“.</summary>
-    private async Task EinreihenAsync(Tagesordnungspunkt neu, Vorgang vorgang, CancellationToken abbruch)
+    internal static async Task EinreihenAsync(Datenbank db, Tagesordnungspunkt neu, Vorgang vorgang, CancellationToken abbruch)
     {
-        var ende = (await PunkteAsync(neu.VersammlungId, abbruch)).LastOrDefault();
+        var ende = (await PunkteAsync(db, neu.VersammlungId, abbruch)).LastOrDefault();
         neu.Reihenfolge = (ende?.Reihenfolge ?? 0) + 1;
         if (ende is { Art: Punktart.Verschiedenes } && neu.Art != Punktart.Verschiedenes)
         {
@@ -605,7 +614,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         db.Add(neu);
     }
 
-    private Task<List<Tagesordnungspunkt>> PunkteAsync(Guid versammlungId, CancellationToken abbruch) =>
+    internal static Task<List<Tagesordnungspunkt>> PunkteAsync(Datenbank db, Guid versammlungId, CancellationToken abbruch) =>
         db.Q<Tagesordnungspunkt>().Where(p => p.VersammlungId == versammlungId && p.BeendetDurchId == null).OrderBy(p => p.Reihenfolge).ToListAsync(abbruch);
 
     private async Task<Tagesordnungspunkt> PunktAsync(Guid id, CancellationToken abbruch) =>
@@ -629,7 +638,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     private static NaechsteSchritte Schritte(Guid id, string meldung) => NaechsteSchritte.Mit(meldung, new Folgeschritt("Versammlung", $"/versammlungen/{id}", true));
 
-    private static string? Leer(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    internal static string? Leer(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     internal static string Kurz(string? text, string aufforderung) => Leer(text) is { Length: <= 200 } t && !t.Any(char.IsControl) ? t
         : throw new FachlicherFehler("TEXT_FEHLT", $"{aufforderung} (höchstens 200 Zeichen).");

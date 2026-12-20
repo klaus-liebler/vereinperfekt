@@ -224,10 +224,24 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Versammlungsantrag` | Arbeitsdaten | Antrag eines Mitglieds (Person des Vorgangs); aufgenommen = ein Punkt verweist darauf |
 | `Versammlungsunterlage` | Ereignis | Datei zu einem Punkt |
 | `Rahmenpunkt` | Arbeitsdaten | Rahmenprogramm der Veranstaltung ohne Einfluss auf die Versammlung |
+| `Versammlungsteilnahme` | Arbeitsdaten | Wer da ist, selbst, online oder mit Vollmacht vertreten; beendet = gegangen |
+| `Abstimmung`, `Abstimmungsoption` | Arbeitsdaten | Wortlaut, Verfahren, Mehrheit, bei Wahlen Sitze und Amt; Antworten und Bewerbungen mit Stimmenzahl und Annahme |
+| `Stimmvermerk`, `Stimmzettel` | Ereignis ohne Vorgang | geheime Stimme am Handy: wer abgestimmt hat und was gestimmt wurde, ohne Verbindung |
 | `Versammlungseinladung`, `Einladungsempfaenger` | Ereignis, Unterzeile | Nachweis je Person, für welches Mitglied und auf welchem Weg (Mail, Brief, nicht erreichbar) |
 
 Berechnet, nicht gespeichert: ob rechtzeitig eingeladen wurde, ob ein Punkt rechtzeitig angekündigt war (es gibt eine rechtzeitige Einladung, die jünger ist als
 der Punkt) und ob seit der letzten Einladung etwas geändert wurde. Damit das stimmt, lässt sich ein Punkt nach der Einladung nicht mehr umformulieren, nur ersetzen.
+`SitzungsDienst` führt durch die Versammlung (`/versammlungen/{id}/sitzung`): Einlass mit QR-Code und Anmeldung, Beschlussfähigkeit, Abstimmung, Wahl, Mitschrift.
+Das Ergebnis einer Abstimmung rechnet `Abstimmungsregeln`, gespeichert sind nur die Zahlen. Wie viele Stimmen im Saal waren, folgt aus den Zeitpunkten der Teilnahmen.
+
+**Geheime Abstimmung (FA-1202):** Vermerk und Zettel haben zufällige Ids und keinen Zeitpunkt. Am Ende bleiben nur die Summen, die Zettel werden gelöscht.
+Grenze: Solange die Abstimmung läuft, entstehen Vermerk und Zettel in derselben Datenbanktransaktion; wer direkten Zugriff auf den Datenbankserver hat, könnte sie
+in dieser Zeit (und in Sicherungen aus dieser Zeit) einander zuordnen. Für Wahlen mit hohem Schutzbedarf bleibt der Papierzettel (⚑ prüfen).
+
+**Ämter nach der Wahl:** Eintragen darf nur, wer Versammlungen einberufen darf; eine Abteilungsversammlung vergibt nur Ämter ihrer Abteilung, „Systemverwaltung“ ist nicht wählbar.
+
+Regeln aus der Satzung gelten für den Verein und seine Abteilungen; Gremien wie der Vorstand haben eigene Werte (kürzere Frist, keine Antragsfrist als Vorgabe).
+
 Minderjährige ohne Stimmrecht bekommen die Einladung über ihre Eltern, stimmberechtigte Minderjährige und ihre Eltern beide.
 
 ## Training, Räume und Belegung (Modul 7)
