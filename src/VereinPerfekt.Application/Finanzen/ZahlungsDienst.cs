@@ -242,6 +242,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                                  select new
                                  {
                                      f.Id, f.Nummer, f.ZahlerPersonId, f.BestellungId, f.Faellig, f.Vorgang.Zeitpunkt, Betrag = db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent),
+                                     Ware = db.Q<Forderungsposition>().Any(p => p.ForderungId == f.Id && p.Art == Positionsart.Ware),
                                  }).ToListAsync(abbruch);
         var ids = forderungen.Select(f => f.Id).ToList();
         var zahlungen = (await db.Q<Zahlung>().AsNoTracking().Where(z => ids.Contains(z.ForderungId)).ToListAsync(abbruch)).ToLookup(z => z.ForderungId);
@@ -277,7 +278,8 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             var stand = gezahlt >= f.Betrag ? Forderungsstand.Bezahlt
                 : lastschriften[f.Id].Any(l => !gebucht[l.Id].Any()) ? Forderungsstand.ImEinzug
                 : zurueck.Count > 0 ? Forderungsstand.Zurueckgegeben : Forderungsstand.Offen;
-            var angekuendigt = mandat is not null && mandat.AngelegtDurch.Zeitpunkt <= f.Zeitpunkt && einzugSeit <= f.Zeitpunkt;
+            // Zu einer Bestellung im Shop gibt es keine Beitragsmail, die den Einzug schon ankündigt.
+            var angekuendigt = !f.Ware && mandat is not null && mandat.AngelegtDurch.Zeitpunkt <= f.Zeitpunkt && einzugSeit <= f.Zeitpunkt;
             var hindernis = stand switch
             {
                 Forderungsstand.Bezahlt or Forderungsstand.ImEinzug => Anzeige.Text(stand),
@@ -457,7 +459,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var verein = await Verein.VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
         foreach (var s in liste.Where(s => mails.ContainsKey(s.Mandat!.PersonId)))
         {
-            postausgang.Einstellen(vorgang, s.Mandat!.PersonId, Zustellweg.Mail, mails[s.Mandat.PersonId], $"{verein}: Wir buchen Ihren Beitrag ab",
+            postausgang.Einstellen(vorgang, s.Mandat!.PersonId, Zustellweg.Mail, mails[s.Mandat.PersonId], $"{verein}: Abbuchung am {am:dd.MM.yyyy}",
                 $"Guten Tag,\n\nwir buchen {Geld.Text(s.Zeile.OffenCent)} für {Verwendungszweck(s.Zeile.Nummer)} am {am:dd.MM.yyyy} vom Konto {Iban.Verdeckt(s.Mandat.Iban)} ab. " +
                 $"Bitte überweisen Sie nicht zusätzlich.\nMandatsreferenz: {s.Mandat.Referenz}\nGläubiger-ID: {konto.GlaeubigerId}\n\nViele Grüße\n{verein}", "Beitrag");
         }

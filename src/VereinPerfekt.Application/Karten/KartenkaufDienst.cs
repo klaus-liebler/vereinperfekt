@@ -200,7 +200,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var (b, k, v) = (z.Bestellung, z.Verkauf, z.Veranstaltung);
         var karten = (await Kartenbestand.ZeilenAsync(db, db.Q<Karte>().Where(x => x.BestellungId == b.Id), abbruch)).ToList();
         var gueltig = karten.Where(x => !x.Ungueltig).ToList();
-        var geld = (await Kartenbestand.GeldAsync(db, [b.Id], abbruch)).GetValueOrDefault(b.Id);
+        var geld = (await Bestellgeld.StandAsync(db, [b.Id], abbruch)).GetValueOrDefault(b.Id);
         var offen = gueltig.Any(x => x.Code is null);
         return new(k.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Datum, k.Beginn, k.Einlass, v.Ort, v.Barrierefreiheit, v.Beendet, b.Zahlweg, karten,
             offen ? Kartenregeln.FreiAb(b.Zahlweg, await BestelltAsync(b, abbruch), Kartenbestand.Beginn(k, v), k.AbholungMinuten, geld?.Laeuft == true) : null,
@@ -228,7 +228,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Kartenbestand.Sperre(z.Verkauf.Id), abbruch);
         var gueltig = await Kartenbestand.ZeilenAsync(db, db.Q<Karte>().Where(x => x.BestellungId == z.Bestellung.Id && x.BeendetDurchId == null), abbruch);
-        AbbestellenDarf(gueltig, (await Kartenbestand.GeldAsync(db, [z.Bestellung.Id], abbruch)).GetValueOrDefault(z.Bestellung.Id), z.Verkauf, z.Veranstaltung).Sicherstellen();
+        AbbestellenDarf(gueltig, (await Bestellgeld.StandAsync(db, [z.Bestellung.Id], abbruch)).GetValueOrDefault(z.Bestellung.Id), z.Verkauf, z.Veranstaltung).Sicherstellen();
         var karten = await db.Q<Karte>().Where(x => x.BestellungId == z.Bestellung.Id && x.BeendetDurchId == null && (karteId == null || x.Id == karteId)).ToListAsync(abbruch);
         if (karten.Count == 0)
         {
@@ -247,7 +247,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var z = await ZugangAsync(code, abbruch) ?? throw BestellDienst.LinkUngueltig();
         await AbgleichenAsync(z.Bestellung.Id, abbruch);
         var forderung = await db.Q<Karte>().AnyAsync(x => x.BestellungId == z.Bestellung.Id && x.BeendetDurchId == null && x.AusgestelltDurchId == null, abbruch)
-            ? await Kartenbestand.Forderungen(db, [z.Bestellung.Id]).Select(f => (Guid?)f.Id).FirstOrDefaultAsync(abbruch) : null;
+            ? await Bestellgeld.Forderungen(db, [z.Bestellung.Id]).Select(f => (Guid?)f.Id).FirstOrDefaultAsync(abbruch) : null;
         return await online.BeginnenAsync(z.Bestellung, forderung ?? throw new FachlicherFehler("NICHTS_OFFEN", "Für diese Bestellung ist nichts mehr zu bezahlen. Sind die Plätze verfallen, bestellen Sie bitte neu."), zahlart, rueckkehr, abbruch);
     }
 
@@ -299,7 +299,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             return false;
         }
 
-        var forderungen = Kartenbestand.Forderungen(db, [bestellungId]).Select(f => f.Id);
+        var forderungen = Bestellgeld.Forderungen(db, [bestellungId]).Select(f => f.Id);
         foreach (var o in await OnlinezahlungsDienst.Laufende(db).Where(o => forderungen.Contains(o.ForderungId)).Select(o => o.Id).ToListAsync(abbruch))
         {
             try
@@ -317,7 +317,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         await db.SperrenAsync(Kartenbestand.Sperre(verkaufId), abbruch);
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         var karten = await db.Q<Karte>().Include(x => x.BeendetDurch).Where(x => x.BestellungId == bestellungId).OrderBy(x => x.Id).ToListAsync(abbruch);
-        var geld = (await Kartenbestand.GeldAsync(db, [bestellungId], abbruch)).GetValueOrDefault(bestellungId);
+        var geld = (await Bestellgeld.StandAsync(db, [bestellungId], abbruch)).GetValueOrDefault(bestellungId);
         if (geld is null || karten.All(x => x.AusgestelltDurchId is not null))
         {
             return false;   // inzwischen von anderer Stelle erledigt
@@ -393,7 +393,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         gehalten.ForEach(x => x.BeendetVon(vorgang));
         if (!laeuft)
         {
-            (await Kartenbestand.Forderungen(db, [b.Id]).ToListAsync(abbruch)).ForEach(f => BestellDienst.Stornieren(db, f.Id, vorgang));
+            (await Bestellgeld.Forderungen(db, [b.Id]).ToListAsync(abbruch)).ForEach(f => BestellDienst.Stornieren(db, f.Id, vorgang));
         }
 
         if (gehalten.Count > 0 && b.Zahlweg != Zahlweg.Online && !v.Beendet)

@@ -11,6 +11,8 @@
   <ItemGroup>
     <!-- Liberation Sans (SIL OFL 1.1) für PDFs, siehe Schriften/README.md -->
     <EmbeddedResource Include="Schriften\*.ttf" LogicalName="VereinPerfekt.Schriften.%(Filename)%(Extension)" />
+    <!-- Selbst gezeichnete Bilder für den Shop der Demodaten -->
+    <EmbeddedResource Include="Startdaten\Bilder\*.png" LogicalName="VereinPerfekt.Bilder.%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\VereinPerfekt.Application\VereinPerfekt.Application.csproj" />

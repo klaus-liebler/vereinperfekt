@@ -41,3 +41,17 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2512 | Gutscheine mit Code, Restwert und Ablaufdatum nach Regel des Vereinsprofils ⚑ Verjährung prüfen | Soll | 2 |
 | FA-2513 | Vorverkaufsstellen (Bäckerei, Buchhandlung) verkaufen über einen Einmal-Link mit eigenem Kontingent und Abrechnung | Kann | 3 |
 | FA-2514 | Auswertungen: Umsatz, Marge, Ladenhüter, Größenverteilung für die nächste Sammelbestellung; Export für Kassenprüfung (Modul 22) | Soll | 2 |
+
+## Stand der Umsetzung (20.12.2026)
+
+Umgesetzt: Sortiment unter `/shop/verwaltung` mit Größen und Ausführungen, Preis und Mitgliederpreis, Bild mit Alternativtext, Bestand aus Bewegungen mit Warnschwelle, Inventur und Absatz je Jahr;
+öffentlicher Shop `/shop`, auch eingebettet mit `<verein-shop>`; Gäste zahlen online, per Überweisung mit GiroCode oder bei der Abholung, Mitglieder über ihr Beitragskonto (Lastschrift mit dem
+nächsten Einzug) und auch für ihre Kinder; Sammelbestellung mit Stichtag, Mindestmenge, Aufdruck, Warnung bei doppelten Nummern und Liste für den Lieferanten; Ausgabe, Umtausch, Rücknahme mit
+Erstattung und Verkauf am Stand unter `/shop/ausgabe`. Karten und Shop teilen sich Bestellung, Forderung und Zahlung. Rolle „Shop“ oder Kasse.
+
+Regeln: Wer bestellt, zahlt (nicht die Person, die sonst die Beiträge zahlt). Auf das Beitragskonto bestellen nur Erwachsene, für Kinder nur Eltern mit der Befugnis „Zahlung“.
+Sammelbestellungen zahlen Gäste vorab. Die Ware liegt bei Online-Zahlung 60 Minuten zurück, bei Überweisung 7, bei Abholung 14 Tage. Ein neuer Preis gilt ab dem Speichern für neue Bestellungen.
+
+Offen, mit Empfehlung: gemeinsamer Warenkorb mit Karten (FA-2502: erst nach dem ersten echten Verkauf, Plätze und Ware haben verschiedene Haltezeiten); Versand (FA-2506: Vereine geben meist beim
+Training aus); Gutscheine (FA-2512); Teambestellung durch Trainer/innen und Zuschuss je Team (UC-2505, FA-2511: bis dahin bestellen Eltern selbst); Staffel- und Kinderpreise, Marge (FA-2501,
+FA-2514); Vorverkaufsstellen (FA-2513); Umsatzsteuer, Widerruf und TSE ⚑ (FA-2508, FA-2509).

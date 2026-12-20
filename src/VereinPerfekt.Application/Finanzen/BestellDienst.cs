@@ -13,12 +13,13 @@ using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Laeufe;
+using VereinPerfekt.Domain.Shop;
 using VereinPerfekt.Domain.Veranstaltungen;
 
 namespace VereinPerfekt.Application.Finanzen;
 
 /// <summary>
-/// Was alle Bestellungen von Gästen gemeinsam haben, gleich ob Startplatz oder Eintrittskarte: persönlicher Link, Mails, Forderung, Online-Zahlung und
+/// Was alle Bestellungen von Gästen gemeinsam haben, gleich ob Startplatz, Eintrittskarte oder Artikel: persönlicher Link, Mails, Forderung, Online-Zahlung und
 /// Löschfrist. Plätze und Preise prüft der jeweilige Dienst.
 /// </summary>
 public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang postausgang, OnlinezahlungsDienst online, OeffentlicheAdresse adresse)
@@ -70,7 +71,11 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
     /// <param name="anlass">Für die Mailgrenze und den Postausgang.</param>
     /// <param name="abbruch">Abbruch.</param>
     /// <returns>Ob eine Mail rausgeht.</returns>
-    internal async Task<bool> MailAsync(Vorgang vorgang, Bestellung bestellung, string wozu, Veranstaltung v, string betreff, string inhalt, (string Was, string Pfad) seite, string anhang, string anlass,
+    internal Task<bool> MailAsync(Vorgang vorgang, Bestellung bestellung, string wozu, Veranstaltung v, string betreff, string inhalt, (string Was, string Pfad) seite, string anhang, string anlass,
+        CancellationToken abbruch) => MailAsync(vorgang, bestellung, wozu, $"{wozu}, {v.Datum:dd.MM.yyyy}, {v.Ort}\n\n", betreff, inhalt, seite, anhang, anlass, abbruch);
+
+    /// <summary>Dasselbe ohne Veranstaltung; <paramref name="bezug"/> ist leer oder ein Absatz mit Leerzeile am Ende.</summary>
+    internal async Task<bool> MailAsync(Vorgang vorgang, Bestellung bestellung, string wozu, string bezug, string betreff, string inhalt, (string Was, string Pfad) seite, string anhang, string anlass,
         CancellationToken abbruch)
     {
         if (bestellung.Mail is null)
@@ -82,7 +87,7 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
         var zuviel = await db.Q<Postausgangseintrag>().CountAsync(p => p.Anlass == anlass && p.Adresse == bestellung.Mail && p.Unterdrueckt == null && p.Vorgang.Zeitpunkt > seit, abbruch) >= Antragsregeln.BestaetigungenJeTag;
         var verein = await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
         postausgang.Einstellen(vorgang, bestellung, $"{wozu}: {betreff}",
-            $"Guten Tag,\n\n{inhalt}\n\n{wozu}, {v.Datum:dd.MM.yyyy}, {v.Ort}\n\nIhre persönliche Seite mit {seite.Was}:\n{adresse.Server}{seite.Pfad}\n" +
+            $"Guten Tag,\n\n{inhalt}\n\n{bezug}Ihre persönliche Seite mit {seite.Was}:\n{adresse.Server}{seite.Pfad}\n" +
             $"Bitte geben Sie diesen Link nicht weiter.\n{anhang}\nViele Grüße\n{verein}", anlass, zuviel ? Unterdrueckungsgrund.Mailgrenze : null);
         return !zuviel;
     }
@@ -103,7 +108,7 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
 
     /// <summary>Fordert die Positionen in einer Forderung; was nichts kostet, fehlt darin. Ohne zu speichern, in der Transaktion des rufenden Dienstes.</summary>
     /// <returns>Geforderter Betrag.</returns>
-    internal static async Task<long> FordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, DateOnly faellig, IEnumerable<Forderungsposition> positionen, CancellationToken abbruch)
+    internal static async Task<long> FordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, DateOnly faellig, IEnumerable<Forderungsposition> positionen, CancellationToken abbruch, Guid? mitglied = null)
     {
         var posten = positionen.Where(p => p.BetragCent > 0).ToList();
         if (posten.Count == 0)
@@ -114,7 +119,7 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         // Auch der Beitragslauf vergibt Nummern und sperrt dafür seinen eigenen Schlüssel.
         await db.SperrenAsync(BeitragsDienst.Sperre, abbruch);
-        var f = new Forderung { Nummer = (await db.Q<Forderung>().MaxAsync(x => (int?)x.Nummer, abbruch) ?? 0) + 1, BestellungId = bestellungId, Faellig = faellig };
+        var f = new Forderung { Nummer = (await db.Q<Forderung>().MaxAsync(x => (int?)x.Nummer, abbruch) ?? 0) + 1, BestellungId = mitglied is null ? bestellungId : null, ZahlerPersonId = mitglied, Faellig = faellig };
         f.Durch(vorgang);
         db.Add(f);
         foreach (var p in posten)
@@ -144,7 +149,8 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
 
     /// <summary>
     /// Automatik, täglich: löscht nach der Frist Kontakt, Mails und Links, und bei Läufen die Namen aller ohne Einwilligung. Startnummer, Jahrgang und
-    /// Ergebnis bleiben für die Ergebnisliste, Karten ohne Namen und Forderungen für die Buchhaltung. Es zählt die späteste Veranstaltung der Bestellung.
+    /// Ergebnis bleiben für die Ergebnisliste, Karten ohne Namen und Forderungen für die Buchhaltung. Es zählt die späteste Veranstaltung der Bestellung,
+    /// im Shop der Tag der Bestellung oder Ausgabe.
     /// </summary>
     public async Task<int> AlteLoeschenAsync(CancellationToken abbruch = default)
     {
@@ -159,7 +165,11 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
                     join x in db.Q<Kartenverkauf>() on k.KartenverkaufId equals x.Id
                     join v in db.Q<Veranstaltung>() on x.VeranstaltungId equals v.Id
                     select new { k.BestellungId, v.Datum });
-        var alte = await db.Q<Bestellung>().Where(b => (b.Name != null || b.Mail != null || b.Telefon != null) && bezuege.Any(x => x.BestellungId == b.Id) && !bezuege.Any(x => x.BestellungId == b.Id && x.Datum >= grenze))
+        var seit = new DateTimeOffset(grenze.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var waren = db.Q<Artikelposten>();   // gehören zu keiner Veranstaltung: Es zählt die Ausgabe, und nichts darf noch abzuholen sein
+        var alte = await db.Q<Bestellung>().Where(b => (b.Name != null || b.Mail != null || b.Telefon != null) && (bezuege.Any(x => x.BestellungId == b.Id) || waren.Any(x => x.BestellungId == b.Id))
+                && !bezuege.Any(x => x.BestellungId == b.Id && x.Datum >= grenze)
+                && !waren.Any(x => x.BestellungId == b.Id && (x.AngelegtDurch.Zeitpunkt >= seit || x.AusgegebenDurch!.Zeitpunkt >= seit || (x.AusgegebenDurchId == null && x.BeendetDurchId == null))))
             .ToListAsync(abbruch);
         if (alte.Count == 0)
         {

@@ -1,0 +1,49 @@
+@page "/shop/bestellungen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+@inject ShopkaufDienst Dienst
+
+@* Bestellungen der angemeldeten Person (UC-2503). *@
+<PageTitle>Meine Bestellungen – VereinPerfekt</PageTitle>
+<h1>Meine Bestellungen<small>Vereinsshop</small></h1>
+@if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Den Betrag finden Sie unter <a href="beitraege">Meine Beiträge</a>.</p> }
+@if (meldung is not null) { <p class="naechste-schritte" role="status">@meldung</p> }
+<FehlerHinweis Fehler="fehler" />
+<p><a class="knopf" href="shop">Zum Shop</a></p>
+@if (liste is { Count: 0 }) { <p>Sie haben noch nichts bestellt.</p> }
+@foreach (var b in liste ?? [])
+{
+    <section @key="b.Id" aria-label="@($"Bestellung vom {Vereinszeit.Lokal(b.Bestellt):dd.MM.yyyy HH:mm}")">
+        <h2>@Vereinszeit.Lokal(b.Bestellt).ToString("dd.MM.yyyy")</h2>
+        <Postenliste Posten="b.Posten" />
+        @if (b.Posten.Any(p => p is { Ungueltig: false, Ausgegeben: false })) { <p>Abholung: @b.Abholung</p> }
+        @if (b.Abbestellen.Erlaubt) { <p><button type="button" class="leise" @onclick="() => AbbestellenAsync(b)">Abbestellen</button></p> }
+    </section>
+}
+
+@code {
+    private IReadOnlyList<Meinebestellung>? liste;
+    private FachlicherFehler? fehler;
+    private string? meldung;
+
+    [SupplyParameterFromQuery(Name = "neu")] public string? Neu { get; set; }
+
+    protected override async Task OnInitializedAsync() => liste = await Dienst.MeineAsync();
+
+    private async Task AbbestellenAsync(Meinebestellung b)
+    {
+        (fehler, meldung) = (null, null);
+        try
+        {
+            meldung = (await Dienst.AbbestellenAsync(b.Id)).Meldung;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        liste = await Dienst.MeineAsync();
+    }
+}

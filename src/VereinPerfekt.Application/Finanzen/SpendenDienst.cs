@@ -496,8 +496,9 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             var zahlungen = await (from z in db.Q<Zahlung>()
                                    join f in db.Q<Forderung>() on z.ForderungId equals f.Id
                                    where z.Buchungstag >= von && z.Buchungstag <= bis && !bestaetigt.Any(p => p.ZahlungId == z.Id)
-                                         // Startgeld ist das Entgelt für eine Leistung, keine Zuwendung.
+                                         // Startgeld und Shop sind das Entgelt für eine Leistung, keine Zuwendung.
                                          && f.ZahlerPersonId != null
+                                         && !db.Q<Forderungsposition>().Any(p => p.ForderungId == f.Id && p.Art == Positionsart.Ware)
                                          // Der Ersatz für Pflichtstunden gilt hier nicht als abziehbarer Beitrag (⚑ prüfen).
                                          && !db.Q<Beitragslauf>().Any(l => l.Id == f.BeitragslaufId && l.Art == Laufart.Pflichtstunden)
                                    select new { z.Id, z.ForderungId, z.Buchungstag, z.BetragCent, f.ZahlerPersonId }).ToListAsync(abbruch);

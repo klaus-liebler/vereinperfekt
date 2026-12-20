@@ -1,0 +1,182 @@
+@page "/shop/ausgabe"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+@inject ShopausgabeDienst Dienst
+
+@* Ausgabe, Umtausch, Rückgabe und Verkauf am Stand (UC-2506 bis UC-2508). Große Knöpfe, wenig Schritte. *@
+<PageTitle>Vereinsshop: Ausgabe – VereinPerfekt</PageTitle>
+<h1>Ausgabe und Verkauf<small>Vereinsshop</small></h1>
+<FehlerHinweis Fehler="fehler" />
+@if (meldung is not null) { <p class="naechste-schritte" role="status">@meldung</p> }
+@if (a is { } s)
+{
+    <details class="posten" open="@(Bestellung is null)"><summary>Verkauf am Stand</summary>
+        <form class="filter" @onsubmit="Hinein" @onsubmit:preventDefault>
+            <label>Artikel
+                <select @bind="variante">
+                    <option value="@Guid.Empty">bitte wählen</option>
+                    @foreach (var x in s.Artikel.Where(x => !x.Sammelbestellung || x.Eingetroffen))
+                    {
+                        @foreach (var v in x.Varianten) { <option value="@v.Id" disabled="@(v.Bestand <= 0)">@x.Name@(x.Varianten.Count > 1 ? $", {v.Name}" : "") (@v.Bestand)</option> }
+                    }
+                </select></label>
+            <label>Stück <input type="number" min="1" inputmode="numeric" class="schmal" required @bind="menge" /></label>
+            <button type="submit">Dazu</button>
+        </form>
+        @if (korb.Count > 0)
+        {
+            <ul>@foreach (var (v, n) in korb) { <li @key="v">@n × @Name(v) <button type="button" class="leise" aria-label="@($"{Name(v)} entfernen")" @onclick="() => korb.Remove(v)">Entfernen</button></li> }</ul>
+            <label class="auswahl"><input type="checkbox" @bind="mitglied" /> Mitgliederpreis</label>
+            <div class="filter">
+                @if (s.BarkasseName is not null)
+                {
+                    <label>Gegeben (Euro, freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="gegeben" /></label>
+                    <button type="button" class="kassenknopf" disabled="@laeuft" @onclick="() => VerkaufenAsync(Zahlungsart.Bar)">@Geld.Text(Summe) bar</button>
+                }
+                <button type="button" class="kassenknopf" disabled="@laeuft" @onclick="() => VerkaufenAsync(Zahlungsart.Karte)">@Geld.Text(Summe) mit Karte</button>
+            </div>
+            <p class="fussnote">Mit Karte: erst am eigenen Kartengerät kassieren, dann hier tippen.</p>
+        }
+        <p>Heute: <strong>@Geld.Text(s.BarCent) bar</strong>@(s.BarkasseName is { } k ? $" in „{k}“" : ""), @Geld.Text(s.KarteCent) mit Karte. Gezählt wird die Kasse unter <a href="finanzen/kasse">Barkassen</a>.</p>
+    </details>
+
+    <h2>Bestellungen</h2>
+    @if (s.Bestellungen.Any(b => b is { Abholbereit: true, Erinnert: false } && (b.Mitglied || (b.OffenCent == 0 && b.Mail is not null))))
+    {
+        <p><button type="button" disabled="@laeuft" @onclick="() => AusfuehrenAsync(() => Dienst.BenachrichtigenAsync())">Allen schreiben, deren Ware bereitliegt</button></p>
+    }
+    <div class="filter">
+        <label>Name oder E-Mail suchen <input type="search" @bind="suche" @bind:event="oninput" /></label>
+        <label class="auswahl"><input type="checkbox" checked="@alle" @onchange="e => { alle = e.Value is true; return LadenAsync(); }" /> auch Erledigtes</label>
+    </div>
+    var treffer = s.Bestellungen.Where(Passt).ToList();
+    <p role="status">@treffer.Count @(treffer.Count == 1 ? "Bestellung" : "Bestellungen")@(treffer.Count > Hoechstens ? $", gezeigt werden die ersten {Hoechstens}; bitte genauer suchen" : "").</p>
+    <ul class="fundliste">
+        @foreach (var b in treffer.Take(Hoechstens))
+        {
+            var da = b.Posten.Where(p => !p.Ungueltig).ToList();
+            <li @key="b.Id">
+                <p><strong>@b.Name</strong> · @Vereinszeit.Lokal(b.Bestellt).ToString("dd.MM.yyyy")@(b.Mitglied ? " · Mitglied" : "")
+                    <span class="status @(b.OffenCent > 0 || b.ZuErstattenCent > 0 ? "offen" : "ok")">@(b.ZuErstattenCent > 0 ? $"{Geld.Text(b.ZuErstattenCent)} erstatten" : b.OffenCent > 0 ? $"{Geld.Text(b.OffenCent)} offen" : "bezahlt")</span></p>
+                <ul>@foreach (var p in b.Posten) { <li @key="p.Id">@p.Text@(p.Fuer is { } f ? $" für {f}" : ""): @Postenliste.Stand(p)</li> }</ul>
+                @if (b.Abholbereit)
+                {
+                    <p class="knopfreihe">
+                        @if (b.OffenCent == 0 || b.Mitglied) { <button type="button" class="knopf" disabled="@laeuft" aria-label="@($"{b.Name}: ausgeben")" @onclick="() => AusfuehrenAsync(() => Dienst.AusgebenAsync(b.Id))">Ausgeben@(b.OffenCent > 0 ? ", zahlt wie den Beitrag" : "")</button> }
+                        @if (b.OffenCent > 0)
+                        {
+                            @if (s.BarkasseName is not null) { <button type="button" disabled="@laeuft" aria-label="@($"{b.Name}: {Geld.Text(b.OffenCent)} bar kassieren und ausgeben")" @onclick="() => AusfuehrenAsync(() => Dienst.AusgebenAsync(b.Id, Zahlungsart.Bar))">@Geld.Text(b.OffenCent) bar</button> }
+                            <button type="button" disabled="@laeuft" aria-label="@($"{b.Name}: {Geld.Text(b.OffenCent)} mit Karte kassieren und ausgeben")" @onclick="() => AusfuehrenAsync(() => Dienst.AusgebenAsync(b.Id, Zahlungsart.Karte))">@Geld.Text(b.OffenCent) mit Karte</button>
+                        }
+                    </p>
+                }
+                @if (da.Count > 0)
+                {
+                    <details><summary>Umtauschen, zurücknehmen, stornieren</summary>
+                        <label>Was? <select @bind="posten"><option value="@Guid.Empty">bitte wählen</option>@foreach (var p in da) { <option value="@p.Id">@p.Text</option> }</select></label>
+                        @if (da.FirstOrDefault(p => p.Id == posten) is { } gewaehlt)
+                        {
+                            <div class="filter">
+                                <label>Tauschen gegen <select @bind="tausch"><option value="@Guid.Empty">bitte wählen</option>
+                                    @foreach (var v in s.Artikel.Where(x => x.Id == gewaehlt.ArtikelId).SelectMany(x => x.Varianten).Where(v => v.Id != gewaehlt.VarianteId)) { <option value="@v.Id">@v.Name (@v.Bestand)</option> }
+                                </select></label>
+                                <button type="button" disabled="@(laeuft || tausch == Guid.Empty)" @onclick="() => AusfuehrenAsync(() => Dienst.UmtauschenAsync(b.Id, gewaehlt.Id, tausch))">Umtauschen</button>
+                            </div>
+                            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuruecknehmenAsync(b.Id, [gewaehlt.Id], grund, bar))" @onsubmit:preventDefault>
+                                <label>Grund <input maxlength="200" required @bind="grund" placeholder="z. B. Widerruf" /></label>
+                                @if (s.BarkasseName is not null && b.OffenCent == 0) { <label class="auswahl"><input type="checkbox" @bind="bar" /> Geld jetzt bar zurückgeben</label> }
+                                <button type="submit" class="leise" disabled="@laeuft">@(gewaehlt.Ausgegeben ? "Zurücknehmen" : "Stornieren")</button>
+                            </form>
+                        }
+                    </details>
+                }
+            </li>
+        }
+    </ul>
+    <p><a href="shop/verwaltung">Sortiment und Bestand</a></p>
+}
+
+@code {
+    private const int Hoechstens = 30;
+
+    private readonly Dictionary<Guid, int> korb = [];
+    private Ausgabeansicht? a;
+    private FachlicherFehler? fehler;
+    private string? meldung;
+    private string suche = "", grund = "";
+    private Guid variante, posten, tausch;
+    private int menge = 1;
+    private decimal? gegeben;
+    private bool mitglied, bar, alle, laeuft;
+
+    /// <summary>Vom QR-Code der persönlichen Seite: nur diese Bestellung.</summary>
+    [SupplyParameterFromQuery(Name = "bestellung")] public Guid? Bestellung { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        alle = Bestellung is not null;
+        await LadenAsync();
+    }
+
+    private bool Passt(Ausgabezeile b) => suche.Length == 0 ? Bestellung is null || b.Id == Bestellung
+        : Suchtext.Normalisieren($"{b.Name} {b.Mail}").Contains(Suchtext.Normalisieren(suche), StringComparison.Ordinal);
+
+    private (Artikelzeile Artikel, Variantenzeile Variante) Finden(Guid v) => a!.Artikel.SelectMany(x => x.Varianten.Select(y => (x, y))).First(z => z.y.Id == v);
+
+    private string Name(Guid v) => Finden(v) is var (x, y) && x.Varianten.Count > 1 ? $"{x.Name}, {y.Name}" : Finden(v).Artikel.Name;
+
+    private long Summe => korb.Sum(k => (long)k.Value * (Finden(k.Key).Variante is var v && mitglied ? v.MitgliedCent ?? v.PreisCent : v.PreisCent));
+
+    private void Hinein()
+    {
+        if (variante != Guid.Empty && menge > 0)
+        {
+            korb[variante] = korb.GetValueOrDefault(variante) + menge;
+            (variante, menge, meldung) = (Guid.Empty, 1, null);
+        }
+    }
+
+    private Task VerkaufenAsync(Zahlungsart art) => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.VerkaufenAsync(new([.. korb.Select(k => new Warenwunsch(k.Key, k.Value))], art, mitglied, art == Zahlungsart.Bar && gegeben is { } g ? (int)Math.Round(g * 100, MidpointRounding.AwayFromZero) : null));
+        korb.Clear();
+        (gegeben, mitglied) = (null, false);
+        return r;
+    });
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            a = await Dienst.AnsichtAsync(alle);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler ??= f;
+        }
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        if (laeuft)
+        {
+            return;   // Doppeltipp
+        }
+
+        (fehler, meldung, laeuft) = (null, null, true);
+        try
+        {
+            meldung = (await aktion()).Meldung;
+            (posten, tausch, grund, bar) = (Guid.Empty, Guid.Empty, "", false);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await LadenAsync();
+        laeuft = false;
+    }
+}

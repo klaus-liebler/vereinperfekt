@@ -3,11 +3,12 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using VereinPerfekt.Application.Karten;
 using VereinPerfekt.Application.Laeufe;
+using VereinPerfekt.Application.Shop;
 
 namespace VereinPerfekt.Infrastructure.Hintergrund;
 
 /// <summary>
-/// Jede Minute: bezahlte Karten ausstellen und unbezahlte Plätze nach ihrer Frist freigeben (UC-1507), bezahlten Startplätzen ihre Nummer geben und
+/// Jede Minute: bezahlte Karten ausstellen und unbezahlte Plätze und Waren nach ihrer Frist freigeben (UC-1507, FA-2503), bezahlten Startplätzen ihre Nummer geben und
 /// Wartende nachrücken lassen (UC-2304, FA-2307).
 /// </summary>
 public sealed partial class Platzabgleich(IServiceScopeFactory bereiche, ILogger<Platzabgleich> log) : BackgroundService
@@ -18,6 +19,7 @@ public sealed partial class Platzabgleich(IServiceScopeFactory bereiche, ILogger
         do
         {
             await AusfuehrenAsync("Karten", d => d.GetRequiredService<KartenkaufDienst>().AbgleichenAsync(stoppingToken));
+            await AusfuehrenAsync("Vereinsshop", d => d.GetRequiredService<ShopkaufDienst>().AbgleichenAsync(stoppingToken));
             await AusfuehrenAsync("Startplätze", d => d.GetRequiredService<LaufmeldeDienst>().AbgleichenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));

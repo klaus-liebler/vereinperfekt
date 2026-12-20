@@ -31,7 +31,7 @@ public sealed partial class MollieAnbieter(HttpClient http, string schluessel, O
 
     /// <summary>Google Pay bietet Mollie nur innerhalb der Kartenzahlung an. Welche Zahlarten wirklich gehen, entscheidet das Profil im Mollie-Konto.</summary>
     public IReadOnlySet<(Zahlungszweck Zweck, Onlinezahlart Zahlart)> Moeglich { get; } =
-        new[] { Zahlungszweck.Beitrag, Zahlungszweck.Startgeld, Zahlungszweck.Ticket }
+        new[] { Zahlungszweck.Beitrag, Zahlungszweck.Startgeld, Zahlungszweck.Ticket, Zahlungszweck.Shop }
             .SelectMany(z => new[] { Onlinezahlart.PayPal, Onlinezahlart.Karte, Onlinezahlart.ApplePay, Onlinezahlart.Wero }.Select(a => (z, a))).ToHashSet();
 
     [GeneratedRegex("^tr_[A-Za-z0-9]{1,60}$")]

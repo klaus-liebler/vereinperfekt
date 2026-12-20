@@ -196,7 +196,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Forderung>().ToTable(t => t.HasCheckConstraint("Forderung_Zahler",
             "(\"ZahlerPersonId\" IS NULL) <> (\"BestellungId\" IS NULL) AND (\"BestellungId\" IS NULL OR \"BeitragslaufId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsposition>().ToTable(t => t.HasCheckConstraint("Forderungsposition_Wofuer",
-            "num_nonnulls(\"PersonId\", \"LaufstartId\", \"KarteId\") = 1 AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL)"));
+            "(\"Art\" = 'Ware') = (\"ArtikelpostenId\" IS NOT NULL) AND num_nonnulls(\"LaufstartId\", \"KarteId\", \"ArtikelpostenId\") + num_nonnulls(\"PersonId\") BETWEEN 1 AND (CASE WHEN \"Art\" = 'Ware' THEN 2 ELSE 1 END) AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
@@ -356,6 +356,17 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Karten.Karte>().HasOne<Domain.Karten.Kartenpreis>().WithMany().HasForeignKey(k => new { k.KartenpreisId, k.KartenverkaufId }).HasPrincipalKey(p => new { p.Id, p.KartenverkaufId }).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Domain.Karten.Karte>().ToTable(t => t.HasCheckConstraint("Karte_Stand",
             "(\"Code\" IS NULL) = (\"AusgestelltDurchId\" IS NULL) AND (\"EntwertetDurchId\" IS NULL OR \"AusgestelltDurchId\" IS NOT NULL)"));
+        builder.Entity<Domain.Finanzen.Bestellung>().ToTable(t => t.HasCheckConstraint("Bestellung_Wer", "\"PersonId\" IS NULL OR num_nonnulls(\"Name\", \"Mail\", \"Telefon\") = 0"));
+        builder.Entity<Domain.Shop.Artikel>().HasIndex(a => a.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Shop.Artikel>().ToTable(t => t.HasCheckConstraint("Artikel_Sammelbestellung",
+            "(\"Mindestmenge\" IS NULL OR (\"Mindestmenge\" > 0 AND \"BestellungBis\" IS NOT NULL)) AND (\"EingetroffenDurchId\" IS NULL OR \"BestellungBis\" IS NOT NULL)"));
+        builder.Entity<Domain.Shop.Artikelbild>().HasIndex(b => b.ArtikelId).IsUnique();
+        builder.Entity<Domain.Shop.Artikelvariante>().HasIndex(v => new { v.ArtikelId, v.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Shop.Artikelpreis>().HasIndex(p => new { p.ArtikelvarianteId, p.Gruppe }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Shop.Artikelpreis>().ToTable(t => t.HasCheckConstraint("Artikelpreis_Betrag", "\"BetragCent\" >= 0"));
+        builder.Entity<Domain.Shop.Bestandsbewegung>().ToTable(t => t.HasCheckConstraint("Bestandsbewegung_Menge", "\"Menge\" <> 0"));
+        builder.Entity<Domain.Shop.Artikelposten>().ToTable(t => t.HasCheckConstraint("Artikelposten_Menge", "\"Menge\" > 0 AND (\"Aufdruck\" IS NULL AND \"Rueckennummer\" IS NULL OR \"Menge\" = 1)"));
+        builder.Entity<Domain.Shop.Artikelposten>().HasOne<Domain.Shop.Artikelpreis>().WithMany().HasForeignKey(p => new { p.ArtikelpreisId, p.ArtikelvarianteId }).HasPrincipalKey(p => new { p.Id, p.ArtikelvarianteId }).OnDelete(DeleteBehavior.Restrict);
         ModellErgaenzen(builder);
     }
 
@@ -416,8 +427,8 @@ public static class Fremdschluessel
 {
     public static readonly IReadOnlySet<string> Polymorph = new HashSet<string> { "BezugId", "GegenstandId" };
 
-    /// <summary>Verweise, die zusammen mit einer zweiten Spalte geprüft werden: Platzgruppe und Platz im selben Saalplan, Preis und Karte im selben Verkauf.</summary>
-    public static readonly IReadOnlySet<(string Tabelle, string Spalte)> Zusammengesetzt = new HashSet<(string, string)> { ("Platz", "PlatzgruppeId"), ("Karte", "KartenpreisId") };
+    /// <summary>Verweise, die zusammen mit einer zweiten Spalte geprüft werden: Platzgruppe und Platz im selben Saalplan, Preis und Karte im selben Verkauf, Preis und Posten bei derselben Variante.</summary>
+    public static readonly IReadOnlySet<(string Tabelle, string Spalte)> Zusammengesetzt = new HashSet<(string, string)> { ("Platz", "PlatzgruppeId"), ("Karte", "KartenpreisId"), ("Artikelposten", "ArtikelpreisId") };
 
     /// <summary>Verweise auf den Vorgang heißen nach dem, was er getan hat: ErfasstDurchId, AngelegtDurchId, BeendetDurchId …</summary>
     private const string VorgangEndung = "Durch";

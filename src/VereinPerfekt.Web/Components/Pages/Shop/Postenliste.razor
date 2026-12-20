@@ -1,0 +1,18 @@
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+
+@* Posten einer Bestellung im Shop mit ihrem Stand. *@
+<ul class="fundliste">
+    @foreach (var p in Posten)
+    {
+        <li @key="p.Id">
+            <p><strong>@p.Text</strong>@(p.Fuer is { } f ? $" für {f}" : "")<br />@Geld.Text(p.SummeCent) · <span class="status @(p.Ungueltig || p.Ausgegeben ? "" : p.Abholbereit ? "ok" : "offen")">@Stand(p)</span></p>
+        </li>
+    }
+</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Postenzeile> Posten { get; set; } = [];
+
+    public static string Stand(Postenzeile p) => p.Ungueltig ? "storniert" : p.Ausgegeben ? "abgeholt" : p.Abholbereit ? "liegt bereit" : "noch nicht geliefert";
+}

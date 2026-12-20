@@ -10,6 +10,7 @@ using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Shop;
 using VereinPerfekt.Domain.Teilhabe;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Turniere;
@@ -173,6 +174,7 @@ public static class Demodaten
         Sommerfest(db, tag, verein, jonas, ute, anna, lena);
         Laeufe(db, tag, verein, jonas);
         Konzert(db, tag, verein, jonas, anna);
+        Shop(db, tag, verein, bernd, anna, mats);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -652,6 +654,74 @@ public static class Demodaten
                 db.Add(z);
             }
         }
+    }
+
+    /// <summary>Vereinsshop: Schal und Tasse ab Lager, Trikots als laufende Sammelbestellung, drei Bestellungen.</summary>
+    private static void Shop(Datenbank db, DateOnly tag, Guid verein, Guid bernd, Guid anna, Guid kind)
+    {
+        var anlage = V(db, "Vereinsshop eingerichtet", Zeitpunkt(tag.AddDays(-30)), bernd);
+        db.Add(Zeitachse.Erfassen(new Shopangaben
+        {
+            EinheitId = verein, Offen = true, Abholung = "dienstags 18 bis 19 Uhr in der Geschäftsstelle, Am Sportpark 26",
+            Text = "Sie können Ihre Bestellung 14 Tage lang nach der Abholung ohne Angabe von Gründen widerrufen. Bringen Sie die Ware ungetragen zurück, dann bekommen Sie Ihr Geld wieder. Bedruckte Trikots sind für Sie angefertigt und lassen sich nicht zurückgeben.",
+            BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == "Fanartikel und Vereinskleidung").Id, BarkasseId = db.Set<Barkasse>().Local.Single().Id,
+        }, tag.AddDays(-30), null, anlage));
+        (Artikel Artikel, Dictionary<string, (Artikelvariante Variante, Artikelpreis Preis, Artikelpreis Mitglied)> Varianten) Neuer(Artikel a, string bild, string alternativ, int cent, int mitglied, int bestand, params string[] namen)
+        {
+            a.Veroeffentlicht = true;
+            db.Add(Neu(a, anlage));
+            using var quelle = typeof(Demodaten).Assembly.GetManifestResourceStream($"VereinPerfekt.Bilder.{bild}.png")!;
+            using var inhalt = new MemoryStream();
+            quelle.CopyTo(inhalt);
+            db.Add(Neu(new Artikelbild { ArtikelId = a.Id, Alternativtext = alternativ, Format = Dateiformat.Png, Inhalt = inhalt.ToArray() }, anlage));
+            var varianten = new Dictionary<string, (Artikelvariante, Artikelpreis, Artikelpreis)>();
+            foreach (var (name, i) in namen.Select((n, i) => (n, i)))
+            {
+                var v = Neu(new Artikelvariante { ArtikelId = a.Id, Name = name, Reihenfolge = i, Warnschwelle = bestand > 0 ? 5 : null }, anlage);
+                var (p, m) = (Neu(new Artikelpreis { ArtikelvarianteId = v.Id, Gruppe = Preisgruppe.Normal, BetragCent = cent }, anlage), Neu(new Artikelpreis { ArtikelvarianteId = v.Id, Gruppe = Preisgruppe.Mitglied, BetragCent = mitglied }, anlage));
+                db.AddRange(v, p, m);
+                varianten[name] = (v, p, m);
+                if (bestand > 0)
+                {
+                    var b = new Bestandsbewegung { ArtikelvarianteId = v.Id, Art = Bewegungsart.Eingang, Menge = bestand };
+                    b.Durch(anlage);
+                    db.Add(b);
+                }
+            }
+
+            return (a, varianten);
+        }
+
+        var schal = Neuer(new() { Name = "Vereinsschal", Text = "Gestrickt, grün und gold, 140 cm lang." }, "schal", "Grüner Strickschal mit goldenen Streifen und Fransen", 1600, 1300, 24, "Standard");
+        var tasse = Neuer(new() { Name = "Tasse „SC26“", Text = "Steingut, 300 ml, spülmaschinenfest." }, "tasse", "Weiße Tasse mit grünem Band und goldenem Punkt", 900, 750, 6, "Standard");
+        var trikot = Neuer(new() { Name = "Heimtrikot der neuen Saison", Text = "Größe 140: Brustweite 42 cm, Länge 56 cm\nGröße 152: 45 cm, 60 cm\nGröße S: 50 cm, 68 cm\nGröße M: 53 cm, 71 cm\nGröße L: 56 cm, 74 cm", BestellungBis = tag.AddDays(14),
+            Mindestmenge = 20, Aufdruck = true }, "trikot", "Grünes Trikot mit goldenem Kragen und goldenem Streifen", 3900, 3200, 0, "140", "152", "S", "M", "L");
+
+        void Bestellen(int vorTagen, string? name, Guid? person, Zahlweg weg, bool bezahlt, params (Artikelvariante Variante, Artikelpreis Preis, int Menge, string? Aufdruck, int? Nummer, string Artikel)[] posten)
+        {
+            var vorgang = V(db, "Im Vereinsshop bestellt", Zeitpunkt(tag.AddDays(-vorTagen)), person, kanal: person is null ? Kanal.Oeffentlich : Kanal.App);
+            var b = Neu(new Bestellung { Name = name, Mail = name is null ? null : $"shop{vorTagen}@verein.example.org", PersonId = person, Zahlweg = weg }, vorgang);
+            var f = new Forderung { Nummer = db.Set<Forderung>().Local.Select(x => x.Nummer).DefaultIfEmpty().Max() + 1, BestellungId = person is null ? b.Id : null, ZahlerPersonId = person, Faellig = tag.AddDays(14 - vorTagen) };
+            f.Durch(vorgang);
+            db.AddRange(b, f);
+            foreach (var p in posten)
+            {
+                var zeile = Neu(new Artikelposten { BestellungId = b.Id, ArtikelvarianteId = p.Variante.Id, ArtikelpreisId = p.Preis.Id, Menge = p.Menge, Aufdruck = p.Aufdruck, Rueckennummer = p.Nummer, FuerPersonId = person is null ? null : kind }, vorgang);
+                db.AddRange(zeile, new Forderungsposition { ForderungId = f.Id, ArtikelpostenId = zeile.Id, PersonId = zeile.FuerPersonId, Art = Positionsart.Ware, BetragCent = p.Menge * p.Preis.BetragCent, Text = $"{p.Menge} × {p.Artikel}" });
+            }
+
+            if (bezahlt)
+            {
+                var z = new Domain.Finanzen.Zahlung { ForderungId = f.Id, Art = Zahlungsart.Ueberweisung, BetragCent = posten.Sum(p => (long)p.Menge * p.Preis.BetragCent), Buchungstag = tag.AddDays(-vorTagen) };
+                z.Durch(vorgang);
+                db.Add(z);
+            }
+        }
+
+        var (s, t, m152, mM) = (schal.Varianten["Standard"], tasse.Varianten["Standard"], trikot.Varianten["152"], trikot.Varianten["M"]);
+        Bestellen(6, "Hilke Petersen", null, Zahlweg.Ueberweisung, true, (s.Variante, s.Preis, 2, null, null, "Vereinsschal"), (t.Variante, t.Preis, 1, null, null, "Tasse „SC26“"));
+        Bestellen(4, "Ole Janssen", null, Zahlweg.Ueberweisung, true, (mM.Variante, mM.Preis, 1, "OLE", 7, "Heimtrikot der neuen Saison"));
+        Bestellen(2, null, anna, Zahlweg.Beitragskonto, false, (m152.Variante, m152.Mitglied, 1, "MATS", 10, "Heimtrikot der neuen Saison"));
     }
 
     /// <summary>Satzung mit einer früheren und der geltenden Fassung, Entwurf für die Hauptversammlung, dazu eine Hallenordnung.</summary>

@@ -79,6 +79,8 @@ public enum Positionsart
     Startgeld,
     [Description("Eintritt")]
     Eintritt,
+    [Description("Artikel")]
+    Ware,
 
     /// <summary>Was die Bank dem Verein für eine zurückgegebene Lastschrift berechnet (UC-303).</summary>
     [Description("Kosten der Rücklastschrift")]
@@ -104,6 +106,9 @@ public class Forderungsposition
 
     /// <summary>Die Eintrittskarte, für die gezahlt wird; nur beim Eintritt.</summary>
     public Guid? KarteId { get; set; }
+
+    /// <summary>Was im Shop bestellt wurde; nur bei <see cref="Positionsart.Ware"/>.</summary>
+    public Guid? ArtikelpostenId { get; set; }
 
     /// <summary>Die zurückgegebene Lastschrift, deren Kosten weitergegeben werden; nur bei <see cref="Positionsart.Ruecklastschrift"/>.</summary>
     public Guid? LastschriftId { get; set; }

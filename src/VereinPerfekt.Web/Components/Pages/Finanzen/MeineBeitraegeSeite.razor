@@ -23,7 +23,7 @@
 {
     var f = b.Forderung;
     <section aria-labelledby="@($"f{f.Nummer}")">
-        <h2 id="@($"f{f.Nummer}")">Beitrag RE@(f.Nummer): @Geld.Text(f.BetragCent)</h2>
+        <h2 id="@($"f{f.Nummer}")">Rechnung RE@(f.Nummer): @Geld.Text(f.BetragCent)</h2>
         <PostenTabelle Zeilen="b.Positionen" />
         @if (f.Stand == Forderungsstand.Bezahlt)
         {
@@ -45,7 +45,7 @@
                 <p class="knopfreihe">
                     @foreach (var z in zahlarten)
                     {
-                        <button type="button" disabled="@laeuft" aria-label="@($"Beitrag RE{f.Nummer} mit {Anzeige.Text(z)} bezahlen")" @onclick="() => BezahlenAsync(f.Id, z)">@Anzeige.Text(z)</button>
+                        <button type="button" disabled="@laeuft" aria-label="@($"Rechnung RE{f.Nummer} mit {Anzeige.Text(z)} bezahlen")" @onclick="() => BezahlenAsync(f.Id, z)">@Anzeige.Text(z)</button>
                     }
                 </p>
             }

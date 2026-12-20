@@ -1,0 +1,232 @@
+@page "/shop/verwaltung/neu"
+@page "/shop/verwaltung/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Shop
+@inject ShopDienst Dienst
+@inject NavigationManager Navigation
+
+@* Ein Artikel: Angaben, Bild, Bestand, Sammelbestellung (UC-2501, UC-2504). *@
+<PageTitle>@(a?.Name ?? "Artikel anlegen") – VereinPerfekt</PageTitle>
+<p><a href="shop/verwaltung">Vereinsshop</a></p>
+<h1>@(a?.Name ?? "Artikel anlegen")</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+@if (geladen)
+{
+    @if (a is { } x)
+    {
+        <p class="knopfreihe">
+            <span class="status @(x.Veroeffentlicht ? "ok" : "offen")">@(x.Veroeffentlicht ? "Steht im Shop" : "Noch verborgen")</span>
+            <button type="button" class="@(x.Veroeffentlicht ? "leise" : "knopf")" @onclick="() => AusfuehrenAsync(() => Dienst.VeroeffentlichenAsync(x.Id, !x.Veroeffentlicht))">@(x.Veroeffentlicht ? "Verbergen" : "Veröffentlichen")</button>
+        </p>
+
+        @if (x.Sammelbestellung)
+        {
+            <section aria-labelledby="sammel"><h2 id="sammel">Sammelbestellung</h2>
+                <p>Bis @x.BestellungBis!.Value.ToString("dd.MM.yyyy"): <strong>@x.Verkauft bestellt</strong>@(x.Mindestmenge is { } min ? $", nötig sind mindestens {min}" : "").</p>
+                @if (doppelt.Count > 0) { <p class="hinweis">Mehrfach bestellte Rückennummern: @string.Join(", ", doppelt). In einem Team darf es jede nur einmal geben; bitte nachfragen.</p> }
+                <div class="knopfreihe">
+                    <form method="post" action="shop/verwaltung/@x.Id/liste" data-enhance="false"><AntiforgeryToken /><button type="submit">Liste für den Lieferanten (CSV)</button></form>
+                    @if (!x.Eingetroffen) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.EingetroffenAsync(x.Id))">Lieferung ist da</button> }
+                </div>
+                <p class="fussnote">@(x.Eingetroffen ? "Geliefert. Überzähliges steht nach einem Wareneingang zum Verkauf am Stand bereit." : "Die Liste nennt keine Namen der Bestellenden. „Lieferung ist da“ macht alles abholbereit.")</p>
+            </section>
+        }
+
+        @if (!x.Sammelbestellung || x.Eingetroffen)
+        {
+            <section aria-labelledby="bestand"><h2 id="bestand">Bestand</h2>
+                <div class="rollbar" tabindex="0" role="region" aria-label="Bestand"><table>
+                    <thead><tr><th scope="col">Ausführung</th><th scope="col">Verfügbar</th><th scope="col">Verkauft oder bestellt</th></tr></thead>
+                    <tbody>@foreach (var v in x.Varianten) { <tr @key="v.Id"><th scope="row">@v.Name</th><td>@v.Bestand@(v.Knapp ? " (knapp)" : "")</td><td>@v.Verkauft</td></tr> }</tbody>
+                </table></div>
+                <form class="filter" @onsubmit="BuchenAsync" @onsubmit:preventDefault>
+                    <label>Was? <select @bind="bewegung">@foreach (var w in Enum.GetValues<Bewegungsart>()) { <option value="@w">@Anzeige.Text(w)</option> }</select></label>
+                    <label>Ausführung <select @bind="variante">@foreach (var v in x.Varianten) { <option value="@v.Id">@v.Name</option> }</select></label>
+                    <label>@(bewegung == Bewegungsart.Inventur ? "Gezählt, auch Zurückgelegtes" : "Stück") <input type="number" min="0" max="100000" inputmode="numeric" class="schmal" required @bind="menge" /></label>
+                    <label>@(bewegung is Bewegungsart.Abgabe or Bewegungsart.Schwund ? "Wofür oder warum?" : "Bemerkung (freiwillig)") <input maxlength="200" @bind="grund" /></label>
+                    <button type="submit">Buchen</button>
+                </form>
+                @if (bewegungen.Count > 0)
+                {
+                    <details><summary>Letzte Buchungen</summary><ul>
+                        @foreach (var b in bewegungen) { <li>@Vereinszeit.Lokal(b.Wann).ToString("dd.MM.yyyy HH:mm"): @(b.Menge > 0 ? "+" : "")@b.Menge @b.Variante, @Anzeige.Text(b.Art)@(b.Grund is null ? "" : $" ({b.Grund})")@(b.Wer is null ? "" : $", {b.Wer}")</li> }
+                    </ul></details>
+                }
+            </section>
+        }
+
+        <section aria-labelledby="bild"><h2 id="bild">Bild</h2>
+            @if (x.BildId is { } bild) { <p><img class="artikelbild" src="shop/bild/@bild" alt="@x.Alternativtext" /></p> }
+            <form class="formular" @onsubmit="BildAsync" @onsubmit:preventDefault>
+                <label>Foto (JPG oder PNG, höchstens @(Artikelbild.HoechstensBytes / 1024 / 1024) MB) <InputFile @key="dateiwahl" OnChange="e => datei = e.File" accept="image/jpeg,image/png" /></label>
+                <label>Was ist zu sehen? (für Menschen, die das Bild nicht sehen) <input maxlength="200" required @bind="alternativ" /></label>
+                <p class="knopfreihe"><button type="submit" disabled="@(datei is null)">Bild speichern</button>
+                    @if (x.BildId is not null) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.BildSetzenAsync(x.Id, null, null))">Bild entfernen</button> }</p>
+            </form>
+        </section>
+    }
+
+    <section aria-labelledby="angaben"><h2 id="angaben">Angaben</h2>
+        <form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
+            <label>Name <input maxlength="200" required @bind="name" /></label>
+            <label>Beschreibung, bei Kleidung mit Maßen <textarea rows="4" maxlength="5000" @bind="text"></textarea></label>
+            <label class="auswahl"><input type="checkbox" @bind="aufdruck" /> Kann mit Name und Nummer bedruckt werden</label>
+            <label class="auswahl"><input type="checkbox" @bind="sammel" /> Sammelbestellung: erst sammeln, dann einmal beim Lieferanten bestellen</label>
+            @if (sammel)
+            {
+                <label>Bestellen bis <input type="date" required @bind="bis" /></label>
+                <label>Mindestmenge (freiwillig) <input type="number" min="1" inputmode="numeric" class="schmal" @bind="mindest" /></label>
+            }
+            <fieldset><legend>Größen und Ausführungen</legend>
+                @foreach (var (v, i) in varianten.Select((v, i) => (v, i)))
+                {
+                    <div class="filter" @key="v">
+                        <label>Name <input maxlength="200" required="@(varianten.Count > 1)" @bind="v.Name" placeholder="z. B. Größe M" /></label>
+                        <label>Preis (Euro) <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="v.Preis" /></label>
+                        <label>Für Mitglieder (freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="v.Mitglied" /></label>
+                        @if (!sammel) { <label>Warnen ab <input type="number" min="0" inputmode="numeric" class="schmal" @bind="v.Warnen" /></label> }
+                        @if (varianten.Count > 1) { <button type="button" class="leise" aria-label="@($"Ausführung {i + 1} entfernen")" @onclick="() => varianten.Remove(v)">Entfernen</button> }
+                    </div>
+                }
+                <button type="button" class="leise" @onclick="() => varianten.Add(new() { Preis = varianten.LastOrDefault()?.Preis, Mitglied = varianten.LastOrDefault()?.Mitglied })">Weitere Ausführung</button>
+            </fieldset>
+            <p class="fussnote">Ein neuer Preis gilt für neue Bestellungen. Was schon bestellt ist, bleibt beim alten.</p>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+    </section>
+    @if (a is { } y) { <p><button type="button" class="leise" @onclick="() => StreichenAsync(y.Id)">Aus dem Sortiment nehmen</button></p> }
+}
+
+@code {
+    private sealed class Eingabe
+    {
+        public Guid? Id { get; init; }
+        public string Name { get; set; } = "";
+        public decimal? Preis { get; set; }
+        public decimal? Mitglied { get; set; }
+        public int? Warnen { get; set; }
+    }
+
+    private List<Eingabe> varianten = [new()];
+    private Artikelzeile? a;
+    private IReadOnlyList<Bewegungszeile> bewegungen = [];
+    private IReadOnlyList<int> doppelt = [];
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+    private IBrowserFile? datei;
+    private string name = "", alternativ = "";
+    private string? text, grund;
+    private DateOnly? bis;
+    private Guid variante;
+    private int? mindest;
+    private int menge, dateiwahl;
+    private Bewegungsart bewegung;
+    private bool aufdruck, sammel, geladen;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            await LadenAsync();
+            geladen = true;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task LadenAsync()
+    {
+        a = (await Dienst.AnsichtAsync()).Artikel.FirstOrDefault(x => x.Id == Id);
+        if (a is not { } x)
+        {
+            return;
+        }
+
+        (name, text, aufdruck, sammel, bis, mindest, alternativ) = (x.Name, x.Text, x.Aufdruck, x.Sammelbestellung, x.BestellungBis, x.Mindestmenge, x.Alternativtext ?? "");
+        varianten = [.. x.Varianten.Select(v => new Eingabe { Id = v.Id, Name = v.Name, Preis = v.PreisCent / 100m, Mitglied = v.MitgliedCent / 100m, Warnen = v.Warnschwelle })];
+        variante = x.Varianten.Any(v => v.Id == variante) ? variante : x.Varianten[0].Id;
+        bewegungen = await Dienst.BewegungenAsync(x.Id);
+        doppelt = x.Sammelbestellung ? await Dienst.DoppelteNummernAsync(x.Id) : [];
+    }
+
+    private static int? Cent(decimal? euro) => euro is { } e ? (int)Math.Round(e * 100, MidpointRounding.AwayFromZero) : null;
+
+    private async Task SpeichernAsync()
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            var r = await Dienst.SpeichernAsync(a?.Id, new(name, text, aufdruck, sammel ? bis ?? throw new FachlicherFehler("DATUM", "Bitte angeben, bis wann bestellt werden kann.") : null, sammel ? mindest : null,
+                [.. varianten.Select(v => new Variantenangabe(v.Id, v.Name, Cent(v.Preis) ?? 0, Cent(v.Mitglied), sammel ? null : v.Warnen))]));
+            if (a is null)
+            {
+                Navigation.NavigateTo($"shop/verwaltung/{r.Id}");
+                return;
+            }
+
+            schritte = r.Schritte;
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private Task BuchenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.BuchenAsync(variante, bewegung, menge, grund);
+        (menge, grund) = (0, null);
+        return r;
+    });
+
+    private Task BildAsync() => AusfuehrenAsync(async () =>
+    {
+        if (datei is null || datei.Size > Artikelbild.HoechstensBytes)
+        {
+            throw new FachlicherFehler("BILD", $"Bitte ein Foto mit höchstens {Artikelbild.HoechstensBytes / 1024 / 1024} MB wählen.");
+        }
+
+        using var inhalt = new MemoryStream();
+        await using var quelle = datei.OpenReadStream(Artikelbild.HoechstensBytes);
+        await quelle.CopyToAsync(inhalt);
+        var r = await Dienst.BildSetzenAsync(a!.Id, inhalt.ToArray(), alternativ);
+        datei = null;
+        dateiwahl++;   // leert die Dateiauswahl
+        return r;
+    });
+
+    private async Task StreichenAsync(Guid id)
+    {
+        try
+        {
+            await Dienst.StreichenAsync(id);
+            Navigation.NavigateTo("shop/verwaltung");
+        }
+        catch (FachlicherFehler f)
+        {
+            (fehler, schritte) = (f, null);
+        }
+    }
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

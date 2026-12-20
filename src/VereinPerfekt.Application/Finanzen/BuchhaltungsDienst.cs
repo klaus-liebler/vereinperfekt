@@ -4,6 +4,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Karten;
+using VereinPerfekt.Domain.Shop;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Finanzen;
@@ -65,7 +66,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         ("Bankgebühren", Sphaere.Ideell), ("Durchlaufende Posten", Sphaere.Ideell), ("Kassendifferenz", Sphaere.Ideell), ("Übungsleitung und Dirigat", Sphaere.Ideell),
         ("Geräte, Instrumente und Material", Sphaere.Ideell), ("Zinsen", Sphaere.Vermoegensverwaltung), ("Vermietung und Verpachtung", Sphaere.Vermoegensverwaltung),
         ("Eintritte", Sphaere.Zweckbetrieb), ("Startgelder", Sphaere.Zweckbetrieb), ("Hallen- und Raummiete", Sphaere.Zweckbetrieb), ("Veranstaltungskosten", Sphaere.Zweckbetrieb),
-        ("Speisen und Getränke", Sphaere.Wirtschaftlich), ("Wareneinkauf", Sphaere.Wirtschaftlich), ("Werbung und Sponsoring", Sphaere.Wirtschaftlich),
+        ("Speisen und Getränke", Sphaere.Wirtschaftlich), ("Wareneinkauf", Sphaere.Wirtschaftlich), ("Fanartikel und Vereinskleidung", Sphaere.Wirtschaftlich), ("Werbung und Sponsoring", Sphaere.Wirtschaftlich),
     ];
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
@@ -514,6 +515,15 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                                                select (Guid?)k.BuchungskategorieId).FirstOrDefault()
                               join k in db.Q<Buchungskategorie>() on kategorie equals k.Id
                               select new { k.Sphaere, k.Name, z.BetragCent }).ToListAsync(abbruch);
+        // Der Shop zählt in der Kategorie, die am Tag der Zahlung galt.
+        var shopangaben = await db.Q<Shopangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch);
+        var kategorien = await db.Q<Buchungskategorie>().AsNoTracking().Where(k => shopangaben.Select(a => a.BuchungskategorieId).Contains(k.Id)).ToDictionaryAsync(k => k.Id, abbruch);
+        foreach (var z in await zahlungen.Where(z => db.Q<Forderungsposition>().Any(p => p.ForderungId == z.ForderungId && p.Art == Positionsart.Ware)).Select(z => new { z.Buchungstag, z.BetragCent }).ToListAsync(abbruch))
+        {
+            var k = kategorien[(shopangaben.FirstOrDefault(a => a.GiltAm(z.Buchungstag)) ?? shopangaben.MaxBy(a => a.GueltigVon)!).BuchungskategorieId];
+            eintritt.Add(new { k.Sphaere, k.Name, z.BetragCent });
+        }
+
         foreach (var g in eintritt.GroupBy(e => (e.Sphaere, e.Name)))
         {
             var i = zeilen.FindIndex(z => z.Sphaere == g.Key.Sphaere && z.Kategorie == g.Key.Name);

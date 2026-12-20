@@ -262,7 +262,7 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var karten = (await Kartenbestand.ZeilenAsync(db, db.Q<Karte>().Where(x => x.KartenverkaufId == k.Id), abbruch)).ToLookup(x => x.BestellungId);
         var ids = karten.Select(g => g.Key).ToList();
         var bestellungen = await db.Q<Bestellung>().AsNoTracking().Include(b => b.AngelegtDurch).Where(b => ids.Contains(b.Id)).ToListAsync(abbruch);
-        var geld = await Kartenbestand.GeldAsync(db, ids, abbruch);
+        var geld = await Bestellgeld.StandAsync(db, ids, abbruch);
         return bestellungen.OrderByDescending(b => b.Id).Select(b =>
         {
             var g = geld.GetValueOrDefault(b.Id) ?? new(0, 0, false);

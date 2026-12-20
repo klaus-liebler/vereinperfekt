@@ -67,6 +67,12 @@ public static class VereinPerfektBefehle
             .Ansicht("Aufgaben", "aufgaben", "todo zu tun erledigen aufgabenkorb zuständig", nummer: 72)
             .Ansicht("Checklisten-Vorlagen", "veranstaltungen/vorlagen", "vorlage checkliste pfingstturnier konzert jahreshauptversammlung wiederverwenden", nummer: 73)
             .Ansicht("Saalpläne", "veranstaltungen/saalplaene", "saalplan plätze reihen sitzplatz rollstuhlplatz bühne karten tickets", nummer: 74))
+        .Bereich("Vereinsshop", g => g
+            .Ansicht("Vereinsshop", "shop", "fanartikel schal trikot vereinskleidung kaufen bestellen", oeffentlich: true, nummer: 82)
+            .Ansicht("Meine Bestellungen", "shop/bestellungen", "shop bestellt abholen", nummer: 83)
+            .Ansicht("Ausgabe und Verkauf", "shop/ausgabe", "shop abholung ausgeben stand kassieren umtausch rückgabe", nummer: 84)
+            .Ansicht("Sortiment und Bestand", "shop/verwaltung", "shop artikel größen lager inventur sammelbestellung lieferant preis", nummer: 85)
+            .Formular("Artikel anlegen", "shop/verwaltung/neu", "shop neuer artikel", nummer: 86))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)

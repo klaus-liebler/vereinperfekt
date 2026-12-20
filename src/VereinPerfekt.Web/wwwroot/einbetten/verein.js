@@ -259,14 +259,17 @@
    * Kartenkauf mit Platzwahl (FA-1505): <verein-karten code="…"></verein-karten>. Zeigt die Seite von VereinPerfekt im Rahmen und passt dessen Höhe an.
    * Bezahlt wird danach auf einer eigenen Seite, weil Zahlungsanbieter sich nicht in fremde Seiten einbetten lassen.
    */
-  class VereinKarten extends HTMLElement {
+  class VereinRahmen extends HTMLElement {
+    /** Pfad und Titel der eingebetteten Seite; ohne Pfad bleibt das Element leer. */
+    seite() { return null; }
+
     connectedCallback() {
-      const code = this.getAttribute('code') || '';
-      if (this.firstChild || !/^[A-Za-z0-9_-]+$/.test(code)) { return; }
+      const seite = this.seite();
+      if (this.firstChild || !seite) { return; }
       const server = (this.getAttribute('server') || skriptServer).replace(/\/$/, '');
       const rahmen = document.createElement('iframe');
-      rahmen.src = server + '/karten/' + code + '?rahmen=1';
-      rahmen.title = 'Karten kaufen';
+      rahmen.src = server + seite.pfad + '?rahmen=1';
+      rahmen.title = seite.titel;
       rahmen.style.cssText = 'width:100%;height:900px;border:0';
       this.append(rahmen);
       window.addEventListener('message', (e) => {
@@ -277,6 +280,19 @@
     }
   }
 
+  class VereinKarten extends VereinRahmen {
+    seite() {
+      const code = this.getAttribute('code') || '';
+      return /^[A-Za-z0-9_-]+$/.test(code) ? { pfad: '/karten/' + code, titel: 'Karten kaufen' } : null;
+    }
+  }
+
+  /** <verein-shop></verein-shop>: der Vereinsshop auf der Vereinswebsite. */
+  class VereinShop extends VereinRahmen {
+    seite() { return { pfad: '/shop', titel: 'Vereinsshop' }; }
+  }
+
   customElements.define('verein-karten', VereinKarten);
+  customElements.define('verein-shop', VereinShop);
   customElements.define('verein-mitgliedsantrag', VereinMitgliedsantrag);
 })();

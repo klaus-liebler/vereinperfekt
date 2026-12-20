@@ -1,0 +1,125 @@
+@page "/shop/verwaltung"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+@inject ShopDienst Dienst
+@inject NavigationManager Navigation
+@inject TimeProvider Uhr
+
+@* Sortiment, Absatz und Einstellungen des Shops (UC-2501, UC-2510). *@
+<PageTitle>Vereinsshop: Sortiment – VereinPerfekt</PageTitle>
+<h1>Vereinsshop<small>Sortiment und Bestand</small></h1>
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+@if (v is { } a)
+{
+    @if (a.Einstellung is null) { <p class="hinweis">Der Shop ist noch nicht eingerichtet. Bitte zuerst unten die Einstellungen ausfüllen.</p> }
+    <p class="knopfreihe">
+        <a class="knopf" href="shop/verwaltung/neu">Artikel anlegen</a>
+        <a href="shop/ausgabe">Ausgabe und Verkauf</a>
+        <a href="shop">Shop ansehen</a>
+    </p>
+    @if (a.Artikel.Any(x => !x.Sammelbestellung && x.Varianten.Any(w => w.Knapp)))
+    {
+        <section aria-labelledby="knapp"><h2 id="knapp">Bald nachbestellen</h2>
+            <ul>@foreach (var x in a.Artikel.Where(x => !x.Sammelbestellung)) { foreach (var w in x.Varianten.Where(w => w.Knapp)) { <li @key="w.Id"><a href="shop/verwaltung/@x.Id">@x.Name</a>@(x.Varianten.Count > 1 ? $", {w.Name}" : ""): noch @w.Bestand</li> } }</ul>
+        </section>
+    }
+    <h2>Artikel (@a.Artikel.Count)</h2>
+    @if (a.Artikel.Count == 0) { <p>Noch keine Artikel.</p> }
+    <ul class="fundliste">
+        @foreach (var x in a.Artikel)
+        {
+            <li @key="x.Id">
+                <p><strong><a href="shop/verwaltung/@x.Id">@x.Name</a></strong> <span class="status @(x.Veroeffentlicht ? "ok" : "offen")">@(x.Veroeffentlicht ? "im Shop" : "verborgen")</span></p>
+                <p>@(x.Sammelbestellung ? $"Sammelbestellung bis {x.BestellungBis:dd.MM.yyyy}{(x.Eingetroffen ? ", geliefert" : "")}: {x.Verkauft} bestellt{(x.Mindestmenge is { } min ? $" von mindestens {min}" : "")}"
+                    : string.Join(", ", x.Varianten.Select(w => x.Varianten.Count > 1 ? $"{w.Name}: {w.Bestand}" : $"{w.Bestand} verfügbar")))</p>
+            </li>
+        }
+    </ul>
+
+    <details class="posten" @ontoggle="AbsatzAsync"><summary>Absatz @jahr</summary>
+        @if (absatz is { Count: 0 }) { <p>Noch nichts verkauft.</p> }
+        @if (absatz is { Count: > 0 } z)
+        {
+            <div class="rollbar" tabindex="0" role="region" aria-label="Absatz"><table>
+                <thead><tr><th scope="col">Artikel</th><th scope="col">Ausführung</th><th scope="col">Menge</th><th scope="col">Umsatz</th></tr></thead>
+                <tbody>@foreach (var y in z) { <tr @key="(y.Artikel, y.Variante)"><td>@y.Artikel</td><td>@y.Variante</td><td>@y.Menge</td><td>@Geld.Text(y.Umsatz)</td></tr> }</tbody>
+                <tfoot><tr><th scope="row" colspan="2">Zusammen</th><td>@z.Sum(y => y.Menge)</td><td>@Geld.Text(z.Sum(y => y.Umsatz))</td></tr></tfoot>
+            </table></div>
+            <p class="fussnote">Bestellt ohne Zurückgegebenes, gleich ob schon bezahlt. Was eingegangen ist, steht unter <a href="finanzen/jahr">Einnahmen und Ausgaben</a>.</p>
+        }
+    </details>
+
+    <details class="posten" open="@(a.Einstellung is null)"><summary>Einstellungen</summary>
+        <form class="formular" @onsubmit="EinstellenAsync" @onsubmit:preventDefault>
+            <label class="auswahl"><input type="checkbox" @bind="offen" /> Shop ist geöffnet</label>
+            <label>Abholung: wo und wann? <input maxlength="400" required @bind="abholung" placeholder="z. B. dienstags 18 bis 19 Uhr in der Geschäftsstelle" /></label>
+            <label>Widerruf und Rückgabe <textarea rows="6" maxlength="20000" required @bind="bedingungen"></textarea></label>
+            <p class="fussnote">Wer online verkauft, muss über das Widerrufsrecht belehren (⚑ Text rechtlich prüfen lassen).</p>
+            <label>Einnahmen zählen zu
+                <select required @bind="kategorie">
+                    <option value="@Guid.Empty">bitte wählen</option>
+                    @foreach (var k in a.Kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }
+                </select></label>
+            <label>Barkasse für den Verkauf am Stand
+                <select @bind="kasse"><option value="">keine, nur Kartenzahlung</option>@foreach (var k in a.Kassen) { <option value="@k.Id">@k.Name</option> }</select></label>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+        <h3>Auf der Vereinswebsite</h3>
+        <p>Dieser Code zeigt den Shop direkt auf der Seite. Die Website muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
+        <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{Navigation.BaseUri}einbetten/verein.js\" defer></script>\n<verein-shop></verein-shop>")</textarea>
+    </details>
+}
+
+@code {
+    private Shopverwaltung? v;
+    private IReadOnlyList<Absatzzeile>? absatz;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+    private string abholung = "", bedingungen = "";
+    private Guid kategorie;
+    private Guid? kasse;
+    private bool offen = true;
+    private int jahr;
+
+    protected override async Task OnInitializedAsync()
+    {
+        jahr = Vereinszeit.Heute(Uhr).Year;
+        await LadenAsync();
+        if (v?.Einstellung is { } e)
+        {
+            (offen, abholung, bedingungen, kategorie, kasse) = (e.Offen, e.Abholung, e.Bedingungen, e.BuchungskategorieId, e.BarkasseId);
+        }
+    }
+
+    private async Task LadenAsync()
+    {
+        try
+        {
+            v = await Dienst.AnsichtAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task AbsatzAsync() => absatz ??= await Dienst.AbsatzAsync(jahr);
+
+    private async Task EinstellenAsync()
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await Dienst.EinstellenAsync(new(offen, abholung, bedingungen, kategorie, kasse));
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        await LadenAsync();
+    }
+}

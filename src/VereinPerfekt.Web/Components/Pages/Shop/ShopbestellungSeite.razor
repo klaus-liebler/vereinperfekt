@@ -1,0 +1,126 @@
+@page "/shop/bestellung/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+@inject ShopkaufDienst Dienst
+@inject ShopDienst Verwaltung
+@inject OnlinezahlungsDienst Online
+@inject NavigationManager Navigation
+@inject IAusfuehrung Ausfuehrung
+
+@* Persönliche Seite einer Bestellung im Shop: bezahlen, abholen, abbestellen. *@
+<PageTitle>Meine Bestellung</PageTitle>
+<HeadContent><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex" /></HeadContent>
+<h1>Meine Bestellung<small>Vereinsshop</small></h1>
+@if (geladen && m is null)
+{
+    <p class="hinweis" role="alert">Dieser Link gilt nicht (mehr). Einige Zeit nach der Abholung löschen wir alle Bestellungen.</p>
+}
+else if (m is { } b)
+{
+    var gueltig = b.Posten.Where(p => !p.Ungueltig).ToList();
+    @if (rueckkehr is { } r) { <Zahlungsrueckkehr Stand="r" /> }
+    else if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Diese Seite gehört Ihnen.@(b.Zahlweg == Zahlweg.Online && b.Offen.Count > 0 ? "" : " Den Link haben wir Ihnen auch gemailt.")</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+    <FehlerHinweis Fehler="fehler" />
+    @if (fuehrt) { <p class="hinweis"><a href="shop/ausgabe?bestellung=@b.Id">Diese Bestellung ausgeben</a></p> }
+
+    @if (b.FreiAb is { } frei)
+    {
+        var bis = Vereinszeit.Lokal(frei);
+        <section aria-labelledby="zahlen">
+            <h2 id="zahlen">Noch zu zahlen: @Geld.Text(b.Offen.Sum(o => o.Forderung.OffenCent))</h2>
+            <p>@(b.Zahlweg switch
+            {
+                Zahlweg.Online => $"Die Ware liegt bis {bis:HH:mm} Uhr für Sie zurück.",
+                Zahlweg.Ueberweisung => $"Das Geld muss bis zum {bis.AddDays(-1):dd.MM.yyyy} bei uns sein. Danach verfällt die Bestellung.",
+                _ => $"Bezahlt wird bei der Abholung. Die Ware liegt bis zum {bis.AddDays(-1):dd.MM.yyyy} für Sie zurück.",
+            })</p>
+            @if (b.ZahlungLaeuft) { <p>Eine Zahlung ist begonnen. Sie können sie hier fortsetzen.</p> }
+            @if (b.Zahlarten.Count > 0)
+            {
+                <Onlinezahlen Zahlarten="b.Zahlarten" Zurueck="@($"shop/bestellung/{Code}")" Bezahlen="(art, zurueck) => Dienst.BezahlenAsync(Code, art, zurueck)" />
+            }
+            @if (b.Zahlweg == Zahlweg.Ueberweisung)
+            {
+                @foreach (var (f, u) in b.Offen)
+                {
+                    if (u is not null) { <Ueberweisungsblock @key="f.Nummer" Angaben="u" BetragCent="f.OffenCent" /> }
+                }
+            }
+        </section>
+    }
+
+    <h2>@(gueltig.Count == 0 ? "Nichts mehr bestellt" : "Bestellt")</h2>
+    @if (gueltig.Count == 0) { <p>Diese Bestellung ist abbestellt oder verfallen. <a href="shop">Zum Shop</a></p> }
+    else
+    {
+        <Postenliste Posten="gueltig" />
+        @if (gueltig.Any(p => !p.Ausgegeben))
+        {
+            <h2>Abholen</h2>
+            <p>@b.Abholung</p>
+            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(Navigation.ToAbsoluteUri($"shop/bestellung/{Code}").AbsoluteUri)" alt="QR-Code dieser Seite, zum Vorzeigen bei der Abholung" width="200" height="200" /></p>
+            <p class="fussnote">Bei der Abholung diesen Code zeigen oder den Namen sagen.</p>
+        }
+    }
+    @if (b.Abbestellen.Erlaubt)
+    {
+        <details><summary>Abbestellen</summary>
+            <p>Zu zahlen ist dann nichts.</p>
+            <button type="button" @onclick="AbbestellenAsync">Jetzt abbestellen</button>
+        </details>
+    }
+    else if (gueltig.Count > 0) { <p class="fussnote">@b.Abbestellen.Erklaerung</p> }
+}
+
+@code {
+    private Meinebestellung? m;
+    private Anbieterstand? rueckkehr;
+    private FachlicherFehler? fehler;
+    private string? meldung;
+    private bool geladen, fuehrt;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "neu")] public string? Neu { get; set; }
+
+    [SupplyParameterFromQuery(Name = "zahlung")] public Guid? Zahlung { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Zahlung is { } z)
+        {
+            try
+            {
+                rueckkehr = await Online.AbgleichenAsync(z);
+            }
+            catch (FachlicherFehler)
+            {
+                rueckkehr = Anbieterstand.Offen;   // Anbieter antwortet gerade nicht; der Abgleich läuft jede Minute weiter
+            }
+        }
+
+        m = await Dienst.MeineAsync(Code);
+        fuehrt = Ausfuehrung.PersonId is not null && (await Verwaltung.DarfAsync()).Erlaubt;
+        geladen = true;
+    }
+
+    private async Task AbbestellenAsync()
+    {
+        (fehler, meldung, rueckkehr) = (null, null, null);
+        try
+        {
+            meldung = (await Dienst.AbbestellenAsync(Code)).Meldung;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        m = await Dienst.MeineAsync(Code);
+    }
+}

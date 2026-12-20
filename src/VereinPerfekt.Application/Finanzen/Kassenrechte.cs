@@ -25,6 +25,11 @@ internal static class Kassenrechte
         (await RollenAsync(db, a, heute, abbruch)).Any(r => r is Rolle.Vorstand or Rolle.Geschaeftsfuehrung) ? Freigabe.Ja
             : Freigabe.Nein("NICHT_VORSTAND", "Das machen Vorstand oder Geschäftsführung.", "Vorstand, Geschäftsführung");
 
+    /// <summary>Vereinsshop: Sortiment, Bestand, Ausgabe und Verkauf am Stand.</summary>
+    public static async Task<Freigabe> ShopAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
+        (await RollenAsync(db, a, heute, abbruch)).Any(r => r is Rolle.Shop or Rolle.Kassenwart or Rolle.Vorstand or Rolle.Geschaeftsfuehrung) ? Freigabe.Ja
+            : Freigabe.Nein("NICHT_SHOP", "Den Vereinsshop führen die Shopverantwortlichen, Kasse, Vorstand und Geschäftsführung.", "Vorstand");
+
     /// <summary>Übersicht der Kassenprüfungen und fertige Berichte, noch ohne Zahlen.</summary>
     public static async Task<Freigabe> PruefungenSehenAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch) =>
         (await RollenAsync(db, a, heute, abbruch)).Contains(Rolle.Kassenpruefung) ? Freigabe.Ja : await LesenAsync(db, a, heute, abbruch);

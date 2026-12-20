@@ -72,6 +72,9 @@ public static class Registrierung
         dienste.AddScoped<LaufDienst>();
         dienste.AddScoped<BestellDienst>();
         dienste.AddScoped<SaalplanDienst>();
+        dienste.AddScoped<Application.Shop.ShopDienst>();
+        dienste.AddScoped<Application.Shop.ShopkaufDienst>();
+        dienste.AddScoped<Application.Shop.ShopausgabeDienst>();
         dienste.AddScoped<KartenDienst>();
         dienste.AddScoped<KartenkaufDienst>();
         dienste.AddScoped<AbendkasseDienst>();

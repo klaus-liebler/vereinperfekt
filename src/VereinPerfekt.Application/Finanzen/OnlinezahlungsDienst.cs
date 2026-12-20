@@ -313,6 +313,7 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         {
             Positionsart.Startgeld => Zahlungszweck.Startgeld,
             Positionsart.Eintritt => Zahlungszweck.Ticket,
+            Positionsart.Ware => Zahlungszweck.Shop,
             _ => Zahlungszweck.Beitrag,
         };
 

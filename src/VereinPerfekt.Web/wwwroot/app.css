@@ -251,3 +251,13 @@ main.leer:has(.kartenkauf) { max-width: 60rem; margin-top: 1rem; }
 .einlass-antwort.ja { background: #1b5e3b; }
 .einlass-antwort.nein { background: #a4161a; }
 .einlass-gross { font-size: 1.6rem; font-weight: 700; margin: 0; }
+
+/* Vereinsshop (Modul 25) */
+.shopartikel { list-style: none; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.shopartikel > li { display: flex; flex-direction: column; padding: 0 1rem 1rem; background: #fff; border: 1px solid var(--vp-linie); border-radius: 8px; overflow: hidden; }
+.shopartikel > li > img { width: calc(100% + 2rem); margin: 0 -1rem; aspect-ratio: 4 / 3; object-fit: cover; }
+.shopartikel h2 { font-size: 1.2rem; margin: .75rem 0 0; }
+.shopartikel p { margin: .4rem 0; }
+.shopartikel .preis { font-weight: 700; }
+.shopartikel form { margin-top: auto; }
+.artikelbild { max-width: min(100%, 320px); border-radius: 8px; }

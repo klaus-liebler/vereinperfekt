@@ -1,0 +1,255 @@
+@page "/shop"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Shop
+@inject ShopkaufDienst Dienst
+@inject ShopDienst Verwaltung
+@inject NavigationManager Navigation
+@inject IAusfuehrung Ausfuehrung
+
+@* Vereinsshop (UC-2502, UC-2503): ohne Konto oder als Mitglied. Mit ?rahmen=1 auf der Vereinswebsite eingebettet; bezahlt wird dann auf einer eigenen Seite. *@
+<PageTitle>Vereinsshop</PageTitle>
+<div class="kartenkauf">
+    <h1>Vereinsshop<small>@a?.Verein</small></h1>
+    @if (Rahmen is null && Ausfuehrung.PersonId is not null)
+    {
+        <p class="knopfreihe">
+            <a href="">Zur Startseite</a>
+            <a href="shop/bestellungen">Meine Bestellungen</a>
+            @if (fuehrt) { <a href="shop/ausgabe">Ausgabe und Verkauf</a> <a href="shop/verwaltung">Sortiment</a> }
+        </p>
+    }
+    @if (geladen && a is null)
+    {
+        <p class="hinweis">Einen Vereinsshop gibt es hier noch nicht.</p>
+    }
+    else if (a is { } s)
+    {
+        @if (fertig is { } seite)
+        {
+            <p class="naechste-schritte" role="status">@meldung</p>
+            <p><a class="knopf" href="@Navigation.ToAbsoluteUri(seite.TrimStart('/'))" target="_top">@(zahlweg == Zahlweg.Online ? "Weiter zum Bezahlen" : "Zu meiner Bestellung")</a></p>
+        }
+        else if (!s.Offen.Erlaubt)
+        {
+            <p class="hinweis">@s.Offen.Text</p>
+        }
+        else
+        {
+            @if (s.Artikel.Count == 0) { <p>Gerade gibt es nichts zu kaufen. Schauen Sie gern später noch einmal.</p> }
+            @if (s.Fuer.Count > 0) { <p>Sie sind angemeldet. Für Mitglieder gilt der Mitgliederpreis, wenn es einen gibt.</p> }
+            <ul class="shopartikel">
+                @foreach (var x in s.Artikel)
+                {
+                    var w = Wahl(x);
+                    <li @key="x.Id">
+                        @if (x.BildId is { } bild) { <img src="shop/bild/@bild" alt="@x.Alternativtext" loading="lazy" /> }
+                        <h2>@x.Name</h2>
+                        <p class="preis">@Preis(x)</p>
+                        @if (x.Text is { } text) { <p class="umbruch">@text</p> }
+                        @if (x.BestellungBis is { } bis)
+                        {
+                            <p><strong>Sammelbestellung</strong> bis @bis.ToString("dd.MM.yyyy")@(x.Mindestmenge is { } min ? $", ab {min} Stück ({x.Bestellt} bestellt)" : "")</p>
+                        }
+                        @if (x.Varianten.All(v => v.Grund is not null))
+                        {
+                            <p class="hinweis">@(x.BestellungBis is null ? "Gerade ausverkauft." : "Die Bestellung ist geschlossen.")</p>
+                        }
+                        else
+                        {
+                            <form class="formular" @onsubmit="() => HineinAsync(x)" @onsubmit:preventDefault>
+                                @if (x.Varianten.Count > 1)
+                                {
+                                    <label>Ausführung
+                                        <select @bind="w.Variante">
+                                            @foreach (var v in x.Varianten) { <option value="@v.Id" disabled="@(v.Grund is not null)">@v.Name@(v.Grund is { } g ? $" ({g})" : "")</option> }
+                                        </select>
+                                    </label>
+                                }
+                                @if (s.Fuer.Count > 0)
+                                {
+                                    <label>Für <select @bind="w.Fuer">@foreach (var (id, n) in s.Fuer) { <option value="@id">@n</option> }</select></label>
+                                }
+                                @if (x.Aufdruck)
+                                {
+                                    <label>Name auf dem Rücken (freiwillig) <input maxlength="20" autocomplete="off" @bind="w.Aufdruck" /></label>
+                                    <label>Rückennummer (freiwillig) <input type="number" min="0" max="999" inputmode="numeric" class="schmal" @bind="w.Nummer" /></label>
+                                }
+                                else
+                                {
+                                    <label>Anzahl <input type="number" min="1" max="@Shopregeln.HoechstensJeBestellung" inputmode="numeric" class="schmal" required @bind="w.Menge" /></label>
+                                }
+                                <button type="submit" aria-label="@($"{x.Name} in den Warenkorb")">In den Warenkorb</button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+
+            <section aria-labelledby="korb">
+                <h2 id="korb">Warenkorb</h2>
+                <p role="status">@(hinein ?? (korb.Count == 0 ? "Noch leer." : $"{korb.Sum(k => k.Wunsch.Menge)} Stück für {Geld.Text(Summe)}"))</p>
+                @if (korb.Count > 0)
+                {
+                    <ul class="fundliste">
+                        @foreach (var k in korb)
+                        {
+                            <li @key="k">
+                                <p><strong>@k.Text</strong><br />@Geld.Text(Cent(k))</p>
+                                <button type="button" class="leise" aria-label="@($"{k.Text} entfernen")" @onclick="() => { korb.Remove(k); hinein = null; }">Entfernen</button>
+                            </li>
+                        }
+                    </ul>
+                    <p><strong>Zusammen @Geld.Text(Summe)</strong></p>
+                    <form class="formular" @onsubmit="BestellenAsync" @onsubmit:preventDefault>
+                        @if (s.Fuer.Count == 0)
+                        {
+                            <label>Name <input autocomplete="name" maxlength="200" required @bind="name" /></label>
+                            <label>E-Mail (dorthin kommt der Link zur Bestellung) <input type="email" autocomplete="email" maxlength="200" required @bind="mail" /></label>
+                            <fieldset><legend>Bezahlen</legend>
+                                @foreach (var z in Zahlwege(s))
+                                {
+                                    <label class="auswahl" @key="z"><input type="radio" name="zahlweg" checked="@(zahlweg == z)" @onchange="() => zahlweg = z" /> @Text(z)</label>
+                                }
+                            </fieldset>
+                        }
+                        else
+                        {
+                            <p>Der Betrag kommt zu Ihren Beiträgen: mit Lastschriftmandat buchen wir ihn beim nächsten Einzug ab, sonst überweisen Sie ihn innerhalb von @Shopregeln.BeitragskontoTage Tagen.</p>
+                        }
+                        <p>Abholung: @s.Abholung</p>
+                        <details><summary>Widerruf und Rückgabe</summary><p class="umbruch">@s.Bedingungen</p></details>
+                        <FehlerHinweis Fehler="fehler" />
+                        <button type="submit" class="knopf gross" disabled="@laeuft">Zahlungspflichtig bestellen: @Geld.Text(Summe)</button>
+                    </form>
+                    @if (s.Fuer.Count == 0) { <p class="fussnote">Name und E-Mail brauchen wir nur für diese Bestellung. @s.LoeschfristTage Tage nach der Abholung löschen wir beides.</p> }
+                }
+            </section>
+        }
+    }
+</div>
+@if (Rahmen is not null) { <script src="@Assets["einbetten/rahmen.js"]" defer></script> }
+
+@code {
+    private sealed class Auswahl
+    {
+        public Guid Variante { get; set; }
+        public Guid? Fuer { get; set; }
+        public int Menge { get; set; } = 1;
+        public string? Aufdruck { get; set; }
+        public int? Nummer { get; set; }
+    }
+
+    private sealed record Korbzeile(Angebotsartikel Artikel, Angebotsvariante Variante, Warenwunsch Wunsch, string Text);
+
+    private readonly Dictionary<Guid, Auswahl> wahl = [];
+    private readonly List<Korbzeile> korb = [];
+    private Shopangebot? a;
+    private FachlicherFehler? fehler;
+    private string? fertig, meldung, hinein;
+    private string name = "", mail = "";
+    private Zahlweg zahlweg;
+    private bool geladen, laeuft, fuehrt;
+
+    [SupplyParameterFromQuery(Name = "rahmen")] public string? Rahmen { get; set; }
+
+    private long Summe => korb.Sum(Cent);
+
+    protected override async Task OnInitializedAsync()
+    {
+        a = await Dienst.AngebotAsync();
+        fuehrt = Ausfuehrung.PersonId is not null && (await Verwaltung.DarfAsync()).Erlaubt;
+        zahlweg = a?.Zahlwege.FirstOrDefault() ?? default;
+        geladen = true;
+    }
+
+    private Auswahl Wahl(Angebotsartikel x)
+    {
+        if (!wahl.TryGetValue(x.Id, out var w))
+        {
+            wahl[x.Id] = w = new() { Variante = (x.Varianten.FirstOrDefault(v => v.Grund is null) ?? x.Varianten[0]).Id, Fuer = a!.Fuer.Count > 0 ? a.Fuer[0].Id : null };
+        }
+
+        return w;
+    }
+
+    private static string Preis(Angebotsartikel x)
+    {
+        static string Spanne(IEnumerable<int> cent)
+        {
+            var alle = cent.ToList();
+            return alle.Min() == alle.Max() ? Geld.Text(alle.Min()) : $"{Geld.Text(alle.Min())} bis {Geld.Text(alle.Max())}";
+        }
+
+        return Spanne(x.Varianten.Select(v => v.PreisCent)) + (x.Varianten.Any(v => v.MitgliedCent is not null) ? $", Mitglieder {Spanne(x.Varianten.Select(v => v.MitgliedCent ?? v.PreisCent))}" : "");
+    }
+
+    private long Cent(Korbzeile k) => (long)k.Wunsch.Menge * (k.Wunsch.FuerPersonId is null ? k.Variante.PreisCent : k.Variante.MitgliedCent ?? k.Variante.PreisCent);
+
+    private IEnumerable<Zahlweg> Zahlwege(Shopangebot s) => s.Zahlwege.Where(z => z != Zahlweg.VorOrt || korb.All(k => k.Artikel.BestellungBis is null));
+
+    private static string Text(Zahlweg z) => z switch
+    {
+        Zahlweg.Online => "Jetzt online",
+        Zahlweg.Ueberweisung => $"Überweisung innerhalb von {Shopregeln.UeberweisungTage} Tagen",
+        _ => $"Bei der Abholung, wir legen die Ware {Shopregeln.AbholungTage} Tage zurück",
+    };
+
+    private Task HineinAsync(Angebotsartikel x)
+    {
+        var w = Wahl(x);
+        var v = x.Varianten.First(v => v.Id == w.Variante);
+        var schon = korb.Where(k => k.Variante.Id == v.Id).Sum(k => k.Wunsch.Menge);
+        var menge = x.Aufdruck ? 1 : w.Menge;
+        if (v.Grund is not null || schon + menge > v.Hoechstens)
+        {
+            hinein = $"Davon gibt es hier höchstens {v.Hoechstens} Stück, {schon} liegen schon im Warenkorb.";
+            return Task.CompletedTask;
+        }
+
+        var druck = string.IsNullOrWhiteSpace(w.Aufdruck) ? null : w.Aufdruck.Trim();
+        var fuer = a!.Fuer.Where(f => f.Id == w.Fuer).Select(f => f.Name).FirstOrDefault();
+        var text = $"{menge} × {x.Name}{(x.Varianten.Count > 1 ? $", {v.Name}" : "")}{(druck is null ? "" : $", Aufdruck „{druck}“")}{(x.Aufdruck && w.Nummer is { } n ? $", Nummer {n}" : "")}{(a.Fuer.Count > 1 ? $" für {fuer}" : "")}";
+        korb.Add(new(x, v, new(v.Id, menge, x.Aufdruck ? druck : null, x.Aufdruck ? w.Nummer : null, a.Fuer.Count > 0 ? w.Fuer : null), text));
+        (w.Menge, w.Aufdruck, w.Nummer) = (1, null, null);
+        hinein = $"Im Warenkorb: {text}. Zusammen {Geld.Text(Summe)}.";
+        if (!Zahlwege(a).Contains(zahlweg))
+        {
+            zahlweg = Zahlwege(a).FirstOrDefault();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task BestellenAsync()
+    {
+        if (laeuft)
+        {
+            return;
+        }
+
+        (fehler, laeuft) = (null, true);
+        try
+        {
+            var mitglied = a!.Fuer.Count > 0;
+            var r = await Dienst.BestellenAsync(new(mitglied ? null : name, mitglied ? null : mail, mitglied ? Zahlweg.Beitragskonto : zahlweg, [.. korb.Select(k => k.Wunsch)]));
+            if (Rahmen is null)
+            {
+                Navigation.NavigateTo($"{r.Wert.TrimStart('/')}?neu=1");
+                return;
+            }
+
+            (fertig, meldung) = (r.Wert, r.Folgeschritte.Meldung);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+            a = await Dienst.AngebotAsync();   // was inzwischen ausverkauft ist, sofort zeigen
+        }
+
+        laeuft = false;
+    }
+}

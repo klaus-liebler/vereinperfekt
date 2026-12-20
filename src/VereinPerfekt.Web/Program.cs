@@ -81,6 +81,10 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OeffentlichePfade.Add(Laufdateien.Pfad);
     o.OeffentlichePfade.Add(MollieAnbieter.Meldepfad);
     o.OeffentlichePfade.Add(Einlassschnittstelle.Kartenpfad);
+    o.OeffentlichePfade.Add(Shopdateien.Pfad);
+    o.OhneCache.Add(Shopdateien.Pfad + "/bestellung");
+    o.OhneCache.Add(Shopdateien.Pfad + "/bestellungen");
+    o.OhneCache.Add(Shopdateien.Pfad + "/ausgabe");
     o.OhneCache.Add(Einlassschnittstelle.Kartenpfad);
     o.OhneCache.Add(Einlassschnittstelle.Einlasspfad);
     o.OhneCache.Add("/veranstaltungen/karten");
@@ -145,6 +149,7 @@ app.MapRegie();
 app.MapLaeufe();
 app.MapZahlungsmeldung();
 app.MapKarten();
+app.MapShop();
 if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr uhr)
 {
     app.MapPost("/entwicklung/uhr", (DateTimeOffset zeit) => { uhr.Stellen(zeit); return Results.Ok(zeit); }).AllowAnonymous().DisableAntiforgery();

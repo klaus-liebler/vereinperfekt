@@ -19,12 +19,6 @@ public sealed record Kartenwunsch(Guid? PlatzId, Guid PreisId);
 /// <param name="Code">Leer, solange nicht bezahlt.</param>
 public sealed record Kartenzeile(Guid Id, Guid BestellungId, string Platz, string Art, int BetragCent, string? Code, bool Entwertet, bool Ungueltig);
 
-/// <param name="Laeuft">Beim Anbieter ist eine Zahlung begonnen und noch nicht entschieden.</param>
-internal sealed record Geldstand(long SollCent, long IstCent, bool Laeuft)
-{
-    public long OffenCent => SollCent - IstCent;
-}
-
 /// <summary>
 /// Karten und ihr Geld, gemeinsam für Gäste, Abendkasse und Automatik. Ohne Rechteprüfung und ohne zu speichern; gerufen in deren Transaktion unter
 /// <see cref="Sperre"/>.
@@ -120,21 +114,6 @@ internal static class Kartenbestand
         }
     }
 
-    /// <summary>Geld je Bestellung über alle nicht stornierten Forderungen; wer fehlt, schuldet nichts.</summary>
-    public static async Task<Dictionary<Guid, Geldstand>> GeldAsync(Datenbank db, IReadOnlyCollection<Guid> bestellungen, CancellationToken abbruch)
-    {
-        var zeilen = await Forderungen(db, bestellungen)
-            .Select(f => new { f.Id, Bestellung = f.BestellungId!.Value, Soll = db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => (long)p.BetragCent), Ist = db.Q<Zahlung>().Where(z => z.ForderungId == f.Id).Sum(z => z.BetragCent) })
-            .ToListAsync(abbruch);
-        var ids = zeilen.Select(z => z.Id).ToList();
-        var laufend = (await OnlinezahlungsDienst.Laufende(db).Where(o => ids.Contains(o.ForderungId)).Select(o => o.ForderungId).ToListAsync(abbruch)).ToHashSet();
-        return zeilen.GroupBy(z => z.Bestellung).ToDictionary(g => g.Key, g => new Geldstand(g.Sum(z => z.Soll), g.Sum(z => z.Ist), g.Any(z => laufend.Contains(z.Id))));
-    }
-
-    /// <summary>Nicht stornierte Forderungen der Bestellungen.</summary>
-    public static IQueryable<Forderung> Forderungen(Datenbank db, IReadOnlyCollection<Guid> bestellungen) =>
-        db.Q<Forderung>().Where(f => f.BestellungId != null && bestellungen.Contains(f.BestellungId.Value) && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id));
-
     /// <summary>
     /// Beendet Karten. Ist noch nichts gezahlt, wird der Eintritt storniert und für die übrigen Karten der Bestellung neu gefordert. Ist schon gezahlt
     /// oder läuft gerade eine Zahlung, bleibt die Forderung stehen; erstattet wird bewusst (⚑ Regel der Rückgabe prüfen), nie von selbst.
@@ -148,7 +127,7 @@ internal static class Kartenbestand
         }
 
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-        var geld = (await GeldAsync(db, [bestellungId], abbruch)).GetValueOrDefault(bestellungId);
+        var geld = (await Bestellgeld.StandAsync(db, [bestellungId], abbruch)).GetValueOrDefault(bestellungId);
         if (geld is null)
         {
             return false;
@@ -166,7 +145,7 @@ internal static class Kartenbestand
     /// <summary>Storniert die Forderungen einer Bestellung und fordert den Eintritt für die Karten neu, die bleiben.</summary>
     public static async Task NeuFordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, IReadOnlyCollection<Guid> ohne, CancellationToken abbruch)
     {
-        var alte = await Forderungen(db, [bestellungId]).ToListAsync(abbruch);
+        var alte = await Bestellgeld.Forderungen(db, [bestellungId]).ToListAsync(abbruch);
         alte.ForEach(f => BestellDienst.Stornieren(db, f.Id, vorgang));
         var rest = await (from k in db.Q<Karte>()
                           join p in db.Q<Kartenpreis>() on k.KartenpreisId equals p.Id
