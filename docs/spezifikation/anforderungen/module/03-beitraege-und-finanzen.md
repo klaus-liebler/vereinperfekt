@@ -38,7 +38,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-313 | **Zahlungsstatus:** Eine Meldung des Anbieters (Webhook) ist nur der Anstoß. Die Signatur wird geprüft, soweit der Anbieter eine mitschickt; Betrag und Status holt das System immer selbst beim Anbieter. Jede Meldung wird höchstens einmal wirksam, auch doppelt oder in falscher Reihenfolge. Ein regelmäßiger Abgleich findet verlorene Meldungen. Die Rückkehr auf die Seite gilt nie als Zahlungsbeleg | Muss | 2 |
 | FA-314 | **Freischaltung im Vereinsprofil:** Der Verein schaltet Adapter und Zahlarten je Zweck ein, mit Hinweis auf Gebühren. Zugangsdaten stehen nur in der Konfiguration des Servers, nie im Repository und nie in der Oberfläche. In der Entwicklung läuft ein Mock ohne echte Zahlung | Muss | 1 |
 | FA-315 | **Adapter zum Start ohne Dienstleister:** SEPA-Lastschrift als pain.008-Datei (Mandat mit Mandatsreferenz, Gläubiger-ID, Vorankündigung; FA-302) und Überweisung mit GiroCode (EPC-QR). Bestätigt wird von Hand, später über den Kontoauszug (CAMT.053, UC-302) | Muss | 1 |
-| FA-316 | **Erster Online-Adapter ist ein Sammeldienst**, Vorschlag Mollie (PayPal über das verknüpfte PayPal-Konto des Vereins, Karte, Apple Pay, Google Pay, Wero), Alternative Stripe. ⚑ prüfen: Vertrag zur Auftragsverarbeitung, Gebühren, Bedingungen für Vereine | Muss | 2 |
+| FA-316 | **Erster Online-Adapter ist Mollie** (Klaus, 20.12.2026; PayPal über das verknüpfte PayPal-Konto des Vereins, Karte, Apple Pay, Google Pay, Wero). Stripe ist nur eine mögliche spätere Alternative. ⚑ vor I7 prüfen: Gebühren und Vertrag zur Auftragsverarbeitung | Muss | 2 |
 
 ## Regeln zu Zahlungen (geplant)
 

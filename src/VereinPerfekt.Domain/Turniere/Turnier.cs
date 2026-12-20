@@ -101,7 +101,7 @@ public static class Liveregeln
 
     public const int TaktHoechstens = 300;
 
-    /// <summary>Bis zu diesem Alter sind Tabellen in der Vorgabe nicht öffentlich (⚑ prüfen: Verbände ziehen die Grenze verschieden).</summary>
+    /// <summary>Bis zu diesem Alter sind Tabellen in der Vorgabe nicht öffentlich (bis E-Jugend; Klaus, 20.12.2026).</summary>
     public const int OhneRanglisteBisAlter = 11;
 
     /// <summary>Vorgabe beim Anlegen: öffentlich, außer bei Turnieren für Kinder bis 11 Jahre (ältester zugelassener Jahrgang).</summary>

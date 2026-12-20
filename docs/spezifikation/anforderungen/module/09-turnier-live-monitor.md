@@ -46,7 +46,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Link und QR-Code** stehen bei der Turnierleitung und lassen sich jederzeit neu anzeigen. Der Code ist kurz und fest, aber kein Geheimnis: Die Seite
   zeigt nur, was ohnehin öffentlich ist.
 - **Keine öffentliche Tabelle** gilt auch für Live-Ansicht und Monitor. Vorgabe beim Anlegen: aus, wenn der älteste zugelassene Jahrgang in dem Jahr
-  höchstens 11 wird (⚑ prüfen, Verbände ziehen die Grenze verschieden); ohne Jahrgangsangabe an. Die Turnierleitung sieht die Tabelle immer.
+  höchstens 11 wird (bis E-Jugend; Klaus, 20.12.2026); ohne Jahrgangsangabe an. Die Turnierleitung sieht die Tabelle immer.
 - **Einzelspieler:** Heute stehen nur Mannschaftsnamen in den Paketen. Bei Turnieren mit Einzelmeldung (Schach, Tischtennis) ist der Name der einer Person;
   ⚑ vor dem ersten Einsatz dort fehlt die Einwilligung in die Veröffentlichung (FA-912).
 - **Im Hintergrund** trennt die Seite nach einer Minute die Verbindung und holt beim Zurückkehren alles nach. Das schont den Akku.
