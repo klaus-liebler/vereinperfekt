@@ -121,6 +121,15 @@ public sealed class Testdatenbank : IAsyncLifetime
     }
 }
 
+/// <summary>Jede Abfrage ist eine Sekunde später als die vorige, auch bei gleichzeitigen Zugriffen.</summary>
+public sealed class LaufendeZeit : TimeProvider
+{
+    private int sekunden;
+
+    public override DateTimeOffset GetUtcNow() =>
+        new DateTimeOffset(Testdatenbank.Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero).AddSeconds(Interlocked.Increment(ref sekunden));
+}
+
 public sealed class FesteZeit(DateTimeOffset jetzt) : TimeProvider
 {
     public override DateTimeOffset GetUtcNow() => jetzt;

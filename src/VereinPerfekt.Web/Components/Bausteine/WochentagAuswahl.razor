@@ -1,0 +1,14 @@
+@using VereinPerfekt.Domain.Termine
+<label>
+    Wochentag
+    <select name="Tag">
+        @foreach (var t in Enum.GetValues<Wochentag>())
+        {
+            <option value="@t" selected="@(t == Wert)">@t</option>
+        }
+    </select>
+</label>
+
+@code {
+    [Parameter] public Wochentag Wert { get; set; }
+}

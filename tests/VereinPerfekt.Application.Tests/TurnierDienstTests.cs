@@ -242,10 +242,11 @@ public class TurnierDienstTests(Testdatenbank t)
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
         var (cup, code, spiel) = await FeldturnierAsync(t.Turniere(db, Demodaten.Vorfuehrperson), "Gleichzeitig");
+        var uhr = new LaufendeZeit();   // mit stehender Uhr entschiede die zufällige Id, welche Meldung die jüngere ist
         await Task.WhenAll(Enumerable.Range(1, 6).Select(async i =>
         {
             await using var eigene = t.Neu();
-            await t.Turniere(eigene, null).EintragenPerFeldAsync(code, spiel, i, 0, new(Ids.Neu(), TimeSpan.Zero), A);
+            await new Application.Turniere.TurnierDienst(eigene, new VereinPerfekt.Application.Kern.FesteAusfuehrung(null), uhr, new()).EintragenPerFeldAsync(code, spiel, i, 0, new(Ids.Neu(), TimeSpan.Zero), A);
         }));
         var arten = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == spiel).Select(m => m.Art).ToListAsync(A);
         arten.Count(a => a == Meldungsart.Endstand).ShouldBe(1);

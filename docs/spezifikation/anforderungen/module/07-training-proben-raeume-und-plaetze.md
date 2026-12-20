@@ -27,3 +27,18 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-705 | Zweitbesetzung/Vertretung: bei Absage der Erstbesetzung automatisch Hinweis an Zweitbesetzung | Soll | 2 |
 | FA-706 | Belegungsplan als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
+
+## Regeln (umgesetzt in I4 Teil 1)
+
+- **Wer darf was:** Termine plant die Übungs-, Jugend- oder Abteilungsleitung der Gruppe, der Vorstand oder die Geschäftsführung. Räume
+  pflegen und sperren Abteilungsleitung, Vorstand und Geschäftsführung. Ferien trägt ein, wer die Einheit leitet; Ferien des Vereins oder
+  einer Abteilung gelten auch für die Gruppen darunter.
+- **Ausfall:** Der Grund ist Pflicht. Die Nachricht an die Gruppe samt Eltern ist vorausgewählt und abwählbar; die Seite bittet, keine
+  Krankheiten zu nennen. Den Grund sehen nur die Gruppe, ihre Familien und die Leitung, alle anderen nur „fällt aus“.
+- **Ferien und Sperren:** Regeltermine fallen in den Ferien aus, außer sie finden „auch in den Ferien“ statt. Zusatztermine und auf einen
+  Ferientag verlegte Termine finden statt, weil sie jemand bewusst dorthin gelegt hat. Eine Raumsperre trifft jeden Termin in diesem Raum,
+  seinen Teilen und dem Ganzen. Ferien werden von Hand eingetragen; die Schulferien des Landes ⚑ folgen.
+- **Doppelbelegung:** Das System lehnt sie ab und nennt die andere Gruppe und den Tag. Wer „Raum teilen“ ankreuzt, darf ihn gemeinsam nutzen;
+  das steht im Vorgang. Geprüft wird ein Jahr voraus.
+- **Barrierefreiheit:** Jeder Raum nennt stufenlosen Zugang und Rollstuhl-WC mit „ja“, „nein“ oder „nicht bekannt“; die Angabe steht schon bei
+  der Raumauswahl und am Termin. Teilflächen übernehmen Anschrift und Angaben des ganzen Raums.

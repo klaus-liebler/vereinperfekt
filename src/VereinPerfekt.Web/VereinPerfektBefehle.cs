@@ -31,6 +31,11 @@ public static class VereinPerfektBefehle
             .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93)
             .Ansicht("Einbettung in die Website", "verwaltung/einbettung", "website typo3 wordpress iframe formular einbinden homepage", nummer: 94)
             .Ansicht("Aushang Mitglied werden", "verwaltung/einbettung/aushang", "qr code plakat drucken a4 schwarzes brett mitgliedsantrag", nummer: 95))
+        .Bereich("Training und Proben", g => g
+            .Ansicht("Training und Proben", "training", "termine regeltermin probe sitzung ausfall absagen verlegen wöchentlich", nummer: 40)
+            .Formular("Termin anlegen", "training/neu", "regeltermin zusatztermin training probe neu hallenzeit", nummer: 41)
+            .Ansicht("Belegungsplan", "training/belegung", "halle platz raum belegt frei doppelt belegung", nummer: 42)
+            .Ansicht("Räume, Plätze und Ferien", "training/raeume", "halle hallenteil platz proberaum bühne ferien sperre barrierefrei", nummer: 43))
         .Bereich("Turniere", g => g
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)

@@ -1,0 +1,17 @@
+@* Ja, nein oder nicht bekannt: Unbekanntes wird nicht als „nein“ ausgegeben. *@
+<label>
+    @Beschriftung
+    <select name="@Name">
+        <option value="">nicht bekannt</option>
+        <option value="true" selected="@(Wert == true)">ja</option>
+        <option value="false" selected="@(Wert == false)">nein</option>
+    </select>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public string Beschriftung { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    [Parameter] public bool? Wert { get; set; }
+}

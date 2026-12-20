@@ -1,0 +1,71 @@
+@page "/training/belegung"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@inject RaumDienst Dienst
+@inject TimeProvider Zeit
+
+@* Belegungsplan einer Woche (UC-706): nur Gruppe, Zeit und Raum. *@
+<PageTitle>Belegungsplan – VereinPerfekt</PageTitle>
+<p><a href="training">Training und Proben</a></p>
+<h1>Belegungsplan</h1>
+<form class="filter" method="get" action="training/belegung">
+    <label>Woche ab <input type="date" name="ab" value="@von.ToString("yyyy-MM-dd")" /></label>
+    <RaumAuswahl Raeume="raeume" Wert="raum" Name="raum" Leer="alle Räume und Plätze" />
+    <button type="submit">Anzeigen</button>
+</form>
+<p class="knopfreihe">
+    <a href="@Woche(-7)">Woche davor</a>
+    <a href="@Woche(7)">Woche danach</a>
+</p>
+@if (plan.Count == 0)
+{
+    <p>In dieser Woche ist nichts belegt.</p>
+}
+@foreach (var tag in plan.GroupBy(b => b.Termin.Datum))
+{
+    <div class="rollbar">
+        <table>
+            <caption>@tag.Key.ToString("dddd, d. MMMM", Kultur)</caption>
+            <thead><tr><th scope="col">Zeit</th><th scope="col">Raum</th><th scope="col">Gruppe</th></tr></thead>
+            <tbody>
+                @foreach (var b in tag)
+                {
+                    <tr>
+                        <td>@b.Termin.Beginn.ToString("HH:mm")–@b.Termin.Ende.ToString("HH:mm")</td>
+                        <td>@(b.Raum ?? "offen")</td>
+                        <td>
+                            <a href="@($"training/termin/{b.Termin.Schluessel}")">@b.Gruppe</a>
+                            @if (b.Doppelt)
+                            {
+                                <span class="status offen">Raum geteilt</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
+    private IReadOnlyList<Belegung> plan = [];
+    private IReadOnlyList<RaumAnsicht> raeume = [];
+    private DateOnly von;
+    private Guid? raum;
+
+    [SupplyParameterFromQuery(Name = "ab")] private string? Ab { get; set; }
+
+    [SupplyParameterFromQuery(Name = "raum")] private string? RaumText { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var heute = Vereinszeit.Heute(Zeit);
+        von = DateOnly.TryParseExact(Ab, "yyyy-MM-dd", out var d) && d.Year is > 2000 and < 2200 ? d : heute.AddDays(-(((int)heute.DayOfWeek + 6) % 7));
+        raum = Guid.TryParse(RaumText, out var r) ? r : null;
+        raeume = await Dienst.ListeAsync();
+        plan = await Dienst.BelegungAsync(von, raum);
+    }
+
+    private string Woche(int tage) => $"training/belegung?ab={von.AddDays(tage):yyyy-MM-dd}" + (raum is { } r ? $"&raum={r}" : "");
+}

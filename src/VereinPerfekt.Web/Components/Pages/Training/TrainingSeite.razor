@@ -1,0 +1,129 @@
+@page "/training"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject TrainingDienst Dienst
+@inject TimeProvider Zeit
+
+@* Termine und Regeltermine der Gruppen (UC-701, FA-702). Statisch gerendert mit einfachen Formularen (FA-401). *@
+<PageTitle>Training und Proben – VereinPerfekt</PageTitle>
+<h1>Training und Proben</h1>
+<p class="knopfreihe">
+    @if (planbar)
+    {
+        <a class="knopf" href="@Neu("regel")">Regeltermin anlegen</a>
+        <a class="knopf" href="@Neu("zusatz")">Zusatztermin anlegen</a>
+    }
+    <a href="training/belegung">Belegungsplan</a>
+    <a href="training/raeume">Räume, Plätze und Ferien</a>
+</p>
+
+@if (ansicht is { } a)
+{
+    @if (a.Gruppen.Count > 0)
+    {
+        <form class="filter" method="get" action="training">
+            <label>
+                Gruppe
+                <select name="gruppe">
+                    <option value="">Meine Gruppen</option>
+                    @foreach (var g in a.Gruppen)
+                    {
+                        <option value="@g.Id" selected="@(g.Id == a.Gruppe)">@g.Name</option>
+                    }
+                </select>
+            </label>
+            <button type="submit">Anzeigen</button>
+        </form>
+    }
+
+    <div class="spalten erfassung">
+        <section aria-labelledby="termine">
+            <h2 id="termine">Die nächsten vier Wochen</h2>
+            @if (a.Termine.Count == 0)
+            {
+                <p>@(a.Gruppe is null ? "Kein Termin in Ihren Gruppen. Oben lässt sich eine andere Gruppe wählen." : "Kein Termin.")</p>
+            }
+            <ul class="fundliste termine">
+                @foreach (var t in a.Termine)
+                {
+                    <li class="@(t.FaelltAus ? "dringend" : null)">
+                        <p class="fund-kopf">
+                            <a href="@($"training/termin/{t.Schluessel}")"><strong>@t.Datum.ToString("dddd, d. MMMM", Kultur)</strong>, @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr</a>
+                            @if (t.FaelltAus)
+                            {
+                                <span class="status offen">fällt aus</span>
+                            }
+                            else if (t.Verlegt)
+                            {
+                                <span class="status offen">geändert</span>
+                            }
+                        </p>
+                        <p>@t.Gruppe@(t.Raum is { } r ? $" · {r.Pfad}" : "")</p>
+                        @if (t.Ausfallgrund is { } grund)
+                        {
+                            <p>Grund: @grund</p>
+                        }
+                        @if (t.Hinweis is { } h)
+                        {
+                            <p>@h</p>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+        <section aria-labelledby="regel">
+            <h2 id="regel">Jede Woche</h2>
+            @if (a.Regeltermine.Count == 0)
+            {
+                <p>Keine Regeltermine.</p>
+            }
+            <ul class="fundliste">
+                @foreach (var r in a.Regeltermine)
+                {
+                    <li>
+                        <p><strong>@r.Gruppe</strong></p>
+                        <p>@Text(r.Angaben)@(r.Raum is { } raum ? $" · {raum.Pfad}" : "")</p>
+                        @if (r.Angaben.GueltigVon > heute)
+                        {
+                            <p>ab @r.Angaben.GueltigVon.ToString("dd.MM.yyyy")</p>
+                        }
+                        @if (r.Angaben.GueltigBis is { } bis)
+                        {
+                            <p>bis @bis.AddDays(-1).ToString("dd.MM.yyyy")</p>
+                        }
+                        @foreach (var s in r.Spaeter)
+                        {
+                            <p>ab @s.GueltigVon.ToString("dd.MM.yyyy"): @Text(s)</p>
+                        }
+                        @if (r.DarfAendern)
+                        {
+                            <p><a href="@($"training/regeltermin/{r.Id}")" aria-label="@($"Regeltermin {r.Gruppe} {r.Angaben.Wochentag} ändern oder beenden")">ändern oder beenden</a></p>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    </div>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
+    private TrainingAnsicht? ansicht;
+    private bool planbar;
+    private DateOnly heute;
+
+    [SupplyParameterFromQuery(Name = "gruppe")] private string? Gruppe { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        heute = Vereinszeit.Heute(Zeit);
+        ansicht = await Dienst.AnsichtAsync(Guid.TryParse(Gruppe, out var g) ? g : null);
+        planbar = (await Dienst.PlanbareGruppenAsync()).Count > 0;
+    }
+
+    private string Neu(string art) => $"training/neu?art={art}" + (ansicht?.Gruppe is { } g ? $"&gruppe={g}" : "");
+
+    private static string Text(Regelterminangaben a) =>
+        $"{a.Wochentag} {a.Beginn:HH:mm}–{a.Ende:HH:mm} Uhr{(a.AuchInFerien ? ", auch in den Ferien" : "")}";
+}

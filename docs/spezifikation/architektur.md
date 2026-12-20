@@ -146,6 +146,25 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich. 
 „Duplizieren ohne Live-Daten“ kopiert nur Strukturtabellen (Einstufung je Tabelle: Struktur oder Live-Daten, abgesichert durch einen
 Architekturtest wie die Spalteneinstufung in VhsPerfekt) und rechnet Fristen relativ zum neuen Veranstaltungstag um.
 
+## Training, Räume und Belegung (Modul 7)
+
+Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (`Terminplan`, reine Funktionen im Domain-Projekt):
+
+| Tabelle | Zeitlichkeit | Inhalt |
+| --- | --- | --- |
+| `Raum`, `Raumangaben` | Stammsatz, bitemporal | Name, Art, übergeordneter Raum, Anschrift, Barrierefreiheit; Leeres gilt vom übergeordneten Raum |
+| `Regeltermin`, `Regelterminangaben` | Stammsatz (Gruppe), bitemporal | Wochentag, Beginn, Ende, Raum; „ab Datum ändern“ ist eine neue Version, die Gültigkeit ist die Saison |
+| `Gruppentermin` | Arbeitsdaten | ein einzelner Termin, über den etwas bekannt ist: Abweichung eines Regeltermins an einem Tag oder Zusatztermin; abgesagt = beendet |
+| `Sperrzeit` | Arbeitsdaten | Ferien einer Einheit oder gesperrter Raum (Prüfbedingung: genau eins) |
+
+- Abweichung und Zusatztermin sind eine Tabelle (Prüfbedingung: Regeltermin xor Einheit), damit spätere Angaben zum einzelnen Termin
+  (Zusagen, Anwesenheit) genau ein Ziel haben. Die Zeile entsteht erst, wenn es zu dem Tag etwas zu speichern gibt.
+- `Terminschluessel` (Regeltermin und Plantag bzw. Zusatztermin) benennt jeden Termin, auch ohne Zeile; daraus entsteht die
+  gleichbleibende Kennung im Kalender-Abo.
+- Ein Training ist keine `Veranstaltung`: Diese trägt einmalige Anlässe mit Programmpunkten, Fundsachen und Mitfahrbörse.
+- Doppelbelegung wird nach dem Schreiben in derselben Transaktion geprüft; die Sperre `raumbelegung` ordnet gleichzeitige Änderungen.
+  Ohne Einverständnis wird zurückgerollt. Eine Datenbankbedingung kann das nicht leisten, weil Serien, Ausfälle und Teilflächen berechnet sind.
+
 ## Einbettung in Vereinswebsites
 
 Muster aus dem Webshop von VhsPerfekt (`docs/webshop.md`, `docs/spezifikation/buchungs-shop-plugin.md`): eine Logik in VereinPerfekt,

@@ -57,9 +57,13 @@ else if (ansicht is { } a)
         <ul class="fundliste termine">
             @foreach (var t in a.Termine)
             {
-                <li class="@(t.AntwortFehlt ? "dringend" : null)">
+                <li class="@(t.AntwortFehlt || t.Ausfall is not null ? "dringend" : null)">
                     <p class="fund-kopf">
                         <strong>@Tag(t.Datum, a.Heute)</strong>@(t.Beginn is { } b ? $" ab {b:HH:mm} Uhr" : "")
+                        @if (t.Ausfall is not null)
+                        {
+                            <span class="status offen">fällt aus</span>
+                        }
                         @if (t.AntwortFehlt)
                         {
                             <span class="status offen">Antwort fehlt</span>
@@ -67,7 +71,15 @@ else if (ansicht is { } a)
                     </p>
                     <p><a href="@t.Link">@t.Titel</a> · @t.Mannschaft</p>
                     <p>@t.Ort@(t.Treffpunkt is { } p ? $" · Treffpunkt: {p}" : "")</p>
-                    @foreach (var k in t.Personen)
+                    @if (t.Ausfall is { } grund)
+                    {
+                        <p>Grund: @grund</p>
+                    }
+                    @if (t.Art == Terminart.Training && t.Personen.Count > 0)
+                    {
+                        <p>Für @string.Join(", ", t.Personen.Select(x => x.Ich ? "mich" : x.Vorname))</p>
+                    }
+                    @foreach (var k in t.Art == Terminart.Training ? [] : t.Personen)
                     {
                         <div class="terminantwort">
                             <span>@(k.Ich ? "Ich" : k.Vorname): <strong>@Stand(k.Antwort)</strong></span>

@@ -1,0 +1,102 @@
+@page "/training/regeltermin/{Id:guid}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject TrainingDienst Dienst
+@inject RaumDienst Raeume
+@inject TimeProvider Zeit
+
+<PageTitle>Regeltermin ändern – VereinPerfekt</PageTitle>
+<p><a href="training">Alle Termine</a></p>
+<h1>Regeltermin ändern@(zeile is null ? null : $": {zeile.Gruppe}")</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (zeile is { } z && schritte is null)
+{
+    <p class="einleitung">Änderungen gelten ab dem gewählten Tag; was war, bleibt erhalten. Einen einzelnen Tag bitte in der Terminliste öffnen und dort verlegen oder absagen.</p>
+    <div class="spalten erfassung">
+        <form class="formular" method="post" @formname="aendern" @onsubmit="AendernAsync">
+            <AntiforgeryToken />
+            <WochentagAuswahl Wert="Tag ?? z.Angaben.Wochentag" />
+            <label>Beginn <input type="time" name="Beginn" value="@((Beginn ?? z.Angaben.Beginn).ToString("HH:mm"))" required /></label>
+            <label>Ende <input type="time" name="Ende" value="@((Ende ?? z.Angaben.Ende).ToString("HH:mm"))" required /></label>
+            <RaumAuswahl Raeume="raeume" Wert="@(Gesendet ? RaumId : z.Angaben.RaumId)" />
+            <label>Gilt ab <input type="date" name="Ab" value="@Datum(Ab ?? heute)" min="@Datum(heute)" required /></label>
+            <label>Nur bis einschließlich (leer = auf Dauer) <input type="date" name="Bis" value="@Datum(Bis)" min="@Datum(heute)" /></label>
+            <label class="auswahl"><input type="checkbox" name="AuchInFerien" value="true" checked="@(Gesendet ? AuchInFerien : z.Angaben.AuchInFerien)" /> findet auch in den Ferien statt</label>
+            <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er schon belegt ist</label>
+            <button type="submit" class="knopf">Änderung speichern</button>
+        </form>
+        <section aria-labelledby="beenden">
+            <h2 id="beenden">Beenden</h2>
+            <form class="formular" method="post" @formname="beenden" @onsubmit="BeendenAsync">
+                <AntiforgeryToken />
+                <label>Findet nicht mehr statt ab <input type="date" name="Ab" value="@Datum(Ab ?? heute)" min="@Datum(heute)" required /></label>
+                <button type="submit" class="leise">Regeltermin beenden</button>
+            </form>
+        </section>
+    </div>
+}
+
+@code {
+    private RegelterminZeile? zeile;
+    private IReadOnlyList<RaumAnsicht> raeume = [];
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+    private DateOnly heute;
+
+    private bool Gesendet => Beginn is not null;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [SupplyParameterFromForm] private Wochentag? Tag { get; set; }
+
+    [SupplyParameterFromForm] private DateOnly? Ab { get; set; }
+
+    [SupplyParameterFromForm] private DateOnly? Bis { get; set; }
+
+    [SupplyParameterFromForm] private TimeOnly? Beginn { get; set; }
+
+    [SupplyParameterFromForm] private TimeOnly? Ende { get; set; }
+
+    [SupplyParameterFromForm] private Guid? RaumId { get; set; }
+
+    [SupplyParameterFromForm] private bool AuchInFerien { get; set; }
+
+    [SupplyParameterFromForm] private bool RaumTeilen { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        heute = Vereinszeit.Heute(Zeit);
+        raeume = await Raeume.ListeAsync();
+        await AusfuehrenAsync(async () => zeile = await Dienst.RegelterminAsync(Id));
+    }
+
+    private Task AendernAsync() => AusfuehrenAsync(async () =>
+    {
+        if (Tag is not { } tag || Ab is not { } ab || Beginn is not { } beginn || Ende is not { } ende)
+        {
+            throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte Wochentag, Beginn, Ende und „gilt ab“ angeben.");
+        }
+
+        schritte = (await Dienst.AendernAsync(Id, new(tag, beginn, ende, RaumId, AuchInFerien, ab, Bis, RaumTeilen))).Folgeschritte;
+    });
+
+    private Task BeendenAsync() => AusfuehrenAsync(async () =>
+        schritte = await Dienst.BeendenAsync(Id, Ab ?? throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte ein Datum angeben.")));
+
+    private async Task AusfuehrenAsync(Func<Task> aktion)
+    {
+        try
+        {
+            await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private static string? Datum(DateOnly? d) => d?.ToString("yyyy-MM-dd");
+}

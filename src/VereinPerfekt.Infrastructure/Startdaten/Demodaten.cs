@@ -8,6 +8,7 @@ using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Teilhabe;
+using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
@@ -148,6 +149,7 @@ public static class Demodaten
         Fundbuero(db, tag, hallencup, jonas, anna);
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
+        Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas);
         Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
         Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
 
@@ -427,6 +429,48 @@ public static class Demodaten
         }
 
         db.Add(Neu(new Teilhabefreigabe { PersonId = emir, EinheitId = inklusionsteam }, v));
+    }
+
+    /// <summary>Räume mit Teilflächen, wöchentliche Trainings, ein Ausfall und Ferien (Modul 7).</summary>
+    private static void Training(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid inklusionsteam, Guid tischtennis, Guid leitung)
+    {
+        var saison = tag.AddDays(-90);
+        var v = V(db, "Räume und Trainingszeiten eingetragen", Zeitpunkt(saison), leitung);
+        Guid Raum(string name, Raumart art, Guid? teilVon = null, string? adresse = null, bool? stufenlos = null, bool? wc = null, string? hinweis = null)
+        {
+            var r = new Raum();
+            db.Add(r);
+            db.Add(Zeitachse.Erfassen(new Raumangaben
+            {
+                RaumId = r.Id, Name = name, Art = art, UebergeordneterRaumId = teilVon, Adresse = adresse, Stufenlos = stufenlos, RollstuhlWc = wc, Hinweis = hinweis,
+            }, saison, null, v));
+            return r.Id;
+        }
+
+        var halle = Raum("Sporthalle Lindenweg", Raumart.Halle, adresse: "Lindenweg 20, Greven", stufenlos: true, wc: true, hinweis: "Stufenloser Eingang auf der Rückseite");
+        var drittelA = Raum("Drittel A", Raumart.Hallenteil, halle);
+        var drittelB = Raum("Drittel B", Raumart.Hallenteil, halle);
+        Raum("Kunstrasenplatz", Raumart.Platz, adresse: "Am Sportplatz 1, Greven", stufenlos: true, wc: false);
+        Raum("Vereinsheim, Obergeschoss", Raumart.Raum, adresse: "Am Sportplatz 1, Greven", stufenlos: false);
+
+        Guid Woche(Guid gruppe, Wochentag am, TimeOnly von, TimeOnly bis, Guid raum)
+        {
+            var r = new Regeltermin { EinheitId = gruppe };
+            db.Add(r);
+            db.Add(Zeitachse.Erfassen(new Regelterminangaben { RegelterminId = r.Id, Wochentag = am, Beginn = von, Ende = bis, RaumId = raum }, saison, null, v));
+            return r.Id;
+        }
+
+        // Drei Tage nach dem Turniertag, damit die Vorführung immer einen Ausfall und ein stattfindendes Training zeigt
+        var ausfall = tag.AddDays(3);
+        var training = Woche(eJugend, Terminplan.Tag(ausfall), new(17, 0), new(18, 30), drittelA);
+        Woche(inklusionsteam, Terminplan.Tag(ausfall), new(17, 30), new(19, 0), drittelB);
+        Woche(tischtennis, Terminplan.Tag(tag.AddDays(4)), new(19, 0), new(21, 30), halle);
+        var abgesagt = V(db, "Termin fällt aus", Zeitpunkt(tag.AddDays(-1)), leitung, "Halle wegen Schulaufführung belegt");
+        var g = Neu(new Gruppentermin { RegelterminId = training, Datum = ausfall }, abgesagt);
+        g.BeendetVon(abgesagt);
+        db.Add(g);
+        db.Add(Neu(new Sperrzeit { EinheitId = verein, Bezeichnung = "Trainingsfreie Ferienwoche", Von = tag.AddDays(28), Bis = tag.AddDays(34) }, v));
     }
 
     private static Vorgang V(Datenbank db, string art, DateTimeOffset zeitpunkt, Guid? person, string? grund = null, Kanal kanal = Kanal.Verwaltung)

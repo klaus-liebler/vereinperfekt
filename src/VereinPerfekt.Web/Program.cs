@@ -54,6 +54,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OhneCache.Add("/personen");
     o.OhneCache.Add("/nachrichten");
     o.OhneCache.Add("/teilhabe");
+    o.OhneCache.Add("/training");
     o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;
 });
 builder.Services.AddMemoryCache();

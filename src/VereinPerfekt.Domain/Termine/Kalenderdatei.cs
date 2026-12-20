@@ -6,7 +6,8 @@ using VereinPerfekt.Domain.Gemeinsam;
 namespace VereinPerfekt.Domain.Termine;
 
 /// <summary>Ein Termin für die Kalenderdatei; ohne <see cref="Beginn"/> ganztägig.</summary>
-public sealed record Kalendereintrag(Guid Id, string Titel, DateOnly Datum, TimeOnly? Beginn, string? Ort, string? Beschreibung);
+public sealed record Kalendereintrag(Guid Id, string Titel, DateOnly Datum, TimeOnly? Beginn, string? Ort, string? Beschreibung,
+    TimeOnly? Ende = null);
 
 /// <summary>Kalenderdatei (iCalendar, RFC 5545) für das Abo in der Kalender-App.</summary>
 public static class Kalenderdatei
@@ -40,8 +41,16 @@ public static class Kalenderdatei
                 var lokal = e.Datum.ToDateTime(b);
                 var beginn = new DateTimeOffset(lokal, Vereinszeit.Zone.GetUtcOffset(lokal));
                 Zeile(sb, "DTSTART:" + Utc(beginn));
-                Zeile(sb, "DTEND:" + Utc(beginn + AngenommeneDauer));
-                beschreibung = $"{beschreibung}\nEnde nicht angegeben, {AngenommeneDauer.TotalHours:0} Stunden angenommen.".TrimStart('\n');
+                if (e.Ende is { } ende)
+                {
+                    var bis = e.Datum.ToDateTime(ende);
+                    Zeile(sb, "DTEND:" + Utc(new DateTimeOffset(bis, Vereinszeit.Zone.GetUtcOffset(bis))));
+                }
+                else
+                {
+                    Zeile(sb, "DTEND:" + Utc(beginn + AngenommeneDauer));
+                    beschreibung = $"{beschreibung}\nEnde nicht angegeben, {AngenommeneDauer.TotalHours:0} Stunden angenommen.".TrimStart('\n');
+                }
             }
             else
             {

@@ -1,0 +1,142 @@
+@page "/training/termin/{Schluessel}"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject TrainingDienst Dienst
+@inject RaumDienst Raeume
+
+@* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
+<PageTitle>@Titel – VereinPerfekt</PageTitle>
+<p><a href="training">Alle Termine</a></p>
+<h1>@Titel</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (ansicht is { } a)
+{
+    var t = a.Termin;
+    @if (t.FaelltAus)
+    {
+        <p class="hinweis"><strong>Fällt aus.</strong> @(t.Ausfallgrund is { } g ? $"Grund: {g}" : "")</p>
+    }
+    <dl class="angaben">
+        <dt>Wann</dt>
+        <dd>@t.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr@(a.Plantag is { } p ? $" (verlegt vom {p:dd.MM.yyyy})" : t.Verlegt ? " (geändert)" : "")</dd>
+        <dt>Wo</dt>
+        <dd>@(t.Raum?.Pfad ?? "noch offen oder außerhalb")@(t.Raum?.Adresse is { } ort ? $", {ort}" : "")</dd>
+        @if (t.Raum is { } r)
+        {
+            <dt>Barrierefreiheit</dt>
+            <dd>@r.Barrierefreiheit@(r.Hinweise.Count > 0 ? $". {string.Join(". ", r.Hinweise)}" : "")</dd>
+        }
+        @if (t.Hinweis is { } h)
+        {
+            <dt>Hinweis</dt>
+            <dd>@h</dd>
+        }
+    </dl>
+
+    @if (a.Aendern.Erlaubt && t.FaelltAus)
+    {
+        <form class="formular" method="post" @formname="stattfinden" @onsubmit="StattfindenAsync">
+            <AntiforgeryToken />
+            <input type="hidden" name="Gesendet" value="true" />
+            <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(!Gesendet || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
+            <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er inzwischen belegt ist</label>
+            <button type="submit">Findet doch statt</button>
+        </form>
+    }
+    else if (a.Aendern.Erlaubt)
+    {
+        <div class="spalten erfassung">
+            <section aria-labelledby="ausfall">
+                <h2 id="ausfall">Absagen</h2>
+                <form class="formular" method="post" @formname="ausfall" @onsubmit="AusfallenAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Gesendet" value="true" />
+                    <label>Grund, für die Gruppe sichtbar <input name="Grund" value="@Grund" maxlength="400" required placeholder="z. B. Halle gesperrt" /></label>
+                    <p class="fussnote">Bitte keine Krankheiten einzelner Personen nennen; „Übungsleitung verhindert“ genügt.</p>
+                    <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(!Gesendet || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
+                    <button type="submit" class="knopf">Termin absagen</button>
+                </form>
+            </section>
+            <section aria-labelledby="verlegen">
+                <h2 id="verlegen">Verlegen</h2>
+                <form class="formular" method="post" @formname="verlegen" @onsubmit="VerlegenAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Gesendet" value="true" />
+                    <label>Tag <input type="date" name="Datum" value="@((Datum ?? t.Datum).ToString("yyyy-MM-dd"))" required /></label>
+                    <label>Beginn <input type="time" name="Beginn" value="@((Beginn ?? t.Beginn).ToString("HH:mm"))" required /></label>
+                    <label>Ende <input type="time" name="Ende" value="@((Ende ?? t.Ende).ToString("HH:mm"))" required /></label>
+                    <RaumAuswahl Raeume="raeume" Wert="@(Beginn is null ? t.Raum?.Id : RaumId)" />
+                    <label>Hinweis für die Gruppe (freiwillig) <input name="Hinweis" value="@(Beginn is null ? t.Hinweis : Hinweis)" maxlength="400" /></label>
+                    <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(!Gesendet || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
+                    <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er schon belegt ist</label>
+                    <button type="submit">Änderung speichern</button>
+                </form>
+            </section>
+        </div>
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
+    private TerminAnsicht? ansicht;
+    private IReadOnlyList<RaumAnsicht> raeume = [];
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    private string Titel => ansicht is null ? "Termin" : $"{ansicht.Bezeichnung} {ansicht.Termin.Gruppe}";
+
+    [Parameter] public string Schluessel { get; set; } = string.Empty;
+
+    [SupplyParameterFromForm] private bool Gesendet { get; set; }
+
+    [SupplyParameterFromForm] private string? Grund { get; set; }
+
+    [SupplyParameterFromForm] private bool Informieren { get; set; }
+
+    [SupplyParameterFromForm] private bool RaumTeilen { get; set; }
+
+    [SupplyParameterFromForm] private DateOnly? Datum { get; set; }
+
+    [SupplyParameterFromForm] private TimeOnly? Beginn { get; set; }
+
+    [SupplyParameterFromForm] private TimeOnly? Ende { get; set; }
+
+    [SupplyParameterFromForm] private Guid? RaumId { get; set; }
+
+    [SupplyParameterFromForm] private string? Hinweis { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        raeume = await Raeume.ListeAsync();
+        await AusfuehrenAsync(null);
+    }
+
+    private Task AusfallenAsync() => AusfuehrenAsync(s => Dienst.AusfallenAsync(s, Grund, Informieren));
+
+    private Task StattfindenAsync() => AusfuehrenAsync(s => Dienst.StattfindenAsync(s, RaumTeilen, Informieren));
+
+    private Task VerlegenAsync() => AusfuehrenAsync(s => Datum is { } d && Beginn is { } b && Ende is { } e
+        ? Dienst.VerlegenAsync(s, d, b, e, RaumId, Hinweis, RaumTeilen, Informieren)
+        : throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte Tag, Beginn und Ende angeben."));
+
+    private async Task AusfuehrenAsync(Func<Terminschluessel, Task<NaechsteSchritte>>? aktion)
+    {
+        try
+        {
+            var s = Terminschluessel.Lesen(Schluessel) ?? throw new FachlicherFehler("TERMIN_UNBEKANNT", "Diesen Termin gibt es nicht (mehr).");
+            if (aktion is not null)
+            {
+                schritte = await aktion(s);
+            }
+
+            ansicht = await Dienst.TerminAsync(s);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

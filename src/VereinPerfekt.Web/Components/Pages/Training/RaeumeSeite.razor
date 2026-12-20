@@ -1,0 +1,208 @@
+@page "/training/raeume"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject RaumDienst Dienst
+@inject TrainingDienst Training
+
+@* Räume mit Teilflächen und Barrierefreiheit (FA-701), Ferien und Raumsperren (FA-702). *@
+<PageTitle>Räume, Plätze und Ferien – VereinPerfekt</PageTitle>
+<p><a href="training">Training und Proben</a></p>
+<h1>Räume, Plätze und Ferien</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+<div class="spalten erfassung">
+    <section aria-labelledby="liste">
+        <h2 id="liste">Räume und Plätze</h2>
+        @if (raeume.Count == 0)
+        {
+            <p>Noch keine Räume eingetragen.</p>
+        }
+        <ul class="fundliste">
+            @foreach (var r in raeume)
+            {
+                <li>
+                    <p class="fund-kopf"><strong>@r.Pfad</strong> (@Anzeige.Text(r.Eigene.Art))</p>
+                    @if (r.Adresse is { } adresse)
+                    {
+                        <p>@adresse</p>
+                    }
+                    <p>@r.Barrierefreiheit</p>
+                    @foreach (var h in r.Hinweise)
+                    {
+                        <p>@h</p>
+                    }
+                    <p class="knopfreihe">
+                        <a href="@($"training/belegung?raum={r.Id}")" aria-label="@($"Belegung {r.Pfad}")">Belegung</a>
+                        @if (pflegen.Erlaubt)
+                        {
+                            <a href="@($"training/raeume?raum={r.Id}#formular")" aria-label="@($"{r.Pfad} bearbeiten")">bearbeiten</a>
+                        }
+                    </p>
+                </li>
+            }
+        </ul>
+    </section>
+
+    <div>
+        @if (pflegen.Erlaubt)
+        {
+            var g = gewaehlt?.Eigene;
+            <section aria-labelledby="formular">
+                <h2 id="formular">@(gewaehlt is null ? "Raum oder Platz anlegen" : $"{gewaehlt.Pfad} ändern")</h2>
+                <form class="formular" method="post" @formname="raum" @onsubmit="SpeichernAsync">
+                    <AntiforgeryToken />
+                    <label>Name <input name="Name" value="@(Name ?? g?.Name)" maxlength="100" required /></label>
+                    <label>
+                        Art
+                        <select name="Art">
+                            @foreach (var x in Enum.GetValues<Raumart>())
+                            {
+                                <option value="@x" selected="@(x == (Name is null ? g?.Art : Art))">@Anzeige.Text(x)</option>
+                            }
+                        </select>
+                    </label>
+                    <RaumAuswahl Raeume="raeume" Wert="@(Name is null ? g?.UebergeordneterRaumId : TeilVon)" Name="TeilVon" Beschriftung="Teil von (z. B. Hallendrittel)" Leer="eigenständig" />
+                    <label>Anschrift (bei Teilen leer lassen) <input name="Adresse" value="@(Name is null ? g?.Adresse : Adresse)" maxlength="400" /></label>
+                    <JaNeinAuswahl Beschriftung="Stufenlos erreichbar" Name="Stufenlos" Wert="@(Name is null ? g?.Stufenlos : Stufenlos)" />
+                    <JaNeinAuswahl Beschriftung="Rollstuhl-WC" Name="RollstuhlWc" Wert="@(Name is null ? g?.RollstuhlWc : RollstuhlWc)" />
+                    <label>Was beim Hinkommen hilft (Eingang, Aufzug, Parkplatz, Höranlage) <input name="Hinweis" value="@(Name is null ? g?.Hinweis : Hinweis)" maxlength="400" /></label>
+                    <button type="submit" class="knopf">Speichern</button>
+                    @if (gewaehlt is not null)
+                    {
+                        <a href="training/raeume">Neuen Raum anlegen</a>
+                    }
+                </form>
+            </section>
+        }
+
+        <section aria-labelledby="sperren">
+            <h2 id="sperren">Ferien und gesperrte Räume</h2>
+            <p class="fussnote">In dieser Zeit fallen die Regeltermine aus. Ferien des Vereins gelten für alle Gruppen, Ferien einer Abteilung für ihre Gruppen. Regeltermine mit „auch in den Ferien“ finden statt.</p>
+            @if (sperrzeiten.Count == 0)
+            {
+                <p>Nichts eingetragen.</p>
+            }
+            <ul class="fundliste">
+                @foreach (var s in sperrzeiten)
+                {
+                    <li>
+                        <p><strong>@s.Bezeichnung</strong>: @s.Von.ToString("dd.MM.yyyy") bis @s.Bis.ToString("dd.MM.yyyy")</p>
+                        <p>@s.Wofuer</p>
+                        @if (s.DarfAufheben)
+                        {
+                            <form method="post" @formname="@($"aufheben-{s.Id:N}")" @onsubmit="() => AufhebenAsync(s.Id)">
+                                <AntiforgeryToken />
+                                <button type="submit" class="leise" aria-label="@($"{s.Bezeichnung} aufheben")">aufheben</button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (einheiten.Count > 0 || pflegen.Erlaubt)
+            {
+                <form class="formular" method="post" @formname="sperren" @onsubmit="SperrenAsync">
+                    <AntiforgeryToken />
+                    <label>
+                        Wofür
+                        <select name="Wofuer">
+                            @foreach (var e in einheiten)
+                            {
+                                <option value="@($"e{e.EinheitId}")" selected="@(Wofuer == $"e{e.EinheitId}")">Ferien: @e.Name</option>
+                            }
+                            @if (pflegen.Erlaubt)
+                            {
+                                foreach (var r in raeume)
+                                {
+                                    <option value="@($"r{r.Id}")" selected="@(Wofuer == $"r{r.Id}")">Raum gesperrt: @r.Pfad</option>
+                                }
+                            }
+                        </select>
+                    </label>
+                    <label>Anlass, für alle sichtbar <input name="Anlass" value="@Anlass" maxlength="100" required placeholder="z. B. Weihnachtsferien" /></label>
+                    <label>Erster Tag <input type="date" name="Von" value="@Von?.ToString("yyyy-MM-dd")" required /></label>
+                    <label>Letzter Tag <input type="date" name="Bis" value="@Bis?.ToString("yyyy-MM-dd")" required /></label>
+                    <button type="submit">Eintragen</button>
+                </form>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<RaumAnsicht> raeume = [];
+    private IReadOnlyList<SperrzeitAnsicht> sperrzeiten = [];
+    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private Freigabe pflegen = Freigabe.Nein("NICHT_GELADEN", "");
+    private RaumAnsicht? gewaehlt;
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+
+    [SupplyParameterFromQuery(Name = "raum")] private string? RaumText { get; set; }
+
+    [SupplyParameterFromForm] private string? Name { get; set; }
+
+    [SupplyParameterFromForm] private Raumart Art { get; set; }
+
+    [SupplyParameterFromForm] private Guid? TeilVon { get; set; }
+
+    [SupplyParameterFromForm] private string? Adresse { get; set; }
+
+    [SupplyParameterFromForm] private bool? Stufenlos { get; set; }
+
+    [SupplyParameterFromForm] private bool? RollstuhlWc { get; set; }
+
+    [SupplyParameterFromForm] private string? Hinweis { get; set; }
+
+    [SupplyParameterFromForm] private string? Wofuer { get; set; }
+
+    [SupplyParameterFromForm] private string? Anlass { get; set; }
+
+    [SupplyParameterFromForm] private DateOnly? Von { get; set; }
+
+    [SupplyParameterFromForm] private DateOnly? Bis { get; set; }
+
+    protected override Task OnInitializedAsync() => LadenAsync();
+
+    private async Task LadenAsync()
+    {
+        raeume = await Dienst.ListeAsync();
+        sperrzeiten = await Dienst.SperrzeitenAsync();
+        pflegen = await Dienst.DarfPflegenAsync();
+        einheiten = await Training.PlanbareEinheitenAsync();
+        gewaehlt = Guid.TryParse(RaumText, out var id) ? raeume.FirstOrDefault(r => r.Id == id) : null;
+    }
+
+    private Task SpeichernAsync() => AusfuehrenAsync(async () =>
+    {
+        schritte = (await Dienst.SpeichernAsync(gewaehlt?.Id, new(Name, Art, TeilVon, Adresse, Stufenlos, RollstuhlWc, Hinweis))).Folgeschritte;
+        Name = null;   // Formular zeigt wieder den gespeicherten Stand
+    });
+
+    private Task SperrenAsync() => AusfuehrenAsync(async () =>
+    {
+        if (Von is not { } von || Bis is not { } bis || Wofuer is not { Length: > 1 } w || !Guid.TryParse(w[1..], out var id))
+        {
+            throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte auswählen, wofür die Sperre gilt, und den Zeitraum angeben.");
+        }
+
+        schritte = await Dienst.SperrenAsync(w[0] == 'e' ? id : null, w[0] == 'r' ? id : null, Anlass, von, bis);
+        (Wofuer, Anlass, Von, Bis) = (null, null, null, null);
+    });
+
+    private Task AufhebenAsync(Guid id) => AusfuehrenAsync(async () => schritte = await Dienst.AufhebenAsync(id));
+
+    private async Task AusfuehrenAsync(Func<Task> aktion)
+    {
+        try
+        {
+            await aktion();
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

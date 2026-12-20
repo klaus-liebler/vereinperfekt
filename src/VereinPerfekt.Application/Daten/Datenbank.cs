@@ -167,6 +167,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Kommunikation.Lesebestaetigung>().HasIndex(l => new { l.GruppennachrichtId, l.PersonId }).IsUnique();
         builder.Entity<Domain.Teilhabe.Teilhabeangabe>().HasIndex(a => new { a.PersonId, a.Art, a.VorgangId }).IsUnique();     // eine Fassung je Art und Vorgang
         builder.Entity<Domain.Teilhabe.Teilhabefreigabe>().HasIndex(f => new { f.PersonId, f.EinheitId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Gruppentermin>().HasIndex(g => new { g.RegelterminId, g.Datum }).IsUnique()               // eine Abweichung je Tag
+            .HasFilter("\"RegelterminId\" IS NOT NULL");
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
@@ -189,6 +191,14 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Turniere.Losprotokoll>().ToTable(t => t.HasCheckConstraint("Losprotokoll_Gruppe",
             "(\"Zweck\" = 'Gleichstand') = (\"Gruppe\" IS NOT NULL)"));
+        builder.Entity<Domain.Termine.Regelterminangaben>().ToTable(t => t.HasCheckConstraint("Regelterminangaben_Zeit", "\"Beginn\" < \"Ende\""));
+        builder.Entity<Domain.Termine.Gruppentermin>().ToTable(t => t.HasCheckConstraint("Gruppentermin_Bezug",
+            """
+            ("RegelterminId" IS NULL) <> ("EinheitId" IS NULL) AND ("Beginn" IS NULL) = ("Ende" IS NULL) AND ("Beginn" IS NULL OR "Beginn" < "Ende")
+            AND ("RegelterminId" IS NOT NULL OR ("Beginn" IS NOT NULL AND "NeuesDatum" IS NULL))
+            """));
+        builder.Entity<Domain.Termine.Sperrzeit>().ToTable(t => t.HasCheckConstraint("Sperrzeit_Bezug",
+            "(\"EinheitId\" IS NULL) <> (\"RaumId\" IS NULL) AND \"Von\" <= \"Bis\""));
         ModellErgaenzen(builder);
     }
 
@@ -257,6 +267,7 @@ public static class Fremdschluessel
     private static readonly Dictionary<string, string> Synonyme = new()
     {
         ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
+        ["UebergeordneterRaum"] = "Raum",
         ["FuerPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
     };

@@ -1,0 +1,128 @@
+@page "/training/neu"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject TrainingDienst Dienst
+@inject RaumDienst Raeume
+@inject TimeProvider Zeit
+
+<PageTitle>Termin anlegen – VereinPerfekt</PageTitle>
+<p><a href="training">Alle Termine</a></p>
+<h1>@(zusatz ? "Zusatztermin anlegen" : "Regeltermin anlegen")</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+
+@if (gruppen.Count == 0)
+{
+    <p>Termine einer Gruppe legen ihre Übungs-, Jugend- oder Abteilungsleitung, der Vorstand oder die Geschäftsführung an.</p>
+}
+else if (schritte is null)
+{
+    @if (zusatz)
+    {
+        <p class="einleitung">Für einen einzelnen Termin, z. B. Generalprobe oder Ersatztraining. <a href="training/neu">Wöchentlich? Regeltermin anlegen</a></p>
+    }
+    else
+    {
+        <p class="einleitung">Wiederholt sich jede Woche. <a href="training/neu?art=zusatz">Nur einmal? Zusatztermin anlegen</a></p>
+    }
+    <form class="formular" method="post" @formname="anlegen" @onsubmit="SpeichernAsync">
+        <AntiforgeryToken />
+        <label>
+            Gruppe
+            <select name="EinheitId" required>
+                @foreach (var g in gruppen)
+                {
+                    <option value="@g.EinheitId" selected="@(g.EinheitId == (EinheitId ?? vorgabe))">@g.Name</option>
+                }
+            </select>
+        </label>
+        @if (zusatz)
+        {
+            <label>Tag <input type="date" name="Ab" value="@Datum(Ab)" min="@Datum(heute)" required /></label>
+        }
+        else
+        {
+            <WochentagAuswahl Wert="Tag" />
+        }
+        <label>Beginn <input type="time" name="Beginn" value="@Beginn?.ToString("HH:mm")" required /></label>
+        <label>Ende <input type="time" name="Ende" value="@Ende?.ToString("HH:mm")" required /></label>
+        <RaumAuswahl Raeume="raeume" Wert="RaumId" />
+        @if (zusatz)
+        {
+            <label>Hinweis für die Gruppe (freiwillig) <input name="Hinweis" value="@Hinweis" maxlength="400" /></label>
+        }
+        else
+        {
+            <label>Gilt ab <input type="date" name="Ab" value="@Datum(Ab ?? heute)" min="@Datum(heute)" required /></label>
+            <label>Letzter Tag, z. B. Saisonende (leer = unbefristet) <input type="date" name="Bis" value="@Datum(Bis)" min="@Datum(heute)" /></label>
+            <label class="auswahl"><input type="checkbox" name="AuchInFerien" value="true" checked="@AuchInFerien" /> findet auch in den Ferien statt</label>
+        }
+        <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er schon belegt ist</label>
+        <button type="submit" class="knopf">Anlegen</button>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<Einheitsangaben> gruppen = [];
+    private IReadOnlyList<RaumAnsicht> raeume = [];
+    private NaechsteSchritte? schritte;
+    private FachlicherFehler? fehler;
+    private bool zusatz;
+    private DateOnly heute;
+    private Guid? vorgabe;
+
+    [SupplyParameterFromQuery(Name = "art")] private string? Art { get; set; }
+
+    [SupplyParameterFromQuery(Name = "gruppe")] private string? Gruppe { get; set; }
+
+    [SupplyParameterFromForm] private Guid? EinheitId { get; set; }
+
+    [SupplyParameterFromForm] private Wochentag Tag { get; set; }
+
+    [SupplyParameterFromForm] private DateOnly? Ab { get; set; }
+
+    [SupplyParameterFromForm] private DateOnly? Bis { get; set; }
+
+    [SupplyParameterFromForm] private TimeOnly? Beginn { get; set; }
+
+    [SupplyParameterFromForm] private TimeOnly? Ende { get; set; }
+
+    [SupplyParameterFromForm] private Guid? RaumId { get; set; }
+
+    [SupplyParameterFromForm] private string? Hinweis { get; set; }
+
+    [SupplyParameterFromForm] private bool AuchInFerien { get; set; }
+
+    [SupplyParameterFromForm] private bool RaumTeilen { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        heute = Vereinszeit.Heute(Zeit);
+        zusatz = Art == "zusatz";
+        vorgabe = Guid.TryParse(Gruppe, out var g) ? g : null;
+        gruppen = await Dienst.PlanbareGruppenAsync();
+        raeume = await Raeume.ListeAsync();
+    }
+
+    private async Task SpeichernAsync()
+    {
+        try
+        {
+            if (EinheitId is not { } gruppe || Ab is not { } ab || Beginn is not { } beginn || Ende is not { } ende)
+            {
+                throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte Gruppe, Tag, Beginn und Ende angeben.");
+            }
+
+            schritte = zusatz
+                ? (await Dienst.ZusatzterminAsync(gruppe, ab, beginn, ende, RaumId, Hinweis, RaumTeilen)).Folgeschritte
+                : (await Dienst.AnlegenAsync(gruppe, new(Tag, beginn, ende, RaumId, AuchInFerien, ab, Bis, RaumTeilen))).Folgeschritte;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private static string? Datum(DateOnly? d) => d?.ToString("yyyy-MM-dd");
+}

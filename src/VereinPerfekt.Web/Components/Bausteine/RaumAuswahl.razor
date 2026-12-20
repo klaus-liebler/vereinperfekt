@@ -1,0 +1,24 @@
+@using VereinPerfekt.Application.Termine
+@* Raumauswahl im Formular; nennt die Barrierefreiheit gleich mit (Modul 6). *@
+<label>
+    @Beschriftung
+    <select name="@Name">
+        <option value="">@Leer</option>
+        @foreach (var r in Raeume)
+        {
+            <option value="@r.Id" selected="@(r.Id == Wert)">@r.Pfad (@r.Barrierefreiheit)</option>
+        }
+    </select>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RaumAnsicht> Raeume { get; set; } = [];
+
+    [Parameter] public Guid? Wert { get; set; }
+
+    [Parameter] public string Name { get; set; } = "RaumId";
+
+    [Parameter] public string Beschriftung { get; set; } = "Raum oder Platz";
+
+    [Parameter] public string Leer { get; set; } = "noch offen oder außerhalb";
+}
