@@ -499,3 +499,6 @@ deploy/ausgabe/
 deploy/server/konfiguration.lokal.env
 CLAUDE.local.md
 deploy/server/konfiguration.lauf.env
+
+# Umgebungsdateien mit echten Werten eines Servers; Vorlage: deploy/vereinperfekt.env.beispiel
+deploy/*.env
