@@ -12,7 +12,7 @@ namespace VereinPerfekt.Application.Regie;
 
 public sealed record Regieeinstellung(int AbsenkungDb, int BlendeMillisekunden, int HoechstlautstaerkeProzent, Jingleausloesung Ausloesung, TimeOnly? RuheVon, TimeOnly? RuheBis, Toranimation Toranimation);
 
-public sealed record Klangzeile(Guid Id, string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig);
+public sealed record Klangzeile(Guid Id, string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig, bool Serverdatei);
 
 public sealed record Klangangaben(string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig);
 
@@ -35,13 +35,13 @@ public sealed record Monitoreinblendung(Regieereignis? Tor, string? Durchsage, D
 
 /// <summary>Stand für das Pult.</summary>
 public sealed record Pultstand(string Name, DateTimeOffset Jetzt, Regieeinstellung Einstellung, DateTimeOffset? RuheVon, DateTimeOffset? RuheBis, IReadOnlyList<Klangzeile> Klaenge, IReadOnlyList<Jinglezeile> Jingles,
-    IReadOnlyList<Regieereignis> Ereignisse, IReadOnlyList<SpielAnsicht> Naechste, IReadOnlyList<HinweisAnsicht> Hinweise);
+    IReadOnlyList<Regieereignis> Ereignisse, IReadOnlyList<SpielAnsicht> Naechste, IReadOnlyList<HinweisAnsicht> Hinweise, string? Musikhinweis);
 
 /// <summary>
 /// Hallenregie (Modul 26): Klänge, Jingles und Durchsagen eines Turniers. Einrichten darf die Turnierleitung; das Pult arbeitet mit einem Link ohne
 /// Konto (FA-2609) und sieht nur, was öffentlich ist.
 /// </summary>
-public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, MonitorDienst monitore, Turnierereignisse ereignisse)
+public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, MonitorDienst monitore, Turnierereignisse ereignisse, IMedienordner medien)
 {
     public const int DurchsageHoechstens = 300;
 
@@ -112,6 +112,30 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         }
 
         var format = Regieregeln.Format(inhalt) ?? throw new FachlicherFehler("FORMAT_UNBEKANNT", "Bitte eine Datei als MP3, OGG, WAV oder M4A wählen.");
+        var k = new Klang { Format = format, Inhalt = inhalt };
+        Uebertragen(k, Geprueft(e));
+        k.AngelegtVon(db.NeuerVorgang("Klang hochgeladen", ausfuehrung, zeit));
+        db.Add(k);
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return Schritte(turnierId, $"„{k.Bezeichnung}“ ist da.");
+    }
+
+    /// <summary>Titel, Urheber und Lizenz nachtragen oder berichtigen, z. B. bei einer Datei aus dem Serverordner (FA-2612).</summary>
+    public async Task<NaechsteSchritte> AngabenAendernAsync(Guid turnierId, Guid klangId, Klangangaben e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var k = await db.Q<Klang>().FirstOrDefaultAsync(x => x.Id == klangId && x.BeendetDurchId == null, abbruch) ?? throw Unbekannt();
+        Uebertragen(k, Geprueft(e));
+        k.GeaendertVon(db.NeuerVorgang("Angaben zum Klang geändert", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return Schritte(turnierId, $"Die Angaben zu „{k.Bezeichnung}“ sind gespeichert.");
+    }
+
+    private static Klangangaben Geprueft(Klangangaben e)
+    {
         var quelle = VersammlungsDienst.Leer(e.Quelle);
         if (Regieregeln.Quellenmangel(e.Lizenz, quelle) is { } mangel)
         {
@@ -123,17 +147,14 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             throw new FachlicherFehler("ZU_LANG", "Die Quelle darf höchstens 400 Zeichen haben.");
         }
 
-        var k = new Klang
+        return e with
         {
-            Bezeichnung = VersammlungsDienst.Kurz(e.Bezeichnung, "Bitte einen Titel angeben."), Urheber = VersammlungsDienst.Kurz(e.Urheber, "Bitte angeben, von wem das Stück ist."),
-            Art = e.Art, Lizenz = e.Lizenz, Quelle = quelle, GemaPflichtig = e.GemaPflichtig, Format = format, Inhalt = inhalt,
+            Quelle = quelle, Bezeichnung = VersammlungsDienst.Kurz(e.Bezeichnung, "Bitte einen Titel angeben."), Urheber = VersammlungsDienst.Kurz(e.Urheber, "Bitte angeben, von wem das Stück ist."),
         };
-        k.AngelegtVon(db.NeuerVorgang("Klang hochgeladen", ausfuehrung, zeit));
-        db.Add(k);
-        await db.SaveChangesAsync(abbruch);
-        ereignisse.Melden(turnierId);
-        return Schritte(turnierId, $"„{k.Bezeichnung}“ ist da.");
     }
+
+    internal static void Uebertragen(Klang k, Klangangaben e) =>
+        (k.Bezeichnung, k.Art, k.Urheber, k.Lizenz, k.Quelle, k.GemaPflichtig) = (e.Bezeichnung, e.Art, e.Urheber, e.Lizenz, e.Quelle, e.GemaPflichtig);
 
     /// <summary>Nimmt einen Klang aus dem Angebot; Zuordnungen fallen auf den eingebauten Klang zurück, die Nutzungsliste bleibt.</summary>
     public async Task<NaechsteSchritte> EntfernenAsync(Guid turnierId, Guid klangId, CancellationToken abbruch = default)
@@ -223,18 +244,22 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     public async Task<Pultstand> PultAsync(string code, CancellationToken abbruch = default)
     {
         var (turnierId, _) = await LinkAsync(code, abbruch);
+        medien.Nachsehen();
         var (a, jetzt) = (await turniere.AnsichtAsync(turnierId, abbruch), zeit.GetUtcNow());
         var e = await EinstellungAsync(turnierId, abbruch);
         DateTimeOffset? Am(TimeOnly? um) => um is { } u ? Domain.Karten.Kartenregeln.Beginn(a.Datum, u) : null;
         return new(a.Name, jetzt, e, Am(e.RuheVon), Am(e.RuheBis), await KlaengeAsync(abbruch), await JinglesAsync(turnierId, abbruch), await EreignisseAsync(a, jetzt, abbruch),
-            a.Spiele.Where(s => !s.Gespielt).OrderBy(s => s.Beginn).ThenBy(s => s.Feld).Take(4).ToList(), await monitore.HinweiseAsync(turnierId, true, abbruch));
+            a.Spiele.Where(s => !s.Gespielt).OrderBy(s => s.Beginn).ThenBy(s => s.Feld).Take(4).ToList(), await monitore.HinweiseAsync(turnierId, true, abbruch), medien.Hinweis);
     }
 
-    public async Task<(Klangformat Format, byte[] Inhalt)> DateiAsync(string code, Guid klangId, CancellationToken abbruch = default)
+    /// <returns>Entweder der Inhalt oder der Pfad einer Datei im Medienordner.</returns>
+    public async Task<(Klangformat Format, byte[]? Inhalt, string? Pfad)> DateiAsync(string code, Guid klangId, CancellationToken abbruch = default)
     {
         await LinkAsync(code, abbruch);
-        var k = await db.Q<Klang>().AsNoTracking().Where(x => x.Id == klangId && x.BeendetDurchId == null).Select(x => new { x.Format, x.Inhalt }).FirstOrDefaultAsync(abbruch) ?? throw Unbekannt();
-        return (k.Format, k.Inhalt);
+        var k = await db.Q<Klang>().AsNoTracking().Where(x => x.Id == klangId && x.BeendetDurchId == null).Select(x => new { x.Format, x.Inhalt, x.Datei }).FirstOrDefaultAsync(abbruch) ?? throw Unbekannt();
+        return k.Datei is { } datei
+            ? (k.Format, null, medien.Pfad(datei) ?? throw new FachlicherFehler("DATEI_FEHLT", "Diese Datei liegt nicht mehr auf dem Server."))
+            : (k.Format, k.Inhalt, null);
     }
 
     /// <summary>Die Durchsage steht sofort als Text auf allen Monitoren, auch wenn die Regie selbst spricht.</summary>
@@ -321,7 +346,7 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         (await Zeilen(db.Q<Klang>().Where(k => k.BeendetDurchId == null)).ToListAsync(abbruch)).OrderBy(k => k.Art).ThenBy(k => k.Bezeichnung, StringComparer.CurrentCulture).ToList();
 
     /// <summary>Ohne den Inhalt: Dateien sind groß.</summary>
-    private static IQueryable<Klangzeile> Zeilen(IQueryable<Klang> klaenge) => klaenge.Select(k => new Klangzeile(k.Id, k.Bezeichnung, k.Art, k.Urheber, k.Lizenz, k.Quelle, k.GemaPflichtig));
+    private static IQueryable<Klangzeile> Zeilen(IQueryable<Klang> klaenge) => klaenge.Select(k => new Klangzeile(k.Id, k.Bezeichnung, k.Art, k.Urheber, k.Lizenz, k.Quelle, k.GemaPflichtig, k.Datei != null));
 
     private async Task<IReadOnlyList<Jinglezeile>> JinglesAsync(Guid turnierId, CancellationToken abbruch)
     {

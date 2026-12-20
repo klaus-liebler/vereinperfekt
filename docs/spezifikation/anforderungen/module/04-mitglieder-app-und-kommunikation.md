@@ -26,9 +26,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-406 | Optionale Hülle für App Stores (Capacitor) erst nach Bedarf | Kann | 3 |
 | FA-407 | Empfängerauswahl aus beliebig vielen Gruppen, Abteilungen, Rollen und Merkmalen mit Vorschau „erreicht N Personen in M Familien“, Dubletten entfernt, Eltern statt Kind bei Minderjährigen; gespeicherte Verteiler; Vorlagen mit Platzhaltern (Name, Team, Termin); Anhänge; zeitversetzter Versand; Kanäle App/Push, Mail, Brief für Mitglieder ohne digitale Erreichbarkeit; Leichte Sprache und Übersetzungslink optional (Q-21 ff.); Versand nur über den Postausgang mit Protokoll | Muss | 1 |
 | FA-408 | **Formulare und Umfragen** (Abgleich Webling, 19.12.2026): einfache Formulare aus Bausteinen (Ja/Nein, Auswahl, Text, Datum) für Rückmeldungen, Helferabfragen und Umfragen; an Gruppen versenden (FA-407) oder öffentlich einbetten (FA-211); Antworten je Person auswertbar, Eltern antworten für Kinder; anonyme Umfragen ohne Personenbezug | Soll | 2 |
-| FA-409 | **Mailversand über Brevo** (Klaus, 20.12.2026): Adapter `Brevo` hinter dem vorhandenen Port `IZustellung`, über die REST-Schnittstelle für Transaktionsmails (`HttpClient`, kein neues Paket). Der API-Schlüssel kommt nur aus der Serverkonfiguration. Je Empfänger eine eigene Mail, keine Kontaktlisten bei Brevo. Im Log steht nur die Ausgangs-Id. Jede Anfrage trägt die Ausgangs-Id als Kennzeichen (`tags`) | Muss | 1 |
-| FA-410 | **Rückmeldungen von Brevo** (Webhook): zugestellt, weich oder hart abgewiesen, blockiert, Spam-Beschwerde, abgemeldet. Sie stehen am Zustellversuch. Nach einer harten Abweisung zeigt der Kontaktweg „unzustellbar, bitte prüfen“; gelöscht wird nichts, eine neue Adresse hebt den Hinweis auf. Jede Meldung wirkt höchstens einmal, auch doppelt oder in falscher Reihenfolge | Muss | 1 |
-| FA-411 | **Tageskontingent je Verein:** Der Versand läuft in Paketen bis zum eingestellten Kontingent; der Rest geht am Folgetag hinaus und steht im Postausgang als „wartet auf Kontingent“. Vorrang haben Anmeldung, Absagen und Fristen vor Rundschreiben | Muss | 1 |
+| FA-409 | ⏸ **Zurückgestellt (Klaus, 20.12.2026), Versand über SMTP (FA-412).** **Mailversand über Brevo** (Klaus, 20.12.2026): Adapter `Brevo` hinter dem vorhandenen Port `IZustellung`, über die REST-Schnittstelle für Transaktionsmails (`HttpClient`, kein neues Paket). Der API-Schlüssel kommt nur aus der Serverkonfiguration. Je Empfänger eine eigene Mail, keine Kontaktlisten bei Brevo. Im Log steht nur die Ausgangs-Id. Jede Anfrage trägt die Ausgangs-Id als Kennzeichen (`tags`) | Muss | 1 |
+| FA-410 | ⏸ **Zurückgestellt (Klaus, 20.12.2026), Versand über SMTP (FA-412).** **Rückmeldungen von Brevo** (Webhook): zugestellt, weich oder hart abgewiesen, blockiert, Spam-Beschwerde, abgemeldet. Sie stehen am Zustellversuch. Nach einer harten Abweisung zeigt der Kontaktweg „unzustellbar, bitte prüfen“; gelöscht wird nichts, eine neue Adresse hebt den Hinweis auf. Jede Meldung wirkt höchstens einmal, auch doppelt oder in falscher Reihenfolge | Muss | 1 |
+| FA-411 | ⏸ **Zurückgestellt (Klaus, 20.12.2026), Versand über SMTP (FA-412).** **Tageskontingent je Verein:** Der Versand läuft in Paketen bis zum eingestellten Kontingent; der Rest geht am Folgetag hinaus und steht im Postausgang als „wartet auf Kontingent“. Vorrang haben Anmeldung, Absagen und Fristen vor Rundschreiben | Muss | 1 |
 | FA-412 | ✅ **Weitere Wege:** Mock für Entwicklung und Tests; Umleitung aller Mails an eine Testadresse (wie SchulPerfekt); allgemeiner SMTP-Adapter als Rückfall, auch für das SMTP-Relay von Brevo. SMTP nutzt das Paket MailKit (freigegeben von Klaus, 20.12.2026) | Muss | 1 |
 
 ## Regeln zum Testmodus und SMTP (umgesetzt 20.12.2026)
@@ -40,7 +40,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   eingetragen ist. So schreibt auch ein Testserver, der als Produktion läuft, nie versehentlich echte Mitglieder an.
 - Adressen, Servernamen und Kennwörter stehen nie im Repository, nie im Log und nie in der Oberfläche. Ungültige Angaben verhindern den Start.
 
-## Regeln zum Mailversand über Brevo (geplant)
+## Regeln zum Mailversand über Brevo (zurückgestellt, Klaus 20.12.2026)
 
 Stand der Recherche 20.12.2026 aus der Dokumentation von Brevo, ⚑ vor dem Einsatz mit einem Testkonto prüfen:
 

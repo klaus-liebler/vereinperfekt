@@ -8,6 +8,8 @@ export const MUSTER: Muster[] = ["Fanfare", "Hupe", "Pfiff", "Gong", "Trommelwir
 
 export interface Laufend { name: string; kanal: Kanal; beginn: number; dauer: number; stoppen: (blende: number) => void }
 
+interface Quelle { onended: (() => void) | null; stop: () => void }
+
 type Bauplan = (k: BaseAudioContext, aus: AudioNode) => number;   // liefert die Dauer in Sekunden
 
 function ton(k: BaseAudioContext, aus: AudioNode, art: OscillatorType, hz: number, ab: number, dauer: number, laut: number, ziel = hz): void {
@@ -200,7 +202,9 @@ export class Klangwerk {
 		this.geaendert();
 	}
 
-	async musik(id: string, name: string, schleife: boolean, amEnde?: () => void): Promise<void> {
+	/** @param strom Adresse einer langen Datei: wird beim Spielen geladen, statt ganz im Speicher zu liegen. */
+	async musik(id: string, name: string, schleife: boolean, amEnde?: () => void, strom?: string): Promise<void> {
+		if (strom) return this.stroemen(strom, name, schleife, amEnde);
 		const p = await this.datei(id);
 		for (const l of this.laufend.filter((x) => x.kanal === "musik")) l.stoppen(1.2);   // überblenden
 		this.abspielen("musik", name, p.duration, schleife, (aus) => {
@@ -213,12 +217,30 @@ export class Klangwerk {
 		}, amEnde);
 	}
 
+	private async stroemen(adresse: string, name: string, schleife: boolean, amEnde?: () => void): Promise<void> {
+		const ton = new Audio(adresse);
+		ton.loop = schleife;
+		ton.preload = "auto";
+		await new Promise((gut, schlecht) => { ton.onloadedmetadata = gut; ton.onerror = schlecht; });
+		for (const l of this.laufend.filter((x) => x.kanal === "musik")) l.stoppen(1.2);
+		this.abspielen("musik", name, ton.duration, schleife, (aus) => {
+			const q = this.kontext!.createMediaElementSource(ton);
+			q.connect(aus);
+			const huelle: Quelle = { onended: null, stop: () => { ton.pause(); q.disconnect(); ton.removeAttribute("src"); ton.load(); } };
+			ton.onended = () => huelle.onended?.();
+			void ton.play().catch(() => huelle.onended?.());
+			return huelle;
+		}, amEnde);
+	}
+
 	async jingle(id: string, name: string): Promise<void> {
 		const p = await this.datei(id);
 		this.abspielen("jingle", name, p.duration, false, (aus) => {
-			const q = this.kontext!.createBufferSource();
+			const k = this.kontext!, q = k.createBufferSource(), g = k.createGain(), ende = k.currentTime + p.duration;
 			q.buffer = p;
-			q.connect(aus);
+			g.gain.setValueAtTime(1, Math.max(k.currentTime, ende - 0.4));   // ein Ausschnitt bricht sonst hart ab
+			g.gain.linearRampToValueAtTime(0, ende);
+			q.connect(g).connect(aus);
 			q.start();
 			return q;
 		});
@@ -234,7 +256,7 @@ export class Klangwerk {
 
 	alles(blende = 0.4): void { for (const l of [...this.laufend]) l.stoppen(blende); }
 
-	private abspielen(kanal: Kanal, name: string, dauer: number, schleife: boolean, bauen: (aus: AudioNode) => AudioBufferSourceNode | undefined, amEnde?: () => void): void {
+	private abspielen(kanal: Kanal, name: string, dauer: number, schleife: boolean, bauen: (aus: AudioNode) => AudioBufferSourceNode | Quelle | undefined, amEnde?: () => void): void {
 		const k = this.kontext!, g = k.createGain();
 		g.gain.setValueAtTime(kanal === "musik" ? 0.0001 : 1, k.currentTime);
 		if (kanal === "musik") g.gain.linearRampToValueAtTime(1, k.currentTime + 1.2);

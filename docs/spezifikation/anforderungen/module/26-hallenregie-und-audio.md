@@ -34,12 +34,15 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2608 | ✅ **Inklusion und Rücksicht:** Höchstlautstärke je Veranstaltung, „ruhige Zeiten“ ohne Musik und Jingles (z. B. für Inklusionsspiele, Bambini, reizempfindliche Teilnehmende), jede Durchsage zusätzlich als Text auf dem Monitor (Hörbehinderung, Q-21), keine Jingles, die Gegner verspotten | Muss | 2 |
 | FA-2609 | ✅ Einmal-Link für das Regie-Gerät wie Feld-Links (FA-104), ohne Zugriff auf Personendaten | Muss | 2 |
 | FA-2610 | Ausgabe über die Audioausgabe des Geräts an das Mischpult der Halle; optional MIDI-Controller für Fader und Tasten (Web MIDI) ⚑ Browserunterstützung prüfen | Kann | 3 |
+| FA-2611 | ✅ **Demo-Musik nachladen** (Klaus, 20.12.2026): Im Repository steht nur eine Musikliste mit Adresse, Urheber, Lizenz, Größe und SHA-256. Der Server lädt fehlende Dateien im Hintergrund in seinen Medienordner, prüft die Prüfsumme, verwirft Abweichungen und überspringt Vorhandenes; ohne Netz spielt das Pult seine eingebauten Stücke und sagt es. Ausschnitte (Tor-Jingle) schneidet der Server nach Angabe der Liste. Abschaltbar. Nachweise in [musik.md](../../../musik.md) | Soll | 2 |
+| FA-2612 | ✅ **Eigene Dateien auf dem Server:** Was im Ordner `eigene` liegt, übernimmt das Pult beim Start, mit Titel, Urheber und Lizenz aus einer Begleitdatei oder nachträglich auf der Seite „Hallenregie“; ohne Angabe „Lizenz unbekannt, vor öffentlicher Nutzung prüfen“. Weg für Stücke, die der Verein spielen, aber nicht weitergeben darf (z. B. Pixabay) | Soll | 2 |
 
 ## Umsetzung (20.12.2026)
 
 - **Einrichten** (`/turniere/{id}/regie`, `RegieDienst`) darf die Turnierleitung: eigene Dateien (MP3, OGG, WAV, M4A bis 12 MB) mit Urheber, Rechten und
   Lizenz, Klang je Ereignis und je Mannschaft, Absenkung, Blende, Höchstlautstärke, ruhige Zeit, Toranimation. Die Dateien gehören dem Verein und stehen bei
-  jedem Turnier zur Wahl.
+  jedem Turnier zur Wahl. Lange Stücke aus dem Medienordner des Servers spielt das Pult beim Laden ab, statt sie ganz vorzuhalten: Fällt das Netz
+  aus, reicht der Ton so weit, wie der Browser schon geladen hat.
 - **Medienpult** (`/regie/{code}`, Quelle `web/src/regie`) arbeitet ohne Konto mit einem Link, den ein neuer ablöst. Musik und Klänge laufen weiter, wenn das
   Netz ausfällt; gespielte Stücke trägt das Pult danach nach. Sechs Klänge und zwei Musikstücke erzeugt der Browser selbst, ohne Datei und Lizenzfrage.
 - **Ereignisse** berechnet `Spielereignisse` aus den Ergebnismeldungen, gespeichert wird nichts doppelt. Korrekturen, Sprünge über mehrere Tore, ohne Netz

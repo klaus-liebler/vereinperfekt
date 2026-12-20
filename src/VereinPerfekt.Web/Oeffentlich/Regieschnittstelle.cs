@@ -35,9 +35,9 @@ public static class Regieschnittstelle
         gruppe.MapGet("/stand", (string code, RegieDienst dienst, HttpContext kontext) => AntwortenAsync(kontext, async () => Results.Json(Stand(await dienst.PultAsync(code, kontext.RequestAborted)))));
         gruppe.MapGet("/klang/{id:guid}", (string code, Guid id, RegieDienst dienst, HttpContext kontext) => AntwortenAsync(kontext, async () =>
         {
-            var (format, inhalt) = await dienst.DateiAsync(code, id, kontext.RequestAborted);
+            var (format, inhalt, pfad) = await dienst.DateiAsync(code, id, kontext.RequestAborted);
             kontext.Response.Headers.CacheControl = "private, max-age=604800, immutable";   // eine Datei ändert sich nie, die Regie läuft auch bei schlechtem Netz
-            return Results.Bytes(inhalt, Anzeige.Text(format));
+            return pfad is null ? Results.Bytes(inhalt!, Anzeige.Text(format)) : Results.File(pfad, Anzeige.Text(format), enableRangeProcessing: true);
         }));
         gruppe.MapPost("/durchsage", (string code, Durchsageauftrag d, RegieDienst dienst, HttpContext kontext) => AntwortenAsync(kontext, async () =>
         {
@@ -113,14 +113,14 @@ public static class Regieschnittstelle
 
     private static object Stand(Pultstand s) => new
     {
-        s.Name,
+        s.Name, s.Musikhinweis,
         jetzt = s.Jetzt.ToUnixTimeMilliseconds(),
         einstellung = new
         {
             s.Einstellung.AbsenkungDb, blende = s.Einstellung.BlendeMillisekunden, hoechst = s.Einstellung.HoechstlautstaerkeProzent, ausloesung = s.Einstellung.Ausloesung.ToString(),
             ruheVon = s.RuheVon?.ToUnixTimeMilliseconds(), ruheBis = s.RuheBis?.ToUnixTimeMilliseconds(),
         },
-        klaenge = s.Klaenge.Select(k => new { k.Id, name = k.Bezeichnung, art = k.Art.ToString(), k.Urheber, lizenz = Anzeige.Text(k.Lizenz) + (k.Quelle is null ? "" : $" · {k.Quelle}") }),
+        klaenge = s.Klaenge.Select(k => new { k.Id, name = k.Bezeichnung, art = k.Art.ToString(), k.Urheber, strom = k.Serverdatei, lizenz = Anzeige.Text(k.Lizenz) + (k.Quelle is null ? "" : $" · {k.Quelle}") }),
         jingles = s.Jingles.Select(j => new { ereignis = j.Ereignis.ToString(), mannschaft = j.MannschaftId, klang = j.KlangId, muster = j.Muster?.ToString() }),
         ereignisse = s.Ereignisse.Select(e => new
         {

@@ -24,13 +24,24 @@ public class RegieTests(Testdatenbank t)
         public override DateTimeOffset GetUtcNow() => Jetzt;
     }
 
+    private sealed class OhneOrdner : IMedienordner
+    {
+        public string? Hinweis => null;
+
+        public string? Pfad(string datei) => null;
+
+        public void Nachsehen()
+        {
+        }
+    }
+
     private sealed record Aufbau(Stelluhr Uhr, Turnierereignisse Ereignisse, Guid Turnier, TurnierDienst Leitung, RegieDienst Regie, TurnierDienst Anonym, RegieDienst Pult);
 
     private static (TurnierDienst, RegieDienst) Dienste(PostgresDatenbank db, Guid? person, Stelluhr uhr, Turnierereignisse e)
     {
         var wer = new FesteAusfuehrung(person);
         var turniere = new TurnierDienst(db, wer, uhr, e);
-        return (turniere, new(db, wer, uhr, turniere, new MonitorDienst(db, turniere, wer, uhr, e), e));
+        return (turniere, new(db, wer, uhr, turniere, new MonitorDienst(db, turniere, wer, uhr, e), e, new OhneOrdner()));
     }
 
     private static async Task<Aufbau> AufbauenAsync(PostgresDatenbank db, string name)

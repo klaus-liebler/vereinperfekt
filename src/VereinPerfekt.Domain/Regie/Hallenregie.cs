@@ -38,6 +38,10 @@ public enum Musiklizenz
 
     [Description("andere Lizenz")]
     Andere,
+
+    /// <summary>Nur bei Dateien aus dem Serverordner ohne Begleitangaben (FA-2612).</summary>
+    [Description("Lizenz unbekannt, vor öffentlicher Nutzung prüfen")]
+    Ungeklaert,
 }
 
 public enum Klangformat
@@ -78,7 +82,11 @@ public class Klang : BeendbarerArbeitsdatensatz
 
     public Klangformat Format { get; set; }
 
-    public byte[] Inhalt { get; set; } = [];
+    /// <summary>Hochgeladene Dateien und Ausschnitte.</summary>
+    public byte[]? Inhalt { get; set; }
+
+    /// <summary>Statt des Inhalts: Datei im Medienordner des Servers, z. B. „eigene/einlauf.mp3“ (FA-2611).</summary>
+    public string? Datei { get; set; }
 }
 
 /// <summary>Was das Pult bei einem Ereignis der Live-Erfassung tut (FA-2603).</summary>

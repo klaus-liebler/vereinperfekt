@@ -100,12 +100,27 @@
             <ul class="liste">
                 @foreach (var k in a.Klaenge)
                 {
-                    <li><strong>@k.Bezeichnung</strong> (@Anzeige.Text(k.Art)) von @k.Urheber · @Anzeige.Text(k.Lizenz)@(k.Quelle is null ? "" : $" · {k.Quelle}")@(k.GemaPflichtig ? " · GEMA" : "")
-                        <button type="button" class="leise" aria-label="@($"{k.Bezeichnung} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.EntfernenAsync(Id, k.Id))">entfernen</button></li>
+                    <li><strong>@k.Bezeichnung</strong> (@Anzeige.Text(k.Art)) von @k.Urheber · @Anzeige.Text(k.Lizenz)@(k.GemaPflichtig ? " · GEMA" : "")
+                        @if (Regieregeln.BrauchtLink(k.Lizenz))
+                        {
+                            <text>· <a href="@k.Quelle" target="_blank" rel="noopener">Quelle</a></text>
+                        }
+                        else if (k.Quelle is not null)
+                        {
+                            <text>· @k.Quelle</text>
+                        }
+                        <button type="button" class="leise" aria-label="@($"{k.Bezeichnung} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.EntfernenAsync(Id, k.Id))">entfernen</button>
+                        <button type="button" class="leise" aria-label="@($"Angaben zu {k.Bezeichnung} ändern")" @onclick="() => Bearbeiten(k)">Angaben ändern</button>
+                        @if (k.Lizenz == Musiklizenz.Ungeklaert)
+                        {
+                            <span class="status offen">Lizenz klären</span>
+                        }
+                    </li>
                 }
             </ul>
         }
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(HochladenAsync)" @onsubmit:preventDefault>
+        <h3 id="klangformular">@(bearbeitet is null ? "Datei hochladen" : $"Angaben zu „{bearbeitet.Bezeichnung}“")</h3>
+        <form class="formular" aria-labelledby="klangformular" @onsubmit="() => AusfuehrenAsync(bearbeitet is null ? HochladenAsync : AngabenAsync)" @onsubmit:preventDefault>
             <label>Titel <input maxlength="200" required @bind="titel" /></label>
             <label>Von wem <input maxlength="200" required @bind="urheber" placeholder="z. B. Band oder Jugendabteilung" /></label>
             <label>Verwendung
@@ -117,7 +132,7 @@
                 </select></label>
             <label>Lizenz
                 <select @bind="lizenz">
-                    @foreach (var x in Enum.GetValues<Musiklizenz>())
+                    @foreach (var x in Enum.GetValues<Musiklizenz>().Where(l => l != Musiklizenz.Ungeklaert))
                     {
                         <option value="@x">@Anzeige.Text(x)</option>
                     }
@@ -135,8 +150,16 @@
                 <p class="fussnote">Musik von Pixabay darf im Verein laufen, aber nicht als Datei weitergegeben werden. In einem Live-Stream kann die Plattform sie als geschützt erkennen (Content ID) und den Ton sperren.</p>
             }
             <label class="auswahl"><input type="checkbox" @bind="gema" /> Bei der GEMA melden (im Zweifel ja)</label>
-            <label>Datei (MP3, OGG, WAV oder M4A, höchstens @(Klang.HoechstensBytes / 1024 / 1024) MB) <InputFile @key="dateiwahl" OnChange="e => datei = e.File" accept="audio/*,.mp3,.ogg,.wav,.m4a" /></label>
-            <button type="submit" class="knopf">Hochladen</button>
+            @if (bearbeitet is null)
+            {
+                <label>Datei (MP3, OGG, WAV oder M4A, höchstens @(Klang.HoechstensBytes / 1024 / 1024) MB) <InputFile @key="dateiwahl" OnChange="e => datei = e.File" accept="audio/*,.mp3,.ogg,.wav,.m4a" /></label>
+                <button type="submit" class="knopf">Hochladen</button>
+            }
+            else
+            {
+                <button type="submit" class="knopf">Angaben speichern</button>
+                <button type="button" class="leise" @onclick="Leeren">abbrechen</button>
+            }
         </form>
     </section>
 
@@ -173,6 +196,7 @@
     private Musiklizenz lizenz;
     private bool gema = true;
     private IBrowserFile? datei;
+    private Klangzeile? bearbeitet;
     private int dateiwahl, hoechst, absenkung, blende;
     private Jingleausloesung ausloesung;
     private Toranimation animation;
@@ -207,9 +231,28 @@
         await using var strom = datei.OpenReadStream(Klang.HoechstensBytes);
         await strom.CopyToAsync(inhalt);
         var ergebnis = await Dienst.HochladenAsync(Id, new(titel, art, urheber, lizenz, quelle, gema), inhalt.ToArray());
-        (titel, urheber, quelle, datei) = ("", "", null, null);
-        dateiwahl++;   // leert die Dateiauswahl
+        Leeren();
         return ergebnis;
+    }
+
+    private async Task<NaechsteSchritte> AngabenAsync()
+    {
+        var ergebnis = await Dienst.AngabenAendernAsync(Id, bearbeitet!.Id, new(titel, art, urheber, lizenz, quelle, gema));
+        Leeren();
+        return ergebnis;
+    }
+
+    private void Bearbeiten(Klangzeile k)
+    {
+        bearbeitet = k;
+        (titel, art, urheber, quelle, gema) = (k.Bezeichnung, k.Art, k.Urheber, k.Quelle, k.GemaPflichtig);
+        lizenz = k.Lizenz == Musiklizenz.Ungeklaert ? Musiklizenz.Gekauft : k.Lizenz;
+    }
+
+    private void Leeren()
+    {
+        (bearbeitet, titel, urheber, quelle, datei) = (null, "", "", null, null);
+        dateiwahl++;   // leert die Dateiauswahl
     }
 
     private Task LinkAsync() => AusfuehrenAsync(async () =>

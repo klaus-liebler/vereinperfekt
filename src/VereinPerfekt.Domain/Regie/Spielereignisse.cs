@@ -58,6 +58,7 @@ public static class Regieregeln
     /// <summary>Was an der Quelle fehlt; null = in Ordnung.</summary>
     public static string? Quellenmangel(Musiklizenz lizenz, string? quelle) =>
         lizenz == Musiklizenz.EigeneAufnahme ? null
+        : lizenz == Musiklizenz.Ungeklaert ? "Bitte die Lizenz angeben."
         : !BrauchtLink(lizenz) ? (quelle is null ? "Bitte die Quelle angeben, z. B. „CD der Band, 2019“." : null)
         : Uri.TryCreate(quelle, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? null
         : "Bitte den Link zur Seite angeben, von der das Stück stammt (https://…).";

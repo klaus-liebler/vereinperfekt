@@ -57,6 +57,8 @@ builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Taegl
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Zahlungsabgleich>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Erinnerungen>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Platzabgleich>();
+// Musik des Medienpults aus Musikliste und Serverordner (FA-2611)
+VereinPerfekt.Infrastructure.Medien.MusikErweiterungen.AddMusik(builder.Services, builder.Configuration, builder.Environment.ContentRootPath);
 // Online-Zahlung: Mollie, sobald ein Schlüssel konfiguriert ist (FA-316); der Testanbieter ohne Geld nur in der Entwicklung (FA-314).
 builder.Services.AddMollie(builder.Configuration, builder.Environment.IsProduction());
 if (builder.Environment.IsDevelopment())

@@ -257,6 +257,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Regie.Hallenregie>().HasIndex(r => r.TurnierId).IsUnique();
         builder.Entity<Domain.Regie.Hallenregie>().ToTable(t => t.HasCheckConstraint("Hallenregie_Ruhe",
             "(\"RuheVon\" IS NULL) = (\"RuheBis\" IS NULL) AND (\"RuheVon\" IS NULL OR \"RuheVon\" < \"RuheBis\")"));
+        builder.Entity<Domain.Regie.Klang>().ToTable(t => t.HasCheckConstraint("Klang_Inhalt", "(\"Inhalt\" IS NULL) <> (\"Datei\" IS NULL)"));
+        builder.Entity<Domain.Regie.Klang>().HasIndex(k => k.Datei).IsUnique();
         builder.Entity<Domain.Regie.Jinglezuordnung>().HasIndex(j => new { j.TurnierId, j.Ereignis, j.TurniermannschaftId }).IsUnique();
         builder.Entity<Domain.Regie.Jinglezuordnung>().HasIndex(j => new { j.TurnierId, j.Ereignis }).IsUnique().HasFilter("\"TurniermannschaftId\" IS NULL");
         builder.Entity<Domain.Regie.Jinglezuordnung>().ToTable(t => t.HasCheckConstraint("Jinglezuordnung_Klang",

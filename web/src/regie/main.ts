@@ -2,11 +2,11 @@ import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { type Kanal, Klangwerk, MUSTER, type Muster, STUECKE } from "./klang.ts";
 import "./regie.css";
 
-interface KlangInfo { id: string; name: string; art: "Musik" | "Jingle" | "Spot"; urheber: string; lizenz: string }
+interface KlangInfo { id: string; name: string; art: "Musik" | "Jingle" | "Spot"; urheber: string; lizenz: string; strom?: boolean }
 interface Jingle { ereignis: string; mannschaft?: string; klang?: string; muster?: Muster }
 interface Ereignis { id: string; art: string; feld: number; heim: string; gast: string; stand: string; mannschaft?: string; mannschaftId?: string }
 interface Stand {
-	name: string; jetzt: number; klaenge: KlangInfo[]; jingles: Jingle[]; ereignisse: Ereignis[]; ansagen: string[];
+	name: string; musikhinweis?: string; jetzt: number; klaenge: KlangInfo[]; jingles: Jingle[]; ereignisse: Ereignis[]; ansagen: string[];
 	einstellung: { absenkungDb: number; blende: number; hoechst: number; ausloesung: "Automatisch" | "Vorschlagen" | "Aus"; ruheVon?: number; ruheBis?: number };
 }
 interface Feld { taste: string; name: string; klang?: KlangInfo; muster?: Muster }
@@ -103,7 +103,7 @@ class Medienpult extends LitElement {
 		return antwort.arrayBuffer();
 	}
 
-	private vorladen(): void { this.werk.vorladen([...STUECKE, ...this.stand!.klaenge.map((k) => k.id)]); }
+	private vorladen(): void { this.werk.vorladen([...STUECKE, ...this.stand!.klaenge.filter((k) => !k.strom).map((k) => k.id)]); }
 
 	private async senden(was: string, inhalt: unknown): Promise<void> {
 		const antwort = await fetch(`${ADRESSE}/${was}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(inhalt) });
@@ -174,7 +174,7 @@ class Medienpult extends LitElement {
 	private musikSpielen(k: KlangInfo): void {
 		if (this.ruhe()) return;
 		this.stueck = k;
-		this.werk.musik(k.id, k.name, this.schleife || EINGEBAUT.includes(k), () => this.weiter()).then(() => this.vermerken(k)).catch(() => { this.stueck = undefined; this.sagen(`„${k.name}“ ließ sich nicht laden.`); });
+		this.werk.musik(k.id, k.name, this.schleife || EINGEBAUT.includes(k), () => this.weiter(), k.strom ? `${ADRESSE}/klang/${k.id}` : undefined).then(() => this.vermerken(k)).catch(() => { this.stueck = undefined; this.sagen(`„${k.name}“ ließ sich nicht laden.`); });
 	}
 
 	private stuecke(): KlangInfo[] { return [...(this.stand?.klaenge ?? []).filter((k) => k.art === "Musik"), ...EINGEBAUT]; }
@@ -255,6 +255,7 @@ class Medienpult extends LitElement {
 						<button ?disabled=${ruhe} @click=${() => this.weiter()}>Nächstes</button>
 						<label class="haken"><input type="checkbox" .checked=${this.schleife} @change=${(x: Event) => { this.schleife = (x.target as HTMLInputElement).checked; }}> wiederholen</label>
 					</div>
+					${s.musikhinweis ? html`<p class="leise">${s.musikhinweis}</p>` : nothing}
 					<ul class="liste">${this.stuecke().map((k) => html`<li><button ?disabled=${ruhe} aria-pressed=${!!musik && this.stueck?.id === k.id} @click=${() => this.musikSpielen(k)}><span class="name">${k.name}</span><span class="leise">${k.urheber}</span></button></li>`)}</ul>
 				</section>
 				<section class="karte ansage" aria-labelledby="t-ansage">

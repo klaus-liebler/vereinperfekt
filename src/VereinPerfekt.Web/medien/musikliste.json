@@ -1,0 +1,33 @@
+[
+  {
+    "datei": "cyclist-surge.mp3",
+    "kuenstler": "Thomas Bresson (ComputerHotline)",
+    "kiGeneriert": true,
+    "adresse": "https://upload.wikimedia.org/wikipedia/commons/0/0c/ComputerHotline_-_Cyclist_surge_%28Tour_de_France%29.mp3",
+    "seite": "https://commons.wikimedia.org/wiki/File:ComputerHotline_-_Cyclist_surge_(Tour_de_France).mp3",
+    "lizenz": "CcBy",
+    "lizenzname": "CC BY 4.0",
+    "lizenztext": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "9889643429336bc58431f0834ea6d6560b8f28b8f69e95fa3e2f360a2805f371",
+    "bytes": 54404811,
+    "stuecke": [
+      { "titel": "Cyclist surge (Tour de France)", "art": "Musik" },
+      { "titel": "Tor-Jingle (Auszug)", "art": "Jingle", "ab": 1112.75, "laenge": 5.2 }
+    ]
+  },
+  {
+    "datei": "on-the-ice.mp3",
+    "kuenstler": "Thomas Bresson (ComputerHotline)",
+    "kiGeneriert": true,
+    "adresse": "https://upload.wikimedia.org/wikipedia/commons/1/1d/ComputerHotline_-_On_the_ice_%28music_for_an_ice_skating_show%29.mp3",
+    "seite": "https://commons.wikimedia.org/wiki/File:ComputerHotline_-_On_the_ice_(music_for_an_ice_skating_show).mp3",
+    "lizenz": "CcBy",
+    "lizenzname": "CC BY 4.0",
+    "lizenztext": "https://creativecommons.org/licenses/by/4.0/",
+    "sha256": "6a38f466422d7280b139b596f49f4decb06cf30bbb6667f66f2ff8494c7ce516",
+    "bytes": 25518929,
+    "stuecke": [
+      { "titel": "On the ice (music for an ice skating show)", "art": "Musik" }
+    ]
+  }
+]

@@ -168,7 +168,7 @@ einer Transaktion. `MockZahlungsanbieter` gibt es nur in der Entwicklung, seine 
 ## Mailversand (Modul 4)
 
 `MailZustellung` ist der einzige Weg vom Postausgang zu einem echten Versand. Sie setzt Umleitung und Antwortadresse und gibt die fertige Mail an den Port
-`IMailversand` (`SmtpVersand`, später Brevo). Ob überhaupt echt verschickt wird, entscheidet `AddMailversand` beim Start.
+`IMailversand` (`SmtpVersand`). Ob überhaupt echt verschickt wird, entscheidet `AddMailversand` beim Start.
 
 | Einstellung | Umgebungsvariable | Bedeutung |
 | --- | --- | --- |

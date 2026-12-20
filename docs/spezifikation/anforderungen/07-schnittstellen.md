@@ -10,7 +10,7 @@ Jede Schnittstelle liegt hinter einem Port (`I…`) mit Mock-Adapter in `VereinP
 | DATEV | aus | Buchungsexport | 3 | geplant |
 | Zahlungsanbieter (Port nach FA-312; zuerst Mollie) | beides | Online-Zahlung und Erstattung für Tickets, Startgelder, Shop und Spenden: PayPal, Karte, Apple Pay, Google Pay, Wero ⚑ | 15, 21, 23, 24, 25 | geplant |
 | GiroCode (EPC-QR) | aus | Überweisung mit ausgefülltem Zweck | 3, 15, 21, 23, 25 | geplant |
-| Mail über Brevo (REST, Webhook) | beides | Postausgang: Versand und Rückmeldungen (FA-409 bis FA-411) | 4 | geplant |
+| Mail über Brevo (REST, Webhook) | beides | Postausgang: Versand und Rückmeldungen (FA-409 bis FA-411) | 4 | zurückgestellt (Klaus, 20.12.2026), Versand über SMTP |
 | Mail (SMTP) | aus | Postausgang, Rückfall (FA-412) | 4 | umgesetzt 20.12.2026 mit MailKit, aus bis `Mail:Smtp:Host` und `Mail:Umleitung` |
 | Web Push (VAPID) an die Push-Dienste von Google, Mozilla, Microsoft und Apple; Inhalt verschlüsselt, der Dienst sieht nur Gerät und Zeitpunkt ⚑ prüfen: Datenschutzhinweis und Drittland | aus | Postausgang | 4 | umgesetzt 20.12.2026, aus bis `Push:Art=WebPush` |
 | ICS/webcal | aus | Kalender-Abo | 4 | geplant |

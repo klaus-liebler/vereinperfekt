@@ -9,7 +9,7 @@ public sealed record Mailoptionen(string? Umleitung, string? AntwortAn);
 /// <summary>Fertige Mail für einen Versandweg.</summary>
 public sealed record Mail(Guid Id, string An, string Betreff, string Text, string? AntwortAn);
 
-/// <summary>Port für den technischen Versand: SMTP, später Brevo. Bekommt nur, was <see cref="MailZustellung"/> freigibt.</summary>
+/// <summary>Port für den technischen Versand: SMTP. Bekommt nur, was <see cref="MailZustellung"/> freigibt.</summary>
 public interface IMailversand
 {
     string Name { get; }
