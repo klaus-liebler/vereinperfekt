@@ -1,0 +1,52 @@
+@page "/versammlungen/neu"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+@inject VersammlungsDienst Dienst
+
+@* UC-1201: Die Tagesordnung entsteht aus einer Vorlage, vertagte Punkte kommen dazu. *@
+<PageTitle>Versammlung vorbereiten – VereinPerfekt</PageTitle>
+<p><a href="versammlungen">Versammlungen</a></p>
+<h1>Versammlung vorbereiten</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (schritte is null && vorgabe is not null)
+{
+    <Versammlungsangaben Angaben="vorgabe" Einheiten="einheiten" Knopf="Anlegen" Speichern="AnlegenAsync" />
+    <p class="fussnote">Es entsteht eine übliche Tagesordnung, die Sie noch ändern können. Eingeladen wird erst danach.</p>
+}
+
+@code {
+    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private Versammlungsentwurf? vorgabe;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            einheiten = await Dienst.EinheitenAsync();
+            vorgabe = einheiten.Count == 0 ? null : new(einheiten[0].EinheitId, "", Dienst.Heute.AddDays(42), new(19, 0), "", Versammlungsform.Praesenz, null);
+            fehler = einheiten.Count > 0 ? null : new("NICHT_EINBERUFEN", "Versammlungen bereiten Vorstand und Geschäftsführung vor, in einer Abteilung auch die Abteilungsleitung.", "Vorstand, Geschäftsführung");
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task AnlegenAsync(Versammlungsentwurf e)
+    {
+        fehler = null;
+        try
+        {
+            schritte = (await Dienst.AnlegenAsync(e)).Schritte;
+        }
+        catch (FachlicherFehler f)
+        {
+            (fehler, vorgabe) = (f, e);
+        }
+    }
+}

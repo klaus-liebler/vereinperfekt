@@ -14,6 +14,7 @@ using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Domain.Versammlungen;
 
 namespace VereinPerfekt.Application.Termine;
 
@@ -24,6 +25,9 @@ public enum Terminart
 
     /// <summary>Training, Probe oder Sitzung einer Gruppe (Modul 7).</summary>
     Training,
+
+    /// <summary>Versammlung oder Sitzung, zu der eingeladen ist (Modul 12).</summary>
+    Versammlung,
 }
 
 /// <summary>Wen der Termin betrifft (man selbst, ein Kind, eine begleitete Person) und die bisherige Antwort.</summary>
@@ -118,6 +122,13 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             .Select(x => new Termin(x.t.Id, Terminart.EigenesTurnier, TurnierDienst.Turniername(x.v, x.t),
                 einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Datum, x.t.Beginn, x.v.Ort, null, null,
                 Freigabe.Nein("KEINE_RUECKMELDUNG", "Für eigene Turniere gibt es keine Zu- oder Absage."), $"turniere/{x.t.Id}/live", [])));
+        var tagende = await Versammlungen.Versammlungsrechte.MeineEinheitenAsync(db, person, Heute, abbruch);
+        termine.AddRange((await (from s in db.Q<Versammlung>().AsNoTracking()
+                                 join v in db.Q<Veranstaltung>().AsNoTracking() on s.VeranstaltungId equals v.Id
+                                 where s.BeendetDurchId == null && v.Datum >= von && v.Datum <= bis && tagende.Contains(v.EinheitId) && db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id)
+                                 select new { s, v }).ToListAsync(abbruch))
+            .Select(x => new Termin(x.s.Id, Terminart.Versammlung, x.v.Name, einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Datum, x.s.Beginn, x.v.Ort, null, null,
+                Freigabe.Nein("KEINE_RUECKMELDUNG", "Für Versammlungen gibt es keine Zu- oder Absage."), $"versammlungen/{x.s.Id}", [])));
         var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
         var bezeichnung = profil.Vorlage.Regeltermin;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);

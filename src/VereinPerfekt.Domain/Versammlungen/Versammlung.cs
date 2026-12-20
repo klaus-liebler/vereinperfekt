@@ -1,0 +1,159 @@
+using System.ComponentModel;
+using VereinPerfekt.Domain.Gemeinsam;
+
+namespace VereinPerfekt.Domain.Versammlungen;
+
+public enum Versammlungsform
+{
+    [Description("vor Ort")]
+    Praesenz,
+    [Description("vor Ort und online")]
+    Hybrid,
+    [Description("nur online")]
+    Virtuell,
+}
+
+/// <summary>
+/// Versammlung oder Sitzung als Programmpunkt einer Veranstaltung (FA-1207). Wer tagt, steht an der Veranstaltung (Verein = Mitgliederversammlung,
+/// Abteilung, Vorstand); Tag und Ort ebenso. Beendet = abgesagt.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Versammlung : BeendbarerArbeitsdatensatz
+{
+    public Guid VeranstaltungId { get; set; }
+
+    public Versammlungsform Form { get; set; }
+
+    public TimeOnly Beginn { get; set; }
+
+    /// <summary>Adresse der Videokonferenz; nur bei Teilnahme online.</summary>
+    public string? Onlinezugang { get; set; }
+
+    public Guid? LeitungPersonId { get; set; }
+
+    public Guid? ProtokollPersonId { get; set; }
+
+    public Guid? EroeffnetDurchId { get; set; }
+
+    public Vorgang? EroeffnetDurch { get; set; }
+
+    public Guid? GeschlossenDurchId { get; set; }
+
+    public Vorgang? GeschlossenDurch { get; set; }
+}
+
+public enum Punktart
+{
+    Formalie,
+    Bericht,
+    Entlastung,
+    Wahl,
+    Antrag,
+    [Description("Satzungsänderung")]
+    Satzungsaenderung,
+    Verschiedenes,
+}
+
+public enum Punktstand
+{
+    Offen,
+    Behandelt,
+    Vertagt,
+}
+
+/// <summary>Punkt der Tagesordnung samt dem, was dazu im Protokoll steht. Vertagte Punkte kommen in die nächste Einladung derselben Einheit (FA-1203).</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Tagesordnungspunkt : BeendbarerArbeitsdatensatz
+{
+    public Guid VersammlungId { get; set; }
+
+    public int Reihenfolge { get; set; }
+
+    public Punktart Art { get; set; }
+
+    public string Titel { get; set; } = string.Empty;
+
+    /// <summary>Erläuterung für die Einladung.</summary>
+    public string? Text { get; set; }
+
+    public Punktstand Stand { get; set; }
+
+    public string? Protokolltext { get; set; }
+
+    /// <summary>Aufgenommener Antrag eines Mitglieds.</summary>
+    public Guid? VersammlungsantragId { get; set; }
+
+    /// <summary>Vertagter Punkt einer früheren Versammlung.</summary>
+    public Guid? VertagterPunktId { get; set; }
+}
+
+/// <summary>Datei zu einem Tagesordnungspunkt, z. B. Kassenbericht oder neue Fassung der Satzung.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Versammlungsunterlage : Ereignissatz
+{
+    public const int HoechstensBytes = 10 * 1024 * 1024;
+
+    public Guid TagesordnungspunktId { get; set; }
+
+    public string Dateiname { get; set; } = string.Empty;
+
+    public Dateiformat Format { get; set; }
+
+    public byte[] Inhalt { get; set; } = [];
+}
+
+/// <summary>Antrag eines Mitglieds (UC-1202), gestellt von der Person des Vorgangs. Aufgenommen = ein Tagesordnungspunkt verweist darauf; beendet = zurückgezogen oder nicht aufgenommen.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Versammlungsantrag : BeendbarerArbeitsdatensatz
+{
+    public Guid VersammlungId { get; set; }
+
+    public string Titel { get; set; } = string.Empty;
+
+    /// <summary>Wortlaut und Begründung.</summary>
+    public string Text { get; set; } = string.Empty;
+}
+
+/// <summary>Teil des Rahmenprogramms einer Veranstaltung, z. B. Ehrungen oder Imbiss. Ändert an Frist und Beschlussfähigkeit nichts.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Rahmenpunkt : BeendbarerArbeitsdatensatz
+{
+    public Guid VeranstaltungId { get; set; }
+
+    public TimeOnly? Beginn { get; set; }
+
+    public string Titel { get; set; } = string.Empty;
+}
+
+/// <summary>Versandte Einladung; der Zeitpunkt des Vorgangs zählt für die Ladungsfrist. Weitere Zeilen sind Nachträge.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Versammlungseinladung : Ereignissatz
+{
+    public Guid VersammlungId { get; set; }
+}
+
+public enum Einladungsweg
+{
+    Mail,
+    Brief,
+
+    /// <summary>Weder Mail noch Anschrift bekannt.</summary>
+    [Description("nicht erreichbar")]
+    Keiner,
+}
+
+/// <summary>Nachweis, wer die Einladung für welches Mitglied auf welchem Weg bekommen hat.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Einladungsempfaenger
+{
+    public Guid Id { get; set; } = Ids.Neu();
+
+    public Guid VersammlungseinladungId { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>Das Mitglied, für das eingeladen wird; bei Minderjährigen eine andere Person als der Empfänger.</summary>
+    public Guid FuerPersonId { get; set; }
+
+    public Einladungsweg Weg { get; set; }
+}

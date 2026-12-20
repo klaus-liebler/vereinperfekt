@@ -1,0 +1,80 @@
+@page "/verwaltung/satzungsregeln"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+@inject VersammlungsDienst Dienst
+
+@* Regeln für Versammlungen mit Fundstelle in der Satzung (FA-1201, FA-1302). *@
+<PageTitle>Regeln aus der Satzung – VereinPerfekt</PageTitle>
+<p><a href="versammlungen">Versammlungen</a></p>
+<h1>Regeln aus der Satzung</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (darf is not null)
+{
+    <p>Danach prüft das Programm Einladung, Stimmrecht und Abstimmungen. Ohne Eintrag gilt ein üblicher Wert. Vergleichen Sie jede Regel mit Ihrer Satzung. Ab welchem Alter Mitglieder stimmen dürfen, steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
+    <ul class="fundliste">
+        @foreach (var r in regeln)
+        {
+            <li @key="r.Art">
+                <p class="fund-kopf"><strong>@Anzeige.Text(r.Art)</strong> <span class="status @(r.Gilt.Eingetragen ? "ok" : "offen")">@(r.Gilt.Eingetragen ? r.Gilt.Fundstelle ?? "eingetragen" : "nur Vorgabe")</span></p>
+                @if (offen != r.Art)
+                {
+                    <p>@Text(r) @if (darf.Erlaubt) { <button type="button" class="leise" aria-label="@($"{Anzeige.Text(r.Art)} ändern")" @onclick="() => (offen, wert, fundstelle, ab) = (r.Art, r.Gilt.Wert, r.Gilt.Fundstelle, Dienst.Heute)">Ändern</button> }</p>
+                }
+                else
+                {
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RegelAendernAsync(r.Art, wert, fundstelle, ab))" @onsubmit:preventDefault>
+                        @if (r.Einheit == Regeleinheit.JaNein)
+                        {
+                            <label>Wert <select @bind="wert"><option value="1">ja</option><option value="0">nein</option></select></label>
+                        }
+                        else
+                        {
+                            <label>@Anzeige.Text(r.Einheit) <input type="number" min="0" max="@r.Hoechstens" required @bind="wert" /></label>
+                        }
+                        <label>Stelle in der Satzung, z. B. „§ 9 Abs. 2“ <input maxlength="100" @bind="fundstelle" /></label>
+                        <label>Gilt ab <input type="date" required @bind="ab" /></label>
+                        <div class="knopfreihe"><button type="submit">Speichern</button> <button type="button" class="leise" @onclick="() => offen = null">Abbrechen</button></div>
+                    </form>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private IReadOnlyList<Regelzeile> regeln = [];
+    private Freigabe? darf;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private Satzungsregelart? offen;
+    private int wert;
+    private string? fundstelle;
+    private DateOnly ab;
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private static string Text(Regelzeile r) => r.Einheit switch
+    {
+        Regeleinheit.JaNein => r.Gilt.Wert != 0 ? "ja" : "nein",
+        Regeleinheit.Tage => $"{r.Gilt.Wert} Tage vorher",
+        Regeleinheit.Prozent => r.Gilt.Wert == 0 ? "immer, unabhängig von der Zahl der Anwesenden" : $"{r.Gilt.Wert} % der Stimmberechtigten",
+        _ => r.Gilt.Wert == 0 ? "keine" : $"{r.Gilt.Wert}",
+    };
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = aktion is null ? null : await aktion();
+            (regeln, darf, offen) = (await Dienst.RegelnAsync(), await Dienst.DarfRegelnAendernAsync(), null);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

@@ -1,0 +1,234 @@
+@page "/versammlungen/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+@inject VersammlungsDienst Dienst
+
+@* Vorbereitung: Angaben, Tagesordnung, Anträge, Einladung (UC-1201, UC-1202, UC-1408). *@
+<PageTitle>@(a?.Angaben.Name ?? "Versammlung") – VereinPerfekt</PageTitle>
+<p><a href="versammlungen">Versammlungen</a></p>
+<h1>@(a?.Angaben.Name ?? "Versammlung")</h1>
+<NaechsteSchritteAnzeige Schritte="schritte" />
+<FehlerHinweis Fehler="fehler" />
+@if (a is not null)
+{
+    <p><span class="status @(a.Stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(a.Stand)</span> @a.Einheit</p>
+    <p>@a.Angaben.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @a.Angaben.Beginn.ToString("HH:mm") Uhr<br />@a.Angaben.Ort (@Anzeige.Text(a.Angaben.Form))@if (a.Angaben.Onlinezugang is { } o) { <br /><text>Online: @o</text> }</p>
+    @if (a.Aendern.Erlaubt)
+    {
+        <details><summary>Angaben ändern oder absagen</summary>
+            <Versammlungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
+            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbsagenAsync(Id, absage))" @onsubmit:preventDefault>
+                <label>Grund der Absage <input maxlength="200" required @bind="absage" /></label>
+                <button type="submit" class="leise">Versammlung absagen</button>
+            </form>
+        </details>
+    }
+
+    <h2>Tagesordnung</h2>
+    <ul class="fundliste">
+        @foreach (var p in a.Punkte)
+        {
+            <li @key="p.Id">
+                <p class="fund-kopf"><strong>@p.Nummer. @p.Titel</strong>
+                    @if (p.Vertagt) { <span class="status">vertagt aus früherer Versammlung</span> }
+                    @if (p.ZuSpaet && a.Vorbereiten.Erlaubt) { <span class="status offen">nicht rechtzeitig angekündigt</span> }</p>
+                @if (p.AntragVon is { } von) { <p class="fussnote">Antrag von @von</p> }
+                @if (p.Text is { } text) { <p class="umbruch">@text</p> }
+                @foreach (var u in p.Unterlagen)
+                {
+                    <form method="post" action="versammlungen/unterlage/@u.Id" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">@u.Dateiname ansehen</button></form>
+                }
+                @if (a.Aendern.Erlaubt)
+                {
+                    <div class="knopfreihe">
+                        <button type="button" class="leise" aria-label="@($"{p.Titel} nach oben")" disabled="@(p.Nummer == 1)" @onclick="() => AusfuehrenAsync(() => Dienst.PunktVerschiebenAsync(p.Id, -1), true)">↑</button>
+                        <button type="button" class="leise" aria-label="@($"{p.Titel} nach unten")" disabled="@(p.Nummer == a.Punkte.Count)" @onclick="() => AusfuehrenAsync(() => Dienst.PunktVerschiebenAsync(p.Id, 1), true)">↓</button>
+                        @if (a.Einladungen.Count == 0)
+                        {
+                            <button type="button" class="leise" aria-label="@($"{p.Titel} bearbeiten")" @onclick="() => (bearbeitet, art, titel, text) = (p.Id, p.Art, p.Titel, p.Text)">Bearbeiten</button>
+                        }
+                        <button type="button" class="leise" aria-label="@($"{p.Titel} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.PunktEntfernenAsync(p.Id), true)">Entfernen</button>
+                    </div>
+                }
+                @if (a.Vorbereiten.Erlaubt && a.Stand is not (Versammlungsstand.Abgesagt or Versammlungsstand.Geschlossen))
+                {
+                    <details><summary>Unterlage ablegen</summary><label>PDF oder Bild <InputFile OnChange="e => UnterlageAsync(p.Id, e)" accept=".pdf,image/jpeg,image/png" /></label></details>
+                }
+            </li>
+        }
+    </ul>
+    @if (a.Aendern.Erlaubt)
+    {
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(PunktSpeichernAsync)" @onsubmit:preventDefault>
+            <h3>@(bearbeitet is null ? "Punkt ergänzen" : "Punkt bearbeiten")</h3>
+            <label>
+                Art
+                <select @bind="art">
+                    @foreach (var x in Enum.GetValues<Punktart>())
+                    {
+                        <option value="@x">@Anzeige.Text(x)</option>
+                    }
+                </select>
+            </label>
+            <label>Titel <input maxlength="200" required @bind="titel" /></label>
+            <label>Erläuterung für die Einladung (freiwillig) <textarea rows="3" maxlength="4000" @bind="text"></textarea></label>
+            @if (art == Punktart.Satzungsaenderung)
+            {
+                <p class="fussnote">Nennen Sie hier, welche Paragraphen sich ändern sollen, und legen Sie den neuen Wortlaut als Unterlage dazu. Sonst ist der Beschluss anfechtbar.</p>
+            }
+            <div class="knopfreihe"><button type="submit">@(bearbeitet is null ? "Ergänzen" : "Speichern")</button>
+                @if (bearbeitet is not null) { <button type="button" class="leise" @onclick="Leeren">Abbrechen</button> }</div>
+        </form>
+    }
+
+    @if (a.Rahmen.Count > 0 || a.Aendern.Erlaubt)
+    {
+        <h2>Rahmenprogramm</h2>
+        <ul>
+            @foreach (var r in a.Rahmen)
+            {
+                <li @key="r.Id">@(r.Beginn is { } b ? $"{b:HH:mm} Uhr: " : "")@r.Titel @if (a.Aendern.Erlaubt) { <button type="button" class="leise" aria-label="@($"{r.Titel} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.RahmenpunktEntfernenAsync(Id, r.Id), true)">Entfernen</button> }</li>
+            }
+        </ul>
+        @if (a.Aendern.Erlaubt)
+        {
+            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.RahmenpunktAnlegenAsync(Id, rahmenBeginn, rahmenTitel), true)" @onsubmit:preventDefault>
+                <label>Beginn <input type="time" @bind="rahmenBeginn" /></label>
+                <label>Was? <input maxlength="200" required placeholder="Ehrungen, Imbiss …" @bind="rahmenTitel" /></label>
+                <button type="submit" class="leise">Ergänzen</button>
+            </form>
+        }
+    }
+
+    @if (a.Antraege.Any(x => !x.Aufgenommen) || a.AntragStellen.Erlaubt || a.Einladungen.Count > 0)
+    {
+        <h2>Anträge</h2>
+        @foreach (var x in a.Antraege.Where(x => !x.Aufgenommen))
+        {
+            <details class="posten" open @key="x.Id">
+                <summary>@x.Titel <span class="status @(x.NichtAufgenommen is null ? "offen" : "ok")">@(x.NichtAufgenommen is null ? "offen" : "nicht aufgenommen")</span></summary>
+                <p class="fussnote">@x.Von, @Vereinszeit.Lokal(x.Am).ToString("dd.MM.yyyy")</p>
+                <p class="umbruch">@x.Text</p>
+                @if (x.NichtAufgenommen is { } grund)
+                {
+                    <p>Grund: @grund</p>
+                }
+                else if (a.Aendern.Erlaubt)
+                {
+                    <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AntragAufnehmenAsync(x.Id))">In die Tagesordnung aufnehmen</button>
+                    <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntragBeendenAsync(x.Id, ablehnung))" @onsubmit:preventDefault>
+                        <label>Grund <input maxlength="200" required @bind="ablehnung" /></label>
+                        <button type="submit" class="leise">Nicht aufnehmen</button>
+                    </form>
+                }
+                else if (x.VonMir)
+                {
+                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AntragBeendenAsync(x.Id, null))">Zurückziehen</button>
+                }
+            </details>
+        }
+        @if (a.AntragStellen.Erlaubt)
+        {
+            <details><summary>Antrag zur Tagesordnung stellen (bis @a.LetzterAntragstag.ToString("dd.MM.yyyy"))</summary>
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntragStellenAsync(Id, antragTitel, antragText))" @onsubmit:preventDefault>
+                    <label>Worum geht es? <input maxlength="200" required @bind="antragTitel" /></label>
+                    <label>Wortlaut und Begründung <textarea rows="5" maxlength="8000" required @bind="antragText"></textarea></label>
+                    <button type="submit">Antrag stellen</button>
+                </form>
+            </details>
+        }
+        else
+        {
+            <p>@a.AntragStellen.Text</p>
+        }
+    }
+
+    @if (a.Vorbereiten.Erlaubt)
+    {
+        <h2>Einladung</h2>
+        <p>Mitglieder: @a.Mitglieder, davon stimmberechtigt am Versammlungstag: @a.Stimmberechtigte.</p>
+        <p>Ladungsfrist @a.Ladungsfrist.Wert Tage@(a.Ladungsfrist.Fundstelle is { } stelle ? $" ({stelle} der Satzung)" : ""): spätestens am <strong>@a.LetzterEinladungstag.ToString("dd.MM.yyyy")</strong> einladen.</p>
+        @if (!a.Ladungsfrist.Eingetragen)
+        {
+            <p class="hinweis">Das ist nur eine übliche Frist. Bitte die <a href="verwaltung/satzungsregeln">Regeln aus Ihrer Satzung</a> eintragen.</p>
+        }
+        <ul>
+            @foreach (var e in a.Einladungen)
+            {
+                <li>@Vereinszeit.Lokal(e.Am).ToString("dd.MM.yyyy HH:mm") Uhr: Mails @e.Mails, Briefe @e.Briefe <span class="status @(e.Rechtzeitig ? "ok" : "offen")">@(e.Rechtzeitig ? "rechtzeitig" : "nach der Ladungsfrist")</span>@(e.Grund is { } g ? $" Grund: {g}" : "")
+                    @if (e.NichtErreichbar.Count > 0) { <br /><text>Ohne Mail und Anschrift: @string.Join(", ", e.NichtErreichbar)</text> }</li>
+            }
+        </ul>
+        @if (a.Geaendert)
+        {
+            <p class="hinweis" role="status">Seit der letzten Einladung hat sich etwas geändert. Bitte einen Nachtrag senden.</p>
+        }
+        @if (a.Einladungen.Count > 0 && a.Einladungen[^1].Briefe > 0 && !a.Geaendert)
+        {
+            <form method="post" action="versammlungen/@Id/briefe" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Briefe drucken</button></form>
+        }
+        @if (a.Aendern.Erlaubt)
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EinladenAsync(Id, einladungsgrund))" @onsubmit:preventDefault>
+                @if (Dienst.Heute > a.LetzterEinladungstag)
+                {
+                    <p class="hinweis">Die Ladungsfrist ist abgelaufen. Beschlüsse sind dann anfechtbar.</p>
+                    <label>Warum laden Sie trotzdem ein? <input maxlength="200" required @bind="einladungsgrund" /></label>
+                }
+                <button type="submit">@(a.Einladungen.Count == 0 ? "Alle Mitglieder einladen" : "Nachtrag an alle senden")</button>
+            </form>
+        }
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private Versammlungsansicht? a;
+    private FachlicherFehler? fehler;
+    private NaechsteSchritte? schritte;
+    private Guid? bearbeitet;
+    private Punktart art;
+    private string titel = string.Empty, rahmenTitel = string.Empty, antragTitel = string.Empty, antragText = string.Empty;
+    private string? text, absage, ablehnung, einladungsgrund;
+    private TimeOnly? rahmenBeginn;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+
+    private Task<NaechsteSchritte> PunktSpeichernAsync() => bearbeitet is { } p ? Dienst.PunktAendernAsync(p, art, titel, text) : Dienst.PunktAnlegenAsync(Id, art, titel, text);
+
+    private void Leeren() => (bearbeitet, art, titel, text) = (null, Punktart.Antrag, string.Empty, null);
+
+    private Task UnterlageAsync(Guid punkt, InputFileChangeEventArgs e) => AusfuehrenAsync(async () =>
+    {
+        if (e.File.Size > Versammlungsunterlage.HoechstensBytes)
+        {
+            throw new FachlicherFehler("DATEI_UNGEEIGNET", $"Eine Unterlage darf höchstens {Versammlungsunterlage.HoechstensBytes / 1024 / 1024} MB groß sein.");
+        }
+
+        using var inhalt = new MemoryStream();
+        await using var quelle = e.File.OpenReadStream(Versammlungsunterlage.HoechstensBytes);
+        await quelle.CopyToAsync(inhalt);
+        return await Dienst.UnterlageHinzufuegenAsync(punkt, e.File.Name, inhalt.ToArray());
+    });
+
+    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion, bool still = false)
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            var s = aktion is null ? null : await aktion();
+            schritte = still ? null : s;
+            Leeren();
+            (rahmenTitel, rahmenBeginn, antragTitel, antragText, absage, ablehnung, einladungsgrund) = (string.Empty, null, string.Empty, string.Empty, null, null, null);
+            a = await Dienst.AnsichtAsync(Id);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

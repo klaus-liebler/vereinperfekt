@@ -1,0 +1,57 @@
+@page "/versammlungen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Versammlungen
+@inject VersammlungsDienst Dienst
+
+@* Kommende und vergangene Versammlungen und Sitzungen (Modul 12). *@
+<PageTitle>Versammlungen – VereinPerfekt</PageTitle>
+<h1>Versammlungen</h1>
+<FehlerHinweis Fehler="fehler" />
+@if (l is not null)
+{
+    @if (l.DarfAnlegen)
+    {
+        <p class="knopfreihe"><a class="knopf" href="versammlungen/neu">Versammlung vorbereiten</a> <a href="verwaltung/satzungsregeln">Regeln aus der Satzung</a></p>
+    }
+    <h2>Kommende</h2>
+    @Zeilen(l.Kommende)
+    @if (l.Vergangene.Count > 0)
+    {
+        <h2>Vergangene</h2>
+        @Zeilen(l.Vergangene)
+    }
+}
+
+@code {
+    private Versammlungsliste? l;
+    private FachlicherFehler? fehler;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            l = await Dienst.ListeAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private static RenderFragment Zeilen(IReadOnlyList<Versammlungszeile> zeilen) => @<text>
+        @if (zeilen.Count == 0)
+        {
+            <p>Keine.</p>
+        }
+        <ul class="fundliste">
+            @foreach (var z in zeilen)
+            {
+                <li>
+                    <p class="fund-kopf"><a href="versammlungen/@z.Id"><strong>@z.Name</strong></a> <span class="status @(z.Stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(z.Stand)</span></p>
+                    <p>@z.Datum.ToString("dd.MM.yyyy"), @z.Beginn.ToString("HH:mm") Uhr · @z.Ort · @z.Einheit</p>
+                </li>
+            }
+        </ul>
+    </text>;
+}

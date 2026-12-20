@@ -13,6 +13,7 @@ using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Domain.Versammlungen;
 
 namespace VereinPerfekt.Infrastructure.Startdaten;
 
@@ -165,6 +166,7 @@ public static class Demodaten
         Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, nina, lena, [mats, weitereIds["Noah"], weitereIds["Lukas"]]);
         Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
         Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
+        Versammlungen(db, tag, verein, vorstand, jonas, ute, bernd);
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -402,6 +404,41 @@ public static class Demodaten
 
     /// <summary>Vorgang der Demodaten mit erfundenem Zeitpunkt.</summary>
     /// <summary>Nachricht an die E-Jugend (UC-403): Anna hat sie gelesen, Kerstin noch nicht; für Lukas und Mia sind keine Eltern erfasst.</summary>
+    private static void Versammlungen(Datenbank db, DateOnly tag, Guid verein, Guid vorstand, Guid jonas, Guid ute, Guid bernd)
+    {
+        var regeln = V(db, "Regel aus der Satzung geändert", Zeitpunkt(tag.AddDays(-60)), ute);
+        db.AddRange(
+            Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.Ladungsfrist, Wert = 14, Fundstelle = "§ 9 Abs. 2" }, new(2025, 1, 1), null, regeln),
+            Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.Antragsfrist, Wert = 7, Fundstelle = "§ 9 Abs. 3" }, new(2025, 1, 1), null, regeln));
+
+        // Vorstandssitzung heute Abend, eingeladen vor acht Tagen; die Hauptversammlung ist noch in Vorbereitung
+        var anlage = V(db, "Versammlung angelegt", Zeitpunkt(tag.AddDays(-9)), jonas);
+        Guid Anlegen(Guid einheit, string name, string ort, DateOnly datum, params (Punktart, string, string?)[] punkte)
+        {
+            var r = Neu(new Veranstaltung { EinheitId = einheit, Name = name, Ort = ort, Datum = datum, Beginn = new(19, 30) }, anlage);
+            var v = Neu(new Versammlung { VeranstaltungId = r.Id, Beginn = new(19, 30) }, anlage);
+            db.AddRange(r, v);
+            db.AddRange(punkte.Select((p, i) => Neu(new Tagesordnungspunkt { VersammlungId = v.Id, Reihenfolge = i + 1, Art = p.Item1, Titel = p.Item2, Text = p.Item3 }, anlage)));
+            if (einheit == verein)
+            {
+                db.Add(Neu(new Rahmenpunkt { VeranstaltungId = r.Id, Beginn = new(21, 0), Titel = "Ehrungen und gemeinsamer Imbiss" }, anlage));
+            }
+
+            return v.Id;
+        }
+
+        var sitzung = Anlegen(vorstand, "Vorstandssitzung", "Vereinsheim", tag, (Punktart.Formalie, "Begrüßung und Beschlussfähigkeit", null),
+            (Punktart.Bericht, "Bericht aus den Abteilungen", null), (Punktart.Antrag, "Neue Ballmaschine für Tischtennis", "Angebot über 1.450 Euro, Zuschuss ist beantragt."), (Punktart.Verschiedenes, "Verschiedenes", null));
+        Anlegen(verein, "Jahreshauptversammlung", "Vereinsheim, großer Saal", tag.AddDays(35), (Punktart.Formalie, "Begrüßung, Feststellung der ordnungsgemäßen Einladung und der Beschlussfähigkeit", null),
+            (Punktart.Bericht, "Bericht des Vorstands", null), (Punktart.Bericht, "Kassenbericht", null), (Punktart.Bericht, "Bericht der Kassenprüfung", null), (Punktart.Entlastung, "Entlastung des Vorstands", null),
+            (Punktart.Wahl, "Wahl der Kassenprüfung", null), (Punktart.Satzungsaenderung, "Änderung der Satzung, § 12 Jugendvertretung", "Die Jugend bekommt einen Sitz im Vorstand. Den neuen Wortlaut finden Sie in den Unterlagen."),
+            (Punktart.Verschiedenes, "Verschiedenes", null));
+        var einladung = new Versammlungseinladung { VersammlungId = sitzung };
+        einladung.Durch(V(db, "Einladung zur Versammlung", Zeitpunkt(tag.AddDays(-8)), jonas));
+        db.Add(einladung);
+        db.AddRange(new[] { ute, bernd }.Select(p => new Einladungsempfaenger { VersammlungseinladungId = einladung.Id, PersonId = p, FuerPersonId = p, Weg = Einladungsweg.Mail }));
+    }
+
     private static void Nachricht(Datenbank db, DateOnly tag, Guid eJugend, Guid trainer, Guid anna, Guid kerstin, Guid mats, Guid noah)
     {
         DateTimeOffset Am(int tage, int stunde) => new(tag.AddDays(tage).ToDateTime(new TimeOnly(stunde, 0)), TimeSpan.Zero);

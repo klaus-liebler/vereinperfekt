@@ -21,5 +21,8 @@ public sealed record Schriftstueck(IReadOnlyList<string> Absender, IReadOnlyList
 /// <summary>Port für PDF-Dateien.</summary>
 public interface IPdfErzeuger
 {
-    byte[] Erzeugen(Schriftstueck schriftstueck);
+    byte[] Erzeugen(Schriftstueck schriftstueck) => Erzeugen([schriftstueck]);
+
+    /// <summary>Mehrere Briefe in einer Datei, jeder beginnt auf einer neuen Seite.</summary>
+    byte[] Erzeugen(IReadOnlyList<Schriftstueck> briefe);
 }

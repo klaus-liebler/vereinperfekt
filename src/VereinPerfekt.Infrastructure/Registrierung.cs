@@ -13,6 +13,7 @@ using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
+using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Infrastructure.Persistenz;
 
 namespace VereinPerfekt.Infrastructure;
@@ -37,6 +38,7 @@ public static class Registrierung
         dienste.AddScoped<BuchhaltungsDienst>();
         dienste.AddScoped<SpendenDienst>();
         dienste.AddScoped<PruefungsDienst>();
+        dienste.AddScoped<VersammlungsDienst>();
         dienste.AddSingleton<Application.Kern.IPdfErzeuger, Dokumente.PdfErzeuger>();
         dienste.AddScoped<OnlinezahlungsDienst>();
         dienste.AddScoped<TurnierDienst>();

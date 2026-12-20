@@ -118,6 +118,7 @@ app.MapEinbettungsSeiten();
 app.MapKalenderabo();
 app.MapTeilhabe();
 app.MapFinanzen();
+app.MapVersammlungen();
 app.MapFeld();
 app.MapLive();
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);

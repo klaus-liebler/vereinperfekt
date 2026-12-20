@@ -211,6 +211,25 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich. 
 „Duplizieren ohne Live-Daten“ kopiert nur Strukturtabellen (Einstufung je Tabelle: Struktur oder Live-Daten, abgesichert durch einen
 Architekturtest wie die Spalteneinstufung in VhsPerfekt) und rechnet Fristen relativ zum neuen Veranstaltungstag um.
 
+## Versammlungen (Module 12 und 13)
+
+`VersammlungsDienst` bereitet vor und lädt ein; wer zu einer Einheit gehört, wer stimmen und wer vorbereiten darf, entscheidet allein `Versammlungsrechte`.
+Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gibt es keine eigene Spalte für die Art der Versammlung.
+
+| Tabelle | Zeitlichkeit | Inhalt |
+| --- | --- | --- |
+| `Satzungsregel` | bitemporal | Frist, Quorum, Stimmrecht … mit Fundstelle; ohne Zeile gilt `Satzungsregeln.Vorgabe` (⚑ Satzung) |
+| `Versammlung` | Arbeitsdaten | Programmpunkt einer Veranstaltung: Form, Beginn, Onlinezugang, Leitung, Protokollführung; eröffnet und geschlossen durch Vorgang; beendet = abgesagt |
+| `Tagesordnungspunkt` | Arbeitsdaten | Reihenfolge, Art, Titel, Erläuterung, Stand und Protokolltext; verweist auf einen Antrag oder den vertagten Punkt |
+| `Versammlungsantrag` | Arbeitsdaten | Antrag eines Mitglieds (Person des Vorgangs); aufgenommen = ein Punkt verweist darauf |
+| `Versammlungsunterlage` | Ereignis | Datei zu einem Punkt |
+| `Rahmenpunkt` | Arbeitsdaten | Rahmenprogramm der Veranstaltung ohne Einfluss auf die Versammlung |
+| `Versammlungseinladung`, `Einladungsempfaenger` | Ereignis, Unterzeile | Nachweis je Person, für welches Mitglied und auf welchem Weg (Mail, Brief, nicht erreichbar) |
+
+Berechnet, nicht gespeichert: ob rechtzeitig eingeladen wurde, ob ein Punkt rechtzeitig angekündigt war (es gibt eine rechtzeitige Einladung, die jünger ist als
+der Punkt) und ob seit der letzten Einladung etwas geändert wurde. Damit das stimmt, lässt sich ein Punkt nach der Einladung nicht mehr umformulieren, nur ersetzen.
+Minderjährige ohne Stimmrecht bekommen die Einladung über ihre Eltern, stimmberechtigte Minderjährige und ihre Eltern beide.
+
 ## Training, Räume und Belegung (Modul 7)
 
 Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (`Terminplan`, reine Funktionen im Domain-Projekt):

@@ -367,8 +367,8 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         var s = await SpendeAsync(spendeId, abbruch);
         var (betreff, text) = await DanktextAsync(s, abbruch);
-        var (absender, ort) = await BriefkopfAsync(abbruch);
-        var datei = pdf.Erzeugen(new(absender, await AnschriftfeldAsync(Aus(s), abbruch), $"{ort}, {Heute:dd.MM.yyyy}", betreff, text.Split("\n\n").Select(a => new Absatz(a)).ToList()));
+        var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
+        var datei = pdf.Erzeugen(new Schriftstueck(absender, await AnschriftfeldAsync(Aus(s), abbruch), $"{ort}, {Heute:dd.MM.yyyy}", betreff, text.Split("\n\n").Select(a => new Absatz(a)).ToList()));
         if (!await db.Q<Spendendank>().AnyAsync(d => d.SpendeId == spendeId, abbruch))
         {
             var dank = new Spendendank { SpendeId = spendeId };
@@ -555,7 +555,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     private async Task<Schriftstueck> SchriftstueckAsync(int nummer, int jahr, Spender spender, List<Zuwendung> zuwendungen, CancellationToken abbruch)
     {
         var g = await db.Gueltig<Gemeinnuetzigkeit>(Heute).FirstAsync(abbruch);
-        var (absender, ort) = await BriefkopfAsync(abbruch);
+        var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
         var summe = zuwendungen.Sum(z => z.Cent);
         var sammel = zuwendungen.Count > 1;
         var nurSpenden = zuwendungen.All(z => z.SpendeId is not null);
@@ -604,13 +604,6 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch)
         ?? throw new FachlicherFehler("KEIN_VEREIN", "Es ist noch kein Verein angelegt.");
 
-    private async Task<(IReadOnlyList<string> Absender, string Ort)> BriefkopfAsync(CancellationToken abbruch)
-    {
-        var a = await db.Gueltig<Vereinsanschrift>(Heute).FirstOrDefaultAsync(abbruch)
-                ?? throw new FachlicherFehler("VEREINSANSCHRIFT_FEHLT", "Bitte zuerst die Anschrift des Vereins eintragen.", abhilfe: new("Angaben zu Spenden", "finanzen/spenden/angaben"));
-        return ([await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), $"{a.Strasse}, {a.Postleitzahl} {a.Ort}"], a.Ort);
-    }
-
     private async Task<IReadOnlyList<string>> AnschriftfeldAsync(Spender s, CancellationToken abbruch) =>
         (await AnschriftenAsync([s], abbruch)).TryGetValue(s, out var a) ? [(await AnzeigenamenAsync([s], abbruch))[s], a.Strasse, $"{a.Postleitzahl} {a.Ort}"]
             : throw new FachlicherFehler("ANSCHRIFT_FEHLT", "Für diesen Brief fehlt die Anschrift der Spenderin oder des Spenders.");
@@ -621,13 +614,9 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var firmen = spender.Select(s => s.OrganisationId).OfType<Guid>().ToList();
         var ergebnis = (await db.Q<Organisation>().AsNoTracking().Where(o => firmen.Contains(o.Id) && o.Strasse != null && o.Postleitzahl != null && o.Ort != null).ToListAsync(abbruch))
             .ToDictionary(o => new Spender(null, o.Id), o => (o.Strasse!, o.Postleitzahl!, o.Ort!));
-        var wohnungen = await (from h in db.Gueltig<Haushaltsmitgliedschaft>(Heute)
-                               join a in db.Gueltig<Anschrift>(Heute) on h.HaushaltId equals a.HaushaltId
-                               where personen.Contains(h.PersonId)
-                               select new { h.PersonId, h.Hauptwohnung, a.Strasse, a.Postleitzahl, a.Ort }).ToListAsync(abbruch);
-        foreach (var w in wohnungen.GroupBy(w => w.PersonId).Select(g => g.OrderByDescending(w => w.Hauptwohnung).First()))
+        foreach (var (person, w) in await Briefe.AnschriftenAsync(db, Heute, personen, abbruch))
         {
-            ergebnis[new(w.PersonId, null)] = (w.Strasse, w.Postleitzahl, w.Ort);
+            ergebnis[new(person, null)] = (w.Strasse, w.Postleitzahl, w.Ort);
         }
 
         return ergebnis;

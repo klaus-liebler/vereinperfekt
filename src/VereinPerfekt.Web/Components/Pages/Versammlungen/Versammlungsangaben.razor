@@ -1,0 +1,67 @@
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+
+@* Name, Tag, Ort und Form; beim Anlegen und Ändern gleich. *@
+<form class="formular" @onsubmit="() => Speichern.InvokeAsync(new(einheit, name, datum, beginn, ort, form, form == Versammlungsform.Praesenz ? null : online))" @onsubmit:preventDefault>
+    @if (Einheiten is not null)
+    {
+        <label>
+            Wer tagt?
+            <select @bind="einheit">
+                @foreach (var e in Einheiten)
+                {
+                    <option value="@e.EinheitId">@e.Name (@Anzeige.Text(e.Art))</option>
+                }
+            </select>
+        </label>
+    }
+    <label>Name <input maxlength="200" required @bind="name" /></label>
+    <label>Tag <input type="date" required @bind="datum" /></label>
+    <label>Beginn <input type="time" required @bind="beginn" /></label>
+    <label>
+        Teilnahme
+        <select @bind="form">
+            @foreach (var f in Enum.GetValues<Versammlungsform>())
+            {
+                <option value="@f">@Anzeige.Text(f)</option>
+            }
+        </select>
+    </label>
+    @if (form != Versammlungsform.Virtuell)
+    {
+        <label>Ort <input maxlength="200" required @bind="ort" /></label>
+    }
+    @if (form != Versammlungsform.Praesenz)
+    {
+        <label>So nimmt man online teil (Adresse der Videokonferenz) <input maxlength="400" @bind="online" /></label>
+    }
+    <button type="submit">@Knopf</button>
+</form>
+
+@code {
+    private Guid einheit;
+    private string name = string.Empty, ort = string.Empty;
+    private string? online;
+    private DateOnly datum;
+    private TimeOnly beginn;
+    private Versammlungsform form;
+    private Versammlungsentwurf? geladen;
+
+    [Parameter, EditorRequired] public Versammlungsentwurf Angaben { get; set; } = null!;
+
+    /// <summary>Auswahl beim Anlegen; beim Ändern leer.</summary>
+    [Parameter] public IReadOnlyList<Einheitsangaben>? Einheiten { get; set; }
+
+    [Parameter, EditorRequired] public string Knopf { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<Versammlungsentwurf> Speichern { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (geladen != Angaben)
+        {
+            geladen = Angaben;
+            (einheit, name, datum, beginn, ort, form, online) = (Angaben.EinheitId, Angaben.Name, Angaben.Datum, Angaben.Beginn, Angaben.Ort, Angaben.Form, Angaben.Onlinezugang);
+        }
+    }
+}

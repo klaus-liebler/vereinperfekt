@@ -213,6 +213,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Kontoumsatz>().HasIndex(u => u.Buchungstag);
         builder.Entity<Domain.Finanzen.Kontoumsatz>().ToTable(t => t.HasCheckConstraint("Kontoumsatz_Betrag", "\"BetragCent\" <> 0"));
         builder.Entity<Domain.Finanzen.Lastschrift>().HasIndex(l => new { l.LastschriftlaufId, l.ForderungId }).IsUnique();
+        builder.Entity<Domain.Versammlungen.Tagesordnungspunkt>().HasIndex(p => p.VersammlungsantragId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Versammlungen.Tagesordnungspunkt>().HasIndex(p => p.VertagterPunktId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Versammlungen.Einladungsempfaenger>().HasIndex(e => new { e.VersammlungseinladungId, e.PersonId, e.FuerPersonId }).IsUnique();
 
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
@@ -267,6 +270,9 @@ public abstract class Datenbank(DbContextOptions optionen)
             "\"Art\" <> 'Haertefall' AND \"Prozent\" BETWEEN 1 AND 100"));
         builder.Entity<Domain.Finanzen.Ermaessigung>().ToTable(t => t.HasCheckConstraint("Ermaessigung_Prozent",
             "(\"Art\" = 'Haertefall') = (\"Prozent\" IS NOT NULL) AND (\"Prozent\" IS NULL OR \"Prozent\" BETWEEN 1 AND 100)"));
+        builder.Entity<Domain.Versammlungen.Versammlung>().ToTable(t => t.HasCheckConstraint("Versammlung_Stand",
+            "(\"Form\" <> 'Praesenz' OR \"Onlinezugang\" IS NULL) AND (\"GeschlossenDurchId\" IS NULL OR \"EroeffnetDurchId\" IS NOT NULL) AND (\"BeendetDurchId\" IS NULL OR \"EroeffnetDurchId\" IS NULL)"));
+        builder.Entity<Domain.Versammlungen.Satzungsregel>().ToTable(t => t.HasCheckConstraint("Satzungsregel_Wert", "\"Wert\" >= 0"));
         ModellErgaenzen(builder);
     }
 
@@ -330,7 +336,7 @@ public static class Fremdschluessel
     /// <summary>Verweise auf den Vorgang heißen nach dem, was er getan hat: ErfasstDurchId, AngelegtDurchId, BeendetDurchId …</summary>
     private const string VorgangEndung = "Durch";
 
-    public static readonly IReadOnlySet<string> LangeTexte = new HashSet<string> { "Text", "Grund", "Bemerkung", "Notizen", "Endpunkt", "Geheimtext" };
+    public static readonly IReadOnlySet<string> LangeTexte = new HashSet<string> { "Text", "Grund", "Bemerkung", "Notizen", "Endpunkt", "Geheimtext", "Protokolltext" };
 
     private static readonly Dictionary<string, string> Synonyme = new()
     {
@@ -338,7 +344,7 @@ public static class Fremdschluessel
         ["UebergeordneterRaum"] = "Raum",
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
-        ["StornierteBuchung"] = "Buchung",
+        ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["VertagterPunkt"] = "Tagesordnungspunkt",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

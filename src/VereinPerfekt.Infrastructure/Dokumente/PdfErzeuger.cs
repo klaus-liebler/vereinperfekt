@@ -11,13 +11,27 @@ public sealed class PdfErzeuger : IPdfErzeuger
 {
     static PdfErzeuger() => GlobalFontSettings.FontResolver = new Schriften();
 
-    public byte[] Erzeugen(Schriftstueck schriftstueck)
+    public byte[] Erzeugen(IReadOnlyList<Schriftstueck> briefe)
     {
-        ArgumentNullException.ThrowIfNull(schriftstueck);
+        ArgumentNullException.ThrowIfNull(briefe);
         var dok = new Document();
-        dok.Info.Title = schriftstueck.Titel;
+        dok.Info.Title = briefe[0].Titel;
         var normal = dok.Styles[StyleNames.Normal]!;
         (normal.Font.Name, normal.Font.Size) = ("Liberation Sans", 10.5);
+        foreach (var b in briefe)
+        {
+            Brief(dok, b);
+        }
+
+        var renderer = new PdfDocumentRenderer { Document = dok };
+        renderer.RenderDocument();
+        using var ziel = new MemoryStream();
+        renderer.PdfDocument.Save(ziel, false);
+        return ziel.ToArray();
+    }
+
+    private static void Brief(Document dok, Schriftstueck schriftstueck)
+    {
         var s = dok.AddSection();
         s.PageSetup = dok.DefaultPageSetup.Clone();
         s.PageSetup.PageFormat = PageFormat.A4;
@@ -69,12 +83,6 @@ public sealed class PdfErzeuger : IPdfErzeuger
                 }
             }
         }
-
-        var renderer = new PdfDocumentRenderer { Document = dok };
-        renderer.RenderDocument();
-        using var ziel = new MemoryStream();
-        renderer.PdfDocument.Save(ziel, false);
-        return ziel.ToArray();
     }
 
     private static void Titel(Section s, string text)
