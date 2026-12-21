@@ -19,8 +19,12 @@ public class DatenschutzTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static CancellationToken A => TestContext.Current.CancellationToken;
 
-    internal static DatenschutzDienst Dienst(PostgresDatenbank db, Guid? person) =>
-        new(db, new FesteAusfuehrung(person), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero)), new PdfErzeuger(), Testdatenbank.Feldschutz);
+    internal static DatenschutzDienst Dienst(PostgresDatenbank db, Guid? person, DateOnly? am = null)
+    {
+        var zeit = new FesteZeit(new DateTimeOffset((am ?? Heute).ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
+        var ausfuehrung = new FesteAusfuehrung(person);
+        return new(db, ausfuehrung, zeit, new PdfErzeuger(), Testdatenbank.Feldschutz, new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
+    }
 
     internal static async Task<Guid> PersonAsync(PostgresDatenbank db, string vorname, string nachname) =>
         await db.Gueltig<Personenname>(Heute).Where(n => n.Nachname == nachname && n.Vorname == vorname).Select(n => n.PersonId).SingleAsync(A);
@@ -199,5 +203,41 @@ public class AufbewahrungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var zeile = (await DatenschutzTests.Dienst(neu, Demodaten.Vorfuehrperson).EhemaligeAsync(A)).Single(e => e.PersonId == olaf);
         (zeile.Eingeschraenkt, zeile.Einschraenkbar).ShouldBe((true, false));
         (await Should.ThrowAsync<FachlicherFehler>(() => DatenschutzTests.Dienst(neu, Demodaten.Vorfuehrperson).EinschraenkenAsync(olaf, A))).Grundcode.ShouldBe("SCHON_EINGESCHRAENKT");
+    }
+}
+
+public class DatenschutzautomatikTests(Testdatenbank t) : IClassFixture<Testdatenbank>
+{
+    private static CancellationToken A => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Automatik_kuendigt_an_laesst_zurueckstellen_und_anonymisiert_am_Tag()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var olaf = await DatenschutzTests.PersonAsync(db, "Olaf", "Kortmann");   // ausgetreten zum 01.01.2026, Frist 365 Tage
+        var heute = DatenschutzTests.Heute;
+        (await DatenschutzTests.Dienst(db, null).AutomatikAsync(A)).ShouldBeGreaterThan(0);
+        var plan = (await DatenschutzTests.Dienst(db, Demodaten.Vorfuehrperson).EhemaligeAsync(A)).Single(e => e.PersonId == olaf);
+        (plan.Vorhaben, plan.Angekuendigt, plan.Geplant).ShouldBe((Datenschutzart.Anonymisiert, true, heute.AddDays(DatenschutzDienst.Vorlauf)));
+        (await db.Q<Domain.Kommunikation.Postausgangseintrag>().CountAsync(p => p.Anlass == "Datenschutz", A)).ShouldBeGreaterThan(0);
+
+        await DatenschutzTests.Dienst(db, null).AutomatikAsync(A);   // am selben Tag nicht noch einmal
+        (await db.Q<Datenschutzschritt>().CountAsync(s => s.PersonId == olaf && s.Art == Datenschutzart.Angekuendigt, A)).ShouldBe(1);
+
+        var gf = DatenschutzTests.Dienst(db, Demodaten.Vorfuehrperson);
+        (await Should.ThrowAsync<FachlicherFehler>(() => gf.ZurueckstellenAsync(olaf, new(2027, 3, 1), " ", A))).Grundcode.ShouldBe("GRUND_FEHLT");
+        await gf.ZurueckstellenAsync(olaf, new(2027, 3, 1), "Ehrung wird vorbereitet", A);
+        plan = (await gf.EhemaligeAsync(A)).Single(e => e.PersonId == olaf);
+        (plan.Angekuendigt, plan.ZurueckgestelltBis, plan.Zurueckgestellt).ShouldBe((false, new DateOnly(2027, 3, 1), "Ehrung wird vorbereitet"));
+
+        await DatenschutzTests.Dienst(db, null, heute.AddDays(DatenschutzDienst.Vorlauf)).AutomatikAsync(A);   // ruht
+        (await db.Q<Datenschutzschritt>().AnyAsync(s => s.PersonId == olaf && s.Art == Datenschutzart.Anonymisiert, A)).ShouldBeFalse();
+
+        await DatenschutzTests.Dienst(db, null, new(2027, 3, 2)).AutomatikAsync(A);   // neu angekündigt
+        await DatenschutzTests.Dienst(db, null, new(2027, 4, 1)).AutomatikAsync(A);
+        await using var neu = t.Neu();
+        (await neu.Q<Datenschutzschritt>().AnyAsync(s => s.PersonId == olaf && s.Art == Datenschutzart.Anonymisiert, A)).ShouldBeTrue();
+        (await neu.Q<Personenname>().SingleAsync(n => n.PersonId == olaf, A)).Vorname.ShouldBe("Anonymisiert");
     }
 }

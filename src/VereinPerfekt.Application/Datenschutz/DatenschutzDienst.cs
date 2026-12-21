@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Domain.Antraege;
@@ -32,18 +34,24 @@ public sealed record Anonymisierungsbereich(string Ueberschrift, Umgang Umgang, 
 public sealed record Anonymisierungsvorschau(Guid PersonId, string Name, Freigabe Moeglich, DateOnly? FruehestensAb, IReadOnlyList<Anonymisierungsbereich> Bereiche, Freigabe Einschraenken);
 
 /// <summary>Ehemalige Person für die Liste „Datenschutz“.</summary>
-public sealed record Ehemalige(Guid PersonId, string Name, int? Nummer, DateOnly Ausgetreten, DateOnly? FruehestensAb, string? Hindernis, bool Eingeschraenkt, bool Einschraenkbar);
+/// <param name="Vorhaben">Was die Automatik als Nächstes tut (FA-224): anonymisieren, einschränken oder nichts (Funktion, Kinder im Verein …).</param>
+/// <param name="Geplant">Wann: angekündigter Tag oder frühester Tag nach Frist und Zurückstellung (vor dem Ankündigen).</param>
+public sealed record Ehemalige(Guid PersonId, string Name, int? Nummer, DateOnly Ausgetreten, DateOnly? FruehestensAb, string? Hindernis, bool Eingeschraenkt, bool Einschraenkbar,
+    Datenschutzart? Vorhaben = null, DateOnly? Geplant = null, bool Angekuendigt = false, DateOnly? ZurueckgestelltBis = null, string? Zurueckgestellt = null);
 
 /// <summary>
 /// Datenauskunft nach Art. 15 DSGVO als PDF und Anonymisieren ehemaliger Personen (FA-220, FA-221, NFA-08). Beides läuft über die eine Liste
 /// <see cref="Personendaten"/>; was dort fehlt, meldet ein Architekturtest. Rechte prüft der Dienst selbst.
 /// </summary>
-public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IPdfErzeuger pdf, IFeldschutz feldschutz)
+public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IPdfErzeuger pdf, IFeldschutz feldschutz, Postausgang postausgang)
 {
     private static readonly Rolle[] VerwaltendeRollen = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung];
 
     /// <summary>Aufbewahrung von Büchern und Belegen in Jahren ab Ende des Kalenderjahres (§ 147 AO, ⚑ prüfen).</summary>
     public const int SteuerlicheJahre = 10;
+
+    /// <summary>So viele Tage vorher kündigt die Automatik der Geschäftsführung an, wen sie anonymisiert oder einschränkt (FA-224).</summary>
+    public const int Vorlauf = 30;
 
     private static readonly Dictionary<string, Type> Typen = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);
 
@@ -199,14 +207,18 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         var name = (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Die Person");
         var (moeglich, ab) = await HindernisAsync(personId, abbruch);
         (await EinschraenkbarAsync(personId, moeglich, abbruch)).Sicherstellen();
-        var vorgang = db.NeuerVorgang("Person eingeschränkt", ausfuehrung, zeit);
+        await EingeschraenktAsync(personId, db.NeuerVorgang("Person eingeschränkt", ausfuehrung, zeit), abbruch);
+        return NaechsteSchritte.Mit($"{name} ist eingeschränkt: Kontakt, Anmeldung und alles andere ohne Bezug zur Buchführung sind gelöscht. Anonymisieren geht ab {ab:dd.MM.yyyy}.");
+    }
+
+    private async Task EingeschraenktAsync(Guid personId, Vorgang vorgang, CancellationToken abbruch)
+    {
         await LoeschenAsync(personId, schwaerzen: false, abbruch);
         var schritt = new Datenschutzschritt { PersonId = personId, Art = Datenschutzart.Eingeschraenkt };
         schritt.Durch(vorgang);
         db.Add(schritt);
         db.Datenschutzloeschung = true;
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"{name} ist eingeschränkt: Kontakt, Anmeldung und alles andere ohne Bezug zur Buchführung sind gelöscht. Anonymisieren geht ab {ab:dd.MM.yyyy}.");
     }
 
     private async Task<Freigabe> EinschraenkbarAsync(Guid personId, Freigabe anonymisieren, CancellationToken abbruch) =>
@@ -250,8 +262,12 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         db.NeuBeginnen();
         var name = (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Die Person");
         (await HindernisAsync(personId, abbruch)).Moeglich.Sicherstellen();
-        var vorgang = db.NeuerVorgang("Person anonymisiert", ausfuehrung, zeit);
+        await AnonymisiertAsync(personId, db.NeuerVorgang("Person anonymisiert", ausfuehrung, zeit), abbruch);
+        return NaechsteSchritte.Mit($"{name} ist anonymisiert. Finanzen, Protokolle und Statistik zählen weiter mit, ohne Namen.");
+    }
 
+    private async Task AnonymisiertAsync(Guid personId, Vorgang vorgang, CancellationToken abbruch)
+    {
         await LoeschenAsync(personId, schwaerzen: true, abbruch);
 
         var nummer = await db.Q<Mitgliedsnummer>().Where(m => m.PersonId == personId).Select(m => (int?)m.Nummer).FirstOrDefaultAsync(abbruch);
@@ -294,15 +310,20 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         db.Add(vermerk);
         db.Datenschutzloeschung = true;
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"{name} ist anonymisiert. Finanzen, Protokolle und Statistik zählen weiter mit, ohne Namen.");
     }
 
-    /// <summary>Ehemalige Mitglieder, die noch nicht anonymisiert sind, mit dem Grund, wenn es noch nicht geht.</summary>
+    /// <summary>Ehemalige Mitglieder, die noch nicht anonymisiert sind, mit dem Grund, wenn es noch nicht geht, und dem Plan der Automatik.</summary>
     public async Task<IReadOnlyList<Ehemalige>> EhemaligeAsync(CancellationToken abbruch = default)
     {
         (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        return await PlanAsync(abbruch);
+    }
+
+    private async Task<List<Ehemalige>> PlanAsync(CancellationToken abbruch)
+    {
         var heute = Heute;
-        var schritte = await db.Q<Datenschutzschritt>().Select(a => new { a.PersonId, a.Art }).ToListAsync(abbruch);
+        var frist = (await VereinsprofilDienst.ProfilAsync(db, heute, abbruch)).Fristen.Ehemalige;
+        var schritte = await db.Q<Datenschutzschritt>().Select(a => new { a.PersonId, a.Art, a.Termin, a.Vorgang.Zeitpunkt, a.Vorgang.Grund }).ToListAsync(abbruch);
         var anonym = schritte.Where(s => s.Art == Datenschutzart.Anonymisiert).Select(s => s.PersonId).ToList();
         var ende = (await db.Q<Mitgliedschaft>().Where(m => m.ErsetztDurchId == null && !anonym.Contains(m.PersonId)).Select(m => new { m.PersonId, m.GueltigBis }).ToListAsync(abbruch))
             .GroupBy(m => m.PersonId)
@@ -315,12 +336,104 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         foreach (var id in ids)
         {
             var (moeglich, ab) = await HindernisAsync(id, abbruch);
-            var eingeschraenkt = schritte.Any(s => s.PersonId == id && s.Art == Datenschutzart.Eingeschraenkt);
+            var meine = schritte.Where(s => s.PersonId == id).OrderBy(s => s.Zeitpunkt).ToList();
+            var eingeschraenkt = meine.LastOrDefault(s => s.Art == Datenschutzart.Eingeschraenkt);
+            var zurueck = meine.LastOrDefault(s => s.Art == Datenschutzart.Zurueckgestellt);
+            // Eine Ankündigung gilt, bis sie zurückgestellt oder durch das Einschränken verbraucht ist
+            var ankuendigung = meine.LastOrDefault(s => s.Art == Datenschutzart.Angekuendigt && s.Zeitpunkt > (zurueck?.Zeitpunkt ?? DateTimeOffset.MinValue)
+                                                        && s.Zeitpunkt > (eingeschraenkt?.Zeitpunkt ?? DateTimeOffset.MinValue));
+            var einschraenkbar = eingeschraenkt is null && moeglich.Grundcode == "STEUERLICHE_AUFBEWAHRUNG";
+            Datenschutzart? vorhaben = moeglich.Erlaubt ? Datenschutzart.Anonymisiert : einschraenkbar ? Datenschutzart.Eingeschraenkt : null;
+            DateOnly? bis = ankuendigung is null && zurueck?.Termin is { } t && t > heute ? t : null;
+            var faellig = ende[id].AddDays(frist);
+            DateOnly? geplant = vorhaben is null ? null : ankuendigung?.Termin ?? (bis is { } b && b > faellig ? b : faellig);
             liste.Add(new(id, name.GetValueOrDefault(id, "Unbekannt"), nummern.TryGetValue(id, out var nr) ? nr : null, ende[id], ab, moeglich.Erlaubt ? null : moeglich.Text,
-                eingeschraenkt, !eingeschraenkt && moeglich.Grundcode == "STEUERLICHE_AUFBEWAHRUNG"));
+                eingeschraenkt is not null, einschraenkbar, vorhaben, geplant, ankuendigung is not null, bis, bis is null ? null : zurueck!.Grund));
         }
 
         return [.. liste.OrderBy(e => e.Ausgetreten)];
+    }
+
+    /// <summary>
+    /// Automatik, täglich (FA-224): kündigt der Geschäftsführung <see cref="Vorlauf"/> Tage vorher an, wen sie nach der Frist „Ehemalige“
+    /// anonymisiert oder einschränkt, und führt Angekündigtes am Tag aus. Zurückgestellte ruhen bis zur Wiedervorlage und werden danach neu
+    /// angekündigt. Liefert die Zahl der Ankündigungen und Ausführungen.
+    /// </summary>
+    public async Task<int> AutomatikAsync(CancellationToken abbruch = default)
+    {
+        var heute = Heute;
+        var plan = await PlanAsync(abbruch);
+        var neu = plan.Where(e => e.Vorhaben is not null && !e.Angekuendigt && e.ZurueckgestelltBis is null && e.Geplant!.Value.AddDays(-Vorlauf) <= heute).ToList();
+        if (neu.Count > 0)
+        {
+            var frist = (await VereinsprofilDienst.ProfilAsync(db, heute, abbruch)).Fristen.Ehemalige;
+            var vorgang = db.AutomatikVorgang("Anonymisierung angekündigt", $"{frist} Tage nach dem Austritt, {Vorlauf} Tage Vorlauf", zeit);
+            var zeilen = new List<string>();
+            foreach (var e in neu)
+            {
+                var termin = e.Geplant!.Value > heute.AddDays(Vorlauf) ? e.Geplant.Value : heute.AddDays(Vorlauf);
+                var schritt = new Datenschutzschritt { PersonId = e.PersonId, Art = Datenschutzart.Angekuendigt, Termin = termin };
+                schritt.Durch(vorgang);
+                db.Add(schritt);
+                zeilen.Add($"- {e.Name}{(e.Nummer is { } n ? $" (Nr. {n})" : "")}, ausgetreten {e.Ausgetreten:dd.MM.yyyy}: {(e.Vorhaben == Datenschutzart.Anonymisiert ? "anonymisieren" : "einschränken")} am {termin:dd.MM.yyyy}");
+            }
+
+            await LeitungBenachrichtigenAsync(vorgang, zeilen, abbruch);
+            await db.SaveChangesAsync(abbruch);
+        }
+
+        var faellig = plan.Where(e => e.Vorhaben is not null && e.Angekuendigt && e.Geplant <= heute).ToList();
+        foreach (var e in faellig)
+        {
+            db.NeuBeginnen();
+            var regel = $"angekündigt für {e.Geplant:dd.MM.yyyy}";
+            if (e.Vorhaben == Datenschutzart.Anonymisiert)
+            {
+                await AnonymisiertAsync(e.PersonId, db.AutomatikVorgang("Person anonymisiert", regel, zeit), abbruch);
+            }
+            else
+            {
+                await EingeschraenktAsync(e.PersonId, db.AutomatikVorgang("Person eingeschränkt", regel, zeit), abbruch);
+            }
+        }
+
+        return neu.Count + faellig.Count;
+    }
+
+    /// <summary>Stellt die Automatik für eine Person bis zur Wiedervorlage zurück; der Grund steht im Protokoll.</summary>
+    public async Task<NaechsteSchritte> ZurueckstellenAsync(Guid personId, DateOnly bis, string grund, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        if (string.IsNullOrWhiteSpace(grund))
+        {
+            throw new FachlicherFehler("GRUND_FEHLT", "Bitte einen Grund angeben, z. B. „Ehrenmitgliedschaft wird vorbereitet“.");
+        }
+
+        if (bis <= Heute)
+        {
+            throw new FachlicherFehler("DATUM_VORBEI", "Die Wiedervorlage muss in der Zukunft liegen.");
+        }
+
+        var schritt = new Datenschutzschritt { PersonId = personId, Art = Datenschutzart.Zurueckgestellt, Termin = bis };
+        schritt.Durch(db.NeuerVorgang("Anonymisierung zurückgestellt", ausfuehrung, zeit, grund.Trim()));
+        db.Add(schritt);
+        await db.SaveChangesAsync(abbruch);
+        var name = (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Die Person");
+        return NaechsteSchritte.Mit($"{name} ist bis {bis:dd.MM.yyyy} zurückgestellt; danach kündigt die Automatik neu an.");
+    }
+
+    /// <summary>Mail an die Geschäftsführung, ohne sie an den Vorstand.</summary>
+    private async Task LeitungBenachrichtigenAsync(Vorgang vorgang, List<string> zeilen, CancellationToken abbruch)
+    {
+        var funktionen = await db.Gueltig<Funktion>(Heute).Where(f => f.Rolle == Rolle.Geschaeftsfuehrung || f.Rolle == Rolle.Vorstand).Select(f => new { f.PersonId, f.Rolle }).ToListAsync(abbruch);
+        var an = funktionen.Any(f => f.Rolle == Rolle.Geschaeftsfuehrung) ? funktionen.Where(f => f.Rolle == Rolle.Geschaeftsfuehrung) : funktionen;
+        var adressen = await postausgang.MailadressenAsync([.. an.Select(f => f.PersonId).Distinct()], abbruch);
+        var text = $"In {Vorlauf} Tagen anonymisiert VereinPerfekt diese ehemaligen Mitglieder bzw. schränkt sie ein:\n\n{string.Join("\n", zeilen)}\n\n"
+                   + "Wer bleiben soll (z. B. Ehrenmitglied, offene Sache), lässt sich unter Verwaltung → Datenschutz mit Grund zurückstellen.";
+        foreach (var (person, adresse) in adressen)
+        {
+            postausgang.Einstellen(vorgang, person, Domain.Kommunikation.Zustellweg.Mail, adresse, $"Datenschutz: {zeilen.Count} ehemalige Mitglieder werden anonymisiert", text, "Datenschutz");
+        }
     }
 
     private async Task<(Freigabe Moeglich, DateOnly? Ab)> HindernisAsync(Guid personId, CancellationToken abbruch)

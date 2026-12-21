@@ -296,7 +296,8 @@ public static class Lebensalter
 }
 
 /// <summary>
-/// Schritt des Vereins nach DSGVO an einer ehemaligen Person: eingeschränkt (Art. 18, FA-222) oder anonymisiert (FA-221). Eingeschränkt heißt: alles
+/// Schritt des Vereins nach DSGVO an einer ehemaligen Person: eingeschränkt (Art. 18, FA-222) oder anonymisiert (FA-221), von der Automatik
+/// angekündigt oder von der Geschäftsführung zurückgestellt (FA-224). Eingeschränkt heißt: alles
 /// gelöscht, was die Buchführung nicht braucht; Name und Anschrift bleiben nur bis zum Ende der Aufbewahrungsfrist. Anonymisiert heißt: Name,
 /// Geburtstag und Anschrift sind ersetzt, was bleibt (Finanzen, Protokolle, Statistik), zeigt auf eine Person ohne Namen.
 /// </summary>
@@ -306,6 +307,9 @@ public class Datenschutzschritt : Ereignissatz
     public Guid PersonId { get; set; }
 
     public Datenschutzart Art { get; set; }
+
+    /// <summary>Angekündigt: geplanter Tag; zurückgestellt: Wiedervorlage. Sonst leer; der Grund steht im Vorgang.</summary>
+    public DateOnly? Termin { get; set; }
 }
 
 public enum Datenschutzart
@@ -314,4 +318,8 @@ public enum Datenschutzart
     Eingeschraenkt,
     [Description("Anonymisiert")]
     Anonymisiert,
+    [Description("Angekündigt")]
+    Angekuendigt,
+    [Description("Zurückgestellt")]
+    Zurueckgestellt,
 }
