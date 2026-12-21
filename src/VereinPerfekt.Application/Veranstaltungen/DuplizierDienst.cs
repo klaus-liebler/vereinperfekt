@@ -88,6 +88,13 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
         var schichten = await db.Q<Schicht>().AsNoTracking().Where(s => s.VeranstaltungId == quelle && s.BeendetDurchId == null).ToListAsync(abbruch);
         schichten.ForEach(s => Kopie(s, vorgang, x => x.VeranstaltungId = neu.Id));
+        foreach (var s in await db.Q<Servicestelle>().AsNoTracking().Where(s => s.VeranstaltungId == quelle && s.BeendetDurchId == null).OrderBy(s => s.Id).ToListAsync(abbruch))
+        {
+            var stelle = Kopie(s, vorgang, x => x.VeranstaltungId = neu.Id);
+            var speisen = await db.Q<Speiseangebot>().AsNoTracking().Where(a => a.ServicestelleId == s.Id && a.BeendetDurchId == null).OrderBy(a => a.Id).ToListAsync(abbruch);
+            speisen.ForEach(a => Kopie(a, vorgang, x => (x.ServicestelleId, x.Ausverkauft) = (stelle.Id, false)));
+        }
+
         foreach (var fassung in await db.Q<Vorlagenanwendung>().Where(a => a.VeranstaltungId == quelle).Select(a => a.ChecklistenfassungId).Distinct().ToListAsync(abbruch))
         {
             var a = new Vorlagenanwendung { VeranstaltungId = neu.Id, ChecklistenfassungId = fassung };

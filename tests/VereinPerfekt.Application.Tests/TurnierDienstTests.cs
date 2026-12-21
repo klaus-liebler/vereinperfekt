@@ -378,7 +378,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Should.ThrowAsync<FachlicherFehler>(() => monitore.PlanSetzenAsync(id, null, [new(Folienart.Tabellen, 1, Folienbedingung.Immer)], A))).Grundcode.ShouldBe("DAUER");
 
         await monitore.HinweisAnlegenAsync(id, "Grill", "Am Eingang", "Eingang", abbruch: A);
-        var (folien, hinweise, _, _) = await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A);
+        var (folien, hinweise, _, _, _) = await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A);
         hinweise.Single().Titel.ShouldBe("Grill");
         folien.Count(f => f.Art == Folienart.Hinweise).ShouldBe(1);
         await monitore.HinweisAusblendenAsync(hinweise.Single().Id, A);

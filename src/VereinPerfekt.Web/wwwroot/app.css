@@ -529,3 +529,18 @@ main.leer:has(.anm-breit) { max-width: 1200px; }
 .anm-wachsen { hyphens: auto; overflow-wrap: break-word; }
 .anm-eingabe { border-color: #7B8A81; }
 @media print { .seitenmenue, .fussleiste { display: none !important; } .app { display: block !important; } html, body { background: #fff; } }
+/* Service für Gäste (FA-914, FA-1415 bis FA-1417) */
+.servicepunkte { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); margin: 1rem 0 1.5rem; }
+.servicepunkte a { display: grid; padding: .8rem 1rem; border: 1px solid var(--vp-linie); border-radius: 12px; background: var(--vp-schwach); color: var(--vp-tinte); text-decoration: none; }
+.servicepunkte strong { color: var(--vp-grund); font-size: 1.1rem; }
+.speisekarte { list-style: none; padding: 0; margin: .5rem 0 1.25rem; max-width: 40rem; }
+.speisekarte li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--vp-linie); }
+.speisekarte small { display: block; color: var(--vp-leise); }
+.speisekarte li > span:last-child { white-space: nowrap; font-weight: 600; }
+.speisekarte .aus { color: var(--vp-leise); }
+.speisekarte .aus strong { text-decoration: line-through; }
+.monitor-service { list-style: none; margin: 1vh 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3vh 3vw; }
+.monitor-service li { display: flex; align-items: center; gap: 1.5vw; font-size: 2.3vw; line-height: 1.25; }
+.monitor-service img { width: 34vh; max-width: 17vw; background: #fff; border-radius: 6px; flex: none; }
+.monitor-service strong { display: block; color: #ffc940; margin-top: .5vh; }
+@media print { .aushang.service + .aushang.service { break-before: page; } }

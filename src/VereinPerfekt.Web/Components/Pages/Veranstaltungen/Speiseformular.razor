@@ -1,0 +1,42 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Name <input maxlength="100" required @bind="name" placeholder="z. B. Waffel" /></label>
+    <label>Preis in Euro <input type="number" min="0" max="1000" step="0.01" class="schmal" required @bind="euro" /></label>
+    <label>Ernährung <select @bind="kostform">@foreach (var x in Enum.GetValues<Kostform>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+    <label>Enthält (Allergene, z. B. Weizen, Milch, Nüsse) <input maxlength="200" @bind="allergene" /></label>
+    <button type="submit">@Knopf</button>
+</form>
+
+@code {
+    private string name = "";
+    private decimal euro;
+    private Kostform kostform;
+    private string? allergene;
+    private Speiseentwurf? geladen;
+
+    [Parameter, EditorRequired] public Speiseentwurf Angaben { get; set; } = null!;
+
+    [Parameter, EditorRequired] public string Knopf { get; set; } = "";
+
+    [Parameter, EditorRequired] public Func<Speiseentwurf, Task<bool>> Speichern { get; set; } = null!;
+
+    private async Task AbsendenAsync()
+    {
+        if (await Speichern(new(name, (int)Math.Clamp(Math.Round(euro * 100, MidpointRounding.AwayFromZero), -1, 1_000_000), kostform, allergene)))
+        {
+            geladen = null;
+            OnParametersSet();
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (geladen != Angaben)
+        {
+            geladen = Angaben;
+            (name, euro, kostform, allergene) = (Angaben.Name, Angaben.PreisCent / 100m, Angaben.Kostform, Angaben.Allergene);
+        }
+    }
+}

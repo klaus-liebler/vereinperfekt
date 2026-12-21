@@ -44,3 +44,8 @@ select, input, button { min-height: 44px; box-sizing: border-box; font: inherit;
 
 .hinweis:not(:empty) { position: fixed; left: 1rem; right: 1rem; bottom: 1rem; padding: .9rem 1rem; border-radius: 8px; background: var(--tinte); color: var(--flaeche); text-align: center; }
 .unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.service { margin-top: 2rem; }
+.service ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.service a { display: grid; gap: .1rem; height: 100%; box-sizing: border-box; padding: .75rem .9rem; background: var(--karte); border: 1px solid var(--linie); border-radius: 8px; color: var(--tinte); text-decoration: none; }
+.service strong { color: var(--grund); }

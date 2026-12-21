@@ -1,0 +1,46 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Was ist es? <select @bind="art">@foreach (var x in Enum.GetValues<Servicestellenart>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+    <label>Name <input maxlength="100" required @bind="name" placeholder="z. B. Kuchenbuffet" /></label>
+    <label>Weg dorthin in einfachen Worten <input maxlength="300" required @bind="weg" placeholder="z. B. Durch die Glastür, zweite Tür links" /></label>
+    <label>Offen ab (freiwillig) <input type="time" @bind="von" /></label>
+    <label>Offen bis (freiwillig) <input type="time" @bind="bis" /></label>
+    <label>Stufenlos erreichbar? <select @bind="stufenlos"><option value="">nicht bekannt</option><option value="ja">ja</option><option value="nein">nein</option></select></label>
+    <label>Hinweis, z. B. Ausstattung oder Ansprechperson (öffentlich, bitte nur Vorname oder Aufgabe) <input maxlength="500" @bind="hinweis" /></label>
+    <button type="submit">@Knopf</button>
+</form>
+
+@code {
+    private Servicestellenart art;
+    private string name = "", weg = "", stufenlos = "";
+    private string? hinweis;
+    private TimeOnly? von, bis;
+    private Stellenentwurf? geladen;
+
+    [Parameter, EditorRequired] public Stellenentwurf Angaben { get; set; } = null!;
+
+    [Parameter, EditorRequired] public string Knopf { get; set; } = "";
+
+    [Parameter, EditorRequired] public Func<Stellenentwurf, Task<bool>> Speichern { get; set; } = null!;
+
+    private async Task AbsendenAsync()
+    {
+        if (await Speichern(new(art, name, weg, von, bis, stufenlos.Length == 0 ? null : stufenlos == "ja", hinweis)))
+        {
+            geladen = null;
+            OnParametersSet();
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (geladen != Angaben)
+        {
+            geladen = Angaben;
+            (art, name, weg, von, bis, hinweis) = (Angaben.Art, Angaben.Name, Angaben.Weg, Angaben.Von, Angaben.Bis, Angaben.Hinweis);
+            stufenlos = Angaben.Stufenlos switch { true => "ja", false => "nein", _ => "" };
+        }
+    }
+}

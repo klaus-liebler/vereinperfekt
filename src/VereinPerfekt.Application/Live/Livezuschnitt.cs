@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Application.Veranstaltungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Turniere;
 
@@ -25,6 +26,8 @@ public sealed record Livepaarung(string Runde, string Heim, string Gast);
 /// <summary>Spiele einer Gruppe, eines Felds, der Endrunde oder des ganzen Plans; Tabelle und Vorschau nur bei öffentlicher Rangliste.</summary>
 public sealed record Livespiele(IReadOnlyList<Livespiel> Spiele, IReadOnlyList<Livezeile>? Tabelle = null, IReadOnlyList<Livepaarung>? Vorschau = null);
 
+public sealed record Liveservice(IReadOnlyList<Servicepunkt> Punkte);
+
 /// <summary>
 /// Schneidet den Stand eines Turniers in Datenpakete (FA-910): <c>start</c>, <c>gruppe-A</c>, <c>feld-1</c>, <c>endrunde</c>, <c>spielplan</c>.
 /// Lange Spiellisten werden geteilt (<c>spielplan</c>, <c>spielplan~2</c>, …). Ohne Uhrzeit der Erzeugung, damit gleicher Stand gleiche Bytes ergibt.
@@ -45,6 +48,13 @@ public static class Livezuschnitt
     {
         ArgumentNullException.ThrowIfNull(a);
         return new(a.LiveTaktSekunden, a.Mannschaften.Select(m => m.Name).Concat(a.RanglisteOeffentlich ? ["Rangliste"] : []).ToHashSet(), Pakete(a));
+    }
+
+    /// <summary>Ergänzt das Paket <c>service</c> (FA-914): Fundbüro, Menü, Antrag und Ruheraum, gleich für Turniere und Läufe.</summary>
+    public static Livedaten MitService(Livedaten daten, IReadOnlyList<Servicepunkt> punkte)
+    {
+        ArgumentNullException.ThrowIfNull(daten);
+        return daten with { Pakete = new Dictionary<string, byte[]>(daten.Pakete) { ["service"] = Bytes(new Liveservice(punkte)) } };
     }
 
     public static IReadOnlyDictionary<string, byte[]> Pakete(Turnieransicht a)

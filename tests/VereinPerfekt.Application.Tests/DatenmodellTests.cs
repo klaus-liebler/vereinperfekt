@@ -78,7 +78,7 @@ public class DatenmodellTests
     }
 
     /// <summary>„Duplizieren ohne Live-Daten“ (FA-1405) kopiert diese Tabellen …</summary>
-    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Hallenregie", "Jinglezuordnung", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis"];
+    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Hallenregie", "Jinglezuordnung", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Servicestelle", "Speiseangebot", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis"];
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
     private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Veranstaltungseinladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
@@ -88,7 +88,7 @@ public class DatenmodellTests
     [Fact]
     public void Tabellen_einer_Veranstaltung_sind_Struktur_oder_Live_Daten()
     {
-        string[] teile = ["Veranstaltung", "Programmpunkt", "Turnier", "Versammlung", "Tagesordnungspunkt", "Aufgabe", "Schicht", "Lauf", "Laufwettbewerb", "Kartenverkauf"];
+        string[] teile = ["Veranstaltung", "Programmpunkt", "Turnier", "Versammlung", "Tagesordnungspunkt", "Aufgabe", "Schicht", "Servicestelle", "Lauf", "Laufwettbewerb", "Kartenverkauf"];
         var tabellen = Datenbank.Entitaetstypen.Where(t => t.GetProperties().Any(p => p.Name.EndsWith("Id", StringComparison.Ordinal) && p.Name != "Id" && Fremdschluessel.Ziel(t, p.Name) is { } ziel && teile.Contains(ziel.Name)))
             .Select(t => t.Name).Order().ToList();
         tabellen.ShouldBe(Struktur.Concat(Livedaten).Order().ToList());

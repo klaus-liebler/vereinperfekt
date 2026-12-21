@@ -189,6 +189,32 @@ public static class Demodaten
     /// <summary>Meldelink des erfundenen Gastvereins SV Auental für den Frühjahrscup (nur Demodaten, öffentlich bekannt).</summary>
     public const string DemoMeldecode = "SVAUENTAL-DEMO";
 
+    /// <summary>Service für Gäste beim Hallencup (FA-1415, FA-1416): zwei Stände mit Karte, Ruheraum und Fundbüro vor Ort.</summary>
+    private static void Gastservice(Datenbank db, Guid veranstaltung, Vorgang anlage)
+    {
+        Servicestelle Stelle(Servicestellenart art, string name, string weg, TimeOnly von, TimeOnly bis, string? hinweis)
+        {
+            var s = Neu(new Servicestelle { VeranstaltungId = veranstaltung, Art = art, Name = name, Weg = weg, Von = von, Bis = bis, Stufenlos = true, Hinweis = hinweis }, anlage);
+            db.Add(s);
+            return s;
+        }
+
+        void Karte(Servicestelle stand, params (string Name, int Cent, Kostform Form, string? Allergene, bool Weg)[] speisen) => db.AddRange(speisen.Select(x => Neu(new Speiseangebot
+        {
+            ServicestelleId = stand.Id, Name = x.Name, PreisCent = x.Cent, Kostform = x.Form, Allergene = x.Allergene, Ausverkauft = x.Weg,
+        }, anlage)));
+
+        Karte(Stelle(Servicestellenart.Verkauf, "Kuchenbuffet", "Im Foyer, rechts neben dem Eingang", new(9, 30), new(16, 0), "Der Erlös geht an die Jugend. Bezahlen bar oder mit Karte."),
+            ("Waffel mit Puderzucker", 200, Kostform.Vegetarisch, "Weizen, Ei, Milch", false), ("Apfelkuchen", 250, Kostform.Vegan, "Weizen", false),
+            ("Käsekuchen", 250, Kostform.Vegetarisch, "Weizen, Ei, Milch", true), ("Kaffee, Tee", 150, Kostform.Vegan, null, false));
+        Karte(Stelle(Servicestellenart.Verkauf, "Grill und Getränke", "Auf dem Schulhof, durch die Glastür hinter Feld 2", new(11, 0), new(15, 30), null),
+            ("Bratwurst im Brötchen", 350, Kostform.OhneAngabe, "Weizen, Senf", false), ("Grillkäse im Brötchen", 350, Kostform.Vegetarisch, "Weizen, Milch", false),
+            ("Mineralwasser 0,5 l", 150, Kostform.Vegan, null, false), ("Apfelschorle 0,5 l", 200, Kostform.Vegan, null, false));
+        Stelle(Servicestellenart.Ruheraum, "Ruheraum in der Schulbücherei", "Vom Foyer den Flur geradeaus, dritte Tür links. Dem blauen Streifen auf dem Boden folgen.", new(9, 30), new(16, 30),
+            "Gedimmtes Licht, Sitzsäcke und Gehörschutz zum Ausleihen. Petra vom Inklusionsteam hilft gern weiter.");
+        Stelle(Servicestellenart.Fundbuero, "Turniertisch", "In der Halle zwischen Feld 1 und Feld 2", new(9, 30), new(17, 0), null);
+    }
+
     /// <summary>
     /// Drei Turniere: der Hallencup der E-Jugend läuft am Turniertag (ausgelost mit Startwert 2026, die ersten Spiele haben Ergebnisse,
     /// eines davon korrigiert), die Vereinsmeisterschaft Tischtennis ist vier Wochen später noch in Planung, der Frühjahrscup hat eine
@@ -209,6 +235,7 @@ public static class Demodaten
             Gruppen = 2, SpielUmPlatzDrei = true, Kaderangabe = Kaderangabe.Keine, // Kinderturnier: kein Kader nötig
         }, anlage);
         db.AddRange(halle, cup);
+        Gastservice(db, halle.Id, anlage);
         var teams = new (string Name, string? Gast, string? Bemerkung)[]
         {
             ("SC26 Greven I", null, null), ("SV Auental", "SV Auental", null), ("FC Wiesenau", "FC Wiesenau", null),

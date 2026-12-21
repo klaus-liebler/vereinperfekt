@@ -1,0 +1,51 @@
+@page "/veranstaltungen/{Id:guid}/aushang"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Web.Oeffentlich
+@inject GastserviceDienst Dienst
+@inject IConfiguration Konfiguration
+
+@* Aushänge A4 mit QR-Code (FA-1417): je Hinweis eine Seite, z. B. an Eingang, Tribüne und Toiletten. *@
+<PageTitle>Aushänge für Gäste – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <Seitenkopf Titel="Aushänge für Gäste" Zurueck="@($"veranstaltungen/{Id}")" ZurueckText="Veranstaltung"><button type="button" data-drucken>Drucken</button></Seitenkopf>
+    @if (seite is null)
+    {
+        <p class="hinweis">Für diese Veranstaltung gibt es keine Aushänge (abgesagt, vorbei oder von einem anderen Verein ausgerichtet).</p>
+    }
+    else
+    {
+        <p>Je Hinweis eine Seite A4. Menü und Ruheraum erscheinen, sobald sie bei der Veranstaltung eingetragen sind.</p>
+        @if (Antragslink.NurLokal(server)) { <p class="hinweis">@Antragslink.HinweisLokal</p> }
+    }
+</div>
+@if (seite is not null)
+{
+    @foreach (var p in seite.Punkte)
+    {
+        <article class="aushang service" aria-label="@($"Aushang: {p.Frage}")">
+            <p class="aushang-verein">@seite.Name</p>
+            <h2>@p.Frage</h2>
+            <p class="aushang-abteilung">@p.Ruf</p>
+            <img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/{p.Ziel}")" alt="@($"QR-Code zu {server}/{p.Ziel}")" />
+            <p>Mit der Handykamera scannen oder öffnen:<br /><span class="aushang-adresse">@server/@p.Ziel</span></p>
+            @if (p.Ziel.EndsWith("#ruhe", StringComparison.Ordinal))
+            {
+                foreach (var r in seite.Nach(VereinPerfekt.Domain.Veranstaltungen.Servicestellenart.Ruheraum)) { <p><strong>@r.Angaben.Name:</strong> @r.Angaben.Weg</p> }
+            }
+        </article>
+    }
+}
+
+@code {
+    private Serviceseite? seite;
+    private string server = "";
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        server = Antragslink.Server(Konfiguration);
+        seite = await Dienst.SeiteAsync(VereinPerfekt.Application.Live.LiveVerteiler.Code(Id));
+    }
+}

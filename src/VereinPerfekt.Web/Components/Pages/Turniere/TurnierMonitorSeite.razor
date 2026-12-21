@@ -9,6 +9,7 @@
 @inject MonitorDienst Monitore
 @inject VereinPerfekt.Application.Regie.RegieDienst Regie
 @inject IJSRuntime JS
+@inject IConfiguration Konfiguration
 
 <PageTitle>Monitor – @(Ansicht?.Name ?? "Turnier")</PageTitle>
 
@@ -59,6 +60,14 @@ else if (Ansicht is { } a && folien.Count > 0)
                 @foreach (var s in sponsoren)
                 {
                     <li>@if (s.MitLogo) { <img src="sponsor/@s.OrganisationId/logo" alt="@s.Name" /> } else { <strong>@s.Name</strong> }</li>
+                }
+            </ul>
+            break;
+        case Folienart.Service when service.Count > 0:
+            <ul class="monitor-service">
+                @foreach (var p in service)
+                {
+                    <li><img src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/{p.Ziel}")" alt="" /><span>@p.Frage<strong>@p.Ruf</strong></span></li>
                 }
             </ul>
             break;
@@ -145,6 +154,7 @@ else if (Ansicht is { } a && folien.Count > 0)
     private IReadOnlyList<Folie> folien = [];
     private IReadOnlyList<HinweisAnsicht> hinweise = [];
     private IReadOnlyList<VereinPerfekt.Application.Sponsoring.Sponsorlogo> sponsoren = [];
+    private IReadOnlyList<VereinPerfekt.Application.Veranstaltungen.Servicepunkt> service = [];
     private FundFolie fundsachen = new([], 0, false);
     private VereinPerfekt.Application.Regie.Monitoreinblendung? einblendung;
     private ITimer? takt;
@@ -180,7 +190,7 @@ else if (Ansicht is { } a && folien.Count > 0)
         }
 
         einblendung = await Regie.EinblendungAsync(Ansicht!, felder);
-        (folien, hinweise, fundsachen, sponsoren) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
+        (folien, hinweise, fundsachen, sponsoren, service) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
         if (!Ansicht.RanglisteOeffentlich)
         {
             folien = folien.Where(f => f.Art != Folienart.Tabellen).ToList();

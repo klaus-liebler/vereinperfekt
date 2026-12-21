@@ -14,6 +14,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-904 | Durchsage-Folie sofort einblenden („Team Blau bitte zu Feld 2“) | Turnierleitung | – | 2 |
 | UC-905 | Zuschauer sehen dieselben Inhalte auf dem Handy per QR-Code | Gast | Turnier abonnieren (Push) | 1 |
 | UC-906 | Teilnehmende und Zuschauer verfolgen ein Turnier oder einen Lauf live auf dem Handy: Stand, Ergebnisse, nächste Spiele; die Seite hält sich selbst aktuell (Klaus, 20.12.2026) | Gast | eigene Mannschaft oder Startnummer merken | 1 |
+| UC-907 | Gäste finden über Monitor oder Handy zu Fundbüro, Menü, Mitgliedsantrag und Ruheraum (Klaus, 20.12.2026) | Gast | Veranstaltungsleitung pflegt Stände und Ruheraum (UC-1411) | 1 |
 
 ## Funktionale Anforderungen
 
@@ -32,6 +33,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-911 | ✅ **Neuladen überflüssig machen:** immer sichtbar „Live – aktualisiert vor 12 s“, bei Abbruch „Verbindung unterbrochen, wird neu aufgebaut“ mit dem letzten Stand (FA-904). F5 und Strg+R zeigen kurz „Nicht nötig, die Seite aktualisiert sich selbst“; auf dem Handy löst Ziehen kein Neuladen aus (`overscroll-behavior`). Kein `beforeunload`-Dialog, siehe Regeln | Muss | 1 |
 | FA-912 | ✅ **Inklusion und Datenschutz** (Q-21, Q-25): je Wettbewerb einstellbar, ob es eine öffentliche Rangliste gibt, bei Kindern Vorgabe „nein“; Namen nur mit Einwilligung, sonst Startnummer bzw. nur die Mannschaft. Was nicht öffentlich ist, steht auch nicht im Datenpaket. Neues wird höflich vorgelesen (`aria-live="polite"`), der Fokus springt nicht, keine Animation bei `prefers-reduced-motion` | Muss | 1 |
 | FA-913 | Teil 1 ✅ (Toranimation, je Turnier bewegt, ruhig oder aus; nennt die Mannschaft, nie Torschützen): **Monitor und Leinwand mit three.js** als eigenes Programmpaket nach dem Vorbild der Bühne in Podium (Wunsch Klaus, 20.12.2026); Inhalte aus dem Folienplan (FA-902) und denselben Datenpaketen. Eine ruhige Variante ohne Bewegung ist Pflicht und gilt von selbst bei `prefers-reduced-motion`; ohne 3D-Unterstützung erscheint die heutige Monitoransicht. Ausbauschritt nach der Handy-Seite | Soll | 2 |
+| FA-914 | ✅ **Service für Gäste** (Wortlaut Klaus, 20.12.2026): „Etwas verloren oder gefunden? Hier Fundbüro!“, „Hunger oder Durst? Hier unser Menü!“, „In den Verein eintreten? Hier Antrag ausfüllen!“, „Du oder Dein Kind brauchen etwas Ruhe? Hier entlang!“. Eine Folie mit QR-Codes im Folienplan (FA-902, in der Vorgabe enthalten) und ein Bereich „Service“ auf der Live-Seite (Datenpaket `service`, Turniere und Läufe). Menü und Ruheraum nur, wenn sie eingetragen sind; bei Veranstaltungen fremder Vereine nichts | Muss | 1 |
 
 ## Regeln zum Live-Modul (umgesetzt für Turniere, Fahrplan I4b)
 

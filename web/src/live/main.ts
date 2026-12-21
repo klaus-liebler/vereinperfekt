@@ -1,4 +1,4 @@
-import { html, LitElement, type TemplateResult } from "lit";
+import { html, LitElement, nothing, type TemplateResult } from "lit";
 import { type Neu, Verbindung } from "./daten.ts";
 import { Lauf } from "./lauf.ts";
 import type { Ansichten, Umgebung } from "./seite.ts";
@@ -39,7 +39,7 @@ class LiveSeite extends LitElement {
 	}
 
 	private abonnieren(): void {
-		this.verbindung.abonnieren(["start", ...this.ansichten?.pakete() ?? [this.ziel()].filter((z) => PAKET.test(z))]);
+		this.verbindung.abonnieren(["start", "service", ...this.ansichten?.pakete() ?? [this.ziel()].filter((z) => PAKET.test(z))]);
 	}
 
 	/** F5 und Strg+R: kurz erklären, dass es nichts bringt. Bei gestörter Verbindung oder beim zweiten Mal lädt der Browser wie gewohnt. */
@@ -82,9 +82,18 @@ class LiveSeite extends LitElement {
 				<p class=${`stand ${v.zustand}`}><span aria-hidden="true">●</span> ${this.stand()}</p>
 			</header>
 			<nav aria-label="Ansichten">${a.reiter()}</nav>
-			<main>${a.inhalt()}</main>
+			<main>${a.inhalt()}${this.service()}</main>
 			<div class="unsichtbar" aria-live="polite">${this.ansage}</div>
 			<div class="hinweis" role="status">${this.hinweis}</div>`;
+	}
+
+	/** Fundbüro, Menü, Antrag, Ruheraum (FA-914); Links relativ zum Pfad vor /live/. */
+	private service(): TemplateResult | typeof nothing {
+		const punkte = this.verbindung.paket<{ punkte: { frage: string; ruf: string; ziel: string }[] }>("service")?.punkte ?? [];
+		return punkte.length ? html`
+			<section class="service" aria-labelledby="service"><h2 id="service">Service</h2>
+				<ul>${punkte.map((p) => html`<li><a href=${`${ADRESSE.replace(/live\/[^/]*$/, "")}${p.ziel}`}>${p.frage}<strong>${p.ruf}</strong></a></li>`)}</ul>
+			</section>` : nothing;
 	}
 
 	private stand(): string {

@@ -27,5 +27,6 @@ public class FolienplanTests
         (Folienart, int, Folienbedingung)[] plan = [(Folienart.AlsNaechstes, 10, Folienbedingung.Immer), (Folienart.Fundsachen, 8, Folienbedingung.Immer)];
         Folienplan.Folgen(plan, Turnierphase.Gruppenphase, 0).Count.ShouldBe(1);
         Folienplan.Folgen(plan, Turnierphase.Gruppenphase, 0, fundsachen: true).Last().Art.ShouldBe(Folienart.Fundsachen);
+        Folienplan.Folgen(Folienplan.Vorgabe, Turnierphase.Gruppenphase, 0, service: true).Last().Art.ShouldBe(Folienart.Service);
     }
 }

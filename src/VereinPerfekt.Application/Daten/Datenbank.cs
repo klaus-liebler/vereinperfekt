@@ -331,6 +331,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Veranstaltungen.Schichtzusage>().HasIndex(z => new { z.SchichtId, z.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Veranstaltungen.Schichtzusage>().ToTable(t => t.HasCheckConstraint("Schichtzusage_Minuten", "\"GeleisteteMinuten\" BETWEEN 0 AND 1440"));
         builder.Entity<Domain.Veranstaltungen.Schicht>().ToTable(t => t.HasCheckConstraint("Schicht_Werte", "\"Bedarf\" > 0 AND \"Beginn\" <> \"Ende\" AND (\"Mindestalter\" IS NULL OR \"Mindestalter\" BETWEEN 0 AND 99)"));
+        builder.Entity<Domain.Veranstaltungen.Speiseangebot>().ToTable(t => t.HasCheckConstraint("Speiseangebot_Preis", "\"PreisCent\" >= 0"));
         builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",
             "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\", \"LaufId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END) AND num_nonnulls(\"Ebene\", \"OrganisationId\", \"FoerderantragId\") <= 1"
             + " AND (\"Fristtage\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"FesteFrist\" IS NULL))"));

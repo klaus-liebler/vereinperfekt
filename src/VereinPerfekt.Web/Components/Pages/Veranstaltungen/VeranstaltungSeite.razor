@@ -8,6 +8,7 @@
 @inject SchichtDienst Schichten
 @inject DuplizierDienst Duplizierer
 @inject EinladungsDienst Einladungen
+@inject GastserviceDienst Gastservice
 @inject VereinPerfekt.Application.Laeufe.LaufDienst Laeufe
 @inject VereinPerfekt.Application.Karten.KartenDienst Karten
 @inject NavigationManager Navigation
@@ -97,6 +98,11 @@
         <Schichtplananzeige Id="Id" Plan="plan" Personen="a.Waehlbar" Aktion="AusfuehrenAsync" />
     }
 
+    @if (stellen is not null)
+    {
+        <Gastserviceanzeige Id="Id" Stellen="stellen" Aktion="AusfuehrenAsync" />
+    }
+
     @if (a.Leiten.Erlaubt)
     {
         <h2>Leitung</h2>
@@ -141,6 +147,7 @@
     private Checkliste? c;
     private Schichtplan? plan;
     private Einladungsansicht? gaeste;
+    private IReadOnlyList<Stellenzeile>? stellen;
     private Vorjahr? vorjahr;
     private VereinPerfekt.Application.Karten.Verkaufsauswahl? verkauf;
     private string neuerName = string.Empty;
@@ -166,6 +173,7 @@
             // erst alles laden, dann zeigen: Bausteine wie die Vorlagenwahl laden selbst und teilen sich die Datenbankverbindung
             var neu = await Dienst.AnsichtAsync(Id);
             verkauf = neu.Leiten.Erlaubt && neu.Angaben.Datum >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
+            stellen = await Gastservice.StellenAsync(Id);
             (c, plan, vorjahr, gaeste, a) = (await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id), neu);
             (neuerName, neuerTag) = NaechstesMal(a.Angaben);
         }

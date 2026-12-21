@@ -88,6 +88,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1409 | Veranstaltungsleitung arbeitet die Checkliste ab: Punkte je Ebene und Programmpunkt, aus einer Vorlage oder aus dem Vorjahr erzeugt, mit Frist und Zuständigkeit; offene und überfällige stehen oben | Veranstaltungsleitung, Zuständige | Überfällige Punkte neu zuweisen | 2 |
 | UC-1410 | Einladung zu Fest oder Feier (z. B. Weihnachtsfeier) an den Verein oder einzelne Gruppen; Mitglieder und Eltern für ihre Kinder sagen zu oder ab und nennen Begleitpersonen und Bedarf | Veranstaltungsleitung, Mitglied, Eltern | Helferschichten ausschreiben | 2 |
 
+| UC-1411 | Stände mit Speisekarte, Ruheraum und Fundbüro vor Ort eintragen, „ausverkauft“ setzen, Aushänge drucken | Veranstaltungsleitung | Gäste lesen ohne Anmeldung (UC-907) | 1 |
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -106,4 +107,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1412 | Beim Duplizieren (FA-1405) kommen alle Punkte mit, aber ohne Erledigt-Stand. Wer im Vorjahr zuständig war, erscheint nur als Vorschlag „wie im Vorjahr“ und wird erst mit Bestätigung der Veranstaltungsleitung zuständig | Muss | 2 |
 | FA-1413 | **Einladung mit Rückmeldung** (umgesetzt 20.12.2026): Text und Antwortfrist je eingeladener Einheit, Ort und Barrierefreiheit stehen in jeder Mail; für Minderjährige antworten die Eltern; bis zu 5 Menschen ohne eigene Einladung (Begleitperson, Partner); Hinweise liest nur die Leitung, die Gesamtzahl wird gerechnet. Wer über mehrere Gruppen eingeladen ist, bekommt eine Mail. Rückmeldungen werden nach der Frist für Anwesenheit gelöscht | Muss | 2 |
 | FA-1414 | Barrierefreiheit ist eine Angabe der Veranstaltung (des Orts) und gilt für alle Programmpunkte, auch Lauf und Kartenverkauf | Muss | 2 |
+| FA-1415 | ✅ **Speisekarte** je Stand mit Name, Weg, Öffnungszeit und Hinweis; Speisen und Getränke mit Preis, vegetarisch oder vegan, Allergenen und „ausverkauft“. Fehlt eine Allergenangabe, sagt die Seite das und verweist an den Stand ⚑ prüfen, welche Angaben für Vereinsfeste Pflicht sind | Muss | 1 |
+| FA-1416 | ✅ **Ruheraum** mit Weg in einfachen Worten, Öffnungszeit, Ausstattung und, falls gewünscht, Ansprechperson (nur Vorname oder Aufgabe, denn die Seite ist öffentlich). Niemand muss einen Grund nennen; es wird nichts erfasst. Ergänzt Modul 6 | Muss | 1 |
+| FA-1417 | ✅ Öffentliche Serviceseite `/service/{code}` ohne Anmeldung, bis einen Tag nach der Veranstaltung; Aushänge A4 mit QR-Code je Hinweis unter `/veranstaltungen/{id}/aushang`. Duplizieren (FA-1405) übernimmt Stände und Karte, nicht „ausverkauft“ | Muss | 1 |
 

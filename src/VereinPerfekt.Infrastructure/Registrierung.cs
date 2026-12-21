@@ -65,6 +65,7 @@ public static class Registrierung
         dienste.AddScoped<VeranstaltungsDienst>();
         dienste.AddScoped<AufgabenDienst>();
         dienste.AddScoped<SchichtDienst>();
+        dienste.AddScoped<GastserviceDienst>();
         dienste.AddScoped<EinladungsDienst>();
         dienste.AddScoped<BestandspflegeDienst>();
         dienste.AddScoped<Application.Verbaende.EhrungsDienst>();

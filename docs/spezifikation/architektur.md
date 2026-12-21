@@ -222,6 +222,7 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich.
 | `Aufgabe` | Arbeitsdaten | einzige Aufgabentabelle: hängt an höchstens einem von Veranstaltung, Programmpunkt, Turnier, Versammlung (Prüfbedingung); ohne Bezug ist es eine allgemeine Aufgabe |
 | `Schicht` | Arbeitsdaten | Zeitfenster mit Bedarf; Tag relativ zum Veranstaltungstag wie bei der Aufgabe, freie Plätze werden gerechnet |
 | `Schichtzusage` | Arbeitsdaten | eine geltende Zusage je Schicht und Person (eindeutiger Index); „sucht Ersatz“ und „erinnert“ als Verweis auf den Vorgang, bestätigte Minuten |
+| `Servicestelle`, `Speiseangebot` | Arbeitsdaten | Stand, Ruheraum oder Fundbüro vor Ort je Veranstaltung, mit Speisekarte; alles öffentlich, daher keine Personenbezüge (FA-1415, FA-1416) |
 | `Helfernachweis` | Bitemporal | Nachweis je Person und Art, unabhängig von Veranstaltungen |
 | `Helferanfrage` | Ereignis | welche Einheit wann um Hilfe gebeten wurde; die Nachrichten selbst stehen im Postausgang |
 | `Checklistenvorlage` | Arbeitsdaten | Name einer Vorlage; der Inhalt steht in den Fassungen |

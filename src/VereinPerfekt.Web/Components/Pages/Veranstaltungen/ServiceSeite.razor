@@ -1,0 +1,74 @@
+@page "/service/{Code}"
+@layout LeeresLayout
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+@inject GastserviceDienst Dienst
+
+@* Öffentliche Seite hinter den QR-Codes (FA-1415 bis FA-1417): ohne Anmeldung, ohne Skript, zuerst fürs Handy. *@
+<PageTitle>Service@(s is null ? "" : $" – {s.Name}")</PageTitle>
+@if (s is null)
+{
+    <h1>Nicht gefunden</h1>
+    <p>Diese Seite gibt es nicht (mehr). Bitte fragen Sie bei der Veranstaltungsleitung nach.</p>
+}
+else
+{
+    var pfad = GastserviceDienst.Pfad(s.VeranstaltungId);
+    <h1>@s.Name</h1>
+    <p class="einleitung">@s.Datum.ToString("dddd, d. MMMM", Kultur) · @s.Ort</p>
+    <nav class="servicepunkte" aria-label="Service">
+        @foreach (var p in s.Punkte) { <a href="@p.Ziel">@p.Frage<strong>@p.Ruf</strong></a> }
+    </nav>
+    @if (s.Nach(Servicestellenart.Verkauf).ToList() is { Count: > 0 } staende)
+    {
+        <section id="menue">
+            <h2>Unser Menü</h2>
+            @foreach (var stand in staende)
+            {
+                <h3>@stand.Angaben.Name</h3>
+                @Stelle(stand.Angaben)
+                <ul class="speisekarte">
+                    @foreach (var a in stand.Speisen)
+                    {
+                        <li class="@(a.Ausverkauft ? "aus" : null)"><span><strong>@a.Angaben.Name</strong>@(a.Angaben.Kostform == Kostform.OhneAngabe ? "" : $" ({Anzeige.Text(a.Angaben.Kostform).ToLower(Kultur)})")
+                            @if (a.Angaben.Allergene is { } enthaelt) { <small>enthält: @enthaelt</small> }</span>
+                            <span>@(a.Ausverkauft ? "ausverkauft" : Gastserviceanzeige.Preis(a.Angaben.PreisCent))</span></li>
+                    }
+                </ul>
+            }
+            <p class="fussnote">Bei Allergien fragen Sie bitte direkt am Stand nach. Steht nichts dabei, liegt uns keine Angabe vor.</p>
+        </section>
+    }
+    @if (s.Nach(Servicestellenart.Ruheraum).ToList() is { Count: > 0 } ruhe)
+    {
+        <section id="ruhe">
+            <h2>Etwas Ruhe</h2>
+            <p>Für alle, denen es gerade zu laut oder zu viel wird. Einfach hingehen, niemand muss sich erklären.</p>
+            @foreach (var r in ruhe) { <h3>@r.Angaben.Name</h3> @Stelle(r.Angaben) }
+        </section>
+    }
+    <section id="fundbuero">
+        <h2>Fundbüro</h2>
+        @foreach (var f in s.Nach(Servicestellenart.Fundbuero)) { <h3>@f.Angaben.Name</h3> @Stelle(f.Angaben) }
+        <p><strong>Gefunden?</strong> Bitte @(s.Nach(Servicestellenart.Fundbuero).Any() ? "dort" : "bei der Veranstaltungsleitung") abgeben.</p>
+        <p><strong>Verloren?</strong> Fragen Sie dort nach oder melden Sie es hier, wir gleichen es mit den Fundsachen ab.</p>
+        <p><a class="knopf" href="fundbuero/verlust?veranstaltung=@s.VeranstaltungId">Verlust melden</a></p>
+    </section>
+    @if (s.Barrierefreiheit is { } wege) { <section><h2>Barrierefreiheit</h2><p class="umbruch">@wege</p></section> }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private Serviceseite? s;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    protected override async Task OnInitializedAsync() => s = await Dienst.SeiteAsync(Code);
+
+    private static RenderFragment Stelle(Stellenentwurf a) => @<div>
+        <p><strong>Weg:</strong> @a.Weg@(a.Stufenlos switch { true => " (stufenlos)", false => " (mit Stufen)", _ => "" })</p>
+        @if (Gastserviceanzeige.Zeiten(a) is { } zeiten) { <p><strong>Offen:</strong> @zeiten</p> }
+        @if (a.Hinweis is { } h) { <p class="umbruch">@h</p> }
+    </div>;
+}
