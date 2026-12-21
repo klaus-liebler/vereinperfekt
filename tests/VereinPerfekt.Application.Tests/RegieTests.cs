@@ -74,7 +74,8 @@ public class RegieTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var feld = (await x.Leitung.FeldLinksErzeugenAsync(x.Turnier, A)).Wert.Single().Pfad["feld/".Length..];
         var spiel = (await x.Leitung.AnsichtAsync(x.Turnier, A)).Spiele[0];
 
-        await x.Anonym.ZwischenstandPerFeldAsync(feld, spiel.Id, 0, 0, abbruch: A);
+        await x.Anonym.AblaufPerFeldAsync(feld, spiel.Id, Ablaufart.Anpfiff, abbruch: A);
+        (await x.Pult.PultAsync(pult, A)).Ereignisse.ShouldHaveSingleItem().Ereignis.Art.ShouldBe(Spielereignisart.Anpfiff);
         x.Uhr.Jetzt += TimeSpan.FromSeconds(20);
         await x.Anonym.ZwischenstandPerFeldAsync(feld, spiel.Id, 0, 1, abbruch: A);
 

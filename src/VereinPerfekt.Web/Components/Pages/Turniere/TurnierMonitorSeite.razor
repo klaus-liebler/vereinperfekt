@@ -9,7 +9,6 @@
 @inject MonitorDienst Monitore
 @inject VereinPerfekt.Application.Regie.RegieDienst Regie
 @inject IJSRuntime JS
-@inject IConfiguration Konfiguration
 
 <PageTitle>Monitor – @(Ansicht?.Name ?? "Turnier")</PageTitle>
 
@@ -21,123 +20,36 @@
 else if (Ansicht is { } a && folien.Count > 0)
 {
     var f = folien[index % folien.Count];
+    var tz = a.Zeichen(einblendung?.Tor?.MannschaftId);
     @* Toranimation (FA-913): das Element spielt jedes Ereignis einmal; die Mannschaft steht im Text, Torschützen nennt sie nie. *@
     <tor-animation ereignis="@einblendung?.Tor?.Ereignis.Id" mannschaft="@einblendung?.Tor?.Mannschaft" heim="@einblendung?.Tor?.Heim" gast="@einblendung?.Tor?.Gast"
-                   stand="@(einblendung?.Tor is { } tor ? $"{tor.Ereignis.ToreHeim}:{tor.Ereignis.ToreGast}" : null)" ruhig="@(einblendung?.Animation == Toranimation.Ruhig)"></tor-animation>
+                   stand="@(einblendung?.Tor is { } tor ? $"{tor.Ereignis.ToreHeim}:{tor.Ereignis.ToreGast}" : null)" wappen="@tz?.BildId" kuerzel="@tz?.Kuerzel" farbe="@tz?.Farbe" schrift="@tz?.Schrift" ruf="@tz?.Schlachtruf" ruhig="@(einblendung?.Animation == Toranimation.Ruhig)"></tor-animation>
     @if (einblendung is { Durchsage: { } durchsage } && Zeit.GetUtcNow() < einblendung.DurchsageBis)
     {
         <div class="monitor-durchsage" role="alert"><strong>Durchsage</strong><p>@durchsage</p></div>
     }
-    <div class="monitor-kopf">
-        <span>@a.Name</span>
-        <span>@Vereinszeit.Lokal(Zeit.GetUtcNow()).ToString("HH:mm")</span>
-    </div>
-
-    <div aria-live="polite">
-    @switch (f.Art)
+    @if (felder.Count == 1)
     {
-        case Folienart.Tabellen when a.RanglisteOeffentlich && a.Tabellen.Count > 0:
-            <div class="monitor-tabellen">
-                @foreach (var (gruppe, zeilen) in a.Tabellen)
-                {
-                    <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="a.Mannschaftsname" />
-                }
+        var feld = felder.Single();
+        var (spiel, danach) = a.AmFeld(feld, Zeit.GetUtcNow());
+        var (offen, form) = (!pause && Zeigbar(f, spiel), Folienplan.Format(f.Art));
+        <div class="feldmonitor @(offen ? form == Formfaktor.Quer ? "quer" : "hoch" : "")">
+            <Feldstand Feld="feld" Dauer="a.SpieldauerMinuten" Spiel="spiel" Danach="danach" Zeichen="a.Zeichen" />
+            <div class="einschub @(form == Formfaktor.Quer ? "unten" : "rechts")" aria-hidden="@(offen ? null : "true")">
+                <div>@if (Zeigbar(f, spiel)) { <Monitorfolie Folie="f" Ansicht="a" Ohne="spiel?.Id ?? Guid.Empty" Gruppe="@(spiel?.Gruppe ?? a.Tabellen.Keys.FirstOrDefault())" Inhalt="inhalt" /> }</div>
             </div>
-            break;
-        case Folienart.Hinweise when f.HinweisIndex is { } h && h < hinweise.Count:
-            <div class="monitor-hinweis">
-                <h1>@hinweise[h].Titel</h1>
-                <p class="monitor-gross">@hinweise[h].Text</p>
-                @if (hinweise[h].Ort is { } ort)
-                {
-                    <p class="monitor-ort">📍 @ort</p>
-                }
-            </div>
-            break;
-        case Folienart.Sponsoren when sponsoren.Count > 0:
-            <h1>Danke an unsere Sponsoren</h1>
-            <ul class="monitor-sponsoren">
-                @foreach (var s in sponsoren)
-                {
-                    <li>@if (s.MitLogo) { <img src="sponsor/@s.OrganisationId/logo" alt="@s.Name" /> } else { <strong>@s.Name</strong> }</li>
-                }
-            </ul>
-            break;
-        case Folienart.Service when service.Count > 0:
-            <ul class="monitor-service">
-                @foreach (var p in service)
-                {
-                    <li><img src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/{p.Ziel}")" alt="" /><span>@p.Frage<strong>@p.Ruf</strong></span></li>
-                }
-            </ul>
-            break;
-        case Folienart.Fundsachen when !fundsachen.Leer:
-            <h1>Liegen geblieben?</h1>
-            <ul class="monitor-spiele">
-                @foreach (var (kategorie, beschreibung) in fundsachen.Sachen)
-                {
-                    <li><span class="feld">@Anzeige.Text(kategorie).Split(" (")[0]</span> @beschreibung</li>
-                }
-                @if (fundsachen.Weitere > 0)
-                {
-                    <li>… und @fundsachen.Weitere weitere</li>
-                }
-            </ul>
-            <p class="monitor-ort">@(fundsachen.Wertsachen ? "Auch Wertsachen wurden abgegeben: bitte bei der Turnierleitung beschreiben." : "Abholen bei der Turnierleitung.")</p>
-            break;
-        case Folienart.LetzteErgebnisse when a.Spiele.Any(s => s.Gespielt && Passt(s)):
-            <h1>Letzte Ergebnisse</h1>
-            <ul class="monitor-spiele">
-                @foreach (var s in a.Spiele.Where(s => s.Gespielt && Passt(s)).OrderByDescending(s => s.Beginn).ThenByDescending(s => s.Nummer).Take(6))
-                {
-                    <li><span class="feld">Feld @s.Feld</span> @s.HeimText – @s.GastText <strong class="stand">@s.ToreHeim:@s.ToreGast</strong></li>
-                }
-            </ul>
-            break;
-        case Folienart.Endrunde when a.Spiele.Any(s => s.Stufe == Spielstufe.Endrunde):
-            <h1>Endrunde</h1>
-            <ul class="monitor-spiele">
-                @foreach (var s in a.Spiele.Where(s => s.Stufe == Spielstufe.Endrunde))
-                {
-                    <li><span class="feld">@s.Runde</span> @s.HeimText – @s.GastText
-                        @if (s.Gespielt) {<strong class="stand">@s.ToreHeim:@s.ToreGast</strong>} else if (s.Laeuft) {<strong class="stand">@s.LaufendHeim:@s.LaufendGast</strong>}</li>
-                }
-            </ul>
-            break;
-        default:
-            @if (a.Phase == Turnierphase.Beendet)
-            {
-                var finale = a.Spiele.Last(s => s.Bezeichnung == "Finale");
-                <h1>Turniersieger</h1>
-                <p class="monitor-gross">@(finale.ToreHeim > finale.ToreGast ? finale.HeimText : finale.GastText)</p>
-            }
-            else if (a.Spiele.Where(s => !s.Gespielt && Passt(s)).Take(4).ToList() is { Count: > 0 } naechste)
-            {
-                <h1>@(felder.Count == 1 ? $"Feld {felder.Single()}" : "Jetzt und als Nächstes")</h1>
-                <ul class="monitor-spiele">
-                    @foreach (var s in naechste)
-                    {
-                        <li><span class="feld">Feld @s.Feld</span> <span>@(s.Laeuft ? "läuft" : Vereinszeit.Lokal(s.Beginn).ToString("HH:mm"))</span> @(s.Stufe == Spielstufe.Endrunde ? $"{s.Runde}: " : "")@s.HeimText – @s.GastText @if (s.Laeuft) {<strong class="stand">@s.LaufendHeim:@s.LaufendGast</strong>}</li>
-                    }
-                </ul>
-            }
-            else if (a.EndrundeNachStand.Count > 0)
-            {
-                <h1>Gruppenphase beendet</h1>
-                <ul class="monitor-spiele">
-                    @foreach (var (bezeichnung, heim, gast) in a.EndrundeNachStand)
-                    {
-                        <li>@bezeichnung: @heim – @gast</li>
-                    }
-                </ul>
-            }
-            else
-            {
-                <p class="monitor-gross">Willkommen beim @a.Name!</p>
-            }
-            break;
+        </div>
     }
-    </div>
+    else
+    {
+        <div class="monitor-kopf">
+            <span>@a.Name</span>
+            <span>@Vereinszeit.Lokal(Zeit.GetUtcNow()).ToString("HH:mm")</span>
+        </div>
+        <div aria-live="polite">
+            <Monitorfolie Folie="f" Ansicht="a" Felder="felder" Inhalt="inhalt" />
+        </div>
+    }
 }
 
 @code {
@@ -152,15 +64,25 @@ else if (Ansicht is { } a && folien.Count > 0)
 
     private Guid? geraetId;
     private IReadOnlyList<Folie> folien = [];
-    private IReadOnlyList<HinweisAnsicht> hinweise = [];
-    private IReadOnlyList<VereinPerfekt.Application.Sponsoring.Sponsorlogo> sponsoren = [];
-    private IReadOnlyList<VereinPerfekt.Application.Veranstaltungen.Servicepunkt> service = [];
-    private FundFolie fundsachen = new([], 0, false);
+    private Monitorinhalt inhalt = new([], new([], 0, false), [], []);
     private VereinPerfekt.Application.Regie.Monitoreinblendung? einblendung;
     private ITimer? takt;
     private int index, sekunden;
 
-    private bool Passt(SpielAnsicht s) => felder.Count == 0 || felder.Contains(s.Feld);
+    /// <summary>Feldmonitor zwischen zwei Einschüben: der Spielstand hat den ganzen Bildschirm (FA-915).</summary>
+    private bool pause = true;
+
+    private bool ersteFolie = true;
+
+    /// <summary>Hat die Folie neben dem Spielstand etwas zu sagen? Leere überspringt der Feldmonitor.</summary>
+    private bool Zeigbar(Folie f, SpielAnsicht? spiel) => f.Art switch
+    {
+        Folienart.Tabellen => Ansicht!.Tabellen.Count > 0,
+        Folienart.Endrunde => Ansicht!.Spiele.Any(s => s.Stufe == Spielstufe.Endrunde),
+        Folienart.LetzteErgebnisse => Ansicht!.Spiele.Any(s => s.Gespielt),
+        Folienart.AlsNaechstes => Ansicht!.Spiele.Any(s => !s.Gespielt && s.Id != spiel?.Id),
+        _ => true,   // Hinweise, Fundsachen, Sponsoren und Service stehen nur im Plan, wenn es sie gibt
+    };
 
     protected override async Task<bool> VorbereitenAsync()
     {
@@ -190,7 +112,7 @@ else if (Ansicht is { } a && folien.Count > 0)
         }
 
         einblendung = await Regie.EinblendungAsync(Ansicht!, felder);
-        (folien, hinweise, fundsachen, sponsoren, service) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
+        (folien, inhalt) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
         if (!Ansicht.RanglisteOeffentlich)
         {
             folien = folien.Where(f => f.Art != Folienart.Tabellen).ToList();
@@ -232,7 +154,26 @@ else if (Ansicht is { } a && folien.Count > 0)
             return;
         }
 
-        if (++sekunden >= folien[index % folien.Count].DauerSekunden)
+        sekunden++;
+        if (felder.Count == 1)
+        {
+            if (sekunden >= (pause ? Folienplan.PauseSekunden : folien[index % folien.Count].DauerSekunden))
+            {
+                (pause, sekunden) = (!pause, 0);
+                if (!pause)
+                {
+                    var spiel = Ansicht is { } a ? a.AmFeld(felder.Single(), Zeit.GetUtcNow()).Spiel : null;
+                    index = Enumerable.Range(ersteFolie ? 0 : index + 1, folien.Count).FirstOrDefault(i => Ansicht is not null && Zeigbar(folien[i % folien.Count], spiel), index + 1) % folien.Count;
+                    ersteFolie = false;
+                }
+
+                StateHasChanged();
+            }
+
+            return;
+        }
+
+        if (sekunden >= folien[index % folien.Count].DauerSekunden)
         {
             (index, sekunden) = ((index + 1) % folien.Count, 0);
             StateHasChanged();

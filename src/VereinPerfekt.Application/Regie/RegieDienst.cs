@@ -28,6 +28,9 @@ public sealed record Regieansicht(string Name, Regieeinstellung Einstellung, IRe
 public sealed record Regieereignis(Spielereignis Ereignis, int Feld, string Heim, string Gast, Guid? MannschaftId)
 {
     public string? Mannschaft => Ereignis.Heim switch { true => Heim, false => Gast, _ => null };
+
+    /// <summary>Schlachtruf der Mannschaft zum Ansagen am Pult (FA-815).</summary>
+    public string? Schlachtruf { get; init; }
 }
 
 /// <summary>Was die Monitore gerade groß zeigen.</summary>
@@ -318,10 +321,12 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var ab = jetzt - Regieregeln.Frisch;
         var spiele = a.Spiele.ToDictionary(s => s.Id);
         var ids = spiele.Keys.ToList();
+        var anpfiffe = (await db.Q<Spielablauf>().AsNoTracking().Where(x => ids.Contains(x.SpielId) && x.Art == Ablaufart.Anpfiff && x.Geschehen >= ab).ToListAsync(abbruch))
+            .Select(x => new Regieereignis(new(x.Id, Spielereignisart.Anpfiff, null, 0, 0, x.Geschehen), spiele[x.SpielId].Feld, spiele[x.SpielId].HeimText, spiele[x.SpielId].GastText, null)).ToList();
         var bewegt = await db.Q<Ergebnismeldung>().Where(m => ids.Contains(m.SpielId) && m.Vorgang.Zeitpunkt >= ab).Select(m => m.SpielId).Distinct().ToListAsync(abbruch);
         if (bewegt.Count == 0)
         {
-            return [];
+            return anpfiffe;
         }
 
         var meldungen = await db.Q<Ergebnismeldung>().AsNoTracking().Include(m => m.Vorgang).Where(m => bewegt.Contains(m.SpielId)).ToListAsync(abbruch);
@@ -331,8 +336,9 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             return Spielereignisse.Ableiten(g.OrderBy(m => m.Vorgang.Zeitpunkt).ThenBy(m => m.Id)
                     .Select(m => new Spielmeldung(m.Id, m.Art, m.ToreHeim, m.ToreGast, m.Vorgang.Zeitpunkt, m.Vorgang.Grund is not null)))
                 .Select(e => e.Art == Spielereignisart.Spielende && s.Bezeichnung == "Finale" ? e with { Art = Spielereignisart.Turniersieg } : e)
-                .Select(e => new Regieereignis(e, s.Feld, s.HeimText, s.GastText, e.Heim switch { true => s.Heim, false => s.Gast, _ => null }));
-        }).Where(e => e.Ereignis.Zeitpunkt >= ab).OrderBy(e => e.Ereignis.Zeitpunkt).ToList();
+                .Select(e => new Regieereignis(e, s.Feld, s.HeimText, s.GastText, e.Heim switch { true => s.Heim, false => s.Gast, _ => null })
+                { Schlachtruf = a.Zeichen(e.Heim switch { true => s.Heim, false => s.Gast, _ => null })?.Schlachtruf });
+        }).Concat(anpfiffe).Where(e => e.Ereignis.Zeitpunkt >= ab).OrderBy(e => e.Ereignis.Zeitpunkt).ToList();
     }
 
     private async Task<Regieeinstellung> EinstellungAsync(Guid turnierId, CancellationToken abbruch)

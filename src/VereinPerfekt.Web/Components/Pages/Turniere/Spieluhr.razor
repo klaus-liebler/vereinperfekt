@@ -1,0 +1,27 @@
+@implements IDisposable
+@inject TimeProvider Zeit
+
+@* Laufende Spielzeit (FA-816); zählt von selbst weiter. *@
+<span class="spieluhr">@Verlauf.Uhr(Zeit.GetUtcNow())</span>
+
+@code {
+    private Timer? takt;
+
+    [Parameter, EditorRequired] public Spielverlauf Verlauf { get; set; } = Spielverlauf.Leer;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            takt = new(_ => _ = InvokeAsync(() =>
+            {
+                if (Verlauf.LaeuftSeit is not null)
+                {
+                    StateHasChanged();
+                }
+            }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        }
+    }
+
+    public void Dispose() => takt?.Dispose();
+}

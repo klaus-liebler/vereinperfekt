@@ -1,0 +1,135 @@
+@inject IConfiguration Konfiguration
+
+@* Eine Folie des Monitors (FA-902): füllt den ganzen Bildschirm oder fliegt beim Feldmonitor neben dem Spielstand ein (FA-915). *@
+@switch (Folie.Art)
+{
+    case Folienart.Tabellen when Ansicht.RanglisteOeffentlich && Tabellen.Count > 0:
+        <div class="monitor-tabellen">
+            @foreach (var (gruppe, zeilen) in Tabellen)
+            {
+                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" Zeichen="Ansicht.Zeichen" />
+            }
+        </div>
+        break;
+    case Folienart.Hinweise when Folie.HinweisIndex is { } h && h < Hinweise.Count:
+        <div class="monitor-hinweis">
+            <h1>@Hinweise[h].Titel</h1>
+            <p class="monitor-gross">@Hinweise[h].Text</p>
+            @if (Hinweise[h].Ort is { } ort)
+            {
+                <p class="monitor-ort">📍 @ort</p>
+            }
+        </div>
+        break;
+    case Folienart.Sponsoren when Sponsoren.Count > 0:
+        <h1>Danke an unsere Sponsoren</h1>
+        <ul class="monitor-sponsoren">
+            @foreach (var s in Sponsoren)
+            {
+                <li>@if (s.MitLogo) { <img src="sponsor/@s.OrganisationId/logo" alt="@s.Name" /> } else { <strong>@s.Name</strong> }</li>
+            }
+        </ul>
+        break;
+    case Folienart.Service when Service.Count > 0:
+        <ul class="monitor-service">
+            @foreach (var p in Service)
+            {
+                <li><img src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/{p.Ziel}")" alt="" /><span>@p.Frage<strong>@p.Ruf</strong></span></li>
+            }
+        </ul>
+        break;
+    case Folienart.Fundsachen when !Fundsachen.Leer:
+        <h1>Liegen geblieben?</h1>
+        <ul class="monitor-spiele">
+            @foreach (var (kategorie, beschreibung) in Fundsachen.Sachen)
+            {
+                <li><span class="feld">@Anzeige.Text(kategorie).Split(" (")[0]</span> @beschreibung</li>
+            }
+            @if (Fundsachen.Weitere > 0)
+            {
+                <li>… und @Fundsachen.Weitere weitere</li>
+            }
+        </ul>
+        <p class="monitor-ort">@(Fundsachen.Wertsachen ? "Auch Wertsachen wurden abgegeben: bitte bei der Turnierleitung beschreiben." : "Abholen bei der Turnierleitung.")</p>
+        break;
+    case Folienart.LetzteErgebnisse when Ansicht.Spiele.Any(s => s.Gespielt && Passt(s)):
+        <h1>Letzte Ergebnisse</h1>
+        <ul class="monitor-spiele">
+            @foreach (var s in Ansicht.Spiele.Where(s => s.Gespielt && Passt(s)).OrderByDescending(s => s.Beginn).ThenByDescending(s => s.Nummer).Take(6))
+            {
+                <li><span class="feld">Feld @s.Feld</span> <Wappen Zeichen="Ansicht.Zeichen(s.Heim)" /> @s.HeimText – <Wappen Zeichen="Ansicht.Zeichen(s.Gast)" /> @s.GastText <strong class="stand">@s.ToreHeim:@s.ToreGast</strong></li>
+            }
+        </ul>
+        break;
+    case Folienart.Endrunde when Ansicht.Spiele.Any(s => s.Stufe == Spielstufe.Endrunde):
+        <h1>Endrunde</h1>
+        <ul class="monitor-spiele">
+            @foreach (var s in Ansicht.Spiele.Where(s => s.Stufe == Spielstufe.Endrunde))
+            {
+                <li><span class="feld">@s.Runde</span> <Wappen Zeichen="Ansicht.Zeichen(s.Heim)" /> @s.HeimText – <Wappen Zeichen="Ansicht.Zeichen(s.Gast)" /> @s.GastText
+                    @if (s.Gespielt) {<strong class="stand">@s.ToreHeim:@s.ToreGast</strong>} else if (s.Laeuft) {<strong class="stand">@s.LaufendHeim:@s.LaufendGast</strong>}</li>
+            }
+        </ul>
+        break;
+    default:
+        @if (Ansicht.Phase == Turnierphase.Beendet)
+        {
+            var finale = Ansicht.Spiele.Last(s => s.Bezeichnung == "Finale");
+            <h1>Turniersieger</h1>
+            <p class="monitor-gross">@(finale.ToreHeim > finale.ToreGast ? finale.HeimText : finale.GastText)</p>
+        }
+        else if (Ansicht.Spiele.Where(s => !s.Gespielt && Passt(s) && s.Id != Ohne).Take(4).ToList() is { Count: > 0 } naechste)
+        {
+            <h1>@(Ohne is not null ? "Weitere Spiele" : Felder.Count == 1 ? $"Feld {Felder.Single()}" : "Jetzt und als Nächstes")</h1>
+            <ul class="monitor-spiele">
+                @foreach (var s in naechste)
+                {
+                    <li><span class="feld">Feld @s.Feld</span> <span>@if (s.Laeuft) { <Spieluhr Verlauf="s.Verlauf" />@(s.Unterbrochen ? " unterbrochen" : "") } else { @((s.Voraussichtlich is null ? "" : "ca. ") + Vereinszeit.Lokal(s.Voraussichtlich ?? s.Beginn).ToString("HH:mm")) }</span> @(s.Stufe == Spielstufe.Endrunde ? $"{s.Runde}: " : "")<Wappen Zeichen="Ansicht.Zeichen(s.Heim)" /> @s.HeimText – <Wappen Zeichen="Ansicht.Zeichen(s.Gast)" /> @s.GastText @if (s.Laeuft) {<strong class="stand">@s.LaufendHeim:@s.LaufendGast</strong>}</li>
+                }
+            </ul>
+        }
+        else if (Ansicht.EndrundeNachStand.Count > 0)
+        {
+            <h1>Gruppenphase beendet</h1>
+            <ul class="monitor-spiele">
+                @foreach (var (bezeichnung, heim, gast) in Ansicht.EndrundeNachStand)
+                {
+                    <li>@bezeichnung: @heim – @gast</li>
+                }
+            </ul>
+        }
+        else
+        {
+            <p class="monitor-gross">Willkommen beim @Ansicht.Name!</p>
+        }
+        break;
+}
+
+@code {
+    [Parameter, EditorRequired] public Folie Folie { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Turnieransicht Ansicht { get; set; } = default!;
+
+    /// <summary>Nur Spiele dieser Felder; leer = alle.</summary>
+    [Parameter] public IReadOnlySet<int> Felder { get; set; } = new HashSet<int>();
+
+    /// <summary>Beim Feldmonitor: das Spiel, das schon groß zu sehen ist.</summary>
+    [Parameter] public Guid? Ohne { get; set; }
+
+    /// <summary>Beim Feldmonitor: nur die Tabelle dieser Gruppe.</summary>
+    [Parameter] public string? Gruppe { get; set; }
+
+    [Parameter, EditorRequired] public Monitorinhalt Inhalt { get; set; } = default!;
+
+    private IReadOnlyList<HinweisAnsicht> Hinweise => Inhalt.Hinweise;
+
+    private IReadOnlyList<VereinPerfekt.Application.Sponsoring.Sponsorlogo> Sponsoren => Inhalt.Sponsoren;
+
+    private IReadOnlyList<VereinPerfekt.Application.Veranstaltungen.Servicepunkt> Service => Inhalt.Service;
+
+    private FundFolie Fundsachen => Inhalt.Fundsachen;
+
+    private IReadOnlyList<KeyValuePair<string, IReadOnlyList<Tabellenzeile>>> Tabellen => Ansicht.Tabellen.Where(t => Gruppe is null || t.Key == Gruppe).ToList();
+
+    private bool Passt(SpielAnsicht s) => Felder.Count == 0 || Felder.Contains(s.Feld);
+}

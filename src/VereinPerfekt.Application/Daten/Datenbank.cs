@@ -382,6 +382,9 @@ public abstract class Datenbank(DbContextOptions optionen)
             "\"Nummer\" > 0 AND \"Teile\" > 0 AND (\"AnschaffungCent\" IS NULL OR \"AnschaffungCent\" >= 0) AND (\"Nutzungsjahre\" IS NULL OR \"Nutzungsjahre\" > 0)"));
         builder.Entity<Domain.Inventar.Ausleihe>().HasIndex(a => a.InventarstueckId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // nur an einer Stelle zugleich
         builder.Entity<Domain.Inventar.Ausleihe>().ToTable(t => t.HasCheckConstraint("Ausleihe_Werte", "num_nonnulls(\"PersonId\", \"EinheitId\") = 1 AND (\"KautionCent\" IS NULL OR \"KautionCent\" > 0)"));
+        builder.Entity<Domain.Verein.Vereinszeichen>().HasIndex(z => z.OrganisationId).IsUnique();
+        builder.Entity<Domain.Verein.Vereinszeichen>().HasIndex(z => z.EinheitId).IsUnique();
+        builder.Entity<Domain.Verein.Vereinszeichen>().ToTable(t => t.HasCheckConstraint("Vereinszeichen_Werte", "num_nonnulls(\"OrganisationId\", \"EinheitId\") = 1 AND (\"Farbe\" IS NULL OR \"Farbe\" ~ '^#[0-9a-f]{6}$')"));
         builder.Entity<Domain.Sponsoring.Ansprechpartner>().HasIndex(a => new { a.OrganisationId, a.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Sponsoring.Rechnung>().HasIndex(r => r.ForderungId).IsUnique();
         builder.Entity<Domain.Sponsoring.Spendenkampagne>().HasIndex(k => k.Kennwort).IsUnique();
@@ -464,7 +467,7 @@ public static class Fremdschluessel
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
-        ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["LogoBild"] = "Bild", ["BetreuendePerson"] = "Person",
+        ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["BetreuendePerson"] = "Person",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

@@ -97,7 +97,7 @@ public class DatenmodellTests
     /// <summary>Zeitpunkte, die etwas in der Welt beschreiben und nicht, wann jemand etwas eingetragen hat.</summary>
     private static readonly string[] FachlicheZeitpunkte =
     [
-        "Fundsache.GefundenAm", "Inventarreservierung.Beginn", "Inventarreservierung.Ende", "Verlustmeldung.VerlorenAm", "Spiel.Beginn", "Turnier.Meldeschluss", "Auswaertsteilnahme.RueckmeldungBis",
+        "Fundsache.GefundenAm", "Inventarreservierung.Beginn", "Inventarreservierung.Ende", "Verlustmeldung.VerlorenAm", "Spiel.Beginn", "Spielablauf.Geschehen", "Turnier.Meldeschluss", "Auswaertsteilnahme.RueckmeldungBis",
         "Lauf.MeldungAb", "Lauf.Meldeschluss", "Kartenverkauf.VerkaufAb", "Kartenverkauf.VerkaufBis", "Hinweisfolie.SichtbarAb", "Hinweisfolie.SichtbarBis",
     ];
 }

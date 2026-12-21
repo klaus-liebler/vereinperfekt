@@ -184,6 +184,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var feld = t.Turniere(db, null, ereignisse);
         var (cup, code, spiel) = await FeldturnierAsync(leitung, "Funkloch");
         var stand = new Geraetesendung(Ids.Neu(), TimeSpan.Zero);
+        await leitung.AblaufAsync(spiel, Ablaufart.Anpfiff, A);
         await feld.ZwischenstandPerFeldAsync(code, spiel, 1, 0, stand, A);
         await feld.ZwischenstandPerFeldAsync(code, spiel, 1, 0, stand, A);
 
@@ -280,6 +281,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld2.Id, 1, 0, abbruch: A))).Grundcode.ShouldBe("ANDERES_FELD");
         // Live am Feld: Zwischenstände erscheinen in der Ansicht, zählen aber nicht für die Tabelle
+        await anonym.AblaufPerFeldAsync(code1, aufFeld1.Id, Ablaufart.Anpfiff, abbruch: A);
         await anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 1, 0, abbruch: A);
         await anonym.ZwischenstandPerFeldAsync(code1, aufFeld1.Id, 1, 1, abbruch: A);
         var laufend = (await anonym.AnsichtAsync(cup, A)).Spiele.Single(s => s.Id == aufFeld1.Id);
@@ -378,10 +380,10 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Should.ThrowAsync<FachlicherFehler>(() => monitore.PlanSetzenAsync(id, null, [new(Folienart.Tabellen, 1, Folienbedingung.Immer)], A))).Grundcode.ShouldBe("DAUER");
 
         await monitore.HinweisAnlegenAsync(id, "Grill", "Am Eingang", "Eingang", abbruch: A);
-        var (folien, hinweise, _, _, _) = await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A);
-        hinweise.Single().Titel.ShouldBe("Grill");
+        var (folien, inhalt) = await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A);
+        inhalt.Hinweise.Single().Titel.ShouldBe("Grill");
         folien.Count(f => f.Art == Folienart.Hinweise).ShouldBe(1);
-        await monitore.HinweisAusblendenAsync(hinweise.Single().Id, A);
+        await monitore.HinweisAusblendenAsync(inhalt.Hinweise.Single().Id, A);
         (await monitore.HinweiseAsync(id, true, A)).ShouldBeEmpty();
         (await monitore.HinweiseAsync(id, false, A)).Single().SichtbarJetzt.ShouldBeFalse();
 

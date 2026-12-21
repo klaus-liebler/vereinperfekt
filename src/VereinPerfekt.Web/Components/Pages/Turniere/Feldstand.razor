@@ -1,0 +1,36 @@
+@* Spielstand eines Felds, groß und immer zu sehen (FA-915); passt sich mit Container-Einheiten jeder Größe an. *@
+<section class="feldstand" aria-label="@($"Spielstand Feld {Feld}")">
+    @if (Spiel is { } s)
+    {
+        <p class="feldstand-kopf">Feld @Feld · @s.Runde · <strong>@(s.Laeuft ? "läuft" : s.Gespielt ? "Endstand" : "als Nächstes")</strong></p>
+        @if (s.Laeuft) { <p class="feldstand-uhr @(s.Unterbrochen ? "steht" : null)"><Spieluhr Verlauf="s.Verlauf" />@(s.Unterbrochen ? " · unterbrochen" : $" von {Dauer} Minuten")</p> }
+        <div class="feldstand-spiel">
+            <div class="feldstand-team"><Wappen Zeichen="Zeichen(s.Heim)" /><div><strong>@s.HeimText</strong>@if (Zeichen(s.Heim)?.Schlachtruf is { } r) { <span class="ruf">@r</span> }</div></div>
+            <p class="feldstand-zahl" aria-live="polite">
+                @if (s.Gespielt) { <span>@s.ToreHeim:@s.ToreGast</span> }
+                else if (s.Laeuft) { <span>@s.LaufendHeim:@s.LaufendGast</span> }
+                else { <span class="uhr">@Vereinszeit.Lokal(s.Voraussichtlich ?? s.Beginn).ToString("HH:mm")</span> }
+            </p>
+            <div class="feldstand-team"><Wappen Zeichen="Zeichen(s.Gast)" /><div><strong>@s.GastText</strong>@if (Zeichen(s.Gast)?.Schlachtruf is { } g) { <span class="ruf">@g</span> }</div></div>
+        </div>
+        <p class="feldstand-danach">@if (Danach is { } d) { <text>Danach @(d.Voraussichtlich is { } v ? $"voraussichtlich um {Vereinszeit.Lokal(v):HH:mm} (Plan {Vereinszeit.Lokal(d.Beginn):HH:mm})" : $"um {Vereinszeit.Lokal(d.Beginn):HH:mm}"): @d.HeimText – @d.GastText</text> }</p>
+    }
+    else
+    {
+        <p class="feldstand-kopf">Feld @Feld</p>
+        <p class="feldstand-leer">Auf diesem Feld ist gerade kein Spiel angesetzt.</p>
+    }
+</section>
+
+@code {
+    /// <summary>Spieldauer in Minuten.</summary>
+    [Parameter, EditorRequired] public int Dauer { get; set; }
+
+    [Parameter, EditorRequired] public int Feld { get; set; }
+
+    [Parameter, EditorRequired] public SpielAnsicht? Spiel { get; set; }
+
+    [Parameter, EditorRequired] public SpielAnsicht? Danach { get; set; }
+
+    [Parameter, EditorRequired] public Func<Guid?, VereinPerfekt.Domain.Verein.Zeichenansicht?> Zeichen { get; set; } = _ => null;
+}

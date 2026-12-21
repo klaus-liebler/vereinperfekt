@@ -1,0 +1,42 @@
+@* Turnierleitung steuert das laufende oder nächste Spiel eines Felds (UC-812): anpfeifen, unterbrechen, Tore, beenden. *@
+<section class="flaeche" aria-label="@($"Feld {Spiel.Feld}, Spiel {Spiel.Nummer}")">
+    <h3>Feld @Spiel.Feld · Spiel @Spiel.Nummer · @Spiel.Runde</h3>
+    @if (!Spiel.Laeuft)
+    {
+        <p>@Spiel.HeimText – @Spiel.GastText<br /><small>Plan @Vereinszeit.Lokal(Spiel.Beginn).ToString("HH:mm")@(Spiel.Voraussichtlich is { } v ? $", voraussichtlich {Vereinszeit.Lokal(v):HH:mm}" : "")</small></p>
+        <BegruendeterButton Klasse="knopf" Freigabe="@(Spiel.Besetzt ? Freigabe.Ja : Freigabe.Nein("NICHT_BESETZT", "Die Paarung steht noch nicht fest."))" OnClick="() => Ablauf(Ablaufart.Anpfiff)">Anpfiff</BegruendeterButton>
+    }
+    else
+    {
+        var (h, g) = (Spiel.LaufendHeim ?? 0, Spiel.LaufendGast ?? 0);
+        <p><Spieluhr Verlauf="Spiel.Verlauf" /> von @Dauer Minuten@(Spiel.Unterbrochen ? " · unterbrochen" : "")</p>
+        <div class="zaehler" role="group" aria-label="@($"Tore {Spiel.HeimText}")"><span class="zaehler-name">@Spiel.HeimText</span><button type="button" disabled="@(h == 0)" aria-label="Ein Tor weniger" @onclick="() => Stand(h - 1, g)">−</button><output>@h</output><button type="button" aria-label="Ein Tor mehr" @onclick="() => Stand(h + 1, g)">+</button></div>
+        <div class="zaehler" role="group" aria-label="@($"Tore {Spiel.GastText}")"><span class="zaehler-name">@Spiel.GastText</span><button type="button" disabled="@(g == 0)" aria-label="Ein Tor weniger" @onclick="() => Stand(h, g - 1)">−</button><output>@g</output><button type="button" aria-label="Ein Tor mehr" @onclick="() => Stand(h, g + 1)">+</button></div>
+        @if (fragt)
+        {
+            <Endstandfrage Spiel="Spiel" Heim="h" Gast="g" Ja="() => { fragt = false; return Beenden(h, g); }" Nein="() => fragt = false" />
+        }
+        else
+        {
+            <p class="knopfreihe">
+                <button type="button" class="leise" @onclick="() => Ablauf(Spiel.Unterbrochen ? Ablaufart.Fortsetzung : Ablaufart.Unterbrechung)">@(Spiel.Unterbrochen ? "Fortsetzen" : "Unterbrechen")</button>
+                <BegruendeterButton Klasse="knopf" Freigabe="@(Spiel.Stufe == Spielstufe.Endrunde && h == g ? Freigabe.Nein("KEIN_SIEGER", "Im K.o.-Spiel braucht es einen Sieger.") : Freigabe.Ja)" OnClick="() => fragt = true">Spiel beenden …</BegruendeterButton>
+                @if ((h, g) == (0, 0)) { <button type="button" class="leise" @onclick="() => Ablauf(Ablaufart.Ruecknahme)">Anpfiff zurücknehmen</button> }
+            </p>
+        }
+    }
+</section>
+
+@code {
+    private bool fragt;
+
+    [Parameter, EditorRequired] public SpielAnsicht Spiel { get; set; } = default!;
+
+    [Parameter, EditorRequired] public int Dauer { get; set; }
+
+    [Parameter, EditorRequired] public Func<Ablaufart, Task> Ablauf { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<int, int, Task> Stand { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<int, int, Task> Beenden { get; set; } = default!;
+}

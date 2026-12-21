@@ -4,7 +4,7 @@ import "./regie.css";
 
 interface KlangInfo { id: string; name: string; art: "Musik" | "Jingle" | "Spot"; urheber: string; lizenz: string; strom?: boolean }
 interface Jingle { ereignis: string; mannschaft?: string; klang?: string; muster?: Muster }
-interface Ereignis { id: string; art: string; feld: number; heim: string; gast: string; stand: string; mannschaft?: string; mannschaftId?: string }
+interface Ereignis { id: string; art: string; feld: number; heim: string; gast: string; stand: string; mannschaft?: string; mannschaftId?: string; ruf?: string }
 interface Stand {
 	name: string; musikhinweis?: string; jetzt: number; klaenge: KlangInfo[]; jingles: Jingle[]; ereignisse: Ereignis[]; ansagen: string[];
 	einstellung: { absenkungDb: number; blende: number; hoechst: number; ausloesung: "Automatisch" | "Vorschlagen" | "Aus"; ruheVon?: number; ruheBis?: number };
@@ -120,7 +120,7 @@ class Medienpult extends LitElement {
 	// ---- Ereignisse ----
 
 	private ereignis(e: Ereignis): void {
-		this.verlauf = [`${this.uhr()} ${EREIGNISTEXT[e.art]}${e.mannschaft ? ` für ${e.mannschaft}` : ""}, Feld ${e.feld}, ${e.stand}`, ...this.verlauf].slice(0, 6);
+		this.verlauf = [`${this.uhr()} ${EREIGNISTEXT[e.art]}${e.mannschaft ? ` für ${e.mannschaft}` : ""}, Feld ${e.feld}, ${e.stand}${e.art === "Tor" && e.ruf ? ` · Schlachtruf: ${e.ruf}` : ""}`, ...this.verlauf].slice(0, 6);
 		const art = this.stand!.einstellung.ausloesung;
 		if (!this.werk.bereit || this.ruhe() || art === "Aus") return;
 		if (art === "Vorschlagen") { this.vorschlag = e; setTimeout(() => { if (this.vorschlag === e) { this.vorschlag = undefined; this.requestUpdate(); } }, 12_000); } else this.feiern(e);

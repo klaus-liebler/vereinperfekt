@@ -1,0 +1,14 @@
+@* Plan und tatsächliche Zeiten eines Spiels (FA-816). *@
+@Vereinszeit.Lokal(Spiel.Beginn).ToString("HH:mm")
+@if (Spiel.Verlauf.Angepfiffen is { } an)
+{
+    <br /><small title="tatsächlich gespielt">@Vereinszeit.Lokal(an).ToString("HH:mm")–@(Spiel.Verlauf.Beendet is { } ab ? Vereinszeit.Lokal(ab).ToString("HH:mm") : "")</small>
+}
+else if (Spiel.Voraussichtlich is { } v)
+{
+    <br /><small>ca. @Vereinszeit.Lokal(v).ToString("HH:mm")</small>
+}
+
+@code {
+    [Parameter, EditorRequired] public SpielAnsicht Spiel { get; set; } = default!;
+}

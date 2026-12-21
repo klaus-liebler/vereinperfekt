@@ -94,6 +94,14 @@ Finale von selbst, und die Meldung nennt die betroffenen Spiele (UC-807). `Turni
 und Monitor zum Neuladen an (FA-807). Unentscheidbarer Gleichstand auf einem Endrundenplatz sperrt die Bestätigung der Endrunde mit
 Begründung, bis die Turnierleitung per Los (`Losprotokoll` mit Zweck Gleichstand, gezogene Reihenfolge als `Losentscheidplatz`) entscheidet. `Tabelle.LosAnwenden` wendet ein Los nur an, solange die gleichstehende Menge genau übereinstimmt. Weicht die Ausschreibung von der Vorgabe der Sportart ab, steht die Kriterienreihenfolge als `Turnierkriterium` am Turnier.
 
+Tatsächlicher Ablauf (FA-816): `Spiel.Beginn` ist nur der Plan. Anpfiff, Unterbrechung, Fortsetzung, Abpfiff und Rücknahme sind `Spielablauf`-Ereignisse;
+`Geschehen` ist der tatsächliche Zeitpunkt, der `Vorgang` sagt, wann die Meldung ankam (ohne Netz später). Der Abpfiff entsteht im selben Vorgang wie der erste
+Endstand; eine Korrektur ändert ihn nicht. „Läuft“, Spieluhr (`Spielverlauf`) und voraussichtlicher Beginn (`Spielverzug`) werden gerechnet, nie gespeichert. Die
+Live-Pakete nennen statt der Spielzeit den Zeitpunkt, an dem die Uhr auf 0:00 stand; so ändern sie sich nur, wenn etwas geschieht.
+
+`Vereinszeichen` (Arbeitsdaten, FA-815): Bild, Farbe und Schlachtruf, genau eine Zeile je Organisation oder eigener Einheit (Prüfbedingung); trägt auch das Logo der
+Sponsoren, `Organisation` hat keins mehr. Der `ZeichenDienst` entscheidet, wer pflegt und welches Wappen `/wappen/{id}` öffentlich ausliefert.
+
 Namen im Einzelturnier (FA-912): `Namensfreigabe` ist ein Ereignis (Einwilligung oder Widerruf, es gilt der jüngste Eintrag). Öffentliche Namen entscheidet
 nur `TurnierDienst`: `AnsichtAsync` ist die öffentliche Ansicht und deshalb die Vorgabe, `EigeneAnsichtAsync` zeigt der Turnierleitung alles. Der Setzplatz ist
 je Turnier eindeutig und zugleich die Startnummer.
@@ -103,7 +111,7 @@ verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf beendet ihn. 
 Seiten prüfen den Code bei jedem Neuladen und sperren sich.
 
 Eingabe am Feld ohne Netz (FA-804): `/feld/{code}` läuft ganz im Browser (`wwwroot/feld.js`, Daten über `Feldschnittstelle`). Jede Eingabe
-liegt zuerst im `localStorage`, je Spiel nur die jüngste, und geht dann an den Server; ohne Netz neu geöffnet liefert der Service Worker
+liegt zuerst im `localStorage`, je Spiel nur der jüngste Stand, Anpfiff und Unterbrechungen einzeln, und geht dann in der Reihenfolge der Eingabe an den Server; ohne Netz neu geöffnet liefert der Service Worker
 `feld-offline.html`. Das Gerät vergibt die Id der `Ergebnismeldung` und behält sie beim Nachsenden; kommt dieselbe Id noch einmal, ändert
 sich nichts, auch nicht nach einer Korrektur. Meldungen zu einem Spiel laufen nacheinander (Zeilensperre auf `Spiel`). Widerspricht ein
 Endstand vom Feld dem geltenden, wird er als Abweichung gespeichert und erscheint bei der Turnierleitung, bis diese den Endstand bestätigt

@@ -167,7 +167,7 @@ public static class Demodaten
         }
 
         var tag = turniertag ?? Vereinszeit.Heute(TimeProvider.System);
-        var (hallencup, auental) = Turniere(db, tag, eJugend, tischtennis, jonas);
+        var (hallencup, auental) = Turniere(db, tag, verein, eJugend, tischtennis, jonas);
         Fundbuero(db, tag, hallencup, jonas, anna);
         Liga(db, tag, eJugend, jonas);
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
@@ -222,12 +222,23 @@ public static class Demodaten
     /// eines davon korrigiert), die Vereinsmeisterschaft Tischtennis ist vier Wochen später noch in Planung, der Frühjahrscup hat eine
     /// offene Online-Meldung. Gastvereine sind erfunden. Liefert die Veranstaltung des Hallencups und den SV Auental.
     /// </summary>
-    private static (Guid Hallencup, Guid Auental) Turniere(Datenbank db, DateOnly tag, Guid eJugend, Guid tischtennis, Guid leitung)
+    private static (Guid Hallencup, Guid Auental) Turniere(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid tischtennis, Guid leitung)
     {
         var anlage = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-42)), leitung);
         var gastvereine = new[] { "SV Auental", "FC Wiesenau", "SG Brückenhain", "DJK Lehmbeck", "SC Auental 09" }
             .ToDictionary(n => n, n => Neu(new Organisation { Name = n }, anlage));
         db.AddRange(gastvereine.Values);
+        db.Add(Neu(new Vereinszeichen { EinheitId = verein, BildId = Foto(db, anlage, "wappen-sc26", "Wappen SC26 Greven"), Farbe = "#1d5c3a", Schlachtruf = "Sechsundzwanzig, hier sind wir!" }, anlage));
+
+        // Erfundene, selbst gezeichnete Wappen (FA-815); der SG Brückenhain fehlt eins, dort stehen die Initialen
+        foreach (var (gast, datei, farbe, ruf) in new[]
+                 {
+                     ("SV Auental", "wappen-auental", "#1f4e8c", "Auental, stark wie Stahl!"), ("FC Wiesenau", "wappen-wiesenau", "#2f7d32", "Wiese, Wiese, Wiesenau!"),
+                     ("SG Brückenhain", null, "#8a4b00", "Brücken bauen, Tore schauen!"), ("DJK Lehmbeck", "wappen-lehmbeck", "#a3262a", null), ("SC Auental 09", "wappen-auental09", "#6a3d8f", "Null-neun, wir freun uns!"),
+                 })
+        {
+            db.Add(Neu(new Vereinszeichen { OrganisationId = gastvereine[gast].Id, BildId = datei is null ? null : Foto(db, anlage, datei, $"Wappen {gast}"), Farbe = farbe, Schlachtruf = ruf }, anlage));
+        }
 
         var halle = Neu(new Veranstaltung { EinheitId = eJugend, Name = "Hallencup E-Jugend", Ort = "Sporthalle am Schulzentrum", Datum = tag, Beginn = new TimeOnly(9, 30) },
             anlage);
@@ -264,7 +275,16 @@ public static class Demodaten
         for (var i = 0; i < tore.Length; i++)
         {
             var meldung = new Ergebnismeldung { SpielId = spiele[i].Id, ToreHeim = tore[i][0], ToreGast = tore[i][1] };
-            meldung.Durch(V(db, "Ergebnis gemeldet", spiele[i].Beginn.AddMinutes(13), leitung));
+            // tatsächliche Zeiten: eine Minute nach Plan angepfiffen
+            var (beginn, ende) = (V(db, "Spiel angepfiffen", spiele[i].Beginn.AddMinutes(1), leitung), V(db, "Ergebnis gemeldet", spiele[i].Beginn.AddMinutes(14), leitung));
+            foreach (var (art, vorgang) in new[] { (Ablaufart.Anpfiff, beginn), (Ablaufart.Abpfiff, ende) })
+            {
+                var ablauf = new Spielablauf { SpielId = spiele[i].Id, Art = art, Geschehen = vorgang.Zeitpunkt };
+                ablauf.Durch(vorgang);
+                db.Add(ablauf);
+            }
+
+            meldung.Durch(ende);
             db.Add(meldung);
         }
 
@@ -746,7 +766,12 @@ public static class Demodaten
 
         Organisation Firma(string name, string strasse, string? logo, string? alternativ, (string Vor, string Nach, string Bereich, string Telefon) partner)
         {
-            var o = Neu(new Organisation { Name = name, Strasse = strasse, Postleitzahl = "48268", Ort = "Greven", BetreuendePersonId = ute, LogoBildId = logo is null ? null : Foto(db, v, logo, alternativ!) }, v);
+            var o = Neu(new Organisation { Name = name, Strasse = strasse, Postleitzahl = "48268", Ort = "Greven", BetreuendePersonId = ute }, v);
+            if (logo is not null)
+            {
+                db.Add(Neu(new Vereinszeichen { OrganisationId = o.Id, BildId = Foto(db, v, logo, alternativ!) }, v));
+            }
+
             var person = new Person();
             db.AddRange(o, person, Zeitachse.Erfassen(new Personenname { PersonId = person.Id, Vorname = partner.Vor, Nachname = partner.Nach }, tag.AddDays(-400), null, v),
                 Zeitachse.Erfassen(new Kontaktweg { PersonId = person.Id, Art = Kontaktart.TelefonFest, Wert = partner.Telefon }, tag.AddDays(-400), null, v),

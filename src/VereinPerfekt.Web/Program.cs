@@ -161,6 +161,7 @@ app.MapSuche();
 app.MapShop();
 app.MapInventar();
 app.MapSponsoring();
+app.MapWappen();
 if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr uhr)
 {
     app.MapPost("/entwicklung/uhr", (DateTimeOffset zeit) => { uhr.Stellen(zeit); return Results.Ok(zeit); }).AllowAnonymous().DisableAntiforgery();

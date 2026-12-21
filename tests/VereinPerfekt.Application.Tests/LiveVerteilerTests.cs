@@ -6,6 +6,7 @@ using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Tests;
 
@@ -176,10 +177,18 @@ public sealed class LiveVerteilerTests : IDisposable
     public void Oeffentlich_sind_genau_diese_Felder()
     {
         quelle.Ergebnis(1, 1, 0);
-        var pakete = Livezuschnitt.Pakete(quelle.Ansicht).Values;
+        var a = quelle.Ansicht;
+        var (an, zeichen) = (new DateTimeOffset(2026, 5, 23, 8, 0, 0, TimeSpan.Zero), new Zeichenansicht(Guid.NewGuid(), "SVA", "#1f4e8c", "Auental!"));
+        var offen = a.Spiele.Where(s => !s.Gespielt).ToList();
+        a = a with
+        {
+            Mannschaften = a.Mannschaften.Select(m => m with { Name = "name", Zeichen = zeichen }).ToList(),   // der Name ist im Paket der Schlüssel zum Zeichen
+            Spiele = [.. a.Spiele.Except(offen), offen[0] with { Verlauf = new(an, null, an, TimeSpan.Zero) }, offen[1] with { Verlauf = new(an, null, null, TimeSpan.FromMinutes(4)) }, offen[2] with { Voraussichtlich = an }],
+        };
+        var pakete = Livezuschnitt.Pakete(a).Values;
         pakete.ShouldAllBe(p => !Encoding.UTF8.GetString(p).Contains("vertraulich"));
-        Felder(pakete).ShouldBe("beginn datum endrunde feld felder gast gegentore gleichstand gruppen heim jetzt korrigiert laeuft mannschaften name nr ort phase "
-            + "platz punkte rangliste runde spiele tabelle tore toreGast toreHeim vorschau zeit");
+        Felder(pakete).ShouldBe("beginn bild datum dauer endrunde farbe feld felder gast gegentore gleichstand gruppen heim jetzt korrigiert kuerzel laeuft mannschaften name nr ort phase "
+            + "platz punkte rangliste ruf runde schrift spaeter spiele tabelle tore toreGast toreHeim uhrAb uhrStand unterbrochen vorschau zeichen zeit");
     }
 
     private static string Felder(IEnumerable<byte[]> pakete)

@@ -14,8 +14,8 @@ public class SpielereignisseTests
     private static (Meldungsart, int, int, bool) E(int heim, int gast) => (Meldungsart.Endstand, heim, gast, false);
 
     [Fact]
-    public void Anpfiff_Tore_und_Spielende_ergeben_sich_aus_den_Meldungen() =>
-        Lauf(Z(0, 0), Z(1, 0), Z(1, 1), E(1, 1)).ShouldBe("Anpfiff0:0 TorH1:0 TorG1:1 Spielende1:1");
+    public void Tore_und_Spielende_ergeben_sich_aus_den_Meldungen() =>
+        Lauf(Z(0, 0), Z(1, 0), Z(1, 1), E(1, 1)).ShouldBe("TorH1:0 TorG1:1 Spielende1:1");
 
     [Fact]
     public void Korrektur_nach_unten_und_Sprung_loesen_nichts_aus() =>

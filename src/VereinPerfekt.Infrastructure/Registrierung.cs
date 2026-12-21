@@ -33,6 +33,7 @@ public static class Registrierung
         dienste.AddSingleton(TimeProvider.System);
         dienste.AddScoped<MitgliederDienst>();
         dienste.AddScoped<VereinsprofilDienst>();
+        dienste.AddScoped<ZeichenDienst>();
         dienste.AddScoped<Postausgang>();
         dienste.AddScoped<PushaboDienst>();
         dienste.AddScoped<BeitragsDienst>();

@@ -11,8 +11,8 @@ public readonly record struct Spielmeldung(Guid Id, Meldungsart Art, int ToreHei
 public sealed record Spielereignis(Guid Id, Spielereignisart Art, bool? Heim, int ToreHeim, int ToreGast, DateTimeOffset Zeitpunkt);
 
 /// <summary>
-/// Tor, Anpfiff und Spielende aus den Ergebnismeldungen (FA-2603): berechnet, nicht gespeichert. Ein Tor ist genau ein Treffer mehr auf einer Seite;
-/// Korrekturen nach unten und Nachträge über mehrere Tore lösen nichts aus.
+/// Tor und Spielende aus den Ergebnismeldungen (FA-2603): berechnet, nicht gespeichert. Ein Tor ist genau ein Treffer mehr auf einer Seite;
+/// Korrekturen nach unten und Nachträge über mehrere Tore lösen nichts aus. Der Anpfiff kommt aus dem <see cref="Spielablauf"/>.
 /// </summary>
 public static class Spielereignisse
 {
@@ -20,7 +20,7 @@ public static class Spielereignisse
     {
         ArgumentNullException.ThrowIfNull(meldungen);
         var liste = new List<Spielereignis>();
-        var (heim, gast, erste, beendet) = (0, 0, true, false);
+        var (heim, gast, beendet) = (0, 0, false);
         foreach (var m in meldungen.Where(m => m.Art != Meldungsart.Abweichung))
         {
             Spielereignisart? art = null;
@@ -34,12 +34,8 @@ public static class Spielereignisse
             {
                 (art, fuerHeim) = (Spielereignisart.Tor, m.ToreHeim > heim);
             }
-            else if (erste && !beendet && m is { ToreHeim: 0, ToreGast: 0 })
-            {
-                art = Spielereignisart.Anpfiff;
-            }
 
-            (heim, gast, erste) = (m.ToreHeim, m.ToreGast, false);
+            (heim, gast) = (m.ToreHeim, m.ToreGast);
             if (art is { } a && !m.Nachgetragen)
             {
                 liste.Add(new(m.Id, a, fuerHeim, heim, gast, m.Zeitpunkt));

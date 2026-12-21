@@ -1,0 +1,68 @@
+@using VereinPerfekt.Application.Verein
+@using VereinPerfekt.Domain.Gemeinsam
+@using VereinPerfekt.Domain.Verein
+
+@* Wappen, Farbe und Schlachtruf eines Vereins pflegen (UC-811): Vereinsprofil, Turnierleitung und Meldelink nutzen dasselbe Formular. *@
+<div class="zeichenpflege">
+    <p class="zeichenkopf"><Wappen Zeichen="Pflege.Ansicht" /> <strong>@Pflege.Verein</strong></p>
+    <form class="formular" @onsubmit="HochladenAsync" @onsubmit:preventDefault>
+        <label>Wappen (PNG oder JPG, am besten quadratisch) <InputFile @key="dateiwahl" OnChange="e => datei = e.File" accept="image/jpeg,image/png" /></label>
+        <label class="auswahl"><input type="checkbox" @bind="rechte" /> @(Selbst ? "Wir haben die Rechte am Wappen und dürfen es hier zeigen." : "Der Verein hat zugestimmt, dass wir sein Wappen hier zeigen.")</label>
+        <p class="knopfreihe"><BegruendeterButton Typ="submit" Freigabe="Hochladbar">Wappen speichern</BegruendeterButton>
+            @if (Pflege.Ansicht.BildId is not null) { <button type="button" class="leise" @onclick="() => Wappen(null, false)">Wappen entfernen</button> }</p>
+        @if (fehler is not null) { <p class="hinweis" role="alert">@fehler</p> }
+    </form>
+    <form class="formular" @onsubmit="() => Speichern(farbe, ruf)" @onsubmit:preventDefault>
+        <label>Vereinsfarbe <input type="color" @bind="farbe" /></label>
+        <label>Schlachtruf (erscheint beim Spielstand und nach Toren) <input @bind="ruf" maxlength="@Zeichenregeln.SchlachtrufHoechstens" /></label>
+        <button type="submit" class="knopf">Farbe und Schlachtruf speichern</button>
+    </form>
+</div>
+
+@code {
+    private IBrowserFile? datei;
+    private Zeichenpflege? geladen;
+    private string farbe = "#000000", ruf = "";
+    private string? fehler;
+    private bool rechte;
+    private int dateiwahl;
+
+    [Parameter, EditorRequired] public Zeichenpflege Pflege { get; set; } = default!;
+
+    /// <summary>Der Verein pflegt sein eigenes Zeichen.</summary>
+    [Parameter] public bool Selbst { get; set; }
+
+    [Parameter, EditorRequired] public Func<byte[]?, bool, Task> Wappen { get; set; } = (_, _) => Task.CompletedTask;
+
+    [Parameter, EditorRequired] public Func<string?, string?, Task> Speichern { get; set; } = (_, _) => Task.CompletedTask;
+
+    private Freigabe Hochladbar => datei is null ? Freigabe.Nein("DATEI", "Bitte erst eine Bilddatei wählen.") : rechte ? Freigabe.Ja : Freigabe.Nein("RECHTE", "Bitte erst die Rechte am Wappen bestätigen.");
+
+    protected override void OnParametersSet()
+    {
+        if (geladen != Pflege)
+        {
+            (geladen, farbe, ruf) = (Pflege, Pflege.Ansicht.Farbe, Pflege.Ansicht.Schlachtruf ?? "");
+        }
+    }
+
+    private async Task HochladenAsync()
+    {
+        fehler = null;
+        if (datei is null || datei.Size > Bild.HoechstensBytes)
+        {
+            fehler = $"Bitte ein Bild mit höchstens {Bild.HoechstensBytes / 1024 / 1024} MB wählen.";
+            return;
+        }
+
+        using var inhalt = new MemoryStream();
+        await using (var quelle = datei.OpenReadStream(Bild.HoechstensBytes))
+        {
+            await quelle.CopyToAsync(inhalt);
+        }
+
+        await Wappen(inhalt.ToArray(), rechte);
+        (datei, rechte) = (null, false);
+        dateiwahl++;   // leert die Dateiauswahl
+    }
+}

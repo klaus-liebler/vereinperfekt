@@ -124,7 +124,7 @@ public static class Regieschnittstelle
         jingles = s.Jingles.Select(j => new { ereignis = j.Ereignis.ToString(), mannschaft = j.MannschaftId, klang = j.KlangId, muster = j.Muster?.ToString() }),
         ereignisse = s.Ereignisse.Select(e => new
         {
-            e.Ereignis.Id, art = e.Ereignis.Art.ToString(), e.Feld, e.Heim, e.Gast, stand = $"{e.Ereignis.ToreHeim}:{e.Ereignis.ToreGast}", e.Mannschaft, mannschaftId = e.MannschaftId,
+            e.Ereignis.Id, art = e.Ereignis.Art.ToString(), e.Feld, e.Heim, e.Gast, stand = $"{e.Ereignis.ToreHeim}:{e.Ereignis.ToreGast}", e.Mannschaft, mannschaftId = e.MannschaftId, ruf = e.Schlachtruf,
         }),
         ansagen = s.Naechste.Where(n => n.Besetzt).Select(n => $"{(n.Laeuft ? "Jetzt" : "Nächstes Spiel")} auf Feld {n.Feld}: {n.HeimText} gegen {n.GastText}.")
             .Concat(s.Hinweise.Select(h => $"{h.Titel}{(char.IsPunctuation(h.Titel[^1]) ? "" : ":")} {h.Text}{(h.Ort is { } ort ? $" ({ort})" : "")}")),

@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @attribute [AllowAnonymous]
 @inject MeldeDienst Dienst
+@inject VereinPerfekt.Application.Verein.ZeichenDienst Zeichen
 
 <PageTitle>@(portal is null ? "Turniermeldung" : $"Meldung {portal.Verein} – {portal.Turnier}")</PageTitle>
 
@@ -145,6 +146,15 @@ else if (portal is { } p)
         </section>
     }
 
+    @if (zeichen is { } z)
+    {
+        <details class="flaeche">
+            <summary>Wappen, Farbe und Schlachtruf (freiwillig)</summary>
+            <p>Erscheint beim Turnier auf den Monitoren und der Live-Seite neben eurem Namen. Ohne Wappen stehen dort die Initialen.</p>
+            <Zeichenformular Pflege="z" Selbst Wappen="(inhalt, rechte) => AusfuehrenAsync(() => Zeichen.PortalWappenAsync(Code, inhalt, rechte))" Speichern="(farbe, ruf) => AusfuehrenAsync(() => Zeichen.PortalSpeichernAsync(Code, farbe, ruf))" />
+        </details>
+    }
+
     @if (p.Offen.Erlaubt)
     {
         <form class="formular" @onsubmit="MeldenAsync" @onsubmit:preventDefault>
@@ -165,6 +175,7 @@ else if (portal is { } p)
     [Parameter] public string Code { get; set; } = "";
 
     private Portalansicht? portal;
+    private VereinPerfekt.Application.Verein.Zeichenpflege? zeichen;
     private bool geladen;
     private string? fehler;
     private NaechsteSchritte? schritte;
@@ -177,6 +188,7 @@ else if (portal is { } p)
     private async Task LadenAsync()
     {
         portal = await Dienst.PortalAsync(Code);
+        zeichen = await Zeichen.PortalAsync(Code);
         geladen = true;
     }
 

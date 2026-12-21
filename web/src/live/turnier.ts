@@ -6,13 +6,23 @@ import { type Ansichten, datum, laden, lesen, reiter, schreiben, type Umgebung, 
 interface Spiel {
 	nr: number; runde: string; feld: number; zeit: string; heim: string; gast: string;
 	toreHeim?: number; toreGast?: number; laeuft: boolean; korrigiert: boolean;
+	unterbrochen: boolean; uhrAb?: number; uhrStand?: number; spaeter?: string;
 }
 interface Zeile { platz: number; name: string; spiele: number; tore: number; gegentore: number; punkte: number; gleichstand: boolean }
+interface Zeichen { bild?: string; kuerzel: string; farbe: string; schrift: string; ruf?: string }
 interface Start {
 	name: string; ort: string; datum: string; beginn: string; phase: string; rangliste: boolean; felder: number; gruppen: string[];
-	endrunde: boolean; mannschaften: string[]; jetzt: Spiel[];
+	endrunde: boolean; mannschaften: string[]; jetzt: Spiel[]; zeichen?: Record<string, Zeichen>; dauer: number;
 }
 interface Spiele { spiele: Spiel[]; tabelle?: Zeile[]; vorschau?: { runde: string; heim: string; gast: string }[] }
+
+/** Wappen je Mannschaft aus dem Startpaket; der Name steht immer daneben (FA-815). */
+let zeichen: Record<string, Zeichen> = {};
+const mitWappen = (name: string) => {
+	const z = zeichen[name];
+	return html`${!z ? nothing : z.bild ? html`<img class="wappen" src=${`/wappen/${z.bild}`} alt="" loading="lazy" />`
+		: html`<svg class="wappen" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill=${z.farbe} /><text x="20" y="21" fill=${z.schrift} font-size="13" font-weight="800" text-anchor="middle" dominant-baseline="middle">${z.kuerzel}</text></svg>`} ${name}`;
+};
 
 export class Turnier implements Ansichten {
 	private ansicht = "jetzt";
@@ -48,6 +58,7 @@ export class Turnier implements Ansichten {
 
 	inhalt(): TemplateResult {
 		const a = this.ansicht;
+		zeichen = this.start.zeichen ?? {};
 		return a === "jetzt" ? this.jetzt() : a.startsWith("gruppe-") ? this.gruppe(a) : a === "endrunde" ? this.endrunde() : this.plan(a);
 	}
 
@@ -77,6 +88,7 @@ export class Turnier implements Ansichten {
 						${start.mannschaften.map((m) => html`<option value=${m} ?selected=${m === eigene}>${m}</option>`)}
 					</select>
 				</label>
+				${zeichen[eigene]?.ruf ? html`<p class="ruf">${mitWappen(eigene)}: „${zeichen[eigene].ruf}“</p>` : nothing}
 				${eigene ? meineSpiele ? spielliste(meineSpiele, eigene) : laden() : nothing}` : nothing}`;
 	}
 
@@ -95,7 +107,7 @@ export class Turnier implements Ansichten {
 		return html`
 			<h2 tabindex="-1">Endrunde</h2>
 			${!p ? laden() : html`
-				${p.vorschau ? html`<p>Nach aktuellem Stand, noch nicht endgültig:</p><ul class="spiele">${p.vorschau.map((s) => html`<li><small>${s.runde}</small><span>${s.heim} – ${s.gast}</span></li>`)}</ul>` : nothing}
+				${p.vorschau ? html`<p>Nach aktuellem Stand, noch nicht endgültig:</p><ul class="spiele">${p.vorschau.map((s) => html`<li><small>${s.runde}</small><span>${mitWappen(s.heim)} – ${mitWappen(s.gast)}</span></li>`)}</ul>` : nothing}
 				${p.spiele.length ? spielliste(p.spiele, this.meine) : nothing}`}`;
 	}
 
@@ -109,20 +121,34 @@ export class Turnier implements Ansichten {
 	}
 }
 
+/** Laufende Spieluhr (FA-816): zählt auf dem Gerät weiter, ohne dass der Server etwas senden muss. */
+class Spieluhr extends HTMLElement {
+	static readonly observedAttributes = ["ab", "stand"];
+	private takt = 0;
+	connectedCallback(): void { this.zeigen(); this.takt = window.setInterval(() => this.zeigen(), 1000); }
+	disconnectedCallback(): void { clearInterval(this.takt); }
+	attributeChangedCallback(): void { this.zeigen(); }
+	private zeigen(): void {
+		const ab = Number(this.getAttribute("ab")), s = Math.max(0, ab ? Math.floor((Date.now() - ab) / 1000) : Number(this.getAttribute("stand")));
+		this.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+	}
+}
+customElements.define("spiel-uhr", Spieluhr);
+
 const spielliste = (spiele: Spiel[], meine: string, felder = false) => html`
 	<ul class="spiele">${spiele.map((s) => html`
 		<li class=${`${s.laeuft ? "laeuft" : ""} ${meine && (s.heim === meine || s.gast === meine) ? "meine" : ""}`}>
-			<small>${s.zeit} Uhr · ${felder ? html`<a href=${`#feld-${s.feld}`}>Feld ${s.feld}</a>` : `Feld ${s.feld}`} · ${s.runde}</small>
-			<span>${s.heim} – ${s.gast}</span>
+			<small>${s.zeit} Uhr${s.spaeter ? html`, <b>voraussichtlich ${s.spaeter}</b>` : nothing} · ${felder ? html`<a href=${`#feld-${s.feld}`}>Feld ${s.feld}</a>` : `Feld ${s.feld}`} · ${s.runde}</small>
+			<span>${mitWappen(s.heim)} – ${mitWappen(s.gast)}</span>
 			${s.toreHeim === undefined ? nothing : html`<strong>${s.toreHeim}:${s.toreGast}</strong>`}
-			${s.laeuft ? html`<em>läuft</em>` : s.korrigiert ? html`<em>korrigiert</em>` : nothing}
+			${s.laeuft ? html`<em>${s.unterbrochen ? "unterbrochen" : "läuft"} · <spiel-uhr ab=${s.uhrAb ?? ""} stand=${s.uhrStand ?? 0}></spiel-uhr></em>` : s.korrigiert ? html`<em>korrigiert</em>` : nothing}
 		</li>`)}</ul>`;
 
 const tabelle = (zeilen: NonNullable<Spiele["tabelle"]>, meine: string, titel: string) => html`
 	<table>
 		<caption class="unsichtbar">${titel}</caption>
 		<thead><tr><th scope="col"><abbr title="Platz">Pl.</abbr></th><th scope="col">Mannschaft</th><th scope="col"><abbr title="Spiele">Sp.</abbr></th><th scope="col">Tore</th><th scope="col"><abbr title="Punkte">Pkt.</abbr></th></tr></thead>
-		<tbody>${zeilen.map((z) => html`<tr class=${z.name === meine ? "meine" : ""}><td>${z.platz}</td><th scope="row">${z.name}</th><td>${z.spiele}</td><td>${z.tore}:${z.gegentore}</td><td>${z.punkte.toLocaleString("de-DE")}</td></tr>`)}</tbody>
+		<tbody>${zeilen.map((z) => html`<tr class=${z.name === meine ? "meine" : ""}><td>${z.platz}</td><th scope="row">${mitWappen(z.name)}</th><td>${z.spiele}</td><td>${z.tore}:${z.gegentore}</td><td>${z.punkte.toLocaleString("de-DE")}</td></tr>`)}</tbody>
 	</table>`;
 
 const beendet = (s: Spiel) => !s.laeuft && s.toreHeim !== undefined;

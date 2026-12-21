@@ -15,9 +15,17 @@ namespace VereinPerfekt.Application.Live;
 
 /// <summary>Einstieg: Kopf der Seite, welche Teile es gibt und je Feld das laufende bzw. nächste Spiel.</summary>
 public sealed record Livestart(string Name, string Ort, DateOnly Datum, string Beginn, string Phase, bool Rangliste, int Felder, IReadOnlyList<string> Gruppen,
-    bool Endrunde, IReadOnlyList<string> Mannschaften, IReadOnlyList<Livespiel> Jetzt);
+    bool Endrunde, IReadOnlyList<string> Mannschaften, IReadOnlyList<Livespiel> Jetzt,
+    IReadOnlyDictionary<string, Livezeichen> Zeichen, int Dauer);
 
-public sealed record Livespiel(int Nr, string Runde, int Feld, string Zeit, string Heim, string Gast, int? ToreHeim, int? ToreGast, bool Laeuft, bool Korrigiert);
+/// <summary>Zeichen einer Mannschaft (FA-815): Bild-Id des Wappens oder Kürzel und Farben für den Kreis.</summary>
+public sealed record Livezeichen(Guid? Bild, string Kuerzel, string Farbe, string Schrift, string? Ruf);
+
+/// <param name="UhrAb">Laufende Spieluhr: Unix-Millisekunden, bei denen sie auf 0:00 stand (Unterbrechungen abgezogen). So bleibt das Paket gleich, solange nichts geschieht.</param>
+/// <param name="UhrStand">Unterbrochenes Spiel: Spielzeit in Sekunden.</param>
+/// <param name="Spaeter">Voraussichtlicher Beginn bei Verzug.</param>
+public sealed record Livespiel(int Nr, string Runde, int Feld, string Zeit, string Heim, string Gast, int? ToreHeim, int? ToreGast, bool Laeuft, bool Korrigiert,
+    bool Unterbrochen, long? UhrAb, int? UhrStand, string? Spaeter);
 
 public sealed record Livezeile(int Platz, string Name, int Spiele, int Tore, int Gegentore, decimal Punkte, bool Gleichstand);
 
@@ -72,7 +80,8 @@ public static class Livezuschnitt
             a.RanglisteOeffentlich, a.Felder, a.Tabellen.Keys.ToList(), endrunde.Count > 0 || vorschau.Count > 0,
             a.Mannschaften.Select(m => m.Name).Distinct().Order(StringComparer.CurrentCulture).ToList(),
             spiele.Where(s => !s.Quelle.Gespielt).GroupBy(s => s.Quelle.Feld).OrderBy(g => g.Key)
-                .Select(g => (g.FirstOrDefault(s => s.Quelle.Laeuft) is { Live: not null } l ? l : g.First()).Live).ToList()));
+                .Select(g => (g.FirstOrDefault(s => s.Quelle.Laeuft) is { Live: not null } l ? l : g.First()).Live).ToList(),
+            a.Mannschaften.Where(m => m.Zeichen is not null).DistinctBy(m => m.Name).ToDictionary(m => m.Name, m => new Livezeichen(m.Zeichen!.BildId, m.Zeichen.Kuerzel, m.Zeichen.Farbe, m.Zeichen.Schrift, m.Zeichen.Schlachtruf)), a.SpieldauerMinuten));
         foreach (var (gruppe, zeilen) in a.Tabellen)
         {
             Legen($"gruppe-{gruppe}", spiele.Where(s => s.Quelle.Stufe == Spielstufe.Gruppenphase && s.Quelle.Gruppe == gruppe).Select(s => s.Live).ToList(),
@@ -92,7 +101,9 @@ public static class Livezuschnitt
     }
 
     private static Livespiel Spiel(SpielAnsicht s) => new(s.Nummer, s.Runde, s.Feld, Vereinszeit.Lokal(s.Beginn).ToString("HH:mm", CultureInfo.InvariantCulture),
-        s.HeimText, s.GastText, s.ToreHeim ?? s.LaufendHeim, s.ToreGast ?? s.LaufendGast, s.Laeuft, s.Korrigiert);
+        s.HeimText, s.GastText, s.ToreHeim ?? s.LaufendHeim, s.ToreGast ?? s.LaufendGast, s.Laeuft, s.Korrigiert, s.Unterbrochen,
+        s.Laeuft && s.Verlauf.LaeuftSeit is { } seit ? (seit - s.Verlauf.Bisher).ToUnixTimeMilliseconds() : null, s.Unterbrochen ? (int)s.Verlauf.Bisher.TotalSeconds : null,
+        s.Voraussichtlich is { } v ? Vereinszeit.Lokal(v).ToString("HH:mm", CultureInfo.InvariantCulture) : null);
 
     /// <summary>Legt eine Liste ab, lange in mehreren Teilen: <c>name</c>, <c>name~2</c>, …</summary>
     internal static void Teilen<T, TPaket>(Dictionary<string, byte[]> pakete, string name, IReadOnlyList<T> liste, Func<IReadOnlyList<T>, bool, TPaket> paket)

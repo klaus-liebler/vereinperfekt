@@ -28,8 +28,16 @@ public sealed record SpielAnsicht(
 {
     public bool Gespielt => ToreHeim is not null;
 
-    /// <summary>Am Feld läuft das Spiel mit Zwischenstand, Endstand fehlt noch.</summary>
-    public bool Laeuft => !Gespielt && LaufendHeim is not null;
+    /// <summary>Tatsächlicher Verlauf (FA-816); <see cref="Beginn"/> ist nur der Plan.</summary>
+    public Spielverlauf Verlauf { get; init; } = Spielverlauf.Leer;
+
+    /// <summary>Voraussichtlicher Beginn, wenn das Feld hinter dem Plan liegt.</summary>
+    public DateTimeOffset? Voraussichtlich { get; init; }
+
+    /// <summary>Angepfiffen (auch wenn gerade unterbrochen), Endstand fehlt noch.</summary>
+    public bool Laeuft => !Gespielt && Verlauf.Angepfiffen is not null;
+
+    public bool Unterbrochen => !Gespielt && Verlauf.Unterbrochen;
 
     /// <summary>Wurde das Ergebnis nachträglich geändert? Ein bestätigter Endstand zählt nicht als Korrektur.</summary>
     public bool Korrigiert => Meldungen > 1;
@@ -48,6 +56,9 @@ public sealed record MannschaftAnsicht(Guid Id, string Name, string Verein, int 
 {
     /// <summary>Im Einzelturnier: liegt die Einwilligung vor, den Namen öffentlich zu zeigen (FA-912)? Bei Mannschaften immer ja.</summary>
     public bool NameOeffentlich { get; init; } = true;
+
+    /// <summary>Wappen, Farbe und Schlachtruf des Vereins (FA-815); leer ohne Verein und solange der Name verborgen ist.</summary>
+    public Domain.Verein.Zeichenansicht? Zeichen { get; init; }
 }
 
 /// <summary>Vollständiger, zur Laufzeit berechneter Stand eines Turniers (Tabellen und Besetzungen werden nicht gespeichert).</summary>
@@ -83,10 +94,28 @@ public sealed record Turnieransicht(
 
     public int LiveTaktSekunden { get; init; } = Liveregeln.TaktVorgabe;
 
+    public int SpieldauerMinuten { get; init; }
+
     public string Mannschaftsname(Guid id) => namen.GetValueOrDefault(id, "?");
+
+    public Domain.Verein.Zeichenansicht? Zeichen(Guid? id) => id is { } m ? Mannschaften.FirstOrDefault(x => x.Id == m)?.Zeichen : null;
 
     public bool GruppenphaseFertig => Spiele.Where(s => s.Stufe == Spielstufe.Gruppenphase).All(s => s.Gespielt)
                                        && Spiele.Any(s => s.Stufe == Spielstufe.Gruppenphase);
+
+    /// <summary>
+    /// Was der Monitor eines Felds groß zeigt (FA-915): das laufende Spiel, sonst den letzten Endstand, mindestens drei Minuten lang und bis kurz vor dem
+    /// nächsten Anpfiff, dann das nächste Spiel; dazu das Spiel danach.
+    /// </summary>
+    public (SpielAnsicht? Spiel, SpielAnsicht? Danach) AmFeld(int feld, DateTimeOffset jetzt)
+    {
+        var hier = Spiele.Where(s => s.Feld == feld).OrderBy(s => s.Beginn).ThenBy(s => s.Nummer).ToList();
+        var offen = hier.Where(s => !s.Gespielt).ToList();
+        var letztes = hier.Where(s => s.Gespielt).MaxBy(s => s.Verlauf.Beendet ?? s.Beginn);
+        var bleibt = letztes is not null && (offen.Count == 0 || jetzt < offen[0].Beginn.AddMinutes(-1) || jetzt < letztes.Verlauf.Beendet?.AddMinutes(3));
+        var spiel = offen.FirstOrDefault(s => s.Laeuft) ?? (bleibt ? letztes : offen.FirstOrDefault());
+        return (spiel, offen.FirstOrDefault(s => s != spiel));
+    }
 
     /// <summary>Nächste offene Spiele in der Reihenfolge des Plans („Als Nächstes auf Feld 2“).</summary>
     public IReadOnlyList<SpielAnsicht> Naechste(int anzahl) => Spiele.Where(s => !s.Gespielt).Take(anzahl).ToList();

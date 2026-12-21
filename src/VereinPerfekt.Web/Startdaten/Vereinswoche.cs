@@ -191,7 +191,9 @@ public static class Vereinswoche
             await l.AlsAsync((Guid?)null, async sp =>
             {
                 var spiel = await l.LesenAsync(db => db.Q<Spiel>().Where(s => s.TurnierId == cup && s.Feld == 1 && s.Nummer > 6).OrderBy(s => s.Nummer).Select(s => s.Id).FirstAsync());
-                await sp.GetRequiredService<TurnierDienst>().ZwischenstandPerFeldAsync(ziele["feld"].Split('/')[^1], spiel, 1, 0);
+                var (dienst, code) = (sp.GetRequiredService<TurnierDienst>(), ziele["feld"].Split('/')[^1]);
+                await dienst.AblaufPerFeldAsync(code, spiel, Ablaufart.Anpfiff, new(Guid.CreateVersion7(), TimeSpan.FromMinutes(7)));
+                await dienst.ZwischenstandPerFeldAsync(code, spiel, 1, 0);
             });
         });
         await l.SchrittAsync("Brille gefunden, passt zu Annas Verlustmeldung", () => l.AlsAsync(Jonas, async sp =>

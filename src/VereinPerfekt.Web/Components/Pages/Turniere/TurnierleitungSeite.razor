@@ -113,6 +113,19 @@ else if (Ansicht is { } a)
 
     @if (leiten.Erlaubt)
     {
+        @if (gastzeichen.Count > 0)
+        {
+            <details class="geraete">
+                <summary>Wappen, Farben und Schlachtrufe der Gastvereine (@gastzeichen.Count(g => g.Ansicht.BildId is not null) von @gastzeichen.Count mit Wappen)</summary>
+                <p>Die Vereine können das über ihren Meldelink auch selbst eintragen. Bitte nur Wappen hochladen, denen der Verein zugestimmt hat. Einen eigenen Tor-Jingle je Mannschaft gibt es in der <a href="turniere/@a.Id/regie">Hallenregie</a>.</p>
+                @foreach (var g in gastzeichen)
+                {
+                    <details @key="g.OrganisationId"><summary><Wappen Zeichen="g.Ansicht" /> @g.Verein@(g.Ansicht.Schlachtruf is { } r ? $": „{r}“" : "")</summary>
+                        <Zeichenformular Pflege="g" Wappen="(inhalt, rechte) => AusfuehrenAsync(() => Zeichen.GastWappenAsync(Id, g.OrganisationId!.Value, inhalt, rechte))" Speichern="(farbe, ruf) => AusfuehrenAsync(() => Zeichen.GastSpeichernAsync(Id, g.OrganisationId!.Value, farbe, ruf))" />
+                    </details>
+                }
+            </details>
+        }
         <details class="geraete">
             <summary>Monitor-Folien: Hinweise und Folienplan (@hinweise.Count(h => h.SichtbarJetzt) Hinweise sichtbar)</summary>
             <h3>Hinweisfolien</h3>
@@ -302,6 +315,16 @@ else if (Ansicht is { } a)
                 }
             </ChildContent>
             <Spielplan>
+                @if (leiten.Erlaubt && a.Spiele.Any(s => !s.Gespielt))
+                {
+                    <div class="spielsteuerung">
+                        @foreach (var s in Enumerable.Range(1, a.Felder).Select(f => a.Spiele.Where(s => s.Feld == f && !s.Gespielt).OrderByDescending(s => s.Laeuft).ThenBy(s => s.Beginn).FirstOrDefault()).OfType<SpielAnsicht>())
+                        {
+                            <Spielsteuerung @key="s.Id" Spiel="s" Dauer="a.SpieldauerMinuten" Ablauf="art => AusfuehrenAsync(() => Dienst.AblaufAsync(s.Id, art))"
+                                            Stand="(heim, gast) => StandAsync(s, heim, gast)" Beenden="(heim, gast) => AusfuehrenAsync(() => Dienst.EintragenAsync(s.Id, heim, gast))" />
+                        }
+                    </div>
+                }
                 <div class="rollbar">
                     <table class="liste spielplan">
                         <caption class="unsichtbar">Spielplan mit Ergebniseingabe</caption>
@@ -315,10 +338,10 @@ else if (Ansicht is { } a)
                                 var gesperrt = !leiten.Erlaubt || !s.Besetzt;
                                 <tr class="@(s.Gespielt ? "gespielt" : s.Laeuft ? "laeuft" : null)">
                                     <td>@s.Nummer</td>
-                                    <td>@Vereinszeit.Lokal(s.Beginn).ToString("HH:mm")</td>
+                                    <td><Spielzeiten Spiel="s" /></td>
                                     <td>@s.Feld</td>
                                     <td class="breit">@s.Runde</td>
-                                    <td>@s.HeimText – @s.GastText@(s.Korrigiert ? " (korrigiert)" : "")@if (s.Laeuft) {<br /><small>läuft am Feld: @s.LaufendHeim:@s.LaufendGast</small>}</td>
+                                    <td>@s.HeimText – @s.GastText@(s.Korrigiert ? " (korrigiert)" : "")@if (s.Laeuft) {<br /><small>@(s.Unterbrochen ? "unterbrochen" : "läuft"): @s.LaufendHeim:@s.LaufendGast</small>}</td>
                                     <td class="ergebnis">
                                         <input type="number" min="0" max="999" inputmode="numeric" @bind="e.Heim" @bind:event="oninput" disabled="@gesperrt"
                                                aria-label="@($"Tore {s.HeimText} in Spiel {s.Nummer}")" />
@@ -329,9 +352,16 @@ else if (Ansicht is { } a)
                                         {
                                             <input class="grund-eingabe" @bind="e.Grund" placeholder="Grund der Korrektur" aria-label="@($"Grund der Korrektur in Spiel {s.Nummer}")" />
                                         }
+                                        @if (fragt == s.Id && e is { Heim: { } fh, Gast: { } fg })
+                                        {
+                                            <Endstandfrage Spiel="s" Heim="fh" Gast="fg" Ja="() => { fragt = null; return EintragenAsync(s); }" Nein="() => fragt = null" />
+                                        }
+                                        else
+                                        {
                                         <button type="button" disabled="@(gesperrt || e.Heim is null || e.Gast is null)"
                                                 title="@(!s.Besetzt ? "Die Paarung steht noch nicht fest." : e.Heim is null || e.Gast is null ? "Bitte zuerst beide Ergebnisse eintragen." : "")"
-                                                @onclick="() => EintragenAsync(s)">@(s.Gespielt ? "Korrigieren" : "Eintragen")</button>
+                                                @onclick="() => s.Gespielt ? EintragenAsync(s) : FragenAsync(s)">@(s.Gespielt ? "Korrigieren" : "Eintragen …")</button>
+                                        }
                                     </td>
                                 </tr>
                             }
@@ -367,6 +397,10 @@ else if (Ansicht is { } a)
 
     [Inject] private MonitorDienst Monitore { get; set; } = default!;
 
+    [Inject] private VereinPerfekt.Application.Verein.ZeichenDienst Zeichen { get; set; } = default!;
+
+    private IReadOnlyList<VereinPerfekt.Application.Verein.Zeichenpflege> gastzeichen = [];
+
     [Inject] private MeldeDienst Meldungen { get; set; } = default!;
 
     private IReadOnlyList<KaderAnsicht> kader = [];
@@ -389,6 +423,7 @@ else if (Ansicht is { } a)
         auslosen = await Dienst.DarfAuslosenAsync(Id);
         endrunde = await Dienst.DarfEndrundeBestaetigenAsync(Id);
         geraete = leiten.Erlaubt ? await Dienst.GeraeteAsync(Id) : [];
+        gastzeichen = leiten.Erlaubt ? await Zeichen.GastvereineAsync(Id) : [];
         hinweise = leiten.Erlaubt ? await Monitore.HinweiseAsync(Id, false) : [];
         kader = leiten.Erlaubt ? await Meldungen.UebersichtAsync(Id) : [];
         if (leiten.Erlaubt && !ausschreibungGeladen)
@@ -437,6 +472,21 @@ else if (Ansicht is { } a)
 
         return e;
     }
+
+    /// <summary>Spiel, für das gerade die Rückfrage vor dem Endstand offen ist (FA-816).</summary>
+    private Guid? fragt;
+
+    private Task FragenAsync(SpielAnsicht s)
+    {
+        fragt = s.Id;
+        return Task.CompletedTask;
+    }
+
+    private Task StandAsync(SpielAnsicht s, int heim, int gast) => AusfuehrenAsync(async () =>
+    {
+        await Dienst.ZwischenstandAsync(s.Id, heim, gast);
+        return NaechsteSchritte.Mit($"Spiel {s.Nummer} steht {heim}:{gast}.");
+    });
 
     private Task EintragenAsync(SpielAnsicht s) => AusfuehrenAsync(async () =>
     {

@@ -1,17 +1,18 @@
 // Ergebniseingabe am Feld (UC-805, FA-804), auch ohne Netz: Jede Eingabe liegt zuerst auf dem Gerät (localStorage) und geht dann an den
 // Server. Nachgesendet wird mit derselben Kennung, damit nichts doppelt zählt. Ein Endstand verschwindet nie stillschweigend: Lehnt ihn der
-// Server ab, bleibt er sichtbar, bis jemand „Erledigt“ tippt.
+// Server ab, bleibt er sichtbar, bis jemand „Erledigt“ tippt. Anpfiff und Unterbrechungen merkt sich das Gerät mit seinem eigenen Zeitpunkt;
+// beendet wird ein Spiel nur nach einer Rückfrage (FA-816).
 (function () {
     const seite = document.getElementById('feld');
     if (!seite) { return; }
     const basis = location.pathname.replace(/\/+$/, ''), schluessel = 'vp-feld:' + basis.split('/').pop().toUpperCase();
-    let sendet = false, ohneNetz = false, meldung = '', fehler = '', gesperrt = '', zaehler = null, ohneSpeicher = null;
+    let sendet = false, ohneNetz = false, meldung = '', fehler = '', gesperrt = '', zaehler = null, ohneSpeicher = null, fragt = null;
 
-    // { stand, zeit, puffer: { spielId: Meldung }, abgelehnt: [{ text, spielId }] }
+    // { stand, zeit, puffer: { spielId: Meldung }, ablauf: [Ereignis], abgelehnt: [{ text, spielId }] }
     function lesen() {
         let d = null;
         try { d = ohneSpeicher || JSON.parse(localStorage.getItem(schluessel)); } catch { /* beschädigt oder gesperrt: neu anfangen */ }
-        return Object.assign({ stand: null, zeit: null, puffer: {}, abgelehnt: [] }, d);
+        return Object.assign({ stand: null, zeit: null, puffer: {}, ablauf: [], abgelehnt: [] }, d);
     }
     function aendern(arbeit) {
         const d = lesen();
@@ -40,6 +41,24 @@
         if (zaehler && zaehler.id === s.id) { return zaehler.tore; }   // eben gesendet, Stand vom Server noch nicht zurück
         return [s.laufendHeim || 0, s.laufendGast || 0];
     }
+    // Spieluhr: Stand des Servers plus die Ereignisse, die noch auf dem Gerät warten
+    function uhr(d, s, jetzt) {
+        let zeit = s.spielzeit || 0, laeuft = s.uhrLaeuft, an = s.angepfiffen, ab = s.zeit || d.zeit;
+        function bis(t) { if (laeuft) { zeit += Math.max(0, t - ab) / 1000; } ab = t; }
+        d.ablauf.filter(function (a) { return a.spielId === s.id; }).forEach(function (a) { bis(a.erfasst); laeuft = a.art !== 'Unterbrechung'; an = true; });
+        bis(jetzt || Date.now());
+        return { zeit: zeit, laeuft: laeuft, an: an };
+    }
+    function uhrtext(d, s) {
+        const u = uhr(d, s), z = Math.floor(u.zeit);
+        return Math.floor(z / 60) + ':' + String(z % 60).padStart(2, '0') + ' von ' + d.stand.dauer + ' Minuten' + (u.laeuft ? '' : ' · unterbrochen');
+    }
+    function ablaufen(s, art) {
+        meldung = fehler = '';
+        aendern(function (d) { d.ablauf.push({ id: kennung(), spielId: s.id, nummer: s.nummer, art: art, erfasst: Date.now() }); });
+        zeigen();
+        senden();
+    }
     function erfassen(s, heim, gast, endstand) {
         meldung = fehler = '';
         zaehler = { id: s.id, tore: [heim, gast] };
@@ -65,8 +84,21 @@
         sendet = true;
         try {
             for (;;) {
-                const offen = Object.values(lesen().puffer).sort(function (a, b) { return a.erfasst - b.erfasst; })[0];
+                const da = lesen(), offen = Object.values(da.puffer).concat(da.ablauf).sort(function (a, b) { return a.erfasst - b.erfasst; })[0];
                 if (!offen) { break; }
+                if (offen.art) {
+                    const r = await anfrage('/ablauf', { id: offen.id, spielId: offen.spielId, art: offen.art, alterSekunden: Math.max(0, (Date.now() - offen.erfasst) / 1000) });
+                    aendern(function (d) {
+                        const s = d.stand && d.stand.spiele.find(function (x) { return x.id === offen.spielId; });
+                        if (r.ok && s) {   // bis der neue Stand da ist, gilt das Gemeldete weiter
+                            const u = uhr({ zeit: d.zeit, ablauf: [offen] }, s, offen.erfasst);
+                            s.spielzeit = u.zeit; s.uhrLaeuft = u.laeuft; s.angepfiffen = true; s.zeit = offen.erfasst;
+                        }
+                        d.ablauf = d.ablauf.filter(function (a) { return a.id !== offen.id; });
+                    });
+                    if (!r.ok) { fehler = r.daten.text; }
+                    continue;
+                }
                 const r = await anfrage('/meldung', { id: offen.id, spielId: offen.spielId, heim: offen.heim, gast: offen.gast, endstand: offen.endstand,
                     alterSekunden: Math.max(0, (Date.now() - offen.erfasst) / 1000) });
                 aendern(function (d) {
@@ -85,7 +117,8 @@
             ohneNetz = false;
         } catch { ohneNetz = true; } finally { sendet = false; }
         zeigen();
-        if (!ohneNetz && Object.keys(lesen().puffer).length) { senden(); }   // während des Ladens eingegeben
+        const rest = lesen();
+        if (!ohneNetz && (Object.keys(rest.puffer).length || rest.ablauf.length)) { senden(); }   // während des Ladens eingegeben
     }
 
     // ---------- Anzeige (Texte immer mit textContent) ----------
@@ -128,22 +161,37 @@
             knopf('Erledigt', k, 'erledigt-' + i, function () { aendern(function (x) { x.abgelehnt.splice(i, 1); }); zeigen(); }, { class: 'leise' });
         });
         if (d.stand && !gesperrt) {
-            const s = d.stand.spiele.find(function (x) { return !fertig(d, x); });
+            const s = d.stand.spiele.find(function (x) { return !fertig(d, x) && uhr(d, x).an; }) || d.stand.spiele.find(function (x) { return !fertig(d, x); });
             if (!s) {
                 neu('p', 'Auf diesem Feld ist kein Spiel mehr offen. Danke!', neuerInhalt, { class: 'leer' });
             } else {
                 const a = neu('section', '', neuerInhalt, { class: 'feld-aktuell', 'aria-labelledby': 'aktuell' });
-                neu('h2', 'Spiel ' + s.nummer + ' · ' + s.beginn + ' · ' + s.runde, a, { id: 'aktuell' });
+                neu('h2', 'Spiel ' + s.nummer + ' · ' + 'Plan ' + s.beginn + (s.spaeter ? ', voraussichtlich ' + s.spaeter : '') + ' · ' + s.runde, a, { id: 'aktuell' });
                 if (!s.besetzt) {
                     neu('p', s.heimText + ' – ' + s.gastText, a);
                     neu('p', 'Die Paarung steht noch nicht fest; die Seite aktualisiert sich von selbst' + (ohneNetz ? ', sobald wieder Netz da ist.' : '.'), a, { class: 'hinweis' });
+                } else if (!uhr(d, s).an) {
+                    neu('p', s.heimText + ' – ' + s.gastText, a, { class: 'feld-paarung' });
+                    knopf('Anpfiff', a, 'anpfiff', function () { ablaufen(s, 'Anpfiff'); }, { class: 'knopf gross' });
+                    neu('p', 'Mit dem Anpfiff startet die Spieluhr auf Monitor und Live-Seite. Die Zeit im Plan bleibt, wie sie ist.', a, { class: 'stichtag' });
+                } else if (fragt === s.id) {
+                    const t = tore(d, s), f = neu('div', '', a, { class: 'flaeche', role: 'alertdialog', 'aria-labelledby': 'frage', 'aria-describedby': 'frage-text' });
+                    neu('h3', 'Spiel ' + s.nummer + ' endgültig beenden?', f, { id: 'frage' });
+                    neu('p', s.heimText + ' – ' + s.gastText, f);
+                    neu('p', t[0] + ':' + t[1], f, { class: 'feld-endstand' });
+                    neu('p', 'Danach zählt das Ergebnis. Ändern kann es dann nur noch die Turnierleitung mit Angabe eines Grundes.', f, { id: 'frage-text' });
+                    knopf('Nein, Spiel läuft weiter', f, 'doch-nicht', function () { fragt = null; zeigen(); document.getElementById('endstand').focus(); }, { class: 'leise' });
+                    knopf('Ja, mit ' + t[0] + ':' + t[1] + ' beenden', f, 'beenden', function () { fragt = null; erfassen(s, t[0], t[1], true); }, { class: 'knopf gross' });
                 } else {
+                    const laeuft = uhr(d, s).laeuft;
+                    neu('p', uhrtext(d, s), a, { class: 'spieluhr', id: 'spieluhr', role: 'timer', 'aria-live': 'off' });
+                    knopf(laeuft ? 'Spiel unterbrechen' : 'Spiel fortsetzen', a, 'pause', function () { ablaufen(s, laeuft ? 'Unterbrechung' : 'Fortsetzung'); }, { class: laeuft ? 'leise' : 'knopf' });
                     const t = tore(d, s), e = neu('div', '', a, { class: 'feld-eingabe' });
                     zaehlerZeigen(e, s.heimText, 'heim', t[0], function (w) { erfassen(s, w, tore(lesen(), s)[1], false); });
                     zaehlerZeigen(e, s.gastText, 'gast', t[1], function (w) { erfassen(s, tore(lesen(), s)[0], w, false); });
-                    neu('p', 'Jedes Tor erscheint als Zwischenstand in der Live-Ansicht. Zählt erst nach „Endstand melden“.', a, { class: 'stichtag' });
+                    neu('p', 'Jedes Tor erscheint als Zwischenstand in der Live-Ansicht. Für die Tabelle zählt erst der Endstand.', a, { class: 'stichtag' });
                     const unentschieden = s.brauchtSieger && t[0] === t[1];
-                    knopf('Endstand ' + t[0] + ':' + t[1] + ' melden', a, 'endstand', function () { erfassen(s, t[0], t[1], true); }, { class: 'knopf gross' }).disabled = unentschieden;
+                    knopf('Spiel beenden (' + t[0] + ':' + t[1] + ') …', a, 'endstand', function () { fragt = s.id; zeigen(); document.getElementById('doch-nicht').focus(); }, { class: 'knopf gross' }).disabled = unentschieden;
                     if (unentschieden) { neu('p', 'Im K.o.-Spiel braucht es einen Sieger: bitte den Stand nach Verlängerung bzw. Elfmeterschießen eintragen.', a, { class: 'fussnote' }); }
                 }
             }
@@ -167,6 +215,10 @@
     window.addEventListener('online', senden);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { senden(); } });
     setInterval(function () { if (!document.hidden) { senden(); } }, 10000);
+    setInterval(function () {
+        const anzeige = document.getElementById('spieluhr'), d = lesen(), s = anzeige && d.stand.spiele.find(function (x) { return !fertig(d, x) && uhr(d, x).an; });
+        if (s) { anzeige.textContent = uhrtext(d, s); }
+    }, 1000);
     zeigen();
     senden();
 })();

@@ -469,7 +469,7 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     public async Task<(Dateiformat Format, byte[] Inhalt)?> BildAsync(Guid bildId, CancellationToken abbruch = default)
     {
         await RechtAsync(abbruch);
-        return await db.Q<Leistungsnachweis>().AnyAsync(n => n.BildId == bildId, abbruch) || await db.Q<Organisation>().AnyAsync(o => o.LogoBildId == bildId, abbruch)
+        return await db.Q<Leistungsnachweis>().AnyAsync(n => n.BildId == bildId, abbruch) || await db.Q<Domain.Verein.Vereinszeichen>().AnyAsync(z => z.BildId == bildId, abbruch)
             ? await Bilder.LadenAsync(db, bildId, abbruch) : null;
     }
 
@@ -477,7 +477,7 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
     /// <summary>Wem heute eine Folie auf dem Monitor zusteht. Öffentlich, deshalb nur Name und Logo.</summary>
     internal static async Task<IReadOnlyList<Sponsorlogo>> LogosAsync(Datenbank db, DateOnly heute, CancellationToken abbruch) =>
-        await db.Q<Organisation>().Where(o => MitMonitor(db, heute).Contains(o.Id)).OrderBy(o => o.Name).Select(o => new Sponsorlogo(o.Id, o.Name, o.LogoBildId != null)).ToListAsync(abbruch);
+        await db.Q<Organisation>().Where(o => MitMonitor(db, heute).Contains(o.Id)).OrderBy(o => o.Name).Select(o => new Sponsorlogo(o.Id, o.Name, db.Q<Domain.Verein.Vereinszeichen>().Any(z => z.OrganisationId == o.Id && z.BildId != null))).ToListAsync(abbruch);
 
     private static IQueryable<Guid> MitMonitor(Datenbank db, DateOnly heute) =>
         from a in db.Gueltig<Vertragsangaben>(heute)
@@ -489,7 +489,7 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     public async Task<(Dateiformat Format, byte[] Inhalt)?> LogoAsync(Guid organisationId, CancellationToken abbruch = default)
     {
         var offen = MitMonitor(db, Heute);
-        return await db.Q<Organisation>().Where(o => o.Id == organisationId && offen.Contains(o.Id)).Select(o => o.LogoBildId).FirstOrDefaultAsync(abbruch) is { } bild
+        return await db.Q<Domain.Verein.Vereinszeichen>().Where(z => z.OrganisationId == organisationId && offen.Contains(organisationId)).Select(z => z.BildId).FirstOrDefaultAsync(abbruch) is { } bild
             ? await Bilder.LadenAsync(db, bild, abbruch) : null;
     }
 

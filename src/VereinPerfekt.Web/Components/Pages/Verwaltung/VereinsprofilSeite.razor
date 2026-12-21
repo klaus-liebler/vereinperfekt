@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @using VereinPerfekt.Application.Verein
 @inject VereinsprofilDienst Dienst
+@inject ZeichenDienst Zeichen
 
 <PageTitle>Vereinsprofil – VereinPerfekt</PageTitle>
 
@@ -35,6 +36,20 @@
                 <dt>Laufanmeldungen und Kartenkäufe löschen</dt><dd>@profil.Fristen.Bestellungen Tage nach der Veranstaltung; Namen von Läufen bleiben nur mit Einwilligung in der Ergebnisliste</dd>
                 <dt>Ausleihen löschen</dt><dd>@profil.Fristen.Ausleihen Tage nach der Rückgabe</dd>
             </dl>
+            @if (zeichen is { } z)
+            {
+                <h2>Wappen, Farbe und Schlachtruf</h2>
+                <p>Für Monitor, Live-Seite und Tabellen bei Turnieren.</p>
+                @if (freigabe is { Erlaubt: true })
+                {
+                    <Zeichenformular Pflege="z" Selbst Wappen="(inhalt, rechte) => ZeichenAsync(() => Zeichen.EigenesWappenAsync(inhalt, rechte))" Speichern="(farbe, ruf) => ZeichenAsync(() => Zeichen.EigenesSpeichernAsync(farbe, ruf))" />
+                    @if (zeichenfehler is not null) { <p class="hinweis" role="alert">@zeichenfehler</p> }
+                }
+                else
+                {
+                    <p class="zeichenkopf"><Wappen Zeichen="z.Ansicht" /> @z.Ansicht.Schlachtruf</p>
+                }
+            }
         </section>
 
         <section aria-labelledby="aendern">
@@ -91,6 +106,8 @@
 
 @code {
     private Vereinsprofil? profil;
+    private Zeichenpflege? zeichen;
+    private string? zeichenfehler;
     private Freigabe? freigabe;
     private Vereinsart art;
     private Bundesland? land;
@@ -111,6 +128,7 @@
     private async Task LadenAsync()
     {
         profil = await Dienst.ProfilAsync(Dienst.Heute);
+        zeichen = await Zeichen.EigenesAsync();
         art = profil.Vorlage.Art;
         stimmrechtAb = profil.StimmrechtAb;
         selbstbedienungAb = profil.SelbstbedienungAb;
@@ -118,6 +136,20 @@
         turniere = profil.Turniere;
         land = profil.Land;
         (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe) = profil.Fristen;
+    }
+
+    private async Task ZeichenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        zeichenfehler = null;
+        try
+        {
+            schritte = await aktion();
+            zeichen = await Zeichen.EigenesAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            zeichenfehler = f.Message;
+        }
     }
 
     private async Task SpeichernAsync()

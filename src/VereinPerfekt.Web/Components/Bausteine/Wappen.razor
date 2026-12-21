@@ -1,0 +1,15 @@
+@using VereinPerfekt.Domain.Verein
+
+@* Wappen eines Vereins oder ein Kreis mit Initialen in der Vereinsfarbe (FA-815). Der Name steht immer daneben, deshalb für Vorleseprogramme stumm. *@
+@if (Zeichen is { BildId: { } bild })
+{
+    <img class="wappen" src="wappen/@bild" alt="" />
+}
+else if (Zeichen is { } z)
+{
+    @((MarkupString)$"""<svg class="wappen" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="{z.Farbe}" stroke="{z.Schrift}" stroke-opacity=".5"/><text x="20" y="21" fill="{z.Schrift}" font-size="{(z.Kuerzel.Length > 2 ? 13 : 16)}" font-weight="800" text-anchor="middle" dominant-baseline="middle">{System.Net.WebUtility.HtmlEncode(z.Kuerzel)}</text></svg>""")
+}
+
+@code {
+    [Parameter, EditorRequired] public Zeichenansicht? Zeichen { get; set; }
+}

@@ -40,7 +40,7 @@ else if (Ansicht is { } a)
                         <span class="feld">Feld @s.Feld</span>
                         <span>@s.HeimText – @s.GastText</span>
                         <strong>@(s.Laeuft ? $"{s.LaufendHeim}:{s.LaufendGast}" : Vereinszeit.Lokal(s.Beginn).ToString("HH:mm"))</strong>
-                        @if (s.Laeuft) { <small>läuft</small> }
+                        @if (s.Laeuft) { <small>@(s.Unterbrochen ? "unterbrochen" : "läuft") · <Spieluhr Verlauf="s.Verlauf" /></small> } else if (s.Voraussichtlich is { } v) { <small>voraussichtlich @Vereinszeit.Lokal(v).ToString("HH:mm")</small> }
                     </li>
                 }
             </ul>

@@ -1,0 +1,17 @@
+@* Rückfrage, bevor ein Spiel endgültig beendet ist (FA-816). *@
+<div role="alertdialog" aria-label="@($"Spiel {Spiel.Nummer} endgültig beenden?")">
+    <p><strong>Spiel @Spiel.Nummer mit @Heim:@Gast endgültig beenden?</strong><br />Danach zählt das Ergebnis; ändern geht nur noch als Korrektur mit Grund.</p>
+    <p class="knopfreihe"><button type="button" class="leise" @onclick="Nein">Nein</button> <button type="button" class="knopf" @onclick="Ja">Ja, mit @Heim:@Gast beenden</button></p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SpielAnsicht Spiel { get; set; } = default!;
+
+    [Parameter, EditorRequired] public int Heim { get; set; }
+
+    [Parameter, EditorRequired] public int Gast { get; set; }
+
+    [Parameter, EditorRequired] public EventCallback Ja { get; set; }
+
+    [Parameter, EditorRequired] public EventCallback Nein { get; set; }
+}

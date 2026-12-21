@@ -160,6 +160,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var ausrichter = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == v.EinheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "?";
         var mannschaften = await db.Q<Turniermannschaft>().AsNoTracking().Where(m => m.TurnierId == turnierId).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
         var vereine = await VereineAsync(mannschaften, abbruch);
+        var zeichen = await Verein.ZeichenDienst.JeMannschaftAsync(db, mannschaften, vereine, Heute, abbruch);
         var freigegeben = t.Einzelturnier
             ? (await NamensfreigabenAsync(db, mannschaften.Select(m => m.Id).ToList(), abbruch)).Where(f => f.Value is not null).Select(f => f.Key).ToHashSet()
             : mannschaften.Select(m => m.Id).ToHashSet();
@@ -173,6 +174,8 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var spiele = await db.Q<Spiel>().AsNoTracking().Where(s => s.TurnierId == turnierId).OrderBy(s => s.Nummer).ToListAsync(abbruch);
         var ids = spiele.Select(s => s.Id).ToList();
         var meldungen = await db.Q<Ergebnismeldung>().AsNoTracking().Include(m => m.Vorgang).Where(m => ids.Contains(m.SpielId)).ToListAsync(abbruch);
+        var verlauf = (await db.Q<Spielablauf>().AsNoTracking().Include(x => x.Vorgang).Where(x => ids.Contains(x.SpielId)).ToListAsync(abbruch)).GroupBy(x => x.SpielId)
+            .ToDictionary(g => g.Key, g => Spielverlauf.Berechnen(g.OrderBy(x => x.Geschehen).ThenBy(x => x.Vorgang.Zeitpunkt).ThenBy(x => x.Id).Select(x => (x.Art, x.Geschehen))));
         var zwischen = meldungen.Where(m => m.Art == Meldungsart.Zwischenstand).GroupBy(m => m.SpielId)
             .ToDictionary(g => g.Key, g => g.OrderBy(m => m.Vorgang.Zeitpunkt).ThenBy(m => m.Id).Last());
         var abweichungen = meldungen.Where(m => m.Art == Meldungsart.Abweichung).ToLookup(m => m.SpielId);
@@ -199,15 +202,20 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             : vorspiel is { } v ? $"{(sieger ? "Sieger" : "Verlierer")} Spiel {nummer.GetValueOrDefault(v)}"
             : "offen";
 
+        var verzug = spiele.GroupBy(s => s.Feld).SelectMany(g => Spielverzug.Berechnen(g.Select(s => new Feldspiel(s.Id, s.Beginn, geltend.ContainsKey(s.Id), verlauf.GetValueOrDefault(s.Id, Spielverlauf.Leer))),
+            TimeSpan.FromMinutes(t.SpieldauerMinuten), TimeSpan.FromMinutes(t.WechselzeitMinuten), zeit.GetUtcNow())).ToDictionary();
         var spielansichten = spiele.Select(s =>
         {
             var b = besetzung[s.Id];
             var e = geltend.GetValueOrDefault(s.Id);
+            var ablauf = verlauf.GetValueOrDefault(s.Id, Spielverlauf.Leer);
+            var stand = ablauf.Angepfiffen is null ? null : zwischen.GetValueOrDefault(s.Id) ?? new Ergebnismeldung();   // angepfiffen heißt: es steht mindestens 0:0
             var strittig = e is null ? null : abweichungen[s.Id].Where(m => Juenger(m, e)).OrderBy(m => m.Vorgang.Zeitpunkt).ThenBy(m => m.Id).LastOrDefault();
             return new SpielAnsicht(s.Id, s.Nummer, s.Stufe, s.Gruppe, s.Bezeichnung, s.Feld, s.Beginn, b.Heim, b.Gast,
                 Text(b.Heim, s.HeimVorspielId, s.HeimVorspielSieger), Text(b.Gast, s.GastVorspielId, s.GastVorspielSieger),
                 e?.ToreHeim, e?.ToreGast, Fassungen(s.Id),
-                zwischen.GetValueOrDefault(s.Id)?.ToreHeim, zwischen.GetValueOrDefault(s.Id)?.ToreGast, strittig?.ToreHeim, strittig?.ToreGast);
+                stand?.ToreHeim, stand?.ToreGast, strittig?.ToreHeim, strittig?.ToreGast)
+            { Verlauf = ablauf, Voraussichtlich = verzug.TryGetValue(s.Id, out var spaeter) ? spaeter : null };
         }).ToList();
 
         var regeln = await RegelnAsync(t, abbruch);
@@ -241,11 +249,11 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
         return new Turnieransicht(t.Id, v.Id, Turniername(v, t), v.Ort, v.Datum, t.Beginn, ausrichter, t.Regelwerk, t.Felder, t.Gruppen, phase,
             mannschaften.Select(m => new MannschaftAnsicht(m.Id, namen[m.Id], Sichtbar(m) ? vereine[m.Id] : string.Empty, m.Setzplatz,
-                gruppeVon.GetValueOrDefault(m.Id), intern ? m.Bemerkung : null) { NameOeffentlich = freigegeben.Contains(m.Id) }).ToList(),
+                gruppeVon.GetValueOrDefault(m.Id), intern ? m.Bemerkung : null) { NameOeffentlich = freigegeben.Contains(m.Id), Zeichen = Sichtbar(m) ? zeichen.GetValueOrDefault(m.Id) : null }).ToList(),
             los?.Startwert, los?.Verfahren, los?.Vorgang.Zeitpunkt, tabellen, spielansichten, vorschau, regeln.Reihenfolge,
             lose.Select(l => new LosAnsicht(l.Gruppe!, l.Startwert, l.Vorgang.Zeitpunkt, Reihenfolge(l).Select(m => namen.GetValueOrDefault(m, "?")).ToList())).ToList())
         {
-            Einzelturnier = t.Einzelturnier, RanglisteOeffentlich = t.RanglisteOeffentlich, LiveTaktSekunden = t.LiveTaktSekunden,
+            Einzelturnier = t.Einzelturnier, RanglisteOeffentlich = t.RanglisteOeffentlich, LiveTaktSekunden = t.LiveTaktSekunden, SpieldauerMinuten = t.SpieldauerMinuten,
         };
     }
 
@@ -519,9 +527,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     /// </summary>
     public async Task<NaechsteSchritte> EintragenAsync(Guid spielId, int toreHeim, int toreGast, string? grund = null, CancellationToken abbruch = default)
     {
-        var spiel = await db.Q<Spiel>().FirstOrDefaultAsync(s => s.Id == spielId, abbruch)
-                    ?? throw new FachlicherFehler("UNBEKANNT", "Dieses Spiel gibt es nicht.");
-        (await DarfLeitenAsync(spiel.TurnierId, abbruch)).Sicherstellen();
+        var spiel = await LeitungsspielAsync(spielId, abbruch);
         return await AmSpielAsync(spiel, () => EintragenAsync(spiel, toreHeim, toreGast, grund, null, null, abbruch), abbruch);
     }
 
@@ -575,6 +581,100 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     public async Task ZwischenstandPerFeldAsync(string code, Guid spielId, int toreHeim, int toreGast, Geraetesendung? sendung = null, CancellationToken abbruch = default)
     {
         var (spiel, link) = await FeldspielAsync(code, spielId, abbruch);
+        await ZwischenstandAsync(spiel, link, toreHeim, toreGast, sendung, abbruch);
+    }
+
+    /// <summary>Zwischenstand durch die Turnierleitung.</summary>
+    public async Task ZwischenstandAsync(Guid spielId, int toreHeim, int toreGast, CancellationToken abbruch = default) =>
+        await ZwischenstandAsync(await LeitungsspielAsync(spielId, abbruch), null, toreHeim, toreGast, null, abbruch);
+
+    /// <summary>Turnierleitung pfeift an, unterbricht, setzt fort oder nimmt einen versehentlichen Anpfiff zurück (UC-812). Beendet wird mit dem Endstand.</summary>
+    public async Task<NaechsteSchritte> AblaufAsync(Guid spielId, Ablaufart art, CancellationToken abbruch = default) =>
+        await AblaufAsync(await LeitungsspielAsync(spielId, abbruch), null, art, null, abbruch);
+
+    /// <summary>Dasselbe per Feld-Link, z. B. durch die Schiedsrichterin; ohne Netz zählt der Zeitpunkt am Gerät. Zurücknehmen kann nur die Turnierleitung.</summary>
+    public async Task<NaechsteSchritte> AblaufPerFeldAsync(string code, Guid spielId, Ablaufart art, Geraetesendung? sendung = null, CancellationToken abbruch = default)
+    {
+        var (spiel, link) = await FeldspielAsync(code, spielId, abbruch);
+        if (art == Ablaufart.Ruecknahme)
+        {
+            throw new FachlicherFehler("NUR_LEITUNG", "Einen Anpfiff nimmt nur die Turnierleitung zurück.");
+        }
+
+        return await AblaufAsync(spiel, link, art, sendung, abbruch);
+    }
+
+    private async Task<Spiel> LeitungsspielAsync(Guid spielId, CancellationToken abbruch)
+    {
+        var spiel = await db.Q<Spiel>().FirstOrDefaultAsync(s => s.Id == spielId, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Dieses Spiel gibt es nicht.");
+        (await DarfLeitenAsync(spiel.TurnierId, abbruch)).Sicherstellen();
+        return spiel;
+    }
+
+    private Task<NaechsteSchritte> AblaufAsync(Spiel spiel, Guid? link, Ablaufart art, Geraetesendung? sendung, CancellationToken abbruch) => AmSpielAsync(spiel, async () =>
+    {
+        if (sendung is not null && await db.Q<Spielablauf>().AnyAsync(x => x.Id == sendung.Kennung && x.SpielId == spiel.Id, abbruch))
+        {
+            return (NaechsteSchritte.Mit($"Spiel {spiel.Nummer}: schon angekommen."), false);
+        }
+
+        var a = await RechnenAsync(spiel.TurnierId, link is null, abbruch);
+        var s = a.Spiele.Single(x => x.Id == spiel.Id);
+        if (s.Gespielt)
+        {
+            throw new FachlicherFehler("SCHON_BEENDET", $"Spiel {s.Nummer} ist schon beendet.");
+        }
+
+        // Zwei Geräte tippen dasselbe: Das zweite ändert nichts.
+        if (art switch { Ablaufart.Anpfiff => s.Laeuft, Ablaufart.Unterbrechung => s.Unterbrochen, Ablaufart.Fortsetzung => s.Laeuft && !s.Unterbrochen, Ablaufart.Ruecknahme => !s.Laeuft, _ => false })
+        {
+            return (NaechsteSchritte.Mit($"Spiel {s.Nummer}: nichts geändert."), false);
+        }
+
+        switch (art)
+        {
+            case Ablaufart.Abpfiff:
+                throw new FachlicherFehler("ENDSTAND_FEHLT", "Ein Spiel endet mit seinem Endstand.");
+            case Ablaufart.Anpfiff when !s.Besetzt:
+                throw new FachlicherFehler("NICHT_BESETZT", $"Die Paarung von Spiel {s.Nummer} steht noch nicht fest.");
+            case Ablaufart.Anpfiff when a.Spiele.FirstOrDefault(x => x.Feld == s.Feld && x.Laeuft) is { } anderes:
+                throw new FachlicherFehler("FELD_BELEGT", $"Auf Feld {s.Feld} läuft noch Spiel {anderes.Nummer}. Bitte erst beenden.");
+            case Ablaufart.Unterbrechung or Ablaufart.Fortsetzung when !s.Laeuft:
+                throw new FachlicherFehler("NICHT_ANGEPFIFFEN", $"Spiel {s.Nummer} ist noch nicht angepfiffen.");
+            case Ablaufart.Ruecknahme when (s.LaufendHeim, s.LaufendGast) != (0, 0):
+                throw new FachlicherFehler("TORE_GEFALLEN", $"In Spiel {s.Nummer} steht es schon {s.LaufendHeim}:{s.LaufendGast}. Bitte erst auf 0:0 stellen.");
+        }
+
+        var (vorgang, text) = art switch
+        {
+            Ablaufart.Anpfiff => ("Spiel angepfiffen", $"Spiel {s.Nummer} läuft."),
+            Ablaufart.Unterbrechung => ("Spiel unterbrochen", $"Spiel {s.Nummer} ist unterbrochen, die Uhr steht."),
+            Ablaufart.Fortsetzung => ("Spiel fortgesetzt", $"Spiel {s.Nummer} läuft weiter."),
+            _ => ("Anpfiff zurückgenommen", $"Spiel {s.Nummer} gilt wieder als nicht begonnen."),
+        };
+        await GeschehenAsync(spiel.Id, art, db.NeuerVorgang(vorgang, ausfuehrung, zeit, sendung?.Hinweis, link), sendung, abbruch);
+        await db.SaveChangesAsync(abbruch);
+        return (NaechsteSchritte.Mit(text), true);
+    }, abbruch);
+
+    /// <summary>Nie vor dem letzten Ereignis des Spiels, auch wenn zwei Geräte verschieden lange ohne Netz waren.</summary>
+    private async Task GeschehenAsync(Guid spielId, Ablaufart art, Vorgang vorgang, Geraetesendung? sendung, CancellationToken abbruch)
+    {
+        var zuletzt = await db.Q<Spielablauf>().Where(x => x.SpielId == spielId).MaxAsync(x => (DateTimeOffset?)x.Geschehen, abbruch);
+        var am = zeit.GetUtcNow() - (sendung?.Alter ?? TimeSpan.Zero);
+        var ereignis = new Spielablauf { SpielId = spielId, Art = art, Geschehen = zuletzt > am ? zuletzt.Value : am };
+        if (sendung is not null && art != Ablaufart.Abpfiff)
+        {
+            ereignis.Id = sendung.Kennung;   // beim Abpfiff trägt sie der Endstand
+        }
+
+        ereignis.Durch(vorgang);
+        db.Add(ereignis);
+    }
+
+    private async Task ZwischenstandAsync(Spiel spiel, Guid? link, int toreHeim, int toreGast, Geraetesendung? sendung, CancellationToken abbruch)
+    {
+        var spielId = spiel.Id;
         await AmSpielAsync(spiel, async () =>
         {
             PruefeTore(toreHeim, toreGast);
@@ -588,10 +688,9 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                 throw new FachlicherFehler("SCHON_BEENDET", $"Spiel {spiel.Nummer} hat schon einen Endstand.");
             }
 
-            var a = await AnsichtAsync(spiel.TurnierId, abbruch);
-            if (!a.Spiele.Single(s => s.Id == spielId).Besetzt)
+            if (!(await AnsichtAsync(spiel.TurnierId, abbruch)).Spiele.Single(s => s.Id == spielId).Laeuft)
             {
-                throw new FachlicherFehler("NICHT_BESETZT", $"Die Paarung von Spiel {spiel.Nummer} steht noch nicht fest.");
+                throw new FachlicherFehler("NICHT_ANGEPFIFFEN", $"Spiel {spiel.Nummer} ist noch nicht angepfiffen.");
             }
 
             await SpeichernAsync(Meldungsart.Zwischenstand, "Zwischenstand gemeldet", spielId, toreHeim, toreGast, link, null, sendung, abbruch);
@@ -634,11 +733,17 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     }
 
     private async Task SpeichernAsync(Meldungsart art, string vorgang, Guid spielId, int toreHeim, int toreGast, Guid? link, string? grund, Geraetesendung? sendung,
-        CancellationToken abbruch)
+        CancellationToken abbruch, bool abpfiff = false)
     {
         var meldung = new Ergebnismeldung { Id = sendung?.Kennung ?? Ids.Neu(), SpielId = spielId, ToreHeim = toreHeim, ToreGast = toreGast, Art = art };
-        meldung.Durch(db.NeuerVorgang(vorgang, ausfuehrung, zeit, grund ?? sendung?.Hinweis, link));
+        var v = db.NeuerVorgang(vorgang, ausfuehrung, zeit, grund ?? sendung?.Hinweis, link);
+        meldung.Durch(v);
         db.Add(meldung);
+        if (abpfiff)
+        {
+            await GeschehenAsync(spielId, Ablaufart.Abpfiff, v, sendung, abbruch);
+        }
+
         await db.SaveChangesAsync(abbruch);
     }
 
@@ -704,7 +809,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         await SpeichernAsync(Meldungsart.Endstand, korrektur ? "Ergebnis korrigiert" : "Ergebnis eingetragen", spielId, toreHeim, toreGast, link,
-            korrektur ? grund : null, sendung, abbruch);
+            korrektur ? grund : null, sendung, abbruch, abpfiff: s.Laeuft);
 
         var meldung = korrektur
             ? $"Spiel {s.Nummer} korrigiert: {s.ToreHeim}:{s.ToreGast} → {toreHeim}:{toreGast}."

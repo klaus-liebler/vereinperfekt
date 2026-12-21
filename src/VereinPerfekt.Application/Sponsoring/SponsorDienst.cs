@@ -69,6 +69,7 @@ public sealed class SponsorDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     public async Task<Sponsoransicht> AnsichtAsync(Guid id, CancellationToken abbruch = default)
     {
         var o = await FirmaAsync(id, abbruch);
+        var logo = await db.Q<Domain.Verein.Vereinszeichen>().Where(z => z.OrganisationId == id).Select(z => z.BildId).FirstOrDefaultAsync(abbruch);
         var partner = await db.Q<Ansprechpartner>().AsNoTracking().Where(a => a.OrganisationId == id && a.BeendetDurchId == null).OrderBy(a => a.Id).ToListAsync(abbruch);
         var kontakte = await db.Q<Sponsorkontakt>().AsNoTracking().Include(k => k.Vorgang).Where(k => k.OrganisationId == id).OrderByDescending(k => k.Tag).ThenByDescending(k => k.Id).ToListAsync(abbruch);
         var ids = partner.Select(a => a.PersonId).ToList();
@@ -80,7 +81,7 @@ public sealed class SponsorDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             team.Add(new(p, (await Versammlungsrechte.NamenAsync(db, Heute, [p], abbruch)).GetValueOrDefault(p, "?")));
         }
 
-        return new(id, new(o.Name, o.Strasse, o.Postleitzahl, o.Ort, o.BetreuendePersonId), o.LogoBildId, (await Bilder.TexteAsync(db, [o.LogoBildId], abbruch)).Values.FirstOrDefault(),
+        return new(id, new(o.Name, o.Strasse, o.Postleitzahl, o.Ort, o.BetreuendePersonId), logo, (await Bilder.TexteAsync(db, [logo], abbruch)).Values.FirstOrDefault(),
             partner.Select(a => new Ansprechzeile(a.Id, namen.GetValueOrDefault(a.PersonId, "?"), a.Aufgabenbereich, wege[a.PersonId].FirstOrDefault(w => w.Art != Kontaktart.Mail)?.Wert,
                 wege[a.PersonId].FirstOrDefault(w => w.Art == Kontaktart.Mail)?.Wert)).ToList(),
             kontakte.Select(k => new Kontaktzeile(k.Id, k.Tag, k.Anlass, k.Text, k.Vorgang.HandelndePersonId is { } w ? namen.GetValueOrDefault(w) : null)).ToList(),
@@ -122,9 +123,7 @@ public sealed class SponsorDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     {
         var o = await FirmaAsync(id, abbruch);
         var vorgang = db.NeuerVorgang(inhalt is null ? "Logo entfernt" : "Logo gespeichert", ausfuehrung, zeit);
-        var alt = o.LogoBildId;
-        o.LogoBildId = Bilder.Neu(db, vorgang, inhalt, alternativtext);
-        o.GeaendertVon(vorgang);
+        var alt = await Verein.ZeichenDienst.BildSetzenAsync(db, o.Id, null, inhalt, alternativtext, vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);
         await Bilder.LoeschenAsync(db, alt, abbruch);
         return Schritte(id, inhalt is null ? "Das Logo ist entfernt." : "Das Logo ist gespeichert. Auf dem Monitor erscheint es, wenn der Vertrag das vorsieht.");

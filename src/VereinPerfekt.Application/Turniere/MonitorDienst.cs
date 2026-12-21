@@ -24,6 +24,9 @@ public sealed record FundFolie(IReadOnlyList<(Fundkategorie Kategorie, string Be
     public bool Leer => Sachen.Count == 0 && !Wertsachen;
 }
 
+/// <summary>Was die Folien neben Spielen und Tabellen zeigen.</summary>
+public sealed record Monitorinhalt(IReadOnlyList<HinweisAnsicht> Hinweise, FundFolie Fundsachen, IReadOnlyList<Sponsorlogo> Sponsoren, IReadOnlyList<Servicepunkt> Service);
+
 /// <summary>
 /// Monitorinhalte (Modul 9): Hinweisfolien und Folienpläne je Turnier bzw. je Monitor. Lesen ist öffentlich (der Monitor läuft ohne
 /// Anmeldung); ändern darf die Turnierleitung.
@@ -93,7 +96,7 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
     }
 
     /// <summary>Folien für den Monitor jetzt (Bedingungen und sichtbare Hinweise berücksichtigt).</summary>
-    public async Task<(IReadOnlyList<Folie> Folien, IReadOnlyList<HinweisAnsicht> Hinweise, FundFolie Fundsachen, IReadOnlyList<Sponsorlogo> Sponsoren, IReadOnlyList<Servicepunkt> Service)> FolienAsync(Guid turnierId, Guid? geraetId,
+    public async Task<(IReadOnlyList<Folie> Folien, Monitorinhalt Inhalt)> FolienAsync(Guid turnierId, Guid? geraetId,
         Turnierphase phase, CancellationToken abbruch = default)
     {
         var (plan, _) = await PlanAsync(turnierId, geraetId, abbruch);
@@ -101,7 +104,7 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
         var fund = await FundsachenAsync(turnierId, abbruch);
         var sponsoren = await SponsoringDienst.LogosAsync(db, Vereinszeit.Heute(zeit), abbruch);
         var service = await GastserviceDienst.PunkteAsync(db, await db.Q<Turnier>().Where(t => t.Id == turnierId).Select(t => t.VeranstaltungId).FirstOrDefaultAsync(abbruch), abbruch);
-        return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count, !fund.Leer, sponsoren.Count > 0, service.Count > 0), hinweise, fund, sponsoren, service);
+        return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count, !fund.Leer, sponsoren.Count > 0, service.Count > 0), new(hinweise, fund, sponsoren, service));
     }
 
     /// <summary>

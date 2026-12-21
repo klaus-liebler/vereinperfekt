@@ -80,6 +80,16 @@ public class Folienplanschritt : Arbeitsdatensatz
     public Folienbedingung Bedingung { get; set; }
 }
 
+/// <summary>Wie ein Inhalt neben dem Spielstand eines Feldmonitors Platz findet (FA-915).</summary>
+public enum Formfaktor
+{
+    /// <summary>Kommt von unten, der Spielstand wird niedriger.</summary>
+    Quer,
+
+    /// <summary>Kommt von rechts, der Spielstand wird schmaler.</summary>
+    Hoch,
+}
+
 /// <summary>Eine Folie, wie sie der Monitor zeigt.</summary>
 public sealed record Folie(Folienart Art, int DauerSekunden, int? HinweisIndex = null);
 
@@ -96,6 +106,12 @@ public static class Folienplan
         (Folienart.Sponsoren, 8, Folienbedingung.Immer),
         (Folienart.Service, 12, Folienbedingung.Immer),
     ];
+
+    /// <summary>So viele Sekunden gehört der Feldmonitor zwischen zwei Einschüben ganz dem Spielstand (FA-915).</summary>
+    public const int PauseSekunden = 6;
+
+    /// <summary>Listen und Tabellen sind schmal und hoch, Logos, QR-Codes und kurze Sätze breit.</summary>
+    public static Formfaktor Format(Folienart art) => art is Folienart.Tabellen or Folienart.Endrunde or Folienart.Fundsachen ? Formfaktor.Hoch : Formfaktor.Quer;
 
     /// <summary>
     /// Folienfolge für den aktuellen Stand: Bedingungen prüfen, Hinweise in je eine Folie auflösen. Bleibt nichts übrig, zeigt der
