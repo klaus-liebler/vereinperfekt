@@ -9,6 +9,9 @@ public static class Versammlungsdateien
 {
     public static IEndpointRouteBuilder MapVersammlungen(this IEndpointRouteBuilder app)
     {
+        // Versammlungen sind Programmpunkte von Veranstaltungen (FA-1419); alte Lesezeichen führen dorthin.
+        app.MapGet("/versammlungen", () => Results.LocalRedirect("~/veranstaltungen?programm=Versammlung")).RequireAuthorization();
+        app.MapGet("/versammlungen/neu", () => Results.LocalRedirect("~/veranstaltungen/neu?vorlage=versammlung")).RequireAuthorization();
         app.MapPost("/versammlungen/{id:guid}/briefe", (Guid id, VersammlungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
             {

@@ -1,22 +1,13 @@
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Versammlungen
 
-@* Name, Tag, Ort und Form; beim Anlegen und Ändern gleich. *@
+@* Name, Tag, Ort und Form; beim Ändern und beim Ergänzen einer Veranstaltung gleich. *@
 <form class="formular" @onsubmit="() => Speichern.InvokeAsync(new(einheit, name, datum, beginn, ort, form, form == Versammlungsform.Praesenz ? null : online))" @onsubmit:preventDefault>
-    @if (Einheiten is not null)
+    @if (!ImRahmen)
     {
-        <label>
-            Wer tagt?
-            <select @bind="einheit">
-                @foreach (var e in Einheiten)
-                {
-                    <option value="@e.EinheitId">@e.Name (@Anzeige.Text(e.Art))</option>
-                }
-            </select>
-        </label>
+        <label>Name <input maxlength="200" required @bind="name" /></label>
+        <label>Tag <input type="date" required @bind="datum" /></label>
     }
-    <label>Name <input maxlength="200" required @bind="name" /></label>
-    <label>Tag <input type="date" required @bind="datum" /></label>
     <label>Beginn <input type="time" required @bind="beginn" /></label>
     <label>
         Teilnahme
@@ -27,7 +18,7 @@
             }
         </select>
     </label>
-    @if (form != Versammlungsform.Virtuell)
+    @if (form != Versammlungsform.Virtuell && !ImRahmen)
     {
         <label>Ort <input maxlength="200" required @bind="ort" /></label>
     }
@@ -49,8 +40,8 @@
 
     [Parameter, EditorRequired] public Versammlungsentwurf Angaben { get; set; } = null!;
 
-    /// <summary>Auswahl beim Anlegen; beim Ändern leer.</summary>
-    [Parameter] public IReadOnlyList<Einheitsangaben>? Einheiten { get; set; }
+    /// <summary>Programmpunkt einer bestehenden Veranstaltung: Name, Tag und Ort stehen dort.</summary>
+    [Parameter] public bool ImRahmen { get; set; }
 
     [Parameter, EditorRequired] public string Knopf { get; set; } = string.Empty;
 

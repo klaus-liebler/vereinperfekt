@@ -30,6 +30,12 @@ public enum Satzungsregelart
     StimmrechtRuhend,
     [Description("Bei Wahlen genügt die höchste Stimmenzahl")]
     RelativeMehrheitBeiWahlen,
+    [Description("Amtszeit im Vorstand")]
+    AmtszeitVorstand,
+    [Description("Amtszeit der Kassenprüfung")]
+    AmtszeitKassenpruefung,
+    [Description("Amtszeit der weiteren gewählten Ämter")]
+    AmtszeitWeitereAemter,
 }
 
 public enum Regeleinheit
@@ -40,6 +46,8 @@ public enum Regeleinheit
     [Description("Prozent der Stimmberechtigten")]
     Prozent,
     Anzahl,
+    [Description("Jahre, 0 = nicht eingetragen")]
+    Jahre,
 }
 
 /// <summary>
@@ -88,12 +96,14 @@ public sealed class Satzungsregeln(IReadOnlyDictionary<Satzungsregelart, Regelwe
         Satzungsregelart.Ladungsfrist or Satzungsregelart.Antragsfrist => (Regeleinheit.Tage, 180),
         Satzungsregelart.Beschlussfaehigkeit => (Regeleinheit.Prozent, 100),
         Satzungsregelart.Vollmachten => (Regeleinheit.Anzahl, 20),
+        Satzungsregelart.AmtszeitVorstand or Satzungsregelart.AmtszeitKassenpruefung or Satzungsregelart.AmtszeitWeitereAemter => (Regeleinheit.Jahre, 10),
         _ => (Regeleinheit.JaNein, 1),
     };
 
-    /// <summary>In einem Gremium stimmen alle ab, die dort ein Amt haben; die Regeln zum Stimmrecht der Mitglieder gelten dort nicht.</summary>
+    /// <summary>In einem Gremium stimmen alle ab, die dort ein Amt haben; die Regeln zu Stimmrecht und Amtszeit legt der Verein fest.</summary>
     public static bool GiltFuer(Satzungsregelart art, bool gremium) => !gremium || art is not (Satzungsregelart.StimmrechtPassiv or Satzungsregelart.StimmrechtFoerdernd
-        or Satzungsregelart.StimmrechtEhrenmitglied or Satzungsregelart.StimmrechtRuhend);
+        or Satzungsregelart.StimmrechtEhrenmitglied or Satzungsregelart.StimmrechtRuhend
+        or Satzungsregelart.AmtszeitVorstand or Satzungsregelart.AmtszeitKassenpruefung or Satzungsregelart.AmtszeitWeitereAemter);
 
     public Regelwert this[Satzungsregelart art] => eingetragen.GetValueOrDefault(art) ?? new(Vorgabe(art, gremium), null, false);
 

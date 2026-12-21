@@ -89,6 +89,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1410 | Einladung zu Fest oder Feier (z. B. Weihnachtsfeier) an den Verein oder einzelne Gruppen; Mitglieder und Eltern für ihre Kinder sagen zu oder ab und nennen Begleitpersonen und Bedarf | Veranstaltungsleitung, Mitglied, Eltern | Helferschichten ausschreiben | 2 |
 
 | UC-1411 | Stände mit Speisekarte, Ruheraum und Fundbüro vor Ort eintragen, „ausverkauft“ setzen, Aushänge drucken | Veranstaltungsleitung | Gäste lesen ohne Anmeldung (UC-907) | 1 |
+| UC-1412 | Veranstaltungen filtern: Zeitraum, enthaltene Programmpunkte, Abteilung oder Gremium, Status, Suchtext (umgesetzt 21.12.2026) | Alle | Veranstaltung öffnen, Adresse mit Filter weitergeben | 1 |
+| UC-1413 | Veranstaltung mit Vorlage oder Assistent anlegen (umgesetzt 21.12.2026) | Veranstaltungsleitung, Vorstand | Tagesordnung prüfen und einladen, Turnier oder Karten einrichten | 1 |
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -110,4 +112,6 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1415 | ✅ **Speisekarte** je Stand mit Name, Weg, Öffnungszeit und Hinweis; Speisen und Getränke mit Preis, vegetarisch oder vegan, Allergenen und „ausverkauft“. Fehlt eine Allergenangabe, sagt die Seite das und verweist an den Stand ⚑ prüfen, welche Angaben für Vereinsfeste Pflicht sind | Muss | 1 |
 | FA-1416 | ✅ **Ruheraum** mit Weg in einfachen Worten, Öffnungszeit, Ausstattung und, falls gewünscht, Ansprechperson (nur Vorname oder Aufgabe, denn die Seite ist öffentlich). Niemand muss einen Grund nennen; es wird nichts erfasst. Ergänzt Modul 6 | Muss | 1 |
 | FA-1417 | ✅ Öffentliche Serviceseite `/service/{code}` ohne Anmeldung, bis einen Tag nach der Veranstaltung; Aushänge A4 mit QR-Code je Hinweis unter `/veranstaltungen/{id}/aushang`. Duplizieren (FA-1405) übernimmt Stände und Karte, nicht „ausverkauft“ | Muss | 1 |
+| FA-1418 | ✅ **Mitgelieferte Vorlagen** (Klaus, 21.12.2026): General-/Hauptversammlung, Vorstandssitzung, Abteilungs- oder Jugendversammlung, Sommerfest, Hallenturnier, Konzert, Theatervorstellung. Eine Vorlage schlägt Name, Uhrzeit, Tagesordnung, Programm, Helferschichten und Checkliste (FA-1411) vor, alles lässt sich vor dem Anlegen ändern. Der Assistent für Versammlungen ergänzt fällige Wahlen (FA-1208) und nennt den letzten Einladungstag. Angelegt wird alles oder nichts. Eigene Vorlagen bleiben Checklisten-Vorlagen und „wie beim letzten Mal“ (FA-1405) | Muss | 1 |
+| FA-1419 | ✅ **Versammlung nur als Programmpunkt** (Klaus, 21.12.2026): Eine Veranstaltung ist nur der Rahmen und hat keinen Typ. Es gibt keine eigene Versammlungsliste, eine Veranstaltung ist ein Eintrag; Marken zeigen, was sie enthält. Höchstens eine Versammlung je Veranstaltung. Vor der Einladung sehen nur Leitung und Vorbereitende den Programmpunkt. Wird die Versammlung abgesagt und enthält die Veranstaltung sonst nichts, fällt sie mit aus. Alte Adressen führen zur gefilterten Liste | Muss | 1 |
 

@@ -139,7 +139,7 @@ public class SitzungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await spaeter.AnsichtAsync(id, A)).Punkte.Single(p => p.Titel == "Dringlich: Dach").ZuSpaet.ShouldBeTrue();
         await protokoll.SchliessenAsync(id, true, A);
         ansicht = await spaeter.AnsichtAsync(id, A);
-        (ansicht.Stand, ansicht.Punkte[1].Stand, ansicht.Punkte[2].Stand).ShouldBe((Versammlungsstand.Geschlossen, Punktstand.Behandelt, Punktstand.Vertagt));
+        (ansicht.Stand, ansicht.Punkte[1].Stand, ansicht.Punkte.Single(p => p.Titel == "Dringlich: Dach").Stand).ShouldBe((Versammlungsstand.Geschlossen, Punktstand.Behandelt, Punktstand.Vertagt));
         (await GrundcodeAsync(() => annaDienst.AnmeldenAsync(id, "X", false, A))).ShouldBe("KEIN_EINLASS");
         var (naechste, schritte) = await (await VorbereitungAsync(db, tag.AddDays(1))).AnlegenAsync(new(verein, "Nächste", tag.AddDays(60), new(19, 0), "Vereinsheim", Versammlungsform.Praesenz, null), A);
         schritte.Meldung.ShouldContain("vertagte Punkte");

@@ -2,43 +2,236 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Veranstaltungen
+@using VereinPerfekt.Domain.Versammlungen
 @inject VeranstaltungsDienst Dienst
+@inject AssistentDienst Assistent
+@inject DuplizierDienst Duplizierer
+@inject NavigationManager Navigation
 
-@* UC-1401: erst der Rahmen, dann Programm, Checkliste und Helfer. *@
+@* UC-1401, UC-1413: leer beginnen, mit einer mitgelieferten Vorlage oder wie beim letzten Mal. *@
 <PageTitle>Veranstaltung anlegen – VereinPerfekt</PageTitle>
-<p><a href="veranstaltungen">Veranstaltungen</a></p>
-<h1>Veranstaltung anlegen</h1>
+<p>@if (Vorlage is null) { <a href="veranstaltungen">Veranstaltungen</a> } else { <a href="veranstaltungen/neu">Andere Vorlage wählen</a> }</p>
+<h1>@(angebot?.Vorlage.Name ?? "Veranstaltung anlegen")</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
-@if (schritte is null && vorgabe is not null)
+@if (schritte is null && einheiten.Count > 0)
 {
-    <p>Für ein <a href="turniere/neu">Turnier</a> oder eine <a href="versammlungen/neu">Versammlung</a> gibt es eigene Formulare. Die Veranstaltung dazu entsteht dort von selbst.</p>
-    <Veranstaltungsangaben Angaben="vorgabe" Einheiten="einheiten" Knopf="Anlegen" Speichern="AnlegenAsync" />
+    @if (Vorlage == Leer)
+    {
+        <Veranstaltungsangaben Angaben="vorgabe" Einheiten="einheiten" Knopf="Anlegen" Speichern="LeerAnlegenAsync" />
+    }
+    else if (angebot is null)
+    {
+        <p>Womit möchten Sie beginnen? Alles lässt sich danach ändern und ergänzen.</p>
+        <ul class="fundliste">
+            @if (Vorlage != NurVersammlungen)
+            {
+                <li><p class="fund-kopf"><a href="veranstaltungen/neu?vorlage=@Leer"><strong>Leere Veranstaltung</strong></a></p><p>Nur Name, Tag und Ort</p></li>
+            }
+            @foreach (var v in angebote.Where(v => Vorlage != NurVersammlungen || v.Vorlage.Tagesordnung is not null))
+            {
+                <li @key="v.Vorlage.Schluessel"><p class="fund-kopf"><a href="veranstaltungen/neu?vorlage=@v.Vorlage.Schluessel"><strong>@v.Vorlage.Name</strong></a></p><p>@v.Vorlage.Beschreibung</p></li>
+            }
+        </ul>
+        @if (frueher.Count > 0 && Vorlage != NurVersammlungen)
+        {
+            <h2>Wie beim letzten Mal</h2>
+            <p>Übernommen werden Programm, Aufgaben mit Fristen und Schichten einer früheren Veranstaltung. Wer damals geholfen hat, schlägt das Programm Ihnen danach vor.</p>
+            <form class="filter" @onsubmit="DuplizierenAsync" @onsubmit:preventDefault>
+                <label>Vorbild <select required @bind="vorbild" @bind:after="VorbildGewaehlt"><option value="">Bitte wählen</option>@foreach (var z in frueher) { <option value="@z.Id">@z.Name, @z.Datum.ToString("dd.MM.yyyy")</option> }</select></label>
+                <label>Name <input maxlength="200" required @bind="name" /></label>
+                <label>Tag <input type="date" required @bind="datum" /></label>
+                <button type="submit">So anlegen</button>
+            </form>
+        }
+    }
+    else
+    {
+        var v = angebot.Vorlage;
+        <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+            @if (angebot.Einheiten.Count > 1)
+            {
+                <label>@(v.Tagesordnung is null ? "Wer veranstaltet?" : "Wer tagt?") <select @bind="einheit" @bind:after="VorschlagenAsync">@foreach (var x in angebot.Einheiten) { <option value="@x.EinheitId">@x.Name</option> }</select></label>
+            }
+            else
+            {
+                <p>@angebot.Einheiten[0].Name</p>
+            }
+            <label>Name <input maxlength="200" required @bind="name" /></label>
+            <label>Tag <input type="date" required @bind="datum" @bind:after="VorschlagenAsync" /></label>
+            <label>Beginn <input type="time" required @bind="beginn" /></label>
+            @if (v.Tagesordnung is not null)
+            {
+                <label>Teilnahme <select @bind="form">@foreach (var f in Enum.GetValues<Versammlungsform>()) { <option value="@f">@Anzeige.Text(f)</option> }</select></label>
+            }
+            @if (form != Versammlungsform.Virtuell) { <label>Ort <input maxlength="200" required @bind="ort" /></label> }
+            @if (form != Versammlungsform.Praesenz) { <label>So nimmt man online teil (Adresse der Videokonferenz) <input maxlength="400" @bind="online" /></label> }
+            @if (v.Tagesordnung is null) { <label>Barrierefreiheit: Wege, Parken, WC, Ruheraum, Ansprechperson <textarea rows="3" maxlength="400" @bind="barrierefrei"></textarea></label> }
+
+            @if (vorschlag is { LetzterEinladungstag: { } bis })
+            {
+                <p class="@(bis < Dienst.Heute ? "hinweis" : "fussnote")">@(bis < Dienst.Heute ? $"Für die Ladungsfrist ist es schon zu spät, die Einladung hätte am {bis:dd.MM.yyyy} hinausgehen müssen." : $"Die Einladung muss spätestens am {bis:dd.MM.yyyy} hinaus.")</p>
+                <fieldset class="tagesordnung">
+                    <legend>Tagesordnung</legend>
+                    @if (vorschlag.AmtszeitFehlt)
+                    {
+                        <p class="hinweis">Für manche Ämter ist keine Amtszeit eingetragen. Mit den <a href="verwaltung/satzungsregeln">Regeln aus der Satzung</a> schlägt das Programm die fälligen Wahlen selbst vor.</p>
+                    }
+                    <ol>
+                        @foreach (var p in punkte)
+                        {
+                            <li @key="p">
+                                <input type="checkbox" aria-label="@($"Auf die Tagesordnung: {p.Titel}")" @bind="p.Gewaehlt" />
+                                <span><textarea rows="1" maxlength="200" required="@p.Gewaehlt" aria-label="Titel" @bind="p.Titel"></textarea>@if (p.Grund is { } g) { <small>@g</small> }</span>
+                                <button type="button" class="leise" aria-label="@($"{p.Titel} nach oben")" disabled="@(p == punkte[0])" @onclick="() => Hoch(p)">↑</button>
+                            </li>
+                        }
+                    </ol>
+                    <button type="button" class="leise" @onclick="() => punkte.Insert(Math.Max(0, punkte.Count - 1), new() { Art = Punktart.Antrag, Gewaehlt = true })">Punkt ergänzen</button>
+                    <p class="fussnote">Vertagte Punkte aus früheren Versammlungen kommen von selbst dazu. Eingeladen wird erst danach; bis dahin sehen nur Sie und die Leitung die Veranstaltung.</p>
+                </fieldset>
+            }
+            @if (v.Programm.Count > 0) { <p>Im Programm: @string.Join(", ", v.Programm.Select(p => p.Titel))</p> }
+            @if (v.Schichten.Count > 0) { <label class="auswahl"><input type="checkbox" @bind="schichten" /> Helferschichten anlegen: @string.Join(", ", v.Schichten.Select(s => $"{s.Titel} ({s.Bedarf})"))</label> }
+            @if (v.Checkliste is not null) { <label class="auswahl"><input type="checkbox" @bind="checkliste" /> Checkliste „@v.Checkliste“ mit Fristen anlegen</label> }
+            <button type="submit">Anlegen</button>
+        </form>
+    }
 }
 
 @code {
+    private const string Leer = "leer", NurVersammlungen = "versammlung";
+
+    private sealed class Punkt
+    {
+        public Punktart Art { get; init; }
+
+        public string Titel { get; set; } = string.Empty;
+
+        public bool Gewaehlt { get; set; }
+
+        public string? Grund { get; init; }
+    }
+
     private IReadOnlyList<Einheitsangaben> einheiten = [];
-    private Veranstaltungsentwurf? vorgabe;
+    private IReadOnlyList<Vorlagenangebot> angebote = [];
+    private IReadOnlyList<Veranstaltungszeile> frueher = [];
+    private Vorlagenangebot? angebot;
+    private Assistentenvorschlag? vorschlag;
+    private List<Punkt> punkte = [];
+    private Veranstaltungsentwurf vorgabe = null!;
     private FachlicherFehler? fehler;
     private NaechsteSchritte? schritte;
+    private Guid einheit;
+    private string name = string.Empty, ort = string.Empty, vorbild = string.Empty;
+    private string? online, barrierefrei;
+    private DateOnly datum;
+    private TimeOnly beginn;
+    private Versammlungsform form;
+    private bool schichten = true, checkliste = true;
+
+    /// <summary>Schlüssel einer Vorlage, „leer“ oder „versammlung“ für die Auswahl der Versammlungen.</summary>
+    [SupplyParameterFromQuery] public string? Vorlage { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
         einheiten = await Dienst.EinheitenAsync();
-        vorgabe = einheiten.Count == 0 ? null : new(einheiten[0].EinheitId, "", "", Dienst.Heute.AddDays(60), null);
-        fehler = einheiten.Count > 0 ? null : new("NICHT_ANLEGEN", "Veranstaltungen legen Vorstand, Geschäftsführung und die Leitung der Abteilung oder Gruppe an.", "Vorstand, Geschäftsführung, Abteilungsleitung");
+        if (einheiten.Count == 0)
+        {
+            fehler = new("NICHT_ANLEGEN", "Veranstaltungen legen Vorstand, Geschäftsführung und die Leitung der Abteilung oder Gruppe an.", "Vorstand, Geschäftsführung, Abteilungsleitung");
+            return;
+        }
+
+        vorgabe = new(einheiten[0].EinheitId, "", "", Dienst.Heute.AddDays(60), null);
+        angebote = await Assistent.VorlagenAsync();
+        frueher = (await Dienst.ListeAsync()).Vergangene.Where(z => z.Leite && !z.Abgesagt).Take(30).ToList();
+        await WaehlenAsync();
     }
 
-    private async Task AnlegenAsync(Veranstaltungsentwurf e)
+    protected override Task OnParametersSetAsync() => angebote.Count > 0 && Vorlage != angebot?.Vorlage.Schluessel ? WaehlenAsync() : Task.CompletedTask;
+
+    private async Task WaehlenAsync()
+    {
+        (angebot, vorschlag, punkte, fehler, schritte) = (angebote.FirstOrDefault(a => a.Vorlage.Schluessel == Vorlage), null, [], null, null);
+        if (angebot is not { Vorlage: var v })
+        {
+            (name, datum) = (string.Empty, Dienst.Heute.AddDays(60));
+            return;
+        }
+
+        datum = Dienst.Heute.AddDays(v.VorlaufTage);
+        (einheit, beginn, form) = (angebot.Einheiten[0].EinheitId, v.Beginn, Versammlungsform.Praesenz);
+        name = v.Namensvorschlag ?? v.Name;
+        name = v.Schluessel == "sitzung" ? name : $"{name} {datum.Year}";
+        await VorschlagenAsync();
+    }
+
+    private async Task VorschlagenAsync()
     {
         fehler = null;
         try
         {
-            schritte = (await Dienst.AnlegenAsync(e)).Schritte;
+            vorschlag = await Assistent.VorschlagAsync(angebot!.Vorlage.Schluessel, einheit, datum);
+            punkte = vorschlag.Tagesordnung.Select(p => new Punkt { Art = p.Art, Titel = p.Titel, Gewaehlt = p.Gewaehlt, Grund = p.Grund }).ToList();
         }
         catch (FachlicherFehler f)
         {
-            (fehler, vorgabe) = (f, e);
+            (vorschlag, fehler) = (null, f);
+        }
+    }
+
+    private void Hoch(Punkt p)
+    {
+        var i = punkte.IndexOf(p);
+        (punkte[i - 1], punkte[i]) = (punkte[i], punkte[i - 1]);
+    }
+
+    private void VorbildGewaehlt()
+    {
+        if (frueher.FirstOrDefault(z => z.Id.ToString() == vorbild) is not { } z)
+        {
+            return;
+        }
+
+        datum = z.Datum.AddDays(364);   // gleicher Wochentag
+        while (datum < Dienst.Heute)
+        {
+            datum = datum.AddDays(364);
+        }
+
+        name = z.Name.Replace($"{z.Datum.Year}", $"{datum.Year}", StringComparison.Ordinal);
+    }
+
+    private Task AnlegenAsync() => VersuchenAsync(async () =>
+    {
+        var auftrag = new Assistentenauftrag(angebot!.Vorlage.Schluessel, new(einheit, name, ort, datum, beginn, barrierefrei), form, form == Versammlungsform.Praesenz ? null : online,
+            angebot.Vorlage.Tagesordnung is null ? null : punkte.Where(p => p.Gewaehlt).Select(p => new Punktvorlage(p.Art, p.Titel.ReplaceLineEndings(" "))).ToList(), schichten, checkliste);
+        schritte = (await Assistent.AnlegenAsync(auftrag)).Schritte;
+    });
+
+    private Task LeerAnlegenAsync(Veranstaltungsentwurf e) => VersuchenAsync(async () =>
+    {
+        vorgabe = e;
+        schritte = (await Dienst.AnlegenAsync(e)).Schritte;
+    });
+
+    private Task DuplizierenAsync() => VersuchenAsync(async () =>
+    {
+        var (id, _) = await Duplizierer.DuplizierenAsync(Guid.Parse(vorbild), name, datum);
+        Navigation.NavigateTo($"veranstaltungen/{id}");
+    });
+
+    private async Task VersuchenAsync(Func<Task> aktion)
+    {
+        fehler = null;
+        try
+        {
+            await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
         }
     }
 }

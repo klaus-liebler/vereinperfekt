@@ -169,7 +169,7 @@
 
     private string Titel => profil?.Gliederung ?? "Abteilungen und Gruppen";
 
-    private IEnumerable<Zuordenbar> Treffer => fehlende.Where(m => suche.Length == 0 || gewaehlt.Contains(m.PersonId) || Suchtext.Normalisieren(m.Name).Contains(Suchtext.Normalisieren(suche), StringComparison.Ordinal));
+    private IEnumerable<Zuordenbar> Treffer => fehlende.Where(m => gewaehlt.Contains(m.PersonId) || new Suchanfrage(suche).Passt(m.Name));
 
     protected override async Task LadenAsync()
     {

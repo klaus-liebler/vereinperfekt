@@ -140,7 +140,8 @@ public sealed record TurnierEntwurf(
     IReadOnlyList<Kriterium>? Kriterien = null,
     DateTimeOffset? Meldeschluss = null,
     Kaderregeln? Ausschreibung = null,
-    bool Einzelturnier = false);
+    bool Einzelturnier = false,
+    Guid? VeranstaltungId = null);
 
 /// <summary>Protokollierter Losentscheid in einer Gruppe.</summary>
 public sealed record LosAnsicht(string Gruppe, int Startwert, DateTimeOffset Zeitpunkt, IReadOnlyList<string> Reihenfolge);

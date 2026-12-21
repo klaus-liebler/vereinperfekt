@@ -305,10 +305,17 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
     // ---------- Anlegen und melden ----------
 
-    /// <summary>Legt ein Turnier an (UC-801). Folgeschritt: Mannschaften melden.</summary>
+    /// <summary>
+    /// Legt ein Turnier an (UC-801), mit eigener Veranstaltung oder in einer bestehenden; dann gelten deren Tag, Ort und Einheit. Folgeschritt:
+    /// Mannschaften melden.
+    /// </summary>
     public async Task<Ergebnis<Guid>> AnlegenAsync(TurnierEntwurf entwurf, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(entwurf);
+        var veranstaltung = entwurf.VeranstaltungId is { } rahmen
+            ? await db.Q<Veranstaltung>().FirstOrDefaultAsync(v => v.Id == rahmen && v.OrganisationId == null && v.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Veranstaltung gibt es nicht oder sie ist abgesagt.")
+            : null;
+        entwurf = veranstaltung is null ? entwurf : entwurf with { EinheitId = veranstaltung.EinheitId, Datum = veranstaltung.Datum, Ort = veranstaltung.Ort };
         (await DarfEinheitLeitenAsync(entwurf.EinheitId, abbruch)).Sicherstellen();
         if (string.IsNullOrWhiteSpace(entwurf.Name))
         {
@@ -326,15 +333,16 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         var vorgang = db.NeuerVorgang("Turnier angelegt", ausfuehrung, zeit);
-        var veranstaltung = new Veranstaltung
+        if (veranstaltung is null)
         {
-            EinheitId = entwurf.EinheitId, Name = entwurf.Name.Trim(), Ort = entwurf.Ort.Trim(), Datum = entwurf.Datum, Beginn = entwurf.Beginn,
-        };
-        veranstaltung.AngelegtVon(vorgang);
-        db.Add(veranstaltung);
+            veranstaltung = new Veranstaltung { EinheitId = entwurf.EinheitId, Name = entwurf.Name.Trim(), Ort = entwurf.Ort.Trim(), Datum = entwurf.Datum, Beginn = entwurf.Beginn };
+            veranstaltung.AngelegtVon(vorgang);
+            db.Add(veranstaltung);
+        }
+
         var turnier = new Turnier
         {
-            VeranstaltungId = veranstaltung.Id, Beginn = entwurf.Beginn,
+            VeranstaltungId = veranstaltung.Id, Beginn = entwurf.Beginn, Bezeichnung = veranstaltung.Name == entwurf.Name.Trim() ? null : entwurf.Name.Trim(),
             Regelwerk = entwurf.Regelwerk, Einzelturnier = entwurf.Einzelturnier, Felder = entwurf.Felder, SpieldauerMinuten = entwurf.SpieldauerMinuten,
             WechselzeitMinuten = entwurf.WechselzeitMinuten, Gruppen = entwurf.Gruppen, SpielUmPlatzDrei = entwurf.SpielUmPlatzDrei,
             Meldeschluss = entwurf.Meldeschluss,

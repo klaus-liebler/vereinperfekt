@@ -4,8 +4,9 @@
 @using VereinPerfekt.Application.Veranstaltungen
 @inject VeranstaltungsDienst Dienst
 @inject VereinPerfekt.Application.Finanzen.StundenkontoDienst Stunden
+@inject NavigationManager Navigation
 
-@* Alle Veranstaltungen des Vereins als Rahmen (Modul 14): Feste, Turniere, Versammlungen, Konzerte. *@
+@* Alle Veranstaltungen als Rahmen (Modul 14). Gefiltert wird nach dem, was sie enthalten; der Zustand steht in der Adresse (UC-1412). *@
 <PageTitle>Veranstaltungen – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Veranstaltungen">
     <a href="aufgaben">Meine Aufgaben</a>
@@ -18,8 +19,19 @@
 <FehlerHinweis Fehler="fehler" />
 @if (l is not null)
 {
-    @if (l.Kommende.Count == 0) { <p>Es steht keine Veranstaltung an.</p> }
-    @Zeilen(l.Kommende)
+    <Listenfilter Suche="@Suche" SucheChanged="t => Setzen(filter with { Suche = t })" Platzhalter="Name, Ort, Abteilung" Aktiv="filter.Aktiv" Zuruecksetzen="() => Setzen(new())" Treffer="gefiltert.Count">
+        <Filtergruppe TWert="Zeitwahl" Titel="Wann" Werte="Zeiten" Gewaehlt="filter.Zeit" GewaehltChanged="z => Setzen(filter with { Zeit = z, Von = null, Bis = null })" />
+        <Filtergruppe TWert="string" Titel="Enthält" Alle="Alles" Werte="programme" Gewaehlt="@filter.Programm" GewaehltChanged="p => Setzen(filter with { Programm = p })" />
+        <Filtergruppe TWert="Veranstaltungsstatus?" Titel="Status" Alle="Alle" Werte="Stati" Gewaehlt="filter.Status" GewaehltChanged="s => Setzen(filter with { Status = s })" />
+        <div class="filterfelder">
+        <label>Abteilung oder Gremium <select value="@filter.EinheitId" @onchange="w => Setzen(filter with { EinheitId = Guid.TryParse(w.Value as string, out var e) ? e : null })"><option value="">Alle</option>@foreach (var (id, text) in einheiten) { <option value="@id">@text</option> }</select></label>
+        <label>Von <input type="date" value="@Datum(filter.Von)" @onchange="w => Setzen(filter with { Von = Datum(w) })" /></label>
+        <label>Bis <input type="date" value="@Datum(filter.Bis)" @onchange="w => Setzen(filter with { Bis = Datum(w) })" /></label>
+        </div>
+    </Listenfilter>
+    @if (gefiltert.Count == 0) { <p>@(filter == new Veranstaltungsfilter() ? "Es steht keine Veranstaltung an." : "Keine Veranstaltung passt zu diesen Filtern.")</p> }
+    @Zeilen(gefiltert.Take(zeigen).ToList())
+    @if (gefiltert.Count > zeigen) { <p><button type="button" class="leise" @onclick="() => zeigen += Seite">Weitere anzeigen</button></p> }
     @if (stunden is { Zeilen.Count: > 0 } m)
     {
         <h2>Meine Helferstunden @Dienst.Heute.Year</h2>
@@ -34,24 +46,49 @@
             <p class="fussnote">Fehlt am Jahresende etwas, kostet jede Stunde @VereinPerfekt.Domain.Finanzen.Geld.Text(m.ErsatzCentJeStunde). Wenn Helfen gerade nicht geht, sprechen Sie die Kasse an. Das bleibt vertraulich.</p>
         }
     }
-    @if (l.Vergangene.Count > 0)
-    {
-        <h2>Vergangene</h2>
-        @Zeilen(l.Vergangene)
-    }
 }
 
 @code {
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private const int Seite = 50;
+    private static readonly IReadOnlyList<Filterwert<Zeitwahl>> Zeiten = Enum.GetValues<Zeitwahl>().Select(z => new Filterwert<Zeitwahl>(z, Anzeige.Text(z))).ToList();
+    private static readonly IReadOnlyList<Filterwert<Veranstaltungsstatus?>> Stati = Enum.GetValues<Veranstaltungsstatus>().Select(s => new Filterwert<Veranstaltungsstatus?>(s, Anzeige.Text(s))).ToList();
     private Veranstaltungsliste? l;
+    private Veranstaltungsfilter filter = new();
+    private IReadOnlyList<Veranstaltungszeile> gefiltert = [];
+    private IReadOnlyList<Filterwert<string>> programme = [];
+    private List<(Guid Id, string Name)> einheiten = [];
+    private int zeigen = Seite;
     private VereinPerfekt.Application.Finanzen.MeineStunden? stunden;
     private FachlicherFehler? fehler;
+
+    [SupplyParameterFromQuery(Name = "q")] public string? Suche { get; set; }
+
+    [SupplyParameterFromQuery] public string? Zeit { get; set; }
+
+    [SupplyParameterFromQuery] public DateOnly? Von { get; set; }
+
+    [SupplyParameterFromQuery] public DateOnly? Bis { get; set; }
+
+    [SupplyParameterFromQuery] public string? Programm { get; set; }
+
+    [SupplyParameterFromQuery] public Guid? Einheit { get; set; }
+
+    [SupplyParameterFromQuery] public string? Status { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        filter = new(Suche, Enum.TryParse<Zeitwahl>(Zeit, true, out var z) ? z : Zeitwahl.Kommende, Von, Bis, Programm, Einheit, Enum.TryParse<Veranstaltungsstatus>(Status, true, out var s) ? s : null);
+        Filtern();
+    }
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
             l = await Dienst.ListeAsync();
+            einheiten = Alle.Select(v => (v.EinheitId, v.Einheit)).Distinct().OrderBy(e => e.Einheit, StringComparer.CurrentCulture).ToList();
+            Filtern();
             stunden = await Stunden.MeineAsync(Dienst.Heute.Year);
         }
         catch (FachlicherFehler f)
@@ -59,6 +96,28 @@
             fehler = f;
         }
     }
+
+    private IEnumerable<Veranstaltungszeile> Alle => l is null ? [] : l.Kommende.Concat(l.Vergangene);
+
+    /// <summary>Die Adresse führt; sie ruft die Seite mit den neuen Werten wieder auf.</summary>
+    private void Setzen(Veranstaltungsfilter f)
+    {
+        zeigen = Seite;
+        Listenadresse.Setzen(Navigation, Listenadresse.Bilden("veranstaltungen", ("q", f.Suche), ("zeit", f.Zeit == Zeitwahl.Kommende ? null : $"{f.Zeit}"), ("von", Datum(f.Von)), ("bis", Datum(f.Bis)),
+            ("programm", f.Programm), ("einheit", f.EinheitId?.ToString()), ("status", f.Status?.ToString())));
+    }
+
+    private void Filtern()
+    {
+        gefiltert = filter.Anwenden(Alle, Dienst.Heute);
+        programme = (filter with { Programm = null }).Anwenden(Alle, Dienst.Heute).SelectMany(z => z.Programm).Append(filter.Programm).OfType<string>().GroupBy(p => p, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new Filterwert<string>(filter.Programm is { } p && p.Equals(g.Key, StringComparison.OrdinalIgnoreCase) ? p : g.Key, g.Key, g.Count() - (g.Key.Equals(filter.Programm, StringComparison.OrdinalIgnoreCase) ? 1 : 0)))
+            .OrderBy(w => w.Text, StringComparer.CurrentCulture).ToList();
+    }
+
+    private static string? Datum(DateOnly? tag) => tag?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static DateOnly? Datum(ChangeEventArgs w) => DateOnly.TryParse(w.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var tag) ? tag : null;
 
     private static string Zahl(int minuten) => (minuten / 60m).ToString("0.##", Kultur);
 
@@ -69,6 +128,7 @@
                 <li @key="z.Id">
                     <p class="fund-kopf"><a href="veranstaltungen/@z.Id"><strong>@z.Name</strong></a>@if (z.Abgesagt) { <span class="status offen">abgesagt</span> } else if (z.Leite) { <span class="status ok">Sie leiten</span> }</p>
                     <p>@z.Datum.ToString("ddd, d. MMMM yyyy", Kultur)@(z.Beginn is { } b ? $", {b:HH:mm} Uhr" : ""), @z.Ort · @z.Einheit</p>
+                    @if (z.Programm.Count > 0) { <p class="marken">@foreach (var p in z.Programm) { <span>@p</span> }</p> }
                 </li>
             }
         </ul>;

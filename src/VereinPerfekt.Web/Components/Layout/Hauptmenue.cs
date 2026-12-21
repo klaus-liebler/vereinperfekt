@@ -26,7 +26,7 @@ public static class Hauptmenue
         new("Sport und Proben", "Training", "training", "uhr"), new("Sport und Proben", "Ferien", "training/ferien", "stern", [.. Leitung, .. Trainer]),
         new("Sport und Proben", "Räume und Plätze", "raeume", "haus"), new("Sport und Proben", "Belegung", "training/belegung", "kalender"), new("Sport und Proben", "Turniere", "turniere", "pokal"),
         new("Sport und Proben", "Auswärts", "auswaerts", "bus"), new("Sport und Proben", "Ergebnisse", "ergebnisse", "balken"),
-        new("Vereinsleben", "Veranstaltungen", "veranstaltungen", "kalender"), new("Vereinsleben", "Versammlungen", "versammlungen", "hammer"),
+        new("Vereinsleben", "Veranstaltungen", "veranstaltungen", "kalender"),
         new("Vereinsleben", "Beschlüsse", "beschluesse", "blatt"), new("Vereinsleben", "Ordnungen", "ordnungen", "blatt"),
         new("Geld", "Finanzen", "finanzen", "muenze", Kasse), new("Geld", "Offene Forderungen", "finanzen/offen", "uhr", Kasse), new("Geld", "Buchungen", "finanzen/buchungen", "blatt", Kasse),
         new("Geld", "Kassenprüfung", "finanzen/pruefung", "haken", [.. Kasse, Rolle.Kassenpruefung]), new("Geld", "Abrechnungen", "abrechnung/freigabe", "haken", [.. Kasse, Rolle.Abteilungsleitung]),
@@ -44,7 +44,7 @@ public static class Hauptmenue
     [
         new("", "Heute", "", "haus"), new("", "Training", "training", "uhr"), new("", "Nachrichten", "nachrichten", "brief"), new("", "Beiträge", "beitraege", "muenze"),
         new("Mehr", "Aufgaben", "aufgaben", "haken"), new("Mehr", "Turniere", "turniere", "pokal"), new("Mehr", "Auswärts", "auswaerts", "bus"), new("Mehr", "Ergebnisse", "ergebnisse", "balken"),
-        new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Versammlungen", "versammlungen", "hammer"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
+        new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
         new("Mehr", "Ordnungen", "ordnungen", "blatt"), new("Mehr", "Inventar", "inventar", "kiste"), new("Mehr", "Shop", "shop", "tasche"), new("Mehr", "Fundbüro", "fundbuero", "lupe"),
         new("Mehr", "Raum reservieren", "raeume/reservieren", "haus"), new("Mehr", "Geburtstage", "geburtstage", "stern"), new("Mehr", "Teilhabe", "teilhabe", "hand"), new("Mehr", "Mitteilungen", "mitteilungen", "brief"),
         new("Mehr", "Kalender-Abo", "kalender", "kalender"),

@@ -152,9 +152,7 @@ public sealed partial class SitzungsDienst
     {
         var einheiten = await db.Gueltig<Einheitsangaben>(g.Rahmen.Datum).ToListAsync(abbruch);
         var tagt = einheiten.Single(e => e.EinheitId == g.Rahmen.EinheitId);
-        Rolle[] rollen = tagt.Art is Einheitsart.Verein or Einheitsart.Gremium
-            ? [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Kassenwart, Rolle.Kassenpruefung, Rolle.Jugendleitung, Rolle.Inklusionsbeauftragte, Rolle.Kinderschutzbeauftragte, Rolle.Geraetewart]
-            : [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung, Rolle.Geraetewart];
+        var rollen = Wahlregeln.Waehlbar(tagt.Art);
         var ziele = tagt.Art == Einheitsart.Verein ? einheiten.Where(e => e.Art is Einheitsart.Verein or Einheitsart.Gremium).OrderBy(e => e.Art) : einheiten.Where(e => e.EinheitId == tagt.EinheitId);
         return ziele.SelectMany(z => rollen.Select(r => (r, z.EinheitId, $"{Anzeige.Text(r)} ({z.Name})"))).ToList();
     }

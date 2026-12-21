@@ -519,7 +519,9 @@ public static class Demodaten
         var regeln = V(db, "Regel aus der Satzung geändert", Zeitpunkt(tag.AddDays(-60)), ute);
         db.AddRange(
             Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.Ladungsfrist, Wert = 14, Fundstelle = "§ 9 Abs. 2" }, new(2025, 1, 1), null, regeln),
-            Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.Antragsfrist, Wert = 7, Fundstelle = "§ 9 Abs. 3" }, new(2025, 1, 1), null, regeln));
+            Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.Antragsfrist, Wert = 7, Fundstelle = "§ 9 Abs. 3" }, new(2025, 1, 1), null, regeln),
+            Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.AmtszeitVorstand, Wert = 2, Fundstelle = "§ 8 Abs. 3" }, new(2025, 1, 1), null, regeln),
+            Zeitachse.Erfassen(new Satzungsregel { EinheitId = verein, Art = Satzungsregelart.AmtszeitKassenpruefung, Wert = 2, Fundstelle = "§ 11" }, new(2025, 1, 1), null, regeln));
 
         Ordnungen(db, tag, verein, ute);
 

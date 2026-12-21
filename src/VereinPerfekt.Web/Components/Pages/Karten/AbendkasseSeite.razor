@@ -57,7 +57,7 @@
     {
         <label>Name suchen <input type="search" @bind="suche" @bind:event="oninput" /></label>
         <ul class="fundliste">
-            @foreach (var o in a.Offene.Where(o => Suchtext.Normalisieren(o.Name ?? "").Contains(Suchtext.Normalisieren(suche), StringComparison.Ordinal)).Take(20))
+            @foreach (var o in Beste(a.Offene, o => o.Name).Take(20))
             {
                 <li @key="o.Id">
                     <p><strong>@(o.Name ?? "ohne Namen")</strong>: @string.Join("; ", o.Karten.Where(k => !k.Ungueltig).Select(k => $"{k.Platz}, {k.Art}"))</p>
@@ -102,6 +102,13 @@
 }
 
 @code {
+    /// <summary>Beste Treffer zuerst, ohne Suchtext alle.</summary>
+    private IEnumerable<T> Beste<T>(IEnumerable<T> alle, Func<T, string?> name)
+    {
+        var s = new Suchanfrage(suche);
+        return s.Leer ? alle : alle.Select(x => (x, Punkte: s.Bewerten(name(x)))).Where(x => x.Punkte > 0).OrderByDescending(x => x.Punkte).Select(x => x.x);
+    }
+
     private readonly Dictionary<int, int> stuecke = [];
     private Abendkasse? a;
     private Kassenbon? bon, letzter;

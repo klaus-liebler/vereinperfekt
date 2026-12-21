@@ -137,12 +137,25 @@ public class SucheTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Should.ThrowAsync<FachlicherFehler>(() => gast.GetRequiredService<Allessuche>().SuchenAsync("brinkmann", abbruch: A))).Grundcode.ShouldBe("NICHT_ANGEMELDET");
     }
 
+    /// <summary>Beschwerde von Klaus: Die Suche verzieh keine Tippfehler (FA-205).</summary>
     [Theory]
-    [InlineData("gruen", "Grünfläche Süd", 100)]
-    [InlineData("süd grün", "Grünfläche Süd", 90)]
-    [InlineData("flaeche", "Grünfläche Süd", 75)]
-    [InlineData("strasse", "Grünfläche Süd", 60)]
-    [InlineData("grünflähce", "Grünfläche Süd", 40)]
-    [InlineData("straze", "Grünfläche Süd", 0)]   // Tippfehler zählen nur im Titel
-    public void Bewertung(string suche, string titel, int erwartet) => Suchtext.Bewerten(suche, titel, "Hauptstraße 3").ShouldBe(erwartet);
+    [InlineData("Brinkman", Suchart.Person, "Brinkmann")]
+    [InlineData("Hofman", Suchart.Person, "Hoffmann")]
+    [InlineData("hoffmän", Suchart.Person, "Hoffmann")]
+    [InlineData("Turneir", Suchart.Turnier, null)]
+    [InlineData("jareshauptversamlung", Suchart.Veranstaltung, "Jahreshauptversammlung")]
+    public async Task Tippfehler_finden_trotzdem(string suche, Suchart art, string? titel)
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var gruppen = await SucheAsync(db, "ute.hoffmann", suche);
+        if (titel is null)
+        {
+            gruppen.ShouldNotBeEmpty();
+        }
+        else
+        {
+            gruppen.Single(g => g.Art == art).Treffer[0].Titel.ShouldContain(titel);
+        }
+    }
 }

@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @inject TurnierDienst Dienst
 @inject NavigationManager Navigation
+@inject VereinPerfekt.Application.Veranstaltungen.VeranstaltungsDienst Veranstaltungen
 
 <PageTitle>Turnier anlegen – VereinPerfekt</PageTitle>
 
@@ -13,6 +14,12 @@
 {
     <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
         <label>Name <input @bind="name" required maxlength="120" /></label>
+        @if (rahmen is not null)
+        {
+            <p>Teil der Veranstaltung <a href="veranstaltungen/@rahmen.Id">@rahmen.Angaben.Name</a> am @rahmen.Angaben.Datum.ToString("dd.MM.yyyy"), @rahmen.Angaben.Ort</p>
+        }
+        else
+        {
         <label>
             Ausrichter
             <select @bind="einheitId">
@@ -23,8 +30,9 @@
             </select>
         </label>
         <label>Datum <input type="date" @bind="datum" /></label>
-        <label>Beginn <input type="time" @bind="beginn" /></label>
         <label>Ort <input @bind="ort" maxlength="200" /></label>
+        }
+        <label>Beginn <input type="time" @bind="beginn" /></label>
         <label>
             Regelwerk
             <select @bind="regelwerk" @bind:after="() => variante = 0">
@@ -82,8 +90,26 @@
     private string? fehler;
     private readonly AusschreibungEingabe ausschreibung = new();
 
+    private VereinPerfekt.Application.Veranstaltungen.Veranstaltungsansicht? rahmen;
+
+    /// <summary>Bestehende Veranstaltung, zu der das Turnier gehört.</summary>
+    [SupplyParameterFromQuery] public Guid? Veranstaltung { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
+        if (Veranstaltung is { } v)
+        {
+            try
+            {
+                rahmen = await Veranstaltungen.AnsichtAsync(v);
+                (name, beginn) = (rahmen.Angaben.Name, rahmen.Angaben.Beginn ?? beginn);
+            }
+            catch (FachlicherFehler f)
+            {
+                fehler = f.Message;
+            }
+        }
+
         datum = Dienst.Heute.AddDays(14);
         freigabe = await Dienst.DarfAnlegenAsync();
         einheiten = await Dienst.EinheitenZumLeitenAsync();
@@ -97,7 +123,7 @@
         {
             var (id, _) = await Dienst.AnlegenAsync(new TurnierEntwurf(name, einheitId, datum, beginn, ort, regelwerk, felder, spieldauer, wechselzeit, gruppen, platzDrei,
                 Losziehung.Varianten(regelwerk)[Math.Clamp(variante, 0, Losziehung.Varianten(regelwerk).Count - 1)].Reihenfolge,
-                ausschreibung.MeldeschlussUtc, ausschreibung.Regeln, einzel));
+                ausschreibung.MeldeschlussUtc, ausschreibung.Regeln, einzel, rahmen?.Id));
             Navigation.NavigateTo($"turniere/{id}");
         }
         catch (FachlicherFehler f)

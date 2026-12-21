@@ -180,9 +180,9 @@ const szenen = {
   },
 
   async versammlung() {
-    const v = await seite('ute.hoffmann'); await geh(v, 'versammlungen'); await klick(v, 'a:has-text("Jahreshauptversammlung")'); await foto(v, 'versammlung-vorbereiten-handy');
+    const v = await seite('ute.hoffmann'); await geh(v, 'veranstaltungen?programm=Versammlung'); await klick(v, 'main a:has-text("Jahreshauptversammlung")'); await klick(v, 'a:has-text("Tagesordnung und Einladung")'); await foto(v, 'versammlung-vorbereiten-handy');
     await geh(v, 'verwaltung/satzungsregeln'); await foto(v, 'satzungsregeln-handy');
-    const u = await seite('ute.hoffmann'); await geh(u, 'versammlungen'); await klick(u, 'a:has-text("Vorstandssitzung")'); await klick(u, 'a:has-text("Zur Versammlung")'); await knopf(u, /Einlass öffnen/);
+    const u = await seite('ute.hoffmann'); await geh(u, 'veranstaltungen?programm=Versammlung'); await klick(u, 'main a:has-text("Vorstandssitzung")'); await klick(u, 'main a[href^="versammlungen/"]'); await klick(u, 'a:has-text("Zur Versammlung")'); await knopf(u, /Einlass öffnen/);
     const code = await u.locator('p:has-text("Code zum Abtippen") strong').innerText();
     const k = await seite('bernd.albers'); await k.goto(u.url() + '?code=' + code); await ruhe(k); await knopf(k, 'Ich bin da');
     await u.fill('label:has-text("Code aus") input', code); await knopf(u, 'Ich bin da');

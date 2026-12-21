@@ -78,6 +78,7 @@ public static class Registrierung
         dienste.AddScoped<Application.Verbaende.StatistikDienst>();
         dienste.AddScoped<VorlagenDienst>();
         dienste.AddScoped<DuplizierDienst>();
+        dienste.AddScoped<AssistentDienst>();
         dienste.AddScoped<LaufDienst>();
         dienste.AddScoped<BestellDienst>();
         dienste.AddScoped<SaalplanDienst>();

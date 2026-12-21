@@ -7,13 +7,13 @@
 
 @* Regeln für Versammlungen mit Fundstelle in der Satzung (FA-1201, FA-1302). *@
 <PageTitle>Regeln aus der Satzung – VereinPerfekt</PageTitle>
-<p><a href="versammlungen">Versammlungen</a></p>
+<p><a href="veranstaltungen?programm=Versammlung">Versammlungen</a></p>
 <h1>Regeln aus der Satzung</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
 @if (darf is not null)
 {
-    <p>Danach prüft das Programm Einladung, Stimmrecht und Abstimmungen. Ohne Eintrag gilt ein üblicher Wert. Vergleichen Sie jede Regel mit Ihrer <a href="ordnungen">Satzung</a>. Ab welchem Alter Mitglieder stimmen dürfen, steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
+    <p>Danach prüft das Programm Einladung, Stimmrecht und Abstimmungen; mit den Amtszeiten schlägt es fällige Wahlen vor. Ohne Eintrag gilt ein üblicher Wert. Vergleichen Sie jede Regel mit Ihrer <a href="ordnungen">Satzung</a>. Ab welchem Alter Mitglieder stimmen dürfen, steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
     <p><label>Regeln für <select @bind="einheit" @bind:after="() => AusfuehrenAsync(null)">@foreach (var e in einheiten) { <option value="@e.EinheitId">@(e.Art == Domain.Verein.Einheitsart.Verein ? $"{e.Name}: Mitglieder und Abteilungen" : e.Name)</option> }</select></label></p>
     <ul class="fundliste">
         @foreach (var r in regeln)
@@ -69,6 +69,7 @@
         Regeleinheit.JaNein => r.Gilt.Wert != 0 ? "ja" : "nein",
         Regeleinheit.Tage => $"{r.Gilt.Wert} Tage vorher",
         Regeleinheit.Prozent => r.Gilt.Wert == 0 ? "immer, unabhängig von der Zahl der Anwesenden" : $"{r.Gilt.Wert} % der Stimmberechtigten",
+        Regeleinheit.Jahre => r.Gilt.Wert switch { 0 => "nicht eingetragen", 1 => "1 Jahr", var n => $"{n} Jahre" },
         _ => r.Gilt.Wert == 0 ? "keine" : $"{r.Gilt.Wert}",
     };
 

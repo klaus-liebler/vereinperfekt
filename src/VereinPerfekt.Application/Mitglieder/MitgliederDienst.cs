@@ -78,8 +78,8 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
         if (!string.IsNullOrWhiteSpace(suche))
         {
-            var s = Suchtext.Normalisieren(suche);
-            zeilen = zeilen.Where(z => Suchtext.Normalisieren(z.Sortiername).Contains(s, StringComparison.Ordinal)
+            var s = new Webkern.Suche.Suchanfrage(suche);
+            zeilen = zeilen.Where(z => s.Passt(z.Sortiername, string.Join(' ', z.Einheiten))
                                        || z.Nummer?.ToString(System.Globalization.CultureInfo.InvariantCulture) == suche.Trim());
         }
 

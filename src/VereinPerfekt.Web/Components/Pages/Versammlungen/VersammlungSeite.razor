@@ -7,7 +7,7 @@
 
 @* Vorbereitung: Angaben, Tagesordnung, Anträge, Einladung (UC-1201, UC-1202, UC-1408). *@
 <PageTitle>@(a?.Angaben.Name ?? "Versammlung") – VereinPerfekt</PageTitle>
-<p><a href="versammlungen">Versammlungen</a></p>
+<p>@if (a is not null) { <a href="veranstaltungen/@a.VeranstaltungId">Zur Veranstaltung: Programm, Checkliste, Helfer</a> } else { <a href="veranstaltungen">Veranstaltungen</a> }</p>
 <h1>@(a?.Angaben.Name ?? "Versammlung")</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />

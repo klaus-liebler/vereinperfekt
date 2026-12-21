@@ -6,6 +6,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\VereinPerfekt.Domain\VereinPerfekt.Domain.csproj" />
+    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Suche\Webkern.Suche.csproj" />
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Sicherheit.Daten\Webkern.Sicherheit.Daten.csproj" />
   </ItemGroup>
   <ItemGroup>

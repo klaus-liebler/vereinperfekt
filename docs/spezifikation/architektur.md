@@ -276,7 +276,7 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 
 | Tabelle | Zeitlichkeit | Inhalt |
 | --- | --- | --- |
-| `Satzungsregel` | bitemporal | Frist, Quorum, Stimmrecht … mit Fundstelle; ohne Zeile gilt `Satzungsregeln.Vorgabe` (⚑ Satzung) |
+| `Satzungsregel` | bitemporal | Frist, Quorum, Stimmrecht, Amtszeit … mit Fundstelle; ohne Zeile gilt `Satzungsregeln.Vorgabe` (⚑ Satzung) |
 | `Versammlung` | Arbeitsdaten | Programmpunkt einer Veranstaltung: Form, Beginn, Onlinezugang, Leitung, Protokollführung; eröffnet und geschlossen durch Vorgang; beendet = abgesagt |
 | `Tagesordnungspunkt` | Arbeitsdaten | Reihenfolge, Art, Titel, Erläuterung, Stand und Protokolltext; verweist auf einen Antrag oder den vertagten Punkt |
 | `Versammlungsantrag` | Arbeitsdaten | Antrag eines Mitglieds (Person des Vorgangs); aufgenommen = ein Punkt verweist darauf |
@@ -294,6 +294,8 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 
 Berechnet, nicht gespeichert: ob rechtzeitig eingeladen wurde, ob ein Punkt rechtzeitig angekündigt war (es gibt eine rechtzeitige Einladung, die jünger ist als
 der Punkt) und ob seit der letzten Einladung etwas geändert wurde. Damit das stimmt, lässt sich ein Punkt nach der Einladung nicht mehr umformulieren, nur ersetzen.
+`AssistentDienst` legt Veranstaltungen aus mitgelieferten Vorlagen an (`Veranstaltungsvorlagen`, im Code, keine Tabelle) und ruft dafür die Fachdienste in einer Transaktion;
+`Wahlregeln` berechnet fällige Wahlen aus Funktionen, angenommenen Wahlen und Amtszeiten, gespeichert wird davon nichts.
 `SitzungsDienst` führt durch die Versammlung (`/versammlungen/{id}/sitzung`): Einlass mit QR-Code und Anmeldung, Beschlussfähigkeit, Abstimmung, Wahl, Mitschrift.
 Das Ergebnis einer Abstimmung rechnet `Abstimmungsregeln`, gespeichert sind nur die Zahlen. Wie viele Stimmen im Saal waren, folgt aus den Zeitpunkten der Teilnahmen.
 

@@ -24,22 +24,29 @@ public sealed record Veranstaltungsentwurf(Guid EinheitId, string Name, string O
 
 public sealed record Programmentwurf(Programmart Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort);
 
-/// <summary>Programmpunkt jeder Art. <paramref name="Link"/> führt zu Turnier oder Versammlung; <paramref name="Eigen"/> = hier änderbar.</summary>
-public sealed record Programmteil(Guid Id, string Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort, string? Link, Programmart? Eigen)
+/// <summary>Programmpunkt jeder Art. <paramref name="Link"/> führt zu Turnier oder Versammlung; <paramref name="Eigen"/> = hier änderbar; <paramref name="Stand"/> nur bei Versammlungen.</summary>
+public sealed record Programmteil(Guid Id, string Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort, string? Link, Programmart? Eigen, Versammlungsstand? Stand = null)
 {
     /// <summary>Seite der Leitung, wo <see cref="Link"/> auf die öffentliche Seite führt.</summary>
     public string? Verwalten => Art switch
     {
-        "Turnier" => $"turniere/{Id}",
-        "Lauf" => $"veranstaltungen/laeufe/{Id}",
-        "Kartenverkauf" => $"veranstaltungen/karten/{Id}",
+        Programmarten.Turnier => $"turniere/{Id}",
+        Programmarten.Lauf => $"veranstaltungen/laeufe/{Id}",
+        Programmarten.Kartenverkauf => $"veranstaltungen/karten/{Id}",
         _ => null,
     };
 }
 
+/// <summary>Arten von Programmpunkten mit eigener Tabelle; die übrigen heißen wie ihre <see cref="Programmart"/>.</summary>
+public static class Programmarten
+{
+    public const string Turnier = "Turnier", Versammlung = "Versammlung", Lauf = "Lauf", Kartenverkauf = "Kartenverkauf";
+}
+
 public sealed record Personenwahl(Guid Id, string Name);
 
-public sealed record Veranstaltungszeile(Guid Id, string Name, string Einheit, DateOnly Datum, TimeOnly? Beginn, string Ort, bool Abgesagt, bool Leite);
+/// <param name="Programm">Welche Arten von Programmpunkten die Veranstaltung enthält, jede einmal. Die Veranstaltung selbst hat keine Art.</param>
+public sealed record Veranstaltungszeile(Guid Id, string Name, Guid EinheitId, string Einheit, DateOnly Datum, TimeOnly? Beginn, string Ort, bool Abgesagt, bool Leite, IReadOnlyList<string> Programm);
 
 public sealed record Veranstaltungsliste(IReadOnlyList<Veranstaltungszeile> Kommende, IReadOnlyList<Veranstaltungszeile> Vergangene, bool DarfAnlegen);
 
@@ -78,7 +85,8 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     }
 
     /// <summary>
-    /// Den Rahmen sehen alle Angemeldeten; bei Gremien nur deren Mitglieder und die Leitung, vor der Einladung zu einer Versammlung nur die Leitung.
+    /// Den Rahmen sehen alle Angemeldeten; bei Gremien nur deren Mitglieder und die Leitung, vor der Einladung zu einer Versammlung nur die Leitung,
+    /// wenn sonst nichts im Programm steht.
     /// Wer eine Aufgabe hat, sieht ihn immer.
     /// </summary>
     private async Task<List<(Veranstaltung V, bool Leite)>> SichtbareAsync(IReadOnlyCollection<Veranstaltung> alle, CancellationToken abbruch)
@@ -89,8 +97,10 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var einheiten = (await turniere.EinheitenZumLeitenAsync(abbruch)).Select(e => e.EinheitId).ToHashSet();
         var meine = await Versammlungsrechte.MeineEinheitenAsync(db, ich, Heute, abbruch);
         var gremien = (await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Gremium).Select(e => e.EinheitId).ToListAsync(abbruch)).ToHashSet();
-        var uneingeladen = (await db.Q<Versammlung>().Where(s => ids.Contains(s.VeranstaltungId) && s.BeendetDurchId == null && !db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id))
+        var uneingeladen = (await db.Q<Versammlung>().Where(s => ids.Contains(s.VeranstaltungId) && !db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id))
             .Select(s => s.VeranstaltungId).ToListAsync(abbruch)).ToHashSet();
+        var programm = await ProgrammartenAsync(db, uneingeladen, abbruch);
+        uneingeladen.RemoveWhere(id => programm[id].Any(a => a != Programmarten.Versammlung) || !programm.Contains(id));   // es findet auch anderes statt
         var aufgaben = await db.Q<Aufgabe>().AsNoTracking().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Ebene != null).ToListAsync(abbruch);
         var mitAufgabe = (await Aufgabenbezug.VeranstaltungenAsync(db, aufgaben, abbruch)).Values.Select(b => b.Veranstaltung.Id).ToHashSet();
         return alle.Select(v => (V: v, Leite: leite.Contains(v.Id) || einheiten.Contains(v.EinheitId)))
@@ -102,10 +112,11 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     public async Task<Veranstaltungsliste> ListeAsync(CancellationToken abbruch = default)
     {
         Angemeldet();
-        var ab = Heute.AddYears(-1);
-        var alle = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.OrganisationId == null && v.Datum >= ab).ToListAsync(abbruch);
+        var alle = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.OrganisationId == null).ToListAsync(abbruch);
         var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
-        var zeilen = (await SichtbareAsync(alle, abbruch)).Select(x => new Veranstaltungszeile(x.V.Id, x.V.Name, namen.GetValueOrDefault(x.V.EinheitId, "?"), x.V.Datum, x.V.Beginn, x.V.Ort, x.V.Beendet, x.Leite)).ToList();
+        var sichtbar = await SichtbareAsync(alle, abbruch);
+        var programm = await ProgrammartenAsync(db, sichtbar.Select(x => x.V.Id).ToList(), abbruch);
+        var zeilen = sichtbar.Select(x => new Veranstaltungszeile(x.V.Id, x.V.Name, x.V.EinheitId, namen.GetValueOrDefault(x.V.EinheitId, "?"), x.V.Datum, x.V.Beginn, x.V.Ort, x.V.Beendet, x.Leite, programm[x.V.Id].ToList())).ToList();
         return new(zeilen.Where(z => z.Datum >= Heute).OrderBy(z => z.Datum).ThenBy(z => z.Beginn).ToList(), zeilen.Where(z => z.Datum < Heute).OrderByDescending(z => z.Datum).ToList(),
             (await turniere.DarfAnlegenAsync(abbruch)).Erlaubt);
     }
@@ -126,19 +137,42 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
             offen.Erlaubt ? await WaehlbareAsync(v, abbruch) : []);
     }
 
+    /// <summary>
+    /// Welche Arten von Programmpunkten in den Veranstaltungen stecken, jede einmal. Eine abgesagte Versammlung zählt mit, wenn die ganze Veranstaltung
+    /// abgesagt ist; sonst fände niemand die abgesagte Sitzung wieder.
+    /// </summary>
+    internal static async Task<ILookup<Guid, string>> ProgrammartenAsync(Datenbank db, IReadOnlyCollection<Guid> ids, CancellationToken abbruch)
+    {
+        var alle = (await db.Q<Versammlung>().Where(s => ids.Contains(s.VeranstaltungId) && (s.BeendetDurchId == null || db.Q<Veranstaltung>().Any(v => v.Id == s.VeranstaltungId && v.BeendetDurchId != null)))
+                .Select(s => s.VeranstaltungId).ToListAsync(abbruch)).Select(id => (Id: id, Art: Programmarten.Versammlung))
+            .Concat((await db.Q<Turnier>().Where(t => ids.Contains(t.VeranstaltungId)).Select(t => t.VeranstaltungId).ToListAsync(abbruch)).Select(id => (Id: id, Art: Programmarten.Turnier)))
+            .Concat((await db.Q<Lauf>().Where(l => ids.Contains(l.VeranstaltungId) && l.BeendetDurchId == null).Select(l => l.VeranstaltungId).ToListAsync(abbruch)).Select(id => (Id: id, Art: Programmarten.Lauf)))
+            .Concat((await db.Q<Programmpunkt>().Where(p => ids.Contains(p.VeranstaltungId) && p.BeendetDurchId == null).Select(p => new { p.VeranstaltungId, p.Art }).ToListAsync(abbruch)).Select(p => (Id: p.VeranstaltungId, Art: Anzeige.Text(p.Art))))
+            .Concat((await db.Q<Kartenverkauf>().Where(k => ids.Contains(k.VeranstaltungId) && k.BeendetDurchId == null).Select(k => k.VeranstaltungId).ToListAsync(abbruch)).Select(id => (Id: id, Art: Programmarten.Kartenverkauf)));
+        return alle.Distinct().ToLookup(x => x.Id, x => x.Art);
+    }
+
     /// <summary>Das ganze Programm: Turniere, Versammlungen und einfache Programmpunkte.</summary>
     private async Task<IReadOnlyList<Programmteil>> ProgrammAsync(Veranstaltung v, CancellationToken abbruch)
     {
+        var versammlungen = await db.Q<Versammlung>().AsNoTracking().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null).ToListAsync(abbruch);
+        var ids = versammlungen.Select(s => s.Id).ToList();
+        var eingeladen = await db.Q<Versammlungseinladung>().Where(x => ids.Contains(x.VersammlungId)).Select(x => x.VersammlungId).Distinct().ToListAsync(abbruch);
+        if (eingeladen.Count < ids.Count && !(await Versammlungsrechte.VorbereitenAsync(db, ausfuehrung, Heute, v.EinheitId, abbruch)).Erlaubt)
+        {
+            versammlungen.RemoveAll(s => !eingeladen.Contains(s.Id));   // Mitglieder sehen sie ab der Einladung
+        }
+
         var teile = (await db.Q<Turnier>().AsNoTracking().Where(t => t.VeranstaltungId == v.Id).ToListAsync(abbruch))
-            .Select(t => new Programmteil(t.Id, "Turnier", t.Bezeichnung ?? v.Name, t.Beginn, null, null, $"turniere/{t.Id}/live", null))
-            .Concat((await db.Q<Versammlung>().AsNoTracking().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null).ToListAsync(abbruch))
-                .Select(s => new Programmteil(s.Id, "Versammlung", v.Name, s.Beginn, null, null, $"versammlungen/{s.Id}", null)))
+            .Select(t => new Programmteil(t.Id, Programmarten.Turnier, t.Bezeichnung ?? v.Name, t.Beginn, null, null, $"turniere/{t.Id}/live", null))
+            .Concat(versammlungen
+                .Select(s => new Programmteil(s.Id, Programmarten.Versammlung, v.Name, s.Beginn, null, null, $"versammlungen/{s.Id}", null, VersammlungsDienst.Stand(s, eingeladen.Contains(s.Id)))))
             .Concat((await db.Q<Programmpunkt>().AsNoTracking().Where(p => p.VeranstaltungId == v.Id && p.BeendetDurchId == null).ToListAsync(abbruch))
                 .Select(p => new Programmteil(p.Id, Anzeige.Text(p.Art), p.Titel, p.Beginn, p.Ende, p.Ort, null, p.Art)))
             .Concat((await db.Q<Lauf>().AsNoTracking().Where(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null).ToListAsync(abbruch))
-                .Select(l => new Programmteil(l.Id, "Lauf", l.Bezeichnung, v.Beginn, null, null, $"lauf/{LiveVerteiler.Code(l.Id)}", null)))
+                .Select(l => new Programmteil(l.Id, Programmarten.Lauf, l.Bezeichnung, v.Beginn, null, null, $"lauf/{LiveVerteiler.Code(l.Id)}", null)))
             .Concat((await db.Q<Kartenverkauf>().AsNoTracking().Where(k => k.VeranstaltungId == v.Id && k.BeendetDurchId == null).ToListAsync(abbruch))
-                .Select(k => new Programmteil(k.Id, "Kartenverkauf", k.Bezeichnung, k.Beginn, null, null, $"karten/{LiveVerteiler.Code(k.Id)}", null)));
+                .Select(k => new Programmteil(k.Id, Programmarten.Kartenverkauf, k.Bezeichnung, k.Beginn, null, null, $"karten/{LiveVerteiler.Code(k.Id)}", null)));
         return teile.OrderBy(t => t.Beginn ?? TimeOnly.MaxValue).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
     }
 

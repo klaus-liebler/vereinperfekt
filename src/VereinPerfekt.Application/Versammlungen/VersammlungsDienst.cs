@@ -52,8 +52,8 @@ public sealed record Antragszeile(Guid Id, string Titel, string Text, string Von
 
 public sealed record Einladungszeile(DateTimeOffset Am, bool Rechtzeitig, string? Grund, int Mails, int Briefe, IReadOnlyList<string> NichtErreichbar);
 
-/// <summary>Alles zur Vorbereitung; <c>Geaendert</c> heißt: Seit der letzten Einladung hat sich etwas geändert, ein Nachtrag ist nötig.</summary>
-public sealed record Versammlungsansicht(Guid Id, string Einheit, Versammlungsentwurf Angaben, Versammlungsstand Stand, IReadOnlyList<Punktzeile> Punkte,
+/// <summary>Alles zur Vorbereitung; <c>VeranstaltungId</c> ist der Rahmen, <c>Geaendert</c> heißt: Seit der letzten Einladung hat sich etwas geändert, ein Nachtrag ist nötig.</summary>
+public sealed record Versammlungsansicht(Guid Id, Guid VeranstaltungId, string Einheit, Versammlungsentwurf Angaben, Versammlungsstand Stand, IReadOnlyList<Punktzeile> Punkte,
     IReadOnlyList<Programmzeile> Rahmen, IReadOnlyList<Antragszeile> Antraege, IReadOnlyList<Einladungszeile> Einladungen, DateOnly LetzterEinladungstag, DateOnly LetzterAntragstag,
     Regelwert Ladungsfrist, bool Geaendert, int Mitglieder, int Stimmberechtigte, Freigabe Vorbereiten, Freigabe Aendern, Freigabe AntragStellen);
 
@@ -63,18 +63,6 @@ public sealed record Regelzeile(Satzungsregelart Art, Regeleinheit Einheit, int 
 public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Postausgang postausgang, IPdfErzeuger pdf)
 {
     private static readonly CultureInfo Deutsch = CultureInfo.GetCultureInfo("de-DE");
-
-    private static readonly (Punktart Art, string Titel)[] Mitgliederversammlung =
-    [
-        (Punktart.Formalie, "Begrüßung, Feststellung der ordnungsgemäßen Einladung und der Beschlussfähigkeit"), (Punktart.Formalie, "Genehmigung der Tagesordnung und des letzten Protokolls"),
-        (Punktart.Bericht, "Bericht des Vorstands"), (Punktart.Bericht, "Kassenbericht"), (Punktart.Bericht, "Bericht der Kassenprüfung"), (Punktart.Entlastung, "Entlastung des Vorstands"),
-        (Punktart.Wahl, "Wahlen"), (Punktart.Verschiedenes, "Verschiedenes"),
-    ];
-
-    private static readonly (Punktart Art, string Titel)[] Sitzung =
-    [
-        (Punktart.Formalie, "Begrüßung und Beschlussfähigkeit"), (Punktart.Formalie, "Protokoll der letzten Sitzung"), (Punktart.Bericht, "Berichte"), (Punktart.Verschiedenes, "Verschiedenes"),
-    ];
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -110,7 +98,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         db.Anwenden(Zeitachse.Setzen(bisher, new Satzungsregel { EinheitId = einheitId, Art = art, Wert = wert, Fundstelle = Leer(fundstelle) }, ab, null,
             db.NeuerVorgang("Regel aus der Satzung geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"„{Anzeige.Text(art)}“ gilt ab {ab:dd.MM.yyyy}.", new Folgeschritt("Versammlungen", "/versammlungen", true));
+        return NaechsteSchritte.Mit($"„{Anzeige.Text(art)}“ gilt ab {ab:dd.MM.yyyy}.", new Folgeschritt("Versammlungen", "/veranstaltungen?programm=Versammlung", true));
     }
 
     private async Task<Einheitsart> RegeleinheitAsync(Guid id, CancellationToken abbruch) =>
@@ -141,20 +129,42 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             verwaltet is null || verwaltet.Count > 0);
     }
 
-    public async Task<(Guid Id, NaechsteSchritte Schritte)> AnlegenAsync(Versammlungsentwurf e, CancellationToken abbruch = default)
+    public Task<(Guid Id, NaechsteSchritte Schritte)> AnlegenAsync(Versammlungsentwurf e, CancellationToken abbruch = default) => AnlegenAsync(e, null, null, abbruch);
+
+    /// <summary>Legt die Versammlung an, mit eigener Veranstaltung oder als Programmpunkt einer bestehenden.</summary>
+    /// <param name="e">Angaben; bei einer bestehenden Veranstaltung gelten deren Name, Tag und Einheit.</param>
+    /// <param name="tagesordnung">Eigene Punkte; leer = die übliche Tagesordnung.</param>
+    /// <param name="veranstaltungId">Bestehende Veranstaltung.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    public async Task<(Guid Id, NaechsteSchritte Schritte)> AnlegenAsync(Versammlungsentwurf e, IReadOnlyList<Punktvorlage>? tagesordnung, Guid? veranstaltungId, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(e);
+        var r = veranstaltungId is { } rahmenId
+            ? await db.Q<Veranstaltung>().FirstOrDefaultAsync(x => x.Id == rahmenId && x.OrganisationId == null && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Veranstaltung gibt es nicht oder sie ist abgesagt.")
+            : null;
+        e = r is null ? e : e with { EinheitId = r.EinheitId, Name = r.Name, Datum = r.Datum };
         (await Versammlungsrechte.VorbereitenAsync(db, ausfuehrung, Heute, e.EinheitId, abbruch)).Sicherstellen();
         var regeln = await PruefenAsync(e, abbruch);
-        var einheit = await db.Gueltig<Einheitsangaben>(Heute).FirstOrDefaultAsync(x => x.EinheitId == e.EinheitId, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Einheit gibt es nicht.");
-        var vorgang = db.NeuerVorgang("Versammlung angelegt", ausfuehrung, zeit);
-        var r = new Veranstaltung { EinheitId = e.EinheitId, Name = e.Name.Trim(), Ort = Ort(e), Datum = e.Datum, Beginn = e.Beginn };
-        var v = new Versammlung { VeranstaltungId = r.Id, Form = e.Form, Beginn = e.Beginn, Onlinezugang = Leer(e.Onlinezugang) };
-        r.AngelegtVon(vorgang);
-        v.AngelegtVon(vorgang);
-        db.AddRange(r, v);
+        if (r is not null && await db.Q<Versammlung>().AnyAsync(x => x.VeranstaltungId == r.Id && x.BeendetDurchId == null, abbruch))
+        {
+            throw new FachlicherFehler("SCHON_VERSAMMLUNG", "Zu dieser Veranstaltung gehört schon eine Versammlung.");
+        }
 
-        var vertagt = await TagesordnungAsync(db, v.Id, e.EinheitId, (einheit.Art == Einheitsart.Gremium ? Sitzung : Mitgliederversammlung).Select(p => new Tagesordnungspunkt { Art = p.Art, Titel = p.Titel }).ToList(), vorgang, abbruch);
+        var einheit = await db.Gueltig<Einheitsangaben>(Heute).FirstOrDefaultAsync(x => x.EinheitId == e.EinheitId, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Einheit gibt es nicht.");
+        var punkte = (tagesordnung ?? (einheit.Art == Einheitsart.Gremium ? Tagesordnungen.Sitzung : Tagesordnungen.Mitgliederversammlung))
+            .Select(p => new Tagesordnungspunkt { Art = Enum.IsDefined(p.Art) ? p.Art : Punktart.Verschiedenes, Titel = Kurz(p.Titel, "Bitte jedem Punkt der Tagesordnung einen Titel geben") }).ToList();
+        var vorgang = db.NeuerVorgang("Versammlung angelegt", ausfuehrung, zeit);
+        if (r is null)
+        {
+            r = new Veranstaltung { EinheitId = e.EinheitId, Name = e.Name.Trim(), Ort = Ort(e), Datum = e.Datum, Beginn = e.Beginn };
+            r.AngelegtVon(vorgang);
+            db.Add(r);
+        }
+
+        var v = new Versammlung { VeranstaltungId = r.Id, Form = e.Form, Beginn = e.Beginn, Onlinezugang = Leer(e.Onlinezugang) };
+        v.AngelegtVon(vorgang);
+        db.Add(v);
+        var vertagt = await TagesordnungAsync(db, v.Id, e.EinheitId, punkte, vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);
         var bis = regeln.LetzterEinladungstag(e.Datum);
         return (v.Id, NaechsteSchritte.Mit($"„{r.Name}“ ist angelegt{(vertagt > 0 ? $", {vertagt} vertagte Punkte sind übernommen" : "")}. " +
@@ -225,6 +235,13 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         grund = Kurz(grund, "Bitte einen Grund angeben, er steht in der Absage");
         var vorgang = db.NeuerVorgang("Versammlung abgesagt", ausfuehrung, zeit, grund);
         g.V.BeendetVon(vorgang);
+        var auchRahmen = !(await Veranstaltungen.VeranstaltungsDienst.ProgrammartenAsync(db, [g.Rahmen.Id], abbruch))[g.Rahmen.Id].Any(a => a != Veranstaltungen.Programmarten.Versammlung);
+        if (auchRahmen)
+        {
+            g.Rahmen.BeendetVon(vorgang);   // ohne Versammlung bliebe eine leere Veranstaltung stehen
+            await Veranstaltungen.SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, g.Rahmen, $"Abgesagt: {g.Rahmen.Name}", $"„{g.Rahmen.Name}“ am {g.Rahmen.Datum:dd.MM.yyyy} fällt aus, Ihre Schicht entfällt. Grund: {grund}", abbruch);
+        }
+
         var eingeladen = await (from e in db.Q<Einladungsempfaenger>()
                                 join x in db.Q<Versammlungseinladung>() on e.VersammlungseinladungId equals x.Id
                                 where x.VersammlungId == id
@@ -241,7 +258,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"„{g.Rahmen.Name}“ ist abgesagt."
             + (mails.Count > 0 ? $" Mails im Postausgang: {mails.Count}." : "") + (eingeladen.Count > mails.Count ? $" Eingeladene ohne Mailadresse: {eingeladen.Count - mails.Count}, bitte anders Bescheid sagen." : ""),
-            new Folgeschritt("Versammlungen", "/versammlungen", true));
+            auchRahmen ? new Folgeschritt("Veranstaltungen", "/veranstaltungen", true) : new Folgeschritt(g.Rahmen.Name, $"/veranstaltungen/{g.Rahmen.Id}", true));
     }
 
     // ---- Ansicht ----
@@ -273,7 +290,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             : g.V.Beendet || g.V.EroeffnetDurchId is not null ? Freigabe.Nein("ZU_SPAET", "Die Tagesordnung ist geschlossen.")
             : Heute > regeln.LetzterAntragstag(g.Rahmen.Datum) ? Freigabe.Nein("ANTRAGSFRIST", $"Anträge waren bis {regeln.LetzterAntragstag(g.Rahmen.Datum):dd.MM.yyyy} möglich. Dringliche Anträge stellen Sie in der Versammlung.", "Versammlungsleitung")
             : Freigabe.Ja;
-        return new(id, g.Einheit.Name, new(g.Rahmen.EinheitId, g.Rahmen.Name, g.Rahmen.Datum, g.V.Beginn, g.Rahmen.Ort, g.V.Form, g.V.Onlinezugang), Stand(g.V, einladungen.Count > 0),
+        return new(id, g.Rahmen.Id, g.Einheit.Name, new(g.Rahmen.EinheitId, g.Rahmen.Name, g.Rahmen.Datum, g.V.Beginn, g.Rahmen.Ort, g.V.Form, g.V.Onlinezugang), Stand(g.V, einladungen.Count > 0),
             punkte.Select((p, i) => new Punktzeile(p.Id, i + 1, p.Art, p.Titel, p.Text, p.Stand,
                 einladungen.Count > 0 && !einladungen.Any(e => e.Vorgang.Zeitpunkt >= p.AngelegtDurch.Zeitpunkt && Rechtzeitig(e.Vorgang.Zeitpunkt)), p.VertagterPunktId is not null,
                 antraege.FirstOrDefault(a => a.Id == p.VersammlungsantragId) is { } a ? Von(a) : null, unterlagen[p.Id].ToList())).ToList(),

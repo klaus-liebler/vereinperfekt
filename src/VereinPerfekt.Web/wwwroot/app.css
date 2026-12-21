@@ -660,5 +660,17 @@ ul.fundliste > li.baum-3 { margin-left: 4.5rem; }
 ul.fundliste > li[aria-current="true"] { border-color: var(--vp-grund); border-width: 2px; }
 
 /* Bausteine aus webkern in den Farben des Vereins */
-:root { --webkern-termin: var(--vp-schwach); --webkern-reserviert: var(--vp-gold-schwach); --webkern-gesperrt: #E4E4E4; --webkern-warnung: #A32A1B; --webkern-warnung-hell: #FBE9E6; }
+:root { --webkern-termin: var(--vp-schwach); --webkern-reserviert: var(--vp-gold-schwach); --webkern-gesperrt: #E4E4E4; --webkern-warnung: #A32A1B; --webkern-warnung-hell: #FBE9E6; --webkern-rand: var(--vp-linie); --webkern-gewaehlt: var(--vp-grund); --webkern-gewaehlt-text: #fff; }
+.filterfelder { display: flex; flex-wrap: wrap; gap: .75rem; }
+.filterfelder label { display: grid; gap: .25rem; min-width: 0; font-size: .9rem; }
+.filterfelder :is(select, input) { width: auto; max-width: 100%; }
+.webkern-treffer { margin: 0 0 .5rem; color: var(--webkern-leise); font-size: .9rem; }
+.marken { display: flex; flex-wrap: wrap; gap: .35rem; }
+.marken span { padding: .05rem .6rem; border: 1px solid var(--vp-linie); border-radius: 999px; font-size: .8rem; }
+.tagesordnung ol { display: grid; gap: .5rem; margin: 0; padding-left: 1.6rem; }
+.tagesordnung li > * { vertical-align: top; }
+.tagesordnung li { display: list-item; }
+.tagesordnung li > span { display: inline-block; width: calc(100% - 6.5rem); }
+.tagesordnung li textarea { display: block; width: 100%; min-height: 2.75rem; box-sizing: border-box; field-sizing: content; resize: vertical; }
+.tagesordnung li small { display: block; color: var(--webkern-leise); }
 .webkern-fotos { border: 1px solid var(--vp-linie); border-radius: 8px; }

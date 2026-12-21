@@ -121,7 +121,7 @@
     }
 
     private bool Passt(Ausgabezeile b) => suche.Length == 0 ? Bestellung is null || b.Id == Bestellung
-        : Suchtext.Normalisieren($"{b.Name} {b.Mail}").Contains(Suchtext.Normalisieren(suche), StringComparison.Ordinal);
+        : new Suchanfrage(suche).Passt(b.Name, b.Mail);
 
     private (Artikelzeile Artikel, Variantenzeile Variante) Finden(Guid v) => a!.Artikel.SelectMany(x => x.Varianten.Select(y => (x, y))).First(z => z.y.Id == v);
 

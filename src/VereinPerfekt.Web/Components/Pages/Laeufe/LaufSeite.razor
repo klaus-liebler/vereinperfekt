@@ -195,7 +195,7 @@
 
     private IEnumerable<Teilnehmerzeile> Treffer()
     {
-        var gesucht = Suchtext.Normalisieren(suche);
+        var gesucht = new Suchanfrage(suche);
         return teilnehmende.Where(z => z.Abgemeldet == (filter == "ab") && filter switch
             {
                 "offen" => z.Startgeld == Startgeldstand.Offen,
@@ -204,7 +204,7 @@
                 "rueckruf" => z.Rueckruf,
                 "doppelt" => z.Doppelt,
                 _ => true,
-            } && (gesucht.Length == 0 || z.Nummer.Split(' ')[0] == suche.Trim() || Suchtext.Normalisieren(z.Name).Contains(gesucht, StringComparison.Ordinal)))
+            } && (z.Nummer.Split(' ')[0] == suche.Trim() || gesucht.Passt(z.Name)))
             .OrderBy(z => z.Name, StringComparer.CurrentCulture);
     }
 

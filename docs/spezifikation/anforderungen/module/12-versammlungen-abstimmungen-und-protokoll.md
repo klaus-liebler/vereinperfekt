@@ -17,6 +17,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1207 | Beschlüsse in die Beschlusssammlung übernehmen; Satzungsänderung → Anmeldung zum Vereinsregister vorbereiten | System | Registeranmeldung (Notar) vorbereiten | 1 |
 | UC-1208 | Vorstandssitzungen und Abteilungsversammlungen mit gleichem Ablauf, Umlaufbeschluss per App | Vorstand | – | 1 |
 | UC-1209 | Parteiverein: Aufstellungsversammlung mit Wahlvorschlägen, Niederschrift nach Wahlrecht ⚑ | Vorstand | Unterlagen für Wahlamt erzeugen | 3 |
+| UC-1210 | Fällige Wahlen beim Vorbereiten einer Versammlung vorgeschlagen bekommen (umgesetzt 21.12.2026) | Vorstand, Abteilungsleitung | Vorschläge abwählen, umformulieren, ergänzen | 1 |
 
 ## Funktionale Anforderungen
 
@@ -29,3 +30,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1205 | Protokoll als PDF mit Signatur der Unterzeichnenden (Signatur im Browser, Muster SchulPerfekt FA-2107) | Soll | 2 |
 | FA-1206 | 30-Minuten-Korrekturregel und Rückfrage vor Folgenreichem (aus FraktionPerfekt) | Muss | 1 |
 | FA-1207 | **Versammlung als Programmpunkt einer Veranstaltung** (Klaus, 20.12.2026, FA-1408): Jede Versammlung hängt an einer Veranstaltung (Modul 14); Ladungsfrist, Tagesordnung, Anwesenheit, Stimmrecht, Beschlussfähigkeit, Abstimmungen und Protokoll gehören nur zum Programmpunkt Versammlung. Ein Rahmenprogramm (Ehrungen, Imbiss, Geselliges) ändert weder Frist noch Quorum; das Protokoll umfasst nur den Versammlungsteil, Ehrungen können als Tagesordnungspunkt darauf verweisen | Muss | 1 |
+| FA-1208 | ✅ **Wahlvorschläge aus Amtszeiten** (Klaus, 21.12.2026): Aus den Ämtern im Programm, dem Tag der letzten Wahl (auch einer Wiederwahl in einer Abstimmung) und der Amtszeit in den Satzungsregeln (Vorstand, Kassenprüfung, weitere Ämter) berechnet das Programm, welche Wahlen anstehen. Angekreuzt ist, was bis sechs Monate nach der Versammlung endet oder als Pflichtamt unbesetzt ist; was bis zwölf Monate danach endet, steht nicht angekreuzt dabei. Fehlt die Amtszeit, sagt der Assistent das und verweist auf die Satzungsregeln. Es bleibt ein Vorschlag, die Satzung geht vor ⚑ prüfen | Muss | 1 |

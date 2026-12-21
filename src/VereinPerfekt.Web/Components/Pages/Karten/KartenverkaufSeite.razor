@@ -107,9 +107,9 @@
 
     private IEnumerable<Bestellzeile> Treffer()
     {
-        var gesucht = Suchtext.Normalisieren(suche);
+        var gesucht = new Suchanfrage(suche);
         return bestellungen.Where(b => filter switch { "offen" => b.OffenCent > 0, "erstatten" => b.ZuErstattenCent > 0, _ => true }
-                                       && (gesucht.Length == 0 || Suchtext.Normalisieren($"{b.Name} {b.Mail}").Contains(gesucht, StringComparison.Ordinal)));
+                                       && gesucht.Passt(b.Name, b.Mail));
     }
 
     private Task EinlassAsync() => AusfuehrenAsync(async () =>

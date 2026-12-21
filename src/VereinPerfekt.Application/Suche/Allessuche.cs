@@ -17,6 +17,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Suche;
 
 namespace VereinPerfekt.Application.Suche;
 
@@ -37,8 +38,6 @@ public enum Suchart
     Auswaertsturnier,
     [Description("Liga und Ergebnisse")]
     Fremdwettbewerb,
-    [Description("Versammlungen")]
-    Versammlung,
     [Description("Beschlüsse")]
     Beschluss,
     [Description("Satzung und Ordnungen")]
@@ -77,7 +76,7 @@ public sealed record Suchgruppe(Suchart Art, int Anzahl, IReadOnlyList<Suchtreff
 /// sind bewusst nicht dabei.
 /// </summary>
 public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, HeuteDienst heute, VeranstaltungsDienst veranstaltungen,
-    AuswaertsDienst auswaerts, VersammlungsDienst versammlungen, BeschlussDienst beschluesse, OrdnungsDienst ordnungen, AufgabenDienst aufgaben, ZahlungsDienst zahlungen,
+    AuswaertsDienst auswaerts, BeschlussDienst beschluesse, OrdnungsDienst ordnungen, AufgabenDienst aufgaben, ZahlungsDienst zahlungen,
     InventarDienst inventar, ShopDienst shop, SponsorDienst sponsoren, KampagnenDienst kampagnen, FoerderDienst foerderung, FundbueroDienst fundbuero, RaumDienst raeume, Fremdergebnisse.FremdergebnisDienst ergebnisse)
 {
     public const int JeGruppe = 5, Hoechstens = 100, Mindestlaenge = 2, Hoechstlaenge = 100, Terminvorschau = 90;
@@ -89,7 +88,8 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     {
         var ich = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
         text = text?.Trim() ?? string.Empty;
-        if (text.Length is < Mindestlaenge or > Hoechstlaenge || Suchtext.Woerter(text).Count == 0)
+        var suche = new Suchanfrage(text);
+        if (text.Length is < Mindestlaenge or > Hoechstlaenge || suche.Leer)
         {
             return [];
         }
@@ -100,14 +100,14 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             IReadOnlyList<Fund> funde;
             try
             {
-                funde = await LesenAsync(art, ich, text, abbruch);
+                funde = await LesenAsync(art, ich, text, suche, abbruch);
             }
             catch (FachlicherFehler)
             {
                 continue;   // kein Leserecht: als gäbe es die Datenart nicht
             }
 
-            var treffer = funde.Select(f => new Suchtreffer(f.Titel, f.Zusatz, f.Ziel, f.Sicher ?? Suchtext.Bewerten(text, f.Titel, $"{f.Zusatz} {f.Auch}")))
+            var treffer = funde.Select(f => new Suchtreffer(f.Titel, f.Zusatz, f.Ziel, f.Sicher ?? suche.Bewerten(f.Titel, $"{f.Zusatz} {f.Auch}")))
                 .Where(t => t.Bewertung > 0).OrderByDescending(t => t.Bewertung).ToList();   // gleich gut: Reihenfolge des Fachdienstes
             if (treffer.Count > 0)
             {
@@ -122,7 +122,7 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     /// <param name="Sicher">Der Fachdienst hat selbst gesucht; seine Bewertung gilt.</param>
     private sealed record Fund(string Titel, string? Zusatz, string Ziel, string? Auch = null, int? Sicher = null);
 
-    private async Task<IReadOnlyList<Fund>> LesenAsync(Suchart art, Guid ich, string text, CancellationToken abbruch) => art switch
+    private async Task<IReadOnlyList<Fund>> LesenAsync(Suchart art, Guid ich, string text, Suchanfrage suche, CancellationToken abbruch) => art switch
     {
         Suchart.Person => (await mitglieder.ListeAsync(Heute, abbruch: abbruch))
             .Select(m => new Fund(m.Anzeigename, Reihe([m.Nummer is { } nr ? $"Nr. {nr}" : null, .. m.Einheiten]), $"personen/{m.PersonId}", m.Sortiername)).ToList(),
@@ -137,10 +137,9 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             .Select(t => new Fund(t.Name, Reihe([Tag(t.Datum), t.Ort]), $"turniere/{t.Id}")).ToList(),
         Suchart.Auswaertsturnier => (await auswaerts.ListeAsync(abbruch)).Select(a => new Fund(a.Name, Reihe([Tag(a.Datum), a.Mannschaft, a.Veranstalter]), $"auswaerts/{a.Id}")).ToList(),
         Suchart.Fremdwettbewerb => (await ergebnisse.ListeAsync(abbruch)).Select(w => new Fund(w.Bezeichnung, w.Mannschaft, $"ergebnisse/{w.Id}")).ToList(),
-        Suchart.Versammlung => Beide(await versammlungen.ListeAsync(abbruch)).Select(v => new Fund(v.Name, Reihe([Tag(v.Datum), v.Einheit, v.Ort]), $"versammlungen/{v.Id}")).ToList(),
         Suchart.Beschluss => (await beschluesse.LageAsync(abbruch: abbruch)).Beschluesse
             .Select(b => new Fund(b.Text, Reihe([Tag(b.Datum), b.Einheit, b.Vertraulich is null ? null : "vertraulich"]), $"beschluesse#beschluss-{b.Id}")).ToList(),
-        Suchart.Ordnung => await OrdnungenAsync(text, abbruch),
+        Suchart.Ordnung => await OrdnungenAsync(text, suche, abbruch),
         Suchart.Aufgabe => await AufgabenAsync(abbruch),
         Suchart.Rechnung => (await zahlungen.ForderungenAsync(abbruch: abbruch))
             .Select(f => new Fund($"Rechnung {f.Nummer}", Reihe([f.Zahler, $"fällig {Tag(f.Faellig)}"]), f.ZahlerPersonId is { } p ? $"finanzen/person/{p}" : "finanzen/offen")).ToList(),
@@ -156,20 +155,17 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         _ => throw new ArgumentOutOfRangeException(nameof(art), art, null),
     };
 
-    /// <summary>Versammlungen stehen in einer eigenen Gruppe.</summary>
     private async Task<IReadOnlyList<Fund>> VeranstaltungenAsync(CancellationToken abbruch)
     {
         var l = await veranstaltungen.ListeAsync(abbruch);
-        var mitVersammlung = (await db.Q<Domain.Versammlungen.Versammlung>().Select(v => v.VeranstaltungId).ToListAsync(abbruch)).ToHashSet();
-        return l.Kommende.Concat(l.Vergangene).Where(v => !mitVersammlung.Contains(v.Id))
-            .Select(v => new Fund(v.Name, Reihe([Tag(v.Datum), v.Einheit, v.Ort, v.Abgesagt ? "abgesagt" : null]), $"veranstaltungen/{v.Id}")).ToList();
+        return l.Kommende.Concat(l.Vergangene).Select(v => new Fund(v.Name, Reihe([Tag(v.Datum), string.Join(", ", v.Programm), v.Einheit, v.Ort, v.Abgesagt ? "abgesagt" : null]), $"veranstaltungen/{v.Id}")).ToList();
     }
 
     /// <summary>Zuerst die Ordnungen nach Namen, dann Abschnitte, in denen der Text vorkommt.</summary>
-    private async Task<IReadOnlyList<Fund>> OrdnungenAsync(string text, CancellationToken abbruch)
+    private async Task<IReadOnlyList<Fund>> OrdnungenAsync(string text, Suchanfrage suche, CancellationToken abbruch)
     {
         var namen = (await ordnungen.ListeAsync(abbruch)).Select(o => new Fund(o.Name, Anzeige.Text(o.Art), $"ordnungen/{o.Id}"));
-        return namen.Concat((await ordnungen.SuchenAsync(text, abbruch)).Select(t => new Fund(t.Titel, t.Ordnung, $"ordnungen/{t.OrdnungId}", Sicher: Math.Max(50, Suchtext.Bewerten(text, t.Titel, null))))).ToList();
+        return namen.Concat((await ordnungen.SuchenAsync(text, abbruch)).Select(t => new Fund(t.Titel, t.Ordnung, $"ordnungen/{t.OrdnungId}", Sicher: Math.Max(50, suche.Bewerten(t.Titel))))).ToList();
     }
 
     private async Task<IReadOnlyList<Fund>> AufgabenAsync(CancellationToken abbruch)
@@ -199,8 +195,6 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var anschriften = await Briefe.AnschriftenAsync(db, Heute, treffer.Select(Person).ToList(), abbruch);
         return treffer.Select(t => anschriften.TryGetValue(Person(t), out var a) ? t with { Zusatz = Reihe([$"{a.Strasse}, {a.Ort}", t.Zusatz]) } : t).ToList();
     }
-
-    private static IEnumerable<Versammlungszeile> Beide(Versammlungsliste l) => l.Kommende.Concat(l.Vergangene);
 
     private static string Tag(DateOnly tag) => tag.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 

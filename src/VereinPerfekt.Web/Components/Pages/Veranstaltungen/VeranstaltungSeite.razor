@@ -2,6 +2,8 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Web.Components.Pages.Versammlungen
 @using VereinPerfekt.Domain.Veranstaltungen
 @inject VeranstaltungsDienst Dienst
 @inject AufgabenDienst Aufgaben
@@ -11,6 +13,7 @@
 @inject GastserviceDienst Gastservice
 @inject VereinPerfekt.Application.Laeufe.LaufDienst Laeufe
 @inject VereinPerfekt.Application.Karten.KartenDienst Karten
+@inject VersammlungsDienst Versammlungen
 @inject NavigationManager Navigation
 
 @* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
@@ -41,8 +44,14 @@
         {
             <li @key="p.Id">
                 <p><strong>@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr: " : "")@p.Titel</strong> (@p.Art)@(p.Ort is { } o ? $", {o}" : "")
-                    @if (p.Link is { } link) { <text> · </text><a href="@link" aria-label="@($"{p.Titel} öffnen")">Öffnen</a> }
+                    @if (p.Link is { } link && p.Stand is null) { <text> · </text><a href="@link" aria-label="@($"{p.Titel} öffnen")">Öffnen</a> }
                     @if (p.Verwalten is { } verwalten && a.Leiten.Erlaubt) { <text> · </text><a href="@verwalten" aria-label="@($"{p.Titel} verwalten")">Verwalten</a> }</p>
+                @if (p.Stand is { } stand)
+                {
+                    <p><span class="status @(stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(stand)</span>
+                        <a href="versammlungen/@p.Id">Tagesordnung und Einladung</a>
+                        @if (stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (stand == Versammlungsstand.Eingeladen && a.Angaben.Datum == Dienst.Heute)) { <a href="versammlungen/@p.Id/sitzung">@(stand == Versammlungsstand.Geschlossen ? "Verlauf und Ergebnisse" : "Zur Versammlung")</a> }</p>
+                }
                 @if (p.Eigen is not null && a.Leiten.Erlaubt)
                 {
                     <details><summary aria-label="@($"Ändern: {p.Titel}")">Ändern</summary>
@@ -58,6 +67,12 @@
         <details><summary>Programmpunkt ergänzen</summary><Programmformular Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAnlegenAsync(Id, e))" /></details>
         @if (verkauf is not null)
         {
+            @if (a.Programm.All(p => p.Stand is null))
+            {
+            <details><summary>Versammlung ergänzen</summary><Versammlungsangaben Angaben="versammlung" ImRahmen Knopf="Ergänzen" Speichern="VersammlungAnlegenAsync" />
+                <p class="fussnote">Es entsteht eine übliche Tagesordnung, die Sie noch ändern können. Eingeladen wird erst danach.</p></details>
+            }
+            <p><a href="turniere/neu?veranstaltung=@Id">Turnier ergänzen</a></p>
             <details><summary>Lauf mit offener Anmeldung ergänzen</summary><VereinPerfekt.Web.Components.Pages.Laeufe.Laufformular Tag="a.Angaben.Datum" Speichern="LaufAnlegenAsync" /></details>
             <details><summary>Kartenverkauf ergänzen</summary><VereinPerfekt.Web.Components.Pages.Karten.Verkaufsformular Auswahl="verkauf" Tag="a.Angaben.Datum" Vorschlag="@a.Angaben.Name" Beginn="a.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" /></details>
         }
@@ -150,6 +165,7 @@
     private IReadOnlyList<Stellenzeile>? stellen;
     private Vorjahr? vorjahr;
     private VereinPerfekt.Application.Karten.Verkaufsauswahl? verkauf;
+    private Versammlungsentwurf versammlung = null!;
     private string neuerName = string.Empty;
     private DateOnly neuerTag;
     private FachlicherFehler? fehler;
@@ -173,6 +189,7 @@
             // erst alles laden, dann zeigen: Bausteine wie die Vorlagenwahl laden selbst und teilen sich die Datenbankverbindung
             var neu = await Dienst.AnsichtAsync(Id);
             verkauf = neu.Leiten.Erlaubt && neu.Angaben.Datum >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
+            versammlung = new(neu.Angaben.EinheitId, neu.Angaben.Name, neu.Angaben.Datum, neu.Angaben.Beginn ?? new(19, 0), neu.Angaben.Ort, Domain.Versammlungen.Versammlungsform.Praesenz, null);
             stellen = await Gastservice.StellenAsync(Id);
             (c, plan, vorjahr, gaeste, a) = (await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id), neu);
             (neuerName, neuerTag) = NaechstesMal(a.Angaben);
@@ -196,6 +213,8 @@
     }
 
     private Task VerkaufAnlegenAsync(VereinPerfekt.Application.Karten.Verkaufsangaben e) => WeiterAsync(async () => $"veranstaltungen/karten/{(await Karten.AnlegenAsync(Id, e)).Id}");
+
+    private Task VersammlungAnlegenAsync(Versammlungsentwurf e) => WeiterAsync(async () => $"versammlungen/{(await Versammlungen.AnlegenAsync(e, null, Id)).Id}");
 
     private Task LaufAnlegenAsync(VereinPerfekt.Application.Laeufe.Laufangaben e) => WeiterAsync(async () => $"veranstaltungen/laeufe/{(await Laeufe.AnlegenAsync(Id, e)).Id}");
 

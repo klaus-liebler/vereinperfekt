@@ -64,5 +64,5 @@
     protected override async Task OnInitializedAsync() => a = await Dienst.AnsichtAsync();
 
     private bool Passt(Stueckzeile z) => (!frei || z.Stand == "da") && (kategorie.Length == 0 || z.Stueck.Kategorie.ToString() == kategorie)
-        && (suche.Length == 0 || Suchtext.Normalisieren($"{z.Nummer} {z.Stueck.Bezeichnung} {z.Stueck.Modell} {z.Stueck.Seriennummer} {z.Ort}").Contains(Suchtext.Normalisieren(suche), StringComparison.Ordinal));
+        && new Suchanfrage(suche).Passt(z.Stueck.Bezeichnung, $"{z.Nummer} {z.Stueck.Modell} {z.Stueck.Seriennummer} {z.Ort}");
 }
