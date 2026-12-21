@@ -11,9 +11,12 @@ ORDNER = Path(__file__).resolve().parent
 TITEL = 'Eine turbulente Woche beim SC26 Greven'
 FUSS = 'Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten'
 
-# Module der Spezifikation, die es noch nicht als Bildschirm gibt (Ausblick-Folie)
-OHNE_BILD = {'15': 'Kasse, Tickets und Platzreservierung', '11': 'Ergebnisse fremder Turniere', '16': 'Inventar und Ausleihe', '17': 'Verbände und Ehrungen',
-             '19': 'Vergütung für Trainerinnen und Trainer', '24': 'Sponsoren', '25': 'Vereinsshop', '26': 'Hallenregie'}
+# Was noch fehlt (Ausblick-Folie): Titel, Text
+OFFEN = [
+    ('Bezahlen im Netz', 'PayPal und Karte sind über Mollie angebunden, bisher aber nur mit einer Testkasse geprüft.'),
+    ('Probe mit der Bank', 'Die Lastschriftdatei folgt dem Bankformat. Der erste echte Einzug beginnt mit einer Probedatei.'),
+    ('Rechtliche Durchsicht', 'Bescheinigungen, Kassenregeln und Musikrechte sind mit einem Prüfzeichen markiert.'),
+]
 
 # (Tag, Titel, Einleitung, Szenen); Szene: (Zeit, Wer, Titel, Text, Bild[er], Module, Nutzen-Marke, Nutzen-Satz, Sprechernotiz)
 TAGE = [
@@ -36,6 +39,10 @@ TAGE = [
          'Am Feld hängt ein QR-Code. Wer zählt, tippt Tore am Handy. Den Endstand meldet man erst nach dem Abpfiff.',
          'sa-feld', ['08'], 'Für die Helfenden', 'Niemand braucht ein Konto oder eine Einweisung.',
          'Der Link gilt nur für dieses Feld und dieses Turnier. Fällt das Netz in der Halle aus, merkt sich das Handy die Eingaben und schickt sie später. Widersprechen sich zwei Meldungen, entscheidet die Turnierleitung.'),
+        ('10:50', 'Mannschaften an Feld 1', 'Groß genug für die letzte Reihe',
+         'Jedes Feld hat seinen eigenen Monitor: Wappen, Spielstand, Spieluhr. Tabelle und nächste Spiele schieben sich nur an den Rand, der Spielstand bleibt immer sichtbar.',
+         'sa-feldmonitor', ['09', '08'], 'Für die Kinder', 'Das eigene Wappen neben dem eigenen Spielstand.',
+         'Die Adresse ist kurz genug zum Abtippen und bleibt während des Turniers gleich. Die Spieluhr läuft ab dem Anpfiff am Feld, der Plan zeigt nur, wann es geplant war. Funktioniert auch auf hochkant hängenden Bildschirmen.'),
         ('10:50', 'Halle', 'Der Monitor am Eingang',
          'Tabellen und nächste Spiele wechseln sich ab, dazwischen Hinweise des Vereins, zum Beispiel auf den Kuchenstand. Aktualisiert wird von selbst.',
          'sa-monitor', ['09', '08'], 'Für alle in der Halle', 'Niemand steht mehr vor einem Zettel an der Wand.',
@@ -48,10 +55,18 @@ TAGE = [
          'Eine Kinder-Sportbrille wird abgegeben. VereinPerfekt schlägt die passende Verlustmeldung von gestern Abend vor. Jonas prüft und gibt sie zurück.',
          'sa-fund', ['20'], 'Für die Kinder', 'Die Brille ist schneller zurück als das nächste Spiel angepfiffen.',
          'Hilfsmittel wie Brillen und Hörgeräte gelten als dringend. Wertsachen werden in der Liste nicht genau beschrieben, damit nur die richtige Person sie bekommt.'),
+        ('10:54', 'Halle, Feld 1', 'Tor!',
+         'Ein Tipp am Schiedsrichtertisch, und auf dem Feldmonitor bebt das Netz: mit Wappen, Schlachtruf und neuem Spielstand.',
+         'sa-tor', ['26', '09', '08'], 'Für die Kinder', 'Dieser Moment gehört ihnen, und die ganze Halle sieht ihn.',
+         'Die Animation läuft wenige Sekunden, dann kommt der Spielstand zurück. Wer am Gerät weniger Bewegung eingestellt hat, sieht ein ruhiges Bild. Tore der Gegner werden genauso gefeiert.'),
+        ('10:54', 'Hallenregie · Jonas Brinkmann', 'Ein Pult für den guten Ton',
+         'Der Torjingle kommt von selbst, Musik läuft in den Pausen. Für Durchsagen wird sie leiser, und der Text steht gleichzeitig auf den Monitoren.',
+         'sa-pult', ['26', '09'], 'Für die Halle', 'Wer Durchsagen nicht hört, liest sie.',
+         'Das Pult läuft auf jedem Tablet, das an der Hallenanlage hängt. Eine Obergrenze für die Lautstärke und eine Ruhezeit lassen sich einstellen. Die mitgelieferten Klänge sind selbst erzeugt oder frei lizenziert. ⚑ GEMA je nach Musik prüfen'),
         ('15:10', 'Zuschauende', 'Finale unter Freunden',
-         'Die Endrunde hat sich aus den Tabellen ergeben. Im Finale schlägt SC26 Greven I die eigene zweite Mannschaft mit 2:1.',
-         'sa-endstand', ['08'], 'Für die Turnierleitung', 'Tabellen, Gleichstände und Endrunde rechnet das Programm, nachvollziehbar.',
-         'Bei Gleichstand gilt die Reihenfolge der Kriterien aus der Ausschreibung. Muss gelost werden, steht das im Losprotokoll.'),
+         'Verzögerungen haben sich von selbst durch den Plan gezogen, die Endrunde ergab sich aus den Tabellen. Im Finale schlägt SC26 Greven I die eigene zweite Mannschaft mit 2:1.',
+         'sa-endstand', ['08'], 'Für die Turnierleitung', 'Zeiten, Tabellen, Gleichstände und Endrunde rechnet das Programm, nachvollziehbar.',
+         'Ein Spiel endet erst nach einer Rückfrage, und nur die Turnierleitung korrigiert danach. Bei Gleichstand gilt die Reihenfolge der Kriterien aus der Ausschreibung. Muss gelost werden, steht das im Losprotokoll.'),
     ]),
     ('Sonntag, 25. April', 'Post am Küchentisch', 'Das Turnier macht Lust auf Verein. Abends wird am Küchentisch geschrieben, organisiert und vertraut.', [
         ('19:30', 'Familie Vogt', 'Leni möchte mitspielen',
@@ -66,6 +81,10 @@ TAGE = [
          'Anna bietet drei Plätze an, Noah braucht einen Platz mit Kindersitz. Ein Tipp, und beide wissen Bescheid.',
          'so-mitfahren', ['10', '05'], 'Für die Familien', 'Jedes Kind kommt hin, auch ohne eigenes Auto in der Familie.',
          'Die Mitfahrbörse gehört zum Auswärtsturnier, samt Zusage, Kader und Treffpunkt. Adressen sehen nur die Beteiligten.'),
+        ('20:30', 'Trainer · Jonas Brinkmann', 'Wie haben die anderen gespielt?',
+         'Die Tabelle der Hallenkreisliga steht in VereinPerfekt, die eigene Mannschaft ist hervorgehoben. Die nächsten Spiele stehen gleich darunter.',
+         'so-ergebnisse', ['11'], 'Für die Mannschaften', 'Ergebnisse von auswärts, ohne Suche auf fünf Websites.',
+         'Jonas kopiert die Tabelle des Verbands und fügt sie ein; das Programm erkennt Plätze, Punkte und Spiele. Wo ein Anbieter eine offene Schnittstelle hat, geht es automatisch. Seiten, die das nicht erlauben, werden nicht ausgelesen.'),
     ]),
     ('Montag, 26. April', 'Krank, und die Halle steht unter Wasser', 'Um 7:40 Uhr ist klar: Die Sporthalle ist gesperrt, und die Übungsleiterin des Inklusionsteams hat Grippe.', [
         ('7:40', 'Geschäftsführung · Jonas Brinkmann', 'Ein Wasserschaden, ein Eintrag',
@@ -80,6 +99,10 @@ TAGE = [
          'Lenis Antrag ist da, und der von Tobias Kröger. Der Hinweis zu den Hörgeräten steht gut sichtbar dabei. Annehmen legt das Mitglied an, ohne Abtippen.',
          'mo-antraege', ['02', '06'], 'Für die Geschäftsstelle', 'Aus dem Formular wird mit einem Klick ein Mitglied.',
          'Einwilligungen und Zustimmung der Eltern werden mit Zeitpunkt übernommen. Über die Aufnahme entscheidet immer ein Mensch.'),
+        ('8:20', 'Geschäftsführung · Jonas Brinkmann', 'Familie Yilmaz zieht um',
+         'Derya meldet die neue Adresse zum 15. Mai. Jonas trägt sie einmal ein, für den ganzen Haushalt. Bis dahin geht Post noch an die alte Anschrift.',
+         'mo-umzug', ['02', '01'], 'Für die Geschäftsstelle', 'Einmal ändern, und jeder Brief kommt an.',
+         'Jede Änderung hat ein Datum, ab dem sie gilt. Mit „Stand am“ lässt sich nachsehen, was an einem beliebigen Tag galt oder gelten wird. Abteilungswechsel, Kontaktdaten und Austritt funktionieren genauso.'),
         ('18:30', 'Trainer · Jonas Brinkmann', 'Training fällt aus: Wer weiß es schon?',
          'Eine Nachricht an die E-Jugend erreicht auch die Eltern. Der Lesestand zeigt, wen Jonas besser persönlich anspricht.',
          'mo-gelesen', ['04', '05'], 'Für die Kinder', 'Am Dienstag steht kein Kind vor verschlossener Halle.',
@@ -89,12 +112,16 @@ TAGE = [
          'mo-nachricht', ['04', '05'], 'Für die Familien', 'Wichtiges geht nicht zwischen Geburtstagsgrüßen unter.',
          'Konten von Eltern hängen an der Familie, nicht an einer eigenen Mitgliedschaft. Nachrichten werden nach einer einstellbaren Frist gelöscht.'),
     ]),
-    ('Dienstag, 27. April', 'Geldsachen und ein gutes Training', 'Vormittags die Beiträge, mittags eine schöne Überraschung auf dem Konto, abends Fußball auf dem Kunstrasen.', [
+    ('Dienstag, 27. April', 'Geldsachen und ein gutes Training', 'Vormittags Einzug und Beiträge, mittags eine schöne Überraschung auf dem Konto, abends Fußball auf dem Kunstrasen.', [
+        ('10:30', 'Kasse · Bernd Albers', 'Der Buchungslauf',
+         'Heute werden die nicht geleisteten Pflichtstunden eingezogen. Sechs Lastschriften, eine Datei für die Bank, ein Klick zum Verbuchen.',
+         'di-einzug', ['03', '14'], 'Für die Kasse', 'Kein Abtippen von Kontonummern, kein Betrag geht verloren.',
+         'Eingezogen wird nur, was vorher freigegeben wurde und wofür ein Mandat vorliegt. Die Datei hat das Format pain.008, das Banken im Online-Banking annehmen. Kontonummern sind auf dem Bildschirm verkürzt.'),
         ('11:00', 'Kasse · Bernd Albers, Vorstand · Ute Hoffmann', 'Vier Augen für die Beiträge',
          'Bernd legt den Beitragslauf vor, Ute gibt ihn frei. Vorher sieht sie jede Forderung und auch, für wen keine entsteht und warum.',
          'di-freigabe', ['03'], 'Für den Vorstand', 'Niemand verschickt allein Rechnungen an den ganzen Verein.',
          'Familienhöchstbetrag und Ermäßigungen rechnet das Programm nach der Beitragsordnung. Ändert sich nach dem Vorlegen etwas, muss neu vorgelegt werden. Gründe für Ermäßigungen sehen nur die Zuständigen.'),
-        ('11:30', 'Vater · Jonas Brinkmann', 'Bezahlen mit der Banking-App',
+        ('11:30', 'Mutter · Derya Yilmaz', 'Bezahlen mit der Banking-App',
          'Jeder Posten der Familie ist aufgeschlüsselt. Den QR-Code scannt die Banking-App, Betrag und Verwendungszweck stehen schon drin.',
          'di-beitrag', ['03', '04'], 'Für die Familien', 'Eine Rechnung für alle in der Familie, ohne Zahlendreher.',
          'Wer ein SEPA-Mandat erteilt hat, muss nichts tun. Auf der Seite steht auch: Passt der Betrag gerade nicht, bitte melden, das bleibt vertraulich.'),
@@ -114,6 +141,10 @@ TAGE = [
          'Lena sieht heute, was Emir hilft, weil Derya das für Vertretungen freigegeben hat. Anwesend ist auch Tim, Emirs Begleitperson.',
          ('di-hinweise', 'di-anwesenheit'), ['06', '07', '05'], 'Für die Kinder', 'Emir muss sich nicht erklären. Er kann einfach Fußball spielen.',
          'Lena sieht die Hinweise nur am Tag des Termins, den sie leitet. Notfallangaben öffnet sie nur im Notfall. Begleitpersonen gehören dazu und stehen in der Liste.'),
+        ('19:15', 'Trainerin · Lena Kemper', 'Wo steht die Ballmaschine?',
+         'Lena scannt den Aufkleber am Gerät. Standort, Zubehör und der gemeldete Mangel stehen sofort da: Das Fangnetz hat ein Loch.',
+         'di-inventar', ['16'], 'Für das Trainerteam', 'Nichts verschwindet im Geräteraum, und Kaputtes wird gemeldet.',
+         'Das Inventar gilt für Ballmaschinen genauso wie für Instrumente, Noten und Schachbretter. Ausleihen haben ein Rückgabedatum und erinnern von selbst; bei Kindern unterschreiben die Eltern den Leihvertrag.'),
     ]),
     ('Mittwoch, 28. April', 'Feste planen', 'In einem Monat ist Sommerfest, im Juni der Sonnenwendlauf. Beides lebt davon, dass viele ein bisschen helfen.', [
         ('19:00', 'Mutter · Derya Yilmaz', 'Wobei kann ich helfen?',
@@ -136,12 +167,40 @@ TAGE = [
          'Sobald das Startgeld da ist, vergibt VereinPerfekt die Nummer. Die Liste für die Zeitnahme ist ein Klick.',
          'mi-lauf-leitung', ['23', '03'], 'Für die Laufleitung', 'Keine Tabelle mehr, die drei Leute gleichzeitig pflegen.',
          'Wettbewerbe ohne Startgeld bekommen die Nummer sofort. Nach dem Lauf werden die Zeiten eingelesen, Urkunden druckt man selbst.'),
+        ('20:00', 'Geschäftsführung · Jonas Brinkmann', 'Jetzt schon an Weihnachten denken',
+         'Letztes Jahr war der Saal zu klein. Jonas lädt alle Mitglieder früh zur Weihnachtsfeier ein. Die ersten Antworten sind schon da, samt Begleitung und Wünschen fürs Essen.',
+         'mi-weihnachtsfeier', ['14', '04'], 'Für alle', 'Wer kommt, wer bringt jemanden mit, was gibt es zu beachten: eine Liste.',
+         'Eingeladen wird der ganze Verein oder eine Gruppe, per Mail oder aufs Handy, bei Kindern über die Eltern. Bemerkungen zu Essen und Unterstützung liest nur die Leitung der Veranstaltung.'),
+        ('20:15', 'Oma zu Hause', 'Zwei Plätze nebeneinander, bitte',
+         'Für das Konzert mit dem Musikverein wählt Emirs Oma ihre Plätze im Saalplan. Rollstuhlplätze samt Begleitplatz sind gekennzeichnet.',
+         'mi-karten', ['15', '06'], 'Für die Gäste', 'Sitzplatz gewählt, bezahlt, Karte auf dem Handy.',
+         'Das geht auch ohne den Plan: Das Programm schlägt gute Plätze vor. Am Einlass wird der QR-Code gescannt, auch ohne Netz. Reservieren und an der Abendkasse zahlen ist ebenfalls möglich. ⚑ Kassenrecht (TSE) klären'),
+        ('20:30', 'Mutter · Anna Brinkmann', 'Das neue Heimtrikot',
+         'Sammelbestellung bis zum 8. Mai, mit Name und Rückennummer. Mitglieder sehen gleich ihren Preis.',
+         'mi-shop', ['25'], 'Für die Familien', 'Keine Bestellzettel mehr in der Sporttasche.',
+         'Ab 20 Stück wird bestellt; kommt die Menge nicht zusammen, kostet es niemanden etwas. Bezahlt wird wie beim Beitrag, abgeholt an der Ausgabe.'),
     ]),
     ('Donnerstag, 29. April', 'Der Vorstand entscheidet', 'Mittags eine eilige Frage, abends eine geordnete Sitzung. Beides landet in derselben Sammlung.', [
+        ('9:30', 'Kasse · Bernd Albers', 'Eine Lastschrift kommt zurück',
+         'Elifs altes Konto gibt es nicht mehr. Bernd bucht die Rückgabe, die Forderung ist wieder offen, und eine freundliche Erinnerung mit neuer Frist ist unterwegs.',
+         'do-ruecklaeufer', ['03'], 'Für Mitglied und Kasse', 'Ein Versehen bleibt ein Versehen. Kein Mahnschreiben, keine Suche.',
+         'Das alte Mandat wird für den nächsten Einzug gesperrt, damit nicht noch einmal Gebühren anfallen. Bankkosten kann der Verein weitergeben, muss er aber nicht. Wer Hilfe beim Beitrag braucht, meldet sich vertraulich.'),
         ('12:30', 'Kasse · Bernd Albers', 'Schnell, aber richtig beschlossen',
          'Die Halle bleibt zu, der Verein braucht eine Ausweichhalle. Ute startet einen Umlaufbeschluss, Bernd stimmt in der Mittagspause ab.',
          'do-umlauf', ['12'], 'Für den Vorstand', 'Eilige Beschlüsse stehen mit allen Stimmen in der Sammlung, nicht im Chat.',
          'Im Umlauf müssen alle zustimmen; so ist es in diesem Verein eingestellt. Für eingetragene Vereine ist § 32 BGB maßgeblich, abweichend nur nach Satzung. ⚑ prüfen'),
+        ('17:00', 'Geschäftsführung · Jonas Brinkmann', 'Eine Nadel für den Kassenwart',
+         'Bernd hat sich die Verdienstnadel für seine Kassenführung verdient. Das Programm hat es bemerkt, bevor es jemand vergisst. Die Urkunde ist vorbereitet.',
+         'do-ehrungen', ['17', '02'], 'Für die Ehrenamtlichen', 'Danke sagen, bevor jemand fragen muss.',
+         'Welche Ehrung wann fällig ist, legt der Verein fest: nach Jahren der Mitgliedschaft oder in einem Amt. Auch die Meldung an die Verbände entsteht aus denselben Daten.'),
+        ('17:30', 'Trainerin · Lena Kemper', 'Stunden abrechnen am Handy',
+         'Aus Lenas geleiteten Trainings ist die Abrechnung entstanden. Sie sieht, was freigegeben ist und wie viel vom steuerfreien Betrag schon genutzt ist.',
+         'do-abrechnung', ['19'], 'Für die Übungsleitung', 'Kein Stundenzettel, keine Zettelwirtschaft am Jahresende.',
+         'Grundlage sind die Termine mit Anwesenheit. Vergütung von anderen Vereinen gibt Lena selbst an, damit der Freibetrag stimmt. ⚑ Beträge und Verträge einmal mit der Steuerberatung prüfen'),
+        ('18:00', 'Vorstand · Ute Hoffmann', 'Versprochen ist versprochen',
+         'Der Vertrag mit der Bäckerei Ährengold läuft im Juni aus. Ute sieht, welche Gegenleistungen noch offen sind, bevor sie zum Gespräch geht.',
+         'do-sponsoren', ['24'], 'Für die Partner des Vereins', 'Wer hilft, bekommt, was vereinbart war.',
+         'Logo auf Monitor und Aushang, Bande, Durchsage: Jede Gegenleistung lässt sich abhaken, und ein Bericht zeigt dem Partner, was er bekommen hat. ⚑ Steuerliche Einordnung prüfen'),
         ('20:00', 'Vorstand · Ute Hoffmann', 'Eine Sitzung, die pünktlich endet',
          'Tagesordnung, Abstimmung, Protokoll auf einer Seite. Die neue Ballmaschine ist beschlossen, die Wahl der Jugendleitung auf morgen vertagt.',
          'do-sitzung', ['12'], 'Für den Vorstand', 'Das Protokoll ist fertig, wenn die Sitzung zu Ende ist.',
@@ -212,12 +271,10 @@ def bauen():
         drehbuch.append('')
         for s in szenen:
             drehbuch += [f'**{s[2]}.** {s[3]}', '', f'- {s[6]}: {s[7]}', f'- Sprechernotiz: {s[8]}', '']
-    karten = list(OHNE_BILD.items())
-    folien.append({'id': 'ausblick', 'hintergrund': 'minze', 'eyebrow': 'Was noch kommt', 'h2': 'Beschrieben, aber noch nicht gebaut', 'fuss': FUSS,
-                   'karten': [{'marke': f'Modul {nr}', 'titel': name, 'text': t} for (nr, name), t in zip(karten[:3], (
-                       'Eintritt, Sitzplan und Bezahlen im Netz', 'Ergebnisse der eigenen Mannschaften auswärts automatisch übernehmen', 'Instrumente, Bälle, Schachbretter: Wer hat was?'))],
-                   'lead': 'Ebenso: ' + ', '.join(f'{n} (Modul {nr})' for nr, n in karten[3:]) + '. Diese Folie zeigt bewusst keine Bilder.',
-                   'notiz': 'Ehrlicher Ausblick: Diese Module stehen in der Spezifikation, aber es gibt sie noch nicht.'})
+    folien.append({'id': 'ausblick', 'hintergrund': 'minze', 'eyebrow': 'Ehrlich gesagt', 'h2': 'Was vor dem echten Einsatz noch fehlt', 'fuss': FUSS,
+                   'karten': [{'marke': f'Offen {nr}', 'titel': name, 'text': t} for nr, (name, t) in enumerate(OFFEN, 1)],
+                   'lead': 'Alle 26 Module haben einen Bildschirm. Als Nächstes kommt das Notenarchiv für Musikvereine.',
+                   'notiz': 'Alles Gezeigte läuft, aber mit erfundenen Daten. Bezahlen, Lastschrift und Recht brauchen vor dem ersten echten Verein eine Probe mit echten Partnern.'})
     folien.append({'id': 'uebersicht', 'hintergrund': 'hell', 'eyebrow': 'Zum Nachschlagen', 'h2': 'Welche Folie zeigt welches Modul', 'fuss': FUSS,
                    'zuordnung': zuordnung, 'notiz': 'Für Rückfragen: direkt zur passenden Folie springen.'})
     folien.append({'id': 'schluss', 'hintergrund': 'tief', 'eyebrow': 'Eine Woche, ein Verein', 'fuss': FUSS,
@@ -229,11 +286,10 @@ def bauen():
             if b in f and not (ORDNER / f[b]).exists():
                 print('Bild fehlt:', f[b])
     for name, inhalt in (('folien.json', json.dumps({'titel': TITEL, 'folien': folien}, ensure_ascii=False, indent=1) + '\n'),
-                         ('drehbuch.md', '\n'.join(drehbuch + ['## Module ohne Bildschirm', '', ', '.join(f'{nr} {n}' for nr, n in OHNE_BILD.items())
-                                                              + ': beschrieben in der Spezifikation, noch nicht umgesetzt (Ausblick-Folie).', '']))):
+                         ('drehbuch.md', '\n'.join(drehbuch + ['## Vor dem echten Einsatz', ''] + [f'- {n}: {t}' for n, t in OFFEN] + ['']))):
         (ORDNER / name).write_text(inhalt, encoding='utf-8', newline='\n')
-    fehlend = sorted(set(f'{i:02d}' for i in range(1, 27)) - set(zuordnung) - set(OHNE_BILD))
-    print(f'{len(folien)} Folien; Module ohne Folie und ohne Ausblick: {fehlend or "keine"}')
+    fehlend = sorted(set(f'{i:02d}' for i in range(1, 27)) - set(zuordnung))
+    print(f'{len(folien)} Folien; Module ohne Folie: {fehlend or "keine"}')
 
 
 if __name__ == '__main__':

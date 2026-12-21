@@ -18,7 +18,7 @@ nur mit gestellter Uhr (`Entwicklung:Zeitpunkt`). Bitte eine **eigene, leere Dat
 
 1. Anwendung starten mit `ASPNETCORE_ENVIRONMENT=Development`, `ASPNETCORE_URLS=http://localhost:5310`, `Entwicklung__Zeitpunkt=2027-04-13T18:00:00+02:00` und einer eigenen Datenbank in
    `ConnectionStrings__Verein`.
-2. `node werkzeuge/app-bilder.mjs docs/praesentation/vereinswoche/aufnahmen.json <ordner>` (braucht Chrome oder Edge, knapp drei Minuten)
+2. `node werkzeuge/app-bilder.mjs docs/praesentation/vereinswoche/aufnahmen.json <ordner>` (braucht Chrome oder Edge, rund fünf Minuten)
 3. `py -3 docs/praesentation/vereinswoche/bilder.py <ordner>`
 4. `py -3 docs/praesentation/vereinswoche/szenen.py`, dann `py -3 werkzeuge/praesentation.py vereinswoche` (python-pptx und Pillow)
 5. `.\werkzeuge\praesentation-pdf.ps1` (PowerPoint)

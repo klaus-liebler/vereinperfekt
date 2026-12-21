@@ -23,7 +23,7 @@
             <p>Nr. @f.Nummer, fällig am @f.Faellig.ToString("dd.MM.yyyy"), gefordert @Geld.Text(f.BetragCent), gezahlt @Geld.Text(f.GezahltCent).@(f.Erinnerungen > 0 ? $" {(f.Erinnerungen == 1 ? "Einmal" : $"{f.Erinnerungen}-mal")} erinnert, Frist {f.ErinnertBis:dd.MM.yyyy}." : "")
                 @if (f.Stand is Forderungsstand.Offen or Forderungsstand.Zurueckgegeben)
                 {
-                    <text>Einzug: @(f.Hindernis ?? "möglich").</text>
+                    <text> Einzug: @(f.Hindernis ?? "möglich").</text>
                 }
             </p>
             @if (darfFuehren)

@@ -101,9 +101,12 @@
    "szenen": [
     "Was steht heute an?",
     "Ein Tor, ein Tipp",
+    "Groß genug für die letzte Reihe",
     "Der Monitor am Eingang",
     "Live dabei, auch von zu Hause",
     "Die Brille hinter dem Tor",
+    "Tor!",
+    "Ein Pult für den guten Ton",
     "Finale unter Freunden"
    ],
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
@@ -145,6 +148,24 @@
    "notiz": "Der Link gilt nur für dieses Feld und dieses Turnier. Fällt das Netz in der Halle aus, merkt sich das Handy die Eingaben und schickt sie später. Widersprechen sich zwei Meldungen, entscheidet die Turnierleitung."
   },
   {
+   "id": "sa-feldmonitor",
+   "hintergrund": "hell",
+   "eyebrow": "Samstag 10:50 · Mannschaften an Feld 1",
+   "h2": "Groß genug für die letzte Reihe",
+   "text": "Jedes Feld hat seinen eigenen Monitor: Wappen, Spielstand, Spieluhr. Tabelle und nächste Spiele schieben sich nur an den Rand, der Spielstand bleibt immer sichtbar.",
+   "bild": "bilder/sa-feldmonitor.jpg",
+   "module": [
+    "09",
+    "08"
+   ],
+   "gewinn": {
+    "marke": "Für die Kinder",
+    "satz": "Das eigene Wappen neben dem eigenen Spielstand."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Die Adresse ist kurz genug zum Abtippen und bleibt während des Turniers gleich. Die Spieluhr läuft ab dem Anpfiff am Feld, der Plan zeigt nur, wann es geplant war. Funktioniert auch auf hochkant hängenden Bildschirmen."
+  },
+  {
    "id": "sa-monitor",
    "hintergrund": "hell",
    "eyebrow": "Samstag 10:50 · Halle",
@@ -160,7 +181,7 @@
     "satz": "Niemand steht mehr vor einem Zettel an der Wand."
    },
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
-   "notiz": "Ein beliebiger Bildschirm mit Browser genügt; er wird mit einem kurzen Code gekoppelt. Die Turnierleitung bestimmt, welche Folien laufen."
+   "notiz": "Ein beliebiger Bildschirm mit Browser genügt; man tippt nur eine kurze Adresse ein. Die Turnierleitung bestimmt, welche Folien laufen."
   },
   {
    "id": "sa-live",
@@ -199,21 +220,58 @@
    "notiz": "Hilfsmittel wie Brillen und Hörgeräte gelten als dringend. Wertsachen werden in der Liste nicht genau beschrieben, damit nur die richtige Person sie bekommt."
   },
   {
+   "id": "sa-tor",
+   "hintergrund": "hell",
+   "eyebrow": "Samstag 10:54 · Halle, Feld 1",
+   "h2": "Tor!",
+   "text": "Ein Tipp am Schiedsrichtertisch, und auf dem Feldmonitor bebt das Netz: mit Wappen, Schlachtruf und neuem Spielstand.",
+   "bild": "bilder/sa-tor.jpg",
+   "module": [
+    "26",
+    "09",
+    "08"
+   ],
+   "gewinn": {
+    "marke": "Für die Kinder",
+    "satz": "Dieser Moment gehört ihnen, und die ganze Halle sieht ihn."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Die Animation läuft wenige Sekunden, dann kommt der Spielstand zurück. Wer am Gerät weniger Bewegung eingestellt hat, sieht ein ruhiges Bild. Tore der Gegner werden genauso gefeiert."
+  },
+  {
+   "id": "sa-pult",
+   "hintergrund": "hell",
+   "eyebrow": "Samstag 10:54 · Hallenregie · Jonas Brinkmann",
+   "h2": "Ein Pult für den guten Ton",
+   "text": "Der Torjingle kommt von selbst, Musik läuft in den Pausen. Für Durchsagen wird sie leiser, und der Text steht gleichzeitig auf den Monitoren.",
+   "bild": "bilder/sa-pult.jpg",
+   "module": [
+    "26",
+    "09"
+   ],
+   "gewinn": {
+    "marke": "Für die Halle",
+    "satz": "Wer Durchsagen nicht hört, liest sie."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Das Pult läuft auf jedem Tablet, das an der Hallenanlage hängt. Eine Obergrenze für die Lautstärke und eine Ruhezeit lassen sich einstellen. Die mitgelieferten Klänge sind selbst erzeugt oder frei lizenziert. ⚑ GEMA je nach Musik prüfen"
+  },
+  {
    "id": "sa-endstand",
    "hintergrund": "hell",
    "eyebrow": "Samstag 15:10 · Zuschauende",
    "h2": "Finale unter Freunden",
-   "text": "Die Endrunde hat sich aus den Tabellen ergeben. Im Finale schlägt SC26 Greven I die eigene zweite Mannschaft mit 2:1.",
+   "text": "Verzögerungen haben sich von selbst durch den Plan gezogen, die Endrunde ergab sich aus den Tabellen. Im Finale schlägt SC26 Greven I die eigene zweite Mannschaft mit 2:1.",
    "bild": "bilder/sa-endstand.jpg",
    "module": [
     "08"
    ],
    "gewinn": {
     "marke": "Für die Turnierleitung",
-    "satz": "Tabellen, Gleichstände und Endrunde rechnet das Programm, nachvollziehbar."
+    "satz": "Zeiten, Tabellen, Gleichstände und Endrunde rechnet das Programm, nachvollziehbar."
    },
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
-   "notiz": "Bei Gleichstand gilt die Reihenfolge der Kriterien aus der Ausschreibung. Muss gelost werden, steht das im Losprotokoll."
+   "notiz": "Ein Spiel endet erst nach einer Rückfrage, und nur die Turnierleitung korrigiert danach. Bei Gleichstand gilt die Reihenfolge der Kriterien aus der Ausschreibung. Muss gelost werden, steht das im Losprotokoll."
   },
   {
    "id": "kapitel-sonntag",
@@ -224,7 +282,8 @@
    "szenen": [
     "Leni möchte mitspielen",
     "Was Emir hilft",
-    "Wer fährt mit zum Auental-Cup?"
+    "Wer fährt mit zum Auental-Cup?",
+    "Wie haben die anderen gespielt?"
    ],
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
    "notiz": "Das Turnier macht Lust auf Verein. Abends wird am Küchentisch geschrieben, organisiert und vertraut. Zum Überspringen bis zum nächsten Kapiteltrenner weiterklicken."
@@ -286,6 +345,23 @@
    "notiz": "Die Mitfahrbörse gehört zum Auswärtsturnier, samt Zusage, Kader und Treffpunkt. Adressen sehen nur die Beteiligten."
   },
   {
+   "id": "so-ergebnisse",
+   "hintergrund": "hell",
+   "eyebrow": "Sonntag 20:30 · Trainer · Jonas Brinkmann",
+   "h2": "Wie haben die anderen gespielt?",
+   "text": "Die Tabelle der Hallenkreisliga steht in VereinPerfekt, die eigene Mannschaft ist hervorgehoben. Die nächsten Spiele stehen gleich darunter.",
+   "bild": "bilder/so-ergebnisse.jpg",
+   "module": [
+    "11"
+   ],
+   "gewinn": {
+    "marke": "Für die Mannschaften",
+    "satz": "Ergebnisse von auswärts, ohne Suche auf fünf Websites."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Jonas kopiert die Tabelle des Verbands und fügt sie ein; das Programm erkennt Plätze, Punkte und Spiele. Wo ein Anbieter eine offene Schnittstelle hat, geht es automatisch. Seiten, die das nicht erlauben, werden nicht ausgelesen."
+  },
+  {
    "id": "kapitel-montag",
    "hintergrund": "tief",
    "eyebrow": "Montag, 26. April",
@@ -295,6 +371,7 @@
     "Ein Wasserschaden, ein Eintrag",
     "Kannst du einspringen?",
     "Zwei neue Anträge",
+    "Familie Yilmaz zieht um",
     "Training fällt aus: Wer weiß es schon?",
     "Dieselbe Nachricht am Handy"
    ],
@@ -356,6 +433,24 @@
    "notiz": "Einwilligungen und Zustimmung der Eltern werden mit Zeitpunkt übernommen. Über die Aufnahme entscheidet immer ein Mensch."
   },
   {
+   "id": "mo-umzug",
+   "hintergrund": "hell",
+   "eyebrow": "Montag 8:20 · Geschäftsführung · Jonas Brinkmann",
+   "h2": "Familie Yilmaz zieht um",
+   "text": "Derya meldet die neue Adresse zum 15. Mai. Jonas trägt sie einmal ein, für den ganzen Haushalt. Bis dahin geht Post noch an die alte Anschrift.",
+   "bild": "bilder/mo-umzug.jpg",
+   "module": [
+    "02",
+    "01"
+   ],
+   "gewinn": {
+    "marke": "Für die Geschäftsstelle",
+    "satz": "Einmal ändern, und jeder Brief kommt an."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Jede Änderung hat ein Datum, ab dem sie gilt. Mit „Stand am“ lässt sich nachsehen, was an einem beliebigen Tag galt oder gelten wird. Abteilungswechsel, Kontaktdaten und Austritt funktionieren genauso."
+  },
+  {
    "id": "mo-gelesen",
    "hintergrund": "hell",
    "eyebrow": "Montag 18:30 · Trainer · Jonas Brinkmann",
@@ -396,17 +491,37 @@
    "hintergrund": "tief",
    "eyebrow": "Dienstag, 27. April",
    "kapitel": "Geldsachen und ein gutes Training",
-   "lead": "Vormittags die Beiträge, mittags eine schöne Überraschung auf dem Konto, abends Fußball auf dem Kunstrasen.",
+   "lead": "Vormittags Einzug und Beiträge, mittags eine schöne Überraschung auf dem Konto, abends Fußball auf dem Kunstrasen.",
    "szenen": [
+    "Der Buchungslauf",
     "Vier Augen für die Beiträge",
     "Bezahlen mit der Banking-App",
     "Der Kontoauszug sortiert sich",
     "500 Euro für zwei Sporträder",
     "Prüfen am eigenen Schreibtisch",
-    "Das Training, als wäre Nina da"
+    "Das Training, als wäre Nina da",
+    "Wo steht die Ballmaschine?"
    ],
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
-   "notiz": "Vormittags die Beiträge, mittags eine schöne Überraschung auf dem Konto, abends Fußball auf dem Kunstrasen. Zum Überspringen bis zum nächsten Kapiteltrenner weiterklicken."
+   "notiz": "Vormittags Einzug und Beiträge, mittags eine schöne Überraschung auf dem Konto, abends Fußball auf dem Kunstrasen. Zum Überspringen bis zum nächsten Kapiteltrenner weiterklicken."
+  },
+  {
+   "id": "di-einzug",
+   "hintergrund": "hell",
+   "eyebrow": "Dienstag 10:30 · Kasse · Bernd Albers",
+   "h2": "Der Buchungslauf",
+   "text": "Heute werden die nicht geleisteten Pflichtstunden eingezogen. Sechs Lastschriften, eine Datei für die Bank, ein Klick zum Verbuchen.",
+   "bild": "bilder/di-einzug.jpg",
+   "module": [
+    "03",
+    "14"
+   ],
+   "gewinn": {
+    "marke": "Für die Kasse",
+    "satz": "Kein Abtippen von Kontonummern, kein Betrag geht verloren."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Eingezogen wird nur, was vorher freigegeben wurde und wofür ein Mandat vorliegt. Die Datei hat das Format pain.008, das Banken im Online-Banking annehmen. Kontonummern sind auf dem Bildschirm verkürzt."
   },
   {
    "id": "di-freigabe",
@@ -428,7 +543,7 @@
   {
    "id": "di-beitrag",
    "hintergrund": "hell",
-   "eyebrow": "Dienstag 11:30 · Vater · Jonas Brinkmann",
+   "eyebrow": "Dienstag 11:30 · Mutter · Derya Yilmaz",
    "h2": "Bezahlen mit der Banking-App",
    "text": "Jeder Posten der Familie ist aufgeschlüsselt. Den QR-Code scannt die Banking-App, Betrag und Verwendungszweck stehen schon drin.",
    "bild": "bilder/di-beitrag.jpg",
@@ -516,6 +631,23 @@
    "bild2": "bilder/di-anwesenheit.jpg"
   },
   {
+   "id": "di-inventar",
+   "hintergrund": "hell",
+   "eyebrow": "Dienstag 19:15 · Trainerin · Lena Kemper",
+   "h2": "Wo steht die Ballmaschine?",
+   "text": "Lena scannt den Aufkleber am Gerät. Standort, Zubehör und der gemeldete Mangel stehen sofort da: Das Fangnetz hat ein Loch.",
+   "bild": "bilder/di-inventar.jpg",
+   "module": [
+    "16"
+   ],
+   "gewinn": {
+    "marke": "Für das Trainerteam",
+    "satz": "Nichts verschwindet im Geräteraum, und Kaputtes wird gemeldet."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Das Inventar gilt für Ballmaschinen genauso wie für Instrumente, Noten und Schachbretter. Ausleihen haben ein Rückgabedatum und erinnern von selbst; bei Kindern unterschreiben die Eltern den Leihvertrag."
+  },
+  {
    "id": "kapitel-mittwoch",
    "hintergrund": "tief",
    "eyebrow": "Mittwoch, 28. April",
@@ -526,7 +658,10 @@
     "Vier Plätze sind noch frei",
     "Die Checkliste denkt mit",
     "Gemeinsam zehn Kilometer",
-    "Startnummern kommen von selbst"
+    "Startnummern kommen von selbst",
+    "Jetzt schon an Weihnachten denken",
+    "Zwei Plätze nebeneinander, bitte",
+    "Das neue Heimtrikot"
    ],
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
    "notiz": "In einem Monat ist Sommerfest, im Juni der Sonnenwendlauf. Beides lebt davon, dass viele ein bisschen helfen. Zum Überspringen bis zum nächsten Kapiteltrenner weiterklicken."
@@ -622,18 +757,92 @@
    "notiz": "Wettbewerbe ohne Startgeld bekommen die Nummer sofort. Nach dem Lauf werden die Zeiten eingelesen, Urkunden druckt man selbst."
   },
   {
+   "id": "mi-weihnachtsfeier",
+   "hintergrund": "hell",
+   "eyebrow": "Mittwoch 20:00 · Geschäftsführung · Jonas Brinkmann",
+   "h2": "Jetzt schon an Weihnachten denken",
+   "text": "Letztes Jahr war der Saal zu klein. Jonas lädt alle Mitglieder früh zur Weihnachtsfeier ein. Die ersten Antworten sind schon da, samt Begleitung und Wünschen fürs Essen.",
+   "bild": "bilder/mi-weihnachtsfeier.jpg",
+   "module": [
+    "14",
+    "04"
+   ],
+   "gewinn": {
+    "marke": "Für alle",
+    "satz": "Wer kommt, wer bringt jemanden mit, was gibt es zu beachten: eine Liste."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Eingeladen wird der ganze Verein oder eine Gruppe, per Mail oder aufs Handy, bei Kindern über die Eltern. Bemerkungen zu Essen und Unterstützung liest nur die Leitung der Veranstaltung."
+  },
+  {
+   "id": "mi-karten",
+   "hintergrund": "hell",
+   "eyebrow": "Mittwoch 20:15 · Oma zu Hause",
+   "h2": "Zwei Plätze nebeneinander, bitte",
+   "text": "Für das Konzert mit dem Musikverein wählt Emirs Oma ihre Plätze im Saalplan. Rollstuhlplätze samt Begleitplatz sind gekennzeichnet.",
+   "bild": "bilder/mi-karten.jpg",
+   "module": [
+    "15",
+    "06"
+   ],
+   "gewinn": {
+    "marke": "Für die Gäste",
+    "satz": "Sitzplatz gewählt, bezahlt, Karte auf dem Handy."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Das geht auch ohne den Plan: Das Programm schlägt gute Plätze vor. Am Einlass wird der QR-Code gescannt, auch ohne Netz. Reservieren und an der Abendkasse zahlen ist ebenfalls möglich. ⚑ Kassenrecht (TSE) klären"
+  },
+  {
+   "id": "mi-shop",
+   "hintergrund": "hell",
+   "eyebrow": "Mittwoch 20:30 · Mutter · Anna Brinkmann",
+   "h2": "Das neue Heimtrikot",
+   "text": "Sammelbestellung bis zum 8. Mai, mit Name und Rückennummer. Mitglieder sehen gleich ihren Preis.",
+   "bild": "bilder/mi-shop.jpg",
+   "module": [
+    "25"
+   ],
+   "gewinn": {
+    "marke": "Für die Familien",
+    "satz": "Keine Bestellzettel mehr in der Sporttasche."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Ab 20 Stück wird bestellt; kommt die Menge nicht zusammen, kostet es niemanden etwas. Bezahlt wird wie beim Beitrag, abgeholt an der Ausgabe."
+  },
+  {
    "id": "kapitel-donnerstag",
    "hintergrund": "tief",
    "eyebrow": "Donnerstag, 29. April",
    "kapitel": "Der Vorstand entscheidet",
    "lead": "Mittags eine eilige Frage, abends eine geordnete Sitzung. Beides landet in derselben Sammlung.",
    "szenen": [
+    "Eine Lastschrift kommt zurück",
     "Schnell, aber richtig beschlossen",
+    "Eine Nadel für den Kassenwart",
+    "Stunden abrechnen am Handy",
+    "Versprochen ist versprochen",
     "Eine Sitzung, die pünktlich endet",
     "Nachlesen, was gilt"
    ],
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
    "notiz": "Mittags eine eilige Frage, abends eine geordnete Sitzung. Beides landet in derselben Sammlung. Zum Überspringen bis zum nächsten Kapiteltrenner weiterklicken."
+  },
+  {
+   "id": "do-ruecklaeufer",
+   "hintergrund": "hell",
+   "eyebrow": "Donnerstag 9:30 · Kasse · Bernd Albers",
+   "h2": "Eine Lastschrift kommt zurück",
+   "text": "Elifs altes Konto gibt es nicht mehr. Bernd bucht die Rückgabe, die Forderung ist wieder offen, und eine freundliche Erinnerung mit neuer Frist ist unterwegs.",
+   "bild": "bilder/do-ruecklaeufer.jpg",
+   "module": [
+    "03"
+   ],
+   "gewinn": {
+    "marke": "Für Mitglied und Kasse",
+    "satz": "Ein Versehen bleibt ein Versehen. Kein Mahnschreiben, keine Suche."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Das alte Mandat wird für den nächsten Einzug gesperrt, damit nicht noch einmal Gebühren anfallen. Bankkosten kann der Verein weitergeben, muss er aber nicht. Wer Hilfe beim Beitrag braucht, meldet sich vertraulich."
   },
   {
    "id": "do-umlauf",
@@ -651,6 +860,58 @@
    },
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
    "notiz": "Im Umlauf müssen alle zustimmen; so ist es in diesem Verein eingestellt. Für eingetragene Vereine ist § 32 BGB maßgeblich, abweichend nur nach Satzung. ⚑ prüfen"
+  },
+  {
+   "id": "do-ehrungen",
+   "hintergrund": "hell",
+   "eyebrow": "Donnerstag 17:00 · Geschäftsführung · Jonas Brinkmann",
+   "h2": "Eine Nadel für den Kassenwart",
+   "text": "Bernd hat sich die Verdienstnadel für seine Kassenführung verdient. Das Programm hat es bemerkt, bevor es jemand vergisst. Die Urkunde ist vorbereitet.",
+   "bild": "bilder/do-ehrungen.jpg",
+   "module": [
+    "17",
+    "02"
+   ],
+   "gewinn": {
+    "marke": "Für die Ehrenamtlichen",
+    "satz": "Danke sagen, bevor jemand fragen muss."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Welche Ehrung wann fällig ist, legt der Verein fest: nach Jahren der Mitgliedschaft oder in einem Amt. Auch die Meldung an die Verbände entsteht aus denselben Daten."
+  },
+  {
+   "id": "do-abrechnung",
+   "hintergrund": "hell",
+   "eyebrow": "Donnerstag 17:30 · Trainerin · Lena Kemper",
+   "h2": "Stunden abrechnen am Handy",
+   "text": "Aus Lenas geleiteten Trainings ist die Abrechnung entstanden. Sie sieht, was freigegeben ist und wie viel vom steuerfreien Betrag schon genutzt ist.",
+   "bild": "bilder/do-abrechnung.jpg",
+   "module": [
+    "19"
+   ],
+   "gewinn": {
+    "marke": "Für die Übungsleitung",
+    "satz": "Kein Stundenzettel, keine Zettelwirtschaft am Jahresende."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Grundlage sind die Termine mit Anwesenheit. Vergütung von anderen Vereinen gibt Lena selbst an, damit der Freibetrag stimmt. ⚑ Beträge und Verträge einmal mit der Steuerberatung prüfen"
+  },
+  {
+   "id": "do-sponsoren",
+   "hintergrund": "hell",
+   "eyebrow": "Donnerstag 18:00 · Vorstand · Ute Hoffmann",
+   "h2": "Versprochen ist versprochen",
+   "text": "Der Vertrag mit der Bäckerei Ährengold läuft im Juni aus. Ute sieht, welche Gegenleistungen noch offen sind, bevor sie zum Gespräch geht.",
+   "bild": "bilder/do-sponsoren.jpg",
+   "module": [
+    "24"
+   ],
+   "gewinn": {
+    "marke": "Für die Partner des Vereins",
+    "satz": "Wer hilft, bekommt, was vereinbart war."
+   },
+   "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
+   "notiz": "Logo auf Monitor und Aushang, Bande, Durchsage: Jede Gegenleistung lässt sich abhaken, und ein Bericht zeigt dem Partner, was er bekommen hat. ⚑ Steuerliche Einordnung prüfen"
   },
   {
    "id": "do-sitzung",
@@ -795,28 +1056,28 @@
   {
    "id": "ausblick",
    "hintergrund": "minze",
-   "eyebrow": "Was noch kommt",
-   "h2": "Beschrieben, aber noch nicht gebaut",
+   "eyebrow": "Ehrlich gesagt",
+   "h2": "Was vor dem echten Einsatz noch fehlt",
    "fuss": "Eine turbulente Woche beim SC26 Greven · echte Bildschirmfotos mit erfundenen Daten",
    "karten": [
     {
-     "marke": "Modul 15",
-     "titel": "Kasse, Tickets und Platzreservierung",
-     "text": "Eintritt, Sitzplan und Bezahlen im Netz"
+     "marke": "Offen 1",
+     "titel": "Bezahlen im Netz",
+     "text": "PayPal und Karte sind über Mollie angebunden, bisher aber nur mit einer Testkasse geprüft."
     },
     {
-     "marke": "Modul 11",
-     "titel": "Ergebnisse fremder Turniere",
-     "text": "Ergebnisse der eigenen Mannschaften auswärts automatisch übernehmen"
+     "marke": "Offen 2",
+     "titel": "Probe mit der Bank",
+     "text": "Die Lastschriftdatei folgt dem Bankformat. Der erste echte Einzug beginnt mit einer Probedatei."
     },
     {
-     "marke": "Modul 16",
-     "titel": "Inventar und Ausleihe",
-     "text": "Instrumente, Bälle, Schachbretter: Wer hat was?"
+     "marke": "Offen 3",
+     "titel": "Rechtliche Durchsicht",
+     "text": "Bescheinigungen, Kassenregeln und Musikrechte sind mit einem Prüfzeichen markiert."
     }
    ],
-   "lead": "Ebenso: Verbände und Ehrungen (Modul 17), Vergütung für Trainerinnen und Trainer (Modul 19), Sponsoren (Modul 24), Vereinsshop (Modul 25), Hallenregie (Modul 26). Diese Folie zeigt bewusst keine Bilder.",
-   "notiz": "Ehrlicher Ausblick: Diese Module stehen in der Spezifikation, aber es gibt sie noch nicht."
+   "lead": "Alle 26 Module haben einen Bildschirm. Als Nächstes kommt das Notenarchiv für Musikvereine.",
+   "notiz": "Alles Gezeigte läuft, aber mit erfundenen Daten. Bezahlen, Lastschrift und Recht brauchen vor dem ersten echten Verein eine Probe mit echten Partnern."
   },
   {
    "id": "uebersicht",
@@ -827,99 +1088,138 @@
    "zuordnung": {
     "12": [
      4,
-     37,
-     38,
-     41,
-     42,
-     43,
-     44
+     48,
+     52,
+     55,
+     56,
+     57,
+     58
     ],
     "13": [
      4,
-     39,
-     43,
-     44
+     53,
+     57,
+     58
     ],
     "03": [
      5,
-     24,
-     25,
-     26,
-     35
+     29,
+     30,
+     31,
+     32,
+     42,
+     47
     ],
     "22": [
      5,
-     28
+     34
     ],
     "04": [
      7,
-     21,
-     22,
-     25,
-     42,
-     45
+     26,
+     27,
+     31,
+     43,
+     56,
+     59
     ],
     "05": [
      7,
-     15,
-     16,
-     21,
-     22,
-     29
+     18,
+     19,
+     26,
+     27,
+     35
     ],
     "08": [
      8,
      9,
      10,
-     12
-    ],
-    "09": [
-     9
-    ],
-    "23": [
-     10,
-     34,
-     35
-    ],
-    "20": [
-     11
-    ],
-    "02": [
-     14,
-     20
-    ],
-    "06": [
-     14,
-     15,
-     19,
-     20,
-     27,
-     29,
-     31,
-     34,
-     45
-    ],
-    "01": [
+     11,
+     13,
      15
     ],
+    "09": [
+     9,
+     10,
+     13,
+     14
+    ],
+    "23": [
+     11,
+     41,
+     42
+    ],
+    "20": [
+     12
+    ],
+    "26": [
+     13,
+     14
+    ],
+    "02": [
+     17,
+     24,
+     25,
+     49
+    ],
+    "06": [
+     17,
+     18,
+     23,
+     24,
+     33,
+     35,
+     38,
+     41,
+     44,
+     59
+    ],
+    "01": [
+     18,
+     25
+    ],
     "10": [
-     16
+     19
+    ],
+    "11": [
+     20
     ],
     "07": [
-     18,
-     19,
-     29
-    ],
-    "21": [
-     27
+     22,
+     23,
+     35
     ],
     "14": [
-     31,
-     32,
+     29,
+     38,
+     39,
+     40,
+     43
+    ],
+    "21": [
      33
     ],
+    "16": [
+     36
+    ],
     "18": [
-     33
+     40
+    ],
+    "15": [
+     44
+    ],
+    "25": [
+     45
+    ],
+    "17": [
+     49
+    ],
+    "19": [
+     50
+    ],
+    "24": [
+     51
     ]
    },
    "notiz": "Für Rückfragen: direkt zur passenden Folie springen."

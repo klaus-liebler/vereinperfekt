@@ -4,7 +4,7 @@
 // Aufruf: node werkzeuge/app-bilder.mjs <aufnahmen.json> <ausgabeordner> [tag] [server]
 // Einträge: uhr (Zeit stellen), szenario (Abschnitt der Vereinswoche), datei (Bild) mit konto (Kennung; ohne = nicht angemeldet), pfad
 // („ziel:name“ = Adresse, die erst im Ablauf entsteht), app (Handy 390 × 844), klick (Knöpfe der Reihe nach), fuelle ({Beschriftung: Text}),
-// scroll (Überschrift nach oben), breite, hoehe, dichte, warte.
+// scroll (Überschrift nach oben), ausloesen (Abschnitt bei geöffneter Seite, z. B. ein Tor) mit danach (Wartezeit), breite, hoehe, dichte, warte.
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ const PROFIL = join(tmpdir(), 'vp-app-bilder');
 const schlaf = ms => new Promise(r => setTimeout(r, ms));
 rmSync(PROFIL, { recursive: true, force: true });
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFIL}`, '--no-first-run', '--no-default-browser-check',
-  '--lang=de-DE', '--hide-scrollbars', '--window-size=1600,1000', 'about:blank'], { stdio: 'ignore' });
+  '--lang=de-DE', '--hide-scrollbars', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--window-size=1600,1000', 'about:blank'], { stdio: 'ignore' });
 let bereit = false;
 for (let i = 0; i < 60 && !bereit; i++) { try { await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json(); bereit = true; } catch { await schlaf(200); } }
 const tab = await (await fetch(`http://127.0.0.1:${PORT}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -116,6 +116,11 @@ for (const a of aufnahmen) {
         if (!el) return false; el.scrollIntoView({ block: 'start' }); window.scrollBy(0, -16); return true; })()`);
       if (!ok) throw new Error(`Überschrift „${a.scroll}“ nicht gefunden`);
       await schlaf(400);
+    }
+    if (a.ausloesen) {   // Ereignis bei geöffneter Seite, z. B. ein Tor vor dem Monitor
+      const t = await (await fetch(`${server}/entwicklung/vereinswoche/${a.ausloesen}`, { method: 'POST' })).text();
+      if (t.includes('✗')) throw new Error(t.trim());
+      await schlaf(a.danach ?? 1500);
     }
     await js('document.activeElement?.blur()');
     const breiter = await js('document.documentElement.scrollWidth - document.documentElement.clientWidth');

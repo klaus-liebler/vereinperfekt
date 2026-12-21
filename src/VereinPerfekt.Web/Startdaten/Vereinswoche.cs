@@ -14,6 +14,8 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Laeufe;
 using VereinPerfekt.Application.Live;
+using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Regie;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
@@ -71,14 +73,18 @@ public static class Vereinswoche
         {
             "vorher" => VorherAsync(l),
             "samstag" => SamstagAsync(l),
+            "tor" => TorAsync(l),
             "siegerehrung" => SiegerehrungAsync(l),
             "sonntag" => SonntagAsync(l),
             "montag" => MontagAsync(l),
             "montagabend" => MontagabendAsync(l),
+            "einzug" => EinzugAsync(l),
             "dienstag" => DienstagAsync(l),
             "freigabe" => FreigabeAsync(l),
             "training" => TrainingAsync(l),
             "mittwoch" => MittwochAsync(l),
+            "weihnachtsfeier" => WeihnachtsfeierAsync(l),
+            "ruecklaeufer" => RuecklaeuferAsync(l),
             "donnerstag" => DonnerstagAsync(l),
             "sitzung" => SitzungAsync(l),
             "freitag" => FreitagAsync(l),
@@ -120,7 +126,9 @@ public static class Vereinswoche
                 await buch.UmsatzBuchenAsync(z.Umsatz.Id, new(kategorien[umsaetze.Single(u => u.Cent == z.Umsatz.BetragCent).Kategorie]));
             }
 
-            var kasse = (await buch.KassenAsync()).Single().Id;
+            // Die Vereinskasse führt schon Einnahmen aus diesem Frühjahr; 2026 lief bar über eine eigene Kasse.
+            await buch.KasseAnlegenAsync("Turnierkasse 2026");
+            var kasse = (await buch.KassenAsync()).Single(k => k.Name == "Turnierkasse 2026").Id;
             foreach (var (tag, cent, was, text, beleg) in new (DateOnly, long, string, string, bool)[]
                      {
                          (new(2026, 1, 12), 15_000, "Durchlaufende Posten", "Anfangsbestand", false), (new(2026, 5, 2), 23_450, "Startgelder", "Startgelder Frühjahrsturnier", true),
@@ -160,6 +168,7 @@ public static class Vereinswoche
             await ordnungen.InVersammlungGebenAsync(entwurf, (await d.AnsichtAsync(haupt)).Punkte.Single(p => p.Art == Punktart.Satzungsaenderung).Id);
             await d.EinladenAsync(haupt, null);
         }));
+        await PflichtstundenAsync(l);
         await l.SchrittAsync("Sommertermine nachgezogen", () => l.AlsAsync(Jonas, async sp =>
         {
             var d = sp.GetRequiredService<VeranstaltungsDienst>();
@@ -169,6 +178,35 @@ public static class Vereinswoche
                 await d.AendernAsync(v.Id, new(v.EinheitId, lauf ? v.Name : "Sommercup E-Jugend", v.Ort, lauf ? new(2027, 6, 19) : new(2027, 7, 3), v.Beginn, v.Barrierefreiheit));
             }
         }));
+    }
+
+    /// <summary>SEPA-Mandate mit veröffentlichten Beispiel-IBANs; keine gehört zu einem echten Menschen.</summary>
+    private static readonly (string Vorname, string Nachname, string Iban)[] Mandate =
+    [
+        ("Elif", "Demir", "DE75512108001245126199"), ("Clara", "Ahlers", "DE02120300000000202051"), ("Karl", "Westhues", "DE02100500000054540402"),
+        ("Sophie", "Terhorst", "DE02500105170137075030"), ("Petra", "Lohmann", "DE02370502990000684712"),
+    ];
+
+    private static async Task PflichtstundenAsync(Lauf l)
+    {
+        await l.SchrittAsync("SEPA-Mandate erfasst, Pflichtstunden 2026 vorgelegt", () => l.AlsAsync(Bernd, async sp =>
+        {
+            var z = sp.GetRequiredService<ZahlungsDienst>();
+            foreach (var (vorname, nachname, iban) in Mandate)
+            {
+                await z.MandatErfassenAsync(await l.PersonAsync(vorname, nachname), new($"{vorname} {nachname}", iban, null, l.Heute.AddDays(-20)));
+            }
+
+            ziele["pflichtlauf"] = (await sp.GetRequiredService<BeitragsDienst>().PflichtstundenVorlegenAsync(2026, Samstag.AddDays(3))).LaufId.ToString();
+        }));
+        await l.SchrittAsync("Ute gibt die Pflichtstunden frei", () => l.AlsAsync(Ute, async sp =>
+        {
+            var d = sp.GetRequiredService<BeitragsDienst>();
+            var id = Guid.Parse(ziele["pflichtlauf"]);
+            await d.FreigebenAsync(id, (await d.LaufAsync(id))!.Vorschau!.Pruefwert);
+        }));
+        await l.SchrittAsync("Lastschriften für den 27. April zusammengestellt", () => l.AlsAsync(Bernd, async sp =>
+            ziele["einzug"] = $"/finanzen/einzug/{(await sp.GetRequiredService<ZahlungsDienst>().EinzugErstellenAsync(Samstag.AddDays(3))).EinzugId}"));
     }
 
     // ---- Samstag, 24. April: Hallencup ----
@@ -182,6 +220,7 @@ public static class Vereinswoche
         ziele["feld"] = $"/feld/{Demodaten.DemoFeldcode(1)}";
         ziele["cup"] = $"/turniere/{cup}/live";
         ziele["cup-leitung"] = $"/turniere/{cup}";
+        ziele["karten"] = $"/karten/{LiveVerteiler.Code(await l.LesenAsync(db => db.Q<VereinPerfekt.Domain.Karten.Kartenverkauf>().Select(k => k.Id).FirstAsync()))}";
         var laeufe = await l.LesenAsync(db => db.Q<VereinPerfekt.Domain.Laeufe.Lauf>().ToDictionaryAsync(x => x.Bezeichnung, x => x.Id));
         ziele["abendlauf"] = "/" + Liveschnittstelle.Pfad(laeufe["Auentaler Abendlauf"]);
         await l.SchrittAsync("Zwischenstand gemeldet", async () =>
@@ -194,6 +233,7 @@ public static class Vereinswoche
                 await dienst.ZwischenstandPerFeldAsync(code, spiel, 1, 0);
             });
         });
+        await l.SchrittAsync("Medienpult gekoppelt", () => l.AlsAsync(Jonas, async sp => ziele["pult"] = "/" + (await sp.GetRequiredService<RegieDienst>().PultLinkAsync(cup)).Wert));
         await l.SchrittAsync("Brille gefunden, passt zu Annas Verlustmeldung", () => l.AlsAsync(Jonas, async sp =>
         {
             var f = sp.GetRequiredService<FundbueroDienst>();
@@ -201,6 +241,14 @@ public static class Vereinswoche
             await f.ErfassenAsync(new(Fundkategorie.Brille, "Kinder-Sportbrille mit rotem Gummiband", "Halle, hinter dem Tor Feld 1", l.Jetzt.AddMinutes(-15), veranstaltung, "Kiste am Turniertisch"));
         }));
     }
+
+    /// <summary>Ein Tor auf Feld 1, während Monitor oder Pult geöffnet sind.</summary>
+    private static Task TorAsync(Lauf l) => l.SchrittAsync("Tor auf Feld 1", () => l.AlsAsync((Guid?)null, async sp =>
+    {
+        var cup = await l.CupAsync();
+        var spiel = await l.LesenAsync(db => db.Q<Spiel>().Where(s => s.TurnierId == cup && s.Feld == 1 && s.Nummer > 6).OrderBy(s => s.Nummer).Select(s => s.Id).FirstAsync());
+        await sp.GetRequiredService<TurnierDienst>().ZwischenstandPerFeldAsync(Demodaten.DemoFeldcode(1), spiel, 2, 0);
+    }));
 
     private static async Task SiegerehrungAsync(Lauf l)
     {
@@ -287,6 +335,12 @@ public static class Vereinswoche
 
     private static async Task MontagabendAsync(Lauf l)
     {
+        await l.SchrittAsync("Familie Yilmaz zieht um", () => l.AlsAsync(Jonas, async sp =>
+        {
+            var derya = await l.PersonAsync(Derya);
+            await sp.GetRequiredService<BestandspflegeDienst>().UmziehenAsync(derya, new("Mühlenstiege 8", "48268", "Greven"), new(2027, 5, 15), true);
+            ziele["umzug"] = $"/personen/{derya}";
+        }));
         await l.SchrittAsync("Lena sagt zu", () => l.AlsAsync(Lena, async sp =>
             await sp.GetRequiredService<VertretungDienst>().AntwortenAsync(await l.TerminAsync("Inklusionsteam Fußball", Samstag.AddDays(3)), Antwort.Zusage)));
         await l.SchrittAsync("Nachricht an die E-Jugend", async () =>
@@ -306,6 +360,9 @@ public static class Vereinswoche
 
     // ---- Dienstag, 27. April: Geld ----
 
+    private static Task EinzugAsync(Lauf l) => l.SchrittAsync("Lastschriften gebucht", () => l.AlsAsync(Bernd, sp =>
+        sp.GetRequiredService<ZahlungsDienst>().EinzugBuchenAsync(Guid.Parse(ziele["einzug"].Split('/')[^1]), l.Heute)));
+
     private static async Task DienstagAsync(Lauf l) =>
         await l.SchrittAsync("Beitragslauf vorgelegt", () => l.AlsAsync(Bernd, async sp =>
             ziele["beitragslauf"] = $"/finanzen/beitragslauf/{(await sp.GetRequiredService<BeitragsDienst>().VorlegenAsync(l.Heute, l.Heute.AddDays(28))).LaufId}"));
@@ -320,7 +377,7 @@ public static class Vereinswoche
         }));
         await l.SchrittAsync("Kontoauszug eingelesen", () => l.AlsAsync(Bernd, async sp =>
         {
-            var forderungen = (await sp.GetRequiredService<ZahlungsDienst>().ForderungenAsync()).Where(f => f.OffenCent > 0).OrderBy(f => f.Nummer).ToList();
+            var forderungen = (await sp.GetRequiredService<ZahlungsDienst>().ForderungenAsync()).Where(f => f.OffenCent > 0 && f.Faellig == l.Heute.AddDays(28) && !Mandate.Any(m => f.Zahler.Contains(m.Nachname, StringComparison.Ordinal))).OrderBy(f => f.Nummer).ToList();
             var bezahlt = forderungen.Where(f => !f.Zahler.Contains("Brinkmann", StringComparison.Ordinal)).Take(4).ToList();
             var d = sp.GetRequiredService<KontoauszugDienst>();
             var stand = (await d.AnsichtAsync(true)).Stand!;
@@ -335,9 +392,9 @@ public static class Vereinswoche
             var umsatz = (await auszug.AnsichtAsync()).Umsaetze.Single(u => u.Umsatz.BetragCent == 50_000).Umsatz.Id;
             await buch.UmsatzBuchenAsync(umsatz, new((await buch.KategorienAsync()).Single(k => k.FuerSpenden).Id, await l.EinheitAsync("Inklusionssport")));
             var firma = await spenden.AnlegenAsync(new("Tischlerei Holtkamp GmbH", null, null, "Werkstraße 5", "48268", "Greven", "info@verein.example.org"));
-            var zeile = (await spenden.AnsichtAsync(l.Heute.Year)).Spenden.Single();
+            var zeile = (await spenden.AnsichtAsync(l.Heute.Year)).Spenden.Single(s => s.BetragCent == 50_000 && s.Tag == l.Heute);
             await spenden.ZuordnenAsync(zeile.BuchungId, firma, "zwei Sporträder für das Inklusionsteam", true);
-            await spenden.DankbriefAsync((await spenden.AnsichtAsync(l.Heute.Year)).Spenden.Single().SpendeId!.Value);
+            await spenden.DankbriefAsync((await spenden.AnsichtAsync(l.Heute.Year)).Spenden.Single(s => s.BetragCent == 50_000 && s.Tag == l.Heute).SpendeId!.Value);
         }));
         await l.SchrittAsync("Kassenprüfung begonnen", () => l.AlsAsync(Guenter, async sp =>
         {
@@ -424,7 +481,40 @@ public static class Vereinswoche
         });
     }
 
+    private static async Task WeihnachtsfeierAsync(Lauf l)
+    {
+        await l.SchrittAsync("Weihnachtsfeier: Einladung an alle", () => l.AlsAsync(Jonas, async sp =>
+        {
+            var verein = await l.EinheitAsync("SC26 Greven");
+            var (id, _) = await sp.GetRequiredService<VeranstaltungsDienst>().AnlegenAsync(new(verein, "Weihnachtsfeier 2027", "Bürgersaal Auental", new(2027, 12, 11), new(17, 0),
+                "Stufenloser Eingang, rollstuhlgerechtes WC, ruhiger Nebenraum"));
+            ziele["weihnachtsfeier"] = $"/veranstaltungen/{id}";
+            await sp.GetRequiredService<EinladungsDienst>().EinladenAsync(id, verein, "Letztes Jahr war der Saal zu klein. Deshalb laden wir früh ein, mit Familien und Freunden. Bitte sagt uns, wie viele ihr seid und was wir beim Essen beachten sollen.",
+                new(2027, 11, 20));
+        }));
+        await l.SchrittAsync("Die ersten Antworten", async () =>
+        {
+            var id = Guid.Parse(ziele["weihnachtsfeier"].Split('/')[^1]);
+            foreach (var (wer, antwort, dazu, bemerkung) in new (string, Antwort, int?, string?)[]
+                     {
+                         (Anna, Antwort.Zusage, 2, "Einmal ohne Nüsse, bitte."), (Lena, Antwort.Zusage, 1, null), (Petra, Antwort.Zusage, null, "Ich helfe gern beim Aufbau."),
+                         (Bernd, Antwort.Zusage, 1, null), (Derya, Antwort.Zusage, 1, "Ein Platz am Rand wäre schön."), (Guenter, Antwort.Absage, null, null),
+                     })
+            {
+                await l.AlsAsync(wer, async sp => await sp.GetRequiredService<EinladungsDienst>().AntwortenAsync(id, await l.PersonAsync(wer), antwort, dazu, bemerkung));
+            }
+        });
+    }
+
     // ---- Donnerstag, 29. April: Vorstand ----
+
+    private static Task RuecklaeuferAsync(Lauf l) => l.SchrittAsync("Rücklastschrift gebucht, freundlich erinnert", () => l.AlsAsync(Bernd, async sp =>
+    {
+        var d = sp.GetRequiredService<ZahlungsDienst>();
+        var zurueck = (await d.EinzugAsync(Guid.Parse(ziele["einzug"].Split('/')[^1])))!.Lastschriften.Single(x => x.Zahler.Contains("Demir", StringComparison.Ordinal));
+        await d.RueckgabeBuchenAsync(zurueck.Id, l.Heute, "Konto erloschen");
+        await d.ErinnernAsync((await d.ForderungenAsync()).Single(f => f.Nummer == zurueck.Forderung).Id, l.Heute.AddDays(21));
+    }));
 
     private static async Task DonnerstagAsync(Lauf l)
     {
