@@ -15,7 +15,8 @@ public sealed record Stufenzeile(Guid Id, string Name, Qualifikation? Qualifikat
 
 /// <param name="Satz">„18,00 € je Stunde (Trainer C)“.</param>
 /// <param name="Hinweis">Fehlender oder ablaufender Nachweis für die Stufe.</param>
-public sealed record Vereinbarungszeile(Guid Id, Guid PersonId, string Person, Guid EinheitId, string Einheit, Verguetungsart Art, string Satz, DateOnly Ab, DateOnly? Bis, string? Hinweis);
+public sealed record Vereinbarungszeile(Guid Id, Guid PersonId, string Person, Guid EinheitId, string Einheit, Verguetungsart Art, string Satz, DateOnly Ab, DateOnly? Bis, string? Hinweis,
+    Satzart Satzart, Guid? StufeId, int? SatzCent);
 
 /// <param name="Monatlich">Minijob: Grenze je Monat.</param>
 /// <param name="AnderweitigCent">Leer, wenn die Erklärung für das Jahr fehlt.</param>
@@ -85,7 +86,8 @@ public sealed class VerguetungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             }
 
             return new Vereinbarungszeile(v.Id, v.PersonId, namen.GetValueOrDefault(v.PersonId, "?"), v.EinheitId, einheiten.GetValueOrDefault(v.EinheitId, "?"), v.Art,
-                $"{Geld.Text(v.SatzCent ?? stufe?.SatzCent ?? 0)} {Anzeige.Text(v.Satzart)}{(stufe is null ? "" : $" ({stufe.Name})")}", v.GueltigVon, v.GueltigBis?.AddDays(-1), hinweis);
+                $"{Geld.Text(v.SatzCent ?? stufe?.SatzCent ?? 0)} {Anzeige.Text(v.Satzart)}{(stufe is null ? "" : $" ({stufe.Name})")}", v.GueltigVon, v.GueltigBis?.AddDays(-1), hinweis,
+                v.Satzart, v.VerguetungsstufeId, v.SatzCent);
         }).OrderBy(z => z.Person, StringComparer.CurrentCulture).ThenBy(z => z.Einheit, StringComparer.CurrentCulture).ToList();
     }
 

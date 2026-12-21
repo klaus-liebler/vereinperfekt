@@ -9,36 +9,38 @@
         <text>@Vorschau.SchonBerechnet Mitglieder sind in diesem Zeitraum schon abgerechnet.</text>
     }
 </p>
-@if (Vorschau.Abweichungen.Count > 0)
+@if (Vorschau.Abweichungen.Count > 0) { <Abschnitt Titel="Ohne Forderung" Hinweis="Für diese Mitglieder entsteht keine Forderung.">@Hinweistabelle("Ohne Forderung", "o", Vorschau.Abweichungen)</Abschnitt> }
+@if (Vorschau.Hinweise.Count > 0) { <Abschnitt Titel="Zur Kenntnis">@Hinweistabelle("Zur Kenntnis", "h", Vorschau.Hinweise)</Abschnitt> }
+@if (Vorschau.Zahler.Count > 0)
 {
-    <div class="hinweis">
-        <p><strong>Für diese Mitglieder entsteht keine Forderung:</strong></p>
-        <ul>
-            @foreach (var a in Vorschau.Abweichungen)
-            {
-                <li><a href="finanzen/person/@a.PersonId">@a.Name</a>: @a.Text</li>
-            }
-        </ul>
-    </div>
+    <Abschnitt Titel="Forderungen">
+        <Datentabelle Bezeichnung="Vorgesehene Forderungen" Zeilen="Vorschau.Zahler" Schluessel="z => z.PersonId" Kennung="v" Ausgabename="@($"Trockenlauf {Vorschau.Zeitraum.Text}")">
+            <Spalten>
+                <Spalte Titel="Wer zahlt" Kennung="zahler" Wert="z => z.Name" Haupt Vertraulich Context="z"><a href="finanzen/person/@z.PersonId">@z.Name</a></Spalte>
+                <Spalte Titel="Für" Kennung="fuer" Wert="z => z.Posten.Select(p => p.Mitglied).Distinct()" Vertraulich Breit />
+                <Spalte Titel="Posten" Wert="@(z => z.Posten.Select(p => $"{p.Mitglied}: {p.Posten.Text}"))" Vertraulich Context="z"><button type="button" class="leise" aria-label="@($"Posten von {z.Name} ansehen")" @onclick="() => gewaehlt = z">@z.Posten.Count Posten</button></Spalte>
+                <Spalte Titel="Betrag" Wert="z => z.SummeCent / 100m" Text="z => Geld.Text(z.SummeCent)" Zahl />
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 }
-@if (Vorschau.Hinweise.Count > 0)
+@if (gewaehlt is { } g)
 {
-    <h3>Zur Kenntnis</h3>
-    <ul>
-        @foreach (var h in Vorschau.Hinweise)
-        {
-            <li><a href="finanzen/person/@h.PersonId">@h.Name</a>: @h.Text</li>
-        }
-    </ul>
-}
-@foreach (var z in Vorschau.Zahler)
-{
-    <details class="posten">
-        <summary>@z.Name: @Geld.Text(z.SummeCent)</summary>
-        <PostenTabelle Zeilen="z.Posten.Select(p => new Positionszeile(p.Mitglied, p.Posten.Text, p.Posten.BetragCent)).ToList()" />
-    </details>
+    <Dialogfenster @key="g.PersonId" Titel="@($"{g.Name}: {Geld.Text(g.SummeCent)}")" Offen NurLesen Geschlossen="() => gewaehlt = null">
+        <PostenTabelle Zeilen="g.Posten.Select(p => new Positionszeile(p.Mitglied, p.Posten.Text, p.Posten.BetragCent)).ToList()" />
+    </Dialogfenster>
 }
 
 @code {
+    private Zahlervorschau? gewaehlt;
+
     [Parameter, EditorRequired] public Beitragsvorschau Vorschau { get; set; } = null!;
+
+    private static RenderFragment Hinweistabelle(string name, string kennung, IReadOnlyList<Beitragshinweis> zeilen) =>
+        @<Datentabelle Bezeichnung="@name" Zeilen="zeilen" Kennung="@kennung" Ausgabename="@name">
+            <Spalten>
+                <Spalte Titel="Name" Wert="h => h.Name" Haupt Vertraulich Context="h"><a href="finanzen/person/@h.PersonId">@h.Name</a></Spalte>
+                <Spalte Titel="Hinweis" Wert="h => h.Text" Vertraulich />
+            </Spalten>
+        </Datentabelle>;
 }

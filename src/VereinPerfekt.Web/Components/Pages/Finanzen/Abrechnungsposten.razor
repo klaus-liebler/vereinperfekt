@@ -2,7 +2,7 @@
 @using VereinPerfekt.Domain.Finanzen
 
 @* Positionen einer Abrechnung; ohne Betrag für die Abteilungsleitung. *@
-<details><summary>@Zeile.Positionen.Count @(Zeile.Positionen.Count == 1 ? "Posten" : "Posten"), @Stunden(Zeile.Minuten)</summary>
+<details open="@Offen"><summary>@Zeile.Positionen.Count @(Zeile.Positionen.Count == 1 ? "Posten" : "Posten"), @Stunden(Zeile.Minuten)</summary>
     <ul>
         @foreach (var p in Zeile.Positionen)
         {
@@ -12,6 +12,9 @@
 
 @code {
     [Parameter, EditorRequired] public Abrechnungszeile Zeile { get; set; } = null!;
+
+    /// <summary>Gleich aufgeklappt, z. B. im Dialog.</summary>
+    [Parameter] public bool Offen { get; set; }
 
     public static string Stunden(int minuten) => $"{minuten / 60}:{minuten % 60:00} Std.";
 }

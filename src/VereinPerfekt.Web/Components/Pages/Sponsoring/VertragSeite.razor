@@ -9,87 +9,115 @@
 
 @* Vertrag: Rechnungen je Zahlungszeitraum, Gegenleistungen mit Nachweis, Verlängerung (UC-2403, UC-2404). *@
 <PageTitle>Sponsoringvertrag – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(x?.Zeile.Paket ?? "Sponsoringvertrag")" Zurueck="@(x is { } y ? $"sponsoren/{y.Zeile.OrganisationId}" : "sponsoren")" ZurueckText="@(x?.Zeile.Firma ?? "Sponsoren")">
+    @if (x is { } k)
+    {
+        <a href="sponsoren/vertrag/@Id/bericht">Bericht für den Sponsor</a>
+        @if (k.Zeile.Stand != Vertragsstand.Beendet)
+        {
+            <Dialogfenster Knopf="Vorzeitig beenden">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(Id, ende, grund))" @onsubmit:preventDefault>
+                    <label>Letzter Tag <input type="date" required @bind="ende" /></label>
+                    <label>Grund <input maxlength="200" required @bind="grund" /></label>
+                    <button type="submit">Beenden</button>
+                </form>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Verlängern">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.VerlaengernAsync(Id, monate, Cent(betrag), rhythmus))" @onsubmit:preventDefault>
+                    <p>Die Verlängerung beginnt am @k.Zeile.LetzterTag.AddDays(1).ToString("dd.MM.yyyy").</p>
+                    <label>Monate <input type="number" min="1" max="120" required @bind="monate" /></label>
+                    <label>Betrag im Jahr in Euro, ohne Umsatzsteuer <input type="number" step="0.01" min="1" required @bind="betrag" /></label>
+                    <label>Zahlung <select @bind="rhythmus">@foreach (var r in Enum.GetValues<Zahlungsrhythmus>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
+                    <button type="submit">Verlängern</button>
+                </form>
+            </Dialogfenster>
+        }
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (x is { } v)
 {
     var z = v.Zeile;
-    <p class="zurueck"><a data-webkern-zurueck href="sponsoren/@z.OrganisationId">@z.Firma</a></p>
-    <h1>@z.Paket</h1>
-    <NaechsteSchritteAnzeige Schritte="Schritte" />
-    <FehlerHinweis Fehler="Fehler" />
-    <p><Vertragsstatus Stand="z.Stand" /> @z.Ab.ToString("dd.MM.yyyy") bis @z.LetzterTag.ToString("dd.MM.yyyy"), @Geld.Text(z.JahresbetragCent) im Jahr@(v.UmsatzsteuerProzent > 0 ? $" zuzüglich {v.UmsatzsteuerProzent} % Umsatzsteuer" : ""), Zahlung @Anzeige.Text(z.Rhythmus)</p>
-    <h2>Gegenleistungen</h2>
-    @foreach (var g in v.Leistungen)
+    <Abschnitt Titel="Angaben">
+        <dl class="angaben">
+            <dt>Stand</dt><dd><Vertragsstatus Stand="z.Stand" /></dd>
+            <dt>Laufzeit</dt><dd>@z.Ab.ToString("dd.MM.yyyy") bis @z.LetzterTag.ToString("dd.MM.yyyy")</dd>
+            <dt>Betrag</dt><dd>@Geld.Text(z.JahresbetragCent) im Jahr@(v.UmsatzsteuerProzent > 0 ? $" zuzüglich {v.UmsatzsteuerProzent} % Umsatzsteuer" : "")</dd>
+            <dt>Zahlung</dt><dd>@Anzeige.Text(z.Rhythmus)</dd>
+        </dl>
+    </Abschnitt>
+    <Abschnitt Titel="Gegenleistungen" Kennung="leistungen">
+        <Aktionen>
+            <Dialogfenster Knopf="Gegenleistung ergänzen" Neu>
+                <form class="formular" @onsubmit="ErgaenzenAsync" @onsubmit:preventDefault>
+                    <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Leistungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
+                    <label>Beschreibung <input maxlength="200" required @bind="leistung" /></label>
+                    <button type="submit">Ergänzen</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Gegenleistungen" Zeilen="v.Leistungen" Schluessel="g => g.Id" Kennung="g">
+                <Spalten>
+                    <Spalte Titel="Gegenleistung" Wert="g => g.Text" Haupt />
+                    <Spalte Titel="Art" Wert="g => Anzeige.Text(g.Art)" Breit />
+                    <Spalte Titel="Stand" Wert="@(g => g.Nachweise.Count > 0 ? "nachgewiesen" : "offen")" Context="g"><span class="status @(g.Nachweise.Count > 0 ? "ok" : "offen")">@(g.Nachweise.Count > 0 ? "nachgewiesen" : "offen")</span></Spalte>
+                    <Spalte Titel="Nachweise" Wert="g => g.Nachweise.Select(Nachweistext)" Breit Filterbar="false" Context="g">
+                        @foreach (var n in g.Nachweise)
+                        {
+                            <div @key="n.Id">@if (n.BildId is { } bild) { <img class="zeilenbild" src="sponsoren/bild/@bild" alt="@n.Bildtext" loading="lazy" /> }@Nachweistext(n)</div>
+                        }
+                    </Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="g">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {g.Text}")">
+                            <button type="button" @onclick="() => dialog = g">@(g.Nachweise.Count > 0 ? "Nachweise" : "Nachweisen")</button>
+                            @if (g.Nachweise.Count == 0) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.LeistungStreichenAsync(g.Id))">Streichen</button> }
+                        </Aktionsmenue>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+    @if (dialog is { } d)
     {
-        <Dialogfenster @key="g.Id"><Kopf>@g.Text <span class="status @(g.Nachweise.Count > 0 ? "ok" : "offen")">@(g.Nachweise.Count > 0 ? "nachgewiesen" : "offen")</span></Kopf><ChildContent>
-            
-            @foreach (var n in g.Nachweise)
+        <Dialogfenster @key="d.Id" Titel="@($"{d.Text} nachweisen")" Offen Geschlossen="() => dialog = null">
+            @foreach (var n in d.Nachweise)
             {
-                <p>@n.Tag.ToString("dd.MM.yyyy")@(n.Text is { } t ? $": {t}" : "")</p>
-                @if (n.BildId is { } bild) { <p><img class="artikelbild" src="sponsoren/bild/@bild" alt="@n.Bildtext" loading="lazy" /></p> }
+                <p @key="n.Id">@Nachweistext(n)@if (n.BildId is { } bild) { <br /><img class="artikelbild" src="sponsoren/bild/@bild" alt="@n.Bildtext" loading="lazy" /> }</p>
             }
-            <form class="formular" @onsubmit="() => NachweisAsync(g.Id, null, null)" @onsubmit:preventDefault>
+            <form class="formular" @onsubmit="() => NachweisAsync(d.Id, null, null)" @onsubmit:preventDefault>
                 <label>Tag <input type="date" required @bind="tag" /></label>
                 <label>Was wurde geleistet? <input maxlength="200" @bind="nachweis" /></label>
                 <button type="submit">Ohne Foto nachweisen</button>
             </form>
             <p>Oder mit Foto:</p>
-            <Fotowahl Speichern="(inhalt, alt) => NachweisAsync(g.Id, inhalt, alt)" />
-            @if (g.Nachweise.Count == 0) { <button type="button" class="leise" aria-label="@($"Streichen: {g.Text}")" @onclick="() => AusfuehrenAsync(() => Dienst.LeistungStreichenAsync(g.Id))">Streichen</button> }
-        </ChildContent></Dialogfenster>
-    }
-    <Dialogfenster Knopf="Gegenleistung ergänzen" Neu>
-        <form class="formular" @onsubmit="ErgaenzenAsync" @onsubmit:preventDefault>
-            <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Leistungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
-            <label>Beschreibung <input maxlength="200" required @bind="leistung" /></label>
-            <button type="submit">Ergänzen</button>
-        </form>
-    </Dialogfenster>
-    <p><a href="sponsoren/vertrag/@Id/bericht">Bericht für den Sponsor</a></p>
-    <h2>Rechnungen</h2>
-    <ul class="fundliste">
-        @foreach (var r in v.Raten)
-        {
-            <li @key="r.Rate.Ab"><p class="fund-kopf"><strong>@r.Rate.Ab.ToString("dd.MM.yyyy") bis @r.Rate.Bis.AddDays(-1).ToString("dd.MM.yyyy"): @Geld.Text(r.Rate.NettoCent)</strong>
-                <span class="status @(r.Bezahlt ? "ok" : "offen")">@(r.Bezahlt ? "bezahlt" : r.ForderungId is not null ? "Rechnung geschrieben" : r.Berechenbar ? "Rechnung fehlt" : "später")</span></p>
-                @if (r.ForderungId is { } f)
-                {
-                    <form method="post" action="sponsoren/rechnung/@f" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise">Rechnung @r.Nummer laden</button></form>
-                }
-                else if (r.Berechenbar) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.RechnungAsync(Id, r.Rate.Ab))">Rechnung schreiben</button> }
-            </li>
-        }
-    </ul>
-    <p class="fussnote">Rechnungen lassen sich 30 Tage vor dem Zeitraum schreiben. Stornieren und Zahlungen: <a href="finanzen/offen">Offene Forderungen</a></p>
-    @if (z.Stand != Vertragsstand.Beendet)
-    {
-        <h2>Laufzeit</h2>
-        <Dialogfenster Knopf="Verlängern">
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.VerlaengernAsync(Id, monate, Cent(betrag), rhythmus))" @onsubmit:preventDefault>
-                <p>Die Verlängerung beginnt am @z.LetzterTag.AddDays(1).ToString("dd.MM.yyyy").</p>
-                <label>Monate <input type="number" min="1" max="120" required @bind="monate" /></label>
-                <label>Betrag im Jahr in Euro, ohne Umsatzsteuer <input type="number" step="0.01" min="1" required @bind="betrag" /></label>
-                <label>Zahlung <select @bind="rhythmus">@foreach (var r in Enum.GetValues<Zahlungsrhythmus>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
-                <button type="submit">Verlängern</button>
-            </form>
-        </Dialogfenster>
-        <Dialogfenster Knopf="Vorzeitig beenden">
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(Id, ende, grund))" @onsubmit:preventDefault>
-                <label>Letzter Tag <input type="date" required @bind="ende" /></label>
-                <label>Grund <input maxlength="200" required @bind="grund" /></label>
-                <button type="submit" class="leise">Beenden</button>
-            </form>
+            <Fotowahl Speichern="(inhalt, alt) => NachweisAsync(d.Id, inhalt, alt)" />
         </Dialogfenster>
     }
-}
-else
-{
-    <p class="zurueck"><a data-webkern-zurueck href="sponsoren">Sponsoren</a></p>
-    <h1>Sponsoringvertrag</h1>
-    <FehlerHinweis Fehler="Fehler" />
+    <Abschnitt Titel="Rechnungen" Kennung="rechnungen">
+        <Datentabelle Bezeichnung="Rechnungen" Zeilen="v.Raten" Kennung="r" Ausgabename="@($"Rechnungen {z.Firma}")">
+            <Spalten>
+                <Spalte Titel="Zeitraum" Wert="r => r.Rate.Ab" Haupt Context="r">@r.Rate.Ab.ToString("dd.MM.yyyy") bis @r.Rate.Bis.AddDays(-1).ToString("dd.MM.yyyy")</Spalte>
+                <Spalte Titel="Betrag ohne Umsatzsteuer" Kennung="betrag" Wert="r => r.Rate.NettoCent / 100m" Text="r => Geld.Text(r.Rate.NettoCent)" Zahl Filterbar="false" />
+                <Spalte Titel="Stand" Wert="r => Stand(r)" Context="r"><span class="status @(r.Bezahlt ? "ok" : "offen")">@Stand(r)</span></Spalte>
+                <Spalte Titel="Nr." Kennung="nr" Wert="r => r.Nummer" Breit Zahl Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">
+                    @if (r.ForderungId is { } f)
+                    {
+                        <form method="post" action="sponsoren/rechnung/@f" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise" aria-label="@($"Rechnung {r.Nummer} laden")">Laden</button></form>
+                    }
+                    else if (r.Berechenbar) { <button type="button" class="leise" aria-label="@($"Rechnung schreiben für den Zeitraum ab {r.Rate.Ab:dd.MM.yyyy}")" @onclick="() => AusfuehrenAsync(() => Dienst.RechnungAsync(Id, r.Rate.Ab))">Rechnung schreiben</button> }
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+        <p class="fussnote">Rechnungen lassen sich 30 Tage vor dem Zeitraum schreiben. Stornieren und Zahlungen: <a href="finanzen/offen">Offene Forderungen</a></p>
+    </Abschnitt>
 }
 
 @code {
     private Vertragsansicht? x;
+    private Leistungszeile? dialog;
     private DateOnly tag, ende;
     private string? nachweis;
     private string leistung = "", grund = "";
@@ -105,6 +133,10 @@ else
         x = await Dienst.VertragAsync(Id);
         (tag, ende, betrag, rhythmus) = (Dienst.Heute, x.Zeile.LetzterTag, x.Zeile.JahresbetragCent / 100m, x.Zeile.Rhythmus);
     }
+
+    private static string Stand(Ratenzeile r) => r.Bezahlt ? "bezahlt" : r.ForderungId is not null ? "Rechnung geschrieben" : r.Berechenbar ? "Rechnung fehlt" : "später";
+
+    private static string Nachweistext(Nachweiszeile n) => $"{n.Tag:dd.MM.yyyy}{(n.Text is { } t ? $": {t}" : "")}";
 
     private async Task NachweisAsync(Guid gegenleistung, byte[]? foto, string? alt)
     {

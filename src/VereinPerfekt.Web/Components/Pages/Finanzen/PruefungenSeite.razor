@@ -1,99 +1,100 @@
 @page "/finanzen/pruefung"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject PruefungsDienst Dienst
 
 @* Jahresabschluss (FA-2204), Kassenprüfung eröffnen (UC-2201), Prüfliste und Schwellen (FA-2202, FA-2203). *@
 <PageTitle>Kassenprüfung – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Kassenprüfung</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
-@if (u is not null)
+<Seitenkopf Titel="Kassenprüfung" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="@(u is null ? null : u.Pruefende.Count == 0 ? "Für die Kassenprüfung ist niemand eingetragen." : $"Gewählt sind: {string.Join("; ", u.Pruefende)}")" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (u is { } x)
 {
-    <p>@(u.Pruefende.Count == 0 ? "Für die Kassenprüfung ist niemand eingetragen." : $"Gewählt sind: {string.Join("; ", u.Pruefende)}.")</p>
-    <ul class="fundliste">
-        @foreach (var j in u.Jahre)
-        {
-            <li @key="j.Jahr">
-                <p class="fund-kopf"><strong>@j.Jahr</strong> <span class="status @(j.Abgeschlossen ? "ok" : "offen")">@(j.Abgeschlossen ? "abgeschlossen" : "offen")</span> @if (j.PruefungId is not null) { <span class="status @(j.Geprueft ? "ok" : "offen")">@(j.Geprueft ? "geprüft" : "in Prüfung")</span> }</p>
-                <div class="knopfreihe">
-                    @if (j.PruefungId is { } id)
-                    {
-                        <a href="finanzen/pruefung/@id">Prüfung @j.Jahr ansehen</a>
-                        @if (j.Geprueft)
-                        {
-                            <form method="post" action="@($"finanzen/pruefung/{id}/bericht")" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Prüfbericht @j.Jahr</button></form>
-                        }
-                    }
-                    else if (u.DarfEroeffnen.Erlaubt)
-                    {
-                        <button type="button" class="leise" @onclick="() => AusfuehrenAsync(async () => (await Dienst.EroeffnenAsync(j.Jahr)).Schritte)">Prüfung @j.Jahr eröffnen</button>
-                    }
-                    @if (!j.Abgeschlossen && j.Jahr < Dienst.Heute.Year && u.DarfAbschliessen.Erlaubt && abschluss != j.Jahr)
-                    {
-                        <button type="button" class="leise" @onclick="() => abschluss = j.Jahr">Jahr @j.Jahr abschließen …</button>
-                    }
-                </div>
-                @if (abschluss == j.Jahr && !j.Abgeschlossen)
+    <Datentabelle Bezeichnung="Geschäftsjahre" Zeilen="x.Jahre" Kennung="t" Ausgabename="Kassenprüfungen">
+        <Spalten>
+            <Spalte Titel="Jahr" Wert="j => j.Jahr" Haupt Context="j">@if (j.PruefungId is { } id) { <a href="finanzen/pruefung/@id">@j.Jahr</a> } else { @j.Jahr }</Spalte>
+            <Spalte Titel="Buchungen" Wert="@(j => j.Abgeschlossen ? "abgeschlossen" : "offen")" Context="j"><span class="status @(j.Abgeschlossen ? "ok" : "offen")">@(j.Abgeschlossen ? "abgeschlossen" : "offen")</span></Spalte>
+            <Spalte Titel="Prüfung" Wert="j => Pruefstand(j)" Context="j">@if (j.PruefungId is not null) { <span class="status @(j.Geprueft ? "ok" : "offen")">@Pruefstand(j)</span> } else { @Pruefstand(j) }</Spalte>
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="j">
+                @if (j.PruefungId is not null || x.DarfEroeffnen.Erlaubt || Abschliessbar(j))
                 {
-                    <p class="hinweis" role="alert">Danach lässt sich in @j.Jahr und früheren Jahren nichts mehr buchen. Stornos und Nachträge zählen dann zum laufenden Jahr. Das lässt sich nicht zurücknehmen.</p>
-                    <p class="knopfreihe">
-                        <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AbschliessenAsync(j.Jahr))">Jahr @j.Jahr endgültig abschließen</button>
-                        <button type="button" class="leise" @onclick="() => abschluss = null">Abbrechen</button>
-                    </p>
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {j.Jahr}")">
+                        @if (j.PruefungId is { } id)
+                        {
+                            <a href="finanzen/pruefung/@id">Prüfung ansehen</a>
+                            @if (j.Geprueft) { <form method="post" action="@($"finanzen/pruefung/{id}/bericht")" target="_blank"><AntiforgeryToken /><button type="submit">Prüfbericht</button></form> }
+                        }
+                        else if (x.DarfEroeffnen.Erlaubt)
+                        {
+                            <button type="button" @onclick="() => AusfuehrenAsync(async () => (await Dienst.EroeffnenAsync(j.Jahr)).Schritte)">Prüfung @j.Jahr eröffnen</button>
+                        }
+                        @if (Abschliessbar(j)) { <button type="button" @onclick="() => abschluss = j.Jahr">Jahr abschließen …</button> }
+                    </Aktionsmenue>
                 }
-            </li>
-        }
-    </ul>
-    @if (u.DarfEroeffnen.Erlaubt)
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+    @if (x.DarfEroeffnen.Erlaubt)
     {
-        <h2>Prüfliste</h2>
-        <p class="fussnote">Beim Eröffnen der ersten Prüfung entsteht eine übliche Liste. Sie gilt für alle Jahre.</p>
-        <ul class="fundliste">
-            @foreach (var (id, text) in u.Punkte)
-            {
-                <li @key="id">@text <button type="button" class="leise" aria-label="@($"Punkt entfernen: {text}")" @onclick="() => AusfuehrenAsync(() => Dienst.PunktBeendenAsync(id))">Entfernen</button></li>
-            }
-        </ul>
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.PunktAnlegenAsync(punkt))" @onsubmit:preventDefault>
-            <label>Neuer Punkt <input maxlength="1000" required @bind="punkt" /></label>
-            <button type="submit" class="leise">Hinzufügen</button>
-        </form>
-        <h2>Worauf das Programm hinweist</h2>
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SchwellenAendernAsync((long)(bar * 100), (long)(rund * 100)))" @onsubmit:preventDefault>
-            <label>Barbeträge ab (€) <input type="number" min="1" step="1" required @bind="bar" /></label>
-            <label>Ausgaben in vollen Hundertern ab (€) <input type="number" min="100" step="1" required @bind="rund" /></label>
-            <button type="submit" class="leise">Speichern</button>
-        </form>
+        <Abschnitt Titel="Prüfliste" Hinweis="Beim Eröffnen der ersten Prüfung entsteht eine übliche Liste. Sie gilt für alle Jahre.">
+            <Aktionen>
+                <Dialogfenster Knopf="Punkt" Titel="Punkt der Prüfliste" Neu BeimOeffnen="() => punkt = string.Empty">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.PunktAnlegenAsync(punkt))" @onsubmit:preventDefault>
+                        <label>Was wird geprüft? <input maxlength="1000" required @bind="punkt" /></label>
+                        <button type="submit" class="knopf">Hinzufügen</button>
+                    </form>
+                </Dialogfenster>
+            </Aktionen>
+            <ChildContent>
+                <Datentabelle Bezeichnung="Prüfliste" Zeilen="x.Punkte" Schluessel="p => p.Id" Kennung="p" Ausgabename="Prüfliste" Leer="Noch keine Punkte." Aktionen="Sammelaktionen">
+                    <Spalten>
+                        <Spalte Titel="Punkt" Wert="p => p.Text" Haupt />
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p"><button type="button" class="leise" aria-label="@($"Punkt entfernen: {p.Text}")" @onclick="() => AusfuehrenAsync(() => Dienst.PunktBeendenAsync(p.Id))">Entfernen</button></Spalte>
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+        <Abschnitt Titel="Worauf das Programm hinweist">
+            <Aktionen>
+                <Dialogfenster Knopf="Ändern" Titel="Hinweisschwellen ändern" BeimOeffnen="() => (bar, rund) = (x.BarCent / 100m, x.RundCent / 100m)">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SchwellenAendernAsync(Cent(bar), Cent(rund)))" @onsubmit:preventDefault>
+                        <label>Barbeträge ab (€) <input type="number" min="1" step="1" required @bind="bar" /></label>
+                        <label>Ausgaben in vollen Hundertern ab (€) <input type="number" min="100" step="1" required @bind="rund" /></label>
+                        <button type="submit" class="knopf">Speichern</button>
+                    </form>
+                </Dialogfenster>
+            </Aktionen>
+            <ChildContent>
+                <ul><li>Barbeträge ab @Geld.Text(x.BarCent)</li><li>Ausgaben in vollen Hundertern ab @Geld.Text(x.RundCent)</li></ul>
+            </ChildContent>
+        </Abschnitt>
     }
+}
+@if (abschluss is { } jahr)
+{
+    <Dialogfenster @key="jahr" Titel="@($"Jahr {jahr} abschließen")" Offen Geschlossen="() => abschluss = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbschliessenAsync(jahr))" @onsubmit:preventDefault>
+            <p class="hinweis">Danach lässt sich in @jahr und früheren Jahren nichts mehr buchen. Stornos und Nachträge zählen dann zum laufenden Jahr. Das lässt sich nicht zurücknehmen.</p>
+            <button type="submit">Jahr @jahr endgültig abschließen</button>
+        </form>
+    </Dialogfenster>
 }
 
 @code {
     private Pruefungsuebersicht? u;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
     private int? abschluss;
     private string punkt = string.Empty;
     private decimal bar, rund;
 
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+    private RenderFragment<Tabellenauswahl<(Guid Id, string Text)>> Sammelaktionen => a =>
+        @<button type="button" class="leise" @onclick="@(() => SammelnAsync(a, id => Dienst.PunktBeendenAsync(id), n => n == 1 ? "1 Punkt entfernt." : $"{n} Punkte entfernt."))">Entfernen</button>;
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-            u = await Dienst.UebersichtAsync();
-            (abschluss, punkt, bar, rund) = (null, string.Empty, u.BarCent / 100m, u.RundCent / 100m);
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
+    protected override async Task LadenAsync() => u = await Dienst.UebersichtAsync();
+
+    private bool Abschliessbar(Jahreszustand j) => !j.Abgeschlossen && j.Jahr < Dienst.Heute.Year && u is { DarfAbschliessen.Erlaubt: true };
+
+    private static string Pruefstand(Jahreszustand j) => j.PruefungId is null ? "nicht eröffnet" : j.Geprueft ? "geprüft" : "in Prüfung";
 }

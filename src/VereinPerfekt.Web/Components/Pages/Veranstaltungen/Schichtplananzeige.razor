@@ -4,9 +4,28 @@
 
 @* Arbeitseinsätze (UC-1401, UC-1402): Mitglieder sehen freie Plätze und sich selbst, die Leitung alle Namen. *@
 <Sprungziel Anker="schichten">
-    <h2>Helfen</h2>
-    <p>@(Plan.Schichten.Count == 0 ? "Noch keine Schichten." : Plan.Schichten.All(s => s.Begonnen) ? "Alle Schichten haben begonnen oder sind vorbei." : Plan.Frei == 0 ? "Alle Plätze sind besetzt." : Plan.Frei == 1 ? "1 Platz ist noch frei." : $"{Plan.Frei} Plätze sind noch frei.")</p>
-</Sprungziel>
+<Abschnitt Titel="Helfen" Hinweis="@(Plan.Schichten.Count == 0 ? "Noch keine Schichten." : Plan.Schichten.All(s => s.Begonnen) ? "Alle Schichten haben begonnen oder sind vorbei." : Plan.Frei == 0 ? "Alle Plätze sind besetzt." : Plan.Frei == 1 ? "1 Platz ist noch frei." : $"{Plan.Frei} Plätze sind noch frei.")">
+<Aktionen>
+@if (Plan.Leiten)
+{
+    @if (Plan.Schichten.Any(s => !s.Begonnen && (s.Frei > 0 || s.ErsatzGesucht > 0)))
+    {
+        <Dialogfenster Knopf="Helfer anfragen">
+            <p>Die Mitglieder bekommen die freien Schichten per Mail und als Mitteilung, bei Kindern die Eltern. Wer schon hilft, wird nicht gefragt.@(Plan.LetzteAnfrage is { } am ? $" Zuletzt gefragt am {Vereinszeit.Lokal(am):dd.MM.yyyy}." : "")</p>
+            <form class="filter" @onsubmit="() => Aktion(() => Dienst.AnfragenAsync(Id, Guid.TryParse(einheit, out var e) ? e : Guid.Empty))" @onsubmit:preventDefault>
+                <label>Wen fragen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Plan.Anfragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                <button type="submit">Anfrage senden</button>
+            </form>
+        </Dialogfenster>
+    }
+    @if (Plan.Schichten.Any(s => s.Vorbei && s.Helfer.Any(h => h.Minuten is null)))
+    {
+        <button type="button" class="leise" @onclick="() => Aktion(() => Dienst.AlleBestaetigenAsync(Id))">Alle offenen Zeiten wie geplant bestätigen</button>
+    }
+    <Dialogfenster Knopf="Schicht ergänzen" Neu><Schichtformular Angaben="neu" Knopf="In den Schichtplan" Speichern="e => Aktion(() => Dienst.AnlegenAsync(Id, e))" /></Dialogfenster>
+}
+</Aktionen>
+<ChildContent>
 @foreach (var tag in Plan.Schichten.GroupBy(s => DateOnly.FromDateTime(s.Von)))
 {
     <h3 @key="tag.Key">@tag.Key.ToString("dddd, d. MMMM", Kultur)</h3>
@@ -77,24 +96,9 @@
         }
     </ul>
 }
-@if (Plan.Leiten)
-{
-    <Dialogfenster Knopf="Schicht ergänzen" Neu><Schichtformular Angaben="neu" Knopf="In den Schichtplan" Speichern="e => Aktion(() => Dienst.AnlegenAsync(Id, e))" /></Dialogfenster>
-    @if (Plan.Schichten.Any(s => !s.Begonnen && (s.Frei > 0 || s.ErsatzGesucht > 0)))
-    {
-        <Dialogfenster Knopf="Helfer anfragen">
-            <p>Die Mitglieder bekommen die freien Schichten per Mail und als Mitteilung, bei Kindern die Eltern. Wer schon hilft, wird nicht gefragt.@(Plan.LetzteAnfrage is { } am ? $" Zuletzt gefragt am {Vereinszeit.Lokal(am):dd.MM.yyyy}." : "")</p>
-            <form class="filter" @onsubmit="() => Aktion(() => Dienst.AnfragenAsync(Id, Guid.TryParse(einheit, out var e) ? e : Guid.Empty))" @onsubmit:preventDefault>
-                <label>Wen fragen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Plan.Anfragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
-                <button type="submit">Anfrage senden</button>
-            </form>
-        </Dialogfenster>
-    }
-    @if (Plan.Schichten.Any(s => s.Vorbei && s.Helfer.Any(h => h.Minuten is null)))
-    {
-        <button type="button" @onclick="() => Aktion(() => Dienst.AlleBestaetigenAsync(Id))">Alle offenen Zeiten wie geplant bestätigen</button>
-    }
-}
+</ChildContent>
+</Abschnitt>
+</Sprungziel>
 
 @code {
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");

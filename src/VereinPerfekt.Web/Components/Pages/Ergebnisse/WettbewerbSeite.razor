@@ -8,111 +8,129 @@
 @inject NavigationManager Navigation
 
 <PageTitle>@(a?.Bezeichnung ?? "Ergebnisse") – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="@(a?.Bezeichnung ?? "Ergebnisse")" Zurueck="ergebnisse" ZurueckText="Liga und Ergebnisse">
-    @if (a is { Leiten: true } && a.Angaben.Quelle != Ergebnisquelle.Einfuegen)
+<Seitenkopf Titel="@(a?.Bezeichnung ?? "Ergebnisse")" Zurueck="ergebnisse" ZurueckText="Liga und Ergebnisse" Unterzeile="@Unterzeile">
+    @if (a is not null)
     {
-        <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.AbrufenAsync(Id))">Jetzt abrufen</button>
+        @if (a.Angaben.Adresse is { } adresse) { <a href="@adresse" target="_blank" rel="noopener noreferrer">Ergebnisseite öffnen</a> }
+        @if (a.AuswaertsId is { } aus) { <a href="auswaerts/@aus">Zum Turnier</a> }
+        @if (a.Leiten)
+        {
+            @if (a.Angaben.Quelle != Ergebnisquelle.Einfuegen)
+            {
+                <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.AbrufenAsync(Id))">Jetzt abrufen</button>
+            }
+            <Dialogfenster Knopf="Ergebnisse einfügen" Neu Klasse="@(a.Angaben.Quelle == Ergebnisquelle.Einfuegen ? "knopf" : null)" Titel="Ergebnisse einfügen">
+                <p>Auf der Ergebnisseite die Tabelle oder den Spielplan markieren, kopieren und hier einfügen. Vor dem Übernehmen sehen Sie, was gelesen wurde.</p>
+                <form class="formular" @onsubmit="PruefenAsync" @onsubmit:preventDefault>
+                    <label>Was fügen Sie ein?
+                        <select @bind="art" @bind:after="Verwerfen">
+                            <option value="@Einfuegeart.Spiele">Spielplan oder Ergebnisse</option>
+                            <option value="@Einfuegeart.Tabelle">Tabelle mit Mannschaften</option>
+                            <option value="@Einfuegeart.Einzelwertung">Rangliste mit Personen (Einzelwettbewerb)</option>
+                        </select></label>
+                    <label>Text <textarea rows="8" maxlength="50000" @bind="text" @bind:after="Verwerfen" placeholder="@(art == Einfuegeart.Spiele ? "Sa. 16.01.2027  14:00  SC26 Greven – SV Auental  3:1" : "1.  SC26 Greven  10  24")"></textarea></label>
+                    <button type="submit" class="knopf">Prüfen</button>
+                </form>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Angaben ändern">
+                <Wettbewerbsformular Angaben="a.Angaben" Quellen="Dienst.Quellen" Turnier="a.AuswaertsId is not null" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
+            </Dialogfenster>
+            <button type="button" data-webkern-rueckfrage="Tabelle und Spiele dieses Wettbewerbs verschwinden mit." class="leise" @onclick="EntfernenAsync">Wettbewerb entfernen</button>
+        }
     }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
-@if (Fehler is not null) { <p class="hinweis" role="alert">@Fehler.Message</p> }
+<FehlerHinweis Fehler="Fehler" />
 
 @if (a is not null)
 {
-    <p class="einleitung">@a.Mannschaft@(a.Angaben.EigenerName == a.Mannschaft ? "" : $", dort „{a.Angaben.EigenerName}“")
-        @if (a.Angaben.Adresse is { } adresse) { @(" · ") <a href="@adresse" target="_blank" rel="noopener noreferrer">Ergebnisseite öffnen</a> }
-        @if (a.AuswaertsId is { } aus) { @(" · ") <a href="auswaerts/@aus">Zum Turnier</a> }</p>
-    <p class="fussnote">@(a.StandVom is { } vom ? $"Stand {Vereinszeit.Lokal(vom):dd.MM.yyyy HH:mm} Uhr, {a.Quellenname}" : "Noch keine Ergebnisse")</p>
     @if (a.Stoerung is { } st) { <p class="hinweis">@st</p> }
+
+    @if (vorschau is { } v)
+    {
+        <Abschnitt Titel="@($"Vorschau: {v.Spiele.Count + v.Zeilen.Count} gelesene Zeilen")" Kennung="vorschau" Hinweis="Noch ist nichts übernommen.">
+            @if (art == Einfuegeart.Einzelwertung && v.Zeilen.Count > 0)
+            {
+                <p>Bitte bestätigen, wer zu welcher Zeile gehört. Nur diese Plätze werden gespeichert, die anderen Namen nicht.</p>
+                <div class="formular">
+                @foreach (var p in v.Personen)
+                {
+                    <label @key="p.PersonId">@p.Name <select value="@(wahl.TryGetValue(p.PersonId, out var z) ? z : -1)" @onchange="e => Waehlen(p.PersonId, e.Value)">
+                        <option value="-1">nicht dabei</option>
+                        @for (var i = 0; i < v.Zeilen.Count; i++) { <option value="@i">@($"{v.Zeilen[i].Platz}. {v.Zeilen[i].Name}")</option> }
+                    </select></label>
+                }
+                </div>
+            }
+            else
+            {
+                <ul class="liste">
+                    @foreach (var s in v.Spiele) { <li>@s.Tag?.ToString("dd.MM.yyyy") @s.Beginn?.ToString("HH:mm") @s.Heim – @s.Gast @(s.PunkteHeim is null ? "" : $"{s.PunkteHeim}:{s.PunkteGast}")</li> }
+                    @foreach (var z in v.Zeilen) { <li>@z.Platz. @z.Name@(z.Spiele is { } sp ? $", {sp} Spiele" : "")@(z.Wertung is { } w ? $", {w} Punkte" : "")</li> }
+                </ul>
+            }
+            @if (v.Unklar.Count > 0)
+            {
+                <p class="hinweis">Nicht verstanden und nicht übernommen: @string.Join(" | ", v.Unklar.Take(10).Select(u => u.Replace('\t', ' ')))@(v.Unklar.Count > 10 ? $" und {v.Unklar.Count - 10} weitere" : "")</p>
+            }
+            <div class="knopfreihe">
+                @if (v.Spiele.Count + v.Zeilen.Count > 0) { <button type="button" class="knopf" @onclick="UebernehmenAsync">Übernehmen</button> }
+                <button type="button" class="leise" @onclick="Verwerfen">Verwerfen</button>
+            </div>
+        </Abschnitt>
+    }
 
     @if (a.Tabelle.Count > 0)
     {
-        <section aria-labelledby="tabelle"><h2 id="tabelle">Tabelle</h2>
-            <div class="tabelle"><table>
-                <thead><tr><th scope="col">Platz</th><th scope="col">Mannschaft</th>@if (mitSpielen) { <th scope="col">Spiele</th> }@if (mitWertung) { <th scope="col">Punkte</th> }</tr></thead>
-                <tbody>@foreach (var t in a.Tabelle)
-                {
-                    <tr><td>@t.Platz</td><td>@if (t.Eigene) { <strong>@t.Mannschaft</strong> } else { @t.Mannschaft }</td>@if (mitSpielen) { <td>@t.Spiele</td> }@if (mitWertung) { <td>@t.Wertung</td> }</tr>
-                }</tbody>
-            </table></div>
-        </section>
+        <Abschnitt Titel="Tabelle" Kennung="tabelle">
+            <Datentabelle Bezeichnung="Tabelle" Zeilen="a.Tabelle" Kennung="t" Ausgabename="@($"Tabelle {a.Bezeichnung}")" Platzhalter="Mannschaft" Zeilenklasse="@(t => t.Eigene ? "eigene" : null)">
+                <Spalten>
+                    <Spalte Titel="Platz" Wert="t => t.Platz" Zahl />
+                    <Spalte Titel="Mannschaft" Wert="t => t.Mannschaft" Haupt Context="t">@if (t.Eigene) { <strong>@t.Mannschaft</strong> } else { @t.Mannschaft }</Spalte>
+                    @if (mitSpielen) { <Spalte Titel="Spiele" Wert="t => t.Spiele" Zahl /> }
+                    @if (mitWertung) { <Spalte Titel="Punkte" Wert="t => t.Wertung" /> }
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
 
     @if (a.Einzel.Count > 0)
     {
-        <section aria-labelledby="einzel"><h2 id="einzel">Unsere Platzierungen</h2>
-            <ul class="liste">@foreach (var e in a.Einzel) { <li><strong>@e.Platz. @e.Name</strong>@(e.Wertung is { } w ? $", {w} Punkte" : "")</li> }</ul>
-            <p class="fussnote">Diese Liste sehen nur die Leitung und die Personen selbst mit ihren Familien.</p>
-        </section>
+        <Abschnitt Titel="Unsere Platzierungen" Kennung="einzel" Hinweis="Diese Liste sehen nur die Leitung und die Personen selbst mit ihren Familien.">
+            <Datentabelle Bezeichnung="Unsere Platzierungen" Zeilen="a.Einzel" Kennung="e" Platzhalter="Name">
+                <Spalten>
+                    <Spalte Titel="Platz" Wert="e => e.Platz" Zahl />
+                    <Spalte Titel="Name" Wert="e => e.Name" Haupt Vertraulich />
+                    <Spalte Titel="Punkte" Wert="e => e.Wertung" />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
 
     @if (a.Spiele.Count > 0)
     {
-        <section aria-labelledby="spiele"><h2 id="spiele">Spiele</h2>
-            @if (a.Spiele.Any(s => !s.Eigenes)) { <p><label class="haken-zeile"><input type="checkbox" @bind="alleSpiele" /> auch Spiele anderer Mannschaften</label></p> }
-            <div class="tabelle"><table>
-                <thead><tr>@if (mitTag) { <th scope="col">Wann</th> }<th scope="col">Spiel</th><th scope="col">Ergebnis</th>@if (a.Leiten) { <th scope="col"><span class="unsichtbar">Aktion</span></th> }</tr></thead>
-                <tbody>@foreach (var s in a.Spiele.Where(s => alleSpiele || s.Eigenes))
-                {
-                    <tr @key="s.Id">@if (mitTag) { <td>@s.Tag?.ToString("ddd dd.MM.", Kultur) @s.Beginn?.ToString("HH:mm")</td> }
-                        <td>@s.Heim – @s.Gast</td><td>@if (s.PunkteHeim is not null) { <strong>@s.PunkteHeim:@s.PunkteGast</strong> } else { <span>offen</span> }</td>
-                        @if (a.Leiten) { <td><button type="button" class="leise" aria-label="@($"{s.Heim} – {s.Gast} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.SpielEntfernenAsync(s.Id))">Entfernen</button></td> }</tr>
-                }</tbody>
-            </table></div>
-        </section>
+        <Abschnitt Titel="Spiele" Kennung="spiele">
+            <Datentabelle Bezeichnung="Spiele" Zeilen="Spiele" Schluessel="s => s.Id" Kennung="s" Ausgabename="@($"Spiele {a.Bezeichnung}")" Platzhalter="Mannschaft" Aktionen="@(a.Leiten ? Spielaktionen : null)">
+                <Filterzusatz>
+                    @if (a.Spiele.Any(s => !s.Eigenes)) { <label class="auswahl"><input type="checkbox" @bind="alleSpiele" /> auch Spiele anderer Mannschaften</label> }
+                </Filterzusatz>
+                <Spalten>
+                    @if (mitTag) { <Spalte Titel="Wann" Kennung="wann" Wert="s => s.Tag" Filterbar="false" Context="s">@s.Tag?.ToString("ddd dd.MM.", Kultur) @s.Beginn?.ToString("HH:mm")</Spalte> }
+                    <Spalte Titel="Heim" Wert="s => s.Heim" Filterbar />
+                    <Spalte Titel="Gast" Wert="s => s.Gast" Filterbar />
+                    <Spalte Titel="Ergebnis" Wert="@(s => s.PunkteHeim is null ? "offen" : $"{s.PunkteHeim}:{s.PunkteGast}")" Context="s">@if (s.PunkteHeim is not null) { <strong>@s.PunkteHeim:@s.PunkteGast</strong> } else { <span>offen</span> }</Spalte>
+                    @if (a.Leiten)
+                    {
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {s.Heim} – {s.Gast}")"><button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.SpielEntfernenAsync(s.Id))">Entfernen</button></Aktionsmenue>
+                        </Spalte>
+                    }
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
 
-    @if (a.Leiten)
-    {
-        <section aria-labelledby="einfuegen"><h2 id="einfuegen">Ergebnisse einfügen</h2>
-            <p>Auf der Ergebnisseite die Tabelle oder den Spielplan markieren, kopieren und hier einfügen. Vor dem Übernehmen sehen Sie, was gelesen wurde.</p>
-            <form class="formular" @onsubmit="PruefenAsync" @onsubmit:preventDefault>
-                <label>Was fügen Sie ein?
-                    <select @bind="art" @bind:after="Verwerfen">
-                        <option value="@Einfuegeart.Spiele">Spielplan oder Ergebnisse</option>
-                        <option value="@Einfuegeart.Tabelle">Tabelle mit Mannschaften</option>
-                        <option value="@Einfuegeart.Einzelwertung">Rangliste mit Personen (Einzelwettbewerb)</option>
-                    </select></label>
-                <label>Text <textarea rows="8" maxlength="50000" @bind="text" @bind:after="Verwerfen" placeholder="@(art == Einfuegeart.Spiele ? "Sa. 16.01.2027  14:00  SC26 Greven – SV Auental  3:1" : "1.  SC26 Greven  10  24")"></textarea></label>
-                <button type="submit" class="knopf">Prüfen</button>
-            </form>
-            @if (vorschau is { } v)
-            {
-                <div class="flaeche" role="region" aria-label="Vorschau">
-                    <h3>Gelesene Zeilen: @(v.Spiele.Count + v.Zeilen.Count)</h3>
-                    @if (art == Einfuegeart.Einzelwertung && v.Zeilen.Count > 0)
-                    {
-                        <p>Bitte bestätigen, wer zu welcher Zeile gehört. Nur diese Plätze werden gespeichert, die anderen Namen nicht.</p>
-                        <div class="formular">
-                        @foreach (var p in v.Personen)
-                        {
-                            <label>@p.Name <select value="@(wahl.TryGetValue(p.PersonId, out var z) ? z : -1)" @onchange="e => Waehlen(p.PersonId, e.Value)">
-                                <option value="-1">nicht dabei</option>
-                                @for (var i = 0; i < v.Zeilen.Count; i++) { <option value="@i">@($"{v.Zeilen[i].Platz}. {v.Zeilen[i].Name}")</option> }
-                            </select></label>
-                        }
-                        </div>
-                    }
-                    else
-                    {
-                        <ul class="liste">
-                            @foreach (var s in v.Spiele) { <li>@s.Tag?.ToString("dd.MM.yyyy") @s.Beginn?.ToString("HH:mm") @s.Heim – @s.Gast @(s.PunkteHeim is null ? "" : $"{s.PunkteHeim}:{s.PunkteGast}")</li> }
-                            @foreach (var z in v.Zeilen) { <li>@z.Platz. @z.Name@(z.Spiele is { } sp ? $", {sp} Spiele" : "")@(z.Wertung is { } w ? $", {w} Punkte" : "")</li> }
-                        </ul>
-                    }
-                    @if (v.Unklar.Count > 0)
-                    {
-                        <p class="hinweis">Nicht verstanden und nicht übernommen: @string.Join(" | ", v.Unklar.Take(10).Select(u => u.Replace('\t', ' ')))@(v.Unklar.Count > 10 ? $" und {v.Unklar.Count - 10} weitere" : "")</p>
-                    }
-                    @if (v.Spiele.Count + v.Zeilen.Count > 0) { <button type="button" class="knopf" @onclick="UebernehmenAsync">Übernehmen</button> }
-                </div>
-            }
-        </section>
-        <Dialogfenster Knopf="Angaben ändern">
-            <Wettbewerbsformular Angaben="a.Angaben" Quellen="Dienst.Quellen" Turnier="a.AuswaertsId is not null" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
-            <button type="button" data-webkern-rueckfrage="Tabelle und Spiele dieses Wettbewerbs verschwinden mit." class="leise" @onclick="EntfernenAsync">Wettbewerb entfernen</button>
-        </Dialogfenster>
-    }
+    @if (a.Tabelle.Count + a.Spiele.Count + a.Einzel.Count == 0 && vorschau is null) { <p class="leer">Noch keine Ergebnisse.</p> }
 }
 
 @code {
@@ -125,6 +143,14 @@
     private bool alleSpiele, mitTag, mitSpielen, mitWertung;
 
     [Parameter] public Guid Id { get; set; }
+
+    private IReadOnlyList<Spielzeile> Spiele => a!.Spiele.Where(s => alleSpiele || s.Eigenes).ToList();
+
+    private string? Unterzeile => a is null ? null
+        : $"{a.Mannschaft}{(a.Angaben.EigenerName == a.Mannschaft ? "" : $", dort „{a.Angaben.EigenerName}“")} · {(a.StandVom is { } vom ? $"Stand {Vereinszeit.Lokal(vom):dd.MM.yyyy HH:mm} Uhr, {a.Quellenname}" : "noch keine Ergebnisse")}";
+
+    private RenderFragment<Tabellenauswahl<Spielzeile>> Spielaktionen => w =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Die Spiele verschwinden aus diesem Wettbewerb." @onclick="@(() => SammelnAsync(w, id => Dienst.SpielEntfernenAsync(id), n => $"Entfernt: {n}."))">Entfernen</button>;
 
     protected override async Task LadenAsync()
     {

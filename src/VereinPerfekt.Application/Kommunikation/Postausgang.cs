@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
@@ -31,7 +32,26 @@ public interface IZustellung
 
 /// <summary>Zeile der Postausgangsübersicht.</summary>
 public sealed record PostausgangZeile(Guid Id, DateTimeOffset Eingestellt, string Empfaenger, string Adresse, string Betreff, string Anlass,
-    Zustellstand Stand, int Versuche, string? Bemerkung);
+    Zustellstand Stand, int Versuche, string? Bemerkung, Zustellweg Weg);
+
+public enum Postausgangsspalte
+{
+    Eingestellt,
+    Empfaenger,
+    Adresse,
+    Betreff,
+    Anlass,
+    Weg,
+    Stand,
+    Bemerkung,
+}
+
+/// <summary>Ausschnitt des Postausgangs; leere Angaben schränken nicht ein.</summary>
+/// <param name="Suche">Jedes Wort muss in Empfänger, Adresse, Betreff, Anlass oder Bemerkung vorkommen.</param>
+/// <param name="Sortierung">Wichtigste Spalte zuerst; ohne Angabe das Neueste.</param>
+/// <param name="Nur">Nur diese Einträge.</param>
+public sealed record Postausgangsabfrage(string? Suche = null, IReadOnlyCollection<Zustellstand>? Stand = null, IReadOnlyCollection<string>? Anlass = null, IReadOnlyCollection<Zustellweg>? Weg = null,
+    IReadOnlyList<(Postausgangsspalte Spalte, bool Absteigend)>? Sortierung = null, int Ab = 0, int Anzahl = 200, IReadOnlyCollection<Guid>? Nur = null);
 
 /// <summary>
 /// Postausgang (Q-13): Fachdienste stellen Nachrichten in derselben Transaktion ein wie ihre Änderung; der Versand läuft getrennt und
@@ -165,38 +185,126 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             : Freigabe.Nein("NICHT_VERWALTEND", "Den Postausgang sehen Vorstand, Geschäftsführung und Systemverwaltung.", "Vorstand, Geschäftsführung");
     }
 
-    public async Task<IReadOnlyList<PostausgangZeile>> UebersichtAsync(CancellationToken abbruch = default)
+    /// <summary>Anlässe, die im Postausgang vorkommen, zum Filtern.</summary>
+    public async Task<IReadOnlyList<string>> AnlaesseAsync(CancellationToken abbruch = default)
     {
         (await DarfEinsehenAsync(abbruch)).Sicherstellen();
-        var heute = Vereinszeit.Heute(zeit);
-        var eintraege = await db.Q<Postausgangseintrag>()
-            .Join(db.Q<Vorgang>(), e => e.VorgangId, v => v.Id, (e, v) => new { e, v.Zeitpunkt })
-            .OrderByDescending(x => x.Zeitpunkt).Take(200).ToListAsync(abbruch);
-        var ids = eintraege.Select(x => x.e.Id).ToList();
-        var versuche = (await db.Q<Zustellversuch>().Where(v => ids.Contains(v.PostausgangseintragId)).ToListAsync(abbruch))
-            .ToLookup(v => v.PostausgangseintragId);
-        var aboIds = eintraege.Select(x => x.e.PushaboId).OfType<Guid>().Distinct().ToList();
-        var geraete = await db.Q<Pushabo>().AsNoTracking().Where(a => aboIds.Contains(a.Id))
-            .Select(a => new { a.Id, a.PersonId, a.Geraet }).ToDictionaryAsync(a => a.Id, abbruch);
-        var personen = eintraege.Select(x => x.e.EmpfaengerPersonId).OfType<Guid>().Concat(geraete.Values.Select(g => g.PersonId)).Distinct().ToList();
-        var namen = await db.Gueltig<Personenname>(heute).Where(n => personen.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
-        var antragIds = eintraege.Select(x => x.e.MitgliedsantragId).OfType<Guid>().Distinct().ToList();
-        var antraege = await db.Q<Mitgliedsantrag>().AsNoTracking().Where(a => antragIds.Contains(a.Id))
-            .Select(a => new { a.Id, Name = a.Vorname + " " + a.Nachname, a.Mail, a.ErziehungsberechtigtName }).ToDictionaryAsync(a => a.Id, abbruch);
-        var bestellungIds = eintraege.Select(x => x.e.BestellungId).OfType<Guid>().Distinct().ToList();
-        var gaeste = await db.Q<Bestellung>().Where(m => bestellungIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name, abbruch);
-        return eintraege.Select(x =>
+        return await db.Q<Postausgangseintrag>().Select(e => e.Anlass).Distinct().OrderBy(a => a).ToListAsync(abbruch);
+    }
+
+    /// <summary>Hält fest, dass Namen und Adressen das System verlassen haben; die Datei selbst wird nicht aufbewahrt.</summary>
+    public async Task AusgabeFesthaltenAsync(int zeilen, IReadOnlyList<string> spalten, string format, CancellationToken abbruch = default)
+    {
+        (await DarfEinsehenAsync(abbruch)).Sicherstellen();
+        db.NeuerVorgang("Postausgang exportiert", ausfuehrung, zeit, $"{zeilen} Zeilen als {format}: {string.Join(", ", spalten)}");
+        await db.SaveChangesAsync(abbruch);
+    }
+
+    /// <summary>Sucht, filtert, sortiert und zählt in der Datenbank: Der Postausgang wächst ohne Grenze.</summary>
+    /// <returns>Der Ausschnitt und die Zahl aller Treffer.</returns>
+    public async Task<(IReadOnlyList<PostausgangZeile> Zeilen, int Gesamt)> SeiteAsync(Postausgangsabfrage frage, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(frage);
+        (await DarfEinsehenAsync(abbruch)).Sicherstellen();
+        var zeilen = Zeilen();
+        foreach (var wort in (frage.Suche ?? "").ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
-            var v = versuche[x.e.Id].OrderBy(y => y.Zeitpunkt).ToList();
-            var geraet = x.e.PushaboId is { } abo ? geraete.GetValueOrDefault(abo) : null;
-            var empfaenger = (x.e.EmpfaengerPersonId ?? geraet?.PersonId) is { } p ? namen.GetValueOrDefault(p)?.Anzeigename
-                : x.e.BestellungId is { } b ? $"{gaeste.GetValueOrDefault(b) ?? "gelöscht"} (Gast)"
-                : x.e.MitgliedsantragId is { } id && antraege.TryGetValue(id, out var a)
-                    ? a.Mail == x.e.Adresse ? $"{a.Name} (Antrag)" : $"{a.ErziehungsberechtigtName} (Antrag {a.Name})"
-                    : null;
-            return new PostausgangZeile(x.e.Id, x.Zeitpunkt, empfaenger ?? "?", x.e.Adresse ?? geraet?.Geraet ?? "?",
-                x.e.Betreff, x.e.Anlass, x.e.Unterdrueckt is null ? Zustellregel.Stand(v) : Zustellstand.Unterdrueckt, v.Count,
-                x.e.Unterdrueckt is { } grund ? $"{grund}: nicht verschickt, wird nicht nachgeholt" : v.LastOrDefault()?.Bemerkung);
-        }).ToList();
+            zeilen = zeilen.Where(z => (z.Empfaenger + " " + z.Adresse + " " + z.Betreff + " " + z.Anlass + " " + z.Bemerkung).ToLower().Contains(wort));
+        }
+
+        if (frage.Stand is { Count: > 0 } stand)
+        {
+            zeilen = zeilen.Where(z => stand.Contains(z.Stand));
+        }
+
+        if (frage.Anlass is { Count: > 0 } anlass)
+        {
+            zeilen = zeilen.Where(z => anlass.Contains(z.Anlass));
+        }
+
+        if (frage.Weg is { Count: > 0 } weg)
+        {
+            zeilen = zeilen.Where(z => weg.Contains(z.Weg));
+        }
+
+        if (frage.Nur is { } nur)
+        {
+            zeilen = zeilen.Where(z => nur.Contains(z.Id));
+        }
+
+        var gesamt = await zeilen.CountAsync(abbruch);
+        var ausschnitt = await Sortieren(zeilen, frage.Sortierung ?? []).Skip(frage.Ab).Take(frage.Anzahl).ToListAsync(abbruch);
+        return (ausschnitt.Select(z => new PostausgangZeile(z.Id, z.Eingestellt, z.Empfaenger ?? "?", z.Adresse ?? "?", z.Betreff, z.Anlass, z.Stand, z.Versuche,
+            z.Unterdrueckt is { } grund ? $"{grund}: nicht verschickt, wird nicht nachgeholt" : z.Bemerkung, z.Weg)).ToList(), gesamt);
+    }
+
+    /// <summary>Stand wie <see cref="Zustellregel.Stand"/>, Empfänger je nach Art der Nachricht; alles als Teil der Abfrage.</summary>
+    private IQueryable<Zeile> Zeilen()
+    {
+        var namen = db.Gueltig<Personenname>(Vereinszeit.Heute(zeit));
+        return from e in db.Q<Postausgangseintrag>()
+               join v in db.Q<Vorgang>() on e.VorgangId equals v.Id
+               select new Zeile
+               {
+                   Id = e.Id, Eingestellt = v.Zeitpunkt, Betreff = e.Betreff, Anlass = e.Anlass, Weg = e.Weg, Unterdrueckt = e.Unterdrueckt, Versuche = db.Q<Zustellversuch>().Count(x => x.PostausgangseintragId == e.Id),
+                   Adresse = e.Adresse ?? db.Q<Pushabo>().Where(a => a.Id == e.PushaboId).Select(a => a.Geraet).FirstOrDefault(),
+                   Empfaenger = e.BestellungId != null ? (db.Q<Bestellung>().Where(b => b.Id == e.BestellungId).Select(b => b.Name).FirstOrDefault() ?? "gelöscht") + " (Gast)"
+                       : e.MitgliedsantragId != null ? db.Q<Mitgliedsantrag>().Where(a => a.Id == e.MitgliedsantragId)
+                           .Select(a => a.Mail == e.Adresse ? a.Vorname + " " + a.Nachname + " (Antrag)" : a.ErziehungsberechtigtName + " (Antrag " + a.Vorname + " " + a.Nachname + ")").FirstOrDefault()
+                       : namen.Where(n => n.PersonId == (e.EmpfaengerPersonId ?? db.Q<Pushabo>().Where(a => a.Id == e.PushaboId).Select(a => (Guid?)a.PersonId).FirstOrDefault()))
+                           .Select(n => (n.Rufname ?? n.Vorname) + " " + n.Nachname).FirstOrDefault(),
+                   Stand = e.Unterdrueckt != null ? Zustellstand.Unterdrueckt : db.Q<Zustellversuch>().Any(x => x.PostausgangseintragId == e.Id && x.Erfolgreich) ? Zustellstand.Zugestellt
+                       : db.Q<Zustellversuch>().Count(x => x.PostausgangseintragId == e.Id) >= Zustellregel.HoechstVersuche || db.Q<Zustellversuch>().Any(x => x.PostausgangseintragId == e.Id && x.Endgueltig) ? Zustellstand.Fehlgeschlagen : Zustellstand.Wartet,
+                   Bemerkung = db.Q<Zustellversuch>().Where(x => x.PostausgangseintragId == e.Id).OrderByDescending(x => x.Zeitpunkt).Select(x => x.Bemerkung).FirstOrDefault(),
+               };
+    }
+
+    private static IQueryable<Zeile> Sortieren(IQueryable<Zeile> zeilen, IReadOnlyList<(Postausgangsspalte Spalte, bool Absteigend)> sortierung)
+    {
+        IOrderedQueryable<Zeile>? geordnet = null;
+        foreach (var (spalte, ab) in sortierung)
+        {
+            geordnet = spalte switch
+            {
+                Postausgangsspalte.Eingestellt => Nach(z => z.Eingestellt),
+                Postausgangsspalte.Empfaenger => Nach(z => z.Empfaenger),
+                Postausgangsspalte.Adresse => Nach(z => z.Adresse),
+                Postausgangsspalte.Betreff => Nach(z => z.Betreff),
+                Postausgangsspalte.Anlass => Nach(z => z.Anlass),
+                Postausgangsspalte.Weg => Nach(z => z.Weg),
+                Postausgangsspalte.Stand => Nach(z => z.Stand),
+                _ => Nach(z => z.Bemerkung),
+            };
+
+            IOrderedQueryable<Zeile> Nach<T>(Expression<Func<Zeile, T>> wert) =>
+                geordnet is null ? ab ? zeilen.OrderByDescending(wert) : zeilen.OrderBy(wert) : ab ? geordnet.ThenByDescending(wert) : geordnet.ThenBy(wert);
+        }
+
+        return (geordnet is null ? zeilen.OrderByDescending(z => z.Eingestellt) : geordnet.ThenByDescending(z => z.Eingestellt)).ThenBy(z => z.Id);
+    }
+
+    private sealed class Zeile
+    {
+        public Guid Id { get; init; }
+
+        public DateTimeOffset Eingestellt { get; init; }
+
+        public string? Empfaenger { get; init; }
+
+        public string? Adresse { get; init; }
+
+        public string Betreff { get; init; } = "";
+
+        public string Anlass { get; init; } = "";
+
+        public Zustellweg Weg { get; init; }
+
+        public Unterdrueckungsgrund? Unterdrueckt { get; init; }
+
+        public Zustellstand Stand { get; init; }
+
+        public int Versuche { get; init; }
+
+        public string? Bemerkung { get; init; }
     }
 }

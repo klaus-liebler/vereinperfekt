@@ -137,18 +137,6 @@ public sealed class VerbandsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return ($"bestandsmeldung-{stichtag:yyyy-MM-dd}.xml", Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" + xml));
     }
 
-    /// <summary>Dieselben Zahlen als Tabelle, für Verbände ohne Schnittstelle.</summary>
-    public async Task<(string Name, byte[] Inhalt)> CsvAsync(Guid verbandId, DateOnly stichtag, CancellationToken abbruch = default)
-    {
-        var b = await BestandAsync(verbandId, stichtag, abbruch);
-        var s = new StringBuilder("Fachverband;Jahrgang;weiblich;männlich;divers/ohne Angabe;zusammen\r\n");
-        foreach (var z in b.Zahlen)
-        {
-            s.Append(CultureInfo.InvariantCulture, $"{Csv.Feld(z.Fachcode ?? "alle")};{z.Jahrgang};{z.Weiblich};{z.Maennlich};{z.Divers};{z.Summe}\r\n");
-        }
-
-        return ($"bestandsmeldung-{stichtag:yyyy-MM-dd}.csv", Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(s.ToString())).ToArray());
-    }
 
     public async Task<NaechsteSchritte> GemeldetAsync(Guid verbandId, DateOnly stichtag, CancellationToken abbruch = default)
     {

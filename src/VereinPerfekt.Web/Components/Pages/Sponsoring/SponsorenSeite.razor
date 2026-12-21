@@ -13,29 +13,29 @@
     {
         <a href="sponsoren/pakete">Sponsoringpakete</a>
         <a href="foerderung/auswertung">Einnahmen nach Quelle</a>
+        <Dialogfenster Knopf="Sponsor aufnehmen" Neu>
+            <form class="formular" @onsubmit="AufnehmenAsync" @onsubmit:preventDefault>
+                <label>Name der Firma oder Organisation <input maxlength="200" required @bind="name" /></label>
+                <button type="submit">Aufnehmen</button>
+            </form>
+        </Dialogfenster>
     }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
-@if (liste is { } l)
+@if (liste is not null)
 {
-    @if (l.Count == 0) { <p>Noch kein Sponsor aufgenommen.</p> }
-    <ul class="fundliste">
-        @foreach (var s in l)
-        {
-            <li @key="s.Id">
-                <p class="fund-kopf"><a href="sponsoren/@s.Id"><strong>@s.Name</strong></a>
-                    @if (s.LaufendCent > 0) { <span class="status ok">@Geld.Text(s.LaufendCent) im Jahr</span> } else { <span class="status offen">kein laufender Vertrag</span> }</p>
-                <p class="fussnote">@Einzelheiten(s)</p>
-            </li>
-        }
-    </ul>
-    <Dialogfenster Knopf="Sponsor aufnehmen" Neu>
-        <form class="formular" @onsubmit="AufnehmenAsync" @onsubmit:preventDefault>
-            <label>Name der Firma oder Organisation <input maxlength="200" required @bind="name" /></label>
-            <button type="submit">Aufnehmen</button>
-        </form>
-    </Dialogfenster>
+    <Datentabelle Bezeichnung="Sponsoren" Zeilen="liste" Schluessel="s => s.Id" Kennung="t" Ausgabename="Sponsoren" Leer="Noch kein Sponsor aufgenommen." Platzhalter="Name, Ort">
+        <Spalten>
+            <Spalte Titel="Name" Wert="s => s.Name" Haupt Context="s"><a href="sponsoren/@s.Id">@s.Name</a></Spalte>
+            <Spalte Titel="Ort" Wert="s => s.Ort" Breit />
+            <Spalte Titel="Stand" Wert="s => Stand(s)" Context="s"><span class="status @(s.LaufendCent > 0 && s.EndetAm is null ? "ok" : "offen")">@Stand(s)</span></Spalte>
+            <Spalte Titel="Im Jahr" Kennung="jahr" Wert="s => s.LaufendCent / 100m" Text="s => Geld.Text(s.LaufendCent)" Zahl Filterbar="false" />
+            <Spalte Titel="Vertrag bis" Kennung="bis" Wert="s => s.EndetAm" Breit />
+            <Spalte Titel="Betreut von" Kennung="betreuung" Wert="s => s.Betreuung" Text="@(s => s.Betreuung ?? "noch niemand")" Breit Vertraulich Filterbar />
+            <Spalte Titel="Letzter Kontakt" Kennung="kontakt" Wert="s => s.LetzterKontakt" Breit />
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {
@@ -52,9 +52,5 @@
         }
     }
 
-    private static string Einzelheiten(Sponsorzeile s) => string.Join(" · ", new[]
-    {
-        s.Ort, s.EndetAm is { } e ? $"Vertrag bis {e:dd.MM.yyyy}" : null, s.Betreuung is { } b ? $"betreut von {b}" : "noch niemand zuständig",
-        s.LetzterKontakt is { } k ? $"letzter Kontakt {k:dd.MM.yyyy}" : "noch kein Kontakt notiert",
-    }.Where(x => x is not null));
+    private static string Stand(Sponsorzeile s) => s.LaufendCent == 0 ? "kein laufender Vertrag" : s.EndetAm is null ? "Vertrag läuft" : "Vertrag endet bald";
 }

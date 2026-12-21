@@ -1,244 +1,176 @@
 @page "/fundbuero"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Fundbuero
 @using VereinPerfekt.Domain.Fundbuero
 @inject FundbueroDienst Dienst
 @inject TimeProvider Zeit
 
-<PageTitle>Fundbüro – VereinPerfekt</PageTitle>
-
 @* Fundbüro (Modul 20): erfassen (UC-2001), Verluste mit Treffervorschlägen (UC-2003), Übergabe (UC-2004), Abgabe nach Frist (UC-2006). *@
-<h1>Fundbüro</h1>
-<p class="einleitung">
-    Liegen gelassen beim Training oder Turnier? Hier steht, was gefunden wurde und wo es liegt.
-    Wertsachen und Hilfsmittel geben wir nur heraus, wenn die Person sie selbst beschreibt.
-    <a href="fundbuero/verlust">Etwas verloren? Hier melden.</a>
-</p>
-
-<NaechsteSchritteAnzeige Schritte="schritte" />
-@if (fehler is not null)
-{
-    <p class="hinweis" role="alert">@fehler</p>
-}
+<PageTitle>Fundbüro – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Fundbüro" Unterzeile="Wertsachen und Hilfsmittel geben wir nur heraus, wenn die Person sie selbst beschreibt">
+    <a href="fundbuero/verlust">Verlust melden</a>
+    @if (verwalten)
+    {
+        <Dialogfenster Knopf="Fundsache erfassen" Neu>
+            <form class="formular" @onsubmit="ErfassenAsync" @onsubmit:preventDefault>
+                <label>Was? <select @bind="neu.Kategorie">@foreach (var k in Enum.GetValues<Fundkategorie>()) { <option value="@k">@Anzeige.Text(k)</option> }</select></label>
+                @if (Fundregeln.Wertsache(neu.Kategorie)) { <p class="fussnote">Wertsache: Mitglieder sehen nur die Kategorie, die Beschreibung bleibt beim Fundbüro.</p> }
+                <label>Beschreibung (Farbe, Marke, Größe, Aufdruck) <input @bind="neu.Beschreibung" maxlength="300" /></label>
+                <label>Fundort <input @bind="neu.Fundort" maxlength="120" placeholder="z. B. Halle 2, Umkleide Gäste" /></label>
+                <label>Gefunden am <input type="datetime-local" @bind="neu.GefundenAm" /></label>
+                <label>Bei einer Veranstaltung? <select @bind="neu.VeranstaltungId"><option value="">nein</option>@foreach (var t in veranstaltungen) { <option value="@t.Id">@t.Name (@t.Datum.ToString("dd.MM."))</option> }</select></label>
+                @if (neu.VeranstaltungId is not null && !Fundregeln.Wertsache(neu.Kategorie)) { <p class="fussnote">Die Beschreibung kann auf dem Monitor der Veranstaltung erscheinen: bitte keine Namen (z. B. vom Namensschild) eintragen.</p> }
+                <label>Liegt jetzt (Aufbewahrungsort) <input @bind="neu.Aufbewahrungsort" maxlength="120" placeholder="z. B. Fundkiste im Geräteraum" /></label>
+                <button type="submit" class="knopf">Erfassen</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 
 @if (ansicht is { } a)
 {
-    <div class="spalten erfassung">
-        <div>
-            <section aria-labelledby="verluste" class="fundbereich">
-                <h2 id="verluste">@(verwalten ? "Offene Verlustmeldungen" : "Meine Verlustmeldungen")</h2>
-                @if (a.Verluste.Count == 0)
+    <Abschnitt Titel="@(verwalten ? "Offene Verlustmeldungen" : "Meine Verlustmeldungen")" Kennung="verluste">
+        <Datentabelle Bezeichnung="Verlustmeldungen" Zeilen="a.Verluste" Schluessel="v => v.Id" Kennung="v" Platzhalter="Gegenstand, Ort" Panel="Verlust"
+                      Leer="@(verwalten ? "Keine offenen Verlustmeldungen." : "Sie haben nichts als verloren gemeldet.")" Aktionen="@(a.Verluste.Count(v => v.ErledigtAm is null) > 1 ? Erledigen : null)">
+            <Spalten>
+                <Spalte Titel="Gegenstand" Wert="v => v.Beschreibung" Haupt />
+                <Spalte Titel="Art" Wert="v => Anzeige.Text(v.Kategorie)" />
+                <Spalte Titel="Verloren" Wert="v => Vereinszeit.Lokal(v.VerlorenAm)" Filterbar="false" />
+                <Spalte Titel="Ort" Wert="v => v.VermutlicherOrt" />
+                <Spalte Titel="Veranstaltung" Wert="v => v.Veranstaltung" />
+                <Spalte Titel="Stand" Wert="@(v => v.ErledigtAm is not null ? "erledigt" : v.Treffer.Count > 0 ? "mögliche Treffer" : "nichts gefunden")" />
+                <Spalte Titel="Dringend" Wert="v => v.Dringend" />
+                @if (verwalten)
                 {
-                    <p>@(verwalten ? "Keine offenen Verlustmeldungen." : "Sie haben nichts als verloren gemeldet.")</p>
+                    <Spalte Titel="Gemeldet" Wert="v => Vereinszeit.Lokal(v.GemeldetAm)" Filterbar="false" />
+                    <Spalte Titel="Gemeldet von" Kennung="wer" Wert="v => v.Meldende" Vertraulich />
                 }
-                <ul class="fundliste">
-                    @foreach (var v in a.Verluste)
-                    {
-                        <li class="@(v.Dringend ? "dringend" : null)">
-                            <p class="fund-kopf">
-                                @if (v.Dringend)
-                                {
-                                    <span class="status offen">dringend</span>
-                                }
-                                <strong>@Anzeige.Text(v.Kategorie)</strong> · verloren @Datum(v.VerlorenAm)
-                                @if (v.ErledigtAm is not null)
-                                {
-                                    <span class="status ok">erledigt</span>
-                                }
-                            </p>
-                            <p>@v.Beschreibung@(v.VermutlicherOrt is { } o ? $" – {o}" : "")@(v.Veranstaltung is { } t ? $" ({t})" : "")</p>
-                            @if (verwalten)
-                            {
-                                <p class="fussnote">gemeldet von @v.Meldende@(v.Kontakt is { } k ? $", {k}" : "") am @Datum(v.GemeldetAm)</p>
-                            }
-                            @if (v.Treffer.Count > 0)
-                            {
-                                <p class="fussnote">Mögliche Treffer (Vorschlag, bitte selbst prüfen):</p>
-                                <ul class="treffer">
-                                    @foreach (var tr in v.Treffer)
-                                    {
-                                        var f = a.Offen.FirstOrDefault(x => x.Id == tr.FundsacheId);
-                                        if (f is null)
-                                        {
-                                            continue;
-                                        }
-                                        <li>
-                                            @(f.Beschreibung ?? $"{Anzeige.Text(f.Kategorie)} (Wertsache – bitte beim Fundbüro beschreiben)"), @f.Fundort, @Datum(f.GefundenAm)
-                                            <small>(@tr.Grund)</small>@(" ")
-                                            @if (verwalten && ausgabe?.FundsacheId == f.Id && ausgabe.Verlust?.Id == v.Id)
-                                            {
-                                                @AusgabeFormular(f)
-                                            }
-                                            else if (verwalten)
-                                            {
-                                                <button type="button" class="leise" @onclick="() => AusgabeOeffnen(f.Id, v)">ausgeben</button>
-                                            }
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                            else if (v.ErledigtAm is null)
-                            {
-                                <p class="fussnote">Bisher nichts Passendes abgegeben.</p>
-                            }
-                            @if (v.ErledigtAm is null)
-                            {
-                                <button type="button" class="leise" @onclick="() => ErledigenAsync(v.Id)">@(verwalten ? "als erledigt markieren" : "hat sich erledigt")</button>
-                            }
-                        </li>
-                    }
-                </ul>
-            </section>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 
-            @if (verwalten && a.Offen.Where(f => f.AbgabeFaellig).ToList() is { Count: > 0 } abgabe)
-            {
-                <section aria-labelledby="abgabe" class="fundbereich">
-                    <h2 id="abgabe">Abzugeben (@abgabe.Count)</h2>
-                    <p class="fussnote">Aufbewahrungsfrist abgelaufen (@a.Fristen.Fundsachen Tage, Wertsachen und Hilfsmittel @a.Fristen.Wertsachen Tage).
-                        Wertsachen und Hilfsmittel gehen nur an das städtische Fundbüro.</p>
-                    <ul class="fundliste">
-                        @foreach (var f in abgabe)
-                        {
-                            <li>
-                                <p><strong>@Anzeige.Text(f.Kategorie)</strong> · @f.Beschreibung · gefunden @Datum(f.GefundenAm) · liegt: @f.Aufbewahrungsort</p>
-                                @if (f.PassendeVerluste > 0)
-                                {
-                                    <p class="hinweis">Erst klären: <a href="fundbuero#verluste">@f.PassendeVerluste passende Verlustmeldung(en)</a></p>
-                                }
-                                else
-                                {
-                                    <div class="knopfzeile">
-                                        @foreach (var weg in Fundregeln.Abgabewege(f.Kategorie))
-                                        {
-                                            <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AbgebenAsync(f.Id, weg))"
-                                                    aria-label="@($"{f.Beschreibung}: {Anzeige.Text(weg)}")">@Anzeige.Text(weg)</button>
-                                        }
-                                    </div>
-                                }
-                            </li>
-                        }
-                    </ul>
-                </section>
-            }
-
-            <section aria-labelledby="offen" class="fundbereich">
-                <h2 id="offen">Gefunden (@a.Offen.Count)</h2>
-                @if (a.Offen.Count == 0)
+    <Abschnitt Titel="Gefunden" Kennung="offen" Hinweis="@(verwalten ? $"Abzugeben nach {a.Fristen.Fundsachen} Tagen, Wertsachen und Hilfsmittel nach {a.Fristen.Wertsachen} Tagen und nur an das städtische Fundbüro." : a.Verwalten.Erklaerung)">
+        <Datentabelle Bezeichnung="Fundsachen" Zeilen="a.Offen" Schluessel="f => f.Id" Kennung="f" Ausgabename="Fundsachen" Platzhalter="Gegenstand, Fundort" Leer="Zurzeit liegt nichts im Fundbüro."
+                      Aktionen="@(verwalten && a.Offen.Any(f => f.AbgabeFaellig) ? Abgeben : null)">
+            <Spalten>
+                <Spalte Titel="Gegenstand" Wert="@(f => f.Beschreibung ?? "Wertsache, bitte melden und beschreiben")" Haupt />
+                <Spalte Titel="Art" Wert="f => Anzeige.Text(f.Kategorie)" />
+                <Spalte Titel="Gefunden" Wert="f => Vereinszeit.Lokal(f.GefundenAm)" Filterbar="false" />
+                <Spalte Titel="Fundort" Wert="f => f.Fundort" Breit />
+                <Spalte Titel="Veranstaltung" Wert="f => f.Veranstaltung" Breit />
+                <Spalte Titel="Liegt jetzt" Kennung="lager" Wert="f => f.Aufbewahrungsort" Breit />
+                @if (verwalten)
                 {
-                    <p>Zurzeit liegt nichts im Fundbüro.</p>
-                }
-                <ul class="fundliste">
-                    @foreach (var f in a.Offen)
-                    {
-                        <li>
-                            <p class="fund-kopf"><strong>@Anzeige.Text(f.Kategorie)</strong> · gefunden @Datum(f.GefundenAm)@(f.Veranstaltung is { } t ? $" bei „{t}“" : "")</p>
-                            <p>@(f.Beschreibung ?? "Wertsache – Beschreibung nur beim Fundbüro. Bitte melden und beschreiben.")</p>
-                            <p class="fussnote">Fundort: @f.Fundort@(f.Aufbewahrungsort is { } o ? $" · liegt jetzt: {o}" : "")
-                                @if (verwalten && f.PassendeVerluste > 0)
-                                {
-                                    <text> · <a href="fundbuero#verluste">@f.PassendeVerluste passende Verlustmeldung(en)</a></text>
-                                }
-                            </p>
-                            @if (verwalten)
+                    <Spalte Titel="Stand" Wert="f => Stand(f)" Context="f">
+                        <span class="status @(f.PassendeVerluste > 0 || f.AbgabeFaellig ? "offen" : "ok")">@Stand(f)</span>
+                        @if (f.PassendeVerluste > 0) { <small><a href="fundbuero#verluste">@f.PassendeVerluste @(f.PassendeVerluste == 1 ? "passende Verlustmeldung" : "passende Verlustmeldungen")</a></small> }
+                    </Spalte>
+                    <Spalte Titel="Abzugeben ab" Kennung="abgabe" Wert="f => DateOnly.FromDateTime(Vereinszeit.Lokal(f.AbgabeAb))" Breit Filterbar="false" />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="f">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {f.Beschreibung}")">
+                            <button type="button" @onclick="() => AusgabeOeffnen(f, null)">Ausgeben</button>
+                            @if (f.AbgabeFaellig && f.PassendeVerluste == 0)
                             {
-                                @if (ausgabe?.FundsacheId == f.Id && ausgabe.Verlust is null)
-                                {
-                                    @AusgabeFormular(f)
-                                }
-                                else
-                                {
-                                    <button type="button" class="leise" @onclick="() => AusgabeOeffnen(f.Id, null)">ausgeben</button>
-                                }
+                                @foreach (var weg in Fundregeln.Abgabewege(f.Kategorie)) { <button type="button" @key="weg" @onclick="() => AusfuehrenAsync(() => Dienst.AbgebenAsync(f.Id, weg))">@Anzeige.Text(weg)</button> }
                             }
-                        </li>
-                    }
-                </ul>
-            </section>
+                        </Aktionsmenue>
+                    </Spalte>
+                }
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 
-            @if (a.Ausgegeben.Count > 0)
-            {
-                <section aria-labelledby="ausgegeben" class="fundbereich">
-                    <h2 id="ausgegeben">Zuletzt ausgegeben</h2>
-                    <ul class="fundliste">
-                        @foreach (var f in a.Ausgegeben)
-                        {
-                            <li><strong>@Anzeige.Text(f.Kategorie)</strong> · @(f.Beschreibung ?? "Wertsache") · @Anzeige.Text(f.Verbleib!.Value) @Datum(f.AusgegebenAm!.Value)@(f.AnWen is { Length: > 0 } w ? $" an {w}" : "")</li>
-                        }
-                    </ul>
-                </section>
-            }
-        </div>
+    @if (a.Ausgegeben.Count > 0)
+    {
+        <Abschnitt Titel="Zuletzt ausgegeben" Kennung="ausgegeben">
+            <Datentabelle Bezeichnung="Ausgegebene Fundsachen" Zeilen="a.Ausgegeben" Schluessel="f => f.Id" Kennung="a" Ausgabename="Ausgegebene Fundsachen">
+                <Spalten>
+                    <Spalte Titel="Gegenstand" Wert="@(f => f.Beschreibung ?? "Wertsache")" Haupt />
+                    <Spalte Titel="Art" Wert="f => Anzeige.Text(f.Kategorie)" Breit />
+                    <Spalte Titel="Verbleib" Wert="f => Anzeige.Text(f.Verbleib!.Value)" />
+                    <Spalte Titel="Wann" Wert="f => Vereinszeit.Lokal(f.AusgegebenAm!.Value)" Filterbar="false" />
+                    <Spalte Titel="An" Wert="f => f.AnWen" Vertraulich />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
+}
 
-        <div>
-            @if (verwalten)
-            {
-                <section aria-labelledby="erfassen">
-                    <h2 id="erfassen">Fundsache erfassen</h2>
-                    <form class="formular" @onsubmit="ErfassenAsync" @onsubmit:preventDefault>
-                        <label>
-                            Was?
-                            <select @bind="neu.Kategorie">
-                                @foreach (var k in Enum.GetValues<Fundkategorie>())
-                                {
-                                    <option value="@k">@Anzeige.Text(k)</option>
-                                }
-                            </select>
-                        </label>
-                        @if (Fundregeln.Wertsache(neu.Kategorie))
-                        {
-                            <p class="fussnote">Wertsache: Mitglieder sehen nur die Kategorie, die Beschreibung bleibt beim Fundbüro.</p>
-                        }
-                        <label>Beschreibung (Farbe, Marke, Größe, Aufdruck) <input @bind="neu.Beschreibung" maxlength="300" /></label>
-                        <label>Fundort <input @bind="neu.Fundort" maxlength="120" placeholder="z. B. Halle 2, Umkleide Gäste" /></label>
-                        <label>Gefunden am <input type="datetime-local" @bind="neu.GefundenAm" /></label>
-                        <label>
-                            Bei einer Veranstaltung?
-                            <select @bind="neu.VeranstaltungId">
-                                <option value="">nein</option>
-                                @foreach (var t in veranstaltungen)
-                                {
-                                    <option value="@t.Id">@t.Name (@t.Datum.ToString("dd.MM."))</option>
-                                }
-                            </select>
-                        </label>
-                        @if (neu.VeranstaltungId is not null && !Fundregeln.Wertsache(neu.Kategorie))
-                        {
-                            <p class="fussnote">Die Beschreibung kann auf dem Monitor der Veranstaltung erscheinen: bitte keine Namen (z. B. vom Namensschild) eintragen.</p>
-                        }
-                        <label>Liegt jetzt (Aufbewahrungsort) <input @bind="neu.Aufbewahrungsort" maxlength="120" placeholder="z. B. Fundkiste im Geräteraum" /></label>
-                        <button type="submit" class="knopf">Fundsache erfassen</button>
-                    </form>
-                </section>
-            }
-            else
-            {
-                <p class="fussnote">@a.Verwalten.Erklaerung</p>
-            }
-        </div>
-    </div>
+@if (ausgabe is { } g)
+{
+    <Dialogfenster @key="g" Titel="@($"{g.Sache.Beschreibung ?? Anzeige.Text(g.Sache.Kategorie)} ausgeben")" Offen Geschlossen="() => ausgabe = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AusgebenAsync(g.Sache.Id, g.AnWen, g.Nachweis, g.Verlust?.Id))" @onsubmit:preventDefault>
+            <label>An wen (bei Kindern z. B. „Mutter von Mia“) <input @bind="g.AnWen" maxlength="120" /></label>
+            @if (g.Sache.Wertsache) { <label>Wie hat die Person die Sache beschrieben? (Pflicht bei Wertsachen) <input @bind="g.Nachweis" maxlength="300" /></label> }
+            @if (g.Verlust is { } vl) { <p class="fussnote">Erledigt zugleich die Verlustmeldung von @vl.Meldende.</p> }
+            <button type="submit" class="knopf">Übergabe dokumentieren</button>
+        </form>
+    </Dialogfenster>
 }
 
 @code {
     private Fundbueroansicht? ansicht;
     private IReadOnlyList<VeranstaltungWahl> veranstaltungen = [];
     private bool verwalten;
-    private string? fehler;
-    private NaechsteSchritte? schritte;
     private Neu neu = new();
     private Ausgabe? ausgabe;
+    private Fundverbleib verbleib;
 
-    protected override async Task OnInitializedAsync()
-    {
-        neu.GefundenAm = Jetzt();
-        veranstaltungen = await Dienst.VeranstaltungenAsync();
-        await LadenAsync();
-    }
+    private RenderFragment<VerlustAnsicht> Verlust => v =>
+        @<text>
+            <p class="fund-kopf">
+                @if (v.Dringend) { <span class="status offen">dringend</span> }
+                <strong>@Anzeige.Text(v.Kategorie)</strong> · verloren @Datum(v.VerlorenAm)
+                @if (v.ErledigtAm is not null) { <span class="status ok">erledigt</span> }
+            </p>
+            <p>@v.Beschreibung@(v.VermutlicherOrt is { } o ? $" – {o}" : "")@(v.Veranstaltung is { } t ? $" ({t})" : "")</p>
+            @if (verwalten) { <p class="fussnote">gemeldet von @v.Meldende@(v.Kontakt is { } k ? $", {k}" : "") am @Datum(v.GemeldetAm)</p> }
+            @if (v.Treffer.Count > 0)
+            {
+                <p class="fussnote">Mögliche Treffer (Vorschlag, bitte selbst prüfen):</p>
+                <ul>
+                    @foreach (var tr in v.Treffer)
+                    {
+                        if (ansicht!.Offen.FirstOrDefault(x => x.Id == tr.FundsacheId) is { } f)
+                        {
+                            <li @key="f.Id">@(f.Beschreibung ?? $"{Anzeige.Text(f.Kategorie)} (Wertsache – bitte beim Fundbüro beschreiben)"), @f.Fundort, @Datum(f.GefundenAm) <small>(@tr.Grund)</small>
+                                @if (verwalten) { <button type="button" class="leise" aria-label="@($"{f.Beschreibung ?? Anzeige.Text(f.Kategorie)} an {v.Meldende} ausgeben")" @onclick="() => AusgabeOeffnen(f, v)">ausgeben</button> }</li>
+                        }
+                    }
+                </ul>
+            }
+            else if (v.ErledigtAm is null) { <p class="fussnote">Bisher nichts Passendes abgegeben.</p> }
+            @if (v.ErledigtAm is null) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerlustErledigenAsync(v.Id))">@(verwalten ? "als erledigt markieren" : "hat sich erledigt")</button> }
+        </text>;
 
-    private async Task LadenAsync()
+    private RenderFragment<Tabellenauswahl<VerlustAnsicht>> Erledigen => w =>
+        @<button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.VerlustErledigenAsync(id), n => n == 1 ? "1 Verlustmeldung ist erledigt." : $"{n} Verlustmeldungen sind erledigt."))">Als erledigt markieren</button>;
+
+    private RenderFragment<Tabellenauswahl<FundsacheAnsicht>> Abgeben => w =>
+        @<Dialogfenster Knopf="Abgeben" Titel="@(w.Anzahl == 1 ? "1 Fundsache abgeben" : $"{w.Anzahl} Fundsachen abgeben")">
+            <form class="formular" @onsubmit="@(() => SammelnAsync(w, id => Dienst.AbgebenAsync(id, verbleib), n => $"{Anzeige.Text(verbleib)}: {n} dokumentiert."))" @onsubmit:preventDefault>
+                <p class="fussnote">Nur nach Ablauf der Frist und wenn keine Verlustmeldung passt. Wertsachen und Hilfsmittel nur an das städtische Fundbüro.</p>
+                <label>Wohin? <select @bind="verbleib">@foreach (var weg in Enum.GetValues<Fundverbleib>().Where(x => w.Zeilen.Any(f => Fundregeln.Abgabewege(f.Kategorie).Contains(x)))) { <option value="@weg">@Anzeige.Text(weg)</option> }</select></label>
+                <button type="submit" class="knopf">Abgabe dokumentieren</button>
+            </form>
+        </Dialogfenster>;
+
+    protected override async Task LadenAsync()
     {
+        if (ansicht is null)
+        {
+            neu.GefundenAm = Jetzt();
+            veranstaltungen = await Dienst.VeranstaltungenAsync();
+            verbleib = Fundverbleib.StaedtischesFundbuero;
+        }
+
         ansicht = await Dienst.AnsichtAsync();
         verwalten = ansicht.Verwalten.Erlaubt;
+        ausgabe = null;
     }
 
     private DateTime Jetzt()
@@ -247,35 +179,15 @@
         return new DateTime(l.Year, l.Month, l.Day, l.Hour, l.Minute, 0);
     }
 
+    private static string Stand(FundsacheAnsicht f) => f.PassendeVerluste > 0 ? "Meldung passt" : f.AbgabeFaellig ? "abzugeben" : "aufbewahrt";
+
     private static string Datum(DateTimeOffset z) => Vereinszeit.Lokal(z).ToString("dd.MM. HH:mm");
 
     private static DateTimeOffset Utc(DateTime lokal) =>
         new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(lokal, DateTimeKind.Unspecified), Vereinszeit.Zone), TimeSpan.Zero);
 
-    private RenderFragment AusgabeFormular(FundsacheAnsicht f) => __builder =>
-    {
-        <form class="formular" @onsubmit="AusgebenAsync" @onsubmit:preventDefault>
-            <label>An wen (bei Kindern z. B. „Mutter von Mia“) <input @bind="ausgabe!.AnWen" maxlength="120" /></label>
-            @if (f.Wertsache)
-            {
-                <label>Wie hat die Person die Sache beschrieben? (Pflicht bei Wertsachen) <input @bind="ausgabe!.Nachweis" maxlength="300" /></label>
-            }
-            @if (ausgabe!.Verlust is { } vl)
-            {
-                <p class="fussnote">Erledigt zugleich die Verlustmeldung von @vl.Meldende.</p>
-            }
-            <div>
-                <button type="submit" class="knopf">Übergabe dokumentieren</button>
-                <button type="button" class="leise" @onclick="() => ausgabe = null">abbrechen</button>
-            </div>
-        </form>
-    };
-
-    private void AusgabeOeffnen(Guid fundsache, VerlustAnsicht? verlust)
-    {
-        ausgabe = new Ausgabe { FundsacheId = fundsache, Verlust = verlust, AnWen = verlust is { Gast: false } v ? v.Meldende : "" };
-        fehler = null;
-    }
+    private void AusgabeOeffnen(FundsacheAnsicht sache, VerlustAnsicht? verlust) =>
+        ausgabe = new Ausgabe { Sache = sache, Verlust = verlust, AnWen = verlust is { Gast: false } v ? v.Meldende : "" };
 
     private Task ErfassenAsync() => AusfuehrenAsync(async () =>
     {
@@ -283,31 +195,6 @@
         neu = new Neu { GefundenAm = Jetzt(), VeranstaltungId = neu.VeranstaltungId, Aufbewahrungsort = neu.Aufbewahrungsort };
         return r.Folgeschritte;
     });
-
-    private Task AusgebenAsync() => AusfuehrenAsync(async () =>
-    {
-        var r = await Dienst.AusgebenAsync(ausgabe!.FundsacheId, ausgabe.AnWen, ausgabe.Nachweis, ausgabe.Verlust?.Id);
-        ausgabe = null;
-        return r;
-    });
-
-    private Task ErledigenAsync(Guid id) => AusfuehrenAsync(() => Dienst.VerlustErledigenAsync(id));
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
-    {
-        fehler = null;
-        try
-        {
-            schritte = await aktion();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f.Message;
-            schritte = null;
-        }
-
-        await LadenAsync();
-    }
 
     private sealed class Neu
     {
@@ -326,9 +213,9 @@
 
     private sealed class Ausgabe
     {
-        public Guid FundsacheId { get; set; }
+        public required FundsacheAnsicht Sache { get; init; }
 
-        public VerlustAnsicht? Verlust { get; set; }
+        public VerlustAnsicht? Verlust { get; init; }
 
         public string AnWen { get; set; } = "";
 

@@ -1,11 +1,9 @@
 @using VereinPerfekt.Application.Karten
 @using VereinPerfekt.Domain.Finanzen
 
-@* Eine Bestellung für Leitung und Kasse: Karten drucken oder stornieren (UC-1506). *@
-<Dialogfenster><Kopf>@(Bestellung.Name ?? "Verkauf vor Ort"), @gueltig.Count @(gueltig.Count == 1 ? "Karte" : "Karten")
-        <span class="status @(Bestellung.OffenCent > 0 || Bestellung.ZuErstattenCent > 0 ? "offen" : "ok")">@Stand()</span></Kopf><ChildContent>
-    
-    <p>Bestellt am @Vereinszeit.Lokal(Bestellung.Bestellt).ToString("dd.MM.yyyy, HH:mm") Uhr, Zahlweg: @Anzeige.Text(Bestellung.Zahlweg)
+@* Eine Bestellung für Leitung und Kasse, im Dialog: Karten drucken oder stornieren (UC-1506). *@
+<p><span class="status @(Bestellung.OffenCent > 0 || Bestellung.ZuErstattenCent > 0 ? "offen" : "ok")">@Stand()</span></p>
+<p>Bestellt am @Vereinszeit.Lokal(Bestellung.Bestellt).ToString("dd.MM.yyyy, HH:mm") Uhr, Zahlweg: @Anzeige.Text(Bestellung.Zahlweg)
         @if (Bestellung.Mail is { } mail) { <br />@mail }
         @if (Bestellung.FreiAb is { } frei) { <br />@($"Ohne Zahlung frei ab {Vereinszeit.Lokal(frei):dd.MM.yyyy HH:mm} Uhr") }</p>
     @if (gueltig.Any(k => k.Code is not null)) { <p><a href="veranstaltungen/karten/@Verkauf/pdf/@Bestellung.Id" target="_blank" rel="noopener">Karten drucken (PDF)</a></p> }
@@ -23,7 +21,6 @@
             </fieldset>
         </form>
     }
-</ChildContent></Dialogfenster>
 
 @code {
     private readonly HashSet<Guid> gewaehlt = [];
@@ -48,5 +45,8 @@
         if (an) { gewaehlt.Add(id); } else { gewaehlt.Remove(id); }
     }
 
-    private string Stand() => Bestellung.ZuErstattenCent > 0 ? $"{Geld.Text(Bestellung.ZuErstattenCent)} erstatten" : Bestellung.OffenCent > 0 ? $"{Geld.Text(Bestellung.OffenCent)} offen" : "bezahlt";
+    public static string Stand(Bestellzeile b) => b.ZuErstattenCent > 0 ? $"{Geld.Text(b.ZuErstattenCent)} erstatten" : b.OffenCent > 0 ? $"{Geld.Text(b.OffenCent)} offen" : "bezahlt";
+
+    private string Stand() => Stand(Bestellung);
+
 }

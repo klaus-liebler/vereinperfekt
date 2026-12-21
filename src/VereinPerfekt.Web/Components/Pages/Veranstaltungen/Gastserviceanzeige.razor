@@ -1,56 +1,103 @@
 @using VereinPerfekt.Application.Veranstaltungen
 @using VereinPerfekt.Domain.Veranstaltungen
 @inject GastserviceDienst Dienst
+@inject Sammellauf Lauf
 
 @* Service für Gäste pflegen (UC-1411): Stände mit Karte, Ruheraum, Fundbüro vor Ort. *@
-<section aria-labelledby="gastservice">
-    <h2 id="gastservice">Service für Gäste</h2>
-    <p>Fundbüro, Menü, Mitgliedsantrag und Ruheraum erscheinen mit QR-Code auf dem Monitor, im Aushang und auf der Live-Seite.
-        <a href="@GastserviceDienst.Pfad(Id)" target="_blank" rel="noopener">Seite für Gäste ansehen</a> · <a href="veranstaltungen/@Id/aushang">Aushänge drucken</a></p>
-    @if (Stellen.Count > 0)
-    {
-        <ul class="fundliste">
-            @foreach (var s in Stellen)
+<Abschnitt Titel="Service für Gäste" Kennung="gastservice" Hinweis="Fundbüro, Menü, Mitgliedsantrag und Ruheraum erscheinen mit QR-Code auf dem Monitor, im Aushang und auf der Live-Seite.">
+    <Aktionen>
+        <a href="@GastserviceDienst.Pfad(Id)" target="_blank" rel="noopener">Seite für Gäste</a>
+        <a href="veranstaltungen/@Id/aushang">Aushänge drucken</a>
+        <Dialogfenster Knopf="Stelle" Titel="Stand, Ruheraum oder Fundbüro ergänzen" Neu><Stellenformular Angaben="LeereStelle" Knopf="Ergänzen" Speichern="e => Aktion(() => Dienst.StelleAnlegenAsync(Id, e))" /></Dialogfenster>
+    </Aktionen>
+    <ChildContent>
+        <Datentabelle Bezeichnung="Service für Gäste" Zeilen="Stellen" Schluessel="s => s.Id" Kennung="gs" Leer="Noch kein Stand, Ruheraum oder Fundbüro.">
+            <Spalten>
+                <Spalte Titel="Name" Wert="s => s.Angaben.Name" Haupt />
+                <Spalte Titel="Art" Wert="s => Anzeige.Text(s.Angaben.Art)" />
+                <Spalte Titel="Weg" Wert="s => s.Angaben.Weg" Breit />
+                <Spalte Titel="Offen" Wert="s => Zeiten(s.Angaben)" Breit />
+                <Spalte Titel="Stufenlos" Wert="@(s => s.Angaben.Stufenlos switch { true => "ja", false => "nein", _ => "nicht bekannt" })" Breit />
+                <Spalte Titel="Hinweis" Wert="s => s.Angaben.Hinweis" Breit />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {s.Angaben.Name}")">
+                        @if (s.Angaben.Art == Servicestellenart.Verkauf) { <button type="button" @onclick="() => Ergaenzen(s)">Speise oder Getränk ergänzen</button> }
+                        <button type="button" @onclick="() => dialog = (s, null, false)">Ändern</button>
+                        <button type="button" @onclick="() => Aktion(() => Dienst.StelleEntfernenAsync(s.Id))">Entfernen</button>
+                    </Aktionsmenue>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </ChildContent>
+</Abschnitt>
+@if (Stellen.Any(s => s.Angaben.Art == Servicestellenart.Verkauf))
+{
+    <Abschnitt Titel="Speisen und Getränke" Kennung="speisen">
+        <Aktionen>
+            <button type="button" class="webkern-neu" aria-haspopup="dialog" @onclick="() => Ergaenzen(Stellen.First(s => s.Angaben.Art == Servicestellenart.Verkauf))">+ Speise oder Getränk</button>
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Speisen und Getränke" Zeilen="speisen" Schluessel="z => z.Speise.Id" Kennung="sp" Ausgabename="Speisekarte" Leer="Noch nichts auf der Karte." Aktionen="Sammelaktionen">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="z => z.Speise.Angaben.Name" Haupt />
+                    <Spalte Titel="Stand" Kennung="stelle" Wert="z => z.Stelle.Angaben.Name" Filterbar Breit />
+                    <Spalte Titel="Preis" Wert="z => z.Speise.Angaben.PreisCent / 100m" Text="z => Preis(z.Speise.Angaben.PreisCent)" Zahl />
+                    <Spalte Titel="Ernährung" Wert="z => Anzeige.Text(z.Speise.Angaben.Kostform)" Breit />
+                    <Spalte Titel="Enthält" Wert="z => z.Speise.Angaben.Allergene" Breit />
+                    <Spalte Titel="Verfügbar" Wert="@(z => z.Speise.Ausverkauft ? "ausverkauft" : "zu haben")" Context="z"><span class="status @(z.Speise.Ausverkauft ? "offen" : "ok")">@(z.Speise.Ausverkauft ? "ausverkauft" : "zu haben")</span></Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {z.Speise.Angaben.Name}")">
+                            <button type="button" @onclick="() => Aktion(() => Dienst.AusverkauftAsync(z.Speise.Id, !z.Speise.Ausverkauft))">@(z.Speise.Ausverkauft ? "Wieder da" : "Ausverkauft")</button>
+                            <button type="button" @onclick="() => dialog = (z.Stelle, z.Speise, true)">Ändern</button>
+                            <button type="button" @onclick="() => Aktion(() => Dienst.SpeiseEntfernenAsync(z.Speise.Id))">Von der Karte nehmen</button>
+                        </Aktionsmenue>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="@(d)" Titel="@(!d.Karte ? $"{d.Stelle.Angaben.Name} ändern" : d.Speise is { } alt ? $"{alt.Angaben.Name} ändern" : "Speise oder Getränk ergänzen")" Offen Geschlossen="() => dialog = null">
+        @if (!d.Karte) { <Stellenformular Angaben="d.Stelle.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.StelleAendernAsync(d.Stelle.Id, e))" /> }
+        else if (d.Speise is { } speise) { <Speiseformular Angaben="speise.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.SpeiseAendernAsync(speise.Id, e))" /> }
+        else
+        {
+            var staende = Stellen.Where(s => s.Angaben.Art == Servicestellenart.Verkauf).ToList();
+            @if (staende.Count > 1)
             {
-                <li @key="s.Id">
-                    <p class="fund-kopf"><strong>@s.Angaben.Name</strong> <span class="status ok">@Anzeige.Text(s.Angaben.Art)</span></p>
-                    <p class="fussnote">@s.Angaben.Weg@(Zeiten(s.Angaben) is { } z ? $" · {z}" : "")</p>
-                    @foreach (var a in s.Speisen)
-                    {
-                        <div class="terminantwort" @key="a.Id">
-                            <span>@a.Angaben.Name, @Preis(a.Angaben.PreisCent)@if (a.Ausverkauft) { @(" ") <span class="status offen">ausverkauft</span> }</span>
-                            <span class="knopfreihe">
-                                <button type="button" class="leise" aria-label="@($"{a.Angaben.Name}: {(a.Ausverkauft ? "wieder da" : "ausverkauft")}")" @onclick="() => Aktion(() => Dienst.AusverkauftAsync(a.Id, !a.Ausverkauft))">@(a.Ausverkauft ? "Wieder da" : "Ausverkauft")</button>
-                                <button type="button" class="leise" aria-label="@($"{a.Angaben.Name} von der Karte nehmen")" @onclick="() => Aktion(() => Dienst.SpeiseEntfernenAsync(a.Id))">Entfernen</button>
-                            </span>
-                        </div>
-                        <Dialogfenster Knopf="Ändern" Beschriftung="@($"Ändern: {a.Angaben.Name}")"><Speiseformular Angaben="a.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.SpeiseAendernAsync(a.Id, e))" /></Dialogfenster>
-                    }
-                    @if (s.Angaben.Art == Servicestellenart.Verkauf)
-                    {
-                        <Dialogfenster Knopf="Speise oder Getränk ergänzen" Beschriftung="@($"Speise oder Getränk ergänzen: {s.Angaben.Name}")" Neu><Speiseformular Angaben="LeereSpeise" Knopf="Auf die Karte" Speichern="e => Aktion(() => Dienst.SpeiseAnlegenAsync(s.Id, e))" /></Dialogfenster>
-                    }
-                    <Dialogfenster Knopf="Angaben ändern" Beschriftung="@($"Angaben ändern: {s.Angaben.Name}")">
-                        <Stellenformular Angaben="s.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.StelleAendernAsync(s.Id, e))" />
-                        <button type="button" class="leise" aria-label="@($"{s.Angaben.Name} entfernen")" @onclick="() => Aktion(() => Dienst.StelleEntfernenAsync(s.Id))">Entfernen</button>
-                    </Dialogfenster>
-                </li>
+                <p><label>Stand <select @bind="stand">@foreach (var s in staende) { <option value="@s.Id">@s.Angaben.Name</option> }</select></label></p>
             }
-        </ul>
-    }
-    <Dialogfenster Knopf="Stand, Ruheraum oder Fundbüro ergänzen" Neu><Stellenformular Angaben="LeereStelle" Knopf="Ergänzen" Speichern="e => Aktion(() => Dienst.StelleAnlegenAsync(Id, e))" /></Dialogfenster>
-</section>
+            <Speiseformular Angaben="LeereSpeise" Knopf="Auf die Karte" Speichern="e => Aktion(() => Dienst.SpeiseAnlegenAsync(staende.Count > 1 ? stand : d.Stelle.Id, e))" />
+        }
+    </Dialogfenster>
+}
 
 @code {
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private static readonly Stellenentwurf LeereStelle = new(Servicestellenart.Verkauf, "", "", null, null, null, null);
     private static readonly Speiseentwurf LeereSpeise = new("", 0, Kostform.OhneAngabe, null);
 
+    private (Stellenzeile Stelle, Speisezeile? Speise, bool Karte)? dialog;
+    private IReadOnlyList<(Stellenzeile Stelle, Speisezeile Speise)> speisen = [];
+    private Guid stand;
+
     [Parameter, EditorRequired] public Guid Id { get; set; }
 
     [Parameter, EditorRequired] public IReadOnlyList<Stellenzeile> Stellen { get; set; } = [];
 
     [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    private RenderFragment<Tabellenauswahl<(Stellenzeile Stelle, Speisezeile Speise)>> Sammelaktionen => w =>
+        @<text>
+            <button type="button" class="leise" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.AusverkauftAsync(id, true), n => $"Ausverkauft: {n}."))">Ausverkauft</button>
+            @if (w.Zeilen.Any(z => z.Speise.Ausverkauft)) { <button type="button" class="leise" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.AusverkauftAsync(id, false), n => $"Wieder da: {n}."))">Wieder da</button> }
+        </text>;
+
+    protected override void OnParametersSet() => speisen = [.. Stellen.SelectMany(s => s.Speisen.Select(a => (s, a)))];
+
+    private void Ergaenzen(Stellenzeile s) => (stand, dialog) = (s.Id, (s, null, true));
 
     internal static string Preis(int cent) => (cent / 100m).ToString("C", Kultur);
 

@@ -1,48 +1,50 @@
 @page "/verwaltung/satzungsregeln"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Versammlungen
 @inject VersammlungsDienst Dienst
 
 @* Regeln für Versammlungen mit Fundstelle in der Satzung (FA-1201, FA-1302). *@
 <PageTitle>Regeln aus der Satzung – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="veranstaltungen?t.enthaelt=Versammlung">Versammlungen</a></p>
-<h1>Regeln aus der Satzung</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="Regeln aus der Satzung" Zurueck="veranstaltungen?t.enthaelt=Versammlung" ZurueckText="Versammlungen" Unterzeile="Danach prüft das Programm Einladung, Stimmrecht, Abstimmungen und Amtszeiten">
+    <a href="ordnungen">Satzung</a>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (darf is not null)
 {
-    <p>Danach prüft das Programm Einladung, Stimmrecht und Abstimmungen; mit den Amtszeiten schlägt es fällige Wahlen vor. Ohne Eintrag gilt ein üblicher Wert. Vergleichen Sie jede Regel mit Ihrer <a href="ordnungen">Satzung</a>. Ab welchem Alter Mitglieder stimmen dürfen, steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
-    <p><label>Regeln für <select @bind="einheit" @bind:after="() => AusfuehrenAsync(null)">@foreach (var e in einheiten) { <option value="@e.EinheitId">@(e.Art == Domain.Verein.Einheitsart.Verein ? $"{e.Name}: Mitglieder und Abteilungen" : e.Name)</option> }</select></label></p>
-    <ul class="fundliste">
-        @foreach (var r in regeln)
-        {
-            <li @key="r.Art">
-                <p class="fund-kopf"><strong>@Anzeige.Text(r.Art)</strong> <span class="status @(r.Gilt.Eingetragen ? "ok" : "offen")">@(r.Gilt.Eingetragen ? r.Gilt.Fundstelle ?? "eingetragen" : "nur Vorgabe")</span></p>
-                @if (offen != r.Art)
-                {
-                    <p>@Text(r) @if (darf.Erlaubt) { <button type="button" class="leise" aria-label="@($"{Anzeige.Text(r.Art)} ändern")" @onclick="() => (offen, wert, fundstelle, ab) = (r.Art, r.Gilt.Wert, r.Gilt.Fundstelle, Dienst.Heute)">Ändern</button> }</p>
-                }
-                else
-                {
-                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RegelAendernAsync(einheit, r.Art, wert, fundstelle, ab))" @onsubmit:preventDefault>
-                        @if (r.Einheit == Regeleinheit.JaNein)
-                        {
-                            <label>Wert <select @bind="wert"><option value="1">ja</option><option value="0">nein</option></select></label>
-                        }
-                        else
-                        {
-                            <label>@Anzeige.Text(r.Einheit) <input type="number" min="0" max="@r.Hoechstens" required @bind="wert" /></label>
-                        }
-                        <label>Stelle in der Satzung, z. B. „§ 9 Abs. 2“ <input maxlength="100" @bind="fundstelle" /></label>
-                        <label>Gilt ab <input type="date" required @bind="ab" /></label>
-                        <div class="knopfreihe"><button type="submit">Speichern</button> <button type="button" class="leise" @onclick="() => offen = null">Abbrechen</button></div>
-                    </form>
-                }
-            </li>
-        }
-    </ul>
+    <p>Ohne Eintrag gilt ein üblicher Wert: Bitte jede Regel mit Ihrer Satzung vergleichen. Ab welchem Alter Mitglieder stimmen dürfen, steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
+    <Datentabelle Bezeichnung="Regeln aus der Satzung" Zeilen="regeln" Kennung="t" Ausgabename="Satzungsregeln">
+        <Filterzusatz>
+            <label>Regeln für <select @bind="einheit" @bind:after="() => AusfuehrenAsync(null)">@foreach (var e in einheiten) { <option value="@e.EinheitId">@(e.Art == Domain.Verein.Einheitsart.Verein ? $"{e.Name}: Mitglieder und Abteilungen" : e.Name)</option> }</select></label>
+        </Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Regel" Wert="r => Anzeige.Text(r.Art)" Haupt />
+            <Spalte Titel="Gilt" Wert="r => Text(r)" Filterbar="false" />
+            <Spalte Titel="Satzung" Kennung="stand" Wert="r => Fundstelle(r)" Filterwert="@(r => r.Gilt.Eingetragen ? "eingetragen" : "nur Vorgabe")" Context="r"><span class="status @(r.Gilt.Eingetragen ? "ok" : "offen")">@Fundstelle(r)</span></Spalte>
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">@if (darf.Erlaubt) { <button type="button" class="leise" aria-haspopup="dialog" aria-label="@($"{Anzeige.Text(r.Art)} ändern")" @onclick="() => (dialog, wert, fundstelle, ab) = (r, r.Gilt.Wert, r.Gilt.Fundstelle, Dienst.Heute)">Ändern</button> }</Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="d.Art" Titel="@Anzeige.Text(d.Art)" Offen Geschlossen="() => dialog = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RegelAendernAsync(einheit, d.Art, wert, fundstelle, ab))" @onsubmit:preventDefault>
+            @if (d.Einheit == Regeleinheit.JaNein)
+            {
+                <label>Wert <select @bind="wert"><option value="1">ja</option><option value="0">nein</option></select></label>
+            }
+            else
+            {
+                <label>@Anzeige.Text(d.Einheit) <input type="number" min="0" max="@d.Hoechstens" required @bind="wert" /></label>
+            }
+            <label>Stelle in der Satzung, z. B. „§ 9 Abs. 2“ <input maxlength="100" @bind="fundstelle" /></label>
+            <label>Gilt ab <input type="date" required @bind="ab" /></label>
+            <button type="submit">Speichern</button>
+        </form>
+    </Dialogfenster>
 }
 
 @code {
@@ -50,19 +52,24 @@
     private IReadOnlyList<Domain.Verein.Einheitsangaben> einheiten = [];
     private Guid einheit;
     private Freigabe? darf;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
-    private Satzungsregelart? offen;
+    private Regelzeile? dialog;
     private int wert;
     private string? fundstelle;
     private DateOnly ab;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task LadenAsync()
     {
-        einheiten = await Dienst.RegeleinheitenAsync();
-        einheit = einheiten[0].EinheitId;
-        await AusfuehrenAsync(null);
+        if (einheiten.Count == 0)
+        {
+            einheiten = await Dienst.RegeleinheitenAsync();
+            einheit = einheiten[0].EinheitId;
+        }
+
+        regeln = await Dienst.RegelnAsync(einheit);
+        darf = await Dienst.DarfRegelnAendernAsync();
     }
+
+    private static string Fundstelle(Regelzeile r) => r.Gilt.Eingetragen ? r.Gilt.Fundstelle ?? "eingetragen" : "nur Vorgabe";
 
     private static string Text(Regelzeile r) => r.Einheit switch
     {
@@ -72,19 +79,4 @@
         Regeleinheit.Jahre => r.Gilt.Wert switch { 0 => "nicht eingetragen", 1 => "1 Jahr", var n => $"{n} Jahre" },
         _ => r.Gilt.Wert == 0 ? "keine" : $"{r.Gilt.Wert}",
     };
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-            (regeln, darf, offen) = (await Dienst.RegelnAsync(einheit), await Dienst.DarfRegelnAendernAsync(), null);
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
 }

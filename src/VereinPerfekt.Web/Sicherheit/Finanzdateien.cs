@@ -24,12 +24,12 @@ public static class Finanzdateien
         app.MapPost("/finanzen/verguetung/minijobs/{monat:datetime}", (DateTime monat, AbrechnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
                 Results.File(await dienst.LohnlisteAsync(DateOnly.FromDateTime(monat), kontext.RequestAborted), "text/csv", $"minijobs-{monat:yyyy-MM}.csv"))).RequireAuthorization();
-        app.MapPost("/mitglieder/verbaende/{id:guid}/{stichtag:datetime}/{art:regex(^(xml|csv)$)}", (Guid id, DateTime stichtag, string art, Application.Verbaende.VerbandsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+        app.MapPost("/mitglieder/verbaende/{id:guid}/{stichtag:datetime}/xml", (Guid id, DateTime stichtag, Application.Verbaende.VerbandsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
             {
                 var tag = DateOnly.FromDateTime(stichtag);
-                var (name, inhalt) = art == "xml" ? await dienst.XmlAsync(id, tag, kontext.RequestAborted) : await dienst.CsvAsync(id, tag, kontext.RequestAborted);
-                return Results.File(inhalt, art == "xml" ? "application/xml" : "text/csv", name);
+                var (name, inhalt) = await dienst.XmlAsync(id, tag, kontext.RequestAborted);
+                return Results.File(inhalt, "application/xml", name);
             })).RequireAuthorization();
         app.MapPost("/finanzen/beleg/{id:guid}", (Guid id, BuchhaltungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>

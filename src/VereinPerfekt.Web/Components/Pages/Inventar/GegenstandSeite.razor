@@ -3,6 +3,7 @@
 @page "/inventar/nr/{Nummer:int}"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Instandhaltung
 @using VereinPerfekt.Application.Inventar
 @using VereinPerfekt.Application.Termine
@@ -14,124 +15,135 @@
 @inject InstandhaltungsDienst Instandhaltung
 @inject NavigationManager Navigation
 
-@* Ein Gegenstand; hierher führt auch der QR-Code auf dem Etikett (UC-1603). *@
+@* Ein Gegenstand; hierher führt auch der QR-Code auf dem Etikett (UC-1603). "/inventar/neu" bleibt als Seite für Befehl 88. *@
 <PageTitle>@(a?.Zeile.Stueck.Bezeichnung ?? "Gegenstand aufnehmen") – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="inventar">Inventar</a></p>
-<h1>@(a?.Zeile.Stueck.Bezeichnung ?? (Neu ? "Gegenstand aufnehmen" : "Inventar"))@if (a is { } t) { <small>@t.Zeile.Nummer · @Anzeige.Text(t.Zeile.Stueck.Kategorie)</small> }</h1>
-<FehlerHinweis Fehler="fehler" />
-@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+<Seitenkopf Titel="@(a?.Zeile.Stueck.Bezeichnung ?? (Neu ? "Gegenstand aufnehmen" : "Inventar"))" Unterzeile="@(a is { } t ? $"{t.Zeile.Nummer} · {Anzeige.Text(t.Zeile.Stueck.Kategorie)}" : null)" Zurueck="inventar" ZurueckText="Inventar">
+    @if (a is { Zeile.Stueck.Beendet: false } k && darf?.Erlaubt == true)
+    {
+        <a href="inventar/etiketten?nummern=@k.Zeile.Stueck.Nummer">Etikett drucken</a>
+        <Dialogfenster Knopf="Ausmustern">
+            <form class="formular" @onsubmit="AusmusternAsync" @onsubmit:preventDefault><label>Was ist damit passiert? <input maxlength="200" required @bind="verbleib" placeholder="z. B. verkauft, verschrottet" /></label><button type="submit">Ausmustern</button></form>
+        </Dialogfenster>
+        <Dialogfenster Knopf="Foto">
+            <Fotowahl Adresse="@(k.Zeile.Stueck.BildId is { } foto ? $"inventar/bild/{foto}" : null)" Alternativtext="@k.Zeile.Alternativtext" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.BildSetzenAsync(k.Zeile.Stueck.Id, inhalt, alt))" />
+        </Dialogfenster>
+        <Dialogfenster Knopf="Ändern" Titel="@($"{k.Zeile.Stueck.Bezeichnung} ändern")">@Formular</Dialogfenster>
+    }
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+@if (Neu && darf is { } d)
+{
+    @if (d.Erlaubt) { @Formular }
+    else { <p class="hinweis">@d.Erklaerung</p> }
+}
 @if (a is { } x && m is { } moeglich)
 {
     var stueck = x.Zeile.Stueck;
     var pflegt = x.Pflegen.Erlaubt;
-    @if (stueck.Beendet) { <p class="hinweis">Ausgemustert. Die Nummer bleibt vergeben.</p> }
-    @if (stueck.BildId is { } bild) { <p><img class="artikelbild" src="inventar/bild/@bild" alt="@x.Zeile.Alternativtext" /></p> }
-    <p><span class="status @(x.Zeile.Stand == "da" ? "ok" : "offen")">@(x.Zeile.Stand == "da" ? "Ist da" : char.ToUpper(x.Zeile.Stand[0]) + x.Zeile.Stand[1..])</span>@(x.Zeile.Ausleihe is { } z ? $": {(z.Wer is { } w ? $"bei {w}" : "an ein Mitglied")} seit {z.Seit:dd.MM.yyyy}{(z.Bis is { } b ? $", zurück bis {b:dd.MM.yyyy}" : ", bis auf Weiteres")}" : "")</p>
-    <dl class="angaben">
-        <dt>Standort</dt><dd>@x.Zeile.Ort</dd>
-        @if (stueck.Teile > 1) { <dt>Teile</dt><dd>@stueck.Teile</dd> }
-        @if (stueck.Modell is { } modell) { <dt>Modell</dt><dd>@modell</dd> }
-        @if (stueck.Groesse is { } groesse) { <dt>Größe</dt><dd>@groesse</dd> }
-        @if (stueck.Seriennummer is { } serie) { <dt>Seriennummer</dt><dd>@serie</dd> }
-        @if (pflegt && stueck.AnschaffungCent is { } wert) { <dt>Wert</dt><dd>@Geld.Text(wert) gekauft@(stueck.AngeschafftAm is { } am ? $" am {am:dd.MM.yyyy}" : ""), Restwert @Geld.Text(x.RestwertCent ?? wert)</dd> }
-    </dl>
-    @if (stueck.Text is { } text) { <p class="umbruch">@text</p> }
+    <Abschnitt Titel="Angaben" Kennung="angaben">
+        @if (stueck.Beendet) { <p class="hinweis">Ausgemustert. Die Nummer bleibt vergeben.</p> }
+        @if (stueck.BildId is { } bild) { <p><img class="artikelbild" src="inventar/bild/@bild" alt="@x.Zeile.Alternativtext" /></p> }
+        <dl class="angaben">
+            <dt>Stand</dt><dd><span class="status @(x.Zeile.Stand == "da" ? "ok" : "offen")">@(x.Zeile.Stand == "da" ? "Ist da" : char.ToUpper(x.Zeile.Stand[0]) + x.Zeile.Stand[1..])</span>@(x.Zeile.Ausleihe is { } z ? $": {(z.Wer is { } w ? $"bei {w}" : "an ein Mitglied")} seit {z.Seit:dd.MM.yyyy}{(z.Bis is { } b ? $", zurück bis {b:dd.MM.yyyy}" : ", bis auf Weiteres")}" : "")</dd>
+            <dt>Standort</dt><dd>@x.Zeile.Ort</dd>
+            @if (stueck.Teile > 1) { <dt>Teile</dt><dd>@stueck.Teile</dd> }
+            @if (stueck.Modell is { } modell) { <dt>Modell</dt><dd>@modell</dd> }
+            @if (stueck.Groesse is { } groesse) { <dt>Größe</dt><dd>@groesse</dd> }
+            @if (stueck.Seriennummer is { } serie) { <dt>Seriennummer</dt><dd>@serie</dd> }
+            @if (pflegt && stueck.AnschaffungCent is { } wert) { <dt>Wert</dt><dd>@Geld.Text(wert) gekauft@(stueck.AngeschafftAm is { } am ? $" am {am:dd.MM.yyyy}" : ""), Restwert @Geld.Text(x.RestwertCent ?? wert)</dd> }
+            @if (stueck.Text is { } text) { <dt>Zubehör und Hinweise</dt><dd class="umbruch">@text</dd> }
+        </dl>
+    </Abschnitt>
+
+    @if (!stueck.Beendet && pflegt)
+    {
+        <Abschnitt Titel="Ausleihe" Kennung="ausleihe">
+            <Aktionen>
+                @if (x.Zeile.Ausleihe is { } leihe)
+                {
+                    @if (leihe.PersonId is not null) { <a href="inventar/leihvertrag/@leihe.Id">Leihvertrag drucken</a> }
+                    <Dialogfenster Knopf="Rückgabe ändern">
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Ausleihen.VerlaengernAsync(leihe.Id, bis))" @onsubmit:preventDefault>
+                            <label>Rückgabe bis (leer = bis auf Weiteres) <input type="date" @bind="bis" /></label><button type="submit">Ändern</button>
+                        </form>
+                    </Dialogfenster>
+                    <Dialogfenster Knopf="Ist zurück">
+                        <form class="formular" @onsubmit="() => ZurueckAsync(leihe)" @onsubmit:preventDefault>
+                            <label>Schaden bei der Rückgabe (freiwillig) <input maxlength="200" @bind="mangelText" /></label>
+                            @if (!string.IsNullOrWhiteSpace(mangelText)) { <label class="auswahl"><input type="checkbox" @bind="gesperrt" /> Nicht mehr benutzen, bis es repariert ist</label> }
+                            <button type="submit" class="knopf">Ist zurück</button>
+                        </form>
+                    </Dialogfenster>
+                }
+                else if (!x.Zeile.Gesperrt)
+                {
+                    <Dialogfenster Knopf="Ausgeben" Neu>
+                        <form class="formular" @onsubmit="AusgebenAsync" @onsubmit:preventDefault>
+                            <label>An wen? <select required @bind="an"><option value="">bitte wählen</option>
+                                <optgroup label="Gruppen">@foreach (var e in moeglich.Einheiten) { <option value="e@(e.Id)">@e.Name</option> }</optgroup>
+                                @if (stueck.Ausleihbar) { <optgroup label="Personen">@foreach (var p in moeglich.Personen) { <option value="p@(p.Id)">@p.Name</option> }</optgroup> }
+                            </select></label>
+                            <label>Rückgabe bis (leer = bis auf Weiteres) <input type="date" min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="bis" /></label>
+                            @if (an.StartsWith('p')) { <label>Kaution in Euro (freiwillig) <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" @bind="kaution" /></label> }
+                            <button type="submit" class="knopf">Ausgeben</button>
+                        </form>
+                    </Dialogfenster>
+                }
+            </Aktionen>
+            <ChildContent>
+                @if (x.Zeile.Ausleihe is { KautionCent: { } kaut }) { <p>Kaution: @Geld.Text(kaut)</p> }
+                @if (x.Zeile.Ausleihe is null && x.Zeile.Gesperrt) { <p>Wegen eines Mangels gesperrt.</p> }
+                <Datentabelle Bezeichnung="Früher verliehen" Zeilen="x.Frueher" Schluessel="f => f.Id" Kennung="f" Ausgabename="@($"Ausleihen {x.Zeile.Nummer}")" Leer="Noch nie verliehen.">
+                    <Spalten>
+                        <Spalte Titel="An" Wert="f => f.Wer" Haupt Vertraulich />
+                        <Spalte Titel="Von" Wert="f => f.Seit" Filterbar="false" />
+                        <Spalte Titel="Zurück" Wert="f => f.Zurueck" Filterbar="false" />
+                        <Spalte Titel="Kaution" Wert="f => f.KautionCent / 100m" Text="@(f => f.KautionCent is { } c ? Geld.Text(c) : "")" Zahl Breit Vertraulich Filterbar="false" />
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+    }
 
     @if (!stueck.Beendet)
     {
-        @if (pflegt)
-        {
-            <section aria-labelledby="ausleihe"><h2 id="ausleihe">Ausleihe</h2>
-                @if (x.Zeile.Ausleihe is { } leihe)
+        <Abschnitt Titel="Reservierungen" Kennung="reserviert">
+            <Aktionen>
+                @if (!x.Zeile.Gesperrt && moeglich.Gruppen.Count > 0)
                 {
-                    <form class="formular" @onsubmit="() => ZurueckAsync(leihe)" @onsubmit:preventDefault>
-                        <label>Schaden bei der Rückgabe (freiwillig) <input maxlength="200" @bind="mangelText" /></label>
-                        @if (!string.IsNullOrWhiteSpace(mangelText)) { <label class="auswahl"><input type="checkbox" @bind="gesperrt" /> Nicht mehr benutzen, bis es repariert ist</label> }
-                        <button type="submit" class="knopf">Ist zurück</button>
-                    </form>
-                    <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Ausleihen.VerlaengernAsync(leihe.Id, bis))" @onsubmit:preventDefault>
-                        <label>Rückgabe bis (leer = bis auf Weiteres) <input type="date" @bind="bis" /></label><button type="submit" class="leise">Ändern</button>
-                    </form>
-                    @if (leihe.PersonId is not null) { <p><a href="inventar/leihvertrag/@leihe.Id">Leihvertrag drucken</a>@(leihe.KautionCent is { } k ? $" · Kaution {Geld.Text(k)}" : "")</p> }
+                    <Dialogfenster Knopf="Reservieren" Neu>
+                        <form class="formular" @onsubmit="ReservierenAsync" @onsubmit:preventDefault>
+                            <label>Wofür? <select @bind="regeltermin"><option value="">einmalig, Zeitraum angeben</option>@foreach (var r in moeglich.Regeltermine) { <option value="@r.Id">jede Woche: @r.Name</option> }</select></label>
+                            @if (regeltermin is null)
+                            {
+                                <label>Gruppe <select required @bind="gruppe"><option value="">bitte wählen</option>@foreach (var g in moeglich.Gruppen) { <option value="@g.Id">@g.Name</option> }</select></label>
+                                <label>Von <input type="datetime-local" required @bind="von" /></label>
+                                <label>Bis <input type="datetime-local" required @bind="reserviertBis" /></label>
+                            }
+                            <button type="submit">Reservieren</button>
+                        </form>
+                    </Dialogfenster>
                 }
-                else if (x.Zeile.Gesperrt) { <p>Wegen eines Mangels gesperrt.</p> }
-                else
-                {
-                    <form class="formular" @onsubmit="AusgebenAsync" @onsubmit:preventDefault>
-                        <label>An wen? <select required @bind="an"><option value="">bitte wählen</option>
-                            <optgroup label="Gruppen">@foreach (var e in moeglich.Einheiten) { <option value="e@(e.Id)">@e.Name</option> }</optgroup>
-                            @if (stueck.Ausleihbar) { <optgroup label="Personen">@foreach (var p in moeglich.Personen) { <option value="p@(p.Id)">@p.Name</option> }</optgroup> }
-                        </select></label>
-                        <label>Rückgabe bis (leer = bis auf Weiteres) <input type="date" min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="bis" /></label>
-                        @if (an.StartsWith('p')) { <label>Kaution in Euro (freiwillig) <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" @bind="kaution" /></label> }
-                        <button type="submit" class="knopf">Ausgeben</button>
-                    </form>
-                }
-                @if (x.Frueher.Count > 0)
-                {
-                    <details><summary>Früher verliehen (@x.Frueher.Count)</summary><ul>@foreach (var f in x.Frueher) { <li @key="f.Id">@f.Seit.ToString("dd.MM.yyyy") bis @f.Zurueck!.Value.ToString("dd.MM.yyyy"): @f.Wer</li> }</ul></details>
-                }
-            </section>
-        }
-
-        <section aria-labelledby="reserviert"><h2 id="reserviert">Reservierungen</h2>
-            @if (moeglich.Reservierungen.Count == 0) { <p>Keine.</p> }
-            <ul class="fundliste">@foreach (var r in moeglich.Reservierungen)
-            {
-                <li @key="r.Id"><p><strong>@r.Wer</strong>, @r.Wann@(r.Doppelt ? " · überschneidet sich mit einer anderen Reservierung" : "")@(r.Naechste is null ? " · zurzeit keine Termine" : "")</p>
-                    @if (r.DarfAufheben) { <button type="button" class="leise" aria-label="@($"Reservierung von {r.Wer} aufheben")" @onclick="() => AusfuehrenAsync(() => Ausleihen.AufhebenAsync(r.Id))">Aufheben</button> }</li>
-            }</ul>
-            @if (x.Zeile.Gesperrt && moeglich.Gruppen.Count > 0) { <p>Wegen eines Mangels gesperrt; reservieren geht nach der Reparatur wieder.</p> }
-            else if (moeglich.Gruppen.Count > 0)
-            {
-                <Dialogfenster Knopf="Reservieren" Neu>
-                    <form class="formular" @onsubmit="ReservierenAsync" @onsubmit:preventDefault>
-                        <label>Wofür? <select @bind="regeltermin"><option value="">einmalig, Zeitraum angeben</option>@foreach (var r in moeglich.Regeltermine) { <option value="@r.Id">jede Woche: @r.Name</option> }</select></label>
-                        @if (regeltermin is null)
-                        {
-                            <label>Gruppe <select required @bind="gruppe"><option value="">bitte wählen</option>@foreach (var g in moeglich.Gruppen) { <option value="@g.Id">@g.Name</option> }</select></label>
-                            <label>Von <input type="datetime-local" required @bind="von" /></label>
-                            <label>Bis <input type="datetime-local" required @bind="reserviertBis" /></label>
-                        }
-                        <button type="submit">Reservieren</button>
-                    </form></Dialogfenster>
-            }
-        </section>
+            </Aktionen>
+            <ChildContent>
+                @if (x.Zeile.Gesperrt && moeglich.Gruppen.Count > 0) { <p>Wegen eines Mangels gesperrt; reservieren geht nach der Reparatur wieder.</p> }
+                <Datentabelle Bezeichnung="Reservierungen" Zeilen="moeglich.Reservierungen" Schluessel="r => r.Id" Kennung="r" Leer="Keine." Aktionen="@(moeglich.Reservierungen.Count(r => r.DarfAufheben) > 1 ? Aufheben : null)">
+                    <Spalten>
+                        <Spalte Titel="Für" Wert="r => r.Wer" Haupt />
+                        <Spalte Titel="Wann" Wert="r => r.Wann" Filterbar="false" />
+                        <Spalte Titel="Nächster Termin" Kennung="naechste" Wert="r => r.Naechste" Text="@(r => r.Naechste is { } n ? n.ToString("dd.MM.yyyy HH:mm") : "zurzeit keine Termine")" Breit Filterbar="false" />
+                        <Spalte Titel="Überschneidung" Kennung="doppelt" Wert="r => r.Doppelt" Context="r">@if (r.Doppelt) { <span class="status offen">mit einer anderen Reservierung</span> }</Spalte>
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">
+                            @if (r.DarfAufheben) { <Aktionsmenue Beschriftung="@($"Aktionen für die Reservierung von {r.Wer}")"><button type="button" @onclick="() => AusfuehrenAsync(() => Ausleihen.AufhebenAsync(r.Id))">Aufheben</button></Aktionsmenue> }
+                        </Spalte>
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
     }
 
     @if (stand is { } st && !stueck.Beendet) { <Instandhaltungsblock Stand="st" Aktion="AusfuehrenAsync" /> }
-    @if (pflegt && !stueck.Beendet)
-    {
-        <Dialogfenster Knopf="Foto">
-            <Fotowahl Adresse="@(stueck.BildId is { } foto ? $"inventar/bild/{foto}" : null)" Alternativtext="@x.Zeile.Alternativtext" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.BildSetzenAsync(stueck.Id, inhalt, alt))" /></Dialogfenster>
-    }
-}
-@if (darf is { Erlaubt: false } d && Neu) { <p class="hinweis">@d.Erklaerung</p> }
-@if (darf?.Erlaubt == true && (Neu || a is { Zeile.Stueck.Beendet: false }))
-{
-    <Dialogfenster Knopf="Angaben" Offen="@Neu">
-        <form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
-            <label>Was ist es? <input maxlength="200" required @bind="e.Bezeichnung" /></label>
-            <label>Art <select @bind="e.Kategorie">@foreach (var k in Enum.GetValues<Inventarkategorie>()) { <option value="@k">@Anzeige.Text(k)</option> }</select></label>
-            <label>Anzahl der Teile (Satz) <input type="number" min="1" max="10000" inputmode="numeric" class="schmal" required @bind="e.Teile" /></label>
-            <label>Hersteller und Modell (freiwillig) <input maxlength="200" @bind="e.Modell" /></label>
-            <label>Größe (freiwillig) <input maxlength="100" @bind="e.Groesse" /></label>
-            <label>Seriennummer (freiwillig) <input maxlength="100" @bind="e.Serie" /></label>
-            <label>Raum <select @bind="e.Raum"><option value="">nicht festgelegt</option>@foreach (var r in raeume) { <option value="@r.Id">@r.Pfad</option> }</select></label>
-            <label>Genauer Platz (freiwillig) <input maxlength="200" @bind="e.Lagerplatz" placeholder="z. B. Schrank 2, oben" /></label>
-            <label>Zubehör und Hinweise (freiwillig) <textarea rows="3" maxlength="2000" @bind="e.Text"></textarea></label>
-            <label class="auswahl"><input type="checkbox" @bind="e.Ausleihbar" /> Darf an Mitglieder verliehen werden</label>
-            <label>Gekauft am (freiwillig) <input type="date" @bind="e.Gekauft" /></label>
-            <label>Preis in Euro (freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="e.Preis" /></label>
-            <label>Nutzungsdauer in Jahren für die Abschreibung (freiwillig) <input type="number" min="1" max="100" inputmode="numeric" class="schmal" @bind="e.Jahre" /></label>
-            <button type="submit" class="knopf">Speichern</button>
-        </form>
-        @if (!Neu)
-        {
-            <Dialogfenster Knopf="Ausmustern">
-                <form class="filter" @onsubmit="AusmusternAsync" @onsubmit:preventDefault><label>Was ist damit passiert? <input maxlength="200" required @bind="verbleib" placeholder="z. B. verkauft, verschrottet" /></label><button type="submit" class="leise">Ausmustern</button></form></Dialogfenster>
-        }
-    </Dialogfenster>
 }
 
 @code {
@@ -157,8 +169,6 @@
     private Ausleihmoeglichkeiten? m;
     private Freigabe? darf;
     private IReadOnlyList<RaumAnsicht> raeume = [];
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
     private string? mangelText, verbleib;
     private Instandhaltungsstand? stand;
     private string an = "";
@@ -174,30 +184,46 @@
 
     private bool Neu => Id is null && Nummer is null;
 
-    protected override async Task OnParametersSetAsync()
+    private RenderFragment Formular => __builder =>
     {
-        try
-        {
-            darf ??= await Dienst.DarfPflegenAsync();
-            if (Nummer is { } n)
-            {
-                Id = await Dienst.FindenAsync(n) ?? throw new FachlicherFehler("UNBEKANNT", $"Die Nummer {Inventarregeln.Nummer(n)} ist nicht vergeben.", abhilfe: new("Zum Inventar", "inventar"));
-            }
+        <form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
+            <label>Was ist es? <input maxlength="200" required @bind="e.Bezeichnung" /></label>
+            <label>Art <select @bind="e.Kategorie">@foreach (var k in Enum.GetValues<Inventarkategorie>()) { <option value="@k">@Anzeige.Text(k)</option> }</select></label>
+            <label>Anzahl der Teile (Satz) <input type="number" min="1" max="10000" inputmode="numeric" class="schmal" required @bind="e.Teile" /></label>
+            <label>Hersteller und Modell (freiwillig) <input maxlength="200" @bind="e.Modell" /></label>
+            <label>Größe (freiwillig) <input maxlength="100" @bind="e.Groesse" /></label>
+            <label>Seriennummer (freiwillig) <input maxlength="100" @bind="e.Serie" /></label>
+            <label>Raum <select @bind="e.Raum"><option value="">nicht festgelegt</option>@foreach (var r in raeume) { <option value="@r.Id">@r.Pfad</option> }</select></label>
+            <label>Genauer Platz (freiwillig) <input maxlength="200" @bind="e.Lagerplatz" placeholder="z. B. Schrank 2, oben" /></label>
+            <label>Zubehör und Hinweise (freiwillig) <textarea rows="3" maxlength="2000" @bind="e.Text"></textarea></label>
+            <label class="auswahl"><input type="checkbox" @bind="e.Ausleihbar" /> Darf an Mitglieder verliehen werden</label>
+            <label>Gekauft am (freiwillig) <input type="date" @bind="e.Gekauft" /></label>
+            <label>Preis in Euro (freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="e.Preis" /></label>
+            <label>Nutzungsdauer in Jahren für die Abschreibung (freiwillig) <input type="number" min="1" max="100" inputmode="numeric" class="schmal" @bind="e.Jahre" /></label>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+    };
 
-            if (darf.Erlaubt && raeume.Count == 0)
-            {
-                raeume = await Raeume.ListeAsync();
-            }
+    private RenderFragment<Tabellenauswahl<Reservierungszeile>> Aufheben => w =>
+        @<button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Ausleihen.AufhebenAsync(id), n => n == 1 ? "1 Reservierung ist aufgehoben." : $"{n} Reservierungen sind aufgehoben."))">Aufheben</button>;
 
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
+    protected override async Task LadenAsync()
+    {
+        darf ??= await Dienst.DarfPflegenAsync();
+        if (Nummer is { } n)
         {
-            fehler = f;
+            Id = await Dienst.FindenAsync(n) ?? throw new FachlicherFehler("UNBEKANNT", $"Die Nummer {Inventarregeln.Nummer(n)} ist nicht vergeben.", abhilfe: new("Zum Inventar", "inventar"));
         }
+
+        if (darf.Erlaubt && raeume.Count == 0)
+        {
+            raeume = await Raeume.ListeAsync();
+        }
+
+        await StueckLadenAsync();
     }
 
-    private async Task LadenAsync()
+    private async Task StueckLadenAsync()
     {
         if (Id is not { } id)
         {
@@ -217,11 +243,11 @@
         };
     }
 
-    private static int? Cent(decimal? euro) => euro is { } x ? (int)Math.Round(x * 100, MidpointRounding.AwayFromZero) : null;
+    private static int? InCent(decimal? euro) => euro is { } x ? (int)Math.Round(x * 100, MidpointRounding.AwayFromZero) : null;
 
     private Task SpeichernAsync() => AusfuehrenAsync(async () =>
     {
-        var r = await Dienst.SpeichernAsync(Id, new(e.Bezeichnung, e.Kategorie, e.Teile, e.Modell, e.Serie, e.Groesse, e.Text, e.Raum, e.Lagerplatz, e.Ausleihbar, e.Gekauft, Cent(e.Preis), e.Jahre));
+        var r = await Dienst.SpeichernAsync(Id, new(e.Bezeichnung, e.Kategorie, e.Teile, e.Modell, e.Serie, e.Groesse, e.Text, e.Raum, e.Lagerplatz, e.Ausleihbar, e.Gekauft, InCent(e.Preis), e.Jahre));
         if (Neu)
         {
             Navigation.NavigateTo($"inventar/{r.Wert}");
@@ -234,7 +260,7 @@
     {
         var id = an.Length > 1 ? Guid.Parse(an[1..]) : throw new FachlicherFehler("WER", "Bitte wählen, an wen der Gegenstand geht.");
         var person = an[0] == 'p';
-        var r = await Ausleihen.AusgebenAsync(Id!.Value, person ? id : null, person ? null : id, bis, person ? Cent(kaution) : null);
+        var r = await Ausleihen.AusgebenAsync(Id!.Value, person ? id : null, person ? null : id, bis, person ? InCent(kaution) : null);
         (an, kaution) = ("", null);
         return r;
     });
@@ -254,22 +280,4 @@
     });
 
     private Task AusmusternAsync() => AusfuehrenAsync(() => Dienst.AusmusternAsync(Id!.Value, verbleib));
-
-    private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-
-        StateHasChanged();   // Unterbausteine rufen das als Parameter auf
-        return fehler is null;
-    }
 }

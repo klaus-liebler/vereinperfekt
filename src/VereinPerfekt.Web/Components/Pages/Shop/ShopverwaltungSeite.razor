@@ -1,127 +1,154 @@
 @page "/shop/verwaltung"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Shop
 @using VereinPerfekt.Domain.Finanzen
 @inject ShopDienst Dienst
+@inject ShopausgabeDienst Ausgabe
 @inject NavigationManager Navigation
 @inject TimeProvider Uhr
 
-@* Sortiment, Absatz und Einstellungen des Shops (UC-2501, UC-2510). *@
+@* Sortiment, Bestellungen, Absatz und Einstellungen des Shops (UC-2501, UC-2510). *@
 <PageTitle>Vereinsshop: Sortiment – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Vereinsshop" Unterzeile="Sortiment und Bestand">
-    @if (v is not null)
+    @if (v is { } k)
     {
         <a href="shop">Shop ansehen</a>
         <a href="shop/ausgabe">Ausgabe und Verkauf</a>
-        <a class="knopf" href="shop/verwaltung/neu">Artikel anlegen</a>
+        <Dialogfenster Knopf="Einstellungen">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EinstellenAsync(new(offen, abholung, bedingungen, kategorie, kasse)))" @onsubmit:preventDefault>
+                <label class="auswahl"><input type="checkbox" @bind="offen" /> Shop ist geöffnet</label>
+                <label>Abholung: wo und wann? <input maxlength="400" required @bind="abholung" placeholder="z. B. dienstags 18 bis 19 Uhr in der Geschäftsstelle" /></label>
+                <label>Widerruf und Rückgabe <textarea rows="6" maxlength="20000" required @bind="bedingungen"></textarea></label>
+                <p class="fussnote">Wer online verkauft, muss über das Widerrufsrecht belehren (⚑ Text rechtlich prüfen lassen).</p>
+                <label>Einnahmen zählen zu
+                    <select required @bind="kategorie">
+                        <option value="@Guid.Empty">bitte wählen</option>
+                        @foreach (var x in k.Kategorien) { <option value="@x.Id">@x.Name (@Anzeige.Text(x.Sphaere))</option> }
+                    </select></label>
+                <label>Barkasse für den Verkauf am Stand
+                    <select @bind="kasse"><option value="">keine, nur Kartenzahlung</option>@foreach (var x in k.Kassen) { <option value="@x.Id">@x.Name</option> }</select></label>
+                <button type="submit" class="knopf">Speichern</button>
+            </form>
+            <h3>Auf der Vereinswebsite</h3>
+            <p>Dieser Code zeigt den Shop direkt auf der Seite. Die Website muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
+            <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{Navigation.BaseUri}einbetten/verein.js\" defer></script>\n<verein-shop></verein-shop>")</textarea>
+        </Dialogfenster>
+        <Dialogfenster Knopf="Artikel anlegen" Neu><Artikelformular @key="k.Artikel.Count" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(null, e)).Schritte)" /></Dialogfenster>
     }
 </Seitenkopf>
-<FehlerHinweis Fehler="fehler" />
-@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
 @if (v is { } a)
 {
-    @if (a.Einstellung is null) { <p class="hinweis">Der Shop ist noch nicht eingerichtet. Bitte zuerst unten die Einstellungen ausfüllen.</p> }
-    @if (a.Artikel.Any(x => !x.Sammelbestellung && x.Varianten.Any(w => w.Knapp)))
-    {
-        <section aria-labelledby="knapp"><h2 id="knapp">Bald nachbestellen</h2>
-            <ul>@foreach (var x in a.Artikel.Where(x => !x.Sammelbestellung)) { foreach (var w in x.Varianten.Where(w => w.Knapp)) { <li @key="w.Id"><a href="shop/verwaltung/@x.Id">@x.Name</a>@(x.Varianten.Count > 1 ? $", {w.Name}" : ""): noch @w.Bestand</li> } }</ul>
-        </section>
-    }
-    <h2>Artikel (@a.Artikel.Count)</h2>
-    @if (a.Artikel.Count == 0) { <p>Noch keine Artikel.</p> }
-    <ul class="fundliste">
-        @foreach (var x in a.Artikel)
-        {
-            <li @key="x.Id">
-                <p><strong><a href="shop/verwaltung/@x.Id">@x.Name</a></strong> <span class="status @(x.Veroeffentlicht ? "ok" : "offen")">@(x.Veroeffentlicht ? "im Shop" : "verborgen")</span></p>
-                <p>@(x.Sammelbestellung ? $"Sammelbestellung bis {x.BestellungBis:dd.MM.yyyy}{(x.Eingetroffen ? ", geliefert" : "")}: {x.Verkauft} bestellt{(x.Mindestmenge is { } min ? $" von mindestens {min}" : "")}"
-                    : string.Join(", ", x.Varianten.Select(w => x.Varianten.Count > 1 ? $"{w.Name}: {w.Bestand}" : $"{w.Bestand} verfügbar")))</p>
-            </li>
-        }
-    </ul>
+    @if (a.Einstellung is null) { <p class="hinweis">Der Shop ist noch nicht eingerichtet. Bitte zuerst die Einstellungen ausfüllen.</p> }
+    <Datentabelle Bezeichnung="Artikel" Zeilen="a.Artikel" Schluessel="x => x.Id" Kennung="t" Ausgabename="Shopartikel" Leer="Noch keine Artikel." Aktionen="Sammelaktionen">
+        <Spalten>
+            <Spalte Titel="Artikel" Wert="x => x.Name" Haupt Context="x">@if (x.BildId is { } bild) { <img class="zeilenbild" src="shop/bild/@bild" alt="@x.Alternativtext" loading="lazy" /> }<a href="shop/verwaltung/@x.Id">@x.Name</a></Spalte>
+            <Spalte Titel="Stand" Wert="x => Sichtbar(x)" Context="x"><span class="status @(x.Veroeffentlicht ? "ok" : "offen")">@Sichtbar(x)</span></Spalte>
+            <Spalte Titel="Bestand" Kennung="bestand" Wert="x => Vorrat(x)" Context="x">
+                @Vorrat(x)
+                @foreach (var w in Knapp(x)) { <small @key="w.Id">@(x.Varianten.Count > 1 ? $"{w.Name}: " : "")noch @w.Bestand</small> }
+            </Spalte>
+            <Spalte Titel="Verfügbar" Kennung="anzahl" Wert="@(x => Ohne(x) ? (int?)null : x.Varianten.Sum(w => w.Bestand))" Zahl Breit Filterbar="false" />
+            <Spalte Titel="Verkauft oder bestellt" Kennung="verkauft" Wert="x => x.Verkauft" Zahl Breit Filterbar="false" />
+            <Spalte Titel="Preis" Wert="x => x.Varianten.Min(w => w.PreisCent) / 100m" Text="@(x => $"{(x.Varianten.Select(w => w.PreisCent).Distinct().Count() > 1 ? "ab " : "")}{Geld.Text(x.Varianten.Min(w => w.PreisCent))}")" Zahl Breit Filterbar="false" />
+            <Spalte Titel="Ausführungen" Wert="@(x => x.Varianten.Select(w => Ohne(x) || x.Varianten.Count == 1 ? w.Name : $"{w.Name}: {w.Bestand}"))" Breit Filterbar="false" />
+            <Spalte Titel="Bestellen bis" Kennung="bis" Wert="x => x.BestellungBis" Breit />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="x">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {x.Name}")">
+                    <button type="button" @onclick="() => dialog = x">Ändern</button>
+                    <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.VeroeffentlichenAsync(x.Id, !x.Veroeffentlicht))">@(x.Veroeffentlicht ? "Verbergen" : "Veröffentlichen")</button>
+                </Aktionsmenue>
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
 
-    <details class="posten" @ontoggle="AbsatzAsync"><summary>Absatz @jahr</summary>
-        @if (absatz is { Count: 0 }) { <p>Noch nichts verkauft.</p> }
-        @if (absatz is { Count: > 0 } z)
-        {
-            <div class="rollbar" tabindex="0" role="region" aria-label="Absatz"><table>
-                <thead><tr><th scope="col">Artikel</th><th scope="col">Ausführung</th><th scope="col">Menge</th><th scope="col">Umsatz</th></tr></thead>
-                <tbody>@foreach (var y in z) { <tr @key="(y.Artikel, y.Variante)"><td>@y.Artikel</td><td>@y.Variante</td><td>@y.Menge</td><td>@Geld.Text(y.Umsatz)</td></tr> }</tbody>
-                <tfoot><tr><th scope="row" colspan="2">Zusammen</th><td>@z.Sum(y => y.Menge)</td><td>@Geld.Text(z.Sum(y => y.Umsatz))</td></tr></tfoot>
-            </table></div>
-            <p class="fussnote">Bestellt ohne Zurückgegebenes, gleich ob schon bezahlt. Was eingegangen ist, steht unter <a href="finanzen/jahr">Einnahmen und Ausgaben</a>.</p>
-        }
-    </details>
+    <Abschnitt Titel="Bestellungen" Kennung="bestellungen">
+        <Datentabelle Bezeichnung="Bestellungen" Zeilen="bestellungen" Schluessel="b => b.Id" Kennung="b" Ausgabename="Shopbestellungen" Leer="Noch keine Bestellungen." Platzhalter="Name, Artikel">
+            <Spalten>
+                <Spalte Titel="Bestellt" Wert="b => Vereinszeit.Lokal(b.Bestellt)" Filterbar="false" />
+                <Spalte Titel="Name" Wert="b => b.Name" Haupt Vertraulich />
+                <Spalte Titel="Mail" Wert="b => b.Mail" Breit Vertraulich />
+                <Spalte Titel="Mitglied" Wert="b => b.Mitglied" Breit />
+                <Spalte Titel="Ware" Kennung="posten" Wert="@(b => b.Posten.Where(p => !p.Ungueltig).Select(p => p.Text))" Breit Filterbar="false" />
+                <Spalte Titel="Stand" Wert="b => Stand(b)" Context="b"><span class="status @(Stand(b) is "abgeholt" or "storniert" ? "ok" : "offen")">@Stand(b)</span></Spalte>
+                <Spalte Titel="Zahlweg" Wert="b => Anzeige.Text(b.Zahlweg)" Breit />
+                <Spalte Titel="Offen" Wert="b => b.OffenCent / 100m" Text="@(b => b.OffenCent > 0 ? Geld.Text(b.OffenCent) : "")" Zahl Vertraulich Filterbar="false" />
+                <Spalte Titel="Zu erstatten" Kennung="erstatten" Wert="b => b.ZuErstattenCent / 100m" Text="@(b => b.ZuErstattenCent > 0 ? Geld.Text(b.ZuErstattenCent) : "")" Zahl Breit Vertraulich Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="b"><Aktionsmenue Beschriftung="@($"Aktionen für die Bestellung von {b.Name}")"><a href="shop/ausgabe?bestellung=@b.Id">In der Ausgabe öffnen</a></Aktionsmenue></Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 
-    <Dialogfenster Knopf="Einstellungen">
-        <form class="formular" @onsubmit="EinstellenAsync" @onsubmit:preventDefault>
-            <label class="auswahl"><input type="checkbox" @bind="offen" /> Shop ist geöffnet</label>
-            <label>Abholung: wo und wann? <input maxlength="400" required @bind="abholung" placeholder="z. B. dienstags 18 bis 19 Uhr in der Geschäftsstelle" /></label>
-            <label>Widerruf und Rückgabe <textarea rows="6" maxlength="20000" required @bind="bedingungen"></textarea></label>
-            <p class="fussnote">Wer online verkauft, muss über das Widerrufsrecht belehren (⚑ Text rechtlich prüfen lassen).</p>
-            <label>Einnahmen zählen zu
-                <select required @bind="kategorie">
-                    <option value="@Guid.Empty">bitte wählen</option>
-                    @foreach (var k in a.Kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }
-                </select></label>
-            <label>Barkasse für den Verkauf am Stand
-                <select @bind="kasse"><option value="">keine, nur Kartenzahlung</option>@foreach (var k in a.Kassen) { <option value="@k.Id">@k.Name</option> }</select></label>
-            <button type="submit" class="knopf">Speichern</button>
-        </form>
-        <h3>Auf der Vereinswebsite</h3>
-        <p>Dieser Code zeigt den Shop direkt auf der Seite. Die Website muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
-        <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{Navigation.BaseUri}einbetten/verein.js\" defer></script>\n<verein-shop></verein-shop>")</textarea>
+    <Abschnitt Titel="@($"Absatz {jahr}")" Kennung="absatz">
+        <Datentabelle Bezeichnung="@($"Absatz {jahr}")" Zeilen="absatz" Kennung="a" Ausgabename="@($"Shopabsatz {jahr}")" Leer="Noch nichts verkauft.">
+            <Spalten>
+                <Spalte Titel="Artikel" Wert="y => y.Artikel" Haupt Filterbar />
+                <Spalte Titel="Ausführung" Wert="y => y.Variante" Filterbar="false" />
+                <Spalte Titel="Menge" Wert="y => y.Menge" Zahl Filterbar="false" />
+                <Spalte Titel="Umsatz" Wert="y => y.Umsatz / 100m" Text="y => Geld.Text(y.Umsatz)" Zahl Filterbar="false" />
+            </Spalten>
+        </Datentabelle>
+        @if (absatz.Count > 0) { <p>Zusammen: <strong>@absatz.Sum(y => y.Menge) Stück, @Geld.Text(absatz.Sum(y => y.Umsatz))</strong></p> }
+        <p class="fussnote">Bestellt ohne Zurückgegebenes, gleich ob schon bezahlt. Was eingegangen ist, steht unter <a href="finanzen/jahr">Einnahmen und Ausgaben</a>.</p>
+    </Abschnitt>
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="d.Id" Titel="@($"{d.Name} ändern")" Offen Geschlossen="() => dialog = null">
+        <Artikelformular Artikel="d" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(d.Id, e)).Schritte)" />
     </Dialogfenster>
 }
 
 @code {
     private Shopverwaltung? v;
-    private IReadOnlyList<Absatzzeile>? absatz;
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
+    private IReadOnlyList<Absatzzeile> absatz = [];
+    private IReadOnlyList<Ausgabezeile> bestellungen = [];
+    private Artikelzeile? dialog;
     private string abholung = "", bedingungen = "";
     private Guid kategorie;
     private Guid? kasse;
     private bool offen = true;
     private int jahr;
 
-    protected override async Task OnInitializedAsync()
+    private RenderFragment<Tabellenauswahl<Artikelzeile>> Sammelaktionen => w =>
+        @<text>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.VeroeffentlichenAsync(id, true), n => $"Im Shop: {Zahl(n)}."))">Veröffentlichen</button>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.VeroeffentlichenAsync(id, false), n => $"Verborgen: {Zahl(n)}."))">Verbergen</button>
+            <button type="button" class="leise" data-webkern-rueckfrage="Die Artikel verschwinden aus Shop und Verwaltung." @onclick="@(() => SammelnAsync(w, id => Dienst.StreichenAsync(id), n => $"Aus dem Sortiment genommen: {Zahl(n)}."))">Aus dem Sortiment nehmen</button>
+        </text>;
+
+    protected override async Task LadenAsync()
     {
+        var erstes = v is null;
         jahr = Vereinszeit.Heute(Uhr).Year;
-        await LadenAsync();
-        if (v?.Einstellung is { } e)
+        var ansicht = await Dienst.AnsichtAsync();
+        bestellungen = (await Ausgabe.AnsichtAsync(alle: true)).Bestellungen;
+        absatz = await Dienst.AbsatzAsync(jahr);
+        (v, dialog) = (ansicht, null);
+        if ((erstes || Schritte is not null) && ansicht.Einstellung is { } e)
         {
             (offen, abholung, bedingungen, kategorie, kasse) = (e.Offen, e.Abholung, e.Bedingungen, e.BuchungskategorieId, e.BarkasseId);
         }
     }
 
-    private async Task LadenAsync()
+    private static string Zahl(int n) => n == 1 ? "1 Artikel" : $"{n} Artikel";
+
+    private static string Sichtbar(Artikelzeile x) => x.Veroeffentlicht ? "im Shop" : "verborgen";
+
+    /// <summary>Eine Sammelbestellung hat erst nach der Lieferung einen Bestand.</summary>
+    private static bool Ohne(Artikelzeile x) => x is { Sammelbestellung: true, Eingetroffen: false };
+
+    private static IEnumerable<Variantenzeile> Knapp(Artikelzeile x) => x.Sammelbestellung ? [] : x.Varianten.Where(w => w.Knapp);
+
+    private static string Vorrat(Artikelzeile x) =>
+        Ohne(x) ? "Sammelbestellung läuft" : x.Sammelbestellung ? "geliefert" : Knapp(x).Any() ? "bald nachbestellen" : "genug da";
+
+    private static string Stand(Ausgabezeile b)
     {
-        try
-        {
-            v = await Dienst.AnsichtAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
-
-    private async Task AbsatzAsync() => absatz ??= await Dienst.AbsatzAsync(jahr);
-
-    private async Task EinstellenAsync()
-    {
-        (fehler, schritte) = (null, null);
-        try
-        {
-            schritte = await Dienst.EinstellenAsync(new(offen, abholung, bedingungen, kategorie, kasse));
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-
-        await LadenAsync();
+        var gueltig = b.Posten.Where(p => !p.Ungueltig).ToList();
+        return gueltig.Count == 0 ? "storniert" : gueltig.All(p => p.Ausgegeben) ? "abgeholt" : b.Abholbereit ? "liegt bereit" : "noch nicht geliefert";
     }
 }

@@ -1,85 +1,111 @@
 @using VereinPerfekt.Application.Veranstaltungen
 @using VereinPerfekt.Domain.Veranstaltungen
 @inject AufgabenDienst Dienst
+@inject Sammellauf Lauf
 
-@* Zeilen einer Checkliste oder eines Korbs. Dieselbe Aufgabe sieht überall gleich aus. *@
-<ul class="fundliste">
-    @foreach (var z in Zeilen)
-    {
-        <li @key="z.Id" class="@(z.Ueberfaellig ? "dringend" : null)">
+@* Checkliste, Aufgabenkorb oder Aufgaben zu einem Anlass. Dieselbe Aufgabe sieht überall gleich aus. *@
+<Datentabelle Bezeichnung="@Bezeichnung" Zeilen="Zeilen" Schluessel="z => z.Id" Kennung="@Kennung" Ausgabename="@Bezeichnung" Leer="Zurzeit ist nichts offen." Platzhalter="Aufgabe oder Person" Filterzusatz="Filterzusatz" Aktionen="@(Zeilen.Any(z => z.Abhaken) ? Sammelaktionen : null)">
+    <Spalten>
+        <Spalte Titel="Aufgabe" Wert="z => z.Angaben.Text" Haupt Context="z">
             <Sprungziel Anker="@($"aufgabe-{z.Id}")">
-                <p class="fund-kopf"><strong>@z.Angaben.Text</strong>
-                    @if (z.Erledigt) { <span class="status ok">erledigt</span> } else if (z.Ueberfaellig) { <span class="status offen">überfällig</span> }</p>
-                <p class="fussnote">@Einzelheiten(z)@if (!OhneVeranstaltung && z.Ziel is { } ziel) { <text> · <a href="@ziel.Adresse">@ziel.Text</a></text> }</p>
-                @if (z.RolleUnbesetzt && !z.Erledigt) { <p class="hinweis">Für „@Anzeige.Text(z.Angaben.Rolle!.Value)“ ist niemand eingetragen. Bitte eine Person zuweisen.</p> }
+                @z.Angaben.Text
+                @if (z.RolleUnbesetzt && !z.Erledigt) { <small>Für „@Anzeige.Text(z.Angaben.Rolle!.Value)“ ist niemand eingetragen. Bitte eine Person zuweisen.</small> }
             </Sprungziel>
-            <div class="knopfreihe">
-                @if (z.Abhaken) { <button type="button" class="@(z.Erledigt ? "leise" : null)" aria-label="@($"{(z.Erledigt ? "Wieder öffnen" : "Erledigt")}: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.ErledigtAsync(z.Id, !z.Erledigt))">@(z.Erledigt ? "Wieder öffnen" : "Erledigt")</button> }
-                @if (!z.Erledigt && z.Angaben.PersonId is null && (z.ImKorb || z.Aendern)) { <button type="button" class="leise" aria-label="@($"Ich kümmere mich: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.UebernehmenAsync(z.Id))">Ich kümmere mich</button> }
-                @if (!z.Erledigt && z.Meine && (z.Angaben.Rolle is not null || z.Angaben.Ebene is not null)) { <button type="button" class="leise" aria-label="@($"Abgeben: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.AbgebenAsync(z.Id))">Abgeben</button> }
-            </div>
-            @if (z.Aendern && !z.Erledigt)
+        </Spalte>
+        @if (Liste is not null) { <Spalte Titel="Liste" Wert="z => Liste(z)" Filterbar Breit /> }
+        <Spalte Titel="Frist" Wert="z => z.Frist" Filterbar="false" Context="z">@z.Frist?.ToString("dd.MM.yyyy")@if (z.Angaben.Fristtage is { } t) { <small>@Aufgabenregeln.Text(t)</small> }</Spalte>
+        <Spalte Titel="Stand" Wert="z => Stand(z)" Context="z"><span class="status @(z.Erledigt ? "ok" : z.Ueberfaellig ? "offen" : null)">@Stand(z)</span>@if (z.Erledigt) { <small>@(z.ErledigtVon is { } w ? $"von {w} " : "")am @Vereinszeit.Lokal(z.ErledigtAm!.Value).ToString("dd.MM.yyyy")</small> }</Spalte>
+        <Spalte Titel="Zuständig" Wert="z => Zustaendig(z)" Vertraulich Breit />
+        @if (Checkliste) { <Spalte Titel="Bereich" Wert="z => z.Angaben.Ebene is { } e ? Anzeige.Text(e) : null" Filterbar Breit /> }
+        @if (Checkliste || !OhneVeranstaltung)
+        {
+            <Spalte Titel="Gehört zu" Kennung="zu" Wert="z => Gehoert(z)" Breit Context="z">
+                @if (!Checkliste && z.Angaben.VeranstaltungId is { } v) { <a href="veranstaltungen/@v">@Gehoert(z)</a> } else if (!Checkliste && z.Ziel is { } ziel) { <a href="@ziel.Adresse">@ziel.Text</a> } else { @Gehoert(z) }
+            </Spalte>
+        }
+        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+            @if (z.Abhaken && !z.Erledigt) { <button type="button" aria-label="@($"Erledigt: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.ErledigtAsync(z.Id, true))">Erledigt</button> }
+            @if (z.Erledigt ? z.Abhaken : z.Aendern || Uebernehmbar(z) || Abgebbar(z))
             {
-                <Dialogfenster Knopf="Ändern" Beschriftung="@($"Ändern: {z.Angaben.Text}")">
-                    <Aufgabenformular Angaben="z.Angaben" Programm="Programm" Waehlbar="Waehlbar" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.AendernAsync(z.Id, e))" />
-                    <div class="knopfreihe">
-                        @if (Sortierbar)
+                <Aktionsmenue Beschriftung="@($"Aktionen für {z.Angaben.Text}")">
+                    @if (z.Erledigt) { <button type="button" @onclick="() => Aktion(() => Dienst.ErledigtAsync(z.Id, false))">Wieder öffnen</button> }
+                    else
+                    {
+                        @if (Uebernehmbar(z)) { <button type="button" @onclick="() => Aktion(() => Dienst.UebernehmenAsync(z.Id))">Ich kümmere mich</button> }
+                        @if (Abgebbar(z)) { <button type="button" @onclick="() => Aktion(() => Dienst.AbgebenAsync(z.Id))">Abgeben</button> }
+                        @if (z.Aendern)
                         {
-                            <button type="button" class="leise" aria-label="@($"Nach oben: {z.Angaben.Text}")" @onclick="() => Aktion(() => SchiebenAsync(z.Id, -1))">Nach oben</button>
-                            <button type="button" class="leise" aria-label="@($"Nach unten: {z.Angaben.Text}")" @onclick="() => Aktion(() => SchiebenAsync(z.Id, 1))">Nach unten</button>
+                            <button type="button" @onclick="() => dialog = z">Ändern</button>
+                            @if (Checkliste && !z.Ueberfaellig)
+                            {
+                                <button type="button" @onclick="() => Aktion(() => SchiebenAsync(z.Id, -1))">Nach oben</button>
+                                <button type="button" @onclick="() => Aktion(() => SchiebenAsync(z.Id, 1))">Nach unten</button>
+                            }
+                            <button type="button" @onclick="() => Aktion(() => Dienst.EntfernenAsync(z.Id))">Streichen</button>
                         }
-                        <button type="button" class="leise" aria-label="@($"Streichen: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.EntfernenAsync(z.Id))">Streichen</button>
-                    </div>
-                </Dialogfenster>
+                    }
+                </Aktionsmenue>
             }
-        </li>
-    }
-</ul>
+        </Spalte>
+    </Spalten>
+</Datentabelle>
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="d.Id" Titel="Aufgabe ändern" Offen Geschlossen="() => dialog = null">
+        <Aufgabenformular Angaben="d.Angaben" Programm="Programm" Waehlbar="Waehlbar" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.AendernAsync(d.Id, e))" />
+    </Dialogfenster>
+}
 
 @code {
+    private Aufgabenzeile? dialog;
+
     [Parameter, EditorRequired] public IReadOnlyList<Aufgabenzeile> Zeilen { get; set; } = [];
+
+    [Parameter] public string Bezeichnung { get; set; } = "Aufgaben";
+
+    /// <summary>Vorsatz der Filter in der Adresse, je Seite eindeutig.</summary>
+    [Parameter] public string Kennung { get; set; } = "a";
 
     [Parameter] public IReadOnlyList<Programmteil> Programm { get; set; } = [];
 
     [Parameter] public IReadOnlyList<Personenwahl> Waehlbar { get; set; } = [];
 
-    [Parameter] public bool Sortierbar { get; set; }
+    /// <summary>Checkliste einer Veranstaltung: mit Bereich und Programmpunkt, von Hand sortierbar.</summary>
+    [Parameter] public bool Checkliste { get; set; }
 
     /// <summary>Auf der Seite, um die es geht: ihr Name steht schon oben.</summary>
     [Parameter] public bool OhneVeranstaltung { get; set; }
 
+    /// <summary>In welchem Korb die Aufgabe liegt, wenn mehrere zusammenstehen.</summary>
+    [Parameter] public Func<Aufgabenzeile, IEnumerable<string>>? Liste { get; set; }
+
+    [Parameter] public RenderFragment? Filterzusatz { get; set; }
+
     /// <summary>Führt die Aktion aus und lädt die Seite neu; <c>false</c> bei einem Fehler.</summary>
     [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    private RenderFragment<Tabellenauswahl<Aufgabenzeile>> Sammelaktionen => w =>
+        @<text>
+            <button type="button" class="leise" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.ErledigtAsync(id, true), n => $"{Zahl(n)} erledigt."))">Erledigt</button>
+            @if (w.Zeilen.Any(Uebernehmbar)) { <button type="button" class="leise" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.UebernehmenAsync(id), n => $"Sie kümmern sich um {Zahl(n)}."))">Ich kümmere mich</button> }
+            @if (w.Zeilen.Any(z => z.Aendern)) { <button type="button" class="leise" data-webkern-rueckfrage="@($"{Zahl(w.Anzahl)} verschwinden von der Liste.")" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.EntfernenAsync(id), n => $"{Zahl(n)} gestrichen."))">Streichen</button> }
+        </text>;
+
+    private static string Zahl(int n) => n == 1 ? "1 Aufgabe" : $"{n} Aufgaben";
+
+    private static bool Uebernehmbar(Aufgabenzeile z) => !z.Erledigt && z.Angaben.PersonId is null && (z.ImKorb || z.Aendern);
+
+    private static bool Abgebbar(Aufgabenzeile z) => !z.Erledigt && z.Meine && (z.Angaben.Rolle is not null || z.Angaben.Ebene is not null);
+
+    private static string Stand(Aufgabenzeile z) => z.Erledigt ? "erledigt" : z.Ueberfaellig ? "überfällig" : "offen";
+
+    private static string Zustaendig(Aufgabenzeile z) => z.Person ?? (z.Angaben.Rolle is { } r ? $"im Korb: {Anzeige.Text(r)}" : "noch niemand");
+
+    private string? Gehoert(Aufgabenzeile z) => Checkliste ? z.Punkt : z.Veranstaltung is { } v ? z.Punkt is { } p ? $"{v}, {p}" : v : z.Ziel?.Text;
 
     private async Task<NaechsteSchritte> SchiebenAsync(Guid id, int richtung)
     {
         await Dienst.VerschiebenAsync(id, richtung);
         return NaechsteSchritte.Mit("Die Reihenfolge ist geändert.");
-    }
-
-    private string Einzelheiten(Aufgabenzeile z)
-    {
-        var teile = new List<string>();
-        if (Sortierbar || OhneVeranstaltung)
-        {
-            teile.AddRange(z.Punkt is { } punkt ? [punkt] : []);
-        }
-        else if (z.Veranstaltung is { } v)
-        {
-            teile.Add(z.Punkt is { } p ? $"{v}, {p}" : v);
-        }
-
-        if (z.Frist is { } f)
-        {
-            teile.Add($"bis {f:dd.MM.yyyy}" + (z.Angaben.Fristtage is { } t ? $" ({Aufgabenregeln.Text(t)})" : ""));
-        }
-
-        teile.Add(z.Person ?? (z.Angaben.Rolle is { } r ? $"im Korb: {Anzeige.Text(r)}" : "noch niemand zuständig"));
-        if (z.Erledigt)
-        {
-            teile.Add($"erledigt {(z.ErledigtVon is { } w ? $"von {w} " : "")}am {Vereinszeit.Lokal(z.ErledigtAm!.Value):dd.MM.yyyy}");
-        }
-
-        return string.Join(" · ", teile);
     }
 }

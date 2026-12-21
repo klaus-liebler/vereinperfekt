@@ -1,50 +1,39 @@
 @page "/shop/bestellungen"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Shop
-@using VereinPerfekt.Domain.Finanzen
 @inject ShopkaufDienst Dienst
 
 @* Bestellungen der angemeldeten Person (UC-2503). *@
 <PageTitle>Meine Bestellungen – VereinPerfekt</PageTitle>
-<h1>Meine Bestellungen<small>Vereinsshop</small></h1>
-@if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Den Betrag finden Sie unter <a href="beitraege">Meine Beiträge</a>.</p> }
-@if (meldung is not null) { <p class="naechste-schritte" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
-<FehlerHinweis Fehler="fehler" />
-<p><a class="knopf" href="shop">Zum Shop</a></p>
-@if (liste is { Count: 0 }) { <p>Sie haben noch nichts bestellt.</p> }
-@foreach (var b in liste ?? [])
+<Seitenkopf Titel="Meine Bestellungen" Unterzeile="Vereinsshop"><a class="knopf" href="shop">Zum Shop</a></Seitenkopf>
+@if (Neu is not null && Schritte is null && Fehler is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Den Betrag finden Sie unter <a href="beitraege">Meine Beiträge</a>.</p> }
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is not null)
 {
-    <section @key="b.Id" aria-label="@($"Bestellung vom {Vereinszeit.Lokal(b.Bestellt):dd.MM.yyyy HH:mm}")">
-        <h2>@Vereinszeit.Lokal(b.Bestellt).ToString("dd.MM.yyyy")</h2>
-        <Postenliste Posten="b.Posten" />
-        @if (b.Posten.Any(p => p is { Ungueltig: false, Ausgegeben: false })) { <p>Abholung: @b.Abholung</p> }
-        @if (b.Abbestellen.Erlaubt) { <p><button type="button" class="leise" @onclick="() => AbbestellenAsync(b)">Abbestellen</button></p> }
-    </section>
+    <Datentabelle Bezeichnung="Meine Bestellungen" Zeilen="liste" Schluessel="b => b.Id" Kennung="t" Leer="Sie haben noch nichts bestellt." Panel="Bestellung">
+        <Spalten>
+            <Spalte Titel="Bestellt" Wert="b => Vereinszeit.Lokal(b.Bestellt)" />
+            <Spalte Titel="Ware" Wert="b => b.Posten.Select(p => p.Text)" Haupt />
+            <Spalte Titel="Stand" Wert="@(b => b.Posten.All(p => p.Ungueltig || p.Ausgegeben) ? "erledigt" : "offen")" />
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {
     private IReadOnlyList<Meinebestellung>? liste;
-    private FachlicherFehler? fehler;
-    private string? meldung;
 
     [SupplyParameterFromQuery(Name = "neu")] public string? Neu { get; set; }
 
-    protected override async Task OnInitializedAsync() => liste = await Dienst.MeineAsync();
+    private RenderFragment<Meinebestellung> Bestellung => b =>
+        @<text>
+            <p class="fund-kopf"><strong>Bestellt am @Vereinszeit.Lokal(b.Bestellt).ToString("dd.MM.yyyy")</strong></p>
+            <Postenliste Posten="b.Posten" />
+            @if (b.Posten.Any(p => p is { Ungueltig: false, Ausgegeben: false })) { <p>Abholung: @b.Abholung</p> }
+            @if (b.Abbestellen.Erlaubt) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AbbestellenAsync(b.Id))">Abbestellen</button> }
+        </text>;
 
-    private async Task AbbestellenAsync(Meinebestellung b)
-    {
-        (fehler, meldung) = (null, null);
-        StateHasChanged();
-        try
-        {
-            meldung = (await Dienst.AbbestellenAsync(b.Id)).Meldung;
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-
-        liste = await Dienst.MeineAsync();
-    }
+    protected override async Task LadenAsync() => liste = await Dienst.MeineAsync();
 }

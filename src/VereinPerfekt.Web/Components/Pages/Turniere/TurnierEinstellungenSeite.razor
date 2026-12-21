@@ -6,33 +6,101 @@
 <PageTitle>@(Ansicht?.Name ?? "Turnier") – Einstellungen</PageTitle>
 
 @* Alles, was vor dem Turnier festgelegt wird; am Turniertag genügt die Live-Kontrolle unter /turniere/{id}. *@
+<Seitenkopf Titel="@($"{Ansicht?.Name ?? "Turnier"}: Einstellungen")" Zurueck="@($"turniere/{Id}")" ZurueckText="Live-Kontrolle"
+            Unterzeile="@(Ansicht is { } k ? $"{k.Datum:dd.MM.yyyy}, {k.Ort}" : null)" />
 @if (Ladefehler is not null)
 {
     <p class="hinweis" role="alert">@Ladefehler</p>
 }
-else if (Ansicht is { } gesperrt && leiten is { Erlaubt: false })
+else if (Ansicht is not null && leiten is { Erlaubt: false })
 {
-    <h1>@gesperrt.Name: Einstellungen</h1>
     <p class="hinweis">@leiten.Erklaerung</p>
 }
 else if (Ansicht is { } a && leiten is not null)
 {
-    <h1>@a.Name: Einstellungen</h1>
     <Turnierreiter Id="Id" Aktiv="einstellungen" />
     <NaechsteSchritteAnzeige Schritte="schritte" />
-    @if (fehler is not null)
+    <FehlerHinweis Fehler="fehler" />
+
+    <Abschnitt Titel="@(a.Einzelturnier ? "Gemeldete Personen" : "Gemeldete Mannschaften")" Kennung="meldungen"
+               Hinweis="@(a.Einzelturnier ? "Ohne Einwilligung steht in Live-Ansicht, Monitor und Ergebnissen nur die Startnummer; hier sehen Sie immer die Namen. Bei Minderjährigen willigen die Erziehungsberechtigten ein. Ein Widerruf ist jederzeit möglich und wirkt sofort." : null)">
+        <Datentabelle Bezeichnung="Meldungen" Zeilen="kader" Schluessel="k => k.MannschaftId" Kennung="m" Ausgabename="@($"Meldungen {a.Name}")" Platzhalter="Name, Verein"
+                      Leer="Noch keine Meldungen. Gastvereine laden Sie in der Live-Kontrolle ein." Aktionen="@(a.Einzelturnier ? Namensaktionen : null)">
+            <Spalten>
+                <Spalte Titel="Nr." Kennung="nr" Wert="k => k.Startnummer" Zahl />
+                <Spalte Titel="Name" Wert="k => k.Name" Haupt Vertraulich="a.Einzelturnier" />
+                <Spalte Titel="Verein" Wert="k => k.Verein" Filterbar />
+                @if (!a.Einzelturnier) { <Spalte Titel="Spieler/innen" Kennung="spieler" Wert="k => k.Spieler" Zahl /> }
+                <Spalte Titel="Kader" Kennung="stand" Wert="k => Kaderstand(k)" Filterbar Breit="a.Einzelturnier" />
+                <Spalte Titel="Prüfung" Wert="k => Pruefung(k)" Breit />
+                @if (a.Einzelturnier)
+                {
+                    <Spalte Titel="Öffentlich" Kennung="name" Wert="@(k => k.NameOeffentlich is { } f ? $"Name ({Anzeige.Text(f)})" : "nur Startnummer")" Filterbar />
+                }
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="k">
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {k.Name}")">
+                        @if (!a.Einzelturnier || k.Kader.Count > 0) { <button type="button" @onclick="() => kaderZeigen = k">Kader ansehen</button> }
+                        @if (a.Einzelturnier)
+                        {
+                            @if (k.NameOeffentlich is not null) { <button type="button" @onclick="() => FreigebenAsync(k.MannschaftId, null)">Einwilligung widerrufen</button> }
+                            else
+                            {
+                                @foreach (var e in Einwilligungen)
+                                {
+                                    <button type="button" @onclick="() => FreigebenAsync(k.MannschaftId, e)">Einwilligung: @Anzeige.Text(e)</button>
+                                }
+                            }
+                        }
+                    </Aktionsmenue>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+
+    <Abschnitt Titel="Hinweisfolien" Kennung="hinweise">
+        <Aktionen>
+            <Dialogfenster Knopf="Hinweis" Neu Titel="Hinweisfolie">
+                <form class="formular" @onsubmit="HinweisAsync" @onsubmit:preventDefault>
+                    <label>Überschrift <input @bind="hTitel" maxlength="80" /></label>
+                    <label>Text <input @bind="hText" maxlength="300" /></label>
+                    <label>Ort (optional) <input @bind="hOrt" maxlength="120" placeholder="z. B. Eingang Halle" /></label>
+                    <button type="submit" class="knopf">Hinweis zeigen</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Hinweisfolien" Zeilen="hinweise" Schluessel="h => h.Id" Kennung="h" Leer="Noch keine Hinweise." Aktionen="Hinweisaktionen">
+                <Spalten>
+                    <Spalte Titel="Überschrift" Wert="h => h.Titel" Haupt />
+                    <Spalte Titel="Text" Wert="h => h.Text" />
+                    <Spalte Titel="Ort" Wert="h => h.Ort" Breit />
+                    <Spalte Titel="Sichtbar" Wert="@(h => h.SichtbarJetzt ? "ja" : "nein")" Filterbar Context="h"><span class="status @(h.SichtbarJetzt ? "ok" : null)">@(h.SichtbarJetzt ? "sichtbar" : "nicht sichtbar")</span></Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="h">
+                        @if (h.SichtbarJetzt) { <Aktionsmenue Beschriftung="@($"Aktionen für {h.Titel}")"><button type="button" @onclick="() => AusblendenAsync(h.Id)">Ausblenden</button></Aktionsmenue> }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+
+    @if (gastzeichen.Count > 0)
     {
-        <p class="hinweis" role="alert">@fehler</p>
+        <Abschnitt Titel="Wappen, Farben und Schlachtrufe der Gastvereine" Kennung="wappen">
+            <p>Die Vereine können das über ihren Meldelink auch selbst eintragen. Bitte nur Wappen hochladen, denen der Verein zugestimmt hat. Einen eigenen Tor-Jingle je Mannschaft gibt es in der <a href="turniere/@a.Id/regie">Hallenregie</a>.</p>
+            <Datentabelle Bezeichnung="Gastvereine" Zeilen="gastzeichen" Kennung="g" Platzhalter="Verein">
+                <Spalten>
+                    <Spalte Titel="Verein" Wert="g => g.Verein" Haupt Context="g"><Wappen Zeichen="g.Ansicht" /> @g.Verein</Spalte>
+                    <Spalte Titel="Wappen" Wert="@(g => g.Ansicht.BildId is null ? "fehlt" : "da")" Filterbar />
+                    <Spalte Titel="Schlachtruf" Wert="g => g.Ansicht.Schlachtruf" />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="g">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {g.Verein}")"><button type="button" @onclick="() => zeichen = g">Wappen, Farbe und Schlachtruf ändern</button></Aktionsmenue>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
 
-    <section aria-labelledby="format">
-        <h2 id="format">Format</h2>
-        <p>@Anzeige.Text(a.Regelwerk), @(a.Felder == 1 ? "1 Feld" : $"{a.Felder} Felder"), @(a.Gruppenanzahl == 1 ? "1 Gruppe" : $"{a.Gruppenanzahl} Gruppen"), @a.SpieldauerMinuten Minuten je Spiel. Bei Punktgleichheit: @string.Join(", ", a.Kriterien.Skip(1).Select(k => Anzeige.Text(k))), dann Los.</p>
-        <p class="fussnote">Das Format steht seit dem Anlegen fest.</p>
-    </section>
-
-    <section aria-labelledby="oeffentlich">
-        <h2 id="oeffentlich">Live-Seite und Öffentlichkeit</h2>
+    <Abschnitt Titel="Live-Seite und Öffentlichkeit" Kennung="oeffentlich">
         <form class="formular" @onsubmit="LiveAsync" @onsubmit:preventDefault>
             <label class="auswahl"><input type="checkbox" @bind="liveRangliste" /> Tabellen öffentlich zeigen</label>
             <p class="fussnote">Gilt für Live-Seite, Live-Ansicht und Monitor. Bei Turnieren für Kinder bis @Liveregeln.OhneRanglisteBisAlter Jahre ist die Vorgabe aus.</p>
@@ -41,54 +109,9 @@ else if (Ansicht is { } a && leiten is not null)
             <label>Neue Daten höchstens alle … Sekunden <input type="number" min="@Liveregeln.TaktMindestens" max="@Liveregeln.TaktHoechstens" @bind="liveTakt" /></label>
             <button type="submit" class="knopf">Einstellungen speichern</button>
         </form>
-    </section>
+    </Abschnitt>
 
-    @if (gastzeichen.Count > 0)
-    {
-        <section aria-labelledby="wappen">
-            <h2 id="wappen">Wappen, Farben und Schlachtrufe der Gastvereine</h2>
-            <p>Die Vereine können das über ihren Meldelink auch selbst eintragen. Bitte nur Wappen hochladen, denen der Verein zugestimmt hat. Einen eigenen Tor-Jingle je Mannschaft gibt es in der <a href="turniere/@a.Id/regie">Hallenregie</a>.</p>
-            @foreach (var g in gastzeichen)
-            {
-                <Dialogfenster @key="g.OrganisationId"><Kopf><Wappen Zeichen="g.Ansicht" /> @g.Verein@(g.Ansicht.Schlachtruf is { } r ? $": „{r}“" : "")</Kopf><ChildContent>
-                    <Zeichenformular Pflege="g" Wappen="(inhalt, rechte) => AusfuehrenAsync(() => Zeichen.GastWappenAsync(Id, g.OrganisationId!.Value, inhalt, rechte))" Speichern="(farbe, ruf) => AusfuehrenAsync(() => Zeichen.GastSpeichernAsync(Id, g.OrganisationId!.Value, farbe, ruf))" />
-                </ChildContent></Dialogfenster>
-            }
-        </section>
-    }
-
-    <section aria-labelledby="hinweise">
-        <h2 id="hinweise">Hinweisfolien</h2>
-        @if (hinweise.Count > 0)
-        {
-            <ul>
-                @foreach (var h in hinweise)
-                {
-                    <li>
-                        <strong>@h.Titel</strong>: @h.Text@(h.Ort is null ? "" : $" ({h.Ort})")
-                        @if (h.SichtbarJetzt)
-                        {
-                            <button type="button" class="leise" @onclick="() => AusblendenAsync(h.Id)">ausblenden</button>
-                        }
-                        else
-                        {
-                            <em>(nicht sichtbar)</em>
-                        }
-                    </li>
-                }
-            </ul>
-        }
-        <form class="formular" @onsubmit="HinweisAsync" @onsubmit:preventDefault>
-            <label>Überschrift <input @bind="hTitel" maxlength="80" /></label>
-            <label>Text <input @bind="hText" maxlength="300" /></label>
-            <label>Ort (optional) <input @bind="hOrt" maxlength="120" placeholder="z. B. Eingang Halle" /></label>
-            <button type="submit" class="knopf">Hinweis zeigen</button>
-        </form>
-
-    </section>
-
-    <section aria-labelledby="folienplan">
-        <h2 id="folienplan">Was die Monitore zeigen</h2>
+    <Abschnitt Titel="Was die Monitore zeigen" Kennung="folienplan">
         <label>
             Plan für
             <select value="@planFuer" @onchange="PlanWaehlenAsync">
@@ -129,34 +152,36 @@ else if (Ansicht is { } a && leiten is not null)
             <button type="button" class="knopf" @onclick="PlanSpeichernAsync">Plan speichern</button>
             <button type="button" class="leise" @onclick="PlanZuruecksetzenAsync">@(planFuer == "" ? "Vorgabe wiederherstellen" : "wieder Plan des Turniers")</button>
         </p>
-    </section>
+    </Abschnitt>
 
-    @if (a.Einzelturnier && a.Mannschaften.Count > 0)
+    <Abschnitt Titel="Format" Kennung="format" Hinweis="Das Format steht seit dem Anlegen fest.">
+        <p>@Anzeige.Text(a.Regelwerk), @(a.Felder == 1 ? "1 Feld" : $"{a.Felder} Felder"), @(a.Gruppenanzahl == 1 ? "1 Gruppe" : $"{a.Gruppenanzahl} Gruppen"), @a.SpieldauerMinuten Minuten je Spiel. Bei Punktgleichheit: @string.Join(", ", a.Kriterien.Skip(1).Select(k => Anzeige.Text(k))), dann Los.</p>
+    </Abschnitt>
+
+    @if (kaderZeigen is { } kz)
     {
-        <section aria-labelledby="namen">
-            <h2 id="namen">Namen in der Öffentlichkeit (@a.Mannschaften.Count(m => m.NameOeffentlich) von @a.Mannschaften.Count mit Einwilligung)</h2>
-            <p>
-                Ohne Einwilligung steht in Live-Ansicht, Monitor und Ergebnissen nur die Startnummer; hier sehen Sie immer die Namen. Bei Minderjährigen
-                willigen die Erziehungsberechtigten ein. Ein Widerruf ist jederzeit möglich und wirkt sofort.
-            </p>
-            <ul>
-                @foreach (var m in a.Mannschaften)
-                {
-                    var freigabe = kader.FirstOrDefault(k => k.MannschaftId == m.Id)?.NameOeffentlich;
-                    <li @key="m.Id">
-                        @Namensregeln.Startnummer(m.Setzplatz): @m.Name –
-                        <NamensfreigabeEingabe Name="@m.Name" Freigabe="freigabe" NurVertretung="nurVertretung" Geaendert="e => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(m.Id, e))" />
-                    </li>
-                }
-            </ul>
-        </section>
+        <Dialogfenster @key="kz.MannschaftId" Titel="@($"Kader {kz.Name}")" NurLesen Offen Geschlossen="() => kaderZeigen = null">
+            @if (kz.Kader.Count == 0) { <p>Noch kein Kader gemeldet.</p> }
+            else
+            {
+                <ul>@foreach (var p in kz.Kader) {<li>@(p.Rueckennummer is { } n ? $"#{n} " : "")@p.Name (@Anzeige.Text(p.Rolle)@(p.Geburtsjahr is null ? "" : $", {p.Geburtsjahr}")@(p.Position is null ? "" : $", {p.Position}"))@(p.Bemerkung is null ? "" : $" – {p.Bemerkung}")</li>}</ul>
+            }
+        </Dialogfenster>
+    }
+    @if (zeichen is { } g)
+    {
+        <Dialogfenster @key="g.OrganisationId" Titel="@g.Verein" Offen Geschlossen="() => zeichen = null">
+            <Zeichenformular Pflege="g" Wappen="(inhalt, rechte) => AusfuehrenAsync(() => Zeichen.GastWappenAsync(Id, g.OrganisationId!.Value, inhalt, rechte))" Speichern="(farbe, ruf) => AusfuehrenAsync(() => Zeichen.GastSpeichernAsync(Id, g.OrganisationId!.Value, farbe, ruf))" />
+        </Dialogfenster>
     }
 }
 
 @code {
     private Freigabe? leiten;
     private NaechsteSchritte? schritte;
-    private string? fehler;
+    private FachlicherFehler? fehler;
+    private KaderAnsicht? kaderZeigen;
+    private VereinPerfekt.Application.Verein.Zeichenpflege? zeichen;
     private IReadOnlyList<HinweisAnsicht> hinweise = [];
     private string hTitel = "", hText = "", hOrt = "", planFuer = "";
     private List<Planschritt> plan = [];
@@ -171,6 +196,30 @@ else if (Ansicht is { } a && leiten is not null)
 
     [Inject] private MeldeDienst Meldungen { get; set; } = default!;
 
+    [Inject] private VereinPerfekt.Application.Kern.Sammellauf Lauf { get; set; } = default!;
+
+    private IEnumerable<Einwilligende> Einwilligungen => Enum.GetValues<Einwilligende>().Where(e => !nurVertretung || e == Einwilligende.Vertretung);
+
+    private RenderFragment<Tabellenauswahl<KaderAnsicht>> Namensaktionen => w =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Danach steht öffentlich nur noch die Startnummer." @onclick="@(() => SammelnAsync(w, id => Dienst.NamensfreigabeAsync(id, null), n => $"Widerrufen: {n}."))">Einwilligung widerrufen</button>;
+
+    private RenderFragment<Tabellenauswahl<HinweisAnsicht>> Hinweisaktionen => w =>
+        @<button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Monitore.HinweisAusblendenAsync(id), n => $"Ausgeblendet: {n}."))">Ausblenden</button>;
+
+    private Task SammelnAsync<T>(Tabellenauswahl<T> w, Func<Guid, Task<NaechsteSchritte>> aktion, Func<int, string> meldung) => AusfuehrenAsync(async () =>
+    {
+        var ergebnis = await Lauf.JeZeileAsync(w.Schluessel, w.Name, aktion, meldung);
+        w.Behalten(ergebnis.Nicht.Select(n => n.Id));
+        return ergebnis.Schritte;
+    });
+
+    private Task FreigebenAsync(Guid mannschaft, Einwilligende? e) => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(mannschaft, e));
+
+    private static string Kaderstand(KaderAnsicht k) => k.KaderGeloescht ? "nach Frist gelöscht" : !k.KaderNoetig ? "nicht nötig" : k.Bestaetigt ? $"bestätigt ({k.BestaetigtVon})"
+        : k.Ueberfaellig ? "Frist versäumt" : $"offen bis {Vereinszeit.Lokal(k.Kaderfrist):dd.MM. HH:mm}";
+
+    private static string Pruefung(KaderAnsicht k) => k.Befunde.Count == 0 ? "in Ordnung" : string.Join(" ", k.Befunde.Select(b => (b.Sperrt ? "✗ " : "ℹ ") + b.Text));
+
     protected override Task<Turnieransicht> AnsichtLadenAsync() => Dienst.EigeneAnsichtAsync(Id);
 
     protected override async Task NachDemLadenAsync()
@@ -180,9 +229,9 @@ else if (Ansicht is { } a && leiten is not null)
         {
             gastzeichen = await Zeichen.GastvereineAsync(Id);
             hinweise = await Monitore.HinweiseAsync(Id, false);
+            kader = await Meldungen.UebersichtAsync(Id);
             if (Ansicht!.Einzelturnier)
             {
-                kader = await Meldungen.UebersichtAsync(Id);
                 var (_, regeln) = await Meldungen.AusschreibungAsync(Id);
                 nurVertretung = Namensregeln.NurVertretung(regeln.JahrgangAb, Ansicht.Datum.Year);
             }
@@ -249,7 +298,7 @@ else if (Ansicht is { } a && leiten is not null)
         }
         catch (FachlicherFehler f)
         {
-            fehler = f.Message;
+            fehler = f;
         }
     });
 }

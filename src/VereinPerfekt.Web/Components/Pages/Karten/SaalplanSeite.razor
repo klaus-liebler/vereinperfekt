@@ -3,17 +3,42 @@
 @attribute [Authorize]
 @using VereinPerfekt.Application.Karten
 @using VereinPerfekt.Domain.Karten
+@inherits Aktionsseite
 @inject SaalplanDienst Dienst
+@inject NavigationManager Navigation
 
 @* Saalplan zeichnen: Blöcke anlegen, dann einzelne Plätze anpassen (UC-1501, FA-1501, FA-609). *@
 <PageTitle>@(a?.Name ?? "Saalplan") – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="veranstaltungen/saalplaene">Saalpläne</a></p>
-<h1>@(a?.Name ?? "Saalplan")</h1>
-@if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="@(a?.Name ?? "Saalplan")" Zurueck="veranstaltungen/saalplaene" ZurueckText="Saalpläne"
+            Unterzeile="@(a is null ? null : $"{a.Plaetze.Count} Plätze{(a.Plaetze.Count(p => p.Art == Platzart.Rollstuhl) is > 0 and var r ? $", davon {r} für Rollstühle" : "")}")">
+    @if (a is not null)
+    {
+        <button type="button" class="leise" data-webkern-rueckfrage="Laufende Verkäufe behalten ihn." @onclick="AusblendenAsync">Ausblenden</button>
+        <Dialogfenster Knopf="Umbenennen" Titel="Saalplan umbenennen">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmbenennenAsync(Id, name))" @onsubmit:preventDefault>
+                <label>Name <input maxlength="200" required @bind="name" /></label>
+                <button type="submit">Speichern</button>
+            </form>
+        </Dialogfenster>
+        <Dialogfenster Knopf="Block mit Reihen" Titel="Block mit Reihen einzeichnen" Neu>
+            <form class="formular" @onsubmit="BlockAsync" @onsubmit:preventDefault>
+                <label>Bereich mit eigenem Preis <input maxlength="200" required @bind="gruppe" placeholder="z. B. Parkett" list="bereiche" /></label>
+                <datalist id="bereiche">@foreach (var g in a.Gruppen) { <option value="@g.Name"></option> }</datalist>
+                <label>Erste Reihe heißt („1“ oder „A“, weitere zählen hoch) <input maxlength="3" required @bind="reihe" /></label>
+                <label>Anzahl Reihen <input type="number" min="1" max="100" required @bind="reihen" /></label>
+                <label>Plätze je Reihe <input type="number" min="1" max="100" required @bind="plaetze" /></label>
+                <label>Gang nach Platz (leer = kein Gang) <input type="number" min="1" max="99" @bind="gang" /></label>
+                <label>Links einrücken um so viele Plätze <input type="number" min="0" max="99" @bind="einrueckung" /></label>
+                <label>Nummer des ersten Platzes <input type="number" min="1" max="999" required @bind="nummer" /></label>
+                <button type="submit">Einzeichnen</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (a is not null)
 {
-    <p>@a.Plaetze.Count Plätze@(a.Plaetze.Count(p => p.Art == Platzart.Rollstuhl) is > 0 and var r ? $", davon {r} für Rollstühle" : "")</p>
     @if (a.Plaetze.Count > 0)
     {
         <p>Plätze antippen, dann unten ändern oder entfernen. <label class="auswahl"><input type="checkbox" @bind="reihenweise" /> ganze Reihen auswählen</label></p>
@@ -29,44 +54,19 @@
             </form>
         }
     }
-    <Dialogfenster Knopf="Block mit Reihen einzeichnen" Neu>
-        <form class="formular" @onsubmit="BlockAsync" @onsubmit:preventDefault>
-            <label>Bereich mit eigenem Preis <input maxlength="200" required @bind="gruppe" placeholder="z. B. Parkett" list="bereiche" /></label>
-            <datalist id="bereiche">@foreach (var g in a.Gruppen) { <option value="@g.Name"></option> }</datalist>
-            <label>Erste Reihe heißt („1“ oder „A“, weitere zählen hoch) <input maxlength="3" required @bind="reihe" /></label>
-            <label>Anzahl Reihen <input type="number" min="1" max="100" required @bind="reihen" /></label>
-            <label>Plätze je Reihe <input type="number" min="1" max="100" required @bind="plaetze" /></label>
-            <label>Gang nach Platz (leer = kein Gang) <input type="number" min="1" max="99" @bind="gang" /></label>
-            <label>Links einrücken um so viele Plätze <input type="number" min="0" max="99" @bind="einrueckung" /></label>
-            <label>Nummer des ersten Platzes <input type="number" min="1" max="999" required @bind="nummer" /></label>
-            <button type="submit">Einzeichnen</button>
-        </form>
-    </Dialogfenster>
-    <Dialogfenster Knopf="Name ändern oder ausblenden">
-        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmbenennenAsync(Id, name))" @onsubmit:preventDefault>
-            <label>Name <input maxlength="200" required @bind="name" /></label>
-            <button type="submit">Speichern</button>
-        </form>
-        <p><button type="button" class="leise" @onclick="AusblendenAsync">Nicht mehr zur Auswahl anbieten</button></p>
-    </Dialogfenster>
+    else { <p>Noch keine Plätze. Oben einen Block mit Reihen einzeichnen.</p> }
 }
 
 @code {
     private readonly HashSet<Guid> gewaehlt = [];
     private Saalplanansicht? a;
-    private FachlicherFehler? fehler;
-    private string? meldung;
     private string name = "", gruppe = "", reihe = "1";
     private int reihen = 10, plaetze = 20, einrueckung, nummer = 1;
     private int? gang;
     private Platzart art;
-    private bool ausgang, reihenweise;
+    private bool ausgang, reihenweise, weg;
 
     [Parameter] public Guid Id { get; set; }
-
-    [Inject] private NavigationManager Navigation { get; set; } = null!;
-
-    protected override Task OnParametersSetAsync() => AusfuehrenAsync(null);
 
     private void Umschalten(Platz p)
     {
@@ -82,41 +82,35 @@
         }
     }
 
+    protected override async Task LadenAsync()
+    {
+        if (weg)
+        {
+            return;
+        }
+
+        a = await Dienst.AnsichtAsync(Id);
+        name = a.Name;
+        gewaehlt.Clear();
+    }
+
     private async Task BlockAsync()
     {
-        await AusfuehrenAsync(() => Dienst.BlockAsync(Id, new(gruppe, reihe, reihen, plaetze, gang, einrueckung, nummer)));
-        if (fehler is null)
+        if (await AusfuehrenAsync(() => Dienst.BlockAsync(Id, new(gruppe, reihe, reihen, plaetze, gang, einrueckung, nummer))))
         {
             reihe = "";   // die nächste Reihe heißt anders
         }
     }
 
+    /// <summary>Danach gibt es den Plan hier nicht mehr.</summary>
     private async Task AusblendenAsync()
     {
-        await AusfuehrenAsync(() => Dienst.AusblendenAsync(Id), laden: false);
-        if (fehler is null)
+        weg = true;
+        if (await AusfuehrenAsync(() => Dienst.AusblendenAsync(Id)))
         {
             Navigation.NavigateTo("veranstaltungen/saalplaene");
         }
-    }
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion, bool laden = true)
-    {
-        (fehler, meldung) = (null, null);
-        StateHasChanged();
-        try
-        {
-            meldung = aktion is null ? null : (await aktion()).Meldung;
-            if (laden)
-            {
-                a = await Dienst.AnsichtAsync(Id);
-                name = a.Name;
-                gewaehlt.Clear();
-            }
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
+        weg = false;
     }
 }

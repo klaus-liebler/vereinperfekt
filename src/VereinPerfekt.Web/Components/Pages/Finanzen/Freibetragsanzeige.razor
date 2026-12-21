@@ -2,13 +2,11 @@
 @using VereinPerfekt.Domain.Finanzen
 
 @* Genutzter Freibetrag oder Minijob-Verdienst gegen die Grenze (UC-1904). *@
-<p>@(MitName ? $"{Zeile.Person}: " : "")@Anzeige.Text(Zeile.Art), @Geld.Text(Zeile.SummeCent) von @Geld.Text(Zeile.GrenzeCent) @(Zeile.Monatlich ? "im Monat" : "im Jahr")@(Zeile.AnderweitigCent is > 0 and var w ? $" (davon {Geld.Text(w)} woanders)" : "")
+<p>@Anzeige.Text(Zeile.Art), @Geld.Text(Zeile.SummeCent) von @Geld.Text(Zeile.GrenzeCent) @(Zeile.Monatlich ? "im Monat" : "im Jahr")@(Zeile.AnderweitigCent is > 0 and var w ? $" (davon {Geld.Text(w)} woanders)" : "")
     <br /><progress max="@Zeile.GrenzeCent" value="@Math.Min(Zeile.SummeCent, Zeile.GrenzeCent)" aria-label="@($"{Anzeige.Text(Zeile.Art)} genutzt")"></progress>
     @if (Zeile.Warnung) { <br /><span class="status offen">@(Zeile.SummeCent > Zeile.GrenzeCent ? "Grenze überschritten" : "Grenze fast erreicht"). Der Teil darüber ist steuerpflichtig ⚑; möglich ist die Umstellung auf einen Minijob.</span> }
-    @if (Zeile is { AnderweitigCent: null, Monatlich: false } && MitName) { <br /><small>Erklärung für dieses Jahr fehlt noch.</small> }</p>
+    @if (Zeile is { AnderweitigCent: null, Monatlich: false }) { <br /><small>Erklärung für dieses Jahr fehlt noch.</small> }</p>
 
 @code {
     [Parameter, EditorRequired] public Freibetragszeile Zeile { get; set; } = null!;
-
-    [Parameter] public bool MitName { get; set; }
 }

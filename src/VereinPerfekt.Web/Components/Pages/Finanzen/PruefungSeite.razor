@@ -1,145 +1,169 @@
 @page "/finanzen/pruefung/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject PruefungsDienst Dienst
 
 @* Kassenprüfung eines Jahres: Zahlen, Auffälligkeiten, Prüfliste, Stichprobe, Feststellungen, Bericht (UC-2202 bis UC-2206). *@
 <PageTitle>Kassenprüfung – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen/pruefung">Kassenprüfung</a></p>
-<h1>Kassenprüfung @a?.Jahr</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="@($"Kassenprüfung {a?.Jahr}")" Zurueck="finanzen/pruefung" ZurueckText="Kassenprüfung" Unterzeile="@(a is null ? null : a.Beendet ? "Prüfung beendet" : "Prüfung läuft")">
+    @if (a is { } k)
+    {
+        <a href="finanzen/buchungen?jahr=@k.Jahr">Alle Buchungen und Belege</a>
+        <a href="finanzen/jahr?jahr=@k.Jahr">Einnahmen und Ausgaben</a>
+        @if (k.Beendet) { <form method="post" action="@($"finanzen/pruefung/{Id}/bericht")" target="_blank"><AntiforgeryToken /><button type="submit">Prüfbericht öffnen</button></form> }
+        else if (k.DarfPruefen.Erlaubt) { <Dialogfenster Knopf="Prüfbericht" Titel="@($"Prüfbericht {k.Jahr}")" Klasse="knopf">@Berichtsformular</Dialogfenster> }
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (a is not null)
 {
-    @if (a.Beendet)
-    {
-        <form method="post" action="@($"finanzen/pruefung/{Id}/bericht")" target="_blank"><AntiforgeryToken /><button type="submit">Prüfbericht öffnen</button></form>
-    }
-    <p class="knopfreihe"><a href="finanzen/buchungen?jahr=@a.Jahr">Alle Buchungen und Belege</a> <a href="finanzen/jahr?jahr=@a.Jahr">Einnahmen und Ausgaben</a></p>
+    <Abschnitt Titel="Zahlen">
+        <ul>
+            @foreach (var s in Enum.GetValues<Sphaere>().Where(s => a.Zahlen.Zeilen.Any(z => z.Sphaere == s))) { <li>@Anzeige.Text(s): @Geld.Text(a.Zahlen.Ergebnis(s))</li> }
+            <li><strong>Ergebnis @a.Jahr: @Geld.Text(a.Zahlen.Ergebnis())</strong></li>
+            <li>@(a.Kontostand is { } k ? $"Kontostand am {k.Tag:dd.MM.yyyy}: {Geld.Text(k.Cent)}" : "Kein Kontoauszug bis zum Jahresende eingelesen.")</li>
+            @foreach (var kasse in a.Kassen) { <li>Barkasse „@kasse.Name“ zum Jahresende: @Geld.Text(kasse.BestandCent), @(kasse.LetzterSturz is { } t ? $"gezählt am {t:dd.MM.yyyy}, Differenz {Geld.Text(kasse.DifferenzCent ?? 0)}" : "nicht gezählt")</li> }
+            @if (a.Zahlen.OffeneUmsaetze > 0) { <li>@a.Zahlen.OffeneUmsaetze Kontoumsätze sind noch nicht zugeordnet.</li> }
+            @if (a.Zahlen.ZahlungenOhneUmsatz > 0) { <li>Bei @a.Zahlen.ZahlungenOhneUmsatz Forderungen fehlt zur Zahlung der Kontoumsatz.</li> }
+        </ul>
+    </Abschnitt>
 
-    <h2>Zahlen</h2>
-    <ul>
-        @foreach (var s in Enum.GetValues<Sphaere>().Where(s => a.Zahlen.Zeilen.Any(z => z.Sphaere == s)))
-        {
-            <li>@Anzeige.Text(s): @Geld.Text(a.Zahlen.Ergebnis(s))</li>
-        }
-        <li><strong>Ergebnis @a.Jahr: @Geld.Text(a.Zahlen.Ergebnis())</strong></li>
-        <li>@(a.Kontostand is { } k ? $"Kontostand am {k.Tag:dd.MM.yyyy}: {Geld.Text(k.Cent)}" : "Kein Kontoauszug bis zum Jahresende eingelesen.")</li>
-        @foreach (var kasse in a.Kassen)
-        {
-            <li>Barkasse „@kasse.Name“ zum Jahresende: @Geld.Text(kasse.BestandCent), @(kasse.LetzterSturz is { } t ? $"gezählt am {t:dd.MM.yyyy}, Differenz {Geld.Text(kasse.DifferenzCent ?? 0)}" : "nicht gezählt")</li>
-        }
-        @if (a.Zahlen.OffeneUmsaetze > 0) { <li>@a.Zahlen.OffeneUmsaetze Kontoumsätze sind noch nicht zugeordnet.</li> }
-        @if (a.Zahlen.ZahlungenOhneUmsatz > 0) { <li>Bei @a.Zahlen.ZahlungenOhneUmsatz Forderungen fehlt zur Zahlung der Kontoumsatz.</li> }
-    </ul>
+    <Abschnitt Titel="Auffälligkeiten" Hinweis="Das Programm weist nur nach festen Regeln hin. Ob etwas falsch ist, entscheiden Sie.">
+        <Datentabelle Bezeichnung="Auffälligkeiten" Zeilen="auffaellig" Kennung="t" Ausgabename="@($"Auffälligkeiten {a.Jahr}")" Leer="Keine.">
+            <Spalten>
+                <Spalte Titel="Art" Wert="x => Anzeige.Text(x.Was.Art)" Filterbar />
+                <Spalte Titel="Buchung" Wert="x => x.Was.Nummer" Text="@(x => $"B{x.Was.Nummer}")" Breit />
+                <Spalte Titel="Hinweis" Wert="x => x.Text" Haupt Filterbar="false" />
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 
-    <h2>Auffälligkeiten</h2>
-    <p class="fussnote">Das Programm weist nur nach festen Regeln hin. Ob etwas falsch ist, entscheiden Sie.</p>
-    @if (a.Auffaelligkeiten.Count == 0)
-    {
-        <p>Keine.</p>
-    }
-    @foreach (var g in a.Auffaelligkeiten.GroupBy(x => x.Was.Art))
-    {
-        <details class="posten" @key="g.Key">
-            <summary>@Anzeige.Text(g.Key): @g.Count()</summary>
-            <ul>@foreach (var x in g) { <li>@x.Text</li> }</ul>
-        </details>
-    }
+    <Abschnitt Titel="Prüfliste">
+        <Datentabelle Bezeichnung="Prüfliste" Zeilen="a.Punkte" Schluessel="p => p.Id" Kennung="p" Ausgabename="@($"Prüfliste {a.Jahr}")" Aktionen="@(a.DarfPruefen.Erlaubt ? PunkteUrteilen : null)">
+            <Spalten>
+                <Spalte Titel="Punkt" Wert="p => p.Text" Haupt Filterbar="false" />
+                <Spalte Titel="Urteil" Wert="p => Urteil(p.Urteil)" Filterbar Context="p"><span class="status @(p.Urteil == Pruefurteil.InOrdnung ? "ok" : "offen")">@Urteil(p.Urteil)</span></Spalte>
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
+                    @if (a.DarfPruefen.Erlaubt) { @Urteilsmenue(p.Text, w => Dienst.PunktBeurteilenAsync(Id, p.Id, w)) }
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 
-    <h2>Prüfliste</h2>
-    @foreach (var p in a.Punkte)
-    {
-        <fieldset class="formular" @key="p.Id">
-            <legend>@p.Text</legend>
+    <Abschnitt Titel="Stichprobe">
+        <Aktionen>
             @if (a.DarfPruefen.Erlaubt)
             {
-                @Urteile($"punkt-{p.Id}", p.Urteil, w => Dienst.PunktBeurteilenAsync(Id, p.Id, w))
+                <Dialogfenster Knopf="Zufällig ziehen" Titel="Stichprobe ziehen">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZiehenAsync(Id, anzahl))" @onsubmit:preventDefault>
+                        <label>Anzahl Buchungen <input type="number" min="1" max="200" required @bind="anzahl" /></label>
+                        <button type="submit" class="knopf">Ziehen</button>
+                    </form>
+                </Dialogfenster>
             }
-            else
-            {
-                <p>@(p.Urteil is { } w ? Anzeige.Text(w) : "offen")</p>
-            }
-        </fieldset>
-    }
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Stichprobe" Zeilen="a.Stichprobe" Schluessel="s => s.Id" Kennung="s" Ausgabename="@($"Stichprobe {a.Jahr}")" Leer="Noch keine Buchungen gezogen." Aktionen="@(a.DarfPruefen.Erlaubt ? ProbenUrteilen : null)">
+                <Spalten>
+                    <Spalte Titel="Buchung" Wert="s => s.Buchung.Nummer" Haupt Context="s"><button type="button" class="leise" aria-label="@($"Buchung B{s.Buchung.Nummer} ansehen")" @onclick="() => probe = s">B@(s.Buchung.Nummer)</button></Spalte>
+                    <Spalte Titel="Tag" Wert="s => s.Buchung.Tag" />
+                    <Spalte Titel="Betrag" Wert="s => s.Buchung.BetragCent / 100m" Text="s => Geld.Text(s.Buchung.BetragCent)" Zahl />
+                    <Spalte Titel="Kategorie" Wert="s => s.Buchung.Wofuer" Breit />
+                    <Spalte Titel="Text" Wert="s => s.Buchung.Text" Vertraulich Breit Filterbar="false" />
+                    <Spalte Titel="Beleg" Wert="@(s => s.Buchung.Belege.Count == 0 ? "kein Beleg" : "vorhanden")" Breit />
+                    <Spalte Titel="Urteil" Wert="s => Urteil(s.Urteil)" Filterbar Context="s"><span class="status @(s.Urteil == Pruefurteil.InOrdnung ? "ok" : "offen")">@Urteil(s.Urteil)</span></Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                        @if (a.DarfPruefen.Erlaubt) { @Urteilsmenue($"B{s.Buchung.Nummer}", w => Dienst.StichprobeBeurteilenAsync(s.Id, w)) }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
 
-    <h2>Stichprobe</h2>
-    @if (a.DarfPruefen.Erlaubt)
-    {
-        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZiehenAsync(Id, anzahl))" @onsubmit:preventDefault>
-            <label>Anzahl <input type="number" min="1" max="200" required @bind="anzahl" /></label>
-            <button type="submit" class="leise">Zufällig ziehen</button>
-        </form>
-    }
-    @if (a.Stichprobe.Count == 0)
-    {
-        <p>Noch keine Buchungen gezogen.</p>
-    }
-    @foreach (var s in a.Stichprobe)
-    {
-        <Dialogfenster @key="s.Id"><Kopf>B@(s.Buchung.Nummer), @s.Buchung.Tag.ToString("dd.MM."): @Geld.Text(s.Buchung.BetragCent), @s.Buchung.Wofuer <span class="status @(s.Urteil == Pruefurteil.InOrdnung ? "ok" : "offen")">@(s.Urteil is { } w ? Anzeige.Text(w) : "offen")</span></Kopf><ChildContent>
-            
-            <p>@s.Buchung.Text</p>
-            <p class="fussnote">@s.Buchung.Ort, Startwert der Ziehung @s.Startwert</p>
-            @if (s.Buchung.Belege.Count == 0)
-            {
-                <p>Kein Beleg.</p>
-            }
-            @foreach (var beleg in s.Buchung.Belege)
-            {
-                <form method="post" action="@($"finanzen/beleg/{beleg.Id}")" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Beleg ansehen: @beleg.Dateiname</button></form>
-            }
+    <Abschnitt Titel="Feststellungen und Rückfragen">
+        <Aktionen>
             @if (a.DarfPruefen.Erlaubt)
             {
-                <fieldset class="formular"><legend>Urteil</legend>@Urteile($"probe-{s.Id}", s.Urteil, w => Dienst.StichprobeBeurteilenAsync(s.Id, w))</fieldset>
+                <Dialogfenster Knopf="Feststellung" Titel="Feststellung oder Frage an die Kasse" Neu BeimOeffnen="() => (feststellung, nummer) = (string.Empty, null)">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.FeststellenAsync(Id, nummer, feststellung))" @onsubmit:preventDefault>
+                        <label>Feststellung oder Frage <textarea rows="3" maxlength="1000" required @bind="feststellung"></textarea></label>
+                        <label>Nummer der Buchung, falls es um eine geht (ohne „B“) <input type="number" min="1" @bind="nummer" /></label>
+                        <button type="submit" class="knopf">Eintragen</button>
+                    </form>
+                </Dialogfenster>
             }
-        </ChildContent></Dialogfenster>
-    }
+        </Aktionen>
+        <ChildContent>
+            @if (a.Feststellungen.Count == 0) { <p>Keine.</p> }
+            <ul class="fundliste">
+                @foreach (var f in a.Feststellungen)
+                {
+                    <li @key="f.Id" class="flaeche">
+                        <p class="fund-kopf"><strong>@(f.Buchung is { } n ? $"B{n}: " : "")@f.Text</strong> <span class="status @(f.Erledigt ? "ok" : "offen")">@(f.Erledigt ? "erledigt" : "offen")</span></p>
+                        @foreach (var (wer, tag, text) in f.Antworten) { <p>@text<br /><span class="fussnote">@wer, @tag.ToString("dd.MM.yyyy")</span></p> }
+                        @if (!f.Erledigt && (a.DarfAntworten || a.DarfPruefen.Erlaubt))
+                        {
+                            <div class="knopfreihe">
+                                @if (a.DarfAntworten)
+                                {
+                                    <Dialogfenster Knopf="Antworten" Titel="Antwort" BeimOeffnen="() => antwort = string.Empty">
+                                        <p>@f.Text</p>
+                                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntwortenAsync(f.Id, antwort))" @onsubmit:preventDefault>
+                                            <label>Antwort <textarea rows="3" maxlength="1000" required @bind="antwort"></textarea></label>
+                                            <button type="submit" class="knopf">Antworten</button>
+                                        </form>
+                                    </Dialogfenster>
+                                }
+                                @if (a.DarfPruefen.Erlaubt) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ErledigenAsync(f.Id))">Als erledigt abhaken</button> }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </ChildContent>
+    </Abschnitt>
+}
+@if (probe is { } p2 && a is not null)
+{
+    var b = a.Stichprobe.FirstOrDefault(s => s.Id == p2.Id) ?? p2;
+    <Dialogfenster @key="b.Id" Titel="@($"B{b.Buchung.Nummer}, {b.Buchung.Tag:dd.MM.yyyy}: {Geld.Text(b.Buchung.BetragCent)}")" Offen NurLesen Geschlossen="() => probe = null">
+        <p>@b.Buchung.Wofuer<br />@b.Buchung.Text</p>
+        <p class="fussnote">@b.Buchung.Ort, Startwert der Ziehung @b.Startwert</p>
+        @if (b.Buchung.Belege.Count == 0) { <p>Kein Beleg.</p> }
+        @foreach (var beleg in b.Buchung.Belege) { <form @key="beleg.Id" method="post" action="@($"finanzen/beleg/{beleg.Id}")" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Beleg ansehen: @beleg.Dateiname</button></form> }
+        <p>Urteil: <strong>@Urteil(b.Urteil)</strong></p>
+        @if (a.DarfPruefen.Erlaubt) { <div class="knopfreihe">@foreach (var w in Enum.GetValues<Pruefurteil>()) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.StichprobeBeurteilenAsync(b.Id, w))">@Anzeige.Text(w)</button> }</div> }
+    </Dialogfenster>
+}
 
-    <h2>Feststellungen und Rückfragen</h2>
-    @if (a.Feststellungen.Count == 0)
-    {
-        <p>Keine.</p>
-    }
-    @foreach (var f in a.Feststellungen)
-    {
-        <Dialogfenster @key="f.Id"><Kopf>@(f.Buchung is { } n ? $"B{n}: " : "")@f.Text <span class="status @(f.Erledigt ? "ok" : "offen")">@(f.Erledigt ? "erledigt" : "offen")</span></Kopf><ChildContent>
-            
-            @foreach (var (wer, tag, text) in f.Antworten)
-            {
-                <p>@text<br /><span class="fussnote">@wer, @tag.ToString("dd.MM.yyyy")</span></p>
-            }
-            @if (!f.Erledigt && a.DarfAntworten)
-            {
-                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntwortenAsync(f.Id, antworten.GetValueOrDefault(f.Id, string.Empty)))" @onsubmit:preventDefault>
-                    <label>Antwort <textarea rows="2" maxlength="1000" required value="@antworten.GetValueOrDefault(f.Id)" @onchange="e => antworten[f.Id] = e.Value?.ToString() ?? string.Empty"></textarea></label>
-                    <button type="submit" class="leise">Antworten</button>
-                </form>
-            }
-            @if (!f.Erledigt && a.DarfPruefen.Erlaubt)
-            {
-                <p><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ErledigenAsync(f.Id))">Als erledigt abhaken</button></p>
-            }
-        </ChildContent></Dialogfenster>
-    }
-    @if (a.DarfPruefen.Erlaubt)
-    {
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.FeststellenAsync(Id, nummer, feststellung))" @onsubmit:preventDefault>
-            <label>Feststellung oder Frage an die Kasse <textarea rows="3" maxlength="1000" required @bind="feststellung"></textarea></label>
-            <label>Nummer der Buchung, falls es um eine geht (ohne „B“) <input type="number" min="1" @bind="nummer" /></label>
-            <button type="submit">Eintragen</button>
-        </form>
+@code {
+    private Pruefungsansicht? a;
+    private IReadOnlyList<(int Stelle, Auffaelligkeit Was, string Text)> auffaellig = [];
+    private Stichprobenzeile? probe;
+    private int anzahl = 10, entlastung = -1;
+    private int? nummer;
+    private string feststellung = string.Empty, bemerkung = string.Empty, antwort = string.Empty;
 
-        <h2>Prüfbericht</h2>
-        @if (!a.Abgeschlossen)
-        {
-            <p class="hinweis">Die Kasse muss das Jahr @a.Jahr noch abschließen, erst dann geht der Bericht.</p>
-        }
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BerichtenAsync(Id, entlastung == 1, bemerkung))" @onsubmit:preventDefault>
-            <label>
-                Empfehlung an die Versammlung
+    [Parameter] public Guid Id { get; set; }
+
+    private RenderFragment<Tabellenauswahl<Punktzeile>> PunkteUrteilen => t => Sammelurteile(w => SammelnAsync(t, id => Dienst.PunktBeurteilenAsync(Id, id, w), n => $"{n} {(n == 1 ? "Punkt" : "Punkte")}: {Anzeige.Text(w)}."));
+
+    private RenderFragment<Tabellenauswahl<Stichprobenzeile>> ProbenUrteilen => t => Sammelurteile(w => SammelnAsync(t, id => Dienst.StichprobeBeurteilenAsync(id, w), n => $"{n} {(n == 1 ? "Buchung" : "Buchungen")}: {Anzeige.Text(w)}."));
+
+    private RenderFragment Sammelurteile(Func<Pruefurteil, Task> setzen) =>
+        @<text>@foreach (var w in Enum.GetValues<Pruefurteil>()) { <button type="button" class="leise" @onclick="() => setzen(w)">@Anzeige.Text(w)</button> }</text>;
+
+    private RenderFragment Urteilsmenue(string was, Func<Pruefurteil, Task<NaechsteSchritte>> setzen) =>
+        @<Aktionsmenue Beschriftung="@($"Urteil für {was}")">@foreach (var w in Enum.GetValues<Pruefurteil>()) { <button type="button" @onclick="() => AusfuehrenAsync(() => setzen(w))">@Anzeige.Text(w)</button> }</Aktionsmenue>;
+
+    private RenderFragment Berichtsformular =>
+        @<form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BerichtenAsync(Id, entlastung == 1, bemerkung))" @onsubmit:preventDefault>
+            @if (a is { Abgeschlossen: false }) { <p class="hinweis">Die Kasse muss das Jahr @a.Jahr noch abschließen, erst dann geht der Bericht.</p> }
+            <label>Empfehlung an die Versammlung
                 <select required @bind="entlastung">
                     <option value="-1" disabled>Bitte wählen</option>
                     <option value="1">den Vorstand entlasten</option>
@@ -148,53 +172,21 @@
             </label>
             <label>Bemerkung (freiwillig) <textarea rows="4" maxlength="4000" @bind="bemerkung"></textarea></label>
             <p class="fussnote">Mit dem Bericht endet die Prüfung und Ihr Leserecht. Danach lässt sich hier nichts mehr ändern.</p>
-            <button type="submit" data-webkern-ja="Prüfung beenden" data-webkern-rueckfrage="Danach lässt sich hier nichts mehr ändern, und Ihr Leserecht endet." disabled="@(!a.Abgeschlossen || entlastung < 0)">Bericht erstellen und Prüfung beenden</button>
-        </form>
-    }
-}
+            <button type="submit" class="knopf" data-webkern-ja="Prüfung beenden" data-webkern-rueckfrage="Danach lässt sich hier nichts mehr ändern, und Ihr Leserecht endet." disabled="@(a is { Abgeschlossen: false } || entlastung < 0)">Bericht erstellen und Prüfung beenden</button>
+        </form>;
 
-@code {
-    private Pruefungsansicht? a;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
-    private int anzahl = 10, entlastung = -1;
-    private int? nummer;
-    private string feststellung = string.Empty, bemerkung = string.Empty;
-    private readonly Dictionary<Guid, string> antworten = [];
+    private static string Urteil(Pruefurteil? w) => w is { } x ? Anzeige.Text(x) : "offen";
 
-    [Parameter] public Guid Id { get; set; }
-
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
-
-    private RenderFragment Urteile(string gruppe, Pruefurteil? jetzt, Func<Pruefurteil, Task<NaechsteSchritte>> setzen) => @<text>
-        @foreach (var w in Enum.GetValues<Pruefurteil>())
-        {
-            <label class="auswahl"><input type="radio" name="@gruppe" checked="@(jetzt == w)" @onchange="() => AusfuehrenAsync(() => setzen(w), still: true)" /> @Anzeige.Text(w)</label>
-        }
-    </text>;
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion, bool still = false)
+    protected override async Task LadenAsync()
     {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
         try
         {
-            var s = aktion is null ? null : await aktion();
-            if (!still)
-            {
-                (schritte, feststellung, nummer) = (s, string.Empty, null);
-                antworten.Clear();
-            }
-
             a = await Dienst.AnsichtAsync(Id);
+            auffaellig = [.. a.Auffaelligkeiten.Select((x, i) => (i, x.Was, x.Text))];
         }
-        catch (FachlicherFehler f)
+        catch (FachlicherFehler f) when (f.Grundcode == "PRUEFUNG_NICHT_OFFEN" && Schritte is not null)
         {
-            fehler = f;
-            if (f.Grundcode == "PRUEFUNG_NICHT_OFFEN")
-            {
-                (a, fehler) = (null, schritte is null ? f : null);   // nach dem eigenen Bericht ist das Leserecht zu Ende
-            }
+            a = null;   // nach dem eigenen Bericht ist das Leserecht zu Ende
         }
     }
 }

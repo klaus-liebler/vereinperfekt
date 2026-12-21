@@ -1,62 +1,104 @@
 @page "/mitglieder/ehrungen"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Verbaende
 @inject EhrungsDienst Dienst
+@inject SammelDienst Sammel
 
 @* Vorschlagsliste nach der Ehrungsordnung, Verleihen und Urkunde (UC-1702, FA-1703). *@
 <PageTitle>Ehrungen – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="mitglieder">Mitglieder</a></p>
-<h1>Ehrungen @jahr</h1>
-<FehlerHinweis Fehler="fehler" />
-@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+<Seitenkopf Titel="Ehrungen" Zurueck="mitglieder" ZurueckText="Mitglieder">
+    @if (regeln is not null)
+    {
+        <Dialogfenster Knopf="Ehrung" Neu Klasse="knopf" Titel="Ehrung aus besonderem Anlass">
+            <form class="formular" @onsubmit="BesondereAsync" @onsubmit:preventDefault>
+                <Auswahlfeld Bezeichnung="Wer?" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                <label>Wofür? <input maxlength="200" required @bind="anlass" placeholder="z. B. Ehrennadel für das Jugendzeltlager" /></label>
+                <label>Tag der Verleihung <input type="date" required @bind="tag" /></label>
+                <button type="submit">Eintragen</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+
 @if (regeln is { } rs)
 {
-    <form class="filter" @onsubmit:preventDefault><label>Jahr <input type="number" min="1900" max="2200" class="schmal" @bind="jahr" @bind:after="() => AusfuehrenAsync(null)" /></label>
-        <label>Tag der Verleihung <input type="date" required @bind="tag" /></label></form>
-    @if (rs.Count == 0)
+    @if (rs.Count > 0)
     {
-        <p>Noch ist nicht festgelegt, wofür der Verein ehrt.</p>
-        <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.UeblicheAnlegenAsync())">Übliche Jubiläen übernehmen (@string.Join(", ", Ehrungsregeln.Ueblich) Jahre)</button>
+        <Abschnitt Titel="@($"Zu ehren {jahr}")" Kennung="vorschlaege">
+            <Datentabelle Bezeichnung="@($"Zu ehren im Jahr {jahr}")" Zeilen="vorschlaege" Schluessel="v => v.Id" Kennung="v" Ausgabename="@($"Ehrungen {jahr}")" Platzhalter="Name, Ehrung" Leer="In diesem Jahr ist niemand zu ehren." Aktionen="Vorschlagsaktionen">
+                <Filterzusatz><label>Jahr <input type="number" min="1900" max="2200" class="schmal" @bind="jahr" @bind:after="() => AusfuehrenAsync(null)" /></label></Filterzusatz>
+                <Spalten>
+                    <Spalte Titel="Name" Wert="v => v.Name" Haupt Vertraulich Context="v"><a href="personen/@v.PersonId">@v.Name</a></Spalte>
+                    <Spalte Titel="Ehrung" Wert="v => v.Regel.Bezeichnung" Filterbar />
+                    <Spalte Titel="Erreicht am" Kennung="am" Wert="v => v.Am" Filterbar="false" />
+                    <Spalte Titel="Durch" Wert="@(v => v.Regel.Verband ?? "Verein")" Breit />
+                    <Spalte Titel="Stand" Wert="@(v => v.Verliehen is null ? "offen" : "geehrt")" Filterbar Context="v"><span class="status @(v.Verliehen is null ? "offen" : "ok")">@(v.Verliehen is { } t ? $"geehrt am {t:dd.MM.yyyy}" : "offen")</span></Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="v">
+                        @if (v.Verliehen is null) { <Aktionsmenue Beschriftung="@($"Aktionen für {v.Name}, {v.Regel.Bezeichnung}")"><button type="button" @onclick="() => dialog = v">Als geehrt eintragen</button></Aktionsmenue> }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
-    else if (vorschlaege.Count == 0) { <p>Im Jahr @jahr ist niemand zu ehren.</p> }
-    <ul class="fundliste">@foreach (var v in vorschlaege)
-    {
-        <li @key="(v.PersonId, v.Regel.Id)"><p><strong><a href="personen/@v.PersonId">@v.Name</a></strong>, @v.Regel.Bezeichnung@(v.Regel.Verband is { } o ? $" ({o})" : "")<br /><small>erreicht am @v.Am.ToString("dd.MM.yyyy")</small>
-            @if (v.Verliehen is { } t) { <br /><span class="status ok">geehrt am @t.ToString("dd.MM.yyyy")</span> }</p>
-            @if (v.Verliehen is null) { <button type="button" aria-label="@($"{v.Name}: {v.Regel.Bezeichnung} als geehrt eintragen")" @onclick="() => VerleihenAsync(v.PersonId, v.Regel.Id)">Als geehrt eintragen</button> }</li>
-    }</ul>
-    <Dialogfenster Knopf="Ehrung aus besonderem Anlass">
-        <form class="formular" @onsubmit="() => VerleihenAsync(person ?? default, null)" @onsubmit:preventDefault>
-            <Auswahlfeld Bezeichnung="Wer?" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
-            <label>Wofür? <input maxlength="200" required @bind="anlass" placeholder="z. B. Ehrennadel für das Jugendzeltlager" /></label>
-            <button type="submit">Eintragen</button>
-        </form></Dialogfenster>
     @if (verliehen.Count > 0)
     {
-        <h2>Verliehen</h2>
-        <ul class="fundliste">@foreach (var e in verliehen)
-        {
-            <li @key="e.Id"><p><strong>@e.Name</strong>, @e.Anlass@(e.Verband is { } o ? $" ({o})" : "")<br /><small>@e.Tag.ToString("dd.MM.yyyy")</small></p>
-                <p class="knopfreihe"><a href="mitglieder/ehrungen/@e.Id/urkunde" aria-label="@($"Urkunde für {e.Name}")">Urkunde</a> <button type="button" class="leise" aria-label="@($"Ehrung von {e.Name} zurücknehmen")" @onclick="() => AusfuehrenAsync(() => Dienst.ZuruecknehmenAsync(e.Id))">Zurücknehmen</button></p></li>
-        }</ul>
+        <Abschnitt Titel="Verliehen" Kennung="verliehen">
+            <Datentabelle Bezeichnung="Verliehene Ehrungen" Zeilen="verliehen" Schluessel="e => e.Id" Kennung="e" Ausgabename="Verliehene Ehrungen" Platzhalter="Name, Anlass" Aktionen="Ehrungsaktionen">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="e => e.Name" Haupt Vertraulich Context="e"><a href="personen/@e.PersonId">@e.Name</a></Spalte>
+                    <Spalte Titel="Anlass" Wert="e => e.Anlass" />
+                    <Spalte Titel="Tag" Wert="e => e.Tag" />
+                    <Spalte Titel="Durch" Wert="@(e => e.Verband ?? "Verein")" Breit />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="e">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {e.Name}, {e.Anlass}")">
+                            <a href="mitglieder/ehrungen/@e.Id/urkunde">Urkunde</a>
+                            <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.ZuruecknehmenAsync(e.Id))">Zurücknehmen</button>
+                        </Aktionsmenue>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
-    <h2>Wofür wir ehren</h2>
-    <ul class="fundliste">@foreach (var r in rs)
-    {
-        <li @key="r.Id"><p><strong>@r.Bezeichnung</strong>: @r.Jahre Jahre @(r.Rolle is { } x ? $"im Amt {Anzeige.Text(x)}" : "Mitglied")@(r.MitUnterbrechung ? ", frühere Zeiten zählen mit" : ", ohne Unterbrechung")@(r.Verband is { } o ? $", durch {o}" : "")</p>
-            <button type="button" class="leise" aria-label="@($"{r.Bezeichnung} nicht mehr ehren")" @onclick="() => AusfuehrenAsync(() => Dienst.RegelBeendenAsync(r.Id))">Entfernen</button></li>
-    }</ul>
-    <Dialogfenster Knopf="Regel anlegen" Neu>
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RegelAnlegenAsync(bezeichnung, jahre, rolle, verband, mitUnterbrechung))" @onsubmit:preventDefault>
-            <label>Bezeichnung <input maxlength="200" required @bind="bezeichnung" placeholder="z. B. Goldene Ehrennadel" /></label>
-            <label>Nach wie vielen Jahren? <input type="number" min="1" max="100" class="schmal" required @bind="jahre" /></label>
-            <label>Jahre als <select @bind="rolle"><option value="">Mitglied</option>@foreach (var x in Enum.GetValues<Rolle>().Where(x => x != Rolle.Systemverwaltung)) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
-            <label>Verband, der ehrt (leer = der Verein) <input maxlength="200" @bind="verband" /></label>
-            <label class="auswahl"><input type="checkbox" @bind="mitUnterbrechung" /> Zeiten vor einer Unterbrechung zählen mit</label>
-            <button type="submit">Anlegen</button>
-        </form></Dialogfenster>
-    <p class="fussnote">Maßgeblich ist die Ehrungsordnung des Vereins (⚑ prüfen).</p>
+    <Abschnitt Titel="Wofür wir ehren" Kennung="regeln" Hinweis="Maßgeblich ist die Ehrungsordnung des Vereins (⚑ prüfen).">
+        <Aktionen>
+            @if (rs.Count == 0) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UeblicheAnlegenAsync())">Übliche Jubiläen übernehmen (@string.Join(", ", Ehrungsregeln.Ueblich) Jahre)</button> }
+            <Dialogfenster Knopf="Regel" Neu Titel="Regel anlegen">
+                <form class="formular" @onsubmit="RegelAsync" @onsubmit:preventDefault>
+                    <label>Bezeichnung <input maxlength="200" required @bind="bezeichnung" placeholder="z. B. Goldene Ehrennadel" /></label>
+                    <label>Nach wie vielen Jahren? <input type="number" min="1" max="100" class="schmal" required @bind="jahre" /></label>
+                    <label>Jahre als <select @bind="rolle"><option value="">Mitglied</option>@foreach (var x in Enum.GetValues<Rolle>().Where(x => x != Rolle.Systemverwaltung)) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+                    <label>Verband, der ehrt (leer = der Verein) <input maxlength="200" @bind="verband" /></label>
+                    <label class="auswahl"><input type="checkbox" @bind="mitUnterbrechung" /> Zeiten vor einer Unterbrechung zählen mit</label>
+                    <button type="submit">Anlegen</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Wofür wir ehren" Zeilen="rs" Schluessel="r => r.Id" Kennung="r" Ausgabename="Ehrungsregeln" Leer="Noch ist nicht festgelegt, wofür der Verein ehrt." Aktionen="Regelaktionen">
+                <Spalten>
+                    <Spalte Titel="Ehrung" Wert="r => r.Bezeichnung" Haupt />
+                    <Spalte Titel="Jahre" Wert="r => r.Jahre" Zahl />
+                    <Spalte Titel="Als" Wert="@(r => r.Rolle is { } x ? Anzeige.Text(x) : "Mitglied")" />
+                    <Spalte Titel="Unterbrechung" Wert="@(r => r.MitUnterbrechung ? "frühere Zeiten zählen mit" : "ohne Unterbrechung")" Breit />
+                    <Spalte Titel="Durch" Wert="@(r => r.Verband ?? "Verein")" Breit />
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+}
+
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="d.Id" Titel="@($"{d.Name}: {d.Regel.Bezeichnung}")" Offen Geschlossen="() => dialog = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => VerleihenAsync(d))" @onsubmit:preventDefault>
+            <label>Tag der Verleihung <input type="date" required @bind="tag" /></label>
+            <button type="submit">Als geehrt eintragen</button>
+        </form>
+    </Dialogfenster>
 }
 
 @code {
@@ -66,42 +108,72 @@
     private IReadOnlyList<Ehrungsvorschlag> vorschlaege = [];
     private IReadOnlyList<Ehrungszeile> verliehen = [];
     private IReadOnlyList<(Guid Id, string Name)> personen = [];
+    private Ehrungsvorschlag? dialog;
     private Guid? person;
     private Rolle? rolle;
     private string? anlass, bezeichnung, verband;
     private bool mitUnterbrechung;
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
 
-    protected override Task OnInitializedAsync()
+    private RenderFragment<Tabellenauswahl<Ehrungsvorschlag>> Vorschlagsaktionen => a =>
+        @<text>
+            <Dialogfenster Knopf="Als geehrt eintragen" Titel="@($"{Zahl(a.Anzahl)} eintragen")">
+                <form class="formular" @onsubmit="@(() => SammelnAsync(a, id => VerleihenAsync(a.Zeilen.Single(v => v.Id == id)), n => $"{Zahl(n)} eingetragen."))" @onsubmit:preventDefault>
+                    <p>@string.Join("; ", a.Zeilen.Take(8).Select(v => $"{v.Name}, {v.Regel.Bezeichnung}"))@(a.Anzahl > 8 ? $" und {a.Anzahl - 8} weitere" : "")</p>
+                    <label>Tag der Verleihung <input type="date" required @bind="tag" /></label>
+                    <button type="submit">Als geehrt eintragen</button>
+                </form>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben">
+                <Rundschreibenformular An="@Personen(a)" Senden="(betreff, text) => SammelnAsync(a, () => MailAsync(a, betreff, text))" />
+            </Dialogfenster>
+        </text>;
+
+    private RenderFragment<Tabellenauswahl<Ehrungszeile>> Ehrungsaktionen => a =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Die Ehrungen gelten dann als nicht verliehen." @onclick="@(() => SammelnAsync(a, id => Dienst.ZuruecknehmenAsync(id), n => $"{Zahl(n)} zurückgenommen."))">Zurücknehmen</button>;
+
+    private RenderFragment<Tabellenauswahl<Regelzeile>> Regelaktionen => a =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Danach schlägt das System diese Ehrungen nicht mehr vor. Frühere bleiben." @onclick="@(() => SammelnAsync(a, id => Dienst.RegelBeendenAsync(id), n => $"{(n == 1 ? "1 Regel gilt" : $"{n} Regeln gelten")} nicht mehr."))">Entfernen</button>;
+
+    protected override async Task LadenAsync()
     {
-        (jahr, tag) = (Dienst.Heute.Year, Dienst.Heute);
-        return AusfuehrenAsync(null);
+        if (jahr == 0)
+        {
+            (jahr, tag) = (Dienst.Heute.Year, Dienst.Heute);
+        }
+
+        var r = await Dienst.RegelnAsync();
+        vorschlaege = jahr is >= 1900 and <= 2200 ? await Dienst.VorschlaegeAsync(jahr) : [];
+        verliehen = await Dienst.VerlieheneAsync();
+        personen = personen.Count > 0 ? personen : await Dienst.PersonenAsync();
+        regeln = r;
     }
 
-    private Task VerleihenAsync(Guid wer, Guid? regel) => AusfuehrenAsync(async () => (await Dienst.VerleihenAsync(wer, regel, anlass, tag)).Folgeschritte);
+    private async Task<NaechsteSchritte> VerleihenAsync(Ehrungsvorschlag v) => (await Dienst.VerleihenAsync(v.PersonId, v.Regel.Id, null, tag)).Folgeschritte;
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    private async Task BesondereAsync()
     {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
+        if (await AusfuehrenAsync(async () => (await Dienst.VerleihenAsync(person ?? default, null, anlass, tag)).Folgeschritte))
         {
-            if (aktion is not null)
-            {
-                schritte = await aktion();
-                (anlass, bezeichnung, verband) = (null, null, null);
-            }
-
-            var r = await Dienst.RegelnAsync();
-            vorschlaege = jahr is >= 1900 and <= 2200 ? await Dienst.VorschlaegeAsync(jahr) : [];
-            verliehen = await Dienst.VerlieheneAsync();
-            personen = personen.Count > 0 ? personen : await Dienst.PersonenAsync();
-            regeln = r;
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
+            (person, anlass) = (null, null);
         }
     }
+
+    private async Task RegelAsync()
+    {
+        if (await AusfuehrenAsync(() => Dienst.RegelAnlegenAsync(bezeichnung, jahre, rolle, verband, mitUnterbrechung)))
+        {
+            (bezeichnung, verband) = (null, null);
+        }
+    }
+
+    /// <summary>Wer mehrere Ehrungen bekommt, erhält eine Mail; angehakt bleiben seine Zeilen, wenn sie nicht ankommt.</summary>
+    private async Task<Sammelergebnis> MailAsync(Tabellenauswahl<Ehrungsvorschlag> a, string betreff, string text)
+    {
+        var ergebnis = await Sammel.RundschreibenAsync(a.Zeilen.Select(v => v.PersonId).Distinct().ToList(), betreff, text);
+        return ergebnis with { Nicht = ergebnis.Nicht.SelectMany(n => a.Zeilen.Where(v => v.PersonId == n.Id).Select(v => n with { Id = v.Id })).ToList() };
+    }
+
+    private static string Zahl(int n) => n == 1 ? "1 Ehrung" : $"{n} Ehrungen";
+
+    private static string Personen(Tabellenauswahl<Ehrungsvorschlag> a) => a.Zeilen.Select(v => v.PersonId).Distinct().Count() is var n && n == 1 ? "1 Mitglied" : $"{n} Mitglieder";
 }

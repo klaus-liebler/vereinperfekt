@@ -668,7 +668,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit(mails.Count > 0 ? $"Die Erinnerung geht per Mail an {f.Zahler}, Frist {zahlbarBis:dd.MM.yyyy}." : $"{f.Zahler} hat keine Mailadresse: Bitte anrufen oder schreiben. Frist {zahlbarBis:dd.MM.yyyy}.",
-            new Folgeschritt("Postausgang ansehen", "/postausgang", mails.Count > 0), new Folgeschritt("Offene Forderungen", "/finanzen/offen", mails.Count == 0));
+            [.. mails.Count > 0 ? [new Folgeschritt("Postausgang ansehen", "/postausgang", true)] : Array.Empty<Folgeschritt>(), new Folgeschritt("Offene Forderungen", "/finanzen/offen", mails.Count == 0)]);
     }
 
     private async Task<Forderung> KostenFordernAsync(OffeneForderung f, long cent, DateOnly faellig, Vorgang vorgang, CancellationToken abbruch)

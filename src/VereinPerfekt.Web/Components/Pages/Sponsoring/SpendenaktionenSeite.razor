@@ -9,36 +9,61 @@
 
 @* Spendenaktionen mit Ziel und öffentlicher Seite (UC-2405). *@
 <PageTitle>Spendenaktionen – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="sponsoren">Sponsoren</a></p>
-<h1>Spendenaktionen</h1>
+<Seitenkopf Titel="Spendenaktionen" Zurueck="sponsoren" ZurueckText="Sponsoren" Unterzeile="Gezählt wird jede gebuchte Spende mit dem Kennwort im Verwendungszweck">
+    @if (liste is { } l)
+    {
+        <a href="finanzen/spenden">Andere Spenden zuordnen</a>
+        <Dialogfenster Knopf="Spendenaktion beginnen" Neu>
+            <Spendenaktionsformular @key="l.Count" Heute="Dienst.Heute" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(null, e)).Folgeschritte)" />
+        </Dialogfenster>
+    }
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
-@if (liste is { } l)
+@if (liste is not null)
 {
-    var server = VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration);
-    @if (l.Count == 0) { <p>Zurzeit läuft keine Spendenaktion.</p> }
-    @foreach (var k in l)
-    {
-        <Dialogfenster @key="k.Id"><Kopf>@k.Angaben.Bezeichnung: @Geld.Text(k.StandCent) von @Geld.Text(k.Angaben.ZielCent)</Kopf><ChildContent>
-            
-            <p>@k.Spenden @(k.Spenden == 1 ? "Spende" : "Spenden"), Kennwort <strong>@k.Angaben.Kennwort</strong>. <a href="spenden/@k.Angaben.Kennwort">Öffentliche Seite</a></p>
-            <p class="fussnote">Gezählt wird jede gebuchte Spende mit dem Kennwort im Verwendungszweck. Andere Spenden ordnen Sie unter <a href="finanzen/spenden">Spenden</a> zu.</p>
-            <details><summary>Plakat und Website: QR-Code und Code zum Einbetten</summary>
-                <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/spenden/{k.Angaben.Kennwort}")" alt="QR-Code zur Spendenseite" width="200" height="200" /><br />@server/spenden/@k.Angaben.Kennwort</p>
-                <p>Die Vereinswebsite muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
-                <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{server}/einbetten/verein.js\" defer></script>\n<verein-spendenaktion code=\"{k.Angaben.Kennwort}\"></verein-spendenaktion>")</textarea>
-            </details>
-            <Spendenaktionsformular Angaben="k.Angaben" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(k.Id, e)).Folgeschritte)" />
-            <button type="button" class="leise" aria-label="@($"{k.Angaben.Bezeichnung} beenden")" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(k.Id))">Aktion beenden</button>
-        </ChildContent></Dialogfenster>
-    }
-    <Dialogfenster Knopf="Spendenaktion beginnen" Neu>
-        <Spendenaktionsformular @key="l.Count" Heute="Dienst.Heute" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(null, e)).Folgeschritte)" />
+    <Datentabelle Bezeichnung="Spendenaktionen" Zeilen="liste" Schluessel="k => k.Id" Kennung="t" Ausgabename="Spendenaktionen" Leer="Zurzeit läuft keine Spendenaktion." Aktionen="Sammelaktionen">
+        <Spalten>
+            <Spalte Titel="Aktion" Wert="k => k.Angaben.Bezeichnung" Haupt />
+            <Spalte Titel="Gesammelt" Kennung="stand" Wert="k => k.StandCent / 100m" Text="k => Geld.Text(k.StandCent)" Zahl Filterbar="false" />
+            <Spalte Titel="Ziel" Wert="k => k.Angaben.ZielCent / 100m" Text="k => Geld.Text(k.Angaben.ZielCent)" Zahl Filterbar="false" />
+            <Spalte Titel="Erreicht" Kennung="prozent" Wert="k => k.Prozent" Text="@(k => $"{k.Prozent} %")" Zahl Breit Filterbar="false" />
+            <Spalte Titel="Spenden" Wert="k => k.Spenden" Zahl Breit Filterbar="false" />
+            <Spalte Titel="Kennwort" Wert="k => k.Angaben.Kennwort" Breit />
+            <Spalte Titel="Beginn" Wert="k => k.Angaben.Ab" Breit />
+            <Spalte Titel="Ende" Wert="k => k.Angaben.Bis" Breit />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="k">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {k.Angaben.Bezeichnung}")">
+                    <a href="spenden/@k.Angaben.Kennwort">Öffentliche Seite</a>
+                    <button type="button" @onclick="@(() => dialog = (k, false))">Plakat und Website</button>
+                    <button type="button" @onclick="@(() => dialog = (k, true))">Ändern</button>
+                    <button type="button" data-webkern-rueckfrage="Die öffentliche Seite ist dann nicht mehr erreichbar." data-webkern-ja="Aktion beenden" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(k.Id))">Beenden</button>
+                </Aktionsmenue>
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (dialog is { } d)
+{
+    var angaben = d.Aktion.Angaben;
+    <Dialogfenster @key="d" Titel="@(d.Aendern ? $"{angaben.Bezeichnung} ändern" : $"{angaben.Bezeichnung}: Plakat und Website")" Offen NurLesen="!d.Aendern" Geschlossen="() => dialog = null">
+        @if (d.Aendern) { <Spendenaktionsformular Angaben="angaben" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(d.Aktion.Id, e)).Folgeschritte)" /> }
+        else
+        {
+            var server = VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration);
+            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/spenden/{angaben.Kennwort}")" alt="QR-Code zur Spendenseite" width="200" height="200" /><br />@server/spenden/@angaben.Kennwort</p>
+            <p>Die Vereinswebsite muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
+            <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{server}/einbetten/verein.js\" defer></script>\n<verein-spendenaktion code=\"{angaben.Kennwort}\"></verein-spendenaktion>")</textarea>
+        }
     </Dialogfenster>
 }
 
 @code {
     private IReadOnlyList<Kampagnenzeile>? liste;
+    private (Kampagnenzeile Aktion, bool Aendern)? dialog;
+
+    private RenderFragment<Tabellenauswahl<Kampagnenzeile>> Sammelaktionen => a =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Die öffentlichen Seiten sind dann nicht mehr erreichbar." data-webkern-ja="Beenden" @onclick="@(() => SammelnAsync(a, id => Dienst.BeendenAsync(id), n => n == 1 ? "1 Aktion ist beendet." : $"{n} Aktionen sind beendet."))">Beenden</button>;
 
     protected override async Task LadenAsync() => liste = await Dienst.ListeAsync();
 }

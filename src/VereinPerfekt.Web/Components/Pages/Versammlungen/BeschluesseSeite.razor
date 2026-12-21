@@ -1,25 +1,117 @@
 @page "/beschluesse"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Versammlungen
 @inject BeschlussDienst Dienst
+@inject TimeProvider Zeit
+@inject NavigationManager Navigation
 
 @* Beschlusssammlung (UC-1304) und Umlaufbeschlüsse der Gremien (UC-1208). *@
 <PageTitle>Beschlüsse – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="veranstaltungen?t.enthaelt=Versammlung">Versammlungen</a></p>
-<h1>Beschlüsse</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="Beschlüsse" Zurueck="veranstaltungen?t.enthaelt=Versammlung" ZurueckText="Versammlungen">
+    <a href="ordnungen">Satzung und Ordnungen</a>
+    @if (l is { Nachtragbar.Count: > 0 })
+    {
+        <Dialogfenster Knopf="Älteren Beschluss nachtragen" Neu Klasse="leise">
+            <form class="formular" @onsubmit="() => EintragenAsync(() => Dienst.NachtragenAsync(einheit, datum, wortlaut, vertraulich))" @onsubmit:preventDefault>
+                <label>Wer hat beschlossen? <select @bind="einheit"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Nachtragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                <label>Datum <input type="date" required @bind="datum" /></label>
+                <label>Wortlaut <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
+                <Vertraulichkeitswahl @bind-Angabe="vertraulich" Auswahl="auswahl" />
+                <button type="submit">Nachtragen</button>
+            </form>
+        </Dialogfenster>
+    }
+    @if (l is { Umlaufgremien.Count: > 0 })
+    {
+        <Dialogfenster Knopf="Umlaufbeschluss starten" Neu>
+            <form class="formular" @onsubmit="() => EintragenAsync(() => Dienst.UmlaufStartenAsync(gremium, wortlaut, bemerkung, bis, vertraulich))" @onsubmit:preventDefault>
+                <label>Gremium <select @bind="gremium"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Umlaufgremien) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                <label>Wortlaut des Beschlusses <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
+                <label>Begründung <textarea rows="3" maxlength="4000" @bind="bemerkung"></textarea></label>
+                <Vertraulichkeitswahl @bind-Angabe="vertraulich" Auswahl="auswahl" />
+                <label>Abstimmen bis <input type="date" required @bind="bis" /></label>
+                <button type="submit">Starten und benachrichtigen</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (l is not null)
 {
-    @foreach (var u in l.Umlaeufe)
+    @if (l.Umlaeufe.Count > 0)
     {
-        <section class="posten" @key="u.Id">
-            <h2>Umlauf: @u.Einheit</h2>
+        <Abschnitt Titel="Laufende Umläufe" Kennung="umlaeufe" Hinweis="Im Umlauf sehen alle im Gremium, wer wie abstimmt.">
+            <Datentabelle Bezeichnung="Laufende Umläufe" Zeilen="l.Umlaeufe" Schluessel="u => u.Id" Kennung="u" Panel="Umlauf">
+                <Spalten>
+                    <Spalte Titel="Wortlaut" Wert="u => u.Text" Haupt />
+                    <Spalte Titel="Gremium" Wert="u => u.Einheit" />
+                    <Spalte Titel="Bis" Wert="u => u.Bis" Filterbar="false" />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
+
+    <Datentabelle Bezeichnung="Beschlüsse" Zeilen="beschluesse" Schluessel="b => b.Id" Kennung="t" Ausgabename="Beschlüsse" Platzhalter="Wortlaut, Gremium" Leer="Noch keine Beschlüsse. Sie kommen mit dem fertigen Protokoll einer Versammlung in diese Sammlung." Aktionen="@(beschluesse.Any(b => b.Pflegen) ? Sammelaktionen : null)">
+        <Spalten>
+            <Spalte Titel="Datum" Wert="b => b.Datum" />
+            <Spalte Titel="Wortlaut" Wert="b => b.Text" Haupt Context="b">
+                <Sprungziel Anker="@($"beschluss-{b.Id}")"><span class="umbruch">@b.Text</span></Sprungziel>
+                @if (b.Grund is { } g) { <small>@b.StandSeit?.ToString("dd.MM.yyyy"): @g</small> }
+                @if (l.Beschluesse.FirstOrDefault(x => x.Id == b.ErsetztDurch) is { } neu) { <small>Ersetzt durch den <a href="beschluesse#beschluss-@neu.Id">Beschluss vom @neu.Datum.ToString("dd.MM.yyyy")</a></small> }
+            </Spalte>
+            <Spalte Titel="Wer" Wert="b => b.Einheit" Filterbar />
+            <Spalte Titel="Stand" Wert="b => Anzeige.Text(b.Stand)" Filterbar Context="b"><span class="status @(b.Stand == Beschlussstand.Gilt ? "ok" : "offen")">@Anzeige.Text(b.Stand)</span></Spalte>
+            <Spalte Titel="Beschlossen" Wert="b => Woher(b)" Breit Filterwert="@(b => b.VersammlungId is not null ? "Versammlung" : Woher(b))" Context="b">@if (b.VersammlungId is { } v) { <a href="versammlungen/@v/sitzung">@b.Versammlung</a> } else { @Woher(b) }@if (b.Ergebnis is { } e) { <small>@e</small> }</Spalte>
+            @if (l.Beschluesse.Any(b => b.Pflegen || b.Vertraulich is not null))
+            {
+                <Spalte Titel="Vertraulich" Wert="@(b => b.Vertraulich is { } art ? Anzeige.Text(art.Thema) : "nein")" Text="b => Vertrauliches(b)" Vertraulich Filterbar Breit />
+            }
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="b">
+                @if (b.Pflegen)
+                {
+                    <Aktionsmenue Beschriftung="@($"Aktionen für: {b.Text}")">
+                        <button type="button" @onclick="() => dialog = (b, true)">Stand ändern</button>
+                        <button type="button" @onclick="() => dialog = (b, false)">Wer darf das lesen?</button>
+                    </Aktionsmenue>
+                }
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="@(d)" Titel="@(d.Stand ? "Stand ändern" : "Wer darf das lesen?")" Offen Geschlossen="() => dialog = null">
+        <p class="umbruch">@d.Beschluss.Text</p>
+        @if (d.Stand)
+        {
+            <Beschlusspflege Beschluss="d.Beschluss" Juengere="beschluesse.Where(x => x.Id != d.Beschluss.Id && x.Datum >= d.Beschluss.Datum && x.ErsetztDurch != d.Beschluss.Id).ToList()" Speichern="(s, e, g) => AusfuehrenAsync(() => Dienst.StandSetzenAsync(d.Beschluss.Id, s, e, g))" />
+        }
+        else { <Vertraulichkeitspflege Bisher="d.Beschluss.Vertraulich" Auswahl="auswahl" Speichern="(v, g) => AusfuehrenAsync(() => Dienst.VertraulichAsync(d.Beschluss.Id, v, g))" /> }
+    </Dialogfenster>
+}
+
+@code {
+    private static readonly Optionsart[] stimmarten = [Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung];
+    private Beschlusslage? l;
+    private IReadOnlyList<Beschlusszeile> beschluesse = [];
+    private (Beschlusszeile Beschluss, bool Stand)? dialog;
+    private string? bemerkung;
+    private string wortlaut = string.Empty, grund = string.Empty;
+    private Beschlussstand stand = Beschlussstand.Erledigt;
+    private Guid gremium, einheit;
+    private DateOnly bis, datum;
+    private Vertraulichkeitsangabe? vertraulich;
+    private Vertraulichkeitsauswahl auswahl = new([], []);
+
+    private RenderFragment<Umlaufzeile> Umlauf => u =>
+        @<text>
             <p class="umbruch"><strong>@u.Text</strong></p>
             @if (u.Bemerkung is { } b) { <p class="umbruch">@b</p> }
-            <p>Von @u.Von, bis @u.Bis.ToString("dd.MM.yyyy"). @(u.AlleNoetig ? "Alle müssen zustimmen." : "Es genügt, wenn mehr als die Hälfte zustimmt.")</p>
+            <p>@u.Einheit, von @u.Von, bis @u.Bis.ToString("dd.MM.yyyy"). @(u.AlleNoetig ? "Alle müssen zustimmen." : "Es genügt, wenn mehr als die Hälfte zustimmt.")</p>
             @if (u.DarfAbstimmen)
             {
                 <fieldset>
@@ -30,7 +122,6 @@
                             <button type="button" class="leise" aria-pressed="@(u.MeineStimme == s ? "true" : "false")" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufAbstimmenAsync(u.Id, s))">@(u.MeineStimme == s ? "✓ " : "")@Anzeige.Text(s)</button>
                         }
                     </div>
-                    <p class="fussnote">Im Umlauf sehen alle im Gremium, wer wie abstimmt.</p>
                 </fieldset>
             }
             <details><summary>@u.Stimmen.Count(s => s.Stimme is not null) von @u.Stimmen.Count haben abgestimmt</summary>
@@ -41,106 +132,45 @@
                 <div class="knopfreihe"><button type="button" data-webkern-ja="Beenden und auszählen" data-webkern-rueckfrage="Wer noch nicht abgestimmt hat, kann es danach nicht mehr." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, false))">Beenden und auszählen</button>
                     <button type="button" data-webkern-rueckfrage="Die abgegebenen Stimmen zählen dann nicht." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, true))">Zurückziehen</button></div>
             }
-        </section>
-    }
+        </text>;
 
-    <form class="filter" @onsubmit="() => AusfuehrenAsync(null)" @onsubmit:preventDefault>
-        <label>Suche im Wortlaut <input type="search" maxlength="100" @bind="suche" /></label>
-        <label class="auswahl"><input type="checkbox" @bind="nurGeltende" /> nur geltende</label>
-        <button type="submit" class="leise">Suchen</button>
-    </form>
-    @if (l.Beschluesse.Count == 0)
-    {
-        <p>@(string.IsNullOrWhiteSpace(suche) && !nurGeltende ? "Noch keine Beschlüsse. Sie kommen mit dem fertigen Protokoll einer Versammlung in diese Sammlung." : "Nichts gefunden.")</p>
-    }
-    <ul class="fundliste">
-        @foreach (var b in l.Beschluesse)
-        {
-            <li @key="b.Id" id="beschluss-@b.Id">
-                <Sprungziel Anker="@($"b-{b.Id}")"><p class="fund-kopf"><strong>@b.Datum.ToString("dd.MM.yyyy") · @b.Einheit</strong> <span class="status @(b.Stand == Beschlussstand.Gilt ? "ok" : "offen")">@Anzeige.Text(b.Stand)</span>@if (b.Vertraulich is { } art) { <text> </text><span class="status offen">vertraulich: @Anzeige.Text(art.Thema)@(b.Betrifft is { } wen ? $" ({wen})" : "")</span> }</p>
-                <p class="umbruch">@b.Text</p></Sprungziel>
-                <p>@if (b.VersammlungId is { } v) { <a href="versammlungen/@v/sitzung">@b.Versammlung</a> } else { <text>@(b.Umlauf ? "Im Umlauf beschlossen" : b.Nachgetragen ? "Nachgetragen" : "In einer Sitzung beschlossen")</text> }@(b.Ergebnis is { } e ? $": {e}" : "")</p>
-                @if (b.Grund is { } g) { <p>@b.StandSeit?.ToString("dd.MM.yyyy"): @g</p> }
-                @if (l.Beschluesse.FirstOrDefault(x => x.Id == b.ErsetztDurch) is { } neu) { <p>Ersetzt durch den <a href="beschluesse#b-@neu.Id">Beschluss vom @neu.Datum.ToString("dd.MM.yyyy")</a></p> }
-                @if (b.Pflegen)
-                {
-                    <Dialogfenster Knopf="Stand ändern" Beschriftung="@($"Stand ändern: {b.Text}")">
-                        <Beschlusspflege Beschluss="b" Juengere="l.Beschluesse.Where(x => x.Id != b.Id && x.Datum >= b.Datum && x.ErsetztDurch != b.Id).ToList()" Speichern="(s, e, g) => AusfuehrenAsync(() => Dienst.StandSetzenAsync(b.Id, s, e, g))" />
-                    </Dialogfenster>
-                    <Dialogfenster Knopf="Wer darf das lesen?" @key="(b.Id, b.Vertraulich)" Beschriftung="@($"Wer darf das lesen? {b.Text}")">
-                        <Vertraulichkeitspflege Bisher="b.Vertraulich" Auswahl="auswahl" Speichern="(v, g) => AusfuehrenAsync(() => Dienst.VertraulichAsync(b.Id, v, g))" />
-                    </Dialogfenster>
-                }
-            </li>
-        }
-    </ul>
-
-    @if (l.Umlaufgremien.Count > 0)
-    {
-        <Dialogfenster Knopf="Umlaufbeschluss starten" Neu>
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmlaufStartenAsync(gremium, wortlaut, bemerkung, bis, vertraulich))" @onsubmit:preventDefault>
-                <label>Gremium <select @bind="gremium"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Umlaufgremien) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
-                <label>Wortlaut des Beschlusses <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
-                <label>Begründung <textarea rows="3" maxlength="4000" @bind="bemerkung"></textarea></label>
-                <Vertraulichkeitswahl @bind-Angabe="vertraulich" Auswahl="auswahl" />
-                <label>Abstimmen bis <input type="date" required @bind="bis" /></label>
-                <button type="submit">Starten und benachrichtigen</button>
+    /// <summary>„Ersetzt“ fehlt: Welcher jüngere Beschluss gilt, ist je Zeile verschieden.</summary>
+    private RenderFragment<Tabellenauswahl<Beschlusszeile>> Sammelaktionen => w =>
+        @<Dialogfenster Knopf="Stand ändern" Titel="@($"Stand von {Zahl(w.Anzahl)} ändern")">
+            <form class="formular" @onsubmit="@(() => SammelnAsync(w, id => Dienst.StandSetzenAsync(id, stand, null, grund), n => $"{Zahl(n)}: {Anzeige.Text(stand)}."))" @onsubmit:preventDefault>
+                <label>Stand <select @bind="stand">@foreach (var s in Enum.GetValues<Beschlussstand>().Where(s => s != Beschlussstand.Ersetzt)) { <option value="@s">@Anzeige.Text(s)</option> }</select></label>
+                <label>Grund <input maxlength="200" required @bind="grund" /></label>
+                <button type="submit">Speichern</button>
             </form>
-        </Dialogfenster>
-    }
-    @if (l.Nachtragbar.Count > 0)
+        </Dialogfenster>;
+
+    protected override void OnInitialized() => (bis, datum) = (Vereinszeit.Heute(Zeit).AddDays(7), Vereinszeit.Heute(Zeit));
+
+    protected override async Task LadenAsync()
     {
-        <Dialogfenster Knopf="Älteren Beschluss nachtragen" Neu>
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachtragenAsync(einheit, datum, wortlaut, vertraulich))" @onsubmit:preventDefault>
-                <label>Wer hat beschlossen? <select @bind="einheit"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Nachtragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
-                <label>Datum <input type="date" required @bind="datum" /></label>
-                <label>Wortlaut <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
-                <Vertraulichkeitswahl @bind-Angabe="vertraulich" Auswahl="auswahl" />
-                <button type="submit">Nachtragen</button>
-            </form>
-        </Dialogfenster>
-    }
-}
-
-@code {
-    private static readonly Optionsart[] stimmarten = [Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung];
-    private Beschlusslage? l;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
-    private string? suche, bemerkung;
-    private string wortlaut = string.Empty;
-    private bool nurGeltende;
-    private Guid gremium, einheit;
-    private DateOnly bis, datum;
-    private Vertraulichkeitsangabe? vertraulich;
-    private Vertraulichkeitsauswahl auswahl = new([], []);
-
-    [Inject] private TimeProvider Zeit { get; set; } = default!;
-
-    protected override async Task OnInitializedAsync()
-    {
-        (bis, datum) = (Vereinszeit.Heute(Zeit).AddDays(7), Vereinszeit.Heute(Zeit));
-        await AusfuehrenAsync(null);
-        auswahl = l is null ? auswahl : await Dienst.AuswahlAsync();
-    }
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
+        var neu = await Dienst.LageAsync();
+        if (l is null)
         {
-            if (aktion is not null)
-            {
-                schritte = await aktion();
-                (wortlaut, bemerkung, vertraulich) = (string.Empty, null, null);
-            }
-
-            l = await Dienst.LageAsync(suche, nurGeltende);
+            auswahl = await Dienst.AuswahlAsync();
         }
-        catch (FachlicherFehler f)
+
+        // Der verlinkte Beschluss steht oben, sonst käme er in einer langen Sammlung erst beim Nachladen
+        var ziel = Guid.TryParse(new Uri(Navigation.Uri).Fragment.Replace("#beschluss-", "", StringComparison.Ordinal), out var g) ? g : Guid.Empty;
+        beschluesse = ziel == Guid.Empty ? neu.Beschluesse : [.. neu.Beschluesse.OrderByDescending(b => b.Id == ziel)];
+        l = neu;
+    }
+
+    private async Task EintragenAsync(Func<Task<NaechsteSchritte>> aktion)
+    {
+        if (await AusfuehrenAsync(aktion))
         {
-            fehler = f;
+            (wortlaut, bemerkung, vertraulich) = (string.Empty, null, null);
         }
     }
+
+    private static string Zahl(int n) => n == 1 ? "1 Beschluss" : $"{n} Beschlüsse";
+
+    private static string Woher(Beschlusszeile b) => b.Versammlung ?? (b.Umlauf ? "im Umlauf" : b.Nachgetragen ? "nachgetragen" : "in einer Sitzung");
+
+    private static string Vertrauliches(Beschlusszeile b) => b.Vertraulich is { } art ? $"{Anzeige.Text(art.Thema)}{(b.Betrifft is { } wen ? $" ({wen})" : "")}" : "nein";
 }

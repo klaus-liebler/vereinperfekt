@@ -8,15 +8,17 @@
 
 @* Einnahmen je Quelle und Verlängerungen der Sponsoren (FA-2407). *@
 <PageTitle>Einnahmen nach Quelle – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="sponsoren">Sponsoren</a></p>
-<h1>Einnahmen nach Quelle</h1>
+<Seitenkopf Titel="Einnahmen nach Quelle" Zurueck="sponsoren" ZurueckText="Sponsoren" />
 <p class="filter"><label>Jahr <input type="number" min="2000" max="2200" @bind="jahr" @bind:after="() => AusfuehrenAsync(null)" /></label></p>
 <FehlerHinweis Fehler="Fehler" />
 @if (a is { } x)
 {
-    <div class="rollbar" tabindex="0" role="region" aria-label="Einnahmen nach Quelle"><table class="auswertung">
-        <thead><tr><th scope="col">Quelle</th><th scope="col">@x.Jahr</th></tr></thead>
-        <tbody>@foreach (var q in x.Quellen) { <tr @key="q.Name"><th scope="row">@q.Name</th><td>@Geld.Text(q.Cent) <meter aria-hidden="true" min="0" max="@Math.Max(1, x.Quellen.Max(y => y.Cent))" value="@Math.Max(0, q.Cent)"></meter></td></tr> }</tbody></table></div>
+    <Datentabelle Suchbar="false" Bezeichnung="@($"Einnahmen nach Quelle {x.Jahr}")" Zeilen="x.Quellen" Ausgabename="@($"Einnahmen nach Quelle {x.Jahr}")">
+        <Spalten>
+            <Spalte Titel="Quelle" Wert="q => q.Name" Haupt Filterbar="false" />
+            <Spalte Titel="@($"{x.Jahr}")" Kennung="betrag" Wert="q => q.Cent / 100m" Zahl Filterbar="false" Context="q">@Geld.Text(q.Cent) <meter aria-hidden="true" min="0" max="@Math.Max(1, x.Quellen.Max(y => y.Cent))" value="@Math.Max(0, q.Cent)"></meter></Spalte>
+        </Spalten>
+    </Datentabelle>
     <p class="fussnote">Gezählt wird der Tag, an dem das Geld da war. Bargeld aus der Abendkasse zählt erst, wenn es gebucht ist.</p>
     <p>@(x.Auslaufend == 0 ? $"{x.Jahr} ist noch kein Sponsoringvertrag ausgelaufen." : $"{x.Jahr} endeten {x.Auslaufend} Laufzeiten, {x.Verlaengert} davon wurden verlängert ({x.Verlaengert * 100 / x.Auslaufend} %).")</p>
 }

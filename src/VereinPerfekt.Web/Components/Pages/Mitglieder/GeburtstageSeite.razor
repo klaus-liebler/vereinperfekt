@@ -1,57 +1,74 @@
 @page "/geburtstage"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Verbaende
 @inject GeburtstagsDienst Dienst
 
 @* Geburtstage der eigenen Gruppe, nur mit Einwilligung (UC-1704). *@
 <PageTitle>Geburtstage – VereinPerfekt</PageTitle>
-<h1>Geburtstage</h1>
-<FehlerHinweis Fehler="fehler" />
-@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+<Seitenkopf Titel="Geburtstage" />
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
 @if (a is { } x)
 {
     @if (x.Leitet)
     {
-        <h2>In Ihren Gruppen</h2>
-        @if (x.Bald.Count == 0) { <p>In den nächsten @GeburtstagsDienst.Vorschautage Tagen hat niemand Geburtstag, der das freigegeben hat.</p> }
-        <ul class="fundliste">@foreach (var g in x.Bald)
-        {
-            <li @key="g.PersonId"><p><strong>@g.Name</strong> wird @g.Alter am @g.Tag.ToString("dddd, d. MMMM")<br /><small>@string.Join(", ", g.Gruppen)</small>@if (g.Gegruesst) { <span class="status ok"> Gruß geschickt</span> }</p>
-                @if (!g.Gegruesst && g.Tag <= Dienst.Heute)
-                {
-                    <Dialogfenster Knopf="Gruß senden"><form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GruessenAsync(g.PersonId, gruss))" @onsubmit:preventDefault><label>Text <textarea rows="3" maxlength="1000" required @bind="gruss"></textarea></label><button type="submit">Senden</button></form></Dialogfenster>
-                }</li>
-        }</ul>
+        <Abschnitt Titel="In Ihren Gruppen">
+            <Datentabelle Bezeichnung="Geburtstage in Ihren Gruppen" Zeilen="x.Bald" Schluessel="g => g.PersonId" Kennung="t" Platzhalter="Name, Gruppe" Aktionen="Sammelaktionen"
+                          Leer="@($"In den nächsten {GeburtstagsDienst.Vorschautage} Tagen hat niemand Geburtstag, der das freigegeben hat.")">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="g => g.Name" Haupt Vertraulich />
+                    <Spalte Titel="Geburtstag" Kennung="tag" Wert="g => g.Tag" Filterbar="false" Context="g">@g.Tag.ToString("ddd, d. MMMM")</Spalte>
+                    <Spalte Titel="Wird" Wert="g => g.Alter" Zahl />
+                    <Spalte Titel="Gruppen" Wert="g => g.Gruppen" Breit />
+                    <Spalte Titel="Gruß" Wert="g => Stand(g)" Context="g">@if (Stand(g) is { } s) { <span class="status @(g.Gegruesst ? "ok" : "offen")">@s</span> }</Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="g">
+                        @if (Offen(g)) { <Aktionsmenue Beschriftung="@($"Aktionen für {g.Name}")"><button type="button" @onclick="() => dialog = g">Gruß senden</button></Aktionsmenue> }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
-    <h2>Darf die Leitung den Geburtstag sehen?</h2>
-    <p>Trainerinnen, Trainer und Abteilungsleitung sehen dann Tag und Alter, damit sie gratulieren können. Niemand sonst. Das lässt sich jederzeit ändern.</p>
-    @foreach (var w in x.Eigene)
-    {
-        <label class="auswahl" @key="w.PersonId"><input type="checkbox" checked="@w.Erteilt" @onchange="e => AusfuehrenAsync(() => Dienst.SetzenAsync(w.PersonId, e.Value is true))" /> @(w.Ich ? "Mein Geburtstag" : w.Name)</label>
-    }
+    <Abschnitt Titel="Darf die Leitung den Geburtstag sehen?" Hinweis="Trainerinnen, Trainer und Abteilungsleitung sehen dann Tag und Alter, damit sie gratulieren können. Niemand sonst. Das lässt sich jederzeit ändern.">
+        <div class="flaeche">
+            @foreach (var w in x.Eigene)
+            {
+                <label class="auswahl" @key="w.PersonId"><input type="checkbox" checked="@w.Erteilt" @onchange="e => AusfuehrenAsync(() => Dienst.SetzenAsync(w.PersonId, e.Value is true))" /> @(w.Ich ? "Mein Geburtstag" : w.Name)</label>
+            }
+        </div>
+    </Abschnitt>
+}
+
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="d.PersonId" Titel="@($"Gruß an {d.Name}")" Offen Geschlossen="() => dialog = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GruessenAsync(d.PersonId, gruss))" @onsubmit:preventDefault>@Grussfelder</form>
+    </Dialogfenster>
 }
 
 @code {
     private Geburtstagsansicht? a;
+    private Geburtstag? dialog;
     private string? gruss = "alles Gute zum Geburtstag! Bis zum nächsten Training.";
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
 
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+    private RenderFragment<Tabellenauswahl<Geburtstag>> Sammelaktionen => w =>
+        @<Dialogfenster Knopf="Gruß senden" Titel="@(w.Anzahl == 1 ? "1 Gruß senden" : $"{w.Anzahl} Grüße senden")">
+            <form class="formular" @onsubmit="@(() => SammelnAsync(w, id => Dienst.GruessenAsync(id, gruss), n => n == 1 ? "1 Gruß ist unterwegs." : $"{n} Grüße sind unterwegs."))" @onsubmit:preventDefault>
+                <p>@string.Join(", ", w.Zeilen.Select(g => g.Name))</p>
+                @Grussfelder
+            </form>
+        </Dialogfenster>;
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-            a = await Dienst.AnsichtAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
+    private RenderFragment Grussfelder =>
+        @<text>
+            <label>Text <textarea rows="3" maxlength="1000" required @bind="gruss"></textarea></label>
+            <button type="submit">Senden</button>
+        </text>;
+
+    protected override async Task LadenAsync() => a = await Dienst.AnsichtAsync();
+
+    private bool Offen(Geburtstag g) => !g.Gegruesst && g.Tag <= Dienst.Heute;
+
+    private string? Stand(Geburtstag g) => g.Gegruesst ? "geschickt" : Offen(g) ? "offen" : null;
 }

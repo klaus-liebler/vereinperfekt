@@ -1,245 +1,162 @@
 @page "/auswaerts/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Auswaerts
 @using VereinPerfekt.Domain.Auswaerts
 @using VereinPerfekt.Domain.Termine
-@inject AuswaertsDienst Dienst
 @using VereinPerfekt.Application.Fremdergebnisse
+@inject AuswaertsDienst Dienst
 @inject FremdergebnisDienst Ergebnisse
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
+@* Ein Auswärtsturnier: Rückmeldungen, Kader für die Meldung, Mitfahrgelegenheiten (Modul 10). *@
 <PageTitle>@(a?.Name ?? "Auswärtsturnier") – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(a?.Name ?? "Auswärtsturnier")" Zurueck="auswaerts" ZurueckText="Auswärtsturniere" Unterzeile="@a?.Mannschaft">
+    @if (a is not null)
+    {
+        @if (a.Leitend)
+        {
+            <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.WeiterleitenAsync(Id))">@(a.WeitergeleitetAm is null ? "An die Eltern weiterleiten" : "Erneut an die Eltern schicken")</button>
+        }
+        @if (ergebnisse is { } erg)
+        {
+            <a href="ergebnisse/@erg">Ergebnisse ansehen</a>
+        }
+        else if (a.Leitend)
+        {
+            <Dialogfenster Knopf="Ergebnisse festhalten" Titel="Ergebnisse des Turniers festhalten">
+                <VereinPerfekt.Web.Components.Pages.Ergebnisse.Wettbewerbsformular Angaben="leer" Quellen="Ergebnisse.Quellen" Turnier Knopf="Weiter" Speichern="ErgebnisseAnlegenAsync" />
+            </Dialogfenster>
+        }
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 
-@if (ladefehler is not null)
+@if (a is not null)
 {
-    <p class="hinweis" role="alert">@ladefehler</p>
-}
-else if (a is not null)
-{
-    <h1>@a.Name <small>@a.Mannschaft</small></h1>
     <dl class="angaben">
         <dt>Eingeladen von</dt><dd>@a.Veranstalter</dd>
         <dt>Wann und wo</dt><dd>@a.Datum.ToString("dddd, dd.MM.yyyy", Kultur)@(a.Beginn is { } b ? $" ab {b:HH:mm} Uhr" : "") · @a.Ort</dd>
-        @if (a.Treffpunkt is { } t)
-        {
-            <dt>Treffpunkt</dt><dd>@t</dd>
-        }
-        @if (a.RueckmeldungBis is { } bis)
-        {
-            <dt>Rückmeldung bis</dt><dd>@Vereinszeit.Lokal(bis).ToString("dddd, dd.MM. HH:mm", Kultur) Uhr</dd>
-        }
-        @if (a.Hinweis is { } h)
-        {
-            <dt>Hinweise</dt><dd>@h</dd>
-        }
-        @if (a.Meldeweg is { } mw)
-        {
-            <dt>Meldung beim Verein</dt><dd>@mw</dd>
-        }
+        @if (a.Treffpunkt is { } t) { <dt>Treffpunkt</dt><dd>@t</dd> }
+        @if (a.RueckmeldungBis is { } bis) { <dt>Rückmeldung bis</dt><dd>@Vereinszeit.Lokal(bis).ToString("dddd, dd.MM. HH:mm", Kultur) Uhr</dd> }
+        @if (a.Hinweis is { } h) { <dt>Hinweise</dt><dd>@h</dd> }
+        @if (a.Meldeweg is { } mw) { <dt>Meldung beim Verein</dt><dd>@mw</dd> }
+        @if (a.WeitergeleitetAm is { } w) { <dt>An die Eltern</dt><dd>zuletzt am @Vereinszeit.Lokal(w).ToString("dd.MM. HH:mm") Uhr</dd> }
     </dl>
 
-    <NaechsteSchritteAnzeige Schritte="schritte" />
-    @if (fehler is not null)
-    {
-        <p class="hinweis" role="alert">@fehler</p>
-    }
-
     @if (a.Leitend)
     {
-        <p>
-            <button type="button" class="knopf" @onclick="WeiterleitenAsync">@(a.WeitergeleitetAm is null ? "An die Eltern weiterleiten" : "Erneut an die Eltern schicken")</button>
-            @if (a.WeitergeleitetAm is { } w)
-            {
-                <span class="fussnote"> zuletzt am @Vereinszeit.Lokal(w).ToString("dd.MM. HH:mm") Uhr</span>
-            }
-        </p>
-    }
-
-    @if (ergebnisse is { } erg)
-    {
-        <p><a class="knopf" href="ergebnisse/@erg">Ergebnisse ansehen</a></p>
-    }
-    else if (a.Leitend)
-    {
-        <Dialogfenster Knopf="Ergebnisse des Turniers festhalten">
-            <VereinPerfekt.Web.Components.Pages.Ergebnisse.Wettbewerbsformular Angaben="leer" Quellen="Ergebnisse.Quellen" Turnier Knopf="Weiter" Speichern="ErgebnisseAnlegenAsync" /></Dialogfenster>
-    }
-
-    <section aria-labelledby="rueckmeldung">
-        <h2 id="rueckmeldung">@(a.Leitend ? $"Rückmeldungen ({a.Zusagen} Zusage(n), {a.Absagen} Absage(n), {a.Offen} offen)" : "Ihre Rückmeldung")</h2>
-        @if (!a.RueckmeldungOffen.Erlaubt)
-        {
-            <p class="fussnote">@a.RueckmeldungOffen.Erklaerung</p>
-        }
-        <ul class="fundliste">
-            @foreach (var p in a.Teilnehmer.Where(p => p.Mitglied))
-            {
-                var e = Eingabe(p.PersonId);
-                <li>
-                    <p class="fund-kopf"><strong>@p.Name</strong>
-                        <span class="@(p.Antwort == Antwort.Zusage ? "status ok" : "status offen")">@(p.Antwort is { } an ? Anzeige.Text(an) : "noch offen")</span>
-                    </p>
-                    @if (p.Von is not null)
-                    {
-                        <p class="fussnote">@(p.Bemerkung is { } bm ? $"„{bm}“ – " : "")@p.Von, @Vereinszeit.Lokal(p.Zeitpunkt!.Value).ToString("dd.MM. HH:mm")</p>
-                    }
-                    @if (p.DarfAntworten)
-                    {
-                        <div class="antwort">
-                            <label>Hinweis (optional) <input @bind="e.Bemerkung" maxlength="200" placeholder="z. B. erst ab 11 Uhr" /></label>
-                            <button type="button" class="knopf" aria-label="@($"{p.Name} kommt mit")" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Zusage)">kommt mit</button>
-                            <button type="button" class="leise" aria-label="@($"{p.Name} kommt nicht mit")" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Absage)">kommt nicht mit</button>
-                        </div>
-                    }
-                </li>
-            }
-        </ul>
-    </section>
-
-    @if (a.Leitend)
-    {
-        <section aria-labelledby="kader">
-            <h2 id="kader">Kader für die Meldung (@a.Kader.Count(k => k.Rolle == Kaderrolle.Spieler) Spieler/innen)</h2>
-            <p class="fussnote">Vorbelegt mit allen Zusagen. Anpassen, falls nötig; Rückennummer und Position nur, wenn der einladende Verein sie verlangt.</p>
-            <div class="rollbar">
-                <table class="liste">
-                    <caption class="unsichtbar">Kader</caption>
-                    <thead><tr><th scope="col">im Kader</th><th scope="col">Name</th><th scope="col">Rolle</th><th scope="col">Nr.</th><th scope="col">Position</th><th scope="col"><span class="unsichtbar">Aktion</span></th></tr></thead>
-                    <tbody>
-                        @foreach (var p in a.Teilnehmer.Where(p => p.ImKader || p.Antwort != Antwort.Absage || p.Angepasst))
+        <Abschnitt Titel="@($"Rückmeldungen: {a.Zusagen} Zusage(n), {a.Absagen} Absage(n), {a.Offen} offen")" Kennung="rueckmeldung" Hinweis="@(a.RueckmeldungOffen.Erlaubt ? null : a.RueckmeldungOffen.Erklaerung)">
+            <Datentabelle Bezeichnung="Rückmeldungen" Zeilen="Mitglieder" Schluessel="p => p.PersonId" Kennung="r" Platzhalter="Name" Aktionen="Antwortaktionen">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="p => p.Name" Haupt Vertraulich />
+                    <Spalte Titel="Antwort" Wert="p => Antworttext(p)" Filterbar Context="p"><span class="@(p.Antwort == Antwort.Zusage ? "status ok" : "status offen")">@Antworttext(p)</span></Spalte>
+                    <Spalte Titel="Hinweis" Wert="p => p.Bemerkung" Vertraulich />
+                    <Spalte Titel="Von" Wert="p => p.Von" Breit Vertraulich />
+                    <Spalte Titel="Am" Wert="p => p.Zeitpunkt" Breit Filterbar="false" Context="p">@(p.Zeitpunkt is { } z ? Vereinszeit.Lokal(z).ToString("dd.MM. HH:mm") : "")</Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
+                        @if (p.DarfAntworten)
                         {
-                            var k = Kaderwert(p);
-                            <tr class="@(p.ImKader ? null : "ersetzt")">
-                                <td><input type="checkbox" checked="@p.ImKader" aria-label="@($"{p.Name} im Kader")" @onchange="ev => KaderAsync(p, (bool)ev.Value!, k)" /></td>
-                                <th scope="row">@p.Name@(p.Angepasst ? " *" : "")</th>
-                                <td>
-                                    <select @bind="k.Rolle" aria-label="@($"Rolle {p.Name}")">
-                                        @foreach (var r in Enum.GetValues<Kaderrolle>())
-                                        {
-                                            <option value="@r">@Anzeige.Text(r)</option>
-                                        }
-                                    </select>
-                                </td>
-                                <td><input type="number" min="0" max="999" class="schmal" @bind="k.Nummer" aria-label="@($"Rückennummer {p.Name}")" /></td>
-                                <td><input @bind="k.Position" maxlength="40" class="schmal" aria-label="@($"Position {p.Name}")" /></td>
-                                <td>
-                                    <button type="button" class="leise" @onclick="() => KaderAsync(p, true, k)">übernehmen</button>
-                                    @if (p.Angepasst)
-                                    {
-                                        <button type="button" class="leise" @onclick="() => ZuruecksetzenAsync(p.PersonId)">wie Rückmeldung</button>
-                                    }
-                                </td>
-                            </tr>
+                            <Aktionsmenue Beschriftung="@($"Rückmeldung für {p.Name}")">
+                                <button type="button" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Zusage)">Kommt mit</button>
+                                <button type="button" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Absage)">Kommt nicht mit</button>
+                                <button type="button" @onclick="() => { antwortFuer = p; bemerkung = p.Bemerkung; }">Mit Hinweis …</button>
+                            </Aktionsmenue>
                         }
-                    </tbody>
-                </table>
-            </div>
-            @{ var weitere = kandidaten.Where(c => !a.Teilnehmer.Any(t => t.PersonId == c.PersonId && t.ImKader)).ToList(); }
-            @if (weitere.Count > 0)
-            {
-                <p>Betreuung und Begleitung hinzufügen:
-                    @foreach (var c in weitere)
-                    {
-                        <button type="button" class="leise" @onclick="() => HinzuAsync(c.PersonId, c.Rolle)">+ @c.Name (@Anzeige.Text(c.Rolle))</button>
-                    }
-                </p>
-            }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
 
-            <h3>Kader exportieren</h3>
-            <div class="filter">
-                <label>
-                    Format
-                    <select @bind="format" @bind:after="ExportAsync">
-                        @foreach (var f in Enum.GetValues<Kaderformat>())
+        <Abschnitt Titel="@($"Kader für die Meldung ({a.Kader.Count(k => k.Rolle == Kaderrolle.Spieler)} Spieler/innen)")" Kennung="kader"
+                   Hinweis="Vorbelegt mit allen Zusagen. Anpassen, falls nötig; Rückennummer und Position nur, wenn der einladende Verein sie verlangt. * = von Hand angepasst.">
+            <Aktionen>
+                @if (Weitere.Count > 0)
+                {
+                    <Dialogfenster Knopf="Betreuung" Neu Titel="Betreuung oder Begleitung hinzufügen">
+                        <form class="formular" @onsubmit="HinzuAsync" @onsubmit:preventDefault>
+                            <label>Wer? <select required @bind="hinzu"><option value="">bitte wählen</option>@foreach (var c in Weitere) { <option value="@c.PersonId">@c.Name (@Anzeige.Text(c.Rolle))</option> }</select></label>
+                            <button type="submit">Hinzufügen</button>
+                        </form>
+                    </Dialogfenster>
+                }
+                <Dialogfenster Knopf="Kader exportieren" Titel="Kader exportieren" NurLesen>
+                    <div class="formular">
+                        <label>
+                            Format
+                            <select @bind="format" @bind:after="ExportAsync">
+                                @foreach (var f in Enum.GetValues<Kaderformat>())
+                                {
+                                    <option value="@f">@Anzeige.Text(f)</option>
+                                }
+                            </select>
+                        </label>
+                        <label class="auswahl"><input type="checkbox" @bind="geburtsdatum" @bind:after="ExportAsync" /> Geburtsdatum statt Jahrgang</label>
+                        <label>Vorschau <textarea id="kaderexport" rows="8" readonly>@export</textarea></label>
+                        <button type="button" class="knopf" @onclick="KopierenAsync">In die Zwischenablage</button>
+                        @if (kopiert is not null) { <p class="fussnote" role="status">@kopiert</p> }
+                    </div>
+                </Dialogfenster>
+            </Aktionen>
+            <ChildContent>
+                <Datentabelle Bezeichnung="Kader" Zeilen="Kaderzeilen" Schluessel="p => p.PersonId" Kennung="k" Platzhalter="Name" Aktionen="Kaderaktionen" Zeilenklasse="@(p => p.ImKader ? null : "ersetzt")">
+                    <Spalten>
+                        <Spalte Titel="Name" Wert="@(p => p.Angepasst ? $"{p.Name} *" : p.Name)" Haupt Vertraulich />
+                        <Spalte Titel="Im Kader" Kennung="imkader" Wert="@(p => p.ImKader ? "ja" : "nein")" Filterbar />
+                        <Spalte Titel="Rolle" Wert="p => Anzeige.Text(p.Rolle)" Filterbar />
+                        <Spalte Titel="Nr." Kennung="nr" Wert="p => p.Rueckennummer" Zahl />
+                        <Spalte Titel="Position" Wert="p => p.Position" />
+                        <Spalte Titel="Jahrgang" Wert="p => p.Geburtsdatum?.Year" Breit Vertraulich />
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
+                            <Aktionsmenue Beschriftung="@($"Kader: {p.Name}")">
+                                <button type="button" @onclick="() => { kaderFuer = p; (rolle, nummer, position) = (p.Rolle, p.Rueckennummer, p.Position); }">Ändern</button>
+                                @if (p.ImKader) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.KaderSetzenAsync(Id, p.PersonId, false, p.Rolle, p.Rueckennummer, p.Position))">Herausnehmen</button> }
+                                else { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.KaderSetzenAsync(Id, p.PersonId, true, p.Rolle, p.Rueckennummer, p.Position))">Aufnehmen</button> }
+                                @if (p.Angepasst) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.KaderZuruecksetzenAsync(Id, p.PersonId))">Wie Rückmeldung</button> }
+                            </Aktionsmenue>
+                        </Spalte>
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+    }
+    else
+    {
+        <Abschnitt Titel="Ihre Rückmeldung" Kennung="rueckmeldung" Hinweis="@(a.RueckmeldungOffen.Erlaubt ? null : a.RueckmeldungOffen.Erklaerung)">
+            <ul class="fundliste">
+                @foreach (var p in Mitglieder)
+                {
+                    var e = Eingabe(p.PersonId);
+                    <li @key="p.PersonId">
+                        <p class="fund-kopf"><strong>@p.Name</strong>
+                            <span class="@(p.Antwort == Antwort.Zusage ? "status ok" : "status offen")">@Antworttext(p)</span>
+                        </p>
+                        @if (p.Von is not null)
                         {
-                            <option value="@f">@Anzeige.Text(f)</option>
+                            <p class="fussnote">@(p.Bemerkung is { } bm ? $"„{bm}“ – " : "")@p.Von, @Vereinszeit.Lokal(p.Zeitpunkt!.Value).ToString("dd.MM. HH:mm")</p>
                         }
-                    </select>
-                </label>
-                <label class="auswahl"><input type="checkbox" @bind="geburtsdatum" @bind:after="ExportAsync" /> Geburtsdatum statt Jahrgang</label>
-                <button type="button" class="knopf" @onclick="KopierenAsync">In die Zwischenablage</button>
-            </div>
-            <label>Vorschau <textarea id="kaderexport" rows="8" readonly>@export</textarea></label>
-            @if (kopiert is not null)
-            {
-                <p class="fussnote" role="status">@kopiert</p>
-            }
-        </section>
+                        @if (p.DarfAntworten)
+                        {
+                            <div class="antwort">
+                                <label>Hinweis (optional) <input @bind="e.Bemerkung" maxlength="200" placeholder="z. B. erst ab 11 Uhr" /></label>
+                                <button type="button" class="knopf" aria-label="@($"{p.Name} kommt mit")" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Zusage)">kommt mit</button>
+                                <button type="button" class="leise" aria-label="@($"{p.Name} kommt nicht mit")" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Absage)">kommt nicht mit</button>
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </Abschnitt>
     }
 
-    <section aria-labelledby="mitfahren" id="mitfahren">
-        <h2 id="mitfahren-titel">Mitfahrgelegenheiten</h2>
-        <div class="spalten">
-            <div>
-                <h3>Angebote</h3>
-                @if (a.Angebote.Count == 0)
-                {
-                    <p>Noch niemand bietet Plätze an.</p>
-                }
-                <ul class="fundliste">
-                    @foreach (var o in a.Angebote)
-                    {
-                        <li>
-                            <p class="fund-kopf"><strong>@o.Fahrer</strong> · @Anzeige.Text(o.Richtung) · @o.FreiePlaetze von @o.Plaetze frei</p>
-                            <p class="fussnote">@(o.Kindersitze > 0 ? $"{o.Kindersitze} Kindersitz(e)" : "kein Kindersitz")@(o.Rollstuhlplatz ? " · Rollstuhlplatz" : "")@(o.Abfahrt is { } ab ? $" · ab {ab}" : "")</p>
-                            @if (o.Mitfahrende.Count > 0)
-                            {
-                                <p>Fährt mit: @string.Join(", ", o.Mitfahrende)</p>
-                            }
-                            @if (o.Eigenes || a.Leitend)
-                            {
-                                <button type="button" data-webkern-rueckfrage="Wer schon einen Platz hat, braucht dann eine andere Mitfahrt." class="leise" @onclick="() => ZurueckziehenAsync(o.Id, null)">Angebot zurückziehen</button>
-                            }
-                        </li>
-                    }
-                </ul>
-                <h3>Gesuche</h3>
-                @if (a.Gesuche.Count == 0)
-                {
-                    <p>Niemand sucht eine Mitfahrgelegenheit.</p>
-                }
-                <ul class="fundliste">
-                    @foreach (var g in a.Gesuche)
-                    {
-                        var vorschlag = a.Vorschlag.FirstOrDefault(v => v.GesuchId == g.Id);
-                        var angebot = a.Angebote.FirstOrDefault(o => o.Id == vorschlag.AngebotId);
-                        <li>
-                            <p class="fund-kopf"><strong>@g.Person</strong> · @Anzeige.Text(g.Richtung) · @g.Plaetze Platz/Plätze@(g.Kindersitz ? " · Kindersitz" : "")@(g.Rollstuhl ? " · Rollstuhl" : "")</p>
-                            @if (g.Fahrer is not null)
-                            {
-                                <p><span class="status ok">fährt bei @g.Fahrer mit</span></p>
-                            }
-                            else if (angebot is not null)
-                            {
-                                <p>Vorschlag: bei @angebot.Fahrer
-                                    @if (angebot.DarfZuordnen)
-                                    {
-                                        <button type="button" class="knopf" @onclick="() => ZuordnenAsync(g.Id, angebot.Id)">bestätigen</button>
-                                    }
-                                    else
-                                    {
-                                        <small>(bestätigt @angebot.Fahrer oder die Übungsleitung)</small>
-                                    }
-                                </p>
-                            }
-                            else
-                            {
-                                <p class="fussnote">Noch kein passendes Angebot.</p>
-                            }
-                            @if (g.Eigenes || a.Leitend || (g.Fahrer is not null && a.Angebote.Any(o => o.Id == g.AngebotId && o.Eigenes)))
-                            {
-                                <button type="button" class="leise" @onclick="() => ZurueckziehenAsync(null, g.Id)">@(g.Eigenes ? "Gesuch zurückziehen" : "Mitfahrt lösen")</button>
-                            }
-                        </li>
-                    }
-                </ul>
-            </div>
-            <div>
-                @if (a.RueckmeldungOffen.Erlaubt || a.Leitend)
-                {
-                    <h3>Plätze anbieten</h3>
+    <Abschnitt Titel="Mitfahrgelegenheiten" Kennung="mitfahren">
+        <Aktionen>
+            @if (a.RueckmeldungOffen.Erlaubt || a.Leitend)
+            {
+                <Dialogfenster Knopf="Plätze anbieten" Titel="Plätze anbieten">
                     <form class="formular" @onsubmit="AnbietenAsync" @onsubmit:preventDefault>
                         <label>Richtung <select @bind="angebotEingabe.Richtung">@foreach (var r in Enum.GetValues<Fahrtrichtung>()) {<option value="@r">@Anzeige.Text(r)</option>}</select></label>
                         <label>Freie Plätze (ohne Fahrer/in) <input type="number" min="1" max="8" @bind="angebotEingabe.Plaetze" /></label>
@@ -248,14 +165,10 @@ else if (a is not null)
                         <label>Abfahrt (optional) <input @bind="angebotEingabe.Abfahrt" maxlength="120" placeholder="z. B. Vereinsheim" /></label>
                         <button type="submit" class="knopf">Plätze anbieten</button>
                     </form>
-                    var zugesagt = a.Teilnehmer.Where(t => t.DarfAntworten && t.Antwort == Antwort.Zusage && !a.Gesuche.Any(g => g.PersonId == t.PersonId)).ToList();
-                    @if (zugesagt.Count > 0)
-                    {
-                        if (gesuchEingabe.Kind is not { } gewaehlt || !zugesagt.Any(z => z.PersonId == gewaehlt))
-                        {
-                            gesuchEingabe.Kind = zugesagt[0].PersonId;
-                        }
-                        <h3>Mitfahrgelegenheit suchen</h3>
+                </Dialogfenster>
+                @if (zugesagt.Count > 0)
+                {
+                    <Dialogfenster Knopf="Mitfahrgelegenheit suchen" Titel="Mitfahrgelegenheit suchen">
                         <form class="formular" @onsubmit="SuchenAsync" @onsubmit:preventDefault>
                             <label>Für <select @bind="gesuchEingabe.Kind">@foreach (var z in zugesagt) {<option value="@z.PersonId">@z.Name</option>}</select></label>
                             <label>Richtung <select @bind="gesuchEingabe.Richtung">@foreach (var r in Enum.GetValues<Fahrtrichtung>()) {<option value="@r">@Anzeige.Text(r)</option>}</select></label>
@@ -264,11 +177,94 @@ else if (a is not null)
                             <label class="auswahl"><input type="checkbox" @bind="gesuchEingabe.Rollstuhl" /> fährt im Rollstuhl</label>
                             <button type="submit" class="knopf">Mitfahrgelegenheit suchen</button>
                         </form>
-                    }
+                    </Dialogfenster>
                 }
+            }
+        </Aktionen>
+        <ChildContent>
+            <div class="spalten">
+                <div>
+                    <h3>Angebote</h3>
+                    @if (a.Angebote.Count == 0) { <p>Noch niemand bietet Plätze an.</p> }
+                    <ul class="fundliste">
+                        @foreach (var o in a.Angebote)
+                        {
+                            <li @key="o.Id">
+                                <p class="fund-kopf"><strong>@o.Fahrer</strong> · @Anzeige.Text(o.Richtung) · @o.FreiePlaetze von @o.Plaetze frei</p>
+                                <p class="fussnote">@(o.Kindersitze > 0 ? $"{o.Kindersitze} Kindersitz(e)" : "kein Kindersitz")@(o.Rollstuhlplatz ? " · Rollstuhlplatz" : "")@(o.Abfahrt is { } ab ? $" · ab {ab}" : "")</p>
+                                @if (o.Mitfahrende.Count > 0) { <p>Fährt mit: @string.Join(", ", o.Mitfahrende)</p> }
+                                @if (o.Eigenes || a.Leitend)
+                                {
+                                    <button type="button" data-webkern-rueckfrage="Wer schon einen Platz hat, braucht dann eine andere Mitfahrt." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(o.Id, null))">Angebot zurückziehen</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
+                <div>
+                    <h3>Gesuche</h3>
+                    @if (a.Gesuche.Count == 0) { <p>Niemand sucht eine Mitfahrgelegenheit.</p> }
+                    <ul class="fundliste">
+                        @foreach (var g in a.Gesuche)
+                        {
+                            var vorschlag = a.Vorschlag.FirstOrDefault(v => v.GesuchId == g.Id);
+                            var angebot = a.Angebote.FirstOrDefault(o => o.Id == vorschlag.AngebotId);
+                            <li @key="g.Id">
+                                <p class="fund-kopf"><strong>@g.Person</strong> · @Anzeige.Text(g.Richtung) · @g.Plaetze Platz/Plätze@(g.Kindersitz ? " · Kindersitz" : "")@(g.Rollstuhl ? " · Rollstuhl" : "")</p>
+                                @if (g.Fahrer is not null)
+                                {
+                                    <p><span class="status ok">fährt bei @g.Fahrer mit</span></p>
+                                }
+                                else if (angebot is not null)
+                                {
+                                    <p>Vorschlag: bei @angebot.Fahrer
+                                        @if (angebot.DarfZuordnen)
+                                        {
+                                            <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.ZuordnenAsync(g.Id, angebot.Id))">bestätigen</button>
+                                        }
+                                        else
+                                        {
+                                            <small>(bestätigt @angebot.Fahrer oder die Übungsleitung)</small>
+                                        }
+                                    </p>
+                                }
+                                else
+                                {
+                                    <p class="fussnote">Noch kein passendes Angebot.</p>
+                                }
+                                @if (g.Eigenes || a.Leitend || (g.Fahrer is not null && a.Angebote.Any(o => o.Id == g.AngebotId && o.Eigenes)))
+                                {
+                                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(null, g.Id))">@(g.Eigenes ? "Gesuch zurückziehen" : "Mitfahrt lösen")</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
             </div>
-        </div>
-    </section>
+        </ChildContent>
+    </Abschnitt>
+
+    @if (antwortFuer is { } af)
+    {
+        <Dialogfenster @key="af.PersonId" Titel="@($"Rückmeldung für {af.Name}")" Offen Geschlossen="() => antwortFuer = null">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntwortenAsync(Id, af.PersonId, antwort, bemerkung))" @onsubmit:preventDefault>
+                <label>Antwort <select @bind="antwort"><option value="@Antwort.Zusage">kommt mit</option><option value="@Antwort.Absage">kommt nicht mit</option></select></label>
+                <label>Hinweis (optional) <input @bind="bemerkung" maxlength="200" placeholder="z. B. erst ab 11 Uhr" /></label>
+                <button type="submit">Speichern</button>
+            </form>
+        </Dialogfenster>
+    }
+    @if (kaderFuer is { } kf)
+    {
+        <Dialogfenster @key="kf.PersonId" Titel="@($"Kader: {kf.Name}")" Offen Geschlossen="() => kaderFuer = null">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KaderSetzenAsync(Id, kf.PersonId, true, rolle, nummer, position))" @onsubmit:preventDefault>
+                <label>Rolle <select @bind="rolle">@foreach (var r in Enum.GetValues<Kaderrolle>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
+                <label>Rückennummer <input type="number" min="0" max="999" class="schmal" @bind="nummer" /></label>
+                <label>Position <input @bind="position" maxlength="40" /></label>
+                <button type="submit">Im Kader speichern</button>
+            </form>
+        </Dialogfenster>
+    }
 }
 
 @code {
@@ -277,50 +273,67 @@ else if (a is not null)
     [Parameter] public Guid Id { get; set; }
 
     private AuswaertsAnsicht? a;
-    private string? ladefehler, fehler, kopiert;
-    private NaechsteSchritte? schritte;
+    private string? kopiert, bemerkung, position;
     private IReadOnlyList<(Guid PersonId, string Name, Kaderrolle Rolle)> kandidaten = [];
     private readonly Wettbewerbsentwurf leer = new(null, "", null, VereinPerfekt.Domain.Fremdergebnisse.Ergebnisquelle.Einfuegen, null);
-    private Guid? ergebnisse;
+    private Guid? ergebnisse, hinzu;
+    private Guid geladen;
     private readonly Dictionary<Guid, AntwortEingabe> antworten = [];
-    private readonly Dictionary<Guid, KaderEingabe> kaderwerte = [];
     private Kaderformat format;
     private bool geburtsdatum;
     private string export = "";
     private AngebotEingabe angebotEingabe = new();
     private GesuchEingabe gesuchEingabe = new();
+    private List<Teilnehmerzeile> zugesagt = [];
+    private Teilnehmerzeile? antwortFuer, kaderFuer;
+    private Antwort antwort = Antwort.Zusage;
+    private Kaderrolle rolle;
+    private int? nummer;
 
-    protected override async Task OnParametersSetAsync()
-    {
-        try
-        {
-            await LadenAsync();
-            if (a!.Leitend)
-            {
-                kandidaten = await Dienst.KaderkandidatenAsync(Id);
-            }
-        }
-        catch (FachlicherFehler f)
-        {
-            ladefehler = f.Message;
-        }
-    }
+    private IReadOnlyList<Teilnehmerzeile> Mitglieder => a!.Teilnehmer.Where(p => p.Mitglied).ToList();
 
-    private async Task LadenAsync()
+    private IReadOnlyList<Teilnehmerzeile> Kaderzeilen => a!.Teilnehmer.Where(p => p.ImKader || p.Antwort != Antwort.Absage || p.Angepasst).ToList();
+
+    private List<(Guid PersonId, string Name, Kaderrolle Rolle)> Weitere => kandidaten.Where(c => !a!.Teilnehmer.Any(t => t.PersonId == c.PersonId && t.ImKader)).ToList();
+
+    private RenderFragment<Tabellenauswahl<Teilnehmerzeile>> Antwortaktionen => w =>
+        @<text>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.AntwortenAsync(Id, id, Antwort.Zusage, null), n => $"Zusage eingetragen: {n}."))">Kommt mit</button>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.AntwortenAsync(Id, id, Antwort.Absage, null), n => $"Absage eingetragen: {n}."))">Kommt nicht mit</button>
+        </text>;
+
+    private RenderFragment<Tabellenauswahl<Teilnehmerzeile>> Kaderaktionen => w =>
+        @<text>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => KaderAsync(id, true), n => $"Im Kader: {n}."))">Aufnehmen</button>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => KaderAsync(id, false), n => $"Herausgenommen: {n}."))">Herausnehmen</button>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.KaderZuruecksetzenAsync(Id, id), n => $"Wie Rückmeldung: {n}."))">Wie Rückmeldung</button>
+        </text>;
+
+    protected override async Task LadenAsync()
     {
         a = await Dienst.AnsichtAsync(Id);
         ergebnisse = await Ergebnisse.ZuAuswaertsAsync(Id);
-        kaderwerte.Clear();
+        if (geladen != Id)
+        {
+            kandidaten = a.Leitend ? await Dienst.KaderkandidatenAsync(Id) : [];
+            geladen = Id;
+        }
+
         if (a.Leitend)
         {
             export = await Dienst.ExportAsync(Id, format, geburtsdatum);
         }
+
+        zugesagt = a.Teilnehmer.Where(t => t.DarfAntworten && t.Antwort == Antwort.Zusage && !a.Gesuche.Any(g => g.PersonId == t.PersonId)).ToList();
+        if (gesuchEingabe.Kind is not { } kind || !zugesagt.Any(z => z.PersonId == kind))
+        {
+            gesuchEingabe.Kind = zugesagt.FirstOrDefault()?.PersonId;
+        }
     }
 
-    private AntwortEingabe Eingabe(Guid p) => antworten.TryGetValue(p, out var e) ? e : antworten[p] = new AntwortEingabe();
+    private static string Antworttext(Teilnehmerzeile p) => p.Antwort is { } an ? Anzeige.Text(an) : "noch offen";
 
-    private KaderEingabe Kaderwert(Teilnehmerzeile p) =>
-        kaderwerte.TryGetValue(p.PersonId, out var k) ? k : kaderwerte[p.PersonId] = new KaderEingabe { Rolle = p.Rolle, Nummer = p.Rueckennummer, Position = p.Position };
+    private AntwortEingabe Eingabe(Guid p) => antworten.TryGetValue(p, out var e) ? e : antworten[p] = new AntwortEingabe();
 
     private async Task ExportAsync() => export = await Dienst.ExportAsync(Id, format, geburtsdatum);
 
@@ -342,87 +355,63 @@ else if (a is not null)
     private async Task<bool> ErgebnisseAnlegenAsync(Wettbewerbsentwurf e)
     {
         Guid neu = default;
-        await AusfuehrenAsync(async () =>
-        {
-            (neu, var folge) = await Ergebnisse.FuerAuswaertsAsync(Id, e);
-            return folge;
-        });
-        if (neu != default)
+        if (await AusfuehrenAsync(async () =>
+            {
+                (neu, var folge) = await Ergebnisse.FuerAuswaertsAsync(Id, e);
+                return folge;
+            }))
         {
             Navigation.NavigateTo($"ergebnisse/{neu}");
+            return true;
         }
 
-        StateHasChanged();
-        return neu != default;
+        return false;
     }
 
-    private Task WeiterleitenAsync() => AusfuehrenAsync(() => Dienst.WeiterleitenAsync(Id));
-
-    private Task AntwortenAsync(Guid kind, Antwort antwort) => AusfuehrenAsync(async () =>
+    private async Task AntwortenAsync(Guid kind, Antwort wie)
     {
-        var r = await Dienst.AntwortenAsync(Id, kind, antwort, Eingabe(kind).Bemerkung);
-        Eingabe(kind).Bemerkung = null;
-        return r;
-    });
+        if (await AusfuehrenAsync(() => Dienst.AntwortenAsync(Id, kind, wie, Eingabe(kind).Bemerkung)))
+        {
+            Eingabe(kind).Bemerkung = null;
+        }
+    }
 
-    private Task KaderAsync(Teilnehmerzeile p, bool imKader, KaderEingabe k) =>
-        AusfuehrenAsync(() => Dienst.KaderSetzenAsync(Id, p.PersonId, imKader, k.Rolle, k.Nummer, k.Position));
+    private Task<NaechsteSchritte> KaderAsync(Guid person, bool imKader)
+    {
+        var p = a!.Teilnehmer.Single(t => t.PersonId == person);
+        return Dienst.KaderSetzenAsync(Id, person, imKader, p.Rolle, p.Rueckennummer, p.Position);
+    }
 
-    private Task ZuruecksetzenAsync(Guid person) => AusfuehrenAsync(() => Dienst.KaderZuruecksetzenAsync(Id, person));
+    private async Task HinzuAsync()
+    {
+        var c = Weitere.FirstOrDefault(x => x.PersonId == hinzu);
+        if (await AusfuehrenAsync(() => c.PersonId == default ? throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte eine Person wählen.") : Dienst.KaderSetzenAsync(Id, c.PersonId, true, c.Rolle)))
+        {
+            hinzu = null;
+        }
+    }
 
-    private Task HinzuAsync(Guid person, Kaderrolle rolle) => AusfuehrenAsync(() => Dienst.KaderSetzenAsync(Id, person, true, rolle));
-
-    private Task AnbietenAsync() => AusfuehrenAsync(async () =>
+    private async Task AnbietenAsync()
     {
         var e = angebotEingabe;
-        var r = await Dienst.AnbietenAsync(Id, e.Richtung, e.Plaetze, e.Kindersitze, e.Rollstuhl, e.Abfahrt);
-        angebotEingabe = new();
-        return r;
-    });
+        if (await AusfuehrenAsync(() => Dienst.AnbietenAsync(Id, e.Richtung, e.Plaetze, e.Kindersitze, e.Rollstuhl, e.Abfahrt)))
+        {
+            angebotEingabe = new();
+        }
+    }
 
-    private Task SuchenAsync() => AusfuehrenAsync(async () =>
+    private async Task SuchenAsync()
     {
         var e = gesuchEingabe;
-        var kind = e.Kind ?? a!.Teilnehmer.FirstOrDefault(t => t.DarfAntworten && t.Antwort == Antwort.Zusage && !a.Gesuche.Any(g => g.PersonId == t.PersonId))?.PersonId
-                   ?? Guid.Empty;
-        var r = await Dienst.SuchenAsync(Id, kind, e.Richtung, e.Plaetze, e.Kindersitz, e.Rollstuhl);
-        gesuchEingabe = new();
-        return r;
-    });
-
-    private Task ZuordnenAsync(Guid gesuch, Guid angebot) => AusfuehrenAsync(() => Dienst.ZuordnenAsync(gesuch, angebot));
-
-    private Task ZurueckziehenAsync(Guid? angebot, Guid? gesuch) => AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(angebot, gesuch));
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
-    {
-        fehler = null;
-        kopiert = null;
-        try
+        if (await AusfuehrenAsync(() => Dienst.SuchenAsync(Id, e.Kind ?? Guid.Empty, e.Richtung, e.Plaetze, e.Kindersitz, e.Rollstuhl)))
         {
-            schritte = await aktion();
+            gesuchEingabe = new() { Kind = zugesagt.FirstOrDefault()?.PersonId };
         }
-        catch (FachlicherFehler f)
-        {
-            fehler = f.Message;
-            schritte = null;
-        }
-
-        await LadenAsync();
     }
 
     private sealed class AntwortEingabe
     {
         public string? Bemerkung { get; set; }
-    }
-
-    private sealed class KaderEingabe
-    {
-        public Kaderrolle Rolle { get; set; }
-
-        public int? Nummer { get; set; }
-
-        public string? Position { get; set; }
     }
 
     private sealed class AngebotEingabe

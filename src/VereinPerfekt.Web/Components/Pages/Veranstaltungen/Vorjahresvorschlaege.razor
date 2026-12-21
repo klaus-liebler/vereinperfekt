@@ -4,13 +4,8 @@
 @inject SchichtDienst Schichten
 
 @* Nach dem Duplizieren: was zu prüfen ist und wer beim letzten Mal dabei war (FA-1407, FA-1412). Nichts davon gilt, bevor die Leitung es bestätigt. *@
-<h2>Aus dem Vorbild</h2>
-<p>Übernommen von <a href="veranstaltungen/@Daten.VeranstaltungId">@Daten.Name</a> am @Daten.Datum.ToString("dd.MM.yyyy").</p>
-@if (Daten.Hinweise.Count > 0)
-{
-    <h3>Bitte prüfen</h3>
-    <ul>@foreach (var h in Daten.Hinweise) { <li>@h.Text @if (h.Link is { } link) { @(" ") <a href="@link" aria-label="@($"Ansehen: {h.Text}")">Ansehen</a> }</li> }</ul>
-}
+<Abschnitt Titel="Aus dem Vorbild">
+<Aktionen>
 @if (Daten.Leitung.Count + Daten.Aufgaben.Count + Daten.Helfer > 0)
 {
     <Dialogfenster Knopf="Wer war beim letzten Mal dabei?">
@@ -38,6 +33,18 @@
         }
     </Dialogfenster>
 }
+</Aktionen>
+<ChildContent>
+<div class="flaeche">
+<p>Übernommen von <a href="veranstaltungen/@Daten.VeranstaltungId">@Daten.Name</a> am @Daten.Datum.ToString("dd.MM.yyyy").</p>
+@if (Daten.Hinweise.Count > 0)
+{
+    <h3>Bitte prüfen</h3>
+    <ul>@foreach (var h in Daten.Hinweise) { <li>@h.Text @if (h.Link is { } link) { @(" ") <a href="@link" aria-label="@($"Ansehen: {h.Text}")">Ansehen</a> }</li> }</ul>
+}
+</div>
+</ChildContent>
+</Abschnitt>
 
 @code {
     [Parameter, EditorRequired] public Guid Id { get; set; }

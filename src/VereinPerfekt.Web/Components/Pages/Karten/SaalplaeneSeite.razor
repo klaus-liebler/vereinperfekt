@@ -1,43 +1,69 @@
 @page "/veranstaltungen/saalplaene"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Karten
 @inject SaalplanDienst Dienst
 @inject NavigationManager Navigation
 
 @* Saalpläne der Spielstätten, wiederverwendbar für jeden Kartenverkauf (UC-1501). *@
 <PageTitle>Saalpläne – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="veranstaltungen">Veranstaltungen</a></p>
-<h1>Saalpläne</h1>
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="Saalpläne" Zurueck="veranstaltungen" ZurueckText="Veranstaltungen" Unterzeile="Je Spielstätte einer, für jede Vorstellung wieder nutzbar; ohne feste Plätze brauchen Sie keinen">
+    <Dialogfenster Knopf="Saalplan" Titel="Saalplan anlegen" Neu>
+        <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+            <label>Name <input maxlength="200" required @bind="name" placeholder="z. B. Freilichtbühne" /></label>
+            <button type="submit">Anlegen</button>
+        </form>
+    </Dialogfenster>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (liste is not null)
 {
-    <p class="einleitung">Ein Saalplan gilt für die Spielstätte und lässt sich für jede Vorstellung wieder nehmen. Ohne feste Plätze brauchen Sie keinen.</p>
-    @if (liste.Count == 0) { <p>Noch keiner.</p> }
-    <ul class="fundliste">
-        @foreach (var s in liste) { <li @key="s.Id"><p><a href="veranstaltungen/saalplaene/@s.Id"><strong>@s.Name</strong></a>, @s.Plaetze Plätze</p></li> }
-    </ul>
-    <form class="filter" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
-        <label>Neuer Saalplan <input maxlength="200" required @bind="name" placeholder="z. B. Freilichtbühne" /></label>
-        <button type="submit">Anlegen</button>
-    </form>
+    <Datentabelle Bezeichnung="Saalpläne" Zeilen="liste" Schluessel="s => s.Id" Kennung="t" Ausgabename="Saalpläne" Leer="Noch keiner." Aktionen="Sammelaktionen">
+        <Spalten>
+            <Spalte Titel="Name" Wert="s => s.Name" Haupt Context="s"><a href="veranstaltungen/saalplaene/@s.Id">@s.Name</a></Spalte>
+            <Spalte Titel="Plätze" Wert="s => s.Plaetze" Zahl />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {s.Name}")">
+                    <a href="veranstaltungen/saalplaene/@s.Id">Plätze einzeichnen</a>
+                    <button type="button" @onclick="() => (umbenennen, neuerName) = (s, s.Name)">Umbenennen</button>
+                    <button type="button" data-webkern-rueckfrage="Laufende Verkäufe behalten ihn." @onclick="() => AusfuehrenAsync(() => Dienst.AusblendenAsync(s.Id))">Ausblenden</button>
+                </Aktionsmenue>
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (umbenennen is { } u)
+{
+    <Dialogfenster @key="u.Id" Titel="@($"{u.Name} umbenennen")" Offen Geschlossen="() => umbenennen = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmbenennenAsync(u.Id, neuerName))" @onsubmit:preventDefault>
+            <label>Name <input maxlength="200" required @bind="neuerName" /></label>
+            <button type="submit">Speichern</button>
+        </form>
+    </Dialogfenster>
 }
 
 @code {
     private IReadOnlyList<Saalplanzeile>? liste;
-    private FachlicherFehler? fehler;
-    private string name = "";
+    private Saalplanzeile? umbenennen;
+    private string name = "", neuerName = "";
 
-    protected override async Task OnInitializedAsync()
-    {
-        try { liste = await Dienst.ListeAsync(); }
-        catch (FachlicherFehler f) { fehler = f; }
-    }
+    private RenderFragment<Tabellenauswahl<Saalplanzeile>> Sammelaktionen => w =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Laufende Verkäufe behalten sie." @onclick="@(() => SammelnAsync(w, id => Dienst.AusblendenAsync(id), n => n == 1 ? "1 Saalplan ausgeblendet." : $"{n} Saalpläne ausgeblendet."))">Ausblenden</button>;
+
+    protected override async Task LadenAsync() => liste = await Dienst.ListeAsync();
 
     private async Task AnlegenAsync()
     {
-        fehler = null;
-        try { Navigation.NavigateTo($"veranstaltungen/saalplaene/{(await Dienst.AnlegenAsync(name)).Id}"); }
-        catch (FachlicherFehler f) { fehler = f; }
+        var id = Guid.Empty;
+        if (await AusfuehrenAsync(async () =>
+        {
+            id = (await Dienst.AnlegenAsync(name)).Id;
+            return null!;
+        }))
+        {
+            Navigation.NavigateTo($"veranstaltungen/saalplaene/{id}");
+        }
     }
 }

@@ -22,11 +22,11 @@ Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansi
 
 | Art | Seiten |
 |---|---|
-| Tabelle | Mitglieder, Räume und Plätze, Ausstattung, Reservierungen, Inventar, Turniere, Auswärtsturniere, Fremdergebnisse, Veranstaltungen, Läufe (Anmeldungen, Ergebnisse), Aufgaben, Beschlüsse, Ordnungen, Sponsoren, Pakete, Förderanträge, Spendenaktionen, Buchungen, Barkasse, Offene Forderungen, Spenden, Kategorien, Pflichtstunden, Vergütung, Auszahlungen, Beitragslauf und Einzug (Positionen), Kassenprüfungen, Ehrungen, Geburtstage, Verbände, Nachrichten, Postausgang, Shop (Artikel, Bestellungen, Absatz), Fundsachen, Saalpläne, Vorlagen, Ferien, Kader und Anwesenheit |
+| Tabelle | Mitglieder, Räume und Plätze, Ausstattung, Reservierungen, Inventar, Turniere, Auswärtsturniere, Fremdergebnisse, Veranstaltungen, Läufe (Anmeldungen, Ergebnisse), Aufgaben, Beschlüsse, Ordnungen, Sponsoren, Pakete, Förderanträge, Spendenaktionen, Buchungen, Barkasse, Offene Forderungen, Spenden, Kategorien, Pflichtstunden, Vergütung, Auszahlungen, Beitragslauf und Einzug (Positionen), Kassenprüfungen, Ehrungen, Geburtstage, Verbände, Nachrichten, Postausgang, Shop (Artikel, Bestellungen, Absatz), Fundsachen, Saalpläne, Vorlagen, Ferien, Kader und Anwesenheit, Regeln aus der Satzung, Postausgang (Filter und Ausschnitt in der Datenbank) |
 | Baumtabelle | Organigramm; Kategorien der Buchhaltung, sobald sie Ebenen bekommen |
-| Panels | Online-Anträge, Freigabe von Abrechnungen, Kontoauszug zuordnen, Verlustmeldungen |
+| Panels | Online-Anträge, Freigabe von Abrechnungen, Kontoauszug zuordnen, Verlustmeldungen, Umlaufbeschlüsse, Anträge zur Versammlung, Meine Shopbestellungen, Schichtplan (Helfer tragen sich am Handy ein), Angebote und Gesuche der Mitfahrbörse |
 | Kalender | Belegungsplan, Training und Proben, Veranstaltungen (Umschalter) |
-| Formular | Vereinsprofil, Regeln aus der Satzung, Einbettung, Vereinskonto, Mitglied aufnehmen, Turnier und Training anlegen, Mitgliederimport, Beitragslauf und Einzug vorbereiten |
+| Formular | Vereinsprofil, Einbettung, Vereinskonto, Mitglied aufnehmen, Turnier und Training anlegen, Mitgliederimport, Beitragslauf und Einzug vorbereiten, Ferien aus einer Kalenderdatei (Vorschau mit vorgewählten Häkchen), Regeltermin und Termin ändern |
 | Detailseite | Person, Raum, Gegenstand, Veranstaltung, Versammlung, Turnier (Einstellungen), Auswärtsturnier, Lauf, Sponsor, Vertrag, Förderantrag, Ordnung, Artikel, Gruppe, Kartenverkauf |
 
 ## Ausnahmen

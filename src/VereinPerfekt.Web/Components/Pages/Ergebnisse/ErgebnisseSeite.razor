@@ -9,38 +9,37 @@
 
 @* Modul 11: Liga, Pokal und fremde Turniere unserer Mannschaften (UC-1101, UC-1102). *@
 <PageTitle>Ergebnisse – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Liga und Ergebnisse" />
-<p class="einleitung">Wettbewerbe, die Verbände und andere Vereine führen. Eigene Turniere stehen unter <a href="turniere">Turniere</a>.</p>
-@if (Fehler is not null) { <p class="hinweis" role="alert">@Fehler.Message</p> }
-
-@if (zeilen.Count == 0)
-{
-    <p>Noch sind keine Wettbewerbe eingetragen.</p>
-}
-<ul class="fundliste">
-    @foreach (var z in zeilen)
+<Seitenkopf Titel="Liga und Ergebnisse" Unterzeile="Wettbewerbe, die Verbände und andere Vereine führen">
+    <a href="turniere">Eigene Turniere</a>
+    @if (mannschaften.Count > 0)
     {
-        <li @key="z.Id">
-            <p class="fund-kopf"><a href="ergebnisse/@z.Id"><strong>@z.Bezeichnung</strong></a> · @z.Mannschaft @if (z.Platz is { } p) { <span class="status ok">Platz @p</span> }</p>
-            @if (z.Letztes is { } l) { <p>Zuletzt: @l.Heim – @l.Gast <strong>@l.PunkteHeim:@l.PunkteGast</strong></p> }
-            @if (z.Naechstes is { } n) { <p>Als Nächstes: @n.Tag?.ToString("ddd dd.MM.", Kultur) @n.Beginn?.ToString("HH:mm") @n.Heim – @n.Gast</p> }
-        </li>
+        <Dialogfenster Knopf="Wettbewerb" Neu Klasse="knopf" Titel="Wettbewerb eintragen">
+            <label>Mannschaft <select @bind="einheit">@foreach (var m in mannschaften) { <option value="@m.EinheitId">@m.Name</option> }</select></label>
+            <Wettbewerbsformular Angaben="leer" Quellen="Dienst.Quellen" Knopf="Eintragen" Speichern="AnlegenAsync" />
+            <p class="fussnote">Ein Auswärtsturnier bekommt seine Ergebnisse auf der Seite des Turniers unter <a href="auswaerts">Auswärts</a>.</p>
+        </Dialogfenster>
     }
-</ul>
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
 
-@if (mannschaften.Count > 0)
+@if (zeilen is { } zs)
 {
-    <Dialogfenster Knopf="Wettbewerb eintragen" Neu>
-        <label>Mannschaft <select @bind="einheit">@foreach (var m in mannschaften) { <option value="@m.EinheitId">@m.Name</option> }</select></label>
-        <Wettbewerbsformular Angaben="leer" Quellen="Dienst.Quellen" Knopf="Eintragen" Speichern="AnlegenAsync" />
-        <p class="fussnote">Ein Auswärtsturnier bekommt seine Ergebnisse auf der Seite des Turniers unter <a href="auswaerts">Auswärts</a>.</p>
-    </Dialogfenster>
+    <Datentabelle Bezeichnung="Wettbewerbe" Zeilen="zs" Kennung="t" Ausgabename="Wettbewerbe" Platzhalter="Wettbewerb, Mannschaft" Leer="Noch sind keine Wettbewerbe eingetragen.">
+        <Spalten>
+            <Spalte Titel="Wettbewerb" Wert="z => z.Bezeichnung" Haupt Context="z"><a href="ergebnisse/@z.Id">@z.Bezeichnung</a></Spalte>
+            <Spalte Titel="Mannschaft" Wert="z => z.Mannschaft" Filterbar />
+            <Spalte Titel="Platz" Wert="z => z.Platz" Zahl />
+            <Spalte Titel="Zuletzt" Kennung="zuletzt" Wert="z => Spiel(z.Letztes, true)" />
+            <Spalte Titel="Als Nächstes" Kennung="naechstes" Wert="z => Spiel(z.Naechstes, false)" Breit />
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private readonly Wettbewerbsentwurf leer = new(null, "", null, Ergebnisquelle.Einfuegen, null);
-    private IReadOnlyList<Wettbewerbszeile> zeilen = [];
+    private IReadOnlyList<Wettbewerbszeile>? zeilen;
     private IReadOnlyList<VereinPerfekt.Domain.Verein.Einheitsangaben> mannschaften = [];
     private Guid einheit;
 
@@ -50,6 +49,10 @@
         mannschaften = await Dienst.MannschaftenAsync();
         einheit = einheit == Guid.Empty ? (mannschaften.FirstOrDefault(m => m.Art == VereinPerfekt.Domain.Verein.Einheitsart.Gruppe) ?? mannschaften.FirstOrDefault())?.EinheitId ?? Guid.Empty : einheit;
     }
+
+    private static string? Spiel(Spielzeile? s, bool mitErgebnis) => s is null ? null
+        : mitErgebnis ? $"{s.Heim} – {s.Gast} {s.PunkteHeim}:{s.PunkteGast}"
+        : $"{s.Tag?.ToString("ddd dd.MM.", Kultur)} {s.Beginn?.ToString("HH:mm")} {s.Heim} – {s.Gast}".Trim();
 
     private async Task<bool> AnlegenAsync(Wettbewerbsentwurf e)
     {

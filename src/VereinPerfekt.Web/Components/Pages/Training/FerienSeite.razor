@@ -1,234 +1,156 @@
 @page "/training/ferien"
+@rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
 @inject FerienDienst Dienst
 @inject TrainingDienst Training
 
-@* Ferien der Gruppen (FA-702): Liste, von Hand eintragen, Schulferien aus einer Kalenderdatei hochladen, Vorschau, übernehmen. Die Vorschau schickt nur die ausgewählten Zeiträume zurück. *@
+@* Ferien der Gruppen (FA-702): von Hand eintragen oder Schulferien aus einer Kalenderdatei hochladen, Vorschau, übernehmen. *@
 <PageTitle>Ferien – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Ferien" Zurueck="training" ZurueckText="Training und Proben" />
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="Ferien" Zurueck="training" ZurueckText="Training und Proben" Unterzeile="Regeltermine fallen aus, außer denen mit „auch in den Ferien“">
+    @if (einheiten.Count > 0)
+    {
+        <Dialogfenster Knopf="Kalenderdatei hochladen" Titel="Schulferien aus Kalenderdatei">
+            <p>Die <a href="https://www.kmk.org/service/ferienregelung/ferienkalender.html" target="_blank" rel="noopener">Kultusministerkonferenz</a> bietet die Schulferien je Bundesland als Kalenderdatei an. Vor dem Eintragen kommt eine Vorschau.</p>
+            <form class="formular" @onsubmit="HochladenAsync" @onsubmit:preventDefault>
+                @GiltFuer
+                <label>Kalenderdatei (.ics, höchstens @(Ferienkalender.HoechstensBytes / 1024) KB) <InputFile OnChange="e => datei = e.File" accept=".ics,text/calendar" required /></label>
+                <button type="submit">Vorschau anzeigen</button>
+            </form>
+        </Dialogfenster>
+        <Dialogfenster Knopf="Ferien" Neu Klasse="knopf" Titel="Ferien eintragen">
+            <form class="formular" @onsubmit="EintragenAsync" @onsubmit:preventDefault>
+                @GiltFuer
+                <label>Anlass, für alle sichtbar <input maxlength="100" required placeholder="z. B. Weihnachtsferien" @bind="anlass" /></label>
+                <label>Erster Tag <input type="date" required @bind="von" /></label>
+                <label>Letzter Tag <input type="date" required @bind="bis" /></label>
+                <button type="submit">Eintragen</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 
 @if (vorschau is { } v)
 {
-    <h2>Vorschau für @einheiten.FirstOrDefault(e => e.EinheitId == EinheitId)?.Name</h2>
-    <p>Noch ist nichts eingetragen.</p>
-    @if (v.Zeilen.Count == 0)
-    {
-        <p>In der Datei stehen keine kommenden Zeiträume.</p>
-    }
-    else
-    {
-        <form class="formular" method="post" @formname="uebernehmen" @onsubmit="UebernehmenAsync">
-            <AntiforgeryToken />
-            <input type="hidden" name="EinheitId" value="@EinheitId" />
-            <input type="hidden" name="Uebernehmen" value="true" />
-            <fieldset>
-                <legend>Was übernommen wird</legend>
-                @foreach (var z in v.Zeilen)
-                {
-                    <label class="auswahl">
-                        <input type="checkbox" name="Auswahl" value="@Wert(z.Zeit)" checked="@z.Vorausgewaehlt" disabled="@(z.Stand == Ferienstand.Vorhanden)" />
-                        <span>
-                            <strong>@z.Zeit.Name</strong>: @Zeitraum(z.Zeit)<br />
-                            @(z.Stand switch
-                            {
-                                Ferienstand.Vorhanden => "schon eingetragen",
-                                Ferienstand.Geaendert => $"ändert den Eintrag {Zeitraum(z.Bisher!)}",
-                                Ferienstand.Aufgehoben => "war eingetragen und wurde aufgehoben",
-                                _ => "neu",
-                            })@(z.Betroffen > 0 ? $", {z.Betroffen} {(z.Betroffen == 1 ? "Termin fällt" : "Termine fallen")} dadurch aus" : "")
-                        </span>
-                    </label>
-                }
-            </fieldset>
-            <button type="submit" class="knopf">Auswahl übernehmen</button>
-        </form>
-    }
-    @if (v.Vergangen > 0)
-    {
-        <p>@v.Vergangen vergangene @(v.Vergangen == 1 ? "Zeitraum" : "Zeiträume") ausgelassen.</p>
-    }
-    @if (v.Uebersprungen.Count > 0)
-    {
-        <p>Nicht übernehmbar:</p>
-        <ul>
-            @foreach (var u in v.Uebersprungen)
-            {
-                <li>@u</li>
-            }
-        </ul>
-    }
-    <p><a href="training/ferien">Andere Datei wählen</a></p>
-}
-else if (Uebernehmen)
-{
-    @* Das Absenden der Vorschau braucht ihr Formular auch hier; die Datei selbst liegt dann nicht mehr vor *@
-    <form hidden method="post" @formname="uebernehmen" @onsubmit="UebernehmenAsync"><AntiforgeryToken /></form>
-    <p><a href="training/ferien">Andere Datei wählen</a></p>
-}
-else
-{
-    <p class="einleitung">In den Ferien fallen die Regeltermine aus. Ferien des Vereins gelten für alle Gruppen, Ferien einer Abteilung für ihre Gruppen. Regeltermine mit „auch in den Ferien“ finden statt.</p>
-    <div class="spalten erfassung">
-    <section aria-labelledby="liste">
-        <h2 id="liste">Eingetragen</h2>
-        @if (ferien.Count == 0)
+    <Abschnitt Titel="@($"Vorschau für {einheiten.FirstOrDefault(e => e.EinheitId == vorschaufuer)?.Name}")" Kennung="vorschau" Hinweis="Noch ist nichts eingetragen.">
+        @if (v.Zeilen.Count == 0) { <p>In der Datei stehen keine kommenden Zeiträume.</p> }
+        else
         {
-            <p>Nichts eingetragen.</p>
+            <form class="formular" @onsubmit="UebernehmenAsync" @onsubmit:preventDefault>
+                <fieldset>
+                    <legend>Was übernommen wird</legend>
+                    @foreach (var z in v.Zeilen)
+                    {
+                        <label class="auswahl" @key="z">
+                            <input type="checkbox" checked="@auswahl.Contains(z.Zeit)" disabled="@(z.Stand == Ferienstand.Vorhanden)" @onchange="e => _ = e.Value is true ? auswahl.Add(z.Zeit) : auswahl.Remove(z.Zeit)" />
+                            <span><strong>@z.Zeit.Name</strong>: @Zeitraum(z.Zeit)<br />@Stand(z)@(z.Betroffen > 0 ? $", {z.Betroffen} {(z.Betroffen == 1 ? "Termin fällt" : "Termine fallen")} dadurch aus" : "")</span>
+                        </label>
+                    }
+                </fieldset>
+                <div class="knopfreihe">
+                    <button type="submit" class="knopf" disabled="@(auswahl.Count == 0)">Auswahl übernehmen</button>
+                    <button type="button" class="leise" @onclick="() => vorschau = null">Verwerfen</button>
+                </div>
+            </form>
         }
-        <ul class="fundliste">
-            @foreach (var f in ferien)
-            {
-                <li>
-                    <p><strong>@f.Bezeichnung</strong>: @Zeitraum(new(f.Bezeichnung, f.Von, f.Bis))</p>
-                    <p>@f.Einheit</p>
-                    @if (f.DarfAufheben)
-                    {
-                        <form method="post" @formname="@($"aufheben-{f.Id:N}")" @onsubmit="() => AufhebenAsync(f.Id)">
-                            <AntiforgeryToken />
-                            <button type="submit" class="leise" aria-label="@($"{f.Bezeichnung} aufheben")">aufheben</button>
-                        </form>
-                    }
-                </li>
-            }
-        </ul>
-    </section>
-    <div>
-    @if (einheiten.Count == 0)
-    {
-        <p>Ferien trägt ein, wer eine Gruppe oder Abteilung leitet, für den ganzen Verein Vorstand oder Geschäftsführung.</p>
-    }
-    else
-    {
-    <section aria-labelledby="eintragen">
-        <h2 id="eintragen">Von Hand eintragen</h2>
-        <form class="formular" method="post" @formname="eintragen" @onsubmit="EintragenAsync">
-            <AntiforgeryToken />
-            <label>
-                Gilt für
-                <select name="EinheitId">
-                    @foreach (var e in einheiten)
-                    {
-                        <option value="@e.EinheitId" selected="@(e.EinheitId == EinheitId)">@e.Name</option>
-                    }
-                </select>
-            </label>
-            <label>Anlass, für alle sichtbar <input name="Anlass" value="@Anlass" maxlength="100" required placeholder="z. B. Weihnachtsferien" /></label>
-            <label>Erster Tag <input type="date" name="Von" value="@Von?.ToString("yyyy-MM-dd")" required /></label>
-            <label>Letzter Tag <input type="date" name="Bis" value="@Bis?.ToString("yyyy-MM-dd")" required /></label>
-            <button type="submit">Eintragen</button>
-        </form>
-    </section>
-    <section aria-labelledby="datei">
-    <h2 id="datei">Schulferien aus Kalenderdatei</h2>
-    <p>Die <a href="https://www.kmk.org/service/ferienregelung/ferienkalender.html" rel="noopener">Kultusministerkonferenz</a> bietet die Schulferien je Bundesland als Kalenderdatei (.ics) an. Bitte dort herunterladen und hier auswählen. Vor dem Eintragen zeigt eine Vorschau, was sich ändert.</p>
-    <p>Bewegliche Ferientage legt jede Schule selbst fest. Sie lassen sich oben von Hand eintragen.</p>
-    <form class="formular" method="post" enctype="multipart/form-data" @formname="hochladen" @onsubmit="HochladenAsync">
-        <AntiforgeryToken />
-        <label>
-            Gilt für
-            <select name="EinheitId">
-                @foreach (var e in einheiten)
-                {
-                    <option value="@e.EinheitId" selected="@(e.EinheitId == EinheitId)">@e.Name</option>
-                }
-            </select>
-        </label>
-        <label>Kalenderdatei (.ics, höchstens @(Ferienkalender.HoechstensBytes / 1024) KB) <input type="file" name="Datei" accept=".ics,text/calendar" required /></label>
-        <button type="submit" class="knopf">Vorschau anzeigen</button>
-    </form>
-    </section>
-    }
-    </div>
-    </div>
+        @if (v.Vergangen > 0) { <p>@v.Vergangen vergangene @(v.Vergangen == 1 ? "Zeitraum" : "Zeiträume") ausgelassen.</p> }
+        @if (v.Uebersprungen.Count > 0) { <p>Nicht übernehmbar:</p><ul>@foreach (var u in v.Uebersprungen) { <li>@u</li> }</ul> }
+    </Abschnitt>
 }
+
+<Datentabelle Bezeichnung="Ferien" Zeilen="ferien" Schluessel="f => f.Id" Kennung="t" Ausgabename="Ferien" Leer="Nichts eingetragen." Platzhalter="Anlass, Gruppe" Aktionen="@(ferien.Any(f => f.DarfAufheben) ? Sammelaktionen : null)">
+    <Spalten>
+        <Spalte Titel="Anlass" Wert="f => f.Bezeichnung" Haupt />
+        <Spalte Titel="Erster Tag" Kennung="von" Wert="f => f.Von" />
+        <Spalte Titel="Letzter Tag" Kennung="bis" Wert="f => f.Bis" Filterbar="false" />
+        <Spalte Titel="Gilt für" Kennung="einheit" Wert="f => f.Einheit" Filterbar />
+        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="f">
+            @if (f.DarfAufheben) { <Aktionsmenue Beschriftung="@($"Aktionen für {f.Bezeichnung}, {f.Einheit}")"><button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AufhebenAsync(f.Id))">Aufheben</button></Aktionsmenue> }
+        </Spalte>
+    </Spalten>
+</Datentabelle>
+@if (geladen && einheiten.Count == 0) { <p class="fussnote">Ferien trägt ein, wer eine Gruppe oder Abteilung leitet, für den ganzen Verein Vorstand oder Geschäftsführung.</p> }
 
 @code {
-    private const string Tagformat = "yyyyMMdd";
     private IReadOnlyList<Einheitsangaben> einheiten = [];
     private IReadOnlyList<FerienAnsicht> ferien = [];
+    private readonly HashSet<Ferienzeitraum> auswahl = [];
     private Ferienvorschau? vorschau;
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
+    private IBrowserFile? datei;
+    private Guid einheit;
+    private string? anlass;
+    private DateOnly? von, bis;
+    private bool geladen;
 
-    [SupplyParameterFromForm] private Guid EinheitId { get; set; }
+    private RenderFragment GiltFuer =>
+        @<label>Gilt für <select @bind="einheit">@foreach (var e in einheiten) { <option value="@e.EinheitId">@e.Name</option> }</select></label>;
 
-    [SupplyParameterFromForm(FormName = "eintragen")] private string? Anlass { get; set; }
+    private RenderFragment<Tabellenauswahl<FerienAnsicht>> Sammelaktionen => a =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Die Termine in dieser Zeit finden wieder statt." @onclick="@(() => SammelnAsync(a, id => Dienst.AufhebenAsync(id), n => $"Aufgehoben: {n}."))">Aufheben</button>;
 
-    [SupplyParameterFromForm(FormName = "eintragen")] private DateOnly? Von { get; set; }
-
-    [SupplyParameterFromForm(FormName = "eintragen")] private DateOnly? Bis { get; set; }
-
-    [SupplyParameterFromForm(FormName = "hochladen")] private IFormFile? Datei { get; set; }
-
-    [SupplyParameterFromForm(FormName = "uebernehmen")] private string[]? Auswahl { get; set; }
-
-    [SupplyParameterFromForm(FormName = "uebernehmen")] private bool Uebernehmen { get; set; }
-
-    protected override async Task OnInitializedAsync()
+    protected override async Task LadenAsync()
     {
         einheiten = await Training.PlanbareEinheitenAsync();
         ferien = await Dienst.ListeAsync();
+        einheit = einheiten.Any(e => e.EinheitId == einheit) ? einheit : einheiten.FirstOrDefault()?.EinheitId ?? default;
+        geladen = true;
     }
 
-    private Task EintragenAsync() => AusfuehrenAsync(async () =>
+    private async Task EintragenAsync()
     {
-        if (Von is not { } von || Bis is not { } bis)
+        if (await AusfuehrenAsync(() => Dienst.EintragenAsync(einheit, anlass, von ?? default, bis ?? default)))
         {
-            throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte den Zeitraum angeben.");
+            (anlass, von, bis) = (null, null, null);
         }
-
-        schritte = await Dienst.EintragenAsync(EinheitId, Anlass, von, bis);
-        (Anlass, Von, Bis) = (null, null, null);
-        ferien = await Dienst.ListeAsync();
-    });
-
-    private Task AufhebenAsync(Guid id) => AusfuehrenAsync(async () =>
-    {
-        schritte = await Dienst.AufhebenAsync(id);
-        ferien = await Dienst.ListeAsync();
-    });
+    }
 
     private Task HochladenAsync() => AusfuehrenAsync(async () =>
     {
-        if (Datei is not { Length: > 0 } datei)
+        if (datei is not { Size: > 0 } d)
         {
             throw new FachlicherFehler("DATEI_FEHLT", "Bitte eine Kalenderdatei auswählen.");
         }
 
-        if (datei.Length > Ferienkalender.HoechstensBytes)
+        if (d.Size > Ferienkalender.HoechstensBytes)
         {
             throw new FachlicherFehler("DATEI_ZU_GROSS", $"Die Datei ist größer als {Ferienkalender.HoechstensBytes / 1024} KB. Bitte nur die Ferientermine hochladen.");
         }
 
         using var speicher = new MemoryStream();
-        await datei.CopyToAsync(speicher);
-        vorschau = await Dienst.VorschauAsync(EinheitId, speicher.ToArray());
+        await using (var quelle = d.OpenReadStream(Ferienkalender.HoechstensBytes))
+        {
+            await quelle.CopyToAsync(speicher);
+        }
+
+        vorschau = await Dienst.VorschauAsync(einheit, speicher.ToArray());
+        vorschaufuer = einheit;
+        auswahl.Clear();
+        auswahl.UnionWith(vorschau.Zeilen.Where(z => z.Vorausgewaehlt).Select(z => z.Zeit));
+        return NaechsteSchritte.Mit("Bitte die Vorschau prüfen und übernehmen.");
     });
 
-    private Task UebernehmenAsync() => AusfuehrenAsync(async () =>
-        schritte = await Dienst.UebernehmenAsync(EinheitId, (Auswahl ?? []).Select(Lesen).OfType<Ferienzeitraum>().ToList()));
-
-    private async Task AusfuehrenAsync(Func<Task> aktion)
+    private async Task UebernehmenAsync()
     {
-        try
+        if (await AusfuehrenAsync(() => Dienst.UebernehmenAsync(vorschaufuer, auswahl)))
         {
-            await aktion();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
+            vorschau = null;
         }
     }
 
-    private static string Wert(Ferienzeitraum z) => $"{z.Von.ToString(Tagformat)}|{z.Bis.ToString(Tagformat)}|{Uri.EscapeDataString(z.Kennung ?? "")}|{z.Name}";
+    /// <summary>Die Vorschau gilt für diese Einheit, auch wenn im Dialog inzwischen eine andere gewählt ist.</summary>
+    private Guid vorschaufuer;
 
-    private static Ferienzeitraum? Lesen(string wert) =>
-        wert.Split('|', 4) is [var von, var bis, var kennung, var name] && DateOnly.TryParseExact(von, Tagformat, out var v) && DateOnly.TryParseExact(bis, Tagformat, out var b)
-            ? new(name, v, b, kennung.Length == 0 ? null : Uri.UnescapeDataString(kennung)) : null;
+    private static string Stand(Ferienzeile z) => z.Stand switch
+    {
+        Ferienstand.Vorhanden => "schon eingetragen",
+        Ferienstand.Geaendert => $"ändert den Eintrag {Zeitraum(z.Bisher!)}",
+        Ferienstand.Aufgehoben => "war eingetragen und wurde aufgehoben",
+        _ => "neu",
+    };
 
     private static string Zeitraum(Ferienzeitraum z) => z.Von == z.Bis ? z.Von.ToString("dd.MM.yyyy") : $"{z.Von:dd.MM.yyyy} bis {z.Bis:dd.MM.yyyy}";
 }

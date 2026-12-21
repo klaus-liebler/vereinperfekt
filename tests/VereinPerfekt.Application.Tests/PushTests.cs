@@ -135,7 +135,7 @@ public class PushTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await t.Auswaerts(db, await PersonAsync(db, "jonas.brinkmann")).WeiterleitenAsync(cup, A)).Meldung.ShouldContain("Mitteilungen aufs Handy für 1 Person(en)");
         var eintrag = await db.Q<Postausgangseintrag>().SingleAsync(e => e.PushaboId == geraet.Id && e.Link == $"auswaerts/{cup}", A);
         (eintrag.EmpfaengerPersonId, eintrag.Weg, eintrag.Link, eintrag.Adresse).ShouldBe((null, Zustellweg.Push, $"auswaerts/{cup}", null));   // folgt aus dem Gerät
-        (await Post(db, await PersonAsync(db, "jonas.brinkmann")).UebersichtAsync(A)).Single(z => z.Id == eintrag.Id).Adresse.ShouldBe("Chrome auf Android");
+        (await Post(db, await PersonAsync(db, "jonas.brinkmann")).SeiteAsync(new(), A)).Zeilen.Single(z => z.Id == eintrag.Id).Adresse.ShouldBe("Chrome auf Android");
         (eintrag.Betreff + eintrag.Text).ShouldNotContain("Noah");
 
         // Der Push-Dienst kennt das Gerät nicht mehr: ein Versuch, dann ist es abgemeldet und seine Schlüssel sind gelöscht.
@@ -148,7 +148,7 @@ public class PushTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Dienst(db, kerstin, vapid).MeineAsync(A)).ShouldBeEmpty();
         var abo = await db.Q<Pushabo>().AsNoTracking().SingleAsync(a => a.Id == geraet.Id, A);
         (abo.Endpunkt, abo.Auth).ShouldBe(("", ""));
-        (await Post(db, await PersonAsync(db, "jonas.brinkmann")).UebersichtAsync(A)).Single(z => z.Id == eintrag.Id).Stand.ShouldBe(Zustellstand.Fehlgeschlagen);
+        (await Post(db, await PersonAsync(db, "jonas.brinkmann")).SeiteAsync(new(), A)).Zeilen.Single(z => z.Id == eintrag.Id).Stand.ShouldBe(Zustellstand.Fehlgeschlagen);
     }
 
     [Fact]

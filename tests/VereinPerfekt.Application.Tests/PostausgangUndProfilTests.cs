@@ -64,9 +64,41 @@ public class PostausgangUndProfilTests(Testdatenbank t) : IClassFixture<Testdate
 
         await using (var db = t.Neu())
         {
-            var zeilen = await new Postausgang(db, new FesteAusfuehrung(Demodaten.Vorfuehrperson), Zeit).UebersichtAsync(A);
+            var zeilen = (await new Postausgang(db, new FesteAusfuehrung(Demodaten.Vorfuehrperson), Zeit).SeiteAsync(new(), A)).Zeilen;
             zeilen.Single(z => z.Adresse == "greta.postler@verein.example.org").Stand.ShouldBe(Zustellstand.Zugestellt);
         }
+    }
+
+    [Fact]
+    public async Task Postausgang_filtert_sortiert_und_zaehlt_in_der_Datenbank()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var p = new Postausgang(db, new FesteAusfuehrung(Demodaten.Vorfuehrperson), Zeit);
+        var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(Demodaten.Vorfuehrperson), Zeit);
+        foreach (var i in Enumerable.Range(1, 3))
+        {
+            p.Einstellen(vorgang, Demodaten.Vorfuehrperson, Zustellweg.Mail, $"seite{i}@verein.example.org", $"Seitentest {i}", "Text", i == 3 ? "Seitentest B" : "Seitentest A");
+        }
+
+        await db.SaveChangesAsync(A);
+        var eintraege = await db.Q<Postausgangseintrag>().Where(e => e.VorgangId == vorgang.Id).OrderBy(e => e.Betreff).ToListAsync(A);
+        db.Add(new Zustellversuch { PostausgangseintragId = eintraege[0].Id, Zeitpunkt = Zeit.GetUtcNow(), Endgueltig = true, Kanal = "Test", Bemerkung = "Postfach unbekannt" });
+        await db.SaveChangesAsync(A);
+
+        var (zeilen, gesamt) = await p.SeiteAsync(new("seitentest BRINKMANN", Sortierung: [(Postausgangsspalte.Betreff, true)], Anzahl: 2), A);
+        gesamt.ShouldBe(3);   // mehr, als der Ausschnitt zeigt
+        zeilen.Select(z => z.Betreff).ShouldBe(["Seitentest 3", "Seitentest 2"]);
+        (await p.SeiteAsync(new("seitentest", Sortierung: [(Postausgangsspalte.Anlass, true), (Postausgangsspalte.Betreff, false)], Ab: 1), A)).Zeilen.Select(z => z.Betreff).ShouldBe(["Seitentest 1", "Seitentest 2"]);
+        (await p.SeiteAsync(new(Anlass: ["Seitentest A"], Stand: [Zustellstand.Fehlgeschlagen], Weg: [Zustellweg.Mail]), A)).Zeilen.ShouldHaveSingleItem().Bemerkung.ShouldBe("Postfach unbekannt");
+        (await p.SeiteAsync(new(Anlass: ["Seitentest A"], Weg: [Zustellweg.Push]), A)).Gesamt.ShouldBe(0);
+        (await p.SeiteAsync(new(Nur: [eintraege[1].Id]), A)).Zeilen.ShouldHaveSingleItem().Betreff.ShouldBe("Seitentest 2");
+        foreach (var spalte in Enum.GetValues<Postausgangsspalte>())
+        {
+            (await p.SeiteAsync(new("seitentest", Sortierung: [(spalte, false)]), A)).Gesamt.ShouldBe(3);
+        }
+
+        (await p.AnlaesseAsync(A)).ShouldContain("Seitentest B");
     }
 
     [Fact]

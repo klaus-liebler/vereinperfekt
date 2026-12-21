@@ -12,90 +12,120 @@
 
 @* Ein Sponsor: Anschrift, Ansprechpartner, Kontaktverlauf, Verträge (UC-2401, UC-2403). *@
 <PageTitle>@(x?.Angaben.Name ?? "Sponsor") – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="sponsoren">Sponsoren</a></p>
-<h1>@(x?.Angaben.Name ?? "Sponsor")</h1>
+<Seitenkopf Titel="@(x?.Angaben.Name ?? "Sponsor")" Zurueck="sponsoren" ZurueckText="Sponsoren">
+    @if (x is { } k)
+    {
+        <Dialogfenster Knopf="Logo">
+            <p>Das Logo läuft auf den Turnier-Monitoren, solange ein Vertrag das vorsieht.</p>
+            <Fotowahl Adresse="@(k.LogoBildId is { } bild ? $"sponsoren/bild/{bild}" : null)" Alternativtext="@k.LogoText" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.LogoAsync(Id, inhalt, alt))" />
+        </Dialogfenster>
+        <Dialogfenster Knopf="Ändern" Titel="@($"{k.Angaben.Name} ändern")">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AendernAsync(Id, new(name, strasse, plz, ort, Guid.TryParse(betreuung, out var b) ? b : null)))" @onsubmit:preventDefault>
+                <label>Name <input maxlength="200" required @bind="name" /></label>
+                <label>Straße und Hausnummer <input maxlength="100" @bind="strasse" /></label>
+                <label>Postleitzahl <input maxlength="10" @bind="plz" /></label>
+                <label>Ort <input maxlength="100" @bind="ort" /></label>
+                <label>Zuständig bei uns <select @bind="betreuung"><option value="">noch niemand</option>@foreach (var p in k.Waehlbar) { <option value="@p.Id">@p.Name</option> }</select></label>
+                <button type="submit">Speichern</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
 @if (x is { } s)
 {
-    @if (s.LogoBildId is { } logo) { <p><img class="sponsorlogo" src="sponsoren/bild/@logo" alt="@s.LogoText" /></p> }
+    <Abschnitt Titel="Angaben">
+        @if (s.LogoBildId is { } logo) { <p><img class="sponsorlogo" src="sponsoren/bild/@logo" alt="@s.LogoText" /></p> }
+        <dl class="angaben">
+            <dt>Anschrift</dt><dd>@(Anschrift(s.Angaben) is { Length: > 0 } anschrift ? anschrift : "nicht eingetragen")</dd>
+            <dt>Zuständig bei uns</dt><dd>@(s.Waehlbar.FirstOrDefault(p => p.Id == s.Angaben.BetreuendePersonId)?.Name ?? (s.Angaben.BetreuendePersonId is null ? "noch niemand" : "nicht mehr im Sponsoringteam"))</dd>
+        </dl>
+    </Abschnitt>
     @if (s.Aufgaben.Any(a => !a.Erledigt))
     {
-        <h2>Zu tun</h2>
-        <Aufgabenliste Zeilen="s.Aufgaben.Where(a => !a.Erledigt).ToList()" Waehlbar="s.Waehlbar" OhneVeranstaltung Aktion="AusfuehrenAsync" />
+        <Abschnitt Titel="Zu tun"><Aufgabenliste Zeilen="s.Aufgaben.Where(a => !a.Erledigt).ToList()" Waehlbar="s.Waehlbar" OhneVeranstaltung Aktion="AusfuehrenAsync" /></Abschnitt>
     }
-    <h2 id="vertrag">Verträge</h2>
-    @if (s.Vertraege.Count == 0) { <p>Noch kein Vertrag.</p> }
-    <ul class="fundliste">
-        @foreach (var v in s.Vertraege)
-        {
-            <li @key="v.Id"><p class="fund-kopf"><a href="sponsoren/vertrag/@v.Id"><strong>@v.Paket</strong></a> <Vertragsstatus Stand="v.Stand" /></p>
-                <p class="fussnote">@v.Ab.ToString("dd.MM.yyyy") bis @v.LetzterTag.ToString("dd.MM.yyyy") · @Geld.Text(v.JahresbetragCent) im Jahr · @(v.LeistungenOffen == 0 ? "alle Gegenleistungen nachgewiesen" : $"{v.LeistungenOffen} von {v.LeistungenGesamt} Gegenleistungen offen")</p></li>
-        }
-    </ul>
-    <Dialogfenster Knopf="Vertrag anlegen" Neu>
-        @if (pakete.Count == 0) { <p>Dafür braucht es zuerst ein <a href="sponsoren/pakete">Sponsoringpaket</a>.</p> }
-        else
-        {
-            <form class="formular" @onsubmit="VertragAsync" @onsubmit:preventDefault>
-                <label>Paket <select @bind="paket" @bind:after="PreisUebernehmen">@foreach (var p in pakete) { <option value="@p.Id">@p.Angaben.Bezeichnung (@Geld.Text(p.Angaben.JahrespreisCent))@(p.Angaben.Kontingent is { } k ? $", {p.Vergeben} von {k} vergeben" : "")</option> }</select></label>
-                <label>Beginn <input type="date" required @bind="ab" /></label>
-                <label>Laufzeit in Monaten <input type="number" min="1" max="120" required @bind="monate" /></label>
-                <label>Betrag im Jahr in Euro, ohne Umsatzsteuer <input type="number" step="0.01" min="1" required @bind="betrag" /></label>
-                <label>Zahlung <select @bind="rhythmus">@foreach (var r in Enum.GetValues<Zahlungsrhythmus>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
-                <button type="submit">Vertrag anlegen</button>
-            </form>
-        }
-    </Dialogfenster>
-    <h2>Kontakte</h2>
-    <form class="formular" @onsubmit="KontaktAsync" @onsubmit:preventDefault>
-        <label>Anlass <select @bind="anlass">@foreach (var a in Enum.GetValues<Kontaktanlass>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
-        <label>Tag <input type="date" required max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="tag" /></label>
-        <label>Was wurde besprochen? <textarea rows="3" maxlength="4000" required @bind="notiz"></textarea></label>
-        <label>Nächster Schritt, falls nötig <input maxlength="200" @bind="weiter" /></label>
-        <label>bis zum <input type="date" @bind="bis" /></label>
-        <button type="submit">Kontakt notieren</button>
-    </form>
-    <ul class="fundliste">
-        @foreach (var k in s.Kontakte)
-        {
-            <li @key="k.Id"><p class="fund-kopf"><strong>@k.Tag.ToString("dd.MM.yyyy"), @Anzeige.Text(k.Anlass)</strong></p><p class="umbruch">@k.Text</p>@if (k.Wer is { } w) { <p class="fussnote">notiert von @w</p> }</li>
-        }
-    </ul>
-    <h2>Ansprechpartner</h2>
-    <ul class="fundliste">
-        @foreach (var a in s.Ansprechpartner)
-        {
-            <li @key="a.Id"><p class="fund-kopf"><strong>@a.Name</strong>@(a.Aufgabenbereich is { } b ? $", {b}" : "")</p>
-                <p>@if (a.Telefon is { } t) { <a href="tel:@t.Replace(" ", "")">@t</a> } @if (a.Mail is { } m) { <a href="mailto:@m">@m</a> }</p>
-                <button type="button" class="leise" aria-label="@($"{a.Name} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.AnsprechpartnerEntfernenAsync(a.Id))">Entfernen</button></li>
-        }
-    </ul>
-    <Dialogfenster Knopf="Ansprechpartner hinzufügen" Neu>
-        <form class="formular" @onsubmit="PartnerAsync" @onsubmit:preventDefault>
-            <label>Vorname <input maxlength="100" required @bind="vorname" /></label>
-            <label>Nachname <input maxlength="100" required @bind="nachname" /></label>
-            <label>Aufgabe in der Firma <input maxlength="100" @bind="bereich" /></label>
-            <label>Telefon <input type="tel" maxlength="50" @bind="telefon" /></label>
-            <label>Mail <input type="email" maxlength="200" @bind="mail" /></label>
-            <button type="submit">Hinzufügen</button>
-        </form>
-    </Dialogfenster>
-    <h2>Angaben</h2>
-    <Dialogfenster Knopf="Anschrift und Zuständigkeit">
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AendernAsync(Id, new(name, strasse, plz, ort, Guid.TryParse(betreuung, out var b) ? b : null)))" @onsubmit:preventDefault>
-            <label>Name <input maxlength="200" required @bind="name" /></label>
-            <label>Straße und Hausnummer <input maxlength="100" @bind="strasse" /></label>
-            <label>Postleitzahl <input maxlength="10" @bind="plz" /></label>
-            <label>Ort <input maxlength="100" @bind="ort" /></label>
-            <label>Zuständig bei uns <select @bind="betreuung"><option value="">noch niemand</option>@foreach (var p in s.Waehlbar) { <option value="@p.Id">@p.Name</option> }</select></label>
-            <button type="submit">Speichern</button>
-        </form>
-    </Dialogfenster>
-    <Dialogfenster Knopf="Logo">
-        <p>Das Logo läuft auf den Turnier-Monitoren, solange ein Vertrag das vorsieht.</p>
-        <Fotowahl Adresse="@(s.LogoBildId is { } bild ? $"sponsoren/bild/{bild}" : null)" Alternativtext="@s.LogoText" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.LogoAsync(Id, inhalt, alt))" />
-    </Dialogfenster>
+    <Abschnitt Titel="Verträge" Kennung="vertrag">
+        <Aktionen>
+            <Dialogfenster Knopf="Vertrag anlegen" Neu>
+                @if (pakete.Count == 0) { <p>Dafür braucht es zuerst ein <a href="sponsoren/pakete">Sponsoringpaket</a>.</p> }
+                else
+                {
+                    <form class="formular" @onsubmit="VertragAsync" @onsubmit:preventDefault>
+                        <label>Paket <select @bind="paket" @bind:after="PreisUebernehmen">@foreach (var p in pakete) { <option value="@p.Id">@p.Angaben.Bezeichnung (@Geld.Text(p.Angaben.JahrespreisCent))@(p.Angaben.Kontingent is { } k ? $", {p.Vergeben} von {k} vergeben" : "")</option> }</select></label>
+                        <label>Beginn <input type="date" required @bind="ab" /></label>
+                        <label>Laufzeit in Monaten <input type="number" min="1" max="120" required @bind="monate" /></label>
+                        <label>Betrag im Jahr in Euro, ohne Umsatzsteuer <input type="number" step="0.01" min="1" required @bind="betrag" /></label>
+                        <label>Zahlung <select @bind="rhythmus">@foreach (var r in Enum.GetValues<Zahlungsrhythmus>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
+                        <button type="submit">Vertrag anlegen</button>
+                    </form>
+                }
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Verträge" Zeilen="s.Vertraege" Schluessel="v => v.Id" Kennung="v" Ausgabename="@($"Verträge {s.Angaben.Name}")" Leer="Noch kein Vertrag.">
+                <Spalten>
+                    <Spalte Titel="Paket" Wert="v => v.Paket" Haupt Context="v"><a href="sponsoren/vertrag/@v.Id">@v.Paket</a></Spalte>
+                    <Spalte Titel="Stand" Wert="v => Vertragsstatus.Text(v.Stand)" Context="v"><Vertragsstatus Stand="v.Stand" /></Spalte>
+                    <Spalte Titel="Von" Wert="v => v.Ab" Breit />
+                    <Spalte Titel="Bis" Wert="v => v.LetzterTag" />
+                    <Spalte Titel="Im Jahr" Kennung="jahr" Wert="v => v.JahresbetragCent / 100m" Text="v => Geld.Text(v.JahresbetragCent)" Zahl Filterbar="false" />
+                    <Spalte Titel="Zahlung" Wert="v => Anzeige.Text(v.Rhythmus)" Breit />
+                    <Spalte Titel="Gegenleistungen" Kennung="leistungen" Wert="@(v => v.LeistungenOffen == 0 ? "alle nachgewiesen" : $"{v.LeistungenOffen} von {v.LeistungenGesamt} offen")" Breit />
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+    <Abschnitt Titel="Kontakte" Kennung="kontakte">
+        <Aktionen>
+            <Dialogfenster Knopf="Kontakt notieren" Neu>
+                <form class="formular" @onsubmit="KontaktAsync" @onsubmit:preventDefault>
+                    <label>Anlass <select @bind="anlass">@foreach (var a in Enum.GetValues<Kontaktanlass>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
+                    <label>Tag <input type="date" required max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="tag" /></label>
+                    <label>Was wurde besprochen? <textarea rows="3" maxlength="4000" required @bind="notiz"></textarea></label>
+                    <label>Nächster Schritt, falls nötig <input maxlength="200" @bind="weiter" /></label>
+                    <label>bis zum <input type="date" @bind="bis" /></label>
+                    <button type="submit">Kontakt notieren</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Kontakte" Zeilen="s.Kontakte" Schluessel="k => k.Id" Kennung="k" Leer="Noch kein Kontakt notiert.">
+                <Spalten>
+                    <Spalte Titel="Tag" Wert="k => k.Tag" />
+                    <Spalte Titel="Anlass" Wert="k => Anzeige.Text(k.Anlass)" />
+                    <Spalte Titel="Besprochen" Kennung="text" Wert="k => k.Text" Haupt Context="k"><span class="umbruch">@k.Text</span></Spalte>
+                    <Spalte Titel="Notiert von" Kennung="wer" Wert="k => k.Wer" Breit Vertraulich />
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+    <Abschnitt Titel="Ansprechpartner" Kennung="ansprechpartner">
+        <Aktionen>
+            <Dialogfenster Knopf="Ansprechpartner hinzufügen" Neu>
+                <form class="formular" @onsubmit="PartnerAsync" @onsubmit:preventDefault>
+                    <label>Vorname <input maxlength="100" required @bind="vorname" /></label>
+                    <label>Nachname <input maxlength="100" required @bind="nachname" /></label>
+                    <label>Aufgabe in der Firma <input maxlength="100" @bind="bereich" /></label>
+                    <label>Telefon <input type="tel" maxlength="50" @bind="telefon" /></label>
+                    <label>Mail <input type="email" maxlength="200" @bind="mail" /></label>
+                    <button type="submit">Hinzufügen</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Ansprechpartner" Zeilen="s.Ansprechpartner" Schluessel="a => a.Id" Kennung="a" Leer="Noch niemand eingetragen.">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="a => a.Name" Haupt Vertraulich />
+                    <Spalte Titel="Aufgabe" Wert="a => a.Aufgabenbereich" Breit />
+                    <Spalte Titel="Telefon" Wert="a => a.Telefon" Vertraulich Context="a">@if (a.Telefon is { } t) { <a href="tel:@t.Replace(" ", "")">@t</a> }</Spalte>
+                    <Spalte Titel="Mail" Wert="a => a.Mail" Vertraulich Context="a">@if (a.Mail is { } m) { <a href="mailto:@m">@m</a> }</Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="a"><Aktionsmenue Beschriftung="@($"Aktionen für {a.Name}")"><button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AnsprechpartnerEntfernenAsync(a.Id))">Entfernen</button></Aktionsmenue></Spalte>
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
 }
 
 @code {
@@ -123,6 +153,8 @@
             PreisUebernehmen();
         }
     }
+
+    private static string Anschrift(Sponsorangaben a) => string.Join(", ", new[] { a.Strasse, $"{a.Postleitzahl} {a.Ort}".Trim() }.Where(t => !string.IsNullOrEmpty(t)));
 
     private void PreisUebernehmen() => betrag = pakete.FirstOrDefault(p => p.Id.ToString() == paket)?.Angaben.JahrespreisCent / 100m;
 

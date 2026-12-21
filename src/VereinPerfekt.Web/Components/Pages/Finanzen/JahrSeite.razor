@@ -1,16 +1,19 @@
 @page "/finanzen/jahr"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject BuchhaltungsDienst Dienst
+@inject NavigationManager Navigation
 
-@* Einnahmen-Überschuss-Rechnung nach Sphären (FA-303). *@
+@* Einnahmen-Überschuss-Rechnung nach Sphären (FA-303): Zahlentafel mit Summen, deshalb ohne Filter und Häkchen. *@
 <PageTitle>Einnahmen und Ausgaben – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Einnahmen und Ausgaben</h1>
-<FehlerHinweis Fehler="fehler" />
-<p class="filter"><label>Jahr <input type="number" min="2000" max="2200" @bind="jahr" @bind:after="LadenAsync" /></label></p>
+<Seitenkopf Titel="Einnahmen und Ausgaben" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="@(uebersicht is null ? null : $"Ergebnis {uebersicht.Jahr}: {Geld.Text(uebersicht.Ergebnis())}")">
+    <a href="finanzen/buchungen?jahr=@jahr">Buchungen</a>
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<p class="filter"><label>Jahr <input type="number" min="2000" max="2200" class="schmal" @bind="jahr" @bind:after="JahrWechseln" /></label></p>
 @if (uebersicht is { } u)
 {
     @if (u.OffeneUmsaetze + u.ZahlungenOhneUmsatz + u.AusgabenOhneBeleg > 0)
@@ -20,62 +23,44 @@
             <ul>
                 @if (u.OffeneUmsaetze > 0) { <li><a href="finanzen/auszug">@u.OffeneUmsaetze @(u.OffeneUmsaetze == 1 ? "Kontoumsatz ist" : "Kontoumsätze sind") nicht zugeordnet</a></li> }
                 @if (u.ZahlungenOhneUmsatz > 0) { <li>Bei @u.ZahlungenOhneUmsatz @(u.ZahlungenOhneUmsatz == 1 ? "Forderung" : "Forderungen") fehlt die Zahlung noch auf dem Kontoauszug</li> }
-                @if (u.AusgabenOhneBeleg > 0) { <li><a href="@($"finanzen/buchungen?jahr={u.Jahr}&ohneBeleg=true")">@u.AusgabenOhneBeleg @(u.AusgabenOhneBeleg == 1 ? "Ausgabe" : "Ausgaben") ohne Beleg</a></li> }
+                @if (u.AusgabenOhneBeleg > 0) { <li><a href="@($"finanzen/buchungen?jahr={u.Jahr}&t.beleg=fehlt")">@u.AusgabenOhneBeleg @(u.AusgabenOhneBeleg == 1 ? "Ausgabe" : "Ausgaben") ohne Beleg</a></li> }
             </ul>
         </div>
     }
-    @if (u.Zeilen.Count == 0)
+    @if (u.Zeilen.Count == 0) { <p>In diesem Jahr ist nichts gebucht.</p> }
+    @foreach (var (sphaere, zeilen) in bereiche)
     {
-        <p>In diesem Jahr ist nichts gebucht.</p>
+        <Abschnitt @key="sphaere" Titel="@Anzeige.Text(sphaere)">
+            <Datentabelle Suchbar="false" Bezeichnung="@($"{Anzeige.Text(sphaere)} {u.Jahr}")" Zeilen="zeilen" Kennung="@($"{sphaere}".ToLowerInvariant())" Ausgabename="@($"{u.Jahr} {Anzeige.Text(sphaere)}")">
+                <Spalten>
+                    <Spalte Titel="Kategorie" Wert="z => z.Kategorie" Haupt />
+                    <Spalte Titel="Einnahmen" Wert="z => z.EinnahmenCent / 100m" Text="z => Betrag(z.EinnahmenCent)" Zahl />
+                    <Spalte Titel="Ausgaben" Wert="z => -z.AusgabenCent / 100m" Text="z => Betrag(-z.AusgabenCent)" Zahl />
+                </Spalten>
+                <Fuss><tr><th scope="row">Ergebnis @Geld.Text(u.Ergebnis(sphaere))</th><td class="webkern-zahl">@Betrag(zeilen.Sum(z => z.EinnahmenCent))</td><td class="webkern-zahl">@Betrag(-zeilen.Sum(z => z.AusgabenCent))</td></tr></Fuss>
+            </Datentabelle>
+        </Abschnitt>
     }
-    else
-    {
-        @foreach (var g in u.Zeilen.GroupBy(z => z.Sphaere))
-        {
-            <h2>@Anzeige.Text(g.Key)</h2>
-            <div class="rollbar">
-                <table>
-                    <thead><tr><th scope="col">Kategorie</th><th scope="col" class="betrag">Einnahmen</th><th scope="col" class="betrag">Ausgaben</th></tr></thead>
-                    <tbody>
-                        @foreach (var z in g)
-                        {
-                            <tr><td>@z.Kategorie</td><td class="betrag">@Betrag(z.EinnahmenCent)</td><td class="betrag">@Betrag(-z.AusgabenCent)</td></tr>
-                        }
-                    </tbody>
-                    <tfoot><tr><th scope="row">Ergebnis @Geld.Text(u.Ergebnis(g.Key))</th><td class="betrag">@Betrag(g.Sum(z => z.EinnahmenCent))</td><td class="betrag">@Betrag(-g.Sum(z => z.AusgabenCent))</td></tr></tfoot>
-                </table>
-            </div>
-        }
-        <p><strong>Ergebnis des Jahres: @Geld.Text(u.Ergebnis())</strong></p>
-    }
+    @if (u.Zeilen.Count > 0) { <p><strong>Ergebnis des Jahres: @Geld.Text(u.Ergebnis())</strong></p> }
     <p class="fussnote">Es zählt der Tag, an dem das Geld geflossen ist. Umbuchungen zwischen Konto und Barkasse zählen nicht mit.</p>
 }
 
 @code {
     private Jahresuebersicht? uebersicht;
-    private FachlicherFehler? fehler;
+    private IReadOnlyList<(Sphaere Sphaere, IReadOnlyList<Jahreszeile> Zeilen)> bereiche = [];
     private int jahr;
 
     [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
 
-    protected override Task OnInitializedAsync()
-    {
-        jahr = Jahr ?? Dienst.Heute.Year;
-        return LadenAsync();
-    }
-
     private static string Betrag(long cent) => cent == 0 ? "–" : Geld.Text(cent);
 
-    private async Task LadenAsync()
+    private void JahrWechseln() => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/jahr", ("jahr", $"{jahr}")));
+
+    protected override async Task LadenAsync()
     {
-        fehler = null;
-        try
-        {
-            uebersicht = await Dienst.JahrAsync(jahr);
-        }
-        catch (FachlicherFehler f)
-        {
-            (fehler, uebersicht) = (f, null);
-        }
+        jahr = Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200);
+        uebersicht = null;
+        var neu = await Dienst.JahrAsync(jahr);
+        (uebersicht, bereiche) = (neu, [.. neu.Zeilen.GroupBy(z => z.Sphaere).Select(g => (g.Key, (IReadOnlyList<Jahreszeile>)[.. g]))]);
     }
 }

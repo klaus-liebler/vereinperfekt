@@ -57,7 +57,9 @@ public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         liste.ShouldContain(x => x.Regel.Rolle == Rolle.Kassenwart);   // Bernd Albers, 15 Jahre im Amt
         var id = (await dienst.VerleihenAsync(treu, v.Regel.Id, null, Heute, A)).Wert;
         (await GrundcodeAsync(() => dienst.VerleihenAsync(treu, v.Regel.Id, null, Heute, A))).ShouldBe("SCHON_GEEHRT");
-        (await dienst.VorschlaegeAsync(2027, A)).Single(x => x.PersonId == treu).Verliehen.ShouldBe(Heute);
+        var erneut = await dienst.VorschlaegeAsync(2027, A);
+        erneut.Single(x => x.PersonId == treu).ShouldSatisfyAllConditions(x => x.Verliehen.ShouldBe(Heute), x => x.Id.ShouldBe(v.Id));   // Schlüssel der Zeile bleibt
+        erneut.Select(x => x.Id).ShouldBeUnique();
         (await dienst.UrkundeAsync(id, A)).ShouldSatisfyAllConditions(u => u.Name.ShouldBe("Hedwig Treu"), u => u.Jahre.ShouldBe(50));
         await dienst.RegelBeendenAsync(v.Regel.Id, A);
         (await dienst.VorschlaegeAsync(2027, A)).ShouldNotContain(x => x.PersonId == treu);

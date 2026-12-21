@@ -1,8 +1,11 @@
 @page "/veranstaltungen/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Veranstaltungen
 @using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Web.Components.Pages.Karten
+@using VereinPerfekt.Web.Components.Pages.Laeufe
 @using VereinPerfekt.Web.Components.Pages.Versammlungen
 @using VereinPerfekt.Domain.Veranstaltungen
 @inject VeranstaltungsDienst Dienst
@@ -14,191 +17,222 @@
 @inject VereinPerfekt.Application.Laeufe.LaufDienst Laeufe
 @inject VereinPerfekt.Application.Karten.KartenDienst Karten
 @inject VersammlungsDienst Versammlungen
+@inject MitgliederDienst Mitglieder
+@inject SammelDienst Sammel
 @inject NavigationManager Navigation
 
 @* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
 <PageTitle>@(a?.Angaben.Name ?? "Veranstaltung") – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="veranstaltungen">Veranstaltungen</a></p>
-<h1>@(a?.Angaben.Name ?? "Veranstaltung")</h1>
-@if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
-<FehlerHinweis Fehler="fehler" />
-@if (a is not null && c is not null)
-{
-    <p>@if (a.Abgesagt) { <strong class="status offen">Abgesagt. </strong> }@a.Angaben.Datum.ToString("dddd, d. MMMM yyyy", Kultur)@(a.Angaben.Beginn is { } b ? $", {b:HH:mm} Uhr" : "")<br />@a.Angaben.Ort · @a.Einheit</p>
-    @if (a.Angaben.Barrierefreiheit is { } wege) { <p class="umbruch"><strong>Barrierefreiheit:</strong> @wege</p> }
-    @if (gaeste is not null) { <Einladungsanzeige @key="@($"gaeste-{Id}")" Id="Id" Tag="a.Angaben.Datum" Ansicht="gaeste" Aktion="AusfuehrenAsync" /> }
-    @if (a.Aendern.Erlaubt)
+<Seitenkopf Titel="@(a?.Angaben.Name ?? "Veranstaltung")" Zurueck="veranstaltungen" ZurueckText="Veranstaltungen" Unterzeile="@(a is null ? null : $"{(a.Abgesagt ? "Abgesagt · " : "")}{Wann(a.Angaben)} · {a.Angaben.Ort}")">
+    @if (a is { Leiten.Erlaubt: true })
     {
-        <Dialogfenster Knopf="Name, Tag oder Ort ändern"><Veranstaltungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" /></Dialogfenster>
-    }
-
-    @if (vorjahr is not null)
-    {
-        <Vorjahresvorschlaege Id="Id" Daten="vorjahr" Aktion="AusfuehrenAsync" />
-    }
-
-    <h2>Programm</h2>
-    @if (a.Programm.Count == 0) { <p>Noch kein Programm.</p> }
-    <ul class="fundliste">
-        @foreach (var p in a.Programm)
-        {
-            <li @key="p.Id">
-                <p><strong>@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr: " : "")@p.Titel</strong> (@p.Art)@(p.Ort is { } o ? $", {o}" : "")
-                    @if (p.Link is { } link && p.Stand is null) { <text> · </text><a href="@link" aria-label="@($"{p.Titel} öffnen")">Öffnen</a> }
-                    @if (p.Verwalten is { } verwalten && a.Leiten.Erlaubt) { <text> · </text><a href="@verwalten" aria-label="@($"{p.Titel} verwalten")">Verwalten</a> }</p>
-                @if (p.Stand is { } stand)
-                {
-                    <p><span class="status @(stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(stand)</span>
-                        <a href="versammlungen/@p.Id">Tagesordnung und Einladung</a>
-                        @if (stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (stand == Versammlungsstand.Eingeladen && a.Angaben.Datum == Dienst.Heute)) { <a href="versammlungen/@p.Id/sitzung">@(stand == Versammlungsstand.Geschlossen ? "Verlauf und Ergebnisse" : "Zur Versammlung")</a> }</p>
-                }
-                @if (p.Eigen is not null && a.Leiten.Erlaubt)
-                {
-                    <Dialogfenster Knopf="Ändern" Beschriftung="@($"Ändern: {p.Titel}")">
-                        <Programmformular Teil="p" Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAendernAsync(p.Id, e))" />
-                        <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ProgrammpunktEntfernenAsync(p.Id))">Aus dem Programm nehmen</button>
-                    </Dialogfenster>
-                }
-            </li>
-        }
-    </ul>
-    @if (a.Leiten.Erlaubt)
-    {
-        <Dialogfenster Knopf="Programmpunkt ergänzen" Neu><Programmformular Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAnlegenAsync(Id, e))" /></Dialogfenster>
-        @if (verkauf is not null)
-        {
-            @if (a.Programm.All(p => p.Stand is null))
-            {
-            <Dialogfenster Knopf="Versammlung ergänzen" Neu><Versammlungsangaben Angaben="versammlung" ImRahmen Knopf="Ergänzen" Speichern="VersammlungAnlegenAsync" />
-                <p class="fussnote">Es entsteht eine übliche Tagesordnung, die Sie noch ändern können. Eingeladen wird erst danach.</p></Dialogfenster>
-            }
-            <p><a href="turniere/neu?veranstaltung=@Id">Turnier ergänzen</a></p>
-            <Dialogfenster Knopf="Lauf mit offener Anmeldung ergänzen" Neu><VereinPerfekt.Web.Components.Pages.Laeufe.Laufformular Tag="a.Angaben.Datum" Speichern="LaufAnlegenAsync" /></Dialogfenster>
-            <Dialogfenster Knopf="Kartenverkauf ergänzen" Neu><VereinPerfekt.Web.Components.Pages.Karten.Verkaufsformular Auswahl="verkauf" Tag="a.Angaben.Datum" Vorschlag="@a.Angaben.Name" Beginn="a.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" /></Dialogfenster>
-        }
-    }
-
-    @if (c.Leiten || c.Zeilen.Count > 0)
-    {
-        <h2>@(c.Fortschritt.Count > 0 || c.Leiten ? "Checkliste" : "Ihre Aufgaben")</h2>
-        @if (c.Fortschritt.Count > 0)
-        {
-            <p>@c.Fortschritt.Sum(f => f.Erledigt) von @c.Fortschritt.Sum(f => f.Gesamt) erledigt@(c.Zeilen.Count(z => z.Ueberfaellig) is > 0 and var n ? $", {n} überfällig" : "").</p>
-            <label class="auswahl"><input type="checkbox" @bind="mitErledigten" /> Erledigte zeigen</label>
-            @if (c.Zeilen.Where(z => z.Ueberfaellig).ToList() is { Count: > 0 } ueberfaellig)
-            {
-                <h3>Überfällig</h3>
-                <Aufgabenliste OhneVeranstaltung Zeilen="ueberfaellig" Programm="a.Programm" Waehlbar="a.Waehlbar" Aktion="AusfuehrenAsync" />
-            }
-            @foreach (var f in c.Fortschritt)
-            {
-                var zeilen = c.Zeilen.Where(z => z.Angaben.Ebene == f.Ebene && !z.Ueberfaellig && (mitErledigten || !z.Erledigt)).ToList();
-                <h3 @key="f.Ebene">@Anzeige.Text(f.Ebene): @f.Erledigt von @f.Gesamt erledigt</h3>
-                <Aufgabenliste @key="@($"l-{f.Ebene}")" Zeilen="zeilen" Programm="a.Programm" Waehlbar="a.Waehlbar" Sortierbar Aktion="AusfuehrenAsync" />
-            }
-        }
-        else if (c.Zeilen.Count > 0)
-        {
-            <Aufgabenliste OhneVeranstaltung Zeilen="c.Zeilen" Aktion="AusfuehrenAsync" />
-        }
-        @if (c.Leiten)
-        {
-            <Dialogfenster Knopf="Aufgabe ergänzen" Neu><Aufgabenformular Neu Angaben="neueAufgabe" Programm="a.Programm" Waehlbar="a.Waehlbar" Knopf="Auf die Liste" Speichern="e => AusfuehrenAsync(() => Aufgaben.AnlegenAsync(e))" /></Dialogfenster>
-            <Vorlagenwahl @key="Id" Id="Id" Programm="a.Programm" Speicherbar="c.Zeilen.Count > 0" Aktion="AusfuehrenAsync" />
-        }
-    }
-
-    @if (plan is not null && (plan.Leiten || plan.Schichten.Count > 0))
-    {
-        <Schichtplananzeige Id="Id" Plan="plan" Personen="a.Waehlbar" Aktion="AusfuehrenAsync" />
-    }
-
-    @if (stellen is not null)
-    {
-        <Gastserviceanzeige Id="Id" Stellen="stellen" Aktion="AusfuehrenAsync" />
-    }
-
-    @if (a.Leiten.Erlaubt)
-    {
-        <h2>Leitung</h2>
-        <p>Die Leitung der Einheit „@a.Einheit“, Vorstand und Geschäftsführung dürfen hier immer alles. Weitere Personen:</p>
-        <ul>
-            @foreach (var p in a.Leitung)
-            {
-                <li @key="p.Id">@p.Name <button type="button" class="leise" aria-label="@($"{p.Name} aus der Leitung nehmen")" @onclick="() => AusfuehrenAsync(() => Dienst.LeitungBeendenAsync(Id, p.Id))">Entfernen</button></li>
-            }
-        </ul>
-        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungBenennenAsync(Id, leitung ?? Guid.Empty))" @onsubmit:preventDefault>
-            <Auswahlfeld Bezeichnung="Person" Eintraege="a.Waehlbar.Where(w => a.Leitung.All(l => l.Id != w.Id)).ZurAuswahl()" @bind-Wert="leitung" Pflicht />
-            <button type="submit" class="leise">Leitet mit</button>
-        </form>
-        <Dialogfenster Knopf="Duplizieren, z. B. fürs nächste Jahr">
-            <p>Übernommen werden Programm, Aufgaben mit Fristen, Schichten und Einstellungen. Anmeldungen, Ergebnisse, Zusagen und Protokolle bleiben hier; wer zuletzt dabei war, schlägt das Programm Ihnen vor.</p>
-            <form class="filter" @onsubmit="DuplizierenAsync" @onsubmit:preventDefault>
+        <Dialogfenster Knopf="Duplizieren" Titel="Duplizieren, z. B. fürs nächste Jahr" Erklaerung="Übernommen werden Programm, Aufgaben mit Fristen, Schichten und Einstellungen. Anmeldungen, Ergebnisse, Zusagen und Protokolle bleiben hier; wer zuletzt dabei war, schlägt das Programm Ihnen vor.">
+            <form class="formular" @onsubmit="DuplizierenAsync" @onsubmit:preventDefault>
                 <label>Name <input maxlength="200" required @bind="neuerName" /></label>
                 <label>Tag <input type="date" required @bind="neuerTag" /></label>
                 <button type="submit">Duplizieren</button>
             </form>
         </Dialogfenster>
-        @if (a.Absagen.Erlaubt)
-        {
-            <Dialogfenster Knopf="Veranstaltung absagen">
-                <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbsagenAsync(Id, grund))" @onsubmit:preventDefault>
-                    <label>Grund <input maxlength="200" required @bind="grund" /></label>
-                    <button type="submit" class="leise" aria-label="Veranstaltung absagen" data-webkern-ja="Veranstaltung absagen" data-webkern-rueckfrage="Die Absage ist sofort für alle sichtbar und lässt sich nicht zurücknehmen.">Absagen</button>
-                </form>
-            </Dialogfenster>
-        }
     }
-    else if (a.Leitung.Count > 0)
+    @if (a is { Leiten.Erlaubt: true, Absagen.Erlaubt: true })
     {
-        <p>Leitung: @string.Join(", ", a.Leitung.Select(l => l.Name))</p>
+        <Dialogfenster Knopf="Absagen" Titel="Veranstaltung absagen">
+            <form class="formular" @onsubmit="() => TunAsync(() => Dienst.AbsagenAsync(Id, grund))" @onsubmit:preventDefault>
+                <label>Grund <input maxlength="200" required @bind="grund" /></label>
+                <button type="submit" class="leise" aria-label="Veranstaltung absagen" data-webkern-ja="Veranstaltung absagen" data-webkern-rueckfrage="Die Absage ist sofort für alle sichtbar und lässt sich nicht zurücknehmen.">Absagen</button>
+            </form>
+        </Dialogfenster>
+    }
+    @if (a is { Aendern.Erlaubt: true })
+    {
+        <Dialogfenster Knopf="Ändern" Titel="Veranstaltung ändern"><Veranstaltungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => TunAsync(() => Dienst.AendernAsync(Id, e))" /></Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (a is { } v && c is not null)
+{
+    @if (v.Leiten.Erlaubt)
+    {
+        <div class="kennzahlen">
+            <Kennzahl Name="Programm" Wert="@($"{v.Programm.Count}")" Zusatz="@(v.Programm.Count == 1 ? "Punkt" : "Punkte")" Ziel="@($"veranstaltungen/{Id}#programm")" />
+            @if (c.Fortschritt.Count > 0) { <Kennzahl Name="Checkliste" Wert="@($"{c.Fortschritt.Sum(f => f.Erledigt)} von {c.Fortschritt.Sum(f => f.Gesamt)}")" Zusatz="@(c.Zeilen.Count(z => z.Ueberfaellig) is > 0 and var n ? $"erledigt, {n} überfällig" : "erledigt")" Ziel="@($"veranstaltungen/{Id}#checkliste")" /> }
+            @if (plan is { Schichten.Count: > 0 }) { <Kennzahl Name="Helfer" Wert="@($"{plan.Schichten.Sum(s => s.Besetzt)} von {plan.Schichten.Sum(s => s.Angaben.Bedarf)}")" Zusatz="@(plan.Frei == 0 ? "nichts mehr frei" : plan.Frei == 1 ? "1 Platz frei" : $"{plan.Frei} Plätze frei")" Ziel="@($"veranstaltungen/{Id}#schichten")" /> }
+            @if (gaeste?.Alle is { Count: > 0 } alle) { <Kennzahl Name="Gäste" Wert="@($"{gaeste.Erwartet}")" Zusatz="@($"erwartet, {alle.Count(z => z.Antwort is null)} ohne Antwort")" Ziel="@($"veranstaltungen/{Id}#gaeste")" /> }
+        </div>
+    }
+    <dl class="angaben">
+        @if (v.Abgesagt) { <dt>Stand</dt><dd><span class="status offen">abgesagt</span></dd> }
+        <dt>Wann</dt><dd>@Wann(v.Angaben)</dd>
+        <dt>Wo</dt><dd>@v.Angaben.Ort</dd>
+        <dt>Wer</dt><dd>@v.Einheit</dd>
+        @if (v.Angaben.Barrierefreiheit is { } wege) { <dt>Barrierefreiheit</dt><dd class="umbruch">@wege</dd> }
+        @if (!v.Leiten.Erlaubt && v.Leitung.Count > 0) { <dt>Leitung</dt><dd>@string.Join(", ", v.Leitung.Select(l => l.Name))</dd> }
+    </dl>
+    @if (gaeste is not null) { <Einladungsanzeige @key="@($"gaeste-{Id}")" Id="Id" Tag="v.Angaben.Datum" Ansicht="gaeste" Aktion="TunAsync" Mail="@(mailen ? MailAsync : null)" /> }
+    @if (vorjahr is not null) { <Vorjahresvorschlaege Id="Id" Daten="vorjahr" Aktion="TunAsync" /> }
+
+    <Abschnitt Titel="Programm" Kennung="programm">
+        <Aktionen>
+            @if (v.Leiten.Erlaubt && verkauf is null) { <button type="button" class="webkern-neu" aria-haspopup="dialog" @onclick="() => dialog = (Programmneu.Punkt, null)">+ Programmpunkt</button> }
+            else if (v.Leiten.Erlaubt)
+            {
+                <Aktionsmenue Knopf="+ Programm" Beschriftung="Programm ergänzen" Klasse="webkern-neu">
+                    <button type="button" @onclick="() => dialog = (Programmneu.Punkt, null)">Programmpunkt</button>
+                    @if (v.Programm.All(p => p.Stand is null)) { <button type="button" @onclick="() => dialog = (Programmneu.Versammlung, null)">Versammlung</button> }
+                    <a href="turniere/neu?veranstaltung=@Id">Turnier</a>
+                    <button type="button" @onclick="() => dialog = (Programmneu.Lauf, null)">Lauf mit offener Anmeldung</button>
+                    <button type="button" @onclick="() => dialog = (Programmneu.Kartenverkauf, null)">Kartenverkauf</button>
+                </Aktionsmenue>
+            }
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Programm" Zeilen="v.Programm" Schluessel="p => p.Id" Kennung="p" Ausgabename="Programm" Leer="Noch kein Programm.">
+                <Spalten>
+                    <Spalte Titel="Beginn" Wert="p => p.Beginn" Context="p">@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr" : "")</Spalte>
+                    <Spalte Titel="Was" Wert="p => p.Titel" Haupt Context="p">@if (((v.Leiten.Erlaubt ? p.Verwalten : null) ?? p.Link) is { } ziel) { <a href="@ziel">@p.Titel</a> } else { @p.Titel }</Spalte>
+                    <Spalte Titel="Art" Wert="p => p.Art" Breit />
+                    <Spalte Titel="Ort" Wert="p => p.Ort" Breit />
+                    <Spalte Titel="Stand" Wert="p => p.Stand is { } s ? Anzeige.Text(s) : null" Context="p">@if (p.Stand is { } stand) { <span class="status @(stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(stand)</span> }</Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
+                        @if (p.Stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (p.Stand == Versammlungsstand.Eingeladen && v.Angaben.Datum == Dienst.Heute)) { <a href="versammlungen/@p.Id/sitzung">@(p.Stand == Versammlungsstand.Geschlossen ? "Verlauf und Ergebnisse" : "Zur Versammlung")</a> }
+                        @if (v.Leiten.Erlaubt && (p.Verwalten is not null || p.Eigen is not null))
+                        {
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {p.Titel}")">
+                                @if (p.Verwalten is { } verwalten) { <a href="@verwalten">Verwalten</a> }
+                                @if (p.Link is { } link) { <a href="@link">Öffentliche Seite</a> }
+                                @if (p.Eigen is not null)
+                                {
+                                    <button type="button" @onclick="() => dialog = (Programmneu.Punkt, p)">Ändern</button>
+                                    <button type="button" @onclick="() => TunAsync(() => Dienst.ProgrammpunktEntfernenAsync(p.Id))">Aus dem Programm nehmen</button>
+                                }
+                            </Aktionsmenue>
+                        }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+
+    @if (c.Leiten || c.Zeilen.Count > 0)
+    {
+        <Abschnitt Titel="@(c.Fortschritt.Count > 0 || c.Leiten ? "Checkliste" : "Ihre Aufgaben")" Kennung="checkliste">
+            <Aktionen>
+                @if (c.Leiten)
+                {
+                    <Vorlagenwahl @key="Id" Id="Id" Programm="v.Programm" Speicherbar="c.Zeilen.Count > 0" Aktion="TunAsync" />
+                    <Dialogfenster Knopf="Aufgabe" Titel="Aufgabe ergänzen" Neu><Aufgabenformular Neu Angaben="neueAufgabe" Programm="v.Programm" Waehlbar="v.Waehlbar" Knopf="Auf die Liste" Speichern="e => TunAsync(() => Aufgaben.AnlegenAsync(e))" /></Dialogfenster>
+                }
+            </Aktionen>
+            <ChildContent>
+                <Aufgabenliste Bezeichnung="Checkliste" Checkliste Zeilen="aufgaben" Programm="v.Programm" Waehlbar="v.Waehlbar" Aktion="TunAsync" Filterzusatz="@(c.Fortschritt.Any(f => f.Erledigt > 0) ? Erledigte : null)" />
+            </ChildContent>
+        </Abschnitt>
+    }
+
+    @if (plan is not null && (plan.Leiten || plan.Schichten.Count > 0)) { <Schichtplananzeige Id="Id" Plan="plan" Personen="v.Waehlbar" Aktion="TunAsync" /> }
+    @if (stellen is not null) { <Gastserviceanzeige Id="Id" Stellen="stellen" Aktion="TunAsync" /> }
+
+    @if (v.Leiten.Erlaubt)
+    {
+        <Abschnitt Titel="Leitung" Kennung="leitung" Hinweis="@($"Die Leitung der Einheit „{v.Einheit}“, Vorstand und Geschäftsführung dürfen hier immer alles.")">
+            <Aktionen>
+                <Dialogfenster Knopf="Person" Titel="Wer leitet mit?" Neu>
+                    <form class="formular" @onsubmit="() => TunAsync(() => Dienst.LeitungBenennenAsync(Id, leitung ?? Guid.Empty))" @onsubmit:preventDefault>
+                        <Auswahlfeld Bezeichnung="Person" Eintraege="v.Waehlbar.Where(w => v.Leitung.All(l => l.Id != w.Id)).ZurAuswahl()" @bind-Wert="leitung" Pflicht />
+                        <button type="submit">Leitet mit</button>
+                    </form>
+                </Dialogfenster>
+            </Aktionen>
+            <ChildContent>
+                <Datentabelle Bezeichnung="Leitung" Zeilen="v.Leitung" Schluessel="p => p.Id" Leer="Niemand sonst.">
+                    <Spalten>
+                        <Spalte Titel="Name" Wert="p => p.Name" Haupt Vertraulich />
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p"><button type="button" class="leise" aria-label="@($"{p.Name} aus der Leitung nehmen")" @onclick="() => TunAsync(() => Dienst.LeitungBeendenAsync(Id, p.Id))">Entfernen</button></Spalte>
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+    }
+
+    @if (dialog is { } d)
+    {
+        <Dialogfenster @key="@(d)" Titel="@(d.Teil is { } teil ? $"{teil.Titel} ändern" : d.Was switch { Programmneu.Versammlung => "Versammlung ergänzen", Programmneu.Lauf => "Lauf mit offener Anmeldung ergänzen", Programmneu.Kartenverkauf => "Kartenverkauf ergänzen", _ => "Programmpunkt ergänzen" })"
+                       Offen Geschlossen="() => dialog = null">
+            @switch (d.Was)
+            {
+                case Programmneu.Versammlung:
+                    <Versammlungsangaben Angaben="versammlung" ImRahmen Knopf="Ergänzen" Speichern="VersammlungAnlegenAsync" />
+                    <p class="fussnote">Es entsteht eine übliche Tagesordnung, die Sie noch ändern können. Eingeladen wird erst danach.</p>
+                    break;
+                case Programmneu.Lauf:
+                    <Laufformular Tag="v.Angaben.Datum" Speichern="LaufAnlegenAsync" />
+                    break;
+                case Programmneu.Kartenverkauf when verkauf is not null:
+                    <Verkaufsformular Auswahl="verkauf" Tag="v.Angaben.Datum" Vorschlag="@v.Angaben.Name" Beginn="v.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" />
+                    break;
+                default:
+                    <Programmformular Teil="d.Teil" Speichern="e => TunAsync(() => d.Teil is { } alt ? Dienst.ProgrammpunktAendernAsync(alt.Id, e) : Dienst.ProgrammpunktAnlegenAsync(Id, e))" />
+                    break;
+            }
+        </Dialogfenster>
     }
 }
 
 @code {
+    private enum Programmneu
+    {
+        Punkt,
+        Versammlung,
+        Lauf,
+        Kartenverkauf,
+    }
+
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private Veranstaltungsansicht? a;
     private Checkliste? c;
+    private IReadOnlyList<Aufgabenzeile> aufgaben = [];
     private Schichtplan? plan;
     private Einladungsansicht? gaeste;
     private IReadOnlyList<Stellenzeile>? stellen;
     private Vorjahr? vorjahr;
     private VereinPerfekt.Application.Karten.Verkaufsauswahl? verkauf;
     private Versammlungsentwurf versammlung = null!;
+    private Aufgabenentwurf neueAufgabe = null!;
+    private (Programmneu Was, Programmteil? Teil)? dialog;
     private string neuerName = string.Empty;
     private DateOnly neuerTag;
-    private FachlicherFehler? fehler;
-    private string? meldung, grund;
+    private string? grund;
     private Guid? leitung;
-    private bool mitErledigten;
-    private Aufgabenentwurf neueAufgabe = null!;
+    private bool mitErledigten, mailen;
 
     [Parameter] public Guid Id { get; set; }
 
-    protected override async Task OnParametersSetAsync()
+    private RenderFragment Erledigte => @<label class="auswahl"><input type="checkbox" @bind="mitErledigten" @bind:after="Aufgabenauswahl" /> Erledigte zeigen</label>;
+
+    protected override async Task LadenAsync()
     {
-        neueAufgabe = new(Id, null, Veranstaltungsebene.Organisation, "", -14, null, null, null);
-        await LadenAsync();
+        if (a?.Id != Id)
+        {
+            (a, neueAufgabe) = (null, new(Id, null, Veranstaltungsebene.Organisation, "", -14, null, null, null));
+        }
+
+        // erst alles laden, dann zeigen: Bausteine wie die Vorlagenwahl laden selbst und teilen sich die Datenbankverbindung
+        var neu = await Dienst.AnsichtAsync(Id);
+        verkauf = neu.Leiten.Erlaubt && neu.Angaben.Datum >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
+        versammlung = new(neu.Angaben.EinheitId, neu.Angaben.Name, neu.Angaben.Datum, neu.Angaben.Beginn ?? new(19, 0), neu.Angaben.Ort, Domain.Versammlungen.Versammlungsform.Praesenz, null);
+        stellen = await Gastservice.StellenAsync(Id);
+        mailen = neu.Leiten.Erlaubt && (await Mitglieder.DarfVerwaltenAsync()).Erlaubt;
+        (c, plan, vorjahr, gaeste, a) = (await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id), neu);
+        (neuerName, neuerTag) = NaechstesMal(a.Angaben);
+        leitung = null;
+        Aufgabenauswahl();
     }
 
-    private async Task LadenAsync()
-    {
-        try
-        {
-            // erst alles laden, dann zeigen: Bausteine wie die Vorlagenwahl laden selbst und teilen sich die Datenbankverbindung
-            var neu = await Dienst.AnsichtAsync(Id);
-            verkauf = neu.Leiten.Erlaubt && neu.Angaben.Datum >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
-            versammlung = new(neu.Angaben.EinheitId, neu.Angaben.Name, neu.Angaben.Datum, neu.Angaben.Beginn ?? new(19, 0), neu.Angaben.Ort, Domain.Versammlungen.Versammlungsform.Praesenz, null);
-            stellen = await Gastservice.StellenAsync(Id);
-            (c, plan, vorjahr, gaeste, a) = (await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id), neu);
-            (neuerName, neuerTag) = NaechstesMal(a.Angaben);
-        }
-        catch (FachlicherFehler f)
-        {
-            (a, c, fehler) = (null, null, f);
-        }
-    }
+    /// <summary>Überfälliges zuerst, dann nach Bereich in der Reihenfolge der Checkliste.</summary>
+    private void Aufgabenauswahl() => aufgaben = c is null ? [] : [.. c.Zeilen.Where(z => mitErledigten || !z.Erledigt).OrderByDescending(z => z.Ueberfaellig).ThenBy(z => z.Angaben.Ebene)];
+
+    private static string Wann(Veranstaltungsentwurf e) => e.Datum.ToString("dddd, d. MMMM yyyy", Kultur) + (e.Beginn is { } b ? $", {b:HH:mm} Uhr" : "");
 
     /// <summary>Vorschlag: ein Jahr später am selben Wochentag; eine Jahreszahl im Namen zählt mit.</summary>
     private (string Name, DateOnly Tag) NaechstesMal(Veranstaltungsentwurf e)
@@ -212,62 +246,30 @@
         return (e.Name.Replace($"{e.Datum.Year}", $"{tag.Year}", StringComparison.Ordinal), tag);
     }
 
+    private Task<bool> TunAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () => (await aktion()).Ohne($"veranstaltungen/{Id}"));
+
+    private Task MailAsync(Tabellenauswahl<Gastzeile> w, string betreff, string text) => SammelnAsync(w, () => Sammel.RundschreibenAsync(w.Schluessel, betreff, text));
+
     private Task VerkaufAnlegenAsync(VereinPerfekt.Application.Karten.Verkaufsangaben e) => WeiterAsync(async () => $"veranstaltungen/karten/{(await Karten.AnlegenAsync(Id, e)).Id}");
 
     private Task VersammlungAnlegenAsync(Versammlungsentwurf e) => WeiterAsync(async () => $"versammlungen/{(await Versammlungen.AnlegenAsync(e, null, Id)).Id}");
 
     private Task LaufAnlegenAsync(VereinPerfekt.Application.Laeufe.Laufangaben e) => WeiterAsync(async () => $"veranstaltungen/laeufe/{(await Laeufe.AnlegenAsync(Id, e)).Id}");
 
+    /// <summary>In der Kopie steht, was übernommen und was zu prüfen ist.</summary>
+    private Task DuplizierenAsync() => WeiterAsync(async () => $"veranstaltungen/{(await Duplizierer.DuplizierenAsync(Id, neuerName, neuerTag)).Id}");
+
+    /// <summary>Anlegen und gleich dorthin.</summary>
     private async Task WeiterAsync(Func<Task<string>> anlegen)
     {
-        (fehler, meldung) = (null, null);
-        StateHasChanged();
-        try
+        var ziel = string.Empty;
+        if (await AusfuehrenAsync(async () =>
         {
-            Navigation.NavigateTo(await anlegen());
-        }
-        catch (FachlicherFehler f)
+            ziel = await anlegen();
+            return null!;
+        }))
         {
-            fehler = f;
-            StateHasChanged();
+            Navigation.NavigateTo(ziel);
         }
-    }
-
-    private async Task DuplizierenAsync()
-    {
-        (fehler, meldung) = (null, null);
-        try
-        {
-            var (id, _) = await Duplizierer.DuplizierenAsync(Id, neuerName, neuerTag);
-            Navigation.NavigateTo($"veranstaltungen/{id}");   // dort steht, was übernommen und was zu prüfen ist
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
-
-    private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
-    {
-        (fehler, meldung) = (null, null);
-        StateHasChanged();
-        try
-        {
-            meldung = (await aktion()).Meldung;
-            leitung = null;
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-
-        var erfolg = fehler is null;
-        if (erfolg)
-        {
-            await LadenAsync();
-        }
-
-        StateHasChanged();
-        return erfolg;
     }
 }

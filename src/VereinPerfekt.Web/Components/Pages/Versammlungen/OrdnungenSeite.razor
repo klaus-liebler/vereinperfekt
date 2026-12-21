@@ -1,6 +1,7 @@
 @page "/ordnungen"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Versammlungen
 @inject OrdnungsDienst Dienst
@@ -9,8 +10,20 @@
 
 @* „Was gilt?“: Satzung, Ordnungen und Suche darin (Modul 13). *@
 <PageTitle>Satzung und Ordnungen – VereinPerfekt</PageTitle>
-<h1>Satzung und Ordnungen</h1>
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="Satzung und Ordnungen">
+    <a href="beschluesse">Beschlüsse</a>
+    @if (darf?.Erlaubt == true)
+    {
+        <Dialogfenster Knopf="Ordnung" Titel="Ordnung anlegen" Neu>
+            <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Ordnungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
+                <label>Eigener Name @(art == Ordnungsart.Andere ? "" : "(freiwillig)") <input maxlength="200" required="@(art == Ordnungsart.Andere)" @bind="name" /></label>
+                <button type="submit">Anlegen</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
 <form class="filter" @onsubmit="SuchenAsync" @onsubmit:preventDefault>
     <label>Was gilt? <input type="search" minlength="2" maxlength="100" required placeholder="z. B. Kündigung" @bind="suche" /></label>
     <button type="submit">Suchen</button>
@@ -27,62 +40,61 @@
             }
             @foreach (var b in funde)
             {
-                <li><p class="fund-kopf"><a href="beschluesse#b-@b.Id"><strong>Beschluss vom @b.Datum.ToString("dd.MM.yyyy"), @b.Einheit</strong></a></p><p class="umbruch">@b.Text</p></li>
+                <li><p class="fund-kopf"><a href="beschluesse#beschluss-@b.Id"><strong>Beschluss vom @b.Datum.ToString("dd.MM.yyyy"), @b.Einheit</strong></a></p><p class="umbruch">@b.Text</p></li>
             }
         </ul>
         @if (treffer.Count + funde.Count == 0) { <p>Dazu steht nichts in den geltenden Ordnungen und Beschlüssen.</p> }
     </section>
 }
-<h2>Alle Ordnungen</h2>
-@if (liste.Count == 0) { <p>Noch keine.</p> }
-<ul class="fundliste">
-    @foreach (var o in liste)
-    {
-        <li><p class="fund-kopf"><a href="ordnungen/@o.Id"><strong>@o.Name</strong></a> @if (o.Entwurf) { <span class="status offen">Entwurf</span> }</p>
-            <p>@(o.GiltSeit is { } seit ? $"gilt seit {seit:dd.MM.yyyy}" : "gilt noch nicht")@(o.KuenftigAb is { } ab ? $", neue Fassung ab {ab:dd.MM.yyyy}" : "")</p></li>
-    }
-</ul>
-<p><a href="beschluesse">Beschlüsse</a></p>
-@if (darf?.Erlaubt == true)
+@if (liste is not null)
 {
-    <Dialogfenster Knopf="Ordnung anlegen" Neu>
-        <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
-            <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Ordnungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
-            <label>Eigener Name @(art == Ordnungsart.Andere ? "" : "(freiwillig)") <input maxlength="200" required="@(art == Ordnungsart.Andere)" @bind="name" /></label>
-            <button type="submit">Anlegen</button>
-        </form>
-    </Dialogfenster>
+    <Datentabelle Bezeichnung="Ordnungen" Zeilen="liste" Schluessel="o => o.Id" Kennung="t" Ausgabename="Ordnungen" Leer="Noch keine.">
+        <Spalten>
+            <Spalte Titel="Name" Wert="o => o.Name" Haupt Context="o"><a href="ordnungen/@o.Id">@o.Name</a></Spalte>
+            <Spalte Titel="Art" Wert="o => Anzeige.Text(o.Art)" Breit />
+            <Spalte Titel="Stand" Wert="o => Stand(o)" Context="o"><span class="status @(o.GiltSeit is null ? "offen" : "ok")">@Stand(o)</span></Spalte>
+            <Spalte Titel="Gilt seit" Kennung="seit" Wert="o => o.GiltSeit" Filterbar="false" />
+            <Spalte Titel="Neue Fassung" Kennung="neu" Wert="@(o => o.KuenftigAb is { } ab ? $"ab {ab:dd.MM.yyyy}" : o.Entwurf ? "im Entwurf" : null)" Filterbar="false" Breit />
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {
-    private IReadOnlyList<Ordnungszeile> liste = [];
+    private IReadOnlyList<Ordnungszeile>? liste;
     private IReadOnlyList<Ordnungstreffer>? treffer;
     private IReadOnlyList<Beschlusszeile> funde = [];
     private Freigabe? darf;
-    private FachlicherFehler? fehler;
     private Ordnungsart art;
     private string? name;
     private string suche = string.Empty;
 
-    protected override Task OnInitializedAsync() => VersuchenAsync(async () => (liste, darf) = (await Dienst.ListeAsync(), await Dienst.DarfPflegenAsync()));
+    protected override async Task LadenAsync()
+    {
+        darf = await Dienst.DarfPflegenAsync();
+        liste = await Dienst.ListeAsync();
+    }
 
-    private Task SuchenAsync() => VersuchenAsync(async () => (treffer, funde) = (await Dienst.SuchenAsync(suche), (await Beschluesse.LageAsync(suche, true)).Beschluesse));
+    private static string Stand(Ordnungszeile o) => o.GiltSeit is null ? "gilt noch nicht" : "gilt";
 
-    private Task AnlegenAsync() => VersuchenAsync(async () => Navigation.NavigateTo($"ordnungen/{(await Dienst.AnlegenAsync(art, name)).Id}"));
+    private Task SuchenAsync() => AusfuehrenAsync(async () =>
+    {
+        (treffer, funde) = (await Dienst.SuchenAsync(suche), (await Beschluesse.LageAsync(suche, true)).Beschluesse);
+        return null!;
+    });
+
+    private async Task AnlegenAsync()
+    {
+        var id = Guid.Empty;
+        if (await AusfuehrenAsync(async () =>
+        {
+            id = (await Dienst.AnlegenAsync(art, name)).Id;
+            return null!;
+        }))
+        {
+            Navigation.NavigateTo($"ordnungen/{id}");
+        }
+    }
 
     private static IEnumerable<(string Text, bool Treffer)> Stuecke(string auszug) =>
         auszug.Split(OrdnungsDienst.TrefferVon).SelectMany((t, i) => i == 0 ? [(t, false)] : new[] { (t.Split(OrdnungsDienst.TrefferBis)[0], true), (string.Join("", t.Split(OrdnungsDienst.TrefferBis).Skip(1)), false) });
-
-    private async Task VersuchenAsync(Func<Task> aktion)
-    {
-        fehler = null;
-        try
-        {
-            await aktion();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
 }

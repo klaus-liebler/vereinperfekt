@@ -1,220 +1,191 @@
 @page "/finanzen/beitragsordnung"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject BeitragsDienst Dienst
 
-@* Beitragsordnung (FA-301, FA-310): Regeln, Sätze nach Alter und Status, Ermäßigungen; alles gilt ab einem Datum. *@
+@* Beitragsordnung (FA-301, FA-310): Regeln, Sätze nach Alter und Status, Ermäßigungen; alles gilt ab einem Datum. Auswertung: Tabellen ohne Häkchen. *@
 <PageTitle>Beitragsordnung – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Beitragsordnung</h1>
-<p class="einleitung">Alle Beträge gelten je Jahr. Es gilt, was am ersten Tag des Abrechnungszeitraums eingetragen ist; wer später eintritt, wird nach Alter und Abteilung am Eintrittstag eingestuft.</p>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="Beitragsordnung" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="Beträge je Jahr; es gilt, was am ersten Tag des Abrechnungszeitraums eingetragen ist">
+    @if (darf && ansicht is not null)
+    {
+        <Dialogfenster Knopf="Ermäßigung" Titel="Ermäßigung regeln" Neu BeimOeffnen="() => ErmaessigungOeffnen(null)">@Ermaessigungsformular</Dialogfenster>
+        <Dialogfenster Knopf="Beitrag" Titel="Beitrag festlegen" Neu Klasse="knopf" BeimOeffnen="() => SatzOeffnen(null)">@Satzformular</Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (ansicht is { } a)
 {
-    <label class="stichtag">Stand am <input type="date" @bind="stichtag" @bind:after="LadenAsync" /></label>
-    <h2>Beiträge</h2>
-    <div class="rollbar">
-        <table>
-            <thead><tr><th scope="col">Für</th><th scope="col">Status</th><th scope="col">ab Alter</th><th scope="col" class="betrag">im Jahr</th></tr></thead>
-            <tbody>
-                @foreach (var s in a.Saetze)
-                {
-                    <tr><td>@(s.Grundbeitrag ? "Grundbeitrag" : s.Einheit)</td><td>@Anzeige.Text(s.Status)</td><td>@s.AbAlter</td><td class="betrag">@Geld.Text(s.JahresbetragCent)</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
-    <h2>Ermäßigungen</h2>
-    <div class="rollbar">
-        <table>
-            <thead><tr><th scope="col">Grund</th><th scope="col">Höhe</th><th scope="col">gilt für</th></tr></thead>
-            <tbody>
-                @foreach (var e in a.Ermaessigungen.Where(e => e.Prozent > 0 || e.Art == Ermaessigungsart.Haertefall))
-                {
-                    <tr><td>@Anzeige.Text(e.Art)</td><td>@(e.Art == Ermaessigungsart.Haertefall ? "im Einzelfall" : $"{e.Prozent} %")</td><td>@(e.Teile.Count == Enum.GetValues<Beitragsteil>().Length ? "den ganzen Beitrag" : string.Join(", ", e.Teile.Select(t => Anzeige.Text(t))))</td></tr>
-                }
-            </tbody>
-        </table>
-    </div>
-    <h2>Regeln</h2>
-    @if (a.Ordnung is { } o)
-    {
-        <p>Einzug @Anzeige.Text(o.Zeitraum), bei Ein- und Austritt @(o.Anteilig ? "nach angefangenen Monaten" : "für den ganzen Zeitraum"). Aufnahmegebühr @Geld.Text(o.AufnahmegebuehrCent).
-            Höchstens @(o.AbteilungenHoechstensCent is { } h ? Geld.Text(h) : "unbegrenzt") für alle Abteilungen einer Person und @(o.FamilieHoechstensCent is { } fam ? Geld.Text(fam) : "unbegrenzt") je Familie (Haushalt).</p>
-    }
-    else
-    {
-        <p class="hinweis">An diesem Tag gelten noch keine Regeln. Ohne sie gibt es keinen Beitragslauf.</p>
-    }
-
-    @if (fuehren is { Erlaubt: false } f)
-    {
-        <p class="fussnote">@f.Erklaerung</p>
-    }
-    else
-    {
-        <h2>Ändern</h2>
-        <label class="stichtag">gilt ab <input type="date" @bind="ab" /></label>
-        <div class="spalten">
-            <form class="formular" @onsubmit="SatzAsync" @onsubmit:preventDefault>
-                <fieldset>
-                    <legend>Beitrag</legend>
-                    <label>
-                        Für
-                        <select @bind="einheit">
-                            @foreach (var e in a.Einheiten)
-                            {
-                                <option value="@e.EinheitId">@(e.Art == Einheitsart.Verein ? "Grundbeitrag (alle)" : e.Name)</option>
-                            }
-                        </select>
-                    </label>
-                    <label>
-                        Status
-                        <select @bind="status">
-                            @foreach (var x in Enum.GetValues<Mitgliedsstatus>())
-                            {
-                                <option value="@x">@Anzeige.Text(x)</option>
-                            }
-                        </select>
-                    </label>
-                    <label>ab Alter <input type="number" min="0" max="120" @bind="abAlter" /></label>
-                    <label>Euro im Jahr (leer = Stufe entfällt) <input type="number" min="0" max="10000" step="0.01" @bind="jahresbetrag" /></label>
-                    <button type="submit">Beitrag speichern</button>
-                </fieldset>
-            </form>
-            <div>
-                <form class="formular" @onsubmit="RegelnAsync" @onsubmit:preventDefault>
-                    <fieldset>
-                        <legend>Regeln</legend>
-                        <label>
-                            Einzug
-                            <select @bind="zeitraum">
-                                @foreach (var x in Enum.GetValues<Beitragszeitraum>())
-                                {
-                                    <option value="@x">@Anzeige.Text(x)</option>
-                                }
-                            </select>
-                        </label>
+    <p class="filter"><label>Stand am <input type="date" @bind="stichtag" @bind:after="() => AusfuehrenAsync(null)" /></label></p>
+    <Abschnitt Titel="Beiträge" Hinweis="Wer später eintritt, wird nach Alter und Abteilung am Eintrittstag eingestuft.">
+        <Datentabelle Suchbar="false" Bezeichnung="Beiträge" Zeilen="a.Saetze" Kennung="t" Ausgabename="@($"Beiträge {stichtag:yyyy-MM-dd}")" Leer="Keine Beiträge eingetragen.">
+            <Spalten>
+                <Spalte Titel="Für" Kennung="fuer" Wert="@(s => s.Grundbeitrag ? "Grundbeitrag" : s.Einheit)" Haupt Filterbar="false" />
+                <Spalte Titel="Status" Wert="s => Anzeige.Text(s.Status)" Filterbar="false" />
+                <Spalte Titel="Ab Alter" Kennung="alter" Wert="s => s.AbAlter" Zahl Filterbar="false" />
+                <Spalte Titel="Im Jahr" Kennung="betrag" Wert="s => s.JahresbetragCent / 100m" Text="s => Geld.Text(s.JahresbetragCent)" Zahl Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                    @if (darf) { <button type="button" class="leise" aria-label="@($"Beitrag {(s.Grundbeitrag ? "Grundbeitrag" : s.Einheit)}, {Anzeige.Text(s.Status)} ab {s.AbAlter} ändern")" @onclick="() => { SatzOeffnen(s); satzDialog = true; }">Ändern</button> }
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+    <Abschnitt Titel="Ermäßigungen">
+        <Datentabelle Suchbar="false" Bezeichnung="Ermäßigungen" Zeilen="ermaessigungen" Kennung="e" Ausgabename="@($"Ermäßigungen {stichtag:yyyy-MM-dd}")" Leer="Keine Ermäßigungen.">
+            <Spalten>
+                <Spalte Titel="Grund" Wert="e => Anzeige.Text(e.Art)" Haupt Filterbar="false" />
+                <Spalte Titel="Höhe" Wert="e => e.Prozent" Text="@(e => e.Art == Ermaessigungsart.Haertefall ? "im Einzelfall" : $"{e.Prozent} %")" Zahl Filterbar="false" />
+                <Spalte Titel="Gilt für" Kennung="teile" Wert="@(e => e.Teile.Count == Enum.GetValues<Beitragsteil>().Length ? "den ganzen Beitrag" : string.Join(", ", e.Teile.Select(t => Anzeige.Text(t))))" Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="e">
+                    @if (darf) { <button type="button" class="leise" aria-label="@($"Ermäßigung {Anzeige.Text(e.Art)} ändern")" @onclick="() => { ErmaessigungOeffnen(e.Art); ermaessigungDialog = true; }">Ändern</button> }
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+    <Abschnitt Titel="Regeln">
+        <Aktionen>
+            @if (darf)
+            {
+                <Dialogfenster Knopf="Ändern" Titel="Regeln ändern" BeimOeffnen="RegelnOeffnen">
+                    <form class="formular" @onsubmit="RegelnAsync" @onsubmit:preventDefault>
+                        @Abfeld
+                        <label>Einzug <select @bind="zeitraum">@foreach (var x in Enum.GetValues<Beitragszeitraum>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
                         <label class="auswahl"><input type="checkbox" @bind="anteilig" /> bei Ein- und Austritt nur angefangene Monate</label>
                         <label>Aufnahmegebühr in Euro <input type="number" min="0" max="10000" step="0.01" @bind="aufnahme" /></label>
                         <label>Höchstens je Person für alle Abteilungen, Euro im Jahr (leer = unbegrenzt) <input type="number" min="0" max="10000" step="0.01" @bind="abteilungenHoechstens" /></label>
                         <label>Höchstens je Familie, Euro im Jahr (leer = unbegrenzt) <input type="number" min="0" max="10000" step="0.01" @bind="familieHoechstens" /></label>
-                        <button type="submit">Regeln speichern</button>
-                    </fieldset>
-                </form>
-                <form class="formular" @onsubmit="ErmaessigungAsync" @onsubmit:preventDefault>
-                    <fieldset>
-                        <legend>Ermäßigung</legend>
-                        <label>
-                            Grund
-                            <select @bind="art" @bind:after="ErmaessigungZeigen">
-                                @foreach (var x in Enum.GetValues<Ermaessigungsart>())
-                                {
-                                    <option value="@x">@Anzeige.Text(x)</option>
-                                }
-                            </select>
-                        </label>
-                        @if (art == Ermaessigungsart.Haertefall)
-                        {
-                            <p class="fussnote">Die Höhe entscheidet die Kasse bei der Person.</p>
-                        }
-                        else
-                        {
-                            <label>Prozent (0 = keine) <input type="number" min="0" max="100" @bind="prozent" /></label>
-                        }
-                        <fieldset>
-                            <legend>gilt für</legend>
-                            @foreach (var x in Enum.GetValues<Beitragsteil>())
-                            {
-                                <label class="auswahl"><input type="checkbox" checked="@teile.Contains(x)" @onchange="e => { if (e.Value is true) { teile.Add(x); } else { teile.Remove(x); } }" /> @Anzeige.Text(x)</label>
-                            }
-                        </fieldset>
-                        <button type="submit">Ermäßigung speichern</button>
-                    </fieldset>
-                </form>
-            </div>
-        </div>
-    }
+                        <button type="submit" class="knopf">Regeln speichern</button>
+                    </form>
+                </Dialogfenster>
+            }
+        </Aktionen>
+        <ChildContent>
+            @if (a.Ordnung is { } o)
+            {
+                <ul>
+                    <li>Einzug @Anzeige.Text(o.Zeitraum), bei Ein- und Austritt @(o.Anteilig ? "nach angefangenen Monaten" : "für den ganzen Zeitraum")</li>
+                    <li>Aufnahmegebühr @Geld.Text(o.AufnahmegebuehrCent)</li>
+                    <li>Höchstens @(o.AbteilungenHoechstensCent is { } h ? Geld.Text(h) : "unbegrenzt") für alle Abteilungen einer Person und @(o.FamilieHoechstensCent is { } fam ? Geld.Text(fam) : "unbegrenzt") je Familie (Haushalt)</li>
+                </ul>
+            }
+            else { <p class="hinweis">An diesem Tag gelten noch keine Regeln. Ohne sie gibt es keinen Beitragslauf.</p> }
+            @if (fuehren is { Erlaubt: false } f) { <p class="fussnote">@f.Erklaerung</p> }
+        </ChildContent>
+    </Abschnitt>
+}
+@if (satzDialog)
+{
+    <Dialogfenster Titel="Beitrag ändern" Offen Geschlossen="() => satzDialog = false">@Satzformular</Dialogfenster>
+}
+@if (ermaessigungDialog)
+{
+    <Dialogfenster Titel="@($"Ermäßigung {Anzeige.Text(art)} ändern")" Offen Geschlossen="() => ermaessigungDialog = false">@Ermaessigungsformular</Dialogfenster>
 }
 
 @code {
     private Ordnungsansicht? ansicht;
+    private IReadOnlyList<Ermaessigungsregel> ermaessigungen = [];
     private Freigabe? fuehren;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
     private DateOnly stichtag, ab;
     private Guid einheit;
     private Mitgliedsstatus status;
     private Ermaessigungsart art;
     private Beitragszeitraum zeitraum;
-    private bool anteilig = true;
+    private bool anteilig = true, satzDialog, ermaessigungDialog, artFest;
     private int abAlter, prozent;
     private decimal? jahresbetrag, abteilungenHoechstens, familieHoechstens;
     private decimal aufnahme;
     private HashSet<Beitragsteil> teile = [.. Enum.GetValues<Beitragsteil>()];
 
-    protected override async Task OnInitializedAsync()
+    private bool darf => fuehren is { Erlaubt: true };
+
+    private RenderFragment Abfeld => @<label>Gilt ab <input type="date" required @bind="ab" /></label>;
+
+    private RenderFragment Satzformular =>
+        @<form class="formular" @onsubmit="() => SpeichernAsync(() => Dienst.SatzSetzenAsync(einheit, status, abAlter, jahresbetrag is null ? null : Cent(jahresbetrag), ab))" @onsubmit:preventDefault>
+            @Abfeld
+            <label>Für <select @bind="einheit">@foreach (var e in ansicht?.Einheiten ?? []) { <option value="@e.EinheitId">@(e.Art == Einheitsart.Verein ? "Grundbeitrag (alle)" : e.Name)</option> }</select></label>
+            <label>Status <select @bind="status">@foreach (var x in Enum.GetValues<Mitgliedsstatus>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+            <label>ab Alter <input type="number" min="0" max="120" @bind="abAlter" /></label>
+            <label>Euro im Jahr (leer = Stufe entfällt) <input type="number" min="0" max="10000" step="0.01" @bind="jahresbetrag" /></label>
+            <button type="submit" class="knopf">Beitrag speichern</button>
+        </form>;
+
+    private RenderFragment Ermaessigungsformular =>
+        @<form class="formular" @onsubmit="() => SpeichernAsync(() => Dienst.ErmaessigungRegelnAsync(art, prozent, teile, ab))" @onsubmit:preventDefault>
+            @Abfeld
+            @if (!artFest) { <label>Grund <select @bind="art" @bind:after="ErmaessigungFuellen">@foreach (var x in Enum.GetValues<Ermaessigungsart>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label> }
+            @if (art == Ermaessigungsart.Haertefall) { <p class="fussnote">Die Höhe entscheidet die Kasse bei der Person.</p> }
+            else { <label>Prozent (0 = keine) <input type="number" min="0" max="100" @bind="prozent" /></label> }
+            <fieldset>
+                <legend>gilt für</legend>
+                @foreach (var x in Enum.GetValues<Beitragsteil>()) { <label class="auswahl"><input type="checkbox" checked="@teile.Contains(x)" @onchange="e => { if (e.Value is true) { teile.Add(x); } else { teile.Remove(x); } }" /> @Anzeige.Text(x)</label> }
+            </fieldset>
+            <button type="submit" class="knopf">Ermäßigung speichern</button>
+        </form>;
+
+    protected override async Task LadenAsync()
     {
-        stichtag = ab = Dienst.Heute;
-        fuehren = await Dienst.DarfFuehrenAsync();
-        await LadenAsync();
-        ErmaessigungZeigen();
-        einheit = ansicht?.Einheiten.FirstOrDefault()?.EinheitId ?? Guid.Empty;
+        if (fuehren is null)
+        {
+            stichtag = Dienst.Heute;
+            fuehren = await Dienst.DarfFuehrenAsync();
+        }
+
+        ansicht = await Dienst.OrdnungAsync(stichtag);
+        ermaessigungen = [.. ansicht.Ermaessigungen.Where(e => e.Prozent > 0 || e.Art == Ermaessigungsart.Haertefall)];
+    }
+
+    /// <summary>Änderungen gelten ab dem nächsten Einzug; im laufenden Zeitraum wirken sie nicht mehr.</summary>
+    private void AbVorschlagen() =>
+        ab = ansicht?.Ordnung is { } o ? Abrechnungszeitraum.Um(Dienst.Heute, o.Zeitraum).Bis.AddDays(1) : Dienst.Heute;
+
+    private void SatzOeffnen(Satzzeile? s)
+    {
+        AbVorschlagen();
+        einheit = s?.EinheitId ?? ansicht?.Einheiten.FirstOrDefault()?.EinheitId ?? Guid.Empty;
+        (status, abAlter, jahresbetrag) = s is null ? (default(Mitgliedsstatus), 0, (decimal?)null) : (s.Status, s.AbAlter, s.JahresbetragCent / 100m);
+    }
+
+    /// <param name="fest">Grund der Zeile; ohne ihn wählt man im Dialog.</param>
+    private void ErmaessigungOeffnen(Ermaessigungsart? fest)
+    {
+        AbVorschlagen();
+        (art, artFest) = (fest ?? art, fest is not null);
+        ErmaessigungFuellen();
+    }
+
+    /// <summary>Füllt das Formular mit dem, was für den gewählten Grund gilt.</summary>
+    private void ErmaessigungFuellen()
+    {
+        var regel = ansicht?.Ermaessigungen.FirstOrDefault(e => e.Art == art);
+        (prozent, teile) = (regel?.Prozent ?? 0, [.. regel?.Teile ?? Enum.GetValues<Beitragsteil>()]);
+    }
+
+    private void RegelnOeffnen()
+    {
+        AbVorschlagen();
         if (ansicht?.Ordnung is { } o)
         {
             (zeitraum, anteilig, aufnahme) = (o.Zeitraum, o.Anteilig, o.AufnahmegebuehrCent / 100m);
-            ab = Abrechnungszeitraum.Um(ab, zeitraum).Bis.AddDays(1);   // ab dem nächsten Einzug, im laufenden wirkt es nicht mehr
             (abteilungenHoechstens, familieHoechstens) = (o.AbteilungenHoechstensCent / 100m, o.FamilieHoechstensCent / 100m);
         }
     }
 
-    private static long? Cent(decimal? euro) => euro is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) : null;
+    private Task RegelnAsync() => SpeichernAsync(() =>
+        Dienst.OrdnungAendernAsync(new(zeitraum, anteilig, Cent(aufnahme), abteilungenHoechstens is null ? null : Cent(abteilungenHoechstens), familieHoechstens is null ? null : Cent(familieHoechstens)), ab));
 
-    private Task SatzAsync() => AusfuehrenAsync(() => Dienst.SatzSetzenAsync(einheit, status, abAlter, Cent(jahresbetrag), ab));
-
-    /// <summary>Füllt das Formular mit dem, was für den gewählten Grund gilt.</summary>
-    private void ErmaessigungZeigen()
+    /// <summary>Danach zeigt die Seite den Stand am Tag, ab dem die Änderung gilt.</summary>
+    private async Task SpeichernAsync(Func<Task<NaechsteSchritte>> aktion)
     {
-        if (ansicht?.Ermaessigungen.FirstOrDefault(e => e.Art == art) is { } regel)
+        var alt = stichtag;
+        stichtag = ab;
+        if (!await AusfuehrenAsync(aktion))
         {
-            (prozent, teile) = (regel.Prozent, [.. regel.Teile]);
+            stichtag = alt;
         }
-    }
-
-    private Task ErmaessigungAsync() => AusfuehrenAsync(() => Dienst.ErmaessigungRegelnAsync(art, prozent, teile, ab));
-
-    private Task RegelnAsync() => AusfuehrenAsync(() =>
-        Dienst.OrdnungAendernAsync(new(zeitraum, anteilig, Cent(aufnahme) ?? 0, Cent(abteilungenHoechstens), Cent(familieHoechstens)), ab));
-
-    private async Task LadenAsync()
-    {
-        try
-        {
-            ansicht = await Dienst.OrdnungAsync(stichtag);
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = await aktion();
-            stichtag = ab;
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-
-        await LadenAsync();
     }
 }

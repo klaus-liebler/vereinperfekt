@@ -26,7 +26,7 @@
 {
     <div class="kennzahlen">
         <Kennzahl Name="Offene Forderungen" Wert="@Geld.Text(offen.Sum(f => f.OffenCent))" Zusatz="@($"{offen.Count} {(offen.Count == 1 ? "Rechnung" : "Rechnungen")}")" Ziel="finanzen/offen" />
-        <Kennzahl Name="Überfällig" Wert="@Geld.Text(ueberfaellig.Sum(f => f.OffenCent))" Zusatz="@($"{ueberfaellig.Count} {(ueberfaellig.Count == 1 ? "Rechnung" : "Rechnungen")}")" Ziel="finanzen/offen" />
+        <Kennzahl Name="Überfällig" Wert="@Geld.Text(ueberfaellig.Sum(f => f.OffenCent))" Zusatz="@($"{ueberfaellig.Count} {(ueberfaellig.Count == 1 ? "Rechnung" : "Rechnungen")}")" Ziel="finanzen/offen?t.faellig=überfällig" />
         <Kennzahl Name="In den Barkassen" Wert="@Geld.Text(kassen.Sum(k => k.BestandCent))" Zusatz="@($"{kassen.Count} {(kassen.Count == 1 ? "Kasse" : "Kassen")}")" Ziel="finanzen/kasse" />
         <Kennzahl Name="@($"Ergebnis {jahr}")" Wert="@Geld.Text(ergebnis)" Zusatz="Einnahmen minus Ausgaben" Ziel="finanzen/jahr" />
     </div>
@@ -38,24 +38,19 @@
         <nav class="flaeche" aria-labelledby="weg-weiteres"><h2 id="weg-weiteres">Spenden, Vergütung, Einstellungen</h2>
             <a href="finanzen/spenden">Spenden</a><a href="finanzen/verguetung">Vergütung</a><a href="finanzen/kategorien">Kategorien</a><a href="finanzen/konto">Vereinskonto</a></nav>
     </div>
-    <h2>Beitragsläufe</h2>
-    @if (laeufe.Count == 0)
-    {
-        <p class="leer">Noch kein Beitragslauf.</p>
-    }
-    <ul class="fundliste">
-        @foreach (var l in laeufe)
-        {
-            <li>
-                <p class="fund-kopf"><a href="finanzen/beitragslauf/@l.Id"><strong>@l.Zeitraum</strong></a> <span class="status @(l.Stand == Laufstand.Vorgelegt ? "offen" : "ok")">@Anzeige.Text(l.Stand)</span></p>
-                @if (l.Stand == Laufstand.Freigegeben)
-                {
-                    <p>@l.Forderungen Forderungen, zusammen @Geld.Text(l.SummeCent), fällig am @l.Faellig.ToString("dd.MM.yyyy")</p>
-                }
-                <p class="fussnote">vorgelegt von @(l.VorgelegtVon ?? "System")@(l.FreigegebenVon is { } f ? $", freigegeben von {f}" : "")</p>
-            </li>
-        }
-    </ul>
+    <Abschnitt Titel="Beitragsläufe">
+        <Datentabelle Bezeichnung="Beitragsläufe" Zeilen="laeufe" Schluessel="l => l.Id" Kennung="t" Ausgabename="Beitragsläufe" Leer="Noch kein Beitragslauf.">
+            <Spalten>
+                <Spalte Titel="Zeitraum" Wert="l => l.Zeitraum" Haupt Context="l"><a href="finanzen/beitragslauf/@l.Id">@l.Zeitraum</a></Spalte>
+                <Spalte Titel="Stand" Wert="l => Anzeige.Text(l.Stand)" Context="l"><span class="status @(l.Stand == Laufstand.Vorgelegt ? "offen" : "ok")">@Anzeige.Text(l.Stand)</span></Spalte>
+                <Spalte Titel="Fällig" Kennung="faellig" Wert="l => l.Faellig" Breit />
+                <Spalte Titel="Forderungen" Wert="l => l.Stand == Laufstand.Freigegeben ? l.Forderungen : null" Zahl Breit />
+                <Spalte Titel="Summe" Wert="l => l.Stand == Laufstand.Freigegeben ? l.SummeCent / 100m : null" Text="@(l => l.Stand == Laufstand.Freigegeben ? Geld.Text(l.SummeCent) : "")" Zahl />
+                <Spalte Titel="Vorgelegt von" Kennung="vorgelegt" Wert="@(l => l.VorgelegtVon ?? "System")" Vertraulich Breit />
+                <Spalte Titel="Freigegeben von" Kennung="freigegeben" Wert="l => l.FreigegebenVon" Vertraulich Breit />
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 }
 
 @code {

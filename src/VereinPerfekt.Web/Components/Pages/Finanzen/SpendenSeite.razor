@@ -1,200 +1,245 @@
 @page "/finanzen/spenden"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @using VereinPerfekt.Application.Sponsoring
 @inject SpendenDienst Dienst
-@inject KampagnenDienst Aktionen
+@inject KampagnenDienst Kampagnen
+@inject NavigationManager Navigation
 
 @* Spenden zuordnen, danken, bestätigen (Modul 21). *@
 <PageTitle>Spenden – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Spenden</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
-<p class="filter"><label>Jahr <input type="number" min="2000" max="2200" @bind="jahr" @bind:after="() => AusfuehrenAsync(null)" /></label></p>
+<Seitenkopf Titel="Spenden" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="Spenden buchen Sie beim Kontoauszug oder in der Barkasse in der Kategorie „Spenden“">
+    <a href="finanzen/spenden/angaben">Gemeinnützigkeit und Dankesbrief</a>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (ansicht is { } a)
 {
-    @if (a.Spenden.Count == 0)
-    {
-        <p>In diesem Jahr ist noch keine Spende gebucht. Spenden buchen Sie beim <a href="finanzen/auszug">Kontoauszug</a> oder in der <a href="finanzen/kasse">Barkasse</a> in der Kategorie „Spenden“.</p>
-    }
-    @foreach (var s in a.Spenden)
-    {
-        <Dialogfenster @key="s.BuchungId"><Kopf>@s.Tag.ToString("dd.MM."): @Geld.Text(s.BetragCent), @(s.Spender ?? s.Angaben) <span class="status @(s.SpendeId is null || s.Gedankt is null ? "offen" : "ok")">@(s.SpendeId is null ? "nicht zugeordnet" : s.Gedankt is null ? "noch nicht gedankt" : "gedankt")</span></Kopf><ChildContent>
-            
-            <p>@s.Angaben (Buchung B@(s.Nummer))@(s.Zweck is { } z ? $". Zweck: {z}" : "")@(s.Gedankt is { } g ? $". Gedankt am {g:dd.MM.yyyy}" : "")@(s.Bestaetigung is { } n ? $". Bestätigung Z{n}" : "")</p>
-            @if (darfFuehren && s.SpendeId is { } id)
-            {
-                <div class="knopfreihe">
-                    @if (s.Gedankt is null)
-                    {
-                        <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.DankenAsync(id))">Per Mail danken</button>
-                    }
-                    <form method="post" action="@($"finanzen/spenden/{id}/dankbrief")">
-                        <AntiforgeryToken />
-                        <button type="submit" class="leise">Dankesbrief drucken</button>
-                    </form>
-                    @if (s.Bestaetigung is null)
-                    {
-                        <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.LoesenAsync(id))">Zuordnung aufheben</button>
-                    }
-                </div>
-                <label class="auswahl"><input type="checkbox" checked="@s.NennungErlaubt" @onchange="e => AusfuehrenAsync(() => Dienst.NennungAendernAsync(id, e.Value is true))" /> darf öffentlich als Spenderin oder Spender genannt werden</label>
-                @if (aktionen.Count > 0)
+    <Datentabelle Bezeichnung="@($"Spenden {jahr}")" Zeilen="a.Spenden" Schluessel="s => s.BuchungId" Kennung="t" Ausgabename="@($"Spenden {jahr}")" Leer="In diesem Jahr ist noch keine Spende gebucht." Platzhalter="Name, Angaben oder Zweck" Aktionen="@(darfFuehren ? Sammelaktionen : null)">
+        <Filterzusatz>
+            <label>Jahr <input type="number" min="2000" max="2200" class="schmal" @bind="jahr" @bind:after="JahrWechseln" /></label>
+        </Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Spender" Wert="s => s.Spender ?? s.Angaben" Haupt Vertraulich />
+            <Spalte Titel="Tag" Wert="s => s.Tag" Filterwert="@(s => s.Tag.ToString("MM/yyyy"))" />
+            <Spalte Titel="Betrag" Wert="s => s.BetragCent / 100m" Text="s => Geld.Text(s.BetragCent)" Zahl />
+            <Spalte Titel="Stand" Wert="s => Stand(s)" Filterbar Context="s"><span class="status @(Stand(s) == "gedankt" ? "ok" : "offen")">@Stand(s)</span></Spalte>
+            <Spalte Titel="Vorschlag" Wert="s => s.SpendeId is null ? s.Vorschlag?.Name : null" Vertraulich Breit />
+            <Spalte Titel="Angaben der Bank" Kennung="angaben" Wert="s => s.Angaben" Vertraulich Breit Text="@(s => $"{s.Angaben} (B{s.Nummer})")" />
+            <Spalte Titel="Zweck" Wert="s => s.Zweck" Breit Filterbar="false" />
+            <Spalte Titel="Spendenaktion" Kennung="aktion" Wert="s => Aktion(s)" Breit />
+            <Spalte Titel="Öffentlich nennen" Kennung="nennen" Wert="@(s => s.SpendeId is null ? null : s.NennungErlaubt ? "ja" : "nein")" Breit />
+            <Spalte Titel="Bestätigung" Wert="s => s.Bestaetigung" Text="@(s => s.Bestaetigung is { } n ? $"Z{n}" : "")" Breit Filterbar="false" />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                @if (darfFuehren)
                 {
-                    <label>Spendenaktion <select value="@s.KampagneId" @onchange="e => AusfuehrenAsync(() => Aktionen.ZuordnenAsync(id, Guid.TryParse(e.Value?.ToString(), out var k) ? k : null))">
-                        <option value="">nach Kennwort im Verwendungszweck</option>@foreach (var k in aktionen) { <option value="@k.Id">@k.Angaben.Bezeichnung</option> }</select></label>
-                }
-            }
-            else if (darfFuehren)
-            {
-                @if (s.Vorschlag is { } v)
-                {
-                    <p><button type="button" @onclick="() => ZuordnenAsync(s, v.Spender)">@v.Name zuordnen</button></p>
-                }
-                <form class="filter" @onsubmit="SuchenAsync" @onsubmit:preventDefault>
-                    <label>Wer hat gespendet? <input maxlength="80" placeholder="Name oder Firma" @bind="suche" /></label>
-                    <button type="submit" class="leise">Suchen</button>
-                </form>
-                @if (treffer is not null)
-                {
-                    @if (treffer.Count == 0)
-                    {
-                        <p role="status">Niemand gefunden. Bitte unten neu anlegen.</p>
-                    }
-                    <ul class="fundliste">
-                        @foreach (var t in treffer)
+                    <Aktionsmenue Beschriftung="@($"Aktionen für die Spende B{s.Nummer}")">
+                        @if (s.SpendeId is { } id)
                         {
-                            <li><button type="button" class="leise" @onclick="() => ZuordnenAsync(s, t.Spender)">@t.Name@(t.Ort is { } o ? $", {o}" : "")</button></li>
-                        }
-                    </ul>
-                }
-                <label>Zweck, falls gewünscht <input maxlength="200" @bind="zweck" /></label>
-                <label class="auswahl"><input type="checkbox" @bind="nennung" /> darf öffentlich genannt werden</label>
-                <Dialogfenster Knopf="Neu anlegen" Neu>
-                    
-                    <form class="formular" @onsubmit="() => AnlegenAsync(s)" @onsubmit:preventDefault>
-                        <label class="auswahl"><input type="checkbox" @bind="istFirma" /> Firma oder Organisation</label>
-                        @if (istFirma)
-                        {
-                            <label>Name <input maxlength="200" required @bind="firma" /></label>
+                            @if (s.Gedankt is null) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.DankenAsync(id))">Per Mail danken</button> }
+                            <form method="post" action="@($"finanzen/spenden/{id}/dankbrief")"><AntiforgeryToken /><button type="submit">Dankesbrief drucken</button></form>
+                            <button type="button" @onclick="() => Oeffnen(s, Spendendialog.Angaben)">Nennung und Aktion</button>
+                            @if (s.Bestaetigung is null) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.LoesenAsync(id))">Zuordnung aufheben</button> }
                         }
                         else
                         {
-                            <label>Vorname <input maxlength="100" required @bind="vorname" /></label>
-                            <label>Nachname <input maxlength="100" required @bind="nachname" /></label>
-                            <label>Mail, falls bekannt <input type="email" maxlength="200" @bind="mail" /></label>
+                            @if (s.Vorschlag is { } v) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.ZuordnenAsync(s.BuchungId, v.Spender, null, false))">@v.Name zuordnen</button> }
+                            <button type="button" @onclick="() => Oeffnen(s, Spendendialog.Zuordnen)">Zuordnen …</button>
                         }
-                        <label>Straße und Hausnummer <input maxlength="100" required @bind="strasse" /></label>
-                        <label>Postleitzahl <input maxlength="10" required @bind="plz" /></label>
-                        <label>Ort <input maxlength="100" required @bind="ort" /></label>
-                        <button type="submit">Anlegen und zuordnen</button>
-                    </form>
-                </Dialogfenster>
-            }
-        </ChildContent></Dialogfenster>
-    }
+                    </Aktionsmenue>
+                }
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
 
-    <h2>Zuwendungsbestätigungen @jahr</h2>
-    <p class="hinweis">⚑ Der Text der Bestätigung ist noch nicht mit dem amtlichen Muster verglichen. Bitte lassen Sie ihn vor dem ersten Einsatz von der Steuerberatung oder dem Finanzamt prüfen.</p>
-    @if (a.DarfBestaetigen is { Erlaubt: false } nein)
-    {
-        <p>@nein.Text <a href="finanzen/spenden/angaben">Angaben ansehen</a></p>
-    }
-    @foreach (var o in a.Offen)
-    {
-        <p>@o.Name: @Geld.Text(o.SpendenCent + o.BeitraegeCent)@(o.BeitraegeCent > 0 ? $" (davon Beiträge {Geld.Text(o.BeitraegeCent)})" : "")
-            @if (o.AnschriftFehlt)
-            {
-                <span class="status offen">Anschrift fehlt</span>
-            }
-            else if (a.DarfBestaetigen.Erlaubt)
-            {
-                <button type="button" class="leise" aria-label="@($"Bestätigung für {o.Name} ausstellen")" @onclick="() => AusfuehrenAsync(async () => (await Dienst.BestaetigenAsync(jahr, o.Spender)).Schritte)">Ausstellen</button>
-            }
-        </p>
-    }
-    @foreach (var b in a.Bestaetigungen)
-    {
-        <Dialogfenster @key="b.Id"><Kopf>Z@(b.Nummer), @b.Name: @Geld.Text(b.BetragCent) @if (b.Zurueckgenommen) { <span class="status offen">zurückgenommen</span> }</Kopf><ChildContent>
-            
-            <form method="post" action="@($"finanzen/zuwendung/{b.Id}")">
-                <AntiforgeryToken />
-                <button type="submit" class="leise">Datei vom @b.Tag.ToString("dd.MM.yyyy") laden</button>
+    <Abschnitt Titel="@($"Zuwendungsbestätigungen {jahr}")" Kennung="bestaetigungen" Hinweis="⚑ Der Text der Bestätigung ist noch nicht mit dem amtlichen Muster verglichen. Bitte lassen Sie ihn vor dem ersten Einsatz von der Steuerberatung oder dem Finanzamt prüfen.">
+        @if (a.DarfBestaetigen is { Erlaubt: false } nein) { <p>@nein.Text <a href="finanzen/spenden/angaben">Angaben ansehen</a></p> }
+        @if (a.Offen.Count > 0)
+        {
+            <h3>Noch nicht bestätigt</h3>
+            <Datentabelle Bezeichnung="Noch nicht bestätigt" Zeilen="a.Offen" Schluessel="o => o.Spender.PersonId ?? o.Spender.OrganisationId ?? default" Kennung="o" Ausgabename="@($"Zuwendungen {jahr} ohne Bestätigung")" Aktionen="@(a.DarfBestaetigen.Erlaubt ? Ausstellen : null)">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="o => o.Name" Haupt Vertraulich />
+                    <Spalte Titel="Zusammen" Wert="o => (o.SpendenCent + o.BeitraegeCent) / 100m" Text="o => Geld.Text(o.SpendenCent + o.BeitraegeCent)" Zahl />
+                    <Spalte Titel="Davon Beiträge" Kennung="beitraege" Wert="o => o.BeitraegeCent / 100m" Text="@(o => o.BeitraegeCent > 0 ? Geld.Text(o.BeitraegeCent) : "")" Zahl Breit />
+                    <Spalte Titel="Anschrift" Wert="@(o => o.AnschriftFehlt ? "fehlt" : "vorhanden")" Context="o">@if (o.AnschriftFehlt) { <span class="status offen">fehlt</span> } else { <text>vorhanden</text> }</Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="o">
+                        @if (a.DarfBestaetigen.Erlaubt && !o.AnschriftFehlt) { <button type="button" class="leise" aria-label="@($"Bestätigung für {o.Name} ausstellen")" @onclick="() => AusfuehrenAsync(async () => (await Dienst.BestaetigenAsync(jahr, o.Spender)).Schritte)">Ausstellen</button> }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        }
+        @if (a.Bestaetigungen.Count > 0)
+        {
+            <h3>Ausgestellt</h3>
+            <Datentabelle Bezeichnung="Ausgestellte Bestätigungen" Zeilen="a.Bestaetigungen" Schluessel="b => b.Id" Kennung="z" Ausgabename="@($"Zuwendungsbestätigungen {jahr}")">
+                <Spalten>
+                    <Spalte Titel="Nr." Kennung="nr" Wert="b => b.Nummer" Text="@(b => $"Z{b.Nummer}")" Haupt />
+                    <Spalte Titel="Name" Wert="b => b.Name" Vertraulich />
+                    <Spalte Titel="Betrag" Wert="b => b.BetragCent / 100m" Text="b => Geld.Text(b.BetragCent)" Zahl />
+                    <Spalte Titel="Ausgestellt" Wert="b => b.Tag" Breit />
+                    <Spalte Titel="Stand" Wert="@(b => b.Zurueckgenommen ? "zurückgenommen" : "gültig")" Context="b">@if (b.Zurueckgenommen) { <span class="status offen">zurückgenommen</span> } else { <text>gültig</text> }</Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="b">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für Z{b.Nummer}")">
+                            <form method="post" action="@($"finanzen/zuwendung/{b.Id}")"><AntiforgeryToken /><button type="submit">Datei laden</button></form>
+                            @if (darfFuehren && !b.Zurueckgenommen) { <button type="button" @onclick="() => (zuruecknehmen, grund, original) = (b, string.Empty, false)">Zurücknehmen</button> }
+                        </Aktionsmenue>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        }
+    </Abschnitt>
+}
+@if (dialog is { } d)
+{
+    var s = d.Spende;
+    <Dialogfenster @key="@(d)" Titel="@($"{Geld.Text(s.BetragCent)} vom {s.Tag:dd.MM.yyyy}")" Offen Geschlossen="() => dialog = null">
+        <p>@s.Angaben (Buchung B@(s.Nummer))</p>
+        @if (d.Art == Spendendialog.Angaben && s.SpendeId is { } id)
+        {
+            <form class="formular" @onsubmit="() => AngabenAsync(s, id)" @onsubmit:preventDefault>
+                <label class="auswahl"><input type="checkbox" @bind="nennung" /> darf öffentlich als Spenderin oder Spender genannt werden</label>
+                @if (kampagnen.Count > 0) { <label>Spendenaktion <select @bind="kampagne"><option value="">nach Kennwort im Verwendungszweck</option>@foreach (var k in kampagnen) { <option value="@k.Id">@k.Angaben.Bezeichnung</option> }</select></label> }
+                <button type="submit" class="knopf">Speichern</button>
             </form>
-            @if (darfFuehren && !b.Zurueckgenommen)
+        }
+        else
+        {
+            <form class="filter" @onsubmit="SuchenAsync" @onsubmit:preventDefault>
+                <label>Wer hat gespendet? <input maxlength="80" placeholder="Name oder Firma" @bind="suche" /></label>
+                <button type="submit" class="leise">Suchen</button>
+            </form>
+            @if (treffer is not null)
             {
-                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuruecknehmenAsync(b.Id, original, grund))" @onsubmit:preventDefault>
-                    <label>Grund <input maxlength="200" required @bind="grund" /></label>
-                    <label class="auswahl"><input type="checkbox" @bind="original" /> Das Original ist zurück oder wurde nie verschickt</label>
-                    <button type="submit" class="leise">Zurücknehmen</button>
+                @if (treffer.Count == 0) { <p role="status">Niemand gefunden. Bitte neu anlegen.</p> }
+                <ul class="fundliste kompakt">@foreach (var t in treffer) { <li @key="t"><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ZuordnenAsync(s.BuchungId, t.Spender, zweck, nennung))">@t.Name@(t.Ort is { } o ? $", {o}" : "") zuordnen</button></li> }</ul>
+            }
+            <label>Zweck, falls gewünscht <input maxlength="200" @bind="zweck" /></label>
+            <label class="auswahl"><input type="checkbox" @bind="nennung" /> darf öffentlich genannt werden</label>
+            @if (!neu) { <p><button type="button" class="leise" @onclick="() => neu = true">+ Neu anlegen</button></p> }
+            else
+            {
+                <form class="formular" @onsubmit="() => AnlegenAsync(s)" @onsubmit:preventDefault>
+                    <label class="auswahl"><input type="checkbox" @bind="istFirma" /> Firma oder Organisation</label>
+                    @if (istFirma) { <label>Name <input maxlength="200" required @bind="firma" /></label> }
+                    else
+                    {
+                        <label>Vorname <input maxlength="100" required @bind="vorname" /></label>
+                        <label>Nachname <input maxlength="100" required @bind="nachname" /></label>
+                        <label>Mail, falls bekannt <input type="email" maxlength="200" @bind="mail" /></label>
+                    }
+                    <label>Straße und Hausnummer <input maxlength="100" required @bind="strasse" /></label>
+                    <label>Postleitzahl <input maxlength="10" required @bind="plz" /></label>
+                    <label>Ort <input maxlength="100" required @bind="ort" /></label>
+                    <button type="submit" class="knopf">Anlegen und zuordnen</button>
                 </form>
             }
-        </ChildContent></Dialogfenster>
-    }
-    <p><a href="finanzen/spenden/angaben">Angaben zur Gemeinnützigkeit und Dankesbrief</a></p>
+        }
+    </Dialogfenster>
+}
+@if (zuruecknehmen is { } z)
+{
+    <Dialogfenster @key="z.Id" Titel="@($"Z{z.Nummer} zurücknehmen")" Offen Geschlossen="() => zuruecknehmen = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuruecknehmenAsync(z.Id, original, grund))" @onsubmit:preventDefault>
+            <p>@z.Name, @Geld.Text(z.BetragCent)</p>
+            <label>Grund <input maxlength="200" required @bind="grund" /></label>
+            <label class="auswahl"><input type="checkbox" @bind="original" /> Das Original ist zurück oder wurde nie verschickt</label>
+            <button type="submit">Zurücknehmen</button>
+        </form>
+    </Dialogfenster>
 }
 
 @code {
+    private enum Spendendialog { Zuordnen, Angaben }
+
     private Spendenansicht? ansicht;
-    private IReadOnlyList<Kampagnenzeile> aktionen = [];
+    private IReadOnlyList<Kampagnenzeile> kampagnen = [];
     private IReadOnlyList<Spendertreffer>? treffer;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
-    private bool darfFuehren, nennung, istFirma, original;
+    private (Spendenzeile Spende, Spendendialog Art)? dialog;
+    private Bestaetigungszeile? zuruecknehmen;
+    private bool darfFuehren, nennung, istFirma, original, neu;
     private int jahr;
+    private Guid? kampagne;
     private string suche = string.Empty, strasse = string.Empty, plz = string.Empty, ort = string.Empty, grund = string.Empty;
     private string? zweck, firma, vorname, nachname, mail;
 
-    protected override Task OnInitializedAsync()
-    {
-        jahr = Dienst.Heute.Year;
-        return AusfuehrenAsync(null);
-    }
+    [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
 
-    private async Task LadenAsync()
+    private RenderFragment<Tabellenauswahl<Spendenzeile>> Sammelaktionen => a =>
+        @<text>
+            @if (a.Zeilen.Any(z => z.SpendeId is null && z.Vorschlag is not null))
+            {
+                <button type="button" class="leise" @onclick="@(() => SammelnAsync(a, id => Vorschlag(a, id), n => $"{Zahl(n)} zugeordnet."))">Vorschläge übernehmen</button>
+            }
+            @if (a.Zeilen.Any(z => z.SpendeId is not null && z.Gedankt is null))
+            {
+                <button type="button" class="leise" @onclick="@(() => SammelnAsync(a, id => Dienst.DankenAsync(Spende(a, id)), n => $"Für {Zahl(n)} geht der Dank per Mail hinaus."))">Per Mail danken</button>
+            }
+            @if (kampagnen.Count > 0)
+            {
+                <Dialogfenster Knopf="Spendenaktion" Titel="@($"{Zahl(a.Anzahl)} einer Spendenaktion zuordnen")" BeimOeffnen="() => kampagne = null">
+                    <form class="formular" @onsubmit="@(() => SammelnAsync(a, id => Kampagnen.ZuordnenAsync(Spende(a, id), kampagne), n => $"{Zahl(n)} zugeordnet."))" @onsubmit:preventDefault>
+                        <label>Spendenaktion <select @bind="kampagne"><option value="">nach Kennwort im Verwendungszweck</option>@foreach (var k in kampagnen) { <option value="@k.Id">@k.Angaben.Bezeichnung</option> }</select></label>
+                        <button type="submit" class="knopf">Zuordnen</button>
+                    </form>
+                </Dialogfenster>
+            }
+        </text>;
+
+    private RenderFragment<Tabellenauswahl<Zuwendende>> Ausstellen => a =>
+        @<button type="button" class="leise" @onclick="@(() => SammelnAsync(a, async id => (await Dienst.BestaetigenAsync(jahr, a.Zeilen.Single(z => (z.Spender.PersonId ?? z.Spender.OrganisationId) == id).Spender)).Schritte, n => $"{(n == 1 ? "1 Bestätigung ist" : $"{n} Bestätigungen sind")} ausgestellt. Bitte drucken und unterschreiben."))">Bestätigungen ausstellen</button>;
+
+    protected override async Task LadenAsync()
     {
-        jahr = Math.Clamp(jahr, 2000, 2200);
+        jahr = Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200);
         ansicht = await Dienst.AnsichtAsync(jahr);
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
-        aktionen = darfFuehren ? await Aktionen.ListeAsync() : [];
-        (treffer, nennung, istFirma, original) = (null, false, false, false);
-        suche = strasse = plz = ort = grund = string.Empty;
+        kampagnen = darfFuehren ? await Kampagnen.ListeAsync() : [];
+    }
+
+    private void JahrWechseln() => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/spenden", ("jahr", $"{jahr}")));
+
+    private static string Zahl(int n) => n == 1 ? "1 Spende" : $"{n} Spenden";
+
+    private static string Stand(Spendenzeile s) => s.SpendeId is null ? "nicht zugeordnet" : s.Gedankt is null ? "noch nicht gedankt" : "gedankt";
+
+    private string? Aktion(Spendenzeile s) => s.KampagneId is { } k ? kampagnen.FirstOrDefault(x => x.Id == k)?.Angaben.Bezeichnung : null;
+
+    /// <summary>Spende zur angehakten Buchung; nicht zugeordnete lehnt der Dienst ab.</summary>
+    private static Guid Spende(Tabellenauswahl<Spendenzeile> a, Guid buchung) => a.Zeilen.Single(z => z.BuchungId == buchung).SpendeId ?? Guid.Empty;
+
+    private Task<NaechsteSchritte> Vorschlag(Tabellenauswahl<Spendenzeile> a, Guid buchung) =>
+        a.Zeilen.Single(z => z.BuchungId == buchung) is { SpendeId: null, Vorschlag: { } v } ? Dienst.ZuordnenAsync(buchung, v.Spender, null, false)
+            : throw new FachlicherFehler("KEIN_VORSCHLAG", "Dazu gibt es keinen Vorschlag.");
+
+    private void Oeffnen(Spendenzeile s, Spendendialog art)
+    {
+        dialog = (s, art);
+        (treffer, neu, istFirma, nennung, kampagne) = (null, false, false, s.NennungErlaubt, s.KampagneId);
+        suche = strasse = plz = ort = string.Empty;
         zweck = firma = vorname = nachname = mail = null;
     }
 
     private async Task SuchenAsync()
     {
-        fehler = null;
-        try
+        IReadOnlyList<Spendertreffer>? gefunden = null;
+        await AusfuehrenAsync(async () =>
         {
-            treffer = await Dienst.SuchenAsync(suche);
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
+            gefunden = await Dienst.SuchenAsync(suche);
+            return null!;
+        });
+        treffer = gefunden ?? treffer;
     }
 
-    private Task ZuordnenAsync(Spendenzeile s, Spender wer) => AusfuehrenAsync(() => Dienst.ZuordnenAsync(s.BuchungId, wer, zweck, nennung));
+    private Task AngabenAsync(Spendenzeile s, Guid id) => AusfuehrenAsync(async () =>
+    {
+        var schritte = s.NennungErlaubt == nennung ? null : await Dienst.NennungAendernAsync(id, nennung);
+        return s.KampagneId != kampagne || schritte is null ? await Kampagnen.ZuordnenAsync(id, kampagne) : schritte;
+    });
 
     private Task AnlegenAsync(Spendenzeile s) => AusfuehrenAsync(async () =>
         await Dienst.ZuordnenAsync(s.BuchungId, await Dienst.AnlegenAsync(new(istFirma ? firma : null, vorname, nachname, strasse, plz, ort, mail)), zweck, nennung));
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
 }

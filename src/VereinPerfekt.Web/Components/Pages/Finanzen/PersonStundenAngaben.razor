@@ -1,100 +1,62 @@
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
-@inject StundenkontoDienst Dienst
 
-@* Befreiung und Gutschriften einer Person; nur für die Kasse (Q-26). *@
-<section aria-labelledby="pflichtstunden">
-    <h2 id="pflichtstunden">Pflichtstunden</h2>
-    @if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
-    <FehlerHinweis Fehler="fehler" />
-    @if (p is not null)
-    {
-        @if (p.Befreiungen.Count == 0) { <p>Keine Befreiung eingetragen.</p> }
-        <ul>
-            @foreach (var b in p.Befreiungen)
-            {
-                <li>befreit (@Anzeige.Text(b.Grundart)), ab @b.GueltigVon.ToString("dd.MM.yyyy")@(b.GueltigBis is { } e ? $" bis {e.AddDays(-1):dd.MM.yyyy}" : "")</li>
-            }
-        </ul>
-        <Dialogfenster Knopf="Befreiung ändern">
-            
-            <p class="fussnote">Nur die Kasse sieht die Befreiung. Bitte keine Gesundheitsangaben erfragen, „persönliche Gründe“ genügt.</p>
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BefreienAsync(PersonId, grund, ab, grund is null ? null : bis))" @onsubmit:preventDefault>
-                <label>
-                    Grund
-                    <select @bind="grund">
-                        <option value="">nicht mehr befreit</option>
-                        @foreach (var x in Enum.GetValues<Befreiungsgrund>())
-                        {
-                            <option value="@x">@Anzeige.Text(x)</option>
-                        }
-                    </select>
-                </label>
-                <label>gilt ab <input type="date" @bind="ab" /></label>
-                @if (grund is not null)
-                {
-                    <label>bis (leer = bis auf Weiteres) <input type="date" @bind="bis" /></label>
-                }
-                <button type="submit">Befreiung speichern</button>
+@* Befreiung und Gutschriften einer Person; nur für die Kasse (Q-26). Die Seite lädt und führt aus. *@
+<Abschnitt Titel="Pflichtstunden" Kennung="pflichtstunden" Hinweis="Nur die Kasse sieht die Befreiung.">
+    <Aktionen>
+        <Dialogfenster Knopf="Befreiung ändern" Titel="Befreiung von Pflichtstunden" BeimOeffnen="() => (grund, ab, bis) = (null, Heute, null)">
+            <p class="fussnote">Bitte keine Gesundheitsangaben erfragen, „persönliche Gründe“ genügt.</p>
+            <form class="formular" @onsubmit="() => Ausfuehren(() => Dienst.BefreienAsync(PersonId, grund, ab, grund is null ? null : bis))" @onsubmit:preventDefault>
+                <label>Grund <select @bind="grund"><option value="">nicht mehr befreit</option>@foreach (var x in Enum.GetValues<Befreiungsgrund>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+                <label>Gilt ab <input type="date" @bind="ab" /></label>
+                @if (grund is not null) { <label>Bis (leer = bis auf Weiteres) <input type="date" @bind="bis" /></label> }
+                <button type="submit" class="knopf">Befreiung speichern</button>
             </form>
         </Dialogfenster>
-        @if (p.Gutschriften.Count > 0)
-        {
-            <h3>Gutschriften</h3>
-            <ul class="fundliste">
-                @foreach (var g in p.Gutschriften)
-                {
-                    <li @key="g.Id">@g.Datum.ToString("dd.MM.yyyy"): @((g.Minuten / 60m).ToString("0.##", Kultur)) h, @g.Taetigkeit
-                        <button type="button" class="leise" aria-label="@($"Gutschrift vom {g.Datum:dd.MM.yyyy} streichen")" @onclick="() => AusfuehrenAsync(() => Dienst.GutschriftStreichenAsync(g.Id))">streichen</button></li>
-                }
-            </ul>
-        }
-        <Dialogfenster Knopf="Stunden gutschreiben" Neu>
-            
+        <Dialogfenster Knopf="Stunden gutschreiben" Titel="Stunden gutschreiben" Neu BeimOeffnen="() => (datum, stunden, taetigkeit) = (Heute, 1, string.Empty)">
             <p class="fussnote">Für Arbeit ohne Helferschicht, z. B. Platzpflege. Zeiten aus Schichten bestätigt die Leitung der Veranstaltung.</p>
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GutschreibenAsync(PersonId, datum, (int)Math.Round(stunden * 60), taetigkeit))" @onsubmit:preventDefault>
-                <label>Tag <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="datum" /></label>
+            <form class="formular" @onsubmit="() => Ausfuehren(() => Dienst.GutschreibenAsync(PersonId, datum, (int)Math.Round(stunden * 60), taetigkeit))" @onsubmit:preventDefault>
+                <label>Tag <input type="date" max="@Heute.ToString("yyyy-MM-dd")" @bind="datum" /></label>
                 <label>Stunden <input type="number" min="0.25" max="24" step="0.25" required @bind="stunden" /></label>
                 <label>Was wurde gemacht? <input maxlength="400" required @bind="taetigkeit" /></label>
-                <button type="submit">Gutschreiben</button>
+                <button type="submit" class="knopf">Gutschreiben</button>
             </form>
         </Dialogfenster>
-    }
-</section>
+    </Aktionen>
+    <ChildContent>
+        @if (Stunden.Befreiungen.Count == 0) { <p>Keine Befreiung eingetragen.</p> }
+        <ul>@foreach (var b in Stunden.Befreiungen) { <li>befreit (@Anzeige.Text(b.Grundart)), ab @b.GueltigVon.ToString("dd.MM.yyyy")@(b.GueltigBis is { } e ? $" bis {e.AddDays(-1):dd.MM.yyyy}" : "")</li> }</ul>
+        @if (Stunden.Gutschriften.Count > 0)
+        {
+            <Datentabelle Bezeichnung="Gutschriften" Zeilen="Stunden.Gutschriften" Schluessel="g => g.Id" Kennung="g" Ausgabename="Gutschriften">
+                <Spalten>
+                    <Spalte Titel="Tag" Wert="g => g.Datum" Haupt />
+                    <Spalte Titel="Stunden" Wert="g => g.Minuten / 60m" Text="@(g => (g.Minuten / 60m).ToString("0.##", Kultur))" Zahl />
+                    <Spalte Titel="Tätigkeit" Kennung="taetigkeit" Wert="g => g.Taetigkeit" />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="g"><button type="button" class="leise" aria-label="@($"Gutschrift vom {g.Datum:dd.MM.yyyy} streichen")" @onclick="() => Ausfuehren(() => Dienst.GutschriftStreichenAsync(g.Id))">Streichen</button></Spalte>
+                </Spalten>
+            </Datentabelle>
+        }
+    </ChildContent>
+</Abschnitt>
 
 @code {
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
 
+    [Inject] private StundenkontoDienst Dienst { get; set; } = null!;
+
     [Parameter, EditorRequired] public Guid PersonId { get; set; }
 
-    private PersonStunden? p;
-    private FachlicherFehler? fehler;
-    private string? meldung;
+    [Parameter, EditorRequired] public PersonStunden Stunden { get; set; } = null!;
+
+    [Parameter, EditorRequired] public DateOnly Heute { get; set; }
+
+    /// <summary>Führt die Aktion aus und lädt die ganze Seite neu.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>?, Task<bool>> Ausfuehren { get; set; } = null!;
+
     private Befreiungsgrund? grund;
     private DateOnly ab, datum;
     private DateOnly? bis;
     private decimal stunden = 1;
     private string taetigkeit = string.Empty;
-
-    protected override async Task OnParametersSetAsync()
-    {
-        ab = datum = Dienst.Heute;
-        await AusfuehrenAsync(null);
-    }
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, meldung) = (null, null);
-        StateHasChanged();
-        try
-        {
-            meldung = aktion is null ? null : (await aktion()).Meldung;
-            p = await Dienst.PersonAsync(PersonId);
-            taetigkeit = string.Empty;
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
 }

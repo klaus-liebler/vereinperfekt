@@ -49,7 +49,7 @@
 
     [Parameter, EditorRequired] public Guid PersonId { get; set; }
 
-    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task> Aktion { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
 
     [Inject] private MitgliederDienst Mitglieder { get; set; } = null!;
 

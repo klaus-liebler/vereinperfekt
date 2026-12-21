@@ -10,31 +10,37 @@
 @* Förderanträge mit Stand und nächster Frist (UC-2406). *@
 <PageTitle>Fördermittel – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Fördermittel" Zurueck="sponsoren" ZurueckText="Sponsoren">
-    @if (liste is not null) { <a href="foerderung/zahlen">Zahlen für Förderanträge</a> }
+    @if (liste is not null)
+    {
+        <a href="foerderung/zahlen">Zahlen für Förderanträge</a>
+        <Dialogfenster Knopf="Antrag erfassen" Neu>
+            <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                <label>Wer fördert? <input maxlength="200" required placeholder="z. B. Stadt, Verband, Stiftung" @bind="geber" /></label>
+                <label>Wofür? <input maxlength="200" required @bind="bezeichnung" /></label>
+                <label>Programm und Auflagen <textarea rows="3" maxlength="4000" @bind="text"></textarea></label>
+                <label>Gehört zu <select @bind="einheit"><option value="">ganzer Verein</option>@foreach (var (id, name) in kostenstellen) { <option value="@id">@name</option> }</select></label>
+                <label>Beantragt am <input type="date" required @bind="tag" /></label>
+                <label>Beantragter Betrag in Euro <input type="number" step="0.01" min="0.01" required @bind="betrag" /></label>
+                <button type="submit">Antrag erfassen</button>
+            </form>
+        </Dialogfenster>
+    }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
-@if (liste is { } l)
+@if (liste is not null)
 {
-    @if (l.Count == 0) { <p>Noch kein Antrag erfasst.</p> }
-    <ul class="fundliste">
-        @foreach (var a in l)
-        {
-            <li @key="a.Id"><p class="fund-kopf"><a href="foerderung/@a.Id"><strong>@a.Bezeichnung</strong></a> <span class="status @(a.Stand is Foerderschrittart.Beantragt ? "offen" : "ok")">@Anzeige.Text(a.Stand)</span></p>
-                <p class="fussnote">@a.Geber · @(a.BewilligtCent is { } b ? $"{Geld.Text(b)} bewilligt" : $"{Geld.Text(a.BeantragtCent ?? 0)} beantragt")@(a.NaechsteFrist is { } f ? $" · nächste Frist {f:dd.MM.yyyy}" : "")</p></li>
-        }
-    </ul>
-    <Dialogfenster Knopf="Antrag erfassen" Neu>
-        <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
-            <label>Wer fördert? <input maxlength="200" required placeholder="z. B. Stadt, Verband, Stiftung" @bind="geber" /></label>
-            <label>Wofür? <input maxlength="200" required @bind="bezeichnung" /></label>
-            <label>Programm und Auflagen <textarea rows="3" maxlength="4000" @bind="text"></textarea></label>
-            <label>Gehört zu <select @bind="einheit"><option value="">ganzer Verein</option>@foreach (var (id, name) in kostenstellen) { <option value="@id">@name</option> }</select></label>
-            <label>Beantragt am <input type="date" required @bind="tag" /></label>
-            <label>Beantragter Betrag in Euro <input type="number" step="0.01" min="0.01" required @bind="betrag" /></label>
-            <button type="submit">Antrag erfassen</button>
-        </form>
-    </Dialogfenster>
+    <Datentabelle Bezeichnung="Förderanträge" Zeilen="liste" Schluessel="a => a.Id" Kennung="t" Ausgabename="Förderanträge" Leer="Noch kein Antrag erfasst." Platzhalter="Zweck, Geber">
+        <Spalten>
+            <Spalte Titel="Wofür" Kennung="name" Wert="a => a.Bezeichnung" Haupt Context="a"><a href="foerderung/@a.Id">@a.Bezeichnung</a></Spalte>
+            <Spalte Titel="Geber" Wert="a => a.Geber" Breit Filterbar />
+            <Spalte Titel="Stand" Wert="a => Anzeige.Text(a.Stand)" Context="a"><span class="status @(a.Stand is Foerderschrittart.Beantragt ? "offen" : "ok")">@Anzeige.Text(a.Stand)</span></Spalte>
+            <Spalte Titel="Seit" Wert="a => a.SeitTag" Breit />
+            <Spalte Titel="Beantragt" Wert="a => a.BeantragtCent / 100m" Text="@(a => a.BeantragtCent is { } c ? Geld.Text(c) : "")" Breit Zahl Filterbar="false" />
+            <Spalte Titel="Bewilligt" Wert="a => a.BewilligtCent / 100m" Text="@(a => a.BewilligtCent is { } c ? Geld.Text(c) : "")" Zahl Filterbar="false" />
+            <Spalte Titel="Nächste Frist" Kennung="frist" Wert="a => a.NaechsteFrist" />
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {

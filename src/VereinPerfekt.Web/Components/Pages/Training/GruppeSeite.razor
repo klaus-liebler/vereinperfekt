@@ -1,97 +1,84 @@
 @page "/training/gruppe/{Id:guid}"
+@rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Termine
 @inject AnwesenheitDienst Dienst
+@inject NavigationManager Navigation
+@implements IDisposable
 
 @* Anwesenheit einer Gruppe, nur für die Leitung (FA-703, FA-707): alphabetisch, keine Rangfolge. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="training?gruppe=@Id">Termine der Gruppe</a> · <a href="training/besetzung/@Id">Besetzung und Probenplan</a></p>
-<h1>@Titel</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe" Unterzeile="@(a is null ? null : $"{a.Termine} {(a.Termine == 1 ? "Termin" : "Termine")} mit eingetragener Anwesenheit; das sieht nur die Leitung")">
+    @if (a is not null) { <a href="training/besetzung/@Id">Besetzung und Probenplan</a> }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 
-@if (ansicht is { } a)
+@if (a is { } x)
 {
-    @if (a.Offen.Count > 0)
+    @if (x.Offen.Count > 0)
     {
-        <section aria-labelledby="offen">
-            <h2 id="offen">Noch nicht eingetragen</h2>
-            <ul class="fundliste">
-                @foreach (var o in a.Offen)
-                {
-                    <li><a href="@($"training/termin/{o.Schluessel}")">@o.Datum.ToString("dddd, d. MMMM", Kultur), @o.Beginn.ToString("HH:mm") Uhr</a></li>
-                }
-            </ul>
-        </section>
+        <Abschnitt Titel="Noch nicht eingetragen" Kennung="offen">
+            <Datentabelle Bezeichnung="Termine ohne Anwesenheit" Zeilen="x.Offen" Kennung="o">
+                <Spalten>
+                    <Spalte Titel="Termin" Wert="o => o.Datum" Context="o"><a href="@($"training/termin/{o.Schluessel}")">@o.Datum.ToString("dddd, d. MMMM")</a></Spalte>
+                    <Spalte Titel="Beginn" Wert="o => o.Beginn" Context="o">@o.Beginn.ToString("HH:mm") Uhr</Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
 
-    <section aria-labelledby="uebersicht">
-        <h2 id="uebersicht">Übersicht</h2>
-        <form class="filter" method="get" action="training/gruppe/@Id">
-            <label>von <input type="date" name="von" value="@a.Von.ToString("yyyy-MM-dd")" /></label>
-            <label>bis <input type="date" name="bis" value="@a.Bis.ToString("yyyy-MM-dd")" /></label>
-            <button type="submit">Anzeigen</button>
-        </form>
-        <p>@a.Termine @(a.Termine == 1 ? "Termin" : "Termine") mit eingetragener Anwesenheit. Diese Übersicht sieht nur die Leitung.</p>
-        @if (a.Teilnehmende.Count > 0)
-        {
-            <table>
-                <caption>Gruppe</caption>
-                <thead><tr><th scope="col">Name</th><th scope="col">da</th><th scope="col">ent­schuldigt</th><th scope="col">fehlt</th><th scope="col">Anteil</th></tr></thead>
-                <tbody>
-                    @foreach (var s in a.Teilnehmende)
-                    {
-                        <tr><th scope="row">@s.Name</th><td>@s.Da</td><td>@s.Entschuldigt</td><td>@s.Fehlt</td><td>@s.Prozent&nbsp;%</td></tr>
-                    }
-                </tbody>
-            </table>
-        }
-        @if (a.Leitung.Count > 0)
-        {
-            <table>
-                <caption>Leitung</caption>
-                <thead><tr><th scope="col">Name</th><th scope="col">Termine</th><th scope="col">Stunden</th></tr></thead>
-                <tbody>
-                    @foreach (var s in a.Leitung)
-                    {
-                        <tr><th scope="row">@s.Name</th><td>@s.Da</td><td>@((s.Minuten / 60m).ToString("0.##", Kultur))</td></tr>
-                    }
-                </tbody>
-            </table>
-        }
-        @if (a.Begleitung.Count > 0)
-        {
-            <table>
-                <caption>Begleitpersonen</caption>
-                <thead><tr><th scope="col">Name</th><th scope="col">da</th></tr></thead>
-                <tbody>
-                    @foreach (var s in a.Begleitung)
-                    {
-                        <tr><th scope="row">@s.Name</th><td>@s.Da</td></tr>
-                    }
-                </tbody>
-            </table>
-        }
-    </section>
+    <Abschnitt Titel="Gruppe" Kennung="uebersicht">
+        <Datentabelle Bezeichnung="Anwesenheit der Gruppe" Zeilen="x.Teilnehmende" Kennung="t" Platzhalter="Name" Ausgabename="@($"Anwesenheit {x.Gruppe} {x.Von:yyyy-MM-dd} bis {x.Bis:yyyy-MM-dd}")" Leer="In diesem Zeitraum ist nichts eingetragen.">
+            <Filterzusatz>
+                <label>Von <input type="date" required @bind="von" @bind:after="Zeitraum" /></label>
+                <label>Bis <input type="date" required @bind="bis" @bind:after="Zeitraum" /></label>
+            </Filterzusatz>
+            <Spalten>
+                <Spalte Titel="Name" Wert="s => s.Name" Haupt Vertraulich />
+                <Spalte Titel="Da" Wert="s => s.Da" Zahl />
+                <Spalte Titel="Entschuldigt" Wert="s => s.Entschuldigt" Zahl />
+                <Spalte Titel="Fehlt" Wert="s => s.Fehlt" Zahl />
+                <Spalte Titel="Anteil" Wert="s => s.Prozent" Zahl Breit Context="s">@s.Prozent&nbsp;%</Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+    @if (x.Leitung.Count > 0)
+    {
+        <Abschnitt Titel="Leitung">
+            <Datentabelle Bezeichnung="Stunden der Leitung" Zeilen="x.Leitung" Kennung="l" Ausgabename="@($"Stunden {x.Gruppe} {x.Von:yyyy-MM-dd} bis {x.Bis:yyyy-MM-dd}")">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="s => s.Name" Haupt Vertraulich />
+                    <Spalte Titel="Termine" Wert="s => s.Da" Zahl />
+                    <Spalte Titel="Stunden" Wert="s => s.Minuten / 60m" Zahl Context="s">@((s.Minuten / 60m).ToString("0.##"))</Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
+    @if (x.Begleitung.Count > 0)
+    {
+        <Abschnitt Titel="Begleitpersonen">
+            <Datentabelle Bezeichnung="Begleitpersonen" Zeilen="x.Begleitung" Kennung="b">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="s => s.Name" Haupt Vertraulich />
+                    <Spalte Titel="Da" Wert="s => s.Da" Zahl />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
 
-    <section aria-labelledby="regel">
-        <h2 id="regel">Abmelden oder zusagen</h2>
-        <p>@(a.Zusagepflicht ? "Zurzeit muss zusagen, wer kommt. Ohne Antwort gilt niemand als dabei." : "Zurzeit sind alle dabei, bis sie sich abmelden.")</p>
-        <form class="formular" method="post" @formname="regel" @onsubmit="UmstellenAsync">
-            <AntiforgeryToken />
-            <input type="hidden" name="Zusagepflicht" value="@(a.Zusagepflicht ? "false" : "true")" />
-            <button type="submit">@(a.Zusagepflicht ? "Auf Abmelden umstellen" : "Auf Zusagen umstellen")</button>
-        </form>
-    </section>
+    <Abschnitt Titel="Abmelden oder zusagen" Kennung="regel">
+        <Aktionen><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ZusagepflichtSetzenAsync(Id, !x.Zusagepflicht))">@(x.Zusagepflicht ? "Auf Abmelden umstellen" : "Auf Zusagen umstellen")</button></Aktionen>
+        <ChildContent><p>@(x.Zusagepflicht ? "Zurzeit muss zusagen, wer kommt. Ohne Antwort gilt niemand als dabei." : "Zurzeit sind alle dabei, bis sie sich abmelden.")</p></ChildContent>
+    </Abschnitt>
 }
 
 @code {
-    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
-    private Gruppenuebersicht? ansicht;
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
+    private Gruppenuebersicht? a;
+    private DateOnly von, bis;
 
-    private string Titel => ansicht is null ? "Anwesenheit" : $"Anwesenheit {ansicht.Gruppe}";
+    private string Titel => a is null ? "Anwesenheit" : $"Anwesenheit {a.Gruppe}";
 
     [Parameter] public Guid Id { get; set; }
 
@@ -99,28 +86,27 @@
 
     [SupplyParameterFromQuery(Name = "bis")] private string? Bis { get; set; }
 
-    [SupplyParameterFromForm] private bool Zusagepflicht { get; set; }
+    /// <summary>Von und Bis rasch nacheinander geändert: Die zweite Adresse lädt erst, wenn die erste fertig ist (ein Datenbankkontext je Verbindung).</summary>
+    private readonly SemaphoreSlim sperre = new(1, 1);
 
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
-
-    private Task UmstellenAsync() => AusfuehrenAsync(() => Dienst.ZusagepflichtSetzenAsync(Id, Zusagepflicht));
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    protected override async Task LadenAsync()
     {
+        await sperre.WaitAsync();
         try
         {
-            if (aktion is not null)
-            {
-                schritte = await aktion();
-            }
-
-            ansicht = await Dienst.UebersichtAsync(Id, Tag(Von), Tag(Bis));
+            a = await Dienst.UebersichtAsync(Id, Tag(Von), Tag(Bis));
+            (von, bis) = (a.Von, a.Bis);
         }
-        catch (FachlicherFehler f)
+        finally
         {
-            fehler = f;
+            sperre.Release();
         }
     }
+
+    public void Dispose() => sperre.Dispose();
+
+    private void Zeitraum() =>
+        Listenadresse.Setzen(Navigation, Listenadresse.Bilden($"training/gruppe/{Id}", ("von", von.ToString("yyyy-MM-dd")), ("bis", bis.ToString("yyyy-MM-dd"))));
 
     private static DateOnly? Tag(string? s) => DateOnly.TryParseExact(s, "yyyy-MM-dd", out var d) ? d : null;
 }

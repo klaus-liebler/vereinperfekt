@@ -1,60 +1,46 @@
 @page "/finanzen/einzug"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject ZahlungsDienst Dienst
 
 @* Neuer Lastschrifteinzug und bisherige Einzüge (FA-302). *@
 <PageTitle>Lastschrifteinzug – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Lastschrifteinzug</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="Lastschrifteinzug" Zurueck="finanzen" ZurueckText="Finanzen">
+    <a href="finanzen/offen">Offene Forderungen</a>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (forderungen is not null)
 {
-    var bereit = forderungen.Where(f => f.Hindernis is null).ToList();
-    <div class="filter">
-        <label>Einzug am (Bankgeschäftstag) <input type="date" @bind="am" @bind:after="() => AusfuehrenAsync(null)" /></label>
-    </div>
-    <p><strong>@bereit.Count @(bereit.Count == 1 ? "Lastschrift" : "Lastschriften")</strong> über zusammen <strong>@Geld.Text(bereit.Sum(f => f.OffenCent))</strong></p>
-    <ul>
-        @foreach (var f in bereit)
-        {
-            <li>@f.Zahler: @Geld.Text(f.OffenCent)</li>
-        }
-    </ul>
-    @if (bereit.Count < forderungen.Count)
-    {
-        <details class="posten">
-            <summary>Nicht dabei: @(forderungen.Count - bereit.Count)</summary>
-            <ul>
-                @foreach (var f in forderungen.Where(f => f.Hindernis is not null))
-                {
-                    <li>@f.Zahler, @Geld.Text(f.OffenCent): @f.Hindernis</li>
-                }
-            </ul>
-        </details>
-    }
-    @if (bereit.Count > 0)
-    {
-        <p><BegruendeterButton Freigabe="fuehren" OnClick="ErstellenAsync">Einzug erstellen</BegruendeterButton></p>
-    }
-    <h2>Bisherige Einzüge</h2>
-    @if (einzuege.Count == 0)
-    {
-        <p>Noch keiner.</p>
-    }
-    <ul class="fundliste">
-        @foreach (var e in einzuege)
-        {
-            <li>
-                <p class="fund-kopf"><a href="finanzen/einzug/@e.Id"><strong>@e.Ausfuehrung.ToString("dd.MM.yyyy")</strong></a>
-                    <span class="status @(e.Verworfen || e.Gebucht == e.Lastschriften ? "ok" : "offen")">@(e.Verworfen ? "verworfen" : e.Gebucht == e.Lastschriften ? "gebucht" : "noch nicht gebucht")</span></p>
-                <p>@e.Lastschriften Lastschriften, @Geld.Text(e.SummeCent)</p>
-            </li>
-        }
-    </ul>
+    <Abschnitt Titel="Neuer Einzug">
+        <form class="filter" @onsubmit="ErstellenAsync" @onsubmit:preventDefault>
+            <label>Einzug am (Bankgeschäftstag) <input type="date" @bind="am" @bind:after="() => AusfuehrenAsync(null)" /></label>
+            <p><strong>@bereit @(bereit == 1 ? "Lastschrift" : "Lastschriften")</strong> über zusammen <strong>@Geld.Text(forderungen.Where(f => f.Hindernis is null).Sum(f => f.OffenCent))</strong></p>
+            @if (bereit > 0) { <BegruendeterButton Typ="submit" Freigabe="fuehren" Klasse="knopf">Einzug erstellen</BegruendeterButton> }
+        </form>
+        <Datentabelle Bezeichnung="Forderungen für den Einzug" Zeilen="forderungen" Schluessel="f => f.Id" Kennung="t" Ausgabename="Lastschrifteinzug Vorschau" Leer="Nichts offen.">
+            <Spalten>
+                <Spalte Titel="Wer zahlt" Kennung="zahler" Wert="f => f.Zahler" Haupt Vertraulich Context="f">@if (fuehren is { Erlaubt: true } && f.ZahlerPersonId is { } p) { <a href="finanzen/person/@p">@f.Zahler</a> } else { @f.Zahler }</Spalte>
+                <Spalte Titel="Nr." Kennung="nr" Wert="f => f.Nummer" Text="@(f => $"RE{f.Nummer}")" Breit />
+                <Spalte Titel="Fällig" Kennung="faellig" Wert="f => f.Faellig" Breit />
+                <Spalte Titel="Betrag" Wert="f => f.OffenCent / 100m" Text="f => Geld.Text(f.OffenCent)" Zahl />
+                <Spalte Titel="Einzug" Wert="@(f => f.Hindernis ?? "dabei")" Filterwert="@(f => f.Hindernis is null ? "dabei" : "nicht dabei")" Filterbar Context="f">@if (f.Hindernis is { } h) { <span class="status offen">nicht dabei</span> <small>@h</small> } else { <span class="status ok">dabei</span> }</Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+    <Abschnitt Titel="Bisherige Einzüge">
+        <Datentabelle Bezeichnung="Bisherige Einzüge" Zeilen="einzuege" Schluessel="e => e.Id" Kennung="e" Ausgabename="Einzüge" Leer="Noch keiner.">
+            <Spalten>
+                <Spalte Titel="Ausführung" Kennung="tag" Wert="e => e.Ausfuehrung" Haupt Context="e"><a href="finanzen/einzug/@e.Id">@e.Ausfuehrung.ToString("dd.MM.yyyy")</a></Spalte>
+                <Spalte Titel="Lastschriften" Wert="e => e.Lastschriften" Zahl Breit />
+                <Spalte Titel="Summe" Wert="e => e.SummeCent / 100m" Text="e => Geld.Text(e.SummeCent)" Zahl />
+                <Spalte Titel="Stand" Wert="e => Stand(e)" Context="e"><span class="status @(Stand(e) == "noch nicht gebucht" ? "offen" : "ok")">@Stand(e)</span></Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 }
 
 @code {
@@ -62,32 +48,18 @@
     private IReadOnlyList<OffeneForderung>? forderungen;
     private IReadOnlyList<Einzugszeile> einzuege = [];
     private Freigabe? fuehren;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
 
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+    private int bereit => forderungen?.Count(f => f.Hindernis is null) ?? 0;
 
-    private async Task LadenAsync()
+    private static string Stand(Einzugszeile e) => e.Verworfen ? "verworfen" : e.Gebucht == e.Lastschriften ? "gebucht" : "noch nicht gebucht";
+
+    protected override async Task LadenAsync()
     {
-        (am, forderungen) = await Dienst.EinzugVorschauAsync(am);
+        (am, var alle) = await Dienst.EinzugVorschauAsync(am);
+        forderungen = [.. alle.OrderBy(f => f.Hindernis is not null)];
         einzuege = await Dienst.EinzuegeAsync();
         fuehren = await Dienst.DarfFuehrenAsync();
     }
 
     private Task ErstellenAsync() => AusfuehrenAsync(async () => (await Dienst.EinzugErstellenAsync(am!.Value)).Schritte);
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
 }

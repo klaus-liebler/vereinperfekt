@@ -1,46 +1,71 @@
 @page "/finanzen/pflichtstunden"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject StundenkontoDienst Dienst
 @inject BeitragsDienst Beitraege
+@inject NavigationManager Navigation
 
-@* Pflichtstunden (UC-1403, FA-1403): Regel, Konten und Ersatzbeträge eines Jahres. Bewusst ohne Rangliste. *@
+@* Pflichtstunden (UC-1403, FA-1403): Regel, Konten und Ersatzbeträge eines Jahres. Bewusst ohne Rangliste: sortiert nach Name. *@
 <PageTitle>Pflichtstunden – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Pflichtstunden</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
-<label class="stichtag">Jahr <input type="number" min="2000" max="2200" @bind="jahr" @bind:after="LadenAsync" /></label>
+<Seitenkopf Titel="Pflichtstunden" Zurueck="finanzen" ZurueckText="Finanzen" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (ansicht is { } a)
 {
-    @if (a.Regel is { } r)
-    {
-        <ul>
-            @foreach (var s in a.Saetze)
+    <Abschnitt Titel="@($"Regel {jahr}")">
+        <Aktionen>
+            @if (a.DarfFuehren.Erlaubt)
             {
-                <li>@Anzeige.Text(s.Status), ab @s.AbAlter Jahren: @(s.Minuten == 0 ? "keine" : Stunden(s.Minuten))</li>
+                <Dialogfenster Knopf="Regel ändern" Titel="Pflichtstunden ändern" BeimOeffnen="RegelOeffnen">
+                    <p class="hinweis">Pflichtstunden und Ersatzbetrag brauchen eine Grundlage in Satzung oder Ordnung. Bitte vorher prüfen.</p>
+                    <label>Gilt ab 1. Januar <input type="number" min="@(Dienst.Heute.Year - 1)" max="@(Dienst.Heute.Year + 5)" class="schmal" @bind="abJahr" /></label>
+                    <form class="formular" @onsubmit="SatzAsync" @onsubmit:preventDefault>
+                        <fieldset>
+                            <legend>Stunden im Jahr</legend>
+                            <label>Status <select @bind="status">@foreach (var x in Enum.GetValues<Mitgliedsstatus>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+                            <label>ab Alter <input type="number" min="0" max="120" @bind="abAlter" /></label>
+                            <label>Stunden (0 = keine mehr, leer = Stufe entfällt) <input type="number" min="0" max="200" step="0.25" @bind="stunden" /></label>
+                            <button type="submit">Stunden speichern</button>
+                        </fieldset>
+                    </form>
+                    <form class="formular" @onsubmit="RegelAsync" @onsubmit:preventDefault>
+                        <fieldset>
+                            <legend>Ersatzbetrag</legend>
+                            <label>Euro je fehlender Stunde (0 = nur zählen) <input type="number" min="0" max="200" step="0.01" @bind="ersatz" /></label>
+                            <label class="auswahl"><input type="checkbox" @bind="familie" /> Familien in einem Haushalt gleichen aus</label>
+                            <button type="submit">Regel speichern</button>
+                        </fieldset>
+                    </form>
+                </Dialogfenster>
             }
-        </ul>
-        <p>@(r.ErsatzCentJeStunde == 0 ? "Fehlende Stunden kosten nichts." : $"Je fehlender Stunde {Geld.Text(r.ErsatzCentJeStunde)}.") @(r.FamilieGemeinsam ? "Familien in einem Haushalt gleichen untereinander aus." : "Jede Person zählt für sich.")
-            Wer im Jahr ein- oder austritt, leistet nur den Anteil der Monate.</p>
-    }
-    else
+        </Aktionen>
+        <ChildContent>
+            <p class="filter"><label>Jahr <input type="number" min="2000" max="2200" class="schmal" @bind="jahr" @bind:after="JahrWechseln" /></label></p>
+            @if (a.Regel is { } r)
+            {
+                <ul>@foreach (var s in a.Saetze) { <li>@Anzeige.Text(s.Status), ab @s.AbAlter Jahren: @(s.Minuten == 0 ? "keine" : Stunden(s.Minuten))</li> }</ul>
+                <p>@(r.ErsatzCentJeStunde == 0 ? "Fehlende Stunden kosten nichts." : $"Je fehlender Stunde {Geld.Text(r.ErsatzCentJeStunde)}.") @(r.FamilieGemeinsam ? "Familien in einem Haushalt gleichen untereinander aus." : "Jede Person zählt für sich.")
+                    Wer im Jahr ein- oder austritt, leistet nur den Anteil der Monate.</p>
+            }
+            else { <p>Für @jahr sind keine Pflichtstunden festgelegt.</p> }
+            @if (!a.DarfFuehren.Erlaubt) { <p class="fussnote">@a.DarfFuehren.Erklaerung</p> }
+        </ChildContent>
+    </Abschnitt>
+    @if (vorschau is not null && Schritte is null)
     {
-        <p>Für @jahr sind keine Pflichtstunden festgelegt.</p>
-    }
-    @if (vorschau is not null && schritte is null)
-    {
-        <h2>Ersatzbeträge</h2>
-        <VorschauAnzeige Vorschau="vorschau" />
-        @if (vorschau.Zahler.Count > 0)
-        {
-            <form class="formular" @onsubmit="VorlegenAsync" @onsubmit:preventDefault>
-                <label>Fällig am <input type="date" min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="faellig" /></label>
-                <BegruendeterButton Typ="submit" Freigabe="a.DarfFuehren">Zur Freigabe vorlegen</BegruendeterButton>
-            </form>
-        }
+        <Abschnitt Titel="Ersatzbeträge">
+            <VorschauAnzeige Vorschau="vorschau" />
+            @if (vorschau.Zahler.Count > 0)
+            {
+                <form class="filter" @onsubmit="VorlegenAsync" @onsubmit:preventDefault>
+                    <label>Fällig am <input type="date" min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="faellig" /></label>
+                    <BegruendeterButton Typ="submit" Freigabe="a.DarfFuehren" Klasse="knopf">Zur Freigabe vorlegen</BegruendeterButton>
+                </form>
+            }
+        </Abschnitt>
     }
     else if (a.Regel?.ErsatzCentJeStunde > 0 && jahr >= Dienst.Heute.Year)
     {
@@ -48,58 +73,17 @@
     }
     @if (a.Konten.Count > 0)
     {
-        <h2>Stunden @jahr</h2>
-        <div class="rollbar">
-            <table>
-                <thead><tr><th scope="col">Name</th><th scope="col" class="betrag">Soll</th><th scope="col" class="betrag">geleistet</th><th scope="col" class="betrag">fehlt</th></tr></thead>
-                <tbody>
-                    @foreach (var z in a.Konten)
-                    {
-                        <tr @key="z.Konto.PersonId"><td><a href="finanzen/person/@z.Konto.PersonId">@z.Name</a></td><td class="betrag">@Zahl(z.Konto.Soll)</td><td class="betrag">@Zahl(z.Konto.Geleistet)</td><td class="betrag">@Zahl(z.Konto.Fehlend)</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-        <p class="fussnote">In Stunden, nur bestätigte Zeiten. Befreiungen und Gutschriften tragen Sie bei der Person ein.</p>
-    }
-    @if (a.DarfFuehren.Erlaubt)
-    {
-        <Dialogfenster Knopf="Regel ändern">
-            
-            <p class="hinweis">Pflichtstunden und Ersatzbetrag brauchen eine Grundlage in Satzung oder Ordnung. Bitte vorher prüfen.</p>
-            <label class="stichtag">gilt ab 1. Januar <input type="number" min="@(Dienst.Heute.Year - 1)" max="@(Dienst.Heute.Year + 5)" @bind="abJahr" /></label>
-            <div class="spalten">
-                <form class="formular" @onsubmit="SatzAsync" @onsubmit:preventDefault>
-                    <fieldset>
-                        <legend>Stunden im Jahr</legend>
-                        <label>
-                            Status
-                            <select @bind="status">
-                                @foreach (var x in Enum.GetValues<Mitgliedsstatus>())
-                                {
-                                    <option value="@x">@Anzeige.Text(x)</option>
-                                }
-                            </select>
-                        </label>
-                        <label>ab Alter <input type="number" min="0" max="120" @bind="abAlter" /></label>
-                        <label>Stunden (0 = keine mehr, leer = Stufe entfällt) <input type="number" min="0" max="200" step="0.25" @bind="stunden" /></label>
-                        <button type="submit">Stunden speichern</button>
-                    </fieldset>
-                </form>
-                <form class="formular" @onsubmit="RegelAsync" @onsubmit:preventDefault>
-                    <fieldset>
-                        <legend>Ersatzbetrag</legend>
-                        <label>Euro je fehlender Stunde (0 = nur zählen) <input type="number" min="0" max="200" step="0.01" @bind="ersatz" /></label>
-                        <label class="auswahl"><input type="checkbox" @bind="familie" /> Familien in einem Haushalt gleichen aus</label>
-                        <button type="submit">Regel speichern</button>
-                    </fieldset>
-                </form>
-            </div>
-        </Dialogfenster>
-    }
-    else
-    {
-        <p class="fussnote">@a.DarfFuehren.Erklaerung</p>
+        <Abschnitt Titel="@($"Stunden {jahr}")" Hinweis="In Stunden, nur bestätigte Zeiten. Befreiungen tragen Sie bei der Person ein.">
+            <Datentabelle Bezeichnung="@($"Pflichtstunden {jahr}")" Zeilen="a.Konten" Schluessel="z => z.Konto.PersonId" Kennung="t" Ausgabename="@($"Pflichtstunden {jahr}")" Aktionen="@(a.DarfFuehren.Erlaubt ? Sammelaktionen : null)">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="z => z.Name" Haupt Vertraulich Context="z"><a href="finanzen/person/@z.Konto.PersonId">@z.Name</a></Spalte>
+                    <Spalte Titel="Soll" Wert="z => z.Konto.Soll / 60m" Text="z => Zahl(z.Konto.Soll)" Zahl />
+                    <Spalte Titel="Geleistet" Wert="z => z.Konto.Geleistet / 60m" Text="z => Zahl(z.Konto.Geleistet)" Zahl />
+                    <Spalte Titel="Fehlt" Wert="z => z.Konto.Fehlend / 60m" Text="z => Zahl(z.Konto.Fehlend)" Filterwert="@(z => z.Konto.Fehlend > 0 ? "fehlen noch" : "erfüllt")" Filterbar Zahl />
+                    <Spalte Titel="Ersatzbetrag" Wert="z => z.Konto.ErsatzCent / 100m" Text="@(z => z.Konto.ErsatzCent > 0 ? Geld.Text(z.Konto.ErsatzCent) : "")" Zahl Vertraulich Breit />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
 }
 
@@ -107,72 +91,53 @@
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private Stundenuebersicht? ansicht;
     private Beitragsvorschau? vorschau;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
-    private DateOnly faellig;
+    private DateOnly faellig, tag;
     private int jahr, abJahr, abAlter = 16;
     private Mitgliedsstatus status;
-    private decimal? stunden;
+    private decimal? stunden, gutschrift;
     private decimal ersatz;
     private bool familie;
+    private string? taetigkeit;
 
-    protected override async Task OnInitializedAsync()
+    [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
+
+    private RenderFragment<Tabellenauswahl<Stundenzeile>> Sammelaktionen => a =>
+        @<Dialogfenster Knopf="Stunden gutschreiben" Titel="@($"{(a.Anzahl == 1 ? "1 Person" : $"{a.Anzahl} Personen")}: Stunden gutschreiben")" BeimOeffnen="() => (gutschrift, taetigkeit, tag) = (null, null, Dienst.Heute)">
+            <form class="formular" @onsubmit="@(() => SammelnAsync(a, id => Dienst.GutschreibenAsync(id, tag, (int)Math.Round((gutschrift ?? 0) * 60), taetigkeit), n => $"{(n == 1 ? "1 Person hat" : $"{n} Personen haben")} {gutschrift:0.##} Stunden gutgeschrieben bekommen."))" @onsubmit:preventDefault>
+                <label>Tag <input type="date" required max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="tag" /></label>
+                <label>Stunden je Person <input type="number" min="0.25" max="200" step="0.25" required @bind="gutschrift" /></label>
+                <label>Tätigkeit <input maxlength="200" @bind="taetigkeit" placeholder="z. B. Aufbau Sommerfest" /></label>
+                <button type="submit" class="knopf">Gutschreiben</button>
+            </form>
+        </Dialogfenster>;
+
+    protected override async Task LadenAsync()
     {
-        (jahr, abJahr, faellig) = (Dienst.Heute.Year, Dienst.Heute.Year + 1, Dienst.Heute.AddDays(21));
-        await LadenAsync();
-        if (ansicht?.Regel is { } r)
+        jahr = Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200);
+        if (faellig == default)
         {
-            (ersatz, familie) = (r.ErsatzCentJeStunde / 100m, r.FamilieGemeinsam);
+            (abJahr, faellig) = (Dienst.Heute.Year + 1, Dienst.Heute.AddDays(21));
+        }
+
+        vorschau = null;
+        ansicht = await Dienst.UebersichtAsync(jahr);
+        if (ansicht.Regel?.ErsatzCentJeStunde > 0 && jahr < Dienst.Heute.Year)
+        {
+            vorschau = await Beitraege.PflichtstundenVorschauAsync(jahr);
         }
     }
+
+    private void JahrWechseln() => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/pflichtstunden", ("jahr", $"{jahr}")));
+
+    private void RegelOeffnen() => (ersatz, familie) = ansicht?.Regel is { } r ? (r.ErsatzCentJeStunde / 100m, r.FamilieGemeinsam) : (0m, false);
 
     private static string Zahl(int minuten) => (minuten / 60m).ToString("0.##", Kultur);
 
     private static string Stunden(int minuten) => Zahl(minuten) + (minuten == 60 ? " Stunde" : " Stunden");
 
-    private Task RegelAsync() => AusfuehrenAsync(() => Dienst.RegelSetzenAsync(abJahr, (long)Math.Round(ersatz * 100, MidpointRounding.AwayFromZero), familie));
+    private Task RegelAsync() => AusfuehrenAsync(() => Dienst.RegelSetzenAsync(abJahr, Cent(ersatz), familie));
 
     private Task SatzAsync() => AusfuehrenAsync(() => Dienst.SatzSetzenAsync(abJahr, status, abAlter, stunden is { } s ? (int)Math.Round(s * 60) : null));
 
     private Task VorlegenAsync() => AusfuehrenAsync(async () => (await Beitraege.PflichtstundenVorlegenAsync(jahr, faellig)).Schritte);
-
-    private async Task LadenAsync()
-    {
-        (fehler, schritte) = (null, null);
-        await AnsichtAsync();
-    }
-
-    private async Task AnsichtAsync()
-    {
-        try
-        {
-            vorschau = null;
-            ansicht = await Dienst.UebersichtAsync(jahr);
-            if (ansicht.Regel?.ErsatzCentJeStunde > 0 && jahr < Dienst.Heute.Year)
-            {
-                vorschau = await Beitraege.PflichtstundenVorschauAsync(jahr);
-            }
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = await aktion();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-            return;
-        }
-
-        await AnsichtAsync();
-    }
 }

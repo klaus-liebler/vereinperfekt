@@ -6,10 +6,9 @@
 @inject Postausgang Dienst
 @inject Mailbetrieb Mails
 
+@* Alles, was nach außen geht (Q-13). Die Liste wächst ohne Grenze: Suche, Filter und Sortierung rechnet die Datenbank. *@
 <PageTitle>Postausgang – VereinPerfekt</PageTitle>
-
-<h1>Postausgang</h1>
-<p class="einleitung">Alles, was VereinPerfekt nach außen schickt. Bei Mitteilungen aufs Handy steht unter Adresse das Gerät.</p>
+<Seitenkopf Titel="Postausgang" Unterzeile="Alles, was VereinPerfekt nach außen schickt" />
 
 @if (Mails.Art == Mailbetriebsart.Umgeleitet)
 {
@@ -24,52 +23,54 @@ else if (Mails.Art == Mailbetriebsart.Scheinbar)
 {
     <p class="hinweis" role="alert">@freigabe.Erklaerung</p>
 }
-else if (zeilen.Count == 0)
+else if (freigabe is not null)
 {
-    <p>Noch keine Nachrichten.</p>
-}
-else
-{
-    <div class="rollbar">
-        <table>
-            <thead>
-                <tr><th scope="col">eingestellt</th><th scope="col">an</th><th scope="col" class="breit">Adresse</th><th scope="col">Betreff</th><th scope="col">Stand</th><th scope="col" class="breit">Bemerkung</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var z in zeilen)
-                {
-                    <tr>
-                        <td>@Vereinszeit.Lokal(z.Eingestellt).ToString("dd.MM.yyyy HH:mm")</td>
-                        <td>@z.Empfaenger</td>
-                        <td class="breit">@z.Adresse</td>
-                        <td>@z.Betreff</td>
-                        <td>@Stand(z)</td>
-                        <td class="breit">@z.Bemerkung</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+    <Datentabelle Bezeichnung="Postausgang" Laden="LadenAsync" Schluessel="z => z.Id" Kennung="t" Ausgabename="Postausgang" Leer="Noch keine Nachrichten." Platzhalter="Name, Adresse, Betreff"
+                  BeimAusgeben="a => Dienst.AusgabeFesthaltenAsync(a.Zeilen, a.Spalten, a.Format)">
+        <Spalten>
+            <Spalte Titel="Eingestellt" Kennung="eingestellt" Wert="z => Vereinszeit.Lokal(z.Eingestellt)" />
+            <Spalte Titel="An" Kennung="empfaenger" Wert="z => z.Empfaenger" Vertraulich />
+            <Spalte Titel="Adresse oder Gerät" Kennung="adresse" Wert="z => z.Adresse" Breit Vertraulich />
+            <Spalte Titel="Betreff" Kennung="betreff" Wert="z => z.Betreff" Haupt />
+            <Spalte Titel="Anlass" Kennung="anlass" Wert="z => z.Anlass" Breit Werte="anlaesse" />
+            <Spalte Titel="Weg" Kennung="weg" Wert="z => Weg(z.Weg)" Breit Werte="@([.. Enum.GetValues<Zustellweg>().Select(Weg)])" />
+            <Spalte Titel="Stand" Kennung="stand" Wert="z => Stand(z.Stand)" Werte="@([.. Enum.GetValues<Zustellstand>().Select(Stand)])" Context="z">
+                <span class="status @(z.Stand switch { Zustellstand.Zugestellt => "ok", Zustellstand.Unterdrueckt => null, _ => "offen" })">@Stand(z.Stand)</span>@if (z.Versuche > 0 && z.Stand is Zustellstand.Wartet or Zustellstand.Fehlgeschlagen) { <small>@z.Versuche @(z.Versuche == 1 ? "Versuch" : "Versuche")</small> }
+            </Spalte>
+            <Spalte Titel="Bemerkung" Kennung="bemerkung" Wert="z => z.Bemerkung" Breit />
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {
     private Freigabe? freigabe;
-    private IReadOnlyList<PostausgangZeile> zeilen = [];
+    private IReadOnlyList<string> anlaesse = [];
 
     protected override async Task OnInitializedAsync()
     {
-        freigabe = await Dienst.DarfEinsehenAsync();
-        if (freigabe.Erlaubt)
-        {
-            zeilen = await Dienst.UebersichtAsync();
-        }
+        var darf = await Dienst.DarfEinsehenAsync();
+        anlaesse = darf.Erlaubt ? await Dienst.AnlaesseAsync() : [];
+        freigabe = darf;   // erst jetzt lädt die Tabelle: Sie nutzt dieselbe Datenbankverbindung
     }
 
-    private static string Stand(PostausgangZeile z) => z.Stand switch
+    private async Task<Tabellenseite<PostausgangZeile>> LadenAsync(Tabellenabfrage f)
+    {
+        var (zeilen, gesamt) = await Dienst.SeiteAsync(new(f.Suche, Gewaehlt<Zustellstand>(f, "stand", Stand), f.Filter.GetValueOrDefault("anlass"), Gewaehlt<Zustellweg>(f, "weg", Weg),
+            [.. f.Sortierung.Select(s => (Spalte: Enum.TryParse<Postausgangsspalte>(s.Spalte, ignoreCase: true, out var spalte) ? spalte : (Postausgangsspalte?)null, s.Absteigend))
+                .Where(s => s.Spalte is not null).Select(s => (s.Spalte!.Value, s.Absteigend))], f.Ab, f.Anzahl, f.Nur));
+        return new(zeilen, gesamt);
+    }
+
+    private static List<T>? Gewaehlt<T>(Tabellenabfrage f, string spalte, Func<T, string> text) where T : struct, Enum =>
+        f.Filter.TryGetValue(spalte, out var werte) ? [.. Enum.GetValues<T>().Where(w => werte.Contains(text(w)))] : null;
+
+    private static string Weg(Zustellweg w) => w == Zustellweg.Push ? "Mitteilung aufs Handy" : "Mail";
+
+    private static string Stand(Zustellstand s) => s switch
     {
         Zustellstand.Zugestellt => "zugestellt",
-        Zustellstand.Fehlgeschlagen => $"fehlgeschlagen ({z.Versuche} Versuche)",
+        Zustellstand.Fehlgeschlagen => "fehlgeschlagen",
         Zustellstand.Unterdrueckt => "unterdrückt",
-        _ => z.Versuche == 0 ? "wartet" : $"wartet ({z.Versuche} Versuche)",
+        _ => "wartet",
     };
 }

@@ -1,62 +1,47 @@
 @page "/finanzen/beitragslauf"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject BeitragsDienst Dienst
 
 @* Trockenlauf ohne Speichern, dann Vorlage zur Freigabe (UC-301). *@
 <PageTitle>Beitragslauf vorbereiten – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Beitragslauf vorbereiten</h1>
-<p class="einleitung">Der Trockenlauf rechnet nur. Forderungen entstehen erst, wenn eine zweite Person freigibt.</p>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
-<div class="filter">
-    <label>Zeitraum, in dem dieser Tag liegt <input type="date" @bind="tag" @bind:after="RechnenAsync" /></label>
-</div>
-@if (vorschau is not null && schritte is null)
+<Seitenkopf Titel="Beitragslauf vorbereiten" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="Forderungen entstehen erst, wenn eine zweite Person freigibt">
+    <a href="finanzen/beitragsordnung">Beitragsordnung</a>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (tag != default)
 {
-    <VorschauAnzeige Vorschau="vorschau" />
-    @if (vorschau.Zahler.Count > 0)
-    {
-        <form class="formular" @onsubmit="VorlegenAsync" @onsubmit:preventDefault>
+    <form class="filter" @onsubmit="VorlegenAsync" @onsubmit:preventDefault>
+        <label>Zeitraum, in dem dieser Tag liegt <input type="date" @bind="tag" @bind:after="() => AusfuehrenAsync(null)" /></label>
+        @if (vorschau is { Zahler.Count: > 0 } && Schritte is null)
+        {
             <label>Fällig am <input type="date" min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="faellig" /></label>
-            <BegruendeterButton Typ="submit" Freigabe="fuehren">Zur Freigabe vorlegen</BegruendeterButton>
-        </form>
-    }
+            <BegruendeterButton Typ="submit" Freigabe="fuehren" Klasse="knopf">Zur Freigabe vorlegen</BegruendeterButton>
+        }
+    </form>
 }
+@if (vorschau is not null && Schritte is null) { <VorschauAnzeige Vorschau="vorschau" /> }
 
 @code {
     private DateOnly tag, faellig;
     private Beitragsvorschau? vorschau;
     private Freigabe? fuehren;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task LadenAsync()
     {
-        tag = Dienst.Heute;
-        faellig = tag.AddDays(21);
-        fuehren = await Dienst.DarfFuehrenAsync();
-        await RechnenAsync();
+        if (tag == default)
+        {
+            (tag, faellig) = (Dienst.Heute, Dienst.Heute.AddDays(21));
+        }
+
+        vorschau = null;
+        fuehren ??= await Dienst.DarfFuehrenAsync();
+        vorschau = Schritte is null ? await Dienst.VorschauAsync(tag) : null;
     }
 
-    private Task RechnenAsync() => AusfuehrenAsync(async () => vorschau = await Dienst.VorschauAsync(tag));
-
-    private Task VorlegenAsync() => AusfuehrenAsync(async () => schritte = (await Dienst.VorlegenAsync(tag, faellig)).Schritte);
-
-    private async Task AusfuehrenAsync(Func<Task> aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            await aktion();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
+    private Task VorlegenAsync() => vorschau is { Zahler.Count: > 0 } && Schritte is null ? AusfuehrenAsync(async () => (await Dienst.VorlegenAsync(tag, faellig)).Schritte) : Task.CompletedTask;
 }

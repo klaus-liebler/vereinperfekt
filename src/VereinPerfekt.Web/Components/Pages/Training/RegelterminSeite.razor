@@ -7,36 +7,35 @@
 @inject TimeProvider Zeit
 
 <PageTitle>Regeltermin ändern – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="training">Alle Termine</a></p>
-<h1>Regeltermin ändern@(zeile is null ? null : $": {zeile.Gruppe}")</h1>
+<Seitenkopf Titel="@($"Regeltermin ändern{(zeile is null ? null : $": {zeile.Gruppe}")}")" Zurueck="training" ZurueckText="Training und Proben" Unterzeile="Gilt ab dem gewählten Tag; einzelne Tage bitte am Termin verlegen oder absagen">
+    @if (zeile is not null && schritte is null)
+    {
+        <Dialogfenster Knopf="Beenden" Titel="Regeltermin beenden">
+            <form class="formular" method="post" @formname="beenden" @onsubmit="BeendenAsync">
+                <AntiforgeryToken />
+                <label>Findet nicht mehr statt ab <input type="date" name="Ab" value="@Datum(Ab ?? heute)" min="@Datum(heute)" required /></label>
+                <button type="submit">Regeltermin beenden</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
 
 @if (zeile is { } z && schritte is null)
 {
-    <p class="einleitung">Änderungen gelten ab dem gewählten Tag; was war, bleibt erhalten. Einen einzelnen Tag bitte in der Terminliste öffnen und dort verlegen oder absagen.</p>
-    <div class="spalten erfassung">
-        <form class="formular" method="post" @formname="aendern" @onsubmit="AendernAsync">
-            <AntiforgeryToken />
-            <WochentagAuswahl Wert="Tag ?? z.Angaben.Wochentag" />
-            <label>Beginn <input type="time" name="Beginn" value="@((Beginn ?? z.Angaben.Beginn).ToString("HH:mm"))" required /></label>
-            <label>Ende (vor dem Beginn = am nächsten Tag) <input type="time" name="Ende" value="@((Ende ?? z.Angaben.Ende).ToString("HH:mm"))" required /></label>
-            <RaumAuswahl Raeume="raeume" Wert="@(Gesendet ? RaumId : z.Angaben.RaumId)" />
-            <label>Gilt ab <input type="date" name="Ab" value="@Datum(Ab ?? heute)" min="@Datum(heute)" required /></label>
-            <label>Nur bis einschließlich (leer = auf Dauer) <input type="date" name="Bis" value="@Datum(Bis)" min="@Datum(heute)" /></label>
-            <label class="auswahl"><input type="checkbox" name="AuchInFerien" value="true" checked="@(Gesendet ? AuchInFerien : z.Angaben.AuchInFerien)" /> findet auch in den Ferien statt</label>
-            <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er schon belegt ist</label>
-            <button type="submit" class="knopf">Änderung speichern</button>
-        </form>
-        <section aria-labelledby="beenden">
-            <h2 id="beenden">Beenden</h2>
-            <form class="formular" method="post" @formname="beenden" @onsubmit="BeendenAsync">
-                <AntiforgeryToken />
-                <label>Findet nicht mehr statt ab <input type="date" name="Ab" value="@Datum(Ab ?? heute)" min="@Datum(heute)" required /></label>
-                <button type="submit" class="leise">Regeltermin beenden</button>
-            </form>
-        </section>
-    </div>
+    <form class="formular" method="post" @formname="aendern" @onsubmit="AendernAsync">
+        <AntiforgeryToken />
+        <WochentagAuswahl Wert="Tag ?? z.Angaben.Wochentag" />
+        <label>Beginn <input type="time" name="Beginn" value="@((Beginn ?? z.Angaben.Beginn).ToString("HH:mm"))" required /></label>
+        <label>Ende (vor dem Beginn = am nächsten Tag) <input type="time" name="Ende" value="@((Ende ?? z.Angaben.Ende).ToString("HH:mm"))" required /></label>
+        <RaumAuswahl Raeume="raeume" Wert="@(Gesendet ? RaumId : z.Angaben.RaumId)" />
+        <label>Gilt ab <input type="date" name="Ab" value="@Datum(Ab ?? heute)" min="@Datum(heute)" required /></label>
+        <label>Nur bis einschließlich (leer = auf Dauer) <input type="date" name="Bis" value="@Datum(Bis)" min="@Datum(heute)" /></label>
+        <label class="auswahl"><input type="checkbox" name="AuchInFerien" value="true" checked="@(Gesendet ? AuchInFerien : z.Angaben.AuchInFerien)" /> findet auch in den Ferien statt</label>
+        <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er schon belegt ist</label>
+        <button type="submit" class="knopf">Änderung speichern</button>
+    </form>
 }
 
 @code {

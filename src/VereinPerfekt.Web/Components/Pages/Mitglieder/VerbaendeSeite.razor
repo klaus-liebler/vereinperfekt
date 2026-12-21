@@ -1,61 +1,102 @@
 @page "/mitglieder/verbaende"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Verbaende
 @inject VerbandsDienst Dienst
 
 @* Verbände und jährliche Bestandsmeldung (UC-1701). *@
 <PageTitle>Verbände – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="mitglieder">Mitglieder</a></p>
-<h1>Verbände<small>Bestandsmeldung nach Jahrgang und Geschlecht</small></h1>
-<FehlerHinweis Fehler="fehler" />
-@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
+<Seitenkopf Titel="Verbände" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="Bestandsmeldung nach Jahrgang und Geschlecht">
+    @if (zeilen is { } alle)
+    {
+        <Dialogfenster Knopf="Verband" Neu Klasse="knopf" Titel="Verband zuordnen"><Verbandsformular @key="alle" Einheiten="einheiten" Bekannt="alle.Select(z => z.Verband).Distinct().ToList()" Heute="Dienst.Heute" Speichern="ZuordnenAsync" /></Dialogfenster>
+    }
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
 @if (zeilen is { } zs)
 {
+    <Abschnitt Titel="Wer gehört wozu?" Kennung="zuordnung">
+        <Datentabelle Bezeichnung="Verbände" Zeilen="zs" Kennung="t" Ausgabename="Verbände" Leer="Noch kein Verband. Beginnen Sie mit dem Landessportbund oder dem Musikverband für den ganzen Verein, danach die Fachverbände der Abteilungen.">
+            <Spalten>
+                <Spalte Titel="Verband" Wert="z => z.Verband" Haupt Filterbar />
+                <Spalte Titel="Wer" Wert="z => z.Einheit" />
+                <Spalte Titel="Vereinsnummer" Wert="z => z.Vereinsnummer" Filterbar="false" Breit />
+                <Spalte Titel="Code" Wert="z => z.Fachcode" Breit Filterbar="false" />
+                <Spalte Titel="Seit" Wert="z => z.Ab" Breit Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {z.Einheit}, {z.Verband}")">
+                        <button type="button" @onclick="@(() => dialog = (z, true))">Ändern</button>
+                        <button type="button" @onclick="@(() => dialog = (z, false))">Beenden</button>
+                    </Aktionsmenue>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
     @if (zs.Count > 0)
     {
-        <h2>Bestand melden</h2>
-        <form class="filter" @onsubmit:preventDefault>
-            <label>An <select @bind="verbandId" @bind:after="RechnenAsync">@foreach (var v in zs.DistinctBy(z => z.VerbandId)) { <option value="@v.VerbandId">@v.Verband</option> }</select></label>
-            <label>Stichtag <input type="date" required @bind="stichtag" @bind:after="RechnenAsync" /></label></form>
-        @if (b is { } x)
-        {
-            <p><strong>@x.Gesamt @(x.Gesamt == 1 ? "Mitglied" : "Mitglieder")</strong> am @x.Stichtag.ToString("dd.MM.yyyy")@(x.Vereinsnummer is { } n ? $", Vereinsnummer {n}" : "")</p>
-            @if (x.OhneAlter > 0) { <p class="hinweis">Bei @x.OhneAlter fehlt das Geburtsdatum. Sie fehlen in der Meldung, bitte nachtragen.</p> }
-            @if (x.Fachzahlen && x.OhneFachverband > 0) { <p class="hinweis">@x.OhneFachverband @(x.OhneFachverband == 1 ? "Mitglied ist" : "Mitglieder sind") in keiner Abteilung mit Fachverband.</p> }
-            <div class="knopfreihe">
-                <form method="post" action="mitglieder/verbaende/@x.VerbandId/@x.Stichtag.ToString("yyyy-MM-dd")/xml" data-enhance="false"><AntiforgeryToken /><button type="submit">Datei für den Sportbund (XML)</button></form>
-                <form method="post" action="mitglieder/verbaende/@x.VerbandId/@x.Stichtag.ToString("yyyy-MM-dd")/csv" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise">Tabelle (CSV)</button></form>
-                <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.GemeldetAsync(x.VerbandId, x.Stichtag))">Als gemeldet vermerken</button></div>
-            <details class="posten"><summary>Zahlen ansehen</summary>
-                <div class="rollbar" tabindex="0" role="region" aria-label="Bestand nach Jahrgang"><table>
-                    <thead><tr><th scope="col">Fachverband</th><th scope="col">Jahrgang</th><th scope="col">weiblich</th><th scope="col">männlich</th><th scope="col">divers, ohne Angabe</th></tr></thead>
-                    <tbody>@foreach (var z in x.Zahlen) { <tr><td>@(z.Fachcode ?? "alle")</td><td>@z.Jahrgang</td><td>@z.Weiblich</td><td>@z.Maennlich</td><td>@z.Divers</td></tr> }</tbody></table></div></details>
-            <p class="fussnote">Aufbau der XML-Datei nach der Schnittstelle des DOSB, Fassung 1.2. Fristen und Codes bitte beim eigenen Verband prüfen ⚑.</p>
-        }
-        @if (meldungen.Count > 0)
-        {
-            <h3>Schon gemeldet</h3>
-            <ul>@foreach (var m in meldungen) { <li @key="m.Id">@m.Verband, Stichtag @m.Stichtag.ToString("dd.MM.yyyy"): @m.Gesamt Mitglieder, gemeldet am @Vereinszeit.Lokal(m.Am).ToString("dd.MM.yyyy")</li> }</ul>
-        }
+        <Abschnitt Titel="Bestand melden" Kennung="bestand">
+            <Aktionen>
+                @if (b is { } y)
+                {
+                    <form method="post" action="mitglieder/verbaende/@y.VerbandId/@y.Stichtag.ToString("yyyy-MM-dd")/xml" data-enhance="false"><AntiforgeryToken /><button type="submit" class="knopf">Datei für den Sportbund (XML)</button></form>
+                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.GemeldetAsync(y.VerbandId, y.Stichtag))">Als gemeldet vermerken</button>
+                }
+            </Aktionen>
+            <ChildContent>
+            <form class="filter" @onsubmit:preventDefault>
+                <label>An <select @bind="verbandId" @bind:after="() => AusfuehrenAsync(null)">@foreach (var v in zs.DistinctBy(z => z.VerbandId)) { <option value="@v.VerbandId">@v.Verband</option> }</select></label>
+                <label>Stichtag <input type="date" required @bind="stichtag" @bind:after="() => AusfuehrenAsync(null)" /></label>
+            </form>
+            @if (ohneBestand is not null) { <p class="hinweis">@ohneBestand</p> }
+            @if (b is { } x)
+            {
+                <p><strong>@x.Gesamt @(x.Gesamt == 1 ? "Mitglied" : "Mitglieder")</strong> am @x.Stichtag.ToString("dd.MM.yyyy")@(x.Vereinsnummer is { } n ? $", Vereinsnummer {n}" : "")</p>
+                @if (x.OhneAlter > 0) { <p class="hinweis">Bei @x.OhneAlter fehlt das Geburtsdatum. Sie fehlen in der Meldung, bitte nachtragen.</p> }
+                @if (x.Fachzahlen && x.OhneFachverband > 0) { <p class="hinweis">@x.OhneFachverband @(x.OhneFachverband == 1 ? "Mitglied ist" : "Mitglieder sind") in keiner Abteilung mit Fachverband.</p> }
+                <Datentabelle @key="@((x.VerbandId, x.Stichtag))" Bezeichnung="Bestand nach Jahrgang" Zeilen="x.Zahlen" Kennung="b" Ausgabename="@($"Bestandsmeldung {x.Stichtag:yyyy-MM-dd}")" Platzhalter="Jahrgang">
+                    <Spalten>
+                        <Spalte Titel="Jahrgang" Wert="z => z.Jahrgang" Haupt />
+                        <Spalte Titel="Fachverband" Wert="@(z => z.Fachcode ?? "alle")" Filterbar="x.Fachzahlen" />
+                        <Spalte Titel="Weiblich" Wert="z => z.Weiblich" Zahl />
+                        <Spalte Titel="Männlich" Wert="z => z.Maennlich" Zahl />
+                        <Spalte Titel="Divers, ohne Angabe" Kennung="divers" Wert="z => z.Divers" Zahl />
+                        <Spalte Titel="Zusammen" Wert="z => z.Summe" Zahl Breit />
+                    </Spalten>
+                </Datentabelle>
+                <p class="fussnote">Aufbau der XML-Datei nach der Schnittstelle des DOSB, Fassung 1.2. Fristen und Codes bitte beim eigenen Verband prüfen ⚑.</p>
+            }
+            </ChildContent>
+        </Abschnitt>
     }
-    <h2>Wer gehört wozu?</h2>
-    @if (zs.Count == 0) { <p>Noch kein Verband. Beginnen Sie mit dem Landessportbund oder dem Musikverband für den ganzen Verein, danach die Fachverbände der Abteilungen.</p> }
-    <ul class="fundliste">@foreach (var z in zs)
+    @if (meldungen.Count > 0)
     {
-        <li @key="(z.EinheitId, z.VerbandId)"><p><strong>@z.Einheit</strong>: @z.Verband@(z.Vereinsnummer is { } n ? $", Vereinsnummer {n}" : "")@(z.Fachcode is { } c ? $", Code {c}" : "")</p>
-            <Dialogfenster Knopf="Beenden"><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AustretenAsync(z.EinheitId, z.VerbandId, ende))" @onsubmit:preventDefault><label>Letzter Tag <input type="date" required @bind="ende" /></label><button type="submit" class="leise">Beenden</button></form></Dialogfenster></li>
-    }</ul>
-    <Dialogfenster Knopf="Verband zuordnen oder ändern">
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuordnenAsync(einheit ?? default, verband, nummer, code, ab))" @onsubmit:preventDefault>
-            <label>Verband <input maxlength="200" required list="verbaende" @bind="verband" placeholder="z. B. Landessportbund" /></label>
-            <datalist id="verbaende">@foreach (var v in zs.DistinctBy(z => z.VerbandId)) { <option value="@v.Verband"></option> }</datalist>
-            <label>Wer gehört dazu? <select required @bind="einheit"><option value="">bitte wählen</option>@foreach (var e in einheiten) { <option value="@e.Id">@e.Name</option> }</select></label>
-            <label>Vereinsnummer beim Verband <input maxlength="40" @bind="nummer" /></label>
-            <label>Code des Fachverbands für die Meldung an den Sportbund ⚑ <input maxlength="20" class="schmal" @bind="code" /></label>
-            <label>Gilt ab <input type="date" required @bind="ab" /></label>
-            <button type="submit">Speichern</button>
-        </form></Dialogfenster>
+        <Abschnitt Titel="Schon gemeldet" Kennung="gemeldet">
+            <Datentabelle Bezeichnung="Bestandsmeldungen" Zeilen="meldungen" Kennung="m" Ausgabename="Bestandsmeldungen">
+                <Spalten>
+                    <Spalte Titel="Verband" Wert="m => m.Verband" />
+                    <Spalte Titel="Stichtag" Wert="m => m.Stichtag" />
+                    <Spalte Titel="Mitglieder" Wert="m => m.Gesamt" Zahl />
+                    <Spalte Titel="Gemeldet am" Wert="m => DateOnly.FromDateTime(Vereinszeit.Lokal(m.Am))" Filterbar="false" />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
+}
+
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="@(d)" Titel="@($"{d.Zeile.Verband}, {d.Zeile.Einheit}{(d.Aendern ? "" : ": beenden")}")" Offen Geschlossen="() => dialog = null">
+        @if (d.Aendern) { <Verbandsformular Zeile="d.Zeile" Heute="Dienst.Heute" Speichern="ZuordnenAsync" /> }
+        else
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AustretenAsync(d.Zeile.EinheitId, d.Zeile.VerbandId, ende))" @onsubmit:preventDefault>
+                <label>Letzter Tag <input type="date" required @bind="ende" /></label>
+                <button type="submit">Beenden</button>
+            </form>
+        }
+    </Dialogfenster>
 }
 
 @code {
@@ -63,47 +104,35 @@
     private IReadOnlyList<(Guid Id, string Name)> einheiten = [];
     private IReadOnlyList<Meldungszeile> meldungen = [];
     private Bestand? b;
+    private string? ohneBestand;
     private Guid verbandId;
-    private Guid? einheit;
-    private DateOnly stichtag, ab, ende;
-    private string? verband, nummer, code;
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
+    private DateOnly stichtag, ende;
+    private (Zugehoerigkeitszeile Zeile, bool Aendern)? dialog;
 
-    protected override async Task OnInitializedAsync()
+    private Task ZuordnenAsync(Verbandsformular.Angaben a) => AusfuehrenAsync(() => Dienst.ZuordnenAsync(a.EinheitId, a.Verband, a.Vereinsnummer, a.Fachcode, a.Ab));
+
+    protected override async Task LadenAsync()
     {
-        stichtag = ab = new(Dienst.Heute.Year, 1, 1);
-        ende = new(Dienst.Heute.Year, 12, 31);
-        await AusfuehrenAsync(null);
-    }
-
-    private Task RechnenAsync() => AusfuehrenAsync(null);
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
+        if (ende == default)
         {
-            if (aktion is not null)
-            {
-                schritte = await aktion();
-                (verband, nummer, code) = (null, null, null);
-            }
+            (stichtag, ende) = (new(Dienst.Heute.Year, 1, 1), new(Dienst.Heute.Year, 12, 31));
+        }
 
-            var z = await Dienst.VerbaendeAsync();
-            einheiten = await Dienst.EinheitenAsync();
-            meldungen = await Dienst.MeldungenAsync();
-            (zeilen, b) = (z, null);
-            if (z.Count > 0)
+        var z = await Dienst.VerbaendeAsync();
+        einheiten = await Dienst.EinheitenAsync();
+        meldungen = await Dienst.MeldungenAsync();
+        (zeilen, b, ohneBestand) = (z, null, null);
+        if (z.Count > 0)
+        {
+            verbandId = z.Any(x => x.VerbandId == verbandId) ? verbandId : z[0].VerbandId;
+            try
             {
-                verbandId = z.Any(x => x.VerbandId == verbandId) ? verbandId : z[0].VerbandId;
                 b = await Dienst.BestandAsync(verbandId, stichtag);
             }
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
+            catch (FachlicherFehler f)
+            {
+                ohneBestand = f.Message;   // der Stichtag passt nicht; die Seite bleibt bedienbar
+            }
         }
     }
 }

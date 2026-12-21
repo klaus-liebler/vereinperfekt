@@ -1,91 +1,72 @@
 @page "/finanzen/kategorien"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject BuchhaltungsDienst Dienst
 
 @* Buchungskategorien je Sphäre (FA-303). *@
 <PageTitle>Buchungskategorien – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Buchungskategorien</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
-<p>Jede Kategorie gehört zu einem steuerlichen Bereich. Kommt dieselbe Sache in zwei Bereichen vor, legen Sie zwei Kategorien an, z. B. „Hallenmiete Training“ und „Hallenmiete Fest“.</p>
-@if (liste is not null)
-{
-    @if (liste.Count == 0 && darfFuehren)
-    {
-        <p><button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.UeblicheKategorienAsync())">Übliche Kategorien anlegen</button></p>
-    }
-    @foreach (var g in liste.GroupBy(k => k.Sphaere))
-    {
-        <h2>@Anzeige.Text(g.Key)</h2>
-        <ul class="fundliste">
-            @foreach (var k in g)
-            {
-                <li>@k.Name@(k.FuerSpenden && k.Name != "Spenden" ? " (Spenden)" : "")
-                    @if (darfFuehren)
-                    {
-                        <button type="button" class="leise" aria-label="@($"„{k.Name}“ nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.KategorieBeendenAsync(k.Id))">Nicht mehr anbieten</button>
-                    }
-                </li>
-            }
-        </ul>
-    }
+<Seitenkopf Titel="Buchungskategorien" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="Jede Kategorie gehört zu einem steuerlichen Bereich">
     @if (darfFuehren)
     {
-        <h2>Neue Kategorie</h2>
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KategorieAnlegenAsync(name, sphaere, fuerSpenden && sphaere == Sphaere.Ideell))" @onsubmit:preventDefault>
-            <label>Name <input maxlength="100" required @bind="name" /></label>
-            <label>
-                Bereich
-                <select @bind="sphaere">
-                    @foreach (var s in Enum.GetValues<Sphaere>())
-                    {
-                        <option value="@s">@Anzeige.Text(s)</option>
-                    }
-                </select>
-            </label>
-            @if (sphaere == Sphaere.Ideell)
-            {
-                <label class="auswahl"><input type="checkbox" @bind="fuerSpenden" /> Einnahmen hier sind Spenden</label>
-            }
-            <button type="submit">Anlegen</button>
-        </form>
-        <p class="fussnote">Welche Einnahme in welchen Bereich gehört, klären Sie im Zweifel mit der Steuerberatung. Der Bereich einer Kategorie lässt sich später nicht ändern.</p>
+        @if (liste is { Count: 0 } && !auchBeendete) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.UeblicheKategorienAsync())">Übliche Kategorien anlegen</button> }
+        <Dialogfenster Knopf="Kategorie" Titel="Neue Kategorie" Neu Kennung="neu" Klasse="knopf">
+            <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                <p>Kommt dieselbe Sache in zwei Bereichen vor, legen Sie zwei Kategorien an, z. B. „Hallenmiete Training“ und „Hallenmiete Fest“.</p>
+                <label>Name <input maxlength="100" required @bind="name" /></label>
+                <label>Bereich <select @bind="sphaere">@foreach (var s in Enum.GetValues<Sphaere>()) { <option value="@s">@Anzeige.Text(s)</option> }</select></label>
+                @if (sphaere == Sphaere.Ideell)
+                {
+                    <label class="auswahl"><input type="checkbox" @bind="fuerSpenden" /> Einnahmen hier sind Spenden</label>
+                }
+                <p class="fussnote">Welche Einnahme in welchen Bereich gehört, klären Sie im Zweifel mit der Steuerberatung. Der Bereich einer Kategorie lässt sich später nicht ändern.</p>
+                <button type="submit" class="knopf">Anlegen</button>
+            </form>
+        </Dialogfenster>
     }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is not null)
+{
+    <Datentabelle Bezeichnung="Buchungskategorien" Zeilen="liste" Schluessel="k => k.Id" Kennung="t" Ausgabename="Buchungskategorien" Leer="Noch keine Kategorien." Aktionen="@(darfFuehren ? Sammelaktionen : null)">
+        <Filterzusatz>
+            <label class="auswahl"><input type="checkbox" @bind="auchBeendete" @bind:after="() => AusfuehrenAsync(null)" /> auch frühere zeigen</label>
+        </Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Name" Wert="k => k.Name" Haupt />
+            <Spalte Titel="Bereich" Wert="k => Anzeige.Text(k.Sphaere)" Filterbar />
+            <Spalte Titel="Für Spenden" Kennung="spenden" Wert="@(k => k.FuerSpenden ? "ja" : null)" Breit />
+            <Spalte Titel="Stand" Wert="@(k => k.Beendet ? "wird nicht mehr angeboten" : "wird angeboten")" Breit />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="k">
+                @if (darfFuehren && !k.Beendet) { <button type="button" class="leise" aria-label="@($"„{k.Name}“ nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.KategorieBeendenAsync(k.Id))">Nicht mehr anbieten</button> }
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {
     private IReadOnlyList<Kategoriezeile>? liste;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
-    private bool darfFuehren, fuerSpenden;
+    private bool darfFuehren, fuerSpenden, auchBeendete;
     private string name = string.Empty;
     private Sphaere sphaere;
 
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+    private RenderFragment<Tabellenauswahl<Kategoriezeile>> Sammelaktionen => a =>
+        @<button type="button" class="leise" @onclick="@(() => SammelnAsync(a, id => Dienst.KategorieBeendenAsync(id), n => $"{n} {(n == 1 ? "Kategorie wird" : "Kategorien werden")} nicht mehr angeboten."))">Nicht mehr anbieten</button>;
 
-    private async Task LadenAsync()
+    protected override async Task LadenAsync()
     {
-        liste = await Dienst.KategorienAsync();
+        liste = await Dienst.KategorienAsync(auchBeendete);
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
-        name = string.Empty;
     }
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    private async Task AnlegenAsync()
     {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
+        if (await AusfuehrenAsync(() => Dienst.KategorieAnlegenAsync(name, sphaere, fuerSpenden && sphaere == Sphaere.Ideell)))
         {
-            schritte = aktion is null ? null : await aktion();
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
+            name = string.Empty;
         }
     }
 }

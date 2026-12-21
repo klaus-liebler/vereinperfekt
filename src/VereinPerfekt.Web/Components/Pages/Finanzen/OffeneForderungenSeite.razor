@@ -1,6 +1,7 @@
 @page "/finanzen/offen"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject ZahlungsDienst Dienst
@@ -8,74 +9,71 @@
 
 @* Offene Forderungen; Überweisung, Barzahlung und Erstattung von Hand. *@
 <PageTitle>Offene Forderungen – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Offene Forderungen</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="Offene Forderungen" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="@(liste is null ? null : $"Offen sind zusammen {Geld.Text(liste.Sum(f => f.OffenCent))}")">
+    <a href="finanzen/auszug">Kontoauszug</a>
+    <a href="finanzen/einzug">Lastschrifteinzug</a>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (liste is not null)
 {
-    <label class="auswahl"><input type="checkbox" @bind="auchBezahlte" @bind:after="() => AusfuehrenAsync(null)" /> auch bezahlte zeigen</label>
-    <p>@liste.Count @(liste.Count == 1 ? "Forderung" : "Forderungen"), offen sind zusammen <strong>@Geld.Text(liste.Sum(f => f.OffenCent))</strong>.</p>
-    @foreach (var f in liste)
-    {
-        <Dialogfenster><Kopf>@f.Zahler: @Geld.Text(f.OffenCent) <span class="status @(f.Stand is Forderungsstand.Bezahlt or Forderungsstand.ImEinzug ? "ok" : "offen")">@Anzeige.Text(f.Stand)</span></Kopf><ChildContent>
-            
-            <p>Nr. @f.Nummer, fällig am @f.Faellig.ToString("dd.MM.yyyy"), gefordert @Geld.Text(f.BetragCent), gezahlt @Geld.Text(f.GezahltCent).@(f.Erinnerungen > 0 ? $" {(f.Erinnerungen == 1 ? "Einmal" : $"{f.Erinnerungen}-mal")} erinnert, Frist {f.ErinnertBis:dd.MM.yyyy}." : "")
-                @if (f.Stand is Forderungsstand.Offen or Forderungsstand.Zurueckgegeben)
+    <Datentabelle Bezeichnung="Forderungen" Zeilen="liste" Schluessel="f => f.Id" Kennung="t" Ausgabename="Offene Forderungen" Leer="Nichts offen." Platzhalter="Name oder Nummer" Aktionen="@(darfFuehren ? Sammelaktionen : null)">
+        <Filterzusatz>
+            <label class="auswahl"><input type="checkbox" @bind="auchBezahlte" @bind:after="() => AusfuehrenAsync(null)" /> auch bezahlte zeigen</label>
+        </Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Wer zahlt" Kennung="zahler" Wert="f => f.Zahler" Haupt Vertraulich Context="f">@if (darfFuehren && f.ZahlerPersonId is { } p) { <a href="finanzen/person/@p">@f.Zahler</a> } else { @f.Zahler }</Spalte>
+            <Spalte Titel="Nr." Kennung="nr" Wert="f => f.Nummer" Text="@(f => $"RE{f.Nummer}")" Breit />
+            <Spalte Titel="Fällig" Kennung="faellig" Wert="f => f.Faellig" Filterwert="@(f => f.OffenCent <= 0 ? null : f.Faellig < Dienst.Heute ? "überfällig" : "noch nicht fällig")" Filterbar />
+            <Spalte Titel="Offen" Wert="f => f.OffenCent / 100m" Text="f => Geld.Text(f.OffenCent)" Zahl />
+            <Spalte Titel="Gefordert" Wert="f => f.BetragCent / 100m" Text="f => Geld.Text(f.BetragCent)" Zahl Breit />
+            <Spalte Titel="Gezahlt" Wert="f => f.GezahltCent / 100m" Text="f => Geld.Text(f.GezahltCent)" Zahl Breit />
+            <Spalte Titel="Stand" Wert="f => Anzeige.Text(f.Stand)" Filterbar Context="f"><span class="status @(f.Stand is Forderungsstand.Bezahlt or Forderungsstand.ImEinzug ? "ok" : "offen")">@Anzeige.Text(f.Stand)</span></Spalte>
+            <Spalte Titel="Einzug" Wert="@(f => f.Stand is Forderungsstand.Offen or Forderungsstand.Zurueckgegeben ? f.Hindernis ?? "möglich" : null)" Breit />
+            <Spalte Titel="Erinnert" Wert="f => f.ErinnertBis" Filterwert="@(f => f.Erinnerungen == 0 ? "noch nicht" : $"{f.Erinnerungen}-mal")" Breit Context="f">@if (f.Erinnerungen > 0) { <text>@(f.Erinnerungen)-mal, Frist @(f.ErinnertBis?.ToString("dd.MM.yyyy"))</text> }</Spalte>
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="f">
+                @if (darfFuehren && (f.Stand != Forderungsstand.ImEinzug || f.ZahlerPersonId is not null))
                 {
-                    <text> Einzug: @(f.Hindernis ?? "möglich").</text>
+                    <Aktionsmenue Beschriftung="@($"Aktionen für RE{f.Nummer}")">
+                        @if (f.Stand != Forderungsstand.ImEinzug) { <button type="button" @onclick="@(() => Oeffnen(f, false))">Zahlung buchen</button> }
+                        @if (Erinnerbar(f)) { <button type="button" @onclick="@(() => Oeffnen(f, true))">Freundlich erinnern</button> }
+                        @if (f.ZahlerPersonId is { } zahler) { <a href="finanzen/person/@zahler">Mandat und Beitrag</a> }
+                    </Aktionsmenue>
                 }
-            </p>
-            @if (darfFuehren)
-            {
-                @if (f.ZahlerPersonId is { } zahler) { <p><a href="finanzen/person/@zahler">Mandat und Beitrag</a></p> }
-                @if (f.ZahlerPersonId is not null && (f.Stand == Forderungsstand.Zurueckgegeben || (f.Stand == Forderungsstand.Offen && f.Faellig < Dienst.Heute)) && !(f.ErinnertBis >= Dienst.Heute))
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (dialog is { } d)
+{
+    var f = d.Forderung;
+    <Dialogfenster @key="@(d)" Titel="@($"RE{f.Nummer}: {(d.Erinnern ? "erinnern" : "Zahlung buchen")}")" Offen Geschlossen="() => dialog = null">
+        <p>@f.Zahler, offen @Geld.Text(f.OffenCent), gezahlt @Geld.Text(f.GezahltCent)</p>
+        @if (d.Erinnern)
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ErinnernAsync(f.Id, frist, f.Stand == Forderungsstand.Zurueckgegeben ? Cent(kosten) : 0))" @onsubmit:preventDefault>
+                @Fristfeld
+                @if (f.Stand == Forderungsstand.Zurueckgegeben)
                 {
-                    <form class="formular" @onsubmit="() => ErinnernAsync(f)" @onsubmit:preventDefault>
-                        <label>Neue Frist <input type="date" required min="@Dienst.Heute.AddDays(ZahlungsDienst.MindestfristTage).ToString("yyyy-MM-dd")" @bind="frist" /></label>
-                        @if (f.Stand == Forderungsstand.Zurueckgegeben)
-                        {
-                            <label>Kosten der Bank weitergeben, in Euro (leer = der Verein trägt sie) <input type="number" step="0.01" min="0" max="20" @bind="kosten" /></label>
-                        }
-                        <button type="submit" aria-label="@($"An Forderung {f.Nummer} erinnern")">Freundlich erinnern</button>
-                    </form>
+                    <label>Kosten der Bank weitergeben, in Euro (leer = der Verein trägt sie) <input type="number" step="0.01" min="0" max="20" @bind="kosten" /></label>
                 }
-                @if (f.Stand != Forderungsstand.ImEinzug)
-                {
-                    <form class="formular" @onsubmit="() => BuchenAsync(f)" @onsubmit:preventDefault>
-                        <label>
-                            Zahlung
-                            <select @bind="art">
-                                <option value="@Zahlungsart.Ueberweisung">@Anzeige.Text(Zahlungsart.Ueberweisung)</option>
-                                <option value="@Zahlungsart.Bar">@Anzeige.Text(Zahlungsart.Bar)</option>
-                            </select>
-                        </label>
-                        @if (art == Zahlungsart.Bar && kassen.Count > 1)
-                        {
-                            <label>
-                                Barkasse
-                                <select @bind="kasse">
-                                    @foreach (var k in kassen)
-                                    {
-                                        <option value="@k.Id">@k.Name</option>
-                                    }
-                                </select>
-                            </label>
-                        }
-                        <label>Euro (leer = alles Offene, mit Minus = Erstattung) <input type="number" step="0.01" min="-10000" max="10000" @bind="euro" /></label>
-                        <label>Buchungstag <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="tag" /></label>
-                        <button type="submit" aria-label="@($"Zahlung zu Forderung {f.Nummer} buchen")">Buchen</button>
-                    </form>
-                }
-            }
-        </ChildContent></Dialogfenster>
-    }
+                <button type="submit" class="knopf">Freundlich erinnern</button>
+            </form>
+        }
+        else
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZahlungEintragenAsync(f.Id, art, euro is null ? f.OffenCent : Cent(euro), tag, Kasse))" @onsubmit:preventDefault>
+                @Zahlungsfelder
+                <label>Euro (leer = alles Offene, mit Minus = Erstattung) <input type="number" step="0.01" min="-10000" max="10000" @bind="euro" /></label>
+                <button type="submit" class="knopf">Buchen</button>
+            </form>
+        }
+    </Dialogfenster>
 }
 
 @code {
     private IReadOnlyList<OffeneForderung>? liste;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
+    private (OffeneForderung Forderung, bool Erinnern)? dialog;
     private bool auchBezahlte, darfFuehren;
     private Zahlungsart art = Zahlungsart.Ueberweisung;
     private IReadOnlyList<Kassenzeile> kassen = [];
@@ -83,39 +81,75 @@
     private decimal? euro, kosten;
     private DateOnly tag, frist;
 
-    protected override Task OnInitializedAsync()
-    {
-        (tag, frist) = (Dienst.Heute, Dienst.Heute.AddDays(14));
-        return AusfuehrenAsync(null);
-    }
+    private Guid? Kasse => art == Zahlungsart.Bar && kassen.Count > 0 ? kasse : null;
 
-    private async Task LadenAsync()
+    private RenderFragment<Tabellenauswahl<OffeneForderung>> Sammelaktionen => a =>
+        @<text>
+            <Dialogfenster Knopf="Erinnern" Titel="@($"An {Zahl(a.Anzahl)} erinnern")">
+                <form class="formular" @onsubmit="() => ErinnernAsync(a)" @onsubmit:preventDefault>
+                    <p>Erinnert wird nur an fällige Forderungen ohne laufende Frist. Kosten der Bank trägt dabei der Verein.</p>
+                    @Fristfeld
+                    <button type="submit" class="knopf">Freundlich erinnern</button>
+                </form>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Ganz bezahlt" Titel="@($"{Zahl(a.Anzahl)} ganz bezahlt")">
+                <form class="formular" @onsubmit="() => BezahltAsync(a)" @onsubmit:preventDefault>
+                    <p>Gebucht wird jeweils alles Offene, zusammen <strong>@Geld.Text(a.Zeilen.Sum(z => z.OffenCent))</strong>.</p>
+                    @Zahlungsfelder
+                    <button type="submit" class="knopf">Buchen</button>
+                </form>
+            </Dialogfenster>
+        </text>;
+
+    private RenderFragment Fristfeld =>
+        @<label>Neue Frist <input type="date" required min="@Dienst.Heute.AddDays(ZahlungsDienst.MindestfristTage).ToString("yyyy-MM-dd")" @bind="frist" /></label>;
+
+    private RenderFragment Zahlungsfelder =>
+        @<text>
+            <label>Zahlung <select @bind="art"><option value="@Zahlungsart.Ueberweisung">@Anzeige.Text(Zahlungsart.Ueberweisung)</option><option value="@Zahlungsart.Bar">@Anzeige.Text(Zahlungsart.Bar)</option></select></label>
+            @if (art == Zahlungsart.Bar && kassen.Count > 1)
+            {
+                <label>Barkasse <select @bind="kasse">@foreach (var k in kassen) { <option value="@k.Id">@k.Name</option> }</select></label>
+            }
+            <label>Buchungstag <input type="date" required max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="tag" /></label>
+        </text>;
+
+    protected override async Task LadenAsync()
     {
+        if (liste is null)
+        {
+            (tag, frist) = (Dienst.Heute, Dienst.Heute.AddDays(14));
+        }
+
         liste = await Dienst.ForderungenAsync(auchBezahlte);
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
         kassen = await Buchhaltung.KassenAsync();
         kasse = kassen.Any(k => k.Id == kasse) || kassen.Count == 0 ? kasse : kassen[0].Id;
-        (euro, kosten) = (null, null);
     }
 
-    private Task BuchenAsync(OffeneForderung f) =>
-        AusfuehrenAsync(() => Dienst.ZahlungEintragenAsync(f.Id, art, euro is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) : f.OffenCent, tag, art == Zahlungsart.Bar && kassen.Count > 0 ? kasse : null));
+    private static string Zahl(int n) => n == 1 ? "1 Forderung" : $"{n} Forderungen";
 
-    private Task ErinnernAsync(OffeneForderung f) =>
-        AusfuehrenAsync(() => Dienst.ErinnernAsync(f.Id, frist, f.Stand == Forderungsstand.Zurueckgegeben ? (long)Math.Round((kosten ?? 0) * 100, MidpointRounding.AwayFromZero) : 0));
+    private bool Erinnerbar(OffeneForderung f) =>
+        f.ZahlerPersonId is not null && (f.Stand == Forderungsstand.Zurueckgegeben || (f.Stand == Forderungsstand.Offen && f.Faellig < Dienst.Heute)) && !(f.ErinnertBis >= Dienst.Heute);
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
+    private void Oeffnen(OffeneForderung f, bool erinnern) => (dialog, euro, kosten) = ((f, erinnern), null, null);
+
+    private Task BezahltAsync(Tabellenauswahl<OffeneForderung> a) =>
+        SammelnAsync(a, id => Dienst.ZahlungEintragenAsync(id, art, a.Zeilen.Single(z => z.Id == id).OffenCent, tag, Kasse), n => $"{Zahl(n)} bezahlt.");
+
+    /// <summary>Wer keine Mailadresse hat, bekommt nichts: Die Kasse muss dort selbst anrufen oder schreiben.</summary>
+    private Task ErinnernAsync(Tabellenauswahl<OffeneForderung> a)
     {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
+        var ohneMail = new List<string>();
+        return SammelnAsync(a, async id =>
         {
-            schritte = aktion is null ? null : await aktion();
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
+            var s = await Dienst.ErinnernAsync(id, frist);
+            if (s.Schritte.All(x => x.Adresse != "/postausgang"))
+            {
+                ohneMail.Add(a.Name(id));
+            }
+
+            return s;
+        }, n => $"An {Zahl(n)} erinnert, Frist {frist:dd.MM.yyyy}.{(ohneMail.Count == 0 ? "" : $" Ohne Mailadresse, bitte anrufen oder schreiben: {string.Join("; ", ohneMail)}.")}");
     }
 }

@@ -1,225 +1,282 @@
 @page "/versammlungen/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Versammlungen
+@using VereinPerfekt.Web.Components.Pages.Veranstaltungen
 @inject VersammlungsDienst Dienst
+@inject BeschlussDienst Beschluesse
 
 @* Vorbereitung: Angaben, Tagesordnung, Anträge, Einladung (UC-1201, UC-1202, UC-1408). *@
 <PageTitle>@(a?.Angaben.Name ?? "Versammlung") – VereinPerfekt</PageTitle>
-<p>@if (a is not null) { <a href="veranstaltungen/@a.VeranstaltungId">Zur Veranstaltung: Programm, Checkliste, Helfer</a> } else { <a href="veranstaltungen">Veranstaltungen</a> }</p>
-<h1>@(a?.Angaben.Name ?? "Versammlung")</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
-@if (a is not null)
-{
-    <p><span class="status @(a.Stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(a.Stand)</span> @a.Einheit</p>
-    <p>@a.Angaben.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @a.Angaben.Beginn.ToString("HH:mm") Uhr<br />@a.Angaben.Ort (@Anzeige.Text(a.Angaben.Form))@if (a.Angaben.Onlinezugang is { } o) { <br /><text>Online: @o</text> }</p>
-    @if (a.Stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (a.Stand == Versammlungsstand.Eingeladen && a.Angaben.Datum == Dienst.Heute))
+<Seitenkopf Titel="@(a?.Angaben.Name ?? "Versammlung")" Zurueck="@(a is null ? "veranstaltungen" : $"veranstaltungen/{a.VeranstaltungId}")" ZurueckText="@(a is null ? "Veranstaltungen" : "Zur Veranstaltung: Programm, Checkliste, Helfer")"
+            Unterzeile="@(a is null ? null : $"{a.Angaben.Datum.ToString("dddd, d. MMMM yyyy", Kultur)}, {a.Angaben.Beginn:HH:mm} Uhr · {a.Einheit}")">
+    @if (a is { Aendern.Erlaubt: true })
     {
-        <p><a class="knopf" href="versammlungen/@Id/sitzung">@(a.Stand == Versammlungsstand.Geschlossen ? "Verlauf und Ergebnisse" : "Zur Versammlung")</a></p>
-    }
-
-    @if (a.Aendern.Erlaubt)
-    {
-        <Dialogfenster Knopf="Angaben ändern oder absagen">
-            <Versammlungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
-            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbsagenAsync(Id, absage))" @onsubmit:preventDefault>
+        <Dialogfenster Knopf="Absagen" Titel="Versammlung absagen">
+            <form class="formular" @onsubmit="() => TunAsync(() => Dienst.AbsagenAsync(Id, absage))" @onsubmit:preventDefault>
                 <label>Grund der Absage <input maxlength="200" required @bind="absage" /></label>
                 <button type="submit" data-webkern-rueckfrage="Eingeladene mit Mailadresse bekommen Bescheid. Die Absage lässt sich nicht zurücknehmen." class="leise">Versammlung absagen</button>
             </form>
         </Dialogfenster>
+        <Dialogfenster Knopf="Ändern" Titel="Versammlung ändern"><Versammlungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => TunAsync(() => Dienst.AendernAsync(Id, e))" /></Dialogfenster>
     }
-
-    <h2>Tagesordnung</h2>
-    <ul class="fundliste">
-        @foreach (var p in a.Punkte)
-        {
-            <li @key="p.Id">
-                <p class="fund-kopf"><strong>@p.Nummer. @p.Titel</strong>
-                    @if (p.Vertagt) { <span class="status">vertagt aus früherer Versammlung</span> }
-                    @if (p.ZuSpaet && a.Vorbereiten.Erlaubt) { <span class="status offen">nicht rechtzeitig angekündigt</span> }</p>
-                @if (p.AntragVon is { } von) { <p class="fussnote">Antrag von @von</p> }
-                @if (p.Text is { } text) { <p class="umbruch">@text</p> }
-                @foreach (var u in p.Unterlagen)
-                {
-                    <form method="post" action="versammlungen/unterlage/@u.Id" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">@u.Dateiname ansehen</button></form>
-                }
-                @if (a.Aendern.Erlaubt)
-                {
-                    <div class="knopfreihe">
-                        <button type="button" class="leise" aria-label="@($"{p.Titel} nach oben")" disabled="@(p.Nummer == 1)" @onclick="() => AusfuehrenAsync(() => Dienst.PunktVerschiebenAsync(p.Id, -1), true)">↑</button>
-                        <button type="button" class="leise" aria-label="@($"{p.Titel} nach unten")" disabled="@(p.Nummer == a.Punkte.Count)" @onclick="() => AusfuehrenAsync(() => Dienst.PunktVerschiebenAsync(p.Id, 1), true)">↓</button>
-                        @if (a.Einladungen.Count == 0)
-                        {
-                            <button type="button" class="leise" aria-label="@($"{p.Titel} bearbeiten")" @onclick="() => (bearbeitet, art, titel, text) = (p.Id, p.Art, p.Titel, p.Text)">Bearbeiten</button>
-                        }
-                        <button type="button" class="leise" aria-label="@($"{p.Titel} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.PunktEntfernenAsync(p.Id), true)">Entfernen</button>
-                    </div>
-                }
-                @if (auswahl is not null)
-                {
-                    var angabe = vertraulich.GetValueOrDefault(p.Id);
-                    <Dialogfenster @key="(p.Id, angabe)" Beschriftung="@($"Vertraulichkeit: {p.Titel}")" Klasse="leise"><Kopf>@(angabe is null ? "Vertraulich?" : $"Vertraulich: {Anzeige.Text(angabe.Thema)}")</Kopf><ChildContent>
-                        <p>Beschlüsse stehen nach dem Protokoll in der Sammlung. Alle Mitglieder lesen sie dort, außer sie sind vertraulich.</p>
-                        <Vertraulichkeitspflege Bisher="angabe" Auswahl="auswahl" Speichern="(v, g) => AusfuehrenAsync(() => Beschluesse.PunktVertraulichAsync(p.Id, v, g))" />
-                    </ChildContent></Dialogfenster>
-                }
-                @if (a.Vorbereiten.Erlaubt && a.Stand is not (Versammlungsstand.Abgesagt or Versammlungsstand.Geschlossen))
-                {
-                    <Dialogfenster Knopf="Unterlage ablegen"><label>PDF oder Bild <InputFile OnChange="e => UnterlageAsync(p.Id, e)" accept=".pdf,image/jpeg,image/png" /></label></Dialogfenster>
-                }
-            </li>
-        }
-    </ul>
-    @if (a.Aendern.Erlaubt)
+    @if (a is not null && (a.Stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (a.Stand == Versammlungsstand.Eingeladen && a.Angaben.Datum == Dienst.Heute)))
     {
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(PunktSpeichernAsync)" @onsubmit:preventDefault>
-            <h3>@(bearbeitet is null ? "Punkt ergänzen" : "Punkt bearbeiten")</h3>
-            <label>
-                Art
-                <select @bind="art">
-                    @foreach (var x in Enum.GetValues<Punktart>())
-                    {
-                        <option value="@x">@Anzeige.Text(x)</option>
-                    }
-                </select>
-            </label>
-            <label>Titel <input maxlength="200" required @bind="titel" /></label>
-            <label>Erläuterung für die Einladung (freiwillig) <textarea rows="3" maxlength="4000" @bind="text"></textarea></label>
-            @if (art == Punktart.Satzungsaenderung)
-            {
-                <p class="fussnote">Nennen Sie hier, welche Paragraphen sich ändern sollen, und legen Sie den neuen Wortlaut als Unterlage dazu. Sonst ist der Beschluss anfechtbar.</p>
-            }
-            <div class="knopfreihe"><button type="submit">@(bearbeitet is null ? "Ergänzen" : "Speichern")</button>
-                @if (bearbeitet is not null) { <button type="button" class="leise" @onclick="Leeren">Abbrechen</button> }</div>
-        </form>
+        <a class="knopf" href="versammlungen/@Id/sitzung">@(a.Stand == Versammlungsstand.Geschlossen ? "Verlauf und Ergebnisse" : "Zur Versammlung")</a>
     }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (a is not null)
+{
+    <dl class="angaben">
+        <dt>Stand</dt><dd><span class="status @(a.Stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(a.Stand)</span></dd>
+        <dt>Wo</dt><dd>@a.Angaben.Ort (@Anzeige.Text(a.Angaben.Form))</dd>
+        @if (a.Angaben.Onlinezugang is { } o) { <dt>Online</dt><dd>@o</dd> }
+        @if (a.Vorbereiten.Erlaubt)
+        {
+            <dt>Mitglieder</dt><dd>@a.Mitglieder, davon stimmberechtigt am Versammlungstag: @a.Stimmberechtigte</dd>
+            <dt>Ladungsfrist</dt><dd>@a.Ladungsfrist.Wert Tage@(a.Ladungsfrist.Fundstelle is { } stelle ? $" ({stelle} der Satzung)" : ""): spätestens am <strong>@a.LetzterEinladungstag.ToString("dd.MM.yyyy")</strong> einladen</dd>
+        }
+    </dl>
+
+    <Abschnitt Titel="Tagesordnung" Kennung="tagesordnung">
+        <Aktionen>
+            @if (a.Aendern.Erlaubt) { <Dialogfenster Knopf="Punkt" Titel="Punkt ergänzen" Neu><Punktformular Speichern="(art, titel, text) => TunAsync(() => Dienst.PunktAnlegenAsync(Id, art, titel, text))" /></Dialogfenster> }
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Tagesordnung" Zeilen="a.Punkte" Schluessel="p => p.Id" Kennung="t" Ausgabename="Tagesordnung" Leer="Noch keine Punkte.">
+                <Spalten>
+                    <Spalte Titel="Nr." Kennung="nr" Wert="p => p.Nummer" Zahl />
+                    <Spalte Titel="Punkt" Wert="p => p.Titel" Haupt Context="p">
+                        @p.Titel
+                        @if (p.Vertagt) { <small>vertagt aus früherer Versammlung</small> }
+                        @if (p.ZuSpaet && a.Vorbereiten.Erlaubt) { <text> </text><span class="status offen">nicht rechtzeitig angekündigt</span> }
+                        @if (p.AntragVon is { } von) { <small>Antrag von @von</small> }
+                        @if (p.Text is { } text) { <small class="umbruch">@text</small> }
+                    </Spalte>
+                    <Spalte Titel="Art" Wert="p => Anzeige.Text(p.Art)" Breit />
+                    <Spalte Titel="Unterlagen" Wert="p => p.Unterlagen.Select(u => u.Dateiname)" Filterbar="false" Context="p">
+                        @foreach (var u in p.Unterlagen)
+                        {
+                            <form method="post" action="versammlungen/unterlage/@u.Id" target="_blank"><AntiforgeryToken /><button type="submit" class="leise" aria-label="@($"{u.Dateiname} ansehen")">@u.Dateiname</button></form>
+                        }
+                    </Spalte>
+                    @if (auswahl is not null) { <Spalte Titel="Vertraulich" Wert="@(p => vertraulich.GetValueOrDefault(p.Id) is { } angabe ? Anzeige.Text(angabe.Thema) : "nein")" Vertraulich Breit /> }
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
+                        @if (a.Aendern.Erlaubt)
+                        {
+                            <button type="button" class="leise" aria-label="@($"{p.Titel} nach oben")" disabled="@(p.Nummer == 1)" @onclick="() => StillAsync(() => Dienst.PunktVerschiebenAsync(p.Id, -1))">↑</button>
+                            <button type="button" class="leise" aria-label="@($"{p.Titel} nach unten")" disabled="@(p.Nummer == a.Punkte.Count)" @onclick="() => StillAsync(() => Dienst.PunktVerschiebenAsync(p.Id, 1))">↓</button>
+                        }
+                        @if (a.Aendern.Erlaubt || auswahl is not null || Ablegbar)
+                        {
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {p.Titel}")">
+                                @if (a.Aendern.Erlaubt && a.Einladungen.Count == 0) { <button type="button" @onclick="() => dialog = (p, Punktdialog.Aendern)">Ändern</button> }
+                                @if (Ablegbar) { <button type="button" @onclick="() => dialog = (p, Punktdialog.Unterlage)">Unterlage ablegen</button> }
+                                @if (auswahl is not null) { <button type="button" @onclick="() => dialog = (p, Punktdialog.Vertraulich)">Vertraulichkeit</button> }
+                                @if (a.Aendern.Erlaubt) { <button type="button" @onclick="() => StillAsync(() => Dienst.PunktEntfernenAsync(p.Id))">Entfernen</button> }
+                            </Aktionsmenue>
+                        }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
 
     @if (a.Rahmen.Count > 0 || a.Aendern.Erlaubt)
     {
-        <h2>Rahmenprogramm</h2>
-        <ul>
-            @foreach (var r in a.Rahmen)
-            {
-                <li @key="r.Id">@(r.Beginn is { } b ? $"{b:HH:mm} Uhr: " : "")@r.Titel @if (a.Aendern.Erlaubt) { <button type="button" class="leise" aria-label="@($"{r.Titel} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.RahmenpunktEntfernenAsync(Id, r.Id), true)">Entfernen</button> }</li>
-            }
-        </ul>
-        @if (a.Aendern.Erlaubt)
-        {
-            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.RahmenpunktAnlegenAsync(Id, rahmenBeginn, rahmenTitel), true)" @onsubmit:preventDefault>
-                <label>Beginn <input type="time" @bind="rahmenBeginn" /></label>
-                <label>Was? <input maxlength="200" required placeholder="Ehrungen, Imbiss …" @bind="rahmenTitel" /></label>
-                <button type="submit" class="leise">Ergänzen</button>
-            </form>
-        }
+        <Abschnitt Titel="Rahmenprogramm" Kennung="rahmen">
+            <Aktionen>
+                @if (a.Aendern.Erlaubt)
+                {
+                    <Dialogfenster Knopf="Programmpunkt" Titel="Rahmenprogramm ergänzen" Neu>
+                        <form class="formular" @onsubmit="() => TunAsync(() => Dienst.RahmenpunktAnlegenAsync(Id, rahmenBeginn, rahmenTitel))" @onsubmit:preventDefault>
+                            <label>Beginn <input type="time" @bind="rahmenBeginn" /></label>
+                            <label>Was? <input maxlength="200" required placeholder="Ehrungen, Imbiss …" @bind="rahmenTitel" /></label>
+                            <button type="submit">Ergänzen</button>
+                        </form>
+                    </Dialogfenster>
+                }
+            </Aktionen>
+            <ChildContent>
+                <Datentabelle Bezeichnung="Rahmenprogramm" Zeilen="a.Rahmen" Schluessel="r => r.Id" Leer="Nichts geplant.">
+                    <Spalten>
+                        <Spalte Titel="Beginn" Wert="r => r.Beginn" Context="r">@(r.Beginn is { } b ? $"{b:HH:mm} Uhr" : "")</Spalte>
+                        <Spalte Titel="Was" Wert="r => r.Titel" Haupt />
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">@if (a.Aendern.Erlaubt) { <button type="button" class="leise" aria-label="@($"{r.Titel} entfernen")" @onclick="() => StillAsync(() => Dienst.RahmenpunktEntfernenAsync(Id, r.Id))">Entfernen</button> }</Spalte>
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
     }
 
-    @if (a.Antraege.Any(x => !x.Aufgenommen) || a.AntragStellen.Erlaubt || a.Einladungen.Count > 0)
+    @if (antraege.Count > 0 || a.AntragStellen.Erlaubt || a.Einladungen.Count > 0)
     {
-        <h2>Anträge</h2>
-        @foreach (var x in a.Antraege.Where(x => !x.Aufgenommen))
-        {
-            <Dialogfenster @key="x.Id"><Kopf>@x.Titel <span class="status @(x.NichtAufgenommen is null ? "offen" : "ok")">@(x.NichtAufgenommen is null ? "offen" : "nicht aufgenommen")</span></Kopf><ChildContent>
-                
-                <p class="fussnote">@x.Von, @Vereinszeit.Lokal(x.Am).ToString("dd.MM.yyyy")</p>
-                <p class="umbruch">@x.Text</p>
-                @if (x.NichtAufgenommen is { } grund)
+        <Abschnitt Titel="Anträge" Kennung="antraege" Hinweis="@(a.AntragStellen.Erlaubt ? $"Anträge zur Tagesordnung sind bis {a.LetzterAntragstag:dd.MM.yyyy} möglich." : a.AntragStellen.Text)">
+            <Aktionen>
+                @if (a.AntragStellen.Erlaubt)
                 {
-                    <p>Grund: @grund</p>
+                    <Dialogfenster Knopf="Antrag" Titel="Antrag zur Tagesordnung stellen" Neu>
+                        <form class="formular" @onsubmit="() => TunAsync(() => Dienst.AntragStellenAsync(Id, antragTitel, antragText))" @onsubmit:preventDefault>
+                            <label>Worum geht es? <input maxlength="200" required @bind="antragTitel" /></label>
+                            <label>Wortlaut und Begründung <textarea rows="5" maxlength="8000" required @bind="antragText"></textarea></label>
+                            <button type="submit">Antrag stellen</button>
+                        </form>
+                    </Dialogfenster>
                 }
-                else if (a.Aendern.Erlaubt)
+            </Aktionen>
+            <ChildContent>
+                @if (antraege.Count > 0)
                 {
-                    <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AntragAufnehmenAsync(x.Id))">In die Tagesordnung aufnehmen</button>
-                    <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntragBeendenAsync(x.Id, ablehnung))" @onsubmit:preventDefault>
-                        <label>Grund <input maxlength="200" required @bind="ablehnung" /></label>
-                        <button type="submit" class="leise">Nicht aufnehmen</button>
-                    </form>
+                    <Datentabelle Bezeichnung="Anträge" Zeilen="antraege" Schluessel="x => x.Id" Kennung="x" Panel="Antrag">
+                        <Spalten>
+                            <Spalte Titel="Titel" Wert="x => x.Titel" Haupt />
+                            <Spalte Titel="Von" Wert="x => x.Von" Vertraulich />
+                            <Spalte Titel="Eingegangen" Wert="x => x.Am.UtcDateTime" Filterbar="false" />
+                            <Spalte Titel="Stand" Wert="@(x => x.NichtAufgenommen is null ? "offen" : "nicht aufgenommen")" />
+                        </Spalten>
+                    </Datentabelle>
                 }
-                else if (x.VonMir)
-                {
-                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AntragBeendenAsync(x.Id, null))">Zurückziehen</button>
-                }
-            </ChildContent></Dialogfenster>
-        }
-        @if (a.AntragStellen.Erlaubt)
-        {
-            <Dialogfenster Klasse="leise"><Kopf>Antrag zur Tagesordnung stellen (bis @a.LetzterAntragstag.ToString("dd.MM.yyyy"))</Kopf><ChildContent>
-                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntragStellenAsync(Id, antragTitel, antragText))" @onsubmit:preventDefault>
-                    <label>Worum geht es? <input maxlength="200" required @bind="antragTitel" /></label>
-                    <label>Wortlaut und Begründung <textarea rows="5" maxlength="8000" required @bind="antragText"></textarea></label>
-                    <button type="submit">Antrag stellen</button>
-                </form>
-            </ChildContent></Dialogfenster>
-        }
-        else
-        {
-            <p>@a.AntragStellen.Text</p>
-        }
+            </ChildContent>
+        </Abschnitt>
     }
 
     @if (a.Vorbereiten.Erlaubt)
     {
-        <h2>Einladung</h2>
-        <p>Mitglieder: @a.Mitglieder, davon stimmberechtigt am Versammlungstag: @a.Stimmberechtigte.</p>
-        <p>Ladungsfrist @a.Ladungsfrist.Wert Tage@(a.Ladungsfrist.Fundstelle is { } stelle ? $" ({stelle} der Satzung)" : ""): spätestens am <strong>@a.LetzterEinladungstag.ToString("dd.MM.yyyy")</strong> einladen.</p>
-        @if (!a.Ladungsfrist.Eingetragen)
-        {
-            <p class="hinweis">Das ist nur eine übliche Frist. Bitte die <a href="verwaltung/satzungsregeln">Regeln aus Ihrer Satzung</a> eintragen.</p>
-        }
-        <ul>
-            @foreach (var e in a.Einladungen)
-            {
-                <li>@Vereinszeit.Lokal(e.Am).ToString("dd.MM.yyyy HH:mm") Uhr: Mails @e.Mails, Briefe @e.Briefe <span class="status @(e.Rechtzeitig ? "ok" : "offen")">@(e.Rechtzeitig ? "rechtzeitig" : "nach der Ladungsfrist")</span>@(e.Grund is { } g ? $" Grund: {g}" : "")
-                    @if (e.NichtErreichbar.Count > 0) { <br /><text>Ohne Mail und Anschrift: @string.Join(", ", e.NichtErreichbar)</text> }</li>
-            }
-        </ul>
-        @if (a.Geaendert)
-        {
-            <p class="hinweis" role="status">Seit der letzten Einladung hat sich etwas geändert. Bitte einen Nachtrag senden.</p>
-        }
-        @if (a.Einladungen.Count > 0 && a.Einladungen[^1].Briefe > 0 && !a.Geaendert)
-        {
-            <form method="post" action="versammlungen/@Id/briefe" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Briefe drucken</button></form>
-        }
-        @if (a.Aendern.Erlaubt)
-        {
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EinladenAsync(Id, einladungsgrund))" @onsubmit:preventDefault>
-                @if (Dienst.Heute > a.LetzterEinladungstag)
+        <Abschnitt Titel="Einladung" Kennung="einladung">
+            <Aktionen>
+                @if (a.Einladungen.Count > 0 && a.Einladungen[^1].Briefe > 0 && !a.Geaendert)
                 {
-                    <p class="hinweis">Die Ladungsfrist ist abgelaufen. Beschlüsse sind dann anfechtbar.</p>
-                    <label>Warum laden Sie trotzdem ein? <input maxlength="200" required @bind="einladungsgrund" /></label>
+                    <form method="post" action="versammlungen/@Id/briefe" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Briefe drucken</button></form>
                 }
-                <button type="submit">@(a.Einladungen.Count == 0 ? "Alle Mitglieder einladen" : "Nachtrag an alle senden")</button>
-            </form>
-        }
+                @if (a.Aendern.Erlaubt)
+                {
+                    <Dialogfenster Knopf="@(a.Einladungen.Count == 0 ? "Alle Mitglieder einladen" : "Nachtrag an alle senden")" Klasse="knopf">
+                        <form class="formular" @onsubmit="() => TunAsync(() => Dienst.EinladenAsync(Id, einladungsgrund))" @onsubmit:preventDefault>
+                            <p>Alle Mitglieder (@a.Mitglieder) bekommen die Tagesordnung per Mail, sonst als Brief.</p>
+                            @if (Dienst.Heute > a.LetzterEinladungstag)
+                            {
+                                <p class="hinweis">Die Ladungsfrist ist abgelaufen. Beschlüsse sind dann anfechtbar.</p>
+                                <label>Warum laden Sie trotzdem ein? <input maxlength="200" required @bind="einladungsgrund" /></label>
+                            }
+                            <button type="submit">@(a.Einladungen.Count == 0 ? "Einladen" : "Nachtrag senden")</button>
+                        </form>
+                    </Dialogfenster>
+                }
+            </Aktionen>
+            <ChildContent>
+                @if (!a.Ladungsfrist.Eingetragen)
+                {
+                    <p class="hinweis">Die Ladungsfrist oben ist nur eine übliche Frist. Bitte die <a href="verwaltung/satzungsregeln">Regeln aus Ihrer Satzung</a> eintragen.</p>
+                }
+                @if (a.Geaendert)
+                {
+                    <p class="hinweis" role="status">Seit der letzten Einladung hat sich etwas geändert. Bitte einen Nachtrag senden.</p>
+                }
+                <Datentabelle Bezeichnung="Einladungen" Zeilen="a.Einladungen" Leer="Noch nicht eingeladen.">
+                    <Spalten>
+                        <Spalte Titel="Verschickt" Wert="e => Vereinszeit.Lokal(e.Am)" Haupt />
+                        <Spalte Titel="Mails" Wert="e => e.Mails" Zahl />
+                        <Spalte Titel="Briefe" Wert="e => e.Briefe" Zahl />
+                        <Spalte Titel="Frist" Wert="e => Frist(e)" Context="e"><span class="status @(e.Rechtzeitig ? "ok" : "offen")">@Frist(e)</span>@if (e.Grund is { } g) { <small>@g</small> }</Spalte>
+                        <Spalte Titel="Ohne Mail und Anschrift" Kennung="ohne" Wert="e => e.NichtErreichbar" Vertraulich />
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+    }
+
+    @if (dialog is { } d)
+    {
+        <Dialogfenster @key="@(d)" Titel="@(d.Was switch { Punktdialog.Aendern => "Punkt ändern", Punktdialog.Unterlage => $"Unterlage zu „{d.Punkt.Titel}“", _ => $"Vertraulichkeit: {d.Punkt.Titel}" })" Offen Geschlossen="() => dialog = null">
+            @switch (d.Was)
+            {
+                case Punktdialog.Aendern:
+                    <Punktformular Punkt="d.Punkt" Speichern="(art, titel, text) => TunAsync(() => Dienst.PunktAendernAsync(d.Punkt.Id, art, titel, text))" />
+                    break;
+                case Punktdialog.Unterlage:
+                    <label>PDF oder Bild <InputFile OnChange="e => UnterlageAsync(d.Punkt.Id, e)" accept=".pdf,image/jpeg,image/png" /></label>
+                    break;
+                default:
+                    <p>Beschlüsse stehen nach dem Protokoll in der Sammlung. Alle Mitglieder lesen sie dort, außer sie sind vertraulich.</p>
+                    <Vertraulichkeitspflege Bisher="vertraulich.GetValueOrDefault(d.Punkt.Id)" Auswahl="auswahl!" Speichern="(v, g) => TunAsync(() => Beschluesse.PunktVertraulichAsync(d.Punkt.Id, v, g))" />
+                    break;
+            }
+        </Dialogfenster>
     }
 }
 
 @code {
+    private enum Punktdialog
+    {
+        Aendern,
+        Unterlage,
+        Vertraulich,
+    }
+
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private Versammlungsansicht? a;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
-    private Guid? bearbeitet;
-    private Punktart art;
-    private string titel = string.Empty, rahmenTitel = string.Empty, antragTitel = string.Empty, antragText = string.Empty;
-    private string? text, absage, ablehnung, einladungsgrund;
+    private IReadOnlyList<Antragszeile> antraege = [];
+    private (Punktzeile Punkt, Punktdialog Was)? dialog;
+    private string rahmenTitel = string.Empty, antragTitel = string.Empty, antragText = string.Empty;
+    private string? absage, ablehnung, einladungsgrund;
     private TimeOnly? rahmenBeginn;
     private Vertraulichkeitsauswahl? auswahl;
     private IReadOnlyDictionary<Guid, Vertraulichkeitsangabe> vertraulich = new Dictionary<Guid, Vertraulichkeitsangabe>();
 
-    [Inject] private BeschlussDienst Beschluesse { get; set; } = null!;
-
     [Parameter] public Guid Id { get; set; }
 
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+    private bool Ablegbar => a is { Vorbereiten.Erlaubt: true, Stand: not (Versammlungsstand.Abgesagt or Versammlungsstand.Geschlossen) };
 
-    private Task<NaechsteSchritte> PunktSpeichernAsync() => bearbeitet is { } p ? Dienst.PunktAendernAsync(p, art, titel, text) : Dienst.PunktAnlegenAsync(Id, art, titel, text);
+    private RenderFragment<Antragszeile> Antrag => x =>
+        @<text>
+            <p class="fund-kopf"><strong>@x.Titel</strong> <span class="status @(x.NichtAufgenommen is null ? "offen" : "ok")">@(x.NichtAufgenommen is null ? "offen" : "nicht aufgenommen")</span></p>
+            <p class="fussnote">@x.Von, @Vereinszeit.Lokal(x.Am).ToString("dd.MM.yyyy")</p>
+            <p class="umbruch">@x.Text</p>
+            @if (x.NichtAufgenommen is { } grund) { <p>Grund: @grund</p> }
+            else if (a!.Aendern.Erlaubt)
+            {
+                <div class="knopfreihe">
+                    <button type="button" class="knopf" @onclick="() => TunAsync(() => Dienst.AntragAufnehmenAsync(x.Id))">In die Tagesordnung aufnehmen</button>
+                    <Dialogfenster Knopf="Nicht aufnehmen" Titel="@($"„{x.Titel}“ nicht aufnehmen")">
+                        <form class="formular" @onsubmit="() => TunAsync(() => Dienst.AntragBeendenAsync(x.Id, ablehnung))" @onsubmit:preventDefault>
+                            <label>Grund <input maxlength="200" required @bind="ablehnung" /></label>
+                            <button type="submit">Nicht aufnehmen</button>
+                        </form>
+                    </Dialogfenster>
+                </div>
+            }
+            else if (x.VonMir) { <button type="button" class="leise" @onclick="() => TunAsync(() => Dienst.AntragBeendenAsync(x.Id, null))">Zurückziehen</button> }
+        </text>;
 
-    private void Leeren() => (bearbeitet, art, titel, text) = (null, Punktart.Antrag, string.Empty, null);
+    protected override async Task LadenAsync()
+    {
+        var neu = await Dienst.AnsichtAsync(Id);
+        if (neu.Vorbereiten.Erlaubt && neu.Stand != Versammlungsstand.Abgesagt)
+        {
+            auswahl ??= await Beschluesse.AuswahlAsync();
+            vertraulich = await Beschluesse.VertraulichePunkteAsync(Id);
+        }
 
-    private Task UnterlageAsync(Guid punkt, InputFileChangeEventArgs e) => AusfuehrenAsync(async () =>
+        (a, antraege) = (neu, neu.Antraege.Where(x => !x.Aufgenommen).ToList());
+        (rahmenTitel, rahmenBeginn, antragTitel, antragText, absage, ablehnung, einladungsgrund) = (string.Empty, null, string.Empty, string.Empty, null, null, null);
+    }
+
+    private static string Frist(Einladungszeile e) => e.Rechtzeitig ? "rechtzeitig" : "nach der Ladungsfrist";
+
+    private Task<bool> TunAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () => (await aktion()).Ohne($"versammlungen/{Id}"));
+
+    /// <summary>Ohne Meldung: Das Ergebnis steht in der Liste.</summary>
+    private Task<bool> StillAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () =>
+    {
+        await aktion();
+        return null!;
+    });
+
+    private Task UnterlageAsync(Guid punkt, InputFileChangeEventArgs e) => TunAsync(async () =>
     {
         if (e.File.Size > Versammlungsunterlage.HoechstensBytes)
         {
@@ -231,27 +288,4 @@
         await quelle.CopyToAsync(inhalt);
         return await Dienst.UnterlageHinzufuegenAsync(punkt, e.File.Name, inhalt.ToArray());
     });
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion, bool still = false)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            var s = aktion is null ? null : await aktion();
-            schritte = still ? null : s;
-            Leeren();
-            (rahmenTitel, rahmenBeginn, antragTitel, antragText, absage, ablehnung, einladungsgrund) = (string.Empty, null, string.Empty, string.Empty, null, null, null);
-            a = await Dienst.AnsichtAsync(Id);
-            if (a.Vorbereiten.Erlaubt && a.Stand != Versammlungsstand.Abgesagt)
-            {
-                auswahl ??= await Beschluesse.AuswahlAsync();
-                vertraulich = await Beschluesse.VertraulichePunkteAsync(Id);
-            }
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
 }

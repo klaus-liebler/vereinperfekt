@@ -1,0 +1,43 @@
+@using VereinPerfekt.Application.Verbaende
+@* Verband zuordnen und die Zuordnung ändern, derselbe Inhalt für beide Dialoge. *@
+<form class="formular" @onsubmit="() => Speichern(new(einheit ?? default, verband, nummer, code, ab))" @onsubmit:preventDefault>
+    @if (Zeile is null)
+    {
+        <label>Verband <input maxlength="200" required list="verbaende" @bind="verband" placeholder="z. B. Landessportbund" /></label>
+        <datalist id="verbaende">@foreach (var v in Bekannt) { <option value="@v"></option> }</datalist>
+        <label>Wer gehört dazu? <select required @bind="einheit"><option value="">bitte wählen</option>@foreach (var e in Einheiten) { <option value="@e.Id">@e.Name</option> }</select></label>
+    }
+    <label>Vereinsnummer beim Verband <input maxlength="40" @bind="nummer" /></label>
+    <label>Code des Fachverbands für die Meldung an den Sportbund ⚑ <input maxlength="20" class="schmal" @bind="code" /></label>
+    <label>Gilt ab <input type="date" required @bind="ab" /></label>
+    <button type="submit">Speichern</button>
+</form>
+
+@code {
+    private string? verband, nummer, code;
+    private Guid? einheit;
+    private DateOnly ab;
+
+    /// <summary>Leer = neue Zuordnung.</summary>
+    [Parameter] public Zugehoerigkeitszeile? Zeile { get; set; }
+
+    [Parameter] public IReadOnlyList<(Guid Id, string Name)> Einheiten { get; set; } = [];
+
+    /// <summary>Verbände, die es schon gibt.</summary>
+    [Parameter] public IReadOnlyList<string> Bekannt { get; set; } = [];
+
+    [Parameter, EditorRequired] public DateOnly Heute { get; set; }
+
+    [Parameter, EditorRequired] public Func<Angaben, Task> Speichern { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        ab = new(Heute.Year, 1, 1);   // Meldungen beziehen sich auf den Jahresanfang
+        if (Zeile is { } z)
+        {
+            (einheit, verband, nummer, code, ab) = (z.EinheitId, z.Verband, z.Vereinsnummer, z.Fachcode, z.Ab > ab ? z.Ab : ab);
+        }
+    }
+
+    public sealed record Angaben(Guid EinheitId, string? Verband, string? Vereinsnummer, string? Fachcode, DateOnly Ab);
+}

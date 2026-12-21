@@ -7,8 +7,9 @@
 @inject TimeProvider Zeit
 
 <PageTitle>Termin anlegen – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="training">Alle Termine</a></p>
-<h1>@(zusatz ? "Zusatztermin anlegen" : "Regeltermin anlegen")</h1>
+<Seitenkopf Titel="@(zusatz ? "Zusatztermin anlegen" : "Regeltermin anlegen")" Zurueck="training" ZurueckText="Training und Proben" Unterzeile="@(zusatz ? "Einzelner Termin, z. B. Generalprobe oder Ersatztraining" : "Wiederholt sich jede Woche")">
+    @if (zusatz) { <a href="training/neu">Wöchentlich? Regeltermin</a> } else { <a href="training/neu?art=zusatz">Nur einmal? Zusatztermin</a> }
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
 
@@ -18,14 +19,6 @@
 }
 else if (schritte is null)
 {
-    @if (zusatz)
-    {
-        <p class="einleitung">Für einen einzelnen Termin, z. B. Generalprobe oder Ersatztraining. <a href="training/neu">Wöchentlich? Regeltermin anlegen</a></p>
-    }
-    else
-    {
-        <p class="einleitung">Wiederholt sich jede Woche. <a href="training/neu?art=zusatz">Nur einmal? Zusatztermin anlegen</a></p>
-    }
     <form class="formular" method="post" @formname="anlegen" @onsubmit="SpeichernAsync">
         <AntiforgeryToken />
         <label>

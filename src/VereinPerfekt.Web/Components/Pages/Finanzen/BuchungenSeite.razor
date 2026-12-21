@@ -1,78 +1,98 @@
 @page "/finanzen/buchungen"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject BuchhaltungsDienst Dienst
+@inject NavigationManager Navigation
 
 @* Buchungen eines Jahres, Belege, Storno (FA-303). *@
 <PageTitle>Buchungen – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Buchungen</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
-<p class="filter">
-    <label>Jahr <input type="number" min="2000" max="2200" @bind="jahr" @bind:after="() => AusfuehrenAsync(null)" /></label>
-    <label class="auswahl"><input type="checkbox" @bind="nurOhneBeleg" /> nur Ausgaben ohne Beleg</label>
-</p>
+<Seitenkopf Titel="Buchungen" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="Gezahlte Beiträge stehen unter Offene Forderungen">
+    <a href="finanzen/offen">Offene Forderungen</a>
+    <a href="finanzen/jahr?jahr=@jahr">Einnahmen und Ausgaben</a>
+    @if (darfFuehren)
+    {
+        <a href="finanzen/kasse">Bar buchen</a>
+        <a href="finanzen/auszug">Kontoauszug buchen</a>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (liste is not null)
 {
-    var sichtbar = liste.Where(b => !nurOhneBeleg || b is { BetragCent: < 0, Sphaere: not null, Belege.Count: 0, Storniert: false, StornoZu: null }).ToList();
-    <p>@sichtbar.Count @(sichtbar.Count == 1 ? "Buchung" : "Buchungen"). Gezahlte Beiträge stehen unter <a href="finanzen/offen">Forderungen</a>.</p>
-    @foreach (var b in sichtbar)
-    {
-        <Dialogfenster @key="b.Id"><Kopf>B@(b.Nummer), @b.Tag.ToString("dd.MM."): @Geld.Text(b.BetragCent), @b.Wofuer @if (b.Storniert) { <span class="status offen">storniert</span> } else if (b.StornoZu is { } s) { <span class="status offen">Storno zu B@(s)</span> }</Kopf><ChildContent>
-            
-            <p>@b.Text</p>
-            <p class="fussnote">@b.Ort@(b.Sphaere is { } x ? $", {Anzeige.Text(x)}" : "")@(b.Kostenstelle is { } k ? $", {k}" : "")@(b.Grund is { } g ? $". Grund: {g}" : "")</p>
-            @foreach (var beleg in b.Belege)
+    <Datentabelle Bezeichnung="@($"Buchungen {jahr}")" Zeilen="liste" Schluessel="b => b.Id" Kennung="t" Ausgabename="@($"Buchungen {jahr}")" Leer="In diesem Jahr ist nichts gebucht." Platzhalter="Nummer, Text oder Kategorie">
+        <Filterzusatz>
+            <label>Jahr <input type="number" min="2000" max="2200" class="schmal" @bind="jahr" @bind:after="JahrWechseln" /></label>
+        </Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Nr." Kennung="nr" Wert="b => b.Nummer" Text="@(b => $"B{b.Nummer}")" Haupt />
+            <Spalte Titel="Tag" Wert="b => b.Tag" Filterwert="@(b => b.Tag.ToString("MM/yyyy"))" />
+            <Spalte Titel="Betrag" Wert="b => b.BetragCent / 100m" Text="b => Geld.Text(b.BetragCent)" Filterwert="@(b => b.BetragCent < 0 ? "Ausgabe" : "Einnahme")" Zahl />
+            <Spalte Titel="Kategorie" Wert="b => b.Wofuer" />
+            <Spalte Titel="Text" Wert="b => b.Text" Filterbar="false" Vertraulich Breit Context="b">@b.Text@if (b.Grund is { } g) { <small>Grund: @g</small> }</Spalte>
+            <Spalte Titel="Bereich" Wert="@(b => b.Sphaere is { } s ? Anzeige.Text(s) : null)" Breit />
+            <Spalte Titel="Abteilung" Wert="b => b.Kostenstelle" Breit />
+            <Spalte Titel="Konto oder Kasse" Kennung="ort" Wert="b => b.Ort" Breit />
+            <Spalte Titel="Beleg" Wert="b => Beleg(b)" Filterbar Context="b">@if (Beleg(b) == "fehlt") { <span class="status offen">fehlt</span> } else { @Beleg(b) }</Spalte>
+            <Spalte Titel="Stand" Wert="@(b => b.Storniert ? "storniert" : b.StornoZu is not null ? "Storno" : "gebucht")" Context="b">@if (b.Storniert) { <span class="status offen">storniert</span> } else if (b.StornoZu is { } s) { <span class="status offen">Storno zu B@(s)</span> } else { <text>gebucht</text> }</Spalte>
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="b">
+                @if (darfFuehren || b.Belege.Count > 0)
+                {
+                    <Aktionsmenue Beschriftung="@($"Aktionen für B{b.Nummer}")">
+                        <button type="button" @onclick="@(() => dialog = (b, false))">@(b.Belege.Count == 0 ? "Beleg ablegen" : "Belege")</button>
+                        @if (darfFuehren && !b.Storniert && b.StornoZu is null) { <button type="button" @onclick="@(() => (dialog, grund) = ((b, true), ""))">Stornieren</button> }
+                    </Aktionsmenue>
+                }
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="@(d)" Titel="@($"B{d.Buchung.Nummer} {(d.Storno ? "stornieren" : "Belege")}")" Offen NurLesen="@(!darfFuehren)" Geschlossen="() => dialog = null">
+        <p>@d.Buchung.Tag.ToString("dd.MM.yyyy"), <strong>@Geld.Text(d.Buchung.BetragCent)</strong>, @d.Buchung.Wofuer<br />@d.Buchung.Text</p>
+        @if (d.Storno)
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.StornierenAsync(d.Buchung.Id, grund))" @onsubmit:preventDefault>
+                <label>Grund <input maxlength="200" required @bind="grund" /></label>
+                <button type="submit">Stornieren</button>
+            </form>
+        }
+        else
+        {
+            @foreach (var beleg in d.Buchung.Belege)
             {
-                <form method="post" action="@($"finanzen/beleg/{beleg.Id}")" target="_blank">
+                <form @key="beleg.Id" method="post" action="@($"finanzen/beleg/{beleg.Id}")" target="_blank">
                     <AntiforgeryToken />
-                    <button type="submit" class="leise">Beleg ansehen: @beleg.Dateiname</button>
+                    <button type="submit" class="leise">Ansehen: @beleg.Dateiname</button>
                 </form>
             }
-            @if (darfFuehren)
-            {
-                <label>Beleg ablegen (PDF oder Foto) <InputFile OnChange="e => BelegAsync(b, e)" accept=".pdf,image/jpeg,image/png" /></label>
-                @if (!b.Storniert && b.StornoZu is null)
-                {
-                    <form class="filter" @onsubmit="() => StornoAsync(b)" @onsubmit:preventDefault>
-                        <label>Grund <input maxlength="200" required @bind="grund" /></label>
-                        <button type="submit" class="leise" aria-label="@($"Buchung B{b.Nummer} stornieren")">Stornieren</button>
-                    </form>
-                }
-            }
-        </ChildContent></Dialogfenster>
-    }
+            @if (darfFuehren) { <label>Beleg ablegen (PDF oder Foto) <InputFile OnChange="e => BelegAsync(d.Buchung, e)" accept=".pdf,image/jpeg,image/png" /></label> }
+        }
+    </Dialogfenster>
 }
 
 @code {
     private IReadOnlyList<Buchungszeile>? liste;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
-    private bool darfFuehren, nurOhneBeleg;
+    private (Buchungszeile Buchung, bool Storno)? dialog;
+    private bool darfFuehren;
     private int jahr;
     private string grund = string.Empty;
 
     [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
 
-    [SupplyParameterFromQuery(Name = "ohneBeleg")] private bool OhneBeleg { get; set; }
-
-    protected override Task OnInitializedAsync()
+    protected override async Task LadenAsync()
     {
-        (jahr, nurOhneBeleg) = (Jahr ?? Dienst.Heute.Year, OhneBeleg);
-        return AusfuehrenAsync(null);
-    }
-
-    private async Task LadenAsync()
-    {
+        jahr = Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200);
         liste = await Dienst.BuchungenAsync(jahr);
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
-        grund = string.Empty;
     }
 
-    private Task StornoAsync(Buchungszeile b) => AusfuehrenAsync(() => Dienst.StornierenAsync(b.Id, grund));
+    private void JahrWechseln() => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/buchungen", ("jahr", $"{jahr}")));
+
+    private static string? Beleg(Buchungszeile b) => b.Belege.Count > 0 ? "vorhanden" : b is { BetragCent: < 0, Sphaere: not null, Storniert: false, StornoZu: null } ? "fehlt" : null;
 
     private Task BelegAsync(Buchungszeile b, InputFileChangeEventArgs e) => AusfuehrenAsync(async () =>
     {
@@ -86,19 +106,4 @@
         await quelle.CopyToAsync(inhalt);
         return await Dienst.BelegHinzufuegenAsync(b.Id, e.File.Name, inhalt.ToArray());
     });
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
 }

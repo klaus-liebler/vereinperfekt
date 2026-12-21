@@ -1,87 +1,46 @@
 @page "/aufgaben"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Veranstaltungen
 @inject AufgabenDienst Dienst
+@inject IAusfuehrung Ausfuehrung
 
 @* Aufgabenkorb (UC-1801, FA-1805): eigene Aufgaben, die Körbe der eigenen Rollen und was man vergeben hat. *@
 <PageTitle>Aufgaben – VereinPerfekt</PageTitle>
-<h1>Aufgaben</h1>
-@if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
-<FehlerHinweis Fehler="fehler" />
-@if (k is not null)
-{
-    <h2>Meine Aufgaben</h2>
-    @if (k.Meine.Count == 0) { <p>Zurzeit ist nichts offen.</p> }
-    <Aufgabenliste Zeilen="k.Meine" Waehlbar="k.Waehlbar" Aktion="AusfuehrenAsync" />
-    @if (k.Koerbe.Count > 0)
+<Seitenkopf Titel="Aufgaben" Unterzeile="@(k is { Koerbe.Count: > 0 } ? "Aufgaben im Korb sieht jede Person mit derselben Rolle, bis jemand sie übernimmt" : null)">
+    @if (k is not null)
     {
-        <h2>In den Körben meiner Rollen</h2>
-        <p>Diese Aufgaben sieht jede Person mit derselben Rolle, bis jemand eine übernimmt.</p>
-        <Aufgabenliste Zeilen="k.Koerbe" Waehlbar="k.Waehlbar" Aktion="AusfuehrenAsync" />
+        <Dialogfenster Knopf="Aufgabe anlegen" Neu Erklaerung="@(k.DarfVergeben ? null : "Sie können Aufgaben für sich selbst anlegen.")">
+            <Aufgabenformular Neu Angaben="neu" Waehlbar="k.DarfVergeben ? k.Waehlbar : ich" Knopf="Anlegen" Speichern="e => TunAsync(() => Dienst.AnlegenAsync(e))" />
+        </Dialogfenster>
     }
-    @if (k.Vergeben.Count > 0)
-    {
-        <h2>Von mir vergeben</h2>
-        <Aufgabenliste Zeilen="k.Vergeben" Waehlbar="k.Waehlbar" Aktion="AusfuehrenAsync" />
-    }
-    <Dialogfenster Knopf="Aufgabe anlegen" Neu>
-        @if (!k.DarfVergeben)
-        {
-            <p>Sie können Aufgaben für sich selbst anlegen.</p>
-        }
-        <Aufgabenformular Neu Angaben="neu" Waehlbar="k.DarfVergeben ? k.Waehlbar : ich" Knopf="Anlegen" Speichern="e => AusfuehrenAsync(() => Dienst.AnlegenAsync(e))" />
-    </Dialogfenster>
-}
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (k is not null) { <Aufgabenliste Zeilen="zeilen" Kennung="t" Waehlbar="k.Waehlbar" Liste="Listen" Aktion="TunAsync" /> }
 
 @code {
     private Aufgabenkorb? k;
-    private FachlicherFehler? fehler;
-    private string? meldung;
+    private IReadOnlyList<Aufgabenzeile> zeilen = [];
+    private HashSet<Guid> vergeben = [];
     private Aufgabenentwurf neu = null!;
     private IReadOnlyList<Personenwahl> ich = [];
 
-    [Inject] private IAusfuehrung Ausfuehrung { get; set; } = null!;
-
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         ich = Ausfuehrung.PersonId is { } p ? [new(p, "Ich")] : [];
         neu = new(null, null, null, "", null, null, null, Ausfuehrung.PersonId);
-        await LadenAsync();
     }
 
-    private async Task LadenAsync()
+    protected override async Task LadenAsync()
     {
-        try
-        {
-            k = await Dienst.KorbAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
+        k = await Dienst.KorbAsync();
+        vergeben = [.. k.Vergeben.Select(z => z.Id)];
+        zeilen = [.. k.Meine.Concat(k.Koerbe).Concat(k.Vergeben).DistinctBy(z => z.Id)];
     }
 
-    private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
-    {
-        (fehler, meldung) = (null, null);
-        StateHasChanged();
-        try
-        {
-            meldung = (await aktion()).Meldung;
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
+    private Task<bool> TunAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () => (await aktion()).Ohne("aufgaben"));
 
-        var erfolg = fehler is null;
-        if (erfolg)
-        {
-            await LadenAsync();
-        }
-
-        StateHasChanged();
-        return erfolg;
-    }
+    private IEnumerable<string> Listen(Aufgabenzeile z) => new[] { z.Meine ? "meine" : null, z.ImKorb ? "im Korb meiner Rolle" : null, vergeben.Contains(z.Id) ? "von mir vergeben" : null }.OfType<string>();
 }

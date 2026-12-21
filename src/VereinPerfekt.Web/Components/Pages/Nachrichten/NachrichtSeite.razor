@@ -1,29 +1,25 @@
 @page "/nachrichten/{Id:guid}"
+@rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Kommunikation
 @inject NachrichtenDienst Dienst
 
+@* Eine Nachricht an die Gruppe, Lesebestätigung und Lesestand (UC-403). *@
 <PageTitle>@(ansicht?.Betreff ?? "Nachricht") – VereinPerfekt</PageTitle>
-
-<p><a href="nachrichten">Alle Nachrichten</a></p>
-@if (fehler is not null)
-{
-    <h1>Nachricht</h1>
-    <p class="hinweis" role="alert">@fehler</p>
-}
-
+<Seitenkopf Titel="@(ansicht?.Betreff ?? "Nachricht")" Zurueck="nachrichten" ZurueckText="Alle Nachrichten"
+            Unterzeile="@(ansicht is { } k ? $"{k.Von} an {k.Gruppe} ({Anzeige.Text(k.Kreis)}) · {Zeit(k.Gesendet)}" : null)">
+    @if (ansicht is { DarfBestaetigen: true })
+    {
+        <button type="button" class="knopf" @onclick="BestaetigenAsync">Gelesen</button>
+    }
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
 @if (ansicht is { } a)
 {
-    <h1>@a.Betreff</h1>
-    <p>@a.Von an @a.Gruppe (@Anzeige.Text(a.Kreis)) · @Zeit(a.Gesendet)</p>
     <p class="nachricht">@a.Text</p>
-
     @if (a.DarfBestaetigen)
     {
-        <form method="post" @formname="gelesen" @onsubmit="BestaetigenAsync">
-            <AntiforgeryToken />
-            <button type="submit">Gelesen</button>
-        </form>
         <p class="fussnote">Die Leitung der Gruppe sieht, wer die Nachricht wann als gelesen bestätigt hat.</p>
     }
     else if (a.GelesenAm is { } am)
@@ -33,57 +29,38 @@
 
     @if (a.Lesestand is { } stand)
     {
-        <section aria-labelledby="lesestand">
-            <h2 id="lesestand">Lesestand: @stand.Count(z => z.Gelesen) von @stand.Count</h2>
-            <p class="fussnote">Bei Kindern genügt es, wenn eine der Personen bestätigt hat.</p>
-            <ul class="fundliste">
-                @foreach (var z in stand)
-                {
-                    <li class="@(z.Gelesen ? null : "dringend")">
-                        <p class="fund-kopf"><strong>@z.Mitglied</strong> <span class="status @(z.Gelesen ? null : "offen")">@(z.Gelesen ? "gelesen" : z.Leser.Count == 0 ? "nicht zugestellt" : "noch nicht gelesen")</span></p>
-                        @if (z.Leser.Count == 0)
-                        {
-                            <p>Für dieses Mitglied ist niemand eingetragen, der Nachrichten bekommen darf. Bitte persönlich informieren.</p>
-                        }
+        <Abschnitt Titel="@($"Lesestand: {stand.Count(z => z.Gelesen)} von {stand.Count}")" Kennung="lesestand" Hinweis="Bei Kindern genügt es, wenn eine der Personen bestätigt hat.">
+            <Datentabelle Bezeichnung="Lesestand" Zeilen="stand" Kennung="l" Ausgabename="Lesestand" Platzhalter="Name" Zeilenklasse="@(z => z.Gelesen ? null : "dringend")">
+                <Spalten>
+                    <Spalte Titel="Mitglied" Wert="z => z.Mitglied" Haupt Vertraulich />
+                    <Spalte Titel="Stand" Wert="z => Stand(z)" Filterbar Context="z"><span class="status @(z.Gelesen ? null : "offen")">@Stand(z)</span></Spalte>
+                    <Spalte Titel="Wer bekommt sie" Kennung="leser" Wert="@(z => string.Join(", ", z.Leser.Select(l => l.Name)))" Vertraulich Context="z">
+                        @if (z.Leser.Count == 0) { <text>Niemand ist eingetragen, der Nachrichten bekommen darf. Bitte persönlich informieren.</text> }
                         @foreach (var l in z.Leser)
                         {
-                            <p>@l.Name: @(l.GelesenAm is { } g ? $"gelesen am {Zeit(g)}" : "noch nicht gelesen")@(l.Benachrichtigt ? "" : " (ohne Mail und Handy-Mitteilung, sieht sie nur in der App)")</p>
+                            <small>@l.Name: @(l.GelesenAm is { } g ? $"gelesen am {Zeit(g)}" : "noch nicht gelesen")@(l.Benachrichtigt ? "" : " (ohne Mail und Handy-Mitteilung, sieht sie nur in der App)")</small>
                         }
-                    </li>
-                }
-            </ul>
-        </section>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
     }
 }
 
 @code {
     private NachrichtAnsicht? ansicht;
-    private string? fehler;
 
     [Parameter] public Guid Id { get; set; }
 
-    protected override Task OnInitializedAsync() => LadenAsync();
+    protected override async Task LadenAsync() => ansicht = await Dienst.AnsichtAsync(Id);
 
-    private async Task LadenAsync()
+    private Task BestaetigenAsync() => AusfuehrenAsync(async () =>
     {
-        try
-        {
-            ansicht = await Dienst.AnsichtAsync(Id);
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f.Message;
-        }
-    }
+        await Dienst.BestaetigenAsync(Id);
+        return null!;
+    });
 
-    private async Task BestaetigenAsync()
-    {
-        if (ansicht is not null)
-        {
-            await Dienst.BestaetigenAsync(Id);
-            await LadenAsync();
-        }
-    }
+    private static string Stand(LesestandZeile z) => z.Gelesen ? "gelesen" : z.Leser.Count == 0 ? "nicht zugestellt" : "noch nicht gelesen";
 
     private static string Zeit(DateTimeOffset z) => Vereinszeit.Lokal(z).ToString("dd.MM.yyyy HH:mm");
 }

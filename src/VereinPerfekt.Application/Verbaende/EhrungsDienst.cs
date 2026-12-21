@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
@@ -12,7 +13,11 @@ public sealed record Regelzeile(Guid Id, string Bezeichnung, int Jahre, Rolle? R
 
 /// <param name="Am">Tag, an dem die Jahre voll sind.</param>
 /// <param name="Verliehen">Schon geehrt, wann.</param>
-public sealed record Ehrungsvorschlag(Guid PersonId, string Name, Regelzeile Regel, DateOnly Am, DateOnly? Verliehen);
+public sealed record Ehrungsvorschlag(Guid PersonId, string Name, Regelzeile Regel, DateOnly Am, DateOnly? Verliehen)
+{
+    /// <summary>Person und Regel zusammen: Schlüssel der Zeile, nach jedem Laden derselbe.</summary>
+    public Guid Id { get; } = new(SHA256.HashData([.. PersonId.ToByteArray(), .. Regel.Id.ToByteArray()]).AsSpan(0, 16));
+}
 
 public sealed record Ehrungszeile(Guid Id, Guid PersonId, string Name, string Anlass, string? Verband, DateOnly Tag);
 

@@ -1,54 +1,61 @@
 @page "/abrechnung/freigabe"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject AbrechnungsDienst Dienst
 
 @* Vier-Augen-Freigabe der Monatsabrechnungen (FA-1902); die Abteilungsleitung sieht nur Stunden. *@
 <PageTitle>Abrechnungen freigeben – VereinPerfekt</PageTitle>
-<h1>Abrechnungen freigeben</h1>
-<FehlerHinweis Fehler="fehler" />
-@if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
-@if (zeilen is { Count: 0 }) { <p>Nichts freizugeben.</p> }
-<ul class="fundliste">
-    @foreach (var z in zeilen ?? [])
-    {
-        <li @key="z.Id"><p><strong>@z.Person</strong>, @AbrechnungsDienst.Monatsname(z.Monat)@(z.SummeCent is { } c ? $", {Geld.Text(c)}" : "")</p>
-            <Abrechnungsposten Zeile="z" />
-            <p class="knopfreihe"><button type="button" aria-label="@($"{z.Person}, {AbrechnungsDienst.Monatsname(z.Monat)} freigeben")" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(z.Id))">Freigeben</button></p>
-            <Dialogfenster Knopf="Zurückgeben">
-                <form class="filter" @onsubmit="() => ZurueckAsync(z.Id)" @onsubmit:preventDefault><label>Was stimmt nicht? <input maxlength="400" required @bind="grund" /></label><button type="submit" class="leise">Zurückgeben</button></form></Dialogfenster></li>
-    }
-</ul>
+<Seitenkopf Titel="Abrechnungen freigeben" Unterzeile="Nach der Freigabe überweist die Kasse" />
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+@if (zeilen is not null)
+{
+    <Datentabelle Bezeichnung="Abrechnungen zur Freigabe" Zeilen="zeilen" Schluessel="z => z.Id" Kennung="t" Ausgabename="Abrechnungen zur Freigabe" Leer="Nichts freizugeben." Aktionen="Sammelaktionen" Panel="Abrechnung">
+        <Spalten>
+            <Spalte Titel="Person" Wert="z => z.Person" Haupt Vertraulich />
+            <Spalte Titel="Monat" Wert="z => z.Monat" Text="z => AbrechnungsDienst.Monatsname(z.Monat)" Filterwert="z => AbrechnungsDienst.Monatsname(z.Monat)" />
+            <Spalte Titel="Für" Kennung="fuer" Wert="z => z.Positionen.Select(p => p.Einheit).Distinct()" />
+            <Spalte Titel="Stunden" Wert="z => z.Minuten / 60m" Text="z => Abrechnungsposten.Stunden(z.Minuten)" Zahl />
+            <Spalte Titel="Zeiten" Wert="@(z => z.Positionen.Any(p => p.Abweichung is not null) ? "geändert" : "wie erfasst")" />
+            <Spalte Titel="Betrag" Wert="z => z.SummeCent / 100m" Text="@(z => z.SummeCent is { } c ? Geld.Text(c) : "")" Zahl />
+        </Spalten>
+    </Datentabelle>
+}
 
 @code {
     private IReadOnlyList<Abrechnungszeile>? zeilen;
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
     private string? grund;
 
-    protected override async Task OnInitializedAsync() => zeilen = await Dienst.ZurFreigabeAsync();
+    private RenderFragment<Tabellenauswahl<Abrechnungszeile>> Sammelaktionen => a =>
+        @<text>
+            <button type="button" @onclick="@(() => SammelnAsync(a, id => Dienst.FreigebenAsync(id), n => $"{Zahl(n)} freigegeben. Die Kasse überweist."))">Freigeben</button>
+            <Dialogfenster Knopf="Zurückgeben" Titel="@($"{Zahl(a.Anzahl)} zurückgeben")">
+                <form class="formular" @onsubmit="@(() => SammelnAsync(a, id => Dienst.ZurueckgebenAsync(id, grund), n => $"{Zahl(n)} zurückgegeben."))" @onsubmit:preventDefault>@Grundfeld</form>
+            </Dialogfenster>
+        </text>;
 
-    private Task ZurueckAsync(Guid id) => AusfuehrenAsync(async () =>
-    {
-        var r = await Dienst.ZurueckgebenAsync(id, grund);
-        grund = null;
-        return r;
-    });
+    private RenderFragment Grundfeld =>
+        @<text>
+            <label>Was stimmt nicht? <input maxlength="400" required @bind="grund" /></label>
+            <button type="submit">Zurückgeben</button>
+        </text>;
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = await aktion();
-            zeilen = await Dienst.ZurFreigabeAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
+    private RenderFragment<Abrechnungszeile> Abrechnung => z =>
+        @<text>
+            <p><strong>@z.Person</strong>, @AbrechnungsDienst.Monatsname(z.Monat)@(z.SummeCent is { } c ? $", {Geld.Text(c)}" : "")</p>
+            <Abrechnungsposten Zeile="z" />
+            <div class="knopfreihe">
+                <button type="button" aria-label="@($"{z.Person}, {AbrechnungsDienst.Monatsname(z.Monat)} freigeben")" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(z.Id))">Freigeben</button>
+                <Dialogfenster Knopf="Zurückgeben" Titel="@($"{z.Person}, {AbrechnungsDienst.Monatsname(z.Monat)} zurückgeben")" BeimOeffnen="() => grund = null">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZurueckgebenAsync(z.Id, grund))" @onsubmit:preventDefault>@Grundfeld</form>
+                </Dialogfenster>
+            </div>
+        </text>;
+
+    private static string Zahl(int n) => n == 1 ? "1 Abrechnung" : $"{n} Abrechnungen";
+
+    protected override async Task LadenAsync() => zeilen = await Dienst.ZurFreigabeAsync();
 }

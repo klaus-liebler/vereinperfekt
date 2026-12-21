@@ -111,7 +111,7 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         var jonas = await PersonAsync(db, "jonas.brinkmann");
         var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
-        var uebersicht = await new Postausgang(db, new FesteAusfuehrung(jonas), zeit).UebersichtAsync(A);
+        var uebersicht = (await new Postausgang(db, new FesteAusfuehrung(jonas), zeit).SeiteAsync(new(), A)).Zeilen;
         uebersicht.Single(z => z.Id == post.Id).Empfaenger.ShouldBe("https://boese.example.com Bestaetigt (Antrag)");
         uebersicht.Single(z => z.Adresse == "bestaetigt-eltern@verein.example.org").Empfaenger
             .ShouldBe("Eva Bestaetigt (Antrag https://boese.example.com Bestaetigt)");
@@ -168,7 +168,7 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         }
 
         zustellung.Adressen.Count(x => x == "grenze-eltern@verein.example.org").ShouldBe(Antragsregeln.BestaetigungenJeTag);
-        var zeile = (await post.UebersichtAsync(A)).Single(z => z.Adresse == "grenze-eltern@verein.example.org" && z.Stand == Zustellstand.Unterdrueckt);
+        var zeile = (await post.SeiteAsync(new(), A)).Zeilen.Single(z => z.Adresse == "grenze-eltern@verein.example.org" && z.Stand == Zustellstand.Unterdrueckt);
         zeile.Versuche.ShouldBe(0);
         zeile.Bemerkung.ShouldNotBeNull().ShouldContain("Mailgrenze");
     }

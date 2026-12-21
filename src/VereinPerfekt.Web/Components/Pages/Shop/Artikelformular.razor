@@ -1,0 +1,73 @@
+@using VereinPerfekt.Application.Shop
+@* Artikel anlegen und ändern: derselbe Inhalt für die Seite und die Dialoge. *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Name <input maxlength="200" required @bind="name" /></label>
+    <label>Beschreibung, bei Kleidung mit Maßen <textarea rows="4" maxlength="5000" @bind="text"></textarea></label>
+    <label class="auswahl"><input type="checkbox" @bind="aufdruck" /> Kann mit Name und Nummer bedruckt werden</label>
+    <label class="auswahl"><input type="checkbox" @bind="sammel" /> Sammelbestellung: erst sammeln, dann einmal beim Lieferanten bestellen</label>
+    @if (sammel)
+    {
+        <label>Bestellen bis <input type="date" required @bind="bis" /></label>
+        <label>Mindestmenge (freiwillig) <input type="number" min="1" inputmode="numeric" class="schmal" @bind="mindest" /></label>
+    }
+    <fieldset><legend>Größen und Ausführungen</legend>
+        @foreach (var (v, i) in varianten.Select((v, i) => (v, i)))
+        {
+            <div class="filter" @key="v">
+                <label>Name <input maxlength="200" required="@(varianten.Count > 1)" @bind="v.Name" placeholder="z. B. Größe M" /></label>
+                <label>Preis (Euro) <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="v.Preis" /></label>
+                <label>Für Mitglieder (freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="v.Mitglied" /></label>
+                @if (!sammel) { <label>Warnen ab <input type="number" min="0" inputmode="numeric" class="schmal" @bind="v.Warnen" /></label> }
+                @if (varianten.Count > 1) { <button type="button" class="leise" aria-label="@($"Ausführung {i + 1} entfernen")" @onclick="() => varianten.Remove(v)">Entfernen</button> }
+            </div>
+        }
+        <button type="button" class="leise" @onclick="() => varianten.Add(new() { Preis = varianten.LastOrDefault()?.Preis, Mitglied = varianten.LastOrDefault()?.Mitglied })">Weitere Ausführung</button>
+    </fieldset>
+    @if (Artikel is not null) { <p class="fussnote">Ein neuer Preis gilt für neue Bestellungen. Was schon bestellt ist, bleibt beim alten.</p> }
+    @if (fehlt) { <p class="hinweis" role="alert">Bitte angeben, bis wann bestellt werden kann.</p> }
+    <button type="submit" class="knopf">@(Artikel is null ? "Anlegen" : "Speichern")</button>
+</form>
+
+@code {
+    private sealed class Eingabe
+    {
+        public Guid? Id { get; init; }
+        public string Name { get; set; } = "";
+        public decimal? Preis { get; set; }
+        public decimal? Mitglied { get; set; }
+        public int? Warnen { get; set; }
+    }
+
+    private List<Eingabe> varianten = [new()];
+    private string name = "";
+    private string? text;
+    private DateOnly? bis;
+    private int? mindest;
+    private bool aufdruck, sammel, fehlt;
+
+    /// <summary>Leer bei einem neuen Artikel.</summary>
+    [Parameter] public Artikelzeile? Artikel { get; set; }
+
+    [Parameter, EditorRequired] public Func<Artikelangaben, Task> Speichern { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        if (Artikel is { } x)
+        {
+            (name, text, aufdruck, sammel, bis, mindest) = (x.Name, x.Text, x.Aufdruck, x.Sammelbestellung, x.BestellungBis, x.Mindestmenge);
+            varianten = [.. x.Varianten.Select(v => new Eingabe { Id = v.Id, Name = v.Name, Preis = v.PreisCent / 100m, Mitglied = v.MitgliedCent / 100m, Warnen = v.Warnschwelle })];
+        }
+    }
+
+    private static int? Cent(decimal? euro) => euro is { } e ? (int)Math.Round(e * 100, MidpointRounding.AwayFromZero) : null;
+
+    private async Task AbsendenAsync()
+    {
+        fehlt = sammel && bis is null;
+        if (!fehlt)
+        {
+            await Speichern(new(name, text, aufdruck, sammel ? bis : null, sammel ? mindest : null,
+                [.. varianten.Select(v => new Variantenangabe(v.Id, v.Name, Cent(v.Preis) ?? 0, Cent(v.Mitglied), sammel ? null : v.Warnen))]));
+        }
+    }
+}

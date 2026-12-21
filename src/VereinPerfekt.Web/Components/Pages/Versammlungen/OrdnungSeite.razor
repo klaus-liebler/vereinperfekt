@@ -1,139 +1,131 @@
 @page "/ordnungen/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Versammlungen
 @inject OrdnungsDienst Dienst
 
 @* Wortlaut, Fassungen, Vergleich und Entwurf einer Ordnung (UC-1301, UC-1302). *@
 <PageTitle>@(a?.Name ?? "Ordnung") – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="ordnungen">Satzung und Ordnungen</a></p>
-<h1>@(a?.Name ?? "Ordnung")</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="@(a?.Name ?? "Ordnung")" Zurueck="ordnungen" ZurueckText="Satzung und Ordnungen" Unterzeile="@(a is null ? null : geltend is { Von: { } seit } ? $"gilt seit {seit:dd.MM.yyyy}" : "gilt noch nicht")">
+    @if (Gewaehlt is { } pdf) { <form method="post" action="ordnungen/fassung/@pdf.Id/pdf" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Als PDF</button></form> }
+    @if (a is { Pflegen.Erlaubt: true })
+    {
+        <Dialogfenster Knopf="@(entwurf is null ? "Neue Fassung schreiben" : "Entwurf bearbeiten")">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EntwurfSpeichernAsync(Id, text))" @onsubmit:preventDefault>
+                <label>Wortlaut <textarea rows="16" maxlength="200000" required @bind="text"></textarea></label>
+                <p class="fussnote">Jede Zeile, die mit „§“ beginnt, wird eine Überschrift.</p>
+                <button type="submit">Entwurf speichern</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (a is not null)
 {
-    @if (a.Pflegen.Erlaubt)
+    @if (a.Pflegen.Erlaubt && entwurf is not null)
     {
-        @if (entwurf is null && !schreiben)
-        {
-            <p><button type="button" class="@(a.Fassungen.Count == 0 ? null : "leise")" @onclick="() => (schreiben, text) = (true, geltend?.Text ?? string.Empty)">Neue Fassung schreiben</button></p>
-        }
-        else
-        {
-            <section class="posten">
-                <h2>Entwurf</h2>
-                <Dialogfenster Knopf="Wortlaut bearbeiten" Offen="@schreiben">
-                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EntwurfSpeichernAsync(Id, text))" @onsubmit:preventDefault>
-                        <label>Wortlaut <textarea rows="16" maxlength="200000" required @bind="text"></textarea></label>
-                        <p class="fussnote">Jede Zeile, die mit „§“ beginnt, wird eine Überschrift.</p>
-                        <button type="submit">Entwurf speichern</button>
-                    </form>
+        <Abschnitt Titel="Entwurf" Kennung="entwurf" Hinweis="Er gilt erst, wenn er in Kraft gesetzt ist.">
+            <Aktionen>
+                <form method="post" action="ordnungen/fassung/@entwurf.Id/pdf" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Entwurf als PDF</button></form>
+                <button type="button" data-webkern-rueckfrage="Der Text des Entwurfs geht verloren." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EntwurfVerwerfenAsync(entwurf.Id))">Entwurf verwerfen</button>
+                <Dialogfenster Knopf="Zur Abstimmung geben" Titel="Zur Abstimmung in eine Versammlung geben">
+                    @if (punkte.Count == 0)
+                    {
+                        <p>Es gibt keine kommende Versammlung mit einem passenden Punkt. <a href="veranstaltungen/neu?vorlage=versammlung">Versammlung vorbereiten</a></p>
+                    }
+                    else
+                    {
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.InVersammlungGebenAsync(entwurf.Id, punkt))" @onsubmit:preventDefault>
+                            <label>Tagesordnungspunkt <select @bind="punkt"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var (id, name) in punkte) { <option value="@id">@name</option> }</select></label>
+                            <button type="submit">Als Unterlage ablegen</button>
+                        </form>
+                    }
                 </Dialogfenster>
-                @if (entwurf is not null)
-                {
-                    <div class="knopfreihe">
-                        <form method="post" action="ordnungen/fassung/@entwurf.Id/pdf" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Entwurf als PDF</button></form>
-                        <button type="button" data-webkern-rueckfrage="Der Text des Entwurfs geht verloren." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EntwurfVerwerfenAsync(entwurf.Id))">Entwurf verwerfen</button>
-                    </div>
-                    <Dialogfenster Knopf="Zur Abstimmung in eine Versammlung geben">
-                        @if (punkte.Count == 0)
-                        {
-                            <p>Es gibt keine kommende Versammlung mit einem passenden Punkt. <a href="veranstaltungen/neu?vorlage=versammlung">Versammlung vorbereiten</a></p>
-                        }
-                        else
-                        {
-                            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.InVersammlungGebenAsync(entwurf.Id, punkt))" @onsubmit:preventDefault>
-                                <label>Tagesordnungspunkt <select @bind="punkt"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var (id, name) in punkte) { <option value="@id">@name</option> }</select></label>
-                                <button type="submit">Als Unterlage ablegen</button>
-                            </form>
-                        }
-                    </Dialogfenster>
-                    <Dialogfenster Knopf="In Kraft setzen">
-                        <Inkraftsetzung @key="entwurf.Id" Satzung="@(a.Art == Ordnungsart.Satzung)" Speichern="(ab, b, am, von, e, ohne) => AusfuehrenAsync(() => Dienst.InKraftSetzenAsync(entwurf.Id, ab, b, am, von, e, ohne))" />
-                    </Dialogfenster>
-                }
-            </section>
-        }
+                <Dialogfenster Knopf="In Kraft setzen">
+                    <Inkraftsetzung @key="entwurf.Id" Satzung="@(a.Art == Ordnungsart.Satzung)" Speichern="(ab, b, am, von, e, ohne) => AusfuehrenAsync(() => Dienst.InKraftSetzenAsync(entwurf.Id, ab, b, am, von, e, ohne))" />
+                </Dialogfenster>
+            </Aktionen>
+        </Abschnitt>
     }
 
     @if (a.Fassungen.Count > 1)
     {
-        <section class="flaeche"><h2>Fassungen vergleichen</h2>
-            <div class="filter">
-                <label>Von <select @bind="alt">@foreach (var f in a.Fassungen) { <option value="@f.Id">@Name(f)</option> }</select></label>
-                <label>Nach <select @bind="neu">@foreach (var f in a.Fassungen) { <option value="@f.Id">@Name(f)</option> }</select></label>
-            </div>
-            @if (alt != neu && a.Fassungen.FirstOrDefault(f => f.Id == alt) is { } von && a.Fassungen.FirstOrDefault(f => f.Id == neu) is { } nach)
-            {
-                var zeilen = Ordnungstext.Vergleichen(von.Text, nach.Text);
-                <p class="fussnote"><del>Entfallenes</del> ist durchgestrichen, <ins>Neues</ins> unterstrichen.</p>
-                @foreach (var z in zeilen.Where(z => z.Any(s => s.Art != Aenderungsart.Gleich)))
+        <Abschnitt Titel="Fassungen" Kennung="fassungen">
+            <Datentabelle Bezeichnung="Fassungen" Zeilen="a.Fassungen" Schluessel="f => f.Id" Kennung="t" Ausgabename="@($"Fassungen {a.Name}")">
+                <Spalten>
+                    <Spalte Titel="Gilt ab" Kennung="ab" Wert="f => f.Von" Haupt Filterbar="false" Context="f">
+                        @if (f.Entwurf) { <text>Entwurf</text> }
+                        else if (f.Id == gezeigt) { <strong>@f.Von?.ToString("dd.MM.yyyy")</strong> }
+                        else { <button type="button" class="leise" aria-label="@($"Fassung ansehen, gilt ab {f.Von:dd.MM.yyyy}")" @onclick="() => gezeigt = f.Id">@f.Von?.ToString("dd.MM.yyyy")</button> }
+                    </Spalte>
+                    <Spalte Titel="Bis" Wert="f => f.Bis?.AddDays(-1)" Filterbar="false" />
+                    <Spalte Titel="Stand" Wert="f => Stand(f)" Context="f"><span class="status @(f.GiltAm(Dienst.Heute) ? "ok" : null)">@Stand(f)</span></Spalte>
+                    <Spalte Titel="Beschlossen am" Kennung="am" Wert="f => f.BeschlossenAm" Filterbar="false" Breit />
+                    <Spalte Titel="Beschlossen von" Kennung="von" Wert="f => f.BeschlossenVon" Breit />
+                    <Spalte Titel="Im Vereinsregister seit" Kennung="register" Wert="f => f.EingetragenAm" Filterbar="false" Breit />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+        <Abschnitt Titel="Fassungen vergleichen" Kennung="vergleich">
+            <div class="flaeche">
+                <div class="filter">
+                    <label>Von <select @bind="alt">@foreach (var f in a.Fassungen) { <option value="@f.Id">@Name(f)</option> }</select></label>
+                    <label>Nach <select @bind="neu">@foreach (var f in a.Fassungen) { <option value="@f.Id">@Name(f)</option> }</select></label>
+                </div>
+                @if (alt != neu && a.Fassungen.FirstOrDefault(f => f.Id == alt) is { } von && a.Fassungen.FirstOrDefault(f => f.Id == neu) is { } nach)
                 {
-                    <p>@foreach (var s in z) { if (s.Art == Aenderungsart.Entfallen) { <del>@s.Text</del> } else if (s.Art == Aenderungsart.Neu) { <ins>@s.Text</ins> } else { @s.Text } @(" ") }</p>
+                    var zeilen = Ordnungstext.Vergleichen(von.Text, nach.Text);
+                    <p class="fussnote"><del>Entfallenes</del> ist durchgestrichen, <ins>Neues</ins> unterstrichen.</p>
+                    @foreach (var z in zeilen.Where(z => z.Any(s => s.Art != Aenderungsart.Gleich)))
+                    {
+                        <p>@foreach (var s in z) { if (s.Art == Aenderungsart.Entfallen) { <del>@s.Text</del> } else if (s.Art == Aenderungsart.Neu) { <ins>@s.Text</ins> } else { @s.Text } @(" ") }</p>
+                    }
+                    @if (zeilen.All(z => z.All(s => s.Art == Aenderungsart.Gleich))) { <p>Kein Unterschied.</p> }
                 }
-                @if (zeilen.All(z => z.All(s => s.Art == Aenderungsart.Gleich))) { <p>Kein Unterschied.</p> }
-            }
-        </section>
+            </div>
+        </Abschnitt>
     }
 
-    @if (a.Fassungen.Count(f => !f.Entwurf) > 1)
+    @if (Gewaehlt is { } g)
     {
-        <p><label>Fassung <select @bind="gezeigt">@foreach (var f in a.Fassungen.Where(f => !f.Entwurf)) { <option value="@f.Id">@Name(f)</option> }</select></label></p>
-    }
-    @if (a.Fassungen.FirstOrDefault(f => f.Id == gezeigt) is { } g)
-    {
-        @if (!g.GiltAm(Dienst.Heute)) { <p class="hinweis">Diese Fassung gilt heute nicht.</p> }
-        <p>@Name(g)@(g.BeschlossenAm is { } am ? $", beschlossen am {am:dd.MM.yyyy} ({g.BeschlossenVon})" : "")@(g.EingetragenAm is { } e ? $", im Vereinsregister eingetragen am {e:dd.MM.yyyy}" : "")</p>
-        <form method="post" action="ordnungen/fassung/@g.Id/pdf" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Als PDF</button></form>
-        @foreach (var (s, i) in Ordnungstext.Abschnitte(g.Text).Select((s, i) => (s, i)))
-        {
-            <Sprungziel @key="(g.Id, i)" Anker="@($"s-{i}")">
-                @if (s.Titel.Length > 0) { <h2>@s.Titel</h2> }
-                <p class="umbruch">@s.Text</p>
-            </Sprungziel>
-        }
+        <Abschnitt Titel="Wortlaut" Kennung="wortlaut" Hinweis="@($"{Name(g)}{(g.BeschlossenAm is { } am ? $", beschlossen am {am:dd.MM.yyyy} ({g.BeschlossenVon})" : "")}{(g.EingetragenAm is { } e ? $", im Vereinsregister eingetragen am {e:dd.MM.yyyy}" : "")}")">
+            @if (!g.GiltAm(Dienst.Heute)) { <p class="hinweis">Diese Fassung gilt heute nicht.</p> }
+            @foreach (var (s, i) in Ordnungstext.Abschnitte(g.Text).Select((s, i) => (s, i)))
+            {
+                <Sprungziel @key="(g.Id, i)" Anker="@($"s-{i}")">
+                    @if (s.Titel.Length > 0) { <h3>@s.Titel</h3> }
+                    <p class="umbruch">@s.Text</p>
+                </Sprungziel>
+            }
+        </Abschnitt>
     }
 }
 
 @code {
     private Ordnungsansicht? a;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
     private IReadOnlyList<(Guid PunktId, string Name)> punkte = [];
     private Fassungszeile? entwurf, geltend;
     private Guid punkt, gezeigt, alt, neu;
-    private bool schreiben;
     private string text = string.Empty;
 
     [Parameter] public Guid Id { get; set; }
 
-    protected override Task OnParametersSetAsync() => AusfuehrenAsync(null);
+    private Fassungszeile? Gewaehlt => a?.Fassungen.FirstOrDefault(f => f.Id == gezeigt);
 
     private static string Name(Fassungszeile f) => f.Entwurf ? "Entwurf" : $"gilt ab {f.Von:dd.MM.yyyy}" + (f.Bis is { } b ? $" bis {b.AddDays(-1):dd.MM.yyyy}" : "");
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            if (aktion is not null)
-            {
-                schritte = await aktion();
-                schreiben = false;
-            }
+    private string Stand(Fassungszeile f) => f.Entwurf ? "Entwurf" : f.GiltAm(Dienst.Heute) ? "gilt" : f.Von > Dienst.Heute ? "gilt noch nicht" : "früher";
 
-            a = await Dienst.AnsichtAsync(Id);
-            (entwurf, geltend) = (a.Fassungen.FirstOrDefault(f => f.Entwurf), a.Fassungen.FirstOrDefault(f => f.GiltAm(Dienst.Heute)));
-            punkte = entwurf is null ? [] : await Dienst.PunkteAsync(a.Art);
-            text = entwurf?.Text ?? text;
-            gezeigt = (geltend ?? a.Fassungen.FirstOrDefault(f => !f.Entwurf))?.Id ?? Guid.Empty;
-            (alt, neu) = entwurf is not null && geltend is not null ? (geltend.Id, entwurf.Id) : a.Fassungen.Count > 1 ? (a.Fassungen[1].Id, a.Fassungen[0].Id) : default;
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
+    protected override async Task LadenAsync()
+    {
+        a = await Dienst.AnsichtAsync(Id);
+        (entwurf, geltend) = (a.Fassungen.FirstOrDefault(f => f.Entwurf), a.Fassungen.FirstOrDefault(f => f.GiltAm(Dienst.Heute)));
+        punkte = entwurf is null ? [] : await Dienst.PunkteAsync(a.Art);
+        text = (entwurf ?? geltend)?.Text ?? string.Empty;
+        gezeigt = (geltend ?? a.Fassungen.FirstOrDefault(f => !f.Entwurf))?.Id ?? Guid.Empty;
+        (alt, neu) = entwurf is not null && geltend is not null ? (geltend.Id, entwurf.Id) : a.Fassungen.Count > 1 ? (a.Fassungen[1].Id, a.Fassungen[0].Id) : default;
     }
 }

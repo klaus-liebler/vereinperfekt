@@ -10,8 +10,54 @@
 
 @* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="training">Alle Termine</a></p>
-<h1>@Titel</h1>
+<Seitenkopf Titel="@Titel" Zurueck="training" ZurueckText="Training und Proben" Unterzeile="@(ansicht is null ? null : ansicht.Termin.Datum.ToString("dddd, d. MMMM yyyy", Kultur))">
+    @if (ansicht is { Aendern.Erlaubt: true, Termin: { } t })
+    {
+        @if (t.FaelltAus)
+        {
+            <Dialogfenster Knopf="Findet doch statt" Klasse="knopf" Offen="@(fehler is not null && Aktion == "statt")">
+                <form class="formular" method="post" @formname="stattfinden" @onsubmit="StattfindenAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Aktion" value="statt" />
+                    <FehlerHinweis Fehler="fehler" />
+                    <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(Aktion is null || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
+                    <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er inzwischen belegt ist</label>
+                    <button type="submit">Findet doch statt</button>
+                </form>
+            </Dialogfenster>
+        }
+        else
+        {
+            <Dialogfenster Knopf="Verlegen" Offen="@(fehler is not null && Aktion == "verlegen")">
+                <form class="formular" method="post" @formname="verlegen" @onsubmit="VerlegenAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Aktion" value="verlegen" />
+                    <FehlerHinweis Fehler="fehler" />
+                    <label>Tag <input type="date" name="Datum" value="@((Datum ?? t.Datum).ToString("yyyy-MM-dd"))" required /></label>
+                    <label>Beginn <input type="time" name="Beginn" value="@((Beginn ?? t.Beginn).ToString("HH:mm"))" required /></label>
+                    <label>Ende (vor dem Beginn = am nächsten Tag) <input type="time" name="Ende" value="@((Ende ?? t.Ende).ToString("HH:mm"))" required /></label>
+                    <RaumAuswahl Raeume="raeume" Wert="@(Beginn is null ? t.Raum?.Id : RaumId)" />
+                    <label>Hinweis für die Gruppe (freiwillig) <input name="Hinweis" value="@(Beginn is null ? t.Hinweis : Hinweis)" maxlength="400" /></label>
+                    <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(Aktion is null || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
+                    <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er schon belegt ist</label>
+                    <button type="submit">Änderung speichern</button>
+                </form>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Absagen" Titel="Termin absagen" Offen="@(fehler is not null && Aktion == "absagen")">
+                <form class="formular" method="post" @formname="ausfall" @onsubmit="AusfallenAsync">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="Aktion" value="absagen" />
+                    <FehlerHinweis Fehler="fehler" />
+                    <label>Grund, für die Gruppe sichtbar <input name="Grund" value="@Grund" maxlength="400" required placeholder="z. B. Halle gesperrt" /></label>
+                    <p class="fussnote">Bitte keine Krankheiten einzelner Personen nennen; „Übungsleitung verhindert“ genügt.</p>
+                    <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(Aktion is null || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
+                    <p class="fussnote">Die Absage ist sofort sichtbar, eine Nachricht lässt sich nicht zurückholen.</p>
+                    <button type="submit">Termin absagen</button>
+                </form>
+            </Dialogfenster>
+        }
+    }
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
 
@@ -56,48 +102,6 @@
         <Termingaeste Schluessel="termin" Ansicht="gaeste" Geaendert="NeuLadenAsync" />
         <Terminvertretung Schluessel="termin" Ansicht="vertretung" Geaendert="NeuLadenAsync" />
     }
-
-    @if (a.Aendern.Erlaubt && t.FaelltAus)
-    {
-        <form class="formular" method="post" @formname="stattfinden" @onsubmit="StattfindenAsync">
-            <AntiforgeryToken />
-            <input type="hidden" name="Gesendet" value="true" />
-            <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(!Gesendet || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
-            <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er inzwischen belegt ist</label>
-            <button type="submit">Findet doch statt</button>
-        </form>
-    }
-    else if (a.Aendern.Erlaubt)
-    {
-        <div class="spalten erfassung">
-            <section aria-labelledby="ausfall">
-                <h2 id="ausfall">Absagen</h2>
-                <form class="formular" method="post" @formname="ausfall" @onsubmit="AusfallenAsync">
-                    <AntiforgeryToken />
-                    <input type="hidden" name="Gesendet" value="true" />
-                    <label>Grund, für die Gruppe sichtbar <input name="Grund" value="@Grund" maxlength="400" required placeholder="z. B. Halle gesperrt" /></label>
-                    <p class="fussnote">Bitte keine Krankheiten einzelner Personen nennen; „Übungsleitung verhindert“ genügt.</p>
-                    <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(!Gesendet || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
-                    <button type="submit" data-webkern-rueckfrage="Die Absage ist sofort sichtbar. Mit Häkchen bekommen Gruppe und Eltern eine Nachricht, die sich nicht zurückholen lässt." class="knopf">Termin absagen</button>
-                </form>
-            </section>
-            <section aria-labelledby="verlegen">
-                <h2 id="verlegen">Verlegen</h2>
-                <form class="formular" method="post" @formname="verlegen" @onsubmit="VerlegenAsync">
-                    <AntiforgeryToken />
-                    <input type="hidden" name="Gesendet" value="true" />
-                    <label>Tag <input type="date" name="Datum" value="@((Datum ?? t.Datum).ToString("yyyy-MM-dd"))" required /></label>
-                    <label>Beginn <input type="time" name="Beginn" value="@((Beginn ?? t.Beginn).ToString("HH:mm"))" required /></label>
-                    <label>Ende (vor dem Beginn = am nächsten Tag) <input type="time" name="Ende" value="@((Ende ?? t.Ende).ToString("HH:mm"))" required /></label>
-                    <RaumAuswahl Raeume="raeume" Wert="@(Beginn is null ? t.Raum?.Id : RaumId)" />
-                    <label>Hinweis für die Gruppe (freiwillig) <input name="Hinweis" value="@(Beginn is null ? t.Hinweis : Hinweis)" maxlength="400" /></label>
-                    <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(!Gesendet || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
-                    <label class="auswahl"><input type="checkbox" name="RaumTeilen" value="true" checked="@RaumTeilen" /> Raum teilen, falls er schon belegt ist</label>
-                    <button type="submit">Änderung speichern</button>
-                </form>
-            </section>
-        </div>
-    }
 }
 
 @code {
@@ -111,7 +115,8 @@
 
     [Parameter] public string Schluessel { get; set; } = string.Empty;
 
-    [SupplyParameterFromForm] private bool Gesendet { get; set; }
+    /// <summary>Welcher Dialog abgeschickt wurde; bei einem Fehler öffnet er wieder.</summary>
+    [SupplyParameterFromForm] private string? Aktion { get; set; }
 
     private VertretungAnsicht? vertretung;
     private ProbeAnsicht? probe;

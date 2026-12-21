@@ -6,9 +6,8 @@
 @* Einladung mit Zu- und Absage für die Familie; für die Leitung die Übersicht und das Einladen (UC-1410). *@
 @if (Ansicht.Meine.Count > 0)
 {
-    <h2 id="einladung">Einladung</h2>
+    <Abschnitt Titel="Einladung" Kennung="einladung" Hinweis="@(Ansicht.AntwortBis is { } bis ? $"Bitte bis {bis.ToString("dddd, d. MMMM", Kultur)} antworten." : null)">
     <p class="umbruch">@Ansicht.Text</p>
-    @if (Ansicht.AntwortBis is { } bis) { <p>Bitte bis @bis.ToString("dddd, d. MMMM", Kultur) antworten.</p> }
     @foreach (var m in Ansicht.Meine)
     {
         var e = Eingabe(m);
@@ -27,37 +26,36 @@
             </fieldset>
         </form>
     }
+    </Abschnitt>
 }
 @if (Ansicht.Alle is { } alle && (alle.Count > 0 || Ansicht.Einladbar.Count > 0))
 {
-    <h2 id="gaeste">Gäste</h2>
-    @if (alle.Count > 0)
-    {
-        <p><strong>@Ansicht.Erwartet Menschen</strong> erwartet: @alle.Count(z => z.Antwort == Antwort.Zusage) Zusagen, dazu @alle.Where(z => z.Antwort == Antwort.Zusage).Sum(z => z.Mitgebracht) mitgebrachte Gäste. @alle.Count(z => z.Antwort == Antwort.Absage) Absagen, @alle.Count(z => z.Antwort is null) ohne Antwort.</p>
-        <div class="rollbar">
-            <table>
-                <thead><tr><th scope="col">Name</th><th scope="col">Antwort</th><th scope="col">bringt mit</th><th scope="col">Hinweis</th></tr></thead>
-                <tbody>
-                    @foreach (var z in alle.OrderBy(z => z.Antwort is null).ThenBy(z => z.Antwort))
-                    {
-                        <tr @key="z.PersonId"><td>@z.Name</td><td>@(z.Antwort switch { Antwort.Zusage => "dabei", Antwort.Absage => "kommt nicht", _ => "offen" })</td><td>@(z.Mitgebracht > 0 ? z.Mitgebracht : "")</td><td>@z.Bemerkung</td></tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    }
-    @if (Ansicht.Einladbar.Count > 0)
-    {
-        <Dialogfenster Klasse="leise"><Kopf>@(alle.Count > 0 ? "Weitere Gruppe einladen" : "Mitglieder einladen")</Kopf><ChildContent>
-            <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
-                <label>Wen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Ansicht.Einladbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
-                <label>Ein paar Worte dazu <textarea rows="4" maxlength="2000" required @bind="text"></textarea></label>
-                <label>Antwort erbeten bis <input type="date" required max="@Tag.ToString("yyyy-MM-dd")" @bind="frist" /></label>
-                <p class="fussnote">Tag, Ort und Barrierefreiheit stehen automatisch in der Mail. Für Kinder bekommen die Eltern die Einladung.</p>
-                <button type="submit">Einladen</button>
-            </form>
-        </ChildContent></Dialogfenster>
-    }
+    <Abschnitt Titel="Gäste" Kennung="gaeste" Hinweis="@(alle.Count == 0 ? null : $"{Ansicht.Erwartet} Menschen erwartet: {alle.Count(z => z.Antwort == Antwort.Zusage)} Zusagen, dazu {alle.Where(z => z.Antwort == Antwort.Zusage).Sum(z => z.Mitgebracht)} mitgebrachte Gäste. {alle.Count(z => z.Antwort == Antwort.Absage)} Absagen, {alle.Count(z => z.Antwort is null)} ohne Antwort.")">
+        <Aktionen>
+            @if (Ansicht.Einladbar.Count > 0)
+            {
+                <Dialogfenster Knopf="Gruppe einladen" Neu>
+                    <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
+                        <label>Wen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Ansicht.Einladbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                        <label>Ein paar Worte dazu <textarea rows="4" maxlength="2000" required @bind="text"></textarea></label>
+                        <label>Antwort erbeten bis <input type="date" required max="@Tag.ToString("yyyy-MM-dd")" @bind="frist" /></label>
+                        <p class="fussnote">Tag, Ort und Barrierefreiheit stehen automatisch in der Mail. Für Kinder bekommen die Eltern die Einladung.</p>
+                        <button type="submit">Einladen</button>
+                    </form>
+                </Dialogfenster>
+            }
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Gäste" Zeilen="gaeste" Schluessel="z => z.PersonId" Kennung="g" Ausgabename="Gäste" Leer="Noch niemand eingeladen." Platzhalter="Name" Aktionen="@(Mail is null ? null : Sammelaktionen)">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="z => z.Name" Haupt Vertraulich />
+                    <Spalte Titel="Antwort" Wert="z => Text(z.Antwort)" Filterbar Context="z"><span class="status @(z.Antwort is null ? "offen" : "ok")">@Text(z.Antwort)</span></Spalte>
+                    <Spalte Titel="Bringt mit" Kennung="mit" Wert="z => z.Mitgebracht" Zahl Context="z">@(z.Mitgebracht > 0 ? z.Mitgebracht : "")</Spalte>
+                    <Spalte Titel="Hinweis" Wert="z => z.Bemerkung" Vertraulich />
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
 }
 
 @code {
@@ -73,6 +71,7 @@
     private readonly Dictionary<Guid, Eintrag> eingaben = [];
     private string einheit = string.Empty, text = string.Empty;
     private DateOnly frist;
+    private IReadOnlyList<Gastzeile> gaeste = [];
 
     [Parameter, EditorRequired] public Guid Id { get; set; }
 
@@ -82,7 +81,17 @@
 
     [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
 
+    /// <summary>Mail an Angehakte (Betreff, Text); leer = dazu fehlt das Recht.</summary>
+    [Parameter] public Func<Tabellenauswahl<Gastzeile>, string, string, Task>? Mail { get; set; }
+
+    private RenderFragment<Tabellenauswahl<Gastzeile>> Sammelaktionen => w =>
+        @<Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben"><Rundschreibenformular An="@(w.Anzahl == 1 ? "1 Gast" : $"{w.Anzahl} Gäste")" Senden="@((betreff, inhalt) => Mail!(w, betreff, inhalt))" /></Dialogfenster>;
+
     protected override void OnInitialized() => frist = Tag.AddDays(-14);
+
+    protected override void OnParametersSet() => gaeste = Ansicht.Alle?.OrderBy(z => z.Antwort is null).ThenBy(z => z.Antwort).ToList() ?? [];
+
+    private static string Text(Antwort? a) => a switch { Antwort.Zusage => "dabei", Antwort.Absage => "kommt nicht", _ => "offen" };
 
     private Eintrag Eingabe(Gastzeile m)
     {

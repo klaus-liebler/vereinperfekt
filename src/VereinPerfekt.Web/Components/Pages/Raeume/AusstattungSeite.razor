@@ -8,56 +8,75 @@
 
 @* Katalog der Ausstattungsmerkmale: jeder Verein legt fest, was er zu seinen Räumen wissen will (FA-701). *@
 <PageTitle>Ausstattung der Räume – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Ausstattung der Räume" Zurueck="raeume" ZurueckText="Räume und Plätze" Unterzeile="Merkmale, die sich bei jedem Raum eintragen lassen" />
+<Seitenkopf Titel="Ausstattung der Räume" Zurueck="raeume" ZurueckText="Räume und Plätze" Unterzeile="Merkmale, die sich bei jedem Raum eintragen lassen">
+    @if (darf)
+    {
+        <Dialogfenster Knopf="Merkmal anlegen" Neu>
+            <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                <label>Name <input maxlength="100" required @bind="name" placeholder="z. B. Beamer, Boden, Tribüne" /></label>
+                <label>Art <select @bind="typ">@foreach (var t in Enum.GetValues<Merkmalstyp>()) { <option value="@t">@Art(t)</option> }</select></label>
+                @if (typ == Merkmalstyp.Zahl) { <label>Einheit (freiwillig) <input maxlength="20" class="schmal" @bind="einheit" placeholder="z. B. m²" /></label> }
+                @if (typ == Merkmalstyp.Auswahl) { <label>Werte, einer je Zeile <textarea rows="4" required @bind="werte"></textarea></label> }
+                <label class="auswahl"><input type="checkbox" @bind="teile" /> Gilt auch für Teile des Raums (z. B. Boden)</label>
+                <button type="submit" class="knopf">Anlegen</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
 <FehlerHinweis Fehler="Fehler" />
 <NaechsteSchritteAnzeige Schritte="Schritte" />
-<ul class="fundliste">
-    @foreach (var k in katalog)
-    {
-        <li @key="k.Merkmal.Id">
-            <p><strong>@k.Merkmal.Name</strong> (@Art(k)), bei @k.Raeume @(k.Raeume == 1 ? "Raum" : "Räumen")@(k.Merkmal.GiltFuerTeile ? ", gilt auch für Teile" : "")</p>
+@if (katalog is not null)
+{
+    <Datentabelle Bezeichnung="Ausstattungsmerkmale" Zeilen="katalog" Schluessel="k => k.Merkmal.Id" Kennung="t" Ausgabename="Ausstattungsmerkmale" Leer="Noch keine Merkmale." Aktionen="@(darf ? Sammelaktionen : null)">
+        <Spalten>
+            <Spalte Titel="Merkmal" Wert="k => k.Merkmal.Name" Haupt />
+            <Spalte Titel="Art" Wert="k => Art(k.Merkmal.Typ)" />
+            <Spalte Titel="Werte oder Einheit" Kennung="werte" Wert="@(k => k.Merkmal.Typ == Merkmalstyp.Auswahl ? string.Join(", ", k.Auswahl.Select(a => a.Name)) : k.Merkmal.Einheit)" Breit Filterbar="false" />
+            <Spalte Titel="Eingetragen bei" Kennung="raeume" Wert="k => k.Raeume" Text="@(k => $"{k.Raeume} {(k.Raeume == 1 ? "Raum" : "Räumen")}")" Zahl Filterbar="false" />
+            <Spalte Titel="Gilt auch für Teile" Kennung="teile" Wert="k => k.Merkmal.GiltFuerTeile" Breit />
             @if (darf)
             {
-                <Dialogfenster Knopf="Bearbeiten" Beschriftung="@($"{k.Merkmal.Name} bearbeiten")">
-                    @if (k.Merkmal.Typ == Merkmalstyp.Auswahl)
-                    {
-                        <ul class="fundliste">@foreach (var w in k.Auswahl) { <li @key="w.Id"><p>@w.Name</p><button type="button" class="leise" aria-label="@($"{w.Name} nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.AuswahlBeendenAsync(w.Id))">nicht mehr anbieten</button></li> }</ul>
-                        <form class="filter" @onsubmit="() => WertAsync(k.Merkmal.Id)" @onsubmit:preventDefault><label>Neuer Wert <input maxlength="100" required @bind="wert" /></label><button type="submit" class="leise">Ergänzen</button></form>
-                    }
-                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.MerkmalBeendenAsync(k.Merkmal.Id))">@k.Merkmal.Name bei allen Räumen entfernen</button></Dialogfenster>
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="k">
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {k.Merkmal.Name}")">
+                        @if (k.Merkmal.Typ == Merkmalstyp.Auswahl) { <button type="button" @onclick="() => dialog = k.Merkmal.Id">Werte ändern</button> }
+                        <button type="button" data-webkern-rueckfrage="Das Merkmal verschwindet bei allen Räumen." @onclick="() => AusfuehrenAsync(() => Dienst.MerkmalBeendenAsync(k.Merkmal.Id))">Bei allen Räumen entfernen</button>
+                    </Aktionsmenue>
+                </Spalte>
             }
-        </li>
+        </Spalten>
+    </Datentabelle>
+    @if (katalog.FirstOrDefault(k => k.Merkmal.Id == dialog) is { } d)
+    {
+        <Dialogfenster @key="d.Merkmal.Id" Titel="@($"{d.Merkmal.Name}: Werte ändern")" Offen Geschlossen="() => dialog = null">
+            <form class="filter" @onsubmit="() => WertAsync(d.Merkmal.Id)" @onsubmit:preventDefault><label>Neuer Wert <input maxlength="100" required @bind="wert" /></label><button type="submit">Ergänzen</button></form>
+            <ul class="fundliste">@foreach (var w in d.Auswahl) { <li @key="w.Id"><p>@w.Name</p><button type="button" class="leise" aria-label="@($"{w.Name} nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.AuswahlBeendenAsync(w.Id))">nicht mehr anbieten</button></li> }</ul>
+        </Dialogfenster>
     }
-</ul>
-@if (katalog.Count == 0) { <p>Noch keine Merkmale.</p> }
-@if (darf)
-{
-    <h2>Neues Merkmal</h2>
-    <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
-        <label>Name <input maxlength="100" required @bind="name" placeholder="z. B. Beamer, Boden, Tribüne" /></label>
-        <label>Art <select @bind="typ"><option value="@Merkmalstyp.JaNein">ja oder nein</option><option value="@Merkmalstyp.Auswahl">Auswahl</option><option value="@Merkmalstyp.Zahl">Zahl</option><option value="@Merkmalstyp.Text">Text</option></select></label>
-        @if (typ == Merkmalstyp.Zahl) { <label>Einheit (freiwillig) <input maxlength="20" class="schmal" @bind="einheit" placeholder="z. B. m²" /></label> }
-        @if (typ == Merkmalstyp.Auswahl) { <label>Werte, einer je Zeile <textarea rows="4" required @bind="werte"></textarea></label> }
-        <label class="auswahl"><input type="checkbox" @bind="teile" /> Gilt auch für Teile des Raums (z. B. Boden)</label>
-        <button type="submit" class="knopf">Anlegen</button>
-    </form>
 }
 
 @code {
-    private IReadOnlyList<Merkmalzeile> katalog = [];
+    private IReadOnlyList<Merkmalzeile>? katalog;
+    private Guid? dialog;
     private bool darf, teile;
     private string? name, einheit, werte, wert;
     private Merkmalstyp typ;
 
-    private static string Art(Merkmalzeile k) => k.Merkmal.Typ switch
+    private RenderFragment<Tabellenauswahl<Merkmalzeile>> Sammelaktionen => a =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="@(a.Anzahl == 1 ? "Das Merkmal verschwindet" : $"{a.Anzahl} Merkmale verschwinden") bei allen Räumen." @onclick="@(() => SammelnAsync(a, id => Dienst.MerkmalBeendenAsync(id), n => $"Entfernt: {n}."))">Bei allen Räumen entfernen</button>;
+
+    private static string Art(Merkmalstyp t) => t switch
     {
         Merkmalstyp.JaNein => "ja oder nein",
-        Merkmalstyp.Auswahl => string.Join(", ", k.Auswahl.Select(a => a.Name)),
-        Merkmalstyp.Zahl => k.Merkmal.Einheit is { } e ? $"Zahl in {e}" : "Zahl",
+        Merkmalstyp.Auswahl => "Auswahl",
+        Merkmalstyp.Zahl => "Zahl",
         _ => "Text",
     };
 
-    protected override async Task LadenAsync() => (katalog, darf) = (await Dienst.KatalogAsync(), (await Raeume.DarfPflegenAsync()).Erlaubt);
+    protected override async Task LadenAsync()
+    {
+        darf = (await Raeume.DarfPflegenAsync()).Erlaubt;
+        katalog = await Dienst.KatalogAsync();
+    }
 
     private async Task AnlegenAsync()
     {

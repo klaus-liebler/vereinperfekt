@@ -150,7 +150,7 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var ueberfaellig = await db.Q<Ausleihe>().CountAsync(a => a.BeendetDurchId == null && a.RueckgabeBis < heute, abbruch);
         if (ueberfaellig > 0)
         {
-            ergebnis.Add(new(ueberfaellig == 1 ? "Inventar: 1 Ausleihe ist überfällig" : $"Inventar: {ueberfaellig} Ausleihen sind überfällig", "inventar#ueberfaellig"));
+            ergebnis.Add(new(ueberfaellig == 1 ? "Inventar: 1 Ausleihe ist überfällig" : $"Inventar: {ueberfaellig} Ausleihen sind überfällig", $"inventar?t.stand={Uri.EscapeDataString("überfällig")}"));
         }
 
         return ergebnis;

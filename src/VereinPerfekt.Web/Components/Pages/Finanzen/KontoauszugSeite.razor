@@ -1,121 +1,139 @@
 @page "/finanzen/auszug"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject KontoauszugDienst Dienst
 @inject ZahlungsDienst Zahlungen
 @inject BuchhaltungsDienst Buchhaltung
 
-@* Kontoauszug einlesen, Vorschläge bestätigen, von Hand zuordnen (UC-302). *@
+@* Kontoauszug einlesen, Vorschläge bestätigen, von Hand zuordnen (UC-302). Panels, weil jeder Umsatz eigene Zuordnungen und Vorschläge hat. *@
 <PageTitle>Kontoauszug – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
-<h1>Kontoauszug</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
-@if (ansicht is { } a)
-{
-    @if (a.Stand is { } s)
-    {
-        <p>Kontostand am @s.Bis.ToString("dd.MM.yyyy"): <strong>@Geld.Text(s.SaldoCent)</strong></p>
-        @if (s.Luecke is { } l)
-        {
-            <p class="hinweis">Vor dem Auszug vom @l.ToString("dd.MM.yyyy") fehlt einer: Die Salden schließen nicht an. Bitte den fehlenden Zeitraum einlesen.</p>
-        }
-    }
+<Seitenkopf Titel="Kontoauszug" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="@(ansicht?.Stand is { } s ? $"Kontostand am {s.Bis:dd.MM.yyyy}: {Geld.Text(s.SaldoCent)}" : null)">
+    <a href="finanzen/offen">Offene Forderungen</a>
+    @if (darfFuehren && sichere.Count > 1) { <button type="button" disabled="@laeuft" @onclick="() => TunAsync(() => Dienst.BestaetigenAsync(sichere.ToDictionary(z => z.Umsatz.Id, z => z.Vorschlag!.Text)))">@sichere.Count eindeutige Vorschläge bestätigen</button> }
     @if (darfFuehren)
     {
-        <label>Auszug einlesen (CAMT.053, auch als ZIP der Bank) <InputFile OnChange="EinlesenAsync" accept=".xml,.zip" disabled="@laeuft" /></label>
-        <p class="fussnote">Dieselbe Datei zweimal einzulesen schadet nicht.</p>
+        <Dialogfenster Knopf="Auszug einlesen" Titel="Kontoauszug einlesen" Neu Klasse="knopf">
+            <label>Datei der Bank (CAMT.053, auch als ZIP) <InputFile OnChange="EinlesenAsync" accept=".xml,.zip" disabled="@laeuft" /></label>
+            <p class="fussnote">Dieselbe Datei zweimal einzulesen schadet nicht.</p>
+        </Dialogfenster>
     }
-    var sichere = a.Umsaetze.Where(u => u.Vorschlag is { Sicher: true }).ToList();
-    <h2>Umsätze</h2>
-    <label class="auswahl"><input type="checkbox" @bind="auchErledigte" @bind:after="() => AusfuehrenAsync(null)" /> auch erledigte zeigen</label>
-    @if (darfFuehren && sichere.Count > 1)
-    {
-        <p><button type="button" disabled="@laeuft" @onclick="() => BestaetigenAsync(sichere)">@sichere.Count eindeutige Vorschläge bestätigen</button></p>
-    }
-    @if (a.Umsaetze.Count == 0)
-    {
-        <p>@(a.Stand is null ? "Noch kein Auszug eingelesen." : "Alles ist zugeordnet.")</p>
-    }
-    @foreach (var u in a.Umsaetze)
-    {
-        <Dialogfenster @key="u.Umsatz.Id"><Kopf>@u.Umsatz.Buchungstag.ToString("dd.MM.") @Geld.Text(u.Umsatz.BetragCent), @(u.Umsatz.Gegenname ?? "ohne Namen") <span class="status @(u.RestCent == 0 || u.Vorschlag is { Sicher: true } ? "ok" : "offen")">@Stand(u)</span></Kopf><ChildContent>
-            
-            <p>@u.Umsatz.Verwendungszweck</p>
-            @if (u.Umsatz.Rueckgabecode is { } r)
-            {
-                <p>Rückgabe durch die Bank: @Rueckgabe(r)</p>
-            }
-            @foreach (var b in u.Buchungen)
-            {
-                <p>@Geld.Text(b.BetragCent) zu RE@(b.Forderung), @b.Zahler (@Anzeige.Text(b.Art))
-                    @if (darfFuehren && b.Loesbar)
-                    {
-                        <button type="button" class="leise" disabled="@laeuft" aria-label="@($"Zuordnung zu RE{b.Forderung} lösen")" @onclick="() => AusfuehrenAsync(() => Dienst.LoesenAsync(b.ZuordnungId))">Lösen</button>
-                    }
-                </p>
-            }
-            @foreach (var b in u.Kontiert)
-            {
-                <p>@Geld.Text(b.BetragCent) als @b.Wofuer (<a href="@($"finanzen/buchungen?jahr={u.Umsatz.Buchungstag.Year}")">B@(b.Nummer)</a>)</p>
-            }
-            @if (u.RestCent != 0 && u.Buchungen.Count + u.Kontiert.Count > 0)
-            {
-                <p>Noch nicht zugeordnet: <strong>@Geld.Text(u.RestCent)</strong></p>
-            }
-            @if (darfFuehren && u.Vorschlag is { } v)
-            {
-                <p>Vorschlag: <strong>@v.Text</strong> <button type="button" disabled="@laeuft" aria-label="@($"Vorschlag {v.Text} bestätigen")" @onclick="() => BestaetigenAsync([u])">Bestätigen</button></p>
-            }
-            @if (darfFuehren && u.RestCent != 0)
-            {
-                <form class="formular" @onsubmit="() => ZuordnenAsync(u)" @onsubmit:preventDefault>
-                    <label>
-                        @(u.RestCent > 0 ? "Zahlung zu" : "Erstattung zu")
-                        <select required @onchange="e => wahl[u.Umsatz.Id] = Guid.TryParse(e.Value as string, out var g) ? g : null">
-                            <option value="">Forderung wählen</option>
-                            @foreach (var f in forderungen.Where(f => f.Stand != Forderungsstand.ImEinzug && (u.RestCent > 0 ? f.OffenCent > 0 : f.GezahltCent > 0)))
-                            {
-                                <option value="@f.Id">@f.Zahler, RE@(f.Nummer), @(u.RestCent > 0 ? $"offen {Geld.Text(f.OffenCent)}" : $"gezahlt {Geld.Text(f.GezahltCent)}")</option>
-                            }
-                        </select>
-                    </label>
-                    <button type="submit" class="leise" disabled="@laeuft">Zuordnen</button>
-                </form>
-                <form class="formular" @onsubmit="() => BuchenAsync(u)" @onsubmit:preventDefault>
-                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Wert="Kontierung(u)" WertChanged="w => kontierung[u.Umsatz.Id] = w" />
-                    <label>Euro (leer = alles Offene) <input type="number" step="0.01" min="0.01" @onchange="e => teile[u.Umsatz.Id] = decimal.TryParse(e.Value as string, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : null" /></label>
-                    <button type="submit" class="leise" disabled="@laeuft">Als @(u.RestCent > 0 ? "Einnahme" : "Ausgabe") buchen</button>
-                </form>
-                @foreach (var k in kassen)
-                {
-                    <p><button type="button" class="leise" disabled="@laeuft" @onclick="() => AusfuehrenAsync(() => Buchhaltung.UmsatzAlsBargeldAsync(u.Umsatz.Id, k.Id))">@(u.RestCent > 0 ? $"Bargeld aus „{k.Name}“ eingezahlt" : $"Bargeld für „{k.Name}“ abgehoben")</button></p>
-                }
-            }
-        </ChildContent></Dialogfenster>
-    }
-    @if (a.WeitereErledigte > 0)
-    {
-        <p class="fussnote">@a.WeitereErledigte erledigte Umsätze sind ausgeblendet.</p>
-    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (ansicht is { } a)
+{
+    @if (a.Stand?.Luecke is { } l) { <p class="hinweis">Vor dem Auszug vom @l.ToString("dd.MM.yyyy") fehlt einer: Die Salden schließen nicht an. Bitte den fehlenden Zeitraum einlesen.</p> }
+    <Datentabelle Bezeichnung="Umsätze" Zeilen="a.Umsaetze" Schluessel="u => u.Umsatz.Id" Kennung="t" Ausgabename="Kontoumsätze" Panel="Umsatzpanel" Platzhalter="Name oder Verwendungszweck"
+                  Leer="@(a.Stand is null ? "Noch kein Auszug eingelesen." : "Alles ist zugeordnet.")" Aktionen="@(darfFuehren ? Sammelaktionen : null)">
+        <Filterzusatz>
+            <label class="auswahl"><input type="checkbox" @bind="auchErledigte" @bind:after="() => TunAsync(null)" /> auch erledigte zeigen</label>
+        </Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Wer" Kennung="name" Wert="@(u => u.Umsatz.Gegenname ?? "ohne Namen")" Haupt Vertraulich />
+            <Spalte Titel="Tag" Wert="u => u.Umsatz.Buchungstag" Filterwert="@(u => u.Umsatz.Buchungstag.ToString("MM/yyyy"))" />
+            <Spalte Titel="Betrag" Wert="u => u.Umsatz.BetragCent / 100m" Text="u => Geld.Text(u.Umsatz.BetragCent)" Filterwert="@(u => u.Umsatz.BetragCent < 0 ? "Abbuchung" : "Eingang")" Zahl />
+            <Spalte Titel="Offen" Wert="u => u.RestCent / 100m" Text="@(u => u.RestCent == 0 ? "" : Geld.Text(u.RestCent))" Zahl Breit />
+            <Spalte Titel="Verwendungszweck" Kennung="zweck" Wert="u => u.Umsatz.Verwendungszweck" Vertraulich Breit Filterbar="false" />
+            <Spalte Titel="Vorschlag" Wert="u => u.Vorschlag?.Text" Breit Filterbar="false" />
+            <Spalte Titel="Stand" Wert="u => Stand(u)" Context="u"><span class="status @(u.RestCent == 0 || u.Vorschlag is { Sicher: true } ? "ok" : "offen")">@Stand(u)</span></Spalte>
+        </Spalten>
+    </Datentabelle>
+    @if (a.WeitereErledigte > 0) { <p class="fussnote">@a.WeitereErledigte erledigte Umsätze sind ausgeblendet.</p> }
+}
+@if (dialog is { } d)
+{
+    var u = d.Zeile;
+    <Dialogfenster @key="@(d)" Titel="@($"{u.Umsatz.Buchungstag:dd.MM.yyyy} {Geld.Text(u.Umsatz.BetragCent)}, {u.Umsatz.Gegenname ?? "ohne Namen"}")" Offen Geschlossen="() => dialog = null">
+        <p>@u.Umsatz.Verwendungszweck</p>
+        @if (d.Art == Umsatzdialog.Zuordnen)
+        {
+            <form class="formular" @onsubmit="() => wahl is { } f ? TunAsync(() => Dienst.ZuordnenAsync(u.Umsatz.Id, f)) : Task.CompletedTask" @onsubmit:preventDefault>
+                <Auswahlfeld Bezeichnung="@(u.RestCent > 0 ? "Zahlung zu" : "Erstattung zu")" Eintraege="Forderungen(u)" @bind-Wert="wahl" Pflicht />
+                <button type="submit" class="knopf" disabled="@laeuft">Zuordnen</button>
+            </form>
+        }
+        else if (d.Art == Umsatzdialog.Buchen)
+        {
+            <form class="formular" @onsubmit="() => BuchenAsync(u)" @onsubmit:preventDefault>
+                <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" @bind-Wert="kontierung" />
+                <label>Euro (leer = alles Offene, @Geld.Text(Math.Abs(u.RestCent))) <input type="number" step="0.01" min="0.01" @bind="teil" /></label>
+                <button type="submit" class="knopf" disabled="@laeuft">Als @(u.RestCent > 0 ? "Einnahme" : "Ausgabe") buchen</button>
+            </form>
+        }
+        else
+        {
+            <div class="knopfreihe">
+                @foreach (var k in kassen) { <button type="button" disabled="@laeuft" @onclick="() => TunAsync(() => Buchhaltung.UmsatzAlsBargeldAsync(u.Umsatz.Id, k.Id))">@(u.RestCent > 0 ? $"Bargeld aus „{k.Name}“ eingezahlt" : $"Bargeld für „{k.Name}“ abgehoben")</button> }
+            </div>
+        }
+    </Dialogfenster>
 }
 
 @code {
-    private readonly Dictionary<Guid, Guid?> wahl = [];
-    private readonly Dictionary<Guid, Kontierung?> kontierung = [];
-    private readonly Dictionary<Guid, decimal?> teile = [];
+    private enum Umsatzdialog { Zuordnen, Buchen, Bargeld }
+
     private IReadOnlyList<Kategoriezeile> kategorien = [];
     private IReadOnlyList<Kostenstelle> kostenstellen = [];
     private IReadOnlyList<Kassenzeile> kassen = [];
+    private IReadOnlyList<Umsatzzeile> sichere = [];
     private Kontoansicht? ansicht;
     private IReadOnlyList<OffeneForderung> forderungen = [];
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
+    private (Umsatzzeile Zeile, Umsatzdialog Art)? dialog;
+    private Kontierung? kontierung;
+    private Guid? wahl;
+    private decimal? teil;
     private bool auchErledigte, darfFuehren, laeuft;
 
-    protected override Task OnInitializedAsync() => AusfuehrenAsync(null);
+    private RenderFragment<Tabellenauswahl<Umsatzzeile>> Sammelaktionen => t =>
+        @<text>
+            <button type="button" class="leise" disabled="@laeuft" @onclick="() => VorschlaegeAsync(t)">Vorschläge bestätigen</button>
+            <Dialogfenster Knopf="Buchen" Titel="@($"{t.Anzahl} {(t.Anzahl == 1 ? "Umsatz" : "Umsätze")} buchen")" BeimOeffnen="() => kontierung = null">
+                <form class="formular" @onsubmit="@(() => kontierung is { } k ? SammelnAsync(t, id => Buchhaltung.UmsatzBuchenAsync(id, k, null), n => $"{n} {(n == 1 ? "Umsatz" : "Umsätze")} gebucht.") : Task.CompletedTask)" @onsubmit:preventDefault>
+                    <p>Jeweils alles Offene in dieselbe Kategorie.</p>
+                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" @bind-Wert="kontierung" />
+                    <button type="submit" class="knopf">Buchen</button>
+                </form>
+            </Dialogfenster>
+        </text>;
+
+    private RenderFragment<Umsatzzeile> Umsatzpanel => u =>
+        @<text>
+            <p><strong>@u.Umsatz.Buchungstag.ToString("dd.MM.") @Geld.Text(u.Umsatz.BetragCent)</strong>, @(u.Umsatz.Gegenname ?? "ohne Namen") <span class="status @(u.RestCent == 0 || u.Vorschlag is { Sicher: true } ? "ok" : "offen")">@Stand(u)</span></p>
+            <p>@u.Umsatz.Verwendungszweck</p>
+            @if (u.Umsatz.Rueckgabecode is { } r) { <p>Rückgabe durch die Bank: @Rueckgabe(r)</p> }
+            @foreach (var b in u.Buchungen)
+            {
+                <p>@Geld.Text(b.BetragCent) zu RE@(b.Forderung), @b.Zahler (@Anzeige.Text(b.Art))
+                    @if (darfFuehren && b.Loesbar) { <button type="button" class="leise" disabled="@laeuft" aria-label="@($"Zuordnung zu RE{b.Forderung} lösen")" @onclick="() => TunAsync(() => Dienst.LoesenAsync(b.ZuordnungId))">Lösen</button> }
+                </p>
+            }
+            @foreach (var b in u.Kontiert) { <p>@Geld.Text(b.BetragCent) als @b.Wofuer (<a href="@($"finanzen/buchungen?jahr={u.Umsatz.Buchungstag.Year}")">B@(b.Nummer)</a>)</p> }
+            @if (u.RestCent != 0 && u.Buchungen.Count + u.Kontiert.Count > 0) { <p>Noch nicht zugeordnet: <strong>@Geld.Text(u.RestCent)</strong></p> }
+            @if (darfFuehren && (u.Vorschlag is not null || u.RestCent != 0))
+            {
+                <div class="knopfreihe">
+                    @if (u.Vorschlag is { } v) { <button type="button" disabled="@laeuft" aria-label="@($"Vorschlag {v.Text} bestätigen")" @onclick="() => TunAsync(() => Dienst.BestaetigenAsync(new Dictionary<Guid, string> { [u.Umsatz.Id] = v.Text }))">Vorschlag bestätigen: @v.Text</button> }
+                    @if (u.RestCent != 0)
+                    {
+                        <button type="button" class="leise" @onclick="() => Oeffnen(u, Umsatzdialog.Zuordnen)">Forderung zuordnen</button>
+                        <button type="button" class="leise" @onclick="() => Oeffnen(u, Umsatzdialog.Buchen)">Als @(u.RestCent > 0 ? "Einnahme" : "Ausgabe") buchen</button>
+                        @if (kassen.Count > 0) { <button type="button" class="leise" @onclick="() => Oeffnen(u, Umsatzdialog.Bargeld)">Bargeld</button> }
+                    }
+                </div>
+            }
+        </text>;
+
+    protected override async Task LadenAsync()
+    {
+        ansicht = await Dienst.AnsichtAsync(auchErledigte);
+        sichere = [.. ansicht.Umsaetze.Where(u => u.Vorschlag is { Sicher: true })];
+        darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        forderungen = await Zahlungen.ForderungenAsync(auchBezahlte: true);
+        (kategorien, kostenstellen, kassen) = (await Buchhaltung.KategorienAsync(), await Buchhaltung.KostenstellenAsync(), await Buchhaltung.KassenAsync());
+    }
 
     private static string Stand(Umsatzzeile u) => u.RestCent == 0 ? "zugeordnet" : u.RestCent != u.Umsatz.BetragCent ? "Rest offen" : u.Vorschlag is { } v ? (v.Sicher ? "eindeutiger Vorschlag" : "bitte prüfen") : "offen";
 
@@ -130,7 +148,53 @@
         _ => code,
     };
 
-    private Task EinlesenAsync(InputFileChangeEventArgs e) => AusfuehrenAsync(async () =>
+    private IReadOnlyList<Auswahleintrag> Forderungen(Umsatzzeile u) =>
+        [.. forderungen.Where(f => f.Stand != Forderungsstand.ImEinzug && (u.RestCent > 0 ? f.OffenCent > 0 : f.GezahltCent > 0))
+            .Select(f => new Auswahleintrag(f.Id, $"{f.Zahler}, RE{f.Nummer}", u.RestCent > 0 ? $"offen {Geld.Text(f.OffenCent)}" : $"gezahlt {Geld.Text(f.GezahltCent)}"))];
+
+    /// <summary>Vorbelegt mit der letzten Buchung zum selben Konto.</summary>
+    private void Oeffnen(Umsatzzeile u, Umsatzdialog art) => (dialog, wahl, teil, kontierung) = ((u, art), null, null, u.Zuletzt);
+
+    /// <summary>Immer nur eine Aktion zugleich, und nach einem Fehler neu laden: Ein Umsatz kann inzwischen erledigt sein.</summary>
+    private async Task TunAsync(Func<Task<NaechsteSchritte>>? aktion)
+    {
+        if (laeuft)
+        {
+            return;
+        }
+
+        laeuft = true;
+        try
+        {
+            if (!await AusfuehrenAsync(aktion) && aktion is not null)
+            {
+                await LadenAsync();
+            }
+        }
+        catch (FachlicherFehler)
+        {
+            // die Meldung der Aktion bleibt stehen
+        }
+        finally
+        {
+            laeuft = false;
+        }
+    }
+
+    private Task VorschlaegeAsync(Tabellenauswahl<Umsatzzeile> t) => SammelnAsync(t, async () =>
+    {
+        var mit = t.Zeilen.Where(z => z.Vorschlag is not null).ToDictionary(z => z.Umsatz.Id, z => z.Vorschlag!.Text);
+        var ohne = t.Zeilen.Where(z => z.Vorschlag is null).Select(z => new Ausgelassen(z.Umsatz.Id, z.Umsatz.Gegenname ?? "ohne Namen", "kein Vorschlag")).ToList();
+        if (mit.Count == 0)
+        {
+            throw new FachlicherFehler("KEIN_VORSCHLAG", "Zu den angehakten Umsätzen gibt es keinen Vorschlag.");
+        }
+
+        var s = await Dienst.BestaetigenAsync(mit);
+        return new Sammelergebnis(ohne.Count == 0 ? s : new NaechsteSchritte($"{s.Meldung} Ohne Vorschlag, noch angehakt: {string.Join("; ", ohne.Select(o => o.Name))}.", s.Schritte), ohne);
+    });
+
+    private Task EinlesenAsync(InputFileChangeEventArgs e) => TunAsync(async () =>
     {
         if (e.File.Size > CamtDatei.HoechstensBytes)
         {
@@ -143,50 +207,6 @@
         return await Dienst.EinlesenAsync(inhalt.ToArray());
     });
 
-    private Task BestaetigenAsync(IReadOnlyList<Umsatzzeile> zeilen) => AusfuehrenAsync(() => Dienst.BestaetigenAsync(zeilen.ToDictionary(z => z.Umsatz.Id, z => z.Vorschlag!.Text)));
-
-    private Task ZuordnenAsync(Umsatzzeile u) => wahl.GetValueOrDefault(u.Umsatz.Id) is { } f ? AusfuehrenAsync(() => Dienst.ZuordnenAsync(u.Umsatz.Id, f)) : Task.CompletedTask;
-
-    /// <summary>Vorbelegt mit der letzten Buchung zum selben Konto.</summary>
-    private Kontierung? Kontierung(Umsatzzeile u) => kontierung.TryGetValue(u.Umsatz.Id, out var k) ? k : u.Zuletzt;
-
-    private Task BuchenAsync(Umsatzzeile u) => Kontierung(u) is not { } k ? Task.CompletedTask : AusfuehrenAsync(async () =>
-    {
-        var s = await Buchhaltung.UmsatzBuchenAsync(u.Umsatz.Id, k, teile.GetValueOrDefault(u.Umsatz.Id) is { } e ? (long)Math.Round(e * 100, MidpointRounding.AwayFromZero) * Math.Sign(u.RestCent) : null);
-        teile.Remove(u.Umsatz.Id);
-        return s;
-    });
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        if (laeuft)
-        {
-            return;
-        }
-
-        (fehler, schritte, laeuft) = (null, null, true);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-
-        try
-        {
-            ansicht = await Dienst.AnsichtAsync(auchErledigte);
-            darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
-            forderungen = await Zahlungen.ForderungenAsync(auchBezahlte: true);
-            (kategorien, kostenstellen, kassen) = (await Buchhaltung.KategorienAsync(), await Buchhaltung.KostenstellenAsync(), await Buchhaltung.KassenAsync());
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler ??= f;
-        }
-
-        laeuft = false;
-    }
+    private Task BuchenAsync(Umsatzzeile u) => kontierung is not { } k ? Task.CompletedTask
+        : TunAsync(() => Buchhaltung.UmsatzBuchenAsync(u.Umsatz.Id, k, teil is { } e ? Cent(e) * Math.Sign(u.RestCent) : null));
 }

@@ -9,11 +9,11 @@
 @* Zusammengefasste Zahlen für Förderanträge, zum Drucken (UC-2407). *@
 <PageTitle>Zahlen für Förderanträge – VereinPerfekt</PageTitle>
 <div class="nur-bildschirm">
-    <p><a href="foerderung">Fördermittel</a></p>
-    <form class="filter" @onsubmit:preventDefault><label>Stichtag <input type="date" required @bind="stichtag" @bind:after="() => AusfuehrenAsync(null)" /></label> <button type="button" class="leise" data-drucken>Drucken</button></form>
+    <Seitenkopf Titel="Zahlen für Förderanträge" Zurueck="foerderung" ZurueckText="Fördermittel"><button type="button" class="leise" data-drucken>Drucken</button></Seitenkopf>
+    <form class="filter" @onsubmit:preventDefault><label>Stichtag <input type="date" required @bind="stichtag" @bind:after="() => AusfuehrenAsync(null)" /></label></form>
     <FehlerHinweis Fehler="Fehler" />
 </div>
-<h1>Zahlen für Förderanträge</h1>
+<h1 class="nur-druck">Zahlen für Förderanträge</h1>
 @if (z is { } x)
 {
     <p><strong>@x.Mitglieder Mitglieder</strong> am @x.Stichtag.ToString("dd.MM.yyyy")</p>
@@ -27,9 +27,13 @@
     </dl>
     @if (x.Teilnahme.Count > 0)
     {
-        <div class="rollbar" tabindex="0" role="region" aria-label="Teilnahme je Gruppe"><table class="auswertung">
-            <thead><tr><th scope="col">Gruppe</th><th scope="col">Termine mit Anwesenheit</th><th scope="col">Teilnehmende im Schnitt</th></tr></thead>
-            <tbody>@foreach (var g in x.Teilnahme) { <tr @key="g.Gruppe"><th scope="row">@g.Gruppe</th><td>@g.Termine</td><td>@g.ImSchnitt.ToString("0.#")</td></tr> }</tbody></table></div>
+        <Datentabelle Suchbar="false" Bezeichnung="Teilnahme je Gruppe" Zeilen="x.Teilnahme" Ausgabename="Teilnahme je Gruppe">
+            <Spalten>
+                <Spalte Titel="Gruppe" Wert="g => g.Gruppe" Haupt Filterbar="false" />
+                <Spalte Titel="Termine mit Anwesenheit" Wert="g => g.Termine" Zahl Filterbar="false" />
+                <Spalte Titel="Teilnehmende im Schnitt" Wert="g => g.ImSchnitt" Text="@(g => g.ImSchnitt.ToString("0.#"))" Zahl Filterbar="false" />
+            </Spalten>
+        </Datentabelle>
     }
 }
 
@@ -42,7 +46,10 @@
     protected override async Task LadenAsync() => z = await Dienst.ZahlenAsync(stichtag);
 
     private static RenderFragment Gruppen(string titel, IReadOnlyList<Antragsgruppe> gruppen) =>
-        @<div class="rollbar" tabindex="0" role="region" aria-label="@($"Mitglieder nach {titel}")"><table class="auswertung">
-            <thead><tr><th scope="col">@titel</th><th scope="col">Mitglieder</th></tr></thead>
-            <tbody>@foreach (var g in gruppen) { <tr @key="g.Name"><th scope="row">@g.Name</th><td>@(g.Anzahl?.ToString() ?? "–")</td></tr> }</tbody></table></div>;
+        @<Datentabelle Suchbar="false" Bezeichnung="@($"Mitglieder nach {titel}")" Zeilen="gruppen" Ausgabename="@($"Mitglieder nach {titel}")">
+            <Spalten>
+                <Spalte Titel="@titel" Wert="g => g.Name" Haupt Filterbar="false" />
+                <Spalte Titel="Mitglieder" Wert="g => g.Anzahl" Text="@(g => g.Anzahl?.ToString() ?? "–")" Zahl Filterbar="false" />
+            </Spalten>
+        </Datentabelle>;
 }

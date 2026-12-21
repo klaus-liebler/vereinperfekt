@@ -9,28 +9,45 @@
 @* Sponsoringpakete (UC-2402), gedruckt als Angebotsblatt für Gespräche. *@
 <PageTitle>Sponsoringpakete – VereinPerfekt</PageTitle>
 <div class="nur-bildschirm">
-    <p class="zurueck"><a data-webkern-zurueck href="sponsoren">Sponsoren</a></p>
-    <h1>Sponsoringpakete</h1>
+    <Seitenkopf Titel="Sponsoringpakete" Zurueck="sponsoren" ZurueckText="Sponsoren" Unterzeile="Änderungen gelten für neue Verträge">
+        @if (pakete is { } p)
+        {
+            @if (p.Count > 0) { <button type="button" class="leise" data-drucken>Als Angebotsblatt drucken</button> }
+            <Dialogfenster Knopf="Paket anlegen" Neu>
+                <Paketformular @key="p.Count" Kategorien="kategorien" Speichern="e => AusfuehrenAsync(async () => (await Dienst.PaketSpeichernAsync(null, e)).Folgeschritte)" />
+            </Dialogfenster>
+        }
+    </Seitenkopf>
     <NaechsteSchritteAnzeige Schritte="Schritte" />
     <FehlerHinweis Fehler="Fehler" />
+    @if (pakete is not null)
+    {
+        <Datentabelle Bezeichnung="Sponsoringpakete" Zeilen="pakete" Schluessel="p => p.Id" Kennung="t" Ausgabename="Sponsoringpakete" Leer="Noch kein Paket angelegt." Aktionen="Sammelaktionen">
+            <Spalten>
+                <Spalte Titel="Paket" Wert="p => p.Angaben.Bezeichnung" Haupt />
+                <Spalte Titel="Preis im Jahr" Kennung="preis" Wert="p => p.Angaben.JahrespreisCent / 100m" Text="p => Geld.Text(p.Angaben.JahrespreisCent)" Zahl Filterbar="false" />
+                <Spalte Titel="Verträge" Kennung="vergeben" Wert="p => p.Vergeben" Text="@(p => p.Angaben.Kontingent is { } k ? $"{p.Vergeben} von {k}" : $"{p.Vergeben}")" Zahl Filterbar="false" />
+                <Spalte Titel="Gegenleistungen" Wert="p => p.Angaben.Leistungen.Select(l => l.Text)" Breit Filterbar="false" />
+                <Spalte Titel="Einnahmen unter" Kennung="kategorie" Wert="p => p.Kategorie" Breit />
+                <Spalte Titel="Umsatzsteuer" Kennung="steuer" Wert="p => p.Angaben.UmsatzsteuerProzent" Text="@(p => p.Angaben.UmsatzsteuerProzent > 0 ? $"{p.Angaben.UmsatzsteuerProzent} %" : "keine")" Breit Zahl Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {p.Angaben.Bezeichnung}")">
+                        <button type="button" @onclick="() => dialog = p">Ändern</button>
+                        <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.PaketBeendenAsync(p.Id))">Nicht mehr anbieten</button>
+                    </Aktionsmenue>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    }
+    @if (dialog is { } d)
+    {
+        <Dialogfenster @key="d.Id" Titel="@($"{d.Angaben.Bezeichnung} ändern")" Offen Geschlossen="() => dialog = null">
+            <Paketformular Angaben="d.Angaben" Kategorien="kategorien" Speichern="e => AusfuehrenAsync(async () => (await Dienst.PaketSpeichernAsync(d.Id, e)).Folgeschritte)" />
+        </Dialogfenster>
+    }
 </div>
 @if (pakete is { } l)
 {
-    <div class="nur-bildschirm">
-        @if (l.Count > 0) { <p><button type="button" class="leise" data-drucken>Als Angebotsblatt drucken</button></p> } else { <p>Noch kein Paket angelegt.</p> }
-        @foreach (var p in l)
-        {
-            <Dialogfenster @key="p.Id"><Kopf>@p.Angaben.Bezeichnung: @Geld.Text(p.Angaben.JahrespreisCent) im Jahr <span class="status ok">@(p.Angaben.Kontingent is { } k ? $"{p.Vergeben} von {k} vergeben" : p.Vergeben == 1 ? "1 Vertrag" : $"{p.Vergeben} Verträge")</span></Kopf><ChildContent>
-                
-                <Paketformular Angaben="p.Angaben" Kategorien="kategorien" Speichern="e => AusfuehrenAsync(async () => (await Dienst.PaketSpeichernAsync(p.Id, e)).Folgeschritte)" />
-                <p class="fussnote">Änderungen gelten für neue Verträge.</p>
-                <button type="button" class="leise" aria-label="@($"{p.Angaben.Bezeichnung} nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.PaketBeendenAsync(p.Id))">Nicht mehr anbieten</button>
-            </ChildContent></Dialogfenster>
-        }
-        <Dialogfenster Knopf="Paket anlegen" Neu>
-            <Paketformular @key="l.Count" Kategorien="kategorien" Speichern="e => AusfuehrenAsync(async () => (await Dienst.PaketSpeichernAsync(null, e)).Folgeschritte)" />
-        </Dialogfenster>
-    </div>
     <article class="aushang vertrag nur-druck">
         <h1>Werden Sie Partner von @verein</h1>
         @foreach (var p in l)
@@ -48,7 +65,11 @@
 @code {
     private IReadOnlyList<Paketzeile>? pakete;
     private IReadOnlyList<Buchungskategorie> kategorien = [];
+    private Paketzeile? dialog;
     private string verein = "";
+
+    private RenderFragment<Tabellenauswahl<Paketzeile>> Sammelaktionen => a =>
+        @<button type="button" class="leise" @onclick="@(() => SammelnAsync(a, id => Dienst.PaketBeendenAsync(id), n => $"Ab morgen nicht mehr im Angebot: {(n == 1 ? "1 Paket" : $"{n} Pakete")}. Laufende Verträge bleiben."))">Nicht mehr anbieten</button>;
 
     protected override async Task LadenAsync()
     {

@@ -1,90 +1,79 @@
 @page "/finanzen/einzug/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject ZahlungsDienst Dienst
 
 @* Ein Einzug: Datei laden, gutgeschrieben buchen, Rückgaben. *@
 <PageTitle>Einzug – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="finanzen/einzug">Lastschrifteinzug</a></p>
-<h1>Einzug @ansicht?.Einzug.Ausfuehrung.ToString("dd.MM.yyyy")</h1>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<Seitenkopf Titel="@($"Einzug {ansicht?.Einzug.Ausfuehrung:dd.MM.yyyy}")" Zurueck="finanzen/einzug" ZurueckText="Lastschrifteinzug" Unterzeile="@(ansicht is null ? null : $"{ansicht.Einzug.Lastschriften} Lastschriften über zusammen {Geld.Text(ansicht.Einzug.SummeCent)}{(ansicht.Einzug.Verworfen ? ", verworfen" : "")}")">
+    @if (ansicht is { Einzug: { Verworfen: false } e } && darfFuehren)
+    {
+        @if (e.Gebucht == 0)
+        {
+            <button type="button" data-webkern-ja="Einzug verwerfen" data-webkern-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Die Forderungen sind danach wieder offen." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EinzugVerwerfenAsync(Id))">Nicht eingereicht: verwerfen</button>
+        }
+        @if (e.Gebucht < e.Lastschriften)
+        {
+            <Dialogfenster Knopf="Als bezahlt buchen" Titel="Einzug als bezahlt buchen">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EinzugBuchenAsync(Id, tag))" @onsubmit:preventDefault>
+                    <label>Von der Bank gutgeschrieben am <input type="date" required @bind="tag" /></label>
+                    <button type="submit" class="knopf">Als bezahlt buchen</button>
+                </form>
+            </Dialogfenster>
+        }
+        <form method="post" action="@($"finanzen/einzug/{Id}/datei")"><AntiforgeryToken /><button type="submit">SEPA-Datei laden</button></form>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (ansicht is { } a)
 {
-    <p>@a.Einzug.Lastschriften Lastschriften über zusammen <strong>@Geld.Text(a.Einzug.SummeCent)</strong>@(a.Einzug.Verworfen ? ", verworfen" : "")</p>
-    @if (darfFuehren && !a.Einzug.Verworfen)
-    {
-        <form method="post" action="@($"finanzen/einzug/{Id}/datei")">
-            <AntiforgeryToken />
-            <button type="submit">SEPA-Datei laden</button>
+    @if (darfFuehren && !a.Einzug.Verworfen) { <p class="fussnote">Die Datei (pain.008) reichen Sie im Online-Banking des Vereins ein. Sie enthält Bankverbindungen: Bitte danach löschen.</p> }
+    <Datentabelle Bezeichnung="Lastschriften" Zeilen="a.Lastschriften" Schluessel="l => l.Id" Kennung="t" Ausgabename="@($"Einzug {a.Einzug.Ausfuehrung:yyyy-MM-dd}")" Leer="Keine Lastschriften." Platzhalter="Name oder Nummer">
+        <Spalten>
+            <Spalte Titel="Wer zahlt" Kennung="zahler" Wert="l => l.Zahler" Haupt Vertraulich Context="l">@if (darfFuehren) { <a href="finanzen/person/@l.ZahlerPersonId">@l.Zahler</a> } else { @l.Zahler }</Spalte>
+            <Spalte Titel="Forderung" Wert="l => l.Forderung" Text="@(l => $"RE{l.Forderung}")" Breit />
+            <Spalte Titel="Konto" Wert="l => l.Konto" Vertraulich Breit />
+            <Spalte Titel="Betrag" Wert="l => l.BetragCent / 100m" Text="l => Geld.Text(l.BetragCent)" Zahl />
+            <Spalte Titel="Stand" Wert="l => Stand(l)" Context="l"><span class="status @(Stand(l) == "bezahlt" ? "ok" : "offen")">@Stand(l)</span></Spalte>
+            <Spalte Titel="Gebucht am" Kennung="gebucht" Wert="l => l.GebuchtAm" Breit Filterbar="false" />
+            <Spalte Titel="Zurück am" Kennung="zurueck" Wert="l => l.ZurueckAm" Breit Filterbar="false" />
+            <Spalte Titel="Grund laut Bank" Kennung="grund" Wert="l => l.Grund" Vertraulich Breit />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="l">
+                @if (darfFuehren && l is { GebuchtAm: not null, ZurueckAm: null }) { <button type="button" class="leise" aria-label="@($"Rücklastschrift zu Forderung {l.Forderung} buchen")" @onclick="() => (dialog, grund) = (l, null)">Zurückgegeben</button> }
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="d.Id" Titel="@($"Rücklastschrift: {d.Zahler}, {Geld.Text(d.BetragCent)}")" Offen Geschlossen="() => dialog = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RueckgabeBuchenAsync(d.Id, tag, grund))" @onsubmit:preventDefault>
+            <label>Zurückgegeben am <input type="date" required @bind="tag" /></label>
+            <label>Grund laut Bank <input maxlength="200" @bind="grund" /></label>
+            <button type="submit" class="knopf">Rücklastschrift buchen</button>
         </form>
-        <p class="fussnote">Die Datei (pain.008) reichen Sie im Online-Banking des Vereins ein. Sie enthält Bankverbindungen: Bitte danach löschen.</p>
-        @if (a.Einzug.Gebucht < a.Einzug.Lastschriften)
-        {
-            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.EinzugBuchenAsync(Id, tag))" @onsubmit:preventDefault>
-                <label>Von der Bank gutgeschrieben am <input type="date" @bind="tag" /></label>
-                <button type="submit">Als bezahlt buchen</button>
-            </form>
-            @if (a.Einzug.Gebucht == 0)
-            {
-                <p><button type="button" data-webkern-ja="Einzug verwerfen" data-webkern-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Die Forderungen sind danach wieder offen." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EinzugVerwerfenAsync(Id))">Nicht eingereicht: verwerfen</button></p>
-            }
-        }
-    }
-    @foreach (var l in a.Lastschriften)
-    {
-        <Dialogfenster><Kopf>@l.Zahler: @Geld.Text(l.BetragCent)@(l.ZurueckAm is not null ? " (zurückgegeben)" : l.GebuchtAm is not null ? " (bezahlt)" : "")</Kopf><ChildContent>
-            
-            <p>Forderung @l.Forderung, Konto @l.Konto@(l.GebuchtAm is { } g ? $", gebucht am {g:dd.MM.yyyy}" : "")@(l.ZurueckAm is { } z ? $", zurück am {z:dd.MM.yyyy}" : "")@(l.Grund is { } w ? $": {w}" : "")</p>
-            @if (darfFuehren && l is { GebuchtAm: not null, ZurueckAm: null })
-            {
-                <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.RueckgabeBuchenAsync(l.Id, tag, grund))" @onsubmit:preventDefault>
-                    <label>Zurückgegeben am <input type="date" @bind="tag" /></label>
-                    <label>Grund laut Bank <input maxlength="200" @bind="grund" /></label>
-                    <button type="submit" class="leise" aria-label="@($"Rücklastschrift zu Forderung {l.Forderung} buchen")">Rücklastschrift buchen</button>
-                </form>
-            }
-        </ChildContent></Dialogfenster>
-    }
+    </Dialogfenster>
 }
 
 @code {
     [Parameter] public Guid Id { get; set; }
 
     private Einzugsansicht? ansicht;
-    private FachlicherFehler? fehler;
-    private NaechsteSchritte? schritte;
+    private Lastschriftzeile? dialog;
     private bool darfFuehren;
     private DateOnly tag;
     private string? grund;
 
-    protected override Task OnParametersSetAsync()
-    {
-        tag = Dienst.Heute;
-        return AusfuehrenAsync(null);
-    }
+    private static string Stand(Lastschriftzeile l) => l.ZurueckAm is not null ? "zurückgegeben" : l.GebuchtAm is not null ? "bezahlt" : "noch nicht gebucht";
 
-    private async Task LadenAsync()
+    protected override async Task LadenAsync()
     {
+        tag = tag == default ? Dienst.Heute : tag;
         ansicht = await Dienst.EinzugAsync(Id) ?? throw new FachlicherFehler("EINZUG_UNBEKANNT", "Diesen Einzug gibt es nicht.");
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
-        grund = null;
-    }
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
-    {
-        (fehler, schritte) = (null, null);
-        StateHasChanged();
-        try
-        {
-            schritte = aktion is null ? null : await aktion();
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
     }
 }

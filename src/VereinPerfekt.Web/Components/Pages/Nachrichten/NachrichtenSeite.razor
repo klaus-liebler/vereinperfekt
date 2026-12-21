@@ -1,109 +1,69 @@
 @page "/nachrichten"
+@rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Kommunikation
 @using VereinPerfekt.Domain.Kommunikation
 @inject NachrichtenDienst Dienst
 @inject NavigationManager Navigation
 
+@* Nachrichten der Leitung an ihre Gruppe (UC-403). *@
 <PageTitle>Nachrichten – VereinPerfekt</PageTitle>
-
-@* Nachrichten der Leitung an ihre Gruppe (UC-403). Statisch gerendert mit einfachen Formularen (FA-401). *@
-<h1>Nachrichten</h1>
-<p class="einleitung">Nachrichten der Übungsleitung an ihre Gruppe. Bei Minderjährigen geht jede Nachricht immer auch an die Eltern.</p>
-
-@if (fehler is not null)
-{
-    <p class="hinweis" role="alert">@fehler</p>
-}
-
-<div class="spalten erfassung">
-    <section aria-labelledby="liste">
-        <h2 id="liste">Alle Nachrichten</h2>
-        @if (zeilen.Count == 0)
-        {
-            <p>Noch keine Nachrichten.</p>
-        }
-        <ul class="fundliste">
-            @foreach (var z in zeilen)
-            {
-                <li class="@(z.Ungelesen ? "dringend" : null)">
-                    <p class="fund-kopf"><a href="@($"nachrichten/{z.Id}")"><strong>@z.Betreff</strong></a>
-                        @if (z.Ungelesen)
-                        {
-                            <span class="status offen">noch nicht gelesen</span>
-                        }
-                    </p>
-                    <p>@z.Gruppe · @(z.VonMir ? "von mir" : $"von {z.Von}") · @Vereinszeit.Lokal(z.Gesendet).ToString("dd.MM.yyyy HH:mm")</p>
-                </li>
-            }
-        </ul>
-    </section>
-
+<Seitenkopf Titel="Nachrichten" Unterzeile="Bei Minderjährigen geht jede Nachricht immer auch an die Eltern">
     @if (gruppen.Count > 0)
     {
-        <section aria-labelledby="neu">
-            <h2 id="neu">Nachricht schreiben</h2>
-            <form class="formular" method="post" @formname="senden" @onsubmit="SendenAsync">
-                <AntiforgeryToken />
-                <label>
-                    Gruppe
-                    <select name="EinheitId">
-                        @foreach (var g in gruppen)
-                        {
-                            <option value="@g.EinheitId" selected="@(g.EinheitId == EinheitId)">@g.Name</option>
-                        }
-                    </select>
-                </label>
-                <label>
-                    Empfänger
-                    <select name="Kreis">
-                        @foreach (var k in Enum.GetValues<Empfaengerkreis>())
-                        {
-                            <option value="@k" selected="@(k == Kreis)">@Anzeige.Text(k)</option>
-                        }
-                    </select>
-                </label>
-                <label>Betreff <input name="Betreff" value="@Betreff" maxlength="@Nachrichtenregeln.HoechstlaengeBetreff" required /></label>
-                <label>Nachricht <textarea name="Text" rows="8" maxlength="@Nachrichtenregeln.HoechstlaengeText" required>@Text</textarea></label>
+        <Dialogfenster Knopf="Nachricht" Titel="Nachricht an die Gruppe" Neu>
+            <form class="formular" @onsubmit="SendenAsync" @onsubmit:preventDefault>
+                <label>Gruppe <select @bind="einheit">@foreach (var g in gruppen) { <option value="@g.EinheitId">@g.Name</option> }</select></label>
+                <label>Empfänger <select @bind="kreis">@foreach (var k in Enum.GetValues<Empfaengerkreis>()) { <option value="@k">@Anzeige.Text(k)</option> }</select></label>
+                <label>Betreff <input maxlength="@Nachrichtenregeln.HoechstlaengeBetreff" required @bind="betreff" /></label>
+                <label>Nachricht <textarea rows="8" maxlength="@Nachrichtenregeln.HoechstlaengeText" required @bind="text"></textarea></label>
                 <p class="fussnote">Der Text geht auch per Mail an alle Empfänger: bitte nichts Vertrauliches über einzelne Personen schreiben.</p>
-                <button type="submit" class="knopf">An die Gruppe senden</button>
+                <button type="submit">An die Gruppe senden</button>
             </form>
-        </section>
+        </Dialogfenster>
     }
-</div>
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+@if (zeilen is not null)
+{
+    <Datentabelle Bezeichnung="Nachrichten" Zeilen="zeilen" Kennung="t" Ausgabename="Nachrichten" Platzhalter="Betreff oder Gruppe" Leer="Noch keine Nachrichten." Zeilenklasse="@(z => z.Ungelesen ? "dringend" : null)">
+        <Spalten>
+            <Spalte Titel="Betreff" Wert="z => z.Betreff" Haupt Context="z"><a href="nachrichten/@z.Id">@z.Betreff</a></Spalte>
+            <Spalte Titel="Gruppe" Wert="z => z.Gruppe" Filterbar />
+            <Spalte Titel="Von" Wert="@(z => z.VonMir ? "von mir" : z.Von)" Filterbar Vertraulich />
+            <Spalte Titel="Gesendet" Wert="z => Vereinszeit.Lokal(z.Gesendet)" Filterbar="false" />
+            <Spalte Titel="Stand" Wert="@(z => z.Ungelesen ? "noch nicht gelesen" : "gelesen")" Filterbar Context="z">@if (z.Ungelesen) { <span class="status offen">noch nicht gelesen</span> }</Spalte>
+        </Spalten>
+    </Datentabelle>
+}
 
 @code {
-    private IReadOnlyList<NachrichtZeile> zeilen = [];
+    private IReadOnlyList<NachrichtZeile>? zeilen;
     private IReadOnlyList<Einheitsangaben> gruppen = [];
-    private string? fehler;
+    private Guid einheit;
+    private Empfaengerkreis kreis;
+    private string? betreff, text;
 
-    [SupplyParameterFromForm] private Guid EinheitId { get; set; }
-
-    [SupplyParameterFromForm] private Empfaengerkreis Kreis { get; set; }
-
-    [SupplyParameterFromForm] private string? Betreff { get; set; }
-
-    [SupplyParameterFromForm] private string? Text { get; set; }
-
-    protected override async Task OnInitializedAsync()
+    protected override async Task LadenAsync()
     {
-        zeilen = await Dienst.ListeAsync();
+        var neu = await Dienst.ListeAsync();
         gruppen = await Dienst.GruppenAsync();
+        einheit = gruppen.Any(g => g.EinheitId == einheit) ? einheit : gruppen.FirstOrDefault()?.EinheitId ?? Guid.Empty;
+        zeilen = neu;
     }
 
+    /// <summary>Danach gleich zur Nachricht, dort steht der Lesestand.</summary>
     private async Task SendenAsync()
     {
-        Guid id;
-        try
+        var id = Guid.Empty;
+        if (await AusfuehrenAsync(async () =>
         {
-            id = await Dienst.SendenAsync(EinheitId, Kreis, Betreff, Text);
-        }
-        catch (FachlicherFehler f)
+            id = await Dienst.SendenAsync(einheit, kreis, betreff, text);
+            return null!;
+        }))
         {
-            fehler = f.Message;
-            return;
+            Navigation.NavigateTo($"nachrichten/{id}");
         }
-
-        Navigation.NavigateTo($"nachrichten/{id}");   // Weiterleitung: Neuladen schickt die Nachricht nicht noch einmal
     }
 }
