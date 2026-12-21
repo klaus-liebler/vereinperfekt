@@ -47,18 +47,8 @@ public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenban
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
         var dienst = t.Dienst(db, Demodaten.Vorfuehrperson, Heute);
-        (await dienst.ListeAsync(new(2025, 12, 31), suche: "Kortmann", abbruch: A)).Count.ShouldBe(1);
-        (await dienst.ListeAsync(new(2026, 1, 1), suche: "Kortmann", abbruch: A)).ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task Suche_ist_fehlertolerant_bei_Umlauten()
-    {
-        t.SicherstellenOderUeberspringen();
-        await using var db = t.Neu();
-        var dienst = t.Dienst(db, Demodaten.Vorfuehrperson, Heute);
-        (await dienst.ListeAsync(Heute, suche: "hoelscher", abbruch: A)).Single().Sortiername.ShouldBe("Hölscher, Mia");
-        (await dienst.ListeAsync(Heute, suche: "Bussmann", abbruch: A)).Single().Sortiername.ShouldBe("Bußmann, Günter");
+        (await dienst.ListeAsync(new(2025, 12, 31), abbruch: A)).ShouldContain(z => z.Sortiername.StartsWith("Kortmann"));
+        (await dienst.ListeAsync(new(2026, 1, 1), abbruch: A)).ShouldNotContain(z => z.Sortiername.StartsWith("Kortmann"));
     }
 
     [Fact]
@@ -188,6 +178,6 @@ public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenban
         var schritte = await t.Dienst(db, Demodaten.Vorfuehrperson, Heute).AustretenAsync(petra, new(2027, 1, 1), null, A);
         schritte.Hauptschritt!.Text.ShouldBe("Funktionen der Person prüfen");
         await using var db2 = t.Neu();
-        (await t.Dienst(db2, Demodaten.Vorfuehrperson, Heute).ListeAsync(new(2027, 1, 1), suche: "Lohmann", abbruch: A)).ShouldBeEmpty();
+        (await t.Dienst(db2, Demodaten.Vorfuehrperson, Heute).ListeAsync(new(2027, 1, 1), abbruch: A)).ShouldNotContain(z => z.Sortiername.StartsWith("Lohmann"));
     }
 }

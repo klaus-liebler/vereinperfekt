@@ -1,71 +1,57 @@
 @page "/mitglieder"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @inject MitgliederDienst Dienst
+@inject SammelDienst Sammel
 @inject VereinsprofilDienst Profile
 @inject NavigationManager Navigation
 
 <PageTitle>Mitglieder – VereinPerfekt</PageTitle>
 
-<Seitenkopf Titel="Mitglieder" Angesagt Unterzeile="@(freigabe is { Erlaubt: true } ? $"{zeilen.Count} Personen sind am {stichtag:dd.MM.yyyy} Mitglied{(einheitId is null ? "" : " in der gewählten Einheit")}" : null)">
+<Seitenkopf Titel="Mitglieder" Angesagt Unterzeile="@(freigabe is { Erlaubt: true } ? $"{zeilen.Count} Personen sind am {stichtag:dd.MM.yyyy} Mitglied{(einheit is null ? "" : $" in {einheit.Name}")}" : null)">
     @if (freigabe is { Erlaubt: true })
     {
         <a href="mitglieder/gruppen">Organigramm</a>
         <a href="mitglieder/antraege">Online-Anträge</a>
-        <a class="knopf" href="mitglieder/aufnehmen">Mitglied aufnehmen</a>
+        <a class="knopf" href="mitglieder/aufnehmen">+ Mitglied aufnehmen</a>
     }
 </Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
 
 @if (freigabe is { Erlaubt: false })
 {
     <p class="hinweis" role="alert">@freigabe.Erklaerung</p>
 }
-else
+else if (freigabe is not null)
 {
-    <form class="filter flaeche" @onsubmit="LadenAsync" @onsubmit:preventDefault>
-        <label>Stichtag <input type="date" @bind="stichtag" @bind:after="FilternAsync" /></label>
-        <label>
-            @(profil?.Vorlage.Abteilung ?? "Abteilung")/Gruppe
-            <select @bind="einheitId" @bind:after="FilternAsync">
-                <option value="">alle</option>
-                @foreach (var e in einheiten.Where(e => e.Art != Einheitsart.Verein))
-                {
-                    <option value="@e.EinheitId">@e.Name</option>
-                }
-            </select>
-        </label>
-        <label>Suche <input type="search" data-webkern-merken="@(RendererInfo.IsInteractive && geladen ? "bereit" : null)" @bind="suche" @bind:event="oninput" @bind:after="LadenAsync" placeholder="Name oder Nummer" /></label>
-    </form>
-
-    <div class="rollbar flaeche tabelle">
-        <table>
-            <caption class="unsichtbar">Mitglieder am @stichtag.ToString("dd.MM.yyyy")</caption>
-            <thead>
-                <tr><th scope="col">Nr.</th><th scope="col">Name</th><th scope="col">Alter</th><th scope="col" class="breit">@(profil?.Gliederung ?? "Abteilungen und Gruppen")</th><th scope="col" class="breit">Funktionen</th></tr>
-            </thead>
-            <tbody>
-                @foreach (var z in zeilen)
-                {
-                    <tr @key="z.PersonId">
-                        <td>@z.Nummer</td>
-                        <td><a href="personen/@z.PersonId">@z.Sortiername</a></td>
-                        <td>@z.Alter</td>
-                        <td class="breit">@string.Join(", ", z.Einheiten)</td>
-                        <td class="breit">@foreach (var r in z.Rollen) { <span class="marker">@r</span> }</td>
-                    </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+    <Datentabelle Bezeichnung="@($"Mitglieder am {stichtag:dd.MM.yyyy}")" Zeilen="zeilen" Schluessel="z => z.PersonId" Kennung="t" Platzhalter="Name, Nummer, Gruppe" Ausgabename="@($"Mitglieder {stichtag:yyyy-MM-dd}")"
+                  BeimAusgeben="a => Sammel.AusgabeFesthaltenAsync(a.Zeilen, a.Spalten, a.Format)" Aktionen="@(verwalten ? Sammelaktionen : null)">
+        <Filterzusatz>
+            <label>Stichtag <input type="date" @bind="stichtag" @bind:after="AdresseAsync" /></label>
+            @if (einheit is not null) { <button type="button" class="leise" aria-label="@($"Nicht mehr auf {einheit.Name} einschränken")" @onclick="AlleAsync">nur @einheit.Name ×</button> }
+        </Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Nr." Kennung="nr" Wert="z => z.Nummer" Zahl />
+            <Spalte Titel="Name" Wert="z => z.Sortiername" Haupt Context="z"><a href="personen/@z.PersonId">@z.Sortiername</a></Spalte>
+            <Spalte Titel="Alter" Wert="z => z.Alter" Zahl Filterwert="@(z => z.Alter is { } alter ? Anzeige.Text(Altersgruppen.Von(alter)) : null)" />
+            <Spalte Titel="@(profil?.Gliederung ?? "Abteilungen und Gruppen")" Kennung="gruppe" Wert="z => z.Einheiten" Breit Filterbar />
+            <Spalte Titel="Funktionen" Wert="z => z.Rollen" Breit Context="z">@foreach (var r in z.Rollen) { <span class="marker">@r</span> }</Spalte>
+            <Spalte Titel="Status" Wert="z => z.Status" Breit />
+            <Spalte Titel="Mitglied seit" Kennung="seit" Wert="z => z.Seit" Breit />
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {
     private Freigabe? freigabe;
     private Vereinsprofil? profil;
-    private DateOnly stichtag;
-    private Guid? einheitId;
-    private string? suche;
-    private bool geladen;
+    private DateOnly stichtag, ab, zum;
+    private Einheitsangaben? einheit;
+    private Guid? ziel;
+    private string? grund;
+    private bool verwalten;
     private IReadOnlyList<Einheitsangaben> einheiten = [];
     private IReadOnlyList<MitgliedZeile> zeilen = [];
 
@@ -73,27 +59,57 @@ else
 
     [SupplyParameterFromQuery(Name = "am")] private string? Am { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    private RenderFragment<Tabellenauswahl<MitgliedZeile>> Sammelaktionen => a =>
+        @<text>
+            <Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben">
+                <Rundschreibenformular An="@Zahl(a)" Senden="(betreff, text) => SammelnAsync(a, () => Sammel.RundschreibenAsync(a.Schluessel, betreff, text))" />
+            </Dialogfenster>
+            <Dialogfenster Knopf="Zu Gruppe hinzufügen">
+                <form class="formular" @onsubmit="() => SammelnAsync(a, () => Sammel.ZuGruppeAsync(a.Schluessel, ziel ?? default, ab))" @onsubmit:preventDefault>
+                    <p>@Zahl(a) kommen dazu. Zu einer Gruppe gehört immer auch ihre Abteilung. Bisherige Gruppen bleiben.</p>
+                    <label>Gruppe <select required @bind="ziel"><option value="">bitte wählen</option>@foreach (var e in einheiten.Where(e => GliederungsDienst.Arten.Contains(e.Art))) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                    <label>dabei ab <input type="date" required @bind="ab" /></label>
+                    <button type="submit">Hinzufügen</button>
+                </form>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Austritt" Titel="@($"Austritt: {Zahl(a)}")">
+                <form class="formular" @onsubmit="() => SammelnAsync(a, () => Sammel.AustretenAsync(a.Schluessel, zum, grund))" @onsubmit:preventDefault>
+                    <p>@string.Join("; ", a.Zeilen.Take(8).Select(z => z.Sortiername))@(a.Anzahl > 8 ? $" und {a.Anzahl - 8} weitere" : "")</p>
+                    <p>Alle Mitgliedschaften enden zu diesem Tag, auch in den Gruppen. Die Akten bleiben, bis die Aufbewahrungsfrist abläuft.</p>
+                    <label>Austritt zum <input type="date" required @bind="zum" /></label>
+                    <label>Grund (freiwillig) <input maxlength="200" @bind="grund" /></label>
+                    <button type="submit">Austritt für @Zahl(a) erfassen</button>
+                </form>
+            </Dialogfenster>
+        </text>;
+
+    private static string Zahl(Tabellenauswahl<MitgliedZeile> a) => a.Anzahl == 1 ? "1 Mitglied" : $"{a.Anzahl} Mitglieder";
+
+    protected override async Task LadenAsync()
     {
         stichtag = DateOnly.TryParseExact(Am, "yyyy-MM-dd", out var am) ? am : Dienst.Heute;
-        einheitId = Guid.TryParse(Einheit, out var e) ? e : null;
-        profil = await Profile.ProfilAsync(stichtag);
-        freigabe = await Dienst.DarfLesenAsync();
+        if (freigabe is null)
+        {
+            (ab, zum) = (Dienst.Heute, new(Dienst.Heute.Year, 12, 31));
+            profil = await Profile.ProfilAsync(stichtag);
+            freigabe = await Dienst.DarfLesenAsync();
+            verwalten = (await Dienst.DarfVerwaltenAsync()).Erlaubt;
+        }
+
         if (freigabe.Erlaubt)
         {
             einheiten = await Dienst.EinheitenAsync(stichtag);
-            await LadenAsync();
+            einheit = Guid.TryParse(Einheit, out var id) ? einheiten.FirstOrDefault(e => e.EinheitId == id) : null;
+            zeilen = await Dienst.ListeAsync(stichtag, einheit?.EinheitId);
         }
-
-        geladen = true;
     }
 
-    /// <summary>Gruppe und Stichtag stehen in der Adresse, der Suchtext nicht: Er nennt meist eine Person.</summary>
-    private Task FilternAsync()
+    private void AlleAsync()
     {
-        Listenadresse.Setzen(Navigation, Listenadresse.Bilden("mitglieder", ("einheit", einheitId?.ToString()), ("am", stichtag == Dienst.Heute ? null : stichtag.ToString("yyyy-MM-dd"))));
-        return LadenAsync();
+        einheit = null;
+        AdresseAsync();
     }
 
-    private async Task LadenAsync() => zeilen = await Dienst.ListeAsync(stichtag, einheitId, suche);
+    private void AdresseAsync() =>
+        Listenadresse.Setzen(Navigation, Listenadresse.Bilden("mitglieder", ("einheit", einheit?.EinheitId.ToString()), ("am", stichtag == Dienst.Heute ? null : stichtag.ToString("yyyy-MM-dd"))));
 }

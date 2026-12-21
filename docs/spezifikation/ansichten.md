@@ -1,0 +1,48 @@
+# Ansichtsarten
+
+Festlegung von Klaus (21.12.2026): Verwaltungsseiten kommen mit wenigen Ansichtsarten aus, und Hinzufügen, Ändern und Ansehen sehen überall gleich aus (Q-33, Q-34).
+Diese Datei ordnet jede Seite einer Art zu. Neue Seiten hier eintragen.
+
+## Die Arten
+
+| Art | Wann | Baustein |
+|---|---|---|
+| **Tabelle** | viele gleichartige Einträge | `Datentabelle` (webkern): Suche, Mehrfachfilter, Sortieren, Nachladen, Häkchen, Aktionen, Export |
+| **Baumtabelle** | Einträge mit Über- und Unterordnung | `Datentabelle` mit `Ueber` |
+| **Panels** | wenige Einträge mit viel Inhalt, über die man einzeln entscheidet | Panel-Liste |
+| **Kalender** | Einträge mit Beginn und Ende | Kalender-Baustein, mit denselben Filtern; bei Terminen Umschalter Tabelle/Kalender |
+| **Formular** | Einstellungen, die es einmal gibt, und Abläufe in Schritten | `form.formular` |
+
+**Detailansicht:** Der Name in der Tabelle führt auf eine eigene Seite: Kopf mit Zurück, Kennzahlen, Angaben, darunter Abschnitte (jeder wieder eine der fünf Arten).
+Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansicht.
+**Hinzufügen:** oben rechts im Seitenkopf bzw. in der Abschnittsüberschrift, „+ …“, öffnet einen Dialog; mehrschrittige Abläufe öffnen eine Formularseite.
+**Ändern:** im `Aktionsmenue` der Zeile oder oben auf der Detailseite, öffnet denselben Dialog wie das Hinzufügen, nur ausgefüllt.
+
+## Zuordnung
+
+| Art | Seiten |
+|---|---|
+| Tabelle | Mitglieder, Räume und Plätze, Ausstattung, Reservierungen, Inventar, Turniere, Auswärtsturniere, Fremdergebnisse, Veranstaltungen, Läufe (Anmeldungen, Ergebnisse), Aufgaben, Beschlüsse, Ordnungen, Sponsoren, Pakete, Förderanträge, Spendenaktionen, Buchungen, Barkasse, Offene Forderungen, Spenden, Kategorien, Pflichtstunden, Vergütung, Auszahlungen, Beitragslauf und Einzug (Positionen), Kassenprüfungen, Ehrungen, Geburtstage, Verbände, Nachrichten, Postausgang, Shop (Artikel, Bestellungen, Absatz), Fundsachen, Saalpläne, Vorlagen, Ferien, Kader und Anwesenheit |
+| Baumtabelle | Organigramm; Kategorien der Buchhaltung, sobald sie Ebenen bekommen |
+| Panels | Online-Anträge, Freigabe von Abrechnungen, Kontoauszug zuordnen, Verlustmeldungen |
+| Kalender | Belegungsplan, Training und Proben, Veranstaltungen (Umschalter) |
+| Formular | Vereinsprofil, Regeln aus der Satzung, Einbettung, Vereinskonto, Mitglied aufnehmen, Turnier und Training anlegen, Mitgliederimport, Beitragslauf und Einzug vorbereiten |
+| Detailseite | Person, Raum, Gegenstand, Veranstaltung, Versammlung, Turnier (Einstellungen), Auswärtsturnier, Lauf, Sponsor, Vertrag, Förderantrag, Ordnung, Artikel, Gruppe, Kartenverkauf |
+
+## Ausnahmen
+
+Von selbst ausgenommen: Regiepult und Hallenregie, Monitore, Live-Seiten, Feld-Eingabe, Einlass-Scanner, Toranimation, Urkunden und Druckseiten (Aushänge, Etiketten, Leihvertrag, Berichte).
+
+Von Klaus am 21.12.2026 bestätigt; weitere nur nach Rückfrage bei ihm:
+
+| Seite | Warum anders |
+|---|---|
+| Startseite „Heute“ | Übersicht aus Kacheln, keine Liste |
+| Turnierleitung am Spieltag, Startbereich beim Lauf | Bedienung unter Zeitdruck, Eingabe direkt am Spiel |
+| Sitzung durchführen | geführter Ablauf entlang der Tagesordnung |
+| Abendkasse, Shop-Ausgabe | große Schaltflächen am Tresen |
+| Saalplan und Sitzplatzwahl | Zeichnung |
+| Seiten für Gäste (Antrag, Shop, Karten, Lauf- und Turniermeldung, Spenden, Service, Mangel und Verlust melden) | keine Verwaltung |
+| Eigene Seiten der Mitglieder (Meine Beiträge, Meine Abrechnung, Kalender-Abo, Mitteilungen, Teilhabeprofil) | wenige eigene Angaben, meist auf dem Handy |
+| Auswertungen (Statistik, Jahresabschluss, Förderzahlen, Beitragsordnung) | feste Zahlentafeln mit Summen: Tabelle mit Export, aber ohne Filter und Häkchen |
+| Tabellenstand und Spielplan im Turnier | Reihenfolge ist das Ergebnis und bleibt fest |

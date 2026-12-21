@@ -5,8 +5,9 @@ using VereinPerfekt.Domain.Verein;
 namespace VereinPerfekt.Application.Mitglieder;
 
 /// <summary>Zeile der Mitgliederliste zum Stichtag.</summary>
+/// <param name="Seit">Beginn der laufenden Mitgliedschaft, auch wenn sich der Status seither geändert hat.</param>
 public sealed record MitgliedZeile(Guid PersonId, int? Nummer, string Sortiername, string Anzeigename, DateOnly? Geburtsdatum, int? Alter,
-    IReadOnlyList<string> Einheiten, IReadOnlyList<string> Rollen);
+    IReadOnlyList<string> Einheiten, IReadOnlyList<string> Rollen, string Status, DateOnly Seit);
 
 /// <summary>Aufnahme eines Mitglieds (UC-202). Abteilungen zusätzlich zur Vereinsmitgliedschaft.</summary>
 public sealed record Aufnahme(string Vorname, string Nachname, DateOnly Geburtsdatum, Geschlecht Geschlecht, DateOnly Eintritt,

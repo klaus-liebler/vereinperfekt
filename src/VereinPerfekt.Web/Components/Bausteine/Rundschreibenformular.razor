@@ -1,0 +1,17 @@
+@using VereinPerfekt.Domain.Kommunikation
+@* Inhalt des Dialogs „Mail schreiben“ für angehakte Zeilen; gesendet wird über den Postausgang. *@
+<form class="formular" @onsubmit="() => Senden(betreff, text)" @onsubmit:preventDefault>
+    <p>Geht an @An, bei Minderjährigen an die Eltern. Jede Person bekommt es einmal, die Adressen der anderen sieht niemand.</p>
+    <label>Betreff <input required maxlength="@Nachrichtenregeln.HoechstlaengeBetreff" @bind="betreff" /></label>
+    <label>Text <textarea required rows="8" maxlength="@Nachrichtenregeln.HoechstlaengeText" @bind="text"></textarea></label>
+    <button type="submit">Senden</button>
+</form>
+
+@code {
+    private string betreff = "", text = "";
+
+    /// <summary>Empfänger in Worten, z. B. „12 Mitglieder“.</summary>
+    [Parameter, EditorRequired] public string An { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public Func<string, string, Task> Senden { get; set; } = default!;
+}

@@ -10,14 +10,19 @@ namespace VereinPerfekt.Application.Kommunikation;
 internal static class Familienpost
 {
     /// <returns>Erreichte Personen.</returns>
-    public static async Task<int> AnAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, string link, string betreff, string text, string anlass, CancellationToken abbruch)
+    public static async Task<int> AnAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, string link, string betreff, string text, string anlass, CancellationToken abbruch) =>
+        (await ZustellenAsync(db, postausgang, vorgang, heute, personen, link, betreff, text, anlass, abbruch)).Erreicht;
+
+    /// <returns>Erreichte Personen und die Angeschriebenen, für die niemand erreichbar ist.</returns>
+    public static async Task<(int Erreicht, IReadOnlyList<Guid> Nicht)> ZustellenAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, string link, string betreff, string text, string anlass, CancellationToken abbruch)
     {
         if (personen.Count == 0)
         {
-            return 0;
+            return (0, []);
         }
 
-        var an = (await Versammlungsrechte.EmpfaengerAsync(db, personen.Select(p => new Teilnahmeberechtigt(p, "ohne Stimme")).ToList(), heute, abbruch)).Select(e => e.Person).Distinct().ToList();
+        var paare = await Versammlungsrechte.EmpfaengerAsync(db, personen.Select(p => new Teilnahmeberechtigt(p, "ohne Stimme")).ToList(), heute, abbruch);
+        var an = paare.Select(e => e.Person).Distinct().ToList();
         var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, betreff, "Einzelheiten stehen in VereinPerfekt.", link, anlass, abbruch)).ToHashSet();
         foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
         {
@@ -25,6 +30,6 @@ internal static class Familienpost
             erreicht.Add(person);
         }
 
-        return erreicht.Count;
+        return (erreicht.Count, personen.Except(paare.Where(p => erreicht.Contains(p.Person)).Select(p => p.Fuer)).ToList());
     }
 }

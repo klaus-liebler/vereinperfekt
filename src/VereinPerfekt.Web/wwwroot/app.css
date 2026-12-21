@@ -680,13 +680,15 @@ button[data-webkern-oeffnet]:not(.webkern-fensterzeile) { margin: 0 .5rem .5rem 
 .webkern-fenster form.formular { max-width: none; }
 
 /* Organigramm */
-#inhalt .webkern-baum-rollbar { background: var(--vp-flaeche); border: 1px solid var(--vp-linie); border-radius: 12px; }
-.webkern-baum :is(th, td) { padding: .5rem .75rem; vertical-align: middle; text-align: left; }
-.webkern-baum :is(th, td).betrag { text-align: right; }
-.webkern-baum td small { display: block; color: var(--vp-leise); }
-.webkern-baum :is(.schmal, .zeilenaktionen) { white-space: nowrap; }
-.webkern-baum tr.gewaehlt { background: var(--vp-schwach); }
-.zeilenaktionen button { min-width: 2.75rem; margin: 0; }
+#inhalt .webkern-tabelle-rollbar { background: var(--vp-flaeche); border: 1px solid var(--vp-linie); border-radius: 12px; }
+.webkern-tabelle :is(th, td) { padding: .5rem .75rem; vertical-align: middle; text-align: left; }
+#inhalt .webkern-tabelle tbody th { font-weight: 600; background: inherit; }
+.webkern-tabelle tbody tr:last-child > * { border-bottom: 0; }
+.webkern-tabelle :is(th, td).webkern-zahl { text-align: right; }
+.webkern-tabelle td small { display: block; color: var(--vp-leise); }
+.webkern-tabelle :is(.schmal, .zeilenaktionen, .status) { white-space: nowrap; }
+.webkern-tabelle tr.gewaehlt { background: var(--vp-schwach); }
+.webkern-tabelle .webkern-auswahlleiste > button { margin: 0; }
 .zeilenaktionen .webkern-menue button { white-space: nowrap; }
 .knopfreihe:has(+ [data-webkern-oeffnet]) { display: inline-flex; margin: 0 .5rem .5rem 0; vertical-align: top; }
 .webkern-baum .status { white-space: nowrap; }

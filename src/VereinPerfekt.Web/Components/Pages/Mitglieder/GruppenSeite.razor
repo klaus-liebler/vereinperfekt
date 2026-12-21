@@ -4,10 +4,11 @@
 @inherits Aktionsseite
 @inject GliederungsDienst Dienst
 @inject BestandspflegeDienst Bestand
+@inject SammelDienst Sammel
 @inject MitgliederDienst Mitglieder
 @inject VereinsprofilDienst Profile
 
-@* Organigramm als Baumtabelle: Einheiten beliebig tief anlegen, ändern, umhängen, auflösen, Leitung und Mitglieder (UC-209, FA-218). *@
+@* Organigramm als Baum: Einheiten beliebig tief anlegen, ändern, umhängen, auflösen, Leitung und Mitglieder (UC-209, FA-218). *@
 <PageTitle>Organigramm – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Organigramm" Unterzeile="@g?.Verein" Zurueck="mitglieder" ZurueckText="Mitglieder">
     @if (g?.Zeilen.FirstOrDefault(z => z.DarfUnterebene.Erlaubt) is { } oben)
@@ -24,27 +25,26 @@
 
 @if (g is { } gliederung)
 {
-    <Baumtabelle TZeile="Gliederungszeile" Bezeichnung="Organigramm" Zeilen="gliederung.Zeilen" Schluessel="z => z.Id" Tiefe="z => z.Tiefe" Name="z => z.Name"
-                 Zeilenklasse="@(z => z.Id == wahl?.Id ? "gewaehlt" : null)">
-        <Kopf>
-            <th scope="col">Name</th><th scope="col">Art</th><th scope="col">Leitung</th><th scope="col" class="betrag">Mitglieder</th>
-            <th scope="col">Zeiten und Orte</th><th scope="col">Besteht seit</th><th scope="col">Stand</th><th scope="col"><span class="webkern-unsichtbar">Aktionen</span></th>
-        </Kopf>
-        <ErsteSpalte Context="z">@z.Name</ErsteSpalte>
-        <Spalten Context="z">
-            <td>@Artname(z.Art)</td>
-            <td>
+    <Datentabelle Bezeichnung="Organigramm" Zeilen="gliederung.Zeilen" Schluessel="z => z.Id" Ueber="z => z.Ueber" Kennung="t" Ausgabename="Organigramm" Zeilenklasse="@(z => z.Id == wahl?.Id ? "gewaehlt" : null)">
+        <Spalten>
+            <Spalte Titel="Name" Wert="z => z.Name" />
+            <Spalte Titel="Art" Wert="z => Artname(z.Art)" />
+            <Spalte Titel="Leitung" Wert="z => z.Leitungen.Select(l => l.Name)" Vertraulich Context="z">
                 @foreach (var l in z.Leitungen) { <div><a href="personen/@l.PersonId">@l.Name</a> <small>@Anzeige.Text(l.Rolle)@(l.Von > Dienst.Heute ? $" ab {l.Von:dd.MM.yyyy}" : "")@(l.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "")</small></div> }
-            </td>
-            <td class="betrag">@if (z.Art != Einheitsart.Gremium) { <a href="mitglieder?einheit=@z.Id" aria-label="@($"{z.Mitglieder} Mitglieder: {z.Name}")">@z.Mitglieder</a> }@if (z.NurDarunter > 0 && z.Pflegbar) { <small>davon @z.NurDarunter nur in Unterebenen</small> }</td>
-            <td class="schmal">@foreach (var t in z.Termine) { <div>@t.Text @if (t.Raum is not null || t.Hinweis is not null) { <small>@string.Join(", ", new[] { t.Raum, t.Hinweis }.OfType<string>())</small> }</div> }</td>
-            <td class="schmal">@z.Von.ToString("dd.MM.yyyy")</td>
-            <td>
+            </Spalte>
+            <Spalte Titel="Mitglieder" Wert="z => z.Mitglieder" Zahl Context="z">
+                @if (z.Art != Einheitsart.Gremium) { <a href="mitglieder?einheit=@z.Id" aria-label="@($"{z.Mitglieder} Mitglieder: {z.Name}")">@z.Mitglieder</a> }@if (z.NurDarunter > 0 && z.Pflegbar) { <small>davon @z.NurDarunter nur in Unterebenen</small> }
+            </Spalte>
+            <Spalte Titel="Zeiten und Orte" Wert="z => z.Termine.Select(t => Termintext(t))" Filterwert="z => z.Termine.Select(t => t.Raum).OfType<string>()" Klasse="schmal" Context="z">
+                @foreach (var t in z.Termine) { <div>@t.Text @if (t.Raum is not null || t.Hinweis is not null) { <small>@string.Join(", ", new[] { t.Raum, t.Hinweis }.OfType<string>())</small> }</div> }
+            </Spalte>
+            <Spalte Titel="Besteht seit" Wert="z => z.Von" Klasse="schmal" Filterbar="false" />
+            <Spalte Titel="Stand" Wert="z => Stand(z)" Context="z">
                 @if (z.Hinweise.Count == 0 && (z.Leitungen.Count > 0 || !z.Pflegbar)) { <span class="status ok">aktiv</span> }
                 @foreach (var h in z.Hinweise) { <div><span class="status offen">@h</span></div> }
                 @if (z.Pflegbar && z.Leitungen.Count == 0) { <div><span class="status offen">ohne Leitung</span></div> }
-            </td>
-            <td class="zeilenaktionen">
+            </Spalte>
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
                 @if (z.DarfUnterebene.Erlaubt) { <button type="button" class="leise" aria-label="@($"Unterebene von {z.Name} anlegen")" title="Unterebene anlegen" @onclick="@(() => OeffnenAsync(z, "neu"))">+</button> }
                 @if (z.DarfAendern.Erlaubt || (zuordnen?.Erlaubt == true && z.Pflegbar))
                 {
@@ -59,9 +59,25 @@
                         @if (z.DarfAendern.Erlaubt) { <button type="button" @onclick="@(() => OeffnenAsync(z, "aufloesen"))">Auflösen</button> }
                     </Aktionsmenue>
                 }
-            </td>
+            </Spalte>
         </Spalten>
-    </Baumtabelle>
+        <Aktionen Context="a">
+            @if (zuordnen?.Erlaubt == true)
+            {
+                <Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben">
+                    <Rundschreibenformular An="@($"alle in {(a.Anzahl == 1 ? "der angehakten Einheit" : $"den {a.Anzahl} angehakten Einheiten")}")" Senden="async (betreff, text) => { await SammelnAsync(a, async () => await Sammel.RundschreibenAsync(await Sammel.MitgliederInAsync(a.Schluessel), betreff, text)); }" />
+                </Dialogfenster>
+            }
+            <Dialogfenster Knopf="Auflösen" Titel="@($"{a.Anzahl} {(a.Anzahl == 1 ? "Einheit" : "Einheiten")} auflösen")">
+                <form class="formular" @onsubmit="() => SammelnAsync(a, () => Sammel.AufloesenAsync(a.Schluessel, letzterTag, beenden))" @onsubmit:preventDefault>
+                    <p>@string.Join(", ", a.Zeilen.Take(10).Select(z => z.Name))@(a.Anzahl > 10 ? $" und {a.Anzahl - 10} weitere" : "") verschwinden nach dem letzten Tag aus Listen und Auswahlen. Frühere Zeiträume bleiben erhalten.</p>
+                    <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label>
+                    <label class="auswahl"><input type="checkbox" @bind="beenden" /> Mitgliedschaften und Leitungen dort enden mit</label>
+                    <button type="submit">@a.Anzahl auflösen</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+    </Datentabelle>
 
     @if (wahl is { } w)
     {
@@ -164,7 +180,7 @@
     private Guid? leitung;
     private Rolle rolle;
     private Einheitsart art;
-    private DateOnly ab, letzterTag;
+    private DateOnly ab, letzterTag = DateOnly.FromDateTime(DateTime.Today);
     private bool beenden;
 
     [SupplyParameterFromQuery(Name = "einheit")] private string? Einheit { get; set; }
@@ -219,6 +235,11 @@
         (wahl, aktion) = (z, was);
         oeffnungen++;
     }
+
+    private static string Termintext(Gliederungstermin t) => string.Join(", ", new[] { t.Text, t.Raum, t.Hinweis }.OfType<string>());
+
+    private static object Stand(Gliederungszeile z) =>
+        z.Hinweise.Count > 0 ? "Änderung geplant" : z.Pflegbar && z.Leitungen.Count == 0 ? "ohne Leitung" : "aktiv";
 
     private string DialogTitel(Gliederungszeile z) => aktion switch
     {

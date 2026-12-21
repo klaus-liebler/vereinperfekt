@@ -46,9 +46,8 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     public async Task<IReadOnlyList<Einheitsangaben>> EinheitenAsync(DateOnly stichtag, CancellationToken abbruch = default) =>
         await db.Gueltig<Einheitsangaben>(stichtag).OrderBy(e => e.Art).ThenBy(e => e.Name).ToListAsync(abbruch);
 
-    /// <summary>Mitgliederliste zum Stichtag (FA-202), optional gefiltert nach Einheit und Suchtext (FA-205, einfache Form).</summary>
-    public async Task<IReadOnlyList<MitgliedZeile>> ListeAsync(DateOnly stichtag, Guid? einheitId = null, string? suche = null,
-        CancellationToken abbruch = default)
+    /// <summary>Mitgliederliste zum Stichtag (FA-202), auf Wunsch nur eine Einheit; Suche und Filter übernimmt die Tabelle (Q-33).</summary>
+    public async Task<IReadOnlyList<MitgliedZeile>> ListeAsync(DateOnly stichtag, Guid? einheitId = null, CancellationToken abbruch = default)
     {
         (await DarfLesenAsync(abbruch)).Sicherstellen();
         var mitgliedschaften = await db.Gueltig<Mitgliedschaft>(stichtag)
@@ -63,27 +62,40 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var kerne = await db.Gueltig<Personenkern>(stichtag).Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
         var nummern = await db.Q<Mitgliedsnummer>().Where(n => personen.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, n => n.Nummer, abbruch);
         var einheiten = await db.Gueltig<Einheitsangaben>(stichtag).ToDictionaryAsync(e => e.EinheitId, abbruch);
+        var eintritte = (await db.Q<Mitgliedschaft>().Where(m => m.ErsetztDurchId == null && m.GueltigVon <= stichtag).ToListAsync(abbruch)).ToLookup(m => m.PersonId);
         var funktionen = await db.Gueltig<Funktion>(stichtag).Where(f => personen.Contains(f.PersonId)).ToListAsync(abbruch);
 
         var zeilen = personen.Select(p =>
         {
             var name = namen.GetValueOrDefault(p);
             var kern = kerne.GetValueOrDefault(p);
+            var imVerein = mitgliedschaften.Where(m => m.PersonId == p).OrderBy(m => einheiten.GetValueOrDefault(m.EinheitId)?.Art == Einheitsart.Verein ? 0 : 1).First();
             return new MitgliedZeile(p, nummern.TryGetValue(p, out var nr) ? nr : null, name?.Sortiername ?? "(ohne Namen)",
                 name?.Anzeigename ?? "(ohne Namen)", kern?.Geburtsdatum, kern is null ? null : Lebensalter.Alter(kern.Geburtsdatum, stichtag),
                 mitgliedschaften.Where(m => m.PersonId == p && einheiten.ContainsKey(m.EinheitId) && einheiten[m.EinheitId].Art != Einheitsart.Verein)
                     .Select(m => einheiten[m.EinheitId].Name).Order(StringComparer.CurrentCulture).ToList(),
-                funktionen.Where(f => f.PersonId == p).Select(f => Anzeige.Text(f.Rolle)).Distinct().ToList());
+                funktionen.Where(f => f.PersonId == p).Select(f => Anzeige.Text(f.Rolle)).Distinct().ToList(),
+                Anzeige.Text(imVerein.Status), Seit(p, imVerein.EinheitId));
         });
 
-        if (!string.IsNullOrWhiteSpace(suche))
-        {
-            var s = new Webkern.Suche.Suchanfrage(suche);
-            zeilen = zeilen.Where(z => s.Passt(z.Sortiername, string.Join(' ', z.Einheiten))
-                                       || z.Nummer?.ToString(System.Globalization.CultureInfo.InvariantCulture) == suche.Trim());
-        }
-
         return zeilen.OrderBy(z => Suchtext.Normalisieren(z.Sortiername), StringComparer.Ordinal).ToList();
+
+        // Zeiträume, die nahtlos aneinander schließen, sind eine Mitgliedschaft
+        DateOnly Seit(Guid person, Guid einheit)
+        {
+            var seit = stichtag;
+            foreach (var m in eintritte[person].Where(m => m.EinheitId == einheit).OrderByDescending(m => m.GueltigVon).SkipWhile(m => !m.GiltAm(stichtag)))
+            {
+                if (m.GueltigBis is { } bis && bis < seit)
+                {
+                    break;
+                }
+
+                seit = m.GueltigVon;
+            }
+
+            return seit;
+        }
     }
 
     /// <summary>Akte einer Person zum Stichtag mit allen Rollen, Familie und Datenhistorie.</summary>
