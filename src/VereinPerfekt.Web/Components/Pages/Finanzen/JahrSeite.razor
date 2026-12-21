@@ -11,6 +11,7 @@
 <PageTitle>Einnahmen und Ausgaben – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Einnahmen und Ausgaben" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="@(uebersicht is null ? null : $"Ergebnis {uebersicht.Jahr}: {Geld.Text(uebersicht.Ergebnis())}")">
     <a href="finanzen/buchungen?jahr=@jahr">Buchungen</a>
+    <form method="post" action="inventar/liste" data-enhance="false"><AntiforgeryToken /><button type="submit" title="Alle Gegenstände mit Anschaffungswert, für Jahresabschluss und Versicherung">Inventarliste mit Werten</button></form>
 </Seitenkopf>
 <FehlerHinweis Fehler="Fehler" />
 <p class="filter"><label>Jahr <input type="number" min="2000" max="2200" class="schmal" @bind="jahr" @bind:after="JahrWechseln" /></label></p>
