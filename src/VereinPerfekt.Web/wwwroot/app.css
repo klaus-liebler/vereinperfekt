@@ -126,6 +126,7 @@ dl.angaben dd { margin: 0; }
 .spalten.erfassung { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 @media (max-width: 1000px) { .spalten.erfassung { grid-template-columns: minmax(0, 1fr); } }
 .spielplan .ergebnis { white-space: nowrap; }
+.erfassung td.ergebnis { white-space: normal; min-width: 10.5rem; }
 .spielplan .ergebnis input[type=number] { width: 3.5rem; }
 .grund-eingabe { width: 11rem; margin-left: .3rem; }
 /* Feld-Link am Handy (UC-805) */
@@ -397,7 +398,7 @@ td a:hover { text-decoration: underline; }
 
 .fussleiste { display: none; }
 @media (min-width: 901px) {
-    .seitenmenue { display: block; position: sticky; top: 0; width: auto; height: 100vh; max-height: none; overflow-y: auto; padding: 1rem .75rem; border-right: 1px solid var(--vp-linie); inset: auto; }
+    .seitenmenue { display: block; position: sticky; inset: 0 auto auto; width: auto; height: 100vh; max-height: none; overflow-y: auto; padding: 1rem .75rem; border-right: 1px solid var(--vp-linie); }
     .app.verwaltung .kopf .marke, .menueknopf, .seitenmenue .nur-handy { display: none; }
     .app.mitglied { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
     .app.mitglied .kopf .marke { display: none; }

@@ -1,0 +1,285 @@
+// Nimmt die Bilder in docs/screenshots neu auf: klickt sich mit den Demokonten durch die laufende Anwendung und legt je Ansicht ein Bild ab.
+// Trägt dabei Daten ein (Tore, Bestellungen, Beschlüsse …). Deshalb nur gegen eine frisch angelegte Demodatenbank, nie gegen echte Daten.
+// Braucht Playwright und Edge; Playwright gehört nicht zu diesem Repository: PLAYWRIGHT = package.json eines Projekts, das es installiert hat.
+//
+// Aufruf: PLAYWRIGHT=<…/package.json> node werkzeuge/bildschirmfotos.mjs <server> [ausgabeordner] [szene,szene …]
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+
+const [, , server, ordner = 'docs/screenshots', nur] = process.argv;
+if (!server || !process.env.PLAYWRIGHT) { console.error('Aufruf: PLAYWRIGHT=<…/package.json> node werkzeuge/bildschirmfotos.mjs <server> [ausgabeordner] [szene,…]'); process.exit(2); }
+if (!['localhost', '127.0.0.1'].includes(new URL(server).hostname)) { console.error('Nur gegen eine Anwendung auf diesem Rechner: Das Werkzeug trägt Daten ein.'); process.exit(2); }
+const { chromium } = createRequire(process.env.PLAYWRIGHT)('playwright');
+const B = server.replace(/\/$/, '') + '/';
+mkdirSync(ordner, { recursive: true });
+const browser = await chromium.launch({ channel: 'msedge', args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests'] });
+const befunde = [];
+let bilder = 0;
+
+const HANDY = 390, PC = 1360, hoechstens = breite => breite > 800 ? 1600 : 2600;   // längere Seiten schneidet das Bild ab
+let anmeldung = Promise.resolve();   // nacheinander: Beim ersten Klick legt die Anwendung das Konto an
+const ruhe = (p, ms = 1000) => p.waitForTimeout(ms);
+
+async function seite(konto, breite = HANDY, mehr = {}) {
+  const k = await browser.newContext({ viewport: { width: breite, height: breite > 800 ? 900 : 844 }, deviceScaleFactor: breite > 800 ? 1.25 : 1.5, locale: 'de-DE', ...mehr });
+  const p = await k.newPage();
+  p.setDefaultTimeout(9000);
+  p.on('console', m => m.type() === 'error' && befunde.push(`${konto ?? 'Gast'} ${p.url().replace(B, '/')}: ${m.text().slice(0, 200)}`));
+  p.on('pageerror', e => befunde.push(`${konto ?? 'Gast'}: ${e.message}`));
+  if (konto) {
+    const vorher = anmeldung; let fertig; anmeldung = new Promise(r => { fertig = r; });
+    try { await vorher; await p.goto(B + 'anmelden'); await p.click(`[data-kennung="${konto}"]`); await p.waitForURL(u => !u.pathname.includes('anmelden')); } finally { fertig(); }
+  }
+  return p;
+}
+
+const geh = async (p, pfad) => { await p.goto(B + pfad); await ruhe(p); };
+const klick = async (p, ziel) => { await p.locator(ziel).first().click(); await ruhe(p); };
+const knopf = async (p, name) => { await p.getByRole('button', { name }).first().click(); await ruhe(p); };
+
+/** Ganze Seite, aber nicht endlos hoch; { fenster: true } nur das Sichtbare. */
+async function foto(p, name, { fenster = false } = {}) {
+  await p.evaluate(() => { document.activeElement?.blur(); scrollTo(0, 0); });
+  const mass = await p.evaluate(() => ({ breite: innerWidth, hoehe: document.documentElement.scrollHeight, zuviel: document.documentElement.scrollWidth - innerWidth,
+    wer: [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(-1).map(e => `${e.localName}.${e.className}`)[0] }));
+  if (mass.zuviel > 0) befunde.push(`${name}: ${mass.zuviel} px zu breit (${mass.wer})`);
+  const alt = p.viewportSize();
+  if (!fenster && mass.hoehe > alt.height) { await p.setViewportSize({ width: alt.width, height: Math.min(mass.hoehe, hoechstens(alt.width)) }); await ruhe(p, 250); }   // sonst stünde die Leiste unten mitten im Bild
+  await p.screenshot({ path: `${ordner}/${name}.png` });
+  await p.setViewportSize(alt);
+  bilder++;
+}
+
+/** Turnier der Demodaten: Seite der Turnierleitung und seine Id. */
+async function turnier(p) {
+  await geh(p, 'turniere');
+  const id = (await p.locator('a', { hasText: 'Hallencup E-Jugend' }).first().getAttribute('href')).match(/[0-9a-f-]{36}/)[0];
+  await geh(p, `turniere/${id}`);
+  return id;
+}
+
+const szenen = {
+  async uebersicht() {
+    const j = await seite('jonas.brinkmann', PC);
+    await geh(j, ''); await foto(j, 'heute');
+    await geh(j, 'mitglieder'); await foto(j, 'mitglieder');
+    await klick(j, 'main table a:has-text("Kemper")'); await foto(j, 'personenakte');
+    await geh(j, 'training/belegung'); await foto(j, 'belegung');
+    await geh(j, 'ergebnisse'); await foto(j, 'ergebnisse');
+    const a = await seite('anna.brinkmann'); await geh(a, ''); await foto(a, 'heute-eltern-handy');
+    await geh(a, 'training'); await foto(a, 'training-eltern-handy');
+  },
+
+  async suche() {
+    for (const [konto, breite, name, text] of [['ute.hoffmann', PC, 'alles-suche', 'brinkmann'], ['kerstin.overbeck', HANDY, 'alles-suche-handy', 'jugend']]) {
+      const p = await seite(konto, breite); await ruhe(p);
+      await p.locator('#allessuche').fill(text); await p.waitForResponse(r => r.url().includes('suche/treffer')); await ruhe(p, 400);
+      await p.screenshot({ path: `${ordner}/${name}.png` }); bilder++;
+    }
+  },
+
+  async turnier() {
+    const s = await seite('jonas.brinkmann', PC), id = await turnier(s);
+    await foto(s, 'turnier-live-erfassung');
+    const feld = await s.locator('a[href^="feld/"]').first().getAttribute('href'), monitor = await s.locator('a[href^="m/"]').first().getAttribute('href');
+    await geh(s, `turniere/${id}/einstellungen`); await foto(s, 'turnier-einstellungen');
+    await geh(s, `turniere/${id}/regie`); await s.getByRole('button', { name: 'Link erzeugen' }).click(); await ruhe(s);
+    const pult = await s.locator('a[href^="regie/"]').getAttribute('href');
+    await foto(s, 'hallenregie-einrichten');
+    const quer = { viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 };
+    const [m, h, ganz, f, p] = await Promise.all([seite(null, PC, quer), seite(null, 720, { viewport: { width: 720, height: 1280 } }), seite(null, PC, quer), seite(null), seite(null, 1180, { viewport: { width: 1180, height: 820 } })]);
+    await Promise.all([m, h].map(x => x.goto(`${B}${monitor}/1`)));
+    await ganz.goto(B + monitor); await ruhe(ganz, 2500); await ganz.screenshot({ path: `${ordner}/turnier-monitor.png` });
+    await geh(p, pult); await p.getByRole('button', { name: 'Ton einschalten' }).click(); await ruhe(p); await p.getByRole('button', { name: 'Abspielen' }).click();
+    await geh(f, feld); await f.click('#anpfiff'); await ruhe(f, 1500);
+    await f.click('#heim-mehr'); await m.locator('canvas').first().waitFor({ state: 'attached' }); await ruhe(m, 1100);
+    await Promise.all([m.screenshot({ path: `${ordner}/tor-animation-monitor.png` }), h.screenshot({ path: `${ordner}/tor-animation-hochkant.png` }), foto(p, 'medienpult-tor')]);
+    await foto(f, 'feld-spieluhr-handy');
+    await geh(s, `turniere/${id}`); await s.locator('.spielsteuerung').scrollIntoViewIfNeeded(); await s.screenshot({ path: `${ordner}/turnierleitung-spielsteuerung.png` });
+    // jede Form des Feldmonitors einmal, sobald sie an der Reihe ist
+    const formen = async (wer, namen) => {
+      for (const bis = Date.now() + 130000; Object.keys(namen).length && Date.now() < bis; await ruhe(wer, 300)) {
+        const art = await wer.evaluate(() => { const e = document.querySelector('.feldmonitor'); return !e || document.querySelector('canvas') ? null : e.classList.contains('hoch') ? 'hoch' : e.classList.contains('quer') ? 'quer' : 'voll'; });
+        if (!namen[art]) continue;
+        await ruhe(wer, 1300); await wer.screenshot({ path: `${ordner}/${namen[art]}.png` });
+        if (await wer.locator('canvas').count() === 0) { bilder++; delete namen[art]; }   // kam ein Tor dazwischen, noch einmal
+      }
+      if (Object.keys(namen).length) throw new Error('nicht gesehen: ' + Object.values(namen));
+    };
+    await Promise.all([formen(m, { voll: 'feldmonitor-spielstand', hoch: 'feldmonitor-tabelle-von-rechts', quer: 'feldmonitor-spiele-von-unten' }), formen(h, { voll: 'feldmonitor-hochkant', hoch: 'feldmonitor-hochkant-tabelle' })]);
+    await f.click('#pause'); await ruhe(m, 1500); await m.screenshot({ path: `${ordner}/feldmonitor-unterbrochen.png` }); await f.click('#pause'); await ruhe(f);
+    await p.getByLabel('Text für Monitore').fill('Der Kuchenstand schließt in zehn Minuten. Bitte holt eure Kuchenbleche ab.'); await p.getByRole('button', { name: 'Durchsagen' }).click(); await ruhe(m);
+    await m.screenshot({ path: `${ordner}/monitor-durchsage.png` });
+    await m.emulateMedia({ reducedMotion: 'reduce' }); await f.click('#gast-mehr'); await ruhe(m, 1800); await m.screenshot({ path: `${ordner}/tor-animation-ruhig.png` });
+    await p.setViewportSize({ width: HANDY, height: 844 }); await ruhe(p, 500); await foto(p, 'medienpult-handy');
+    await f.click('#endstand'); await ruhe(f, 300); await foto(f, 'feld-beenden-frage-handy');
+    await s.setViewportSize({ width: HANDY, height: 844 }); await geh(s, `turniere/${id}`);
+    const live = new URL(await s.locator('a[href*="live/"]').first().getAttribute('href'), B).pathname.slice(1);
+    const l = await seite(null); await geh(l, live); await foto(l, 'live-turnier-handy');
+    await geh(l, `turniere/${id}/live?felder=2`); await foto(l, 'live-feld2-handy');
+    await geh(l, 'meldung/SVAUENTAL-DEMO'); await l.locator('summary', { hasText: 'Wappen' }).click(); await ruhe(l, 400); await l.locator('.zeichenpflege').scrollIntoViewIfNeeded(); await l.screenshot({ path: `${ordner}/gastverein-wappen-handy.png` });
+    bilder += 10;
+  },
+
+  async sponsoren() {
+    const u = await seite('ute.hoffmann');
+    await geh(u, 'sponsoren'); await foto(u, 'sponsoren-liste-handy');
+    await klick(u, 'a:has-text("Bäckerei Ährengold")'); await foto(u, 'sponsor-handy');
+    await klick(u, 'main a:has-text("Turnierpartner")'); await u.locator('summary', { hasText: 'Logo auf dem Monitor' }).click();
+    await u.locator('details[open]').getByLabel('Was wurde geleistet?').fill('Lief beim Hallencup'); await u.locator('details[open]').getByRole('button', { name: 'Ohne Foto nachweisen' }).click();
+    await u.getByText('Lief beim Hallencup').waitFor(); await foto(u, 'sponsoringvertrag-handy');
+    await geh(u, new URL(u.url()).pathname.slice(1) + '/bericht'); await foto(u, 'sponsorenbericht');
+    await geh(u, 'sponsoren/pakete'); await u.locator('summary', { hasText: 'Turnierpartner' }).click(); await ruhe(u, 400); await foto(u, 'sponsoringpakete-handy');
+    await geh(u, 'spendenaktionen'); await u.locator('summary', { hasText: 'Tischtennisplatten' }).click(); await ruhe(u, 400); await foto(u, 'spendenaktionen-handy');
+    await geh(u, 'foerderung'); await klick(u, 'a:has-text("Rampe am Vereinsheim")'); await knopf(u, 'Suchen'); await foto(u, 'foerderantrag-handy');
+    await geh(u, 'foerderung/zahlen'); await foto(u, 'foerderzahlen'); await geh(u, 'foerderung/auswertung'); await foto(u, 'foerderung-quellen');
+    const g = await seite(null); await geh(g, 'spenden/platten'); await foto(g, 'spendenaktion-handy');
+  },
+
+  async sponsorenfolie() {
+    const m = await seite(null, PC, { viewport: { width: 1280, height: 720 } }); await m.goto(B + 'monitor');
+    await m.getByText('Danke an unsere Sponsoren').waitFor({ timeout: 120000 }); await ruhe(m); await m.screenshot({ path: `${ordner}/turnier-monitor-sponsoren.png` }); bilder++;
+  },
+
+  async shop() {
+    const g = await seite(null);
+    await geh(g, 'shop'); await g.getByRole('button', { name: 'Vereinsschal in den Warenkorb' }).click(); await g.getByText('Im Warenkorb: 1 × Vereinsschal').waitFor(); await foto(g, 'shop-gast-handy');
+    await g.getByLabel('Name', { exact: true }).fill('Mara Beispiel'); await g.getByLabel(/E-Mail/).fill('mara@verein.example.org'); await g.getByLabel(/Bei der Abholung/).check();
+    await g.getByRole('button', { name: /Zahlungspflichtig/ }).click(); await g.getByRole('heading', { name: 'Abholen' }).waitFor(); await foto(g, 'shop-bestellung-handy');
+    const a = await seite('anna.brinkmann', PC); await geh(a, 'shop');
+    const karte = a.locator('.shopartikel > li', { hasText: 'Heimtrikot' });
+    await karte.getByLabel('Für').selectOption({ label: 'Brinkmann, Mats' }); await karte.getByLabel(/Name auf/).fill('MATS'); await karte.getByRole('button').click(); await a.getByText(/Im Warenkorb: 1 × Heimtrikot/).waitFor(); await foto(a, 'shop-mitglied');
+    const k = await seite('bernd.albers'); await geh(k, 'shop/ausgabe'); await foto(k, 'shop-ausgabe-handy');
+    await geh(k, 'shop/verwaltung'); await klick(k, 'main a:has-text("Heimtrikot")'); await foto(k, 'shop-artikel-handy');
+  },
+
+  async inventar() {
+    const j = await seite('jonas.brinkmann'); await geh(j, 'inventar'); await foto(j, 'inventar-handy');
+    await klick(j, 'main a:has-text("Ballmaschine Tischtennis")'); await foto(j, 'inventar-gegenstand-handy');
+    await geh(j, 'inventar/neu'); await j.getByLabel('Was ist es?').fill('Trompete'); await j.getByLabel('Darf an Mitglieder').check(); await j.getByLabel('Preis in Euro').fill('890.50'); await j.getByRole('button', { name: 'Speichern' }).click(); await j.waitForURL(/inventar\/[0-9a-f]{8}/); await ruhe(j);
+    await j.getByLabel('An wen?').selectOption({ label: 'Brinkmann, Mats' }).catch(() => j.getByLabel('An wen?').selectOption({ label: 'Mats Brinkmann' }));
+    await j.getByLabel(/Kaution/).fill('50'); await knopf(j, 'Ausgeben'); await klick(j, 'a:has-text("Leihvertrag drucken")'); await foto(j, 'inventar-leihvertrag');
+    await j.setViewportSize({ width: 1200, height: 800 }); await geh(j, 'inventar/etiketten'); await j.emulateMedia({ media: 'print' }); await foto(j, 'inventar-etiketten');
+  },
+
+  async verguetung() {
+    const n = await seite('nina.rolfes'); await geh(n, 'abrechnung'); await n.getByText('Fahrt, Auslage').click();
+    await n.getByLabel('Wofür?').fill('Auswärtsturnier Auental'); await n.getByLabel(/^Kilometer/).fill('24'); await knopf(n, 'Dazu');
+    await n.getByLabel(/^Minuten am/).first().fill('105'); await n.getByLabel(/^Minuten am/).first().press('Tab'); await n.getByLabel('Warum anders?').fill('Gespräch mit Eltern'); await ruhe(n, 400); await foto(n, 'abrechnung-handy');
+    await n.getByRole('button', { name: 'Einreichen' }).click(); await n.getByText(/ist eingereicht/).waitFor();
+    const p = await seite('petra.lohmann'); await geh(p, 'abrechnung/freigabe'); await p.getByText(/Posten,/).first().click(); await ruhe(p, 400); await foto(p, 'abrechnung-freigabe-handy');
+    const u = await seite('ute.hoffmann', PC); await geh(u, 'finanzen/verguetung'); await foto(u, 'verguetung');
+    const k = await seite('bernd.albers'); await geh(k, 'finanzen/verguetung/auszahlung'); await foto(k, 'verguetung-auszahlung-handy');
+  },
+
+  async verbaende() {
+    const j = await seite('jonas.brinkmann'); await geh(j, 'mitglieder/ehrungen'); await j.getByRole('button', { name: /als geehrt eintragen/ }).first().click(); await j.getByText(/ist eingetragen/).waitFor(); await foto(j, 'ehrungen-handy');
+    await j.getByRole('link', { name: 'Urkunde drucken' }).click(); await j.getByRole('heading', { name: 'Urkunde' }).waitFor(); await j.setViewportSize({ width: 900, height: 1000 }); await ruhe(j, 400); await foto(j, 'ehrenurkunde');
+    await j.setViewportSize({ width: HANDY, height: 844 }); await geh(j, 'mitglieder/statistik'); await foto(j, 'auswertungen-handy');
+    await j.setViewportSize({ width: PC, height: 900 }); await geh(j, 'mitglieder/verbaende'); await foto(j, 'bestandsmeldung');
+  },
+
+  async versammlung() {
+    const v = await seite('ute.hoffmann'); await geh(v, 'versammlungen'); await klick(v, 'a:has-text("Jahreshauptversammlung")'); await foto(v, 'versammlung-vorbereiten-handy');
+    await geh(v, 'verwaltung/satzungsregeln'); await foto(v, 'satzungsregeln-handy');
+    const u = await seite('ute.hoffmann'); await geh(u, 'versammlungen'); await klick(u, 'a:has-text("Vorstandssitzung")'); await klick(u, 'a:has-text("Zur Versammlung")'); await knopf(u, /Einlass öffnen/);
+    const code = await u.locator('p:has-text("Code zum Abtippen") strong').innerText();
+    const k = await seite('bernd.albers'); await k.goto(u.url() + '?code=' + code); await ruhe(k); await knopf(k, 'Ich bin da');
+    await u.fill('label:has-text("Code aus") input', code); await knopf(u, 'Ich bin da');
+    await u.selectOption('label:has-text("Leitung") select', { label: 'Ute Hoffmann' }); await u.selectOption('label:has-text("Protokoll") select', { label: 'Bernd Albers' }); await klick(u, 'button:text-is("Eröffnen")');
+    const punkt = u.locator('li:has-text("Neue Ballmaschine")').first(); await punkt.locator('summary:has-text("Abstimmen lassen")').click(); await punkt.locator('label:has-text("Wortlaut") textarea').fill('Der Verein kauft eine Ballmaschine für höchstens 1.450 Euro.');
+    await punkt.locator('label:has-text("Verfahren") select').selectOption({ label: 'am Handy, geheim' }); await punkt.locator('button:has-text("Abstimmung eröffnen")').click(); await ruhe(u, 1500);
+    await k.locator('label.auswahl:has-text("Ja") input').first().check(); await ruhe(k, 400); await foto(k, 'versammlung-abstimmen-handy'); await knopf(k, /Geheim abstimmen/); await ruhe(u, 3000); await foto(u, 'versammlung-leitung-handy');
+    const a = await seite('anna.brinkmann'); await geh(a, 'ordnungen'); await a.fill('input[type=search]:not(#allessuche)', 'Kündigung'); await klick(a, 'button:text-is("Suchen")'); await foto(a, 'ordnungen-suche-handy');
+    await geh(v, 'ordnungen'); await klick(v, 'main a[href^="ordnungen/"]'); await foto(v, 'satzung-vergleich-handy');
+    await geh(v, 'beschluesse'); await v.click('summary:has-text("Umlaufbeschluss starten")'); await v.locator('label:has-text("Gremium") select').selectOption({ label: 'Vorstand' });
+    await v.locator('label:has-text("Wortlaut des") textarea').fill('Der Verein meldet sich für den Auental-Cup an.'); await v.locator('label:has-text("Begründung") textarea').fill('Die Startgebühr beträgt 40 Euro.'); await v.locator('details:has(> summary:has-text("Umlaufbeschluss starten")) button').last().click(); await ruhe(v);
+    await geh(k, 'beschluesse'); await foto(k, 'beschluesse-handy');
+    await geh(v, 'beschluesse'); await v.click('summary:has-text("nachtragen")'); const f = v.locator('details:has(> summary:has-text("nachtragen"))'); await f.locator('select').first().selectOption({ label: 'Vorstand' }); await f.locator('textarea').fill('Der Vertrag mit der Reinigung wird verlängert.');
+    await f.locator('label:has-text("Worum geht es") select').selectOption({ label: 'Vertrag' }); await ruhe(v, 400); await f.locator('button').last().click(); await ruhe(v);
+    await v.locator('li:has-text("Reinigung") summary:has-text("Wer darf das lesen")').click(); await ruhe(v, 400); await foto(v, 'beschluss-vertraulich-handy');
+  },
+
+  async veranstaltungen() {
+    const a = await seite('anna.brinkmann'); await geh(a, 'veranstaltungen'); await foto(a, 'veranstaltungen-handy');
+    await klick(a, 'main a:has-text("Sommerfest")'); await foto(a, 'veranstaltung-checkliste-handy');
+    const l = await seite('lena.kemper'); await geh(l, 'veranstaltungen'); await klick(l, 'main a:has-text("Sommerfest")'); await l.locator('button[aria-label*="hilft: Getränke"]').first().click(); await ruhe(l); await l.locator('h2:has-text("Helfen")').scrollIntoViewIfNeeded(); await l.evaluate(() => scrollBy(0, 500)); await l.screenshot({ path: `${ordner}/schichtplan-mitglied-handy.png` }); bilder++;
+    await a.click('summary:text-is("Schicht ergänzen")'); const f = a.locator('details:has(> summary:text-is("Schicht ergänzen"))'); await f.locator('input[placeholder^="Grill"]').fill('Abbau'); await ruhe(a, 300); await f.scrollIntoViewIfNeeded(); await a.screenshot({ path: `${ordner}/schichtplan-leitung-handy.png` }); bilder++;
+    const b = await seite('bernd.albers'); await geh(b, 'aufgaben'); await foto(b, 'aufgaben-handy');
+    const j = await seite('jonas.brinkmann', PC); await geh(j, 'veranstaltungen'); await klick(j, 'main a:has-text("Sommerfest")'); await foto(j, 'veranstaltung-leitung');
+    await j.setViewportSize({ width: HANDY, height: 844 }); await j.click('summary:has-text("Duplizieren")'); await j.locator('details:has(> summary:has-text("Duplizieren")) button').click(); await ruhe(j, 2500); await j.click('summary:has-text("Wer war beim letzten")'); await ruhe(j); await foto(j, 'veranstaltung-duplizieren-handy');
+    const u = await seite('ute.hoffmann'); await geh(u, 'veranstaltungen/vorlagen'); await klick(u, '[aria-label="Als Vorlage übernehmen: Konzert"]'); await klick(u, 'summary[aria-label="Punkte ansehen: Konzert"]'); await foto(u, 'checklisten-vorlagen-handy');
+  },
+
+  async pflichtstunden() {
+    const a = await seite('bernd.albers'); await geh(a, 'finanzen/pflichtstunden'); await a.locator('label:has-text("Jahr") input').first().fill(String(new Date().getFullYear() - 1)); await a.keyboard.press('Tab'); await ruhe(a); await foto(a, 'pflichtstunden-kasse-handy');
+    const c = await seite('bernd.albers'); await geh(c, await a.locator('table a:has-text("Kemper")').getAttribute('href')); await c.locator('section:has(#pflichtstunden)').screenshot({ path: `${ordner}/pflichtstunden-person-handy.png` }); bilder++;
+    await knopf(a, /Zur Freigabe/); const v = await seite('ute.hoffmann'); await geh(v, 'finanzen'); await klick(v, 'main a:has-text("Pflichtstunden 20")'); await knopf(v, /Freigeben/); await ruhe(v); await foto(v, 'pflichtstunden-forderungen-handy');
+  },
+
+  async lauf() {
+    const j = await seite('jonas.brinkmann');
+    const leitung = async name => { await geh(j, 'veranstaltungen'); const d = j.locator('details:has-text("Vergangene") > summary'); if (await d.count()) await d.first().click(); await klick(j, `main a:has-text("${name}")`); await geh(j, await j.locator('main a:text-is("Verwalten")').first().getAttribute('href')); };
+    const oeffentlich = () => j.locator('a[href*="lauf/"]').evaluateAll(l => l.map(a => a.getAttribute('href')).find(h => /(^|\/)lauf\/[^/]+$/.test(h)));
+    await leitung('Sonnenwendlauf'); const g = await seite(null); await g.goto(new URL(await oeffentlich(), B).href); await ruhe(g);
+    const f = g.locator('form').first(), feld = (t, w) => f.locator(`label:has-text("${t}") input`).first().fill(w);
+    await f.locator('label:has-text("Wettbewerb") select').selectOption({ label: '10 km, 18:00 Uhr' }); await feld('Vorname', 'Mara'); await feld('Nachname', 'Beispiel'); await feld('Geburtsjahr', '1988'); await f.locator('label:has-text("Wertung") select').selectOption({ label: 'Frauen' });
+    await f.locator('label:has-text("Begleitperson") input').check(); await ruhe(g); await feld('Vorname der', 'Gesa'); await feld('Nachname der', 'Guide'); await feld('Geburtsjahr der', '1990');
+    await f.locator('fieldset:has-text("Wer meldet an") label:has-text("Name") input').fill('Mara Beispiel'); await f.locator('input[type=email]').fill('mara@verein.example.org'); await ruhe(g); await foto(g, 'lauf-anmeldung-handy');
+    await f.locator('label:has-text("Haftungshinweis") input').check(); await f.locator('button:text-is("Anmelden")').click(); await g.waitForURL(/start/); await ruhe(g); await foto(g, 'lauf-meine-anmeldung-handy');
+    await leitung('Auentaler Abendlauf'); await j.locator('button:text-is("Ergebnisse ansehen")').nth(1).click(); await ruhe(j); await foto(j, 'lauf-leitung-handy');
+    const l = await seite(null); await geh(l, await j.locator('a:text-is("Live-Ergebnisse")').getAttribute('href')); await l.fill('input[type=search]', 'möhr'); await ruhe(l, 1600); await foto(l, 'live-lauf-suche-handy');
+    await klick(l, 'nav >> text=5 km'); await foto(l, 'live-lauf-rangliste-handy'); await klick(l, 'nav >> text=Kinderlauf'); await foto(l, 'live-lauf-kinder-handy');
+  },
+
+  async karten() {
+    const ka = await seite('bernd.albers', PC); await geh(ka, 'finanzen/konto');
+    for (const l of await ka.getByLabel(/Eintrittskarte:/).all()) if (!await l.isChecked()) { await l.click(); await ruhe(ka, 400); }
+    const s = await seite('jonas.brinkmann', PC); await geh(s, 'veranstaltungen'); await klick(s, 'main a:has-text("onzert")');
+    const verkauf = await s.locator('a[href*="veranstaltungen/karten/"]').first().getAttribute('href'); await geh(s, verkauf);
+    const code = (await s.locator('a[href*="karten/"]').evaluateAll(l => l.map(a => a.getAttribute('href')))).map(h => h.match(/(?:^|\/)karten\/([A-Za-z0-9]{6,})(?:$|\?)/)?.[1]).find(Boolean);
+    const pc = await seite(null, PC); await geh(pc, `karten/${code}`); await pc.getByRole('button', { name: 'Gute Plätze vorschlagen' }).click(); await ruhe(pc, 600); await foto(pc, 'karten-kaufseite-saalplan');
+    const p = await seite(null); await geh(p, `karten/${code}`); await p.getByRole('button', { name: 'Gute Plätze vorschlagen' }).click(); await ruhe(p, 600);
+    await p.getByLabel('Name', { exact: true }).fill('Gesa Wiedemann'); await p.getByLabel(/E-Mail/).fill('gesa@verein.example.org'); await knopf(p, /Zahlungspflichtig/); await ruhe(p); await knopf(p, /PayPal/); await knopf(p, /ezahl|rfolg/); await ruhe(p); await foto(p, 'karten-bezahlt-handy');
+    const qr = (await p.locator('.eintrittskarte svg, .eintrittskarte img').first().screenshot()).toString('base64');
+    const e = await seite(null); await geh(e, 'einlass/KONZERT-DEMO'); await foto(e, 'karten-einlass-handy');
+    // iPhone ohne eigenen QR-Leser: nachgestellte Kamera zeigt die gerade gekaufte Karte
+    const i = await seite(null);
+    await i.addInitScript(qr => {
+      delete window.BarcodeDetector;
+      const c = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 }), x = c.getContext('2d'), b = new Image(); b.src = 'data:image/png;base64,' + qr;
+      setInterval(() => { x.fillStyle = '#776655'; x.fillRect(0, 0, 1280, 720); if (b.complete) { x.save(); x.translate(660, 350); x.rotate(.12); x.drawImage(b, -190, -190, 380, 380); x.restore(); } }, 60);
+      Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => c.captureStream(15) } });
+    }, qr);
+    await geh(i, 'einlass/KONZERT-DEMO'); await i.getByRole('button', { name: /[Kk]amera/ }).first().click(); await ruhe(i, 3500); await foto(i, 'einlass-kamera-iphone');
+    await geh(s, `${verkauf}/kasse`); await s.getByRole('button', { name: 'Gute Plätze vorschlagen' }).click(); await ruhe(s, 600); await foto(s, 'karten-abendkasse');
+    const f = await seite(null, HANDY, { deviceScaleFactor: 1 });   // mit mehr verkleinert Edge den eingebetteten Rahmen im Bild
+    await f.route('https://www.verein.example.org/**', x => x.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Musikverein</title><h1>Unser Konzert</h1><script src="${B}einbetten/verein.js" defer></script><verein-karten code="${code}"></verein-karten>` }));
+    await f.goto('https://www.verein.example.org/'); await ruhe(f, 2500); await foto(f, 'karten-eingebettet-handy');
+  },
+
+  async auswaerts() {
+    const k = await seite('kerstin.overbeck'); await geh(k, 'auswaerts'); await klick(k, 'main a:has-text("Auental-Cup")'); await foto(k, 'auswaerts-eltern-handy');
+    const l = await seite('jonas.brinkmann', PC); await geh(l, 'auswaerts'); await klick(l, 'main a:has-text("Auental-Cup")'); await foto(l, 'auswaerts-trainer');
+    const j = await seite('jonas.brinkmann', PC); await geh(j, 'fundbuero'); await foto(j, 'fundbuero-leitung');
+    const g = await seite(null); await geh(g, 'fundbuero/verlust'); await foto(g, 'fundbuero-verlust-handy');
+  },
+
+  async finanzen() {
+    const pc = await seite('bernd.albers', PC); await geh(pc, 'finanzen'); await foto(pc, 'finanzen'); await geh(pc, 'finanzen/einzug'); await foto(pc, 'finanzen-einzug'); await geh(pc, 'finanzen/offen'); await foto(pc, 'finanzen-offen'); await geh(pc, 'finanzen/jahr'); await foto(pc, 'finanzen-jahr');
+    const b = await seite('bernd.albers'); await geh(b, 'finanzen/kasse'); await foto(b, 'barkasse-handy');
+    const u = await seite('ute.hoffmann'); await geh(u, 'finanzen/pruefung'); await knopf(u, /eröffnen$/); await ruhe(u); await foto(u, 'kassenpruefung-uebersicht-handy');
+    const g = await seite('guenter.bussmann'); await geh(g, 'finanzen/pruefung'); await g.locator('main a[href*="finanzen/pruefung/"]').first().click(); await ruhe(g, 1500); await foto(g, 'kassenpruefung-pruefen-handy');
+  },
+};
+
+const wahl = Object.entries(szenen).filter(([n]) => !nur || nur.split(',').includes(n)), schlange = [...wahl];
+await Promise.all(Array.from({ length: 4 }, async () => {
+  for (let s; (s = schlange.shift());) {
+    const t = Date.now();
+    try { await s[1](); console.log(`✓ ${s[0]} (${Math.round((Date.now() - t) / 1000)} s)`); } catch (e) { console.log(`✗ ${s[0]}: ${e.message.split('\n').slice(0, 4).join(' | ')}\n   ${e.stack.match(/bildschirmfotos\.mjs:\d+/)?.[0] ?? ''}`); process.exitCode = 1; }
+  }
+}));
+console.log(`${bilder} Bilder in ${ordner}`);
+if (befunde.length) console.log([...new Set(befunde)].join('\n'));
+await browser.close();

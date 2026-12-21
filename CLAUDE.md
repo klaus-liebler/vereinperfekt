@@ -27,7 +27,7 @@ Musikverein Höpfingen, SC09 Greven, CDU Greven; Demodaten zeigen **erfundene** 
   Tests; Oberfläche ohne Verflechtung nur bauen und kurz ansehen, nicht bei jeder Änderung die ganze Suite. Ausgelassenes in `fahrplan.md`
   unter „Vor dem ersten Release nachholen“ notieren.
 - **Screenshots** aus Tests und Browserprüfungen in `docs/screenshots` ablegen (Klaus, 20.12.2026): sprechende Namen (`kassenpruefung-pruefen-handy.png`), nur
-  erfundene Demodaten, keine echten Personen, Adressen oder Servernamen.
+  erfundene Demodaten, keine echten Personen, Adressen oder Servernamen. Alle neu aufnehmen: `werkzeuge/bildschirmfotos.mjs` gegen eine frische Demodatenbank.
 - **Gestaltung** (Q-28): Seitenkopf über `Bausteine/Seitenkopf` (Aktionen als Inhalt), Zahlen als `Kennzahl` in `.kennzahlen`, Flächen mit `.flaeche`, Menüpunkte samt Rollen in
   `Layout/Hauptmenue.cs`. Farben nur über die Variablen `--vp-…`; keine Inline-Stile (CSP). Tabellen, Filter, Formulare und `details` bekommen ihre Flächen von selbst.
 - Neue Pakete nur nach Rückfrage (erlaubte Liste in `Directory.Packages.props`).
