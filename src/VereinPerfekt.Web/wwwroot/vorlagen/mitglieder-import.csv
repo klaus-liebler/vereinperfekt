@@ -1,0 +1,3 @@
+﻿Mitgliedsnummer;Vorname;Nachname;Geburtsdatum;Geschlecht;Eintritt;Austritt;Status;Abteilung;E-Mail;Mobil;Festnetz;Straße;Hausnummer;PLZ;Ort;Elternteil 1;Elternteil 1 E-Mail;Elternteil 1 Telefon;Elternteil 2;Elternteil 2 E-Mail;Elternteil 2 Telefon;Kontoinhaber;IBAN;BIC;Mandatsreferenz;Mandatsdatum
+2001;Paula;Beispiel;14.03.2014;w;01.08.2021;;aktiv;Fußball, Schach;;;;Musterweg;3;48268;Greven;Marta Beispiel;marta.beispiel@verein.example.org;0171 0000000;;;;Marta Beispiel;DE02120300000000202051;;M-2001;01.08.2021
+2002;Hans;Muster;02.11.1961;m;01.01.1990;;Ehrenmitglied;Tischtennis;hans.muster@verein.example.org;;02571 000000;Musterweg;5;48268;Greven;;;;;;;;;;;

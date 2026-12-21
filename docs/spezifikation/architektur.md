@@ -217,6 +217,10 @@ welches Mitglied bekommen hat (Nachweis, weil sich Gruppe und Familie ändern), 
 selben Vorgang) und für welche Mitglieder niemand erfasst war (Mitgliedschaften zum Wissensstand des Versands). `Familienrechte` ist die eine
 Stelle, die Sorgebeziehung, Abweichung, Volljährigkeit und Sperre zu wirksamen Befugnissen zusammenführt (Akte, Auswärtsturniere, Nachrichten).
 
+**Mitgliederimport:** `Importlauf` (Arbeitsdaten: Dateiname, Prüfsumme) mit `Importspalte` (Ereignis: Überschrift und Bedeutung je Spalte, Vorschlag für den nächsten Import). Wen ein Import
+angelegt hat, steht nicht noch einmal, sondern folgt aus dem gemeinsamen Vorgang. Zurücknehmen löscht diese Personen wirklich, solange keine andere Tabelle auf sie verweist (die einzige
+Ausnahme von „Stammdaten nie löschen“); der `Importlauf` bleibt beendet als Nachweis stehen. Vorschau und Übernahme rechnen mit demselben Plan.
+
 ## Veranstaltungsrahmen (Modul 14)
 
 Veranstaltung ist der gemeinsame Rahmen; Turnier, Laufevent, Konzert, Vorstellung, Versammlung, Ehrungen und Geselliges sind

@@ -86,6 +86,10 @@ public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenban
         var akte = (await t.Dienst(db2, Demodaten.Vorfuehrperson, Heute).AkteAsync(person, Heute, A))!;
         akte.Nummer.ShouldNotBeNull().ShouldBeGreaterThan(1000);
         akte.Mitgliedschaften.Select(m => m.Einheit).ShouldBe(["SC26 Greven", "Schach"]);
+
+        // Vor einer zweiten Aufnahme fällt die Person auf, auch mit Tippfehler
+        (await dienst.VielleichtSchonDaAsync("Theo", "Lamers", new(2015, 3, 3), A)).ShouldNotBeNull().PersonId.ShouldBe(person);
+        (await dienst.VielleichtSchonDaAsync("Karla", "Lammers", new(2011, 5, 6), A)).ShouldBeNull();
     }
 
     [Fact]

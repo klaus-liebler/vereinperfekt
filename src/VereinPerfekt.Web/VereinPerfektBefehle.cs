@@ -25,6 +25,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Verbände und Bestandsmeldung", "mitglieder/verbaende", "landessportbund musikverband bestandserhebung statistik melden fachverband", nummer: 26)
             .Ansicht("Auswertungen", "mitglieder/statistik", "statistik mitgliederentwicklung altersstruktur eintritte austritte anwesenheit", nummer: 27)
             .Ansicht("Organigramm", "mitglieder/gruppen", "gliederung hierarchie abteilungen gruppen abteilung gruppe mannschaft ensemble register orchester anlegen umbenennen auflösen leitung trainer", nummer: 29)
+            .Formular("Mitglieder importieren", "mitglieder/import", "mitgliederliste csv excel übernehmen umzug webling spg-verein commusic hochladen", nummer: 16)
             .Ansicht("Geburtstage", "geburtstage", "geburtstag gratulieren gruß freigeben", nummer: 28)
             .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23)
             .Ansicht("Teilhabe", "teilhabe", "inklusion teilhabeprofil unterstützung was hilft notfall hinweise freigabe", nummer: 24))

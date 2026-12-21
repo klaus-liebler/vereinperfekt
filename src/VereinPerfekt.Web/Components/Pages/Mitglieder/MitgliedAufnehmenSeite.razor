@@ -5,7 +5,7 @@
 
 <PageTitle>Mitglied aufnehmen – VereinPerfekt</PageTitle>
 
-<h1>Mitglied aufnehmen</h1>
+<Seitenkopf Titel="Mitglied aufnehmen" Zurueck="mitglieder" ZurueckText="Mitglieder" />
 
 @if (ergebnis is not null)
 {
@@ -48,7 +48,11 @@ else
         {
             <p class="hinweis" role="alert">@fehler</p>
         }
-        <BegruendeterButton Typ="submit" Freigabe="freigabe" Beschaeftigt="beschaeftigt">Aufnehmen</BegruendeterButton>
+        @if (vielleicht is { } v)
+        {
+            <p class="hinweis" role="alert">Gibt es schon? <a href="personen/@v.PersonId" target="_blank">@v.Name</a> könnte dieselbe Person sein. Wenn nicht, bitte noch einmal auf „Trotzdem aufnehmen“.</p>
+        }
+        <BegruendeterButton Typ="submit" Freigabe="freigabe" Beschaeftigt="beschaeftigt">@(vielleicht is null ? "Aufnehmen" : "Trotzdem aufnehmen")</BegruendeterButton>
     </form>
 }
 
@@ -63,6 +67,8 @@ else
     private Mitgliedsstatus status = Mitgliedsstatus.Aktiv;
     private bool beschaeftigt;
     private NaechsteSchritte? ergebnis;
+    private VereinPerfekt.Application.Versammlungen.Personenwahl? vielleicht;
+    private (string, string, DateOnly)? gefragt;
 
     protected override async Task OnInitializedAsync()
     {
@@ -85,6 +91,15 @@ else
         fehler = null;
         try
         {
+            // Einmal nachfragen je Name und Geburtstag; wer es besser weiß, darf trotzdem
+            var ich = (vorname, nachname, geburtsdatum);
+            vielleicht = gefragt == ich ? null : await Dienst.VielleichtSchonDaAsync(vorname, nachname, geburtsdatum);
+            gefragt = ich;
+            if (vielleicht is not null)
+            {
+                return;
+            }
+
             (_, ergebnis) = await Dienst.AufnehmenAsync(new Aufnahme(vorname, nachname, geburtsdatum, geschlecht, eintritt, status, gewaehlt.ToList(), mail));
         }
         catch (FachlicherFehler f)

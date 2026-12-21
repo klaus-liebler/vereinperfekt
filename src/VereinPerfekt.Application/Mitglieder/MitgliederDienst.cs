@@ -199,6 +199,14 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     }
 
     /// <summary>Nimmt ein Mitglied auf (UC-202): Person, Name, Kern, Mitgliedsnummer, Mitgliedschaft im Verein und in Abteilungen.</summary>
+    /// <summary>Vorhandene Person, die gemeint sein könnte, auch bei Tippfehlern oder neuem Nachnamen; verhindert doppelte Akten.</summary>
+    public async Task<Versammlungen.Personenwahl?> VielleichtSchonDaAsync(string vorname, string nachname, DateOnly geburtsdatum, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var bestand = await Bestand.LadenAsync(db, Heute, abbruch);
+        return bestand.Index.Bester(new(vorname, nachname, geburtsdatum)) is { } t ? new(t.Wert, bestand.Personen[t.Wert].Anzeige) : null;
+    }
+
     public async Task<(Guid PersonId, NaechsteSchritte Schritte)> AufnehmenAsync(Aufnahme a, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(a);

@@ -696,3 +696,4 @@ button.webkern-neu { background: var(--vp-grund); color: #fff; border-color: var
 .knopfreihe > button[data-webkern-oeffnet]:not(.webkern-fensterzeile) { margin: 0; }
 .webkern-kalender-wahl button[aria-pressed="true"] { background: var(--vp-grund); color: #fff; }
 :root { --webkern-gesperrt: #EFEFEA; }
+.rollbar th small.beispiele { display: block; font-weight: 400; color: var(--vp-leise); overflow-wrap: anywhere; }

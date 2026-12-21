@@ -1,0 +1,322 @@
+@page "/mitglieder/import"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Domain.Personen
+@inject ImportDienst Dienst
+@inject GliederungsDienst Gliederung
+
+@* Mitgliederliste aus einem anderen Programm übernehmen (UC-210): Datei, Zuordnung, Vorschau, Übernahme. Bis zur Übernahme liegt die Datei nur in dieser Sitzung. *@
+<PageTitle>Mitglieder importieren – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Mitglieder importieren" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="@(tabelle is { } u ? $"{u.Dateiname}: {u.Zeilen.Count} Zeilen, {u.Herkunft}" : "CSV oder Excel aus einem anderen Programm")">
+    @if (tabelle is null) { <a href="vorlagen/mitglieder-import.csv" download>Vorlage herunterladen</a> }
+    else { <button type="button" class="leise" @onclick="() => { VonVorne(); return AusfuehrenAsync(null); }">Andere Datei wählen</button> }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+
+@if (darf is { Erlaubt: false })
+{
+    <p class="hinweis">@darf.Erklaerung</p>
+}
+else if (tabelle is null)
+{
+    <form class="formular" @onsubmit:preventDefault>
+        <label>Datei (.csv oder .xlsx, höchstens 5 MB) <InputFile @key="wahl" OnChange="LesenAsync" accept=".csv,.txt,.xlsx" /></label>
+        <p class="fussnote">Zuerst sehen Sie nur eine Vorschau. Übernommen wird erst, wenn Sie es bestätigen; dabei gehen keine Mails hinaus.</p>
+    </form>
+    @if (letzte.Count > 0)
+    {
+        <Abschnitt Titel="Bisherige Importe">
+            <Datentabelle Bezeichnung="Bisherige Importe" Zeilen="letzte" Schluessel="l => l.Id" Kennung="i">
+                <Spalten>
+                    <Spalte Titel="Datei" Wert="l => l.Dateiname" Haupt />
+                    <Spalte Titel="Wann" Wert="l => l.Zeitpunkt.UtcDateTime" Filterbar="false" Context="l">@Vereinszeit.Lokal(l.Zeitpunkt).ToString("dd.MM.yyyy HH:mm")</Spalte>
+                    <Spalte Titel="Wer" Wert="l => l.Wer" Vertraulich Breit />
+                    <Spalte Titel="Personen" Wert="l => l.Personen" Zahl Filterbar="false" Context="l">@(l.Zurueckgenommen ? "" : l.Personen)</Spalte>
+                    <Spalte Titel="Stand" Wert="@(l => l.Zurueckgenommen ? "zurückgenommen" : "übernommen")" Context="l">
+                        @if (l.Zurueckgenommen) { <text>zurückgenommen</text> }
+                        else
+                        {
+                            <Dialogfenster Knopf="Zurücknehmen" Titel="@($"„{l.Dateiname}“ zurücknehmen")">
+                                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuruecknehmenAsync(l.Id))" @onsubmit:preventDefault>
+                                    <p>Die @l.Personen Personen aus diesem Import werden wieder gelöscht, samt Anschrift, Mitgliedschaft und Bankverbindung. Das geht nur, solange noch nichts an ihnen hängt, und lässt sich nicht rückgängig machen.</p>
+                                    <button type="submit">Import zurücknehmen</button>
+                                </form>
+                            </Dialogfenster>
+                        }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
+}
+else
+{
+    @if (pruefung?.SchonImportiert is { } schon)
+    {
+        <p class="hinweis">Genau diese Datei wurde schon am @Vereinszeit.Lokal(schon).ToString("dd.MM.yyyy") übernommen.</p>
+    }
+    <Abschnitt Titel="1. Spalten zuordnen" Hinweis="Was steht in welcher Spalte der Datei?">
+        <div class="rollbar">
+            <table>
+                <thead><tr><th scope="col">Spalte der Datei, mit Beispielen</th><th scope="col">wird zu</th></tr></thead>
+                <tbody>
+                    @for (var i = 0; i < felder.Length; i++)
+                    {
+                        var n = i;
+                        <tr @key="n">
+                            <th scope="row">@tabelle.Spalten[n]<small class="beispiele">@beispiele[n]</small></th>
+                            <td><select aria-label="@($"Spalte {tabelle.Spalten[n]} wird zu")" value="@felder[n]" @onchange="e => FeldAsync(n, e.Value)">@foreach (var f in Enum.GetValues<Importfeld>()) { <option value="@f">@Anzeige.Text(f)</option> }</select></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <form class="filter" @onsubmit:preventDefault>
+            <label>Eintritt, wo keiner angegeben ist <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="ersatz" @bind:after="PruefenAsync" /></label>
+            <label class="auswahl"><input type="checkbox" @bind="ausgetretene" @bind:after="PruefenAsync" /> auch Ausgetretene übernehmen</label>
+        </form>
+    </Abschnitt>
+
+    @if (gesehen.Count > 0)
+    {
+        <Abschnitt Titel="2. Abteilungen und Gruppen zuordnen" Hinweis="Diese Namen gibt es im Verein noch nicht.">
+            <Aktionen>
+                @if (offen.Count > 0)
+                {
+                    <Dialogfenster Knopf="@(offen.Count == 1 ? "Neu anlegen" : $"Alle {offen.Count} neu anlegen")" Titel="Neu anlegen">
+                        <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                            <p>@string.Join(", ", offen.Select(u => u.Name))</p>
+                            <label>Als <select @bind="art"><option value="@Einheitsart.Abteilung">Abteilung</option><option value="@Einheitsart.Gruppe">Gruppe</option><option value="@Einheitsart.Ensemble">Ensemble</option></select></label>
+                            <label>Gehört zu <select @bind="ueber">@foreach (var e in einheiten) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                            <p class="fussnote">Sie gelten ab dem frühesten Eintritt aus der Datei.</p>
+                            <button type="submit" class="knopf">Anlegen</button>
+                        </form>
+                    </Dialogfenster>
+                }
+            </Aktionen>
+            <ChildContent>
+                <div class="rollbar">
+                    <table>
+                        <thead><tr><th scope="col">Name in der Datei</th><th scope="col">Personen</th><th scope="col">Im Verein</th></tr></thead>
+                        <tbody>
+                            @foreach (var u in gesehen.Values)
+                            {
+                                <tr @key="u.Name">
+                                    <th scope="row">@u.Name</th>
+                                    <td>@u.Personen</td>
+                                    <td>
+                                        <select aria-label="@($"{u.Name} im Verein")" value="@Zugeordnet(u.Name)" @onchange="e => EinheitAsync(u.Name, e.Value?.ToString())">
+                                            <option value="">bitte wählen</option>
+                                            <option value="-">nicht übernehmen</option>
+                                            @foreach (var e in einheiten.Where(BestandspflegeDienst.Waehlbar)) { <option value="@e.EinheitId">@e.Name</option> }
+                                        </select>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </ChildContent>
+        </Abschnitt>
+    }
+
+    @if (pruefung is { } p)
+    {
+        <Abschnitt Titel="@(gesehen.Count > 0 ? "3. Vorschau" : "2. Vorschau")">
+            <Aktionen>
+                @if (p.Freigabe.Erlaubt)
+                {
+                    <Dialogfenster Knopf="@($"{p.Mitglieder} {(p.Mitglieder == 1 ? "Mitglied" : "Mitglieder")} übernehmen")" Titel="Jetzt übernehmen?" Neu>
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(UebernehmenAsync)" @onsubmit:preventDefault>
+                            <p>@Zahlen(p).@(Fehlerhaft(p) is > 0 and var f ? $" Zeilen mit Fehlern bleiben außen vor ({f})." : "")</p>
+                            <p>Mails gehen keine hinaus. Zurücknehmen geht, solange noch nichts an den Personen hängt.@(p.Mandate > 0 ? " Die Bankverbindungen sieht danach nur noch die Kasse." : "")</p>
+                            <button type="submit" class="knopf">Übernehmen</button>
+                        </form>
+                    </Dialogfenster>
+                }
+            </Aktionen>
+            <ChildContent>
+                <p role="status"><strong>@Zahlen(p)</strong>@(Fehlerhaft(p) is > 0 and var mitFehler ? $" · {mitFehler} {(mitFehler == 1 ? "Zeile" : "Zeilen")} mit Fehler" : "")@(p.Offen > 0 ? $" · {p.Offen} zu klären" : "")</p>
+                @if (!p.Freigabe.Erlaubt) { <p class="hinweis">@p.Freigabe.Erklaerung</p> }
+                <Datentabelle Bezeichnung="Vorschau" Zeilen="p.Zeilen" Schluessel="z => Id(z.Nummer)" Kennung="v" Ausgabename="Import-Vorschau" Platzhalter="Name, Hinweis" Aktionen="Sammelaktionen">
+                    <Spalten>
+                        <Spalte Titel="Zeile" Wert="z => z.Nummer" Zahl Filterbar="false" />
+                        <Spalte Titel="Name" Wert="z => z.Anzeige" Haupt Vertraulich />
+                        <Spalte Titel="Stand" Wert="z => Anzeige.Text(z.Stand)" Filterbar Context="z"><span class="status @(z.Stand is Importstand.Neu ? "ok" : z.Stand is Importstand.Fehler or Importstand.Klaeren ? "offen" : null)">@Anzeige.Text(z.Stand)</span></Spalte>
+                        <Spalte Titel="Geboren" Wert="z => z.Geburtsdatum" Filterbar="false" Vertraulich Breit />
+                        <Spalte Titel="Abteilungen und Gruppen" Kennung="einheit" Wert="z => z.Einheiten" Breit />
+                        <Spalte Titel="Hinweise" Wert="@(z => string.Join(" ", z.Fehler.Concat(z.Hinweise)))" Filterwert="@(z => z.Fehler.Count > 0 ? "mit Fehler" : z.Hinweise.Count > 0 ? "mit Hinweis" : "ohne")" Context="z">
+                            @foreach (var f in z.Fehler) { <small><strong>@f</strong></small> }
+                            @foreach (var h in z.Hinweise) { <small>@h</small> }
+                            @if (z.TrefferId is { } t && z.Stand is Importstand.Klaeren or Importstand.Vorhanden) { <small>Gibt es schon? <a href="personen/@t" target="_blank">@z.Treffer</a></small> }
+                        </Spalte>
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+    }
+}
+
+@code {
+    private Freigabe? darf;
+    private Webkern.Tabellen.Tabelle? tabelle;
+    private Importpruefung? pruefung;
+    private Importfeld[] felder = [];
+    private string[] beispiele = [];
+    private IReadOnlyList<Importuebersicht> letzte = [];
+    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private readonly Dictionary<string, UnbekannteEinheit> gesehen = [];
+    private readonly Dictionary<string, Guid?> ziele = [];
+    private readonly Dictionary<int, bool> entschieden = [];
+    private DateOnly? ersatz;
+    private bool ausgetretene;
+    private int wahl;
+    private Einheitsart art = Einheitsart.Abteilung;
+    private Guid ueber;
+
+    [Inject] private MitgliederDienst Mitglieder { get; set; } = default!;
+
+    private List<UnbekannteEinheit> offen => [.. gesehen.Values.Where(u => !ziele.ContainsKey(u.Name))];
+
+    private RenderFragment<Tabellenauswahl<Importzeile>> Sammelaktionen => a =>
+        @<text>
+            <button type="button" class="leise" @onclick="() => EntscheidenAsync(a, true)">Als neue Person anlegen</button>
+            <button type="button" class="leise" @onclick="() => EntscheidenAsync(a, false)">Auslassen</button>
+            <button type="button" class="leise" @onclick="() => EntscheidenAsync(a, null)">Entscheidung zurücknehmen</button>
+        </text>;
+
+    protected override async Task LadenAsync()
+    {
+        darf ??= await Dienst.DarfAsync();
+        if (!darf.Erlaubt)
+        {
+            return;
+        }
+
+        if (tabelle is not { } t)
+        {
+            letzte = await Dienst.LetzteAsync();
+            return;
+        }
+
+        einheiten = [.. (await Mitglieder.EinheitenAsync(Dienst.Heute)).OrderBy(e => e.Art != Einheitsart.Verein).ThenBy(e => e.Name, StringComparer.CurrentCulture)];
+        ueber = einheiten.Any(e => e.EinheitId == ueber) ? ueber : einheiten.FirstOrDefault()?.EinheitId ?? default;
+        pruefung = null;   // passt die Zuordnung nicht, steht unten nichts Altes
+        pruefung = await Dienst.PruefenAsync(t, Einstellungen);
+        foreach (var u in pruefung.Unbekannt)
+        {
+            gesehen[u.Name] = u;
+        }
+    }
+
+    private Importeinstellungen Einstellungen => new(felder, ersatz, ausgetretene, ziele, entschieden);
+
+    private Task PruefenAsync() => AusfuehrenAsync(null);
+
+    private Task LesenAsync(InputFileChangeEventArgs e) => AusfuehrenAsync(async () =>
+    {
+        wahl++;   // dieselbe Datei lässt sich nach einem Fehler noch einmal wählen
+        const int Grenze = 5 * 1024 * 1024;
+        if (e.File.Size > Grenze)
+        {
+            throw new FachlicherFehler("DATEI_GROSS", "Die Datei ist größer als 5 MB.");
+        }
+
+        using var puffer = new MemoryStream();
+        await using (var strom = e.File.OpenReadStream(Grenze))
+        {
+            await strom.CopyToAsync(puffer);
+        }
+
+        var t = await Dienst.LesenAsync(e.File.Name, puffer.ToArray());
+        felder = [.. await Dienst.VorschlagenAsync(t)];
+        beispiele = [.. t.Spalten.Select((_, i) => string.Join(" · ", t.Zeilen.Select(z => z.Werte[i]).Where(w => w.Length > 0).Distinct().Take(3).Select(w => w.Length > 40 ? w[..40] + "…" : w)))];
+        Leeren();
+        tabelle = t;
+        return NaechsteSchritte.Mit("Die Datei ist gelesen. Gespeichert ist noch nichts.");
+    });
+
+    private Task FeldAsync(int spalte, object? wert)
+    {
+        felder[spalte] = Enum.TryParse<Importfeld>(wert?.ToString(), out var f) ? f : Importfeld.Ignorieren;
+        gesehen.Clear();   // andere Spalte, andere Namen; getroffene Zuordnungen bleiben
+        return PruefenAsync();
+    }
+
+    private string Zugeordnet(string name) => !ziele.TryGetValue(name, out var id) ? "" : id is { } g ? g.ToString() : "-";
+
+    private Task EinheitAsync(string name, string? wert)
+    {
+        if (string.IsNullOrEmpty(wert))
+        {
+            ziele.Remove(name);
+        }
+        else
+        {
+            ziele[name] = Guid.TryParse(wert, out var id) ? id : null;
+        }
+
+        return PruefenAsync();
+    }
+
+    private Task AnlegenAsync() => AusfuehrenAsync(async () =>
+    {
+        var neu = offen;
+        foreach (var u in neu)
+        {
+            ziele[u.Name] = (await Gliederung.AnlegenAsync(art, u.Name, ueber, u.Ab)).Wert;
+        }
+
+        return NaechsteSchritte.Mit($"Angelegt: {string.Join(", ", neu.Select(u => u.Name))}.");
+    });
+
+    private Task EntscheidenAsync(Tabellenauswahl<Importzeile> auswahl, bool? uebernehmen)
+    {
+        foreach (var z in auswahl.Zeilen)
+        {
+            if (uebernehmen is { } ja)
+            {
+                entschieden[z.Nummer] = ja;
+            }
+            else
+            {
+                entschieden.Remove(z.Nummer);
+            }
+        }
+
+        auswahl.Behalten([]);
+        return PruefenAsync();
+    }
+
+    private async Task<NaechsteSchritte> UebernehmenAsync()
+    {
+        var schritte = await Dienst.ImportierenAsync(tabelle!, Einstellungen);
+        VonVorne();
+        return schritte;
+    }
+
+    private void VonVorne()
+    {
+        Leeren();
+        (tabelle, pruefung) = (null, null);
+    }
+
+    private void Leeren()
+    {
+        gesehen.Clear();
+        ziele.Clear();
+        entschieden.Clear();
+    }
+
+    private static string Zahlen(Importpruefung p) => string.Join(", ", new[]
+    {
+        (p.Mitglieder, "neues Mitglied", "neue Mitglieder"), (p.Eltern, "Elternteil", "Elternteile"), (p.Haushalte, "Haushalt", "Haushalte"), (p.Mandate, "SEPA-Mandat", "SEPA-Mandate"),
+    }.Where((x, i) => i == 0 || x.Item1 > 0).Select(x => $"{x.Item1} {(x.Item1 == 1 ? x.Item2 : x.Item3)}"));
+
+    private static int Fehlerhaft(Importpruefung p) => p.Zeilen.Count(z => z.Stand == Importstand.Fehler);
+
+    /// <summary>Die Tabelle braucht einen Schlüssel; Zeilen einer Datei haben nur ihre Nummer.</summary>
+    private static Guid Id(int nummer) => new(nummer, 0, 0, new byte[8]);
+}

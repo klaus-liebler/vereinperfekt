@@ -196,7 +196,7 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
             new Folgeschritt("Mitgliederliste ansehen", $"mitglieder?einheit={einheit}", true), new Folgeschritt("Nachricht an die Gruppe", "nachrichten"));
     }
 
-    internal static bool Waehlbar(Einheitsangaben? e) => e?.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble;
+    public static bool Waehlbar(Einheitsangaben? e) => e?.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble;
 
     /// <summary>Zu einer Gruppe gehört immer auch alles, worunter sie steht.</summary>
     internal static HashSet<Guid> MitAbteilungen(Dictionary<Guid, Einheitsangaben> alle, IEnumerable<Guid> einheiten)
