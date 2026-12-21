@@ -196,10 +196,10 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
             new Folgeschritt("Mitgliederliste ansehen", $"mitglieder?einheit={einheit}", true), new Folgeschritt("Nachricht an die Gruppe", "nachrichten"));
     }
 
-    private static bool Waehlbar(Einheitsangaben? e) => e?.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble;
+    internal static bool Waehlbar(Einheitsangaben? e) => e?.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble;
 
     /// <summary>Zu einer Gruppe gehört immer auch alles, worunter sie steht.</summary>
-    private static HashSet<Guid> MitAbteilungen(Dictionary<Guid, Einheitsangaben> alle, IEnumerable<Guid> einheiten)
+    internal static HashSet<Guid> MitAbteilungen(Dictionary<Guid, Einheitsangaben> alle, IEnumerable<Guid> einheiten)
     {
         var ziel = einheiten.ToHashSet();
         foreach (var start in ziel.ToList())

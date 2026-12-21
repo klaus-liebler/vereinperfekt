@@ -27,7 +27,7 @@ public class Vereinskonto : BitemporaleVersion
 
 /// <summary>
 /// SEPA-Mandat (Basislastschrift, wiederkehrend) einer zahlenden Person. Neue Bankverbindung = neues Mandat; widerrufen = beendet. Höchstens eines
-/// je Person gilt. Wann es zuletzt genutzt wurde, steht in den Lastschriften.
+/// je Person gilt. Wann es hier zuletzt genutzt wurde, steht in den Lastschriften.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 [Schutzstufe(Schutzstufe.Sensibel)]
@@ -47,6 +47,12 @@ public class SepaMandat : BeendbarerArbeitsdatensatz
     public string? Bic { get; set; }
 
     public DateOnly UnterschriebenAm { get; set; }
+
+    /// <summary>Letzter Einzug vor der Übernahme aus einem anderen Programm (Import, FA-219). Spätere Einzüge stehen in den Lastschriften.</summary>
+    public DateOnly? LetzterEinzugVorher { get; set; }
+
+    /// <summary>Ab wann die 36 Monate zählen, solange es hier noch keine Lastschrift gibt.</summary>
+    public DateOnly GenutztVorher => LetzterEinzugVorher ?? UnterschriebenAm;
 }
 
 /// <summary>Einzug: eine SEPA-Datei mit allen Lastschriften eines Ausführungstags. Nicht eingereicht oder von der Bank abgelehnt = beendet.</summary>

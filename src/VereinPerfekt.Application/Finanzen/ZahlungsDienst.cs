@@ -287,7 +287,7 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 _ when online.Contains(f.Id) => "Online-Zahlung begonnen",
                 // Nach einer Rückgabe nicht noch einmal vom selben Konto versuchen, das kostet wieder Gebühren.
                 _ when zurueck.Any(l => l.SepaMandatId == mandat.Id) || kostenMandat.GetValueOrDefault(f.Id) == mandat.Id => "Lastschrift mit diesem Mandat wurde zurückgegeben",
-                _ when (genutzt.TryGetValue(mandat.Id, out var zuletzt) ? zuletzt : mandat.UnterschriebenAm).AddMonths(SepaMandat.VerfallMonate) < einzugAm =>
+                _ when (genutzt.TryGetValue(mandat.Id, out var zuletzt) ? zuletzt : mandat.GenutztVorher).AddMonths(SepaMandat.VerfallMonate) < einzugAm =>
                     "Mandat verfallen (36 Monate nicht genutzt)",
                 _ when f.Faellig > einzugAm => $"erst am {f.Faellig:dd.MM.yyyy} fällig",
                 _ when !angekuendigt && einzugAm < Heute.AddDays(tage) => $"noch nicht angekündigt, Einzug frühestens am {Bankkalender.Ab(Heute.AddDays(tage)):dd.MM.yyyy}",

@@ -35,8 +35,14 @@ internal static class Familienrechte
         (await VertretungenAsync(db, tag, s => personen.Contains(s.KindId), abbruch))
         .Where(v => v.Befugnisse.Contains(Befugnis.Zustellung)).ToLookup(v => v.KindId, v => v.PersonId);
 
-    /// <summary>Wer am Tag volljährig ist; ohne bekanntes Geburtsdatum gilt jemand als minderjährig.</summary>
-    public static async Task<HashSet<Guid>> VolljaehrigeAsync(Datenbank db, DateOnly tag, IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
-        (await db.Gueltig<Personenkern>(tag).Where(k => personen.Contains(k.PersonId)).ToListAsync(abbruch))
-        .Where(k => Lebensalter.Volljaehrig(k.Geburtsdatum, tag)).Select(k => k.PersonId).ToHashSet();
+    /// <summary>Wer am Tag volljährig ist; ohne bekanntes Geburtsdatum gilt jemand als minderjährig, außer als Elternteil.</summary>
+    public static async Task<HashSet<Guid>> VolljaehrigeAsync(Datenbank db, DateOnly tag, IReadOnlyCollection<Guid> personen, CancellationToken abbruch)
+    {
+        var geboren = await db.Gueltig<Personenkern>(tag).Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, k => k.Geburtsdatum, abbruch);
+        var ohne = personen.Where(p => !geboren.ContainsKey(p)).ToList();
+        // Eltern ohne Geburtsdatum (z. B. aus einem Import): Wer für ein Kind sorgt, gilt als erwachsen.
+        var eltern = ohne.Count == 0 ? [] : await db.Q<Sorgebeziehung>()
+            .Where(s => ohne.Contains(s.PersonId) && db.Gueltig<Sorgebeziehungsversion>(tag).Any(v => v.SorgebeziehungId == s.Id)).Select(s => s.PersonId).ToListAsync(abbruch);
+        return geboren.Where(g => Lebensalter.Volljaehrig(g.Value, tag)).Select(g => g.Key).Concat(eltern).ToHashSet();
+    }
 }
