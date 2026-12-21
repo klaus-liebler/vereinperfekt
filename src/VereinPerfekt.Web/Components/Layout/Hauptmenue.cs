@@ -24,7 +24,7 @@ public static class Hauptmenue
         new("Mitglieder", "Ehrungen", "mitglieder/ehrungen", "stern", Leitung), new("Mitglieder", "Geburtstage", "geburtstage", "kalender", [.. Leitung, .. Trainer]),
         new("Mitglieder", "Verbände", "mitglieder/verbaende", "hammer", Leitung), new("Mitglieder", "Auswertungen", "mitglieder/statistik", "balken", Leitung),
         new("Sport und Proben", "Training", "training", "uhr"), new("Sport und Proben", "Belegung", "training/belegung", "kalender"), new("Sport und Proben", "Turniere", "turniere", "pokal"),
-        new("Sport und Proben", "Auswärts", "auswaerts", "bus"), new("Sport und Proben", "Ergebnisse", "ergebnisse", "balken"), new("Sport und Proben", "Monitor", "monitor", "monitor"),
+        new("Sport und Proben", "Auswärts", "auswaerts", "bus"), new("Sport und Proben", "Ergebnisse", "ergebnisse", "balken"),
         new("Vereinsleben", "Veranstaltungen", "veranstaltungen", "kalender"), new("Vereinsleben", "Versammlungen", "versammlungen", "hammer"),
         new("Vereinsleben", "Beschlüsse", "beschluesse", "blatt"), new("Vereinsleben", "Ordnungen", "ordnungen", "blatt"),
         new("Geld", "Finanzen", "finanzen", "muenze", Kasse), new("Geld", "Offene Forderungen", "finanzen/offen", "uhr", Kasse), new("Geld", "Buchungen", "finanzen/buchungen", "blatt", Kasse),
