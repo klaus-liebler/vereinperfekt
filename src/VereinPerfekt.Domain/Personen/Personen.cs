@@ -294,3 +294,13 @@ public static class Lebensalter
 
     public static bool Volljaehrig(DateOnly geburtsdatum, DateOnly stichtag, int grenze = 18) => Alter(geburtsdatum, stichtag) >= grenze;
 }
+
+/// <summary>
+/// Die Person ist anonymisiert (FA-221): Name, Geburtstag und Anschrift sind ersetzt, alles nur für sie Gespeicherte ist gelöscht. Was bleibt
+/// (Finanzen, Protokolle, Statistik), zeigt auf eine Person ohne Namen.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Anonymisierung : Ereignissatz
+{
+    public Guid PersonId { get; set; }
+}

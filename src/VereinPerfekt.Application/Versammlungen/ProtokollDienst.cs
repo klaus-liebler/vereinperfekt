@@ -97,9 +97,9 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
         return ($"anwesenheit-{a.Datum:yyyy-MM-dd}.pdf", pdf.Erzeugen(new Schriftstueck(absender, [], $"{ort}, {Heute:dd.MM.yyyy}", $"Anwesenheitsliste: {a.Name}",
             [new($"{a.Datum.ToString("dddd, d. MMMM yyyy", Deutsch)}. Die Liste enthält personenbezogene Daten und gehört nur zu den Unterlagen des Vorstands.")],
-            new("Anwesende", ["Name", "Teilnahme", "Von", "Bis"], teilnahmen.OrderBy(t => namen.GetValueOrDefault(t.PersonId, "?"), StringComparer.CurrentCulture).ThenBy(t => t.AngelegtDurch.Zeitpunkt)
+            [new("Anwesende", ["Name", "Teilnahme", "Von", "Bis"], teilnahmen.OrderBy(t => namen.GetValueOrDefault(t.PersonId, "?"), StringComparer.CurrentCulture).ThenBy(t => t.AngelegtDurch.Zeitpunkt)
                 .Select(t => (IReadOnlyList<string>)[namen.GetValueOrDefault(t.PersonId, "?"), t.BevollmaechtigtePersonId is { } b ? $"Vollmacht an {namen.GetValueOrDefault(b, "?")}" : t.Online ? "online" : "vor Ort",
-                    Uhr(t.AngelegtDurch.Zeitpunkt), t.BeendetDurch is { } e ? Uhr(e.Zeitpunkt) : a.GeschlossenAm is { } g ? Uhr(g) : ""]).ToList()))));
+                    Uhr(t.AngelegtDurch.Zeitpunkt), t.BeendetDurch is { } e ? Uhr(e.Zeitpunkt) : a.GeschlossenAm is { } g ? Uhr(g) : ""]).ToList())])));
     }
 
     private async Task<Schriftstueck> SchriftstueckAsync(Sitzungsansicht a, string? grund, CancellationToken abbruch)

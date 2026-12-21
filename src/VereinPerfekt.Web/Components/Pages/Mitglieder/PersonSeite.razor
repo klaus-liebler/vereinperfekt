@@ -4,6 +4,7 @@
 @inherits Aktionsseite
 @inject MitgliederDienst Dienst
 @inject VereinPerfekt.Application.Finanzen.BeitragsDienst Beitraege
+@inject VereinPerfekt.Application.Datenschutz.DatenschutzDienst Datenschutz
 
 @* Akte einer Person: Mitgliedschaften, Funktionen, Familie, Kontakt und Datenhistorie (UC-203, FA-201, FA-209, FA-210). *@
 <PageTitle>@(akte?.Name?.Anzeigename ?? "Person") – VereinPerfekt</PageTitle>
@@ -35,6 +36,16 @@
                     <button type="submit">Name speichern</button>
                 </form>
             </Dialogfenster>
+            <form method="post" action="personen/@PersonId/auskunft" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise" title="Alles, was der Verein über die Person gespeichert hat (Art. 15 DSGVO)">Datenauskunft</button></form>
+            @if (vorschau is { } v && v.Moeglich.Grundcode != "SCHON_ANONYM")
+            {
+                <Dialogfenster Knopf="Anonymisieren" Titel="@($"{v.Name} anonymisieren")">
+                    <p>Name, Geburtstag und Anschrift werden ersetzt. Was nur der Person diente, wird gelöscht; Finanzen, Protokolle und Statistik bleiben ohne Namen. Das lässt sich nicht zurücknehmen.</p>
+                    <ul>@foreach (var b in v.Bereiche) { <li>@b.Ueberschrift (@b.Anzahl): @Umgangstext(b.Umgang)</li> }</ul>
+                    @if (v.Moeglich.Erlaubt) { <button type="button" data-webkern-rueckfrage="@($"{v.Name} anonymisieren? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Datenschutz.AnonymisierenAsync(PersonId))">Anonymisieren</button> }
+                    else { <BegruendeterButton Freigabe="v.Moeglich">Anonymisieren</BegruendeterButton> }
+                </Dialogfenster>
+            }
         }
         else { <BegruendeterButton Freigabe="freigabe" Klasse="leise">Ändern</BegruendeterButton> }
     }
@@ -118,6 +129,7 @@
     private string? grund, austrittGrund;
     private Erfassungsart art = Erfassungsart.AenderungAbDatum;
     private Bestandspflege? pflege;
+    private VereinPerfekt.Application.Datenschutz.Anonymisierungsvorschau? vorschau;
 
     protected override async Task LadenAsync()
     {
@@ -132,6 +144,7 @@
 
         akte = await Dienst.AkteAsync(PersonId, stichtag) ?? throw new FachlicherFehler("PERSON_UNBEKANNT", "Diese Person gibt es nicht.");
         (vorname, nachname) = (akte.Name?.Vorname ?? "", akte.Name?.Nachname ?? "");
+        vorschau = freigabe is { Erlaubt: true } && !akte.Mitgliedschaften.Any(m => m.Bis is null) ? await Datenschutz.VorschauAsync(PersonId) : null;
         if (pflege is { } p && p.PersonId == PersonId)
         {
             await p.LadenAsync();
@@ -153,6 +166,13 @@
             austrittGrund = null;
         }
     }
+
+    private static string Umgangstext(VereinPerfekt.Application.Datenschutz.Umgang u) => u switch
+    {
+        VereinPerfekt.Application.Datenschutz.Umgang.Loeschen => "wird gelöscht",
+        VereinPerfekt.Application.Datenschutz.Umgang.Schwaerzen => "wird geschwärzt bzw. ersetzt",
+        _ => "bleibt ohne Namen",
+    };
 
     private static AkteMitgliedschaft? Verein(Personenakte a) => a.Mitgliedschaften.FirstOrDefault(m => m.Art == Einheitsart.Verein);
 

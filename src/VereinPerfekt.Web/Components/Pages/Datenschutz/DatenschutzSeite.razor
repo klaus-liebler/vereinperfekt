@@ -1,0 +1,44 @@
+@page "/verwaltung/datenschutz"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Datenschutz
+@inject DatenschutzDienst Dienst
+
+@* Ehemalige anonymisieren und Auskünfte erteilen (FA-220, FA-221). *@
+<PageTitle>Datenschutz – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Datenschutz" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="Ehemalige anonymisieren, sobald nichts mehr dagegen spricht; Auskunft über gespeicherte Daten geben" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is not null)
+{
+    <Abschnitt Titel="Ehemalige Mitglieder" Hinweis="Anonymisieren ersetzt Name, Geburtstag und Anschrift und löscht, was nur der Person diente (Kontakt, Anmeldung, Teilhabeprofil, Anwesenheit …). Finanzen, Protokolle und Statistik zählen ohne Namen weiter. Das lässt sich nicht zurücknehmen.">
+        <Datentabelle Bezeichnung="Ehemalige Mitglieder" Zeilen="liste" Schluessel="e => e.PersonId" Kennung="e" Ausgabename="Ehemalige" Leer="Keine ehemaligen Mitglieder mit Namen." Aktionen="Sammelaktionen">
+            <Spalten>
+                <Spalte Titel="Name" Wert="e => e.Name" Haupt Context="e"><a href="personen/@e.PersonId">@e.Name</a></Spalte>
+                <Spalte Titel="Nr." Wert="e => e.Nummer" Zahl />
+                <Spalte Titel="Ausgetreten" Wert="e => e.Ausgetreten" />
+                <Spalte Titel="Anonymisieren" Kennung="stand" Wert="@(e => e.Hindernis is null ? "möglich" : "noch nicht")" Filterbar />
+                <Spalte Titel="Warum noch nicht" Kennung="grund" Wert="e => e.Hindernis" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="e">
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {e.Name}")">
+                        <form method="post" action="personen/@e.PersonId/auskunft" data-enhance="false"><AntiforgeryToken /><button type="submit">Datenauskunft (PDF)</button></form>
+                        @if (e.Hindernis is null)
+                        {
+                            <button type="button" data-webkern-rueckfrage="@($"{e.Name} anonymisieren? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Dienst.AnonymisierenAsync(e.PersonId))">Anonymisieren</button>
+                        }
+                    </Aktionsmenue>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+}
+
+@code {
+    private IReadOnlyList<Ehemalige>? liste;
+
+    private RenderFragment<Tabellenauswahl<Ehemalige>> Sammelaktionen => w =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Die angehakten Personen anonymisieren? Das lässt sich nicht zurücknehmen." @onclick="@(() => SammelnAsync(w, id => Dienst.AnonymisierenAsync(id), n => n == 1 ? "1 Person anonymisiert." : $"{n} Personen anonymisiert."))">Anonymisieren</button>;
+
+    protected override async Task LadenAsync() => liste = await Dienst.EhemaligeAsync();
+}

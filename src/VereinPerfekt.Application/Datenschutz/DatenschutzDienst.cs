@@ -1,0 +1,479 @@
+using System.Globalization;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Personen;
+using VereinPerfekt.Application.Teilhabe;
+using VereinPerfekt.Domain.Finanzen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Verein;
+
+namespace VereinPerfekt.Application.Datenschutz;
+
+/// <summary>Ein Abschnitt der Datenauskunft: eine Tabelle mit den Zeilen einer Stelle.</summary>
+public sealed record Auskunftsabschnitt(string Ueberschrift, IReadOnlyList<string> Kopf, IReadOnlyList<IReadOnlyList<string>> Zeilen, bool NurVerwaltung);
+
+/// <param name="NurVerwaltung">Enthält Angaben, die vor dem Versand zu prüfen sind (Rechte anderer, Art. 15 Abs. 4 DSGVO).</param>
+public sealed record Datenauskunft(Guid PersonId, string Name, DateOnly Stand, IReadOnlyList<Auskunftsabschnitt> Abschnitte, bool NurVerwaltung);
+
+/// <summary>Wen die angemeldete Person selbst abfragen darf: sich und ihre Kinder mit der Befugnis „Auskunft“.</summary>
+public sealed record Auskunftsperson(Guid PersonId, string Name, bool Selbst);
+
+public sealed record Anonymisierungsbereich(string Ueberschrift, Umgang Umgang, int Anzahl);
+
+/// <param name="Moeglich">Warum noch nicht anonymisiert werden darf (noch Mitglied, Finanzdaten in der Aufbewahrung …).</param>
+/// <param name="FruehestensAb">Ende der steuerlichen Aufbewahrung, wenn sie das Hindernis ist.</param>
+public sealed record Anonymisierungsvorschau(Guid PersonId, string Name, Freigabe Moeglich, DateOnly? FruehestensAb, IReadOnlyList<Anonymisierungsbereich> Bereiche);
+
+/// <summary>Ehemalige Person für die Liste „Datenschutz“.</summary>
+public sealed record Ehemalige(Guid PersonId, string Name, int? Nummer, DateOnly Ausgetreten, DateOnly? FruehestensAb, string? Hindernis);
+
+/// <summary>
+/// Datenauskunft nach Art. 15 DSGVO als PDF und Anonymisieren ehemaliger Personen (FA-220, FA-221, NFA-08). Beides läuft über die eine Liste
+/// <see cref="Personendaten"/>; was dort fehlt, meldet ein Architekturtest. Rechte prüft der Dienst selbst.
+/// </summary>
+public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IPdfErzeuger pdf, IFeldschutz feldschutz)
+{
+    private static readonly Rolle[] VerwaltendeRollen = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung];
+
+    /// <summary>Aufbewahrung von Büchern und Belegen in Jahren ab Ende des Kalenderjahres (§ 147 AO, ⚑ prüfen).</summary>
+    public const int SteuerlicheJahre = 10;
+
+    private static readonly Dictionary<string, Type> Typen = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);
+
+    private static readonly MethodInfo Lader = typeof(DatenschutzDienst).GetMethod(nameof(LadenAsync), BindingFlags.NonPublic | BindingFlags.Static)!;
+
+    private readonly Dictionary<(Type, Guid), string> namen = [];
+
+    public DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    // ---- Rechte ----
+
+    public async Task<Freigabe> DarfVerwaltenAsync(CancellationToken abbruch = default) =>
+        ausfuehrung.PersonId is { } ich && await db.Gueltig<Funktion>(Heute).AnyAsync(f => f.PersonId == ich && VerwaltendeRollen.Contains(f.Rolle), abbruch)
+            ? Freigabe.Ja
+            : Freigabe.Nein("NICHT_VERWALTEND", "Auskunft über andere und Anonymisieren nur durch die Verwaltung des Vereins.", "Vorstand, Geschäftsführung");
+
+    /// <summary>Für „Meine Daten“: die Person selbst und Kinder, für die sie Auskunft bekommt.</summary>
+    public async Task<IReadOnlyList<Auskunftsperson>> FuerMichAsync(CancellationToken abbruch = default)
+    {
+        if (ausfuehrung.PersonId is not { } ich)
+        {
+            return [];
+        }
+
+        var kinder = (await Familienrechte.VertretungenAsync(db, Heute, s => s.PersonId == ich, abbruch))
+            .Where(v => v.Befugnisse.Contains(Befugnis.Auskunft)).Select(v => v.KindId).Distinct().ToList();
+        var name = await NamenAsync([ich, .. kinder], abbruch);
+        return [new(ich, name.GetValueOrDefault(ich, "Ich"), true), .. kinder.Select(k => new Auskunftsperson(k, name.GetValueOrDefault(k, "Kind"), false))
+            .OrderBy(k => k.Name, StringComparer.CurrentCulture)];
+    }
+
+    public async Task<Freigabe> DarfAuskunftAsync(Guid personId, CancellationToken abbruch = default) =>
+        (await DarfVerwaltenAsync(abbruch)).Erlaubt || (await FuerMichAsync(abbruch)).Any(p => p.PersonId == personId)
+            ? Freigabe.Ja
+            : Freigabe.Nein("KEINE_AUSKUNFT", "Eine Datenauskunft bekommen nur die Person selbst, ihre Eltern und die Verwaltung.", "Vorstand, Geschäftsführung");
+
+    // ---- Auskunft (FA-220) ----
+
+    /// <summary>Alles, was der Verein über die Person gespeichert hat, nach Stellen geordnet.</summary>
+    public async Task<Datenauskunft> AuskunftAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        (await DarfAuskunftAsync(personId, abbruch)).Sicherstellen();
+        var verwaltung = (await DarfVerwaltenAsync(abbruch)).Erlaubt;
+        var abschnitte = new List<Auskunftsabschnitt>();
+        foreach (var b in Personendaten.Bereiche.Where(b => b.Tabelle != nameof(Vorgang) && (verwaltung || b.Weg == Auskunftsweg.Alle)))
+        {
+            var zeilen = (await ZeilenAsync(Typen[b.Tabelle], b.Spalte, [personId], false, abbruch)).Where(z => z is not BitemporaleVersion { ErsetztDurchId: not null }).ToList();
+            if (zeilen.Count > 0)
+            {
+                abschnitte.Add(await AbschnittAsync(b.Ueberschrift, Typen[b.Tabelle], b.Spalte, zeilen, b.Weg == Auskunftsweg.NurVerwaltung, abbruch));
+            }
+
+            if (b.Tabelle == nameof(Haushaltsmitgliedschaft) && zeilen.Count > 0)
+            {
+                var haushalte = zeilen.Cast<Haushaltsmitgliedschaft>().Select(h => h.HaushaltId).Distinct().ToList();
+                var anschriften = (await ZeilenAsync(typeof(Anschrift), nameof(Anschrift.HaushaltId), haushalte, false, abbruch)).Where(z => z is BitemporaleVersion { ErsetztDurchId: null }).ToList();
+                if (anschriften.Count > 0)
+                {
+                    abschnitte.Add(await AbschnittAsync("Anschrift", typeof(Anschrift), nameof(Anschrift.HaushaltId), anschriften, false, abbruch));
+                }
+            }
+        }
+
+        var vorgaenge = await db.Q<Vorgang>().AsNoTracking().Where(v => v.HandelndePersonId == personId)
+            .GroupBy(v => v.Art).Select(g => new { Art = g.Key, Anzahl = g.Count(), Erst = g.Min(v => v.Zeitpunkt), Zuletzt = g.Max(v => v.Zeitpunkt) }).ToListAsync(abbruch);
+        if (vorgaenge.Count > 0)
+        {
+            abschnitte.Add(new("Selbst ausgelöste Vorgänge im Protokoll", ["Was", "Wie oft", "Zuerst", "Zuletzt"],
+                vorgaenge.OrderBy(v => v.Art, StringComparer.CurrentCulture)
+                    .Select(v => (IReadOnlyList<string>)[v.Art, v.Anzahl.ToString(Deutsch), Zeitpunkt(v.Erst), Zeitpunkt(v.Zuletzt)]).ToList(), false));
+        }
+
+        var name = (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Unbekannt");
+        return new(personId, name, Heute, abschnitte, abschnitte.Any(a => a.NurVerwaltung));
+    }
+
+    /// <summary>Die Auskunft als Brief mit den Angaben nach Art. 15 Abs. 1 DSGVO und den Daten als Anlage.</summary>
+    public async Task<(string Name, byte[] Inhalt)> PdfAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        var a = await AuskunftAsync(personId, abbruch);
+        var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
+        var anschrift = (await Briefe.AnschriftenAsync(db, Heute, [personId], abbruch)).GetValueOrDefault(personId);
+        var fristen = Aufbewahrungsfristen.Aus(await db.Gueltig<Aufbewahrungsfrist>(Heute).ToListAsync(abbruch));
+        var verein = absender[0];
+        IReadOnlyList<Absatz> text =
+        [
+            new($"Hallo {a.Name},"),
+            new($"hier steht, welche Daten {verein} über dich gespeichert hat (Auskunft nach Art. 15 DSGVO), Stand {a.Stand:dd.MM.yyyy}. Die Daten selbst stehen in der Anlage, " +
+                "nach Bereichen geordnet. Ältere Fassungen (zum Beispiel ein früherer Name) stehen mit ihrem Zeitraum dabei."),
+            new("Wozu wir die Daten haben", Fett: true),
+            new("Für die Mitgliedschaft und den Vereinsbetrieb: Beiträge, Training und Proben, Turniere und Veranstaltungen, Versammlungen, Nachrichten des Vereins. " +
+                "Rechtsgrundlage ist die Mitgliedschaft (Art. 6 Abs. 1 b DSGVO), bei Gesundheits- und Teilhabeangaben deine Einwilligung (Art. 9 Abs. 2 a), bei Buchführung und " +
+                "Spendenbestätigungen gesetzliche Pflichten (Art. 6 Abs. 1 c)."),
+            new("Wer Daten bekommt", Fett: true),
+            new("Sportverbände und Fachverbände bei der Bestandsmeldung (Zahlen, bei Lizenzen auch Namen), die Bank beim Lastschrifteinzug, der Zahlungsdienstleister bei Online-Zahlungen, " +
+                "Veranstalter auswärtiger Turniere beim Kader. Andere Mitglieder sehen nur, was für den Betrieb nötig ist (z. B. die Übungsleitung die Gruppe)."),
+            new("Wie lange", Fett: true),
+            new($"Solange du Mitglied bist. Danach löschen wir, was wir nicht mehr brauchen; Buchführung und Spenden bewahren wir {SteuerlicheJahre} Jahre ab Jahresende auf. " +
+                $"Eigene Fristen: Anwesenheit {fristen.Anwesenheit} Tage, Gruppennachrichten {fristen.Nachrichten} Tage, Ausleihen und Reservierungen {fristen.Ausleihen} Tage, " +
+                $"Kader von Gastvereinen {fristen.Kaderdaten} Tage nach dem Turnier."),
+            new("Woher die Daten stammen", Fett: true),
+            new("Von dir selbst, bei Kindern von den Eltern, aus dem Aufnahmeantrag und aus dem Vereinsbetrieb (Anwesenheit, Ergebnisse, Zahlungen)."),
+            new("Deine Rechte", Fett: true),
+            new("Du kannst falsche Daten berichtigen lassen, die Löschung oder Einschränkung verlangen, der Verarbeitung widersprechen und deine Daten in einem gängigen Format bekommen " +
+                "(Art. 16 bis 21 DSGVO). Du kannst dich bei der Datenschutzaufsicht deines Bundeslandes beschweren. Automatische Entscheidungen über dich trifft VereinPerfekt nicht."),
+            new("Hinweis für den Verein: Der Text ist ein Entwurf und vor dem Versand rechtlich zu prüfen.", Klein: true),   // ⚑ prüfen
+        ];
+        var empfaenger = anschrift is null ? new[] { a.Name } : [a.Name, anschrift.Strasse, $"{anschrift.Postleitzahl} {anschrift.Ort}"];
+        var anlagen = a.Abschnitte.Select(x => new Anlage(x.Ueberschrift, x.Kopf, x.Zeilen, BetragRechts: false)).ToList();
+        var inhalt = pdf.Erzeugen(new Schriftstueck(absender, empfaenger, $"{ort}, {Heute:dd.MM.yyyy}", "Auskunft über deine gespeicherten Daten", text,
+            anlagen.Count == 0 ? [new("Gespeicherte Daten", ["Hinweis"], [["Es sind keine Daten gespeichert."]], false)] : anlagen));
+        return ($"datenauskunft-{Dateiname(a.Name)}-{Heute:yyyy-MM-dd}.pdf", inhalt);
+    }
+
+    // ---- Anonymisieren (FA-221) ----
+
+    public async Task<Anonymisierungsvorschau> VorschauAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var (moeglich, ab) = await HindernisAsync(personId, abbruch);
+        var bereiche = new List<Anonymisierungsbereich>();
+        foreach (var b in Personendaten.Bereiche.Where(b => b.Tabelle is not nameof(Vorgang) and not nameof(Anonymisierung)))
+        {
+            var anzahl = (await ZeilenAsync(Typen[b.Tabelle], b.Spalte, [personId], false, abbruch)).Count;
+            if (anzahl > 0)
+            {
+                bereiche.Add(new(b.Ueberschrift, Personendaten.Kern.Contains(b.Tabelle) ? Umgang.Schwaerzen : b.Umgang, anzahl));
+            }
+        }
+
+        return new(personId, (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Unbekannt"), moeglich, ab, bereiche);
+    }
+
+    /// <summary>Ersetzt Name, Geburtstag und Anschrift, löscht nach <see cref="Personendaten"/> und schwärzt Bank- und Kontaktangaben. Nicht umkehrbar.</summary>
+    public async Task<NaechsteSchritte> AnonymisierenAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        db.NeuBeginnen();
+        var name = (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Die Person");
+        (await HindernisAsync(personId, abbruch)).Moeglich.Sicherstellen();
+        var vorgang = db.NeuerVorgang("Person anonymisiert", ausfuehrung, zeit);
+
+        foreach (var b in Personendaten.Bereiche.Where(b => b.Umgang != Umgang.Behalten && !Personendaten.Kern.Contains(b.Tabelle)))
+        {
+            var zeilen = await ZeilenAsync(Typen[b.Tabelle], b.Spalte, [personId], true, abbruch);
+            if (b.Umgang == Umgang.Loeschen)
+            {
+                var ids = zeilen.Select(Id).ToList();
+                foreach (var (tabelle, spalte) in (b.Mit ?? []).Select(m => (m.Split('.')[0], m.Split('.')[1])))
+                {
+                    db.RemoveRange(await ZeilenAsync(Typen[tabelle], spalte, ids, true, abbruch));
+                }
+
+                db.RemoveRange(zeilen);
+            }
+            else
+            {
+                foreach (var spalte in (b.Geschwaerzt ?? []).Select(s => Typen[b.Tabelle].GetProperty(s)!))
+                {
+                    zeilen.ForEach(z => spalte.SetValue(z, new NullabilityInfoContext().Create(spalte).WriteState == NullabilityState.Nullable ? null : string.Empty));
+                }
+            }
+        }
+
+        var nummer = await db.Q<Mitgliedsnummer>().Where(m => m.PersonId == personId).Select(m => (int?)m.Nummer).FirstOrDefaultAsync(abbruch);
+        var alteNamen = await db.Q<Personenname>().Where(n => n.PersonId == personId).ToListAsync(abbruch);
+        if (alteNamen.Count > 0)
+        {
+            db.RemoveRange(alteNamen);
+            db.Add(new Personenname
+            {
+                PersonId = personId, Vorname = "Anonymisiert", Nachname = nummer is { } nr ? $"Nr. {nr}" : "–", GueltigVon = alteNamen.Min(n => n.GueltigVon),
+                ErfasstDurch = vorgang, Erfassungsart = Erfassungsart.Korrektur,
+            });
+        }
+
+        var alterKern = await db.Q<Personenkern>().Where(k => k.PersonId == personId).ToListAsync(abbruch);
+        if (alterKern.Count > 0)
+        {
+            var letzter = alterKern.Where(k => k.ErsetztDurchId is null).OrderByDescending(k => k.GueltigVon).FirstOrDefault() ?? alterKern[^1];
+            db.RemoveRange(alterKern);
+            db.Add(new Personenkern
+            {
+                PersonId = personId, Geburtsdatum = new(letzter.Geburtsdatum.Year, 1, 1), Geschlecht = letzter.Geschlecht,   // Jahrgang bleibt für die Statistik
+                GueltigVon = alterKern.Min(k => k.GueltigVon), ErfasstDurch = vorgang, Erfassungsart = Erfassungsart.Korrektur,
+            });
+        }
+
+        var wohnen = await db.Q<Haushaltsmitgliedschaft>().Where(h => h.PersonId == personId).ToListAsync(abbruch);
+        db.RemoveRange(wohnen);
+        foreach (var haushalt in wohnen.Select(h => h.HaushaltId).Distinct())
+        {
+            if (!await db.Q<Haushaltsmitgliedschaft>().AnyAsync(h => h.HaushaltId == haushalt && h.PersonId != personId, abbruch))
+            {
+                db.RemoveRange(await db.Q<Anschrift>().Where(a => a.HaushaltId == haushalt).ToListAsync(abbruch));
+                db.RemoveRange(await db.Q<Haushalt>().Where(h => h.Id == haushalt).ToListAsync(abbruch));
+            }
+        }
+
+        var vermerk = new Anonymisierung { PersonId = personId };
+        vermerk.Durch(vorgang);
+        db.Add(vermerk);
+        db.Datenschutzloeschung = true;
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"{name} ist anonymisiert. Finanzen, Protokolle und Statistik zählen weiter mit, ohne Namen.");
+    }
+
+    /// <summary>Ehemalige Mitglieder, die noch nicht anonymisiert sind, mit dem Grund, wenn es noch nicht geht.</summary>
+    public async Task<IReadOnlyList<Ehemalige>> EhemaligeAsync(CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var heute = Heute;
+        var anonym = await db.Q<Anonymisierung>().Select(a => a.PersonId).ToListAsync(abbruch);
+        var ende = (await db.Q<Mitgliedschaft>().Where(m => m.ErsetztDurchId == null && !anonym.Contains(m.PersonId)).Select(m => new { m.PersonId, m.GueltigBis }).ToListAsync(abbruch))
+            .GroupBy(m => m.PersonId)
+            .Where(g => g.All(m => m.GueltigBis is { } bis && bis <= heute))
+            .ToDictionary(g => g.Key, g => g.Max(m => m.GueltigBis!.Value));
+        var ids = ende.Keys.ToList();
+        var name = await NamenAsync(ids, abbruch);
+        var nummern = await db.Q<Mitgliedsnummer>().Where(m => ids.Contains(m.PersonId)).ToDictionaryAsync(m => m.PersonId, m => m.Nummer, abbruch);
+        var liste = new List<Ehemalige>();
+        foreach (var id in ids)
+        {
+            var (moeglich, ab) = await HindernisAsync(id, abbruch);
+            liste.Add(new(id, name.GetValueOrDefault(id, "Unbekannt"), nummern.TryGetValue(id, out var nr) ? nr : null, ende[id], ab, moeglich.Erlaubt ? null : moeglich.Text));
+        }
+
+        return [.. liste.OrderBy(e => e.Ausgetreten)];
+    }
+
+    private async Task<(Freigabe Moeglich, DateOnly? Ab)> HindernisAsync(Guid personId, CancellationToken abbruch)
+    {
+        var heute = Heute;
+        if (await db.Q<Anonymisierung>().AnyAsync(a => a.PersonId == personId, abbruch))
+        {
+            return (Freigabe.Nein("SCHON_ANONYM", "Die Person ist schon anonymisiert."), null);
+        }
+
+        if (await db.Q<Mitgliedschaft>().AnyAsync(m => m.PersonId == personId && m.ErsetztDurchId == null && (m.GueltigBis == null || m.GueltigBis > heute), abbruch))
+        {
+            return (Freigabe.Nein("NOCH_MITGLIED", "Sie ist noch Mitglied; zuerst den Austritt erfassen."), null);
+        }
+
+        if (await db.Gueltig<Funktion>(heute).AnyAsync(f => f.PersonId == personId, abbruch))
+        {
+            return (Freigabe.Nein("HAT_FUNKTION", "Sie hat noch eine Funktion im Verein."), null);
+        }
+
+        var kinder = await db.Q<Sorgebeziehung>().Where(s => s.PersonId == personId).Select(s => s.KindId).ToListAsync(abbruch);
+        if (kinder.Count > 0 && await db.Q<Mitgliedschaft>().AnyAsync(m => kinder.Contains(m.PersonId) && m.ErsetztDurchId == null && (m.GueltigBis == null || m.GueltigBis > heute), abbruch))
+        {
+            return (Freigabe.Nein("ELTERNTEIL", "Sie ist Elternteil eines Kindes, das noch Mitglied ist."), null);
+        }
+
+        var faellig = await db.Q<Forderung>().Where(f => f.ZahlerPersonId == personId).Select(f => (DateOnly?)f.Faellig).MaxAsync(abbruch);
+        var posten = await (from p in db.Q<Forderungsposition>() join f in db.Q<Forderung>() on p.ForderungId equals f.Id where p.PersonId == personId select (DateOnly?)f.Faellig).MaxAsync(abbruch);
+        var spende = await (from s in db.Q<Spende>() join b in db.Q<Buchung>() on s.BuchungId equals b.Id where s.SpenderPersonId == personId select (DateOnly?)b.Tag).MaxAsync(abbruch);
+        var abrechnung = await db.Q<Verguetungsabrechnung>().Where(v => v.PersonId == personId).Select(v => (DateOnly?)v.Monat).MaxAsync(abbruch);
+        if (new[] { faellig, posten, spende, abrechnung }.Max() is { } letzte && new DateOnly(letzte.Year + SteuerlicheJahre + 1, 1, 1) is var ab && ab > heute)
+        {
+            return (Freigabe.Nein("STEUERLICHE_AUFBEWAHRUNG", $"Buchführung und Belege müssen bis {ab.AddDays(-1):dd.MM.yyyy} bleiben (§ 147 AO, ⚑ prüfen)."), ab);
+        }
+
+        return (Freigabe.Ja, null);
+    }
+
+    // ---- Lesen über die Liste ----
+
+    private Task<List<object>> ZeilenAsync(Type typ, string spalte, IReadOnlyCollection<Guid> ids, bool verfolgen, CancellationToken abbruch) =>
+        ids.Count == 0 ? Task.FromResult(new List<object>()) : (Task<List<object>>)Lader.MakeGenericMethod(typ).Invoke(null, [db, spalte, ids, verfolgen, abbruch])!;
+
+    private static async Task<List<object>> LadenAsync<T>(Datenbank db, string spalte, IReadOnlyCollection<Guid> ids, bool verfolgen, CancellationToken abbruch) where T : class
+    {
+        var q = verfolgen ? db.Set<T>() : db.Set<T>().AsNoTracking();
+        if (typeof(T).GetProperty(spalte)!.PropertyType == typeof(Guid?))
+        {
+            var liste = ids.Select(i => (Guid?)i).ToList();
+            q = q.Where(e => liste.Contains(EF.Property<Guid?>(e, spalte)));
+        }
+        else
+        {
+            var liste = ids.ToList();
+            q = q.Where(e => liste.Contains(EF.Property<Guid>(e, spalte)));
+        }
+
+        return [.. (await q.ToListAsync(abbruch)).Cast<object>()];
+    }
+
+    private static Guid Id(object zeile) => (Guid)zeile.GetType().GetProperty("Id")!.GetValue(zeile)!;
+
+    private async Task<Auskunftsabschnitt> AbschnittAsync(string ueberschrift, Type typ, string spalte, List<object> zeilen, bool nurVerwaltung, CancellationToken abbruch)
+    {
+        var spalten = typ.GetProperties()
+            .Where(p => p.CanWrite && p.SetMethod!.IsPublic && p.Name != "Id" && p.Name != spalte && !p.Name.EndsWith("DurchId", StringComparison.Ordinal) && !Personendaten.Verborgen.Contains(p.Name))
+            .Where(p => Einfach(p.PropertyType) && (!IstId(p) || Ziel(typ, p) is { } z && Lesbar(z)))
+            .ToList();
+        var geheim = typ.GetProperty("Geheimtext") is not null && typ.GetProperty("Bindung") is not null;
+        var kopf = spalten.Select(p => Beschriftung(IstId(p) ? p.Name[..^2] : p.Name)).Concat(geheim ? ["Angabe"] : []).ToList();
+        var ergebnis = new List<IReadOnlyList<string>>();
+        foreach (var zeile in zeilen)
+        {
+            var werte = new List<string>();
+            foreach (var p in spalten)
+            {
+                werte.Add(IstId(p) ? p.GetValue(zeile) is Guid g ? await NameAsync(Ziel(typ, p)!, g, abbruch) : "" : Text(p.GetValue(zeile), p.Name));
+            }
+
+            if (geheim)
+            {
+                werte.Add(Entschluesselt(zeile));
+            }
+
+            ergebnis.Add(werte);
+        }
+
+        var voll = Enumerable.Range(0, kopf.Count).Where(i => ergebnis.Any(z => z[i].Length > 0)).DefaultIfEmpty(0).ToList();   // leere Spalten (Rufname, Gültig bis …) weglassen
+        return new(ueberschrift, [.. voll.Select(i => kopf[i])], [.. ergebnis.Select(z => (IReadOnlyList<string>)[.. voll.Select(i => z[i])])], nurVerwaltung);
+    }
+
+    private string Entschluesselt(object zeile)
+    {
+        var t = zeile.GetType();
+        try
+        {
+            return feldschutz.Entschluesseln((string)t.GetProperty("Geheimtext")!.GetValue(zeile)!, (string)t.GetProperty("Bindung")!.GetValue(zeile)!);
+        }
+        catch (FachlicherFehler)
+        {
+            return "(verschlüsselt, Schlüssel fehlt)";
+        }
+    }
+
+    private static bool IstId(PropertyInfo p) => (p.PropertyType == typeof(Guid) || p.PropertyType == typeof(Guid?)) && p.Name.EndsWith("Id", StringComparison.Ordinal);
+
+    private static Type? Ziel(Type typ, PropertyInfo p) => Fremdschluessel.Ziel(typ, p.Name);
+
+    private static bool Einfach(Type t)
+    {
+        var u = Nullable.GetUnderlyingType(t) ?? t;
+        return u.IsEnum || u == typeof(string) || u == typeof(int) || u == typeof(long) || u == typeof(decimal) || u == typeof(bool) || u == typeof(DateOnly)
+               || u == typeof(DateTimeOffset) || u == typeof(TimeOnly) || u == typeof(Guid);
+    }
+
+    /// <summary>Hat das Ziel einen lesbaren Namen: eigene Spalte oder eine Version mit Name (Einheit → Einheitsangaben)?</summary>
+    private static bool Lesbar(Type ziel) => ziel == typeof(Person) || NamensSpalte(ziel) is not null || Namensversion(ziel) is not null;
+
+    private static PropertyInfo? NamensSpalte(Type t) => new[] { "Name", "Bezeichnung", "Titel", "Wortlaut" }.Select(t.GetProperty).FirstOrDefault(p => p?.PropertyType == typeof(string) && p.CanWrite);
+
+    private static (Type Typ, string Schluessel)? Namensversion(Type ziel) =>
+        Datenbank.Entitaetstypen.Where(t => typeof(BitemporaleVersion).IsAssignableFrom(t) && t.GetProperty(ziel.Name + "Id") is not null && NamensSpalte(t) is not null)
+            .Select(t => ((Type, string)?)(t, ziel.Name + "Id")).FirstOrDefault();
+
+    private async Task<string> NameAsync(Type ziel, Guid id, CancellationToken abbruch)
+    {
+        if (namen.TryGetValue((ziel, id), out var bekannt))
+        {
+            return bekannt;
+        }
+
+        string text;
+        if (ziel == typeof(Person))
+        {
+            text = (await NamenAsync([id], abbruch)).GetValueOrDefault(id, "");
+        }
+        else if (NamensSpalte(ziel) is { } spalte)
+        {
+            text = (await ZeilenAsync(ziel, "Id", [id], false, abbruch)).Select(z => (string?)spalte.GetValue(z)).FirstOrDefault() ?? "";
+        }
+        else
+        {
+            var (typ, schluessel) = Namensversion(ziel)!.Value;
+            var version = (await ZeilenAsync(typ, schluessel, [id], false, abbruch)).Cast<BitemporaleVersion>().Where(v => v.ErsetztDurchId is null)
+                .OrderByDescending(v => v.GiltAm(Heute)).ThenByDescending(v => v.GueltigVon).FirstOrDefault();
+            text = version is null ? "" : (string?)NamensSpalte(typ)!.GetValue(version) ?? "";
+        }
+
+        namen[(ziel, id)] = text;
+        return text;
+    }
+
+    private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
+        (await db.Gueltig<Personenname>(Heute).Where(n => personen.Contains(n.PersonId)).ToListAsync(abbruch))
+        .Concat(await db.Q<Personenname>().Where(n => personen.Contains(n.PersonId) && n.ErsetztDurchId == null).OrderByDescending(n => n.GueltigVon).ToListAsync(abbruch))
+        .GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => g.First().Anzeigename);
+
+    // ---- Darstellung ----
+
+    private static readonly CultureInfo Deutsch = CultureInfo.GetCultureInfo("de-DE");
+
+    private static string Zeitpunkt(DateTimeOffset z) => Vereinszeit.Lokal(z).ToString("dd.MM.yyyy HH:mm", Deutsch);
+
+    private static string Text(object? wert, string spalte) => wert switch
+    {
+        null => "",
+        string s => s,
+        bool b => b ? "ja" : "nein",
+        DateOnly d => d.ToString("dd.MM.yyyy", Deutsch),
+        DateTimeOffset z => Zeitpunkt(z),
+        TimeOnly t => t.ToString("HH:mm", Deutsch),
+        Enum e => Anzeige.Text(e),
+        int or long when spalte.EndsWith("Cent", StringComparison.Ordinal) => Geld.Text(Convert.ToInt64(wert, Deutsch)),
+        IFormattable f => f.ToString(null, Deutsch),
+        _ => wert.ToString() ?? "",
+    };
+
+    private static readonly (string Von, string Nach)[] Umlaute =
+    [
+        ("Gueltig", "Gültig"), ("Rueck", "Rück"), ("Faellig", "Fällig"), ("Aender", "Änder"), ("Bestaetig", "Bestätig"), ("Ueber", "Über"), ("Verguetung", "Vergütung"),
+        ("Taetigkeit", "Tätigkeit"), ("Ermaessigung", "Ermäßigung"), ("Plaetze", "Plätze"), ("Geraet", "Gerät"), ("Strasse", "Straße"), ("Fuer", "Für"), ("Erklaer", "Erklär"),
+        ("Pruef", "Prüf"), ("Schluessel", "Schlüssel"), ("Unterschrieben", "Unterschrieben"), ("Abgeschlossen", "Abgeschlossen"), ("Groesse", "Größe"), ("Waehr", "Währ"),
+        ("Befugnis", "Befugnis"), ("Begruendung", "Begründung"), ("Gefuehrt", "Geführt"), ("Uebung", "Übung"), ("Hoehe", "Höhe"), ("Gebuehr", "Gebühr"), ("Kuendig", "Kündig"),
+    ];
+
+    /// <summary>Spaltenname lesbar: „RueckgabeBis“ → „Rückgabe bis“, „KautionCent“ → „Kaution“.</summary>
+    internal static string Beschriftung(string name)
+    {
+        if (name.EndsWith("Cent", StringComparison.Ordinal) && name.Length > 4)
+        {
+            name = name[..^4];
+        }
+
+        var woerter = Woerter().Split(name).Where(w => w.Length > 0).ToList();
+        var text = string.Join(' ', woerter.Select((w, i) => i == 0 ? w : w.ToLower(Deutsch)));
+        foreach (var (von, nach) in Umlaute)
+        {
+            text = text.Replace(von, nach, StringComparison.Ordinal).Replace(von.ToLower(Deutsch), nach.ToLower(Deutsch), StringComparison.Ordinal);
+        }
+
+        return text;
+    }
+
+    private static string Dateiname(string name) => string.Concat(Suchtext.Normalisieren(name).Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => w + "-")).TrimEnd('-');
+
+    [GeneratedRegex("(?<=[a-zäöüß])(?=[A-ZÄÖÜ])")]
+    private static partial Regex Woerter();
+}

@@ -463,7 +463,7 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         absaetze.Add(new(b.EntlastungEmpfohlen ? "Wir empfehlen der Versammlung, den Vorstand zu entlasten." : "Wir empfehlen der Versammlung nicht, den Vorstand zu entlasten.", Fett: true));
         absaetze.AddRange(namen.Select(n => new Absatz($"\n\n______________________________________________\n{(n.Split(", ") is [var nach, var vor] ? $"{vor} {nach}" : n)}, Kassenprüfung")));
         return new(anschrift is null ? [verein] : [verein, $"{anschrift.Strasse}, {anschrift.Postleitzahl} {anschrift.Ort}"], ["An die Versammlung"], $"{Heute:dd.MM.yyyy}", $"Bericht der Kassenprüfung {a.Jahr}", absaetze,
-            new("Prüfliste", ["Punkt", "Ergebnis"], a.Punkte.Select(x => (IReadOnlyList<string>)[x.Text, x.Urteil is { } u ? Anzeige.Text(u) : "offen"]).ToList()));
+            [new("Prüfliste", ["Punkt", "Ergebnis"], a.Punkte.Select(x => (IReadOnlyList<string>)[x.Text, x.Urteil is { } u ? Anzeige.Text(u) : "offen"]).ToList())]);
     }
 
     private static NaechsteSchritte Weiter(string meldung, Guid? pruefung = null) =>

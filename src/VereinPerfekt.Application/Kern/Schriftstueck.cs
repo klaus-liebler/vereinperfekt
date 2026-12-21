@@ -5,9 +5,10 @@ namespace VereinPerfekt.Application.Kern;
 /// <param name="Klein">Kleingedrucktes.</param>
 public sealed record Absatz(string Text, bool Fett = false, bool Klein = false);
 
-/// <param name="Kopf">Überschriften; die letzte Spalte steht rechts (Beträge).</param>
+/// <param name="Kopf">Überschriften.</param>
 /// <param name="Zeilen">Je Zeile so viele Werte wie Überschriften.</param>
-public sealed record Anlage(string Titel, IReadOnlyList<string> Kopf, IReadOnlyList<IReadOnlyList<string>> Zeilen);
+/// <param name="BetragRechts">Die letzte Spalte steht rechts (Beträge).</param>
+public sealed record Anlage(string Titel, IReadOnlyList<string> Kopf, IReadOnlyList<IReadOnlyList<string>> Zeilen, bool BetragRechts = true);
 
 /// <summary>Brief oder Bescheinigung auf dem Briefpapier des Vereins.</summary>
 /// <param name="Absender">Name, darunter die Anschrift.</param>
@@ -15,8 +16,8 @@ public sealed record Anlage(string Titel, IReadOnlyList<string> Kopf, IReadOnlyL
 /// <param name="OrtDatum">Rechts über dem Titel.</param>
 /// <param name="Titel">Überschrift, auch Titel der Datei.</param>
 /// <param name="Absaetze">Text.</param>
-/// <param name="Anlage">Eigene Seite am Ende.</param>
-public sealed record Schriftstueck(IReadOnlyList<string> Absender, IReadOnlyList<string> Empfaenger, string OrtDatum, string Titel, IReadOnlyList<Absatz> Absaetze, Anlage? Anlage = null);
+/// <param name="Anlagen">Tabellen am Ende; die erste beginnt auf einer neuen Seite.</param>
+public sealed record Schriftstueck(IReadOnlyList<string> Absender, IReadOnlyList<string> Empfaenger, string OrtDatum, string Titel, IReadOnlyList<Absatz> Absaetze, IReadOnlyList<Anlage>? Anlagen = null);
 
 /// <summary>Urkunde im Querformat mit QR-Code zur Echtheitsprüfung (FA-2308).</summary>
 /// <param name="Platz">Leer ohne Platzierung.</param>

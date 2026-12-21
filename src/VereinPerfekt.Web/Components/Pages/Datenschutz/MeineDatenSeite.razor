@@ -1,0 +1,31 @@
+@page "/meine-daten"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Datenschutz
+@inject DatenschutzDienst Dienst
+
+@* Datenauskunft für sich selbst und die eigenen Kinder (FA-220); eigene Seite der Mitglieder, deshalb ohne Tabelle (Ausnahme laut ansichten.md). *@
+<PageTitle>Meine Daten – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Meine Daten" Unterzeile="Was der Verein über dich gespeichert hat, als PDF (Auskunft nach Art. 15 DSGVO)" />
+<FehlerHinweis Fehler="Fehler" />
+@if (personen is not null)
+{
+    <ul class="karten">
+        @foreach (var p in personen)
+        {
+            <li class="flaeche">
+                <h2>@(p.Selbst ? "Über mich" : p.Name)</h2>
+                <p>@(p.Selbst ? "Name, Kontakt, Mitgliedschaften, Beiträge, Anwesenheit und alles Weitere, was der Verein über dich gespeichert hat." : $"Du bekommst Auskunft für {p.Name}, weil du sorgeberechtigt bist.")</p>
+                <form method="post" action="personen/@p.PersonId/auskunft" data-enhance="false"><AntiforgeryToken /><button type="submit">Datenauskunft als PDF</button></form>
+            </li>
+        }
+    </ul>
+    <p class="hinweis">Etwas stimmt nicht oder soll gelöscht werden? Schreib der Geschäftsführung; sie kann Angaben berichtigen und ehemalige Mitglieder anonymisieren.</p>
+}
+
+@code {
+    private IReadOnlyList<Auskunftsperson>? personen;
+
+    protected override async Task LadenAsync() => personen = await Dienst.FuerMichAsync();
+}

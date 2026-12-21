@@ -4,11 +4,17 @@ using VereinPerfekt.Application.Kern;
 
 namespace VereinPerfekt.Web.Sicherheit;
 
-/// <summary>SEPA-Dateien (FA-302, UC-1903), Minijobliste (FA-1905), Bestandsmeldung (UC-1701), Belege (FA-303) und Briefe an Spender (FA-2102, FA-2104) und Prüfbericht (FA-2206). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
+/// <summary>SEPA-Dateien (FA-302, UC-1903), Minijobliste (FA-1905), Bestandsmeldung (UC-1701), Belege (FA-303) und Briefe an Spender (FA-2102, FA-2104), Prüfbericht (FA-2206) und Datenauskunft (FA-220). Sie enthalten Bankverbindungen und Namen, deshalb nur per POST mit Fälschungsschutz.</summary>
 public static class Finanzdateien
 {
     public static IEndpointRouteBuilder MapFinanzen(this IEndpointRouteBuilder app)
     {
+        app.MapPost("/personen/{id:guid}/auskunft", (Guid id, Application.Datenschutz.DatenschutzDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            {
+                var (name, inhalt) = await dienst.PdfAsync(id, kontext.RequestAborted);
+                return Results.File(inhalt, "application/pdf", name);
+            })).RequireAuthorization();
         app.MapPost("/finanzen/einzug/{id:guid}/datei", (Guid id, ZahlungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
             {

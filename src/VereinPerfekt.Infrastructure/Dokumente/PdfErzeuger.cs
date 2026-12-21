@@ -147,15 +147,26 @@ public sealed class PdfErzeuger : IPdfErzeuger
             p.Format.SpaceAfter = Unit.FromPoint(7);
         }
 
-        if (schriftstueck.Anlage is { } anlage)
+        foreach (var (anlage, nr) in (schriftstueck.Anlagen ?? []).Select((a, i) => (a, i)))
         {
-            s.AddPageBreak();
+            if (nr == 0)
+            {
+                s.AddPageBreak();
+            }
+            else
+            {
+                s.AddParagraph().Format.SpaceBefore = Unit.FromCentimeter(0.4);
+            }
+
             Titel(s, anlage.Titel);
             var t = s.AddTable();
             t.Borders.Bottom.Width = 0.25;
+            t.Format.Font.Size = anlage.Kopf.Count > 4 ? 8 : 10.5;   // breite Tabellen (Datenauskunft) passen sonst nicht
+            // Breite nach dem längsten Inhalt (höchstens 40 Zeichen), damit lange Wörter wie Mail-Adressen nicht in die Nachbarspalte laufen
+            var laenge = Enumerable.Range(0, anlage.Kopf.Count).Select(i => (double)Math.Clamp(anlage.Zeilen.Prepend(anlage.Kopf).Max(z => i < z.Count ? z[i].Length : 0), 6, 40)).ToList();
             for (var i = 0; i < anlage.Kopf.Count; i++)
             {
-                t.AddColumn(Unit.FromCentimeter(16.5 / anlage.Kopf.Count)).Format.Alignment = i == anlage.Kopf.Count - 1 ? ParagraphAlignment.Right : ParagraphAlignment.Left;
+                t.AddColumn(Unit.FromCentimeter(16.5 * laenge[i] / laenge.Sum())).Format.Alignment = anlage.BetragRechts && i == anlage.Kopf.Count - 1 ? ParagraphAlignment.Right : ParagraphAlignment.Left;
             }
 
             var oben = t.AddRow();
@@ -174,7 +185,7 @@ public sealed class PdfErzeuger : IPdfErzeuger
     private static void Titel(Section s, string text)
     {
         var p = s.AddParagraph(text);
-        (p.Format.Font.Size, p.Format.Font.Bold, p.Format.SpaceAfter) = (13, true, Unit.FromCentimeter(0.4));
+        (p.Format.Font.Size, p.Format.Font.Bold, p.Format.SpaceAfter, p.Format.KeepWithNext) = (13, true, Unit.FromCentimeter(0.4), true);
     }
 
     private static void Zeilen(Paragraph p, string text)

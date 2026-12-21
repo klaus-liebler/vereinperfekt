@@ -36,8 +36,9 @@ public static class Hauptmenue
         new("Material", "Fundbüro", "fundbuero", "lupe"),
         new("Verwaltung", "Postausgang", "postausgang", "brief", Leitung), new("Verwaltung", "Vereinsprofil", "verwaltung/vereinsprofil", "rad", Leitung),
         new("Verwaltung", "Website und Aushang", "verwaltung/einbettung", "monitor", Leitung), new("Verwaltung", "Zugänge", "verwaltung/zugaenge", "personen", Leitung),
+        new("Verwaltung", "Datenschutz", "verwaltung/datenschutz", "blatt", Leitung),
         new("Für mich", "Meine Beiträge", "beitraege", "muenze"), new("Für mich", "Meine Abrechnung", "abrechnung", "uhr", Trainer), new("Für mich", "Teilhabe", "teilhabe", "hand"),
-        new("Für mich", "Kalender-Abo", "kalender", "kalender"),
+        new("Für mich", "Kalender-Abo", "kalender", "kalender"), new("Für mich", "Meine Daten", "meine-daten", "blatt"),
     ];
 
     private static readonly Menuepunkt[] mitglied =
@@ -47,7 +48,7 @@ public static class Hauptmenue
         new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
         new("Mehr", "Ordnungen", "ordnungen", "blatt"), new("Mehr", "Inventar", "inventar", "kiste"), new("Mehr", "Shop", "shop", "tasche"), new("Mehr", "Fundbüro", "fundbuero", "lupe"),
         new("Mehr", "Raum reservieren", "raeume/reservieren", "haus"), new("Mehr", "Geburtstage", "geburtstage", "stern"), new("Mehr", "Teilhabe", "teilhabe", "hand"), new("Mehr", "Mitteilungen", "mitteilungen", "brief"),
-        new("Mehr", "Kalender-Abo", "kalender", "kalender"),
+        new("Mehr", "Kalender-Abo", "kalender", "kalender"), new("Mehr", "Meine Daten", "meine-daten", "blatt"),
     ];
 
     /// <summary>Hat die Person eine Funktion im Verein, also Verwaltungsarbeit?</summary>

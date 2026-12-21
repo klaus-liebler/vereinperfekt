@@ -53,6 +53,12 @@ public abstract class Datenbank(DbContextOptions optionen)
     /// </summary>
     public void NeuBeginnen() => ChangeTracker.Clear();
 
+    /// <summary>
+    /// Während des Anonymisierens (FA-221) darf ausnahmsweise gelöscht und geschwärzt werden, auch in bitemporalen Versionen; nur
+    /// <c>DatenschutzDienst</c> setzt das, und nur für das nächste Speichern.
+    /// </summary>
+    internal bool Datenschutzloeschung { get; set; }
+
     /// <summary>Aktuelle Versionen (aktueller Wissensstand), gültig am Tag.</summary>
     public IQueryable<T> Gueltig<T>(DateOnly tag) where T : BitemporaleVersion =>
         Set<T>().Where(v => v.ErsetztDurchId == null && v.GueltigVon <= tag && (v.GueltigBis == null || tag < v.GueltigBis));
@@ -419,13 +425,20 @@ public abstract class Datenbank(DbContextOptions optionen)
 /// <summary>
 /// Setzt die Zeitlichkeit beim Speichern durch, damit sich niemand an ihr vorbeischreibt: Stammsätze und Ereignisse ändern sich nie,
 /// bitemporale Versionen nur im Verweis auf den ersetzenden Vorgang und werden nie gelöscht, Arbeitsdaten nur zusammen mit einem neuen
-/// Vorgang (<c>GeaendertDurchId</c>, <c>BeendetDurchId</c> …). Löschen von Stammsätzen, Ereignissen und Arbeitsdaten bleibt für Löschfristen erlaubt.
+/// Vorgang (<c>GeaendertDurchId</c>, <c>BeendetDurchId</c> …). Löschen von Stammsätzen, Ereignissen und Arbeitsdaten bleibt für Löschfristen erlaubt;
+/// beim Anonymisieren auch Löschen und Schwärzen von Versionen (<see cref="Datenbank.Datenschutzloeschung"/>).
 /// </summary>
 public static class Zeitlichkeitswaechter
 {
     public static void Pruefen(Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker tracker)
     {
         ArgumentNullException.ThrowIfNull(tracker);
+        if (tracker.Context is Datenbank { Datenschutzloeschung: true } db)
+        {
+            db.Datenschutzloeschung = false;   // gilt für genau ein Speichern
+            return;
+        }
+
         foreach (var eintrag in tracker.Entries())
         {
             var typ = eintrag.Entity.GetType();

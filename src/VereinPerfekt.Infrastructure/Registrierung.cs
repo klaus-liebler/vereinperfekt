@@ -33,6 +33,7 @@ public static class Registrierung
         dienste.AddScoped<Datenbank>(s => s.GetRequiredService<PostgresDatenbank>());
         dienste.AddSingleton(TimeProvider.System);
         dienste.AddScoped<MitgliederDienst>();
+        dienste.AddScoped<Application.Datenschutz.DatenschutzDienst>();
         dienste.AddScoped<VereinsprofilDienst>();
         dienste.AddScoped<ZeichenDienst>();
         dienste.AddScoped<Postausgang>();

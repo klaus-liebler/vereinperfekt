@@ -221,6 +221,13 @@ Stelle, die Sorgebeziehung, Abweichung, Volljährigkeit und Sperre zu wirksamen 
 angelegt hat, steht nicht noch einmal, sondern folgt aus dem gemeinsamen Vorgang. Zurücknehmen löscht diese Personen wirklich, solange keine andere Tabelle auf sie verweist (die einzige
 Ausnahme von „Stammdaten nie löschen“); der `Importlauf` bleibt beendet als Nachweis stehen. Vorschau und Übernahme rechnen mit demselben Plan.
 
+**Datenauskunft und Anonymisieren (FA-220, FA-221):** `Application/Datenschutz/Personendaten` ist die eine Liste aller Spalten mit Personenbezug, je
+mit Überschrift für die Auskunft und Umgang beim Anonymisieren (löschen, schwärzen, behalten; abhängige Zeilen unter `Mit`). `DatenschutzTests` prüft,
+dass jede Spalte, die auf `Person` zeigt, dort steht und dass alles, was auf eine zu löschende Zeile zeigt, mitgeht. Die Auskunft liest generisch über
+diese Liste und löst Verweise auf Namen auf. Anonymisieren ist die zweite Ausnahme vom Löschverbot: `Datenbank.Datenschutzloeschung` erlaubt dem
+`Zeitlichkeitswaechter` für genau ein Speichern, Versionen zu löschen und Spalten zu leeren; danach gilt die Regel wieder. Name und Geburtsdatum werden
+als neue Version ersetzt (Jahrgang bleibt für die Statistik), die Tatsache steht in `Anonymisierung` (Ereignis).
+
 ## Veranstaltungsrahmen (Modul 14)
 
 Veranstaltung ist der gemeinsame Rahmen; Turnier, Laufevent, Konzert, Vorstellung, Versammlung, Ehrungen und Geselliges sind

@@ -599,8 +599,8 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                          "wenn das Datum des Freistellungsbescheides länger als 5 Jahre bzw. das Datum der Feststellung der Einhaltung der satzungsmäßigen Voraussetzungen nach § 60a Abs. 1 AO länger als 3 Jahre seit Ausstellung des " +
                          "Bescheides zurückliegt (§ 63 Abs. 5 AO).", Klein: true));
         return new(absender, await AnschriftfeldAsync(spender, abbruch), $"Nr. Z{nummer}, {ort}, {Heute:dd.MM.yyyy}", (sammel ? "Sammelbestätigung" : "Bestätigung") + $" über {art}{(sammel && art == "Geldzuwendung" ? "en" : "")}", absaetze,
-            !sammel ? null : new($"Anlage zur Sammelbestätigung Z{nummer}", ["Datum", "Art der Zuwendung", "Verzicht auf Erstattung von Aufwendungen", "Betrag"],
-                zuwendungen.Select(z => (IReadOnlyList<string>)[$"{z.Tag:dd.MM.yyyy}", z.Text, "nein", Geld.Text(z.Cent)]).Append(["Gesamtsumme", "", "", Geld.Text(summe)]).ToList()));
+            !sammel ? null : [new($"Anlage zur Sammelbestätigung Z{nummer}", ["Datum", "Art der Zuwendung", "Verzicht auf Erstattung von Aufwendungen", "Betrag"],
+                zuwendungen.Select(z => (IReadOnlyList<string>)[$"{z.Tag:dd.MM.yyyy}", z.Text, "nein", Geld.Text(z.Cent)]).Append(["Gesamtsumme", "", "", Geld.Text(summe)]).ToList())]);
     }
 
     // ---- Hilfen ----
