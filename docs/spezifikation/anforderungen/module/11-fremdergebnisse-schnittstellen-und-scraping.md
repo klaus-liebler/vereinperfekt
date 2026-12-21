@@ -16,8 +16,11 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-1101 | Adapter je Quelle hinter einem Port (`IErgebnisquelle`), Mock zuerst; offizielle Schnittstellen vor Scraping | Muss | 2 |
-| FA-1102 | Quellen (je ⚑ Schnittstelle und Nutzungsbedingungen prüfen): nuLiga/click-TT (Tischtennis, Tennis, Handball, Volleyball), fussball.de, DeWIS (Schach), Challonge-API, Tournify, Ergebnisseiten als HTML | Muss | 2 |
-| FA-1103 | Scraping nur mit Einwilligung der Quelle bzw. nach Prüfung der Nutzungsbedingungen, robots.txt beachten, Abfragehäufigkeit begrenzt, Zwischenspeicher | Muss | 2 |
-| FA-1104 | Zuordnung fremder Namen zu Mitgliedern als Vorschlag (fehlertolerant), Mensch bestätigt | Muss | 2 |
-| FA-1105 | Fehler einer Quelle stoppen nichts; Stand mit Zeitpunkt und Quelle anzeigen | Muss | 2 |
+| FA-1101 | ✅ Adapter je Quelle hinter einem Port (`IErgebnisquelle`), Mock zuerst; offizielle Schnittstellen vor Scraping | Muss | 2 |
+| FA-1102 | ◐ Quellen (je ⚑ Schnittstelle und Nutzungsbedingungen prüfen): nuLiga/click-TT (Tischtennis, Tennis, Handball, Volleyball), fussball.de, DeWIS (Schach), Challonge-API, Tournify, Ergebnisseiten als HTML Stand 20.12.2026: Challonge über die offizielle API v2.1 mit eigenem Schlüssel (`Ergebnisse:Challonge:Schluessel`), noch nicht mit einem echten Konto geprüft ⚑. mytischtennis und Tournify untersagen das Auslesen, fussball.de bietet nur Einbettungen, die DSB-Schnittstelle braucht eine Erlaubnis: dafür Text einfügen (FA-1106) | Muss | 2 |
+| FA-1106 | ✅ **Einfügen statt Auslesen**: Spielplan, Ergebnisse oder Tabelle von der Ergebnisseite oder aus einer Tabellendatei kopieren und einfügen; vor dem Übernehmen zeigt die Vorschau, was gelesen und was nicht verstanden wurde. Vorhandene Spiele werden erkannt (auch verlegte), Bekanntes wird nicht gelöscht | Muss | 2 |
+| FA-1107 | ✅ **Einzelwettbewerbe**: Die Leitung ordnet den Zeilen einer Rangliste die eigenen Mitglieder zu; gespeichert werden nur diese Plätze, keine fremden Namen. Sichtbar nur für die Leitung und die Person selbst mit ihrer Familie | Muss | 2 |
+| FA-1108 | ✅ Eigene Ligaspiele stehen in „Heute“ und im Kalender-Abo der Mannschaft; Abruf der Schnittstelle einmal täglich und auf Knopfdruck, höchstens fünf in 24 Stunden (Challonge erlaubt 500 Anfragen im Monat) | Soll | 2 |
+| FA-1103 | ✅ Scraping nur mit Einwilligung der Quelle bzw. nach Prüfung der Nutzungsbedingungen, robots.txt beachten, Abfragehäufigkeit begrenzt, Zwischenspeicher | Muss | 2 |
+| FA-1104 | ✅ Zuordnung fremder Namen zu Mitgliedern als Vorschlag (fehlertolerant), Mensch bestätigt | Muss | 2 |
+| FA-1105 | ✅ Fehler einer Quelle stoppen nichts; Stand mit Zeitpunkt und Quelle anzeigen | Muss | 2 |

@@ -61,6 +61,7 @@ public static class Registrierung
         dienste.AddScoped<NachrichtenDienst>();
         dienste.AddScoped<TeilhabeDienst>();
         dienste.AddScoped<AuswaertsDienst>();
+        dienste.AddScoped<Application.Fremdergebnisse.FremdergebnisDienst>();
         dienste.AddScoped<AntragDienst>();
         dienste.AddScoped<VeranstaltungsDienst>();
         dienste.AddScoped<AufgabenDienst>();

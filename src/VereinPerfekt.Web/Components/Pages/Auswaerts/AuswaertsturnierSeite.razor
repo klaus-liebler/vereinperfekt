@@ -5,6 +5,9 @@
 @using VereinPerfekt.Domain.Auswaerts
 @using VereinPerfekt.Domain.Termine
 @inject AuswaertsDienst Dienst
+@using VereinPerfekt.Application.Fremdergebnisse
+@inject FremdergebnisDienst Ergebnisse
+@inject NavigationManager Navigation
 @inject IJSRuntime JS
 
 <PageTitle>@(a?.Name ?? "Auswärtsturnier") – VereinPerfekt</PageTitle>
@@ -52,6 +55,16 @@ else if (a is not null)
                 <span class="fussnote"> zuletzt am @Vereinszeit.Lokal(w).ToString("dd.MM. HH:mm") Uhr</span>
             }
         </p>
+    }
+
+    @if (ergebnisse is { } erg)
+    {
+        <p><a class="knopf" href="ergebnisse/@erg">Ergebnisse ansehen</a></p>
+    }
+    else if (a.Leitend)
+    {
+        <details><summary>Ergebnisse des Turniers festhalten</summary>
+            <VereinPerfekt.Web.Components.Pages.Ergebnisse.Wettbewerbsformular Angaben="leer" Quellen="Ergebnisse.Quellen" Turnier Knopf="Weiter" Speichern="ErgebnisseAnlegenAsync" /></details>
     }
 
     <section aria-labelledby="rueckmeldung">
@@ -267,6 +280,8 @@ else if (a is not null)
     private string? ladefehler, fehler, kopiert;
     private NaechsteSchritte? schritte;
     private IReadOnlyList<(Guid PersonId, string Name, Kaderrolle Rolle)> kandidaten = [];
+    private readonly Wettbewerbsentwurf leer = new(null, "", null, VereinPerfekt.Domain.Fremdergebnisse.Ergebnisquelle.Einfuegen, null);
+    private Guid? ergebnisse;
     private readonly Dictionary<Guid, AntwortEingabe> antworten = [];
     private readonly Dictionary<Guid, KaderEingabe> kaderwerte = [];
     private Kaderformat format;
@@ -294,6 +309,7 @@ else if (a is not null)
     private async Task LadenAsync()
     {
         a = await Dienst.AnsichtAsync(Id);
+        ergebnisse = await Ergebnisse.ZuAuswaertsAsync(Id);
         kaderwerte.Clear();
         if (a.Leitend)
         {
@@ -321,6 +337,23 @@ else if (a is not null)
         }
 
         kopiert = ok ? "Kader liegt in der Zwischenablage – jetzt beim einladenden Verein einfügen." : "Kopieren ging nicht; bitte den markierten Text mit Strg+C kopieren.";
+    }
+
+    private async Task<bool> ErgebnisseAnlegenAsync(Wettbewerbsentwurf e)
+    {
+        Guid neu = default;
+        await AusfuehrenAsync(async () =>
+        {
+            (neu, var folge) = await Ergebnisse.FuerAuswaertsAsync(Id, e);
+            return folge;
+        });
+        if (neu != default)
+        {
+            Navigation.NavigateTo($"ergebnisse/{neu}");
+        }
+
+        StateHasChanged();
+        return neu != default;
     }
 
     private Task WeiterleitenAsync() => AusfuehrenAsync(() => Dienst.WeiterleitenAsync(Id));

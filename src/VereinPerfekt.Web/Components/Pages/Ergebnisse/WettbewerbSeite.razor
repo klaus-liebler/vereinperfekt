@@ -1,0 +1,181 @@
+@page "/ergebnisse/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Fremdergebnisse
+@using VereinPerfekt.Domain.Fremdergebnisse
+@inject FremdergebnisDienst Dienst
+@inject NavigationManager Navigation
+
+<PageTitle>@(a?.Bezeichnung ?? "Ergebnisse") – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(a?.Bezeichnung ?? "Ergebnisse")" Zurueck="ergebnisse" ZurueckText="Liga und Ergebnisse">
+    @if (a is { Leiten: true } && a.Angaben.Quelle != Ergebnisquelle.Einfuegen)
+    {
+        <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.AbrufenAsync(Id))">Jetzt abrufen</button>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+@if (Fehler is not null) { <p class="hinweis" role="alert">@Fehler.Message</p> }
+
+@if (a is not null)
+{
+    <p class="einleitung">@a.Mannschaft@(a.Angaben.EigenerName == a.Mannschaft ? "" : $", dort „{a.Angaben.EigenerName}“")
+        @if (a.Angaben.Adresse is { } adresse) { @(" · ") <a href="@adresse" target="_blank" rel="noopener noreferrer">Ergebnisseite öffnen</a> }
+        @if (a.AuswaertsId is { } aus) { @(" · ") <a href="auswaerts/@aus">Zum Turnier</a> }</p>
+    <p class="fussnote">@(a.StandVom is { } vom ? $"Stand {Vereinszeit.Lokal(vom):dd.MM.yyyy HH:mm} Uhr, {a.Quellenname}" : "Noch keine Ergebnisse")</p>
+    @if (a.Stoerung is { } st) { <p class="hinweis">@st</p> }
+
+    @if (a.Tabelle.Count > 0)
+    {
+        <section aria-labelledby="tabelle"><h2 id="tabelle">Tabelle</h2>
+            <div class="tabelle"><table>
+                <thead><tr><th scope="col">Platz</th><th scope="col">Mannschaft</th>@if (mitSpielen) { <th scope="col">Spiele</th> }@if (mitWertung) { <th scope="col">Punkte</th> }</tr></thead>
+                <tbody>@foreach (var t in a.Tabelle)
+                {
+                    <tr><td>@t.Platz</td><td>@if (t.Eigene) { <strong>@t.Mannschaft</strong> } else { @t.Mannschaft }</td>@if (mitSpielen) { <td>@t.Spiele</td> }@if (mitWertung) { <td>@t.Wertung</td> }</tr>
+                }</tbody>
+            </table></div>
+        </section>
+    }
+
+    @if (a.Einzel.Count > 0)
+    {
+        <section aria-labelledby="einzel"><h2 id="einzel">Unsere Platzierungen</h2>
+            <ul class="liste">@foreach (var e in a.Einzel) { <li><strong>@e.Platz. @e.Name</strong>@(e.Wertung is { } w ? $", {w} Punkte" : "")</li> }</ul>
+            <p class="fussnote">Diese Liste sehen nur die Leitung und die Personen selbst mit ihren Familien.</p>
+        </section>
+    }
+
+    @if (a.Spiele.Count > 0)
+    {
+        <section aria-labelledby="spiele"><h2 id="spiele">Spiele</h2>
+            @if (a.Spiele.Any(s => !s.Eigenes)) { <p><label class="haken-zeile"><input type="checkbox" @bind="alleSpiele" /> auch Spiele anderer Mannschaften</label></p> }
+            <div class="tabelle"><table>
+                <thead><tr>@if (mitTag) { <th scope="col">Wann</th> }<th scope="col">Spiel</th><th scope="col">Ergebnis</th>@if (a.Leiten) { <th scope="col"><span class="unsichtbar">Aktion</span></th> }</tr></thead>
+                <tbody>@foreach (var s in a.Spiele.Where(s => alleSpiele || s.Eigenes))
+                {
+                    <tr @key="s.Id">@if (mitTag) { <td>@s.Tag?.ToString("ddd dd.MM.", Kultur) @s.Beginn?.ToString("HH:mm")</td> }
+                        <td>@s.Heim – @s.Gast</td><td>@if (s.PunkteHeim is not null) { <strong>@s.PunkteHeim:@s.PunkteGast</strong> } else { <span>offen</span> }</td>
+                        @if (a.Leiten) { <td><button type="button" class="leise" aria-label="@($"{s.Heim} – {s.Gast} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.SpielEntfernenAsync(s.Id))">Entfernen</button></td> }</tr>
+                }</tbody>
+            </table></div>
+        </section>
+    }
+
+    @if (a.Leiten)
+    {
+        <section aria-labelledby="einfuegen"><h2 id="einfuegen">Ergebnisse einfügen</h2>
+            <p>Auf der Ergebnisseite die Tabelle oder den Spielplan markieren, kopieren und hier einfügen. Vor dem Übernehmen sehen Sie, was gelesen wurde.</p>
+            <form class="formular" @onsubmit="PruefenAsync" @onsubmit:preventDefault>
+                <label>Was fügen Sie ein?
+                    <select @bind="art" @bind:after="Verwerfen">
+                        <option value="@Einfuegeart.Spiele">Spielplan oder Ergebnisse</option>
+                        <option value="@Einfuegeart.Tabelle">Tabelle mit Mannschaften</option>
+                        <option value="@Einfuegeart.Einzelwertung">Rangliste mit Personen (Einzelwettbewerb)</option>
+                    </select></label>
+                <label>Text <textarea rows="8" maxlength="50000" @bind="text" @bind:after="Verwerfen" placeholder="@(art == Einfuegeart.Spiele ? "Sa. 16.01.2027  14:00  SC26 Greven – SV Auental  3:1" : "1.  SC26 Greven  10  24")"></textarea></label>
+                <button type="submit" class="knopf">Prüfen</button>
+            </form>
+            @if (vorschau is { } v)
+            {
+                <div class="flaeche" role="region" aria-label="Vorschau">
+                    <h3>Gelesene Zeilen: @(v.Spiele.Count + v.Zeilen.Count)</h3>
+                    @if (art == Einfuegeart.Einzelwertung && v.Zeilen.Count > 0)
+                    {
+                        <p>Bitte bestätigen, wer zu welcher Zeile gehört. Nur diese Plätze werden gespeichert, die anderen Namen nicht.</p>
+                        <div class="formular">
+                        @foreach (var p in v.Personen)
+                        {
+                            <label>@p.Name <select value="@(wahl.TryGetValue(p.PersonId, out var z) ? z : -1)" @onchange="e => Waehlen(p.PersonId, e.Value)">
+                                <option value="-1">nicht dabei</option>
+                                @for (var i = 0; i < v.Zeilen.Count; i++) { <option value="@i">@($"{v.Zeilen[i].Platz}. {v.Zeilen[i].Name}")</option> }
+                            </select></label>
+                        }
+                        </div>
+                    }
+                    else
+                    {
+                        <ul class="liste">
+                            @foreach (var s in v.Spiele) { <li>@s.Tag?.ToString("dd.MM.yyyy") @s.Beginn?.ToString("HH:mm") @s.Heim – @s.Gast @(s.PunkteHeim is null ? "" : $"{s.PunkteHeim}:{s.PunkteGast}")</li> }
+                            @foreach (var z in v.Zeilen) { <li>@z.Platz. @z.Name@(z.Spiele is { } sp ? $", {sp} Spiele" : "")@(z.Wertung is { } w ? $", {w} Punkte" : "")</li> }
+                        </ul>
+                    }
+                    @if (v.Unklar.Count > 0)
+                    {
+                        <p class="hinweis">Nicht verstanden und nicht übernommen: @string.Join(" | ", v.Unklar.Take(10).Select(u => u.Replace('\t', ' ')))@(v.Unklar.Count > 10 ? $" und {v.Unklar.Count - 10} weitere" : "")</p>
+                    }
+                    @if (v.Spiele.Count + v.Zeilen.Count > 0) { <button type="button" class="knopf" @onclick="UebernehmenAsync">Übernehmen</button> }
+                </div>
+            }
+        </section>
+        <details><summary>Angaben ändern</summary>
+            <Wettbewerbsformular Angaben="a.Angaben" Quellen="Dienst.Quellen" Turnier="a.AuswaertsId is not null" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
+            <button type="button" class="leise" @onclick="EntfernenAsync">Wettbewerb entfernen</button>
+        </details>
+    }
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private readonly Dictionary<Guid, int> wahl = [];
+    private Wettbewerbsansicht? a;
+    private Einfuegevorschau? vorschau;
+    private Einfuegeart art;
+    private string? text;
+    private bool alleSpiele, mitTag, mitSpielen, mitWertung;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        a = await Dienst.AnsichtAsync(Id);
+        (mitTag, mitSpielen, mitWertung) = (a.Spiele.Any(s => s.Tag is not null), a.Tabelle.Any(t => t.Spiele is not null), a.Tabelle.Any(t => t.Wertung is not null));
+    }
+
+    private void Verwerfen() => vorschau = null;
+
+    private Task PruefenAsync() => AusfuehrenAsync(async () =>
+    {
+        vorschau = await Dienst.VorschauAsync(Id, art, text);
+        wahl.Clear();
+        foreach (var p in vorschau.Personen.Where(p => p.Zeile is not null))
+        {
+            wahl[p.PersonId] = p.Zeile!.Value;
+        }
+
+        return NaechsteSchritte.Mit("Bitte prüfen und dann übernehmen.");
+    });
+
+    private void Waehlen(Guid person, object? wert)
+    {
+        if (int.TryParse(wert as string, out var i) && i >= 0)
+        {
+            wahl[person] = i;
+        }
+        else
+        {
+            wahl.Remove(person);
+        }
+    }
+
+    private async Task UebernehmenAsync()
+    {
+        if (await AusfuehrenAsync(() => Dienst.EinfuegenAsync(Id, art, text, wahl)))
+        {
+            (vorschau, text) = (null, null);
+        }
+    }
+
+    private async Task EntfernenAsync()
+    {
+        try
+        {
+            await Dienst.EntfernenAsync(Id);
+            Navigation.NavigateTo("ergebnisse");
+        }
+        catch (FachlicherFehler)
+        {
+            await AusfuehrenAsync(() => Dienst.EntfernenAsync(Id));   // zeigt die Meldung
+        }
+    }
+}

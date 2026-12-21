@@ -1,0 +1,69 @@
+@page "/ergebnisse"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Fremdergebnisse
+@using VereinPerfekt.Domain.Fremdergebnisse
+@inject FremdergebnisDienst Dienst
+@inject NavigationManager Navigation
+
+@* Modul 11: Liga, Pokal und fremde Turniere unserer Mannschaften (UC-1101, UC-1102). *@
+<PageTitle>Ergebnisse – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Liga und Ergebnisse" />
+<p class="einleitung">Wettbewerbe, die Verbände und andere Vereine führen. Eigene Turniere stehen unter <a href="turniere">Turniere</a>.</p>
+@if (Fehler is not null) { <p class="hinweis" role="alert">@Fehler.Message</p> }
+
+@if (zeilen.Count == 0)
+{
+    <p>Noch sind keine Wettbewerbe eingetragen.</p>
+}
+<ul class="fundliste">
+    @foreach (var z in zeilen)
+    {
+        <li @key="z.Id">
+            <p class="fund-kopf"><a href="ergebnisse/@z.Id"><strong>@z.Bezeichnung</strong></a> · @z.Mannschaft @if (z.Platz is { } p) { <span class="status ok">Platz @p</span> }</p>
+            @if (z.Letztes is { } l) { <p>Zuletzt: @l.Heim – @l.Gast <strong>@l.PunkteHeim:@l.PunkteGast</strong></p> }
+            @if (z.Naechstes is { } n) { <p>Als Nächstes: @n.Tag?.ToString("ddd dd.MM.", Kultur) @n.Beginn?.ToString("HH:mm") @n.Heim – @n.Gast</p> }
+        </li>
+    }
+</ul>
+
+@if (mannschaften.Count > 0)
+{
+    <details><summary>Wettbewerb eintragen</summary>
+        <label>Mannschaft <select @bind="einheit">@foreach (var m in mannschaften) { <option value="@m.EinheitId">@m.Name</option> }</select></label>
+        <Wettbewerbsformular Angaben="leer" Quellen="Dienst.Quellen" Knopf="Eintragen" Speichern="AnlegenAsync" />
+        <p class="fussnote">Ein Auswärtsturnier bekommt seine Ergebnisse auf der Seite des Turniers unter <a href="auswaerts">Auswärts</a>.</p>
+    </details>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private readonly Wettbewerbsentwurf leer = new(null, "", null, Ergebnisquelle.Einfuegen, null);
+    private IReadOnlyList<Wettbewerbszeile> zeilen = [];
+    private IReadOnlyList<VereinPerfekt.Domain.Verein.Einheitsangaben> mannschaften = [];
+    private Guid einheit;
+
+    protected override async Task LadenAsync()
+    {
+        zeilen = await Dienst.ListeAsync();
+        mannschaften = await Dienst.MannschaftenAsync();
+        einheit = einheit == Guid.Empty ? (mannschaften.FirstOrDefault(m => m.Art == VereinPerfekt.Domain.Verein.Einheitsart.Gruppe) ?? mannschaften.FirstOrDefault())?.EinheitId ?? Guid.Empty : einheit;
+    }
+
+    private async Task<bool> AnlegenAsync(Wettbewerbsentwurf e)
+    {
+        Guid id = default;
+        var gut = await AusfuehrenAsync(async () =>
+        {
+            (id, var schritte) = await Dienst.AnlegenAsync(einheit, e);
+            return schritte;
+        });
+        if (gut)
+        {
+            Navigation.NavigateTo($"ergebnisse/{id}");
+        }
+
+        return gut;
+    }
+}

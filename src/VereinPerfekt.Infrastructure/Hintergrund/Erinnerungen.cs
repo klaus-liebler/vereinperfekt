@@ -6,7 +6,7 @@ using VereinPerfekt.Application.Veranstaltungen;
 
 namespace VereinPerfekt.Infrastructure.Hintergrund;
 
-/// <summary>Erinnert am Vortag an die Schicht (UC-1402) und kurz vorher an die Rückgabe von Geliehenem (UC-1602); sieht stündlich nach, die Dienste schreiben nur tagsüber.</summary>
+/// <summary>Erinnert am Vortag an die Schicht (UC-1402) und kurz vorher an die Rückgabe von Geliehenem (UC-1602) und ruft Fremdergebnisse ab (UC-1101); sieht stündlich nach, die Dienste schreiben nur tagsüber.</summary>
 public sealed partial class Erinnerungen(IServiceScopeFactory bereiche, ILogger<Erinnerungen> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -16,6 +16,7 @@ public sealed partial class Erinnerungen(IServiceScopeFactory bereiche, ILogger<
         {
             await AusfuehrenAsync("Schichten", d => d.GetRequiredService<SchichtDienst>().ErinnernAsync(stoppingToken));
             await AusfuehrenAsync("Ausleihen", d => d.GetRequiredService<AusleiheDienst>().ErinnernAsync(stoppingToken));
+            await AusfuehrenAsync("Fremdergebnisse", d => d.GetRequiredService<Application.Fremdergebnisse.FremdergebnisDienst>().FaelligeAbrufenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));
     }
@@ -33,6 +34,6 @@ public sealed partial class Erinnerungen(IServiceScopeFactory bereiche, ILogger<
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Erinnerung fehlgeschlagen: {Was}")]
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Regelmäßige Aufgabe fehlgeschlagen: {Was}")]
     private static partial void Fehler(ILogger log, string was, Exception e);
 }

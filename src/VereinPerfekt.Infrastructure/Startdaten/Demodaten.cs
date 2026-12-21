@@ -2,6 +2,7 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Auswaerts;
+using VereinPerfekt.Domain.Fremdergebnisse;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -168,6 +169,7 @@ public static class Demodaten
         var tag = turniertag ?? Vereinszeit.Heute(TimeProvider.System);
         var (hallencup, auental) = Turniere(db, tag, eJugend, tischtennis, jonas);
         Fundbuero(db, tag, hallencup, jonas, anna);
+        Liga(db, tag, eJugend, jonas);
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
         Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, nina, lena, [mats, weitereIds["Noah"], weitereIds["Lukas"]]);
@@ -322,6 +324,29 @@ public static class Demodaten
         }
 
         return (halle.Id, auental.Id);
+    }
+
+    /// <summary>Hallenkreisliga der E-Jugend (Modul 11), eingefügt von der Übungsleitung: gespielte und kommende Spiele und die Tabelle, alles erfunden.</summary>
+    private static void Liga(Datenbank db, DateOnly tag, Guid eJugend, Guid trainer)
+    {
+        var v = V(db, "Fremdergebnisse eingefügt", new(tag.AddDays(-2).ToDateTime(new TimeOnly(19, 0)), TimeSpan.Zero), trainer);
+        var liga = Neu(new Fremdwettbewerb { EinheitId = eJugend, Bezeichnung = "Hallenkreisliga E-Jugend", EigenerName = "SC26 Greven" }, v);
+        db.Add(liga);
+        void Spiel(int tage, int stunde, string heim, string gast, int? h = null, int? g = null) => db.Add(Neu(new Fremdspiel
+        {
+            FremdwettbewerbId = liga.Id, Tag = tag.AddDays(tage), Beginn = new(stunde, 0), Heim = heim, Gast = gast, PunkteHeim = h, PunkteGast = g,
+        }, v));
+        Spiel(-16, 10, "SC26 Greven", "TV Emsauen 08", 4, 2);
+        Spiel(-16, 11, "SG Brückenhain", "DJK Lehmbeck", 1, 1);
+        Spiel(-9, 10, "DJK Lehmbeck", "SC26 Greven", 2, 2);
+        Spiel(-9, 12, "TV Emsauen 08", "SG Brückenhain", 0, 3);
+        Spiel(5, 10, "SC26 Greven", "SG Brückenhain");
+        Spiel(5, 11, "DJK Lehmbeck", "TV Emsauen 08");
+        var stand = new Fremdstand { FremdwettbewerbId = liga.Id };
+        stand.Durch(v);
+        db.Add(stand);
+        db.AddRange(new[] { ("SG Brückenhain", "4"), ("SC26 Greven", "4"), ("DJK Lehmbeck", "2"), ("TV Emsauen 08", "0") }
+            .Select((x, i) => new Fremdtabellenzeile { FremdstandId = stand.Id, Platz = i + 1, Mannschaft = x.Item1, Spiele = 2, Wertung = x.Item2 }));
     }
 
     /// <summary>

@@ -1,0 +1,50 @@
+@using VereinPerfekt.Application.Fremdergebnisse
+@using VereinPerfekt.Domain.Fremdergebnisse
+
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    @if (!Turnier)
+    {
+        <label>Wettbewerb <input maxlength="150" required @bind="bezeichnung" placeholder="z. B. Kreisliga A, Saison 2026/27" /></label>
+    }
+    <label>So heißt unsere Mannschaft dort <input maxlength="100" required @bind="eigenerName" placeholder="genau wie in der Tabelle, z. B. SC26 Greven II" /></label>
+    <label>Adresse der Ergebnisseite (freiwillig) <input type="url" maxlength="500" @bind="adresse" placeholder="https://…" /></label>
+    @if (Quellen.Count > 1)
+    {
+        <label>Woher kommen die Ergebnisse?
+            <select @bind="quelle">@foreach (var q in Quellen) { <option value="@q.Art">@q.Name</option> }</select></label>
+    }
+    @if (quelle != Ergebnisquelle.Einfuegen)
+    {
+        <label>Link zum Turnier <input maxlength="200" required @bind="kennung" /></label>
+    }
+    <button type="submit" class="knopf">@Knopf</button>
+</form>
+
+@code {
+    private string? bezeichnung, adresse, kennung;
+    private string eigenerName = "";
+    private Ergebnisquelle quelle;
+    private Wettbewerbsentwurf? geladen;
+
+    [Parameter, EditorRequired] public Wettbewerbsentwurf Angaben { get; set; } = null!;
+
+    [Parameter, EditorRequired] public IReadOnlyList<(Ergebnisquelle Art, string Name)> Quellen { get; set; } = [];
+
+    /// <summary>Der Name kommt vom Auswärtsturnier.</summary>
+    [Parameter] public bool Turnier { get; set; }
+
+    [Parameter, EditorRequired] public string Knopf { get; set; } = "";
+
+    [Parameter, EditorRequired] public Func<Wettbewerbsentwurf, Task<bool>> Speichern { get; set; } = null!;
+
+    private Task AbsendenAsync() => Speichern(new(bezeichnung, eigenerName, adresse, quelle, kennung));
+
+    protected override void OnParametersSet()
+    {
+        if (geladen != Angaben)
+        {
+            geladen = Angaben;
+            (bezeichnung, eigenerName, adresse, quelle, kennung) = (Angaben.Bezeichnung, Angaben.EigenerName, Angaben.Adresse, Angaben.Quelle, Angaben.Kennung);
+        }
+    }
+}

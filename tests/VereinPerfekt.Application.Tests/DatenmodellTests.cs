@@ -50,7 +50,7 @@ public class DatenmodellTests
     private static readonly HashSet<string> TechnischeProtokolle = ["Sicherheitsereignis", "Zustellversuch"];
 
     /// <summary>Unterzeilen eines Ereignisses, die dessen Vorgang teilen (gehören zu genau einer Zeile mit Vorgang).</summary>
-    private static readonly HashSet<string> Unterzeilen = ["Abrechnungsposition", "Antragsabteilung", "Antragseinwilligung", "Bestaetigungsposition", "Checklistenpunkt", "Einladungsempfaenger", "Forderungsposition", "Gruppeneinteilung", "Kassenzaehlung", "Kontoumsatz", "Lastschrift", "Losentscheidplatz", "Nachrichtenempfaenger",
+    private static readonly HashSet<string> Unterzeilen = ["Abrechnungsposition", "Antragsabteilung", "Antragseinwilligung", "Bestaetigungsposition", "Checklistenpunkt", "Einladungsempfaenger", "Forderungsposition", "Fremdtabellenzeile", "Gruppeneinteilung", "Kassenzaehlung", "Kontoumsatz", "Lastschrift", "Losentscheidplatz", "Nachrichtenempfaenger",
         "Stimmvermerk", "Stimmzettel"];   // bewusst ohne Vorgang: geheime Wahl (FA-1202)
 
     [Fact]
@@ -81,7 +81,7 @@ public class DatenmodellTests
     private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Hallenregie", "Jinglezuordnung", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Servicestelle", "Speiseangebot", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis"];
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
-    private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Veranstaltungseinladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
+    private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Veranstaltungseinladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Fremdwettbewerb", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
         "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte", "Durchsage", "Klangeinsatz"];
 
     /// <summary>Eine neue Tabelle an einer Veranstaltung muss sich entscheiden, sonst fehlt sie beim Duplizieren unbemerkt.</summary>

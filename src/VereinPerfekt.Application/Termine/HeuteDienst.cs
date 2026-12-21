@@ -35,6 +35,9 @@ public enum Terminart
 
     /// <summary>Fest oder Feier mit Einladung (Modul 14).</summary>
     Veranstaltung,
+
+    /// <summary>Spiel in einer Liga, die ein anderer führt (Modul 11).</summary>
+    Ligaspiel,
 }
 
 /// <summary>Wen der Termin betrifft (man selbst, ein Kind, eine begleitete Person) und die bisherige Antwort.</summary>
@@ -132,6 +135,9 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             .Select(x => new Termin(x.t.Id, Terminart.EigenesTurnier, TurnierDienst.Turniername(x.v, x.t),
                 einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Datum, x.t.Beginn, x.v.Ort, null, null,
                 Freigabe.Nein("KEINE_RUECKMELDUNG", "Für eigene Turniere gibt es keine Zu- oder Absage."), $"turniere/{x.t.Id}/live", [])));
+        termine.AddRange((await Fremdergebnisse.FremdergebnisDienst.LigaspieleAsync(db, meine, von, bis, abbruch)).Select(x => new Termin(x.Spiel.Id, Terminart.Ligaspiel, $"{x.Spiel.Heim} – {x.Spiel.Gast}",
+            einheiten.GetValueOrDefault(x.Wettbewerb.EinheitId!.Value)?.Name ?? "?", x.Spiel.Tag!.Value, x.Spiel.Beginn, x.Wettbewerb.Bezeichnung!, null, null,
+            Freigabe.Nein("KEINE_RUECKMELDUNG", "Für Ligaspiele gibt es keine Zu- oder Absage."), $"ergebnisse/{x.Wettbewerb.Id}", [])));
         var tagende = await Versammlungen.Versammlungsrechte.MeineEinheitenAsync(db, person, Heute, abbruch);
         termine.AddRange((await (from s in db.Q<Versammlung>().AsNoTracking()
                                  join v in db.Q<Veranstaltung>().AsNoTracking() on s.VeranstaltungId equals v.Id

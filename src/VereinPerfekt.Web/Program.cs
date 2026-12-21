@@ -67,6 +67,12 @@ if (builder.Environment.IsDevelopment())
     builder.Services.AddSingleton<VereinPerfekt.Application.Finanzen.IZahlungsanbieter>(s => s.GetRequiredService<VereinPerfekt.Adapters.Mocks.MockZahlungsanbieter>());
 }
 
+// Fremdergebnisse: Challonge, sobald ein Schlüssel konfiguriert ist (FA-1102); die Beispielquelle nur in der Entwicklung (FA-1101).
+if (!VereinPerfekt.Infrastructure.Ergebnisse.ChallongeRegistrierung.AddChallonge(builder.Services, builder.Configuration) && builder.Environment.IsDevelopment())
+{
+    builder.Services.AddSingleton<VereinPerfekt.Application.Fremdergebnisse.IErgebnisquelle, VereinPerfekt.Adapters.Mocks.MockErgebnisquelle>();
+}
+
 // Anmeldung: Baustein aus webkern (Passwort + TOTP, Passkey; SAML/OIDC je Instanz). Klick-Anmeldung nur in der Entwicklung.
 builder.Services.AddAnmeldeOberflaeche<VereinPerfekt.Web.Components.Layout.LeeresLayout, VereinPerfekt.Web.Components.Zugang.AnmeldeKopf>();
 builder.Services.AddAnmeldung<PostgresDatenbank, VereinPerfektBruecke>(builder.Configuration, schluesselOrdner, "vereinperfekt",

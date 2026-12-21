@@ -35,6 +35,8 @@ public enum Suchart
     Turnier,
     [Description("Auswärtsturniere")]
     Auswaertsturnier,
+    [Description("Liga und Ergebnisse")]
+    Fremdwettbewerb,
     [Description("Versammlungen")]
     Versammlung,
     [Description("Beschlüsse")]
@@ -76,7 +78,7 @@ public sealed record Suchgruppe(Suchart Art, int Anzahl, IReadOnlyList<Suchtreff
 /// </summary>
 public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, HeuteDienst heute, VeranstaltungsDienst veranstaltungen,
     AuswaertsDienst auswaerts, VersammlungsDienst versammlungen, BeschlussDienst beschluesse, OrdnungsDienst ordnungen, AufgabenDienst aufgaben, ZahlungsDienst zahlungen,
-    InventarDienst inventar, ShopDienst shop, SponsorDienst sponsoren, KampagnenDienst kampagnen, FoerderDienst foerderung, FundbueroDienst fundbuero, RaumDienst raeume)
+    InventarDienst inventar, ShopDienst shop, SponsorDienst sponsoren, KampagnenDienst kampagnen, FoerderDienst foerderung, FundbueroDienst fundbuero, RaumDienst raeume, Fremdergebnisse.FremdergebnisDienst ergebnisse)
 {
     public const int JeGruppe = 5, Hoechstens = 100, Mindestlaenge = 2, Hoechstlaenge = 100, Terminvorschau = 90;
 
@@ -134,6 +136,7 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
                                    select new { t.Id, v.Name, v.Datum, v.Ort }).ToListAsync(abbruch))   // Turniere sind öffentlich
             .Select(t => new Fund(t.Name, Reihe([Tag(t.Datum), t.Ort]), $"turniere/{t.Id}")).ToList(),
         Suchart.Auswaertsturnier => (await auswaerts.ListeAsync(abbruch)).Select(a => new Fund(a.Name, Reihe([Tag(a.Datum), a.Mannschaft, a.Veranstalter]), $"auswaerts/{a.Id}")).ToList(),
+        Suchart.Fremdwettbewerb => (await ergebnisse.ListeAsync(abbruch)).Select(w => new Fund(w.Bezeichnung, w.Mannschaft, $"ergebnisse/{w.Id}")).ToList(),
         Suchart.Versammlung => Beide(await versammlungen.ListeAsync(abbruch)).Select(v => new Fund(v.Name, Reihe([Tag(v.Datum), v.Einheit, v.Ort]), $"versammlungen/{v.Id}")).ToList(),
         Suchart.Beschluss => (await beschluesse.LageAsync(abbruch: abbruch)).Beschluesse
             .Select(b => new Fund(b.Text, Reihe([Tag(b.Datum), b.Einheit, b.Vertraulich is null ? null : "vertraulich"]), $"beschluesse#beschluss-{b.Id}")).ToList(),
