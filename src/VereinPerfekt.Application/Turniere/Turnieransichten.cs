@@ -3,7 +3,7 @@ using VereinPerfekt.Domain.Turniere;
 namespace VereinPerfekt.Application.Turniere;
 
 /// <summary>Zeile der Turnierliste.</summary>
-public sealed record TurnierZeile(Guid Id, string Name, DateOnly Datum, string Ort, string Ausrichter, Turnierphase Phase, int Mannschaften);
+public sealed record TurnierZeile(Guid Id, string Name, DateOnly Datum, string Ort, string Ausrichter, Turnierphase Phase, int Mannschaften, string? Monitorcode);
 
 /// <summary>Ein Spiel mit aufgelöster Besetzung und geltendem Ergebnis.</summary>
 public sealed record SpielAnsicht(
@@ -95,6 +95,9 @@ public sealed record Turnieransicht(
     public int LiveTaktSekunden { get; init; } = Liveregeln.TaktVorgabe;
 
     public int SpieldauerMinuten { get; init; }
+
+    /// <summary>Kurzer Code der Monitoradressen (FA-901); leer, wenn sie nach dem Turnier aufgeräumt sind.</summary>
+    public string? Monitorcode { get; init; }
 
     public string Mannschaftsname(Guid id) => namen.GetValueOrDefault(id, "?");
 

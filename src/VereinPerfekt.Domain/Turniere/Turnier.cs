@@ -66,6 +66,9 @@ public class Turnier : Arbeitsdatensatz
     /// <summary>Ob Tabellen öffentlich zu sehen sind (FA-912); bei Kindern Vorgabe nein (<see cref="Liveregeln.RanglisteVorgabe"/>).</summary>
     public bool RanglisteOeffentlich { get; set; } = true;
 
+    /// <summary>Kurzer Code der Monitoradressen <c>/m/{Code}</c> und <c>/m/{Code}/{Feld}</c> (FA-901); leer, sobald sie nach dem Turnier aufgeräumt sind.</summary>
+    public string? Monitorcode { get; set; }
+
     /// <summary>Wie die Monitore ein Tor feiern (UC-2602).</summary>
     public Toranimation Toranimation { get; set; }
 

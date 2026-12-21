@@ -8,7 +8,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
-| UC-901 | Turnierleitung startet einen Monitor (Fernseher, Beamer) per Link mit Code, ohne Anmeldung am Gerät | Turnierleitung | Folienplan wählen | 1 |
+| UC-901 | Turnierleitung öffnet einen Monitor (Fernseher, Beamer) an einem fremden Gerät: kurze Adresse eintippen oder unter `/m` antippen, ohne Anmeldung | Turnierleitung | Folienplan wählen | 1 |
 | UC-902 | Monitor wechselt zwischen laufenden Spielen, Tabellen, K.o.-Baum, „Als Nächstes am Feld 3“ | System | – | 1 |
 | UC-903 | Hinweisfolien einblenden: Essensstände (Grill am Eingang, Kuchenbuffet in der Halle), Sponsoren, Fundsachen, Siegerehrung | Veranstaltungsleitung | Zeitplan der Hinweise festlegen | 1 |
 | UC-904 | Durchsage-Folie sofort einblenden („Team Blau bitte zu Feld 2“) | Turnierleitung | – | 2 |
@@ -20,8 +20,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-901 | Monitoransicht als eigene, schlanke Seite ohne Anmeldung (Kopplungscode, widerrufbar), große Schrift, hoher Kontrast, lesbar aus 10 m (Muster: Beamer-Endpunkte aus FraktionPerfekt) | Muss | 1 |
-| FA-902 | Folienplan: Reihenfolge, Dauer, Bedingungen („nur während der Gruppenphase“), mehrere Monitore mit eigenem Plan | Muss | 1 |
+| FA-901 | ✅ Monitoransicht als eigene, schlanke Seite ohne Anmeldung unter einer festen, kurzen Adresse (FA-916), große Schrift, hoher Kontrast, lesbar aus 10 m (Muster: Beamer-Endpunkte aus FraktionPerfekt) | Muss | 1 |
+| FA-902 | Folienplan: Reihenfolge, Dauer, Bedingungen („nur während der Gruppenphase“), auf Wunsch eigener Plan je Feldmonitor | Muss | 1 |
 | FA-903 | Hinweise und Werbung als eigene Inhalte mit Bild, Gültigkeit und Ort (Essensverkaufsstellen mit Lageplan) | Muss | 1 |
 | FA-904 | Aktualisierung ohne Neuladen; bei Verbindungsverlust letzter Stand mit Zeitstempel | Muss | 1 |
 | FA-905 | Auch für Belegungsplan (FA-706) und Vereinsheim-Infobildschirm nutzbar | Kann | 2 |
@@ -35,6 +35,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-913 | Teil 1 ✅ (Toranimation, je Turnier bewegt, ruhig oder aus; nennt die Mannschaft, nie Torschützen): **Monitor und Leinwand mit three.js** als eigenes Programmpaket nach dem Vorbild der Bühne in Podium (Wunsch Klaus, 20.12.2026); Inhalte aus dem Folienplan (FA-902) und denselben Datenpaketen. Eine ruhige Variante ohne Bewegung ist Pflicht und gilt von selbst bei `prefers-reduced-motion`; ohne 3D-Unterstützung erscheint die heutige Monitoransicht. Ausbauschritt nach der Handy-Seite | Soll | 2 |
 | FA-914 | ✅ **Service für Gäste** (Wortlaut Klaus, 20.12.2026): „Etwas verloren oder gefunden? Hier Fundbüro!“, „Hunger oder Durst? Hier unser Menü!“, „In den Verein eintreten? Hier Antrag ausfüllen!“, „Du oder Dein Kind brauchen etwas Ruhe? Hier entlang!“. Eine Folie mit QR-Codes im Folienplan (FA-902, in der Vorgabe enthalten) und ein Bereich „Service“ auf der Live-Seite (Datenpaket `service`, Turniere und Läufe). Menü und Ruheraum nur, wenn sie eingetragen sind; bei Veranstaltungen fremder Vereine nichts | Muss | 1 |
 | FA-915 | ✅ **Feldmonitor** (Klaus, 21.12.2026): Ist ein Monitor genau einem Feld zugeordnet, steht der Spielstand dieses Felds immer da, einzige Ausnahme ist die Toranimation. Breite Inhalte (weitere Spiele, Ergebnisse, Hinweise, Sponsoren, Service) kommen von unten und machen den Spielstand niedriger, schmale (Tabelle der Gruppe, Endrunde, Fundsachen) von rechts und machen ihn schmaler; auf hochkant hängenden Monitoren kommt alles von unten. Zwischen zwei Einschüben gehört der Bildschirm 6 Sekunden dem Spielstand. Gezeigt wird das laufende Spiel mit Spieluhr, danach mindestens 3 Minuten der Endstand, dann das nächste Spiel. Bei `prefers-reduced-motion` wechselt das Bild ohne Flug | Muss | 1 |
+| FA-916 | ✅ **Feste Adressen** (Klaus, 21.12.2026): Monitoradressen stehen fest, sobald das Turnier angelegt ist: `/m/{Code}` für alle Felder, `/m/{Code}/1` für Feld 1. Der Code hat fünf Zeichen ohne verwechselbare, damit man ihn sich merken und am Gerät eintippen kann. Die Live-Kontrolle zeigt dauerhaft alle Adressen mit QR-Code und zum Kopieren, geordnet nach „Live-Seite für Zuschauer“, „Live-Monitore“ und „Spielsteuerung für Schiedsrichter“. Feld-Links lassen sich einzeln erneuern, der alte gilt dann nicht mehr. Zwei volle Tage nach dem Turniertag räumt die Automatik die Adressen von Monitoren, Feldern und Medienpult auf (mit Protokoll); danach steht dort ein freundlicher Hinweis | Muss | 1 |
 
 ## Regeln zum Live-Modul (umgesetzt für Turniere, Fahrplan I4b)
 
@@ -59,3 +60,6 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Widerruf** wirkt sofort auf neue Abrufe, ohne auf den Takt zu warten. Was ein Gerät schon geladen hat, lässt sich nicht zurückholen.
 - **Im Hintergrund** trennt die Seite nach einer Minute die Verbindung und holt beim Zurückkehren alles nach. Das schont den Akku.
 - **Bestehende Seiten:** `/turniere/{id}/live` und `/monitor` bleiben vorerst. Monitore können später dieselben Pakete lesen.
+- **Warum so kurze Codes?** Der Monitor zeigt nur, was ohnehin öffentlich ist, und nimmt keine Eingaben an; der Code ist eine Adresse, kein Geheimnis
+  (Rate-Limit gegen Durchprobieren). Links zur Spielsteuerung haben acht Zeichen, weil sie schreiben dürfen. Die Turnierleitung sieht sie jederzeit
+  wieder; dafür liegt der Code verschlüsselt neben seinem Hash und wird mit dem Widerruf gelöscht.

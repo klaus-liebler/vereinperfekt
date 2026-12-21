@@ -37,7 +37,7 @@ public class DuplizierTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var wer = new FesteAusfuehrung(person);
         var (post, turniere) = (new Postausgang(db, wer, Zeit), t.Turniere(db, person));
         var v = new VeranstaltungsDienst(db, wer, Zeit, turniere, post);
-        return new(person, v, new(db, wer, Zeit, v, post), new(db, wer, Zeit, v, t.Auswaerts(db, person, Zeit.GetUtcNow()), post), new(db, wer, Zeit, v), new(db, wer, Zeit, v), turniere, new(db, wer, Zeit, post, new PdfErzeuger()));
+        return new(person, v, new(db, wer, Zeit, v, post), new(db, wer, Zeit, v, t.Auswaerts(db, person, Zeit.GetUtcNow()), post), new(db, wer, Zeit, v), new(db, wer, Zeit, v, Testdatenbank.Feldschutz), turniere, new(db, wer, Zeit, post, new PdfErzeuger()));
     }
 
     private static Aufgabenentwurf Aufgabe(Guid id, string text, int? tage = null, DateOnly? fest = null, Rolle? rolle = null, Guid? person = null, Guid? punkt = null) =>
@@ -118,6 +118,8 @@ public class DuplizierTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var kopie = await db.Q<Turnier>().SingleAsync(x => x.VeranstaltungId == neu, A);
         (kopie.Felder, kopie.Gruppen, kopie.JahrgangAb, kopie.KaderHoechstzahl, kopie.GeaendertDurchId).ShouldBe((3, 1, 2015, 12, null));
         Vereinszeit.Lokal(kopie.Meldeschluss!.Value).ShouldBe(winter.AddDays(-5).ToDateTime(new(18, 0)));   // gleiche Uhrzeit trotz Winterzeit
+        kopie.Monitorcode.ShouldNotBeNull().ShouldNotBe((await db.Q<Turnier>().SingleAsync(x => x.Id == turnier, A)).Monitorcode);
+        (await db.Q<VereinPerfekt.Domain.Identitaet.Zugangslink>().CountAsync(z => z.TurnierId == kopie.Id && z.Feld != null, A)).ShouldBe(3);
         (await db.Q<Turniermannschaft>().AnyAsync(m => m.TurnierId == kopie.Id, A)).ShouldBeFalse();
         var alt = await db.Q<Turnierkriterium>().Where(k => k.TurnierId == turnier).OrderBy(k => k.Position).Select(k => k.Kriterium).ToListAsync(A);
         (await db.Q<Turnierkriterium>().Where(k => k.TurnierId == kopie.Id).OrderBy(k => k.Position).Select(k => k.Kriterium).ToListAsync(A)).ShouldBe(alt);

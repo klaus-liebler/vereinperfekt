@@ -52,7 +52,7 @@ public partial class KartenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var d = new BestellDienst(db, zeit, post, o, new("https://verein.example.org"));
         var g = new KartenkaufDienst(db, wer, zeit, d, z, o, new PdfErzeuger());
         var b = new BuchhaltungsDienst(db, wer, zeit);
-        return new(v, new(db, wer, zeit, turniere), new(db, wer, zeit, v), g, new(db, wer, zeit, v, g, b), new(db, zeit), o, b, d, new(db, wer, zeit, v));
+        return new(v, new(db, wer, zeit, turniere), new(db, wer, zeit, v), g, new(db, wer, zeit, v, g, b), new(db, zeit), o, b, d, new(db, wer, zeit, v, Testdatenbank.Feldschutz));
     }
 
     private static Uri Zurueck(Guid id) => new($"https://verein.example.org/karten/bestellung/x?zahlung={id}");

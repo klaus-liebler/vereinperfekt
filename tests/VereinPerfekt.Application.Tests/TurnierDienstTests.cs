@@ -158,7 +158,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     /// <summary>Turnier mit vier Mannschaften; liefert den Code für Feld 1 und dessen erstes Spiel.</summary>
-    private static async Task<(Guid Cup, string Code, Guid Spiel)> FeldturnierAsync(TurnierDienst leitung, string name)
+    private async Task<(Guid Cup, string Code, Guid Spiel)> FeldturnierAsync(PostgresDatenbank db, TurnierDienst leitung, string name)
     {
         var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
         var (cup, _) = await leitung.AnlegenAsync(new TurnierEntwurf(name, einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball, Gruppen: 1), A);
@@ -168,8 +168,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         }
 
         await leitung.AuslosenAsync(cup, 1, A);
-        var (links, _) = await leitung.FeldLinksErzeugenAsync(cup, A);
-        return (cup, links.Single(l => l.Feld == 1).Pfad["feld/".Length..], (await leitung.AnsichtAsync(cup, A)).Spiele.First(s => s.Feld == 1).Id);
+        return (cup, await t.FeldcodeAsync(db, cup, 1, Demodaten.Vorfuehrperson, A), (await leitung.AnsichtAsync(cup, A)).Spiele.First(s => s.Feld == 1).Id);
     }
 
     [Fact]
@@ -182,7 +181,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var ereignisse = new Turnierereignisse();
         ereignisse.Geaendert += gemeldet.Add;
         var feld = t.Turniere(db, null, ereignisse);
-        var (cup, code, spiel) = await FeldturnierAsync(leitung, "Funkloch");
+        var (cup, code, spiel) = await FeldturnierAsync(db, leitung, "Funkloch");
         var stand = new Geraetesendung(Ids.Neu(), TimeSpan.Zero);
         await leitung.AblaufAsync(spiel, Ablaufart.Anpfiff, A);
         await feld.ZwischenstandPerFeldAsync(code, spiel, 1, 0, stand, A);
@@ -214,7 +213,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await using var db = t.Neu();
         var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
         var feld = t.Turniere(db, null);
-        var (cup, code, spiel) = await FeldturnierAsync(leitung, "Widerspruch");
+        var (cup, code, spiel) = await FeldturnierAsync(db, leitung, "Widerspruch");
         async Task<SpielAnsicht> StandAsync() => (await feld.AnsichtAsync(cup, A)).Spiele.Single(x => x.Id == spiel);
         await feld.EintragenPerFeldAsync(code, spiel, 2, 1, new(Ids.Neu(), TimeSpan.Zero), A);
         var zweite = new Geraetesendung(Ids.Neu(), TimeSpan.Zero);
@@ -241,12 +240,12 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     {
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
-        var (cup, code, spiel) = await FeldturnierAsync(t.Turniere(db, Demodaten.Vorfuehrperson), "Gleichzeitig");
+        var (cup, code, spiel) = await FeldturnierAsync(db, t.Turniere(db, Demodaten.Vorfuehrperson), "Gleichzeitig");
         var uhr = new LaufendeZeit();   // mit stehender Uhr entschiede die zufällige Id, welche Meldung die jüngere ist
         await Task.WhenAll(Enumerable.Range(1, 6).Select(async i =>
         {
             await using var eigene = t.Neu();
-            await new Application.Turniere.TurnierDienst(eigene, new VereinPerfekt.Application.Kern.FesteAusfuehrung(null), uhr, new()).EintragenPerFeldAsync(code, spiel, i, 0, new(Ids.Neu(), TimeSpan.Zero), A);
+            await new Application.Turniere.TurnierDienst(eigene, new VereinPerfekt.Application.Kern.FesteAusfuehrung(null), uhr, new(), Testdatenbank.Feldschutz).EintragenPerFeldAsync(code, spiel, i, 0, new(Ids.Neu(), TimeSpan.Zero), A);
         }));
         var arten = await db.Q<Ergebnismeldung>().Where(m => m.SpielId == spiel).Select(m => m.Art).ToListAsync(A);
         arten.Count(a => a == Meldungsart.Endstand).ShouldBe(1);
@@ -270,11 +269,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         }
 
         await leitung.AuslosenAsync(cup, 1, A);
-        (await Should.ThrowAsync<FachlicherFehler>(() => anonym.FeldLinksErzeugenAsync(cup, A))).Grundcode.ShouldBe("NICHT_ANGEMELDET");
-
-        var (links, _) = await leitung.FeldLinksErzeugenAsync(cup, A);
-        links.Select(l => l.Feld).ShouldBe([1, 2]);
-        var code1 = links[0].Pfad["feld/".Length..];
+        var code1 = await t.FeldcodeAsync(db, cup, 1, Demodaten.Vorfuehrperson, A);
         var offen = (await anonym.AnsichtAsync(cup, A)).Spiele.Where(s => !s.Gespielt && s.Besetzt).ToList();
         var aufFeld1 = offen.First(s => s.Feld == 1);
         var aufFeld2 = offen.First(s => s.Feld == 2);
@@ -302,17 +297,9 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Should.ThrowAsync<FachlicherFehler>(() => leitung.EintragenAsync(aufFeld1.Id, 3, 2, abbruch: A))).Grundcode.ShouldBe("GRUND_FEHLT");
         (await leitung.EintragenAsync(aufFeld1.Id, 3, 2, "Schiedsrichterbericht", A)).Meldung.ShouldContain("2:2 → 3:2");
 
-        await leitung.FeldLinksErzeugenAsync(cup, A);
+        await t.Adressen(db, Demodaten.Vorfuehrperson).FeldErneuernAsync(cup, 1, A);
         (await anonym.GeraetAsync(code1, Zugangslinkart.Feld, A)).ShouldBeNull();
         (await Should.ThrowAsync<FachlicherFehler>(() => anonym.EintragenPerFeldAsync(code1, aufFeld1.Id, 3, 2, abbruch: A))).Grundcode.ShouldBe("LINK_UNGUELTIG");
-
-        var (pfad, _) = await leitung.MonitorKoppelnAsync(cup, "Beamer Halle", A);
-        var monitor = await anonym.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Monitor, A);
-        monitor.ShouldNotBeNull().TurnierId.ShouldBe(cup);
-        (await anonym.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Feld, A)).ShouldBeNull();
-        (await leitung.GeraeteAsync(cup, A)).Count.ShouldBe(3);
-        await leitung.WiderrufenAsync(monitor.Id, A);
-        (await anonym.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Monitor, A)).ShouldBeNull();
     }
 
     [Fact]
@@ -364,8 +351,8 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var monitore = t.Monitore(db, Demodaten.Vorfuehrperson);
         var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
         var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Folientest", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball), A);
-        var (pfad, _) = await leitung.MonitorKoppelnAsync(id, "Beamer", A);
-        var beamer = (await leitung.GeraetAsync(pfad["anzeige/".Length..], Zugangslinkart.Monitor, A))!.Id;
+        const int beamer = 2;   // Monitor an Feld 2
+        (await Should.ThrowAsync<FachlicherFehler>(() => monitore.PlanSetzenAsync(id, 9, [new(Folienart.Tabellen, 10, Folienbedingung.Immer)], A))).Grundcode.ShouldBe("UNBEKANNT");
 
         var (vorgabe, eigen) = await monitore.PlanAsync(id, beamer, A);
         (vorgabe.Count, eigen).ShouldBe((Folienplan.Vorgabe.Count, false));

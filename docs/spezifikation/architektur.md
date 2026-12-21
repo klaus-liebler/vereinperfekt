@@ -56,9 +56,9 @@ Konzepte und sinnvolle Abstraktionen prüfen und Befunde vorlegen.
   an einer schon gespeicherten Zeile findet, hielte es für vorhanden und versuchte, ihn zu ändern.
 - **Ein Widerrufsmuster:** Alles, was endet (Link widerrufen, Gerät abgemeldet, Angebot zurückgezogen, Verlust erledigt, Website entfernt),
   ist `BeendbarerArbeitsdatensatz` mit `BeendetDurchId`.
-- **Zugangslink** fasst Feld-Link, Monitor-Kopplung, Einladung eines Gastvereins und Kalender-Abo zusammen (Art, nur der SHA-256-Hash des
-  Codes; Prüfbedingung: Turnier-Links nennen ein Turnier, der Kalender-Link eine Person, Organisation nur beim Gastverein, Bezeichnung nur
-  beim Monitor).
+- **Zugangslink** fasst Feld-Link, Medienpult, Einladung eines Gastvereins und Kalender-Abo zusammen (Art, SHA-256-Hash des
+  Codes; Prüfbedingung: Turnier-Links nennen ein Turnier, der Kalender-Link eine Person, Organisation nur beim Gastverein, verschlüsselter
+  Code nur bei gültigen Feld- und Pult-Links; höchstens ein gültiger Link je Feld). Monitore brauchen keinen Link, nur `Turnier.Monitorcode`.
 - **Veranstaltung** trägt Name, Ort, Tag, verantwortliche Einheit und ggf. ausrichtenden fremden Verein; Programmpunkte (`Turnier`,
   `Auswaertsteilnahme`) verweisen darauf. Fundsachen, Verlustmeldungen und die Mitfahrbörse hängen an der Veranstaltung.
 - **Organisation** ist ein fremder Verein (Gastmannschaft, Ausrichter eines Auswärtsturniers); eigene Mannschaften verweisen auf ihre
@@ -106,9 +106,11 @@ Namen im Einzelturnier (FA-912): `Namensfreigabe` ist ein Ereignis (Einwilligung
 nur `TurnierDienst`: `AnsichtAsync` ist die öffentliche Ansicht und deshalb die Vorgabe, `EigeneAnsichtAsync` zeigt der Turnierleitung alles. Der Setzplatz ist
 je Turnier eindeutig und zugleich die Startnummer.
 
-Geräte ohne Konto (FA-804, FA-901, FA-2609) bekommen einen `Zugangslink` (Art Feld, Monitor oder Regie): Code aus 24 bzw. 12 Zeichen ohne
-verwechselbare Zeichen, gespeichert nur als SHA-256-Hash, Widerruf beendet ihn. Neue Feld-Links widerrufen die alten; offene
-Seiten prüfen den Code bei jedem Neuladen und sperren sich.
+Feste Adressen (FA-916, `AdressenDienst`, `Turniercodes`): Monitore stehen unter `/m/{Code}` und `/m/{Code}/{Feld}`; der Code ist eine öffentliche Spalte des
+Turniers (`Monitorcode`, fünf Zeichen, eindeutig). Geräte, die etwas eintragen (FA-804, FA-2609), bekommen einen `Zugangslink` (Art Feld oder Regie) mit acht
+Zeichen. Geprüft wird gegen den SHA-256-Hash; damit die Turnierleitung den Link jederzeit weitergeben kann, liegt der Code zusätzlich verschlüsselt daneben
+(`IFeldschutz`) und wird beim Erneuern gelöscht. Beides entsteht mit dem Turnier, auch beim Duplizieren, und wird zwei volle Tage nach dem Turniertag von
+`TaeglichesAufraeumen` beendet. Offene Seiten prüfen das bei jedem Neuladen und sperren sich. Ein eigener Folienplan gehört zum Feld, nicht zum Gerät.
 
 Eingabe am Feld ohne Netz (FA-804): `/feld/{code}` läuft ganz im Browser (`wwwroot/feld.js`, Daten über `Feldschnittstelle`). Jede Eingabe
 liegt zuerst im `localStorage`, je Spiel nur der jüngste Stand, Anpfiff und Unterbrechungen einzeln, und geht dann in der Reihenfolge der Eingabe an den Server; ohne Netz neu geöffnet liefert der Service Worker
@@ -423,7 +425,6 @@ Oberfläche im Ordner `web/`, aufgebaut wie in Podium (Vite, Lit, TypeScript; th
 - Das Bauergebnis wird eingecheckt, damit `dotnet build` und die Installation ohne Node laufen. Nach jeder Änderung in `web/`: `npm install` (einmal), dann
   `npm run build`. Ein Test vergleicht die Prüfsumme der Quelle (`web/gebaut.sha256`) und schlägt an, wenn das Bauen vergessen wurde.
 - Beim Entwickeln leitet der Vite-Server die Datenabrufe an das laufende ASP.NET-Programm weiter.
-- `wwwroot/anzeige` darf die bestehenden Adressen `/anzeige` und `/anzeige/{code}` (Kopplung) nicht verdecken.
 
 ## Teilhabeprofil und Feldschutz (Modul 6)
 
@@ -465,7 +466,7 @@ Zielbild und Anforderungen `WK-…` aus webkern gelten. Besonderheiten von Verei
   für Betroffene einsehbar (FA-603).
 - **Einmal-Links** für Ergebniserfassung, Schichteintrag und Kasse: zweckgebunden, ablaufend, ohne Zugriff auf Personendaten (FA-104).
 - **Öffentliche Seiten** (Shop, Tickets, Ergebnisse, Monitor, Mitgliedsantrag, Verlustmeldung) datensparsam, mit Rate-Limit.
-- **Monitor** ohne Anmeldung am Gerät über widerrufbaren Kopplungscode (FA-901).
+- **Monitor** ohne Anmeldung und nur lesend unter kurzer Adresse (FA-916), mit Rate-Limit; er zeigt nur Öffentliches.
 
 ## Offene Punkte
 

@@ -1,0 +1,103 @@
+@using VereinPerfekt.Web.Oeffentlich
+@inject NavigationManager Navigation
+@inject IConfiguration Konfiguration
+@inject IJSRuntime JS
+
+@* Feste Adressen des Turniers für die Turnierleitung (FA-901, FA-804): immer sichtbar, kurz genug zum Abtippen, mit QR-Code. *@
+<section class="adressen" aria-labelledby="adressen">
+    <h2 id="adressen">Adressen</h2>
+    @if (Adressen.Monitorcode is null)
+    {
+        <p>Die Adressen für Monitore und Felder wurden nach dem Turnier aufgeräumt. <button type="button" class="leise" @onclick="Anlegen">Neu anlegen</button></p>
+    }
+    <div class="adressgruppen">
+        <div class="flaeche">
+            <h3>Live-Seite für Zuschauer</h3>
+            <p>Fürs Handy, ohne Anmeldung.</p>
+            @Zeile("Live-Seite", Liveschnittstelle.Pfad(Id))
+        </div>
+        @if (Adressen.Monitorcode is { } code)
+        {
+            <div class="flaeche">
+                <h3>Live-Monitore</h3>
+                <p>Zeigen nur an. Am fremden Gerät reicht auch <strong>@Kurz(Server)/m</strong>.</p>
+                @Zeile("Alle Felder", AdressenDienst.Monitorpfad(code))
+                @foreach (var f in Enumerable.Range(1, Adressen.Felder))
+                {
+                    @Zeile($"Feld {f}", AdressenDienst.Monitorpfad(code, f))
+                }
+            </div>
+            <div class="flaeche">
+                <h3>Spielsteuerung für Schiedsrichter</h3>
+                <p>Wer die Adresse hat, trägt Ergebnisse ein. Bitte nur an das jeweilige Feld geben.</p>
+                @foreach (var f in Adressen.Feldsteuerung)
+                {
+                    @Zeile($"Feld {f.Feld}", f.Pfad, @<button type="button" class="leise" @onclick="() => fragt = f.Feld">Neuer Link …</button>)
+                    @if (fragt == f.Feld)
+                    {
+                        <p class="hinweis" role="alert">Der bisherige Link für Feld @f.Feld gilt dann nicht mehr.
+                            <button type="button" @onclick="() => ErneuernAsync(f.Feld)">Neuer Link für Feld @f.Feld</button> <button type="button" class="leise" @onclick="() => fragt = null">Abbrechen</button></p>
+                    }
+                }
+            </div>
+        }
+    </div>
+    <p class="fussnote" role="status">@meldung</p>
+    @if (Adressen.Monitorcode is not null)
+    {
+        <p class="fussnote">Monitore und Spielsteuerung gelten bis @Adressen.Bis.ToString("dd.MM.yyyy"), danach werden die Adressen aufgeräumt.</p>
+    }
+    @if (Antragslink.NurLokal(Server))
+    {
+        <p class="fussnote">Diese Adressen gelten nur auf diesem Rechner. Für andere Geräte bitte die öffentliche Adresse einstellen (<code>Verein:OeffentlicheAdresse</code>) oder VereinPerfekt über den Namen im Netz öffnen.</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    [Parameter, EditorRequired] public Turnieradressen Adressen { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<int, Task> Erneuern { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<Task> Anlegen { get; set; } = default!;
+
+    private int? fragt;
+    private string? meldung;
+
+    /// <summary>Öffentliche Adresse; ist keine eingestellt, die, unter der die Turnierleitung gerade arbeitet.</summary>
+    private string Server => Antragslink.Server(Konfiguration) is var s && Antragslink.NurLokal(s) ? Navigation.BaseUri.TrimEnd('/') : s;
+
+    private static string Kurz(string adresse) => adresse[(adresse.IndexOf("://", StringComparison.Ordinal) + 3)..];
+
+    private RenderFragment Zeile(string name, string pfad, RenderFragment? dazu = null)
+    {
+        var adresse = $"{Server}/{pfad}";
+        return @<div class="adresse">
+            <strong>@name</strong> <a href="@pfad" target="_blank">@Kurz(adresse)</a>
+            <button type="button" class="leise" aria-label="@($"Adresse {name} kopieren")" @onclick="() => KopierenAsync(name, adresse)">Kopieren</button>
+            <details><summary aria-label="@($"QR-Code {name}")">@(dazu is null ? "QR" : "QR, neuer Link")</summary><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(adresse)" alt="@($"QR-Code zu {adresse}")" width="200" height="200" loading="lazy" /> @dazu</details>
+        </div>;
+    }
+
+    private async Task KopierenAsync(string name, string adresse)
+    {
+        var kopiert = false;
+        try
+        {
+            kopiert = await JS.InvokeAsync<bool>("vereinperfekt.kopieren", adresse, null);
+        }
+        catch (JSException)
+        {
+            // Zwischenablage gesperrt: Hinweis unten
+        }
+
+        meldung = kopiert ? $"Adresse kopiert: {name}." : "Kopieren geht in diesem Browser nicht. Bitte den Link lange antippen.";
+    }
+
+    private async Task ErneuernAsync(int feld)
+    {
+        fragt = null;
+        await Erneuern(feld);
+    }
+}

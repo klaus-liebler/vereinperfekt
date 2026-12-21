@@ -85,6 +85,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
 {
     o.OeffentlichePfade.Add(VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Pfad);
     o.OeffentlichePfade.Add("/fundbuero/verlust");
+    o.OeffentlichePfade.Add("/m");   // kurze Monitor-Codes nicht durchprobieren lassen
     o.OeffentlichePfade.Add(Kalenderdateien.Pfad);
     o.OeffentlichePfade.Add(Laufdateien.Pfad);
     o.OeffentlichePfade.Add(MollieAnbieter.Meldepfad);

@@ -126,7 +126,7 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
         if (g.V.EinlassDurchId is null)
         {
             var vorgang = db.NeuerVorgang("Einlass zur Versammlung geöffnet", ausfuehrung, zeit);
-            (g.V.Einlasscode, g.V.EinlassDurch, g.V.EinlassDurchId) = (TurnierDienst.NeuerCode(8), vorgang, vorgang.Id);
+            (g.V.Einlasscode, g.V.EinlassDurch, g.V.EinlassDurchId) = (Turniercodes.Neu(8), vorgang, vorgang.Id);
         }
 
         return await FertigAsync(id, "Der Einlass ist offen. Mitglieder scannen den QR-Code oder melden sich bei der Leitung.", abbruch);

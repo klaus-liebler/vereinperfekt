@@ -1,12 +1,12 @@
-@page "/turniere/{Id:guid}/monitor"
-@using VereinPerfekt.Domain.Identitaet
-@page "/anzeige/{Code}"
+@page "/m/{Code}"
+@page "/m/{Code}/{Auswahl}"
 @layout MonitorLayout
 @rendermode InteractiveServer
 @attribute [AllowAnonymous]
 @inherits TurnierAnsichtBasis
 @inject TimeProvider Zeit
 @inject MonitorDienst Monitore
+@inject AdressenDienst Adressen
 @inject VereinPerfekt.Application.Regie.RegieDienst Regie
 @inject IJSRuntime JS
 
@@ -16,6 +16,7 @@
 @if (Ladefehler is not null)
 {
     <p class="monitor-gross">@Ladefehler</p>
+    <p class="monitorwahl"><a href="m">Anderen Monitor wählen</a></p>
 }
 else if (Ansicht is { } a && folien.Count > 0)
 {
@@ -53,16 +54,15 @@ else if (Ansicht is { } a && folien.Count > 0)
 }
 
 @code {
-    /// <summary>Kopplungscode (UC-901); ohne Code öffnet die Turnierleitung den Monitor über die Turnier-Id.</summary>
-    [Parameter] public string? Code { get; set; }
+    private const string Vorbei = "Hier läuft gerade kein Turnier. Vielleicht ist es schon vorbei, oder der Code hat einen Tippfehler.";
 
-    /// <summary>Monitor nur für bestimmte Felder, z. B. <c>?felder=2</c> am Bildschirm neben Feld 2 (FA-811).</summary>
-    [SupplyParameterFromQuery(Name = "felder")] public string? Felder { get; set; }
+    /// <summary>Kurzer Code des Turniers (FA-901).</summary>
+    [Parameter] public string Code { get; set; } = "";
 
-    private IReadOnlySet<int> felder => (Felder ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).ToHashSet();
+    /// <summary>Monitor nur für bestimmte Felder: <c>/m/HALLE/2</c> am Bildschirm neben Feld 2, <c>/m/HALLE/1,2</c> für zwei (FA-811).</summary>
+    [Parameter] public string? Auswahl { get; set; }
 
-    private Guid? geraetId;
+    private readonly HashSet<int> felder = [];
     private IReadOnlyList<Folie> folien = [];
     private Monitorinhalt inhalt = new([], new([], 0, false), [], []);
     private VereinPerfekt.Application.Regie.Monitoreinblendung? einblendung;
@@ -86,33 +86,37 @@ else if (Ansicht is { } a && folien.Count > 0)
 
     protected override async Task<bool> VorbereitenAsync()
     {
-        if (Code is null)
+        if (await Adressen.MonitorAsync(Code) is not { } ziel)
         {
-            return true;
-        }
-
-        var zugang = await Dienst.GeraetAsync(Code, Zugangslinkart.Monitor);
-        if (zugang is null)
-        {
-            Sperren("Dieser Monitor ist nicht (mehr) gekoppelt.");
+            Sperren(Vorbei);
             return false;
         }
 
-        Id = zugang.TurnierId.GetValueOrDefault();   // Feld- und Monitor-Links nennen immer ein Turnier
-        geraetId = zugang.Id;
+        foreach (var teil in (Auswahl ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!int.TryParse(teil, out var feld) || feld < 1 || feld > ziel.Felder)
+            {
+                Sperren($"Feld {teil} gibt es bei diesem Turnier nicht.");
+                return false;
+            }
+
+            felder.Add(feld);
+        }
+
+        Id = ziel.TurnierId;
         return true;
     }
 
     protected override async Task NachDemLadenAsync()
     {
-        if (Code is not null && await Dienst.GeraetAsync(Code, Zugangslinkart.Monitor) is null)
+        if (Ansicht!.Monitorcode is null)
         {
-            Sperren("Die Kopplung dieses Monitors wurde aufgehoben.");
+            Sperren(Vorbei);   // nach dem Turnier aufgeräumt
             return;
         }
 
-        einblendung = await Regie.EinblendungAsync(Ansicht!, felder);
-        (folien, inhalt) = await Monitore.FolienAsync(Id, geraetId, Ansicht!.Phase);
+        einblendung = await Regie.EinblendungAsync(Ansicht, felder);
+        (folien, inhalt) = await Monitore.FolienAsync(Id, felder.Count == 1 ? felder.Single() : null, Ansicht.Phase);
         if (!Ansicht.RanglisteOeffentlich)
         {
             folien = folien.Where(f => f.Art != Folienart.Tabellen).ToList();

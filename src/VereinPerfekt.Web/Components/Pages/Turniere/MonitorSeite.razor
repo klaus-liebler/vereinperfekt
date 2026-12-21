@@ -1,16 +1,16 @@
 @page "/monitor"
 @rendermode InteractiveServer
 @attribute [AllowAnonymous]
-@inject TurnierDienst Dienst
+@inject AdressenDienst Adressen
 @inject NavigationManager Navigation
 
 <PageTitle>Monitor – VereinPerfekt</PageTitle>
 
-@* Einstieg für Fernseher und Beamer: springt zum Monitor des heutigen bzw. nächsten Turniers. Kopplungscode je Monitor folgt (FA-901). *@
+@* Einstieg für Fernseher und Beamer: springt zum Monitor des heutigen bzw. nächsten Turniers; /m lässt die Wahl. *@
 <h1>Turnier-Monitor</h1>
 @if (keins)
 {
-    <p class="leer">Es ist kein Turnier angelegt.</p>
+    <p class="leer">Gerade steht kein Turnier an.</p>
 }
 else
 {
@@ -22,9 +22,9 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        if (await Dienst.AktuellesAsync() is { } id)
+        if ((await Adressen.AktuelleAsync()).FirstOrDefault() is { } m)
         {
-            Navigation.NavigateTo($"turniere/{id}/monitor", replace: true);
+            Navigation.NavigateTo(AdressenDienst.Monitorpfad(m.Code), replace: true);
         }
         else
         {

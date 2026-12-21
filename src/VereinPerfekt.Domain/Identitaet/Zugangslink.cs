@@ -12,9 +12,6 @@ public enum Zugangslinkart
     [Description("Feld-Link")]
     Feld,
 
-    /// <summary>Monitor (Fernseher, Beamer) eines Turniers ohne Anmeldung (FA-901).</summary>
-    Monitor,
-
     /// <summary>Einladung eines Gastvereins zum Meldeportal eines Turniers (FA-809): ein Link je Verein, kein Personenkonto.</summary>
     [Description("Gastverein")]
     Gastverein,
@@ -34,17 +31,17 @@ public enum Zugangslinkart
 }
 
 /// <summary>
-/// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Monitor-Kopplung, Einladung eines Gastvereins, Kalender-Abo, Bestellung eines Gastes, Einlass, Medienpult. Gespeichert
-/// wird nur der SHA-256-Hash des Codes; der Code selbst wird einmal angezeigt. Ein Widerruf beendet den Link (<see cref="BeendbarerArbeitsdatensatz"/>).
+/// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Einladung eines Gastvereins, Kalender-Abo, Bestellung eines Gastes, Einlass, Medienpult. Gespeichert
+/// wird der SHA-256-Hash des Codes; der Code selbst wird einmal angezeigt. Nur Feld- und Pult-Links kann die Turnierleitung wieder ansehen (<see cref="CodeGeschuetzt"/>). Ein Widerruf beendet den Link (<see cref="BeendbarerArbeitsdatensatz"/>).
 /// Turnier-Links nennen das Turnier, der Kalender-Link die Person, der Link eines Gastes die Bestellung, der Einlass-Link die Vorstellung, immer genau eines; Feldnummer nur beim Feld-Link, Organisation nur bei der
-/// Einladung eines Gastvereins, Bezeichnung nur beim Monitor (alles andere folgt aus Feld, Organisation bzw. Person; Prüfbedingungen).
+/// Einladung eines Gastvereins (Prüfbedingungen).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Zugangslink : BeendbarerArbeitsdatensatz
 {
     public Zugangslinkart Art { get; set; }
 
-    /// <summary>Turnier bei Feld, Monitor und Gastverein; sonst leer.</summary>
+    /// <summary>Turnier bei Feld, Medienpult und Gastverein; sonst leer.</summary>
     public Guid? TurnierId { get; set; }
 
     /// <summary>Feldnummer bei Feld-Links.</summary>
@@ -62,10 +59,17 @@ public class Zugangslink : BeendbarerArbeitsdatensatz
     /// <summary>Vorstellung beim Einlass-Link; sonst leer.</summary>
     public Guid? KartenverkaufId { get; set; }
 
-    /// <summary>Name des Monitors, z. B. „Beamer Halle“; sonst leer.</summary>
-    public string? Bezeichnung { get; set; }
-
     public string CodeHash { get; set; } = string.Empty;
+
+    /// <summary>Verschlüsselter Code gültiger Feld- und Pult-Links, damit die Turnierleitung sie jederzeit weitergeben kann; sonst leer.</summary>
+    public string? CodeGeschuetzt { get; set; }
+
+    /// <summary>Beendet den Link und vergisst seinen Code.</summary>
+    public void SperrenVon(Vorgang vorgang)
+    {
+        BeendetVon(vorgang);
+        CodeGeschuetzt = null;
+    }
 
     /// <summary>Hash eines Codes; Groß- und Kleinschreibung und Leerzeichen am Rand zählen nicht (Codes werden auch abgetippt).</summary>
     public static string Hash(string code)

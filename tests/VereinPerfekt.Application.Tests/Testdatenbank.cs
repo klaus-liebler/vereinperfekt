@@ -127,7 +127,7 @@ public sealed class Testdatenbank(Testvorlage vorlage) : IDisposable
     public Application.Turniere.TurnierDienst Turniere(PostgresDatenbank db, Guid? person, Application.Turniere.Turnierereignisse? ereignisse = null)
     {
         var zeit = new FesteZeit(new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
-        return new(db, new FesteAusfuehrung(person), zeit, ereignisse ?? new Application.Turniere.Turnierereignisse());
+        return new(db, new FesteAusfuehrung(person), zeit, ereignisse ?? new Application.Turniere.Turnierereignisse(), Feldschutz);
     }
 
     public Application.Turniere.MonitorDienst Monitore(PostgresDatenbank db, Guid? person)
@@ -135,22 +135,34 @@ public sealed class Testdatenbank(Testvorlage vorlage) : IDisposable
         var zeit = new FesteZeit(new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
         var ereignisse = new Application.Turniere.Turnierereignisse();
         var ausfuehrung = new FesteAusfuehrung(person);
-        return new(db, new(db, ausfuehrung, zeit, ereignisse), ausfuehrung, zeit, ereignisse);
+        return new(db, new(db, ausfuehrung, zeit, ereignisse, Feldschutz), ausfuehrung, zeit, ereignisse);
     }
+
+    /// <summary>Adressen der Turniere, wahlweise einige Tage nach dem Turniertag.</summary>
+    public Application.Turniere.AdressenDienst Adressen(PostgresDatenbank db, Guid? person, int tageDanach = 0)
+    {
+        var zeit = new FesteZeit(new DateTimeOffset(Turniertag.AddDays(tageDanach).ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
+        var (ausfuehrung, ereignisse) = (new FesteAusfuehrung(person), new Application.Turniere.Turnierereignisse());
+        return new(db, ausfuehrung, zeit, new(db, ausfuehrung, zeit, ereignisse, Feldschutz), Feldschutz, ereignisse);
+    }
+
+    /// <summary>Code des Links zur Spielsteuerung eines Felds.</summary>
+    public async Task<string> FeldcodeAsync(PostgresDatenbank db, Guid turnier, int feld, Guid person, CancellationToken abbruch) =>
+        (await Adressen(db, person).AdressenAsync(turnier, abbruch)).Feldsteuerung.Single(f => f.Feld == feld).Pfad["feld/".Length..];
 
     public Application.Turniere.MeldeDienst Meldungen(PostgresDatenbank db, Guid? person)
     {
         var zeit = new FesteZeit(new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
         var ereignisse = new Application.Turniere.Turnierereignisse();
         var ausfuehrung = new FesteAusfuehrung(person);
-        return new(db, new(db, ausfuehrung, zeit, ereignisse), ausfuehrung, zeit, ereignisse);
+        return new(db, new(db, ausfuehrung, zeit, ereignisse, Feldschutz), ausfuehrung, zeit, ereignisse);
     }
 
     public Application.Auswaerts.AuswaertsDienst Auswaerts(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null)
     {
         var zeit = new FesteZeit(jetzt ?? new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
         var ausfuehrung = new FesteAusfuehrung(person);
-        return new(db, ausfuehrung, zeit, new(db, ausfuehrung, zeit, new Application.Turniere.Turnierereignisse()),
+        return new(db, ausfuehrung, zeit, new(db, ausfuehrung, zeit, new Application.Turniere.Turnierereignisse(), Feldschutz),
             new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
     }
 

@@ -39,7 +39,7 @@ TAGE = [
         ('10:50', 'Halle', 'Der Monitor am Eingang',
          'Tabellen und nächste Spiele wechseln sich ab, dazwischen Hinweise des Vereins, zum Beispiel auf den Kuchenstand. Aktualisiert wird von selbst.',
          'sa-monitor', ['09', '08'], 'Für alle in der Halle', 'Niemand steht mehr vor einem Zettel an der Wand.',
-         'Ein beliebiger Bildschirm mit Browser genügt; er wird mit einem kurzen Code gekoppelt. Die Turnierleitung bestimmt, welche Folien laufen.'),
+         'Ein beliebiger Bildschirm mit Browser genügt; man tippt nur eine kurze Adresse ein. Die Turnierleitung bestimmt, welche Folien laufen.'),
         ('10:50', 'Oma zu Hause', 'Live dabei, auch von zu Hause',
          'Zuschauende öffnen einen Link und sehen Spielstände, Tabellen und Endrunde. Die eigene Mannschaft lässt sich merken. Auch der Abendlauf vom Vortag ist noch da.',
          ('sa-live', 'sa-lauf-suche'), ['08', '23'], 'Für die Familien', 'Mitfiebern ohne Anmeldung und ohne Daten preiszugeben.',

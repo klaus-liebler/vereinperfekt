@@ -143,6 +143,20 @@ dl.angaben dd { margin: 0; }
 .monitor-kopplung { display: flex; gap: 1rem; align-items: end; flex-wrap: wrap; font-size: 2rem; }
 .monitor-kopplung input { font-size: 2.5rem; letter-spacing: .2em; width: 14ch; }
 .monitor-kopplung button { font-size: 2rem; padding: .5rem 1.5rem; }
+.monitorwahl { font-size: 1.6rem; }
+.monitorwahl h2 { font-size: 2rem; margin-bottom: 0; }
+.monitorwahl p { display: flex; flex-wrap: wrap; gap: 1rem; }
+.monitorwahl a { padding: .6rem 1.4rem; border: 2px solid currentcolor; border-radius: 10px; color: inherit; }
+.reiter { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 1.25rem; border-bottom: 1px solid var(--vp-linie); }
+.reiter a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border-bottom: 3px solid transparent; text-decoration: none; }
+.reiter a[aria-current] { border-color: var(--vp-grund); font-weight: 700; }
+.adressgruppen { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.adressgruppen > .flaeche { margin: 0; }
+.adressgruppen h3 { margin-top: 0; }
+.adresse { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; margin: .25rem 0; }
+.adresse a { font-size: 1.05rem; overflow-wrap: anywhere; }
+.adresse details { margin: 0; }
+.adresse details[open] { flex-basis: 100%; }
 /* Live-Ansicht: Feldauswahl und laufende Spiele (FA-811) */
 .feldauswahl { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; border: 1px solid #c8d3cc; border-radius: 6px; padding: .5rem 1rem; margin: 1rem 0; }
 .feldauswahl .auswahl { min-height: 44px; display: inline-flex; align-items: center; gap: .4rem; }
@@ -497,6 +511,7 @@ nav.flaeche > h2 { margin-bottom: .5rem; }
 @media (min-width: 901px) { .seitenmenue a:not(.marke) { min-height: 34px; font-size: .95rem; } .menuegruppe p { margin-top: .7rem; } }
 @media (max-width: 900px) { .seitenkopf > .knopfreihe { justify-content: flex-start; } nav.flaeche > a { min-height: 44px; } .app.mitglied nav.flaeche { background: #fff; border: 1px solid var(--vp-linie); padding: 1rem 1.25rem; } }
 label.auswahl { display: flex; align-items: center; gap: .5rem; min-height: 32px; }
+label.auswahl > input:is([type=checkbox], [type=radio]) { flex: none; width: 1.15rem; height: 1.15rem; }
 progress { height: .7rem; width: min(100%, 18rem); border: 0; border-radius: 999px; background: #E6ECE8; overflow: hidden; accent-color: var(--vp-grund); appearance: none; }
 progress::-webkit-progress-bar { background: #E6ECE8; }
 progress::-webkit-progress-value { background: var(--vp-grund); border-radius: 999px; }

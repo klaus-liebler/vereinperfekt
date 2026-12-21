@@ -115,7 +115,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
             throw new FachlicherFehler("NAME_FEHLT", "Bitte den Namen des Gastvereins angeben.");
         }
 
-        var code = TurnierDienst.NeuerCode(24);
+        var code = Turniercodes.Neu(24);
         var vorgang = db.NeuerVorgang("Gastverein eingeladen", ausfuehrung, zeit);
         var organisation = await Verein.OrganisationsDienst.FindenOderAnlegenAsync(db, verein, vorgang, abbruch);
         var link = new Zugangslink { TurnierId = turnierId, Art = Zugangslinkart.Gastverein, OrganisationId = organisation.Id, CodeHash = Zugangslink.Hash(code) };

@@ -8,11 +8,17 @@ window.vereinperfekt = {
                 return true;
             }
         } catch (e) { /* Rückfall unten */ }
-        const feld = document.getElementById(feldId);
-        if (!feld) { return false; }
+        let feld = document.getElementById(feldId), eigenes = null;
+        if (!feld) {
+            feld = eigenes = document.createElement('textarea');
+            feld.value = text;
+            feld.readOnly = true;
+            feld.className = 'unsichtbar';
+            document.body.appendChild(feld);
+        }
         feld.focus();
         feld.select();
-        try { return document.execCommand('copy'); } catch (e) { return false; }
+        try { return document.execCommand('copy'); } catch (e) { return false; } finally { eigenes?.remove(); }
     }
 };
 

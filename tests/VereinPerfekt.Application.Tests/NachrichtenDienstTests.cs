@@ -20,7 +20,7 @@ public class NachrichtenDienstTests(Testdatenbank t) : IClassFixture<Testdatenba
     private static NachrichtenDienst Dienst(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null)
     {
         var (ausfuehrung, zeit) = (new FesteAusfuehrung(person), new FesteZeit(jetzt ?? Jetzt));
-        return new(db, ausfuehrung, zeit, new(db, ausfuehrung, zeit, new Application.Turniere.Turnierereignisse()), new Postausgang(db, ausfuehrung, zeit));
+        return new(db, ausfuehrung, zeit, new(db, ausfuehrung, zeit, new Application.Turniere.Turnierereignisse(), Testdatenbank.Feldschutz), new Postausgang(db, ausfuehrung, zeit));
     }
 
     private static Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) =>

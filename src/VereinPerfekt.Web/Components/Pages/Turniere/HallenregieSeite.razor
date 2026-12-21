@@ -11,6 +11,7 @@
 @* Einrichten der Hallenregie (UC-2601); gespielt wird am Medienpult unter /regie/{code}. *@
 <h1>Hallenregie</h1>
 <p class="einleitung"><a href="turniere/@Id">@(ansicht?.Name ?? "Zurück zum Turnier")</a>: Musik, Jingles und Durchsagen. Gespielt wird am Medienpult, einem Laptop oder Tablet an der Lautsprecheranlage.</p>
+<Turnierreiter Id="Id" Aktiv="regie" />
 <NaechsteSchritteAnzeige Schritte="schritte" />
 @if (fehler is not null)
 {
@@ -21,12 +22,12 @@
 {
     <section aria-labelledby="pult">
         <h2 id="pult">Medienpult</h2>
-        <p>Das Pult braucht kein Konto, nur einen Link. @(a.Geraete.Count > 0 ? $"Ein Link ist aktiv (seit {Vereinszeit.Lokal(a.Geraete[0].AngelegtDurch.Zeitpunkt):dd.MM. HH:mm}); ein neuer macht ihn ungültig." : "Noch gibt es keinen Link.")</p>
-        <button type="button" class="knopf" @onclick="LinkAsync">@(a.Geraete.Count > 0 ? "Neuen Link erzeugen" : "Link erzeugen")</button>
-        @if (link is not null)
+        <p>Das Pult braucht kein Konto, nur diese Adresse. Wer sie hat, steuert den Ton in der Halle.</p>
+        @if (a.Pultpfad is { } link)
         {
             <p>Am Gerät öffnen: <a href="@link" target="_blank"><code>@(Navigation.BaseUri)@link</code></a></p>
         }
+        <button type="button" class="@(a.Pultpfad is null ? "knopf" : "leise")" @onclick="LinkAsync">@(a.Pultpfad is null ? "Link erzeugen" : "Neuen Link erzeugen (der alte gilt dann nicht mehr)")</button>
     </section>
 
     <section aria-labelledby="einstellen">
@@ -190,7 +191,7 @@
     private Regieansicht? ansicht;
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
-    private string? link, quelle;
+    private string? quelle;
     private string titel = "", urheber = "";
     private Klangart art;
     private Musiklizenz lizenz;
@@ -258,7 +259,6 @@
     private Task LinkAsync() => AusfuehrenAsync(async () =>
     {
         var e = await Dienst.PultLinkAsync(Id);
-        link = e.Wert;
         return e.Folgeschritte;
     });
 

@@ -47,7 +47,7 @@ public partial class LaufTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var z = new ZahlungsDienst(db, wer, zeit, post);
         var b = new BestellDienst(db, zeit, post, new(db, wer, zeit, []), Adresse);
         var m = new LaufmeldeDienst(db, wer, zeit, b, z, l, new());
-        return new(v, l, m, new(db, wer, zeit, l, m, new(), new PdfErzeuger(), Adresse), z, new(db, wer, zeit, v), new(db, wer, zeit, z), b);
+        return new(v, l, m, new(db, wer, zeit, l, m, new(), new PdfErzeuger(), Adresse), z, new(db, wer, zeit, v, Testdatenbank.Feldschutz), new(db, wer, zeit, z), b);
     }
 
     private static DateTimeOffset Uhr(DateOnly tag, int stunde) => new(tag.ToDateTime(new(stunde, 0)), TimeSpan.Zero);

@@ -1,0 +1,47 @@
+@page "/m"
+@layout MonitorLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@inject AdressenDienst Adressen
+@inject NavigationManager Navigation
+
+<PageTitle>Monitor – VereinPerfekt</PageTitle>
+
+@* Einstieg am fremden Fernseher oder Beamer (UC-901): antippen, was heute läuft, oder den Code eingeben. Alles hier ist öffentlich. *@
+<h1>Monitor öffnen</h1>
+@foreach (var m in monitore)
+{
+    <section class="monitorwahl" aria-labelledby="@m.Code">
+        <h2 id="@m.Code">@m.Name@(m.Datum == heute ? "" : $", {m.Datum:dd.MM.yyyy}")</h2>
+        <p>
+            <a href="@AdressenDienst.Monitorpfad(m.Code)">Alle Felder</a>
+            @foreach (var f in Enumerable.Range(1, m.Felder))
+            {
+                <a href="@AdressenDienst.Monitorpfad(m.Code, f)">Feld @f</a>
+            }
+        </p>
+    </section>
+}
+<form class="monitor-kopplung" @onsubmit="Oeffnen" @onsubmit:preventDefault>
+    <label>Code des Turniers <input @bind="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+    <button type="submit">Anzeigen</button>
+</form>
+
+@code {
+    [Inject] private TimeProvider Zeit { get; set; } = default!;
+
+    private IReadOnlyList<Monitorziel> monitore = [];
+    private DateOnly heute;
+    private string code = "";
+
+    protected override async Task OnInitializedAsync() => (heute, monitore) = (Vereinszeit.Heute(Zeit), await Adressen.AktuelleAsync());
+
+    private void Oeffnen()
+    {
+        var c = new string(code.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        if (c.Length > 0)
+        {
+            Navigation.NavigateTo(AdressenDienst.Monitorpfad(c));
+        }
+    }
+}

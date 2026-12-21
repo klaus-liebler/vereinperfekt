@@ -29,10 +29,10 @@ public class SpielablaufDienstTests(Testdatenbank t) : IClassFixture<Testdatenba
         public async Task<IReadOnlyList<SpielAnsicht>> AufFeld1Async() => (await Feld.AnsichtAsync(Cup, A)).Spiele.Where(s => s.Feld == 1).OrderBy(s => s.Beginn).ToList();
     }
 
-    private static async Task<Aufbau> AufbauenAsync(PostgresDatenbank db, string name)
+    private async Task<Aufbau> AufbauenAsync(PostgresDatenbank db, string name)
     {
         var uhr = new Stelluhr();
-        TurnierDienst Dienst(Guid? person) => new(db, new FesteAusfuehrung(person), uhr, new());
+        TurnierDienst Dienst(Guid? person) => new(db, new FesteAusfuehrung(person), uhr, new(), Testdatenbank.Feldschutz);
         var leitung = Dienst(Demodaten.Vorfuehrperson);
         var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
         var (cup, _) = await leitung.AnlegenAsync(new TurnierEntwurf(name, einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball, Gruppen: 1), A);
@@ -42,8 +42,7 @@ public class SpielablaufDienstTests(Testdatenbank t) : IClassFixture<Testdatenba
         }
 
         await leitung.AuslosenAsync(cup, 1, A);
-        var (links, _) = await leitung.FeldLinksErzeugenAsync(cup, A);
-        return new(uhr, cup, links.Single(l => l.Feld == 1).Pfad["feld/".Length..], leitung, Dienst(null));
+        return new(uhr, cup, await t.FeldcodeAsync(db, cup, 1, Demodaten.Vorfuehrperson, A), leitung, Dienst(null));
     }
 
     private static async Task CodeAsync(string code, Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode.ShouldBe(code);

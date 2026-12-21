@@ -158,12 +158,15 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Identitaet.Zugangslink>().HasIndex(z => z.CodeHash).IsUnique();
         builder.Entity<Domain.Identitaet.Zugangslink>().HasIndex(z => z.PersonId).IsUnique()                    // ein gültiger Kalender-Link je Person
             .HasFilter("\"Art\" = 'Kalender' AND \"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Identitaet.Zugangslink>().HasIndex(z => new { z.TurnierId, z.Feld }).IsUnique()   // ein gültiger Link je Feld
+            .HasFilter("\"Art\" = 'Feld' AND \"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Turniere.Turnier>().HasIndex(t => t.Monitorcode).IsUnique();
         builder.Entity<Domain.Turniere.Losprotokoll>().HasIndex(l => l.TurnierId).IsUnique()                    // eine Gruppenauslosung je Turnier
             .HasFilter("\"Zweck\" = 'Gruppeneinteilung'");
         builder.Entity<Domain.Turniere.Gruppeneinteilung>().HasIndex(g => new { g.LosprotokollId, g.TurniermannschaftId }).IsUnique();
         builder.Entity<Domain.Turniere.Losentscheidplatz>().HasIndex(p => new { p.LosprotokollId, p.TurniermannschaftId }).IsUnique();
         builder.Entity<Domain.Turniere.Spiel>().HasIndex(s => new { s.TurnierId, s.Nummer }).IsUnique();
-        builder.Entity<Domain.Turniere.Folienplanschritt>().HasIndex(f => new { f.TurnierId, f.ZugangslinkId, f.Position }).IsUnique();
+        builder.Entity<Domain.Turniere.Folienplanschritt>().HasIndex(f => new { f.TurnierId, f.Feld, f.Position }).IsUnique();
         builder.Entity<Domain.Turniere.Turnierkriterium>().HasIndex(k => new { k.TurnierId, k.Position }).IsUnique();
         builder.Entity<Domain.Turniere.Kadereintrag>().HasIndex(k => new { k.AuswaertsteilnahmeId, k.PersonId }).IsUnique()
             .HasFilter("\"AuswaertsteilnahmeId\" IS NOT NULL AND \"PersonId\" IS NOT NULL");
@@ -252,7 +255,7 @@ public abstract class Datenbank(DbContextOptions optionen)
             """
             num_nonnulls("PersonId", "TurnierId", "BestellungId", "KartenverkaufId") = 1 AND ("Art" = 'Kalender') = ("PersonId" IS NOT NULL) AND ("Art" = 'Bestellung') = ("BestellungId" IS NOT NULL) AND ("Art" = 'Einlass') = ("KartenverkaufId" IS NOT NULL)
             AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
-            AND ("Art" = 'Monitor') = ("Bezeichnung" IS NOT NULL)
+            AND ("Art" IN ('Feld', 'Regie') AND "BeendetDurchId" IS NULL) = ("CodeGeschuetzt" IS NOT NULL)
             """));
         builder.Entity<Domain.Regie.Hallenregie>().HasIndex(r => r.TurnierId).IsUnique();
         builder.Entity<Domain.Regie.Hallenregie>().ToTable(t => t.HasCheckConstraint("Hallenregie_Ruhe",

@@ -61,15 +61,15 @@ public enum Folienbedingung
 }
 
 /// <summary>
-/// Schritt im Folienplan (FA-902). Ohne <see cref="ZugangslinkId"/> gilt er für alle Monitore des Turniers, die keinen eigenen Plan
-/// haben; mit Id nur für diesen Monitor.
+/// Schritt im Folienplan (FA-902). Ohne <see cref="Feld"/> gilt er für alle Monitore des Turniers, die keinen eigenen Plan
+/// haben; mit Feld nur für den Monitor dieses Felds.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Folienplanschritt : Arbeitsdatensatz
 {
     public Guid TurnierId { get; set; }
 
-    public Guid? ZugangslinkId { get; set; }
+    public int? Feld { get; set; }
 
     public int Position { get; set; }
 

@@ -1,0 +1,254 @@
+@page "/turniere/{Id:guid}/einstellungen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits TurnierAnsichtBasis
+
+<PageTitle>@(Ansicht?.Name ?? "Turnier") – Einstellungen</PageTitle>
+
+@* Alles, was vor dem Turnier festgelegt wird; am Turniertag genügt die Live-Kontrolle unter /turniere/{id}. *@
+@if (Ladefehler is not null)
+{
+    <p class="hinweis" role="alert">@Ladefehler</p>
+}
+else if (Ansicht is { } gesperrt && leiten is { Erlaubt: false })
+{
+    <h1>@gesperrt.Name: Einstellungen</h1>
+    <p class="hinweis">@leiten.Erklaerung</p>
+}
+else if (Ansicht is { } a && leiten is not null)
+{
+    <h1>@a.Name: Einstellungen</h1>
+    <Turnierreiter Id="Id" Aktiv="einstellungen" />
+    <NaechsteSchritteAnzeige Schritte="schritte" />
+    @if (fehler is not null)
+    {
+        <p class="hinweis" role="alert">@fehler</p>
+    }
+
+    <section aria-labelledby="format">
+        <h2 id="format">Format</h2>
+        <p>@Anzeige.Text(a.Regelwerk), @(a.Felder == 1 ? "1 Feld" : $"{a.Felder} Felder"), @(a.Gruppenanzahl == 1 ? "1 Gruppe" : $"{a.Gruppenanzahl} Gruppen"), @a.SpieldauerMinuten Minuten je Spiel. Bei Punktgleichheit: @string.Join(", ", a.Kriterien.Skip(1).Select(k => Anzeige.Text(k))), dann Los.</p>
+        <p class="fussnote">Das Format steht seit dem Anlegen fest.</p>
+    </section>
+
+    <section aria-labelledby="oeffentlich">
+        <h2 id="oeffentlich">Live-Seite und Öffentlichkeit</h2>
+        <form class="formular" @onsubmit="LiveAsync" @onsubmit:preventDefault>
+            <label class="auswahl"><input type="checkbox" @bind="liveRangliste" /> Tabellen öffentlich zeigen</label>
+            <p class="fussnote">Gilt für Live-Seite, Live-Ansicht und Monitor. Bei Turnieren für Kinder bis @Liveregeln.OhneRanglisteBisAlter Jahre ist die Vorgabe aus.</p>
+            <label class="auswahl"><input type="checkbox" @bind="liveEinzel" /> Einzelturnier: gemeldet werden Personen, keine Mannschaften</label>
+            <p class="fussnote">Im Einzelturnier steht öffentlich nur die Startnummer, außer es liegt eine Einwilligung vor.</p>
+            <label>Neue Daten höchstens alle … Sekunden <input type="number" min="@Liveregeln.TaktMindestens" max="@Liveregeln.TaktHoechstens" @bind="liveTakt" /></label>
+            <button type="submit" class="knopf">Einstellungen speichern</button>
+        </form>
+    </section>
+
+    @if (gastzeichen.Count > 0)
+    {
+        <section aria-labelledby="wappen">
+            <h2 id="wappen">Wappen, Farben und Schlachtrufe der Gastvereine</h2>
+            <p>Die Vereine können das über ihren Meldelink auch selbst eintragen. Bitte nur Wappen hochladen, denen der Verein zugestimmt hat. Einen eigenen Tor-Jingle je Mannschaft gibt es in der <a href="turniere/@a.Id/regie">Hallenregie</a>.</p>
+            @foreach (var g in gastzeichen)
+            {
+                <details @key="g.OrganisationId"><summary><Wappen Zeichen="g.Ansicht" /> @g.Verein@(g.Ansicht.Schlachtruf is { } r ? $": „{r}“" : "")</summary>
+                    <Zeichenformular Pflege="g" Wappen="(inhalt, rechte) => AusfuehrenAsync(() => Zeichen.GastWappenAsync(Id, g.OrganisationId!.Value, inhalt, rechte))" Speichern="(farbe, ruf) => AusfuehrenAsync(() => Zeichen.GastSpeichernAsync(Id, g.OrganisationId!.Value, farbe, ruf))" />
+                </details>
+            }
+        </section>
+    }
+
+    <section aria-labelledby="hinweise">
+        <h2 id="hinweise">Hinweisfolien</h2>
+        @if (hinweise.Count > 0)
+        {
+            <ul>
+                @foreach (var h in hinweise)
+                {
+                    <li>
+                        <strong>@h.Titel</strong>: @h.Text@(h.Ort is null ? "" : $" ({h.Ort})")
+                        @if (h.SichtbarJetzt)
+                        {
+                            <button type="button" class="leise" @onclick="() => AusblendenAsync(h.Id)">ausblenden</button>
+                        }
+                        else
+                        {
+                            <em>(nicht sichtbar)</em>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        <form class="formular" @onsubmit="HinweisAsync" @onsubmit:preventDefault>
+            <label>Überschrift <input @bind="hTitel" maxlength="80" /></label>
+            <label>Text <input @bind="hText" maxlength="300" /></label>
+            <label>Ort (optional) <input @bind="hOrt" maxlength="120" placeholder="z. B. Eingang Halle" /></label>
+            <button type="submit" class="knopf">Hinweis zeigen</button>
+        </form>
+
+    </section>
+
+    <section aria-labelledby="folienplan">
+        <h2 id="folienplan">Was die Monitore zeigen</h2>
+        <label>
+            Plan für
+            <select value="@planFuer" @onchange="PlanWaehlenAsync">
+                <option value="">alle Monitore des Turniers</option>
+                @foreach (var f in Enumerable.Range(1, a.Felder))
+                {
+                    <option value="@f">Monitor an Feld @f</option>
+                }
+            </select>
+        </label>
+        <p class="fussnote">@(planEigener ? "Eigener Plan." : planFuer == "" ? "Noch kein eigener Plan: Vorgabe." : "Kein eigener Plan: folgt dem Plan des Turniers.")</p>
+        <ol class="folienplan">
+            @for (var i = 0; i < plan.Count; i++)
+            {
+                var n = i;
+                <li>
+                    <select value="@plan[n].Art" @onchange="e => plan[n] = plan[n] with { Art = Enum.Parse<Folienart>((string)e.Value!) }" aria-label="@($"Folie {n + 1}")">
+                        @foreach (var art in Enum.GetValues<Folienart>())
+                        {
+                            <option value="@art">@Anzeige.Text(art)</option>
+                        }
+                    </select>
+                    <input type="number" min="3" max="300" value="@plan[n].DauerSekunden" aria-label="@($"Dauer Folie {n + 1} in Sekunden")"
+                           @onchange="e => plan[n] = plan[n] with { DauerSekunden = int.TryParse((string?)e.Value, out var d) ? d : 10 }" /> s
+                    <select value="@plan[n].Bedingung" @onchange="e => plan[n] = plan[n] with { Bedingung = Enum.Parse<Folienbedingung>((string)e.Value!) }" aria-label="@($"Bedingung Folie {n + 1}")">
+                        @foreach (var b in Enum.GetValues<Folienbedingung>())
+                        {
+                            <option value="@b">@Anzeige.Text(b)</option>
+                        }
+                    </select>
+                    <button type="button" class="leise" disabled="@(n == 0)" aria-label="@($"Folie {n + 1} nach oben")" @onclick="() => Tauschen(n, n - 1)">↑</button>
+                    <button type="button" class="leise" aria-label="@($"Folie {n + 1} entfernen")" @onclick="() => plan.RemoveAt(n)">entfernen</button>
+                </li>
+            }
+        </ol>
+        <p>
+            <button type="button" class="leise" @onclick="() => plan.Add(new Planschritt(Folienart.Hinweise, 8, Folienbedingung.Immer))">Folie hinzufügen</button>
+            <button type="button" class="knopf" @onclick="PlanSpeichernAsync">Plan speichern</button>
+            <button type="button" class="leise" @onclick="PlanZuruecksetzenAsync">@(planFuer == "" ? "Vorgabe wiederherstellen" : "wieder Plan des Turniers")</button>
+        </p>
+    </section>
+
+    @if (a.Einzelturnier && a.Mannschaften.Count > 0)
+    {
+        <section aria-labelledby="namen">
+            <h2 id="namen">Namen in der Öffentlichkeit (@a.Mannschaften.Count(m => m.NameOeffentlich) von @a.Mannschaften.Count mit Einwilligung)</h2>
+            <p>
+                Ohne Einwilligung steht in Live-Ansicht, Monitor und Ergebnissen nur die Startnummer; hier sehen Sie immer die Namen. Bei Minderjährigen
+                willigen die Erziehungsberechtigten ein. Ein Widerruf ist jederzeit möglich und wirkt sofort.
+            </p>
+            <ul>
+                @foreach (var m in a.Mannschaften)
+                {
+                    var freigabe = kader.FirstOrDefault(k => k.MannschaftId == m.Id)?.NameOeffentlich;
+                    <li @key="m.Id">
+                        @Namensregeln.Startnummer(m.Setzplatz): @m.Name –
+                        <NamensfreigabeEingabe Name="@m.Name" Freigabe="freigabe" NurVertretung="nurVertretung" Geaendert="e => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(m.Id, e))" />
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+}
+
+@code {
+    private Freigabe? leiten;
+    private NaechsteSchritte? schritte;
+    private string? fehler;
+    private IReadOnlyList<HinweisAnsicht> hinweise = [];
+    private string hTitel = "", hText = "", hOrt = "", planFuer = "";
+    private List<Planschritt> plan = [];
+    private bool planEigener, planGeladen, liveRangliste, liveEinzel, liveGeladen, nurVertretung;
+    private int liveTakt;
+    private IReadOnlyList<VereinPerfekt.Application.Verein.Zeichenpflege> gastzeichen = [];
+    private IReadOnlyList<KaderAnsicht> kader = [];
+
+    [Inject] private MonitorDienst Monitore { get; set; } = default!;
+
+    [Inject] private VereinPerfekt.Application.Verein.ZeichenDienst Zeichen { get; set; } = default!;
+
+    [Inject] private MeldeDienst Meldungen { get; set; } = default!;
+
+    protected override Task<Turnieransicht> AnsichtLadenAsync() => Dienst.EigeneAnsichtAsync(Id);
+
+    protected override async Task NachDemLadenAsync()
+    {
+        var darf = await Dienst.DarfLeitenAsync(Id);
+        if (darf.Erlaubt)
+        {
+            gastzeichen = await Zeichen.GastvereineAsync(Id);
+            hinweise = await Monitore.HinweiseAsync(Id, false);
+            if (Ansicht!.Einzelturnier)
+            {
+                kader = await Meldungen.UebersichtAsync(Id);
+                var (_, regeln) = await Meldungen.AusschreibungAsync(Id);
+                nurVertretung = Namensregeln.NurVertretung(regeln.JahrgangAb, Ansicht.Datum.Year);
+            }
+
+            if (!planGeladen)
+            {
+                await PlanLadenAsync();
+            }
+
+            if (!liveGeladen)
+            {
+                (liveRangliste, liveEinzel, liveTakt, liveGeladen) = (Ansicht.RanglisteOeffentlich, Ansicht.Einzelturnier, Ansicht.LiveTaktSekunden, true);
+            }
+        }
+
+        leiten = darf;
+    }
+
+    private int? PlanFeld => int.TryParse(planFuer, out var f) ? f : null;
+
+    private async Task PlanLadenAsync()
+    {
+        var (folge, eigener) = await Monitore.PlanAsync(Id, PlanFeld);
+        (plan, planEigener, planGeladen) = (folge.ToList(), eigener, true);
+    }
+
+    private Task PlanWaehlenAsync(ChangeEventArgs e) => AendernUndLadenAsync(async () =>
+    {
+        planFuer = (string?)e.Value ?? "";
+        await PlanLadenAsync();
+    });
+
+    private void Tauschen(int a, int b) => (plan[a], plan[b]) = (plan[b], plan[a]);
+
+    private Task PlanSpeichernAsync() => PlanSetzenAsync(plan);
+
+    private Task PlanZuruecksetzenAsync() => PlanSetzenAsync([]);
+
+    private Task PlanSetzenAsync(IReadOnlyList<Planschritt> neu) => AusfuehrenAsync(async () =>
+    {
+        var r = await Monitore.PlanSetzenAsync(Id, PlanFeld, neu);
+        planGeladen = false;
+        return r;
+    });
+
+    private Task HinweisAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Monitore.HinweisAnlegenAsync(Id, hTitel, hText, hOrt);
+        (hTitel, hText, hOrt) = ("", "", "");
+        return r;
+    });
+
+    private Task AusblendenAsync(Guid id) => AusfuehrenAsync(() => Monitore.HinweisAusblendenAsync(id));
+
+    private Task LiveAsync() => AusfuehrenAsync(() => Dienst.LiveEinstellenAsync(Id, liveTakt, liveRangliste, liveEinzel));
+
+    private Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion) => AendernUndLadenAsync(async () =>
+    {
+        (fehler, schritte) = (null, null);
+        try
+        {
+            schritte = await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    });
+}

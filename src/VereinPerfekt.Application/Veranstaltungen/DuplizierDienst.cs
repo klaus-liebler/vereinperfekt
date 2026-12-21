@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Teilhabe;
+using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -26,7 +28,7 @@ public sealed record Vorjahr(string Name, DateOnly Datum, Guid VeranstaltungId, 
 /// kommen nicht mit, sie sind nur ein gerechneter Vorschlag aus dem Vorbild, bis die Leitung sie bestätigt. Welche Tabelle Struktur ist und
 /// welche Live-Daten trägt, prüft ein Architekturtest.
 /// </summary>
-public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, VeranstaltungsDienst veranstaltungen)
+public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, VeranstaltungsDienst veranstaltungen, IFeldschutz schutz)
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -126,10 +128,11 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return neu;
     }
 
-    /// <summary>Format, Ausschreibung, Tabellenregeln und Folien des Turniers; keine Mannschaften, Spiele, Lose und Zugangslinks.</summary>
+    /// <summary>Format, Ausschreibung, Tabellenregeln und Folien des Turniers; keine Mannschaften, Spiele und Lose; Adressen für Monitore und Felder bekommt es neu.</summary>
     private async Task<Guid> TurnierAsync(Turnier alt, Guid veranstaltung, int tage, Vorgang vorgang, CancellationToken abbruch)
     {
-        var neu = Kopie(alt, vorgang, t => (t.VeranstaltungId, t.Meldeschluss) = (veranstaltung, Verschoben(alt.Meldeschluss, tage)));
+        var neu = Kopie(alt, vorgang, t => (t.VeranstaltungId, t.Meldeschluss, t.Monitorcode) = (veranstaltung, Verschoben(alt.Meldeschluss, tage), null));
+        await Turniercodes.ErgaenzenAsync(db, schutz, neu, vorgang, abbruch);
         foreach (var k in await db.Q<Turnierkriterium>().AsNoTracking().Where(k => k.TurnierId == alt.Id).ToListAsync(abbruch))
         {
             Kopie(k, vorgang, x => x.TurnierId = neu.Id);
@@ -140,8 +143,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             Kopie(f, vorgang, x => (x.TurnierId, x.SichtbarAb, x.SichtbarBis) = (neu.Id, Verschoben(f.SichtbarAb, tage), Verschoben(f.SichtbarBis, tage)));
         }
 
-        // Pläne einzelner Monitore hängen an deren Link und entfallen mit ihm
-        foreach (var f in await db.Q<Folienplanschritt>().AsNoTracking().Where(f => f.TurnierId == alt.Id && f.ZugangslinkId == null).ToListAsync(abbruch))
+        foreach (var f in await db.Q<Folienplanschritt>().AsNoTracking().Where(f => f.TurnierId == alt.Id).ToListAsync(abbruch))
         {
             Kopie(f, vorgang, x => x.TurnierId = neu.Id);
         }

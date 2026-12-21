@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -22,7 +23,7 @@ public sealed record Jinglezeile(Spielereignisart Ereignis, Guid? MannschaftId, 
 public sealed record Nutzungszeile(Klangzeile Klang, int Einsaetze, DateTimeOffset Zuletzt);
 
 public sealed record Regieansicht(string Name, Regieeinstellung Einstellung, IReadOnlyList<Klangzeile> Klaenge, IReadOnlyList<Jinglezeile> Jingles, IReadOnlyList<MannschaftAnsicht> Mannschaften,
-    IReadOnlyList<Nutzungszeile> Nutzung, IReadOnlyList<Zugangslink> Geraete);
+    IReadOnlyList<Nutzungszeile> Nutzung, string? Pultpfad);
 
 /// <summary>Ereignis mit den öffentlichen Namen (bei Einzelturnieren ohne Einwilligung nur die Startnummer).</summary>
 public sealed record Regieereignis(Spielereignis Ereignis, int Feld, string Heim, string Gast, Guid? MannschaftId)
@@ -44,7 +45,7 @@ public sealed record Pultstand(string Name, DateTimeOffset Jetzt, Regieeinstellu
 /// Hallenregie (Modul 26): Klänge, Jingles und Durchsagen eines Turniers. Einrichten darf die Turnierleitung; das Pult arbeitet mit einem Link ohne
 /// Konto (FA-2609) und sieht nur, was öffentlich ist.
 /// </summary>
-public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, MonitorDienst monitore, Turnierereignisse ereignisse, IMedienordner medien)
+public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, MonitorDienst monitore, Turnierereignisse ereignisse, IMedienordner medien, IFeldschutz schutz)
 {
     public const int DurchsageHoechstens = 300;
 
@@ -60,7 +61,8 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var gespielt = (await Zeilen(db.Q<Klang>().Where(k => ids.Contains(k.Id))).ToListAsync(abbruch)).ToDictionary(k => k.Id);   // auch entfernte
         return new(a.Name, await EinstellungAsync(turnierId, abbruch), await KlaengeAsync(abbruch), await JinglesAsync(turnierId, abbruch), a.Mannschaften,
             nutzung.Select(n => new Nutzungszeile(gespielt[n.Key], n.Zahl, n.Zuletzt)).OrderByDescending(n => n.Klang.GemaPflichtig).ThenBy(n => n.Klang.Bezeichnung, StringComparer.CurrentCulture).ToList(),
-            await db.Q<Zugangslink>().AsNoTracking().Include(z => z.AngelegtDurch).Where(z => z.TurnierId == turnierId && z.Art == Zugangslinkart.Regie && z.BeendetDurchId == null).ToListAsync(abbruch));
+            await db.Q<Zugangslink>().AsNoTracking().FirstOrDefaultAsync(z => z.TurnierId == turnierId && z.Art == Zugangslinkart.Regie && z.BeendetDurchId == null, abbruch) is { } link
+                ? $"regie/{Turniercodes.Klartext(schutz, link)}" : null);
     }
 
     public async Task<NaechsteSchritte> EinstellenAsync(Guid turnierId, Regieeinstellung e, CancellationToken abbruch = default)
@@ -228,16 +230,14 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var vorgang = db.NeuerVorgang("Link für das Medienpult erzeugt", ausfuehrung, zeit);
         foreach (var alt in await db.Q<Zugangslink>().Where(z => z.TurnierId == turnierId && z.Art == Zugangslinkart.Regie && z.BeendetDurchId == null).ToListAsync(abbruch))
         {
-            alt.BeendetVon(vorgang);
+            alt.SperrenVon(vorgang);
         }
 
-        var code = TurnierDienst.NeuerCode(24);
-        var link = new Zugangslink { TurnierId = turnierId, Art = Zugangslinkart.Regie, CodeHash = Zugangslink.Hash(code) };
-        link.AngelegtVon(vorgang);
-        db.Add(link);
+        var code = Turniercodes.Neu(Turniercodes.Geraetelaenge);
+        db.Add(Turniercodes.Geraet(schutz, turnierId, Zugangslinkart.Regie, null, vorgang, code));
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(turnierId);
-        return new($"regie/{code}", NaechsteSchritte.Mit("Der Link ist nur jetzt sichtbar. Bitte am Gerät öffnen, das an der Lautsprecheranlage hängt."));
+        return new($"regie/{code}", NaechsteSchritte.Mit("Der Link ist bereit. Bitte am Gerät öffnen, das an der Lautsprecheranlage hängt."));
     }
 
     // ---- Pult (mit Link) ----

@@ -1,0 +1,12 @@
+@* Wechsel zwischen Live-Kontrolle, Einstellungen und Hallenregie eines Turniers; Einstellungen stören so nicht am Turniertag (Klaus, 21.12.2026). *@
+<nav class="reiter" aria-label="Bereiche des Turniers">
+    <a href="turniere/@Id" aria-current="@(Aktiv == "leitung" ? "page" : null)">Live-Kontrolle</a>
+    <a href="turniere/@Id/einstellungen" aria-current="@(Aktiv == "einstellungen" ? "page" : null)">Einstellungen</a>
+    <a href="turniere/@Id/regie" aria-current="@(Aktiv == "regie" ? "page" : null)">Hallenregie</a>
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    [Parameter, EditorRequired] public string Aktiv { get; set; } = "";
+}

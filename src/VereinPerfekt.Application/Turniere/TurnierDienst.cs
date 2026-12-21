@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Turniere;
@@ -16,7 +17,7 @@ namespace VereinPerfekt.Application.Turniere;
 /// Mannschaftsnamen, im Einzelturnier Namen nur mit Einwilligung); schreiben darf die Turnierleitung: Vorstand, Geschäftsführung, Systemverwaltung sowie Abteilungs-, Jugend- und
 /// Übungsleitung der ausrichtenden Einheit oder einer übergeordneten.
 /// </summary>
-public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Turnierereignisse ereignisse)
+public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Turnierereignisse ereignisse, IFeldschutz schutz)
 {
     public const string Losverfahren = "Lostöpfe nach Setzliste, Vereine getrennt, System.Random(Startwert) mit Fisher-Yates";
 
@@ -103,19 +104,10 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         foreach (var id in turniere)
         {
             var a = await AnsichtAsync(id, abbruch);
-            zeilen.Add(new TurnierZeile(id, a.Name, a.Datum, a.Ort, a.Ausrichter, a.Phase, a.Mannschaften.Count));
+            zeilen.Add(new TurnierZeile(id, a.Name, a.Datum, a.Ort, a.Ausrichter, a.Phase, a.Mannschaften.Count, a.Monitorcode));
         }
 
         return zeilen;
-    }
-
-    /// <summary>Turnier, das heute läuft, sonst das nächste, sonst das letzte (für Monitor und Startseite).</summary>
-    public async Task<Guid?> AktuellesAsync(CancellationToken abbruch = default)
-    {
-        var heute = Heute;
-        var turniere = from t in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id select new { t.Id, v.Datum, t.Beginn };
-        return await turniere.Where(t => t.Datum >= heute).OrderBy(t => t.Datum).ThenBy(t => t.Beginn).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(abbruch)
-               ?? await turniere.OrderByDescending(t => t.Datum).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(abbruch);
     }
 
     /// <summary>Anzeigename eines Turniers: Name der Veranstaltung, bei mehreren Turnieren mit Zusatz.</summary>
@@ -253,7 +245,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             los?.Startwert, los?.Verfahren, los?.Vorgang.Zeitpunkt, tabellen, spielansichten, vorschau, regeln.Reihenfolge,
             lose.Select(l => new LosAnsicht(l.Gruppe!, l.Startwert, l.Vorgang.Zeitpunkt, Reihenfolge(l).Select(m => namen.GetValueOrDefault(m, "?")).ToList())).ToList())
         {
-            Einzelturnier = t.Einzelturnier, RanglisteOeffentlich = t.RanglisteOeffentlich, LiveTaktSekunden = t.LiveTaktSekunden, SpieldauerMinuten = t.SpieldauerMinuten,
+            Einzelturnier = t.Einzelturnier, RanglisteOeffentlich = t.RanglisteOeffentlich, LiveTaktSekunden = t.LiveTaktSekunden, Monitorcode = t.Monitorcode, SpieldauerMinuten = t.SpieldauerMinuten,
         };
     }
 
@@ -356,6 +348,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         db.Add(turnier);
+        await Turniercodes.ErgaenzenAsync(db, schutz, turnier, vorgang, abbruch);
         if (entwurf.Kriterien is { Count: > 0 } kriterien && !kriterien.SequenceEqual(Regelwerke.Regeln(entwurf.Regelwerk).Reihenfolge))
         {
             if (kriterien[0] != Kriterium.Punkte || kriterien.Distinct().Count() != kriterien.Count)
@@ -475,7 +468,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(turnierId);
         return NaechsteSchritte.Mit($"Ausgelost mit Startwert {wert}; {spiele.Count} Gruppenspiele sind angesetzt.",
-            new Folgeschritt("Monitor öffnen", $"turniere/{turnierId}/monitor", true),
+            new Folgeschritt("Monitor öffnen", AdressenDienst.Monitorpfad(t.Monitorcode ?? ""), true),
             new Folgeschritt("Öffentliche Ansicht", $"turniere/{turnierId}/live"));
     }
 
@@ -968,7 +961,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(turnierId);
         return NaechsteSchritte.Mit($"Endrunde bestätigt: {neu.Count} Spiele angesetzt, Beginn {Vereinszeit.Lokal(neu[0].Beginn):HH:mm} Uhr.",
-            new Folgeschritt("Monitor öffnen", $"turniere/{turnierId}/monitor", true));
+            new Folgeschritt("Monitor öffnen", AdressenDienst.Monitorpfad(t.Monitorcode ?? ""), true));
     }
 
     /// <summary>Live-Seite einstellen (FA-908, FA-912): Takt der Datenpakete und ob Tabellen öffentlich sind, dazu Einzel- oder Mannschaftsturnier.</summary>
@@ -995,19 +988,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         return NaechsteSchritte.Mit(ranglisteOeffentlich ? "Gespeichert. Tabellen sind öffentlich zu sehen." : "Gespeichert. Tabellen sieht jetzt nur die Turnierleitung.");
     }
 
-    // ---------- Geräte ohne Konto: Feld-Links und Monitore ----------
-
-    private const string Zeichen = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // ohne 0/O, 1/I: am Fernseher abtippbar
-
-    /// <summary>Neuer Code: 12 Zeichen (60 Bit) für Monitore, 24 Zeichen für Feld-Links.</summary>
-    internal static string NeuerCode(int laenge) =>
-        string.Create(laenge, 0, (z, _) =>
-        {
-            for (var i = 0; i < z.Length; i++)
-            {
-                z[i] = Zeichen[System.Security.Cryptography.RandomNumberGenerator.GetInt32(Zeichen.Length)];
-            }
-        });
+    // ---------- Geräte ohne Konto ----------
 
     /// <summary>Gültiger Turnier-Link zum Code, sonst null.</summary>
     public async Task<Zugangslink?> GeraetAsync(string code, Zugangslinkart art, CancellationToken abbruch = default)
@@ -1019,86 +1000,5 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
         var hash = Zugangslink.Hash(code);
         return await db.Q<Zugangslink>().AsNoTracking().FirstOrDefaultAsync(g => g.CodeHash == hash && g.Art == art && g.BeendetDurchId == null, abbruch);
-    }
-
-    /// <summary>Gültige Feld- und Monitor-Links eines Turniers (ohne Codes).</summary>
-    public async Task<IReadOnlyList<Zugangslink>> GeraeteAsync(Guid turnierId, CancellationToken abbruch = default)
-    {
-        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
-        return await db.Q<Zugangslink>().AsNoTracking().Include(g => g.AngelegtDurch)
-            .Where(g => g.TurnierId == turnierId && g.BeendetDurchId == null && (g.Art == Zugangslinkart.Feld || g.Art == Zugangslinkart.Monitor || g.Art == Zugangslinkart.Regie))
-            .OrderBy(g => g.Art).ThenBy(g => g.Feld).ThenBy(g => g.AngelegtDurch.Zeitpunkt).ToListAsync(abbruch);
-    }
-
-    /// <summary>Anzeige eines Turnier-Links: „Feld 2“, Name des Monitors bzw. des Gastvereins.</summary>
-    public static string Anzeige(Zugangslink link, string? organisation = null)
-    {
-        ArgumentNullException.ThrowIfNull(link);
-        return link.Art switch
-        {
-            Zugangslinkart.Feld => $"Feld {link.Feld}",
-            Zugangslinkart.Gastverein => organisation ?? "Gastverein",
-            Zugangslinkart.Kalender => "Kalender-Abo",
-            Zugangslinkart.Regie => "Mischpult",
-            _ => link.Bezeichnung ?? "Monitor",
-        };
-    }
-
-    /// <summary>
-    /// Erzeugt je Feld einen neuen Link und widerruft die bisherigen (UC-805). Die Codes werden nur jetzt angezeigt; gespeichert ist nur
-    /// ihr Hash. Ergebnis: Feld → Pfad.
-    /// </summary>
-    public async Task<Ergebnis<IReadOnlyList<(int Feld, string Pfad)>>> FeldLinksErzeugenAsync(Guid turnierId, CancellationToken abbruch = default)
-    {
-        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
-        var t = await db.Q<Turnier>().FirstAsync(x => x.Id == turnierId, abbruch);
-        var vorgang = db.NeuerVorgang("Feld-Links erzeugt", ausfuehrung, zeit);
-        foreach (var alt in await db.Q<Zugangslink>().Where(g => g.TurnierId == turnierId && g.Art == Zugangslinkart.Feld && g.BeendetDurchId == null).ToListAsync(abbruch))
-        {
-            alt.BeendetVon(vorgang);
-        }
-
-        var links = new List<(int, string)>();
-        for (var feld = 1; feld <= t.Felder; feld++)
-        {
-            var code = NeuerCode(24);
-            var link = new Zugangslink { TurnierId = turnierId, Art = Zugangslinkart.Feld, Feld = feld, CodeHash = Zugangslink.Hash(code) };
-            link.AngelegtVon(vorgang);
-            db.Add(link);
-            links.Add((feld, $"feld/{code}"));
-        }
-
-        await db.SaveChangesAsync(abbruch);
-        ereignisse.Melden(turnierId);   // offene Seiten mit alten Links sperren sich
-        return new(links, NaechsteSchritte.Mit($"{links.Count} Feld-Links erzeugt; frühere Feld-Links gelten nicht mehr. Die Links sind nur jetzt sichtbar – bitte gleich weitergeben."));
-    }
-
-    /// <summary>Koppelt einen Monitor (UC-901): Link mit Code, widerrufbar.</summary>
-    public async Task<Ergebnis<string>> MonitorKoppelnAsync(Guid turnierId, string bezeichnung, CancellationToken abbruch = default)
-    {
-        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
-        var code = NeuerCode(12);
-        var name = string.IsNullOrWhiteSpace(bezeichnung) ? "Monitor" : bezeichnung.Trim();
-        var link = new Zugangslink { TurnierId = turnierId, Art = Zugangslinkart.Monitor, Bezeichnung = name, CodeHash = Zugangslink.Hash(code) };
-        link.AngelegtVon(db.NeuerVorgang("Monitor gekoppelt", ausfuehrung, zeit));
-        db.Add(link);
-        await db.SaveChangesAsync(abbruch);
-        return new($"anzeige/{code}", NaechsteSchritte.Mit($"„{name}“ ist gekoppelt. Code {code} – auf dem Gerät die Adresse öffnen oder den Code unter /anzeige eingeben."));
-    }
-
-    public async Task<NaechsteSchritte> WiderrufenAsync(Guid zugangslinkId, CancellationToken abbruch = default)
-    {
-        var g = await db.Q<Zugangslink>().FirstOrDefaultAsync(x => x.Id == zugangslinkId && x.TurnierId != null, abbruch)
-                ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Zugang gibt es nicht.");
-        (await DarfLeitenAsync(g.TurnierId!.Value, abbruch)).Sicherstellen();
-        var organisation = g.OrganisationId is { } o ? await db.Q<Organisation>().Where(x => x.Id == o).Select(x => x.Name).FirstOrDefaultAsync(abbruch) : null;
-        if (g.BeendetDurchId is null)
-        {
-            g.BeendetVon(db.NeuerVorgang("Link widerrufen", ausfuehrung, zeit));
-            await db.SaveChangesAsync(abbruch);
-            ereignisse.Melden(g.TurnierId.Value);
-        }
-
-        return NaechsteSchritte.Mit($"„{Anzeige(g, organisation)}“ ist widerrufen.");
     }
 }

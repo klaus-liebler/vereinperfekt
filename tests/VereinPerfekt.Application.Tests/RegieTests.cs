@@ -40,8 +40,8 @@ public class RegieTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private static (TurnierDienst, RegieDienst) Dienste(PostgresDatenbank db, Guid? person, Stelluhr uhr, Turnierereignisse e)
     {
         var wer = new FesteAusfuehrung(person);
-        var turniere = new TurnierDienst(db, wer, uhr, e);
-        return (turniere, new(db, wer, uhr, turniere, new MonitorDienst(db, turniere, wer, uhr, e), e, new OhneOrdner()));
+        var turniere = new TurnierDienst(db, wer, uhr, e, Testdatenbank.Feldschutz);
+        return (turniere, new(db, wer, uhr, turniere, new MonitorDienst(db, turniere, wer, uhr, e), e, new OhneOrdner(), Testdatenbank.Feldschutz));
     }
 
     private static async Task<Aufbau> AufbauenAsync(PostgresDatenbank db, string name)
@@ -71,7 +71,7 @@ public class RegieTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await using var db = t.Neu();
         var x = await AufbauenAsync(db, "Regie Tor");
         var pult = await PultcodeAsync(x);
-        var feld = (await x.Leitung.FeldLinksErzeugenAsync(x.Turnier, A)).Wert.Single().Pfad["feld/".Length..];
+        var feld = await t.FeldcodeAsync(db, x.Turnier, 1, await db.Q<Zugang>().Where(z => z.Kennung == "lena.kemper").Select(z => z.PersonId).SingleAsync(A), A);
         var spiel = (await x.Leitung.AnsichtAsync(x.Turnier, A)).Spiele[0];
 
         await x.Anonym.AblaufPerFeldAsync(feld, spiel.Id, Ablaufart.Anpfiff, abbruch: A);
@@ -186,6 +186,6 @@ public class RegieTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         (await Should.ThrowAsync<FachlicherFehler>(() => x.Pult.PultAsync(alt, A))).Grundcode.ShouldBe("LINK_UNGUELTIG");
         (await x.Pult.TurnierAsync(neu, A)).ShouldBe(x.Turnier);
-        (await x.Leitung.GeraeteAsync(x.Turnier, A)).Count(g => g.Art == Zugangslinkart.Regie).ShouldBe(1);
+        (await x.Regie.AnsichtAsync(x.Turnier, A)).Pultpfad.ShouldBe($"regie/{neu}");   // bleibt für die Leitung sichtbar
     }
 }

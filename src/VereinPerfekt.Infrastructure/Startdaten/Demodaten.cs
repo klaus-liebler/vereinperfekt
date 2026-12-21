@@ -1,5 +1,6 @@
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Teilhabe;
+using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Fremdergebnisse;
@@ -167,7 +168,7 @@ public static class Demodaten
         }
 
         var tag = turniertag ?? Vereinszeit.Heute(TimeProvider.System);
-        var (hallencup, auental) = Turniere(db, tag, verein, eJugend, tischtennis, jonas);
+        var (hallencup, auental) = Turniere(db, tag, feldschutz, verein, eJugend, tischtennis, jonas);
         Fundbuero(db, tag, hallencup, jonas, anna);
         Liga(db, tag, eJugend, jonas);
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
@@ -190,6 +191,21 @@ public static class Demodaten
 
     /// <summary>Meldelink des erfundenen Gastvereins SV Auental für den Frühjahrscup (nur Demodaten, öffentlich bekannt).</summary>
     public const string DemoMeldecode = "SVAUENTAL-DEMO";
+
+    /// <summary>Monitoradressen des Hallencups: <c>/m/HALLE</c> und <c>/m/HALLE/1</c> (nur Demodaten).</summary>
+    public const string DemoMonitorcode = "HALLE";
+
+    /// <summary>Spielsteuerung für ein Feld des Hallencups: <c>/feld/FELD1-DEMO</c> (nur Demodaten, öffentlich bekannt).</summary>
+    public static string DemoFeldcode(int feld) => $"FELD{feld}-DEMO";
+
+    /// <summary>Je Feld ein Link zur Spielsteuerung (FA-804), ohne Feldschutz keiner.</summary>
+    private static void Feldlinks(Datenbank db, IFeldschutz? feldschutz, Turnier turnier, Vorgang anlage, Func<int, string>? code = null)
+    {
+        if (feldschutz is not null)
+        {
+            db.AddRange(Enumerable.Range(1, turnier.Felder).Select(f => Turniercodes.Geraet(feldschutz, turnier.Id, Zugangslinkart.Feld, f, anlage, code?.Invoke(f))));
+        }
+    }
 
     /// <summary>Service für Gäste beim Hallencup (FA-1415, FA-1416): zwei Stände mit Karte, Ruheraum und Fundbüro vor Ort.</summary>
     private static void Gastservice(Datenbank db, Guid veranstaltung, Vorgang anlage)
@@ -222,7 +238,7 @@ public static class Demodaten
     /// eines davon korrigiert), die Vereinsmeisterschaft Tischtennis ist vier Wochen später noch in Planung, der Frühjahrscup hat eine
     /// offene Online-Meldung. Gastvereine sind erfunden. Liefert die Veranstaltung des Hallencups und den SV Auental.
     /// </summary>
-    private static (Guid Hallencup, Guid Auental) Turniere(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid tischtennis, Guid leitung)
+    private static (Guid Hallencup, Guid Auental) Turniere(Datenbank db, DateOnly tag, IFeldschutz? feldschutz, Guid verein, Guid eJugend, Guid tischtennis, Guid leitung)
     {
         var anlage = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-42)), leitung);
         var gastvereine = new[] { "SV Auental", "FC Wiesenau", "SG Brückenhain", "DJK Lehmbeck", "SC Auental 09" }
@@ -245,9 +261,10 @@ public static class Demodaten
         var cup = Neu(new Turnier
         {
             VeranstaltungId = halle.Id, Beginn = new TimeOnly(10, 0), Regelwerk = Regelwerk.Fussball, Felder = 2, SpieldauerMinuten = 12, WechselzeitMinuten = 3,
-            Gruppen = 2, SpielUmPlatzDrei = true, Kaderangabe = Kaderangabe.Keine, // Kinderturnier: kein Kader nötig
+            Gruppen = 2, SpielUmPlatzDrei = true, Monitorcode = DemoMonitorcode, Kaderangabe = Kaderangabe.Keine, // Kinderturnier: kein Kader nötig
         }, anlage);
         db.AddRange(halle, cup);
+        Feldlinks(db, feldschutz, cup, anlage, DemoFeldcode);
         Gastservice(db, halle.Id, anlage);
         var teams = new (string Name, string? Gast, string? Bemerkung)[]
         {
@@ -306,11 +323,13 @@ public static class Demodaten
         {
             EinheitId = tischtennis, Name = "Vereinsmeisterschaft Tischtennis", Ort = "Turnhalle Lindenweg", Datum = tag.AddDays(28), Beginn = new TimeOnly(14, 0),
         }, planung);
-        db.AddRange(meisterschaft, Neu(new Turnier
+        var tischtennisturnier = Neu(new Turnier
         {
             VeranstaltungId = meisterschaft.Id, Beginn = new TimeOnly(14, 0), Regelwerk = Regelwerk.Saetze, Einzelturnier = true, Felder = 4, SpieldauerMinuten = 20, WechselzeitMinuten = 5,
-            Gruppen = 2, SpielUmPlatzDrei = false,
-        }, planung));
+            Gruppen = 2, SpielUmPlatzDrei = false, Monitorcode = "TENNS",
+        }, planung);
+        db.AddRange(meisterschaft, tischtennisturnier);
+        Feldlinks(db, feldschutz, tischtennisturnier, planung);
 
         // Frühjahrscup mit offener Online-Meldung: Gastverein SV Auental hat eine Mannschaft gemeldet, ein Kind ist zu alt (Prüfbefund).
         var ausschreibung = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-10)), leitung);
@@ -319,9 +338,10 @@ public static class Demodaten
         {
             VeranstaltungId = nord.Id, Beginn = new TimeOnly(10, 0), Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2,
             Meldeschluss = Zeitpunkt(tag.AddDays(42)), JahrgangAb = 2016, JahrgangBis = 2017, KaderHoechstzahl = 10, KaderVorlaufMinuten = 60,
-            RanglisteOeffentlich = false, // Kinder: Vorgabe nach FA-912; der Hallencup zeigt seine Tabellen bewusst
+            Monitorcode = "FRUEH", RanglisteOeffentlich = false, // Kinder: Vorgabe nach FA-912; der Hallencup zeigt seine Tabellen bewusst
         }, ausschreibung);
         db.AddRange(nord, fruehjahr);
+        Feldlinks(db, feldschutz, fruehjahr, ausschreibung);
         var auental = gastvereine["SV Auental"];
         var einladung = Neu(new Zugangslink
         {

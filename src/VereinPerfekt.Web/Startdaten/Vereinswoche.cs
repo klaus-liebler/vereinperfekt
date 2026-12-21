@@ -34,6 +34,7 @@ using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
 using VereinPerfekt.Web.Oeffentlich;
+using VereinPerfekt.Infrastructure.Startdaten;
 
 namespace VereinPerfekt.Web.Startdaten;
 
@@ -176,18 +177,15 @@ public static class Vereinswoche
     {
         var cup = await l.CupAsync();
         ziele["live"] = "/" + Liveschnittstelle.Pfad(cup);
-        ziele["monitor"] = $"/turniere/{cup}/monitor";
+        ziele["monitor"] = $"/m/{Demodaten.DemoMonitorcode}";
+        ziele["feldmonitor"] = $"/m/{Demodaten.DemoMonitorcode}/1";
+        ziele["feld"] = $"/feld/{Demodaten.DemoFeldcode(1)}";
         ziele["cup"] = $"/turniere/{cup}/live";
         ziele["cup-leitung"] = $"/turniere/{cup}";
         var laeufe = await l.LesenAsync(db => db.Q<VereinPerfekt.Domain.Laeufe.Lauf>().ToDictionaryAsync(x => x.Bezeichnung, x => x.Id));
         ziele["abendlauf"] = "/" + Liveschnittstelle.Pfad(laeufe["Auentaler Abendlauf"]);
-        await l.SchrittAsync("Feldlinks erzeugt, Zwischenstand gemeldet", async () =>
+        await l.SchrittAsync("Zwischenstand gemeldet", async () =>
         {
-            await l.AlsAsync(Jonas, async sp =>
-            {
-                var links = (await sp.GetRequiredService<TurnierDienst>().FeldLinksErzeugenAsync(cup)).Wert!;
-                ziele["feld"] = "/" + links.Single(x => x.Feld == 1).Pfad.TrimStart('/');
-            });
             await l.AlsAsync((Guid?)null, async sp =>
             {
                 var spiel = await l.LesenAsync(db => db.Q<Spiel>().Where(s => s.TurnierId == cup && s.Feld == 1 && s.Nummer > 6).OrderBy(s => s.Nummer).Select(s => s.Id).FirstAsync());
