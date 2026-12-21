@@ -1,0 +1,39 @@
+# /etc/vereinperfekt/vereinperfekt.env: Schalter und Geheimnisse (root:vereinperfekt, 0640). NIE ins Repository.
+# einrichten.sh legt die Datei an, falls sie fehlt; postgresql.sh trägt die Datenbankverbindung ein. Eigene Werte überträgt
+# deploy\server\umgebung.ps1 aus deploy\<server>.env, oder von Hand: sudo nano /etc/vereinperfekt/vereinperfekt.env, danach deploy.ps1 -Neustart
+# Schreibweise: ein Wert je Zeile, ohne Anführungszeichen, Kommentare nur in eigenen Zeilen, Zeilenende LF.
+# Adresse, Pfad, Port, Schlüssel- und Medienordner setzt das Kit (umgebung.kit).
+
+# ---- Daten ----
+# true legt beim ersten Start die Daten eines erfundenen Vereins an. Ohne sie gibt es bisher keinen Zugang, mit dem sich jemand anmelden könnte.
+Demodaten__Anlegen=true
+# Lerninstanz: Anmeldung per Klick mit den Demokonten, nur für erfundene Daten (deploy.ps1 -Lerninstanz an)
+#Instanz__Art=Lernen
+
+# ---- Verein ----
+#Verein__Datenschutzhinweis=https://verein.example.org/datenschutz
+#Verein__Satzung=https://verein.example.org/satzung
+
+# ---- Mailversand (ohne diese Zeilen geht keine Mail hinaus) ----
+#Mail__Smtp__Host=127.0.0.1
+#Mail__Smtp__Port=25
+# Beim Mailserver auf demselben Rechner ausdrücklich nötig, sonst gilt StartTls
+#Mail__Smtp__Sicherheit=Keine
+#Mail__Absender=noreply@verein.example.org
+#Mail__Absendername=VereinPerfekt (Test)
+# Testmodus: Alle Mails gehen an diese Adresse statt an die Mitglieder. Mail__Echtbetrieb bleibt weg, bis der Echtbetrieb freigegeben ist.
+#Mail__Umleitung=test@verein.example.org
+#Mail__AntwortAn=test@verein.example.org
+
+# ---- Mitteilungen aufs Handy (beide Zeilen) ----
+#Push__Art=WebPush
+#Push__Kontakt=mailto:it@verein.example.org
+
+# ---- Musik des Medienpults (docs/musik.md) ----
+# false: keine Demo-Musik von Wikimedia Commons laden (rund 80 MB, einmalig)
+#Medien__Demomusik=false
+# So stellt sich der Server dabei vor. Wikimedia bittet um eine Kontaktadresse und weist Abrufe ohne sie eher ab (429).
+#Medien__Kennung=Vereinssoftware/1.0 (https://verein.example.org/; it@verein.example.org)
+
+# ---- Anmeldung (Vorgabe: Passwort und Passkey) ----
+#Anmeldung__Verfahren=Saml,Passwort,Passkey

@@ -15,7 +15,7 @@
   if (customElements.get('verein-mitgliedsantrag')) { return; }
 
   const skriptServer = (() => {
-    try { return new URL(document.currentScript.src).origin; } catch { return location.origin; }
+    try { return new URL('..', document.currentScript.src).href; } catch { return location.origin; }
   })();
 
   const STIL = `

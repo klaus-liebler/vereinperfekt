@@ -3,9 +3,10 @@
 //
 // Aufruf: node werkzeuge/rundgang.mjs [server] [konto,konto,…]
 const [, , B = 'http://localhost:5310', konten = 'jonas.brinkmann,bernd.albers,anna.brinkmann,lena.kemper'] = process.argv;
+const PFAD = new URL(B).pathname.replace(/\/$/, '');   // leer oder Pfad-Basis, z. B. /vereinperfekt
 const JE_MUSTER = 4;   // so viele Seiten derselben Art, z. B. vier Personen
 const START = ['', 'veranstaltungen', 'turniere', 'training', 'finanzen', 'mitglieder', 'hilfe', 'versammlungen', 'beschluesse', 'ordnungen', 'aufgaben', 'auswaerts', 'fundbuero', 'teilhabe',
-  'beitraege', 'nachrichten', 'kalender', 'mitteilungen', 'postausgang', 'verwaltung/vereinsprofil', 'veranstaltungen/vorlagen', 'veranstaltungen/saalplaene', 'antrag', 'shop', 'shop/verwaltung', 'shop/ausgabe', 'shop/bestellungen', 'mitglieder/ehrungen', 'mitglieder/verbaende', 'mitglieder/statistik', 'geburtstage', 'inventar', 'inventar/etiketten', 'abrechnung', 'abrechnung/freigabe', 'finanzen/verguetung', 'finanzen/verguetung/auszahlung'].map(p => '/' + p);
+  'beitraege', 'nachrichten', 'kalender', 'mitteilungen', 'postausgang', 'verwaltung/vereinsprofil', 'veranstaltungen/vorlagen', 'veranstaltungen/saalplaene', 'antrag', 'shop', 'shop/verwaltung', 'shop/ausgabe', 'shop/bestellungen', 'mitglieder/ehrungen', 'mitglieder/verbaende', 'mitglieder/statistik', 'geburtstage', 'inventar', 'inventar/etiketten', 'abrechnung', 'abrechnung/freigabe', 'finanzen/verguetung', 'finanzen/verguetung/auszahlung'].map(p => `${PFAD}/${p}`);
 
 const entmaskt = s => s.replaceAll('&amp;', '&').replaceAll('&#x2B;', '+');
 
@@ -13,7 +14,7 @@ const entmaskt = s => s.replaceAll('&amp;', '&').replaceAll('&#x2B;', '+');
 function sitzung() {
   const kekse = new Map();
   return async function hole(pfad, optionen = {}) {
-    for (let i = 0, ziel = new URL(pfad, B); i < 6; i++) {
+    for (let i = 0, ziel = new URL(pfad, B + '/'); i < 6; i++) {
       const a = await fetch(ziel, { ...optionen, redirect: 'manual', headers: { ...optionen.headers, cookie: [...kekse].map(([n, w]) => `${n}=${w}`).join('; ') } });
       for (const k of a.headers.getSetCookie()) { const [n, ...w] = k.split(';')[0].split('='); kekse.set(n, w.join('=')); }
       const weiter = a.headers.get('location');
@@ -28,14 +29,14 @@ function sitzung() {
 }
 
 async function anmelden(hole, kennung) {
-  const html = await (await hole('/anmelden')).text();
+  const html = await (await hole(`${PFAD}/anmelden`)).text();
   const form = html.match(/<form\b[\s\S]*?<\/form>/g)?.find(f => f.includes(`data-kennung="${kennung}"`));
   const knopf = form?.match(/<button\b[^>]*>/g).find(k => k.includes(`data-kennung="${kennung}"`));
   if (!knopf) throw new Error(`Klick-Anmeldung für ${kennung} nicht gefunden (läuft die Anwendung im Entwicklungsmodus?)`);
   const felder = new URLSearchParams();
   for (const [feld] of form.matchAll(/<input\b[^>]*type="hidden"[^>]*>/g)) felder.append(entmaskt(feld.match(/name="([^"]*)"/)[1]), entmaskt(feld.match(/value="([^"]*)"/)?.[1] ?? ''));
   felder.append(knopf.match(/name="([^"]*)"/)[1], knopf.match(/value="([^"]*)"/)[1]);
-  const a = await hole(entmaskt(form.match(/action="([^"]*)"/)?.[1] || '/anmelden'), { method: 'POST', body: felder });
+  const a = await hole(entmaskt(form.match(/action="([^"]*)"/)?.[1] || `${PFAD}/anmelden`), { method: 'POST', body: felder });
   if (!a.ok || (await a.text()).includes(`data-kennung="${kennung}"`)) throw new Error(`Anmeldung als ${kennung} ging nicht (Status ${a.status})`);
 }
 
@@ -56,6 +57,7 @@ async function rundgang(konto) {
         for (const [, verweis] of text.matchAll(/<a\b[^>]*\bhref="([^"#]+)/g)) {
           const u = new URL(entmaskt(verweis), B + '/');
           if (u.origin !== new URL(B).origin || /abmelden|\.(js|css)$/.test(u.pathname)) continue;
+          if (!u.pathname.startsWith(`${PFAD}/`)) { fehler.push(`${pfad}: Verweis verlässt den Pfad: ${verweis}`); continue; }
           const p = u.pathname + u.search, art = p.replace(/[0-9a-f-]{36}/g, '*').replace(/[0-9a-f]{10,}/g, '*').replace(/\d{4}-\d\d(-\d\d)?/g, '+');
           if (gesehen.has(p) || (muster.get(art) ?? 0) >= JE_MUSTER) continue;
           gesehen.add(p); muster.set(art, (muster.get(art) ?? 0) + 1); offen.push(p);

@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <base href="/" />
+    <base href="@($"{Http?.Request.PathBase}/")" />
     <ResourcePreloader />
     <RadzenTheme Theme="standard" />
     <link rel="stylesheet" href="@Assets["_content/Webkern.Oberflaeche/webkern.css"]" />
@@ -31,3 +31,7 @@
 </body>
 
 </html>
+
+@code {
+    [CascadingParameter] private HttpContext? Http { get; set; }
+}

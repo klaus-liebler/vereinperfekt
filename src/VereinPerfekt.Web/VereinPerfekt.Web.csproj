@@ -3,6 +3,8 @@
   <PropertyGroup>
     <!-- Eigene Werte für die Entwicklung, z. B. Mail:Umleitung, liegen außerhalb des Repositorys: dotnet user-secrets -->
     <UserSecretsId>vereinperfekt-web</UserSecretsId>
+    <!-- Laufzeitdaten der Entwicklung (Schlüssel, Musik) gehören nie ins Paket -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);data\**</DefaultItemExcludes>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
   </PropertyGroup>
 

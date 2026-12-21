@@ -43,6 +43,10 @@ genügt ein normaler Start: Die Anwendung legt die Datenbank dann von selbst neu
 
 Dann <http://localhost:5310> öffnen. `Alt` halten und eine Nummer tippen öffnet eine Ansicht direkt, `?` zeigt alle Kürzel.
 
+## Auf einen Server bringen
+
+Mit PowerShell und dem Deploy-Kit aus webkern, siehe [deploy/server/README-server.md](deploy/server/README-server.md).
+
 ## Lizenz
 
 EUPL-1.2 (wie VhsPerfekt und SchulPerfekt), siehe [LICENSE](LICENSE). Fremde Bestandteile: [docs/drittlizenzen.md](docs/drittlizenzen.md).

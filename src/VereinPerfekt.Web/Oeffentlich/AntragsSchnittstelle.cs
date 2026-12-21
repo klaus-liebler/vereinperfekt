@@ -151,6 +151,7 @@ public static class AntragsSchnittstelle
         app.MapGet(EinbettenPfad + "/mitgliedsantrag", (string? abteilung, string? farbe, HttpContext kontext) =>
         {
             kontext.Response.Headers.CacheControl = "no-store";
+            var ordner = kontext.Request.PathBase.ToUriComponent() + EinbettenPfad;
             var html = $"""
                 <!DOCTYPE html>
                 <html lang="de">
@@ -158,9 +159,9 @@ public static class AntragsSchnittstelle
                 <meta charset="utf-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>Mitgliedsantrag</title>
-                <link rel="stylesheet" href="/einbetten/rahmen.css" />
-                <script src="/einbetten/verein.js" defer></script>
-                <script src="/einbetten/rahmen.js" defer></script>
+                <link rel="stylesheet" href="{ordner}/rahmen.css" />
+                <script src="{ordner}/verein.js" defer></script>
+                <script src="{ordner}/rahmen.js" defer></script>
                 </head>
                 <body>
                 <verein-mitgliedsantrag quelle="iframe"{Attribut("abteilung", abteilung)}{Attribut("farbe", Farbe(farbe))}></verein-mitgliedsantrag>

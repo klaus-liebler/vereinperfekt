@@ -34,8 +34,8 @@ internal sealed class VereinPerfektBruecke(Datenbank db, TimeProvider zeit, ICon
 
     public string Produkt => "VereinPerfekt";
 
-    /// <summary>Klick-Anmeldung ohne Passwort: nur in der Entwicklung bzw. mit Anmeldung:Testanmeldung (Vorführinstanz).</summary>
-    public bool TestanmeldungErlaubt => umgebung.IsDevelopment() || k.GetValue("Anmeldung:Testanmeldung", false);
+    /// <summary>Klick-Anmeldung ohne Passwort: nur in der Entwicklung und in einer Lerninstanz mit erfundenen Daten (Instanz:Art=Lernen).</summary>
+    public bool TestanmeldungErlaubt => umgebung.IsDevelopment() || string.Equals(k["Instanz:Art"], "Lernen", StringComparison.OrdinalIgnoreCase);
 
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 

@@ -47,7 +47,7 @@ public static class Einlassschnittstelle
             }
             catch (FachlicherFehler)
             {
-                return Results.LocalRedirect($"{Kartenpfad}/bestellung/{Uri.EscapeDataString(code)}");
+                return Results.LocalRedirect($"~{Kartenpfad}/bestellung/{Uri.EscapeDataString(code)}");
             }
         }).AllowAnonymous();
         app.MapGet("/veranstaltungen/karten/{id:guid}/pdf/{bestellung:guid}", (Guid id, Guid bestellung, AbendkasseDienst dienst, HttpContext kontext) =>

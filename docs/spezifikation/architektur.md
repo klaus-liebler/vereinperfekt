@@ -468,6 +468,23 @@ Zielbild und Anforderungen `WK-…` aus webkern gelten. Besonderheiten von Verei
 - **Öffentliche Seiten** (Shop, Tickets, Ergebnisse, Monitor, Mitgliedsantrag, Verlustmeldung) datensparsam, mit Rate-Limit.
 - **Monitor** ohne Anmeldung und nur lesend unter kurzer Adresse (FA-916), mit Rate-Limit; er zeigt nur Öffentliches.
 
+## Bereitstellung
+
+Ein Aufruf bringt die Anwendung auf einen Linux-Server: `deploy/server/deploy.ps1` mit dem Deploy-Kit aus webkern (Anleitung: `deploy/server/README-server.md`).
+Die Anwendung erfüllt dafür den Vertrag des Kits:
+
+| Baustein | Zweck |
+|---|---|
+| `PathBase` | Betrieb unter einem Pfad. Verweise sind relativ zu `<base>`, Umleitungen beginnen mit `~/`; Skripte und Offline-Seiten nennen nie einen Pfad ab `/` |
+| `Proxy:Netze` | nur aus diesen Netzen gelten X-Forwarded-For und X-Forwarded-Proto (Rate-Limit, Cookies) |
+| `/gesund` | 200, sobald die Datenbank erreichbar ist |
+| `--datenbankstand` | sagt vor dem Ausrollen, was ein Start mit der Datenbank täte, und ändert nichts |
+| `--zugangslink <kennung>` | Link zum Setzen des Passworts für einen vorhandenen Zugang |
+| `Demodaten:Anlegen`, `Instanz:Art=Lernen` | erfundener Verein beim ersten Start; Klick-Anmeldung außerhalb der Entwicklung |
+
+Hinter einer Pfad-Basis sendet die Anwendung kein HSTS, weil es für alle Anwendungen des Hostnamens gälte. Ob Verweise unter einem Pfad stimmen, prüft
+`node werkzeuge/rundgang.mjs http://localhost:5310/vereinperfekt`.
+
 ## Offene Punkte
 
 Siehe [Entscheidungen und offene Fragen](anforderungen/10-entscheidungen-und-offene-fragen.md).

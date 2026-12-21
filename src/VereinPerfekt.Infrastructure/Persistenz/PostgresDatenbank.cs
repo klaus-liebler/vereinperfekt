@@ -100,9 +100,7 @@ public static class DatenbankInitialisierung
                 return false;
             }
 
-            var leer = gespeichert is null && await db.Database.SqlQueryRaw<int>(
-                "SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE schemaname = 'public'").SingleAsync(abbruch) == 0;
-            if (!leer)
+            if (gespeichert is not null || !await LeerAsync(db, abbruch))
             {
                 if (!beiAbweichungNeuAnlegen)
                 {
@@ -125,6 +123,36 @@ public static class DatenbankInitialisierung
         return true;
     }
 
+    /// <summary>
+    /// Was ein Start dieser Version mit der vorhandenen Datenbank täte, ohne etwas zu ändern (<c>--datenbankstand</c>, Vertrag mit dem
+    /// Deploy-Kit aus webkern). Es gibt noch keine Migrationen: Weicht das Schema ab, hilft nur ein Neuaufbau.
+    /// </summary>
+    public static async Task<Datenbankzustand> StandAsync(PostgresDatenbank db, CancellationToken abbruch = default)
+    {
+        var soll = SchemaPruefwert(db);
+        var verbindung = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString());
+        var name = verbindung.Database ?? "?";
+        try
+        {
+            if (!await DatenbankVorhandenAsync(verbindung, abbruch))
+            {
+                return new(name, Standart.Neu, null, soll, "fehlt, wird beim Start angelegt");
+            }
+
+            var ist = await GespeicherterPruefwertAsync(db, abbruch);
+            return ist == soll ? new(name, Standart.Aktuell, ist, soll, "passt")
+                : ist is null && await LeerAsync(db, abbruch) ? new(name, Standart.Neu, null, soll, "leer, Schema wird beim Start angelegt")
+                : new(name, Standart.Neuaufbau, ist, soll, "Schema weicht ab, nur ein Neuaufbau (-DbNeu) hilft");
+        }
+        catch (Exception e) when (e is NpgsqlException or TimeoutException or InvalidOperationException)
+        {
+            return new(name, Standart.KeineVerbindung, null, soll, e.Message);
+        }
+    }
+
+    private static async Task<bool> LeerAsync(DbContext db, CancellationToken abbruch) =>
+        await db.Database.SqlQueryRaw<int>("SELECT count(*)::int AS \"Value\" FROM pg_tables WHERE schemaname = 'public'").SingleAsync(abbruch) == 0;
+
     private static async Task<bool> DatenbankVorhandenAsync(NpgsqlConnectionStringBuilder verbindung, CancellationToken abbruch)
     {
         var admin = new NpgsqlConnectionStringBuilder(verbindung.ConnectionString) { Database = "postgres", Pooling = false };
@@ -145,3 +173,21 @@ public static class DatenbankInitialisierung
 }
 
 public sealed class DatenbankschemaVeraltetException(string meldung) : Exception(meldung);
+
+/// <summary>Was ein Start dieser Version mit der Datenbank täte; die Namen wertet das Deploy-Kit aus.</summary>
+public enum Standart
+{
+    Neu,
+    Aktuell,
+    Neuaufbau,
+    KeineVerbindung,
+}
+
+public sealed record Datenbankzustand(string Datenbank, Standart Stand, string? Ist, string Soll, string Hinweis)
+{
+    /// <summary>0 = startbereit, 3 = Neuaufbau nötig, 5 = keine Verbindung.</summary>
+    public int Exitcode => Stand switch { Standart.KeineVerbindung => 5, Standart.Neuaufbau => 3, _ => 0 };
+
+    /// <summary>„DATENBANKSTAND|haupt|Datenbank|Stand|ist|soll|Hinweis“.</summary>
+    public string Zeile => $"DATENBANKSTAND|haupt|{Datenbank}|{Stand}|{Ist ?? "-"}|{Soll}|{Hinweis.ReplaceLineEndings(" ")}";
+}

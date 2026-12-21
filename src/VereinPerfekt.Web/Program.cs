@@ -114,26 +114,58 @@ builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<VereinPerfekt.Web.Oeffentlich.Rechenaufgaben>();
 builder.Services.AddDataProtection().SetApplicationName("VereinPerfekt").PersistKeysToFileSystem(new DirectoryInfo(schluesselOrdner));
 
-
 var app = builder.Build();
+if (args.Contains("--datenbankstand"))
+{
+    // Vorabprüfung beim Ausrollen: Was täte ein Start dieser Version mit der Datenbank? Ändert nichts.
+    await using var pruefung = app.Services.CreateAsyncScope();
+    var stand = await DatenbankInitialisierung.StandAsync(pruefung.ServiceProvider.GetRequiredService<PostgresDatenbank>());
+    Console.WriteLine(stand.Zeile);
+    return stand.Exitcode;
+}
 
 // Schema anlegen bzw. prüfen; bei neuer Datenbank Demodaten des erfundenen SC26 Greven einspielen (nur wenn eingeschaltet).
 using (var bereich = app.Services.CreateScope())
 {
     var db = bereich.ServiceProvider.GetRequiredService<PostgresDatenbank>();
     var neu = await DatenbankInitialisierung.InitialisierenAsync(db, app.Configuration.GetValue<bool>("Datenbank:BeiAbweichungNeuAnlegen"));
-    if (neu && app.Configuration.GetValue<bool>("Datenbank:Demodaten"))
+    if (neu && app.Configuration.GetValue<bool>("Demodaten:Anlegen"))
     {
         var tag = app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr ? Vereinswoche.Samstag : (DateOnly?)null;
         await Demodaten.EinspielenAsync(db, tag, feldschutz: bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Teilhabe.IFeldschutz>());
     }
 }
 
+if (Array.IndexOf(args, "--zugangslink") is var stelle and >= 0)
+{
+    // Erster Zugang auf einem neuen Server: Link zum Setzen des Passworts für einen vorhandenen Benutzernamen
+    await using var bereich = app.Services.CreateAsyncScope();
+    var kennung = args.ElementAtOrDefault(stelle + 1) ?? "";
+    if (await bereich.ServiceProvider.GetRequiredService<IAnmeldeBruecke>().KontoNachKennungAsync(kennung) is not { Aktiv: true } konto)
+    {
+        await Console.Error.WriteLineAsync($"Kein aktiver Zugang mit dem Benutzernamen „{kennung}“.");
+        return 2;
+    }
+
+    var link = await bereich.ServiceProvider.GetRequiredService<Zugaenge>().ZugangslinkAsync(konto.Id);
+    Console.WriteLine($"{Antragslink.Server(app.Configuration)}/{link.TrimStart('/')}");
+    return 0;
+}
+
+app.UseProxy(app.Configuration);
+// Betrieb unter einem Pfad (https://verein.example.org/vereinperfekt/): Links, Umleitungen und Cookies beziehen sich auf die Pfad-Basis.
+var pfadbasis = app.Configuration["PathBase"] is { Length: > 1 } basis ? basis : null;
+app.UsePathBase(pfadbasis);
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/fehler", createScopeForErrors: true);
-    app.UseHsts();
+    if (pfadbasis is null)
+    {
+        app.UseHsts();   // gilt für den ganzen Hostnamen: Teilt er sich mehrere Anwendungen, entscheidet darüber der Webserver
+    }
 }
+
+app.UseRouting();   // ausdrücklich nach der Pfad-Basis, sonst sucht das Routing noch mit ihr
 
 app.UseSicherheitsheader();
 app.UseStatusCodePagesWithReExecute("/nicht-gefunden");
@@ -146,6 +178,8 @@ app.UseAuthorization();
 app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapAnmeldung();
+app.MapGet("/gesund", async (PostgresDatenbank db, CancellationToken abbruch) =>
+    await db.Database.CanConnectAsync(abbruch) ? Results.Text("gesund") : Results.StatusCode(StatusCodes.Status503ServiceUnavailable)).AllowAnonymous();
 app.MapAntragsSchnittstelle();
 app.MapEinbettungsSeiten();
 app.MapKalenderabo();
@@ -167,13 +201,14 @@ if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvi
 {
     app.MapPost("/entwicklung/uhr", (DateTimeOffset zeit) => { uhr.Stellen(zeit); return Results.Ok(zeit); }).AllowAnonymous().DisableAntiforgery();
     app.MapPost("/entwicklung/vereinswoche/{abschnitt}", async (string abschnitt) => Results.Text(await Vereinswoche.AbschnittAsync(app.Services, abschnitt))).AllowAnonymous().DisableAntiforgery();
-    app.MapGet("/entwicklung/ziel/{name}", (string name) => Vereinswoche.Ziel(name) is { } pfad ? Results.LocalRedirect(pfad) : Results.NotFound()).AllowAnonymous();
+    app.MapGet("/entwicklung/ziel/{name}", (string name) => Vereinswoche.Ziel(name) is { } pfad ? Results.LocalRedirect("~" + pfad) : Results.NotFound()).AllowAnonymous();
 }
 
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode().AddAdditionalAssemblies(AnmeldeOberflaeche.Seiten);
 
 await app.RunAsync();
+return 0;
 
 /// <summary>Für Tests mit WebApplicationFactory.</summary>
 public partial class Program;

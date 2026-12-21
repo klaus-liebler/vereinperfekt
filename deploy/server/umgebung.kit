@@ -1,0 +1,11 @@
+# VereinPerfekt: feste Umgebung der Anwendung (SCHLÜSSEL=WERT, Vorsilbe nativ:/docker:). Platzhalter @HOST@ @PFAD@ @DIENST@ …
+# Geheimnisse und Schalter stehen NICHT hier, sondern in /etc/@DIENST@/@DIENST@.env (Vorlage: umgebung.beispiel).
+ASPNETCORE_ENVIRONMENT=Production
+PathBase=@PFAD@
+Verein__OeffentlicheAdresse=@ADRESSE@
+# X-Forwarded-* gilt nur vom Webserver (nativ: Loopback, docker: Docker-Netz)
+nativ:Proxy__Netze=127.0.0.0/8
+docker:Proxy__Netze=172.16.0.0/12
+Speicher__Schluessel=/var/lib/@DIENST@/schluessel
+# Musik des Medienpults (docs/musik.md): „demo“ füllt der Server selbst, in „eigene“ legt der Verein Dateien ab
+Speicher__Medien=/var/lib/@DIENST@/medien

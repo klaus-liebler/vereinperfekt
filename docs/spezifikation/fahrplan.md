@@ -70,14 +70,16 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   während der Versammlung (Wahlleitung); Quoten und Listenwahl nach Statut ⚑ (UC-1205); Stimmverbot nach § 34 BGB bei der Entlastung technisch sperren.
 - Protokoll und Umlauf: Umlauf erinnert nicht vor Ablauf der Frist; Unterschrift auf dem Bildschirm (FA-1205, Phase 2); Aufgabe zur Umsetzung eines Beschlusses (UC-1304):
   Aufgaben gibt es seit I7, der Verweis auf den Beschluss fehlt noch.
-- Deploy auf einen Server: systemd-Dienst, Werte in der `.env` des Servers (Vorlage `deploy/vereinperfekt.env.beispiel`), `Mail__Smtp__Sicherheit=Keine` ausdrücklich setzen
-  (Mailserver auf 127.0.0.1, Port 25), Umleitung und Antwortadresse gesetzt lassen, bis der Echtbetrieb freigegeben ist.
+- Deploy auf einen Server: Das Skript steht (`deploy/server`, 21.12.2026), geprüft mit der Simulation des Kits und dem echten Paket unter Linux hinter nginx, aber noch
+  nicht auf einem Server. Umleitung und Antwortadresse der Mails gesetzt lassen, bis der Echtbetrieb freigegeben ist.
+- **Ersteinrichtung ohne Demodaten:** In einer leeren Datenbank gibt es weder Verein noch Zugang, und Zugänge lassen sich in der Oberfläche nicht anlegen. Nötig vor jedem
+  Echtbetrieb: Einrichtung (Verein, erste Person, Zugang mit Link) und Seite „Zugänge“ für die Verwaltung.
+- Migrationen: Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
 - Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im
   Fensterumschlag prüfen; Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.
 - Mailversand über SMTP mit einem echten Mailserver prüfen (bisher nur Aufbau der Mail und Umleitung getestet).
 - Kassenprüfung: Kassenbuch je Barkasse für die Prüfenden (heute Buchungen, Bestand zum Jahresende und letzte Zählung); Hinweis auf Freigaben und Selbstfreigaben,
   sobald Ausgaben freigegeben werden (UC-2204); Prüfbericht als Unterlage zum Tagesordnungspunkt „Entlastung“ (mit Modul 12).
-- Deploy-Konfiguration für das Kit aus webkern anlegen (Dienstname, Port, Datenbank, nginx), Betriebsart „framework“ als systemd-Dienst.
 - GiroCode mit mehreren Banking-Apps scannen; Erstattung einer Online-Zahlung auch in der Oberfläche anbieten (bisher nur im Dienst).
 - Vereinsshop: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist rechtlich prüfen ⚑; Umsatzsteuer ⚑; Bezahlen mit einem Mollie-Testkonto; Ausgabe mit echten Handys.
 - Vorlagen und Duplizieren: Vergleich mit dem Vorjahr (FA-1406: Helfer, Umsatz, Teilnehmende); Spielzeit mit vielen Vorstellungen; mitgelieferte Listen mit den

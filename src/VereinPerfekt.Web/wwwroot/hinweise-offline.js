@@ -24,7 +24,7 @@
         const paket = await lesen();   // löscht Abgelaufenes
         if (!paket) { return; }
         const ich = document.querySelector('form[data-angemeldet]');
-        const abgemeldet = document.querySelector('a.sitzung[href="anmelden"]') || location.pathname.startsWith('/anmelden');
+        const abgemeldet = document.querySelector('a.sitzung[href="anmelden"]') || location.href.startsWith(new URL('anmelden', document.baseURI).href);
         if (abgemeldet || (ich && ich.dataset.angemeldet !== paket.fuerPersonId)) { await loeschen(); }
     }
 

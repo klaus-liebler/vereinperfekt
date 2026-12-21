@@ -20,7 +20,7 @@ interface Spiele { spiele: Spiel[]; tabelle?: Zeile[]; vorschau?: { runde: strin
 let zeichen: Record<string, Zeichen> = {};
 const mitWappen = (name: string) => {
 	const z = zeichen[name];
-	return html`${!z ? nothing : z.bild ? html`<img class="wappen" src=${`/wappen/${z.bild}`} alt="" loading="lazy" />`
+	return html`${!z ? nothing : z.bild ? html`<img class="wappen" src=${`../wappen/${z.bild}`} alt="" loading="lazy" />`
 		: html`<svg class="wappen" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill=${z.farbe} /><text x="20" y="21" fill=${z.schrift} font-size="13" font-weight="800" text-anchor="middle" dominant-baseline="middle">${z.kuerzel}</text></svg>`} ${name}`;
 };
 
