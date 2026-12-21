@@ -37,6 +37,12 @@ async function seite(konto, breite = HANDY, mehr = {}) {
 const geh = async (p, pfad) => { await p.goto(B + pfad); await ruhe(p); };
 const klick = async (p, ziel) => { await p.locator(ziel).first().click(); await ruhe(p); };
 const knopf = async (p, name) => { await p.getByRole('button', { name }).first().click(); await ruhe(p); };
+/** Zeilenmenü einer Datentabelle: Knopf „Aktionen für …“ öffnen, dann den Punkt wählen. */
+const menue = async (p, wofuer, punkt) => {
+  const b = p.getByRole('button', { name: typeof wofuer === 'string' ? `Aktionen für ${wofuer}` : wofuer }).first(); await b.click();
+  await b.locator('xpath=..').getByRole('group').locator('button, a').filter({ hasText: punkt }).first().click(); await ruhe(typeof p.page === 'function' ? p.page() : p, 400);
+};
+const dialog = p => p.locator('dialog[open]');
 
 /** Ganze Seite, aber nicht endlos hoch; { fenster: true } nur das Sichtbare. */
 async function foto(p, name, { fenster = false } = {}) {
@@ -126,13 +132,13 @@ const szenen = {
     const u = await seite('ute.hoffmann');
     await geh(u, 'sponsoren'); await foto(u, 'sponsoren-liste-handy');
     await klick(u, 'a:has-text("Bäckerei Ährengold")'); await foto(u, 'sponsor-handy');
-    await klick(u, 'main a:has-text("Turnierpartner")'); await u.locator('[data-webkern-oeffnet]', { hasText: 'Logo auf dem Monitor' }).click();
+    await klick(u, 'main a:has-text("Turnierpartner")'); await menue(u, 'Logo auf dem Monitor', 'Nachweisen');
     await u.locator('dialog[open]').getByLabel('Was wurde geleistet?').fill('Lief beim Hallencup'); await u.locator('dialog[open]').getByRole('button', { name: 'Ohne Foto nachweisen' }).click();
     await u.locator('[data-webkern-erfolg]').waitFor(); await foto(u, 'sponsoringvertrag-handy');
     await geh(u, new URL(u.url()).pathname.slice(1) + '/bericht'); await foto(u, 'sponsorenbericht');
-    await geh(u, 'sponsoren/pakete'); await u.locator('[data-webkern-oeffnet]', { hasText: 'Turnierpartner' }).click(); await ruhe(u, 400); await foto(u, 'sponsoringpakete-handy');
-    await geh(u, 'spendenaktionen'); await u.locator('[data-webkern-oeffnet]', { hasText: 'Tischtennisplatten' }).click(); await ruhe(u, 400); await foto(u, 'spendenaktionen-handy');
-    await geh(u, 'foerderung'); await klick(u, 'a:has-text("Rampe am Vereinsheim")'); await knopf(u, 'Suchen'); await foto(u, 'foerderantrag-handy');
+    await geh(u, 'sponsoren/pakete'); await menue(u, 'Turnierpartner', 'Ändern'); await foto(u, 'sponsoringpakete-handy');
+    await geh(u, 'spendenaktionen'); await menue(u, 'Zwei neue Tischtennisplatten', 'Ändern'); await foto(u, 'spendenaktionen-handy');
+    await geh(u, 'foerderung'); await klick(u, 'a:has-text("Rampe am Vereinsheim")'); await knopf(u, '+ Buchung zuordnen'); await dialog(u).getByRole('button', { name: 'Suchen' }).click(); await ruhe(u); await foto(u, 'foerderantrag-handy');
     await geh(u, 'foerderung/zahlen'); await foto(u, 'foerderzahlen'); await geh(u, 'foerderung/auswertung'); await foto(u, 'foerderung-quellen');
     const g = await seite(null); await geh(g, 'spenden/platten'); await foto(g, 'spendenaktion-handy');
   },
@@ -158,14 +164,16 @@ const szenen = {
     const j = await seite('jonas.brinkmann'); await geh(j, 'inventar'); await foto(j, 'inventar-handy');
     await klick(j, 'main a:has-text("Ballmaschine Tischtennis")'); await foto(j, 'inventar-gegenstand-handy');
     await geh(j, 'inventar/neu'); await j.getByLabel('Was ist es?').fill('Trompete'); await j.getByLabel('Darf an Mitglieder').check(); await j.getByLabel('Preis in Euro').fill('890.50'); await j.getByRole('button', { name: 'Speichern' }).click(); await j.waitForURL(/inventar\/[0-9a-f]{8}/); await ruhe(j);
-    await j.getByLabel('An wen?').selectOption({ label: 'Brinkmann, Mats' }).catch(() => j.getByLabel('An wen?').selectOption({ label: 'Mats Brinkmann' }));
-    await j.getByLabel(/Kaution/).fill('50'); await knopf(j, 'Ausgeben'); await klick(j, 'a:has-text("Leihvertrag drucken")'); await foto(j, 'inventar-leihvertrag');
+    await knopf(j, '+ Ausgeben'); const d = dialog(j);
+    await d.getByLabel('An wen?').selectOption({ label: 'Brinkmann, Mats' }).catch(() => d.getByLabel('An wen?').selectOption({ label: 'Mats Brinkmann' }));
+    await d.getByLabel(/Kaution/).fill('50'); await d.getByRole('button', { name: 'Ausgeben', exact: true }).click(); await ruhe(j); await klick(j, 'a:has-text("Leihvertrag drucken")'); await foto(j, 'inventar-leihvertrag');
     await j.setViewportSize({ width: 1200, height: 800 }); await geh(j, 'inventar/etiketten'); await j.emulateMedia({ media: 'print' }); await foto(j, 'inventar-etiketten');
   },
 
   async verguetung() {
-    const n = await seite('nina.rolfes'); await geh(n, 'abrechnung'); await n.getByText('Fahrt, Auslage').click();
-    await n.getByLabel('Wofür?').fill('Auswärtsturnier Auental'); await n.getByLabel(/^Kilometer/).fill('24'); await knopf(n, 'Dazu');
+    const n = await seite('nina.rolfes'); await geh(n, 'abrechnung'); await knopf(n, '+ Fahrt, Auslage oder Pauschale dazu');
+    await dialog(n).getByLabel('Wofür?').fill('Auswärtsturnier Auental'); await dialog(n).getByLabel(/^Kilometer/).fill('24'); await dialog(n).getByRole('button', { name: 'Dazu', exact: true }).click(); await ruhe(n);
+    await dialog(n).getByRole('button', { name: 'Schließen' }).click(); await ruhe(n, 300);   // der Dialog bleibt für weitere Posten offen
     await n.getByLabel(/^Minuten am/).first().fill('105'); await n.getByLabel(/^Minuten am/).first().press('Tab'); await n.getByLabel('Warum anders?').fill('Gespräch mit Eltern'); await ruhe(n, 400); await foto(n, 'abrechnung-handy');
     await n.getByRole('button', { name: 'Einreichen' }).click(); await n.getByText(/ist eingereicht/).waitFor();
     const p = await seite('petra.lohmann'); await geh(p, 'abrechnung/freigabe'); await p.getByText(/Posten,/).first().click(); await ruhe(p, 400); await foto(p, 'abrechnung-freigabe-handy');
@@ -174,14 +182,14 @@ const szenen = {
   },
 
   async verbaende() {
-    const j = await seite('jonas.brinkmann'); await geh(j, 'mitglieder/ehrungen'); await j.getByRole('button', { name: /als geehrt eintragen/ }).first().click(); await j.getByText(/ist eingetragen/).waitFor(); await foto(j, 'ehrungen-handy');
+    const j = await seite('jonas.brinkmann'); await geh(j, 'mitglieder/ehrungen'); await menue(j.getByRole('region', { name: /^Zu ehren/ }), /^Aktionen für /, 'Als geehrt eintragen'); await dialog(j).getByRole('button', { name: 'Als geehrt eintragen' }).click(); await j.getByText(/ist eingetragen/).waitFor(); await foto(j, 'ehrungen-handy');
     await j.getByRole('link', { name: 'Urkunde drucken' }).click(); await j.getByRole('heading', { name: 'Urkunde' }).waitFor(); await j.setViewportSize({ width: 900, height: 1000 }); await ruhe(j, 400); await foto(j, 'ehrenurkunde');
     await j.setViewportSize({ width: HANDY, height: 844 }); await geh(j, 'mitglieder/statistik'); await foto(j, 'auswertungen-handy');
     await j.setViewportSize({ width: PC, height: 900 }); await geh(j, 'mitglieder/verbaende'); await foto(j, 'bestandsmeldung');
   },
 
   async versammlung() {
-    const v = await seite('ute.hoffmann'); await geh(v, 'veranstaltungen?t.enthaelt=Versammlung'); await klick(v, 'main a:has-text("Jahreshauptversammlung")'); await klick(v, 'a:has-text("Tagesordnung und Einladung")'); await foto(v, 'versammlung-vorbereiten-handy');
+    const v = await seite('ute.hoffmann'); await geh(v, 'veranstaltungen?t.enthaelt=Versammlung'); await klick(v, 'main a:has-text("Jahreshauptversammlung")'); await klick(v, 'main a[href^="versammlungen/"]'); await foto(v, 'versammlung-vorbereiten-handy');
     await geh(v, 'verwaltung/satzungsregeln'); await foto(v, 'satzungsregeln-handy');
     const u = await seite('ute.hoffmann'); await geh(u, 'veranstaltungen?t.enthaelt=Versammlung'); await klick(u, 'main a:has-text("Vorstandssitzung")'); await klick(u, 'main a[href^="versammlungen/"]'); await klick(u, 'a:has-text("Zur Versammlung")'); await knopf(u, /Einlass öffnen/);
     const code = await u.locator('p:has-text("Code zum Abtippen") strong').innerText();
@@ -193,34 +201,34 @@ const szenen = {
     await k.locator('label.auswahl:has-text("Ja") input').first().check(); await ruhe(k, 400); await foto(k, 'versammlung-abstimmen-handy'); await knopf(k, /Geheim abstimmen/); await ruhe(u, 3000); await foto(u, 'versammlung-leitung-handy');
     const a = await seite('anna.brinkmann'); await geh(a, 'ordnungen'); await a.fill('input[type=search]:not(#allessuche)', 'Kündigung'); await klick(a, 'button:text-is("Suchen")'); await foto(a, 'ordnungen-suche-handy');
     await geh(v, 'ordnungen'); await klick(v, 'main a[href^="ordnungen/"]'); await foto(v, 'satzung-vergleich-handy');
-    await geh(v, 'beschluesse'); await v.click('[data-webkern-oeffnet]:has-text("Umlaufbeschluss starten")'); await v.locator('label:has-text("Gremium") select').selectOption({ label: 'Vorstand' });
+    await geh(v, 'beschluesse'); await knopf(v, '+ Umlaufbeschluss starten'); await v.locator('label:has-text("Gremium") select').selectOption({ label: 'Vorstand' });
     await v.locator('label:has-text("Wortlaut des") textarea').fill('Der Verein meldet sich für den Auental-Cup an.'); await v.locator('label:has-text("Begründung") textarea').fill('Die Startgebühr beträgt 40 Euro.'); await v.locator('dialog[open] button[type=submit]').click(); await ruhe(v);
     await geh(k, 'beschluesse'); await foto(k, 'beschluesse-handy');
-    await geh(v, 'beschluesse'); await v.click('[data-webkern-oeffnet]:has-text("nachtragen")'); const f = v.locator('dialog[open]'); await f.locator('select').first().selectOption({ label: 'Vorstand' }); await f.locator('textarea').fill('Der Vertrag mit der Reinigung wird verlängert.');
+    await geh(v, 'beschluesse'); await knopf(v, '+ Älteren Beschluss nachtragen'); const f = v.locator('dialog[open]'); await f.locator('select').first().selectOption({ label: 'Vorstand' }); await f.locator('textarea').fill('Der Vertrag mit der Reinigung wird verlängert.');
     await f.locator('label:has-text("Worum geht es") select').selectOption({ label: 'Vertrag' }); await ruhe(v, 400); await f.locator('button[type=submit]').click(); await ruhe(v);
-    await v.locator('li:has-text("Reinigung") [data-webkern-oeffnet]:has-text("Wer darf das lesen")').click(); await ruhe(v, 400); await foto(v, 'beschluss-vertraulich-handy');
+    await menue(v, /^Aktionen für: .*Reinigung/, 'Wer darf das lesen'); await foto(v, 'beschluss-vertraulich-handy');
   },
 
   async veranstaltungen() {
     const a = await seite('anna.brinkmann'); await geh(a, 'veranstaltungen'); await foto(a, 'veranstaltungen-handy');
     await klick(a, 'main a:has-text("Sommerfest")'); await foto(a, 'veranstaltung-checkliste-handy');
     const l = await seite('lena.kemper'); await geh(l, 'veranstaltungen'); await klick(l, 'main a:has-text("Sommerfest")'); await l.locator('button[aria-label*="hilft: Getränke"]').first().click(); await ruhe(l); await l.locator('h2:has-text("Helfen")').scrollIntoViewIfNeeded(); await l.evaluate(() => scrollBy(0, 500)); await l.screenshot({ path: `${ordner}/schichtplan-mitglied-handy.png` }); bilder++;
-    await a.click('[data-webkern-oeffnet]:has-text("Schicht ergänzen")'); const f = a.locator('dialog[open]'); await f.locator('input[placeholder^="Grill"]').fill('Abbau'); await ruhe(a, 300); await f.scrollIntoViewIfNeeded(); await a.screenshot({ path: `${ordner}/schichtplan-leitung-handy.png` }); bilder++;
+    await knopf(a, '+ Schicht ergänzen'); const f = a.locator('dialog[open]'); await f.locator('input[placeholder^="Grill"]').fill('Abbau'); await ruhe(a, 300); await f.scrollIntoViewIfNeeded(); await a.screenshot({ path: `${ordner}/schichtplan-leitung-handy.png` }); bilder++;
     const b = await seite('bernd.albers'); await geh(b, 'aufgaben'); await foto(b, 'aufgaben-handy');
     const j = await seite('jonas.brinkmann', PC); await geh(j, 'veranstaltungen'); await klick(j, 'main a:has-text("Sommerfest")'); await foto(j, 'veranstaltung-leitung');
-    await j.setViewportSize({ width: HANDY, height: 844 }); await j.click('[data-webkern-oeffnet]:has-text("Duplizieren")'); await j.locator('dialog[open] button[type=submit]').click(); await ruhe(j, 2500); await j.click('[data-webkern-oeffnet]:has-text("Wer war beim letzten")'); await ruhe(j); await foto(j, 'veranstaltung-duplizieren-handy');
-    const u = await seite('ute.hoffmann'); await geh(u, 'veranstaltungen/vorlagen'); await klick(u, '[aria-label="Als Vorlage übernehmen: Konzert"]'); await klick(u, '[data-webkern-oeffnet][aria-label="Punkte ansehen: Konzert"]'); await foto(u, 'checklisten-vorlagen-handy');
+    await j.setViewportSize({ width: HANDY, height: 844 }); await knopf(j, 'Duplizieren'); await j.locator('dialog[open] button[type=submit]').click(); await ruhe(j, 2500); await j.click('[data-webkern-oeffnet]:has-text("Wer war beim letzten")'); await ruhe(j); await foto(j, 'veranstaltung-duplizieren-handy');
+    const u = await seite('ute.hoffmann'); await geh(u, 'veranstaltungen/vorlagen'); await klick(u, '[aria-label="Als Vorlage übernehmen: Konzert"]'); await klick(u, '[aria-label="Punkte ansehen: Konzert"]'); await foto(u, 'checklisten-vorlagen-handy');
   },
 
   async pflichtstunden() {
     const a = await seite('bernd.albers'); await geh(a, 'finanzen/pflichtstunden'); await a.locator('label:has-text("Jahr") input').first().fill(String(new Date().getFullYear() - 1)); await a.keyboard.press('Tab'); await ruhe(a); await foto(a, 'pflichtstunden-kasse-handy');
     const c = await seite('bernd.albers'); await geh(c, await a.locator('table a:has-text("Kemper")').getAttribute('href')); await c.locator('section:has(#pflichtstunden)').screenshot({ path: `${ordner}/pflichtstunden-person-handy.png` }); bilder++;
-    await knopf(a, /Zur Freigabe/); const v = await seite('ute.hoffmann'); await geh(v, 'finanzen'); await klick(v, 'main a:has-text("Pflichtstunden 20")'); await knopf(v, /Freigeben/); await ruhe(v); await foto(v, 'pflichtstunden-forderungen-handy');
+    await knopf(a, /Zur Freigabe/); const v = await seite('ute.hoffmann'); await geh(v, 'finanzen'); await klick(v, 'main a:has-text("Pflichtstunden 20")'); await knopf(v, /Freigeben/); await v.locator('dialog.webkern-rueckfrage[open] .webkern-rueckfrage-ja').click(); await v.getByText(/angelegt/).first().waitFor(); await ruhe(v); await foto(v, 'pflichtstunden-forderungen-handy');
   },
 
   async lauf() {
     const j = await seite('jonas.brinkmann');
-    const leitung = async name => { await geh(j, 'veranstaltungen'); const d = j.locator('details:has-text("Vergangene") > summary'); if (await d.count()) await d.first().click(); await klick(j, `main a:has-text("${name}")`); await geh(j, await j.locator('main a:text-is("Verwalten")').first().getAttribute('href')); };
+    const leitung = async (name, filter = '') => { await geh(j, 'veranstaltungen'); await klick(j, `main a:has-text("${name}")`); await geh(j, await j.locator('main a:text-is("Verwalten")').first().getAttribute('href') + filter); };
     const oeffentlich = () => j.locator('a[href*="lauf/"]').evaluateAll(l => l.map(a => a.getAttribute('href')).find(h => /(^|\/)lauf\/[^/]+$/.test(h)));
     await leitung('Sonnenwendlauf'); const g = await seite(null); await g.goto(new URL(await oeffentlich(), B).href); await ruhe(g);
     const f = g.locator('form').first(), feld = (t, w) => f.locator(`label:has-text("${t}") input`).first().fill(w);
@@ -228,7 +236,10 @@ const szenen = {
     await f.locator('label:has-text("Begleitperson") input').check(); await ruhe(g); await feld('Vorname der', 'Gesa'); await feld('Nachname der', 'Guide'); await feld('Geburtsjahr der', '1990');
     await f.locator('fieldset:has-text("Wer meldet an") label:has-text("Name") input').fill('Mara Beispiel'); await f.locator('input[type=email]').fill('mara@verein.example.org'); await ruhe(g); await foto(g, 'lauf-anmeldung-handy');
     await f.locator('label:has-text("Haftungshinweis") input').check(); await f.locator('button:text-is("Anmelden")').click(); await g.waitForURL(/start/); await ruhe(g); await foto(g, 'lauf-meine-anmeldung-handy');
-    await leitung('Auentaler Abendlauf'); await j.locator('button:text-is("Ergebnisse ansehen")').nth(1).click(); await ruhe(j); await foto(j, 'lauf-leitung-handy');
+    await leitung('Auentaler Abendlauf', '?e.wettbewerb=5+km');   // Ergebnisse stehen unter Wettbewerben und Teilnehmenden: ab dem Abschnitt aufnehmen
+    await j.setViewportSize({ width: HANDY, height: hoechstens(HANDY) });
+    for (let i = 0; i < 4; i++) { await j.locator('#ergebnisse').evaluate(e => scrollBy(0, e.getBoundingClientRect().top - document.querySelector('header').getBoundingClientRect().bottom - 12)); await ruhe(j, 250); }   // Zeilen außer Sicht haben nur geschätzte Höhen
+    await j.screenshot({ path: `${ordner}/lauf-leitung-handy.png` }); bilder++; await j.setViewportSize({ width: HANDY, height: 844 });
     const l = await seite(null); await geh(l, await j.locator('a:text-is("Live-Ergebnisse")').getAttribute('href')); await l.fill('input[type=search]', 'möhr'); await ruhe(l, 1600); await foto(l, 'live-lauf-suche-handy');
     await klick(l, 'nav >> text=5 km'); await foto(l, 'live-lauf-rangliste-handy'); await klick(l, 'nav >> text=Kinderlauf'); await foto(l, 'live-lauf-kinder-handy');
   },
@@ -269,7 +280,7 @@ const szenen = {
   async finanzen() {
     const pc = await seite('bernd.albers', PC); await geh(pc, 'finanzen'); await foto(pc, 'finanzen'); await geh(pc, 'finanzen/einzug'); await foto(pc, 'finanzen-einzug'); await geh(pc, 'finanzen/offen'); await foto(pc, 'finanzen-offen'); await geh(pc, 'finanzen/jahr'); await foto(pc, 'finanzen-jahr');
     const b = await seite('bernd.albers'); await geh(b, 'finanzen/kasse'); await foto(b, 'barkasse-handy');
-    const u = await seite('ute.hoffmann'); await geh(u, 'finanzen/pruefung'); await knopf(u, /eröffnen$/); await ruhe(u); await foto(u, 'kassenpruefung-uebersicht-handy');
+    const u = await seite('ute.hoffmann'); await geh(u, 'finanzen/pruefung'); await menue(u, /^Aktionen für \d{4}$/, /eröffnen$/); await ruhe(u); await foto(u, 'kassenpruefung-uebersicht-handy');
     const g = await seite('guenter.bussmann'); await geh(g, 'finanzen/pruefung'); await g.locator('main a[href*="finanzen/pruefung/"]').first().click(); await ruhe(g, 1500); await foto(g, 'kassenpruefung-pruefen-handy');
   },
 };

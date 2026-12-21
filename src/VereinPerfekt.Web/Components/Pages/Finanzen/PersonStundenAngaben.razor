@@ -33,7 +33,7 @@
                     <Spalte Titel="Tag" Wert="g => g.Datum" Haupt />
                     <Spalte Titel="Stunden" Wert="g => g.Minuten / 60m" Text="@(g => (g.Minuten / 60m).ToString("0.##", Kultur))" Zahl />
                     <Spalte Titel="Tätigkeit" Kennung="taetigkeit" Wert="g => g.Taetigkeit" />
-                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="g"><button type="button" class="leise" aria-label="@($"Gutschrift vom {g.Datum:dd.MM.yyyy} streichen")" @onclick="() => Ausfuehren(() => Dienst.GutschriftStreichenAsync(g.Id))">Streichen</button></Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="g"><Aktionsmenue Beschriftung="@($"Aktionen für die Gutschrift vom {g.Datum:dd.MM.yyyy}")"><button type="button" data-webkern-rueckfrage="Gutschrift streichen?" @onclick="() => Ausfuehren(() => Dienst.GutschriftStreichenAsync(g.Id))">Streichen</button></Aktionsmenue></Spalte>
                 </Spalten>
             </Datentabelle>
         }
