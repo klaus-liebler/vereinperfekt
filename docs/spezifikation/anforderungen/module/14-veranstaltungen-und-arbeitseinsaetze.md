@@ -45,7 +45,7 @@ keine eigene Tabelle. Aufgabenkorb, „Heute“ und Checkliste zeigen dieselbe Z
 - **Tagesordnung:** Übernommen werden Art und Titel, ohne Erläuterung, Anträge und Punkte zu einzelnen Personen oder Firmen. Was zuletzt vertagt wurde, kommt wie bei jeder
   neuen Versammlung dazu. Vertrauliche Themen bleiben vertraulich.
 - **Personen** stehen unter „Wer war beim letzten Mal dabei?“: Leitung, Zuständige und Helfende. Erst ein Klick der Leitung macht daraus eine Zuständigkeit oder Anfrage.
-- **Bitte prüfen** (FA-1407): anderer Wochentag, Feiertag, Ferien und Sperrzeiten, andere Veranstaltung am selben Tag, Jahrgänge, Meldeschluss, Ladungsfrist, Link zur
+- **Bitte prüfen** (FA-1407): anderer Wochentag, Feiertag, Ferien, andere Veranstaltung am selben Tag, Jahrgänge, Meldeschluss, Ladungsfrist, Link zur
   Videokonferenz. Preise, Genehmigungen und Räume kommen mit deren Modulen dazu.
 
 ## Schichten (20.12.2026)

@@ -46,7 +46,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   Schnittstelle `/feld/{code}/meldung`.
 - Teilhabeprofil: Bedienung mit Screenreader und Tastatur, Seitentests ohne Befugnis; Wechsel des Hauptschlüssels und Wiederherstellung aus
   der Datensicherung einmal durchspielen.
-- Training und Proben (`/training`, `/training/belegung`, `/training/raeume`): Seitentests ohne Befugnis, Bedienung mit Screenreader; nur am Desktop
+- Training und Proben (`/training`, `/training/belegung`, `/raeume`): Seitentests ohne Befugnis, Bedienung mit Screenreader; nur am Desktop
   mit 390 px durchgespielt.
 - Anwesenheit: auf echten Handys am Spielfeldrand und mit einer Gruppe von über 60 Personen ausprobieren; Eingabe ohne Netz (bisher nur mit Netz).
 - Vertretung: Mail-Link mit echtem Adapter, Mitteilung auf echten Handys, Bedienung mit Screenreader; eigene Seitentests.

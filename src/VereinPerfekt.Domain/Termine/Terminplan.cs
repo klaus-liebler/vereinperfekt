@@ -48,17 +48,18 @@ public sealed record Terminvorkommen(Terminschluessel Schluessel, Guid EinheitId
 }
 
 /// <summary>
-/// Berechnet die einzelnen Termine aus Regelterminen, Abweichungen, Zusatzterminen und Sperrzeiten (FA-702) und findet Doppelbelegungen
+/// Berechnet die einzelnen Termine aus Regelterminen, Abweichungen, Zusatzterminen, Ferien und Raumsperren (FA-702) und findet Doppelbelegungen
 /// (UC-706). Rein deterministisch, ohne Datenbank.
 /// </summary>
 /// <param name="Regeltermine">Alle Regeltermine.</param>
 /// <param name="Angaben">Ihre aktuellen Versionen.</param>
 /// <param name="Gruppentermine">Zusatztermine und Abweichungen, beendete mit ihrem Vorgang.</param>
-/// <param name="Sperrzeiten">Laufende Sperrzeiten.</param>
+/// <param name="Ferien">Laufende Ferien der Einheiten.</param>
+/// <param name="Raumsperren">Laufende Raumsperren.</param>
 /// <param name="Einheiten">Einheit → übergeordnete Einheit.</param>
 /// <param name="Raeume">Raum → übergeordneter Raum.</param>
 public sealed record Terminplan(IReadOnlyList<Regeltermin> Regeltermine, IReadOnlyList<Regelterminangaben> Angaben, IReadOnlyList<Gruppentermin> Gruppentermine,
-    IReadOnlyList<Sperrzeit> Sperrzeiten, IReadOnlyDictionary<Guid, Guid?> Einheiten, IReadOnlyDictionary<Guid, Guid?> Raeume)
+    IReadOnlyList<Ferienzeit> Ferien, IReadOnlyList<Raumsperre> Raumsperren, IReadOnlyDictionary<Guid, Guid?> Einheiten, IReadOnlyDictionary<Guid, Guid?> Raeume)
 {
     public const string OhneGrund = "Ohne Angabe eines Grundes";
 
@@ -101,7 +102,7 @@ public sealed record Terminplan(IReadOnlyList<Regeltermin> Regeltermine, IReadOn
         foreach (var g in Gruppentermine.Where(g => g.EinheitId is { } e && g.Datum >= von && g.Datum <= bis && einheiten?.Contains(e) != false))
         {
             ergebnis.Add(new(new(g.Id, null), g.EinheitId!.Value, g.Datum, g.Beginn!.Value, g.Ende!.Value, g.RaumId, g, false,
-                Abgesagt(g) ?? Raumsperre(g.RaumId, g.Datum)?.Bezeichnung));
+                Abgesagt(g) ?? Gesperrt(g.RaumId, g.Datum)?.Bezeichnung));
         }
 
         return ergebnis.OrderBy(v => v.Datum).ThenBy(v => v.Beginn).ThenBy(v => v.Ende).ThenBy(v => v.Schluessel.Id).ToList();
@@ -127,16 +128,16 @@ public sealed record Terminplan(IReadOnlyList<Regeltermin> Regeltermine, IReadOn
         var (beginn, ende, raum) = (g?.Beginn ?? regel.Beginn, g?.Ende ?? regel.Ende, g?.RaumId ?? regel.RaumId);
         // Wer einen Termin eigens auf einen Ferientag legt, meint das so
         var ferien = regel.AuchInFerien || datum != plantag ? null
-            : Sperrzeiten.FirstOrDefault(s => s.EinheitId is { } e && s.Von <= datum && datum <= s.Bis && Gehoert(r.EinheitId, e, Einheiten));
+            : Ferien.FirstOrDefault(f => f.Umfasst(datum) && Gehoert(r.EinheitId, f.EinheitId, Einheiten));
         return new(new(r.Id, plantag), r.EinheitId, datum, beginn, ende, raum, g,
             datum != plantag || beginn != regel.Beginn || ende != regel.Ende || raum != regel.RaumId,
-            (g is null ? null : Abgesagt(g)) ?? ferien?.Bezeichnung ?? Raumsperre(raum, datum)?.Bezeichnung);
+            (g is null ? null : Abgesagt(g)) ?? ferien?.Bezeichnung ?? Gesperrt(raum, datum)?.Bezeichnung);
     }
 
     private static string? Abgesagt(Gruppentermin g) => g.Beendet ? g.BeendetDurch?.Grund ?? OhneGrund : null;
 
-    private Sperrzeit? Raumsperre(Guid? raum, DateOnly tag) =>
-        raum is not { } r ? null : Sperrzeiten.FirstOrDefault(s => s.RaumId is { } x && s.Von <= tag && tag <= s.Bis && Ueberschneidet(r, x));
+    private Raumsperre? Gesperrt(Guid? raum, DateOnly tag) =>
+        raum is not { } r ? null : Raumsperren.FirstOrDefault(s => s.Umfasst(tag) && Ueberschneidet(r, s.RaumId));
 
     /// <summary>Belegen sich zwei Räume gegenseitig? Derselbe Raum oder einer ist Teil des anderen (Drittel und ganze Halle, nicht zwei Drittel).</summary>
     public bool Ueberschneidet(Guid a, Guid b) => Gehoert(a, b, Raeume) || Gehoert(b, a, Raeume);

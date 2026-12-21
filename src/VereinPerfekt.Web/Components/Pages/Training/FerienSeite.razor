@@ -5,18 +5,13 @@
 @inject FerienDienst Dienst
 @inject TrainingDienst Training
 
-@* Schulferien aus einer Kalenderdatei (FA-702): hochladen, Vorschau, übernehmen. Die Vorschau schickt nur die ausgewählten Zeiträume zurück. *@
-<PageTitle>Ferien importieren – VereinPerfekt</PageTitle>
-<p><a href="training/raeume">Räume, Plätze und Ferien</a></p>
-<h1>Ferien aus Kalenderdatei</h1>
+@* Ferien der Gruppen (FA-702): Liste, von Hand eintragen, Schulferien aus einer Kalenderdatei hochladen, Vorschau, übernehmen. Die Vorschau schickt nur die ausgewählten Zeiträume zurück. *@
+<PageTitle>Ferien – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Ferien" Zurueck="training" ZurueckText="Training und Proben" />
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
 
-@if (einheiten.Count == 0)
-{
-    <p>Ferien trägt ein, wer eine Gruppe oder Abteilung leitet, für den ganzen Verein Vorstand oder Geschäftsführung.</p>
-}
-else if (vorschau is { } v)
+@if (vorschau is { } v)
 {
     <h2>Vorschau für @einheiten.FirstOrDefault(e => e.EinheitId == EinheitId)?.Name</h2>
     <p>Noch ist nichts eingetragen.</p>
@@ -76,8 +71,61 @@ else if (Uebernehmen)
 }
 else
 {
-    <p class="einleitung">Die <a href="https://www.kmk.org/service/ferienregelung/ferienkalender.html" rel="noopener">Kultusministerkonferenz</a> bietet die Schulferien je Bundesland als Kalenderdatei (.ics) an. Bitte dort herunterladen und hier auswählen. Vor dem Eintragen zeigt eine Vorschau, was sich ändert.</p>
-    <p>Bewegliche Ferientage legt jede Schule selbst fest. Sie lassen sich unter <a href="training/raeume">Räume, Plätze und Ferien</a> einzeln eintragen.</p>
+    <p class="einleitung">In den Ferien fallen die Regeltermine aus. Ferien des Vereins gelten für alle Gruppen, Ferien einer Abteilung für ihre Gruppen. Regeltermine mit „auch in den Ferien“ finden statt.</p>
+    <div class="spalten erfassung">
+    <section aria-labelledby="liste">
+        <h2 id="liste">Eingetragen</h2>
+        @if (ferien.Count == 0)
+        {
+            <p>Nichts eingetragen.</p>
+        }
+        <ul class="fundliste">
+            @foreach (var f in ferien)
+            {
+                <li>
+                    <p><strong>@f.Bezeichnung</strong>: @Zeitraum(new(f.Bezeichnung, f.Von, f.Bis))</p>
+                    <p>@f.Einheit</p>
+                    @if (f.DarfAufheben)
+                    {
+                        <form method="post" @formname="@($"aufheben-{f.Id:N}")" @onsubmit="() => AufhebenAsync(f.Id)">
+                            <AntiforgeryToken />
+                            <button type="submit" class="leise" aria-label="@($"{f.Bezeichnung} aufheben")">aufheben</button>
+                        </form>
+                    }
+                </li>
+            }
+        </ul>
+    </section>
+    <div>
+    @if (einheiten.Count == 0)
+    {
+        <p>Ferien trägt ein, wer eine Gruppe oder Abteilung leitet, für den ganzen Verein Vorstand oder Geschäftsführung.</p>
+    }
+    else
+    {
+    <section aria-labelledby="eintragen">
+        <h2 id="eintragen">Von Hand eintragen</h2>
+        <form class="formular" method="post" @formname="eintragen" @onsubmit="EintragenAsync">
+            <AntiforgeryToken />
+            <label>
+                Gilt für
+                <select name="EinheitId">
+                    @foreach (var e in einheiten)
+                    {
+                        <option value="@e.EinheitId" selected="@(e.EinheitId == EinheitId)">@e.Name</option>
+                    }
+                </select>
+            </label>
+            <label>Anlass, für alle sichtbar <input name="Anlass" value="@Anlass" maxlength="100" required placeholder="z. B. Weihnachtsferien" /></label>
+            <label>Erster Tag <input type="date" name="Von" value="@Von?.ToString("yyyy-MM-dd")" required /></label>
+            <label>Letzter Tag <input type="date" name="Bis" value="@Bis?.ToString("yyyy-MM-dd")" required /></label>
+            <button type="submit">Eintragen</button>
+        </form>
+    </section>
+    <section aria-labelledby="datei">
+    <h2 id="datei">Schulferien aus Kalenderdatei</h2>
+    <p>Die <a href="https://www.kmk.org/service/ferienregelung/ferienkalender.html" rel="noopener">Kultusministerkonferenz</a> bietet die Schulferien je Bundesland als Kalenderdatei (.ics) an. Bitte dort herunterladen und hier auswählen. Vor dem Eintragen zeigt eine Vorschau, was sich ändert.</p>
+    <p>Bewegliche Ferientage legt jede Schule selbst fest. Sie lassen sich oben von Hand eintragen.</p>
     <form class="formular" method="post" enctype="multipart/form-data" @formname="hochladen" @onsubmit="HochladenAsync">
         <AntiforgeryToken />
         <label>
@@ -92,16 +140,27 @@ else
         <label>Kalenderdatei (.ics, höchstens @(Ferienkalender.HoechstensBytes / 1024) KB) <input type="file" name="Datei" accept=".ics,text/calendar" required /></label>
         <button type="submit" class="knopf">Vorschau anzeigen</button>
     </form>
+    </section>
+    }
+    </div>
+    </div>
 }
 
 @code {
     private const string Tagformat = "yyyyMMdd";
     private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private IReadOnlyList<FerienAnsicht> ferien = [];
     private Ferienvorschau? vorschau;
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
 
     [SupplyParameterFromForm] private Guid EinheitId { get; set; }
+
+    [SupplyParameterFromForm(FormName = "eintragen")] private string? Anlass { get; set; }
+
+    [SupplyParameterFromForm(FormName = "eintragen")] private DateOnly? Von { get; set; }
+
+    [SupplyParameterFromForm(FormName = "eintragen")] private DateOnly? Bis { get; set; }
 
     [SupplyParameterFromForm(FormName = "hochladen")] private IFormFile? Datei { get; set; }
 
@@ -109,7 +168,29 @@ else
 
     [SupplyParameterFromForm(FormName = "uebernehmen")] private bool Uebernehmen { get; set; }
 
-    protected override async Task OnInitializedAsync() => einheiten = await Training.PlanbareEinheitenAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        einheiten = await Training.PlanbareEinheitenAsync();
+        ferien = await Dienst.ListeAsync();
+    }
+
+    private Task EintragenAsync() => AusfuehrenAsync(async () =>
+    {
+        if (Von is not { } von || Bis is not { } bis)
+        {
+            throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte den Zeitraum angeben.");
+        }
+
+        schritte = await Dienst.EintragenAsync(EinheitId, Anlass, von, bis);
+        (Anlass, Von, Bis) = (null, null, null);
+        ferien = await Dienst.ListeAsync();
+    });
+
+    private Task AufhebenAsync(Guid id) => AusfuehrenAsync(async () =>
+    {
+        schritte = await Dienst.AufhebenAsync(id);
+        ferien = await Dienst.ListeAsync();
+    });
 
     private Task HochladenAsync() => AusfuehrenAsync(async () =>
     {

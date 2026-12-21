@@ -15,6 +15,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-705 | Rollen und Zweitbesetzungen (Theater), Stimmen und Register (Musik), Kader (Sport) pflegen | Regie / Dirigat / Trainer | Konflikte mit Abwesenheiten anzeigen | 2 |
 | UC-706 | Halle/Platz/Raum stundenweise buchen, Konflikte erkennen, Belegungsplan am Monitor im Vereinsheim zeigen | Abteilungsleitung | Buchung bestätigen | 1 |
 | UC-707 | Externe Belegung (kommunale Halle) importieren und mit eigenen Plätzen zusammenführen | Geschäftsführung | Konflikte prüfen | 2 |
+| UC-708 | Raum oder Platz ohne Gruppentermin reservieren (Vereinsfest, Sitzung, Feier eines Mitglieds) (Klaus, 21.12.2026; geplant) | Leitung der Gruppe, Vorstand ⚑ | Reservierung freigeben | 2 |
 
 ## Funktionale Anforderungen
 
@@ -27,6 +28,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-705 | Zweitbesetzung/Vertretung: bei Absage der Erstbesetzung automatisch Hinweis an Zweitbesetzung | Soll | 2 |
 | FA-706 | Belegungsplan als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
+| FA-708 | **Raumreservierung** (Klaus, 21.12.2026; geplant): Zeitraum, Zweck und verantwortliche Person, auf Wunsch zu einer Veranstaltung; erscheint im Belegungsplan und prüft Teilflächen, Raumsperren und Termine. Trainings bleiben Termine der Gruppe und werden nicht zusätzlich als Reservierung gespeichert | Soll | 2 |
 
 ## Regeln (umgesetzt in I4)
 
@@ -35,7 +37,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   einer Abteilung gelten auch für die Gruppen darunter.
 - **Ausfall:** Der Grund ist Pflicht. Die Nachricht an die Gruppe samt Eltern ist vorausgewählt und abwählbar; die Seite bittet, keine
   Krankheiten zu nennen. Den Grund sehen nur die Gruppe, ihre Familien und die Leitung, alle anderen nur „fällt aus“.
-- **Ferien und Sperren:** Regeltermine fallen in den Ferien aus, außer sie finden „auch in den Ferien“ statt. Zusatztermine und auf einen
+- **Ferien und Raumsperren sind getrennt** (Klaus, 21.12.2026): Ferien gehören zu Gruppen (`Ferienzeit`, `/training/ferien`), Sperren zu Räumen (`Raumsperre`, `/raeume`).
+  Regeltermine fallen in den Ferien aus, außer sie finden „auch in den Ferien“ statt. Zusatztermine und auf einen
   Ferientag verlegte Termine finden statt, weil sie jemand bewusst dorthin gelegt hat. Eine Raumsperre trifft jeden Termin in diesem Raum,
   seinen Teilen und dem Ganzen.
 - **Schulferien aus Kalenderdatei** (Klaus, 20.12.2026; Baustein `Webkern.Kalender` für alle xPerfekt-Systeme): Der Verein lädt eine
@@ -43,7 +46,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   ist, schon eingetragen ist, einen Eintrag ändert oder schon einmal aufgehoben wurde, und wie viele Termine ausfallen. Eingetragen wird
   nur die Auswahl. Dieselbe Datei noch einmal ergibt keine Dubletten; gleiche Kennung (UID) oder gleicher Name mit überschneidendem
   Zeitraum ändert den vorhandenen Eintrag. Wiederholte Termine (RRULE) werden genannt, aber nicht übernommen. Bewegliche Ferientage legt jede
-  Schule fest; sie, einzelne freie Tage und Raumsperren lassen sich von Hand eintragen.
+  Schule fest; sie und einzelne freie Tage lassen sich von Hand eintragen.
 - **Gesetzliche Feiertage** berechnet derselbe Baustein aus dem Bundesland im Vereinsprofil (⚑ Sonderfälle prüfen). Sie stehen am Termin,
   sagen ihn aber nicht ab; ob Training ist, entscheidet die Leitung.
 - **Rückmeldung** (Klaus, 20.12.2026): Alle Mitglieder der Gruppe gelten als dabei, bis sie sich abmelden. Die Leitung kann ihre Gruppe ab

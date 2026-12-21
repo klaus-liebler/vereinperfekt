@@ -286,8 +286,8 @@ public abstract class Datenbank(DbContextOptions optionen)
             ("RegelterminId" IS NULL) <> ("EinheitId" IS NULL) AND ("Beginn" IS NULL) = ("Ende" IS NULL) AND ("Beginn" IS NULL OR "Beginn" <> "Ende")
             AND ("RegelterminId" IS NOT NULL OR ("Beginn" IS NOT NULL AND "NeuesDatum" IS NULL))
             """));
-        builder.Entity<Domain.Termine.Sperrzeit>().ToTable(t => t.HasCheckConstraint("Sperrzeit_Bezug",
-            "(\"EinheitId\" IS NULL) <> (\"RaumId\" IS NULL) AND \"Von\" <= \"Bis\""));
+        builder.Entity<Domain.Termine.Ferienzeit>().ToTable(t => t.HasCheckConstraint("Ferienzeit_Zeitraum", "\"Von\" <= \"Bis\""));
+        builder.Entity<Domain.Termine.Raumsperre>().ToTable(t => t.HasCheckConstraint("Raumsperre_Zeitraum", "\"Von\" <= \"Bis\""));
         builder.Entity<Domain.Termine.Rueckmeldung>().ToTable(t => t.HasCheckConstraint("Rueckmeldung_Bezug",
             """
             num_nonnulls("AuswaertsteilnahmeId", "GruppenterminId", "VeranstaltungId") = 1

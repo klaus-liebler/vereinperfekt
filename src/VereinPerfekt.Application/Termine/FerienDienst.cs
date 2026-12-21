@@ -35,13 +35,47 @@ public sealed record Ferienzeile(Ferienzeitraum Zeit, Ferienstand Stand, Ferienz
 
 public sealed record Ferienvorschau(IReadOnlyList<Ferienzeile> Zeilen, int Vergangen, IReadOnlyList<string> Uebersprungen);
 
+public sealed record FerienAnsicht(Guid Id, string Bezeichnung, DateOnly Von, DateOnly Bis, string Einheit, bool DarfAufheben);
+
 /// <summary>
-/// Schulferien aus einer hochgeladenen Kalenderdatei (FA-702; Klaus, 20.12.2026): erst Vorschau, dann übernehmen. Dieselbe Datei noch einmal
+/// Ferien einer Einheit: von Hand oder als Schulferien aus einer hochgeladenen Kalenderdatei (FA-702; Klaus, 20.12.2026): erst Vorschau, dann übernehmen. Dieselbe Datei noch einmal
 /// ergibt keine Dubletten. Kein Abruf aus dem Internet.
 /// </summary>
 public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere)
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    /// <summary>Laufende und kommende Ferien aller Einheiten.</summary>
+    public async Task<IReadOnlyList<FerienAnsicht>> ListeAsync(CancellationToken abbruch = default)
+    {
+        _ = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
+        var einheiten = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
+        var ferien = await db.Q<Ferienzeit>().AsNoTracking().Where(s => s.BeendetDurchId == null && s.Bis >= Heute).OrderBy(s => s.Von).ToListAsync(abbruch);
+        var darf = new Dictionary<Guid, bool>();
+        foreach (var e in ferien.Select(f => f.EinheitId).Distinct())
+        {
+            darf[e] = (await Terminplanlader.DarfLeitenAsync(turniere, e, abbruch)).Erlaubt;
+        }
+
+        return ferien.Select(f => new FerienAnsicht(f.Id, f.Bezeichnung, f.Von, f.Bis, einheiten.GetValueOrDefault(f.EinheitId, "?"), darf[f.EinheitId])).ToList();
+    }
+
+    /// <summary>Trägt ein, wer die Einheit leitet, für den ganzen Verein die Verwaltung.</summary>
+    public async Task<NaechsteSchritte> EintragenAsync(Guid einheitId, string? anlass, DateOnly von, DateOnly bis, CancellationToken abbruch = default)
+    {
+        await DarfAsync(einheitId, abbruch);
+        var f = new Ferienzeit { EinheitId = einheitId, Bezeichnung = Terminplanlader.AnlassPruefen(anlass, von, bis, Heute), Von = von, Bis = bis };
+        f.AngelegtVon(db.NeuerVorgang("Ferien eingetragen", ausfuehrung, zeit));
+        return await Terminplanlader.EintragenAsync(db, f, Heute, abbruch);
+    }
+
+    public async Task<NaechsteSchritte> AufhebenAsync(Guid ferienId, CancellationToken abbruch = default)
+    {
+        var f = await db.Q<Ferienzeit>().FirstOrDefaultAsync(x => x.Id == ferienId && x.BeendetDurchId == null, abbruch)
+                ?? throw new FachlicherFehler("UNBEKANNT", "Diese Ferien gibt es nicht mehr.");
+        (await Terminplanlader.DarfLeitenAsync(turniere, f.EinheitId, abbruch)).Sicherstellen();
+        return await Terminplanlader.AufhebenAsync(db, f, db.NeuerVorgang("Ferien aufgehoben", ausfuehrung, zeit), abbruch);
+    }
 
     /// <summary>Was die Datei enthält und was der Import täte; ändert nichts. Vergangene Zeiträume bleiben außen vor.</summary>
     public async Task<Ferienvorschau> VorschauAsync(Guid einheitId, byte[] datei, CancellationToken abbruch = default)
@@ -64,7 +98,7 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             if (stand != Ferienstand.Vorhanden)
             {
                 var von = z.Von > Heute ? z.Von : Heute;
-                var mit = plan with { Sperrzeiten = [.. plan.Sperrzeiten, new Sperrzeit { EinheitId = einheitId, Bezeichnung = z.Name, Von = z.Von, Bis = z.Bis }] };
+                var mit = plan with { Ferien = [.. plan.Ferien, new Ferienzeit { EinheitId = einheitId, Bezeichnung = z.Name, Von = z.Von, Bis = z.Bis }] };
                 betroffen = mit.Vorkommen(von, z.Bis).Count(v => v.Ausfall is not null) - plan.Vorkommen(von, z.Bis).Count(v => v.Ausfall is not null);
             }
 
@@ -111,7 +145,7 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             }
             else
             {
-                var s = new Sperrzeit { EinheitId = einheitId, Bezeichnung = z.Name, Von = z.Von, Bis = z.Bis, Importkennung = z.Kennung };
+                var s = new Ferienzeit { EinheitId = einheitId, Bezeichnung = z.Name, Von = z.Von, Bis = z.Bis, Importkennung = z.Kennung };
                 s.AngelegtVon(vorgang);
                 db.Add(s);
                 bestand.Add(s);
@@ -157,10 +191,10 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         }
     }
 
-    private Task<List<Sperrzeit>> BestandAsync(Guid einheitId, CancellationToken abbruch) =>
-        db.Q<Sperrzeit>().Where(s => s.EinheitId == einheitId && s.Bis >= Heute).ToListAsync(abbruch);
+    private Task<List<Ferienzeit>> BestandAsync(Guid einheitId, CancellationToken abbruch) =>
+        db.Q<Ferienzeit>().Where(s => s.EinheitId == einheitId && s.Bis >= Heute).ToListAsync(abbruch);
 
-    private static (Ferienstand Stand, Sperrzeit? Alt) Abgleichen(Ferienzeitraum z, List<Sperrzeit> bestand)
+    private static (Ferienstand Stand, Ferienzeit? Alt) Abgleichen(Ferienzeitraum z, List<Ferienzeit> bestand)
     {
         var laufend = bestand.Where(s => !s.Beendet).ToList();
         if (laufend.Any(s => s.Von == z.Von && s.Bis == z.Bis))

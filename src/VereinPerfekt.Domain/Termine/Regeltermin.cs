@@ -88,7 +88,7 @@ public class Regelterminangaben : BitemporaleVersion
     /// <summary>Leer = noch offen oder außerhalb (Waldlauf).</summary>
     public Guid? RaumId { get; set; }
 
-    /// <summary>Findet auch in den Ferien der Gruppe statt (<see cref="Sperrzeit"/> einer Einheit).</summary>
+    /// <summary>Findet auch in den Ferien der Gruppe statt (<see cref="Ferienzeit"/>).</summary>
     public bool AuchInFerien { get; set; }
 }
 
@@ -128,17 +128,9 @@ public class Gruppentermin : BeendbarerArbeitsdatensatz
     }
 }
 
-/// <summary>
-/// Zeitraum ohne Regeltermine: Ferien einer Einheit (gilt auch für ihre Gruppen) oder ein gesperrter Raum (gilt auch für seine Teile und das
-/// Ganze, zu dem er gehört). Genau eins von beiden.
-/// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Sperrzeit : BeendbarerArbeitsdatensatz
+/// <summary>Zeitraum mit Anlass, in dem Termine ausfallen; gemeinsame Angaben von <see cref="Ferienzeit"/> und <see cref="Raumsperre"/>.</summary>
+public abstract class Ausfallzeit : BeendbarerArbeitsdatensatz
 {
-    public Guid? EinheitId { get; set; }
-
-    public Guid? RaumId { get; set; }
-
     /// <summary>Anlass, für alle sichtbar: „Weihnachtsferien“, „Hallenboden wird erneuert“.</summary>
     public string Bezeichnung { get; set; } = string.Empty;
 
@@ -147,6 +139,22 @@ public class Sperrzeit : BeendbarerArbeitsdatensatz
     /// <summary>Letzter Tag, einschließlich.</summary>
     public DateOnly Bis { get; set; }
 
+    public bool Umfasst(DateOnly tag) => Von <= tag && tag <= Bis;
+}
+
+/// <summary>Ferien einer Einheit, gelten auch für ihre Gruppen: Regeltermine fallen aus. Mit Räumen haben sie nichts zu tun (Klaus, 21.12.2026).</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Ferienzeit : Ausfallzeit
+{
+    public Guid EinheitId { get; set; }
+
     /// <summary>UID aus der Kalenderdatei, um den Eintrag beim nächsten Import wiederzuerkennen; leer, wenn von Hand eingetragen.</summary>
     public string? Importkennung { get; set; }
+}
+
+/// <summary>Gesperrter Raum; gilt auch für seine Teile und das Ganze, zu dem er gehört.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Raumsperre : Ausfallzeit
+{
+    public Guid RaumId { get; set; }
 }

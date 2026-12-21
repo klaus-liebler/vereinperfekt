@@ -20,8 +20,8 @@ public class TerminplanTests
         }, Montag, null, V));
     }
 
-    private static Terminplan Plan((Regeltermin R, Regelterminangaben A)[] regeln, Gruppentermin[]? termine = null, Sperrzeit[]? sperren = null) => new(
-        regeln.Select(r => r.R).ToList(), regeln.Select(r => r.A).ToList(), termine ?? [], sperren ?? [],
+    private static Terminplan Plan((Regeltermin R, Regelterminangaben A)[] regeln, Gruppentermin[]? termine = null, Ferienzeit[]? ferien = null, Raumsperre[]? sperren = null) => new(
+        regeln.Select(r => r.R).ToList(), regeln.Select(r => r.A).ToList(), termine ?? [], ferien ?? [], sperren ?? [],
         new Dictionary<Guid, Guid?> { [Verein] = null, [Jugend] = Verein, [Chor] = Verein },
         new Dictionary<Guid, Guid?> { [Halle] = null, [A] = Halle, [B] = Halle, [Platz] = null });
 
@@ -50,7 +50,7 @@ public class TerminplanTests
     [Fact]
     public void Ferien_des_Vereins_gelten_fuer_Gruppen_ausser_der_Termin_findet_auch_dann_statt_oder_ist_eigens_hineingelegt()
     {
-        var ferien = new Sperrzeit { EinheitId = Verein, Bezeichnung = "Ferien", Von = Montag, Bis = Montag.AddDays(6) };
+        var ferien = new Ferienzeit { EinheitId = Verein, Bezeichnung = "Ferien", Von = Montag, Bis = Montag.AddDays(6) };
         var normal = Woche(Jugend, A);
         var immer = Woche(Chor, B, ferien: true);
         var plan = Plan([normal, immer], [new Gruppentermin { EinheitId = Jugend, Datum = Montag, Beginn = new(10, 0), Ende = new(11, 0) }], [ferien]);
@@ -66,7 +66,7 @@ public class TerminplanTests
     public void Gesperrte_Halle_trifft_ihre_Teile_und_gesperrter_Teil_die_ganze_Halle_aber_nicht_den_anderen_Teil()
     {
         var (a, b, ganz) = (Woche(Jugend, A), Woche(Chor, B), Woche(Chor, Halle, 8, 9));
-        string?[] Ausfaelle(Guid gesperrt) => Plan([a, b, ganz], null, [new Sperrzeit { RaumId = gesperrt, Bezeichnung = "Boden", Von = Montag, Bis = Montag }]) is var p
+        string?[] Ausfaelle(Guid gesperrt) => Plan([a, b, ganz], null, null, [new Raumsperre { RaumId = gesperrt, Bezeichnung = "Boden", Von = Montag, Bis = Montag }]) is var p
             ? [p.Finden(new(a.R.Id, Montag))!.Ausfall, p.Finden(new(b.R.Id, Montag))!.Ausfall, p.Finden(new(ganz.R.Id, Montag))!.Ausfall] : [];
         Ausfaelle(Halle).ShouldBe(["Boden", "Boden", "Boden"]);
         Ausfaelle(A).ShouldBe(["Boden", null, "Boden"]);

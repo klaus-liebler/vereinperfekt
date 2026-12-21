@@ -1229,7 +1229,7 @@ public static class Demodaten
         db.Add(gesucht);
         db.Add(Neu(new Vertretungsanfrage { GruppenterminId = gesucht.Id, PersonId = gefragt, Bemerkung = "Schlüssel liegt im Vereinsheim." }, anfrage));
 
-        db.Add(Neu(new Sperrzeit { EinheitId = verein, Bezeichnung = "Trainingsfreie Ferienwoche", Von = tag.AddDays(28), Bis = tag.AddDays(34) }, v));
+        db.Add(Neu(new Ferienzeit { EinheitId = verein, Bezeichnung = "Trainingsfreie Ferienwoche", Von = tag.AddDays(28), Bis = tag.AddDays(34) }, v));
     }
 
     private static Vorgang V(Datenbank db, string art, DateTimeOffset zeitpunkt, Guid? person, string? grund = null, Kanal kanal = Kanal.Verwaltung)

@@ -264,8 +264,8 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         var um = await VeranstaltungsDienst.EinheitenUmAsync(db, Heute, v.EinheitId, abbruch);
-        var sperren = await db.Q<Sperrzeit>().Where(s => s.BeendetDurchId == null && s.Von <= v.Datum && s.Bis >= v.Datum && s.RaumId == null && (s.EinheitId == null || um.Contains(s.EinheitId.Value))).Select(s => s.Bezeichnung).Distinct().ToListAsync(abbruch);
-        hinweise.AddRange(sperren.Select(s => new Pruefhinweis($"An dem Tag ist eingetragen: {s}.", "training/ferien")));
+        var ferien = await db.Q<Ferienzeit>().Where(s => s.BeendetDurchId == null && s.Von <= v.Datum && s.Bis >= v.Datum && um.Contains(s.EinheitId)).Select(s => s.Bezeichnung).Distinct().ToListAsync(abbruch);
+        hinweise.AddRange(ferien.Select(s => new Pruefhinweis($"An dem Tag ist eingetragen: {s}.", "training/ferien")));
         hinweise.AddRange((await veranstaltungen.ListeAsync(abbruch)).Kommende.Where(x => x.Datum == v.Datum && x.Id != v.Id && !x.Abgesagt)
             .Select(x => new Pruefhinweis($"Am selben Tag ist auch „{x.Name}“ ({x.Einheit}).", $"veranstaltungen/{x.Id}")));
 

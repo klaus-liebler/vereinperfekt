@@ -22,7 +22,8 @@ internal static class Terminplanlader
         await db.Q<Regeltermin>().AsNoTracking().ToListAsync(abbruch),
         await db.Q<Regelterminangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch),
         await db.Q<Gruppentermin>().AsNoTracking().Include(g => g.BeendetDurch).Where(g => g.Datum >= von || g.NeuesDatum >= von).ToListAsync(abbruch),
-        await db.Q<Sperrzeit>().AsNoTracking().Where(s => s.BeendetDurchId == null && s.Bis >= von).ToListAsync(abbruch),
+        await db.Q<Ferienzeit>().AsNoTracking().Where(s => s.BeendetDurchId == null && s.Bis >= von).ToListAsync(abbruch),
+        await db.Q<Raumsperre>().AsNoTracking().Where(s => s.BeendetDurchId == null && s.Bis >= von).ToListAsync(abbruch),
         await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.UebergeordneteEinheitId, abbruch),
         await db.Gueltig<Raumangaben>(heute).ToDictionaryAsync(r => r.RaumId, r => r.UebergeordneterRaumId, abbruch));
 
@@ -52,6 +53,31 @@ internal static class Terminplanlader
         g.AngelegtVon(vorgang);
         db.Add(g);
         return (g, true);
+    }
+
+    /// <summary>Prüft Anlass und Zeitraum einer neuen Ausfallzeit; liefert den bereinigten Anlass.</summary>
+    public static string AnlassPruefen(string? anlass, DateOnly von, DateOnly bis, DateOnly heute) =>
+        anlass?.Trim() is { Length: > 0 and <= 100 } text && bis >= von && bis >= heute && bis <= von.AddDays(730) ? text
+        : throw new FachlicherFehler("ZEITRAUM_UNGUELTIG", "Bitte Anlass und Zeitraum (nicht vorbei, höchstens zwei Jahre) angeben.");
+
+    /// <summary>Speichert eine neue Ausfallzeit und sagt, welche Termine dadurch ausfallen.</summary>
+    public static async Task<NaechsteSchritte> EintragenAsync(Datenbank db, Ausfallzeit zeitraum, DateOnly heute, CancellationToken abbruch)
+    {
+        db.Add(zeitraum);
+        await db.SaveChangesAsync(abbruch);
+        var ab = zeitraum.Von > heute ? zeitraum.Von : heute;
+        var betroffen = (await LadenAsync(db, heute, ab, abbruch)).Vorkommen(ab, zeitraum.Bis).Where(v => v.Ausfall == zeitraum.Bezeichnung).ToList();
+        var gruppen = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(x => x.EinheitId, x => x.Name, abbruch);
+        return NaechsteSchritte.Mit(betroffen.Count == 0 ? $"„{zeitraum.Bezeichnung}“ ist eingetragen; kein Termin ist betroffen."
+                : $"„{zeitraum.Bezeichnung}“ ist eingetragen. Es fallen aus: {string.Join(", ", betroffen.GroupBy(v => v.EinheitId).Select(g => $"{gruppen.GetValueOrDefault(g.Key, "?")} ({g.Count()}×)"))}.",
+            new Folgeschritt("Gruppen informieren", "nachrichten", true), new Folgeschritt("Belegungsplan ansehen", "training/belegung"));
+    }
+
+    public static async Task<NaechsteSchritte> AufhebenAsync(Datenbank db, Ausfallzeit zeitraum, Vorgang vorgang, CancellationToken abbruch)
+    {
+        zeitraum.BeendetVon(vorgang);
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"„{zeitraum.Bezeichnung}“ ist aufgehoben; die Termine finden wieder statt.", new Folgeschritt("Gruppen informieren", "nachrichten", true));
     }
 
     /// <summary>Wer Turniere einer Einheit leitet, plant auch ihre Termine; nur die Erklärung lautet anders.</summary>

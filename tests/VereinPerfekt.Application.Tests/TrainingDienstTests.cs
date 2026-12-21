@@ -39,7 +39,7 @@ public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private async Task<RaumDienst> RaeumeAsync(PostgresDatenbank db, string kennung)
     {
         var person = await PersonAsync(db, kennung);
-        return new(db, new FesteAusfuehrung(person), Zeit, t.Turniere(db, person));
+        return new(db, new FesteAusfuehrung(person), Zeit);
     }
 
     private async Task<HeuteAnsicht> HeuteAsync(PostgresDatenbank db, string kennung)
@@ -154,10 +154,11 @@ public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var (leitung, raeume) = (await TrainingAsync(db, "jonas.brinkmann"), await RaeumeAsync(db, "jonas.brinkmann"));
         var gruppe = await EinheitAsync(db, "Inklusionsteam Fußball");
         var verein = await EinheitAsync(db, "SC26 Greven");
+        var jonas = await PersonAsync(db, "jonas.brinkmann");
 
-        (await raeume.SperrenAsync(verein, null, "Herbstferien", Heute.AddDays(8), Heute.AddDays(14), A)).Meldung.ShouldContain("Inklusionsteam Fußball (1×)");
+        (await Ferien(db, jonas).EintragenAsync(verein, "Herbstferien", Heute.AddDays(8), Heute.AddDays(14), A)).Meldung.ShouldContain("Inklusionsteam Fußball (1×)");
         (await leitung.AnsichtAsync(gruppe, A)).Termine.Single(x => x.Datum == Ausfalltag.AddDays(7)).Ausfallgrund.ShouldBe("Herbstferien");
-        (await GrundcodeAsync(async () => await (await RaeumeAsync(db, "lena.kemper")).SperrenAsync(verein, null, "x", Heute, Heute, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(async () => await Ferien(db, await PersonAsync(db, "lena.kemper")).EintragenAsync(verein, "x", Heute, Heute, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
 
         var (halle, teil) = (await RaumAsync(db, "Sporthalle Lindenweg"), await RaumAsync(db, "Drittel A"));
         var a = (await raeume.ListeAsync(A)).Single(r => r.Id == teil);
@@ -165,7 +166,17 @@ public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await GrundcodeAsync(() => raeume.SpeichernAsync(halle, new("Halle", Raumart.Halle, teil, null, null, null, null), A))).ShouldBe("RAUM_KREIS");
         (await GrundcodeAsync(async () => await (await RaeumeAsync(db, "lena.kemper")).SpeichernAsync(null, new("Neu", Raumart.Halle, null, null, null, null, null), A)))
             .ShouldBe("KEINE_RAUMPFLEGE");
+
+        // Raumsperren sind etwas anderes als Ferien: Raum statt Einheit, gepflegt von der Raumpflege
+        (await GrundcodeAsync(async () => await (await RaeumeAsync(db, "lena.kemper")).SperrenAsync(halle, "x", Heute, Heute, A))).ShouldBe("KEINE_RAUMPFLEGE");
+        await raeume.SperrenAsync(halle, "Boden wird erneuert", Heute, Heute.AddDays(2), A);
+        var sperre = (await raeume.SperrenAsync(A)).Single(s => s.RaumId == halle);
+        (await Ferien(db, jonas).ListeAsync(A)).ShouldNotContain(f => f.Bezeichnung == sperre.Bezeichnung);
+        await raeume.AufhebenAsync(sperre.Id, A);
+        (await raeume.SperrenAsync(A)).ShouldNotContain(s => s.Id == sperre.Id);
     }
+
+    private FerienDienst Ferien(PostgresDatenbank db, Guid person) => new(db, new FesteAusfuehrung(person), Zeit, t.Turniere(db, person));
 
     private static byte[] Kalender(params (string Name, DateOnly Von, DateOnly Nach)[] zeiten) => System.Text.Encoding.UTF8.GetBytes("BEGIN:VCALENDAR\r\n"
         + string.Concat(zeiten.Select(z => $"BEGIN:VEVENT\r\nUID:{z.Name}@example.org\r\nDTSTART;VALUE=DATE:{z.Von:yyyyMMdd}\r\nDTEND;VALUE=DATE:{z.Nach:yyyyMMdd}\r\nSUMMARY:{z.Name}\r\nEND:VEVENT\r\n")) + "END:VCALENDAR");
@@ -176,30 +187,29 @@ public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
         await using var zurueck = await db.Database.BeginTransactionAsync(A);
-        FerienDienst Dienst(Guid person) => new(db, new FesteAusfuehrung(person), Zeit, t.Turniere(db, person));
-        var dienst = Dienst(await PersonAsync(db, "jonas.brinkmann"));
+        var dienst = Ferien(db, await PersonAsync(db, "jonas.brinkmann"));
         var verein = await EinheitAsync(db, "SC26 Greven");
-        var vorher = await db.Q<Sperrzeit>().CountAsync(A);
+        var vorher = await db.Q<Ferienzeit>().CountAsync(A);
         var datei = Kalender(("Vorbei", Heute.AddDays(-30), Heute.AddDays(-20)), ("Osterferien", Heute.AddDays(8), Heute.AddDays(15)), ("Pfingstferien", Heute.AddDays(50), Heute.AddDays(55)));
 
-        (await GrundcodeAsync(async () => await Dienst(await PersonAsync(db, "lena.kemper")).VorschauAsync(verein, datei, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(async () => await Ferien(db, await PersonAsync(db, "lena.kemper")).VorschauAsync(verein, datei, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
         var v = await dienst.VorschauAsync(verein, datei, A);
         (v.Vergangen, v.Zeilen.Count, v.Zeilen[0].Stand, v.Zeilen[0].Betroffen).ShouldBe((1, 2, Ferienstand.Neu, 3));   // drei Gruppen mit je einem Termin
-        (await db.Q<Sperrzeit>().CountAsync(A)).ShouldBe(vorher);
+        (await db.Q<Ferienzeit>().CountAsync(A)).ShouldBe(vorher);
 
         var auswahl = v.Zeilen.Where(z => z.Vorausgewaehlt).Select(z => z.Zeit).ToList();
         await dienst.UebernehmenAsync(verein, auswahl, A);
         (await dienst.UebernehmenAsync(verein, auswahl, A)).Meldung.ShouldContain("schon eingetragen");
-        (await db.Q<Sperrzeit>().CountAsync(A)).ShouldBe(vorher + 2);
+        (await db.Q<Ferienzeit>().CountAsync(A)).ShouldBe(vorher + 2);
         (await dienst.VorschauAsync(verein, datei, A)).Zeilen.ShouldAllBe(z => z.Stand == Ferienstand.Vorhanden && z.Betroffen == 0);
 
         // Berichtigte Datei ändert den Eintrag, ein aufgehobener kommt nicht von selbst wieder
-        var pfingsten = await db.Q<Sperrzeit>().SingleAsync(s => s.Bezeichnung == "Pfingstferien", A);
-        await (await RaeumeAsync(db, "jonas.brinkmann")).AufhebenAsync(pfingsten.Id, A);
+        var pfingsten = await db.Q<Ferienzeit>().SingleAsync(s => s.Bezeichnung == "Pfingstferien", A);
+        await dienst.AufhebenAsync(pfingsten.Id, A);
         v = await dienst.VorschauAsync(verein, Kalender(("Osterferien", Heute.AddDays(8), Heute.AddDays(16)), ("Pfingstferien", Heute.AddDays(50), Heute.AddDays(55))), A);
         v.Zeilen.Select(z => (z.Stand, z.Vorausgewaehlt)).ShouldBe([(Ferienstand.Geaendert, true), (Ferienstand.Aufgehoben, false)]);
         await dienst.UebernehmenAsync(verein, [v.Zeilen[0].Zeit], A);
-        (await db.Q<Sperrzeit>().SingleAsync(s => s.Bezeichnung == "Osterferien", A)).Bis.ShouldBe(Heute.AddDays(15));
+        (await db.Q<Ferienzeit>().SingleAsync(s => s.Bezeichnung == "Osterferien", A)).Bis.ShouldBe(Heute.AddDays(15));
 
         // Die Kennung der Datei erkennt den Eintrag auch ohne überschneidenden Zeitraum wieder
         v = await dienst.VorschauAsync(verein, Kalender(("Osterferien", Heute.AddDays(40), Heute.AddDays(45))), A);

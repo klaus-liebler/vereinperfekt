@@ -326,7 +326,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Raum`, `Raumangaben` | Stammsatz, bitemporal | Name, Art, übergeordneter Raum, Anschrift, Barrierefreiheit; Leeres gilt vom übergeordneten Raum |
 | `Regeltermin`, `Regelterminangaben` | Stammsatz (Gruppe), bitemporal | Wochentag, Beginn, Ende, Raum; „ab Datum ändern“ ist eine neue Version, die Gültigkeit ist die Saison |
 | `Gruppentermin` | Arbeitsdaten | ein einzelner Termin, über den etwas bekannt ist: Abweichung eines Regeltermins an einem Tag oder Zusatztermin; abgesagt = beendet |
-| `Sperrzeit` | Arbeitsdaten | Ferien einer Einheit oder gesperrter Raum (Prüfbedingung: genau eins); `Importkennung` = UID der Kalenderdatei |
+| `Ferienzeit` | Arbeitsdaten | Ferien einer Einheit und ihrer Gruppen; `Importkennung` = UID der Kalenderdatei |
+| `Raumsperre` | Arbeitsdaten | gesperrter Raum samt Teilen; seit 21.12.2026 von den Ferien getrennt (vorher gemeinsam in `Sperrzeit`) |
 | `Gruppeneinstellung` | bitemporal | Zusagepflicht einer Gruppe; ohne Zeile gilt Abmelden |
 | `Rueckmeldung` | Ereignis | Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Termin (Prüfbedingung: genau eins); die letzte gilt |
 | `Vertretungsanfrage` | Arbeitsdaten | Frage an eine Person, einen Termin zu leiten, mit Antwort; beendet = erledigt. Eindeutig: eine laufende Anfrage je Person und höchstens eine Zusage je Termin |

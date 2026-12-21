@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
-using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
@@ -29,13 +28,13 @@ public sealed record RaumAnsicht(Guid Id, string Name, string Pfad, int Ebene, R
 
 public sealed record RaumEntwurf(string? Name, Raumart Art, Guid? UebergeordneterRaumId, string? Adresse, bool? Stufenlos, bool? RollstuhlWc, string? Hinweis);
 
-public sealed record SperrzeitAnsicht(Guid Id, string Bezeichnung, DateOnly Von, DateOnly Bis, string Wofuer, bool DarfAufheben);
+public sealed record RaumsperreAnsicht(Guid Id, string Bezeichnung, DateOnly Von, DateOnly Bis, Guid RaumId, string Raum);
 
 /// <summary>Zeile des Belegungsplans. Nur Gruppe, Zeit und Raum, keine Personen und keine Gründe.</summary>
 public sealed record Belegung(Terminvorkommen Termin, string Gruppe, string? Raum, bool Doppelt);
 
-/// <summary>Räume und Plätze, Ferien und Raumsperren, Belegungsplan (UC-706, FA-701, FA-702).</summary>
-public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere)
+/// <summary>Räume und Plätze, Raumsperren und Belegungsplan (UC-706, FA-701, FA-702).</summary>
+public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
 {
     private static readonly Rolle[] Pflegend = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung, Rolle.Abteilungsleitung];
 
@@ -130,65 +129,38 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         return new(neu.RaumId, NaechsteSchritte.Mit($"{name} ist gespeichert.", new Folgeschritt("Belegungsplan ansehen", "training/belegung", true)));
     }
 
-    /// <summary>Laufende und kommende Ferien und Raumsperren.</summary>
-    public async Task<IReadOnlyList<SperrzeitAnsicht>> SperrzeitenAsync(CancellationToken abbruch = default)
+    /// <summary>Laufende und kommende Raumsperren.</summary>
+    public async Task<IReadOnlyList<RaumsperreAnsicht>> SperrenAsync(CancellationToken abbruch = default)
     {
         Angemeldet();
-        var einheiten = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var raeume = (await RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id, r => r.Pfad);
-        var ergebnis = new List<SperrzeitAnsicht>();
-        foreach (var s in await db.Q<Sperrzeit>().AsNoTracking().Where(s => s.BeendetDurchId == null && s.Bis >= Heute).OrderBy(s => s.Von).ToListAsync(abbruch))
-        {
-            ergebnis.Add(new(s.Id, s.Bezeichnung, s.Von, s.Bis,
-                s.RaumId is { } r ? raeume.GetValueOrDefault(r, "?") : einheiten.GetValueOrDefault(s.EinheitId.GetValueOrDefault(), "?"),
-                (await DarfSperrenAsync(s.EinheitId, s.RaumId, abbruch)).Erlaubt));
-        }
-
-        return ergebnis;
+        return (await db.Q<Raumsperre>().AsNoTracking().Where(s => s.BeendetDurchId == null && s.Bis >= Heute).OrderBy(s => s.Von).ToListAsync(abbruch))
+            .Select(s => new RaumsperreAnsicht(s.Id, s.Bezeichnung, s.Von, s.Bis, s.RaumId, raeume.GetValueOrDefault(s.RaumId, "?"))).ToList();
     }
 
-    /// <summary>Ferien trägt ein, wer die Einheit leitet (für den ganzen Verein die Verwaltung); Räume sperrt, wer sie pflegt.</summary>
-    private Task<Freigabe> DarfSperrenAsync(Guid? einheit, Guid? raum, CancellationToken abbruch) =>
-        raum is null && einheit is { } e ? Terminplanlader.DarfLeitenAsync(turniere, e, abbruch) : DarfPflegenAsync(abbruch);
-
-    /// <summary>Ferien einer Einheit oder Sperre eines Raums; genau eins von beiden angeben.</summary>
-    public async Task<NaechsteSchritte> SperrenAsync(Guid? einheitId, Guid? raumId, string? bezeichnung, DateOnly von, DateOnly bis, CancellationToken abbruch = default)
+    /// <summary>Sperrt einen Raum samt seinen Teilen; das Ganze, zu dem er gehört, ist dann auch nicht frei.</summary>
+    public async Task<NaechsteSchritte> SperrenAsync(Guid raumId, string? anlass, DateOnly von, DateOnly bis, CancellationToken abbruch = default)
     {
         Angemeldet();
-        var text = Text(bezeichnung);
-        if (einheitId is null == raumId is null || text is null || text.Length > 100 || bis < von || bis < Heute || bis > von.AddDays(730))
+        (await DarfPflegenAsync(abbruch)).Sicherstellen();
+        var text = Terminplanlader.AnlassPruefen(anlass, von, bis, Heute);
+        if (!await db.Gueltig<Raumangaben>(Heute).AnyAsync(x => x.RaumId == raumId, abbruch))
         {
-            throw new FachlicherFehler("SPERRZEIT_UNGUELTIG", "Bitte Anlass, Zeitraum (nicht vorbei, höchstens zwei Jahre) und entweder eine Gruppe oder einen Raum angeben.");
+            throw new FachlicherFehler("UNBEKANNT", "Diesen Raum gibt es nicht.");
         }
 
-        if (einheitId is { } e && !await db.Gueltig<Einheitsangaben>(Heute).AnyAsync(x => x.EinheitId == e, abbruch)
-            || raumId is { } r && !await db.Gueltig<Raumangaben>(Heute).AnyAsync(x => x.RaumId == r, abbruch))
-        {
-            throw new FachlicherFehler("UNBEKANNT", "Diese Gruppe oder diesen Raum gibt es nicht.");
-        }
-
-        (await DarfSperrenAsync(einheitId, raumId, abbruch)).Sicherstellen();
-        var s = new Sperrzeit { EinheitId = einheitId, RaumId = raumId, Bezeichnung = text, Von = von, Bis = bis };
-        s.AngelegtVon(db.NeuerVorgang(raumId is null ? "Ferien eingetragen" : "Raum gesperrt", ausfuehrung, zeit));
-        db.Add(s);
-        await db.SaveChangesAsync(abbruch);
-        var plan = await Terminplanlader.LadenAsync(db, Heute, von, abbruch);
-        var betroffen = plan.Vorkommen(von > Heute ? von : Heute, bis).Where(v => v.Ausfall == text).ToList();
-        var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(x => x.EinheitId, x => x.Name, abbruch);
-        return NaechsteSchritte.Mit(betroffen.Count == 0 ? $"{text} ist eingetragen; kein Termin ist betroffen."
-                : $"{text} ist eingetragen. Es fallen aus: {string.Join(", ", betroffen.GroupBy(v => v.EinheitId).Select(g => $"{gruppen.GetValueOrDefault(g.Key, "?")} ({g.Count()}×)"))}.",
-            new Folgeschritt("Gruppen informieren", "nachrichten", true), new Folgeschritt("Belegungsplan ansehen", "training/belegung"));
+        var s = new Raumsperre { RaumId = raumId, Bezeichnung = text, Von = von, Bis = bis };
+        s.AngelegtVon(db.NeuerVorgang("Raum gesperrt", ausfuehrung, zeit));
+        return await Terminplanlader.EintragenAsync(db, s, Heute, abbruch);
     }
 
-    public async Task<NaechsteSchritte> AufhebenAsync(Guid sperrzeitId, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> AufhebenAsync(Guid sperreId, CancellationToken abbruch = default)
     {
         Angemeldet();
-        var s = await db.Q<Sperrzeit>().FirstOrDefaultAsync(x => x.Id == sperrzeitId && x.BeendetDurchId == null, abbruch)
-                ?? throw new FachlicherFehler("UNBEKANNT", "Diese Sperrzeit gibt es nicht mehr.");
-        (await DarfSperrenAsync(s.EinheitId, s.RaumId, abbruch)).Sicherstellen();
-        s.BeendetVon(db.NeuerVorgang("Sperrzeit aufgehoben", ausfuehrung, zeit));
-        await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"{s.Bezeichnung} ist aufgehoben; die Termine finden wieder statt.", new Folgeschritt("Gruppen informieren", "nachrichten", true));
+        (await DarfPflegenAsync(abbruch)).Sicherstellen();
+        var s = await db.Q<Raumsperre>().FirstOrDefaultAsync(x => x.Id == sperreId && x.BeendetDurchId == null, abbruch)
+                ?? throw new FachlicherFehler("UNBEKANNT", "Diese Sperre gibt es nicht mehr.");
+        return await Terminplanlader.AufhebenAsync(db, s, db.NeuerVorgang("Raumsperre aufgehoben", ausfuehrung, zeit), abbruch);
     }
 
     /// <summary>Belegungsplan einer Woche ab dem Tag, wahlweise nur ein Raum samt seiner Teile und des Ganzen. Ausgefallene Termine belegen nichts.</summary>

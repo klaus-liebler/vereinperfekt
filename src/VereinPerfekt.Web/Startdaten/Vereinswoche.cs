@@ -320,7 +320,7 @@ public static class Vereinswoche
         {
             var d = sp.GetRequiredService<RaumDienst>();
             var halle = (await d.ListeAsync()).Single(r => r.Name == "Sporthalle Lindenweg").Id;
-            await d.SperrenAsync(null, halle, "Wasserschaden in der Halle", Samstag.AddDays(2), Samstag.AddDays(9));
+            await d.SperrenAsync(halle, "Wasserschaden in der Halle", Samstag.AddDays(2), Samstag.AddDays(9));
         }));
         await l.SchrittAsync("Inklusionsteam auf den Kunstrasenplatz verlegt", () => l.AlsAsync(Nina, async sp =>
         {

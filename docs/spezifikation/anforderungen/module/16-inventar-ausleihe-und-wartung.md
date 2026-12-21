@@ -13,6 +13,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1603 | Gegenstand per QR scannen: Standort, Zustand, Ausleiher, Mangel melden | Mitglied | Wartung beauftragen | 2 |
 | UC-1604 | Wartung und Prüffristen (Defibrillator, Elektrogeräte DGUV V3 ⚑, Tore Kippsicherung) | System | Wartung erinnern | 2 |
 | UC-1605 | Notenarchiv: Stücke, Stimmen, Besetzung, GEMA-relevante Aufführungen melden ⚑ | Notenwart | Aufführungsliste exportieren | 3 |
+| UC-1606 | Mangel an Raum oder Gegenstand melden, mit Foto und Dringlichkeit; Zuständige bearbeiten ihn oder geben ihn weiter (Klaus, 21.12.2026; an Gegenständen ohne Foto und Ablauf umgesetzt, sonst geplant) | Mitglied | Mangel zuweisen | 2 |
 
 ## Funktionale Anforderungen
 
@@ -21,6 +22,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1601 | Gegenstände mit Kategorie, Merkmalen je Kategorie, Standort, Wert, Abschreibung (Anlagevermögen in Finanzen) | Muss | 2 |
 | FA-1602 | Ausleihe an Personen oder Gruppen, Reservierung für Termine (Ballmaschine für Training Di) | Muss | 2 |
 | FA-1603 | Austritt prüft offene Ausleihen (UC-204) | Muss | 2 |
+| FA-1604 | **Mängelmeldung einheitlich für Räume, Plätze und Gegenstände** (Klaus, 21.12.2026; geplant): Text, Foto, Dringlichkeit; Ablauf gemeldet, in Arbeit, weitergegeben (z. B. an die Kommune als Träger der Halle), behoben oder abgelehnt; die meldende Person erfährt das Ergebnis. Ein Mangel verweist auf genau einen Raum oder einen Gegenstand | Muss | 2 |
+| FA-1605 | **Reservieren berücksichtigt Sperren** (Klaus, 21.12.2026; geplant): Was wegen Mangel oder Prüfung gesperrt ist, lässt sich nicht reservieren; Prüffristen auch für Räume und fest eingebaute Anlagen | Muss | 2 |
 
 ## Stand der Umsetzung (20.12.2026)
 

@@ -1,20 +1,20 @@
-@page "/training/raeume"
+@page "/raeume"
 @attribute [Authorize]
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
 @inject RaumDienst Dienst
-@inject TrainingDienst Training
 
-@* Räume mit Teilflächen und Barrierefreiheit (FA-701), Ferien und Raumsperren (FA-702). *@
-<PageTitle>Räume, Plätze und Ferien – VereinPerfekt</PageTitle>
-<p><a href="training">Training und Proben</a></p>
-<h1>Räume, Plätze und Ferien</h1>
+@* Räume mit Teilflächen, Barrierefreiheit und Sperren (FA-701). Ferien stehen beim Training (Klaus, 21.12.2026). *@
+<PageTitle>Räume und Plätze – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Räume und Plätze">
+    <a href="training/belegung">Belegungsplan</a>
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
 
 <div class="spalten erfassung">
     <section aria-labelledby="liste">
-        <h2 id="liste">Räume und Plätze</h2>
+        <h2 id="liste">Übersicht</h2>
         @if (raeume.Count == 0)
         {
             <p>Noch keine Räume eingetragen.</p>
@@ -37,7 +37,7 @@
                         <a href="@($"training/belegung?raum={r.Id}")" aria-label="@($"Belegung {r.Pfad}")">Belegung</a>
                         @if (pflegen.Erlaubt)
                         {
-                            <a href="@($"training/raeume?raum={r.Id}#formular")" aria-label="@($"{r.Pfad} bearbeiten")">bearbeiten</a>
+                            <a href="@($"raeume?raum={r.Id}#formular")" aria-label="@($"{r.Pfad} bearbeiten")">bearbeiten</a>
                         }
                     </p>
                 </li>
@@ -71,63 +71,44 @@
                     <button type="submit" class="knopf">Speichern</button>
                     @if (gewaehlt is not null)
                     {
-                        <a href="training/raeume">Neuen Raum anlegen</a>
+                        <a href="raeume">Neuen Raum anlegen</a>
                     }
                 </form>
             </section>
         }
 
         <section aria-labelledby="sperren">
-            <h2 id="sperren">Ferien und gesperrte Räume</h2>
-            <p class="fussnote">In dieser Zeit fallen die Regeltermine aus. Ferien des Vereins gelten für alle Gruppen, Ferien einer Abteilung für ihre Gruppen. Regeltermine mit „auch in den Ferien“ finden statt.</p>
-            @if (einheiten.Count > 0)
+            <h2 id="sperren">Gesperrte Räume</h2>
+            <p class="fussnote">In dieser Zeit fallen alle Termine in dem Raum aus. Eine Sperre gilt auch für seine Teile; ist nur ein Teil gesperrt, ist auch der ganze Raum nicht frei.</p>
+            @if (sperren.Count == 0)
             {
-                <p><a href="training/ferien">Schulferien aus Kalenderdatei übernehmen</a></p>
-            }
-            @if (sperrzeiten.Count == 0)
-            {
-                <p>Nichts eingetragen.</p>
+                <p>Kein Raum ist gesperrt.</p>
             }
             <ul class="fundliste">
-                @foreach (var s in sperrzeiten)
+                @foreach (var s in sperren)
                 {
                     <li>
-                        <p><strong>@s.Bezeichnung</strong>: @s.Von.ToString("dd.MM.yyyy") bis @s.Bis.ToString("dd.MM.yyyy")</p>
-                        <p>@s.Wofuer</p>
-                        @if (s.DarfAufheben)
+                        <p><strong>@s.Raum</strong>: @s.Von.ToString("dd.MM.yyyy") bis @s.Bis.ToString("dd.MM.yyyy")</p>
+                        <p>@s.Bezeichnung</p>
+                        @if (pflegen.Erlaubt)
                         {
                             <form method="post" @formname="@($"aufheben-{s.Id:N}")" @onsubmit="() => AufhebenAsync(s.Id)">
                                 <AntiforgeryToken />
-                                <button type="submit" class="leise" aria-label="@($"{s.Bezeichnung} aufheben")">aufheben</button>
+                                <button type="submit" class="leise" aria-label="@($"Sperre {s.Raum} aufheben")">aufheben</button>
                             </form>
                         }
                     </li>
                 }
             </ul>
-            @if (einheiten.Count > 0 || pflegen.Erlaubt)
+            @if (pflegen.Erlaubt && raeume.Count > 0)
             {
                 <form class="formular" method="post" @formname="sperren" @onsubmit="SperrenAsync">
                     <AntiforgeryToken />
-                    <label>
-                        Wofür
-                        <select name="Wofuer">
-                            @foreach (var e in einheiten)
-                            {
-                                <option value="@($"e{e.EinheitId}")" selected="@(Wofuer == $"e{e.EinheitId}")">Ferien: @e.Name</option>
-                            }
-                            @if (pflegen.Erlaubt)
-                            {
-                                foreach (var r in raeume)
-                                {
-                                    <option value="@($"r{r.Id}")" selected="@(Wofuer == $"r{r.Id}")">Raum gesperrt: @r.Pfad</option>
-                                }
-                            }
-                        </select>
-                    </label>
-                    <label>Anlass, für alle sichtbar <input name="Anlass" value="@Anlass" maxlength="100" required placeholder="z. B. Weihnachtsferien" /></label>
+                    <RaumAuswahl Raeume="raeume" Wert="SperrRaum" Name="SperrRaum" Beschriftung="Raum oder Platz" Leer="bitte wählen" />
+                    <label>Anlass, für alle sichtbar <input name="Anlass" value="@Anlass" maxlength="100" required placeholder="z. B. Hallenboden wird erneuert" /></label>
                     <label>Erster Tag <input type="date" name="Von" value="@Von?.ToString("yyyy-MM-dd")" required /></label>
                     <label>Letzter Tag <input type="date" name="Bis" value="@Bis?.ToString("yyyy-MM-dd")" required /></label>
-                    <button type="submit">Eintragen</button>
+                    <button type="submit">Raum sperren</button>
                 </form>
             }
         </section>
@@ -136,8 +117,7 @@
 
 @code {
     private IReadOnlyList<RaumAnsicht> raeume = [];
-    private IReadOnlyList<SperrzeitAnsicht> sperrzeiten = [];
-    private IReadOnlyList<Einheitsangaben> einheiten = [];
+    private IReadOnlyList<RaumsperreAnsicht> sperren = [];
     private Freigabe pflegen = Freigabe.Nein("NICHT_GELADEN", "");
     private RaumAnsicht? gewaehlt;
     private NaechsteSchritte? schritte;
@@ -159,7 +139,7 @@
 
     [SupplyParameterFromForm] private string? Hinweis { get; set; }
 
-    [SupplyParameterFromForm] private string? Wofuer { get; set; }
+    [SupplyParameterFromForm] private Guid? SperrRaum { get; set; }
 
     [SupplyParameterFromForm] private string? Anlass { get; set; }
 
@@ -172,9 +152,8 @@
     private async Task LadenAsync()
     {
         raeume = await Dienst.ListeAsync();
-        sperrzeiten = await Dienst.SperrzeitenAsync();
+        sperren = await Dienst.SperrenAsync();
         pflegen = await Dienst.DarfPflegenAsync();
-        einheiten = await Training.PlanbareEinheitenAsync();
         gewaehlt = Guid.TryParse(RaumText, out var id) ? raeume.FirstOrDefault(r => r.Id == id) : null;
     }
 
@@ -186,13 +165,13 @@
 
     private Task SperrenAsync() => AusfuehrenAsync(async () =>
     {
-        if (Von is not { } von || Bis is not { } bis || Wofuer is not { Length: > 1 } w || !Guid.TryParse(w[1..], out var id))
+        if (Von is not { } von || Bis is not { } bis || SperrRaum is not { } raum)
         {
-            throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte auswählen, wofür die Sperre gilt, und den Zeitraum angeben.");
+            throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte Raum und Zeitraum angeben.");
         }
 
-        schritte = await Dienst.SperrenAsync(w[0] == 'e' ? id : null, w[0] == 'r' ? id : null, Anlass, von, bis);
-        (Wofuer, Anlass, Von, Bis) = (null, null, null, null);
+        schritte = await Dienst.SperrenAsync(raum, Anlass, von, bis);
+        (SperrRaum, Anlass, Von, Bis) = (null, null, null, null);
     });
 
     private Task AufhebenAsync(Guid id) => AusfuehrenAsync(async () => schritte = await Dienst.AufhebenAsync(id));
