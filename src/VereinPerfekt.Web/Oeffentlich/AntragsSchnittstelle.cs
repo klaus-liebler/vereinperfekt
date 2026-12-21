@@ -4,6 +4,7 @@ using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
+using Webkern.Oberflaeche.Botschutz;
 
 namespace VereinPerfekt.Web.Oeffentlich;
 

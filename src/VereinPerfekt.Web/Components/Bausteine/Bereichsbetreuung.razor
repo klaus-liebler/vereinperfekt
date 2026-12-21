@@ -1,0 +1,32 @@
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Instandhaltung
+@using VereinPerfekt.Application.Inventar
+@using VereinPerfekt.Domain.Inventar
+@using VereinPerfekt.Domain.Termine
+@inject InstandhaltungsDienst Dienst
+@* Zuständige für ganze Bereiche: je Raumart oder je Inventarkategorie. Nur sichtbar, wer sie festlegen darf. *@
+@if (personen.Count > 0)
+{
+    <details class="posten"><summary>Zuständige für ganze Bereiche</summary>
+        <FehlerHinweis Fehler="Fehler" />
+        <NaechsteSchritteAnzeige Schritte="Schritte" />
+        <p class="fussnote">Sie bekommen Mängel gemeldet, wenn am Objekt selbst niemand eingetragen ist. Sonst gilt die Rolle „Räume und Inventar“, danach Geschäftsführung und Vorstand.</p>
+        <ul class="fundliste">@foreach (var b in eintraege) { <li @key="b.Id"><p><strong>@b.Wofuer</strong>: @b.Wer</p><button type="button" class="leise" aria-label="@($"Zuständigkeit beenden: {b.Wofuer}, {b.Wer}")" @onclick="() => AusfuehrenAsync(() => Dienst.BetreuungBeendenAsync(b.Id))">Beenden</button></li> }</ul>
+        <Personwahl Personen="personen" Knopf="Eintragen" Gewaehlt="p => AusfuehrenAsync(() => Raeume ? Dienst.ZustaendigAsync(p, null, raumart) : Dienst.ZustaendigAsync(p, null, kategorie: kategorie))">
+            @if (Raeume) { <label>Bereich <select @bind="raumart">@foreach (var a in Enum.GetValues<Raumart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label> }
+            else { <label>Bereich <select @bind="kategorie">@foreach (var a in Enum.GetValues<Inventarkategorie>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label> }
+        </Personwahl>
+    </details>
+}
+
+@code {
+    private Raumart raumart;
+    private Inventarkategorie kategorie;
+    private IReadOnlyList<Betreuungszeile> eintraege = [];
+    private IReadOnlyList<Auswahl> personen = [];
+
+    /// <summary>Räume, sonst Inventar.</summary>
+    [Parameter] public bool Raeume { get; set; }
+
+    protected override async Task LadenAsync() => (eintraege, personen) = (await Dienst.BereichsbetreuungAsync(Raeume), await Dienst.PersonenAsync(Raeume));
+}

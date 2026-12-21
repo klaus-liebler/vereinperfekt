@@ -4,7 +4,7 @@
 @inject InventarDienst Dienst
 @inject NavigationManager Navigation
 
-@* Etiketten mit QR-Code (UC-1601), 24 auf A4. Der Code führt zur Seite des Gegenstands, dort lässt sich ein Mangel melden. *@
+@* Etiketten mit QR-Code (UC-1601), 24 auf A4. Der Code führt auf die öffentliche Seite des Gegenstands, dort lässt sich ohne Anmeldung ein Mangel melden (UC-1607). *@
 <PageTitle>Etiketten – VereinPerfekt</PageTitle>
 <div class="nur-bildschirm">
     <p><a href="inventar">Inventar</a></p>
@@ -16,12 +16,7 @@
     </form>
     <p class="fussnote">Passt auf Etikettenbögen mit 3 × 8 Etiketten (70 × 37 mm). Beim Drucken „Tatsächliche Größe“ und keine Ränder wählen.</p>
 </div>
-<ul class="etiketten">
-    @foreach (var z in zeilen)
-    {
-        <li><img src="@Webkern.Sicherheit.QrCode.SvgDatenUri(Navigation.ToAbsoluteUri($"inventar/nr/{z.Stueck.Nummer}").AbsoluteUri)" alt="" /><div><strong>@z.Nummer</strong><span>@z.Stueck.Bezeichnung</span></div></li>
-    }
-</ul>
+<Objektetiketten Etiketten="@(zeilen.Select(z => Etiketten.Neu(Navigation, z.Nummer, z.Stueck.Bezeichnung, z.Stueck.Code)).ToList())" />
 
 @code {
     private IReadOnlyList<Stueckzeile> zeilen = [];

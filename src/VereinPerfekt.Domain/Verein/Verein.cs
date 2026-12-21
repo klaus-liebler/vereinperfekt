@@ -87,6 +87,8 @@ public enum Rolle
     Kinderschutzbeauftragte,
     [Description("Gerätewart/Notenwart")]
     Geraetewart,
+    [Description("Räume und Inventar (Facility Management)")]
+    Objektbetreuung,
     [Description("Vereinsshop")]
     Shop,
     [Description("Sponsoring und Fundraising")]

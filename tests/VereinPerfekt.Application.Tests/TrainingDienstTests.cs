@@ -121,7 +121,7 @@ public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         (await leitung.ZusatzterminAsync(eJugend, Ausfalltag, new(18, 0), new(19, 0), halle, null, true, A)).Wert.Plantag.ShouldBeNull();
         var plan = await (await RaeumeAsync(db, "lena.kemper")).BelegungAsync(Heute, abbruch: A);
-        plan.Count(b => b.Doppelt).ShouldBe(2);
+        Webkern.Ressourcen.Belegungsregeln.Konflikte(plan.Eintraege, plan.Baum).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -168,8 +168,8 @@ public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
             .ShouldBe("KEINE_RAUMPFLEGE");
 
         // Raumsperren sind etwas anderes als Ferien: Raum statt Einheit, gepflegt von der Raumpflege
-        (await GrundcodeAsync(async () => await (await RaeumeAsync(db, "lena.kemper")).SperrenAsync(halle, "x", Heute, Heute, A))).ShouldBe("KEINE_RAUMPFLEGE");
-        await raeume.SperrenAsync(halle, "Boden wird erneuert", Heute, Heute.AddDays(2), A);
+        (await GrundcodeAsync(async () => await (await RaeumeAsync(db, "lena.kemper")).SperrenAsync(halle, "x", Heute, Heute, abbruch: A))).ShouldBe("KEINE_RAUMPFLEGE");
+        await raeume.SperrenAsync(halle, "Boden wird erneuert", Heute, Heute.AddDays(2), abbruch: A);
         var sperre = (await raeume.SperrenAsync(A)).Single(s => s.RaumId == halle);
         (await Ferien(db, jonas).ListeAsync(A)).ShouldNotContain(f => f.Bezeichnung == sperre.Bezeichnung);
         await raeume.AufhebenAsync(sperre.Id, A);

@@ -1,0 +1,45 @@
+@page "/o/{Code}"
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Instandhaltung
+@using VereinPerfekt.Web.Oeffentlich
+@inject InstandhaltungsDienst Dienst
+
+@* Ziel des QR-Codes auf dem Etikett (UC-1607): ohne Anmeldung nur Name, Ort und „Mangel melden“, angemeldet auch der Weg zu allen Daten. *@
+<PageTitle>@(objekt?.Name ?? "Unbekannter Code") – VereinPerfekt</PageTitle>
+@if (objekt is not { } o)
+{
+    <h1>Unbekannter Code</h1>
+    <p>Zu diesem Etikett gibt es nichts (mehr). Bitte den Code prüfen.</p>
+}
+else
+{
+    <h1>@o.Name</h1>
+    @if (o.Ort is { } ort) { <p>@ort</p> }
+    <AuthorizeView>
+        <Authorized>
+            <p class="knopfreihe"><a class="knopf" href="@o.Ziel.Seite">Alle Angaben</a>
+                @if (o.Ziel.RaumId is { } raum) { <a href="raeume/reservieren?raum=@raum">Reservieren</a> <a href="training/belegung?raum=@raum">Belegung</a> }
+                else { <a href="@o.Ziel.Seite#reserviert">Reservieren</a> }</p>
+        </Authorized>
+    </AuthorizeView>
+    <h2>Mangel melden</h2>
+    <AuthorizeView>
+        <Authorized Context="angemeldet"><Mangelmeldung Adresse="@Mangelschnittstelle.Meldeadresse(o.Code)" Formularklasse="formular" Sperrfrage="@Sperrfrage(o)" Hinweis="@Akut" /></Authorized>
+        <NotAuthorized Context="gast">
+            <Mangelmeldung Adresse="@Mangelschnittstelle.Meldeadresse(o.Code)" Formularklasse="formular" Sperrfrage="@Sperrfrage(o)" Kontaktfrage
+                           Hinweis="@($"{Akut} Telefon oder E-Mail sehen nur die Zuständigen; wir löschen beides nach der Erledigung mit den Fotos.")" />
+            <p><a href="anmelden?ReturnUrl=@Uri.EscapeDataString($"/o/{o.Code}")">Anmelden</a>, um zu reservieren und alle Angaben zu sehen.</p>
+        </NotAuthorized>
+    </AuthorizeView>
+}
+
+@code {
+    private const string Akut = "Bei akuter Gefahr bitte alle fernhalten und gleich anrufen, im Notfall 112.";
+    private Objektseite? objekt;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    private static string Sperrfrage(Objektseite o) => o.Ziel.RaumId is null ? "Sollte bis zur Reparatur nicht benutzt werden" : "Der Raum sollte bis zur Reparatur nicht benutzt werden";
+
+    protected override async Task OnInitializedAsync() => objekt = await Dienst.ObjektAsync(Code);
+}

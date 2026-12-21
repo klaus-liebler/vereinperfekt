@@ -65,6 +65,9 @@ public static class VereinPerfektBefehle
             .Formular("Termin anlegen", "training/neu", "regeltermin zusatztermin training probe neu hallenzeit", nummer: 41)
             .Ansicht("Belegungsplan", "training/belegung", "halle platz raum belegt frei doppelt belegung", nummer: 42)
             .Ansicht("Räume und Plätze", "raeume", "halle hallenteil platz proberaum bühne sperren gesperrt barrierefrei", nummer: 43)
+            .Formular("Raum reservieren", "raeume/reservieren", "freien raum finden buchen belegen reservierung anfrage freigeben sitzung feier", nummer: 75)
+            .Ansicht("Ausstattung der Räume", "raeume/ausstattung", "merkmal beamer boden fläche kapazität personen", nummer: 76)
+            .Ansicht("Etiketten für Räume", "raeume/etiketten", "qr code tür aufkleber mangel melden", nummer: 77)
             .Ansicht("Ferien", "training/ferien", "ferien importieren trainingsfrei schulferien kalenderdatei ical ics hochladen bundesland", nummer: 44))
         .Bereich("Versammlungen", g => g
             .Ansicht("Versammlungen", "versammlungen", "mitgliederversammlung jahreshauptversammlung vorstandssitzung tagesordnung einladung antrag abstimmung", nummer: 60)

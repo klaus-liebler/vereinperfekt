@@ -327,7 +327,10 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Regeltermin`, `Regelterminangaben` | Stammsatz (Gruppe), bitemporal | Wochentag, Beginn, Ende, Raum; „ab Datum ändern“ ist eine neue Version, die Gültigkeit ist die Saison |
 | `Gruppentermin` | Arbeitsdaten | ein einzelner Termin, über den etwas bekannt ist: Abweichung eines Regeltermins an einem Tag oder Zusatztermin; abgesagt = beendet |
 | `Ferienzeit` | Arbeitsdaten | Ferien einer Einheit und ihrer Gruppen; `Importkennung` = UID der Kalenderdatei |
-| `Raumsperre` | Arbeitsdaten | gesperrter Raum samt Teilen; seit 21.12.2026 von den Ferien getrennt (vorher gemeinsam in `Sperrzeit`) |
+| `Raumsperre` | Arbeitsdaten | gesperrter Raum samt Teilen; seit 21.12.2026 von den Ferien getrennt (vorher gemeinsam in `Sperrzeit`); auf Wunsch wegen eines Mangels (`MangelId`), dann endet sie mit ihm |
+| `Raumreservierung` | Arbeitsdaten | Raum, Person, Zeitraum, Zweck; `FreigegebenDurchId` leer = Anfrage, die den Raum schon freihält |
+| `Raumkapazitaet` | Arbeitsdaten | Personenzahl je Raum und Nutzung |
+| `Merkmal`, `Merkmalauswahl`, `Raummerkmal` | Arbeitsdaten | Katalog des Vereins, seine Auswahlwerte und der Wert je Raum (Prüfbedingung: genau eine Wertspalte) |
 | `Gruppeneinstellung` | bitemporal | Zusagepflicht einer Gruppe; ohne Zeile gilt Abmelden |
 | `Rueckmeldung` | Ereignis | Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Termin (Prüfbedingung: genau eins); die letzte gilt |
 | `Vertretungsanfrage` | Arbeitsdaten | Frage an eine Person, einen Termin zu leiten, mit Antwort; beendet = erledigt. Eindeutig: eine laufende Anfrage je Person und höchstens eine Zusage je Termin |
@@ -338,6 +341,9 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Gastbesuch` | Arbeitsdaten | Gast war bei diesem Termin; keine Zeile = nicht da |
 | `Anwesenheit` | Arbeitsdaten | eine Zeile je Termin und Person mit Rolle und Stand; Minuten nur und immer bei anwesender Leitung (Prüfbedingung) |
 
+- Es gibt keine gemeinsame Tabelle „Ressource“ für Räume und Gegenstände: Räume sind bitemporal und haben Teilflächen, Gegenstände Nummer, Wert und Ausleihe. Gemeinsam sind die
+  Tabellen der Instandhaltung (nächster Abschnitt) und die Regeln in `Webkern.Ressourcen` (Überschneidung im Raumbaum, Mangelablauf, Prüfintervall), dazu die Bausteine
+  `Wochenplan`, `Mangelliste`, `Pruefliste`, `Mangelmeldung` und `Objektetiketten` in `Webkern.Oberflaeche`; webkern selbst hat keine Tabellen.
 - Abweichung und Zusatztermin sind eine Tabelle (Prüfbedingung: Regeltermin xor Einheit), damit spätere Angaben zum einzelnen Termin
   (Zusagen, Anwesenheit) genau ein Ziel haben. Die Zeile entsteht erst, wenn es zu dem Tag etwas zu speichern gibt.
 - Wer zu einer Probe eingeladen ist, wird aus Probenplan und Besetzung berechnet und nie gespeichert. Das Notenarchiv (UC-1605) soll später auf
@@ -355,6 +361,19 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 - Ein Training ist keine `Veranstaltung`: Diese trägt einmalige Anlässe mit Programmpunkten, Fundsachen und Mitfahrbörse.
 - Doppelbelegung wird nach dem Schreiben in derselben Transaktion geprüft; die Sperre `raumbelegung` ordnet gleichzeitige Änderungen.
   Ohne Einverständnis wird zurückgerollt. Eine Datenbankbedingung kann das nicht leisten, weil Serien, Ausfälle und Teilflächen berechnet sind.
+
+## Instandhaltung von Räumen und Gegenständen (Modul 7 und 16)
+
+| Tabelle | Zeitlichkeit | Inhalt |
+| --- | --- | --- |
+| `Mangel` | Arbeitsdaten | Raum xor Gegenstand, Text, Dringlichkeit, „nicht benutzen“, freiwilliger Kontakt; beendet = behoben oder abgelehnt |
+| `Mangelschritt` | Ereignis | nächster Stand mit Bemerkung (Grund im Vorgang); der Stand eines Mangels ist der letzte Schritt und wird nicht gespeichert |
+| `Mangelbild` | Arbeitsdaten | Foto zum Mangel (Verweis auf `Bild`) |
+| `Prueffrist`, `Pruefung` | Arbeitsdaten, Ereignis | Raum xor Gegenstand, Abstand in Monaten, fester Stichtag; Fälligkeit wird aus den Prüfungen berechnet |
+| `Betreuung` | Arbeitsdaten | wer zuständig ist: genau eines von Raum, Gegenstand, Raumart, Inventarkategorie (FA-1606) |
+
+`Raum.Code` und `Inventarstueck.Code` sind die acht Zeichen auf dem Etikett (`/o/{code}`, ohne verwechselbare Zeichen); die Inventarnummer bleibt daneben. Bot-Schutz
+(`AddBotschutz`, `Rechenaufgaben`) und der Annahmeweg für Meldungen (`MapMangelmeldung`) liegen seit 21.12.2026 in `Webkern.Oberflaeche`; der Mitgliedsantrag nutzt sie mit.
 
 ## Einbettung in Vereinswebsites
 

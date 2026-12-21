@@ -1,0 +1,77 @@
+@page "/raeume/ausstattung"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Termine
+@inject AusstattungsDienst Dienst
+@inject RaumDienst Raeume
+
+@* Katalog der Ausstattungsmerkmale: jeder Verein legt fest, was er zu seinen Räumen wissen will (FA-701). *@
+<PageTitle>Ausstattung der Räume – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Ausstattung der Räume" Zurueck="raeume" ZurueckText="Räume und Plätze" Unterzeile="Merkmale, die sich bei jedem Raum eintragen lassen" />
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<ul class="fundliste">
+    @foreach (var k in katalog)
+    {
+        <li @key="k.Merkmal.Id">
+            <p><strong>@k.Merkmal.Name</strong> (@Art(k)), bei @k.Raeume @(k.Raeume == 1 ? "Raum" : "Räumen")@(k.Merkmal.GiltFuerTeile ? ", gilt auch für Teile" : "")</p>
+            @if (darf)
+            {
+                <details><summary aria-label="@($"{k.Merkmal.Name} bearbeiten")">Bearbeiten</summary>
+                    @if (k.Merkmal.Typ == Merkmalstyp.Auswahl)
+                    {
+                        <ul class="fundliste">@foreach (var w in k.Auswahl) { <li @key="w.Id"><p>@w.Name</p><button type="button" class="leise" aria-label="@($"{w.Name} nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.AuswahlBeendenAsync(w.Id))">nicht mehr anbieten</button></li> }</ul>
+                        <form class="filter" @onsubmit="() => WertAsync(k.Merkmal.Id)" @onsubmit:preventDefault><label>Neuer Wert <input maxlength="100" required @bind="wert" /></label><button type="submit" class="leise">Ergänzen</button></form>
+                    }
+                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.MerkmalBeendenAsync(k.Merkmal.Id))">@k.Merkmal.Name bei allen Räumen entfernen</button></details>
+            }
+        </li>
+    }
+</ul>
+@if (katalog.Count == 0) { <p>Noch keine Merkmale.</p> }
+@if (darf)
+{
+    <h2>Neues Merkmal</h2>
+    <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+        <label>Name <input maxlength="100" required @bind="name" placeholder="z. B. Beamer, Boden, Tribüne" /></label>
+        <label>Art <select @bind="typ"><option value="@Merkmalstyp.JaNein">ja oder nein</option><option value="@Merkmalstyp.Auswahl">Auswahl</option><option value="@Merkmalstyp.Zahl">Zahl</option><option value="@Merkmalstyp.Text">Text</option></select></label>
+        @if (typ == Merkmalstyp.Zahl) { <label>Einheit (freiwillig) <input maxlength="20" class="schmal" @bind="einheit" placeholder="z. B. m²" /></label> }
+        @if (typ == Merkmalstyp.Auswahl) { <label>Werte, einer je Zeile <textarea rows="4" required @bind="werte"></textarea></label> }
+        <label class="auswahl"><input type="checkbox" @bind="teile" /> Gilt auch für Teile des Raums (z. B. Boden)</label>
+        <button type="submit" class="knopf">Anlegen</button>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<Merkmalzeile> katalog = [];
+    private bool darf, teile;
+    private string? name, einheit, werte, wert;
+    private Merkmalstyp typ;
+
+    private static string Art(Merkmalzeile k) => k.Merkmal.Typ switch
+    {
+        Merkmalstyp.JaNein => "ja oder nein",
+        Merkmalstyp.Auswahl => string.Join(", ", k.Auswahl.Select(a => a.Name)),
+        Merkmalstyp.Zahl => k.Merkmal.Einheit is { } e ? $"Zahl in {e}" : "Zahl",
+        _ => "Text",
+    };
+
+    protected override async Task LadenAsync() => (katalog, darf) = (await Dienst.KatalogAsync(), (await Raeume.DarfPflegenAsync()).Erlaubt);
+
+    private async Task AnlegenAsync()
+    {
+        if (await AusfuehrenAsync(() => Dienst.MerkmalAnlegenAsync(name, typ, einheit, teile, (werte ?? "").Split('\n'))))
+        {
+            (name, einheit, werte, teile, typ) = (null, null, null, false, default);
+        }
+    }
+
+    private async Task WertAsync(Guid id)
+    {
+        if (await AusfuehrenAsync(() => Dienst.AuswahlErgaenzenAsync(id, wert)))
+        {
+            wert = null;
+        }
+    }
+}

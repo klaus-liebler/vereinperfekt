@@ -13,7 +13,7 @@ namespace VereinPerfekt.Application.Tests;
 /// <summary>Tatsächlicher Ablauf der Spiele (FA-816) und Vereinszeichen (FA-815).</summary>
 public class SpielablaufDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
-    private static readonly byte[] Png = [0x89, .. "PNG\r\n\u001a\n"u8, .. new byte[60]];
+    private static readonly byte[] Png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==");
 
     private static CancellationToken A => TestContext.Current.CancellationToken;
 

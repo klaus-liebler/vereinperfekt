@@ -1,0 +1,9 @@
+@using VereinPerfekt.Application.Instandhaltung
+@* Anstehende Prüfungen mehrerer Objekte. *@
+<ul>@foreach (var p in Pruefungen) { <li @key="p.Id"><a href="@p.Ziel.Seite">@p.Wo</a>: @p.Name, @(p.Zustand == Pruefzustand.NichtBestanden ? "nicht bestanden, Nachprüfung nötig" : $"{(p.Faellig < Heute ? "überfällig seit" : "fällig am")} {p.Faellig:dd.MM.yyyy}")</li> }</ul>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Pruefzeile> Pruefungen { get; set; } = [];
+
+    [Parameter, EditorRequired] public DateOnly Heute { get; set; }
+}

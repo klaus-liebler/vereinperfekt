@@ -23,6 +23,9 @@ public enum Raumart
 public class Raum
 {
     public Guid Id { get; set; } = Ids.Neu();
+
+    /// <summary>Öffentlicher Code auf dem Etikett mit QR-Code (<c>/o/{code}</c>); kein Geheimnis und kein Recht.</summary>
+    public string Code { get; set; } = Webkern.Ressourcen.Objektcode.Neu();
 }
 
 /// <summary>Name, Einordnung und Barrierefreiheit eines Raums, versioniert. Teilflächen (Drittelhalle) verweisen auf den Raum, zu dem sie gehören.</summary>
@@ -157,4 +160,7 @@ public class Ferienzeit : Ausfallzeit
 public class Raumsperre : Ausfallzeit
 {
     public Guid RaumId { get; set; }
+
+    /// <summary>Gesperrt wegen dieses Mangels; ist er behoben, endet die Sperre von selbst. Leer = anderer Anlass.</summary>
+    public Guid? MangelId { get; set; }
 }

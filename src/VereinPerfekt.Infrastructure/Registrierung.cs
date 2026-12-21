@@ -101,6 +101,9 @@ public static class Registrierung
         dienste.AddSingleton(new Application.Kern.OeffentlicheAdresse((konfiguration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/").TrimEnd('/')));
         dienste.AddScoped<HeuteDienst>();
         dienste.AddScoped<RaumDienst>();
+        dienste.AddScoped<AusstattungsDienst>();
+        dienste.AddScoped<ReservierungsDienst>();
+        dienste.AddScoped<Application.Instandhaltung.InstandhaltungsDienst>();
         dienste.AddScoped<Application.Suche.Allessuche>();
         dienste.AddScoped<FerienDienst>();
         dienste.AddScoped<AnwesenheitDienst>();

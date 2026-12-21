@@ -3,6 +3,7 @@
 @page "/inventar/nr/{Nummer:int}"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@using VereinPerfekt.Application.Instandhaltung
 @using VereinPerfekt.Application.Inventar
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Finanzen
@@ -10,6 +11,7 @@
 @inject InventarDienst Dienst
 @inject AusleiheDienst Ausleihen
 @inject RaumDienst Raeume
+@inject InstandhaltungsDienst Instandhaltung
 @inject NavigationManager Navigation
 
 @* Ein Gegenstand; hierher führt auch der QR-Code auf dem Etikett (UC-1603). *@
@@ -35,25 +37,8 @@
     </dl>
     @if (stueck.Text is { } text) { <p class="umbruch">@text</p> }
 
-    @if (x.Maengel.Count > 0)
-    {
-        <section aria-labelledby="maengel"><h2 id="maengel">Offene Mängel</h2>
-            <ul class="fundliste">@foreach (var mangel in x.Maengel)
-            {
-                <li @key="mangel.Id"><p>@mangel.Text<br /><small>gemeldet am @mangel.Seit.ToString("dd.MM.yyyy")@(mangel.Gesperrt ? ", bis zur Reparatur gesperrt" : "")</small></p>
-                    @if (pflegt) { <button type="button" aria-label="@($"{mangel.Text}: behoben")" @onclick="() => AusfuehrenAsync(() => Dienst.BehobenAsync(mangel.Id, null))">Behoben</button> }</li>
-            }</ul></section>
-    }
-
     @if (!stueck.Beendet)
     {
-        <details class="posten"><summary>Mangel melden</summary>
-            <form class="formular" @onsubmit="MeldenAsync" @onsubmit:preventDefault>
-                <label>Was ist kaputt oder fehlt? <input maxlength="200" required @bind="mangelText" /></label>
-                <label class="auswahl"><input type="checkbox" @bind="gesperrt" /> Nicht mehr benutzen, bis es repariert ist</label>
-                <button type="submit">Melden</button>
-            </form></details>
-
         @if (pflegt)
         {
             <section aria-labelledby="ausleihe"><h2 id="ausleihe">Ausleihe</h2>
@@ -114,28 +99,9 @@
         </section>
     }
 
+    @if (stand is { } st && !stueck.Beendet) { <Instandhaltungsblock Stand="st" Aktion="AusfuehrenAsync" /> }
     @if (pflegt && !stueck.Beendet)
     {
-        <section aria-labelledby="pruefungen"><h2 id="pruefungen">Prüfungen und Wartung</h2>
-            <ul class="fundliste">@foreach (var p in x.Pruefungen)
-            {
-                <li @key="p.Id"><p><strong>@p.Name</strong> alle @p.Monate Monate, <span class="status @(p.Faellig < Dienst.Heute ? "offen" : "ok")">@(p.Faellig < Dienst.Heute ? "überfällig seit" : "fällig am") @p.Faellig.ToString("dd.MM.yyyy")</span>@(p.Letzte is { } l ? $"; zuletzt {l.Am:dd.MM.yyyy}, {(l.Bestanden ? "bestanden" : "nicht bestanden")} ({l.Grund})" : "")</p>
-                    <details><summary>Prüfung eintragen</summary>
-                        <form class="formular" @onsubmit="() => GeprueftAsync(p.Id)" @onsubmit:preventDefault>
-                            <label>Tag <input type="date" required @bind="geprueftAm" /></label>
-                            <label>Wer hat geprüft, was fiel auf? <input maxlength="200" required @bind="befund" /></label>
-                            <label class="auswahl"><input type="checkbox" @bind="bestanden" /> Bestanden</label>
-                            <p class="knopfreihe"><button type="submit">Eintragen</button> <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.PrueffristBeendenAsync(p.Id))">Nicht mehr prüfen</button></p>
-                        </form></details></li>
-            }</ul>
-            <details class="posten"><summary>Prüffrist hinzufügen</summary>
-                <form class="formular" @onsubmit="FristAsync" @onsubmit:preventDefault>
-                    <label>Was wird geprüft? <input maxlength="200" required @bind="fristName" placeholder="z. B. Elektroprüfung, Batterie, Stimmen" /></label>
-                    <label>Alle wie viele Monate? <input type="number" min="1" max="240" inputmode="numeric" class="schmal" required @bind="monate" /></label>
-                    <label>Zum ersten Mal fällig am <input type="date" required @bind="erstesMal" /></label>
-                    <button type="submit">Hinzufügen</button>
-                </form><p class="fussnote">⚑ Welche Fristen gelten, sagen Hersteller, Versicherung und Unfallkasse.</p></details>
-        </section>
         <details class="posten"><summary>Foto</summary>
             <Fotowahl Adresse="@(stueck.BildId is { } foto ? $"inventar/bild/{foto}" : null)" Alternativtext="@x.Zeile.Alternativtext" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.BildSetzenAsync(stueck.Id, inhalt, alt))" /></details>
     }
@@ -193,15 +159,14 @@
     private IReadOnlyList<RaumAnsicht> raeume = [];
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
-    private string? mangelText, befund, fristName, verbleib;
+    private string? mangelText, verbleib;
+    private Instandhaltungsstand? stand;
     private string an = "";
-    private bool gesperrt, bestanden = true;
+    private bool gesperrt;
     private DateOnly? bis;
-    private DateOnly geprueftAm, erstesMal;
     private DateTime? von, reserviertBis;
     private Guid? regeltermin, gruppe;
     private decimal? kaution;
-    private int monate = 12;
 
     [Parameter] public Guid? Id { get; set; }
 
@@ -214,7 +179,6 @@
         try
         {
             darf ??= await Dienst.DarfPflegenAsync();
-            (geprueftAm, erstesMal) = (Dienst.Heute, Dienst.Heute);
             if (Nummer is { } n)
             {
                 Id = await Dienst.FindenAsync(n) ?? throw new FachlicherFehler("UNBEKANNT", $"Die Nummer {Inventarregeln.Nummer(n)} ist nicht vergeben.", abhilfe: new("Zum Inventar", "inventar"));
@@ -243,6 +207,7 @@
 
         a = await Dienst.StueckAsync(id);
         m = await Ausleihen.MoeglichkeitenAsync(id);
+        stand = a.Zeile.Stueck.Beendet ? null : await Instandhaltung.StandAsync(Ziel.Stueck(id));
         var s = a.Zeile.Stueck;
         bis = a.Zeile.Ausleihe?.Bis;
         e = new()
@@ -274,13 +239,6 @@
         return r;
     });
 
-    private Task MeldenAsync() => AusfuehrenAsync(async () =>
-    {
-        var r = await Dienst.MeldenAsync(Id!.Value, mangelText, gesperrt);
-        (mangelText, gesperrt) = (null, false);
-        return r;
-    });
-
     private Task ZurueckAsync(Ausleihzeile z) => AusfuehrenAsync(async () =>
     {
         var r = await Ausleihen.ZurueckAsync(z.Id, mangelText, gesperrt);
@@ -295,33 +253,22 @@
         return r;
     });
 
-    private Task FristAsync() => AusfuehrenAsync(async () =>
-    {
-        var r = await Dienst.PrueffristAsync(Id!.Value, fristName, monate, erstesMal);
-        fristName = null;
-        return r;
-    });
-
-    private Task GeprueftAsync(Guid frist) => AusfuehrenAsync(async () =>
-    {
-        var r = await Dienst.GeprueftAsync(frist, geprueftAm, bestanden, befund);
-        (befund, bestanden) = (null, true);
-        return r;
-    });
-
     private Task AusmusternAsync() => AusfuehrenAsync(() => Dienst.AusmusternAsync(Id!.Value, verbleib));
 
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
+    private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
         try
         {
-            schritte = await aktion();
+            schritte = aktion is null ? null : await aktion();
             await LadenAsync();
         }
         catch (FachlicherFehler f)
         {
             fehler = f;
         }
+
+        StateHasChanged();   // Unterbausteine rufen das als Parameter auf
+        return fehler is null;
     }
 }

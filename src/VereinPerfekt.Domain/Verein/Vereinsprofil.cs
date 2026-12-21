@@ -65,7 +65,7 @@ public enum Aufbewahrungsart
     /// <summary>Anmeldungen zu Läufen und Kartenkäufe: Name und Kontakt so viele Tage nach der Veranstaltung; Namen mit Einwilligung bleiben in der Ergebnisliste.</summary>
     Bestellungen,
 
-    /// <summary>Ausleihen aus dem Inventar: Löschung so viele Tage nach der Rückgabe.</summary>
+    /// <summary>Ausleihen, Raumreservierungen und Fotos von Mängeln: Löschung so viele Tage nach Rückgabe, Ende oder Erledigung.</summary>
     Ausleihen,
 }
 
@@ -96,7 +96,7 @@ public class Aufbewahrungsfrist : BitemporaleVersion
 /// <param name="Anwesenheit">Anwesenheit und Rückmeldungen: Löschung so viele Tage nach dem Termin; Abrechnungen behalten eigene Belege.</param>
 /// <param name="Gaeste">Gäste und Probetraining: Löschung so viele Tage nach dem Besuch (Klaus, 20.12.2026).</param>
 /// <param name="Bestellungen">Anmeldungen zu Läufen und Kartenkäufe: Löschung so viele Tage nach der Veranstaltung, Vorgabe wie bei Gästen.</param>
-/// <param name="Ausleihen">Ausleihen aus dem Inventar: Löschung so viele Tage nach der Rückgabe.</param>
+/// <param name="Ausleihen">Ausleihen, Raumreservierungen und Fotos von Mängeln: Löschung so viele Tage nach Rückgabe, Ende oder Erledigung.</param>
 public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen, int Nachrichten, int Teilhabezugriffe, int Anwesenheit, int Gaeste, int Bestellungen, int Ausleihen)
 {
     public const int Hoechstens = 730;

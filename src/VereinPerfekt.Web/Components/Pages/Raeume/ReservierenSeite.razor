@@ -1,0 +1,140 @@
+@page "/raeume/reservieren"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Inventar
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject ReservierungsDienst Dienst
+@inject AusstattungsDienst Ausstattung
+
+@* Freien Raum finden und außerhalb der Gruppentermine reservieren (UC-708). *@
+<PageTitle>Raum reservieren – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Raum reservieren" Zurueck="raeume" ZurueckText="Räume und Plätze" Unterzeile="@(rechte is null ? null : rechte.Direkt ? "Sofort reserviert, wenn der Raum frei ist" : "Ihre Anfrage wird freigegeben; so lange bleibt der Raum frei gehalten")">
+    <a href="training/belegung">Belegungsplan</a>
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<form class="filter" @onsubmit="SuchenAsync" @onsubmit:preventDefault>
+    <label>Von <input type="datetime-local" required @bind="von" @bind:after="VonGeaendert" /></label>
+    <label>Bis <input type="datetime-local" required @bind="bis" /></label>
+    <label>Nutzung <select @bind="nutzung"><option value="">egal</option>@foreach (var n in Enum.GetValues<Raumnutzung>()) { <option value="@n">@Anzeige.Text(n)</option> }</select></label>
+    @if (nutzung is not null) { <label>Personen <input type="number" min="1" inputmode="numeric" class="schmal" @bind="personen" /></label> }
+    <label class="auswahl"><input type="checkbox" @bind="stufenlos" /> stufenlos</label>
+    @foreach (var k in jaNein)
+    {
+        <label class="auswahl" @key="k.Merkmal.Id"><input type="checkbox" checked="@merkmale.Contains(k.Merkmal.Id)" @onchange="e => { if (e.Value is true) { merkmale.Add(k.Merkmal.Id); } else { merkmale.Remove(k.Merkmal.Id); } }" /> @k.Merkmal.Name</label>
+    }
+    <button type="submit" class="knopf">Räume suchen</button>
+</form>
+@if (vorschlaege is { } v)
+{
+    var frei = v.Where(x => x.Hindernis is null).ToList();
+    <h2 role="status">@(frei.Count == 0 ? "Nichts frei" : frei.Count == 1 ? "1 Raum ist frei" : $"{frei.Count} Räume sind frei")</h2>
+    @if (frei.Count > 0)
+    {
+        <form class="formular" @onsubmit="ReservierenAsync" @onsubmit:preventDefault>
+            <fieldset><legend>Raum</legend>
+                @foreach (var x in frei)
+                {
+                    <label class="auswahl" @key="x.Raum.Id"><input type="radio" name="raum" value="@x.Raum.Id" checked="@(raum == x.Raum.Id)" @onchange="() => raum = x.Raum.Id" />
+                        <span><strong>@x.Raum.Pfad</strong>@(x.Platz is { } p ? $", bis {p} Personen" : "")@foreach (var h in x.Hinweise) { <br /><small>@h</small> }</span></label>
+                }
+            </fieldset>
+            <label>Wofür? <input maxlength="200" required @bind="zweck" placeholder="z. B. Vorstandssitzung" /></label>
+            @if (mitglieder.Count > 0) { <label>Für wen? <select @bind="person"><option value="">für mich</option>@foreach (var m in mitglieder) { <option value="@m.Id">@m.Name</option> }</select></label> }
+            <button type="submit" class="knopf" disabled="@(raum is null)">@(rechte?.Direkt == true ? "Reservieren" : "Anfragen")</button>
+        </form>
+    }
+    @if (v.Count > frei.Count)
+    {
+        <details class="posten"><summary>Nicht möglich (@(v.Count - frei.Count))</summary><ul>@foreach (var x in v.Where(x => x.Hindernis is not null)) { <li @key="x.Raum.Id"><strong>@x.Raum.Pfad</strong>: @x.Hindernis</li> }</ul></details>
+    }
+}
+
+<section aria-labelledby="reservierungen"><h2 id="reservierungen">@(rechte?.Verwaltet == true ? "Reservierungen und Anfragen" : "Meine Reservierungen")</h2>
+    @if (liste.Count == 0) { <p>Keine.</p> }
+    <ul class="fundliste">
+        @foreach (var r in liste)
+        {
+            <li @key="r.Id"><p><strong><a href="raeume/@r.RaumId">@r.Raum</a></strong> <span class="status @(r.Freigegeben ? "ok" : "offen")">@(r.Freigegeben ? "reserviert" : "angefragt")</span><br />
+                    @r.Wann, @r.Zweck@(r.Eigene ? "" : $", {r.Wer}")</p>
+                @if (rechte?.Verwaltet == true && !r.Freigegeben) { <button type="button" aria-label="@($"Freigeben: {r.Raum}, {r.Wann}")" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(r.Id))">Freigeben</button> }
+                @if (r.Eigene) { <button type="button" class="leise" aria-label="@($"Zurückziehen: {r.Raum}, {r.Wann}")" @onclick="() => AusfuehrenAsync(() => Dienst.AufhebenAsync(r.Id, null))">Zurückziehen</button> }
+                else
+                {
+                    <details><summary>@(r.Freigegeben ? "Aufheben" : "Ablehnen")</summary>
+                        <form class="filter" @onsubmit="() => AufhebenAsync(r.Id)" @onsubmit:preventDefault><label>Warum? <input maxlength="200" required @bind="grund" /></label><button type="submit" class="leise">@(r.Freigegeben ? "Aufheben" : "Ablehnen")</button></form></details>
+                }
+            </li>
+        }
+    </ul>
+</section>
+
+@code {
+    private Reservierungsrechte? rechte;
+    private IReadOnlyList<Merkmalzeile> jaNein = [];
+    private IReadOnlyList<Auswahl> mitglieder = [];
+    private IReadOnlyList<Raumreservierungszeile> liste = [];
+    private IReadOnlyList<Raumvorschlag>? vorschlaege;
+    private readonly HashSet<Guid> merkmale = [];
+    private DateTime von, bis;
+    private Raumnutzung? nutzung;
+    private int? personen;
+    private bool stufenlos;
+    private Guid? raum, person;
+    private string? zweck, grund;
+
+    [SupplyParameterFromQuery(Name = "raum")] private string? RaumText { get; set; }
+
+    [SupplyParameterFromQuery(Name = "am")] private string? Am { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        if (rechte is null)
+        {
+            rechte = await Dienst.RechteAsync();
+            mitglieder = await Dienst.PersonenAsync();
+            jaNein = (await Ausstattung.KatalogAsync()).Where(k => k.Merkmal.Typ == Merkmalstyp.JaNein).ToList();
+            var tag = DateOnly.TryParseExact(Am, "yyyy-MM-dd", out var d) && d >= Dienst.Heute ? d : Dienst.Heute.AddDays(1);
+            (von, bis) = (tag.ToDateTime(new(19, 0)), tag.ToDateTime(new(21, 0)));
+            raum = Guid.TryParse(RaumText, out var r) ? r : null;
+        }
+
+        liste = await Dienst.ListeAsync();
+    }
+
+    /// <summary>Das Ende zieht mit, solange es sonst vor dem Beginn läge.</summary>
+    private void VonGeaendert() => bis = bis <= von ? von.AddHours(2) : bis;
+
+    private async Task SuchenAsync()
+    {
+        vorschlaege = null;
+        IReadOnlyList<Raumvorschlag>? gefunden = null;
+        if (await AusfuehrenAsync(async () =>
+        {
+            gefunden = await Dienst.VorschlaegeAsync(new(von, bis, nutzung, nutzung is null ? null : personen, stufenlos, merkmale));
+            return null!;
+        }))
+        {
+            vorschlaege = gefunden;
+            raum = vorschlaege!.Any(x => x.Raum.Id == raum && x.Hindernis is null) ? raum : null;
+        }
+    }
+
+    private async Task ReservierenAsync()
+    {
+        if (raum is { } r && await AusfuehrenAsync(() => Dienst.ReservierenAsync(r, von, bis, zweck, person)))
+        {
+            (vorschlaege, zweck, person) = (null, null, null);
+        }
+    }
+
+    private async Task AufhebenAsync(Guid id)
+    {
+        if (await AusfuehrenAsync(() => Dienst.AufhebenAsync(id, grund)))
+        {
+            grund = null;
+        }
+    }
+}

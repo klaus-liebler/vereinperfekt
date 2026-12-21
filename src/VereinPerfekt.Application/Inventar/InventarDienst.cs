@@ -3,12 +3,14 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Finanzen;
+using VereinPerfekt.Application.Instandhaltung;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Inventar;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Ressourcen;
 
 namespace VereinPerfekt.Application.Inventar;
 
@@ -17,11 +19,6 @@ public sealed record Stueckangaben(string? Bezeichnung, Inventarkategorie Katego
 
 /// <param name="Wer">An wen; den Namen einer Person sehen nur Gerätewart, sie selbst und ihre Eltern, eine Gruppe alle.</param>
 public sealed record Ausleihzeile(Guid Id, Guid StueckId, int Nummer, string Bezeichnung, Guid? PersonId, string? Wer, DateOnly Seit, DateOnly? Bis, int? KautionCent, bool Ueberfaellig, DateOnly? Zurueck);
-
-public sealed record Mangelzeile(Guid Id, Guid StueckId, int Nummer, string Bezeichnung, string Text, bool Gesperrt, DateOnly Seit);
-
-/// <param name="Letzte">Tag und Ergebnis der letzten Prüfung.</param>
-public sealed record Pruefzeile(Guid Id, Guid StueckId, int Nummer, string Bezeichnung, string Name, int Monate, DateOnly Faellig, (DateOnly Am, bool Bestanden, string? Grund)? Letzte);
 
 public sealed record Stueckzeile(Inventarstueck Stueck, string Ort, string? Alternativtext, Ausleihzeile? Ausleihe, int Maengel, bool Gesperrt, DateOnly? NaechstePruefung)
 {
@@ -35,12 +32,12 @@ public sealed record Inventaransicht(Freigabe Pflegen, IReadOnlyList<Stueckzeile
 /// <param name="Frueher">Zurückgegebene Ausleihen, nur für Gerätewart und Vorstand.</param>
 public sealed record Stueckansicht(Freigabe Pflegen, Stueckzeile Zeile, IReadOnlyList<Mangelzeile> Maengel, IReadOnlyList<Pruefzeile> Pruefungen, IReadOnlyList<Ausleihzeile> Frueher, int? RestwertCent);
 
-/// <summary>Gegenstände, Mängel und Prüffristen (UC-1601, UC-1603, UC-1604). Alle Mitglieder sehen den Bestand, Wert und Namen nur, wer ihn pflegt.</summary>
+/// <summary>Gegenstände des Vereins (UC-1601); Mängel und Prüfungen trägt der <see cref="InstandhaltungsDienst"/> ein. Alle Mitglieder sehen den Bestand, Wert und Namen nur, wer ihn pflegt.</summary>
 public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
 {
     internal const string Sperre = "Inventar";
 
-    private static readonly Rolle[] Pflegende = [Rolle.Geraetewart, Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
+    internal static readonly Rolle[] Pflegende = [Rolle.Geraetewart, Rolle.Objektbetreuung, Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -51,7 +48,7 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public async Task<Freigabe> DarfPflegenAsync(CancellationToken abbruch = default) =>
         ausfuehrung.PersonId is not { } ich ? Freigabe.Nein("NICHT_ANGEMELDET", "Bitte zuerst anmelden.")
         : await PflegtAsync(db, ich, Heute, abbruch) ? Freigabe.Ja
-        : Freigabe.Nein("KEIN_GERAETEWART", "Das Inventar pflegen Gerätewart, Vorstand und Geschäftsführung.", "Gerätewart/Notenwart, Vorstand");
+        : Freigabe.Nein("KEIN_GERAETEWART", "Das Inventar pflegen Gerätewart, Objektbetreuung, Vorstand und Geschäftsführung.", "Gerätewart/Notenwart, Räume und Inventar, Vorstand");
 
     private static Task<bool> PflegtAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch) =>
         db.Gueltig<Funktion>(heute).AnyAsync(f => f.PersonId == ich && Pflegende.Contains(f.Rolle), abbruch);
@@ -64,7 +61,7 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var pflegen = await DarfPflegenAsync(abbruch);
         var stuecke = await ZeilenAsync(await db.Q<Inventarstueck>().AsNoTracking().Where(s => s.BeendetDurchId == null).OrderBy(s => s.Bezeichnung).ThenBy(s => s.Nummer).ToListAsync(abbruch), pflegen.Erlaubt, abbruch);
         return new(pflegen, stuecke, await MaengelAsync(stuecke, abbruch),
-            pflegen.Erlaubt ? (await PruefungenAsync(stuecke, abbruch)).Where(p => p.Faellig <= Heute.AddDays(Inventarregeln.PruefungVorlaufTage)).ToList() : [],
+            pflegen.Erlaubt ? (await PruefungenAsync(stuecke, abbruch)).Where(InstandhaltungsDienst.Ansteht).ToList() : [],
             pflegen.Erlaubt ? stuecke.Select(s => s.Ausleihe).OfType<Ausleihzeile>().Where(a => a.Ueberfaellig).OrderBy(a => a.Bis).ToList() : []);
     }
 
@@ -100,10 +97,11 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var texte = await Bilder.TexteAsync(db, stuecke.Select(s => s.BildId), abbruch);
         var offen = await db.Q<Ausleihe>().AsNoTracking().Include(a => a.AngelegtDurch).Where(a => ids.Contains(a.InventarstueckId) && a.BeendetDurchId == null).ToListAsync(abbruch);
         var ausleihen = (await AusleihzeilenAsync(offen, stuecke, pflegt, abbruch)).ToDictionary(a => a.StueckId);
-        var maengel = (await db.Q<Mangel>().AsNoTracking().Where(m => ids.Contains(m.InventarstueckId) && m.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(m => m.InventarstueckId);
-        var fristen = (await FristenAsync(db, ids, abbruch)).ToLookup(f => f.Frist.InventarstueckId, f => f.Faellig);
+        var namen = Namen(stuecke);
+        var maengel = (await InstandhaltungsDienst.MaengelAsync(db, namen, KeineRaeume, Angemeldet(), Heute, abbruch)).ToLookup(m => m.Ziel.StueckId!.Value);
+        var fristen = (await InstandhaltungsDienst.PruefungenAsync(db, namen, KeineRaeume, Heute, abbruch)).ToLookup(f => f.Ziel.StueckId!.Value);
         return stuecke.Select(s => new Stueckzeile(s, string.Join(", ", new[] { s.RaumId is { } r ? raeume.GetValueOrDefault(r) : null, s.Lagerplatz }.OfType<string>()) is { Length: > 0 } ort ? ort : "kein Standort eingetragen",
-            s.BildId is { } b ? texte[b] : null, ausleihen.GetValueOrDefault(s.Id), maengel[s.Id].Count(), maengel[s.Id].Any(m => m.Gesperrt), fristen[s.Id].Select(f => (DateOnly?)f).Min())).ToList();
+            s.BildId is { } b ? texte[b] : null, ausleihen.GetValueOrDefault(s.Id), maengel[s.Id].Count(), maengel[s.Id].Any(m => m.NichtBenutzen) || fristen[s.Id].Any(f => f.Zustand == Pruefzustand.NichtBestanden), fristen[s.Id].Select(f => (DateOnly?)f.Faellig).Min())).ToList();
     }
 
     internal async Task<List<Ausleihzeile>> AusleihzeilenAsync(List<Ausleihe> ausleihen, IReadOnlyList<Inventarstueck> stuecke, bool pflegt, CancellationToken abbruch)
@@ -123,30 +121,17 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private static DateOnly Tag(Vorgang v) => DateOnly.FromDateTime(Vereinszeit.Lokal(v.Zeitpunkt));
 
-    private async Task<List<Mangelzeile>> MaengelAsync(IReadOnlyList<Stueckzeile> stuecke, CancellationToken abbruch)
-    {
-        var jeId = stuecke.Select(s => s.Stueck).ToDictionary(s => s.Id);
-        var ids = jeId.Keys.ToList();
-        return (await db.Q<Mangel>().AsNoTracking().Include(m => m.AngelegtDurch).Where(m => ids.Contains(m.InventarstueckId) && m.BeendetDurchId == null).ToListAsync(abbruch))
-            .OrderByDescending(m => m.Gesperrt).ThenBy(m => m.AngelegtDurch.Zeitpunkt).Select(m => new Mangelzeile(m.Id, m.InventarstueckId, jeId[m.InventarstueckId].Nummer, jeId[m.InventarstueckId].Bezeichnung, m.Text, m.Gesperrt, Tag(m.AngelegtDurch))).ToList();
-    }
+    private static readonly Dictionary<Guid, string> KeineRaeume = [];
 
-    private async Task<List<Pruefzeile>> PruefungenAsync(IReadOnlyList<Stueckzeile> stuecke, CancellationToken abbruch)
-    {
-        var jeId = stuecke.Select(s => s.Stueck).ToDictionary(s => s.Id);
-        return (await FristenAsync(db, jeId.Keys.ToList(), abbruch)).OrderBy(f => f.Faellig).Select(f => new Pruefzeile(f.Frist.Id, f.Frist.InventarstueckId, jeId[f.Frist.InventarstueckId].Nummer, jeId[f.Frist.InventarstueckId].Bezeichnung,
-            f.Frist.Name, f.Frist.Monate, f.Faellig, f.Letzte is { } l ? (l.GeprueftAm, l.Bestanden, l.Vorgang.Grund) : null)).ToList();
-    }
+    private static Dictionary<Guid, string> Namen(IEnumerable<Inventarstueck> stuecke) => stuecke.ToDictionary(s => s.Id, s => s.Bezeichnung);
 
-    private static async Task<List<(Prueffrist Frist, DateOnly Faellig, Inventarpruefung? Letzte)>> FristenAsync(Datenbank db, IReadOnlyCollection<Guid> stuecke, CancellationToken abbruch)
-    {
-        var fristen = await db.Q<Prueffrist>().AsNoTracking().Where(f => stuecke.Contains(f.InventarstueckId) && f.BeendetDurchId == null).ToListAsync(abbruch);
-        var ids = fristen.Select(f => f.Id).ToList();
-        var pruefungen = (await db.Q<Inventarpruefung>().AsNoTracking().Include(p => p.Vorgang).Where(p => ids.Contains(p.PrueffristId)).ToListAsync(abbruch)).ToLookup(p => p.PrueffristId);
-        return fristen.Select(f => (f, Inventarregeln.Faellig(f, pruefungen[f.Id]), pruefungen[f.Id].OrderBy(p => p.GeprueftAm).ThenBy(p => p.Vorgang.Zeitpunkt).LastOrDefault())).ToList();
-    }
+    private Task<List<Mangelzeile>> MaengelAsync(IReadOnlyList<Stueckzeile> stuecke, CancellationToken abbruch) =>
+        InstandhaltungsDienst.MaengelAsync(db, Namen(stuecke.Select(s => s.Stueck)), KeineRaeume, Angemeldet(), Heute, abbruch);
 
-    /// <summary>Für „Heute“: eigene Rückgaben (auch der Kinder) und, wer das Inventar pflegt, Mängel, Prüfungen und Überfälliges.</summary>
+    private Task<List<Pruefzeile>> PruefungenAsync(IReadOnlyList<Stueckzeile> stuecke, CancellationToken abbruch) =>
+        InstandhaltungsDienst.PruefungenAsync(db, Namen(stuecke.Select(s => s.Stueck)), KeineRaeume, Heute, abbruch);
+
+    /// <summary>Für „Heute“: eigene Rückgaben (auch der Kinder) und, wer das Inventar pflegt, Überfälliges.</summary>
     internal static async Task<List<ZuTun>> ZuTunAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch)
     {
         var meine = (await Personen.Familienrechte.VertretungenAsync(db, heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Domain.Personen.Befugnis.Zustellung)).Select(v => v.KindId).Append(ich).ToList();
@@ -162,18 +147,12 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             return ergebnis;
         }
 
-        var aktiv = db.Q<Inventarstueck>().Where(s => s.BeendetDurchId == null).Select(s => s.Id);
-        void Melden(int n, string eins, string viele, string anker)
+        var ueberfaellig = await db.Q<Ausleihe>().CountAsync(a => a.BeendetDurchId == null && a.RueckgabeBis < heute, abbruch);
+        if (ueberfaellig > 0)
         {
-            if (n > 0)
-            {
-                ergebnis.Add(new(n == 1 ? $"Inventar: 1 {eins}" : $"Inventar: {n} {viele}", $"inventar#{anker}"));
-            }
+            ergebnis.Add(new(ueberfaellig == 1 ? "Inventar: 1 Ausleihe ist überfällig" : $"Inventar: {ueberfaellig} Ausleihen sind überfällig", "inventar#ueberfaellig"));
         }
 
-        Melden(await db.Q<Mangel>().CountAsync(m => m.BeendetDurchId == null && aktiv.Contains(m.InventarstueckId), abbruch), "Mangel ist offen", "Mängel sind offen", "maengel");
-        Melden((await FristenAsync(db, await aktiv.ToListAsync(abbruch), abbruch)).Count(f => f.Faellig <= heute.AddDays(Inventarregeln.PruefungVorlaufTage)), "Prüfung steht an", "Prüfungen stehen an", "pruefungen");
-        Melden(await db.Q<Ausleihe>().CountAsync(a => a.BeendetDurchId == null && a.RueckgabeBis < heute, abbruch), "Ausleihe ist überfällig", "Ausleihen sind überfällig", "ueberfaellig");
         return ergebnis;
     }
 
@@ -245,79 +224,6 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return NaechsteSchritte.Mit($"{Inventarregeln.Nummer(s.Nummer)} „{s.Bezeichnung}“ ist ausgemustert.", new Folgeschritt("Zum Inventar", "/inventar", true));
     }
 
-    // ---- Mängel ----
-
-    /// <summary>Alle Angemeldeten dürfen melden (UC-1603).</summary>
-    public async Task<NaechsteSchritte> MeldenAsync(Guid id, string? text, bool gesperrt, CancellationToken abbruch = default)
-    {
-        Angemeldet();
-        var s = await db.Q<Inventarstueck>().FirstOrDefaultAsync(x => x.Id == id && x.BeendetDurchId == null, abbruch) ?? throw Unbekannt();
-        var m = new Mangel { InventarstueckId = id, Text = VersammlungsDienst.Kurz(text, "Bitte kurz beschreiben, was kaputt ist oder fehlt"), Gesperrt = gesperrt };
-        m.AngelegtVon(db.NeuerVorgang("Mangel gemeldet", ausfuehrung, zeit));
-        db.Add(m);
-        await db.SaveChangesAsync(abbruch);
-        return Schritte(s, gesperrt ? "Danke! Der Gegenstand ist gesperrt, bis der Mangel behoben ist." : "Danke! Der Gerätewart sieht den Mangel auf der Startseite.");
-    }
-
-    public async Task<NaechsteSchritte> BehobenAsync(Guid mangelId, string? wie, CancellationToken abbruch = default)
-    {
-        (await DarfPflegenAsync(abbruch)).Sicherstellen();
-        var m = await db.Q<Mangel>().FirstOrDefaultAsync(x => x.Id == mangelId && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("SCHON_BEHOBEN", "Dieser Mangel ist schon erledigt.");
-        m.BeendetVon(db.NeuerVorgang("Mangel behoben", ausfuehrung, zeit, Leer(wie, 400)));
-        await db.SaveChangesAsync(abbruch);
-        return Schritte(await LadenAsync(m.InventarstueckId, abbruch), "Der Mangel ist erledigt.");
-    }
-
-    // ---- Prüffristen ----
-
-    public async Task<NaechsteSchritte> PrueffristAsync(Guid id, string? name, int monate, DateOnly erstesMal, CancellationToken abbruch = default)
-    {
-        var s = await LadenAsync(id, abbruch);
-        if (monate is < 1 or > 240)
-        {
-            throw new FachlicherFehler("MONATE", "Bitte einen Abstand zwischen 1 und 240 Monaten angeben.");
-        }
-
-        var f = new Prueffrist { InventarstueckId = id, Name = VersammlungsDienst.Kurz(name, "Bitte sagen, was geprüft wird"), Monate = monate, ErstesMal = erstesMal };
-        f.AngelegtVon(db.NeuerVorgang("Prüffrist eingetragen", ausfuehrung, zeit));
-        db.Add(f);
-        await db.SaveChangesAsync(abbruch);
-        return Schritte(s, $"„{f.Name}“ steht {Inventarregeln.PruefungVorlaufTage} Tage vorher unter „Zu tun“.");
-    }
-
-    public async Task<NaechsteSchritte> PrueffristBeendenAsync(Guid fristId, CancellationToken abbruch = default)
-    {
-        var f = await FristLadenAsync(fristId, abbruch);
-        f.BeendetVon(db.NeuerVorgang("Prüffrist beendet", ausfuehrung, zeit));
-        await db.SaveChangesAsync(abbruch);
-        return Schritte(await LadenAsync(f.InventarstueckId, abbruch), $"„{f.Name}“ wird nicht mehr geprüft.");
-    }
-
-    /// <summary>Trägt eine Prüfung ein. Nicht bestanden sperrt den Gegenstand mit einem Mangel.</summary>
-    public async Task<NaechsteSchritte> GeprueftAsync(Guid fristId, DateOnly am, bool bestanden, string? werUndWas, CancellationToken abbruch = default)
-    {
-        var f = await FristLadenAsync(fristId, abbruch);
-        if (am > Heute)
-        {
-            throw new FachlicherFehler("DATUM", "Die Prüfung kann nicht in der Zukunft liegen.");
-        }
-
-        var grund = VersammlungsDienst.Kurz(werUndWas, "Bitte eintragen, wer geprüft hat und was auffiel");
-        var vorgang = db.NeuerVorgang("Gegenstand geprüft", ausfuehrung, zeit, grund);
-        var p = new Inventarpruefung { PrueffristId = fristId, GeprueftAm = am, Bestanden = bestanden };
-        p.Durch(vorgang);
-        db.Add(p);
-        if (!bestanden)
-        {
-            var m = new Mangel { InventarstueckId = f.InventarstueckId, Text = $"{f.Name} nicht bestanden: {grund}", Gesperrt = true };
-            m.AngelegtVon(vorgang);
-            db.Add(m);
-        }
-
-        await db.SaveChangesAsync(abbruch);
-        return Schritte(await LadenAsync(f.InventarstueckId, abbruch), bestanden ? $"Eingetragen. Die nächste Prüfung ist am {am.AddMonths(f.Monate):dd.MM.yyyy} fällig." : "Eingetragen. Der Gegenstand ist bis zur Reparatur gesperrt.");
-    }
-
     /// <summary>Bestandsliste mit Werten für Versicherung und Jahresabschluss; auch die Kasse darf sie laden.</summary>
     public async Task<byte[]> ListeAsync(CancellationToken abbruch = default)
     {
@@ -344,12 +250,6 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         (await DarfPflegenAsync(abbruch)).Sicherstellen();
         return await db.Q<Inventarstueck>().FirstOrDefaultAsync(s => s.Id == id && s.BeendetDurchId == null, abbruch) ?? throw Unbekannt();
-    }
-
-    private async Task<Prueffrist> FristLadenAsync(Guid id, CancellationToken abbruch)
-    {
-        (await DarfPflegenAsync(abbruch)).Sicherstellen();
-        return await db.Q<Prueffrist>().FirstOrDefaultAsync(f => f.Id == id && f.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("FRIST_UNBEKANNT", "Diese Prüffrist gibt es nicht mehr.");
     }
 
     internal static FachlicherFehler Unbekannt() => new("UNBEKANNT", "Diesen Gegenstand gibt es nicht (mehr).", abhilfe: new("Zum Inventar", "inventar"));

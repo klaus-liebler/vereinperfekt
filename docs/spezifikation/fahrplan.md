@@ -72,6 +72,8 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   Aufgaben gibt es seit I7, der Verweis auf den Beschluss fehlt noch.
 - Deploy auf einen Server: Das Skript steht (`deploy/server`, 21.12.2026), geprüft mit der Simulation des Kits und dem echten Paket unter Linux hinter nginx, aber noch
   nicht auf einem Server. Umleitung und Antwortadresse der Mails gesetzt lassen, bis der Echtbetrieb freigegeben ist.
+- Räume, Mängel und Etiketten (FA-706 bis FA-709, FA-1604 bis FA-1607, 21.12.2026): Etiketten mit echten Handys scannen, Foto direkt aufnehmen (iPhone, Android), Meldung bei
+  schlechtem Netz, Wochenplan mit Screenreader und im Druck; Belegungsplan als Monitoransicht und Verweis der Reservierung auf eine Veranstaltung fehlen noch.
 - **Stammdatenpflege und Ersteinrichtung** (Klaus, 21.12.2026): In einer leeren Datenbank gibt es weder Verein noch Zugang, und einiges entsteht nur über die Demodaten.
   Regel: Stammdaten nie löschen, sondern Gültigkeit beenden; Arbeitsdaten beenden. Vorschlag für Fehleingaben ohne Bezüge: „Zurücknehmen“ mit Grund (Version ersetzt,
   ohne neue Version), kein echtes Löschen. Reihenfolge:

@@ -265,6 +265,8 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
 
         aufgaben.AddRange(await abrechnungen.ZuTunAsync(abbruch));
         aufgaben.AddRange(await Inventar.InventarDienst.ZuTunAsync(db, ich, Heute, abbruch));
+        aufgaben.AddRange(await Instandhaltung.InstandhaltungsDienst.ZuTunAsync(db, ich, Heute, abbruch));
+        aufgaben.AddRange(await RaumDienst.ZuTunAsync(db, ich, Heute, zeit.GetUtcNow(), abbruch));
 
         var fundsachen = await fundbuero.AnsichtAsync(abbruch);
         if (fundsachen.Verwalten.Erlaubt && fundsachen.Offen.Count(f => f.AbgabeFaellig) is > 0 and var faellig)

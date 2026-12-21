@@ -394,7 +394,19 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Sponsoring.Foerderbuchung>().HasIndex(b => b.BuchungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // keine Doppelförderung
         builder.Entity<Domain.Inventar.Inventarreservierung>().ToTable(t => t.HasCheckConstraint("Inventarreservierung_Wann",
             "num_nonnulls(\"EinheitId\", \"Beginn\", \"Ende\") = (CASE WHEN \"RegelterminId\" IS NULL THEN 3 ELSE 0 END) AND (\"Beginn\" IS NULL OR \"Beginn\" < \"Ende\")"));
-        builder.Entity<Domain.Inventar.Prueffrist>().ToTable(t => t.HasCheckConstraint("Prueffrist_Monate", "\"Monate\" > 0"));
+        builder.Entity<Domain.Instandhaltung.Mangel>().ToTable(t => t.HasCheckConstraint("Mangel_Woran", "num_nonnulls(\"InventarstueckId\", \"RaumId\") = 1"));
+        builder.Entity<Domain.Instandhaltung.Mangelbild>().HasIndex(b => b.BildId).IsUnique();
+        builder.Entity<Domain.Instandhaltung.Betreuung>().ToTable(t => t.HasCheckConstraint("Betreuung_Wofuer", "num_nonnulls(\"RaumId\", \"InventarstueckId\", \"Raumart\", \"Kategorie\") = 1"));
+        builder.Entity<Domain.Termine.Raum>().HasIndex(r => r.Code).IsUnique();
+        builder.Entity<Domain.Inventar.Inventarstueck>().HasIndex(s => s.Code).IsUnique();
+        builder.Entity<Domain.Instandhaltung.Prueffrist>().ToTable(t => t.HasCheckConstraint("Prueffrist_Werte", "num_nonnulls(\"InventarstueckId\", \"RaumId\") = 1 AND \"Monate\" > 0"));
+        builder.Entity<Domain.Termine.Raumkapazitaet>().HasIndex(k => new { k.RaumId, k.Nutzung }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Raumkapazitaet>().ToTable(t => t.HasCheckConstraint("Raumkapazitaet_Personen", "\"Personen\" > 0"));
+        builder.Entity<Domain.Termine.Raummerkmal>().HasIndex(m => new { m.RaumId, m.MerkmalId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Raummerkmal>().ToTable(t => t.HasCheckConstraint("Raummerkmal_Wert", "num_nonnulls(\"JaNein\", \"Zahl\", \"MerkmalauswahlId\", \"Text\") = 1"));
+        // Die gewählte Auswahl gehört zu diesem Merkmal
+        builder.Entity<Domain.Termine.Raummerkmal>().HasOne<Domain.Termine.Merkmalauswahl>().WithMany().HasForeignKey(m => new { m.MerkmalauswahlId, m.MerkmalId }).HasPrincipalKey(a => new { a.Id, a.MerkmalId }).OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<Domain.Termine.Raumreservierung>().ToTable(t => t.HasCheckConstraint("Raumreservierung_Wann", "\"Beginn\" < \"Ende\""));
         ModellErgaenzen(builder);
     }
 

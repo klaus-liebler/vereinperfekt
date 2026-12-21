@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using VereinPerfekt.Domain.Gemeinsam;
+using Webkern.Ressourcen;
 
 namespace VereinPerfekt.Domain.Termine;
 
@@ -56,10 +58,11 @@ public sealed record Terminvorkommen(Terminschluessel Schluessel, Guid EinheitId
 /// <param name="Gruppentermine">Zusatztermine und Abweichungen, beendete mit ihrem Vorgang.</param>
 /// <param name="Ferien">Laufende Ferien der Einheiten.</param>
 /// <param name="Raumsperren">Laufende Raumsperren.</param>
+/// <param name="Reservierungen">Laufende Raumreservierungen und Anfragen.</param>
 /// <param name="Einheiten">Einheit → übergeordnete Einheit.</param>
-/// <param name="Raeume">Raum → übergeordneter Raum.</param>
+/// <param name="Raeume">Räume und ihre Teile.</param>
 public sealed record Terminplan(IReadOnlyList<Regeltermin> Regeltermine, IReadOnlyList<Regelterminangaben> Angaben, IReadOnlyList<Gruppentermin> Gruppentermine,
-    IReadOnlyList<Ferienzeit> Ferien, IReadOnlyList<Raumsperre> Raumsperren, IReadOnlyDictionary<Guid, Guid?> Einheiten, IReadOnlyDictionary<Guid, Guid?> Raeume)
+    IReadOnlyList<Ferienzeit> Ferien, IReadOnlyList<Raumsperre> Raumsperren, IReadOnlyList<Raumreservierung> Reservierungen, IReadOnlyDictionary<Guid, Guid?> Einheiten, Raumbaum Raeume)
 {
     public const string OhneGrund = "Ohne Angabe eines Grundes";
 
@@ -137,35 +140,32 @@ public sealed record Terminplan(IReadOnlyList<Regeltermin> Regeltermine, IReadOn
     private static string? Abgesagt(Gruppentermin g) => g.Beendet ? g.BeendetDurch?.Grund ?? OhneGrund : null;
 
     private Raumsperre? Gesperrt(Guid? raum, DateOnly tag) =>
-        raum is not { } r ? null : Raumsperren.FirstOrDefault(s => s.Umfasst(tag) && Ueberschneidet(r, s.RaumId));
-
-    /// <summary>Belegen sich zwei Räume gegenseitig? Derselbe Raum oder einer ist Teil des anderen (Drittel und ganze Halle, nicht zwei Drittel).</summary>
-    public bool Ueberschneidet(Guid a, Guid b) => Gehoert(a, b, Raeume) || Gehoert(b, a, Raeume);
+        raum is not { } r ? null : Raumsperren.FirstOrDefault(s => s.Umfasst(tag) && Raeume.Ueberschneidet(r, s.RaumId));
 
     /// <summary>Gehört <paramref name="kind"/> zu <paramref name="oben"/> oder ist es selbst?</summary>
-    public static bool Gehoert(Guid kind, Guid oben, IReadOnlyDictionary<Guid, Guid?> eltern)
-    {
-        ArgumentNullException.ThrowIfNull(eltern);
-        var gesehen = new HashSet<Guid>();
-        for (Guid? e = kind; e is { } id && gesehen.Add(id); e = eltern.GetValueOrDefault(id))
-        {
-            if (id == oben)
-            {
-                return true;
-            }
-        }
+    public static bool Gehoert(Guid kind, Guid oben, IReadOnlyDictionary<Guid, Guid?> eltern) => new Raumbaum(eltern).Gehoert(kind, oben);
 
-        return false;
+    /// <summary>
+    /// Was Räume in den Tagen (einschließlich) belegt: Termine von Gruppen, Reservierungen, Anfragen und Sperren. Titel ist leer; die Namen kennt der Dienst.
+    /// </summary>
+    public IReadOnlyList<Belegungseintrag> Belegungen(DateOnly von, DateOnly bis)
+    {
+        var (ab, ende) = (von.ToDateTime(TimeOnly.MinValue), bis.AddDays(1).ToDateTime(TimeOnly.MinValue));
+        return Vorkommen(von.AddDays(-1), bis).Where(v => v.RaumId is not null)
+            .Select(v => new Belegungseintrag(v.Schluessel.ToString(), v.RaumId!.Value, v.BeginntAm, v.EndetAm, "", v.Ausfall is null ? Belegungsart.Termin : Belegungsart.Ausfall, $"training/termin/{v.Schluessel}"))
+            .Concat(Reservierungen.Select(Belegung))
+            .Concat(Raumsperren.Select(s => new Belegungseintrag($"s{s.Id:N}", s.RaumId, s.Von.ToDateTime(TimeOnly.MinValue), s.Bis.AddDays(1).ToDateTime(TimeOnly.MinValue), s.Bezeichnung, Belegungsart.Sperre)))
+            .Where(b => Belegungsregeln.Ueberschneidet(b.Von, b.Bis, ab, ende)).OrderBy(b => b.Von).ToList();
     }
 
-    /// <summary>Doppelbelegungen: zwei stattfindende Termine zur selben Zeit im selben Raum oder in einem Raum und seinem Teil, auch über Mitternacht.</summary>
-    public IReadOnlyList<(Terminvorkommen A, Terminvorkommen B)> Konflikte(IEnumerable<Terminvorkommen> vorkommen)
+    public static Belegungseintrag Belegung(Raumreservierung r)
     {
-        ArgumentNullException.ThrowIfNull(vorkommen);
-        var liste = vorkommen.Where(v => v.Ausfall is null && v.RaumId is not null).OrderBy(v => v.BeginntAm).ToList();
-        return liste.SelectMany((a, i) => liste.Skip(i + 1).TakeWhile(b => b.BeginntAm < a.EndetAm)
-            .Where(b => Ueberschneidet(a.RaumId!.Value, b.RaumId!.Value)).Select(b => (a, b))).ToList();
+        ArgumentNullException.ThrowIfNull(r);
+        return new($"r{r.Id:N}", r.RaumId, Vereinszeit.Lokal(r.Beginn), Vereinszeit.Lokal(r.Ende), "", r.Freigegeben ? Belegungsart.Reservierung : Belegungsart.Anfrage);
     }
+
+    /// <summary>Doppelbelegungen in den Tagen (einschließlich), auch über Mitternacht und zwischen einem Raum und seinen Teilen.</summary>
+    public IReadOnlyList<(Belegungseintrag A, Belegungseintrag B)> Konflikte(DateOnly von, DateOnly bis) => Belegungsregeln.Konflikte(Belegungen(von, bis), Raeume);
 
     private static DateOnly Erster(DateOnly ab, Wochentag tag) => ab.AddDays(((int)tag - (int)Tag(ab) + 7) % 7);
 }

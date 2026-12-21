@@ -8,7 +8,7 @@ namespace VereinPerfekt.Application.Kern;
 /// <summary>Fotos speichern und lesen. Ohne Rechteprüfung: Wer ein Bild sehen darf, weiß der Dienst, zu dessen Zeile es gehört.</summary>
 internal static class Bilder
 {
-    /// <summary>Legt das Foto an (noch nicht gespeichert); ohne Inhalt gibt es keines mehr.</summary>
+    /// <summary>Legt das Foto ohne Standort und Gerätedaten an (noch nicht gespeichert); ohne Inhalt gibt es keines mehr.</summary>
     public static Guid? Neu(Datenbank db, Vorgang vorgang, byte[]? inhalt, string? alternativtext)
     {
         if (inhalt is null)
@@ -16,12 +16,12 @@ internal static class Bilder
             return null;
         }
 
-        if (inhalt.Length > Bild.HoechstensBytes || Dateiformate.Erkennen(inhalt) is not (Dateiformat.Jpeg or Dateiformat.Png))
+        if (inhalt.Length > Bild.HoechstensBytes || Webkern.Ressourcen.Fotos.Bereinigen(inhalt) is not { } sauber)
         {
             throw new FachlicherFehler("BILD", $"Bitte ein Foto als JPG oder PNG mit höchstens {Bild.HoechstensBytes / 1024 / 1024} MB.");
         }
 
-        var bild = new Bild { Alternativtext = VersammlungsDienst.Kurz(alternativtext, "Bitte beschreiben, was auf dem Bild zu sehen ist"), Format = Dateiformate.Erkennen(inhalt)!.Value, Inhalt = inhalt };
+        var bild = new Bild { Alternativtext = VersammlungsDienst.Kurz(alternativtext, "Bitte beschreiben, was auf dem Bild zu sehen ist"), Format = Dateiformate.Erkennen(inhalt)!.Value, Inhalt = sauber };
         bild.AngelegtVon(vorgang);
         db.Add(bild);
         return bild.Id;

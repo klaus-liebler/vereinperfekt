@@ -46,7 +46,7 @@ public static class Hauptmenue
         new("Mehr", "Aufgaben", "aufgaben", "haken"), new("Mehr", "Turniere", "turniere", "pokal"), new("Mehr", "Auswärts", "auswaerts", "bus"), new("Mehr", "Ergebnisse", "ergebnisse", "balken"),
         new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Versammlungen", "versammlungen", "hammer"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
         new("Mehr", "Ordnungen", "ordnungen", "blatt"), new("Mehr", "Inventar", "inventar", "kiste"), new("Mehr", "Shop", "shop", "tasche"), new("Mehr", "Fundbüro", "fundbuero", "lupe"),
-        new("Mehr", "Geburtstage", "geburtstage", "stern"), new("Mehr", "Teilhabe", "teilhabe", "hand"), new("Mehr", "Mitteilungen", "mitteilungen", "brief"),
+        new("Mehr", "Raum reservieren", "raeume/reservieren", "haus"), new("Mehr", "Geburtstage", "geburtstage", "stern"), new("Mehr", "Teilhabe", "teilhabe", "hand"), new("Mehr", "Mitteilungen", "mitteilungen", "brief"),
         new("Mehr", "Kalender-Abo", "kalender", "kalender"),
     ];
 

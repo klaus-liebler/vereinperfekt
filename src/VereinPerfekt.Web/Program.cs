@@ -85,6 +85,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
 {
     o.OeffentlichePfade.Add(VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Pfad);
     o.OeffentlichePfade.Add("/fundbuero/verlust");
+    o.OeffentlichePfade.Add("/o");   // Mangel melden über den QR-Code
     o.OeffentlichePfade.Add("/m");   // kurze Monitor-Codes nicht durchprobieren lassen
     o.OeffentlichePfade.Add(Kalenderdateien.Pfad);
     o.OeffentlichePfade.Add(Laufdateien.Pfad);
@@ -108,10 +109,11 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OhneCache.Add("/nachrichten");
     o.OhneCache.Add("/teilhabe");
     o.OhneCache.Add("/training");
+    o.OhneCache.Add("/raeume");
+    o.OhneCache.Add("/maengel");
     o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;
 });
-builder.Services.AddMemoryCache();
-builder.Services.AddSingleton<VereinPerfekt.Web.Oeffentlich.Rechenaufgaben>();
+Webkern.Oberflaeche.Botschutz.BotschutzErweiterungen.AddBotschutz(builder.Services);
 builder.Services.AddDataProtection().SetApplicationName("VereinPerfekt").PersistKeysToFileSystem(new DirectoryInfo(schluesselOrdner));
 
 var app = builder.Build();
@@ -195,6 +197,7 @@ app.MapKarten();
 app.MapSuche();
 app.MapShop();
 app.MapInventar();
+app.MapMaengel();
 app.MapSponsoring();
 app.MapWappen();
 if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr uhr)

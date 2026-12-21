@@ -1,0 +1,27 @@
+@using VereinPerfekt.Application.Inventar
+@* Ein Mitglied auswählen und eintragen. *@
+<form class="filter" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    @ChildContent
+    <label>Mitglied <select required @bind="person"><option value="">bitte wählen</option>@foreach (var p in Personen) { <option value="@p.Id">@p.Name</option> }</select></label>
+    <button type="submit" class="leise">@Knopf</button>
+</form>
+
+@code {
+    private Guid? person;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Auswahl> Personen { get; set; } = [];
+
+    [Parameter, EditorRequired] public string Knopf { get; set; } = "";
+
+    [Parameter, EditorRequired] public Func<Guid, Task<bool>> Gewaehlt { get; set; } = null!;
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private async Task AbsendenAsync()
+    {
+        if (person is { } p && await Gewaehlt(p))
+        {
+            person = null;
+        }
+    }
+}

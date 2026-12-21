@@ -8,6 +8,7 @@ using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Instandhaltung;
 using VereinPerfekt.Domain.Inventar;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
@@ -104,7 +105,7 @@ public sealed class AusleiheDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var s = ansicht.Zeile.Stueck;
         if (s.Beendet || ansicht.Zeile.Gesperrt || ansicht.Zeile.Ausleihe is not null)
         {
-            throw new FachlicherFehler("NICHT_DA", s.Beendet ? "Der Gegenstand ist ausgemustert." : ansicht.Zeile.Gesperrt ? "Der Gegenstand ist wegen eines Mangels gesperrt." : "Der Gegenstand ist schon verliehen. Bitte erst die Rückgabe eintragen.");
+            throw new FachlicherFehler("NICHT_DA", s.Beendet ? "Der Gegenstand ist ausgemustert." : ansicht.Zeile.Gesperrt ? "Der Gegenstand ist gesperrt; warum, steht bei Mängeln und Prüfungen." : "Der Gegenstand ist schon verliehen. Bitte erst die Rückgabe eintragen.");
         }
 
         if (!s.Ausleihbar && person is not null)
@@ -133,7 +134,7 @@ public sealed class AusleiheDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         a.BeendetVon(vorgang);
         if (InventarDienst.Leer(mangel, 200) is { } text)
         {
-            var m = new Mangel { InventarstueckId = s.Id, Text = text, Gesperrt = gesperrt };
+            var m = new Mangel { InventarstueckId = s.Id, Text = text, NichtBenutzen = gesperrt };
             m.AngelegtVon(vorgang);
             db.Add(m);
         }
@@ -171,9 +172,9 @@ public sealed class AusleiheDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var plan = await Terminplanlader.LadenAsync(db, Heute, Heute, abbruch);
         var gruppe = regeltermin is { } t ? plan.Regeltermine.FirstOrDefault(r => r.Id == t)?.EinheitId ?? throw Terminplanlader.NichtGefunden() : einheit!.Value;
         await DarfFuerAsync(gruppe, abbruch);
-        if (await db.Q<Mangel>().AnyAsync(m => m.InventarstueckId == stueckId && m.Gesperrt && m.BeendetDurchId == null, abbruch))
+        if (await Instandhaltung.InstandhaltungsDienst.StuecksperreAsync(db, stueckId, Heute, abbruch) is { } grund)
         {
-            throw new FachlicherFehler("GESPERRT", $"„{s.Bezeichnung}“ ist wegen eines Mangels gesperrt. Reservieren geht wieder, sobald er behoben ist.", abhilfe: new("Mangel ansehen", Seitenpfad(stueckId)));
+            throw new FachlicherFehler("GESPERRT", $"„{s.Bezeichnung}“ ist {grund}.", abhilfe: new("Gegenstand ansehen", Seitenpfad(stueckId)));
         }
 
         var neu = new Inventarreservierung { InventarstueckId = stueckId, RegelterminId = regeltermin };

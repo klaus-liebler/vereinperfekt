@@ -40,13 +40,16 @@ public enum Inventarkategorie
 
 /// <summary>
 /// Gegenstand des Vereins mit Inventarnummer (UC-1601, FA-1601): ein einzelnes Stück oder ein Satz, der zusammenbleibt (Trikotsatz). Ob er da, verliehen
-/// oder gesperrt ist, sagen <see cref="Ausleihe"/> und <see cref="Mangel"/>. Beendet = ausgemustert, der Grund steht im Vorgang.
+/// oder gesperrt ist, sagen <see cref="Ausleihe"/>, <see cref="Instandhaltung.Mangel"/> und <see cref="Instandhaltung.Pruefung"/>. Beendet = ausgemustert, der Grund steht im Vorgang.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Inventarstueck : BeendbarerArbeitsdatensatz
 {
     /// <summary>Fortlaufend und nie neu vergeben; steht auf dem Etikett.</summary>
     public int Nummer { get; set; }
+
+    /// <summary>Öffentlicher Code auf dem Etikett mit QR-Code (<c>/o/{code}</c>); kein Geheimnis und kein Recht.</summary>
+    public string Code { get; set; } = Webkern.Ressourcen.Objektcode.Neu();
 
     public string Bezeichnung { get; set; } = string.Empty;
 
@@ -119,59 +122,12 @@ public class Inventarreservierung : BeendbarerArbeitsdatensatz
     public DateTimeOffset? Ende { get; set; }
 }
 
-/// <summary>Gemeldeter Schaden oder fehlendes Teil (UC-1603). Beendet = behoben.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Mangel : BeendbarerArbeitsdatensatz
-{
-    public Guid InventarstueckId { get; set; }
-
-    public string Text { get; set; } = string.Empty;
-
-    /// <summary>Bis zur Reparatur nicht benutzen und nicht ausgeben.</summary>
-    public bool Gesperrt { get; set; }
-}
-
-/// <summary>Wiederkehrende Wartung oder Prüfung (UC-1604), z. B. Elektroprüfung alle 24 Monate. Wann die nächste fällig ist, wird gerechnet.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Prueffrist : BeendbarerArbeitsdatensatz
-{
-    public Guid InventarstueckId { get; set; }
-
-    public string Name { get; set; } = string.Empty;
-
-    public int Monate { get; set; }
-
-    /// <summary>Fällig, solange noch keine Prüfung eingetragen ist.</summary>
-    public DateOnly ErstesMal { get; set; }
-}
-
-/// <summary>Durchgeführte Prüfung; wer sie gemacht hat und was auffiel, steht als Grund im Vorgang.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Inventarpruefung : Ereignissatz
-{
-    public Guid PrueffristId { get; set; }
-
-    public DateOnly GeprueftAm { get; set; }
-
-    public bool Bestanden { get; set; }
-}
-
 public static class Inventarregeln
 {
-    /// <summary>So früh steht eine Prüfung unter „Zu tun“.</summary>
-    public const int PruefungVorlaufTage = 30;
-
     /// <summary>So früh wird an die Rückgabe erinnert.</summary>
     public const int RueckgabeVorlaufTage = 3;
 
     public static string Nummer(int nummer) => $"INV-{nummer:0000}";
-
-    /// <summary>Nach der letzten bestandenen Prüfung; eine nicht bestandene verlängert nichts.</summary>
-    public static DateOnly Faellig(Prueffrist frist, IEnumerable<Inventarpruefung> pruefungen)
-    {
-        ArgumentNullException.ThrowIfNull(frist);
-        return pruefungen.Where(p => p.PrueffristId == frist.Id && p.Bestanden).Select(p => (DateOnly?)p.GeprueftAm).Max() is { } letzte ? letzte.AddMonths(frist.Monate) : frist.ErstesMal;
-    }
 
     /// <summary>Restwert bei gleichmäßiger Abschreibung nach Monaten, der Monat der Anschaffung zählt mit (⚑ prüfen). Ohne Nutzungsdauer der Anschaffungswert.</summary>
     public static int? RestwertCent(Inventarstueck s, DateOnly tag)

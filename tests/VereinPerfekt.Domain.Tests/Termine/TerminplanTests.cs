@@ -20,10 +20,10 @@ public class TerminplanTests
         }, Montag, null, V));
     }
 
-    private static Terminplan Plan((Regeltermin R, Regelterminangaben A)[] regeln, Gruppentermin[]? termine = null, Ferienzeit[]? ferien = null, Raumsperre[]? sperren = null) => new(
-        regeln.Select(r => r.R).ToList(), regeln.Select(r => r.A).ToList(), termine ?? [], ferien ?? [], sperren ?? [],
+    private static Terminplan Plan((Regeltermin R, Regelterminangaben A)[] regeln, Gruppentermin[]? termine = null, Ferienzeit[]? ferien = null, Raumsperre[]? sperren = null, Raumreservierung[]? reservierungen = null) => new(
+        regeln.Select(r => r.R).ToList(), regeln.Select(r => r.A).ToList(), termine ?? [], ferien ?? [], sperren ?? [], reservierungen ?? [],
         new Dictionary<Guid, Guid?> { [Verein] = null, [Jugend] = Verein, [Chor] = Verein },
-        new Dictionary<Guid, Guid?> { [Halle] = null, [A] = Halle, [B] = Halle, [Platz] = null });
+        new(new Dictionary<Guid, Guid?> { [Halle] = null, [A] = Halle, [B] = Halle, [Platz] = null }));
 
     [Fact]
     public void Woechentlich_ab_Gueltigkeit_und_nur_im_Zeitraum()
@@ -76,7 +76,7 @@ public class TerminplanTests
     [Fact]
     public void Doppelbelegung_zaehlt_Teil_und_Ganzes_nicht_zwei_Teile_und_nicht_anschliessende_oder_abgesagte_Termine()
     {
-        int Konflikte(params (Regeltermin, Regelterminangaben)[] w) => Plan(w) is var p ? p.Konflikte(p.Vorkommen(Montag, Montag)).Count : 0;
+        int Konflikte(params (Regeltermin, Regelterminangaben)[] w) => Plan(w) is var p ? p.Konflikte(Montag, Montag).Count : 0;
         Konflikte(Woche(Jugend, A), Woche(Chor, B)).ShouldBe(0);
         Konflikte(Woche(Jugend, A), Woche(Chor, Halle)).ShouldBe(1);
         Konflikte(Woche(Jugend, A), Woche(Chor, A, 18, 20)).ShouldBe(1);
@@ -87,7 +87,7 @@ public class TerminplanTests
         var aus = new Gruppentermin { RegelterminId = x.R.Id, Datum = Montag };
         aus.BeendetVon(V);
         var plan = Plan([x, y], [aus]);
-        plan.Konflikte(plan.Vorkommen(Montag, Montag)).ShouldBeEmpty();
+        plan.Konflikte(Montag, Montag).ShouldBeEmpty();
         plan.Finden(new(x.R.Id, Montag))!.Ausfall.ShouldBe(Terminplan.OhneGrund);
     }
 
@@ -114,7 +114,7 @@ public class TerminplanTests
         Gruppentermin Frueh(int beginn) => new() { EinheitId = Jugend, Datum = Montag.AddDays(1), Beginn = new(beginn, 0), Ende = new(9, 0), RaumId = Halle };
         var plan = Plan([nacht], [Frueh(0), Frueh(1)]);
         plan.Finden(new(nacht.R.Id, Montag))!.EndetAm.ShouldBe(Montag.AddDays(1).ToDateTime(new(1, 0)));
-        plan.Konflikte(plan.Vorkommen(Montag, Montag.AddDays(1))).Count(k => k.A.EinheitId == Chor).ShouldBe(1);
+        plan.Konflikte(Montag, Montag.AddDays(1)).Count(k => k.A.Schluessel == new Terminschluessel(nacht.R.Id, Montag).ToString()).ShouldBe(1);
 
         Terminplan.ZeitenGueltig(new(22, 0), new(1, 0)).ShouldBeTrue();
         Terminplan.ZeitenGueltig(new(22, 0), new(0, 0)).ShouldBeTrue();

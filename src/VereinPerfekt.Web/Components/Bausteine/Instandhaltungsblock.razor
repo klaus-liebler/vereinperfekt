@@ -1,0 +1,45 @@
+@using VereinPerfekt.Application.Instandhaltung
+@using VereinPerfekt.Web.Oeffentlich
+@inject InstandhaltungsDienst Dienst
+@* Mängel, Prüfungen und Zuständige eines Raums oder Gegenstands. Die Seite lädt den Stand und führt die Aktionen aus. *@
+<section aria-labelledby="maengel"><h2 id="maengel">Mängel</h2>
+    @if (Stand.Maengel.Count == 0) { <p>Keine offenen Mängel.</p> }
+    <Mangelliste Maengel="Stand.Maengel.Select(m => m.Posten() with { Wo = null }).ToList()" Listenklasse="fundliste" Formularklasse="formular"
+                 Schritt="@(Stand.Bearbeiten ? m => Aktion(() => Dienst.SchrittAsync(m.Id, m.Nach, m.Bemerkung)) : null)" Zusatz="Zusatz" />
+    <details class="posten" open="@Melden"><summary>Mangel melden</summary>
+        <Mangelmeldung Adresse="@Mangelschnittstelle.Meldeadresse(Stand.Code)" Formularklasse="formular" Gemeldet="() => Aktion(null)"
+                       Sperrfrage="@(Stand.Ziel.RaumId is null ? "Nicht mehr benutzen, bis es repariert ist" : "Der Raum sollte bis zur Reparatur nicht benutzt werden")" /></details>
+</section>
+@if (Stand.Bearbeiten || Stand.Pruefungen.Count > 0)
+{
+    <section aria-labelledby="pruefungen"><h2 id="pruefungen">Prüfungen und Wartung</h2>
+        @if (Stand.Bearbeiten)
+        {
+            <Pruefliste Pruefungen="Stand.Pruefungen.Select(p => p.Posten()).ToList()" Heute="Dienst.Heute" Listenklasse="fundliste" Formularklasse="formular" Klappklasse="posten"
+                        Eintragen="p => Aktion(() => Dienst.GeprueftAsync(p.Id, p.Am, p.Bestanden, p.Befund))" Beenden="id => Aktion(() => Dienst.PrueffristBeendenAsync(id))"
+                        Hinzufuegen="f => Aktion(() => Dienst.PrueffristAsync(Stand.Ziel, f.Name, f.Frist))" />
+            <p class="fussnote">⚑ Welche Fristen gelten, sagen Hersteller, Versicherung und Unfallkasse.</p>
+        }
+        else { <Pruefliste Pruefungen="Stand.Pruefungen.Select(p => p.Posten()).ToList()" Heute="Dienst.Heute" Listenklasse="fundliste" /> }
+    </section>
+}
+<section aria-labelledby="zustaendig"><h2 id="zustaendig">Zuständig</h2>
+    @if (Stand.Personen.Count == 0 || Stand.Betreuung.Direkt.Count == 0) { <p>@(Stand.Betreuung.Wer.Count == 0 ? "Niemand." : string.Join(", ", Stand.Betreuung.Wer))@(Stand.Betreuung.Direkt.Count == 0 && Stand.Betreuung.Wer.Count > 0 ? " (für den ganzen Bereich)" : "")</p> }
+    @if (Stand.Personen.Count > 0)
+    {
+        <ul class="fundliste">@foreach (var b in Stand.Betreuung.Direkt) { <li @key="b.Id"><p>@b.Wer</p><button type="button" class="leise" aria-label="@($"Zuständigkeit beenden: {b.Wer}")" @onclick="() => Aktion(() => Dienst.BetreuungBeendenAsync(b.Id))">Beenden</button></li> }</ul>
+        <Personwahl Personen="Stand.Personen" Knopf="Als zuständig eintragen" Gewaehlt="p => Aktion(() => Dienst.ZustaendigAsync(p, Stand.Ziel))" />
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public Instandhaltungsstand Stand { get; set; } = null!;
+
+    /// <summary>Führt aus, lädt die Seite neu und zeigt Meldung oder Fehler; ohne Aktion nur neu laden.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>?, Task<bool>> Aktion { get; set; } = null!;
+
+    /// <summary>„Mangel melden“ aufgeklappt.</summary>
+    [Parameter] public bool Melden { get; set; }
+
+    [Parameter] public RenderFragment<Mangelposten>? Zusatz { get; set; }
+}

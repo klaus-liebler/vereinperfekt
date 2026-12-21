@@ -1,0 +1,26 @@
+@page "/raeume/etiketten"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@inject RaumDienst Dienst
+@inject NavigationManager Navigation
+
+@* QR-Codes für die Türen (UC-1607): Der Code führt auf die öffentliche Seite des Raums, dort lässt sich ein Mangel melden. *@
+<PageTitle>Etiketten für Räume – VereinPerfekt</PageTitle>
+<div class="nur-bildschirm">
+    <Seitenkopf Titel="Etiketten für Räume" Zurueck="raeume" ZurueckText="Räume und Plätze"><button type="button" data-drucken>Drucken</button></Seitenkopf>
+    @if (Raum is not null) { <p><a href="raeume/etiketten">Alle Räume</a></p> }
+    <p class="fussnote">Passt auf Etikettenbögen mit 3 × 8 Etiketten (70 × 37 mm). Beim Drucken „Tatsächliche Größe“ und keine Ränder wählen.</p>
+</div>
+<Objektetiketten Etiketten="etiketten" />
+
+@code {
+    private IReadOnlyList<Etikett> etiketten = [];
+
+    [SupplyParameterFromQuery(Name = "raum")] public string? Raum { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var codes = await Dienst.CodesAsync();
+        etiketten = (await Dienst.ListeAsync()).Where(r => !Guid.TryParse(Raum, out var id) || r.Id == id).Select(r => Etiketten.Neu(Navigation, r.Pfad, Anzeige.Text(r.Eigene.Art), codes[r.Id])).ToList();
+    }
+}

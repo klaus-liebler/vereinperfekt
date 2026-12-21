@@ -27,14 +27,14 @@
     @if (x.Maengel.Count > 0)
     {
         <section class="flaeche" aria-labelledby="maengel"><h2 id="maengel">Offene Mängel</h2>
-            <ul>@foreach (var m in x.Maengel) { <li @key="m.Id"><a href="inventar/@m.StueckId">@m.Bezeichnung</a>: @m.Text@(m.Gesperrt ? " (gesperrt)" : "")</li> }</ul></section>
+            <Mangelliste Maengel="x.Maengel.Select(m => m.Posten()).ToList()" Listenklasse="fundliste" /></section>
     }
     @if (x.Pruefungen.Count > 0)
     {
-        <section class="flaeche" aria-labelledby="pruefungen"><h2 id="pruefungen">Prüfungen in den nächsten @Inventarregeln.PruefungVorlaufTage Tagen</h2>
-            <ul>@foreach (var p in x.Pruefungen) { <li @key="p.Id"><a href="inventar/@p.StueckId">@p.Bezeichnung</a>: @p.Name, @(p.Faellig < Dienst.Heute ? "überfällig seit" : "fällig am") @p.Faellig.ToString("dd.MM.yyyy")</li> }</ul></section>
+        <section class="flaeche" aria-labelledby="pruefungen"><h2 id="pruefungen">Anstehende Prüfungen</h2><Anstehend Pruefungen="x.Pruefungen" Heute="Dienst.Heute" /></section>
     }
     </div>
+    <Bereichsbetreuung />
     <h2>Bestand</h2>
     <div class="filter">
         <label>Suchen <input type="search" @bind="suche" @bind:event="oninput" placeholder="Name, Nummer oder Ort" /></label>

@@ -9,6 +9,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Ressourcen;
 
 namespace VereinPerfekt.Application.Termine;
 
@@ -24,8 +25,15 @@ internal static class Terminplanlader
         await db.Q<Gruppentermin>().AsNoTracking().Include(g => g.BeendetDurch).Where(g => g.Datum >= von || g.NeuesDatum >= von).ToListAsync(abbruch),
         await db.Q<Ferienzeit>().AsNoTracking().Where(s => s.BeendetDurchId == null && s.Bis >= von).ToListAsync(abbruch),
         await db.Q<Raumsperre>().AsNoTracking().Where(s => s.BeendetDurchId == null && s.Bis >= von).ToListAsync(abbruch),
+        await ReservierungenAsync(db, von, abbruch),
         await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.UebergeordneteEinheitId, abbruch),
-        await db.Gueltig<Raumangaben>(heute).ToDictionaryAsync(r => r.RaumId, r => r.UebergeordneterRaumId, abbruch));
+        new(await db.Gueltig<Raumangaben>(heute).ToDictionaryAsync(r => r.RaumId, r => r.UebergeordneterRaumId, abbruch)));
+
+    private static Task<List<Raumreservierung>> ReservierungenAsync(Datenbank db, DateOnly von, CancellationToken abbruch)
+    {
+        var ab = von == DateOnly.MinValue ? DateTimeOffset.MinValue : new DateTimeOffset(von.AddDays(-1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        return db.Q<Raumreservierung>().AsNoTracking().Where(r => r.BeendetDurchId == null && r.Ende >= ab).ToListAsync(abbruch);
+    }
 
     public static async Task<Terminvorkommen> FindenAsync(Datenbank db, DateOnly heute, Terminschluessel s, CancellationToken abbruch) =>
         (await LadenAsync(db, heute, Frueheste(s, heute), abbruch)).Finden(s) ?? throw NichtGefunden();
@@ -68,8 +76,12 @@ internal static class Terminplanlader
         var ab = zeitraum.Von > heute ? zeitraum.Von : heute;
         var betroffen = (await LadenAsync(db, heute, ab, abbruch)).Vorkommen(ab, zeitraum.Bis).Where(v => v.Ausfall == zeitraum.Bezeichnung).ToList();
         var gruppen = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(x => x.EinheitId, x => x.Name, abbruch);
-        return NaechsteSchritte.Mit(betroffen.Count == 0 ? $"„{zeitraum.Bezeichnung}“ ist eingetragen; kein Termin ist betroffen."
-                : $"„{zeitraum.Bezeichnung}“ ist eingetragen. Es fallen aus: {string.Join(", ", betroffen.GroupBy(v => v.EinheitId).Select(g => $"{gruppen.GetValueOrDefault(g.Key, "?")} ({g.Count()}×)"))}.",
+        // Reservierungen fallen nicht von selbst weg; wer sperrt, spricht mit den Verantwortlichen
+        var reserviert = zeitraum is not Raumsperre s ? 0 : await LadenAsync(db, heute, ab, abbruch) is var plan
+            ? Belegungsregeln.ImWeg(new("neu", s.RaumId, ab.ToDateTime(TimeOnly.MinValue), s.Bis.AddDays(1).ToDateTime(TimeOnly.MinValue), ""), plan.Reservierungen.Select(Terminplan.Belegung), plan.Raeume).Count : 0;
+        var zusatz = reserviert == 0 ? "" : $" {(reserviert == 1 ? "Eine Reservierung fällt" : $"{reserviert} Reservierungen fallen")} in diese Zeit; bitte aufheben, dann bekommen die Personen Bescheid.";
+        return NaechsteSchritte.Mit((betroffen.Count == 0 ? $"„{zeitraum.Bezeichnung}“ ist eingetragen; kein Termin ist betroffen."
+                : $"„{zeitraum.Bezeichnung}“ ist eingetragen. Es fallen aus: {string.Join(", ", betroffen.GroupBy(v => v.EinheitId).Select(g => $"{gruppen.GetValueOrDefault(g.Key, "?")} ({g.Count()}×)"))}.") + zusatz,
             new Folgeschritt("Gruppen informieren", "nachrichten", true), new Folgeschritt("Belegungsplan ansehen", "training/belegung"));
     }
 
@@ -389,17 +401,20 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         // Einen Tag mehr auf beiden Seiten: Termine können über Mitternacht gehen
         var plan = await Terminplanlader.LadenAsync(db, Heute, von.AddDays(-1), abbruch);
         var ende = bis is { } b && b < von.AddDays(365) ? b : von.AddDays(365);
-        bool Geprueft(Terminvorkommen v) => eigene(v) && v.Datum >= von && v.Datum <= ende;
-        var konflikte = plan.Konflikte(plan.Vorkommen(von.AddDays(-1), ende.AddDays(1))).Where(k => Geprueft(k.A) || Geprueft(k.B)).ToList();
+        var jeSchluessel = plan.Vorkommen(von.AddDays(-1), ende.AddDays(1)).ToDictionary(v => v.Schluessel.ToString());
+        bool Geprueft(Belegungseintrag b) => jeSchluessel.TryGetValue(b.Schluessel, out var v) && eigene(v) && v.Datum >= von && v.Datum <= ende;
+        var konflikte = plan.Konflikte(von.AddDays(-1), ende.AddDays(1)).Where(k => Geprueft(k.A) || Geprueft(k.B)).ToList();
         if (konflikte.Count > 0 && !trotzBelegung)
         {
             await (transaktion?.RollbackAsync(abbruch) ?? db.Database.CurrentTransaction!.RollbackToSavepointAsync(Marke, abbruch));
             db.ChangeTracker.Clear();
             var k = Geprueft(konflikte[0].A) ? konflikte[0].B : konflikte[0].A;
-            var gruppe = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == k.EinheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
-            throw new FachlicherFehler("RAUM_BELEGT", $"Der Raum ist schon belegt: {gruppe} am {k.Datum:dd.MM.yyyy}, {k.Beginn:HH:mm}–{k.Ende:HH:mm} Uhr"
+            var einheit = jeSchluessel.GetValueOrDefault(k.Schluessel)?.EinheitId;
+            var wer = einheit is null ? k.Art == Belegungsart.Anfrage ? "angefragt" : "reserviert"
+                : await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheit).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
+            throw new FachlicherFehler("RAUM_BELEGT", $"Der Raum ist schon belegt: {wer} am {k.Von:dd.MM.yyyy}, {k.Von:HH:mm}–{k.Bis:HH:mm} Uhr"
                 + (konflikte.Count > 1 ? $" und {konflikte.Count - 1} weitere Male" : "") + ". Bitte anders planen oder „Raum teilen“ ankreuzen.",
-                abhilfe: new("Belegungsplan ansehen", $"training/belegung?ab={k.Datum:yyyy-MM-dd}"));
+                abhilfe: new("Belegungsplan ansehen", $"training/belegung?ab={k.Von:yyyy-MM-dd}"));
         }
 
         if (transaktion is not null)
@@ -408,7 +423,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var f = await folge();
-        var tage = konflikte.Select(k => k.A.Datum).Distinct().Count();
+        var tage = konflikte.Select(k => k.A.Von.Date).Distinct().Count();
         return new(wert, tage > 0 ? f with { Meldung = $"{f.Meldung} Der Raum wird an {(tage == 1 ? "einem Tag" : $"{tage} Tagen")} geteilt." } : f);
     }
 

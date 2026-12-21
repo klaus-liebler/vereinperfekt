@@ -15,7 +15,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-705 | Rollen und Zweitbesetzungen (Theater), Stimmen und Register (Musik), Kader (Sport) pflegen | Regie / Dirigat / Trainer | Konflikte mit Abwesenheiten anzeigen | 2 |
 | UC-706 | Halle/Platz/Raum stundenweise buchen, Konflikte erkennen, Belegungsplan am Monitor im Vereinsheim zeigen | Abteilungsleitung | Buchung bestätigen | 1 |
 | UC-707 | Externe Belegung (kommunale Halle) importieren und mit eigenen Plätzen zusammenführen | Geschäftsführung | Konflikte prüfen | 2 |
-| UC-708 | Raum oder Platz ohne Gruppentermin reservieren (Vereinsfest, Sitzung, Feier eines Mitglieds) (Klaus, 21.12.2026; geplant) | Leitung der Gruppe, Vorstand ⚑ | Reservierung freigeben | 2 |
+| UC-708 | Raum oder Platz ohne Gruppentermin reservieren (Sitzung, Feier eines Mitglieds): nach Zeit, Personenzahl und Ausstattung suchen (Klaus, 21.12.2026) | Leitung direkt, Mitglied mit Freigabe | Belegungsplan ansehen | 2 |
 
 ## Funktionale Anforderungen
 
@@ -26,9 +26,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-703 | Anwesenheit für Teilnehmende und Übungsleitung getrennt; Übungsleiterstunden als Grundlage für Abrechnung (FA-304) | Muss | 1 |
 | FA-704 | Szenen-/Stückplanung: Probe lädt nur Personen ein, deren Rollen/Stimmen in den geprobten Szenen/Stücken vorkommen | Soll | 2 |
 | FA-705 | Zweitbesetzung/Vertretung: bei Absage der Erstbesetzung automatisch Hinweis an Zweitbesetzung | Soll | 2 |
-| FA-706 | Belegungsplan als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
+| FA-706 | Belegungsplan Raum × Woche mit Teilflächen, Überschneidungen, Ausfällen, Sperren, Feiertagen, druckbar (Baustein `Wochenplan` aus webkern, Klaus, 21.12.2026) ✅; als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
-| FA-708 | **Raumreservierung** (Klaus, 21.12.2026; geplant): Zeitraum, Zweck und verantwortliche Person, auf Wunsch zu einer Veranstaltung; erscheint im Belegungsplan und prüft Teilflächen, Raumsperren und Termine. Trainings bleiben Termine der Gruppe und werden nicht zusätzlich als Reservierung gespeichert | Soll | 2 |
+| FA-708 | **Raumreservierung** (Klaus, 21.12.2026) ✅: Zeitraum, Zweck und verantwortliche Person; erscheint im Belegungsplan und prüft Teilflächen, Raumsperren, Termine und andere Reservierungen. Trainings bleiben Termine der Gruppe und werden nicht zusätzlich als Reservierung gespeichert. Offen: Verweis auf eine Veranstaltung | Soll | 2 |
+| FA-709 | **Kapazität und Ausstattung** (Klaus, 21.12.2026) ✅: Personenzahl je Nutzung (Training, Sitzreihen …) und ein eigener Merkmalskatalog je Verein (ja/nein, Auswahl, Zahl, Text), auf Wunsch auch für Teilflächen; die Suche nach einem Raum nutzt beides und nennt Unbekanntes als „nicht bekannt“ | Muss | 2 |
 
 ## Regeln (umgesetzt in I4)
 
@@ -86,4 +87,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Doppelbelegung:** Das System lehnt sie ab und nennt die andere Gruppe und den Tag. Wer „Raum teilen“ ankreuzt, darf ihn gemeinsam nutzen;
   das steht im Vorgang. Geprüft wird ein Jahr voraus.
 - **Barrierefreiheit:** Jeder Raum nennt stufenlosen Zugang und Rollstuhl-WC mit „ja“, „nein“ oder „nicht bekannt“; die Angabe steht schon bei
+- **Reservieren** (UC-708, `/raeume/reservieren`): Leitungen aller Art, Vorstand und Geschäftsführung reservieren direkt, andere Mitglieder fragen an; die Anfrage hält den Raum
+  schon frei. Freigeben, ablehnen (mit Grund) und für andere Mitglieder reservieren dürfen Abteilungsleitung, Vorstand und Geschäftsführung; die Person bekommt Bescheid.
+  Höchstens 14 Tage am Stück und ein Jahr voraus. Im Belegungsplan steht der Zweck nur für die Person selbst und die Raumverwaltung, sonst „reserviert“. Vergangene
+  Reservierungen werden mit der Frist der Ausleihen gelöscht.
+- **Mängel und Prüfungen an Räumen** laufen wie beim Inventar (Modul 16, UC-1606, UC-1607). Eine Meldung sperrt einen Raum nie von selbst; Zuständige können vom Mangel aus
+  sperren, und die Sperre endet, wenn er behoben ist. Nach einer nicht bestandenen Prüfung sind keine neuen Reservierungen möglich, Trainings sagt nur eine Raumsperre ab.
   der Raumauswahl und am Termin. Teilflächen übernehmen Anschrift und Angaben des ganzen Raums.

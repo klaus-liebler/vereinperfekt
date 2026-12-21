@@ -8,6 +8,7 @@ using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Instandhaltung;
 using VereinPerfekt.Domain.Inventar;
 using VereinPerfekt.Domain.Sponsoring;
 using VereinPerfekt.Domain.Karten;
@@ -21,6 +22,7 @@ using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
+using Webkern.Ressourcen;
 
 namespace VereinPerfekt.Infrastructure.Startdaten;
 
@@ -135,6 +137,7 @@ public static class Demodaten
 
         d.Funktion(weitereIds["Günter"], vorstand, Rolle.Kassenpruefung, new(2020, 3, 12));
         d.Funktion(weitereIds["Günter"], verein, Rolle.Geraetewart, new(2022, 1, 1));
+        d.Funktion(weitereIds["Günter"], verein, Rolle.Objektbetreuung, new(2025, 1, 1));
 
         // Mutter von Noah (E-Jugend), selbst kein Mitglied: sagt für ihr Kind zu und sucht eine Mitfahrgelegenheit (Modul 10)
         var kerstin = d.Person("Kerstin", "Overbeck", new(1985, 9, 9), Geschlecht.Weiblich, null);
@@ -1007,12 +1010,34 @@ public static class Demodaten
         Verleihen(box, 12, jonas, null, tag.AddDays(-3));
         var tischtennis = db.Set<Regeltermin>().Local.First(r => r.EinheitId != eJugend && db.Set<Regelterminangaben>().Local.Any(a => a.RegelterminId == r.Id && a.Beginn == new TimeOnly(19, 0)));
         db.Add(Neu(new Inventarreservierung { InventarstueckId = ballmaschine.Id, RegelterminId = tischtennis.Id }, v));
-        db.Add(Neu(new Mangel { InventarstueckId = ballmaschine.Id, Text = "Fangnetz hat ein Loch" }, V(db, "Mangel gemeldet", Zeitpunkt(tag.AddDays(-5)), anna)));
+        db.Add(Neu(new Mangel { InventarstueckId = ballmaschine.Id, Text = "Fangnetz hat ein Loch", Dringlichkeit = Dringlichkeit.Normal }, V(db, "Mangel gemeldet", Zeitpunkt(tag.AddDays(-5)), anna)));
         db.Add(Neu(new Prueffrist { InventarstueckId = defi.Id, Name = "Batterie und Elektroden", Monate = 6, ErstesMal = tag.AddDays(12) }, v));
         var strom = Neu(new Prueffrist { InventarstueckId = ballmaschine.Id, Name = "Elektroprüfung", Monate = 24, ErstesMal = tag.AddDays(-40) }, v);
-        var pruefung = new Inventarpruefung { PrueffristId = strom.Id, GeprueftAm = tag.AddDays(-45), Bestanden = true };
+        var pruefung = new Pruefung { PrueffristId = strom.Id, GeprueftAm = tag.AddDays(-45), Bestanden = true };
         pruefung.Durch(V(db, "Gegenstand geprüft", Zeitpunkt(tag.AddDays(-45)), jonas, "Elektro Beispiel GmbH, keine Mängel"));
         db.AddRange(strom, pruefung);
+
+        // Zuständige: Jonas für die Halle, Günter mit der Rolle für alles Übrige; feste Codes für die Vorführung der Etiketten
+        db.Add(Neu(new Betreuung { RaumId = halle, PersonId = jonas }, v));
+        db.Set<Raum>().Local.First(r => r.Id == halle).Code = "HALLEDEM";
+        ballmaschine.Code = "BALLDEM2";
+
+        // Räume: Mangel an die Stadt gegeben, jährliche Prüfung mit festem Stichtag, eine Reservierung und eine Anfrage
+        var gemeldet = V(db, "Mangel gemeldet", Zeitpunkt(tag.AddDays(-6)), anna);
+        var licht = Neu(new Mangel { RaumId = halle, Text = "Zwei Lampen über Drittel B flackern", Dringlichkeit = Dringlichkeit.Hoch }, gemeldet);
+        var weiter = new Mangelschritt { MangelId = licht.Id, Nach = Mangelstatus.Weitergegeben };
+        weiter.Durch(V(db, "Mangel: weitergegeben", Zeitpunkt(tag.AddDays(-4)), jonas, "an die Stadt als Eigentümerin, Termin folgt"));
+        db.AddRange(licht, weiter, Neu(new Prueffrist { RaumId = halle, Name = "Sportgeräte und Tore", Monate = 12, ErstesMal = tag.AddDays(20), FesterStichtag = true }, v));
+        void Reservieren(int inTagen, int von, int bis, string zweck, Guid person, bool frei)
+        {
+            var vorgang = V(db, frei ? "Raum reserviert" : "Raum angefragt", Zeitpunkt(tag.AddDays(-2)), person);
+            var am = tag.AddDays(inTagen);
+            DateTimeOffset Um(int stunde) => am.ToDateTime(new(stunde, 0)) is var o ? new DateTimeOffset(o, Vereinszeit.Zone.GetUtcOffset(o)).ToUniversalTime() : default;
+            db.Add(Neu(new Raumreservierung { RaumId = heim, PersonId = person, Beginn = Um(von), Ende = Um(bis), Zweck = zweck, FreigegebenDurch = frei ? vorgang : null, FreigegebenDurchId = frei ? vorgang.Id : null }, vorgang));
+        }
+
+        Reservieren(3, 19, 21, "Vorstandssitzung", jonas, true);
+        Reservieren(6, 15, 18, "Elterncafé der E-Jugend", anna, false);
     }
 
     /// <summary>Vereinsshop: Schal und Tasse ab Lager, Trikots als laufende Sammelbestellung, drei Bestellungen.</summary>
@@ -1188,8 +1213,34 @@ public static class Demodaten
         var halle = Raum("Sporthalle Lindenweg", Raumart.Halle, adresse: "Lindenweg 20, Greven", stufenlos: true, wc: true, hinweis: "Stufenloser Eingang auf der Rückseite");
         var drittelA = Raum("Drittel A", Raumart.Hallenteil, halle);
         var drittelB = Raum("Drittel B", Raumart.Hallenteil, halle);
-        Raum("Kunstrasenplatz", Raumart.Platz, adresse: "Am Sportplatz 1, Greven", stufenlos: true, wc: false);
-        Raum("Vereinsheim, Obergeschoss", Raumart.Raum, adresse: "Am Sportplatz 1, Greven", stufenlos: false);
+        var platz = Raum("Kunstrasenplatz", Raumart.Platz, adresse: "Am Sportplatz 1, Greven", stufenlos: true, wc: false);
+        var heim = Raum("Vereinsheim, Obergeschoss", Raumart.Raum, adresse: "Am Sportplatz 1, Greven", stufenlos: false);
+
+        void Platz(Guid raum, params (Raumnutzung Nutzung, int Personen)[] werte) => db.AddRange(werte.Select(w => Neu(new Raumkapazitaet { RaumId = raum, Nutzung = w.Nutzung, Personen = w.Personen }, v)));
+        Platz(halle, (Raumnutzung.Training, 90), (Raumnutzung.Wettkampf, 199), (Raumnutzung.Sitzreihen, 199));
+        Platz(drittelA, (Raumnutzung.Training, 30));
+        Platz(drittelB, (Raumnutzung.Training, 30));
+        Platz(platz, (Raumnutzung.Training, 60));
+        Platz(heim, (Raumnutzung.Sitzung, 24), (Raumnutzung.Sitzreihen, 40), (Raumnutzung.Feier, 50));
+        Merkmal Neues(string name, Merkmalstyp typ, bool teile, string? einheit = null)
+        {
+            var m = Neu(new Merkmal { Name = name, Typ = typ, Einheit = einheit, GiltFuerTeile = teile }, v);
+            db.Add(m);
+            return m;
+        }
+
+        var (boden, flaeche, beamer, kueche) = (Neues("Boden", Merkmalstyp.Auswahl, true), Neues("Fläche", Merkmalstyp.Zahl, false, "m²"), Neues("Beamer", Merkmalstyp.JaNein, false), Neues("Küche", Merkmalstyp.JaNein, false));
+        var werteBoden = new[] { "Sportboden", "Kunstrasen", "Laminat" }.Select(n => Neu(new Merkmalauswahl { MerkmalId = boden.Id, Name = n }, v)).ToList();
+        db.AddRange(werteBoden);
+        void Hat(Guid raum, Merkmal m, bool? ja = null, int? zahl = null, int? wahl = null) =>
+            db.Add(Neu(new Raummerkmal { RaumId = raum, MerkmalId = m.Id, JaNein = ja, Zahl = zahl, MerkmalauswahlId = wahl is { } i ? werteBoden[i].Id : null }, v));
+        Hat(halle, boden, wahl: 0);
+        Hat(halle, flaeche, zahl: 1215);
+        Hat(platz, boden, wahl: 1);
+        Hat(platz, flaeche, zahl: 6500);
+        Hat(heim, boden, wahl: 2);
+        Hat(heim, beamer, ja: true);
+        Hat(heim, kueche, ja: true);
 
         Guid Woche(Guid gruppe, Wochentag am, TimeOnly von, TimeOnly bis, Guid raum)
         {

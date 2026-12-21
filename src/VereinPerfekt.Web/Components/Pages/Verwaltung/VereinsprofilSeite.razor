@@ -34,7 +34,7 @@
                 <dt>Anwesenheit löschen</dt><dd>@profil.Fristen.Anwesenheit Tage nach dem Termin, samt Ab- und Zusagen</dd>
                 <dt>Gäste löschen</dt><dd>@profil.Fristen.Gaeste Tage nach dem letzten Besuch bei Training und Proben</dd>
                 <dt>Laufanmeldungen und Kartenkäufe löschen</dt><dd>@profil.Fristen.Bestellungen Tage nach der Veranstaltung; Namen von Läufen bleiben nur mit Einwilligung in der Ergebnisliste</dd>
-                <dt>Ausleihen löschen</dt><dd>@profil.Fristen.Ausleihen Tage nach der Rückgabe</dd>
+                <dt>Ausleihen, Raumreservierungen und Fotos von Mängeln löschen</dt><dd>@profil.Fristen.Ausleihen Tage danach</dd>
             </dl>
             @if (zeichen is { } z)
             {
@@ -89,7 +89,7 @@
                     <label>Anwesenheit, Ab- und Zusagen bei Training und Proben <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristAnwesenheit" /></label>
                     <label>Gäste und Probetraining, nach dem letzten Besuch <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristGaeste" /></label>
                     <label>Anmeldungen zu Läufen und Kartenkäufe, nach der Veranstaltung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristLauf" /></label>
-                    <label>Ausleihen aus dem Inventar, nach der Rückgabe <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristLeihe" /></label>
+                    <label>Ausleihen, Raumreservierungen und Fotos von Mängeln, nach Rückgabe, Ende oder Erledigung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristLeihe" /></label>
                     <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten, @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe, @Aufbewahrungsfristen.Vorgabe.Anwesenheit, @Aufbewahrungsfristen.Vorgabe.Gaeste, @Aufbewahrungsfristen.Vorgabe.Bestellungen und @Aufbewahrungsfristen.Vorgabe.Ausleihen Tage.
                         Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten, Protokolle, Anwesenheiten, Gäste, Laufanmeldungen und Kartenkäufe beim nächsten täglichen Lauf endgültig.</p>
                 </fieldset>

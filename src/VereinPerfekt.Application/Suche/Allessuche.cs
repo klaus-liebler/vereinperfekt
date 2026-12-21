@@ -152,7 +152,7 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         Suchart.Foerderung => (await foerderung.ListeAsync(abbruch)).Select(f => new Fund(f.Bezeichnung, Reihe([f.Geber, Anzeige.Text(f.Stand)]), $"foerderung/{f.Id}")).ToList(),
         Suchart.Fundsache => (await fundbuero.AnsichtAsync(abbruch)).Offen
             .Select(f => new Fund(f.Beschreibung ?? Anzeige.Text(f.Kategorie), Reihe([f.Fundort, Tag(DateOnly.FromDateTime(Vereinszeit.Lokal(f.GefundenAm)))]), "fundbuero", Anzeige.Text(f.Kategorie))).ToList(),
-        Suchart.Raum => (await raeume.ListeAsync(abbruch)).Select(r => new Fund(r.Pfad, r.Adresse, $"training/belegung?raum={r.Id}")).ToList(),
+        Suchart.Raum => (await raeume.ListeAsync(abbruch)).Select(r => new Fund(r.Pfad, r.Adresse, $"raeume/{r.Id}")).ToList(),
         _ => throw new ArgumentOutOfRangeException(nameof(art), art, null),
     };
 

@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Instandhaltung;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Ressourcen;
 
 namespace VereinPerfekt.Application.Termine;
 
@@ -30,13 +32,20 @@ public sealed record RaumEntwurf(string? Name, Raumart Art, Guid? Uebergeordnete
 
 public sealed record RaumsperreAnsicht(Guid Id, string Bezeichnung, DateOnly Von, DateOnly Bis, Guid RaumId, string Raum);
 
-/// <summary>Zeile des Belegungsplans. Nur Gruppe, Zeit und Raum, keine Personen und keine Gründe.</summary>
-public sealed record Belegung(Terminvorkommen Termin, string Gruppe, string? Raum, bool Doppelt);
+/// <summary>Belegungsplan. Nur Gruppe, Zeit und Raum, keine Personen und keine Gründe; den Zweck einer Reservierung sehen die Person selbst und wer Räume verwaltet.</summary>
+/// <param name="Raeume">Zeilen in Baumreihenfolge.</param>
+/// <param name="OhneRaum">Termine, für die noch kein Raum feststeht.</param>
+/// <param name="Tage">Feiertag oder Ferien des ganzen Vereins je Tag.</param>
+public sealed record Belegungsplan(IReadOnlyList<RaumAnsicht> Raeume, IReadOnlyList<Belegungseintrag> Eintraege, Raumbaum Baum, IReadOnlyList<(Terminvorkommen Termin, string Gruppe)> OhneRaum,
+    IReadOnlyDictionary<DateOnly, string> Tage);
+
+/// <summary>Ein Raum auf seiner Seite; Mängel und Prüfungen kommen aus dem <see cref="InstandhaltungsDienst"/>.</summary>
+public sealed record Raumseite(RaumAnsicht Raum, Freigabe Pflegen, IReadOnlyList<RaumsperreAnsicht> Sperren);
 
 /// <summary>Räume und Plätze, Raumsperren und Belegungsplan (UC-706, FA-701, FA-702).</summary>
 public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
 {
-    private static readonly Rolle[] Pflegend = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung, Rolle.Abteilungsleitung];
+    internal static readonly Rolle[] Pflegend = [Rolle.Objektbetreuung, Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung, Rolle.Abteilungsleitung];
 
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -44,8 +53,45 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
 
     public async Task<Freigabe> DarfPflegenAsync(CancellationToken abbruch = default) =>
         ausfuehrung.PersonId is not { } ich ? Freigabe.Nein("NICHT_ANGEMELDET", "Bitte zuerst anmelden.")
-        : await db.Gueltig<Funktion>(Heute).AnyAsync(f => f.PersonId == ich && Pflegend.Contains(f.Rolle), abbruch) ? Freigabe.Ja
+        : await PflegtAsync(db, ich, Heute, abbruch) ? Freigabe.Ja
         : Freigabe.Nein("KEINE_RAUMPFLEGE", "Räume und Plätze pflegen Abteilungsleitung, Vorstand und Geschäftsführung.", "Abteilungsleitung, Vorstand, Geschäftsführung");
+
+    private static Task<bool> PflegtAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch) =>
+        db.Gueltig<Funktion>(heute).AnyAsync(f => f.PersonId == ich && Pflegend.Contains(f.Rolle), abbruch);
+
+    private static readonly Dictionary<Guid, string> KeineStuecke = [];
+
+    /// <summary>Für „Heute“: offene Anfragen, nur für die Verwaltung der Räume.</summary>
+    internal static async Task<List<ZuTun>> ZuTunAsync(Datenbank db, Guid ich, DateOnly heute, DateTimeOffset jetzt, CancellationToken abbruch)
+    {
+        var offen = await PflegtAsync(db, ich, heute, abbruch) ? await db.Q<Raumreservierung>().CountAsync(r => r.BeendetDurchId == null && r.FreigegebenDurchId == null && r.Ende > jetzt, abbruch) : 0;
+        return offen == 0 ? [] : [new(offen == 1 ? "Räume: 1 Anfrage wartet auf Freigabe" : $"Räume: {offen} Anfragen warten auf Freigabe", "raeume/reservieren#reservierungen")];
+    }
+
+    /// <summary>Offene Mängel aller Räume und anstehende Prüfungen, die die Person bearbeiten darf.</summary>
+    public async Task<(IReadOnlyList<Mangelzeile> Maengel, IReadOnlyList<Pruefzeile> Pruefungen)> OffenesAsync(CancellationToken abbruch = default)
+    {
+        var ich = Angemeldet();
+        var raeume = (await RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id, r => r.Pfad);
+        var betreuungen = await Betreuungen.LadenAsync(db, Heute, abbruch);
+        return (await InstandhaltungsDienst.MaengelAsync(db, KeineStuecke, raeume, ich, Heute, abbruch),
+            (await InstandhaltungsDienst.PruefungenAsync(db, KeineStuecke, raeume, Heute, abbruch)).Where(p => InstandhaltungsDienst.Ansteht(p) && betreuungen.Darf(p.Ziel, ich)).ToList());
+    }
+
+    /// <summary>Codes für die Etiketten; sie sind öffentlich.</summary>
+    public async Task<IReadOnlyDictionary<Guid, string>> CodesAsync(CancellationToken abbruch = default)
+    {
+        Angemeldet();
+        return await db.Q<Raum>().ToDictionaryAsync(r => r.Id, r => r.Code, abbruch);
+    }
+
+    public async Task<Raumseite> RaumAsync(Guid id, CancellationToken abbruch = default)
+    {
+        Angemeldet();
+        var pflegen = await DarfPflegenAsync(abbruch);
+        var raum = (await RaeumeAsync(db, Heute, abbruch)).FirstOrDefault(r => r.Id == id) ?? throw new FachlicherFehler("RAUM_UNBEKANNT", "Diesen Raum gibt es nicht.", abhilfe: new("Zu den Räumen", "raeume"));
+        return new(raum, pflegen, (await SperrenAsync(abbruch)).Where(s => s.RaumId == id).ToList());
+    }
 
     public async Task<IReadOnlyList<RaumAnsicht>> ListeAsync(CancellationToken abbruch = default)
     {
@@ -139,7 +185,8 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     }
 
     /// <summary>Sperrt einen Raum samt seinen Teilen; das Ganze, zu dem er gehört, ist dann auch nicht frei.</summary>
-    public async Task<NaechsteSchritte> SperrenAsync(Guid raumId, string? anlass, DateOnly von, DateOnly bis, CancellationToken abbruch = default)
+    /// <param name="mangelId">Gesperrt wegen dieses Mangels; ist er erledigt, endet die Sperre von selbst.</param>
+    public async Task<NaechsteSchritte> SperrenAsync(Guid raumId, string? anlass, DateOnly von, DateOnly bis, Guid? mangelId = null, CancellationToken abbruch = default)
     {
         Angemeldet();
         (await DarfPflegenAsync(abbruch)).Sicherstellen();
@@ -149,7 +196,12 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             throw new FachlicherFehler("UNBEKANNT", "Diesen Raum gibt es nicht.");
         }
 
-        var s = new Raumsperre { RaumId = raumId, Bezeichnung = text, Von = von, Bis = bis };
+        if (mangelId is { } m && !await db.Q<Domain.Instandhaltung.Mangel>().AnyAsync(x => x.Id == m && x.RaumId == raumId && x.BeendetDurchId == null, abbruch))
+        {
+            throw new FachlicherFehler("SCHON_ERLEDIGT", "Dieser Mangel ist schon erledigt.");
+        }
+
+        var s = new Raumsperre { RaumId = raumId, MangelId = mangelId, Bezeichnung = text, Von = von, Bis = bis };
         s.AngelegtVon(db.NeuerVorgang("Raum gesperrt", ausfuehrung, zeit));
         return await Terminplanlader.EintragenAsync(db, s, Heute, abbruch);
     }
@@ -163,18 +215,32 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         return await Terminplanlader.AufhebenAsync(db, s, db.NeuerVorgang("Raumsperre aufgehoben", ausfuehrung, zeit), abbruch);
     }
 
-    /// <summary>Belegungsplan einer Woche ab dem Tag, wahlweise nur ein Raum samt seiner Teile und des Ganzen. Ausgefallene Termine belegen nichts.</summary>
-    public async Task<IReadOnlyList<Belegung>> BelegungAsync(DateOnly ab, Guid? raumId = null, CancellationToken abbruch = default)
+    /// <summary>Belegungsplan ab dem Tag, wahlweise nur ein Raum samt seiner Teile und des Ganzen. Ausgefallene Termine stehen dabei und belegen nichts.</summary>
+    public async Task<Belegungsplan> BelegungAsync(DateOnly ab, int tage = 7, Guid? raumId = null, CancellationToken abbruch = default)
     {
-        Angemeldet();
+        var ich = Angemeldet();
+        var verwaltet = (await DarfPflegenAsync(abbruch)).Erlaubt;
+        var bis = ab.AddDays(tage - 1);
         var plan = await Terminplanlader.LadenAsync(db, Heute, ab.AddDays(-1), abbruch);
-        var alle = plan.Vorkommen(ab, ab.AddDays(6)).Where(v => v.Ausfall is null).ToList();
-        var doppelt = plan.Konflikte(plan.Vorkommen(ab.AddDays(-1), ab.AddDays(7))).SelectMany(k => new[] { k.A.Schluessel, k.B.Schluessel }).ToHashSet();
-        var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
-        var raeume = (await RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id, r => r.Pfad);
-        return alle.Where(v => raumId is not { } r || v.RaumId is { } x && plan.Ueberschneidet(x, r))
-            .Select(v => new Belegung(v, gruppen.GetValueOrDefault(v.EinheitId, "?"), v.RaumId is { } x ? raeume.GetValueOrDefault(x, "?") : null, doppelt.Contains(v.Schluessel)))
-            .ToList();
+        var einheiten = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, abbruch);
+        var vorkommen = plan.Vorkommen(ab.AddDays(-1), bis);
+        string Gruppe(Terminvorkommen v) => einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?";
+        var gruppen = vorkommen.ToDictionary(v => v.Schluessel.ToString(), Gruppe);
+        var sichtbar = plan.Reservierungen.Where(r => verwaltet || r.PersonId == ich).ToDictionary(r => Terminplan.Belegung(r).Schluessel, r => r.Zweck);
+        var eintraege = plan.Belegungen(ab, bis).Select(b => b.Art switch
+        {
+            Belegungsart.Sperre => b,
+            Belegungsart.Termin or Belegungsart.Ausfall => b with { Titel = gruppen[b.Schluessel] },
+            _ when sichtbar.TryGetValue(b.Schluessel, out var zweck) => b with { Titel = zweck, Ziel = "raeume/reservieren#reservierungen" },
+            _ => b with { Titel = "reserviert" },
+        }).ToList();
+        var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
+        var verein = einheiten.Values.Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).ToHashSet();
+        var hinweise = Enumerable.Range(0, tage).Select(ab.AddDays)
+            .Select(d => (d, Text: string.Join(", ", new[] { profil.Feiertag(d) }.Concat(plan.Ferien.Where(f => verein.Contains(f.EinheitId) && f.Umfasst(d)).Select(f => f.Bezeichnung)).OfType<string>().Distinct())))
+            .Where(x => x.Text.Length > 0).ToDictionary(x => x.d, x => x.Text);
+        return new((await RaeumeAsync(db, Heute, abbruch)).Where(r => raumId is not { } gewaehlt || plan.Raeume.Ueberschneidet(r.Id, gewaehlt)).ToList(), eintraege, plan.Raeume,
+            raumId is null ? vorkommen.Where(v => v.RaumId is null && v.Ausfall is null && v.Datum >= ab).Select(v => (v, Gruppe(v))).ToList() : [], hinweise);
     }
 
     private static string? Text(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();

@@ -2,16 +2,28 @@
 @attribute [Authorize]
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
+@using VereinPerfekt.Application.Instandhaltung
 @inject RaumDienst Dienst
+@inject InstandhaltungsDienst Instandhaltung
 
 @* Räume mit Teilflächen, Barrierefreiheit und Sperren (FA-701). Ferien stehen beim Training (Klaus, 21.12.2026). *@
 <PageTitle>Räume und Plätze – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Räume und Plätze">
     <a href="training/belegung">Belegungsplan</a>
+    @if (pflegen.Erlaubt) { <a href="raeume/ausstattung">Ausstattung</a> <a href="raeume/etiketten">QR-Etiketten</a> }
+    <a class="knopf" href="raeume/reservieren">Raum reservieren</a>
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
 
+@if (maengel.Count > 0)
+{
+    <section class="flaeche" aria-labelledby="maengel"><h2 id="maengel">Offene Mängel</h2><Mangelliste Maengel="maengel.Select(m => m.Posten()).ToList()" Listenklasse="fundliste" /></section>
+}
+@if (pruefungen.Count > 0)
+{
+    <section class="flaeche" aria-labelledby="pruefungen"><h2 id="pruefungen">Anstehende Prüfungen</h2><Anstehend Pruefungen="pruefungen" Heute="Instandhaltung.Heute" /></section>
+}
 <div class="spalten erfassung">
     <section aria-labelledby="liste">
         <h2 id="liste">Übersicht</h2>
@@ -23,7 +35,7 @@
             @foreach (var r in raeume)
             {
                 <li>
-                    <p class="fund-kopf"><strong>@r.Pfad</strong> (@Anzeige.Text(r.Eigene.Art))</p>
+                    <p class="fund-kopf"><strong><a href="raeume/@r.Id">@r.Pfad</a></strong> (@Anzeige.Text(r.Eigene.Art))</p>
                     @if (r.Adresse is { } adresse)
                     {
                         <p>@adresse</p>
@@ -77,6 +89,8 @@
             </section>
         }
 
+        <Bereichsbetreuung Raeume @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+
         <section aria-labelledby="sperren">
             <h2 id="sperren">Gesperrte Räume</h2>
             <p class="fussnote">In dieser Zeit fallen alle Termine in dem Raum aus. Eine Sperre gilt auch für seine Teile; ist nur ein Teil gesperrt, ist auch der ganze Raum nicht frei.</p>
@@ -120,6 +134,8 @@
     private IReadOnlyList<RaumsperreAnsicht> sperren = [];
     private Freigabe pflegen = Freigabe.Nein("NICHT_GELADEN", "");
     private RaumAnsicht? gewaehlt;
+    private IReadOnlyList<Mangelzeile> maengel = [];
+    private IReadOnlyList<Pruefzeile> pruefungen = [];
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
 
@@ -154,6 +170,7 @@
         raeume = await Dienst.ListeAsync();
         sperren = await Dienst.SperrenAsync();
         pflegen = await Dienst.DarfPflegenAsync();
+        (maengel, pruefungen) = await Dienst.OffenesAsync();
         gewaehlt = Guid.TryParse(RaumText, out var id) ? raeume.FirstOrDefault(r => r.Id == id) : null;
     }
 

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Instandhaltung;
 using VereinPerfekt.Application.Inventar;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
@@ -9,6 +10,7 @@ using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
+using Webkern.Ressourcen;
 
 namespace VereinPerfekt.Application.Tests;
 
@@ -23,26 +25,23 @@ public class InventarTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) => db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
 
-    private async Task<(InventarDienst I, AusleiheDienst L)> AlsAsync(PostgresDatenbank db, string kennung, int tage = 0)
+    private async Task<(InventarDienst I, AusleiheDienst L, InstandhaltungsDienst M)> AlsAsync(PostgresDatenbank db, string kennung, int tage = 0)
     {
         var person = await PersonAsync(db, kennung);
         var (wer, zeit) = (new FesteAusfuehrung(person), new FesteZeit(new DateTimeOffset(Heute.AddDays(tage).ToDateTime(new(9, 0)), TimeSpan.Zero)));
         var i = new InventarDienst(db, wer, zeit);
-        return (i, new(db, wer, zeit, i, t.Turniere(db, person), new Postausgang(db, wer, zeit)));
+        return (i, new(db, wer, zeit, i, t.Turniere(db, person), new Postausgang(db, wer, zeit)), new(db, wer, zeit, new Postausgang(db, wer, zeit)));
     }
 
     private static Stueckangaben Angaben(string name, bool ausleihbar = true) => new(name, Inventarkategorie.Instrument, 1, "Auental B 3", "4711", null, null, null, "Schrank 9", ausleihbar, new(2026, 1, 10), 120000, 10);
 
     [Fact]
-    public void Restwert_und_naechste_Pruefung_werden_gerechnet()
+    public void Restwert_wird_linear_gerechnet()
     {
         var s = new Inventarstueck { AnschaffungCent = 120000, AngeschafftAm = new(2026, 1, 10), Nutzungsjahre = 10 };
         Inventarregeln.RestwertCent(s, new(2026, 1, 31)).ShouldBe(119000);
         Inventarregeln.RestwertCent(s, new(2026, 12, 31)).ShouldBe(108000);
         Inventarregeln.RestwertCent(s, new(2040, 1, 1)).ShouldBe(0);
-        var f = new Prueffrist { Monate = 6, ErstesMal = new(2026, 3, 1) };
-        Inventarregeln.Faellig(f, []).ShouldBe(new(2026, 3, 1));
-        Inventarregeln.Faellig(f, [new() { PrueffristId = f.Id, GeprueftAm = new(2026, 2, 1), Bestanden = true }, new() { PrueffristId = f.Id, GeprueftAm = new(2026, 5, 1) }]).ShouldBe(new(2026, 8, 1));
     }
 
     [Fact]
@@ -50,7 +49,7 @@ public class InventarTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     {
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
-        var (wart, leihe) = await AlsAsync(db, "jonas.brinkmann");
+        var (wart, leihe, mangel) = await AlsAsync(db, "jonas.brinkmann");
         var (anna, kerstin) = (await PersonAsync(db, "anna.brinkmann"), await AlsAsync(db, "kerstin.overbeck"));
         (await GrundcodeAsync(() => kerstin.I.SpeichernAsync(null, Angaben("Fremd"), A))).ShouldBe("KEIN_GERAETEWART");
         var id = (await wart.SpeichernAsync(null, Angaben("Testtrompete"), A)).Wert;
@@ -77,7 +76,7 @@ public class InventarTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var danach = await wart.StueckAsync(id, A);
         (danach.Zeile.Stand, danach.Frueher.Count, danach.Maengel.Single().Text).ShouldBe(("gesperrt", 1, "Ventil klemmt"));
         (await GrundcodeAsync(() => leihe.AusgebenAsync(id, anna, null, null, null, A))).ShouldBe("NICHT_DA");
-        await wart.BehobenAsync(danach.Maengel[0].Id, "geölt", A);
+        await mangel.SchrittAsync(danach.Maengel[0].Id, Mangelstatus.Behoben, "geölt", A);
         (await wart.StueckAsync(id, A)).Zeile.Stand.ShouldBe("da");
 
         (await (await AlsAsync(db, "jonas.brinkmann", 300)).L.AlteLoeschenAsync(A)).ShouldBe(0);
@@ -92,16 +91,16 @@ public class InventarTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     {
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
-        var (wart, leihe) = await AlsAsync(db, "jonas.brinkmann");
+        var (wart, leihe, mangel) = await AlsAsync(db, "jonas.brinkmann");
         var id = (await wart.SpeichernAsync(null, Angaben("Testmaschine", false), A)).Wert;
         var gruppe = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Name == "Tischtennis").Select(e => e.EinheitId).SingleAsync(A);
         var regel = await db.Q<Regeltermin>().Where(r => r.EinheitId == gruppe).Select(r => r.Id).FirstAsync(A);
         var kerstin = await AlsAsync(db, "kerstin.overbeck");
         (await GrundcodeAsync(() => kerstin.L.ReservierenAsync(id, regel, null, null, null, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
         // Gesperrtes lässt sich nicht reservieren
-        await kerstin.I.MeldenAsync(id, "Kabel lose", true, A);
+        await kerstin.M.MeldenAsync(Ziel.Stueck(id), "Kabel lose", nichtBenutzen: true, abbruch: A);
         (await GrundcodeAsync(() => leihe.ReservierenAsync(id, regel, null, null, null, A))).ShouldBe("GESPERRT");
-        await wart.BehobenAsync((await wart.StueckAsync(id, A)).Maengel.Single().Id, null, A);
+        await mangel.SchrittAsync((await wart.StueckAsync(id, A)).Maengel.Single().Id, Mangelstatus.Behoben, null, A);
         await (await AlsAsync(db, "lena.kemper")).L.ReservierenAsync(id, regel, null, null, null, A);
 
         var r = (await leihe.MoeglichkeitenAsync(id, A)).Reservierungen.ShouldHaveSingleItem();
@@ -122,16 +121,15 @@ public class InventarTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     {
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
-        var (wart, leihe) = await AlsAsync(db, "jonas.brinkmann");
+        var (wart, leihe, mangel) = await AlsAsync(db, "jonas.brinkmann");
         var id = (await wart.SpeichernAsync(null, Angaben("Testtuba"), A)).Wert;
-        await wart.PrueffristAsync(id, "Dichtheit", 12, Heute.AddDays(-1), A);
+        await mangel.PrueffristAsync(Ziel.Stueck(id), "Dichtheit", new(12, Heute.AddDays(-1), false), A);
         var frist = (await wart.StueckAsync(id, A)).Pruefungen.Single();
         (await wart.AnsichtAsync(A)).Pruefungen.ShouldContain(p => p.Id == frist.Id);
-        await wart.GeprueftAsync(frist.Id, Heute, false, "Werkstatt, undicht", A);
+        await mangel.GeprueftAsync(frist.Id, Heute, false, "Werkstatt, undicht", A);
         var gesperrt = await wart.StueckAsync(id, A);
-        (gesperrt.Zeile.Gesperrt, gesperrt.Pruefungen.Single().Faellig).ShouldBe((true, Heute.AddDays(-1)));
-        await wart.BehobenAsync(gesperrt.Maengel.Single().Id, null, A);
-        await wart.GeprueftAsync(frist.Id, Heute, true, "Werkstatt, dicht", A);
+        (gesperrt.Zeile.Gesperrt, gesperrt.Pruefungen.Single().Zustand).ShouldBe((true, Pruefzustand.NichtBestanden));
+        await mangel.GeprueftAsync(frist.Id, Heute, true, "Werkstatt, dicht", A);
         (await wart.StueckAsync(id, A)).Pruefungen.Single().Faellig.ShouldBe(Heute.AddMonths(12));
 
         var bernd = await PersonAsync(db, "bernd.albers");
