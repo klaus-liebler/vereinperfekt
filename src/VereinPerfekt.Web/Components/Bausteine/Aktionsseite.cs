@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Components;
 using VereinPerfekt.Application.Kern;
-using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Domain.Gemeinsam;
 using Webkern.Oberflaeche.Components;
 
@@ -9,6 +8,8 @@ namespace VereinPerfekt.Web.Components.Bausteine;
 /// <summary>Seite, die lädt, Aktionen ausführt und danach neu lädt; Fehler und Folgeschritte zeigt sie oben an.</summary>
 public abstract class Aktionsseite : ComponentBase
 {
+    [Inject] private Sammellauf Lauf { get; set; } = default!;
+
     protected FachlicherFehler? Fehler { get; private set; }
 
     protected NaechsteSchritte? Schritte { get; private set; }
@@ -43,6 +44,11 @@ public abstract class Aktionsseite : ComponentBase
         auswahl.Behalten(ergebnis.Nicht.Select(n => n.Id));
         return ergebnis.Schritte;
     });
+
+    /// <summary>Dieselbe Aktion des Fachdienstes für jede angehakte Zeile.</summary>
+    /// <param name="meldung">Erfolgsmeldung zur Zahl der erledigten Zeilen.</param>
+    protected Task SammelnAsync<TZeile>(Tabellenauswahl<TZeile> auswahl, Func<Guid, Task<NaechsteSchritte>> aktion, Func<int, string> meldung) =>
+        SammelnAsync(auswahl, () => Lauf.JeZeileAsync(auswahl.Schluessel, auswahl.Name, aktion, meldung));
 
     protected static long Cent(decimal? euro) => (long)Math.Round((euro ?? 0) * 100, MidpointRounding.AwayFromZero);
 }

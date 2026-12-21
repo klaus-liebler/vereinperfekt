@@ -1,52 +1,82 @@
 @page "/training/belegung"
+@rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Kalenderseite
 @using VereinPerfekt.Application.Termine
 @inject RaumDienst Dienst
-@inject TimeProvider Zeit
 
-@* Belegungsplan einer Woche (UC-706): Raum × Tag; nur Gruppe, Zeit und Raum, den Zweck einer Reservierung nur für Berechtigte. *@
+@* Belegungsplan (UC-706): Raum × Tag oder Kalender; nur Gruppe, Zeit und Raum, den Zweck einer Reservierung nur für Berechtigte. *@
 <PageTitle>Belegungsplan – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Belegungsplan" Zurueck="raeume" ZurueckText="Räume und Plätze" Unterzeile="@($"{von:dd.MM.} bis {von.AddDays(6):dd.MM.yyyy}")">
-    <a href="@Woche(-7)">Woche davor</a>
-    <a href="@Woche(7)">Woche danach</a>
+<Seitenkopf Titel="Belegungsplan" Zurueck="raeume" ZurueckText="Räume und Plätze" Unterzeile="@($"{Kalendersicht.Titel(Ansicht, Tag)}{(gewaehlt is null ? "" : $", {gewaehlt.Pfad}")}")">
+    @if (gewaehlt is not null) { <a href="training/belegung">Alle Räume</a> }
     <button type="button" class="leise" data-drucken>Drucken</button>
-    <a class="knopf" href="raeume/reservieren@(raum is { } r ? $"?raum={r}" : "")">Raum reservieren</a>
+    <a class="knopf" href="@Reservieren(null)">+ Raum reservieren</a>
 </Seitenkopf>
-<form class="filter" method="get" action="training/belegung">
-    <label>Woche ab <input type="date" name="ab" value="@von.ToString("yyyy-MM-dd")" /></label>
-    <RaumAuswahl Raeume="raeume" Wert="raum" Name="raum" Leer="alle Räume und Plätze" />
-    <button type="submit">Anzeigen</button>
-</form>
+<FehlerHinweis Fehler="Fehler" />
 @if (plan is { } p)
 {
-    <Wochenplan Ab="von" Heute="Vereinszeit.Heute(Zeit)" Zeilen="@(p.Raeume.Select(r => new Planzeile(r.Id, r.Name, r.Ebene, $"raeume/{r.Id}")).ToList())" Eintraege="p.Eintraege" Baum="p.Baum" Tageshinweis="t => p.Tage.GetValueOrDefault(t)" />
-    @if (p.Raeume.Count == 0) { <p>Noch keine Räume eingetragen.</p> }
+    <Datentabelle Bezeichnung="Belegung" Zeilen="zeilen" Kennung="t" Ausgabename="Belegung" KalenderZuerst Leer="In diesem Zeitraum ist nichts belegt." Platzhalter="Gruppe, Raum">
+        <Kalenderansicht Context="treffer">
+            <Kalender Bezeichnung="Belegung der Räume" Ansicht="Ansicht" Tag="Tag" Heute="Heute" Gewaehlt="Waehlen" Hintergrund="@(t => p.Tage.TryGetValue(t, out var text) ? new Tagesgrund(text) : null)"
+                      Eintraege="@(treffer.Select(z => new Kalenderposten(z.Eintrag.Schluessel, z.Eintrag.Von, z.Eintrag.Bis, z.Eintrag.Titel, z.Eintrag.Ziel, z.Raum, z.Eintrag.Art)).ToList())"
+                      Anlegen="zeit => Navigation.NavigateTo(Reservieren(zeit))">
+                <Plan>
+                    <Wochenplan Ab="Zeitraum.Von" Heute="Heute" Zeilen="Planzeilen(p, treffer)" Eintraege="treffer.Select(z => z.Eintrag).ToList()" Baum="p.Baum" Tageshinweis="t => p.Tage.GetValueOrDefault(t)" />
+                </Plan>
+            </Kalender>
+        </Kalenderansicht>
+        <Spalten>
+            <Spalte Titel="Wer oder was" Kennung="wer" Wert="z => z.Eintrag.Titel" Haupt Filterbar Context="z">@if (z.Eintrag.Ziel is { } ziel) { <a href="@ziel">@z.Eintrag.Titel</a> } else { @z.Eintrag.Titel }</Spalte>
+            <Spalte Titel="Raum" Wert="z => z.Raum" Filterbar />
+            <Spalte Titel="Art" Wert="z => Art(z.Eintrag.Art)" Filterbar />
+            <Spalte Titel="Beginn" Wert="z => z.Eintrag.Von" Filterbar="false" Context="z">@z.Eintrag.Von.ToString("ddd, dd.MM.yyyy HH:mm")</Spalte>
+            <Spalte Titel="Ende" Wert="z => z.Eintrag.Bis" Filterbar="false" Context="z">@z.Eintrag.Bis.ToString(z.Eintrag.Bis.Date == z.Eintrag.Von.Date ? "HH:mm" : "dd.MM.yyyy HH:mm")</Spalte>
+        </Spalten>
+    </Datentabelle>
     @if (p.OhneRaum.Count > 0)
     {
-        <h2>Noch ohne Raum</h2>
-        <ul>@foreach (var (t, gruppe) in p.OhneRaum) { <li><a href="@($"training/termin/{t.Schluessel}")">@gruppe</a>, @t.Datum.ToString("dddd, d. MMMM", Kultur), @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr</li> }</ul>
+        <Abschnitt Titel="Noch ohne Raum">
+            <ul>@foreach (var (t, gruppe) in p.OhneRaum) { <li @key="t.Schluessel"><a href="@($"training/termin/{t.Schluessel}")">@gruppe</a>, @t.Datum.ToString("dddd, d. MMMM"), @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr</li> }</ul>
+        </Abschnitt>
     }
 }
 
 @code {
-    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
     private Belegungsplan? plan;
-    private IReadOnlyList<RaumAnsicht> raeume = [];
-    private DateOnly von;
-    private Guid? raum;
-
-    [SupplyParameterFromQuery(Name = "ab")] private string? Ab { get; set; }
+    private RaumAnsicht? gewaehlt;
+    private IReadOnlyList<Zeile> zeilen = [];
 
     [SupplyParameterFromQuery(Name = "raum")] private string? RaumText { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    protected override Kalenderansicht Vorgabe => Kalenderansicht.Plan;
+
+    private sealed record Zeile(Belegungseintrag Eintrag, string Raum);
+
+    protected override async Task ZeitraumLadenAsync()
     {
-        var heute = Vereinszeit.Heute(Zeit);
-        von = DateOnly.TryParseExact(Ab, "yyyy-MM-dd", out var d) && d.Year is > 2000 and < 2200 ? d : heute.AddDays(-(((int)heute.DayOfWeek + 6) % 7));
-        raum = Guid.TryParse(RaumText, out var r) ? r : null;
-        raeume = await Dienst.ListeAsync();
-        plan = await Dienst.BelegungAsync(von, raumId: raum);
+        Guid? raum = Guid.TryParse(RaumText, out var r) ? r : null;
+        var (von, bis) = Zeitraum;
+        plan = await Dienst.BelegungAsync(von, bis.DayNumber - von.DayNumber + 1, raum);
+        var namen = plan.Raeume.ToDictionary(x => x.Id, x => x.Pfad);
+        gewaehlt = plan.Raeume.FirstOrDefault(x => x.Id == raum);
+        zeilen = [.. plan.Eintraege.Where(e => namen.ContainsKey(e.Ressource)).OrderBy(e => e.Von).ThenBy(e => namen[e.Ressource], StringComparer.CurrentCulture).Select(e => new Zeile(e, namen[e.Ressource]))];
     }
 
-    private string Woche(int tage) => $"training/belegung?ab={von.AddDays(tage):yyyy-MM-dd}" + (raum is { } r ? $"&raum={r}" : "");
+    /// <summary>Gefiltert nur die Räume, in denen etwas übrig bleibt; sonst alle, damit freie zu sehen sind.</summary>
+    private List<Planzeile> Planzeilen(Belegungsplan p, IReadOnlyList<Zeile> treffer)
+    {
+        var mitTreffer = treffer.Select(z => z.Eintrag.Ressource).ToHashSet();
+        return [.. p.Raeume.Where(r => treffer.Count == zeilen.Count || mitTreffer.Contains(r.Id)).Select(r => new Planzeile(r.Id, r.Name, r.Ebene, $"raeume/{r.Id}"))];
+    }
+
+    private string Reservieren(DateTime? zeit)
+    {
+        var teile = new[] { gewaehlt is { } r ? $"raum={r.Id}" : null, zeit is { } z ? $"am={z:yyyy-MM-dd}" : null, zeit is { Hour: > 0 } h ? $"um={h:HH}" : null }.OfType<string>().ToList();
+        return "raeume/reservieren" + (teile.Count == 0 ? "" : $"?{string.Join('&', teile)}");
+    }
+
+    private static string Art(Belegungsart art) => art switch
+    {
+        Belegungsart.Termin => "Gruppentermin", Belegungsart.Reservierung => "Reservierung", Belegungsart.Anfrage => "Anfrage", Belegungsart.Sperre => "Sperre", _ => "fällt aus",
+    };
 }

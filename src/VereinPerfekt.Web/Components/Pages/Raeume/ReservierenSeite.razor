@@ -52,26 +52,34 @@
     }
 }
 
-<section aria-labelledby="reservierungen"><h2 id="reservierungen">@(rechte?.Verwaltet == true ? "Reservierungen und Anfragen" : "Meine Reservierungen")</h2>
-    @if (liste.Count == 0) { <p>Keine.</p> }
-    <ul class="fundliste">
-        @foreach (var r in liste)
-        {
-            <li @key="r.Id"><p><strong><a href="raeume/@r.RaumId">@r.Raum</a></strong> <span class="status @(r.Freigegeben ? "ok" : "offen")">@(r.Freigegeben ? "reserviert" : "angefragt")</span><br />
-                    @r.Wann, @r.Zweck@(r.Eigene ? "" : $", {r.Wer}")</p>
-                @if (rechte?.Verwaltet == true && !r.Freigegeben) { <button type="button" aria-label="@($"Freigeben: {r.Raum}, {r.Wann}")" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(r.Id))">Freigeben</button> }
-                @if (r.Eigene) { <button type="button" class="leise" aria-label="@($"Zurückziehen: {r.Raum}, {r.Wann}")" @onclick="() => AusfuehrenAsync(() => Dienst.AufhebenAsync(r.Id, null))">Zurückziehen</button> }
-                else
-                {
-                    <Dialogfenster Klasse="leise"><Kopf>@(r.Freigegeben ? "Aufheben" : "Ablehnen")</Kopf><ChildContent>
-                        <form class="filter" @onsubmit="() => AufhebenAsync(r.Id)" @onsubmit:preventDefault><label>Warum? <input maxlength="200" required @bind="grund" /></label><button type="submit" class="leise">@(r.Freigegeben ? "Aufheben" : "Ablehnen")</button></form></ChildContent></Dialogfenster>
-                }
-            </li>
-        }
-    </ul>
-</section>
+<Abschnitt Titel="@(rechte?.Verwaltet == true ? "Reservierungen und Anfragen" : "Meine Reservierungen")" Kennung="reservierungen">
+    <Datentabelle Bezeichnung="Reservierungen" Zeilen="liste" Schluessel="r => r.Id" Kennung="t" Ausgabename="Reservierungen" Leer="Keine." Aktionen="Sammelaktionen">
+        <Spalten>
+            <Spalte Titel="Raum" Wert="r => r.Raum" Haupt Filterbar Context="r"><a href="raeume/@r.RaumId">@r.Raum</a></Spalte>
+            <Spalte Titel="Wann" Wert="r => r.Von" Filterbar="false" Context="r">@r.Wann</Spalte>
+            <Spalte Titel="Wofür" Kennung="zweck" Wert="r => r.Zweck" Vertraulich />
+            <Spalte Titel="Wer" Wert="r => r.Wer" Vertraulich Breit />
+            <Spalte Titel="Stand" Wert="@(r => r.Freigegeben ? "reserviert" : "angefragt")" Context="r"><span class="status @(r.Freigegeben ? "ok" : "offen")">@(r.Freigegeben ? "reserviert" : "angefragt")</span></Spalte>
+        </Spalten>
+    </Datentabelle>
+</Abschnitt>
 
 @code {
+    private RenderFragment<Tabellenauswahl<Raumreservierungszeile>> Sammelaktionen => a =>
+        @<text>
+            @if (rechte?.Verwaltet == true && a.Zeilen.Any(z => !z.Freigegeben))
+            {
+                <button type="button" class="leise" @onclick="@(() => SammelnAsync(a, id => Dienst.FreigebenAsync(id), n => $"Freigegeben: {n}."))">Freigeben</button>
+            }
+            <Dialogfenster Knopf="Aufheben" Titel="@($"{a.Anzahl} {(a.Anzahl == 1 ? "Reservierung" : "Reservierungen")} aufheben")">
+                <form class="formular" @onsubmit="@(() => SammelnAsync(a, id => Dienst.AufhebenAsync(id, grund), n => $"Aufgehoben: {n}."))" @onsubmit:preventDefault>
+                    <p>Der Raum ist danach wieder frei. Wer reserviert hat, bekommt eine Mitteilung.</p>
+                    @if (a.Zeilen.Any(z => !z.Eigene)) { <label>Warum? <input maxlength="200" required @bind="grund" /></label> }
+                    <button type="submit">Aufheben</button>
+                </form>
+            </Dialogfenster>
+        </text>;
+
     private Reservierungsrechte? rechte;
     private IReadOnlyList<Merkmalzeile> jaNein = [];
     private IReadOnlyList<Auswahl> mitglieder = [];
@@ -89,6 +97,9 @@
 
     [SupplyParameterFromQuery(Name = "am")] private string? Am { get; set; }
 
+    /// <summary>Volle Stunde aus dem Kalender.</summary>
+    [SupplyParameterFromQuery(Name = "um")] private int? Um { get; set; }
+
     protected override async Task LadenAsync()
     {
         if (rechte is null)
@@ -97,7 +108,8 @@
             mitglieder = await Dienst.PersonenAsync();
             jaNein = (await Ausstattung.KatalogAsync()).Where(k => k.Merkmal.Typ == Merkmalstyp.JaNein).ToList();
             var tag = DateOnly.TryParseExact(Am, "yyyy-MM-dd", out var d) && d >= Dienst.Heute ? d : Dienst.Heute.AddDays(1);
-            (von, bis) = (tag.ToDateTime(new(19, 0)), tag.ToDateTime(new(21, 0)));
+            von = tag.ToDateTime(new(Um is >= 0 and <= 23 ? Um.Value : 19, 0));
+            bis = von.AddHours(2);
             raum = Guid.TryParse(RaumText, out var r) ? r : null;
         }
 
@@ -127,14 +139,6 @@
         if (raum is { } r && await AusfuehrenAsync(() => Dienst.ReservierenAsync(r, von, bis, zweck, person)))
         {
             (vorschlaege, zweck, person) = (null, null, null);
-        }
-    }
-
-    private async Task AufhebenAsync(Guid id)
-    {
-        if (await AusfuehrenAsync(() => Dienst.AufhebenAsync(id, grund)))
-        {
-            grund = null;
         }
     }
 }

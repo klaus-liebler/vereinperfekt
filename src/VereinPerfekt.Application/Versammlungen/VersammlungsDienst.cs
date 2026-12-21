@@ -98,7 +98,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         db.Anwenden(Zeitachse.Setzen(bisher, new Satzungsregel { EinheitId = einheitId, Art = art, Wert = wert, Fundstelle = Leer(fundstelle) }, ab, null,
             db.NeuerVorgang("Regel aus der Satzung geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"„{Anzeige.Text(art)}“ gilt ab {ab:dd.MM.yyyy}.", new Folgeschritt("Versammlungen", "/veranstaltungen?programm=Versammlung", true));
+        return NaechsteSchritte.Mit($"„{Anzeige.Text(art)}“ gilt ab {ab:dd.MM.yyyy}.", new Folgeschritt("Versammlungen", "/veranstaltungen?t.enthaelt=Versammlung", true));
     }
 
     private async Task<Einheitsart> RegeleinheitAsync(Guid id, CancellationToken abbruch) =>

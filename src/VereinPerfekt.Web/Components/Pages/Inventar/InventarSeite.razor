@@ -1,68 +1,72 @@
 @page "/inventar"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Inventar
-@using VereinPerfekt.Domain.Inventar
+@using VereinPerfekt.Domain.Finanzen
 @inject InventarDienst Dienst
+@inject AusleiheDienst Ausleihen
 @inject NavigationManager Navigation
 
-@* Bestand des Vereins (UC-1601): suchen, was da ist; wer ihn pflegt, sieht oben, was zu tun ist. *@
+@* Bestand des Vereins (UC-1601): suchen, was da ist; wer ihn pflegt, sieht auch, was zu tun ist. *@
 <PageTitle>Inventar – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Inventar" Unterzeile="Geräte, Instrumente, Noten und mehr">
-    @if (a is { Pflegen.Erlaubt: true })
+    @if (pflegt)
     {
-        <form method="post" action="inventar/liste" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise">Bestandsliste (CSV)</button></form>
         <a href="inventar/etiketten">Etiketten drucken</a>
-        <a class="knopf" href="inventar/neu">Gegenstand aufnehmen</a>
+        <Bereichsbetreuung />
+        <a class="knopf" href="inventar/neu">+ Gegenstand</a>
     }
 </Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 @if (a is { } x)
 {
-    <div class="wege">
-    @if (x.Ueberfaellig.Count > 0)
-    {
-        <section class="flaeche" aria-labelledby="ueberfaellig"><h2 id="ueberfaellig">Überfällig</h2>
-            <ul>@foreach (var u in x.Ueberfaellig) { <li @key="u.Id"><a href="inventar/@u.StueckId">@u.Bezeichnung</a> seit @u.Bis!.Value.ToString("dd.MM.yyyy") bei @u.Wer</li> }</ul></section>
-    }
-    @if (x.Maengel.Count > 0)
-    {
-        <section class="flaeche" aria-labelledby="maengel"><h2 id="maengel">Offene Mängel</h2>
-            <Mangelliste Maengel="x.Maengel.Select(m => m.Posten()).ToList()" Listenklasse="fundliste" /></section>
-    }
-    @if (x.Pruefungen.Count > 0)
-    {
-        <section class="flaeche" aria-labelledby="pruefungen"><h2 id="pruefungen">Anstehende Prüfungen</h2><Anstehend Pruefungen="x.Pruefungen" Heute="Dienst.Heute" /></section>
-    }
-    </div>
-    <Bereichsbetreuung />
-    <h2>Bestand</h2>
-    <div class="filter">
-        <label>Suchen <input type="search" @bind="suche" @bind:event="oninput" placeholder="Name, Nummer oder Ort" /></label>
-        <label>Art <select @bind="kategorie"><option value="">alles</option>@foreach (var k in x.Stuecke.Select(s => s.Stueck.Kategorie).Distinct().Order()) { <option value="@k">@Anzeige.Text(k)</option> }</select></label>
-        <label class="auswahl"><input type="checkbox" @bind="frei" /> nur, was da ist</label>
-    </div>
-    var treffer = x.Stuecke.Where(Passt).ToList();
-    <p role="status">@treffer.Count von @x.Stuecke.Count</p>
-    @if (x.Stuecke.Count == 0) { <p>Noch nichts aufgenommen.</p> }
-    <ul class="fundliste inventarliste">
-        @foreach (var z in treffer)
-        {
-            <li @key="z.Stueck.Id">
-                @if (z.Stueck.BildId is { } bild) { <img src="inventar/bild/@bild" alt="@z.Alternativtext" loading="lazy" /> }
-                <p><strong><a href="inventar/@z.Stueck.Id">@z.Stueck.Bezeichnung</a></strong>@(z.Stueck.Teile > 1 ? $" ({z.Stueck.Teile} Teile)" : "") <span class="status @(z.Stand == "da" ? "ok" : "offen")">@z.Stand</span><br />
-                    <small>@z.Nummer · @z.Ort@(z.Ausleihe is { } l ? $" · {(l.Wer is { } w ? $"bei {w}" : "verliehen")}{(l.Bis is { } b ? $" bis {b:dd.MM.}" : "")}" : "")</small></p>
-            </li>
-        }
-    </ul>
+    <Datentabelle Bezeichnung="Inventar" Zeilen="x.Stuecke" Schluessel="z => z.Stueck.Id" Kennung="t" Ausgabename="Inventar" Leer="Noch nichts aufgenommen." Platzhalter="Name, Nummer oder Ort" Aktionen="@(pflegt ? Sammelaktionen : null)">
+        <Spalten>
+            <Spalte Titel="Nr." Kennung="nr" Wert="z => z.Stueck.Nummer" Text="z => z.Nummer" Zahl />
+            <Spalte Titel="Bezeichnung" Wert="z => z.Stueck.Bezeichnung" Haupt Context="z">
+                @if (z.Stueck.BildId is { } bild) { <img class="zeilenbild" src="inventar/bild/@bild" alt="@z.Alternativtext" loading="lazy" /> }
+                <a href="inventar/@z.Stueck.Id">@z.Stueck.Bezeichnung</a>@(z.Stueck.Teile > 1 ? $" ({z.Stueck.Teile} Teile)" : "")
+            </Spalte>
+            <Spalte Titel="Art" Wert="z => Anzeige.Text(z.Stueck.Kategorie)" Breit Filterbar />
+            <Spalte Titel="Stand" Wert="z => z.Stand" Filterbar Context="z"><span class="status @(z.Stand == "da" ? "ok" : "offen")">@z.Stand</span>@if (z.Ausleihe is { } l) { <small>@(l.Wer is { } w ? $"bei {w}" : "")@(l.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "")</small> }</Spalte>
+            <Spalte Titel="Ort" Wert="z => z.Ort" Breit />
+            <Spalte Titel="Modell" Wert="z => z.Stueck.Modell" Breit Filterbar="false" />
+            @if (pflegt)
+            {
+                <Spalte Titel="Nächste Prüfung" Kennung="pruefung" Wert="z => z.NaechstePruefung" Breit Filterwert="@(z => z.NaechstePruefung is not { } p ? null : p < Dienst.Heute ? "überfällig" : p < Dienst.Heute.AddDays(31) ? "in 30 Tagen" : "später")" />
+                <Spalte Titel="Angeschafft" Wert="z => z.Stueck.AngeschafftAm" Breit Filterwert="z => z.Stueck.AngeschafftAm?.Year" />
+                <Spalte Titel="Preis" Wert="z => z.Stueck.AnschaffungCent / 100m" Breit Zahl Context="z">@(z.Stueck.AnschaffungCent is { } c ? Geld.Text(c) : "")</Spalte>
+            }
+        </Spalten>
+    </Datentabelle>
+    @if (x.Maengel.Count > 0) { <Abschnitt Titel="Offene Mängel" Kennung="maengel"><Mangelliste Maengel="x.Maengel.Select(m => m.Posten()).ToList()" Listenklasse="fundliste" /></Abschnitt> }
+    @if (x.Pruefungen.Count > 0) { <Abschnitt Titel="Anstehende Prüfungen" Kennung="pruefungen"><Anstehend Pruefungen="x.Pruefungen" Heute="Dienst.Heute" /></Abschnitt> }
 }
 
 @code {
     private Inventaransicht? a;
-    private string suche = "", kategorie = "";
-    private bool frei;
+    private string? grund;
 
-    protected override async Task OnInitializedAsync() => a = await Dienst.AnsichtAsync();
+    private bool pflegt => a is { Pflegen.Erlaubt: true };
 
-    private bool Passt(Stueckzeile z) => (!frei || z.Stand == "da") && (kategorie.Length == 0 || z.Stueck.Kategorie.ToString() == kategorie)
-        && new Suchanfrage(suche).Passt(z.Stueck.Bezeichnung, $"{z.Nummer} {z.Stueck.Modell} {z.Stueck.Seriennummer} {z.Ort}");
+    private RenderFragment<Tabellenauswahl<Stueckzeile>> Sammelaktionen => w =>
+        @<text>
+            <button type="button" class="leise" @onclick="@(() => Navigation.NavigateTo($"inventar/etiketten?nummern={string.Join(',', w.Zeilen.Select(z => z.Stueck.Nummer).Order())}"))">Etiketten drucken</button>
+            @if (w.Zeilen.Any(z => z.Ausleihe is not null))
+            {
+                <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Ausleihen.ZurueckAsync(w.Zeilen.Single(z => z.Stueck.Id == id).Ausleihe?.Id ?? default, null, false), n => $"{n} {(n == 1 ? "Gegenstand ist" : "Gegenstände sind")} zurück."))">Ist zurück</button>
+            }
+            <Dialogfenster Knopf="Ausmustern" Titel="@($"{w.Anzahl} {(w.Anzahl == 1 ? "Gegenstand" : "Gegenstände")} ausmustern")">
+                <form class="formular" @onsubmit="@(() => SammelnAsync(w, id => Dienst.AusmusternAsync(id, grund), n => $"{n} ausgemustert."))" @onsubmit:preventDefault>
+                    <p>@string.Join(", ", w.Zeilen.Take(8).Select(z => z.Stueck.Bezeichnung))@(w.Anzahl > 8 ? $" und {w.Anzahl - 8} weitere" : "")</p>
+                    <p>Sie verschwinden aus dem Bestand. Die Nummern bleiben vergeben, die Akten erhalten.</p>
+                    <label>Warum? <input maxlength="200" required @bind="grund" placeholder="z. B. defekt, verkauft" /></label>
+                    <button type="submit">Ausmustern</button>
+                </form>
+            </Dialogfenster>
+        </text>;
+
+    protected override async Task LadenAsync() => a = await Dienst.AnsichtAsync();
 }

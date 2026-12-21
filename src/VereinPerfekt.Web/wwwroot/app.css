@@ -284,9 +284,7 @@ main.leer:has(.kartenkauf) { max-width: 60rem; margin-top: 1rem; }
 .artikelbild { max-width: min(100%, 320px); border-radius: 8px; }
 
 /* Inventar (Modul 16) */
-.inventarliste > li { display: flex; gap: .75rem; align-items: center; }
-.inventarliste > li > img { width: 64px; height: 64px; flex: none; object-fit: cover; border-radius: 6px; }
-.inventarliste > li > p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.webkern-tabelle-rollbar .zeilenbild { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; vertical-align: middle; margin-inline-end: .5rem; }
 .aushang.vertrag { text-align: left; }
 .aushang.vertrag h1 { font-size: 1.8rem; }
 .aushang.vertrag h2 { font-size: 1.1rem; }
@@ -681,14 +679,20 @@ button[data-webkern-oeffnet]:not(.webkern-fensterzeile) { margin: 0 .5rem .5rem 
 
 /* Organigramm */
 #inhalt .webkern-tabelle-rollbar { background: var(--vp-flaeche); border: 1px solid var(--vp-linie); border-radius: 12px; }
-.webkern-tabelle :is(th, td) { padding: .5rem .75rem; vertical-align: middle; text-align: left; }
-#inhalt .webkern-tabelle tbody th { font-weight: 600; background: inherit; }
-.webkern-tabelle tbody tr:last-child > * { border-bottom: 0; }
-.webkern-tabelle :is(th, td).webkern-zahl { text-align: right; }
-.webkern-tabelle td small { display: block; color: var(--vp-leise); }
-.webkern-tabelle :is(.schmal, .zeilenaktionen, .status) { white-space: nowrap; }
-.webkern-tabelle tr.gewaehlt { background: var(--vp-schwach); }
+.webkern-tabelle-rollbar :is(th, td) { padding: .5rem .75rem; vertical-align: middle; text-align: left; }
+#inhalt .webkern-tabelle-rollbar tbody th { font-weight: 600; background: inherit; }
+.webkern-tabelle-rollbar tbody tr:last-child > * { border-bottom: 0; }
+.webkern-tabelle-rollbar :is(th, td).webkern-zahl { text-align: right; }
+.webkern-tabelle-rollbar :is(td, tbody th) small { display: block; color: var(--vp-leise); }
+.webkern-tabelle-rollbar :is(.schmal, .zeilenaktionen, .status) { white-space: nowrap; }
+.webkern-tabelle-rollbar tr.gewaehlt { background: var(--vp-schwach); }
 .webkern-tabelle .webkern-auswahlleiste > button { margin: 0; }
 .zeilenaktionen .webkern-menue button { white-space: nowrap; }
 .knopfreihe:has(+ [data-webkern-oeffnet]) { display: inline-flex; margin: 0 .5rem .5rem 0; vertical-align: top; }
 .webkern-baum .status { white-space: nowrap; }
+
+/* Gemeinsame Seitenmuster aus webkern in den Farben von VereinPerfekt */
+button.webkern-neu { background: var(--vp-grund); color: #fff; border-color: var(--vp-grund); }
+.knopfreihe > button[data-webkern-oeffnet]:not(.webkern-fensterzeile) { margin: 0; }
+.webkern-kalender-wahl button[aria-pressed="true"] { background: var(--vp-grund); color: #fff; }
+:root { --webkern-gesperrt: #EFEFEA; }

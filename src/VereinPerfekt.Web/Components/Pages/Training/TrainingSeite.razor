@@ -1,132 +1,93 @@
 @page "/training"
+@rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Kalenderseite
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
 @inject TrainingDienst Dienst
-@inject TimeProvider Zeit
 
-@* Termine und Regeltermine der Gruppen (UC-701, FA-702). Statisch gerendert mit einfachen Formularen (FA-401). *@
+@* Termine und Regeltermine der Gruppen (UC-701, FA-702). *@
 <PageTitle>Training und Proben – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Training und Proben">
+<Seitenkopf Titel="Training und Proben" Unterzeile="@(a is null ? null : nurEine is { } g ? g : alle ? "alle Gruppen" : "meine Gruppen")">
     <a href="training/belegung">Belegungsplan</a>
     <a href="training/ferien">Ferien</a>
     @if (planbar)
     {
-        <a href="@Neu("zusatz")">Zusatztermin anlegen</a>
-        <a class="knopf" href="@Neu("regel")">Regeltermin anlegen</a>
+        <a href="@Neu("zusatz")">+ Zusatztermin</a>
+        <a class="knopf" href="@Neu("regel")">+ Regeltermin</a>
     }
 </Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
 
-@if (ansicht is { } a)
+@if (a is { } x)
 {
-    @if (a.Gruppen.Count > 0)
-    {
-        <form class="filter" method="get" action="training">
-            <label>
-                Gruppe
-                <select name="gruppe">
-                    <option value="">Meine Gruppen</option>
-                    @foreach (var g in a.Gruppen)
-                    {
-                        <option value="@g.Id" selected="@(g.Id == a.Gruppe)">@g.Name</option>
-                    }
-                </select>
-            </label>
-            <button type="submit">Anzeigen</button>
-        </form>
-    }
+    <Datentabelle Bezeichnung="Termine" Zeilen="x.Termine" Kennung="t" Ausgabename="Termine" KalenderZuerst Leer="Kein Termin in diesem Zeitraum." Platzhalter="Gruppe, Raum">
+        <Filterzusatz>
+            <label class="auswahl"><input type="checkbox" checked="@alle" @onchange="e => AlleSetzen(e.Value is true)" /> alle Gruppen zeigen</label>
+        </Filterzusatz>
+        <Kalenderansicht Context="treffer">
+            <Kalender Bezeichnung="Termine der Gruppen" Ansicht="Ansicht" Tag="Tag" Heute="Heute" Gewaehlt="Waehlen" Hintergrund="@(t => x.Termine.FirstOrDefault(z => z.Datum == t)?.Feiertag is { } f ? new Tagesgrund(f) : null)"
+                      Eintraege="@(treffer.Select(t => new Kalenderposten(t.Schluessel.ToString(), t.Datum.ToDateTime(t.Beginn), t.Datum.AddDays(t.Ende < t.Beginn ? 1 : 0).ToDateTime(t.Ende), t.Gruppe, $"training/termin/{t.Schluessel}", Zusatz(t), t.FaelltAus ? Belegungsart.Ausfall : Belegungsart.Termin)).ToList())"
+                      Leer="@(alle || nurEine is not null ? null : "Kein Termin in Ihren Gruppen. „Alle Gruppen zeigen“ blendet die übrigen ein.")" />
+        </Kalenderansicht>
+        <Spalten>
+            <Spalte Titel="Gruppe" Wert="t => t.Gruppe" Haupt Filterbar Context="t"><a href="@($"training/termin/{t.Schluessel}")">@t.Gruppe</a></Spalte>
+            <Spalte Titel="Datum" Wert="t => t.Datum" Filterbar="false" Context="t">@t.Datum.ToString("ddd, dd.MM.yyyy")</Spalte>
+            <Spalte Titel="Uhrzeit" Wert="t => t.Beginn" Filterbar="false" Context="t">@t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm")</Spalte>
+            <Spalte Titel="Raum" Wert="t => t.Raum?.Pfad" Filterbar />
+            <Spalte Titel="Stand" Wert="t => Stand(t)" Filterbar Context="t"><span class="status @(t.FaelltAus || t.Verlegt ? "offen" : "ok")">@Stand(t)</span>@if (Zusatz(t, false) is { Length: > 0 } z) { <small>@z</small> }</Spalte>
+        </Spalten>
+    </Datentabelle>
 
-    <div class="spalten erfassung">
-        <section aria-labelledby="termine">
-            <h2 id="termine">Die nächsten vier Wochen</h2>
-            @if (a.Termine.Count == 0)
-            {
-                <p>@(a.Gruppe is null ? "Kein Termin in Ihren Gruppen. Oben lässt sich eine andere Gruppe wählen." : "Kein Termin.")</p>
-            }
-            <ul class="fundliste termine">
-                @foreach (var t in a.Termine)
-                {
-                    <li class="@(t.FaelltAus ? "dringend" : null)">
-                        <p class="fund-kopf">
-                            <a href="@($"training/termin/{t.Schluessel}")"><strong>@t.Datum.ToString("dddd, d. MMMM", Kultur)</strong>, @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr</a>
-                            @if (t.FaelltAus)
-                            {
-                                <span class="status offen">fällt aus</span>
-                            }
-                            else if (t.Verlegt)
-                            {
-                                <span class="status offen">geändert</span>
-                            }
-                        </p>
-                        <p>@t.Gruppe@(t.Raum is { } r ? $" · {r.Pfad}" : "")</p>
-                        @if (t.Feiertag is { } f)
-                        {
-                            <p>Feiertag: @f</p>
-                        }
-                        @if (t.Ausfallgrund is { } grund)
-                        {
-                            <p>Grund: @grund</p>
-                        }
-                        @if (t.Hinweis is { } h)
-                        {
-                            <p>@h</p>
-                        }
-                    </li>
-                }
-            </ul>
-        </section>
-        <section aria-labelledby="regel">
-            <h2 id="regel">Jede Woche</h2>
-            @if (a.Regeltermine.Count == 0)
-            {
-                <p>Keine Regeltermine.</p>
-            }
-            <ul class="fundliste">
-                @foreach (var r in a.Regeltermine)
-                {
-                    <li>
-                        <p><strong>@r.Gruppe</strong></p>
-                        <p>@Text(r.Angaben)@(r.Raum is { } raum ? $" · {raum.Pfad}" : "")</p>
-                        @if (r.Angaben.GueltigVon > heute)
-                        {
-                            <p>ab @r.Angaben.GueltigVon.ToString("dd.MM.yyyy")</p>
-                        }
-                        @if (r.Angaben.GueltigBis is { } bis)
-                        {
-                            <p>bis @bis.AddDays(-1).ToString("dd.MM.yyyy")</p>
-                        }
-                        @foreach (var s in r.Spaeter)
-                        {
-                            <p>ab @s.GueltigVon.ToString("dd.MM.yyyy"): @Text(s)</p>
-                        }
-                        @if (r.DarfAendern)
-                        {
-                            <p><a href="@($"training/regeltermin/{r.Id}")" aria-label="@($"Regeltermin {r.Gruppe} {r.Angaben.Wochentag} ändern oder beenden")">ändern oder beenden</a> · <a href="@($"training/gruppe/{r.EinheitId}")" aria-label="@($"Anwesenheit {r.Gruppe}")">Anwesenheit</a></p>
-                        }
-                    </li>
-                }
-            </ul>
-        </section>
-    </div>
+    <Abschnitt Titel="Jede Woche">
+        <Datentabelle Bezeichnung="Regeltermine" Zeilen="x.Regeltermine" Schluessel="r => r.Id" Kennung="r" Ausgabename="Regeltermine" Leer="Keine Regeltermine.">
+            <Spalten>
+                <Spalte Titel="Gruppe" Wert="r => r.Gruppe" Haupt Filterbar />
+                <Spalte Titel="Tag" Wert="r => (int)r.Angaben.Wochentag" Filterwert="@(r => $"{r.Angaben.Wochentag}")" Context="r">@r.Angaben.Wochentag</Spalte>
+                <Spalte Titel="Uhrzeit" Wert="r => r.Angaben.Beginn" Filterbar="false" Context="r">@r.Angaben.Beginn.ToString("HH:mm")–@r.Angaben.Ende.ToString("HH:mm")@(r.Angaben.AuchInFerien ? ", auch in den Ferien" : "")</Spalte>
+                <Spalte Titel="Raum" Wert="r => r.Raum?.Pfad" />
+                <Spalte Titel="Gilt" Wert="r => r.Angaben.GueltigVon" Breit Filterbar="false" Context="r">
+                    @(r.Angaben.GueltigVon > Heute ? $"ab {r.Angaben.GueltigVon:dd.MM.yyyy} " : "")@(r.Angaben.GueltigBis is { } bis ? $"bis {bis.AddDays(-1):dd.MM.yyyy}" : "")
+                    @foreach (var s in r.Spaeter) { <small>ab @s.GueltigVon.ToString("dd.MM.yyyy"): @s.Wochentag @s.Beginn.ToString("HH:mm")–@s.Ende.ToString("HH:mm")</small> }
+                </Spalte>
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">
+                    @if (r.DarfAendern)
+                    {
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {r.Gruppe}, {r.Angaben.Wochentag}")">
+                            <a href="@($"training/regeltermin/{r.Id}")">Ändern oder beenden</a>
+                            <a href="@($"training/gruppe/{r.EinheitId}")">Anwesenheit</a>
+                        </Aktionsmenue>
+                    }
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
 }
 
 @code {
-    private static readonly System.Globalization.CultureInfo Kultur = new("de-DE");
-    private TrainingAnsicht? ansicht;
+    private TrainingAnsicht? a;
     private bool planbar;
-    private DateOnly heute;
 
     [SupplyParameterFromQuery(Name = "gruppe")] private string? Gruppe { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    [SupplyParameterFromQuery(Name = "alle")] private string? Alle { get; set; }
+
+    private bool alle => Alle == "1";
+
+    private string? nurEine => a?.Gruppe is { } g ? a.Gruppen.FirstOrDefault(x => x.Id == g).Name : null;
+
+    protected override async Task ZeitraumLadenAsync()
     {
-        heute = Vereinszeit.Heute(Zeit);
-        ansicht = await Dienst.AnsichtAsync(Guid.TryParse(Gruppe, out var g) ? g : null);
+        a = await Dienst.AnsichtAsync(Zeitraum.Von, Zeitraum.Bis, Guid.TryParse(Gruppe, out var g) ? g : null, alle);
         planbar = (await Dienst.PlanbareGruppenAsync()).Count > 0;
     }
 
-    private string Neu(string art) => $"training/neu?art={art}" + (ansicht?.Gruppe is { } g ? $"&gruppe={g}" : "");
+    private void AlleSetzen(bool an) => Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { ["alle"] = an ? "1" : null, ["gruppe"] = null }), replace: true);
 
-    private static string Text(Regelterminangaben a) =>
-        $"{a.Wochentag} {a.Beginn:HH:mm}–{a.Ende:HH:mm} Uhr{(a.AuchInFerien ? ", auch in den Ferien" : "")}";
+    private string Neu(string art) => $"training/neu?art={art}" + (a?.Gruppe is { } g ? $"&gruppe={g}" : "");
+
+    private static string Stand(Trainingszeile t) => t.FaelltAus ? "fällt aus" : t.Verlegt ? "geändert" : "wie geplant";
+
+    private static string Zusatz(Trainingszeile t, bool mitRaum = true) =>
+        string.Join(" · ", new[] { mitRaum ? t.Raum?.Pfad : null, t.Feiertag is { } f ? $"Feiertag: {f}" : null, t.Ausfallgrund, t.Hinweis }.OfType<string>());
 }

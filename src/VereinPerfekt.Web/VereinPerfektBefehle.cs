@@ -70,7 +70,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Etiketten für Räume", "raeume/etiketten", "qr code tür aufkleber mangel melden", nummer: 77)
             .Ansicht("Ferien", "training/ferien", "ferien importieren trainingsfrei schulferien kalenderdatei ical ics hochladen bundesland", nummer: 44))
         .Bereich("Versammlungen", g => g
-            .Ansicht("Versammlungen", "veranstaltungen?programm=Versammlung", "mitgliederversammlung jahreshauptversammlung vorstandssitzung tagesordnung einladung antrag abstimmung", nummer: 60)
+            .Ansicht("Versammlungen", "veranstaltungen?t.enthaelt=Versammlung", "mitgliederversammlung jahreshauptversammlung vorstandssitzung tagesordnung einladung antrag abstimmung", nummer: 60)
             .Formular("Versammlung vorbereiten", "veranstaltungen/neu?vorlage=versammlung", "einberufen einladen hauptversammlung sitzung anlegen", nummer: 61)
             .Ansicht("Beschlüsse", "beschluesse", "beschlusssammlung umlaufbeschluss umlauf vorstand wortlaut aufgehoben ersetzt", nummer: 62)
             .Ansicht("Satzung und Ordnungen", "ordnungen", "satzung beitragsordnung jugendordnung hallenordnung was gilt paragraph schutzkonzept", nummer: 63)

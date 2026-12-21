@@ -1,0 +1,35 @@
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@* Raum oder Platz anlegen und ändern, derselbe Inhalt für beide Dialoge. *@
+<form class="formular" @onsubmit="() => Speichern(new(name, art, teilVon, adresse, stufenlos, wc, hinweis))" @onsubmit:preventDefault>
+    <label>Name <input maxlength="100" required @bind="name" /></label>
+    <label>Art <select @bind="art">@foreach (var x in Enum.GetValues<Raumart>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+    <label>Teil von (z. B. Hallendrittel) <select @bind="teilVon"><option value="">eigenständig</option>@foreach (var r in Raeume.Where(r => r.Id != Raum?.Id)) { <option value="@r.Id">@r.Pfad</option> }</select></label>
+    <label>Anschrift (bei Teilen leer lassen) <input maxlength="400" @bind="adresse" /></label>
+    <label>Stufenlos erreichbar <select @bind="stufenlos"><option value="">nicht bekannt</option><option value="true">ja</option><option value="false">nein</option></select></label>
+    <label>Rollstuhl-WC <select @bind="wc"><option value="">nicht bekannt</option><option value="true">ja</option><option value="false">nein</option></select></label>
+    <label>Was beim Hinkommen hilft (Eingang, Aufzug, Parkplatz, Höranlage) <input maxlength="400" @bind="hinweis" /></label>
+    <button type="submit" class="knopf">@(Raum is null ? "Anlegen" : "Speichern")</button>
+</form>
+
+@code {
+    private string? name, adresse, hinweis;
+    private Raumart art;
+    private Guid? teilVon;
+    private bool? stufenlos, wc;
+
+    /// <summary>Leer = neuer Raum.</summary>
+    [Parameter] public RaumAnsicht? Raum { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<RaumAnsicht> Raeume { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<RaumEntwurf, Task> Speichern { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        if (Raum?.Eigene is { } r)
+        {
+            (name, art, teilVon, adresse, stufenlos, wc, hinweis) = (r.Name, r.Art, r.UebergeordneterRaumId, r.Adresse, r.Stufenlos, r.RollstuhlWc, r.Hinweis);
+        }
+    }
+}

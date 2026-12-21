@@ -71,13 +71,12 @@ public class AssistentTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         // ein Eintrag, gefunden über das Programm; Mitglieder sehen ihn erst ab der Einladung
         var liste = (await ute.V.ListeAsync(A)).Kommende;
-        new Veranstaltungsfilter(Programm: "versammlung").Anwenden(liste, Heute).Where(z => z.Name == "Generalversammlung Test").ShouldHaveSingleItem().Id.ShouldBe(id);
+        liste.Where(z => z.Programm.Contains(Programmarten.Versammlung) && z.Name == "Generalversammlung Test").ShouldHaveSingleItem().Id.ShouldBe(id);
         (await anna.V.ListeAsync(A)).Kommende.ShouldNotContain(z => z.Id == id);
 
         // Mit der einzigen Versammlung fällt die ganze Veranstaltung aus und bleibt auffindbar
         await ute.Sitzung.AbsagenAsync(teil.Id, "Heizung defekt", A);
-        var abgesagt = new Veranstaltungsfilter(Programm: "Versammlung", Status: Veranstaltungsstatus.Abgesagt).Anwenden((await ute.V.ListeAsync(A)).Kommende, Heute);
-        abgesagt.ShouldContain(z => z.Id == id);
+        (await ute.V.ListeAsync(A)).Kommende.ShouldContain(z => z.Id == id && z.Abgesagt && z.Programm.Contains(Programmarten.Versammlung));
         (await anna.V.ListeAsync(A)).Kommende.ShouldNotContain(z => z.Id == id);
     }
 
@@ -144,23 +143,5 @@ public class AssistentTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         (await ute.Assistent.VorlagenAsync(A)).Count.ShouldBe(Veranstaltungsvorlagen.Mitgeliefert.Count);
         Veranstaltungsvorlagen.Mitgeliefert.Select(v => v.Checkliste).OfType<string>().ShouldAllBe(c => Checklistenvorschlaege.Alle.Any(x => x.Name == c));
-    }
-
-    [Fact]
-    public void Filter_nach_Zeit_Programm_Einheit_Status_und_Text_mit_Tippfehler()
-    {
-        var (abteilung, verein) = (Guid.NewGuid(), Guid.NewGuid());
-        Veranstaltungszeile Zeile(string name, int tage, Guid einheit, bool abgesagt, params string[] programm) => new(Guid.NewGuid(), name, einheit, "Tischtennis", Heute.AddDays(tage), null, "Vereinsheim", abgesagt, false, programm);
-        Veranstaltungszeile[] alle = [Zeile("Hauptversammlung", 30, verein, false, "Versammlung"), Zeile("Sommerfest", 10, abteilung, false, "Geselliges", "Turnier"), Zeile("Altes Fest", -10, verein, false), Zeile("Sitzung", 5, verein, true, "Versammlung"), Zeile("Uralt", -900, verein, false)];
-        string[] Namen(Veranstaltungsfilter f) => f.Anwenden(alle, Heute).Select(z => z.Name).ToArray();
-        Namen(new()).ShouldBe(["Sitzung", "Sommerfest", "Hauptversammlung"]);
-        Namen(new(Zeit: Zeitwahl.Vergangene)).ShouldBe(["Altes Fest", "Uralt"]);
-        Namen(new(Zeit: Zeitwahl.Alle)).Length.ShouldBe(5);
-        Namen(new(Von: Heute.AddDays(-20), Bis: Heute.AddDays(6))).ShouldBe(["Sitzung", "Altes Fest"]);
-        Namen(new(Programm: "Versammlung", Status: Veranstaltungsstatus.Geplant)).ShouldBe(["Hauptversammlung"]);
-        Namen(new(EinheitId: abteilung)).ShouldBe(["Sommerfest"]);
-        Namen(new("Turneir")).ShouldBe(["Sommerfest"]);
-        Namen(new("hauptversamlung")).ShouldBe(["Hauptversammlung"]);
-        (new Veranstaltungsfilter("x").Aktiv, new Veranstaltungsfilter(Bis: Heute, Zeit: Zeitwahl.Alle, Programm: "Lauf").Aktiv).ShouldBe((0, 2));
     }
 }

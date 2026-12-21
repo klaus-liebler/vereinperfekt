@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Application.Auswaerts;
@@ -74,6 +75,7 @@ public static class Registrierung
         dienste.AddScoped<ImportDienst>();
         dienste.AddScoped<GliederungsDienst>();
         dienste.AddScoped<SammelDienst>();
+        dienste.AddScoped<Sammellauf>();
         dienste.AddScoped<Application.Verbaende.EhrungsDienst>();
         dienste.AddScoped<Application.Verbaende.GeburtstagsDienst>();
         dienste.AddScoped<Application.Verbaende.VerbandsDienst>();

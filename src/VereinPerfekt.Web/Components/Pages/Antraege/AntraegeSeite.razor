@@ -1,136 +1,129 @@
 @page "/mitglieder/antraege"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Antraege
 @using VereinPerfekt.Domain.Antraege
 @inject AntragDienst Dienst
 @inject TimeProvider Zeit
 
-<PageTitle>Mitgliedsanträge – VereinPerfekt</PageTitle>
-
 @* Online-Anträge bearbeiten (UC-202): annehmen legt das Mitglied an, ablehnen nur mit Grund. *@
-<h1>Mitgliedsanträge</h1>
-<p class="einleitung">
-    Anträge aus dem Online-Formular – von der eigenen Seite <a href="antrag">/antrag</a> oder eingebettet in die Vereinswebsite
-    (<a href="verwaltung/einbettung">Einbettung</a>). Annehmen legt das Mitglied mit Abteilungen, Anschrift und Telefon an.
-</p>
+<PageTitle>Mitgliedsanträge – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Mitgliedsanträge" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="Annehmen legt das Mitglied mit Abteilungen, Anschrift und Telefon an">
+    <a href="antrag">Formular ansehen</a>
+    <a href="verwaltung/einbettung">In die Website einbetten</a>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 
-<NaechsteSchritteAnzeige Schritte="schritte" />
-@if (fehler is not null)
-{
-    <p class="hinweis" role="alert">@fehler</p>
-}
-
-@if (!freigabe.Erlaubt)
+@if (freigabe is { Erlaubt: false })
 {
     <p class="hinweis">@freigabe.Erklaerung</p>
 }
-else
+else if (freigabe is not null)
 {
-    <p>
-        <label class="auswahl"><input type="checkbox" @bind="alle" @bind:after="LadenAsync" /> auch entschiedene Anträge zeigen</label>
-    </p>
-    @if (antraege.Count == 0)
-    {
-        <p>@(alle ? "Noch keine Anträge eingegangen." : "Keine offenen Anträge.")</p>
-    }
-    <ul class="fundliste antragsliste">
-        @foreach (var a in antraege)
-        {
-            <li>
-                <p class="fund-kopf">
-                    <strong>@a.Name</strong> · @a.Alter Jahre · eingegangen @Vereinszeit.Lokal(a.EingegangenAm).ToString("dd.MM.yyyy HH:mm")
-                    <span class="status @(a.Stand == Antragsstand.Offen ? "offen" : a.Stand == Antragsstand.Angenommen ? "ok" : null)">@a.Stand.ToString().ToLowerInvariant()</span>
-                </p>
-                <p>@a.Anschrift · <a href="mailto:@a.Mail">@a.Mail</a>@(a.Telefon is { } t ? $" · {t}" : "")</p>
-                <p>
-                    @(a.Abteilungen.Count == 0 ? "ohne Abteilung" : string.Join(", ", a.Abteilungen))
-                    @if (a.Probetraining)
-                    {
-                        <text> · möchte erst zum Probetraining</text>
-                    }
-                </p>
-                @if (a.Erziehungsberechtigt is { } e)
-                {
-                    <p>Zustimmung erziehungsberechtigt: @e</p>
-                }
-                @if (a.Unterstuetzung is { } u)
-                {
-                    <p class="unterstuetzung"><strong>Damit alle gut mitmachen können:</strong> @u</p>
-                }
-                <p class="fussnote">
-                    Einwilligungen: @string.Join(", ", a.Einwilligungen.Select(x => $"{Anzeige.Text(x.Art)} {(x.Erteilt ? "ja" : "nein")}"))
-                    · über @Quelle(a.Quelle)@(a.Herkunft is { } h ? $" ({h})" : "")
-                </p>
-                @if (a.UnterdrueckteBestaetigungen.Count > 0)
-                {
-                    <p class="hinweis">Keine Eingangsbestätigung an @string.Join(" und ", a.UnterdrueckteBestaetigungen): Mailgrenze erreicht
-                        (höchstens @Antragsregeln.BestaetigungenJeTag je Adresse in 24 Stunden). Sie wird nicht nachgeholt, bitte selbst melden.</p>
-                }
-                @foreach (var d in a.MoeglicheDubletten)
-                {
-                    <p class="hinweis">Gibt es schon? <a href="personen/@d.PersonId">@d.Name</a> hat denselben Nachnamen und dasselbe Geburtsdatum.
-                        Bitte prüfen, bevor Sie annehmen.</p>
-                }
-                @if (a.Stand == Antragsstand.Offen)
-                {
-                    @if (ablehnen == a.Id)
-                    {
-                        <form class="formular" @onsubmit="() => AblehnenAsync(a.Id)" @onsubmit:preventDefault>
-                            <label>Grund (z. B. „doppelt eingereicht“, „Testantrag“) <input @bind="grund" maxlength="300" /></label>
-                            <div>
-                                <button type="submit" data-webkern-rueckfrage="Der Antrag gilt danach als erledigt. Wer doch eintreten will, muss ihn neu stellen." class="knopf">Ablehnen</button>
-                                <button type="button" class="leise" @onclick="() => ablehnen = null">abbrechen</button>
-                            </div>
-                        </form>
-                    }
-                    else
-                    {
-                        <div class="knopfzeile">
-                            <label>Eintritt <input type="date" @bind="eintritt" /></label>
-                            <BegruendeterButton Freigabe="freigabe" Beschaeftigt="beschaeftigt" OnClick="() => AnnehmenAsync(a.Id)">Annehmen</BegruendeterButton>
-                            <button type="button" class="leise" @onclick="() => { ablehnen = a.Id; grund = string.Empty; }">ablehnen …</button>
-                        </div>
-                    }
-                }
-                else if (a.Stand == Antragsstand.Angenommen && a.PersonId is { } p)
-                {
-                    <p><a href="personen/@p">zur Akte</a></p>
-                }
-                else if (a.Grund is { } g)
-                {
-                    <p class="fussnote">abgelehnt: @g</p>
-                }
-            </li>
-        }
-    </ul>
+    <Datentabelle Bezeichnung="Mitgliedsanträge" Zeilen="antraege" Schluessel="a => a.Id" Kennung="t" Leer="@(alle ? "Noch keine Anträge eingegangen." : "Keine offenen Anträge.")" Platzhalter="Name, Mail, Abteilung" Aktionen="@(antraege.Any(a => a.Stand == Antragsstand.Offen) ? Sammelaktionen : null)" Panel="Antrag">
+        <Filterzusatz>
+            <label class="auswahl"><input type="checkbox" @bind="alle" @bind:after="() => AusfuehrenAsync(null)" /> auch entschiedene zeigen</label>
+        </Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Name" Wert="a => a.Name" Haupt />
+            <Spalte Titel="Eingegangen" Wert="a => a.EingegangenAm.UtcDateTime" Filterbar="false" />
+            <Spalte Titel="Alter" Wert="a => a.Alter" />
+            <Spalte Titel="Abteilung" Wert="a => a.Abteilungen" />
+            <Spalte Titel="Mail" Wert="a => a.Mail" Vertraulich />
+            <Spalte Titel="Stand" Wert="a => Stand(a)" />
+            <Spalte Titel="Zu prüfen" Kennung="pruefen" Wert="a => Pruefen(a)" />
+        </Spalten>
+    </Datentabelle>
 }
 
 @code {
     private IReadOnlyList<AntragZeile> antraege = [];
-    private Freigabe freigabe = Freigabe.Ja;
+    private Freigabe? freigabe;
     private bool alle;
-    private bool beschaeftigt;
-    private Guid? ablehnen;
     private string grund = string.Empty;
     private DateOnly eintritt;
-    private string? fehler;
-    private NaechsteSchritte? schritte;
 
-    protected override async Task OnInitializedAsync()
-    {
-        eintritt = Vereinszeit.Heute(Zeit);
-        freigabe = await Dienst.DarfBearbeitenAsync();
-        await LadenAsync();
-    }
+    private RenderFragment<Tabellenauswahl<AntragZeile>> Sammelaktionen => a =>
+        @<text>
+            <Dialogfenster Knopf="Annehmen" Titel="@($"{Zahl(a.Anzahl)} annehmen")">
+                <form class="formular" @onsubmit="@(() => SammelnAsync(a, async id => (await Dienst.AnnehmenAsync(id, eintritt)).Folgeschritte, n => $"{Zahl(n)} angenommen, die Mitglieder sind angelegt."))" @onsubmit:preventDefault>
+                    <p>@string.Join("; ", a.Zeilen.Take(8).Select(z => z.Name))@(a.Anzahl > 8 ? $" und {a.Anzahl - 8} weitere" : "")</p>
+                    @if (a.Zeilen.Any(z => z.MoeglicheDubletten.Count > 0)) { <p class="hinweis">Zu mindestens einem Antrag gibt es vielleicht schon ein Mitglied. Bitte erst prüfen.</p> }
+                    <label>Eintritt <input type="date" required @bind="eintritt" /></label>
+                    <button type="submit" class="knopf">Annehmen</button>
+                </form>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Ablehnen" Titel="@($"{Zahl(a.Anzahl)} ablehnen")">
+                <form class="formular" @onsubmit="@(() => SammelnAsync(a, id => Dienst.AblehnenAsync(id, grund), n => $"{Zahl(n)} abgelehnt."))" @onsubmit:preventDefault>@Ablehnfelder</form>
+            </Dialogfenster>
+        </text>;
 
-    private async Task LadenAsync()
+    private RenderFragment Ablehnfelder =>
+        @<text>
+            <p>Der Antrag gilt danach als erledigt. Wer doch eintreten will, muss ihn neu stellen.</p>
+            <label>Grund (z. B. „doppelt eingereicht“, „Testantrag“) <input required maxlength="300" @bind="grund" /></label>
+            <button type="submit">Ablehnen</button>
+        </text>;
+
+    private RenderFragment<AntragZeile> Antrag => a =>
+        @<text>
+            <p class="fund-kopf">
+                <strong>@a.Name</strong> · @a.Alter Jahre · eingegangen @Vereinszeit.Lokal(a.EingegangenAm).ToString("dd.MM.yyyy HH:mm")
+                <span class="status @(a.Stand == Antragsstand.Offen ? "offen" : a.Stand == Antragsstand.Angenommen ? "ok" : null)">@Stand(a)</span>
+            </p>
+            <p>@a.Anschrift · <a href="mailto:@a.Mail">@a.Mail</a>@(a.Telefon is { } t ? $" · {t}" : "")</p>
+            <p>@(a.Abteilungen.Count == 0 ? "ohne Abteilung" : string.Join(", ", a.Abteilungen))@(a.Probetraining ? " · möchte erst zum Probetraining" : "")</p>
+            @if (a.Erziehungsberechtigt is { } e) { <p>Zustimmung erziehungsberechtigt: @e</p> }
+            @if (a.Unterstuetzung is { } u) { <p class="unterstuetzung"><strong>Damit alle gut mitmachen können:</strong> @u</p> }
+            <p class="fussnote">
+                Einwilligungen: @string.Join(", ", a.Einwilligungen.Select(x => $"{Anzeige.Text(x.Art)} {(x.Erteilt ? "ja" : "nein")}"))
+                · über @Quelle(a.Quelle)@(a.Herkunft is { } h ? $" ({h})" : "")
+            </p>
+            @if (a.UnterdrueckteBestaetigungen.Count > 0)
+            {
+                <p class="hinweis">Keine Eingangsbestätigung an @string.Join(" und ", a.UnterdrueckteBestaetigungen): Mailgrenze erreicht
+                    (höchstens @Antragsregeln.BestaetigungenJeTag je Adresse in 24 Stunden). Sie wird nicht nachgeholt, bitte selbst melden.</p>
+            }
+            @foreach (var d in a.MoeglicheDubletten)
+            {
+                <p class="hinweis" @key="d.PersonId">Gibt es schon? <a href="personen/@d.PersonId">@d.Name</a> hat denselben Nachnamen und dasselbe Geburtsdatum. Bitte prüfen, bevor Sie annehmen.</p>
+            }
+            @if (a.Stand == Antragsstand.Offen)
+            {
+                <div class="knopfreihe">
+                    <Dialogfenster Knopf="Annehmen" Titel="@($"{a.Name} aufnehmen")" Klasse="knopf">
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(async () => (await Dienst.AnnehmenAsync(a.Id, eintritt)).Folgeschritte)" @onsubmit:preventDefault>
+                            <label>Eintritt <input type="date" required @bind="eintritt" /></label>
+                            <button type="submit" class="knopf">Annehmen</button>
+                        </form>
+                    </Dialogfenster>
+                    <Dialogfenster Knopf="Ablehnen" Titel="@($"Antrag von {a.Name} ablehnen")">
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AblehnenAsync(a.Id, grund))" @onsubmit:preventDefault>@Ablehnfelder</form>
+                    </Dialogfenster>
+                </div>
+            }
+            else if (a.Stand == Antragsstand.Angenommen && a.PersonId is { } p) { <p><a href="personen/@p">zur Akte</a></p> }
+            else if (a.Grund is { } g) { <p class="fussnote">abgelehnt: @g</p> }
+        </text>;
+
+    protected override async Task LadenAsync()
     {
-        if (freigabe.Erlaubt)
+        if (freigabe is null)
         {
-            antraege = await Dienst.ListeAsync(!alle);
+            (eintritt, freigabe) = (Vereinszeit.Heute(Zeit), await Dienst.DarfBearbeitenAsync());
         }
+
+        antraege = freigabe.Erlaubt ? await Dienst.ListeAsync(!alle) : [];
     }
+
+    private static string Zahl(int n) => n == 1 ? "1 Antrag" : $"{n} Anträge";
+
+    private static string Stand(AntragZeile a) => a.Stand.ToString().ToLowerInvariant();
+
+    private static IEnumerable<string> Pruefen(AntragZeile a) =>
+        new[] { a.MoeglicheDubletten.Count > 0 ? "vielleicht schon Mitglied" : null, a.Unterstuetzung is not null ? "braucht Unterstützung" : null, a.Probetraining ? "erst Probetraining" : null }.OfType<string>();
 
     private static string Quelle(string q) => q switch
     {
@@ -141,34 +134,4 @@ else
         "wordpress" => "die WordPress-Website",
         _ => q,
     };
-
-    private Task AnnehmenAsync(Guid id) => AusfuehrenAsync(async () => (await Dienst.AnnehmenAsync(id, eintritt)).Folgeschritte);
-
-    private Task AblehnenAsync(Guid id) => AusfuehrenAsync(async () =>
-    {
-        var r = await Dienst.AblehnenAsync(id, grund);
-        ablehnen = null;
-        return r;
-    });
-
-    private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
-    {
-        fehler = null;
-        beschaeftigt = true;
-        try
-        {
-            schritte = await aktion();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f.Message;
-            schritte = null;
-        }
-        finally
-        {
-            beschaeftigt = false;
-        }
-
-        await LadenAsync();
-    }
 }

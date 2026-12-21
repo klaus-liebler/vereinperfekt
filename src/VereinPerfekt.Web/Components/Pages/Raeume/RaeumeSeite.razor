@@ -1,208 +1,111 @@
 @page "/raeume"
+@rendermode InteractiveServer
 @attribute [Authorize]
+@inherits Aktionsseite
 @using VereinPerfekt.Application.Termine
-@using VereinPerfekt.Domain.Termine
 @using VereinPerfekt.Application.Instandhaltung
 @inject RaumDienst Dienst
+@inject AusstattungsDienst Ausstattung
 @inject InstandhaltungsDienst Instandhaltung
 
 @* Räume mit Teilflächen, Barrierefreiheit und Sperren (FA-701). Ferien stehen beim Training (Klaus, 21.12.2026). *@
 <PageTitle>Räume und Plätze – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Räume und Plätze">
     <a href="training/belegung">Belegungsplan</a>
-    @if (pflegen.Erlaubt) { <a href="raeume/ausstattung">Ausstattung</a> <a href="raeume/etiketten">QR-Etiketten</a> }
-    <a class="knopf" href="raeume/reservieren">Raum reservieren</a>
+    <a href="raeume/reservieren">Raum reservieren</a>
+    @if (pflegen)
+    {
+        <a href="raeume/ausstattung">Ausstattung</a>
+        <a href="raeume/etiketten">QR-Etiketten</a>
+        <Bereichsbetreuung Raeume />
+        <Dialogfenster Knopf="Raum oder Platz anlegen" Neu Kennung="neu"><Raumformular @key="raeume.Count" Raeume="raeume" Speichern="r => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(null, r)).Folgeschritte)" /></Dialogfenster>
+    }
 </Seitenkopf>
-<NaechsteSchritteAnzeige Schritte="schritte" />
-<FehlerHinweis Fehler="fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
 
-@if (maengel.Count > 0)
-{
-    <section class="flaeche" aria-labelledby="maengel"><h2 id="maengel">Offene Mängel</h2><Mangelliste Maengel="maengel.Select(m => m.Posten()).ToList()" Listenklasse="fundliste" /></section>
-}
-@if (pruefungen.Count > 0)
-{
-    <section class="flaeche" aria-labelledby="pruefungen"><h2 id="pruefungen">Anstehende Prüfungen</h2><Anstehend Pruefungen="pruefungen" Heute="Instandhaltung.Heute" /></section>
-}
-<div class="spalten erfassung">
-    <section aria-labelledby="liste">
-        <h2 id="liste">Übersicht</h2>
-        @if (raeume.Count == 0)
-        {
-            <p>Noch keine Räume eingetragen.</p>
-        }
-        <ul class="fundliste">
-            @foreach (var r in raeume)
-            {
-                <li>
-                    <p class="fund-kopf"><strong><a href="raeume/@r.Id">@r.Pfad</a></strong> (@Anzeige.Text(r.Eigene.Art))</p>
-                    @if (r.Adresse is { } adresse)
-                    {
-                        <p>@adresse</p>
-                    }
-                    <p>@r.Barrierefreiheit</p>
-                    @foreach (var h in r.Hinweise)
-                    {
-                        <p>@h</p>
-                    }
-                    <p class="knopfreihe">
-                        <a href="@($"training/belegung?raum={r.Id}")" aria-label="@($"Belegung {r.Pfad}")">Belegung</a>
-                        @if (pflegen.Erlaubt)
-                        {
-                            <a href="@($"raeume?raum={r.Id}#formular")" aria-label="@($"{r.Pfad} bearbeiten")">bearbeiten</a>
-                        }
-                    </p>
-                </li>
-            }
-        </ul>
-    </section>
-
-    <div>
-        @if (pflegen.Erlaubt)
-        {
-            var g = gewaehlt?.Eigene;
-            <section aria-labelledby="formular">
-                <h2 id="formular">@(gewaehlt is null ? "Raum oder Platz anlegen" : $"{gewaehlt.Pfad} ändern")</h2>
-                <form class="formular" method="post" @formname="raum" @onsubmit="SpeichernAsync">
-                    <AntiforgeryToken />
-                    <label>Name <input name="Name" value="@(Name ?? g?.Name)" maxlength="100" required /></label>
-                    <label>
-                        Art
-                        <select name="Art">
-                            @foreach (var x in Enum.GetValues<Raumart>())
-                            {
-                                <option value="@x" selected="@(x == (Name is null ? g?.Art : Art))">@Anzeige.Text(x)</option>
-                            }
-                        </select>
-                    </label>
-                    <RaumAuswahl Raeume="raeume" Wert="@(Name is null ? g?.UebergeordneterRaumId : TeilVon)" Name="TeilVon" Beschriftung="Teil von (z. B. Hallendrittel)" Leer="eigenständig" />
-                    <label>Anschrift (bei Teilen leer lassen) <input name="Adresse" value="@(Name is null ? g?.Adresse : Adresse)" maxlength="400" /></label>
-                    <JaNeinAuswahl Beschriftung="Stufenlos erreichbar" Name="Stufenlos" Wert="@(Name is null ? g?.Stufenlos : Stufenlos)" />
-                    <JaNeinAuswahl Beschriftung="Rollstuhl-WC" Name="RollstuhlWc" Wert="@(Name is null ? g?.RollstuhlWc : RollstuhlWc)" />
-                    <label>Was beim Hinkommen hilft (Eingang, Aufzug, Parkplatz, Höranlage) <input name="Hinweis" value="@(Name is null ? g?.Hinweis : Hinweis)" maxlength="400" /></label>
-                    <button type="submit" class="knopf">Speichern</button>
-                    @if (gewaehlt is not null)
-                    {
-                        <a href="raeume">Neuen Raum anlegen</a>
-                    }
-                </form>
-            </section>
-        }
-
-        <Bereichsbetreuung Raeume @rendermode="new InteractiveServerRenderMode(prerender: false)" />
-
-        <section aria-labelledby="sperren">
-            <h2 id="sperren">Gesperrte Räume</h2>
-            <p class="fussnote">In dieser Zeit fallen alle Termine in dem Raum aus. Eine Sperre gilt auch für seine Teile; ist nur ein Teil gesperrt, ist auch der ganze Raum nicht frei.</p>
-            @if (sperren.Count == 0)
-            {
-                <p>Kein Raum ist gesperrt.</p>
-            }
-            <ul class="fundliste">
-                @foreach (var s in sperren)
+<Datentabelle Bezeichnung="Räume und Plätze" Zeilen="raeume" Schluessel="r => r.Id" Ueber="r => r.Eigene.UebergeordneterRaumId" Kennung="t" Ausgabename="Räume" Leer="Noch keine Räume eingetragen." Aktionen="@(pflegen ? Sammelaktionen : null)">
+    <Spalten>
+        <Spalte Titel="Name" Wert="r => r.Name" Haupt Context="r"><a href="raeume/@r.Id">@r.Name</a></Spalte>
+        <Spalte Titel="Art" Wert="r => Anzeige.Text(r.Eigene.Art)" Breit />
+        <Spalte Titel="Stand" Wert="r => Stand(r)" Context="r"><span class="status @(Stand(r) == "frei nutzbar" ? "ok" : "offen")">@Stand(r)</span>@foreach (var s in sperren[r.Id]) { <small>@s.Von.ToString("dd.MM.")–@s.Bis.ToString("dd.MM.yyyy"), @s.Bezeichnung</small> }</Spalte>
+        <Spalte Titel="Personen" Wert="r => Platz(r)" Zahl />
+        <Spalte Titel="Ausstattung" Wert="r => Merkmale(r)" Breit />
+        <Spalte Titel="Stufenlos" Wert="r => JaNein(r.Stufenlos)" Breit />
+        <Spalte Titel="Rollstuhl-WC" Kennung="wc" Wert="r => JaNein(r.RollstuhlWc)" Breit />
+        <Spalte Titel="Anschrift" Wert="r => r.Adresse" Breit Filterbar="false" Context="r">@r.Adresse@foreach (var h in r.Hinweise) { <small>@h</small> }</Spalte>
+        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">
+            <Aktionsmenue Beschriftung="@($"Aktionen für {r.Pfad}")">
+                <a href="training/belegung?raum=@r.Id">Belegung</a>
+                <a href="raeume/reservieren?raum=@r.Id">Reservieren</a>
+                @if (pflegen)
                 {
-                    <li>
-                        <p><strong>@s.Raum</strong>: @s.Von.ToString("dd.MM.yyyy") bis @s.Bis.ToString("dd.MM.yyyy")</p>
-                        <p>@s.Bezeichnung</p>
-                        @if (pflegen.Erlaubt)
-                        {
-                            <form method="post" @formname="@($"aufheben-{s.Id:N}")" @onsubmit="() => AufhebenAsync(s.Id)">
-                                <AntiforgeryToken />
-                                <button type="submit" class="leise" aria-label="@($"Sperre {s.Raum} aufheben")">aufheben</button>
-                            </form>
-                        }
-                    </li>
+                    <button type="button" @onclick="@(() => dialog = (r, true))">Ändern</button>
+                    <button type="button" @onclick="@(() => dialog = (r, false))">Sperren</button>
+                    <a href="raeume/etiketten?raum=@r.Id">Etikett drucken</a>
                 }
-            </ul>
-            @if (pflegen.Erlaubt && raeume.Count > 0)
-            {
-                <form class="formular" method="post" @formname="sperren" @onsubmit="SperrenAsync">
-                    <AntiforgeryToken />
-                    <RaumAuswahl Raeume="raeume" Wert="SperrRaum" Name="SperrRaum" Beschriftung="Raum oder Platz" Leer="bitte wählen" />
-                    <label>Anlass, für alle sichtbar <input name="Anlass" value="@Anlass" maxlength="100" required placeholder="z. B. Hallenboden wird erneuert" /></label>
-                    <label>Erster Tag <input type="date" name="Von" value="@Von?.ToString("yyyy-MM-dd")" required /></label>
-                    <label>Letzter Tag <input type="date" name="Bis" value="@Bis?.ToString("yyyy-MM-dd")" required /></label>
-                    <button type="submit">Raum sperren</button>
-                </form>
-            }
-        </section>
-    </div>
-</div>
+            </Aktionsmenue>
+        </Spalte>
+    </Spalten>
+</Datentabelle>
+
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="@(d)" Titel="@(d.Aendern ? $"{d.Raum.Pfad} ändern" : $"{d.Raum.Pfad} sperren")" Offen Geschlossen="() => dialog = null">
+        @if (d.Aendern) { <Raumformular Raum="d.Raum" Raeume="raeume" Speichern="r => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(d.Raum.Id, r)).Folgeschritte)" /> }
+        else { <Sperrformular Heute="Instandhaltung.Heute" Sperren="(anlass, von, bis) => AusfuehrenAsync(() => Dienst.SperrenAsync(d.Raum.Id, anlass, von, bis))" /> }
+    </Dialogfenster>
+}
+
+@if (maengel.Count > 0) { <Abschnitt Titel="Offene Mängel" Kennung="maengel"><Mangelliste Maengel="maengel.Select(m => m.Posten()).ToList()" Listenklasse="fundliste" /></Abschnitt> }
+@if (pruefungen.Count > 0) { <Abschnitt Titel="Anstehende Prüfungen" Kennung="pruefungen"><Anstehend Pruefungen="pruefungen" Heute="Instandhaltung.Heute" /></Abschnitt> }
+@if (alleSperren.Count > 0)
+{
+    <Abschnitt Titel="Sperren" Kennung="sperren">
+        <Datentabelle Bezeichnung="Sperren" Zeilen="alleSperren" Schluessel="s => s.Id" Kennung="s" Ausgabename="Raumsperren" Aktionen="@(pflegen ? Sperraktionen : null)">
+            <Spalten>
+                <Spalte Titel="Raum" Wert="s => s.Raum" Haupt Context="s"><a href="raeume/@s.RaumId">@s.Raum</a></Spalte>
+                <Spalte Titel="Von" Wert="s => s.Von" />
+                <Spalte Titel="Bis" Wert="s => s.Bis" />
+                <Spalte Titel="Anlass" Wert="s => s.Bezeichnung" />
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+}
 
 @code {
     private IReadOnlyList<RaumAnsicht> raeume = [];
-    private IReadOnlyList<RaumsperreAnsicht> sperren = [];
-    private Freigabe pflegen = Freigabe.Nein("NICHT_GELADEN", "");
-    private RaumAnsicht? gewaehlt;
+    private IReadOnlyList<RaumsperreAnsicht> alleSperren = [];
+    private ILookup<Guid, RaumsperreAnsicht> sperren = Array.Empty<RaumsperreAnsicht>().ToLookup(s => s.RaumId);
+    private IReadOnlyDictionary<Guid, Raumausstattung> ausstattung = new Dictionary<Guid, Raumausstattung>();
     private IReadOnlyList<Mangelzeile> maengel = [];
     private IReadOnlyList<Pruefzeile> pruefungen = [];
-    private NaechsteSchritte? schritte;
-    private FachlicherFehler? fehler;
+    private bool pflegen;
+    private (RaumAnsicht Raum, bool Aendern)? dialog;
 
-    [SupplyParameterFromQuery(Name = "raum")] private string? RaumText { get; set; }
+    private RenderFragment<Tabellenauswahl<RaumAnsicht>> Sammelaktionen => a =>
+        @<Dialogfenster Knopf="Sperren" Titel="@(a.Anzahl == 1 ? "1 Raum sperren" : $"{a.Anzahl} Räume sperren")">
+            <Sperrformular Heute="Instandhaltung.Heute" Sperren="@((anlass, von, bis) => SammelnAsync(a, id => Dienst.SperrenAsync(id, anlass, von, bis), n => $"{(n == 1 ? "1 Raum ist" : $"{n} Räume sind")} gesperrt."))" />
+        </Dialogfenster>;
 
-    [SupplyParameterFromForm] private string? Name { get; set; }
+    private RenderFragment<Tabellenauswahl<RaumsperreAnsicht>> Sperraktionen => a =>
+        @<button type="button" class="leise" data-webkern-rueckfrage="Die Termine in dieser Zeit finden wieder statt." @onclick="@(() => SammelnAsync(a, id => Dienst.AufhebenAsync(id), n => n == 1 ? "Die Sperre ist aufgehoben." : $"{n} Sperren sind aufgehoben."))">Sperre aufheben</button>;
 
-    [SupplyParameterFromForm] private Raumart Art { get; set; }
-
-    [SupplyParameterFromForm] private Guid? TeilVon { get; set; }
-
-    [SupplyParameterFromForm] private string? Adresse { get; set; }
-
-    [SupplyParameterFromForm] private bool? Stufenlos { get; set; }
-
-    [SupplyParameterFromForm] private bool? RollstuhlWc { get; set; }
-
-    [SupplyParameterFromForm] private string? Hinweis { get; set; }
-
-    [SupplyParameterFromForm] private Guid? SperrRaum { get; set; }
-
-    [SupplyParameterFromForm] private string? Anlass { get; set; }
-
-    [SupplyParameterFromForm] private DateOnly? Von { get; set; }
-
-    [SupplyParameterFromForm] private DateOnly? Bis { get; set; }
-
-    protected override Task OnInitializedAsync() => LadenAsync();
-
-    private async Task LadenAsync()
+    protected override async Task LadenAsync()
     {
         raeume = await Dienst.ListeAsync();
-        sperren = await Dienst.SperrenAsync();
-        pflegen = await Dienst.DarfPflegenAsync();
+        alleSperren = await Dienst.SperrenAsync();
+        sperren = alleSperren.ToLookup(s => s.RaumId);
+        ausstattung = await Ausstattung.AlleAsync();
         (maengel, pruefungen) = await Dienst.OffenesAsync();
-        gewaehlt = Guid.TryParse(RaumText, out var id) ? raeume.FirstOrDefault(r => r.Id == id) : null;
+        pflegen = (await Dienst.DarfPflegenAsync()).Erlaubt;   // zuletzt: Danach lädt die Bereichsbetreuung selbst
     }
 
-    private Task SpeichernAsync() => AusfuehrenAsync(async () =>
-    {
-        schritte = (await Dienst.SpeichernAsync(gewaehlt?.Id, new(Name, Art, TeilVon, Adresse, Stufenlos, RollstuhlWc, Hinweis))).Folgeschritte;
-        Name = null;   // Formular zeigt wieder den gespeicherten Stand
-    });
+    private string Stand(RaumAnsicht r) => sperren[r.Id].Any(s => s.Von <= Instandhaltung.Heute) ? "gesperrt" : maengel.Any(m => m.Ziel.RaumId == r.Id) ? "mit Mangel" : "frei nutzbar";
 
-    private Task SperrenAsync() => AusfuehrenAsync(async () =>
-    {
-        if (Von is not { } von || Bis is not { } bis || SperrRaum is not { } raum)
-        {
-            throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte Raum und Zeitraum angeben.");
-        }
+    private int? Platz(RaumAnsicht r) => ausstattung.GetValueOrDefault(r.Id) is { Kapazitaeten.Count: > 0 } a ? a.Kapazitaeten.Values.Max() : null;
 
-        schritte = await Dienst.SperrenAsync(raum, Anlass, von, bis);
-        (SperrRaum, Anlass, Von, Bis) = (null, null, null, null);
-    });
+    private IEnumerable<string> Merkmale(RaumAnsicht r) => ausstattung.GetValueOrDefault(r.Id)?.Merkmale.Where(m => m.Anzeige != "nein").Select(m => m.Anzeige == "ja" ? m.Merkmal.Merkmal.Name : $"{m.Merkmal.Merkmal.Name}: {m.Anzeige}") ?? [];
 
-    private Task AufhebenAsync(Guid id) => AusfuehrenAsync(async () => schritte = await Dienst.AufhebenAsync(id));
-
-    private async Task AusfuehrenAsync(Func<Task> aktion)
-    {
-        try
-        {
-            await aktion();
-            await LadenAsync();
-        }
-        catch (FachlicherFehler f)
-        {
-            fehler = f;
-        }
-    }
+    private static string JaNein(bool? wert) => wert switch { true => "ja", false => "nein", _ => "nicht bekannt" };
 }

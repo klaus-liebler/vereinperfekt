@@ -25,7 +25,7 @@ public class SammelTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private SammelDienst Dienst(PostgresDatenbank db, Guid wer)
     {
         var (ich, mitglieder) = (new FesteAusfuehrung(wer), t.Dienst(db, wer, Heute));
-        return new(db, ich, Zeit, mitglieder, new(db, ich, Zeit, mitglieder), new GliederungsDienst(db, ich, Zeit, mitglieder), new Postausgang(db, ich, Zeit));
+        return new(db, ich, Zeit, mitglieder, new(db, ich, Zeit, mitglieder), new GliederungsDienst(db, ich, Zeit, mitglieder), new Postausgang(db, ich, Zeit), new Sammellauf(db));
     }
 
     private static Task<Guid> PersonAsync(PostgresDatenbank db, string nachname, string vorname) =>

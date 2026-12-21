@@ -10,18 +10,12 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Mitglieder;
 
-/// <summary>Eine angehakte Zeile, bei der es nicht ging, mit dem Grund.</summary>
-public sealed record Ausgelassen(Guid Id, string Name, string Grund);
-
-/// <summary>Ergebnis einer Sammelaktion. Was nicht ging, bleibt in der Tabelle angehakt.</summary>
-public sealed record Sammelergebnis(NaechsteSchritte Schritte, IReadOnlyList<Ausgelassen> Nicht);
-
 /// <summary>
 /// Aktionen für alle angehakten Zeilen einer Tabelle (Q-33). Jede Zeile läuft für sich über den Fachdienst mit seinen Rechten und Regeln: Geht es bei
 /// einer nicht, bleiben die übrigen gültig, und die Meldung nennt Name und Grund.
 /// </summary>
 public sealed class SammelDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, BestandspflegeDienst bestand,
-    GliederungsDienst gliederung, Postausgang postausgang)
+    GliederungsDienst gliederung, Postausgang postausgang, Sammellauf lauf)
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -86,7 +80,7 @@ public sealed class SammelDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 
         await db.SaveChangesAsync(abbruch);
         var ausgelassen = nicht.Select(n => new Ausgelassen(n, namen.GetValueOrDefault(n, "?"), "keine Mailadresse")).OrderBy(a => a.Name, StringComparer.CurrentCulture).ToList();
-        return new(NaechsteSchritte.Mit($"Das Rundschreiben geht an {(erreicht == 1 ? "eine Person" : $"{erreicht} Personen")}.{Hinweis(ausgelassen)}", new Folgeschritt("Postausgang ansehen", "postausgang", true)), ausgelassen);
+        return new(NaechsteSchritte.Mit($"Das Rundschreiben geht an {(erreicht == 1 ? "eine Person" : $"{erreicht} Personen")}.{Sammellauf.Hinweis(ausgelassen)}", new Folgeschritt("Postausgang ansehen", "postausgang", true)), ausgelassen);
     }
 
     /// <summary>Hält fest, dass Mitgliederdaten das System verlassen haben (wer, wann, welche Spalten); die Datei selbst wird nicht aufbewahrt.</summary>
@@ -107,31 +101,8 @@ public sealed class SammelDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         }
     }
 
-    private async Task<Sammelergebnis> JeZeileAsync(IReadOnlyCollection<Guid> ids, Dictionary<Guid, string> namen, Func<Guid, Task<NaechsteSchritte>> aktion, Func<int, string> meldung, params Folgeschritt[] danach)
-    {
-        var (nicht, schritte, erledigt) = (new List<Ausgelassen>(), new List<Folgeschritt>(danach), 0);
-        foreach (var id in ids.Distinct())
-        {
-            try
-            {
-                // „Akte öffnen“ je Person wäre bei vielen nur Lärm; offene Rückgaben bleiben stehen
-                schritte.AddRange((await aktion(id)).Schritte.Where(s => s.Text.StartsWith("Rückgabe", StringComparison.Ordinal)));
-                erledigt++;
-            }
-            catch (FachlicherFehler f)
-            {
-                db.ChangeTracker.Clear();   // nichts Halbes mit der nächsten Zeile speichern
-                nicht.Add(new(id, namen.GetValueOrDefault(id, "?"), f.Message));
-            }
-        }
-
-        return erledigt == 0
-            ? throw new FachlicherFehler("NICHTS_ERLEDIGT", nicht.Count == 1 ? nicht[0].Grund : $"Es ging bei keiner der {nicht.Count} Zeilen.{Hinweis(nicht)}")
-            : new(new NaechsteSchritte(meldung(erledigt) + Hinweis(nicht), schritte), nicht);
-    }
-
-    private static string Hinweis(List<Ausgelassen> nicht) => nicht.Count == 0 ? "" :
-        $" Nicht möglich bei {nicht.Count}: {string.Join("; ", nicht.Take(5).Select(n => $"{n.Name} ({n.Grund.TrimEnd('.')})"))}{(nicht.Count > 5 ? $" und {nicht.Count - 5} weiteren" : "")}. Diese sind noch angehakt.";
+    private Task<Sammelergebnis> JeZeileAsync(IReadOnlyCollection<Guid> ids, Dictionary<Guid, string> namen, Func<Guid, Task<NaechsteSchritte>> aktion, Func<int, string> meldung, params Folgeschritt[] danach) =>
+        lauf.JeZeileAsync(ids, id => namen.GetValueOrDefault(id, "?"), aktion, meldung, s => s.Text.StartsWith("Rückgabe", StringComparison.Ordinal), danach);   // offene Rückgaben bleiben stehen
 
     private static string Zahl(int n) => n == 1 ? "1 Mitglied" : $"{n} Mitglieder";
 

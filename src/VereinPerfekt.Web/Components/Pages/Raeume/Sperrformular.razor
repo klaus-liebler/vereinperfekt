@@ -1,0 +1,19 @@
+@* Raum sperren: Alle Termine in dieser Zeit fallen aus. *@
+<form class="formular" @onsubmit="() => Sperren(anlass, von, bis)" @onsubmit:preventDefault>
+    <p>In dieser Zeit fallen alle Termine in dem Raum aus. Eine Sperre gilt auch für seine Teile; ist nur ein Teil gesperrt, ist auch der ganze Raum nicht frei.</p>
+    <label>Anlass, für alle sichtbar <input maxlength="100" required placeholder="z. B. Hallenboden wird erneuert" @bind="anlass" /></label>
+    <label>Erster Tag <input type="date" required @bind="von" /></label>
+    <label>Letzter Tag <input type="date" required @bind="bis" /></label>
+    <button type="submit" class="knopf">Sperren</button>
+</form>
+
+@code {
+    private string? anlass;
+    private DateOnly von, bis;
+
+    [Parameter, EditorRequired] public DateOnly Heute { get; set; }
+
+    [Parameter, EditorRequired] public Func<string?, DateOnly, DateOnly, Task> Sperren { get; set; } = default!;
+
+    protected override void OnInitialized() => (von, bis) = (Heute, Heute.AddDays(7));
+}

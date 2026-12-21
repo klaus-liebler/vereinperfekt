@@ -156,13 +156,16 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     }
 
     /// <summary>Termine der nächsten vier Wochen und die Regeltermine, für die eigenen Gruppen oder für eine gewählte.</summary>
-    public async Task<TrainingAnsicht> AnsichtAsync(Guid? gruppe = null, CancellationToken abbruch = default)
+    public Task<TrainingAnsicht> AnsichtAsync(Guid? gruppe = null, CancellationToken abbruch = default) => AnsichtAsync(Heute, Heute.AddDays(Vorschautage - 1), gruppe, abbruch: abbruch);
+
+    /// <param name="alle">Alle Gruppen statt nur der eigenen; Gründe und Hinweise bleiben den Beteiligten.</param>
+    public async Task<TrainingAnsicht> AnsichtAsync(DateOnly von, DateOnly bis, Guid? gruppe = null, bool alle = false, CancellationToken abbruch = default)
     {
         var meine = await MeineGruppenAsync(Angemeldet(), abbruch);
-        var plan = await Terminplanlader.LadenAsync(db, Heute, Heute, abbruch);
+        var plan = await Terminplanlader.LadenAsync(db, Heute, von < Heute ? von : Heute, abbruch);
         var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var mitTerminen = plan.Regeltermine.Select(r => r.EinheitId).Concat(plan.Gruppentermine.Select(g => g.EinheitId).OfType<Guid>()).Where(namen.ContainsKey).ToHashSet();
-        var gewaehlt = gruppe is { } g && namen.ContainsKey(g) ? [g] : meine;
+        var gewaehlt = gruppe is { } g && namen.ContainsKey(g) ? [g] : alle ? mitTerminen : meine;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
         var profil = await ProfilAsync(abbruch);
         var leitung = new Dictionary<Guid, bool>();
@@ -171,7 +174,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             leitung[e] = (await DarfLeitenAsync(e, abbruch)).Erlaubt;
         }
 
-        var termine = plan.Vorkommen(Heute, Heute.AddDays(Vorschautage - 1), gewaehlt)
+        var termine = plan.Vorkommen(von, bis, gewaehlt)
             .Select(v => Zeile(v, profil, namen, raeume, meine.Contains(v.EinheitId) || leitung.GetValueOrDefault(v.EinheitId))).ToList();
         var regeltermine = plan.Regeltermine.Where(r => gewaehlt.Contains(r.EinheitId)).Select(r =>
             {

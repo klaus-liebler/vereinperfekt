@@ -134,6 +134,9 @@
     /// <summary>Schlüssel einer Vorlage, „leer“ oder „versammlung“ für die Auswahl der Versammlungen.</summary>
     [SupplyParameterFromQuery] public string? Vorlage { get; set; }
 
+    /// <summary>Im Kalender gewählter Tag.</summary>
+    [SupplyParameterFromQuery] public DateOnly? Am { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         einheiten = await Dienst.EinheitenAsync();
@@ -156,11 +159,11 @@
         (angebot, vorschlag, punkte, fehler, schritte) = (angebote.FirstOrDefault(a => a.Vorlage.Schluessel == Vorlage), null, [], null, null);
         if (angebot is not { Vorlage: var v })
         {
-            (name, datum) = (string.Empty, Dienst.Heute.AddDays(60));
+            (name, datum) = (string.Empty, Am ?? Dienst.Heute.AddDays(60));
             return;
         }
 
-        datum = Dienst.Heute.AddDays(v.VorlaufTage);
+        datum = Am ?? Dienst.Heute.AddDays(v.VorlaufTage);
         (einheit, beginn, form) = (angebot.Einheiten[0].EinheitId, v.Beginn, Versammlungsform.Praesenz);
         name = v.Namensvorschlag ?? v.Name;
         name = v.Schluessel == "sitzung" ? name : $"{name} {datum.Year}";
