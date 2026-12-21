@@ -79,8 +79,8 @@
     }
     @foreach (var s in a.Stichprobe)
     {
-        <details class="posten" @key="s.Id">
-            <summary>B@(s.Buchung.Nummer), @s.Buchung.Tag.ToString("dd.MM."): @Geld.Text(s.Buchung.BetragCent), @s.Buchung.Wofuer <span class="status @(s.Urteil == Pruefurteil.InOrdnung ? "ok" : "offen")">@(s.Urteil is { } w ? Anzeige.Text(w) : "offen")</span></summary>
+        <Dialogfenster @key="s.Id"><Kopf>B@(s.Buchung.Nummer), @s.Buchung.Tag.ToString("dd.MM."): @Geld.Text(s.Buchung.BetragCent), @s.Buchung.Wofuer <span class="status @(s.Urteil == Pruefurteil.InOrdnung ? "ok" : "offen")">@(s.Urteil is { } w ? Anzeige.Text(w) : "offen")</span></Kopf><ChildContent>
+            
             <p>@s.Buchung.Text</p>
             <p class="fussnote">@s.Buchung.Ort, Startwert der Ziehung @s.Startwert</p>
             @if (s.Buchung.Belege.Count == 0)
@@ -95,7 +95,7 @@
             {
                 <fieldset class="formular"><legend>Urteil</legend>@Urteile($"probe-{s.Id}", s.Urteil, w => Dienst.StichprobeBeurteilenAsync(s.Id, w))</fieldset>
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
 
     <h2>Feststellungen und Rückfragen</h2>
@@ -105,8 +105,8 @@
     }
     @foreach (var f in a.Feststellungen)
     {
-        <details class="posten" open="@(!f.Erledigt)" @key="f.Id">
-            <summary>@(f.Buchung is { } n ? $"B{n}: " : "")@f.Text <span class="status @(f.Erledigt ? "ok" : "offen")">@(f.Erledigt ? "erledigt" : "offen")</span></summary>
+        <Dialogfenster @key="f.Id"><Kopf>@(f.Buchung is { } n ? $"B{n}: " : "")@f.Text <span class="status @(f.Erledigt ? "ok" : "offen")">@(f.Erledigt ? "erledigt" : "offen")</span></Kopf><ChildContent>
+            
             @foreach (var (wer, tag, text) in f.Antworten)
             {
                 <p>@text<br /><span class="fussnote">@wer, @tag.ToString("dd.MM.yyyy")</span></p>
@@ -122,7 +122,7 @@
             {
                 <p><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ErledigenAsync(f.Id))">Als erledigt abhaken</button></p>
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
     @if (a.DarfPruefen.Erlaubt)
     {
@@ -176,6 +176,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion, bool still = false)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             var s = aktion is null ? null : await aktion();

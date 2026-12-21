@@ -27,12 +27,12 @@
             <p class="knopfreihe"><a href="finanzen/verguetung/vereinbarung/@v.Id" aria-label="@($"Vereinbarung mit {v.Person} drucken")">Drucken</a></p>
             @if (darf && v.Bis is null)
             {
-                <details><summary>Beenden</summary><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(v.Id, ende))" @onsubmit:preventDefault><label>Letzter Tag <input type="date" required @bind="ende" /></label><button type="submit" class="leise">Beenden</button></form></details>
+                <Dialogfenster Knopf="Beenden"><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(v.Id, ende))" @onsubmit:preventDefault><label>Letzter Tag <input type="date" required @bind="ende" /></label><button type="submit" class="leise">Beenden</button></form></Dialogfenster>
             }</li>
     }</ul>
     @if (darf)
     {
-        <details class="posten"><summary>Vergütung vereinbaren oder ändern</summary>
+        <Dialogfenster Knopf="Vergütung vereinbaren oder ändern" Neu>
             <form class="formular" @onsubmit="VereinbarenAsync" @onsubmit:preventDefault>
                 <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 <label>Für <select required @bind="einheit"><option value="">bitte wählen</option>@foreach (var e in einheiten) { <option value="@e.Id">@e.Name</option> }</select></label>
@@ -46,7 +46,7 @@
                 <label>Gilt ab <input type="date" required @bind="ab" /></label>
                 <label>Letzter Tag (leer = bis auf Weiteres) <input type="date" @bind="bis" /></label>
                 <button type="submit" class="knopf">Speichern</button>
-            </form></details>
+            </form></Dialogfenster>
     }
 
     <h2>Freibeträge @Dienst.Heute.Year</h2>
@@ -58,39 +58,39 @@
     <ul>@foreach (var n in x.Nachweise) { <li>@n.Person: @Anzeige.Text(n.Qualifikation), @(n.Bis is { } b ? $"gültig bis {b:dd.MM.yyyy}" : "unbefristet")</li> }</ul>
     @if (darf)
     {
-        <details class="posten"><summary>Nachweis eintragen</summary>
+        <Dialogfenster Knopf="Nachweis eintragen" Neu>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachweisAsync(person ?? default, qualifikation, ausgestellt, gueltigBis))" @onsubmit:preventDefault>
                 <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 <label>Nachweis <select @bind="qualifikation">@foreach (var y in Enum.GetValues<Qualifikation>()) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
                 <label>Ausgestellt am <input type="date" required @bind="ausgestellt" /></label>
                 <label>Gültig bis (leer = unbefristet) <input type="date" @bind="gueltigBis" /></label>
                 <button type="submit">Eintragen</button>
-            </form></details>
+            </form></Dialogfenster>
     }
 
     <h2>Stufen</h2>
     <ul class="fundliste">@foreach (var y in x.Stufen)
     {
         <li @key="y.Id"><p><strong>@y.Name</strong>, @Geld.Text(y.SatzCent) je Stunde@(y.Naechster is { } n ? $", ab {n.Ab:dd.MM.yyyy} {Geld.Text(n.SatzCent)}" : "")@(y.Qualifikation is { } q ? $" · mit Nachweis „{Anzeige.Text(q)}“" : "")</p>
-            @if (darf) { <details><summary>Satz ändern</summary><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.SatzAendernAsync(y.Id, Cent(stufensatz), ab))" @onsubmit:preventDefault><label>Euro je Stunde <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="stufensatz" /></label><label>Ab <input type="date" required @bind="ab" /></label><button type="submit" class="leise">Ändern</button></form></details> }</li>
+            @if (darf) { <Dialogfenster Knopf="Satz ändern"><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.SatzAendernAsync(y.Id, Cent(stufensatz), ab))" @onsubmit:preventDefault><label>Euro je Stunde <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="stufensatz" /></label><label>Ab <input type="date" required @bind="ab" /></label><button type="submit" class="leise">Ändern</button></form></Dialogfenster> }</li>
     }</ul>
     @if (darf)
     {
-        <details class="posten"><summary>Stufe anlegen</summary>
+        <Dialogfenster Knopf="Stufe anlegen" Neu>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.StufeAnlegenAsync(stufenname, stufennachweis, Cent(stufensatz)))" @onsubmit:preventDefault>
                 <label>Name <input maxlength="100" required @bind="stufenname" placeholder="z. B. mit C-Lizenz" /></label>
                 <label>Nachweis, der dafür nötig ist <select @bind="stufennachweis"><option value="">keiner</option>@foreach (var y in Enum.GetValues<Qualifikation>()) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
                 <label>Euro je Stunde <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="stufensatz" /></label>
                 <button type="submit">Anlegen</button>
-            </form></details>
-        <details class="posten"><summary>Steuerliche Grenzen ⚑</summary>
+            </form></Dialogfenster>
+        <Dialogfenster Knopf="Steuerliche Grenzen ⚑">
             <ul>@foreach (var g in x.Grenzen) { <li>@Anzeige.Text(g.Art): @Geld.Text(g.BetragCent) @(g.Art == Verguetungsart.Minijob ? "im Monat" : "im Jahr") (@(g.Ab is { } d ? $"ab {d:dd.MM.yyyy}" : "Vorgabe, Stand 2026"))</li> }</ul>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GrenzeSetzenAsync(grenzart, Cent(grenze), ab))" @onsubmit:preventDefault>
                 <label>Grenze <select @bind="grenzart">@foreach (var g in x.Grenzen) { <option value="@g.Art">@Anzeige.Text(g.Art)</option> }</select></label>
                 <label>Betrag in Euro <input type="number" min="1" step="0.01" inputmode="decimal" class="schmal" required @bind="grenze" /></label>
                 <label>Gilt ab <input type="date" required @bind="ab" /></label>
                 <button type="submit">Ändern</button>
-            </form></details>
+            </form></Dialogfenster>
     }
 }
 
@@ -133,6 +133,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = await aktion();

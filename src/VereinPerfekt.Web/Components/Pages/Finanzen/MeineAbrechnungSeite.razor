@@ -53,7 +53,7 @@
                 <p role="status"><strong>Zusammen @Geld.Text(stunden.Sum(z => (z.L with { Minuten = z.Minuten }).BetragCent) + zusatz.Sum(z => z.Kilometer * Verguetungsregeln.KilometerCent ?? z.BetragCent ?? 0))</strong></p>
                 <button type="submit" class="knopf">Einreichen</button>
             </form>
-            <details class="posten"><summary>Fahrt, Auslage oder Pauschale dazu</summary>
+            <Dialogfenster Knopf="Fahrt, Auslage oder Pauschale dazu" Neu>
                 <form class="formular" @onsubmit="Dazu" @onsubmit:preventDefault>
                     <label>Was? <select @bind="art"><option value="km">Fahrt mit dem Auto (@(Verguetungsregeln.KilometerCent) Cent je km ⚑)</option><option value="auslage">Auslage</option><option value="turnier">Turnier, Auftritt oder Lehrgang</option></select></label>
                     <label>Tag <input type="date" required min="@m.ToString("yyyy-MM-dd")" max="@m.AddMonths(1).AddDays(-1).ToString("yyyy-MM-dd")" @bind="tag" /></label>
@@ -61,7 +61,7 @@
                     @if (x.Einheiten.Count > 1) { <label>Gruppe <select @bind="einheit">@foreach (var e in x.Einheiten) { <option value="@e.Id">@e.Name</option> }</select></label> }
                     <label>@(art == "km" ? "Kilometer, hin und zurück" : "Betrag in Euro") <input type="number" min="@(art == "km" ? "1" : "0.01")" step="@(art == "km" ? "1" : "0.01")" inputmode="decimal" class="schmal" required @bind="betrag" /></label>
                     <button type="submit">Dazu</button>
-                </form></details>
+                </form></Dialogfenster>
         }
         else if (x.Offen.Count == 0) { <p>Alles abgerechnet. Der laufende Monat kommt am Monatsende dazu.</p> }
         @if (x.Offen.Count > 0)
@@ -91,13 +91,13 @@
         <h2>Konto und Vereinbarung</h2>
         @foreach (var v in x.Vereinbarungen) { <p><a href="finanzen/verguetung/vereinbarung/@v.Id">@v.Text</a></p> }
         @if (x.Konto is { } k) { <p>Überwiesen wird auf @k.Iban[..4] … @k.Iban[^4..], @k.Kontoinhaber.</p> }
-        <details class="posten" open="@(x.Konto is null)"><summary>@(x.Konto is null ? "Konto angeben" : "Konto ändern")</summary>
+        <Dialogfenster Klasse="leise"><Kopf>@(x.Konto is null ? "Konto angeben" : "Konto ändern")</Kopf><ChildContent>
             <form class="formular" @onsubmit="KontoAsync" @onsubmit:preventDefault>
                 <label>Kontoinhaber/in <input maxlength="70" required autocomplete="name" @bind="inhaber" /></label>
                 <label>IBAN <input maxlength="42" required autocomplete="off" @bind="iban" /></label>
                 <label>BIC (nur bei ausländischen Konten) <input maxlength="11" autocomplete="off" @bind="bic" /></label>
                 <button type="submit">Speichern</button>
-            </form></details>
+            </form></ChildContent></Dialogfenster>
     }
 }
 
@@ -176,6 +176,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = await aktion();

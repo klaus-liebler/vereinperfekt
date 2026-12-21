@@ -13,7 +13,7 @@
 <PageTitle>@(a?.Angaben.Bezeichnung ?? "Kartenverkauf") – VereinPerfekt</PageTitle>
 @if (a is not null) { <p class="zurueck"><a data-webkern-zurueck href="veranstaltungen/@a.VeranstaltungId">@a.Veranstaltung</a></p> }
 <h1>@(a?.Angaben.Bezeichnung ?? "Kartenverkauf")</h1>
-@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+@if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />
 @if (a is not null)
 {
@@ -35,19 +35,19 @@
         <a href="karten/@a.Code">Öffentliche Seite</a>
     </p>
 
-    <details class="posten" open="@(a.Preise.Count == 0)"><summary>Preise (@a.Preise.Count)</summary>
+    <Dialogfenster Klasse="leise"><Kopf>Preise (@a.Preise.Count)</Kopf><ChildContent>
         <Preisformular @key="a.Preise" Preise="a.Preise" Gruppen="a.Gruppen" Speichern="p => AusfuehrenAsync(() => Dienst.PreiseSpeichernAsync(Id, p))" />
-    </details>
-    <details class="posten"><summary>Angaben ändern</summary>
+    </ChildContent></Dialogfenster>
+    <Dialogfenster Knopf="Angaben ändern">
         <Verkaufsformular @key="a.Angaben" Auswahl="auswahl" Angaben="a.Angaben" Tag="a.Datum" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
         <p><button type="button" class="leise" @onclick="StreichenAsync">Kartenverkauf streichen</button></p>
-    </details>
+    </Dialogfenster>
     <details class="posten"><summary>Plakat und Website: QR-Code und Code zum Einbetten</summary>
         <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/karten/{a.Code}")" alt="QR-Code zum Kartenkauf" width="200" height="200" /><br />@server/karten/@a.Code</p>
         <p>Auf der Vereinswebsite zeigt dieser Code die Platzwahl direkt auf der Seite. Die Website muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
         <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{server}/einbetten/verein.js\" defer></script>\n<verein-karten code=\"{a.Code}\"></verein-karten>")</textarea>
     </details>
-    <details class="posten" open="@(einlass is not null)"><summary>Einlass mit dem Handy</summary>
+    <section class="flaeche"><h2>Einlass mit dem Handy</h2>
         <p>Wer am Einlass steht, öffnet diesen Link auf dem Handy, ohne Anmeldung. Er prüft Karten auch, wenn das Netz ausfällt. Ein neuer Link macht den alten ungültig.</p>
         @if (einlass is { } link)
         {
@@ -55,7 +55,7 @@
             <p class="fussnote">Der Link wird nur jetzt angezeigt.</p>
         }
         <button type="button" @onclick="EinlassAsync">@(a.EinlassLink ? "Neuen Einlass-Link erstellen" : "Einlass-Link erstellen")</button>
-    </details>
+    </section>
 
     <h2>Bestellungen</h2>
     @if (bestellungen.Sum(b => b.ZuErstattenCent) is > 0 and var summe)
@@ -130,6 +130,7 @@
     private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion, bool laden = true)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             meldung = (await aktion()).Meldung;

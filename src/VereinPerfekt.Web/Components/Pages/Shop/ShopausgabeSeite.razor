@@ -9,10 +9,10 @@
 <PageTitle>Vereinsshop: Ausgabe – VereinPerfekt</PageTitle>
 <h1>Ausgabe und Verkauf<small>Vereinsshop</small></h1>
 <FehlerHinweis Fehler="fehler" />
-@if (meldung is not null) { <p class="naechste-schritte" role="status">@meldung</p> }
+@if (meldung is not null) { <p class="naechste-schritte" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
 @if (a is { } s)
 {
-    <details class="posten" open="@(Bestellung is null)"><summary>Verkauf am Stand</summary>
+    <section class="flaeche"><h2>Verkauf am Stand</h2>
         <form class="filter" @onsubmit="Hinein" @onsubmit:preventDefault>
             <label>Artikel
                 <select @bind="variante">
@@ -40,7 +40,7 @@
             <p class="fussnote">Mit Karte: erst am eigenen Kartengerät kassieren, dann hier tippen.</p>
         }
         <p>Heute: <strong>@Geld.Text(s.BarCent) bar</strong>@(s.BarkasseName is { } k ? $" in „{k}“" : ""), @Geld.Text(s.KarteCent) mit Karte. Gezählt wird die Kasse unter <a href="finanzen/kasse">Barkassen</a>.</p>
-    </details>
+    </section>
 
     <h2>Bestellungen</h2>
     @if (s.Bestellungen.Any(b => b is { Abholbereit: true, Erinnert: false } && (b.Mitglied || (b.OffenCent == 0 && b.Mail is not null))))
@@ -74,7 +74,7 @@
                 }
                 @if (da.Count > 0)
                 {
-                    <details><summary>Umtauschen, zurücknehmen, stornieren</summary>
+                    <Dialogfenster Knopf="Umtauschen, zurücknehmen, stornieren">
                         <label>Was? <select @bind="posten"><option value="@Guid.Empty">bitte wählen</option>@foreach (var p in da) { <option value="@p.Id">@p.Text</option> }</select></label>
                         @if (da.FirstOrDefault(p => p.Id == posten) is { } gewaehlt)
                         {
@@ -90,7 +90,7 @@
                                 <button type="submit" class="leise" disabled="@laeuft">@(gewaehlt.Ausgegeben ? "Zurücknehmen" : "Stornieren")</button>
                             </form>
                         }
-                    </details>
+                    </Dialogfenster>
                 }
             </li>
         }
@@ -166,6 +166,7 @@
         }
 
         (fehler, meldung, laeuft) = (null, null, true);
+        StateHasChanged();
         try
         {
             meldung = (await aktion()).Meldung;

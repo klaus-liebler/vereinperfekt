@@ -13,7 +13,7 @@
 }
 @if (Daten.Leitung.Count + Daten.Aufgaben.Count + Daten.Helfer > 0)
 {
-    <details><summary>Wer war beim letzten Mal dabei?</summary>
+    <Dialogfenster Knopf="Wer war beim letzten Mal dabei?">
         @if (Daten.Leitung.Count > 0)
         {
             <h3>Leitung</h3>
@@ -36,7 +36,7 @@
             <p>@(Daten.Helfer == 1 ? "1 Person hat" : $"{Daten.Helfer} Personen haben") beim letzten Mal geholfen und hier noch nicht zugesagt.</p>
             <button type="button" @onclick="() => Aktion(() => Schichten.AnfragenAsync(Id, null))">Wieder anfragen</button>
         }
-    </details>
+    </Dialogfenster>
 }
 
 @code {

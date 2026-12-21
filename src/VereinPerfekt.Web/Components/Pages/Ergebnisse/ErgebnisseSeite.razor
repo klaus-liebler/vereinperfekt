@@ -30,11 +30,11 @@
 
 @if (mannschaften.Count > 0)
 {
-    <details><summary>Wettbewerb eintragen</summary>
+    <Dialogfenster Knopf="Wettbewerb eintragen" Neu>
         <label>Mannschaft <select @bind="einheit">@foreach (var m in mannschaften) { <option value="@m.EinheitId">@m.Name</option> }</select></label>
         <Wettbewerbsformular Angaben="leer" Quellen="Dienst.Quellen" Knopf="Eintragen" Speichern="AnlegenAsync" />
         <p class="fussnote">Ein Auswärtsturnier bekommt seine Ergebnisse auf der Seite des Turniers unter <a href="auswaerts">Auswärts</a>.</p>
-    </details>
+    </Dialogfenster>
 }
 
 @code {

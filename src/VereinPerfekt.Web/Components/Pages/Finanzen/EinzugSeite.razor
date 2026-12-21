@@ -35,8 +35,8 @@
     }
     @foreach (var l in a.Lastschriften)
     {
-        <details class="posten">
-            <summary>@l.Zahler: @Geld.Text(l.BetragCent)@(l.ZurueckAm is not null ? " (zurückgegeben)" : l.GebuchtAm is not null ? " (bezahlt)" : "")</summary>
+        <Dialogfenster><Kopf>@l.Zahler: @Geld.Text(l.BetragCent)@(l.ZurueckAm is not null ? " (zurückgegeben)" : l.GebuchtAm is not null ? " (bezahlt)" : "")</Kopf><ChildContent>
+            
             <p>Forderung @l.Forderung, Konto @l.Konto@(l.GebuchtAm is { } g ? $", gebucht am {g:dd.MM.yyyy}" : "")@(l.ZurueckAm is { } z ? $", zurück am {z:dd.MM.yyyy}" : "")@(l.Grund is { } w ? $": {w}" : "")</p>
             @if (darfFuehren && l is { GebuchtAm: not null, ZurueckAm: null })
             {
@@ -46,7 +46,7 @@
                     <button type="submit" class="leise" aria-label="@($"Rücklastschrift zu Forderung {l.Forderung} buchen")">Rücklastschrift buchen</button>
                 </form>
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
 }
 
@@ -76,6 +76,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = aktion is null ? null : await aktion();

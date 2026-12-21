@@ -18,13 +18,13 @@
             <p><strong>@k.Merkmal.Name</strong> (@Art(k)), bei @k.Raeume @(k.Raeume == 1 ? "Raum" : "Räumen")@(k.Merkmal.GiltFuerTeile ? ", gilt auch für Teile" : "")</p>
             @if (darf)
             {
-                <details><summary aria-label="@($"{k.Merkmal.Name} bearbeiten")">Bearbeiten</summary>
+                <Dialogfenster Knopf="Bearbeiten" Beschriftung="@($"{k.Merkmal.Name} bearbeiten")">
                     @if (k.Merkmal.Typ == Merkmalstyp.Auswahl)
                     {
                         <ul class="fundliste">@foreach (var w in k.Auswahl) { <li @key="w.Id"><p>@w.Name</p><button type="button" class="leise" aria-label="@($"{w.Name} nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.AuswahlBeendenAsync(w.Id))">nicht mehr anbieten</button></li> }</ul>
                         <form class="filter" @onsubmit="() => WertAsync(k.Merkmal.Id)" @onsubmit:preventDefault><label>Neuer Wert <input maxlength="100" required @bind="wert" /></label><button type="submit" class="leise">Ergänzen</button></form>
                     }
-                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.MerkmalBeendenAsync(k.Merkmal.Id))">@k.Merkmal.Name bei allen Räumen entfernen</button></details>
+                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.MerkmalBeendenAsync(k.Merkmal.Id))">@k.Merkmal.Name bei allen Räumen entfernen</button></Dialogfenster>
             }
         </li>
     }

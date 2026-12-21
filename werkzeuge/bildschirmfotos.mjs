@@ -118,7 +118,7 @@ const szenen = {
     const live = new URL(await s.locator('a[href*="live/"]').first().getAttribute('href'), B).pathname.slice(1);
     const l = await seite(null); await geh(l, live); await foto(l, 'live-turnier-handy');
     await geh(l, `turniere/${id}/live?felder=2`); await foto(l, 'live-feld2-handy');
-    await geh(l, 'meldung/SVAUENTAL-DEMO'); await l.locator('summary', { hasText: 'Wappen' }).click(); await ruhe(l, 400); await l.locator('.zeichenpflege').scrollIntoViewIfNeeded(); await l.screenshot({ path: `${ordner}/gastverein-wappen-handy.png` });
+    await geh(l, 'meldung/SVAUENTAL-DEMO'); await l.locator('[data-webkern-oeffnet]', { hasText: 'Wappen' }).click(); await ruhe(l, 400); await l.locator('.zeichenpflege').scrollIntoViewIfNeeded(); await l.screenshot({ path: `${ordner}/gastverein-wappen-handy.png` });
     bilder += 10;
   },
 
@@ -126,12 +126,12 @@ const szenen = {
     const u = await seite('ute.hoffmann');
     await geh(u, 'sponsoren'); await foto(u, 'sponsoren-liste-handy');
     await klick(u, 'a:has-text("Bäckerei Ährengold")'); await foto(u, 'sponsor-handy');
-    await klick(u, 'main a:has-text("Turnierpartner")'); await u.locator('summary', { hasText: 'Logo auf dem Monitor' }).click();
-    await u.locator('details[open]').getByLabel('Was wurde geleistet?').fill('Lief beim Hallencup'); await u.locator('details[open]').getByRole('button', { name: 'Ohne Foto nachweisen' }).click();
-    await u.getByText('Lief beim Hallencup').waitFor(); await foto(u, 'sponsoringvertrag-handy');
+    await klick(u, 'main a:has-text("Turnierpartner")'); await u.locator('[data-webkern-oeffnet]', { hasText: 'Logo auf dem Monitor' }).click();
+    await u.locator('dialog[open]').getByLabel('Was wurde geleistet?').fill('Lief beim Hallencup'); await u.locator('dialog[open]').getByRole('button', { name: 'Ohne Foto nachweisen' }).click();
+    await u.locator('[data-webkern-erfolg]').waitFor(); await foto(u, 'sponsoringvertrag-handy');
     await geh(u, new URL(u.url()).pathname.slice(1) + '/bericht'); await foto(u, 'sponsorenbericht');
-    await geh(u, 'sponsoren/pakete'); await u.locator('summary', { hasText: 'Turnierpartner' }).click(); await ruhe(u, 400); await foto(u, 'sponsoringpakete-handy');
-    await geh(u, 'spendenaktionen'); await u.locator('summary', { hasText: 'Tischtennisplatten' }).click(); await ruhe(u, 400); await foto(u, 'spendenaktionen-handy');
+    await geh(u, 'sponsoren/pakete'); await u.locator('[data-webkern-oeffnet]', { hasText: 'Turnierpartner' }).click(); await ruhe(u, 400); await foto(u, 'sponsoringpakete-handy');
+    await geh(u, 'spendenaktionen'); await u.locator('[data-webkern-oeffnet]', { hasText: 'Tischtennisplatten' }).click(); await ruhe(u, 400); await foto(u, 'spendenaktionen-handy');
     await geh(u, 'foerderung'); await klick(u, 'a:has-text("Rampe am Vereinsheim")'); await knopf(u, 'Suchen'); await foto(u, 'foerderantrag-handy');
     await geh(u, 'foerderung/zahlen'); await foto(u, 'foerderzahlen'); await geh(u, 'foerderung/auswertung'); await foto(u, 'foerderung-quellen');
     const g = await seite(null); await geh(g, 'spenden/platten'); await foto(g, 'spendenaktion-handy');
@@ -188,28 +188,28 @@ const szenen = {
     const k = await seite('bernd.albers'); await k.goto(u.url() + '?code=' + code); await ruhe(k); await knopf(k, 'Ich bin da');
     await u.fill('label:has-text("Code aus") input', code); await knopf(u, 'Ich bin da');
     await waehle(u, 'Leitung', 'Hoffmann'); await waehle(u, 'Protokoll', 'Albers'); await klick(u, 'button:text-is("Eröffnen")');
-    const punkt = u.locator('li:has-text("Neue Ballmaschine")').first(); await punkt.locator('summary:has-text("Abstimmen lassen")').click(); await punkt.locator('label:has-text("Wortlaut") textarea').fill('Der Verein kauft eine Ballmaschine für höchstens 1.450 Euro.');
+    const punkt = u.locator('li:has-text("Neue Ballmaschine")').first(); await punkt.locator('[data-webkern-oeffnet]:has-text("Abstimmen lassen")').click(); await punkt.locator('label:has-text("Wortlaut") textarea').fill('Der Verein kauft eine Ballmaschine für höchstens 1.450 Euro.');
     await punkt.locator('label:has-text("Verfahren") select').selectOption({ label: 'am Handy, geheim' }); await punkt.locator('button:has-text("Abstimmung eröffnen")').click(); await ruhe(u, 1500);
     await k.locator('label.auswahl:has-text("Ja") input').first().check(); await ruhe(k, 400); await foto(k, 'versammlung-abstimmen-handy'); await knopf(k, /Geheim abstimmen/); await ruhe(u, 3000); await foto(u, 'versammlung-leitung-handy');
     const a = await seite('anna.brinkmann'); await geh(a, 'ordnungen'); await a.fill('input[type=search]:not(#allessuche)', 'Kündigung'); await klick(a, 'button:text-is("Suchen")'); await foto(a, 'ordnungen-suche-handy');
     await geh(v, 'ordnungen'); await klick(v, 'main a[href^="ordnungen/"]'); await foto(v, 'satzung-vergleich-handy');
-    await geh(v, 'beschluesse'); await v.click('summary:has-text("Umlaufbeschluss starten")'); await v.locator('label:has-text("Gremium") select').selectOption({ label: 'Vorstand' });
-    await v.locator('label:has-text("Wortlaut des") textarea').fill('Der Verein meldet sich für den Auental-Cup an.'); await v.locator('label:has-text("Begründung") textarea').fill('Die Startgebühr beträgt 40 Euro.'); await v.locator('details:has(> summary:has-text("Umlaufbeschluss starten")) button').last().click(); await ruhe(v);
+    await geh(v, 'beschluesse'); await v.click('[data-webkern-oeffnet]:has-text("Umlaufbeschluss starten")'); await v.locator('label:has-text("Gremium") select').selectOption({ label: 'Vorstand' });
+    await v.locator('label:has-text("Wortlaut des") textarea').fill('Der Verein meldet sich für den Auental-Cup an.'); await v.locator('label:has-text("Begründung") textarea').fill('Die Startgebühr beträgt 40 Euro.'); await v.locator('dialog[open] button[type=submit]').click(); await ruhe(v);
     await geh(k, 'beschluesse'); await foto(k, 'beschluesse-handy');
-    await geh(v, 'beschluesse'); await v.click('summary:has-text("nachtragen")'); const f = v.locator('details:has(> summary:has-text("nachtragen"))'); await f.locator('select').first().selectOption({ label: 'Vorstand' }); await f.locator('textarea').fill('Der Vertrag mit der Reinigung wird verlängert.');
-    await f.locator('label:has-text("Worum geht es") select').selectOption({ label: 'Vertrag' }); await ruhe(v, 400); await f.locator('button').last().click(); await ruhe(v);
-    await v.locator('li:has-text("Reinigung") summary:has-text("Wer darf das lesen")').click(); await ruhe(v, 400); await foto(v, 'beschluss-vertraulich-handy');
+    await geh(v, 'beschluesse'); await v.click('[data-webkern-oeffnet]:has-text("nachtragen")'); const f = v.locator('dialog[open]'); await f.locator('select').first().selectOption({ label: 'Vorstand' }); await f.locator('textarea').fill('Der Vertrag mit der Reinigung wird verlängert.');
+    await f.locator('label:has-text("Worum geht es") select').selectOption({ label: 'Vertrag' }); await ruhe(v, 400); await f.locator('button[type=submit]').click(); await ruhe(v);
+    await v.locator('li:has-text("Reinigung") [data-webkern-oeffnet]:has-text("Wer darf das lesen")').click(); await ruhe(v, 400); await foto(v, 'beschluss-vertraulich-handy');
   },
 
   async veranstaltungen() {
     const a = await seite('anna.brinkmann'); await geh(a, 'veranstaltungen'); await foto(a, 'veranstaltungen-handy');
     await klick(a, 'main a:has-text("Sommerfest")'); await foto(a, 'veranstaltung-checkliste-handy');
     const l = await seite('lena.kemper'); await geh(l, 'veranstaltungen'); await klick(l, 'main a:has-text("Sommerfest")'); await l.locator('button[aria-label*="hilft: Getränke"]').first().click(); await ruhe(l); await l.locator('h2:has-text("Helfen")').scrollIntoViewIfNeeded(); await l.evaluate(() => scrollBy(0, 500)); await l.screenshot({ path: `${ordner}/schichtplan-mitglied-handy.png` }); bilder++;
-    await a.click('summary:text-is("Schicht ergänzen")'); const f = a.locator('details:has(> summary:text-is("Schicht ergänzen"))'); await f.locator('input[placeholder^="Grill"]').fill('Abbau'); await ruhe(a, 300); await f.scrollIntoViewIfNeeded(); await a.screenshot({ path: `${ordner}/schichtplan-leitung-handy.png` }); bilder++;
+    await a.click('[data-webkern-oeffnet]:has-text("Schicht ergänzen")'); const f = a.locator('dialog[open]'); await f.locator('input[placeholder^="Grill"]').fill('Abbau'); await ruhe(a, 300); await f.scrollIntoViewIfNeeded(); await a.screenshot({ path: `${ordner}/schichtplan-leitung-handy.png` }); bilder++;
     const b = await seite('bernd.albers'); await geh(b, 'aufgaben'); await foto(b, 'aufgaben-handy');
     const j = await seite('jonas.brinkmann', PC); await geh(j, 'veranstaltungen'); await klick(j, 'main a:has-text("Sommerfest")'); await foto(j, 'veranstaltung-leitung');
-    await j.setViewportSize({ width: HANDY, height: 844 }); await j.click('summary:has-text("Duplizieren")'); await j.locator('details:has(> summary:has-text("Duplizieren")) button').click(); await ruhe(j, 2500); await j.click('summary:has-text("Wer war beim letzten")'); await ruhe(j); await foto(j, 'veranstaltung-duplizieren-handy');
-    const u = await seite('ute.hoffmann'); await geh(u, 'veranstaltungen/vorlagen'); await klick(u, '[aria-label="Als Vorlage übernehmen: Konzert"]'); await klick(u, 'summary[aria-label="Punkte ansehen: Konzert"]'); await foto(u, 'checklisten-vorlagen-handy');
+    await j.setViewportSize({ width: HANDY, height: 844 }); await j.click('[data-webkern-oeffnet]:has-text("Duplizieren")'); await j.locator('dialog[open] button[type=submit]').click(); await ruhe(j, 2500); await j.click('[data-webkern-oeffnet]:has-text("Wer war beim letzten")'); await ruhe(j); await foto(j, 'veranstaltung-duplizieren-handy');
+    const u = await seite('ute.hoffmann'); await geh(u, 'veranstaltungen/vorlagen'); await klick(u, '[aria-label="Als Vorlage übernehmen: Konzert"]'); await klick(u, '[data-webkern-oeffnet][aria-label="Punkte ansehen: Konzert"]'); await foto(u, 'checklisten-vorlagen-handy');
   },
 
   async pflichtstunden() {

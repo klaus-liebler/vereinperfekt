@@ -32,7 +32,7 @@
     @if (ra.Kapazitaeten.Count + ra.Merkmale.Count == 0) { <p>Zu Kapazität und Ausstattung ist noch nichts eingetragen.</p> }
     @if (x.Pflegen.Erlaubt)
     {
-        <details class="posten"><summary>Kapazität und Ausstattung ändern</summary>
+        <Dialogfenster Knopf="Kapazität und Ausstattung ändern">
             <form class="filter" @onsubmit="KapazitaetAsync" @onsubmit:preventDefault>
                 <label>Nutzung <select @bind="nutzungswahl">@foreach (var n in Enum.GetValues<Raumnutzung>()) { <option value="@n">@Anzeige.Text(n)</option> }</select></label>
                 <label>Personen (leer = entfernen) <input type="number" min="1" inputmode="numeric" class="schmal" @bind="personen" /></label>
@@ -52,7 +52,7 @@
                     <button type="submit">Speichern</button>
                 </form>
             }
-            <p><a href="raeume/ausstattung">Welche Merkmale es gibt</a></p></details>
+            <p><a href="raeume/ausstattung">Welche Merkmale es gibt</a></p></Dialogfenster>
     }
 
     @if (x.Sperren.Count > 0)
@@ -87,12 +87,12 @@
     private RenderFragment<Mangelposten> Sperrformular => m => @<text>
         @if (a?.Pflegen.Erlaubt == true && m.Status != Mangelstatus.Behoben)
         {
-            <details><summary aria-label="@($"Raum sperren wegen: {m.Text}")">Raum sperren</summary>
+            <Dialogfenster Knopf="Raum sperren" Beschriftung="@($"Raum sperren wegen: {m.Text}")">
                 <form class="filter" @onsubmit="() => SperrenAsync(m)" @onsubmit:preventDefault>
                     <label>Von <input type="date" required @bind="sperreVon" /></label>
                     <label>Bis voraussichtlich <input type="date" required @bind="sperreBis" /></label>
                     <button type="submit">Sperren</button>
-                </form><p class="fussnote">Alle Termine in dieser Zeit fallen aus. Ist der Mangel behoben, endet die Sperre von selbst.</p></details>
+                </form><p class="fussnote">Alle Termine in dieser Zeit fallen aus. Ist der Mangel behoben, endet die Sperre von selbst.</p></Dialogfenster>
         }
     </text>;
 

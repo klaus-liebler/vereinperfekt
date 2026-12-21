@@ -30,12 +30,12 @@
             </li>
         }
     </ul>
-    <details><summary>Sponsor aufnehmen</summary>
+    <Dialogfenster Knopf="Sponsor aufnehmen" Neu>
         <form class="formular" @onsubmit="AufnehmenAsync" @onsubmit:preventDefault>
             <label>Name der Firma oder Organisation <input maxlength="200" required @bind="name" /></label>
             <button type="submit">Aufnehmen</button>
         </form>
-    </details>
+    </Dialogfenster>
 }
 
 @code {

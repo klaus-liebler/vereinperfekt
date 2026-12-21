@@ -27,7 +27,7 @@ else if (m is { } a)
     {
         <p class="naechste-schritte" role="status">Danke, die Anmeldung ist da. Diese Seite gehört Ihnen; den Link haben wir Ihnen auch gemailt.</p>
     }
-    @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
     @if (a.Starts.Count == 0) { <p>Es ist niemand mehr angemeldet.</p> }
     @foreach (var s in a.Starts)
@@ -58,10 +58,10 @@ else if (m is { } a)
             }
             @if (a.Abmelden.Erlaubt)
             {
-                <details><summary aria-label="@($"{s.Name} abmelden")">Abmelden</summary>
+                <Dialogfenster Knopf="Abmelden" Beschriftung="@($"{s.Name} abmelden")" Neu>
                     <p>@(s.Startgeld == Startgeldstand.Bezahlt ? "Das Startgeld ist schon gezahlt; ob es zurückgeht, steht in der Ausschreibung." : "Es ist dann nichts zu zahlen.")</p>
                     <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AbmeldenAsync(Code, s.Id))">@s.Name jetzt abmelden</button>
-                </details>
+                </Dialogfenster>
             }
         </section>
     }
@@ -126,6 +126,7 @@ else if (m is { } a)
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             meldung = (await aktion()).Meldung;

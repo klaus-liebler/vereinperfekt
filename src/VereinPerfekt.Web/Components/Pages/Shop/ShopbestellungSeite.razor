@@ -24,7 +24,7 @@ else if (m is { } b)
     var gueltig = b.Posten.Where(p => !p.Ungueltig).ToList();
     @if (rueckkehr is { } r) { <Zahlungsrueckkehr Stand="r" /> }
     else if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Diese Seite gehört Ihnen.@(b.Zahlweg == Zahlweg.Online && b.Offen.Count > 0 ? "" : " Den Link haben wir Ihnen auch gemailt.")</p> }
-    @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
     @if (fuehrt) { <p class="hinweis"><a href="shop/ausgabe?bestellung=@b.Id">Diese Bestellung ausgeben</a></p> }
 
@@ -69,10 +69,10 @@ else if (m is { } b)
     }
     @if (b.Abbestellen.Erlaubt)
     {
-        <details><summary>Abbestellen</summary>
+        <Dialogfenster Knopf="Abbestellen">
             <p>Zu zahlen ist dann nichts.</p>
             <button type="button" @onclick="AbbestellenAsync">Jetzt abbestellen</button>
-        </details>
+        </Dialogfenster>
     }
     else if (gueltig.Count > 0) { <p class="fussnote">@b.Abbestellen.Erklaerung</p> }
 }

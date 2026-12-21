@@ -77,12 +77,11 @@ else if (Ansicht is { } a)
             </form>
             @if (leiten.Erlaubt)
             {
-                <details class="geraete" open="@(kader.Count > 0)">
-                    <summary>Online-Meldung für Gastvereine @(ausschreibung.Angabe == Kaderangabe.Keine ? "(ohne Kader)" : $"({kader.Count(k => k.Bestaetigt)} von {kader.Count} Kadern bestätigt{(kader.Any(k => k.Ueberfaellig) ? ", Frist versäumt!" : "")})")</summary>
-                    <form class="formular" @onsubmit="AusschreibungAsync" @onsubmit:preventDefault>
+                <section class="flaeche"><h3>Online-Meldung für Gastvereine @(ausschreibung.Angabe == Kaderangabe.Keine ? "(ohne Kader)" : $"({kader.Count(k => k.Bestaetigt)} von {kader.Count} Kadern bestätigt{(kader.Any(k => k.Ueberfaellig) ? ", Frist versäumt!" : "")})")</h3>
+                    <Dialogfenster Knopf="Ausschreibung bearbeiten"><form class="formular" @onsubmit="AusschreibungAsync" @onsubmit:preventDefault>
                         <AusschreibungFelder Eingabe="ausschreibung" />
                         <button type="submit" class="knopf">Ausschreibung speichern</button>
-                    </form>
+                    </form></Dialogfenster>
                     <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
                         <label>Gastverein einladen <input @bind="gastverein" maxlength="120" placeholder="z. B. SV Auental" /></label>
                         <button type="submit" class="knopf">Einladungslink erzeugen</button>
@@ -116,7 +115,7 @@ else if (Ansicht is { } a)
                         </table>
                         </div>
                     }
-                </details>
+                </section>
             }
             <p>Die Reihenfolge ist die Setzliste: Die ersten @a.Gruppenanzahl bilden Lostopf 1, die nächsten Lostopf 2 usw.</p>
             <form class="formular" @onsubmit="AuslosenAsync" @onsubmit:preventDefault>

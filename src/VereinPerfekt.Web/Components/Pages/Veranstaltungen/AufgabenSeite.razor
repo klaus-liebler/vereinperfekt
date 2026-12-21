@@ -7,7 +7,7 @@
 @* Aufgabenkorb (UC-1801, FA-1805): eigene Aufgaben, die Körbe der eigenen Rollen und was man vergeben hat. *@
 <PageTitle>Aufgaben – VereinPerfekt</PageTitle>
 <h1>Aufgaben</h1>
-@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+@if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />
 @if (k is not null)
 {
@@ -25,13 +25,13 @@
         <h2>Von mir vergeben</h2>
         <Aufgabenliste Zeilen="k.Vergeben" Waehlbar="k.Waehlbar" Aktion="AusfuehrenAsync" />
     }
-    <details><summary>Aufgabe anlegen</summary>
+    <Dialogfenster Knopf="Aufgabe anlegen" Neu>
         @if (!k.DarfVergeben)
         {
             <p>Sie können Aufgaben für sich selbst anlegen.</p>
         }
         <Aufgabenformular Neu Angaben="neu" Waehlbar="k.DarfVergeben ? k.Waehlbar : ich" Knopf="Anlegen" Speichern="e => AusfuehrenAsync(() => Dienst.AnlegenAsync(e))" />
-    </details>
+    </Dialogfenster>
 }
 
 @code {
@@ -65,6 +65,7 @@
     private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             meldung = (await aktion()).Meldung;

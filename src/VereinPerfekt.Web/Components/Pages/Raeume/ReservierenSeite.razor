@@ -63,8 +63,8 @@
                 @if (r.Eigene) { <button type="button" class="leise" aria-label="@($"Zurückziehen: {r.Raum}, {r.Wann}")" @onclick="() => AusfuehrenAsync(() => Dienst.AufhebenAsync(r.Id, null))">Zurückziehen</button> }
                 else
                 {
-                    <details><summary>@(r.Freigegeben ? "Aufheben" : "Ablehnen")</summary>
-                        <form class="filter" @onsubmit="() => AufhebenAsync(r.Id)" @onsubmit:preventDefault><label>Warum? <input maxlength="200" required @bind="grund" /></label><button type="submit" class="leise">@(r.Freigegeben ? "Aufheben" : "Ablehnen")</button></form></details>
+                    <Dialogfenster Klasse="leise"><Kopf>@(r.Freigegeben ? "Aufheben" : "Ablehnen")</Kopf><ChildContent>
+                        <form class="filter" @onsubmit="() => AufhebenAsync(r.Id)" @onsubmit:preventDefault><label>Warum? <input maxlength="200" required @bind="grund" /></label><button type="submit" class="leise">@(r.Freigegeben ? "Aufheben" : "Ablehnen")</button></form></ChildContent></Dialogfenster>
                 }
             </li>
         }

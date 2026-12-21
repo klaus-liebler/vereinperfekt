@@ -76,6 +76,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   schlechtem Netz, Wochenplan mit Screenreader und im Druck; Belegungsplan als Monitoransicht und Verweis der Reservierung auf eine Veranstaltung fehlen noch.
 - Veranstaltungsliste, Vorlagen und Wahlvorschläge (FA-1208, FA-1418, FA-1419, 21.12.2026): Filter und Tagesordnung mit Vorleseprogramm und Tastatur prüfen, Vorschläge mit einer
   echten Satzung gegenlesen; Präsentation neu aufnehmen, falls eine Folie noch das Menü mit „Versammlungen“ zeigt.
+- Dialoge (Q-32, 21.12.2026): alle rund 130 mit Vorleseprogramm und auf dem iPhone durchgehen; geöffnet wurden sie automatisch als drei Konten, abgesendet nur beispielhaft. Organigramm mit über 100 Einheiten ansehen. Präsentation „Vereinswoche“ neu aufnehmen, weil dort noch Klapp-Formulare zu sehen sind.
 - Rückfrage, Rückweg und Auswahlfeld (Q-29 bis Q-31, 21.12.2026): mit Vorleseprogramm, Bildschirmtastatur und iPhone prüfen; bei gleichen Namen Jahrgang oder Ort als Zusatz zeigen.
 - **Stammdatenpflege und Ersteinrichtung** (Klaus, 21.12.2026): In einer leeren Datenbank gibt es weder Verein noch Zugang, und einiges entsteht nur über die Demodaten.
   Regel: Stammdaten nie löschen, sondern Gültigkeit beenden; Arbeitsdaten beenden. Vorschlag für Fehleingaben ohne Bezüge: „Zurücknehmen“ mit Grund (Version ersetzt,
@@ -86,7 +87,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   4. Übrige Ämter ohne Wahl vergeben und beenden (Kasse, Shop, Sponsoring …), Gremien anlegen.
   5. Kleineres: Geburtsdatum und Geschlecht korrigieren, Mitgliedsstatus ändern, Austritt zurücknehmen, Räume beenden, fremde Vereine umbenennen und zusammenführen,
      Turnier (Modus, Felder, Zeiten) nach dem Anlegen ändern, Kategorien, Barkassen und Vergütungsstufen umbenennen, Vergütungsstufen beenden.
-  Abteilungen, Gruppen und ihre Leitungen sind pflegbar (UC-209); die Seite noch mit großen Vereinen (über 500 Mitglieder) und Screenreader ausprobieren.
+  Das Organigramm ist pflegbar (UC-209); die Seite noch mit großen Vereinen (über 500 Mitglieder) und Screenreader ausprobieren.
 - Migrationen: Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
 - Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im
   Fensterumschlag prüfen; Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.

@@ -42,7 +42,7 @@ public sealed class AusleiheDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public async Task<Ausleihmoeglichkeiten> MoeglichkeitenAsync(Guid stueckId, CancellationToken abbruch = default)
     {
         var pflegt = (await inventar.DarfPflegenAsync(abbruch)).Erlaubt;
-        var gruppen = (await turniere.EinheitenZumLeitenAsync(abbruch)).Where(e => e.Art is Einheitsart.Gruppe or Einheitsart.Abteilung).OrderBy(e => e.Name, StringComparer.CurrentCulture).ToList();
+        var gruppen = (await turniere.EinheitenZumLeitenAsync(abbruch)).Where(e => e.Art is Einheitsart.Gruppe or Einheitsart.Abteilung or Einheitsart.Ensemble).OrderBy(e => e.Name, StringComparer.CurrentCulture).ToList();
         var geleitet = gruppen.Select(g => g.EinheitId).ToHashSet();
         var plan = await Terminplanlader.LadenAsync(db, Heute, Heute, abbruch);
         var namen = await EinheitenAsync(abbruch);

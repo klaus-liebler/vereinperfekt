@@ -25,6 +25,7 @@
     private async Task BezahlenAsync(Onlinezahlart art)
     {
         (fehler, laeuft) = (null, true);
+        StateHasChanged();
         try
         {
             Navigation.NavigateTo((await Bezahlen(art, id => Navigation.ToAbsoluteUri($"{Zurueck}?zahlung={id}"))).AbsoluteUri, forceLoad: true);

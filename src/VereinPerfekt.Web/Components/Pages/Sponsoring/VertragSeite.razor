@@ -20,8 +20,8 @@
     <h2>Gegenleistungen</h2>
     @foreach (var g in v.Leistungen)
     {
-        <details class="posten" @key="g.Id">
-            <summary>@g.Text <span class="status @(g.Nachweise.Count > 0 ? "ok" : "offen")">@(g.Nachweise.Count > 0 ? "nachgewiesen" : "offen")</span></summary>
+        <Dialogfenster @key="g.Id"><Kopf>@g.Text <span class="status @(g.Nachweise.Count > 0 ? "ok" : "offen")">@(g.Nachweise.Count > 0 ? "nachgewiesen" : "offen")</span></Kopf><ChildContent>
+            
             @foreach (var n in g.Nachweise)
             {
                 <p>@n.Tag.ToString("dd.MM.yyyy")@(n.Text is { } t ? $": {t}" : "")</p>
@@ -35,15 +35,15 @@
             <p>Oder mit Foto:</p>
             <Fotowahl Speichern="(inhalt, alt) => NachweisAsync(g.Id, inhalt, alt)" />
             @if (g.Nachweise.Count == 0) { <button type="button" class="leise" aria-label="@($"Streichen: {g.Text}")" @onclick="() => AusfuehrenAsync(() => Dienst.LeistungStreichenAsync(g.Id))">Streichen</button> }
-        </details>
+        </ChildContent></Dialogfenster>
     }
-    <details class="posten"><summary>Gegenleistung ergänzen</summary>
+    <Dialogfenster Knopf="Gegenleistung ergänzen" Neu>
         <form class="formular" @onsubmit="ErgaenzenAsync" @onsubmit:preventDefault>
             <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Leistungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
             <label>Beschreibung <input maxlength="200" required @bind="leistung" /></label>
             <button type="submit">Ergänzen</button>
         </form>
-    </details>
+    </Dialogfenster>
     <p><a href="sponsoren/vertrag/@Id/bericht">Bericht für den Sponsor</a></p>
     <h2>Rechnungen</h2>
     <ul class="fundliste">
@@ -63,7 +63,7 @@
     @if (z.Stand != Vertragsstand.Beendet)
     {
         <h2>Laufzeit</h2>
-        <details class="posten"><summary>Verlängern</summary>
+        <Dialogfenster Knopf="Verlängern">
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.VerlaengernAsync(Id, monate, Cent(betrag), rhythmus))" @onsubmit:preventDefault>
                 <p>Die Verlängerung beginnt am @z.LetzterTag.AddDays(1).ToString("dd.MM.yyyy").</p>
                 <label>Monate <input type="number" min="1" max="120" required @bind="monate" /></label>
@@ -71,14 +71,14 @@
                 <label>Zahlung <select @bind="rhythmus">@foreach (var r in Enum.GetValues<Zahlungsrhythmus>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
                 <button type="submit">Verlängern</button>
             </form>
-        </details>
-        <details class="posten"><summary>Vorzeitig beenden</summary>
+        </Dialogfenster>
+        <Dialogfenster Knopf="Vorzeitig beenden">
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(Id, ende, grund))" @onsubmit:preventDefault>
                 <label>Letzter Tag <input type="date" required @bind="ende" /></label>
                 <label>Grund <input maxlength="200" required @bind="grund" /></label>
                 <button type="submit" class="leise">Beenden</button>
             </form>
-        </details>
+        </Dialogfenster>
     }
 }
 else

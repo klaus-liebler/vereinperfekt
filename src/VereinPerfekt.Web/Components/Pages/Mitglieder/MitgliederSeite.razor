@@ -10,7 +10,7 @@
 <Seitenkopf Titel="Mitglieder" Angesagt Unterzeile="@(freigabe is { Erlaubt: true } ? $"{zeilen.Count} Personen sind am {stichtag:dd.MM.yyyy} Mitglied{(einheitId is null ? "" : " in der gewählten Einheit")}" : null)">
     @if (freigabe is { Erlaubt: true })
     {
-        <a href="mitglieder/gruppen">@(profil?.Gliederung ?? "Abteilungen und Gruppen")</a>
+        <a href="mitglieder/gruppen">Organigramm</a>
         <a href="mitglieder/antraege">Online-Anträge</a>
         <a class="knopf" href="mitglieder/aufnehmen">Mitglied aufnehmen</a>
     }

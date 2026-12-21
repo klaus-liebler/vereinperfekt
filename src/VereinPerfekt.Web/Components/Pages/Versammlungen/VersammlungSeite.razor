@@ -22,13 +22,13 @@
 
     @if (a.Aendern.Erlaubt)
     {
-        <details><summary>Angaben ändern oder absagen</summary>
+        <Dialogfenster Knopf="Angaben ändern oder absagen">
             <Versammlungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
             <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbsagenAsync(Id, absage))" @onsubmit:preventDefault>
                 <label>Grund der Absage <input maxlength="200" required @bind="absage" /></label>
                 <button type="submit" data-webkern-rueckfrage="Eingeladene mit Mailadresse bekommen Bescheid. Die Absage lässt sich nicht zurücknehmen." class="leise">Versammlung absagen</button>
             </form>
-        </details>
+        </Dialogfenster>
     }
 
     <h2>Tagesordnung</h2>
@@ -60,14 +60,14 @@
                 @if (auswahl is not null)
                 {
                     var angabe = vertraulich.GetValueOrDefault(p.Id);
-                    <details @key="(p.Id, angabe)"><summary aria-label="@($"Vertraulichkeit: {p.Titel}")">@(angabe is null ? "Vertraulich?" : $"Vertraulich: {Anzeige.Text(angabe.Thema)}")</summary>
+                    <Dialogfenster @key="(p.Id, angabe)" Beschriftung="@($"Vertraulichkeit: {p.Titel}")" Klasse="leise"><Kopf>@(angabe is null ? "Vertraulich?" : $"Vertraulich: {Anzeige.Text(angabe.Thema)}")</Kopf><ChildContent>
                         <p>Beschlüsse stehen nach dem Protokoll in der Sammlung. Alle Mitglieder lesen sie dort, außer sie sind vertraulich.</p>
                         <Vertraulichkeitspflege Bisher="angabe" Auswahl="auswahl" Speichern="(v, g) => AusfuehrenAsync(() => Beschluesse.PunktVertraulichAsync(p.Id, v, g))" />
-                    </details>
+                    </ChildContent></Dialogfenster>
                 }
                 @if (a.Vorbereiten.Erlaubt && a.Stand is not (Versammlungsstand.Abgesagt or Versammlungsstand.Geschlossen))
                 {
-                    <details><summary>Unterlage ablegen</summary><label>PDF oder Bild <InputFile OnChange="e => UnterlageAsync(p.Id, e)" accept=".pdf,image/jpeg,image/png" /></label></details>
+                    <Dialogfenster Knopf="Unterlage ablegen"><label>PDF oder Bild <InputFile OnChange="e => UnterlageAsync(p.Id, e)" accept=".pdf,image/jpeg,image/png" /></label></Dialogfenster>
                 }
             </li>
         }
@@ -120,8 +120,8 @@
         <h2>Anträge</h2>
         @foreach (var x in a.Antraege.Where(x => !x.Aufgenommen))
         {
-            <details class="posten" open @key="x.Id">
-                <summary>@x.Titel <span class="status @(x.NichtAufgenommen is null ? "offen" : "ok")">@(x.NichtAufgenommen is null ? "offen" : "nicht aufgenommen")</span></summary>
+            <Dialogfenster @key="x.Id"><Kopf>@x.Titel <span class="status @(x.NichtAufgenommen is null ? "offen" : "ok")">@(x.NichtAufgenommen is null ? "offen" : "nicht aufgenommen")</span></Kopf><ChildContent>
+                
                 <p class="fussnote">@x.Von, @Vereinszeit.Lokal(x.Am).ToString("dd.MM.yyyy")</p>
                 <p class="umbruch">@x.Text</p>
                 @if (x.NichtAufgenommen is { } grund)
@@ -140,17 +140,17 @@
                 {
                     <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AntragBeendenAsync(x.Id, null))">Zurückziehen</button>
                 }
-            </details>
+            </ChildContent></Dialogfenster>
         }
         @if (a.AntragStellen.Erlaubt)
         {
-            <details><summary>Antrag zur Tagesordnung stellen (bis @a.LetzterAntragstag.ToString("dd.MM.yyyy"))</summary>
+            <Dialogfenster Klasse="leise"><Kopf>Antrag zur Tagesordnung stellen (bis @a.LetzterAntragstag.ToString("dd.MM.yyyy"))</Kopf><ChildContent>
                 <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntragStellenAsync(Id, antragTitel, antragText))" @onsubmit:preventDefault>
                     <label>Worum geht es? <input maxlength="200" required @bind="antragTitel" /></label>
                     <label>Wortlaut und Begründung <textarea rows="5" maxlength="8000" required @bind="antragText"></textarea></label>
                     <button type="submit">Antrag stellen</button>
                 </form>
-            </details>
+            </ChildContent></Dialogfenster>
         }
         else
         {
@@ -235,6 +235,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion, bool still = false)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             var s = aktion is null ? null : await aktion();

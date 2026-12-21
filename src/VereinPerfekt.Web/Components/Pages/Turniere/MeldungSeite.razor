@@ -123,14 +123,14 @@ else if (portal is { } p)
                     <label>Hinweis für die Turnierleitung (optional, z. B. Unterstützungsbedarf) <input @bind="e.Bemerkung" maxlength="200" /></label>
                     <button type="submit" class="knopf">In den Kader</button>
                 </form>
-                <details>
-                    <summary>Kader aus der Zwischenablage einfügen</summary>
+                <Dialogfenster Knopf="Kader aus der Zwischenablage einfügen">
+                    
                     <form class="formular" @onsubmit="() => EinfuegenAsync(m.MannschaftId)" @onsubmit:preventDefault>
                         <label>Eine Person je Zeile: Name; Rolle; Jahrgang; Rückennummer; Position; Pass-Nr. (Tabelle aus Excel geht auch)
                             <textarea rows="6" @bind="e.Einfuegen" placeholder="Mia Beispiel;Spieler;2016;7;Tor"></textarea></label>
                         <button type="submit" class="knopf">Einfügen</button>
                     </form>
-                </details>
+                </Dialogfenster>
                 <form class="formular" @onsubmit="() => BestaetigenAsync(m.MannschaftId)" @onsubmit:preventDefault>
                     <label>Bestätigt durch (Name) <input @bind="e.BestaetigtVon" maxlength="120" /></label>
                     <BegruendeterButton Typ="submit" Klasse="knopf"
@@ -148,11 +148,11 @@ else if (portal is { } p)
 
     @if (zeichen is { } z)
     {
-        <details class="flaeche">
-            <summary>Wappen, Farbe und Schlachtruf (freiwillig)</summary>
+        <Dialogfenster Knopf="Wappen, Farbe und Schlachtruf (freiwillig)">
+            
             <p>Erscheint beim Turnier auf den Monitoren und der Live-Seite neben eurem Namen. Ohne Wappen stehen dort die Initialen.</p>
             <Zeichenformular Pflege="z" Selbst Wappen="(inhalt, rechte) => AusfuehrenAsync(() => Zeichen.PortalWappenAsync(Code, inhalt, rechte))" Speichern="(farbe, ruf) => AusfuehrenAsync(() => Zeichen.PortalSpeichernAsync(Code, farbe, ruf))" />
-        </details>
+        </Dialogfenster>
     }
 
     @if (p.Offen.Erlaubt)

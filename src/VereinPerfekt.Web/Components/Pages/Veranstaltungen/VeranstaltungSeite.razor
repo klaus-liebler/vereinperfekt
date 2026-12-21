@@ -20,7 +20,7 @@
 <PageTitle>@(a?.Angaben.Name ?? "Veranstaltung") – VereinPerfekt</PageTitle>
 <p class="zurueck"><a data-webkern-zurueck href="veranstaltungen">Veranstaltungen</a></p>
 <h1>@(a?.Angaben.Name ?? "Veranstaltung")</h1>
-@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+@if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />
 @if (a is not null && c is not null)
 {
@@ -29,7 +29,7 @@
     @if (gaeste is not null) { <Einladungsanzeige @key="@($"gaeste-{Id}")" Id="Id" Tag="a.Angaben.Datum" Ansicht="gaeste" Aktion="AusfuehrenAsync" /> }
     @if (a.Aendern.Erlaubt)
     {
-        <details><summary>Name, Tag oder Ort ändern</summary><Veranstaltungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" /></details>
+        <Dialogfenster Knopf="Name, Tag oder Ort ändern"><Veranstaltungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" /></Dialogfenster>
     }
 
     @if (vorjahr is not null)
@@ -54,27 +54,27 @@
                 }
                 @if (p.Eigen is not null && a.Leiten.Erlaubt)
                 {
-                    <details><summary aria-label="@($"Ändern: {p.Titel}")">Ändern</summary>
+                    <Dialogfenster Knopf="Ändern" Beschriftung="@($"Ändern: {p.Titel}")">
                         <Programmformular Teil="p" Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAendernAsync(p.Id, e))" />
                         <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ProgrammpunktEntfernenAsync(p.Id))">Aus dem Programm nehmen</button>
-                    </details>
+                    </Dialogfenster>
                 }
             </li>
         }
     </ul>
     @if (a.Leiten.Erlaubt)
     {
-        <details><summary>Programmpunkt ergänzen</summary><Programmformular Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAnlegenAsync(Id, e))" /></details>
+        <Dialogfenster Knopf="Programmpunkt ergänzen" Neu><Programmformular Speichern="e => AusfuehrenAsync(() => Dienst.ProgrammpunktAnlegenAsync(Id, e))" /></Dialogfenster>
         @if (verkauf is not null)
         {
             @if (a.Programm.All(p => p.Stand is null))
             {
-            <details><summary>Versammlung ergänzen</summary><Versammlungsangaben Angaben="versammlung" ImRahmen Knopf="Ergänzen" Speichern="VersammlungAnlegenAsync" />
-                <p class="fussnote">Es entsteht eine übliche Tagesordnung, die Sie noch ändern können. Eingeladen wird erst danach.</p></details>
+            <Dialogfenster Knopf="Versammlung ergänzen" Neu><Versammlungsangaben Angaben="versammlung" ImRahmen Knopf="Ergänzen" Speichern="VersammlungAnlegenAsync" />
+                <p class="fussnote">Es entsteht eine übliche Tagesordnung, die Sie noch ändern können. Eingeladen wird erst danach.</p></Dialogfenster>
             }
             <p><a href="turniere/neu?veranstaltung=@Id">Turnier ergänzen</a></p>
-            <details><summary>Lauf mit offener Anmeldung ergänzen</summary><VereinPerfekt.Web.Components.Pages.Laeufe.Laufformular Tag="a.Angaben.Datum" Speichern="LaufAnlegenAsync" /></details>
-            <details><summary>Kartenverkauf ergänzen</summary><VereinPerfekt.Web.Components.Pages.Karten.Verkaufsformular Auswahl="verkauf" Tag="a.Angaben.Datum" Vorschlag="@a.Angaben.Name" Beginn="a.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" /></details>
+            <Dialogfenster Knopf="Lauf mit offener Anmeldung ergänzen" Neu><VereinPerfekt.Web.Components.Pages.Laeufe.Laufformular Tag="a.Angaben.Datum" Speichern="LaufAnlegenAsync" /></Dialogfenster>
+            <Dialogfenster Knopf="Kartenverkauf ergänzen" Neu><VereinPerfekt.Web.Components.Pages.Karten.Verkaufsformular Auswahl="verkauf" Tag="a.Angaben.Datum" Vorschlag="@a.Angaben.Name" Beginn="a.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" /></Dialogfenster>
         }
     }
 
@@ -103,7 +103,7 @@
         }
         @if (c.Leiten)
         {
-            <details><summary>Aufgabe ergänzen</summary><Aufgabenformular Neu Angaben="neueAufgabe" Programm="a.Programm" Waehlbar="a.Waehlbar" Knopf="Auf die Liste" Speichern="e => AusfuehrenAsync(() => Aufgaben.AnlegenAsync(e))" /></details>
+            <Dialogfenster Knopf="Aufgabe ergänzen" Neu><Aufgabenformular Neu Angaben="neueAufgabe" Programm="a.Programm" Waehlbar="a.Waehlbar" Knopf="Auf die Liste" Speichern="e => AusfuehrenAsync(() => Aufgaben.AnlegenAsync(e))" /></Dialogfenster>
             <Vorlagenwahl @key="Id" Id="Id" Programm="a.Programm" Speicherbar="c.Zeilen.Count > 0" Aktion="AusfuehrenAsync" />
         }
     }
@@ -132,22 +132,22 @@
             <Auswahlfeld Bezeichnung="Person" Eintraege="a.Waehlbar.Where(w => a.Leitung.All(l => l.Id != w.Id)).ZurAuswahl()" @bind-Wert="leitung" Pflicht />
             <button type="submit" class="leise">Leitet mit</button>
         </form>
-        <details><summary>Duplizieren, z. B. fürs nächste Jahr</summary>
+        <Dialogfenster Knopf="Duplizieren, z. B. fürs nächste Jahr">
             <p>Übernommen werden Programm, Aufgaben mit Fristen, Schichten und Einstellungen. Anmeldungen, Ergebnisse, Zusagen und Protokolle bleiben hier; wer zuletzt dabei war, schlägt das Programm Ihnen vor.</p>
             <form class="filter" @onsubmit="DuplizierenAsync" @onsubmit:preventDefault>
                 <label>Name <input maxlength="200" required @bind="neuerName" /></label>
                 <label>Tag <input type="date" required @bind="neuerTag" /></label>
                 <button type="submit">Duplizieren</button>
             </form>
-        </details>
+        </Dialogfenster>
         @if (a.Absagen.Erlaubt)
         {
-            <details><summary>Veranstaltung absagen</summary>
+            <Dialogfenster Knopf="Veranstaltung absagen">
                 <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbsagenAsync(Id, grund))" @onsubmit:preventDefault>
                     <label>Grund <input maxlength="200" required @bind="grund" /></label>
                     <button type="submit" class="leise" aria-label="Veranstaltung absagen" data-webkern-ja="Veranstaltung absagen" data-webkern-rueckfrage="Die Absage ist sofort für alle sichtbar und lässt sich nicht zurücknehmen.">Absagen</button>
                 </form>
-            </details>
+            </Dialogfenster>
         }
     }
     else if (a.Leitung.Count > 0)
@@ -221,6 +221,7 @@
     private async Task WeiterAsync(Func<Task<string>> anlegen)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             Navigation.NavigateTo(await anlegen());
@@ -249,6 +250,7 @@
     private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             meldung = (await aktion()).Meldung;

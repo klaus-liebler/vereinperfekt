@@ -41,8 +41,8 @@
     }
     @foreach (var u in a.Umsaetze)
     {
-        <details class="posten" @key="u.Umsatz.Id">
-            <summary>@u.Umsatz.Buchungstag.ToString("dd.MM.") @Geld.Text(u.Umsatz.BetragCent), @(u.Umsatz.Gegenname ?? "ohne Namen") <span class="status @(u.RestCent == 0 || u.Vorschlag is { Sicher: true } ? "ok" : "offen")">@Stand(u)</span></summary>
+        <Dialogfenster @key="u.Umsatz.Id"><Kopf>@u.Umsatz.Buchungstag.ToString("dd.MM.") @Geld.Text(u.Umsatz.BetragCent), @(u.Umsatz.Gegenname ?? "ohne Namen") <span class="status @(u.RestCent == 0 || u.Vorschlag is { Sicher: true } ? "ok" : "offen")">@Stand(u)</span></Kopf><ChildContent>
+            
             <p>@u.Umsatz.Verwendungszweck</p>
             @if (u.Umsatz.Rueckgabecode is { } r)
             {
@@ -94,7 +94,7 @@
                     <p><button type="button" class="leise" disabled="@laeuft" @onclick="() => AusfuehrenAsync(() => Buchhaltung.UmsatzAlsBargeldAsync(u.Umsatz.Id, k.Id))">@(u.RestCent > 0 ? $"Bargeld aus „{k.Name}“ eingezahlt" : $"Bargeld für „{k.Name}“ abgehoben")</button></p>
                 }
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
     @if (a.WeitereErledigte > 0)
     {
@@ -165,6 +165,7 @@
         }
 
         (fehler, schritte, laeuft) = (null, null, true);
+        StateHasChanged();
         try
         {
             schritte = aktion is null ? null : await aktion();

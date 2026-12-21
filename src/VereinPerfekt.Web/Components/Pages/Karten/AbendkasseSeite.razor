@@ -10,7 +10,7 @@
 <PageTitle>Abendkasse @a?.Name – VereinPerfekt</PageTitle>
 <h1>Abendkasse<small>@a?.Name</small></h1>
 <FehlerHinweis Fehler="fehler" />
-@if (meldung is not null) { <p class="naechste-schritte" role="status">@meldung</p> }
+@if (meldung is not null) { <p class="naechste-schritte" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
 @if (a is not null)
 {
     @if (bon is { } b)
@@ -43,12 +43,12 @@
                 <button type="button" class="kassenknopf" disabled="@laeuft" @onclick="() => VerkaufenAsync(Zahlungsart.Karte)">@Geld.Text(cent) mit Karte</button>
             </div>
             <p class="fussnote">Mit Karte: erst am eigenen Kartengerät kassieren, dann hier tippen.</p>
-            <details><summary>Nur reservieren oder Karten mailen lassen</summary>
+            <Dialogfenster Knopf="Nur reservieren oder Karten mailen lassen">
                 <div class="filter">
                     <label>Name <input maxlength="200" @bind="name" /></label>
                     <button type="button" class="leise" @onclick="() => VerkaufenAsync(null)">Reservieren</button>
                 </div>
-            </details>
+            </Dialogfenster>
         }
     }
 
@@ -85,7 +85,7 @@
     <p>Heute an dieser Kasse: <strong>@Geld.Text(a.BarCent) bar</strong>, @Geld.Text(a.KarteCent) mit Karte.</p>
     @if (a.Barkasse is { } kasse)
     {
-        <details class="posten"><summary>Barkasse „@kasse.Name“ zählen</summary>
+        <Dialogfenster Klasse="leise"><Kopf>Barkasse „@kasse.Name“ zählen</Kopf><ChildContent>
             <form class="formular" @onsubmit="ZaehlenAsync" @onsubmit:preventDefault>
                 <div class="stueckzahlen">
                     @foreach (var s in Kassenzaehlung.Stuecke)
@@ -96,7 +96,7 @@
                 <p role="status">Gezählt: <strong>@Geld.Text(stuecke.Sum(s => (long)s.Key * s.Value))</strong></p>
                 <button type="submit">Zählung festhalten</button>
             </form>
-        </details>
+        </ChildContent></Dialogfenster>
     }
     <p class="fussnote">Ob diese Kasse eine technische Sicherheitseinrichtung (TSE) und Belege braucht, hängt vom Einsatz ab (⚑ mit der Steuerberatung klären).</p>
 }
@@ -158,6 +158,7 @@
         }
 
         (fehler, meldung, laeuft) = (null, null, true);
+        StateHasChanged();
         try
         {
             await aktion();

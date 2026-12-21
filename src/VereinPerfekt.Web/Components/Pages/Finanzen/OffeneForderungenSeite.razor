@@ -18,8 +18,8 @@
     <p>@liste.Count @(liste.Count == 1 ? "Forderung" : "Forderungen"), offen sind zusammen <strong>@Geld.Text(liste.Sum(f => f.OffenCent))</strong>.</p>
     @foreach (var f in liste)
     {
-        <details class="posten">
-            <summary>@f.Zahler: @Geld.Text(f.OffenCent) <span class="status @(f.Stand is Forderungsstand.Bezahlt or Forderungsstand.ImEinzug ? "ok" : "offen")">@Anzeige.Text(f.Stand)</span></summary>
+        <Dialogfenster><Kopf>@f.Zahler: @Geld.Text(f.OffenCent) <span class="status @(f.Stand is Forderungsstand.Bezahlt or Forderungsstand.ImEinzug ? "ok" : "offen")">@Anzeige.Text(f.Stand)</span></Kopf><ChildContent>
+            
             <p>Nr. @f.Nummer, fällig am @f.Faellig.ToString("dd.MM.yyyy"), gefordert @Geld.Text(f.BetragCent), gezahlt @Geld.Text(f.GezahltCent).@(f.Erinnerungen > 0 ? $" {(f.Erinnerungen == 1 ? "Einmal" : $"{f.Erinnerungen}-mal")} erinnert, Frist {f.ErinnertBis:dd.MM.yyyy}." : "")
                 @if (f.Stand is Forderungsstand.Offen or Forderungsstand.Zurueckgegeben)
                 {
@@ -68,7 +68,7 @@
                     </form>
                 }
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
 }
 
@@ -107,6 +107,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = aktion is null ? null : await aktion();

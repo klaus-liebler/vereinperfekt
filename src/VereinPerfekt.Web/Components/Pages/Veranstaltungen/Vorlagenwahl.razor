@@ -2,7 +2,7 @@
 @inject VorlagenDienst Dienst
 
 @* Vorlage anwenden oder die Checkliste als Vorlage speichern (FA-1411, UC-1407). *@
-<details><summary>Vorlagen</summary>
+<Dialogfenster Knopf="Vorlagen">
     @if (angewendet.Count > 0)
     {
         <p>In dieser Checkliste: @string.Join(", ", angewendet.Select(a => $"„{a.Vorlage}“ (Fassung {a.Fassung}, {Vereinszeit.Lokal(a.Am):dd.MM.yyyy})")).</p>
@@ -36,7 +36,7 @@
         <p class="fussnote">Gespeichert werden Text, Bereich, Frist und Rolle, keine Personen.</p>
     }
     <p><a href="veranstaltungen/vorlagen">Alle Vorlagen ansehen</a></p>
-</details>
+</Dialogfenster>
 
 @code {
     private IReadOnlyList<Vorlagenzeile> vorlagen = [];

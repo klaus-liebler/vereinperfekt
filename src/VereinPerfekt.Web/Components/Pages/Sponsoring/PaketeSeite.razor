@@ -20,16 +20,16 @@
         @if (l.Count > 0) { <p><button type="button" class="leise" data-drucken>Als Angebotsblatt drucken</button></p> } else { <p>Noch kein Paket angelegt.</p> }
         @foreach (var p in l)
         {
-            <details class="posten" @key="p.Id">
-                <summary>@p.Angaben.Bezeichnung: @Geld.Text(p.Angaben.JahrespreisCent) im Jahr <span class="status ok">@(p.Angaben.Kontingent is { } k ? $"{p.Vergeben} von {k} vergeben" : p.Vergeben == 1 ? "1 Vertrag" : $"{p.Vergeben} Verträge")</span></summary>
+            <Dialogfenster @key="p.Id"><Kopf>@p.Angaben.Bezeichnung: @Geld.Text(p.Angaben.JahrespreisCent) im Jahr <span class="status ok">@(p.Angaben.Kontingent is { } k ? $"{p.Vergeben} von {k} vergeben" : p.Vergeben == 1 ? "1 Vertrag" : $"{p.Vergeben} Verträge")</span></Kopf><ChildContent>
+                
                 <Paketformular Angaben="p.Angaben" Kategorien="kategorien" Speichern="e => AusfuehrenAsync(async () => (await Dienst.PaketSpeichernAsync(p.Id, e)).Folgeschritte)" />
                 <p class="fussnote">Änderungen gelten für neue Verträge.</p>
                 <button type="button" class="leise" aria-label="@($"{p.Angaben.Bezeichnung} nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.PaketBeendenAsync(p.Id))">Nicht mehr anbieten</button>
-            </details>
+            </ChildContent></Dialogfenster>
         }
-        <details class="posten"><summary>Paket anlegen</summary>
+        <Dialogfenster Knopf="Paket anlegen" Neu>
             <Paketformular @key="l.Count" Kategorien="kategorien" Speichern="e => AusfuehrenAsync(async () => (await Dienst.PaketSpeichernAsync(null, e)).Folgeschritte)" />
-        </details>
+        </Dialogfenster>
     </div>
     <article class="aushang vertrag nur-druck">
         <h1>Werden Sie Partner von @verein</h1>

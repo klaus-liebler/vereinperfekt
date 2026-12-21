@@ -19,8 +19,8 @@
     @if (l.Count == 0) { <p>Zurzeit läuft keine Spendenaktion.</p> }
     @foreach (var k in l)
     {
-        <details class="posten" @key="k.Id">
-            <summary>@k.Angaben.Bezeichnung: @Geld.Text(k.StandCent) von @Geld.Text(k.Angaben.ZielCent)</summary>
+        <Dialogfenster @key="k.Id"><Kopf>@k.Angaben.Bezeichnung: @Geld.Text(k.StandCent) von @Geld.Text(k.Angaben.ZielCent)</Kopf><ChildContent>
+            
             <p>@k.Spenden @(k.Spenden == 1 ? "Spende" : "Spenden"), Kennwort <strong>@k.Angaben.Kennwort</strong>. <a href="spenden/@k.Angaben.Kennwort">Öffentliche Seite</a></p>
             <p class="fussnote">Gezählt wird jede gebuchte Spende mit dem Kennwort im Verwendungszweck. Andere Spenden ordnen Sie unter <a href="finanzen/spenden">Spenden</a> zu.</p>
             <details><summary>Plakat und Website: QR-Code und Code zum Einbetten</summary>
@@ -30,11 +30,11 @@
             </details>
             <Spendenaktionsformular Angaben="k.Angaben" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(k.Id, e)).Folgeschritte)" />
             <button type="button" class="leise" aria-label="@($"{k.Angaben.Bezeichnung} beenden")" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(k.Id))">Aktion beenden</button>
-        </details>
+        </ChildContent></Dialogfenster>
     }
-    <details class="posten"><summary>Spendenaktion beginnen</summary>
+    <Dialogfenster Knopf="Spendenaktion beginnen" Neu>
         <Spendenaktionsformular @key="l.Count" Heute="Dienst.Heute" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(null, e)).Folgeschritte)" />
-    </details>
+    </Dialogfenster>
 }
 
 @code {

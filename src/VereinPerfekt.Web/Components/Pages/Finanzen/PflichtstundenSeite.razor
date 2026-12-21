@@ -64,8 +64,8 @@
     }
     @if (a.DarfFuehren.Erlaubt)
     {
-        <details>
-            <summary>Regel ändern</summary>
+        <Dialogfenster Knopf="Regel ändern">
+            
             <p class="hinweis">Pflichtstunden und Ersatzbetrag brauchen eine Grundlage in Satzung oder Ordnung. Bitte vorher prüfen.</p>
             <label class="stichtag">gilt ab 1. Januar <input type="number" min="@(Dienst.Heute.Year - 1)" max="@(Dienst.Heute.Year + 5)" @bind="abJahr" /></label>
             <div class="spalten">
@@ -95,7 +95,7 @@
                     </fieldset>
                 </form>
             </div>
-        </details>
+        </Dialogfenster>
     }
     else
     {
@@ -162,6 +162,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = await aktion();

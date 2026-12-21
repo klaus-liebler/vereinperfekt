@@ -84,7 +84,7 @@
             @if (x.Zeile.Gesperrt && moeglich.Gruppen.Count > 0) { <p>Wegen eines Mangels gesperrt; reservieren geht nach der Reparatur wieder.</p> }
             else if (moeglich.Gruppen.Count > 0)
             {
-                <details class="posten"><summary>Reservieren</summary>
+                <Dialogfenster Knopf="Reservieren" Neu>
                     <form class="formular" @onsubmit="ReservierenAsync" @onsubmit:preventDefault>
                         <label>Wofür? <select @bind="regeltermin"><option value="">einmalig, Zeitraum angeben</option>@foreach (var r in moeglich.Regeltermine) { <option value="@r.Id">jede Woche: @r.Name</option> }</select></label>
                         @if (regeltermin is null)
@@ -94,7 +94,7 @@
                             <label>Bis <input type="datetime-local" required @bind="reserviertBis" /></label>
                         }
                         <button type="submit">Reservieren</button>
-                    </form></details>
+                    </form></Dialogfenster>
             }
         </section>
     }
@@ -102,14 +102,14 @@
     @if (stand is { } st && !stueck.Beendet) { <Instandhaltungsblock Stand="st" Aktion="AusfuehrenAsync" /> }
     @if (pflegt && !stueck.Beendet)
     {
-        <details class="posten"><summary>Foto</summary>
-            <Fotowahl Adresse="@(stueck.BildId is { } foto ? $"inventar/bild/{foto}" : null)" Alternativtext="@x.Zeile.Alternativtext" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.BildSetzenAsync(stueck.Id, inhalt, alt))" /></details>
+        <Dialogfenster Knopf="Foto">
+            <Fotowahl Adresse="@(stueck.BildId is { } foto ? $"inventar/bild/{foto}" : null)" Alternativtext="@x.Zeile.Alternativtext" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.BildSetzenAsync(stueck.Id, inhalt, alt))" /></Dialogfenster>
     }
 }
 @if (darf is { Erlaubt: false } d && Neu) { <p class="hinweis">@d.Erklaerung</p> }
 @if (darf?.Erlaubt == true && (Neu || a is { Zeile.Stueck.Beendet: false }))
 {
-    <details class="posten" open="@Neu"><summary>Angaben</summary>
+    <Dialogfenster Knopf="Angaben" Offen="@Neu">
         <form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
             <label>Was ist es? <input maxlength="200" required @bind="e.Bezeichnung" /></label>
             <label>Art <select @bind="e.Kategorie">@foreach (var k in Enum.GetValues<Inventarkategorie>()) { <option value="@k">@Anzeige.Text(k)</option> }</select></label>
@@ -128,10 +128,10 @@
         </form>
         @if (!Neu)
         {
-            <details><summary>Ausmustern</summary>
-                <form class="filter" @onsubmit="AusmusternAsync" @onsubmit:preventDefault><label>Was ist damit passiert? <input maxlength="200" required @bind="verbleib" placeholder="z. B. verkauft, verschrottet" /></label><button type="submit" class="leise">Ausmustern</button></form></details>
+            <Dialogfenster Knopf="Ausmustern">
+                <form class="filter" @onsubmit="AusmusternAsync" @onsubmit:preventDefault><label>Was ist damit passiert? <input maxlength="200" required @bind="verbleib" placeholder="z. B. verkauft, verschrottet" /></label><button type="submit" class="leise">Ausmustern</button></form></Dialogfenster>
         }
-    </details>
+    </Dialogfenster>
 }
 
 @code {
@@ -258,6 +258,7 @@
     private async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = aktion is null ? null : await aktion();

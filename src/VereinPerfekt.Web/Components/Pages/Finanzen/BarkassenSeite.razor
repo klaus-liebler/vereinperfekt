@@ -31,8 +31,8 @@
         <p>Bestand: <strong>@Geld.Text(a.Kasse.BestandCent)</strong></p>
         @if (darfFuehren)
         {
-            <details class="posten" open>
-                <summary>Einnahme oder Ausgabe buchen</summary>
+            <Dialogfenster Knopf="Einnahme oder Ausgabe buchen" Neu>
+                
                 <form class="formular" @onsubmit="BuchenAsync" @onsubmit:preventDefault>
                     <label>
                         Art
@@ -48,9 +48,9 @@
                     <button type="submit">Buchen</button>
                 </form>
                 <p class="fussnote">Geld zwischen Konto und Kasse buchen Sie beim <a href="finanzen/auszug">Kontoauszug</a>.</p>
-            </details>
-            <details class="posten">
-                <summary>Kassensturz: Geld zählen</summary>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Kassensturz: Geld zählen">
+                
                 <form class="formular" @onsubmit="SturzAsync" @onsubmit:preventDefault>
                     <div class="spalten">
                         @foreach (var s in Kassenzaehlung.Stuecke)
@@ -61,7 +61,7 @@
                     <p role="status">Gezählt: <strong>@Geld.Text(stuecke.Sum(s => (long)s.Key * s.Value))</strong></p>
                     <button type="submit">Zählung festhalten</button>
                 </form>
-            </details>
+            </Dialogfenster>
         }
         <h2>Kassenbuch</h2>
         @if (a.Buch.Count == 0)
@@ -99,13 +99,13 @@
     }
     @if (darfFuehren)
     {
-        <details class="posten">
-            <summary>Neue Barkasse</summary>
+        <Dialogfenster Knopf="Neue Barkasse" Neu>
+            
             <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.KasseAnlegenAsync(name))" @onsubmit:preventDefault>
                 <label>Name <input maxlength="100" required @bind="name" /></label>
                 <button type="submit">Anlegen</button>
             </form>
-        </details>
+        </Dialogfenster>
     }
 }
 
@@ -162,6 +162,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = aktion is null ? null : await aktion();

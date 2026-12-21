@@ -1,7 +1,7 @@
 @using VereinPerfekt.Application.Versammlungen
 
 @* Rückfrage vor dem Folgenreichen (FA-1206): Das Amt gibt Rechte im Programm. *@
-<details @ontoggle="OeffnenAsync"><summary>Amt „@Anzeige.Text(Abstimmung.Rolle!.Value)“ eintragen</summary>
+<Dialogfenster BeimOeffnen="OeffnenAsync" Neu Klasse=""><Kopf>Amt „@Anzeige.Text(Abstimmung.Rolle!.Value)“ eintragen</Kopf><ChildContent>
     <form class="formular" @onsubmit="() => Speichern(ab, aus)" @onsubmit:preventDefault>
         <p>@string.Join(", ", Abstimmung.Optionen.Where(o => o.Angenommen == true).Select(o => o.Name)) bekommt das Amt und die Rechte dazu im Programm.</p>
         <label>Ab <input type="date" required @bind="ab" /></label>
@@ -16,7 +16,7 @@
         }
         <button type="submit">Amt eintragen</button>
     </form>
-</details>
+</ChildContent></Dialogfenster>
 
 @code {
     private readonly HashSet<Guid> aus = [];

@@ -9,7 +9,7 @@
 <PageTitle>Checklisten-Vorlagen – VereinPerfekt</PageTitle>
 <p class="zurueck"><a data-webkern-zurueck href="veranstaltungen">Veranstaltungen</a></p>
 <h1>Checklisten-Vorlagen</h1>
-@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+@if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />
 @if (l is not null)
 {
@@ -21,10 +21,10 @@
             <li @key="v.Id">
                 <p class="fund-kopf"><strong>@v.Name</strong></p>
                 <p class="fussnote">Fassung @v.Fassung vom @Vereinszeit.Lokal(v.Vom).ToString("dd.MM.yyyy") · @(v.Benutzt == 0 ? "noch nicht benutzt" : v.Benutzt == 1 ? "bei 1 Veranstaltung benutzt" : $"bei {v.Benutzt} Veranstaltungen benutzt")</p>
-                <details><summary aria-label="@($"Punkte ansehen: {v.Name}")">@v.Punkte.Count Punkte ansehen</summary>
+                <Dialogfenster Beschriftung="@($"Punkte ansehen: {v.Name}")" Klasse="leise"><Kopf>@v.Punkte.Count Punkte ansehen</Kopf><ChildContent>
                     @Punkte(v.Punkte)
                     @if (l.Pflegen) { <button type="button" class="leise" aria-label="@($"Vorlage entfernen: {v.Name}")" @onclick="() => AusfuehrenAsync(() => Dienst.EntfernenAsync(v.Id))">Vorlage entfernen</button> }
-                </details>
+                </ChildContent></Dialogfenster>
             </li>
         }
     </ul>
@@ -66,6 +66,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             meldung = (await aktion()).Meldung;

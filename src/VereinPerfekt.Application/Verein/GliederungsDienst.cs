@@ -15,27 +15,41 @@ namespace VereinPerfekt.Application.Verein;
 /// <param name="Bis">Letzter Tag, falls befristet.</param>
 public sealed record Leitungszeile(Guid PersonId, string Name, Rolle Rolle, DateOnly Von, DateOnly? Bis);
 
-/// <summary>Eine Abteilung oder Gruppe im Baum, wie sie heute gilt (oder ab wann, wenn sie erst beginnt).</summary>
-/// <param name="Tiefe">0 = direkt unter dem Verein.</param>
-/// <param name="Mitglieder">Heute in genau dieser Einheit.</param>
-/// <param name="Hinweise">Was schon geplant ist, z. B. „heißt ab 01.02.2027 Fußball D-Jugend“.</param>
-public sealed record Gliederungszeile(Guid Id, string Name, Einheitsart Art, Guid? Ueber, int Tiefe, DateOnly Von, int Mitglieder, IReadOnlyList<Leitungszeile> Leitungen, IReadOnlyList<string> Hinweise,
-    Freigabe DarfAendern, Freigabe DarfGruppeAnlegen);
+/// <param name="Text">Tag und Uhrzeit, z. B. „Mi 17:00–18:30“.</param>
+/// <param name="Hinweis">„ab 01.02.2027“, falls der Termin erst beginnt.</param>
+public sealed record Gliederungstermin(string Text, string? Raum, string? Hinweis);
 
-/// <param name="VereinId">Oberste Einheit, zugleich die Wahl „direkt unter dem Verein“.</param>
-public sealed record Gliederung(Guid VereinId, string Verein, IReadOnlyList<Gliederungszeile> Zeilen, Freigabe DarfAbteilungAnlegen);
+/// <summary>Eine Einheit im Organigramm, wie sie heute gilt (oder ab wann, wenn sie erst beginnt).</summary>
+/// <param name="Tiefe">0 = der Verein.</param>
+/// <param name="Mitglieder">Heute hier oder in einer Unterebene, jede Person einmal.</param>
+/// <param name="NurDarunter">Davon nur in einer Unterebene eingetragen.</param>
+/// <param name="Leitungen">Beim Verein und in Gremien der Vorstand und die Geschäftsführung.</param>
+/// <param name="Hinweise">Was schon geplant ist, z. B. „heißt ab 01.02.2027 Fußball D-Jugend“.</param>
+public sealed record Gliederungszeile(Guid Id, string Name, Einheitsart Art, Guid? Ueber, int Tiefe, DateOnly Von, int Mitglieder, int NurDarunter, IReadOnlyList<Leitungszeile> Leitungen,
+    IReadOnlyList<Gliederungstermin> Termine, IReadOnlyList<string> Hinweise, Freigabe DarfAendern, Freigabe DarfUnterebene)
+{
+    /// <summary>Verein und Gremien ändern sich durch Satzung und Wahl, nicht im Organigramm.</summary>
+    public bool Pflegbar => GliederungsDienst.Arten.Contains(Art);
+}
+
+/// <param name="Zeilen">Der Verein, dann jede Einheit gleich nach ihrer übergeordneten.</param>
+public sealed record Gliederung(Guid VereinId, string Verein, IReadOnlyList<Gliederungszeile> Zeilen);
 
 /// <summary>
-/// Abteilungen und Gruppen (UC-209, FA-218): anlegen, umbenennen, umgliedern und auflösen ab einem Tag, Leitung eintragen. Der Vorstand und die
-/// Geschäftsführung dürfen alles, eine Abteilungsleitung nur die Gruppen unterhalb ihrer Abteilung. Leitungen sind <see cref="Funktion"/>en, keine Kopien.
+/// Organigramm (UC-209, FA-218): Abteilungen, Gruppen und Ensembles in beliebiger Tiefe anlegen, umbenennen, umhängen und auflösen ab einem Tag, Leitung
+/// eintragen. Der Vorstand und die Geschäftsführung dürfen alles, eine Abteilungsleitung alles unterhalb ihrer Abteilung. Leitungen sind <see cref="Funktion"/>en, keine Kopien.
 /// </summary>
 public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
 {
     private const string Seite = "mitglieder/gruppen";
     private const string WerDarf = "Vorstand, Geschäftsführung";
+    private static readonly Rolle[] Vereinsspitze = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
     private static readonly Rolle[] Leitungsrollen = [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung];
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    /// <summary>Was sich hier anlegen und umhängen lässt.</summary>
+    public static IReadOnlyList<Einheitsart> Arten { get; } = [Einheitsart.Abteilung, Einheitsart.Gruppe, Einheitsart.Ensemble];
 
     /// <summary>Welche Leitungen es hier gibt: Eine Abteilungsleitung hat nur die Abteilung.</summary>
     public static IReadOnlyList<Rolle> Rollen(Einheitsart art) => art == Einheitsart.Gruppe ? [Rolle.Uebungsleitung, Rolle.Jugendleitung] : Leitungsrollen;
@@ -44,25 +58,49 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     {
         (await mitglieder.DarfLesenAsync(abbruch)).Sicherstellen();
         var stand = await StandAsync(abbruch);
-        var anzahl = await db.Gueltig<Mitgliedschaft>(Heute).GroupBy(m => m.EinheitId).Select(g => new { g.Key, Zahl = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Zahl, abbruch);
-        var funktionen = await db.Q<Funktion>().AsNoTracking().Where(f => f.ErsetztDurchId == null && Leitungsrollen.Contains(f.Rolle) && (f.GueltigBis == null || f.GueltigBis > Heute)).ToListAsync(abbruch);
+        var je = (await db.Gueltig<Mitgliedschaft>(Heute).Select(m => new { m.EinheitId, m.PersonId }).ToListAsync(abbruch)).ToLookup(m => m.EinheitId, m => m.PersonId);
+        var gezeigt = Leitungsrollen.Concat(Vereinsspitze).ToList();
+        var funktionen = await db.Q<Funktion>().AsNoTracking().Where(f => f.ErsetztDurchId == null && gezeigt.Contains(f.Rolle) && (f.GueltigBis == null || f.GueltigBis > Heute)).ToListAsync(abbruch);
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, funktionen.Select(f => f.PersonId).Distinct().ToList(), abbruch);
         var leitungen = funktionen.OrderBy(f => f.Rolle).ThenBy(f => f.GueltigVon).ToLookup(f => f.EinheitId,
             f => new Leitungszeile(f.PersonId, namen.GetValueOrDefault(f.PersonId, "?"), f.Rolle, f.GueltigVon, f.GueltigBis?.AddDays(-1)));
+        var termine = await TermineAsync(abbruch);
 
         var zeilen = new List<Gliederungszeile>();
-        void Dazu(Guid ueber, int tiefe)
+        HashSet<Guid> Dazu(Einheitsangaben e, int tiefe)
         {
-            foreach (var e in stand.Einheiten.Values.Where(e => stand.Ueber(e) == ueber).OrderBy(e => e.Name, StringComparer.CurrentCulture))
+            var platz = zeilen.Count;
+            var pflegbar = Arten.Contains(e.Art);
+            var darunter = new HashSet<Guid>();
+            // Gremien stehen vor den Abteilungen, wie in jedem Organigramm
+            foreach (var u in stand.Unter(e.EinheitId).OrderBy(u => u.Art != Einheitsart.Gremium).ThenBy(u => u.Name, StringComparer.CurrentCulture))
             {
-                zeilen.Add(new(e.EinheitId, e.Name, e.Art, e.UebergeordneteEinheitId, tiefe, stand.Versionen[e.EinheitId].Min(v => v.GueltigVon), anzahl.GetValueOrDefault(e.EinheitId),
-                    leitungen[e.EinheitId].ToList(), Hinweise(stand, e), stand.DarfAendern(e), stand.DarfGruppeUnter(e.EinheitId)));
-                Dazu(e.EinheitId, tiefe + 1);
+                darunter.UnionWith(Dazu(u, tiefe + 1));
             }
+
+            var hier = je[e.EinheitId].ToHashSet();
+            darunter.ExceptWith(hier);
+            zeilen.Insert(platz, new(e.EinheitId, e.Name, e.Art, e.UebergeordneteEinheitId, tiefe, stand.Versionen[e.EinheitId].Min(v => v.GueltigVon), hier.Count + darunter.Count, darunter.Count,
+                leitungen[e.EinheitId].Where(l => pflegbar != Vereinsspitze.Contains(l.Rolle)).ToList(), termine[e.EinheitId].ToList(), Hinweise(stand, e), stand.DarfAendern(e), stand.DarfUnter(e.EinheitId)));
+            hier.UnionWith(darunter);
+            return hier;
         }
 
-        Dazu(stand.Verein.EinheitId, 0);
-        return new(stand.Verein.EinheitId, stand.Verein.Name, zeilen, stand.DarfAlles);
+        Dazu(stand.Verein, 0);
+        return new(stand.Verein.EinheitId, stand.Verein.Name, zeilen);
+    }
+
+    /// <summary>Laufende und kommende Regeltermine je Einheit.</summary>
+    private async Task<ILookup<Guid, Gliederungstermin>> TermineAsync(CancellationToken abbruch)
+    {
+        var alle = await (from a in db.Q<Regelterminangaben>()
+                          join r in db.Q<Regeltermin>() on a.RegelterminId equals r.Id
+                          where a.ErsetztDurchId == null && (a.GueltigBis == null || a.GueltigBis > Heute)
+                          select new { r.EinheitId, a.RegelterminId, a.Wochentag, a.Beginn, a.Ende, a.RaumId, a.GueltigVon }).ToListAsync(abbruch);
+        var raeume = await db.Gueltig<Raumangaben>(Heute).ToDictionaryAsync(r => r.RaumId, r => r.Name, abbruch);
+        return alle.GroupBy(a => a.RegelterminId).Select(g => g.MinBy(a => a.GueltigVon)!).OrderBy(a => a.Wochentag).ThenBy(a => a.Beginn)
+            .ToLookup(a => a.EinheitId, a => new Gliederungstermin($"{Anzeige.Text(a.Wochentag)[..2]} {a.Beginn:HH:mm}–{a.Ende:HH:mm}",
+                a.RaumId is { } r ? raeume.GetValueOrDefault(r) : null, a.GueltigVon > Heute ? $"ab {a.GueltigVon:dd.MM.yyyy}" : null));
     }
 
     /// <summary>Wer als Leitung in Frage kommt: Mitglieder und alle, die schon eine Funktion haben (auch Übungsleitungen ohne Mitgliedschaft).</summary>
@@ -73,21 +111,16 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return (await Versammlungsrechte.NamenAsync(db, Heute, ids, abbruch)).Select(n => new Personenwahl(n.Key, n.Value)).OrderBy(n => n.Name, StringComparer.CurrentCulture).ToList();
     }
 
-    /// <summary>Legt eine Abteilung (unter dem Verein) oder eine Gruppe (unter Verein, Abteilung oder Gruppe) ab einem Tag an.</summary>
+    /// <summary>Legt eine Einheit unter dem Verein oder einer anderen Einheit ab einem Tag an, beliebig tief.</summary>
     public async Task<Ergebnis<Guid>> AnlegenAsync(Einheitsart art, string? name, Guid ueber, DateOnly ab, CancellationToken abbruch = default)
     {
         await using var transaktion = await SperreAsync(abbruch);
         var stand = await StandAsync(abbruch);
-        (art switch
-        {
-            Einheitsart.Abteilung => stand.DarfAlles,
-            Einheitsart.Gruppe => stand.DarfGruppeUnter(ueber),
-            _ => throw new FachlicherFehler("ART_UNGUELTIG", "Hier entstehen nur Abteilungen und Gruppen."),
-        }).Sicherstellen();
+        stand.DarfUnter(ueber).Sicherstellen();
         var einheit = new Einheit();
         var angaben = new Einheitsangaben { EinheitId = einheit.Id, Name = Name(name), Art = art, UebergeordneteEinheitId = ueber };
         Pruefen(stand, angaben, ab, null);
-        var vorgang = db.NeuerVorgang(art == Einheitsart.Abteilung ? "Abteilung angelegt" : "Gruppe angelegt", ausfuehrung, zeit);
+        var vorgang = db.NeuerVorgang($"{Anzeige.Text(art)} angelegt", ausfuehrung, zeit);
         db.AddRange(einheit, Zeitachse.Erfassen(angaben, ab, null, vorgang));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
@@ -97,13 +130,13 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var schritte = new List<Folgeschritt>();
         if (art == Einheitsart.Abteilung)
         {
-            schritte.Add(new($"{profil.Vorlage.Gruppe} in {angaben.Name} anlegen", $"{Seite}?unter={id}#anlegen", true));
+            schritte.Add(new($"{profil.Vorlage.Gruppe} in {angaben.Name} anlegen", Verweis(id, "neu"), true));
         }
 
-        schritte.Add(new("Leitung eintragen", $"{Seite}?einheit={id}#leitung", art == Einheitsart.Gruppe && !stand.DarfAlles.Erlaubt));
+        schritte.Add(new("Leitung eintragen", Verweis(id, "leitung"), art != Einheitsart.Abteilung && !stand.DarfAlles.Erlaubt));
         if (stand.DarfAlles.Erlaubt)
         {
-            schritte.Insert(schritte.Count - 1, new("Mitglieder zuordnen", $"{Seite}?einheit={id}#zuordnen", art == Einheitsart.Gruppe));
+            schritte.Insert(schritte.Count - 1, new("Mitglieder zuordnen", Verweis(id, "mitglieder"), art != Einheitsart.Abteilung));
         }
 
         // Termine lassen sich erst planen, wenn es die Gruppe gibt.
@@ -115,8 +148,15 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return new(id, new($"{angaben.Name} ist angelegt{(ab > Heute ? $" und beginnt am {ab:dd.MM.yyyy}" : "")}.", schritte));
     }
 
-    /// <summary>Neuer Name, neue Einordnung oder beides ab einem Tag. Frühere Zeiträume bleiben, wie sie waren.</summary>
-    public async Task<NaechsteSchritte> AendernAsync(Guid id, string? name, Guid ueber, DateOnly ab, CancellationToken abbruch = default)
+    /// <summary>Neuer Name oder neue Art ab einem Tag. Frühere Zeiträume bleiben, wie sie waren.</summary>
+    public Task<NaechsteSchritte> AendernAsync(Guid id, string? name, Einheitsart art, DateOnly ab, CancellationToken abbruch = default) =>
+        SetzenAsync(id, b => new() { EinheitId = id, Name = Name(name), Art = art, UebergeordneteEinheitId = b.UebergeordneteEinheitId }, ab, abbruch);
+
+    /// <summary>Gehört ab einem Tag zu einer anderen Einheit, mit allem, was darunter hängt.</summary>
+    public Task<NaechsteSchritte> UmhaengenAsync(Guid id, Guid ueber, DateOnly ab, CancellationToken abbruch = default) =>
+        SetzenAsync(id, b => new() { EinheitId = id, Name = b.Name, Art = b.Art, UebergeordneteEinheitId = ueber }, ab, abbruch);
+
+    private async Task<NaechsteSchritte> SetzenAsync(Guid id, Func<Einheitsangaben, Einheitsangaben> aendern, DateOnly ab, CancellationToken abbruch)
     {
         await using var transaktion = await SperreAsync(abbruch);
         var stand = await StandAsync(abbruch);
@@ -127,31 +167,39 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             throw new FachlicherFehler("SCHON_GEPLANT", $"Für den {geplant:dd.MM.yyyy} ist schon eine Änderung geplant. Bitte diesen Tag oder einen späteren wählen, dann ersetzt die neue Angabe die geplante.");
         }
 
-        var neu = new Einheitsangaben { EinheitId = id, Name = Name(name), Art = bisher.Art, UebergeordneteEinheitId = ueber };
+        var neu = aendern(bisher);
+        var ueber = neu.UebergeordneteEinheitId ?? stand.Verein.EinheitId;
         var umgegliedert = ueber != bisher.UebergeordneteEinheitId;
         if (umgegliedert)
         {
-            (bisher.Art == Einheitsart.Gruppe ? stand.DarfGruppeUnter(ueber) : stand.DarfAlles).Sicherstellen();
+            stand.DarfUnter(ueber).Sicherstellen();
         }
-        else if (neu.Name == bisher.Name)
+        else if (neu.Name == bisher.Name && neu.Art == bisher.Art)
         {
             return NaechsteSchritte.Mit("Es hat sich nichts geändert.");
         }
 
+        var rollen = Rollen(neu.Art);
+        if (neu.Art != bisher.Art && await db.Q<Funktion>().AnyAsync(f => f.EinheitId == id && f.ErsetztDurchId == null && Leitungsrollen.Contains(f.Rolle) && !rollen.Contains(f.Rolle) && (f.GueltigBis == null || f.GueltigBis > ab), abbruch))
+        {
+            throw new FachlicherFehler("LEITUNG_PASST_NICHT", $"Eine Abteilungsleitung hat nur eine Abteilung. Bitte die Leitung von {bisher.Name} zuerst beenden.", null, new("Leitung öffnen", Verweis(id, "leitung")));
+        }
+
         // Eine schon geplante Auflösung bleibt bestehen.
         Pruefen(stand, neu, ab, bisher.GueltigBis);
-        var vorgang = db.NeuerVorgang(umgegliedert ? "Einheit umgegliedert" : "Einheit umbenannt", ausfuehrung, zeit);
+        var vorgang = db.NeuerVorgang(umgegliedert ? "Einheit umgegliedert" : "Einheit geändert", ausfuehrung, zeit);
         db.Anwenden(Zeitachse.Setzen(versionen, neu, ab, bisher.GueltigBis, vorgang, Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
 
-        var meldung = neu.Name == bisher.Name ? $"{neu.Name} ist ab {ab:dd.MM.yyyy} neu eingeordnet." : $"{bisher.Name} heißt ab {ab:dd.MM.yyyy} {neu.Name}{(umgegliedert ? " und ist neu eingeordnet" : "")}.";
+        var meldung = umgegliedert ? $"{neu.Name} gehört ab {ab:dd.MM.yyyy} zu {stand.Einheiten.GetValueOrDefault(ueber, stand.Verein).Name}."
+            : neu.Name == bisher.Name ? $"{neu.Name} ist ab {ab:dd.MM.yyyy} geändert." : $"{bisher.Name} heißt ab {ab:dd.MM.yyyy} {neu.Name}.";
         if (umgegliedert && stand.Einheiten.GetValueOrDefault(ueber) is { } ziel)
         {
             var fehlen = await db.Gueltig<Mitgliedschaft>(ab).Where(m => m.EinheitId == id && !db.Gueltig<Mitgliedschaft>(ab).Any(z => z.EinheitId == ueber && z.PersonId == m.PersonId)).CountAsync(abbruch);
             if (fehlen > 0)
             {
-                return NaechsteSchritte.Mit($"{meldung} {fehlen} aus {neu.Name} {(fehlen == 1 ? "ist" : "sind")} noch nicht in {ziel.Name}.", new Folgeschritt($"In {ziel.Name} aufnehmen", $"{Seite}?einheit={ueber}#zuordnen", true));
+                return NaechsteSchritte.Mit($"{meldung} {fehlen} aus {neu.Name} {(fehlen == 1 ? "ist" : "sind")} noch nicht in {ziel.Name}.", new Folgeschritt($"In {ziel.Name} aufnehmen", Verweis(ueber, "mitglieder"), true));
             }
         }
 
@@ -273,10 +321,13 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         db.Anwenden(Zeitachse.Setzen(bisher, null, ende, null, db.NeuerVorgang("Leitung beendet", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return NaechsteSchritte.Mit($"{Anzeige.Text(rolle)} in {stand.Einheiten[id].Name} endet am {letzterTag:dd.MM.yyyy}.", new Folgeschritt("Nachfolge eintragen", $"{Seite}?einheit={id}#leitung", true));
+        return NaechsteSchritte.Mit($"{Anzeige.Text(rolle)} in {stand.Einheiten[id].Name} endet am {letzterTag:dd.MM.yyyy}.", new Folgeschritt("Nachfolge eintragen", Verweis(id, "leitung"), true));
     }
 
     // ---- Hilfen ----
+
+    /// <summary>Öffnet im Organigramm den passenden Dialog.</summary>
+    private static string Verweis(Guid id, string aktion) => $"{Seite}?einheit={id}&aktion={aktion}";
 
     /// <summary>Zwei gleichzeitige Änderungen am Baum könnten zusammen einen Kreis oder doppelte Namen ergeben, deshalb nacheinander.</summary>
     private async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> SperreAsync(CancellationToken abbruch)
@@ -297,7 +348,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     /// <summary>Alle Versionen einer Einheit, die die angemeldete Person ändern darf.</summary>
     private static List<Einheitsangaben> Versionen(Stand stand, Guid id)
     {
-        var einheit = stand.Einheiten.GetValueOrDefault(id) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Abteilung oder Gruppe gibt es nicht mehr.");
+        var einheit = stand.Einheiten.GetValueOrDefault(id) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Einheit gibt es nicht mehr.");
         stand.DarfAendern(einheit).Sicherstellen();
         return stand.Versionen[id].ToList();
     }
@@ -308,6 +359,11 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     /// <summary>Prüft Namen und Einordnung im ganzen Zeitraum, auch gegen schon geplante Änderungen der anderen Einheiten.</summary>
     private static void Pruefen(Stand stand, Einheitsangaben neu, DateOnly ab, DateOnly? bis)
     {
+        if (!Arten.Contains(neu.Art))
+        {
+            throw new FachlicherFehler("ART_UNGUELTIG", "Hier entstehen nur Abteilungen, Gruppen und Ensembles.");
+        }
+
         var andere = stand.Versionen.SelectMany(g => g).Where(v => v.EinheitId != neu.EinheitId).ToList();
         if (andere.FirstOrDefault(v => v.Ueberschneidet(ab, bis) && Suchtext.Normalisieren(v.Name) == Suchtext.Normalisieren(neu.Name)) is { } gleich)
         {
@@ -331,9 +387,9 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                 }
             }
 
-            if (neu.Art == Einheitsart.Gruppe ? baum[ueber].Art == Einheitsart.Gremium : baum[ueber].Art != Einheitsart.Verein)
+            if (baum[ueber].Art == Einheitsart.Gremium)
             {
-                throw new FachlicherFehler("EINORDNUNG_UNGUELTIG", neu.Art == Einheitsart.Gruppe ? "Eine Gruppe gehört nicht zu einem Gremium." : "Eine Abteilung gehört direkt zum Verein.");
+                throw new FachlicherFehler("EINORDNUNG_UNGUELTIG", "Zu einem Gremium gehören keine Abteilungen und Gruppen.");
             }
         }
     }
@@ -352,6 +408,11 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             if (v.Name != vorher.Name)
             {
                 hinweise.Add($"heißt ab {v.GueltigVon:dd.MM.yyyy} {v.Name}");
+            }
+
+            if (v.Art != vorher.Art)
+            {
+                hinweise.Add($"ist ab {v.GueltigVon:dd.MM.yyyy} {Anzeige.Text(v.Art)}");
             }
 
             if (v.UebergeordneteEinheitId != vorher.UebergeordneteEinheitId)
@@ -375,7 +436,8 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     /// <summary>Alle aktuellen Versionen mit den Rechten der angemeldeten Person.</summary>
     private sealed class Stand
     {
-        private readonly HashSet<Guid> eigene;
+        private readonly HashSet<Guid> eigene = [];
+        private readonly ILookup<Guid, Einheitsangaben> unter;
 
         public Stand(List<Einheitsangaben> alle, DateOnly heute, bool alles, HashSet<Guid> geleitet)
         {
@@ -383,10 +445,20 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             Versionen = alle.ToLookup(v => v.EinheitId);
             Verein = alle.FirstOrDefault(v => v.Art == Einheitsart.Verein && v.GiltAm(heute)) ?? throw new FachlicherFehler("KEIN_VEREIN", "Es ist noch kein Verein angelegt.");
             // Heute gültig, sonst die erste kommende Version; Aufgelöstes fehlt.
-            Einheiten = alle.Where(v => v.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble && (v.GueltigBis is null || v.GueltigBis > heute)).GroupBy(v => v.EinheitId)
+            Einheiten = alle.Where(v => v.Art != Einheitsart.Verein && (v.GueltigBis is null || v.GueltigBis > heute)).GroupBy(v => v.EinheitId)
                 .ToDictionary(g => g.Key, g => g.MinBy(v => v.GueltigVon)!);
-            DarfAlles = alles ? Freigabe.Ja : Freigabe.Nein("NICHT_VERWALTEND", "Abteilungen ändert nur, wer den Verein verwaltet.", WerDarf);
-            eigene = Einheiten.Keys.Where(id => Pfad(id).Any(geleitet.Contains)).ToHashSet();
+            DarfAlles = alles ? Freigabe.Ja : Freigabe.Nein("NICHT_VERWALTEND", "Die eigene Abteilung selbst ändert nur, wer den Verein verwaltet.", WerDarf);
+            unter = Einheiten.Values.ToLookup(Ueber);
+            // Wer eine Abteilung leitet, leitet alles darunter mit
+            void Dazu(Guid id)
+            {
+                if (eigene.Add(id))
+                {
+                    unter[id].ToList().ForEach(e => Dazu(e.EinheitId));
+                }
+            }
+
+            geleitet.Where(Einheiten.ContainsKey).ToList().ForEach(Dazu);
         }
 
         public DateOnly Heute { get; }
@@ -402,18 +474,16 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         /// <summary>Wo die Einheit im Baum steht; ohne bekannte übergeordnete Einheit direkt unter dem Verein, damit sie nie verschwindet.</summary>
         public Guid Ueber(Einheitsangaben e) => e.UebergeordneteEinheitId is { } u && Einheiten.ContainsKey(u) ? u : Verein.EinheitId;
 
-        public Freigabe DarfGruppeUnter(Guid ueber) => DarfAlles.Erlaubt || eigene.Contains(ueber) ? Freigabe.Ja : FremdeAbteilung;
+        public IEnumerable<Einheitsangaben> Unter(Guid id) => unter[id];
 
-        public Freigabe DarfAendern(Einheitsangaben e) => e.Art == Einheitsart.Gruppe ? DarfGruppeUnter(Ueber(e)) : DarfAlles;
+        public Freigabe DarfUnter(Guid ueber) => Einheiten.GetValueOrDefault(ueber)?.Art == Einheitsart.Gremium ? Gremium
+            : DarfAlles.Erlaubt || eigene.Contains(ueber) ? Freigabe.Ja : FremdeAbteilung;
 
-        private static Freigabe FremdeAbteilung => Freigabe.Nein("FREMDE_ABTEILUNG", "Gruppen ändert die Leitung der Abteilung, zu der sie gehören.", $"{WerDarf}, Abteilungsleitung der eigenen Abteilung");
+        public Freigabe DarfAendern(Einheitsangaben e) => e.Art is Einheitsart.Verein or Einheitsart.Gremium ? Gremium
+            : DarfAlles.Erlaubt || eigene.Contains(Ueber(e)) ? Freigabe.Ja : eigene.Contains(e.EinheitId) ? DarfAlles : FremdeAbteilung;
 
-        private IEnumerable<Guid> Pfad(Guid id)
-        {
-            for (var (e, schritte) = ((Guid?)id, 0); e is { } x && schritte < 20; e = Einheiten.GetValueOrDefault(x)?.UebergeordneteEinheitId, schritte++)
-            {
-                yield return x;
-            }
-        }
+        private static Freigabe Gremium => Freigabe.Nein("NICHT_HIER", "Der Verein und seine Gremien ändern sich durch Satzung und Wahl, nicht im Organigramm.");
+
+        private static Freigabe FremdeAbteilung => Freigabe.Nein("FREMDE_ABTEILUNG", "Das ändert die Leitung der Abteilung, zu der es gehört.", $"{WerDarf}, Abteilungsleitung der eigenen Abteilung");
     }
 }

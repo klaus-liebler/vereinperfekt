@@ -21,7 +21,7 @@
     }
     @if (Leiten && Abstimmung.Verfahren != Abstimmungsverfahren.Elektronisch && Abstimmung.Optionen.All(o => o.Angenommen is null))
     {
-        <details><summary>Verzählt?</summary><Auszaehlung Abstimmung="Abstimmung" GrundNoetig="GrundNoetig" Speichern="Berichtigen" /></details>
+        <Dialogfenster Knopf="Verzählt?"><Auszaehlung Abstimmung="Abstimmung" GrundNoetig="GrundNoetig" Speichern="Berichtigen" /></Dialogfenster>
     }
 </div>
 

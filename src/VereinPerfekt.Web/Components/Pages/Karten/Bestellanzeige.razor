@@ -2,9 +2,9 @@
 @using VereinPerfekt.Domain.Finanzen
 
 @* Eine Bestellung für Leitung und Kasse: Karten drucken oder stornieren (UC-1506). *@
-<details class="posten">
-    <summary>@(Bestellung.Name ?? "Verkauf vor Ort"), @gueltig.Count @(gueltig.Count == 1 ? "Karte" : "Karten")
-        <span class="status @(Bestellung.OffenCent > 0 || Bestellung.ZuErstattenCent > 0 ? "offen" : "ok")">@Stand()</span></summary>
+<Dialogfenster><Kopf>@(Bestellung.Name ?? "Verkauf vor Ort"), @gueltig.Count @(gueltig.Count == 1 ? "Karte" : "Karten")
+        <span class="status @(Bestellung.OffenCent > 0 || Bestellung.ZuErstattenCent > 0 ? "offen" : "ok")">@Stand()</span></Kopf><ChildContent>
+    
     <p>Bestellt am @Vereinszeit.Lokal(Bestellung.Bestellt).ToString("dd.MM.yyyy, HH:mm") Uhr, Zahlweg: @Anzeige.Text(Bestellung.Zahlweg)
         @if (Bestellung.Mail is { } mail) { <br />@mail }
         @if (Bestellung.FreiAb is { } frei) { <br />@($"Ohne Zahlung frei ab {Vereinszeit.Lokal(frei):dd.MM.yyyy HH:mm} Uhr") }</p>
@@ -23,7 +23,7 @@
             </fieldset>
         </form>
     }
-</details>
+</ChildContent></Dialogfenster>
 
 @code {
     private readonly HashSet<Guid> gewaehlt = [];

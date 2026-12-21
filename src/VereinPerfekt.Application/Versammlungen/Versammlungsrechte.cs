@@ -33,11 +33,23 @@ internal static class Versammlungsrechte
             : Freigabe.Nein("NICHT_EINBERUFEN", "Versammlungen bereiten Vorstand und Geschäftsführung vor, in einer Abteilung auch die Abteilungsleitung.", "Vorstand, Geschäftsführung");
     }
 
-    /// <summary>Einheiten, für die jemand einberufen darf; <c>null</c> = alle.</summary>
+    /// <summary>Einheiten, für die jemand einberufen darf, bei einer Abteilungsleitung samt allem darunter; <c>null</c> = alle.</summary>
     public static async Task<HashSet<Guid>?> EinheitenAsync(Datenbank db, Guid person, DateOnly heute, CancellationToken abbruch)
     {
         var funktionen = await db.Gueltig<Funktion>(heute).Where(f => f.PersonId == person).ToListAsync(abbruch);
-        return funktionen.Any(f => Verwaltend.Contains(f.Rolle)) ? null : funktionen.Where(f => f.Rolle == Rolle.Abteilungsleitung).Select(f => f.EinheitId).ToHashSet();
+        if (funktionen.Any(f => Verwaltend.Contains(f.Rolle)))
+        {
+            return null;
+        }
+
+        var geleitet = funktionen.Where(f => f.Rolle == Rolle.Abteilungsleitung).Select(f => f.EinheitId).ToList();
+        if (geleitet.Count == 0)
+        {
+            return [];
+        }
+
+        var eltern = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.UebergeordneteEinheitId, abbruch);
+        return eltern.Keys.Where(e => geleitet.Any(g => Domain.Termine.Terminplan.Gehoert(e, g, eltern))).Concat(geleitet).ToHashSet();
     }
 
     /// <summary>Regeln für Versammlungen der Einheit: Ein Gremium hat eigene, Abteilungen richten sich nach dem Verein.</summary>

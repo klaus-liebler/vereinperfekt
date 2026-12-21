@@ -45,13 +45,13 @@
 <p><a href="beschluesse">Beschlüsse</a></p>
 @if (darf?.Erlaubt == true)
 {
-    <details><summary>Ordnung anlegen</summary>
+    <Dialogfenster Knopf="Ordnung anlegen" Neu>
         <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
             <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Ordnungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
             <label>Eigener Name @(art == Ordnungsart.Andere ? "" : "(freiwillig)") <input maxlength="200" required="@(art == Ordnungsart.Andere)" @bind="name" /></label>
             <button type="submit">Anlegen</button>
         </form>
-    </details>
+    </Dialogfenster>
 }
 
 @code {

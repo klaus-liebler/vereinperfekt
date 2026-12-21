@@ -166,7 +166,7 @@ public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, in
             e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.Bundesland);
     }
 
-    /// <summary>Überschrift für Abteilungen und Gruppen, z. B. „Abteilungen und Gruppen“ oder „Register und Ensembles“.</summary>
+    /// <summary>Überschrift für Abteilungen und Gruppen, z. B. „Abteilungen und Gruppen“ oder „Register und Gruppen“.</summary>
     public string Gliederung => $"{Vorlage.Abteilungen} und Gruppen";
 
     /// <summary>Gesetzlicher Feiertag an diesem Tag, z. B. „Ostermontag“; <c>null</c> = keiner oder Bundesland nicht angegeben.</summary>

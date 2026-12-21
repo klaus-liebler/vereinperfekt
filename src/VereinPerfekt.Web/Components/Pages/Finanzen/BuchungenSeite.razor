@@ -21,8 +21,8 @@
     <p>@sichtbar.Count @(sichtbar.Count == 1 ? "Buchung" : "Buchungen"). Gezahlte Beiträge stehen unter <a href="finanzen/offen">Forderungen</a>.</p>
     @foreach (var b in sichtbar)
     {
-        <details class="posten" @key="b.Id">
-            <summary>B@(b.Nummer), @b.Tag.ToString("dd.MM."): @Geld.Text(b.BetragCent), @b.Wofuer @if (b.Storniert) { <span class="status offen">storniert</span> } else if (b.StornoZu is { } s) { <span class="status offen">Storno zu B@(s)</span> }</summary>
+        <Dialogfenster @key="b.Id"><Kopf>B@(b.Nummer), @b.Tag.ToString("dd.MM."): @Geld.Text(b.BetragCent), @b.Wofuer @if (b.Storniert) { <span class="status offen">storniert</span> } else if (b.StornoZu is { } s) { <span class="status offen">Storno zu B@(s)</span> }</Kopf><ChildContent>
+            
             <p>@b.Text</p>
             <p class="fussnote">@b.Ort@(b.Sphaere is { } x ? $", {Anzeige.Text(x)}" : "")@(b.Kostenstelle is { } k ? $", {k}" : "")@(b.Grund is { } g ? $". Grund: {g}" : "")</p>
             @foreach (var beleg in b.Belege)
@@ -43,7 +43,7 @@
                     </form>
                 }
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
 }
 
@@ -90,6 +90,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = aktion is null ? null : await aktion();

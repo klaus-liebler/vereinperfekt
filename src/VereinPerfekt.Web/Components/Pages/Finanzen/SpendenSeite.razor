@@ -22,8 +22,8 @@
     }
     @foreach (var s in a.Spenden)
     {
-        <details class="posten" @key="s.BuchungId">
-            <summary>@s.Tag.ToString("dd.MM."): @Geld.Text(s.BetragCent), @(s.Spender ?? s.Angaben) <span class="status @(s.SpendeId is null || s.Gedankt is null ? "offen" : "ok")">@(s.SpendeId is null ? "nicht zugeordnet" : s.Gedankt is null ? "noch nicht gedankt" : "gedankt")</span></summary>
+        <Dialogfenster @key="s.BuchungId"><Kopf>@s.Tag.ToString("dd.MM."): @Geld.Text(s.BetragCent), @(s.Spender ?? s.Angaben) <span class="status @(s.SpendeId is null || s.Gedankt is null ? "offen" : "ok")">@(s.SpendeId is null ? "nicht zugeordnet" : s.Gedankt is null ? "noch nicht gedankt" : "gedankt")</span></Kopf><ChildContent>
+            
             <p>@s.Angaben (Buchung B@(s.Nummer))@(s.Zweck is { } z ? $". Zweck: {z}" : "")@(s.Gedankt is { } g ? $". Gedankt am {g:dd.MM.yyyy}" : "")@(s.Bestaetigung is { } n ? $". Bestätigung Z{n}" : "")</p>
             @if (darfFuehren && s.SpendeId is { } id)
             {
@@ -73,8 +73,8 @@
                 }
                 <label>Zweck, falls gewünscht <input maxlength="200" @bind="zweck" /></label>
                 <label class="auswahl"><input type="checkbox" @bind="nennung" /> darf öffentlich genannt werden</label>
-                <details>
-                    <summary>Neu anlegen</summary>
+                <Dialogfenster Knopf="Neu anlegen" Neu>
+                    
                     <form class="formular" @onsubmit="() => AnlegenAsync(s)" @onsubmit:preventDefault>
                         <label class="auswahl"><input type="checkbox" @bind="istFirma" /> Firma oder Organisation</label>
                         @if (istFirma)
@@ -92,9 +92,9 @@
                         <label>Ort <input maxlength="100" required @bind="ort" /></label>
                         <button type="submit">Anlegen und zuordnen</button>
                     </form>
-                </details>
+                </Dialogfenster>
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
 
     <h2>Zuwendungsbestätigungen @jahr</h2>
@@ -118,8 +118,8 @@
     }
     @foreach (var b in a.Bestaetigungen)
     {
-        <details class="posten" @key="b.Id">
-            <summary>Z@(b.Nummer), @b.Name: @Geld.Text(b.BetragCent) @if (b.Zurueckgenommen) { <span class="status offen">zurückgenommen</span> }</summary>
+        <Dialogfenster @key="b.Id"><Kopf>Z@(b.Nummer), @b.Name: @Geld.Text(b.BetragCent) @if (b.Zurueckgenommen) { <span class="status offen">zurückgenommen</span> }</Kopf><ChildContent>
+            
             <form method="post" action="@($"finanzen/zuwendung/{b.Id}")">
                 <AntiforgeryToken />
                 <button type="submit" class="leise">Datei vom @b.Tag.ToString("dd.MM.yyyy") laden</button>
@@ -132,7 +132,7 @@
                     <button type="submit" class="leise">Zurücknehmen</button>
                 </form>
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
     <p><a href="finanzen/spenden/angaben">Angaben zur Gemeinnützigkeit und Dankesbrief</a></p>
 }
@@ -186,6 +186,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = aktion is null ? null : await aktion();

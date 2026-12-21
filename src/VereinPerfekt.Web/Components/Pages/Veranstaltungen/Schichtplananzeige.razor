@@ -32,22 +32,22 @@
                     </div>
                     @if (Plan.Leiten && z.NachweisFehlt)
                     {
-                        <details><summary aria-label="@($"Nachweis eintragen: {z.Name}")">Nachweis eintragen</summary>
+                        <Dialogfenster Knopf="Nachweis eintragen" Beschriftung="@($"Nachweis eintragen: {z.Name}")" Neu>
                             <form class="filter" @onsubmit="() => Aktion(() => Dienst.NachweisEintragenAsync(z.ZusageId, nachweisAb, nachweisBis))" @onsubmit:preventDefault>
                                 <label>Belehrt am <input type="date" required @bind="nachweisAb" /></label>
                                 <label>Gilt bis (leer = offen) <input type="date" @bind="nachweisBis" /></label>
                                 <button type="submit" class="leise">Nachweis gesehen</button>
                             </form>
-                        </details>
+                        </Dialogfenster>
                     }
                     @if (Plan.Leiten && s.Begonnen)
                     {
-                        <details><summary aria-label="@($"Zeit bestätigen: {z.Name}")">Zeit bestätigen</summary>
+                        <Dialogfenster Knopf="Zeit bestätigen" Beschriftung="@($"Zeit bestätigen: {z.Name}")">
                             <form class="filter" @onsubmit="() => Aktion(() => Dienst.ZeitBestaetigenAsync(z.ZusageId, (int)(stunden * 60)))" @onsubmit:preventDefault>
                                 <label>Stunden (0 = war nicht da) <input type="number" min="0" max="24" step="0.25" class="schmal" required @bind="stunden" /></label>
                                 <button type="submit" class="leise">Bestätigen</button>
                             </form>
-                        </details>
+                        </Dialogfenster>
                     }
                 }
                 @if (s.Eintragbar.Count > 0)
@@ -61,7 +61,7 @@
                 }
                 @if (Plan.Leiten)
                 {
-                    <details><summary aria-label="@($"Schicht bearbeiten: {s.Angaben.Titel}")">Bearbeiten</summary>
+                    <Dialogfenster Knopf="Bearbeiten" Beschriftung="@($"Schicht bearbeiten: {s.Angaben.Titel}")">
                         @if (!s.Begonnen)
                         {
                             <form class="filter" @onsubmit="() => Aktion(() => Dienst.EintragenAsync(s.Id, person ?? Guid.Empty))" @onsubmit:preventDefault>
@@ -71,7 +71,7 @@
                         }
                         <Schichtformular Angaben="s.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.AendernAsync(s.Id, e))" />
                         <button type="button" class="leise" @onclick="() => Aktion(() => Dienst.StreichenAsync(s.Id))">Schicht streichen</button>
-                    </details>
+                    </Dialogfenster>
                 }
             </li>
         }
@@ -79,16 +79,16 @@
 }
 @if (Plan.Leiten)
 {
-    <details><summary>Schicht ergänzen</summary><Schichtformular Angaben="neu" Knopf="In den Schichtplan" Speichern="e => Aktion(() => Dienst.AnlegenAsync(Id, e))" /></details>
+    <Dialogfenster Knopf="Schicht ergänzen" Neu><Schichtformular Angaben="neu" Knopf="In den Schichtplan" Speichern="e => Aktion(() => Dienst.AnlegenAsync(Id, e))" /></Dialogfenster>
     @if (Plan.Schichten.Any(s => !s.Begonnen && (s.Frei > 0 || s.ErsatzGesucht > 0)))
     {
-        <details><summary>Helfer anfragen</summary>
+        <Dialogfenster Knopf="Helfer anfragen">
             <p>Die Mitglieder bekommen die freien Schichten per Mail und als Mitteilung, bei Kindern die Eltern. Wer schon hilft, wird nicht gefragt.@(Plan.LetzteAnfrage is { } am ? $" Zuletzt gefragt am {Vereinszeit.Lokal(am):dd.MM.yyyy}." : "")</p>
             <form class="filter" @onsubmit="() => Aktion(() => Dienst.AnfragenAsync(Id, Guid.TryParse(einheit, out var e) ? e : Guid.Empty))" @onsubmit:preventDefault>
                 <label>Wen fragen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Plan.Anfragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
                 <button type="submit">Anfrage senden</button>
             </form>
-        </details>
+        </Dialogfenster>
     }
     @if (Plan.Schichten.Any(s => s.Vorbei && s.Helfer.Any(h => h.Minuten is null)))
     {

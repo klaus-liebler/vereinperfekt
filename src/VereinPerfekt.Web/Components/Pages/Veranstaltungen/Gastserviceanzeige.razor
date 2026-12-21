@@ -24,21 +24,21 @@
                                 <button type="button" class="leise" aria-label="@($"{a.Angaben.Name} von der Karte nehmen")" @onclick="() => Aktion(() => Dienst.SpeiseEntfernenAsync(a.Id))">Entfernen</button>
                             </span>
                         </div>
-                        <details><summary aria-label="@($"Ändern: {a.Angaben.Name}")">Ändern</summary><Speiseformular Angaben="a.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.SpeiseAendernAsync(a.Id, e))" /></details>
+                        <Dialogfenster Knopf="Ändern" Beschriftung="@($"Ändern: {a.Angaben.Name}")"><Speiseformular Angaben="a.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.SpeiseAendernAsync(a.Id, e))" /></Dialogfenster>
                     }
                     @if (s.Angaben.Art == Servicestellenart.Verkauf)
                     {
-                        <details><summary aria-label="@($"Speise oder Getränk ergänzen: {s.Angaben.Name}")">Speise oder Getränk ergänzen</summary><Speiseformular Angaben="LeereSpeise" Knopf="Auf die Karte" Speichern="e => Aktion(() => Dienst.SpeiseAnlegenAsync(s.Id, e))" /></details>
+                        <Dialogfenster Knopf="Speise oder Getränk ergänzen" Beschriftung="@($"Speise oder Getränk ergänzen: {s.Angaben.Name}")" Neu><Speiseformular Angaben="LeereSpeise" Knopf="Auf die Karte" Speichern="e => Aktion(() => Dienst.SpeiseAnlegenAsync(s.Id, e))" /></Dialogfenster>
                     }
-                    <details><summary aria-label="@($"Angaben ändern: {s.Angaben.Name}")">Angaben ändern</summary>
+                    <Dialogfenster Knopf="Angaben ändern" Beschriftung="@($"Angaben ändern: {s.Angaben.Name}")">
                         <Stellenformular Angaben="s.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.StelleAendernAsync(s.Id, e))" />
                         <button type="button" class="leise" aria-label="@($"{s.Angaben.Name} entfernen")" @onclick="() => Aktion(() => Dienst.StelleEntfernenAsync(s.Id))">Entfernen</button>
-                    </details>
+                    </Dialogfenster>
                 </li>
             }
         </ul>
     }
-    <details><summary>Stand, Ruheraum oder Fundbüro ergänzen</summary><Stellenformular Angaben="LeereStelle" Knopf="Ergänzen" Speichern="e => Aktion(() => Dienst.StelleAnlegenAsync(Id, e))" /></details>
+    <Dialogfenster Knopf="Stand, Ruheraum oder Fundbüro ergänzen" Neu><Stellenformular Angaben="LeereStelle" Knopf="Ergänzen" Speichern="e => Aktion(() => Dienst.StelleAnlegenAsync(Id, e))" /></Dialogfenster>
 </section>
 
 @code {

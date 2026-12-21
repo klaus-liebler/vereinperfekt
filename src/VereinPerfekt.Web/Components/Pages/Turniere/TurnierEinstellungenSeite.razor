@@ -50,9 +50,9 @@ else if (Ansicht is { } a && leiten is not null)
             <p>Die Vereine können das über ihren Meldelink auch selbst eintragen. Bitte nur Wappen hochladen, denen der Verein zugestimmt hat. Einen eigenen Tor-Jingle je Mannschaft gibt es in der <a href="turniere/@a.Id/regie">Hallenregie</a>.</p>
             @foreach (var g in gastzeichen)
             {
-                <details @key="g.OrganisationId"><summary><Wappen Zeichen="g.Ansicht" /> @g.Verein@(g.Ansicht.Schlachtruf is { } r ? $": „{r}“" : "")</summary>
+                <Dialogfenster @key="g.OrganisationId"><Kopf><Wappen Zeichen="g.Ansicht" /> @g.Verein@(g.Ansicht.Schlachtruf is { } r ? $": „{r}“" : "")</Kopf><ChildContent>
                     <Zeichenformular Pflege="g" Wappen="(inhalt, rechte) => AusfuehrenAsync(() => Zeichen.GastWappenAsync(Id, g.OrganisationId!.Value, inhalt, rechte))" Speichern="(farbe, ruf) => AusfuehrenAsync(() => Zeichen.GastSpeichernAsync(Id, g.OrganisationId!.Value, farbe, ruf))" />
-                </details>
+                </ChildContent></Dialogfenster>
             }
         </section>
     }
@@ -242,6 +242,7 @@ else if (Ansicht is { } a && leiten is not null)
     private Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion) => AendernUndLadenAsync(async () =>
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = await aktion();

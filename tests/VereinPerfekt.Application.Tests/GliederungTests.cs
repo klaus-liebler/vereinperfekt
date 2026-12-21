@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Verein;
+using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
@@ -51,11 +52,11 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Pflege(db, Jonas).ZuordenbareAsync(neu.Wert, A)).ShouldNotContain(z => z.PersonId == ida);
 
         var ab = Heute.AddMonths(2);
-        await dienst.AendernAsync(neu.Wert, "Fußball C-Jugend", fussball, ab, A);
+        await dienst.AendernAsync(neu.Wert, "Fußball C-Jugend", Einheitsart.Gruppe, ab, A);
         var zeile = (await dienst.LadenAsync(A)).Zeilen.Single(z => z.Id == neu.Wert);
-        (zeile.Name, zeile.Tiefe, zeile.Mitglieder).ShouldBe(("Fußball D-Jugend", 1, 2));
+        (zeile.Name, zeile.Tiefe, zeile.Mitglieder).ShouldBe(("Fußball D-Jugend", 2, 2));
         zeile.Hinweise.ShouldBe([$"heißt ab {ab:dd.MM.yyyy} Fußball C-Jugend"]);
-        (await FehlerAsync(() => dienst.AendernAsync(neu.Wert, "Anders", fussball, Heute, A))).ShouldBe("SCHON_GEPLANT");
+        (await FehlerAsync(() => dienst.AendernAsync(neu.Wert, "Anders", Einheitsart.Gruppe, Heute, A))).ShouldBe("SCHON_GEPLANT");
         // Auch ein erst geplanter Name ist vergeben.
         (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Gruppe, "Fußball C-Jugend", fussball, Heute, A))).ShouldBe("NAME_VERGEBEN");
     }
@@ -70,16 +71,18 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var jugend = await EinheitAsync(db, "Fußball E-Jugend");
         var fussball = await EinheitAsync(db, "Fußball");
         var unter = (await dienst.AnlegenAsync(Einheitsart.Gruppe, "Torwarttraining", jugend, Heute, A)).Wert;
-        (await FehlerAsync(() => dienst.AendernAsync(jugend, "Fußball E-Jugend", unter, Heute, A))).ShouldBe("KREIS");
-        (await FehlerAsync(() => dienst.AendernAsync(jugend, "Fußball E-Jugend", jugend, Heute, A))).ShouldBe("KREIS");
-        (await FehlerAsync(() => dienst.AendernAsync(fussball, "Fußball", schach, Heute, A))).ShouldBe("EINORDNUNG_UNGUELTIG");
+        (await FehlerAsync(() => dienst.UmhaengenAsync(jugend, unter, Heute, A))).ShouldBe("KREIS");
+        (await FehlerAsync(() => dienst.UmhaengenAsync(jugend, jugend, Heute, A))).ShouldBe("KREIS");
+        (await FehlerAsync(() => dienst.UmhaengenAsync(fussball, unter, Heute, A))).ShouldBe("KREIS");
+        var vorstand = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Gremium).Select(e => e.EinheitId).FirstAsync(A);
+        (await FehlerAsync(() => dienst.UmhaengenAsync(fussball, vorstand, Heute, A))).ShouldBe("NICHT_HIER");
 
         // Ein Kreis entsteht auch gegen schon geplante Änderungen nicht.
-        await dienst.AendernAsync(unter, "Torwarttraining", schach, Heute.AddDays(30), A);
-        await dienst.AendernAsync(jugend, "Fußball E-Jugend", unter, Heute.AddDays(40), A);
-        (await FehlerAsync(() => dienst.AendernAsync(unter, "Torwarttraining", jugend, Heute.AddDays(50), A))).ShouldBe("KREIS");
+        await dienst.UmhaengenAsync(unter, schach, Heute.AddDays(30), A);
+        await dienst.UmhaengenAsync(jugend, unter, Heute.AddDays(40), A);
+        (await FehlerAsync(() => dienst.UmhaengenAsync(unter, jugend, Heute.AddDays(50), A))).ShouldBe("KREIS");
 
-        var schritte = await dienst.AendernAsync(jugend, "Fußball E-Jugend", schach, Heute.AddDays(40), A);
+        var schritte = await dienst.UmhaengenAsync(jugend, schach, Heute.AddDays(40), A);
         schritte.Hauptschritt!.Text.ShouldBe("In Schach aufnehmen");
     }
 
@@ -98,11 +101,25 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await dienst.LeitungBeendenAsync(neu, lena, Rolle.Uebungsleitung, Heute, A);
         (await db.Gueltig<Funktion>(Heute.AddDays(1)).AnyAsync(f => f.PersonId == lena && f.EinheitId == neu, A)).ShouldBeFalse();
 
-        (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Abteilung, "Boule", inklusion, Heute, A))).ShouldBe("NICHT_VERWALTEND");
+        // Auch weiter unten: eine Abteilung in der Abteilung, darin eine Gruppe, und umgehängt wird nur im eigenen Teilbaum
+        var boule = (await dienst.AnlegenAsync(Einheitsart.Abteilung, "Boule", inklusion, Heute, A)).Wert;
+        var offen = (await dienst.AnlegenAsync(Einheitsart.Gruppe, "Boule offen", boule, Heute, A)).Wert;
+        await dienst.UmhaengenAsync(neu, offen, Heute, A);
+        var stand = (await dienst.LadenAsync(A)).Zeilen;
+        stand.Single(z => z.Id == neu).Tiefe.ShouldBe(4);
+        stand.Where(z => z.DarfAendern.Erlaubt).Select(z => z.Id).ShouldBe(stand.SkipWhile(z => z.Id != inklusion).Skip(1).TakeWhile(z => z.Tiefe > 1).Select(z => z.Id));
+        (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Abteilung, "Darts", stand[0].Id, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
+        (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gremium, Heute, A))).ShouldBe("ART_UNGUELTIG");
+        await dienst.LeitungEintragenAsync(boule, lena, Rolle.Abteilungsleitung, Heute, A);
+        (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gruppe, Heute, A))).ShouldBe("LEITUNG_PASST_NICHT");
+        // Lena leitet jetzt Boule und alles darunter, aber nicht Boule selbst
+        (await FehlerAsync(() => Dienst(db, lena).AendernAsync(boule, "Pétanque", Einheitsart.Abteilung, Heute, A))).ShouldBe("NICHT_VERWALTEND");
+        await Dienst(db, lena).AendernAsync(neu, "Rollstuhl-Boule", Einheitsart.Gruppe, Heute, A);
+        (await Versammlungsrechte.EinheitenAsync(db, petra, Heute, A))!.ShouldContain(boule);
         (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Gruppe, "Blitzschach", schach, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
-        (await FehlerAsync(() => dienst.AendernAsync(jugend, "Meine", inklusion, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
-        (await FehlerAsync(() => dienst.AendernAsync(neu, "Rollstuhlbasketball", schach, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
-        (await FehlerAsync(() => dienst.AendernAsync(inklusion, "Neuer Name", schach, Heute, A))).ShouldBe("NICHT_VERWALTEND");
+        (await FehlerAsync(() => dienst.UmhaengenAsync(jugend, inklusion, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
+        (await FehlerAsync(() => dienst.UmhaengenAsync(neu, schach, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
+        (await FehlerAsync(() => dienst.AendernAsync(inklusion, "Neuer Name", Einheitsart.Abteilung, Heute, A))).ShouldBe("NICHT_VERWALTEND");
         (await FehlerAsync(() => dienst.LeitungEintragenAsync(inklusion, lena, Rolle.Abteilungsleitung, Heute, A))).ShouldBe("NICHT_VERWALTEND");
         (await FehlerAsync(() => dienst.LeitungEintragenAsync(neu, lena, Rolle.Vorstand, Heute, A))).ShouldBe("ROLLE_UNGUELTIG");
         // Übungsleitungen sehen freigegebene Teilhabeprofile, deshalb trägt sich niemand selbst ein.
@@ -111,6 +128,35 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await FehlerAsync(() => Pflege(db, petra).ZuordnenAsync(neu, [lena], Heute, A))).ShouldBe("NICHT_VERWALTEND");
         var ida = await PersonAsync(db, "Brinkmann", "Ida");
         (await FehlerAsync(() => Dienst(db, ida).LadenAsync(A))).ShouldBe("KEINE_FUNKTION");
+    }
+
+    [Fact]
+    public async Task Umhaengen_ab_einem_Tag_und_jede_Person_zaehlt_einmal()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var dienst = Dienst(db, Jonas);
+        var verein = (await dienst.LadenAsync(A)).VereinId;
+        var sport = (await dienst.AnlegenAsync(Einheitsart.Abteilung, "Ballsport", verein, Heute, A)).Wert;
+        var volleyball = (await dienst.AnlegenAsync(Einheitsart.Abteilung, "Volleyball", sport, Heute, A)).Wert;
+        var damen = (await dienst.AnlegenAsync(Einheitsart.Gruppe, "Volleyball Damen", volleyball, Heute, A)).Wert;
+        var (ida, sophie) = (await PersonAsync(db, "Brinkmann", "Ida"), await PersonAsync(db, "Terhorst", "Sophie"));
+        // Eine Gruppe bringt alles mit, worunter sie steht
+        await Pflege(db, Jonas).ZuordnenAsync(damen, [ida], Heute, A);
+        await Pflege(db, Jonas).ZuordnenAsync(volleyball, [sophie], Heute, A);
+        var zeile = (await dienst.LadenAsync(A)).Zeilen.Single(z => z.Id == sport);
+        (zeile.Mitglieder, zeile.NurDarunter).ShouldBe((2, 0));
+
+        var ab = Heute.AddMonths(1);
+        var schach = await EinheitAsync(db, "Schach");
+        (await dienst.UmhaengenAsync(volleyball, schach, ab, A)).Hauptschritt!.Text.ShouldBe("In Schach aufnehmen");
+        var stand = (await dienst.LadenAsync(A)).Zeilen;
+        stand.Single(z => z.Id == volleyball).Ueber.ShouldBe(sport);
+        stand.Single(z => z.Id == volleyball).Hinweise.ShouldBe([$"gehört ab {ab:dd.MM.yyyy} zu Schach"]);
+        (await db.Gueltig<Einheitsangaben>(ab).SingleAsync(e => e.EinheitId == volleyball, A)).UebergeordneteEinheitId.ShouldBe(schach);
+        (await db.Gueltig<Einheitsangaben>(ab).SingleAsync(e => e.EinheitId == damen, A)).UebergeordneteEinheitId.ShouldBe(volleyball);
+        (stand[0].Art, stand[0].Tiefe).ShouldBe((Einheitsart.Verein, 0));
+        stand.Single(z => z.Name == "Fußball E-Jugend").Termine.ShouldNotBeEmpty();
     }
 
     [Fact]

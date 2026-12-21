@@ -7,7 +7,7 @@
 @* Zuständige für ganze Bereiche: je Raumart oder je Inventarkategorie. Nur sichtbar, wer sie festlegen darf. *@
 @if (personen.Count > 0)
 {
-    <details class="posten"><summary>Zuständige für ganze Bereiche</summary>
+    <Dialogfenster Knopf="Zuständige für ganze Bereiche">
         <FehlerHinweis Fehler="Fehler" />
         <NaechsteSchritteAnzeige Schritte="Schritte" />
         <p class="fussnote">Sie bekommen Mängel gemeldet, wenn am Objekt selbst niemand eingetragen ist. Sonst gilt die Rolle „Räume und Inventar“, danach Geschäftsführung und Vorstand.</p>
@@ -16,7 +16,7 @@
             @if (Raeume) { <label>Bereich <select @bind="raumart">@foreach (var a in Enum.GetValues<Raumart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label> }
             else { <label>Bereich <select @bind="kategorie">@foreach (var a in Enum.GetValues<Inventarkategorie>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label> }
         </Personwahl>
-    </details>
+    </Dialogfenster>
 }
 
 @code {

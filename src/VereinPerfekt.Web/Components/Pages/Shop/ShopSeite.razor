@@ -30,7 +30,7 @@
     {
         @if (fertig is { } seite)
         {
-            <p class="naechste-schritte" role="status">@meldung</p>
+            <p class="naechste-schritte" role="status" data-webkern-erfolg="@meldung">@meldung</p>
             <p><a class="knopf" href="@Navigation.ToAbsoluteUri(seite.TrimStart('/'))" target="_top">@(zahlweg == Zahlweg.Online ? "Weiter zum Bezahlen" : "Zu meiner Bestellung")</a></p>
         }
         else if (!s.Offen.Erlaubt)

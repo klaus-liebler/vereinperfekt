@@ -33,7 +33,7 @@
                 <p class="fussnote">@v.Ab.ToString("dd.MM.yyyy") bis @v.LetzterTag.ToString("dd.MM.yyyy") · @Geld.Text(v.JahresbetragCent) im Jahr · @(v.LeistungenOffen == 0 ? "alle Gegenleistungen nachgewiesen" : $"{v.LeistungenOffen} von {v.LeistungenGesamt} Gegenleistungen offen")</p></li>
         }
     </ul>
-    <details><summary>Vertrag anlegen</summary>
+    <Dialogfenster Knopf="Vertrag anlegen" Neu>
         @if (pakete.Count == 0) { <p>Dafür braucht es zuerst ein <a href="sponsoren/pakete">Sponsoringpaket</a>.</p> }
         else
         {
@@ -46,7 +46,7 @@
                 <button type="submit">Vertrag anlegen</button>
             </form>
         }
-    </details>
+    </Dialogfenster>
     <h2>Kontakte</h2>
     <form class="formular" @onsubmit="KontaktAsync" @onsubmit:preventDefault>
         <label>Anlass <select @bind="anlass">@foreach (var a in Enum.GetValues<Kontaktanlass>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
@@ -71,7 +71,7 @@
                 <button type="button" class="leise" aria-label="@($"{a.Name} entfernen")" @onclick="() => AusfuehrenAsync(() => Dienst.AnsprechpartnerEntfernenAsync(a.Id))">Entfernen</button></li>
         }
     </ul>
-    <details><summary>Ansprechpartner hinzufügen</summary>
+    <Dialogfenster Knopf="Ansprechpartner hinzufügen" Neu>
         <form class="formular" @onsubmit="PartnerAsync" @onsubmit:preventDefault>
             <label>Vorname <input maxlength="100" required @bind="vorname" /></label>
             <label>Nachname <input maxlength="100" required @bind="nachname" /></label>
@@ -80,9 +80,9 @@
             <label>Mail <input type="email" maxlength="200" @bind="mail" /></label>
             <button type="submit">Hinzufügen</button>
         </form>
-    </details>
+    </Dialogfenster>
     <h2>Angaben</h2>
-    <details><summary>Anschrift und Zuständigkeit</summary>
+    <Dialogfenster Knopf="Anschrift und Zuständigkeit">
         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AendernAsync(Id, new(name, strasse, plz, ort, Guid.TryParse(betreuung, out var b) ? b : null)))" @onsubmit:preventDefault>
             <label>Name <input maxlength="200" required @bind="name" /></label>
             <label>Straße und Hausnummer <input maxlength="100" @bind="strasse" /></label>
@@ -91,11 +91,11 @@
             <label>Zuständig bei uns <select @bind="betreuung"><option value="">noch niemand</option>@foreach (var p in s.Waehlbar) { <option value="@p.Id">@p.Name</option> }</select></label>
             <button type="submit">Speichern</button>
         </form>
-    </details>
-    <details><summary>Logo</summary>
+    </Dialogfenster>
+    <Dialogfenster Knopf="Logo">
         <p>Das Logo läuft auf den Turnier-Monitoren, solange ein Vertrag das vorsieht.</p>
         <Fotowahl Adresse="@(s.LogoBildId is { } bild ? $"sponsoren/bild/{bild}" : null)" Alternativtext="@s.LogoText" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.LogoAsync(Id, inhalt, alt))" />
-    </details>
+    </Dialogfenster>
 }
 
 @code {

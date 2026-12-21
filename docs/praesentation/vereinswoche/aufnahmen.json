@@ -68,7 +68,7 @@
  {"tag": "donnerstag", "uhr": "2027-04-29T21:15:00+02:00"},
  {"tag": "donnerstag", "datei": "do-sitzung.png", "konto": "ute.hoffmann", "pfad": "ziel:sitzung"},
  {"tag": "donnerstag", "datei": "do-beschluesse.png", "konto": "anna.brinkmann", "pfad": "/beschluesse", "app": true},
- {"tag": "donnerstag", "datei": "do-satzung.png", "konto": "anna.brinkmann", "pfad": "ziel:satzung", "app": true, "klick": ["Fassungen vergleichen"], "scroll": "Fassungen vergleichen"},
+ {"tag": "donnerstag", "datei": "do-satzung.png", "konto": "anna.brinkmann", "pfad": "ziel:satzung", "app": true, "scroll": "Fassungen vergleichen"},
  {"tag": "freitag", "uhr": "2027-04-30T19:15:00+02:00", "szenario": "freitag"},
  {"tag": "freitag", "datei": "fr-einlass.png", "konto": "ute.hoffmann", "pfad": "ziel:haupt", "hoehe": 1000},
  {"tag": "freitag", "datei": "fr-check-in.png", "konto": "anna.brinkmann", "pfad": "ziel:einlass", "app": true},

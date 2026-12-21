@@ -1,7 +1,7 @@
 @* Folgeschritte nach einer Aktion (Q-01, Muster VhsPerfekt): Meldung und Links, der Hauptschritt hervorgehoben. *@
 @if (Schritte is not null)
 {
-    <div class="naechste-schritte" role="status">
+    <div class="naechste-schritte" role="status" data-webkern-erfolg="@System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Schritte)">
         <p>@Schritte.Meldung</p>
         <ul>
             @foreach (var s in Schritte.Schritte)

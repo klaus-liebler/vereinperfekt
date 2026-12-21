@@ -17,8 +17,8 @@
         <li @key="z.Id"><p><strong>@z.Person</strong>, @AbrechnungsDienst.Monatsname(z.Monat)@(z.SummeCent is { } c ? $", {Geld.Text(c)}" : "")</p>
             <Abrechnungsposten Zeile="z" />
             <p class="knopfreihe"><button type="button" aria-label="@($"{z.Person}, {AbrechnungsDienst.Monatsname(z.Monat)} freigeben")" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(z.Id))">Freigeben</button></p>
-            <details><summary>Zurückgeben</summary>
-                <form class="filter" @onsubmit="() => ZurueckAsync(z.Id)" @onsubmit:preventDefault><label>Was stimmt nicht? <input maxlength="400" required @bind="grund" /></label><button type="submit" class="leise">Zurückgeben</button></form></details></li>
+            <Dialogfenster Knopf="Zurückgeben">
+                <form class="filter" @onsubmit="() => ZurueckAsync(z.Id)" @onsubmit:preventDefault><label>Was stimmt nicht? <input maxlength="400" required @bind="grund" /></label><button type="submit" class="leise">Zurückgeben</button></form></Dialogfenster></li>
     }
 </ul>
 
@@ -40,6 +40,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = await aktion();

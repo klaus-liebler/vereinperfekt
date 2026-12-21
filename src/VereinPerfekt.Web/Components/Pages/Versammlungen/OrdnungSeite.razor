@@ -23,20 +23,20 @@
         {
             <section class="posten">
                 <h2>Entwurf</h2>
-                <details open="@schreiben"><summary>Wortlaut bearbeiten</summary>
+                <Dialogfenster Knopf="Wortlaut bearbeiten" Offen="@schreiben">
                     <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EntwurfSpeichernAsync(Id, text))" @onsubmit:preventDefault>
                         <label>Wortlaut <textarea rows="16" maxlength="200000" required @bind="text"></textarea></label>
                         <p class="fussnote">Jede Zeile, die mit „§“ beginnt, wird eine Überschrift.</p>
                         <button type="submit">Entwurf speichern</button>
                     </form>
-                </details>
+                </Dialogfenster>
                 @if (entwurf is not null)
                 {
                     <div class="knopfreihe">
                         <form method="post" action="ordnungen/fassung/@entwurf.Id/pdf" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Entwurf als PDF</button></form>
                         <button type="button" data-webkern-rueckfrage="Der Text des Entwurfs geht verloren." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EntwurfVerwerfenAsync(entwurf.Id))">Entwurf verwerfen</button>
                     </div>
-                    <details><summary>Zur Abstimmung in eine Versammlung geben</summary>
+                    <Dialogfenster Knopf="Zur Abstimmung in eine Versammlung geben">
                         @if (punkte.Count == 0)
                         {
                             <p>Es gibt keine kommende Versammlung mit einem passenden Punkt. <a href="veranstaltungen/neu?vorlage=versammlung">Versammlung vorbereiten</a></p>
@@ -48,10 +48,10 @@
                                 <button type="submit">Als Unterlage ablegen</button>
                             </form>
                         }
-                    </details>
-                    <details><summary>In Kraft setzen</summary>
+                    </Dialogfenster>
+                    <Dialogfenster Knopf="In Kraft setzen">
                         <Inkraftsetzung @key="entwurf.Id" Satzung="@(a.Art == Ordnungsart.Satzung)" Speichern="(ab, b, am, von, e, ohne) => AusfuehrenAsync(() => Dienst.InKraftSetzenAsync(entwurf.Id, ab, b, am, von, e, ohne))" />
-                    </details>
+                    </Dialogfenster>
                 }
             </section>
         }
@@ -59,7 +59,7 @@
 
     @if (a.Fassungen.Count > 1)
     {
-        <details open="@(entwurf is not null)"><summary>Fassungen vergleichen</summary>
+        <section class="flaeche"><h2>Fassungen vergleichen</h2>
             <div class="filter">
                 <label>Von <select @bind="alt">@foreach (var f in a.Fassungen) { <option value="@f.Id">@Name(f)</option> }</select></label>
                 <label>Nach <select @bind="neu">@foreach (var f in a.Fassungen) { <option value="@f.Id">@Name(f)</option> }</select></label>
@@ -74,7 +74,7 @@
                 }
                 @if (zeilen.All(z => z.All(s => s.Art == Aenderungsart.Gleich))) { <p>Kein Unterschied.</p> }
             }
-        </details>
+        </section>
     }
 
     @if (a.Fassungen.Count(f => !f.Entwurf) > 1)
@@ -115,6 +115,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             if (aktion is not null)

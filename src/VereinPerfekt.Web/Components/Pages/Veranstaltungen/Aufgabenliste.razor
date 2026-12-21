@@ -20,7 +20,7 @@
             </div>
             @if (z.Aendern && !z.Erledigt)
             {
-                <details><summary aria-label="@($"Ändern: {z.Angaben.Text}")">Ändern</summary>
+                <Dialogfenster Knopf="Ändern" Beschriftung="@($"Ändern: {z.Angaben.Text}")">
                     <Aufgabenformular Angaben="z.Angaben" Programm="Programm" Waehlbar="Waehlbar" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.AendernAsync(z.Id, e))" />
                     <div class="knopfreihe">
                         @if (Sortierbar)
@@ -30,7 +30,7 @@
                         }
                         <button type="button" class="leise" aria-label="@($"Streichen: {z.Angaben.Text}")" @onclick="() => Aktion(() => Dienst.EntfernenAsync(z.Id))">Streichen</button>
                     </div>
-                </details>
+                </Dialogfenster>
             }
         </li>
     }

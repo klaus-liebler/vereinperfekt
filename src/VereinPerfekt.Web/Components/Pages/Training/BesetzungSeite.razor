@@ -35,8 +35,8 @@
                             </form>
                         </div>
                     }
-                    <details>
-                        <summary>Besetzen oder streichen</summary>
+                    <Dialogfenster Knopf="Besetzen oder streichen">
+                        
                         <form class="formular" method="post" @formname="@($"besetzen-{p.Id:N}")" @onsubmit="() => BesetzenAsync(p.Id)">
                             <AntiforgeryToken />
                             <label>Person
@@ -55,7 +55,7 @@
                             <AntiforgeryToken />
                             <button type="submit" class="leise" aria-label="@($"{p.Name} streichen")">streichen</button>
                         </form>
-                    </details>
+                    </Dialogfenster>
                 </li>
             }
         </ul>
@@ -75,8 +75,8 @@
                 <li>
                     <strong>@x.Titel</strong>
                     <p>@(x.Posten.Count == 0 ? "ganze Gruppe" : string.Join(", ", a.Posten.Where(p => x.Posten.Contains(p.Id)).Select(p => p.Name)))</p>
-                    <details>
-                        <summary>Wer kommt vor?</summary>
+                    <Dialogfenster Knopf="Wer kommt vor?">
+                        
                         <form class="formular" method="post" @formname="@($"abschnitt-{x.Id:N}")" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbschnittBesetzenAsync(x.Id, Gewaehlt()))">
                             <AntiforgeryToken />
                             <fieldset>
@@ -92,7 +92,7 @@
                             <AntiforgeryToken />
                             <button type="submit" class="leise" aria-label="@($"{x.Titel} streichen")">streichen</button>
                         </form>
-                    </details>
+                    </Dialogfenster>
                 </li>
             }
         </ul>

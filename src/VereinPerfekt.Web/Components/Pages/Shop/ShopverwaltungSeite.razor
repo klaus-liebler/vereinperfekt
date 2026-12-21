@@ -54,7 +54,7 @@
         }
     </details>
 
-    <details class="posten" open="@(a.Einstellung is null)"><summary>Einstellungen</summary>
+    <Dialogfenster Knopf="Einstellungen">
         <form class="formular" @onsubmit="EinstellenAsync" @onsubmit:preventDefault>
             <label class="auswahl"><input type="checkbox" @bind="offen" /> Shop ist geöffnet</label>
             <label>Abholung: wo und wann? <input maxlength="400" required @bind="abholung" placeholder="z. B. dienstags 18 bis 19 Uhr in der Geschäftsstelle" /></label>
@@ -72,7 +72,7 @@
         <h3>Auf der Vereinswebsite</h3>
         <p>Dieser Code zeigt den Shop direkt auf der Seite. Die Website muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
         <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{Navigation.BaseUri}einbetten/verein.js\" defer></script>\n<verein-shop></verein-shop>")</textarea>
-    </details>
+    </Dialogfenster>
 }
 
 @code {

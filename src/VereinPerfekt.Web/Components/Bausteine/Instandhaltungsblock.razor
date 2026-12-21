@@ -6,16 +6,16 @@
     @if (Stand.Maengel.Count == 0) { <p>Keine offenen Mängel.</p> }
     <Mangelliste Maengel="Stand.Maengel.Select(m => m.Posten() with { Wo = null }).ToList()" Listenklasse="fundliste" Formularklasse="formular"
                  Schritt="@(Stand.Bearbeiten ? m => Aktion(() => Dienst.SchrittAsync(m.Id, m.Nach, m.Bemerkung)) : null)" Zusatz="Zusatz" />
-    <details class="posten" open="@Melden"><summary>Mangel melden</summary>
+    <Dialogfenster Knopf="Mangel melden" Offen="@Melden" Neu>
         <Mangelmeldung Adresse="@Mangelschnittstelle.Meldeadresse(Stand.Code)" Formularklasse="formular" Gemeldet="() => Aktion(null)"
-                       Sperrfrage="@(Stand.Ziel.RaumId is null ? "Nicht mehr benutzen, bis es repariert ist" : "Der Raum sollte bis zur Reparatur nicht benutzt werden")" /></details>
+                       Sperrfrage="@(Stand.Ziel.RaumId is null ? "Nicht mehr benutzen, bis es repariert ist" : "Der Raum sollte bis zur Reparatur nicht benutzt werden")" /></Dialogfenster>
 </section>
 @if (Stand.Bearbeiten || Stand.Pruefungen.Count > 0)
 {
     <section aria-labelledby="pruefungen"><h2 id="pruefungen">Prüfungen und Wartung</h2>
         @if (Stand.Bearbeiten)
         {
-            <Pruefliste Pruefungen="Stand.Pruefungen.Select(p => p.Posten()).ToList()" Heute="Dienst.Heute" Listenklasse="fundliste" Formularklasse="formular" Klappklasse="posten"
+            <Pruefliste Pruefungen="Stand.Pruefungen.Select(p => p.Posten()).ToList()" Heute="Dienst.Heute" Listenklasse="fundliste" Formularklasse="formular"
                         Eintragen="p => Aktion(() => Dienst.GeprueftAsync(p.Id, p.Am, p.Bestanden, p.Befund))" Beenden="id => Aktion(() => Dienst.PrueffristBeendenAsync(id))"
                         Hinzufuegen="f => Aktion(() => Dienst.PrueffristAsync(Stand.Ziel, f.Name, f.Frist))" />
             <p class="fussnote">⚑ Welche Fristen gelten, sagen Hersteller, Versicherung und Unfallkasse.</p>

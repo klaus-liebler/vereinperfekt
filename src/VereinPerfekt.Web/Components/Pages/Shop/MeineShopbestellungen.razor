@@ -9,7 +9,7 @@
 <PageTitle>Meine Bestellungen – VereinPerfekt</PageTitle>
 <h1>Meine Bestellungen<small>Vereinsshop</small></h1>
 @if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Den Betrag finden Sie unter <a href="beitraege">Meine Beiträge</a>.</p> }
-@if (meldung is not null) { <p class="naechste-schritte" role="status">@meldung</p> }
+@if (meldung is not null) { <p class="naechste-schritte" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />
 <p><a class="knopf" href="shop">Zum Shop</a></p>
 @if (liste is { Count: 0 }) { <p>Sie haben noch nichts bestellt.</p> }
@@ -35,6 +35,7 @@
     private async Task AbbestellenAsync(Meinebestellung b)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             meldung = (await Dienst.AbbestellenAsync(b.Id)).Meldung;

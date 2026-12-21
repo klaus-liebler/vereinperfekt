@@ -70,11 +70,12 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var einheiten = await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().ToListAsync(abbruch);
         var namen = einheiten.ToDictionary(e => e.EinheitId, e => e.Name);
         var verein = einheiten.FirstOrDefault(e => e.Art == Einheitsart.Verein)?.Name ?? "Verein";
-        var wahl = einheiten.Where(e => e.Art is Einheitsart.Abteilung or Einheitsart.Gruppe)
-            .OrderBy(e => e.Art == Einheitsart.Gruppe ? namen.GetValueOrDefault(e.UebergeordneteEinheitId ?? Guid.Empty, e.Name) : e.Name, StringComparer.CurrentCulture)
+        string? Ueber(Einheitsangaben e) => e.UebergeordneteEinheitId is { } u && (e.Art == Einheitsart.Gruppe || einheiten.Any(x => x.EinheitId == u && x.Art != Einheitsart.Verein)) ? namen.GetValueOrDefault(u) : null;
+        var wahl = einheiten.Where(e => e.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble)
+            .OrderBy(e => Ueber(e) ?? e.Name, StringComparer.CurrentCulture)
             .ThenBy(e => e.Art).ThenBy(e => e.Name, StringComparer.CurrentCulture)
             .Select(e => new AbteilungWahl(e.EinheitId, e.Name, Schluessel(e.Name),
-                e.Art == Einheitsart.Gruppe && e.UebergeordneteEinheitId is { } u ? namen.GetValueOrDefault(u) : null))
+                Ueber(e)))
             .ToList();
         return new Antragsformular(verein, wahl, Antragsregeln.Fassung, Volljaehrig);
     }

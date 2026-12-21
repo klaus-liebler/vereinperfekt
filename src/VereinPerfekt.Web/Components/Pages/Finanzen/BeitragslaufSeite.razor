@@ -27,8 +27,8 @@
     }
     @foreach (var x in a.Forderungen)
     {
-        <details class="posten">
-            <summary>Nr. @x.Nummer, @x.Zahler: @Geld.Text(x.SummeCent)@(x.Storniert ? " (storniert)" : "")</summary>
+        <Dialogfenster><Kopf>Nr. @x.Nummer, @x.Zahler: @Geld.Text(x.SummeCent)@(x.Storniert ? " (storniert)" : "")</Kopf><ChildContent>
+            
             <PostenTabelle Zeilen="x.Positionen" />
             @if (!x.Storniert && a.DarfFuehren.Erlaubt)
             {
@@ -37,7 +37,7 @@
                     <button type="submit" class="leise" aria-label="@($"Forderung {x.Nummer} stornieren")">stornieren</button>
                 </form>
             }
-        </details>
+        </ChildContent></Dialogfenster>
     }
 }
 
@@ -72,6 +72,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = await aktion();

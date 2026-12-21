@@ -58,11 +58,11 @@
             @if (a.Leiten.Erlaubt)
             {
                 <Auszaehlung @key="laufend.Id" Abstimmung="laufend" Speichern="(z, _) => AusfuehrenAsync(() => Dienst.AbstimmungBeendenAsync(laufend.Id, z))" />
-                <details><summary>Abstimmung gilt nicht</summary>
+                <Dialogfenster Knopf="Abstimmung gilt nicht">
                     <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbstimmungVerwerfenAsync(laufend.Id, grund))" @onsubmit:preventDefault>
                         <label>Grund <input maxlength="200" required @bind="grund" /></label><button type="submit" class="leise">Verwerfen</button>
                     </form>
-                </details>
+                </Dialogfenster>
             }
         </section>
     }
@@ -90,7 +90,7 @@
             <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{Navigation.BaseUri}versammlungen/{Id}/sitzung?code={einlass}")" alt="QR-Code für den Check-in" width="200" height="200" /></p>
             <p>Code zum Abtippen: <strong>@einlass</strong></p>
         </details>
-        <details><summary>Anwesende (@a.Anwesende.Count)</summary>
+        <Dialogfenster Klasse="leise"><Kopf>Anwesende (@a.Anwesende.Count)</Kopf><ChildContent>
             <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.EintragenAsync(Id, person ?? Guid.Empty, vollmacht, online))" @onsubmit:preventDefault>
                 <Auswahlfeld Bezeichnung="Person" Eintraege="a.Fehlende.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 @if (a.Vollmachten > 0)
@@ -108,7 +108,7 @@
                         <button type="button" class="leise" aria-label="@($"{p.Name} abmelden")" @onclick="() => AusfuehrenAsync(() => Dienst.GegangenAsync(Id, p.TeilnahmeId))">Abmelden</button></p></li>
                 }
             </ul>
-        </details>
+        </ChildContent></Dialogfenster>
     }
 
     <h2>Tagesordnung</h2>
@@ -136,19 +136,19 @@
                     @if (p.ZuSpaet && !a.Punkte.All(x => x.ZuSpaet)) { <p class="hinweis">Dieser Punkt stand nicht rechtzeitig in der Einladung. Beschlüsse dazu sind anfechtbar.</p> }
                     @if (p.Stand != Punktstand.Vertagt && a.OffeneAbstimmung is null)
                     {
-                        <details><summary>@(p.Art == Punktart.Wahl ? "Wahl eröffnen" : "Abstimmen lassen")</summary>
+                        <Dialogfenster Klasse="leise"><Kopf>@(p.Art == Punktart.Wahl ? "Wahl eröffnen" : "Abstimmen lassen")</Kopf><ChildContent>
                             <Abstimmungseingabe Punkt="p" Bewerbbare="bewerbbare" Aemter="aemter" Eroeffnen="e => AusfuehrenAsync(() => Dienst.AbstimmungEroeffnenAsync(p.Id, e))" />
-                        </details>
+                        </ChildContent></Dialogfenster>
                     }
-                    <details><summary>Mitschreiben</summary>
+                    <Dialogfenster Knopf="Mitschreiben">
                         <Mitschrift Punkt="p" Speichern="(s, m) => AusfuehrenAsync(() => Dienst.PunktFuehrenAsync(p.Id, s, m))" />
-                    </details>
+                    </Dialogfenster>
                 }
                 @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Geschlossen)
                 {
-                    <details><summary>Text für das Protokoll</summary>
+                    <Dialogfenster Knopf="Text für das Protokoll">
                         <Mitschrift Punkt="p" NurText="true" Speichern="(s, m) => AusfuehrenAsync(() => Dienst.PunktFuehrenAsync(p.Id, s, m))" />
-                    </details>
+                    </Dialogfenster>
                 }
                 else if (a.Stand == Versammlungsstand.Geschlossen && p.Protokolltext is { } text)
                 {
@@ -164,11 +164,11 @@
 
     @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Laeuft)
     {
-        <details><summary>Dringlichen Punkt ergänzen</summary>
+        <Dialogfenster Knopf="Dringlichen Punkt ergänzen" Neu>
             <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.PunktErgaenzenAsync(Id, Punktart.Antrag, titel))" @onsubmit:preventDefault>
                 <label>Titel <input maxlength="200" required @bind="titel" /></label><button type="submit" class="leise">Ergänzen</button>
             </form>
-        </details>
+        </Dialogfenster>
         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SchliessenAsync(Id, vertagen))" @onsubmit:preventDefault>
             <label class="auswahl"><input type="checkbox" @bind="vertagen" /> Offene Punkte auf die nächste Versammlung vertagen</label>
             <button type="submit" data-webkern-rueckfrage="Danach lässt sich nicht mehr abstimmen und niemand mehr eintragen.">Versammlung schließen</button>
@@ -236,6 +236,7 @@
     private Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion) => ExklusivAsync(async () =>
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             if (aktion is not null)

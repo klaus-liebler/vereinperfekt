@@ -25,7 +25,7 @@ else if (m is { } b)
     @if (b.Abgesagt) { <p class="hinweis" role="alert"><strong>Die Veranstaltung fällt aus.</strong> Bezahltes Geld bekommen Sie zurück; der Verein meldet sich.</p> }
     @if (rueckkehr is { } r) { <Zahlungsrueckkehr Stand="r" /> }
     else if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Diese Seite gehört Ihnen.@(b.Zahlweg == Zahlweg.Online && b.Offen.Count > 0 ? "" : " Den Link haben wir Ihnen auch gemailt.")</p> }
-    @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
 
     @if (!b.Abgesagt && b.FreiAb is { } frei)
@@ -79,10 +79,10 @@ else if (m is { } b)
     </ul>
     @if (b.Abbestellen.Erlaubt)
     {
-        <details><summary>Alles abbestellen</summary>
+        <Dialogfenster Knopf="Alles abbestellen">
             <p>Die Plätze werden sofort frei, zu zahlen ist dann nichts.</p>
             <button type="button" @onclick="() => AbbestellenAsync(null)">Jetzt alles abbestellen</button>
-        </details>
+        </Dialogfenster>
     }
     else if (gueltig.Count > 0 && !b.Abgesagt) { <p class="fussnote">@b.Abbestellen.Erklaerung</p> }
     @if (b.Barrierefreiheit is { } barrierefrei) { <h2>Barrierefreiheit</h2><p class="umbruch">@barrierefrei</p> }
@@ -123,6 +123,7 @@ else if (m is { } b)
     private async Task AbbestellenAsync(Guid? karte)
     {
         (fehler, meldung, rueckkehr) = (null, null, null);
+        StateHasChanged();
         try
         {
             meldung = (await Dienst.AbbestellenAsync(Code, karte)).Meldung;

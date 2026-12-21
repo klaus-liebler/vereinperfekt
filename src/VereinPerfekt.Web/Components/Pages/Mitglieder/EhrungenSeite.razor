@@ -26,12 +26,12 @@
             @if (v.Verliehen is { } t) { <br /><span class="status ok">geehrt am @t.ToString("dd.MM.yyyy")</span> }</p>
             @if (v.Verliehen is null) { <button type="button" aria-label="@($"{v.Name}: {v.Regel.Bezeichnung} als geehrt eintragen")" @onclick="() => VerleihenAsync(v.PersonId, v.Regel.Id)">Als geehrt eintragen</button> }</li>
     }</ul>
-    <details class="posten"><summary>Ehrung aus besonderem Anlass</summary>
+    <Dialogfenster Knopf="Ehrung aus besonderem Anlass">
         <form class="formular" @onsubmit="() => VerleihenAsync(person ?? default, null)" @onsubmit:preventDefault>
             <Auswahlfeld Bezeichnung="Wer?" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
             <label>Wofür? <input maxlength="200" required @bind="anlass" placeholder="z. B. Ehrennadel für das Jugendzeltlager" /></label>
             <button type="submit">Eintragen</button>
-        </form></details>
+        </form></Dialogfenster>
     @if (verliehen.Count > 0)
     {
         <h2>Verliehen</h2>
@@ -47,7 +47,7 @@
         <li @key="r.Id"><p><strong>@r.Bezeichnung</strong>: @r.Jahre Jahre @(r.Rolle is { } x ? $"im Amt {Anzeige.Text(x)}" : "Mitglied")@(r.MitUnterbrechung ? ", frühere Zeiten zählen mit" : ", ohne Unterbrechung")@(r.Verband is { } o ? $", durch {o}" : "")</p>
             <button type="button" class="leise" aria-label="@($"{r.Bezeichnung} nicht mehr ehren")" @onclick="() => AusfuehrenAsync(() => Dienst.RegelBeendenAsync(r.Id))">Entfernen</button></li>
     }</ul>
-    <details class="posten"><summary>Regel anlegen</summary>
+    <Dialogfenster Knopf="Regel anlegen" Neu>
         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RegelAnlegenAsync(bezeichnung, jahre, rolle, verband, mitUnterbrechung))" @onsubmit:preventDefault>
             <label>Bezeichnung <input maxlength="200" required @bind="bezeichnung" placeholder="z. B. Goldene Ehrennadel" /></label>
             <label>Nach wie vielen Jahren? <input type="number" min="1" max="100" class="schmal" required @bind="jahre" /></label>
@@ -55,7 +55,7 @@
             <label>Verband, der ehrt (leer = der Verein) <input maxlength="200" @bind="verband" /></label>
             <label class="auswahl"><input type="checkbox" @bind="mitUnterbrechung" /> Zeiten vor einer Unterbrechung zählen mit</label>
             <button type="submit">Anlegen</button>
-        </form></details>
+        </form></Dialogfenster>
     <p class="fussnote">Maßgeblich ist die Ehrungsordnung des Vereins (⚑ prüfen).</p>
 }
 
@@ -84,6 +84,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             if (aktion is not null)

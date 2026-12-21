@@ -9,7 +9,7 @@
 <PageTitle>@(a?.Name ?? "Saalplan") – VereinPerfekt</PageTitle>
 <p class="zurueck"><a data-webkern-zurueck href="veranstaltungen/saalplaene">Saalpläne</a></p>
 <h1>@(a?.Name ?? "Saalplan")</h1>
-@if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+@if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />
 @if (a is not null)
 {
@@ -29,7 +29,7 @@
             </form>
         }
     }
-    <details class="posten" open="@(a.Plaetze.Count == 0)"><summary>Block mit Reihen einzeichnen</summary>
+    <Dialogfenster Knopf="Block mit Reihen einzeichnen" Neu>
         <form class="formular" @onsubmit="BlockAsync" @onsubmit:preventDefault>
             <label>Bereich mit eigenem Preis <input maxlength="200" required @bind="gruppe" placeholder="z. B. Parkett" list="bereiche" /></label>
             <datalist id="bereiche">@foreach (var g in a.Gruppen) { <option value="@g.Name"></option> }</datalist>
@@ -41,14 +41,14 @@
             <label>Nummer des ersten Platzes <input type="number" min="1" max="999" required @bind="nummer" /></label>
             <button type="submit">Einzeichnen</button>
         </form>
-    </details>
-    <details class="posten"><summary>Name ändern oder ausblenden</summary>
+    </Dialogfenster>
+    <Dialogfenster Knopf="Name ändern oder ausblenden">
         <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmbenennenAsync(Id, name))" @onsubmit:preventDefault>
             <label>Name <input maxlength="200" required @bind="name" /></label>
             <button type="submit">Speichern</button>
         </form>
         <p><button type="button" class="leise" @onclick="AusblendenAsync">Nicht mehr zur Auswahl anbieten</button></p>
-    </details>
+    </Dialogfenster>
 }
 
 @code {
@@ -103,6 +103,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion, bool laden = true)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             meldung = aktion is null ? null : (await aktion()).Meldung;

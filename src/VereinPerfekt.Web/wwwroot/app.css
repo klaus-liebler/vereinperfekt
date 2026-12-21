@@ -654,9 +654,6 @@ p.spieluhr { font-size: 1.4rem; margin: .5rem 0; }
 .feldstand-uhr.steht { color: #FFC940; }
 
 /* Baum der Abteilungen und Gruppen: je Ebene eingerückt */
-ul.fundliste > li.baum-1 { margin-left: 1.5rem; }
-ul.fundliste > li.baum-2 { margin-left: 3rem; }
-ul.fundliste > li.baum-3 { margin-left: 4.5rem; }
 ul.fundliste > li[aria-current="true"] { border-color: var(--vp-grund); border-width: 2px; }
 
 /* Bausteine aus webkern in den Farben des Vereins */
@@ -675,3 +672,21 @@ ul.fundliste > li[aria-current="true"] { border-color: var(--vp-grund); border-w
 .tagesordnung li textarea { display: block; width: 100%; min-height: 2.75rem; box-sizing: border-box; field-sizing: content; resize: vertical; }
 .tagesordnung li small { display: block; color: var(--webkern-leise); }
 .webkern-fotos { border: 1px solid var(--vp-linie); border-radius: 8px; }
+/* Dialoge: eine Listenzeile als Schaltfläche, Formulare darin ohne eigene Karte */
+.webkern-fensterzeile { background: var(--vp-flaeche); border: 1px solid var(--vp-linie); border-radius: 12px; margin-bottom: .75rem; font-weight: 600; }
+.webkern-fensterzeile:hover { border-color: var(--vp-grund); }
+.webkern-fenster .webkern-fensterzeile, li .webkern-fensterzeile, .flaeche .webkern-fensterzeile { padding-inline: 0; border-color: transparent; background: none; }
+button[data-webkern-oeffnet]:not(.webkern-fensterzeile) { margin: 0 .5rem .5rem 0; }
+.webkern-fenster form.formular { max-width: none; }
+
+/* Organigramm */
+#inhalt .webkern-baum-rollbar { background: var(--vp-flaeche); border: 1px solid var(--vp-linie); border-radius: 12px; }
+.webkern-baum :is(th, td) { padding: .5rem .75rem; vertical-align: middle; text-align: left; }
+.webkern-baum :is(th, td).betrag { text-align: right; }
+.webkern-baum td small { display: block; color: var(--vp-leise); }
+.webkern-baum :is(.schmal, .zeilenaktionen) { white-space: nowrap; }
+.webkern-baum tr.gewaehlt { background: var(--vp-schwach); }
+.zeilenaktionen button { min-width: 2.75rem; margin: 0; }
+.zeilenaktionen .webkern-menue button { white-space: nowrap; }
+.knopfreihe:has(+ [data-webkern-oeffnet]) { display: inline-flex; margin: 0 .5rem .5rem 0; vertical-align: top; }
+.webkern-baum .status { white-space: nowrap; }

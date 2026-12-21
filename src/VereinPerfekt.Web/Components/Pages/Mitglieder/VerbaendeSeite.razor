@@ -44,9 +44,9 @@
     <ul class="fundliste">@foreach (var z in zs)
     {
         <li @key="(z.EinheitId, z.VerbandId)"><p><strong>@z.Einheit</strong>: @z.Verband@(z.Vereinsnummer is { } n ? $", Vereinsnummer {n}" : "")@(z.Fachcode is { } c ? $", Code {c}" : "")</p>
-            <details><summary>Beenden</summary><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AustretenAsync(z.EinheitId, z.VerbandId, ende))" @onsubmit:preventDefault><label>Letzter Tag <input type="date" required @bind="ende" /></label><button type="submit" class="leise">Beenden</button></form></details></li>
+            <Dialogfenster Knopf="Beenden"><form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AustretenAsync(z.EinheitId, z.VerbandId, ende))" @onsubmit:preventDefault><label>Letzter Tag <input type="date" required @bind="ende" /></label><button type="submit" class="leise">Beenden</button></form></Dialogfenster></li>
     }</ul>
-    <details class="posten" open="@(zs.Count == 0)"><summary>Verband zuordnen oder ändern</summary>
+    <Dialogfenster Knopf="Verband zuordnen oder ändern">
         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuordnenAsync(einheit ?? default, verband, nummer, code, ab))" @onsubmit:preventDefault>
             <label>Verband <input maxlength="200" required list="verbaende" @bind="verband" placeholder="z. B. Landessportbund" /></label>
             <datalist id="verbaende">@foreach (var v in zs.DistinctBy(z => z.VerbandId)) { <option value="@v.Verband"></option> }</datalist>
@@ -55,7 +55,7 @@
             <label>Code des Fachverbands für die Meldung an den Sportbund ⚑ <input maxlength="20" class="schmal" @bind="code" /></label>
             <label>Gilt ab <input type="date" required @bind="ab" /></label>
             <button type="submit">Speichern</button>
-        </form></details>
+        </form></Dialogfenster>
 }
 
 @code {
@@ -82,6 +82,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             if (aktion is not null)

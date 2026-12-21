@@ -49,6 +49,7 @@
     private async Task AusfuehrenAsync(Func<Task> aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             await aktion();

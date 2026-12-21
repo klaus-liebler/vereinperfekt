@@ -48,7 +48,7 @@
     }
     @if (Ansicht.Einladbar.Count > 0)
     {
-        <details><summary>@(alle.Count > 0 ? "Weitere Gruppe einladen" : "Mitglieder einladen")</summary>
+        <Dialogfenster Klasse="leise"><Kopf>@(alle.Count > 0 ? "Weitere Gruppe einladen" : "Mitglieder einladen")</Kopf><ChildContent>
             <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
                 <label>Wen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Ansicht.Einladbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
                 <label>Ein paar Worte dazu <textarea rows="4" maxlength="2000" required @bind="text"></textarea></label>
@@ -56,7 +56,7 @@
                 <p class="fussnote">Tag, Ort und Barrierefreiheit stehen automatisch in der Mail. Für Kinder bekommen die Eltern die Einladung.</p>
                 <button type="submit">Einladen</button>
             </form>
-        </details>
+        </ChildContent></Dialogfenster>
     }
 }
 

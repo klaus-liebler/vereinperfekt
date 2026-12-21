@@ -5,7 +5,7 @@
 @* Befreiung und Gutschriften einer Person; nur für die Kasse (Q-26). *@
 <section aria-labelledby="pflichtstunden">
     <h2 id="pflichtstunden">Pflichtstunden</h2>
-    @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
     @if (p is not null)
     {
@@ -16,8 +16,8 @@
                 <li>befreit (@Anzeige.Text(b.Grundart)), ab @b.GueltigVon.ToString("dd.MM.yyyy")@(b.GueltigBis is { } e ? $" bis {e.AddDays(-1):dd.MM.yyyy}" : "")</li>
             }
         </ul>
-        <details>
-            <summary>Befreiung ändern</summary>
+        <Dialogfenster Knopf="Befreiung ändern">
+            
             <p class="fussnote">Nur die Kasse sieht die Befreiung. Bitte keine Gesundheitsangaben erfragen, „persönliche Gründe“ genügt.</p>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BefreienAsync(PersonId, grund, ab, grund is null ? null : bis))" @onsubmit:preventDefault>
                 <label>
@@ -37,7 +37,7 @@
                 }
                 <button type="submit">Befreiung speichern</button>
             </form>
-        </details>
+        </Dialogfenster>
         @if (p.Gutschriften.Count > 0)
         {
             <h3>Gutschriften</h3>
@@ -49,8 +49,8 @@
                 }
             </ul>
         }
-        <details>
-            <summary>Stunden gutschreiben</summary>
+        <Dialogfenster Knopf="Stunden gutschreiben" Neu>
+            
             <p class="fussnote">Für Arbeit ohne Helferschicht, z. B. Platzpflege. Zeiten aus Schichten bestätigt die Leitung der Veranstaltung.</p>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GutschreibenAsync(PersonId, datum, (int)Math.Round(stunden * 60), taetigkeit))" @onsubmit:preventDefault>
                 <label>Tag <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="datum" /></label>
@@ -58,7 +58,7 @@
                 <label>Was wurde gemacht? <input maxlength="400" required @bind="taetigkeit" /></label>
                 <button type="submit">Gutschreiben</button>
             </form>
-        </details>
+        </Dialogfenster>
     }
 </section>
 
@@ -85,6 +85,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, meldung) = (null, null);
+        StateHasChanged();
         try
         {
             meldung = aktion is null ? null : (await aktion()).Meldung;

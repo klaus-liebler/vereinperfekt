@@ -19,6 +19,7 @@ public abstract class Aktionsseite : ComponentBase
     protected async Task<bool> AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (Fehler, Schritte) = (null, null);
+        StateHasChanged();   // auch dieselbe Meldung noch einmal ist im Dialog neu
         try
         {
             Schritte = aktion is null ? null : await aktion();

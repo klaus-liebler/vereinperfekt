@@ -20,7 +20,7 @@
             <li @key="g.PersonId"><p><strong>@g.Name</strong> wird @g.Alter am @g.Tag.ToString("dddd, d. MMMM")<br /><small>@string.Join(", ", g.Gruppen)</small>@if (g.Gegruesst) { <span class="status ok"> Gruß geschickt</span> }</p>
                 @if (!g.Gegruesst && g.Tag <= Dienst.Heute)
                 {
-                    <details><summary>Gruß senden</summary><form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GruessenAsync(g.PersonId, gruss))" @onsubmit:preventDefault><label>Text <textarea rows="3" maxlength="1000" required @bind="gruss"></textarea></label><button type="submit">Senden</button></form></details>
+                    <Dialogfenster Knopf="Gruß senden"><form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.GruessenAsync(g.PersonId, gruss))" @onsubmit:preventDefault><label>Text <textarea rows="3" maxlength="1000" required @bind="gruss"></textarea></label><button type="submit">Senden</button></form></Dialogfenster>
                 }</li>
         }</ul>
     }
@@ -43,6 +43,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             schritte = aktion is null ? null : await aktion();

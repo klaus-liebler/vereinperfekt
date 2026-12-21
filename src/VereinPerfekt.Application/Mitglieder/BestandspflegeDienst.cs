@@ -28,7 +28,7 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var kontakte = await db.Gueltig<Kontaktweg>(Heute).Where(k => k.PersonId == personId && k.Verwendung == Kontaktverwendung.Allgemein).OrderBy(k => k.Reihenfolge).ToListAsync(abbruch);
         var einheiten = await (from m in db.Gueltig<Mitgliedschaft>(Heute)
                                join e in db.Gueltig<Einheitsangaben>(Heute) on m.EinheitId equals e.EinheitId
-                               where m.PersonId == personId && (e.Art == Einheitsart.Abteilung || e.Art == Einheitsart.Gruppe)
+                               where m.PersonId == personId && (e.Art == Einheitsart.Abteilung || e.Art == Einheitsart.Gruppe || e.Art == Einheitsart.Ensemble)
                                select m.EinheitId).ToListAsync(abbruch);
         return new((await Briefe.AnschriftenAsync(db, Heute, [personId], abbruch)).GetValueOrDefault(personId), namen.Select(n => n.Anzeigename).Order(StringComparer.CurrentCulture).ToList(),
             kontakte.FirstOrDefault(k => k.Art == Kontaktart.Mail)?.Wert, kontakte.FirstOrDefault(k => k.Art == Kontaktart.TelefonMobil)?.Wert, einheiten);
@@ -196,9 +196,9 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
             new Folgeschritt("Mitgliederliste ansehen", $"mitglieder?einheit={einheit}", true), new Folgeschritt("Nachricht an die Gruppe", "nachrichten"));
     }
 
-    private static bool Waehlbar(Einheitsangaben? e) => e?.Art is Einheitsart.Abteilung or Einheitsart.Gruppe;
+    private static bool Waehlbar(Einheitsangaben? e) => e?.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble;
 
-    /// <summary>Zu einer Gruppe gehört immer auch ihre Abteilung.</summary>
+    /// <summary>Zu einer Gruppe gehört immer auch alles, worunter sie steht.</summary>
     private static HashSet<Guid> MitAbteilungen(Dictionary<Guid, Einheitsangaben> alle, IEnumerable<Guid> einheiten)
     {
         var ziel = einheiten.ToHashSet();

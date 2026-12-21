@@ -64,12 +64,12 @@
                 @if (l.Beschluesse.FirstOrDefault(x => x.Id == b.ErsetztDurch) is { } neu) { <p>Ersetzt durch den <a href="beschluesse#b-@neu.Id">Beschluss vom @neu.Datum.ToString("dd.MM.yyyy")</a></p> }
                 @if (b.Pflegen)
                 {
-                    <details><summary aria-label="@($"Stand ändern: {b.Text}")">Stand ändern</summary>
+                    <Dialogfenster Knopf="Stand ändern" Beschriftung="@($"Stand ändern: {b.Text}")">
                         <Beschlusspflege Beschluss="b" Juengere="l.Beschluesse.Where(x => x.Id != b.Id && x.Datum >= b.Datum && x.ErsetztDurch != b.Id).ToList()" Speichern="(s, e, g) => AusfuehrenAsync(() => Dienst.StandSetzenAsync(b.Id, s, e, g))" />
-                    </details>
-                    <details @key="(b.Id, b.Vertraulich)"><summary aria-label="@($"Wer darf das lesen? {b.Text}")">Wer darf das lesen?</summary>
+                    </Dialogfenster>
+                    <Dialogfenster Knopf="Wer darf das lesen?" @key="(b.Id, b.Vertraulich)" Beschriftung="@($"Wer darf das lesen? {b.Text}")">
                         <Vertraulichkeitspflege Bisher="b.Vertraulich" Auswahl="auswahl" Speichern="(v, g) => AusfuehrenAsync(() => Dienst.VertraulichAsync(b.Id, v, g))" />
-                    </details>
+                    </Dialogfenster>
                 }
             </li>
         }
@@ -77,7 +77,7 @@
 
     @if (l.Umlaufgremien.Count > 0)
     {
-        <details><summary>Umlaufbeschluss starten</summary>
+        <Dialogfenster Knopf="Umlaufbeschluss starten" Neu>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmlaufStartenAsync(gremium, wortlaut, bemerkung, bis, vertraulich))" @onsubmit:preventDefault>
                 <label>Gremium <select @bind="gremium"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Umlaufgremien) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
                 <label>Wortlaut des Beschlusses <textarea rows="3" maxlength="4000" required @bind="wortlaut"></textarea></label>
@@ -86,11 +86,11 @@
                 <label>Abstimmen bis <input type="date" required @bind="bis" /></label>
                 <button type="submit">Starten und benachrichtigen</button>
             </form>
-        </details>
+        </Dialogfenster>
     }
     @if (l.Nachtragbar.Count > 0)
     {
-        <details><summary>Älteren Beschluss nachtragen</summary>
+        <Dialogfenster Knopf="Älteren Beschluss nachtragen" Neu>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachtragenAsync(einheit, datum, wortlaut, vertraulich))" @onsubmit:preventDefault>
                 <label>Wer hat beschlossen? <select @bind="einheit"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var e in l.Nachtragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
                 <label>Datum <input type="date" required @bind="datum" /></label>
@@ -98,7 +98,7 @@
                 <Vertraulichkeitswahl @bind-Angabe="vertraulich" Auswahl="auswahl" />
                 <button type="submit">Nachtragen</button>
             </form>
-        </details>
+        </Dialogfenster>
     }
 }
 
@@ -127,6 +127,7 @@
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
     {
         (fehler, schritte) = (null, null);
+        StateHasChanged();
         try
         {
             if (aktion is not null)
