@@ -44,6 +44,11 @@
                     <ul>@foreach (var b in v.Bereiche) { <li>@b.Ueberschrift (@b.Anzahl): @Umgangstext(b.Umgang)</li> }</ul>
                     @if (v.Moeglich.Erlaubt) { <button type="button" data-webkern-rueckfrage="@($"{v.Name} anonymisieren? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Datenschutz.AnonymisierenAsync(PersonId))">Anonymisieren</button> }
                     else { <BegruendeterButton Freigabe="v.Moeglich">Anonymisieren</BegruendeterButton> }
+                    @if (v.Einschraenken.Erlaubt)
+                    {
+                        <p>Bis dahin lässt sich die Verarbeitung einschränken (Art. 18 DSGVO): Gelöscht wird gleich alles, was „wird gelöscht“ heißt; Name, Anschrift und Bankverbindung bleiben nur für die Buchführung.</p>
+                        <button type="button" class="leise" data-webkern-rueckfrage="@($"{v.Name} einschränken? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Datenschutz.EinschraenkenAsync(PersonId))">Einschränken</button>
+                    }
                 </Dialogfenster>
             }
         }

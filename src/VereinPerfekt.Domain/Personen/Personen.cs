@@ -296,11 +296,22 @@ public static class Lebensalter
 }
 
 /// <summary>
-/// Die Person ist anonymisiert (FA-221): Name, Geburtstag und Anschrift sind ersetzt, alles nur für sie Gespeicherte ist gelöscht. Was bleibt
-/// (Finanzen, Protokolle, Statistik), zeigt auf eine Person ohne Namen.
+/// Schritt des Vereins nach DSGVO an einer ehemaligen Person: eingeschränkt (Art. 18, FA-222) oder anonymisiert (FA-221). Eingeschränkt heißt: alles
+/// gelöscht, was die Buchführung nicht braucht; Name und Anschrift bleiben nur bis zum Ende der Aufbewahrungsfrist. Anonymisiert heißt: Name,
+/// Geburtstag und Anschrift sind ersetzt, was bleibt (Finanzen, Protokolle, Statistik), zeigt auf eine Person ohne Namen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Anonymisierung : Ereignissatz
+public class Datenschutzschritt : Ereignissatz
 {
     public Guid PersonId { get; set; }
+
+    public Datenschutzart Art { get; set; }
+}
+
+public enum Datenschutzart
+{
+    [Description("Eingeschränkt")]
+    Eingeschraenkt,
+    [Description("Anonymisiert")]
+    Anonymisiert,
 }

@@ -35,6 +35,7 @@
                 <dt>Gäste löschen</dt><dd>@profil.Fristen.Gaeste Tage nach dem letzten Besuch bei Training und Proben</dd>
                 <dt>Laufanmeldungen und Kartenkäufe löschen</dt><dd>@profil.Fristen.Bestellungen Tage nach der Veranstaltung; Namen von Läufen bleiben nur mit Einwilligung in der Ergebnisliste</dd>
                 <dt>Ausleihen, Raumreservierungen und Fotos von Mängeln löschen</dt><dd>@profil.Fristen.Ausleihen Tage danach</dd>
+                <dt>Mitgliedsanträge kürzen</dt><dd>@profil.Fristen.Antraege Tage nach der Entscheidung: abgelehnte ganz löschen, bei angenommenen Anschrift, Kontakt und Angaben zur Unterstützung</dd>
             </dl>
             @if (zeichen is { } z)
             {
@@ -90,7 +91,8 @@
                     <label>Gäste und Probetraining, nach dem letzten Besuch <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristGaeste" /></label>
                     <label>Anmeldungen zu Läufen und Kartenkäufe, nach der Veranstaltung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristLauf" /></label>
                     <label>Ausleihen, Raumreservierungen und Fotos von Mängeln, nach Rückgabe, Ende oder Erledigung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristLeihe" /></label>
-                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten, @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe, @Aufbewahrungsfristen.Vorgabe.Anwesenheit, @Aufbewahrungsfristen.Vorgabe.Gaeste, @Aufbewahrungsfristen.Vorgabe.Bestellungen und @Aufbewahrungsfristen.Vorgabe.Ausleihen Tage.
+                    <label>Entschiedene Mitgliedsanträge, nach der Entscheidung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristAntrag" /></label>
+                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten, @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe, @Aufbewahrungsfristen.Vorgabe.Anwesenheit, @Aufbewahrungsfristen.Vorgabe.Gaeste, @Aufbewahrungsfristen.Vorgabe.Bestellungen, @Aufbewahrungsfristen.Vorgabe.Ausleihen und @Aufbewahrungsfristen.Vorgabe.Antraege Tage.
                         Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten, Protokolle, Anwesenheiten, Gäste, Laufanmeldungen und Kartenkäufe beim nächsten täglichen Lauf endgültig.</p>
                 </fieldset>
                 <label>gilt ab <input type="date" @bind="ab" /></label>
@@ -112,7 +114,7 @@
     private Vereinsart art;
     private Bundesland? land;
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb;
-    private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe;
+    private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag;
     private bool turniere;
     private DateOnly ab;
     private string? fehler;
@@ -135,7 +137,7 @@
         eigeneMailAb = profil.EigeneMailAb;
         turniere = profil.Turniere;
         land = profil.Land;
-        (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe) = profil.Fristen;
+        (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag) = profil.Fristen;
     }
 
     private async Task ZeichenAsync(Func<Task<NaechsteSchritte>> aktion)
@@ -157,7 +159,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe), land);
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag), land);
             await LadenAsync();
         }
         catch (FachlicherFehler f)

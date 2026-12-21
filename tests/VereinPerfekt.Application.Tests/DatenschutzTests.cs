@@ -137,6 +137,11 @@ public class AnonymisierungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         vorschau.Bereiche.ShouldContain(b => b.Ueberschrift == "Anmeldung" && b.Umgang == Umgang.Loeschen);
         vorschau.Bereiche.ShouldContain(b => b.Ueberschrift == "Mitgliedschaften" && b.Umgang == Umgang.Behalten);
         var mitgliedschaften = await db.Q<Mitgliedschaft>().CountAsync(m => m.PersonId == olaf, A);
+        var brief = new Domain.Kommunikation.Postausgangseintrag { EmpfaengerPersonId = olaf, Adresse = "olaf@verein.example.org", Betreff = "Abschied", Text = "Lieber Olaf", Anlass = "Test" };
+        var vorgang = Vorgang.Neu("Test", DateTimeOffset.UtcNow, Kanal.Verwaltung);
+        brief.Durch(vorgang);
+        db.AddRange(vorgang, brief);
+        await db.SaveChangesAsync(A);
 
         (await dienst.AnonymisierenAsync(olaf, A)).Meldung.ShouldContain("Olaf Kortmann ist anonymisiert");
 
@@ -146,9 +151,10 @@ public class AnonymisierungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await neu.Q<Personenkern>().SingleAsync(k => k.PersonId == olaf, A)).Geburtsdatum.ShouldBe(new DateOnly(1970, 1, 1));
         (await neu.Q<Zugang>().AnyAsync(z => z.PersonId == olaf, A)).ShouldBeFalse();
         (await neu.Q<Kontaktweg>().AnyAsync(k => k.PersonId == olaf, A)).ShouldBeFalse();
+        (await neu.Q<Domain.Kommunikation.Postausgangseintrag>().SingleAsync(p => p.Id == brief.Id, A)).ShouldSatisfyAllConditions(p => p.Adresse.ShouldBe(""), p => p.Text.ShouldBe(""), p => p.Betreff.ShouldBe("Abschied"));
         (await neu.Q<Haushaltsmitgliedschaft>().AnyAsync(h => h.PersonId == olaf, A)).ShouldBeFalse();
         (await neu.Q<Mitgliedschaft>().CountAsync(m => m.PersonId == olaf, A)).ShouldBe(mitgliedschaften);
-        (await neu.Q<Anonymisierung>().AnyAsync(x => x.PersonId == olaf, A)).ShouldBeTrue();
+        (await neu.Q<Datenschutzschritt>().AnyAsync(x => x.PersonId == olaf && x.Art == Datenschutzart.Anonymisiert, A)).ShouldBeTrue();
 
         var danach = DatenschutzTests.Dienst(neu, Demodaten.Vorfuehrperson);
         (await danach.EhemaligeAsync(A)).ShouldNotContain(e => e.PersonId == olaf);
@@ -182,5 +188,16 @@ public class AufbewahrungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         vorschau.Moeglich.Grundcode.ShouldBe("STEUERLICHE_AUFBEWAHRUNG");
         vorschau.FruehestensAb.ShouldBe(new DateOnly(2036, 1, 1));
         await Should.ThrowAsync<FachlicherFehler>(() => DatenschutzTests.Dienst(db, Demodaten.Vorfuehrperson).AnonymisierenAsync(olaf, A));
+
+        // Bis dahin einschränken (Art. 18): weg, was die Buchführung nicht braucht; Name bleibt
+        vorschau.Einschraenken.Erlaubt.ShouldBeTrue();
+        await DatenschutzTests.Dienst(db, Demodaten.Vorfuehrperson).EinschraenkenAsync(olaf, A);
+        await using var neu = t.Neu();
+        (await neu.Q<Kontaktweg>().AnyAsync(k => k.PersonId == olaf, A)).ShouldBeFalse();
+        (await neu.Q<Zugang>().AnyAsync(z => z.PersonId == olaf, A)).ShouldBeFalse();
+        (await neu.Gueltig<Personenname>(DatenschutzTests.Heute).SingleAsync(n => n.PersonId == olaf, A)).Nachname.ShouldBe("Kortmann");
+        var zeile = (await DatenschutzTests.Dienst(neu, Demodaten.Vorfuehrperson).EhemaligeAsync(A)).Single(e => e.PersonId == olaf);
+        (zeile.Eingeschraenkt, zeile.Einschraenkbar).ShouldBe((true, false));
+        (await Should.ThrowAsync<FachlicherFehler>(() => DatenschutzTests.Dienst(neu, Demodaten.Vorfuehrperson).EinschraenkenAsync(olaf, A))).Grundcode.ShouldBe("SCHON_EINGESCHRAENKT");
     }
 }

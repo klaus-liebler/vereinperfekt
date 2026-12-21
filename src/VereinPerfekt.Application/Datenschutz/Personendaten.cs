@@ -48,7 +48,7 @@ public static class Personendaten
         // Person und Familie
         new("Personenname", "PersonId", "Name", Umgang.Behalten),
         new("Personenkern", "PersonId", "Geburtsdatum und Geschlecht", Umgang.Behalten),
-        new("Anonymisierung", "PersonId", "Anonymisiert", Umgang.Behalten),
+        new("Datenschutzschritt", "PersonId", "Einschränkung und Anonymisierung", Umgang.Behalten),
         new("Kontaktweg", "PersonId", "Telefon und E-Mail", Umgang.Loeschen),
         new("Haushaltsmitgliedschaft", "PersonId", "Haushalt", Umgang.Loeschen),
         new("Bezugsperson", "KindId", "Bezugspersonen", Umgang.Loeschen),
@@ -65,7 +65,7 @@ public static class Personendaten
         new("Ehrung", "PersonId", "Ehrungen", Umgang.Loeschen),
         new("Geburtstagsfreigabe", "PersonId", "Freigabe des Geburtstags", Umgang.Loeschen),
         new("Qualifikationsnachweis", "PersonId", "Lizenzen und Nachweise", Umgang.Loeschen),
-        new("Antragsentscheidung", "PersonId", "Aufnahmeantrag", Umgang.Behalten),
+        new("Antragsentscheidung", "PersonId", "Aufnahmeantrag", Umgang.Loeschen),   // samt Antrag, Einwilligungen und Antragspost (AntragDienst.AntraegeLoeschenAsync)
         new("Organisation", "BetreuendePersonId", "Betreut Organisationen", Umgang.Behalten),
         new("Ansprechpartner", "PersonId", "Ansprechpartner für Organisationen", Umgang.Loeschen),
         new("Betreuung", "PersonId", "Betreut Räume und Geräte", Umgang.Loeschen),

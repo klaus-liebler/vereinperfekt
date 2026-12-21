@@ -132,7 +132,7 @@ public class PostausgangUndProfilTests(Testdatenbank t) : IClassFixture<Testdate
         var zeit = new FesteZeit(new DateTimeOffset(tag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
         var ute = await db.Gueltig<Personenname>(tag).Where(n => n.Nachname == "Hoffmann").Select(n => n.PersonId).SingleAsync(A);
         var profil = new VereinsprofilDienst(db, new FesteAusfuehrung(ute), zeit);
-        (await profil.ProfilAsync(tag, A)).Fristen.ShouldBe(new Aufbewahrungsfristen(90, 90, 14, 365, 365, 365, 90, 90, 365));
+        (await profil.ProfilAsync(tag, A)).Fristen.ShouldBe(new Aufbewahrungsfristen(90, 90, 14, 365, 365, 365, 90, 90, 365, 90));
         (await Should.ThrowAsync<FachlicherFehler>(() => profil.AendernAsync(Vereinsart.Sport, 16, null, null, null, tag, new(0, 90, 14, 365, 365, 365, 90, 90, 365), abbruch: A)))
             .Grundcode.ShouldBe("FRIST_UNGUELTIG");
 

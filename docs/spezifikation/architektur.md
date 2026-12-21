@@ -226,7 +226,7 @@ mit Überschrift für die Auskunft und Umgang beim Anonymisieren (löschen, schw
 dass jede Spalte, die auf `Person` zeigt, dort steht und dass alles, was auf eine zu löschende Zeile zeigt, mitgeht. Die Auskunft liest generisch über
 diese Liste und löst Verweise auf Namen auf. Anonymisieren ist die zweite Ausnahme vom Löschverbot: `Datenbank.Datenschutzloeschung` erlaubt dem
 `Zeitlichkeitswaechter` für genau ein Speichern, Versionen zu löschen und Spalten zu leeren; danach gilt die Regel wieder. Name und Geburtsdatum werden
-als neue Version ersetzt (Jahrgang bleibt für die Statistik), die Tatsache steht in `Anonymisierung` (Ereignis).
+als neue Version ersetzt (Jahrgang bleibt für die Statistik), die Tatsache steht in `Datenschutzschritt` (Ereignis, Art eingeschränkt oder anonymisiert). Einschränken (FA-222) löscht wie Anonymisieren, schwärzt aber nicht und behält Name und Anschrift. Der Mitgliedsantrag zeigt auf keine Person; ihn finden beide über `Antragsentscheidung.PersonId` und löschen ihn ganz (`AntragDienst.AntraegeLoeschenAsync`). Geschwärzt wird mit `null`, wo die Spalte es erlaubt, sonst leer.
 
 ## Veranstaltungsrahmen (Modul 14)
 

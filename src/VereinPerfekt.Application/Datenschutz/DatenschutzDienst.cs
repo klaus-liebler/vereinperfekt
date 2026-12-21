@@ -2,10 +2,12 @@ using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Teilhabe;
+using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
@@ -26,10 +28,11 @@ public sealed record Anonymisierungsbereich(string Ueberschrift, Umgang Umgang, 
 
 /// <param name="Moeglich">Warum noch nicht anonymisiert werden darf (noch Mitglied, Finanzdaten in der Aufbewahrung …).</param>
 /// <param name="FruehestensAb">Ende der steuerlichen Aufbewahrung, wenn sie das Hindernis ist.</param>
-public sealed record Anonymisierungsvorschau(Guid PersonId, string Name, Freigabe Moeglich, DateOnly? FruehestensAb, IReadOnlyList<Anonymisierungsbereich> Bereiche);
+/// <param name="Einschraenken">Ob sich die Person bis dahin einschränken lässt (Art. 18 DSGVO, FA-222).</param>
+public sealed record Anonymisierungsvorschau(Guid PersonId, string Name, Freigabe Moeglich, DateOnly? FruehestensAb, IReadOnlyList<Anonymisierungsbereich> Bereiche, Freigabe Einschraenken);
 
 /// <summary>Ehemalige Person für die Liste „Datenschutz“.</summary>
-public sealed record Ehemalige(Guid PersonId, string Name, int? Nummer, DateOnly Ausgetreten, DateOnly? FruehestensAb, string? Hindernis);
+public sealed record Ehemalige(Guid PersonId, string Name, int? Nummer, DateOnly Ausgetreten, DateOnly? FruehestensAb, string? Hindernis, bool Eingeschraenkt, bool Einschraenkbar);
 
 /// <summary>
 /// Datenauskunft nach Art. 15 DSGVO als PDF und Anonymisieren ehemaliger Personen (FA-220, FA-221, NFA-08). Beides läuft über die eine Liste
@@ -91,6 +94,17 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             if (zeilen.Count > 0)
             {
                 abschnitte.Add(await AbschnittAsync(b.Ueberschrift, Typen[b.Tabelle], b.Spalte, zeilen, b.Weg == Auskunftsweg.NurVerwaltung, abbruch));
+            }
+
+            if (b.Tabelle == nameof(Antragsentscheidung) && zeilen.Count > 0)   // der Antrag selbst zeigt auf keine Person, nur seine Entscheidung
+            {
+                var antraege = zeilen.Cast<Antragsentscheidung>().Select(x => x.MitgliedsantragId).ToList();
+                abschnitte.Add(await AbschnittAsync("Angaben im Aufnahmeantrag", typeof(Mitgliedsantrag), nameof(Mitgliedsantrag.Id), await ZeilenAsync(typeof(Mitgliedsantrag), nameof(Mitgliedsantrag.Id), antraege, false, abbruch), false, abbruch));
+                var einwilligungen = await ZeilenAsync(typeof(Antragseinwilligung), nameof(Antragseinwilligung.MitgliedsantragId), antraege, false, abbruch);
+                if (einwilligungen.Count > 0)
+                {
+                    abschnitte.Add(await AbschnittAsync("Einwilligungen im Aufnahmeantrag", typeof(Antragseinwilligung), nameof(Antragseinwilligung.MitgliedsantragId), einwilligungen, false, abbruch));
+                }
             }
 
             if (b.Tabelle == nameof(Haushaltsmitgliedschaft) && zeilen.Count > 0)
@@ -162,7 +176,7 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
         var (moeglich, ab) = await HindernisAsync(personId, abbruch);
         var bereiche = new List<Anonymisierungsbereich>();
-        foreach (var b in Personendaten.Bereiche.Where(b => b.Tabelle is not nameof(Vorgang) and not nameof(Anonymisierung)))
+        foreach (var b in Personendaten.Bereiche.Where(b => b.Tabelle is not nameof(Vorgang) and not nameof(Datenschutzschritt)))
         {
             var anzahl = (await ZeilenAsync(Typen[b.Tabelle], b.Spalte, [personId], false, abbruch)).Count;
             if (anzahl > 0)
@@ -171,19 +185,40 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             }
         }
 
-        return new(personId, (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Unbekannt"), moeglich, ab, bereiche);
+        return new(personId, (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Unbekannt"), moeglich, ab, bereiche, await EinschraenkbarAsync(personId, moeglich, abbruch));
     }
 
-    /// <summary>Ersetzt Name, Geburtstag und Anschrift, löscht nach <see cref="Personendaten"/> und schwärzt Bank- und Kontaktangaben. Nicht umkehrbar.</summary>
-    public async Task<NaechsteSchritte> AnonymisierenAsync(Guid personId, CancellationToken abbruch = default)
+    /// <summary>
+    /// Schränkt die Verarbeitung ein (Art. 18 DSGVO, FA-222), solange die steuerliche Aufbewahrung das Anonymisieren sperrt: löscht sofort alles,
+    /// was die Buchführung nicht braucht (wie beim Anonymisieren), behält Name, Geburtstag, Anschrift und Bankverbindung bis zum Fristende.
+    /// </summary>
+    public async Task<NaechsteSchritte> EinschraenkenAsync(Guid personId, CancellationToken abbruch = default)
     {
         (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
         db.NeuBeginnen();
         var name = (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Die Person");
-        (await HindernisAsync(personId, abbruch)).Moeglich.Sicherstellen();
-        var vorgang = db.NeuerVorgang("Person anonymisiert", ausfuehrung, zeit);
+        var (moeglich, ab) = await HindernisAsync(personId, abbruch);
+        (await EinschraenkbarAsync(personId, moeglich, abbruch)).Sicherstellen();
+        var vorgang = db.NeuerVorgang("Person eingeschränkt", ausfuehrung, zeit);
+        await LoeschenAsync(personId, schwaerzen: false, abbruch);
+        var schritt = new Datenschutzschritt { PersonId = personId, Art = Datenschutzart.Eingeschraenkt };
+        schritt.Durch(vorgang);
+        db.Add(schritt);
+        db.Datenschutzloeschung = true;
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"{name} ist eingeschränkt: Kontakt, Anmeldung und alles andere ohne Bezug zur Buchführung sind gelöscht. Anonymisieren geht ab {ab:dd.MM.yyyy}.");
+    }
 
-        foreach (var b in Personendaten.Bereiche.Where(b => b.Umgang != Umgang.Behalten && !Personendaten.Kern.Contains(b.Tabelle)))
+    private async Task<Freigabe> EinschraenkbarAsync(Guid personId, Freigabe anonymisieren, CancellationToken abbruch) =>
+        anonymisieren.Grundcode != "STEUERLICHE_AUFBEWAHRUNG" ? Freigabe.Nein("NICHT_NOETIG", "Einschränken ist nur nötig, solange die Buchführung das Anonymisieren sperrt.")
+        : await db.Q<Datenschutzschritt>().AnyAsync(s => s.PersonId == personId && s.Art == Datenschutzart.Eingeschraenkt, abbruch) ? Freigabe.Nein("SCHON_EINGESCHRAENKT", "Die Person ist schon eingeschränkt.")
+        : Freigabe.Ja;
+
+    /// <summary>Löscht nach <see cref="Personendaten"/> samt Aufnahmeanträgen; schwärzt nur beim Anonymisieren. Name, Geburtstag und Haushalt regelt der Aufrufer.</summary>
+    private async Task LoeschenAsync(Guid personId, bool schwaerzen, CancellationToken abbruch)
+    {
+        await AntragDienst.AntraegeLoeschenAsync(db, await db.Q<Antragsentscheidung>().Where(x => x.PersonId == personId).Select(x => x.MitgliedsantragId).ToListAsync(abbruch), abbruch);
+        foreach (var b in Personendaten.Bereiche.Where(b => b.Umgang == Umgang.Loeschen || (schwaerzen && b.Umgang == Umgang.Schwaerzen)).Where(b => !Personendaten.Kern.Contains(b.Tabelle)))
         {
             var zeilen = await ZeilenAsync(Typen[b.Tabelle], b.Spalte, [personId], true, abbruch);
             if (b.Umgang == Umgang.Loeschen)
@@ -200,10 +235,24 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             {
                 foreach (var spalte in (b.Geschwaerzt ?? []).Select(s => Typen[b.Tabelle].GetProperty(s)!))
                 {
-                    zeilen.ForEach(z => spalte.SetValue(z, new NullabilityInfoContext().Create(spalte).WriteState == NullabilityState.Nullable ? null : string.Empty));
+                    // null, wo erlaubt (Automatiken erkennen Geschwärztes daran); die Adresse einer Mail im Postausgang bleibt laut Prüfbedingung gesetzt, also leer
+                    var pflicht = new NullabilityInfoContext().Create(spalte).WriteState != NullabilityState.Nullable;
+                    zeilen.ForEach(z => spalte.SetValue(z, pflicht || z is Domain.Kommunikation.Postausgangseintrag { Weg: Domain.Kommunikation.Zustellweg.Mail } && spalte.Name == "Adresse" ? string.Empty : null));
                 }
             }
         }
+    }
+
+    /// <summary>Ersetzt Name, Geburtstag und Anschrift, löscht nach <see cref="Personendaten"/> und schwärzt Bank- und Kontaktangaben. Nicht umkehrbar.</summary>
+    public async Task<NaechsteSchritte> AnonymisierenAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        db.NeuBeginnen();
+        var name = (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "Die Person");
+        (await HindernisAsync(personId, abbruch)).Moeglich.Sicherstellen();
+        var vorgang = db.NeuerVorgang("Person anonymisiert", ausfuehrung, zeit);
+
+        await LoeschenAsync(personId, schwaerzen: true, abbruch);
 
         var nummer = await db.Q<Mitgliedsnummer>().Where(m => m.PersonId == personId).Select(m => (int?)m.Nummer).FirstOrDefaultAsync(abbruch);
         var alteNamen = await db.Q<Personenname>().Where(n => n.PersonId == personId).ToListAsync(abbruch);
@@ -240,7 +289,7 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             }
         }
 
-        var vermerk = new Anonymisierung { PersonId = personId };
+        var vermerk = new Datenschutzschritt { PersonId = personId, Art = Datenschutzart.Anonymisiert };
         vermerk.Durch(vorgang);
         db.Add(vermerk);
         db.Datenschutzloeschung = true;
@@ -253,7 +302,8 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
     {
         (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
         var heute = Heute;
-        var anonym = await db.Q<Anonymisierung>().Select(a => a.PersonId).ToListAsync(abbruch);
+        var schritte = await db.Q<Datenschutzschritt>().Select(a => new { a.PersonId, a.Art }).ToListAsync(abbruch);
+        var anonym = schritte.Where(s => s.Art == Datenschutzart.Anonymisiert).Select(s => s.PersonId).ToList();
         var ende = (await db.Q<Mitgliedschaft>().Where(m => m.ErsetztDurchId == null && !anonym.Contains(m.PersonId)).Select(m => new { m.PersonId, m.GueltigBis }).ToListAsync(abbruch))
             .GroupBy(m => m.PersonId)
             .Where(g => g.All(m => m.GueltigBis is { } bis && bis <= heute))
@@ -265,7 +315,9 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         foreach (var id in ids)
         {
             var (moeglich, ab) = await HindernisAsync(id, abbruch);
-            liste.Add(new(id, name.GetValueOrDefault(id, "Unbekannt"), nummern.TryGetValue(id, out var nr) ? nr : null, ende[id], ab, moeglich.Erlaubt ? null : moeglich.Text));
+            var eingeschraenkt = schritte.Any(s => s.PersonId == id && s.Art == Datenschutzart.Eingeschraenkt);
+            liste.Add(new(id, name.GetValueOrDefault(id, "Unbekannt"), nummern.TryGetValue(id, out var nr) ? nr : null, ende[id], ab, moeglich.Erlaubt ? null : moeglich.Text,
+                eingeschraenkt, !eingeschraenkt && moeglich.Grundcode == "STEUERLICHE_AUFBEWAHRUNG"));
         }
 
         return [.. liste.OrderBy(e => e.Ausgetreten)];
@@ -274,7 +326,7 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
     private async Task<(Freigabe Moeglich, DateOnly? Ab)> HindernisAsync(Guid personId, CancellationToken abbruch)
     {
         var heute = Heute;
-        if (await db.Q<Anonymisierung>().AnyAsync(a => a.PersonId == personId, abbruch))
+        if (await db.Q<Datenschutzschritt>().AnyAsync(a => a.PersonId == personId && a.Art == Datenschutzart.Anonymisiert, abbruch))
         {
             return (Freigabe.Nein("SCHON_ANONYM", "Die Person ist schon anonymisiert."), null);
         }

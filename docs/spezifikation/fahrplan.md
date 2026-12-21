@@ -77,7 +77,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - Veranstaltungsliste, Vorlagen und Wahlvorschläge (FA-1208, FA-1418, FA-1419, 21.12.2026): Filter und Tagesordnung mit Vorleseprogramm und Tastatur prüfen, Vorschläge mit einer
   echten Satzung gegenlesen; Präsentation neu aufnehmen, falls eine Folie noch das Menü mit „Versammlungen“ zeigt.
 - Datenauskunft und Anonymisieren (FA-220, FA-221, 21.12.2026): Brieftext, zehn Jahre nach § 147 AO und die Zurückhaltung von Sperren (Art. 15 Abs. 4) rechtlich prüfen
-  lassen; Auskunft für Personen mit sehr vielen Zeilen (Jahrzehnte Anwesenheit) auf Länge prüfen; Mitgliedsanträge haben noch keine eigene Löschfrist.
+  lassen; Auskunft für Personen mit sehr vielen Zeilen (Jahrzehnte Anwesenheit) auf Länge prüfen; Löschfrist der Anträge (FA-223) und Einschränken (FA-222) rechtlich prüfen.
 - Einheitliche Ansichten (Q-33, Q-34, 21.12.2026): rund 80 Seiten auf Datentabelle, Panels, Kalender und Detailseite umgestellt, je Seite nur ein Dialog und eine Aktion im Browser
   ausgeführt. Nachholen: jede Sammelaktion mit Teilerfolg (ein Teil darf nicht), Tabellen mit über 1.000 Zeilen (Postausgang lädt schon in Ausschnitten, die übrigen laden alles),
   Kalender mit Vorleseprogramm und Tastatur, Panels und Häkchen auf dem iPhone. Exporte mit Personendaten werden nur in der Mitgliederliste und im Postausgang festgehalten; klären, ob

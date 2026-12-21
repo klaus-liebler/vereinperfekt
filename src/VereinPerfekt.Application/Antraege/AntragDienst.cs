@@ -4,10 +4,12 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Antraege;
@@ -250,7 +252,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                                              && Suchtext.Normalisieren(n.Nachname) == Suchtext.Normalisieren(a.Nachname) && k.PersonId != ent?.PersonId)
                 .Select(k => (k.PersonId, personennamen[k.PersonId].Anzeigename)).ToList();
             return new AntragZeile(a.Id, a.Vorgang.Zeitpunkt, $"{a.Vorname} {a.Nachname}", a.Geburtsdatum, Lebensalter.Alter(a.Geburtsdatum, Heute), a.Mail, a.Telefon,
-                $"{a.Strasse}, {a.Postleitzahl} {a.Ort}",
+                a.Strasse.Length == 0 ? "(nach der Frist gelöscht)" : $"{a.Strasse}, {a.Postleitzahl} {a.Ort}",
                 abteilungen.Where(x => x.MitgliedsantragId == a.Id).Select(x => namen.GetValueOrDefault(x.EinheitId, "?")).ToList(),
                 einwilligungen.Where(x => x.MitgliedsantragId == a.Id).OrderBy(x => x.Art).Select(x => (x.Art, x.Erteilt)).ToList(),
                 a.ErziehungsberechtigtName is null ? null : $"{a.ErziehungsberechtigtName} ({a.ErziehungsberechtigtMail})",
@@ -376,4 +378,72 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     }
 
     private static string? Leer(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    // ---------- Löschfrist ----------
+
+    /// <summary>
+    /// Automatik, täglich (Frist „Antraege“ im Vereinsprofil): löscht abgelehnte Anträge samt Einwilligungen, Gästen und Antragspost; schwärzt bei
+    /// angenommenen Anschrift, Kontakt und Angaben zur Unterstützung, die jetzt an der Person stehen. Name, Abteilungen und Einwilligungen bleiben
+    /// als Nachweis, bis die Person anonymisiert wird. Liefert die Zahl der bearbeiteten Anträge.
+    /// </summary>
+    public async Task<int> AlteLoeschenAsync(CancellationToken abbruch = default)
+    {
+        var frist = (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Antraege;
+        var grenze = zeit.GetUtcNow().AddDays(-frist);
+        var alte = await db.Q<Antragsentscheidung>().Where(x => x.Vorgang.Zeitpunkt < grenze)
+            .Join(db.Q<Mitgliedsantrag>(), x => x.MitgliedsantragId, a => a.Id, (x, a) => new { x.Angenommen, Antrag = a })
+            .Where(x => !x.Angenommen || x.Antrag.Strasse != "" || x.Antrag.Mail != "")
+            .ToListAsync(abbruch);
+        if (alte.Count == 0)
+        {
+            return 0;
+        }
+
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        db.AutomatikVorgang("Mitgliedsanträge gekürzt", $"Löschfrist {frist} Tage nach der Entscheidung", zeit);
+        await AntraegeLoeschenAsync(db, [.. alte.Where(x => !x.Angenommen).Select(x => x.Antrag.Id)], abbruch);
+        var angenommen = alte.Where(x => x.Angenommen).Select(x => x.Antrag).ToList();
+        foreach (var a in angenommen)
+        {
+            (a.Mail, a.Telefon, a.Strasse, a.Postleitzahl, a.Ort) = (string.Empty, null, string.Empty, string.Empty, string.Empty);
+            (a.ErziehungsberechtigtName, a.ErziehungsberechtigtMail, a.Unterstuetzung, a.Herkunft) = (null, null, null, null);
+        }
+
+        var ids = angenommen.Select(a => a.Id).ToList();
+        foreach (var post in await db.Q<Postausgangseintrag>().Where(p => p.MitgliedsantragId != null && ids.Contains(p.MitgliedsantragId.Value)).ToListAsync(abbruch))
+        {
+            (post.Adresse, post.Text, post.Link) = (string.Empty, string.Empty, null);   // leere Adresse statt null: eine Mail bleibt eine Mail (Prüfbedingung)
+        }
+
+        db.Datenschutzloeschung = true;   // Anträge und Post sind Ereignisse; schwärzen ist die Ausnahme für Löschfristen
+        await db.SaveChangesAsync(abbruch);
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
+        return alte.Count;
+    }
+
+    /// <summary>Entfernt Anträge vollständig: Abteilungen, Einwilligungen, Entscheidung, Antragspost samt Versuchen und Gäste aus dem Antrag (ohne Speichern).</summary>
+    internal static async Task AntraegeLoeschenAsync(Datenbank db, IReadOnlyCollection<Guid> ids, CancellationToken abbruch)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var post = await db.Q<Postausgangseintrag>().Where(p => p.MitgliedsantragId != null && ids.Contains(p.MitgliedsantragId.Value)).ToListAsync(abbruch);
+        var postIds = post.Select(p => p.Id).ToList();
+        var gaeste = await db.Q<Gast>().Where(g => g.MitgliedsantragId != null && ids.Contains(g.MitgliedsantragId.Value)).ToListAsync(abbruch);
+        var gastIds = gaeste.Select(g => g.Id).ToList();
+        db.RemoveRange(await db.Q<Zustellversuch>().Where(z => postIds.Contains(z.PostausgangseintragId)).ToListAsync(abbruch));
+        db.RemoveRange(post);
+        db.RemoveRange(await db.Q<Gastbesuch>().Where(b => gastIds.Contains(b.GastId)).ToListAsync(abbruch));
+        db.RemoveRange(gaeste);
+        db.RemoveRange(await db.Q<Antragsabteilung>().Where(x => ids.Contains(x.MitgliedsantragId)).ToListAsync(abbruch));
+        db.RemoveRange(await db.Q<Antragseinwilligung>().Where(x => ids.Contains(x.MitgliedsantragId)).ToListAsync(abbruch));
+        db.RemoveRange(await db.Q<Antragsentscheidung>().Where(x => ids.Contains(x.MitgliedsantragId)).ToListAsync(abbruch));
+        db.RemoveRange(await db.Q<Mitgliedsantrag>().Where(a => ids.Contains(a.Id)).ToListAsync(abbruch));
+    }
 }

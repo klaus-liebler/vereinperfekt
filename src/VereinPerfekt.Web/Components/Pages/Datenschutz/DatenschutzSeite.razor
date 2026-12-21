@@ -12,13 +12,14 @@
 <FehlerHinweis Fehler="Fehler" />
 @if (liste is not null)
 {
-    <Abschnitt Titel="Ehemalige Mitglieder" Hinweis="Anonymisieren ersetzt Name, Geburtstag und Anschrift und löscht, was nur der Person diente (Kontakt, Anmeldung, Teilhabeprofil, Anwesenheit …). Finanzen, Protokolle und Statistik zählen ohne Namen weiter. Das lässt sich nicht zurücknehmen.">
+    <Abschnitt Titel="Ehemalige Mitglieder" Hinweis="Anonymisieren ersetzt Name, Geburtstag und Anschrift und löscht, was nur der Person diente (Kontakt, Anmeldung, Teilhabeprofil, Anwesenheit …). Finanzen, Protokolle und Statistik zählen ohne Namen weiter. Das lässt sich nicht zurücknehmen. Solange die Buchführung zehn Jahre aufbewahrt werden muss, lässt sich die Person vorher einschränken (Art. 18 DSGVO): Dann bleibt nur, was die Buchführung braucht.">
         <Datentabelle Bezeichnung="Ehemalige Mitglieder" Zeilen="liste" Schluessel="e => e.PersonId" Kennung="e" Ausgabename="Ehemalige" Leer="Keine ehemaligen Mitglieder mit Namen." Aktionen="Sammelaktionen">
             <Spalten>
                 <Spalte Titel="Name" Wert="e => e.Name" Haupt Context="e"><a href="personen/@e.PersonId">@e.Name</a></Spalte>
                 <Spalte Titel="Nr." Wert="e => e.Nummer" Zahl />
                 <Spalte Titel="Ausgetreten" Wert="e => e.Ausgetreten" />
                 <Spalte Titel="Anonymisieren" Kennung="stand" Wert="@(e => e.Hindernis is null ? "möglich" : "noch nicht")" Filterbar />
+                <Spalte Titel="Eingeschränkt" Kennung="eingeschraenkt" Wert="@(e => e.Eingeschraenkt ? "ja" : e.Einschraenkbar ? "möglich" : "")" Filterbar />
                 <Spalte Titel="Warum noch nicht" Kennung="grund" Wert="e => e.Hindernis" />
                 <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="e">
                     <Aktionsmenue Beschriftung="@($"Aktionen für {e.Name}")">
@@ -26,6 +27,10 @@
                         @if (e.Hindernis is null)
                         {
                             <button type="button" data-webkern-rueckfrage="@($"{e.Name} anonymisieren? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Dienst.AnonymisierenAsync(e.PersonId))">Anonymisieren</button>
+                        }
+                        @if (e.Einschraenkbar)
+                        {
+                            <button type="button" data-webkern-rueckfrage="@($"{e.Name} einschränken? Kontakt, Anmeldung und alles ohne Bezug zur Buchführung werden gelöscht.")" @onclick="() => AusfuehrenAsync(() => Dienst.EinschraenkenAsync(e.PersonId))">Einschränken</button>
                         }
                     </Aktionsmenue>
                 </Spalte>

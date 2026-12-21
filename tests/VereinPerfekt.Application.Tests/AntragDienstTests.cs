@@ -21,9 +21,9 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private static async Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) =>
         await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
 
-    private AntragDienst Dienst(PostgresDatenbank db, Guid? person)
+    private AntragDienst Dienst(PostgresDatenbank db, Guid? person, int tageSpaeter = 0)
     {
-        var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
+        var zeit = new FesteZeit(new DateTimeOffset(Heute.AddDays(tageSpaeter).ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
         var ausfuehrung = new FesteAusfuehrung(person);
         return new(db, ausfuehrung, zeit, t.Dienst(db, person, Heute), new Postausgang(db, ausfuehrung, zeit));
     }
@@ -214,6 +214,30 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         db.Add(vorgang);
         db.Add(new Postausgangseintrag { VorgangId = vorgang.Id, Adresse = "niemand@verein.example.org" });
         await Should.ThrowAsync<DbUpdateException>(() => db.SaveChangesAsync(A));
+    }
+
+    [Fact]
+    public async Task Nach_der_Frist_verschwinden_abgelehnte_Antraege_und_angenommene_verlieren_Anschrift_und_Kontakt()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var gf = Dienst(db, await PersonAsync(db, "jonas.brinkmann"));
+        var ab = (await Dienst(db, null).EinreichenAsync(Kind("Fristablehnung"), "direkt", null, A)).Wert;
+        var an = (await Dienst(db, null).EinreichenAsync(Kind("Fristannahme"), "direkt", null, A)).Wert;
+        await gf.AblehnenAsync(ab, "Test", A);
+        await gf.AnnehmenAsync(an, Heute, A);
+        (await Dienst(db, null, 89).AlteLoeschenAsync(A)).ShouldBe(0);   // Vorgabe 90 Tage
+
+        (await Dienst(db, null, 91).AlteLoeschenAsync(A)).ShouldBeGreaterThanOrEqualTo(2);
+        await using var neu = t.Neu();
+        (await neu.Q<Mitgliedsantrag>().AnyAsync(a => a.Id == ab, A)).ShouldBeFalse();
+        (await neu.Q<Antragseinwilligung>().AnyAsync(x => x.MitgliedsantragId == ab, A)).ShouldBeFalse();
+        (await neu.Q<Postausgangseintrag>().AnyAsync(x => x.MitgliedsantragId == ab, A)).ShouldBeFalse();
+        var gekuerzt = await neu.Q<Mitgliedsantrag>().SingleAsync(a => a.Id == an, A);
+        (gekuerzt.Nachname, gekuerzt.Strasse, gekuerzt.Mail, gekuerzt.Telefon, gekuerzt.Unterstuetzung).ShouldBe(("Fristannahme", "", "", null, null));
+        (await neu.Q<Antragseinwilligung>().CountAsync(x => x.MitgliedsantragId == an, A)).ShouldBe(5);
+        (await neu.Q<Postausgangseintrag>().Where(x => x.MitgliedsantragId == an).Select(x => x.Adresse).ToListAsync(A)).ShouldAllBe(x => x == "");
+        (await Dienst(neu, null, 92).AlteLoeschenAsync(A)).ShouldBe(0);
     }
 
     [Fact]
