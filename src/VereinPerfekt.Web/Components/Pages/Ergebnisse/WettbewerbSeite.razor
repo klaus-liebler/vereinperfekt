@@ -110,7 +110,7 @@
         </section>
         <details><summary>Angaben ändern</summary>
             <Wettbewerbsformular Angaben="a.Angaben" Quellen="Dienst.Quellen" Turnier="a.AuswaertsId is not null" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
-            <button type="button" class="leise" @onclick="EntfernenAsync">Wettbewerb entfernen</button>
+            <button type="button" data-webkern-rueckfrage="Tabelle und Spiele dieses Wettbewerbs verschwinden mit." class="leise" @onclick="EntfernenAsync">Wettbewerb entfernen</button>
         </details>
     }
 }

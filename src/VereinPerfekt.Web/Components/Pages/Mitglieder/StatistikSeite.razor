@@ -6,7 +6,7 @@
 
 @* Auswertungen zum Stichtag, ohne Namen (UC-1703, FA-1701). Balken wiederholen die Zahl daneben, deshalb für Vorleseprogramme ausgeblendet. *@
 <PageTitle>Auswertungen – VereinPerfekt</PageTitle>
-<p><a href="mitglieder">Mitglieder</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="mitglieder">Mitglieder</a></p>
 <h1>Auswertungen</h1>
 <form class="filter" @onsubmit:preventDefault><label>Stichtag <input type="date" required @bind="stichtag" @bind:after="LadenAsync" /></label></form>
 <FehlerHinweis Fehler="fehler" />

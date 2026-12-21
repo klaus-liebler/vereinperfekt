@@ -7,7 +7,7 @@
 
 @* Wortlaut, Fassungen, Vergleich und Entwurf einer Ordnung (UC-1301, UC-1302). *@
 <PageTitle>@(a?.Name ?? "Ordnung") – VereinPerfekt</PageTitle>
-<p><a href="ordnungen">Satzung und Ordnungen</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="ordnungen">Satzung und Ordnungen</a></p>
 <h1>@(a?.Name ?? "Ordnung")</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -34,7 +34,7 @@
                 {
                     <div class="knopfreihe">
                         <form method="post" action="ordnungen/fassung/@entwurf.Id/pdf" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Entwurf als PDF</button></form>
-                        <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EntwurfVerwerfenAsync(entwurf.Id))">Entwurf verwerfen</button>
+                        <button type="button" data-webkern-rueckfrage="Der Text des Entwurfs geht verloren." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EntwurfVerwerfenAsync(entwurf.Id))">Entwurf verwerfen</button>
                     </div>
                     <details><summary>Zur Abstimmung in eine Versammlung geben</summary>
                         @if (punkte.Count == 0)

@@ -34,7 +34,7 @@
     {
         <details class="posten"><summary>Vergütung vereinbaren oder ändern</summary>
             <form class="formular" @onsubmit="VereinbarenAsync" @onsubmit:preventDefault>
-                <label>Person <select required @bind="person"><option value="">bitte wählen</option>@foreach (var p in personen) { <option value="@p.Id">@p.Name</option> }</select></label>
+                <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 <label>Für <select required @bind="einheit"><option value="">bitte wählen</option>@foreach (var e in einheiten) { <option value="@e.Id">@e.Name</option> }</select></label>
                 <label>Art ⚑ <select @bind="art">@foreach (var y in Enum.GetValues<Verguetungsart>().Where(y => y != Verguetungsart.Aufwandsersatz)) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
                 <label>Satz <select @bind="stufe">@foreach (var y in x.Stufen) { <option value="@y.Id">@y.Name, @Geld.Text(y.SatzCent) je Stunde</option> }<option value="">eigener Satz</option></select></label>
@@ -60,7 +60,7 @@
     {
         <details class="posten"><summary>Nachweis eintragen</summary>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachweisAsync(person ?? default, qualifikation, ausgestellt, gueltigBis))" @onsubmit:preventDefault>
-                <label>Person <select required @bind="person"><option value="">bitte wählen</option>@foreach (var p in personen) { <option value="@p.Id">@p.Name</option> }</select></label>
+                <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 <label>Nachweis <select @bind="qualifikation">@foreach (var y in Enum.GetValues<Qualifikation>()) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
                 <label>Ausgestellt am <input type="date" required @bind="ausgestellt" /></label>
                 <label>Gültig bis (leer = unbefristet) <input type="date" @bind="gueltigBis" /></label>

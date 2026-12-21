@@ -2,7 +2,7 @@
 @* Ein Mitglied auswählen und eintragen. *@
 <form class="filter" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
     @ChildContent
-    <label>Mitglied <select required @bind="person"><option value="">bitte wählen</option>@foreach (var p in Personen) { <option value="@p.Id">@p.Name</option> }</select></label>
+    <Auswahlfeld Bezeichnung="Mitglied" Eintraege="Personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
     <button type="submit" class="leise">@Knopf</button>
 </form>
 

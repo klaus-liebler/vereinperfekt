@@ -7,7 +7,7 @@
 
 @* Ein Beitragslauf: vor der Freigabe die aktuelle Berechnung, danach die Forderungen mit Storno. *@
 <PageTitle>Beitragslauf – VereinPerfekt</PageTitle>
-<p><a href="finanzen">Finanzen</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
 <h1>Beitragslauf @ansicht?.Lauf.Zeitraum</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -18,10 +18,10 @@
     {
         <VorschauAnzeige Vorschau="v" />
         <p class="knopfreihe">
-            <BegruendeterButton Freigabe="a.DarfFreigeben" OnClick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(Id, v.Pruefwert))">Freigeben und Forderungen anlegen</BegruendeterButton>
+            <BegruendeterButton Freigabe="a.DarfFreigeben" Rueckfrage="Damit entstehen die Forderungen an die Mitglieder. Danach lassen sie sich nur einzeln stornieren." OnClick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(Id, v.Pruefwert))">Freigeben und Forderungen anlegen</BegruendeterButton>
             @if (a.DarfFuehren.Erlaubt)
             {
-                <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(Id))">Verwerfen</button>
+                <button type="button" data-webkern-rueckfrage="Der Entwurf lässt sich nicht wiederherstellen, aber neu anlegen. Forderungen gibt es noch keine." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(Id))">Verwerfen</button>
             }
         </p>
     }

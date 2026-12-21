@@ -26,7 +26,7 @@
             <Versammlungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
             <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbsagenAsync(Id, absage))" @onsubmit:preventDefault>
                 <label>Grund der Absage <input maxlength="200" required @bind="absage" /></label>
-                <button type="submit" class="leise">Versammlung absagen</button>
+                <button type="submit" data-webkern-rueckfrage="Eingeladene mit Mailadresse bekommen Bescheid. Die Absage lässt sich nicht zurücknehmen." class="leise">Versammlung absagen</button>
             </form>
         </details>
     }

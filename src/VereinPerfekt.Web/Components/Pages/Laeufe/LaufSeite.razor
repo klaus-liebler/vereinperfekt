@@ -13,7 +13,7 @@
 
 @* Leitung eines Laufs: Wettbewerbe, Teilnehmende, Ergebnisse, Freigabe (UC-2301, UC-2304, UC-2306, UC-2307). *@
 <PageTitle>@(a?.Angaben.Bezeichnung ?? "Lauf") – VereinPerfekt</PageTitle>
-@if (a is not null) { <p><a href="veranstaltungen/@a.VeranstaltungId">@a.Veranstaltung</a></p> }
+@if (a is not null) { <p class="zurueck"><a data-webkern-zurueck href="veranstaltungen/@a.VeranstaltungId">@a.Veranstaltung</a></p> }
 <h1>@(a?.Angaben.Bezeichnung ?? "Lauf")</h1>
 @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />

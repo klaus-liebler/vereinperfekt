@@ -14,6 +14,9 @@ Diese Regeln gelten in allen Modulen. Sie stammen überwiegend aus VhsPerfekt, S
 | Q-06 | **Zurück zur Liste:** Filter in der URL, Detailseiten führen zur gefilterten Liste zurück. |
 | Q-07 | **30-Minuten-Korrekturregel** für eigene Einträge, ausdrücklich nicht für Kassenbuchungen. |
 | Q-28 | **Zwei Oberflächen, eine Gestaltung** (Klaus, 20.12.2026): Wer eine Funktion im Verein hat, arbeitet wie in den anderen xPerfekt-Systemen mit gruppiertem Seitenmenü links (nur Punkte der eigenen Rollen), Suche oben, Kennzahlen auf Übersichten und Aktionen rechts neben der Überschrift; auf dem Handy liegt das Menü hinter „Menü“. Mitglieder, Eltern und öffentliche Seiten bleiben mobile first mit einer Leiste unten (Heute, Training, Nachrichten, Beiträge, Mehr). Grün ist die Hauptfarbe, Gold steht nur für Hinweise. ✅ |
+| Q-29 | ✅ **Rückfrage vor Folgenreichem** (aus VhsPerfekt, 21.12.2026): Was sich nicht mit einem Klick zurücknehmen lässt oder viele benachrichtigt, wird vorher bestätigt. Der Dialog nennt die Folge, die Schaltfläche heißt wie die Aktion („Veranstaltung absagen“, nicht „OK“), Esc bricht ab. Alltägliches fragt nicht nach. Baustein in webkern (`data-webkern-rueckfrage`, `BegruendeterButton` mit `Rueckfrage`); geschützt wird weiter im Dienst. |
+| Q-30 | ✅ **Zurück zur Liste an dieselbe Stelle** (aus VhsPerfekt, 21.12.2026): Filter, Suchtext und Bildlauf stehen wieder da, die zuletzt geöffnete Zeile ist hervorgehoben. Suchtexte nach Personen stehen nie in der Adresse, nur im Browserfenster, und werden bei der Anmeldung gelöscht. |
+| Q-31 | ✅ **Personen durch Tippen wählen** (aus VhsPerfekt, 21.12.2026): Wo alle Mitglieder zur Wahl stehen, gibt es statt einer langen Klappliste ein Feld, das Tippfehler verzeiht und mit Tastatur und Vorleseprogramm bedienbar ist (`Auswahlfeld` aus webkern). Bei gleichen Namen wird nie geraten. |
 
 ## Daten
 

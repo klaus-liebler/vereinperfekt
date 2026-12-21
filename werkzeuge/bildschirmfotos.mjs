@@ -19,6 +19,7 @@ let bilder = 0;
 const HANDY = 390, PC = 1360, hoechstens = breite => breite > 800 ? 1600 : 2600;   // längere Seiten schneidet das Bild ab
 let anmeldung = Promise.resolve();   // nacheinander: Beim ersten Klick legt die Anwendung das Konto an
 const ruhe = (p, ms = 1000) => p.waitForTimeout(ms);
+const waehle = async (p, feld, text) => { await p.getByRole('combobox', { name: feld, exact: true }).fill(text); await p.getByRole('option').first().click(); };
 
 async function seite(konto, breite = HANDY, mehr = {}) {
   const k = await browser.newContext({ viewport: { width: breite, height: breite > 800 ? 900 : 844 }, deviceScaleFactor: breite > 800 ? 1.25 : 1.5, locale: 'de-DE', ...mehr });
@@ -186,7 +187,7 @@ const szenen = {
     const code = await u.locator('p:has-text("Code zum Abtippen") strong').innerText();
     const k = await seite('bernd.albers'); await k.goto(u.url() + '?code=' + code); await ruhe(k); await knopf(k, 'Ich bin da');
     await u.fill('label:has-text("Code aus") input', code); await knopf(u, 'Ich bin da');
-    await u.selectOption('label:has-text("Leitung") select', { label: 'Ute Hoffmann' }); await u.selectOption('label:has-text("Protokoll") select', { label: 'Bernd Albers' }); await klick(u, 'button:text-is("Eröffnen")');
+    await waehle(u, 'Leitung', 'Hoffmann'); await waehle(u, 'Protokoll', 'Albers'); await klick(u, 'button:text-is("Eröffnen")');
     const punkt = u.locator('li:has-text("Neue Ballmaschine")').first(); await punkt.locator('summary:has-text("Abstimmen lassen")').click(); await punkt.locator('label:has-text("Wortlaut") textarea').fill('Der Verein kauft eine Ballmaschine für höchstens 1.450 Euro.');
     await punkt.locator('label:has-text("Verfahren") select').selectOption({ label: 'am Handy, geheim' }); await punkt.locator('button:has-text("Abstimmung eröffnen")').click(); await ruhe(u, 1500);
     await k.locator('label.auswahl:has-text("Ja") input').first().check(); await ruhe(k, 400); await foto(k, 'versammlung-abstimmen-handy'); await knopf(k, /Geheim abstimmen/); await ruhe(u, 3000); await foto(u, 'versammlung-leitung-handy');

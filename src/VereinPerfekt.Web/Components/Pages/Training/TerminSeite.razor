@@ -10,7 +10,7 @@
 
 @* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
-<p><a href="training">Alle Termine</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="training">Alle Termine</a></p>
 <h1>@Titel</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -78,7 +78,7 @@
                     <label>Grund, für die Gruppe sichtbar <input name="Grund" value="@Grund" maxlength="400" required placeholder="z. B. Halle gesperrt" /></label>
                     <p class="fussnote">Bitte keine Krankheiten einzelner Personen nennen; „Übungsleitung verhindert“ genügt.</p>
                     <label class="auswahl"><input type="checkbox" name="Informieren" value="true" checked="@(!Gesendet || Informieren)" /> Gruppe und Eltern benachrichtigen</label>
-                    <button type="submit" class="knopf">Termin absagen</button>
+                    <button type="submit" data-webkern-rueckfrage="Die Absage ist sofort sichtbar. Mit Häkchen bekommen Gruppe und Eltern eine Nachricht, die sich nicht zurückholen lässt." class="knopf">Termin absagen</button>
                 </form>
             </section>
             <section aria-labelledby="verlegen">

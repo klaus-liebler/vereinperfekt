@@ -7,7 +7,7 @@
 
 @* Beschlusssammlung (UC-1304) und Umlaufbeschlüsse der Gremien (UC-1208). *@
 <PageTitle>Beschlüsse – VereinPerfekt</PageTitle>
-<p><a href="veranstaltungen?programm=Versammlung">Versammlungen</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="veranstaltungen?programm=Versammlung">Versammlungen</a></p>
 <h1>Beschlüsse</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -38,8 +38,8 @@
             </details>
             @if (u.Beenden)
             {
-                <div class="knopfreihe"><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, false))">Beenden und auszählen</button>
-                    <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, true))">Zurückziehen</button></div>
+                <div class="knopfreihe"><button type="button" data-webkern-ja="Beenden und auszählen" data-webkern-rueckfrage="Wer noch nicht abgestimmt hat, kann es danach nicht mehr." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, false))">Beenden und auszählen</button>
+                    <button type="button" data-webkern-rueckfrage="Die abgegebenen Stimmen zählen dann nicht." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, true))">Zurückziehen</button></div>
             }
         </section>
     }

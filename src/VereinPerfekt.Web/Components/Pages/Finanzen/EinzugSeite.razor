@@ -7,7 +7,7 @@
 
 @* Ein Einzug: Datei laden, gutgeschrieben buchen, Rückgaben. *@
 <PageTitle>Einzug – VereinPerfekt</PageTitle>
-<p><a href="finanzen/einzug">Lastschrifteinzug</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="finanzen/einzug">Lastschrifteinzug</a></p>
 <h1>Einzug @ansicht?.Einzug.Ausfuehrung.ToString("dd.MM.yyyy")</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -29,7 +29,7 @@
             </form>
             @if (a.Einzug.Gebucht == 0)
             {
-                <p><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EinzugVerwerfenAsync(Id))">Nicht eingereicht: verwerfen</button></p>
+                <p><button type="button" data-webkern-ja="Einzug verwerfen" data-webkern-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Die Forderungen sind danach wieder offen." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EinzugVerwerfenAsync(Id))">Nicht eingereicht: verwerfen</button></p>
             }
         }
     }

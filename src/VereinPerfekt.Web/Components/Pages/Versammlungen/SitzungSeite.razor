@@ -11,7 +11,7 @@
 
 @* Während der Versammlung: Check-in und Abstimmen für alle, dazu Leitung und Protokoll (UC-1203 bis UC-1206). *@
 <PageTitle>@(a?.Name ?? "Versammlung") – VereinPerfekt</PageTitle>
-<p><a href="versammlungen/@Id">Tagesordnung und Einladung</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="versammlungen/@Id">Tagesordnung und Einladung</a></p>
 <h1>@(a?.Name ?? "Versammlung")</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -75,10 +75,10 @@
         }
         else
         {
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EroeffnenAsync(Id, leitung, protokoll))" @onsubmit:preventDefault>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EroeffnenAsync(Id, leitung ?? Guid.Empty, protokoll ?? Guid.Empty))" @onsubmit:preventDefault>
                 <h2>Versammlung eröffnen</h2>
-                <label>Leitung <select @bind="leitung"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var p in alle) { <option value="@p.PersonId">@p.Name</option> }</select></label>
-                <label>Protokoll <select @bind="protokoll"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var p in alle) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                <Auswahlfeld Bezeichnung="Leitung" Eintraege="alle.ZurAuswahl()" @bind-Wert="leitung" Pflicht />
+                <Auswahlfeld Bezeichnung="Protokoll" Eintraege="alle.ZurAuswahl()" @bind-Wert="protokoll" Pflicht />
                 <button type="submit">Eröffnen</button>
             </form>
         }
@@ -91,11 +91,11 @@
             <p>Code zum Abtippen: <strong>@einlass</strong></p>
         </details>
         <details><summary>Anwesende (@a.Anwesende.Count)</summary>
-            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.EintragenAsync(Id, person, vollmacht == Guid.Empty ? null : vollmacht, online))" @onsubmit:preventDefault>
-                <label>Person <select @bind="person"><option value="@Guid.Empty">Bitte wählen</option>@foreach (var p in a.Fehlende) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+            <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.EintragenAsync(Id, person ?? Guid.Empty, vollmacht, online))" @onsubmit:preventDefault>
+                <Auswahlfeld Bezeichnung="Person" Eintraege="a.Fehlende.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 @if (a.Vollmachten > 0)
                 {
-                    <label>Vollmacht an <select @bind="vollmacht"><option value="@Guid.Empty">ist selbst da</option>@foreach (var p in a.Anwesende.Where(x => x.VertretenDurch is null)) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                    <Auswahlfeld Bezeichnung="Vollmacht an" Leertext="ist selbst da" Eintraege="a.Anwesende.Where(x => x.VertretenDurch is null).Select(p => (p.PersonId, p.Name)).ZurAuswahl()" @bind-Wert="vollmacht" />
                 }
                 @if (a.OnlineMoeglich) { <label class="auswahl"><input type="checkbox" @bind="online" /> nimmt online teil</label> }
                 <button type="submit" class="leise">Anmelden</button>
@@ -171,7 +171,7 @@
         </details>
         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SchliessenAsync(Id, vertagen))" @onsubmit:preventDefault>
             <label class="auswahl"><input type="checkbox" @bind="vertagen" /> Offene Punkte auf die nächste Versammlung vertagen</label>
-            <button type="submit">Versammlung schließen</button>
+            <button type="submit" data-webkern-rueckfrage="Danach lässt sich nicht mehr abstimmen und niemand mehr eintragen.">Versammlung schließen</button>
         </form>
     }
 }
@@ -183,7 +183,7 @@
     private NaechsteSchritte? schritte;
     private IReadOnlyList<Personenwahl> bewerbbare = [];
     private IReadOnlyList<(VereinPerfekt.Domain.Verein.Rolle Rolle, Guid EinheitId, string Name)> aemter = [];
-    private Guid leitung, protokoll, person, vollmacht;
+    private Guid? leitung, protokoll, person, vollmacht;
     private string? code, grund;
     private string titel = string.Empty;
     private bool online, vertagen, entsorgt;
@@ -242,7 +242,7 @@
             {
                 schritte = await aktion();
                 stand++;
-                (grund, titel, person, vollmacht, online, vertagen) = (null, string.Empty, Guid.Empty, Guid.Empty, false, false);
+                (grund, titel, person, vollmacht, online, vertagen) = (null, string.Empty, null, null, false, false);
             }
         }
         catch (FachlicherFehler f)

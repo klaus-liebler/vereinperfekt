@@ -18,7 +18,7 @@
 
 @* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
 <PageTitle>@(a?.Angaben.Name ?? "Veranstaltung") – VereinPerfekt</PageTitle>
-<p><a href="veranstaltungen">Veranstaltungen</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="veranstaltungen">Veranstaltungen</a></p>
 <h1>@(a?.Angaben.Name ?? "Veranstaltung")</h1>
 @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />
@@ -128,8 +128,8 @@
                 <li @key="p.Id">@p.Name <button type="button" class="leise" aria-label="@($"{p.Name} aus der Leitung nehmen")" @onclick="() => AusfuehrenAsync(() => Dienst.LeitungBeendenAsync(Id, p.Id))">Entfernen</button></li>
             }
         </ul>
-        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungBenennenAsync(Id, Guid.TryParse(leitung, out var p) ? p : Guid.Empty))" @onsubmit:preventDefault>
-            <label>Person <select required @bind="leitung"><option value="">Bitte wählen</option>@foreach (var p in a.Waehlbar.Where(w => a.Leitung.All(l => l.Id != w.Id))) { <option value="@p.Id">@p.Name</option> }</select></label>
+        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungBenennenAsync(Id, leitung ?? Guid.Empty))" @onsubmit:preventDefault>
+            <Auswahlfeld Bezeichnung="Person" Eintraege="a.Waehlbar.Where(w => a.Leitung.All(l => l.Id != w.Id)).ZurAuswahl()" @bind-Wert="leitung" Pflicht />
             <button type="submit" class="leise">Leitet mit</button>
         </form>
         <details><summary>Duplizieren, z. B. fürs nächste Jahr</summary>
@@ -145,7 +145,7 @@
             <details><summary>Veranstaltung absagen</summary>
                 <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.AbsagenAsync(Id, grund))" @onsubmit:preventDefault>
                     <label>Grund <input maxlength="200" required @bind="grund" /></label>
-                    <button type="submit" class="leise">Absagen</button>
+                    <button type="submit" class="leise" aria-label="Veranstaltung absagen" data-webkern-ja="Veranstaltung absagen" data-webkern-rueckfrage="Die Absage ist sofort für alle sichtbar und lässt sich nicht zurücknehmen.">Absagen</button>
                 </form>
             </details>
         }
@@ -170,7 +170,7 @@
     private DateOnly neuerTag;
     private FachlicherFehler? fehler;
     private string? meldung, grund;
-    private string leitung = string.Empty;
+    private Guid? leitung;
     private bool mitErledigten;
     private Aufgabenentwurf neueAufgabe = null!;
 
@@ -252,7 +252,7 @@
         try
         {
             meldung = (await aktion()).Meldung;
-            leitung = string.Empty;
+            leitung = null;
         }
         catch (FachlicherFehler f)
         {

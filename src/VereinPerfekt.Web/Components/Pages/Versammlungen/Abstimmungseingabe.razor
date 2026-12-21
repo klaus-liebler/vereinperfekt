@@ -12,7 +12,7 @@
     @if (Wahl)
     {
         <label>Zahl der Sitze <input type="number" min="1" max="50" class="schmal" @bind="sitze" /></label>
-        <label>Bewirbt sich <select value="" @onchange="Hinzu"><option value="">Person hinzufügen</option>@foreach (var p in Bewerbbare.Where(p => !bewerbungen.Contains(p))) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+        <Auswahlfeld @key="bewerbungen.Count" Bezeichnung="Bewirbt sich" Leertext="Person hinzufügen" Eintraege="Bewerbbare.Where(p => !bewerbungen.Contains(p)).ZurAuswahl()" WertChanged="Hinzu" />
         <ul>@foreach (var p in bewerbungen) { <li @key="p.PersonId">@p.Name <button type="button" class="leise" aria-label="@($"{p.Name} entfernen")" @onclick="() => bewerbungen.Remove(p)">Entfernen</button></li> }</ul>
         <label>Amt im Programm <select @bind="amt"><option value="-1">keines</option>@for (var i = 0; i < Aemter.Count; i++) { <option value="@i">@Aemter[i].Name</option> }</select></label>
         <p class="fussnote">Das Amt bekommen die Gewählten erst, wenn Sie es nach der Annahme eintragen.</p>
@@ -47,9 +47,9 @@
         mehrheit = Punkt.Art == Punktart.Satzungsaenderung ? Mehrheit.DreiViertel : Mehrheit.Einfach;   // ⚑ § 33 Abs. 1 BGB, wenn die Satzung nichts anderes sagt
     }
 
-    private void Hinzu(ChangeEventArgs e)
+    private void Hinzu(Guid? id)
     {
-        if (Guid.TryParse((string?)e.Value, out var id) && Bewerbbare.FirstOrDefault(p => p.PersonId == id) is { } p)
+        if (Bewerbbare.FirstOrDefault(p => p.PersonId == id) is { } p)
         {
             bewerbungen.Add(p);
         }

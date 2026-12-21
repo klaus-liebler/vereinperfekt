@@ -1,7 +1,7 @@
 @* Kopf einer Seite wie in den anderen xPerfekt-Systemen: Rücksprung, Überschrift mit Unterzeile, Aktionen rechts. *@
 @if (Zurueck is not null)
 {
-    <p class="zurueck"><a href="@Zurueck">@ZurueckText</a></p>
+    <p class="zurueck"><a href="@Zurueck" @attributes="Rueckweg.Attribute">@ZurueckText</a></p>
 }
 <div class="seitenkopf">
     <div>

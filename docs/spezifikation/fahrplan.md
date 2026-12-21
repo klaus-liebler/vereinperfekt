@@ -76,6 +76,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   schlechtem Netz, Wochenplan mit Screenreader und im Druck; Belegungsplan als Monitoransicht und Verweis der Reservierung auf eine Veranstaltung fehlen noch.
 - Veranstaltungsliste, Vorlagen und Wahlvorschläge (FA-1208, FA-1418, FA-1419, 21.12.2026): Filter und Tagesordnung mit Vorleseprogramm und Tastatur prüfen, Vorschläge mit einer
   echten Satzung gegenlesen; Präsentation neu aufnehmen, falls eine Folie noch das Menü mit „Versammlungen“ zeigt.
+- Rückfrage, Rückweg und Auswahlfeld (Q-29 bis Q-31, 21.12.2026): mit Vorleseprogramm, Bildschirmtastatur und iPhone prüfen; bei gleichen Namen Jahrgang oder Ort als Zusatz zeigen.
 - **Stammdatenpflege und Ersteinrichtung** (Klaus, 21.12.2026): In einer leeren Datenbank gibt es weder Verein noch Zugang, und einiges entsteht nur über die Demodaten.
   Regel: Stammdaten nie löschen, sondern Gültigkeit beenden; Arbeitsdaten beenden. Vorschlag für Fehleingaben ohne Bezüge: „Zurücknehmen“ mit Grund (Version ersetzt,
   ohne neue Version), kein echtes Löschen. Reihenfolge:

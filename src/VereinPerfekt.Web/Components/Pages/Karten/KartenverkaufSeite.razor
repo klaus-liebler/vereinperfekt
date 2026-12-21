@@ -11,7 +11,7 @@
 
 @* Leitung eines Kartenverkaufs: Angaben, Preise, Stand, Bestellungen, Einlass (UC-1501, UC-1505, UC-1506). *@
 <PageTitle>@(a?.Angaben.Bezeichnung ?? "Kartenverkauf") – VereinPerfekt</PageTitle>
-@if (a is not null) { <p><a href="veranstaltungen/@a.VeranstaltungId">@a.Veranstaltung</a></p> }
+@if (a is not null) { <p class="zurueck"><a data-webkern-zurueck href="veranstaltungen/@a.VeranstaltungId">@a.Veranstaltung</a></p> }
 <h1>@(a?.Angaben.Bezeichnung ?? "Kartenverkauf")</h1>
 @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />

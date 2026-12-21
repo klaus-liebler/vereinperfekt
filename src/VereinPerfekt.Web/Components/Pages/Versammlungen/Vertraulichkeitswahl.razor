@@ -8,7 +8,7 @@
 </select></label>
 @if (Auswahl.Personen.Count > 0)
 {
-    <label>Person, um die es geht <select value="@person" @onchange="e => MeldenAsync(thema, e.Value?.ToString() ?? string.Empty, organisation)"><option value="">keine</option>@foreach (var (id, name) in Auswahl.Personen) { <option value="@id">@name</option> }</select></label>
+    <Auswahlfeld Bezeichnung="Person, um die es geht" Leertext="keine" Eintraege="Auswahl.Personen.ZurAuswahl()" Wert="Angabe?.PersonId" WertChanged="w => MeldenAsync(thema, w?.ToString() ?? string.Empty, organisation)" />
 }
 @if (Auswahl.Organisationen.Count > 0)
 {

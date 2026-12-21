@@ -19,15 +19,16 @@
         <label>Bis @(Angaben.VeranstaltungId is null ? "(freiwillig)" : "") <input type="date" @bind="bis" /></label>
     }
     <label>Rolle, die sich kümmert <select @bind="rolle"><option value="">keine</option>@foreach (var r in Enum.GetValues<Rolle>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
-    <label>Person <select @bind="person"><option value="">@(rolle.Length > 0 ? "wer die Rolle hat" : "noch niemand")</option>@foreach (var p in Waehlbar) { <option value="@p.Id">@p.Name</option> }</select></label>
+    <Auswahlfeld Bezeichnung="Person" Leertext="@(rolle.Length > 0 ? "wer die Rolle hat" : "noch niemand")" Eintraege="Waehlbar.ZurAuswahl()" @bind-Wert="person" />
     <button type="submit">@Knopf</button>
 </form>
 
 @code {
-    private string text = string.Empty, punkt = string.Empty, rolle = string.Empty, person = string.Empty, fristart = "ohne";
+    private string text = string.Empty, punkt = string.Empty, rolle = string.Empty, fristart = "ohne";
     private Veranstaltungsebene ebene;
     private int tage = 14;
     private DateOnly? bis;
+    private Guid? person;
     private Aufgabenentwurf? geladen;
 
     [Parameter, EditorRequired] public Aufgabenentwurf Angaben { get; set; } = null!;
@@ -51,7 +52,7 @@
         }
 
         geladen = Angaben;
-        (text, ebene, punkt, rolle, person, bis) = (Angaben.Text, Angaben.Ebene ?? default, Angaben.PunktId?.ToString() ?? "", Angaben.Rolle?.ToString() ?? "", Angaben.PersonId?.ToString() ?? "", Angaben.FesteFrist);
+        (text, ebene, punkt, rolle, person, bis) = (Angaben.Text, Angaben.Ebene ?? default, Angaben.PunktId?.ToString() ?? "", Angaben.Rolle?.ToString() ?? "", Angaben.PersonId, Angaben.FesteFrist);
         fristart = Angaben.Fristtage switch { null => bis is null ? "ohne" : "fest", > 0 => "danach", _ => "vorher" };
         tage = Math.Abs(Angaben.Fristtage ?? 14);
     }
@@ -61,7 +62,7 @@
         var allgemein = Angaben.VeranstaltungId is null;
         var e = new Aufgabenentwurf(Angaben.VeranstaltungId, punkt.Length > 0 ? Guid.Parse(punkt) : null, allgemein ? null : ebene, text,
             allgemein ? null : fristart switch { "vorher" => -tage, "danach" => tage, _ => null }, allgemein || fristart == "fest" ? bis : null,
-            rolle.Length > 0 ? Enum.Parse<Rolle>(rolle) : null, person.Length > 0 ? Guid.Parse(person) : null);
+            rolle.Length > 0 ? Enum.Parse<Rolle>(rolle) : null, person);
         if (await Speichern(e) && Neu)
         {
             text = string.Empty;

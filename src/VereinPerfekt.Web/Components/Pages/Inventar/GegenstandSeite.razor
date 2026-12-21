@@ -16,7 +16,7 @@
 
 @* Ein Gegenstand; hierher führt auch der QR-Code auf dem Etikett (UC-1603). *@
 <PageTitle>@(a?.Zeile.Stueck.Bezeichnung ?? "Gegenstand aufnehmen") – VereinPerfekt</PageTitle>
-<p><a href="inventar">Inventar</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="inventar">Inventar</a></p>
 <h1>@(a?.Zeile.Stueck.Bezeichnung ?? (Neu ? "Gegenstand aufnehmen" : "Inventar"))@if (a is { } t) { <small>@t.Zeile.Nummer · @Anzeige.Text(t.Zeile.Stueck.Kategorie)</small> }</h1>
 <FehlerHinweis Fehler="fehler" />
 @if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }

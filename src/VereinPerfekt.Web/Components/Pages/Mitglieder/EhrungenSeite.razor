@@ -6,7 +6,7 @@
 
 @* Vorschlagsliste nach der Ehrungsordnung, Verleihen und Urkunde (UC-1702, FA-1703). *@
 <PageTitle>Ehrungen – VereinPerfekt</PageTitle>
-<p><a href="mitglieder">Mitglieder</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="mitglieder">Mitglieder</a></p>
 <h1>Ehrungen @jahr</h1>
 <FehlerHinweis Fehler="fehler" />
 @if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
@@ -28,7 +28,7 @@
     }</ul>
     <details class="posten"><summary>Ehrung aus besonderem Anlass</summary>
         <form class="formular" @onsubmit="() => VerleihenAsync(person ?? default, null)" @onsubmit:preventDefault>
-            <label>Wer? <select required @bind="person"><option value="">bitte wählen</option>@foreach (var p in personen) { <option value="@p.Id">@p.Name</option> }</select></label>
+            <Auswahlfeld Bezeichnung="Wer?" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
             <label>Wofür? <input maxlength="200" required @bind="anlass" placeholder="z. B. Ehrennadel für das Jugendzeltlager" /></label>
             <button type="submit">Eintragen</button>
         </form></details>

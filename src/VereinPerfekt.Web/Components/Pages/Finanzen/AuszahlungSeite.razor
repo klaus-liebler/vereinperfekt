@@ -8,7 +8,7 @@
 
 @* Überweisung der freigegebenen Abrechnungen als Datei, Buchung je Kostenstelle (UC-1903), Minijobliste (FA-1905). *@
 <PageTitle>Auszahlungen – VereinPerfekt</PageTitle>
-<p><a href="finanzen/verguetung">Vergütung</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="finanzen/verguetung">Vergütung</a></p>
 <h1>Auszahlungen</h1>
 <FehlerHinweis Fehler="fehler" />
 @if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }
@@ -34,7 +34,7 @@
             @if (x.Fuehren.Erlaubt && !z.Verworfen)
             {
                 <div class="knopfreihe"><form method="post" action="finanzen/verguetung/auszahlung/@z.Id/datei" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise">Datei für die Bank</button></form>
-                    @if (!z.Gebucht) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(z.Id))">Verwerfen</button> }</div>
+                    @if (!z.Gebucht) { <button type="button" data-webkern-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Die Abrechnungen sind danach wieder offen." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(z.Id))">Verwerfen</button> }</div>
                 @if (!z.Gebucht && z.Umsaetze.Count > 0)
                 {
                     <form class="filter" @onsubmit="() => BuchenAsync(z)" @onsubmit:preventDefault>

@@ -4,7 +4,7 @@
 }
 <span class="begruendet">
     <button type="@Typ" class="@Klasse" disabled="@gesperrt" aria-describedby="@(Freigabe is { Erlaubt: false } ? grundId : null)"
-            title="@Freigabe?.Erklaerung" @onclick="KlickAsync">
+            title="@Freigabe?.Erklaerung" data-webkern-rueckfrage="@Rueckfrage" @onclick="KlickAsync">
         @ChildContent
     </button>
     @if (Freigabe is { Erlaubt: false } f)
@@ -21,6 +21,8 @@
     [Parameter] public EventCallback OnClick { get; set; }
     [Parameter] public string Typ { get; set; } = "button";
     [Parameter] public string? Klasse { get; set; }
+    /// <summary>Folge, die vor dem Ausführen zu bestätigen ist; leer = keine Rückfrage.</summary>
+    [Parameter] public string? Rueckfrage { get; set; }
     [Parameter] public bool Beschaeftigt { get; set; }
 
     private Task KlickAsync() => OnClick.HasDelegate ? OnClick.InvokeAsync() : Task.CompletedTask;

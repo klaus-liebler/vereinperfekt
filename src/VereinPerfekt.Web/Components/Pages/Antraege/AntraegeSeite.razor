@@ -79,7 +79,7 @@ else
                         <form class="formular" @onsubmit="() => AblehnenAsync(a.Id)" @onsubmit:preventDefault>
                             <label>Grund (z. B. „doppelt eingereicht“, „Testantrag“) <input @bind="grund" maxlength="300" /></label>
                             <div>
-                                <button type="submit" class="knopf">Ablehnen</button>
+                                <button type="submit" data-webkern-rueckfrage="Der Antrag gilt danach als erledigt. Wer doch eintreten will, muss ihn neu stellen." class="knopf">Ablehnen</button>
                                 <button type="button" class="leise" @onclick="() => ablehnen = null">abbrechen</button>
                             </div>
                         </form>

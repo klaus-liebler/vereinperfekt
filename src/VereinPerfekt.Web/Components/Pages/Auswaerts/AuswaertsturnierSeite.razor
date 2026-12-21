@@ -190,7 +190,7 @@ else if (a is not null)
                             }
                             @if (o.Eigenes || a.Leitend)
                             {
-                                <button type="button" class="leise" @onclick="() => ZurueckziehenAsync(o.Id, null)">Angebot zurückziehen</button>
+                                <button type="button" data-webkern-rueckfrage="Wer schon einen Platz hat, braucht dann eine andere Mitfahrt." class="leise" @onclick="() => ZurueckziehenAsync(o.Id, null)">Angebot zurückziehen</button>
                             }
                         </li>
                     }

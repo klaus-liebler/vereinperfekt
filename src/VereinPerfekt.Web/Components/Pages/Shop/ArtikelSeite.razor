@@ -9,7 +9,7 @@
 
 @* Ein Artikel: Angaben, Bild, Bestand, Sammelbestellung (UC-2501, UC-2504). *@
 <PageTitle>@(a?.Name ?? "Artikel anlegen") – VereinPerfekt</PageTitle>
-<p><a href="shop/verwaltung">Vereinsshop</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="shop/verwaltung">Vereinsshop</a></p>
 <h1>@(a?.Name ?? "Artikel anlegen")</h1>
 <FehlerHinweis Fehler="fehler" />
 @if (schritte is { } s) { <NaechsteSchritteAnzeige Schritte="s" /> }

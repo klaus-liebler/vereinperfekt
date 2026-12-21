@@ -75,7 +75,7 @@
                     @if (w.DarfAendern.Erlaubt)
                     {
                         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungEintragenAsync(w.Id, leitung ?? default, rolle, abLeitung))" @onsubmit:preventDefault>
-                            <label>Person <select required @bind="leitung"><option value="">bitte wählen</option>@foreach (var p in personen) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                            <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="leitung" Pflicht />
                             <label>Aufgabe <select @bind="rolle">@foreach (var r in GliederungsDienst.Rollen(w.Art)) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
                             <label>ab <input type="date" required @bind="abLeitung" /></label>
                             <button type="submit">Leitung eintragen</button>

@@ -12,7 +12,7 @@
 @if (x is { } v)
 {
     var z = v.Zeile;
-    <p><a href="sponsoren/@z.OrganisationId">@z.Firma</a></p>
+    <p class="zurueck"><a data-webkern-zurueck href="sponsoren/@z.OrganisationId">@z.Firma</a></p>
     <h1>@z.Paket</h1>
     <NaechsteSchritteAnzeige Schritte="Schritte" />
     <FehlerHinweis Fehler="Fehler" />
@@ -83,7 +83,7 @@
 }
 else
 {
-    <p><a href="sponsoren">Sponsoren</a></p>
+    <p class="zurueck"><a data-webkern-zurueck href="sponsoren">Sponsoren</a></p>
     <h1>Sponsoringvertrag</h1>
     <FehlerHinweis Fehler="Fehler" />
 }

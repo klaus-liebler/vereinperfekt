@@ -16,6 +16,7 @@ else if (akte is null)
 }
 else
 {
+    @if (liste?.Erlaubt == true) { <p class="zurueck"><a data-webkern-zurueck href="mitglieder">Mitglieder</a></p> }
     <h1>@akte.Name?.Anzeigename</h1>
     <p class="einleitung">
         @if (akte.Nummer is { } nr) { <span>Mitglied Nr. @nr · </span> }
@@ -144,7 +145,7 @@ else
     [Parameter] public Guid PersonId { get; set; }
 
     private Personenakte? akte;
-    private Freigabe? freigabe, kasse;
+    private Freigabe? freigabe, kasse, liste;
     private DateOnly stichtag, ab, austritt;
     private string vorname = "", nachname = "";
     private string? grund, austrittGrund, fehler, meldung;
@@ -157,6 +158,7 @@ else
         stichtag = ab = Dienst.Heute;
         austritt = new DateOnly(stichtag.Year, 12, 31).AddDays(1);
         freigabe = await Dienst.DarfVerwaltenAsync();
+        liste = await Dienst.DarfLesenAsync();
         kasse = await Beitraege.DarfFuehrenAsync();
         schritte = null;
         await LadenAsync();

@@ -7,7 +7,7 @@
 
 @* Saalplan zeichnen: Blöcke anlegen, dann einzelne Plätze anpassen (UC-1501, FA-1501, FA-609). *@
 <PageTitle>@(a?.Name ?? "Saalplan") – VereinPerfekt</PageTitle>
-<p><a href="veranstaltungen/saalplaene">Saalpläne</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="veranstaltungen/saalplaene">Saalpläne</a></p>
 <h1>@(a?.Name ?? "Saalplan")</h1>
 @if (meldung is not null) { <p class="hinweis" role="status">@meldung</p> }
 <FehlerHinweis Fehler="fehler" />

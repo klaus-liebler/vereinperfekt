@@ -8,7 +8,7 @@
 
 @* Ermäßigung und Zahler einer Person; den Grund sieht nur die Kasse (Q-26). *@
 <PageTitle>Beitrag – VereinPerfekt</PageTitle>
-<p><a href="finanzen">Finanzen</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="finanzen">Finanzen</a></p>
 <h1>Beitrag: @person?.Name</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -75,7 +75,7 @@
             @if (mandat is { } m)
             {
                 <p>@m.Referenz, unterschrieben am @m.UnterschriebenAm.ToString("dd.MM.yyyy")<br />@m.Kontoinhaber, @Iban.Lesbar(m.Iban)</p>
-                <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Zahlungen.MandatWiderrufenAsync(PersonId))">Mandat ist widerrufen</button>
+                <button type="button" data-webkern-ja="Widerruf eintragen" data-webkern-rueckfrage="Künftige Beiträge werden nicht mehr eingezogen. Für einen neuen Einzug braucht es ein neues Mandat mit Unterschrift." class="leise" @onclick="() => AusfuehrenAsync(() => Zahlungen.MandatWiderrufenAsync(PersonId))">Mandat ist widerrufen</button>
             }
             else
             {

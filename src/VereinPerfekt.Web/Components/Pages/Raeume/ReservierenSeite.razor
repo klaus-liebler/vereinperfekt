@@ -42,7 +42,7 @@
                 }
             </fieldset>
             <label>Wofür? <input maxlength="200" required @bind="zweck" placeholder="z. B. Vorstandssitzung" /></label>
-            @if (mitglieder.Count > 0) { <label>Für wen? <select @bind="person"><option value="">für mich</option>@foreach (var m in mitglieder) { <option value="@m.Id">@m.Name</option> }</select></label> }
+            @if (mitglieder.Count > 0) { <Auswahlfeld Bezeichnung="Für wen?" Leertext="für mich" Eintraege="mitglieder.ZurAuswahl()" @bind-Wert="person" /> }
             <button type="submit" class="knopf" disabled="@(raum is null)">@(rechte?.Direkt == true ? "Reservieren" : "Anfragen")</button>
         </form>
     }

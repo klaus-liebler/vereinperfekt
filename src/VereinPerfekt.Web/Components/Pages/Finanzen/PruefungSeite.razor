@@ -7,7 +7,7 @@
 
 @* Kassenprüfung eines Jahres: Zahlen, Auffälligkeiten, Prüfliste, Stichprobe, Feststellungen, Bericht (UC-2202 bis UC-2206). *@
 <PageTitle>Kassenprüfung – VereinPerfekt</PageTitle>
-<p><a href="finanzen/pruefung">Kassenprüfung</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="finanzen/pruefung">Kassenprüfung</a></p>
 <h1>Kassenprüfung @a?.Jahr</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -148,7 +148,7 @@
             </label>
             <label>Bemerkung (freiwillig) <textarea rows="4" maxlength="4000" @bind="bemerkung"></textarea></label>
             <p class="fussnote">Mit dem Bericht endet die Prüfung und Ihr Leserecht. Danach lässt sich hier nichts mehr ändern.</p>
-            <button type="submit" disabled="@(!a.Abgeschlossen || entlastung < 0)">Bericht erstellen und Prüfung beenden</button>
+            <button type="submit" data-webkern-ja="Prüfung beenden" data-webkern-rueckfrage="Danach lässt sich hier nichts mehr ändern, und Ihr Leserecht endet." disabled="@(!a.Abgeschlossen || entlastung < 0)">Bericht erstellen und Prüfung beenden</button>
         </form>
     }
 }

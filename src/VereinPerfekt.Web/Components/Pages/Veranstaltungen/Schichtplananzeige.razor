@@ -64,8 +64,8 @@
                     <details><summary aria-label="@($"Schicht bearbeiten: {s.Angaben.Titel}")">Bearbeiten</summary>
                         @if (!s.Begonnen)
                         {
-                            <form class="filter" @onsubmit="() => Aktion(() => Dienst.EintragenAsync(s.Id, Guid.TryParse(person, out var p) ? p : Guid.Empty))" @onsubmit:preventDefault>
-                                <label>Jemanden eintragen <select required @bind="person"><option value="">Bitte wählen</option>@foreach (var p in Personen.Where(p => s.Helfer.All(h => h.PersonId != p.Id))) { <option value="@p.Id">@p.Name</option> }</select></label>
+                            <form class="filter" @onsubmit="() => Aktion(() => Dienst.EintragenAsync(s.Id, person ?? Guid.Empty))" @onsubmit:preventDefault>
+                                <Auswahlfeld Bezeichnung="Jemanden eintragen" Eintraege="Personen.Where(p => s.Helfer.All(h => h.PersonId != p.Id)).ZurAuswahl()" @bind-Wert="person" Pflicht />
                                 <button type="submit" class="leise">Eintragen</button>
                             </form>
                         }
@@ -99,7 +99,8 @@
 @code {
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private static readonly Schichtentwurf neu = new("", 0, new(10, 0), new(13, 0), null, 2, null, null, null);
-    private string person = string.Empty, einheit = string.Empty;
+    private string einheit = string.Empty;
+    private Guid? person;
     private DateOnly nachweisAb;
     private DateOnly? nachweisBis;
     private decimal stunden;

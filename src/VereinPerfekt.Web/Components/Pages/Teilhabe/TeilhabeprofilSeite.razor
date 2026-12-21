@@ -6,7 +6,7 @@
 
 <PageTitle>Teilhabeprofil – VereinPerfekt</PageTitle>
 
-<p><a href="teilhabe">Teilhabe</a></p>
+<p class="zurueck"><a data-webkern-zurueck href="teilhabe">Teilhabe</a></p>
 <h1>@(profil is null ? "Teilhabeprofil" : $"Teilhabeprofil {profil.Name}")</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 @if (fehler is not null)
@@ -67,7 +67,7 @@
                 </form>
                 <form method="post" @formname="@($"plan-loeschen-{plan.Id}")" @onsubmit="() => PlanLoeschenAsync(plan.Id)">
                     <AntiforgeryToken />
-                    <button type="submit" class="leise" aria-label="@($"{plan.Bezeichnung} löschen")">Löschen</button>
+                    <button type="submit" data-webkern-rueckfrage="Die Datei wird endgültig gelöscht." class="leise" aria-label="@($"{plan.Bezeichnung} löschen")">Löschen</button>
                 </form>
             </div>
         }

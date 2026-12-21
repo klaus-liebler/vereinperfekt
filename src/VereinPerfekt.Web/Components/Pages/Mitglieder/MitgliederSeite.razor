@@ -3,6 +3,7 @@
 @attribute [Authorize]
 @inject MitgliederDienst Dienst
 @inject VereinsprofilDienst Profile
+@inject NavigationManager Navigation
 
 <PageTitle>Mitglieder – VereinPerfekt</PageTitle>
 
@@ -22,10 +23,10 @@
 else
 {
     <form class="filter flaeche" @onsubmit="LadenAsync" @onsubmit:preventDefault>
-        <label>Stichtag <input type="date" @bind="stichtag" @bind:after="LadenAsync" /></label>
+        <label>Stichtag <input type="date" @bind="stichtag" @bind:after="FilternAsync" /></label>
         <label>
             @(profil?.Vorlage.Abteilung ?? "Abteilung")/Gruppe
-            <select @bind="einheitId" @bind:after="LadenAsync">
+            <select @bind="einheitId" @bind:after="FilternAsync">
                 <option value="">alle</option>
                 @foreach (var e in einheiten.Where(e => e.Art != Einheitsart.Verein))
                 {
@@ -33,7 +34,7 @@ else
                 }
             </select>
         </label>
-        <label>Suche <input type="search" @bind="suche" @bind:event="oninput" @bind:after="LadenAsync" placeholder="Name oder Nummer" /></label>
+        <label>Suche <input type="search" data-webkern-merken="@(RendererInfo.IsInteractive && geladen ? "bereit" : null)" @bind="suche" @bind:event="oninput" @bind:after="LadenAsync" placeholder="Name oder Nummer" /></label>
     </form>
 
     <div class="rollbar flaeche tabelle">
@@ -45,7 +46,7 @@ else
             <tbody>
                 @foreach (var z in zeilen)
                 {
-                    <tr>
+                    <tr @key="z.PersonId">
                         <td>@z.Nummer</td>
                         <td><a href="personen/@z.PersonId">@z.Sortiername</a></td>
                         <td>@z.Alter</td>
@@ -64,14 +65,17 @@ else
     private DateOnly stichtag;
     private Guid? einheitId;
     private string? suche;
+    private bool geladen;
     private IReadOnlyList<Einheitsangaben> einheiten = [];
     private IReadOnlyList<MitgliedZeile> zeilen = [];
 
     [SupplyParameterFromQuery(Name = "einheit")] private string? Einheit { get; set; }
 
+    [SupplyParameterFromQuery(Name = "am")] private string? Am { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
-        stichtag = Dienst.Heute;
+        stichtag = DateOnly.TryParseExact(Am, "yyyy-MM-dd", out var am) ? am : Dienst.Heute;
         einheitId = Guid.TryParse(Einheit, out var e) ? e : null;
         profil = await Profile.ProfilAsync(stichtag);
         freigabe = await Dienst.DarfLesenAsync();
@@ -80,6 +84,15 @@ else
             einheiten = await Dienst.EinheitenAsync(stichtag);
             await LadenAsync();
         }
+
+        geladen = true;
+    }
+
+    /// <summary>Gruppe und Stichtag stehen in der Adresse, der Suchtext nicht: Er nennt meist eine Person.</summary>
+    private Task FilternAsync()
+    {
+        Listenadresse.Setzen(Navigation, Listenadresse.Bilden("mitglieder", ("einheit", einheitId?.ToString()), ("am", stichtag == Dienst.Heute ? null : stichtag.ToString("yyyy-MM-dd"))));
+        return LadenAsync();
     }
 
     private async Task LadenAsync() => zeilen = await Dienst.ListeAsync(stichtag, einheitId, suche);
