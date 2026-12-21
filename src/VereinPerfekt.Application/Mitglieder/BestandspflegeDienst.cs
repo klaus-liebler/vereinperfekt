@@ -11,6 +11,9 @@ namespace VereinPerfekt.Application.Mitglieder;
 /// <param name="Einheiten">Abteilungen und Gruppen, in denen die Person heute Mitglied ist.</param>
 public sealed record Pflegeangaben(Postanschrift? Anschrift, IReadOnlyList<string> Mitbewohnende, string? Mail, string? Telefon, IReadOnlyList<Guid> Einheiten);
 
+/// <param name="SchonIn">Ist schon in einer Gruppe darunter, aber hier noch nicht: gehört also eigentlich dazu.</param>
+public sealed record Zuordenbar(Guid PersonId, string Name, bool SchonIn);
+
 /// <summary>Laufende Pflege des Bestands (UC-203): Umzug, Kontaktdaten und Abteilungswechsel. Rechte wie im <see cref="MitgliederDienst"/>.</summary>
 public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
 {
@@ -109,21 +112,12 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
         ArgumentNullException.ThrowIfNull(einheiten);
         (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
         var alle = await db.Gueltig<Einheitsangaben>(ab).ToDictionaryAsync(e => e.EinheitId, abbruch);
-        static bool Waehlbar(Einheitsangaben? e) => e?.Art is Einheitsart.Abteilung or Einheitsart.Gruppe;
         if (einheiten.Any(e => !Waehlbar(alle.GetValueOrDefault(e))))
         {
             throw new FachlicherFehler("EINHEIT_UNGUELTIG", "Bitte nur Abteilungen und Gruppen wählen, die es an diesem Tag gibt.");
         }
 
-        var ziel = einheiten.ToHashSet();
-        foreach (var start in einheiten)
-        {
-            for (var e = alle[start].UebergeordneteEinheitId; e is { } id && Waehlbar(alle.GetValueOrDefault(id)); e = alle[id].UebergeordneteEinheitId)
-            {
-                ziel.Add(id);
-            }
-        }
-
+        var ziel = MitAbteilungen(alle, einheiten);
         var versionen = (await db.Q<Mitgliedschaft>().Where(m => m.PersonId == personId && m.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(m => m.EinheitId);
         var imVerein = versionen.SelectMany(g => g).FirstOrDefault(m => alle.GetValueOrDefault(m.EinheitId)?.Art == Einheitsart.Verein && m.GiltAm(ab))
                        ?? throw new FachlicherFehler("KEINE_MITGLIEDSCHAFT", $"Am {ab:dd.MM.yyyy} ist diese Person nicht Mitglied im Verein.");
@@ -150,6 +144,73 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
         await db.SaveChangesAsync(abbruch);
         string Namen(List<Guid> liste) => string.Join(", ", liste.Select(e => alle[e].Name).Order(StringComparer.CurrentCulture));
         return Schritte(personId, $"Ab {ab:dd.MM.yyyy}:{(dazu.Count > 0 ? $" neu in {Namen(dazu)}." : "")}{(weg.Count > 0 ? $" Nicht mehr in {Namen(weg)}." : "")} Der nächste Beitragslauf rechnet damit.", "mitgliedschaften");
+    }
+
+    /// <summary>Vereinsmitglieder, die in dieser Abteilung oder Gruppe noch fehlen (UC-209); wer schon in einer Gruppe darunter ist, zuerst.</summary>
+    public async Task<IReadOnlyList<Zuordenbar>> ZuordenbareAsync(Guid einheit, CancellationToken abbruch = default)
+    {
+        (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var alle = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, abbruch);
+        var je = (await db.Gueltig<Mitgliedschaft>(Heute).Select(m => new { m.PersonId, m.EinheitId }).ToListAsync(abbruch)).ToLookup(m => m.PersonId, m => m.EinheitId);
+        var fehlen = je.Where(p => p.Any(e => alle.GetValueOrDefault(e)?.Art == Einheitsart.Verein) && !p.Contains(einheit)).ToList();
+        var ids = fehlen.Select(p => p.Key).ToList();
+        var namen = await db.Gueltig<Personenname>(Heute).Where(n => ids.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
+        return fehlen.Where(p => namen.ContainsKey(p.Key)).Select(p => (Name: namen[p.Key].Sortiername, Zeile: new Zuordenbar(p.Key, namen[p.Key].Anzeigename, MitAbteilungen(alle, p).Contains(einheit))))
+            .OrderByDescending(z => z.Zeile.SchonIn).ThenBy(z => z.Name, StringComparer.CurrentCulture).Select(z => z.Zeile).ToList();
+    }
+
+    /// <summary>Nimmt mehrere Mitglieder ab einem Tag in eine Abteilung oder Gruppe auf, zugleich in ihre Abteilung. Was sie schon haben, bleibt.</summary>
+    public async Task<NaechsteSchritte> ZuordnenAsync(Guid einheit, IReadOnlyCollection<Guid> personen, DateOnly ab, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(personen);
+        (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var alle = await db.Gueltig<Einheitsangaben>(ab).ToDictionaryAsync(e => e.EinheitId, abbruch);
+        if (!Waehlbar(alle.GetValueOrDefault(einheit)) || personen.Count == 0)
+        {
+            throw new FachlicherFehler("AUSWAHL_FEHLT", personen.Count == 0 ? "Bitte mindestens ein Mitglied ankreuzen." : $"Am {ab:dd.MM.yyyy} gibt es diese Abteilung oder Gruppe nicht.");
+        }
+
+        var ziele = MitAbteilungen(alle, [einheit]);
+        var versionen = (await db.Q<Mitgliedschaft>().Where(m => personen.Contains(m.PersonId) && m.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(m => m.PersonId);
+        var vorgang = db.NeuerVorgang("Mitglieder zugeordnet", ausfuehrung, zeit);
+        foreach (var person in personen.Distinct())
+        {
+            var imVerein = versionen[person].FirstOrDefault(m => alle.GetValueOrDefault(m.EinheitId)?.Art == Einheitsart.Verein && m.GiltAm(ab))
+                           ?? throw new FachlicherFehler("KEINE_MITGLIEDSCHAFT", $"{(await NameAsync(person, abbruch)).Anzeigename} ist am {ab:dd.MM.yyyy} nicht Mitglied im Verein.");
+            foreach (var z in ziele)
+            {
+                var bisher = versionen[person].Where(m => m.EinheitId == z).ToList();
+                if (!bisher.Any(m => m.GiltAm(ab)))
+                {
+                    // Endet die Mitgliedschaft im Verein oder die Gruppe schon, endet es dort auch.
+                    var bis = new[] { imVerein.GueltigBis, alle[z].GueltigBis }.Min();
+                    db.Anwenden(Zeitachse.Setzen(bisher, new Mitgliedschaft { PersonId = person, EinheitId = z, Status = imVerein.Status }, ab, bis, vorgang,
+                        bisher.Count == 0 ? Erfassungsart.Ersterfassung : Erfassungsart.AenderungAbDatum));
+                }
+            }
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        var anzahl = personen.Distinct().Count();
+        return NaechsteSchritte.Mit($"{anzahl} {(anzahl == 1 ? "Mitglied ist" : "Mitglieder sind")} ab {ab:dd.MM.yyyy} in {alle[einheit].Name}. Der nächste Beitragslauf rechnet damit.",
+            new Folgeschritt("Mitgliederliste ansehen", $"mitglieder?einheit={einheit}", true), new Folgeschritt("Nachricht an die Gruppe", "nachrichten"));
+    }
+
+    private static bool Waehlbar(Einheitsangaben? e) => e?.Art is Einheitsart.Abteilung or Einheitsart.Gruppe;
+
+    /// <summary>Zu einer Gruppe gehört immer auch ihre Abteilung.</summary>
+    private static HashSet<Guid> MitAbteilungen(Dictionary<Guid, Einheitsangaben> alle, IEnumerable<Guid> einheiten)
+    {
+        var ziel = einheiten.ToHashSet();
+        foreach (var start in ziel.ToList())
+        {
+            for (var e = alle.GetValueOrDefault(start)?.UebergeordneteEinheitId; e is { } id && Waehlbar(alle.GetValueOrDefault(id)); e = alle[id].UebergeordneteEinheitId)
+            {
+                ziel.Add(id);
+            }
+        }
+
+        return ziel;
     }
 
     /// <summary>Haushalt der Person, bei mehreren die Hauptwohnung.</summary>

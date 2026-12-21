@@ -659,3 +659,9 @@ p.spieluhr { font-size: 1.4rem; margin: .5rem 0; }
 .spielsteuerung .zaehler output { font-size: 1.4rem; }
 .feldstand-uhr { font-size: min(5cqw, 10cqh); font-weight: 700; font-variant-numeric: tabular-nums; }
 .feldstand-uhr.steht { color: #FFC940; }
+
+/* Baum der Abteilungen und Gruppen: je Ebene eingerückt */
+ul.fundliste > li.baum-1 { margin-left: 1.5rem; }
+ul.fundliste > li.baum-2 { margin-left: 3rem; }
+ul.fundliste > li.baum-3 { margin-left: 4.5rem; }
+ul.fundliste > li[aria-current="true"] { border-color: var(--vp-grund); border-width: 2px; }

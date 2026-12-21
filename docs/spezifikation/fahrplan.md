@@ -72,8 +72,16 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   Aufgaben gibt es seit I7, der Verweis auf den Beschluss fehlt noch.
 - Deploy auf einen Server: Das Skript steht (`deploy/server`, 21.12.2026), geprüft mit der Simulation des Kits und dem echten Paket unter Linux hinter nginx, aber noch
   nicht auf einem Server. Umleitung und Antwortadresse der Mails gesetzt lassen, bis der Echtbetrieb freigegeben ist.
-- **Ersteinrichtung ohne Demodaten:** In einer leeren Datenbank gibt es weder Verein noch Zugang, und Zugänge lassen sich in der Oberfläche nicht anlegen. Nötig vor jedem
-  Echtbetrieb: Einrichtung (Verein, erste Person, Zugang mit Link) und Seite „Zugänge“ für die Verwaltung.
+- **Stammdatenpflege und Ersteinrichtung** (Klaus, 21.12.2026): In einer leeren Datenbank gibt es weder Verein noch Zugang, und einiges entsteht nur über die Demodaten.
+  Regel: Stammdaten nie löschen, sondern Gültigkeit beenden; Arbeitsdaten beenden. Vorschlag für Fehleingaben ohne Bezüge: „Zurücknehmen“ mit Grund (Version ersetzt,
+  ohne neue Version), kein echtes Löschen. Reihenfolge:
+  1. Zugänge anlegen und sperren, Einrichtung einer leeren Datenbank (Verein, erste Person, Zugang mit Link), Vereinsname ändern.
+  2. Eltern-Kind-Beziehungen, Sorgerecht, abweichende Befugnisse, Kontaktsperren, Begleitpersonen und Notfallkontakte; der angenommene Online-Antrag verknüpft die Eltern.
+  3. Mitgliederimport mit Vorschau (UC-210, FA-219).
+  4. Übrige Ämter ohne Wahl vergeben und beenden (Kasse, Shop, Sponsoring …), Gremien anlegen.
+  5. Kleineres: Geburtsdatum und Geschlecht korrigieren, Mitgliedsstatus ändern, Austritt zurücknehmen, Räume beenden, fremde Vereine umbenennen und zusammenführen,
+     Turnier (Modus, Felder, Zeiten) nach dem Anlegen ändern, Kategorien, Barkassen und Vergütungsstufen umbenennen, Vergütungsstufen beenden.
+  Abteilungen, Gruppen und ihre Leitungen sind pflegbar (UC-209); die Seite noch mit großen Vereinen (über 500 Mitglieder) und Screenreader ausprobieren.
 - Migrationen: Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
 - Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im
   Fensterumschlag prüfen; Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.

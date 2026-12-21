@@ -1,0 +1,206 @@
+@page "/mitglieder/gruppen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@inject GliederungsDienst Dienst
+@inject BestandspflegeDienst Bestand
+@inject MitgliederDienst Mitglieder
+@inject VereinsprofilDienst Profile
+
+@* Abteilungen und Gruppen anlegen, umbenennen, umgliedern, auflösen und ihre Leitung eintragen (UC-209, FA-218). *@
+<PageTitle>@Titel – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@Titel" Unterzeile="@g?.Verein" Zurueck="mitglieder" ZurueckText="Mitglieder">
+    <a class="knopf" href="mitglieder/gruppen#anlegen">Neu anlegen</a>
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+
+@if (g is { } gliederung)
+{
+    <div class="spalten erfassung">
+        <section aria-labelledby="baum">
+            <h2 id="baum">Übersicht</h2>
+            @if (gliederung.Zeilen.Count == 0) { <p>Noch nichts angelegt.</p> }
+            <ul class="fundliste">
+                @foreach (var z in gliederung.Zeilen)
+                {
+                    <li @key="z.Id" class="baum-@Math.Min(z.Tiefe, 3)" aria-current="@(z.Id == wahl?.Id ? "true" : null)">
+                        <p class="fund-kopf"><a href="mitglieder/gruppen?einheit=@z.Id#auswahl"><strong>@z.Name</strong></a> <span class="status">@Artname(z.Art)</span></p>
+                        <p><a href="mitglieder?einheit=@z.Id">@z.Mitglieder @(z.Mitglieder == 1 ? "Mitglied" : "Mitglieder")</a>@(z.Leitungen.Count == 0 ? " · noch keine Leitung" : $" · {string.Join(", ", z.Leitungen.Select(l => l.Name).Distinct())}")</p>
+                        @foreach (var h in z.Hinweise) { <p><small>@h</small></p> }
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <div>
+            @if (wahl is { } w)
+            {
+                <section class="flaeche" aria-labelledby="auswahl">
+                    <h2 id="auswahl">@w.Name</h2>
+                    @if (!w.DarfAendern.Erlaubt)
+                    {
+                        <BegruendeterButton Freigabe="w.DarfAendern" Klasse="leise">Ändern</BegruendeterButton>
+                    }
+                    else
+                    {
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AendernAsync(w.Id, name, ueber, ab))" @onsubmit:preventDefault>
+                            <label>Name <input required maxlength="100" @bind="name" /></label>
+                            @if (w.Art == Einheitsart.Gruppe)
+                            {
+                                <label>Gehört zu <select @bind="ueber">@foreach (var (id, text) in Ziele(w.Id)) { <option value="@id">@text</option> }</select></label>
+                            }
+                            <label>gilt ab <input type="date" required @bind="ab" /></label>
+                            <button type="submit">Speichern</button>
+                        </form>
+                    }
+
+                    <h3 id="leitung">Leitung</h3>
+                    @if (w.Leitungen.Count == 0) { <p>Noch niemand eingetragen.</p> }
+                    <ul>
+                        @foreach (var l in w.Leitungen)
+                        {
+                            <li @key="(l.PersonId, l.Rolle, l.Von)">
+                                <p><a href="personen/@l.PersonId">@l.Name</a>, @Anzeige.Text(l.Rolle) @(l.Von > Dienst.Heute ? "ab" : "seit") @l.Von.ToString("dd.MM.yyyy")@(l.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "")</p>
+                                @if (w.DarfAendern.Erlaubt && l.Bis is null)
+                                {
+                                    <details><summary>Beenden</summary>
+                                        <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungBeendenAsync(w.Id, l.PersonId, l.Rolle, letzterTag))" @onsubmit:preventDefault>
+                                            <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label><button type="submit" class="leise">Beenden</button>
+                                        </form></details>
+                                }
+                            </li>
+                        }
+                    </ul>
+                    @if (w.DarfAendern.Erlaubt)
+                    {
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungEintragenAsync(w.Id, leitung ?? default, rolle, abLeitung))" @onsubmit:preventDefault>
+                            <label>Person <select required @bind="leitung"><option value="">bitte wählen</option>@foreach (var p in personen) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                            <label>Aufgabe <select @bind="rolle">@foreach (var r in GliederungsDienst.Rollen(w.Art)) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
+                            <label>ab <input type="date" required @bind="abLeitung" /></label>
+                            <button type="submit">Leitung eintragen</button>
+                        </form>
+                    }
+
+                    <h3 id="zuordnen">Mitglieder zuordnen</h3>
+                    @if (zuordnen is { Erlaubt: true })
+                    {
+                        <form class="formular" @onsubmit="ZuordnenAsync" @onsubmit:preventDefault>
+                            <label>Name suchen <input type="search" @bind="suche" @bind:event="oninput" /></label>
+                            <label>dabei ab <input type="date" required @bind="abMitglied" /></label>
+                            <fieldset><legend>@(gewaehlt.Count == 0 ? "Wer kommt dazu?" : $"{gewaehlt.Count} ausgewählt")</legend>
+                                @foreach (var m in Treffer.Take(Hoechstens))
+                                {
+                                    <label class="auswahl" @key="m.PersonId"><input type="checkbox" checked="@gewaehlt.Contains(m.PersonId)" @onchange="x => Waehlen(m.PersonId, x.Value is true)" /> @m.Name@(m.SchonIn ? " (schon in einer Gruppe hier)" : "")</label>
+                                }
+                                @if (!Treffer.Any()) { <p>Niemand gefunden, der hier noch fehlt.</p> }
+                                @if (Treffer.Count() > Hoechstens) { <p class="fussnote">Und @(Treffer.Count() - Hoechstens) weitere. Bitte den Namen suchen.</p> }
+                            </fieldset>
+                            <button type="submit" disabled="@(gewaehlt.Count == 0)">Zuordnen</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <BegruendeterButton Freigabe="zuordnen" Klasse="leise">Zuordnen</BegruendeterButton>
+                    }
+
+                    @if (w.DarfAendern.Erlaubt)
+                    {
+                        <details class="posten"><summary>Auflösen</summary>
+                            <p>@w.Name verschwindet nach dem letzten Tag aus Listen und Auswahlen. Frühere Zeiträume bleiben erhalten.</p>
+                            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AufloesenAsync(w.Id, letzterTag, beenden))" @onsubmit:preventDefault>
+                                <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label>
+                                <label class="auswahl"><input type="checkbox" @bind="beenden" /> Mitgliedschaften und Leitungen dort enden mit</label>
+                                <button type="submit" class="leise">Auflösen</button>
+                            </form></details>
+                    }
+                </section>
+            }
+
+            <section class="flaeche" aria-labelledby="anlegen">
+                <h2 id="anlegen">Neu anlegen</h2>
+                @if (!gliederung.DarfAbteilungAnlegen.Erlaubt && !gliederung.Zeilen.Any(z => z.DarfGruppeAnlegen.Erlaubt))
+                {
+                    <BegruendeterButton Freigabe="gliederung.DarfAbteilungAnlegen">Anlegen</BegruendeterButton>
+                }
+                else
+                {
+                    <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                        @if (gliederung.DarfAbteilungAnlegen.Erlaubt)
+                        {
+                            <label>Was <select @bind="neueArt"><option value="@Einheitsart.Gruppe">@Artname(Einheitsart.Gruppe)</option><option value="@Einheitsart.Abteilung">@Artname(Einheitsart.Abteilung)</option></select></label>
+                        }
+                        <label>Name <input required maxlength="100" @bind="neuerName" placeholder="@(neueArt == Einheitsart.Gruppe ? "z. B. D-Jugend" : "")" /></label>
+                        @if (neueArt == Einheitsart.Gruppe)
+                        {
+                            <label>Gehört zu <select @bind="neuUeber">@foreach (var (id, text) in Ziele(null)) { <option value="@id">@text</option> }</select></label>
+                        }
+                        <label>gibt es ab <input type="date" required @bind="neuAb" /></label>
+                        <button type="submit" class="knopf">Anlegen</button>
+                    </form>
+                }
+            </section>
+        </div>
+    </div>
+}
+
+@code {
+    private const int Hoechstens = 30;
+
+    private Gliederung? g;
+    private Vereinsprofil? profil;
+    private Gliederungszeile? wahl;
+    private IReadOnlyList<Application.Versammlungen.Personenwahl> personen = [];
+    private IReadOnlyList<Zuordenbar> fehlende = [];
+    private Freigabe? zuordnen;
+    private readonly HashSet<Guid> gewaehlt = [];
+    private string name = "", neuerName = "", suche = "";
+    private Guid ueber, neuUeber;
+    private Guid? leitung;
+    private Rolle rolle;
+    private Einheitsart neueArt = Einheitsart.Gruppe;
+    private DateOnly ab, abLeitung, abMitglied, letzterTag, neuAb;
+    private bool beenden;
+
+    [SupplyParameterFromQuery(Name = "einheit")] private string? Einheit { get; set; }
+
+    /// <summary>Vorgewählte Abteilung für eine neue Gruppe.</summary>
+    [SupplyParameterFromQuery(Name = "unter")] private string? Unter { get; set; }
+
+    private string Titel => profil?.Gliederung ?? "Abteilungen und Gruppen";
+
+    private IEnumerable<Zuordenbar> Treffer => fehlende.Where(m => suche.Length == 0 || gewaehlt.Contains(m.PersonId) || Suchtext.Normalisieren(m.Name).Contains(Suchtext.Normalisieren(suche), StringComparison.Ordinal));
+
+    protected override async Task LadenAsync()
+    {
+        profil ??= await Profile.ProfilAsync(Dienst.Heute);
+        g = await Dienst.LadenAsync();
+        wahl = Guid.TryParse(Einheit, out var id) ? g.Zeilen.FirstOrDefault(z => z.Id == id) : null;
+        ab = abLeitung = abMitglied = letzterTag = neuAb = Dienst.Heute;
+        (neuerName, suche, leitung, beenden) = ("", "", null, false);
+        gewaehlt.Clear();
+        var ziele = Ziele(null).Select(z => z.Id).ToList();
+        neuUeber = Guid.TryParse(Unter, out var u) && ziele.Contains(u) ? u : wahl is { } x && (x.Art == Einheitsart.Gruppe ? x.Ueber : x.Id) is { } neben && ziele.Contains(neben) ? neben : ziele.FirstOrDefault(z => z != g.VereinId, ziele.FirstOrDefault());
+        if (wahl is { } w)
+        {
+            (name, ueber, rolle) = (w.Name, w.Ueber ?? g.VereinId, GliederungsDienst.Rollen(w.Art)[0]);
+            ab = abLeitung = abMitglied = w.Von > Dienst.Heute ? w.Von : Dienst.Heute;
+            personen = w.DarfAendern.Erlaubt && personen.Count == 0 ? await Dienst.PersonenAsync() : personen;
+            zuordnen = await Mitglieder.DarfVerwaltenAsync();
+            fehlende = zuordnen.Erlaubt ? await Bestand.ZuordenbareAsync(w.Id) : [];
+        }
+    }
+
+    /// <summary>Wohin eine Gruppe gehören kann, eingerückt wie im Baum; ohne sich selbst.</summary>
+    private IEnumerable<(Guid Id, string Text)> Ziele(Guid? ohne) =>
+        (g!.DarfAbteilungAnlegen.Erlaubt ? [(g.VereinId, $"{g.Verein} (direkt)")] : Enumerable.Empty<(Guid, string)>())
+        .Concat(g.Zeilen.Where(z => z.DarfGruppeAnlegen.Erlaubt && z.Id != ohne).Select(z => (z.Id, $"{string.Concat(Enumerable.Repeat("– ", z.Tiefe))}{z.Name}")));
+
+    private string Artname(Einheitsart art) => art == Einheitsart.Abteilung ? profil?.Vorlage.Abteilung ?? "Abteilung" : art == Einheitsart.Gruppe ? profil?.Vorlage.Gruppe ?? "Gruppe" : Anzeige.Text(art);
+
+    private void Waehlen(Guid person, bool dabei) => _ = dabei ? gewaehlt.Add(person) : gewaehlt.Remove(person);
+
+    private Task ZuordnenAsync() => AusfuehrenAsync(() => Bestand.ZuordnenAsync(wahl!.Id, gewaehlt.ToList(), abMitglied));
+
+    private Task AnlegenAsync() => AusfuehrenAsync(async () => (await Dienst.AnlegenAsync(neueArt, neuerName, neueArt == Einheitsart.Abteilung ? g!.VereinId : neuUeber, neuAb)).Folgeschritte);
+}
