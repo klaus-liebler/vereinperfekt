@@ -2,7 +2,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
 using Webkern.Oberflaeche.Components;
 
-namespace VereinPerfekt.Web.Components.Pages.Veranstaltungen;
+namespace VereinPerfekt.Web.Components.Bausteine;
 
 /// <summary>Für Bausteine mit eigener Tabelle, deren Aktionen die Seite ausführt (<c>Aktionsseite.AusfuehrenAsync</c>).</summary>
 internal static class Sammelweg

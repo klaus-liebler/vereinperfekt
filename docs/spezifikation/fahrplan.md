@@ -76,6 +76,10 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   schlechtem Netz, Wochenplan mit Screenreader und im Druck; Belegungsplan als Monitoransicht und Verweis der Reservierung auf eine Veranstaltung fehlen noch.
 - Veranstaltungsliste, Vorlagen und Wahlvorschläge (FA-1208, FA-1418, FA-1419, 21.12.2026): Filter und Tagesordnung mit Vorleseprogramm und Tastatur prüfen, Vorschläge mit einer
   echten Satzung gegenlesen; Präsentation neu aufnehmen, falls eine Folie noch das Menü mit „Versammlungen“ zeigt.
+- Einheitliche Ansichten (Q-33, Q-34, 21.12.2026): rund 80 Seiten auf Datentabelle, Panels, Kalender und Detailseite umgestellt, je Seite nur ein Dialog und eine Aktion im Browser
+  ausgeführt. Nachholen: jede Sammelaktion mit Teilerfolg (ein Teil darf nicht), Tabellen mit über 1.000 Zeilen (Postausgang lädt schon in Ausschnitten, die übrigen laden alles),
+  Kalender mit Vorleseprogramm und Tastatur, Panels und Häkchen auf dem iPhone. Exporte mit Personendaten werden nur in der Mitgliederliste und im Postausgang festgehalten; klären, ob
+  alle Ausgaben ins Protokoll gehören. Präsentation neu aufnehmen. Ferien-Vorschau als Tabelle, sobald die Datentabelle eine Vorauswahl kennt.
 - Dialoge (Q-32, 21.12.2026): alle rund 130 mit Vorleseprogramm und auf dem iPhone durchgehen; geöffnet wurden sie automatisch als drei Konten, abgesendet nur beispielhaft. Organigramm mit über 100 Einheiten ansehen. Präsentation „Vereinswoche“ neu aufnehmen, weil dort noch Klapp-Formulare zu sehen sind.
 - Rückfrage, Rückweg und Auswahlfeld (Q-29 bis Q-31, 21.12.2026): mit Vorleseprogramm, Bildschirmtastatur und iPhone prüfen; bei gleichen Namen Jahrgang oder Ort als Zusatz zeigen.
 - **Stammdatenpflege und Ersteinrichtung** (Klaus, 21.12.2026): In einer leeren Datenbank gibt es weder Verein noch Zugang, und einiges entsteht nur über die Demodaten.
