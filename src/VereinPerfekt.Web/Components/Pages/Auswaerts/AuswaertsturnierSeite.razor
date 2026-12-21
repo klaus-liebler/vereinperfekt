@@ -10,6 +10,7 @@
 @inject FremdergebnisDienst Ergebnisse
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
+@inject VereinPerfekt.Application.Datenschutz.Ausgabeprotokoll Ausgaben
 
 @* Ein Auswärtsturnier: Rückmeldungen, Kader für die Meldung, Mitfahrgelegenheiten (Modul 10). *@
 <PageTitle>@(a?.Name ?? "Auswärtsturnier") – VereinPerfekt</PageTitle>
@@ -339,6 +340,7 @@
 
     private async Task KopierenAsync()
     {
+        await Ausgaben.FesthaltenAsync($"Kader für „{a?.Name}“", $"{export?.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length ?? 0} Zeilen als {Anzeige.Text(format)}{(geburtsdatum ? ", mit Geburtsdatum" : "")}, kopiert");
         bool ok;
         try
         {

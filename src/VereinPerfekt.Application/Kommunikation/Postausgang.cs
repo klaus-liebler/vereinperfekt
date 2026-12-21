@@ -192,14 +192,6 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         return await db.Q<Postausgangseintrag>().Select(e => e.Anlass).Distinct().OrderBy(a => a).ToListAsync(abbruch);
     }
 
-    /// <summary>Hält fest, dass Namen und Adressen das System verlassen haben; die Datei selbst wird nicht aufbewahrt.</summary>
-    public async Task AusgabeFesthaltenAsync(int zeilen, IReadOnlyList<string> spalten, string format, CancellationToken abbruch = default)
-    {
-        (await DarfEinsehenAsync(abbruch)).Sicherstellen();
-        db.NeuerVorgang("Postausgang exportiert", ausfuehrung, zeit, $"{zeilen} Zeilen als {format}: {string.Join(", ", spalten)}");
-        await db.SaveChangesAsync(abbruch);
-    }
-
     /// <summary>Sucht, filtert, sortiert und zählt in der Datenbank: Der Postausgang wächst ohne Grenze.</summary>
     /// <returns>Der Ausschnitt und die Zahl aller Treffer.</returns>
     public async Task<(IReadOnlyList<PostausgangZeile> Zeilen, int Gesamt)> SeiteAsync(Postausgangsabfrage frage, CancellationToken abbruch = default)

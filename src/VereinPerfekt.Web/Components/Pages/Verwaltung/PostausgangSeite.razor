@@ -25,8 +25,7 @@ else if (Mails.Art == Mailbetriebsart.Scheinbar)
 }
 else if (freigabe is not null)
 {
-    <Datentabelle Bezeichnung="Postausgang" Laden="LadenAsync" Schluessel="z => z.Id" Kennung="t" Ausgabename="Postausgang" Leer="Noch keine Nachrichten." Platzhalter="Name, Adresse, Betreff"
-                  BeimAusgeben="a => Dienst.AusgabeFesthaltenAsync(a.Zeilen, a.Spalten, a.Format)">
+    <Datentabelle Bezeichnung="Postausgang" Laden="LadenAsync" Schluessel="z => z.Id" Kennung="t" Ausgabename="Postausgang" Leer="Noch keine Nachrichten." Platzhalter="Name, Adresse, Betreff">
         <Spalten>
             <Spalte Titel="Eingestellt" Kennung="eingestellt" Wert="z => Vereinszeit.Lokal(z.Eingestellt)" />
             <Spalte Titel="An" Kennung="empfaenger" Wert="z => z.Empfaenger" Vertraulich />

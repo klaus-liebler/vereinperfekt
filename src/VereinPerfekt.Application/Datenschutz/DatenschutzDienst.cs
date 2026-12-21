@@ -36,6 +36,9 @@ public sealed record Anonymisierungsvorschau(Guid PersonId, string Name, Freigab
 /// <summary>Ehemalige Person für die Liste „Datenschutz“.</summary>
 /// <param name="Vorhaben">Was die Automatik als Nächstes tut (FA-224): anonymisieren, einschränken oder nichts (Funktion, Kinder im Verein …).</param>
 /// <param name="Geplant">Wann: angekündigter Tag oder frühester Tag nach Frist und Zurückstellung (vor dem Ankündigen).</param>
+/// <summary>Eine festgehaltene Ausgabe von Personendaten (FA-225).</summary>
+public sealed record Datenausgabe(Guid Id, DateTimeOffset Zeitpunkt, string Wer, string Was);
+
 public sealed record Ehemalige(Guid PersonId, string Name, int? Nummer, DateOnly Ausgetreten, DateOnly? FruehestensAb, string? Hindernis, bool Eingeschraenkt, bool Einschraenkbar,
     Datenschutzart? Vorhaben = null, DateOnly? Geplant = null, bool Angekuendigt = false, DateOnly? ZurueckgestelltBis = null, string? Zurueckgestellt = null);
 
@@ -398,6 +401,17 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         }
 
         return neu.Count + faellig.Count;
+    }
+
+    /// <summary>Wer in den letzten zwölf Monaten Personendaten ausgegeben hat (Listen, Dateien, Kader), neueste zuerst.</summary>
+    public async Task<IReadOnlyList<Datenausgabe>> AusgabenAsync(CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var seit = zeit.GetUtcNow().AddYears(-1);
+        var liste = await db.Q<Vorgang>().AsNoTracking().Where(v => v.Art == Ausgabeprotokoll.Art && v.Zeitpunkt >= seit).OrderByDescending(v => v.Zeitpunkt)
+            .Select(v => new { v.Id, v.Zeitpunkt, v.HandelndePersonId, v.Grund }).ToListAsync(abbruch);
+        var namen = await NamenAsync([.. liste.Select(v => v.HandelndePersonId).OfType<Guid>().Distinct()], abbruch);
+        return [.. liste.Select(v => new Datenausgabe(v.Id, v.Zeitpunkt, v.HandelndePersonId is { } p ? namen.GetValueOrDefault(p, "Unbekannt") : "Automatik", v.Grund ?? ""))];
     }
 
     /// <summary>Stellt die Automatik für eine Person bis zur Wiedervorlage zurück; der Grund steht im Protokoll.</summary>

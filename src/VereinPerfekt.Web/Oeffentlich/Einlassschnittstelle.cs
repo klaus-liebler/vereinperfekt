@@ -51,7 +51,7 @@ public static class Einlassschnittstelle
             }
         }).AllowAnonymous();
         app.MapGet("/veranstaltungen/karten/{id:guid}/pdf/{bestellung:guid}", (Guid id, Guid bestellung, AbendkasseDienst dienst, HttpContext kontext) =>
-            TeilhabeDateien.AlsPersonAsync(kontext, async () => Results.File(await dienst.PdfAsync(id, bestellung, kontext.RequestAborted), "application/pdf"))).RequireAuthorization();
+            TeilhabeDateien.AlsPersonAsync(kontext, null, async () => Results.File(await dienst.PdfAsync(id, bestellung, kontext.RequestAborted), "application/pdf"))).RequireAuthorization();
         return app;
     }
 

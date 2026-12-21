@@ -54,13 +54,12 @@ public class SammelTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     {
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
-        var (lena, kerstin, ida) = (await PersonAsync(db, "Kemper", "Lena"), await PersonAsync(db, "Overbeck", "Kerstin"), await PersonAsync(db, "Brinkmann", "Ida"));
+        var (lena, ida) = (await PersonAsync(db, "Kemper", "Lena"), await PersonAsync(db, "Brinkmann", "Ida"));
         (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).AustretenAsync([ida], Heute, null, A))).Grundcode.ShouldBe("NICHT_VERWALTEND");
         (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).RundschreibenAsync([ida], "Hallo", "Text", A))).Grundcode.ShouldBe("NICHT_VERWALTEND");
-        (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, kerstin).AusgabeFesthaltenAsync(3, ["Name"], "CSV", A))).Grundcode.ShouldBe("KEINE_FUNKTION");
-        await Dienst(db, lena).AusgabeFesthaltenAsync(3, ["Name", "Alter"], "Excel", A);
-        (await db.Q<Vorgang>().SingleAsync(v => v.Art == "Mitgliederliste exportiert", A)).ShouldSatisfyAllConditions(
-            v => v.HandelndePersonId.ShouldBe(lena), v => v.Grund.ShouldBe("3 Zeilen als Excel: Name, Alter"));
+        await new Application.Datenschutz.Ausgabeprotokoll(db, new FesteAusfuehrung(lena), TimeProvider.System).FesthaltenAsync("Liste „Mitglieder“", "3 Zeilen als Excel", A);
+        (await db.Q<Vorgang>().SingleAsync(v => v.Art == Application.Datenschutz.Ausgabeprotokoll.Art, A)).ShouldSatisfyAllConditions(
+            v => v.HandelndePersonId.ShouldBe(lena), v => v.Grund.ShouldBe("Liste „Mitglieder“: 3 Zeilen als Excel"));
     }
 
     [Fact]

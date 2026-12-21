@@ -13,7 +13,7 @@ public static class Shopdateien
     public static IEndpointRouteBuilder MapShop(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapGet(Pfad + "/bild/{id:guid}", (Guid id, ShopDienst dienst, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, async () =>
+        app.MapGet(Pfad + "/bild/{id:guid}", (Guid id, ShopDienst dienst, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, null, async () =>
         {
             if (await dienst.BildAsync(id, kontext.RequestAborted) is not { } bild)
             {
@@ -24,7 +24,7 @@ public static class Shopdateien
             return Results.File(bild.Inhalt, bild.Format == Dateiformat.Png ? "image/png" : "image/jpeg");
         })).AllowAnonymous();
         app.MapPost(Pfad + "/verwaltung/{id:guid}/liste", (Guid id, ShopDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () => Results.File(await dienst.LieferantenlisteAsync(id, kontext.RequestAborted), "text/csv", "sammelbestellung.csv"))).RequireAuthorization();
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Lieferantenliste des Shops", async () => Results.File(await dienst.LieferantenlisteAsync(id, kontext.RequestAborted), "text/csv", "sammelbestellung.csv"))).RequireAuthorization();
         return app;
     }
 }

@@ -7,7 +7,7 @@
 
 @* Ehemalige anonymisieren und Auskünfte erteilen (FA-220, FA-221). *@
 <PageTitle>Datenschutz – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Datenschutz" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="Ehemalige anonymisieren, sobald nichts mehr dagegen spricht; Auskunft über gespeicherte Daten geben" />
+<Seitenkopf Titel="Datenschutz" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="Ehemalige anonymisieren, Auskunft geben, Ausgaben von Personendaten nachvollziehen" />
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
 @if (liste is not null)
@@ -42,6 +42,15 @@
             </Spalten>
         </Datentabelle>
     </Abschnitt>
+    <Abschnitt Titel="Ausgegebene Daten" Hinweis="Jede exportierte Liste und jede Datei mit Personendaten der letzten zwölf Monate: wer, wann, was. Die Dateien selbst bewahrt VereinPerfekt nicht auf.">
+        <Datentabelle Bezeichnung="Ausgegebene Daten" Zeilen="ausgaben" Schluessel="x => x.Id" Kennung="a" Leer="Noch nichts ausgegeben.">
+            <Spalten>
+                <Spalte Titel="Wann" Wert="x => Vereinszeit.Lokal(x.Zeitpunkt)" />
+                <Spalte Titel="Wer" Wert="x => x.Wer" Filterbar />
+                <Spalte Titel="Was" Wert="x => x.Was" Haupt />
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
     @* Ein Dialog für alle Zeilen: im Aktionsmenü schlösse er sich mit dem Menü *@
     <Dialogfenster Kennung="zurueckstellen" Titel="@($"{ziel?.Name} zurückstellen")" Erklaerung="Die Automatik lässt die Person bis zur Wiedervorlage in Ruhe und kündigt danach neu an.">
         <form @onsubmit="() => AusfuehrenAsync(() => Dienst.ZurueckstellenAsync(ziel!.PersonId, wiedervorlage, grund))">
@@ -54,6 +63,7 @@
 
 @code {
     private IReadOnlyList<Ehemalige>? liste;
+    private IReadOnlyList<Datenausgabe> ausgaben = [];
     private DateOnly wiedervorlage = DateOnly.FromDateTime(DateTime.Today).AddYears(1);
     private string grund = string.Empty;
     private Ehemalige? ziel;
@@ -66,5 +76,9 @@
     private RenderFragment<Tabellenauswahl<Ehemalige>> Sammelaktionen => w =>
         @<button type="button" class="leise" data-webkern-rueckfrage="Die angehakten Personen anonymisieren? Das lässt sich nicht zurücknehmen." @onclick="@(() => SammelnAsync(w, id => Dienst.AnonymisierenAsync(id), n => n == 1 ? "1 Person anonymisiert." : $"{n} Personen anonymisiert."))">Anonymisieren</button>;
 
-    protected override async Task LadenAsync() => liste = await Dienst.EhemaligeAsync();
+    protected override async Task LadenAsync()
+    {
+        liste = await Dienst.EhemaligeAsync();
+        ausgaben = await Dienst.AusgabenAsync();
+    }
 }

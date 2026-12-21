@@ -10,50 +10,50 @@ public static class Finanzdateien
     public static IEndpointRouteBuilder MapFinanzen(this IEndpointRouteBuilder app)
     {
         app.MapPost("/personen/{id:guid}/auskunft", (Guid id, Application.Datenschutz.DatenschutzDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Datenauskunft nach Art. 15", async () =>
             {
                 var (name, inhalt) = await dienst.PdfAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
         app.MapPost("/finanzen/einzug/{id:guid}/datei", (Guid id, ZahlungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "SEPA-Lastschriftdatei", async () =>
             {
                 var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/xml", name);
             })).RequireAuthorization();
         app.MapPost("/finanzen/verguetung/auszahlung/{id:guid}/datei", (Guid id, AbrechnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "SEPA-Überweisungsdatei der Vergütung", async () =>
             {
                 var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/xml", name);
             })).RequireAuthorization();
         app.MapPost("/finanzen/verguetung/minijobs/{monat:datetime}", (DateTime monat, AbrechnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Minijob-Lohnliste", async () =>
                 Results.File(await dienst.LohnlisteAsync(DateOnly.FromDateTime(monat), kontext.RequestAborted), "text/csv", $"minijobs-{monat:yyyy-MM}.csv"))).RequireAuthorization();
         app.MapPost("/mitglieder/verbaende/{id:guid}/{stichtag:datetime}/xml", (Guid id, DateTime stichtag, Application.Verbaende.VerbandsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Bestandsmeldung an den Verband", async () =>
             {
                 var tag = DateOnly.FromDateTime(stichtag);
                 var (name, inhalt) = await dienst.XmlAsync(id, tag, kontext.RequestAborted);
                 return Results.File(inhalt, "application/xml", name);
             })).RequireAuthorization();
         app.MapPost("/finanzen/beleg/{id:guid}", (Guid id, BuchhaltungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Beleg", async () =>
             {
                 var beleg = await dienst.BelegAsync(id, kontext.RequestAborted);
                 return Results.File(beleg.Inhalt, Anzeige.Text(beleg.Format));
             })).RequireAuthorization();
         app.MapPost("/finanzen/zuwendung/{id:guid}", (Guid id, SpendenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Zuwendungsbestätigung", async () =>
             {
                 var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
         app.MapPost("/finanzen/spenden/{id:guid}/dankbrief", (Guid id, SpendenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Dankesbrief an Spender", async () =>
                 Results.File(await dienst.DankbriefAsync(id, kontext.RequestAborted), "application/pdf", "dankesbrief.pdf"))).RequireAuthorization();
         app.MapPost("/finanzen/pruefung/{id:guid}/bericht", (Guid id, PruefungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Prüfbericht der Kassenprüfung", async () =>
             {
                 var (name, inhalt) = await dienst.BerichtAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);

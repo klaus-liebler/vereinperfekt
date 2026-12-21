@@ -27,8 +27,7 @@
 }
 else if (freigabe is not null)
 {
-    <Datentabelle Bezeichnung="@($"Mitglieder am {stichtag:dd.MM.yyyy}")" Zeilen="zeilen" Schluessel="z => z.PersonId" Kennung="t" Platzhalter="Name, Nummer, Gruppe" Ausgabename="@($"Mitglieder {stichtag:yyyy-MM-dd}")"
-                  BeimAusgeben="a => Sammel.AusgabeFesthaltenAsync(a.Zeilen, a.Spalten, a.Format)" Aktionen="@(verwalten ? Sammelaktionen : null)">
+    <Datentabelle Bezeichnung="@($"Mitglieder am {stichtag:dd.MM.yyyy}")" Zeilen="zeilen" Schluessel="z => z.PersonId" Kennung="t" Platzhalter="Name, Nummer, Gruppe" Ausgabename="@($"Mitglieder {stichtag:yyyy-MM-dd}")" Aktionen="@(verwalten ? Sammelaktionen : null)">
         <Filterzusatz>
             <label>Stichtag <input type="date" @bind="stichtag" @bind:after="AdresseAsync" /></label>
             @if (einheit is not null) { <button type="button" class="leise" aria-label="@($"Nicht mehr auf {einheit.Name} einschränken")" @onclick="AlleAsync">nur @einheit.Name ×</button> }

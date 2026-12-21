@@ -13,31 +13,31 @@ public static class Versammlungsdateien
         app.MapGet("/versammlungen", () => Results.LocalRedirect("~/veranstaltungen?t.enthaelt=Versammlung")).RequireAuthorization();
         app.MapGet("/versammlungen/neu", () => Results.LocalRedirect("~/veranstaltungen/neu?vorlage=versammlung")).RequireAuthorization();
         app.MapPost("/versammlungen/{id:guid}/briefe", (Guid id, VersammlungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Einladungsbriefe zur Versammlung", async () =>
             {
                 var (name, inhalt) = await dienst.BriefeAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
         app.MapPost("/versammlungen/unterlage/{id:guid}", (Guid id, VersammlungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, null, async () =>
             {
                 var u = await dienst.UnterlageAsync(id, kontext.RequestAborted);
                 return Results.File(u.Inhalt, Anzeige.Text(u.Format));
             })).RequireAuthorization();
         app.MapPost("/versammlungen/{id:guid}/protokoll", (Guid id, ProtokollDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Versammlungsprotokoll", async () =>
             {
                 var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
         app.MapPost("/versammlungen/{id:guid}/anwesenheit", (Guid id, ProtokollDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Anwesenheitsliste der Versammlung", async () =>
             {
                 var (name, inhalt) = await dienst.AnwesenheitslisteAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
         app.MapPost("/ordnungen/fassung/{id:guid}/pdf", (Guid id, OrdnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, null, async () =>
             {
                 var (name, inhalt) = await dienst.PdfAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);

@@ -15,14 +15,14 @@ public static class TeilhabeDateien
 {
     public static IEndpointRouteBuilder MapTeilhabe(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/teilhabe/plan/{id:guid}", (Guid id, TeilhabeDienst dienst, IAntiforgery schutz, HttpContext kontext) => AntwortenAsync(schutz, kontext, async () =>
+        app.MapPost("/teilhabe/plan/{id:guid}", (Guid id, TeilhabeDienst dienst, IAntiforgery schutz, HttpContext kontext) => AntwortenAsync(schutz, kontext, "Notfallplan aus dem Teilhabeprofil", async () =>
         {
             var plan = await dienst.PlanOeffnenAsync(id, kontext.RequestAborted);
             return Results.File(plan.Inhalt, Anzeige.Text(plan.Format));
         })).RequireAuthorization();
 
         app.MapPost("/teilhabe/gruppe/{id:guid}/offline", (Guid id, [FromForm] int stunden, TeilhabeDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            AntwortenAsync(schutz, kontext, async () =>
+            AntwortenAsync(schutz, kontext, "Teilhabehinweise der Gruppe für ohne Netz", async () =>
             {
                 var paket = await dienst.OfflineAsync(id, stunden, kontext.RequestAborted);
                 return Results.Json(new
@@ -42,8 +42,11 @@ public static class TeilhabeDateien
         return app;
     }
 
-    /// <summary>Datei nur mit gültigem Fälschungsschutz und Anmeldung, nie im Zwischenspeicher; auch für <see cref="Finanzdateien"/>.</summary>
-    internal static async Task<IResult> AntwortenAsync(IAntiforgery schutz, HttpContext kontext, Func<Task<IResult>> aktion)
+    /// <summary>
+    /// Datei nur mit gültigem Fälschungsschutz und Anmeldung, nie im Zwischenspeicher; auch für <see cref="Finanzdateien"/>. Jeder Aufruf entscheidet
+    /// mit <paramref name="personendaten"/>: Name der Ausgabe fürs Protokoll (FA-225) oder <c>null</c>, wenn die Datei keine Personendaten enthält.
+    /// </summary>
+    internal static async Task<IResult> AntwortenAsync(IAntiforgery schutz, HttpContext kontext, string? personendaten, Func<Task<IResult>> aktion)
     {
         kontext.Response.Headers.CacheControl = "no-store";
         if (!await schutz.IsRequestValidAsync(kontext))
@@ -51,11 +54,11 @@ public static class TeilhabeDateien
             return Results.BadRequest(new { text = "Bitte die Seite neu laden." });
         }
 
-        return await AlsPersonAsync(kontext, aktion);
+        return await AlsPersonAsync(kontext, personendaten, aktion);
     }
 
     /// <summary>Wie <see cref="AntwortenAsync"/>, für reine Abrufe per Link ohne Fälschungsschutz.</summary>
-    internal static async Task<IResult> AlsPersonAsync(HttpContext kontext, Func<Task<IResult>> aktion)
+    internal static async Task<IResult> AlsPersonAsync(HttpContext kontext, string? personendaten, Func<Task<IResult>> aktion)
     {
         kontext.Response.Headers.CacheControl = "no-store";
         // Wie bei den Seiten: den geprüften Anmeldezustand der Anfrage übergeben, sonst handelt der Dienst ohne Person (AnmeldeAusfuehrung).
@@ -66,7 +69,14 @@ public static class TeilhabeDateien
 
         try
         {
-            return await aktion();
+            var ergebnis = await aktion();
+            if (personendaten is not null && ergebnis is Microsoft.AspNetCore.Http.HttpResults.FileContentHttpResult datei)
+            {
+                await kontext.RequestServices.GetRequiredService<Application.Datenschutz.Ausgabeprotokoll>()
+                    .FesthaltenAsync(personendaten, $"Datei {datei.FileDownloadName ?? "ohne Namen"} ({datei.FileContents.Length:N0} Bytes)", kontext.RequestAborted);
+            }
+
+            return ergebnis;
         }
         catch (FachlicherFehler f)
         {

@@ -83,14 +83,6 @@ public sealed class SammelDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         return new(NaechsteSchritte.Mit($"Das Rundschreiben geht an {(erreicht == 1 ? "eine Person" : $"{erreicht} Personen")}.{Sammellauf.Hinweis(ausgelassen)}", new Folgeschritt("Postausgang ansehen", "postausgang", true)), ausgelassen);
     }
 
-    /// <summary>Hält fest, dass Mitgliederdaten das System verlassen haben (wer, wann, welche Spalten); die Datei selbst wird nicht aufbewahrt.</summary>
-    public async Task AusgabeFesthaltenAsync(int zeilen, IReadOnlyList<string> spalten, string format, CancellationToken abbruch = default)
-    {
-        (await mitglieder.DarfLesenAsync(abbruch)).Sicherstellen();
-        db.NeuerVorgang("Mitgliederliste exportiert", ausfuehrung, zeit, $"{zeilen} Zeilen als {format}: {string.Join(", ", spalten)}");
-        await db.SaveChangesAsync(abbruch);
-    }
-
     private async Task PruefenAsync(IReadOnlyCollection<Guid> auswahl, CancellationToken abbruch, bool nurVerwaltung = true)
     {
         ArgumentNullException.ThrowIfNull(auswahl);

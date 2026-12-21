@@ -29,7 +29,7 @@ public static class Mangelschnittstelle
                 return new(false, f.Message);
             }
         });
-        app.MapGet("/maengel/bild/{id:guid}", (Guid id, InstandhaltungsDienst dienst, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, async () =>
+        app.MapGet("/maengel/bild/{id:guid}", (Guid id, InstandhaltungsDienst dienst, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, null, async () =>
         {
             if (await dienst.BildAsync(id, kontext.RequestAborted) is not { } bild)
             {

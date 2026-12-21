@@ -20,7 +20,7 @@ public static class Suchschnittstelle
     public static IEndpointRouteBuilder MapSuche(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapPost("/suche/treffer", ([FromBody] Suchanfrage anfrage, Allessuche suche, BefehlsSuche befehle, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, async () =>
+        app.MapPost("/suche/treffer", ([FromBody] Suchanfrage anfrage, Allessuche suche, BefehlsSuche befehle, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, null, async () =>
         {
             if (kontext.User.Identity?.IsAuthenticated != true)
             {

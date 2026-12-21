@@ -22,7 +22,7 @@ public static class Laufdateien
             await AntwortenAsync(kontext, $"~/lauf/{Uri.EscapeDataString(code)}?urkunde=keine", () => dienst.UrkundeAsync(code, nummer, jahr, kontext.RequestAborted))).AllowAnonymous();
 
         app.MapPost("/veranstaltungen/laeufe/{id:guid}/zeitnahme", (Guid id, LaufDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, async () => Results.File(await dienst.ZeitnahmelisteAsync(id, kontext.RequestAborted), "text/csv", "startliste.csv"))).RequireAuthorization();
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Startliste für die Zeitnahme", async () => Results.File(await dienst.ZeitnahmelisteAsync(id, kontext.RequestAborted), "text/csv", "startliste.csv"))).RequireAuthorization();
         return app;
     }
 

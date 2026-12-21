@@ -9,7 +9,7 @@ public static class Wappendateien
     public static IEndpointRouteBuilder MapWappen(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapGet("/wappen/{id:guid}", (Guid id, ZeichenDienst dienst, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, async () =>
+        app.MapGet("/wappen/{id:guid}", (Guid id, ZeichenDienst dienst, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, null, async () =>
         {
             if (await dienst.BildAsync(id, kontext.RequestAborted) is not { } b)
             {

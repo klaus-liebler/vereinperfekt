@@ -79,6 +79,7 @@ builder.Services.AddAnmeldung<PostgresDatenbank, VereinPerfektBruecke>(builder.C
     builder.Configuration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/");
 Webkern.Oberflaeche.Sprache.SprachenErweiterungen.AddWebkernSprachen(builder.Services, builder.Configuration, typeof(App).Assembly);
 builder.Services.AddSingleton<Webkern.Oberflaeche.Components.Excelausgabe>(Webkern.Tabellen.Tabellenschreiber.Excel);   // Export der Datentabellen
+builder.Services.AddScoped<Webkern.Oberflaeche.Components.IAusgabeprotokoll, VereinPerfekt.Web.Sicherheit.Tabellenprotokoll>();   // jeder Export ins Protokoll (FA-225)
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
 // Webschutz aus webkern: Sicherheitsheader, CSP, Rate-Limit für öffentliche Pfade; eingebetteter Mitgliedsantrag nur für eingetragene Websites.
