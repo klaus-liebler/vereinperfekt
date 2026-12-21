@@ -171,6 +171,11 @@ public sealed class AusleiheDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var plan = await Terminplanlader.LadenAsync(db, Heute, Heute, abbruch);
         var gruppe = regeltermin is { } t ? plan.Regeltermine.FirstOrDefault(r => r.Id == t)?.EinheitId ?? throw Terminplanlader.NichtGefunden() : einheit!.Value;
         await DarfFuerAsync(gruppe, abbruch);
+        if (await db.Q<Mangel>().AnyAsync(m => m.InventarstueckId == stueckId && m.Gesperrt && m.BeendetDurchId == null, abbruch))
+        {
+            throw new FachlicherFehler("GESPERRT", $"„{s.Bezeichnung}“ ist wegen eines Mangels gesperrt. Reservieren geht wieder, sobald er behoben ist.", abhilfe: new("Mangel ansehen", Seitenpfad(stueckId)));
+        }
+
         var neu = new Inventarreservierung { InventarstueckId = stueckId, RegelterminId = regeltermin };
         if (regeltermin is null)
         {
@@ -286,6 +291,8 @@ public sealed class AusleiheDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var a = await db.Q<Ausleihe>().FirstOrDefaultAsync(x => x.Id == id && x.BeendetDurchId == null, abbruch) ?? throw KeineAusleihe();
         return (a, await db.Q<Inventarstueck>().AsNoTracking().FirstAsync(s => s.Id == a.InventarstueckId, abbruch));
     }
+
+    private static string Seitenpfad(Guid stueck) => InventarDienst.Seite(stueck).TrimStart('/');
 
     private static DateTimeOffset Zeitpunkt(DateTime lokal) => new(lokal, Vereinszeit.Zone.GetUtcOffset(lokal));
 

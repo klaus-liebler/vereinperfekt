@@ -98,6 +98,10 @@ public class InventarTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var regel = await db.Q<Regeltermin>().Where(r => r.EinheitId == gruppe).Select(r => r.Id).FirstAsync(A);
         var kerstin = await AlsAsync(db, "kerstin.overbeck");
         (await GrundcodeAsync(() => kerstin.L.ReservierenAsync(id, regel, null, null, null, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        // Gesperrtes lässt sich nicht reservieren
+        await kerstin.I.MeldenAsync(id, "Kabel lose", true, A);
+        (await GrundcodeAsync(() => leihe.ReservierenAsync(id, regel, null, null, null, A))).ShouldBe("GESPERRT");
+        await wart.BehobenAsync((await wart.StueckAsync(id, A)).Maengel.Single().Id, null, A);
         await (await AlsAsync(db, "lena.kemper")).L.ReservierenAsync(id, regel, null, null, null, A);
 
         var r = (await leihe.MoeglichkeitenAsync(id, A)).Reservierungen.ShouldHaveSingleItem();

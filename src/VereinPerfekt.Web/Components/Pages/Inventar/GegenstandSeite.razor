@@ -96,7 +96,8 @@
                 <li @key="r.Id"><p><strong>@r.Wer</strong>, @r.Wann@(r.Doppelt ? " · überschneidet sich mit einer anderen Reservierung" : "")@(r.Naechste is null ? " · zurzeit keine Termine" : "")</p>
                     @if (r.DarfAufheben) { <button type="button" class="leise" aria-label="@($"Reservierung von {r.Wer} aufheben")" @onclick="() => AusfuehrenAsync(() => Ausleihen.AufhebenAsync(r.Id))">Aufheben</button> }</li>
             }</ul>
-            @if (moeglich.Gruppen.Count > 0)
+            @if (x.Zeile.Gesperrt && moeglich.Gruppen.Count > 0) { <p>Wegen eines Mangels gesperrt; reservieren geht nach der Reparatur wieder.</p> }
+            else if (moeglich.Gruppen.Count > 0)
             {
                 <details class="posten"><summary>Reservieren</summary>
                     <form class="formular" @onsubmit="ReservierenAsync" @onsubmit:preventDefault>
