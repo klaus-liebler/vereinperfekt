@@ -1,8 +1,8 @@
 # VereinPerfekt – Hinweise für Claude Code
 
 Open-Source-Vereinsverwaltung für Sport-, Musik- und Theatervereine und Ortsverbände; Teil der xPerfekt-Familie (VhsPerfekt,
-SchulPerfekt, FraktionPerfekt, gemeinsame Bausteine in webkern). Ansprechpartner: Klaus. Zielvereine: Reckenfelder Freilichtbühne,
-Musikverein Höpfingen, SC09 Greven, CDU Greven; Demodaten zeigen **erfundene** Vereine (SC26 Greven, Musikverein Auental …).
+SchulPerfekt, FraktionPerfekt, gemeinsame Bausteine in webkern). Ansprechpartner: Klaus. Zielgruppen: Freilichtbühne/Theaterverein,
+Musikverein, Sportverein, Ortsverband einer Partei (echte Vereine hier nie nennen); Demodaten zeigen **erfundene** Vereine (SC26 Greven, Musikverein Auental …).
 
 - **Spezifikation in `docs/spezifikation/` ist führend.** Fachliche Änderungen im selben Commit dort nachziehen; UC-/FA-/NFA-/Q-Nummern
   nie neu vergeben (Schema `UC-mnn`/`FA-mnn`, m = Modulnummer). Neue UC/FA in die Moduldatei `anforderungen/module/NN-….md`,

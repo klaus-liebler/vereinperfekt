@@ -30,10 +30,10 @@ und Beamer, öffentliche Seiten für Mitgliedsantrag, Shop (Fanartikel und Karte
 
 | Verein | Art | Schwerpunkte für VereinPerfekt |
 | --- | --- | --- |
-| Reckenfelder Freilichtbühne | Theater (Freilichtbühne) | Proben und Rollenbesetzung, Kasse mit Platzreservierung und Online-Zahlung, Arbeitseinsätze (Bühnenbau, Bewirtung, Einlass), Kinder- und Jugendensemble mit Eltern |
-| Musikverein Höpfingen | Musik (Blasmusik) | Probenverwaltung und Anwesenheit, Instrumente und Notenarchiv, Auftritte, Jugendausbildung mit Eltern, Ehrungen nach Verbandsordnung |
-| SC09 Greven | Sport (Mehrspartenverein) | Abteilungen, Trainingsgruppen und Plätze, eigene Turniere mit Live-Monitor, Auswärtsturniere und Fahrgemeinschaften, Fremdergebnisse aus Verbandsportalen, Übungsleiterabrechnung |
-| CDU Greven | Partei (Stadt-/Ortsverband) | Mitgliederversammlungen, Aufstellungsversammlungen mit Wahlen, Satzung und Beschlüsse, Arbeitseinsätze im Wahlkampf; Mitgliederdaten führt die Partei zentral ⚑ prüfen (Abgleich statt Doppelpflege) |
+| Theaterverein | Theater (Freilichtbühne) | Proben und Rollenbesetzung, Kasse mit Platzreservierung und Online-Zahlung, Arbeitseinsätze (Bühnenbau, Bewirtung, Einlass), Kinder- und Jugendensemble mit Eltern |
+| Musikverein | Musik (Blasmusik) | Probenverwaltung und Anwesenheit, Instrumente und Notenarchiv, Auftritte, Jugendausbildung mit Eltern, Ehrungen nach Verbandsordnung |
+| Sportverein | Sport (Mehrspartenverein) | Abteilungen, Trainingsgruppen und Plätze, eigene Turniere mit Live-Monitor, Auswärtsturniere und Fahrgemeinschaften, Fremdergebnisse aus Verbandsportalen, Übungsleiterabrechnung |
+| Ortsverband einer Partei | Partei (Stadt-/Ortsverband) | Mitgliederversammlungen, Aufstellungsversammlungen mit Wahlen, Satzung und Beschlüsse, Arbeitseinsätze im Wahlkampf; Mitgliederdaten führt die Partei zentral ⚑ prüfen (Abgleich statt Doppelpflege) |
 
 Demodaten und Bilder im Repository zeigen **erfundene** Vereine (siehe [Pilot](09-phasenplan-und-pilot.md#demodaten)), damit das
 öffentliche Repository keine echten Personendaten enthält.

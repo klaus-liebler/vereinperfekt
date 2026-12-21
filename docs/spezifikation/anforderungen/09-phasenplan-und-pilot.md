@@ -10,8 +10,8 @@
 ## Pilot
 
 Vier Zielvereine mit unterschiedlichem Profil (siehe [Ziel](01-ziel-und-quellen.md#zielvereine)). Reihenfolge-Vorschlag: zuerst
-**SC09 Greven** (Turniere, Training, Inklusion, größte Mitgliederzahl), danach **Reckenfelder Freilichtbühne** (Kasse, Arbeitseinsätze),
-**Musikverein Höpfingen** (Proben, Instrumente) und **CDU Greven** (Versammlungen, Wahlen). ⚑ Entscheidung Klaus.
+**Sportverein** (Turniere, Training, Inklusion, größte Mitgliederzahl), danach **Freilichtbühne** (Kasse, Arbeitseinsätze),
+**Musikverein** (Proben, Instrumente) und **Ortsverband einer Partei** (Versammlungen, Wahlen). ⚑ Entscheidung Klaus.
 
 ## Demodaten
 
