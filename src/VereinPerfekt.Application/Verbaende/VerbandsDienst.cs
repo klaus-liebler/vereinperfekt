@@ -25,8 +25,8 @@ public sealed record Bestandszeile(string? Fachcode, int Jahrgang, int Weiblich,
 /// <param name="OhneFachverband">Mitglieder, deren Abteilungen keinem Fachverband zugeordnet sind.</param>
 public sealed record Bestand(Guid VerbandId, string Verband, string Verein, string? Vereinsnummer, DateOnly Stichtag, IReadOnlyList<Bestandszeile> Zahlen, int Gesamt, int OhneAlter, int OhneFachverband, bool Fachzahlen);
 
-/// <summary>Eine Zeile des Bestands, wie die Seite sie zeigt: Zahlen unter <see cref="Kleingruppen.Personen"/> leer (WK-1212).</summary>
-public sealed record Bestandsanzeige(string? Fachcode, int Jahrgang, int? Weiblich, int? Maennlich, int? Divers, int? Summe);
+/// <summary>Eine Zeile des Bestands, wie die Seite sie zeigt: nach Altersgruppe, Zahlen unter <see cref="Kleingruppen.Personen"/> leer (WK-1212).</summary>
+public sealed record Bestandsanzeige(string? Fachcode, Altersgruppe Gruppe, int? Weiblich, int? Maennlich, int? Divers, int? Summe);
 
 public sealed record Meldungszeile(Guid Id, string Verband, DateOnly Stichtag, DateTimeOffset Am, int Gesamt);
 
@@ -123,8 +123,9 @@ public sealed class VerbandsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     }
 
     /// <summary>
-    /// Der Bestand für die Anzeige, nach WK-1212 verdeckt: je Fachverband die Jahrgänge gegen die Gesamtzahl (samt „ohne Geburtsdatum“), dann die
-    /// Geschlechter gegen den Jahrgang. Genau bleiben nur <see cref="XmlAsync"/> und die gespeicherte Gesamtzahl.
+    /// Der Bestand für die Anzeige: Jahrgänge zu den Altersgruppen der Bestandserhebung zusammengefasst (Alter im Meldejahr, wie der DOSB zählt),
+    /// dann nach WK-1212 verdeckt: je Fachverband die Altersgruppen gegen die Gesamtzahl (samt „ohne Geburtsdatum“), danach die Geschlechter gegen
+    /// die Gruppe. Genau je Jahrgang bleiben nur <see cref="XmlAsync"/> und die gespeicherte Gesamtzahl.
     /// </summary>
     /// <returns>Die Zeilen und die Zahl ohne Geburtsdatum.</returns>
     public static (IReadOnlyList<Bestandsanzeige> Zeilen, int? OhneAlter) Anzeige(Bestand b)
@@ -134,7 +135,8 @@ public sealed class VerbandsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         int? ohneAlter = b.OhneAlter;
         foreach (var gruppe in b.Zahlen.GroupBy(z => z.Fachcode))
         {
-            var liste = gruppe.ToList();
+            var liste = gruppe.GroupBy(z => Altersgruppen.Von(b.Stichtag.Year - z.Jahrgang)).OrderBy(g => g.Key)
+                .Select(g => new { Gruppe = g.Key, Weiblich = g.Sum(z => z.Weiblich), Maennlich = g.Sum(z => z.Maennlich), Divers = g.Sum(z => z.Divers), Summe = g.Sum(z => z.Summe) }).ToList();
             var summen = Kleingruppen.Zeigen([.. liste.Select(z => z.Summe), .. gruppe.Key is null ? [b.OhneAlter] : Array.Empty<int>()], summeBekannt: true);
             if (gruppe.Key is null)
             {
@@ -145,11 +147,11 @@ public sealed class VerbandsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             {
                 if (summen[i] is null)
                 {
-                    return new Bestandsanzeige(z.Fachcode, z.Jahrgang, null, null, null, null);
+                    return new Bestandsanzeige(gruppe.Key, z.Gruppe, null, null, null, null);
                 }
 
                 var g = Kleingruppen.Zeigen([z.Weiblich, z.Maennlich, z.Divers], summeBekannt: true);
-                return new Bestandsanzeige(z.Fachcode, z.Jahrgang, g[0], g[1], g[2], summen[i]);
+                return new Bestandsanzeige(gruppe.Key, z.Gruppe, g[0], g[1], g[2], summen[i]);
             }));
         }
 

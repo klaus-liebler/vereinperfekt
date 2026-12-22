@@ -56,9 +56,9 @@
                 var (bestandszeilen, ohneAlter) = VerbandsDienst.Anzeige(x);
                 @if (x.OhneAlter > 0) { <p class="hinweis">Bei @Z(ohneAlter) fehlt das Geburtsdatum. Sie fehlen in der Meldung, bitte nachtragen.</p> }
                 @if (x.Fachzahlen && x.OhneFachverband > 0) { <p class="hinweis">@x.OhneFachverband @(x.OhneFachverband == 1 ? "Mitglied ist" : "Mitglieder sind") in keiner Abteilung mit Fachverband.</p> }
-                <Datentabelle @key="@((x.VerbandId, x.Stichtag))" Bezeichnung="Bestand nach Jahrgang" Zeilen="bestandszeilen" Kennung="b" Ausgabename="@($"Bestandsmeldung {x.Stichtag:yyyy-MM-dd}")" Platzhalter="Jahrgang">
+                <Datentabelle @key="@((x.VerbandId, x.Stichtag))" Bezeichnung="Bestand nach Altersgruppe" Zeilen="bestandszeilen" Kennung="b" Ausgabename="@($"Bestand {x.Stichtag:yyyy-MM-dd}")" Platzhalter="Altersgruppe">
                     <Spalten>
-                        <Spalte Titel="Jahrgang" Wert="z => z.Jahrgang" Haupt />
+                        <Spalte Titel="Alter" Wert="z => (int)z.Gruppe" Text="z => Anzeige.Text(z.Gruppe)" Haupt />
                         <Spalte Titel="Fachverband" Wert="@(z => z.Fachcode ?? "alle")" Filterbar="x.Fachzahlen" />
                         <Spalte Titel="Weiblich" Wert="z => z.Weiblich" Text="z => Z(z.Weiblich)" Zahl />
                         <Spalte Titel="Männlich" Wert="z => z.Maennlich" Text="z => Z(z.Maennlich)" Zahl />
@@ -66,7 +66,7 @@
                         <Spalte Titel="Zusammen" Wert="z => z.Summe" Text="z => Z(z.Summe)" Zahl Breit />
                     </Spalten>
                 </Datentabelle>
-                <p class="fussnote">Aufbau der XML-Datei nach der Schnittstelle des DOSB, Fassung 1.2. Fristen und Codes bitte beim eigenen Verband prüfen ⚑. „&lt;@Kleingruppen.Personen“: Hier zeigen wir kleine Gruppen ohne Zahl (WK-1212); die XML-Datei für den Verband enthält die genauen Zahlen.</p>
+                <p class="fussnote">Aufbau der XML-Datei nach der Schnittstelle des DOSB, Fassung 1.2. Fristen und Codes bitte beim eigenen Verband prüfen ⚑. „&lt;@Kleingruppen.Personen“: Hier zeigen wir Altersgruppen wie in der Bestandserhebung (Alter im Meldejahr) und kleine Gruppen ohne Zahl (WK-1212); die XML-Datei für den Verband enthält die genauen Zahlen je Jahrgang.</p>
             }
             </ChildContent>
         </Abschnitt>

@@ -100,7 +100,8 @@ public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var genau = xml.Root.Elements("Zahlen").SelectMany(z => new[] { (int)z.Element("AnzahlM")!, (int)z.Element("AnzahlW")!, (int)z.Element("AnzahlD")! }).ToList();
         genau.ShouldContain(n => n > 0 && n < Kleingruppen.Personen);
         var (anzeige, _) = VerbandsDienst.Anzeige(danach);
-        anzeige.Count.ShouldBe(danach.Zahlen.Count);
+        anzeige.Count.ShouldBeLessThan(danach.Zahlen.Count);   // Jahrgänge zu Altersgruppen zusammengefasst
+        anzeige.Where(z => z.Fachcode == null && z.Summe != null).Sum(z => z.Summe!.Value).ShouldBeLessThanOrEqualTo(danach.Gesamt);
         anzeige.SelectMany(z => new[] { z.Weiblich, z.Maennlich, z.Divers, z.Summe }).ShouldAllBe(n => n == null || n == 0 || n >= Kleingruppen.Personen);
 
         // Der Fachverband bekommt nur seine Abteilung, ohne Vereinsnummer gibt es keine XML-Datei
