@@ -115,6 +115,7 @@ public static class VereinPerfektBefehle
         .Ausnehmen("/anmelden", "Anmeldung (Baustein aus webkern)")
         .Ausnehmen("/anmelden/zweiter-faktor", "Anmeldung (Baustein aus webkern)")
         .Ausnehmen("/zugang", "Zugangslink (Baustein aus webkern)")
+        .Ausnehmen("/einrichtung", "Ersteinrichtung einer leeren Datenbank, nur mit Code aus dem Serverprotokoll")
         .Ausnehmen("/m", "Monitor öffnen: am Fernseher Turnier und Feld wählen, ohne Anmeldung (UC-901)")
         .Ausnehmen("/teilhabe/alle", "Nur für Inklusionsbeauftragte, erreichbar über „Teilhabe“")
         .Ausnehmen("/nicht-gefunden", "Fehlerseite")

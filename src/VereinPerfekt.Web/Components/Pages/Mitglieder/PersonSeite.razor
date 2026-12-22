@@ -5,6 +5,9 @@
 @inject MitgliederDienst Dienst
 @inject VereinPerfekt.Application.Finanzen.BeitragsDienst Beitraege
 @inject VereinPerfekt.Application.Datenschutz.DatenschutzDienst Datenschutz
+@inject VereinPerfekt.Application.Identitaet.ZugangDienst Zugaenge
+@inject Webkern.Sicherheit.Zugaenge Anmeldung
+@inject NavigationManager Navigation
 
 @* Akte einer Person: Mitgliedschaften, Funktionen, Familie, Kontakt und Datenhistorie (UC-203, FA-201, FA-209, FA-210). *@
 <PageTitle>@(akte?.Name?.Anzeigename ?? "Person") – VereinPerfekt</PageTitle>
@@ -109,6 +112,37 @@
         </Datentabelle>
     </Abschnitt>
 
+    @if (freigabe is { Erlaubt: true })
+    {
+        <Abschnitt Titel="Anmeldung" Kennung="anmeldung" Hinweis="Mit einem Zugang meldet sich die Person in VereinPerfekt und in der App an. Das Passwort legt sie über den Zugangslink selbst fest; der Link gilt einmal und nur einige Tage.">
+            @if (zugang is null)
+            {
+                <p>Noch kein Zugang.</p>
+                <Dialogfenster Knopf="Zugang anlegen" Titel="Zugang anlegen">
+                    <form class="formular" @onsubmit="ZugangAnlegenAsync" @onsubmit:preventDefault>
+                        <label>Benutzername <input required pattern="[a-z0-9._\-]{3,60}" @bind="kennung" /></label>
+                        <button type="submit">Anlegen und Zugangslink erzeugen</button>
+                    </form>
+                </Dialogfenster>
+            }
+            else
+            {
+                <p>Benutzername <strong>@zugang.Kennung</strong>@(zugang.Gesperrt ? " · gesperrt" : "")</p>
+                <p class="knopfreihe">
+                    <button type="button" class="knopf" @onclick="ZugangslinkAsync">Zugangslink erzeugen</button>
+                    <button type="button" class="leise" data-webkern-rueckfrage="@(zugang.Gesperrt ? "Zugang wieder freigeben?" : "Zugang sperren? Offene Anmeldungen enden sofort.")" @onclick="SperrenAsync">@(zugang.Gesperrt ? "Entsperren" : "Sperren")</button>
+                    <a href="verwaltung/zugaenge">Passwort, Passkeys, zweiter Faktor</a>
+                </p>
+            }
+            @if (zugangslink is not null)
+            {
+                <div class="hinweis" role="status">
+                    <p>Zugangslink für @akte.Name?.Anzeigename – bitte persönlich oder per Mail weitergeben:</p>
+                    <p><input id="zugangslink" readonly value="@zugangslink" aria-label="Zugangslink" /></p>
+                </div>
+            }
+        </Abschnitt>
+    }
     <Abschnitt Titel="Datenhistorie" Kennung="historie" Hinweis="Jede Angabe mit Gültigkeit und Erfassung; ersetzte Versionen bleiben sichtbar.">
         <Datentabelle Bezeichnung="Datenhistorie" Zeilen="x.Historie" Kennung="h" Platzhalter="Angabe, Wert, Vorgang" Zeilenklasse="@(h => h.Ersetzt ? "ersetzt" : null)">
             <Spalten>
@@ -138,6 +172,9 @@
     private Erfassungsart art = Erfassungsart.AenderungAbDatum;
     private Bestandspflege? pflege;
     private VereinPerfekt.Application.Datenschutz.Anonymisierungsvorschau? vorschau;
+    private VereinPerfekt.Application.Identitaet.Zugangsangaben? zugang;
+    private string kennung = "";
+    private string? zugangslink;
 
     protected override async Task LadenAsync()
     {
@@ -153,11 +190,36 @@
         akte = await Dienst.AkteAsync(PersonId, stichtag) ?? throw new FachlicherFehler("PERSON_UNBEKANNT", "Diese Person gibt es nicht.");
         (vorname, nachname) = (akte.Name?.Vorname ?? "", akte.Name?.Nachname ?? "");
         vorschau = freigabe is { Erlaubt: true } && !akte.Mitgliedschaften.Any(m => m.Bis is null) ? await Datenschutz.VorschauAsync(PersonId) : null;
+        if (freigabe is { Erlaubt: true })
+        {
+            zugang = await Zugaenge.ZugangAsync(PersonId);
+            kennung = zugang is null ? await Zugaenge.VorschlagAsync(PersonId) : "";
+        }
         if (pflege is { } p && p.PersonId == PersonId)
         {
             await p.LadenAsync();
         }
     }
+
+    private Task ZugangAnlegenAsync() => AusfuehrenAsync(async () =>
+    {
+        var id = await Zugaenge.AnlegenAsync(PersonId, kennung);
+        zugangslink = Navigation.BaseUri + await Anmeldung.ZugangslinkAsync(id);
+        return NaechsteSchritte.Mit("Zugang angelegt. Den Zugangslink unten an die Person weitergeben.");
+    });
+
+    private Task ZugangslinkAsync() => AusfuehrenAsync(async () =>
+    {
+        zugangslink = Navigation.BaseUri + await Anmeldung.ZugangslinkAsync(zugang!.Id);
+        return NaechsteSchritte.Mit("Neuer Zugangslink erzeugt; ältere gelten nicht mehr, sobald das Passwort gesetzt ist.");
+    });
+
+    private Task SperrenAsync() => AusfuehrenAsync(async () =>
+    {
+        var sperren = !zugang!.Gesperrt;
+        await Anmeldung.SperrenAsync(zugang.Id, sperren);
+        return NaechsteSchritte.Mit(sperren ? "Zugang gesperrt; offene Anmeldungen enden." : "Zugang wieder freigegeben.");
+    });
 
     private async Task NameAendernAsync()
     {

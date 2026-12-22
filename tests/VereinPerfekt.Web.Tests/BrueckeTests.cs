@@ -14,7 +14,7 @@ public sealed class BrueckeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private static CancellationToken A => TestContext.Current.CancellationToken;
 
     private VereinPerfektBruecke Bruecke(Infrastructure.Persistenz.PostgresDatenbank db) =>
-        new(db, new FesteZeit(new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero)), new ConfigurationBuilder().Build(), new Produktion());
+        new(db, new FesteZeit(new DateTimeOffset(2026, 12, 19, 10, 0, 0, TimeSpan.Zero)), new ConfigurationBuilder().Build(), new Produktion(), Microsoft.Extensions.DependencyInjection.ServiceCollectionContainerBuilderExtensions.BuildServiceProvider(new Microsoft.Extensions.DependencyInjection.ServiceCollection()));
 
     [Fact]
     public async Task Geschaeftsfuehrung_braucht_zweiten_Faktor_und_hat_alle_Rollen()

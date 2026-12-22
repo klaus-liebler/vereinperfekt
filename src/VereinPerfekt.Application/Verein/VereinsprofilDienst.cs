@@ -45,6 +45,30 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             : Freigabe.Nein("NICHT_VORSTAND", "Das Vereinsprofil ändern Vorstand oder Systemverwaltung.", "Vorstand, Systemverwaltung");
     }
 
+    /// <summary>Neuer Vereinsname ab einem Datum (z. B. nach Satzungsänderung und Eintragung, FA-228); der alte bleibt für frühere Zeiträume.</summary>
+    public async Task<NaechsteSchritte> NameAendernAsync(string name, DateOnly ab, string? grund, CancellationToken abbruch = default)
+    {
+        (await DarfAendernAsync(abbruch)).Sicherstellen();
+        name = name?.Trim() ?? "";
+        if (name.Length is < 2 or > 120)
+        {
+            throw new FachlicherFehler("NAME_UNGUELTIG", "Bitte einen Vereinsnamen mit 2 bis 120 Zeichen angeben.");
+        }
+
+        var aktuell = await db.Gueltig<Einheitsangaben>(ab).FirstOrDefaultAsync(e => e.Art == Einheitsart.Verein, abbruch)
+                      ?? throw new FachlicherFehler("KEIN_VEREIN", "Zu diesem Datum gibt es keinen Verein.");
+        if (aktuell.Name == name)
+        {
+            throw new FachlicherFehler("UNVERAENDERT", "Der Verein heißt schon so.");
+        }
+
+        var bisher = await db.Q<Einheitsangaben>().Where(e => e.EinheitId == aktuell.EinheitId && e.ErsetztDurchId == null).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, new Einheitsangaben { EinheitId = aktuell.EinheitId, Name = name, Art = Einheitsart.Verein, UebergeordneteEinheitId = aktuell.UebergeordneteEinheitId },
+            ab, null, db.NeuerVorgang("Vereinsname geändert", ausfuehrung, zeit, grund), Erfassungsart.AenderungAbDatum));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Der Verein heißt ab {ab:dd.MM.yyyy} „{name}“. Briefe, Bescheinigungen und Monitore zeigen ab dann den neuen Namen.");
+    }
+
     /// <summary>Setzt die Einstellungen ab dem Datum (bis offen); frühere Zeiträume bleiben erhalten.</summary>
     /// <param name="fristen">Aufbewahrungsfristen; <c>null</c> oder ein Wert gleich der Vorgabe heißt: der Verein folgt der Vorgabe.</param>
     public async Task<NaechsteSchritte> AendernAsync(Vereinsart art, int? stimmrechtAb, int? selbstbedienungAb, int? eigeneMailAb, bool? turniere,

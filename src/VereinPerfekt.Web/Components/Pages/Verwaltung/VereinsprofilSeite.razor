@@ -38,6 +38,19 @@
                 <dt>Mitgliedsanträge kürzen</dt><dd>@profil.Fristen.Antraege Tage nach der Entscheidung: abgelehnte ganz löschen, bei angenommenen Anschrift, Kontakt und Angaben zur Unterstützung</dd>
                 <dt>Ehemalige anonymisieren</dt><dd>@profil.Fristen.Ehemalige Tage nach dem Austritt, nach 30 Tagen Ankündigung; solange die Buchführung bleiben muss, nur einschränken</dd>
             </dl>
+            @if (freigabe is { Erlaubt: true })
+            {
+                <Dialogfenster Knopf="Vereinsnamen ändern" Titel="Vereinsnamen ändern" Erklaerung="Zum Beispiel nach einer Satzungsänderung, sobald sie im Vereinsregister eingetragen ist. Frühere Briefe und Bescheinigungen behalten den alten Namen.">
+                    <form class="formular" @onsubmit="NameAsync" @onsubmit:preventDefault>
+                        <label>Neuer Name <input required maxlength="120" @bind="neuerName" /></label>
+                        <label>Gilt ab <input type="date" required @bind="nameAb" /></label>
+                        <label>Grund <input @bind="nameGrund" placeholder="z. B. Satzungsänderung, eingetragen am …" /></label>
+                        @if (namefehler is not null) { <p class="hinweis" role="alert">@namefehler</p> }
+                        @if (nameSchritte is not null) { <NaechsteSchritteAnzeige Schritte="nameSchritte" /> }
+                        <button type="submit">Ändern</button>
+                    </form>
+                </Dialogfenster>
+            }
             @if (zeichen is { } z)
             {
                 <h2>Wappen, Farbe und Schlachtruf</h2>
@@ -120,11 +133,14 @@
     private bool turniere;
     private DateOnly ab;
     private string? fehler;
-    private NaechsteSchritte? schritte;
+    private NaechsteSchritte? schritte, nameSchritte;
+    private string neuerName = "";
+    private string? nameGrund, namefehler;
+    private DateOnly nameAb;
 
     protected override async Task OnInitializedAsync()
     {
-        ab = Dienst.Heute;
+        ab = nameAb = Dienst.Heute;
         freigabe = await Dienst.DarfAendernAsync();
         await LadenAsync();
     }
@@ -134,6 +150,7 @@
         profil = await Dienst.ProfilAsync(Dienst.Heute);
         zeichen = await Zeichen.EigenesAsync();
         art = profil.Vorlage.Art;
+        neuerName = profil.Vereinsname;
         stimmrechtAb = profil.StimmrechtAb;
         selbstbedienungAb = profil.SelbstbedienungAb;
         eigeneMailAb = profil.EigeneMailAb;
@@ -153,6 +170,20 @@
         catch (FachlicherFehler f)
         {
             zeichenfehler = f.Message;
+        }
+    }
+
+    private async Task NameAsync()
+    {
+        namefehler = null;
+        try
+        {
+            nameSchritte = await Dienst.NameAendernAsync(neuerName, nameAb, nameGrund);
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            namefehler = f.Message;
         }
     }
 

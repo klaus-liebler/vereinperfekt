@@ -34,6 +34,7 @@ if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<DateTi
 }
 
 builder.Services.AddScoped<IAusfuehrung, AnmeldeAusfuehrung>();
+builder.Services.AddSingleton<VereinPerfekt.Web.Sicherheit.Einrichtungscode>();   // Ersteinrichtung einer leeren Datenbank (FA-228)
 // Postausgang: Versand im Hintergrund. Was keinen echten Adapter hat, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
 // Mails gehen erst mit Mail:Smtp:Host und Mail:Umleitung wirklich hinaus, ohne Umleitung nur in der Produktion mit Mail:Echtbetrieb.
 // Mitteilungen aufs Handy gehen erst mit Push:Art=WebPush wirklich hinaus.
@@ -138,6 +139,14 @@ using (var bereich = app.Services.CreateScope())
         var tag = app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr ? Vereinswoche.Samstag : (DateOnly?)null;
         await Demodaten.EinspielenAsync(db, tag, feldschutz: bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Teilhabe.IFeldschutz>());
     }
+
+    // Leere Datenbank ohne Demodaten: Ersteinrichtung mit Code aus diesem Protokoll (FA-228).
+    var einrichtung = app.Services.GetRequiredService<Einrichtungscode>();
+    einrichtung.Offen = await bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Verein.EinrichtungsDienst>().NoetigAsync();
+    if (einrichtung.Offen)
+    {
+        Console.WriteLine($"Noch kein Verein eingerichtet. Unter …/einrichtung mit dem Einrichtungscode {einrichtung.Code} beginnen.");
+    }
 }
 
 if (Array.IndexOf(args, "--zugangslink") is var stelle and >= 0)
@@ -170,6 +179,17 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseRouting();   // ausdrücklich nach der Pfad-Basis, sonst sucht das Routing noch mit ihr
+app.Use(async (kontext, weiter) =>
+{
+    // Leere Datenbank: Startseite und Anmeldung führen zur Einrichtung, sonst stünde man vor einer Anmeldung ohne Zugang.
+    if (kontext.RequestServices.GetRequiredService<Einrichtungscode>().Offen && kontext.Request.Path.Value is "/" or "/anmelden")
+    {
+        kontext.Response.Redirect($"{kontext.Request.PathBase}/einrichtung");
+        return;
+    }
+
+    await weiter(kontext);
+});
 
 app.UseSicherheitsheader();
 app.UseStatusCodePagesWithReExecute("/nicht-gefunden");

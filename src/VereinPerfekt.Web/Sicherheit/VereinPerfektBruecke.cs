@@ -15,7 +15,7 @@ namespace VereinPerfekt.Web.Sicherheit;
 /// Aktiv ist ein Zugang, wenn er nicht gesperrt ist und die Person heute eine Rolle im Verein hat (Mitgliedschaft, Funktion oder
 /// Sorgebeziehung zu einem Mitglied, FA-209). Funktionen mit Verwaltungs- oder Finanzrechten und Zugriff auf besonders geschützte Daten verlangen einen zweiten Faktor (FA-101).
 /// </summary>
-internal sealed class VereinPerfektBruecke(Datenbank db, TimeProvider zeit, IConfiguration k, IWebHostEnvironment umgebung) : IAnmeldeBruecke
+internal sealed class VereinPerfektBruecke(Datenbank db, TimeProvider zeit, IConfiguration k, IWebHostEnvironment umgebung, IServiceProvider dienste) : IAnmeldeBruecke
 {
     public static readonly IReadOnlySet<Rolle> PflichtZumZweitenFaktor = new HashSet<Rolle>
     {
@@ -86,6 +86,10 @@ internal sealed class VereinPerfektBruecke(Datenbank db, TimeProvider zeit, ICon
 
         return texte;
     }
+
+    /// <summary>Sperre aus der Zugangsverwaltung auch in VereinPerfekt festhalten (keine Mitteilungen, kein Kalender-Abo mehr).</summary>
+    public Task GesperrtAsync(Guid konto, bool gesperrt, CancellationToken abbruch = default) =>
+        dienste.GetRequiredService<Application.Identitaet.ZugangDienst>().SperreFesthaltenAsync(konto, gesperrt, abbruch);
 
     public async Task<Fachkonto?> KontoAsync(Guid id, CancellationToken abbruch = default) =>
         await StandAsync(await db.Q<Zugang>().SingleOrDefaultAsync(z => z.Id == id, abbruch), abbruch) is { } s ? Fach(s) : null;

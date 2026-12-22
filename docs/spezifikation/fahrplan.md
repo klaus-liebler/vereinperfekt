@@ -90,7 +90,8 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - **Stammdatenpflege und Ersteinrichtung** (Klaus, 21.12.2026): In einer leeren Datenbank gibt es weder Verein noch Zugang, und einiges entsteht nur über die Demodaten.
   Regel: Stammdaten nie löschen, sondern Gültigkeit beenden; Arbeitsdaten beenden. Vorschlag für Fehleingaben ohne Bezüge: „Zurücknehmen“ mit Grund (Version ersetzt,
   ohne neue Version), kein echtes Löschen. Reihenfolge:
-  1. Zugänge anlegen und sperren, Einrichtung einer leeren Datenbank (Verein, erste Person, Zugang mit Link), Vereinsname ändern.
+  1. ✅ Zugänge anlegen und sperren, Einrichtung einer leeren Datenbank (Verein, erste Person, Zugang mit Link), Vereinsname ändern (FA-228, 22.12.2026);
+     noch auf dem Server mit leerer Datenbank hinter `PathBase` ausprobieren, Zugangslink per Mail statt zum Kopieren erwägen.
   2. Eltern-Kind-Beziehungen, Sorgerecht, abweichende Befugnisse, Kontaktsperren, Begleitpersonen und Notfallkontakte; der angenommene Online-Antrag verknüpft die Eltern.
   3. ✅ Mitgliederimport mit Vorschau (UC-210, FA-219, 21.12.2026); noch mit echten Exporten von Webling, SPG-Verein und ComMusic und einer Liste mit über 1.000 Zeilen ausprobieren.
   4. Übrige Ämter ohne Wahl vergeben und beenden (Kasse, Shop, Sponsoring …), Gremien anlegen.
