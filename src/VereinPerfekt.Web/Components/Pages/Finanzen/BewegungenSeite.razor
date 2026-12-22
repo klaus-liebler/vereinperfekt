@@ -1,0 +1,139 @@
+@page "/finanzen/bewegungen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@using Webkern.Planung
+@inject PlanungsDienst Dienst
+@inject NavigationManager Navigation
+
+@* Beträge hinter einer Zahl des Finanzcockpits und Pflege der Vormerkungen (UC-313, FA-320). *@
+<PageTitle>@titel – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@titel" Zurueck="@Planadresse.Bilden("finanzen/cockpit", jahr, null, filter)" ZurueckText="Finanzcockpit">
+    @if (auswahl is { } w && jahr >= Dienst.Heute.Year)
+    {
+        <Dialogfenster @key="neu" Knopf="Vormerkung" Titel="Betrag vormerken" Neu Klasse="knopf" Erklaerung="Für Geld, das zugesagt ist, aber noch nicht geflossen: eine bestellte Lieferung, ein bewilligter Zuschuss.">
+            <Vormerkungsformular Auswahl="w" Jahr="jahr" Heute="Dienst.Heute" Speichern="a => VormerkenAsync(null, a)" />
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (zeilen is not null)
+{
+    <Jahreswahl Jahr="jahr" JahrChanged="j => Wechseln(j, art, seite, filter)" Bis="Dienst.Heute.Year + 5" />
+    <Filtergruppe TWert="Geldart" Titel="Zeigen" Werte="Arten" Gewaehlt="art" GewaehltChanged="x => Wechseln(jahr, x, seite, filter)" />
+    @if (filter.Count > 0 || seite is not null)
+    {
+        <p>Eingeschränkt auf @string.Join(", ", Eingeschraenkt()). <button type="button" class="leise" @onclick="() => Wechseln(jahr, art, null, Ohne)">Alles zeigen</button></p>
+    }
+    <Datentabelle @key="art" Bezeichnung="@titel" Zeilen="zeilen" Kennung="t" Ausgabename="@titel" Leer="@(art == Geldart.Ist ? "Hier ist noch nichts geflossen." : "Hier ist nichts vorgemerkt.")">
+        <Spalten>
+            <Spalte Titel="Wofür" Wert="z => z.Text" Haupt Filterbar="false" Context="z">@if (z.Adresse is { } ziel) { <a href="@ziel">@z.Text</a> } else { @z.Text }</Spalte>
+            <Spalte Titel="@(art == Geldart.Ist ? "Tag" : "Erwartet am")" Kennung="tag" Wert="z => z.Tag" Filterbar="false" />
+            <Spalte Titel="Kategorie" Wert="z => z.Kategorie" Filterbar Breit />
+            <Spalte Titel="Abteilung" Wert="z => z.Abteilung" Filterbar Breit />
+            <Spalte Titel="Herkunft" Wert="z => z.Herkunft" Filterwert="z => z.Herkunft.Split(' ')[0]" Breit />
+            <Spalte Titel="Betrag" Wert="z => z.BetragCent / 100m" Text="z => Geld.Text(z.BetragCent)" Filterwert="@(z => z.BetragCent > 0 ? "Einnahme" : "Ausgabe")" Zahl />
+            @if (art == Geldart.Vorgemerkt)
+            {
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                    @if (z is { Id: { } id, Vormerkung: { } v })
+                    {
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {v.Bezeichnung}")">
+                            <button type="button" @onclick="() => BuchungWaehlenAsync(id, v)">Ist gebucht</button>
+                            <button type="button" @onclick="() => aendern = (id, v)">Ändern</button>
+                            <button type="button" data-webkern-rueckfrage="@($"„{v.Bezeichnung}“ nicht mehr vormerken?")" @onclick="() => AusfuehrenAsync(() => Dienst.VormerkungEntfaelltAsync(id))">Entfällt</button>
+                        </Aktionsmenue>
+                    }
+                </Spalte>
+            }
+        </Spalten>
+        <Fuss><tr><th scope="row" colspan="5">Summe</th><td class="webkern-zahl">@Geld.Text(zeilen.Sum(z => z.BetragCent))</td></tr></Fuss>
+    </Datentabelle>
+    @if (art == Geldart.Ist) { <p class="fussnote">Beiträge und andere Zahlungen auf Rechnungen stehen hier je Monat zusammengefasst, ohne Namen.</p> }
+}
+@if (aendern is { } u && auswahl is { } wahl)
+{
+    <Dialogfenster @key="u.Id" Titel="@($"„{u.Angabe.Bezeichnung}“ ändern")" Offen Geschlossen="() => aendern = null">
+        <Vormerkungsformular Auswahl="wahl" Jahr="jahr" Heute="Dienst.Heute" Bisher="u.Angabe" Speichern="a => VormerkenAsync(u.Id, a)" />
+    </Dialogfenster>
+}
+@if (buchen is { } b)
+{
+    <Dialogfenster @key="b.Id" Titel="@($"„{b.Angabe.Bezeichnung}“ ist gebucht")" Erklaerung="Die Vormerkung ist damit erledigt. Wird die Buchung storniert, steht sie wieder hier." Offen Geschlossen="() => buchen = null">
+        @if (buchungen.Count == 0)
+        {
+            <p>In „@(auswahl?.Kategorien.FirstOrDefault(k => k.Id == b.Angabe.KategorieId)?.Name)“ gibt es noch keine passende Buchung. Bucht die Kasse den Betrag, lässt er sich hier zuordnen.</p>
+        }
+        else
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.VormerkungGebuchtAsync(b.Id, buchung))" @onsubmit:preventDefault>
+                <label>Buchung <select @bind="buchung">@foreach (var (id, text) in buchungen) { <option value="@id">@text</option> }</select></label>
+                <button type="submit" class="knopf">Zuordnen</button>
+            </form>
+        }
+    </Dialogfenster>
+}
+
+@code {
+    private static readonly IReadOnlyDictionary<string, string> Ohne = new Dictionary<string, string>();
+    private static readonly IReadOnlyList<Filterwert<Geldart>> Arten = [new(Geldart.Ist, "Geflossen"), new(Geldart.Vorgemerkt, "Vorgemerkt")];
+    private IReadOnlyList<Bewegungszeile>? zeilen;
+    private Planauswahl? auswahl;
+    private IReadOnlyList<(Guid Id, string Text)> buchungen = [];
+    private IReadOnlyDictionary<string, string> filter = Ohne;
+    private (Guid Id, Vormerkungsangabe Angabe)? aendern, buchen;
+    private Guid buchung;
+    private Geldart art;
+    private Geldseite? seite;
+    private int jahr, neu;
+    private string titel = "Geld in Bewegung";
+
+    [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
+
+    [SupplyParameterFromQuery(Name = "art")] private string? Art { get; set; }
+
+    [SupplyParameterFromQuery(Name = "seite")] private string? Seite { get; set; }
+
+    [SupplyParameterFromQuery(Name = PlanungsDienst.Abteilung)] private string? Abteilung { get; set; }
+
+    [SupplyParameterFromQuery(Name = PlanungsDienst.Kategorie)] private string? Kategorie { get; set; }
+
+    [SupplyParameterFromQuery(Name = PlanungsDienst.Bereich)] private string? Bereich { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        (jahr, art, seite) = (Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200), Planadresse.Art(Art), Planadresse.Seite(Seite));
+        filter = Planadresse.Filter(Abteilung, Kategorie, Bereich);
+        titel = art == Geldart.Ist ? $"Einnahmen und Ausgaben {jahr}" : $"Vormerkungen {jahr}";
+        auswahl = await Dienst.AuswahlAsync(jahr);
+        zeilen = await Dienst.BewegungenAsync(jahr, art, seite, filter);
+    }
+
+    private IEnumerable<string> Eingeschraenkt()
+    {
+        if (seite is { } s) { yield return s == Geldseite.Einnahme ? "Einnahmen" : "Ausgaben"; }
+        if (filter.TryGetValue(PlanungsDienst.Abteilung, out var a)) { yield return a.Length == 0 ? "ganzer Verein" : auswahl?.Abteilungen.FirstOrDefault(x => x.EinheitId.ToString() == a)?.Name ?? "eine Abteilung"; }
+        if (filter.TryGetValue(PlanungsDienst.Kategorie, out var k)) { yield return zeilen?.FirstOrDefault()?.Kategorie ?? auswahl?.Kategorien.FirstOrDefault(x => x.Id.ToString() == k)?.Name ?? "eine Kategorie"; }
+        if (filter.TryGetValue(PlanungsDienst.Bereich, out var b)) { yield return Enum.TryParse<Sphaere>(b, out var x) ? Anzeige.Text(x) : "ohne Bereich"; }
+    }
+
+    private void Wechseln(int j, Geldart x, Geldseite? s, IReadOnlyDictionary<string, string> f) => Listenadresse.Setzen(Navigation, Planadresse.Bewegungen(j, new(x, s, f)));
+
+    private async Task VormerkenAsync(Guid? id, Vormerkungsangabe angabe)
+    {
+        if (await AusfuehrenAsync(() => Dienst.VormerkenAsync(id, angabe)) && id is null)
+        {
+            neu++;   // frisches Formular für die nächste
+        }
+    }
+
+    private async Task BuchungWaehlenAsync(Guid id, Vormerkungsangabe angabe)
+    {
+        buchungen = await Dienst.PassendeBuchungenAsync(id);
+        buchung = buchungen.Select(x => x.Id).FirstOrDefault();
+        buchen = (id, angabe);
+    }
+}

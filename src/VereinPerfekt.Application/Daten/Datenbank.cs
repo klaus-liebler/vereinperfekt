@@ -230,6 +230,19 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Zuwendungsbestaetigung>().HasIndex(z => z.Nummer).IsUnique();
         builder.Entity<Domain.Finanzen.Bestaetigungsposition>().ToTable(t => t.HasCheckConstraint("Bestaetigungsposition_EinsVonBeiden", "(\"SpendeId\" IS NULL) <> (\"ZahlungId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Jahresabschluss>().HasIndex(j => j.Jahr).IsUnique();
+        builder.Entity<Domain.Finanzen.Planfassung>().HasIndex(f => new { f.Jahr, f.Nummer }).IsUnique();
+        builder.Entity<Domain.Finanzen.Planfassung>().HasIndex(f => f.Jahr).IsUnique().HasFilter("\"FestgelegtDurchId\" IS NULL AND \"BeendetDurchId\" IS NULL");   // höchstens ein Entwurf
+        builder.Entity<Domain.Finanzen.Planfassung>().ToTable(t => t.HasCheckConstraint("Planfassung_Stand", "num_nonnulls(\"FestgelegtDurchId\", \"BeschlussId\") <> 1 AND num_nonnulls(\"FestgelegtDurchId\", \"BeendetDurchId\") < 2"));
+        builder.Entity<Domain.Finanzen.Planposten>().ToTable(t => t.HasCheckConstraint("Planposten_Werte",
+            "\"BetragCent\" <> 0 AND num_nonnulls(\"BuchungskategorieId\", \"Quelle\") = 1 AND (\"Quelle\" IS NULL OR \"BetragCent\" > 0)"));
+        foreach (var (seite, vorzeichen) in new[] { ("Einnahme", ">"), ("Ausgabe", "<") })   // je Seite, Kategorie und Abteilung ein Posten
+        {
+            builder.Entity<Domain.Finanzen.Planposten>().HasIndex(p => new { p.PlanfassungId, p.BuchungskategorieId, p.Quelle, p.EinheitId }, $"Planposten_eine_{seite}").IsUnique().HasAnnotation("Npgsql:NullsDistinct", false)
+                .HasFilter($"\"BeendetDurchId\" IS NULL AND \"BetragCent\" {vorzeichen} 0");
+        }
+
+        builder.Entity<Domain.Finanzen.Vormerkung>().HasIndex(v => v.BuchungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Vormerkung>().ToTable(t => t.HasCheckConstraint("Vormerkung_Werte", "\"BetragCent\" <> 0"));
         builder.Entity<Domain.Finanzen.Kassenpruefung>().HasIndex(p => p.Jahr).IsUnique();
         builder.Entity<Domain.Finanzen.Pruefergebnis>().HasIndex(e => new { e.KassenpruefungId, e.PruefpunktId }).IsUnique();
         builder.Entity<Domain.Finanzen.Stichprobenposition>().HasIndex(x => new { x.StichprobeId, x.BuchungId }).IsUnique();

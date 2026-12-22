@@ -32,6 +32,7 @@ public static class Hauptmenue
         new("Vereinsleben", "Veranstaltungen", "veranstaltungen", "kalender"),
         new("Vereinsleben", "Beschlüsse", "beschluesse", "blatt"), new("Vereinsleben", "Ordnungen", "ordnungen", "blatt"),
         new("Geld", "Finanzen", "finanzen", "muenze", Kasse), new("Geld", "Offene Forderungen", "finanzen/offen", "uhr", Kasse), new("Geld", "Buchungen", "finanzen/buchungen", "blatt", Kasse),
+        new("Geld", "Finanzcockpit", "finanzen/cockpit", "balken", [.. Kasse, Rolle.Abteilungsleitung]), new("Geld", "Jahresplan", "finanzen/plan", "blatt", [.. Kasse, Rolle.Abteilungsleitung]),
         new("Geld", "Kassenprüfung", "finanzen/pruefung", "haken", [.. Kasse, Rolle.Kassenpruefung]), new("Geld", "Abrechnungen", "abrechnung/freigabe", "haken", [.. Kasse, Rolle.Abteilungsleitung]),
         new("Geld", "Auslagen freigeben", "auslagen/freigabe", "haken", [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Abteilungsleitung]),
         new("Geld", "Sponsoren", "sponsoren", "hand", [.. Kasse, Rolle.Sponsoring]), new("Geld", "Spendenaktionen", "spendenaktionen", "hand", [.. Kasse, Rolle.Sponsoring]),

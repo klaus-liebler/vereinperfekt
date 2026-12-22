@@ -1,0 +1,67 @@
+@page "/finanzen/cockpit"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Finanzen
+@using Webkern.Oberflaeche.Components.Planung
+@using Webkern.Planung
+@inject PlanungsDienst Dienst
+@inject NavigationManager Navigation
+
+@* Finanzcockpit (UC-313, FA-305): Jahresplan gegen Wirklichkeit, für die Abteilungsleitung nur die eigene Abteilung. *@
+<PageTitle>Finanzcockpit – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Finanzcockpit">
+    @if (ansicht is not null)
+    {
+        <a href="finanzen/plan?jahr=@jahr">Jahresplan</a>
+        <a href="@Planadresse.Bewegungen(jahr, new(Geldart.Vorgemerkt, null, Ohne))">Vormerkungen</a>
+    }
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+@if (ansicht is { } a)
+{
+    <Jahreswahl Jahr="jahr" JahrChanged="j => Wechseln(wahl, j)" Bis="Dienst.Heute.Year + 1" />
+    @if (a.NurAbteilungen is { } nur) { <p class="fussnote">Sie sehen: @nur.</p> }
+    @if (a.Plan is null)
+    {
+        <p class="hinweis">Für @jahr gibt es noch keinen Plan. Das Cockpit zeigt deshalb nur, was geflossen und vorgemerkt ist. <a href="finanzen/plan?jahr=@jahr">Zum Jahresplan</a></p>
+    }
+    else
+    {
+        <p>Gerechnet wird mit: <a href="finanzen/plan?jahr=@jahr&fassung=@a.Plan.Id">@a.Plan.Name</a>, @(a.Plan.FestgelegtAm is { } am ? $"festgelegt am {am:dd.MM.yyyy}" : "Entwurf, noch nicht beschlossen").</p>
+    }
+    <Plantafel Merkmale="a.Merkmale" Fakten="a.Fakten" Abgeschlossen="a.Vorbei" Wahl="wahl" WahlChanged="w => Wechseln(w, jahr)" Detailadresse="s => Planadresse.Bewegungen(jahr, new(s.Art, s.Seite, s.Filter))"
+        Kennung="t" Ausgabename="@($"Finanzcockpit {jahr}")" Leer="In diesem Jahr ist noch nichts geplant, geflossen oder vorgemerkt." />
+}
+
+@code {
+    private static readonly IReadOnlyDictionary<string, string> Ohne = new Dictionary<string, string>();
+    private Cockpitansicht? ansicht;
+    private Planwahl wahl = Planwahl.Alles;
+    private int jahr, geladen;
+
+    [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
+
+    [SupplyParameterFromQuery(Name = "nach")] private string? Nach { get; set; }
+
+    [SupplyParameterFromQuery(Name = "seite")] private string? Seite { get; set; }
+
+    [SupplyParameterFromQuery(Name = PlanungsDienst.Abteilung)] private string? Abteilung { get; set; }
+
+    [SupplyParameterFromQuery(Name = PlanungsDienst.Kategorie)] private string? Kategorie { get; set; }
+
+    [SupplyParameterFromQuery(Name = PlanungsDienst.Bereich)] private string? Bereich { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        jahr = Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200);
+        wahl = new(Nach, Planadresse.Seite(Seite), Planadresse.Filter(Abteilung, Kategorie, Bereich));
+        if (ansicht is null || geladen != jahr)
+        {
+            ansicht = await Dienst.CockpitAsync(jahr);
+            geladen = jahr;
+        }
+    }
+
+    private void Wechseln(Planwahl w, int j) => Listenadresse.Setzen(Navigation, Planadresse.Bilden("finanzen/cockpit", j, w.Seite, w.Filter, ("nach", w.Nach)));
+}

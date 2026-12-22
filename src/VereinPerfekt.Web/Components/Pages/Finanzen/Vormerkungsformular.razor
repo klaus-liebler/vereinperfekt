@@ -1,0 +1,48 @@
+@using VereinPerfekt.Application.Finanzen
+@using Webkern.Planung
+
+@* Vormerkung anlegen oder ändern; im Dialogfenster. *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Wofür <input required maxlength="200" @bind="bezeichnung" placeholder="z. B. Trikots bestellt" /></label>
+    <label>Art <select @bind="seite"><option value="@Geldseite.Ausgabe">Ausgabe</option><option value="@Geldseite.Einnahme">Einnahme</option></select></label>
+    <label>Betrag in Euro <input type="number" min="0.01" step="0.01" required @bind="betrag" /></label>
+    <label>Erwartet am <input type="date" required min="@($"{Heute.Year}-01-01")" @bind="faellig" /></label>
+    <Planzuordnung Auswahl="Auswahl" @bind-Kategorie="kategorie" @bind-Einheit="einheit" />
+    <button type="submit" class="knopf">@(Bisher is null ? "Vormerken" : "Speichern")</button>
+</form>
+
+@code {
+    private string bezeichnung = "", kategorie = "";
+    private Geldseite seite = Geldseite.Ausgabe;
+    private decimal? betrag;
+    private DateOnly faellig;
+    private Guid? einheit;
+    private bool belegt;
+
+    [Parameter, EditorRequired] public Planauswahl Auswahl { get; set; } = default!;
+
+    [Parameter, EditorRequired] public int Jahr { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Heute { get; set; }
+
+    [Parameter] public Vormerkungsangabe? Bisher { get; set; }
+
+    [Parameter, EditorRequired] public Func<Vormerkungsangabe, Task> Speichern { get; set; } = default!;
+
+    protected override void OnParametersSet()
+    {
+        if (belegt)
+        {
+            return;
+        }
+
+        belegt = true;
+        (faellig, einheit) = (Jahr == Heute.Year ? Heute : new(Jahr, 1, 31), Auswahl.GanzerVerein ? null : Auswahl.Abteilungen.Select(a => (Guid?)a.EinheitId).FirstOrDefault());
+        if (Bisher is { } b)
+        {
+            (bezeichnung, seite, betrag, faellig, kategorie, einheit) = (b.Bezeichnung, b.Seite, b.BetragCent / 100m, b.Faellig, b.KategorieId.ToString(), b.EinheitId);
+        }
+    }
+
+    private Task AbsendenAsync() => Speichern(new(bezeichnung, seite, (long)Math.Round((betrag ?? 0) * 100, MidpointRounding.AwayFromZero), faellig, Guid.TryParse(kategorie, out var k) ? k : default, einheit));
+}

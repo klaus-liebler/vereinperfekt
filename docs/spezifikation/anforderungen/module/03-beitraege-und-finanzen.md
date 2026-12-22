@@ -19,6 +19,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-309 | Auslagenerstattung: Mitglied reicht Auslage mit Belegfoto, Zweck und Kostenstelle ein; Freigabe durch Budgetverantwortliche, Auszahlung per Überweisung oder aus der Barkasse | Mitglied | Status „erstattet“ an Einreichende melden | 1 |
 | UC-310 | ⏳ Beitrag berechnet sich aus Alter, Status (z. B. berufstätig, Schüler/in, Studium, Ausbildung, Freiwilligendienst, ohne Einkommen, Rente) und genutzten Sparten; Interessent sieht den Beitrag schon im Online-Antrag | System | Nachweis für Ermäßigung anfordern | 1 |
 | UC-311 | Nutzungsabhängiger Zusatzbeitrag je besuchter Probe/Training („Dirigentenabgabe“, Hallengeld): Betrag ergibt sich aus der erfassten Anwesenheit (FA-703) und wird mit dem nächsten Beitragslauf eingezogen | System / Kassenwart | Abrechnung je Mitglied vor dem Einzug ankündigen | 1 |
+| UC-312 | ✅ Jahresplan aufstellen: aus dem Vorjahr oder leer beginnen, Abteilungsleitungen ergänzen ihre Posten, Festlegen mit Beschluss, später Nachtrag | Kassenwart / Abteilungsleitung | Finanzcockpit öffnen | 2 |
+| UC-313 | ✅ Finanzcockpit: sehen, was geplant, geflossen und vorgemerkt ist, nach Abteilung, Kategorie oder Bereich zusammenfassen und zu den Beträgen dahinter springen | Kassenwart / Vorstand / Abteilungsleitung | Betrag vormerken, Nachtrag entwerfen | 2 |
+
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -27,7 +30,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-302 | SEPA-Lastschrift (pain.008) mit Mandatsverwaltung, Pre-Notification-Frist, Erst-/Folgelastschrift; Überweisung mit GiroCode | Muss | 1 |
 | FA-303 | ⏳ Buchhaltung als Einnahmen-Überschuss-Rechnung mit den vier Sphären (ideeller Bereich, Vermögensverwaltung, Zweckbetrieb, wirtschaftlicher Geschäftsbetrieb), Kostenstellen je Abteilung, GoBD-konform (unveränderlich, Storno statt Löschen) | Muss | 1 |
 | FA-304 | Freibetragsüberwachung Übungsleiter- und Ehrenamtspauschale je Person und Jahr (Beträge als Regel ⚑) | Muss | 2 |
-| FA-305 | Budget je Abteilung mit Ist-Vergleich; Abteilungsleitung sieht nur ihre Kostenstelle | Soll | 2 |
+| FA-305 | Budget je Abteilung und Kategorie mit Ist-Vergleich ✅ (22.12.2026; Budget je Veranstaltung folgt): Geplantes, Geflossenes, Vorgemerktes, Rest und Voraussicht, filterbar; Abteilungsleitung sieht nur ihre Kostenstelle | Soll | 2 |
 | FA-306 | DATEV-Export und Jahresabschluss-Bericht für die Versammlung | Soll | 2 |
 | FA-307 | Wirtschaftlicher Geschäftsbetrieb: Umsatzgrenze überwachen, Hinweis an Vorstand (Grenzen als Regel ⚑) | Soll | 2 |
 | FA-308 | ⏳ Kassenbuch je Barkasse: fortlaufend nummeriert, unveränderlich (Storno statt Löschen), Bestand nie negativ, Kassensturz mit Stückelung, Übergabe zwischen Kassenführenden mit Gegenzeichnung, Übernahme in die Buchhaltung mit Sphäre und Kostenstelle (GoBD ⚑) | Muss | 1 |
@@ -41,6 +44,21 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-316 | **Erster Online-Adapter ist Mollie** (Klaus, 20.12.2026; PayPal über das verknüpfte PayPal-Konto des Vereins, Karte, Apple Pay, Google Pay, Wero). Stripe ist nur eine mögliche spätere Alternative. Gebühren und Datenschutz: siehe „Stand der Recherche zu Mollie“ | Muss | 2 |
 | FA-317 | **SEPA-Mandat online erteilen** durch die zahlende Person, nur nach Freischaltung je Verein (Vorgabe aus; Zustimmung der Bank ⚑) | Soll | 2 |
 | FA-318 | **Kategorien und Barkassen umbenennen** (22.12.2026) ✅: Die Kasse benennt Buchungskategorien (im Aktionsmenü der Zeile) und Barkassen (oben auf der Kassenseite) um. Der Name bleibt im Bereich bzw. unter den offenen Kassen eindeutig, gilt auch für alte Buchungen; der alte Name steht im Vorgang. Die Sphäre einer Kategorie ändert sich nie | Muss | 1 |
+| FA-319 | **Jahresplan in Fassungen** (Klaus, 22.12.2026) ✅: Entwurf, festgelegter Plan und Nachträge je Kalenderjahr. Eine festgelegte Fassung ändert sich nie und nennt ihren Beschluss; der Nachtrag zeigt, was gegenüber der letzten Fassung neu, geändert oder weggefallen ist | Soll | 2 |
+| FA-320 | **Vormerkungen** (22.12.2026) ✅: zugesagtes, noch nicht geflossenes Geld mit Betrag, Tag, Kategorie und Abteilung. Sie endet mit der Buchung oder wenn der Betrag entfällt. Freigegebene, noch nicht gebuchte Auslagen (FA-309) zählen von selbst dazu | Soll | 2 |
+
+## Regeln zu Jahresplan und Finanzcockpit (umgesetzt 22.12.2026)
+
+- **Posten** (`/finanzen/plan`): ein Betrag im Jahr je Kategorie und Abteilung, getrennt nach Einnahme und Ausgabe. Ohne Abteilung gilt er für den ganzen Verein. Gruppen
+  zählen zu ihrer Abteilung. Beiträge, Pflichtstunden und Startgelder auf Rechnungen lassen sich ebenfalls planen, obwohl sie nicht gebucht werden.
+- **Wer:** Vorstand, Geschäftsführung und Kasse planen alles und legen fest. Die Abteilungsleitung sieht und ändert im Entwurf nur die Posten ihrer Abteilung.
+- **Festlegen** geht nur mit einem Beschluss. Bis dahin rechnet das Cockpit mit der zuletzt festgelegten Fassung; gibt es noch keine, mit dem Entwurf, und sagt das dazu.
+- **Der Plan sperrt nichts:** Ein überschrittener Posten wird gezeigt, die Buchung bleibt möglich. Eine Mitteilung bei Überschreitung gibt es noch nicht.
+- **Geflossen** ist dasselbe wie unter „Einnahmen und Ausgaben“: Beide Seiten rechnen mit demselben Geldfluss. Ein Storno mindert die Seite, auf der die Buchung stand.
+- **Voraussicht:** Je Posten das Geplante oder, wenn mehr geflossen und vorgemerkt ist, dieses. In vergangenen Jahren zählt nur das Geflossene.
+- **Bewegungen** (`/finanzen/bewegungen`): Buchungen einzeln, Zahlungen auf Rechnungen je Monat zusammengefasst und ohne Namen. Zur einzelnen Buchung springt nur, wer Buchungen sehen darf.
+- **Vormerkungen** überfälliger Tage zählen weiter im laufenden Jahr. Wird die zugeordnete Buchung storniert, ist die Vormerkung wieder offen.
+- Rechnen und Oberfläche kommen aus webkern (`Webkern.Planung`, WK-1117).
 
 ## Regeln zu Auslagen (umgesetzt 22.12.2026)
 

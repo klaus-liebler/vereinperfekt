@@ -437,6 +437,7 @@ h1 small { color: var(--vp-leise); letter-spacing: 0; }
 h2 { margin-top: 2rem; }
 .flaeche > h2:first-child, section > h2:first-child { margin-top: 0; }
 #inhalt section { margin-bottom: 1.75rem; }
+#inhalt .webkern-plansummen > section { margin-bottom: 0; }
 h3 { font-size: 1rem; margin: 1.25rem 0 .5rem; }
 .einleitung { max-width: 75ch; font-size: 1rem; color: var(--vp-leise); margin: 0 0 1.25rem; }
 .fussnote { color: var(--vp-leise); font-size: .9rem; }

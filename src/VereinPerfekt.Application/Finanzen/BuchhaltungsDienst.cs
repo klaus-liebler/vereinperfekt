@@ -585,74 +585,11 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         var (von, bis) = Jahr(jahr);
         await JahrLesenAsync(jahr, null, abbruch);
-        var buchungen = await (from b in db.Q<Buchung>()
-                               join k in db.Q<Buchungskategorie>() on b.BuchungskategorieId equals k.Id
-                               where b.Tag >= von && b.Tag < bis
-                               // Ein Storno mindert die Seite, auf der die Buchung stand.
-                               group b.BetragCent by new { k.Sphaere, k.Name, Einnahme = (b.BetragCent > 0) == (b.StornierteBuchungId == null) } into g
-                               select new { g.Key, Summe = g.Sum() }).ToListAsync(abbruch);
-        var zeilen = buchungen.GroupBy(b => (b.Key.Sphaere, b.Key.Name))
-            .Select(g => new Jahreszeile(g.Key.Sphaere, g.Key.Name, g.Where(b => b.Key.Einnahme).Sum(b => b.Summe), g.Where(b => !b.Key.Einnahme).Sum(b => b.Summe))).ToList();
-        var zahlungen = db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis);
-        var ersatz = await zahlungen.Where(z => db.Q<Forderung>().Any(f => f.Id == z.ForderungId && db.Q<Beitragslauf>().Any(l => l.Id == f.BeitragslaufId && l.Art == Laufart.Pflichtstunden)))
-            .SumAsync(z => z.BetragCent, abbruch);
-        var start = await zahlungen.Where(z => db.Q<Forderungsposition>().Any(p => p.ForderungId == z.ForderungId && p.Art == Positionsart.Startgeld)).SumAsync(z => z.BetragCent, abbruch);
-        // Eintritt zählt in der Kategorie, die am Kartenverkauf steht; eine Forderung gehört immer zu genau einem Verkauf.
-        var eintritt = await (from z in zahlungen
-                              let kategorie = (from p in db.Q<Forderungsposition>()
-                                               join x in db.Q<Karte>() on p.KarteId equals x.Id
-                                               join k in db.Q<Kartenverkauf>() on x.KartenverkaufId equals k.Id
-                                               where p.ForderungId == z.ForderungId
-                                               select (Guid?)k.BuchungskategorieId).FirstOrDefault()
-                              join k in db.Q<Buchungskategorie>() on kategorie equals k.Id
-                              select new { k.Sphaere, k.Name, z.BetragCent }).ToListAsync(abbruch);
-        // Sponsoring zählt in der Kategorie, die am Tag der Zahlung am Paket stand; mit Umsatzsteuer, denn gerechnet wird der Geldfluss.
-        var pakete = (await db.Q<Paketangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(a => a.SponsoringpaketId);
         var bereiche = await db.Q<Buchungskategorie>().AsNoTracking().ToDictionaryAsync(k => k.Id, abbruch);
-        foreach (var z in await (from z in zahlungen
-                                 join p in db.Q<Forderungsposition>().Where(p => p.Art == Positionsart.Sponsoring) on z.ForderungId equals p.ForderungId
-                                 join v in db.Q<Sponsoringvertrag>() on p.SponsoringvertragId equals v.Id
-                                 select new { z.Buchungstag, z.BetragCent, v.SponsoringpaketId }).ToListAsync(abbruch))
-        {
-            var k = bereiche[(pakete[z.SponsoringpaketId].FirstOrDefault(a => a.GiltAm(z.Buchungstag)) ?? pakete[z.SponsoringpaketId].MaxBy(a => a.GueltigVon)!).BuchungskategorieId];
-            eintritt.Add(new { k.Sphaere, k.Name, z.BetragCent });
-        }
-
-        // Der Shop zählt in der Kategorie, die am Tag der Zahlung galt.
-        var shopangaben = await db.Q<Shopangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch);
-        foreach (var z in await zahlungen.Where(z => db.Q<Forderungsposition>().Any(p => p.ForderungId == z.ForderungId && p.Art == Positionsart.Ware)).Select(z => new { z.Buchungstag, z.BetragCent }).ToListAsync(abbruch))
-        {
-            var k = bereiche[(shopangaben.FirstOrDefault(a => a.GiltAm(z.Buchungstag)) ?? shopangaben.MaxBy(a => a.GueltigVon)!).BuchungskategorieId];
-            eintritt.Add(new { k.Sphaere, k.Name, z.BetragCent });
-        }
-
-        foreach (var g in eintritt.GroupBy(e => (e.Sphaere, e.Name)))
-        {
-            var i = zeilen.FindIndex(z => z.Sphaere == g.Key.Sphaere && z.Kategorie == g.Key.Name);
-            var bisher = i < 0 ? new(g.Key.Sphaere, g.Key.Name, 0, 0) : zeilen[i];
-            var neu = bisher with { EinnahmenCent = bisher.EinnahmenCent + g.Sum(e => e.BetragCent) };
-            if (i < 0)
-            {
-                zeilen.Add(neu);
-            }
-            else
-            {
-                zeilen[i] = neu;
-            }
-        }
-
-        foreach (var (name, sphaere, cent) in new[]
-                 {
-                     ("Mitgliedsbeiträge", Sphaere.Ideell, await zahlungen.SumAsync(z => z.BetragCent, abbruch) - ersatz - start - eintritt.Sum(e => e.BetragCent)),
-                     ("Ersatzbeträge für Pflichtstunden", Sphaere.Ideell, ersatz), ("Startgelder aus Anmeldungen", Sphaere.Zweckbetrieb, start),
-                 })   // Sphäre ⚑ prüfen
-        {
-            if (cent != 0)
-            {
-                zeilen.Add(new(sphaere, name, cent, 0));
-            }
-        }
-
+        var zeilen = (await Geldfluss.LadenAsync(db, von, bis, abbruch))
+            .GroupBy(g => g.Quelle is { } q ? (Sphaere: q.Bereich(), Name: Anzeige.Text(q)) : (bereiche[g.KategorieId!.Value].Sphaere, bereiche[g.KategorieId.Value].Name))
+            .Select(g => new Jahreszeile(g.Key.Sphaere, g.Key.Name, g.Where(b => b.Einnahme).Sum(b => b.BetragCent), g.Where(b => !b.Einnahme).Sum(b => b.BetragCent))).ToList();
+        var zahlungen = db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis);
         var offen = (await KontoauszugDienst.OffeneAsync(db, null, abbruch)).Count(o => o.Umsatz.Buchungstag >= von && o.Umsatz.Buchungstag < bis);
         // Gelöste Zuordnungen hinterlassen ein Paar aus Zahlung und Gegenzahlung; das fehlt nicht auf dem Konto.
         var ohneUmsatz = await zahlungen.Where(z => (z.Art == Zahlungsart.Ueberweisung || z.Art == Zahlungsart.Lastschrift)

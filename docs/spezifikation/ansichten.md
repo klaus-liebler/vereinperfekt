@@ -22,7 +22,7 @@ Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansi
 
 | Art | Seiten |
 |---|---|
-| Tabelle | Mitglieder, Doppelte Einträge, Auslagen freigeben, Ehemalige (Datenschutz), Änderungsprotokoll, Textvorlagen, Vereine und Firmen, Räume und Plätze, Ausstattung, Reservierungen, Inventar, Turniere, Auswärtsturniere, Fremdergebnisse, Veranstaltungen, Läufe (Anmeldungen, Ergebnisse), Aufgaben, Beschlüsse, Ordnungen, Sponsoren, Pakete, Förderanträge, Spendenaktionen, Buchungen, Barkasse, Offene Forderungen, Spenden, Kategorien, Pflichtstunden, Vergütung, Auszahlungen, Beitragslauf und Einzug (Positionen), Kassenprüfungen, Ehrungen, Geburtstage, Verbände, Nachrichten, Postausgang, Shop (Artikel, Bestellungen, Absatz), Fundsachen, Saalpläne, Vorlagen, Ferien, Kader und Anwesenheit, Regeln aus der Satzung, Postausgang (Filter und Ausschnitt in der Datenbank) |
+| Tabelle | Mitglieder, Doppelte Einträge, Auslagen freigeben, Ehemalige (Datenschutz), Änderungsprotokoll, Textvorlagen, Vereine und Firmen, Räume und Plätze, Ausstattung, Reservierungen, Inventar, Turniere, Auswärtsturniere, Fremdergebnisse, Veranstaltungen, Läufe (Anmeldungen, Ergebnisse), Aufgaben, Beschlüsse, Ordnungen, Sponsoren, Pakete, Förderanträge, Spendenaktionen, Buchungen, Barkasse, Offene Forderungen, Spenden, Kategorien, Jahresplan, Geld in Bewegung (Vormerkungen), Pflichtstunden, Vergütung, Auszahlungen, Beitragslauf und Einzug (Positionen), Kassenprüfungen, Ehrungen, Geburtstage, Verbände, Nachrichten, Postausgang, Shop (Artikel, Bestellungen, Absatz), Fundsachen, Saalpläne, Vorlagen, Ferien, Kader und Anwesenheit, Regeln aus der Satzung, Postausgang (Filter und Ausschnitt in der Datenbank) |
 | Baumtabelle | Organigramm; Kategorien der Buchhaltung, sobald sie Ebenen bekommen |
 | Panels | Online-Anträge, Freigabe von Abrechnungen, Kontoauszug zuordnen, Verlustmeldungen, Umlaufbeschlüsse, Anträge zur Versammlung, Meine Shopbestellungen, Schichtplan (Helfer tragen sich am Handy ein), Angebote und Gesuche der Mitfahrbörse |
 | Kalender | Belegungsplan, Training und Proben, Veranstaltungen (Umschalter) |
@@ -44,5 +44,5 @@ Von Klaus am 21.12.2026 bestätigt; weitere nur nach Rückfrage bei ihm:
 | Saalplan und Sitzplatzwahl | Zeichnung |
 | Seiten für Gäste (Antrag, Shop, Karten, Lauf- und Turniermeldung, Spenden, Service, Mangel und Verlust melden) | keine Verwaltung |
 | Eigene Seiten der Mitglieder (Meine Beiträge, Meine Abrechnung, Meine Auslagen, Kalender-Abo, Mitteilungen, Teilhabeprofil, Meine Daten) | wenige eigene Angaben, meist auf dem Handy |
-| Auswertungen (Statistik, Jahresabschluss, Förderzahlen, Beitragsordnung) | feste Zahlentafeln mit Summen: Tabelle mit Export, aber ohne Filter und Häkchen |
+| Auswertungen (Statistik, Jahresabschluss, Finanzcockpit, Förderzahlen, Beitragsordnung) | feste Zahlentafeln mit Summen: Tabelle mit Export, aber ohne Filter und Häkchen |
 | Tabellenstand und Spielplan im Turnier | Reihenfolge ist das Ergebnis und bleibt fest |

@@ -1,0 +1,45 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+
+@* Kategorie und Abteilung für Posten und Vormerkungen. *@
+<label>
+    Kategorie
+    <select required value="@Kategorie" @onchange="e => KategorieChanged.InvokeAsync(e.Value as string)">
+        <option value="">bitte wählen</option>
+        @if (MitZahlungen)
+        {
+            <optgroup label="Zahlungen auf Rechnungen">
+                @foreach (var q in Enum.GetValues<Zahlungsquelle>()) { <option value="@q">@Anzeige.Text(q)</option> }
+            </optgroup>
+        }
+        @foreach (var g in Auswahl.Kategorien.GroupBy(k => k.Sphaere))
+        {
+            <optgroup label="@Anzeige.Text(g.Key)">
+                @foreach (var k in g) { <option value="@k.Id">@k.Name</option> }
+            </optgroup>
+        }
+    </select>
+</label>
+<label>
+    Abteilung
+    <select value="@Einheit" @onchange="e => EinheitChanged.InvokeAsync(Guid.TryParse(e.Value as string, out var g) ? g : null)">
+        @if (Auswahl.GanzerVerein) { <option value="">ganzer Verein</option> }
+        @foreach (var a in Auswahl.Abteilungen) { <option value="@a.EinheitId">@a.Name</option> }
+    </select>
+</label>
+
+@code {
+    [Parameter, EditorRequired] public Planauswahl Auswahl { get; set; } = default!;
+
+    /// <summary>Id der Kategorie oder Name der <see cref="Zahlungsquelle"/>.</summary>
+    [Parameter] public string? Kategorie { get; set; }
+
+    [Parameter] public EventCallback<string?> KategorieChanged { get; set; }
+
+    [Parameter] public Guid? Einheit { get; set; }
+
+    [Parameter] public EventCallback<Guid?> EinheitChanged { get; set; }
+
+    /// <summary>Auch Beiträge und Startgelder anbieten, die nicht gebucht werden.</summary>
+    [Parameter] public bool MitZahlungen { get; set; }
+}

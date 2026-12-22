@@ -106,6 +106,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1114 | ❌ | fehlt |
 | WK-1115 | ⚠️ | Rundschreiben mit Vorlage; Editor, Anrede und Archiv als Vorlage fehlen |
 | WK-1116 | ✅ | `AuslagenDienst`, `/auslagen`, `/auslagen/freigabe`, Erstattung mit den Auszahlungen oder bar |
+| WK-1117 | ✅ | `PlanungsDienst`, `/finanzen/cockpit`, `/finanzen/plan`, `/finanzen/bewegungen`; Budget je Veranstaltung folgt |
 
 ## 12. Datenschutz in der Fachanwendung
 

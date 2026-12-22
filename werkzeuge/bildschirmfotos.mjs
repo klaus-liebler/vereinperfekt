@@ -296,6 +296,8 @@ const szenen = {
 
   async finanzen() {
     const pc = await seite('bernd.albers', PC); await geh(pc, 'finanzen'); await foto(pc, 'finanzen'); await geh(pc, 'finanzen/einzug'); await foto(pc, 'finanzen-einzug'); await geh(pc, 'finanzen/offen'); await foto(pc, 'finanzen-offen'); await geh(pc, 'finanzen/jahr'); await foto(pc, 'finanzen-jahr');
+    await geh(pc, 'finanzen/cockpit'); await foto(pc, 'finanzcockpit'); await geh(pc, 'finanzen/plan'); await foto(pc, 'jahresplan'); await geh(pc, 'finanzen/bewegungen?art=vorgemerkt'); await foto(pc, 'vormerkungen');
+    const p = await seite('petra.lohmann'); await geh(p, 'finanzen/cockpit'); await foto(p, 'finanzcockpit-abteilung-handy');
     const b = await seite('bernd.albers'); await geh(b, 'finanzen/kasse'); await foto(b, 'barkasse-handy');
     const u = await seite('ute.hoffmann'); await geh(u, 'finanzen/pruefung'); await menue(u, /^Aktionen für \d{4}$/, /eröffnen$/); await ruhe(u); await foto(u, 'kassenpruefung-uebersicht-handy');
     const g = await seite('guenter.bussmann'); await geh(g, 'finanzen/pruefung'); await g.locator('main a[href*="finanzen/pruefung/"]').first().click(); await ruhe(g, 1500); await foto(g, 'kassenpruefung-pruefen-handy');

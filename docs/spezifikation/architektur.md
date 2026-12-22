@@ -161,6 +161,11 @@ nur an der `Buchungskategorie`. Berechnet werden Bestand, Nummer im Kassenbuch u
 Umbuchungen vom Tag der Bank abweichen kann, und der erwartete Bestand im `Kassensturz`, weil am selben Tag weitere Buchungen folgen können. Alles läuft unter
 der Sperre des Zahlungsverkehrs. `Dateiformat` (PDF, JPEG, PNG) gilt für Belege und Notfallpläne.
 
+**Jahresplan:** `PlanungsDienst`; gerechnet wird in `Webkern.Planung`. `Planfassung` (Jahr, Nummer, Beschluss) mit `Planposten`, höchstens ein Entwurf je Jahr. Ein Posten hat
+eine Buchungskategorie oder eine `Zahlungsquelle`, weil Zahlungen auf Rechnungen keine Kategorie tragen. `Geldfluss` liest Buchungen und Zahlungen für Cockpit und
+Jahresübersicht. `Vormerkung` ist offen, solange keine gültige Buchung daran hängt; weitere offene Beträge liefern `IVormerkungsquelle`n, bisher `Auslagenvormerkung`.
+Welche Fassung gilt, Rest und Voraussicht werden berechnet.
+
 **Spenden:** `SpendenDienst`. `Spende` verbindet eine Buchung mit Person oder `Organisation`; Tag und Betrag stehen nur an der Buchung. `Zuwendungsbestaetigung`
 hält Nummer und Datei, `Bestaetigungsposition` je Zeile eine Spende oder Zahlung; Empfänger und Summe folgen daraus. Dass nichts doppelt bestätigt ist, prüft der
 Dienst unter der Sperre des Zahlungsverkehrs. `Gemeinnuetzigkeit`, `Vereinsanschrift` und `Textvorlage` sind bitemporal je Verein.

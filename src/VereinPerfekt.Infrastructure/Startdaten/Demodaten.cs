@@ -191,6 +191,7 @@ public static class Demodaten
         Shop(db, tag, verein, bernd, anna, mats);
         Inventar(db, tag, jonas, anna, eJugend);
         Verguetung(db, tag, inklusionsteam, tischtennis, ute, petra, nina, lena);
+        Jahresplan(db, tag, vorstand, fussball, tischtennis, inklusion, ute, bernd);
         Verbaende(db, tag, jonas, anna, mats, verein, [fussball, tischtennis, schach], bernd, ute);
         Sponsoren(db, tag, ute, bernd, inklusionsteam);
 
@@ -1000,6 +1001,44 @@ public static class Demodaten
         Auslegen(nina, inklusionsteam, 6, "Weiche Bälle für die Halle", 3480, petra);
         Auslegen(nina, inklusionsteam, 2, "Obst für das Miniturnier", 1865, null);
         Auslegen(lena, tischtennis, 1, "Tischtennisbälle, 2 Packungen", 4590, null);
+    }
+
+    /// <summary>Beschlossener Jahresplan mit Vormerkungen (Modul 3).</summary>
+    private static void Jahresplan(Datenbank db, DateOnly tag, Guid vorstand, Guid fussball, Guid tischtennis, Guid inklusion, Guid ute, Guid bernd)
+    {
+        var beschluss = Neu(new Beschluss { EinheitId = vorstand, Datum = tag.AddDays(-100), Text = $"Der Jahresplan {tag.Year} gilt wie vorgelegt." }, V(db, "Beschluss eingetragen", Zeitpunkt(tag.AddDays(-100)), ute));
+        var plan = Neu(new Planfassung { Jahr = tag.Year, Nummer = 1, BeschlussId = beschluss.Id }, V(db, "Jahresplan entworfen", Zeitpunkt(tag.AddDays(-120)), bernd));
+        plan.FestgelegtDurch = V(db, "Jahresplan festgelegt", Zeitpunkt(tag.AddDays(-99)), bernd);
+        plan.GeaendertVon(plan.FestgelegtDurch);
+        db.AddRange(beschluss, plan);
+        var kategorien = db.Set<Buchungskategorie>().Local.ToDictionary(k => k.Name, k => k.Id);
+        var geplant = V(db, "Posten geplant", Zeitpunkt(tag.AddDays(-119)), bernd);
+        void Posten(string? kategorie, Guid? einheit, int euro, string? text = null) => db.Add(Neu(new Planposten
+        {
+            PlanfassungId = plan.Id, BuchungskategorieId = kategorie is null ? null : kategorien[kategorie], Quelle = kategorie is null ? Zahlungsquelle.Mitgliedsbeitraege : null, EinheitId = einheit, BetragCent = euro * 100, Text = text,
+        }, geplant));
+
+        Posten(null, null, 2600);
+        Posten("Spenden", null, 1800, "Aktion für zwei Tischtennisplatten");
+        Posten("Zuschüsse", inklusion, 5000, "Rampe am Vereinsheim");
+        Posten("Startgelder", fussball, 600);
+        Posten("Verbandsbeiträge und Versicherungen", null, -900);
+        Posten("Verwaltung und Porto", null, -300);
+        Posten("Übungsleitung und Dirigat", inklusion, -1800);
+        Posten("Übungsleitung und Dirigat", tischtennis, -1500);
+        Posten("Geräte, Instrumente und Material", tischtennis, -1700, "2 unterfahrbare Platten");
+        Posten("Geräte, Instrumente und Material", fussball, -600, "Trikots E-Jugend");
+        Posten("Geräte, Instrumente und Material", inklusion, -250, "Weiche Bälle, Leibchen");
+
+        var jahresende = new DateOnly(tag.Year, 12, 31);
+        void Vormerken(string bezeichnung, string kategorie, Guid einheit, int euro, int inTagen) => db.Add(Neu(new Vormerkung
+        {
+            Bezeichnung = bezeichnung, BuchungskategorieId = kategorien[kategorie], EinheitId = einheit, BetragCent = euro * 100, Faellig = tag.AddDays(inTagen) < jahresende ? tag.AddDays(inTagen) : jahresende,
+        }, V(db, "Betrag vorgemerkt", Zeitpunkt(tag.AddDays(-5)), bernd)));
+
+        Vormerken("Zwei Tischtennisplatten bestellt", "Geräte, Instrumente und Material", tischtennis, -1780, 14);
+        Vormerken("Zuschuss für die Rampe bewilligt", "Zuschüsse", inklusion, 5000, 30);
+        Vormerken("Trikots E-Jugend bestellt", "Geräte, Instrumente und Material", fussball, -480, 21);
     }
 
     /// <summary>Kleines graues Bild als Beleg der Demodaten.</summary>

@@ -1,0 +1,190 @@
+@page "/finanzen/plan"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Finanzen
+@using Webkern.Planung
+@inject PlanungsDienst Dienst
+@inject NavigationManager Navigation
+
+@* Jahresplan aufstellen, beschließen und nachtragen (UC-312, FA-319). *@
+<PageTitle>Jahresplan @jahr – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@($"Jahresplan {jahr}")" Zurueck="@($"finanzen/cockpit?jahr={jahr}")" ZurueckText="Finanzcockpit">
+    @if (ansicht is { } k)
+    {
+        @if (k.Anlegen.Erlaubt && k.Fassungen.Count > 0)
+        {
+            <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.EntwurfAnlegenAsync(jahr, Planvorlage.Leer))">Nachtrag entwerfen</button>
+        }
+        @if (k.Gezeigt is { Entwurf: true } e)
+        {
+            @if (k.Festlegen.Erlaubt)
+            {
+                <button type="button" class="leise" data-webkern-rueckfrage="Diesen Entwurf mit allen Posten verwerfen?" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(e.Id))">Verwerfen</button>
+                <Dialogfenster Knopf="Festlegen" Titel="@($"{e.Name} {jahr} festlegen")" BeimOeffnen="BeschluesseLadenAsync" Erklaerung="Danach ändert sich diese Fassung nicht mehr; für spätere Änderungen gibt es den Nachtrag.">
+                    @if (beschluesse.Count == 0)
+                    {
+                        <p>Es gibt noch keinen Beschluss dazu. Ein Beschluss entsteht in einer Versammlung oder im Umlauf; einen älteren können Sie nachtragen.</p>
+                        <p><a href="beschluesse">Zu den Beschlüssen</a></p>
+                    }
+                    else
+                    {
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.FestlegenAsync(e.Id, beschluss ?? default))" @onsubmit:preventDefault>
+                            <label>Beschluss, mit dem der Plan gilt
+                                <select required @bind="beschluss"><option value="">bitte wählen</option>@foreach (var b in beschluesse) { <option value="@b.Id">@($"{b.Datum:dd.MM.yyyy}, {b.Einheit}: {(b.Text.Length > 90 ? b.Text[..90] + "…" : b.Text)}")</option> }</select>
+                            </label>
+                            <button type="submit" class="knopf">Festlegen</button>
+                        </form>
+                    }
+                </Dialogfenster>
+            }
+            @if (k.Planen.Erlaubt && auswahl is { } w)
+            {
+                <Dialogfenster @key="neu" Knopf="Posten" Titel="Posten planen" Neu Klasse="knopf">
+                    <form class="formular" @onsubmit="() => PostenAsync(e.Id)" @onsubmit:preventDefault>
+                        <label>Art <select @bind="seite"><option value="@Geldseite.Ausgabe">Ausgabe</option><option value="@Geldseite.Einnahme">Einnahme</option></select></label>
+                        <Planzuordnung Auswahl="w" @bind-Kategorie="kategorie" @bind-Einheit="einheit" MitZahlungen="seite == Geldseite.Einnahme" />
+                        <label>Betrag im Jahr, in Euro <input type="number" min="0.01" step="0.01" required @bind="betrag" /></label>
+                        <label>Erläuterung (freiwillig) <input maxlength="200" @bind="text" placeholder="z. B. 2 Sätze Trikots" /></label>
+                        <button type="submit" class="knopf">Planen</button>
+                    </form>
+                </Dialogfenster>
+            }
+        }
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (ansicht is { } a)
+{
+    <Jahreswahl Jahr="jahr" JahrChanged="j => Wechseln(j, null)" Bis="Dienst.Heute.Year + 5" />
+    @if (a.NurAbteilungen is { } nur) { <p class="fussnote">Sie sehen und planen: @nur.</p> }
+    @if (a.Gezeigt is null)
+    {
+        <Abschnitt Titel="Noch kein Plan">
+            @if (a.Anlegen.Erlaubt)
+            {
+                <p>Der Plan hält fest, was der Verein und seine Abteilungen im Jahr einnehmen und ausgeben wollen. Er beginnt als Entwurf, den die Abteilungsleitungen ergänzen können, und gilt nach dem Beschluss.</p>
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EntwurfAnlegenAsync(jahr, vorlage))" @onsubmit:preventDefault>
+                    <label>Beginnen mit
+                        <select @bind="vorlage">
+                            <option value="@Planvorlage.ZahlenDesVorjahres">den Einnahmen und Ausgaben @(jahr - 1)</option>
+                            <option value="@Planvorlage.PlanDesVorjahres">dem Plan @(jahr - 1)</option>
+                            <option value="@Planvorlage.Leer">einem leeren Plan</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="knopf">Entwurf anlegen</button>
+                </form>
+            }
+            else { <p>@a.Anlegen.Erklaerung</p> }
+        </Abschnitt>
+    }
+    else
+    {
+        @if (a.Fassungen.Count > 1)
+        {
+            <Filtergruppe TWert="Guid" Titel="Fassung" Werte="Fassungen(a)" Gewaehlt="a.Gezeigt.Id" GewaehltChanged="f => Wechseln(jahr, f)" />
+        }
+        <p>
+            @if (a.Gezeigt.Entwurf) { <span class="status offen">Entwurf</span> <text> Die Beträge gelten erst nach dem Beschluss.</text> }
+            else { <span class="status ok">festgelegt</span> <text> am @($"{a.Gezeigt.FestgelegtAm:dd.MM.yyyy}") durch: @a.Gezeigt.Beschluss</text> }
+        </p>
+        <div class="kennzahlen">
+            <Kennzahl Name="Einnahmen" Wert="@Geld.Text(Summe(a, Geldseite.Einnahme))" Ziel="@($"finanzen/plan?jahr={jahr}&fassung={a.Gezeigt.Id}&t.art=Einnahme")" />
+            <Kennzahl Name="Ausgaben" Wert="@Geld.Text(Summe(a, Geldseite.Ausgabe))" Ziel="@($"finanzen/plan?jahr={jahr}&fassung={a.Gezeigt.Id}&t.art=Ausgabe")" />
+            <Kennzahl Name="Ergebnis" Wert="@Geld.Text(Summe(a, Geldseite.Einnahme) - Summe(a, Geldseite.Ausgabe))" Zusatz="@(a.NurAbteilungen is null ? "Einnahmen minus Ausgaben" : "nur Ihre Abteilung")" Ziel="@($"finanzen/cockpit?jahr={jahr}")" />
+        </div>
+        <Datentabelle @key="a.Gezeigt.Id" Bezeichnung="@($"Posten im Jahresplan {jahr}")" Zeilen="a.Zeilen" Schluessel="z => z.Id" Kennung="t" Ausgabename="@($"Jahresplan {jahr}")" Leer="Noch keine Posten.">
+            <Spalten>
+                <Spalte Titel="Kategorie" Wert="z => z.Kategorie" Haupt Context="z">@z.Kategorie@if (z.Text is { } t) { <small> @t</small> }</Spalte>
+                <Spalte Titel="Abteilung" Wert="z => z.Abteilung" Filterbar />
+                <Spalte Titel="Art" Wert="@(z => z.Posten.Seite == Geldseite.Einnahme ? "Einnahme" : "Ausgabe")" Filterbar Breit />
+                <Spalte Titel="Bereich" Wert="z => Anzeige.Text(z.Sphaere)" Filterbar Breit />
+                <Spalte Titel="Geplant" Wert="z => z.BetragCent / 100m" Text="z => Geld.Text(z.BetragCent)" Filterbar="false" Zahl />
+                @if (a.Davor is { } davor)
+                {
+                    <Spalte Titel="@davor" Kennung="bisher" Wert="z => z.BisherCent / 100m" Text="@(z => z.BisherCent is { } b ? Geld.Text(b) : "neu")" Filterwert="@(z => z.BisherCent == z.BetragCent ? "unverändert" : "geändert")" Filterbar Zahl Breit />
+                }
+                <Spalte Titel="@($"Geflossen {jahr - 1}")" Kennung="vorjahr" Wert="z => z.VorjahrCent / 100m" Text="z => Geld.Text(z.VorjahrCent)" Filterbar="false" Zahl Breit />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                    @if (z.Aenderbar)
+                    {
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {z.Kategorie}, {z.Abteilung}")">
+                            <button type="button" @onclick="() => (aendern, neuBetrag, neuText) = (z, z.BetragCent / 100m, z.Text)">Ändern</button>
+                            <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.PostenStreichenAsync(z.Id))">Streichen</button>
+                        </Aktionsmenue>
+                    }
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+        @if (a.Weggefallen.Count > 0)
+        {
+            <Abschnitt Titel="@($"Nicht mehr geplant (gegenüber: {a.Davor})")">
+                <ul>@foreach (var z in a.Weggefallen) { <li>@z.Kategorie, @z.Abteilung: @Geld.Text(z.BetragCent) @(z.Posten.Seite == Geldseite.Einnahme ? "Einnahme" : "Ausgabe")</li> }</ul>
+            </Abschnitt>
+        }
+        @if (jahr - 1 == Dienst.Heute.Year) { <p class="fussnote">@(jahr - 1) läuft noch: „Geflossen“ zählt nur bis heute.</p> }
+    }
+}
+@if (aendern is { } u && ansicht?.Gezeigt is { } fassung)
+{
+    <Dialogfenster @key="u.Id" Titel="@($"{u.Kategorie}, {u.Abteilung}")" Offen Geschlossen="() => aendern = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.PostenSetzenAsync(fassung.Id, u.Posten, Cent(neuBetrag), neuText))" @onsubmit:preventDefault>
+            <label>Betrag im Jahr, in Euro <input type="number" min="0.01" step="0.01" required @bind="neuBetrag" /></label>
+            <label>Erläuterung (freiwillig) <input maxlength="200" @bind="neuText" /></label>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private Planansicht? ansicht;
+    private Planauswahl? auswahl;
+    private IReadOnlyList<Beschlusszeile> beschluesse = [];
+    private Jahresposten? aendern;
+    private Planvorlage vorlage = Planvorlage.ZahlenDesVorjahres;
+    private Geldseite seite = Geldseite.Ausgabe;
+    private Guid? einheit, beschluss;
+    private decimal? betrag, neuBetrag;
+    private string? text, neuText, kategorie;
+    private int jahr, neu;
+
+    [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
+
+    [SupplyParameterFromQuery(Name = "fassung")] private Guid? Fassung { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        jahr = Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200);
+        ansicht = await Dienst.PlanAsync(jahr, Fassung);
+        auswahl = await Dienst.AuswahlAsync(jahr);
+        if (!auswahl.GanzerVerein)
+        {
+            einheit ??= auswahl.Abteilungen.Select(a => (Guid?)a.EinheitId).FirstOrDefault();
+        }
+    }
+
+    private static List<Filterwert<Guid>> Fassungen(Planansicht a) => [.. a.Fassungen.Reverse().Select(f => new Filterwert<Guid>(f.Id, f.Entwurf ? $"{f.Name} (Entwurf)" : f.Gilt ? $"{f.Name} (gilt)" : f.Name))];
+
+    private static long Summe(Planansicht a, Geldseite s) => a.Zeilen.Where(z => z.Posten.Seite == s).Sum(z => z.BetragCent);
+
+    private void Wechseln(int j, Guid? fassung) => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/plan", ("jahr", $"{j}"), ("fassung", fassung?.ToString())));
+
+    private async Task BeschluesseLadenAsync()
+    {
+        beschluesse = await Dienst.BeschluesseAsync();
+        beschluss = null;
+    }
+
+    private async Task PostenAsync(Guid fassung)
+    {
+        var posten = new Postenschluessel(seite, Guid.TryParse(kategorie, out var k) ? k : null, Enum.TryParse<Zahlungsquelle>(kategorie, out var q) ? q : null, einheit);
+        if (await AusfuehrenAsync(() => Dienst.PostenSetzenAsync(fassung, posten, Cent(betrag), text)))
+        {
+            (betrag, text, kategorie) = (null, null, null);
+            neu++;
+        }
+    }
+}
