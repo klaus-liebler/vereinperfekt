@@ -284,18 +284,55 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = personId, Art = Kontaktart.TelefonMobil, Wert = tel, Reihenfolge = 1 }, tag, null, vorgang));
         }
 
+        var eltern = await ElternVerknuepfenAsync(a, personId, haushalt.Id, tag, vorgang, abbruch);
         var entscheidung = new Antragsentscheidung { MitgliedsantragId = antragId, Angenommen = true, PersonId = personId };
         entscheidung.Durch(vorgang);
         db.Add(entscheidung);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         var folge = schritte.Schritte.ToList();
-        if (a.ErziehungsberechtigtName is not null)
+        if (eltern is not null)
         {
-            folge.Insert(1, new Folgeschritt($"Erziehungsberechtigte ({a.ErziehungsberechtigtName}) in der Akte verknüpfen", $"/personen/{personId}"));
+            folge.Insert(1, new Folgeschritt($"{eltern} ist als sorgeberechtigt eingetragen (gemeinsames Sorgerecht): in der Akte prüfen, zweiten Elternteil ergänzen", $"personen/{personId}#familie"));
         }
 
         return new(personId, new NaechsteSchritte(schritte.Meldung, folge));
+    }
+
+    /// <summary>
+    /// Verknüpft die im Antrag genannte erziehungsberechtigte Person (FA-229): vorhandene Person mit derselben Mailadresse, sonst neu ohne Mitgliedschaft,
+    /// im selben Haushalt. Die Sorgeart ist eine Annahme (gemeinsames Sorgerecht, Befugnisse wie alleiniges); die Verwaltung prüft sie in der Akte.
+    /// </summary>
+    private async Task<string?> ElternVerknuepfenAsync(Mitgliedsantrag a, Guid kind, Guid haushalt, DateOnly tag, Vorgang vorgang, CancellationToken abbruch)
+    {
+        if (string.IsNullOrWhiteSpace(a.ErziehungsberechtigtName))
+        {
+            return null;
+        }
+
+        var name = a.ErziehungsberechtigtName.Trim();
+        var mail = a.ErziehungsberechtigtMail?.Trim().ToLowerInvariant();
+        Guid? person = mail is null ? null : await db.Gueltig<Kontaktweg>(Heute)
+            .Where(k => k.Art == Kontaktart.Mail && k.Wert.ToLower() == mail && k.PersonId != kind).Select(k => (Guid?)k.PersonId).FirstOrDefaultAsync(abbruch);
+        if (person is null)
+        {
+            var teil = name.LastIndexOf(' ');
+            var neu = new Person();
+            db.Add(neu);
+            db.Add(Zeitachse.Erfassen(new Personenname { PersonId = neu.Id, Vorname = teil > 0 ? name[..teil] : name, Nachname = teil > 0 ? name[(teil + 1)..] : a.Nachname }, tag, null, vorgang));
+            if (mail is not null)
+            {
+                db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = neu.Id, Art = Kontaktart.Mail, Wert = a.ErziehungsberechtigtMail!.Trim() }, tag, null, vorgang));
+            }
+
+            db.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = haushalt, PersonId = neu.Id }, tag, null, vorgang));
+            person = neu.Id;
+        }
+
+        var beziehung = new Sorgebeziehung { KindId = kind, PersonId = person.Value };
+        db.Add(beziehung);
+        db.Add(Zeitachse.Erfassen(new Sorgebeziehungsversion { SorgebeziehungId = beziehung.Id, Art = Sorgeart.GemeinsamesSorgerecht, Nachweis = "Angabe im Mitgliedsantrag" }, tag, null, vorgang));
+        return name;
     }
 
     public async Task<NaechsteSchritte> AblehnenAsync(Guid antragId, string grund, CancellationToken abbruch = default)

@@ -82,8 +82,14 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         var ergebnis = await gf.AnnehmenAsync(id, Heute, A);
         var person = ergebnis.Wert;
-        ergebnis.Folgeschritte.Schritte.ShouldContain(s => s.Text.Contains("Erziehungsberechtigte", StringComparison.Ordinal));
+        ergebnis.Folgeschritte.Schritte.ShouldContain(s => s.Text.Contains("sorgeberechtigt", StringComparison.Ordinal) && s.Adresse.StartsWith("personen/", StringComparison.Ordinal));
         (await db.Gueltig<Haushaltsmitgliedschaft>(Heute).CountAsync(h => h.PersonId == person, A)).ShouldBe(1);
+        // Die Mutter steht mit Sorgebeziehung im selben Haushalt und bekommt die Post (FA-229)
+        var eltern = await VereinPerfekt.Application.Personen.Familienrechte.ZustellberechtigteAsync(db, Heute, [person], A);
+        var mutter = eltern[person].ShouldHaveSingleItem();
+        (await db.Gueltig<Personenname>(Heute).SingleAsync(n => n.PersonId == mutter, A)).Vorname.ShouldBe("Eva");
+        (await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.PersonId == mutter).Select(h => h.HaushaltId).SingleAsync(A))
+            .ShouldBe(await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.PersonId == person).Select(h => h.HaushaltId).SingleAsync(A));
         (await db.Gueltig<Kontaktweg>(Heute).CountAsync(k => k.PersonId == person && k.Art == Kontaktart.TelefonMobil, A)).ShouldBe(1);
         (await gf.ListeAsync(true, A)).ShouldNotContain(z => z.Id == id);
         (await Should.ThrowAsync<FachlicherFehler>(() => gf.AnnehmenAsync(id, Heute, A))).Grundcode.ShouldBe("ENTSCHIEDEN");

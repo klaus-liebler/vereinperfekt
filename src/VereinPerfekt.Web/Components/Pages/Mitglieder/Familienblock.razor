@@ -1,0 +1,245 @@
+@using VereinPerfekt.Application.Personen
+@using VereinPerfekt.Domain.Personen
+@inject FamilienDienst Dienst
+
+@* Familie, Sorgerecht, Befugnisse, Sperren und Bezugspersonen pflegen (FA-229); nur für die Verwaltung, sonst zeigt die Akte die Lesefassung. *@
+<Abschnitt Titel="Familie und Bezugspersonen" Kennung="familie" Hinweis="Änderungen gelten ab einem Datum; Beenden setzt das Ende, die Geschichte bleibt im Änderungsprotokoll.">
+    <Aktionen>
+        <button type="button" class="knopf" aria-haspopup="dialog" data-webkern-oeffnet="sorge" @onclick="() => SorgeOeffnen(null)">+ Sorgeberechtigte</button>
+        <button type="button" class="leise" aria-haspopup="dialog" data-webkern-oeffnet="bezug" @onclick="BezugOeffnen">+ Bezugsperson</button>
+        <button type="button" class="leise" aria-haspopup="dialog" data-webkern-oeffnet="sperre" @onclick="SperreOeffnen">+ Sperre</button>
+    </Aktionen>
+    <ChildContent>
+        @if (p is not null)
+        {
+            <Datentabelle Bezeichnung="Sorgebeziehungen" Zeilen="p.Sorge" Schluessel="s => s.Id" Kennung="fs" Leer="Keine Sorgebeziehungen.">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="s => s.Name" Haupt Vertraulich Context="s"><a href="personen/@s.AnderePersonId">@s.Name</a></Spalte>
+                    <Spalte Titel="Beziehung" Wert="@(s => s.IstKind ? $"Kind ({Anzeige.Text(s.Art)})" : $"{Anzeige.Text(s.Art)} für diese Person")" Vertraulich />
+                    <Spalte Titel="Befugnisse" Wert="@(s => string.Join(", ", s.Wirksam.Select(b => Anzeige.Text(b))) + (s.Abweichungen.Count > 0 ? " (abweichend)" : ""))" Vertraulich />
+                    <Spalte Titel="Seit" Wert="s => s.Seit" />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {s.Name}")">
+                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="sorge" @onclick="() => SorgeOeffnen(s)">Sorgeart ändern</button>
+                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="befugnis" @onclick="() => BefugnisOeffnen(s)">Befugnisse anpassen</button>
+                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="ende" @onclick="() => EndeOeffnen(s.Name, () => Dienst.SorgeBeendenAsync(s.Id, ende, endeGrund))">Beenden</button>
+                        </Aktionsmenue>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+            <Datentabelle Bezeichnung="Bezugspersonen" Zeilen="p.Bezug" Schluessel="@(b => Schluessel(b.AnderePersonId, (int)b.Funktion))" Kennung="fb" Leer="Keine Notfallkontakte oder Bezugspersonen.">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="b => b.Name" Haupt Vertraulich Context="b"><a href="personen/@b.AnderePersonId">@b.Name</a></Spalte>
+                    <Spalte Titel="Funktion" Wert="@(b => b.IstKind ? $"{Anzeige.Text(b.Funktion)} für" : Anzeige.Text(b.Funktion))" />
+                    <Spalte Titel="Reihenfolge" Wert="b => b.Reihenfolge" />
+                    <Spalte Titel="Seit" Wert="b => b.Seit" />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="b">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {b.Name}")">
+                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="ende"
+                                    @onclick="() => EndeOeffnen(b.Name, () => b.IstKind ? Dienst.BezugBeendenAsync(b.AnderePersonId, p.PersonId, b.Funktion, ende) : Dienst.BezugBeendenAsync(p.PersonId, b.AnderePersonId, b.Funktion, ende))">Beenden</button>
+                        </Aktionsmenue>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+            @if (p.Sperren.Count > 0)
+            {
+                <Datentabelle Bezeichnung="Sperren" Zeilen="p.Sperren" Schluessel="@(s => Schluessel(s.GesperrtePersonId, (int)s.Art))" Kennung="fp" Leer="Keine Sperren.">
+                    <Spalten>
+                        <Spalte Titel="Gesperrt" Wert="s => s.Name" Haupt Vertraulich />
+                        <Spalte Titel="Art" Wert="s => Anzeige.Text(s.Art)" />
+                        <Spalte Titel="Aktenzeichen" Wert="s => s.Aktenzeichen" Vertraulich />
+                        <Spalte Titel="Seit" Wert="s => s.Seit" />
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                            <Aktionsmenue Beschriftung="@($"Aktionen für die Sperre gegen {s.Name}")">
+                                <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="ende" @onclick="() => EndeOeffnen(s.Name, () => Dienst.SperreBeendenAsync(p.PersonId, s.GesperrtePersonId, s.Art, ende))">Beenden</button>
+                            </Aktionsmenue>
+                        </Spalte>
+                    </Spalten>
+                </Datentabelle>
+            }
+        }
+    </ChildContent>
+</Abschnitt>
+
+<Dialogfenster Kennung="sorge" Titel="@(bearbeitet is null ? "Sorgeberechtigte eintragen" : $"Sorgeart für {bearbeitet.Name}")">
+    <form class="formular" @onsubmit="SorgeAsync" @onsubmit:preventDefault>
+        @if (bearbeitet is null)
+        {
+            <label>Diese Person ist <select @bind="istKind">
+                <option value="true">das Kind bzw. die betreute Person</option>
+                <option value="false">sorgeberechtigt für die andere Person</option>
+            </select></label>
+            <Personenfeld Personen="personen" @bind-Wert="andere" @bind-Vorname="neuVorname" @bind-Nachname="neuNachname" @bind-Mail="neuMail" @bind-Telefon="neuTelefon" />
+        }
+        <label>Art <select @bind="sorgeart">
+            @foreach (var a in Enum.GetValues<Sorgeart>()) { <option value="@a">@Anzeige.Text(a)</option> }
+        </select></label>
+        <label>Gilt ab <input type="date" required @bind="ab" /></label>
+        <label>Nachweis <input maxlength="200" @bind="nachweis" placeholder="z. B. Beschluss des Familiengerichts vom …" /></label>
+        <p class="fussnote">Befugnisse folgen der Art (⚑ prüfen: §§ 1629, 1687, 1688 BGB); Abweichungen danach über „Befugnisse anpassen“.</p>
+        <button type="submit">Speichern</button>
+    </form>
+</Dialogfenster>
+
+<Dialogfenster Kennung="befugnis" Titel="@($"Befugnisse von {bearbeitet?.Name}")">
+    @if (bearbeitet is { } s)
+    {
+        <form class="formular" @onsubmit="BefugnisseAsync" @onsubmit:preventDefault>
+            @foreach (var b in Enum.GetValues<Befugnis>())
+            {
+                <label>@Anzeige.Text(b) <select value="@Wahl(b)" @onchange="x => wahl[b] = x.Value?.ToString() ?? string.Empty">
+                    <option value="">wie üblich (@(Befugnisregel.Standard(s.Art, b) ? "ja" : "nein"))</option>
+                    <option value="ja">erteilt</option>
+                    <option value="nein">entzogen</option>
+                </select></label>
+            }
+            <label>Gilt ab <input type="date" required @bind="ab" /></label>
+            <button type="submit">Speichern</button>
+        </form>
+    }
+</Dialogfenster>
+
+<Dialogfenster Kennung="bezug" Titel="Bezugsperson eintragen" Erklaerung="Notfallkontakte erreicht die Leitung bei Training und Turnier zuerst; Abholberechtigte dürfen das Kind abholen.">
+    <form class="formular" @onsubmit="BezugAsync" @onsubmit:preventDefault>
+        <label>Funktion <select @bind="funktion">
+            @foreach (var f in Enum.GetValues<Bezugsfunktion>()) { <option value="@f">@Anzeige.Text(f)</option> }
+        </select></label>
+        <Personenfeld Personen="personen" @bind-Wert="andere" @bind-Vorname="neuVorname" @bind-Nachname="neuNachname" @bind-Mail="neuMail" @bind-Telefon="neuTelefon" />
+        <label>Reihenfolge <input type="number" min="1" max="9" @bind="reihenfolge" /></label>
+        <label>Gilt ab <input type="date" required @bind="ab" /></label>
+        <button type="submit">Speichern</button>
+    </form>
+</Dialogfenster>
+
+<Dialogfenster Kennung="sperre" Titel="Sperre eintragen" Erklaerung="Nur auf gerichtliche oder behördliche Anordnung. Ein Abholverbot nimmt das Abholen, jede andere Sperre alle Befugnisse und jede Post über das Kind.">
+    <form class="formular" @onsubmit="SperreAsync" @onsubmit:preventDefault>
+        <Auswahlfeld Bezeichnung="Gesperrte Person" Eintraege="Auswahl" @bind-Wert="andere" Pflicht />
+        <label>Art <select @bind="sperrart">
+            @foreach (var a in Enum.GetValues<Sperrart>()) { <option value="@a">@Anzeige.Text(a)</option> }
+        </select></label>
+        <label>Aktenzeichen <input maxlength="100" @bind="aktenzeichen" /></label>
+        <label>Gilt ab <input type="date" required @bind="ab" /></label>
+        <button type="submit">Speichern</button>
+    </form>
+</Dialogfenster>
+
+<Dialogfenster Kennung="ende" Titel="@($"Beenden: {endeName}")">
+    <form class="formular" @onsubmit="() => Aktion(endeAktion!)" @onsubmit:preventDefault>
+        <label>Letzter Tag <input type="date" required @bind="ende" /></label>
+        <label>Grund <input maxlength="200" @bind="endeGrund" /></label>
+        <button type="submit">Beenden</button>
+    </form>
+</Dialogfenster>
+
+@code {
+    private IReadOnlyList<Familienwahl> personen = [];
+    private Sorgezeile? bearbeitet;
+    private bool istKind = true;
+    private Guid? andere;
+    private string neuVorname = "", neuNachname = "";
+    private string? neuMail, neuTelefon, nachweis, aktenzeichen, endeName, endeGrund;
+    private Sorgeart sorgeart;
+    private Bezugsfunktion funktion;
+    private Sperrart sperrart;
+    private int reihenfolge = 1;
+    private DateOnly ab, ende;
+    private Dictionary<Befugnis, string> wahl = [];
+    private Func<Task<NaechsteSchritte>>? endeAktion;
+
+    [Parameter, EditorRequired] public Guid PersonId { get; set; }
+
+    /// <summary>Lädt die Seite (sonst zwei Abfragen gleichzeitig auf einer Verbindung, wenn Nachbarbausteine auch laden).</summary>
+    [Parameter, EditorRequired] public Familienpflege? Daten { get; set; }
+
+    private Familienpflege? p => Daten;
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    private IReadOnlyList<Auswahleintrag> Auswahl => personen.Where(x => x.Id != PersonId).Select(x => (x.Id, x.Name)).ZurAuswahl();
+
+    protected override void OnInitialized() => (ab, ende) = (Dienst.Heute, Dienst.Heute);
+
+    private static Guid Schluessel(Guid person, int art)
+    {
+        var b = person.ToByteArray();
+        b[15] ^= (byte)art;
+        return new Guid(b);
+    }
+
+    private async Task PersonenLadenAsync()
+    {
+        if (personen.Count == 0)
+        {
+            personen = await Dienst.PersonenAsync();
+        }
+
+        (andere, neuVorname, neuNachname, neuMail, neuTelefon, ab) = (null, "", "", null, null, Dienst.Heute);
+    }
+
+    private async Task SorgeOeffnen(Sorgezeile? s)
+    {
+        await PersonenLadenAsync();
+        (bearbeitet, sorgeart, nachweis) = (s, s?.Art ?? Sorgeart.GemeinsamesSorgerecht, s?.Nachweis);
+    }
+
+    private Task BezugOeffnen() => PersonenLadenAsync();
+
+    private Task SperreOeffnen() => PersonenLadenAsync();
+
+    private void BefugnisOeffnen(Sorgezeile s)
+    {
+        (bearbeitet, ab) = (s, Dienst.Heute);
+        wahl = Enum.GetValues<Befugnis>().ToDictionary(b => b, b => s.Abweichungen.TryGetValue(b, out var e) ? (e ? "ja" : "nein") : "");
+    }
+
+    private string Wahl(Befugnis b) => wahl.GetValueOrDefault(b, "");
+
+    private void EndeOeffnen(string name, Func<Task<NaechsteSchritte>> aktion) => (endeName, endeAktion, ende, endeGrund) = (name, aktion, Dienst.Heute, null);
+
+    private async Task<Guid> AndereAsync()
+    {
+        if (andere is { } a)
+        {
+            return a;
+        }
+
+        var neu = await Dienst.PersonAnlegenAsync(neuVorname, neuNachname, null, neuMail, neuTelefon);
+        personen = [];
+        return neu;
+    }
+
+    private Task SorgeAsync() => Aktion(async () =>
+    {
+        if (bearbeitet is { } s)
+        {
+            return await Dienst.SorgeSetzenAsync(s.IstKind ? s.AnderePersonId : PersonId, s.IstKind ? PersonId : s.AnderePersonId, sorgeart, ab, nachweis);
+        }
+
+        var a = await AndereAsync();
+        return await Dienst.SorgeSetzenAsync(istKind ? PersonId : a, istKind ? a : PersonId, sorgeart, ab, nachweis);
+    });
+
+    private Task BefugnisseAsync() => Aktion(async () =>
+    {
+        var s = bearbeitet!;
+        var geaendert = 0;
+        foreach (var b in Enum.GetValues<Befugnis>())
+        {
+            bool? neu = Wahl(b) switch { "ja" => true, "nein" => false, _ => null };
+            bool? alt = s.Abweichungen.TryGetValue(b, out var e) ? e : null;
+            if (neu != alt)
+            {
+                await Dienst.BefugnisSetzenAsync(s.Id, b, neu, ab);
+                geaendert++;
+            }
+        }
+
+        return NaechsteSchritte.Mit(geaendert == 0 ? "Nichts geändert." : $"{geaendert} Befugnis(se) ab {ab:dd.MM.yyyy} angepasst.");
+    });
+
+    private Task BezugAsync() => Aktion(async () => await Dienst.BezugSetzenAsync(PersonId, await AndereAsync(), funktion, reihenfolge, ab));
+
+    private Task SperreAsync() => Aktion(() => andere is { } a
+        ? Dienst.SperreSetzenAsync(PersonId, a, sperrart, ab, aktenzeichen)
+        : throw new FachlicherFehler("PERSON_FEHLT", "Bitte die gesperrte Person auswählen."));
+}

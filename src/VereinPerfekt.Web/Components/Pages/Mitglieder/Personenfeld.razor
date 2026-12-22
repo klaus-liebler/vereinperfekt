@@ -1,0 +1,38 @@
+@using VereinPerfekt.Application.Personen
+
+@* Vorhandene Person wählen oder, wenn sie noch fehlt (z. B. ein Elternteil), Name und Kontakt für eine neue eintragen. *@
+<Auswahlfeld Bezeichnung="Person" Eintraege="@(Personen.Select(x => (x.Id, x.Name)).ZurAuswahl())" Wert="Wert" WertChanged="WertChanged" Leertext="Noch nicht erfasst? Dann unten den Namen eintragen." />
+@if (Wert is null)
+{
+    <fieldset>
+        <legend>Neue Person ohne Mitgliedschaft</legend>
+        <label>Vorname <input required maxlength="100" value="@Vorname" @onchange="x => VornameChanged.InvokeAsync(x.Value?.ToString() ?? string.Empty)" autocomplete="off" /></label>
+        <label>Nachname <input required maxlength="100" value="@Nachname" @onchange="x => NachnameChanged.InvokeAsync(x.Value?.ToString() ?? string.Empty)" autocomplete="off" /></label>
+        <label>E-Mail <input type="email" maxlength="200" value="@Mail" @onchange="x => MailChanged.InvokeAsync(x.Value?.ToString())" autocomplete="off" /></label>
+        <label>Mobiltelefon <input type="tel" maxlength="50" value="@Telefon" @onchange="x => TelefonChanged.InvokeAsync(x.Value?.ToString())" autocomplete="off" /></label>
+    </fieldset>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Familienwahl> Personen { get; set; } = [];
+
+    [Parameter] public Guid? Wert { get; set; }
+
+    [Parameter] public EventCallback<Guid?> WertChanged { get; set; }
+
+    [Parameter] public string Vorname { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<string> VornameChanged { get; set; }
+
+    [Parameter] public string Nachname { get; set; } = string.Empty;
+
+    [Parameter] public EventCallback<string> NachnameChanged { get; set; }
+
+    [Parameter] public string? Mail { get; set; }
+
+    [Parameter] public EventCallback<string?> MailChanged { get; set; }
+
+    [Parameter] public string? Telefon { get; set; }
+
+    [Parameter] public EventCallback<string?> TelefonChanged { get; set; }
+}
