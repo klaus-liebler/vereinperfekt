@@ -154,8 +154,36 @@ else if (Ansicht is { } a && leiten is not null)
         </p>
     </Abschnitt>
 
-    <Abschnitt Titel="Format" Kennung="format" Hinweis="Das Format steht seit dem Anlegen fest.">
+    <Abschnitt Titel="Format" Kennung="format" Hinweis="Den Modus ändern Sie bis zur Auslosung, Felder und Zeiten, bis das erste Spiel beginnt.">
+        <Aktionen>
+            <Dialogfenster Knopf="Ändern" Titel="Modus, Felder und Zeiten" Erklaerung="Nach der Auslosung bleiben die Gruppen; die Gruppenspiele werden mit den neuen Feldern und Zeiten neu angesetzt." BeimOeffnen="FormatLadenAsync">
+                @if (format is { } f)
+                {
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.PlanAendernAsync(Id, f))" @onsubmit:preventDefault>
+                        <label>Regelwerk
+                            <select value="@f.Regelwerk" @onchange="e => format = f with { Regelwerk = Enum.Parse<Regelwerk>((string)e.Value!) }">
+                                @foreach (var r in Enum.GetValues<Regelwerk>()) { <option value="@r">@Anzeige.Text(r)</option> }
+                            </select>
+                        </label>
+                        <label class="auswahl"><input type="checkbox" checked="@f.Einzelturnier" @onchange="e => format = f with { Einzelturnier = (bool)e.Value! }" /> Einzelturnier</label>
+                        <label>Gruppen
+                            <select value="@f.Gruppen" @onchange="e => format = f with { Gruppen = int.Parse((string)e.Value!) }">
+                                @foreach (var g in new[] { 1, 2, 4, 8 }) { <option value="@g">@g</option> }
+                            </select>
+                        </label>
+                        <label class="auswahl"><input type="checkbox" checked="@f.SpielUmPlatzDrei" @onchange="e => format = f with { SpielUmPlatzDrei = (bool)e.Value! }" /> Spiel um Platz 3</label>
+                        <label>Felder bzw. Platten <input type="number" min="1" max="20" value="@f.Felder" @onchange="e => format = f with { Felder = int.TryParse((string?)e.Value, out var x) ? x : 0 }" /></label>
+                        <label>Beginn <input type="time" value="@f.Beginn.ToString("HH:mm")" @onchange="e => format = f with { Beginn = TimeOnly.TryParse((string?)e.Value, out var x) ? x : f.Beginn }" /></label>
+                        <label>Minuten je Spiel <input type="number" min="1" max="240" value="@f.SpieldauerMinuten" @onchange="e => format = f with { SpieldauerMinuten = int.TryParse((string?)e.Value, out var x) ? x : 0 }" /></label>
+                        <label>Wechselzeit in Minuten <input type="number" min="0" max="120" value="@f.WechselzeitMinuten" @onchange="e => format = f with { WechselzeitMinuten = int.TryParse((string?)e.Value, out var x) ? x : -1 }" /></label>
+                        <button type="submit" class="knopf">Speichern</button>
+                    </form>
+                }
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
         <p>@Anzeige.Text(a.Regelwerk), @(a.Felder == 1 ? "1 Feld" : $"{a.Felder} Felder"), @(a.Gruppenanzahl == 1 ? "1 Gruppe" : $"{a.Gruppenanzahl} Gruppen"), @a.SpieldauerMinuten Minuten je Spiel. Bei Punktgleichheit: @string.Join(", ", a.Kriterien.Skip(1).Select(k => Anzeige.Text(k))), dann Los.</p>
+        </ChildContent>
     </Abschnitt>
 
     @if (kaderZeigen is { } kz)
@@ -181,6 +209,7 @@ else if (Ansicht is { } a && leiten is not null)
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
     private KaderAnsicht? kaderZeigen;
+    private Turnierplan? format;
     private VereinPerfekt.Application.Verein.Zeichenpflege? zeichen;
     private IReadOnlyList<HinweisAnsicht> hinweise = [];
     private string hTitel = "", hText = "", hOrt = "", planFuer = "";
@@ -212,6 +241,8 @@ else if (Ansicht is { } a && leiten is not null)
         w.Behalten(ergebnis.Nicht.Select(n => n.Id));
         return ergebnis.Schritte;
     });
+
+    private async Task FormatLadenAsync() => format = await Dienst.PlanAsync(Id);
 
     private Task FreigebenAsync(Guid mannschaft, Einwilligende? e) => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(mannschaft, e));
 

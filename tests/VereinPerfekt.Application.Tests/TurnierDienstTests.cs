@@ -108,7 +108,22 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         }
 
         (await dienst.DarfEndrundeBestaetigenAsync(id, A)).Grundcode.ShouldBe("PHASE");
+
+        // Vor der Auslosung lässt sich alles ändern, danach nur noch Felder und Zeiten (FA-818)
+        var plan = await dienst.PlanAsync(id, A);
+        await dienst.PlanAendernAsync(id, plan with { SpielUmPlatzDrei = true, Felder = 3 }, A);
+        await dienst.PlanAendernAsync(id, plan, A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.PlanAendernAsync(id, plan with { Gruppen = 3 }, A))).Grundcode.ShouldBe("GRUPPEN_UNGUELTIG");
         await dienst.AuslosenAsync(id, 7, A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.PlanAendernAsync(id, plan with { Gruppen = 1 }, A))).Grundcode.ShouldBe("SCHON_AUSGELOST");
+        var vorher = (await dienst.AnsichtAsync(id, A)).Spiele;
+        await dienst.PlanAendernAsync(id, plan with { Felder = 1, Beginn = new TimeOnly(15, 0) }, A);
+        var nachher = (await dienst.AnsichtAsync(id, A)).Spiele;
+        nachher.Select(s => (s.Heim, s.Gast)).Order().ShouldBe(vorher.Select(s => (s.Heim, s.Gast)).Order());
+        nachher.ShouldAllBe(s => s.Feld == 1);
+        nachher.Min(s => s.Beginn).ShouldBe(vorher.Min(s => s.Beginn).AddHours(1));
+        nachher.Select(s => s.Beginn).Distinct().Count().ShouldBe(4);
+        await dienst.PlanAendernAsync(id, plan, A);
         (await dienst.DarfAuslosenAsync(id, A)).Grundcode.ShouldBe("AUSGELOST");
         (await dienst.DarfMeldenAsync(id, A)).Grundcode.ShouldBe("AUSGELOST");
 

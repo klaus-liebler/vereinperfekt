@@ -377,6 +377,80 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             new Folgeschritt("Mannschaften melden", $"turniere/{turnier.Id}", true)));
     }
 
+    /// <summary>
+    /// Ändert Modus, Felder und Zeiten nach dem Anlegen (FA-818). Den Modus (Regelwerk, Einzel, Gruppen, Spiel um Platz 3) nur vor der Auslosung;
+    /// Felder und Zeiten auch danach, solange noch kein Spiel angepfiffen oder gemeldet ist: Dann werden die Gruppenspiele mit derselben
+    /// Einteilung neu angesetzt.
+    /// </summary>
+    public async Task<Turnierplan> PlanAsync(Guid turnierId, CancellationToken abbruch = default)
+    {
+        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var (t, _) = await LadenAsync(turnierId, abbruch: abbruch);
+        return new(t.Regelwerk, t.Einzelturnier, t.Gruppen, t.SpielUmPlatzDrei, t.Felder, t.Beginn, t.SpieldauerMinuten, t.WechselzeitMinuten);
+    }
+
+    public async Task<NaechsteSchritte> PlanAendernAsync(Guid turnierId, Turnierplan plan, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        if (plan.Felder is < 1 or > 20 || plan.SpieldauerMinuten is < 1 or > 240 || plan.WechselzeitMinuten is < 0 or > 120)
+        {
+            throw new FachlicherFehler("ZEITEN_UNGUELTIG", "Felder (1–20), Spieldauer (1–240 Minuten) und Wechselzeit (0–120 Minuten) prüfen.");
+        }
+
+        if (!EndrundeMoeglich(plan.Gruppen) || plan.Gruppen > 8 || !Enum.IsDefined(plan.Regelwerk))
+        {
+            throw new FachlicherFehler("GRUPPEN_UNGUELTIG", "Für die Endrunde über Kreuz braucht es 1, 2, 4 oder 8 Gruppen.");
+        }
+
+        var (t, v) = await LadenAsync(turnierId, verfolgen: true, abbruch: abbruch);
+        var spiele = await db.Q<Spiel>().Where(s => s.TurnierId == turnierId).ToListAsync(abbruch);
+        var modusNeu = (plan.Regelwerk, plan.Einzelturnier, plan.Gruppen, plan.SpielUmPlatzDrei) != (t.Regelwerk, t.Einzelturnier, t.Gruppen, t.SpielUmPlatzDrei);
+        var zeitNeu = (plan.Felder, plan.Beginn, plan.SpieldauerMinuten, plan.WechselzeitMinuten) != (t.Felder, t.Beginn, t.SpieldauerMinuten, t.WechselzeitMinuten);
+        if (!modusNeu && !zeitNeu)
+        {
+            return NaechsteSchritte.Mit("Es hat sich nichts geändert.");
+        }
+
+        if (modusNeu && spiele.Count > 0)
+        {
+            throw new FachlicherFehler("SCHON_AUSGELOST", "Der Modus lässt sich nur vor der Auslosung ändern. Felder und Zeiten gehen noch, solange kein Spiel begonnen hat.");
+        }
+
+        var ids = spiele.Select(s => s.Id).ToList();
+        if (spiele.Count > 0 && (spiele.Any(s => s.Stufe != Spielstufe.Gruppenphase)
+            || await db.Q<Ergebnismeldung>().AnyAsync(m => ids.Contains(m.SpielId), abbruch) || await db.Q<Spielablauf>().AnyAsync(a => ids.Contains(a.SpielId), abbruch)))
+        {
+            throw new FachlicherFehler("SCHON_BEGONNEN", "Es wurde schon gespielt. Einzelne Spiele verschiebt die Turnierleitung jetzt in der Regie.");
+        }
+
+        (t.Regelwerk, t.Einzelturnier, t.Gruppen, t.SpielUmPlatzDrei) = (plan.Regelwerk, plan.Einzelturnier, plan.Gruppen, plan.SpielUmPlatzDrei);
+        (t.Felder, t.Beginn, t.SpieldauerMinuten, t.WechselzeitMinuten) = (plan.Felder, plan.Beginn, plan.SpieldauerMinuten, plan.WechselzeitMinuten);
+        var vorgang = db.NeuerVorgang("Turnierplan geändert", ausfuehrung, zeit);
+        t.GeaendertVon(vorgang);
+        if (spiele.Count > 0)
+        {
+            var los = await db.Q<Losprotokoll>().Where(l => l.TurnierId == turnierId && l.Zweck == Loszweck.Gruppeneinteilung).Select(l => l.Id).SingleAsync(abbruch);
+            var gruppen = (await db.Q<Gruppeneinteilung>().Where(g => g.LosprotokollId == los).ToListAsync(abbruch))
+                .GroupBy(g => g.Gruppe).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<Guid>)[.. g.OrderBy(x => spiele.Min(s => s.HeimMannschaftId == x.TurniermannschaftId || s.GastMannschaftId == x.TurniermannschaftId ? s.Nummer : int.MaxValue)).Select(x => x.TurniermannschaftId)]);
+            var neu = Turnierplanung.Gruppenspiele(gruppen, t.Felder, Anpfiff(v.Datum, t), Takt(t));
+            // Die Spielnummern bleiben: Monitore, Aushänge und Feldgeräte kennen die Spiele schon darunter
+            foreach (var s in spiele)
+            {
+                var a = neu.FirstOrDefault(a => (a.Heim, a.Gast) == (s.HeimMannschaftId, s.GastMannschaftId) || (a.Gast, a.Heim) == (s.HeimMannschaftId, s.GastMannschaftId))
+                        ?? throw new InvalidOperationException("Neuer Spielplan passt nicht zur Auslosung.");
+                (s.Runde, s.Feld, s.Beginn) = (a.Runde, a.Feld, a.Beginn);
+                s.GeaendertVon(vorgang);
+            }
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(turnierId);
+        return NaechsteSchritte.Mit(spiele.Count > 0 ? $"Gespeichert; {spiele.Count} Gruppenspiele sind neu angesetzt." : "Gespeichert.",
+            new Folgeschritt("Zum Turnier", $"turniere/{turnierId}", true));
+    }
+
     /// <summary>Meldet eine Mannschaft oder im Einzelturnier eine Person (durch die Turnierleitung). Nur vor der Auslosung.</summary>
     public async Task<NaechsteSchritte> MannschaftMeldenAsync(Guid turnierId, string name, string verein, string? bemerkung = null,
         Einwilligende? nameOeffentlich = null, CancellationToken abbruch = default)

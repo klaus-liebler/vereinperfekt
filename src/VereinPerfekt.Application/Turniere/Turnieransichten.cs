@@ -143,6 +143,9 @@ public sealed record TurnierEntwurf(
     bool Einzelturnier = false,
     Guid? VeranstaltungId = null);
 
+/// <summary>Modus, Felder und Zeiten eines angelegten Turniers (FA-818).</summary>
+public sealed record Turnierplan(Regelwerk Regelwerk, bool Einzelturnier, int Gruppen, bool SpielUmPlatzDrei, int Felder, TimeOnly Beginn, int SpieldauerMinuten, int WechselzeitMinuten);
+
 /// <summary>Protokollierter Losentscheid in einer Gruppe.</summary>
 public sealed record LosAnsicht(string Gruppe, int Startwert, DateTimeOffset Zeitpunkt, IReadOnlyList<string> Reihenfolge);
 

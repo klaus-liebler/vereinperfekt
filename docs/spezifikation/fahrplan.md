@@ -26,6 +26,7 @@ Regel (Klaus, 20.12.2026): In der heißen Entwicklungsphase richtet sich der Pr�
 Postausgang, Rechte und Prüfregeln bekommen sofort Tests; Oberfläche ohne Verflechtung wird nur gebaut und kurz angesehen. Was dabei
 ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 
+- Stammdatenpflege Kleineres (22.12.2026): Dialoge für Status, Geburtstag, Austritt zurück, Raum beenden, Umbenennen (Vereine, Kategorien, Kassen, Stufen) und Turnierformat nur gebaut, nicht im Browser angeklickt; Webtests dafür fehlen.
 - Feste Adressen (FA-916): Kopieren und QR-Codes auf echten Handys, Adresse am Browser eines Fernsehers eintippen.
 - Feldmonitor (FA-915): Lesbarkeit aus 10 m und Einflug an echten Fernsehern, quer und hochkant; Spieluhr bei falsch gehender Handyuhr (Live-Seite rechnet mit der Uhr des Geräts).
 - Spielablauf (FA-816): Rückfrage vor dem Beenden mit Screenreader, Anpfiff und Abpfiff im Flugmodus auf echten Handys.
@@ -95,8 +96,9 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   2. ✅ Eltern-Kind-Beziehungen, Sorgerecht, abweichende Befugnisse, Kontaktsperren, Begleitpersonen und Notfallkontakte; der angenommene Online-Antrag verknüpft die Eltern (FA-229, 22.12.2026).
   3. ✅ Mitgliederimport mit Vorschau (UC-210, FA-219, 21.12.2026); noch mit echten Exporten von Webling, SPG-Verein und ComMusic und einer Liste mit über 1.000 Zeilen ausprobieren.
   4. ✅ Übrige Ämter ohne Wahl vergeben und beenden (Kasse, Shop, Sponsoring …), Gremien anlegen (FA-230, 22.12.2026); Rücktritt gewählter Ämter zwischen zwei Versammlungen ist noch offen.
-  5. Kleineres: Geburtsdatum und Geschlecht korrigieren, Mitgliedsstatus ändern, Austritt zurücknehmen, Räume beenden, fremde Vereine umbenennen und zusammenführen,
-     Turnier (Modus, Felder, Zeiten) nach dem Anlegen ändern, Kategorien, Barkassen und Vergütungsstufen umbenennen, Vergütungsstufen beenden.
+  5. ✅ Kleineres (22.12.2026): Geburtsdatum und Geschlecht korrigieren, Mitgliedsstatus ändern, Austritt zurücknehmen (FA-231), Räume beenden (FA-710),
+     fremde Vereine und Firmen ansehen und umbenennen (FA-232), Turnier (Modus, Felder, Zeiten) nach dem Anlegen ändern (FA-818), Kategorien, Barkassen und
+     Vergütungsstufen umbenennen, Vergütungsstufen beenden (FA-318, FA-1907). **Offen: fremde Vereine zusammenführen** (Entscheidung von Klaus nötig).
   Das Organigramm ist pflegbar (UC-209); die Seite noch mit großen Vereinen (über 500 Mitglieder) und Screenreader ausprobieren.
 - Migrationen: Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
 - Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im
