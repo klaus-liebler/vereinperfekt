@@ -183,5 +183,40 @@ public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenban
         schritte.Hauptschritt!.Text.ShouldBe("Funktionen der Person prüfen");
         await using var db2 = t.Neu();
         (await t.Dienst(db2, Demodaten.Vorfuehrperson, Heute).ListeAsync(new(2027, 1, 1), abbruch: A)).ShouldNotContain(z => z.Sortiername.StartsWith("Lohmann"));
+
+        // Austritt zurücknehmen (Kündigung zurückgezogen): über das Änderungsprotokoll, danach ist sie wieder dabei
+        var d2 = t.Dienst(db2, Demodaten.Vorfuehrperson, Heute);
+        var austritt = (await d2.LetzterAustrittAsync(petra, A)).ShouldNotBeNull();
+        var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero));
+        await new Aenderungsprotokoll(db2, new FesteAusfuehrung(Demodaten.Vorfuehrperson), zeit).ZuruecknehmenAsync(austritt, "Kündigung zurückgezogen", A);
+        (await d2.ListeAsync(new(2027, 1, 1), abbruch: A)).ShouldContain(z => z.Sortiername.StartsWith("Lohmann"));
+        (await d2.LetzterAustrittAsync(petra, A)).ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Geburtsdatum_korrigieren_Geschlecht_und_Status_ab_Datum()
+    {
+        t.SicherstellenOderUeberspringen();
+        var lena = await PersonAsync("Kemper", "Lena");
+        var ida = await PersonAsync("Brinkmann", "Ida");
+        await using var db = t.Neu();
+        var d = t.Dienst(db, Demodaten.Vorfuehrperson, Heute);
+        var kern = await db.Gueltig<Personenkern>(Heute).SingleAsync(k => k.PersonId == lena, A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => d.KernAendernAsync(lena, kern.Geburtsdatum.AddDays(1), kern.Geschlecht, Heute, Erfassungsart.Korrektur, null, A))).Grundcode.ShouldBe("GRUND_FEHLT");
+        (await Should.ThrowAsync<FachlicherFehler>(() => d.KernAendernAsync(lena, kern.Geburtsdatum.AddDays(1), kern.Geschlecht, Heute, Erfassungsart.AenderungAbDatum, null, A))).Grundcode.ShouldBe("GEBURT_NUR_KORREKTUR");
+        await d.KernAendernAsync(lena, kern.Geburtsdatum.AddDays(1), kern.Geschlecht, Heute, Erfassungsart.Korrektur, "Tippfehler im Antrag", A);
+        (await db.Gueltig<Personenkern>(kern.Geburtsdatum.AddDays(1)).SingleAsync(k => k.PersonId == lena, A)).Geburtsdatum.ShouldBe(kern.Geburtsdatum.AddDays(1));
+        await d.KernAendernAsync(lena, kern.Geburtsdatum.AddDays(1), Geschlecht.Divers, Heute.AddDays(3), Erfassungsart.AenderungAbDatum, null, A);
+        (await db.Gueltig<Personenkern>(Heute).SingleAsync(k => k.PersonId == lena, A)).Geschlecht.ShouldBe(kern.Geschlecht);
+        (await db.Gueltig<Personenkern>(Heute.AddDays(3)).SingleAsync(k => k.PersonId == lena, A)).Geschlecht.ShouldBe(Geschlecht.Divers);
+
+        // Sorge der Eltern beginnt mit Idas Geburt: ein späteres Geburtsdatum passt nicht dazu
+        var idaKern = await db.Gueltig<Personenkern>(Heute).SingleAsync(k => k.PersonId == ida, A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => d.KernAendernAsync(ida, idaKern.Geburtsdatum.AddDays(10), idaKern.Geschlecht, Heute, Erfassungsart.Korrektur, "x", A))).Grundcode.ShouldBe("SORGE_VOR_GEBURT");
+
+        await d.StatusAendernAsync(lena, Mitgliedsstatus.Ruhend, Heute.AddDays(5), true, A);
+        (await db.Gueltig<Mitgliedschaft>(Heute).Where(m => m.PersonId == lena).Select(m => m.Status).ToListAsync(A)).ShouldNotContain(Mitgliedsstatus.Ruhend);
+        (await db.Gueltig<Mitgliedschaft>(Heute.AddDays(5)).Where(m => m.PersonId == lena).Select(m => m.Status).ToListAsync(A)).ShouldAllBe(s => s == Mitgliedsstatus.Ruhend);
+        (await Should.ThrowAsync<FachlicherFehler>(() => d.StatusAendernAsync(lena, Mitgliedsstatus.Ruhend, Heute.AddDays(6), true, A))).Grundcode.ShouldBe("UNVERAENDERT");
     }
 }

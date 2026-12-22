@@ -9,6 +9,7 @@
 @inject Webkern.Sicherheit.Zugaenge Anmeldung
 @inject NavigationManager Navigation
 @inject VereinPerfekt.Application.Personen.FamilienDienst Familie
+@inject VereinPerfekt.Application.Kern.Aenderungsprotokoll Protokoll
 
 @* Akte einer Person: Mitgliedschaften, Funktionen, Familie, Kontakt und Datenhistorie (UC-203, FA-201, FA-209, FA-210). *@
 <PageTitle>@(akte?.Name?.Anzeigename ?? "Person") – VereinPerfekt</PageTitle>
@@ -29,6 +30,37 @@
                     </form>
                 </Dialogfenster>
             }
+            @if (letzterAustritt is { } va)
+            {
+                <Dialogfenster Knopf="Austritt zurücknehmen" Titel="Austritt zurücknehmen" Erklaerung="Zum Beispiel, wenn die Kündigung zurückgezogen wurde. Die Mitgliedschaften laufen weiter, als hätte es den Austritt nie gegeben; im Änderungsprotokoll bleibt beides sichtbar.">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Protokoll.ZuruecknehmenAsync(va, zuruckGrund ?? string.Empty))" @onsubmit:preventDefault>
+                        <label>Grund <input required maxlength="200" @bind="zuruckGrund" placeholder="z. B. Kündigung zurückgezogen" /></label>
+                        <button type="submit">Zurücknehmen</button>
+                    </form>
+                </Dialogfenster>
+            }
+            @if (akte.Mitgliedschaften.Any(m => m.Bis is null || m.Bis > Dienst.Heute))
+            {
+                <Dialogfenster Knopf="Status" Titel="Mitgliedsstatus ändern">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.StatusAendernAsync(PersonId, status, statusAb, ueberall))" @onsubmit:preventDefault>
+                        <label>Status <select @bind="status">@foreach (var s in Enum.GetValues<Mitgliedsstatus>()) { <option value="@s">@Anzeige.Text(s)</option> }</select></label>
+                        <label>gilt ab <input type="date" required @bind="statusAb" /></label>
+                        <label class="auswahl"><input type="checkbox" @bind="ueberall" /> auch in allen Abteilungen und Gruppen</label>
+                        <button type="submit">Status speichern</button>
+                    </form>
+                </Dialogfenster>
+            }
+            <Dialogfenster Knopf="Geburtstag und Geschlecht" Titel="Geburtsdatum und Geschlecht">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KernAendernAsync(PersonId, geburtsdatum, geschlecht, kernAb, kernArt, kernGrund))" @onsubmit:preventDefault>
+                    <label class="auswahl"><input type="radio" name="kernart" checked="@(kernArt == Erfassungsart.Korrektur)" @onchange="() => kernArt = Erfassungsart.Korrektur" /> Korrektur (war schon immer so, z. B. Tippfehler)</label>
+                    <label class="auswahl"><input type="radio" name="kernart" checked="@(kernArt == Erfassungsart.AenderungAbDatum)" @onchange="() => kernArt = Erfassungsart.AenderungAbDatum" /> Geschlecht ändert sich ab einem Tag</label>
+                    <label>Geburtsdatum <input type="date" required @bind="geburtsdatum" disabled="@(kernArt == Erfassungsart.AenderungAbDatum)" /></label>
+                    <label>Geschlecht <select @bind="geschlecht">@foreach (var g in Enum.GetValues<Geschlecht>()) { <option value="@g">@Anzeige.Text(g)</option> }</select></label>
+                    @if (kernArt == Erfassungsart.AenderungAbDatum) { <label>gilt ab <input type="date" required @bind="kernAb" /></label> }
+                    <label>Grund @(kernArt == Erfassungsart.Korrektur ? "(Pflicht)" : "(optional)") <input @bind="kernGrund" /></label>
+                    <button type="submit">Speichern</button>
+                </form>
+            </Dialogfenster>
             <Dialogfenster Knopf="Name ändern">
                 <form class="formular" @onsubmit="NameAendernAsync" @onsubmit:preventDefault>
                     <label>Vorname <input @bind="vorname" required /></label>
@@ -184,6 +216,13 @@
     private VereinPerfekt.Application.Identitaet.Zugangsangaben? zugang;
     private string kennung = "";
     private string? zugangslink;
+    private Guid? letzterAustritt;
+    private string? zuruckGrund, kernGrund;
+    private Mitgliedsstatus status;
+    private DateOnly statusAb, kernAb, geburtsdatum;
+    private bool ueberall = true;
+    private Geschlecht geschlecht;
+    private Erfassungsart kernArt = Erfassungsart.Korrektur;
 
     protected override async Task LadenAsync()
     {
@@ -204,6 +243,9 @@
             zugang = await Zugaenge.ZugangAsync(PersonId);
             kennung = zugang is null ? await Zugaenge.VorschlagAsync(PersonId) : "";
             familie = await Familie.PflegeAsync(PersonId);
+            letzterAustritt = await Dienst.LetzterAustrittAsync(PersonId);
+            (geburtsdatum, geschlecht, kernAb, statusAb, kernGrund, zuruckGrund) = (akte.Kern?.Geburtsdatum ?? default, akte.Kern?.Geschlecht ?? default, Dienst.Heute, Dienst.Heute, null, null);
+            status = akte.Mitgliedschaften.FirstOrDefault(m => m.Art == Einheitsart.Verein)?.Status ?? Mitgliedsstatus.Aktiv;
         }
         if (pflege is { } p && p.PersonId == PersonId)
         {

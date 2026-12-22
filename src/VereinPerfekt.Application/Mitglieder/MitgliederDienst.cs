@@ -291,7 +291,100 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         db.Anwenden(aenderung);
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit(art == Erfassungsart.Korrektur ? "Name korrigiert." : $"Name gilt ab {ab:dd.MM.yyyy}.",
-            new Folgeschritt("Datenhistorie ansehen", $"/personen/{personId}#historie", true));
+            new Folgeschritt("Datenhistorie ansehen", $"personen/{personId}#historie", true));
+    }
+
+    /// <summary>
+    /// Geburtsdatum und Geschlecht (Fahrplan „Kleineres“): Das Geburtsdatum lässt sich nur korrigieren, das Geschlecht auch ab einem Datum ändern
+    /// (z. B. Änderung des Geschlechtseintrags). Ein Geburtsdatum nach dem Beginn einer Sorgebeziehung oder Mitgliedschaft passt nicht.
+    /// </summary>
+    public async Task<NaechsteSchritte> KernAendernAsync(Guid personId, DateOnly geburtsdatum, Geschlecht geschlecht, DateOnly ab, Erfassungsart art, string? grund,
+        CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        if (art is not (Erfassungsart.AenderungAbDatum or Erfassungsart.Korrektur))
+        {
+            throw new FachlicherFehler("ART_UNGUELTIG", "Erlaubt sind „Änderung ab Datum“ und „Korrektur“.");
+        }
+
+        if (art == Erfassungsart.Korrektur && string.IsNullOrWhiteSpace(grund))
+        {
+            throw new FachlicherFehler("GRUND_FEHLT", "Eine Korrektur braucht einen Grund.");
+        }
+
+        if (geburtsdatum >= Heute || !Enum.IsDefined(geschlecht))
+        {
+            throw new FachlicherFehler("ANGABE_UNGUELTIG", "Bitte ein Geburtsdatum in der Vergangenheit und ein Geschlecht aus der Liste angeben.");
+        }
+
+        var versionen = await db.Q<Personenkern>().Where(k => k.PersonId == personId && k.ErsetztDurchId == null).ToListAsync(abbruch);
+        var bisher = versionen.FirstOrDefault(k => k.GiltAm(art == Erfassungsart.Korrektur ? Heute : ab)) ?? versionen.MaxBy(k => k.GueltigVon);
+        if (bisher is not null && art == Erfassungsart.AenderungAbDatum && bisher.Geburtsdatum != geburtsdatum)
+        {
+            throw new FachlicherFehler("GEBURT_NUR_KORREKTUR", "Das Geburtsdatum ändert sich nicht ab einem Tag; bitte „Korrektur“ wählen.");
+        }
+
+        if (bisher is not null && bisher.Geburtsdatum == geburtsdatum && bisher.Geschlecht == geschlecht)
+        {
+            return NaechsteSchritte.Mit("Es hat sich nichts geändert.");
+        }
+
+        var sorgeAb = await (from v in db.Q<Domain.Personen.Sorgebeziehungsversion>()
+                             join s in db.Q<Domain.Personen.Sorgebeziehung>() on v.SorgebeziehungId equals s.Id
+                             where s.KindId == personId && v.ErsetztDurchId == null
+                             select (DateOnly?)v.GueltigVon).MinAsync(abbruch);
+        if (sorgeAb is { } s0 && s0 < geburtsdatum)
+        {
+            throw new FachlicherFehler("SORGE_VOR_GEBURT", $"Die Sorgebeziehung beginnt am {s0:dd.MM.yyyy}, also vor diesem Geburtsdatum. Bitte zuerst die Familie prüfen.");
+        }
+
+        var vorgang = db.NeuerVorgang(art == Erfassungsart.Korrektur ? "Geburtsdatum oder Geschlecht korrigiert" : "Geschlecht geändert", ausfuehrung, zeit,
+            string.IsNullOrWhiteSpace(grund) ? null : grund.Trim());
+        // Korrektur: vom Geburtstag an, wie es schon immer war. Änderung: ab dem Tag.
+        var von = art == Erfassungsart.Korrektur ? new[] { geburtsdatum }.Concat(versionen.Select(v => v.GueltigVon)).Min() : ab;
+        db.Anwenden(Zeitachse.Setzen(versionen, new Personenkern { PersonId = personId, Geburtsdatum = geburtsdatum, Geschlecht = geschlecht }, von, null, vorgang, art));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit(art == Erfassungsart.Korrektur ? "Geburtsdatum und Geschlecht korrigiert." : $"Geschlecht gilt ab {ab:dd.MM.yyyy}.",
+            new Folgeschritt("Datenhistorie ansehen", $"personen/{personId}#historie", true));
+    }
+
+    /// <summary>Status der Mitgliedschaft (aktiv, passiv, ruhend …) ab einem Tag, im Verein und auf Wunsch in allen Abteilungen.</summary>
+    public async Task<NaechsteSchritte> StatusAendernAsync(Guid personId, Mitgliedsstatus status, DateOnly ab, bool ueberall, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        if (!Enum.IsDefined(status))
+        {
+            throw new FachlicherFehler("STATUS_UNGUELTIG", "Bitte einen Status aus der Liste wählen.");
+        }
+
+        var (verein, _) = await VereinAsync(ab, abbruch);
+        var alle = await db.Q<Mitgliedschaft>().Where(m => m.PersonId == personId && m.ErsetztDurchId == null && (ueberall || m.EinheitId == verein)).ToListAsync(abbruch);
+        var betroffen = alle.GroupBy(m => m.EinheitId).Where(g => g.Any(m => m.GiltAm(ab) && m.Status != status)).ToList();
+        if (betroffen.Count == 0)
+        {
+            throw new FachlicherFehler(alle.Any(m => m.GiltAm(ab)) ? "UNVERAENDERT" : "KEINE_MITGLIEDSCHAFT",
+                alle.Any(m => m.GiltAm(ab)) ? "Der Status ist schon so." : $"Am {ab:dd.MM.yyyy} besteht keine Mitgliedschaft.");
+        }
+
+        var vorgang = db.NeuerVorgang("Mitgliedsstatus geändert", ausfuehrung, zeit, Anzeige.Text(status));
+        foreach (var g in betroffen)
+        {
+            // bis zum geplanten Ende (Austritt) bleibt es dabei
+            var bis = g.Where(m => m.GiltAm(ab)).Select(m => m.GueltigBis).Single();
+            db.Anwenden(Zeitachse.Setzen(g, new Mitgliedschaft { PersonId = personId, EinheitId = g.Key, Status = status }, ab, bis, vorgang, Erfassungsart.AenderungAbDatum));
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Status ab {ab:dd.MM.yyyy}: {Anzeige.Text(status)} ({betroffen.Count} {(betroffen.Count == 1 ? "Mitgliedschaft" : "Mitgliedschaften")}). Beiträge rechnen ab dann danach.");
+    }
+
+    /// <summary>Der letzte Austritt der Person, der sich noch zurücknehmen lässt (über das Änderungsprotokoll).</summary>
+    public async Task<Guid?> LetzterAustrittAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        var vorgaenge = db.Q<Mitgliedschaft>().Where(m => m.PersonId == personId).Select(m => m.ErfasstDurchId);
+        return await db.Q<Vorgang>().Where(v => v.Art == "Austritt" && vorgaenge.Contains(v.Id) && !db.Q<Vorgang>().Any(z => z.NimmtZurueckId == v.Id))
+            .OrderByDescending(v => v.Zeitpunkt).Select(v => (Guid?)v.Id).FirstOrDefaultAsync(abbruch);
     }
 
     /// <summary>Austritt zum Datum (UC-204): beendet alle laufenden Mitgliedschaften; Funktionen bleiben und werden als Folgeschritt angeboten.</summary>
@@ -314,10 +407,10 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
         await db.SaveChangesAsync(abbruch);
         var hatFunktionen = await db.Q<Funktion>().AnyAsync(f => f.PersonId == personId && f.ErsetztDurchId == null && (f.GueltigBis == null || f.GueltigBis > zum), abbruch);
-        var schritte = new List<Folgeschritt> { new("Akte öffnen", $"/personen/{personId}", !hatFunktionen) };
+        var schritte = new List<Folgeschritt> { new("Akte öffnen", $"personen/{personId}", !hatFunktionen) };
         if (hatFunktionen)
         {
-            schritte.Insert(0, new Folgeschritt("Funktionen der Person prüfen", $"/personen/{personId}#funktionen", true));
+            schritte.Insert(0, new Folgeschritt("Funktionen der Person prüfen", $"personen/{personId}#funktionen", true));
         }
 
         // FA-1603: Was noch bei der Person ist, soll zurück, bevor sie weg ist
@@ -326,7 +419,7 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
                               where a.PersonId == personId && a.BeendetDurchId == null
                               orderby s.Bezeichnung
                               select new { s.Id, s.Bezeichnung }).ToListAsync(abbruch);
-        schritte.AddRange(geliehen.Select(g => new Folgeschritt($"Rückgabe klären: {g.Bezeichnung}", $"/inventar/{g.Id}")));
+        schritte.AddRange(geliehen.Select(g => new Folgeschritt($"Rückgabe klären: {g.Bezeichnung}", $"inventar/{g.Id}")));
         return new NaechsteSchritte($"Austritt zum {zum:dd.MM.yyyy} erfasst.{(geliehen.Count > 0 ? $" Noch ausgeliehen: {string.Join(", ", geliehen.Select(g => g.Bezeichnung))}." : "")}", schritte);
     }
 
