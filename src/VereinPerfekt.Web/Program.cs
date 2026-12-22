@@ -86,15 +86,7 @@ builder.Services.AddCascadingAuthenticationState();
 // Webschutz aus webkern: Sicherheitsheader, CSP, Rate-Limit für öffentliche Pfade; eingebetteter Mitgliedsantrag nur für eingetragene Websites.
 builder.Services.AddWebschutz(builder.Configuration, o =>
 {
-    o.OeffentlichePfade.Add(VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Pfad);
-    o.OeffentlichePfade.Add("/fundbuero/verlust");
-    o.OeffentlichePfade.Add("/o");   // Mangel melden über den QR-Code
-    o.OeffentlichePfade.Add("/m");   // kurze Monitor-Codes nicht durchprobieren lassen
-    o.OeffentlichePfade.Add(Kalenderdateien.Pfad);
-    o.OeffentlichePfade.Add(Laufdateien.Pfad);
-    o.OeffentlichePfade.Add(MollieAnbieter.Meldepfad);
-    o.OeffentlichePfade.Add(Einlassschnittstelle.Kartenpfad);
-    o.OeffentlichePfade.Add(Shopdateien.Pfad);
+    Abrufgrenzen.Eintragen(o);
     o.OhneCache.Add(Shopdateien.Pfad + "/bestellung");
     o.OhneCache.Add(Shopdateien.Pfad + "/bestellungen");
     o.OhneCache.Add(Shopdateien.Pfad + "/ausgabe");
@@ -116,6 +108,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OhneCache.Add("/maengel");
     o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;
 });
+builder.Services.AddAbrufgrenzen(builder.Configuration);   // höhere Grenzen für Geräte und Zuschauende vor Ort
 Webkern.Oberflaeche.Botschutz.BotschutzErweiterungen.AddBotschutz(builder.Services);
 builder.Services.AddDataProtection().SetApplicationName("VereinPerfekt").PersistKeysToFileSystem(new DirectoryInfo(schluesselOrdner));
 
