@@ -1,0 +1,16 @@
+@page "/ablage"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Ablage
+@using Webkern.Oberflaeche.Components.Ablage
+@inject AblageDienst Dienst
+
+@* Dateiablage je Abteilung, Gruppe und Gremium (UC-1803); alles Weitere im Baustein aus webkern. *@
+<PageTitle>Ablage – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Ablage" Unterzeile="Dateien Ihrer Abteilungen, Gruppen und Gremien" />
+<Dateiablage Quelle="Dienst" Ordner="Ordner" Ordneradresse="@(o => o is { } id ? $"ablage?ordner={id}" : "ablage")" Dateiadresse="@((id, n) => $"ablage/datei/{id}" + (n is { } v ? $"?version={v}" : ""))"
+             Vertraulichfrage="Nur für die Leitung sichtbar" />
+
+@code {
+    [SupplyParameterFromQuery(Name = "ordner")] private Guid? Ordner { get; set; }
+}

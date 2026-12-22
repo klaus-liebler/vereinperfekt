@@ -2,6 +2,7 @@
   <!-- Fachmodell ohne Abhängigkeiten (Regel aus VhsPerfekt); Ausnahme: die reinen Rechenbausteine für Ferien und Feiertage, Räume und Gegenstände, Auswertungen, Auslagen, Jahresplan, Freigaben, Abstimmungen, Zahlungsverkehr, Personen und Zustellung. -->
   <ItemGroup>
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Abstimmungen\Webkern.Abstimmungen.csproj" />
+    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Ablage\Webkern.Ablage.csproj" />
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Ablauf\Webkern.Ablauf.csproj" />
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Auslagen\Webkern.Auslagen.csproj" />
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Personen\Webkern.Personen.csproj" />

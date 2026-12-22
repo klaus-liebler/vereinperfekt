@@ -132,6 +132,7 @@ public static class Registrierung
         dienste.AddScoped<AnwesenheitDienst>();
         dienste.AddScoped<VertretungDienst>();
         dienste.AddScoped<AbwesenheitDienst>();
+        dienste.AddScoped<Application.Ablage.AblageDienst>();
         dienste.AddScoped<BesetzungDienst>();
         dienste.AddScoped<GastDienst>();
         dienste.AddScoped<TrainingDienst>();

@@ -107,6 +107,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - **Migrationen, zwingend vor dem ersten produktiven Einsatz** (WK-502; Klaus, 22.12.2026: bis dahin zurückgestellt, solange nur mit der Demodatenbank gearbeitet wird und vieles im Fluss ist): Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
 - Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im
   Fensterumschlag prüfen; Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.
+- Ablage: Speicherplatz je Verein begrenzen oder anzeigen, Inhalte durchsuchen, Freigabelinks nach außen; Datenbanksicherung mit vielen Dateien messen.
 - Abwesenheit: Termine, die erst nach der Meldung angelegt werden, sagt das System noch nicht ab; Abmelden durch die Leitung für andere; ausprobieren mit Screenreader.
 - Rundschreiben: gestaltete Mail mit Bild in Outlook, Gmail und Apple Mail ansehen; Editor mit Screenreader und auf echten Handys; Löschfrist für Bilder im Archiv festlegen.
 - Mailversand über SMTP mit einem echten Mailserver prüfen (bisher nur Aufbau der Mail und Umleitung getestet).

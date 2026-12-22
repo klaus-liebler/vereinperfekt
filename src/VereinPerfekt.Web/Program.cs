@@ -200,6 +200,7 @@ app.MapEinbettungsSeiten();
 app.MapKalenderabo();
 app.MapTeilhabe();
 app.MapFinanzen();
+app.MapAblage();
 app.MapVersammlungen();
 app.MapFeld();
 app.MapLive();
