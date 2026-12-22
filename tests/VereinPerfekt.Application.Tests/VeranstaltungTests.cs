@@ -67,6 +67,39 @@ public class VeranstaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Ueberfaelliges_wird_erst_angemahnt_und_geht_dann_an_den_Vorstand()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (lena, ute, jonas) = (await AlsAsync(db, "lena.kemper"), await AlsAsync(db, "ute.hoffmann"), await AlsAsync(db, "jonas.brinkmann"));
+        var anna = await PersonAsync(db, "lena.kemper");
+        Aufgabenentwurf Neu(string text, DateOnly frist, Guid? wer, Rolle? rolle = null) => new(null, null, null, text, null, frist, rolle, wer);
+        await jonas.A.AnlegenAsync(Neu("Verzug gestern", Heute.AddDays(-1), anna), A);
+        await jonas.A.AnlegenAsync(Neu("Verzug lange", Heute.AddDays(-7), anna), A);
+        await lena.A.AnlegenAsync(Neu("Verzug privat", Heute.AddDays(-30), anna), A);
+
+        async Task<List<string>> LiegtAsync(AufgabenDienst d) => (await d.KorbAsync(A)).Weitergegeben.Select(z => z.Angaben.Text).Where(x => x.StartsWith("Verzug", StringComparison.Ordinal)).ToList();
+        (await LiegtAsync(ute.A)).ShouldBe(["Verzug lange"]);
+        (await LiegtAsync(lena.A)).ShouldBeEmpty();
+
+        (await jonas.A.VerzugMeldenAsync(A)).ShouldBeGreaterThanOrEqualTo(3);
+        (await jonas.A.VerzugMeldenAsync(A)).ShouldBe(0);
+        var gestern = await db.Q<Aufgabe>().SingleAsync(a => a.Text == "Verzug gestern", A);
+        (gestern.ErinnertDurchId is not null, gestern.WeitergegebenDurchId is null).ShouldBe((true, true));
+        (await db.Q<Aufgabe>().SingleAsync(a => a.Text == "Verzug privat", A)).ErinnertDurchId.ShouldBeNull();
+
+        // Neue Frist durch den Vorstand: weg von der Liste, und die nächste Überschreitung zählt neu
+        var lange = (await ute.A.KorbAsync(A)).Weitergegeben.Single(z => z.Angaben.Text == "Verzug lange");
+        await ute.A.AendernAsync(lange.Id, lange.Angaben with { FesteFrist = Heute.AddDays(3) }, A);
+        (await LiegtAsync(ute.A)).ShouldBeEmpty();
+        (await db.Q<Aufgabe>().SingleAsync(a => a.Id == lange.Id, A)).WeitergegebenDurchId.ShouldBeNull();
+
+        var protokoll = new Aenderungsprotokoll(db, new FesteAusfuehrung(await PersonAsync(db, "ute.hoffmann")), Zeit);
+        (await protokoll.HeuteAutomatischAsync(A)).ShouldNotBeNull().ShouldContain(l => l.Was == "An überfällige Aufgaben erinnert");
+        (await new Aenderungsprotokoll(db, new FesteAusfuehrung(anna), Zeit).HeuteAutomatischAsync(A)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Gremiensitzung_sehen_nur_Mitglieder_des_Gremiums_und_die_Leitung()
     {
         t.SicherstellenOderUeberspringen();

@@ -49,6 +49,19 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
         return await ZeilenAsync(vorgaenge, abbruch);
     }
 
+    /// <summary>Was die Automatik heute getan hat, für die Startseite (UC-1802); leer ohne Leserecht am Protokoll.</summary>
+    public async Task<IReadOnlyList<Automatiklauf>?> HeuteAutomatischAsync(CancellationToken abbruch = default)
+    {
+        if (!(await DarfEinsehenAsync(abbruch)).Erlaubt)
+        {
+            return null;
+        }
+
+        var ab = Vereinszeit.Zeitpunkt(Heute.ToDateTime(TimeOnly.MinValue));
+        return (await db.Q<Vorgang>().AsNoTracking().Where(v => v.Kanal == Kanal.Automatik && v.Zeitpunkt >= ab).Select(v => new { v.Art, v.Zeitpunkt, v.Regel, v.Grund }).ToListAsync(abbruch))
+            .Select(v => new Automatiklauf(v.Art, Vereinszeit.Lokal(v.Zeitpunkt), v.Regel, v.Grund)).ToList();
+    }
+
     /// <summary>Eine Zeile, z. B. für die Rückfrage vor dem Zurücknehmen.</summary>
     public async Task<Protokollzeile> ZeileAsync(Guid id, CancellationToken abbruch = default)
     {

@@ -67,6 +67,16 @@ public class Aufgabe : BeendbarerArbeitsdatensatz
 
     public Vorgang? ErledigtDurch { get; set; }
 
+    /// <summary>Überfällig und schon angemahnt; eine neue Frist oder Zuständigkeit setzt beides zurück.</summary>
+    public Guid? ErinnertDurchId { get; set; }
+
+    public Vorgang? ErinnertDurch { get; set; }
+
+    /// <summary>Der Vorstand hat Bescheid bekommen. Ob er die Aufgabe sieht, rechnet <see cref="Aufgabenregeln.Verzug"/>.</summary>
+    public Guid? WeitergegebenDurchId { get; set; }
+
+    public Vorgang? WeitergegebenDurch { get; set; }
+
     public bool Erledigt => ErledigtDurchId is not null;
 }
 
@@ -76,6 +86,23 @@ public static class Aufgabenregeln
     public const int VorlaufTage = 14;
 
     public const int HoechstensTage = 730;
+
+    private static readonly Webkern.Ablauf.Verzugsregel Regel = new();
+
+    /// <summary>Tage nach der Frist, bis der Vorstand die Aufgabe sieht.</summary>
+    public static int WeitergebenNach => Regel.WeitergebenNach;
+
+    /// <summary>Verzug einer offenen Aufgabe (UC-1801). Was sich jemand selbst vorgenommen hat, geht niemanden sonst etwas an.</summary>
+    /// <param name="a">Aufgabe.</param>
+    /// <param name="frist">Frist laut <see cref="Frist"/>.</param>
+    /// <param name="heute">Stichtag.</param>
+    /// <param name="angelegtVon">Wer sie angelegt hat.</param>
+    /// <param name="ohneZustaendige">Weder eine Person noch jemand mit der Rolle.</param>
+    public static Webkern.Ablauf.Verzugsstufe Verzug(Aufgabe a, DateOnly? frist, DateOnly heute, Guid? angelegtVon, bool ohneZustaendige)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        return a.Erledigt || (a.Ebene is null && a.PersonId is { } p && p == angelegtVon) ? Webkern.Ablauf.Verzugsstufe.Keiner : Regel.Stufe(frist, heute, ohneZustaendige);
+    }
 
     public static DateOnly? Frist(Aufgabe a, DateOnly? veranstaltungstag)
     {

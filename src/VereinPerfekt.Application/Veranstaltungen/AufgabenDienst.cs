@@ -89,9 +89,10 @@ internal sealed record Aufgabenbezug(Veranstaltung Veranstaltung, Guid? PunktId,
 public sealed record Aufgabenentwurf(Guid? VeranstaltungId, Guid? PunktId, Veranstaltungsebene? Ebene, string Text, int? Fristtage, DateOnly? FesteFrist, Rolle? Rolle, Guid? PersonId);
 
 /// <param name="InVertretung">Gehört jemandem, der abwesend ist und den die angemeldete Person vertritt (UC-709).</param>
+/// <param name="Weitergegeben">Überfällig und deshalb beim Vorstand (UC-1801).</param>
 /// <param name="RolleUnbesetzt">Für die Rolle ist niemand eingetragen: Der Korb bleibt liegen.</param>
 public sealed record Aufgabenzeile(Guid Id, Aufgabenentwurf Angaben, string? Punkt, string? Veranstaltung, DateOnly? Frist, string? Person, bool RolleUnbesetzt, bool Erledigt,
-    string? ErledigtVon, DateTimeOffset? ErledigtAm, bool Ueberfaellig, bool Meine, bool ImKorb, bool Abhaken, bool Aendern, Sprungziel? Ziel = null, bool InVertretung = false);
+    string? ErledigtVon, DateTimeOffset? ErledigtAm, bool Ueberfaellig, bool Meine, bool ImKorb, bool Abhaken, bool Aendern, Sprungziel? Ziel = null, bool InVertretung = false, bool Weitergegeben = false);
 
 /// <summary>Worum es bei einer allgemeinen Aufgabe geht, höchstens eines davon.</summary>
 public sealed record Aufgabenanlass(Guid? OrganisationId = null, Guid? FoerderantragId = null);
@@ -100,7 +101,8 @@ public sealed record Fortschritt(Veranstaltungsebene Ebene, int Erledigt, int Ge
 
 public sealed record Checkliste(IReadOnlyList<Aufgabenzeile> Zeilen, IReadOnlyList<Fortschritt> Fortschritt, bool Leiten);
 
-public sealed record Aufgabenkorb(IReadOnlyList<Aufgabenzeile> Meine, IReadOnlyList<Aufgabenzeile> Koerbe, IReadOnlyList<Aufgabenzeile> Vergeben, IReadOnlyList<Personenwahl> Waehlbar, bool DarfVergeben);
+/// <param name="Weitergegeben">Nur für den Vorstand: was andere liegen lassen.</param>
+public sealed record Aufgabenkorb(IReadOnlyList<Aufgabenzeile> Meine, IReadOnlyList<Aufgabenzeile> Koerbe, IReadOnlyList<Aufgabenzeile> Weitergegeben, IReadOnlyList<Aufgabenzeile> Vergeben, IReadOnlyList<Personenwahl> Waehlbar, bool DarfVergeben);
 
 /// <summary>
 /// Aufgaben (FA-1805): Checkliste einer Veranstaltung (FA-1409), Aufgabenkorb der eigenen Rollen und „Heute“ sind Sichten auf dieselben Zeilen.
@@ -131,14 +133,14 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var vergeben = await db.Q<Aufgabe>().Where(a => a.Ebene == null && a.BeendetDurchId == null && a.AngelegtDurch.HandelndePersonId == ich && (a.PersonId == null || a.PersonId != ich)
             && (a.ErledigtDurchId == null || a.ErledigtDurch!.Zeitpunkt > seit)).ToListAsync(abbruch);
         var darf = await DarfVergebenAsync(ich, abbruch);
-        return new(Sortiert(offen.Where(z => z.Meine || z.InVertretung)), Sortiert(offen.Where(z => z.ImKorb)), Sortiert(await ZeilenAsync(vergeben, false, abbruch)), darf ? await AlleAsync(abbruch) : [], darf);
+        return new(Sortiert(offen.Where(z => z.Meine || z.InVertretung)), Sortiert(offen.Where(z => z.ImKorb)), Sortiert(offen.Where(z => z.Weitergegeben)), Sortiert(await ZeilenAsync(vergeben, false, abbruch)), darf ? await AlleAsync(abbruch) : [], darf);
     }
 
     private static List<Aufgabenzeile> Sortiert(IEnumerable<Aufgabenzeile> zeilen) => zeilen.OrderBy(z => z.Erledigt).ThenBy(z => z.Frist ?? DateOnly.MaxValue).ToList();
 
     /// <summary>Was auf „Heute“ steht: eigene Aufgaben und die Körbe der eigenen Rollen ab zwei Wochen vor der Frist.</summary>
     internal async Task<IReadOnlyList<Aufgabenzeile>> HeuteAsync(CancellationToken abbruch) =>
-        Sortiert((await ZeilenAsync(await OffeneAsync(Angemeldet(), abbruch), false, abbruch)).Where(z => (z.Meine || z.InVertretung || z.ImKorb) && Aufgabenregeln.AufHeute(z.Frist, Heute)));
+        Sortiert((await ZeilenAsync(await OffeneAsync(Angemeldet(), abbruch), false, abbruch)).Where(z => (z.Meine || z.InVertretung || z.ImKorb || z.Weitergegeben) && Aufgabenregeln.AufHeute(z.Frist, Heute)));
 
     /// <summary>Offene Aufgaben der Person und ihrer Rollen, ohne abgesagte Veranstaltungen und gestrichene Programmpunkte.</summary>
     private async Task<List<Aufgabe>> OffeneAsync(Guid ich, CancellationToken abbruch)
@@ -147,14 +149,89 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var fuer = await VertretenAsync(ich, abbruch);
         var offen = await db.Q<Aufgabe>().Where(a => a.BeendetDurchId == null && a.ErledigtDurchId == null
             && (a.PersonId == ich || (a.PersonId != null && fuer.Contains(a.PersonId.Value)) || (a.PersonId == null && a.Rolle != null && rollen.Contains(a.Rolle)))).OrderBy(a => a.Reihenfolge).ToListAsync(abbruch);
+        if ((await LeitungAsync(abbruch)).Contains(ich))
+        {
+            offen = offen.Concat((await VerzugAsync(abbruch)).Where(x => x.Stufe == Verzugsstufe.Weitergeben).Select(x => x.A)).DistinctBy(a => a.Id).ToList();
+        }
+
         var bezug = await Aufgabenbezug.VeranstaltungenAsync(db, offen, abbruch);
         return offen.Where(a => bezug.GetValueOrDefault(a.Id) is not { Gestrichen: true }).ToList();
     }
+
+    /// <summary>An wen Liegengebliebenes geht.</summary>
+    private async Task<HashSet<Guid>> LeitungAsync(CancellationToken abbruch) =>
+        [.. await db.Gueltig<Funktion>(Heute).Where(f => f.Rolle == Rolle.Vorstand || f.Rolle == Rolle.Geschaeftsfuehrung).Select(f => f.PersonId).Distinct().ToListAsync(abbruch)];
+
+    /// <summary>Alle überfälligen Aufgaben des Vereins mit ihrer Stufe und denen, die sie erledigen könnten.</summary>
+    private async Task<List<(Aufgabe A, Verzugsstufe Stufe, IReadOnlyCollection<Guid> Zustaendige)>> VerzugAsync(CancellationToken abbruch)
+    {
+        var offen = await db.Q<Aufgabe>().Include(a => a.AngelegtDurch).Where(a => a.BeendetDurchId == null && a.ErledigtDurchId == null && (a.FesteFrist < Heute || a.Fristtage != null)).ToListAsync(abbruch);
+        var bezug = await Aufgabenbezug.VeranstaltungenAsync(db, offen, abbruch);
+        offen = offen.Where(a => bezug.GetValueOrDefault(a.Id) is not { Gestrichen: true } && Aufgabenregeln.Frist(a, bezug.GetValueOrDefault(a.Id)?.Veranstaltung.Datum) < Heute).ToList();
+        var koerbe = await RollenpersonenAsync(offen.Where(a => a.Rolle is not null).Select(a => (a.Rolle!.Value, bezug.GetValueOrDefault(a.Id)?.Veranstaltung.EinheitId)).Distinct().ToList(), abbruch);
+        return offen.Select(a =>
+        {
+            var v = bezug.GetValueOrDefault(a.Id)?.Veranstaltung;
+            IReadOnlyCollection<Guid> wer = a.PersonId is { } p ? [p] : a.Rolle is { } r ? koerbe[(r, v?.EinheitId)] : [];
+            return (a, Aufgabenregeln.Verzug(a, Aufgabenregeln.Frist(a, v?.Datum), Heute, a.AngelegtDurch.HandelndePersonId, wer.Count == 0), wer);
+        }).Where(x => x.Item2 != Verzugsstufe.Keiner).ToList();
+    }
+
+    /// <summary>
+    /// Automatik (UC-1801): mahnt Überfälliges einmal bei den Zuständigen an und sagt nach einer Woche dem Vorstand Bescheid. Läuft stündlich,
+    /// schreibt nur tagsüber. Je Person eine Mitteilung, auch bei mehreren Aufgaben.
+    /// </summary>
+    public async Task<int> VerzugMeldenAsync(CancellationToken abbruch = default)
+    {
+        if (Vereinszeit.Lokal(zeit.GetUtcNow()).Hour is < 9 or >= 20)
+        {
+            return 0;
+        }
+
+        var alle = await VerzugAsync(abbruch);
+        var mahnen = alle.Where(x => x.A.ErinnertDurchId is null && x.Zustaendige.Count > 0).ToList();
+        var weiter = alle.Where(x => x.Stufe == Verzugsstufe.Weitergeben && x.A.WeitergegebenDurchId is null).ToList();
+        if (mahnen.Count > 0)
+        {
+            var vorgang = db.AutomatikVorgang("An überfällige Aufgaben erinnert", "Frist abgelaufen", zeit);
+            vorgang.Grund = Anzahl(mahnen.Count);
+            var abwesend = await AbwesendeAsync(abbruch);
+            var je = mahnen.SelectMany(x => x.Zustaendige).Select(p => Abwesenheitsregeln.Vertretung(p, Heute, abwesend) ?? p).GroupBy(p => p).ToDictionary(g => g.Key, g => g.Count());
+            foreach (var g in je.GroupBy(x => x.Value))
+            {
+                await postausgang.PushEinstellenAsync(vorgang, g.Select(x => x.Key).ToList(), "Frist abgelaufen",
+                    g.Key == 1 ? "Eine Aufgabe ist überfällig." : $"{g.Key} Aufgaben sind überfällig.", "aufgaben", "Aufgabe überfällig", abbruch);
+            }
+
+            foreach (var x in mahnen)
+            {
+                (x.A.ErinnertDurch, x.A.ErinnertDurchId) = (vorgang, vorgang.Id);
+            }
+        }
+
+        if (weiter.Count > 0)
+        {
+            var vorgang = db.AutomatikVorgang("Überfällige Aufgaben an den Vorstand gegeben", $"{Aufgabenregeln.WeitergebenNach} Tage überfällig oder niemand zuständig", zeit);
+            vorgang.Grund = Anzahl(weiter.Count);
+            await postausgang.PushEinstellenAsync(vorgang, await LeitungAsync(abbruch), "Aufgaben bleiben liegen",
+                weiter.Count == 1 ? "Eine überfällige Aufgabe braucht eine Entscheidung." : $"{weiter.Count} überfällige Aufgaben brauchen eine Entscheidung.", "aufgaben", "Aufgabe weitergegeben", abbruch);
+            foreach (var x in weiter)
+            {
+                (x.A.WeitergegebenDurch, x.A.WeitergegebenDurchId) = (vorgang, vorgang.Id);
+            }
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        return mahnen.Count + weiter.Count;
+    }
+
+    private static string Anzahl(int n) => n == 1 ? "1 Aufgabe" : $"{n} Aufgaben";
 
     private async Task<List<Aufgabenzeile>> ZeilenAsync(IReadOnlyCollection<Aufgabe> aufgaben, bool leiten, CancellationToken abbruch)
     {
         var ich = Angemeldet();
         var fuer = await VertretenAsync(ich, abbruch);
+        var leitung = (await LeitungAsync(abbruch)).Contains(ich);
         var bezug = await Aufgabenbezug.VeranstaltungenAsync(db, aufgaben, abbruch);
         var anlaesse = await AnlaesseAsync(aufgaben, abbruch);
         var vorgangIds = aufgaben.Select(a => a.ErledigtDurchId).OfType<Guid>().Concat(aufgaben.Where(a => a.Ebene is null).Select(a => a.AngelegtDurchId)).ToList();
@@ -169,11 +246,13 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             var (meine, korb) = (a.PersonId == ich, a.PersonId is null && rolle?.Contains(ich) == true);
             var vertritt = a.PersonId is { } wessen && fuer.Contains(wessen);
             var eigene = a.Ebene is null && vorgaenge[a.AngelegtDurchId].HandelndePersonId == ich;
+            var angelegtVon = a.Ebene is null ? vorgaenge[a.AngelegtDurchId].HandelndePersonId : null;
+            var weiter = leitung && b?.Gestrichen != true && Aufgabenregeln.Verzug(a, frist, Heute, angelegtVon, a.PersonId is null && rolle is not { Count: > 0 }) == Verzugsstufe.Weitergeben;
             var v = a.ErledigtDurchId is { } e ? vorgaenge[e] : null;
             return new Aufgabenzeile(a.Id, new(b?.Veranstaltung.Id, b?.PunktId, a.Ebene, a.Text, a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId), b?.Punkt, b?.Veranstaltung.Name, frist,
                 a.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : null, a.PersonId is null && rolle?.Count == 0, a.Erledigt, v?.HandelndePersonId is { } w ? namen.GetValueOrDefault(w) : null, v?.Zeitpunkt,
-                !a.Erledigt && frist < Heute, meine, korb, (leiten || meine || vertritt || korb || eigene) && b?.Gestrichen != true, leiten || eigene,
-                (a.FoerderantragId ?? a.OrganisationId) is { } ziel ? anlaesse[ziel] : null, vertritt);
+                !a.Erledigt && frist < Heute, meine, korb, (leiten || meine || vertritt || korb || eigene || weiter) && b?.Gestrichen != true, leiten || eigene || weiter,
+                (a.FoerderantragId ?? a.OrganisationId) is { } ziel ? anlaesse[ziel] : null, vertritt, weiter);
         }).ToList();
     }
 
@@ -323,6 +402,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         {
             await VolljaehrigAsync(ich, abbruch);
             a.PersonId = ich;
+            NeuMahnen(a);
             a.GeaendertVon(db.NeuerVorgang("Aufgabe übernommen", ausfuehrung, zeit));
             await db.SaveChangesAsync(abbruch);
         }
@@ -346,6 +426,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         a.PersonId = null;
+        NeuMahnen(a);
         a.GeaendertVon(db.NeuerVorgang("Aufgabe abgegeben", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         return Schritte(null, $"„{a.Text}“ ist abgegeben.");
@@ -400,8 +481,16 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             }
         }
 
+        if ((a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId) != (e.Fristtage, e.FesteFrist, e.Rolle, e.PersonId))
+        {
+            NeuMahnen(a);
+        }
+
         (a.Text, a.Ebene, a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId) = (text, e.Ebene, e.Fristtage, e.FesteFrist, e.Rolle, e.PersonId);
     }
+
+    /// <summary>Neue Frist oder Zuständigkeit: Die nächste Überschreitung wird wieder gemeldet.</summary>
+    private static void NeuMahnen(Aufgabe a) => (a.ErinnertDurch, a.ErinnertDurchId, a.WeitergegebenDurch, a.WeitergegebenDurchId) = (null, null, null, null);
 
     private Task<List<Abwesenheitszeit>> AbwesendeAsync(CancellationToken abbruch) =>
         db.Q<Domain.Termine.Abwesenheit>().Where(a => a.BeendetDurchId == null && a.Von <= Heute && a.Bis >= Heute).Select(a => new Abwesenheitszeit(a.PersonId, a.Von, a.Bis, a.VertretendePersonId)).ToListAsync(abbruch);
@@ -434,7 +523,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var bezug = (await Aufgabenbezug.VeranstaltungenAsync(db, [a], abbruch)).GetValueOrDefault(id);
         var leiten = bezug is { Gestrichen: false } && (await veranstaltungen.LeitenAsync(bezug.Veranstaltung, abbruch)).Erlaubt;
         var z = (await ZeilenAsync([a], leiten, abbruch))[0];
-        return z.Meine || z.InVertretung || z.ImKorb || z.Aendern ? (a, z) : throw Unbekannt();
+        return z.Meine || z.InVertretung || z.ImKorb || z.Weitergegeben || z.Aendern ? (a, z) : throw Unbekannt();
     }
 
     private async Task<(Aufgabe A, Aufgabenzeile Zeile)> ZumAendernAsync(Guid id, CancellationToken abbruch)

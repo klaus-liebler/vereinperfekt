@@ -8,8 +8,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
-| UC-1801 | Aufgabenkörbe je Rolle mit Übernehmen, Zuweisen, Eskalation, Vertretung (aus VhsPerfekt) | alle Funktionsträger | – | 0 |
-| UC-1802 | Startseite zeigt „Heute automatisch erledigt“ (Beitragserinnerungen, Fristen, Jubiläen) | Vorstand | Protokoll öffnen | 0 |
+| UC-1801 | ✅ Aufgabenkörbe je Rolle mit Übernehmen, Zuweisen, Eskalation, Vertretung (aus VhsPerfekt). Eskalation (22.12.2026): Einen Tag nach der Frist werden die Zuständigen erinnert, nach sieben Tagen (ohne Zuständige sofort) sieht der Vorstand die Aufgabe und kann sie neu vergeben. Eine neue Frist oder Zuständigkeit beginnt von vorn. Was sich jemand selbst vorgenommen hat, geht nicht weiter | alle Funktionsträger | – | 0 |
+| UC-1802 | ✅ Startseite zeigt „Heute automatisch erledigt“ (Erinnerungen, Fristen, Löschungen), gleiche Läufe zusammengefasst | Vorstand | Protokoll öffnen | 0 |
 | UC-1803 | ✅ Dokumentenablage je Abteilung, Gruppe und Gremium mit Rechten (Muster FraktionPerfekt) | Funktionsträger, lesend alle Mitglieder | – | 1 |
 | UC-1804 | Amtsübergabe: neue Kassenwartin übernimmt Rollen, Aufgaben und Zugänge zum Stichtag | Vorstand | alte Rollen beenden | 1 |
 

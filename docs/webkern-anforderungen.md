@@ -57,7 +57,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-908 | ✅ | `Rueckweg` |
 | WK-909 | ✅ | webkern |
 | WK-910 | ✅ | `Auswahlfeld` |
-| WK-911 | ⚠️ | „Heute“ vorhanden; „Heute automatisch erledigt“ fehlt, obwohl Q-03 es nennt |
+| WK-911 | ✅ | „Heute“ mit Zu-/Absage und Zu tun; „Heute automatisch erledigt“ für Vorstand und Geschäftsführung (`AutomatischErledigt`) |
 | WK-912 | ✅ | `Hauptmenue`, Test |
 | WK-913 | ✅ | `BefehleTests` |
 | WK-914 | ⚠️ | „Auswertungen“ und „Eigene Auswertungen“ sind zwei Menüpunkte |
@@ -90,12 +90,12 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 
 | Nr. | Stand | Umsetzung / offen |
 |---|---|---|
-| WK-1101 | ⚠️ | Automatik schreibt Vorgänge; keine Übersicht am Tag |
+| WK-1101 | ⚠️ | Automatik schreibt Vorgänge, Übersicht des Tages auf der Startseite, alles im Änderungsprotokoll; am betroffenen Gegenstand nicht überall sichtbar |
 | WK-1102 | ⚠️ | Beitragslauf mit Freigabe; Automatiken nicht einzeln einstellbar |
 | WK-1103 | ⚠️ | Vorschau bei Beitrag, Einzug und Import; kein Trockenlauf |
 | WK-1104 | ⚠️ | Mail und Push über den Postausgang (`Webkern.Post`), Nachrichtentext nachlesbar; Architekturtest fehlt |
 | WK-1105 | ✅ | `ScheinbareZustellung` und `Mail:Umleitung` |
-| WK-1106 | ⚠️ | Korb, Frist, Übernehmen ja; Vertretung bei Abwesenheit ja; keine Eskalation, Aufgaben entstehen kaum aus Regeln |
+| WK-1106 | ⚠️ | Korb, Frist, Übernehmen, Vertretung bei Abwesenheit und Weitergabe bei Verzug ja; Aufgaben entstehen kaum aus Regeln |
 | WK-1107 | ⚠️ | Textvorlagen mit Platzhaltern und Vorschau nur für Rundschreiben |
 | WK-1108 | ⚠️ | Versand holt in Schritten nach; nach dem letzten Fehlversuch keine aktive Meldung gefunden |
 | WK-1109 | ✅ | Abweichungen am Feld, tatsächlicher Spielablauf |

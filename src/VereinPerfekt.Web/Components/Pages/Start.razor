@@ -137,6 +137,11 @@ else if (ansicht is { } a)
     </section>
     </div>
 
+    @if (automatik is not null)
+    {
+        <Webkern.Oberflaeche.Components.Aktionen.AutomatischErledigt Laeufe="automatik" Protokoll="verwaltung/protokoll" />
+    }
+
     <details class="aufs-handy">
         <summary>VereinPerfekt aufs Handy holen</summary>
         <p><button type="button" data-installieren hidden>App installieren</button></p>
@@ -152,6 +157,7 @@ else if (ansicht is { } a)
     private HeuteAnsicht? ansicht;
     private NaechsteSchritte? schritte;
     private string? fehler;
+    private IReadOnlyList<Automatiklauf>? automatik;
     private readonly List<Zahl> zahlen = [];
     private readonly List<(Guid Id, string Titel, Webkern.Auswertung.Auswertungsantwort Antwort)> kacheln = [];
 
@@ -163,6 +169,8 @@ else if (ansicht is { } a)
     [Inject] private MitgliederDienst Mitglieder { get; set; } = default!;
 
     [Inject] private VereinPerfekt.Application.Finanzen.ZahlungsDienst Zahlungen { get; set; } = default!;
+
+    [Inject] private Aenderungsprotokoll Protokoll { get; set; } = default!;
 
     [Inject] private Webkern.Auswertung.Auswertungsdienst Auswertungen { get; set; } = default!;
 
@@ -186,6 +194,7 @@ else if (ansicht is { } a)
                 }
 
                 zahlen.Add(new("Termine", $"{ansicht.Termine.Count}", $"bis {ansicht.Heute.AddDays(HeuteDienst.Vorschautage):dd.MM.}", "#termine", ansicht.Termine.Count));
+                automatik = await Protokoll.HeuteAutomatischAsync();
                 // Eigene Auswertungen als Kachel (FA-1705); nacheinander, alle teilen sich die Datenbankverbindung
                 foreach (var g in (await Auswertungen.GespeicherteAsync()).Where(g => g is { Eigen: true, Kachel: true }))
                 {

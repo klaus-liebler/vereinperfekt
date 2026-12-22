@@ -220,7 +220,13 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             .Select(t => new ZuTun($"Einladung: {t.Titel} am {t.Datum:dd.MM.}, bitte bis {Vereinszeit.Lokal(t.RueckmeldungBis!.Value):dd.MM.} antworten", t.Link)));
 
         // Gespeicherte Aufgaben (FA-1805); alles andere hier ist berechnet
-        aufgaben.AddRange((await aufgabenDienst.HeuteAsync(abbruch)).Select(z => new ZuTun(
+        var gespeichert = (await aufgabenDienst.HeuteAsync(abbruch)).ToLookup(z => z.Weitergegeben && !z.Meine && !z.ImKorb && !z.InVertretung);
+        if (gespeichert[true].Count() is > 0 and var liegen)
+        {
+            aufgaben.Add(new(liegen == 1 ? "1 überfällige Aufgabe bleibt liegen, bitte entscheiden" : $"{liegen} überfällige Aufgaben bleiben liegen, bitte entscheiden", "aufgaben"));
+        }
+
+        aufgaben.AddRange(gespeichert[false].Select(z => new ZuTun(
             (z.ImKorb ? $"{Anzeige.Text(z.Angaben.Rolle!.Value)}: " : z.InVertretung ? $"Für {z.Person}: " : "") + z.Angaben.Text + (z.Veranstaltung is { } v ? $" ({v})" : "")
             + (z.Frist is { } f ? z.Ueberfaellig ? $", überfällig seit {f:dd.MM.}" : $", bis {f:dd.MM.}" : ""),
             z.Angaben.VeranstaltungId is { } id ? $"veranstaltungen/{id}#aufgabe-{z.Id}" : z.Ziel?.Adresse ?? "aufgaben")));

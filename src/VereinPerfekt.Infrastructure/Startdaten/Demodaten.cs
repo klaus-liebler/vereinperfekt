@@ -924,6 +924,9 @@ public static class Demodaten
     /// <summary>Vergütung: Nina Rolfes hat den Vormonat noch nicht abgerechnet, Lena Kemper wartet auf die Freigabe, der Monat davor ist freigegeben.</summary>
     private static void Verguetung(Datenbank db, DateOnly tag, Guid inklusionsteam, Guid tischtennis, Guid ute, Guid petra, Guid nina, Guid lena)
     {
+        // Bleibt liegen: zeigt die Weitergabe an den Vorstand (UC-1801)
+        db.Add(Neu(new Aufgabe { Text = "Schlüsselliste der Trainerinnen und Trainer abgleichen", FesteFrist = tag.AddDays(-9), PersonId = lena }, V(db, "Aufgabe angelegt", Zeitpunkt(tag.AddDays(-30)), petra)));
+
         var ab = new DateOnly(tag.Year - 1, 1, 1);
         var v = V(db, "Vergütung vereinbart", Zeitpunkt(tag.AddDays(-80)), ute);
         Guid Stufe(string name, Qualifikation? nachweis, int cent)

@@ -37,10 +37,10 @@
     {
         k = await Dienst.KorbAsync();
         vergeben = [.. k.Vergeben.Select(z => z.Id)];
-        zeilen = [.. k.Meine.Concat(k.Koerbe).Concat(k.Vergeben).DistinctBy(z => z.Id)];
+        zeilen = [.. k.Meine.Concat(k.Koerbe).Concat(k.Weitergegeben).Concat(k.Vergeben).DistinctBy(z => z.Id).OrderBy(z => z.Erledigt).ThenBy(z => z.Frist ?? DateOnly.MaxValue)];
     }
 
     private Task<bool> TunAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () => (await aktion()).Ohne("aufgaben"));
 
-    private IEnumerable<string> Listen(Aufgabenzeile z) => new[] { z.Meine ? "meine" : null, z.InVertretung ? "in Vertretung" : null, z.ImKorb ? "im Korb meiner Rolle" : null, vergeben.Contains(z.Id) ? "von mir vergeben" : null }.OfType<string>();
+    private IEnumerable<string> Listen(Aufgabenzeile z) => new[] { z.Meine ? "meine" : null, z.InVertretung ? "in Vertretung" : null, z.ImKorb ? "im Korb meiner Rolle" : null, z.Weitergegeben ? "liegt beim Vorstand" : null, vergeben.Contains(z.Id) ? "von mir vergeben" : null }.OfType<string>();
 }
