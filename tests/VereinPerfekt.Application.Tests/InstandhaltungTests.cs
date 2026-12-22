@@ -45,6 +45,29 @@ public class InstandhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         db.Q<Postausgangseintrag>().Where(p => p.Betreff!.StartsWith(anfang) && p.EmpfaengerPersonId != null).Select(p => p.EmpfaengerPersonId!.Value).Distinct().ToListAsync(A);
 
     [Fact]
+    public async Task Raum_beenden_erst_ohne_Teile_und_spaetere_Termine()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var jonas = await AlsAsync(db, "jonas.brinkmann");
+        var lager = (await jonas.R.SpeichernAsync(null, new("Altes Lager", Raumart.Raum, null, null, null, null, null), A)).Wert;
+        var ecke = (await jonas.R.SpeichernAsync(null, new("Altes Lager, Ecke", Raumart.Raum, lager, null, null, null, null), A)).Wert;
+        (await GrundcodeAsync(() => jonas.R.BeendenAsync(lager, Heute, null, A))).ShouldBe("HAT_TEILE");
+        await jonas.R.BeendenAsync(ecke, Heute, null, A);
+        (await GrundcodeAsync(() => jonas.R.BeendenAsync(lager, Heute.AddDays(-5), null, A))).ShouldBe("RUECKWIRKEND");
+        await jonas.R.BeendenAsync(lager, Heute, "abgerissen", A);
+        (await db.Gueltig<Raumangaben>(Heute.AddDays(1)).AnyAsync(r => r.RaumId == lager || r.RaumId == ecke, A)).ShouldBeFalse();
+        (await db.Gueltig<Raumangaben>(Heute).AnyAsync(r => r.RaumId == lager, A)).ShouldBeTrue();
+
+        // Ein Raum mit regelmäßigem Training endet nicht einfach
+        var belegt = await db.Q<Regelterminangaben>().Where(a => a.RaumId != null && a.ErsetztDurchId == null && a.GueltigBis == null).Select(a => a.RaumId!.Value).FirstAsync(A);
+        (await GrundcodeAsync(() => jonas.R.BeendenAsync(belegt, Heute, null, A))).ShouldBe("HAT_TERMINE");
+        var lena = await AlsAsync(db, "lena.kemper");
+        (await GrundcodeAsync(() => lena.R.BeendenAsync(belegt, Heute, null, A))).ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task Ohne_Anmeldung_melden_und_nur_Zustaendige_sehen_Foto_und_Kontakt()
     {
         t.SicherstellenOderUeberspringen();

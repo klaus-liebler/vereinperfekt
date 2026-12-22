@@ -20,6 +20,13 @@
         @if (a.Pflegen.Erlaubt)
         {
             <Dialogfenster Knopf="Ändern" Titel="@($"{a.Raum.Pfad} ändern")"><Raumformular @key="a" Raum="a.Raum" Raeume="alle" Speichern="r => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(Id, r)).Folgeschritte)" /></Dialogfenster>
+            <Dialogfenster Knopf="Beenden" Titel="@($"{a.Raum.Pfad} beenden")" Erklaerung="Zum Beispiel, wenn die Halle abgerissen oder der Probenraum aufgegeben wird. Der Raum verschwindet danach aus Auswahl und Belegungsplan; frühere Termine bleiben.">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(Id, letzterTag, endeGrund))" @onsubmit:preventDefault>
+                    <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label>
+                    <label>Grund <input maxlength="200" @bind="endeGrund" /></label>
+                    <button type="submit" data-webkern-rueckfrage="Raum beenden?">Beenden</button>
+                </form>
+            </Dialogfenster>
         }
     }
 </Seitenkopf>
@@ -61,6 +68,8 @@
 
 @code {
     private Raumseite? a;
+    private DateOnly letzterTag = DateOnly.FromDateTime(DateTime.Today);
+    private string? endeGrund;
     private Instandhaltungsstand? stand;
     private Raumausstattung? raum;
     private IReadOnlyList<Merkmalzeile> katalog = [];

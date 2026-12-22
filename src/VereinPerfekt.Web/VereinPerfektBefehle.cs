@@ -30,6 +30,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Meine Daten", "meine-daten", "dsgvo auskunft gespeicherte daten pdf art 15 kinder", nummer: 18)
             .Ansicht("Änderungsprotokoll", "verwaltung/protokoll", "protokoll verlauf historie wer hat geändert zurücknehmen rückgängig versehen tippfehler", nummer: 19)
             .Ansicht("Textvorlagen", "verwaltung/textvorlagen", "vorlage rundschreiben mail text baustein serienmail", nummer: 65)
+            .Ansicht("Vereine und Firmen", "verwaltung/organisationen", "fremde vereine gastvereine gegner verband firma organisation umbenennen", nummer: 66)
             .Ansicht("Geburtstage", "geburtstage", "geburtstag gratulieren gruß freigeben", nummer: 28)
             .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23)
             .Ansicht("Teilhabe", "teilhabe", "inklusion teilhabeprofil unterstützung was hilft notfall hinweise freigabe", nummer: 24))

@@ -175,6 +175,91 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         return new(neu.RaumId, NaechsteSchritte.Mit($"{name} ist gespeichert.", new Folgeschritt("Belegungsplan ansehen", "training/belegung", true)));
     }
 
+    /// <summary>
+    /// Raum nach einem letzten Tag nicht mehr nutzen (Fahrplan „Kleineres“), z. B. Halle abgerissen, Probenraum aufgegeben. Teilflächen, spätere
+    /// Regeltermine, einzelne Termine und Reservierungen müssen vorher umziehen; laufende Betreuungen, Prüffristen, Merkmale und Kapazitäten enden mit.
+    /// </summary>
+    public async Task<NaechsteSchritte> BeendenAsync(Guid raumId, DateOnly letzterTag, string? grund, CancellationToken abbruch = default)
+    {
+        (await DarfPflegenAsync(abbruch)).Sicherstellen();
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        await db.SperrenAsync(Terminplanlader.Sperre, abbruch);
+        var ende = letzterTag.AddDays(1);
+        var versionen = await db.Q<Raumangaben>().Where(r => r.RaumId == raumId && r.ErsetztDurchId == null).ToListAsync(abbruch);
+        if (letzterTag < Heute.AddDays(-1))
+        {
+            throw new FachlicherFehler("RUECKWIRKEND", "Ein Raum endet frühestens gestern; Früheres bitte über das Änderungsprotokoll korrigieren.");
+        }
+
+        var name = (versionen.FirstOrDefault(v => v.GiltAm(letzterTag)) ?? throw new FachlicherFehler("RAUM_UNBEKANNT", $"Am {letzterTag:dd.MM.yyyy} gibt es diesen Raum nicht.")).Name;
+
+        bool Laeuft(BitemporaleVersion v) => v.GueltigBis is null || v.GueltigBis > ende;
+        var teile = await db.Q<Raumangaben>().Where(r => r.UebergeordneterRaumId == raumId && r.ErsetztDurchId == null).ToListAsync(abbruch);
+        if (teile.Where(Laeuft).Select(t => t.Name).Distinct().ToList() is { Count: > 0 } t)
+        {
+            throw new FachlicherFehler("HAT_TEILE", $"Zu {name} gehören danach noch: {string.Join(", ", t)}. Bitte zuerst beenden.");
+        }
+
+        var beginnEnde = new DateTimeOffset(ende.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var spaeter = new List<string>();
+        if (await db.Q<Regelterminangaben>().AnyAsync(a => a.RaumId == raumId && a.ErsetztDurchId == null && (a.GueltigBis == null || a.GueltigBis > ende), abbruch))
+        {
+            spaeter.Add("regelmäßige Termine");
+        }
+
+        if (await db.Q<Gruppentermin>().AnyAsync(g => g.RaumId == raumId && g.BeendetDurchId == null && (g.NeuesDatum ?? g.Datum) >= ende, abbruch))
+        {
+            spaeter.Add("einzelne Termine");
+        }
+
+        if (await db.Q<Raumreservierung>().AnyAsync(r => r.RaumId == raumId && r.BeendetDurchId == null && r.Ende > beginnEnde, abbruch))
+        {
+            spaeter.Add("Reservierungen");
+        }
+
+        if (spaeter.Count > 0)
+        {
+            throw new FachlicherFehler("HAT_TERMINE", $"In {name} gibt es nach dem {letzterTag:dd.MM.yyyy} noch {string.Join(", ", spaeter)}. Bitte zuerst in einen anderen Raum legen oder absagen.",
+                null, new("Belegungsplan öffnen", $"training/belegung?raum={raumId}"));
+        }
+
+        var vorgang = db.NeuerVorgang("Raum beendet", ausfuehrung, zeit, string.IsNullOrWhiteSpace(grund) ? name : $"{name}: {grund.Trim()}");
+        db.Anwenden(Zeitachse.Setzen(versionen, null, ende, null, vorgang, Erfassungsart.AenderungAbDatum));
+        var mitEnde = 0;
+        foreach (var d in await db.Q<Domain.Instandhaltung.Betreuung>().Where(x => x.RaumId == raumId && x.BeendetDurchId == null).ToListAsync(abbruch))
+        {
+            d.BeendetVon(vorgang);
+            mitEnde++;
+        }
+
+        foreach (var d in await db.Q<Domain.Instandhaltung.Prueffrist>().Where(x => x.RaumId == raumId && x.BeendetDurchId == null).ToListAsync(abbruch))
+        {
+            d.BeendetVon(vorgang);
+            mitEnde++;
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
+        var inventar = await db.Q<Domain.Inventar.Inventarstueck>().CountAsync(s => s.RaumId == raumId && s.BeendetDurchId == null, abbruch);
+        var maengel = await db.Q<Domain.Instandhaltung.Mangel>().CountAsync(m => m.RaumId == raumId && m.BeendetDurchId == null, abbruch);
+        var schritte = new List<Folgeschritt>();
+        if (inventar > 0)
+        {
+            schritte.Add(new($"{inventar} Inventarstück(e) einem anderen Raum zuordnen", "inventar", true));
+        }
+
+        if (maengel > 0)
+        {
+            schritte.Add(new($"{maengel} offene Mängel erledigen oder schließen", $"raeume/{raumId}"));
+        }
+
+        return new($"{name} endet mit dem {letzterTag:dd.MM.yyyy}.{(mitEnde > 0 ? $" {mitEnde} Betreuungen und Prüffristen enden mit." : "")}", schritte);
+    }
+
     /// <summary>Laufende und kommende Raumsperren.</summary>
     public async Task<IReadOnlyList<RaumsperreAnsicht>> SperrenAsync(CancellationToken abbruch = default)
     {

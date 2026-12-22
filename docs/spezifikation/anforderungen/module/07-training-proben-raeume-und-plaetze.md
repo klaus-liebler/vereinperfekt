@@ -30,6 +30,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
 | FA-708 | **Raumreservierung** (Klaus, 21.12.2026) ✅: Zeitraum, Zweck und verantwortliche Person; erscheint im Belegungsplan und prüft Teilflächen, Raumsperren, Termine und andere Reservierungen. Trainings bleiben Termine der Gruppe und werden nicht zusätzlich als Reservierung gespeichert. Offen: Verweis auf eine Veranstaltung | Soll | 2 |
 | FA-709 | **Kapazität und Ausstattung** (Klaus, 21.12.2026) ✅: Personenzahl je Nutzung (Training, Sitzreihen …) und ein eigener Merkmalskatalog je Verein (ja/nein, Auswahl, Zahl, Text), auf Wunsch auch für Teilflächen; die Suche nach einem Raum nutzt beides und nennt Unbekanntes als „nicht bekannt“ | Muss | 2 |
+| FA-710 | **Raum beenden** (22.12.2026) ✅: Auf der Raumseite beendet, wer Räume pflegt, einen Raum mit letztem Tag (frühestens gestern), z. B. nach Abriss oder Aufgabe des Probenraums. Teilflächen, spätere Regeltermine, einzelne Termine und Reservierungen müssen vorher weg (HAT_TEILE, HAT_TERMINE mit Verweis auf den Belegungsplan); Betreuungen und Prüffristen enden mit; Inventar dort und offene Mängel erscheinen als Folgeschritte | Muss | 1 |
 
 ## Regeln (umgesetzt in I4)
 

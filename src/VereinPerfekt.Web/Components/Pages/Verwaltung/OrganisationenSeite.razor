@@ -1,0 +1,45 @@
+@page "/verwaltung/organisationen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Verein
+@inject OrganisationenDienst Dienst
+
+@* Fremde Vereine, Verbände und Firmen: wo sie vorkommen, umbenennen (FA-232). *@
+<PageTitle>Vereine und Firmen – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Vereine und Firmen" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="Gastvereine, Verbände, Sponsoren und Förderer: einmal erfasst, überall dieselben" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is not null)
+{
+    <Datentabelle Bezeichnung="Vereine und Firmen" Zeilen="liste" Schluessel="o => o.Id" Kennung="o" Leer="Noch keine. Sie entstehen von selbst, z. B. mit der ersten Turniermeldung oder dem ersten Sponsor.">
+        <Spalten>
+            <Spalte Titel="Name" Wert="o => o.Name" Haupt />
+            <Spalte Titel="Ort" Wert="o => o.Ort" />
+            <Spalte Titel="Kommt vor in" Wert="o => o.Verwendung" Filterbar />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="o">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {o.Name}")">
+                    <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="umbenennen" @onclick="() => Bearbeiten(o)">Umbenennen</button>
+                </Aktionsmenue>
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+    <Dialogfenster Kennung="umbenennen" Titel="@($"„{bisher}“ umbenennen")" Erklaerung="Der neue Name gilt überall, wo die Organisation vorkommt, auch in früheren Turnieren und Spendenbescheinigungen der Liste. Was schon verschickt wurde, bleibt, wie es war.">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmbenennenAsync(id, name, ort))">
+            <label>Name <input required maxlength="200" @bind="name" /></label>
+            <label>Ort <input maxlength="100" @bind="ort" /></label>
+            <button type="submit">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private IReadOnlyList<Organisationszeile>? liste;
+    private Guid id;
+    private string name = "", bisher = "";
+    private string? ort;
+
+    protected override async Task LadenAsync() => liste = await Dienst.ListeAsync();
+
+    private void Bearbeiten(Organisationszeile o) => (id, name, ort, bisher) = (o.Id, o.Name, o.Ort, o.Name);
+}
