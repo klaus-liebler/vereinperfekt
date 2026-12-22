@@ -48,7 +48,7 @@ dotnet run --project src/VereinPerfekt.Web --launch-profile http   # http://loca
 
 Neue Ansicht = Befehl mit fester Nummer in `src/VereinPerfekt.Web/VereinPerfektBefehle.cs` (vergebene Nummern nie ändern) oder
 `Ausnehmen(...)`. Browserprüfung per Headless-Chrome, mobil mit 390 px. Nach neuen Seiten oder Bausteinen `node werkzeuge/rundgang.mjs`
-(Anwendung muss laufen): ruft als mehrere Konten alle Verweise ab. Bausteine, die nebeneinander auf einer Seite stehen, nicht beide selbst laden
+(Anwendung muss laufen): ruft als mehrere Konten alle Verweise ab und prüft Kennzahl-Kacheln mit `Treffer` (Zahl = Einträge am Ziel; Kachel und Ziel immer aus derselben Liste). Bausteine, die nebeneinander auf einer Seite stehen, nicht beide selbst laden
 lassen: Sie teilen sich eine Datenbankverbindung („second operation“); die Seite lädt und reicht die Daten weiter.
 
 ## Stand (20.12.2026)

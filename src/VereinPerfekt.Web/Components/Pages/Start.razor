@@ -37,7 +37,7 @@ else if (ansicht is { } a)
         <div class="kennzahlen">
             @foreach (var z in zahlen)
             {
-                <Kennzahl Name="@z.Name" Wert="@z.Wert" Zusatz="@z.Zusatz" Ziel="@z.Ziel" />
+                <Kennzahl Name="@z.Name" Wert="@z.Wert" Zusatz="@z.Zusatz" Ziel="@z.Ziel" Treffer="z.Treffer" />
             }
         </div>
     }
@@ -148,7 +148,8 @@ else if (ansicht is { } a)
     private string? fehler;
     private readonly List<Zahl> zahlen = [];
 
-    private sealed record Zahl(string Name, string Wert, string Zusatz, string Ziel);
+    /// <param name="Treffer">So viele Einträge zeigt das Ziel; Zahl und Ziel kommen immer aus derselben Liste.</param>
+    private sealed record Zahl(string Name, string Wert, string Zusatz, string Ziel, int? Treffer);
 
     [CascadingParameter] private Task<Microsoft.AspNetCore.Components.Authorization.AuthenticationState>? Anmeldung { get; set; }
 
@@ -166,15 +167,16 @@ else if (ansicht is { } a)
             if (Anmeldung is { } wer && Layout.Hauptmenue.Verwaltet((await wer).User) && (await Mitglieder.DarfLesenAsync()).Erlaubt)
             {
                 var liste = await Mitglieder.ListeAsync(ansicht.Heute);
-                zahlen.Add(new("Mitglieder", $"{liste.Count}", $"{liste.Count(m => m.Alter < 18)} unter 18 Jahren", "mitglieder"));
-                zahlen.Add(new("Zu tun", $"{ansicht.Aufgaben.Count}", "offene Punkte für mich", "aufgaben"));
+                zahlen.Add(new("Mitglieder", $"{liste.Count}", $"{liste.Count(m => m.Alter < 18)} unter 18 Jahren", "mitglieder", liste.Count));
+                // Zu tun und Termine stehen unten auf dieser Seite; die Aufgabenseite zeigt nur die gespeicherten Aufgaben, der Trainingsplan nur Gruppen
+                zahlen.Add(new("Zu tun", $"{ansicht.Aufgaben.Count}", "offene Punkte für mich", "#aufgaben", ansicht.Aufgaben.Count));
                 if ((await Zahlungen.DarfLesenAsync()).Erlaubt)
                 {
                     var offen = await Zahlungen.ForderungenAsync();
-                    zahlen.Add(new("Offene Forderungen", VereinPerfekt.Domain.Finanzen.Geld.Text(offen.Sum(f => f.OffenCent)), $"{offen.Count} Rechnungen, {offen.Count(f => f.Faellig < ansicht.Heute)} überfällig", "finanzen/offen"));
+                    zahlen.Add(new("Offene Forderungen", VereinPerfekt.Domain.Finanzen.Geld.Text(offen.Sum(f => f.OffenCent)), $"{offen.Count} Rechnungen, {offen.Count(f => f.Faellig < ansicht.Heute)} überfällig", "finanzen/offen", offen.Count));
                 }
 
-                zahlen.Add(new("Termine", $"{ansicht.Termine.Count(t => t.Datum < ansicht.Heute.AddDays(7))}", "in den nächsten 7 Tagen", "training"));
+                zahlen.Add(new("Termine", $"{ansicht.Termine.Count}", $"bis {ansicht.Heute.AddDays(HeuteDienst.Vorschautage):dd.MM.}", "#termine", ansicht.Termine.Count));
             }
         }
     }

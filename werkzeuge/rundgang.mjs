@@ -1,5 +1,6 @@
 // Rundgang: ruft als mehrere Demokonten und als Gast alle internen Verweise der laufenden Anwendung ab und meldet Seiten mit Fehlerstatus.
 // Findet Seiten, die nur für bestimmte Rollen abstürzen; ändert nichts (nur GET nach der Klick-Anmeldung der Entwicklung). Ohne weitere Pakete.
+// Prüft außerdem jede Kennzahl-Kachel mit data-treffer: Ihr Ziel muss genau so viele Einträge zeigen (Tabelle „Einträge: n“ oder Listenpunkte unter dem Anker).
 //
 // Aufruf: node werkzeuge/rundgang.mjs [server] [konto,konto,…]
 const [, , B = 'http://localhost:5310', konten = 'jonas.brinkmann,bernd.albers,anna.brinkmann,lena.kemper'] = process.argv;
@@ -40,6 +41,28 @@ async function anmelden(hole, kennung) {
   if (!a.ok || (await a.text()).includes(`data-kennung="${kennung}"`)) throw new Error(`Anmeldung als ${kennung} ging nicht (Status ${a.status})`);
 }
 
+/** Einträge, die eine Seite unter einem Anker (Listenpunkte bis zum Ende des Abschnitts) oder in ihrer Tabelle zeigt; null, wenn nicht erkennbar. */
+function eintraege(html, anker) {
+  if (anker) {
+    const i = html.indexOf(`id="${anker}"`);
+    if (i < 0) return 0;
+    const ende = html.indexOf('</section>', i);
+    return (html.slice(i, ende < 0 ? undefined : ende).match(/<li\b/g) ?? []).length;
+  }
+  const n = html.match(/Eintr(?:ä|&#xE4;)ge: (\d+)/);
+  return n ? Number(n[1]) : null;
+}
+
+async function kachelnPruefen(hole, pfad, html, fehler) {
+  for (const [kachel] of html.matchAll(/<a\b[^>]*class="kennzahl"[^>]*>/g)) {
+    const soll = kachel.match(/data-treffer="(\d+)"/)?.[1], ziel = entmaskt(kachel.match(/href="([^"]*)"/)?.[1] ?? '');
+    if (soll === undefined) continue;
+    const [seite, anker] = ziel.split('#');
+    const ist = eintraege(seite ? await (await hole(`${PFAD}/${seite}`)).text() : html, anker);
+    if (ist !== Number(soll)) fehler.push(`${pfad}: Kachel nach ${ziel} zeigt ${soll}, das Ziel ${ist ?? 'keine erkennbaren'} Einträge`);
+  }
+}
+
 async function rundgang(konto) {
   const hole = sitzung(), offen = [...START], gesehen = new Set(START), muster = new Map(), fehler = [];
   if (konto) await anmelden(hole, konto);
@@ -54,6 +77,7 @@ async function rundgang(konto) {
         seiten++;
         if (a.status >= 400) { fehler.push(`${a.status} ${pfad}`); continue; }
         if (!a.headers.get('content-type')?.includes('html')) continue;
+        await kachelnPruefen(hole, pfad, text, fehler);
         for (const [, verweis] of text.matchAll(/<a\b[^>]*\bhref="([^"#]+)/g)) {
           const u = new URL(entmaskt(verweis), B + '/');
           if (u.origin !== new URL(B).origin || /abmelden|\.(js|css)$/.test(u.pathname)) continue;
