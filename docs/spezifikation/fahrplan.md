@@ -84,6 +84,9 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   alle Ausgaben ins Protokoll gehören. Präsentation neu aufnehmen. Ferien-Vorschau als Tabelle, sobald die Datentabelle eine Vorauswahl kennt.
 - Dialoge (Q-32, 21.12.2026): alle rund 130 mit Vorleseprogramm und auf dem iPhone durchgehen; geöffnet wurden sie automatisch als drei Konten, abgesendet nur beispielhaft. Organigramm mit über 100 Einheiten ansehen. Präsentation „Vereinswoche“ neu aufnehmen, weil dort noch Klapp-Formulare zu sehen sind.
 - Rückfrage, Rückweg und Auswahlfeld (Q-29 bis Q-31, 21.12.2026): mit Vorleseprogramm, Bildschirmtastatur und iPhone prüfen; bei gleichen Namen Jahrgang oder Ort als Zusatz zeigen.
+- Änderungsprotokoll und Zurücknehmen (FA-216, FA-226, 22.12.2026): Abfrage über alle Verweise auf `Vorgang` mit einer echten Datenbank über viele Jahre auf Laufzeit prüfen;
+  Seite zeigt höchstens 2.000 Vorgänge. Zurücknehmen nur im Browser mit einem Auszahlungskonto ausprobiert. Leserecht für Abteilungsleitungen (nur ihre Personen) fehlt noch.
+- Geführte Touren durch die Oberfläche: **zurückgestellt** (Klaus, 22.12.2026).
 - **Stammdatenpflege und Ersteinrichtung** (Klaus, 21.12.2026): In einer leeren Datenbank gibt es weder Verein noch Zugang, und einiges entsteht nur über die Demodaten.
   Regel: Stammdaten nie löschen, sondern Gültigkeit beenden; Arbeitsdaten beenden. Vorschlag für Fehleingaben ohne Bezüge: „Zurücknehmen“ mit Grund (Version ersetzt,
   ohne neue Version), kein echtes Löschen. Reihenfolge:

@@ -195,7 +195,7 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
         static Historienzeile Zeile(string angabe, string wert, BitemporaleVersion v) =>
             new(angabe, wert, v.GueltigVon, v.GueltigBis, v.ErfasstDurch.Zeitpunkt, v.ErfasstDurch.Art, v.Erfassungsart, v.ErfasstDurch.Grund,
-                v.ErsetztDurchId is not null);
+                v.ErsetztDurchId is not null, v.ErfasstDurchId);
     }
 
     /// <summary>Nimmt ein Mitglied auf (UC-202): Person, Name, Kern, Mitgliedsnummer, Mitgliedschaft im Verein und in Abteilungen.</summary>

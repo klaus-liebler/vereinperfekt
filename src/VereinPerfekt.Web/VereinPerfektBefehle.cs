@@ -28,6 +28,7 @@ public static class VereinPerfektBefehle
             .Formular("Mitglieder importieren", "mitglieder/import", "mitgliederliste csv excel übernehmen umzug webling spg-verein commusic hochladen", nummer: 16)
             .Ansicht("Datenschutz", "verwaltung/datenschutz", "dsgvo anonymisieren löschen ehemalige auskunft art 15 17", nummer: 17)
             .Ansicht("Meine Daten", "meine-daten", "dsgvo auskunft gespeicherte daten pdf art 15 kinder", nummer: 18)
+            .Ansicht("Änderungsprotokoll", "verwaltung/protokoll", "protokoll verlauf historie wer hat geändert zurücknehmen rückgängig versehen tippfehler", nummer: 19)
             .Ansicht("Geburtstage", "geburtstage", "geburtstag gratulieren gruß freigeben", nummer: 28)
             .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23)
             .Ansicht("Teilhabe", "teilhabe", "inklusion teilhabeprofil unterstützung was hilft notfall hinweise freigabe", nummer: 24))

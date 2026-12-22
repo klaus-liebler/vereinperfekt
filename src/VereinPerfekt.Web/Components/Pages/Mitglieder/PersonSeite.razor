@@ -116,7 +116,10 @@
                 <Spalte Titel="Wert" Wert="h => h.Wert" Vertraulich />
                 <Spalte Titel="Gültig" Wert="h => h.Von" Filterbar="false" Context="h">@Zeitraum(h.Von, h.Bis)</Spalte>
                 <Spalte Titel="Erfasst" Wert="h => Vereinszeit.Lokal(h.Erfasst)" Breit Filterbar="false" />
-                <Spalte Titel="Vorgang" Wert="@(h => h.Grund is null ? h.Vorgang : $"{h.Vorgang} ({h.Grund})")" Breit Vertraulich />
+                <Spalte Titel="Vorgang" Wert="@(h => h.Grund is null ? h.Vorgang : $"{h.Vorgang} ({h.Grund})")" Breit Vertraulich Context="h">
+                    @if (freigabe is { Erlaubt: true }) { <a href="verwaltung/protokoll?v=@h.VorgangId" title="Im Änderungsprotokoll: vorher und nachher, zurücknehmen">@(h.Grund is null ? h.Vorgang : $"{h.Vorgang} ({h.Grund})")</a> }
+                    else { @(h.Grund is null ? h.Vorgang : $"{h.Vorgang} ({h.Grund})") }
+                </Spalte>
                 <Spalte Titel="Stand" Wert="@(h => h.Ersetzt ? "ersetzt" : Anzeige.Text(h.Erfassungsart))" Filterbar />
             </Spalten>
         </Datentabelle>

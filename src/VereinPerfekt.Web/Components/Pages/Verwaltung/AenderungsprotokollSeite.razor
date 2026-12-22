@@ -1,0 +1,104 @@
+@page "/verwaltung/protokoll"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@inject Aenderungsprotokoll Dienst
+
+@* Wer hat wann was geändert, mit Vorher/Nachher, und allgemeines Zurücknehmen (FA-216, FA-226). *@
+<PageTitle>Änderungsprotokoll – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Änderungsprotokoll" Zurueck="verwaltung/datenschutz" ZurueckText="Datenschutz" Unterzeile="Jede Änderung mit wer, wann, warum; Tippfehler und Versehen zurücknehmen">
+    <label class="auswahl">Zeitraum
+        <select @bind="tage" @bind:after="() => AusfuehrenAsync(null)">
+            <option value="7">7 Tage</option>
+            <option value="30">30 Tage</option>
+            <option value="90">90 Tage</option>
+            <option value="365">ein Jahr</option>
+        </select>
+    </label>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is not null)
+{
+    <Datentabelle Bezeichnung="Änderungsprotokoll" Zeilen="liste" Schluessel="z => z.Id" Kennung="p" Ausgabename="Änderungsprotokoll" Leer="In diesem Zeitraum wurde nichts geändert.">
+        <Spalten>
+            <Spalte Titel="Wann" Wert="z => Vereinszeit.Lokal(z.Zeitpunkt)" />
+            <Spalte Titel="Was" Kennung="art" Wert="z => z.Art" Haupt Filterbar />
+            <Spalte Titel="Wer" Kennung="wer" Wert="z => z.Wer" Filterbar />
+            <Spalte Titel="Woher" Kennung="kanal" Wert="z => Anzeige.Text(z.Kanal)" Filterbar />
+            <Spalte Titel="Grund" Wert="z => z.Grund" />
+            <Spalte Titel="Betroffen" Wert="z => z.Betroffen" />
+            <Spalte Titel="Stand" Kennung="stand" Wert="@(z => z.Stand ?? (z.Zuruecknehmen.Erlaubt ? "zurücknehmbar" : ""))" Filterbar />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {z.Art}")">
+                    @if (z.Betroffen.Length > 0)
+                    {
+                        <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="einzelheiten" @onclick="() => EinzelheitenAsync(z)">Vorher und nachher</button>
+                    }
+                    @if (z.Zuruecknehmen.Erlaubt)
+                    {
+                        <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="zuruecknehmen" @onclick="() => { ziel = z; grund = string.Empty; }">Zurücknehmen</button>
+                    }
+                    else
+                    {
+                        <button type="button" disabled title="@z.Zuruecknehmen.Text">Zurücknehmen</button>
+                    }
+                </Aktionsmenue>
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+    @* Dialoge auf der Seite: im Aktionsmenü schlössen sie sich mit dem Menü *@
+    <Dialogfenster Kennung="einzelheiten" Titel="@($"{ziel?.Art}: vorher und nachher")" NurLesen>
+        @if (details is null)
+        {
+            <p>Lädt …</p>
+        }
+        else if (details.Count == 0)
+        {
+            <p>Keine geänderten Angaben mit Gültigkeit; dieser Vorgang hat nur Ereignisse oder Arbeitsstände festgehalten (@ziel?.Betroffen).</p>
+        }
+        else
+        {
+            <table class="tabelle">
+                <thead><tr><th>Bereich</th><th>Wer oder was</th><th>Gültig</th><th>Angabe</th><th>Vorher</th><th>Nachher</th></tr></thead>
+                <tbody>
+                    @foreach (var d in details)
+                    {
+                        <tr><td>@d.Bereich</td><td>@d.Gegenstand</td><td>@d.Gueltig</td><td>@d.Angabe</td><td>@d.Vorher</td><td>@d.Nachher</td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+    </Dialogfenster>
+    <Dialogfenster Kennung="zuruecknehmen" Titel="@($"„{ziel?.Art}“ zurücknehmen")" Erklaerung="Die Angaben dieses Vorgangs werden ersetzt und der vorherige Stand gilt wieder. Nichts wird gelöscht; die Rücknahme steht selbst im Protokoll.">
+        <form @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuruecknehmenAsync(ziel!.Id, grund))">
+            <label>Grund <input type="text" @bind="grund" required placeholder="z. B. Tippfehler, falsche Person" /></label>
+            <button type="submit">Zurücknehmen</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private IReadOnlyList<Protokollzeile>? liste;
+    private IReadOnlyList<Protokolldetail>? details;
+    private Protokollzeile? ziel;
+    private int tage = 30;
+    private string grund = string.Empty;
+
+    [SupplyParameterFromQuery(Name = "v")] public Guid? Vorgang { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        liste = await Dienst.ListeAsync(tage);
+        if (Vorgang is { } v && liste.All(z => z.Id != v))
+        {
+            liste = [await Dienst.ZeileAsync(v), .. liste];
+        }
+    }
+
+    private async Task EinzelheitenAsync(Protokollzeile z)
+    {
+        (ziel, details) = (z, null);
+        details = await Dienst.DetailAsync(z.Id);
+    }
+}

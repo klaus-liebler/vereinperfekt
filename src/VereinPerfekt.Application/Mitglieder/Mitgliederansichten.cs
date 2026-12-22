@@ -36,4 +36,4 @@ public sealed record AkteBeziehung(Guid AnderePersonId, string AndererName, stri
 
 /// <summary>Eine Version in der Datenhistorie: Gültigkeit, Wissenszeit, Vorgang, ob ersetzt.</summary>
 public sealed record Historienzeile(string Angabe, string Wert, DateOnly Von, DateOnly? Bis, DateTimeOffset Erfasst, string Vorgang,
-    Erfassungsart Erfassungsart, string? Grund, bool Ersetzt);
+    Erfassungsart Erfassungsart, string? Grund, bool Ersetzt, Guid VorgangId = default);

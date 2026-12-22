@@ -51,6 +51,9 @@ public class Vorgang
     /// <summary>Pflicht bei Korrektur und Rückdatierung.</summary>
     public string? Grund { get; set; }
 
+    /// <summary>Bei einer Rücknahme (FA-226): der Vorgang, dessen Versionen dieser Vorgang ersetzt und dessen Vorgänger er wiederherstellt.</summary>
+    public Guid? NimmtZurueckId { get; set; }
+
     public static Vorgang Neu(string art, DateTimeOffset zeitpunkt, Kanal kanal, Guid? handelnd = null, string? grund = null, string? regel = null,
         Guid? zugangslink = null) =>
         new() { Art = art, Zeitpunkt = zeitpunkt, Kanal = kanal, HandelndePersonId = handelnd, Grund = grund, Regel = regel, ZugangslinkId = zugangslink };
