@@ -42,20 +42,20 @@
             <Spalte Titel="Stand" Wert="z => Stand(z)" Context="z">
                 @if (z.Hinweise.Count == 0 && (z.Leitungen.Count > 0 || !z.Pflegbar)) { <span class="status ok">aktiv</span> }
                 @foreach (var h in z.Hinweise) { <div><span class="status offen">@h</span></div> }
-                @if (z.Pflegbar && z.Leitungen.Count == 0) { <div><span class="status offen">ohne Leitung</span></div> }
+                @if (z.Pflegbar && z.Leitungen.Count == 0) { <div><span class="status offen">@(z.Art == Einheitsart.Gremium ? "ohne Mitglieder" : "ohne Leitung")</span></div> }
             </Spalte>
             <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
                 @if (z.DarfUnterebene.Erlaubt) { <button type="button" class="leise" aria-label="@($"Unterebene von {z.Name} anlegen")" title="Unterebene anlegen" @onclick="@(() => OeffnenAsync(z, "neu"))">+</button> }
-                @if (z.DarfAendern.Erlaubt || (zuordnen?.Erlaubt == true && z.Pflegbar))
+                @if (z.DarfAendern.Erlaubt || z.DarfAemter.Erlaubt || (zuordnen?.Erlaubt == true && z.Pflegbar))
                 {
                     <Aktionsmenue Beschriftung="@($"Aktionen für {z.Name}")">
                         @if (z.DarfAendern.Erlaubt)
                         {
                             <button type="button" @onclick="@(() => OeffnenAsync(z, "bearbeiten"))">Bearbeiten</button>
                             <button type="button" @onclick="@(() => OeffnenAsync(z, "umhaengen"))">Umhängen</button>
-                            <button type="button" @onclick="@(() => OeffnenAsync(z, "leitung"))">Leitung</button>
                         }
-                        @if (zuordnen?.Erlaubt == true) { <button type="button" @onclick="@(() => OeffnenAsync(z, "mitglieder"))">Mitglieder zuordnen</button> }
+                        @if (z.DarfAemter.Erlaubt) { <button type="button" @onclick="@(() => OeffnenAsync(z, "leitung"))">@Leitungswort(z)</button> }
+                        @if (zuordnen?.Erlaubt == true && z.Art != Einheitsart.Gremium) { <button type="button" @onclick="@(() => OeffnenAsync(z, "mitglieder"))">Mitglieder zuordnen</button> }
                         @if (z.DarfAendern.Erlaubt) { <button type="button" @onclick="@(() => OeffnenAsync(z, "aufloesen"))">Auflösen</button> }
                     </Aktionsmenue>
                 }
@@ -110,6 +110,14 @@
                     </form>
                     break;
                 case "leitung":
+                    @if (w.Art == Einheitsart.Verein)
+                    {
+                        <p class="fussnote">Ämter, die der Vorstand vergibt. Wählt laut Satzung die Versammlung, trägt das Wahlergebnis der Versammlung sie ein; Vorstand und Kassenprüfung immer dort.</p>
+                    }
+                    else if (w.Art == Einheitsart.Gremium)
+                    {
+                        <p class="fussnote">Wer hier eingetragen ist, wird zu Sitzungen eingeladen und stimmt mit ab. Gewählte Ämter kommen aus der Versammlung.</p>
+                    }
                     @if (w.Leitungen.Count > 0)
                     {
                         <ul class="fundliste">
@@ -120,7 +128,7 @@
                                     @if (l.Bis is null)
                                     {
                                         <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungBeendenAsync(w.Id, l.PersonId, l.Rolle, letzterTag))" @onsubmit:preventDefault>
-                                            <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label><button type="submit" class="leise" aria-label="@($"Leitung beenden: {l.Name}")">Beenden</button>
+                                            <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label><button type="submit" class="leise" aria-label="@($"{Anzeige.Text(l.Rolle)} beenden: {l.Name}")">Beenden</button>
                                         </form>
                                     }
                                 </li>
@@ -131,7 +139,7 @@
                         <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="leitung" Pflicht />
                         <label>Aufgabe <select @bind="rolle">@foreach (var r in GliederungsDienst.Rollen(w.Art)) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
                         <label>ab <input type="date" required @bind="ab" /></label>
-                        <button type="submit">Leitung eintragen</button>
+                        <button type="submit">Eintragen</button>
                     </form>
                     break;
                 case "mitglieder":
@@ -212,7 +220,7 @@
 
     private async Task OeffnenAsync(Gliederungszeile z, string was)
     {
-        if (was == "neu" ? !z.DarfUnterebene.Erlaubt : was == "mitglieder" ? zuordnen?.Erlaubt != true : !z.DarfAendern.Erlaubt)
+        if (was == "neu" ? !z.DarfUnterebene.Erlaubt : was == "mitglieder" ? zuordnen?.Erlaubt != true : was == "leitung" ? !z.DarfAemter.Erlaubt : !z.DarfAendern.Erlaubt)
         {
             return;
         }
@@ -236,17 +244,24 @@
         oeffnungen++;
     }
 
+    private static string Leitungswort(Gliederungszeile z) => z.Art switch
+    {
+        Einheitsart.Verein => "Ämter",
+        Einheitsart.Gremium => "Mitglieder des Gremiums",
+        _ => "Leitung",
+    };
+
     private static string Termintext(Gliederungstermin t) => string.Join(", ", new[] { t.Text, t.Raum, t.Hinweis }.OfType<string>());
 
     private static object Stand(Gliederungszeile z) =>
-        z.Hinweise.Count > 0 ? "Änderung geplant" : z.Pflegbar && z.Leitungen.Count == 0 ? "ohne Leitung" : "aktiv";
+        z.Hinweise.Count > 0 ? "Änderung geplant" : z.Pflegbar && z.Leitungen.Count == 0 ? (z.Art == Einheitsart.Gremium ? "ohne Mitglieder" : "ohne Leitung") : "aktiv";
 
     private string DialogTitel(Gliederungszeile z) => aktion switch
     {
         "neu" => "Neu anlegen",
         "bearbeiten" => $"{z.Name} bearbeiten",
         "umhaengen" => $"{z.Name} umhängen",
-        "leitung" => $"Leitung: {z.Name}",
+        "leitung" => $"{Leitungswort(z)}: {z.Name}",
         "mitglieder" => $"Mitglieder zuordnen: {z.Name}",
         _ => $"{z.Name} auflösen",
     };

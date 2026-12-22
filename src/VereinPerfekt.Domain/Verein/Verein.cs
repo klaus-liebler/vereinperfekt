@@ -94,6 +94,10 @@ public enum Rolle
     [Description("Sponsoring und Fundraising")]
     Sponsoring,
     Systemverwaltung,
+
+    /// <summary>Mitglied eines Gremiums ohne besonderes Amt, z. B. Beisitz im Festausschuss (FA-230).</summary>
+    [Description("Mitglied im Gremium")]
+    Gremiumsmitglied,
 }
 
 [Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(PersonId), nameof(EinheitId), nameof(Rolle))]

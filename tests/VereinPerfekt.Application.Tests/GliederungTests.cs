@@ -87,6 +87,45 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Aemter_ohne_Wahl_und_Gremien_vergibt_der_Vorstand()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var dienst = Dienst(db, Jonas);
+        var (lena, petra) = (await PersonAsync(db, "Kemper", "Lena"), await PersonAsync(db, "Lohmann", "Petra"));
+        var stand = await dienst.LadenAsync(A);
+        var verein = stand.VereinId;
+        stand.Zeilen[0].DarfAemter.Erlaubt.ShouldBeTrue();
+        stand.Zeilen[0].DarfAendern.Erlaubt.ShouldBeFalse();
+        stand.Zeilen[0].Leitungen.ShouldContain(l => l.Rolle == Rolle.Geschaeftsfuehrung);
+
+        // Amt im Verein ohne Wahl: Shop ab heute, später beendet; Vorstand und Kassenprüfung gibt es hier nicht
+        await dienst.LeitungEintragenAsync(verein, lena, Rolle.Shop, Heute, A);
+        (await db.Gueltig<Funktion>(Heute).AnyAsync(f => f.PersonId == lena && f.EinheitId == verein && f.Rolle == Rolle.Shop, A)).ShouldBeTrue();
+        (await FehlerAsync(() => dienst.LeitungEintragenAsync(verein, lena, Rolle.Vorstand, Heute, A))).ShouldBe("ROLLE_UNGUELTIG");
+        (await FehlerAsync(() => dienst.LeitungEintragenAsync(verein, lena, Rolle.Kassenpruefung, Heute, A))).ShouldBe("ROLLE_UNGUELTIG");
+        await dienst.LeitungBeendenAsync(verein, lena, Rolle.Shop, Heute.AddDays(30), A);
+        (await db.Gueltig<Funktion>(Heute.AddDays(31)).AnyAsync(f => f.PersonId == lena && f.Rolle == Rolle.Shop, A)).ShouldBeFalse();
+        (await FehlerAsync(() => dienst.AendernAsync(verein, "Anders", Einheitsart.Verein, Heute, A))).ShouldBe("UNBEKANNT");
+
+        // Gremium anlegen, Mitglieder eintragen: Sie gehören damit zu seinen Sitzungen
+        var fest = (await dienst.AnlegenAsync(Einheitsart.Gremium, "Festausschuss", verein, Heute, A)).Wert;
+        await dienst.LeitungEintragenAsync(fest, lena, Rolle.Gremiumsmitglied, Heute, A);
+        (await Versammlungsrechte.MitgliederAsync(db, fest, Heute, A)).ShouldContain(m => m.PersonId == lena);
+        (await FehlerAsync(() => dienst.LeitungEintragenAsync(fest, lena, Rolle.Vorstand, Heute, A))).ShouldBe("ROLLE_UNGUELTIG");
+        (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Gruppe, "Unterausschuss", fest, Heute, A))).ShouldBe("NICHT_HIER");
+        (await FehlerAsync(() => dienst.AendernAsync(fest, "Festausschuss", Einheitsart.Abteilung, Heute, A))).ShouldBe("ART_GREMIUM");
+        await dienst.AendernAsync(fest, "Fest- und Feierausschuss", Einheitsart.Gremium, Heute, A);
+
+        // Nur Vorstand und Geschäftsführung
+        (await FehlerAsync(() => Dienst(db, petra).LeitungEintragenAsync(fest, lena, Rolle.Gremiumsmitglied, Heute, A))).ShouldBe("NICHT_VERWALTEND");
+        (await FehlerAsync(() => Dienst(db, petra).LeitungEintragenAsync(verein, lena, Rolle.Sponsoring, Heute, A))).ShouldBe("NICHT_VERWALTEND");
+        (await FehlerAsync(() => dienst.AufloesenAsync(fest, Heute.AddDays(5), false, A))).ShouldBe("NOCH_BESETZT");
+        await dienst.AufloesenAsync(fest, Heute.AddDays(5), true, A);
+        (await db.Gueltig<Funktion>(Heute.AddDays(6)).AnyAsync(f => f.EinheitId == fest, A)).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Abteilungsleitung_nur_fuer_die_eigene_Abteilung()
     {
         t.SicherstellenOderUeberspringen();
@@ -109,7 +148,8 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         stand.Single(z => z.Id == neu).Tiefe.ShouldBe(4);
         stand.Where(z => z.DarfAendern.Erlaubt).Select(z => z.Id).ShouldBe(stand.SkipWhile(z => z.Id != inklusion).Skip(1).TakeWhile(z => z.Tiefe > 1).Select(z => z.Id));
         (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Abteilung, "Darts", stand[0].Id, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
-        (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gremium, Heute, A))).ShouldBe("ART_UNGUELTIG");
+        (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gremium, Heute, A))).ShouldBe("ART_GREMIUM");
+        (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Gremium, "Abteilungsrat", inklusion, Heute, A))).ShouldBe("NICHT_VERWALTEND");
         await dienst.LeitungEintragenAsync(boule, lena, Rolle.Abteilungsleitung, Heute, A);
         (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gruppe, Heute, A))).ShouldBe("LEITUNG_PASST_NICHT");
         // Lena leitet jetzt Boule und alles darunter, aber nicht Boule selbst

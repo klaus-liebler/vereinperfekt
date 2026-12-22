@@ -94,7 +94,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
      noch auf dem Server mit leerer Datenbank hinter `PathBase` ausprobieren, Zugangslink per Mail statt zum Kopieren erwägen.
   2. ✅ Eltern-Kind-Beziehungen, Sorgerecht, abweichende Befugnisse, Kontaktsperren, Begleitpersonen und Notfallkontakte; der angenommene Online-Antrag verknüpft die Eltern (FA-229, 22.12.2026).
   3. ✅ Mitgliederimport mit Vorschau (UC-210, FA-219, 21.12.2026); noch mit echten Exporten von Webling, SPG-Verein und ComMusic und einer Liste mit über 1.000 Zeilen ausprobieren.
-  4. Übrige Ämter ohne Wahl vergeben und beenden (Kasse, Shop, Sponsoring …), Gremien anlegen.
+  4. ✅ Übrige Ämter ohne Wahl vergeben und beenden (Kasse, Shop, Sponsoring …), Gremien anlegen (FA-230, 22.12.2026); Rücktritt gewählter Ämter zwischen zwei Versammlungen ist noch offen.
   5. Kleineres: Geburtsdatum und Geschlecht korrigieren, Mitgliedsstatus ändern, Austritt zurücknehmen, Räume beenden, fremde Vereine umbenennen und zusammenführen,
      Turnier (Modus, Felder, Zeiten) nach dem Anlegen ändern, Kategorien, Barkassen und Vergütungsstufen umbenennen, Vergütungsstufen beenden.
   Das Organigramm ist pflegbar (UC-209); die Seite noch mit großen Vereinen (über 500 Mitglieder) und Screenreader ausprobieren.
