@@ -3,7 +3,6 @@ using MailKit.Security;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using MimeKit;
-using VereinPerfekt.Application.Kommunikation;
 
 namespace VereinPerfekt.Infrastructure.Zustellung;
 

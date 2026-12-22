@@ -2,13 +2,6 @@ using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Kommunikation;
 
-/// <summary>Weg einer Nachricht.</summary>
-public enum Zustellweg
-{
-    Mail,
-    Push,
-}
-
 /// <summary>Warum eine Nachricht bewusst nicht verschickt wird.</summary>
 public enum Unterdrueckungsgrund
 {
@@ -78,26 +71,4 @@ public class Zustellversuch
     public string Kanal { get; set; } = string.Empty;
 
     public string? Bemerkung { get; set; }
-}
-
-public enum Zustellstand
-{
-    Wartet,
-    Zugestellt,
-    Fehlgeschlagen,
-    Unterdrueckt,
-}
-
-public static class Zustellregel
-{
-    public const int HoechstVersuche = 5;
-
-    /// <summary>Stand aus den Versuchen: zugestellt, sobald einer gelang; fehlgeschlagen nach <see cref="HoechstVersuche"/> Fehlschlägen oder einem endgültigen.</summary>
-    public static Zustellstand Stand(IReadOnlyCollection<Zustellversuch> versuche)
-    {
-        ArgumentNullException.ThrowIfNull(versuche);
-        return versuche.Any(v => v.Erfolgreich) ? Zustellstand.Zugestellt
-            : versuche.Count >= HoechstVersuche || versuche.Any(v => v.Endgueltig) ? Zustellstand.Fehlgeschlagen
-            : Zustellstand.Wartet;
-    }
 }

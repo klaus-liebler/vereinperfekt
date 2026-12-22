@@ -169,7 +169,7 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var post = new Postausgang(db, new FesteAusfuehrung(jonas), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero)));
         await using var zuruecknehmen = await db.Database.BeginTransactionAsync(A);   // andere Tests behalten ihren Postausgang
         var zustellung = new Merkzustellung();
-        while (await post.VersendenAsync(zustellung, A) > 0)
+        while (await Versand.DurchlaufAsync(post, zustellung, A) > 0)
         {
         }
 
@@ -187,9 +187,9 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         public IReadOnlyList<Zustellweg> Wege => [Zustellweg.Mail];
 
-        public Task<Zustellergebnis> ZustellenAsync(Postausgangseintrag eintrag, Pushabo? geraet, CancellationToken abbruch = default)
+        public Task<Zustellergebnis> ZustellenAsync(Sendung sendung, CancellationToken abbruch = default)
         {
-            Adressen.Add(eintrag.Adresse!);   // Mail hat immer eine Adresse (Prüfbedingung)
+            Adressen.Add(sendung.Adresse!);   // Mail hat immer eine Adresse (Prüfbedingung)
             return Task.FromResult(new Zustellergebnis(true, null));
         }
     }

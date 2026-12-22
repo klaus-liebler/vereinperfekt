@@ -142,8 +142,8 @@ public class PushTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var dienst = new Pushdienst(HttpStatusCode.Gone);
         using var http = new HttpClient(dienst);
         var adapter = new WebPushZustellung(http, vapid, new FesteZeit(Jetzt));
-        await Post(db, null).VersendenAsync(adapter, A);
-        await Post(db, null).VersendenAsync(adapter, A);
+        await Versand.DurchlaufAsync(Post(db, null), adapter, A);
+        await Versand.DurchlaufAsync(Post(db, null), adapter, A);
         dienst.Aufrufe.Count(u => u.AbsoluteUri == endpunkt).ShouldBe(1);
         (await Dienst(db, kerstin, vapid).MeineAsync(A)).ShouldBeEmpty();
         var abo = await db.Q<Pushabo>().AsNoTracking().SingleAsync(a => a.Id == geraet.Id, A);

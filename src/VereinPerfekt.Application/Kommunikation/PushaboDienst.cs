@@ -6,9 +6,6 @@ using VereinPerfekt.Domain.Kommunikation;
 
 namespace VereinPerfekt.Application.Kommunikation;
 
-/// <summary>Schlüsselpaar des Absenders (VAPID, RFC 8292; base64url) und Kontakt für die Push-Dienste (<c>mailto:</c> oder <c>https:</c>).</summary>
-public sealed record VapidSchluessel(string Oeffentlich, string Privat, string Kontakt);
-
 public sealed record Pushgeraet(Guid Id, string Geraet, DateTimeOffset AngemeldetAm);
 
 /// <summary>Mitteilungen auf eigenen Geräten ein- und ausschalten (FA-402). Ohne <see cref="VapidSchluessel"/> ist Web Push ausgeschaltet.</summary>

@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.DataProtection;
 using Radzen;
 
 using VereinPerfekt.Application.Kern;
-using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Infrastructure;
 using VereinPerfekt.Infrastructure.Persistenz;
 using VereinPerfekt.Infrastructure.Schutz;
@@ -16,6 +15,7 @@ using VereinPerfekt.Web.Components;
 using VereinPerfekt.Web.Oeffentlich;
 
 using Webkern.Oberflaeche;
+using Webkern.Oberflaeche.Post;
 using Webkern.Sicherheit;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -51,9 +51,7 @@ if (!builder.Services.AddWebPush(builder.Configuration, schluesselOrdner))
     nurScheinbar.Add(Zustellweg.Push);
 }
 
-builder.Services.AddSingleton<VereinPerfekt.Application.Kommunikation.IZustellung>(s =>
-    new VereinPerfekt.Adapters.Mocks.MockZustellung(s.GetRequiredService<ILogger<VereinPerfekt.Adapters.Mocks.MockZustellung>>(), nurScheinbar));
-builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.PostausgangVersand>();
+builder.Services.AddPostausgang<VereinPerfekt.Application.Kommunikation.Postausgang>(nurScheinbar);
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.TaeglichesAufraeumen>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Zahlungsabgleich>();
 builder.Services.AddHostedService<VereinPerfekt.Infrastructure.Hintergrund.Erinnerungen>();

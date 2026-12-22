@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Oberflaeche.Components;
 
 namespace VereinPerfekt.Web.Components.Layout;
 
@@ -61,6 +63,10 @@ public static class Hauptmenue
     public static IReadOnlyList<Menuepunkt> Fuer(ClaimsPrincipal person) => Verwaltet(person)
         ? [.. verwaltung.Where(p => p.Rollen.Length == 0 || p.Rollen.Any(r => person.IsInRole(r.ToString())))]
         : mitglied;
+
+    /// <summary>Bereiche, die es gibt, die diese Funktion aber nicht öffnet, mit den zuständigen Rollen (WK-904).</summary>
+    public static IReadOnlyList<GesperrtesZiel> Gesperrt(ClaimsPrincipal person) =>
+        [.. verwaltung.Except(Fuer(person)).Select(p => new GesperrtesZiel(p.Titel, $"nur für {string.Join(", ", p.Rollen.Distinct().Select(r => Anzeige.Text(r)))}"))];
 
     /// <summary>Der Menüpunkt zur geöffneten Seite: das längste passende Ziel, damit nie zwei Punkte zugleich hervorgehoben sind.</summary>
     public static Menuepunkt? Aktiv(IEnumerable<Menuepunkt> menue, string pfad)

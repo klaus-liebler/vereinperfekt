@@ -27,9 +27,9 @@ public class PostausgangUndProfilTests(Testdatenbank t) : IClassFixture<Testdate
 
         public List<string> Adressen { get; } = [];
 
-        public Task<Zustellergebnis> ZustellenAsync(Postausgangseintrag eintrag, Pushabo? geraet, CancellationToken abbruch = default)
+        public Task<Zustellergebnis> ZustellenAsync(Sendung sendung, CancellationToken abbruch = default)
         {
-            Adressen.Add(eintrag.Adresse!);   // Mail hat immer eine Adresse (Prüfbedingung)
+            Adressen.Add(sendung.Adresse!);   // Mail hat immer eine Adresse (Prüfbedingung)
             return Task.FromResult(new Zustellergebnis(gelingt, gelingt ? null : "abgelehnt"));
         }
     }
@@ -55,8 +55,8 @@ public class PostausgangUndProfilTests(Testdatenbank t) : IClassFixture<Testdate
             var p = new Postausgang(db, new FesteAusfuehrung(null, Kanal.Automatik), Zeit);
             var erste = new Zustellung(true);
             var zweite = new Zustellung(true);
-            await p.VersendenAsync(erste, A);
-            await p.VersendenAsync(zweite, A);
+            await Versand.DurchlaufAsync(p, erste, A);
+            await Versand.DurchlaufAsync(p, zweite, A);
             // nichts doppelt (andere Tests stellen parallel eigene Post ein, deshalb nur Gretas Adresse zählen)
             erste.Adressen.Count(a => a == "greta.postler@verein.example.org").ShouldBe(1);
             zweite.Adressen.ShouldNotContain("greta.postler@verein.example.org");
@@ -86,14 +86,14 @@ public class PostausgangUndProfilTests(Testdatenbank t) : IClassFixture<Testdate
         db.Add(new Zustellversuch { PostausgangseintragId = eintraege[0].Id, Zeitpunkt = Zeit.GetUtcNow(), Endgueltig = true, Kanal = "Test", Bemerkung = "Postfach unbekannt" });
         await db.SaveChangesAsync(A);
 
-        var (zeilen, gesamt) = await p.SeiteAsync(new("seitentest BRINKMANN", Sortierung: [(Postausgangsspalte.Betreff, true)], Anzahl: 2), A);
+        var (zeilen, gesamt) = await p.SeiteAsync(new("seitentest BRINKMANN", Sortierung: [(Postspalte.Betreff, true)], Anzahl: 2), A);
         gesamt.ShouldBe(3);   // mehr, als der Ausschnitt zeigt
         zeilen.Select(z => z.Betreff).ShouldBe(["Seitentest 3", "Seitentest 2"]);
-        (await p.SeiteAsync(new("seitentest", Sortierung: [(Postausgangsspalte.Anlass, true), (Postausgangsspalte.Betreff, false)], Ab: 1), A)).Zeilen.Select(z => z.Betreff).ShouldBe(["Seitentest 1", "Seitentest 2"]);
+        (await p.SeiteAsync(new("seitentest", Sortierung: [(Postspalte.Anlass, true), (Postspalte.Betreff, false)], Ab: 1), A)).Zeilen.Select(z => z.Betreff).ShouldBe(["Seitentest 1", "Seitentest 2"]);
         (await p.SeiteAsync(new(Anlass: ["Seitentest A"], Stand: [Zustellstand.Fehlgeschlagen], Weg: [Zustellweg.Mail]), A)).Zeilen.ShouldHaveSingleItem().Bemerkung.ShouldBe("Postfach unbekannt");
         (await p.SeiteAsync(new(Anlass: ["Seitentest A"], Weg: [Zustellweg.Push]), A)).Gesamt.ShouldBe(0);
         (await p.SeiteAsync(new(Nur: [eintraege[1].Id]), A)).Zeilen.ShouldHaveSingleItem().Betreff.ShouldBe("Seitentest 2");
-        foreach (var spalte in Enum.GetValues<Postausgangsspalte>())
+        foreach (var spalte in Enum.GetValues<Postspalte>())
         {
             (await p.SeiteAsync(new("seitentest", Sortierung: [(spalte, false)]), A)).Gesamt.ShouldBe(3);
         }

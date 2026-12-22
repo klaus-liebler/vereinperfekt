@@ -41,6 +41,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-814 | ⚠️ | Modell kann mehrere, die Oberfläche pflegt eine Mailadresse und eine Mobilnummer; keine eigenen Merkmale |
 | WK-815 | ⚠️ | Laufzeiten mit großen Vereinen noch nicht gemessen, Spalten nur teilweise dokumentiert |
 | WK-816 | ⚠️ | eigene Datenbank ja; Zeitzone fest Europe/Berlin |
+| WK-817 | ⚠️ | Rollen und Beziehungen mit Zeitraum ja; Dubletten finden und zusammenführen noch nicht über `Webkern.Personen` |
 
 ## 9. Bedienung
 
@@ -49,7 +50,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-901 | ✅ | `ansichten.md` |
 | WK-902 | ✅ | Dialog und Aktionsmenü |
 | WK-903 | ✅ | `Dialogfenster` |
-| WK-904 | ✅ | `BegruendeterButton` |
+| WK-904 | ✅ | `Freigabe`, `BegruendeterButton`, gesperrte Menüpunkte mit Grund |
 | WK-905 | ✅ | `NaechsteSchritte` |
 | WK-906 | ✅ | `data-webkern-rueckfrage` |
 | WK-907 | ⚠️ | nur bei Abstimmungsergebnissen |
@@ -92,8 +93,8 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1101 | ⚠️ | Automatik schreibt Vorgänge; keine Übersicht am Tag |
 | WK-1102 | ⚠️ | Beitragslauf mit Freigabe; Automatiken nicht einzeln einstellbar |
 | WK-1103 | ⚠️ | Vorschau bei Beitrag, Einzug und Import; kein Trockenlauf |
-| WK-1104 | ⚠️ | Mail und Push über den Postausgang; Architekturtest fehlt |
-| WK-1105 | ✅ | Mock und `Mail:Umleitung` |
+| WK-1104 | ⚠️ | Mail und Push über den Postausgang (`Webkern.Post`), Nachrichtentext nachlesbar; Architekturtest fehlt |
+| WK-1105 | ✅ | `ScheinbareZustellung` und `Mail:Umleitung` |
 | WK-1106 | ⚠️ | Korb, Frist, Übernehmen ja; keine Eskalation, keine Vertretung, Aufgaben entstehen kaum aus Regeln |
 | WK-1107 | ⚠️ | Textvorlagen nur für Rundschreiben, Platzhalter ohne Anrede |
 | WK-1108 | ⚠️ | Versand holt in Schritten nach; nach dem letzten Fehlversuch keine aktive Meldung gefunden |

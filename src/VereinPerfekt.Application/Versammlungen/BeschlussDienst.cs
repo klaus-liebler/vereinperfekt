@@ -294,7 +294,7 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         await postausgang.PushEinstellenAsync(vorgang, an, "Umlaufbeschluss", $"Bitte bis {bis:dd.MM.} abstimmen.", "beschluesse", "Umlaufbeschluss", abbruch);
         foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
         {
-            postausgang.Einstellen(vorgang, person, Domain.Kommunikation.Zustellweg.Mail, mail, "Umlaufbeschluss: Ihre Stimme fehlt",
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, "Umlaufbeschluss: Ihre Stimme fehlt",
                 $"Guten Tag,\n\nbitte stimmen Sie bis {bis:dd.MM.yyyy} in VereinPerfekt unter „Beschlüsse“ ab. Worum es geht, steht aus Gründen der Vertraulichkeit nur dort.", "Umlaufbeschluss");
         }
 

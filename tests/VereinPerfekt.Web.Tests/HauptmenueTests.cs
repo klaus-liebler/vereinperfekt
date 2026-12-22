@@ -27,6 +27,15 @@ public sealed class HauptmenueTests
         Hauptmenue.Fuer(Person(Rolle.Geschaeftsfuehrung)).ShouldContain(p => p.Ziel == "postausgang");
     }
 
+    [Fact]
+    public void Gesperrtes_nennt_die_zustaendigen_Rollen_und_steht_nicht_zugleich_im_Menue()
+    {
+        var trainerin = Person(Rolle.Uebungsleitung);
+        var gesperrt = Hauptmenue.Gesperrt(trainerin);
+        gesperrt.Single(g => g.Titel == "Finanzen").Grund.ShouldBe("nur für Vorstand, Geschäftsführung, Kassenwart");
+        gesperrt.Select(g => g.Titel).Intersect(Hauptmenue.Fuer(trainerin).Select(p => p.Titel)).ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("", "")]
     [InlineData("finanzen/offen?x=1", "finanzen/offen")]

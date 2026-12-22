@@ -10,4 +10,9 @@
     <NeutralLanguage>de-DE</NeutralLanguage>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- Freigabe, FachlicherFehler, NaechsteSchritte, Zustellung aus webkern gelten überall -->
+  <ItemGroup>
+    <Using Include="Webkern.Ablauf" />
+    <Using Include="Webkern.Post" />
+  </ItemGroup>
 </Project>

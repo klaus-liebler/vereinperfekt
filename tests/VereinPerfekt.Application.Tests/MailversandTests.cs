@@ -11,10 +11,7 @@ namespace VereinPerfekt.Application.Tests;
 /// <summary>Testmodus mit Umleitung, Antwortadresse und das Sicherheitsnetz gegen versehentlichen Versand.</summary>
 public class MailversandTests
 {
-    private static readonly Postausgangseintrag Eintrag = new()
-    {
-        EmpfaengerPersonId = Ids.Neu(), Weg = Zustellweg.Mail, Adresse = "mitglied@verein.example.org", Betreff = "Willkommen", Text = "Hallo", Anlass = "Begrüßung",
-    };
+    private static readonly Sendung Eintrag = new(Ids.Neu(), Zustellweg.Mail, "Willkommen", "Hallo", "Begrüßung") { Adresse = "mitglied@verein.example.org", Empfaengerkennung = "Person 3fa9c1" };
 
     private sealed class Merkversand : IMailversand
     {
@@ -32,7 +29,7 @@ public class MailversandTests
     private static async Task<(Mail Mail, Zustellergebnis Ergebnis)> SendenAsync(Mailoptionen optionen)
     {
         var versand = new Merkversand();
-        var ergebnis = await new MailZustellung(versand, optionen).ZustellenAsync(Eintrag, null, TestContext.Current.CancellationToken);
+        var ergebnis = await new MailZustellung(versand, optionen).ZustellenAsync(Eintrag, TestContext.Current.CancellationToken);
         return (versand.Mails.ShouldHaveSingleItem(), ergebnis);
     }
 
@@ -42,7 +39,7 @@ public class MailversandTests
         var (mail, ergebnis) = await SendenAsync(new("test@verein.example.org", "antwort@verein.example.org"));
         mail.An.ShouldBe("test@verein.example.org");
         mail.AntwortAn.ShouldBe("antwort@verein.example.org");
-        mail.Betreff.ShouldBe($"[Test → Person {Eintrag.EmpfaengerPersonId!.Value.ToString("N")[^6..]}] Willkommen");
+        mail.Betreff.ShouldBe("[Test → Person 3fa9c1] Willkommen");
         mail.Text.ShouldContain("Eigentlich an: mitglied@verein.example.org");
         mail.Text.ShouldEndWith("\n\nHallo");
         ergebnis.Bemerkung!.ShouldNotContain("@");   // steht im Protokoll

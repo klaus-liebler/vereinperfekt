@@ -23,14 +23,4 @@ public class VereinsprofilTests
         p.SelbstbedienungAb.ShouldBe(16);
         p.Turniere.ShouldBeTrue();   // Wertungsspiele
     }
-
-    [Fact]
-    public void Zustellung_wartet_bis_zum_letzten_Versuch()
-    {
-        var versuche = Enumerable.Range(0, 4).Select(_ => new Zustellversuch { Erfolgreich = false }).ToList();
-        Zustellregel.Stand(versuche).ShouldBe(Zustellstand.Wartet);
-        versuche.Add(new Zustellversuch { Erfolgreich = false });
-        Zustellregel.Stand(versuche).ShouldBe(Zustellstand.Fehlgeschlagen);
-        Zustellregel.Stand([new Zustellversuch { Erfolgreich = false }, new Zustellversuch { Erfolgreich = true }]).ShouldBe(Zustellstand.Zugestellt);
-    }
 }

@@ -252,7 +252,7 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
                 {
                     // null, wo erlaubt (Automatiken erkennen Geschwärztes daran); die Adresse einer Mail im Postausgang bleibt laut Prüfbedingung gesetzt, also leer
                     var pflicht = new NullabilityInfoContext().Create(spalte).WriteState != NullabilityState.Nullable;
-                    zeilen.ForEach(z => spalte.SetValue(z, pflicht || z is Domain.Kommunikation.Postausgangseintrag { Weg: Domain.Kommunikation.Zustellweg.Mail } && spalte.Name == "Adresse" ? string.Empty : null));
+                    zeilen.ForEach(z => spalte.SetValue(z, pflicht || z is Domain.Kommunikation.Postausgangseintrag { Weg: Zustellweg.Mail } && spalte.Name == "Adresse" ? string.Empty : null));
                 }
             }
         }
@@ -446,7 +446,7 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
                    + "Wer bleiben soll (z. B. Ehrenmitglied, offene Sache), lässt sich unter Verwaltung → Datenschutz mit Grund zurückstellen.";
         foreach (var (person, adresse) in adressen)
         {
-            postausgang.Einstellen(vorgang, person, Domain.Kommunikation.Zustellweg.Mail, adresse, $"Datenschutz: {zeilen.Count} ehemalige Mitglieder werden anonymisiert", text, "Datenschutz");
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, adresse, $"Datenschutz: {zeilen.Count} ehemalige Mitglieder werden anonymisiert", text, "Datenschutz");
         }
     }
 

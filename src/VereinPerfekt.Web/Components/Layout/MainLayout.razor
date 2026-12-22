@@ -25,6 +25,7 @@
                         }
                     </div>
                 }
+                @if (verwaltung) { <GesperrteZiele Ziele="Hauptmenue.Gesperrt(context.User)" /> }
                 <div class="menuefuss">
                     <a href="hilfe">Hilfe</a>
                     <a href="konto/sicherheit">Anmeldung und Sicherheit</a>
@@ -50,7 +51,7 @@
                     </form>
                 </header>
                 <main id="inhalt">
-                    @Body
+                    <Fehlergrenze>@Body</Fehlergrenze>
                 </main>
             </div>
             @if (!verwaltung)
@@ -76,7 +77,7 @@
                 <a class="knopf" href="anmelden">Anmelden</a>
             </header>
             <main id="inhalt">
-                @Body
+                <Fehlergrenze>@Body</Fehlergrenze>
             </main>
         </div>
     </NotAuthorized>

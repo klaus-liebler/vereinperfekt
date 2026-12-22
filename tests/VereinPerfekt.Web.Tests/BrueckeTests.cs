@@ -51,6 +51,7 @@ public sealed class BrueckeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     [Fact]
     public void Testanmeldung_nur_in_der_Entwicklung()
     {
+        t.SicherstellenOderUeberspringen();
         using var db = t.Neu();
         Bruecke(db).TestanmeldungErlaubt.ShouldBeFalse();
     }
