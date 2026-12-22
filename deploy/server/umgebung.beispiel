@@ -35,5 +35,13 @@ Demodaten__Anlegen=true
 # So stellt sich der Server dabei vor. Wikimedia bittet um eine Kontaktadresse und weist Abrufe ohne sie eher ab (429).
 #Medien__Kennung=Vereinssoftware/1.0 (https://verein.example.org/; it@verein.example.org)
 
+# ---- Abrufe je Minute, Adresse und Pfad ohne Anmeldung (Vorgaben; erhöhen, wenn in einer Halle viele Geräte ein WLAN teilen) ----
+# Formulare und Codes für einzelne Gäste
+#Sicherheit__RateLimitProMinute=60
+# Feld, Einlass, Medienpult, Monitor, Service
+#Sicherheit__RateLimitVorOrt=600
+# Live-Seite und Wappen
+#Sicherheit__RateLimitZuschauer=20000
+
 # ---- Anmeldung (Vorgabe: Passwort und Passkey) ----
 #Anmeldung__Verfahren=Saml,Passwort,Passkey

@@ -17,6 +17,7 @@ public static class Abrufgrenzen
     public static readonly IReadOnlyList<string> Einzeln =
     [
         "/antrag", "/einbetten", "/einrichtung", "/meldung", "/spenden", "/urkunde", "/fundbuero/verlust",
+        "/signin-oidc", "/Saml2",   // Rücksprung vom Identitätsdienst
         "/o",   // Mangel melden über den QR-Code
         "/m",   // kurze Monitor-Codes nicht durchprobieren lassen
         AntragsSchnittstelle.Pfad, Kalenderdateien.Pfad, Laufdateien.Pfad, MollieAnbieter.Meldepfad, Einlassschnittstelle.Kartenpfad, Shopdateien.Pfad,
@@ -25,14 +26,14 @@ public static class Abrufgrenzen
     /// <summary>Geräte und Gäste vor Ort: Feld, Einlass, Medienpult, Monitor, Service (<c>Sicherheit:RateLimitVorOrt</c>, Vorgabe 600).</summary>
     public static readonly IReadOnlyList<string> VorOrt = ["/feld", "/einlass", "/regie", "/monitor", "/service", "/turniere", "/suche"];
 
-    /// <summary>Live-Seiten und Wappen für viele Zuschauende (<c>Sicherheit:RateLimitZuschauer</c>, Vorgabe 6000).</summary>
+    /// <summary>Live-Seiten und Wappen für viele Zuschauende (<c>Sicherheit:RateLimitZuschauer</c>, Vorgabe 20.000: 1.000 Handys in einem WLAN, NFA-04).</summary>
     public static readonly IReadOnlyList<string> Zuschauer = ["/live", "/wappen", "/sponsor"];
 
     /// <summary>Nach <c>AddWebschutz</c> aufrufen: ergänzt dessen Grenze um die beiden höheren.</summary>
     public static IServiceCollection AddAbrufgrenzen(this IServiceCollection dienste, IConfiguration konfiguration)
     {
         ArgumentNullException.ThrowIfNull(konfiguration);
-        var grenze = Grenze(konfiguration.GetValue("Sicherheit:RateLimitVorOrt", 600), konfiguration.GetValue("Sicherheit:RateLimitZuschauer", 6000));
+        var grenze = Grenze(konfiguration.GetValue("Sicherheit:RateLimitVorOrt", 600), konfiguration.GetValue("Sicherheit:RateLimitZuschauer", 20_000));
         return dienste.PostConfigure<RateLimiterOptions>(o =>
             o.GlobalLimiter = o.GlobalLimiter is { } bisher ? PartitionedRateLimiter.CreateChained(bisher, grenze) : grenze);
     }
