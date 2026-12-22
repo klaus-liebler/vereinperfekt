@@ -697,3 +697,7 @@ button.webkern-neu { background: var(--vp-grund); color: #fff; border-color: var
 .webkern-kalender-wahl button[aria-pressed="true"] { background: var(--vp-grund); color: #fff; }
 :root { --webkern-gesperrt: #EFEFEA; }
 .rollbar th small.beispiele { display: block; font-weight: 400; color: var(--vp-leise); overflow-wrap: anywhere; }
+
+/* Eigene Auswertungen als Kacheln auf der Startseite (Farben der Diagramme kommen aus webkern) */
+.auswertungskacheln { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); margin-bottom: 1.25rem; }
+#inhalt .webkern-auswertungskachel h3 { margin: 0 0 .25rem; }

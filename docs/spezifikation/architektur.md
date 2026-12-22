@@ -388,6 +388,19 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 `Raum.Code` und `Inventarstueck.Code` sind die acht Zeichen auf dem Etikett (`/o/{code}`, ohne verwechselbare Zeichen); die Inventarnummer bleibt daneben. Bot-Schutz
 (`AddBotschutz`, `Rechenaufgaben`) und der Annahmeweg für Meldungen (`MapMangelmeldung`) liegen seit 21.12.2026 in `Webkern.Oberflaeche`; der Mitgliedsantrag nutzt sie mit.
 
+## Eigene Auswertungen (Modul 17)
+
+Rechnen, Verdecken kleiner Gruppen, Formular und Diagramme kommen aus `Webkern.Auswertung` und `Webkern.Oberflaeche`. Hier liegen `Vereinsauswertung` (Kennzahlen und Rechte)
+und `Auswertungsspeicher`. Ergebnisse werden nirgends gespeichert.
+
+| Tabelle | Zeitlichkeit | Inhalt |
+| --- | --- | --- |
+| `Auswertungsfrage` mit `Frageaufteilung`, `Fragefilter` | Ereignis | Kennzahl, Zeitraum, Darstellung; je Aufteilung und je Filterwert eine Zeile. Dieselbe Frage steht nur einmal da |
+| `Auswertungsvorlage` | Arbeitsdaten | Titel, Verweis auf die Frage, geteilt, Kachel; gehört der Person des anlegenden Vorgangs |
+| `Auswertungslauf` | Ereignis | wer welche Frage gestellt hat, je Tag einmal, bei Ablehnung mit Grund. Grundlage für den Vergleich mit früheren Abfragen; diese werden dafür mit heutigen Daten neu gerechnet |
+
+Einschränkung: Der Vergleich sieht nur Abfragen derselben Person und nur die Gesamtheit der gezählten Personen; Absprachen zwischen zwei Personen erkennt er nicht.
+
 ## Einbettung in Vereinswebsites
 
 Muster aus dem Webshop von VhsPerfekt (`docs/webshop.md`, `docs/spezifikation/buchungs-shop-plugin.md`): eine Logik in VereinPerfekt,

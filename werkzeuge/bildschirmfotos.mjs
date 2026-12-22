@@ -186,6 +186,13 @@ const szenen = {
     await j.getByRole('link', { name: 'Urkunde drucken' }).click(); await j.getByRole('heading', { name: 'Urkunde' }).waitFor(); await j.setViewportSize({ width: 900, height: 1000 }); await ruhe(j, 400); await foto(j, 'ehrenurkunde');
     await j.setViewportSize({ width: HANDY, height: 844 }); await geh(j, 'mitglieder/statistik'); await foto(j, 'auswertungen-handy');
     await j.setViewportSize({ width: PC, height: 900 }); await geh(j, 'mitglieder/verbaende'); await foto(j, 'bestandsmeldung');
+    // Eigene Auswertungen (FA-1704): Linie mit erfundenen Zahlen, Kachel mit den Demodaten
+    await geh(j, 'mitglieder/auswertungen'); const wahl = j.locator('form.webkern-baukasten select');
+    await wahl.first().selectOption('mitglieder'); await ruhe(j, 300); await j.getByLabel('Aufteilen nach').selectOption({ label: 'Status' }); await knopf(j, /^Auswerten$/); await knopf(j, /^Speichern$/);
+    await dialog(j).getByLabel('Titel').fill('Mitglieder nach Status'); await dialog(j).getByLabel('Auf meiner Startseite zeigen').check(); await dialog(j).getByRole('button', { name: 'Speichern' }).click(); await ruhe(j);
+    await geh(j, 'mitglieder/auswertungen'); await wahl.first().selectOption('eintritte'); await ruhe(j, 300); await j.getByLabel('Aufteilen nach').selectOption({ label: 'Monat' }); await ruhe(j, 300);
+    await j.getByLabel('und nach').first().selectOption({ label: 'Geschlecht' }); await ruhe(j, 300); await knopf(j, /^Linie$/); await knopf(j, 'Mit erfundenen Zahlen ausprobieren'); await foto(j, 'eigene-auswertungen');
+    await geh(j, ''); await foto(j, 'startseite-auswertung', { fenster: true });
   },
 
   async versammlung() {

@@ -24,6 +24,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Ehrungen", "mitglieder/ehrungen", "ehrung jubiläum jubiläen 25 40 50 jahre mitglied urkunde ehrennadel", nummer: 25)
             .Ansicht("Verbände und Bestandsmeldung", "mitglieder/verbaende", "landessportbund musikverband bestandserhebung statistik melden fachverband", nummer: 26)
             .Ansicht("Auswertungen", "mitglieder/statistik", "statistik mitgliederentwicklung altersstruktur eintritte austritte anwesenheit", nummer: 27)
+            .Ansicht("Eigene Auswertungen", "mitglieder/auswertungen", "auswertung baukasten generator diagramm grafik kennzahl balken linie kachel bericht ki", nummer: 67)
             .Ansicht("Organigramm", "mitglieder/gruppen", "gliederung hierarchie abteilungen gruppen abteilung gruppe mannschaft ensemble register orchester anlegen umbenennen auflösen leitung trainer", nummer: 29)
             .Formular("Mitglieder importieren", "mitglieder/import", "mitgliederliste csv excel übernehmen umzug webling spg-verein commusic hochladen", nummer: 16)
             .Ansicht("Datenschutz", "verwaltung/datenschutz", "dsgvo anonymisieren löschen ehemalige auskunft art 15 17", nummer: 17)

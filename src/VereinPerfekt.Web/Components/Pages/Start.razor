@@ -41,6 +41,12 @@ else if (ansicht is { } a)
             }
         </div>
     }
+    @if (kacheln.Count > 0)
+    {
+        <div class="auswertungskacheln">
+            @foreach (var k in kacheln) { <Auswertungskachel @key="k.Id" Titel="@k.Titel" Antwort="k.Antwort" Ziel="@($"mitglieder/auswertungen?auswertung={k.Id}")" /> }
+        </div>
+    }
     <NaechsteSchritteAnzeige Schritte="schritte" />
     @if (fehler is not null)
     {
@@ -147,6 +153,7 @@ else if (ansicht is { } a)
     private NaechsteSchritte? schritte;
     private string? fehler;
     private readonly List<Zahl> zahlen = [];
+    private readonly List<(Guid Id, string Titel, Webkern.Auswertung.Auswertungsantwort Antwort)> kacheln = [];
 
     /// <param name="Treffer">So viele Einträge zeigt das Ziel; Zahl und Ziel kommen immer aus derselben Liste.</param>
     private sealed record Zahl(string Name, string Wert, string Zusatz, string Ziel, int? Treffer);
@@ -156,6 +163,8 @@ else if (ansicht is { } a)
     [Inject] private MitgliederDienst Mitglieder { get; set; } = default!;
 
     [Inject] private VereinPerfekt.Application.Finanzen.ZahlungsDienst Zahlungen { get; set; } = default!;
+
+    [Inject] private Webkern.Auswertung.Auswertungsdienst Auswertungen { get; set; } = default!;
 
     [SupplyParameterFromForm] private string? Wahl { get; set; }
 
@@ -177,6 +186,11 @@ else if (ansicht is { } a)
                 }
 
                 zahlen.Add(new("Termine", $"{ansicht.Termine.Count}", $"bis {ansicht.Heute.AddDays(HeuteDienst.Vorschautage):dd.MM.}", "#termine", ansicht.Termine.Count));
+                // Eigene Auswertungen als Kachel (FA-1705); nacheinander, alle teilen sich die Datenbankverbindung
+                foreach (var g in (await Auswertungen.GespeicherteAsync()).Where(g => g is { Eigen: true, Kachel: true }))
+                {
+                    kacheln.Add((g.Id, g.Titel, await Auswertungen.AusfuehrenAsync(g.Beschreibung)));
+                }
             }
         }
     }

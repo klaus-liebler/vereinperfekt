@@ -26,7 +26,7 @@ Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansi
 | Baumtabelle | Organigramm; Kategorien der Buchhaltung, sobald sie Ebenen bekommen |
 | Panels | Online-Anträge, Freigabe von Abrechnungen, Kontoauszug zuordnen, Verlustmeldungen, Umlaufbeschlüsse, Anträge zur Versammlung, Meine Shopbestellungen, Schichtplan (Helfer tragen sich am Handy ein), Angebote und Gesuche der Mitfahrbörse |
 | Kalender | Belegungsplan, Training und Proben, Veranstaltungen (Umschalter) |
-| Formular | Vereinsprofil, Einbettung, Vereinskonto, Mitglied aufnehmen, Turnier und Training anlegen, Mitgliederimport, Beitragslauf und Einzug vorbereiten, Ferien aus einer Kalenderdatei (Vorschau mit vorgewählten Häkchen), Regeltermin und Termin ändern |
+| Formular | Vereinsprofil, Einbettung, Vereinskonto, Mitglied aufnehmen, Turnier und Training anlegen, Mitgliederimport, Beitragslauf und Einzug vorbereiten, Ferien aus einer Kalenderdatei (Vorschau mit vorgewählten Häkchen), Eigene Auswertungen (Ergebnis darunter), Regeltermin und Termin ändern |
 | Detailseite | Person, Raum, Gegenstand, Veranstaltung, Versammlung, Turnier (Einstellungen), Auswärtsturnier, Lauf, Sponsor, Vertrag, Förderantrag, Ordnung, Artikel, Gruppe, Kartenverkauf |
 
 ## Ausnahmen

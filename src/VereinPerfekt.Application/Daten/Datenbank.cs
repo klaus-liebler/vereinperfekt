@@ -252,6 +252,13 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Vertraulichkeit>().HasIndex(v => v.BeschlussId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Einladungsempfaenger>().HasIndex(e => new { e.VersammlungseinladungId, e.PersonId, e.FuerPersonId }).IsUnique();
 
+        builder.Entity<Domain.Auswertungen.Frageaufteilung>().HasIndex(a => new { a.AuswertungsfrageId, a.Position }).IsUnique();
+        builder.Entity<Domain.Auswertungen.Frageaufteilung>().HasIndex(a => new { a.AuswertungsfrageId, a.Dimension }).IsUnique();
+        builder.Entity<Domain.Auswertungen.Fragefilter>().HasIndex(f => new { f.AuswertungsfrageId, f.Dimension, f.Wert }).IsUnique();
+        builder.Entity<Domain.Auswertungen.Auswertungsfrage>().HasIndex(f => f.Kennzahl);
+        builder.Entity<Domain.Auswertungen.Auswertungsfrage>().ToTable(t => t.HasCheckConstraint("Auswertungsfrage_Zeitraum",
+            "(\"Zeitraumart\" = 'Fest') = (\"Bis\" IS NOT NULL) AND (\"Von\" IS NULL OR \"Bis\" IS NOT NULL)"));
+
         // Prüfbedingungen: „genau eines von“ statt leerer Pflichtspalten (keine Spalte, die nur je nach Art etwas bedeutet, ohne dass es geprüft wird)
         builder.Entity<Domain.Kommunikation.Postausgangseintrag>().ToTable(t => t.HasCheckConstraint("Postausgangseintrag_Empfaenger",
             """

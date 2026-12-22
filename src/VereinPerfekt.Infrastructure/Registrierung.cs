@@ -89,6 +89,9 @@ public static class Registrierung
         dienste.AddScoped<Application.Verbaende.GeburtstagsDienst>();
         dienste.AddScoped<Application.Verbaende.VerbandsDienst>();
         dienste.AddScoped<Application.Verbaende.StatistikDienst>();
+        dienste.AddScoped<Webkern.Auswertung.IAuswertungsquelle, Application.Auswertungen.Vereinsauswertung>();
+        dienste.AddScoped<Webkern.Auswertung.IAuswertungsspeicher, Application.Auswertungen.Auswertungsspeicher>();
+        dienste.AddScoped<Webkern.Auswertung.Auswertungsdienst>();
         dienste.AddScoped<VorlagenDienst>();
         dienste.AddScoped<DuplizierDienst>();
         dienste.AddScoped<AssistentDienst>();
