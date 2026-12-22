@@ -74,7 +74,7 @@ public sealed class StatistikDienst(Datenbank db, TimeProvider zeit, MitgliederD
         }).ToList();
         var helfend = s.Helfende is > 0 and < Kleingruppen.Personen;
         return new(s.Stichtag, s.Gesamt, [.. s.Status.Select((x, i) => (x.Status, status[i]))], [.. s.Abteilungen.Select((x, i) => (x.Name, abteilungen[i]))], alter, summen[^1],
-            [.. s.Entwicklung.Select(j => new Jahreswertanzeige(j.Jahr, j.Bestand, Kleingruppen.Zeigen(j.Eintritte), Kleingruppen.Zeigen(j.Austritte)))],
+            [.. s.Entwicklung.Select(Jahr)],
             s.Anwesenheit, helfend ? null : s.Arbeitsminuten, s.Helfende);
     }
 
@@ -98,6 +98,13 @@ public sealed class StatistikDienst(Datenbank db, TimeProvider zeit, MitgliederD
     }
 
     /// <summary>Ein Statuswechsel ist weder Ein- noch Austritt: Er schließt lückenlos an.</summary>
+    /// <summary>Neu minus Gegangen ergibt sich aus dem Bestand des Vorjahres: Ist eine der beiden Zahlen verdeckt, dann beide.</summary>
+    private static Jahreswertanzeige Jahr(Jahreswert j)
+    {
+        var verdeckt = Kleingruppen.Zeigen(j.Eintritte) is null || Kleingruppen.Zeigen(j.Austritte) is null;
+        return new(j.Jahr, j.Bestand, verdeckt ? null : j.Eintritte, verdeckt ? null : j.Austritte);
+    }
+
     private static List<Jahreswert> Entwicklung(List<Mitgliedschaft> imVerein, DateOnly stichtag)
     {
         var bekannt = imVerein.Select(m => (m.PersonId, m.GueltigVon)).ToHashSet();

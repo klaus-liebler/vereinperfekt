@@ -130,6 +130,7 @@ public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         zeigt.Alter.Select(z => z.Summe).Append(zeigt.OhneAlter).Count(n => n == null).ShouldNotBe(1);
         zeigt.Alter.Where(z => z.Summe != null).ShouldAllBe(z => new[] { z.Weiblich, z.Maennlich, z.Divers }.Count(n => n == null) != 1);
         zeigt.Anwesenheit.ShouldAllBe(z => (z.Quote == null) == (z.ImSchnitt == null));
+        zeigt.Entwicklung.ShouldAllBe(j => (j.Eintritte == null) == (j.Austritte == null));   // sonst über den Bestand des Vorjahres zurückrechenbar
     }
 
     [Theory]
