@@ -310,13 +310,8 @@ public sealed class FoerderDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     /// </summary>
     internal static IReadOnlyList<Antragsgruppe> Verdecken(IReadOnlyList<(string Name, int Anzahl)> gruppen)
     {
-        var verdeckt = gruppen.Where(g => g.Anzahl is > 0 and < Sponsoringregeln.KleinsteGruppe).Select(g => g.Name).ToHashSet();
-        if (verdeckt.Count == 1 && gruppen.Where(g => g.Anzahl >= Sponsoringregeln.KleinsteGruppe).OrderBy(g => g.Anzahl).Select(g => g.Name).FirstOrDefault() is { } naechste)
-        {
-            verdeckt.Add(naechste);
-        }
-
-        return gruppen.Select(g => new Antragsgruppe(g.Name, verdeckt.Contains(g.Name) ? null : g.Anzahl)).ToList();
+        var zahlen = Kleingruppen.Zeigen([.. gruppen.Select(g => g.Anzahl)], summeBekannt: true);
+        return [.. gruppen.Select((g, i) => new Antragsgruppe(g.Name, zahlen[i]))];
     }
 
     private static NaechsteSchritte Schritte(Guid id, string text, string weiter) => NaechsteSchritte.Mit(text, new Folgeschritt(weiter, $"/foerderung/{id}", true));

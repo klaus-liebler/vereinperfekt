@@ -17,7 +17,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-1701 | Statistik zur Laufzeit (keine gespeicherten Kopien), Stichtag frei wählbar (bitemporal) | Muss | 2 |
+| FA-1701 | Statistik zur Laufzeit (keine gespeicherten Kopien), Stichtag frei wählbar (bitemporal). Mindestgruppengröße nach WK-1212 (`Kleingruppen`): Gruppen mit 1 bis 4 Personen ohne Zahl („<5“, ohne Balken); lässt sich eine aus einer sichtbaren Summe zurückrechnen, wird auch die nächstkleinere verdeckt (Altersstruktur: Zeilen gegen die Gesamtzahl, Geschlechter gegen die Zeile). Anwesenheitsquote erst ab 5 erfassten Personen, Helferstunden erst ab 5 Helfenden. Gesamtzahl und Bestand je Jahr bleiben genau. Die Bestandsmeldung an den Landessportbund rechnet genau (⚑ WK-1212 sieht dafür keine Ausnahme vor, Klaus entscheidet). | Muss | 2 |
 | FA-1702 | Exportformate der Verbände als Adapter ⚑ je Verband prüfen | Soll | 2 |
 | FA-1703 | Ehrungsregeln als Daten (Mitgliedsjahre, Ämter, Verbandszugehörigkeit), Unterbrechungen anrechenbar nach Ordnung | Soll | 2 |
 

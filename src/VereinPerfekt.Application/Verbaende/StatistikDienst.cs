@@ -19,8 +19,20 @@ public sealed record Alterszeile(Altersgruppe Gruppe, int Weiblich, int Maennlic
 }
 
 /// <param name="Termine">Termine mit erfasster Anwesenheit.</param>
-/// <param name="Quote">Anteil der Anwesenden an allen Erfassten in Prozent.</param>
-public sealed record Anwesenheitszeile(string Gruppe, int Termine, decimal ImSchnitt, int Quote);
+/// <param name="ImSchnitt">Anwesende je Termin; leer bei weniger als <see cref="Kleingruppen.Personen"/> erfassten Personen (WK-1212).</param>
+/// <param name="Quote">Anteil der Anwesenden an allen Erfassten in Prozent; leer wie <paramref name="ImSchnitt"/>.</param>
+public sealed record Anwesenheitszeile(string Gruppe, int Termine, decimal? ImSchnitt, int? Quote);
+
+public sealed record Alterszeilenanzeige(Altersgruppe Gruppe, int? Summe, int? Weiblich, int? Maennlich, int? Divers);
+
+public sealed record Jahreswertanzeige(int Jahr, int Bestand, int? Eintritte, int? Austritte);
+
+/// <summary>
+/// Was die Auswertungsseite zeigt: Gruppen unter <see cref="Kleingruppen.Personen"/> ohne Zahl (<c>null</c>), auch dort, wo sich eine aus Summen
+/// zurückrechnen ließe (WK-1212). Ausgenommen sind Gesamtzahl und Bestand je Jahr: Sie beschreiben den ganzen Verein.
+/// </summary>
+public sealed record Auswertung(DateOnly Stichtag, int Gesamt, IReadOnlyList<(Mitgliedsstatus Status, int? Anzahl)> Status, IReadOnlyList<(string Name, int? Anzahl)> Abteilungen,
+    IReadOnlyList<Alterszeilenanzeige> Alter, int? OhneAlter, IReadOnlyList<Jahreswertanzeige> Entwicklung, IReadOnlyList<Anwesenheitszeile> Anwesenheit, int? Arbeitsminuten, int Helfende);
 
 public sealed record Statistik(DateOnly Stichtag, int Gesamt, IReadOnlyList<(Mitgliedsstatus Status, int Anzahl)> Status, IReadOnlyList<(string Name, int Anzahl)> Abteilungen, IReadOnlyList<Alterszeile> Alter,
     int OhneAlter, IReadOnlyList<Jahreswert> Entwicklung, IReadOnlyList<Anwesenheitszeile> Anwesenheit, int Arbeitsminuten, int Helfende);
@@ -32,10 +44,38 @@ public sealed class StatistikDienst(Datenbank db, TimeProvider zeit, MitgliederD
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
-    public async Task<Statistik> AuswertenAsync(DateOnly stichtag, CancellationToken abbruch = default)
+    public async Task<Auswertung> AuswertenAsync(DateOnly stichtag, CancellationToken abbruch = default)
     {
         (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
-        return await RechnenAsync(db, stichtag, Heute, abbruch);
+        return Verdecken(await RechnenAsync(db, stichtag, Heute, abbruch));
+    }
+
+    /// <summary>
+    /// WK-1212 für die Anzeige. Altersstruktur: erst die Zeilensummen gegen die Gesamtzahl, dann je Zeile die Geschlechter gegen die Zeilensumme;
+    /// ist die Zeilensumme verdeckt, sind es alle Zellen der Zeile. Spaltensummen je Geschlecht zeigt die Seite nicht. Abteilungen haben keine
+    /// gemeinsame Summe (Mehrfachmitgliedschaft), Ein- und Austritte je Jahr ebenso wenig.
+    /// </summary>
+    internal static Auswertung Verdecken(Statistik s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        var status = Kleingruppen.Zeigen([.. s.Status.Select(x => x.Anzahl)], summeBekannt: true);
+        var abteilungen = Kleingruppen.Zeigen([.. s.Abteilungen.Select(x => x.Anzahl)], summeBekannt: false);
+        var zeilen = s.Alter.Select(z => z.Summe).Append(s.OhneAlter).ToList();
+        var summen = Kleingruppen.Zeigen(zeilen, summeBekannt: true);
+        var alter = s.Alter.Select((z, i) =>
+        {
+            if (summen[i] is null)
+            {
+                return new Alterszeilenanzeige(z.Gruppe, null, null, null, null);
+            }
+
+            var g = Kleingruppen.Zeigen([z.Weiblich, z.Maennlich, z.Divers], summeBekannt: true);
+            return new Alterszeilenanzeige(z.Gruppe, summen[i], g[0], g[1], g[2]);
+        }).ToList();
+        var helfend = s.Helfende is > 0 and < Kleingruppen.Personen;
+        return new(s.Stichtag, s.Gesamt, [.. s.Status.Select((x, i) => (x.Status, status[i]))], [.. s.Abteilungen.Select((x, i) => (x.Name, abteilungen[i]))], alter, summen[^1],
+            [.. s.Entwicklung.Select(j => new Jahreswertanzeige(j.Jahr, j.Bestand, Kleingruppen.Zeigen(j.Eintritte), Kleingruppen.Zeigen(j.Austritte)))],
+            s.Anwesenheit, helfend ? null : s.Arbeitsminuten, s.Helfende);
     }
 
     /// <summary>Ohne Rechteprüfung; auch für die Zahlen in Förderanträgen (UC-2407).</summary>
@@ -80,12 +120,13 @@ public sealed class StatistikDienst(Datenbank db, TimeProvider zeit, MitgliederD
                             join r in db.Q<Regeltermin>() on g.RegelterminId equals r.Id into rs
                             from r in rs.DefaultIfEmpty()
                             where a.Rolle == Anwesenheitsrolle.Teilnehmend && g.Datum > ab && g.Datum <= stichtag
-                            select new { Einheit = g.EinheitId ?? r!.EinheitId, g.Id, Da = a.Stand == Anwesenheitsstand.Anwesend }).ToListAsync(abbruch);
+                            select new { Einheit = g.EinheitId ?? r!.EinheitId, g.Id, a.PersonId, Da = a.Stand == Anwesenheitsstand.Anwesend }).ToListAsync(abbruch);
         var namen = einheiten.ToDictionary(e => e.EinheitId, e => e.Name);
         return zeilen.GroupBy(z => z.Einheit).Select(g =>
         {
             var (termine, da) = (g.Select(z => z.Id).Distinct().Count(), g.Count(z => z.Da));
-            return new Anwesenheitszeile(namen.GetValueOrDefault(g.Key, "frühere Gruppe"), termine, Math.Round((decimal)da / termine, 1), (int)Math.Round(100m * da / g.Count()));
+            var klein = g.Select(z => z.PersonId).Distinct().Count() < Kleingruppen.Personen;   // WK-1212: sonst ließe sich auf Einzelne schließen
+            return new Anwesenheitszeile(namen.GetValueOrDefault(g.Key, "frühere Gruppe"), termine, klein ? null : Math.Round((decimal)da / termine, 1), klein ? null : (int)Math.Round(100m * da / g.Count()));
         }).OrderBy(z => z.Gruppe, StringComparer.CurrentCulture).ToList();
     }
 }

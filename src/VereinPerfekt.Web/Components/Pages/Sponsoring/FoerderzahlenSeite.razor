@@ -19,7 +19,7 @@
     <p><strong>@x.Mitglieder Mitglieder</strong> am @x.Stichtag.ToString("dd.MM.yyyy")</p>
     @Gruppen("Alter", x.Alter)
     @if (x.Abteilungen.Count > 0) { @Gruppen("Abteilung", x.Abteilungen) }
-    <p class="fussnote">„–“: Gruppen mit weniger als @Sponsoringregeln.KleinsteGruppe Mitgliedern nennen wir nicht, damit niemand erkennbar ist. Fehlt nur eine, lassen wir die nächstgrößere ebenfalls weg.</p>
+    <p class="fussnote">„–“: Gruppen mit weniger als @Sponsoringregeln.KleinsteGruppe Mitgliedern nennen wir nicht, damit niemand erkennbar ist. Fehlt nur eine, lassen wir die nächstgrößere ebenfalls weg. Teilnahme im Schnitt nennen wir erst ab @Sponsoringregeln.KleinsteGruppe erfassten Personen.</p>
     <h2>In den zwölf Monaten davor</h2>
     <dl class="angaben">
         <dt>Abgerechnete Trainerstunden</dt><dd>@((x.Trainerminuten / 60m).ToString("0.#"))</dd>
@@ -31,7 +31,7 @@
             <Spalten>
                 <Spalte Titel="Gruppe" Wert="g => g.Gruppe" Haupt Filterbar="false" />
                 <Spalte Titel="Termine mit Anwesenheit" Wert="g => g.Termine" Zahl Filterbar="false" />
-                <Spalte Titel="Teilnehmende im Schnitt" Wert="g => g.ImSchnitt" Text="@(g => g.ImSchnitt.ToString("0.#"))" Zahl Filterbar="false" />
+                <Spalte Titel="Teilnehmende im Schnitt" Wert="g => g.ImSchnitt" Text="@(g => g.ImSchnitt?.ToString("0.#") ?? "–")" Zahl Filterbar="false" />
             </Spalten>
         </Datentabelle>
     }

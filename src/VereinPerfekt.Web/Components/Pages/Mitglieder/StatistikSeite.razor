@@ -8,7 +8,7 @@
 @* Auswertungen zum Stichtag, ohne Namen (UC-1703, FA-1701). Balken wiederholen die Zahl daneben, deshalb für Vorleseprogramme ausgeblendet. *@
 <PageTitle>Auswertungen – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Auswertungen" Zurueck="mitglieder" ZurueckText="Mitglieder" Angesagt
-            Unterzeile="@(a is null ? null : $"{a.Gesamt} Mitglieder am {a.Stichtag:dd.MM.yyyy}: {string.Join(", ", a.Status.Select(s => $"{s.Anzahl} {Anzeige.Text(s.Status)}"))}")" />
+            Unterzeile="@(a is null ? null : $"{a.Gesamt} Mitglieder am {a.Stichtag:dd.MM.yyyy}: {string.Join(", ", a.Status.Select(s => $"{Z(s.Anzahl)} {Anzeige.Text(s.Status)}"))}")" />
 <form class="filter" @onsubmit:preventDefault><label>Stichtag <input type="date" required @bind="stichtag" @bind:after="() => AusfuehrenAsync(null)" /></label></form>
 <FehlerHinweis Fehler="Fehler" />
 @if (a is { } x && Fehler is null)
@@ -18,19 +18,19 @@
             <Spalten>
                 <Spalte Titel="Jahr" Wert="j => j.Jahr" />
                 <Spalte Titel="@($"Mitglieder am {x.Stichtag:dd.MM.}")" Wert="j => j.Bestand" Context="j">@Balken(j.Bestand, x.Entwicklung.Max(y => y.Bestand))</Spalte>
-                <Spalte Titel="Neu" Wert="j => j.Eintritte" Zahl />
-                <Spalte Titel="Gegangen" Wert="j => j.Austritte" Zahl />
+                <Spalte Titel="Neu" Wert="j => j.Eintritte" Text="j => Z(j.Eintritte)" Zahl />
+                <Spalte Titel="Gegangen" Wert="j => j.Austritte" Text="j => Z(j.Austritte)" Zahl />
             </Spalten>
         </Datentabelle>
     </Abschnitt>
-    <Abschnitt Titel="Altersstruktur" Hinweis="@(x.OhneAlter > 0 ? $"Bei {x.OhneAlter} fehlt das Geburtsdatum." : null)">
+    <Abschnitt Titel="Altersstruktur" Hinweis="@(x.OhneAlter != 0 ? $"Bei {Z(x.OhneAlter)} fehlt das Geburtsdatum." : null)">
         <Datentabelle Suchbar="false" Bezeichnung="Altersstruktur" Zeilen="x.Alter" Ausgabename="Altersstruktur">
             <Spalten>
                 <Spalte Titel="Alter" Wert="z => (int)z.Gruppe" Text="z => Anzeige.Text(z.Gruppe)" />
-                <Spalte Titel="Mitglieder" Wert="z => z.Summe" Context="z">@Balken(z.Summe, x.Alter.Max(y => y.Summe))</Spalte>
-                <Spalte Titel="Weiblich" Wert="z => z.Weiblich" Zahl />
-                <Spalte Titel="Männlich" Wert="z => z.Maennlich" Zahl />
-                <Spalte Titel="Divers, ohne Angabe" Wert="z => z.Divers" Zahl />
+                <Spalte Titel="Mitglieder" Wert="z => z.Summe" Text="z => Z(z.Summe)" Context="z">@Balken(z.Summe, x.Alter.Max(y => y.Summe ?? 0))</Spalte>
+                <Spalte Titel="Weiblich" Wert="z => z.Weiblich" Text="z => Z(z.Weiblich)" Zahl />
+                <Spalte Titel="Männlich" Wert="z => z.Maennlich" Text="z => Z(z.Maennlich)" Zahl />
+                <Spalte Titel="Divers, ohne Angabe" Wert="z => z.Divers" Text="z => Z(z.Divers)" Zahl />
             </Spalten>
         </Datentabelle>
     </Abschnitt>
@@ -40,7 +40,7 @@
             <Datentabelle Suchbar="false" Bezeichnung="Mitglieder je Abteilung" Zeilen="x.Abteilungen" Ausgabename="Mitglieder je Abteilung">
                 <Spalten>
                     <Spalte Titel="Abteilung" Wert="z => z.Name" />
-                    <Spalte Titel="Mitglieder" Wert="z => z.Anzahl" Context="z">@Balken(z.Anzahl, x.Gesamt)</Spalte>
+                    <Spalte Titel="Mitglieder" Wert="z => z.Anzahl" Text="z => Z(z.Anzahl)" Context="z">@Balken(z.Anzahl, x.Gesamt)</Spalte>
                 </Spalten>
             </Datentabelle>
         </Abschnitt>
@@ -49,20 +49,31 @@
         <Datentabelle Suchbar="false" Bezeichnung="Anwesenheit je Gruppe" Zeilen="x.Anwesenheit" Ausgabename="Anwesenheit je Gruppe" Leer="Keine Anwesenheit erfasst.">
             <Spalten>
                 <Spalte Titel="Gruppe" Wert="z => z.Gruppe" />
-                <Spalte Titel="Da in %" Wert="z => z.Quote" Context="z">@Balken(z.Quote, 100)</Spalte>
-                <Spalte Titel="Im Schnitt" Wert="z => z.ImSchnitt" Zahl />
+                <Spalte Titel="Da in %" Wert="z => z.Quote" Text="@(z => z.Quote?.ToString() ?? Klein)" Context="z">@Balken(z.Quote, 100)</Spalte>
+                <Spalte Titel="Im Schnitt" Wert="z => z.ImSchnitt" Text="@(z => z.ImSchnitt?.ToString("0.#") ?? Klein)" Zahl />
                 <Spalte Titel="Termine" Wert="z => z.Termine" Zahl />
             </Spalten>
         </Datentabelle>
     </Abschnitt>
     <Abschnitt Titel="@($"Arbeitseinsätze {x.Stichtag.Year}")">
-        <p>@x.Helfende @(x.Helfende == 1 ? "Person hat" : "Personen haben") zusammen @((x.Arbeitsminuten / 60m).ToString("0.#")) Stunden geholfen.</p>
+        @if (x.Arbeitsminuten is { } minuten)
+        {
+            <p>@x.Helfende @(x.Helfende == 1 ? "Person hat" : "Personen haben") zusammen @((minuten / 60m).ToString("0.#")) Stunden geholfen.</p>
+        }
+        else
+        {
+            <p>Weniger als @Kleingruppen.Personen Personen haben geholfen; die Stunden nennen wir dann nicht.</p>
+        }
     </Abschnitt>
+    <p class="fussnote">„&lt;@Kleingruppen.Personen“: Gruppen mit weniger als @Kleingruppen.Personen Personen zeigen wir ohne Zahl, damit niemand erkennbar ist. Ließe sich eine aus einer Summe zurückrechnen, fehlt auch die nächstkleinere. Bei der Anwesenheit gilt das für Gruppen mit weniger als @Kleingruppen.Personen erfassten Personen.</p>
 }
 
 @code {
     private DateOnly stichtag;
-    private Statistik? a;
+    private Auswertung? a;
+    private static readonly string Klein = $"<{Kleingruppen.Personen}";
+
+    private static string Z(int? n) => n?.ToString() ?? Klein;
 
     protected override async Task LadenAsync()
     {
@@ -70,5 +81,8 @@
         a = await Dienst.AuswertenAsync(stichtag);
     }
 
-    private static RenderFragment Balken(int wert, int hoechstens) => @<text>@wert <meter aria-hidden="true" min="0" max="@Math.Max(1, hoechstens)" value="@wert"></meter></text>;
+    // Verdeckte Werte ohne Balken: Seine Länge verriete die Zahl
+    private static RenderFragment Balken(int? wert, int hoechstens) => wert is { } w
+        ? @<text>@w <meter aria-hidden="true" min="0" max="@Math.Max(1, hoechstens)" value="@w"></meter></text>
+        : @<text>@Klein</text>;
 }

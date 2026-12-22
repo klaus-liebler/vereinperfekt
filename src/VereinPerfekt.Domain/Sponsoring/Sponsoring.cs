@@ -261,7 +261,7 @@ public sealed record Rate(DateOnly Ab, DateOnly Bis, long NettoCent);
 public static class Sponsoringregeln
 {
     /// <summary>Kleinere Gruppen stehen in Förderanträgen ohne Zahl, damit niemand erkennbar ist.</summary>
-    public const int KleinsteGruppe = 5;
+    public const int KleinsteGruppe = Gemeinsam.Kleingruppen.Personen;
 
     /// <summary>So früh vor dem Ende wird die Verlängerung vorgeschlagen.</summary>
     public const int VerlaengerungVorlaufTage = 90;

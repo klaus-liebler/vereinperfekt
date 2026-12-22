@@ -110,18 +110,36 @@ public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var jonas = await PersonAsync(db, "jonas.brinkmann");
         var mitglieder = t.Dienst(db, jonas, Heute);
         var dienst = new StatistikDienst(db, Zeit(Heute), mitglieder);
-        var vorher = await dienst.AuswertenAsync(Heute, A);
+        var vorher = await StatistikDienst.RechnenAsync(db, Heute, Heute, A);
         var (neu, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Rita", "Kurz", new(1990, 5, 1), Geschlecht.Weiblich, new(Heute.Year - 2, 2, 1), Mitgliedsstatus.Aktiv, []), A);
         await mitglieder.AustretenAsync(neu, new(Heute.Year - 1, 12, 31), null, A);
-        var s = await dienst.AuswertenAsync(Heute, A);
+        var s = await StatistikDienst.RechnenAsync(db, Heute, Heute, A);
         (s.Gesamt, s.Alter.Sum(z => z.Summe) + s.OhneAlter).ShouldBe((vorher.Gesamt, s.Gesamt));
         s.Entwicklung.Count.ShouldBe(StatistikDienst.Jahre);
         s.Entwicklung[^1].Bestand.ShouldBe(s.Gesamt);
         (s.Entwicklung[^3].Eintritte, s.Entwicklung[^2].Austritte, s.Entwicklung[^1].Austritte).ShouldBe((vorher.Entwicklung[^3].Eintritte + 1, vorher.Entwicklung[^2].Austritte + 1, vorher.Entwicklung[^1].Austritte));
         s.Entwicklung.Zip(s.Entwicklung.Skip(1)).ShouldAllBe(p => p.Second.Bestand >= 0);
-        s.Anwesenheit.ShouldAllBe(z => z.Quote >= 0 && z.Quote <= 100);
+        s.Anwesenheit.ShouldAllBe(z => z.Quote == null || (z.Quote >= 0 && z.Quote <= 100));
         s.Anwesenheit.ShouldNotBeEmpty();
+
+        // Was die Seite zeigt (WK-1212): keine Gruppe unter 5, und keine verdeckte Zahl aus einer Summe zurückrechenbar
+        var zeigt = await dienst.AuswertenAsync(Heute, A);
+        int?[] alle = [.. zeigt.Alter.SelectMany(z => new[] { z.Summe, z.Weiblich, z.Maennlich, z.Divers }), .. zeigt.Status.Select(x => x.Anzahl), .. zeigt.Abteilungen.Select(x => x.Anzahl),
+            .. zeigt.Entwicklung.SelectMany(j => new[] { j.Eintritte, j.Austritte }), zeigt.OhneAlter];
+        alle.ShouldAllBe(n => n == null || n == 0 || n >= Kleingruppen.Personen);
+        zeigt.Alter.Select(z => z.Summe).Append(zeigt.OhneAlter).Count(n => n == null).ShouldNotBe(1);
+        zeigt.Alter.Where(z => z.Summe != null).ShouldAllBe(z => new[] { z.Weiblich, z.Maennlich, z.Divers }.Count(n => n == null) != 1);
+        zeigt.Anwesenheit.ShouldAllBe(z => (z.Quote == null) == (z.ImSchnitt == null));
     }
+
+    [Theory]
+    [InlineData(new[] { 12, 3, 7, 0 }, true, new[] { false, true, true, false })]
+    [InlineData(new[] { 12, 3, 1 }, true, new[] { false, true, true })]
+    [InlineData(new[] { 12, 3, 7 }, false, new[] { false, true, false })]
+    [InlineData(new[] { 3, 0, 0 }, true, new[] { true, false, false })]
+    [InlineData(new[] { 5, 20 }, true, new[] { false, false })]
+    public void Kleine_Gruppen_werden_auch_gegen_Summen_verdeckt(int[] werte, bool summe, bool[] erwartet) =>
+        Kleingruppen.Verdeckt(werte, summe).ShouldBe(erwartet);
 
     [Fact]
     public async Task Geburtstag_nur_mit_Einwilligung_und_ein_Gruss()
