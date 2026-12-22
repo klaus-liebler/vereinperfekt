@@ -23,8 +23,10 @@ public sealed record Protokolldetail(string Bereich, string Gegenstand, string G
 /// ersetzt hat und keine davon später wieder geändert wurde: Dann ersetzt ein neuer Vorgang seine Versionen und stellt die vorherigen wieder her.
 /// Was Ereignisse, Arbeitsdaten oder Geld berührt, nimmt die Fachseite zurück (Storno, Gegenbuchung), nie dieser Dienst.
 /// </summary>
-public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
+public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IEnumerable<IFachlicheRuecknahme>? fachlich = null)
 {
+    private readonly IReadOnlyList<IFachlicheRuecknahme> fachlich = [.. fachlich ?? []];
+
     private static readonly Rolle[] VerwaltendeRollen = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Systemverwaltung];
 
     /// <summary>Art des Rücknahme-Vorgangs.</summary>
@@ -113,6 +115,19 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
         zeile.Zuruecknehmen.Sicherstellen();
         var u = db.NeuerVorgang(Ruecknahme, ausfuehrung, zeit, $"{zeile.Art} vom {Vereinszeit.Lokal(zeile.Zeitpunkt).ToString("dd.MM.yyyy HH:mm", CultureInfo.GetCultureInfo("de-DE"))}: {grund.Trim()}");
         u.NimmtZurueckId = id;
+        if (fachlich.FirstOrDefault(f => f.Art == zeile.Art) is { } eigen)
+        {
+            await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+            await eigen.ZuruecknehmenAsync(await db.Q<Vorgang>().AsNoTracking().SingleAsync(v => v.Id == id, abbruch), u, abbruch);
+            await db.SaveChangesAsync(abbruch);
+            if (transaktion is not null)
+            {
+                await transaktion.CommitAsync(abbruch);
+            }
+
+            return NaechsteSchritte.Mit($"„{zeile.Art}“ ist zurückgenommen; der vorherige Stand gilt wieder.");
+        }
+
         foreach (var typ in (await TrefferAsync([id], abbruch)).Where(t => t.Bitemporal).Select(t => t.Typ).Distinct())
         {
             foreach (var v in await VersionenAsync(typ, id, abbruch, verfolgt: true))
@@ -189,7 +204,10 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
             var t = treffer[v.Id].ToList();
             var wer = v.HandelndePersonId is { } p ? namen.GetValueOrDefault(p, "Unbekannt") : v.Kanal == Kanal.Automatik ? $"Automatik{(v.Regel is null ? "" : $" ({v.Regel})")}" : Anzeige(v.Kanal);
             var zurueck = ruecknahmen[v.Id].FirstOrDefault();
-            return new Protokollzeile(v.Id, v.Zeitpunkt, v.Art, wer, v.Kanal, v.Grund, Betroffen(t), Pruefen(t, zurueck is not null),
+            var freigabe = fachlich.Any(f => f.Art == v.Art)
+                ? zurueck is null ? Freigabe.Ja : Pruefen(t, true)
+                : Pruefen(t, zurueck is not null);
+            return new Protokollzeile(v.Id, v.Zeitpunkt, v.Art, wer, v.Kanal, v.Grund, Betroffen(t), freigabe,
                 zurueck is not null ? $"zurückgenommen am {Vereinszeit.Lokal(zurueck.Zeitpunkt):dd.MM.yyyy}" : null);
         })];
     }

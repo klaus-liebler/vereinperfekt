@@ -37,7 +37,7 @@ public sealed class SponsorDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     public async Task<IReadOnlyList<Sponsorzeile>> ListeAsync(CancellationToken abbruch = default)
     {
         (await DarfAsync(abbruch)).Sicherstellen();
-        var firmen = await db.Q<Organisation>().AsNoTracking().Where(o => o.BetreuendePersonId != null || db.Q<Sponsorkontakt>().Any(k => k.OrganisationId == o.Id)
+        var firmen = await db.Q<Organisation>().AsNoTracking().Where(o => o.BeendetDurchId == null).Where(o => o.BetreuendePersonId != null || db.Q<Sponsorkontakt>().Any(k => k.OrganisationId == o.Id)
             || db.Q<Sponsoringvertrag>().Any(v => v.OrganisationId == o.Id)).ToListAsync(abbruch);
         var zuletzt = await db.Q<Sponsorkontakt>().GroupBy(k => k.OrganisationId).Select(g => new { g.Key, Tag = g.Max(k => k.Tag) }).ToDictionaryAsync(g => g.Key, g => (DateOnly?)g.Tag, abbruch);
         var laufend = (await vertraege.ZeilenAsync(db.Q<Sponsoringvertrag>(), abbruch)).Where(v => v.Stand is Vertragsstand.Laeuft or Vertragsstand.LaeuftAus).ToLookup(v => v.OrganisationId);
@@ -101,7 +101,7 @@ public sealed class SponsorDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var o = await FirmaAsync(id, abbruch);
         var name = VersammlungsDienst.Kurz(e.Name, "Bitte den Namen angeben");
         var gleich = Suchtext.Normalisieren(name);
-        if ((await db.Q<Organisation>().Where(x => x.Id != id).Select(x => x.Name).ToListAsync(abbruch)).Any(n => Suchtext.Normalisieren(n) == gleich))
+        if ((await db.Q<Organisation>().Where(x => x.Id != id && x.BeendetDurchId == null).Select(x => x.Name).ToListAsync(abbruch)).Any(n => Suchtext.Normalisieren(n) == gleich))
         {
             throw new FachlicherFehler("SCHON_VORHANDEN", $"„{name}“ gibt es schon.");
         }

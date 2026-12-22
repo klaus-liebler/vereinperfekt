@@ -18,8 +18,20 @@ public static class OrganisationsDienst
         ArgumentNullException.ThrowIfNull(db);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var gesucht = Suchtext.Normalisieren(name);
-        var vorhanden = db.ChangeTracker.Entries<Organisation>().Select(e => e.Entity).FirstOrDefault(o => Suchtext.Normalisieren(o.Name) == gesucht)
-                        ?? (await db.Q<Organisation>().ToListAsync(abbruch)).FirstOrDefault(o => Suchtext.Normalisieren(o.Name) == gesucht);
+        var vorhanden = db.ChangeTracker.Entries<Organisation>().Select(e => e.Entity).FirstOrDefault(o => !o.Beendet && Suchtext.Normalisieren(o.Name) == gesucht);
+        if (vorhanden is not null)
+        {
+            return vorhanden;
+        }
+
+        // Zusammengeführte Einträge (FA-232) finden unter ihrem alten Namen den bleibenden
+        var alle = await db.Q<Organisation>().ToListAsync(abbruch);
+        vorhanden = alle.Where(o => Suchtext.Normalisieren(o.Name) == gesucht).OrderBy(o => o.Beendet).FirstOrDefault();
+        for (var i = 0; vorhanden?.ZusammengefuehrtInId is { } weiter && i < 20; i++)
+        {
+            vorhanden = alle.FirstOrDefault(o => o.Id == weiter);
+        }
+
         if (vorhanden is not null)
         {
             return vorhanden;

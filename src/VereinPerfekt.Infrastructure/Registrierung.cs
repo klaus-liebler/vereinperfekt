@@ -40,6 +40,7 @@ public static class Registrierung
         dienste.AddScoped<Application.Identitaet.ZugangDienst>();
         dienste.AddScoped<Application.Personen.FamilienDienst>();
         dienste.AddScoped<Application.Verein.OrganisationenDienst>();
+        dienste.AddScoped<Application.Kern.IFachlicheRuecknahme, Application.Verein.Organisationsruecknahme>();
         dienste.AddScoped<Application.Verein.EinrichtungsDienst>();
         dienste.AddScoped<VereinsprofilDienst>();
         dienste.AddScoped<ZeichenDienst>();

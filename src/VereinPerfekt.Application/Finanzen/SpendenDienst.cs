@@ -162,7 +162,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             .Where(n => genau ? (n.Vorname + " " + n.Nachname).ToLower() == t || (n.Nachname + ", " + n.Vorname).ToLower() == t || (n.Nachname + " " + n.Vorname).ToLower() == t
                 : (n.Vorname + " " + n.Nachname).ToLower().Contains(t) || (n.Nachname + ", " + n.Vorname).ToLower().Contains(t))
             .OrderBy(n => n.Nachname).ThenBy(n => n.Vorname).Take(10).ToListAsync(abbruch);
-        var firmen = await db.Q<Organisation>().AsNoTracking().Where(o => genau ? o.Name.ToLower() == t : o.Name.ToLower().Contains(t)).OrderBy(o => o.Name).Take(10).ToListAsync(abbruch);
+        var firmen = await db.Q<Organisation>().AsNoTracking().Where(o => o.BeendetDurchId == null).Where(o => genau ? o.Name.ToLower() == t : o.Name.ToLower().Contains(t)).OrderBy(o => o.Name).Take(10).ToListAsync(abbruch);
         var orte = await AnschriftenAsync(personen.Select(p => new Spender(p.PersonId, null)).ToList(), abbruch);
         return personen.Select(p => new Spendertreffer(new(p.PersonId, null), p.Sortiername, orte.TryGetValue(new(p.PersonId, null), out var a) ? a.Ort : null))
             .Concat(firmen.Select(o => new Spendertreffer(new(null, o.Id), o.Name, o.Ort))).ToList();
@@ -178,7 +178,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         if (!string.IsNullOrWhiteSpace(e.Firma))
         {
             var name = e.Firma.Trim();
-            var firma = await db.Q<Organisation>().FirstOrDefaultAsync(o => o.Name.ToLower() == name.ToLower(), abbruch);
+            var firma = await db.Q<Organisation>().FirstOrDefaultAsync(o => o.BeendetDurchId == null && o.Name.ToLower() == name.ToLower(), abbruch);
             if (firma is null)
             {
                 firma = new Organisation { Name = name };

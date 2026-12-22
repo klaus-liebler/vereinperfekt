@@ -7,8 +7,11 @@ namespace VereinPerfekt.Domain.Verein;
 /// Meldung. Der eigene Verein ist keine Organisation, sondern die <see cref="Einheit"/> der Art „Verein“.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Organisation : Arbeitsdatensatz
+public class Organisation : BeendbarerArbeitsdatensatz
 {
+    /// <summary>Beim Zusammenführen doppelter Einträge (FA-232): der bleibende Eintrag. Dann ist diese Organisation beendet; ihr Name findet weiter den bleibenden.</summary>
+    public Guid? ZusammengefuehrtInId { get; set; }
+
     public string Name { get; set; } = string.Empty;
 
     /// <summary>Sitz, zur Unterscheidung gleichnamiger Vereine; leer = unbekannt.</summary>

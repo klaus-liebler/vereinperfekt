@@ -478,7 +478,7 @@ public sealed class UtcKonverter() : Microsoft.EntityFrameworkCore.Storage.Value
 /// </summary>
 public static class Fremdschluessel
 {
-    public static readonly IReadOnlySet<string> Polymorph = new HashSet<string> { "BezugId", "GegenstandId" };
+    public static readonly IReadOnlySet<string> Polymorph = new HashSet<string> { "BezugId", "GegenstandId", "ZeileId", "NeueZeileId" };
 
     /// <summary>Verweise, die zusammen mit einer zweiten Spalte geprüft werden: Platzgruppe und Platz im selben Saalplan, Preis und Karte im selben Verkauf, Preis und Posten bei derselben Variante.</summary>
     public static readonly IReadOnlySet<(string Tabelle, string Spalte)> Zusammengesetzt = new HashSet<(string, string)> { ("Platz", "PlatzgruppeId"), ("Karte", "KartenpreisId"), ("Artikelposten", "ArtikelpreisId") };
@@ -496,6 +496,7 @@ public static class Fremdschluessel
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
         ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["BetreuendePerson"] = "Person",
+        ["ZusammengefuehrtIn"] = "Organisation",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

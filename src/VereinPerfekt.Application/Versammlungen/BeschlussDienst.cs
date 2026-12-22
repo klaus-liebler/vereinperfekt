@@ -197,7 +197,7 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var personen = await db.Gueltig<Mitgliedschaft>(Heute).Where(m => leitend == null || leitend.Contains(m.EinheitId)).Select(m => m.PersonId)
             .Union(db.Gueltig<Funktion>(Heute).Where(f => leitend == null || leitend.Contains(f.EinheitId)).Select(f => f.PersonId)).ToListAsync(abbruch);
         return new((await Versammlungsrechte.NamenAsync(db, Heute, personen, abbruch)).Select(n => (n.Key, n.Value)).OrderBy(n => n.Value, StringComparer.CurrentCulture).ToList(),
-            (await db.Q<Organisation>().Select(o => new { o.Id, o.Name }).ToListAsync(abbruch)).Select(o => (o.Id, o.Name)).OrderBy(o => o.Name, StringComparer.CurrentCulture).ToList());
+            (await db.Q<Organisation>().Where(o => o.BeendetDurchId == null).Select(o => new { o.Id, o.Name }).ToListAsync(abbruch)).Select(o => (o.Id, o.Name)).OrderBy(o => o.Name, StringComparer.CurrentCulture).ToList());
     }
 
     private async Task<NaechsteSchritte> ErsetzenAsync(Vertraulichkeit? bisher, Vertraulichkeit neu, Vertraulichkeitsangabe? angabe, string? grund, CancellationToken abbruch)
