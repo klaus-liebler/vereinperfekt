@@ -421,7 +421,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         if (spiele.Count > 0 && (spiele.Any(s => s.Stufe != Spielstufe.Gruppenphase)
             || await db.Q<Ergebnismeldung>().AnyAsync(m => ids.Contains(m.SpielId), abbruch) || await db.Q<Spielablauf>().AnyAsync(a => ids.Contains(a.SpielId), abbruch)))
         {
-            throw new FachlicherFehler("SCHON_BEGONNEN", "Es wurde schon gespielt. Einzelne Spiele verschiebt die Turnierleitung jetzt in der Regie.");
+            throw new FachlicherFehler("SCHON_BEGONNEN", "Es wurde schon gespielt; ab jetzt richtet sich der Ablauf nach den Feldern (Verzug zeigt die Live-Kontrolle).");
         }
 
         (t.Regelwerk, t.Einzelturnier, t.Gruppen, t.SpielUmPlatzDrei) = (plan.Regelwerk, plan.Einzelturnier, plan.Gruppen, plan.SpielUmPlatzDrei);

@@ -26,7 +26,7 @@ public sealed class OrganisationenDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var alle = await db.Q<Organisation>().AsNoTracking().OrderBy(o => o.Name).Select(o => new { o.Id, o.Name, o.Ort }).ToListAsync(abbruch);
         var verwendung = (await VerwendungAsync(abbruch)).ToLookup(v => v.OrganisationId);
         return [.. alle.Select(o => new Organisationszeile(o.Id, o.Name, o.Ort,
-            [.. verwendung[o.Id].GroupBy(v => v.Tabelle).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} ({g.Sum(v => v.Anzahl)})")]))];
+            [.. verwendung[o.Id].GroupBy(v => v.Tabelle).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{Lesbar(g.Key)} ({g.Sum(v => v.Anzahl)})")]))];
     }
 
     /// <summary>Neuer Name oder Ort, z. B. nach einer Fusion oder wenn der Name falsch erfasst war. Gilt überall, auch rückwirkend: eine Organisation hat nur einen Namen.</summary>
@@ -59,6 +59,10 @@ public sealed class OrganisationenDienst(Datenbank db, IAusfuehrung ausfuehrung,
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"Heißt jetzt „{name}“{(ort is null ? "" : $" ({ort})")}, überall, wo sie vorkommt.");
     }
+
+    /// <summary>Klassenname mit Umlauten, z. B. „Verbandszugehoerigkeit“ → „Verbandszugehörigkeit“ (nicht nach q, e, a: „Quelle“, „Steuer“).</summary>
+    internal static string Lesbar(string typ) =>
+        System.Text.RegularExpressions.Regex.Replace(typ, "(?<![qQeEaA])(ae|oe|ue)", m => m.Value switch { "ae" => "ä", "oe" => "ö", _ => "ü" });
 
     private sealed record Treffer(string Tabelle, Guid OrganisationId, int Anzahl);
 
