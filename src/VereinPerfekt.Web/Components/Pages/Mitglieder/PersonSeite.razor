@@ -7,6 +7,7 @@
 @inject VereinPerfekt.Application.Datenschutz.DatenschutzDienst Datenschutz
 @inject VereinPerfekt.Application.Identitaet.ZugangDienst Zugaenge
 @inject Webkern.Sicherheit.Zugaenge Anmeldung
+@inject DublettenDienst Doppelte
 @inject NavigationManager Navigation
 @inject VereinPerfekt.Application.Personen.FamilienDienst Familie
 @inject VereinPerfekt.Application.Kern.Aenderungsprotokoll Protokoll
@@ -72,6 +73,13 @@
                     <button type="submit">Name speichern</button>
                 </form>
             </Dialogfenster>
+            <Dialogfenster Knopf="Doppelt erfasst" Titel="Mit einem anderen Eintrag vergleichen">
+                <form class="formular" @onsubmit="Vergleichen" @onsubmit:preventDefault>
+                    <p>Steht @(akte.Name?.Anzeigename) noch einmal in der Verwaltung? Die Einträge stehen dann nebeneinander, erst danach wird zusammengeführt.</p>
+                    <Auswahlfeld Bezeichnung="Anderer Eintrag" Eintraege="@(personen.Where(p => p.Id != PersonId).Select(p => (p.Id, p.Name)).ZurAuswahl())" @bind-Wert="anderer" Pflicht />
+                    <button type="submit">Vergleichen</button>
+                </form>
+            </Dialogfenster>
             <form method="post" action="personen/@PersonId/auskunft" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise" title="Alles, was der Verein über die Person gespeichert hat (Art. 15 DSGVO)">Datenauskunft</button></form>
             @if (vorschau is { } v && v.Moeglich.Grundcode != "SCHON_ANONYM")
             {
@@ -114,25 +122,11 @@
     </Abschnitt>
 
     <Abschnitt Titel="Mitgliedschaften" Kennung="mitgliedschaften">
-        <Datentabelle Bezeichnung="Mitgliedschaften" Zeilen="x.Mitgliedschaften" Kennung="m" Leer="Keine.">
-            <Spalten>
-                <Spalte Titel="Wo" Wert="m => m.Einheit" />
-                <Spalte Titel="Status" Wert="m => Anzeige.Text(m.Status)" />
-                <Spalte Titel="Von" Wert="m => m.Von" />
-                <Spalte Titel="Bis" Wert="m => m.Bis?.AddDays(-1)" />
-            </Spalten>
-        </Datentabelle>
+        <Rollentabelle Bezeichnung="Mitgliedschaften" Kennung="m" Rollen="@([.. x.Mitgliedschaften.Select(m => new Personenrolle(Anzeige.Text(m.Status), m.Einheit, m.Von, m.Bis))])" />
     </Abschnitt>
 
     <Abschnitt Titel="Funktionen" Kennung="funktionen">
-        <Datentabelle Bezeichnung="Funktionen" Zeilen="x.Funktionen" Kennung="f" Leer="Keine.">
-            <Spalten>
-                <Spalte Titel="Funktion" Wert="f => Anzeige.Text(f.Rolle)" />
-                <Spalte Titel="Wo" Wert="f => f.Einheit" />
-                <Spalte Titel="Von" Wert="f => f.Von" />
-                <Spalte Titel="Bis" Wert="f => f.Bis?.AddDays(-1)" />
-            </Spalten>
-        </Datentabelle>
+        <Rollentabelle Bezeichnung="Funktionen" Kennung="f" Rollen="@([.. x.Funktionen.Select(f => new Personenrolle(Anzeige.Text(f.Rolle), f.Einheit, f.Von, f.Bis))])" />
     </Abschnitt>
 
     @if (freigabe is { Erlaubt: true })
@@ -142,13 +136,8 @@
     else
     {
         <Abschnitt Titel="Familie und Bezugspersonen" Kennung="familie">
-            <Datentabelle Bezeichnung="Familie und Bezugspersonen" Zeilen="x.Familie" Kennung="b" Leer="Keine.">
-                <Spalten>
-                    <Spalte Titel="Name" Wert="b => b.AndererName" Haupt Vertraulich Context="b"><a href="personen/@b.AnderePersonId">@b.AndererName</a></Spalte>
-                    <Spalte Titel="Beziehung" Wert="b => b.Beschreibung" Vertraulich />
-                    <Spalte Titel="Befugnisse" Wert="b => b.Befugnisse.Select(y => Anzeige.Text(y))" Vertraulich />
-                </Spalten>
-            </Datentabelle>
+            <Beziehungstabelle Bezeichnung="Familie und Bezugspersonen" Kennung="b"
+                               Beziehungen="@([.. x.Familie.Select(b => new Personenbeziehung(b.AndererName, b.Beschreibung, [.. b.Befugnisse.Select(y => Anzeige.Text(y))], $"personen/{b.AnderePersonId}"))])" />
         </Abschnitt>
     }
 
@@ -212,11 +201,12 @@
     private Erfassungsart art = Erfassungsart.AenderungAbDatum;
     private Bestandspflege? pflege;
     private VereinPerfekt.Application.Personen.Familienpflege? familie;
+    private IReadOnlyList<VereinPerfekt.Application.Personen.Familienwahl> personen = [];
     private VereinPerfekt.Application.Datenschutz.Anonymisierungsvorschau? vorschau;
     private VereinPerfekt.Application.Identitaet.Zugangsangaben? zugang;
     private string kennung = "";
     private string? zugangslink;
-    private Guid? letzterAustritt;
+    private Guid? letzterAustritt, anderer;
     private string? zuruckGrund, kernGrund;
     private Mitgliedsstatus status;
     private DateOnly statusAb, kernAb, geburtsdatum;
@@ -228,6 +218,12 @@
     {
         if (geladen != PersonId)
         {
+            if (await Doppelte.BleibendAsync(PersonId) is var bleibt && bleibt != PersonId)
+            {
+                Navigation.NavigateTo($"personen/{bleibt}", replace: true);   // zusammengeführt: alte Adressen führen zum bleibenden Eintrag
+                return;
+            }
+
             (akte, stichtag, ab, austritt) = (null, Dienst.Heute, Dienst.Heute, new(Dienst.Heute.Year + 1, 1, 1));
             freigabe = await Dienst.DarfVerwaltenAsync();
             liste = await Dienst.DarfLesenAsync();
@@ -243,6 +239,7 @@
             zugang = await Zugaenge.ZugangAsync(PersonId);
             kennung = zugang is null ? await Zugaenge.VorschlagAsync(PersonId) : "";
             familie = await Familie.PflegeAsync(PersonId);
+            personen = await Familie.PersonenAsync();
             letzterAustritt = await Dienst.LetzterAustrittAsync(PersonId);
             (geburtsdatum, geschlecht, kernAb, statusAb, kernGrund, zuruckGrund) = (akte.Kern?.Geburtsdatum ?? default, akte.Kern?.Geschlecht ?? default, Dienst.Heute, Dienst.Heute, null, null);
             status = akte.Mitgliedschaften.FirstOrDefault(m => m.Art == Einheitsart.Verein)?.Status ?? Mitgliedsstatus.Aktiv;
@@ -250,6 +247,14 @@
         if (pflege is { } p && p.PersonId == PersonId)
         {
             await p.LadenAsync();
+        }
+    }
+
+    private void Vergleichen()
+    {
+        if (anderer is { } b)
+        {
+            Navigation.NavigateTo($"mitglieder/doppelte/{PersonId}/{b}");
         }
     }
 

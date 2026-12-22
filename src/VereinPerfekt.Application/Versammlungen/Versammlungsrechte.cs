@@ -110,7 +110,7 @@ internal static class Versammlungsrechte
     }
 
     public static Task<Dictionary<Guid, string>> NamenAsync(Datenbank db, DateOnly heute, IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
-        db.Gueltig<Personenname>(heute).Where(n => personen.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, n => $"{n.Rufname ?? n.Vorname} {n.Nachname}", abbruch);
+        Personenverbleib.NamenAsync(db, heute, personen, abbruch);
 
     /// <summary>
     /// Wer Post für die Mitglieder bekommt: Volljährige und Stimmberechtigte selbst, bei Minderjährigen und rechtlicher Betreuung auch die

@@ -316,10 +316,10 @@ public sealed class ImportDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                 continue;
             }
 
-            var ich = new Personenvergleich.Angaben(a.Vorname, a.Nachname, a.Geburtsdatum);
+            var ich = new Personenangaben(a.Vorname, a.Nachname, a.Geburtsdatum);
             if (inDatei.Bester(ich) is { } oben)
             {
-                if (oben.Stand == Uebereinstimmung.Sicher)
+                if (oben.Ergebnis.Stand == Uebereinstimmung.Sicher)
                 {
                     z.Stand = Importstand.Zusammengefasst;
                     z.Hinweise.Add($"Steht schon in Zeile {oben.Wert.Nummer}, die Abteilungen kommen dort dazu.");
@@ -333,7 +333,7 @@ public sealed class ImportDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             var treffer = bestand.Index.Bester(ich);
             z.Treffer = treffer?.Wert;
             z.Stand = e.Uebernehmen.TryGetValue(z.Nummer, out var ja) ? ja ? Importstand.Neu : Importstand.Ausgelassen
-                : treffer?.Stand switch { Uebereinstimmung.Sicher => Importstand.Vorhanden, Uebereinstimmung.Moeglich => Importstand.Klaeren, _ => Importstand.Neu };
+                : treffer?.Ergebnis.Stand switch { Uebereinstimmung.Sicher => Importstand.Vorhanden, Uebereinstimmung.Moeglich => Importstand.Klaeren, _ => Importstand.Neu };
             inDatei.Aufnehmen(ich, z);
         }
     }
@@ -402,44 +402,4 @@ public sealed class ImportDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 
         public HashSet<Guid> Einheiten { get; set; } = [];
     }
-}
-
-/// <summary>Findet mögliche Dubletten, ohne jede Person mit jeder zu vergleichen: nur bei gleichem Geburtstag oder gleichem Nachnamen.</summary>
-internal sealed class Personenindex<T>
-{
-    private readonly Dictionary<string, List<(Personenvergleich.Angaben Angaben, T Wert)>> faecher = [];
-
-    public void Aufnehmen(Personenvergleich.Angaben a, T wert)
-    {
-        foreach (var s in Schluessel(a))
-        {
-            if (!faecher.TryGetValue(s, out var fach))
-            {
-                faecher[s] = fach = [];
-            }
-
-            fach.Add((a, wert));
-        }
-    }
-
-    public (T Wert, Uebereinstimmung Stand)? Bester(Personenvergleich.Angaben a)
-    {
-        (T, Uebereinstimmung)? moeglich = null;
-        foreach (var (andere, wert) in Schluessel(a).SelectMany(s => faecher.GetValueOrDefault(s) ?? []))
-        {
-            switch (Personenvergleich.Vergleichen(a, andere))
-            {
-                case Uebereinstimmung.Sicher:
-                    return (wert, Uebereinstimmung.Sicher);
-                case Uebereinstimmung.Moeglich:
-                    moeglich ??= (wert, Uebereinstimmung.Moeglich);
-                    break;
-            }
-        }
-
-        return moeglich;
-    }
-
-    private static IEnumerable<string> Schluessel(Personenvergleich.Angaben a) =>
-        a.Geburtsdatum is { } g ? [g.ToString("O", CultureInfo.InvariantCulture), Zuordnung.Schluessel(a.Nachname)] : [Zuordnung.Schluessel(a.Nachname)];
 }

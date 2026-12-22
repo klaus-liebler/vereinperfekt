@@ -117,7 +117,7 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     }
 
     private async Task<List<Guid>> VertreteneAsync(Guid ich, CancellationToken abbruch) =>
-        (await Personen.Familienrechte.VertretungenAsync(db, Heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Domain.Personen.Befugnis.Zustellung)).Select(v => v.KindId).ToList();
+        (await Personen.Familienrechte.VertretungenAsync(db, Heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Befugnis.Zustellung)).Select(v => v.KindId).ToList();
 
     private static DateOnly Tag(Vorgang v) => DateOnly.FromDateTime(Vereinszeit.Lokal(v.Zeitpunkt));
 
@@ -134,7 +134,7 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     /// <summary>Für „Heute“: eigene Rückgaben (auch der Kinder) und, wer das Inventar pflegt, Überfälliges.</summary>
     internal static async Task<List<ZuTun>> ZuTunAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch)
     {
-        var meine = (await Personen.Familienrechte.VertretungenAsync(db, heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Domain.Personen.Befugnis.Zustellung)).Select(v => v.KindId).Append(ich).ToList();
+        var meine = (await Personen.Familienrechte.VertretungenAsync(db, heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Befugnis.Zustellung)).Select(v => v.KindId).Append(ich).ToList();
         var bis = heute.AddDays(Inventarregeln.RueckgabeVorlaufTage);
         var ergebnis = (await (from a in db.Q<Ausleihe>()
                                join s in db.Q<Inventarstueck>() on a.InventarstueckId equals s.Id

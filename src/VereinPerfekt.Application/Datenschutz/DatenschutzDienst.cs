@@ -97,11 +97,12 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
     public async Task<Datenauskunft> AuskunftAsync(Guid personId, CancellationToken abbruch = default)
     {
         (await DarfAuskunftAsync(personId, abbruch)).Sicherstellen();
+        var ids = await Personenverbleib.MitAufgegangenenAsync(db, personId, abbruch);   // auch, was beim Zusammenführen beim alten Eintrag blieb (FA-233)
         var verwaltung = (await DarfVerwaltenAsync(abbruch)).Erlaubt;
         var abschnitte = new List<Auskunftsabschnitt>();
         foreach (var b in Personendaten.Bereiche.Where(b => b.Tabelle != nameof(Vorgang) && (verwaltung || b.Weg == Auskunftsweg.Alle)))
         {
-            var zeilen = (await ZeilenAsync(Typen[b.Tabelle], b.Spalte, [personId], false, abbruch)).Where(z => z is not BitemporaleVersion { ErsetztDurchId: not null }).ToList();
+            var zeilen = (await ZeilenAsync(Typen[b.Tabelle], b.Spalte, ids, false, abbruch)).Where(z => z is not BitemporaleVersion { ErsetztDurchId: not null }).ToList();
             if (zeilen.Count > 0)
             {
                 abschnitte.Add(await AbschnittAsync(b.Ueberschrift, Typen[b.Tabelle], b.Spalte, zeilen, b.Weg == Auskunftsweg.NurVerwaltung, abbruch));
@@ -186,10 +187,11 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
     {
         (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
         var (moeglich, ab) = await HindernisAsync(personId, abbruch);
+        var ids = await Personenverbleib.MitAufgegangenenAsync(db, personId, abbruch);
         var bereiche = new List<Anonymisierungsbereich>();
         foreach (var b in Personendaten.Bereiche.Where(b => b.Tabelle is not nameof(Vorgang) and not nameof(Datenschutzschritt)))
         {
-            var anzahl = (await ZeilenAsync(Typen[b.Tabelle], b.Spalte, [personId], false, abbruch)).Count;
+            var anzahl = (await ZeilenAsync(Typen[b.Tabelle], b.Spalte, ids, false, abbruch)).Count;
             if (anzahl > 0)
             {
                 bereiche.Add(new(b.Ueberschrift, Personendaten.Kern.Contains(b.Tabelle) ? Umgang.Schwaerzen : b.Umgang, anzahl));
@@ -216,7 +218,11 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
 
     private async Task EingeschraenktAsync(Guid personId, Vorgang vorgang, CancellationToken abbruch)
     {
-        await LoeschenAsync(personId, schwaerzen: false, abbruch);
+        foreach (var id in await Personenverbleib.MitAufgegangenenAsync(db, personId, abbruch))
+        {
+            await LoeschenAsync(id, schwaerzen: false, abbruch);
+        }
+
         var schritt = new Datenschutzschritt { PersonId = personId, Art = Datenschutzart.Eingeschraenkt };
         schritt.Durch(vorgang);
         db.Add(schritt);
@@ -271,8 +277,15 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
 
     private async Task AnonymisiertAsync(Guid personId, Vorgang vorgang, CancellationToken abbruch)
     {
-        await LoeschenAsync(personId, schwaerzen: true, abbruch);
+        // Auch die Historie der Einträge, die in diesem aufgegangen sind (FA-233): Dort stehen Name und Geburtstag noch einmal
+        var ids = await Personenverbleib.MitAufgegangenenAsync(db, personId, abbruch);
+        foreach (var id in ids)
+        {
+            await LoeschenAsync(id, schwaerzen: true, abbruch);
+        }
 
+        db.RemoveRange(await db.Q<Personenname>().Where(n => n.PersonId != personId && ids.Contains(n.PersonId)).ToListAsync(abbruch));
+        db.RemoveRange(await db.Q<Personenkern>().Where(k => k.PersonId != personId && ids.Contains(k.PersonId)).ToListAsync(abbruch));
         var nummer = await db.Q<Mitgliedsnummer>().Where(m => m.PersonId == personId).Select(m => (int?)m.Nummer).FirstOrDefaultAsync(abbruch);
         var alteNamen = await db.Q<Personenname>().Where(n => n.PersonId == personId).ToListAsync(abbruch);
         if (alteNamen.Count > 0)
@@ -297,11 +310,11 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             });
         }
 
-        var wohnen = await db.Q<Haushaltsmitgliedschaft>().Where(h => h.PersonId == personId).ToListAsync(abbruch);
+        var wohnen = await db.Q<Haushaltsmitgliedschaft>().Where(h => ids.Contains(h.PersonId)).ToListAsync(abbruch);
         db.RemoveRange(wohnen);
         foreach (var haushalt in wohnen.Select(h => h.HaushaltId).Distinct())
         {
-            if (!await db.Q<Haushaltsmitgliedschaft>().AnyAsync(h => h.HaushaltId == haushalt && h.PersonId != personId, abbruch))
+            if (!await db.Q<Haushaltsmitgliedschaft>().AnyAsync(h => h.HaushaltId == haushalt && !ids.Contains(h.PersonId), abbruch))
             {
                 db.RemoveRange(await db.Q<Anschrift>().Where(a => a.HaushaltId == haushalt).ToListAsync(abbruch));
                 db.RemoveRange(await db.Q<Haushalt>().Where(h => h.Id == haushalt).ToListAsync(abbruch));
@@ -474,10 +487,11 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             return (Freigabe.Nein("ELTERNTEIL", "Sie ist Elternteil eines Kindes, das noch Mitglied ist."), null);
         }
 
-        var faellig = await db.Q<Forderung>().Where(f => f.ZahlerPersonId == personId).Select(f => (DateOnly?)f.Faellig).MaxAsync(abbruch);
-        var posten = await (from p in db.Q<Forderungsposition>() join f in db.Q<Forderung>() on p.ForderungId equals f.Id where p.PersonId == personId select (DateOnly?)f.Faellig).MaxAsync(abbruch);
-        var spende = await (from s in db.Q<Spende>() join b in db.Q<Buchung>() on s.BuchungId equals b.Id where s.SpenderPersonId == personId select (DateOnly?)b.Tag).MaxAsync(abbruch);
-        var abrechnung = await db.Q<Verguetungsabrechnung>().Where(v => v.PersonId == personId).Select(v => (DateOnly?)v.Monat).MaxAsync(abbruch);
+        var ids = await Personenverbleib.MitAufgegangenenAsync(db, personId, abbruch);
+        var faellig = await db.Q<Forderung>().Where(f => f.ZahlerPersonId != null && ids.Contains(f.ZahlerPersonId.Value)).Select(f => (DateOnly?)f.Faellig).MaxAsync(abbruch);
+        var posten = await (from p in db.Q<Forderungsposition>() join f in db.Q<Forderung>() on p.ForderungId equals f.Id where p.PersonId != null && ids.Contains(p.PersonId.Value) select (DateOnly?)f.Faellig).MaxAsync(abbruch);
+        var spende = await (from s in db.Q<Spende>() join b in db.Q<Buchung>() on s.BuchungId equals b.Id where s.SpenderPersonId != null && ids.Contains(s.SpenderPersonId.Value) select (DateOnly?)b.Tag).MaxAsync(abbruch);
+        var abrechnung = await db.Q<Verguetungsabrechnung>().Where(v => ids.Contains(v.PersonId)).Select(v => (DateOnly?)v.Monat).MaxAsync(abbruch);
         if (new[] { faellig, posten, spende, abrechnung }.Max() is { } letzte && new DateOnly(letzte.Year + SteuerlicheJahre + 1, 1, 1) is var ab && ab > heute)
         {
             return (Freigabe.Nein("STEUERLICHE_AUFBEWAHRUNG", $"Buchführung und Belege müssen bis {ab.AddDays(-1):dd.MM.yyyy} bleiben (§ 147 AO, ⚑ prüfen)."), ab);

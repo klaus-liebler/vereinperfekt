@@ -47,8 +47,8 @@ public class OrganisationenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         nLsb.ShouldBeGreaterThan(2);   // Bestandsmeldung (Ereignis), Ehrungsregel (Arbeitsdaten), Verbandszugehörigkeit (bitemporal)
 
         var vorschau = await d.VorschauAsync(lsb, fv, A);
-        vorschau.Umhaengen.ShouldContain(u => u.StartsWith("Bestandsmeldung", StringComparison.Ordinal));
-        vorschau.Umhaengen.ShouldContain(u => u.StartsWith("Verbandszugehörigkeit", StringComparison.Ordinal));
+        vorschau.Uebernommen.ShouldContain(u => u.StartsWith("Bestandsmeldung", StringComparison.Ordinal));
+        vorschau.Uebernommen.ShouldContain(u => u.StartsWith("Verbandszugehörigkeit", StringComparison.Ordinal));
         (await d.ListeAsync(A)).Count.ShouldBe(vorher.Count);   // Probe hat nichts gespeichert
 
         await d.ZusammenfuehrenAsync(lsb, fv, A);
@@ -77,7 +77,7 @@ public class OrganisationenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var d = Dienst(db, Demodaten.Vorfuehrperson);
         var (djk, fc) = (await OrgAsync(db, "DJK Lehmbeck"), await OrgAsync(db, "FC Wiesenau"));
         (await Should.ThrowAsync<FachlicherFehler>(() => d.ZusammenfuehrenAsync(djk, djk, A))).Grundcode.ShouldBe("DIESELBE");
-        (await d.VorschauAsync(djk, fc, A)).Bleibend.ShouldBe(["Vereinszeichen"]);
+        (await d.VorschauAsync(djk, fc, A)).Verbleibt.ShouldBe(["Vereinszeichen (1)"]);
         (await d.ZusammenfuehrenAsync(djk, fc, A)).Meldung.ShouldContain("Vereinszeichen");
         (await db.Q<VereinPerfekt.Domain.Turniere.Turniermannschaft>().AnyAsync(m => m.OrganisationId == djk, A)).ShouldBeFalse();
     }

@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Application.Verein;
@@ -119,7 +120,7 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
         {
             await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
             await eigen.ZuruecknehmenAsync(await db.Q<Vorgang>().AsNoTracking().SingleAsync(v => v.Id == id, abbruch), u, abbruch);
-            await db.SaveChangesAsync(abbruch);
+            await SpeichernAsync(abbruch);
             if (transaktion is not null)
             {
                 await transaktion.CommitAsync(abbruch);
@@ -145,17 +146,21 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
             }
         }
 
+        await SpeichernAsync(abbruch);
+        return NaechsteSchritte.Mit($"„{zeile.Art}“ ist zurückgenommen; der vorherige Stand gilt wieder. Die Rücknahme steht selbst im Protokoll und lässt sich ebenso zurücknehmen.");
+    }
+
+    private async Task SpeichernAsync(CancellationToken abbruch)
+    {
         try
         {
             await db.SaveChangesAsync(abbruch);
         }
-        catch (DbUpdateException f) when (f.InnerException?.Message.Contains("23P01", StringComparison.Ordinal) == true || f.InnerException?.GetType().GetProperty("SqlState")?.GetValue(f.InnerException) as string == "23P01")
+        catch (DbUpdateException f) when (f.InnerException?.GetType().GetProperty("SqlState")?.GetValue(f.InnerException) is "23P01" or "23505")
         {
-            db.ChangeTracker.Clear();
+            db.NeuBeginnen();
             throw new FachlicherFehler("SPAETER_GEAENDERT", "Für denselben Zeitraum gibt es inzwischen eine spätere Angabe. Bitte dort ändern statt zurücknehmen.");
         }
-
-        return NaechsteSchritte.Mit($"„{zeile.Art}“ ist zurückgenommen; der vorherige Stand gilt wieder. Die Rücknahme steht selbst im Protokoll und lässt sich ebenso zurücknehmen.");
     }
 
     // ---- Auswertung über das Modell ----
@@ -197,8 +202,7 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
             .Select(v => new { Ziel = v.NimmtZurueckId!.Value, v.Zeitpunkt }).ToListAsync(abbruch)).ToLookup(r => r.Ziel);
         // Wer hat die Versionen ersetzt? Für „später geändert“ gegenüber „zurückgenommen“.
         var personen = vorgaenge.Select(v => v.HandelndePersonId).OfType<Guid>().Distinct().ToList();
-        var namen = (await db.Q<Personenname>().AsNoTracking().Where(n => personen.Contains(n.PersonId) && n.ErsetztDurchId == null).OrderByDescending(n => n.GueltigVon).ToListAsync(abbruch))
-            .GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => g.First().Anzeigename);
+        var namen = await Personenverbleib.LetzteNamenAsync(db, personen, abbruch);
         return [.. vorgaenge.Select(v =>
         {
             var t = treffer[v.Id].ToList();
@@ -263,9 +267,7 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
             var wert = typ.GetProperty(s)!.GetValue(v);
             if (s.EndsWith("PersonId", StringComparison.Ordinal) && wert is Guid p)
             {
-                var name = await db.Q<Personenname>().AsNoTracking().Where(n => n.PersonId == p && n.ErsetztDurchId == null).OrderByDescending(n => n.GueltigVon)
-                    .FirstOrDefaultAsync(abbruch);
-                teile.Add(name?.Anzeigename ?? "Person");
+                teile.Add((await Personenverbleib.LetzteNamenAsync(db, [p], abbruch)).GetValueOrDefault(p, "Person"));
             }
             else if (wert is not Guid)
             {

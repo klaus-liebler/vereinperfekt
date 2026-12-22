@@ -41,7 +41,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-814 | ⚠️ | Modell kann mehrere, die Oberfläche pflegt eine Mailadresse und eine Mobilnummer; keine eigenen Merkmale |
 | WK-815 | ⚠️ | Laufzeiten mit großen Vereinen noch nicht gemessen, Spalten nur teilweise dokumentiert |
 | WK-816 | ⚠️ | eigene Datenbank ja; Zeitzone fest Europe/Berlin |
-| WK-817 | ⚠️ | Rollen und Beziehungen mit Zeitraum ja; Dubletten finden und zusammenführen noch nicht über `Webkern.Personen` |
+| WK-817 | ✅ | `DublettenDienst`, `/mitglieder/doppelte`; Vergleich, Rollen- und Beziehungstabelle aus `Webkern.Personen` |
 
 ## 9. Bedienung
 
@@ -105,6 +105,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1113 | ✅ | geheime Abstimmung mit getrennter Speicherung |
 | WK-1114 | ❌ | fehlt |
 | WK-1115 | ⚠️ | Rundschreiben mit Vorlage; Editor, Anrede und Archiv als Vorlage fehlen |
+| WK-1116 | ❌ | Baustein liegt in webkern, hier noch nicht eingebunden |
 
 ## 12. Datenschutz in der Fachanwendung
 

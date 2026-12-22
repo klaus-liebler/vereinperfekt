@@ -158,6 +158,11 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Verein.Mitgliedsnummer>().HasIndex(m => m.Nummer).IsUnique();     // FA-203: nie wiederverwendet
         builder.Entity<Domain.Verein.Mitgliedsnummer>().HasIndex(m => m.PersonId).IsUnique();
         builder.Entity<Domain.Personen.Sorgebeziehung>().HasIndex(s => new { s.KindId, s.PersonId }).IsUnique();
+        builder.Entity<Domain.Personen.Dublettenentscheidung>().HasIndex(d => new { d.PersonId, d.AnderePersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Personen.Dublettenentscheidung>().HasIndex(d => d.PersonId).IsUnique()            // eine Person geht nur in einer anderen auf
+            .HasFilter("\"Art\" = 'Zusammengefuehrt' AND \"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Personen.Dublettenentscheidung>().ToTable(t => t.HasCheckConstraint("Dublettenentscheidung_Paar",
+            "\"PersonId\" <> \"AnderePersonId\" AND (\"Art\" <> 'Verschieden' OR \"PersonId\" < \"AnderePersonId\")"));
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.Kennung).IsUnique();
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.PersonId).IsUnique();
         builder.Entity<Domain.Identitaet.Sicherheitsereignis>().HasIndex(e => e.Zeitpunkt);
@@ -485,7 +490,7 @@ public sealed class UtcKonverter() : Microsoft.EntityFrameworkCore.Storage.Value
 /// </summary>
 public static class Fremdschluessel
 {
-    public static readonly IReadOnlySet<string> Polymorph = new HashSet<string> { "BezugId", "GegenstandId", "ZeileId", "NeueZeileId" };
+    public static readonly IReadOnlySet<string> Polymorph = new HashSet<string> { "BezugId", "GegenstandId", "ZeileId" };
 
     /// <summary>Verweise, die zusammen mit einer zweiten Spalte geprüft werden: Platzgruppe und Platz im selben Saalplan, Preis und Karte im selben Verkauf, Preis und Posten bei derselben Variante.</summary>
     public static readonly IReadOnlySet<(string Tabelle, string Spalte)> Zusammengesetzt = new HashSet<(string, string)> { ("Platz", "PlatzgruppeId"), ("Karte", "KartenpreisId"), ("Artikelposten", "ArtikelpreisId") };
@@ -503,7 +508,7 @@ public static class Fremdschluessel
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
         ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["BetreuendePerson"] = "Person",
-        ["ZusammengefuehrtIn"] = "Organisation",
+        ["ZusammengefuehrtIn"] = "Organisation", ["AnderePerson"] = "Person",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

@@ -143,6 +143,11 @@ public static class Demodaten
         var kerstin = d.Person("Kerstin", "Overbeck", new(1985, 9, 9), Geschlecht.Weiblich, null);
         d.Sorge(weitereIds["Noah"], kerstin, Sorgeart.GemeinsamesSorgerecht);
 
+        // Doppelt erfasst (UC-207): Elif ist Mitglied und steht unter ihrem neuen Namen noch einmal als Notfallkontakt von Clara
+        var elifDoppelt = d.Person("Elif", "Demir-Kaya", new(1999, 9, 9), Geschlecht.Weiblich, null);
+        d.Bezug(weitereIds["Clara"], elifDoppelt, Bezugsfunktion.Notfallkontakt);
+        d.Telefon(elifDoppelt, "0171 0000004");
+
         // Beitragsordnung (erfundene Beträge) mit Familienhöchstbetrag; Elif studiert, für Anna zahlt Jonas mit
         d.Beitragsordnung(verein, (tischtennis, 2400), (schach, 1200));
         d.Pflichtstunden(verein, befreit: ute, gutschriften: [(jonas, new(2025, 4, 12), 300), (anna, new(2025, 9, 20), 240), (lena, new(2025, 9, 20), 480)]);

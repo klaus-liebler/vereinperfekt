@@ -591,11 +591,8 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         (await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang).Where(r => r.AuswaertsteilnahmeId == id).ToListAsync(abbruch))
         .GroupBy(r => r.PersonId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Vorgang.Zeitpunkt).ThenByDescending(r => r.Id).First());
 
-    private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, CancellationToken abbruch) =>
-        ids.Count == 0
-            ? []
-            : (await db.Gueltig<Personenname>(Heute).Where(n => ids.Contains(n.PersonId)).ToListAsync(abbruch))
-                .GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => g.First().Anzeigename);
+    private Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, CancellationToken abbruch) =>
+        Personenverbleib.NamenAsync(db, Heute, ids, abbruch);
 
     private static string? Leer(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 }

@@ -232,9 +232,6 @@ public sealed class NachrichtenDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 
     private static string Name(Dictionary<Guid, string> namen, Guid? person) => person is { } p ? namen.GetValueOrDefault(p, "?") : "?";
 
-    private async Task<Dictionary<Guid, string>> NamenAsync(IEnumerable<Guid> personen, CancellationToken abbruch)
-    {
-        var ids = personen.Distinct().ToList();
-        return (await db.Gueltig<Personenname>(Heute).Where(n => ids.Contains(n.PersonId)).ToListAsync(abbruch)).ToDictionary(n => n.PersonId, n => n.Anzeigename);
-    }
+    private Task<Dictionary<Guid, string>> NamenAsync(IEnumerable<Guid> personen, CancellationToken abbruch) =>
+        Personenverbleib.NamenAsync(db, Heute, [.. personen.Distinct()], abbruch);
 }

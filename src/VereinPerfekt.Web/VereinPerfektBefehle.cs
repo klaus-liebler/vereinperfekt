@@ -27,6 +27,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Eigene Auswertungen", "mitglieder/auswertungen", "auswertung baukasten generator diagramm grafik kennzahl balken linie kachel bericht ki", nummer: 67)
             .Ansicht("Organigramm", "mitglieder/gruppen", "gliederung hierarchie abteilungen gruppen abteilung gruppe mannschaft ensemble register orchester anlegen umbenennen auflösen leitung trainer", nummer: 29)
             .Formular("Mitglieder importieren", "mitglieder/import", "mitgliederliste csv excel übernehmen umzug webling spg-verein commusic hochladen", nummer: 16)
+            .Ansicht("Doppelte Einträge", "mitglieder/doppelte", "dubletten doppelt zusammenführen gleiche person zweimal vereinen mergen", nummer: 68)
             .Ansicht("Datenschutz", "verwaltung/datenschutz", "dsgvo anonymisieren löschen ehemalige auskunft art 15 17", nummer: 17)
             .Ansicht("Meine Daten", "meine-daten", "dsgvo auskunft gespeicherte daten pdf art 15 kinder", nummer: 18)
             .Ansicht("Änderungsprotokoll", "verwaltung/protokoll", "protokoll verlauf historie wer hat geändert zurücknehmen rückgängig versehen tippfehler", nummer: 19)

@@ -180,7 +180,7 @@ public class ImportTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     [InlineData("Anna", "Ott", "1990-02-03", "Anna", "Ott", "1961-07-20", Uebereinstimmung.Keine)]
     public void Personenvergleich_ist_vorsichtig(string v1, string n1, string g1, string v2, string n2, string g2, Uebereinstimmung erwartet) =>
         Personenvergleich.Vergleichen(new(v1, n1, DateOnly.Parse(g1, System.Globalization.CultureInfo.InvariantCulture)),
-            new(v2, n2, DateOnly.Parse(g2, System.Globalization.CultureInfo.InvariantCulture))).ShouldBe(erwartet);
+            new(v2, n2, DateOnly.Parse(g2, System.Globalization.CultureInfo.InvariantCulture))).Stand.ShouldBe(erwartet);
 
     private static async Task<(int, int, int, int, int, int)> BestandAsync(PostgresDatenbank db) =>
         (await db.Q<Person>().CountAsync(A), await db.Q<Haushalt>().CountAsync(A), await db.Q<Sorgebeziehung>().CountAsync(A), await db.Q<SepaMandat>().CountAsync(A),

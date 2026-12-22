@@ -4,6 +4,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Personen;
 using Webkern.Suche;
 
 namespace VereinPerfekt.Application.Verein;
@@ -13,9 +14,6 @@ namespace VereinPerfekt.Application.Verein;
 public sealed record Organisationszeile(Guid Id, string Name, string? Ort, IReadOnlyList<string> Verwendung, IReadOnlyList<Organisationswahl> Doppelt);
 
 public sealed record Organisationswahl(Guid Id, string Name);
-
-/// <summary>Was das Zusammenführen täte: was umgehängt wird und was beim doppelten Eintrag bleibt, weil der bleibende schon eines hat.</summary>
-public sealed record Zusammenfuehrungsvorschau(string Doppelt, string Bleibt, IReadOnlyList<string> Umhaengen, IReadOnlyList<string> Bleibend);
 
 /// <summary>
 /// Fremde Vereine, Verbände und Firmen an einer Stelle (FA-232): ansehen, wo sie vorkommen, umbenennen und Doppel zusammenführen. Die Verwendung
@@ -90,19 +88,8 @@ public sealed class OrganisationenDienst(Datenbank db, IAusfuehrung ausfuehrung,
     public async Task<Zusammenfuehrungsvorschau> VorschauAsync(Guid doppeltId, Guid bleibtId, CancellationToken abbruch = default)
     {
         var (doppelt, bleibt) = await PaarAsync(doppeltId, bleibtId, abbruch);
-        var umhaengen = (await Umhaengen.ZaehlenAsync(db, typeof(Organisation), doppeltId, abbruch)).Select(x => $"{Umhaengen.Lesbar(x.Verweis.Typ.Name)} ({x.Anzahl})").ToList();
-        // In einer laufenden Transaktion (Tests) über einen Sicherungspunkt, sonst in einer eigenen, die verworfen wird
-        var aussen = db.Database.CurrentTransaction;
-        await using var eigene = aussen is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
-        if (aussen is not null)
-        {
-            await aussen.CreateSavepointAsync("probe", abbruch);
-        }
-
-        var geblieben = await Umhaengen.AusfuehrenAsync(db, typeof(Organisation), doppeltId, bleibtId, db.NeuerVorgang("Probe", ausfuehrung, zeit), abbruch);
-        await (aussen is null ? eigene!.RollbackAsync(abbruch) : aussen.RollbackToSavepointAsync("probe", abbruch));
-        db.ChangeTracker.Clear();
-        return new(doppelt.Name, bleibt.Name, umhaengen, geblieben);
+        var posten = await Umhaengen.ProbeAsync(db, () => Umhaengen.AusfuehrenAsync(db, typeof(Organisation), doppeltId, bleibtId, db.NeuerVorgang("Probe", ausfuehrung, zeit), abbruch: abbruch), abbruch);
+        return new(doppelt.Name, bleibt.Name, Zeilen(posten, p => p.Uebernommen), Zeilen(posten, p => p.Entfaellt), Zeilen(posten, p => p.Verbleibt), []);
     }
 
     /// <summary>
@@ -115,27 +102,18 @@ public sealed class OrganisationenDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var (doppelt, bleibt) = await PaarAsync(doppeltId, bleibtId, abbruch);
         await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         var vorgang = db.NeuerVorgang(Organisationsruecknahme.Art_, ausfuehrung, zeit, $"„{doppelt.Name}“ in „{bleibt.Name}“");
-        var geblieben = await Umhaengen.AusfuehrenAsync(db, typeof(Organisation), doppeltId, bleibtId, vorgang, abbruch);
+        var posten = await Umhaengen.AusfuehrenAsync(db, typeof(Organisation), doppeltId, bleibtId, vorgang, abbruch: abbruch);
         var d = await db.Q<Organisation>().SingleAsync(o => o.Id == doppeltId, abbruch);
         d.ZusammengefuehrtInId = bleibtId;
         d.BeendetVon(vorgang);
-        try
-        {
-            await db.SaveChangesAsync(abbruch);
-        }
-        catch (DbUpdateException f) when (f.InnerException?.GetType().GetProperty("SqlState")?.GetValue(f.InnerException) is "23P01" or "23505")
-        {
-            db.ChangeTracker.Clear();
-            throw new FachlicherFehler("KONFLIKT", $"„{doppelt.Name}“ und „{bleibt.Name}“ haben für denselben Zeitraum dieselbe Angabe (z. B. Verbandszugehörigkeit). Bitte eine davon zuerst beenden.");
-        }
-
+        await db.SaveChangesAsync(abbruch);
         if (transaktion is not null)
         {
             await transaktion.CommitAsync(abbruch);
         }
 
         return NaechsteSchritte.Mit($"„{doppelt.Name}“ ist in „{bleibt.Name}“ aufgegangen."
-            + (geblieben.Count > 0 ? $" Beim alten Eintrag bleibt, weil „{bleibt.Name}“ schon eines hat: {string.Join(", ", geblieben)}." : "")
+            + (Zeilen(posten, p => p.Entfaellt + p.Verbleibt) is { Count: > 0 } nicht ? $" Nicht übernommen, weil „{bleibt.Name}“ dort schon etwas hat: {string.Join(", ", nicht)}." : "")
             + " Zurücknehmen geht im Änderungsprotokoll.", new Folgeschritt("Änderungsprotokoll", "verwaltung/protokoll"));
     }
 
@@ -150,6 +128,9 @@ public sealed class OrganisationenDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var paar = await db.Q<Organisation>().AsNoTracking().Where(o => (o.Id == doppeltId || o.Id == bleibtId) && o.BeendetDurchId == null).ToListAsync(abbruch);
         return (paar.SingleOrDefault(o => o.Id == doppeltId) ?? throw Unbekannt(), paar.SingleOrDefault(o => o.Id == bleibtId) ?? throw Unbekannt());
     }
+
+    private static List<string> Zeilen(IReadOnlyList<Umhaengeposten> posten, Func<Umhaengeposten, int> zahl) =>
+        [.. posten.Where(p => zahl(p) > 0).Select(p => $"{Umhaengen.Lesbar(p.Tabelle)} ({zahl(p)})")];
 
     private static FachlicherFehler Unbekannt() => new("UNBEKANNT", "Diese Organisation gibt es nicht (mehr).");
 
@@ -184,7 +165,7 @@ public sealed class Organisationsruecknahme(Datenbank db) : IFachlicheRuecknahme
             throw new FachlicherFehler("SPAETER_GEAENDERT", "Der bleibende Eintrag wurde inzwischen selbst zusammengeführt. Bitte zuerst das spätere Zusammenführen zurücknehmen.");
         }
 
-        await Umhaengen.ZuruecknehmenAsync(db, typeof(Organisation), doppelt.Id, bleibtId, vorgang.Id, ruecknahme, abbruch);
+        await Umhaengen.ZuruecknehmenAsync(db, doppelt.Id, bleibtId, vorgang.Id, ruecknahme, abbruch);
         (doppelt.BeendetDurch, doppelt.BeendetDurchId, doppelt.ZusammengefuehrtInId) = (null, null, null);
         doppelt.GeaendertVon(ruecknahme);
     }

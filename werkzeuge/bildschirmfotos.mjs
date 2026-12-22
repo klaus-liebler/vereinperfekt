@@ -77,6 +77,16 @@ const szenen = {
     await geh(a, 'training'); await foto(a, 'training-eltern-handy');
   },
 
+  // Doppelte Personen (FA-233): vergleichen, zusammenführen, im Änderungsprotokoll
+  async doppelte() {
+    const j = await seite('jonas.brinkmann', PC);
+    await geh(j, 'mitglieder/doppelte'); await foto(j, 'doppelte-eintraege');
+    await klick(j, 'main table a:has-text("Demir")'); await j.getByRole('button', { name: 'Zusammenführen' }).waitFor(); await foto(j, 'doppelte-vergleichen');
+    const h = await seite('jonas.brinkmann'); await h.goto(j.url()); await ruhe(h); await foto(h, 'doppelte-vergleichen-handy');
+    await knopf(j, 'Zusammenführen'); await dialog(j).getByRole('button').last().click(); await ruhe(j, 2000); await foto(j, 'doppelte-zusammengefuehrt');
+    await geh(j, 'verwaltung/protokoll'); await foto(j, 'protokoll-zusammengefuehrt', { fenster: true });
+  },
+
   async suche() {
     for (const [konto, breite, name, text] of [['ute.hoffmann', PC, 'alles-suche', 'brinkmann'], ['kerstin.overbeck', HANDY, 'alles-suche-handy', 'jugend']]) {
       const p = await seite(konto, breite); await ruhe(p);

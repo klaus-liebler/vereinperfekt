@@ -99,7 +99,8 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   4. ✅ Übrige Ämter ohne Wahl vergeben und beenden (Kasse, Shop, Sponsoring …), Gremien anlegen (FA-230, 22.12.2026); Rücktritt gewählter Ämter zwischen zwei Versammlungen ist noch offen.
   5. ✅ Kleineres (22.12.2026): Geburtsdatum und Geschlecht korrigieren, Mitgliedsstatus ändern, Austritt zurücknehmen (FA-231), Räume beenden (FA-710),
      fremde Vereine und Firmen ansehen und umbenennen (FA-232), Turnier (Modus, Felder, Zeiten) nach dem Anlegen ändern (FA-818), Kategorien, Barkassen und
-     Vergütungsstufen umbenennen, Vergütungsstufen beenden (FA-318, FA-1907). Zusammenführen fremder Vereine (FA-232, 22.12.2026).
+     Vergütungsstufen umbenennen, Vergütungsstufen beenden (FA-318, FA-1907). Zusammenführen fremder Vereine (FA-232, 22.12.2026)
+     und doppelter Personen (FA-233, 22.12.2026).
   Das Organigramm ist pflegbar (UC-209); die Seite noch mit großen Vereinen (über 500 Mitglieder) und Screenreader ausprobieren.
 - **Migrationen, zwingend vor dem ersten produktiven Einsatz** (WK-502; Klaus, 22.12.2026: bis dahin zurückgestellt, solange nur mit der Demodatenbank gearbeitet wird und vieles im Fluss ist): Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
 - Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im

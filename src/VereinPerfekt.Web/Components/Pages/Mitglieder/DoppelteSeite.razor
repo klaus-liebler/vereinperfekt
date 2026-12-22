@@ -1,0 +1,32 @@
+@page "/mitglieder/doppelte"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using Webkern.Oberflaeche.Personen
+@using Webkern.Sprache
+@inherits Aktionsseite
+@inject DublettenDienst Dienst
+@inject Texte T
+
+@* Einträge, die dieselbe Person sein könnten (UC-207, FA-233). Verglichen und entschieden wird je Paar auf der nächsten Seite. *@
+<PageTitle>Doppelte Einträge – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Doppelte Einträge" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="Wer steht vielleicht zweimal in der Verwaltung?" />
+<FehlerHinweis Fehler="Fehler" />
+
+@if (paare is not null)
+{
+    <Datentabelle Bezeichnung="Mögliche doppelte Einträge" Zeilen="paare" Kennung="d" Leer="Keine doppelten Einträge gefunden.">
+        <Spalten>
+            <Spalte Titel="Eintrag" Kennung="links" Wert="z => z.Links" Haupt Vertraulich Context="z"><a href="mitglieder/doppelte/@z.LinksId/@z.RechtsId">@z.Links</a></Spalte>
+            <Spalte Titel="geboren" Kennung="lgeb" Wert="z => z.LinksGeboren" Vertraulich />
+            <Spalte Titel="Anderer Eintrag" Kennung="rechts" Wert="z => z.Rechts" Vertraulich />
+            <Spalte Titel="geboren" Kennung="rgeb" Wert="z => z.RechtsGeboren" Vertraulich />
+            <Spalte Titel="Warum" Kennung="grund" Wert="z => Personentexte.Grund(T, z.Ergebnis.Grund)" Filterbar />
+        </Spalten>
+    </Datentabelle>
+}
+
+@code {
+    private IReadOnlyList<Dublettenzeile>? paare;
+
+    protected override async Task LadenAsync() => paare = await Dienst.ListeAsync();
+}

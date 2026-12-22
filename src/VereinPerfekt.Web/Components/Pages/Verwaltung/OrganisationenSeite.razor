@@ -46,8 +46,7 @@
                 </label>
                 @if (vorschau is { } v)
                 {
-                    <p>Wird umgehängt: @(v.Umhaengen.Count == 0 ? "nichts" : string.Join(", ", v.Umhaengen)).</p>
-                    @if (v.Bleibend.Count > 0) { <p class="hinweis">Bleibt beim alten Eintrag, weil „@v.Bleibt“ schon eines hat: @string.Join(", ", v.Bleibend).</p> }
+                    <Zusammenfuehrungsansicht Vorschau="v" />
                     <button type="submit" class="knopf" data-webkern-rueckfrage="@($"„{v.Doppelt}“ in „{v.Bleibt}“ aufgehen lassen?")">Zusammenführen</button>
                 }
             </form>

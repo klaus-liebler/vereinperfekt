@@ -1,0 +1,67 @@
+@page "/mitglieder/doppelte/{LinksId:guid}/{RechtsId:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@inject DublettenDienst Dienst
+
+@* Zwei Einträge nebeneinander: entscheiden, welcher bleibt, die Folgen sehen, zusammenführen (UC-207, FA-233). *@
+<PageTitle>Einträge vergleichen – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Einträge vergleichen" Zurueck="mitglieder/doppelte" ZurueckText="Doppelte Einträge" Unterzeile="Ist das dieselbe Person?" />
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+
+@if (vergleich is { } v && !entschieden)
+{
+    @if (v.Verschieden) { <p class="hinweis">Es ist festgehalten, dass es zwei verschiedene Personen sind.</p> }
+    <Personenpaar Links="v.Links" Rechts="v.Rechts" Bleibt="bleibt" Behalten="BehaltenAsync" Verschieden="@(v.Verschieden ? default : EventCallback.Factory.Create(this, VerschiedenAsync))" />
+    @if (vorschau is { } f)
+    {
+        <Abschnitt Titel="@($"„{f.Bleibt}“ bleibt")" Kennung="folgen" Hinweis="Was der bleibende Eintrag schon hat, gilt. Der andere ergänzt nur, was fehlt, auch für frühere Zeiten, und steht danach in keiner Liste mehr.">
+            <Zusammenfuehrungsansicht Vorschau="f" />
+            <p><button type="button" class="knopf" data-webkern-rueckfrage="@($"„{f.Doppelt}“ in „{f.Bleibt}“ aufgehen lassen? Zurücknehmen geht im Änderungsprotokoll.")" @onclick="ZusammenfuehrenAsync">Zusammenführen</button></p>
+        </Abschnitt>
+    }
+}
+
+@code {
+    [Parameter] public Guid LinksId { get; set; }
+
+    [Parameter] public Guid RechtsId { get; set; }
+
+    private Dublettenvergleich? vergleich;
+    private Zusammenfuehrungsvorschau? vorschau;
+    private Guid? bleibt;
+    private bool entschieden;
+
+    private Guid Doppelt => bleibt == LinksId ? RechtsId : LinksId;
+
+    protected override async Task LadenAsync()
+    {
+        if (entschieden)
+        {
+            return;
+        }
+
+        vorschau = null;
+        vergleich = await Dienst.VergleichAsync(LinksId, RechtsId);
+        bleibt ??= vergleich.Vorschlag;
+        vorschau = await Dienst.VorschauAsync(Doppelt, bleibt.Value);
+    }
+
+    private Task BehaltenAsync(Guid id)
+    {
+        bleibt = id;
+        return AusfuehrenAsync(null);
+    }
+
+    private Task VerschiedenAsync() => EntscheidenAsync(() => Dienst.VerschiedenAsync(LinksId, RechtsId));
+
+    private Task ZusammenfuehrenAsync() => EntscheidenAsync(() => Dienst.ZusammenfuehrenAsync(Doppelt, bleibt!.Value));
+
+    private Task EntscheidenAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () =>
+    {
+        var schritte = await aktion();
+        entschieden = true;
+        return schritte;
+    });
+}

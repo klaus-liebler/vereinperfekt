@@ -5,6 +5,7 @@ namespace VereinPerfekt.Domain.Personen;
 
 // Personen und Familienmodell nach SchulPerfekt FK-02 (Entscheidung Klaus, 19.12.2026; FA-209, FA-210).
 // Eine Person gibt es genau einmal; alle Angaben sind bitemporale Versionen (Q-11). Rollen hängen parallel an der Person (Modul Verein).
+// Arten, Befugnisse und Altersregeln kommen aus dem Baustein „Personen“ (Webkern.Personen, WK-817); hier stehen nur die Tabellen.
 
 /// <summary>Mensch im Verein: nur stabile Id; alle Angaben sind versioniert.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]
@@ -126,35 +127,6 @@ public class Haushaltsmitgliedschaft : BitemporaleVersion
     public bool Hauptwohnung { get; set; } = true;
 }
 
-/// <summary>Art der Sorgebeziehung; bestimmt die Standardbefugnisse (<see cref="Befugnisregel"/>).</summary>
-public enum Sorgeart
-{
-    [Description("gemeinsames Sorgerecht")]
-    GemeinsamesSorgerecht,
-    [Description("alleiniges Sorgerecht")]
-    AlleinigesSorgerecht,
-    [Description("Elternteil ohne Sorgerecht")]
-    ElternteilOhneSorgerecht,
-    Vormundschaft,
-    Pflegeeltern,
-    [Description("rechtliche Betreuung")]
-    RechtlicheBetreuung,
-}
-
-/// <summary>Einzelne Rechte aus einer Sorgebeziehung, zugeschnitten auf den Verein.</summary>
-public enum Befugnis
-{
-    Auskunft,
-    Zustellung,
-
-    /// <summary>Von Training, Probe, Turnier ab- und anmelden.</summary>
-    [Description("An- und Abmeldung")]
-    Abmeldung,
-    Einwilligung,
-    Zahlung,
-    Abholung,
-}
-
 /// <summary>
 /// Sorgebeziehung zwischen einer Person (Kind oder betreute erwachsene Person) und einer verantwortlichen Person. Stammsatz, damit
 /// Versionen und Abweichungen darauf zeigen können. „Rechtliche Betreuung“ deckt Erwachsene mit Betreuung ab (Inklusion, Modul 6).
@@ -192,13 +164,6 @@ public class Befugnisabweichung : BitemporaleVersion
     public bool Erteilt { get; set; }
 }
 
-public enum Sperrart
-{
-    Auskunftssperre,
-    Kontaktsperre,
-    Abholverbot,
-}
-
 /// <summary>
 /// Gerichtliche oder behördliche Sperre gegen eine Person in Bezug auf ein Kind; geht den Befugnissen vor. Ein Abholverbot nimmt nur das
 /// Abholen, jede andere Sperre alle Befugnisse (<see cref="Befugnisregel.Wirksam"/>).
@@ -216,16 +181,6 @@ public class Sperre : BitemporaleVersion
     public string? Aktenzeichen { get; set; }
 }
 
-public enum Bezugsfunktion
-{
-    Notfallkontakt,
-    Abholberechtigt,
-    Kontaktperson,
-
-    /// <summary>Assistenz/Begleitperson (FA-604): sieht Termine, meldet mit an, Zutritt ohne Mitgliedschaft.</summary>
-    Begleitperson,
-}
-
 [Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(KindId), nameof(PersonId), nameof(Funktion))]
 public class Bezugsperson : BitemporaleVersion
 {
@@ -238,61 +193,28 @@ public class Bezugsperson : BitemporaleVersion
     public int Reihenfolge { get; set; }
 }
 
-/// <summary>Standardbefugnisse je Art (⚑ prüfen: § 1686, § 1688 BGB) und Volljährigkeit.</summary>
-public static class Befugnisregel
+/// <summary>
+/// Entscheidung über zwei Einträge, die dieselbe Person sein könnten (FA-233): Es sind verschiedene Personen, oder der eine ist im anderen
+/// aufgegangen. Endet, wenn sie zurückgenommen wird. Bei „verschieden“ steht die kleinere Id vorn, damit es jedes Paar nur einmal gibt.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Dublettenentscheidung : BeendbarerArbeitsdatensatz
 {
-    public static bool Standard(Sorgeart art, Befugnis befugnis) => art switch
-    {
-        Sorgeart.GemeinsamesSorgerecht or Sorgeart.AlleinigesSorgerecht or Sorgeart.Vormundschaft => true,
-        Sorgeart.Pflegeeltern => befugnis != Befugnis.Einwilligung,
-        Sorgeart.RechtlicheBetreuung => true,
-        _ => false,
-    };
+    /// <summary>Zusammengeführt: der doppelte Eintrag.</summary>
+    public Guid PersonId { get; set; }
 
-    /// <summary>Befugnisse, die mit der Volljährigkeit enden; bei rechtlicher Betreuung bleiben sie (⚑ Umfang der Betreuung prüfen).</summary>
-    public static bool EndetMitVolljaehrigkeit(Sorgeart art, Befugnis befugnis) =>
-        art != Sorgeart.RechtlicheBetreuung
-        && befugnis is Befugnis.Auskunft or Befugnis.Zustellung or Befugnis.Einwilligung or Befugnis.Abmeldung or Befugnis.Zahlung;
+    /// <summary>Zusammengeführt: der bleibende Eintrag.</summary>
+    public Guid AnderePersonId { get; set; }
 
-    /// <summary>
-    /// Wirksame Befugnisse zum Stichtag: Standard der Art, dann einzelne Abweichungen, dann Ende mit Volljährigkeit; zuletzt die Sperren:
-    /// Ein Abholverbot nimmt nur das Abholen (Klaus, 20.12.2026), jede andere Sperre alles (SchulPerfekt FK-02). Notfallkontakte sind davon unberührt (FA-210).
-    /// </summary>
-    public static IReadOnlyList<Befugnis> Wirksam(Sorgeart art, IReadOnlyDictionary<Befugnis, bool> abweichungen, bool volljaehrig,
-        IReadOnlyCollection<Sperrart> sperren)
-    {
-        ArgumentNullException.ThrowIfNull(abweichungen);
-        ArgumentNullException.ThrowIfNull(sperren);
-        if (sperren.Any(s => s != Sperrart.Abholverbot))
-        {
-            return [];
-        }
-
-        return Enum.GetValues<Befugnis>()
-            .Where(b => abweichungen.TryGetValue(b, out var erteilt) ? erteilt : Standard(art, b))
-            .Where(b => !volljaehrig || !EndetMitVolljaehrigkeit(art, b))
-            .Where(b => b != Befugnis.Abholung || sperren.Count == 0)
-            .ToList();
-    }
+    public Dublettenart Art { get; set; }
 }
 
-/// <summary>Alter und Volljährigkeit, immer zur Laufzeit zum Stichtag berechnet (Q-12).</summary>
-public static class Lebensalter
+public enum Dublettenart
 {
-    /// <summary>
-    /// Vollendete Lebensjahre am Stichtag. Wer am 29. Februar geboren ist, wird in Gemeinjahren erst am 1. März ein Jahr älter
-    /// (Ablauf des 28. Februar, §§ 187, 188 BGB ⚑ prüfen).
-    /// </summary>
-    public static int Alter(DateOnly geburtsdatum, DateOnly stichtag)
-    {
-        var alter = stichtag.Year - geburtsdatum.Year;
-        var geburtstag = geburtsdatum is { Month: 2, Day: 29 } && !DateTime.IsLeapYear(stichtag.Year)
-            ? new DateOnly(stichtag.Year, 3, 1)
-            : new DateOnly(stichtag.Year, geburtsdatum.Month, geburtsdatum.Day);
-        return stichtag < geburtstag ? alter - 1 : alter;
-    }
-
-    public static bool Volljaehrig(DateOnly geburtsdatum, DateOnly stichtag, int grenze = 18) => Alter(geburtsdatum, stichtag) >= grenze;
+    [Description("verschiedene Personen")]
+    Verschieden,
+    [Description("zusammengeführt")]
+    Zusammengefuehrt,
 }
 
 /// <summary>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Turniere;
@@ -296,8 +297,8 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return alle;
     }
 
-    private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, DateOnly tag, CancellationToken abbruch) =>
-        (await db.Gueltig<Personenname>(tag).Where(n => ids.Contains(n.PersonId)).ToListAsync(abbruch)).GroupBy(n => n.PersonId).ToDictionary(g => g.Key, g => g.First().Anzeigename);
+    private Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, DateOnly tag, CancellationToken abbruch) =>
+        Personenverbleib.NamenAsync(db, tag, ids, abbruch);
 
     // ---------- Gruppe ----------
 

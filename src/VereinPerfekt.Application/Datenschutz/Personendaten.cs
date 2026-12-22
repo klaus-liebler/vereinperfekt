@@ -49,6 +49,8 @@ public static class Personendaten
         new("Personenname", "PersonId", "Name", Umgang.Behalten),
         new("Personenkern", "PersonId", "Geburtsdatum und Geschlecht", Umgang.Behalten),
         new("Datenschutzschritt", "PersonId", "Einschränkung und Anonymisierung", Umgang.Behalten),
+        new("Dublettenentscheidung", "PersonId", "Doppelter Eintrag", Umgang.Behalten),
+        new("Dublettenentscheidung", "AnderePersonId", "Doppelter Eintrag (anderer)", Umgang.Behalten),
         new("Kontaktweg", "PersonId", "Telefon und E-Mail", Umgang.Loeschen),
         new("Haushaltsmitgliedschaft", "PersonId", "Haushalt", Umgang.Loeschen),
         new("Bezugsperson", "KindId", "Bezugspersonen", Umgang.Loeschen),

@@ -166,7 +166,7 @@ public class TeilhabeDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         // Kontaktsperre: Name und Warnung, keine Nummer
         var gesperrt = Vorgang.Neu("Sperre eingetragen", Jetzt, Kanal.Startdaten);
         db.Add(gesperrt);
-        db.Add(Zeitachse.Erfassen(new Domain.Personen.Sperre { KindId = emir, GesperrtePersonId = derya, Art = Domain.Personen.Sperrart.Kontaktsperre }, Testdatenbank.Turniertag, null, gesperrt));
+        db.Add(Zeitachse.Erfassen(new Domain.Personen.Sperre { KindId = emir, GesperrtePersonId = derya, Art = Sperrart.Kontaktsperre }, Testdatenbank.Turniertag, null, gesperrt));
         await db.SaveChangesAsync(A);
         (await Am(10, lena).NotfallAsync(emir, A)).Kontakte.Single(k => k.Sperren.Count > 0).ShouldSatisfyAllConditions(k => k.OhneNummer.ShouldBeTrue(), k => k.Nummern.ShouldBeEmpty());
 
@@ -212,7 +212,7 @@ public class TeilhabeDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
             .ShouldBe([("Derya Yilmaz", "alleiniges Sorgerecht", 1), ("Anna Brinkmann", "Notfallkontakt", 1), ("Tim Rensing", "Begleitperson", 1)]);
 
         // Abholverbot: Nummer bleibt. Kontakt- oder Auskunftssperre: Name und Warnung, die Nummer verlässt den Dienst nicht.
-        foreach (var (art, nummern) in new[] { (Domain.Personen.Sperrart.Abholverbot, 1), (Domain.Personen.Sperrart.Kontaktsperre, 0), (Domain.Personen.Sperrart.Auskunftssperre, 0) })
+        foreach (var (art, nummern) in new[] { (Sperrart.Abholverbot, 1), (Sperrart.Kontaktsperre, 0), (Sperrart.Auskunftssperre, 0) })
         {
             await tx.CreateSavepointAsync("sperre", A);
             var v = Vorgang.Neu("Sperre eingetragen", Jetzt, Kanal.Startdaten);

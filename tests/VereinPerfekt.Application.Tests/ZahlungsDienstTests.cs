@@ -46,7 +46,7 @@ public class ZahlungsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         // Vorankündigung: mit Mandat der Einzug (IBAN verdeckt), ohne Mandat die Bitte um Überweisung; eine Mail je zahlende Person.
         var jonas = await PersonAsync(db, "jonas.brinkmann");
         var ute = await PersonAsync(db, "ute.hoffmann");
-        var elif = await db.Gueltig<Personenname>(juli).Where(n => n.Vorname == "Elif").Select(n => n.PersonId).SingleAsync(A);
+        var elif = await db.Gueltig<Personenname>(juli).Where(n => n.Vorname == "Elif" && n.Nachname == "Demir").Select(n => n.PersonId).SingleAsync(A);
         var mails = (await db.Q<Postausgangseintrag>().Where(p => p.Betreff.EndsWith("Beitrag 2. Halbjahr 2027")).ToListAsync(A)).ToDictionary(p => p.EmpfaengerPersonId!.Value, p => p.Text);
         mails[jonas].ShouldSatisfyAllConditions(m => m.ShouldContain("am 02.08.2027"), m => m.ShouldContain("DE… 2051"), m => m.ShouldContain("VP-00001"),
             m => m.ShouldNotContain("DE02120300000000202051"), m => m.ShouldContain("120,00 €"));
