@@ -221,7 +221,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
 
         // Gespeicherte Aufgaben (FA-1805); alles andere hier ist berechnet
         aufgaben.AddRange((await aufgabenDienst.HeuteAsync(abbruch)).Select(z => new ZuTun(
-            (z.ImKorb ? $"{Anzeige.Text(z.Angaben.Rolle!.Value)}: " : "") + z.Angaben.Text + (z.Veranstaltung is { } v ? $" ({v})" : "")
+            (z.ImKorb ? $"{Anzeige.Text(z.Angaben.Rolle!.Value)}: " : z.InVertretung ? $"Für {z.Person}: " : "") + z.Angaben.Text + (z.Veranstaltung is { } v ? $" ({v})" : "")
             + (z.Frist is { } f ? z.Ueberfaellig ? $", überfällig seit {f:dd.MM.}" : $", bis {f:dd.MM.}" : ""),
             z.Angaben.VeranstaltungId is { } id ? $"veranstaltungen/{id}#aufgabe-{z.Id}" : z.Ziel?.Adresse ?? "aufgaben")));
 
@@ -243,6 +243,8 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                 aufgaben.Add(new($"Vertretung gesucht: {name}, {v.Datum:dd.MM.} {v.Beginn:HH:mm} Uhr", $"training/termin/{v.Schluessel}"));
             }
         }
+
+        aufgaben.AddRange(await VertretungDienst.OhneVertretungAsync(db, ich, zeit, abbruch));
 
         // Nur Gruppen, die die Anwesenheit schon einmal eingetragen haben: Wer sie nicht nutzt, wird nicht erinnert
         var geleitet = await db.Gueltig<Funktion>(Heute).Where(f => f.PersonId == ich && f.Rolle == Rolle.Uebungsleitung).Select(f => f.EinheitId).Distinct().ToListAsync(abbruch);

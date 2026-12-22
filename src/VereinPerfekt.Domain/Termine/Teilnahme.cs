@@ -29,6 +29,9 @@ public class Rueckmeldung : Ereignissatz
 
     public Antwort Antwort { get; set; }
 
+    /// <summary>Entstand aus einer gemeldeten Abwesenheit; „doch da“ nimmt sie damit zurück.</summary>
+    public Guid? AbwesenheitId { get; set; }
+
     /// <summary>Weitere Menschen ohne eigene Einladung, z. B. eine Begleitperson; nur bei der Zusage zu einer Veranstaltung.</summary>
     public int Mitgebracht { get; set; }
 
@@ -100,6 +103,14 @@ public class Vertretungsanfrage : BeendbarerArbeitsdatensatz
 
     /// <summary>Leer = noch keine Antwort.</summary>
     public Antwort? Antwort { get; set; }
+
+    /// <summary>Vom System der Reihe nach gestellt, weil die Leitung abwesend ist (UC-709).</summary>
+    public Guid? AbwesenheitId { get; set; }
+
+    /// <summary>Mit dieser Anfrage war die Reihe zu Ende, ohne dass jemand zugesagt hat; Leitung und Abteilungsleitung wissen Bescheid.</summary>
+    public Guid? ErfolglosDurchId { get; set; }
+
+    public Vorgang? ErfolglosDurch { get; set; }
 
     /// <summary>Für die gefragte Person, z. B. „Schlüssel liegt im Vereinsheim“.</summary>
     public string? Bemerkung { get; set; }

@@ -354,6 +354,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Gruppeneinstellung` | bitemporal | Zusagepflicht einer Gruppe; ohne Zeile gilt Abmelden |
 | `Rueckmeldung` | Ereignis | Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Termin (Prüfbedingung: genau eins); die letzte gilt |
 | `Vertretungsanfrage` | Arbeitsdaten | Frage an eine Person, einen Termin zu leiten, mit Antwort; beendet = erledigt. Eindeutig: eine laufende Anfrage je Person und höchstens eine Zusage je Termin |
+| `Abwesenheit` | Arbeitsdaten | Person, erster und letzter Tag, wer die Aufgaben sieht; kein Grund. Beendet = „doch da“. `Rueckmeldung` und `Vertretungsanfrage` verweisen darauf, wenn sie daraus entstanden sind |
+| `Abwesenheitsreihe` | Ereignis (Unterzeile) | Wen das System nacheinander fragt, einmal je Abwesenheit; wer schon gefragt ist, steht nur in `Vertretungsanfrage` |
 | `Besetzungsposten`, `Besetzung` | Arbeitsdaten | Rolle, Stimme oder Position einer Gruppe und wer sie als Erst- oder Zweitbesetzung hat |
 | `Probenabschnitt`, `Abschnittsposten` | Arbeitsdaten | Szene, Stück oder Übung mit Reihenfolge und die Posten darin; ohne Posten = ganze Gruppe |
 | `Terminabschnitt` | Arbeitsdaten | Probenplan: welcher Abschnitt an welchem Termin dran ist |

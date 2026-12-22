@@ -119,7 +119,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     }
 
     /// <summary>Ab- oder Zusage für eine Person; die letzte Antwort gilt. Vor dem Beginn, danach trägt die Leitung die Anwesenheit ein.</summary>
-    public async Task<NaechsteSchritte> AntwortenAsync(Terminschluessel schluessel, Guid personId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> AntwortenAsync(Terminschluessel schluessel, Guid personId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default, Guid? abwesenheit = null)
     {
         var ich = Angemeldet();
         var text = string.IsNullOrWhiteSpace(bemerkung) ? null : bemerkung.Trim();
@@ -144,7 +144,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         {
             var vorgang = db.NeuerVorgang("Rückmeldung zu einem Termin", ausfuehrung, zeit);
             var termin = (await Terminplanlader.GruppenterminAsync(db, schluessel, vorgang, abbruch)).Termin;
-            var r = new Rueckmeldung { GruppenterminId = termin.Id, PersonId = personId, Antwort = antwort, Bemerkung = text };
+            var r = new Rueckmeldung { GruppenterminId = termin.Id, PersonId = personId, Antwort = antwort, Bemerkung = text, AbwesenheitId = abwesenheit };
             r.Durch(vorgang);
             db.Add(r);
             if (antwort == Antwort.Absage && letzte?.Antwort != Antwort.Absage)
@@ -387,7 +387,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var anfragen = await db.Q<Vertretungsanfrage>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
         if (anwesenheit.Count + rueckmeldungen.Count + anfragen.Count == 0)
         {
-            return 0;
+            return await AbwesenheitenLoeschenAsync(grenze, frist, abbruch);
         }
 
         var vorgaenge = rueckmeldungen.Select(r => r.VorgangId).ToList();
@@ -399,6 +399,22 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         db.Add(Vorgang.Neu("Anwesenheit gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Termin",
             grund: $"{anwesenheit.Count} Anwesenheiten, {rueckmeldungen.Count} Rückmeldungen, {anfragen.Count} Vertretungsanfragen"));
         await db.SaveChangesAsync(abbruch);
-        return anwesenheit.Count + rueckmeldungen.Count + anfragen.Count;
+        return anwesenheit.Count + rueckmeldungen.Count + anfragen.Count + await AbwesenheitenLoeschenAsync(grenze, frist, abbruch);
+    }
+
+    /// <summary>Gemeldete Abwesenheiten gehen nach derselben Frist, sobald keine Rückmeldung mehr daran hängt.</summary>
+    private async Task<int> AbwesenheitenLoeschenAsync(DateOnly grenze, int frist, CancellationToken abbruch)
+    {
+        var alte = await db.Q<Abwesenheit>().Where(a => a.Bis < grenze && !db.Q<Rueckmeldung>().Any(r => r.AbwesenheitId == a.Id) && !db.Q<Vertretungsanfrage>().Any(v => v.AbwesenheitId == a.Id)).ToListAsync(abbruch);
+        if (alte.Count > 0)
+        {
+            var ids = alte.ConvertAll(a => a.Id);
+            db.RemoveRange(await db.Q<Abwesenheitsreihe>().Where(r => ids.Contains(r.AbwesenheitId)).ToListAsync(abbruch));
+            db.RemoveRange(alte);
+            db.Add(Vorgang.Neu("Abwesenheiten gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem letzten Tag", grund: $"{alte.Count} Abwesenheiten"));
+            await db.SaveChangesAsync(abbruch);
+        }
+
+        return alte.Count;
     }
 }

@@ -96,7 +96,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     }
 
     /// <param name="mitgebracht">Weitere Menschen ohne eigene Einladung; <c>null</c> = wie bisher angegeben.</param>
-    public async Task<NaechsteSchritte> AntwortenAsync(Guid veranstaltungId, Guid personId, Antwort antwort, int? mitgebracht = null, string? bemerkung = null, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> AntwortenAsync(Guid veranstaltungId, Guid personId, Antwort antwort, int? mitgebracht = null, string? bemerkung = null, CancellationToken abbruch = default, Guid? abwesenheit = null)
     {
         var ich = Angemeldet();
         var v = await veranstaltungen.LadenAsync(veranstaltungId, abbruch);
@@ -121,7 +121,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             throw new FachlicherFehler("ANTWORT_UNGUELTIG", $"Mitbringen können Sie bis zu {Einladungsregeln.HoechstensMitgebracht} Menschen; die Bemerkung hat höchstens 300 Zeichen.");
         }
 
-        var r = new Rueckmeldung { VeranstaltungId = veranstaltungId, PersonId = personId, Antwort = antwort, Mitgebracht = mit, Bemerkung = text };
+        var r = new Rueckmeldung { VeranstaltungId = veranstaltungId, PersonId = personId, Antwort = antwort, Mitgebracht = mit, Bemerkung = text, AbwesenheitId = abwesenheit };
         r.Durch(db.NeuerVorgang(antwort == Antwort.Zusage ? "Zusage Veranstaltung" : "Absage Veranstaltung", ausfuehrung, zeit));
         db.Add(r);
         await db.SaveChangesAsync(abbruch);

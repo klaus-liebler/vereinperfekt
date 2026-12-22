@@ -91,7 +91,7 @@ public sealed record VertretungAnsicht(Freigabe Anfragen, IReadOnlyList<Vertretu
 /// Vertretung der Übungsleitung für einen Termin (UC-702): fragen, zusagen, ablehnen, zurückziehen. Wer zuerst zusagt, vertritt; die
 /// übrigen offenen Anfragen erledigen sich. Gefragt werden nur Volljährige, die im Verein schon eine Gruppe oder Abteilung leiten.
 /// </summary>
-public sealed class VertretungDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, Postausgang postausgang)
+public sealed partial class VertretungDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, Postausgang postausgang)
 {
     private static readonly Rolle[] Leitend = [Rolle.Uebungsleitung, Rolle.Jugendleitung, Rolle.Abteilungsleitung];
 
@@ -110,12 +110,13 @@ public sealed class VertretungDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var leiten = await Terminplanlader.DarfLeitenAsync(turniere, v.EinheitId, abbruch);
         var meine = alle.Where(a => a.PersonId == ich).OrderBy(a => a.Beendet).ThenByDescending(a => a.AngelegtDurch.Zeitpunkt).FirstOrDefault();
         var laufend = leiten.Erlaubt ? alle.Where(a => !a.Beendet).ToList() : [];
-        var namen = await NamenAsync(laufend.Select(a => a.PersonId).Append(meine?.AngelegtDurch.HandelndePersonId ?? ich).ToHashSet(), abbruch);
+        var von = meine is null ? null : await FragtAsync(meine, abbruch);
+        var namen = await NamenAsync(laufend.Select(a => a.PersonId).Append(von ?? ich).ToHashSet(), abbruch);
         var offen = Offen(v);
         return new(leiten.Erlaubt ? offen : leiten,
             laufend.Select(a => new VertretungsanfrageZeile(a.PersonId, namen.GetValueOrDefault(a.PersonId, "?"), a.Antwort)).OrderBy(z => z.Name, StringComparer.CurrentCulture).ToList(),
             leiten.Erlaubt && offen.Erlaubt ? await KandidatenAsync(v, laufend.Select(a => a.PersonId).Append(ich).ToHashSet(), abbruch) : [],
-            meine is null ? null : new(namen.GetValueOrDefault(meine.AngelegtDurch.HandelndePersonId ?? Guid.Empty, "Die Leitung"), meine.Antwort, meine.Bemerkung, meine.Beendet),
+            meine is null ? null : new(namen.GetValueOrDefault(von ?? Guid.Empty, "Die Leitung"), meine.Antwort, meine.Bemerkung, meine.Beendet),
             meine is { Beendet: false } ? offen : Erledigt);
     }
 
@@ -125,16 +126,17 @@ public sealed class VertretungDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         v.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", "Der Termin fällt aus.")
         : Rueckmeldungen.Begonnen(v, zeit) ? Freigabe.Nein("BEGONNEN", "Der Termin hat schon begonnen.") : Freigabe.Ja;
 
-    private async Task<List<Vertretungskandidat>> KandidatenAsync(Terminvorkommen v, HashSet<Guid> ohne, CancellationToken abbruch)
+    private async Task<List<Vertretungskandidat>> KandidatenAsync(Terminvorkommen v, HashSet<Guid> ohne, CancellationToken abbruch, Terminplan? plan = null)
     {
         var funktionen = await db.Gueltig<Funktion>(v.Datum).Where(f => Leitend.Contains(f.Rolle)).ToListAsync(abbruch);
-        // Wer die Gruppe selbst leitet, vertritt sie nicht, sondern leitet sie
-        ohne = [.. ohne, .. funktionen.Where(f => f.EinheitId == v.EinheitId && f.Rolle == Rolle.Uebungsleitung).Select(f => f.PersonId)];
+        // Wer die Gruppe selbst leitet, vertritt sie nicht, sondern leitet sie; wer sich abgemeldet hat, wird nicht gefragt
+        ohne = [.. ohne, .. await db.Q<Abwesenheit>().Where(a => a.BeendetDurchId == null && a.Von <= v.Datum && a.Bis >= v.Datum).Select(a => a.PersonId).ToListAsync(abbruch),
+            .. funktionen.Where(f => f.EinheitId == v.EinheitId && f.Rolle == Rolle.Uebungsleitung).Select(f => f.PersonId)];
         var personen = funktionen.Select(f => f.PersonId).Where(p => !ohne.Contains(p)).ToHashSet();
         var erwachsene = await Familienrechte.VolljaehrigeAsync(db, v.Datum, personen, abbruch);
         var namen = await NamenAsync(erwachsene, abbruch);
         var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
-        var gleichzeitig = (await Terminplanlader.LadenAsync(db, Heute, v.Datum.AddDays(-1), abbruch)).Vorkommen(v.Datum.AddDays(-1), v.Datum.AddDays(1))
+        var gleichzeitig = (plan ?? await Terminplanlader.LadenAsync(db, Heute, v.Datum.AddDays(-1), abbruch)).Vorkommen(v.Datum.AddDays(-1), v.Datum.AddDays(1))
             .Where(x => x.Schluessel != v.Schluessel && x.Ausfall is null && x.BeginntAm < v.EndetAm && v.BeginntAm < x.EndetAm).ToList();
         return erwachsene.Select(p =>
         {
@@ -215,11 +217,17 @@ public sealed class VertretungDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             }
 
             var wann = await WannAsync(v, abbruch);
-            if (meine.AngelegtDurch.HandelndePersonId is { } leitung)
+            if (await FragtAsync(meine, abbruch) is { } leitung)
             {
                 var name = await NameAsync(ich, abbruch);
                 await Vertretungen.BenachrichtigenAsync(postausgang, vorgang, [leitung], zugesagt ? "Vertretung gefunden" : "Vertretung abgelehnt",
                     zugesagt ? $"{name} übernimmt die Vertretung für {wann}." : $"{name} kann die Vertretung für {wann} nicht übernehmen.", wann, schluessel, abbruch);
+            }
+
+            if (!zugesagt && meine.AbwesenheitId is { } abwesenheit)
+            {
+                await db.SaveChangesAsync(abbruch);
+                await SuchenAsync(await db.Q<Abwesenheit>().FirstAsync(a => a.Id == abwesenheit, abbruch), abbruch);
             }
 
             return zugesagt
@@ -267,6 +275,10 @@ public sealed class VertretungDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
         return ergebnis;
     }
+
+    /// <summary>Für wen gefragt wird: die abwesende Leitung, sonst wer die Anfrage gestellt hat.</summary>
+    private async Task<Guid?> FragtAsync(Vertretungsanfrage a, CancellationToken abbruch) =>
+        a.AbwesenheitId is { } id ? await db.Q<Abwesenheit>().Where(x => x.Id == id).Select(x => (Guid?)x.PersonId).FirstOrDefaultAsync(abbruch) : a.AngelegtDurch.HandelndePersonId;
 
     private async Task<string> WannAsync(Terminvorkommen v, CancellationToken abbruch)
     {

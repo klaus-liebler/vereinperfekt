@@ -371,7 +371,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
     // ---------- Eltern ----------
 
-    public async Task<NaechsteSchritte> AntwortenAsync(Guid id, Guid kindId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> AntwortenAsync(Guid id, Guid kindId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default, Guid? abwesenheit = null)
     {
         Angemeldet();
         var a = await LadenAsync(id, abbruch);
@@ -387,7 +387,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         var vorgang = db.NeuerVorgang(antwort == Antwort.Zusage ? "Zusage Auswärtsturnier" : "Absage Auswärtsturnier", ausfuehrung, zeit);
-        var rueckmeldung = new Rueckmeldung { AuswaertsteilnahmeId = id, PersonId = kindId, Antwort = antwort, Bemerkung = Leer(bemerkung) };
+        var rueckmeldung = new Rueckmeldung { AuswaertsteilnahmeId = id, PersonId = kindId, Antwort = antwort, Bemerkung = Leer(bemerkung), AbwesenheitId = abwesenheit };
         rueckmeldung.Durch(vorgang);
         db.Add(rueckmeldung);
         var gesuchGeloescht = false;

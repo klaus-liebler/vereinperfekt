@@ -95,7 +95,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1103 | ⚠️ | Vorschau bei Beitrag, Einzug und Import; kein Trockenlauf |
 | WK-1104 | ⚠️ | Mail und Push über den Postausgang (`Webkern.Post`), Nachrichtentext nachlesbar; Architekturtest fehlt |
 | WK-1105 | ✅ | `ScheinbareZustellung` und `Mail:Umleitung` |
-| WK-1106 | ⚠️ | Korb, Frist, Übernehmen ja; keine Eskalation, keine Vertretung, Aufgaben entstehen kaum aus Regeln |
+| WK-1106 | ⚠️ | Korb, Frist, Übernehmen ja; Vertretung bei Abwesenheit ja; keine Eskalation, Aufgaben entstehen kaum aus Regeln |
 | WK-1107 | ⚠️ | Textvorlagen mit Platzhaltern und Vorschau nur für Rundschreiben |
 | WK-1108 | ⚠️ | Versand holt in Schritten nach; nach dem letzten Fehlversuch keine aktive Meldung gefunden |
 | WK-1109 | ✅ | Abweichungen am Feld, tatsächlicher Spielablauf |
@@ -107,6 +107,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1115 | ✅ | `RundschreibenDienst`, `/rundschreiben` |
 | WK-1116 | ✅ | `AuslagenDienst`, `/auslagen`, `/auslagen/freigabe`, Erstattung mit den Auszahlungen oder bar |
 | WK-1117 | ✅ | `PlanungsDienst`, `/finanzen/cockpit`, `/finanzen/plan`, `/finanzen/bewegungen`; Budget je Veranstaltung folgt |
+| WK-1118 | ✅ | `AbwesenheitDienst`, `/abwesenheit`; Suche in `Vertretungssuche` |
 
 ## 12. Datenschutz in der Fachanwendung
 

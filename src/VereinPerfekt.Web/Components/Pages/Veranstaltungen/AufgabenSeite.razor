@@ -42,5 +42,5 @@
 
     private Task<bool> TunAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () => (await aktion()).Ohne("aufgaben"));
 
-    private IEnumerable<string> Listen(Aufgabenzeile z) => new[] { z.Meine ? "meine" : null, z.ImKorb ? "im Korb meiner Rolle" : null, vergeben.Contains(z.Id) ? "von mir vergeben" : null }.OfType<string>();
+    private IEnumerable<string> Listen(Aufgabenzeile z) => new[] { z.Meine ? "meine" : null, z.InVertretung ? "in Vertretung" : null, z.ImKorb ? "im Korb meiner Rolle" : null, vergeben.Contains(z.Id) ? "von mir vergeben" : null }.OfType<string>();
 }

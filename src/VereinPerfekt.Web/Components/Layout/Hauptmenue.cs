@@ -46,14 +46,14 @@ public static class Hauptmenue
         new("Verwaltung", "Änderungsprotokoll", "verwaltung/protokoll", "blatt", Leitung),
         new("Verwaltung", "Textvorlagen", "verwaltung/textvorlagen", "blatt", Leitung),
         new("Verwaltung", "Vereine und Firmen", "verwaltung/organisationen", "personen", Leitung),
-        new("Für mich", "Meine Beiträge", "beitraege", "muenze"), new("Für mich", "Meine Auslagen", "auslagen", "muenze"), new("Für mich", "Meine Abrechnung", "abrechnung", "uhr", Trainer), new("Für mich", "Teilhabe", "teilhabe", "hand"),
+        new("Für mich", "Abwesenheit", "abwesenheit", "kalender"), new("Für mich", "Meine Beiträge", "beitraege", "muenze"), new("Für mich", "Meine Auslagen", "auslagen", "muenze"), new("Für mich", "Meine Abrechnung", "abrechnung", "uhr", Trainer), new("Für mich", "Teilhabe", "teilhabe", "hand"),
         new("Für mich", "Kalender-Abo", "kalender", "kalender"), new("Für mich", "Meine Daten", "meine-daten", "blatt"),
     ];
 
     private static readonly Menuepunkt[] mitglied =
     [
         new("", "Heute", "", "haus"), new("", "Training", "training", "uhr"), new("", "Nachrichten", "nachrichten", "brief"), new("", "Beiträge", "beitraege", "muenze"),
-        new("Mehr", "Aufgaben", "aufgaben", "haken"), new("Mehr", "Turniere", "turniere", "pokal"), new("Mehr", "Auswärts", "auswaerts", "bus"), new("Mehr", "Ergebnisse", "ergebnisse", "balken"),
+        new("Mehr", "Abwesenheit", "abwesenheit", "kalender"), new("Mehr", "Aufgaben", "aufgaben", "haken"), new("Mehr", "Turniere", "turniere", "pokal"), new("Mehr", "Auswärts", "auswaerts", "bus"), new("Mehr", "Ergebnisse", "ergebnisse", "balken"),
         new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Auslagen", "auslagen", "muenze"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
         new("Mehr", "Ordnungen", "ordnungen", "blatt"), new("Mehr", "Inventar", "inventar", "kiste"), new("Mehr", "Shop", "shop", "tasche"), new("Mehr", "Fundbüro", "fundbuero", "lupe"),
         new("Mehr", "Raum reservieren", "raeume/reservieren", "haus"), new("Mehr", "Geburtstage", "geburtstage", "stern"), new("Mehr", "Teilhabe", "teilhabe", "hand"), new("Mehr", "Mitteilungen", "mitteilungen", "brief"),

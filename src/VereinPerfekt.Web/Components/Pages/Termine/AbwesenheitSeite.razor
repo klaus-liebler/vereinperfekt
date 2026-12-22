@@ -1,0 +1,11 @@
+@page "/abwesenheit"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Termine
+@using Webkern.Oberflaeche.Components.Abwesenheiten
+@inject AbwesenheitDienst Dienst
+
+@* Abwesenheit einmal melden (UC-709); alles Weitere im Baustein aus webkern. *@
+<PageTitle>Abwesenheit – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Abwesenheit" Unterzeile="Einmal melden statt jeden Termin einzeln absagen" />
+<EigeneAbwesenheiten Quelle="Dienst" Heute="Dienst.Heute" />

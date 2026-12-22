@@ -43,6 +43,6 @@ Von Klaus am 21.12.2026 bestätigt; weitere nur nach Rückfrage bei ihm:
 | Abendkasse, Shop-Ausgabe | große Schaltflächen am Tresen |
 | Saalplan und Sitzplatzwahl | Zeichnung |
 | Seiten für Gäste (Antrag, Shop, Karten, Lauf- und Turniermeldung, Spenden, Service, Mangel und Verlust melden) | keine Verwaltung |
-| Eigene Seiten der Mitglieder (Meine Beiträge, Meine Abrechnung, Meine Auslagen, Kalender-Abo, Mitteilungen, Teilhabeprofil, Meine Daten) | wenige eigene Angaben, meist auf dem Handy |
+| Eigene Seiten der Mitglieder (Meine Beiträge, Meine Abrechnung, Meine Auslagen, Abwesenheit, Kalender-Abo, Mitteilungen, Teilhabeprofil, Meine Daten) | wenige eigene Angaben, meist auf dem Handy |
 | Auswertungen (Statistik, Jahresabschluss, Finanzcockpit, Förderzahlen, Beitragsordnung) | feste Zahlentafeln mit Summen: Tabelle mit Export, aber ohne Filter und Häkchen |
 | Tabellenstand und Spielplan im Turnier | Reihenfolge ist das Ergebnis und bleibt fest |

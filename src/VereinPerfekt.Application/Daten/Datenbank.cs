@@ -200,6 +200,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Vertretungsanfrage>().HasIndex(a => new { a.GruppenterminId, a.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Vertretungsanfrage>().HasIndex(a => a.GruppenterminId, "Vertretungsanfrage_eine_Zusage").IsUnique()       // eine Vertretung je Termin
             .HasFilter("\"Antwort\" = 'Zusage' AND \"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Abwesenheitsreihe>().HasIndex(r => new { r.AbwesenheitId, r.PersonId }).IsUnique();
         builder.Entity<Domain.Termine.Besetzungsposten>().HasIndex(p => new { p.EinheitId, p.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Besetzung>().HasIndex(b => new { b.BesetzungspostenId, b.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Probenabschnitt>().HasIndex(a => new { a.EinheitId, a.Titel }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
@@ -525,7 +526,7 @@ public static class Fremdschluessel
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
         ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["BetreuendePerson"] = "Person",
-        ["ZusammengefuehrtIn"] = "Organisation", ["AnderePerson"] = "Person",
+        ["ZusammengefuehrtIn"] = "Organisation", ["AnderePerson"] = "Person", ["VertretendePerson"] = "Person",
     };
 
     private static readonly Dictionary<string, Type> TypNachName = Datenbank.Entitaetstypen.ToDictionary(t => t.Name);

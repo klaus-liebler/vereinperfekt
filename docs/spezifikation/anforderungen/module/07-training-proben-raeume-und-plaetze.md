@@ -16,6 +16,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-706 | Halle/Platz/Raum stundenweise buchen, Konflikte erkennen, Belegungsplan am Monitor im Vereinsheim zeigen | Abteilungsleitung | Buchung bestätigen | 1 |
 | UC-707 | Externe Belegung (kommunale Halle) importieren und mit eigenen Plätzen zusammenführen | Geschäftsführung | Konflikte prüfen | 2 |
 | UC-708 | Raum oder Platz ohne Gruppentermin reservieren (Sitzung, Feier eines Mitglieds): nach Zeit, Personenzahl und Ausstattung suchen (Klaus, 21.12.2026) | Leitung direkt, Mitglied mit Freigabe | Belegungsplan ansehen | 2 |
+| UC-709 | Abwesenheit einmal melden, für sich oder die eigenen Kinder: Termine absagen, Vertretungen fragen, Aufgaben umleiten (22.12.2026) | Mitglied, Eltern, Leitung | Stand der Vertretungssuche ansehen | 1 |
 
 ## Funktionale Anforderungen
 
@@ -31,6 +32,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-708 | **Raumreservierung** (Klaus, 21.12.2026) ✅: Zeitraum, Zweck und verantwortliche Person; erscheint im Belegungsplan und prüft Teilflächen, Raumsperren, Termine und andere Reservierungen. Trainings bleiben Termine der Gruppe und werden nicht zusätzlich als Reservierung gespeichert. Offen: Verweis auf eine Veranstaltung | Soll | 2 |
 | FA-709 | **Kapazität und Ausstattung** (Klaus, 21.12.2026) ✅: Personenzahl je Nutzung (Training, Sitzreihen …) und ein eigener Merkmalskatalog je Verein (ja/nein, Auswahl, Zahl, Text), auf Wunsch auch für Teilflächen; die Suche nach einem Raum nutzt beides und nennt Unbekanntes als „nicht bekannt“ | Muss | 2 |
 | FA-710 | **Raum beenden** (22.12.2026) ✅: Auf der Raumseite beendet, wer Räume pflegt, einen Raum mit letztem Tag (frühestens gestern), z. B. nach Abriss oder Aufgabe des Probenraums. Teilflächen, spätere Regeltermine, einzelne Termine und Reservierungen müssen vorher weg (HAT_TEILE, HAT_TERMINE mit Verweis auf den Belegungsplan); Betreuungen und Prüffristen enden mit; Inventar dort und offene Mängel erscheinen als Folgeschritte | Muss | 1 |
+| FA-711 | **Abwesenheit** (22.12.2026, WK-1118) ✅: Zeitraum ohne Grund melden, vorher alle betroffenen Termine sehen. Training, Auswärtsturniere und Einladungen werden abgesagt; für geleitete Termine fragt das System die gewählten Personen nacheinander (nach Absage sofort, sonst nach einem Tag, kurz vor dem Termin schneller); offene Aufgaben sieht so lange auch die gewählte Vertretung. „Doch da“ nimmt alles zurück (`AbwesenheitDienst`, `Vertretungssuche`, `/abwesenheit`) | Muss | 1 |
 
 ## Regeln (umgesetzt in I4)
 
@@ -73,6 +75,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Die Vertretung sieht für diesen einen Termin Rückmeldungen und Anwesenheit (bis 28 Tage danach), aber weder Übersicht noch andere
   Termine, und kann nicht absagen oder verlegen. Teilhabeprofile sieht sie nur, wo die Familie es ausdrücklich freigibt (FA-601). Nach einem Grund
   fragt das System nie. Fällt der Termin aus oder ändert er sich, erfährt es die Vertretung immer.
+- **Abwesenheit** (UC-709): Melden kann, wer auch einzelne Termine absagen darf. Leitet eine zweite Person die Gruppe mit und ist da, wird niemand
+  gefragt. Übersprungen wird, wer selbst abwesend ist oder zur selben Zeit eine Gruppe leitet; vorgeschlagen wird zuerst, wer die Gruppe schon vertreten hat.
+  Hat am Ende niemand zugesagt, erfahren es die Leitung und die Abteilungsleitung einmal per Mail und Mitteilung und sehen es auf „Heute“. Zugesagte
+  Schichten, eigene Vertretungen und geleitete Auswärtsturniere nennt die Vorschau zum Selbstklären. Gelöscht wird mit der Frist der Anwesenheit.
 - **Kurzfristige Abmeldung:** weniger als 24 Stunden vor Beginn geht eine Mitteilung aufs Handy an die Vertretung, sonst an die Leitung; ohne
   Namen, keine Mail.
 - **Besetzung** (UC-705): Die Leitung legt je Gruppe Rollen, Stimmen oder Positionen an (Begriff je Vereinsart) und besetzt sie mit Mitgliedern
