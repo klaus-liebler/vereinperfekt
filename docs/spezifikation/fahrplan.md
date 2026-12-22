@@ -101,7 +101,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
      fremde Vereine und Firmen ansehen und umbenennen (FA-232), Turnier (Modus, Felder, Zeiten) nach dem Anlegen ändern (FA-818), Kategorien, Barkassen und
      Vergütungsstufen umbenennen, Vergütungsstufen beenden (FA-318, FA-1907). Zusammenführen fremder Vereine (FA-232, 22.12.2026).
   Das Organigramm ist pflegbar (UC-209); die Seite noch mit großen Vereinen (über 500 Mitglieder) und Screenreader ausprobieren.
-- Migrationen: Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
+- **Migrationen, zwingend vor dem ersten produktiven Einsatz** (WK-502; Klaus, 22.12.2026: bis dahin zurückgestellt, solange nur mit der Demodatenbank gearbeitet wird und vieles im Fluss ist): Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
 - Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im
   Fensterumschlag prüfen; Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.
 - Mailversand über SMTP mit einem echten Mailserver prüfen (bisher nur Aufbau der Mail und Umleitung getestet).

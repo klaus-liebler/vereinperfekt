@@ -4,6 +4,17 @@ Open-Source-Vereinsverwaltung für Sport-, Musik- und Theatervereine und Ortsver
 SchulPerfekt, FraktionPerfekt, gemeinsame Bausteine in webkern). Ansprechpartner: Klaus. Zielgruppen: Freilichtbühne/Theaterverein,
 Musikverein, Sportverein, Ortsverband einer Partei (echte Vereine hier nie nennen); Demodaten zeigen **erfundene** Vereine (SC26 Greven, Musikverein Auental …).
 
+Gemeinsame Regeln aller Anwendungen (verbindlich, Nummern WK-…):
+
+@extern/webkern/docs/anforderungen/kurzfassung.md
+
+- Vor neuen Tabellen, Seiten, Automatiken und Schnittstellen den passenden Abschnitt in `extern/webkern/docs/anforderungen/anwendungen.md` lesen.
+- Stand je WK-Nummer in `docs/webkern-anforderungen.md` und `docs/sicherheit-und-betrieb.md` im selben Commit nachziehen (Test `AnforderungenTests`).
+- Neue Regeln, die für alle Anwendungen gelten, zuerst in webkern eintragen. „entfällt“ nur nach Bestätigung durch Klaus.
+- Seiten und Endpunkte ohne Anmeldung in `Web/Sicherheit/Abrufgrenzen.cs` eintragen (WK-203).
+
+## Nur in dieser Anwendung
+
 - **Spezifikation in `docs/spezifikation/` ist führend.** Fachliche Änderungen im selben Commit dort nachziehen; UC-/FA-/NFA-/Q-Nummern
   nie neu vergeben (Schema `UC-mnn`/`FA-mnn`, m = Modulnummer). Neue UC/FA in die Moduldatei `anforderungen/module/NN-….md`,
   NFA in `08-nichtfunktionale-anforderungen.md`, Entscheidungen in `10-entscheidungen-und-offene-fragen.md`.
@@ -19,7 +30,6 @@ Musikverein, Sportverein, Ortsverband einer Partei (echte Vereine hier nie nenne
   Klaus vorlegen. Regeln in `docs/spezifikation/architektur.md` („Datenmodell und Zeitlichkeit“): Zeitpunkt, handelnde Person und Grund
   nur im `Vorgang`; jede Tabelle Bitemporal, Stammsatz, Ereignis (`Ereignissatz`) oder Arbeitsdaten (`Arbeitsdatensatz`, Änderung nur mit
   Vorgang über `db.NeuerVorgang`); Ende immer als `BeendetDurchId`.
-- KI schlägt nur vor; Tabellen, Losentscheide und Prüfregeln rechnet deterministischer Code.
 - **Direkt auf `main` arbeiten**, keine Feature-Branches, keine Pull Requests (wie SchulPerfekt). **Klaus pusht immer selbst**
   (20.12.2026): nie pushen und nicht danach fragen, nur lokal committen und am Ende die noch nicht gepushten Commits nennen. Commit-Trailer: `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - **Dieses Repository ist öffentlich:** keine Servernamen, Adressen, Zugangsdaten, echten Personendaten; Beispiele mit `verein.example.org`.
