@@ -980,7 +980,30 @@ public static class Demodaten
         Abrechnen(nina, inklusionsteam, vormonat.AddMonths(-1), 2400, 4, 90, petra);
         Abrechnen(lena, tischtennis, vormonat.AddMonths(-1), 1800, 4, 150, ute);
         Abrechnen(lena, tischtennis, vormonat, 1800, 4, 150, null);
+
+        // Auslagen: eine freigegeben, zwei warten; dazu ein Platzhalter-Beleg
+        void Auslegen(Guid person, Guid einheit, int vorTagen, string zweck, long cent, Guid? freigabe)
+        {
+            var eingereicht = V(db, "Auslage eingereicht", Zeitpunkt(tag.AddDays(-vorTagen)), person);
+            var x = Neu(new Auslage { PersonId = person, EinheitId = einheit, Tag = tag.AddDays(-vorTagen - 1), Zweck = zweck, BetragCent = cent }, eingereicht);
+            if (freigabe is not null)
+            {
+                x.FreigegebenDurch = V(db, "Auslage freigegeben", Zeitpunkt(tag.AddDays(-vorTagen + 1)), freigabe);
+                x.GeaendertVon(x.FreigegebenDurch);
+            }
+
+            var beleg = new Buchungsbeleg { AuslageId = x.Id, Dateiname = "kassenbon.png", Format = Dateiformat.Png, Inhalt = Musterbeleg };
+            beleg.Durch(eingereicht);
+            db.AddRange(x, beleg);
+        }
+
+        Auslegen(nina, inklusionsteam, 6, "Weiche Bälle für die Halle", 3480, petra);
+        Auslegen(nina, inklusionsteam, 2, "Obst für das Miniturnier", 1865, null);
+        Auslegen(lena, tischtennis, 1, "Tischtennisbälle, 2 Packungen", 4590, null);
     }
+
+    /// <summary>Kleines graues Bild als Beleg der Demodaten.</summary>
+    private static readonly byte[] Musterbeleg = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAHgAAAC0CAAAAAB6JbfBAAAAt0lEQVR42u3awQ2AIBAAQeqk/z7wx0NFMNG7B0MBTogmGw5LS1oFDAaDwWAwOBeu36zh8/6GO7MM+7jAYDB4mzr1JiTV6aGX3jEYDAZvX6caVqfzrtQJDAaD1WlYifCzkzqBwWCwOk0rYbIHBoPB4C0ne/e7UicwGAxWp2ElAs9O6gQGg8HqtFiJhMmeOoHBYLA6TSrh3gkMBoPBm/5R3tw7gcFgsDq9qUTo2UmdwGAwGAwGgy/wAecrOXhdtLJUAAAAAElFTkSuQmCC");
 
     /// <summary>Inventar: verliehen, überfällig, reserviert, mit Mangel und mit fälliger Prüfung.</summary>
     private static void Inventar(Datenbank db, DateOnly tag, Guid jonas, Guid anna, Guid eJugend)

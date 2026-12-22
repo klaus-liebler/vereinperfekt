@@ -105,7 +105,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1113 | ✅ | geheime Abstimmung mit getrennter Speicherung |
 | WK-1114 | ❌ | fehlt |
 | WK-1115 | ⚠️ | Rundschreiben mit Vorlage; Editor, Anrede und Archiv als Vorlage fehlen |
-| WK-1116 | ❌ | Baustein liegt in webkern, hier noch nicht eingebunden |
+| WK-1116 | ✅ | `AuslagenDienst`, `/auslagen`, `/auslagen/freigabe`, Erstattung mit den Auszahlungen oder bar |
 
 ## 12. Datenschutz in der Fachanwendung
 

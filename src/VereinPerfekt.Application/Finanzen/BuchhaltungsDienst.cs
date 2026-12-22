@@ -218,7 +218,11 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     }
 
     /// <summary>Bucht einen ganzen Kontoumsatz auf mehrere Kostenstellen; die Teile müssen genau aufgehen.</summary>
-    public async Task<NaechsteSchritte> UmsatzAufteilenAsync(Guid umsatzId, IReadOnlyList<(Kontierung Wohin, long BetragCent, string? Text)> teile, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> UmsatzAufteilenAsync(Guid umsatzId, IReadOnlyList<(Kontierung Wohin, long BetragCent, string? Text)> teile, CancellationToken abbruch = default) =>
+        (await AufteilenAsync(umsatzId, teile, abbruch)).Schritte;
+
+    /// <summary>Wie <see cref="UmsatzAufteilenAsync"/>, dazu die Buchungen in der Reihenfolge der Teile.</summary>
+    internal async Task<(IReadOnlyList<Guid> Buchungen, NaechsteSchritte Schritte)> AufteilenAsync(Guid umsatzId, IReadOnlyList<(Kontierung Wohin, long BetragCent, string? Text)> teile, CancellationToken abbruch)
     {
         ArgumentNullException.ThrowIfNull(teile);
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
@@ -232,9 +236,10 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
         var tag = await Jahresschluss.NachtragAsync(db, umsatz.Buchungstag, Heute, abbruch);
         var vorgang = db.NeuerVorgang("Kontoumsatz aufgeteilt gebucht", ausfuehrung, zeit);
+        var buchungen = new List<Guid>();
         foreach (var (wohin, cent, text) in teile)
         {
-            await BuchenAsync(tag, cent, text, wohin, umsatz.Id, null, null, vorgang, abbruch);
+            buchungen.Add((await BuchenAsync(tag, cent, text, wohin, umsatz.Id, null, null, vorgang, abbruch)).Id);
             await db.SaveChangesAsync(abbruch);   // die nächste Nummer zählt weiter
         }
 
@@ -243,7 +248,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             await transaktion.CommitAsync(abbruch);
         }
 
-        return NaechsteSchritte.Mit($"{Geld.Text(rest)} sind auf {teile.Count} Kostenstellen gebucht.", new Folgeschritt("Buchungen", "/finanzen/buchungen", true));
+        return (buchungen, NaechsteSchritte.Mit($"{Geld.Text(rest)} sind auf {teile.Count} Kostenstellen gebucht.", new Folgeschritt("Buchungen", "/finanzen/buchungen", true)));
     }
 
     /// <summary>Bargeld vom Konto abgehoben oder eingezahlt: der ganze Umsatz wechselt zwischen Konto und Kasse.</summary>
@@ -339,13 +344,17 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             throw new FachlicherFehler("BETRAG_UNGUELTIG", betragCent == 0 ? "Bitte einen Betrag angeben." : "Der Tag liegt in der Zukunft.");
         }
 
-        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         await Jahresschluss.SicherstellenAsync(db, tag, abbruch);
         await Kassenbuch.PruefenAsync(db, kasseId, tag, betragCent, Heute, abbruch);
         var b = await BuchenAsync(tag, betragCent, t, wohin, null, kasseId, null, db.NeuerVorgang("Bar gebucht", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
-        await transaktion.CommitAsync(abbruch);
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
         return (b.Id, Gebucht(b));
     }
 
@@ -506,7 +515,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                                Storniert = db.Q<Buchung>().Any(x => x.StornierteBuchungId == b.Id),
                            }).AsNoTracking().ToListAsync(abbruch);
         var ids = auswahl.Select(b => b.Id);
-        var belege = (await db.Q<Buchungsbeleg>().Where(x => ids.Contains(x.BuchungId)).OrderBy(x => x.Id).Select(x => new { x.BuchungId, x.Id, x.Dateiname }).ToListAsync(abbruch))
+        var belege = (await Belege(db).Where(x => ids.Contains(x.BuchungId)).OrderBy(x => x.Id).ToListAsync(abbruch))
             .ToLookup(x => x.BuchungId, x => new Belegzeile(x.Id, x.Dateiname));
         // Kostenstellen heißen im Beleg, wie sie am Tag der Buchung hießen.
         var einheiten = liste.Select(x => x.Buchung.EinheitId).OfType<Guid>().Distinct().ToList();
@@ -522,6 +531,23 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     }
 
     // ---- Belege ----
+
+    internal sealed class Belegbezug
+    {
+        public Guid Id { get; init; }
+
+        public Guid BuchungId { get; init; }
+
+        public string Dateiname { get; init; } = "";
+    }
+
+    /// <summary>Belege mit ihrer Buchung, auch die der Auslagen, die mit ihr erstattet wurden.</summary>
+    internal static IQueryable<Belegbezug> Belege(Datenbank db) =>
+        from x in db.Q<Buchungsbeleg>()
+        join a in db.Q<Auslage>() on x.AuslageId equals (Guid?)a.Id into auslagen
+        from a in auslagen.DefaultIfEmpty()
+        where x.BuchungId != null || a.BuchungId != null
+        select new Belegbezug { Id = x.Id, BuchungId = (x.BuchungId ?? a.BuchungId)!.Value, Dateiname = x.Dateiname };
 
     public async Task<NaechsteSchritte> BelegHinzufuegenAsync(Guid buchungId, string dateiname, byte[] inhalt, CancellationToken abbruch = default)
     {
@@ -544,7 +570,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     public async Task<Buchungsbeleg> BelegAsync(Guid belegId, CancellationToken abbruch = default)
     {
-        var jahr = await (from x in db.Q<Buchungsbeleg>()
+        var jahr = await (from x in Belege(db)
                           join b in db.Q<Buchung>() on x.BuchungId equals b.Id
                           where x.Id == belegId
                           select (int?)b.Tag.Year).FirstOrDefaultAsync(abbruch) ?? throw new FachlicherFehler("BELEG_UNBEKANNT", "Diesen Beleg gibt es nicht.");
@@ -633,7 +659,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                                                     && !db.Q<Umsatzzuordnung>().Any(x => x.ZahlungId == z.Id && x.BeendetDurchId == null))
             .GroupBy(z => z.ForderungId).CountAsync(g => g.Sum(z => z.BetragCent) != 0, abbruch);
         var ohneBeleg = await db.Q<Buchung>().CountAsync(b => b.Tag >= von && b.Tag < bis && b.BuchungskategorieId != null && b.BetragCent < 0 && b.StornierteBuchungId == null
-                                                              && !db.Q<Buchung>().Any(x => x.StornierteBuchungId == b.Id) && !db.Q<Buchungsbeleg>().Any(x => x.BuchungId == b.Id), abbruch);
+                                                              && !db.Q<Buchung>().Any(x => x.StornierteBuchungId == b.Id) && !Belege(db).Any(x => x.BuchungId == b.Id), abbruch);
         return new(jahr, zeilen.OrderBy(z => z.Sphaere).ThenByDescending(z => z.EinnahmenCent).ThenBy(z => z.AusgabenCent).ToList(), offen, ohneUmsatz, ohneBeleg);
     }
 

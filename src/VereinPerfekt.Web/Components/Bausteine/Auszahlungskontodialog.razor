@@ -1,0 +1,23 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject AbrechnungsDienst Dienst
+
+@* Eigenes Konto für Vergütung und Auslagen; die Seite lädt und reicht das Konto herein. *@
+@if (Konto is { } k) { <p>Überwiesen wird auf @k.Iban[..4] … @k.Iban[^4..], @k.Kontoinhaber.</p> }
+<Dialogfenster Klasse="leise"><Kopf>@(Konto is null ? "Konto angeben" : "Konto ändern")</Kopf><ChildContent>
+    <form class="formular" @onsubmit="() => Speichern(() => Dienst.KontoSetzenAsync(inhaber, iban, bic))" @onsubmit:preventDefault>
+        <label>Kontoinhaber/in <input maxlength="70" required autocomplete="name" @bind="inhaber" /></label>
+        <label>IBAN <input maxlength="42" required autocomplete="off" @bind="iban" /></label>
+        <label>BIC (nur bei ausländischen Konten) <input maxlength="11" autocomplete="off" @bind="bic" /></label>
+        <button type="submit">Speichern</button>
+    </form></ChildContent></Dialogfenster>
+
+@code {
+    private string inhaber = "", iban = "";
+    private string? bic;
+
+    [Parameter, EditorRequired] public Auszahlungskonto? Konto { get; set; }
+
+    /// <summary>Führt das Speichern auf der Seite aus, damit sie Meldung zeigt und neu lädt.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task> Speichern { get; set; } = default!;
+}

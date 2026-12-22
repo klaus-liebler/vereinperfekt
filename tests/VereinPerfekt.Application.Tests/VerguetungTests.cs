@@ -82,8 +82,9 @@ public class VerguetungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var am = Bankkalender.Ab(Heute.AddDays(1));
         await bernd.D.AuszahlenAsync(am, A);
         var lauf = (await bernd.D.AuszahlungenAsync(A)).Auszahlungen.First(z => !z.Verworfen);
-        var gesamt = vorher.Sum(b => b.SummeCent!.Value);
-        (lauf.Abrechnungen, lauf.SummeCent).ShouldBe((3, gesamt));
+        var ausgelegt = lauf.Auslagen.ShouldHaveSingleItem().Id;   // freigegebene Auslage aus den Demodaten, geht in dieselbe Überweisung
+        var gesamt = vorher.Sum(b => b.SummeCent!.Value) + 3480;
+        (lauf.Zahlungen, lauf.SummeCent).ShouldBe((4, gesamt));
         var datei = Encoding.UTF8.GetString((await bernd.D.DateiAsync(lauf.Id, A)).Inhalt);
         datei.ShouldContain("pain.001.001.09");
         datei.ShouldContain("<IBAN>DE75512108001245126199</IBAN>");
@@ -103,10 +104,10 @@ public class VerguetungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await db.SaveChangesAsync(A);
         var umsatz = (await bernd.D.AuszahlungenAsync(A)).Auszahlungen.First(z => z.Id == lauf.Id).Umsaetze.ShouldHaveSingleItem().Id;
         var kategorie = await db.Q<Buchungskategorie>().Where(k => k.Name.StartsWith("Übungsleitung")).Select(k => k.Id).FirstAsync(A);
-        await bernd.D.BuchenAsync(lauf.Id, umsatz, kategorie, A);
-        (await db.Q<Buchung>().Where(b => b.KontoumsatzId == umsatz).Select(b => b.EinheitId).ToListAsync(A)).Count.ShouldBe(2);
+        await bernd.D.BuchenAsync(lauf.Id, umsatz, kategorie, new Dictionary<Guid, Guid> { [ausgelegt] = kategorie }, A);
+        (await db.Q<Buchung>().Where(b => b.KontoumsatzId == umsatz).Select(b => b.EinheitId).ToListAsync(A)).Count.ShouldBe(3);   // je Abteilung eine, dazu die Auslage einzeln
         (await nina.D.MeineAsync(A)).Abrechnungen.ShouldAllBe(a => a.Stand == Abrechnungsstand.Gebucht);
-        (await GrundcodeAsync(() => bernd.D.BuchenAsync(lauf.Id, umsatz, kategorie, A))).ShouldBe("SCHON_GEBUCHT");
+        (await GrundcodeAsync(() => bernd.D.BuchenAsync(lauf.Id, umsatz, kategorie, new Dictionary<Guid, Guid> { [ausgelegt] = kategorie }, A))).ShouldBe("SCHON_GEBUCHT");
         (await GrundcodeAsync(() => bernd.D.VerwerfenAsync(lauf.Id, A))).ShouldBe("SCHON_GEBUCHT");
     }
 

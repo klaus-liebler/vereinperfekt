@@ -22,7 +22,7 @@ public static class Finanzdateien
                 return Results.File(inhalt, "application/xml", name);
             })).RequireAuthorization();
         app.MapPost("/finanzen/verguetung/auszahlung/{id:guid}/datei", (Guid id, AbrechnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
-            TeilhabeDateien.AntwortenAsync(schutz, kontext, "SEPA-Überweisungsdatei der Vergütung", async () =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "SEPA-Überweisungsdatei für Vergütung und Auslagen", async () =>
             {
                 var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/xml", name);
@@ -39,6 +39,12 @@ public static class Finanzdateien
             })).RequireAuthorization();
         app.MapPost("/finanzen/beleg/{id:guid}", (Guid id, BuchhaltungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, "Beleg", async () =>
+            {
+                var beleg = await dienst.BelegAsync(id, kontext.RequestAborted);
+                return Results.File(beleg.Inhalt, Anzeige.Text(beleg.Format));
+            })).RequireAuthorization();
+        app.MapPost("/auslagen/beleg/{id:guid}", (Guid id, AuslagenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Beleg einer Auslage", async () =>
             {
                 var beleg = await dienst.BelegAsync(id, kontext.RequestAborted);
                 return Results.File(beleg.Inhalt, Anzeige.Text(beleg.Format));

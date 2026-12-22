@@ -34,6 +34,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - Alles-Suche (Q-05, fertig 20.12.2026): mit einem großen Verein (über 1.000 Mitglieder, mehrere Jahre) die Antwortzeit messen; mit Vorleseprogramm prüfen.
 - Neue Gestaltung (Q-28, 20.12.2026): Seitenmenü und Leiste unten auf echten Handys und mit Vorleseprogramm prüfen, Vergrößerung auf 400 %.
 - Bestandsmeldung: XML-Datei einmal beim Landessportbund einlesen.
+- Auslagen: Verzicht auf Erstattung als Aufwandsspende (FA-309, Modul 21, ⚑ prüfen); mit echten Handys fotografieren.
 - Vergütung: Überweisungsdatei mit der Hausbank prüfen, Minijobliste mit einem Lohnbüro abstimmen.
 - QR-Code und Aushang: Code mit echten Handys scannen, Ausdruck auf Papier (Chrome, Edge, Firefox, Safari), Tastatur und Screenreader.
 - `/verwaltung/einbettung/aushang`: Test der Seite selbst (ohne Befugnis, unbekannte Abteilung).

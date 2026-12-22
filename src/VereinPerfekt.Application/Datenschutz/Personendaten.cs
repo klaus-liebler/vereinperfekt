@@ -130,6 +130,7 @@ public static class Personendaten
         new("Freibetragserklaerung", "PersonId", "Erklärungen zum Freibetrag", Umgang.Behalten),
         new("Verguetungsvereinbarung", "PersonId", "Vergütungsvereinbarungen", Umgang.Behalten),
         new("Verguetungsabrechnung", "PersonId", "Abrechnungen", Umgang.Behalten),
+        new("Auslage", "PersonId", "Auslagen", Umgang.Behalten),
         new("Stundengutschrift", "PersonId", "Gutschriften für Pflichtstunden", Umgang.Behalten),
         new("Pflichtstundenbefreiung", "PersonId", "Befreiungen von Pflichtstunden", Umgang.Behalten),
 

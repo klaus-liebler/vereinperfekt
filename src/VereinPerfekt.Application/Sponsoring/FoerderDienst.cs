@@ -214,7 +214,7 @@ public sealed class FoerderDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
          join u in db.Q<Kontoumsatz>() on b.KontoumsatzId equals u.Id into us
          from u in us.DefaultIfEmpty()
          orderby b.Tag, b.Nummer
-         select new Mittelzeile(z.Id, b.Id, b.Nummer, b.Tag, b.BetragCent, b.Text ?? u.Verwendungszweck ?? "", k.Name, db.Q<Buchungsbeleg>().Count(x => x.BuchungId == b.Id))).ToListAsync(abbruch);
+         select new Mittelzeile(z.Id, b.Id, b.Nummer, b.Tag, b.BetragCent, b.Text ?? u.Verwendungszweck ?? "", k.Name, BuchhaltungsDienst.Belege(db).Count(x => x.BuchungId == b.Id))).ToListAsync(abbruch);
 
     /// <summary>Buchungen mit Kategorie, die weder Storno noch storniert sind.</summary>
     private IQueryable<Buchung> Offene() => db.Q<Buchung>().Where(b => b.BuchungskategorieId != null && b.StornierteBuchungId == null && !db.Q<Buchung>().Any(x => x.StornierteBuchungId == b.Id));

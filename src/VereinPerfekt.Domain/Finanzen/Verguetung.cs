@@ -149,7 +149,7 @@ public class Abrechnungsposition
     public string? Abweichung { get; set; }
 }
 
-/// <summary>Überweisungsdatei mit freigegebenen Abrechnungen (UC-1903). Verworfen = beendet, die Abrechnungen sind dann wieder offen.</summary>
+/// <summary>Überweisungsdatei mit freigegebenen Abrechnungen (UC-1903) und Auslagen (FA-309). Verworfen = beendet, beides ist dann wieder offen.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Auszahlung : BeendbarerArbeitsdatensatz
 {

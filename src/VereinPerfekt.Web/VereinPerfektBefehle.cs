@@ -98,6 +98,8 @@ public static class VereinPerfektBefehle
         .Bereich("Vergütung", g => g
             .Ansicht("Meine Abrechnung", "abrechnung", "trainer übungsleiter stunden monat geld konto fahrtkosten", nummer: 96)
             .Ansicht("Abrechnungen freigeben", "abrechnung/freigabe", "trainer stunden vier augen", nummer: 97)
+            .Ansicht("Meine Auslagen", "auslagen", "beleg quittung foto erstattung geld zurück konto", nummer: 100)
+            .Ansicht("Auslagen freigeben", "auslagen/freigabe", "beleg erstattung vier augen", nummer: 101)
             .Ansicht("Vergütung", "finanzen/verguetung", "trainer satz vereinbarung lizenz freibetrag übungsleiterpauschale minijob", nummer: 98)
             .Ansicht("Auszahlungen", "finanzen/verguetung/auszahlung", "trainer überweisung sepa lohnbüro", nummer: 99))
         .Bereich("Inventar", g => g

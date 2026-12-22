@@ -6,8 +6,11 @@
 @using VereinPerfekt.Domain.Finanzen
 @inject AbrechnungsDienst Dienst
 @inject BuchhaltungsDienst Buchhaltung
+@inject AuslagenDienst Auslagen
+@using Webkern.Auslagen
+@using Webkern.Oberflaeche.Components.Auslagen
 
-@* Überweisung der freigegebenen Abrechnungen als Datei, Buchung je Kostenstelle (UC-1903), Minijobliste (FA-1905). *@
+@* Überweisung der freigegebenen Abrechnungen und Auslagen als Datei, Buchung je Kostenstelle (UC-1903), Minijobliste (FA-1905). *@
 <PageTitle>Auszahlungen – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Auszahlungen" Zurueck="finanzen/verguetung" ZurueckText="Vergütung" />
 <FehlerHinweis Fehler="Fehler" />
@@ -16,11 +19,11 @@
 {
     <Abschnitt Titel="Freigegeben, noch nicht überwiesen">
         <Aktionen>
-            @if (x.Fuehren.Erlaubt && x.Bereit.Count > 0)
+            @if (x.Fuehren.Erlaubt && x.Bereit.Count + x.Auslagen.Count > 0)
             {
                 <Dialogfenster Knopf="Überweisung" Titel="Überweisung zusammenstellen" Neu Klasse="knopf">
                     <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AuszahlenAsync(am))" @onsubmit:preventDefault>
-                        <p>Alle freigegebenen Abrechnungen mit Bankverbindung kommen in eine Datei für die Bank.</p>
+                        <p>Alle freigegebenen Abrechnungen und Auslagen mit Bankverbindung kommen in eine Datei für die Bank.</p>
                         <label>Überweisen am <input type="date" required min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="am" /></label>
                         <button type="submit" class="knopf">Zusammenstellen</button>
                     </form>
@@ -28,7 +31,8 @@
             }
         </Aktionen>
         <ChildContent>
-            <Datentabelle Bezeichnung="Freigegebene Abrechnungen" Zeilen="x.Bereit" Schluessel="z => z.Id" Kennung="t" Ausgabename="Freigegebene Abrechnungen" Leer="Nichts offen.">
+            <h3>Abrechnungen</h3>
+            <Datentabelle Bezeichnung="Freigegebene Abrechnungen" Zeilen="x.Bereit" Schluessel="z => z.Id" Kennung="t" Ausgabename="Freigegebene Abrechnungen" Leer="Keine Abrechnung offen.">
                 <Spalten>
                     <Spalte Titel="Person" Wert="z => z.Person" Haupt Vertraulich />
                     <Spalte Titel="Monat" Wert="z => z.Monat" Text="z => AbrechnungsDienst.Monatsname(z.Monat)" Filterwert="z => AbrechnungsDienst.Monatsname(z.Monat)" />
@@ -38,14 +42,32 @@
                     <Spalte Titel="Freigegeben von" Kennung="freigegeben" Wert="z => z.FreigegebenVon" Vertraulich Breit />
                 </Spalten>
             </Datentabelle>
-            @if (x.OhneKonto.Count > 0) { <p class="hinweis">Ohne Bankverbindung, wird ausgelassen: @string.Join(", ", x.OhneKonto). Das Konto trägt jede Person selbst unter „Meine Abrechnung“ ein.</p> }
+            <h3>Auslagen</h3>
+            <Datentabelle Bezeichnung="Freigegebene Auslagen" Zeilen="x.Auslagen" Schluessel="z => z.Id" Kennung="a" Ausgabename="Freigegebene Auslagen" Leer="Keine Auslage offen.">
+                <Spalten>
+                    <Spalte Titel="Person" Wert="z => z.Person" Haupt Vertraulich />
+                    <Spalte Titel="Wofür" Kennung="zweck" Wert="z => z.Zweck" />
+                    <Spalte Titel="Tag" Wert="z => z.Tag" />
+                    <Spalte Titel="Abteilung" Wert="z => z.Ziel" Breit />
+                    <Spalte Titel="Betrag" Wert="z => z.BetragCent / 100m" Text="z => Geld.Text(z.BetragCent)" Zahl />
+                    <Spalte Titel="Beleg" Wert="z => z.Belege.Count" Filterbar="false" Context="z"><Belegverweise Belege="z.Belege" Adresse="@(id => $"auslagen/beleg/{id}")" /></Spalte>
+                    <Spalte Titel="Freigegeben von" Kennung="freigegeben" Wert="z => z.FreigegebenVon" Vertraulich Breit />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                        @if (x.Fuehren.Erlaubt && kassen.Count > 0)
+                        {
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {z.Person}, {z.Zweck}")"><button type="button" @onclick="() => (bar, kategorie) = (z, null)">Bar erstatten</button></Aktionsmenue>
+                        }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+            @if (x.OhneKonto.Count > 0) { <p class="hinweis">Ohne Bankverbindung, wird ausgelassen: @string.Join(", ", x.OhneKonto). Das Konto trägt jede Person selbst unter „Meine Auslagen“ oder „Meine Abrechnung“ ein.</p> }
         </ChildContent>
     </Abschnitt>
     <Abschnitt Titel="Überweisungen" Hinweis="@(x.Auszahlungen.Any(z => z is { Gebucht: false, Verworfen: false, Umsaetze.Count: 0 }) ? "Nach der Ausführung den Kontoauszug einlesen; dann lässt sich die Abbuchung hier buchen." : null)">
         <Datentabelle Bezeichnung="Überweisungen" Zeilen="x.Auszahlungen" Schluessel="z => z.Id" Kennung="u" Ausgabename="Auszahlungen" Leer="Noch keine.">
             <Spalten>
                 <Spalte Titel="Ausführung" Kennung="tag" Wert="z => z.Ausfuehrung" Haupt />
-                <Spalte Titel="Abrechnungen" Wert="z => z.Verworfen ? null : z.Abrechnungen" Zahl Breit />
+                <Spalte Titel="Zahlungen" Wert="z => z.Verworfen ? null : z.Zahlungen" Zahl Breit />
                 <Spalte Titel="Summe" Wert="z => z.Verworfen ? null : z.SummeCent / 100m" Text="@(z => z.Verworfen ? "" : Geld.Text(z.SummeCent))" Zahl />
                 <Spalte Titel="Stand" Wert="z => Stand(z)" Context="z"><span class="status @(z.Gebucht ? "ok" : "offen")">@Stand(z)</span></Spalte>
                 <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
@@ -55,8 +77,8 @@
                             <form method="post" action="finanzen/verguetung/auszahlung/@z.Id/datei" data-enhance="false"><AntiforgeryToken /><button type="submit">Datei für die Bank</button></form>
                             @if (!z.Gebucht)
                             {
-                                @if (z.Umsaetze.Count > 0) { <button type="button" @onclick="() => (buchung, umsatz) = (z, z.Umsaetze[0].Id)">Abbuchung buchen</button> }
-                                <button type="button" data-webkern-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Die Abrechnungen sind danach wieder offen." @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(z.Id))">Verwerfen</button>
+                                @if (z.Umsaetze.Count > 0) { <button type="button" @onclick="() => BuchungOeffnen(z)">Abbuchung buchen</button> }
+                                <button type="button" data-webkern-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Abrechnungen und Auslagen sind danach wieder offen." @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(z.Id))">Verwerfen</button>
                             }
                         </Aktionsmenue>
                     }
@@ -78,15 +100,35 @@
 @if (buchung is { } b)
 {
     <Dialogfenster @key="b.Id" Titel="@($"Überweisung vom {b.Ausfuehrung:dd.MM.yyyy} buchen")" Offen Geschlossen="() => buchung = null">
-        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BuchenAsync(b.Id, umsatz, kategorie ?? default))" @onsubmit:preventDefault>
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BuchenAsync(b.Id, umsatz, b.MitAbrechnungen ? kategorie : null, jeAuslage.Where(k => k.Value is not null).ToDictionary(k => k.Key, k => k.Value!.Value)))" @onsubmit:preventDefault>
             <label>Abbuchung vom Konto <select @bind="umsatz">@foreach (var y in b.Umsaetze) { <option value="@y.Id">@y.Text</option> }</select></label>
-            <label>Kategorie <select required @bind="kategorie"><option value="">bitte wählen</option>@foreach (var k in kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }</select></label>
+            @if (b.MitAbrechnungen) { <label>Kategorie der Vergütung <select required @bind="kategorie">@Kategorieauswahl</select></label> }
+            @foreach (var z in b.Auslagen)
+            {
+                <label @key="z.Id">Kategorie für „@z.Text“ <select required @bind="jeAuslage[z.Id]">@Kategorieauswahl</select></label>
+            }
             <button type="submit" class="knopf">Je Abteilung buchen</button>
         </form>
     </Dialogfenster>
 }
 
+@if (bar is { } r)
+{
+    <Dialogfenster @key="r.Id" Titel="@($"{r.Zweck}, {Geld.Text(r.BetragCent)}, bar erstatten")" Offen Geschlossen="() => bar = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Auslagen.BarErstattenAsync(r.Id, kasse, kategorie ?? default))" @onsubmit:preventDefault>
+            <p>@r.Person bekommt das Geld aus der Kasse. Die Ausgabe wird heute gebucht, der Beleg hängt daran.</p>
+            <label>Barkasse <select @bind="kasse">@foreach (var k in kassen) { <option value="@k.Id">@k.Name (@Geld.Text(k.BestandCent))</option> }</select></label>
+            <label>Kategorie <select required @bind="kategorie">@Kategorieauswahl</select></label>
+            <button type="submit" class="knopf">Bar erstatten</button>
+        </form>
+    </Dialogfenster>
+}
+
 @code {
+    private Auslagenzeile? bar;
+    private IReadOnlyList<Kassenzeile> kassen = [];
+    private Dictionary<Guid, Guid?> jeAuslage = [];
+    private Guid kasse;
     private Auszahlungsansicht? a;
     private Abrechnungszeile? posten;
     private Auszahlungszeile? buchung;
@@ -97,15 +139,26 @@
 
     private static string Stand(Auszahlungszeile z) => z.Verworfen ? "verworfen" : z.Gebucht ? "gebucht" : "noch nicht gebucht";
 
+    private RenderFragment Kategorieauswahl =>
+        @<text><option value="">bitte wählen</option>@foreach (var k in kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }</text>;
+
+    private void BuchungOeffnen(Auszahlungszeile z)
+    {
+        (buchung, umsatz) = (z, z.Umsaetze[0].Id);
+        kategorie = kategorien.FirstOrDefault(k => k.Name.Contains("Übungsleitung", StringComparison.Ordinal))?.Id;
+        jeAuslage = z.Auslagen.ToDictionary(a => a.Id, _ => (Guid?)null);
+    }
+
     protected override async Task LadenAsync()
     {
         if (a is null)
         {
             am = Bankkalender.Ab(Dienst.Heute.AddDays(1));
             kategorien = await Buchhaltung.KategorienAsync();
-            kategorie = kategorien.FirstOrDefault(k => k.Name.Contains("Übungsleitung", StringComparison.Ordinal))?.Id;
         }
 
+        kassen = await Buchhaltung.KassenAsync();
+        kasse = kassen.Select(k => k.Id).FirstOrDefault();
         a = await Dienst.AuszahlungenAsync();
     }
 }

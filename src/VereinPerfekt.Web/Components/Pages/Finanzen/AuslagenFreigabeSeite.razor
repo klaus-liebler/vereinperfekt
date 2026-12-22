@@ -1,0 +1,11 @@
+@page "/auslagen/freigabe"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Finanzen
+@using Webkern.Oberflaeche.Components.Auslagen
+@inject AuslagenDienst Dienst
+
+@* Vier-Augen-Freigabe der Auslagen (FA-309). *@
+<PageTitle>Auslagen freigeben – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Auslagen freigeben" Unterzeile="Nach der Freigabe erstattet die Kasse" />
+<Auslagenpruefung Quelle="Dienst" Belegadresse="@(id => $"auslagen/beleg/{id}")" Zieltitel="Abteilung oder Gruppe" />

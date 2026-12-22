@@ -1,0 +1,34 @@
+@page "/auslagen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@using Webkern.Oberflaeche.Components.Auslagen
+@inject AuslagenDienst Dienst
+
+@* Auslagen einreichen, am Handy (UC-304, UC-309). *@
+<PageTitle>Meine Auslagen – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Meine Auslagen" Unterzeile="Für den Verein bezahlt? Beleg fotografieren, Geld zurück." />
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+@if (geladen)   // erst das Konto, dann lädt der Baustein: eine Datenbankverbindung
+{
+    <EigeneAuslagen Quelle="Dienst" Heute="Dienst.Heute" Belegadresse="@(id => $"auslagen/beleg/{id}")" Zielfrage="Für welche Abteilung oder Gruppe?" Beispiel="z. B. Kuchen fürs Sommerfest" />
+    <section class="flaeche">
+        <h2>Konto für die Erstattung</h2>
+        @if (konto is null) { <p>Ohne Konto geht die Erstattung nur bar.</p> }
+        <Auszahlungskontodialog Konto="konto" Speichern="a => AusfuehrenAsync(a)" />
+    </section>
+}
+
+@code {
+    private Auszahlungskonto? konto;
+    private bool geladen;
+
+    protected override async Task LadenAsync()
+    {
+        konto = await Dienst.KontoAsync();
+        geladen = true;
+    }
+}

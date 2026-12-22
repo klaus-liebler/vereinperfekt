@@ -264,6 +264,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         }
 
         aufgaben.AddRange(await abrechnungen.ZuTunAsync(abbruch));
+        aufgaben.AddRange(await Finanzen.AuslagenDienst.ZuTunAsync(db, ich, Heute, abbruch));
         aufgaben.AddRange(await Inventar.InventarDienst.ZuTunAsync(db, ich, Heute, abbruch));
         aufgaben.AddRange(await Instandhaltung.InstandhaltungsDienst.ZuTunAsync(db, ich, Heute, abbruch));
         aufgaben.AddRange(await RaumDienst.ZuTunAsync(db, ich, Heute, zeit.GetUtcNow(), abbruch));

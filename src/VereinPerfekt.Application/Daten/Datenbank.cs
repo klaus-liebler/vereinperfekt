@@ -398,6 +398,10 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Verguetungsvereinbarung>().ToTable(t => t.HasCheckConstraint("Verguetungsvereinbarung_Satz",
             "num_nonnulls(\"VerguetungsstufeId\", \"SatzCent\") = 1 AND (\"SatzCent\" IS NULL OR \"SatzCent\" > 0)"));
         builder.Entity<Domain.Finanzen.Verguetungsabrechnung>().HasIndex(a => new { a.PersonId, a.Monat }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Auslage>().ToTable(t => t.HasCheckConstraint("Auslage_Werte",
+            "\"BetragCent\" > 0 AND (\"FreigegebenDurchId\" IS NOT NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND (\"BeendetDurchId\" IS NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0)"));
+        builder.Entity<Domain.Finanzen.Auslage>().HasIndex(a => a.BuchungId).IsUnique();
+        builder.Entity<Domain.Finanzen.Buchungsbeleg>().ToTable(t => t.HasCheckConstraint("Buchungsbeleg_Wozu", "num_nonnulls(\"BuchungId\", \"AuslageId\") = 1"));
         builder.Entity<Domain.Inventar.Inventarstueck>().HasIndex(s => s.Nummer).IsUnique();
         builder.Entity<Domain.Inventar.Inventarstueck>().ToTable(t => t.HasCheckConstraint("Inventarstueck_Werte",
             "\"Nummer\" > 0 AND \"Teile\" > 0 AND (\"AnschaffungCent\" IS NULL OR \"AnschaffungCent\" >= 0) AND (\"Nutzungsjahre\" IS NULL OR \"Nutzungsjahre\" > 0)"));

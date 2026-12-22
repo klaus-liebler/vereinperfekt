@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Fachmodell ohne Abhängigkeiten (Regel aus VhsPerfekt); Ausnahme: die reinen Rechenbausteine für Ferien und Feiertage, Räume und Gegenstände, Auswertungen, Freigaben, Personen und Zustellung. -->
+  <!-- Fachmodell ohne Abhängigkeiten (Regel aus VhsPerfekt); Ausnahme: die reinen Rechenbausteine für Ferien und Feiertage, Räume und Gegenstände, Auswertungen, Auslagen, Freigaben, Personen und Zustellung. -->
   <ItemGroup>
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Ablauf\Webkern.Ablauf.csproj" />
+    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Auslagen\Webkern.Auslagen.csproj" />
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Personen\Webkern.Personen.csproj" />
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Post\Webkern.Post.csproj" />
     <ProjectReference Include="..\..\extern\webkern\src\Webkern.Kalender\Webkern.Kalender.csproj" />

@@ -31,7 +31,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-306 | DATEV-Export und Jahresabschluss-Bericht für die Versammlung | Soll | 2 |
 | FA-307 | Wirtschaftlicher Geschäftsbetrieb: Umsatzgrenze überwachen, Hinweis an Vorstand (Grenzen als Regel ⚑) | Soll | 2 |
 | FA-308 | ⏳ Kassenbuch je Barkasse: fortlaufend nummeriert, unveränderlich (Storno statt Löschen), Bestand nie negativ, Kassensturz mit Stückelung, Übergabe zwischen Kassenführenden mit Gegenzeichnung, Übernahme in die Buchhaltung mit Sphäre und Kostenstelle (GoBD ⚑) | Muss | 1 |
-| FA-309 | Auslagenerstattung: Einreichung am Handy (Foto, Betrag, Zweck, Kostenstelle, Bankverbindung aus Stammdaten), Vier-Augen-Freigabe ohne Selbstfreigabe, Auszahlung als Sammelüberweisung (pain.001) oder bar mit Kassenbuchung, Beleg bleibt an der Buchung; Verzicht auf Erstattung als Aufwandsspende möglich (Modul 21) | Muss | 1 |
+| FA-309 | Auslagenerstattung ✅ (22.12.2026; Verzicht als Aufwandsspende offen): Einreichung am Handy (Foto, Betrag, Zweck, Kostenstelle, Bankverbindung aus Stammdaten), Vier-Augen-Freigabe ohne Selbstfreigabe, Auszahlung als Sammelüberweisung (pain.001) oder bar mit Kassenbuchung, Beleg bleibt an der Buchung; Verzicht auf Erstattung als Aufwandsspende möglich (Modul 21) | Muss | 1 |
 | FA-310 | Beitragsregelwerk aus drei Bausteinen: Grundbeitrag nach Altersstufe (Stichtag aus Beitragsordnung, z. B. 1.1. oder Geburtstag), Statusermäßigung mit Nachweis und Ablaufdatum (Wiedervorlage, ohne Nachweis zurück auf Normalbeitrag nach Ankündigung), Spartenbeiträge je genutzter Sparte (auch mehrere, mit Höchstbetrag); dazu Familienhöchstbetrag und Härtefall. Alle Sätze bitemporal mit Gültigkeit; Wechsel durch Geburtstag, Statusende oder Spartenwechsel wirken automatisch zum nächsten Abrechnungszeitraum und werden angekündigt. Beitragsrechner im Online-Antrag und in der App; Grund der Ermäßigung sieht nur die Kasse (Q-26) | Muss | 1 |
 | FA-311 | Anwesenheitsabhängige Beiträge: Satz je Termin und Gruppe/Ensemble (bitemporal), Höchstbetrag je Monat/Jahr, Befreiungen (z. B. Jugend, Inklusion, Ehrenamt, Härtefall, diskret nach Q-26); Grundlage nur die von der Leitung bestätigte Anwesenheit, Korrekturen nachträglich mit Grund; Einzelaufstellung für das Mitglied in der App; optional zweckgebunden an eine Kostenstelle (z. B. Dirigentenhonorar, Modul 19) | Muss | 1 |
 | FA-312 | **Zahlungsschnittstelle** (Klaus, 20.12.2026): ein schmaler Port `IZahlungsanbieter`, alles Anbietereigene steckt im Adapter. (1) Zahlung anlegen mit Betrag, Zweck, Rückkehradresse und Idempotenzschlüssel; (2) Status melden lassen und abfragen; (3) ganz oder teilweise erstatten; (4) Auskunft, welche Zahlarten der Adapter für welchen Zweck kann (Beitrag, Ticket, Startgeld, Shop, Spende; einmalig oder wiederkehrend). Ein neuer Anbieter ändert keinen Fachcode | Muss | 1 |
@@ -41,6 +41,17 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-316 | **Erster Online-Adapter ist Mollie** (Klaus, 20.12.2026; PayPal über das verknüpfte PayPal-Konto des Vereins, Karte, Apple Pay, Google Pay, Wero). Stripe ist nur eine mögliche spätere Alternative. Gebühren und Datenschutz: siehe „Stand der Recherche zu Mollie“ | Muss | 2 |
 | FA-317 | **SEPA-Mandat online erteilen** durch die zahlende Person, nur nach Freischaltung je Verein (Vorgabe aus; Zustimmung der Bank ⚑) | Soll | 2 |
 | FA-318 | **Kategorien und Barkassen umbenennen** (22.12.2026) ✅: Die Kasse benennt Buchungskategorien (im Aktionsmenü der Zeile) und Barkassen (oben auf der Kassenseite) um. Der Name bleibt im Bereich bzw. unter den offenen Kassen eindeutig, gilt auch für alte Buchungen; der alte Name steht im Vorgang. Die Sphäre einer Kategorie ändert sich nie | Muss | 1 |
+
+## Regeln zu Auslagen (umgesetzt 22.12.2026)
+
+- **Einreichen** (`/auslagen`) kann jede angemeldete Person, auch Eltern: Beleg fotografieren oder als PDF anhängen, Betrag, Zweck, Tag, Abteilung oder Gruppe.
+  Fotos verlieren Aufnahmeort und Gerätedaten. Regeln und Oberfläche kommen aus webkern (`Webkern.Auslagen`, WK-1116).
+- **Freigeben** (`/auslagen/freigabe`): Abteilungsleitung für die eigene Abteilung und alles darunter, Vorstand und Geschäftsführung für alle; nie die eigene. Zurückgeben
+  nur mit Grund, die einreichende Person bekommt ihn per Mail oder Mitteilung.
+- **Erstatten** (`/finanzen/verguetung/auszahlung`): zusammen mit den Abrechnungen in einer Überweisungsdatei oder bar aus einer Barkasse. Jede Auslage wird einzeln
+  gebucht. Ein Storno macht die Auslage wieder offen.
+- **Beleg:** eine Datei an einer Stelle (`Buchungsbeleg`), erreichbar über die Auslage und über deren Buchung, auch für die Kassenprüfung.
+- Bankverbindung ist dasselbe Konto wie für die Vergütung (`Auszahlungskonto`); ohne Konto geht nur bar.
 
 ## Regeln zu Zahlungen (geplant)
 

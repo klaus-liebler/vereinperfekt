@@ -57,10 +57,14 @@ public sealed record Stundenangabe(Guid AnwesenheitId, int Minuten, string? Abwe
 /// <summary>Weitere Posten (UC-1905); mit <paramref name="Kilometer"/> rechnet das System die Pauschale.</summary>
 public sealed record Zusatzposten(Guid EinheitId, DateOnly Tag, string Text, int? BetragCent, int? Kilometer, Verguetungsart Art);
 
-public sealed record Auszahlungszeile(Guid Id, DateOnly Ausfuehrung, int Abrechnungen, int SummeCent, bool Gebucht, bool Verworfen, IReadOnlyList<(Guid Id, string Text)> Umsaetze);
+/// <param name="Zahlungen">Abrechnungen und Auslagen.</param>
+/// <param name="Auslagen">Die Auslagen darin; jede wird einzeln gebucht, damit ihr Beleg an ihrer Buchung hängt.</param>
+public sealed record Auszahlungszeile(Guid Id, DateOnly Ausfuehrung, int Zahlungen, int SummeCent, bool Gebucht, bool Verworfen, bool MitAbrechnungen, IReadOnlyList<(Guid Id, string Text)> Auslagen,
+    IReadOnlyList<(Guid Id, string Text)> Umsaetze);
 
 /// <param name="OhneKonto">Freigegeben, aber ohne Bankverbindung.</param>
-public sealed record Auszahlungsansicht(Freigabe Fuehren, IReadOnlyList<Abrechnungszeile> Bereit, IReadOnlyList<string> OhneKonto, IReadOnlyList<Auszahlungszeile> Auszahlungen, IReadOnlyList<DateOnly> Minijobmonate);
+/// <param name="Auslagen">Freigegebene Auslagen, noch nicht überwiesen oder bar erstattet.</param>
+public sealed record Auszahlungsansicht(Freigabe Fuehren, IReadOnlyList<Abrechnungszeile> Bereit, IReadOnlyList<Webkern.Auslagen.Auslagenzeile> Auslagen, IReadOnlyList<string> OhneKonto, IReadOnlyList<Auszahlungszeile> Auszahlungen, IReadOnlyList<DateOnly> Minijobmonate);
 
 /// <summary>
 /// Monatsabrechnung der Übungsleitungen (UC-1902, UC-1903): Stunden aus der Anwesenheit, Freigabe durch eine zweite Person, Überweisung als Datei für die
@@ -68,7 +72,8 @@ public sealed record Auszahlungsansicht(Freigabe Fuehren, IReadOnlyList<Abrechnu
 /// </summary>
 public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BuchhaltungsDienst buchhaltung)
 {
-    private const string Sperre = "Verguetung";
+    /// <summary>Auch für Auslagen: Beides geht in dieselbe Überweisung.</summary>
+    internal const string Sperre = "Verguetung";
 
     /// <summary>So viele Monate zurück wird noch abgerechnet.</summary>
     private const int MonateZurueck = 6;
@@ -250,7 +255,7 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         db.Anwenden(Zeitachse.Setzen(bisher, new Auszahlungskonto { PersonId = ich, Kontoinhaber = inhaber.Trim(), Iban = Iban.Normalisieren(iban), Bic = ZahlungsDienst.Leer(bic) }, Heute, null,
             db.NeuerVorgang("Auszahlungskonto geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
-        return Meine("Ihr Konto für Auszahlungen ist gespeichert.");
+        return NaechsteSchritte.Mit("Ihr Konto für Auszahlungen ist gespeichert.");
     }
 
     // ---- Freigabe ----
@@ -261,25 +266,39 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 
     private static async Task<List<Verguetungsabrechnung>> FreigebbarAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch)
     {
-        var funktionen = await db.Gueltig<Funktion>(heute).Where(f => f.PersonId == ich && (f.Rolle == Rolle.Vorstand || f.Rolle == Rolle.Geschaeftsfuehrung || f.Rolle == Rolle.Abteilungsleitung)).Select(f => new { f.Rolle, f.EinheitId }).ToListAsync(abbruch);
-        if (funktionen.Count == 0)
+        if (await FreigabebereichAsync(db, ich, heute, abbruch) is not { } zustaendig)
         {
             return [];
         }
 
         var offen = await db.Q<Verguetungsabrechnung>().Where(a => a.BeendetDurchId == null && a.FreigegebenDurchId == null && a.PersonId != ich).OrderBy(a => a.Monat).ToListAsync(abbruch);
-        if (funktionen.Any(f => f.Rolle != Rolle.Abteilungsleitung))
-        {
-            return offen;
-        }
-
         // Die Abteilungsleitung nur, wenn alles zu ihrer Abteilung gehört
-        var geleitet = funktionen.Select(f => f.EinheitId).ToHashSet();
-        var eltern = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.UebergeordneteEinheitId, abbruch);
-        bool Meine(Guid? e) => e is { } id && (geleitet.Contains(id) || Meine(eltern.GetValueOrDefault(id)));
         var ids = offen.Select(a => a.Id).ToList();
         var je = (await db.Q<Abrechnungsposition>().Where(p => ids.Contains(p.VerguetungsabrechnungId)).Select(p => new { p.VerguetungsabrechnungId, p.EinheitId }).Distinct().ToListAsync(abbruch)).ToLookup(p => p.VerguetungsabrechnungId, p => p.EinheitId);
-        return offen.Where(a => je[a.Id].All(e => Meine(e))).ToList();
+        return offen.Where(a => je[a.Id].All(zustaendig)).ToList();
+    }
+
+    /// <summary>
+    /// Für welche Kostenstellen die Person Geld freigibt: Vorstand und Geschäftsführung für alle, die Abteilungsleitung für ihre Abteilung und alles darunter;
+    /// <c>null</c> = für keine.
+    /// </summary>
+    internal static async Task<Func<Guid, bool>?> FreigabebereichAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch)
+    {
+        var funktionen = await db.Gueltig<Funktion>(heute).Where(f => f.PersonId == ich && (f.Rolle == Rolle.Vorstand || f.Rolle == Rolle.Geschaeftsfuehrung || f.Rolle == Rolle.Abteilungsleitung)).Select(f => new { f.Rolle, f.EinheitId }).ToListAsync(abbruch);
+        if (funktionen.Count == 0)
+        {
+            return null;
+        }
+
+        if (funktionen.Any(f => f.Rolle != Rolle.Abteilungsleitung))
+        {
+            return _ => true;
+        }
+
+        var geleitet = funktionen.Select(f => f.EinheitId).ToHashSet();
+        var eltern = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.UebergeordneteEinheitId, abbruch);
+        bool Zustaendig(Guid? e) => e is { } id && (geleitet.Contains(id) || Zustaendig(eltern.GetValueOrDefault(id)));
+        return e => Zustaendig(e);
     }
 
     public async Task<NaechsteSchritte> FreigebenAsync(Guid id, CancellationToken abbruch = default)
@@ -315,20 +334,23 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     {
         (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
         var bereit = await BereitAsync(abbruch);
-        var konten = await KontenAsync(bereit.Select(b => b.PersonId).ToList(), abbruch);
+        var auslagen = await AuslagenDienst.BereitAsync(db, Heute, abbruch);
+        var konten = await KontenAsync([.. bereit.Select(b => b.PersonId), .. auslagen.Select(a => a.PersonId)], abbruch);
         var laeufe = await db.Q<Auszahlung>().AsNoTracking().OrderByDescending(a => a.Ausfuehrung).ThenByDescending(a => a.Id).Take(24).ToListAsync(abbruch);
         var posten = (await PostenAsync(laeufe.Select(l => l.Id).ToList(), abbruch)).ToLookup(p => p.AuszahlungId);
         var gebucht = await GebuchteUmsaetzeAsync(laeufe.Select(l => l.KontoumsatzId), abbruch);
         var umsaetze = laeufe.Any(l => !l.Beendet && !Gebucht(l, gebucht)) ? await KontoauszugDienst.OffeneAsync(db, null, abbruch) : [];
         var zeilen = laeufe.Select(l =>
         {
-            var summe = posten[l.Id].Sum(p => p.BetragCent);
-            return new Auszahlungszeile(l.Id, l.Ausfuehrung, posten[l.Id].Select(p => p.AbrechnungId).Distinct().Count(), summe, Gebucht(l, gebucht), l.Beendet,
+            var summe = (int)posten[l.Id].Sum(p => p.BetragCent);
+            return new Auszahlungszeile(l.Id, l.Ausfuehrung, posten[l.Id].Select(p => p.BelegId).Distinct().Count(), summe, Gebucht(l, gebucht), l.Beendet,
+                posten[l.Id].Any(p => p.Auslage is null), posten[l.Id].Where(p => p.Auslage is not null).Select(p => (p.BelegId, $"{p.Auslage}, {Geld.Text(p.BetragCent)}")).ToList(),
                 l.Beendet || Gebucht(l, gebucht) ? [] : umsaetze.Where(u => u.Uebrig == -summe).Select(u => (u.Umsatz.Id, $"{u.Umsatz.Buchungstag:dd.MM.yyyy}, {Geld.Text(u.Uebrig)}")).ToList());
         }).ToList();
         var monate = await (from p in db.Q<Abrechnungsposition>() join a in db.Q<Verguetungsabrechnung>() on p.VerguetungsabrechnungId equals a.Id
                             where p.Art == Verguetungsart.Minijob && a.BeendetDurchId == null && a.FreigegebenDurchId != null select a.Monat).Distinct().OrderByDescending(m => m).Take(12).ToListAsync(abbruch);
-        return new(await Kassenrechte.FuehrenAsync(db, ausfuehrung, Heute, abbruch), bereit, bereit.Where(b => !konten.ContainsKey(b.PersonId)).Select(b => b.Person).Distinct().ToList(), zeilen, monate);
+        return new(await Kassenrechte.FuehrenAsync(db, ausfuehrung, Heute, abbruch), bereit, auslagen,
+            bereit.Select(b => (b.PersonId, b.Person)).Concat(auslagen.Select(a => (a.PersonId, a.Person))).Where(p => !konten.ContainsKey(p.PersonId)).Select(p => p.Person).Distinct().ToList(), zeilen, monate);
     }
 
     private static bool Gebucht(Auszahlung a, HashSet<Guid> gebucht) => a.KontoumsatzId is { } u && gebucht.Contains(u);
@@ -351,7 +373,7 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     private Task<Dictionary<Guid, Auszahlungskonto>> KontenAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
         db.Gueltig<Auszahlungskonto>(Heute).AsNoTracking().Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
 
-    /// <summary>Stellt alle freigegebenen Abrechnungen mit Bankverbindung zu einer Überweisungsdatei zusammen.</summary>
+    /// <summary>Stellt alle freigegebenen Abrechnungen und Auslagen mit Bankverbindung zu einer Überweisungsdatei zusammen.</summary>
     public async Task<NaechsteSchritte> AuszahlenAsync(DateOnly am, CancellationToken abbruch = default)
     {
         (await Kassenrechte.FuehrenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
@@ -365,11 +387,14 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre, abbruch);
         var bereit = await BereitAsync(abbruch);
-        var konten = await KontenAsync(bereit.Select(b => b.PersonId).ToList(), abbruch);
+        var auslagen = await AuslagenDienst.BereitAsync(db, Heute, abbruch);
+        var konten = await KontenAsync([.. bereit.Select(b => b.PersonId), .. auslagen.Select(a => a.PersonId)], abbruch);
         var ids = bereit.Where(b => konten.ContainsKey(b.PersonId)).Select(b => b.Id).ToList();
-        if (ids.Count == 0)
+        var auslagenIds = auslagen.Where(a => konten.ContainsKey(a.PersonId)).Select(a => a.Id).ToList();
+        var anzahl = ids.Count + auslagenIds.Count;
+        if (anzahl == 0)
         {
-            throw new FachlicherFehler("NICHTS_AUSZUZAHLEN", "Es gibt keine freigegebene Abrechnung mit Bankverbindung.");
+            throw new FachlicherFehler("NICHTS_AUSZUZAHLEN", "Es gibt keine freigegebene Abrechnung oder Auslage mit Bankverbindung.");
         }
 
         var lauf = new Auszahlung { Ausfuehrung = am };
@@ -382,19 +407,32 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             a.GeaendertVon(vorgang);
         }
 
+        foreach (var a in await db.Q<Auslage>().Where(a => auslagenIds.Contains(a.Id)).ToListAsync(abbruch))
+        {
+            (a.AuszahlungId, a.BuchungId) = (lauf.Id, null);   // eine stornierte Erstattung zählt nicht mehr
+            a.GeaendertVon(vorgang);
+        }
+
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return Auszahlungen($"{(ids.Count == 1 ? "1 Abrechnung ist" : $"{ids.Count} Abrechnungen sind")} zusammengestellt. Laden Sie die Datei herunter und reichen Sie sie bei der Bank ein.");
+        return Auszahlungen($"{(anzahl == 1 ? "1 Zahlung ist" : $"{anzahl} Zahlungen sind")} zusammengestellt. Laden Sie die Datei herunter und reichen Sie sie bei der Bank ein.");
     }
 
-    private sealed record Posten(Guid AuszahlungId, Guid AbrechnungId, Guid PersonId, DateOnly Monat, Guid EinheitId, int BetragCent);
+    /// <param name="BelegId">Abrechnung oder Auslage.</param>
+    /// <param name="Tag">Monat der Abrechnung oder Tag des Kaufs.</param>
+    /// <param name="Auslage">Zweck der Auslage; leer = Abrechnung.</param>
+    private sealed record Posten(Guid AuszahlungId, Guid BelegId, Guid PersonId, DateOnly Tag, Guid EinheitId, long BetragCent, string? Auslage);
 
-    /// <summary>Was überwiesen wird: alles außer Minijobs.</summary>
+    /// <summary>Was überwiesen wird: Auslagen und alles aus Abrechnungen außer Minijobs.</summary>
     private async Task<List<Posten>> PostenAsync(IReadOnlyCollection<Guid> auszahlungen, CancellationToken abbruch) =>
-        await (from a in db.Q<Verguetungsabrechnung>()
+    [
+        .. await (from a in db.Q<Verguetungsabrechnung>()
                join p in db.Q<Abrechnungsposition>() on a.Id equals p.VerguetungsabrechnungId
                where a.AuszahlungId != null && auszahlungen.Contains(a.AuszahlungId.Value) && p.Art != Verguetungsart.Minijob && p.BetragCent > 0
-               select new Posten(a.AuszahlungId!.Value, a.Id, a.PersonId, a.Monat, p.EinheitId, p.BetragCent)).ToListAsync(abbruch);
+               select new Posten(a.AuszahlungId!.Value, a.Id, a.PersonId, a.Monat, p.EinheitId, p.BetragCent, null)).ToListAsync(abbruch),
+        .. await db.Q<Auslage>().Where(a => a.AuszahlungId != null && auszahlungen.Contains(a.AuszahlungId.Value)).OrderBy(a => a.Id)
+            .Select(a => new Posten(a.AuszahlungId!.Value, a.Id, a.PersonId, a.Tag, a.EinheitId, a.BetragCent, a.Zweck)).ToListAsync(abbruch),
+    ];
 
     /// <summary>pain.001 mit den Konten, wie sie beim Erstellen bekannt waren; dieselbe Datei auch beim zweiten Herunterladen.</summary>
     public async Task<(string Name, byte[] Inhalt)> DateiAsync(Guid id, CancellationToken abbruch = default)
@@ -406,13 +444,16 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var posten = await PostenAsync([id], abbruch);
         var personen = posten.Select(p => p.PersonId).ToList();
         var konten = await db.AlsStichtag<Auszahlungskonto>(tag, erstellt).AsNoTracking().Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
-        return ($"ueberweisung-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Ueberweisung(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto, posten.GroupBy(p => (p.AbrechnungId, p.PersonId, p.Monat)).Select(g =>
-            new SepaUeberweisung(g.Key.AbrechnungId.ToString("N"), g.Sum(p => p.BetragCent), konten[g.Key.PersonId].Kontoinhaber, konten[g.Key.PersonId].Iban, konten[g.Key.PersonId].Bic, $"Abrechnung {g.Key.Monat:MM/yyyy}")).ToList()));
+        return ($"ueberweisung-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Ueberweisung(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto, posten.GroupBy(p => (p.BelegId, p.PersonId, p.Tag, p.Auslage)).Select(g =>
+            new SepaUeberweisung(g.Key.BelegId.ToString("N"), g.Sum(p => p.BetragCent), konten[g.Key.PersonId].Kontoinhaber, konten[g.Key.PersonId].Iban, konten[g.Key.PersonId].Bic, g.Key.Auslage is { } zweck ? $"Auslage {g.Key.Tag:dd.MM.yyyy}: {zweck}" : $"Abrechnung {g.Key.Tag:MM/yyyy}")).ToList()));
     }
 
-    /// <summary>Bucht die Abbuchung vom Vereinskonto je Kostenstelle.</summary>
-    public async Task<NaechsteSchritte> BuchenAsync(Guid id, Guid umsatzId, Guid kategorieId, CancellationToken abbruch = default)
+    /// <summary>Bucht die Abbuchung vom Vereinskonto: Vergütung je Kostenstelle, jede Auslage einzeln.</summary>
+    /// <param name="kategorieId">Für die Vergütung; leer, wenn nur Auslagen überwiesen wurden.</param>
+    /// <param name="auslagen">Kategorie je Auslage.</param>
+    public async Task<NaechsteSchritte> BuchenAsync(Guid id, Guid umsatzId, Guid? kategorieId, IReadOnlyDictionary<Guid, Guid> auslagen, CancellationToken abbruch = default)
     {
+        ArgumentNullException.ThrowIfNull(auslagen);
         db.NeuBeginnen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre, abbruch);
@@ -423,11 +464,27 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         }
 
         var verein = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).ToListAsync(abbruch);
-        var teile = (await PostenAsync([id], abbruch)).GroupBy(p => verein.Contains(p.EinheitId) ? (Guid?)null : p.EinheitId)
-            .Select(g => (new Kontierung(kategorieId, g.Key), -(long)g.Sum(p => p.BetragCent), (string?)$"Vergütung, Auszahlung {lauf.Ausfuehrung:dd.MM.yyyy}")).ToList();
-        var schritte = await buchhaltung.UmsatzAufteilenAsync(umsatzId, teile, abbruch);
+        Guid? Stelle(Posten p) => verein.Contains(p.EinheitId) ? null : p.EinheitId;
+        var posten = await PostenAsync([id], abbruch);
+        var ausgelegt = posten.Where(p => p.Auslage is not null).ToList();
+        if (posten.Count > ausgelegt.Count && kategorieId is null || ausgelegt.Any(p => !auslagen.ContainsKey(p.BelegId)))
+        {
+            throw new FachlicherFehler("KATEGORIE_FEHLT", "Bitte für die Vergütung und für jede Auslage eine Kategorie wählen.");
+        }
+
+        var teile = ausgelegt.Select(p => (new Kontierung(auslagen[p.BelegId], Stelle(p)), -p.BetragCent, (string?)$"Auslage: {p.Auslage}"))
+            .Concat(posten.Where(p => p.Auslage is null).GroupBy(Stelle).Select(g => (new Kontierung(kategorieId!.Value, g.Key), -g.Sum(p => p.BetragCent), (string?)$"Vergütung, Auszahlung {lauf.Ausfuehrung:dd.MM.yyyy}"))).ToList();
+        var (buchungen, schritte) = await buchhaltung.AufteilenAsync(umsatzId, teile, abbruch);
+        var vorgang = db.NeuerVorgang("Auszahlung gebucht", ausfuehrung, zeit);
+        var zeilen = await db.Q<Auslage>().Where(a => a.AuszahlungId == id).ToDictionaryAsync(a => a.Id, abbruch);
+        foreach (var (p, buchung) in ausgelegt.Zip(buchungen))
+        {
+            zeilen[p.BelegId].BuchungId = buchung;
+            zeilen[p.BelegId].GeaendertVon(vorgang);
+        }
+
         lauf.KontoumsatzId = umsatzId;
-        lauf.GeaendertVon(db.NeuerVorgang("Auszahlung gebucht", ausfuehrung, zeit));
+        lauf.GeaendertVon(vorgang);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return schritte;
@@ -444,6 +501,12 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var vorgang = db.NeuerVorgang("Auszahlung verworfen", ausfuehrung, zeit);
         lauf.BeendetVon(vorgang);
         foreach (var a in await db.Q<Verguetungsabrechnung>().Where(a => a.AuszahlungId == id).ToListAsync(abbruch))
+        {
+            a.AuszahlungId = null;
+            a.GeaendertVon(vorgang);
+        }
+
+        foreach (var a in await db.Q<Auslage>().Where(a => a.AuszahlungId == id).ToListAsync(abbruch))
         {
             a.AuszahlungId = null;
             a.GeaendertVon(vorgang);
