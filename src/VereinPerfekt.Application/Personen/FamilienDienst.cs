@@ -110,6 +110,12 @@ public sealed class FamilienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public async Task<NaechsteSchritte> SorgeSetzenAsync(Guid kindId, Guid personId, Sorgeart art, DateOnly ab, string? nachweis, CancellationToken abbruch = default)
     {
         await PruefenAsync(kindId, personId, abbruch);
+        var geboren = await db.Q<Personenkern>().Where(k => k.PersonId == kindId && k.ErsetztDurchId == null).OrderBy(k => k.GueltigVon).Select(k => (DateOnly?)k.Geburtsdatum).FirstOrDefaultAsync(abbruch);
+        if (geboren is { } g && ab < g)
+        {
+            throw new FachlicherFehler("SORGE_VOR_GEBURT", $"Eine Sorgebeziehung beginnt frühestens mit der Geburt am {g:dd.MM.yyyy}.");
+        }
+
         var b = await db.Q<Sorgebeziehung>().FirstOrDefaultAsync(s => s.KindId == kindId && s.PersonId == personId, abbruch);
         if (b is null)
         {

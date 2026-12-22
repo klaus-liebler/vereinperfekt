@@ -1456,7 +1456,10 @@ public static class Demodaten
         {
             var s = new Sorgebeziehung { KindId = kind, PersonId = person };
             db.Add(s);
-            db.Add(Zeitachse.Erfassen(new Sorgebeziehungsversion { SorgebeziehungId = s.Id, Art = art }, new(2010, 1, 1), null, start));
+            // Sorge beginnt nie vor der Geburt (FA-229); bei Älteren ab 2010
+            var geboren = db.Set<Personenkern>().Local.Where(k => k.PersonId == kind).Select(k => (DateOnly?)k.Geburtsdatum).FirstOrDefault();
+            var ab = geboren is { } g && g > new DateOnly(2010, 1, 1) ? g : new DateOnly(2010, 1, 1);
+            db.Add(Zeitachse.Erfassen(new Sorgebeziehungsversion { SorgebeziehungId = s.Id, Art = art }, ab, null, start));
         }
 
         public void Telefon(Guid person, string nummer) =>

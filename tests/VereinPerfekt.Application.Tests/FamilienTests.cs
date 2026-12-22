@@ -37,6 +37,8 @@ public class FamilienTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await d.PersonenAsync(A)).ShouldContain(p => p.Id == vater);
 
         (await Should.ThrowAsync<FachlicherFehler>(() => d.SorgeSetzenAsync(kind, kind, Sorgeart.GemeinsamesSorgerecht, Heute, null, A))).Grundcode.ShouldBe("DIESELBE_PERSON");
+        var geboren = await db.Gueltig<Personenkern>(Heute).Where(k => k.PersonId == kind).Select(k => k.Geburtsdatum).SingleAsync(A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => d.SorgeSetzenAsync(kind, vater, Sorgeart.GemeinsamesSorgerecht, geboren.AddDays(-1), null, A))).Grundcode.ShouldBe("SORGE_VOR_GEBURT");
         await d.SorgeSetzenAsync(kind, vater, Sorgeart.GemeinsamesSorgerecht, Heute, null, A);
         (await WirksamAsync(db, kind, vater, Heute)).ShouldContain(Befugnis.Zustellung);
 
@@ -65,6 +67,19 @@ public class FamilienTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await d.SorgeBeendenAsync(zeile.Id, Heute.AddDays(20), "Umzug ins Ausland", A);
         (await WirksamAsync(db, kind, vater, Heute.AddDays(21))).ShouldBeEmpty();
         (await db.Q<Befugnisabweichung>().Where(a => a.SorgebeziehungId == zeile.Id && a.ErsetztDurchId == null).AllAsync(a => a.GueltigBis == Heute.AddDays(21), A)).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task In_den_Demodaten_beginnt_keine_Sorge_vor_der_Geburt()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var zuFrueh = await (from v in db.Q<Sorgebeziehungsversion>()
+                             join s in db.Q<Sorgebeziehung>() on v.SorgebeziehungId equals s.Id
+                             join k in db.Q<Personenkern>() on s.KindId equals k.PersonId
+                             where v.ErsetztDurchId == null && k.ErsetztDurchId == null && v.GueltigVon < k.Geburtsdatum
+                             select s.KindId).CountAsync(A);
+        zuFrueh.ShouldBe(0);
     }
 
     [Fact]
