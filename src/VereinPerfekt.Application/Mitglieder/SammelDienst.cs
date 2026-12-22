@@ -70,8 +70,10 @@ public sealed class SammelDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 
         var ich = ausfuehrung.PersonId!.Value;
         var namen = await NamenAsync([.. personen, ich], abbruch);
+        var werte = await Kommunikation.TextvorlagenDienst.WerteAsync(db, Heute, namen.GetValueOrDefault(ich, ""), abbruch);
+        (betreff, text) = (Kommunikation.TextvorlagenDienst.Einsetzen(betreff, werte), Kommunikation.TextvorlagenDienst.Einsetzen(text, werte));
         var vorgang = db.NeuerVorgang("Rundschreiben", ausfuehrung, zeit, $"{betreff} (an {personen.Distinct().Count()} Ausgewählte)");
-        var (erreicht, nicht) = await Familienpost.ZustellenAsync(db, postausgang, vorgang, Heute, personen.Distinct().ToList(), "", betreff, $"{text}\n\n{namen.GetValueOrDefault(ich, "")}", "Rundschreiben", abbruch);
+        var (erreicht, nicht) = await Familienpost.ZustellenAsync(db, postausgang, vorgang, Heute, personen.Distinct().ToList(), "", betreff, text.Contains(werte["Absender"], StringComparison.Ordinal) ? text : $"{text}\n\n{werte["Absender"]}", "Rundschreiben", abbruch);
         if (erreicht == 0)
         {
             db.ChangeTracker.Clear();

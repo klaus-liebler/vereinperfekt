@@ -1,0 +1,62 @@
+@page "/verwaltung/textvorlagen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Kommunikation
+@using VereinPerfekt.Domain.Kommunikation
+@inject TextvorlagenDienst Dienst
+
+@* Vorlagen für Rundschreiben (FA-227). *@
+<PageTitle>Textvorlagen – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Textvorlagen" Zurueck="mitglieder" ZurueckText="Mitglieder" Unterzeile="Wiederkehrende Rundschreiben einmal formulieren und beim Schreiben auswählen">
+    <button type="button" class="knopf" aria-haspopup="dialog" data-webkern-oeffnet="vorlage" @onclick="() => Bearbeiten(null)">+ Vorlage</button>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is not null)
+{
+    @if (liste.Any(v => v.Mitgeliefert))
+    {
+        <p class="hinweis">Noch keine eigenen Vorlagen: Zu sehen sind die mitgelieferten Beispiele. Sobald der Verein eine eigene speichert, gelten nur noch die eigenen.</p>
+    }
+    <Datentabelle Bezeichnung="Textvorlagen" Zeilen="liste" Schluessel="v => v.Id" Kennung="t" Leer="Keine Vorlagen.">
+        <Spalten>
+            <Spalte Titel="Name" Wert="v => v.Name" Haupt />
+            <Spalte Titel="Betreff" Wert="v => v.Betreff" />
+            <Spalte Titel="Anfang" Wert="@(v => v.Text.Length > 80 ? v.Text[..80] + " …" : v.Text)" />
+            <Spalte Titel="Geändert" Wert="@(v => v.Mitgeliefert ? null : (DateTime?)Vereinszeit.Lokal(v.Geaendert))" />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="v">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {v.Name}")">
+                    <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="vorlage" @onclick="() => Bearbeiten(v)">@(v.Mitgeliefert ? "Als eigene übernehmen" : "Ändern")</button>
+                    @if (!v.Mitgeliefert)
+                    {
+                        <button type="button" data-webkern-rueckfrage="@($"Vorlage „{v.Name}“ beenden?")" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(v.Name))">Beenden</button>
+                    }
+                </Aktionsmenue>
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+    <Dialogfenster Kennung="vorlage" Titel="@(bisher is null ? "Neue Vorlage" : $"Vorlage „{bisher}“")">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SpeichernAsync(bisher, name, betreff, text))">
+            <label>Name <input required maxlength="80" @bind="name" placeholder="z. B. Training fällt aus" /></label>
+            <label>Betreff <input required maxlength="@Nachrichtenregeln.HoechstlaengeBetreff" @bind="betreff" /></label>
+            <label>Text <textarea required rows="10" maxlength="@Nachrichtenregeln.HoechstlaengeText" @bind="text"></textarea></label>
+            <p class="fussnote">Die Mail beginnt mit „Guten Tag,“. Platzhalter: @string.Join(", ", TextvorlagenDienst.Platzhalter.Select(p => $"{{{p}}}")); ohne {Absender} hängt das Rundschreiben den Namen der Absenderin oder des Absenders an.</p>
+            <button type="submit">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private IReadOnlyList<Rundschreibenvorlage>? liste;
+    private string? bisher;
+    private string name = "", betreff = "", text = "";
+
+    protected override async Task LadenAsync() => liste = await Dienst.ListeAsync();
+
+    private void Bearbeiten(Rundschreibenvorlage? v)
+    {
+        bisher = v is { Mitgeliefert: false } ? v.Name : null;
+        (name, betreff, text) = (v?.Name ?? "", v?.Betreff ?? "", v?.Text ?? "");
+    }
+}

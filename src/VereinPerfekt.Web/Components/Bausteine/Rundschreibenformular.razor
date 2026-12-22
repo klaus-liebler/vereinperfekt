@@ -1,17 +1,41 @@
 @using VereinPerfekt.Domain.Kommunikation
-@* Inhalt des Dialogs „Mail schreiben“ für angehakte Zeilen; gesendet wird über den Postausgang. *@
+@using VereinPerfekt.Application.Kommunikation
+@inject TextvorlagenDienst Vorlagen
+@* Inhalt des Dialogs „Mail schreiben“ für angehakte Zeilen; gesendet wird über den Postausgang. Vorlagen lädt das Feld erst beim Aufklappen,
+   damit es nicht gleichzeitig mit der Seite die Datenbank fragt. *@
 <form class="formular" @onsubmit="() => Senden(betreff, text)" @onsubmit:preventDefault>
     <p>Geht an @An, bei Minderjährigen an die Eltern. Jede Person bekommt es einmal, die Adressen der anderen sieht niemand.</p>
+    <label>Vorlage
+        <select @onfocus="LadenAsync" @onpointerdown="LadenAsync" @bind="vorlage" @bind:after="Einsetzen">
+            <option value="">ohne Vorlage</option>
+            @foreach (var v in liste ?? [])
+            {
+                <option value="@v.Name">@v.Name</option>
+            }
+        </select>
+    </label>
     <label>Betreff <input required maxlength="@Nachrichtenregeln.HoechstlaengeBetreff" @bind="betreff" /></label>
     <label>Text <textarea required rows="8" maxlength="@Nachrichtenregeln.HoechstlaengeText" @bind="text"></textarea></label>
+    <p class="fussnote">Platzhalter: @string.Join(", ", TextvorlagenDienst.Platzhalter.Select(p => $"{{{p}}}")). Vorlagen pflegt die Verwaltung unter Verwaltung → Textvorlagen.</p>
     <button type="submit">Senden</button>
 </form>
 
 @code {
-    private string betreff = "", text = "";
+    private string betreff = "", text = "", vorlage = "";
+    private IReadOnlyList<Rundschreibenvorlage>? liste;
 
     /// <summary>Empfänger in Worten, z. B. „12 Mitglieder“.</summary>
     [Parameter, EditorRequired] public string An { get; set; } = string.Empty;
 
     [Parameter, EditorRequired] public Func<string, string, Task> Senden { get; set; } = default!;
+
+    private async Task LadenAsync() => liste ??= await Vorlagen.ListeAsync();
+
+    private void Einsetzen()
+    {
+        if (liste?.FirstOrDefault(v => v.Name == vorlage) is { } v)
+        {
+            (betreff, text) = (v.Betreff, v.Text);
+        }
+    }
 }

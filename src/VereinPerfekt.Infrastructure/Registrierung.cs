@@ -36,6 +36,7 @@ public static class Registrierung
         dienste.AddScoped<Application.Datenschutz.DatenschutzDienst>();
         dienste.AddScoped<Application.Datenschutz.Ausgabeprotokoll>();
         dienste.AddScoped<Application.Kern.Aenderungsprotokoll>();
+        dienste.AddScoped<Application.Kommunikation.TextvorlagenDienst>();
         dienste.AddScoped<VereinsprofilDienst>();
         dienste.AddScoped<ZeichenDienst>();
         dienste.AddScoped<Postausgang>();

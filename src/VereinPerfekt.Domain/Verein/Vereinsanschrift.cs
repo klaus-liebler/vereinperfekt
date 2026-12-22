@@ -20,16 +20,22 @@ public class Vereinsanschrift : BitemporaleVersion
 public enum Textvorlagenart
 {
     Spendendank,
+
+    /// <summary>Beliebig viele, je mit Namen (FA-227).</summary>
+    Rundschreiben,
 }
 
 /// <summary>Eigener Text des Vereins mit Platzhaltern in geschweiften Klammern. Fehlt eine Zeile, gilt die Vorgabe im Fachdienst.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId), nameof(Art))]
+[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId), nameof(Art), nameof(Name))]
 public class Textvorlage : BitemporaleVersion
 {
     /// <summary>Die Einheit der Art „Verein“.</summary>
     public Guid EinheitId { get; set; }
 
     public Textvorlagenart Art { get; set; }
+
+    /// <summary>Name der Vorlage bei Arten mit mehreren (Rundschreiben); sonst leer.</summary>
+    public string Name { get; set; } = string.Empty;
 
     public string Betreff { get; set; } = string.Empty;
 
