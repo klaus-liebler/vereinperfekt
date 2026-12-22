@@ -96,6 +96,13 @@ public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         xml.Root.Elements("Zahlen").Where(z => z.Element("Typ")!.Value == "A").Sum(z => (int)z.Element("AnzahlM")! + (int)z.Element("AnzahlW")! + (int)z.Element("AnzahlD")!).ShouldBe(danach.Gesamt);
         xml.Root.Elements("Zahlen").Where(z => z.Element("Typ")!.Value == "B").Select(z => z.Element("Fachverband")!.Value).Distinct().ShouldBe(["901", "902", "903"]);
 
+        // Ausnahme von WK-1212 nur für die Meldedatei: Sie enthält kleine Zahlen genau, die Anzeige verdeckt sie
+        var genau = xml.Root.Elements("Zahlen").SelectMany(z => new[] { (int)z.Element("AnzahlM")!, (int)z.Element("AnzahlW")!, (int)z.Element("AnzahlD")! }).ToList();
+        genau.ShouldContain(n => n > 0 && n < Kleingruppen.Personen);
+        var (anzeige, _) = VerbandsDienst.Anzeige(danach);
+        anzeige.Count.ShouldBe(danach.Zahlen.Count);
+        anzeige.SelectMany(z => new[] { z.Weiblich, z.Maennlich, z.Divers, z.Summe }).ShouldAllBe(n => n == null || n == 0 || n >= Kleingruppen.Personen);
+
         // Der Fachverband bekommt nur seine Abteilung, ohne Vereinsnummer gibt es keine XML-Datei
         var fach = (await Dienst(Heute).VerbaendeAsync(A)).First(z => z.Fachcode == "903").VerbandId;
         (await Dienst(Heute).BestandAsync(fach, stichtag, A)).ShouldSatisfyAllConditions(b => b.Gesamt.ShouldBeLessThan(vorher.Gesamt), b => b.Zahlen.ShouldAllBe(z => z.Fachcode == null));

@@ -25,6 +25,9 @@ public sealed record Bestandszeile(string? Fachcode, int Jahrgang, int Weiblich,
 /// <param name="OhneFachverband">Mitglieder, deren Abteilungen keinem Fachverband zugeordnet sind.</param>
 public sealed record Bestand(Guid VerbandId, string Verband, string Verein, string? Vereinsnummer, DateOnly Stichtag, IReadOnlyList<Bestandszeile> Zahlen, int Gesamt, int OhneAlter, int OhneFachverband, bool Fachzahlen);
 
+/// <summary>Eine Zeile des Bestands, wie die Seite sie zeigt: Zahlen unter <see cref="Kleingruppen.Personen"/> leer (WK-1212).</summary>
+public sealed record Bestandsanzeige(string? Fachcode, int Jahrgang, int? Weiblich, int? Maennlich, int? Divers, int? Summe);
+
 public sealed record Meldungszeile(Guid Id, string Verband, DateOnly Stichtag, DateTimeOffset Am, int Gesamt);
 
 /// <summary>
@@ -119,7 +122,44 @@ public sealed class VerbandsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             ganz is null ? 0 : alle.Except(jeCode.Select(x => x.PersonId)).Count(), jeCode.Count > 0);
     }
 
-    /// <summary>Datei für den Landessportbund (XML des DOSB).</summary>
+    /// <summary>
+    /// Der Bestand für die Anzeige, nach WK-1212 verdeckt: je Fachverband die Jahrgänge gegen die Gesamtzahl (samt „ohne Geburtsdatum“), dann die
+    /// Geschlechter gegen den Jahrgang. Genau bleiben nur <see cref="XmlAsync"/> und die gespeicherte Gesamtzahl.
+    /// </summary>
+    /// <returns>Die Zeilen und die Zahl ohne Geburtsdatum.</returns>
+    public static (IReadOnlyList<Bestandsanzeige> Zeilen, int? OhneAlter) Anzeige(Bestand b)
+    {
+        ArgumentNullException.ThrowIfNull(b);
+        var zeilen = new List<Bestandsanzeige>();
+        int? ohneAlter = b.OhneAlter;
+        foreach (var gruppe in b.Zahlen.GroupBy(z => z.Fachcode))
+        {
+            var liste = gruppe.ToList();
+            var summen = Kleingruppen.Zeigen([.. liste.Select(z => z.Summe), .. gruppe.Key is null ? [b.OhneAlter] : Array.Empty<int>()], summeBekannt: true);
+            if (gruppe.Key is null)
+            {
+                ohneAlter = summen[^1];
+            }
+
+            zeilen.AddRange(liste.Select((z, i) =>
+            {
+                if (summen[i] is null)
+                {
+                    return new Bestandsanzeige(z.Fachcode, z.Jahrgang, null, null, null, null);
+                }
+
+                var g = Kleingruppen.Zeigen([z.Weiblich, z.Maennlich, z.Divers], summeBekannt: true);
+                return new Bestandsanzeige(z.Fachcode, z.Jahrgang, g[0], g[1], g[2], summen[i]);
+            }));
+        }
+
+        return (zeilen, ohneAlter);
+    }
+
+    /// <summary>
+    /// Datei für den Landessportbund (XML des DOSB). **Ausnahme von WK-1212** (Klaus, 22.12.2026): Die Meldedatei braucht genaue Zahlen je Jahrgang und
+    /// Geschlecht, auch kleine; nur die Anzeige (<see cref="Anzeige"/>) verdeckt sie.
+    /// </summary>
     public async Task<(string Name, byte[] Inhalt)> XmlAsync(Guid verbandId, DateOnly stichtag, CancellationToken abbruch = default)
     {
         var b = await BestandAsync(verbandId, stichtag, abbruch);

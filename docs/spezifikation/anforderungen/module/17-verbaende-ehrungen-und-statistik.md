@@ -17,8 +17,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-1701 | Statistik zur Laufzeit (keine gespeicherten Kopien), Stichtag frei wählbar (bitemporal). Mindestgruppengröße nach WK-1212 (`Kleingruppen`): Gruppen mit 1 bis 4 Personen ohne Zahl („<5“, ohne Balken); lässt sich eine aus einer sichtbaren Summe zurückrechnen, wird auch die nächstkleinere verdeckt (Altersstruktur: Zeilen gegen die Gesamtzahl, Geschlechter gegen die Zeile; Neu und Gegangen eines Jahres nur gemeinsam, weil ihre Differenz aus dem Bestand folgt). Anwesenheitsquote erst ab 5 erfassten Personen, Helferstunden erst ab 5 Helfenden. Gesamtzahl und Bestand je Jahr bleiben genau. Die Bestandsmeldung an den Landessportbund rechnet genau (⚑ WK-1212 sieht dafür keine Ausnahme vor, Klaus entscheidet). | Muss | 2 |
-| FA-1702 | Exportformate der Verbände als Adapter ⚑ je Verband prüfen | Soll | 2 |
+| FA-1701 | Statistik zur Laufzeit (keine gespeicherten Kopien), Stichtag frei wählbar (bitemporal). Mindestgruppengröße nach WK-1212 (`Kleingruppen`): Gruppen mit 1 bis 4 Personen ohne Zahl („<5“, ohne Balken); lässt sich eine aus einer sichtbaren Summe zurückrechnen, wird auch die nächstkleinere verdeckt (Altersstruktur: Zeilen gegen die Gesamtzahl, Geschlechter gegen die Zeile; Neu und Gegangen eines Jahres nur gemeinsam, weil ihre Differenz aus dem Bestand folgt). Anwesenheitsquote erst ab 5 erfassten Personen, Helferstunden erst ab 5 Helfenden. Gesamtzahl und Bestand je Jahr bleiben genau. Ausnahme (Klaus, 22.12.2026): Die Meldedatei an den Landessportbund rechnet genau; die Anzeige des Bestands auf der Verbandsseite verdeckt wie hier. | Muss | 2 |
+| FA-1702 | Exportformate der Verbände als Adapter ⚑ je Verband prüfen. Die Meldedatei enthält genaue Zahlen je Jahrgang und Geschlecht (Ausnahme von WK-1212, Klaus 22.12.2026); die Tabelle auf der Seite zeigt Gruppen unter 5 ohne Zahl | Soll | 2 |
 | FA-1703 | Ehrungsregeln als Daten (Mitgliedsjahre, Ämter, Verbandszugehörigkeit), Unterbrechungen anrechenbar nach Ordnung | Soll | 2 |
 
 ## Stand der Umsetzung (20.12.2026)
