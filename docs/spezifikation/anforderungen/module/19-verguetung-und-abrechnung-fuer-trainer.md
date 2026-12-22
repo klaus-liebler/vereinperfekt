@@ -26,6 +26,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1904 | Lizenzen der Übungsleitung mit Ablauf (Verlängerung nötig), Einfluss auf Satz und Zuschüsse | Muss | 2 |
 | FA-1905 | Keine eigene Lohnbuchhaltung: Minijobs werden als Export an Lohnprogramm/Steuerberatung übergeben (Abgrenzung) | Muss | 3 |
 | FA-1906 | Vergütungsdaten nur für Vorstand, Kassenwart und die Person selbst; Abteilungsleitung sieht nur Stunden | Muss | 2 |
+| FA-1907 | **Stufen umbenennen und beenden** (22.12.2026) ✅: Im Aktionsmenü der Stufe neben „Satz ändern“: umbenennen (eindeutig, alter Name im Vorgang) und „nicht mehr anbieten“, das erst geht, wenn keine laufende Vereinbarung mehr nach der Stufe bezahlt (STUFE_IN_GEBRAUCH); alte Abrechnungen behalten sie | Muss | 1 |
 
 ## Stand der Umsetzung (20.12.2026)
 

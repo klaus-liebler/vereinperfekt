@@ -40,6 +40,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-315 | **Adapter zum Start ohne Dienstleister:** SEPA-Lastschrift als pain.008-Datei (Mandat mit Mandatsreferenz, Gläubiger-ID, Vorankündigung; FA-302) und Überweisung mit GiroCode (EPC-QR). Bestätigt wird von Hand, später über den Kontoauszug (CAMT.053, UC-302) | Muss | 1 |
 | FA-316 | **Erster Online-Adapter ist Mollie** (Klaus, 20.12.2026; PayPal über das verknüpfte PayPal-Konto des Vereins, Karte, Apple Pay, Google Pay, Wero). Stripe ist nur eine mögliche spätere Alternative. Gebühren und Datenschutz: siehe „Stand der Recherche zu Mollie“ | Muss | 2 |
 | FA-317 | **SEPA-Mandat online erteilen** durch die zahlende Person, nur nach Freischaltung je Verein (Vorgabe aus; Zustimmung der Bank ⚑) | Soll | 2 |
+| FA-318 | **Kategorien und Barkassen umbenennen** (22.12.2026) ✅: Die Kasse benennt Buchungskategorien (im Aktionsmenü der Zeile) und Barkassen (oben auf der Kassenseite) um. Der Name bleibt im Bereich bzw. unter den offenen Kassen eindeutig, gilt auch für alte Buchungen; der alte Name steht im Vorgang. Die Sphäre einer Kategorie ändert sich nie | Muss | 1 |
 
 ## Regeln zu Zahlungen (geplant)
 

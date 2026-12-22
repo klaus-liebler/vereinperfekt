@@ -142,6 +142,44 @@ public sealed class VerguetungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return Schritte($"Die Stufe „{n}“ ist angelegt.");
     }
 
+    public async Task<NaechsteSchritte> StufeUmbenennenAsync(Guid stufeId, string? name, CancellationToken abbruch = default)
+    {
+        await VerwaltenAsync(null, abbruch);
+        var stufe = await db.Q<Verguetungsstufe>().FirstOrDefaultAsync(s => s.Id == stufeId && s.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("STUFE_UNBEKANNT", "Diese Stufe gibt es nicht mehr.");
+        var n = name?.Trim();
+        if (n is not { Length: > 0 and <= 100 })
+        {
+            throw new FachlicherFehler("STUFE_UNGUELTIG", "Bitte einen Namen mit höchstens 100 Zeichen angeben.");
+        }
+
+        if (await db.Q<Verguetungsstufe>().AnyAsync(s => s.Id != stufeId && s.Name == n && s.BeendetDurchId == null, abbruch))
+        {
+            throw new FachlicherFehler("STUFE_VORHANDEN", $"Die Stufe „{n}“ gibt es schon.");
+        }
+
+        var bisher = stufe.Name;
+        stufe.Name = n;
+        stufe.GeaendertVon(db.NeuerVorgang("Vergütungsstufe umbenannt", ausfuehrung, zeit, $"vorher: {bisher}"));
+        await db.SaveChangesAsync(abbruch);
+        return Schritte($"„{bisher}“ heißt jetzt „{n}“.");
+    }
+
+    /// <summary>Die Stufe wird nicht mehr angeboten; geht erst, wenn keine laufende Vereinbarung mehr danach bezahlt.</summary>
+    public async Task<NaechsteSchritte> StufeBeendenAsync(Guid stufeId, CancellationToken abbruch = default)
+    {
+        await VerwaltenAsync(null, abbruch);
+        var stufe = await db.Q<Verguetungsstufe>().FirstOrDefaultAsync(s => s.Id == stufeId && s.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("STUFE_UNBEKANNT", "Diese Stufe gibt es nicht mehr.");
+        var laufend = await db.Q<Verguetungsvereinbarung>().CountAsync(v => v.VerguetungsstufeId == stufeId && v.ErsetztDurchId == null && (v.GueltigBis == null || v.GueltigBis > Heute), abbruch);
+        if (laufend > 0)
+        {
+            throw new FachlicherFehler("STUFE_IN_GEBRAUCH", $"Nach „{stufe.Name}“ werden noch {laufend} Vereinbarungen bezahlt. Bitte diese zuerst beenden oder auf eine andere Stufe umstellen.");
+        }
+
+        stufe.BeendetVon(db.NeuerVorgang("Vergütungsstufe beendet", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        return Schritte($"„{stufe.Name}“ wird nicht mehr angeboten; alte Abrechnungen behalten sie.");
+    }
+
     public async Task<NaechsteSchritte> SatzAendernAsync(Guid stufeId, int satzCent, DateOnly ab, CancellationToken abbruch = default)
     {
         await VerwaltenAsync(null, abbruch);

@@ -14,6 +14,12 @@
         @if (ansicht is { } a)
         {
             @if (a.Kasse.BestandCent == 0) { <button type="button" class="leise" data-webkern-rueckfrage="@($"In „{a.Kasse.Name}“ lässt sich danach nichts mehr buchen.")" @onclick="() => AusfuehrenAsync(() => Dienst.KasseAufloesenAsync(a.Kasse.Id))">Kasse auflösen</button> }
+            <Dialogfenster Knopf="Umbenennen" Titel="@($"„{a.Kasse.Name}“ umbenennen")" BeimOeffnen="() => neuerName = a.Kasse.Name">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KasseUmbenennenAsync(a.Kasse.Id, neuerName))" @onsubmit:preventDefault>
+                    <label>Name <input required maxlength="100" @bind="neuerName" /></label>
+                    <button type="submit" class="knopf">Speichern</button>
+                </form>
+            </Dialogfenster>
             <Dialogfenster Knopf="Geld zählen" Titel="@($"Kassensturz: {a.Kasse.Name}")">
                 <form class="formular" @onsubmit="SturzAsync" @onsubmit:preventDefault>
                     <div class="spalten">
@@ -99,7 +105,7 @@
     private int vorzeichen = -1;
     private decimal? euro;
     private DateOnly tag;
-    private string text = string.Empty, name = string.Empty;
+    private string text = string.Empty, name = string.Empty, neuerName = string.Empty;
 
     protected override async Task LadenAsync()
     {

@@ -107,7 +107,14 @@
                     <Spalte Titel="Demnächst" Wert="y => y.Naechster?.Ab" Text="@(y => y.Naechster is { } n ? $"ab {n.Ab:dd.MM.yyyy} {Geld.Text(n.SatzCent)}" : "")" Breit />
                     <Spalte Titel="Nötiger Nachweis" Kennung="nachweis" Wert="@(y => y.Qualifikation is { } q ? Anzeige.Text(q) : null)" Breit />
                     <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="y">
-                        @if (darf) { <button type="button" class="leise" aria-label="@($"Satz von {y.Name} ändern")" @onclick="() => (stufe2, stufensatz) = (y, y.SatzCent / 100m)">Satz ändern</button> }
+                        @if (darf)
+                        {
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {y.Name}")">
+                                <button type="button" @onclick="() => (stufe2, stufensatz) = (y, y.SatzCent / 100m)">Satz ändern</button>
+                                <button type="button" @onclick="() => (stufeName, neuerStufenname) = (y, y.Name)">Umbenennen</button>
+                                <button type="button" data-webkern-rueckfrage="@($"„{y.Name}“ nicht mehr anbieten?")" @onclick="() => AusfuehrenAsync(() => Dienst.StufeBeendenAsync(y.Id))">Nicht mehr anbieten</button>
+                            </Aktionsmenue>
+                        }
                     </Spalte>
                 </Spalten>
             </Datentabelle>
@@ -147,6 +154,15 @@
         </form>
     </Dialogfenster>
 }
+@if (stufeName is { } sn)
+{
+    <Dialogfenster @key="sn.Id" Titel="@($"„{sn.Name}“ umbenennen")" Offen Geschlossen="() => stufeName = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.StufeUmbenennenAsync(sn.Id, neuerStufenname))" @onsubmit:preventDefault>
+            <label>Name <input required maxlength="100" @bind="neuerStufenname" /></label>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
 @if (grenzzeile is { } gz)
 {
     <Dialogfenster @key="gz.Art" Titel="@($"Grenze {Anzeige.Text(gz.Art)} ändern")" Offen Geschlossen="() => grenzzeile = null">
@@ -163,7 +179,8 @@
     private IReadOnlyList<(int Stelle, Nachweiszeile Zeile)> nachweise = [];
     private IReadOnlyList<(Guid Id, string Name)> personen = [], einheiten = [];
     private (Vereinbarungszeile Zeile, bool Aendern)? dialog;
-    private Stufenzeile? stufe2;
+    private Stufenzeile? stufe2, stufeName;
+    private string? neuerStufenname;
     private Grenzzeile? grenzzeile;
     private Vereinbarungszeile? bearbeitet;
     private Guid? person, einheit, stufe;

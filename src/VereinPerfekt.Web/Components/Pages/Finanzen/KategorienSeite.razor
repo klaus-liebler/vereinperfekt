@@ -41,14 +41,31 @@
             <Spalte Titel="Für Spenden" Kennung="spenden" Wert="@(k => k.FuerSpenden ? "ja" : null)" Breit />
             <Spalte Titel="Stand" Wert="@(k => k.Beendet ? "wird nicht mehr angeboten" : "wird angeboten")" Breit />
             <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="k">
-                @if (darfFuehren && !k.Beendet) { <button type="button" class="leise" aria-label="@($"„{k.Name}“ nicht mehr anbieten")" @onclick="() => AusfuehrenAsync(() => Dienst.KategorieBeendenAsync(k.Id))">Nicht mehr anbieten</button> }
+                @if (darfFuehren && !k.Beendet)
+                {
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {k.Name}")">
+                        <button type="button" @onclick="() => (umbenennen, neuerName) = (k, k.Name)">Umbenennen</button>
+                        <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.KategorieBeendenAsync(k.Id))">Nicht mehr anbieten</button>
+                    </Aktionsmenue>
+                }
             </Spalte>
         </Spalten>
     </Datentabelle>
 }
+@if (umbenennen is { } u)
+{
+    <Dialogfenster @key="u.Id" Titel="@($"„{u.Name}“ umbenennen")" Erklaerung="Der neue Name gilt auch für alte Buchungen; der Bereich bleibt." Offen Geschlossen="() => umbenennen = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KategorieUmbenennenAsync(u.Id, neuerName))" @onsubmit:preventDefault>
+            <label>Name <input required maxlength="100" @bind="neuerName" /></label>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
 
 @code {
     private IReadOnlyList<Kategoriezeile>? liste;
+    private Kategoriezeile? umbenennen;
+    private string neuerName = string.Empty;
     private bool darfFuehren, fuerSpenden, auchBeendete;
     private string name = string.Empty;
     private Sphaere sphaere;

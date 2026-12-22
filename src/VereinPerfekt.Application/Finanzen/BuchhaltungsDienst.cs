@@ -137,6 +137,41 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return NaechsteSchritte.Mit($"„{n}“ ist angelegt.", new Folgeschritt("Kontoauszug buchen", "/finanzen/auszug", true));
     }
 
+    /// <summary>Neuer Name, auch für alte Buchungen: Die Kategorie bleibt dieselbe, nur ihr Name war ungeschickt. Die Sphäre ändert sich nie.</summary>
+    public async Task<NaechsteSchritte> KategorieUmbenennenAsync(Guid id, string name, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        var n = Pflicht(name, "Bitte einen Namen angeben.");
+        var k = await db.Q<Buchungskategorie>().FirstOrDefaultAsync(x => x.Id == id && x.BeendetDurchId == null, abbruch) ?? throw KategorieFehlt();
+        if (await db.Q<Buchungskategorie>().AnyAsync(x => x.Id != id && x.Name == n && x.Sphaere == k.Sphaere && x.BeendetDurchId == null, abbruch))
+        {
+            throw new FachlicherFehler("KATEGORIE_VORHANDEN", $"„{n}“ gibt es in diesem Bereich schon.");
+        }
+
+        var bisher = k.Name;
+        k.Name = n;
+        k.GeaendertVon(db.NeuerVorgang("Buchungskategorie umbenannt", ausfuehrung, zeit, $"vorher: {bisher}"));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"„{bisher}“ heißt jetzt „{n}“, auch in alten Buchungen.");
+    }
+
+    public async Task<NaechsteSchritte> KasseUmbenennenAsync(Guid id, string name, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        var n = Pflicht(name, "Bitte einen Namen angeben.");
+        var kasse = await db.Q<Barkasse>().FirstOrDefaultAsync(k => k.Id == id && k.BeendetDurchId == null, abbruch) ?? throw KasseFehlt();
+        if (await db.Q<Barkasse>().AnyAsync(k => k.Id != id && k.Name == n && k.BeendetDurchId == null, abbruch))
+        {
+            throw new FachlicherFehler("KASSE_VORHANDEN", $"Die Kasse „{n}“ gibt es schon.");
+        }
+
+        var bisher = kasse.Name;
+        kasse.Name = n;
+        kasse.GeaendertVon(db.NeuerVorgang("Barkasse umbenannt", ausfuehrung, zeit, $"vorher: {bisher}"));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Die Kasse „{bisher}“ heißt jetzt „{n}“.");
+    }
+
     /// <summary>Die Kategorie wird nicht mehr angeboten; alte Buchungen behalten sie.</summary>
     public async Task<NaechsteSchritte> KategorieBeendenAsync(Guid id, CancellationToken abbruch = default)
     {

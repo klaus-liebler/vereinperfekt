@@ -111,6 +111,29 @@ public class VerguetungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Stufe_umbenennen_und_erst_unbenutzt_beenden()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var ute = await AlsAsync(db, "ute.hoffmann");
+        var stufen = (await ute.V.UebersichtAsync(A)).Stufen;
+        var b = stufen.Single(s => s.Name == "mit B-Lizenz");
+        (await GrundcodeAsync(() => ute.V.StufeUmbenennenAsync(b.Id, stufen.First(s => s.Id != b.Id).Name, A))).ShouldBe("STUFE_VORHANDEN");
+        await ute.V.StufeUmbenennenAsync(b.Id, "Trainer mit B-Lizenz", A);
+        (await ute.V.UebersichtAsync(A)).Stufen.ShouldContain(s => s.Id == b.Id && s.Name == "Trainer mit B-Lizenz");
+        if ((await ute.V.UebersichtAsync(A)).Vereinbarungen.Count > 0)
+        {
+            (await GrundcodeAsync(() => ute.V.StufeBeendenAsync(b.Id, A))).ShouldBe("STUFE_IN_GEBRAUCH");
+        }
+
+        await ute.V.StufeAnlegenAsync("Aushilfe", null, 1200, A);
+        var neu = (await ute.V.UebersichtAsync(A)).Stufen.Single(s => s.Name == "Aushilfe");
+        await ute.V.StufeBeendenAsync(neu.Id, A);
+        (await ute.V.UebersichtAsync(A)).Stufen.ShouldNotContain(s => s.Id == neu.Id);
+    }
+
+    [Fact]
     public async Task Vereinbarung_Satzaenderung_Minijob_und_Erklaerung()
     {
         t.SicherstellenOderUeberspringen();

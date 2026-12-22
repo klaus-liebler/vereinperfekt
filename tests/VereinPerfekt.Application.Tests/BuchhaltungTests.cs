@@ -39,6 +39,32 @@ public class BuchhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Kategorie_und_Kasse_umbenennen()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var (buch, _) = await DiensteAsync(db, "bernd.albers");
+        var kategorien = await buch.KategorienAsync(false, A);
+        var miete = kategorien.Single(k => k.Name == "Hallen- und Raummiete");
+        var gleich = kategorien.FirstOrDefault(k => k.Id != miete.Id && k.Sphaere == miete.Sphaere);
+        if (gleich is not null)
+        {
+            (await GrundcodeAsync(() => buch.KategorieUmbenennenAsync(miete.Id, gleich.Name, A))).ShouldBe("KATEGORIE_VORHANDEN");
+        }
+
+        await buch.KategorieUmbenennenAsync(miete.Id, "Hallenmiete", A);
+        (await buch.KategorienAsync(false, A)).Single(k => k.Id == miete.Id).ShouldSatisfyAllConditions(k => k.Name.ShouldBe("Hallenmiete"), k => k.Sphaere.ShouldBe(miete.Sphaere));
+
+        await buch.KasseAnlegenAsync("Festkasse", A);
+        await buch.KasseAnlegenAsync("Thekenkasse", A);
+        var kasse = (await buch.KassenAsync(A)).Single(k => k.Name == "Festkasse").Id;
+        (await GrundcodeAsync(() => buch.KasseUmbenennenAsync(kasse, "Thekenkasse", A))).ShouldBe("KASSE_VORHANDEN");
+        await buch.KasseUmbenennenAsync(kasse, "Sommerfestkasse", A);
+        (await buch.KasseAsync(kasse, A)).Kasse.Name.ShouldBe("Sommerfestkasse");
+    }
+
+    [Fact]
     public async Task Buchen_stornieren_und_Jahresuebersicht_nach_Sphaeren()
     {
         t.SicherstellenOderUeberspringen();
