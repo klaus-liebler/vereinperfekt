@@ -702,3 +702,10 @@ button.webkern-neu { background: var(--vp-grund); color: #fff; border-color: var
 /* Eigene Auswertungen als Kacheln auf der Startseite (Farben der Diagramme kommen aus webkern) */
 .auswertungskacheln { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); margin-bottom: 1.25rem; }
 #inhalt .webkern-auswertungskachel h3 { margin: 0 0 .25rem; }
+
+/* Rundschreiben: Einheiten zum Anhaken, eingerückt nach Ebene */
+.einheitenwahl { max-height: 14rem; overflow-y: auto; border: 1px solid var(--vp-linie); border-radius: 8px; padding: .5rem .75rem; }
+.einheitenwahl .stufe-1 { margin-inline-start: 1.25rem; }
+.einheitenwahl .stufe-2 { margin-inline-start: 2.5rem; }
+.einheitenwahl .stufe-3 { margin-inline-start: 3.75rem; }
+.einheitenwahl .stufe-4 { margin-inline-start: 5rem; }

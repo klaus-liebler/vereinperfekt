@@ -4,7 +4,6 @@
 @inherits Aktionsseite
 @using VereinPerfekt.Application.Verbaende
 @inject EhrungsDienst Dienst
-@inject SammelDienst Sammel
 
 @* Vorschlagsliste nach der Ehrungsordnung, Verleihen und Urkunde (UC-1702, FA-1703). *@
 <PageTitle>Ehrungen – VereinPerfekt</PageTitle>
@@ -124,7 +123,7 @@
                 </form>
             </Dialogfenster>
             <Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben">
-                <Rundschreibenformular An="@Personen(a)" Senden="(betreff, text) => SammelnAsync(a, () => MailAsync(a, betreff, text))" />
+                <Rundschreibenblock An="@Personen(a)" Wahl="() => Empfaengerwahl.Genau(a.Zeilen.Select(v => v.PersonId).Distinct().ToList())" Senden="tun => SammelnAsync(a, () => MailAsync(a, tun))" />
             </Dialogfenster>
         </text>;
 
@@ -167,9 +166,9 @@
     }
 
     /// <summary>Wer mehrere Ehrungen bekommt, erhält eine Mail; angehakt bleiben seine Zeilen, wenn sie nicht ankommt.</summary>
-    private async Task<Sammelergebnis> MailAsync(Tabellenauswahl<Ehrungsvorschlag> a, string betreff, string text)
+    private async Task<Sammelergebnis> MailAsync(Tabellenauswahl<Ehrungsvorschlag> a, Func<Task<Sammelergebnis>> senden)
     {
-        var ergebnis = await Sammel.RundschreibenAsync(a.Zeilen.Select(v => v.PersonId).Distinct().ToList(), betreff, text);
+        var ergebnis = await senden();
         return ergebnis with { Nicht = ergebnis.Nicht.SelectMany(n => a.Zeilen.Where(v => v.PersonId == n.Id).Select(v => n with { Id = v.Id })).ToList() };
     }
 

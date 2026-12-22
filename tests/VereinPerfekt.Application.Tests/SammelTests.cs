@@ -25,7 +25,7 @@ public class SammelTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private SammelDienst Dienst(PostgresDatenbank db, Guid wer)
     {
         var (ich, mitglieder) = (new FesteAusfuehrung(wer), t.Dienst(db, wer, Heute));
-        return new(db, ich, Zeit, mitglieder, new(db, ich, Zeit, mitglieder), new GliederungsDienst(db, ich, Zeit, mitglieder), new Postausgang(db, ich, Zeit), new Sammellauf(db));
+        return new(db, Zeit, mitglieder, new(db, ich, Zeit, mitglieder), new GliederungsDienst(db, ich, Zeit, mitglieder), new Sammellauf(db));
     }
 
     private static Task<Guid> PersonAsync(PostgresDatenbank db, string nachname, string vorname) =>
@@ -56,25 +56,9 @@ public class SammelTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await using var db = t.Neu();
         var (lena, ida) = (await PersonAsync(db, "Kemper", "Lena"), await PersonAsync(db, "Brinkmann", "Ida"));
         (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).AustretenAsync([ida], Heute, null, A))).Grundcode.ShouldBe("NICHT_VERWALTEND");
-        (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).RundschreibenAsync([ida], "Hallo", "Text", A))).Grundcode.ShouldBe("NICHT_VERWALTEND");
         await new Application.Datenschutz.Ausgabeprotokoll(db, new FesteAusfuehrung(lena), TimeProvider.System).FesthaltenAsync("Liste „Mitglieder“", "3 Zeilen als Excel", A);
         (await db.Q<Vorgang>().SingleAsync(v => v.Art == Application.Datenschutz.Ausgabeprotokoll.Art, A)).ShouldSatisfyAllConditions(
             v => v.HandelndePersonId.ShouldBe(lena), v => v.Grund.ShouldBe("Liste „Mitglieder“: 3 Zeilen als Excel"));
-    }
-
-    [Fact]
-    public async Task Rundschreiben_erreicht_bei_Kindern_die_Eltern_und_jede_Person_nur_einmal()
-    {
-        t.SicherstellenOderUeberspringen();
-        await using var db = t.Neu();
-        var (ida, mats, anna) = (await PersonAsync(db, "Brinkmann", "Ida"), await PersonAsync(db, "Brinkmann", "Mats"), await PersonAsync(db, "Brinkmann", "Anna"));
-        await Dienst(db, Jonas).RundschreibenAsync([ida, mats], "Hallenputz", "Bitte Besen mitbringen.", A);
-        var vorgang = await db.Q<Vorgang>().SingleAsync(v => v.Art == "Rundschreiben", A);
-        var post = await db.Q<Postausgangseintrag>().Where(e => e.VorgangId == vorgang.Id && e.Weg == Zustellweg.Mail).ToListAsync(A);
-        post.ShouldContain(e => e.EmpfaengerPersonId == anna);
-        post.ShouldNotContain(e => e.EmpfaengerPersonId == ida || e.EmpfaengerPersonId == mats);
-        post.Select(e => e.EmpfaengerPersonId).ShouldBeUnique();
-        (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, Jonas).RundschreibenAsync([ida], " ", "Text", A))).Grundcode.ShouldBe("NACHRICHT_UNVOLLSTAENDIG");
     }
 
     [Fact]

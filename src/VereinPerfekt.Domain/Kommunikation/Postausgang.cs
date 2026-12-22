@@ -45,6 +45,9 @@ public class Postausgangseintrag : Ereignissatz
     /// <summary>Fachlicher Anlass, z. B. „Begrüßung“ (für Auswertung und Wiederholungsschutz).</summary>
     public string Anlass { get; set; } = string.Empty;
 
+    /// <summary>Rundschreiben, zu dem die Nachricht gehört; daraus entsteht die gestaltete Fassung. Sonst leer.</summary>
+    public Guid? RundschreibenId { get; set; }
+
     /// <summary>Gesetzt, wenn die Nachricht nur dokumentiert, aber nie verschickt und auch nicht nachgeholt wird; sonst leer.</summary>
     public Unterdrueckungsgrund? Unterdrueckt { get; set; }
 }

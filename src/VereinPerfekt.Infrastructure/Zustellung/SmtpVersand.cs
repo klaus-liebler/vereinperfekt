@@ -41,7 +41,7 @@ public sealed class SmtpVersand(string host, int port, Mailsicherheit sicherheit
 
     internal static MimeMessage Nachricht(Mail mail, MailboxAddress absender)
     {
-        var m = new MimeMessage { Subject = mail.Betreff, Body = new TextPart("plain") { Text = mail.Text } };
+        var m = new MimeMessage { Subject = mail.Betreff, Body = Inhalt(mail) };
         m.From.Add(absender);
         m.To.Add(MailboxAddress.Parse(mail.An));
         if (mail.AntwortAn is { } antwort)
@@ -53,6 +53,24 @@ public sealed class SmtpVersand(string host, int port, Mailsicherheit sicherheit
         m.MessageId = $"{mail.Id:N}@{absender.Domain}";
         m.Headers.Add("Auto-Submitted", "auto-generated");
         return m;
+    }
+
+    /// <summary>Gestaltete Mails enthalten immer auch den Klartext; Bilder hängen an der Mail, statt beim Lesen nachgeladen zu werden.</summary>
+    private static MimeEntity Inhalt(Mail mail)
+    {
+        if (mail.Html is null)
+        {
+            return new TextPart("plain") { Text = mail.Text };
+        }
+
+        var bau = new BodyBuilder { TextBody = mail.Text, HtmlBody = $"<!DOCTYPE html><html lang=\"de\"><body>{mail.Html}</body></html>" };
+        foreach (var b in mail.Bilder)
+        {
+            var bild = bau.LinkedResources.Add($"bild.{(b.Typ == "image/png" ? "png" : "jpg")}", b.Inhalt, ContentType.Parse(b.Typ));
+            bild.ContentId = b.Kennung;
+        }
+
+        return bau.ToMessageBody();
     }
 }
 

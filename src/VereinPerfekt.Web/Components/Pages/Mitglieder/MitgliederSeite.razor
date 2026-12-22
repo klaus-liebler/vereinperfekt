@@ -63,7 +63,7 @@ else if (freigabe is not null)
     private RenderFragment<Tabellenauswahl<MitgliedZeile>> Sammelaktionen => a =>
         @<text>
             <Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben">
-                <Rundschreibenformular An="@Zahl(a)" Senden="(betreff, text) => SammelnAsync(a, () => Sammel.RundschreibenAsync(a.Schluessel, betreff, text))" />
+                <Rundschreibenblock An="@Zahl(a)" Wahl="() => Empfaengerwahl.Genau(a.Schluessel)" Senden="tun => SammelnAsync(a, tun)" />
             </Dialogfenster>
             <Dialogfenster Knopf="Zu Gruppe hinzufügen">
                 <form class="formular" @onsubmit="() => SammelnAsync(a, () => Sammel.ZuGruppeAsync(a.Schluessel, ziel ?? default, ab))" @onsubmit:preventDefault>

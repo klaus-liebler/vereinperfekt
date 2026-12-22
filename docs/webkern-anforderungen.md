@@ -68,7 +68,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-919 | ✅ | nach dem Muster von VhsPerfekt |
 | WK-920 | entfällt | keine Notfälle mit automatischen Folgen (bestätigt von Klaus am 22.12.2026) |
 | WK-921 | ❌ | keine wählbare Ansprache |
-| WK-922 | ❌ | nur einfache Textfelder |
+| WK-922 | ⚠️ | `Texteditor` in Rundschreiben und Textvorlagen; Protokolle, Ordnungen und Nachrichten noch mit einfachen Textfeldern |
 
 ## 10. Listen, Suche, Filter, Export und Import
 
@@ -96,7 +96,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1104 | ⚠️ | Mail und Push über den Postausgang (`Webkern.Post`), Nachrichtentext nachlesbar; Architekturtest fehlt |
 | WK-1105 | ✅ | `ScheinbareZustellung` und `Mail:Umleitung` |
 | WK-1106 | ⚠️ | Korb, Frist, Übernehmen ja; keine Eskalation, keine Vertretung, Aufgaben entstehen kaum aus Regeln |
-| WK-1107 | ⚠️ | Textvorlagen nur für Rundschreiben, Platzhalter ohne Anrede |
+| WK-1107 | ⚠️ | Textvorlagen mit Platzhaltern und Vorschau nur für Rundschreiben |
 | WK-1108 | ⚠️ | Versand holt in Schritten nach; nach dem letzten Fehlversuch keine aktive Meldung gefunden |
 | WK-1109 | ✅ | Abweichungen am Feld, tatsächlicher Spielablauf |
 | WK-1110 | ✅ | `Betreuungen` |
@@ -104,7 +104,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1112 | ⚠️ | direkt zuweisbar; Rücktritt gewählter Ämter offen |
 | WK-1113 | ✅ | geheime Abstimmung mit getrennter Speicherung |
 | WK-1114 | ❌ | fehlt |
-| WK-1115 | ⚠️ | Rundschreiben mit Vorlage; Editor, Anrede und Archiv als Vorlage fehlen |
+| WK-1115 | ✅ | `RundschreibenDienst`, `/rundschreiben` |
 | WK-1116 | ✅ | `AuslagenDienst`, `/auslagen`, `/auslagen/freigabe`, Erstattung mit den Auszahlungen oder bar |
 | WK-1117 | ✅ | `PlanungsDienst`, `/finanzen/cockpit`, `/finanzen/plan`, `/finanzen/bewegungen`; Budget je Veranstaltung folgt |
 

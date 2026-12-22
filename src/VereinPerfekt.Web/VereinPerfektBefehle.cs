@@ -31,6 +31,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Datenschutz", "verwaltung/datenschutz", "dsgvo anonymisieren löschen ehemalige auskunft art 15 17", nummer: 17)
             .Ansicht("Meine Daten", "meine-daten", "dsgvo auskunft gespeicherte daten pdf art 15 kinder", nummer: 18)
             .Ansicht("Änderungsprotokoll", "verwaltung/protokoll", "protokoll verlauf historie wer hat geändert zurücknehmen rückgängig versehen tippfehler", nummer: 19)
+            .Ansicht("Rundschreiben", "rundschreiben", "mail serienmail newsletter mitglieder eltern alle gruppen archiv anschreiben", nummer: 105)
             .Ansicht("Textvorlagen", "verwaltung/textvorlagen", "vorlage rundschreiben mail text baustein serienmail", nummer: 65)
             .Ansicht("Vereine und Firmen", "verwaltung/organisationen", "fremde vereine gastvereine gegner verband firma organisation umbenennen", nummer: 66)
             .Ansicht("Geburtstage", "geburtstage", "geburtstag gratulieren gruß freigeben", nummer: 28)

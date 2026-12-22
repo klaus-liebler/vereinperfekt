@@ -18,7 +18,6 @@
 @inject VereinPerfekt.Application.Karten.KartenDienst Karten
 @inject VersammlungsDienst Versammlungen
 @inject MitgliederDienst Mitglieder
-@inject SammelDienst Sammel
 @inject NavigationManager Navigation
 
 @* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
@@ -248,7 +247,7 @@
 
     private Task<bool> TunAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () => (await aktion()).Ohne($"veranstaltungen/{Id}"));
 
-    private Task MailAsync(Tabellenauswahl<Gastzeile> w, string betreff, string text) => SammelnAsync(w, () => Sammel.RundschreibenAsync(w.Schluessel, betreff, text));
+    private Task MailAsync(Tabellenauswahl<Gastzeile> w, Func<Task<Sammelergebnis>> senden) => SammelnAsync(w, senden);
 
     private Task VerkaufAnlegenAsync(VereinPerfekt.Application.Karten.Verkaufsangaben e) => WeiterAsync(async () => $"veranstaltungen/karten/{(await Karten.AnlegenAsync(Id, e)).Id}");
 

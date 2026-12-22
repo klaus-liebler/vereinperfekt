@@ -1,0 +1,28 @@
+@page "/rundschreiben/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@inject RundschreibenDienst Dienst
+
+@* Rundschreiben lesen: Verwaltung und alle, die es bekommen haben. *@
+<PageTitle>@(ansicht?.Betreff ?? "Rundschreiben") – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(ansicht?.Betreff ?? "Rundschreiben")" Zurueck="@(darf ? "rundschreiben" : "")" ZurueckText="@(darf ? "Rundschreiben" : "Heute")"
+            Unterzeile="@(ansicht is { } k ? $"{k.Von}, {Vereinszeit.Lokal(k.Gesendet):dd.MM.yyyy HH:mm}" : null)" />
+<FehlerHinweis Fehler="Fehler" />
+@if (ansicht is { } a)
+{
+    <div class="flaeche webkern-nachricht webkern-gestaltet">@((MarkupString)a.Html)</div>
+}
+
+@code {
+    private Rundschreibenansicht? ansicht;
+    private bool darf;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        darf = (await Dienst.DarfSendenAsync()).Erlaubt;
+        ansicht = await Dienst.LesenAsync(Id);
+    }
+}

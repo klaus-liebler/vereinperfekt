@@ -65,7 +65,7 @@
             @if (zuordnen?.Erlaubt == true)
             {
                 <Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben">
-                    <Rundschreibenformular An="@($"alle in {(a.Anzahl == 1 ? "der angehakten Einheit" : $"den {a.Anzahl} angehakten Einheiten")}")" Senden="async (betreff, text) => { await SammelnAsync(a, async () => await Sammel.RundschreibenAsync(await Sammel.MitgliederInAsync(a.Schluessel), betreff, text)); }" />
+                    <Rundschreibenblock An="@($"alle in {(a.Anzahl == 1 ? "der angehakten Einheit" : $"den {a.Anzahl} angehakten Einheiten")} und darunter")" Wahl="() => new([], a.Schluessel)" Senden="@(tun => AusfuehrenAsync(async () => (await tun()).Schritte))" />
                 </Dialogfenster>
             }
             <Dialogfenster Knopf="Auflösen" Titel="@($"{a.Anzahl} {(a.Anzahl == 1 ? "Einheit" : "Einheiten")} auflösen")">

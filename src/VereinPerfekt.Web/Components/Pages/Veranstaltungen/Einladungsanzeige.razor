@@ -81,11 +81,11 @@
 
     [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
 
-    /// <summary>Mail an Angehakte (Betreff, Text); leer = dazu fehlt das Recht.</summary>
-    [Parameter] public Func<Tabellenauswahl<Gastzeile>, string, string, Task>? Mail { get; set; }
+    /// <summary>Führt das Senden an Angehakte aus; leer = dazu fehlt das Recht.</summary>
+    [Parameter] public Func<Tabellenauswahl<Gastzeile>, Func<Task<Sammelergebnis>>, Task>? Mail { get; set; }
 
     private RenderFragment<Tabellenauswahl<Gastzeile>> Sammelaktionen => w =>
-        @<Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben"><Rundschreibenformular An="@(w.Anzahl == 1 ? "1 Gast" : $"{w.Anzahl} Gäste")" Senden="@((betreff, inhalt) => Mail!(w, betreff, inhalt))" /></Dialogfenster>;
+        @<Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben"><Rundschreibenblock An="@(w.Anzahl == 1 ? "1 Gast" : $"{w.Anzahl} Gäste")" Wahl="() => Empfaengerwahl.Genau(w.Schluessel)" Senden="tun => Mail!(w, tun)" /></Dialogfenster>;
 
     protected override void OnInitialized() => frist = Tag.AddDays(-14);
 

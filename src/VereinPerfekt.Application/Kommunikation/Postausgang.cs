@@ -59,21 +59,29 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     /// </summary>
     /// <returns>Die Personen mit mindestens einem Gerät; ist die Menge leer, braucht es auch keinen Vorgang.</returns>
     public async Task<IReadOnlySet<Guid>> PushEinstellenAsync(Vorgang vorgang, IReadOnlyCollection<Guid> personen, string titel, string text, string link, string anlass,
-        CancellationToken abbruch = default)
+        CancellationToken abbruch = default, Guid? rundschreiben = null)
     {
         ArgumentNullException.ThrowIfNull(vorgang);
-        var gesperrt = db.Gueltig<Zugangssperre>(Vereinszeit.Heute(zeit)).Select(s => s.ZugangId);
-        var abos = await db.Q<Pushabo>().AsNoTracking().Where(a => personen.Contains(a.PersonId) && a.BeendetDurchId == null
-            && db.Q<Zugang>().Any(z => z.PersonId == a.PersonId && !gesperrt.Contains(z.Id))).ToListAsync(abbruch);
+        var abos = await Geraete(personen).AsNoTracking().ToListAsync(abbruch);
         foreach (var a in abos)
         {
             Einstellen(vorgang, new Postausgangseintrag
             {
-                Weg = Zustellweg.Push, PushaboId = a.Id, Betreff = titel, Text = text, Link = link, Anlass = anlass,
+                Weg = Zustellweg.Push, PushaboId = a.Id, Betreff = titel, Text = text, Link = link, Anlass = anlass, RundschreibenId = rundschreiben,
             });
         }
 
         return abos.Select(a => a.PersonId).ToHashSet();
+    }
+
+    /// <summary>Wer mindestens ein angemeldetes Gerät und einen offenen Zugang hat.</summary>
+    public async Task<IReadOnlyList<Guid>> MitGeraetAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch = default) =>
+        await Geraete(personen).Select(a => a.PersonId).Distinct().ToListAsync(abbruch);
+
+    private IQueryable<Pushabo> Geraete(IReadOnlyCollection<Guid> personen)
+    {
+        var gesperrt = db.Gueltig<Zugangssperre>(Vereinszeit.Heute(zeit)).Select(s => s.ZugangId);
+        return db.Q<Pushabo>().Where(a => personen.Contains(a.PersonId) && a.BeendetDurchId == null && db.Q<Zugang>().Any(z => z.PersonId == a.PersonId && !gesperrt.Contains(z.Id)));
     }
 
     /// <summary>Mailadresse je Person (Zustelladresse vor den übrigen); wer keine hat, fehlt.</summary>
@@ -98,9 +106,13 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                                    && db.Q<Zustellversuch>().Count(v => v.PostausgangseintragId == e.Id) < Zustellregel.HoechstVersuche
                              orderby e.Id
                              select new { Eintrag = e, Geraet = db.Q<Pushabo>().FirstOrDefault(a => a.Id == e.PushaboId && a.BeendetDurchId == null) }).Take(hoechstens).ToListAsync(abbruch);
+        var rundschreiben = wartend.Where(w => w.Eintrag.Weg == Zustellweg.Mail).Select(w => w.Eintrag.RundschreibenId).OfType<Guid>().Distinct().ToList();
+        var gestaltet = await RundschreibenDienst.GestaltetAsync(db, rundschreiben, cid: true, abbruch);
+        var bilder = await RundschreibenDienst.MailbilderAsync(db, rundschreiben, abbruch);
         return wartend.ConvertAll(w => new Sendung(w.Eintrag.Id, w.Eintrag.Weg, w.Eintrag.Betreff, w.Eintrag.Text, w.Eintrag.Anlass)
         {
-            Adresse = w.Eintrag.Adresse, Link = w.Eintrag.Link, Geraet = w.Geraet is { } g ? new(g.Endpunkt, g.P256dh, g.Auth) : null,
+            Adresse = w.Eintrag.Adresse, Link = w.Eintrag.Link, Html = Gestaltet(gestaltet, w.Eintrag), Bilder = w.Eintrag is { Weg: Zustellweg.Mail, RundschreibenId: { } r } ? [.. bilder[r]] : [],
+            Geraet = w.Geraet is { } g ? new(g.Endpunkt, g.P256dh, g.Auth) : null,
             // Die letzten Stellen der Id sind zufällig, die ersten nur die Uhrzeit.
             Empfaengerkennung = w.Eintrag switch
             {
@@ -165,9 +177,12 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     public async Task<Postinhalt> InhaltAsync(Guid id, CancellationToken abbruch = default)
     {
         (await DarfEinsehenAsync(abbruch)).Sicherstellen();
-        return await db.Q<Postausgangseintrag>().Where(e => e.Id == id).Select(e => new Postinhalt(e.Betreff, e.Text, null)).FirstOrDefaultAsync(abbruch)
-               ?? throw new FachlicherFehler("UNBEKANNT", "Diese Nachricht gibt es nicht.");
+        var e = await db.Q<Postausgangseintrag>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Nachricht gibt es nicht.");
+        return new(e.Betreff, e.Text, Gestaltet(await RundschreibenDienst.GestaltetAsync(db, e.RundschreibenId is { } r ? [r] : [], cid: false, abbruch), e));
     }
+
+    private static string? Gestaltet(Dictionary<Guid, Func<string, string>> gestaltet, Postausgangseintrag e) =>
+        e is { Weg: Zustellweg.Mail, RundschreibenId: { } r } && gestaltet.TryGetValue(r, out var html) ? html(e.Text) : null;
 
     /// <summary>Stand wie <see cref="Zustellregel.Stand"/>, Empfänger je nach Art der Nachricht; alles als Teil der Abfrage.</summary>
     private IQueryable<Postzeile> Zeilen()

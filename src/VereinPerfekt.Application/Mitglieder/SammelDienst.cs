@@ -1,10 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
-using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Domain.Gemeinsam;
-using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 
@@ -14,8 +12,8 @@ namespace VereinPerfekt.Application.Mitglieder;
 /// Aktionen für alle angehakten Zeilen einer Tabelle (Q-33). Jede Zeile läuft für sich über den Fachdienst mit seinen Rechten und Regeln: Geht es bei
 /// einer nicht, bleiben die übrigen gültig, und die Meldung nennt Name und Grund.
 /// </summary>
-public sealed class SammelDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, BestandspflegeDienst bestand,
-    GliederungsDienst gliederung, Postausgang postausgang, Sammellauf lauf)
+public sealed class SammelDienst(Datenbank db, TimeProvider zeit, MitgliederDienst mitglieder, BestandspflegeDienst bestand,
+    GliederungsDienst gliederung, Sammellauf lauf)
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -45,44 +43,6 @@ public sealed class SammelDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                 return gliederung.AufloesenAsync(id, letzterTag, mitgliedschaftenBeenden, abbruch);
             },
             n => $"{n} {(n == 1 ? "Einheit endet" : "Einheiten enden")} am {letzterTag:dd.MM.yyyy}.");
-    }
-
-    /// <summary>Wer heute in einer der Einheiten ist, für ein Rundschreiben an ganze Gruppen.</summary>
-    public async Task<IReadOnlyList<Guid>> MitgliederInAsync(IReadOnlyCollection<Guid> einheiten, CancellationToken abbruch = default)
-    {
-        (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
-        return await db.Gueltig<Mitgliedschaft>(Heute).Where(m => einheiten.Contains(m.EinheitId)).Select(m => m.PersonId).Distinct().ToListAsync(abbruch);
-    }
-
-    /// <summary>
-    /// Rundschreiben per Mail und als Mitteilung aufs Handy, bei Minderjährigen an die Eltern. Jede Person bekommt es einmal, auch wenn sie für mehrere
-    /// Kinder steht; Adressen sieht niemand sonst.
-    /// </summary>
-    public async Task<Sammelergebnis> RundschreibenAsync(IReadOnlyCollection<Guid> personen, string? betreff, string? text, CancellationToken abbruch = default)
-    {
-        await PruefenAsync(personen, abbruch);
-        (betreff, text) = (betreff?.Trim() ?? "", text?.ReplaceLineEndings("\n").Trim() ?? "");
-        if (betreff.Length is 0 or > Nachrichtenregeln.HoechstlaengeBetreff || text.Length is 0 or > Nachrichtenregeln.HoechstlaengeText || betreff.Any(char.IsControl))
-        {
-            throw new FachlicherFehler("NACHRICHT_UNVOLLSTAENDIG",
-                $"Bitte Betreff (höchstens {Nachrichtenregeln.HoechstlaengeBetreff} Zeichen) und Text (höchstens {Nachrichtenregeln.HoechstlaengeText} Zeichen) angeben.");
-        }
-
-        var ich = ausfuehrung.PersonId!.Value;
-        var namen = await NamenAsync([.. personen, ich], abbruch);
-        var werte = await Kommunikation.TextvorlagenDienst.WerteAsync(db, Heute, namen.GetValueOrDefault(ich, ""), abbruch);
-        (betreff, text) = (Kommunikation.TextvorlagenDienst.Einsetzen(betreff, werte), Kommunikation.TextvorlagenDienst.Einsetzen(text, werte));
-        var vorgang = db.NeuerVorgang("Rundschreiben", ausfuehrung, zeit, $"{betreff} (an {personen.Distinct().Count()} Ausgewählte)");
-        var (erreicht, nicht) = await Familienpost.ZustellenAsync(db, postausgang, vorgang, Heute, personen.Distinct().ToList(), "", betreff, text.Contains(werte["Absender"], StringComparison.Ordinal) ? text : $"{text}\n\n{werte["Absender"]}", "Rundschreiben", abbruch);
-        if (erreicht == 0)
-        {
-            db.ChangeTracker.Clear();
-            throw new FachlicherFehler("NIEMAND_ERREICHBAR", "Von den Ausgewählten hat niemand eine Mailadresse oder ein angemeldetes Gerät.");
-        }
-
-        await db.SaveChangesAsync(abbruch);
-        var ausgelassen = nicht.Select(n => new Ausgelassen(n, namen.GetValueOrDefault(n, "?"), "keine Mailadresse")).OrderBy(a => a.Name, StringComparer.CurrentCulture).ToList();
-        return new(NaechsteSchritte.Mit($"Das Rundschreiben geht an {(erreicht == 1 ? "eine Person" : $"{erreicht} Personen")}.{Sammellauf.Hinweis(ausgelassen)}", new Folgeschritt("Postausgang ansehen", "postausgang", true)), ausgelassen);
     }
 
     private async Task PruefenAsync(IReadOnlyCollection<Guid> auswahl, CancellationToken abbruch, bool nurVerwaltung = true)

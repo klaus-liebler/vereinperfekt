@@ -48,21 +48,4 @@ public class TextvorlagenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var lena = await PersonAsync(db, "Kemper", "Lena");
         (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).SpeichernAsync(null, "X", "x", "y", A))).Grundcode.ShouldBe("NICHT_VERWALTEND");
     }
-
-    [Fact]
-    public async Task Rundschreiben_setzt_Platzhalter_ein_und_lehnt_unbekannte_ab()
-    {
-        t.SicherstellenOderUeberspringen();
-        await using var db = t.Neu();
-        var (ich, mitglieder) = (new FesteAusfuehrung(Jonas), t.Dienst(db, Jonas, Heute));
-        var sammel = new SammelDienst(db, ich, Zeit, mitglieder, new(db, ich, Zeit, mitglieder), new GliederungsDienst(db, ich, Zeit, mitglieder), new Postausgang(db, ich, Zeit), new Sammellauf(db));
-        var ida = await PersonAsync(db, "Brinkmann", "Ida");
-        (await Should.ThrowAsync<FachlicherFehler>(() => sammel.RundschreibenAsync([ida], "Hallo", "{Vornme}", A))).Grundcode.ShouldBe("PLATZHALTER_UNBEKANNT");
-        await sammel.RundschreibenAsync([ida], "Gruß vom {Verein}", "Stand {Datum}.\n\n{Absender}", A);
-        var mail = await db.Q<Postausgangseintrag>().Where(p => p.Anlass == "Rundschreiben" && p.Weg == Zustellweg.Mail).FirstAsync(A);
-        mail.Betreff.ShouldNotContain("{");
-        mail.Text.ShouldContain("Stand 19. Dezember 2026.");
-        mail.Text.ShouldEndWith("Jonas Brinkmann");
-        mail.Text.Split("Jonas Brinkmann").Length.ShouldBe(2);
-    }
 }

@@ -1,0 +1,17 @@
+@using Webkern.Oberflaeche.Components.Rundschreiben
+@inject RundschreibenDienst Dienst
+@* Inhalt des Dialogs „Mail schreiben“ (FA-227): Baustein aus webkern, angeschlossen an den Dienst. *@
+<Rundschreibenformular An="@An" Hinweis="Bei Minderjährigen an die Eltern. Jede Person bekommt es einmal, die Adressen der anderen sieht niemand." Muster="() => Dienst.MusterAsync()" Start="Start"
+                       Platzhalter="TextvorlagenDienst.Platzhalter" Vorschau="a => Dienst.VorschauAsync(Wahl(), a)" Senden="a => Senden(() => Dienst.SendenAsync(Wahl(), a))" />
+
+@code {
+    /// <summary>Empfänger in Worten, z. B. „12 Mitglieder“.</summary>
+    [Parameter, EditorRequired] public string An { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public Func<Empfaengerwahl> Wahl { get; set; } = default!;
+
+    /// <summary>Führt das Senden als Aktion der Seite aus (Meldung, Fehler, Neuladen).</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<Sammelergebnis>>, Task> Senden { get; set; } = default!;
+
+    [Parameter] public Rundschreibenmuster? Start { get; set; }
+}

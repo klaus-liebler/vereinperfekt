@@ -1,0 +1,78 @@
+@page "/rundschreiben"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Domain.Kommunikation
+@inject RundschreibenDienst Dienst
+
+@* Rundschreiben an frei zusammengestellte Gruppen und Archiv (UC-406, FA-227). *@
+<PageTitle>Rundschreiben – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Rundschreiben" Unterzeile="An Abteilungen, Gruppen und Leitungen schreiben; Gesendetes bleibt hier und dient als Vorlage">
+    <a class="knopf leise" href="verwaltung/textvorlagen">Textvorlagen</a>
+    <button type="button" class="knopf" aria-haspopup="dialog" data-webkern-oeffnet="rundschreiben" @onclick="() => Neu(null)">+ Rundschreiben</button>
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (archiv is not null)
+{
+    <Datentabelle Bezeichnung="Gesendete Rundschreiben" Zeilen="archiv" Schluessel="z => z.Id" Kennung="r" Ausgabename="Rundschreiben" Leer="Noch kein Rundschreiben gesendet.">
+        <Spalten>
+            <Spalte Titel="Betreff" Wert="z => z.Betreff" Haupt Context="z"><a href="rundschreiben/@z.Id">@z.Betreff</a></Spalte>
+            <Spalte Titel="Gesendet" Wert="z => (DateTime?)Vereinszeit.Lokal(z.Gesendet)" />
+            <Spalte Titel="Von" Wert="z => z.Von" />
+            <Spalte Titel="Empfänger" Wert="z => z.Empfaenger" Zahl />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {z.Betreff}")">
+                    <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="rundschreiben" @onclick="() => AlsVorlageAsync(z.Id)">Als Vorlage nehmen</button>
+                </Aktionsmenue>
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+    <Dialogfenster Kennung="rundschreiben" Titel="Rundschreiben">
+        <fieldset>
+            <legend>Wer bekommt es?</legend>
+            <label>Aus den gewählten Einheiten
+                <select @bind="kreis">
+                    @foreach (var k in Enum.GetValues<Rundschreibenkreis>()) { <option value="@k">@Anzeige.Text(k)</option> }
+                </select>
+            </label>
+            <div class="einheitenwahl" role="group" aria-label="Einheiten">
+                @foreach (var e in einheiten)
+                {
+                    <label @key="e.Id" class="auswahl stufe-@Math.Min(e.Tiefe, 4)"><input type="checkbox" checked="@gewaehlt.Contains(e.Id)" @onchange="_ => { if (!gewaehlt.Remove(e.Id)) { gewaehlt.Add(e.Id); } }" /> @e.Name</label>
+                }
+            </div>
+            <p class="fussnote">Alles unterhalb einer gewählten Einheit gehört dazu. Einzelne Personen haken Sie in der <a href="mitglieder">Mitgliederliste</a> an.</p>
+        </fieldset>
+        <Rundschreibenblock @key="durchgang" An="@An" Wahl="() => new([], gewaehlt, kreis)" Start="start" Senden="tun => AusfuehrenAsync(() => SendenAsync(tun))" />
+    </Dialogfenster>
+}
+
+@code {
+    private readonly HashSet<Guid> gewaehlt = [];
+    private IReadOnlyList<Rundschreibenzeile>? archiv;
+    private IReadOnlyList<(Guid Id, string Name, int Tiefe)> einheiten = [];
+    private Rundschreibenkreis kreis;
+    private Rundschreibenmuster? start;
+    private int durchgang;
+
+    private string An => gewaehlt.Count switch { 0 => "niemanden, bitte oben auswählen", 1 => einheiten.First(e => gewaehlt.Contains(e.Id)).Name, var n => $"{n} Einheiten" };
+
+    protected override async Task LadenAsync() => (einheiten, archiv) = (await Dienst.EinheitenAsync(), await Dienst.ArchivAsync());
+
+    private async Task AlsVorlageAsync(Guid id) => Neu(await Dienst.AlsVorlageAsync(id));
+
+    private void Neu(Rundschreibenmuster? muster)
+    {
+        (start, kreis) = (muster, Rundschreibenkreis.Mitglieder);
+        gewaehlt.Clear();
+        durchgang++;
+    }
+
+    private async Task<NaechsteSchritte> SendenAsync(Func<Task<Sammelergebnis>> tun)
+    {
+        var schritte = (await tun()).Schritte;
+        Neu(null);
+        return schritte;
+    }
+}

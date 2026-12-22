@@ -169,6 +169,8 @@ Welche Fassung gilt, Rest und Voraussicht werden berechnet.
 **Spenden:** `SpendenDienst`. `Spende` verbindet eine Buchung mit Person oder `Organisation`; Tag und Betrag stehen nur an der Buchung. `Zuwendungsbestaetigung`
 hält Nummer und Datei, `Bestaetigungsposition` je Zeile eine Spende oder Zahlung; Empfänger und Summe folgen daraus. Dass nichts doppelt bestätigt ist, prüft der
 Dienst unter der Sperre des Zahlungsverkehrs. `Gemeinnuetzigkeit`, `Vereinsanschrift` und `Textvorlage` sind bitemporal je Verein.
+`Rundschreiben` hält Betreff und Text einmal, mit Platzhaltern wie geschrieben; die Einträge im Postausgang verweisen darauf und tragen nur den Klartext mit der Anrede.
+Die gestaltete Mail entsteht daraus erst beim Versand und beim Nachlesen. Bilder liegen in `Bild`, `Rundschreibenbild` verbindet beide.
 
 **Jahresabschluss und Kassenprüfung:** `PruefungsDienst`, Regeln in `Pruefregeln`. `Jahresschluss` ist die einzige Stelle, die festgeschriebene Jahre kennt: eingegebene Tage
 lehnt sie ab, Nachträge verlegt sie auf heute. Jeder Dienst, der `Buchung` oder `Zahlung` mit einem Tag anlegt, fragt sie unter der Sperre des Zahlungsverkehrs.

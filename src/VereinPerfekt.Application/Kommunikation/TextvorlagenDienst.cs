@@ -103,8 +103,10 @@ public sealed partial class TextvorlagenDienst(Datenbank db, IAusfuehrung ausfue
     {
         ["Verein"] = await VereinsprofilDienst.VereinsnameAsync(db, heute, abbruch),
         ["Absender"] = absender,
-        ["Datum"] = heute.ToString("d. MMMM yyyy", CultureInfo.GetCultureInfo("de-DE")),
+        ["Datum"] = Datum(heute),
     };
+
+    internal static string Datum(DateOnly tag) => tag.ToString("d. MMMM yyyy", CultureInfo.GetCultureInfo("de-DE"));
 
     private static void Pruefen(string text)
     {

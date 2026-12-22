@@ -23,6 +23,7 @@ public static class Hauptmenue
         new("Übersicht", "Heute", "", "haus"), new("Übersicht", "Aufgaben", "aufgaben", "haken"), new("Übersicht", "Nachrichten", "nachrichten", "brief"),
         new("Mitglieder", "Mitglieder", "mitglieder", "personen"), new("Mitglieder", "Anträge", "mitglieder/antraege", "blatt", Leitung),
         new("Mitglieder", "Organigramm", "mitglieder/gruppen", "personen", [.. Leitung, Rolle.Abteilungsleitung]),
+        new("Mitglieder", "Rundschreiben", "rundschreiben", "brief", Leitung),
         new("Mitglieder", "Ehrungen", "mitglieder/ehrungen", "stern", Leitung), new("Mitglieder", "Geburtstage", "geburtstage", "kalender", [.. Leitung, .. Trainer]),
         new("Mitglieder", "Verbände", "mitglieder/verbaende", "hammer", Leitung), new("Mitglieder", "Auswertungen", "mitglieder/statistik", "balken", Leitung),
         new("Mitglieder", "Eigene Auswertungen", "mitglieder/auswertungen", "balken", Leitung),

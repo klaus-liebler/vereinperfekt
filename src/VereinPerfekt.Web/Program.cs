@@ -212,6 +212,7 @@ app.MapShop();
 app.MapInventar();
 app.MapMaengel();
 app.MapSponsoring();
+app.MapRundschreiben();
 app.MapWappen();
 if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvider>() is Vorfuehruhr uhr)
 {
