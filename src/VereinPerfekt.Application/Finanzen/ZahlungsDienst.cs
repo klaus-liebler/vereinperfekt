@@ -8,6 +8,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Zahlungen;
 
 namespace VereinPerfekt.Application.Finanzen;
 
@@ -524,8 +525,8 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var posten = await EinzugspostenAsync(einzugId, abbruch);
-        return ($"lastschrift-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Lastschrift(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto,
-            posten.Select(p => new SepaPosten(p.Id.ToString("N"), p.BetragCent, p.Mandat.Referenz, p.Mandat.UnterschriebenAm, p.Erst,
+        return ($"lastschrift-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Lastschrift(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto.Auftraggeber(),
+            posten.Select(p => new Lastschriftposten(p.Id.ToString("N"), p.BetragCent, p.Mandat.Referenz, p.Mandat.UnterschriebenAm, p.Erst,
                 p.Mandat.Kontoinhaber, p.Mandat.Iban, p.Mandat.Bic, Verwendungszweck(p.Nummer))).ToList()));
     }
 

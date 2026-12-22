@@ -1,7 +1,5 @@
 using System.ComponentModel;
-using System.Globalization;
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Kalender;
 
 namespace VereinPerfekt.Domain.Finanzen;
 
@@ -117,65 +115,4 @@ public class Zahlung : Ereignissatz
 
     /// <summary>Nur bei der Art Bar: die Kasse, in der das Geld liegt.</summary>
     public Guid? BarkasseId { get; set; }
-}
-
-/// <summary>IBAN und Gläubiger-ID mit Prüfziffern nach ISO 7064 (Modulo 97).</summary>
-public static class Iban
-{
-    public static string Normalisieren(string? text) => new string((text ?? string.Empty).Where(c => !char.IsWhiteSpace(c)).ToArray()).ToUpperInvariant();
-
-    public static bool Gueltig(string? iban)
-    {
-        var s = Normalisieren(iban);
-        return s.Length is >= 15 and <= 34 && s.All(char.IsAsciiLetterOrDigit) && char.IsAsciiLetterUpper(s[0]) && char.IsAsciiLetterUpper(s[1])
-               && (!s.StartsWith("DE", StringComparison.Ordinal) || (s.Length == 22 && s.Skip(2).All(char.IsAsciiDigit))) && Rest(s[4..] + s[..4]) == 1;
-    }
-
-    /// <summary>Gläubiger-ID, z. B. DE98ZZZ09999999999; die Geschäftsbereichskennung (Stellen 5 bis 7) zählt bei der Prüfziffer nicht mit.</summary>
-    public static bool GlaeubigerIdGueltig(string? id)
-    {
-        var s = Normalisieren(id);
-        return s.Length is >= 8 and <= 35 && s.All(char.IsAsciiLetterOrDigit) && (!s.StartsWith("DE", StringComparison.Ordinal) || s.Length == 18) && Rest(s[7..] + s[..4]) == 1;
-    }
-
-    /// <summary>Nur die letzten vier Stellen, für Anzeigen und Mails.</summary>
-    public static string Verdeckt(string iban)
-    {
-        ArgumentNullException.ThrowIfNull(iban);
-        return iban.Length < 8 ? "…" : $"{iban[..2]}… {iban[^4..]}";
-    }
-
-    public static string Lesbar(string iban)
-    {
-        ArgumentNullException.ThrowIfNull(iban);
-        return string.Join(' ', iban.Chunk(4).Select(c => new string(c)));
-    }
-
-    private static int Rest(string s) => s.Aggregate(0, (rest, c) => char.IsAsciiDigit(c) ? (rest * 10 + (c - '0')) % 97 : (rest * 100 + (c - 'A' + 10)) % 97);
-}
-
-/// <summary>Tage, an denen Banken im Euroraum Zahlungen ausführen (T2-Kalender).</summary>
-public static class Bankkalender
-{
-    public static bool Geschaeftstag(DateOnly tag)
-    {
-        if (tag.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday || (tag.Month, tag.Day) is (1, 1) or (5, 1) or (12, 25) or (12, 26))
-        {
-            return false;
-        }
-
-        var ostern = Feiertage.Ostersonntag(tag.Year);
-        return tag != ostern.AddDays(-2) && tag != ostern.AddDays(1);
-    }
-
-    /// <summary>Der Tag selbst oder der nächste Geschäftstag danach.</summary>
-    public static DateOnly Ab(DateOnly tag)
-    {
-        while (!Geschaeftstag(tag))
-        {
-            tag = tag.AddDays(1);
-        }
-
-        return tag;
-    }
 }

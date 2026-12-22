@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Verein;
+using Webkern.Abstimmungen;
 
 namespace VereinPerfekt.Domain.Versammlungen;
 
@@ -133,15 +134,15 @@ public sealed record Abstimmungsergebnis(bool Angenommen, IReadOnlyList<Guid> Ge
 public static class Abstimmungsregeln
 {
     /// <summary>So lange lässt sich ein gezähltes Ergebnis ohne Begründung berichtigen (FA-1206).</summary>
-    public static readonly TimeSpan KorrekturOhneGrund = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan KorrekturOhneGrund = Webkern.Ablauf.Korrekturfrist.Vorgabe;
 
-    public static bool Erreicht(Mehrheit mehrheit, int ja, int nein) => ja > 0 && mehrheit switch
+    public static bool Erreicht(Mehrheit mehrheit, int ja, int nein) => Mehrheitsregel.Erreicht(mehrheit switch
     {
-        Mehrheit.Einfach => ja > nein,
-        Mehrheit.ZweiDrittel => 3 * ja >= 2 * (ja + nein),
-        Mehrheit.DreiViertel => 4 * ja >= 3 * (ja + nein),
-        _ => nein == 0,
-    };
+        Mehrheit.Einfach => Webkern.Abstimmungen.Mehrheit.Einfach,
+        Mehrheit.ZweiDrittel => Webkern.Abstimmungen.Mehrheit.ZweiDrittel,
+        Mehrheit.DreiViertel => Webkern.Abstimmungen.Mehrheit.DreiViertel,
+        _ => Webkern.Abstimmungen.Mehrheit.Einstimmig,
+    }, ja, nein);
 
     /// <summary>Gibt es höchstens so viele Bewerbungen wie Sitze, wird über alle gemeinsam mit Ja oder Nein abgestimmt.</summary>
     public static bool Blockwahl(int bewerbungen, int sitze) => bewerbungen <= sitze;
@@ -161,32 +162,7 @@ public static class Abstimmungsregeln
             return new(ja, ja ? personen.Select(p => p.Option).ToList() : [], [], 0);
         }
 
-        var reihe = personen.Where(p => p.Stimmen > 0).OrderByDescending(p => p.Stimmen).ToList();
-        if (reihe.Count == 0)
-        {
-            return new(false, [], personen.Select(p => p.Option).ToList(), n);
-        }
-
-        if (n == 1 && !relativ && 2 * reihe[0].Stimmen <= reihe.Sum(p => p.Stimmen))
-        {
-            // Stichwahl zwischen den beiden mit den meisten Stimmen, bei Gleichstand auf Platz zwei auch mit allen dort
-            var grenze = reihe[Math.Min(1, reihe.Count - 1)].Stimmen;
-            return new(false, [], reihe.Where(p => p.Stimmen >= grenze).Select(p => p.Option).ToList(), 1);
-        }
-
-        if (reihe.Count <= n)
-        {
-            return new(reihe.Count == n, reihe.Select(p => p.Option).ToList(), [], n - reihe.Count);
-        }
-
-        // Gleichstand an der Grenze: Nur um die strittigen Sitze wird noch einmal gewählt
-        var letzte = reihe[n - 1].Stimmen;
-        if (reihe[n].Stimmen < letzte)
-        {
-            return new(true, reihe.Take(n).Select(p => p.Option).ToList(), [], 0);
-        }
-
-        var sicher = reihe.Where(p => p.Stimmen > letzte).Select(p => p.Option).ToList();
-        return new(false, sicher, reihe.Where(p => p.Stimmen == letzte).Select(p => p.Option).ToList(), n - sicher.Count);
+        var wahl = Wahlauswertung.Auswerten(personen.Select(p => new Personenstimmen(p.Option, p.Stimmen)).ToList(), n, relativ);
+        return new(wahl.OffeneSitze == 0, wahl.Gewaehlt, wahl.Strittig, wahl.OffeneSitze);
     }
 }

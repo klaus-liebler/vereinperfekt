@@ -116,7 +116,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1202 | ✅ | Test ohne Geheimnisse |
 | WK-1203 | ✅ | Ankündigung, Zurückstellen, Einschränken |
 | WK-1204 | ✅ | `AusgabeprotokollTests` |
-| WK-1205 | ⚠️ | im Log stehen keine Personenkennungen; die geforderte Pseudonymfunktion fehlt |
+| WK-1205 | ✅ | `Pseudonym` aus webkern im Protokoll des Mailversands |
 | WK-1206 | ✅ | Freigabe auch für Vertretungen, Zugriffsprotokoll |
 | WK-1207 | ✅ | `Aufbewahrungsfristen` |
 | WK-1208 | ⚠️ | Foto-Einwilligung wird nur im Antrag erfasst, kein Widerruf gefunden |

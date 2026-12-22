@@ -1,7 +1,5 @@
-using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
 using VereinPerfekt.Domain.Gemeinsam;
+using Webkern.Kalender;
 
 namespace VereinPerfekt.Domain.Termine;
 
@@ -15,90 +13,30 @@ public static class Kalenderdatei
     /// <summary>Turniere haben kein Ende; im Kalender steht diese Dauer (mit Hinweis in der Beschreibung).</summary>
     public static readonly TimeSpan AngenommeneDauer = TimeSpan.FromHours(3);
 
-    private const int HoechstensOktette = 75;
-
     public static string Erzeugen(string name, IEnumerable<Kalendereintrag> eintraege, DateTimeOffset jetzt)
     {
         ArgumentNullException.ThrowIfNull(eintraege);
-        var sb = new StringBuilder();
-        foreach (var z in new[]
-                 {
-                     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VereinPerfekt//Kalender//DE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + Text(name),
-                     "X-WR-TIMEZONE:Europe/Berlin", "REFRESH-INTERVAL;VALUE=DURATION:PT1H", "X-PUBLISHED-TTL:PT1H",
-                 })
-        {
-            Zeile(sb, z);
-        }
-
-        foreach (var e in eintraege.OrderBy(e => e.Datum).ThenBy(e => e.Beginn).ThenBy(e => e.Id))
-        {
-            Zeile(sb, "BEGIN:VEVENT");
-            Zeile(sb, $"UID:{e.Id:N}@vereinperfekt");
-            Zeile(sb, "DTSTAMP:" + Utc(jetzt));
-            var beschreibung = e.Beschreibung;
-            if (e.Beginn is { } b)
-            {
-                var lokal = e.Datum.ToDateTime(b);
-                var beginn = new DateTimeOffset(lokal, Vereinszeit.Zone.GetUtcOffset(lokal));
-                Zeile(sb, "DTSTART:" + Utc(beginn));
-                if (e.Ende is { } ende)
-                {
-                    var bis = e.Datum.AddDays(ende < b ? 1 : 0).ToDateTime(ende);   // über Mitternacht
-                    Zeile(sb, "DTEND:" + Utc(new DateTimeOffset(bis, Vereinszeit.Zone.GetUtcOffset(bis))));
-                }
-                else
-                {
-                    Zeile(sb, "DTEND:" + Utc(beginn + AngenommeneDauer));
-                    beschreibung = $"{beschreibung}\nEnde nicht angegeben, {AngenommeneDauer.TotalHours:0} Stunden angenommen.".TrimStart('\n');
-                }
-            }
-            else
-            {
-                Zeile(sb, "DTSTART;VALUE=DATE:" + Tag(e.Datum));
-                Zeile(sb, "DTEND;VALUE=DATE:" + Tag(e.Datum.AddDays(1)));
-            }
-
-            Zeile(sb, "SUMMARY:" + Text(e.Titel));
-            if (!string.IsNullOrWhiteSpace(e.Ort))
-            {
-                Zeile(sb, "LOCATION:" + Text(e.Ort));
-            }
-
-            if (!string.IsNullOrWhiteSpace(beschreibung))
-            {
-                Zeile(sb, "DESCRIPTION:" + Text(beschreibung));
-            }
-
-            Zeile(sb, "END:VEVENT");
-        }
-
-        Zeile(sb, "END:VCALENDAR");
-        return sb.ToString();
+        return Kalenderausgabe.Erzeugen(new("-//VereinPerfekt//Kalender//DE", name, "Europe/Berlin", TimeSpan.FromHours(1)),
+            eintraege.OrderBy(e => e.Datum).ThenBy(e => e.Beginn).ThenBy(e => e.Id).Select(Termin), jetzt);
     }
 
-    private static string Utc(DateTimeOffset z) => z.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
-
-    private static string Tag(DateOnly d) => d.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-
-    private static string Text(string s) => s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace(";", "\\;", StringComparison.Ordinal)
-        .Replace(",", "\\,", StringComparison.Ordinal).Replace("\r", "", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
-
-    /// <summary>Faltet lange Zeilen nach höchstens 75 Oktetten (UTF-8), nie mitten in einem Zeichen.</summary>
-    private static void Zeile(StringBuilder sb, string zeile)
+    private static Kalendertermin Termin(Kalendereintrag e)
     {
-        var oktette = 0;
-        foreach (var r in zeile.EnumerateRunes())
+        var kennung = $"{e.Id:N}@vereinperfekt";
+        if (e.Beginn is not { } b)
         {
-            if (oktette + r.Utf8SequenceLength > HoechstensOktette)
-            {
-                sb.Append("\r\n ");
-                oktette = 1;
-            }
-
-            sb.Append(r.ToString());
-            oktette += r.Utf8SequenceLength;
+            return Kalendertermin.Ganztaegig(kennung, e.Titel, e.Datum, e.Datum) with { Ort = e.Ort, Beschreibung = e.Beschreibung };
         }
 
-        sb.Append("\r\n");
+        var beginn = Vereinszeit.Zeitpunkt(e.Datum.ToDateTime(b));
+        return e.Ende is { } ende
+            ? Kalendertermin.Um(kennung, e.Titel, beginn, Vereinszeit.Zeitpunkt(e.Datum.AddDays(ende < b ? 1 : 0).ToDateTime(ende))) with   // über Mitternacht
+            {
+                Ort = e.Ort, Beschreibung = e.Beschreibung,
+            }
+            : Kalendertermin.Um(kennung, e.Titel, beginn, beginn + AngenommeneDauer) with
+            {
+                Ort = e.Ort, Beschreibung = $"{e.Beschreibung}\nEnde nicht angegeben, {AngenommeneDauer.TotalHours:0} Stunden angenommen.".TrimStart('\n'),
+            };
     }
 }

@@ -11,6 +11,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
 using Webkern.Kalender;
+using Webkern.Zahlungen;
 
 namespace VereinPerfekt.Application.Finanzen;
 
@@ -444,8 +445,8 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var posten = await PostenAsync([id], abbruch);
         var personen = posten.Select(p => p.PersonId).ToList();
         var konten = await db.AlsStichtag<Auszahlungskonto>(tag, erstellt).AsNoTracking().Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, abbruch);
-        return ($"ueberweisung-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Ueberweisung(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto, posten.GroupBy(p => (p.BelegId, p.PersonId, p.Tag, p.Auslage)).Select(g =>
-            new SepaUeberweisung(g.Key.BelegId.ToString("N"), g.Sum(p => p.BetragCent), konten[g.Key.PersonId].Kontoinhaber, konten[g.Key.PersonId].Iban, konten[g.Key.PersonId].Bic, g.Key.Auslage is { } zweck ? $"Auslage {g.Key.Tag:dd.MM.yyyy}: {zweck}" : $"Abrechnung {g.Key.Tag:MM/yyyy}")).ToList()));
+        return ($"ueberweisung-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Ueberweisung(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto.Auftraggeber(), posten.GroupBy(p => (p.BelegId, p.PersonId, p.Tag, p.Auslage)).Select(g =>
+            new Ueberweisungsposten(g.Key.BelegId.ToString("N"), g.Sum(p => p.BetragCent), konten[g.Key.PersonId].Kontoinhaber, konten[g.Key.PersonId].Iban, konten[g.Key.PersonId].Bic, g.Key.Auslage is { } zweck ? $"Auslage {g.Key.Tag:dd.MM.yyyy}: {zweck}" : $"Abrechnung {g.Key.Tag:MM/yyyy}")).ToList()));
     }
 
     /// <summary>Bucht die Abbuchung vom Vereinskonto: Vergütung je Kostenstelle, jede Auslage einzeln.</summary>

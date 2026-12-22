@@ -113,12 +113,11 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         {
             Adresse = w.Eintrag.Adresse, Link = w.Eintrag.Link, Html = Gestaltet(gestaltet, w.Eintrag), Bilder = w.Eintrag is { Weg: Zustellweg.Mail, RundschreibenId: { } r } ? [.. bilder[r]] : [],
             Geraet = w.Geraet is { } g ? new(g.Endpunkt, g.P256dh, g.Auth) : null,
-            // Die letzten Stellen der Id sind zufällig, die ersten nur die Uhrzeit.
             Empfaengerkennung = w.Eintrag switch
             {
-                { EmpfaengerPersonId: { } p } => $"Person {p.ToString("N")[^6..]}",
-                { MitgliedsantragId: { } a } => $"Antrag {a.ToString("N")[^6..]}",
-                { BestellungId: { } b } => $"Bestellung {b.ToString("N")[^6..]}",
+                { EmpfaengerPersonId: { } p } => Webkern.Personen.Pseudonym.Person(p),
+                { MitgliedsantragId: { } a } => $"Antrag {Webkern.Personen.Pseudonym.Kurz(a)}",
+                { BestellungId: { } b } => $"Bestellung {Webkern.Personen.Pseudonym.Kurz(b)}",
                 _ => "unbekannt",
             },
         });
