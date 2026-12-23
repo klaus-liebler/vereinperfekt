@@ -16,8 +16,8 @@
     {
         <p>Zur Wahl stehen: @string.Join(", ", Abstimmung.Optionen.Where(o => !o.Waehlbar).Select(o => o.Name))</p>
     }
-    <button type="submit" disabled="@(gewaehlt.Count == 0)">Geheim abstimmen</button>
-    <p class="fussnote">Gespeichert wird nur, dass Sie abgestimmt haben, nicht wie. Ändern lässt sich die Stimme danach nicht.</p>
+    <button type="submit" disabled="@(gewaehlt.Count == 0)" data-coreperfect-rueckfrage="Stimme jetzt abgeben? Danach lässt sie sich nicht mehr ändern.">Geheim abstimmen</button>
+    <p class="fussnote">Die Stimme wird ohne Ihren Namen gespeichert, daneben steht nur, dass Sie abgestimmt haben. Wer die Datenbank des Servers verwaltet, könnte beides während der Abstimmung noch zuordnen. Ändern lässt sich die Stimme danach nicht.</p>
 </form>
 
 @code {

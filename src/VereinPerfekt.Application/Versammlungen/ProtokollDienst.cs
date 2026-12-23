@@ -60,7 +60,7 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             db.Add(b);
             var punkt = a.Punkte.Single(p => p.Abstimmungen.Any(y => y.Id == x));
             // Wen ein Gremium in ein Amt holt, ist eine Personalangelegenheit, auch wenn nur mit Ja oder Nein abgestimmt wurde
-            if ((vertraulich.GetValueOrDefault(punkt.Id) ?? (gremium && punkt.Art == Punktart.Wahl ? new Vertraulichkeit { Thema = Vertraulichkeitsthema.Personal } : null)) is { } v)
+            if ((vertraulich.GetValueOrDefault(punkt.Id) ?? (gremium && punkt.Art.IstWahl() ? new Vertraulichkeit { Thema = Vertraulichkeitsthema.Personal } : null)) is { } v)
             {
                 BeschlussDienst.Uebernehmen(db, b, v, vorgang);
             }

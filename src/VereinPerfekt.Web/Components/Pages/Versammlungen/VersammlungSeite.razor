@@ -7,6 +7,7 @@
 @using VereinPerfekt.Web.Components.Pages.Veranstaltungen
 @inject VersammlungsDienst Dienst
 @inject BeschlussDienst Beschluesse
+@inject VereinPerfekt.Application.Verein.VereinsprofilDienst Profile
 
 @* Vorbereitung: Angaben, Tagesordnung, Anträge, Einladung (UC-1201, UC-1202, UC-1408). *@
 <PageTitle>@(a?.Angaben.Name ?? "Versammlung") – VereinPerfekt</PageTitle>
@@ -44,7 +45,7 @@
 
     <Abschnitt Titel="Tagesordnung" Kennung="tagesordnung">
         <Aktionen>
-            @if (a.Aendern.Erlaubt) { <Dialogfenster Knopf="Punkt" Titel="Punkt ergänzen" Neu><Punktformular Speichern="(art, titel, text) => TunAsync(() => Dienst.PunktAnlegenAsync(Id, art, titel, text))" /></Dialogfenster> }
+            @if (a.Aendern.Erlaubt) { <Dialogfenster Knopf="Punkt" Titel="Punkt ergänzen" Neu><Punktformular Partei="partei" Speichern="(art, titel, text) => TunAsync(() => Dienst.PunktAnlegenAsync(Id, art, titel, text))" /></Dialogfenster> }
         </Aktionen>
         <ChildContent>
             <Datentabelle Bezeichnung="Tagesordnung" Zeilen="a.Punkte" Schluessel="p => p.Id" Kennung="t" Ausgabename="Tagesordnung" Leer="Noch keine Punkte.">
@@ -195,7 +196,7 @@
             @switch (d.Was)
             {
                 case Punktdialog.Aendern:
-                    <Punktformular Punkt="d.Punkt" Speichern="(art, titel, text) => TunAsync(() => Dienst.PunktAendernAsync(d.Punkt.Id, art, titel, text))" />
+                    <Punktformular Punkt="d.Punkt" Partei="partei" Speichern="(art, titel, text) => TunAsync(() => Dienst.PunktAendernAsync(d.Punkt.Id, art, titel, text))" />
                     break;
                 case Punktdialog.Unterlage:
                     <label>PDF oder Bild <InputFile OnChange="e => UnterlageAsync(d.Punkt.Id, e)" accept=".pdf,image/jpeg,image/png" /></label>
@@ -225,6 +226,7 @@
     private string? absage, ablehnung, einladungsgrund;
     private TimeOnly? rahmenBeginn;
     private Vertraulichkeitsauswahl? auswahl;
+    private bool partei;
     private IReadOnlyDictionary<Guid, Vertraulichkeitsangabe> vertraulich = new Dictionary<Guid, Vertraulichkeitsangabe>();
 
     [Parameter] public Guid Id { get; set; }
@@ -258,6 +260,7 @@
         if (neu.Vorbereiten.Erlaubt && neu.Stand != Versammlungsstand.Abgesagt)
         {
             auswahl ??= await Beschluesse.AuswahlAsync();
+            partei = (await Profile.ProfilAsync(neu.Angaben.Datum)).Vorlage.Art == VereinPerfekt.Domain.Verein.Vereinsart.Partei;
             vertraulich = await Beschluesse.VertraulichePunkteAsync(Id);
         }
 

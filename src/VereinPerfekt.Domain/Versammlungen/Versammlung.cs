@@ -59,6 +59,16 @@ public enum Punktart
     [Description("Satzungsänderung")]
     Satzungsaenderung,
     Verschiedenes,
+
+    /// <summary>Nur bei Parteien: Personen für eine öffentliche Wahl aufstellen; abgestimmt wird nur mit Stimmzetteln aus Papier (⚑ § 17 PartG, § 21 BWahlG und die Kommunalwahlgesetze).</summary>
+    [Description("Aufstellung für eine öffentliche Wahl")]
+    Aufstellung,
+}
+
+public static class Punktarten
+{
+    /// <summary>Es stehen Personen zur Wahl, nicht ein Wortlaut.</summary>
+    public static bool IstWahl(this Punktart art) => art is Punktart.Wahl or Punktart.Aufstellung;
 }
 
 public enum Punktstand

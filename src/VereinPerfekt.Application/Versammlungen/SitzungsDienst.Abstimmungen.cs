@@ -1,3 +1,4 @@
+using Umfrageregeln = CorePerfect.Abstimmungen.Umfrageregeln;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -75,8 +76,14 @@ public sealed partial class SitzungsDienst
     public async Task<NaechsteSchritte> AbstimmungEroeffnenAsync(Guid punktId, Abstimmungsentwurf e, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(e);
-        var versammlung = await db.Q<Tagesordnungspunkt>().Where(p => p.Id == punktId && p.BeendetDurchId == null && p.Stand != Punktstand.Vertagt).Select(p => (Guid?)p.VersammlungId).FirstOrDefaultAsync(abbruch)
-                          ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Punkt gibt es nicht oder er ist vertagt.");
+        var punkt = await db.Q<Tagesordnungspunkt>().Where(p => p.Id == punktId && p.BeendetDurchId == null && p.Stand != Punktstand.Vertagt).Select(p => new { p.VersammlungId, p.Art }).FirstOrDefaultAsync(abbruch)
+                    ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Punkt gibt es nicht oder er ist vertagt.");
+        var versammlung = punkt.VersammlungId;
+        if (punkt.Art == Punktart.Aufstellung && e.Verfahren != Abstimmungsverfahren.Papier)
+        {
+            throw new FachlicherFehler("NUR_AUF_PAPIER", "Wer für eine öffentliche Wahl aufgestellt wird, wird geheim mit Stimmzetteln aus Papier gewählt.", "Verfahren „Stimmzettel aus Papier“ wählen");
+        }
+
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre(versammlung), abbruch);
         var g = await LaufendAsync(versammlung, abbruch);
@@ -85,6 +92,11 @@ public sealed partial class SitzungsDienst
         if (saal.Stimmen() < noetig)
         {
             throw new FachlicherFehler("NICHT_BESCHLUSSFAEHIG", $"Die Versammlung ist nicht beschlussfähig: {saal.Stimmen()} von {noetig} nötigen Stimmen sind da.", "Anwesende anmelden oder den Punkt vertagen");
+        }
+
+        if (e.Verfahren == Abstimmungsverfahren.Elektronisch && saal.Stimmen() < Umfrageregeln.MindestensAnonym)
+        {
+            throw new FachlicherFehler("ZU_WENIGE_STIMMEN", $"Geheim am Handy geht erst ab {Umfrageregeln.MindestensAnonym} Stimmen, jetzt sind {saal.Stimmen()} da. Sonst verrät schon das Ergebnis, wer wie gestimmt hat.", "Mit Stimmzetteln aus Papier abstimmen");
         }
 
         if (await (from a in db.Q<Abstimmung>()
@@ -209,10 +221,13 @@ public sealed partial class SitzungsDienst
         await transaktion.CommitAsync(abbruch);
 
         // Kein Ereignis: Wie viele abgestimmt haben, fragt nur die Seite der Leitung nach.
-        return NaechsteSchritte.Mit("Ihre Stimme ist gezählt. Wie Sie gestimmt haben, ist nicht gespeichert.");
+        return NaechsteSchritte.Mit("Ihre Stimme ist gezählt. Sie ist ohne Ihren Namen gespeichert.");
     }
 
-    /// <summary>Beendet eine Abstimmung. Am Handy zählt das Programm, sonst trägt die Leitung die gezählten Stimmen ein.</summary>
+    /// <summary>
+    /// Beendet eine Abstimmung. Am Handy zählt das Programm, sonst trägt die Leitung die gezählten Stimmen ein. Kamen am Handy weniger als
+    /// <see cref="Umfrageregeln.MindestensAnonym"/> Stimmen, gilt die Abstimmung nicht und niemand erfährt die Zahlen.
+    /// </summary>
     public async Task<NaechsteSchritte> AbstimmungBeendenAsync(Guid abstimmungId, IReadOnlyDictionary<Guid, int> gezaehlt, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(gezaehlt);
@@ -233,6 +248,14 @@ public sealed partial class SitzungsDienst
             var zettel = await db.Q<Stimmzettel>().Where(z => z.AbstimmungsoptionId != null && ids.Contains(z.AbstimmungsoptionId.Value)).ToListAsync(abbruch);
             zahlen = alle.Where(o => Waehlbar(a, alle, o)).ToDictionary(o => o.Id, o => zettel.Count(z => z.AbstimmungsoptionId == o.Id));
             db.RemoveRange(zettel);
+            if (await db.Q<Stimmvermerk>().CountAsync(v => v.AbstimmungId == abstimmungId, abbruch) < Umfrageregeln.MindestensAnonym)
+            {
+                a.BeendetVon(db.NeuerVorgang("Abstimmung verworfen", ausfuehrung, zeit, $"weniger als {Umfrageregeln.MindestensAnonym} Stimmen am Handy"));
+                await db.SaveChangesAsync(abbruch);
+                await transaktion.CommitAsync(abbruch);
+                ereignisse.Melden(versammlung);
+                return NaechsteSchritte.Mit($"Es kamen weniger als {Umfrageregeln.MindestensAnonym} Stimmen. Die Zahlen bleiben geheim, die Abstimmung gilt nicht. Bitte mit Stimmzetteln aus Papier wiederholen.");
+            }
         }
         else
         {

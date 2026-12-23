@@ -8,7 +8,15 @@
         <p class="hinweis">Wer entlastet wird, stimmt nicht mit ab (§ 34 BGB). Am einfachsten geht das mit Handzeichen.</p>
     }
     <label>@(Wahl ? "Was wird gewählt?" : "Wortlaut des Beschlusses") <textarea rows="3" maxlength="4000" required @bind="text"></textarea></label>
-    <label>Verfahren <select @bind="verfahren">@foreach (var v in Enum.GetValues<Abstimmungsverfahren>()) { <option value="@v">@Anzeige.Text(v)</option> }</select></label>
+    <label>Verfahren <select @bind="verfahren">@foreach (var v in Enum.GetValues<Abstimmungsverfahren>().Where(v => Punkt.Art != Punktart.Aufstellung || v == Abstimmungsverfahren.Papier)) { <option value="@v">@Anzeige.Text(v)</option> }</select></label>
+    @if (Punkt.Art == Punktart.Aufstellung)
+    {
+        <p class="fussnote">Bei der Aufstellung für eine öffentliche Wahl sind nur Stimmzettel aus Papier möglich.</p>
+    }
+    else if (verfahren == Abstimmungsverfahren.Elektronisch)
+    {
+        <p class="fussnote">Geheim am Handy geht ab @CorePerfect.Abstimmungen.Umfrageregeln.MindestensAnonym Stimmen. Kommen am Ende weniger zusammen, bleiben die Zahlen geheim und die Abstimmung gilt nicht.</p>
+    }
     @if (Wahl)
     {
         <label>Zahl der Sitze <input type="number" min="1" max="50" class="schmal" @bind="sitze" /></label>
@@ -39,11 +47,12 @@
 
     [Parameter] public EventCallback<Abstimmungsentwurf> Eroeffnen { get; set; }
 
-    private bool Wahl => Punkt.Art == Punktart.Wahl;
+    private bool Wahl => Punkt.Art.IstWahl();
 
     protected override void OnInitialized()
     {
         text = Punkt.Titel;
+        verfahren = Punkt.Art == Punktart.Aufstellung ? Abstimmungsverfahren.Papier : verfahren;
         mehrheit = Punkt.Art == Punktart.Satzungsaenderung ? Mehrheit.DreiViertel : Mehrheit.Einfach;   // ⚑ § 33 Abs. 1 BGB, wenn die Satzung nichts anderes sagt
     }
 

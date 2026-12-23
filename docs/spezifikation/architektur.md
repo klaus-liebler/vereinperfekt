@@ -325,7 +325,9 @@ Das Ergebnis einer Abstimmung rechnet `Abstimmungsregeln`, gespeichert sind nur 
 
 **Geheime Abstimmung (FA-1202):** Vermerk und Zettel haben zufällige Ids und keinen Zeitpunkt. Am Ende bleiben nur die Summen, die Zettel werden gelöscht.
 Grenze: Solange die Abstimmung läuft, entstehen Vermerk und Zettel in derselben Datenbanktransaktion; wer direkten Zugriff auf den Datenbankserver hat, könnte sie
-in dieser Zeit (und in Sicherungen aus dieser Zeit) einander zuordnen. Für Wahlen mit hohem Schutzbedarf bleibt der Papierzettel (⚑ prüfen).
+in dieser Zeit (und in Sicherungen aus dieser Zeit) einander zuordnen. Nachgewiesen am 23.12.2026: Über die Transaktionsnummer (`xmin`) ließen sich in einer Probe alle
+fünf Stimmen zuordnen; der Stimmzettel am Handy sagt das. Dasselbe gilt für anonyme Umfragen. Der Umbau mit verdeckter Unterschrift ist beschlossen. Bis dahin gehören Wahlen mit
+hohem Schutzbedarf auf Papier (⚑ prüfen).
 
 **Protokoll und Beschlüsse:** `ProtokollDienst` erzeugt die PDF aus Mitschrift und Ergebnissen; angenommene Beschlüsse kommen dabei in die Sammlung (`BeschlussDienst`,
 `/beschluesse`). Danach lässt sich das Ergebnis nicht mehr berichtigen. Beschlüsse eines Gremiums lesen alle Mitglieder, außer sie sind

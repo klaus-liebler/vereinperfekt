@@ -24,7 +24,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
 | FA-1201 | Regeln aus der Satzung (Modul 13): Einladungsfrist, -form, Beschlussfähigkeit, Mehrheiten (einfach, 2/3, 3/4 für Satzung/Zweck ⚑ § 33 BGB), Stimmrecht, Vollmachten, hybride/virtuelle Versammlung (§ 32 Abs. 2 BGB ⚑) | Muss | 1 |
-| FA-1202 | Geheime Abstimmung: Stimmvermerk (hat abgestimmt) und Stimmzettel getrennt gespeichert, ohne Verbindung (Muster aus FraktionPerfekt) | Muss | 1 |
+| FA-1202 | Geheime Abstimmung: Stimmvermerk (hat abgestimmt) und Stimmzettel getrennt gespeichert, ohne Verbindung (Muster aus FraktionPerfekt). Am Handy erst ab 5 Stimmen: Sind beim Eröffnen weniger im Saal, geht nur Papier; kommen am Ende weniger zusammen, bleiben die Zahlen geheim und die Abstimmung gilt nicht. Punktart „Aufstellung für eine öffentliche Wahl“ (nur bei Parteien): nur mit Stimmzetteln aus Papier ⚑ (Klaus, 23.12.2026). **Offen:** echte Trennung von Person und Stimme, Prüfcode und Nachzählung, siehe Grenze in der [Architektur](../../architektur.md) | Muss | 1 |
 | FA-1203 | Tagesordnung mit Vorlagen (Berichte, Entlastung, Wahlen, Anträge), Unterlagen je TOP, vertagte TOPs wandern in die nächste Einladung | Muss | 1 |
 | FA-1204 | Versammlungsleitung-Ansicht am Beamer (Modul 9): aktueller TOP, Abstimmungsfrage, Ergebnis | Soll | 2 |
 | FA-1205 | Protokoll als PDF mit Signatur der Unterzeichnenden (Signatur im Browser, Muster SchulPerfekt FA-2107) | Soll | 2 |

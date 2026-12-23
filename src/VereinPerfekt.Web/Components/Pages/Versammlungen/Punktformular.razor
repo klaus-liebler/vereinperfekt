@@ -3,12 +3,16 @@
 
 @* Punkt der Tagesordnung, beim Ergänzen und Ändern gleich. *@
 <form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
-    <label>Art <select @bind="art">@foreach (var x in Enum.GetValues<Punktart>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+    <label>Art <select @bind="art">@foreach (var x in Enum.GetValues<Punktart>().Where(x => x != Punktart.Aufstellung || Partei || Punkt?.Art == x)) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
     <label>Titel <input maxlength="200" required @bind="titel" /></label>
     <label>Erläuterung für die Einladung (freiwillig) <textarea rows="3" maxlength="4000" @bind="text"></textarea></label>
     @if (art == Punktart.Satzungsaenderung)
     {
         <p class="fussnote">Nennen Sie hier, welche Paragraphen sich ändern sollen, und legen Sie den neuen Wortlaut als Unterlage dazu. Sonst ist der Beschluss anfechtbar.</p>
+    }
+    else if (art == Punktart.Aufstellung)
+    {
+        <p class="fussnote">Abgestimmt wird hier nur mit Stimmzetteln aus Papier.</p>
     }
     <button type="submit">@(Punkt is null ? "Ergänzen" : "Speichern")</button>
 </form>
@@ -20,6 +24,9 @@
 
     /// <summary>Leer = neuer Punkt.</summary>
     [Parameter] public Punktzeile? Punkt { get; set; }
+
+    /// <summary>Nur Parteien stellen Personen für öffentliche Wahlen auf.</summary>
+    [Parameter] public bool Partei { get; set; }
 
     [Parameter, EditorRequired] public Func<Punktart, string, string?, Task<bool>> Speichern { get; set; } = default!;
 

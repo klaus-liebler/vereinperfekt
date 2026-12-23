@@ -136,7 +136,7 @@
                     @if (p.ZuSpaet && !a.Punkte.All(x => x.ZuSpaet)) { <p class="hinweis">Dieser Punkt stand nicht rechtzeitig in der Einladung. Beschlüsse dazu sind anfechtbar.</p> }
                     @if (p.Stand != Punktstand.Vertagt && a.OffeneAbstimmung is null)
                     {
-                        <Dialogfenster Klasse="leise"><Kopf>@(p.Art == Punktart.Wahl ? "Wahl eröffnen" : "Abstimmen lassen")</Kopf><ChildContent>
+                        <Dialogfenster Klasse="leise"><Kopf>@(p.Art.IstWahl() ? "Wahl eröffnen" : "Abstimmen lassen")</Kopf><ChildContent>
                             <Abstimmungseingabe Punkt="p" Bewerbbare="bewerbbare" Aemter="aemter" Eroeffnen="e => AusfuehrenAsync(() => Dienst.AbstimmungEroeffnenAsync(p.Id, e))" />
                         </ChildContent></Dialogfenster>
                     }
