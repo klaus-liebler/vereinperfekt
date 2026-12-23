@@ -555,6 +555,9 @@ main.leer:has(.anm-breit) { max-width: 1200px; }
 
 /* Wappen (FA-815) */
 .wappen { width: 1.5em; height: 1.5em; object-fit: contain; vertical-align: -.4em; }
+/* In Tabellen hängend einrücken: Die zweite Zeile eines langen Namens beginnt unter dem Namen, nicht unter dem Wappen. */
+:is(#inhalt, body) :is(th, td):has(> .wappen) { padding-left: 2.75em; text-indent: -2em; }
+:is(th, td) > .wappen { margin-inline-end: .2em; }
 .zeichenkopf { display: flex; align-items: center; gap: .75rem; }
 .zeichenkopf .wappen { width: 4rem; height: 4rem; }
 .zeichenpflege { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-block: .75rem; }
