@@ -193,7 +193,7 @@ public static class Demodaten
         Konzert(db, tag, verein, jonas, anna);
         Shop(db, tag, verein, bernd, anna, mats);
         Inventar(db, tag, jonas, anna, eJugend);
-        Verguetung(db, tag, inklusionsteam, tischtennis, ute, petra, nina, lena);
+        Verguetung(db, tag, feldschutz, inklusionsteam, tischtennis, ute, petra, nina, lena);
         Jahresplan(db, tag, vorstand, fussball, tischtennis, inklusion, ute, bernd);
         Verbaende(db, tag, jonas, anna, mats, verein, [fussball, tischtennis, schach], bernd, ute);
         Sponsoren(db, tag, ute, bernd, inklusionsteam);
@@ -925,7 +925,7 @@ public static class Demodaten
     }
 
     /// <summary>Vergütung: Nina Rolfes hat den Vormonat noch nicht abgerechnet, Lena Kemper wartet auf die Freigabe, der Monat davor ist freigegeben.</summary>
-    private static void Verguetung(Datenbank db, DateOnly tag, Guid inklusionsteam, Guid tischtennis, Guid ute, Guid petra, Guid nina, Guid lena)
+    private static void Verguetung(Datenbank db, DateOnly tag, IFeldschutz? feldschutz, Guid inklusionsteam, Guid tischtennis, Guid ute, Guid petra, Guid nina, Guid lena)
     {
         // Umfragen (UC-407): ein Termin für die Gruppe und eine anonyme Frage an die Abteilung Tischtennis
         var gefragt = V(db, "Umfrage gestartet", Zeitpunkt(tag.AddDays(-2)), nina);
@@ -936,12 +936,16 @@ public static class Demodaten
             db.Add(Neu(new Umfragepunkt { UmfrageId = saison.Id, Reihenfolge = reihe, Tag = tag.AddDays(tage), Beginn = um }, gefragt));
         }
 
-        var anonym = V(db, "Umfrage gestartet", Zeitpunkt(tag.AddDays(-3)), lena);
-        var zeiten = Neu(new Umfrage { EinheitId = tischtennis, Titel = "Wie zufrieden seid ihr mit den Trainingszeiten?", Art = Umfrageart.Auswahl, Anonym = true, Frist = tag.AddDays(4) }, anonym);
-        db.Add(zeiten);
-        foreach (var (reihe, text) in new[] { (1, "Passt gut"), (2, "Lieber früher"), (3, "Lieber später") })
+        if (feldschutz is not null)   // der Schlüssel der Urne liegt verschlüsselt (WK-1121)
         {
-            db.Add(Neu(new Umfragepunkt { UmfrageId = zeiten.Id, Reihenfolge = reihe, Bezeichnung = text }, anonym));
+            var anonym = V(db, "Umfrage gestartet", Zeitpunkt(tag.AddDays(-3)), lena);
+            var zeiten = Neu(new Umfrage { EinheitId = tischtennis, Titel = "Wie zufrieden seid ihr mit den Trainingszeiten?", Art = Umfrageart.Auswahl, Anonym = true, Frist = tag.AddDays(4) }, anonym);
+            db.Add(zeiten);
+            foreach (var (reihe, text) in new[] { (1, "Passt gut"), (2, "Lieber früher"), (3, "Lieber später") })
+            {
+                db.Add(Neu(new Umfragepunkt { UmfrageId = zeiten.Id, Reihenfolge = reihe, Bezeichnung = text }, anonym));
+            }
+            new Application.Versammlungen.Wahlurne(db, feldschutz).Aufstellen(anonym, umfrage: zeiten.Id);
         }
 
         // Bleibt liegen: zeigt die Weitergabe an den Vorstand (UC-1801)

@@ -42,7 +42,8 @@ public class DatenmodellTests
 
     /// <summary>Dateien: ein unteilbarer Wert, keine Liste. Jede weitere Spalte hier einzeln nennen und begründen.</summary>
     private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt", "Buchungsbeleg.Inhalt", "Zuwendungsbestaetigung.Inhalt", "Pruefbericht.Inhalt", "Versammlungsunterlage.Inhalt", "Versammlungsprotokoll.Inhalt",
-        "Klang.Inhalt", "Bild.Inhalt", "Rechnung.Inhalt", "Dateiversion.Inhalt"];
+        "Klang.Inhalt", "Bild.Inhalt", "Rechnung.Inhalt", "Dateiversion.Inhalt",
+        "Stimmurne.OeffentlicherSchluessel", "Stimmurne.GeheimerSchluessel", "Stimmvermerk.Verdeckt", "Stimmvermerk.Unterschrift", "Stimmnachweis.Nummer", "Stimmnachweis.Unterschrift"];   // Schlüssel und Unterschriften (WK-1121)
 
     private static Zeitlichkeitsart Art(Type t) => t.GetCustomAttribute<ZeitlichkeitAttribute>()!.Art;
 
@@ -51,7 +52,7 @@ public class DatenmodellTests
 
     /// <summary>Unterzeilen eines Ereignisses, die dessen Vorgang teilen (gehören zu genau einer Zeile mit Vorgang).</summary>
     private static readonly HashSet<string> Unterzeilen = ["Abrechnungsposition", "Abwesenheitsreihe", "Antragsabteilung", "Antragseinwilligung", "Bestaetigungsposition", "Checklistenpunkt", "Einladungsempfaenger", "Forderungsposition", "Frageaufteilung", "Fragefilter", "Fremdtabellenzeile", "Gruppeneinteilung", "Importspalte", "Kassenzaehlung", "Kontoumsatz", "Lastschrift", "Losentscheidplatz", "Nachrichtenempfaenger", "Rundschreibenbild",
-        "Stimmvermerk", "Stimmzettel"];   // bewusst ohne Vorgang: geheime Wahl (FA-1202)
+        "Stimmvermerk", "Stimmnachweis", "Stimmzettel", "Stimmkreuz"];   // bewusst ohne Vorgang: geheime Wahl (FA-1202)
 
     [Fact]
     public void Jede_Tabelle_hat_eine_ehrliche_Zeitlichkeit()

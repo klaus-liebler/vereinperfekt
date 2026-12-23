@@ -101,7 +101,7 @@ for (const a of aufnahmen) {
       const ok = await js(`(() => { const z = ${JSON.stringify(k)};
         const text = b => { const c = b.cloneNode(true); c.querySelectorAll('i,.rzi,.material-icons,svg').forEach(x => x.remove()); return (c.textContent || b.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().replace(/^\\+ /, ''); };
         const sichtbar = b => b.getClientRects().length > 0;
-        const b = [...document.querySelectorAll('button,a,summary,[role=tab],label')].find(b => sichtbar(b) && text(b).startsWith(z))
+        const b = [...document.querySelectorAll('dialog[open] button'), ...document.querySelectorAll('button,a,summary,[role=tab],label')].find(b => sichtbar(b) && text(b).startsWith(z))
           ?? [...document.querySelectorAll('li,td,.rz-dropdown,[role=option]')].find(b => sichtbar(b) && text(b) === z);
         if (!b) return false; b.click(); return true; })()`);
       if (!ok) {

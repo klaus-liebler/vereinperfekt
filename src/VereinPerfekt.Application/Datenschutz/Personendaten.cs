@@ -116,7 +116,7 @@ public static class Personendaten
         new("Einladungsempfaenger", "PersonId", "Einladungen zu Versammlungen", Umgang.Behalten),
         new("Einladungsempfaenger", "FuerPersonId", "Einladungen für Angehörige", Umgang.Behalten),
         new("Abstimmungsoption", "PersonId", "Kandidaturen", Umgang.Behalten),
-        new("Stimmvermerk", "PersonId", "Abgegebene Stimmen und anonyme Umfragen (nur dass, nicht wie)", Umgang.Behalten),
+        new("Stimmvermerk", "PersonId", "Stimmzettel für geheime Abstimmungen und anonyme Umfragen (nur dass, nicht wie)", Umgang.Behalten),
         new("Umlaufstimme", "PersonId", "Stimmen im Umlaufverfahren", Umgang.Behalten),
         new("Vertraulichkeit", "PersonId", "Darf vertrauliche Beschlüsse lesen", Umgang.Behalten),
 

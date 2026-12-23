@@ -1,55 +1,28 @@
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Versammlungen
 
-@* Stimmzettel am Handy (FA-1202): bei mehreren Sitzen Kästchen, sonst genau eine Antwort. *@
-<form class="formular" @onsubmit="() => Abgeben.InvokeAsync(gewaehlt)" @onsubmit:preventDefault>
-    <fieldset>
-        <legend>@(MitName ? $"Stimme von {Fuer.Name}" : "Ihre Stimme")@(mehrere ? $": höchstens {Abstimmung.Sitze} ankreuzen" : "")</legend>
-        @foreach (var o in Abstimmung.Optionen.Where(o => o.Waehlbar))
-        {
-            <label class="auswahl" @key="o.Id">
-                <input type="@(mehrere ? "checkbox" : "radio")" name="stimme-@Abstimmung.Id-@Fuer.PersonId" checked="@gewaehlt.Contains(o.Id)" @onchange="_ => Ankreuzen(o)" /> @o.Name
-            </label>
-        }
-    </fieldset>
+@* Geheimer Stimmzettel am Handy (FA-1202, WK-1121): Was angekreuzt ist, erfährt diese Seite nie. *@
+<Geheimzettel Kennung="@($"{Abstimmung.Id:N}-{Fuer.PersonId:N}")" Bezeichnung="@Bezeichnung" Optionen="Abstimmung.Optionen.Where(o => o.Waehlbar).Select(o => new Zetteloption(o.Id, o.Name, o.Art != Optionsart.Person)).ToList()"
+              Hoechstens="@(Abstimmung.Auswahl ? Abstimmung.Sitze ?? 1 : 1)" Schluessel="Urne.Schluessel" Adresse="@($"stimme/{Urne.Id}")" Ausgegeben="Urne.Fuer.Contains(Fuer.PersonId)" Frueh="Frueh" Unterschreiben="Unterschreiben">
     @if (!Abstimmung.Auswahl && Abstimmung.Sitze is not null)
     {
         <p>Zur Wahl stehen: @string.Join(", ", Abstimmung.Optionen.Where(o => !o.Waehlbar).Select(o => o.Name))</p>
     }
-    <button type="submit" disabled="@(gewaehlt.Count == 0)" data-coreperfect-rueckfrage="Stimme jetzt abgeben? Danach lässt sie sich nicht mehr ändern.">Geheim abstimmen</button>
-    <p class="fussnote">Die Stimme wird ohne Ihren Namen gespeichert, daneben steht nur, dass Sie abgestimmt haben. Wer die Datenbank des Servers verwaltet, könnte beides während der Abstimmung noch zuordnen. Ändern lässt sich die Stimme danach nicht.</p>
-</form>
+</Geheimzettel>
 
 @code {
-    private readonly HashSet<Guid> gewaehlt = [];
-
     [Parameter, EditorRequired] public Abstimmungsansicht Abstimmung { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Urnenansicht Urne { get; set; } = default!;
 
     [Parameter, EditorRequired] public Personenwahl Fuer { get; set; } = default!;
 
     [Parameter] public bool MitName { get; set; }
 
-    [Parameter] public EventCallback<IReadOnlyCollection<Guid>> Abgeben { get; set; }
+    /// <summary>Stimmzettel gleich holen; nicht bei der Leitung, deren Rechner oft am Beamer hängt.</summary>
+    [Parameter] public bool Frueh { get; set; }
 
-    private bool mehrere => Abstimmung.Auswahl && Abstimmung.Sitze > 1;
+    [Parameter, EditorRequired] public Func<byte[], Task<byte[]>> Unterschreiben { get; set; } = default!;
 
-    private void Ankreuzen(Optionszeile o)
-    {
-        if (mehrere && gewaehlt.Remove(o.Id))
-        {
-            return;
-        }
-
-        // Enthaltung und Personen schließen sich aus
-        if (!mehrere || o.Art != Optionsart.Person)
-        {
-            gewaehlt.Clear();
-        }
-        else
-        {
-            gewaehlt.RemoveWhere(g => Abstimmung.Optionen.Any(x => x.Id == g && x.Art != Optionsart.Person));
-        }
-
-        gewaehlt.Add(o.Id);
-    }
+    private string Bezeichnung => $"{(MitName ? $"Stimme von {Fuer.Name}" : "Ihre Stimme")}{(Abstimmung.Auswahl && Abstimmung.Sitze > 1 ? $": höchstens {Abstimmung.Sitze} ankreuzen" : "")}";
 }

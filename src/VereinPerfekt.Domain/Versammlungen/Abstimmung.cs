@@ -96,35 +96,6 @@ public class Abstimmungsoption : Arbeitsdatensatz
     public bool? Angenommen { get; set; }
 }
 
-/// <summary>Wer geheim abgestimmt oder eine anonyme Umfrage beantwortet hat, ohne Zeitpunkt und ohne Verweis auf den Stimmzettel (FA-1202, FA-408).</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Stimmvermerk
-{
-    public Guid Id { get; set; } = Guid.NewGuid();
-
-    /// <summary>Entweder Abstimmung oder Umfrage.</summary>
-    public Guid? AbstimmungId { get; set; }
-
-    public Guid? UmfrageId { get; set; }
-
-    public Guid PersonId { get; set; }
-}
-
-/// <summary>
-/// Stimme ohne Person und Zeitpunkt (FA-1202). Die Id ist zufällig statt zeitlich sortierbar. Beim Ende der Abstimmung bleibt nur die Zahl je Antwort;
-/// die Stimmzettel werden gelöscht, damit auch die Reihenfolge der Speicherung nichts mehr verrät.
-/// </summary>
-[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
-public class Stimmzettel
-{
-    public Guid Id { get; set; } = Guid.NewGuid();
-
-    /// <summary>Entweder die Antwort einer Abstimmung oder einer Umfrage.</summary>
-    public Guid? AbstimmungsoptionId { get; set; }
-
-    public Guid? UmfragepunktId { get; set; }
-}
-
 /// <param name="Option">Antwort oder Person.</param>
 /// <param name="Art">Art der Antwort.</param>
 /// <param name="Stimmen">Gezählte Stimmen.</param>

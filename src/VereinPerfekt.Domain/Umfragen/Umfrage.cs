@@ -60,7 +60,7 @@ public class Umfragepunkt : Arbeitsdatensatz
     public Vorgang? FestgelegtDurch { get; set; }
 }
 
-/// <summary>Antwort eines Mitglieds, änderbar bis zur Frist. Wer für ein Kind geantwortet hat, steht im Vorgang. Anonyme Umfragen nutzen <see cref="Versammlungen.Stimmvermerk"/>.</summary>
+/// <summary>Antwort eines Mitglieds, änderbar bis zur Frist. Wer für ein Kind geantwortet hat, steht im Vorgang. Anonyme Umfragen nutzen eine <see cref="Versammlungen.Stimmurne"/>.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Umfrageantwort : Arbeitsdatensatz
 {

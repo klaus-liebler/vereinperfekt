@@ -1,3 +1,4 @@
+using CorePerfect.Stimmgeheimnis;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
@@ -25,7 +26,9 @@ public class SitzungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private static FesteZeit Zeit(DateOnly tag, int stunde, int minute = 0) => new(new DateTimeOffset(tag.ToDateTime(new(stunde, minute)), TimeSpan.Zero));
 
     private static async Task<SitzungsDienst> DienstAsync(PostgresDatenbank db, string kennung, DateOnly tag, int stunde = 17, int minute = 0) =>
-        new(db, new FesteAusfuehrung(await PersonAsync(db, kennung)), Zeit(tag, stunde, minute), new Versammlungsereignisse());
+        new(db, new FesteAusfuehrung(await PersonAsync(db, kennung)), Zeit(tag, stunde, minute), new Versammlungsereignisse(), new(db, Testdatenbank.Feldschutz));
+
+    private static StimmabgabeDienst Abgabe(PostgresDatenbank db) => new(db, TimeProvider.System, new(db, Testdatenbank.Feldschutz));
 
     private static async Task<VersammlungsDienst> VorbereitungAsync(PostgresDatenbank db, DateOnly tag)
     {
@@ -130,6 +133,10 @@ public class SitzungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await vorbereitung.RegelAendernAsync(verein, Satzungsregelart.Vollmachten, 0, null, Heute, A);
     }
 
+    /// <summary>Transaktionsnummern der Zeilen, wie sie jemand mit Zugriff auf die Datenbank sieht.</summary>
+    private static async Task<List<string>> SpurenAsync(PostgresDatenbank db, string tabelle, Guid urne) =>
+        await db.Database.SqlQuery<string>(System.Runtime.CompilerServices.FormattableStringFactory.Create("SELECT DISTINCT xmin::text AS \"Value\" FROM \"" + tabelle + "\" WHERE \"StimmurneId\" = {0}", urne)).ToListAsync(A);
+
     [Fact]
     public async Task Geheim_am_Handy_ab_fuenf_Stimmen_und_Aufstellung_nur_auf_Papier()
     {
@@ -178,7 +185,12 @@ public class SitzungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         {
             await ute.AbstimmungEroeffnenAsync(punkt, Frage("Der Beitrag bleibt gleich.", Abstimmungsverfahren.Elektronisch), A);
             var o = (await (await DienstAsync(db, "anna.brinkmann", tag)).AnsichtAsync(id, A)).OffeneAbstimmung!;
-            return (o, async (wer, fuer, art) => await (await DienstAsync(db, wer, tag)).AbstimmenAsync(o.Id, fuer, [o.Optionen.Single(x => x.Art == art).Id], A));
+            return (o, async (wer, fuer, art) =>
+            {
+                var geraet = new Stimmgeraet(o.Urne!.Schluessel);
+                var unterschrift = geraet.Aufdecken(await (await DienstAsync(db, wer, tag)).StimmzettelAusgebenAsync(o.Id, fuer, geraet.Verdeckt, A));
+                await Abgabe(db).EinwerfenAsync(o.Urne.Id, geraet.Nummer, unterschrift, [o.Optionen.Single(x => x.Art == art).Id], A);
+            });
         }
 
         // Nur vier Stimmen: Die Zahlen bleiben geheim, die Abstimmung gilt nicht
@@ -191,32 +203,87 @@ public class SitzungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await ute.AbstimmungBeendenAsync(zuWenig.Id, new Dictionary<Guid, int>(), A)).Meldung.ShouldContain("weniger als 5 Stimmen");
         (await ute.AnsichtAsync(id, A)).Punkte[1].Abstimmungen.ShouldBeEmpty();
         (await db.Q<Abstimmungsoption>().AsNoTracking().Where(o => o.AbstimmungId == zuWenig.Id).ToListAsync(A)).ShouldAllBe(o => o.Stimmen == null);
-        (await db.Q<Stimmzettel>().CountAsync(A)).ShouldBe(0);
+        (await db.Q<Stimmurne>().CountAsync(u => u.AbstimmungId == zuWenig.Id, A) + await db.Q<Stimmvermerk>().CountAsync(v => v.StimmurneId == zuWenig.Urne!.Id, A) + await db.Q<Stimmzettel>().CountAsync(z => z.StimmurneId == zuWenig.Urne!.Id, A)).ShouldBe(0);
 
         // Fünf Stimmen: eine mit Vollmacht; niemand sieht, wer wie gestimmt hat
         (var offen, stimmen) = await EroeffnenAsync();
         offen.MeineStimmen.Select(m => m.PersonId).ShouldBe([anna, guenter], ignoreOrder: true);
         var annaDienst = await DienstAsync(db, "anna.brinkmann", tag);
-        (await GrundcodeAsync(() => annaDienst.AbstimmenAsync(offen.Id, anna, offen.Optionen.Take(2).Select(o => o.Id).ToList(), A))).ShouldBe("STIMMZETTEL_UNGUELTIG");
+        var urne = offen.Urne!.Id;
+        var (annas, ja) = (new Stimmgeraet(offen.Urne.Schluessel), offen.Optionen[0].Id);
+        var verdeckt = await annaDienst.StimmzettelAusgebenAsync(offen.Id, anna, annas.Verdeckt, A);
+        (await annaDienst.StimmzettelAusgebenAsync(offen.Id, anna, annas.Verdeckt, A)).ShouldBe(verdeckt);   // Antwort verloren: dieselbe Unterschrift
+        (await GrundcodeAsync(() => annaDienst.StimmzettelAusgebenAsync(offen.Id, anna, new Stimmgeraet(offen.Urne.Schluessel).Verdeckt, A))).ShouldBe("SCHON_AUSGEGEBEN");
+        (await GrundcodeAsync(() => ute.StimmzettelAusgebenAsync(offen.Id, personen["ute.hoffmann"], new byte[3], A))).ShouldBe("STIMMZETTEL_UNGUELTIG");
+        var annasUnterschrift = annas.Aufdecken(verdeckt);
+        (await GrundcodeAsync(() => Abgabe(db).EinwerfenAsync(urne, annas.Nummer, annasUnterschrift, offen.Optionen.Take(2).Select(o => o.Id).ToList(), A))).ShouldBe("STIMMZETTEL_UNGUELTIG");
+        (await GrundcodeAsync(() => Abgabe(db).EinwerfenAsync(urne, new byte[32], annasUnterschrift, [ja], A))).ShouldBe("NICHT_BERECHTIGT");
+        (await GrundcodeAsync(() => Abgabe(db).EinwerfenAsync(urne, annas.Nummer, verdeckt, [ja], A))).ShouldBe("NICHT_BERECHTIGT");
+        (await GrundcodeAsync(() => Abgabe(db).EinwerfenAsync(Guid.NewGuid(), annas.Nummer, annasUnterschrift, [ja], A))).ShouldBe("ABSTIMMUNG_BEENDET");
         (await GrundcodeAsync(() => stimmen("derya.yilmaz", derya, Optionsart.Ja))).ShouldBe("KEIN_STIMMRECHT");
         (await GrundcodeAsync(() => stimmen("guenter.bussmann", guenter, Optionsart.Ja))).ShouldBe("KEIN_STIMMRECHT");
         var ab = new DateTimeOffset(tag.ToDateTime(default), TimeSpan.Zero);
         var vorgaenge = await db.Q<Vorgang>().CountAsync(v => v.Zeitpunkt >= ab, A);
-        foreach (var k in kennungen)
+        await Abgabe(db).EinwerfenAsync(urne, annas.Nummer, annasUnterschrift, [ja], A);
+        await Abgabe(db).EinwerfenAsync(urne, annas.Nummer, annasUnterschrift, [offen.Optionen[1].Id], A);   // zweimal geschickt: zählt einmal, die erste
+        foreach (var k in kennungen.Skip(1))
         {
             await stimmen(k, personen[k], k == "bernd.albers" ? Optionsart.Nein : Optionsart.Ja);
         }
 
-        (await GrundcodeAsync(() => stimmen("anna.brinkmann", anna, Optionsart.Nein))).ShouldBe("SCHON_ABGESTIMMT");
+        (await GrundcodeAsync(() => stimmen("anna.brinkmann", anna, Optionsart.Nein))).ShouldBe("SCHON_AUSGEGEBEN");
         await stimmen("anna.brinkmann", guenter, Optionsart.Enthaltung);
         (await db.Q<Vorgang>().CountAsync(v => v.Zeitpunkt >= ab, A)).ShouldBe(vorgaenge);
         offen = (await ute.AnsichtAsync(id, A)).OffeneAbstimmung!;
         (offen.Abgegeben, offen.Stimmen, offen.Optionen.All(o => o.Stimmen is null)).ShouldBe((5, 5, true));
+        (offen.Urne!.Ausgegeben, offen.Urne.Pruefbar).ShouldBe((5, false));
+        (await GrundcodeAsync(() => annaDienst.PruefcodesAsync(offen.Id, A))).ShouldBe("KEINE_STIMMZETTEL");
+
+        // Auch wer die Datenbank liest, findet keine Verbindung: Alle Vermerke stammen aus einer Transaktion, die Stimmzettel aus anderen
+        (await SpurenAsync(db, "Stimmvermerk", urne)).Count.ShouldBe(1);
+        var spuren = await SpurenAsync(db, "Stimmzettel", urne);
+        spuren.Count.ShouldBe(5);
+        spuren.Intersect(await SpurenAsync(db, "Stimmvermerk", urne)).ShouldBeEmpty();
+        var verspaetet = new Stimmgeraet(offen.Urne.Schluessel);
+
         await ute.AbstimmungBeendenAsync(offen.Id, new Dictionary<Guid, int>(), A);
         var fertig = (await annaDienst.AnsichtAsync(id, A)).Punkte[1].Abstimmungen.Single();
         fertig.Optionen.Select(o => o.Stimmen).ShouldBe([3, 1, 1]);
         fertig.Ergebnis!.Angenommen.ShouldBeTrue();
-        (await db.Q<Stimmzettel>().CountAsync(A)).ShouldBe(0);
+
+        // Nach dem Ende: kein Schlüssel, keine Unterschriften bei Namen, alles neu gemischt in je einer Transaktion
+        var rest = await db.Q<Stimmurne>().AsNoTracking().SingleAsync(u => u.Id == urne, A);
+        (rest.GeheimerSchluessel, await db.Q<Stimmvermerk>().CountAsync(v => v.StimmurneId == urne && (v.Verdeckt != null || v.Unterschrift != null), A)).ShouldBe((null, 0));
+        foreach (var tabelle in new[] { "Stimmvermerk", "Stimmnachweis", "Stimmzettel" })
+        {
+            (await SpurenAsync(db, tabelle, urne)).Count.ShouldBe(1);
+        }
+
+        (await GrundcodeAsync(() => ute.StimmzettelAusgebenAsync(offen.Id, personen["ute.hoffmann"], verspaetet.Verdeckt, A))).ShouldBe("ABSTIMMUNG_BEENDET");
+        await Abgabe(db).EinwerfenAsync(urne, annas.Nummer, annasUnterschrift, [ja], A);   // schon gezählt: das Handy bekommt seine Bestätigung
+
+        // Prüfcodes für alle, die da waren; Nachzählung und Datei nur für die Leitung
+        var codes = await annaDienst.PruefcodesAsync(offen.Id, A);
+        (codes.Count, codes.Contains(Pruefcode.Aus(annas.Nummer)), fertig.Urne!.Pruefbar).ShouldBe((5, true, true));
+        (await GrundcodeAsync(() => annaDienst.NachzaehlenAsync(offen.Id, A))).ShouldBe("NICHT_EINBERUFEN");
+        (await GrundcodeAsync(() => annaDienst.StimmenDateiAsync(offen.Id, A))).ShouldBe("NICHT_EINBERUFEN");
+        var zaehlung = await ute.NachzaehlenAsync(offen.Id, A);
+        (zaehlung.Unterschriften, zaehlung.Stand.Ausgegeben, zaehlung.Abweichungen.Count).ShouldBe((5, 5, 0));
+        var datei = System.Text.Json.JsonDocument.Parse((await ute.StimmenDateiAsync(offen.Id, A)).Inhalt).RootElement;
+        (datei.GetProperty("nachweise").GetArrayLength(), datei.GetProperty("stimmzettel").GetArrayLength()).ShouldBe((5, 5));
+        datei.GetRawText().ShouldNotContain("Brinkmann");
+
+        // Wer an der Datenbank dreht, fällt auf
+        await db.Q<Stimmkreuz>().Where(k => k.AbstimmungsoptionId == offen.Optionen[1].Id).ExecuteUpdateAsync(k => k.SetProperty(x => x.AbstimmungsoptionId, ja), A);
+        await db.Q<Stimmnachweis>().Where(n => n.StimmurneId == urne && n.Nummer == annas.Nummer).ExecuteUpdateAsync(n => n.SetProperty(x => x.Nummer, new byte[32]), A);
+        (await ute.NachzaehlenAsync(offen.Id, A)).Abweichungen.Count.ShouldBe(3);   // Unterschrift, Ja, Nein
+
+        // Nach der Frist bleibt nur das Ergebnis
+        (await (await DienstAsync(db, "ute.hoffmann", tag.AddDays(364))).AlteStimmzettelLoeschenAsync(A)).ShouldBe(0);
+        (await (await DienstAsync(db, "ute.hoffmann", tag.AddDays(367))).AlteStimmzettelLoeschenAsync(A)).ShouldBe(1);
+        (await db.Q<Stimmvermerk>().CountAsync(v => v.StimmurneId == urne, A)).ShouldBe(0);
+        fertig = (await annaDienst.AnsichtAsync(id, A)).Punkte[1].Abstimmungen.Single();
+        (fertig.Urne, fertig.Optionen[0].Stimmen).ShouldBe((null, 3));
         (await GrundcodeAsync(() => ute.ErgebnisBerichtigenAsync(fertig.Id, Zahlen(fertig, 0, 1, 0), "x", A))).ShouldBe("NICHT_BERICHTIGBAR");
         await vorbereitung.RegelAendernAsync(verein, Satzungsregelart.Vollmachten, 0, null, vorher, A);
     }

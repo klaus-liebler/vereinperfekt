@@ -203,6 +203,7 @@ app.MapFinanzen();
 app.MapAblage();
 app.MapVersammlungen();
 app.MapFeld();
+app.MapStimmen();
 app.MapLive();
 app.MapRegie();
 app.MapLaeufe();

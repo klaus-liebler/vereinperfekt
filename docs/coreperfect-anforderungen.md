@@ -103,14 +103,15 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1110 | ✅ | `Betreuungen` |
 | WK-1111 | ✅ | Räume, Etiketten, Mängel |
 | WK-1112 | ⚠️ | direkt zuweisbar; Rücktritt gewählter Ämter offen |
-| WK-1113 | ✅ | geheime Abstimmung mit getrennter Speicherung |
+| WK-1113 | ✅ | geheime Abstimmung, Trennung nach WK-1121 |
 | WK-1114 | ❌ | fehlt |
 | WK-1115 | ✅ | `RundschreibenDienst`, `/rundschreiben` |
 | WK-1116 | ✅ | `AuslagenDienst`, `/auslagen`, `/auslagen/freigabe`, Erstattung mit den Auszahlungen oder bar; Verzicht als Spende (⚑ prüfen) |
 | WK-1117 | ✅ | `PlanungsDienst`, `/finanzen/cockpit`, `/finanzen/plan`, `/finanzen/bewegungen`; Budget je Veranstaltung folgt |
 | WK-1118 | ✅ | `AbwesenheitDienst`, `/abwesenheit`; Suche in `Vertretungssuche` |
 | WK-1119 | ✅ | `AblageDienst`, `/ablage` |
-| WK-1120 | ✅ | `UmfrageDienst`, `/umfragen`; anonym über `Stimmvermerk` und `Stimmzettel` wie bei geheimen Wahlen |
+| WK-1120 | ✅ | `UmfrageDienst`, `/umfragen`; anonym über `Stimmurne` wie bei geheimen Abstimmungen |
+| WK-1121 | ✅ | `Wahlurne`, `StimmabgabeDienst`, `Stimmschnittstelle` (`/stimme/{urne}` ohne Anmeldung und Zugriffsprotokoll); Prüfcodes, Nachzählung, Datei für `werkzeuge/stimmen-nachzaehlen.mjs`; Frist „Stimmzettel“ im Vereinsprofil; Grenzen in der Architektur |
 
 ## 12. Datenschutz in der Fachanwendung
 

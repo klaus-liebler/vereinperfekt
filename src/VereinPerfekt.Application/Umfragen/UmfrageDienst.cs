@@ -18,7 +18,7 @@ namespace VereinPerfekt.Application.Umfragen;
 /// Umfragen und Terminfindung (UC-407, FA-408, WK-1120). Fragen darf, wer in der Einheit für die anderen handelt (Leitung, im Gremium jedes Mitglied); antworten jedes Mitglied der
 /// Einheit und ihrer Untergruppen, für Kinder auch die Eltern. Namen sieht nur, wer fragen dürfte; bei anonymen Umfragen niemand.
 /// </summary>
-public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Postausgang postausgang) : IUmfragequelle
+public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Postausgang postausgang, Wahlurne wahlurne) : IUmfragequelle
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -56,13 +56,16 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     private static async Task<List<Guid>> FuerAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch) =>
         (await Familienrechte.VertretungenAsync(db, heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Befugnis.Zustellung)).Select(v => v.KindId).Prepend(ich).Distinct().ToList();
 
-    /// <summary>Wer schon geantwortet hat, je Umfrage; namentlich und anonym.</summary>
+    /// <summary>Wer schon geantwortet hat, je Umfrage; bei anonymen, wer einen Stimmzettel bekommen hat. Ob er eingeworfen ist, weiß nur das Handy.</summary>
     private static async Task<ILookup<Guid, Guid>> BeantwortetAsync(Datenbank db, IReadOnlyCollection<Guid> umfragen, CancellationToken abbruch) =>
         (await (from a in db.Q<Umfrageantwort>()
                 join p in db.Q<Umfragepunkt>() on a.UmfragepunktId equals p.Id
                 where umfragen.Contains(p.UmfrageId)
                 select new { p.UmfrageId, a.PersonId }).Distinct().ToListAsync(abbruch))
-        .Concat(await db.Q<Stimmvermerk>().Where(v => v.UmfrageId != null && umfragen.Contains(v.UmfrageId.Value)).Select(v => new { UmfrageId = v.UmfrageId!.Value, v.PersonId }).ToListAsync(abbruch))
+        .Concat(await (from v in db.Q<Stimmvermerk>()
+                       join u in db.Q<Stimmurne>() on v.StimmurneId equals u.Id
+                       where u.UmfrageId != null && umfragen.Contains(u.UmfrageId.Value)
+                       select new { UmfrageId = u.UmfrageId!.Value, v.PersonId }).ToListAsync(abbruch))
         .ToLookup(x => x.UmfrageId, x => x.PersonId);
 
     // ---- Ansehen ----
@@ -86,12 +89,18 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     private async Task<List<Umfragezeile>> ZeilenAsync(IReadOnlyCollection<Umfrage> umfragen, Gefragte gefragte, List<Guid> fuer, CancellationToken abbruch)
     {
         var beantwortet = await BeantwortetAsync(db, umfragen.Select(u => u.Id).ToList(), abbruch);
+        var ids = umfragen.Where(u => u.Anonym).Select(u => u.Id).ToList();
+        var anonym = await (from n in db.Q<Stimmnachweis>()
+                            join u in db.Q<Stimmurne>() on n.StimmurneId equals u.Id
+                            where u.UmfrageId != null && ids.Contains(u.UmfrageId.Value)
+                            group n by u.UmfrageId!.Value into g
+                            select new { g.Key, Zahl = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Zahl, abbruch);
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, umfragen.Select(u => u.AngelegtDurch.HandelndePersonId).OfType<Guid>().Distinct().ToList(), abbruch);
         return umfragen.Select(u =>
         {
             var (kreis, da, laeuft) = (gefragte.In(u.EinheitId), beantwortet[u.Id].ToHashSet(), u.Laeuft(Heute));
             return new Umfragezeile(u.Id, u.Titel, gefragte.Einheiten.GetValueOrDefault(u.EinheitId)?.Name ?? "aufgelöste Gruppe", u.Art, u.Anonym, u.Frist, !laeuft,
-                laeuft && fuer.Any(p => kreis.Contains(p) && !da.Contains(p)), da.Count, laeuft ? kreis.Union(da).Count() : null,
+                laeuft && fuer.Any(p => kreis.Contains(p) && !da.Contains(p)), u.Anonym ? anonym.GetValueOrDefault(u.Id) : da.Count, laeuft ? kreis.Union(da).Count() : null,
                 u.AngelegtDurch.HandelndePersonId is { } p ? namen.GetValueOrDefault(p, "?") : "?");
         }).ToList();
     }
@@ -139,7 +148,8 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
         return new(kopf, u.Bemerkung, optionen,
             fuer.Where(kreis.Contains).Select(p => new Umfrageperson(p, Name(p), p == ich, da.Contains(p), antworten.Where(a => a.PersonId == p).ToDictionary(a => a.UmfragepunktId, a => a.Wahl))).ToList(),
-            ergebnis, hinweis, offen.Select(Name).Order(StringComparer.CurrentCulture).ToList(), punkte.FirstOrDefault(p => p.FestgelegtDurchId is not null)?.Id, leiten);
+            ergebnis, hinweis, offen.Select(Name).Order(StringComparer.CurrentCulture).ToList(), punkte.FirstOrDefault(p => p.FestgelegtDurchId is not null)?.Id, leiten,
+            u.Anonym && !kopf.Beendet && await db.Q<Stimmurne>().AsNoTracking().FirstOrDefaultAsync(x => x.UmfrageId == id, abbruch) is { } urne ? new(urne.OeffentlicherSchluessel, $"stimme/{urne.Id}") : null);
     }
 
     private Task<List<Umfragepunkt>> PunkteAsync(Guid umfrage, CancellationToken abbruch) => db.Q<Umfragepunkt>().Where(p => p.UmfrageId == umfrage).OrderBy(p => p.Reihenfolge).ToListAsync(abbruch);
@@ -192,6 +202,11 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             db.Add(p);
         }
 
+        if (e.Anonym)
+        {
+            wahlurne.Aufstellen(vorgang, umfrage: u.Id);
+        }
+
         var name = gefragte.Einheiten[e.Kreis].Name;
         await BescheidAsync(vorgang, u, kreis, ich, $"{name}: {e.Titel}", $"{name} fragt: {e.Titel}{(e.Beschreibung is { } b ? $"\n\n{b}" : "")}\n\nBitte bis {e.Frist:dd.MM.yyyy} antworten (umfragen/{u.Id}).",
             "Neue Umfrage", $"{name}: bitte bis {e.Frist:dd.MM.} antworten.", abbruch);
@@ -199,52 +214,80 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         return NaechsteSchritte.Mit(kreis.Count == 1 ? "Die Umfrage läuft. Eine Person ist gefragt." : $"Die Umfrage läuft. {kreis.Count} Personen sind gefragt.", new Folgeschritt("Umfrage ansehen", $"umfragen/{u.Id}"));
     }
 
+    private async Task<Umfrage> ZumAntwortenAsync(Guid id, Guid person, CancellationToken abbruch)
+    {
+        var (u, gefragte, fuer, _) = await LadenAsync(id, abbruch);
+        if (!u.Laeuft(Heute))
+        {
+            throw UmfrageBeendet();
+        }
+
+        return fuer.Contains(person) && gefragte.In(u.EinheitId).Contains(person) ? u
+            : throw new FachlicherFehler("NICHT_GEFRAGT", "Antworten können Sie für sich und für Ihre Kinder, wenn sie zur Gruppe gehören.");
+    }
+
+    private static FachlicherFehler UmfrageBeendet() => new("UMFRAGE_BEENDET", "Diese Umfrage ist beendet.");
+
+    /// <summary>Anonyme Umfrage: gibt den Stimmzettel aus wie bei der geheimen Abstimmung (FA-1202, WK-1121); die Antwort kommt ohne Anmeldung an <see cref="StimmabgabeDienst"/>.</summary>
+    public async Task<byte[]> StimmzettelAusgebenAsync(Guid id, Guid person, byte[] verdeckt, CancellationToken abbruch = default)
+    {
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        await db.SperrenAsync(Sperre(id), abbruch);
+        var u = await ZumAntwortenAsync(id, person, abbruch);
+        if (!u.Anonym)
+        {
+            throw new FachlicherFehler("NICHT_ANONYM", "Diese Umfrage ist nicht anonym.");
+        }
+
+        var unterschrift = await wahlurne.AusgebenAsync(await db.Q<Stimmurne>().Where(x => x.UmfrageId == id).Select(x => x.Id).SingleAsync(abbruch), person, verdeckt, abbruch);
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
+        return unterschrift;
+    }
+
+    /// <summary>Prüft eine anonyme Antwort und liefert ihre Kreuze; ohne Person, für <see cref="StimmabgabeDienst"/>.</summary>
+    internal static async Task<IReadOnlyList<Stimmkreuz>> KreuzeAsync(Datenbank db, Guid id, IReadOnlyCollection<Guid> optionen, DateOnly heute, CancellationToken abbruch)
+    {
+        var u = await db.Q<Umfrage>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.BeendetDurchId == null, abbruch);
+        if (u is null || !u.Laeuft(heute))
+        {
+            throw UmfrageBeendet();
+        }
+
+        var punkte = await db.Q<Umfragepunkt>().Where(p => p.UmfrageId == id).Select(p => p.Id).ToListAsync(abbruch);
+        return [.. Umfrageregeln.Antwort(u.Art, punkte, optionen.Distinct().ToDictionary(o => o, _ => Umfragewahl.Ja)).Where(w => w.Value == Umfragewahl.Ja).Select(w => new Stimmkreuz { UmfragepunktId = w.Key })];
+    }
+
     public async Task<NaechsteSchritte> UmfrageBeantwortenAsync(Guid id, Guid person, IReadOnlyDictionary<Guid, Umfragewahl> antworten, CancellationToken abbruch = default)
     {
         await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         await db.SperrenAsync(Sperre(id), abbruch);   // gegen doppelte Antworten beider Eltern und gegen das Auszählen
-        var (u, gefragte, fuer, _) = await LadenAsync(id, abbruch);
-        if (!u.Laeuft(Heute))
+        var u = await ZumAntwortenAsync(id, person, abbruch);
+        if (u.Anonym)
         {
-            throw new FachlicherFehler("UMFRAGE_BEENDET", "Diese Umfrage ist beendet.");
-        }
-
-        if (!fuer.Contains(person) || !gefragte.In(u.EinheitId).Contains(person))
-        {
-            throw new FachlicherFehler("NICHT_GEFRAGT", "Antworten können Sie für sich und für Ihre Kinder, wenn sie zur Gruppe gehören.");
+            throw new FachlicherFehler("NUR_GEHEIM", "Anonyme Antworten gehen nur über den Stimmzettel, nie mit Ihrem Namen. Bitte die Seite neu laden.");
         }
 
         var punkte = (await PunkteAsync(id, abbruch)).Select(p => p.Id).ToList();
         var wahl = Umfrageregeln.Antwort(u.Art, punkte, antworten);
-        if (u.Anonym)
+        var bisher = await db.Q<Umfrageantwort>().Where(a => punkte.Contains(a.UmfragepunktId) && a.PersonId == person).ToListAsync(abbruch);
+        var vorgang = db.NeuerVorgang(bisher.Count == 0 ? "Umfrage beantwortet" : "Umfrageantwort geändert", ausfuehrung, zeit);
+        db.RemoveRange(bisher.Where(a => !wahl.ContainsKey(a.UmfragepunktId)));
+        foreach (var (punkt, w) in wahl)
         {
-            if (await db.Q<Stimmvermerk>().AnyAsync(v => v.UmfrageId == id && v.PersonId == person, abbruch))
+            if (bisher.FirstOrDefault(a => a.UmfragepunktId == punkt) is { } alt)
             {
-                throw new FachlicherFehler("SCHON_GEANTWORTET", "Diese Antwort ist schon gezählt und lässt sich nicht mehr zuordnen.");
+                alt.Wahl = w;
+                alt.GeaendertVon(vorgang);
             }
-
-            // Wie bei der geheimen Wahl (FA-1202): kein Vorgang, denn sein Zeitpunkt verriete die Verbindung
-            db.Add(new Stimmvermerk { UmfrageId = id, PersonId = person });
-            db.AddRange(wahl.Where(w => w.Value == Umfragewahl.Ja).Select(w => new Stimmzettel { UmfragepunktId = w.Key }));
-        }
-        else
-        {
-            var bisher = await db.Q<Umfrageantwort>().Where(a => punkte.Contains(a.UmfragepunktId) && a.PersonId == person).ToListAsync(abbruch);
-            var vorgang = db.NeuerVorgang(bisher.Count == 0 ? "Umfrage beantwortet" : "Umfrageantwort geändert", ausfuehrung, zeit);
-            db.RemoveRange(bisher.Where(a => !wahl.ContainsKey(a.UmfragepunktId)));
-            foreach (var (punkt, w) in wahl)
+            else
             {
-                if (bisher.FirstOrDefault(a => a.UmfragepunktId == punkt) is { } alt)
-                {
-                    alt.Wahl = w;
-                    alt.GeaendertVon(vorgang);
-                }
-                else
-                {
-                    var neu = new Umfrageantwort { UmfragepunktId = punkt, PersonId = person, Wahl = w };
-                    neu.AngelegtVon(vorgang);
-                    db.Add(neu);
-                }
+                var neu = new Umfrageantwort { UmfragepunktId = punkt, PersonId = person, Wahl = w };
+                neu.AngelegtVon(vorgang);
+                db.Add(neu);
             }
         }
 
@@ -254,7 +297,7 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             await transaktion.CommitAsync(abbruch);
         }
 
-        return NaechsteSchritte.Mit(u.Anonym ? "Danke. Die Antwort ist gezählt; von wem sie kommt, ist nicht gespeichert." : $"Danke. Ändern geht bis {u.Frist:dd.MM.yyyy}.", new Folgeschritt("Alle Umfragen", "umfragen"));
+        return NaechsteSchritte.Mit($"Danke. Ändern geht bis {u.Frist:dd.MM.yyyy}.", new Folgeschritt("Alle Umfragen", "umfragen"));
     }
 
     public async Task<NaechsteSchritte> UmfrageBeendenAsync(Guid id, Guid? termin, CancellationToken abbruch = default)
@@ -307,12 +350,26 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
     public async Task<NaechsteSchritte> UmfrageEntfernenAsync(Guid id, CancellationToken abbruch = default)
     {
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        await db.SperrenAsync(Sperre(id), abbruch);
         var (u, _) = await ZumLeitenAsync(id, abbruch);
-        var punkte = (await PunkteAsync(id, abbruch)).Select(p => (Guid?)p.Id).ToList();
-        db.RemoveRange(await db.Q<Stimmzettel>().Where(z => punkte.Contains(z.UmfragepunktId)).ToListAsync(abbruch));
+        await UrnenLeerenAsync([id], abbruch);
         u.BeendetVon(db.NeuerVorgang("Umfrage entfernt", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
         return NaechsteSchritte.Mit($"„{u.Titel}“ ist entfernt.", new Folgeschritt("Alle Umfragen", "umfragen"));
+    }
+
+    private async Task UrnenLeerenAsync(List<Guid> umfragen, CancellationToken abbruch)
+    {
+        foreach (var urne in await db.Q<Stimmurne>().Where(u => u.UmfrageId != null && umfragen.Contains(u.UmfrageId.Value)).Select(u => u.Id).ToListAsync(abbruch))
+        {
+            await wahlurne.LeerenAsync(urne, abbruch);
+        }
     }
 
     private static string Sperre(Guid id) => $"Umfrage {id}";
@@ -328,18 +385,18 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         var punkte = await PunkteAsync(u.Id, abbruch);
-        var ids = punkte.Select(p => (Guid?)p.Id).ToList();
-        var zettel = await db.Q<Stimmzettel>().Where(z => ids.Contains(z.UmfragepunktId)).ToListAsync(abbruch);
-        if (await db.Q<Stimmvermerk>().CountAsync(v => v.UmfrageId == u.Id, abbruch) >= Umfrageregeln.MindestensAnonym)
+        var urne = await db.Q<Stimmurne>().Where(x => x.UmfrageId == u.Id).Select(x => x.Id).SingleAsync(abbruch);
+        var stand = await wahlurne.AuszaehlenAsync(urne, vorgang, abbruch);
+        if (stand.Abgegeben >= Umfrageregeln.MindestensAnonym && stand.Abgegeben <= stand.Ausgegeben)
         {
             foreach (var p in punkte)
             {
-                p.Stimmen = zettel.Count(z => z.UmfragepunktId == p.Id);
+                p.Stimmen = stand.JeAntwort.GetValueOrDefault(p.Id);
                 p.GeaendertVon(vorgang);
             }
         }
 
-        db.RemoveRange(zettel);
+        await wahlurne.StimmenLoeschenAsync(urne, abbruch);
     }
 
     /// <summary>Mail an alle mit Adresse und Mitteilung aufs Handy, bei Minderjährigen an die Eltern; je Person einmal.</summary>
@@ -414,16 +471,21 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             return 0;
         }
 
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         var ids = alte.Select(u => u.Id).ToList();
         var punkte = await db.Q<Umfragepunkt>().Where(p => ids.Contains(p.UmfrageId)).ToListAsync(abbruch);
         var punktIds = punkte.Select(p => p.Id).ToList();
         db.RemoveRange(await db.Q<Umfrageantwort>().Where(a => punktIds.Contains(a.UmfragepunktId)).ToListAsync(abbruch));
-        db.RemoveRange(await db.Q<Stimmvermerk>().Where(v => v.UmfrageId != null && ids.Contains(v.UmfrageId.Value)).ToListAsync(abbruch));
-        db.RemoveRange(await db.Q<Stimmzettel>().Where(z => z.UmfragepunktId != null && punktIds.Contains(z.UmfragepunktId.Value)).ToListAsync(abbruch));
+        await UrnenLeerenAsync(ids, abbruch);
         db.Add(Vorgang.Neu("Umfragen gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Ende", grund: $"{alte.Count} Umfragen"));
         db.RemoveRange(punkte);
         db.RemoveRange(alte);
         await db.SaveChangesAsync(abbruch);
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
         return alte.Count;
     }
 

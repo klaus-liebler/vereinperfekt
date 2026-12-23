@@ -108,6 +108,7 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var r = await db.Q<Veranstaltung>().AsNoTracking().SingleAsync(x => x.Id == v.VeranstaltungId, abbruch);
         var einheit = await db.Gueltig<Einheitsangaben>(a.Datum).SingleAsync(e => e.EinheitId == a.EinheitId, abbruch);
         var einladungen = await db.Q<Versammlungseinladung>().Where(e => e.VersammlungId == a.Id).OrderBy(e => e.Vorgang.Zeitpunkt).Select(e => e.Vorgang.Zeitpunkt).ToListAsync(abbruch);
+        var frist = (await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Stimmzettel;
         var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
         var text = new List<Absatz>
         {
@@ -135,6 +136,8 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             }
 
             text.AddRange(p.Abstimmungen.Where(x => !x.Offen).Select(x => new Absatz(Ergebnis(x))));
+            text.AddRange(p.Abstimmungen.Where(x => !x.Offen && x.Urne is not null).Select(x => new Absatz(
+                $"Geheim am Handy mit verdeckter Unterschrift (RFC 9474): {x.Urne!.Ausgegeben} Stimmzettel ausgegeben, {x.Abgegeben} abgegeben. Sie bleiben ohne Namen {frist} Tage zum Nachzählen gespeichert.", Klein: true)));
             if (p.Stand == Punktstand.Vertagt)
             {
                 text.Add(new("Vertagt auf die nächste Versammlung."));

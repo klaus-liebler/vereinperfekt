@@ -341,7 +341,7 @@ Der Saal ist voll, einige sind zugeschaltet. Heute entscheiden alle: Bekommt die
 **Geheim abstimmen, im Sitzen.** § 12 der Satzung: Die Jugend erhält Sitz und Stimme im Vorstand. Alle stimmen gleichzeitig ab, große Knöpfe, ein Satz Erklärung.
 
 - Für die Mitglieder: Auch leise Stimmen zählen. Und niemand muss die Hand heben.
-- Sprechernotiz: Gespeichert wird nur, dass jemand abgestimmt hat, nicht wie. Wer lieber auf Papier oder per Handzeichen abstimmen lässt, trägt die Zahlen ein.
+- Sprechernotiz: Bei Annas Namen steht nur, dass sie einen Stimmzettel bekommen hat. Die Stimme kommt ohne Anmeldung an, und der Prüfcode zeigt nach dem Ende, dass sie mitgezählt wurde. Ganz ausschließen lässt sich eine Zuordnung nicht: Wer den Server betreibt und dabei mitliest, könnte sie an Uhrzeit und Internetadresse erkennen. Wer lieber auf Papier oder per Handzeichen abstimmen lässt, trägt die Zahlen ein.
 
 **Neun zu eins.** Die nötigen zwei Drittel sind erreicht, die Änderung ist angenommen. Das Protokoll ist fertig, die Beschlüsse stehen in der Sammlung.
 

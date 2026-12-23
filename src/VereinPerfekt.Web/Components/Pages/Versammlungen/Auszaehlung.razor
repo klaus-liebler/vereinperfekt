@@ -5,7 +5,7 @@
 <form class="formular" @onsubmit="() => Speichern(zahlen, grund)" @onsubmit:preventDefault>
     @if (Abstimmung.Verfahren == Abstimmungsverfahren.Elektronisch)
     {
-        <p role="status">Abgegeben: <strong>@Abstimmung.Abgegeben von @Abstimmung.Stimmen</strong></p>
+        <p role="status">Abgegeben: <strong>@Abstimmung.Abgegeben von @Abstimmung.Stimmen</strong> (Stimmzettel ausgegeben: @(Abstimmung.Urne?.Ausgegeben ?? 0))</p>
     }
     else
     {

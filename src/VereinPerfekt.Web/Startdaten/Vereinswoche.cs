@@ -648,9 +648,9 @@ public static class Vereinswoche
 
     private static async Task SchlussAsync(Lauf l)
     {
-        await l.SchrittAsync("Alle haben abgestimmt", async () =>
+        await l.SchrittAsync("Alle haben abgestimmt", async () =>   // Anna stimmt selbst am Handy ab (aufnahmen.json): Ihr Stimmzettel gehört zu ihrem Browser
         {
-            await StimmenAsync(l, [Ute, Anna, "Karl Westhues", "Sophie Terhorst", "Clara Ahlers"], Optionsart.Ja);
+            await StimmenAsync(l, [Ute, "Karl Westhues", "Sophie Terhorst", "Clara Ahlers"], Optionsart.Ja);
             await StimmenAsync(l, [Lena], Optionsart.Nein);
         });
         await l.SchrittAsync("Ergebnis festgestellt, Protokoll fertig", () => l.AlsAsync(Ute, async sp =>
@@ -677,7 +677,9 @@ public static class Vereinswoche
             {
                 var d = sp.GetRequiredService<SitzungsDienst>();
                 var offen = (await d.AnsichtAsync(Hauptversammlung)).OffeneAbstimmung!;
-                await d.AbstimmenAsync(offen.Id, person, [offen.Optionen.Single(o => o.Art == stimme).Id]);
+                var geraet = new CorePerfect.Stimmgeheimnis.Stimmgeraet(offen.Urne!.Schluessel);
+                var unterschrift = geraet.Aufdecken(await d.StimmzettelAusgebenAsync(offen.Id, person, geraet.Verdeckt));
+                await sp.GetRequiredService<StimmabgabeDienst>().EinwerfenAsync(offen.Urne.Id, geraet.Nummer, unterschrift, [offen.Optionen.Single(o => o.Art == stimme).Id]);
             });
         }
     }

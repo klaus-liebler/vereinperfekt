@@ -59,6 +59,8 @@ public static class Registrierung
         dienste.AddScoped<PruefungsDienst>();
         dienste.AddScoped<VersammlungsDienst>();
         dienste.AddScoped<SitzungsDienst>();
+        dienste.AddScoped<Wahlurne>();
+        dienste.AddScoped<StimmabgabeDienst>();
         dienste.AddScoped<ProtokollDienst>();
         dienste.AddScoped<BeschlussDienst>();
         dienste.AddScoped<OrdnungsDienst>();

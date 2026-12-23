@@ -26,7 +26,7 @@ public class BeschlussTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private static async Task<(SitzungsDienst Sitzung, ProtokollDienst Protokoll, BeschlussDienst Beschluesse, VersammlungsDienst Vorbereitung)> DiensteAsync(PostgresDatenbank db, string kennung, DateOnly tag, int stunde)
     {
         var (wer, zeit) = (new FesteAusfuehrung(await PersonAsync(db, kennung)), new FesteZeit(new DateTimeOffset(tag.ToDateTime(new(stunde, 0)), TimeSpan.Zero)));
-        var (post, sitzung) = (new Postausgang(db, wer, zeit), new SitzungsDienst(db, wer, zeit, new Versammlungsereignisse()));
+        var (post, sitzung) = (new Postausgang(db, wer, zeit), new SitzungsDienst(db, wer, zeit, new Versammlungsereignisse(), new(db, Testdatenbank.Feldschutz)));
         return (sitzung, new(db, wer, zeit, sitzung, new PdfErzeuger()), new(db, wer, zeit, post), new(db, wer, zeit, post, new PdfErzeuger()));
     }
 

@@ -34,7 +34,10 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - Alles-Suche (Q-05, fertig 20.12.2026): mit einem großen Verein (über 1.000 Mitglieder, mehrere Jahre) die Antwortzeit messen; mit Vorleseprogramm prüfen.
 - Neue Gestaltung (Q-28, 20.12.2026): Seitenmenü und Leiste unten auf echten Handys und mit Vorleseprogramm prüfen, Vergrößerung auf 400 %.
 - Bestandsmeldung: XML-Datei einmal beim Landessportbund einlesen.
-- Jahresplan und Finanzcockpit: Budget je Veranstaltung (von Klaus am 22.12.2026 für später vorgesehen); Bedienung mit Screenreader und auf echten Handys, Seitentests ohne Befugnis.
+- SmartStatistics, die eigenen Auswertungen (FA-1704), um Finanzen (Einnahmen, Ausgaben) und Veranstaltungen (Anzahl, Besucher, verkaufte Karten) erweitern (Klaus, 23.12.2026: ja, aber später). Heute gibt es Mitglieder, Eintritte,
+  Austritte, Beteiligung und Arbeitsstunden.
+- Startgeld für Turniere (Klaus, 23.12.2026: später).
+- Jahresplan und Finanzcockpit: Budget je Veranstaltung (Klaus, 22. und 23.12.2026: später); Bedienung mit Screenreader und auf echten Handys, Seitentests ohne Befugnis.
 - Auslagen: Verzicht als Aufwandsspende mit einer Steuerberatung prüfen ⚑ (Frist ab Kauf, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung); Verzicht auf Übungsleitervergütung fehlt; mit echten Handys fotografieren.
 - Vergütung: Überweisungsdatei mit der Hausbank prüfen, Minijobliste mit einem Lohnbüro abstimmen.
 - QR-Code und Aushang: Code mit echten Handys scannen, Ausdruck auf Papier (Chrome, Edge, Firefox, Safari), Tastatur und Screenreader.
@@ -107,6 +110,8 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - **Migrationen, zwingend vor dem ersten produktiven Einsatz** (WK-502; Klaus, 22.12.2026: bis dahin zurückgestellt, solange nur mit der Demodatenbank gearbeitet wird und vieles im Fluss ist): Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
 - Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im
   Fensterumschlag prüfen; Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.
+- Geheime Abstimmung: mit vielen echten Handys gleichzeitig (iPhone, Android, ältere Browser) und in einem schwachen WLAN ausprobieren; Verfahren von einer fachkundigen Stelle prüfen lassen, bevor es für
+  wichtige Wahlen dient; Anfechtungsfristen der Satzungen mit der Aufbewahrung vergleichen ⚑; jede Ausgabe schreibt alle Vermerke neu, Dauer mit mehreren hundert Stimmen messen.
 - Ablage: Speicherplatz je Verein begrenzen oder anzeigen, Inhalte durchsuchen, Freigabelinks nach außen; Datenbanksicherung mit vielen Dateien messen.
 - Hilfe je Rolle und „Ich komme nicht weiter“ (WK-1304, WK-1305): von Klaus verschoben (23.12.2026).
 - Umfragen: freie Formulare (Text, Datum) und öffentliche Einbettung (FA-408); Leitung antwortet für Mitglieder ohne Zugang; ausprobieren mit Screenreader.

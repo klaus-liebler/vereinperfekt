@@ -49,11 +49,11 @@
             }
             else if (laufend.MeineStimmen.Count == 0)
             {
-                <p>Für Sie ist hier nichts mehr abzugeben.</p>
+                <p>Für Sie ist hier nichts abzugeben.</p>
             }
             @foreach (var fuer in laufend.MeineStimmen)
             {
-                <Stimmabgabe @key="(laufend.Id, fuer.PersonId)" Abstimmung="laufend" Fuer="fuer" MitName="@(laufend.MeineStimmen.Count > 1)" Abgeben="o => AusfuehrenAsync(() => Dienst.AbstimmenAsync(laufend.Id, fuer.PersonId, o))" />
+                <Stimmabgabe @key="(laufend.Id, fuer.PersonId)" Abstimmung="laufend" Fuer="fuer" Urne="laufend.Urne!" MitName="@(laufend.MeineStimmen.Count > 1)" Frueh="@(!a.Leiten.Erlaubt)" Unterschreiben="v => LesenAsync(() => Dienst.StimmzettelAusgebenAsync(laufend.Id, fuer.PersonId, v))" />
             }
             @if (a.Leiten.Erlaubt)
             {
@@ -126,6 +126,12 @@
                     <Abstimmungsergebnisanzeige @key="x.Id" Abstimmung="x" Leiten="@(a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Laeuft)" Annahme="(o, ja) => AusfuehrenAsync(() => Dienst.AnnahmeAsync(o, ja))"
                         Stichwahl="() => AusfuehrenAsync(() => Dienst.StichwahlAsync(x.Id))" Berichtigen="(z, g) => AusfuehrenAsync(() => Dienst.ErgebnisBerichtigenAsync(x.Id, z, g))"
                         GrundNoetig="@(Zeit.GetUtcNow() - x.BeendetAm > Abstimmungsregeln.KorrekturOhneGrund)" />
+                    @if (x.Urne is { Pruefbar: true } urne)
+                    {
+                        <Dialogfenster Knopf="Stimmen nachprüfen" Klasse="leise" NurLesen>
+                            <Stimmenpruefung @key="(x.Id, 2)" AbstimmungId="x.Id" Urne="urne" Abgegeben="x.Abgegeben" Leiten="a.Leiten.Erlaubt" Codes="() => LesenAsync(() => Dienst.PruefcodesAsync(x.Id))" Nachzaehlen="() => LesenAsync(() => Dienst.NachzaehlenAsync(x.Id))" />
+                        </Dialogfenster>
+                    }
                     @if (a.Leiten.Erlaubt && x.Rolle is not null && x.Optionen.Any(o => o.Angenommen == true))
                     {
                         <Amtseintrag @key="(x.Id, 1)" Abstimmung="x" Datum="a.Datum" Laden="() => Dienst.AmtsinhaberAsync(x.Id)" Speichern="(ab, aus) => AusfuehrenAsync(() => Dienst.AemterSetzenAsync(x.Id, ab, aus))" />
@@ -253,6 +259,13 @@
 
         await LadenAsync();
     });
+
+    private async Task<T> LesenAsync<T>(Func<Task<T>> arbeit)
+    {
+        T? ergebnis = default;
+        await ExklusivAsync(async () => ergebnis = await arbeit());
+        return ergebnis ?? throw new FachlicherFehler("SEITE_GESCHLOSSEN", "Bitte die Seite neu laden.");
+    }
 
     /// <summary>Ladevorgänge nacheinander, weil sich die Seite den Datenbankkontext der Verbindung teilt.</summary>
     private async Task ExklusivAsync(Func<Task> arbeit)

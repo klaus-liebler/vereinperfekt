@@ -550,7 +550,12 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             ergebnis.Add(werte);
         }
 
-        var voll = Enumerable.Range(0, kopf.Count).Where(i => ergebnis.Any(z => z[i].Length > 0)).DefaultIfEmpty(0).ToList();   // leere Spalten (Rufname, Gültig bis …) weglassen
+        var voll = Enumerable.Range(0, kopf.Count).Where(i => ergebnis.Any(z => z[i].Length > 0)).ToList();   // leere Spalten (Rufname, Gültig bis …) weglassen
+        if (voll.Count == 0)   // nur technische Werte: trotzdem sagen, dass es Einträge gibt
+        {
+            return new(ueberschrift, ["Einträge"], [[ergebnis.Count.ToString(CultureInfo.InvariantCulture)]], nurVerwaltung);
+        }
+
         return new(ueberschrift, [.. voll.Select(i => kopf[i])], [.. ergebnis.Select(z => (IReadOnlyList<string>)[.. voll.Select(i => z[i])])], nurVerwaltung);
     }
 
@@ -579,7 +584,7 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
     }
 
     /// <summary>Hat das Ziel einen lesbaren Namen: eigene Spalte oder eine Version mit Name (Einheit → Einheitsangaben)?</summary>
-    private static bool Lesbar(Type ziel) => ziel == typeof(Person) || NamensSpalte(ziel) is not null || Namensversion(ziel) is not null;
+    private static bool Lesbar(Type ziel) => ziel == typeof(Person) || ziel == typeof(Domain.Versammlungen.Stimmurne) || NamensSpalte(ziel) is not null || Namensversion(ziel) is not null;
 
     private static PropertyInfo? NamensSpalte(Type t) => new[] { "Name", "Bezeichnung", "Titel", "Wortlaut" }.Select(t.GetProperty).FirstOrDefault(p => p?.PropertyType == typeof(string) && p.CanWrite);
 
@@ -598,6 +603,12 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         if (ziel == typeof(Person))
         {
             text = (await NamenAsync([id], abbruch)).GetValueOrDefault(id, "");
+        }
+        else if (ziel == typeof(Domain.Versammlungen.Stimmurne))
+        {
+            text = await db.Q<Domain.Versammlungen.Stimmurne>().Where(u => u.Id == id).Select(u => u.AbstimmungId != null
+                ? db.Q<Domain.Versammlungen.Abstimmung>().Where(a => a.Id == u.AbstimmungId).Select(a => a.Text).First()
+                : db.Q<Domain.Umfragen.Umfrage>().Where(a => a.Id == u.UmfrageId).Select(a => a.Titel).First()).FirstOrDefaultAsync(abbruch) ?? "";
         }
         else if (NamensSpalte(ziel) is { } spalte)
         {

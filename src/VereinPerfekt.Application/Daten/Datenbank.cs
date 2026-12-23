@@ -265,10 +265,15 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Tagesordnungspunkt>().HasIndex(p => p.VertagterPunktId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Versammlungsteilnahme>().HasIndex(t => new { t.VersammlungId, t.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().HasIndex(o => new { o.AbstimmungId, o.Reihenfolge }).IsUnique();
-        builder.Entity<Domain.Versammlungen.Stimmvermerk>().HasIndex(v => new { v.AbstimmungId, v.PersonId }).IsUnique();   // eine Stimme je Person
-        builder.Entity<Domain.Versammlungen.Stimmvermerk>().HasIndex(v => new { v.UmfrageId, v.PersonId }).IsUnique();
-        builder.Entity<Domain.Versammlungen.Stimmvermerk>().ToTable(t => t.HasCheckConstraint("Stimmvermerk_Wozu", "num_nonnulls(\"AbstimmungId\", \"UmfrageId\") = 1"));
-        builder.Entity<Domain.Versammlungen.Stimmzettel>().ToTable(t => t.HasCheckConstraint("Stimmzettel_Wozu", "num_nonnulls(\"AbstimmungsoptionId\", \"UmfragepunktId\") = 1"));
+        builder.Entity<Domain.Versammlungen.Stimmurne>().HasIndex(u => u.AbstimmungId).IsUnique();
+        builder.Entity<Domain.Versammlungen.Stimmurne>().HasIndex(u => u.UmfrageId).IsUnique();
+        builder.Entity<Domain.Versammlungen.Stimmurne>().ToTable(t => t.HasCheckConstraint("Stimmurne_Wozu", "num_nonnulls(\"AbstimmungId\", \"UmfrageId\") = 1"));
+        builder.Entity<Domain.Versammlungen.Stimmvermerk>().HasIndex(v => new { v.StimmurneId, v.PersonId }).IsUnique();   // ein Stimmzettel je Person
+        builder.Entity<Domain.Versammlungen.Stimmvermerk>().ToTable(t => t.HasCheckConstraint("Stimmvermerk_Unterschrift", "(\"Verdeckt\" IS NULL) = (\"Unterschrift\" IS NULL)"));
+        builder.Entity<Domain.Versammlungen.Stimmnachweis>().HasIndex(n => new { n.StimmurneId, n.Nummer }).IsUnique();   // jede Nummer zählt einmal
+        builder.Entity<Domain.Versammlungen.Stimmkreuz>().HasIndex(k => new { k.StimmzettelId, k.AbstimmungsoptionId }).IsUnique();
+        builder.Entity<Domain.Versammlungen.Stimmkreuz>().HasIndex(k => new { k.StimmzettelId, k.UmfragepunktId }).IsUnique();
+        builder.Entity<Domain.Versammlungen.Stimmkreuz>().ToTable(t => t.HasCheckConstraint("Stimmkreuz_Wozu", "num_nonnulls(\"AbstimmungsoptionId\", \"UmfragepunktId\") = 1"));
         builder.Entity<Domain.Umfragen.Umfragepunkt>().ToTable(t => t.HasCheckConstraint("Umfragepunkt_Was", "num_nonnulls(\"Bezeichnung\", \"Tag\") = 1 AND (\"Beginn\" IS NULL OR \"Tag\" IS NOT NULL)"));
         builder.Entity<Domain.Umfragen.Umfragepunkt>().HasIndex(p => new { p.UmfrageId, p.Reihenfolge }).IsUnique();
         builder.Entity<Domain.Umfragen.Umfragepunkt>().HasIndex(p => p.UmfrageId, "Umfragepunkt_NurEinerFestgelegt").IsUnique().HasFilter("\"FestgelegtDurchId\" IS NOT NULL");

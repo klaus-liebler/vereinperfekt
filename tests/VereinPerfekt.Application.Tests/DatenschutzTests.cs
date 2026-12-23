@@ -109,6 +109,13 @@ public class DatenschutzTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var (name, pdf) = await Dienst(db, derya).PdfAsync(derya, A);
         name.ShouldStartWith("datenauskunft-derya-yilmaz-");
         pdf.Take(4).ShouldBe("%PDF"u8.ToArray());
+
+        // Stimmzettel (WK-1121): nur, wofür; nichts von Schlüssel und Unterschrift
+        var umfrage = await db.Q<Domain.Umfragen.Umfrage>().FirstAsync(u => u.Anonym, A);
+        db.Add(new Domain.Versammlungen.Stimmvermerk { StimmurneId = await db.Q<Domain.Versammlungen.Stimmurne>().Where(u => u.UmfrageId == umfrage.Id).Select(u => u.Id).SingleAsync(A), PersonId = derya, Verdeckt = [1], Unterschrift = [2] });
+        await db.SaveChangesAsync(A);
+        var stimmen = (await Dienst(db, derya).AuskunftAsync(derya, A)).Abschnitte.Single(a => a.Ueberschrift.StartsWith("Stimmzettel", StringComparison.Ordinal));
+        (stimmen.Kopf.Count, stimmen.Zeilen.Single().Single()).ShouldBe((1, umfrage.Titel));
     }
 
     [Fact]

@@ -1,0 +1,69 @@
+@using VereinPerfekt.Application.Versammlungen
+
+@* Nach einer geheimen Abstimmung (FA-1202): Prüfcodes für alle, die dabei waren; Nachzählung und Datei für die Leitung. Lädt erst auf Knopfdruck. *@
+<p class="fussnote">@Urne.Ausgegeben Stimmzettel ausgegeben, @Abgegeben abgegeben.</p>
+@if (codes is null)
+{
+    <p><button type="button" class="leise" @onclick="CodesAsync">Prüfcodes ansehen</button></p>
+}
+else
+{
+    <p>Ihr Prüfcode zeigt, dass Ihre Stimme mitgezählt wurde. Wie jemand gestimmt hat, steht nicht dabei.</p>
+    <Pruefcodeliste Codes="codes" Kennung="@($"{AbstimmungId:N}-")" />
+}
+@if (Leiten)
+{
+    <div class="knopfreihe">
+        <button type="button" class="leise" @onclick="NachzaehlenAsync">Nachzählen</button>
+        <form method="post" action="versammlungen/abstimmung/@AbstimmungId/stimmen" data-enhance="false"><AntiforgeryToken /><button type="submit" class="leise">Stimmzettel als Datei</button></form>
+    </div>
+}
+<div role="status">
+    @if (zaehlung is { } z)
+    {
+        @if (z.Abweichungen.Count == 0)
+        {
+            <p class="status ok">Nachgezählt: @z.Unterschriften gültige Stimmen, das Ergebnis stimmt.</p>
+        }
+        else
+        {
+            <p class="hinweis"><strong>Das Ergebnis lässt sich nicht bestätigen.</strong> @string.Join(" ", z.Abweichungen)</p>
+        }
+    }
+</div>
+@if (fehler is not null) { <FehlerHinweis Fehler="fehler" /> }
+
+@code {
+    private IReadOnlyList<string>? codes;
+    private Nachzaehlung? zaehlung;
+    private FachlicherFehler? fehler;
+
+    [Parameter, EditorRequired] public Guid AbstimmungId { get; set; }
+
+    [Parameter, EditorRequired] public Urnenansicht Urne { get; set; } = default!;
+
+    [Parameter] public int Abgegeben { get; set; }
+
+    [Parameter] public bool Leiten { get; set; }
+
+    [Parameter, EditorRequired] public Func<Task<IReadOnlyList<string>>> Codes { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<Task<Nachzaehlung>> Nachzaehlen { get; set; } = default!;
+
+    private Task CodesAsync() => VersuchenAsync(async () => codes = await Codes());
+
+    private Task NachzaehlenAsync() => VersuchenAsync(async () => zaehlung = await Nachzaehlen());
+
+    private async Task VersuchenAsync(Func<Task> arbeit)
+    {
+        fehler = null;
+        try
+        {
+            await arbeit();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+}

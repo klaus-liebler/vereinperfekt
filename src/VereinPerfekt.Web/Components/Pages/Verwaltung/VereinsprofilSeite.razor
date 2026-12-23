@@ -31,6 +31,7 @@
                 <dt>Fundsachen aufbewahren</dt><dd>@profil.Fristen.Fundsachen Tage, Wertsachen und Hilfsmittel @profil.Fristen.Wertsachen Tage</dd>
                 <dt>Nachrichten löschen</dt><dd>@profil.Fristen.Nachrichten Tage nach dem Versand, samt Lesebestätigungen</dd>
                 <dt>Rundschreiben löschen</dt><dd>@profil.Fristen.Rundschreiben Tage nach dem Versand, samt Bildern</dd>
+                <dt>Stimmzettel löschen</dt><dd>@profil.Fristen.Stimmzettel Tage nach dem Ende einer geheimen Abstimmung; bis dahin lässt sie sich nachzählen</dd>
                 <dt>Zugriffsprotokoll löschen</dt><dd>@profil.Fristen.Teilhabezugriffe Tage nach dem Öffnen eines Teilhabeprofils</dd>
                 <dt>Anwesenheit löschen</dt><dd>@profil.Fristen.Anwesenheit Tage nach dem Termin, samt Ab- und Zusagen</dd>
                 <dt>Gäste löschen</dt><dd>@profil.Fristen.Gaeste Tage nach dem letzten Besuch bei Training und Proben</dd>
@@ -109,8 +110,9 @@
                     <label>Entschiedene Mitgliedsanträge, nach der Entscheidung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristAntrag" /></label>
                     <label>Ehemalige Mitglieder anonymisieren, nach dem Austritt <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristEhemalige" /></label>
                     <label>Rundschreiben samt Bildern, nach dem Versand <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristRundschreiben" /></label>
-                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten, @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe, @Aufbewahrungsfristen.Vorgabe.Anwesenheit, @Aufbewahrungsfristen.Vorgabe.Gaeste, @Aufbewahrungsfristen.Vorgabe.Bestellungen, @Aufbewahrungsfristen.Vorgabe.Ausleihen, @Aufbewahrungsfristen.Vorgabe.Antraege, @Aufbewahrungsfristen.Vorgabe.Ehemalige und @Aufbewahrungsfristen.Vorgabe.Rundschreiben Tage.
-                        Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten, Rundschreiben, Protokolle, Anwesenheiten, Gäste, Laufanmeldungen und Kartenkäufe beim nächsten täglichen Lauf endgültig.</p>
+                    <label>Stimmzettel geheimer Abstimmungen am Handy, nach dem Ende <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristStimmzettel" /></label>
+                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten, @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe, @Aufbewahrungsfristen.Vorgabe.Anwesenheit, @Aufbewahrungsfristen.Vorgabe.Gaeste, @Aufbewahrungsfristen.Vorgabe.Bestellungen, @Aufbewahrungsfristen.Vorgabe.Ausleihen, @Aufbewahrungsfristen.Vorgabe.Antraege, @Aufbewahrungsfristen.Vorgabe.Ehemalige, @Aufbewahrungsfristen.Vorgabe.Rundschreiben und @Aufbewahrungsfristen.Vorgabe.Stimmzettel Tage.
+                        Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten, Rundschreiben, Protokolle, Anwesenheiten, Gäste, Laufanmeldungen, Kartenkäufe und Stimmzettel beim nächsten täglichen Lauf endgültig.</p>
                 </fieldset>
                 <label>gilt ab <input type="date" @bind="ab" /></label>
                 @if (fehler is not null)
@@ -131,7 +133,7 @@
     private Vereinsart art;
     private Bundesland? land;
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb;
-    private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben;
+    private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel;
     private bool turniere;
     private DateOnly ab;
     private string? fehler;
@@ -158,7 +160,7 @@
         eigeneMailAb = profil.EigeneMailAb;
         turniere = profil.Turniere;
         land = profil.Land;
-        (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben) = profil.Fristen;
+        (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel) = profil.Fristen;
     }
 
     private async Task ZeichenAsync(Func<Task<NaechsteSchritte>> aktion)
@@ -194,7 +196,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben), land);
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), land);
             await LadenAsync();
         }
         catch (FachlicherFehler f)

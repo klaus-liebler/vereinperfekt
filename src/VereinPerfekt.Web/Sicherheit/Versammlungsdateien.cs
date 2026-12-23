@@ -36,6 +36,12 @@ public static class Versammlungsdateien
                 var (name, inhalt) = await dienst.AnwesenheitslisteAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
+        app.MapPost("/versammlungen/abstimmung/{id:guid}/stimmen", (Guid id, SitzungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Stimmzettel einer geheimen Abstimmung", async () =>
+            {
+                var (name, inhalt) = await dienst.StimmenDateiAsync(id, kontext.RequestAborted);
+                return Results.File(inhalt, "application/json", name);
+            })).RequireAuthorization();
         app.MapPost("/ordnungen/fassung/{id:guid}/pdf", (Guid id, OrdnungsDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, null, async () =>
             {

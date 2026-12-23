@@ -4,6 +4,8 @@ name: vereinperfekt
 services:
   db:
     image: postgres:17
+    # Demodatenbanken anlegen sperrt sehr viele Tabellen auf einmal; laufen Tests und Anwendung zugleich, reichen die üblichen 64 nicht („out of shared memory“)
+    command: ["postgres", "-c", "max_locks_per_transaction=256"]
     environment:
       POSTGRES_USER: vereinperfekt
       # Nur für die lokale Entwicklung, wie in appsettings.Development.json; ein Server bekommt einen eigenen Zufallswert.

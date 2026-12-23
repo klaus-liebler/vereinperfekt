@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using CorePerfect.Ablauf;
 using CorePerfect.Abstimmungen;
+using CorePerfect.Stimmgeheimnis;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Umfragen;
+using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Umfragen;
@@ -22,10 +24,12 @@ public class UmfrageTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) => db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
 
+    private static LaufendeZeit Zeit(int tage) => new(new DateTimeOffset(Start.AddDays(tage).ToDateTime(new(9, 0)), TimeSpan.Zero));
+
     private static UmfrageDienst Dienst(PostgresDatenbank db, Guid? person, int tage = 0)
     {
-        var (wer, zeit) = (new FesteAusfuehrung(person), new LaufendeZeit(new DateTimeOffset(Start.AddDays(tage).ToDateTime(new(9, 0)), TimeSpan.Zero)));
-        return new(db, wer, zeit, new Postausgang(db, wer, zeit));
+        var (wer, zeit) = (new FesteAusfuehrung(person), Zeit(tage));
+        return new(db, wer, zeit, new Postausgang(db, wer, zeit), new(db, Testdatenbank.Feldschutz));
     }
 
     private static async Task<UmfrageDienst> DienstAsync(PostgresDatenbank db, string kennung, int tage = 0) => Dienst(db, await PersonAsync(db, kennung), tage);
@@ -97,8 +101,17 @@ public class UmfrageTests(Testdatenbank t) : IClassFixture<Testdatenbank>
             if (zahl < antworten && (await d.UmfragenAsync(A)).Zeilen.Any(z => z.Id == id) && (await d.UmfrageAsync(id, A)).Personen.FirstOrDefault(p => p.Ich) is { Beantwortet: false })
             {
                 var wahl = new Dictionary<Guid, Umfragewahl> { [optionen[zahl++ == 0 ? 1 : 0].Id] = Umfragewahl.Ja };
-                await d.UmfrageBeantwortenAsync(id, person, wahl, A);
-                (await GrundcodeAsync(() => d.UmfrageBeantwortenAsync(id, person, wahl, A))).ShouldBe("SCHON_GEANTWORTET");
+                (await GrundcodeAsync(() => d.UmfrageBeantwortenAsync(id, person, wahl, A))).ShouldBe("NUR_GEHEIM");
+                var geheim = (await d.UmfrageAsync(id, A)).Geheim!;
+                var geraet = new Stimmgeraet(geheim.Schluessel);
+                var unterschrift = geraet.Aufdecken(await d.StimmzettelAusgebenAsync(id, person, geraet.Verdeckt, A));
+                (await GrundcodeAsync(() => d.StimmzettelAusgebenAsync(id, person, new Stimmgeraet(geheim.Schluessel).Verdeckt, A))).ShouldBe("SCHON_AUSGEGEBEN");
+                var urne = Guid.Parse(geheim.Adresse["stimme/".Length..]);
+                var abgabe = new StimmabgabeDienst(db, Zeit(0), new(db, Testdatenbank.Feldschutz));
+                (await GrundcodeAsync(() => abgabe.EinwerfenAsync(urne, geraet.Nummer, unterschrift, [], A))).ShouldBe("ANTWORT_UNGUELTIG");
+                await abgabe.EinwerfenAsync(urne, geraet.Nummer, unterschrift, [.. wahl.Keys], A);
+                var spaet = new Stimmgeraet(geheim.Schluessel);
+                (await GrundcodeAsync(() => new StimmabgabeDienst(db, Zeit(4), new(db, Testdatenbank.Feldschutz)).EinwerfenAsync(urne, spaet.Nummer, new byte[384], [.. wahl.Keys], A))).ShouldBe("NICHT_BERECHTIGT");
             }
         }
 
@@ -108,10 +121,15 @@ public class UmfrageTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (blatt.Ergebnis.Count, blatt.Hinweis is not null, blatt.Kopf.Antworten).ShouldBe((0, true, antworten));
 
         (await Dienst(db, null, 4).AbschliessenUndErinnernAsync(A)).ShouldBeGreaterThanOrEqualTo(1);
-        (await db.Q<Stimmzettel>().CountAsync(z => z.UmfragepunktId != null, A)).ShouldBe(0);
+        (await db.Q<Stimmkreuz>().CountAsync(z => z.UmfragepunktId != null, A)).ShouldBe(0);
+        var ende = await db.Q<Stimmurne>().AsNoTracking().SingleAsync(u => u.UmfrageId == id, A);
+        (ende.GeheimerSchluessel, await db.Q<Stimmzettel>().CountAsync(z => z.StimmurneId == ende.Id, A), await db.Q<Stimmvermerk>().CountAsync(v => v.StimmurneId == ende.Id && v.Verdeckt != null, A)).ShouldBe((null, 0, 0));
         blatt = await (await DienstAsync(db, "ute.hoffmann", 4)).UmfrageAsync(id, A);
         blatt.Ergebnis.Select(e => e.Ja).ShouldBe(antworten == 5 ? [4, 1] : []);
         (blatt.Hinweis is null).ShouldBe(antworten == 5);
+        (blatt.Geheim, blatt.Kopf.Antworten).ShouldBe((null, antworten));
+        await Dienst(db, null, 800).AlteLoeschenAsync(A);
+        (await db.Q<Stimmurne>().AnyAsync(u => u.UmfrageId == id, A)).ShouldBeFalse();
     }
 
     [Fact]

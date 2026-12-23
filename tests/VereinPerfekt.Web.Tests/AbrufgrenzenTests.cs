@@ -46,6 +46,7 @@ public sealed partial class AbrufgrenzenTests
     [InlineData("/meldung/ABC", 2)]
     [InlineData("/m/HALLE", 2)]
     [InlineData("/feld/ABC/stand", 4)]
+    [InlineData("/stimme/0193f0a0-0000-7000-8000-000000000000", 4)]
     [InlineData("/live/abc/verzeichnis", 6)]
     public void Je_Adresse_gilt_die_passende_Grenze(string pfad, int erlaubt)
     {

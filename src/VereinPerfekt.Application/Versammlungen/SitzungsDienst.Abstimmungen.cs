@@ -1,5 +1,6 @@
 using Umfrageregeln = CorePerfect.Abstimmungen.Umfrageregeln;
 using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Verein;
@@ -34,17 +35,30 @@ public sealed record Optionszeile(Guid Id, Optionsart Art, string Name, bool Wae
 /// <param name="EinheitId">Einheit des Amts.</param>
 /// <param name="Offen">Läuft noch.</param>
 /// <param name="Stimmen">Stimmen im Saal, nach dem Ende die zu diesem Zeitpunkt.</param>
-/// <param name="Abgegeben">Am Handy abgegebene Stimmen.</param>
+/// <param name="Abgegeben">Am Handy abgegebene Stimmen; 0, wenn die Stimmzettel nach der Frist gelöscht sind.</param>
 /// <param name="Optionen">Antworten.</param>
 /// <param name="Ergebnis">Nach dem Ende.</param>
 /// <param name="BeendetAm">Ende.</param>
-/// <param name="MeineStimmen">Für wen die angemeldete Person jetzt noch abstimmen kann, selbst und mit Vollmacht.</param>
+/// <param name="MeineStimmen">Für wen die angemeldete Person abstimmen kann, selbst und mit Vollmacht. Ob es geschehen ist, weiß nur ihr Handy.</param>
+/// <param name="Urne">Nur am Handy, bis die Stimmzettel nach der Frist gelöscht sind.</param>
 public sealed record Abstimmungsansicht(Guid Id, string Text, Abstimmungsverfahren Verfahren, Mehrheit Mehrheit, int? Sitze, Rolle? Rolle, Guid? EinheitId, bool Offen, int Stimmen, int Abgegeben,
-    IReadOnlyList<Optionszeile> Optionen, Abstimmungsergebnis? Ergebnis, DateTimeOffset? BeendetAm, IReadOnlyList<Personenwahl> MeineStimmen)
+    IReadOnlyList<Optionszeile> Optionen, Abstimmungsergebnis? Ergebnis, DateTimeOffset? BeendetAm, IReadOnlyList<Personenwahl> MeineStimmen, Urnenansicht? Urne)
 {
     /// <summary>Mehrere Bewerbungen um weniger Sitze: Auf dem Stimmzettel stehen Namen statt Ja und Nein.</summary>
     public bool Auswahl => Sitze is { } s && !Abstimmungsregeln.Blockwahl(Optionen.Count(o => o.Art == Optionsart.Person), s);
 }
+
+/// <param name="Id">Urne; Adresse für die Stimmen.</param>
+/// <param name="Schluessel">Öffentlicher Schlüssel.</param>
+/// <param name="Ausgegeben">Ausgegebene Stimmzettel.</param>
+/// <param name="Fuer">Personen aus <see cref="Abstimmungsansicht.MeineStimmen"/>, deren Stimmzettel schon ausgegeben ist.</param>
+/// <param name="Pruefbar">Beendet, und die angemeldete Person darf die Prüfcodes sehen.</param>
+public sealed record Urnenansicht(Guid Id, byte[] Schluessel, int Ausgegeben, IReadOnlyCollection<Guid> Fuer, bool Pruefbar);
+
+/// <param name="Unterschriften">Stimmen mit gültiger Unterschrift und eigener Nummer.</param>
+/// <param name="Stand">Was in der Urne liegt.</param>
+/// <param name="Abweichungen">Was nicht passt; leer = Ergebnis bestätigt.</param>
+public sealed record Nachzaehlung(int Unterschriften, Urnenstand Stand, IReadOnlyList<string> Abweichungen);
 
 /// <summary>Wer das Amt heute hat; zum Beenden beim Eintragen der Gewählten.</summary>
 public sealed record Amtsinhaber(Guid PersonId, string Name, DateOnly Seit);
@@ -58,18 +72,24 @@ public sealed partial class SitzungsDienst
         var alle = await db.Q<Abstimmung>().AsNoTracking().Include(a => a.GeschlossenDurch).Where(a => punkte.Contains(a.TagesordnungspunktId) && a.BeendetDurchId == null).OrderBy(a => a.Id).ToListAsync(abbruch);
         var ids = alle.Select(a => a.Id).ToList();
         var optionen = (await db.Q<Abstimmungsoption>().AsNoTracking().Where(o => ids.Contains(o.AbstimmungId)).OrderBy(o => o.Reihenfolge).ToListAsync(abbruch)).ToLookup(o => o.AbstimmungId);
-        var vermerke = (await db.Q<Stimmvermerk>().AsNoTracking().Where(v => v.AbstimmungId != null && ids.Contains(v.AbstimmungId.Value)).ToListAsync(abbruch)).ToLookup(v => v.AbstimmungId!.Value, v => v.PersonId);
+        var urnen = await db.Q<Stimmurne>().AsNoTracking().Where(u => u.AbstimmungId != null && ids.Contains(u.AbstimmungId.Value)).ToDictionaryAsync(u => u.AbstimmungId!.Value, abbruch);
+        var urnenIds = urnen.Values.Select(u => u.Id).ToList();
+        var vermerke = (await db.Q<Stimmvermerk>().AsNoTracking().Where(v => urnenIds.Contains(v.StimmurneId)).Select(v => new { v.StimmurneId, v.PersonId }).ToListAsync(abbruch)).ToLookup(v => v.StimmurneId, v => v.PersonId);
+        var abgegeben = await db.Q<Stimmnachweis>().Where(n => urnenIds.Contains(n.StimmurneId)).GroupBy(n => n.StimmurneId).Select(x => new { x.Key, Zahl = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Zahl, abbruch);
         var meine = da.Where(t => (t.BevollmaechtigtePersonId ?? t.PersonId) == ich && saal.Stimmrecht(t.PersonId)).Select(t => t.PersonId).ToList();
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, optionen.SelectMany(o => o).Select(o => o.PersonId).OfType<Guid>().Concat(meine).Distinct().ToList(), abbruch);
+        var warDa = saal.Teilnahmen.Any(t => (t.BevollmaechtigtePersonId ?? t.PersonId) == ich);
         return alle.ToLookup(a => a.TagesordnungspunktId, a =>
         {
             var o = optionen[a.Id].ToList();
+            var urne = urnen.GetValueOrDefault(a.Id);
             var ergebnis = a.GeschlossenDurchId is null ? null : Auswerten(a, o, saal.Regeln);
-            return new Abstimmungsansicht(a.Id, a.Text, a.Verfahren, a.Mehrheit, a.Sitze, a.Rolle, a.EinheitId, ergebnis is null, saal.Stimmen(a.GeschlossenDurch?.Zeitpunkt), vermerke[a.Id].Count(),
+            return new Abstimmungsansicht(a.Id, a.Text, a.Verfahren, a.Mehrheit, a.Sitze, a.Rolle, a.EinheitId, ergebnis is null, saal.Stimmen(a.GeschlossenDurch?.Zeitpunkt), urne is null ? 0 : abgegeben.GetValueOrDefault(urne.Id),
                 o.Select(x => new Optionszeile(x.Id, x.Art, x.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : Anzeige.Text(x.Art), Waehlbar(a, o, x), x.Stimmen, ergebnis?.Gewaehlt.Contains(x.Id) ?? false, x.Angenommen)).ToList(),
                 ergebnis, a.GeschlossenDurch?.Zeitpunkt,
                 ergebnis is not null || a.Verfahren != Abstimmungsverfahren.Elektronisch || g.V.GeschlossenDurchId is not null ? []
-                    : meine.Except(vermerke[a.Id]).Select(p => new Personenwahl(p, namen.GetValueOrDefault(p, "?"))).ToList());
+                    : meine.Select(p => new Personenwahl(p, namen.GetValueOrDefault(p, "?"))).ToList(),
+                urne is null ? null : new(urne.Id, urne.OeffentlicherSchluessel, vermerke[urne.Id].Count(), vermerke[urne.Id].Intersect(meine).ToList(), ergebnis is not null && (g.Leiten.Erlaubt || warDa)));
         });
     }
 
@@ -120,6 +140,11 @@ public sealed partial class SitzungsDienst
             (o.AbstimmungId, o.Reihenfolge) = (neu.Id, i + 1);
             o.AngelegtVon(vorgang);
             db.Add(o);
+        }
+
+        if (e.Verfahren == Abstimmungsverfahren.Elektronisch)
+        {
+            wahlurne.Aufstellen(vorgang, abstimmung: neu.Id);
         }
 
         var schritte = await FertigAsync(versammlung, e.Verfahren == Abstimmungsverfahren.Elektronisch ? "Die Abstimmung läuft auf den Handys der Anwesenden." : "Die Abstimmung läuft. Bitte zählen und das Ergebnis eintragen.", abbruch);
@@ -179,18 +204,18 @@ public sealed partial class SitzungsDienst
     }
 
     /// <summary>
-    /// Geheime Stimme (FA-1202). Gespeichert werden getrennt: dass die Person abgestimmt hat, und was jemand gestimmt hat. Kein Vorgang, kein Zeitpunkt.
+    /// Gibt den Stimmzettel für die geheime Abstimmung aus (FA-1202, WK-1121): unterschreibt die verdeckte Nummer des Handys. Die Stimme selbst kommt später ohne
+    /// Anmeldung an <see cref="StimmabgabeDienst"/>. Kein Vorgang, kein Zeitpunkt.
     /// </summary>
     /// <param name="abstimmungId">Abstimmung.</param>
     /// <param name="fuerPersonId">Die eigene Person oder ein Mitglied, das eine Vollmacht gegeben hat.</param>
-    /// <param name="optionen">Angekreuzte Antworten.</param>
+    /// <param name="verdeckt">Verdeckte Nummer.</param>
     /// <param name="abbruch">Abbruch.</param>
-    public async Task<NaechsteSchritte> AbstimmenAsync(Guid abstimmungId, Guid fuerPersonId, IReadOnlyCollection<Guid> optionen, CancellationToken abbruch = default)
+    public async Task<byte[]> StimmzettelAusgebenAsync(Guid abstimmungId, Guid fuerPersonId, byte[] verdeckt, CancellationToken abbruch = default)
     {
-        ArgumentNullException.ThrowIfNull(optionen);
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Sperre(abstimmungId), abbruch);
-        var (a, alle, versammlung) = await AbstimmungAsync(abstimmungId, abbruch);
+        var (a, _, versammlung) = await AbstimmungAsync(abstimmungId, abbruch);
         var g = await LadenAsync(versammlung, abbruch);
         if (a.GeschlossenDurchId is not null || a.Verfahren != Abstimmungsverfahren.Elektronisch)
         {
@@ -203,11 +228,17 @@ public sealed partial class SitzungsDienst
             throw new FachlicherFehler("KEIN_STIMMRECHT", "Abstimmen können nur angemeldete Stimmberechtigte.", "Versammlungsleitung");
         }
 
-        if (await db.Q<Stimmvermerk>().AnyAsync(v => v.AbstimmungId == abstimmungId && v.PersonId == fuerPersonId, abbruch))
-        {
-            throw new FachlicherFehler("SCHON_ABGESTIMMT", "Diese Stimme ist schon abgegeben.");
-        }
+        // Kein Ereignis: Wie viele abgestimmt haben, fragt nur die Seite der Leitung nach.
+        var unterschrift = await wahlurne.AusgebenAsync(await UrneAsync(abstimmungId, abbruch), fuerPersonId, verdeckt, abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return unterschrift;
+    }
 
+    /// <summary>Prüft einen Stimmzettel und liefert seine Kreuze; ohne Person, für <see cref="StimmabgabeDienst"/>.</summary>
+    internal static async Task<IReadOnlyList<Stimmkreuz>> KreuzeAsync(Datenbank db, Guid abstimmungId, IReadOnlyCollection<Guid> optionen, CancellationToken abbruch)
+    {
+        var a = await db.Q<Abstimmung>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == abstimmungId && x.BeendetDurchId == null && x.GeschlossenDurchId == null, abbruch) ?? throw Wahlurne.Beendet();
+        var alle = await db.Q<Abstimmungsoption>().AsNoTracking().Where(o => o.AbstimmungId == abstimmungId).ToListAsync(abbruch);
         var gewaehlt = alle.Where(o => optionen.Contains(o.Id)).ToList();
         var personen = gewaehlt.Count(o => o.Art == Optionsart.Person);
         if (gewaehlt.Count != optionen.Count || gewaehlt.Count == 0 || gewaehlt.Any(o => !Waehlbar(a, alle, o)) || (personen > 0 ? personen != gewaehlt.Count || personen > a.Sitze : gewaehlt.Count != 1))
@@ -215,13 +246,108 @@ public sealed partial class SitzungsDienst
             throw new FachlicherFehler("STIMMZETTEL_UNGUELTIG", a.Sitze > 1 && alle.Any(o => o.Art == Optionsart.Person) ? $"Bitte höchstens {a.Sitze} Personen ankreuzen oder sich enthalten." : "Bitte genau eine Antwort ankreuzen.");
         }
 
-        db.Add(new Stimmvermerk { AbstimmungId = abstimmungId, PersonId = fuerPersonId });
-        db.AddRange(gewaehlt.Select(o => new Stimmzettel { AbstimmungsoptionId = o.Id }));
-        await db.SaveChangesAsync(abbruch);
-        await transaktion.CommitAsync(abbruch);
+        return [.. gewaehlt.Select(o => new Stimmkreuz { AbstimmungsoptionId = o.Id })];
+    }
 
-        // Kein Ereignis: Wie viele abgestimmt haben, fragt nur die Seite der Leitung nach.
-        return NaechsteSchritte.Mit("Ihre Stimme ist gezählt. Sie ist ohne Ihren Namen gespeichert.");
+    private Task<Guid> UrneAsync(Guid abstimmungId, CancellationToken abbruch) => db.Q<Stimmurne>().Where(u => u.AbstimmungId == abstimmungId).Select(u => u.Id).SingleAsync(abbruch);
+
+    // ---- Nachprüfen ----
+
+    private async Task<(Abstimmung A, List<Abstimmungsoption> Optionen, Stimmurne Urne, Geladen G)> AusgezaehltAsync(Guid abstimmungId, CancellationToken abbruch)
+    {
+        var (a, alle, versammlung) = await AbstimmungAsync(abstimmungId, abbruch);
+        var g = await LadenAsync(versammlung, abbruch);
+        var urne = a.GeschlossenDurchId is null ? null : await db.Q<Stimmurne>().AsNoTracking().FirstOrDefaultAsync(u => u.AbstimmungId == abstimmungId, abbruch);
+        return (a, alle, urne ?? throw new FachlicherFehler("KEINE_STIMMZETTEL", "Nachprüfen geht nach dem Ende einer geheimen Abstimmung am Handy, bis die Stimmzettel nach der Frist im Vereinsprofil gelöscht sind."), g);
+    }
+
+    /// <summary>Prüfcodes aller gezählten Stimmen, ohne die Stimme; für alle, die da oder vertreten waren, und die Leitung.</summary>
+    public async Task<IReadOnlyList<string>> PruefcodesAsync(Guid abstimmungId, CancellationToken abbruch = default)
+    {
+        var (_, _, urne, g) = await AusgezaehltAsync(abstimmungId, abbruch);
+        var ich = ausfuehrung.PersonId;
+        if (!g.Leiten.Erlaubt && !await db.Q<Versammlungsteilnahme>().AnyAsync(t => t.VersammlungId == g.V.Id && (t.BevollmaechtigtePersonId ?? t.PersonId) == ich, abbruch))
+        {
+            throw new FachlicherFehler("NICHT_DABEI", "Die Prüfcodes sehen nur, wer an der Versammlung teilgenommen hat, und die Leitung.");
+        }
+
+        return [.. (await db.Q<Stimmnachweis>().Where(n => n.StimmurneId == urne.Id).Select(n => n.Nummer).ToListAsync(abbruch)).Select(CorePerfect.Stimmgeheimnis.Pruefcode.Aus).Order(StringComparer.Ordinal)];
+    }
+
+    /// <summary>Zählt die aufbewahrten Stimmzettel neu und prüft jede Unterschrift; ändert nichts.</summary>
+    public async Task<Nachzaehlung> NachzaehlenAsync(Guid abstimmungId, CancellationToken abbruch = default)
+    {
+        var (a, alle, urne, g) = await AusgezaehltAsync(abstimmungId, abbruch);
+        g.Leiten.Sicherstellen();
+        var stand = await wahlurne.StandAsync(urne.Id, abbruch);
+        var gueltig = (await db.Q<Stimmnachweis>().AsNoTracking().Where(n => n.StimmurneId == urne.Id).ToListAsync(abbruch))
+            .Count(n => CorePerfect.Stimmgeheimnis.VerdeckteUnterschrift.Gueltig(urne.OeffentlicherSchluessel, n.Nummer, n.Unterschrift));
+        var zettel = await db.Q<Stimmzettel>().CountAsync(z => z.StimmurneId == urne.Id, abbruch);
+        List<string> abweichungen = [];
+        if (gueltig != stand.Abgegeben)
+        {
+            abweichungen.Add($"{stand.Abgegeben - gueltig} Stimmen haben keine gültige Unterschrift.");
+        }
+
+        if (zettel != stand.Abgegeben)
+        {
+            abweichungen.Add($"Es gibt {zettel} Stimmzettel, aber {stand.Abgegeben} Nummern.");
+        }
+
+        if (stand.Abgegeben > stand.Ausgegeben)
+        {
+            abweichungen.Add($"Es gibt {stand.Abgegeben} Stimmen, aber nur {stand.Ausgegeben} ausgegebene Stimmzettel.");
+        }
+
+        abweichungen.AddRange(alle.Where(o => Waehlbar(a, alle, o) && stand.JeAntwort.GetValueOrDefault(o.Id) != o.Stimmen)
+            .Select(o => $"Antwort {o.Reihenfolge}: eingetragen {o.Stimmen}, nachgezählt {stand.JeAntwort.GetValueOrDefault(o.Id)}."));
+        return new(gueltig, stand, abweichungen);
+    }
+
+    /// <summary>
+    /// Alles zum Nachzählen auf einem anderen Rechner (werkzeuge/stimmen-nachzaehlen.mjs): Schlüssel, Nummern mit Unterschrift und, davon getrennt, die Stimmzettel.
+    /// </summary>
+    public async Task<(string Name, byte[] Inhalt)> StimmenDateiAsync(Guid abstimmungId, CancellationToken abbruch = default)
+    {
+        var (a, alle, urne, g) = await AusgezaehltAsync(abstimmungId, abbruch);
+        g.Leiten.Sicherstellen();
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, alle.Select(o => o.PersonId).OfType<Guid>().ToList(), abbruch);
+        var nachweise = await db.Q<Stimmnachweis>().AsNoTracking().Where(n => n.StimmurneId == urne.Id).OrderBy(n => n.Id).ToListAsync(abbruch);
+        var zettel = await db.Q<Stimmzettel>().Where(z => z.StimmurneId == urne.Id).OrderBy(z => z.Id).Select(z => z.Id).ToListAsync(abbruch);
+        var kreuze = (await wahlurne.Kreuze(urne.Id).AsNoTracking().ToListAsync(abbruch)).ToLookup(k => k.StimmzettelId, k => k.AbstimmungsoptionId!.Value);
+        var inhalt = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            verfahren = "RSABSSA-SHA384-PSS-Deterministic (RFC 9474)",
+            versammlung = g.Rahmen.Name, datum = g.Rahmen.Datum, abstimmung = a.Text, hoechstens = alle.Any(o => o.Art == Optionsart.Person && Waehlbar(a, alle, o)) ? a.Sitze : 1,
+            schluessel = urne.OeffentlicherSchluessel, ausgegeben = await db.Q<Stimmvermerk>().CountAsync(v => v.StimmurneId == urne.Id, abbruch),
+            antworten = alle.Where(o => Waehlbar(a, alle, o)).Select(o => new { id = o.Id, text = o.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : Anzeige.Text(o.Art), stimmen = o.Stimmen }),
+            nachweise = nachweise.Select(n => new { nummer = n.Nummer, unterschrift = n.Unterschrift }), stimmzettel = zettel.Select(z => kreuze[z]),
+        }, Dateiform);
+        return ($"stimmzettel-{g.Rahmen.Datum:yyyy-MM-dd}-{a.Id.ToString("N")[^6..]}.json", inhalt);
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions Dateiform = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>Löscht Stimmzettel, Nummern und Vermerke nach der Frist im Vereinsprofil; das Ergebnis bleibt.</summary>
+    public async Task<int> AlteStimmzettelLoeschenAsync(CancellationToken abbruch = default)
+    {
+        var frist = (await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Stimmzettel;
+        var grenze = zeit.GetUtcNow().AddDays(-frist);
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        var alte = await db.Q<Stimmurne>().Where(u => db.Q<Abstimmung>().Any(a => a.Id == u.AbstimmungId && a.GeschlossenDurch!.Zeitpunkt < grenze)).Select(u => u.Id).ToListAsync(abbruch);
+        foreach (var urne in alte)
+        {
+            await wahlurne.LeerenAsync(urne, abbruch);
+        }
+
+        if (alte.Count > 0)
+        {
+            db.Add(Vorgang.Neu("Stimmzettel gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Ende", grund: alte.Count == 1 ? "1 Abstimmung" : $"{alte.Count} Abstimmungen"));
+            await db.SaveChangesAsync(abbruch);
+        }
+
+        await transaktion.CommitAsync(abbruch);
+        return alte.Count;
     }
 
     /// <summary>
@@ -242,27 +368,34 @@ public sealed partial class SitzungsDienst
 
         var saal = await SaalAsync(g, abbruch);
         var zahlen = gezaehlt;
+        Vorgang NeuerVorgang() => db.NeuerVorgang(a.Sitze is null ? "Abstimmung beendet" : "Wahl beendet", ausfuehrung, zeit);
+        Vorgang vorgang;
         if (a.Verfahren == Abstimmungsverfahren.Elektronisch)
         {
-            var ids = alle.Select(o => o.Id).ToList();
-            var zettel = await db.Q<Stimmzettel>().Where(z => z.AbstimmungsoptionId != null && ids.Contains(z.AbstimmungsoptionId.Value)).ToListAsync(abbruch);
-            zahlen = alle.Where(o => Waehlbar(a, alle, o)).ToDictionary(o => o.Id, o => zettel.Count(z => z.AbstimmungsoptionId == o.Id));
-            db.RemoveRange(zettel);
-            if (await db.Q<Stimmvermerk>().CountAsync(v => v.AbstimmungId == abstimmungId, abbruch) < Umfrageregeln.MindestensAnonym)
+            var urne = await UrneAsync(abstimmungId, abbruch);
+            var (ausgegeben, abgegeben) = await wahlurne.AnzahlAsync(urne, abbruch);
+            var zuViele = abgegeben > ausgegeben;   // geht nur mit dem geheimen Schlüssel, also durch einen Eingriff am Server
+            if (zuViele || abgegeben < Umfrageregeln.MindestensAnonym)
             {
-                a.BeendetVon(db.NeuerVorgang("Abstimmung verworfen", ausfuehrung, zeit, $"weniger als {Umfrageregeln.MindestensAnonym} Stimmen am Handy"));
+                await wahlurne.LeerenAsync(urne, abbruch);
+                a.BeendetVon(db.NeuerVorgang("Abstimmung verworfen", ausfuehrung, zeit, zuViele ? "mehr Stimmen als ausgegebene Stimmzettel" : $"weniger als {Umfrageregeln.MindestensAnonym} Stimmen am Handy"));
                 await db.SaveChangesAsync(abbruch);
                 await transaktion.CommitAsync(abbruch);
                 ereignisse.Melden(versammlung);
-                return NaechsteSchritte.Mit($"Es kamen weniger als {Umfrageregeln.MindestensAnonym} Stimmen. Die Zahlen bleiben geheim, die Abstimmung gilt nicht. Bitte mit Stimmzetteln aus Papier wiederholen.");
+                return NaechsteSchritte.Mit(zuViele ? "In der Urne liegen mehr Stimmen, als Stimmzettel ausgegeben wurden. Die Abstimmung gilt nicht. Bitte auf Papier wiederholen und den Server prüfen lassen."
+                    : $"Es kamen weniger als {Umfrageregeln.MindestensAnonym} Stimmen. Die Zahlen bleiben geheim, die Abstimmung gilt nicht. Bitte mit Stimmzetteln aus Papier wiederholen.");
             }
+
+            vorgang = NeuerVorgang();
+            var stand = await wahlurne.AuszaehlenAsync(urne, vorgang, abbruch);
+            zahlen = alle.Where(o => Waehlbar(a, alle, o)).ToDictionary(o => o.Id, o => stand.JeAntwort.GetValueOrDefault(o.Id));
         }
         else
         {
             ZahlenPruefen(a, alle, zahlen, saal.Stimmen());
+            vorgang = NeuerVorgang();
         }
 
-        var vorgang = db.NeuerVorgang(a.Sitze is null ? "Abstimmung beendet" : "Wahl beendet", ausfuehrung, zeit);
         Eintragen(alle, zahlen, vorgang);
         (a.GeschlossenDurch, a.GeschlossenDurchId) = (vorgang, vorgang.Id);
         await db.SaveChangesAsync(abbruch);
@@ -313,8 +446,11 @@ public sealed partial class SitzungsDienst
         }
 
         grund = VersammlungsDienst.Kurz(grund, "Bitte sagen, warum die Abstimmung nicht gilt");
-        var ids = alle.Select(o => o.Id).ToList();
-        db.RemoveRange(await db.Q<Stimmzettel>().Where(z => z.AbstimmungsoptionId != null && ids.Contains(z.AbstimmungsoptionId.Value)).ToListAsync(abbruch));
+        if (a.Verfahren == Abstimmungsverfahren.Elektronisch)
+        {
+            await wahlurne.LeerenAsync(await UrneAsync(abstimmungId, abbruch), abbruch);
+        }
+
         a.BeendetVon(db.NeuerVorgang("Abstimmung verworfen", ausfuehrung, zeit, grund));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);

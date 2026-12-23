@@ -70,7 +70,7 @@ Konzepte und sinnvolle Abstraktionen prüfen und Befunde vorlegen.
   nur einen Verweis mehr.
 - **Postausgang:** Push-Einträge verweisen nur auf das `Pushabo` (Person und Gerätename folgen daraus); Mails halten Adresse und Text als
   Nachweis fest, was wohin ging.
-- **Aufbewahrungsfristen** stehen bitemporal als eine Zeile je `Aufbewahrungsart` (Kaderdaten, Fundsachen, Wertsachen, Nachrichten, Rundschreiben und weitere); fehlt eine, gilt die
+- **Aufbewahrungsfristen** stehen bitemporal als eine Zeile je `Aufbewahrungsart` (Kaderdaten, Fundsachen, Wertsachen, Nachrichten, Rundschreiben, Stimmzettel und weitere); fehlt eine, gilt die
   Vorgabe.
 - Bewusst flach: `Mitgliedsantrag` (unveränderlicher Beleg dessen, was eingereicht wurde), `Kaderbestaetigung.Eintraege` und
   `BestaetigtVon` (Beleg, was ein Gastverein bestätigt hat).
@@ -307,7 +307,8 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Versammlungsunterlage` | Ereignis | Datei zu einem Punkt |
 | `Versammlungsteilnahme` | Arbeitsdaten | Wer da ist, selbst, online oder mit Vollmacht vertreten; beendet = gegangen |
 | `Abstimmung`, `Abstimmungsoption` | Arbeitsdaten | Wortlaut, Verfahren, Mehrheit, bei Wahlen Sitze und Amt; Antworten und Bewerbungen mit Stimmenzahl und Annahme |
-| `Stimmvermerk`, `Stimmzettel` | Ereignis ohne Vorgang | geheime Stimme am Handy: wer abgestimmt hat und was gestimmt wurde, ohne Verbindung; für Abstimmungen und anonyme Umfragen (Prüfbedingung: genau eins). Zettel werden beim Auszählen gelöscht |
+| `Stimmurne` | Arbeitsdaten | Schlüsselpaar einer geheimen Abstimmung oder anonymen Umfrage (Prüfbedingung: genau eins). Der geheime Schlüssel liegt verschlüsselt mit dem Feldschutz und wird mit dem Ende gelöscht: Dann ist die Urne zu |
+| `Stimmvermerk`, `Stimmnachweis`, `Stimmzettel`, `Stimmkreuz` | Ereignis ohne Vorgang | wer einen Stimmzettel bekommen hat; Nummer mit Unterschrift (daraus der Prüfcode); Stimmzettel und seine Kreuze. Zwischen den ersten dreien gibt es bewusst keinen Verweis. Ohne Zeitpunkt, mit zufälligen Ids |
 | `Versammlungsprotokoll` | Ereignis | fertige Datei; eine Berichtigung ist eine neue Zeile mit Grund |
 | `Beschluss` | Arbeitsdaten | gefasster Beschluss mit Stand; Wortlaut und Datum stehen an Abstimmung oder Umlauf, nur Nachträge tragen sie selbst (genau eine Herkunft, Prüfbedingung) |
 | `Vertraulichkeit` | Arbeitsdaten | warum ein Beschluss nicht für alle Mitglieder lesbar ist: Thema, Person, Organisation; hängt an genau einem von Tagesordnungspunkt, Umlauf oder Beschluss. Beim Fassen bekommt der Beschluss eine eigene Zeile, weil aus einem Punkt mehrere Beschlüsse entstehen und jeder für sich aufgehoben wird; beendet = aufgehoben, mit Grund |
@@ -323,11 +324,16 @@ der Punkt) und ob seit der letzten Einladung etwas geändert wurde. Damit das st
 `SitzungsDienst` führt durch die Versammlung (`/versammlungen/{id}/sitzung`): Einlass mit QR-Code und Anmeldung, Beschlussfähigkeit, Abstimmung, Wahl, Mitschrift.
 Das Ergebnis einer Abstimmung rechnet `Abstimmungsregeln`, gespeichert sind nur die Zahlen. Wie viele Stimmen im Saal waren, folgt aus den Zeitpunkten der Teilnahmen.
 
-**Geheime Abstimmung (FA-1202):** Vermerk und Zettel haben zufällige Ids und keinen Zeitpunkt. Am Ende bleiben nur die Summen, die Zettel werden gelöscht.
-Grenze: Solange die Abstimmung läuft, entstehen Vermerk und Zettel in derselben Datenbanktransaktion; wer direkten Zugriff auf den Datenbankserver hat, könnte sie
-in dieser Zeit (und in Sicherungen aus dieser Zeit) einander zuordnen. Nachgewiesen am 23.12.2026: Über die Transaktionsnummer (`xmin`) ließen sich in einer Probe alle
-fünf Stimmen zuordnen; der Stimmzettel am Handy sagt das. Dasselbe gilt für anonyme Umfragen. Der Umbau mit verdeckter Unterschrift ist beschlossen. Bis dahin gehören Wahlen mit
-hohem Schutzbedarf auf Papier (⚑ prüfen).
+**Geheime Abstimmung (FA-1202, WK-1121):** `Wahlurne` gibt Stimmzettel aus und zählt, `StimmabgabeDienst` nimmt Stimmen an; er kennt keine angemeldete Person und hat keinen Zugang zu ihr.
+1. Das Handy erzeugt eine zufällige Nummer und verdeckt sie. Der Server prüft das Stimmrecht, unterschreibt den verdeckten Wert und vermerkt die Person (`CorePerfect.Stimmgeheimnis`).
+2. Das Handy deckt die Unterschrift auf und schickt Nummer, Unterschrift und Kreuze ohne Cookie an `POST stimme/{Urne}`. Geht die Antwort verloren, schickt es dasselbe noch einmal; jede Nummer zählt einmal.
+3. Damit auch die Datenbank nichts verrät (Transaktionsnummer `xmin`, Speicherort, Reihenfolge), schreibt jede Ausgabe alle Vermerke der Urne gemischt neu, das Auszählen auch Nachweise und Stimmzettel.
+4. Unter 5 Stimmen oder bei mehr Stimmen als ausgegebenen Stimmzetteln gilt die Abstimmung nicht, und die Urne wird geleert. Anonyme Umfragen behalten nach dem Ende nur die Summen und die Zahl der Antworten.
+Der Stand vor dem 23.12.2026 trennte nur die Tabellen; in einer Probe ließen sich über `xmin` alle fünf Stimmen zuordnen. `SitzungTests` prüft, dass das nicht mehr geht.
+Was bleibt: Wer den Server betreibt und während der Abstimmung mitliest, kann Uhrzeit und Internetadresse von Ausgabe und Stimme vergleichen; der Webserver führt für `/stimme/` deshalb kein Zugriffsprotokoll.
+Wer das Programm verändert, kann es anders ausliefern. Wer den geheimen Schlüssel während der Abstimmung hat, kann Stimmen erfinden; das fällt nur auf, wenn es mehr werden als ausgegebene Stimmzettel. Sicherungen und das
+Transaktionsprotokoll der Datenbank enthalten Zwischenstände; bei Umfragen über mehrere Tage lassen sich tägliche Sicherungen vergleichen. Wer den Browserspeicher löscht, nachdem der Stimmzettel ausgegeben ist, kann nicht mehr abstimmen.
+Das Verfahren ist nicht vom BSI zertifiziert. Wahlen mit hohem Schutzbedarf gehören auf Papier (⚑ prüfen).
 
 **Protokoll und Beschlüsse:** `ProtokollDienst` erzeugt die PDF aus Mitschrift und Ergebnissen; angenommene Beschlüsse kommen dabei in die Sammlung (`BeschlussDienst`,
 `/beschluesse`). Danach lässt sich das Ergebnis nicht mehr berichtigen. Beschlüsse eines Gremiums lesen alle Mitglieder, außer sie sind

@@ -60,7 +60,7 @@ public sealed record Sitzungsansicht(Guid Id, Guid EinheitId, string Name, DateO
 }
 
 /// <summary>Versammlung durchführen: Check-in, Beschlussfähigkeit, Tagesordnung, Abstimmungen und Wahlen (UC-1203 bis UC-1205).</summary>
-public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Versammlungsereignisse ereignisse)
+public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Versammlungsereignisse ereignisse, Wahlurne wahlurne)
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 

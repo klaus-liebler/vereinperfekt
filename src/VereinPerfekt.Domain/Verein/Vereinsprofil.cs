@@ -76,6 +76,9 @@ public enum Aufbewahrungsart
 
     /// <summary>Rundschreiben samt Bildern und verschickten Kopien: Löschung so viele Tage nach dem Versand.</summary>
     Rundschreiben,
+
+    /// <summary>Stimmzettel geheimer Abstimmungen am Handy samt Nummern und Vermerken: Löschung so viele Tage nach dem Ende, bis dahin lässt sich nachzählen (FA-1202).</summary>
+    Stimmzettel,
 }
 
 /// <summary>
@@ -107,7 +110,8 @@ public class Aufbewahrungsfrist : BitemporaleVersion
 /// <param name="Bestellungen">Anmeldungen zu Läufen und Kartenkäufe: Löschung so viele Tage nach der Veranstaltung, Vorgabe wie bei Gästen.</param>
 /// <param name="Ausleihen">Ausleihen, Raumreservierungen und Fotos von Mängeln: Löschung so viele Tage nach Rückgabe, Ende oder Erledigung.</param>
 /// <param name="Rundschreiben">Rundschreiben samt Bildern: Löschung so viele Tage nach dem Versand; zwei Jahre, damit das jährliche als Vorlage taugt (Vorschlag vom 23.12.2026).</param>
-public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen, int Nachrichten, int Teilhabezugriffe, int Anwesenheit, int Gaeste, int Bestellungen, int Ausleihen, int Antraege = 90, int Ehemalige = 365, int Rundschreiben = 730)
+/// <param name="Stimmzettel">Stimmzettel geheimer Abstimmungen: Nachzählen geht so viele Tage nach dem Ende (Klaus, 23.12.2026) ⚑ prüfen: Anfechtungsfrist nach Satzung.</param>
+public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int Wertsachen, int Nachrichten, int Teilhabezugriffe, int Anwesenheit, int Gaeste, int Bestellungen, int Ausleihen, int Antraege = 90, int Ehemalige = 365, int Rundschreiben = 730, int Stimmzettel = 365)
 {
     public const int Hoechstens = 730;
 
@@ -124,7 +128,7 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
             tage.GetValueOrDefault(Aufbewahrungsart.Bestellungen, Vorgabe.Bestellungen),
             tage.GetValueOrDefault(Aufbewahrungsart.Ausleihen, Vorgabe.Ausleihen), tage.GetValueOrDefault(Aufbewahrungsart.Antraege, Vorgabe.Antraege),
             tage.GetValueOrDefault(Aufbewahrungsart.Ehemalige, Vorgabe.Ehemalige),
-            tage.GetValueOrDefault(Aufbewahrungsart.Rundschreiben, Vorgabe.Rundschreiben));
+            tage.GetValueOrDefault(Aufbewahrungsart.Rundschreiben, Vorgabe.Rundschreiben), tage.GetValueOrDefault(Aufbewahrungsart.Stimmzettel, Vorgabe.Stimmzettel));
     }
 
     public int Tage(Aufbewahrungsart art) => art switch
@@ -141,6 +145,7 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
         Aufbewahrungsart.Antraege => Antraege,
         Aufbewahrungsart.Ehemalige => Ehemalige,
         Aufbewahrungsart.Rundschreiben => Rundschreiben,
+        Aufbewahrungsart.Stimmzettel => Stimmzettel,
         _ => throw new ArgumentOutOfRangeException(nameof(art)),
     };
 }

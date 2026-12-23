@@ -214,8 +214,9 @@ const szenen = {
     await u.fill('label:has-text("Code aus") input', code); await knopf(u, 'Ich bin da');
     await waehle(u, 'Leitung', 'Hoffmann'); await waehle(u, 'Protokoll', 'Albers'); await klick(u, 'button:text-is("Eröffnen")');
     const punkt = u.locator('li:has-text("Neue Ballmaschine")').first(); await punkt.locator('[data-coreperfect-oeffnet]:has-text("Abstimmen lassen")').click(); await punkt.locator('label:has-text("Wortlaut") textarea').fill('Der Verein kauft eine Ballmaschine für höchstens 1.450 Euro.');
-    await punkt.locator('label:has-text("Verfahren") select').selectOption({ label: 'am Handy, geheim' }); await punkt.locator('button:has-text("Abstimmung eröffnen")').click(); await ruhe(u, 1500);
-    await k.locator('label.auswahl:has-text("Ja") input').first().check(); await ruhe(k, 400); await foto(k, 'versammlung-abstimmen-handy'); await knopf(k, /Geheim abstimmen/); await ruhe(u, 3000); await foto(u, 'versammlung-leitung-handy');
+    await punkt.locator('label:has-text("Verfahren") select').selectOption({ label: 'Handzeichen' }); await punkt.locator('button:has-text("Abstimmung eröffnen")').click(); await ruhe(u, 1500);
+    // Geheim am Handy geht erst ab 5 Stimmen: versammlung-abstimmen-, -pruefcode- und -nachzaehlen-handy stammen aus der Vereinswoche (docs/praesentation/vereinswoche)
+    await foto(u, 'versammlung-leitung-handy');
     const a = await seite('anna.brinkmann'); await geh(a, 'ordnungen'); await a.fill('input[type=search]:not(#allessuche)', 'Kündigung'); await klick(a, 'button:text-is("Suchen")'); await foto(a, 'ordnungen-suche-handy');
     await geh(v, 'ordnungen'); await klick(v, 'main a[href^="ordnungen/"]'); await foto(v, 'satzung-vergleich-handy');
     await geh(v, 'beschluesse'); await knopf(v, '+ Umlaufbeschluss starten'); await v.locator('label:has-text("Gremium") select').selectOption({ label: 'Vorstand' });

@@ -23,8 +23,8 @@ public static class Abrufgrenzen
         AntragsSchnittstelle.Pfad, Kalenderdateien.Pfad, Laufdateien.Pfad, MollieAnbieter.Meldepfad, Einlassschnittstelle.Kartenpfad, Shopdateien.Pfad,
     ];
 
-    /// <summary>Geräte und Gäste vor Ort: Feld, Einlass, Medienpult, Monitor, Service (<c>Sicherheit:RateLimitVorOrt</c>, Vorgabe 600).</summary>
-    public static readonly IReadOnlyList<string> VorOrt = ["/feld", "/einlass", "/regie", "/monitor", "/service", "/turniere", "/suche"];
+    /// <summary>Geräte und Gäste vor Ort: Feld, Einlass, Medienpult, Monitor, Service, geheime Stimmen (<c>Sicherheit:RateLimitVorOrt</c>, Vorgabe 600).</summary>
+    public static readonly IReadOnlyList<string> VorOrt = ["/feld", "/einlass", "/regie", "/monitor", "/service", "/turniere", "/suche", Stimmschnittstelle.Pfad];
 
     /// <summary>Live-Seiten und Wappen für viele Zuschauende (<c>Sicherheit:RateLimitZuschauer</c>, Vorgabe 20.000: 1.000 Handys in einem WLAN, NFA-04).</summary>
     public static readonly IReadOnlyList<string> Zuschauer = ["/live", "/wappen", "/sponsor"];
