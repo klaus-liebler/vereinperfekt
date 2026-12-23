@@ -25,7 +25,8 @@ public sealed record Rundschreibenansicht(Guid Id, DateTimeOffset Gesendet, stri
 
 /// <summary>
 /// Rundschreiben (UC-406, FA-227): gestaltet, mit Anrede je Person, bei Minderjährigen an die Eltern. Jede Person bekommt es einmal, die Adressen der
-/// anderen sieht niemand. Gesendetes bleibt im Archiv und dient als Vorlage. Wer es bekommen hat, liest es auch in der App.
+/// anderen sieht niemand. Gesendetes bleibt im Archiv und dient als Vorlage. Wer es bekommen hat, liest es auch in der App. Vorstand und Geschäftsführung
+/// schreiben an alle, eine Abteilungsleitung an ihre Abteilung samt allem darunter; im Archiv sieht sie nur, was sie selbst gesendet hat.
 /// </summary>
 public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, TextvorlagenDienst vorlagen, Postausgang postausgang)
 {
@@ -33,13 +34,33 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
 
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
-    public Task<Freigabe> DarfSendenAsync(CancellationToken abbruch = default) => mitglieder.DarfVerwaltenAsync(abbruch);
+    public async Task<Freigabe> DarfSendenAsync(CancellationToken abbruch = default) => await BereichAsync(abbruch) is not { Count: 0 } ? Freigabe.Ja
+        : Freigabe.Nein("KEIN_RUNDSCHREIBEN", "Rundschreiben senden Vorstand und Geschäftsführung, an eine Abteilung auch deren Leitung.", "Vorstand, Geschäftsführung, Abteilungsleitung");
+
+    /// <summary>Schreibt an den ganzen Verein und pflegt Textvorlagen, nicht nur an die eigene Abteilung.</summary>
+    public async Task<bool> SchreibtAnAlleAsync(CancellationToken abbruch = default) => await BereichAsync(abbruch) is null;
+
+    /// <summary>Einheiten, an die die angemeldete Person schreiben darf; <c>null</c> = alle, leer = keine.</summary>
+    private async Task<HashSet<Guid>?> BereichAsync(CancellationToken abbruch) =>
+        ausfuehrung.PersonId is not { } ich ? []
+        : (await mitglieder.DarfVerwaltenAsync(abbruch)).Erlaubt ? null
+        : await Versammlungsrechte.EinheitenAsync(db, ich, Heute, abbruch);
+
+    private async Task<HashSet<Guid>?> SendebereichAsync(CancellationToken abbruch)
+    {
+        (await DarfSendenAsync(abbruch)).Sicherstellen();
+        return await BereichAsync(abbruch);
+    }
+
+    /// <summary>Was im Archiv steht und als Vorlage dient: alles, für eine Abteilungsleitung das selbst Gesendete.</summary>
+    private IQueryable<Rundschreiben> Archiviert(HashSet<Guid>? bereich) =>
+        bereich is null ? db.Q<Rundschreiben>() : db.Q<Rundschreiben>().Where(r => r.Vorgang.HandelndePersonId == ausfuehrung.PersonId);
 
     /// <summary>Einheiten zur Wahl, jede unter ihrer übergeordneten.</summary>
     public async Task<IReadOnlyList<(Guid Id, string Name, int Tiefe)>> EinheitenAsync(CancellationToken abbruch = default)
     {
-        (await DarfSendenAsync(abbruch)).Sicherstellen();
-        var alle = await db.Gueltig<Einheitsangaben>(Heute).Select(e => new { e.EinheitId, e.Name, e.UebergeordneteEinheitId }).ToListAsync(abbruch);
+        var bereich = await SendebereichAsync(abbruch);
+        var alle = await db.Gueltig<Einheitsangaben>(Heute).Select(e => new { e.EinheitId, e.Name, e.UebergeordneteEinheitId }).Where(e => bereich == null || bereich.Contains(e.EinheitId)).ToListAsync(abbruch);
         var ids = alle.Select(e => e.EinheitId).ToHashSet();
         IEnumerable<(Guid, string, int)> Ast(Guid? ueber, int tiefe) => alle.Where(e => ueber is null ? e.UebergeordneteEinheitId is not { } u || !ids.Contains(u) : e.UebergeordneteEinheitId == ueber)
             .OrderBy(e => e.Name, StringComparer.CurrentCulture).SelectMany(e => Ast(e.EinheitId, tiefe + 1).Prepend((e.EinheitId, e.Name, tiefe)));
@@ -49,23 +70,21 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     /// <summary>Vorlagen des Vereins und die letzten Rundschreiben.</summary>
     public async Task<IReadOnlyList<Rundschreibenmuster>> MusterAsync(CancellationToken abbruch = default)
     {
-        (await DarfSendenAsync(abbruch)).Sicherstellen();
-        var frueher = await db.Q<Rundschreiben>().AsNoTracking().OrderByDescending(r => r.Id).Take(20).Select(r => new { r, r.Vorgang.Zeitpunkt }).ToListAsync(abbruch);
+        var frueher = await Archiviert(await SendebereichAsync(abbruch)).AsNoTracking().OrderByDescending(r => r.Id).Take(20).Select(r => new { r, r.Vorgang.Zeitpunkt }).ToListAsync(abbruch);
         return [.. (await vorlagen.ListeAsync(abbruch)).Select(v => new Rundschreibenmuster("Vorlagen", v.Name, v.Betreff, v.Text)),
             .. frueher.Select(f => Muster(f.r, $"{f.r.Betreff} ({Vereinszeit.Lokal(f.Zeitpunkt):dd.MM.yyyy})"))];
     }
 
     public async Task<Rundschreibenmuster> AlsVorlageAsync(Guid id, CancellationToken abbruch = default)
     {
-        (await DarfSendenAsync(abbruch)).Sicherstellen();
-        return Muster(await db.Q<Rundschreiben>().AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, abbruch) ?? throw Unbekannt(), "");
+        return Muster(await Archiviert(await SendebereichAsync(abbruch)).AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, abbruch) ?? throw Unbekannt(), "");
     }
 
     public async Task<IReadOnlyList<Rundschreibenzeile>> ArchivAsync(CancellationToken abbruch = default)
     {
-        (await DarfSendenAsync(abbruch)).Sicherstellen();
+        var archiv = Archiviert(await SendebereichAsync(abbruch));
         var zahl = await (from p in Empfaenger() group p by p.RundschreibenId into g select new { g.Key, Anzahl = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Anzahl, abbruch);
-        var zeilen = await (from r in db.Q<Rundschreiben>()
+        var zeilen = await (from r in archiv
                             orderby r.Id descending
                             select new { r.Id, r.Vorgang.Zeitpunkt, r.Betreff, Von = r.Vorgang.HandelndePersonId }).ToListAsync(abbruch);
         var namen = await NamenAsync(zeilen.Select(z => z.Von).OfType<Guid>(), Heute, abbruch);
@@ -76,7 +95,7 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         }), z.Von is { } p ? namen.GetValueOrDefault(p) : null, zahl.GetValueOrDefault(z.Id)));
     }
 
-    /// <summary>Zum Lesen: für die Verwaltung und für alle, die es bekommen haben.</summary>
+    /// <summary>Zum Lesen: für die Verwaltung, für alle, die es bekommen haben, und wer es gesendet hat.</summary>
     public async Task<Rundschreibenansicht> LesenAsync(Guid id, CancellationToken abbruch = default)
     {
         await SichtbarAsync([id], abbruch);
@@ -106,7 +125,7 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     {
         var e = await VorbereitenAsync(an, angabe, abbruch);
         var betreff = TextvorlagenDienst.Einsetzen(e.Angabe.Betreff, e.Werte);
-        var vorgang = db.NeuerVorgang(Anlass, ausfuehrung, zeit, $"{betreff} (an {(e.Ausgewaehlt == 1 ? "eine Person" : $"{e.Ausgewaehlt} Ausgewählte")})");
+        var vorgang = db.NeuerVorgang(Anlass, ausfuehrung, zeit, e.Ausgewaehlt == 1 ? "an eine Person" : $"an {e.Ausgewaehlt} Ausgewählte");   // ohne Betreff: Der Vorgang bleibt länger als das Rundschreiben
         var r = new Rundschreiben { Betreff = e.Angabe.Betreff, Text = e.Angabe.Text, Anrede = e.Angabe.Anrede, GemeinsameAnrede = e.Angabe.GemeinsameAnrede };
         r.Durch(vorgang);
         db.Add(r);
@@ -126,8 +145,43 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         await postausgang.PushEinstellenAsync(vorgang, e.Geraete, betreff, "Einzelheiten stehen in VereinPerfekt.", $"rundschreiben/{r.Id}", Anlass, abbruch, r.Id);
         await db.SaveChangesAsync(abbruch);
         var n = e.Mails.Keys.Union(e.Geraete).Count();
-        return new(NaechsteSchritte.Mit($"Das Rundschreiben geht an {(n == 1 ? "eine Person" : $"{n} Personen")}.{Sammellauf.Hinweis(e.Nicht)}",
-            new Folgeschritt("Rundschreiben ansehen", $"rundschreiben/{r.Id}", true), new Folgeschritt("Postausgang ansehen", "postausgang")), e.Nicht);
+        Folgeschritt[] weiter = [new("Rundschreiben ansehen", $"rundschreiben/{r.Id}", true), .. await SchreibtAnAlleAsync(abbruch) ? [new Folgeschritt("Postausgang ansehen", "postausgang")] : Array.Empty<Folgeschritt>()];
+        return new(NaechsteSchritte.Mit($"Das Rundschreiben geht an {(n == 1 ? "eine Person" : $"{n} Personen")}.{Sammellauf.Hinweis(e.Nicht)}", weiter), e.Nicht);
+    }
+
+    /// <summary>
+    /// Löscht Rundschreiben nach der Frist im Vereinsprofil (FA-407) samt den Kopien im Postausgang und den Bildern, außer ein neueres zeigt noch dasselbe.
+    /// Vom Versand bleibt der Vorgang (wer, wann, an wie viele). Liefert die Zahl der gelöschten Rundschreiben.
+    /// </summary>
+    public async Task<int> AlteLoeschenAsync(CancellationToken abbruch = default)
+    {
+        var frist = (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Rundschreiben;
+        var grenze = zeit.GetUtcNow().AddDays(-frist);
+        var alte = await db.Q<Rundschreiben>().Where(r => r.Vorgang.Zeitpunkt < grenze).ToListAsync(abbruch);
+        if (alte.Count == 0)
+        {
+            return 0;
+        }
+
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        var ids = alte.Select(r => r.Id).ToList();
+        var verweise = await db.Q<Rundschreibenbild>().Where(b => ids.Contains(b.RundschreibenId)).ToListAsync(abbruch);
+        var bilder = verweise.Select(b => b.BildId).Distinct().ToList();
+        var post = db.Q<Postausgangseintrag>().Where(e => e.RundschreibenId != null && ids.Contains(e.RundschreibenId.Value));
+        await db.Q<Zustellversuch>().Where(v => post.Any(e => e.Id == v.PostausgangseintragId)).ExecuteDeleteAsync(abbruch);
+        var kopien = await post.ExecuteDeleteAsync(abbruch);
+        db.RemoveRange(verweise);
+        db.RemoveRange(alte);
+        db.Add(Vorgang.Neu("Rundschreiben gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Versand",
+            grund: $"{alte.Count} Rundschreiben, {kopien} Einträge im Postausgang"));
+        await db.SaveChangesAsync(abbruch);
+        await db.Q<Bild>().Where(b => bilder.Contains(b.Id) && !db.Q<Rundschreibenbild>().Any(x => x.BildId == b.Id)).ExecuteDeleteAsync(abbruch);
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
+        return alte.Count;
     }
 
     // ---- Für den Postausgang ----
@@ -164,13 +218,18 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     {
         ArgumentNullException.ThrowIfNull(an);
         ArgumentNullException.ThrowIfNull(angabe);
-        (await DarfSendenAsync(abbruch)).Sicherstellen();
+        var bereich = await SendebereichAsync(abbruch);
         angabe = angabe.Bereinigt();
         angabe.Pruefen().Sicherstellen();
         var personen = await AufloesenAsync(an, abbruch);
         if (personen.Count == 0)
         {
             throw new FachlicherFehler("AUSWAHL_FEHLT", an.Einheiten.Count > 0 ? "In der Auswahl ist heute niemand." : "Bitte auswählen, wer das Rundschreiben bekommt.");
+        }
+
+        if (bereich is not null && (!an.Einheiten.All(bereich.Contains) || personen.Except(await AufloesenAsync(new([], bereich, Rundschreibenkreis.Beide), abbruch)).Any()))
+        {
+            throw new FachlicherFehler("FREMDE_ABTEILUNG", "Sie schreiben an Ihre Abteilung und alles darunter. Die Auswahl enthält jemanden, der nicht dazugehört.");
         }
 
         await BilderPruefenAsync(angabe, abbruch);
@@ -228,17 +287,25 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     private async Task BilderPruefenAsync(Rundschreibenangabe angabe, CancellationToken abbruch)
     {
         var bekannt = Bildnummern(angabe.Text).ToList();
-        var vorhanden = await db.Q<Rundschreibenbild>().Where(b => bekannt.Contains(b.BildId)).Select(b => b.BildId).Distinct().CountAsync(abbruch);
+        var lesbar = await LesbarAsync(abbruch);
+        var vorhanden = await db.Q<Rundschreibenbild>().Where(b => bekannt.Contains(b.BildId) && lesbar.Contains(b.RundschreibenId)).Select(b => b.BildId).Distinct().CountAsync(abbruch);
         if (vorhanden != bekannt.Count || bekannt.Count + angabe.Bilder.Count != Gestaltungstext.Bildadressen(angabe.Text).Count)
         {
             throw new FachlicherFehler("BILD_FEHLT", "Ein Bild im Text ist nicht mehr da oder kommt von einer fremden Seite. Bitte entfernen und noch einmal einfügen.");
         }
     }
 
-    private async Task SichtbarAsync(IReadOnlyCollection<Guid> rundschreiben, CancellationToken abbruch)
+    /// <summary>Rundschreiben, die die angemeldete Person lesen darf.</summary>
+    private async Task<IQueryable<Guid>> LesbarAsync(CancellationToken abbruch)
     {
         var ich = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
-        if (!await Empfaenger().AnyAsync(e => rundschreiben.Contains(e.RundschreibenId) && e.PersonId == ich, abbruch) && !(await DarfSendenAsync(abbruch)).Erlaubt)
+        return await SchreibtAnAlleAsync(abbruch) ? db.Q<Rundschreiben>().Select(r => r.Id)
+            : db.Q<Rundschreiben>().Where(r => r.Vorgang.HandelndePersonId == ich || Empfaenger().Any(e => e.RundschreibenId == r.Id && e.PersonId == ich)).Select(r => r.Id);
+    }
+
+    private async Task SichtbarAsync(IReadOnlyCollection<Guid> rundschreiben, CancellationToken abbruch)
+    {
+        if (!await (await LesbarAsync(abbruch)).AnyAsync(r => rundschreiben.Contains(r), abbruch))
         {
             throw Unbekannt();   // verrät nicht, dass es das gibt
         }

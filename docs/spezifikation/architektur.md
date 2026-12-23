@@ -70,7 +70,7 @@ Konzepte und sinnvolle Abstraktionen prüfen und Befunde vorlegen.
   nur einen Verweis mehr.
 - **Postausgang:** Push-Einträge verweisen nur auf das `Pushabo` (Person und Gerätename folgen daraus); Mails halten Adresse und Text als
   Nachweis fest, was wohin ging.
-- **Aufbewahrungsfristen** stehen bitemporal als eine Zeile je `Aufbewahrungsart` (Kaderdaten, Fundsachen, Wertsachen, Nachrichten); fehlt eine, gilt die
+- **Aufbewahrungsfristen** stehen bitemporal als eine Zeile je `Aufbewahrungsart` (Kaderdaten, Fundsachen, Wertsachen, Nachrichten, Rundschreiben und weitere); fehlt eine, gilt die
   Vorgabe.
 - Bewusst flach: `Mitgliedsantrag` (unveränderlicher Beleg dessen, was eingereicht wurde), `Kaderbestaetigung.Eintraege` und
   `BestaetigtVon` (Beleg, was ein Gastverein bestätigt hat).
@@ -175,6 +175,7 @@ hält Nummer und Datei, `Bestaetigungsposition` je Zeile eine Spende oder Zahlun
 Dienst unter der Sperre des Zahlungsverkehrs. `Gemeinnuetzigkeit`, `Vereinsanschrift` und `Textvorlage` sind bitemporal je Verein.
 `Rundschreiben` hält Betreff und Text einmal, mit Platzhaltern wie geschrieben; die Einträge im Postausgang verweisen darauf und tragen nur den Klartext mit der Anrede.
 Die gestaltete Mail entsteht daraus erst beim Versand und beim Nachlesen. Bilder liegen in `Bild`, `Rundschreibenbild` verbindet beide.
+Der Betreff steht nicht im `Vorgang`, weil der länger bleibt als das Rundschreiben.
 
 **Jahresabschluss und Kassenprüfung:** `PruefungsDienst`, Regeln in `Pruefregeln`. `Jahresschluss` ist die einzige Stelle, die festgeschriebene Jahre kennt: eingegebene Tage
 lehnt sie ab, Nachträge verlegt sie auf heute. Jeder Dienst, der `Buchung` oder `Zahlung` mit einem Tag anlegt, fragt sie unter der Sperre des Zahlungsverkehrs.

@@ -111,7 +111,8 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - Hilfe je Rolle und „Ich komme nicht weiter“ (WK-1304, WK-1305): von Klaus verschoben (23.12.2026).
 - Umfragen: freie Formulare (Text, Datum) und öffentliche Einbettung (FA-408); Leitung antwortet für Mitglieder ohne Zugang; ausprobieren mit Screenreader.
 - Abwesenheit: Termine, die erst nach der Meldung angelegt werden, sagt das System noch nicht ab; Abmelden durch die Leitung für andere; ausprobieren mit Screenreader.
-- Rundschreiben: gestaltete Mail mit Bild in Outlook, Gmail und Apple Mail ansehen; Editor mit Screenreader und auf echten Handys; Löschfrist für Bilder im Archiv festlegen.
+- Rundschreiben: gestaltete Mail mit Bild in Outlook, Gmail und Apple Mail ansehen; Editor mit Screenreader und auf echten Handys; Löschfrist (Vorgabe 730 Tage) rechtlich prüfen ⚑;
+  ein Bild, das nur noch eine Textvorlage zeigt, verschwindet mit dem letzten Rundschreiben, das es enthält.
 - Mailversand über SMTP mit einem echten Mailserver prüfen (bisher nur Aufbau der Mail und Umleitung getestet).
 - Kassenprüfung: Kassenbuch je Barkasse für die Prüfenden (heute Buchungen, Bestand zum Jahresende und letzte Zählung); Hinweis auf Freigaben und Selbstfreigaben,
   sobald Ausgaben freigegeben werden (UC-2204); Prüfbericht als Unterlage zum Tagesordnungspunkt „Entlastung“ (mit Modul 12).

@@ -95,7 +95,7 @@ public class RundschreibenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Dienst(db, anna).BildAsync(Guid.Parse(bild.Kennung), A)).ShouldNotBeNull();
         (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).LesenAsync(id, A))).Grundcode.ShouldBe("UNBEKANNT");
         (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).BildAsync(Guid.Parse(bild.Kennung), A))).Grundcode.ShouldBe("UNBEKANNT");
-        (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).SendenAsync(an, Angabe("x", "y"), A))).Grundcode.ShouldBe("NICHT_VERWALTEND");
+        (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, lena).SendenAsync(an, Angabe("x", "y"), A))).Grundcode.ShouldBe("KEIN_RUNDSCHREIBEN");
 
         var muster = await d.AlsVorlageAsync(id, A);
         await d.SendenAsync(an, Angabe("Noch einmal", muster.Text), A);
@@ -115,5 +115,63 @@ public class RundschreibenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         leitung.ShouldBeInRange(1, mitglieder);
         beide.ShouldBeGreaterThanOrEqualTo(mitglieder);
         (await db.Q<Rundschreiben>().AnyAsync(r => r.Betreff == "x", A)).ShouldBeFalse();   // eine Vorschau speichert nichts
+    }
+
+    [Fact]
+    public async Task Abteilungsleitung_schreibt_nur_an_die_eigene_Abteilung_und_sieht_nur_Eigenes()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (ida, petra) = (await PersonAsync(db, "Brinkmann", "Ida"), await PersonAsync(db, "Lohmann", "Petra"));
+        var (alle, eigene) = (Dienst(db, Jonas), Dienst(db, petra));
+        await alle.SendenAsync(Empfaengerwahl.Genau([ida]), Angabe("Nur vom Vorstand", "![Halle](blob:1)", bilder: ("blob:1", Png)), A);
+        var fremd = (await alle.ArchivAsync(A)).First(z => z.Betreff == "Nur vom Vorstand").Id;
+        (await alle.SchreibtAnAlleAsync(A)).ShouldBeTrue();
+        (await eigene.SchreibtAnAlleAsync(A)).ShouldBeFalse();
+
+        var einheiten = await eigene.EinheitenAsync(A);
+        einheiten[0].Tiefe.ShouldBe(0);
+        einheiten.Count.ShouldBeInRange(1, (await alle.EinheitenAsync(A)).Count - 1);
+        var ergebnis = await eigene.SendenAsync(new([], [einheiten[0].Id]), Angabe("Aus der Abteilung", "Hallo"), A);
+        ergebnis.Schritte.Schritte.ShouldNotContain(x => x.Adresse == "postausgang");   // den sieht nur die Verwaltung
+
+        var verein = (await alle.EinheitenAsync(A))[0].Id;
+        (await Should.ThrowAsync<FachlicherFehler>(() => eigene.VorschauAsync(new([], [verein]), Angabe("x", "y"), A))).Grundcode.ShouldBe("FREMDE_ABTEILUNG");
+        (await Should.ThrowAsync<FachlicherFehler>(() => eigene.SendenAsync(new([ida], [einheiten[0].Id]), Angabe("x", "y"), A))).Grundcode.ShouldBe("FREMDE_ABTEILUNG");
+
+        (await eigene.ArchivAsync(A)).Select(z => z.Betreff).ShouldBe(["Aus der Abteilung"]);
+        (await alle.ArchivAsync(A)).ShouldContain(z => z.Betreff == "Aus der Abteilung" && z.Von == "Petra Lohmann");
+        (await eigene.MusterAsync(A)).ShouldNotContain(m => m.Betreff == "Nur vom Vorstand");
+        (await Should.ThrowAsync<FachlicherFehler>(() => eigene.AlsVorlageAsync(fremd, A))).Grundcode.ShouldBe("UNBEKANNT");
+        (await Should.ThrowAsync<FachlicherFehler>(() => eigene.LesenAsync(fremd, A))).Grundcode.ShouldBe("UNBEKANNT");
+        var bild = await db.Q<Rundschreibenbild>().Where(b => b.RundschreibenId == fremd).Select(b => b.BildId).SingleAsync(A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => eigene.SendenAsync(new([], [einheiten[0].Id]), Angabe("x", $"![x]({Rundschreiben.Bildpfad}{bild})"), A))).Grundcode.ShouldBe("BILD_FEHLT");
+    }
+
+    [Fact]
+    public async Task Nach_der_Frist_verschwinden_Rundschreiben_Kopien_und_Bilder_die_niemand_mehr_braucht()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var (d, ida) = (Dienst(db, Jonas), await PersonAsync(db, "Brinkmann", "Ida"));
+        var an = Empfaengerwahl.Genau([ida]);
+        await d.SendenAsync(an, Angabe("Frist alt", "![Alt](blob:1) ![Bleibt](blob:2)", bilder: [("blob:1", Png), ("blob:2", Png)]), A);
+        var alt = await db.Q<Rundschreiben>().Include(r => r.Vorgang).SingleAsync(r => r.Betreff == "Frist alt", A);
+        var bilder = CorePerfect.Gestaltung.Gestaltungstext.Bildadressen(alt.Text).Select(a => Guid.Parse(a[Rundschreiben.Bildpfad.Length..])).ToList();
+        await d.SendenAsync(an, Angabe("Frist neu", $"![Bleibt]({Rundschreiben.Bildpfad}{bilder[1]})"), A);
+        (await d.AlteLoeschenAsync(A)).ShouldBe(0);
+
+        var vorgang = alt.VorgangId;
+        await db.Q<Vorgang>().Where(v => v.Id == vorgang).ExecuteUpdateAsync(s => s.SetProperty(v => v.Zeitpunkt, Zeit.GetUtcNow().AddDays(-731)), A);
+        db.NeuBeginnen();
+        (await d.AlteLoeschenAsync(A)).ShouldBe(1);
+        db.NeuBeginnen();
+        (await db.Q<Rundschreiben>().Where(r => r.Betreff.StartsWith("Frist")).Select(r => r.Betreff).ToListAsync(A)).ShouldBe(["Frist neu"]);
+        (await db.Q<Postausgangseintrag>().AnyAsync(e => e.Betreff == "Frist alt", A)).ShouldBeFalse();
+        (await db.Q<Postausgangseintrag>().AnyAsync(e => e.Betreff == "Frist neu", A)).ShouldBeTrue();
+        (await db.Q<Bild>().Where(b => bilder.Contains(b.Id)).Select(b => b.Id).ToListAsync(A)).ShouldBe([bilder[1]]);
+        (await db.Q<Vorgang>().SingleAsync(v => v.Id == vorgang, A)).Grund.ShouldBe("an eine Person");
+        (await db.Q<Vorgang>().AnyAsync(v => v.Art == "Rundschreiben gelöscht" && v.Kanal == Kanal.Automatik, A)).ShouldBeTrue();
     }
 }

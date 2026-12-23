@@ -6,6 +6,7 @@
 @inject BestandspflegeDienst Bestand
 @inject SammelDienst Sammel
 @inject MitgliederDienst Mitglieder
+@inject RundschreibenDienst Rundschreiben
 @inject VereinsprofilDienst Profile
 
 @* Organigramm als Baum: Einheiten beliebig tief anlegen, ändern, umhängen, auflösen, Leitung und Mitglieder (UC-209, FA-218). *@
@@ -62,7 +63,7 @@
             </Spalte>
         </Spalten>
         <Aktionen Context="a">
-            @if (zuordnen?.Erlaubt == true)
+            @if (schreiben)
             {
                 <Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben">
                     <Rundschreibenblock An="@($"alle in {(a.Anzahl == 1 ? "der angehakten Einheit" : $"den {a.Anzahl} angehakten Einheiten")} und darunter")" Wahl="() => new([], a.Schluessel)" Senden="@(tun => AusfuehrenAsync(async () => (await tun()).Schritte))" />
@@ -182,6 +183,7 @@
     private IReadOnlyList<Application.Versammlungen.Personenwahl> personen = [];
     private IReadOnlyList<Zuordenbar> fehlende = [];
     private Freigabe? zuordnen;
+    private bool schreiben;
     private readonly HashSet<Guid> gewaehlt = [];
     private string name = "", suche = "";
     private Guid ueber;
@@ -215,6 +217,7 @@
         profil ??= await Profile.ProfilAsync(Dienst.Heute);
         g = await Dienst.LadenAsync();
         zuordnen ??= await Mitglieder.DarfVerwaltenAsync();
+        schreiben = (await Rundschreiben.DarfSendenAsync()).Erlaubt;
         wahl = wahl is null ? null : g.Zeilen.FirstOrDefault(z => z.Id == wahl.Id) ?? wahl;
     }
 

@@ -4,6 +4,7 @@
 @inherits Aktionsseite
 @inject MitgliederDienst Dienst
 @inject SammelDienst Sammel
+@inject RundschreibenDienst Rundschreiben
 @inject VereinsprofilDienst Profile
 @inject NavigationManager Navigation
 
@@ -28,7 +29,7 @@
 }
 else if (freigabe is not null)
 {
-    <Datentabelle Bezeichnung="@($"Mitglieder am {stichtag:dd.MM.yyyy}")" Zeilen="zeilen" Schluessel="z => z.PersonId" Kennung="t" Platzhalter="Name, Nummer, Gruppe" Ausgabename="@($"Mitglieder {stichtag:yyyy-MM-dd}")" Aktionen="@(verwalten ? Sammelaktionen : null)">
+    <Datentabelle Bezeichnung="@($"Mitglieder am {stichtag:dd.MM.yyyy}")" Zeilen="zeilen" Schluessel="z => z.PersonId" Kennung="t" Platzhalter="Name, Nummer, Gruppe" Ausgabename="@($"Mitglieder {stichtag:yyyy-MM-dd}")" Aktionen="@(verwalten || schreiben ? Sammelaktionen : null)">
         <Filterzusatz>
             <label>Stichtag <input type="date" @bind="stichtag" @bind:after="AdresseAsync" /></label>
             @if (einheit is not null) { <button type="button" class="leise" aria-label="@($"Nicht mehr auf {einheit.Name} einschränken")" @onclick="AlleAsync">nur @einheit.Name ×</button> }
@@ -52,7 +53,7 @@ else if (freigabe is not null)
     private Einheitsangaben? einheit;
     private Guid? ziel;
     private string? grund;
-    private bool verwalten;
+    private bool verwalten, schreiben;
     private IReadOnlyList<Einheitsangaben> einheiten = [];
     private IReadOnlyList<MitgliedZeile> zeilen = [];
 
@@ -65,23 +66,26 @@ else if (freigabe is not null)
             <Dialogfenster Knopf="Mail schreiben" Titel="Rundschreiben">
                 <Rundschreibenblock An="@Zahl(a)" Wahl="() => Empfaengerwahl.Genau(a.Schluessel)" Senden="tun => SammelnAsync(a, tun)" />
             </Dialogfenster>
-            <Dialogfenster Knopf="Zu Gruppe hinzufügen">
-                <form class="formular" @onsubmit="() => SammelnAsync(a, () => Sammel.ZuGruppeAsync(a.Schluessel, ziel ?? default, ab))" @onsubmit:preventDefault>
-                    <p>@Zahl(a) kommen dazu. Zu einer Gruppe gehört immer auch ihre Abteilung. Bisherige Gruppen bleiben.</p>
-                    <label>Gruppe <select required @bind="ziel"><option value="">bitte wählen</option>@foreach (var e in einheiten.Where(e => GliederungsDienst.Arten.Contains(e.Art))) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
-                    <label>dabei ab <input type="date" required @bind="ab" /></label>
-                    <button type="submit">Hinzufügen</button>
-                </form>
-            </Dialogfenster>
-            <Dialogfenster Knopf="Austritt" Titel="@($"Austritt: {Zahl(a)}")">
-                <form class="formular" @onsubmit="() => SammelnAsync(a, () => Sammel.AustretenAsync(a.Schluessel, zum, grund))" @onsubmit:preventDefault>
-                    <p>@string.Join("; ", a.Zeilen.Take(8).Select(z => z.Sortiername))@(a.Anzahl > 8 ? $" und {a.Anzahl - 8} weitere" : "")</p>
-                    <p>Alle Mitgliedschaften enden zu diesem Tag, auch in den Gruppen. Die Akten bleiben, bis die Aufbewahrungsfrist abläuft.</p>
-                    <label>Austritt zum <input type="date" required @bind="zum" /></label>
-                    <label>Grund (freiwillig) <input maxlength="200" @bind="grund" /></label>
-                    <button type="submit">Austritt für @Zahl(a) erfassen</button>
-                </form>
-            </Dialogfenster>
+            @if (verwalten)
+            {
+                <Dialogfenster Knopf="Zu Gruppe hinzufügen">
+                    <form class="formular" @onsubmit="() => SammelnAsync(a, () => Sammel.ZuGruppeAsync(a.Schluessel, ziel ?? default, ab))" @onsubmit:preventDefault>
+                        <p>@Zahl(a) kommen dazu. Zu einer Gruppe gehört immer auch ihre Abteilung. Bisherige Gruppen bleiben.</p>
+                        <label>Gruppe <select required @bind="ziel"><option value="">bitte wählen</option>@foreach (var e in einheiten.Where(e => GliederungsDienst.Arten.Contains(e.Art))) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+                        <label>dabei ab <input type="date" required @bind="ab" /></label>
+                        <button type="submit">Hinzufügen</button>
+                    </form>
+                </Dialogfenster>
+                <Dialogfenster Knopf="Austritt" Titel="@($"Austritt: {Zahl(a)}")">
+                    <form class="formular" @onsubmit="() => SammelnAsync(a, () => Sammel.AustretenAsync(a.Schluessel, zum, grund))" @onsubmit:preventDefault>
+                        <p>@string.Join("; ", a.Zeilen.Take(8).Select(z => z.Sortiername))@(a.Anzahl > 8 ? $" und {a.Anzahl - 8} weitere" : "")</p>
+                        <p>Alle Mitgliedschaften enden zu diesem Tag, auch in den Gruppen. Die Akten bleiben, bis die Aufbewahrungsfrist abläuft.</p>
+                        <label>Austritt zum <input type="date" required @bind="zum" /></label>
+                        <label>Grund (freiwillig) <input maxlength="200" @bind="grund" /></label>
+                        <button type="submit">Austritt für @Zahl(a) erfassen</button>
+                    </form>
+                </Dialogfenster>
+            }
         </text>;
 
     private static string Zahl(Tabellenauswahl<MitgliedZeile> a) => a.Anzahl == 1 ? "1 Mitglied" : $"{a.Anzahl} Mitglieder";
@@ -95,6 +99,7 @@ else if (freigabe is not null)
             profil = await Profile.ProfilAsync(stichtag);
             freigabe = await Dienst.DarfLesenAsync();
             verwalten = (await Dienst.DarfVerwaltenAsync()).Erlaubt;
+            schreiben = (await Rundschreiben.DarfSendenAsync()).Erlaubt;
         }
 
         if (freigabe.Erlaubt)

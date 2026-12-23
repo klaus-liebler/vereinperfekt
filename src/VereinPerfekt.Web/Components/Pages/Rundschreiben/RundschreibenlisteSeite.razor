@@ -7,8 +7,8 @@
 
 @* Rundschreiben an frei zusammengestellte Gruppen und Archiv (UC-406, FA-227). *@
 <PageTitle>Rundschreiben – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Rundschreiben" Unterzeile="An Abteilungen, Gruppen und Leitungen schreiben; Gesendetes bleibt hier und dient als Vorlage">
-    <a class="knopf leise" href="verwaltung/textvorlagen">Textvorlagen</a>
+<Seitenkopf Titel="Rundschreiben" Unterzeile="@(anAlle ? "An Abteilungen, Gruppen und Leitungen schreiben; Gesendetes bleibt hier und dient als Vorlage" : "An die eigene Abteilung und ihre Gruppen schreiben; was Sie senden, bleibt hier und dient als Vorlage")">
+    @if (anAlle) { <a class="knopf leise" href="verwaltung/textvorlagen">Textvorlagen</a> }
     <button type="button" class="knopf" aria-haspopup="dialog" data-coreperfect-oeffnet="rundschreiben" @onclick="() => Neu(null)">+ Rundschreiben</button>
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
@@ -55,10 +55,11 @@
     private Rundschreibenkreis kreis;
     private Rundschreibenmuster? start;
     private int durchgang;
+    private bool anAlle = true;
 
     private string An => gewaehlt.Count switch { 0 => "niemanden, bitte oben auswählen", 1 => einheiten.First(e => gewaehlt.Contains(e.Id)).Name, var n => $"{n} Einheiten" };
 
-    protected override async Task LadenAsync() => (einheiten, archiv) = (await Dienst.EinheitenAsync(), await Dienst.ArchivAsync());
+    protected override async Task LadenAsync() => (einheiten, archiv, anAlle) = (await Dienst.EinheitenAsync(), await Dienst.ArchivAsync(), await Dienst.SchreibtAnAlleAsync());
 
     private async Task AlsVorlageAsync(Guid id) => Neu(await Dienst.AlsVorlageAsync(id));
 

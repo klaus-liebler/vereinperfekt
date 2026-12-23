@@ -25,6 +25,7 @@ public sealed class HauptmenueTests
         Hauptmenue.Fuer(Person(Rolle.Kassenwart)).ShouldContain(p => p.Ziel == "finanzen");
         Hauptmenue.Fuer(Person(Rolle.Kassenpruefung)).ShouldContain(p => p.Ziel == "finanzen/pruefung");
         Hauptmenue.Fuer(Person(Rolle.Geschaeftsfuehrung)).ShouldContain(p => p.Ziel == "postausgang");
+        Hauptmenue.Fuer(Person(Rolle.Abteilungsleitung)).ShouldContain(p => p.Ziel == "rundschreiben");
     }
 
     [Fact]
