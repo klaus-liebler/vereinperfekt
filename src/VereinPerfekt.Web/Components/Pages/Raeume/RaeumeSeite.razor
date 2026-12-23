@@ -28,12 +28,12 @@
     <Spalten>
         <Spalte Titel="Name" Wert="r => r.Name" Haupt Context="r"><a href="raeume/@r.Id">@r.Name</a></Spalte>
         <Spalte Titel="Art" Wert="r => Anzeige.Text(r.Eigene.Art)" Breit />
-        <Spalte Titel="Stand" Wert="r => Stand(r)" Context="r"><span class="status @(Stand(r) == "frei nutzbar" ? "ok" : "offen")">@Stand(r)</span>@foreach (var s in sperren[r.Id]) { <small>@s.Von.ToString("dd.MM.")–@s.Bis.ToString("dd.MM.yyyy"), @s.Bezeichnung</small> }</Spalte>
+        <Spalte Titel="Stand" Wert="r => Stand(r)" Context="r"><span class="status @(Stand(r) == "frei nutzbar" ? "ok" : "offen")">@Stand(r)</span><Kurzliste Eintraege="[.. sperren[r.Id]]" Beschriftung="@($"Sperren: {r.Name}")" Context="s"><small>@s.Von.ToString("dd.MM.")–@s.Bis.ToString("dd.MM.yyyy"), @s.Bezeichnung</small></Kurzliste></Spalte>
         <Spalte Titel="Personen" Wert="r => Platz(r)" Zahl />
         <Spalte Titel="Ausstattung" Wert="r => Merkmale(r)" Breit />
         <Spalte Titel="Stufenlos" Wert="r => JaNein(r.Stufenlos)" Breit />
         <Spalte Titel="Rollstuhl-WC" Kennung="wc" Wert="r => JaNein(r.RollstuhlWc)" Breit />
-        <Spalte Titel="Anschrift" Wert="r => r.Adresse" Breit Filterbar="false" Context="r">@r.Adresse@foreach (var h in r.Hinweise) { <small>@h</small> }</Spalte>
+        <Spalte Titel="Anschrift" Wert="r => r.Adresse" Breit Filterbar="false" Context="r"><span class="coreperfect-einzeilig" title="@r.Adresse">@r.Adresse</span><Kurzliste Eintraege="r.Hinweise" Beschriftung="@($"Hinweise: {r.Name}")" Context="h"><small title="@h">@h</small></Kurzliste></Spalte>
         <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">
             <Aktionsmenue Beschriftung="@($"Aktionen für {r.Pfad}")">
                 <a href="training/belegung?raum=@r.Id">Belegung</a>

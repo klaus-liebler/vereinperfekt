@@ -8,7 +8,7 @@ Diese Datei ordnet jede Seite einer Art zu. Neue Seiten hier eintragen.
 | Art | Wann | Baustein |
 |---|---|---|
 | **Tabelle** | viele gleichartige Einträge | `Datentabelle` (coreperfect): Suche, Mehrfachfilter, Sortieren, Nachladen, Häkchen, Aktionen, Export |
-| **Baumtabelle** | Einträge mit Über- und Unterordnung | `Datentabelle` mit `Ueber` |
+| **Baumtabelle** | Einträge mit Über- und Unterordnung | `Datentabelle` mit `Ueber`; je Zeile höchstens zwei Textzeilen, mehrere Angaben als `Kurzliste` (WK-1012) |
 | **Panels** | wenige Einträge mit viel Inhalt, über die man einzeln entscheidet | Panel-Liste |
 | **Kalender** | Einträge mit Beginn und Ende | Kalender-Baustein, mit denselben Filtern; bei Terminen Umschalter Tabelle/Kalender |
 | **Formular** | Einstellungen, die es einmal gibt, und Abläufe in Schritten | `form.formular` |
