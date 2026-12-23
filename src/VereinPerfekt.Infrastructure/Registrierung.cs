@@ -51,6 +51,7 @@ public static class Registrierung
         dienste.AddScoped<PushaboDienst>();
         dienste.AddScoped<BeitragsDienst>();
         dienste.AddScoped<StundenkontoDienst>();
+        dienste.AddScoped<TerminbeitragsDienst>();
         dienste.AddScoped<ZahlungsDienst>();
         dienste.AddScoped<KontoauszugDienst>();
         dienste.AddScoped<BuchhaltungsDienst>();

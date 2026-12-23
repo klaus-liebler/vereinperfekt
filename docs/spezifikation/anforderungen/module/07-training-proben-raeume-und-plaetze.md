@@ -68,7 +68,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Tippfehlern). Er gehört zum Tag, an dem er beginnt; Ferien und Raumsperren prüfen nur diesen Tag. Doppelbelegung, Kalender-Abo, „Heute“ und der Zugriff
   einer Vertretung rechnen bis zum wirklichen Ende.
 - **Beitrag je besuchter Probe** (UC-311): Grundlage ist die Zahl der Termine, an denen ein Mitglied der Gruppe als „da“ eingetragen ist.
-  Begleitpersonen und Leitung zählen nicht. Die Abrechnung (I5) legt eigene Belege an und hängt nicht an der Löschfrist.
+  Begleitpersonen und Leitung zählen nicht. Die Abrechnung je Quartal legt eigene Belege mit allen Tagen an; Regeln in [Modul 3](03-beitraege-und-finanzen.md).
 - **Vertretung** (UC-702): Die Leitung fragt am Termin eine oder mehrere Personen. Gefragt werden können Volljährige, die im Verein eine Gruppe
   oder Abteilung leiten; wer zur selben Zeit selbst eine Gruppe leitet, ist markiert. Wer zuerst zusagt, vertritt, die übrigen offenen Anfragen
   erledigen sich. Bis zum Beginn kann die Leitung zurückziehen und die Vertretung wieder absagen; beide erfahren es per Mail und Mitteilung.

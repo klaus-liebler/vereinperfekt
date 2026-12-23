@@ -56,6 +56,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Spenden", "finanzen/spenden", "spende zuwendungsbestätigung spendenquittung dankesbrief", nummer: 47)
             .Formular("Gemeinnützigkeit und Dankesbrief", "finanzen/spenden/angaben", "freistellungsbescheid finanzamt steuernummer anschrift vorlage", nummer: 48)
             .Ansicht("Pflichtstunden", "finanzen/pflichtstunden", "arbeitsstunden helferstunden stundenkonto soll befreiung ersatzbetrag", nummer: 54)
+            .Ansicht("Beitrag je Termin", "finanzen/terminbeitraege", "dirigentenabgabe hallengeld probe training anwesenheit nutzungsabhängig umlage", nummer: 109)
             .Ansicht("Kassenprüfung", "finanzen/pruefung", "jahresabschluss prüfen stichprobe entlastung prüfbericht kassenprüfer", nummer: 49))
         .Bereich("Konto", g => g
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)

@@ -46,7 +46,7 @@ internal static class Stundenrechnung
         {
             var saetze = await db.Gueltig<Pflichtstundensatz>(von).Where(s => s.EinheitId == regel.EinheitId).ToListAsync(abbruch);
             var mitglieder = (await db.Ueberschneidend<Mitgliedschaft>(von, ende).AsNoTracking().Where(m => m.EinheitId == regel.EinheitId).ToListAsync(abbruch)).ToLookup(m => m.PersonId);
-            var befreit = (await db.Ueberschneidend<Pflichtstundenbefreiung>(von, ende).AsNoTracking().ToListAsync(abbruch)).ToLookup(b => b.PersonId);
+            var befreit = (await db.Ueberschneidend<Befreiung>(von, ende).AsNoTracking().Where(b => b.Art == Befreiungsart.Pflichtstunden).ToListAsync(abbruch)).ToLookup(b => b.PersonId);
             var kerne = (await db.Ueberschneidend<Personenkern>(von, ende).AsNoTracking().ToListAsync(abbruch)).ToLookup(k => k.PersonId);
             foreach (var m in mitglieder)
             {

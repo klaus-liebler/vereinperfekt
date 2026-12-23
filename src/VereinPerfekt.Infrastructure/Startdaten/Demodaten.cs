@@ -183,7 +183,8 @@ public static class Demodaten
         Liga(db, tag, eJugend, jonas);
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
-        Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, nina, lena, [mats, weitereIds["Noah"], weitereIds["Lukas"]]);
+        Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, nina, lena, [mats, weitereIds["Noah"], weitereIds["Lukas"]], [anna, ute, weitereIds["Elif"]]);
+        d.Terminbeitrag(tischtennis, befreit: ute);
         Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
         Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
         Versammlungen(db, tag, verein, vorstand, jonas, ute, bernd);
@@ -1286,7 +1287,7 @@ public static class Demodaten
     }
 
     /// <summary>Räume mit Teilflächen, wöchentliche Trainings, ein Ausfall und Ferien (Modul 7).</summary>
-    private static void Training(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid inklusionsteam, Guid tischtennis, Guid leitung, Guid teamleitung, Guid gefragt, Guid[] spieler)
+    private static void Training(Datenbank db, DateOnly tag, Guid verein, Guid eJugend, Guid inklusionsteam, Guid tischtennis, Guid leitung, Guid teamleitung, Guid gefragt, Guid[] spieler, Guid[] tischtennisspieler)
     {
         var saison = tag.AddDays(-90);
         var v = V(db, "Räume und Trainingszeiten eingetragen", Zeitpunkt(saison), leitung);
@@ -1345,7 +1346,7 @@ public static class Demodaten
         var ausfall = tag.AddDays(3);
         var training = Woche(eJugend, Terminplan.Tag(ausfall), new(17, 0), new(18, 30), drittelA);
         var team = Woche(inklusionsteam, Terminplan.Tag(ausfall), new(17, 30), new(19, 0), drittelB);
-        Woche(tischtennis, Terminplan.Tag(tag.AddDays(4)), new(19, 0), new(21, 30), halle);
+        var tischtennistraining = Woche(tischtennis, Terminplan.Tag(tag.AddDays(4)), new(19, 0), new(21, 30), halle);
         var abgesagt = V(db, "Termin fällt aus", Zeitpunkt(tag.AddDays(-1)), leitung, "Halle wegen Schulaufführung belegt");
         var g = Neu(new Gruppentermin { RegelterminId = training, Datum = ausfall }, abgesagt);
         g.BeendetVon(abgesagt);
@@ -1363,6 +1364,20 @@ public static class Demodaten
                 GruppenterminId = termin.Id, PersonId = p, Stand = i == woche ? Anwesenheitsstand.Entschuldigt : Anwesenheitsstand.Anwesend,
             }, eingetragen)));
             db.Add(Neu(new Anwesenheit { GruppenterminId = termin.Id, PersonId = leitung, Rolle = Anwesenheitsrolle.Leitung, Minuten = 90 }, eingetragen));
+        }
+
+        // Tischtennis seit Saisonbeginn, Grundlage für den Beitrag je Termin (UC-311); der letzte Termin ist noch nicht eingetragen
+        var woche0 = tag.AddDays(-3);
+        for (var am = woche0.AddDays(-7); am >= saison; am = am.AddDays(-7))
+        {
+            var nummer = (woche0.DayNumber - am.DayNumber) / 7;
+            var eingetragen = V(db, "Anwesenheit eingetragen", Zeitpunkt(am), gefragt);
+            var termin = Neu(new Gruppentermin { RegelterminId = tischtennistraining, Datum = am }, eingetragen);
+            db.Add(termin);
+            db.AddRange(tischtennisspieler.Select((p, i) => Neu(new Anwesenheit
+            {
+                GruppenterminId = termin.Id, PersonId = p, Stand = nummer % 4 == i ? Anwesenheitsstand.Entschuldigt : Anwesenheitsstand.Anwesend,
+            }, eingetragen)));
         }
 
         // Offene Anfrage: Wer vertritt das Inklusionsteam in gut zwei Wochen?
@@ -1501,13 +1516,21 @@ public static class Demodaten
                 db.Add(Zeitachse.Erfassen(new Pflichtstundensatz { EinheitId = verein, Status = Mitgliedsstatus.Aktiv, AbAlter = alter, Minuten = minuten }, ab, null, start));
             }
 
-            db.Add(Zeitachse.Erfassen(new Pflichtstundenbefreiung { PersonId = befreit, Grundart = Befreiungsgrund.Ehrenamt }, ab, null, start));
+            db.Add(Zeitachse.Erfassen(new Befreiung { PersonId = befreit, Art = Befreiungsart.Pflichtstunden, Grundart = Befreiungsgrund.Ehrenamt }, ab, null, start));
             foreach (var (person, tag, minuten) in gutschriften)
             {
                 var g = new Stundengutschrift { PersonId = person, Datum = tag, Minuten = minuten, Taetigkeit = "Platzpflege" };
                 g.AngelegtVon(start);
                 db.Add(g);
             }
+        }
+
+        /// <summary>1,50 € je besuchtem Termin ab 16, höchstens 5 € im Monat (UC-311).</summary>
+        public void Terminbeitrag(Guid gruppe, Guid befreit)
+        {
+            DateOnly ab = new(2025, 1, 1);
+            db.AddRange(Zeitachse.Erfassen(new Terminbeitrag { EinheitId = gruppe, BetragCent = 150, AbAlter = 16, MonatHoechstensCent = 500 }, ab, null, start),
+                Zeitachse.Erfassen(new Befreiung { PersonId = befreit, Art = Befreiungsart.Terminbeitrag, Grundart = Befreiungsgrund.Ehrenamt }, ab, null, start));
         }
 
         public void Ermaessigung(Guid person, Ermaessigungsart art, DateOnly von, DateOnly bis) =>

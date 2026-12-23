@@ -140,10 +140,14 @@ Ereignisse, `Forderungsstorno` ebenso. Summen und der Stand einer Forderung werd
 herleiten ließen: Text und Betrag der Position (Beleg) und die Fälligkeit an der Forderung, weil Forderungen später auch ohne Beitragslauf entstehen.
 Beträge sind ganze Cent. `Kassenrechte` zählt nur Funktionen im Verein oder in einem Gremium.
 
-**Pflichtstunden** (FA-1403): `Pflichtstundenregel`, `Pflichtstundensatz` und `Pflichtstundenbefreiung` sind bitemporal, `Stundengutschrift` sind Arbeitsdaten. Das Konto wird in
+**Pflichtstunden** (FA-1403): `Pflichtstundenregel`, `Pflichtstundensatz` und `Befreiung` sind bitemporal, `Stundengutschrift` sind Arbeitsdaten. Das Konto wird in
 `Stundenrechnung` aus Mitgliedschaften, bestätigten Schichten und Gutschriften gerechnet und nie gespeichert. Der Ersatzbetrag nutzt Lauf, Forderung, Freigabe und Storno des Beitrags;
 `Beitragslauf.Art` trennt beide, damit ein Zeitraum für Beitrag und Pflichtstunden je einmal abgerechnet wird. `Pflichtstundensatz` gleicht im Aufbau dem `Beitragssatz`, bleibt aber
 eigene Tabelle: Minuten und Cent in einer Spalte würden ihre Bedeutung je Zeile wechseln.
+
+**Beitrag je Termin** (FA-311): `Terminbeitrag` ist bitemporal je Gruppe. `Terminabrechnung` rechnet aus `Anwesenheit`, gespeichert wird nur die Forderung (`Laufart.Termine`, Zeitraum immer ein
+Quartal). „Schon abgerechnet“ gilt je Person und Gruppe und folgt aus den Positionen. Die Tage stehen festgeschrieben im Text der Position, weil die Anwesenheit nach ihrer Frist gelöscht wird.
+`Befreiung` gilt mit ihrer `Art` für Pflichtstunden oder Beitrag je Termin; vorher gab es sie nur für Pflichtstunden (`Pflichtstundenbefreiung`).
 
 `Vereinskonto` ist bitemporal, `SepaMandat` und `Lastschriftlauf` sind Arbeitsdaten mit Ende. `Lastschrift` verbindet Lauf, Forderung und Mandat;
 `Zahlung` ist die einzige Geldbewegung (positiv oder negativ). Ob eine Forderung offen, im Einzug, zurückgegeben oder bezahlt ist, ob eine

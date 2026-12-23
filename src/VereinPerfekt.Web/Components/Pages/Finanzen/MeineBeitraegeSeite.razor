@@ -5,6 +5,7 @@
 @using VereinPerfekt.Domain.Finanzen
 @inject ZahlungsDienst Dienst
 @inject OnlinezahlungsDienst Online
+@inject TerminbeitragsDienst Termine
 @inject NavigationManager Navigation
 
 @* Eigene Beiträge (FA-315): Aufstellung, GiroCode, Online-Zahlung. Rückkehr vom Anbieter mit ?zahlung=…: nur ein Anlass nachzusehen. *@
@@ -15,7 +16,7 @@
 {
     <Zahlungsrueckkehr Stand="r" />
 }
-@if (liste is { Count: 0 })
+@if (liste is { Count: 0 } && termine.Count == 0)
 {
     <p>Für Sie ist nichts gefordert.</p>
 }
@@ -56,12 +57,25 @@
         }
     </section>
 }
+@if (termine.Count > 0)
+{
+    <section aria-labelledby="termine">
+        <h2 id="termine">Noch nicht abgerechnete Termine</h2>
+        <p>Diese Termine kosten einen Beitrag. Abgerechnet wird nach dem Ende des Quartals, vorher kündigen wir den Betrag an. Stimmt etwas nicht? Bitte melden Sie sich bei der Leitung der Gruppe.</p>
+        @foreach (var q in termine.GroupBy(t => t.Quartal))
+        {
+            <h3>@q.Key: bisher @Geld.Text(q.Sum(t => t.BetragCent))</h3>
+            <PostenTabelle Zeilen="q.Select(t => new Positionszeile(t.Name, t.Text, t.BetragCent)).ToList()" />
+        }
+    </section>
+}
 
 @code {
     [SupplyParameterFromQuery(Name = "zahlung")] private Guid? Zahlung { get; set; }
 
     private IReadOnlyList<MeinBeitrag>? liste;
     private IReadOnlyList<Onlinezahlart> zahlarten = [];
+    private IReadOnlyList<MeineTermine> termine = [];
     private Anbieterstand? rueckkehr;
     private FachlicherFehler? fehler;
     private bool laeuft;
@@ -76,6 +90,7 @@
             }
 
             zahlarten = await Online.ZahlartenAsync(Zahlungszweck.Beitrag);
+            termine = await Termine.MeineAsync();
             liste = await Dienst.MeineAsync();
         }
         catch (FachlicherFehler f)

@@ -44,12 +44,25 @@ public enum Befreiungsgrund
     Persoenlich,
 }
 
-/// <summary>Befreiung einer Person. Jeder Monat, den sie berührt, zählt nicht zum Soll. Nur die Kasse sieht sie mit Grund.</summary>
-[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(PersonId))]
+public enum Befreiungsart
+{
+    /// <summary>Jeder Monat, den die Befreiung berührt, zählt nicht zum Soll.</summary>
+    [Description("Pflichtstunden")]
+    Pflichtstunden,
+
+    /// <summary>Termine an Tagen, an denen die Befreiung gilt, kosten nichts (FA-311).</summary>
+    [Description("Beitrag je Termin")]
+    Terminbeitrag,
+}
+
+/// <summary>Befreiung einer Person, je Art getrennt. Nur die Kasse sieht sie mit Grund.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(PersonId), nameof(Art))]
 [Schutzstufe(Schutzstufe.Sensibel)]
-public class Pflichtstundenbefreiung : BitemporaleVersion
+public class Befreiung : BitemporaleVersion
 {
     public Guid PersonId { get; set; }
+
+    public Befreiungsart Art { get; set; }
 
     public Befreiungsgrund Grundart { get; set; }
 }

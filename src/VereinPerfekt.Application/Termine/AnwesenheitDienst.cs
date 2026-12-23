@@ -239,7 +239,9 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         }
 
         var da = eintraege.Count(e => e.Stand == Anwesenheitsstand.Anwesend && liste[e.PersonId].Rolle == Anwesenheitsrolle.Teilnehmend);
-        return NaechsteSchritte.Mit(vorgang.IsValueCreated ? $"Anwesenheit gespeichert: {da} aus der Gruppe waren da." : "Die Anwesenheit war schon so eingetragen; nichts geändert.",
+        var abgerechnet = vorgang.IsValueCreated && await Finanzen.Terminabrechnung.AbgerechnetAsync(db, v.EinheitId, v.Datum, abbruch)
+            ? $" Achtung: Das {Finanzen.Terminabrechnung.Quartal(v.Datum).Text} ist für diese Gruppe schon abgerechnet. Soll sich ein Beitrag ändern, bitte die Kasse informieren." : string.Empty;
+        return NaechsteSchritte.Mit(vorgang.IsValueCreated ? $"Anwesenheit gespeichert: {da} aus der Gruppe waren da.{abgerechnet}" : "Die Anwesenheit war schon so eingetragen; nichts geändert.",
             new Folgeschritt("Übersicht der Gruppe", $"training/gruppe/{v.EinheitId}", true), new Folgeschritt("Nächste Termine", "training"));
     }
 

@@ -11,6 +11,10 @@ public enum Laufart
     /// <summary>Ersatzbetrag für nicht geleistete Pflichtstunden eines Kalenderjahrs (FA-1403).</summary>
     [Description("Pflichtstunden")]
     Pflichtstunden,
+
+    /// <summary>Beitrag für die besuchten Termine eines Quartals (FA-311).</summary>
+    [Description("Besuchte Termine")]
+    Termine,
 }
 
 /// <summary>
@@ -78,6 +82,8 @@ public enum Positionsart
     FamilieHoechstens,
     [Description("Ersatzbetrag Pflichtstunden")]
     Pflichtstunden,
+    [Description("Beitrag je Termin")]
+    Terminbeitrag,
     [Description("Startgeld")]
     Startgeld,
     [Description("Eintritt")]
@@ -126,7 +132,7 @@ public class Forderungsposition
     /// <summary>Die zurückgegebene Lastschrift, deren Kosten weitergegeben werden; nur bei <see cref="Positionsart.Ruecklastschrift"/>.</summary>
     public Guid? LastschriftId { get; set; }
 
-    /// <summary>Abteilung beim Abteilungsbeitrag, sonst leer.</summary>
+    /// <summary>Abteilung beim Abteilungsbeitrag, Gruppe beim Beitrag je Termin, sonst leer.</summary>
     public Guid? EinheitId { get; set; }
 
     public Positionsart Art { get; set; }

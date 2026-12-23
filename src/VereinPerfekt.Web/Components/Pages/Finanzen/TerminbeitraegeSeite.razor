@@ -1,0 +1,129 @@
+@page "/finanzen/terminbeitraege"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject TerminbeitragsDienst Dienst
+@inject BeitragsDienst Beitraege
+@inject NavigationManager Navigation
+
+@* Beitrag je besuchtem Termin (UC-311, FA-311): Regel je Gruppe und Abrechnung eines Quartals. Die Tage stehen nur in den Posten der Forderung. *@
+<PageTitle>Beitrag je Termin – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Beitrag je Termin" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="Für besuchte Proben und Trainings, z. B. Dirigentenabgabe oder Hallengeld">
+    @if (ansicht is { DarfFuehren.Erlaubt: true }) { <Dialogfenster Knopf="Regel" Titel="Beitrag je Termin festlegen" Neu Klasse="knopf" BeimOeffnen="() => Oeffnen(null)">@Formular</Dialogfenster> }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (ansicht is { } a)
+{
+    <p class="filter"><label>Quartal <select value="@Wert(a.Quartal.Von)" @onchange="e => Wechseln(e.Value as string)">@foreach (var q in Quartale(-7, 1).Append(a.Quartal).DistinctBy(q => q.Von).OrderByDescending(q => q.Von)) { <option value="@Wert(q.Von)">@q.Text</option> }</select></label></p>
+    <Abschnitt Titel="@($"Regeln im {a.Quartal.Text}")" Hinweis="Es gilt, was am ersten Tag des Quartals eingetragen ist. Begleitpersonen und Leitung zahlen nichts.">
+        <Datentabelle Suchbar="false" Bezeichnung="Beitrag je Termin" Zeilen="a.Saetze" Schluessel="s => s.Satz.EinheitId" Kennung="t" Ausgabename="Beitrag je Termin" Leer="In diesem Quartal kostet kein Termin einen Beitrag.">
+            <Spalten>
+                <Spalte Titel="Gruppe" Wert="s => s.Gruppe" Haupt />
+                <Spalte Titel="Je Termin" Kennung="betrag" Wert="s => s.Satz.BetragCent / 100m" Text="s => Geld.Text(s.Satz.BetragCent)" Zahl />
+                <Spalte Titel="Ab Alter" Kennung="alter" Wert="s => s.Satz.AbAlter" Text="@(s => s.Satz.AbAlter == 0 ? "alle" : $"{s.Satz.AbAlter}")" Zahl />
+                <Spalte Titel="Höchstens im Monat" Kennung="monat" Wert="s => s.Satz.MonatHoechstensCent / 100m" Text="s => Hoechstens(s.Satz.MonatHoechstensCent)" Zahl Breit />
+                <Spalte Titel="Höchstens im Jahr" Kennung="jahr" Wert="s => s.Satz.JahrHoechstensCent / 100m" Text="s => Hoechstens(s.Satz.JahrHoechstensCent)" Zahl Breit />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                    @if (a.DarfFuehren.Erlaubt) { <button type="button" class="leise" aria-label="@($"Beitrag je Termin für {s.Gruppe} ändern")" @onclick="() => { Oeffnen(s); dialog = true; }">Ändern</button> }
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+        @if (!a.DarfFuehren.Erlaubt) { <p class="fussnote">@a.DarfFuehren.Erklaerung</p> }
+    </Abschnitt>
+    @if (a.OhneAnwesenheit.Count > 0)
+    {
+        <p class="hinweis">Ohne eingetragene Anwesenheit, deshalb nicht mitgerechnet: @string.Join(", ", a.OhneAnwesenheit.Select(o => $"{o.Gruppe} ({o.Termine} {(o.Termine == 1 ? "Termin" : "Termine")})")). Eintragen kann sie die Leitung der Gruppe.</p>
+    }
+    @if (a is { TeilweiseGeloescht: true, Saetze.Count: > 0 })
+    {
+        <p class="hinweis">Anwesenheit aus diesem Quartal ist nach der Löschfrist schon entfernt. Die Rechnung ist deshalb unvollständig.</p>
+    }
+    @if (vorschau is not null && Schritte is null)
+    {
+        <Abschnitt Titel="Abrechnung">
+            <VorschauAnzeige Vorschau="vorschau" />
+            @if (vorschau.Zahler.Count > 0)
+            {
+                <form class="filter" @onsubmit="VorlegenAsync" @onsubmit:preventDefault>
+                    <label>Fällig am <input type="date" min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="faellig" /></label>
+                    <BegruendeterButton Typ="submit" Freigabe="a.DarfFuehren" Klasse="knopf">Zur Freigabe vorlegen</BegruendeterButton>
+                </form>
+            }
+        </Abschnitt>
+    }
+    else if (!a.Abgeschlossen && a.Saetze.Count > 0)
+    {
+        <p class="fussnote">Das @a.Quartal.Text lässt sich ab dem @a.Quartal.Bis.AddDays(1).ToString("dd.MM.yyyy") abrechnen.</p>
+    }
+}
+@if (dialog)
+{
+    <Dialogfenster Titel="Beitrag je Termin ändern" Offen Geschlossen="() => dialog = false">@Formular</Dialogfenster>
+}
+
+@code {
+    private Terminbeitragsuebersicht? ansicht;
+    private Beitragsvorschau? vorschau;
+    private DateOnly faellig;
+    private string ab = string.Empty;   // erster Tag des Quartals wie in der Adresse: Ein Auswahlfeld bindet ein Datum sonst in der Schreibweise der Sprache
+    private Guid gruppe;
+    private decimal? betrag, monat, jahr;
+    private int abAlter;
+    private bool dialog;
+
+    /// <summary>Erster Tag des Quartals; ohne Angabe das zuletzt abgeschlossene, denn das wird abgerechnet.</summary>
+    [SupplyParameterFromQuery(Name = "quartal")] private string? Quartal { get; set; }
+
+    private RenderFragment Formular =>
+        @<form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
+            <p class="hinweis">Der Beitrag braucht eine Grundlage in Satzung oder Beitragsordnung. Bitte vorher prüfen.</p>
+            <label>Gruppe <select @bind="gruppe">@foreach (var e in ansicht?.Gruppen ?? []) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
+            <label>Gilt ab <select @bind="ab">@foreach (var q in Quartale(0, 4)) { <option value="@Wert(q.Von)">@q.Text</option> }</select></label>
+            <label>Euro je besuchtem Termin (leer = kostet nichts mehr) <input type="number" min="0.01" max="100" step="0.01" @bind="betrag" /></label>
+            <label>ab Alter (0 = alle) <input type="number" min="0" max="120" @bind="abAlter" /></label>
+            <label>Höchstens je Person im Monat (leer = unbegrenzt) <input type="number" min="0.01" max="1000" step="0.01" @bind="monat" /></label>
+            <label>Höchstens je Person im Jahr (leer = unbegrenzt) <input type="number" min="0.01" max="10000" step="0.01" @bind="jahr" /></label>
+            <button type="submit" class="knopf">Regel speichern</button>
+        </form>;
+
+    protected override async Task LadenAsync()
+    {
+        if (faellig == default)
+        {
+            faellig = Dienst.Heute.AddDays(21);
+        }
+
+        vorschau = null;
+        ansicht = await Dienst.UebersichtAsync(DateOnly.TryParseExact(Quartal, "yyyy-MM-dd", out var tag) && tag.Year is >= 2000 and <= 2200 ? tag : Quartale(-1, -1).First().Von);
+        if (ansicht is { Abgeschlossen: true, Saetze.Count: > 0 })
+        {
+            vorschau = await Beitraege.TermineVorschauAsync(ansicht.Quartal.Von);
+        }
+    }
+
+    private IEnumerable<Abrechnungszeitraum> Quartale(int von, int bis) =>
+        Enumerable.Range(von, bis - von + 1).Select(n => Abrechnungszeitraum.Um(Abrechnungszeitraum.Um(Dienst.Heute, Beitragszeitraum.Quartal).Von.AddMonths(3 * n), Beitragszeitraum.Quartal));
+
+    private static string Wert(DateOnly tag) => tag.ToString("yyyy-MM-dd");
+
+    private static string Hoechstens(long? cent) => cent is { } c ? Geld.Text(c) : "unbegrenzt";
+
+    private void Wechseln(string? wert) => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/terminbeitraege", ("quartal", wert)));
+
+    /// <summary>Vorgeschlagen ist das nächste Quartal, damit niemand rückwirkend zahlt.</summary>
+    private void Oeffnen(Terminsatzzeile? s)
+    {
+        ab = Wert(Quartale(1, 1).First().Von);
+        gruppe = s?.Satz.EinheitId ?? ansicht?.Gruppen.FirstOrDefault()?.EinheitId ?? Guid.Empty;
+        (betrag, abAlter, monat, jahr) = s is null ? ((decimal?)null, 0, (decimal?)null, (decimal?)null) : (s.Satz.BetragCent / 100m, s.Satz.AbAlter, s.Satz.MonatHoechstensCent / 100m, s.Satz.JahrHoechstensCent / 100m);
+    }
+
+    private Task SpeichernAsync() => AusfuehrenAsync(() => Dienst.SatzSetzenAsync(gruppe, new(Leer(betrag), abAlter, Leer(monat), Leer(jahr)), DateOnly.ParseExact(ab, "yyyy-MM-dd")));
+
+    private static long? Leer(decimal? euro) => euro is null ? null : Cent(euro);
+
+    private Task VorlegenAsync() => AusfuehrenAsync(async () => (await Beitraege.TermineVorlegenAsync(ansicht!.Quartal.Von, faellig)).Schritte);
+}

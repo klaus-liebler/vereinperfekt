@@ -185,9 +185,12 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var vertretung = await Personen.Familienrechte.ZustellberechtigteAsync(db, Heute, personen, abbruch);   // z. B. rechtliche Betreuung
         var mails = await postausgang.MailadressenAsync([.. personen, .. vertretung.SelectMany(g => g)], abbruch);
         var verein = await Verein.VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
-        var (betreff, wofuer) = art == Laufart.Pflichtstunden
-            ? ($"Ersatzbetrag {zeitraum.Text}", $"der Ersatzbetrag für nicht geleistete Pflichtstunden {zeitraum.Von.Year}")
-            : ($"Beitrag {zeitraum.Text}", $"der Beitrag für {zeitraum.Text}");
+        var (betreff, wofuer) = art switch
+        {
+            Laufart.Pflichtstunden => ($"Ersatzbetrag {zeitraum.Text}", $"der Ersatzbetrag für nicht geleistete Pflichtstunden {zeitraum.Von.Year}"),
+            Laufart.Termine => ($"Beitrag, {zeitraum.Text}", $"der Beitrag je besuchtem Termin im {Terminabrechnung.Quartal(zeitraum.Von).Text}"),
+            _ => ($"Beitrag {zeitraum.Text}", $"der Beitrag für {zeitraum.Text}"),
+        };
         var ohne = 0;
         foreach (var (f, z) in forderungen)
         {

@@ -136,7 +136,7 @@ public static class Personendaten
         new("Verguetungsabrechnung", "PersonId", "Abrechnungen", Umgang.Behalten),
         new("Auslage", "PersonId", "Auslagen", Umgang.Behalten),
         new("Stundengutschrift", "PersonId", "Gutschriften für Pflichtstunden", Umgang.Behalten),
-        new("Pflichtstundenbefreiung", "PersonId", "Befreiungen von Pflichtstunden", Umgang.Behalten),
+        new("Befreiung", "PersonId", "Befreiungen von Pflichtstunden und vom Beitrag je Termin", Umgang.Behalten),
 
         // Protokoll: was die Person selbst getan hat, in der Auskunft nur gezählt
         new("Vorgang", "HandelndePersonId", "Eigene Vorgänge", Umgang.Behalten),

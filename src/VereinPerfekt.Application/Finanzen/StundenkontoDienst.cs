@@ -17,7 +17,7 @@ public sealed record MeineStunden(bool Soll, long ErsatzCentJeStunde, bool Famil
 /// <param name="Konten">Nur für die Kasse, nach Namen sortiert und ohne Rangfolge; für andere leer.</param>
 public sealed record Stundenuebersicht(Pflichtstundenregel? Regel, IReadOnlyList<Pflichtstundensatz> Saetze, IReadOnlyList<Stundenzeile> Konten, Freigabe DarfFuehren);
 
-public sealed record PersonStunden(IReadOnlyList<Pflichtstundenbefreiung> Befreiungen, IReadOnlyList<Stundengutschrift> Gutschriften);
+public sealed record PersonStunden(IReadOnlyList<Befreiung> Befreiungen, IReadOnlyList<Stundengutschrift> Gutschriften);
 
 /// <summary>
 /// Pflichtstunden (UC-1403, FA-1403): Regel und Stufen je Jahr, Befreiungen, Gutschriften und das eigene Konto. Gerechnet wird in
@@ -107,7 +107,7 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     public async Task<PersonStunden> PersonAsync(Guid personId, CancellationToken abbruch = default)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
-        return new(await db.Q<Pflichtstundenbefreiung>().AsNoTracking().Where(b => b.PersonId == personId && b.ErsetztDurchId == null).OrderByDescending(b => b.GueltigVon).ToListAsync(abbruch),
+        return new(await Befreiungen.LadenAsync(db, personId, Befreiungsart.Pflichtstunden, abbruch),
             await db.Q<Stundengutschrift>().AsNoTracking().Where(g => g.PersonId == personId && g.BeendetDurchId == null).OrderByDescending(g => g.Datum).ThenBy(g => g.Id).ToListAsync(abbruch));
     }
 
@@ -120,20 +120,7 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         await PersonPruefenAsync(personId, abbruch);
-        if (bis < ab)
-        {
-            throw new FachlicherFehler("ZEITRAUM_UNGUELTIG", "Das Ende liegt vor dem Beginn.");
-        }
-
-        var bisher = await db.Q<Pflichtstundenbefreiung>().Where(b => b.PersonId == personId && b.ErsetztDurchId == null).ToListAsync(abbruch);
-        var vorgang = db.NeuerVorgang("Befreiung von Pflichtstunden geändert", ausfuehrung, zeit);
-        // Wie bei der Ermäßigung: erst beenden, dann neu setzen, damit nach dem Ablauf keine alte wieder auflebt.
-        db.Anwenden(Zeitachse.Setzen(bisher, null, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
-        if (grund is { } g)
-        {
-            db.Add(Zeitachse.Erfassen(new Pflichtstundenbefreiung { PersonId = personId, Grundart = g }, ab, bis?.AddDays(1), vorgang));
-        }
-
+        await Befreiungen.SetzenAsync(db, personId, Befreiungsart.Pflichtstunden, grund, ab, bis, db.NeuerVorgang("Befreiung von Pflichtstunden geändert", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit(grund is null ? $"Ab {ab:dd.MM.yyyy} gelten wieder die üblichen Stunden." : "Die Befreiung ist eingetragen.", new Folgeschritt("Stunden ansehen", Seite));
     }

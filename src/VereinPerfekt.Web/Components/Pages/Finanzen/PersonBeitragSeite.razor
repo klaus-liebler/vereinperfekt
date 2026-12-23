@@ -7,8 +7,9 @@
 @inject BeitragsDienst Dienst
 @inject ZahlungsDienst Zahlungen
 @inject StundenkontoDienst Stunden
+@inject TerminbeitragsDienst Termine
 
-@* Ermäßigung, Zahler, Pflichtstunden und Mandat einer Person; den Grund sieht nur die Kasse (Q-26). *@
+@* Ermäßigung, Zahler, Pflichtstunden, Beitrag je Termin und Mandat einer Person; den Grund sieht nur die Kasse (Q-26). *@
 <PageTitle>Beitrag – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@($"Beitrag: {person?.Name}")" Zurueck="finanzen" ZurueckText="Finanzen">
     <a href="personen/@PersonId">Zur Akte</a>
@@ -46,6 +47,23 @@
         <ChildContent><p>Heute: <strong>@(p.Zahler ?? "niemand bekannt")</strong></p></ChildContent>
     </Abschnitt>
     @if (stunden is not null) { <PersonStundenAngaben PersonId="PersonId" Stunden="stunden" Heute="Dienst.Heute" Ausfuehren="AusfuehrenAsync" /> }
+    <Abschnitt Titel="Beitrag je Termin" Kennung="terminbeitrag" Hinweis="Nur die Kasse sieht die Befreiung.">
+        <Aktionen>
+            <Dialogfenster Knopf="Befreiung ändern" Titel="Befreiung vom Beitrag je Termin" BeimOeffnen="() => (grund, ab, bis) = (null, Dienst.Heute, null)">
+                <p class="fussnote">Bitte keine Gesundheitsangaben erfragen, „persönliche Gründe“ genügt.</p>
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Termine.BefreienAsync(PersonId, grund, ab, grund is null ? null : bis))" @onsubmit:preventDefault>
+                    <label>Grund <select @bind="grund"><option value="">nicht mehr befreit</option>@foreach (var x in Enum.GetValues<Befreiungsgrund>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+                    <label>Gilt ab <input type="date" @bind="ab" /></label>
+                    @if (grund is not null) { <label>Bis (leer = bis auf Weiteres) <input type="date" @bind="bis" /></label> }
+                    <button type="submit" class="knopf">Befreiung speichern</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            @if (befreiungen.Count == 0) { <p>Keine Befreiung eingetragen.</p> }
+            <ul>@foreach (var b in befreiungen) { <li>befreit (@Anzeige.Text(b.Grundart)), ab @b.GueltigVon.ToString("dd.MM.yyyy")@(b.GueltigBis is { } e ? $" bis {e.AddDays(-1):dd.MM.yyyy}" : "")</li> }</ul>
+        </ChildContent>
+    </Abschnitt>
     <Abschnitt Titel="SEPA-Mandat">
         <Aktionen>
             @if (mandat is not null) { <button type="button" data-coreperfect-ja="Widerruf eintragen" data-coreperfect-rueckfrage="Künftige Beiträge werden nicht mehr eingezogen. Für einen neuen Einzug braucht es ein neues Mandat mit Unterschrift." class="leise" @onclick="() => AusfuehrenAsync(() => Zahlungen.MandatWiderrufenAsync(PersonId))">Mandat ist widerrufen</button> }
@@ -72,6 +90,8 @@
 
     private PersonBeitrag? person;
     private PersonStunden? stunden;
+    private IReadOnlyList<Befreiung> befreiungen = [];
+    private Befreiungsgrund? grund;
     private SepaMandat? mandat;
     private Ermaessigungsart? art;
     private int? prozent;
@@ -87,6 +107,7 @@
         person = await Dienst.PersonAsync(PersonId) ?? throw new FachlicherFehler("PERSON_UNBEKANNT", "Diese Person gibt es nicht.");
         mandat = await Zahlungen.MandatAsync(PersonId);
         stunden = await Stunden.PersonAsync(PersonId);
+        befreiungen = await Termine.BefreiungenAsync(PersonId);
     }
 
     private void MandatOeffnen() => (inhaber, iban, bic, referenz, unterschrieben) = (string.Empty, string.Empty, null, null, Dienst.Heute);

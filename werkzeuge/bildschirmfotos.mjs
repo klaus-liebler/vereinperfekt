@@ -243,6 +243,14 @@ const szenen = {
     await knopf(a, /Zur Freigabe/); const v = await seite('ute.hoffmann'); await geh(v, 'finanzen'); await klick(v, 'main a:has-text("Pflichtstunden 20")'); await knopf(v, /Freigeben/); await v.locator('dialog.coreperfect-rueckfrage[open] .coreperfect-rueckfrage-ja').click(); await v.getByText(/angelegt/).first().waitFor(); await ruhe(v); await foto(v, 'pflichtstunden-forderungen-handy');
   },
 
+  async terminbeitraege() {
+    const a = await seite('bernd.albers', PC); await geh(a, 'finanzen/terminbeitraege'); await foto(a, 'beitrag-je-termin-pc');
+    const h = await seite('bernd.albers'); await geh(h, 'finanzen/terminbeitraege'); await foto(h, 'beitrag-je-termin-handy');
+    await h.getByRole('button', { name: /Tischtennis ändern/ }).click(); await ruhe(h); await foto(h, 'beitrag-je-termin-aendern-handy', { fenster: true }); await knopf(h, 'Regel speichern'); await h.getByText(/je besuchtem Termin, gültig ab/).first().waitFor();
+    const m = await seite('anna.brinkmann'); await geh(m, 'beitraege'); await foto(m, 'meine-beitraege-termine-handy');
+    await knopf(a, /Zur Freigabe/); const v = await seite('ute.hoffmann'); await geh(v, 'finanzen'); await klick(v, 'main a:has-text("Besuchte Termine")'); await foto(v, 'beitrag-je-termin-freigabe-handy');
+  },
+
   async lauf() {
     const j = await seite('jonas.brinkmann');
     const leitung = async (name, filter = '') => { await geh(j, 'veranstaltungen'); await klick(j, `main a:has-text("${name}")`); await geh(j, await j.locator('main a:text-is("Verwalten")').first().getAttribute('href') + filter); };

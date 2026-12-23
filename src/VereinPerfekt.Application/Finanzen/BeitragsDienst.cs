@@ -236,6 +236,18 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public Task<(Guid LaufId, NaechsteSchritte Schritte)> PflichtstundenVorlegenAsync(int jahr, DateOnly faellig, CancellationToken abbruch = default) =>
         VorlegenAsync(Laufart.Pflichtstunden, faellig, () => PflichtstundenAsync(jahr, abbruch), abbruch);
 
+    /// <summary>Trockenlauf der Beiträge für die besuchten Termine eines abgeschlossenen Quartals (UC-311).</summary>
+    /// <param name="tag">Irgendein Tag des Quartals.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    public async Task<Beitragsvorschau> TermineVorschauAsync(DateOnly tag, CancellationToken abbruch = default)
+    {
+        (await DarfLesenAsync(abbruch)).Sicherstellen();
+        return await TermineAsync(tag, abbruch);
+    }
+
+    public Task<(Guid LaufId, NaechsteSchritte Schritte)> TermineVorlegenAsync(DateOnly tag, DateOnly faellig, CancellationToken abbruch = default) =>
+        VorlegenAsync(Laufart.Termine, faellig, () => TermineAsync(tag, abbruch), abbruch);
+
     private async Task<(Guid LaufId, NaechsteSchritte Schritte)> VorlegenAsync(Laufart art, DateOnly faellig, Func<Task<Beitragsvorschau>> rechnen, CancellationToken abbruch)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
@@ -407,9 +419,12 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             Wer(l.AngelegtDurch), Wer(l.FreigegebenDurch), posten[l.Id].Count(), posten[l.Id].Sum())).ToList();
     }
 
-    private static string Vorbereitung(Laufart art) => art == Laufart.Pflichtstunden ? "/finanzen/pflichtstunden" : "/finanzen/beitragslauf";
+    private static string Vorbereitung(Laufart art) => art switch
+    {
+        Laufart.Pflichtstunden => "/finanzen/pflichtstunden", Laufart.Termine => "/finanzen/terminbeitraege", _ => "/finanzen/beitragslauf",
+    };
 
-    private static Abrechnungszeitraum Zeitraum(Beitragslauf l) => l.Art == Laufart.Pflichtstunden ? Stundenjahr(l.Von.Year) : Abrechnungszeitraum.Um(l.Von, new Abrechnungszeitraum(l.Von, l.Bis, "").Monate switch
+    private static Abrechnungszeitraum Zeitraum(Beitragslauf l) => l.Art == Laufart.Pflichtstunden ? Stundenjahr(l.Von.Year) : l.Art == Laufart.Termine ? Terminquartal(l.Von) : Abrechnungszeitraum.Um(l.Von, new Abrechnungszeitraum(l.Von, l.Bis, "").Monate switch
     {
         12 => Beitragszeitraum.Jahr, 6 => Beitragszeitraum.Halbjahr, _ => Beitragszeitraum.Quartal,
     });
@@ -429,8 +444,36 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private static Abrechnungszeitraum Stundenjahr(int jahr) => new(new(jahr, 1, 1), new(jahr, 12, 31), $"Pflichtstunden {jahr}");
 
-    private Task<Beitragsvorschau> RechnenAsync(Beitragslauf lauf, CancellationToken abbruch) =>
-        lauf.Art == Laufart.Pflichtstunden ? PflichtstundenAsync(lauf.Von.Year, abbruch) : RechnenAsync(lauf.Von, abbruch);
+    private static Abrechnungszeitraum Terminquartal(DateOnly tag) => Terminabrechnung.Quartal(tag) is var q ? q with { Text = $"Besuchte Termine {q.Text}" } : q;
+
+    private Task<Beitragsvorschau> RechnenAsync(Beitragslauf lauf, CancellationToken abbruch) => lauf.Art switch
+    {
+        Laufart.Pflichtstunden => PflichtstundenAsync(lauf.Von.Year, abbruch), Laufart.Termine => TermineAsync(lauf.Von, abbruch), _ => RechnenAsync(lauf.Von, abbruch),
+    };
+
+    private async Task<Beitragsvorschau> TermineAsync(DateOnly tag, CancellationToken abbruch)
+    {
+        var zeitraum = Terminquartal(tag);
+        if (zeitraum.Bis >= Heute)
+        {
+            throw new FachlicherFehler("QUARTAL_LAEUFT", $"Abrechnen lassen sich nur abgeschlossene Quartale. Dieses kann ab dem {zeitraum.Bis.AddDays(1):dd.MM.yyyy} abgerechnet werden.");
+        }
+
+        var stand = await Terminabrechnung.RechnenAsync(db, zeitraum.Von, null, abbruch);
+        if (stand.Saetze.Count == 0)
+        {
+            throw new FachlicherFehler("KEINE_REGEL", "Für dieses Quartal ist kein Beitrag je Termin festgelegt.");
+        }
+
+        var berechnet = await Terminabrechnung.BerechnetAsync(db, zeitraum.Von, abbruch);
+        var posten = stand.Posten.Where(p => p.BetragCent > 0 && !berechnet.ContainsKey((p.PersonId, p.EinheitId!.Value))).ToList();
+        // Vergleichen lässt sich nur, solange noch keine Anwesenheit des Quartals gelöscht ist.
+        var geaendert = await Terminabrechnung.VollstaendigAsync(db, zeitraum.Von, Heute, abbruch)
+            ? berechnet.Where(b => b.Value != (stand.Posten.FirstOrDefault(p => (p.PersonId, p.EinheitId) == (b.Key.PersonId, b.Key.EinheitId))?.BetragCent ?? 0)).Select(b => b.Key.PersonId).Distinct().ToList() : [];
+        return await VorschauAsync(zeitraum, posten, stand.OhneAlter.Select(p => (p, Beitragsabweichung.AlterUnbekannt)).ToList(),
+            geaendert.Select(p => (p, "Seit der Abrechnung haben sich Angaben geändert. Soll der neue Betrag gelten, bitte die Forderung stornieren und neu abrechnen")).ToList(),
+            berechnet.Keys.Select(k => k.PersonId).Distinct().Count(), abbruch);
+    }
 
     private async Task<Beitragsvorschau> PflichtstundenAsync(int jahr, CancellationToken abbruch)
     {
@@ -506,7 +549,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             abgelaufen.Select(p => (p, "Nachweis für die Ermäßigung ist abgelaufen, es gilt der normale Beitrag")).ToList(), berechnet.Count, abbruch);
     }
 
-    /// <summary>Fasst Posten je zahlender Person zusammen, für beide Laufarten.</summary>
+    /// <summary>Fasst Posten je zahlender Person zusammen, für alle Laufarten.</summary>
     private async Task<Beitragsvorschau> VorschauAsync(Abrechnungszeitraum zeitraum, IReadOnlyList<Beitragsposten> posten, IReadOnlyList<(Guid PersonId, Beitragsabweichung Grund)> abweichungen,
         IReadOnlyList<(Guid PersonId, string Text)> hinweise, int schonBerechnet, CancellationToken abbruch)
     {
