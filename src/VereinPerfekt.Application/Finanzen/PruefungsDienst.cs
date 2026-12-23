@@ -98,6 +98,12 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("UMSAETZE_OFFEN", $"{offen} {(offen == 1 ? "Kontoumsatz ist" : "Kontoumsätze sind")} noch nicht zugeordnet.", abhilfe: new("Kontoauszug", "finanzen/auszug"));
         }
 
+        if (await AuslagenDienst.UngebuchteVerzichteAsync(db, jahr, abbruch) is > 0 and var verzichte)
+        {
+            throw new FachlicherFehler("VERZICHTE_OFFEN", $"{verzichte} {(verzichte == 1 ? "Verzicht" : "Verzichte")} auf Erstattung aus {jahr} oder früher {(verzichte == 1 ? "ist" : "sind")} noch nicht freigegeben oder als Spende gebucht.",
+                abhilfe: new("Auszahlungen", "finanzen/verguetung/auszahlung"));
+        }
+
         var a = new Jahresabschluss { Jahr = jahr };
         a.Durch(db.NeuerVorgang("Jahr abgeschlossen", ausfuehrung, zeit));
         db.Add(a);
@@ -205,7 +211,7 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var nummern = await db.Q<Buchung>().Select(b => b.Nummer).ToListAsync(abbruch);
         var fehlende = Enumerable.Range(1, nummern.Count == 0 ? 0 : nummern.Max()).Except(nummern);
         var (bar, rund) = await SchwellenAsync(abbruch);
-        var auffaellig = Pruefregeln.Auswerten(buchungen.Values.Select(b => new Pruefbuchung(b.Id, b.Nummer, b.BetragCent, b.Ort != "Konto" || b.Sphaere is null, b.Sphaere is null, b.StornoZu is not null,
+        var auffaellig = Pruefregeln.Auswerten(buchungen.Values.Select(b => new Pruefbuchung(b.Id, b.Nummer, b.BetragCent, b.Ort is not ("Konto" or Buchungszeile.OhneGeldfluss) || b.Sphaere is null, b.Sphaere is null, b.StornoZu is not null,
             b.Storniert, b.Belege.Count > 0)).ToList(), fehlende, bar, rund);
 
         var kassen = new List<Kassenstand>();

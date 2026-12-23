@@ -36,6 +36,15 @@ public class Gemeinnuetzigkeit : BitemporaleVersion
     /// <summary>Mitgliedsbeiträge sind bei Sport, Freizeitkultur, Heimatpflege u. a. nicht abziehbar (§ 10b Abs. 1 Satz 8 EStG ⚑ prüfen).</summary>
     public bool BeitraegeAbziehbar { get; set; }
 
+    /// <summary>
+    /// Woraus sich der Anspruch auf Erstattung von Auslagen ergibt, z. B. „§ 12 Abs. 3 der Satzung“. Leer = ein Verzicht als Aufwandsspende wird nicht angeboten,
+    /// denn ohne vorher eingeräumten Anspruch ist er keine Spende (BMF-Schreiben vom 25.11.2014 und 24.08.2016 ⚑ prüfen).
+    /// </summary>
+    public string? ErstattungLaut { get; set; }
+
+    /// <summary>Seit wann der Anspruch gilt; für frühere Auslagen geht kein Verzicht.</summary>
+    public DateOnly? ErstattungSeit { get; set; }
+
     /// <summary>Letzter Tag, an dem mit diesem Bescheid bestätigt werden darf.</summary>
     public DateOnly BestaetigenBis => BescheidVom.AddYears(Bescheid == Bescheidart.Freistellung ? 5 : 3);
 }
@@ -55,6 +64,9 @@ public class Spende : BeendbarerArbeitsdatensatz
 
     /// <summary>Wunsch der Spenderin oder des Spenders, z. B. „neue Tischtennisplatten“; leer = frei verwendbar.</summary>
     public string? Zweck { get; set; }
+
+    /// <summary>Auslage, auf deren Erstattung die Person verzichtet hat; leer = Geld ist geflossen. Die Bestätigung muss das nennen.</summary>
+    public Guid? AuslageId { get; set; }
 
     /// <summary>Spendenaktion, zu der die Spende zählt (UC-2405).</summary>
     public Guid? SpendenkampagneId { get; set; }

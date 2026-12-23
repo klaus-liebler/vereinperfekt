@@ -63,6 +63,27 @@
             @if (x.OhneKonto.Count > 0) { <p class="hinweis">Ohne Bankverbindung, wird ausgelassen: @string.Join(", ", x.OhneKonto). Das Konto trägt jede Person selbst unter „Meine Auslagen“ oder „Meine Abrechnung“ ein.</p> }
         </ChildContent>
     </Abschnitt>
+    @if (verzichte.Count > 0)
+    {
+        <Abschnitt Titel="Auf Erstattung verzichtet" Kennung="verzichte" Hinweis="Hier fließt kein Geld. Beim Buchen entstehen eine Ausgabe und eine gleich hohe Spende am Tag des Verzichts.">
+            <Datentabelle Bezeichnung="Verzichte" Zeilen="verzichte" Schluessel="z => z.Id" Kennung="v" Ausgabename="Verzichte auf Erstattung">
+                <Spalten>
+                    <Spalte Titel="Person" Wert="z => z.Person" Haupt Vertraulich />
+                    <Spalte Titel="Wofür" Kennung="zweck" Wert="z => z.Zweck" />
+                    <Spalte Titel="Verzichtet am" Kennung="verzicht" Wert="z => z.VerzichtAm" />
+                    <Spalte Titel="Abteilung" Wert="z => z.Ziel" Breit />
+                    <Spalte Titel="Betrag" Wert="z => z.BetragCent / 100m" Text="z => Geld.Text(z.BetragCent)" Zahl />
+                    <Spalte Titel="Beleg" Wert="z => z.Belege.Count" Filterbar="false" Context="z"><Belegverweise Belege="z.Belege" Adresse="@(id => $"auslagen/beleg/{id}")" /></Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                        @if (x.Fuehren.Erlaubt)
+                        {
+                            <Aktionsmenue Beschriftung="@($"Aktionen für den Verzicht von {z.Person}, {z.Zweck}")"><button type="button" @onclick="() => (verzicht, kategorie) = (z, null)">Als Spende buchen</button></Aktionsmenue>
+                        }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
     <Abschnitt Titel="Überweisungen" Hinweis="@(x.Auszahlungen.Any(z => z is { Gebucht: false, Verworfen: false, Umsaetze.Count: 0 }) ? "Nach der Ausführung den Kontoauszug einlesen; dann lässt sich die Abbuchung hier buchen." : null)">
         <Datentabelle Bezeichnung="Überweisungen" Zeilen="x.Auszahlungen" Schluessel="z => z.Id" Kennung="u" Ausgabename="Auszahlungen" Leer="Noch keine.">
             <Spalten>
@@ -124,7 +145,22 @@
     </Dialogfenster>
 }
 
+@if (verzicht is { } s)
+{
+    <Dialogfenster @key="s.Id" Titel="@($"{s.Zweck}, {Geld.Text(s.BetragCent)}, als Spende buchen")" Offen Geschlossen="() => verzicht = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Auslagen.VerzichtBuchenAsync(s.Id, kategorie ?? default, spendenkategorie ?? default))" @onsubmit:preventDefault>
+            <p>@s.Person hat am @(s.VerzichtAm?.ToString("d")) auf die Erstattung verzichtet. ⚑ Eine Spende ist das nur, wenn die Ausgabe für die Satzungszwecke nötig war, nicht für den wirtschaftlichen Bereich.</p>
+            <label>Kategorie der Ausgabe <select required @bind="kategorie"><option value="">bitte wählen</option>@foreach (var k in kategorien.Where(k => !k.FuerSpenden)) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }</select></label>
+            <label>Kategorie der Spende <select required @bind="spendenkategorie">@foreach (var k in kategorien.Where(k => k.FuerSpenden)) { <option value="@k.Id">@k.Name</option> }</select></label>
+            <button type="submit" class="knopf">Ausgabe und Spende buchen</button>
+        </form>
+    </Dialogfenster>
+}
+
 @code {
+    private IReadOnlyList<Auslagenzeile> verzichte = [];
+    private Auslagenzeile? verzicht;
+    private Guid? spendenkategorie;
     private Auslagenzeile? bar;
     private IReadOnlyList<Kassenzeile> kassen = [];
     private Dictionary<Guid, Guid?> jeAuslage = [];
@@ -155,10 +191,12 @@
         {
             am = Bankkalender.Ab(Dienst.Heute.AddDays(1));
             kategorien = await Buchhaltung.KategorienAsync();
+            spendenkategorie = kategorien.FirstOrDefault(k => k.FuerSpenden)?.Id;
         }
 
         kassen = await Buchhaltung.KassenAsync();
         kasse = kassen.Select(k => k.Id).FirstOrDefault();
+        verzichte = await Auslagen.VerzichteAsync();
         a = await Dienst.AuszahlungenAsync();
     }
 }

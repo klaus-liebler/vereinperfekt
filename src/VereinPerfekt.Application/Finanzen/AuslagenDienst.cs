@@ -3,6 +3,7 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Termine;
+using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -11,9 +12,12 @@ using CorePerfect.Auslagen;
 
 namespace VereinPerfekt.Application.Finanzen;
 
+/// <summary>Regelung, die den Anspruch auf Erstattung einräumt, und seit wann sie gilt.</summary>
+public sealed record Verzichtgrundlage(string Laut, DateOnly Seit);
+
 /// <summary>
 /// Auslagen (UC-304, UC-309, FA-309): jede angemeldete Person reicht mit Belegfoto ein, eine zweite gibt frei, die Kasse überweist zusammen mit den
-/// Abrechnungen (<see cref="AbrechnungsDienst"/>) oder zahlt bar aus. Regeln und Oberfläche kommen aus coreperfect.
+/// Abrechnungen (<see cref="AbrechnungsDienst"/>) oder zahlt bar aus. Wer auf die Erstattung verzichtet, spendet den Betrag; dann bucht die Kasse nur. Regeln und Oberfläche kommen aus coreperfect.
 /// </summary>
 public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BuchhaltungsDienst buchhaltung, Postausgang postausgang) : IAuslagenquelle
 {
@@ -32,7 +36,45 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var ich = Ich;
         var zeilen = await ZeilenAsync(db, Heute, db.Q<Auslage>().Where(a => a.PersonId == ich), abbruch);
         var ziele = await db.Gueltig<Einheitsangaben>(Heute).OrderBy(e => e.Art != Einheitsart.Verein).ThenBy(e => e.Name).Select(e => new Auslagenziel(e.EinheitId, e.Name)).ToListAsync(abbruch);
-        return new([.. zeilen.OrderByDescending(z => z.Tag).ThenByDescending(z => z.Id)], ziele, Freigabe.Ja);
+        var grundlage = await VerzichtgrundlageAsync(abbruch);
+        return new([.. zeilen.Select(z => grundlage is null || z.VerzichtAm is not null || !Auslagenregeln.Zurueckziehbar(z.Stand) ? z : z with { Verzicht = DarfVerzichten(z, grundlage) })
+            .OrderByDescending(z => z.Tag).ThenByDescending(z => z.Id)], ziele, Freigabe.Ja);
+    }
+
+    /// <summary>Woraus sich der Anspruch auf Erstattung ergibt; leer = der Verein bietet den Verzicht als Aufwandsspende nicht an.</summary>
+    public async Task<Verzichtgrundlage?> VerzichtgrundlageAsync(CancellationToken abbruch = default)
+    {
+        var g = await db.Gueltig<Gemeinnuetzigkeit>(Heute).AsNoTracking().FirstOrDefaultAsync(abbruch);
+        return g is not { ErstattungLaut: { } laut, ErstattungSeit: { } seit } || (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Vorlage.Art == Vereinsart.Partei ? null : new(laut, seit);
+    }
+
+    private Freigabe DarfVerzichten(Auslagenzeile z, Verzichtgrundlage grundlage) =>
+        regeln.Verzichten(z.Stand, z.Tag, z.VerzichtAm is not null, Heute) is { Erlaubt: false } nein ? nein
+            : z.Tag < grundlage.Seit ? Freigabe.Nein("ANSPRUCH_FEHLT", $"Spenden geht hier nicht: Der Anspruch auf Erstattung ({grundlage.Laut}) gilt erst seit {grundlage.Seit:dd.MM.yyyy}.")
+            : Freigabe.Ja;
+
+    /// <summary>
+    /// Verzicht auf die Erstattung als Aufwandsspende (FA-2101 ⚑ steuerlich prüfen). Freigegeben wird trotzdem: Auch hier muss die Ausgabe für den Verein nötig
+    /// gewesen sein. Gebucht wird mit <see cref="VerzichtBuchenAsync"/>.
+    /// </summary>
+    public async Task<NaechsteSchritte> AufErstattungVerzichtenAsync(Guid id, CancellationToken abbruch = default)
+    {
+        await using var transaktion = await SperrenAsync(abbruch);
+        var (a, z) = await LadenAsync(id, abbruch);
+        if (a.PersonId != Ich)
+        {
+            throw Unbekannt();
+        }
+
+        var grundlage = await VerzichtgrundlageAsync(abbruch) ?? throw new FachlicherFehler("NICHT_ANGEBOTEN", "Ihr Verein bietet den Verzicht als Spende nicht an.");
+        DarfVerzichten(z, grundlage).Sicherstellen();
+        a.VerzichtDurch = db.NeuerVorgang("Auf Erstattung verzichtet", ausfuehrung, zeit);
+        a.VerzichtDurchId = a.VerzichtDurch.Id;
+        a.BuchungId = null;   // eine stornierte Erstattung zählt nicht mehr
+        a.GeaendertVon(a.VerzichtDurch);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"Danke! Sie spenden {Geld.Text(a.BetragCent)}. {(z.Stand == Auslagenstand.Eingereicht ? "Nach der Freigabe bucht" : "Jetzt bucht")} die Kasse die Spende und stellt auf Wunsch eine Zuwendungsbestätigung aus.");
     }
 
     /// <summary>Konto, auf das erstattet wird; gepflegt über <see cref="AbrechnungsDienst.KontoSetzenAsync"/>.</summary>
@@ -106,7 +148,7 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         a.GeaendertVon(a.FreigegebenDurch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return NaechsteSchritte.Mit($"{z.Zweck}, {Geld.Text(a.BetragCent)}, ist freigegeben. Die Kasse erstattet.");
+        return NaechsteSchritte.Mit($"{z.Zweck}, {Geld.Text(a.BetragCent)}, ist freigegeben. {(z.VerzichtAm is null ? "Die Kasse erstattet." : "Die Kasse bucht die Spende.")}");
     }
 
     public async Task<NaechsteSchritte> AuslageZurueckgebenAsync(Guid id, string? grund, CancellationToken abbruch = default)
@@ -150,6 +192,11 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         await using var transaktion = await SperrenAsync(abbruch);
         var (a, z) = await LadenAsync(id, abbruch);
+        if (z.VerzichtAm is not null)
+        {
+            throw new FachlicherFehler("SCHON_VERZICHTET", $"{z.Person} hat auf die Erstattung verzichtet. Bitte als Spende buchen.");
+        }
+
         if (z.Stand != Auslagenstand.Freigegeben)
         {
             throw new FachlicherFehler("NICHT_FREIGEGEBEN", "Bar erstatten geht nur, wenn die Auslage freigegeben und nicht schon in einer Überweisung ist.");
@@ -166,8 +213,44 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     /// <summary>Freigegeben und noch nicht erstattet; eine stornierte Erstattung zählt nicht.</summary>
     internal static async Task<List<Auslagenzeile>> BereitAsync(Datenbank db, DateOnly heute, CancellationToken abbruch) =>
-        await ZeilenAsync(db, heute, db.Q<Auslage>().Where(a => a.BeendetDurchId == null && a.FreigegebenDurchId != null && a.AuszahlungId == null
-            && (a.BuchungId == null || db.Q<Buchung>().Any(s => s.StornierteBuchungId == a.BuchungId))), abbruch);
+        await ZeilenAsync(db, heute, Ungebucht(db).Where(a => a.FreigegebenDurchId != null && a.VerzichtDurchId == null && a.AuszahlungId == null), abbruch);
+
+    private static IQueryable<Auslage> Ungebucht(Datenbank db) =>
+        db.Q<Auslage>().Where(a => a.BeendetDurchId == null && (a.BuchungId == null || db.Q<Buchung>().Any(s => s.StornierteBuchungId == a.BuchungId)));
+
+    /// <summary>Freigegebene Auslagen, auf deren Erstattung verzichtet wurde und deren Spende noch zu buchen ist.</summary>
+    public async Task<IReadOnlyList<Auslagenzeile>> VerzichteAsync(CancellationToken abbruch = default)
+    {
+        (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
+        return [.. (await ZeilenAsync(db, Heute, Ungebucht(db).Where(a => a.FreigegebenDurchId != null && a.VerzichtDurchId != null), abbruch)).OrderBy(z => z.VerzichtAm).ThenBy(z => z.Id)];
+    }
+
+    /// <summary>Verzichte, die bis zum Ende des Jahres erklärt und noch nicht gebucht sind; sie gehören in dieses Jahr.</summary>
+    internal static async Task<int> UngebuchteVerzichteAsync(Datenbank db, int bisJahr, CancellationToken abbruch) =>
+        (await Ungebucht(db).Where(a => a.VerzichtDurchId != null).Select(a => a.VerzichtDurch!.Zeitpunkt).ToListAsync(abbruch)).Count(z => Vereinszeit.Lokal(z).Year <= bisJahr);
+
+    /// <summary>Bucht einen Verzicht: die Ausgabe mit dem Beleg und in gleicher Höhe die Spende, beide am Tag des Verzichts und ohne Geldfluss.</summary>
+    public async Task<NaechsteSchritte> VerzichtBuchenAsync(Guid id, Guid ausgabeKategorieId, Guid spendenKategorieId, CancellationToken abbruch = default)
+    {
+        await using var transaktion = await SperrenAsync(abbruch);
+        var (a, z) = await LadenAsync(id, abbruch);
+        if (z.VerzichtAm is not { } tag || z.Stand != Auslagenstand.Freigegeben)
+        {
+            throw new FachlicherFehler("KEIN_VERZICHT", "Als Spende buchen geht nur, wenn die Person verzichtet hat, die Auslage freigegeben und noch nicht gebucht ist.");
+        }
+
+        var verein = await db.Gueltig<Einheitsangaben>(Heute).AnyAsync(e => e.EinheitId == a.EinheitId && e.Art == Einheitsart.Verein, abbruch);
+        var vorgang = db.NeuerVorgang("Verzicht als Spende gebucht", ausfuehrung, zeit);
+        var (ausgabe, einnahme) = await buchhaltung.OhneGeldflussBuchenAsync(tag, a.BetragCent, a.Zweck, ausgabeKategorieId, spendenKategorieId, verein ? null : a.EinheitId, vorgang, abbruch);
+        a.BuchungId = ausgabe;
+        a.GeaendertVon(vorgang);
+        var spende = new Spende { BuchungId = einnahme, SpenderPersonId = a.PersonId, AuslageId = a.Id };
+        spende.AngelegtVon(vorgang);
+        db.Add(spende);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"{Geld.Text(a.BetragCent)} von {z.Person} sind als Ausgabe und als Spende gebucht.", new Folgeschritt("Danken und bestätigen", "/finanzen/spenden", true));
+    }
 
     // ---- Beleg ----
 
@@ -183,10 +266,10 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     // ---- Heute ----
 
-    internal static async Task<List<ZuTun>> ZuTunAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch)
+    internal static async Task<List<ZuTun>> ZuTunAsync(Datenbank db, IAusfuehrung ausfuehrung, Guid ich, DateOnly heute, CancellationToken abbruch)
     {
         var ergebnis = new List<ZuTun>();
-        if (await db.Q<Auslage>().AnyAsync(a => a.PersonId == ich && a.BeendetDurchId == null && a.BuchungId == null && a.AuszahlungId == null, abbruch)
+        if (await db.Q<Auslage>().AnyAsync(a => a.PersonId == ich && a.BeendetDurchId == null && a.BuchungId == null && a.AuszahlungId == null && a.VerzichtDurchId == null, abbruch)
             && !await db.Gueltig<Auszahlungskonto>(heute).AnyAsync(k => k.PersonId == ich, abbruch))
         {
             ergebnis.Add(new("Bankverbindung angeben, damit Ihre Auslage erstattet werden kann", "auslagen"));
@@ -195,6 +278,11 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         if ((await FreigebbarAsync(db, ich, heute, abbruch)).Count is > 0 and var anzahl)
         {
             ergebnis.Add(new(anzahl == 1 ? "1 Auslage wartet auf Freigabe" : $"{anzahl} Auslagen warten auf Freigabe", "auslagen/freigabe"));
+        }
+
+        if (await Ungebucht(db).CountAsync(a => a.FreigegebenDurchId != null && a.VerzichtDurchId != null, abbruch) is > 0 and var verzichte && (await Kassenrechte.FuehrenAsync(db, ausfuehrung, heute, abbruch)).Erlaubt)
+        {
+            ergebnis.Add(new(verzichte == 1 ? "1 Verzicht auf Erstattung als Spende buchen" : $"{verzichte} Verzichte auf Erstattung als Spende buchen", "finanzen/verguetung/auszahlung#verzichte"));
         }
 
         return ergebnis;
@@ -210,7 +298,7 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private static async Task<List<Auslagenzeile>> ZeilenAsync(Datenbank db, DateOnly heute, IQueryable<Auslage> auswahl, CancellationToken abbruch)
     {
-        var zeilen = await auswahl.AsNoTracking().Include(a => a.BeendetDurch).Include(a => a.FreigegebenDurch).ToListAsync(abbruch);
+        var zeilen = await auswahl.AsNoTracking().Include(a => a.BeendetDurch).Include(a => a.FreigegebenDurch).Include(a => a.VerzichtDurch).ToListAsync(abbruch);
         var ids = zeilen.Select(a => (Guid?)a.Id).ToList();
         var belege = (await db.Q<Buchungsbeleg>().Where(b => ids.Contains(b.AuslageId)).OrderBy(b => b.Id).Select(b => new { b.AuslageId, b.Id, b.Dateiname }).ToListAsync(abbruch)).ToLookup(b => b.AuslageId!.Value);
         var laufIds = zeilen.Select(a => a.AuszahlungId).OfType<Guid>().ToList();
@@ -227,8 +315,9 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             var lauf = a.AuszahlungId is { } l ? laeufe[l] : (DateOnly?)null;
             var zurueckgezogen = a.Beendet && a.BeendetDurch!.HandelndePersonId == a.PersonId;
             return new Auslagenzeile(a.Id, a.PersonId, namen.GetValueOrDefault(a.PersonId, "?"), a.Tag, a.Zweck, a.BetragCent, einheiten.GetValueOrDefault(a.EinheitId, "?"),
-                Auslagenregeln.Stand(a.Beendet && !zurueckgezogen, zurueckgezogen, a.FreigegebenDurchId is not null, lauf is not null, gebucht is not null), a.BeendetDurch?.Grund,
-                a.FreigegebenDurch?.HandelndePersonId is { } p ? namen.GetValueOrDefault(p) : null, lauf ?? gebucht, [.. belege[a.Id].Select(x => new Belegverweis(x.Id, x.Dateiname))]);
+                Auslagenregeln.Stand(a.Beendet && !zurueckgezogen, zurueckgezogen, a.FreigegebenDurchId is not null, lauf is not null, gebucht is not null, a.VerzichtDurchId is not null), a.BeendetDurch?.Grund,
+                a.FreigegebenDurch?.HandelndePersonId is { } p ? namen.GetValueOrDefault(p) : null, lauf ?? gebucht, [.. belege[a.Id].Select(x => new Belegverweis(x.Id, x.Dateiname))],
+                a.VerzichtDurch is { } v ? DateOnly.FromDateTime(Vereinszeit.Lokal(v.Zeitpunkt)) : null);
         }).ToList();
     }
 

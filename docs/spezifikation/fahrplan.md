@@ -35,7 +35,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 - Neue Gestaltung (Q-28, 20.12.2026): Seitenmenü und Leiste unten auf echten Handys und mit Vorleseprogramm prüfen, Vergrößerung auf 400 %.
 - Bestandsmeldung: XML-Datei einmal beim Landessportbund einlesen.
 - Jahresplan und Finanzcockpit: Budget je Veranstaltung (von Klaus am 22.12.2026 für später vorgesehen); Bedienung mit Screenreader und auf echten Handys, Seitentests ohne Befugnis.
-- Auslagen: Verzicht auf Erstattung als Aufwandsspende (FA-309, Modul 21, ⚑ prüfen); mit echten Handys fotografieren.
+- Auslagen: Verzicht als Aufwandsspende mit einer Steuerberatung prüfen ⚑ (Frist ab Kauf, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung); Verzicht auf Übungsleitervergütung fehlt; mit echten Handys fotografieren.
 - Vergütung: Überweisungsdatei mit der Hausbank prüfen, Minijobliste mit einem Lohnbüro abstimmen.
 - QR-Code und Aushang: Code mit echten Handys scannen, Ausdruck auf Papier (Chrome, Edge, Firefox, Safari), Tastatur und Screenreader.
 - `/verwaltung/einbettung/aushang`: Test der Seite selbst (ohne Befugnis, unbekannte Abteilung).

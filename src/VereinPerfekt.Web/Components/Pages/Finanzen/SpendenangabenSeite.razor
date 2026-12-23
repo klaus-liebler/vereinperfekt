@@ -33,6 +33,10 @@
         <label>Förderung … (z. B. „des Sports“ oder „der Kunst und Kultur“) <input maxlength="400" required @bind="zwecke" /></label>
         <label class="auswahl"><input type="checkbox" @bind="beitraege" /> Mitgliedsbeiträge sind steuerlich abziehbar</label>
         <p class="fussnote">Bei Sport, Heimatpflege und Kultur als Freizeitgestaltung sind Mitgliedsbeiträge nicht abziehbar. Fragen Sie im Zweifel die Steuerberatung.</p>
+        <h2>Verzicht auf Auslagen als Spende</h2>
+        <p class="fussnote">Mitglieder können statt der Erstattung spenden, wenn sie den Anspruch auf Erstattung schon vor der Ausgabe hatten: durch Satzung, Vertrag oder einen Beschluss, den die Satzung erlaubt. Der Verein muss das Geld auch wirklich zahlen können. Leer lassen, wenn das nicht angeboten wird. ⚑ Bitte mit der Steuerberatung prüfen.</p>
+        <label>Anspruch auf Erstattung laut, z. B. „§ 12 Abs. 3 der Satzung“ <input maxlength="200" @bind="laut" /></label>
+        <label>Gilt seit <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="seit" /></label>
         <h2>Anschrift des Vereins</h2>
         <label>Straße und Hausnummer <input maxlength="100" required @bind="strasse" /></label>
         <label>Postleitzahl <input maxlength="10" required @bind="plz" /></label>
@@ -57,7 +61,8 @@
     private bool beitraege;
     private string finanzamt = string.Empty, steuernummer = string.Empty, zwecke = string.Empty, strasse = string.Empty, plz = string.Empty, ort = string.Empty;
     private string betreff = string.Empty, text = string.Empty;
-    private string? zeitraum;
+    private string? zeitraum, laut;
+    private DateOnly? seit;
 
     protected override Task OnInitializedAsync()
     {
@@ -65,13 +70,13 @@
         return AusfuehrenAsync(null);
     }
 
-    private Task<NaechsteSchritte> AngabenAsync() => Dienst.AngabenAendernAsync(new(bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort));
+    private Task<NaechsteSchritte> AngabenAsync() => Dienst.AngabenAendernAsync(new(bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort, laut, seit));
 
     private async Task LadenAsync()
     {
         if (await Dienst.AngabenAsync() is { } a)
         {
-            (bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort) = a;
+            (bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort, laut, seit) = a;
         }
 
         (betreff, text) = await Dienst.DankvorlageAsync();

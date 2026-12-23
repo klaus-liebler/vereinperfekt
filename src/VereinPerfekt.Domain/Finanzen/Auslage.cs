@@ -26,9 +26,17 @@ public class Auslage : BeendbarerArbeitsdatensatz
 
     public Vorgang? FreigegebenDurch { get; set; }
 
+    /// <summary>
+    /// Die einreichende Person verzichtet auf die Erstattung und spendet den Betrag (FA-2101). Der Zeitpunkt ist der Tag der Zuwendung; gebucht werden dann
+    /// die Ausgabe und die Spende, ohne dass Geld fließt.
+    /// </summary>
+    public Guid? VerzichtDurchId { get; set; }
+
+    public Vorgang? VerzichtDurch { get; set; }
+
     /// <summary>Überweisung, in der sie steht; leer bei Barzahlung.</summary>
     public Guid? AuszahlungId { get; set; }
 
-    /// <summary>Buchung der Erstattung, vom Konto oder aus einer Barkasse. Ist sie storniert, gilt die Auslage wieder als nicht gebucht.</summary>
+    /// <summary>Buchung der Ausgabe: vom Konto, aus einer Barkasse oder bei einem Verzicht ohne Geldfluss. Ist sie storniert, gilt die Auslage wieder als nicht gebucht.</summary>
     public Guid? BuchungId { get; set; }
 }

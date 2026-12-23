@@ -1005,8 +1005,8 @@ public static class Demodaten
         Abrechnen(lena, tischtennis, vormonat.AddMonths(-1), 1800, 4, 150, ute);
         Abrechnen(lena, tischtennis, vormonat, 1800, 4, 150, null);
 
-        // Auslagen: eine freigegeben, zwei warten; dazu ein Platzhalter-Beleg
-        void Auslegen(Guid person, Guid einheit, int vorTagen, string zweck, long cent, Guid? freigabe)
+        // Auslagen: eine freigegeben, zwei warten, eine wird gespendet statt erstattet; dazu ein Platzhalter-Beleg
+        void Auslegen(Guid person, Guid einheit, int vorTagen, string zweck, long cent, Guid? freigabe, bool verzicht = false)
         {
             var eingereicht = V(db, "Auslage eingereicht", Zeitpunkt(tag.AddDays(-vorTagen)), person);
             var x = Neu(new Auslage { PersonId = person, EinheitId = einheit, Tag = tag.AddDays(-vorTagen - 1), Zweck = zweck, BetragCent = cent }, eingereicht);
@@ -1016,6 +1016,12 @@ public static class Demodaten
                 x.GeaendertVon(x.FreigegebenDurch);
             }
 
+            if (verzicht)
+            {
+                x.VerzichtDurch = V(db, "Auf Erstattung verzichtet", Zeitpunkt(tag.AddDays(-vorTagen + 2)), person);
+                x.GeaendertVon(x.VerzichtDurch);
+            }
+
             var beleg = new Buchungsbeleg { AuslageId = x.Id, Dateiname = "kassenbon.png", Format = Dateiformat.Png, Inhalt = Musterbeleg };
             beleg.Durch(eingereicht);
             db.AddRange(x, beleg);
@@ -1023,6 +1029,7 @@ public static class Demodaten
 
         Auslegen(nina, inklusionsteam, 6, "Weiche Bälle für die Halle", 3480, petra);
         Auslegen(nina, inklusionsteam, 2, "Obst für das Miniturnier", 1865, null);
+        Auslegen(lena, tischtennis, 5, "Netzgarnitur für die Halle", 2990, ute, verzicht: true);
         Auslegen(lena, tischtennis, 1, "Tischtennisbälle, 2 Packungen", 4590, null);
     }
 
@@ -1547,6 +1554,7 @@ public static class Demodaten
             {
                 EinheitId = verein, Bescheid = Bescheidart.Freistellung, Finanzamt = "Steinfurt", Steuernummer = "311/0000/0000", BescheidVom = new(2025, 3, 14),
                 Veranlagungszeitraum = "2021 bis 2023", Zwecke = "des Sports",
+                ErstattungLaut = "§ 12 Abs. 3 der Satzung", ErstattungSeit = new(2024, 3, 1),
             }, new(2025, 4, 1), null, start));
             db.Add(Zeitachse.Erfassen(new Vereinsanschrift { EinheitId = verein, Strasse = "Am Sportpark 26", Postleitzahl = "48268", Ort = "Greven" }, new(2025, 1, 1), null, start));
         }

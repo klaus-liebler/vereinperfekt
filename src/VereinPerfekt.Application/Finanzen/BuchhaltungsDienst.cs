@@ -24,13 +24,17 @@ public sealed record Kassenzeile(Guid Id, string Name, long BestandCent);
 /// <param name="Sphaere">Leer beim Umbuchen.</param>
 /// <param name="Kostenstelle">Leer = ganzer Verein.</param>
 /// <param name="Text">Text der Buchung oder Angaben des Kontoumsatzes.</param>
-/// <param name="Ort">Konto oder Name der Barkasse.</param>
+/// <param name="Ort">Konto, Name der Barkasse oder <see cref="OhneGeldfluss"/>.</param>
 /// <param name="StornoZu">Nummer der aufgehobenen Buchung.</param>
 /// <param name="Storniert">Wurde aufgehoben.</param>
 /// <param name="Grund">Grund des Stornos.</param>
 /// <param name="Belege">Belege dazu.</param>
 public sealed record Buchungszeile(Guid Id, int Nummer, DateOnly Tag, long BetragCent, string Wofuer, Sphaere? Sphaere, string? Kostenstelle, string Text, string Ort,
-    int? StornoZu, bool Storniert, string? Grund, IReadOnlyList<Belegzeile> Belege);
+    int? StornoZu, bool Storniert, string? Grund, IReadOnlyList<Belegzeile> Belege)
+{
+    /// <summary>Verzicht auf eine Erstattung: gebucht, ohne dass Geld geflossen ist.</summary>
+    public const string OhneGeldfluss = "ohne Geldfluss";
+}
 
 public sealed record Belegzeile(Guid Id, string Dateiname);
 
@@ -450,7 +454,36 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return b;
     }
 
-    /// <summary>Hebt eine Buchung durch eine Gegenbuchung auf; ein Kontoumsatz ist danach wieder offen.</summary>
+    /// <summary>
+    /// Verzicht auf die Erstattung einer Auslage: Ausgabe und Spende in gleicher Höhe am Tag des Verzichts. In einem abgeschlossenen Jahr geht das nicht mehr,
+    /// weil die Zuwendung sonst im falschen Jahr stünde.
+    /// </summary>
+    internal async Task<(Guid Ausgabe, Guid Spende)> OhneGeldflussBuchenAsync(DateOnly tag, long cent, string zweck, Guid ausgabeKategorieId, Guid spendenKategorieId, Guid? einheit, Vorgang vorgang, CancellationToken abbruch)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        if (await Jahresschluss.LetztesAsync(db, abbruch) is { } zu && tag.Year <= zu)
+        {
+            throw new FachlicherFehler("JAHR_ABGESCHLOSSEN", $"Der Verzicht gehört ins Jahr {tag.Year}, und das ist abgeschlossen. Bitte mit der Steuerberatung klären; die Person kann die Auslage zurückziehen.");
+        }
+
+        var spenden = await db.Q<Buchungskategorie>().Where(k => (k.Id == ausgabeKategorieId || k.Id == spendenKategorieId) && k.FuerSpenden).Select(k => k.Id).ToListAsync(abbruch);
+        if (spenden is not [var einzige] || einzige != spendenKategorieId || ausgabeKategorieId == spendenKategorieId)
+        {
+            throw new FachlicherFehler("KATEGORIE_UNPASSEND", "Bitte für die Ausgabe eine gewöhnliche Kategorie und für die Einnahme eine Kategorie für Spenden wählen.", abhilfe: new("Kategorien", "finanzen/kategorien"));
+        }
+
+        var ausgabe = await BuchenAsync(tag, -cent, $"Auslage: {zweck}", new(ausgabeKategorieId, einheit), null, null, null, vorgang, abbruch);
+        await db.SaveChangesAsync(abbruch);   // die nächste Nummer zählt weiter
+        var spende = await BuchenAsync(tag, cent, $"Verzicht auf Erstattung: {zweck}", new(spendenKategorieId, einheit), null, null, null, vorgang, abbruch);
+        await db.SaveChangesAsync(abbruch);
+        return (ausgabe.Id, spende.Id);
+    }
+
+    /// <summary>
+    /// Hebt eine Buchung durch eine Gegenbuchung auf; ein Kontoumsatz ist danach wieder offen. Bei einem Verzicht auf Erstattung fallen Ausgabe und Spende
+    /// zusammen weg, sonst bliebe die eine Hälfte ohne die andere stehen.
+    /// </summary>
     public async Task<NaechsteSchritte> StornierenAsync(Guid buchungId, string grund, CancellationToken abbruch = default)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
@@ -477,12 +510,41 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             await SpendenDienst.BeendenAsync(db, spende, vorgang, abbruch);
         }
 
+        if (b.KontoumsatzId is null && b.BarkasseId is null)
+        {
+            return await VerzichtStornierenAsync(b, tag, vorgang, transaktion, abbruch);
+        }
+
         var neu = await BuchenAsync(tag, -b.BetragCent, b.Text, b.BuchungskategorieId is { } k ? new(k, b.EinheitId) : null, b.KontoumsatzId, b.BarkasseId, b.Id,
             vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return NaechsteSchritte.Mit($"Buchung B{b.Nummer} ist durch B{neu.Nummer} aufgehoben.", b.KontoumsatzId is null ? new Folgeschritt("Barkassen", "/finanzen/kasse", true)
             : new Folgeschritt("Umsatz neu buchen", "/finanzen/auszug", true));
+    }
+
+    private async Task<NaechsteSchritte> VerzichtStornierenAsync(Buchung b, DateOnly tag, Vorgang vorgang, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaktion, CancellationToken abbruch)
+    {
+        // Die Spende kennt die Auslage, die Auslage ihre Ausgabe; eine gerade beendete Spende steht in der Datenbank noch als gültig.
+        var paar = await (from a in db.Q<Auslage>()
+                          join s in db.Q<Spende>() on (Guid?)a.Id equals s.AuslageId
+                          where s.BeendetDurchId == null && a.BuchungId != null && (a.BuchungId == b.Id || s.BuchungId == b.Id)
+                          select new { Ausgabe = a.BuchungId!.Value, Spende = s }).FirstAsync(abbruch);
+        if (!paar.Spende.Beendet)
+        {
+            await SpendenDienst.BeendenAsync(db, paar.Spende, vorgang, abbruch);
+        }
+
+        var nummern = new List<(int Alt, int Neu)>();
+        foreach (var x in await db.Q<Buchung>().AsNoTracking().Where(x => x.Id == paar.Ausgabe || x.Id == paar.Spende.BuchungId).OrderBy(x => x.Nummer).ToListAsync(abbruch))
+        {
+            nummern.Add((x.Nummer, (await BuchenAsync(tag, -x.BetragCent, x.Text, new(x.BuchungskategorieId!.Value, x.EinheitId), null, null, x.Id, vorgang, abbruch)).Nummer));
+            await db.SaveChangesAsync(abbruch);
+        }
+
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"Ausgabe und Spende gehören zusammen: {string.Join(" und ", nummern.Select(n => $"B{n.Alt} ist durch B{n.Neu}"))} aufgehoben. Der Verzicht ist wieder offen.",
+            new Folgeschritt("Verzicht neu buchen", "/finanzen/verguetung/auszahlung#verzichte", true));
     }
 
     /// <summary>Buchungen eines Kalenderjahres, die neuesten zuerst.</summary>
@@ -526,7 +588,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             return new Buchungszeile(b.Id, b.Nummer, b.Tag, b.BetragCent, x.Kategorie ?? (b.BetragCent < 0 ? $"Bargeld vom Konto in „{x.Kasse}“" : $"Bargeld aus „{x.Kasse}“ aufs Konto"), x.Sphaere,
                 b.EinheitId is { } e ? (namen[e].FirstOrDefault(n => n.GiltAm(b.Tag)) ?? namen[e].First()).Name : null,
                 b.Text ?? string.Join(": ", new[] { x.Gegenname, x.Verwendungszweck }.Where(t => !string.IsNullOrWhiteSpace(t))),
-                b.KontoumsatzId is null ? x.Kasse : "Konto", x.StornoZu, x.Storniert, x.StornoZu is null ? null : x.Grund, belege[b.Id].ToList());
+                b.KontoumsatzId is null ? x.Kasse ?? Buchungszeile.OhneGeldfluss : "Konto", x.StornoZu, x.Storniert, x.StornoZu is null ? null : x.Grund, belege[b.Id].ToList());
         }).ToList();
     }
 

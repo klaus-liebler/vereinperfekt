@@ -23,7 +23,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | --- | --- | --- | --- |
 | FA-2101 | ⏳ Spender als Person/Organisation (auch ohne Mitgliedschaft), Spenden mit Art (Geld, Sach, Aufwand), Zweck, Sphäre (ideeller Bereich), Beleg | Muss | 1 |
 | FA-2102 | ⏳ Zuwendungsbestätigungen nach amtlichem Muster ⚑ mit Freistellungsbescheid-Daten (Finanzamt, Datum, Zwecke) aus den Vereinsangaben; Hinweis bei abgelaufenem Bescheid; fortlaufende Nummer, Doppelausstellung gesperrt, Kopie im Archiv (Aufbewahrungsfrist ⚑) | Muss | 1 |
-| FA-2103 | Sachspenden mit Wertermittlung und Nachweis, Aufwandsspenden nur bei vorher vereinbartem Erstattungsanspruch ⚑ | Muss | 2 |
+| FA-2103 | ◐ (Aufwandsspenden aus Auslagen 23.12.2026, Sachspenden offen) Sachspenden mit Wertermittlung und Nachweis, Aufwandsspenden nur bei vorher vereinbartem Erstattungsanspruch ⚑ | Muss | 2 |
 | FA-2104 | ⏳ Dankesbrief-Vorlagen mit Platzhaltern, Briefkopf aus den Vereinsangaben, Unterschrift als Bild oder Signatur, Versand über Postausgang | Muss | 1 |
 | FA-2105 | ⏳ Mitgliedsbeiträge in Sammelbestätigung nur, wo steuerlich zulässig (je nach Zweck, z. B. nicht bei Sport ⚑ § 10b EStG) – Regel im Vereinsprofil | Muss | 1 |
 | FA-2106 | Elektronische Übermittlung von Zuwendungsbestätigungen an die Finanzverwaltung (ZEBRA/DIVA ⚑ Stand prüfen) als späterer Adapter | Kann | 3 |
@@ -44,4 +44,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Parteien:** gesperrt, für sie gilt ein anderes Muster (§ 34g EStG ⚑).
 - ⚑ **Vor dem ersten Einsatz:** Wortlaut mit dem amtlichen Muster des Bundesfinanzministeriums vergleichen. Das Muster war am 20.12.2026 nicht abrufbar; die
   Oberfläche weist darauf hin.
-- Die Einwilligung zur öffentlichen Nennung steht an der Spende und ist widerruflich. Sach- und Aufwandsspenden (FA-2103) folgen später.
+- Die Einwilligung zur öffentlichen Nennung steht an der Spende und ist widerruflich. Sachspenden (FA-2103) folgen später.
+- **Aufwandsspende** (umgesetzt 23.12.2026, ⚑ mit der Steuerberatung prüfen): Verzicht auf die Erstattung einer Auslage (FA-309). Grundlage sind die Schreiben des
+  Bundesfinanzministeriums vom 25.11.2014 und 24.08.2016: Der Anspruch muss vor der Ausgabe durch Satzung, Vertrag oder einen von der Satzung gedeckten Beschluss
+  eingeräumt sein, ernst gemeint und vom Verein bezahlbar; der Verzicht muss zeitnah sein, bei einmaligen Ansprüchen innerhalb von drei Monaten nach Fälligkeit. Das System
+  rechnet vorsichtig ab dem Tag des Kaufs. Es ist eine Geldzuwendung; die Bestätigung nennt den Verzicht ausdrücklich, in der Sammelbestätigung je Zeile. Ob die Ausgabe
+  für die Satzungszwecke nötig war und der Verein hätte zahlen können, beurteilen Freigabe und Kasse, nicht das System. Verzicht auf Vergütungen gibt es nicht.

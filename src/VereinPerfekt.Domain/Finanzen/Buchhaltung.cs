@@ -42,6 +42,7 @@ public class Barkasse : BeendbarerArbeitsdatensatz
 /// Einnahme (positiv) oder Ausgabe (negativ), unveränderlich und fortlaufend nummeriert; berichtigt wird mit einer Stornobuchung. Beiträge stehen
 /// nicht hier, sondern als <see cref="Zahlung"/>. Das Geld liegt auf dem Konto (<see cref="KontoumsatzId"/>) oder in einer Barkasse. Mit beidem und
 /// ohne Kategorie ist es ein Umbuchen zwischen Konto und Kasse: Der Betrag gilt dann fürs Konto, für die Kasse mit umgekehrtem Vorzeichen.
+/// Ohne beides ist kein Geld geflossen: Verzicht auf die Erstattung einer <see cref="Auslage"/>, immer als Paar aus Ausgabe und Spende.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Buchung : Ereignissatz

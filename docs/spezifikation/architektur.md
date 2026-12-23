@@ -170,7 +170,8 @@ eine Buchungskategorie oder eine `Zahlungsquelle`, weil Zahlungen auf Rechnungen
 Jahresübersicht. `Vormerkung` ist offen, solange keine gültige Buchung daran hängt; weitere offene Beträge liefern `IVormerkungsquelle`n, bisher `Auslagenvormerkung`.
 Welche Fassung gilt, Rest und Voraussicht werden berechnet.
 
-**Spenden:** `SpendenDienst`. `Spende` verbindet eine Buchung mit Person oder `Organisation`; Tag und Betrag stehen nur an der Buchung. `Zuwendungsbestaetigung`
+**Spenden:** `SpendenDienst`. `Spende` verbindet eine Buchung mit Person oder `Organisation`; Tag und Betrag stehen nur an der Buchung. `Spende.AuslageId` kennzeichnet den Verzicht auf eine
+Erstattung; Ausgabe und Spende sind dann zwei Buchungen ohne Konto und Kasse, die nur zusammen storniert werden. `Zuwendungsbestaetigung`
 hält Nummer und Datei, `Bestaetigungsposition` je Zeile eine Spende oder Zahlung; Empfänger und Summe folgen daraus. Dass nichts doppelt bestätigt ist, prüft der
 Dienst unter der Sperre des Zahlungsverkehrs. `Gemeinnuetzigkeit`, `Vereinsanschrift` und `Textvorlage` sind bitemporal je Verein.
 `Rundschreiben` hält Betreff und Text einmal, mit Platzhaltern wie geschrieben; die Einträge im Postausgang verweisen darauf und tragen nur den Klartext mit der Anrede.

@@ -248,7 +248,7 @@ public class PlanungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         var bernd = new FesteAusfuehrung(await db.Q<Zugang>().Where(z => z.Kennung == "bernd.albers").Select(z => z.PersonId).SingleAsync(A));
         var buch = new BuchhaltungsDienst(db, bernd, zeit);
-        var auslage = await db.Q<Auslage>().SingleAsync(a => a.FreigegebenDurchId != null, A);
+        var auslage = await db.Q<Auslage>().SingleAsync(a => a.FreigegebenDurchId != null && a.VerzichtDurchId == null, A);
         auslage.BuchungId = await BuchenAsync(buch, (await buch.KassenAsync(A))[0].Id, heute, -34_80, (await buch.KategorienAsync(false, A)).First(k => k.Name.StartsWith("Geräte", StringComparison.Ordinal)).Id, inklusion);
         db.Update(auslage);
         await db.SaveChangesAsync(A);

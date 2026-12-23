@@ -39,7 +39,7 @@ public sealed record Bestaetigungszeile(Guid Id, int Nummer, DateOnly Tag, strin
 public sealed record Spendenansicht(IReadOnlyList<Spendenzeile> Spenden, IReadOnlyList<Zuwendende> Offen, IReadOnlyList<Bestaetigungszeile> Bestaetigungen, Freigabe DarfBestaetigen);
 
 public sealed record Spendenangaben(Bescheidart Bescheid, string Finanzamt, string Steuernummer, DateOnly BescheidVom, string? Veranlagungszeitraum, string Zwecke, bool BeitraegeAbziehbar,
-    string Strasse, string Postleitzahl, string Ort);
+    string Strasse, string Postleitzahl, string Ort, string? ErstattungLaut = null, DateOnly? ErstattungSeit = null);
 
 /// <summary>Angaben zu einer neuen Spenderin, einem Spender oder einer Firma; mit <paramref name="Firma"/> bleiben die Namen leer.</summary>
 public sealed record Spenderentwurf(string? Firma, string? Vorname, string? Nachname, string Strasse, string Postleitzahl, string Ort, string? Mail);
@@ -276,6 +276,11 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         var s = await SpendeAsync(spendeId, abbruch);
+        if (s.AuslageId is not null)
+        {
+            throw new FachlicherFehler("AUS_VERZICHT", "Diese Spende ist der Verzicht auf die Erstattung einer Auslage. Stimmt sie nicht, bitte die Buchung stornieren.", abhilfe: new("Buchungen", "finanzen/buchungen"));
+        }
+
         await BeendenAsync(db, s, db.NeuerVorgang("Spende gelöst", ausfuehrung, zeit), abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
@@ -416,7 +421,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
         var g = await db.Gueltig<Gemeinnuetzigkeit>(Heute).FirstOrDefaultAsync(abbruch);
         var a = await db.Gueltig<Vereinsanschrift>(Heute).FirstOrDefaultAsync(abbruch);
-        return g is null ? null : new(g.Bescheid, g.Finanzamt, g.Steuernummer, g.BescheidVom, g.Veranlagungszeitraum, g.Zwecke, g.BeitraegeAbziehbar, a?.Strasse ?? "", a?.Postleitzahl ?? "", a?.Ort ?? "");
+        return g is null ? null : new(g.Bescheid, g.Finanzamt, g.Steuernummer, g.BescheidVom, g.Veranlagungszeitraum, g.Zwecke, g.BeitraegeAbziehbar, a?.Strasse ?? "", a?.Postleitzahl ?? "", a?.Ort ?? "", g.ErstattungLaut, g.ErstattungSeit);
     }
 
     public async Task<NaechsteSchritte> AngabenAendernAsync(Spendenangaben e, CancellationToken abbruch = default)
@@ -434,6 +439,12 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             throw new FachlicherFehler("ZEITRAUM_FEHLT", "Bitte den letzten Veranlagungszeitraum aus dem Bescheid angeben, zum Beispiel „2022 bis 2024“.");
         }
 
+        var laut = string.IsNullOrWhiteSpace(e.ErstattungLaut) ? null : e.ErstattungLaut.Trim();
+        if (laut?.Length > 200 || (laut is null) != (e.ErstattungSeit is null) || e.ErstattungSeit > Heute)
+        {
+            throw new FachlicherFehler("ANSPRUCH_UNVOLLSTAENDIG", "Für den Verzicht als Spende bitte die Regelung nennen (höchstens 200 Zeichen) und seit wann sie gilt, oder beides leer lassen.");
+        }
+
         var verein = await VereinAsync(abbruch);
         var vorgang = db.NeuerVorgang("Angaben zur Gemeinnützigkeit geändert", ausfuehrung, zeit);
         var bisher = await db.Q<Gemeinnuetzigkeit>().Where(g => g.EinheitId == verein && g.ErsetztDurchId == null).ToListAsync(abbruch);
@@ -441,6 +452,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         {
             EinheitId = verein, Bescheid = e.Bescheid, Finanzamt = e.Finanzamt.Trim(), Steuernummer = e.Steuernummer.Trim(), BescheidVom = e.BescheidVom,
             Veranlagungszeitraum = e.Bescheid == Bescheidart.Freistellung ? e.Veranlagungszeitraum!.Trim() : null, Zwecke = e.Zwecke.Trim(), BeitraegeAbziehbar = e.BeitraegeAbziehbar,
+            ErstattungLaut = laut, ErstattungSeit = e.ErstattungSeit,
         }, Heute, null, vorgang, Erfassungsart.AenderungAbDatum));
         var anschriften = await db.Q<Vereinsanschrift>().Where(a => a.EinheitId == verein && a.ErsetztDurchId == null).ToListAsync(abbruch);
         if (!anschriften.Any(a => a.GiltAm(Heute) && (a.Strasse, a.Postleitzahl, a.Ort) == (strasse, plz, ort)))
@@ -476,7 +488,8 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     }
 
     /// <param name="Text">Art der Zuwendung.</param>
-    private sealed record Zuwendung(Spender Spender, Guid? SpendeId, IReadOnlyList<Guid> Zahlungen, DateOnly Tag, long Cent, string Text);
+    /// <param name="Verzicht">Verzicht auf die Erstattung von Aufwendungen; auch das ist eine Geldzuwendung, muss aber genannt sein.</param>
+    private sealed record Zuwendung(Spender Spender, Guid? SpendeId, IReadOnlyList<Guid> Zahlungen, DateOnly Tag, long Cent, string Text, bool Verzicht = false);
 
     /// <summary>Zugeordnete Spenden und, wo abziehbar, gezahlte Beiträge des Jahres ohne gültige Bestätigung.</summary>
     private async Task<List<Zuwendung>> OffeneAsync(int jahr, Spender? nur, CancellationToken abbruch)
@@ -490,7 +503,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                              join b in db.Q<Buchung>() on s.BuchungId equals b.Id
                              where s.BeendetDurchId == null && b.Tag >= von && b.Tag <= bis && !bestaetigt.Any(p => p.SpendeId == s.Id)
                              select new { Spende = s, b.Tag, b.BetragCent }).AsNoTracking().ToListAsync(abbruch);
-        var liste = spenden.Select(s => new Zuwendung(Aus(s.Spende), s.Spende.Id, [], s.Tag, s.BetragCent, "Geldzuwendung")).ToList();
+        var liste = spenden.Select(s => new Zuwendung(Aus(s.Spende), s.Spende.Id, [], s.Tag, s.BetragCent, "Geldzuwendung", s.Spende.AuslageId is not null)).ToList();
         if (await db.Gueltig<Gemeinnuetzigkeit>(Heute).AnyAsync(g => g.BeitraegeAbziehbar, abbruch))
         {
             var zahlungen = await (from z in db.Q<Zahlung>()
@@ -573,7 +586,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         };
         if (!sammel)
         {
-            absaetze.Add(new("Es handelt sich nicht um den Verzicht auf Erstattung von Aufwendungen."));
+            absaetze.Add(new($"Es handelt sich {(zuwendungen[0].Verzicht ? "" : "nicht ")}um den Verzicht auf Erstattung von Aufwendungen."));
         }
 
         absaetze.Add(new(g.Bescheid == Bescheidart.Freistellung
@@ -600,7 +613,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                          "Bescheides zurückliegt (§ 63 Abs. 5 AO).", Klein: true));
         return new(absender, await AnschriftfeldAsync(spender, abbruch), $"Nr. Z{nummer}, {ort}, {Heute:dd.MM.yyyy}", (sammel ? "Sammelbestätigung" : "Bestätigung") + $" über {art}{(sammel && art == "Geldzuwendung" ? "en" : "")}", absaetze,
             !sammel ? null : [new($"Anlage zur Sammelbestätigung Z{nummer}", ["Datum", "Art der Zuwendung", "Verzicht auf Erstattung von Aufwendungen", "Betrag"],
-                zuwendungen.Select(z => (IReadOnlyList<string>)[$"{z.Tag:dd.MM.yyyy}", z.Text, "nein", Geld.Text(z.Cent)]).Append(["Gesamtsumme", "", "", Geld.Text(summe)]).ToList())]);
+                zuwendungen.Select(z => (IReadOnlyList<string>)[$"{z.Tag:dd.MM.yyyy}", z.Text, z.Verzicht ? "ja" : "nein", Geld.Text(z.Cent)]).Append(["Gesamtsumme", "", "", Geld.Text(summe)]).ToList())]);
     }
 
     // ---- Hilfen ----

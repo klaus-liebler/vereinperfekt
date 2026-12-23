@@ -15,6 +15,7 @@
 @if (geladen)   // erst das Konto, dann lädt der Baustein: eine Datenbankverbindung
 {
     <EigeneAuslagen Quelle="Dienst" Heute="Dienst.Heute" Belegadresse="@(id => $"auslagen/beleg/{id}")" Zielfrage="Für welche Abteilung oder Gruppe?" Beispiel="z. B. Kuchen fürs Sommerfest" />
+    @if (grundlage is { } g) { <p class="fussnote">Sie können auf die Erstattung verzichten und den Betrag spenden. Grundlage: @g.Laut. Das ist freiwillig und geht bis drei Monate nach dem Kauf.</p> }
     <section class="flaeche">
         <h2>Konto für die Erstattung</h2>
         @if (konto is null) { <p>Ohne Konto geht die Erstattung nur bar.</p> }
@@ -24,11 +25,13 @@
 
 @code {
     private Auszahlungskonto? konto;
+    private Verzichtgrundlage? grundlage;
     private bool geladen;
 
     protected override async Task LadenAsync()
     {
         konto = await Dienst.KontoAsync();
+        grundlage = await Dienst.VerzichtgrundlageAsync();
         geladen = true;
     }
 }
