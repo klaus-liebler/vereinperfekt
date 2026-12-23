@@ -53,7 +53,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Sie gilt ab dem Beginn eines Quartals, nie für vergangene. Die Grundlage in Satzung oder Beitragsordnung prüft der Verein ⚑.
 - **Was zählt:** Termine, an denen jemand als Mitglied der Gruppe „da“ eingetragen ist. Begleitung, Leitung und Gäste zahlen nichts. Termine ohne eingetragene Anwesenheit
   nennt die Seite, sie werden nicht mitgerechnet.
-- **Abrechnung je Quartal** nach dessen Ende, als eigener Beitragslauf mit Vorschau, Freigabe durch eine zweite Person und Ankündigung per Mail. Beide Läufe lassen sich zusammen einziehen,
+- **Abrechnung je Quartal** (Klaus, 23.12.2026) nach dessen Ende, als eigener Beitragslauf mit Vorschau, Freigabe durch eine zweite Person und Ankündigung per Mail. Beide Läufe lassen sich zusammen einziehen,
   wenn sie zur selben Zeit fällig sind. Nicht jährlich, weil die Anwesenheit nach einem Jahr gelöscht wird und Termine sonst vor der Abrechnung verschwänden.
 - **Einzelaufstellung:** Jede Position nennt die Tage. Sie ist der Beleg und bleibt, wenn die Anwesenheit gelöscht ist. Unter „Meine Beiträge“ sehen Mitglieder und Eltern
   auch die noch nicht abgerechneten Termine.

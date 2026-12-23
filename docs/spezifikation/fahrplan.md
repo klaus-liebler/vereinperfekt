@@ -125,7 +125,7 @@ ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
   bucht); Rückbuchungen aus dem Mollie-Konto kommen nicht von selbst an; irrtümlichen Einlass zurücknehmen.
 - Laufevents: Anmeldestart mit vielen gleichzeitigen Anmeldungen messen; Altersklassen, Rundung der Zeiten, Haftungstext und steuerlichen Bereich der
   Startgelder prüfen ⚑; Ergebnisdatei einer echten Zeitnahme einlesen; Urkunde mit Screenreader prüfen (PDF/UA); Rest der Liste in Modul 23.
-- Beitrag je Termin: Grundlage und steuerliche Einordnung prüfen ⚑; Quartal als fester Zeitraum mit den Zielvereinen klären; ausprobieren mit Screenreader.
+- Beitrag je Termin: Grundlage und steuerliche Einordnung prüfen ⚑; ausprobieren mit Screenreader.
 - Pflichtstunden: eigene Regeln je Abteilung, falls ein Verein sie braucht; Erinnerung an fehlende Stunden im Herbst; Hinweis auf offene Stunden beim Austritt (UC-204);
   Löschfrist für Gutschriften und Befreiungen; Ersatzbetrag steuerlich prüfen ⚑ (gebucht im ideellen Bereich, nicht in Zuwendungsbestätigungen).
 - Arbeitseinsätze: Eintragen per Link ohne Anmeldung (UC-1402); Dienste für
