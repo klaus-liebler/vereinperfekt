@@ -96,9 +96,9 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     }
 
     /// <param name="mitgebracht">Weitere Menschen ohne eigene Einladung; <c>null</c> = wie bisher angegeben.</param>
-    public async Task<NaechsteSchritte> AntwortenAsync(Guid veranstaltungId, Guid personId, Antwort antwort, int? mitgebracht = null, string? bemerkung = null, CancellationToken abbruch = default, Guid? abwesenheit = null)
+    public async Task<NaechsteSchritte> AntwortenAsync(Guid veranstaltungId, Guid personId, Antwort antwort, int? mitgebracht = null, string? bemerkung = null, CancellationToken abbruch = default, Guid? abwesenheit = null, Automatikauftrag? auftrag = null)
     {
-        var ich = Angemeldet();
+        var ich = Automatikauftrag.Handelnd(ausfuehrung, auftrag);
         var v = await veranstaltungen.LadenAsync(veranstaltungId, abbruch);
         var leiten = (await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt;
         if (!leiten && !(await familie.VertreteneAsync(ich, abbruch)).Contains(personId))
@@ -122,7 +122,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         var r = new Rueckmeldung { VeranstaltungId = veranstaltungId, PersonId = personId, Antwort = antwort, Mitgebracht = mit, Bemerkung = text, AbwesenheitId = abwesenheit };
-        r.Durch(db.NeuerVorgang(antwort == Antwort.Zusage ? "Zusage Veranstaltung" : "Absage Veranstaltung", ausfuehrung, zeit));
+        r.Durch(Automatikauftrag.Vorgang(db, antwort == Antwort.Zusage ? "Zusage Veranstaltung" : "Absage Veranstaltung", ausfuehrung, auftrag, zeit));
         db.Add(r);
         await db.SaveChangesAsync(abbruch);
         return VeranstaltungsDienst.Schritte(veranstaltungId, antwort == Antwort.Absage ? "Schade! Die Absage ist gespeichert." : mit > 0 ? $"Wir freuen uns auf {1 + mit} Menschen." : "Wir freuen uns. Die Zusage ist gespeichert.");

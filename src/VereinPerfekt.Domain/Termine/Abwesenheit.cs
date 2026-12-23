@@ -15,6 +15,9 @@ public class Abwesenheit : BeendbarerArbeitsdatensatz
 
     public DateOnly Bis { get; set; }
 
+    /// <summary>Gilt auch für Termine, die erst nach der Meldung dazukommen: Die Automatik sagt sie ab.</summary>
+    public bool TermineAbsagen { get; set; }
+
     /// <summary>Wer so lange die Aufgaben sieht; bei Kindern leer.</summary>
     public Guid? VertretendePersonId { get; set; }
 }

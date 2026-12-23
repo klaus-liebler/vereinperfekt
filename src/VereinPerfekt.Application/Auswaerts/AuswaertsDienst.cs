@@ -371,14 +371,14 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
     // ---------- Eltern ----------
 
-    public async Task<NaechsteSchritte> AntwortenAsync(Guid id, Guid kindId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default, Guid? abwesenheit = null)
+    public async Task<NaechsteSchritte> AntwortenAsync(Guid id, Guid kindId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default, Guid? abwesenheit = null, Automatikauftrag? auftrag = null)
     {
-        Angemeldet();
+        var ich = Automatikauftrag.Handelnd(ausfuehrung, auftrag);
         var a = await LadenAsync(id, abbruch);
         var leitend = (await turniere.DarfEinheitLeitenAsync(a.EinheitId, abbruch)).Erlaubt;
         if (!leitend)
         {
-            if (!(await VertreteneAsync(abbruch)).Contains(kindId) || !(await MannschaftAsync(a.EinheitId, abbruch)).Contains(kindId))
+            if (!(await VertreteneAsync(ich, abbruch)).Contains(kindId) || !(await MannschaftAsync(a.EinheitId, abbruch)).Contains(kindId))
             {
                 throw new FachlicherFehler("KEINE_BEFUGNIS", "Zu- und Absagen können Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen und volljährige Spieler selbst.");
             }
@@ -386,7 +386,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             RueckmeldungOffen(a).Sicherstellen();
         }
 
-        var vorgang = db.NeuerVorgang(antwort == Antwort.Zusage ? "Zusage Auswärtsturnier" : "Absage Auswärtsturnier", ausfuehrung, zeit);
+        var vorgang = Automatikauftrag.Vorgang(db, antwort == Antwort.Zusage ? "Zusage Auswärtsturnier" : "Absage Auswärtsturnier", ausfuehrung, auftrag, zeit);
         var rueckmeldung = new Rueckmeldung { AuswaertsteilnahmeId = id, PersonId = kindId, Antwort = antwort, Bemerkung = Leer(bemerkung), AbwesenheitId = abwesenheit };
         rueckmeldung.Durch(vorgang);
         db.Add(rueckmeldung);

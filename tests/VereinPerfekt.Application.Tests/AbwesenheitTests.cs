@@ -27,11 +27,12 @@ public class AbwesenheitTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private sealed record Dienste(Guid Ich, AbwesenheitDienst Abwesenheit, VertretungDienst Vertretung, AufgabenDienst Aufgaben, HeuteDienst Heute);
 
-    private async Task<Dienste> DiensteAsync(PostgresDatenbank db, string kennung, DateTimeOffset? jetzt = null)
+    private async Task<Dienste> DiensteAsync(PostgresDatenbank db, string? kennung, DateTimeOffset? jetzt = null)
     {
-        var ich = await PersonAsync(db, kennung);
+        Guid? angemeldet = kennung is null ? null : await PersonAsync(db, kennung);   // null = Automatik
+        var ich = angemeldet ?? default;
         var zeit = new LaufendeZeit(jetzt ?? new DateTimeOffset(Start.ToDateTime(new(9, 0)), TimeSpan.Zero));
-        var (wer, turniere, auswaerts) = (new FesteAusfuehrung(ich), t.Turniere(db, ich), t.Auswaerts(db, ich));
+        var (wer, turniere, auswaerts) = (new FesteAusfuehrung(angemeldet), t.Turniere(db, angemeldet), t.Auswaerts(db, angemeldet));
         var post = new Postausgang(db, wer, zeit);
         var veranstaltungen = new VeranstaltungsDienst(db, wer, zeit, turniere, post);
         var aufgaben = new AufgabenDienst(db, wer, zeit, veranstaltungen, post);
@@ -132,5 +133,60 @@ public class AbwesenheitTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await BeiLenaAsync(await DiensteAsync(db, "lena.kemper", new DateTimeOffset(Start.AddDays(2).ToDateTime(new(9, 0)), TimeSpan.Zero)))).ShouldBeNull();   // danach wie vorher
         await lena.Aufgaben.ErledigtAsync(z.Id, true, A);
         (await db.Q<Aufgabe>().SingleAsync(a => a.Id == z.Id, A)).PersonId.ShouldBe(nina.Ich);
+    }
+
+    [Fact]
+    public async Task Spaeter_angelegte_Termine_sagt_die_Automatik_ab_ausser_jemand_hat_selbst_geantwortet()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var mutter = await DiensteAsync(db, "kerstin.overbeck");
+        var noah = await db.Gueltig<Personenname>(Start).Where(n => n.Vorname == "Noah").Select(n => n.PersonId).SingleAsync(A);
+        var (von, bis) = (Trainingstag.AddDays(-1), Trainingstag.AddDays(8));
+        await mutter.Abwesenheit.AbwesenheitMeldenAsync(new([noah], von, bis, null, true, []), A);
+        var gruppe = await db.Gueltig<Einheitsangaben>(Start).Where(e => db.Gueltig<Mitgliedschaft>(Start).Any(m => m.PersonId == noah && m.EinheitId == e.EinheitId) && e.Art != Einheitsart.Verein
+            && db.Q<Regeltermin>().Any(r => r.EinheitId == e.EinheitId)).Select(e => e.EinheitId).FirstAsync(A);
+        async Task<Gruppentermin> ZusatzAsync(DateOnly tag)
+        {
+            var g = new Gruppentermin { EinheitId = gruppe, Datum = tag, Beginn = new(7, 0), Ende = new(8, 0) };
+            g.AngelegtVon(db.NeuerVorgang("Test", new FesteAusfuehrung(null), new LaufendeZeit(new DateTimeOffset(Start.ToDateTime(new(9, 0)), TimeSpan.Zero))));
+            db.Add(g);
+            await db.SaveChangesAsync(A);
+            return g;
+        }
+
+        async Task<Rueckmeldung?> LetzteAsync(Gruppentermin g) => await db.Q<Rueckmeldung>().Include(r => r.Vorgang).Where(r => r.GruppenterminId == g.Id && r.PersonId == noah).OrderByDescending(r => r.Id).FirstOrDefaultAsync(A);
+        var (neu, doch, danach) = (await ZusatzAsync(Trainingstag.AddDays(1)), await ZusatzAsync(Trainingstag.AddDays(2)), await ZusatzAsync(bis.AddDays(1)));
+        await new AnwesenheitDienst(db, new FesteAusfuehrung(mutter.Ich), new LaufendeZeit(new DateTimeOffset(Start.ToDateTime(new(9, 30)), TimeSpan.Zero)), t.Turniere(db, mutter.Ich), t.Auswaerts(db, mutter.Ich),
+            new Postausgang(db, new FesteAusfuehrung(mutter.Ich), new LaufendeZeit(new DateTimeOffset(Start.ToDateTime(new(9, 30)), TimeSpan.Zero)))).AntwortenAsync(new(doch.Id, null), noah, Antwort.Zusage, null, A);
+
+        var nachts = await DiensteAsync(db, null, new DateTimeOffset(Start.AddDays(1).ToDateTime(new(2, 0)), TimeSpan.Zero));
+        (await nachts.Abwesenheit.NachtraeglichAbsagenAsync(A)).ShouldBe(0);
+        var automatik = await DiensteAsync(db, null, new DateTimeOffset(Start.AddDays(1).ToDateTime(new(9, 0)), TimeSpan.Zero));
+        (await automatik.Abwesenheit.NachtraeglichAbsagenAsync(A)).ShouldBe(1);
+        (await automatik.Abwesenheit.NachtraeglichAbsagenAsync(A)).ShouldBe(0);
+        var absage = (await LetzteAsync(neu)).ShouldNotBeNull();
+        (absage.Antwort, absage.Vorgang.Kanal, absage.Vorgang.HandelndePersonId).ShouldBe((Antwort.Absage, Kanal.Automatik, null));
+        absage.Vorgang.Regel.ShouldNotBeNullOrEmpty();
+        (await LetzteAsync(doch))!.Antwort.ShouldBe(Antwort.Zusage);
+        (await LetzteAsync(danach)).ShouldBeNull();
+
+        await mutter.Abwesenheit.AbwesenheitZurueckziehenAsync(absage.AbwesenheitId!.Value, A);
+        (await LetzteAsync(neu))!.Antwort.ShouldBe(Antwort.Zusage);
+        await ZusatzAsync(Trainingstag.AddDays(3));
+        (await automatik.Abwesenheit.NachtraeglichAbsagenAsync(A)).ShouldBe(0);   // „doch da“
+    }
+
+    [Fact]
+    public async Task Ohne_Haken_bei_Absagen_bleiben_auch_spaetere_Termine_offen()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var mutter = await DiensteAsync(db, "kerstin.overbeck");
+        var noah = await db.Gueltig<Personenname>(Start).Where(n => n.Vorname == "Noah").Select(n => n.PersonId).SingleAsync(A);
+        await mutter.Abwesenheit.AbwesenheitMeldenAsync(new([noah], Trainingstag, Trainingstag.AddDays(8), null, false, []), A);
+        (await (await DiensteAsync(db, null)).Abwesenheit.NachtraeglichAbsagenAsync(A)).ShouldBe(0);
     }
 }

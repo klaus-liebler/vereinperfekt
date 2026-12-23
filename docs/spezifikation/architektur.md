@@ -359,7 +359,7 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Gruppeneinstellung` | bitemporal | Zusagepflicht einer Gruppe; ohne Zeile gilt Abmelden |
 | `Rueckmeldung` | Ereignis | Zu- oder Absage einer Person zu einem Auswärtsturnier oder einem Termin (Prüfbedingung: genau eins); die letzte gilt |
 | `Vertretungsanfrage` | Arbeitsdaten | Frage an eine Person, einen Termin zu leiten, mit Antwort; beendet = erledigt. Eindeutig: eine laufende Anfrage je Person und höchstens eine Zusage je Termin |
-| `Abwesenheit` | Arbeitsdaten | Person, erster und letzter Tag, wer die Aufgaben sieht; kein Grund. Beendet = „doch da“. `Rueckmeldung` und `Vertretungsanfrage` verweisen darauf, wenn sie daraus entstanden sind |
+| `Abwesenheit` | Arbeitsdaten | Person, erster und letzter Tag, wer die Aufgaben sieht, ob Termine abzusagen sind (gilt auch für später angelegte); kein Grund. Beendet = „doch da“. `Rueckmeldung` und `Vertretungsanfrage` verweisen darauf, wenn sie daraus entstanden sind |
 | `Abwesenheitsreihe` | Ereignis (Unterzeile) | Wen das System nacheinander fragt, einmal je Abwesenheit; wer schon gefragt ist, steht nur in `Vertretungsanfrage` |
 | `Ordner`, `Datei` | Arbeitsdaten | Ablage; hängen entweder an der Einheit oder am Ordner darüber (Prüfbedingung). Der oberste Ordner ist die Einheit selbst, ohne Zeile. Beendete Datei = im Papierkorb |
 | `Dateiversion` | Ereignis | Unveränderlicher Inhalt je Fassung; Größe und neueste Nummer werden gerechnet |

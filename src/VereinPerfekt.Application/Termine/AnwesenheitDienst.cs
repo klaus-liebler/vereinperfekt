@@ -119,9 +119,9 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     }
 
     /// <summary>Ab- oder Zusage für eine Person; die letzte Antwort gilt. Vor dem Beginn, danach trägt die Leitung die Anwesenheit ein.</summary>
-    public async Task<NaechsteSchritte> AntwortenAsync(Terminschluessel schluessel, Guid personId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default, Guid? abwesenheit = null)
+    public async Task<NaechsteSchritte> AntwortenAsync(Terminschluessel schluessel, Guid personId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default, Guid? abwesenheit = null, Automatikauftrag? auftrag = null)
     {
-        var ich = Angemeldet();
+        var ich = Automatikauftrag.Handelnd(ausfuehrung, auftrag);
         var text = string.IsNullOrWhiteSpace(bemerkung) ? null : bemerkung.Trim();
         if (!Enum.IsDefined(antwort) || text?.Length > 400)
         {
@@ -142,7 +142,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var name = (await NamenAsync([personId], v.Datum, abbruch)).GetValueOrDefault(personId, "?");
         if (letzte is null || letzte.Antwort != antwort || letzte.Bemerkung != text)
         {
-            var vorgang = db.NeuerVorgang("Rückmeldung zu einem Termin", ausfuehrung, zeit);
+            var vorgang = Automatikauftrag.Vorgang(db, "Rückmeldung zu einem Termin", ausfuehrung, auftrag, zeit);
             var termin = (await Terminplanlader.GruppenterminAsync(db, schluessel, vorgang, abbruch)).Termin;
             var r = new Rueckmeldung { GruppenterminId = termin.Id, PersonId = personId, Antwort = antwort, Bemerkung = text, AbwesenheitId = abwesenheit };
             r.Durch(vorgang);
