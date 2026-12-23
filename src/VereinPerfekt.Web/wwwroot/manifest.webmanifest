@@ -1,7 +1,7 @@
 {
   "id": "vereinperfekt",
   "name": "VereinPerfekt",
-  "short_name": "Verein",
+  "short_name": "VereinPerfekt",
   "description": "Termine mit Zu- und Absage, Turniere live, Fundbüro und Vereinsverwaltung",
   "lang": "de",
   "start_url": "./",
