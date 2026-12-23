@@ -29,7 +29,7 @@
         }
         @if (fertig is { } seite)
         {
-            <p class="naechste-schritte" role="status" data-webkern-erfolg="@meldung">@meldung</p>
+            <p class="naechste-schritte" role="status" data-coreperfect-erfolg="@meldung">@meldung</p>
             <p><a class="knopf" href="@Navigation.ToAbsoluteUri($"karten/bestellung/{seite}")" target="_top">@(zahlweg == Zahlweg.Online ? "Weiter zum Bezahlen" : "Zu meinen Karten")</a></p>
         }
         else if (!k.Offen.Erlaubt)

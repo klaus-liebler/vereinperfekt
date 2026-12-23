@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Webkern.Ablauf;
-using Webkern.Abstimmungen;
+using CorePerfect.Ablauf;
+using CorePerfect.Abstimmungen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Umfragen;

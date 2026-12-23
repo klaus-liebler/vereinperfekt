@@ -13,7 +13,7 @@
     {
         @if (ansicht is { } a)
         {
-            @if (a.Kasse.BestandCent == 0) { <button type="button" class="leise" data-webkern-rueckfrage="@($"In „{a.Kasse.Name}“ lässt sich danach nichts mehr buchen.")" @onclick="() => AusfuehrenAsync(() => Dienst.KasseAufloesenAsync(a.Kasse.Id))">Kasse auflösen</button> }
+            @if (a.Kasse.BestandCent == 0) { <button type="button" class="leise" data-coreperfect-rueckfrage="@($"In „{a.Kasse.Name}“ lässt sich danach nichts mehr buchen.")" @onclick="() => AusfuehrenAsync(() => Dienst.KasseAufloesenAsync(a.Kasse.Id))">Kasse auflösen</button> }
             <Dialogfenster Knopf="Umbenennen" Titel="@($"„{a.Kasse.Name}“ umbenennen")" BeimOeffnen="() => neuerName = a.Kasse.Name">
                 <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KasseUmbenennenAsync(a.Kasse.Id, neuerName))" @onsubmit:preventDefault>
                     <label>Name <input required maxlength="100" @bind="neuerName" /></label>

@@ -1,5 +1,5 @@
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Ressourcen;
+using CorePerfect.Ressourcen;
 
 namespace VereinPerfekt.Domain.Instandhaltung;
 

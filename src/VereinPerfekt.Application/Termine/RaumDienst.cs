@@ -5,7 +5,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Ressourcen;
+using CorePerfect.Ressourcen;
 
 namespace VereinPerfekt.Application.Termine;
 

@@ -1,10 +1,10 @@
 @page "/mitglieder/auswertungen"
 @rendermode InteractiveServer
 @attribute [Authorize]
-@using Webkern.Auswertung
+@using CorePerfect.Auswertung
 @inject Auswertungsdienst Dienst
 
-@* Auswertungen selbst zusammenstellen, speichern und teilen (UC-1705, FA-1704). Oberfläche und Regeln kommen aus webkern, Kennzahlen aus Vereinsauswertung. *@
+@* Auswertungen selbst zusammenstellen, speichern und teilen (UC-1705, FA-1704). Oberfläche und Regeln kommen aus coreperfect, Kennzahlen aus Vereinsauswertung. *@
 <PageTitle>Eigene Auswertungen – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Eigene Auswertungen" Zurueck="mitglieder/statistik" ZurueckText="Auswertungen" Angesagt Unterzeile="Zahlen und Diagramme selbst zusammenstellen, ohne Namen" />
 <Auswertungsbaukasten Dienst="Dienst" Geoeffnet="Auswertung" Fehlerklasse="hinweis" Meldungsklasse="naechste-schritte" Fehlertext="@(e => (e as FachlicherFehler)?.Message)" />

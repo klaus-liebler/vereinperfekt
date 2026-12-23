@@ -8,7 +8,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
-using Webkern.Planung;
+using CorePerfect.Planung;
 
 namespace VereinPerfekt.Application.Tests;
 

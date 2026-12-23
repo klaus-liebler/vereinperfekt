@@ -11,7 +11,7 @@ using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
-using Webkern.Ressourcen;
+using CorePerfect.Ressourcen;
 
 namespace VereinPerfekt.Application.Tests;
 

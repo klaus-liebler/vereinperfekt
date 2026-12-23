@@ -1,6 +1,6 @@
-@using Webkern.Oberflaeche.Components.Rundschreiben
+@using CorePerfect.Oberflaeche.Components.Rundschreiben
 @inject RundschreibenDienst Dienst
-@* Inhalt des Dialogs „Mail schreiben“ (FA-227): Baustein aus webkern, angeschlossen an den Dienst. *@
+@* Inhalt des Dialogs „Mail schreiben“ (FA-227): Baustein aus coreperfect, angeschlossen an den Dienst. *@
 <Rundschreibenformular An="@An" Hinweis="Bei Minderjährigen an die Eltern. Jede Person bekommt es einmal, die Adressen der anderen sieht niemand." Muster="() => Dienst.MusterAsync()" Start="Start"
                        Platzhalter="TextvorlagenDienst.Platzhalter" Vorschau="a => Dienst.VorschauAsync(Wahl(), a)" Senden="a => Senden(() => Dienst.SendenAsync(Wahl(), a))" />
 

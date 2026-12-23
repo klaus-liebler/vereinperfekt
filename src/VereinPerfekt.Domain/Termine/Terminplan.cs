@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Ressourcen;
+using CorePerfect.Ressourcen;
 
 namespace VereinPerfekt.Domain.Termine;
 

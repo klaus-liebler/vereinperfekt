@@ -13,7 +13,7 @@
     {
         @if (o.DarfFuehren.Erlaubt)
         {
-            <button type="button" data-webkern-rueckfrage="Der Entwurf lässt sich nicht wiederherstellen, aber neu anlegen. Forderungen gibt es noch keine." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(Id))">Verwerfen</button>
+            <button type="button" data-coreperfect-rueckfrage="Der Entwurf lässt sich nicht wiederherstellen, aber neu anlegen. Forderungen gibt es noch keine." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(Id))">Verwerfen</button>
         }
         <BegruendeterButton Freigabe="o.DarfFreigeben" Rueckfrage="Damit entstehen die Forderungen an die Mitglieder. Danach lassen sie sich nur einzeln stornieren." OnClick="() => FreigebenAsync(v.Pruefwert)">Freigeben und Forderungen anlegen</BegruendeterButton>
     }

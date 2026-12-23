@@ -18,9 +18,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-101 | Anmeldung mit dem Baustein `Webkern.Sicherheit`: Passkey, Passwort + TOTP, Zugangslink, optional SAML/OIDC; zweiter Faktor Pflicht für Vorstand, Geschäftsführung, Kasse, Systemverwaltung, Inklusions- und Kinderschutzbeauftragte. Umgesetzt in I1: Zugang je Person (Kennung), aktiv nur mit Rolle im Verein (Mitgliedschaft, Funktion oder Sorge für ein Mitglied), Klick-Anmeldung nur in der Entwicklung | Muss | 0 |
+| FA-101 | Anmeldung mit dem Baustein `CorePerfect.Sicherheit`: Passkey, Passwort + TOTP, Zugangslink, optional SAML/OIDC; zweiter Faktor Pflicht für Vorstand, Geschäftsführung, Kasse, Systemverwaltung, Inklusions- und Kinderschutzbeauftragte. Umgesetzt in I1: Zugang je Person (Kennung), aktiv nur mit Rolle im Verein (Mitgliedschaft, Funktion oder Sorge für ein Mitglied), Klick-Anmeldung nur in der Entwicklung | Muss | 0 |
 | FA-102 | Rollen sind Rolle × Bereich (Verein, Abteilung, Gruppe, Veranstaltung, Turnier) mit Gültigkeit von/bis, bitemporal historisiert | Muss | 0 |
 | FA-103 | Familienkonto: ein Konto verwaltet mehrere Personen (Kinder, betreute Erwachsene) mit je eigenem Recht (Sorgerecht, Vollmacht, Assistenz) | Muss | 0 |
 | FA-104 | Zweckgebundene Einmal-Links mit Ablauf (Ergebniserfassung, Schichteintrag, Kassenplatz) ohne Zugriff auf Personendaten | Muss | 1 |
-| FA-105 | Rechteprüfung im Dienst; Rollen-Rechte-Matrix wird aus dem Code erzeugt (webkern WK-607) | Muss | 0 |
-| FA-106 | Befehlssuche und Tastenkürzel aus `Webkern.Oberflaeche`; jede Ansicht mit fester Nummer | Muss | 0 |
+| FA-105 | Rechteprüfung im Dienst; Rollen-Rechte-Matrix wird aus dem Code erzeugt (coreperfect WK-607) | Muss | 0 |
+| FA-106 | Befehlssuche und Tastenkürzel aus `CorePerfect.Oberflaeche`; jede Ansicht mit fester Nummer | Muss | 0 |

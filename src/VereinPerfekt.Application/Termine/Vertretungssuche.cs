@@ -11,7 +11,7 @@ namespace VereinPerfekt.Application.Termine;
 /// <summary>Ein Termin, den die abwesende Person leitet. <paramref name="Mit"/>: wer ihn außer ihr leitet und da ist; dann braucht es keine Vertretung.</summary>
 internal sealed record GeleiteterTermin(Terminvorkommen Termin, Guid? Mit);
 
-/// <summary>Bei Abwesenheit fragt das System mögliche Vertretungen der Reihe nach (UC-709); wer wann dran ist, sagt <see cref="Anfragekette"/> aus webkern.</summary>
+/// <summary>Bei Abwesenheit fragt das System mögliche Vertretungen der Reihe nach (UC-709); wer wann dran ist, sagt <see cref="Anfragekette"/> aus coreperfect.</summary>
 public sealed partial class VertretungDienst
 {
     private static Kettenanfrage Anfrage(Vertretungsanfrage a) =>

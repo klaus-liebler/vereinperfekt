@@ -8,7 +8,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 namespace VereinPerfekt.Infrastructure.Schutz;
 
 /// <summary>
-/// Feldverschlüsselung mit AES-256-GCM (FA-603, webkern WK-403/404). Ein Wert besteht aus Format (1 Byte), Schlüsselkennung (4), Nonce (12),
+/// Feldverschlüsselung mit AES-256-GCM (FA-603, coreperfect WK-403/404). Ein Wert besteht aus Format (1 Byte), Schlüsselkennung (4), Nonce (12),
 /// Prüfwert (16) und Geheimtext; Texte als Base64, Dateien binär. Verschlüsselt wird mit dem letzten Schlüssel, entschlüsselt mit dem, den die Kennung nennt; so
 /// lassen sich Schlüssel wechseln, ohne alte Werte zu verlieren.
 /// </summary>

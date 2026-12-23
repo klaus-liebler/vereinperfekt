@@ -34,7 +34,7 @@
         <ul class="monitor-service">
             @foreach (var p in Service)
             {
-                <li><img src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/{p.Ziel}")" alt="" /><span>@p.Frage<strong>@p.Ruf</strong></span></li>
+                <li><img src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri($"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/{p.Ziel}")" alt="" /><span>@p.Frage<strong>@p.Ruf</strong></span></li>
             }
         </ul>
         break;

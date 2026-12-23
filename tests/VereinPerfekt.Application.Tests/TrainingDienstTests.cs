@@ -121,7 +121,7 @@ public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         (await leitung.ZusatzterminAsync(eJugend, Ausfalltag, new(18, 0), new(19, 0), halle, null, true, A)).Wert.Plantag.ShouldBeNull();
         var plan = await (await RaeumeAsync(db, "lena.kemper")).BelegungAsync(Heute, abbruch: A);
-        Webkern.Ressourcen.Belegungsregeln.Konflikte(plan.Eintraege, plan.Baum).ShouldHaveSingleItem();
+        CorePerfect.Ressourcen.Belegungsregeln.Konflikte(plan.Eintraege, plan.Baum).ShouldHaveSingleItem();
     }
 
     [Fact]

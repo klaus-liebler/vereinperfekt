@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using Webkern.Ablage;
-using Webkern.Ablauf;
+using CorePerfect.Ablage;
+using CorePerfect.Ablauf;
 using VereinPerfekt.Application.Ablage;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Ablage;

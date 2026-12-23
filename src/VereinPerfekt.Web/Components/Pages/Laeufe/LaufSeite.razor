@@ -23,7 +23,7 @@
         <a href="lauf/@a.Code">Öffentliche Seite</a>
         <a href="live/@a.Code">Live-Ergebnisse</a>
         <Dialogfenster Knopf="QR-Code" Titel="QR-Code für Plakat und Aushang" NurLesen>
-            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(adresse)" alt="QR-Code zur Anmeldung" width="200" height="200" /></p>
+            <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(adresse)" alt="QR-Code zur Anmeldung" width="200" height="200" /></p>
             <p>@adresse</p>
         </Dialogfenster>
         <Dialogfenster Knopf="Ändern" Titel="Angaben und Ausschreibung ändern">
@@ -74,7 +74,7 @@
                             <Aktionsmenue Beschriftung="@($"Aktionen für {w.Angaben.Name}")">
                                 <button type="button" @onclick="() => wettbewerb = w.Id">Ändern</button>
                                 @if (w.Ergebnisse > 0) { <button type="button" @onclick="() => TunAsync(() => Ergebnisse.FreigebenAsync(Id, w.Id, !w.Freigegeben))">@(w.Freigegeben ? "Freigabe zurücknehmen" : "Prüfung fertig, Urkunden freigeben")</button> }
-                                <button type="button" data-webkern-rueckfrage="@($"„{w.Angaben.Name}“ verschwindet aus der Ausschreibung.")" @onclick="() => TunAsync(() => Dienst.WettbewerbStreichenAsync(Id, w.Id))">Streichen</button>
+                                <button type="button" data-coreperfect-rueckfrage="@($"„{w.Angaben.Name}“ verschwindet aus der Ausschreibung.")" @onclick="() => TunAsync(() => Dienst.WettbewerbStreichenAsync(Id, w.Id))">Streichen</button>
                             </Aktionsmenue>
                         </Spalte>
                     </Spalten>
@@ -192,7 +192,7 @@
                     {
                         <button type="button" @onclick="() => TunAsync(() => Meldungen.NummerVergebenAsync(Id, z.Id, null))">Nummer schon jetzt vergeben</button>
                     }
-                    <button type="button" class="leise" data-webkern-rueckfrage="@($"{z.Name} wird abgemeldet.")" @onclick="() => TunAsync(() => Dienst.AbmeldenAsync(z.Id, null))">Abmelden</button>
+                    <button type="button" class="leise" data-coreperfect-rueckfrage="@($"{z.Name} wird abgemeldet.")" @onclick="() => TunAsync(() => Dienst.AbmeldenAsync(z.Id, null))">Abmelden</button>
                 </div>
                 @if (!z.Begleitung)
                 {
@@ -230,7 +230,7 @@
         @<text>
             <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.AusgabeAsync(id, true), n => $"Startunterlagen für {Zahl(n)} ausgegeben."))">Unterlagen ausgegeben</button>
             <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Meldungen.NummerVergebenAsync(Id, id, null), n => $"Nummer für {Zahl(n)} vergeben."))">Nummer vergeben</button>
-            <button type="button" class="leise" data-webkern-rueckfrage="@($"{Zahl(w.Anzahl)} werden abgemeldet.")" @onclick="@(() => SammelnAsync(w, id => Dienst.AbmeldenAsync(id, null), n => $"{Zahl(n)} abgemeldet."))">Abmelden</button>
+            <button type="button" class="leise" data-coreperfect-rueckfrage="@($"{Zahl(w.Anzahl)} werden abgemeldet.")" @onclick="@(() => SammelnAsync(w, id => Dienst.AbmeldenAsync(id, null), n => $"{Zahl(n)} abgemeldet."))">Abmelden</button>
         </text>;
 
     protected override async Task LadenAsync()

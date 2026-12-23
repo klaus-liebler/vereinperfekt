@@ -14,7 +14,7 @@
 <Seitenkopf Titel="@(a?.Name ?? (Id is null ? "Artikel anlegen" : "Artikel"))" Zurueck="shop/verwaltung" ZurueckText="Vereinsshop">
     @if (a is { } k)
     {
-        <button type="button" class="leise" data-webkern-rueckfrage="Der Artikel verschwindet aus Shop und Verwaltung." @onclick="() => StreichenAsync(k.Id)">Aus dem Sortiment nehmen</button>
+        <button type="button" class="leise" data-coreperfect-rueckfrage="Der Artikel verschwindet aus Shop und Verwaltung." @onclick="() => StreichenAsync(k.Id)">Aus dem Sortiment nehmen</button>
         <Dialogfenster Knopf="Bild"><Fotowahl Adresse="@(k.BildId is { } foto ? $"shop/bild/{foto}" : null)" Alternativtext="@k.Alternativtext" Speichern="(inhalt, text) => AusfuehrenAsync(() => Dienst.BildSetzenAsync(k.Id, inhalt, text))" /></Dialogfenster>
         <Dialogfenster Knopf="Ändern" Titel="@($"{k.Name} ändern")"><Artikelformular @key="k" Artikel="k" Speichern="e => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(k.Id, e)).Schritte)" /></Dialogfenster>
         <button type="button" class="@(k.Veroeffentlicht ? "leise" : "knopf")" @onclick="() => AusfuehrenAsync(() => Dienst.VeroeffentlichenAsync(k.Id, !k.Veroeffentlicht))">@(k.Veroeffentlicht ? "Verbergen" : "Veröffentlichen")</button>

@@ -1,9 +1,9 @@
 using VereinPerfekt.Application.Instandhaltung;
-using Webkern.Oberflaeche.Ressourcen;
+using CorePerfect.Oberflaeche.Ressourcen;
 
 namespace VereinPerfekt.Web.Components.Bausteine;
 
-/// <summary>Zeilen des Dienstes in die Form der Bausteine aus webkern bringen.</summary>
+/// <summary>Zeilen des Dienstes in die Form der Bausteine aus coreperfect bringen.</summary>
 internal static class Instandhaltungsposten
 {
     public static Mangelposten Posten(this Mangelzeile m) =>

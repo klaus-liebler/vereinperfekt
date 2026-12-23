@@ -37,7 +37,7 @@
                     <a href="spenden/@k.Angaben.Kennwort">Öffentliche Seite</a>
                     <button type="button" @onclick="@(() => dialog = (k, false))">Plakat und Website</button>
                     <button type="button" @onclick="@(() => dialog = (k, true))">Ändern</button>
-                    <button type="button" data-webkern-rueckfrage="Die öffentliche Seite ist dann nicht mehr erreichbar." data-webkern-ja="Aktion beenden" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(k.Id))">Beenden</button>
+                    <button type="button" data-coreperfect-rueckfrage="Die öffentliche Seite ist dann nicht mehr erreichbar." data-coreperfect-ja="Aktion beenden" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(k.Id))">Beenden</button>
                 </Aktionsmenue>
             </Spalte>
         </Spalten>
@@ -51,7 +51,7 @@
         else
         {
             var server = VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration);
-            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/spenden/{angaben.Kennwort}")" alt="QR-Code zur Spendenseite" width="200" height="200" /><br />@server/spenden/@angaben.Kennwort</p>
+            <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri($"{server}/spenden/{angaben.Kennwort}")" alt="QR-Code zur Spendenseite" width="200" height="200" /><br />@server/spenden/@angaben.Kennwort</p>
             <p>Die Vereinswebsite muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
             <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{server}/einbetten/verein.js\" defer></script>\n<verein-spendenaktion code=\"{angaben.Kennwort}\"></verein-spendenaktion>")</textarea>
         }
@@ -63,7 +63,7 @@
     private (Kampagnenzeile Aktion, bool Aendern)? dialog;
 
     private RenderFragment<Tabellenauswahl<Kampagnenzeile>> Sammelaktionen => a =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Die öffentlichen Seiten sind dann nicht mehr erreichbar." data-webkern-ja="Beenden" @onclick="@(() => SammelnAsync(a, id => Dienst.BeendenAsync(id), n => n == 1 ? "1 Aktion ist beendet." : $"{n} Aktionen sind beendet."))">Beenden</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Die öffentlichen Seiten sind dann nicht mehr erreichbar." data-coreperfect-ja="Beenden" @onclick="@(() => SammelnAsync(a, id => Dienst.BeendenAsync(id), n => n == 1 ? "1 Aktion ist beendet." : $"{n} Aktionen sind beendet."))">Beenden</button>;
 
     protected override async Task LadenAsync() => liste = await Dienst.ListeAsync();
 }

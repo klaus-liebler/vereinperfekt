@@ -2,10 +2,10 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @using VereinPerfekt.Application.Termine
-@using Webkern.Oberflaeche.Components.Abwesenheiten
+@using CorePerfect.Oberflaeche.Components.Abwesenheiten
 @inject AbwesenheitDienst Dienst
 
-@* Abwesenheit einmal melden (UC-709); alles Weitere im Baustein aus webkern. *@
+@* Abwesenheit einmal melden (UC-709); alles Weitere im Baustein aus coreperfect. *@
 <PageTitle>Abwesenheit – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Abwesenheit" Unterzeile="Einmal melden statt jeden Termin einzeln absagen" />
 <EigeneAbwesenheiten Quelle="Dienst" Heute="Dienst.Heute" />

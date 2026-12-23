@@ -16,10 +16,10 @@
     <ProjectReference Include="..\VereinPerfekt.Domain\VereinPerfekt.Domain.csproj" />
     <ProjectReference Include="..\VereinPerfekt.Infrastructure\VereinPerfekt.Infrastructure.csproj" />
     <ProjectReference Include="..\VereinPerfekt.Adapters.Mocks\VereinPerfekt.Adapters.Mocks.csproj" />
-    <!-- Gemeinsame Bausteine (Git-Submodul extern/webkern): Befehlssuche und Tastaturbefehle -->
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Oberflaeche\Webkern.Oberflaeche.csproj" />
+    <!-- Gemeinsame Bausteine (Git-Submodul extern/coreperfect): Befehlssuche und Tastaturbefehle -->
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Oberflaeche\CorePerfect.Oberflaeche.csproj" />
     <!-- Baustein „Anmeldung“: Passwort + TOTP, Passkey, SAML/OIDC je Instanz; systemeigen ist nur die Brücke (Sicherheit/VereinPerfektBruecke) -->
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Sicherheit\Webkern.Sicherheit.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Sicherheit\CorePerfect.Sicherheit.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Using Include="Webkern.Zahlungen.Iban" Alias="Iban" />
-    <Using Include="Webkern.Zahlungen.Bankkalender" Alias="Bankkalender" />
+    <Using Include="CorePerfect.Zahlungen.Iban" Alias="Iban" />
+    <Using Include="CorePerfect.Zahlungen.Bankkalender" Alias="Bankkalender" />
   </ItemGroup>
 </Project>

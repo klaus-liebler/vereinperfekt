@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Webkern.Ablauf;
+using CorePerfect.Ablauf;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Termine;

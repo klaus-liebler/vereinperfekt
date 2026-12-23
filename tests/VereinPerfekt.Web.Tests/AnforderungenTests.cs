@@ -1,12 +1,12 @@
-using Webkern.Oberflaeche.Anforderungen;
+using CorePerfect.Oberflaeche.Anforderungen;
 
 namespace VereinPerfekt.Web.Tests;
 
-/// <summary>Zu jeder Anforderung aus webkern steht ein Stand; kommt mit einem neuen webkern-Stand eine dazu, schlägt dieser Test fehl.</summary>
+/// <summary>Zu jeder Anforderung aus coreperfect steht ein Stand; kommt mit einem neuen coreperfect-Stand eine dazu, schlägt dieser Test fehl.</summary>
 public sealed class AnforderungenTests
 {
     [Fact]
-    public void Zu_jeder_webkern_Anforderung_steht_ein_Stand()
+    public void Zu_jeder_coreperfect_Anforderung_steht_ein_Stand()
     {
         var ordner = new DirectoryInfo(AppContext.BaseDirectory);
         while (ordner is not null && !File.Exists(Path.Combine(ordner.FullName, "VereinPerfekt.slnx")))
@@ -15,7 +15,7 @@ public sealed class AnforderungenTests
         }
 
         var wurzel = ordner.ShouldNotBeNull().FullName;
-        Anforderungsabdeckung.Befunde(Path.Combine(wurzel, "extern", "webkern"), Path.Combine(wurzel, "docs", "sicherheit-und-betrieb.md"),
-            Path.Combine(wurzel, "docs", "webkern-anforderungen.md")).ShouldBeEmpty();
+        Anforderungsabdeckung.Befunde(Path.Combine(wurzel, "extern", "coreperfect"), Path.Combine(wurzel, "docs", "sicherheit-und-betrieb.md"),
+            Path.Combine(wurzel, "docs", "coreperfect-anforderungen.md")).ShouldBeEmpty();
     }
 }

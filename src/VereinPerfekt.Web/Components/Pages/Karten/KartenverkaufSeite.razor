@@ -21,12 +21,12 @@
         var server = VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration);
         <a href="karten/@a.Code">Öffentliche Seite</a>
         <Dialogfenster Knopf="QR-Code" Titel="Plakat und Website: QR-Code und Code zum Einbetten" NurLesen>
-            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/karten/{a.Code}")" alt="QR-Code zum Kartenkauf" width="200" height="200" /></p>
+            <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri($"{server}/karten/{a.Code}")" alt="QR-Code zum Kartenkauf" width="200" height="200" /></p>
             <p>@server/karten/@a.Code</p>
             <p>Auf der Vereinswebsite zeigt dieser Code die Platzwahl direkt auf der Seite. Die Website muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
             <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{server}/einbetten/verein.js\" defer></script>\n<verein-karten code=\"{a.Code}\"></verein-karten>")</textarea>
         </Dialogfenster>
-        <button type="button" class="leise" data-webkern-rueckfrage="Der Kartenverkauf verschwindet aus dem Programm." @onclick="StreichenAsync">Streichen</button>
+        <button type="button" class="leise" data-coreperfect-rueckfrage="Der Kartenverkauf verschwindet aus dem Programm." @onclick="StreichenAsync">Streichen</button>
         <Dialogfenster Knopf="Ändern" Titel="Angaben ändern">
             <Verkaufsformular @key="a.Angaben" Auswahl="auswahl" Angaben="a.Angaben" Tag="a.Datum" Speichern="e => TunAsync(() => Dienst.AendernAsync(Id, e))" />
         </Dialogfenster>
@@ -103,7 +103,7 @@
             {
                 var server = VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration);
                 <div class="flaeche">
-                    <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/einlass/{link}")" alt="QR-Code zur Einlass-Seite" width="200" height="200" /></p>
+                    <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri($"{server}/einlass/{link}")" alt="QR-Code zur Einlass-Seite" width="200" height="200" /></p>
                     <p><a href="einlass/@link">@server/einlass/@link</a></p>
                     <p class="fussnote">Der Link wird nur jetzt angezeigt.</p>
                 </div>

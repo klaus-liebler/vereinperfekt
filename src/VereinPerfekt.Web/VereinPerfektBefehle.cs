@@ -1,9 +1,9 @@
-using Webkern.Oberflaeche.Befehle;
+using CorePerfect.Oberflaeche.Befehle;
 
 namespace VereinPerfekt.Web;
 
 /// <summary>
-/// Befehlsregister (webkern): jede Ansicht mit fester Nummer für Alt+Nummer. Vergebene Nummern nie ändern.
+/// Befehlsregister (coreperfect): jede Ansicht mit fester Nummer für Alt+Nummer. Vergebene Nummern nie ändern.
 /// Blöcke: 1–10 häufigste Ansichten, 20er Mitglieder, 30er Finanzen, 40er Training, 50er Turniere, 60er Versammlungen,
 /// 70er Veranstaltungen und Kasse, 80er Inventar und Fundbüro, 90er Verwaltung.
 /// Monitor und Live-Ansicht der Turniere sind öffentlich; alles andere braucht eine Anmeldung, die Rechte prüfen die Dienste.
@@ -123,10 +123,10 @@ public static class VereinPerfektBefehle
             .Ansicht("Fundbüro", "fundbuero", "fundsachen lost found verloren gefunden liegen gelassen trinkflasche", nummer: 80)
             .Formular("Verlust melden", "fundbuero/verlust", "verloren vermisst verlustmeldung", oeffentlich: true, nummer: 81))
         .Suchfeld("#allessuche", "Strg+K", "/")
-        .Aktion("Tastenkürzel anzeigen", "webkern:kuerzel", "hilfe tastatur", oeffentlich: true)
-        .Ausnehmen("/anmelden", "Anmeldung (Baustein aus webkern)")
-        .Ausnehmen("/anmelden/zweiter-faktor", "Anmeldung (Baustein aus webkern)")
-        .Ausnehmen("/zugang", "Zugangslink (Baustein aus webkern)")
+        .Aktion("Tastenkürzel anzeigen", "coreperfect:kuerzel", "hilfe tastatur", oeffentlich: true)
+        .Ausnehmen("/anmelden", "Anmeldung (Baustein aus coreperfect)")
+        .Ausnehmen("/anmelden/zweiter-faktor", "Anmeldung (Baustein aus coreperfect)")
+        .Ausnehmen("/zugang", "Zugangslink (Baustein aus coreperfect)")
         .Ausnehmen("/einrichtung", "Ersteinrichtung einer leeren Datenbank, nur mit Code aus dem Serverprotokoll")
         .Ausnehmen("/m", "Monitor öffnen: am Fernseher Turnier und Feld wählen, ohne Anmeldung (UC-901)")
         .Ausnehmen("/teilhabe/alle", "Nur für Inklusionsbeauftragte, erreichbar über „Teilhabe“")

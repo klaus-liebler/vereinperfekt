@@ -58,12 +58,12 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Voraussicht:** Je Posten das Geplante oder, wenn mehr geflossen und vorgemerkt ist, dieses. In vergangenen Jahren zählt nur das Geflossene.
 - **Bewegungen** (`/finanzen/bewegungen`): Buchungen einzeln, Zahlungen auf Rechnungen je Monat zusammengefasst und ohne Namen. Zur einzelnen Buchung springt nur, wer Buchungen sehen darf.
 - **Vormerkungen** überfälliger Tage zählen weiter im laufenden Jahr. Wird die zugeordnete Buchung storniert, ist die Vormerkung wieder offen.
-- Rechnen und Oberfläche kommen aus webkern (`Webkern.Planung`, WK-1117).
+- Rechnen und Oberfläche kommen aus coreperfect (`CorePerfect.Planung`, WK-1117).
 
 ## Regeln zu Auslagen (umgesetzt 22.12.2026)
 
 - **Einreichen** (`/auslagen`) kann jede angemeldete Person, auch Eltern: Beleg fotografieren oder als PDF anhängen, Betrag, Zweck, Tag, Abteilung oder Gruppe.
-  Fotos verlieren Aufnahmeort und Gerätedaten. Regeln und Oberfläche kommen aus webkern (`Webkern.Auslagen`, WK-1116).
+  Fotos verlieren Aufnahmeort und Gerätedaten. Regeln und Oberfläche kommen aus coreperfect (`CorePerfect.Auslagen`, WK-1116).
 - **Freigeben** (`/auslagen/freigabe`): Abteilungsleitung für die eigene Abteilung und alles darunter, Vorstand und Geschäftsführung für alle; nie die eigene. Zurückgeben
   nur mit Grund, die einreichende Person bekommt ihn per Mail oder Mitteilung.
 - **Erstatten** (`/finanzen/verguetung/auszahlung`): zusammen mit den Abrechnungen in einer Überweisungsdatei oder bar aus einer Barkasse. Jede Auslage wird einzeln

@@ -10,7 +10,7 @@ using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
-using Webkern.Auswertung;
+using CorePerfect.Auswertung;
 
 namespace VereinPerfekt.Application.Tests;
 

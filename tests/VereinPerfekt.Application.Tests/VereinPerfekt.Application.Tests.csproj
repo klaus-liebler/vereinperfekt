@@ -17,7 +17,7 @@
     <ProjectReference Include="..\..\src\VereinPerfekt.Infrastructure\VereinPerfekt.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Using Include="Webkern.Zahlungen.Iban" Alias="Iban" />
-    <Using Include="Webkern.Zahlungen.Bankkalender" Alias="Bankkalender" />
+    <Using Include="CorePerfect.Zahlungen.Iban" Alias="Iban" />
+    <Using Include="CorePerfect.Zahlungen.Bankkalender" Alias="Bankkalender" />
   </ItemGroup>
 </Project>

@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Fachmodell ohne Abhängigkeiten (Regel aus VhsPerfekt); Ausnahme: die reinen Rechenbausteine für Ferien und Feiertage, Räume und Gegenstände, Auswertungen, Auslagen, Jahresplan, Freigaben, Abstimmungen, Zahlungsverkehr, Personen und Zustellung. -->
   <ItemGroup>
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Abstimmungen\Webkern.Abstimmungen.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Ablage\Webkern.Ablage.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Ablauf\Webkern.Ablauf.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Auslagen\Webkern.Auslagen.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Personen\Webkern.Personen.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Planung\Webkern.Planung.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Post\Webkern.Post.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Kalender\Webkern.Kalender.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Ressourcen\Webkern.Ressourcen.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Auswertung\Webkern.Auswertung.csproj" />
-    <ProjectReference Include="..\..\extern\webkern\src\Webkern.Zahlungen\Webkern.Zahlungen.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Abstimmungen\CorePerfect.Abstimmungen.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Ablage\CorePerfect.Ablage.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Ablauf\CorePerfect.Ablauf.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Auslagen\CorePerfect.Auslagen.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Personen\CorePerfect.Personen.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Planung\CorePerfect.Planung.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Post\CorePerfect.Post.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Kalender\CorePerfect.Kalender.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Ressourcen\CorePerfect.Ressourcen.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Auswertung\CorePerfect.Auswertung.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Zahlungen\CorePerfect.Zahlungen.csproj" />
   </ItemGroup>
 </Project>

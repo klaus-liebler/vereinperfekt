@@ -112,7 +112,7 @@
                             <Aktionsmenue Beschriftung="@($"Aktionen für {y.Name}")">
                                 <button type="button" @onclick="() => (stufe2, stufensatz) = (y, y.SatzCent / 100m)">Satz ändern</button>
                                 <button type="button" @onclick="() => (stufeName, neuerStufenname) = (y, y.Name)">Umbenennen</button>
-                                <button type="button" data-webkern-rueckfrage="@($"„{y.Name}“ nicht mehr anbieten?")" @onclick="() => AusfuehrenAsync(() => Dienst.StufeBeendenAsync(y.Id))">Nicht mehr anbieten</button>
+                                <button type="button" data-coreperfect-rueckfrage="@($"„{y.Name}“ nicht mehr anbieten?")" @onclick="() => AusfuehrenAsync(() => Dienst.StufeBeendenAsync(y.Id))">Nicht mehr anbieten</button>
                             </Aktionsmenue>
                         }
                     </Spalte>

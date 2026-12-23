@@ -27,7 +27,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-703 | Anwesenheit für Teilnehmende und Übungsleitung getrennt; Übungsleiterstunden als Grundlage für Abrechnung (FA-304) | Muss | 1 |
 | FA-704 | Szenen-/Stückplanung: Probe lädt nur Personen ein, deren Rollen/Stimmen in den geprobten Szenen/Stücken vorkommen | Soll | 2 |
 | FA-705 | Zweitbesetzung/Vertretung: bei Absage der Erstbesetzung automatisch Hinweis an Zweitbesetzung | Soll | 2 |
-| FA-706 | Belegungsplan Raum × Woche mit Teilflächen, Überschneidungen, Ausfällen, Sperren, Feiertagen, druckbar (Baustein `Wochenplan` aus webkern, Klaus, 21.12.2026) ✅; als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
+| FA-706 | Belegungsplan Raum × Woche mit Teilflächen, Überschneidungen, Ausfällen, Sperren, Feiertagen, druckbar (Baustein `Wochenplan` aus coreperfect, Klaus, 21.12.2026) ✅; als öffentliche/halböffentliche Ansicht und als Monitoransicht (Baustein von Modul 9) | Soll | 2 |
 | FA-707 | Anwesenheitsquoten je Person nur für die Leitung; nie öffentlich ranglistenartig | Muss | 1 |
 | FA-708 | **Raumreservierung** (Klaus, 21.12.2026) ✅: Zeitraum, Zweck und verantwortliche Person; erscheint im Belegungsplan und prüft Teilflächen, Raumsperren, Termine und andere Reservierungen. Trainings bleiben Termine der Gruppe und werden nicht zusätzlich als Reservierung gespeichert. Offen: Verweis auf eine Veranstaltung | Soll | 2 |
 | FA-709 | **Kapazität und Ausstattung** (Klaus, 21.12.2026) ✅: Personenzahl je Nutzung (Training, Sitzreihen …) und ein eigener Merkmalskatalog je Verein (ja/nein, Auswahl, Zahl, Text), auf Wunsch auch für Teilflächen; die Suche nach einem Raum nutzt beides und nennt Unbekanntes als „nicht bekannt“ | Muss | 2 |
@@ -45,7 +45,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Regeltermine fallen in den Ferien aus, außer sie finden „auch in den Ferien“ statt. Zusatztermine und auf einen
   Ferientag verlegte Termine finden statt, weil sie jemand bewusst dorthin gelegt hat. Eine Raumsperre trifft jeden Termin in diesem Raum,
   seinen Teilen und dem Ganzen.
-- **Schulferien aus Kalenderdatei** (Klaus, 20.12.2026; Baustein `Webkern.Kalender` für alle xPerfekt-Systeme): Der Verein lädt eine
+- **Schulferien aus Kalenderdatei** (Klaus, 20.12.2026; Baustein `CorePerfect.Kalender` für alle xPerfekt-Systeme): Der Verein lädt eine
   iCal-Datei (.ics) hoch, z. B. die Ferientermine der KMK für sein Bundesland; VereinPerfekt ruft selbst nichts aus dem Internet ab. Eine Vorschau zeigt je Zeitraum, ob er neu
   ist, schon eingetragen ist, einen Eintrag ändert oder schon einmal aufgehoben wurde, und wie viele Termine ausfallen. Eingetragen wird
   nur die Auswahl. Dieselbe Datei noch einmal ergibt keine Dubletten; gleiche Kennung (UID) oder gleicher Name mit überschneidendem

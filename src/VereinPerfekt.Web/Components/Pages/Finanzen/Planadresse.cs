@@ -1,6 +1,6 @@
 using VereinPerfekt.Application.Finanzen;
-using Webkern.Oberflaeche.Components;
-using Webkern.Planung;
+using CorePerfect.Oberflaeche.Components;
+using CorePerfect.Planung;
 
 namespace VereinPerfekt.Web.Components.Pages.Finanzen;
 

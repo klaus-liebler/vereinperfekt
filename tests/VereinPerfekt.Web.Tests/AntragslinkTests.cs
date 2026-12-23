@@ -1,7 +1,7 @@
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using VereinPerfekt.Web.Oeffentlich;
-using Webkern.Sicherheit;
+using CorePerfect.Sicherheit;
 
 namespace VereinPerfekt.Web.Tests;
 

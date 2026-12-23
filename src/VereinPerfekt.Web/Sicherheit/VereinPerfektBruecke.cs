@@ -6,12 +6,12 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Sicherheit;
+using CorePerfect.Sicherheit;
 
 namespace VereinPerfekt.Web.Sicherheit;
 
 /// <summary>
-/// Brücke des Bausteins „Anmeldung“ (webkern) zu VereinPerfekt: Konten sind die <see cref="Zugang"/>-Sätze, eine Person hat höchstens einen.
+/// Brücke des Bausteins „Anmeldung“ (coreperfect) zu VereinPerfekt: Konten sind die <see cref="Zugang"/>-Sätze, eine Person hat höchstens einen.
 /// Aktiv ist ein Zugang, wenn er nicht gesperrt ist und die Person heute eine Rolle im Verein hat (Mitgliedschaft, Funktion oder
 /// Sorgebeziehung zu einem Mitglied, FA-209). Funktionen mit Verwaltungs- oder Finanzrechten und Zugriff auf besonders geschützte Daten verlangen einen zweiten Faktor (FA-101).
 /// </summary>

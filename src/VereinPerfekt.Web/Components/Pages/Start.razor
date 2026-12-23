@@ -139,7 +139,7 @@ else if (ansicht is { } a)
 
     @if (automatik is not null)
     {
-        <Webkern.Oberflaeche.Components.Aktionen.AutomatischErledigt Laeufe="automatik" Protokoll="verwaltung/protokoll" />
+        <CorePerfect.Oberflaeche.Components.Aktionen.AutomatischErledigt Laeufe="automatik" Protokoll="verwaltung/protokoll" />
     }
 
     <details class="aufs-handy">
@@ -159,7 +159,7 @@ else if (ansicht is { } a)
     private string? fehler;
     private IReadOnlyList<Automatiklauf>? automatik;
     private readonly List<Zahl> zahlen = [];
-    private readonly List<(Guid Id, string Titel, Webkern.Auswertung.Auswertungsantwort Antwort)> kacheln = [];
+    private readonly List<(Guid Id, string Titel, CorePerfect.Auswertung.Auswertungsantwort Antwort)> kacheln = [];
 
     /// <param name="Treffer">So viele Einträge zeigt das Ziel; Zahl und Ziel kommen immer aus derselben Liste.</param>
     private sealed record Zahl(string Name, string Wert, string Zusatz, string Ziel, int? Treffer);
@@ -172,7 +172,7 @@ else if (ansicht is { } a)
 
     [Inject] private Aenderungsprotokoll Protokoll { get; set; } = default!;
 
-    [Inject] private Webkern.Auswertung.Auswertungsdienst Auswertungen { get; set; } = default!;
+    [Inject] private CorePerfect.Auswertung.Auswertungsdienst Auswertungen { get; set; } = default!;
 
     [SupplyParameterFromForm] private string? Wahl { get; set; }
 

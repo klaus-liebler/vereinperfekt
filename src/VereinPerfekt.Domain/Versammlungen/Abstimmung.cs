@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Abstimmungen;
+using CorePerfect.Abstimmungen;
 
 namespace VereinPerfekt.Domain.Versammlungen;
 
@@ -140,14 +140,14 @@ public sealed record Abstimmungsergebnis(bool Angenommen, IReadOnlyList<Guid> Ge
 public static class Abstimmungsregeln
 {
     /// <summary>So lange lässt sich ein gezähltes Ergebnis ohne Begründung berichtigen (FA-1206).</summary>
-    public static readonly TimeSpan KorrekturOhneGrund = Webkern.Ablauf.Korrekturfrist.Vorgabe;
+    public static readonly TimeSpan KorrekturOhneGrund = CorePerfect.Ablauf.Korrekturfrist.Vorgabe;
 
     public static bool Erreicht(Mehrheit mehrheit, int ja, int nein) => Mehrheitsregel.Erreicht(mehrheit switch
     {
-        Mehrheit.Einfach => Webkern.Abstimmungen.Mehrheit.Einfach,
-        Mehrheit.ZweiDrittel => Webkern.Abstimmungen.Mehrheit.ZweiDrittel,
-        Mehrheit.DreiViertel => Webkern.Abstimmungen.Mehrheit.DreiViertel,
-        _ => Webkern.Abstimmungen.Mehrheit.Einstimmig,
+        Mehrheit.Einfach => CorePerfect.Abstimmungen.Mehrheit.Einfach,
+        Mehrheit.ZweiDrittel => CorePerfect.Abstimmungen.Mehrheit.ZweiDrittel,
+        Mehrheit.DreiViertel => CorePerfect.Abstimmungen.Mehrheit.DreiViertel,
+        _ => CorePerfect.Abstimmungen.Mehrheit.Einstimmig,
     }, ja, nein);
 
     /// <summary>Gibt es höchstens so viele Bewerbungen wie Sitze, wird über alle gemeinsam mit Ja oder Nein abgestimmt.</summary>

@@ -7,8 +7,8 @@
 @inject AbrechnungsDienst Dienst
 @inject BuchhaltungsDienst Buchhaltung
 @inject AuslagenDienst Auslagen
-@using Webkern.Auslagen
-@using Webkern.Oberflaeche.Components.Auslagen
+@using CorePerfect.Auslagen
+@using CorePerfect.Oberflaeche.Components.Auslagen
 
 @* Überweisung der freigegebenen Abrechnungen und Auslagen als Datei, Buchung je Kostenstelle (UC-1903), Minijobliste (FA-1905). *@
 <PageTitle>Auszahlungen – VereinPerfekt</PageTitle>
@@ -78,7 +78,7 @@
                             @if (!z.Gebucht)
                             {
                                 @if (z.Umsaetze.Count > 0) { <button type="button" @onclick="() => BuchungOeffnen(z)">Abbuchung buchen</button> }
-                                <button type="button" data-webkern-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Abrechnungen und Auslagen sind danach wieder offen." @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(z.Id))">Verwerfen</button>
+                                <button type="button" data-coreperfect-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Abrechnungen und Auslagen sind danach wieder offen." @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(z.Id))">Verwerfen</button>
                             }
                         </Aktionsmenue>
                     }

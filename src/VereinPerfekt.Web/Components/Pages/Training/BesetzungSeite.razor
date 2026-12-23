@@ -37,7 +37,7 @@
                         <Aktionsmenue Beschriftung="@($"Aktionen für {p.Name}")">
                             <button type="button" @onclick="() => { (dialog, person, zweit) = (p, null, p.Personen.Count > 0); }">Besetzen</button>
                             @foreach (var y in p.Personen) { <button type="button" @key="y.Id" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(y.Id))">@y.Name herausnehmen</button> }
-                            <button type="button" data-webkern-rueckfrage="Die Besetzung verschwindet mit; geplante Termine laden dafür niemanden mehr ein." @onclick="() => AusfuehrenAsync(() => Dienst.PostenStreichenAsync(p.Id))">Streichen</button>
+                            <button type="button" data-coreperfect-rueckfrage="Die Besetzung verschwindet mit; geplante Termine laden dafür niemanden mehr ein." @onclick="() => AusfuehrenAsync(() => Dienst.PostenStreichenAsync(p.Id))">Streichen</button>
                         </Aktionsmenue>
                     </Spalte>
                 </Spalten>
@@ -62,7 +62,7 @@
                     <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
                         <Aktionsmenue Beschriftung="@($"Aktionen für {s.Titel}")">
                             <button type="button" @onclick="() => { abschnitt = s; gewaehlt = s.Posten.ToHashSet(); }">Ändern, wer vorkommt</button>
-                            <button type="button" data-webkern-rueckfrage="Auch aus geplanten Terminen verschwindet der Eintrag." @onclick="() => AusfuehrenAsync(() => Dienst.AbschnittStreichenAsync(s.Id))">Streichen</button>
+                            <button type="button" data-coreperfect-rueckfrage="Auch aus geplanten Terminen verschwindet der Eintrag." @onclick="() => AusfuehrenAsync(() => Dienst.AbschnittStreichenAsync(s.Id))">Streichen</button>
                         </Aktionsmenue>
                     </Spalte>
                 </Spalten>
@@ -111,10 +111,10 @@
     [Parameter] public Guid Id { get; set; }
 
     private RenderFragment<Tabellenauswahl<Postenzeile>> Postenaktionen => w =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Die Besetzung verschwindet mit; geplante Termine laden dafür niemanden mehr ein." @onclick="@(() => SammelnAsync(w, id => Dienst.PostenStreichenAsync(id), n => $"Gestrichen: {n}."))">Streichen</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Die Besetzung verschwindet mit; geplante Termine laden dafür niemanden mehr ein." @onclick="@(() => SammelnAsync(w, id => Dienst.PostenStreichenAsync(id), n => $"Gestrichen: {n}."))">Streichen</button>;
 
     private RenderFragment<Tabellenauswahl<Abschnittzeile>> Abschnittsaktionen => w =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Auch aus geplanten Terminen verschwinden die Einträge." @onclick="@(() => SammelnAsync(w, id => Dienst.AbschnittStreichenAsync(id), n => $"Gestrichen: {n}."))">Streichen</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Auch aus geplanten Terminen verschwinden die Einträge." @onclick="@(() => SammelnAsync(w, id => Dienst.AbschnittStreichenAsync(id), n => $"Gestrichen: {n}."))">Streichen</button>;
 
     protected override async Task LadenAsync() => a = await Dienst.AnsichtAsync(Id);
 

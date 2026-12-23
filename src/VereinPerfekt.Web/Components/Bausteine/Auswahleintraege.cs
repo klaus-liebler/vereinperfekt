@@ -1,4 +1,4 @@
-using Webkern.Oberflaeche.Components;
+using CorePerfect.Oberflaeche.Components;
 using Personenwahl = VereinPerfekt.Application.Veranstaltungen.Personenwahl;
 using Stimmberechtigt = VereinPerfekt.Application.Versammlungen.Personenwahl;
 

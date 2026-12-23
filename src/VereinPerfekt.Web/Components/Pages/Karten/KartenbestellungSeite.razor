@@ -25,7 +25,7 @@ else if (m is { } b)
     @if (b.Abgesagt) { <p class="hinweis" role="alert"><strong>Die Veranstaltung fällt aus.</strong> Bezahltes Geld bekommen Sie zurück; der Verein meldet sich.</p> }
     @if (rueckkehr is { } r) { <Zahlungsrueckkehr Stand="r" /> }
     else if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Diese Seite gehört Ihnen.@(b.Zahlweg == Zahlweg.Online && b.Offen.Count > 0 ? "" : " Den Link haben wir Ihnen auch gemailt.")</p> }
-    @if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status" data-coreperfect-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
 
     @if (!b.Abgesagt && b.FreiAb is { } frei)
@@ -68,7 +68,7 @@ else if (m is { } b)
                 <p><strong>@k.Platz</strong><br />@k.Art, @Geld.Text(k.BetragCent)@(k.Entwertet ? " · schon eingelassen" : "")</p>
                 @if (k.Code is { } nummer && !b.Abgesagt)
                 {
-                    <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(nummer)" alt="@($"QR-Code der Karte {nummer}")" width="200" height="200" /><br /><code>@nummer</code></p>
+                    <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(nummer)" alt="@($"QR-Code der Karte {nummer}")" width="200" height="200" /><br /><code>@nummer</code></p>
                 }
                 @if (b.Abbestellen.Erlaubt && gueltig.Count > 1)
                 {

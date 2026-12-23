@@ -7,7 +7,7 @@ Arbeitseinsätze, Kasse mit Platzreservierung und Online-Zahlung, Inventar, Fund
 mit Elternfunktionen. **Inklusion ist von Anfang an dabei:** Teilhabeprofil, Begleitpersonen, barrierefreie Orte, Leichte Sprache.
 
 Teil der xPerfekt-Familie (VhsPerfekt, SchulPerfekt, FraktionPerfekt); gemeinsame Bausteine aus
-[webkern](https://github.com/klaus-liebler/webkern).
+[coreperfect](https://github.com/klaus-liebler/coreperfect).
 
 | | |
 | --- | --- |
@@ -45,7 +45,7 @@ Dann <http://localhost:5310> öffnen. `Alt` halten und eine Nummer tippen öffne
 
 ## Auf einen Server bringen
 
-Mit PowerShell und dem Deploy-Kit aus webkern, siehe [deploy/server/README-server.md](deploy/server/README-server.md).
+Mit PowerShell und dem Deploy-Kit aus coreperfect, siehe [deploy/server/README-server.md](deploy/server/README-server.md).
 
 ## Lizenz
 

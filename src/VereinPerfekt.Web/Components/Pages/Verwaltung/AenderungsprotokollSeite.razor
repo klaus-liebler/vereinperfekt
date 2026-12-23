@@ -33,11 +33,11 @@
                 <Aktionsmenue Beschriftung="@($"Aktionen für {z.Art}")">
                     @if (z.Betroffen.Length > 0)
                     {
-                        <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="einzelheiten" @onclick="() => EinzelheitenAsync(z)">Vorher und nachher</button>
+                        <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="einzelheiten" @onclick="() => EinzelheitenAsync(z)">Vorher und nachher</button>
                     }
                     @if (z.Zuruecknehmen.Erlaubt)
                     {
-                        <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="zuruecknehmen" @onclick="() => { ziel = z; grund = string.Empty; }">Zurücknehmen</button>
+                        <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="zuruecknehmen" @onclick="() => { ziel = z; grund = string.Empty; }">Zurücknehmen</button>
                     }
                     else
                     {

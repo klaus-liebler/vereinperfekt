@@ -16,7 +16,7 @@ internal static class Bilder
             return null;
         }
 
-        if (inhalt.Length > Bild.HoechstensBytes || Webkern.Ressourcen.Fotos.Bereinigen(inhalt) is not { } sauber)
+        if (inhalt.Length > Bild.HoechstensBytes || CorePerfect.Ressourcen.Fotos.Bereinigen(inhalt) is not { } sauber)
         {
             throw new FachlicherFehler("BILD", $"Bitte ein Foto als JPG oder PNG mit höchstens {Bild.HoechstensBytes / 1024 / 1024} MB.");
         }

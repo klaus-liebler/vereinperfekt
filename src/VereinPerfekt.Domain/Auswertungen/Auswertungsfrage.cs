@@ -1,5 +1,5 @@
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Auswertung;
+using CorePerfect.Auswertung;
 
 namespace VereinPerfekt.Domain.Auswertungen;
 

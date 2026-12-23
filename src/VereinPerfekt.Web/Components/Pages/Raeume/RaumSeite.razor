@@ -24,7 +24,7 @@
                 <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(Id, letzterTag, endeGrund))" @onsubmit:preventDefault>
                     <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label>
                     <label>Grund <input maxlength="200" @bind="endeGrund" /></label>
-                    <button type="submit" data-webkern-rueckfrage="Raum beenden?">Beenden</button>
+                    <button type="submit" data-coreperfect-rueckfrage="Raum beenden?">Beenden</button>
                 </form>
             </Dialogfenster>
         }

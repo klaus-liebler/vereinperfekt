@@ -1,5 +1,5 @@
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Abstimmungen;
+using CorePerfect.Abstimmungen;
 
 namespace VereinPerfekt.Domain.Umfragen;
 

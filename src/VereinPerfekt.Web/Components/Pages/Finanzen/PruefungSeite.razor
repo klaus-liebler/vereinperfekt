@@ -172,7 +172,7 @@
             </label>
             <label>Bemerkung (freiwillig) <textarea rows="4" maxlength="4000" @bind="bemerkung"></textarea></label>
             <p class="fussnote">Mit dem Bericht endet die Prüfung und Ihr Leserecht. Danach lässt sich hier nichts mehr ändern.</p>
-            <button type="submit" class="knopf" data-webkern-ja="Prüfung beenden" data-webkern-rueckfrage="Danach lässt sich hier nichts mehr ändern, und Ihr Leserecht endet." disabled="@(a is { Abgeschlossen: false } || entlastung < 0)">Bericht erstellen und Prüfung beenden</button>
+            <button type="submit" class="knopf" data-coreperfect-ja="Prüfung beenden" data-coreperfect-rueckfrage="Danach lässt sich hier nichts mehr ändern, und Ihr Leserecht endet." disabled="@(a is { Abgeschlossen: false } || entlastung < 0)">Bericht erstellen und Prüfung beenden</button>
         </form>;
 
     private static string Urteil(Pruefurteil? w) => w is { } x ? Anzeige.Text(x) : "offen";

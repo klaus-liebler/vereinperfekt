@@ -1,6 +1,6 @@
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Oberflaeche.Components;
+using CorePerfect.Oberflaeche.Components;
 
 namespace VereinPerfekt.Web.Components.Bausteine;
 

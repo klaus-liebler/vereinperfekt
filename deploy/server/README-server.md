@@ -1,7 +1,7 @@
 # VereinPerfekt auf einem Server bereitstellen
 
-VereinPerfekt nutzt das gemeinsame Deploy-Kit aus webkern, wie VhsPerfekt, SchulPerfekt und FraktionPerfekt: **ein Aufruf für Erstinstallation und Update**.
-Ablauf, Prüfungen und alle Optionen: [`extern/webkern/deploy/server/README.md`](../../extern/webkern/deploy/server/README.md). Hier liegt nur, was VereinPerfekt ausmacht.
+VereinPerfekt nutzt das gemeinsame Deploy-Kit aus coreperfect, wie VhsPerfekt, SchulPerfekt und FraktionPerfekt: **ein Aufruf für Erstinstallation und Update**.
+Ablauf, Prüfungen und alle Optionen: [`extern/coreperfect/deploy/server/README.md`](../../extern/coreperfect/deploy/server/README.md). Hier liegt nur, was VereinPerfekt ausmacht.
 
 | Datei | Inhalt |
 |---|---|
@@ -78,5 +78,5 @@ Bildschirme können kein vorgeschaltetes Passwort eingeben. Die Anmeldung und al
 
 ```powershell
 .\deploy\server\deploy.ps1 -NurBauen
-docker run --rm -v "${PWD}:/repo:ro" ubuntu:24.04 bash /repo/extern/webkern/deploy/test/simulation.sh /repo/deploy/server
+docker run --rm -v "${PWD}:/repo:ro" ubuntu:24.04 bash /repo/extern/coreperfect/deploy/test/simulation.sh /repo/deploy/server
 ```

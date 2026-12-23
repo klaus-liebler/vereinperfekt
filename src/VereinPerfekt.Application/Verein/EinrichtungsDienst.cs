@@ -9,7 +9,7 @@ using VereinPerfekt.Domain.Verein;
 namespace VereinPerfekt.Application.Verein;
 
 /// <summary>Angaben für die Ersteinrichtung einer leeren Datenbank.</summary>
-public sealed record Einrichtung(string Vereinsname, Vereinsart Art, Webkern.Kalender.Bundesland? Bundesland, string Vorname, string Nachname, DateOnly Geburtsdatum,
+public sealed record Einrichtung(string Vereinsname, Vereinsart Art, CorePerfect.Kalender.Bundesland? Bundesland, string Vorname, string Nachname, DateOnly Geburtsdatum,
     string Mail, string Kennung);
 
 /// <summary>

@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using System.Text;
-using Webkern.Suche;
+using CorePerfect.Suche;
 
 namespace VereinPerfekt.Application.Kern;
 

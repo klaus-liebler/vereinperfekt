@@ -5,9 +5,9 @@
 @* Familie, Sorgerecht, Befugnisse, Sperren und Bezugspersonen pflegen (FA-229); nur für die Verwaltung, sonst zeigt die Akte die Lesefassung. *@
 <Abschnitt Titel="Familie und Bezugspersonen" Kennung="familie" Hinweis="Änderungen gelten ab einem Datum; Beenden setzt das Ende, die Geschichte bleibt im Änderungsprotokoll.">
     <Aktionen>
-        <button type="button" class="knopf" aria-haspopup="dialog" data-webkern-oeffnet="sorge" @onclick="() => SorgeOeffnen(null)">+ Sorgeberechtigte</button>
-        <button type="button" class="leise" aria-haspopup="dialog" data-webkern-oeffnet="bezug" @onclick="BezugOeffnen">+ Bezugsperson</button>
-        <button type="button" class="leise" aria-haspopup="dialog" data-webkern-oeffnet="sperre" @onclick="SperreOeffnen">+ Sperre</button>
+        <button type="button" class="knopf" aria-haspopup="dialog" data-coreperfect-oeffnet="sorge" @onclick="() => SorgeOeffnen(null)">+ Sorgeberechtigte</button>
+        <button type="button" class="leise" aria-haspopup="dialog" data-coreperfect-oeffnet="bezug" @onclick="BezugOeffnen">+ Bezugsperson</button>
+        <button type="button" class="leise" aria-haspopup="dialog" data-coreperfect-oeffnet="sperre" @onclick="SperreOeffnen">+ Sperre</button>
     </Aktionen>
     <ChildContent>
         @if (p is not null)
@@ -20,9 +20,9 @@
                     <Spalte Titel="Seit" Wert="s => s.Seit" />
                     <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
                         <Aktionsmenue Beschriftung="@($"Aktionen für {s.Name}")">
-                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="sorge" @onclick="() => SorgeOeffnen(s)">Sorgeart ändern</button>
-                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="befugnis" @onclick="() => BefugnisOeffnen(s)">Befugnisse anpassen</button>
-                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="ende" @onclick="() => EndeOeffnen(s.Name, () => Dienst.SorgeBeendenAsync(s.Id, ende, endeGrund))">Beenden</button>
+                            <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="sorge" @onclick="() => SorgeOeffnen(s)">Sorgeart ändern</button>
+                            <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="befugnis" @onclick="() => BefugnisOeffnen(s)">Befugnisse anpassen</button>
+                            <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="ende" @onclick="() => EndeOeffnen(s.Name, () => Dienst.SorgeBeendenAsync(s.Id, ende, endeGrund))">Beenden</button>
                         </Aktionsmenue>
                     </Spalte>
                 </Spalten>
@@ -35,7 +35,7 @@
                     <Spalte Titel="Seit" Wert="b => b.Seit" />
                     <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="b">
                         <Aktionsmenue Beschriftung="@($"Aktionen für {b.Name}")">
-                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="ende"
+                            <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="ende"
                                     @onclick="() => EndeOeffnen(b.Name, () => b.IstKind ? Dienst.BezugBeendenAsync(b.AnderePersonId, p.PersonId, b.Funktion, ende) : Dienst.BezugBeendenAsync(p.PersonId, b.AnderePersonId, b.Funktion, ende))">Beenden</button>
                         </Aktionsmenue>
                     </Spalte>
@@ -51,7 +51,7 @@
                         <Spalte Titel="Seit" Wert="s => s.Seit" />
                         <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
                             <Aktionsmenue Beschriftung="@($"Aktionen für die Sperre gegen {s.Name}")">
-                                <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="ende" @onclick="() => EndeOeffnen(s.Name, () => Dienst.SperreBeendenAsync(p.PersonId, s.GesperrtePersonId, s.Art, ende))">Beenden</button>
+                                <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="ende" @onclick="() => EndeOeffnen(s.Name, () => Dienst.SperreBeendenAsync(p.PersonId, s.GesperrtePersonId, s.Art, ende))">Beenden</button>
                             </Aktionsmenue>
                         </Spalte>
                     </Spalten>

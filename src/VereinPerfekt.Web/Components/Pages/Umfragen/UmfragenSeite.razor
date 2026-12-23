@@ -2,11 +2,11 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @using VereinPerfekt.Application.Umfragen
-@using Webkern.Oberflaeche.Components.Umfragen
+@using CorePerfect.Oberflaeche.Components.Umfragen
 @inject UmfrageDienst Dienst
 @inject TimeProvider Zeit
 
-@* Meinungsbild und Terminfindung (UC-407); alles Weitere im Baustein aus webkern. *@
+@* Meinungsbild und Terminfindung (UC-407); alles Weitere im Baustein aus coreperfect. *@
 <PageTitle>Umfragen – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Umfragen" Unterzeile="Meinungen einholen und gemeinsam einen Termin finden" />
 <Umfrageliste Quelle="Dienst" Heute="Vereinszeit.Heute(Zeit)" Adresse="@(id => $"umfragen/{id}")" />

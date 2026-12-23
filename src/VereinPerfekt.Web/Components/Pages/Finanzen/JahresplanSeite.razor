@@ -5,7 +5,7 @@
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Finanzen
-@using Webkern.Planung
+@using CorePerfect.Planung
 @inject PlanungsDienst Dienst
 @inject NavigationManager Navigation
 
@@ -22,7 +22,7 @@
         {
             @if (k.Festlegen.Erlaubt)
             {
-                <button type="button" class="leise" data-webkern-rueckfrage="Diesen Entwurf mit allen Posten verwerfen?" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(e.Id))">Verwerfen</button>
+                <button type="button" class="leise" data-coreperfect-rueckfrage="Diesen Entwurf mit allen Posten verwerfen?" @onclick="() => AusfuehrenAsync(() => Dienst.VerwerfenAsync(e.Id))">Verwerfen</button>
                 <Dialogfenster Knopf="Festlegen" Titel="@($"{e.Name} {jahr} festlegen")" BeimOeffnen="BeschluesseLadenAsync" Erklaerung="Danach ändert sich diese Fassung nicht mehr; für spätere Änderungen gibt es den Nachtrag.">
                     @if (beschluesse.Count == 0)
                     {

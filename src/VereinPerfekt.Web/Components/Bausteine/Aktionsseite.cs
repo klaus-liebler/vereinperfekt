@@ -1,12 +1,12 @@
 using Microsoft.AspNetCore.Components;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Oberflaeche.Components;
+using CorePerfect.Oberflaeche.Components;
 
 namespace VereinPerfekt.Web.Components.Bausteine;
 
-/// <summary>Seite, die lädt, Aktionen ausführt und danach neu lädt (Baustein aus webkern), dazu Sammelaktionen und Geldbeträge.</summary>
-public abstract class Aktionsseite : Webkern.Oberflaeche.Components.Aktionen.Handlungsseite
+/// <summary>Seite, die lädt, Aktionen ausführt und danach neu lädt (Baustein aus coreperfect), dazu Sammelaktionen und Geldbeträge.</summary>
+public abstract class Aktionsseite : CorePerfect.Oberflaeche.Components.Aktionen.Handlungsseite
 {
     [Inject] private Sammellauf Lauf { get; set; } = default!;
 

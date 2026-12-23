@@ -31,7 +31,7 @@ public class ImportTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static byte[] Csv(params string[] zeilen) => Encoding.UTF8.GetBytes(Kopf + string.Join('\n', zeilen));
 
-    private static async Task<Importeinstellungen> VorschlagAsync(ImportDienst dienst, Webkern.Tabellen.Tabelle tabelle) =>
+    private static async Task<Importeinstellungen> VorschlagAsync(ImportDienst dienst, CorePerfect.Tabellen.Tabelle tabelle) =>
         new(await dienst.VorschlagenAsync(tabelle, A), null, false, new Dictionary<string, Guid?>(), new Dictionary<int, bool>());
 
     private static Task<Guid> PersonAsync(PostgresDatenbank db, string nachname, string vorname) =>

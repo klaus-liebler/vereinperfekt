@@ -10,7 +10,7 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Teilhabe;
 
-/// <summary>Port zur Feldverschlüsselung besonders geschützter Angaben (FA-603, webkern WK-403). Erst nach der Rechteprüfung aufrufen.</summary>
+/// <summary>Port zur Feldverschlüsselung besonders geschützter Angaben (FA-603, coreperfect WK-403). Erst nach der Rechteprüfung aufrufen.</summary>
 public interface IFeldschutz
 {
     /// <param name="klartext">Der Text.</param>

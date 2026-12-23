@@ -4,7 +4,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Domain.Auswertungen;
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Auswertung;
+using CorePerfect.Auswertung;
 
 namespace VereinPerfekt.Application.Auswertungen;
 

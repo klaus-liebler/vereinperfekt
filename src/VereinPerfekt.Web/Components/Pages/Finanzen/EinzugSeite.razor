@@ -13,7 +13,7 @@
     {
         @if (e.Gebucht == 0)
         {
-            <button type="button" data-webkern-ja="Einzug verwerfen" data-webkern-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Die Forderungen sind danach wieder offen." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EinzugVerwerfenAsync(Id))">Nicht eingereicht: verwerfen</button>
+            <button type="button" data-coreperfect-ja="Einzug verwerfen" data-coreperfect-rueckfrage="Nur, wenn die Datei nicht bei der Bank ist. Die Forderungen sind danach wieder offen." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EinzugVerwerfenAsync(Id))">Nicht eingereicht: verwerfen</button>
         }
         @if (e.Gebucht < e.Lastschriften)
         {

@@ -11,7 +11,7 @@ using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Teilhabe;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Suche;
+using CorePerfect.Suche;
 
 namespace VereinPerfekt.Application.Mitglieder;
 
@@ -24,7 +24,7 @@ public sealed record Dublettenzeile(Guid LinksId, string Links, DateOnly? LinksG
 public sealed record Dublettenvergleich(Personenblatt Links, Personenblatt Rechts, Vergleichsergebnis Ergebnis, Guid Vorschlag, bool Verschieden);
 
 /// <summary>
-/// Doppelte Personen finden, vergleichen und zusammenführen (UC-207, FA-233). Vergleich und Regeln kommen aus dem Baustein „Personen“ (webkern), das
+/// Doppelte Personen finden, vergleichen und zusammenführen (UC-207, FA-233). Vergleich und Regeln kommen aus dem Baustein „Personen“ (coreperfect), das
 /// Überführen der Tabellen aus <see cref="Umhaengen"/>. Nichts geschieht von selbst: Ein Mensch entscheidet, sieht vorher die Folgen und kann es im
 /// Änderungsprotokoll zurücknehmen (<see cref="Personenruecknahme"/>).
 /// </summary>

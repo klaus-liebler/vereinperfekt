@@ -1,4 +1,4 @@
-using Webkern.Oberflaeche.Components;
+using CorePerfect.Oberflaeche.Components;
 
 namespace VereinPerfekt.Web.Sicherheit;
 

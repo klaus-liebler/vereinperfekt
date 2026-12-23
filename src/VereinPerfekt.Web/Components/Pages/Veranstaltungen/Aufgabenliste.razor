@@ -88,7 +88,7 @@
         @<text>
             <button type="button" class="leise" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.ErledigtAsync(id, true), n => $"{Zahl(n)} erledigt."))">Erledigt</button>
             @if (w.Zeilen.Any(Uebernehmbar)) { <button type="button" class="leise" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.UebernehmenAsync(id), n => $"Sie kümmern sich um {Zahl(n)}."))">Ich kümmere mich</button> }
-            @if (w.Zeilen.Any(z => z.Aendern)) { <button type="button" class="leise" data-webkern-rueckfrage="@($"{Zahl(w.Anzahl)} verschwinden von der Liste.")" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.EntfernenAsync(id), n => $"{Zahl(n)} gestrichen."))">Streichen</button> }
+            @if (w.Zeilen.Any(z => z.Aendern)) { <button type="button" class="leise" data-coreperfect-rueckfrage="@($"{Zahl(w.Anzahl)} verschwinden von der Liste.")" @onclick="@(() => Aktion.SammelnAsync(Lauf, w, id => Dienst.EntfernenAsync(id), n => $"{Zahl(n)} gestrichen."))">Streichen</button> }
         </text>;
 
     private static string Zahl(int n) => n == 1 ? "1 Aufgabe" : $"{n} Aufgaben";

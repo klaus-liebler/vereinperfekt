@@ -141,7 +141,7 @@ else if (portal is { } p)
             }
             @if (p.Offen.Erlaubt)
             {
-                <button type="button" data-webkern-rueckfrage="Der Startplatz wird frei und kann sofort an andere gehen." class="leise" @onclick="() => ZurueckziehenAsync(m.MannschaftId)">@(p.Einzelturnier ? "Meldung" : "Mannschaft") zurückziehen</button>
+                <button type="button" data-coreperfect-rueckfrage="Der Startplatz wird frei und kann sofort an andere gehen." class="leise" @onclick="() => ZurueckziehenAsync(m.MannschaftId)">@(p.Einzelturnier ? "Meldung" : "Mannschaft") zurückziehen</button>
             }
         </section>
     }

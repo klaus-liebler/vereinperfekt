@@ -35,7 +35,7 @@
             <Dialogfenster Knopf="Angaben ändern">
                 <Wettbewerbsformular Angaben="a.Angaben" Quellen="Dienst.Quellen" Turnier="a.AuswaertsId is not null" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
             </Dialogfenster>
-            <button type="button" data-webkern-rueckfrage="Tabelle und Spiele dieses Wettbewerbs verschwinden mit." class="leise" @onclick="EntfernenAsync">Wettbewerb entfernen</button>
+            <button type="button" data-coreperfect-rueckfrage="Tabelle und Spiele dieses Wettbewerbs verschwinden mit." class="leise" @onclick="EntfernenAsync">Wettbewerb entfernen</button>
         }
     }
 </Seitenkopf>
@@ -150,7 +150,7 @@
         : $"{a.Mannschaft}{(a.Angaben.EigenerName == a.Mannschaft ? "" : $", dort „{a.Angaben.EigenerName}“")} · {(a.StandVom is { } vom ? $"Stand {Vereinszeit.Lokal(vom):dd.MM.yyyy HH:mm} Uhr, {a.Quellenname}" : "noch keine Ergebnisse")}";
 
     private RenderFragment<Tabellenauswahl<Spielzeile>> Spielaktionen => w =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Die Spiele verschwinden aus diesem Wettbewerb." @onclick="@(() => SammelnAsync(w, id => Dienst.SpielEntfernenAsync(id), n => $"Entfernt: {n}."))">Entfernen</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Die Spiele verschwinden aus diesem Wettbewerb." @onclick="@(() => SammelnAsync(w, id => Dienst.SpielEntfernenAsync(id), n => $"Entfernt: {n}."))">Entfernen</button>;
 
     protected override async Task LadenAsync()
     {

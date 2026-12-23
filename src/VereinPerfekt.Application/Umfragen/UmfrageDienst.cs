@@ -10,7 +10,7 @@ using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Umfragen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
-using Webkern.Abstimmungen;
+using CorePerfect.Abstimmungen;
 
 namespace VereinPerfekt.Application.Umfragen;
 

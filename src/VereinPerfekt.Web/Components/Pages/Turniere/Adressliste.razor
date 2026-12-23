@@ -76,7 +76,7 @@
         return @<div class="adresse">
             <strong>@name</strong> <a href="@pfad" target="_blank">@Kurz(adresse)</a>
             <button type="button" class="leise" aria-label="@($"Adresse {name} kopieren")" @onclick="() => KopierenAsync(name, adresse)">Kopieren</button>
-            <details><summary aria-label="@($"QR-Code {name}")">@(dazu is null ? "QR" : "QR, neuer Link")</summary><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(adresse)" alt="@($"QR-Code zu {adresse}")" width="200" height="200" loading="lazy" /> @dazu</details>
+            <details><summary aria-label="@($"QR-Code {name}")">@(dazu is null ? "QR" : "QR, neuer Link")</summary><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(adresse)" alt="@($"QR-Code zu {adresse}")" width="200" height="200" loading="lazy" /> @dazu</details>
         </div>;
     }
 

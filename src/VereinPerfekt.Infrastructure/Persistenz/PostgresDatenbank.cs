@@ -125,7 +125,7 @@ public static class DatenbankInitialisierung
 
     /// <summary>
     /// Was ein Start dieser Version mit der vorhandenen Datenbank täte, ohne etwas zu ändern (<c>--datenbankstand</c>, Vertrag mit dem
-    /// Deploy-Kit aus webkern). Es gibt noch keine Migrationen: Weicht das Schema ab, hilft nur ein Neuaufbau.
+    /// Deploy-Kit aus coreperfect). Es gibt noch keine Migrationen: Weicht das Schema ab, hilft nur ein Neuaufbau.
     /// </summary>
     public static async Task<Datenbankzustand> StandAsync(PostgresDatenbank db, CancellationToken abbruch = default)
     {

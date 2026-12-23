@@ -11,7 +11,7 @@ using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Tabellen;
+using CorePerfect.Tabellen;
 
 namespace VereinPerfekt.Application.Mitglieder;
 

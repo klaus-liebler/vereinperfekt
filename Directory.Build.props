@@ -10,10 +10,10 @@
     <NeutralLanguage>de-DE</NeutralLanguage>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
   </PropertyGroup>
-  <!-- Freigabe, FachlicherFehler, NaechsteSchritte, Zustellung und die Regeln zu Personen aus webkern gelten überall -->
+  <!-- Freigabe, FachlicherFehler, NaechsteSchritte, Zustellung und die Regeln zu Personen aus coreperfect gelten überall -->
   <ItemGroup>
-    <Using Include="Webkern.Ablauf" />
-    <Using Include="Webkern.Personen" />
-    <Using Include="Webkern.Post" />
+    <Using Include="CorePerfect.Ablauf" />
+    <Using Include="CorePerfect.Personen" />
+    <Using Include="CorePerfect.Post" />
   </ItemGroup>
 </Project>

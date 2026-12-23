@@ -5,7 +5,7 @@ using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Infrastructure.Persistenz;
 using VereinPerfekt.Infrastructure.Startdaten;
-using Webkern.Sicherheit;
+using CorePerfect.Sicherheit;
 
 [assembly: AssemblyFixture(typeof(VereinPerfekt.Application.Tests.Testvorlage))]
 

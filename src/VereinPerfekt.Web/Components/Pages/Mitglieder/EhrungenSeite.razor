@@ -128,10 +128,10 @@
         </text>;
 
     private RenderFragment<Tabellenauswahl<Ehrungszeile>> Ehrungsaktionen => a =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Die Ehrungen gelten dann als nicht verliehen." @onclick="@(() => SammelnAsync(a, id => Dienst.ZuruecknehmenAsync(id), n => $"{Zahl(n)} zurückgenommen."))">Zurücknehmen</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Die Ehrungen gelten dann als nicht verliehen." @onclick="@(() => SammelnAsync(a, id => Dienst.ZuruecknehmenAsync(id), n => $"{Zahl(n)} zurückgenommen."))">Zurücknehmen</button>;
 
     private RenderFragment<Tabellenauswahl<Regelzeile>> Regelaktionen => a =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Danach schlägt das System diese Ehrungen nicht mehr vor. Frühere bleiben." @onclick="@(() => SammelnAsync(a, id => Dienst.RegelBeendenAsync(id), n => $"{(n == 1 ? "1 Regel gilt" : $"{n} Regeln gelten")} nicht mehr."))">Entfernen</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Danach schlägt das System diese Ehrungen nicht mehr vor. Frühere bleiben." @onclick="@(() => SammelnAsync(a, id => Dienst.RegelBeendenAsync(id), n => $"{(n == 1 ? "1 Regel gilt" : $"{n} Regeln gelten")} nicht mehr."))">Entfernen</button>;
 
     protected override async Task LadenAsync()
     {

@@ -27,15 +27,15 @@
                         <form method="post" action="personen/@e.PersonId/auskunft" data-enhance="false"><AntiforgeryToken /><button type="submit">Datenauskunft (PDF)</button></form>
                         @if (e.Hindernis is null)
                         {
-                            <button type="button" data-webkern-rueckfrage="@($"{e.Name} anonymisieren? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Dienst.AnonymisierenAsync(e.PersonId))">Anonymisieren</button>
+                            <button type="button" data-coreperfect-rueckfrage="@($"{e.Name} anonymisieren? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Dienst.AnonymisierenAsync(e.PersonId))">Anonymisieren</button>
                         }
                         @if (e.Vorhaben is not null)
                         {
-                            <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="zurueckstellen" @onclick="() => ziel = e">Zurückstellen</button>
+                            <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="zurueckstellen" @onclick="() => ziel = e">Zurückstellen</button>
                         }
                         @if (e.Einschraenkbar)
                         {
-                            <button type="button" data-webkern-rueckfrage="@($"{e.Name} einschränken? Kontakt, Anmeldung und alles ohne Bezug zur Buchführung werden gelöscht.")" @onclick="() => AusfuehrenAsync(() => Dienst.EinschraenkenAsync(e.PersonId))">Einschränken</button>
+                            <button type="button" data-coreperfect-rueckfrage="@($"{e.Name} einschränken? Kontakt, Anmeldung und alles ohne Bezug zur Buchführung werden gelöscht.")" @onclick="() => AusfuehrenAsync(() => Dienst.EinschraenkenAsync(e.PersonId))">Einschränken</button>
                         }
                     </Aktionsmenue>
                 </Spalte>
@@ -74,7 +74,7 @@
         : $"{(v == VereinPerfekt.Domain.Personen.Datenschutzart.Anonymisiert ? "anonymisieren" : "einschränken")} {(e.Angekuendigt ? "am" : "ab")} {e.Geplant:dd.MM.yyyy}{(e.Angekuendigt ? " (angekündigt)" : "")}";
 
     private RenderFragment<Tabellenauswahl<Ehemalige>> Sammelaktionen => w =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Die angehakten Personen anonymisieren? Das lässt sich nicht zurücknehmen." @onclick="@(() => SammelnAsync(w, id => Dienst.AnonymisierenAsync(id), n => n == 1 ? "1 Person anonymisiert." : $"{n} Personen anonymisiert."))">Anonymisieren</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Die angehakten Personen anonymisieren? Das lässt sich nicht zurücknehmen." @onclick="@(() => SammelnAsync(w, id => Dienst.AnonymisierenAsync(id), n => n == 1 ? "1 Person anonymisiert." : $"{n} Personen anonymisiert."))">Anonymisieren</button>;
 
     protected override async Task LadenAsync()
     {

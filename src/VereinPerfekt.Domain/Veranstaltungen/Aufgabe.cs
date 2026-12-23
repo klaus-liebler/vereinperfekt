@@ -87,7 +87,7 @@ public static class Aufgabenregeln
 
     public const int HoechstensTage = 730;
 
-    private static readonly Webkern.Ablauf.Verzugsregel Regel = new();
+    private static readonly CorePerfect.Ablauf.Verzugsregel Regel = new();
 
     /// <summary>Tage nach der Frist, bis der Vorstand die Aufgabe sieht.</summary>
     public static int WeitergebenNach => Regel.WeitergebenNach;
@@ -98,10 +98,10 @@ public static class Aufgabenregeln
     /// <param name="heute">Stichtag.</param>
     /// <param name="angelegtVon">Wer sie angelegt hat.</param>
     /// <param name="ohneZustaendige">Weder eine Person noch jemand mit der Rolle.</param>
-    public static Webkern.Ablauf.Verzugsstufe Verzug(Aufgabe a, DateOnly? frist, DateOnly heute, Guid? angelegtVon, bool ohneZustaendige)
+    public static CorePerfect.Ablauf.Verzugsstufe Verzug(Aufgabe a, DateOnly? frist, DateOnly heute, Guid? angelegtVon, bool ohneZustaendige)
     {
         ArgumentNullException.ThrowIfNull(a);
-        return a.Erledigt || (a.Ebene is null && a.PersonId is { } p && p == angelegtVon) ? Webkern.Ablauf.Verzugsstufe.Keiner : Regel.Stufe(frist, heute, ohneZustaendige);
+        return a.Erledigt || (a.Ebene is null && a.PersonId is { } p && p == angelegtVon) ? CorePerfect.Ablauf.Verzugsstufe.Keiner : Regel.Stufe(frist, heute, ohneZustaendige);
     }
 
     public static DateOnly? Frist(Aufgabe a, DateOnly? veranstaltungstag)

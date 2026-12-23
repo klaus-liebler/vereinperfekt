@@ -8,7 +8,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Zahlungen;
+using CorePerfect.Zahlungen;
 
 namespace VereinPerfekt.Application.Finanzen;
 

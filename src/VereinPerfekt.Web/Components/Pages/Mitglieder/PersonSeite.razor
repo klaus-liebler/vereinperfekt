@@ -6,7 +6,7 @@
 @inject VereinPerfekt.Application.Finanzen.BeitragsDienst Beitraege
 @inject VereinPerfekt.Application.Datenschutz.DatenschutzDienst Datenschutz
 @inject VereinPerfekt.Application.Identitaet.ZugangDienst Zugaenge
-@inject Webkern.Sicherheit.Zugaenge Anmeldung
+@inject CorePerfect.Sicherheit.Zugaenge Anmeldung
 @inject DublettenDienst Doppelte
 @inject NavigationManager Navigation
 @inject VereinPerfekt.Application.Personen.FamilienDienst Familie
@@ -86,12 +86,12 @@
                 <Dialogfenster Knopf="Anonymisieren" Titel="@($"{v.Name} anonymisieren")">
                     <p>Name, Geburtstag und Anschrift werden ersetzt. Was nur der Person diente, wird gelöscht; Finanzen, Protokolle und Statistik bleiben ohne Namen. Das lässt sich nicht zurücknehmen.</p>
                     <ul>@foreach (var b in v.Bereiche) { <li>@b.Ueberschrift (@b.Anzahl): @Umgangstext(b.Umgang)</li> }</ul>
-                    @if (v.Moeglich.Erlaubt) { <button type="button" data-webkern-rueckfrage="@($"{v.Name} anonymisieren? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Datenschutz.AnonymisierenAsync(PersonId))">Anonymisieren</button> }
+                    @if (v.Moeglich.Erlaubt) { <button type="button" data-coreperfect-rueckfrage="@($"{v.Name} anonymisieren? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Datenschutz.AnonymisierenAsync(PersonId))">Anonymisieren</button> }
                     else { <BegruendeterButton Freigabe="v.Moeglich">Anonymisieren</BegruendeterButton> }
                     @if (v.Einschraenken.Erlaubt)
                     {
                         <p>Bis dahin lässt sich die Verarbeitung einschränken (Art. 18 DSGVO): Gelöscht wird gleich alles, was „wird gelöscht“ heißt; Name, Anschrift und Bankverbindung bleiben nur für die Buchführung.</p>
-                        <button type="button" class="leise" data-webkern-rueckfrage="@($"{v.Name} einschränken? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Datenschutz.EinschraenkenAsync(PersonId))">Einschränken</button>
+                        <button type="button" class="leise" data-coreperfect-rueckfrage="@($"{v.Name} einschränken? Das lässt sich nicht zurücknehmen.")" @onclick="() => AusfuehrenAsync(() => Datenschutz.EinschraenkenAsync(PersonId))">Einschränken</button>
                     }
                 </Dialogfenster>
             }
@@ -159,7 +159,7 @@
                 <p>Benutzername <strong>@zugang.Kennung</strong>@(zugang.Gesperrt ? " · gesperrt" : "")</p>
                 <p class="knopfreihe">
                     <button type="button" class="knopf" @onclick="ZugangslinkAsync">Zugangslink erzeugen</button>
-                    <button type="button" class="leise" data-webkern-rueckfrage="@(zugang.Gesperrt ? "Zugang wieder freigeben?" : "Zugang sperren? Offene Anmeldungen enden sofort.")" @onclick="SperrenAsync">@(zugang.Gesperrt ? "Entsperren" : "Sperren")</button>
+                    <button type="button" class="leise" data-coreperfect-rueckfrage="@(zugang.Gesperrt ? "Zugang wieder freigeben?" : "Zugang sperren? Offene Anmeldungen enden sofort.")" @onclick="SperrenAsync">@(zugang.Gesperrt ? "Entsperren" : "Sperren")</button>
                     <a href="verwaltung/zugaenge">Passwort, Passkeys, zweiter Faktor</a>
                 </p>
             }

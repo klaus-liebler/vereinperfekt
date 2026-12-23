@@ -14,7 +14,7 @@ public sealed record Zugangsangaben(Guid Id, string Kennung, bool Gesperrt);
 
 /// <summary>
 /// Zugänge anlegen und Sperren festhalten (Fahrplan „Stammdatenpflege“ Schritt 1, FA-228). Passwort, Passkeys, zweiter Faktor und Zugangslink
-/// verwaltet der Baustein „Anmeldung“ aus webkern; hier entsteht nur der <see cref="Zugang"/> einer Person und die bitemporale <see cref="Zugangssperre"/>,
+/// verwaltet der Baustein „Anmeldung“ aus coreperfect; hier entsteht nur der <see cref="Zugang"/> einer Person und die bitemporale <see cref="Zugangssperre"/>,
 /// die Postausgang, Kalender und Nachrichten lesen.
 /// </summary>
 public sealed partial class ZugangDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
@@ -77,7 +77,7 @@ public sealed partial class ZugangDienst(Datenbank db, IAusfuehrung ausfuehrung,
         return z.Id;
     }
 
-    /// <summary>Hält eine Sperre aus der Zugangsverwaltung fest (oder beendet sie); die Anmeldung selbst sperrt webkern.</summary>
+    /// <summary>Hält eine Sperre aus der Zugangsverwaltung fest (oder beendet sie); die Anmeldung selbst sperrt coreperfect.</summary>
     public async Task SperreFesthaltenAsync(Guid zugangId, bool gesperrt, CancellationToken abbruch = default)
     {
         (await DarfVerwaltenAsync(abbruch)).Sicherstellen();

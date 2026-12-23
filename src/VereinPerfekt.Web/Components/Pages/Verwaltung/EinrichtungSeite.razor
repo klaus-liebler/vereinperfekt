@@ -6,14 +6,14 @@
 @using VereinPerfekt.Web.Sicherheit
 @inject EinrichtungsDienst Dienst
 @inject Einrichtungscode Schluessel
-@inject Webkern.Sicherheit.Zugaenge Zugaenge
+@inject CorePerfect.Sicherheit.Zugaenge Zugaenge
 
 @* Ersteinrichtung einer leeren Datenbank (FA-228): Verein und erste Person mit Geschäftsführung; danach Passwort über den Zugangslink. *@
 <PageTitle>Verein einrichten – VereinPerfekt</PageTitle>
 <h1>Verein einrichten</h1>
 @if (link is not null)
 {
-    <div class="hinweis" role="status" data-webkern-erfolg>
+    <div class="hinweis" role="status" data-coreperfect-erfolg>
         <p>Der Verein ist eingerichtet, und Sie haben den Zugang „@kennung“ mit der Funktion Geschäftsführung.</p>
         <p><a class="knopf" href="@link">Weiter: Passwort festlegen</a></p>
         <p class="fussnote">Der Link gilt einmal und nur einige Tage. Danach unter Verwaltung → Vereinsprofil Einzelheiten ergänzen, Abteilungen im Organigramm anlegen und Mitglieder aufnehmen oder importieren.</p>
@@ -43,7 +43,7 @@ else
             <label>Bundesland (für Ferien und Feiertage)
                 <select @bind="land">
                     <option value="">noch offen</option>
-                    @foreach (var b in Enum.GetValues<Webkern.Kalender.Bundesland>()) { <option value="@b">@Anzeige.Text(b)</option> }
+                    @foreach (var b in Enum.GetValues<CorePerfect.Kalender.Bundesland>()) { <option value="@b">@Anzeige.Text(b)</option> }
                 </select>
             </label>
         </fieldset>
@@ -62,7 +62,7 @@ else
 @code {
     private string code = "", verein = "", vorname = "", nachname = "", mail = "", kennung = "";
     private Vereinsart art = Vereinsart.Sport;
-    private Webkern.Kalender.Bundesland? land;
+    private CorePerfect.Kalender.Bundesland? land;
     private DateOnly geburt = new(1980, 1, 1);
     private string? fehler, link;
 

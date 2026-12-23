@@ -14,7 +14,7 @@
 <Seitenkopf Titel="@(x?.Zeile.Bezeichnung ?? "Förderung")" Zurueck="foerderung" ZurueckText="Fördermittel" Unterzeile="@x?.Zeile.Geber">
     @if (x is { Mittel.Count: 0 })
     {
-        <button type="button" class="leise" data-webkern-rueckfrage="Der Antrag verschwindet aus der Liste." @onclick="VerwerfenAsync">Antrag entfernen</button>
+        <button type="button" class="leise" data-coreperfect-rueckfrage="Der Antrag verschwindet aus der Liste." @onclick="VerwerfenAsync">Antrag entfernen</button>
     }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />

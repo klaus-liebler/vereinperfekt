@@ -1,11 +1,11 @@
-# VereinPerfekt – Stand der webkern-Anforderungen
+# VereinPerfekt – Stand der coreperfect-Anforderungen
 
-Stand je Nummer aus [anwendungen.md](https://github.com/klaus-liebler/webkern/blob/main/docs/anforderungen/anwendungen.md) und dem
-[Konzept Mehrsprachigkeit](https://github.com/klaus-liebler/webkern/blob/main/docs/mehrsprachigkeit/konzept.md). WK-101 bis WK-608 stehen in
+Stand je Nummer aus [anwendungen.md](https://github.com/klaus-liebler/coreperfect/blob/main/docs/anforderungen/anwendungen.md) und dem
+[Konzept Mehrsprachigkeit](https://github.com/klaus-liebler/coreperfect/blob/main/docs/mehrsprachigkeit/konzept.md). WK-101 bis WK-608 stehen in
 [sicherheit-und-betrieb.md](sicherheit-und-betrieb.md).
 
 Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nachziehen. ✅ umgesetzt · ⚠️ teilweise · ❌ noch nicht · entfällt
-(nur nach Bestätigung durch Klaus). Der Test `Zu_jeder_webkern_Anforderung_steht_ein_Stand` meldet fehlende Nummern.
+(nur nach Bestätigung durch Klaus). Der Test `Zu_jeder_coreperfect_Anforderung_steht_ein_Stand` meldet fehlende Nummern.
 
 ## 7. Mehrsprachigkeit
 
@@ -15,7 +15,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-702 | ❌ | kein Sprachwähler, keine Wahl am Konto |
 | WK-703 | ❌ | kein Abdeckungstest |
 | WK-704 | ❌ | `<html lang="de">` fest, feste Seitenangaben im CSS |
-| WK-705 | ✅ | deutsche Formate aus webkern |
+| WK-705 | ✅ | deutsche Formate aus coreperfect |
 | WK-706 | ❌ | keine Ansprachefassungen |
 | WK-707 | ❌ | keine PO-Dateien |
 | WK-708 | ❌ | Befehle nur deutsch |
@@ -41,7 +41,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-814 | ⚠️ | Modell kann mehrere, die Oberfläche pflegt eine Mailadresse und eine Mobilnummer; keine eigenen Merkmale |
 | WK-815 | ⚠️ | Laufzeiten mit großen Vereinen noch nicht gemessen, Spalten nur teilweise dokumentiert |
 | WK-816 | ⚠️ | eigene Datenbank ja; Zeitzone fest Europe/Berlin |
-| WK-817 | ✅ | `DublettenDienst`, `/mitglieder/doppelte`; Vergleich, Rollen- und Beziehungstabelle aus `Webkern.Personen` |
+| WK-817 | ✅ | `DublettenDienst`, `/mitglieder/doppelte`; Vergleich, Rollen- und Beziehungstabelle aus `CorePerfect.Personen` |
 
 ## 9. Bedienung
 
@@ -52,10 +52,10 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-903 | ✅ | `Dialogfenster` |
 | WK-904 | ✅ | `Freigabe`, `BegruendeterButton`, gesperrte Menüpunkte mit Grund |
 | WK-905 | ✅ | `NaechsteSchritte` |
-| WK-906 | ✅ | `data-webkern-rueckfrage` |
+| WK-906 | ✅ | `data-coreperfect-rueckfrage` |
 | WK-907 | ⚠️ | nur bei Abstimmungsergebnissen |
 | WK-908 | ✅ | `Rueckweg` |
-| WK-909 | ✅ | webkern |
+| WK-909 | ✅ | coreperfect |
 | WK-910 | ✅ | `Auswahlfeld` |
 | WK-911 | ✅ | „Heute“ mit Zu-/Absage und Zu tun; „Heute automatisch erledigt“ für Vorstand und Geschäftsführung (`AutomatischErledigt`) |
 | WK-912 | ✅ | `Hauptmenue`, Test |
@@ -64,7 +64,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-915 | ✅ | Vorlagen, Duplizieren, Assistent |
 | WK-916 | ⚠️ | Leertexte vorhanden, der erste Schritt wird nicht überall angeboten |
 | WK-917 | entfällt | keine Eingabe durch Verschieben mit der Maus (bestätigt von Klaus am 22.12.2026) |
-| WK-918 | ✅ | Bausteine aus webkern |
+| WK-918 | ✅ | Bausteine aus coreperfect |
 | WK-919 | ✅ | nach dem Muster von VhsPerfekt |
 | WK-920 | entfällt | keine Notfälle mit automatischen Folgen (bestätigt von Klaus am 22.12.2026) |
 | WK-921 | ❌ | keine wählbare Ansprache |
@@ -75,13 +75,13 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | Nr. | Stand | Umsetzung / offen |
 |---|---|---|
 | WK-1001 | ✅ | `Datentabelle` auf 81 Seiten und Bausteinen, Ausnahmen festgelegt |
-| WK-1002 | ✅ | webkern |
+| WK-1002 | ✅ | coreperfect |
 | WK-1003 | ⚠️ | nur der Postausgang filtert in der Datenbank, alle anderen laden alles |
-| WK-1004 | ✅ | webkern |
+| WK-1004 | ✅ | coreperfect |
 | WK-1005 | ✅ | `Sammelergebnis` |
 | WK-1006 | ✅ | `Allessuche` |
 | WK-1007 | ✅ | liest über die Listen der Dienste, Tests |
-| WK-1008 | ✅ | `Webkern.Suche` |
+| WK-1008 | ✅ | `CorePerfect.Suche` |
 | WK-1009 | ✅ | `Tabellenprotokoll` |
 | WK-1010 | ✅ | `ImportDienst`, zurücknehmbar |
 | WK-1011 | ✅ | Kalender und Abo |
@@ -93,7 +93,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1101 | ⚠️ | Automatik schreibt Vorgänge, Übersicht des Tages auf der Startseite, alles im Änderungsprotokoll; am betroffenen Gegenstand nicht überall sichtbar |
 | WK-1102 | ⚠️ | Beitragslauf mit Freigabe; Automatiken nicht einzeln einstellbar |
 | WK-1103 | ⚠️ | Vorschau bei Beitrag, Einzug und Import; kein Trockenlauf |
-| WK-1104 | ⚠️ | Mail und Push über den Postausgang (`Webkern.Post`), Nachrichtentext nachlesbar; Architekturtest fehlt |
+| WK-1104 | ⚠️ | Mail und Push über den Postausgang (`CorePerfect.Post`), Nachrichtentext nachlesbar; Architekturtest fehlt |
 | WK-1105 | ✅ | `ScheinbareZustellung` und `Mail:Umleitung` |
 | WK-1106 | ⚠️ | Korb, Frist, Übernehmen, Vertretung bei Abwesenheit und Weitergabe bei Verzug ja; Aufgaben entstehen kaum aus Regeln |
 | WK-1107 | ⚠️ | Textvorlagen mit Platzhaltern und Vorschau nur für Rundschreiben |
@@ -119,7 +119,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1202 | ✅ | Test ohne Geheimnisse |
 | WK-1203 | ✅ | Ankündigung, Zurückstellen, Einschränken |
 | WK-1204 | ✅ | `AusgabeprotokollTests` |
-| WK-1205 | ✅ | `Pseudonym` aus webkern im Protokoll des Mailversands |
+| WK-1205 | ✅ | `Pseudonym` aus coreperfect im Protokoll des Mailversands |
 | WK-1206 | ✅ | Freigabe auch für Vertretungen, Zugriffsprotokoll |
 | WK-1207 | ✅ | `Aufbewahrungsfristen` |
 | WK-1208 | ⚠️ | Foto-Einwilligung wird nur im Antrag erfasst, kein Widerruf gefunden |
@@ -148,7 +148,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1401 | ⚠️ | angelegt, aber Prüfung mit Vorleseprogramm für fast alle Seiten offen |
 | WK-1402 | ⚠️ | 44 px und Handyansicht angelegt; geprüft bei 390 statt 360 px |
 | WK-1403 | ⚠️ | App, Mitteilungen, Feld und Einlass ohne Netz; Anwesenheit nur mit Netz |
-| WK-1404 | ✅ | webkern |
+| WK-1404 | ✅ | coreperfect |
 | WK-1405 | ❌ | kein Text läuft über `Texte` |
 | WK-1406 | ✅ | Variablen `--vp-…`, keine Inline-Stile gefunden |
 | WK-1407 | ✅ | `TeilhabeDienst`, Ermäßigungsgrund nur für die Kasse |
@@ -161,7 +161,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 |---|---|---|
 | WK-1501 | ✅ | `Satzungsregeln`, Vereinsprofil, „⚑ prüfen“ |
 | WK-1502 | ⚠️ | Schnittstellen und Mocks ja; der Name Challonge steht im Fachmodell |
-| WK-1503 | ✅ | iCalendar, SEPA, CAMT, `Webkern.Kalender` |
+| WK-1503 | ✅ | iCalendar, SEPA, CAMT, `CorePerfect.Kalender` |
 | WK-1504 | ✅ | Regeln rechnet Code |
 | WK-1505 | ⚠️ | Mitgliedsantrag ja; Shop, Karten und Läufe nicht |
 | WK-1506 | ❌ | kein Impressum, Datenschutzhinweis nur als Link im Antrag |
@@ -178,7 +178,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1601 | ✅ | durchgehend deutsch |
 | WK-1602 | ✅ | `docs/spezifikation` |
 | WK-1603 | ✅ | erfundene Vereine, Ziel nur lokal |
-| WK-1604 | ✅ | webkern wird durchgehend genutzt |
+| WK-1604 | ✅ | coreperfect wird durchgehend genutzt |
 | WK-1605 | ✅ | Aufbau wie gefordert |
 | WK-1606 | ✅ | Tests gegen PostgreSQL; ohne Datenbank werden sie mit Hinweis übersprungen |
 | WK-1607 | ✅ | Liste im Fahrplan |

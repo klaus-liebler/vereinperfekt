@@ -17,7 +17,7 @@
         <Dialogfenster Knopf="Absagen" Titel="Versammlung absagen">
             <form class="formular" @onsubmit="() => TunAsync(() => Dienst.AbsagenAsync(Id, absage))" @onsubmit:preventDefault>
                 <label>Grund der Absage <input maxlength="200" required @bind="absage" /></label>
-                <button type="submit" data-webkern-rueckfrage="Eingeladene mit Mailadresse bekommen Bescheid. Die Absage lässt sich nicht zurücknehmen." class="leise">Versammlung absagen</button>
+                <button type="submit" data-coreperfect-rueckfrage="Eingeladene mit Mailadresse bekommen Bescheid. Die Absage lässt sich nicht zurücknehmen." class="leise">Versammlung absagen</button>
             </form>
         </Dialogfenster>
         <Dialogfenster Knopf="Ändern" Titel="Versammlung ändern"><Versammlungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => TunAsync(() => Dienst.AendernAsync(Id, e))" /></Dialogfenster>

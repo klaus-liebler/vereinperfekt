@@ -4,7 +4,7 @@
 
 | Nr. | Modul | Kurzbeschreibung | Phase |
 | --- | --- | --- | --- |
-| 1 | [Identität, Konten und Rechte](module/01-identitaet-konten-und-rechte.md) | Anmeldung (webkern), Rollen je Bereich, Familienkonten | 0 |
+| 1 | [Identität, Konten und Rechte](module/01-identitaet-konten-und-rechte.md) | Anmeldung (coreperfect), Rollen je Bereich, Familienkonten | 0 |
 | 2 | [Mitglieder und Mitgliedschaft](module/02-mitglieder-und-mitgliedschaft.md) | bitemporale Stammdaten, Abteilungen, Ein-/Austritt, Online-Antrag | 0 |
 | 3 | [Beiträge und Finanzen](module/03-beitraege-und-finanzen.md) | Beitragsläufe, SEPA, Buchhaltung nach Sphären, Spenden, Kassenprüfung | 1 |
 | 4 | [Mitglieder-App und Kommunikation](module/04-mitglieder-app-und-kommunikation.md) | PWA, Push, Nachrichten, Kalender-Abo | 0 |

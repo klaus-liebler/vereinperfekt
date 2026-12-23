@@ -24,7 +24,7 @@ else if (m is { } b)
     var gueltig = b.Posten.Where(p => !p.Ungueltig).ToList();
     @if (rueckkehr is { } r) { <Zahlungsrueckkehr Stand="r" /> }
     else if (Neu is not null && meldung is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Diese Seite gehört Ihnen.@(b.Zahlweg == Zahlweg.Online && b.Offen.Count > 0 ? "" : " Den Link haben wir Ihnen auch gemailt.")</p> }
-    @if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status" data-coreperfect-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
     @if (fuehrt) { <p class="hinweis"><a href="shop/ausgabe?bestellung=@b.Id">Diese Bestellung ausgeben</a></p> }
 
@@ -63,7 +63,7 @@ else if (m is { } b)
         {
             <h2>Abholen</h2>
             <p>@b.Abholung</p>
-            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(Navigation.ToAbsoluteUri($"shop/bestellung/{Code}").AbsoluteUri)" alt="QR-Code dieser Seite, zum Vorzeigen bei der Abholung" width="200" height="200" /></p>
+            <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(Navigation.ToAbsoluteUri($"shop/bestellung/{Code}").AbsoluteUri)" alt="QR-Code dieser Seite, zum Vorzeigen bei der Abholung" width="200" height="200" /></p>
             <p class="fussnote">Bei der Abholung diesen Code zeigen oder den Namen sagen.</p>
         }
     }

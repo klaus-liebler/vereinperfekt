@@ -27,7 +27,7 @@ else if (m is { } a)
     {
         <p class="naechste-schritte" role="status">Danke, die Anmeldung ist da. Diese Seite gehört Ihnen; den Link haben wir Ihnen auch gemailt.</p>
     }
-    @if (meldung is not null) { <p class="hinweis" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
+    @if (meldung is not null) { <p class="hinweis" role="status" data-coreperfect-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
     @if (a.Starts.Count == 0) { <p>Es ist niemand mehr angemeldet.</p> }
     @foreach (var s in a.Starts)

@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Oberflaeche.Components;
+using CorePerfect.Oberflaeche.Components;
 
 namespace VereinPerfekt.Web.Components.Layout;
 

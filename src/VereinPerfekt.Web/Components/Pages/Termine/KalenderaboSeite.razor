@@ -44,7 +44,7 @@ else if (aktivSeit is { } seit)
     <button type="button" @onclick="ErzeugenAsync">@(aktivSeit is null ? "Kalender-Link erzeugen" : "Neuen Link erzeugen (alter wird ungültig)")</button>
     @if (aktivSeit is not null)
     {
-        <button type="button" data-webkern-rueckfrage="Handys und Kalender, die den Link nutzen, bekommen keine Termine mehr. Danach geht es nur mit einem neuen Link." class="leise" @onclick="WiderrufenAsync">Link sperren</button>
+        <button type="button" data-coreperfect-rueckfrage="Handys und Kalender, die den Link nutzen, bekommen keine Termine mehr. Danach geht es nur mit einem neuen Link." class="leise" @onclick="WiderrufenAsync">Link sperren</button>
     }
 </div>
 

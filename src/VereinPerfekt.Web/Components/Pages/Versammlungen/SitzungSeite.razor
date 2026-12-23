@@ -11,7 +11,7 @@
 
 @* Während der Versammlung: Check-in und Abstimmen für alle, dazu Leitung und Protokoll (UC-1203 bis UC-1206). *@
 <PageTitle>@(a?.Name ?? "Versammlung") – VereinPerfekt</PageTitle>
-<p class="zurueck"><a data-webkern-zurueck href="versammlungen/@Id">Tagesordnung und Einladung</a></p>
+<p class="zurueck"><a data-coreperfect-zurueck href="versammlungen/@Id">Tagesordnung und Einladung</a></p>
 <h1>@(a?.Name ?? "Versammlung")</h1>
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
@@ -87,7 +87,7 @@
     @if (a.Einlasscode is { } einlass)
     {
         <details open="@(a.Stand == Versammlungsstand.Eingeladen)"><summary>QR-Code für den Check-in</summary>
-            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{Navigation.BaseUri}versammlungen/{Id}/sitzung?code={einlass}")" alt="QR-Code für den Check-in" width="200" height="200" /></p>
+            <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri($"{Navigation.BaseUri}versammlungen/{Id}/sitzung?code={einlass}")" alt="QR-Code für den Check-in" width="200" height="200" /></p>
             <p>Code zum Abtippen: <strong>@einlass</strong></p>
         </details>
         <Dialogfenster Klasse="leise"><Kopf>Anwesende (@a.Anwesende.Count)</Kopf><ChildContent>
@@ -171,7 +171,7 @@
         </Dialogfenster>
         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SchliessenAsync(Id, vertagen))" @onsubmit:preventDefault>
             <label class="auswahl"><input type="checkbox" @bind="vertagen" /> Offene Punkte auf die nächste Versammlung vertagen</label>
-            <button type="submit" data-webkern-rueckfrage="Danach lässt sich nicht mehr abstimmen und niemand mehr eintragen.">Versammlung schließen</button>
+            <button type="submit" data-coreperfect-rueckfrage="Danach lässt sich nicht mehr abstimmen und niemand mehr eintragen.">Versammlung schließen</button>
         </form>
     }
 }

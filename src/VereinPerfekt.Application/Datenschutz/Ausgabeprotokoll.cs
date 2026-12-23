@@ -5,7 +5,7 @@ namespace VereinPerfekt.Application.Datenschutz;
 
 /// <summary>
 /// Hält fest, dass Personendaten das System verlassen haben (FA-225, Klaus 21.12.2026): wer, wann, welche Liste oder Datei, wie viele Zeilen,
-/// welche Spalten, mit welcher Auswahl. Die Datei selbst wird nicht aufbewahrt. Tabellen melden sich über <c>IAusgabeprotokoll</c> aus webkern,
+/// welche Spalten, mit welcher Auswahl. Die Datei selbst wird nicht aufbewahrt. Tabellen melden sich über <c>IAusgabeprotokoll</c> aus coreperfect,
 /// Dateien über <c>TeilhabeDateien.AntwortenAsync</c>; beide kommen hier an, sodass kein Export es vergessen kann.
 /// </summary>
 public sealed class Ausgabeprotokoll(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)

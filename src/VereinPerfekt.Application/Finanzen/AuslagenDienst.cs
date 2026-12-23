@@ -7,13 +7,13 @@ using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Auslagen;
+using CorePerfect.Auslagen;
 
 namespace VereinPerfekt.Application.Finanzen;
 
 /// <summary>
 /// Auslagen (UC-304, UC-309, FA-309): jede angemeldete Person reicht mit Belegfoto ein, eine zweite gibt frei, die Kasse überweist zusammen mit den
-/// Abrechnungen (<see cref="AbrechnungsDienst"/>) oder zahlt bar aus. Regeln und Oberfläche kommen aus webkern.
+/// Abrechnungen (<see cref="AbrechnungsDienst"/>) oder zahlt bar aus. Regeln und Oberfläche kommen aus coreperfect.
 /// </summary>
 public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BuchhaltungsDienst buchhaltung, Postausgang postausgang) : IAuslagenquelle
 {

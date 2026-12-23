@@ -6,7 +6,7 @@ using VereinPerfekt.Domain.Ablage;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Ablage;
+using CorePerfect.Ablage;
 
 namespace VereinPerfekt.Application.Ablage;
 

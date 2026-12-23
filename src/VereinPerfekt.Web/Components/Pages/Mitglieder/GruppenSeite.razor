@@ -162,7 +162,7 @@
                     <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AufloesenAsync(w.Id, letzterTag, beenden))" @onsubmit:preventDefault>
                         <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label>
                         <label class="auswahl"><input type="checkbox" @bind="beenden" /> Mitgliedschaften und Leitungen dort enden mit</label>
-                        <button type="submit" class="leise" data-webkern-rueckfrage="@($"{w.Name} wird aufgelöst.")">Auflösen</button>
+                        <button type="submit" class="leise" data-coreperfect-rueckfrage="@($"{w.Name} wird aufgelöst.")">Auflösen</button>
                     </form>
                     break;
             }

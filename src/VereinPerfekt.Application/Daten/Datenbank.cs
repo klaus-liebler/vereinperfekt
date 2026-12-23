@@ -11,7 +11,7 @@ namespace VereinPerfekt.Application.Daten;
 /// PostgreSQL-Besonderheiten (Ausschlussbedingungen, Collation) ergänzt die Infrastruktur.
 /// </summary>
 public abstract class Datenbank(DbContextOptions optionen)
-    : Microsoft.AspNetCore.Identity.EntityFrameworkCore.IdentityUserContext<Webkern.Sicherheit.Anmeldekonto, Guid,
+    : Microsoft.AspNetCore.Identity.EntityFrameworkCore.IdentityUserContext<CorePerfect.Sicherheit.Anmeldekonto, Guid,
         IdentityUserClaim<Guid>, IdentityUserLogin<Guid>, IdentityUserToken<Guid>, IdentityUserPasskey<Guid>>(optionen)
 {
     public static IReadOnlyList<Type> Entitaetstypen { get; } = typeof(Vorgang).Assembly.GetTypes()
@@ -105,8 +105,8 @@ public abstract class Datenbank(DbContextOptions optionen)
     protected override void OnModelCreating(ModelBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        base.OnModelCreating(builder);   // ASP.NET Core Identity (Baustein „Anmeldung“ aus webkern)
-        Webkern.Sicherheit.AnmeldeModell.Konfigurieren(builder);
+        base.OnModelCreating(builder);   // ASP.NET Core Identity (Baustein „Anmeldung“ aus coreperfect)
+        CorePerfect.Sicherheit.AnmeldeModell.Konfigurieren(builder);
         foreach (var typ in Entitaetstypen)
         {
             var e = builder.Entity(typ);

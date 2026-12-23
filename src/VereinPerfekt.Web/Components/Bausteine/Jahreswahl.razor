@@ -1,5 +1,5 @@
 @* Blättern zwischen Jahren. *@
-<div class="webkern-filtergruppe" role="group" aria-label="Jahr">
+<div class="coreperfect-filtergruppe" role="group" aria-label="Jahr">
     <button type="button" aria-label="Vorheriges Jahr, @(Jahr - 1)" disabled="@(Jahr <= 2000)" @onclick="() => JahrChanged.InvokeAsync(Jahr - 1)">‹ @(Jahr - 1)</button>
     <button type="button" aria-pressed="true">@Jahr</button>
     <button type="button" aria-label="Nächstes Jahr, @(Jahr + 1)" disabled="@(Jahr >= Bis)" @onclick="() => JahrChanged.InvokeAsync(Jahr + 1)">@(Jahr + 1) ›</button>

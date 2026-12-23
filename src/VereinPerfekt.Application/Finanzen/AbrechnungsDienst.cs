@@ -10,8 +10,8 @@ using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Kalender;
-using Webkern.Zahlungen;
+using CorePerfect.Kalender;
+using CorePerfect.Zahlungen;
 
 namespace VereinPerfekt.Application.Finanzen;
 
@@ -65,7 +65,7 @@ public sealed record Auszahlungszeile(Guid Id, DateOnly Ausfuehrung, int Zahlung
 
 /// <param name="OhneKonto">Freigegeben, aber ohne Bankverbindung.</param>
 /// <param name="Auslagen">Freigegebene Auslagen, noch nicht überwiesen oder bar erstattet.</param>
-public sealed record Auszahlungsansicht(Freigabe Fuehren, IReadOnlyList<Abrechnungszeile> Bereit, IReadOnlyList<Webkern.Auslagen.Auslagenzeile> Auslagen, IReadOnlyList<string> OhneKonto, IReadOnlyList<Auszahlungszeile> Auszahlungen, IReadOnlyList<DateOnly> Minijobmonate);
+public sealed record Auszahlungsansicht(Freigabe Fuehren, IReadOnlyList<Abrechnungszeile> Bereit, IReadOnlyList<CorePerfect.Auslagen.Auslagenzeile> Auslagen, IReadOnlyList<string> OhneKonto, IReadOnlyList<Auszahlungszeile> Auszahlungen, IReadOnlyList<DateOnly> Minijobmonate);
 
 /// <summary>
 /// Monatsabrechnung der Übungsleitungen (UC-1902, UC-1903): Stunden aus der Anwesenheit, Freigabe durch eine zweite Person, Überweisung als Datei für die

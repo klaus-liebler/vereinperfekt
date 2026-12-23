@@ -20,7 +20,7 @@
             <Spalte Titel="Vielleicht doppelt" Kennung="doppelt" Wert="@(o => o.Doppelt.Count == 0 ? null : string.Join(", ", o.Doppelt.Select(x => x.Name)))" />
             <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="o">
                 <Aktionsmenue Beschriftung="@($"Aktionen für {o.Name}")">
-                    <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="umbenennen" @onclick="() => Bearbeiten(o)">Umbenennen</button>
+                    <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="umbenennen" @onclick="() => Bearbeiten(o)">Umbenennen</button>
                     <button type="button" @onclick="() => ZusammenfuehrenOeffnen(o)">Zusammenführen …</button>
                 </Aktionsmenue>
             </Spalte>
@@ -47,7 +47,7 @@
                 @if (vorschau is { } v)
                 {
                     <Zusammenfuehrungsansicht Vorschau="v" />
-                    <button type="submit" class="knopf" data-webkern-rueckfrage="@($"„{v.Doppelt}“ in „{v.Bleibt}“ aufgehen lassen?")">Zusammenführen</button>
+                    <button type="submit" class="knopf" data-coreperfect-rueckfrage="@($"„{v.Doppelt}“ in „{v.Bleibt}“ aufgehen lassen?")">Zusammenführen</button>
                 }
             </form>
         </Dialogfenster>

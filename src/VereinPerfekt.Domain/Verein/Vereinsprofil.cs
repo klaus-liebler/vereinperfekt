@@ -1,5 +1,5 @@
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Kalender;
+using CorePerfect.Kalender;
 
 namespace VereinPerfekt.Domain.Verein;
 

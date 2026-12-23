@@ -39,7 +39,7 @@
                 <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="k">
                     <Aktionsmenue Beschriftung="@($"Aktionen für {k.Merkmal.Name}")">
                         @if (k.Merkmal.Typ == Merkmalstyp.Auswahl) { <button type="button" @onclick="() => dialog = k.Merkmal.Id">Werte ändern</button> }
-                        <button type="button" data-webkern-rueckfrage="Das Merkmal verschwindet bei allen Räumen." @onclick="() => AusfuehrenAsync(() => Dienst.MerkmalBeendenAsync(k.Merkmal.Id))">Bei allen Räumen entfernen</button>
+                        <button type="button" data-coreperfect-rueckfrage="Das Merkmal verschwindet bei allen Räumen." @onclick="() => AusfuehrenAsync(() => Dienst.MerkmalBeendenAsync(k.Merkmal.Id))">Bei allen Räumen entfernen</button>
                     </Aktionsmenue>
                 </Spalte>
             }
@@ -62,7 +62,7 @@
     private Merkmalstyp typ;
 
     private RenderFragment<Tabellenauswahl<Merkmalzeile>> Sammelaktionen => a =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="@(a.Anzahl == 1 ? "Das Merkmal verschwindet" : $"{a.Anzahl} Merkmale verschwinden") bei allen Räumen." @onclick="@(() => SammelnAsync(a, id => Dienst.MerkmalBeendenAsync(id), n => $"Entfernt: {n}."))">Bei allen Räumen entfernen</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="@(a.Anzahl == 1 ? "Das Merkmal verschwindet" : $"{a.Anzahl} Merkmale verschwinden") bei allen Räumen." @onclick="@(() => SammelnAsync(a, id => Dienst.MerkmalBeendenAsync(id), n => $"Entfernt: {n}."))">Bei allen Räumen entfernen</button>;
 
     private static string Art(Merkmalstyp t) => t switch
     {

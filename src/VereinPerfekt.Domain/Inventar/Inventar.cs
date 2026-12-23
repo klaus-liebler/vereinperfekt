@@ -49,7 +49,7 @@ public class Inventarstueck : BeendbarerArbeitsdatensatz
     public int Nummer { get; set; }
 
     /// <summary>Öffentlicher Code auf dem Etikett mit QR-Code (<c>/o/{code}</c>); kein Geheimnis und kein Recht.</summary>
-    public string Code { get; set; } = Webkern.Ressourcen.Objektcode.Neu();
+    public string Code { get; set; } = CorePerfect.Ressourcen.Objektcode.Neu();
 
     public string Bezeichnung { get; set; } = string.Empty;
 

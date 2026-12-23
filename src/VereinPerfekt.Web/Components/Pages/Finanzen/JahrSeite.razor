@@ -38,7 +38,7 @@
                     <Spalte Titel="Einnahmen" Wert="z => z.EinnahmenCent / 100m" Text="z => Betrag(z.EinnahmenCent)" Zahl />
                     <Spalte Titel="Ausgaben" Wert="z => -z.AusgabenCent / 100m" Text="z => Betrag(-z.AusgabenCent)" Zahl />
                 </Spalten>
-                <Fuss><tr><th scope="row">Ergebnis @Geld.Text(u.Ergebnis(sphaere))</th><td class="webkern-zahl">@Betrag(zeilen.Sum(z => z.EinnahmenCent))</td><td class="webkern-zahl">@Betrag(-zeilen.Sum(z => z.AusgabenCent))</td></tr></Fuss>
+                <Fuss><tr><th scope="row">Ergebnis @Geld.Text(u.Ergebnis(sphaere))</th><td class="coreperfect-zahl">@Betrag(zeilen.Sum(z => z.EinnahmenCent))</td><td class="coreperfect-zahl">@Betrag(-zeilen.Sum(z => z.AusgabenCent))</td></tr></Fuss>
             </Datentabelle>
         </Abschnitt>
     }

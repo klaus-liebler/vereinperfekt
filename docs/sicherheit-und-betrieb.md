@@ -1,9 +1,9 @@
 # VereinPerfekt – Sicherheit und Betrieb
 
-> Zielbild, Anforderungen und Präsentation für alle Systeme stehen in webkern:
-> [Zielbild](https://github.com/klaus-liebler/webkern/blob/main/docs/sicherheit-und-betrieb/zielbild.md) ·
-> [Anforderungen](https://github.com/klaus-liebler/webkern/blob/main/docs/sicherheit-und-betrieb/anforderungen.md) ·
-> [Präsentation (PDF)](https://github.com/klaus-liebler/webkern/blob/main/docs/praesentation/sicherheit-datenschutz-betrieb/sicherheit-datenschutz-betrieb.pdf)
+> Zielbild, Anforderungen und Präsentation für alle Systeme stehen in coreperfect:
+> [Zielbild](https://github.com/klaus-liebler/coreperfect/blob/main/docs/sicherheit-und-betrieb/zielbild.md) ·
+> [Anforderungen](https://github.com/klaus-liebler/coreperfect/blob/main/docs/sicherheit-und-betrieb/anforderungen.md) ·
+> [Präsentation (PDF)](https://github.com/klaus-liebler/coreperfect/blob/main/docs/praesentation/sicherheit-datenschutz-betrieb/sicherheit-datenschutz-betrieb.pdf)
 > Diese Seite nennt nur, was in VereinPerfekt anders ist, und wie weit das Zielbild umgesetzt ist.
 
 ## Systemprofil
@@ -11,7 +11,7 @@
 | Punkt | In VereinPerfekt |
 |---|---|
 | Öffentliche Teile (WK-106) | Mitgliedsantrag samt Einbettung, Turniermeldung, Monitor, Live-Seite, Feld, Einlass, Medienpult, Läufe, Karten, Shop, Spenden, Service, Mangel melden, Verlustmeldung, Kalender-Abo, Zahlungsmeldung |
-| Typischer Identitätsdienst | keiner; Passwort und Passkey. OIDC und SAML über webkern möglich |
+| Typischer Identitätsdienst | keiner; Passwort und Passkey. OIDC und SAML über coreperfect möglich |
 | Privilegierte Rollen (zweiter Faktor Pflicht, WK-308) | Vorstand, Geschäftsführung, Kasse, Kassenprüfung, Systemverwaltung, Inklusions- und Kinderschutzbeauftragte |
 | Vier-Augen-Schritte (WK-314) | Beitragslauf, Abrechnung von Vergütungen |
 | Mandanten (WK-402) | eine Instanz und Datenbank je Verein |
@@ -22,8 +22,8 @@
 ## Ist-Stand
 
 Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Repository (nicht mit einem laufenden Server).
-✅ umgesetzt · ⚠️ teilweise · ❌ nicht umgesetzt · entfällt. Alle übrigen Nummern: [webkern-anforderungen.md](webkern-anforderungen.md).
-„Kit“ ist das Deploy-Kit aus webkern.
+✅ umgesetzt · ⚠️ teilweise · ❌ nicht umgesetzt · entfällt. Alle übrigen Nummern: [coreperfect-anforderungen.md](coreperfect-anforderungen.md).
+„Kit“ ist das Deploy-Kit aus coreperfect.
 
 ### 1. Infrastruktur
 
@@ -34,7 +34,7 @@ Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Reposit
 | WK-103 | ✅ | Kit, nur 127.0.0.1 |
 | WK-104 | ✅ | `Proxy.cs`, `Proxy:Netze`, `PathBase` |
 | WK-105 | ✅ | `deploy/server/nginx` und Kit |
-| WK-106 | ❌ | kein Schalter `Sicherheit:VerwaltungNetze`, auch nicht in webkern |
+| WK-106 | ❌ | kein Schalter `Sicherheit:VerwaltungNetze`, auch nicht in coreperfect |
 | WK-107 | ✅ | keine Telemetrie im Code gefunden; ausgehend nur eingerichtete Ziele. Demo-Musik lädt der Server, wenn nicht abgeschaltet |
 
 ### 2. Webschutz
@@ -42,9 +42,9 @@ Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Reposit
 | Nr. | Stand | Umsetzung / offen |
 |---|---|---|
 | WK-201 | ⚠️ | `UseHsts` nur ohne Pfad-Basis; unter einem Pfad bleibt es dem Webserver überlassen, die Kit-Vorlage setzt es nicht |
-| WK-202 | ✅ | `UseSicherheitsheader` aus webkern, Tests gegen Inline-Skripte |
+| WK-202 | ✅ | `UseSicherheitsheader` aus coreperfect, Tests gegen Inline-Skripte |
 | WK-203 | ✅ | `Abrufgrenzen` mit eigenen Grenzen für Formulare, Geräte vor Ort und Live-Seiten; ein Test meldet Seiten ohne Grenze |
-| WK-204 | ✅ | webkern |
+| WK-204 | ✅ | coreperfect |
 | WK-205 | ⚠️ | EF Core durchgehend; die Schnittstellen für Feld, Regie, Einlass und Antrag schalten Antiforgery bewusst ab (Code im Link statt Sitzung) |
 | WK-206 | ✅ | Dateisignatur, CSV ohne Formeln, CAMT ohne DTD |
 | WK-207 | ⚠️ | Proxy-Vorlage mit Größenlimit; TLS-Block kommt vom vorhandenen Server |
@@ -53,16 +53,16 @@ Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Reposit
 
 | Nr. | Stand | Umsetzung / offen |
 |---|---|---|
-| WK-301 | ✅ | webkern |
-| WK-302 | ✅ | webkern |
-| WK-303 | ✅ | webkern, hier nicht erprobt |
-| WK-304 | ✅ | webkern, hier nicht erprobt |
+| WK-301 | ✅ | coreperfect |
+| WK-302 | ✅ | coreperfect |
+| WK-303 | ✅ | coreperfect, hier nicht erprobt |
+| WK-304 | ✅ | coreperfect, hier nicht erprobt |
 | WK-305 | ✅ | mindestens 12 Zeichen; Links verfallen und gelten einmal |
-| WK-306 | ✅ | webkern, 5 Versuche, 15 Minuten |
-| WK-307 | ⚠️ | TOTP vorhanden; für Verschlüsselung des Geheimnisses und Hash der Wiederherstellungscodes gibt es in webkern keinen Code, es gilt das Standardverhalten von Identity |
+| WK-306 | ✅ | coreperfect, 5 Versuche, 15 Minuten |
+| WK-307 | ⚠️ | TOTP vorhanden; für Verschlüsselung des Geheimnisses und Hash der Wiederherstellungscodes gibt es in coreperfect keinen Code, es gilt das Standardverhalten von Identity |
 | WK-308 | ✅ | `PflichtZumZweitenFaktor` in der Brücke, getestet |
-| WK-309 | ✅ | webkern |
-| WK-310 | ✅ | webkern, hier nicht erprobt |
+| WK-309 | ✅ | coreperfect |
+| WK-310 | ✅ | coreperfect, hier nicht erprobt |
 | WK-311 | ✅ | Prüfung des Sicherheitsstempels jede Minute |
 | WK-312 | ⚠️ | Testanmeldung nur in Entwicklung und Lerninstanz; Demodaten sind in der Servervorlage eingeschaltet |
 | WK-313 | ✅ | Rechteprüfung in den Diensten (`Freigabe`) |
@@ -96,8 +96,8 @@ Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Reposit
 | WK-504 | ⚠️ | Prüfsumme ja; Stückliste fehlt, weil CycloneDX im Repository nicht eingerichtet ist |
 | WK-505 | ❌ | keine CI im Repository |
 | WK-506 | ⚠️ | Logs ins Journal; kein `Betrieb:Logformat` |
-| WK-507 | ❌ | fehlt, auch in webkern |
-| WK-508 | ❌ | fehlt, auch in webkern |
+| WK-507 | ❌ | fehlt, auch in coreperfect |
+| WK-508 | ❌ | fehlt, auch in coreperfect |
 | WK-509 | ⚠️ | nur `/gesund` mit Datenbankprüfung |
 | WK-510 | ❌ | keine Meldung der Lockerungen beim Start, kein Bericht |
 | WK-511 | ✅ | gemeinsames Kit |
@@ -107,12 +107,12 @@ Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Reposit
 | Nr. | Stand | Umsetzung / offen |
 |---|---|---|
 | WK-601 | ⚠️ | `Sicherheitsereignis` getrennt gespeichert, aber ohne Hash-Kette und Kettenprüfung |
-| WK-602 | ❌ | fehlt, auch in webkern |
+| WK-602 | ❌ | fehlt, auch in coreperfect |
 | WK-603 | ❌ | keine Rolle „Revision“ |
-| WK-604 | ❌ | fehlt, auch in webkern |
+| WK-604 | ❌ | fehlt, auch in coreperfect |
 | WK-605 | ❌ | keine erzeugte Matrix, obwohl FA-105 sie verlangt |
 | WK-606 | ✅ | Kit (`pruefer-konto.sh`) |
-| WK-607 | ❌ | fehlt, auch in webkern |
+| WK-607 | ❌ | fehlt, auch in coreperfect |
 | WK-608 | ❌ | keine Unterlagen im Repository |
 
 ## Lücken

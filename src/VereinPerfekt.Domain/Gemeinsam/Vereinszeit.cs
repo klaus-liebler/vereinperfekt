@@ -1,8 +1,8 @@
-using Webkern.Kalender;
+using CorePerfect.Kalender;
 
 namespace VereinPerfekt.Domain.Gemeinsam;
 
-/// <summary>Zeitzone des Vereins: Speicherung in UTC, Anzeige in Europe/Berlin (Q-12). Die Umrechnung steht in webkern.</summary>
+/// <summary>Zeitzone des Vereins: Speicherung in UTC, Anzeige in Europe/Berlin (Q-12). Die Umrechnung steht in coreperfect.</summary>
 public static class Vereinszeit
 {
     private static readonly Ortszeit Ort = Ortszeit.Finden("Europe/Berlin");

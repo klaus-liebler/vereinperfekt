@@ -1,7 +1,7 @@
 # VereinPerfekt – Architektur
 
 Stand: 20.12.2026 · Entwurf 1. Grundlage ist die Architektur von VhsPerfekt, SchulPerfekt und FraktionPerfekt; gemeinsame Bausteine
-kommen aus webkern (Git-Submodul `extern/webkern`).
+kommen aus coreperfect (Git-Submodul `extern/coreperfect`).
 
 ## Technik-Stack
 
@@ -9,7 +9,7 @@ kommen aus webkern (Git-Submodul `extern/webkern`).
 | --- | --- | --- |
 | Laufzeit | .NET 11, C# latest, Nullable, Warnungen als Fehler | ✅ |
 | Oberfläche | ASP.NET Core Blazor Web App (SSR + InteractiveServer) mit Radzen; Handy-Seiten statisch gerendert, Live-Ansichten (Turnier, Monitor) interaktiv | ◐ Grundgerüst |
-| Gemeinsame Bausteine | `Webkern.Oberflaeche` (Befehlssuche, Alt+Nummer, Kürzelübersicht), später `Webkern.Sicherheit` (Anmeldung, Webschutz) und Deploy-Kit | ◐ Befehlssuche eingebunden |
+| Gemeinsame Bausteine | `CorePerfect.Oberflaeche` (Befehlssuche, Alt+Nummer, Kürzelübersicht), später `CorePerfect.Sicherheit` (Anmeldung, Webschutz) und Deploy-Kit | ◐ Befehlssuche eingebunden |
 | Datenbank | EF Core + PostgreSQL 17 (Npgsql), Datenregeln aus VhsPerfekt (bitemporal, normalisiert, UUIDv7, `date`/`timestamptz`, ICU-Collation `DIN5007_2`, pg_trgm) | ⏳ I1 |
 | Hintergrundjobs | Quartz.NET: Postausgang, Beitragsläufe, Fristen, Erinnerungen, Fremdergebnisse | ⏳ |
 | Echtzeit | Blazor Server (SignalR) für Live-Erfassung und Monitor; Ereignis je Turnier | ◐ im Speicher |
@@ -31,7 +31,7 @@ src/VereinPerfekt.Infrastructure  PostgreSQL (Ausschlussbedingungen, DIN-5007-Co
 src/VereinPerfekt.Adapters.Mocks  Mocks ohne Versand (heute: Zustellung; später Zahlung, Ergebnisquellen, Bank)
 src/VereinPerfekt.Web             Blazor-Seiten, Monitor, öffentliche Seiten, Web-Komponenten
 tests/VereinPerfekt.*.Tests       je Schicht
-extern/webkern                    gemeinsame Bausteine (Submodul)
+extern/coreperfect                    gemeinsame Bausteine (Submodul)
 docs/spezifikation                führende Spezifikation
 ```
 
@@ -149,7 +149,7 @@ eigene Tabelle: Minuten und Cent in einer Spalte würden ihre Bedeutung je Zeile
 `Zahlung` ist die einzige Geldbewegung (positiv oder negativ). Ob eine Forderung offen, im Einzug, zurückgegeben oder bezahlt ist, ob eine
 Lastschrift die erste ist und ob ein Mandat verfallen ist, wird daraus berechnet. Festgeschrieben ist der Betrag der Lastschrift, weil die Bank genau
 diesen bekommen hat. Der zweite Weg zur Forderung (`Zahlung.ForderungId` neben `LastschriftId`) ist nötig, weil Überweisungen keine Lastschrift haben.
-Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stammt aus VhsPerfekt und wäre ein Kandidat für webkern.
+Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stammt aus VhsPerfekt und wäre ein Kandidat für coreperfect.
 
 **Kontoauszug:** `CamtDatei` liest, `Zuordnungsvorschlaege` rechnet ohne Datenbank, `KontoauszugDienst` bucht. `Kontoauszug` mit `Kontoumsatz` hält, was die
 Bank geliefert hat. `Umsatzzuordnung` verbindet einen Umsatz mit den Zahlungen darin, jede Zahlung mit höchstens einem Umsatz. Ob ein Umsatz erledigt ist,
@@ -161,7 +161,7 @@ nur an der `Buchungskategorie`. Berechnet werden Bestand, Nummer im Kassenbuch u
 Umbuchungen vom Tag der Bank abweichen kann, und der erwartete Bestand im `Kassensturz`, weil am selben Tag weitere Buchungen folgen können. Alles läuft unter
 der Sperre des Zahlungsverkehrs. `Dateiformat` (PDF, JPEG, PNG) gilt für Belege und Notfallpläne.
 
-**Jahresplan:** `PlanungsDienst`; gerechnet wird in `Webkern.Planung`. `Planfassung` (Jahr, Nummer, Beschluss) mit `Planposten`, höchstens ein Entwurf je Jahr. Ein Posten hat
+**Jahresplan:** `PlanungsDienst`; gerechnet wird in `CorePerfect.Planung`. `Planfassung` (Jahr, Nummer, Beschluss) mit `Planposten`, höchstens ein Entwurf je Jahr. Ein Posten hat
 eine Buchungskategorie oder eine `Zahlungsquelle`, weil Zahlungen auf Rechnungen keine Kategorie tragen. `Geldfluss` liest Buchungen und Zahlungen für Cockpit und
 Jahresübersicht. `Vormerkung` ist offen, solange keine gültige Buchung daran hängt; weitere offene Beträge liefern `IVormerkungsquelle`n, bisher `Auslagenvormerkung`.
 Welche Fassung gilt, Rest und Voraussicht werden berechnet.
@@ -233,7 +233,7 @@ mit Überschrift für die Auskunft und Umgang beim Anonymisieren (löschen, schw
 dass jede Spalte, die auf `Person` zeigt, dort steht und dass alles, was auf eine zu löschende Zeile zeigt, mitgeht. Die Auskunft liest generisch über
 diese Liste und löst Verweise auf Namen auf. Anonymisieren ist die zweite Ausnahme vom Löschverbot: `Datenbank.Datenschutzloeschung` erlaubt dem
 `Zeitlichkeitswaechter` für genau ein Speichern, Versionen zu löschen und Spalten zu leeren; danach gilt die Regel wieder. Name und Geburtsdatum werden
-als neue Version ersetzt (Jahrgang bleibt für die Statistik), die Tatsache steht in `Datenschutzschritt` (Ereignis, Art eingeschränkt, anonymisiert, angekündigt oder zurückgestellt; `Termin` ist der geplante Tag bzw. die Wiedervorlage). Den Plan der Automatik (FA-224) rechnet `DatenschutzDienst` jedes Mal aus diesen Schritten und der Frist; gespeichert wird nur, was geschah. Ausgaben von Personendaten (FA-225) stehen nur als `Vorgang` der Art „Daten ausgegeben“ (keine eigene Tabelle); `Ausgabeprotokoll` ist die eine Stelle, über die Tabellen (webkern `IAusgabeprotokoll`) und Datei-Endpunkte schreiben. Das Änderungsprotokoll (`Aenderungsprotokoll`, FA-216/FA-226) liest aus dem EF-Modell alle Spalten, die auf `Vorgang` zeigen, und zählt sie in einer Abfrage; Zurücknehmen geht nur bei rein bitemporalen Vorgängen und verlässt sich auf die Ausschlussbedingung, die eine Überschneidung mit späteren Angaben abweist. Vorgänge, die mehr berühren, nimmt ein `IFachlicheRuecknahme` ihrer Art zurück; das Protokoll bietet sie dann wie gewohnt an. **Zusammenführen doppelter Einträge** (FA-232, Klaus 22.12.2026) ist die dritte Ausnahme, hier von „Ereignisse und Stammsätze sind unveränderlich“: `Kern/Umhaengen` hängt alle Verweise (aus dem Modell) vom doppelten auf den bleibenden Eintrag um, bitemporale Sätze als neue Version (Erfassungsart Korrektur), Arbeitsdaten mit Vorgang, Ereignisse und Stammsätze per SQL in der Zeile. Jede umgehängte Zeile steht als `Umhaengung` (Ereignis) am Vorgang, so lässt sich genau zurücknehmen. Was am bleibenden Eintrag eine Eindeutigkeit verletzen würde (z. B. beide haben ein Wappen), bleibt beim doppelten und wird genannt. Der doppelte Eintrag endet (`BeendetDurchId`) und zeigt mit `ZusammengefuehrtInId` auf den bleibenden; `OrganisationsDienst.FindenOderAnlegenAsync` folgt dem, damit eine Meldung unter dem alten Namen den bleibenden findet. Für **Personen** (FA-233) gilt dasselbe Verfahren: Vergleich, Lücken und Ansichten kommen aus `Webkern.Personen` (WK-817), Tabellen und Überführen aus VereinPerfekt (`DublettenDienst`, Regeln je Tabelle). Statt am Stammsatz steht das Ergebnis in `Dublettenentscheidung` (Arbeitsdaten: verschieden oder zusammengeführt, je Paar höchstens eine geltende). Bitemporale Sätze füllen nur die Zeiten, die beim bleibenden leer sind; an die Person gebundene Geheimtexte werden dabei neu verschlüsselt. Namen von Resten beim doppelten Eintrag löst `Personenverbleib` auf. Sperren von Zugängen gibt es zweimal mit klarer Aufgabe: die technische Sperre der Anmeldung (webkern, Identity) und die fachliche `Zugangssperre` (bitemporal), die VereinPerfekt liest; webkern meldet jede Sperre über `IAnmeldeBruecke.GesperrtAsync`, damit beide gleich bleiben. Einschränken (FA-222) löscht wie Anonymisieren, schwärzt aber nicht und behält Name und Anschrift. Der Mitgliedsantrag zeigt auf keine Person; ihn finden beide über `Antragsentscheidung.PersonId` und löschen ihn ganz (`AntragDienst.AntraegeLoeschenAsync`). Geschwärzt wird mit `null`, wo die Spalte es erlaubt, sonst leer.
+als neue Version ersetzt (Jahrgang bleibt für die Statistik), die Tatsache steht in `Datenschutzschritt` (Ereignis, Art eingeschränkt, anonymisiert, angekündigt oder zurückgestellt; `Termin` ist der geplante Tag bzw. die Wiedervorlage). Den Plan der Automatik (FA-224) rechnet `DatenschutzDienst` jedes Mal aus diesen Schritten und der Frist; gespeichert wird nur, was geschah. Ausgaben von Personendaten (FA-225) stehen nur als `Vorgang` der Art „Daten ausgegeben“ (keine eigene Tabelle); `Ausgabeprotokoll` ist die eine Stelle, über die Tabellen (coreperfect `IAusgabeprotokoll`) und Datei-Endpunkte schreiben. Das Änderungsprotokoll (`Aenderungsprotokoll`, FA-216/FA-226) liest aus dem EF-Modell alle Spalten, die auf `Vorgang` zeigen, und zählt sie in einer Abfrage; Zurücknehmen geht nur bei rein bitemporalen Vorgängen und verlässt sich auf die Ausschlussbedingung, die eine Überschneidung mit späteren Angaben abweist. Vorgänge, die mehr berühren, nimmt ein `IFachlicheRuecknahme` ihrer Art zurück; das Protokoll bietet sie dann wie gewohnt an. **Zusammenführen doppelter Einträge** (FA-232, Klaus 22.12.2026) ist die dritte Ausnahme, hier von „Ereignisse und Stammsätze sind unveränderlich“: `Kern/Umhaengen` hängt alle Verweise (aus dem Modell) vom doppelten auf den bleibenden Eintrag um, bitemporale Sätze als neue Version (Erfassungsart Korrektur), Arbeitsdaten mit Vorgang, Ereignisse und Stammsätze per SQL in der Zeile. Jede umgehängte Zeile steht als `Umhaengung` (Ereignis) am Vorgang, so lässt sich genau zurücknehmen. Was am bleibenden Eintrag eine Eindeutigkeit verletzen würde (z. B. beide haben ein Wappen), bleibt beim doppelten und wird genannt. Der doppelte Eintrag endet (`BeendetDurchId`) und zeigt mit `ZusammengefuehrtInId` auf den bleibenden; `OrganisationsDienst.FindenOderAnlegenAsync` folgt dem, damit eine Meldung unter dem alten Namen den bleibenden findet. Für **Personen** (FA-233) gilt dasselbe Verfahren: Vergleich, Lücken und Ansichten kommen aus `CorePerfect.Personen` (WK-817), Tabellen und Überführen aus VereinPerfekt (`DublettenDienst`, Regeln je Tabelle). Statt am Stammsatz steht das Ergebnis in `Dublettenentscheidung` (Arbeitsdaten: verschieden oder zusammengeführt, je Paar höchstens eine geltende). Bitemporale Sätze füllen nur die Zeiten, die beim bleibenden leer sind; an die Person gebundene Geheimtexte werden dabei neu verschlüsselt. Namen von Resten beim doppelten Eintrag löst `Personenverbleib` auf. Sperren von Zugängen gibt es zweimal mit klarer Aufgabe: die technische Sperre der Anmeldung (coreperfect, Identity) und die fachliche `Zugangssperre` (bitemporal), die VereinPerfekt liest; coreperfect meldet jede Sperre über `IAnmeldeBruecke.GesperrtAsync`, damit beide gleich bleiben. Einschränken (FA-222) löscht wie Anonymisieren, schwärzt aber nicht und behält Name und Anschrift. Der Mitgliedsantrag zeigt auf keine Person; ihn finden beide über `Antragsentscheidung.PersonId` und löschen ihn ganz (`AntragDienst.AntraegeLoeschenAsync`). Geschwärzt wird mit `null`, wo die Spalte es erlaubt, sonst leer.
 
 ## Veranstaltungsrahmen (Modul 14)
 
@@ -368,8 +368,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Anwesenheit` | Arbeitsdaten | eine Zeile je Termin und Person mit Rolle und Stand; Minuten nur und immer bei anwesender Leitung (Prüfbedingung) |
 
 - Es gibt keine gemeinsame Tabelle „Ressource“ für Räume und Gegenstände: Räume sind bitemporal und haben Teilflächen, Gegenstände Nummer, Wert und Ausleihe. Gemeinsam sind die
-  Tabellen der Instandhaltung (nächster Abschnitt) und die Regeln in `Webkern.Ressourcen` (Überschneidung im Raumbaum, Mangelablauf, Prüfintervall), dazu die Bausteine
-  `Wochenplan`, `Mangelliste`, `Pruefliste`, `Mangelmeldung` und `Objektetiketten` in `Webkern.Oberflaeche`; webkern selbst hat keine Tabellen.
+  Tabellen der Instandhaltung (nächster Abschnitt) und die Regeln in `CorePerfect.Ressourcen` (Überschneidung im Raumbaum, Mangelablauf, Prüfintervall), dazu die Bausteine
+  `Wochenplan`, `Mangelliste`, `Pruefliste`, `Mangelmeldung` und `Objektetiketten` in `CorePerfect.Oberflaeche`; coreperfect selbst hat keine Tabellen.
 - Abweichung und Zusatztermin sind eine Tabelle (Prüfbedingung: Regeltermin xor Einheit), damit spätere Angaben zum einzelnen Termin
   (Zusagen, Anwesenheit) genau ein Ziel haben. Die Zeile entsteht erst, wenn es zu dem Tag etwas zu speichern gibt.
 - Wer zu einer Probe eingeladen ist, wird aus Probenplan und Besetzung berechnet und nie gespeichert. Das Notenarchiv (UC-1605) soll später auf
@@ -399,11 +399,11 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Betreuung` | Arbeitsdaten | wer zuständig ist: genau eines von Raum, Gegenstand, Raumart, Inventarkategorie (FA-1606) |
 
 `Raum.Code` und `Inventarstueck.Code` sind die acht Zeichen auf dem Etikett (`/o/{code}`, ohne verwechselbare Zeichen); die Inventarnummer bleibt daneben. Bot-Schutz
-(`AddBotschutz`, `Rechenaufgaben`) und der Annahmeweg für Meldungen (`MapMangelmeldung`) liegen seit 21.12.2026 in `Webkern.Oberflaeche`; der Mitgliedsantrag nutzt sie mit.
+(`AddBotschutz`, `Rechenaufgaben`) und der Annahmeweg für Meldungen (`MapMangelmeldung`) liegen seit 21.12.2026 in `CorePerfect.Oberflaeche`; der Mitgliedsantrag nutzt sie mit.
 
 ## Eigene Auswertungen (Modul 17)
 
-Rechnen, Verdecken kleiner Gruppen, Formular und Diagramme kommen aus `Webkern.Auswertung` und `Webkern.Oberflaeche`. Hier liegen `Vereinsauswertung` (Kennzahlen und Rechte)
+Rechnen, Verdecken kleiner Gruppen, Formular und Diagramme kommen aus `CorePerfect.Auswertung` und `CorePerfect.Oberflaeche`. Hier liegen `Vereinsauswertung` (Kennzahlen und Rechte)
 und `Auswertungsspeicher`. Ergebnisse werden nirgends gespeichert.
 
 | Tabelle | Zeitlichkeit | Inhalt |
@@ -440,7 +440,7 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
   signierte Rechenaufgabe (Data Protection, 30 Minuten gültig); `POST /api/v1/oeffentlich/mitgliedsantrag` prüft Aufgabe (16 Nullbits,
   mindestens drei Sekunden nach dem Laden, jede nur einmal; nach einem fachlichen Fehler wieder frei), Honigtopf-Feld und dann
   `AntragDienst.EinreichenAsync`. Antworten: `{ ok, text, code }`, fachliche Fehler mit 422.
-- Webschutz aus webkern ist eingeschaltet (`AddWebschutz`/`UseSicherheitsheader`: CSP, `X-Frame-Options`, Rate-Limit je IP für
+- Webschutz aus coreperfect ist eingeschaltet (`AddWebschutz`/`UseSicherheitsheader`: CSP, `X-Frame-Options`, Rate-Limit je IP für
   `/api/v1/oeffentlich` und `/fundbuero/verlust`). `UseAntragsFreigabe` prüft den Origin gegen `Einbettungsseite`; nur dann CORS-Header,
   sonst 403. `/einbetten/mitgliedsantrag` darf nur in eingetragenen Websites im Rahmen stehen (`frame-ancestors`).
 - `wwwroot/einbetten/verein.js`: Web-Komponente mit Shadow DOM und konstruiertem Stylesheet (fällt nicht unter `style-src`),
@@ -450,7 +450,7 @@ Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
   in TYPO3 14.3 geprüft.
 - WordPress-Plugin in `einbettung/wordpress/vereinperfekt` (ab 6.5): dynamischer Block (Editor-Skript ohne Build-Schritt) und
   Shortcode `[vereinperfekt_antrag]`, Einstellungsseite für die Serveradresse; in WordPress 6.9 geprüft.
-- QR-Code (QRCoder über `Webkern.Sicherheit.QrCode`, kein neues Paket) und Aushang A4 zeigen auf `Verein:OeffentlicheAdresse`; steht dort
+- QR-Code (QRCoder über `CorePerfect.Sicherheit.QrCode`, kein neues Paket) und Aushang A4 zeigen auf `Verein:OeffentlicheAdresse`; steht dort
   nur der eigene Rechner, warnt die Seite.
 - Eingangsbestätigung (bei Minderjährigen auch an die erziehungsberechtigte Person): `Postausgangseintrag` geht an genau einen Empfänger, `EmpfaengerPersonId` oder `MitgliedsantragId` (geprüft in der
   Datenbank), eingestellt in derselben Transaktion wie der Antrag, Kanal `OnlineAntrag`.
@@ -519,7 +519,7 @@ Regeln mit Gültigkeit). Satzungsregeln (Fristen, Mehrheiten) kommen aus Modul 1
 
 ## Sicherheit und Datenschutz
 
-Zielbild und Anforderungen `WK-…` aus webkern gelten. Besonderheiten von VereinPerfekt:
+Zielbild und Anforderungen `WK-…` aus coreperfect gelten. Besonderheiten von VereinPerfekt:
 
 - **Art.-9-Daten** (Teilhabeprofil, Gesundheitshinweise, politische Meinung bei Parteien) feldverschlüsselt, Need-to-know, Zugriffsprotokoll
   für Betroffene einsehbar (FA-603).
@@ -529,7 +529,7 @@ Zielbild und Anforderungen `WK-…` aus webkern gelten. Besonderheiten von Verei
 
 ## Bereitstellung
 
-Ein Aufruf bringt die Anwendung auf einen Linux-Server: `deploy/server/deploy.ps1` mit dem Deploy-Kit aus webkern (Anleitung: `deploy/server/README-server.md`).
+Ein Aufruf bringt die Anwendung auf einen Linux-Server: `deploy/server/deploy.ps1` mit dem Deploy-Kit aus coreperfect (Anleitung: `deploy/server/README-server.md`).
 Die Anwendung erfüllt dafür den Vertrag des Kits:
 
 | Baustein | Zweck |

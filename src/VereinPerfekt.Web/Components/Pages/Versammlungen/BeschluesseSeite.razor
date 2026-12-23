@@ -129,8 +129,8 @@
             </details>
             @if (u.Beenden)
             {
-                <div class="knopfreihe"><button type="button" data-webkern-ja="Beenden und auszählen" data-webkern-rueckfrage="Wer noch nicht abgestimmt hat, kann es danach nicht mehr." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, false))">Beenden und auszählen</button>
-                    <button type="button" data-webkern-rueckfrage="Die abgegebenen Stimmen zählen dann nicht." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, true))">Zurückziehen</button></div>
+                <div class="knopfreihe"><button type="button" data-coreperfect-ja="Beenden und auszählen" data-coreperfect-rueckfrage="Wer noch nicht abgestimmt hat, kann es danach nicht mehr." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, false))">Beenden und auszählen</button>
+                    <button type="button" data-coreperfect-rueckfrage="Die abgegebenen Stimmen zählen dann nicht." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.UmlaufBeendenAsync(u.Id, true))">Zurückziehen</button></div>
             }
         </text>;
 

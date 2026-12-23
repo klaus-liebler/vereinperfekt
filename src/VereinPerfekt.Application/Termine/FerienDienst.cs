@@ -5,7 +5,7 @@ using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Kalender;
+using CorePerfect.Kalender;
 
 namespace VereinPerfekt.Application.Termine;
 

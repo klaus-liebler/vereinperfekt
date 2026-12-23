@@ -9,7 +9,7 @@
 @* Vorlagen für Rundschreiben (FA-227). *@
 <PageTitle>Textvorlagen – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Textvorlagen" Zurueck="rundschreiben" ZurueckText="Rundschreiben" Unterzeile="Wiederkehrende Rundschreiben einmal formulieren und beim Schreiben auswählen">
-    <button type="button" class="knopf" aria-haspopup="dialog" data-webkern-oeffnet="vorlage" @onclick="() => Bearbeiten(null)">+ Vorlage</button>
+    <button type="button" class="knopf" aria-haspopup="dialog" data-coreperfect-oeffnet="vorlage" @onclick="() => Bearbeiten(null)">+ Vorlage</button>
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
@@ -27,10 +27,10 @@
             <Spalte Titel="Geändert" Wert="@(v => v.Mitgeliefert ? null : (DateTime?)Vereinszeit.Lokal(v.Geaendert))" />
             <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="v">
                 <Aktionsmenue Beschriftung="@($"Aktionen für {v.Name}")">
-                    <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="vorlage" @onclick="() => Bearbeiten(v)">@(v.Mitgeliefert ? "Als eigene übernehmen" : "Ändern")</button>
+                    <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="vorlage" @onclick="() => Bearbeiten(v)">@(v.Mitgeliefert ? "Als eigene übernehmen" : "Ändern")</button>
                     @if (!v.Mitgeliefert)
                     {
-                        <button type="button" data-webkern-rueckfrage="@($"Vorlage „{v.Name}“ beenden?")" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(v.Name))">Beenden</button>
+                        <button type="button" data-coreperfect-rueckfrage="@($"Vorlage „{v.Name}“ beenden?")" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(v.Name))">Beenden</button>
                     }
                 </Aktionsmenue>
             </Spalte>
@@ -40,7 +40,7 @@
         <form class="formular" @onsubmit="SpeichernAsync">
             <label>Name <input required maxlength="80" @bind="name" placeholder="z. B. Training fällt aus" /></label>
             <label>Betreff <input required maxlength="@Nachrichtenregeln.HoechstlaengeBetreff" @bind="betreff" /></label>
-            <Webkern.Oberflaeche.Components.Editor.Texteditor Bezeichnung="Text" @bind-Text="text" />
+            <CorePerfect.Oberflaeche.Components.Editor.Texteditor Bezeichnung="Text" @bind-Text="text" />
             <p class="fussnote">Die Anrede steht beim Schreiben zur Wahl und kommt davor. Platzhalter: @string.Join(", ", TextvorlagenDienst.Platzhalter.Select(p => $"{{{p}}}")); ohne {Absender} hängt das Rundschreiben den Namen der Absenderin oder des Absenders an.</p>
             <button type="submit">Speichern</button>
         </form>
@@ -57,7 +57,7 @@
 
     private Task SpeichernAsync() => AusfuehrenAsync(() => Dienst.SpeichernAsync(bisher, name, betreff, text ?? ""));
 
-    private static string Anfang(string text) => Webkern.Gestaltung.Gestaltungstext.Klartext(text) is { Length: > 80 } t ? $"{t[..80]} …" : Webkern.Gestaltung.Gestaltungstext.Klartext(text);
+    private static string Anfang(string text) => CorePerfect.Gestaltung.Gestaltungstext.Klartext(text) is { Length: > 80 } t ? $"{t[..80]} …" : CorePerfect.Gestaltung.Gestaltungstext.Klartext(text);
 
     private void Bearbeiten(Rundschreibenvorlage? v)
     {

@@ -48,7 +48,7 @@
     @if (stunden is not null) { <PersonStundenAngaben PersonId="PersonId" Stunden="stunden" Heute="Dienst.Heute" Ausfuehren="AusfuehrenAsync" /> }
     <Abschnitt Titel="SEPA-Mandat">
         <Aktionen>
-            @if (mandat is not null) { <button type="button" data-webkern-ja="Widerruf eintragen" data-webkern-rueckfrage="Künftige Beiträge werden nicht mehr eingezogen. Für einen neuen Einzug braucht es ein neues Mandat mit Unterschrift." class="leise" @onclick="() => AusfuehrenAsync(() => Zahlungen.MandatWiderrufenAsync(PersonId))">Mandat ist widerrufen</button> }
+            @if (mandat is not null) { <button type="button" data-coreperfect-ja="Widerruf eintragen" data-coreperfect-rueckfrage="Künftige Beiträge werden nicht mehr eingezogen. Für einen neuen Einzug braucht es ein neues Mandat mit Unterschrift." class="leise" @onclick="() => AusfuehrenAsync(() => Zahlungen.MandatWiderrufenAsync(PersonId))">Mandat ist widerrufen</button> }
             <Dialogfenster Knopf="@(mandat is null ? "Mandat" : "Neues Mandat")" Titel="@(mandat is null ? "Unterschriebenes Mandat eintragen" : "Neues Mandat (ersetzt das bisherige)")" Neu BeimOeffnen="MandatOeffnen">
                 <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Zahlungen.MandatErfassenAsync(PersonId, new(inhaber, iban, bic, unterschrieben, referenz)))" @onsubmit:preventDefault>
                     <label>Kontoinhaber/in <input maxlength="70" required @bind="inhaber" /></label>

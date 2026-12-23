@@ -6,7 +6,7 @@ using VereinPerfekt.Domain.Instandhaltung;
 using VereinPerfekt.Domain.Inventar;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Ressourcen;
+using CorePerfect.Ressourcen;
 
 namespace VereinPerfekt.Application.Instandhaltung;
 

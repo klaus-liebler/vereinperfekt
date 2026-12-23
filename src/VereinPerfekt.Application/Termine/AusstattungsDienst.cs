@@ -5,7 +5,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
-using Webkern.Ressourcen;
+using CorePerfect.Ressourcen;
 
 namespace VereinPerfekt.Application.Termine;
 
@@ -22,7 +22,7 @@ public sealed record Ausstattungszeile(Merkmalzeile Merkmal, Merkmalswert Wert, 
 /// <param name="Kapazitaeten">Personen je Nutzung.</param>
 public sealed record Raumausstattung(IReadOnlyDictionary<Raumnutzung, int> Kapazitaeten, IReadOnlyList<Ausstattungszeile> Merkmale);
 
-/// <summary>Kapazität je Nutzung und Ausstattung der Räume nach einem eigenen Merkmalskatalog (FA-701); die Regeln stehen in <c>Webkern.Ressourcen</c>.</summary>
+/// <summary>Kapazität je Nutzung und Ausstattung der Räume nach einem eigenen Merkmalskatalog (FA-701); die Regeln stehen in <c>CorePerfect.Ressourcen</c>.</summary>
 public sealed class AusstattungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, RaumDienst raeume)
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);

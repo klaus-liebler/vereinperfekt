@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Planung;
+using CorePerfect.Planung;
 
 namespace VereinPerfekt.Application.Finanzen;
 

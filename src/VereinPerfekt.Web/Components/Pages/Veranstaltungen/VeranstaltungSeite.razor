@@ -38,7 +38,7 @@
         <Dialogfenster Knopf="Absagen" Titel="Veranstaltung absagen">
             <form class="formular" @onsubmit="() => TunAsync(() => Dienst.AbsagenAsync(Id, grund))" @onsubmit:preventDefault>
                 <label>Grund <input maxlength="200" required @bind="grund" /></label>
-                <button type="submit" class="leise" aria-label="Veranstaltung absagen" data-webkern-ja="Veranstaltung absagen" data-webkern-rueckfrage="Die Absage ist sofort für alle sichtbar und lässt sich nicht zurücknehmen.">Absagen</button>
+                <button type="submit" class="leise" aria-label="Veranstaltung absagen" data-coreperfect-ja="Veranstaltung absagen" data-coreperfect-rueckfrage="Die Absage ist sofort für alle sichtbar und lässt sich nicht zurücknehmen.">Absagen</button>
             </form>
         </Dialogfenster>
     }
@@ -73,10 +73,10 @@
 
     <Abschnitt Titel="Programm" Kennung="programm">
         <Aktionen>
-            @if (v.Leiten.Erlaubt && verkauf is null) { <button type="button" class="webkern-neu" aria-haspopup="dialog" @onclick="() => dialog = (Programmneu.Punkt, null)">+ Programmpunkt</button> }
+            @if (v.Leiten.Erlaubt && verkauf is null) { <button type="button" class="coreperfect-neu" aria-haspopup="dialog" @onclick="() => dialog = (Programmneu.Punkt, null)">+ Programmpunkt</button> }
             else if (v.Leiten.Erlaubt)
             {
-                <Aktionsmenue Knopf="+ Programm" Beschriftung="Programm ergänzen" Klasse="webkern-neu">
+                <Aktionsmenue Knopf="+ Programm" Beschriftung="Programm ergänzen" Klasse="coreperfect-neu">
                     <button type="button" @onclick="() => dialog = (Programmneu.Punkt, null)">Programmpunkt</button>
                     @if (v.Programm.All(p => p.Stand is null)) { <button type="button" @onclick="() => dialog = (Programmneu.Versammlung, null)">Versammlung</button> }
                     <a href="turniere/neu?veranstaltung=@Id">Turnier</a>

@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using VereinPerfekt.Web.Components;
 using VereinPerfekt.Web.Sicherheit;
-using Webkern.Sicherheit;
+using CorePerfect.Sicherheit;
 
 namespace VereinPerfekt.Web.Tests;
 

@@ -50,7 +50,7 @@
         @<button type="button" class="leise" aria-haspopup="dialog" aria-label="@($"Punkte ansehen: {name}")" @onclick="() => dialog = (name, punkte)">@punkte.Count ansehen</button>;
 
     private RenderFragment<Tabellenauswahl<Vorlagenzeile>> Sammelaktionen => w =>
-        @<button type="button" class="leise" data-webkern-ja="Entfernen" data-webkern-rueckfrage="@($"{string.Join(", ", w.Zeilen.Take(5).Select(v => v.Name))}: Checklisten, die daraus entstanden sind, bleiben.")" @onclick="@(() => SammelnAsync(w, id => Dienst.EntfernenAsync(id), n => n == 1 ? "1 Vorlage entfernt." : $"{n} Vorlagen entfernt."))">Vorlage entfernen</button>;
+        @<button type="button" class="leise" data-coreperfect-ja="Entfernen" data-coreperfect-rueckfrage="@($"{string.Join(", ", w.Zeilen.Take(5).Select(v => v.Name))}: Checklisten, die daraus entstanden sind, bleiben.")" @onclick="@(() => SammelnAsync(w, id => Dienst.EntfernenAsync(id), n => n == 1 ? "1 Vorlage entfernt." : $"{n} Vorlagen entfernt."))">Vorlage entfernen</button>;
 
     protected override async Task LadenAsync() => l = await Dienst.ListeAsync();
 

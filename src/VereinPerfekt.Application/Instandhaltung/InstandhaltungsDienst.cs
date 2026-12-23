@@ -10,7 +10,7 @@ using VereinPerfekt.Domain.Instandhaltung;
 using VereinPerfekt.Domain.Inventar;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Ressourcen;
+using CorePerfect.Ressourcen;
 
 namespace VereinPerfekt.Application.Instandhaltung;
 
@@ -51,7 +51,7 @@ public sealed record Betreuungsstand(IReadOnlyList<Betreuungszeile> Direkt, IRea
 /// <param name="Personen">Wer zuständig werden kann; leer, wenn die Person das nicht festlegen darf.</param>
 public sealed record Instandhaltungsstand(Ziel Ziel, string Code, bool Bearbeiten, IReadOnlyList<Mangelzeile> Maengel, IReadOnlyList<Pruefzeile> Pruefungen, Betreuungsstand Betreuung, IReadOnlyList<Auswahl> Personen);
 
-/// <summary>Mängel und wiederkehrende Prüfungen von Gegenständen und Räumen (UC-1603, UC-1604, UC-1606). Die Regeln rechnet <c>Webkern.Ressourcen</c>.</summary>
+/// <summary>Mängel und wiederkehrende Prüfungen von Gegenständen und Räumen (UC-1603, UC-1604, UC-1606). Die Regeln rechnet <c>CorePerfect.Ressourcen</c>.</summary>
 public sealed class InstandhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Postausgang postausgang)
 {
     public DateOnly Heute => Vereinszeit.Heute(zeit);
@@ -173,7 +173,7 @@ public sealed class InstandhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung
         return raeume.FirstOrDefault(r => r.Id == raum) is { } gefunden ? new(Ziel.Raum(gefunden.Id), c, gefunden.Pfad, gefunden.Adresse) : null;
     }
 
-    /// <summary>Meldung über den Code auf dem Etikett, auch ohne Anmeldung. Vor Automaten schützt die Meldeschnittstelle aus webkern.</summary>
+    /// <summary>Meldung über den Code auf dem Etikett, auch ohne Anmeldung. Vor Automaten schützt die Meldeschnittstelle aus coreperfect.</summary>
     public async Task<NaechsteSchritte> MeldenAsync(string code, string? text, Dringlichkeit dringlichkeit, bool nichtBenutzen, IReadOnlyList<byte[]> fotos, string? kontakt, CancellationToken abbruch = default)
     {
         var objekt = await ObjektAsync(code, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Zu diesem Code gibt es nichts (mehr).");

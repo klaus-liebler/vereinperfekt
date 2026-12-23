@@ -196,7 +196,7 @@
                                 @if (o.Mitfahrende.Count > 0) { <p>Fährt mit: @string.Join(", ", o.Mitfahrende)</p> }
                                 @if (o.Eigenes || a.Leitend)
                                 {
-                                    <button type="button" data-webkern-rueckfrage="Wer schon einen Platz hat, braucht dann eine andere Mitfahrt." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(o.Id, null))">Angebot zurückziehen</button>
+                                    <button type="button" data-coreperfect-rueckfrage="Wer schon einen Platz hat, braucht dann eine andere Mitfahrt." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(o.Id, null))">Angebot zurückziehen</button>
                                 }
                             </li>
                         }

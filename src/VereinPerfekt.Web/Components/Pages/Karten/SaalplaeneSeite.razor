@@ -28,7 +28,7 @@
                 <Aktionsmenue Beschriftung="@($"Aktionen für {s.Name}")">
                     <a href="veranstaltungen/saalplaene/@s.Id">Plätze einzeichnen</a>
                     <button type="button" @onclick="() => (umbenennen, neuerName) = (s, s.Name)">Umbenennen</button>
-                    <button type="button" data-webkern-rueckfrage="Laufende Verkäufe behalten ihn." @onclick="() => AusfuehrenAsync(() => Dienst.AusblendenAsync(s.Id))">Ausblenden</button>
+                    <button type="button" data-coreperfect-rueckfrage="Laufende Verkäufe behalten ihn." @onclick="() => AusfuehrenAsync(() => Dienst.AusblendenAsync(s.Id))">Ausblenden</button>
                 </Aktionsmenue>
             </Spalte>
         </Spalten>
@@ -50,7 +50,7 @@
     private string name = "", neuerName = "";
 
     private RenderFragment<Tabellenauswahl<Saalplanzeile>> Sammelaktionen => w =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Laufende Verkäufe behalten sie." @onclick="@(() => SammelnAsync(w, id => Dienst.AusblendenAsync(id), n => n == 1 ? "1 Saalplan ausgeblendet." : $"{n} Saalpläne ausgeblendet."))">Ausblenden</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Laufende Verkäufe behalten sie." @onclick="@(() => SammelnAsync(w, id => Dienst.AusblendenAsync(id), n => n == 1 ? "1 Saalplan ausgeblendet." : $"{n} Saalpläne ausgeblendet."))">Ausblenden</button>;
 
     protected override async Task LadenAsync() => liste = await Dienst.ListeAsync();
 

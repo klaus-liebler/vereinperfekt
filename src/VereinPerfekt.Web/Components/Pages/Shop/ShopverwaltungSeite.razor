@@ -117,7 +117,7 @@
         @<text>
             <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.VeroeffentlichenAsync(id, true), n => $"Im Shop: {Zahl(n)}."))">Veröffentlichen</button>
             <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.VeroeffentlichenAsync(id, false), n => $"Verborgen: {Zahl(n)}."))">Verbergen</button>
-            <button type="button" class="leise" data-webkern-rueckfrage="Die Artikel verschwinden aus Shop und Verwaltung." @onclick="@(() => SammelnAsync(w, id => Dienst.StreichenAsync(id), n => $"Aus dem Sortiment genommen: {Zahl(n)}."))">Aus dem Sortiment nehmen</button>
+            <button type="button" class="leise" data-coreperfect-rueckfrage="Die Artikel verschwinden aus Shop und Verwaltung." @onclick="@(() => SammelnAsync(w, id => Dienst.StreichenAsync(id), n => $"Aus dem Sortiment genommen: {Zahl(n)}."))">Aus dem Sortiment nehmen</button>
         </text>;
 
     protected override async Task LadenAsync()

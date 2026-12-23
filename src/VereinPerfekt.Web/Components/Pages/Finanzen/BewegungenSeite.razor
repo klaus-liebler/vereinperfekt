@@ -4,7 +4,7 @@
 @inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
-@using Webkern.Planung
+@using CorePerfect.Planung
 @inject PlanungsDienst Dienst
 @inject NavigationManager Navigation
 
@@ -44,13 +44,13 @@
                         <Aktionsmenue Beschriftung="@($"Aktionen für {v.Bezeichnung}")">
                             <button type="button" @onclick="() => BuchungWaehlenAsync(id, v)">Ist gebucht</button>
                             <button type="button" @onclick="() => aendern = (id, v)">Ändern</button>
-                            <button type="button" data-webkern-rueckfrage="@($"„{v.Bezeichnung}“ nicht mehr vormerken?")" @onclick="() => AusfuehrenAsync(() => Dienst.VormerkungEntfaelltAsync(id))">Entfällt</button>
+                            <button type="button" data-coreperfect-rueckfrage="@($"„{v.Bezeichnung}“ nicht mehr vormerken?")" @onclick="() => AusfuehrenAsync(() => Dienst.VormerkungEntfaelltAsync(id))">Entfällt</button>
                         </Aktionsmenue>
                     }
                 </Spalte>
             }
         </Spalten>
-        <Fuss><tr><th scope="row" colspan="5">Summe</th><td class="webkern-zahl">@Geld.Text(zeilen.Sum(z => z.BetragCent))</td></tr></Fuss>
+        <Fuss><tr><th scope="row" colspan="5">Summe</th><td class="coreperfect-zahl">@Geld.Text(zeilen.Sum(z => z.BetragCent))</td></tr></Fuss>
     </Datentabelle>
     @if (art == Geldart.Ist) { <p class="fussnote">Beiträge und andere Zahlungen auf Rechnungen stehen hier je Monat zusammengefasst, ohne Namen.</p> }
 }

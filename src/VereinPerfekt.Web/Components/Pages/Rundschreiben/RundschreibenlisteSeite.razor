@@ -9,7 +9,7 @@
 <PageTitle>Rundschreiben – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Rundschreiben" Unterzeile="An Abteilungen, Gruppen und Leitungen schreiben; Gesendetes bleibt hier und dient als Vorlage">
     <a class="knopf leise" href="verwaltung/textvorlagen">Textvorlagen</a>
-    <button type="button" class="knopf" aria-haspopup="dialog" data-webkern-oeffnet="rundschreiben" @onclick="() => Neu(null)">+ Rundschreiben</button>
+    <button type="button" class="knopf" aria-haspopup="dialog" data-coreperfect-oeffnet="rundschreiben" @onclick="() => Neu(null)">+ Rundschreiben</button>
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
@@ -23,7 +23,7 @@
             <Spalte Titel="Empfänger" Wert="z => z.Empfaenger" Zahl />
             <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
                 <Aktionsmenue Beschriftung="@($"Aktionen für {z.Betreff}")">
-                    <button type="button" aria-haspopup="dialog" data-webkern-oeffnet="rundschreiben" @onclick="() => AlsVorlageAsync(z.Id)">Als Vorlage nehmen</button>
+                    <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="rundschreiben" @onclick="() => AlsVorlageAsync(z.Id)">Als Vorlage nehmen</button>
                 </Aktionsmenue>
             </Spalte>
         </Spalten>

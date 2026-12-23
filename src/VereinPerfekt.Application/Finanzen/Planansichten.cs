@@ -1,5 +1,5 @@
 using VereinPerfekt.Domain.Finanzen;
-using Webkern.Planung;
+using CorePerfect.Planung;
 
 namespace VereinPerfekt.Application.Finanzen;
 

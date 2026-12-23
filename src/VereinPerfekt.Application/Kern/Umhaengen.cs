@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Domain.Gemeinsam;
-using Webkern.Personen;
+using CorePerfect.Personen;
 
 namespace VereinPerfekt.Application.Kern;
 

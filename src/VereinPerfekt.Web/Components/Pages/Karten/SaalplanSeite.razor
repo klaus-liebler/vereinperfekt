@@ -13,7 +13,7 @@
             Unterzeile="@(a is null ? null : $"{a.Plaetze.Count} Plätze{(a.Plaetze.Count(p => p.Art == Platzart.Rollstuhl) is > 0 and var r ? $", davon {r} für Rollstühle" : "")}")">
     @if (a is not null)
     {
-        <button type="button" class="leise" data-webkern-rueckfrage="Laufende Verkäufe behalten ihn." @onclick="AusblendenAsync">Ausblenden</button>
+        <button type="button" class="leise" data-coreperfect-rueckfrage="Laufende Verkäufe behalten ihn." @onclick="AusblendenAsync">Ausblenden</button>
         <Dialogfenster Knopf="Umbenennen" Titel="Saalplan umbenennen">
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmbenennenAsync(Id, name))" @onsubmit:preventDefault>
                 <label>Name <input maxlength="200" required @bind="name" /></label>

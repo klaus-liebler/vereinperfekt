@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Components;
-using Webkern.Oberflaeche.Ressourcen;
+using CorePerfect.Oberflaeche.Ressourcen;
 
 namespace VereinPerfekt.Web.Components.Bausteine;
 
@@ -7,5 +7,5 @@ namespace VereinPerfekt.Web.Components.Bausteine;
 internal static class Etiketten
 {
     public static Etikett Neu(NavigationManager navigation, string titel, string text, string code) =>
-        new(titel, text, code, Webkern.Sicherheit.QrCode.SvgDatenUri(navigation.ToAbsoluteUri($"o/{code}").AbsoluteUri));
+        new(titel, text, code, CorePerfect.Sicherheit.QrCode.SvgDatenUri(navigation.ToAbsoluteUri($"o/{code}").AbsoluteUri));
 }

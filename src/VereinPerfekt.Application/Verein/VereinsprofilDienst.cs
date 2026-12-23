@@ -72,7 +72,7 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     /// <summary>Setzt die Einstellungen ab dem Datum (bis offen); frühere Zeiträume bleiben erhalten.</summary>
     /// <param name="fristen">Aufbewahrungsfristen; <c>null</c> oder ein Wert gleich der Vorgabe heißt: der Verein folgt der Vorgabe.</param>
     public async Task<NaechsteSchritte> AendernAsync(Vereinsart art, int? stimmrechtAb, int? selbstbedienungAb, int? eigeneMailAb, bool? turniere,
-        DateOnly ab, Aufbewahrungsfristen? fristen = null, Webkern.Kalender.Bundesland? land = null, CancellationToken abbruch = default)
+        DateOnly ab, Aufbewahrungsfristen? fristen = null, CorePerfect.Kalender.Bundesland? land = null, CancellationToken abbruch = default)
     {
         (await DarfAendernAsync(abbruch)).Sicherstellen();
         foreach (var (wert, name) in new[] { (stimmrechtAb, "Stimmrecht"), (selbstbedienungAb, "Selbstbedienung"), (eigeneMailAb, "Eigene Mail") })

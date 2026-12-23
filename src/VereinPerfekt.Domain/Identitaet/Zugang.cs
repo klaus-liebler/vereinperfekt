@@ -4,7 +4,7 @@ namespace VereinPerfekt.Domain.Identitaet;
 
 /// <summary>
 /// Zugang einer Person zu VereinPerfekt (Modul 1): Kennung für die Anmeldung. Wie sich jemand ausweist (Passwort, Passkey, zweiter
-/// Faktor, Identitätsdienst), verwaltet der Baustein „Anmeldung“ aus webkern im Anmeldekonto mit derselben Id. Eine Person hat höchstens
+/// Faktor, Identitätsdienst), verwaltet der Baustein „Anmeldung“ aus coreperfect im Anmeldekonto mit derselben Id. Eine Person hat höchstens
 /// einen Zugang; was sie darf, folgt aus ihren Rollen (Funktionen, Mitgliedschaft, Sorgebeziehungen) – FA-209.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]

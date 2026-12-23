@@ -79,7 +79,7 @@
     private static Kalenderposten Posten(Veranstaltungszeile z)
     {
         var von = z.Datum.ToDateTime(z.Beginn ?? TimeOnly.MinValue);
-        return new($"{z.Id}", von, von, z.Name, $"veranstaltungen/{z.Id}", z.Ort, z.Abgesagt ? Webkern.Ressourcen.Belegungsart.Ausfall : Webkern.Ressourcen.Belegungsart.Termin, z.Beginn is null);
+        return new($"{z.Id}", von, von, z.Name, $"veranstaltungen/{z.Id}", z.Ort, z.Abgesagt ? CorePerfect.Ressourcen.Belegungsart.Ausfall : CorePerfect.Ressourcen.Belegungsart.Termin, z.Beginn is null);
     }
 
     private static string Zahl(int minuten) => (minuten / 60m).ToString("0.##");

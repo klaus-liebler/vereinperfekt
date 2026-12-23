@@ -134,7 +134,7 @@ const szenen = {
     const live = new URL(await s.locator('a[href*="live/"]').first().getAttribute('href'), B).pathname.slice(1);
     const l = await seite(null); await geh(l, live); await foto(l, 'live-turnier-handy');
     await geh(l, `turniere/${id}/live?felder=2`); await foto(l, 'live-feld2-handy');
-    await geh(l, 'meldung/SVAUENTAL-DEMO'); await l.locator('[data-webkern-oeffnet]', { hasText: 'Wappen' }).click(); await ruhe(l, 400); await l.locator('.zeichenpflege').scrollIntoViewIfNeeded(); await l.screenshot({ path: `${ordner}/gastverein-wappen-handy.png` });
+    await geh(l, 'meldung/SVAUENTAL-DEMO'); await l.locator('[data-coreperfect-oeffnet]', { hasText: 'Wappen' }).click(); await ruhe(l, 400); await l.locator('.zeichenpflege').scrollIntoViewIfNeeded(); await l.screenshot({ path: `${ordner}/gastverein-wappen-handy.png` });
     bilder += 10;
   },
 
@@ -144,7 +144,7 @@ const szenen = {
     await klick(u, 'a:has-text("Bäckerei Ährengold")'); await foto(u, 'sponsor-handy');
     await klick(u, 'main a:has-text("Turnierpartner")'); await menue(u, 'Logo auf dem Monitor', 'Nachweisen');
     await u.locator('dialog[open]').getByLabel('Was wurde geleistet?').fill('Lief beim Hallencup'); await u.locator('dialog[open]').getByRole('button', { name: 'Ohne Foto nachweisen' }).click();
-    await u.locator('[data-webkern-erfolg]').waitFor(); await foto(u, 'sponsoringvertrag-handy');
+    await u.locator('[data-coreperfect-erfolg]').waitFor(); await foto(u, 'sponsoringvertrag-handy');
     await geh(u, new URL(u.url()).pathname.slice(1) + '/bericht'); await foto(u, 'sponsorenbericht');
     await geh(u, 'sponsoren/pakete'); await menue(u, 'Turnierpartner', 'Ändern'); await foto(u, 'sponsoringpakete-handy');
     await geh(u, 'spendenaktionen'); await menue(u, 'Zwei neue Tischtennisplatten', 'Ändern'); await foto(u, 'spendenaktionen-handy');
@@ -197,7 +197,7 @@ const szenen = {
     await j.setViewportSize({ width: HANDY, height: 844 }); await geh(j, 'mitglieder/statistik'); await foto(j, 'auswertungen-handy');
     await j.setViewportSize({ width: PC, height: 900 }); await geh(j, 'mitglieder/verbaende'); await foto(j, 'bestandsmeldung');
     // Eigene Auswertungen (FA-1704): Linie mit erfundenen Zahlen, Kachel mit den Demodaten
-    await geh(j, 'mitglieder/auswertungen'); const wahl = j.locator('form.webkern-baukasten select');
+    await geh(j, 'mitglieder/auswertungen'); const wahl = j.locator('form.coreperfect-baukasten select');
     await wahl.first().selectOption('mitglieder'); await ruhe(j, 300); await j.getByLabel('Aufteilen nach').selectOption({ label: 'Status' }); await knopf(j, /^Auswerten$/); await knopf(j, /^Speichern$/);
     await dialog(j).getByLabel('Titel').fill('Mitglieder nach Status'); await dialog(j).getByLabel('Auf meiner Startseite zeigen').check(); await dialog(j).getByRole('button', { name: 'Speichern' }).click(); await ruhe(j);
     await geh(j, 'mitglieder/auswertungen'); await wahl.first().selectOption('eintritte'); await ruhe(j, 300); await j.getByLabel('Aufteilen nach').selectOption({ label: 'Monat' }); await ruhe(j, 300);
@@ -213,7 +213,7 @@ const szenen = {
     const k = await seite('bernd.albers'); await k.goto(u.url() + '?code=' + code); await ruhe(k); await knopf(k, 'Ich bin da');
     await u.fill('label:has-text("Code aus") input', code); await knopf(u, 'Ich bin da');
     await waehle(u, 'Leitung', 'Hoffmann'); await waehle(u, 'Protokoll', 'Albers'); await klick(u, 'button:text-is("Eröffnen")');
-    const punkt = u.locator('li:has-text("Neue Ballmaschine")').first(); await punkt.locator('[data-webkern-oeffnet]:has-text("Abstimmen lassen")').click(); await punkt.locator('label:has-text("Wortlaut") textarea').fill('Der Verein kauft eine Ballmaschine für höchstens 1.450 Euro.');
+    const punkt = u.locator('li:has-text("Neue Ballmaschine")').first(); await punkt.locator('[data-coreperfect-oeffnet]:has-text("Abstimmen lassen")').click(); await punkt.locator('label:has-text("Wortlaut") textarea').fill('Der Verein kauft eine Ballmaschine für höchstens 1.450 Euro.');
     await punkt.locator('label:has-text("Verfahren") select').selectOption({ label: 'am Handy, geheim' }); await punkt.locator('button:has-text("Abstimmung eröffnen")').click(); await ruhe(u, 1500);
     await k.locator('label.auswahl:has-text("Ja") input').first().check(); await ruhe(k, 400); await foto(k, 'versammlung-abstimmen-handy'); await knopf(k, /Geheim abstimmen/); await ruhe(u, 3000); await foto(u, 'versammlung-leitung-handy');
     const a = await seite('anna.brinkmann'); await geh(a, 'ordnungen'); await a.fill('input[type=search]:not(#allessuche)', 'Kündigung'); await klick(a, 'button:text-is("Suchen")'); await foto(a, 'ordnungen-suche-handy');
@@ -233,14 +233,14 @@ const szenen = {
     await knopf(a, '+ Schicht ergänzen'); const f = a.locator('dialog[open]'); await f.locator('input[placeholder^="Grill"]').fill('Abbau'); await ruhe(a, 300); await f.scrollIntoViewIfNeeded(); await a.screenshot({ path: `${ordner}/schichtplan-leitung-handy.png` }); bilder++;
     const b = await seite('bernd.albers'); await geh(b, 'aufgaben'); await foto(b, 'aufgaben-handy');
     const j = await seite('jonas.brinkmann', PC); await geh(j, 'veranstaltungen'); await klick(j, 'main a:has-text("Sommerfest")'); await foto(j, 'veranstaltung-leitung');
-    await j.setViewportSize({ width: HANDY, height: 844 }); await knopf(j, 'Duplizieren'); await j.locator('dialog[open] button[type=submit]').click(); await ruhe(j, 2500); await j.click('[data-webkern-oeffnet]:has-text("Wer war beim letzten")'); await ruhe(j); await foto(j, 'veranstaltung-duplizieren-handy');
+    await j.setViewportSize({ width: HANDY, height: 844 }); await knopf(j, 'Duplizieren'); await j.locator('dialog[open] button[type=submit]').click(); await ruhe(j, 2500); await j.click('[data-coreperfect-oeffnet]:has-text("Wer war beim letzten")'); await ruhe(j); await foto(j, 'veranstaltung-duplizieren-handy');
     const u = await seite('ute.hoffmann'); await geh(u, 'veranstaltungen/vorlagen'); await klick(u, '[aria-label="Als Vorlage übernehmen: Konzert"]'); await klick(u, '[aria-label="Punkte ansehen: Konzert"]'); await foto(u, 'checklisten-vorlagen-handy');
   },
 
   async pflichtstunden() {
     const a = await seite('bernd.albers'); await geh(a, 'finanzen/pflichtstunden'); await a.locator('label:has-text("Jahr") input').first().fill(String(new Date().getFullYear() - 1)); await a.keyboard.press('Tab'); await ruhe(a); await foto(a, 'pflichtstunden-kasse-handy');
     const c = await seite('bernd.albers'); await geh(c, await a.locator('table a:has-text("Kemper")').getAttribute('href')); await c.locator('section:has(#pflichtstunden)').screenshot({ path: `${ordner}/pflichtstunden-person-handy.png` }); bilder++;
-    await knopf(a, /Zur Freigabe/); const v = await seite('ute.hoffmann'); await geh(v, 'finanzen'); await klick(v, 'main a:has-text("Pflichtstunden 20")'); await knopf(v, /Freigeben/); await v.locator('dialog.webkern-rueckfrage[open] .webkern-rueckfrage-ja').click(); await v.getByText(/angelegt/).first().waitFor(); await ruhe(v); await foto(v, 'pflichtstunden-forderungen-handy');
+    await knopf(a, /Zur Freigabe/); const v = await seite('ute.hoffmann'); await geh(v, 'finanzen'); await klick(v, 'main a:has-text("Pflichtstunden 20")'); await knopf(v, /Freigeben/); await v.locator('dialog.coreperfect-rueckfrage[open] .coreperfect-rueckfrage-ja').click(); await v.getByText(/angelegt/).first().waitFor(); await ruhe(v); await foto(v, 'pflichtstunden-forderungen-handy');
   },
 
   async lauf() {

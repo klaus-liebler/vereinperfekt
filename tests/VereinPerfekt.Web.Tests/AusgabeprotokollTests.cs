@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace VereinPerfekt.Web.Tests;
 
 /// <summary>
-/// Jeder Export mit Personendaten landet im Protokoll (FA-225). Tabellen erledigt webkern; Dateien müssen über <c>TeilhabeDateien.AntwortenAsync</c>
+/// Jeder Export mit Personendaten landet im Protokoll (FA-225). Tabellen erledigt coreperfect; Dateien müssen über <c>TeilhabeDateien.AntwortenAsync</c>
 /// oder <c>AlsPersonAsync</c> laufen, die eine Entscheidung verlangen (Name der Ausgabe oder <c>null</c>). Dieser Test findet Dateien, die daran vorbeigehen.
 /// </summary>
 public partial class AusgabeprotokollTests
@@ -64,7 +64,7 @@ public partial class AusgabeprotokollTests
     public void Seiten_speichern_Dateien_nur_ueber_die_Datentabelle()
     {
         var web = Path.Combine(Wurzel(), "src", "VereinPerfekt.Web");
-        Directory.EnumerateFiles(web, "*.razor", SearchOption.AllDirectories).Where(d => File.ReadAllText(d).Contains("webkern.speichern", StringComparison.Ordinal))
+        Directory.EnumerateFiles(web, "*.razor", SearchOption.AllDirectories).Where(d => File.ReadAllText(d).Contains("coreperfect.speichern", StringComparison.Ordinal))
             .Select(Path.GetFileName).ShouldBeEmpty("Downloads aus Seiten gehen am Ausgabeprotokoll vorbei; Datentabelle oder einen Endpunkt mit Protokoll nehmen.");
     }
 }

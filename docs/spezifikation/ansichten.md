@@ -7,7 +7,7 @@ Diese Datei ordnet jede Seite einer Art zu. Neue Seiten hier eintragen.
 
 | Art | Wann | Baustein |
 |---|---|---|
-| **Tabelle** | viele gleichartige Einträge | `Datentabelle` (webkern): Suche, Mehrfachfilter, Sortieren, Nachladen, Häkchen, Aktionen, Export |
+| **Tabelle** | viele gleichartige Einträge | `Datentabelle` (coreperfect): Suche, Mehrfachfilter, Sortieren, Nachladen, Häkchen, Aktionen, Export |
 | **Baumtabelle** | Einträge mit Über- und Unterordnung | `Datentabelle` mit `Ueber` |
 | **Panels** | wenige Einträge mit viel Inhalt, über die man einzeln entscheidet | Panel-Liste |
 | **Kalender** | Einträge mit Beginn und Ende | Kalender-Baustein, mit denselben Filtern; bei Terminen Umschalter Tabelle/Kalender |

@@ -20,11 +20,11 @@ using VereinPerfekt.Domain.Teilhabe;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Umfragen;
-using Webkern.Abstimmungen;
+using CorePerfect.Abstimmungen;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
-using Webkern.Ressourcen;
+using CorePerfect.Ressourcen;
 
 namespace VereinPerfekt.Infrastructure.Startdaten;
 
@@ -1415,7 +1415,7 @@ public static class Demodaten
         }
 
         public void Profil(Guid verein, Vereinsart art, int stimmrechtAb) =>
-            db.Add(Zeitachse.Erfassen(new Vereinseinstellung { EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, Bundesland = Webkern.Kalender.Bundesland.NordrheinWestfalen }, Gruendung, null, start));
+            db.Add(Zeitachse.Erfassen(new Vereinseinstellung { EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, Bundesland = CorePerfect.Kalender.Bundesland.NordrheinWestfalen }, Gruendung, null, start));
 
         public Guid Person(string vorname, string nachname, DateOnly geburt, Geschlecht geschlecht, DateOnly? eintritt, Guid? id = null)
         {

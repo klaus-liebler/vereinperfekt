@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Suche;
 using VereinPerfekt.Web.Sicherheit;
-using Webkern.Oberflaeche.Suche;
+using CorePerfect.Oberflaeche.Suche;
 
 namespace VereinPerfekt.Web.Oeffentlich;
 

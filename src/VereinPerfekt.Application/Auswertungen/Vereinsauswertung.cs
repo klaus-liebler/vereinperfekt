@@ -8,12 +8,12 @@ using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Auswertung;
+using CorePerfect.Auswertung;
 
 namespace VereinPerfekt.Application.Auswertungen;
 
 /// <summary>
-/// Kennzahlen des Vereins für den Baustein <c>Webkern.Auswertung</c> (FA-1704). Rechte wie im <see cref="MitgliederDienst"/>: Wer den Verein nicht
+/// Kennzahlen des Vereins für den Baustein <c>CorePerfect.Auswertung</c> (FA-1704). Rechte wie im <see cref="MitgliederDienst"/>: Wer den Verein nicht
 /// verwaltet, bekommt einen leeren Katalog. Eine neue Kennzahl braucht nur einen Eintrag im Katalog und ihre Abfrage.
 /// </summary>
 public sealed class Vereinsauswertung(Datenbank db, TimeProvider zeit, MitgliederDienst mitglieder) : IAuswertungsquelle

@@ -34,7 +34,7 @@
 {
     <Abschnitt Titel="Speisen und Getränke" Kennung="speisen">
         <Aktionen>
-            <button type="button" class="webkern-neu" aria-haspopup="dialog" @onclick="() => Ergaenzen(Stellen.First(s => s.Angaben.Art == Servicestellenart.Verkauf))">+ Speise oder Getränk</button>
+            <button type="button" class="coreperfect-neu" aria-haspopup="dialog" @onclick="() => Ergaenzen(Stellen.First(s => s.Angaben.Art == Servicestellenart.Verkauf))">+ Speise oder Getränk</button>
         </Aktionen>
         <ChildContent>
             <Datentabelle Bezeichnung="Speisen und Getränke" Zeilen="speisen" Schluessel="z => z.Speise.Id" Kennung="sp" Ausgabename="Speisekarte" Leer="Noch nichts auf der Karte." Aktionen="Sammelaktionen">

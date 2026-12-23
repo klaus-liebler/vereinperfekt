@@ -17,7 +17,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Suche;
+using CorePerfect.Suche;
 
 namespace VereinPerfekt.Application.Suche;
 

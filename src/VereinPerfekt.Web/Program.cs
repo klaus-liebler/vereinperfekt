@@ -14,9 +14,9 @@ using VereinPerfekt.Web.Startdaten;
 using VereinPerfekt.Web.Components;
 using VereinPerfekt.Web.Oeffentlich;
 
-using Webkern.Oberflaeche;
-using Webkern.Oberflaeche.Post;
-using Webkern.Sicherheit;
+using CorePerfect.Oberflaeche;
+using CorePerfect.Oberflaeche.Post;
+using CorePerfect.Sicherheit;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -72,16 +72,16 @@ if (!VereinPerfekt.Infrastructure.Ergebnisse.ChallongeRegistrierung.AddChallonge
     builder.Services.AddSingleton<VereinPerfekt.Application.Fremdergebnisse.IErgebnisquelle, VereinPerfekt.Adapters.Mocks.MockErgebnisquelle>();
 }
 
-// Anmeldung: Baustein aus webkern (Passwort + TOTP, Passkey; SAML/OIDC je Instanz). Klick-Anmeldung nur in der Entwicklung.
+// Anmeldung: Baustein aus coreperfect (Passwort + TOTP, Passkey; SAML/OIDC je Instanz). Klick-Anmeldung nur in der Entwicklung.
 builder.Services.AddAnmeldeOberflaeche<VereinPerfekt.Web.Components.Layout.LeeresLayout, VereinPerfekt.Web.Components.Zugang.AnmeldeKopf>();
 builder.Services.AddAnmeldung<PostgresDatenbank, VereinPerfektBruecke>(builder.Configuration, schluesselOrdner, "vereinperfekt",
     builder.Configuration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/");
-Webkern.Oberflaeche.Sprache.SprachenErweiterungen.AddWebkernSprachen(builder.Services, builder.Configuration, typeof(App).Assembly);
-builder.Services.AddSingleton<Webkern.Oberflaeche.Components.Excelausgabe>(Webkern.Tabellen.Tabellenschreiber.Excel);   // Export der Datentabellen
-builder.Services.AddScoped<Webkern.Oberflaeche.Components.IAusgabeprotokoll, VereinPerfekt.Web.Sicherheit.Tabellenprotokoll>();   // jeder Export ins Protokoll (FA-225)
+CorePerfect.Oberflaeche.Sprache.SprachenErweiterungen.AddCorePerfectSprachen(builder.Services, builder.Configuration, typeof(App).Assembly);
+builder.Services.AddSingleton<CorePerfect.Oberflaeche.Components.Excelausgabe>(CorePerfect.Tabellen.Tabellenschreiber.Excel);   // Export der Datentabellen
+builder.Services.AddScoped<CorePerfect.Oberflaeche.Components.IAusgabeprotokoll, VereinPerfekt.Web.Sicherheit.Tabellenprotokoll>();   // jeder Export ins Protokoll (FA-225)
 builder.Services.AddAuthorization();
 builder.Services.AddCascadingAuthenticationState();
-// Webschutz aus webkern: Sicherheitsheader, CSP, Rate-Limit für öffentliche Pfade; eingebetteter Mitgliedsantrag nur für eingetragene Websites.
+// Webschutz aus coreperfect: Sicherheitsheader, CSP, Rate-Limit für öffentliche Pfade; eingebetteter Mitgliedsantrag nur für eingetragene Websites.
 builder.Services.AddWebschutz(builder.Configuration, o =>
 {
     Abrufgrenzen.Eintragen(o);
@@ -107,7 +107,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;
 });
 builder.Services.AddAbrufgrenzen(builder.Configuration);   // höhere Grenzen für Geräte und Zuschauende vor Ort
-Webkern.Oberflaeche.Botschutz.BotschutzErweiterungen.AddBotschutz(builder.Services);
+CorePerfect.Oberflaeche.Botschutz.BotschutzErweiterungen.AddBotschutz(builder.Services);
 builder.Services.AddDataProtection().SetApplicationName("VereinPerfekt").PersistKeysToFileSystem(new DirectoryInfo(schluesselOrdner));
 
 var app = builder.Build();
@@ -188,7 +188,7 @@ app.UseRateLimiter();
 app.UseAntragsFreigabe();
 app.UseAnmeldung();
 app.UseAuthentication();
-Webkern.Oberflaeche.Sprache.SprachenErweiterungen.UseWebkernSprachen(app);
+CorePerfect.Oberflaeche.Sprache.SprachenErweiterungen.UseCorePerfectSprachen(app);
 app.UseAuthorization();
 app.UseAntiforgery();
 app.MapStaticAssets();
@@ -222,7 +222,7 @@ if (app.Environment.IsDevelopment() && app.Services.GetRequiredService<TimeProvi
     app.MapGet("/entwicklung/ziel/{name}", (string name) => Vereinswoche.Ziel(name) is { } pfad ? Results.LocalRedirect("~" + pfad) : Results.NotFound()).AllowAnonymous();
 }
 
-Webkern.Oberflaeche.Sprache.SprachenErweiterungen.MapWebkernSprachen(app);
+CorePerfect.Oberflaeche.Sprache.SprachenErweiterungen.MapCorePerfectSprachen(app);
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode().AddAdditionalAssemblies(AnmeldeOberflaeche.Seiten);
 
 await app.RunAsync();

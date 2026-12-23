@@ -1,7 +1,7 @@
 using VereinPerfekt.Application.Instandhaltung;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Web.Sicherheit;
-using Webkern.Oberflaeche.Ressourcen;
+using CorePerfect.Oberflaeche.Ressourcen;
 
 namespace VereinPerfekt.Web.Oeffentlich;
 

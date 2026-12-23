@@ -14,7 +14,7 @@ namespace VereinPerfekt.Application.Kommunikation;
 
 /// <summary>
 /// Postausgang (Q-13): Fachdienste stellen Nachrichten in derselben Transaktion ein wie ihre Änderung; der Versand läuft getrennt davon über den
-/// Baustein <c>Webkern.Post</c> und wiederholt Fehlschläge bis <see cref="Zustellregel.HoechstVersuche"/>.
+/// Baustein <c>CorePerfect.Post</c> und wiederholt Fehlschläge bis <see cref="Zustellregel.HoechstVersuche"/>.
 /// </summary>
 public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit) : IPostspeicher, IPostausgangsquelle
 {
@@ -115,9 +115,9 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             Geraet = w.Geraet is { } g ? new(g.Endpunkt, g.P256dh, g.Auth) : null,
             Empfaengerkennung = w.Eintrag switch
             {
-                { EmpfaengerPersonId: { } p } => Webkern.Personen.Pseudonym.Person(p),
-                { MitgliedsantragId: { } a } => $"Antrag {Webkern.Personen.Pseudonym.Kurz(a)}",
-                { BestellungId: { } b } => $"Bestellung {Webkern.Personen.Pseudonym.Kurz(b)}",
+                { EmpfaengerPersonId: { } p } => CorePerfect.Personen.Pseudonym.Person(p),
+                { MitgliedsantragId: { } a } => $"Antrag {CorePerfect.Personen.Pseudonym.Kurz(a)}",
+                { BestellungId: { } b } => $"Bestellung {CorePerfect.Personen.Pseudonym.Kurz(b)}",
                 _ => "unbekannt",
             },
         });

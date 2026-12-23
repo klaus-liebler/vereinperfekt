@@ -1,12 +1,12 @@
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Finanzen;
-using Webkern.Zahlungen;
+using CorePerfect.Zahlungen;
 
 namespace VereinPerfekt.Application.Finanzen;
 
 public sealed record CamtAuszug(string Iban, string Kennung, DateOnly Bis, long AnfangssaldoCent, long EndsaldoCent, IReadOnlyList<Kontoumsatz> Umsaetze);
 
-/// <summary>Kontoauszüge camt.053, gelesen von webkern, als Umsätze des Vereins. Eine unlesbare Datei wird ein Hinweis mit Grundcode.</summary>
+/// <summary>Kontoauszüge camt.053, gelesen von coreperfect, als Umsätze des Vereins. Eine unlesbare Datei wird ein Hinweis mit Grundcode.</summary>
 public static class CamtDatei
 {
     public const int HoechstensBytes = Kontoauszugsdatei.HoechstensBytes;

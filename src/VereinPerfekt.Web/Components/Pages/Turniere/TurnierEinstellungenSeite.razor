@@ -230,7 +230,7 @@ else if (Ansicht is { } a && leiten is not null)
     private IEnumerable<Einwilligende> Einwilligungen => Enum.GetValues<Einwilligende>().Where(e => !nurVertretung || e == Einwilligende.Vertretung);
 
     private RenderFragment<Tabellenauswahl<KaderAnsicht>> Namensaktionen => w =>
-        @<button type="button" class="leise" data-webkern-rueckfrage="Danach steht öffentlich nur noch die Startnummer." @onclick="@(() => SammelnAsync(w, id => Dienst.NamensfreigabeAsync(id, null), n => $"Widerrufen: {n}."))">Einwilligung widerrufen</button>;
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="Danach steht öffentlich nur noch die Startnummer." @onclick="@(() => SammelnAsync(w, id => Dienst.NamensfreigabeAsync(id, null), n => $"Widerrufen: {n}."))">Einwilligung widerrufen</button>;
 
     private RenderFragment<Tabellenauswahl<HinweisAnsicht>> Hinweisaktionen => w =>
         @<button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Monitore.HinweisAusblendenAsync(id), n => $"Ausgeblendet: {n}."))">Ausblenden</button>;

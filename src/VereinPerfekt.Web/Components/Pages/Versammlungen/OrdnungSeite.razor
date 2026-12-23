@@ -30,7 +30,7 @@
         <Abschnitt Titel="Entwurf" Kennung="entwurf" Hinweis="Er gilt erst, wenn er in Kraft gesetzt ist.">
             <Aktionen>
                 <form method="post" action="ordnungen/fassung/@entwurf.Id/pdf" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Entwurf als PDF</button></form>
-                <button type="button" data-webkern-rueckfrage="Der Text des Entwurfs geht verloren." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EntwurfVerwerfenAsync(entwurf.Id))">Entwurf verwerfen</button>
+                <button type="button" data-coreperfect-rueckfrage="Der Text des Entwurfs geht verloren." class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.EntwurfVerwerfenAsync(entwurf.Id))">Entwurf verwerfen</button>
                 <Dialogfenster Knopf="Zur Abstimmung geben" Titel="Zur Abstimmung in eine Versammlung geben">
                     @if (punkte.Count == 0)
                     {

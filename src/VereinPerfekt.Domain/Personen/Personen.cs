@@ -5,7 +5,7 @@ namespace VereinPerfekt.Domain.Personen;
 
 // Personen und Familienmodell nach SchulPerfekt FK-02 (Entscheidung Klaus, 19.12.2026; FA-209, FA-210).
 // Eine Person gibt es genau einmal; alle Angaben sind bitemporale Versionen (Q-11). Rollen hängen parallel an der Person (Modul Verein).
-// Arten, Befugnisse und Altersregeln kommen aus dem Baustein „Personen“ (Webkern.Personen, WK-817); hier stehen nur die Tabellen.
+// Arten, Befugnisse und Altersregeln kommen aus dem Baustein „Personen“ (CorePerfect.Personen, WK-817); hier stehen nur die Tabellen.
 
 /// <summary>Mensch im Verein: nur stabile Id; alle Angaben sind versioniert.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Stammsatz)]

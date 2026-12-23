@@ -2,13 +2,13 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using VereinPerfekt.Infrastructure.Zahlung;
 using VereinPerfekt.Web.Oeffentlich;
-using Webkern.Sicherheit;
+using CorePerfect.Sicherheit;
 
 namespace VereinPerfekt.Web.Sicherheit;
 
 /// <summary>
 /// Abrufe je Minute, IP-Adresse und Pfad für alles, was ohne Anmeldung erreichbar ist (WK-203). Formulare und Seiten für einzelne Gäste haben die enge
-/// Grenze aus webkern (<c>Sicherheit:RateLimitProMinute</c>). In der Halle teilen sich viele Geräte ein WLAN und damit eine Adresse; dort gelten
+/// Grenze aus coreperfect (<c>Sicherheit:RateLimitProMinute</c>). In der Halle teilen sich viele Geräte ein WLAN und damit eine Adresse; dort gelten
 /// höhere Grenzen, die Dauerabrufe bremsen, ohne einen Turniertag zu stören.
 /// </summary>
 public static class Abrufgrenzen

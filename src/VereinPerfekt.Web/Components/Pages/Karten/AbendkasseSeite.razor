@@ -10,7 +10,7 @@
 <PageTitle>Abendkasse @a?.Name – VereinPerfekt</PageTitle>
 <h1>Abendkasse<small>@a?.Name</small></h1>
 <FehlerHinweis Fehler="fehler" />
-@if (meldung is not null) { <p class="naechste-schritte" role="status" data-webkern-erfolg="@meldung">@meldung</p> }
+@if (meldung is not null) { <p class="naechste-schritte" role="status" data-coreperfect-erfolg="@meldung">@meldung</p> }
 @if (a is not null)
 {
     @if (bon is { } b)
@@ -26,7 +26,7 @@
             @if (b.Karten.Count <= 4 && b.Karten.Any(k => k.Code is not null))
             {
                 <details><summary>QR-Codes zum Abfotografieren</summary>
-                    <div class="knopfreihe">@foreach (var k in b.Karten.Where(k => k.Code is not null)) { <figure><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(k.Code!)" alt="@($"QR-Code {k.Platz}")" width="200" height="200" /><figcaption>@k.Platz<br />@k.Code</figcaption></figure> }</div>
+                    <div class="knopfreihe">@foreach (var k in b.Karten.Where(k => k.Code is not null)) { <figure><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(k.Code!)" alt="@($"QR-Code {k.Platz}")" width="200" height="200" /><figcaption>@k.Platz<br />@k.Code</figcaption></figure> }</div>
                 </details>
             }
         </section>

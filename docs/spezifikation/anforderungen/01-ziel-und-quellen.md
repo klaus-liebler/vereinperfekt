@@ -40,7 +40,7 @@ Demodaten und Bilder im Repository zeigen **erfundene** Vereine (siehe [Pilot](0
 
 ## Quellen
 
-- Erfahrungen und Bausteine aus VhsPerfekt, SchulPerfekt, FraktionPerfekt und webkern ([Abschnitt 11](11-quellen-und-uebernommene-ideen.md)).
+- Erfahrungen und Bausteine aus VhsPerfekt, SchulPerfekt, FraktionPerfekt und coreperfect ([Abschnitt 11](11-quellen-und-uebernommene-ideen.md)).
 - Recherche bestehender Vereins-, Turnier-, Ticket- und Helferplanungssysteme ([Abschnitt 3](03-bestehende-systeme.md)).
 - Vereinsrecht (§§ 21–79 BGB, insbesondere § 32 BGB zu hybriden und virtuellen Versammlungen), Gemeinnützigkeitsrecht (§§ 51–68 AO),
   Übungsleiter- und Ehrenamtspauschale (§ 3 Nr. 26, 26a EStG), Kinderschutz (§ 72a SGB VIII), Teilhabe (BTHG, SGB IX), Bildung und

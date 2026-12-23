@@ -92,9 +92,9 @@ public static class Registrierung
         dienste.AddScoped<Application.Verbaende.GeburtstagsDienst>();
         dienste.AddScoped<Application.Verbaende.VerbandsDienst>();
         dienste.AddScoped<Application.Verbaende.StatistikDienst>();
-        dienste.AddScoped<Webkern.Auswertung.IAuswertungsquelle, Application.Auswertungen.Vereinsauswertung>();
-        dienste.AddScoped<Webkern.Auswertung.IAuswertungsspeicher, Application.Auswertungen.Auswertungsspeicher>();
-        dienste.AddScoped<Webkern.Auswertung.Auswertungsdienst>();
+        dienste.AddScoped<CorePerfect.Auswertung.IAuswertungsquelle, Application.Auswertungen.Vereinsauswertung>();
+        dienste.AddScoped<CorePerfect.Auswertung.IAuswertungsspeicher, Application.Auswertungen.Auswertungsspeicher>();
+        dienste.AddScoped<CorePerfect.Auswertung.Auswertungsdienst>();
         dienste.AddScoped<VorlagenDienst>();
         dienste.AddScoped<DuplizierDienst>();
         dienste.AddScoped<AssistentDienst>();
@@ -105,7 +105,7 @@ public static class Registrierung
         dienste.AddScoped<Application.Finanzen.VerguetungsDienst>();
         dienste.AddScoped<Application.Finanzen.AbrechnungsDienst>();
         dienste.AddScoped<Application.Finanzen.PlanungsDienst>();
-        dienste.AddScoped<Webkern.Planung.IVormerkungsquelle, Application.Finanzen.Auslagenvormerkung>();
+        dienste.AddScoped<CorePerfect.Planung.IVormerkungsquelle, Application.Finanzen.Auslagenvormerkung>();
         dienste.AddScoped<Application.Finanzen.AuslagenDienst>();
         dienste.AddScoped<Application.Sponsoring.SponsoringDienst>();
         dienste.AddScoped<Application.Sponsoring.SponsorDienst>();

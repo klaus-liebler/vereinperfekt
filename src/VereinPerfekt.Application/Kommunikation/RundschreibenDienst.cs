@@ -9,7 +9,7 @@ using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
-using Webkern.Gestaltung;
+using CorePerfect.Gestaltung;
 
 namespace VereinPerfekt.Application.Kommunikation;
 

@@ -4,8 +4,8 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Verein;
-using Webkern.Personen;
-using Webkern.Suche;
+using CorePerfect.Personen;
+using CorePerfect.Suche;
 
 namespace VereinPerfekt.Application.Verein;
 

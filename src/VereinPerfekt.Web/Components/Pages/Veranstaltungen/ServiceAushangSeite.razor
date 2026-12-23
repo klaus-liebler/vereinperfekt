@@ -27,7 +27,7 @@
             <p class="aushang-verein">@seite.Name</p>
             <h2>@p.Frage</h2>
             <p class="aushang-abteilung">@p.Ruf</p>
-            <img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri($"{server}/{p.Ziel}")" alt="@($"QR-Code zu {server}/{p.Ziel}")" />
+            <img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri($"{server}/{p.Ziel}")" alt="@($"QR-Code zu {server}/{p.Ziel}")" />
             <p>Mit der Handykamera scannen oder öffnen:<br /><span class="aushang-adresse">@server/@p.Ziel</span></p>
             @if (p.Ziel.EndsWith("#ruhe", StringComparison.Ordinal))
             {

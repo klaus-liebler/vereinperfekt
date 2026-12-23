@@ -6,7 +6,7 @@ using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
-using Webkern.Planung;
+using CorePerfect.Planung;
 
 namespace VereinPerfekt.Application.Finanzen;
 

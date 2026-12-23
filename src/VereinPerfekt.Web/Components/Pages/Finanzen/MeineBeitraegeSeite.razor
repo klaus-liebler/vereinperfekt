@@ -51,7 +51,7 @@
             }
             <h3>Überweisen</h3>
             <p>@u.Empfaenger<br />IBAN: @u.Iban<br />Verwendungszweck: @u.Verwendungszweck</p>
-            <p><img class="qr" src="@Webkern.Sicherheit.QrCode.SvgDatenUri(u.GiroCode)" alt="GiroCode mit denselben Angaben für die Banking-App" width="200" height="200" /></p>
+            <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(u.GiroCode)" alt="GiroCode mit denselben Angaben für die Banking-App" width="200" height="200" /></p>
             <p class="fussnote">In der Banking-App „QR-Überweisung“ oder „GiroCode“ wählen und scannen. Passt der Betrag gerade nicht? Bitte melden Sie sich bei der Kasse, das bleibt vertraulich.</p>
         }
     </section>
