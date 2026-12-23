@@ -301,7 +301,7 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Versammlungsunterlage` | Ereignis | Datei zu einem Punkt |
 | `Versammlungsteilnahme` | Arbeitsdaten | Wer da ist, selbst, online oder mit Vollmacht vertreten; beendet = gegangen |
 | `Abstimmung`, `Abstimmungsoption` | Arbeitsdaten | Wortlaut, Verfahren, Mehrheit, bei Wahlen Sitze und Amt; Antworten und Bewerbungen mit Stimmenzahl und Annahme |
-| `Stimmvermerk`, `Stimmzettel` | Ereignis ohne Vorgang | geheime Stimme am Handy: wer abgestimmt hat und was gestimmt wurde, ohne Verbindung |
+| `Stimmvermerk`, `Stimmzettel` | Ereignis ohne Vorgang | geheime Stimme am Handy: wer abgestimmt hat und was gestimmt wurde, ohne Verbindung; für Abstimmungen und anonyme Umfragen (Prüfbedingung: genau eins). Zettel werden beim Auszählen gelöscht |
 | `Versammlungsprotokoll` | Ereignis | fertige Datei; eine Berichtigung ist eine neue Zeile mit Grund |
 | `Beschluss` | Arbeitsdaten | gefasster Beschluss mit Stand; Wortlaut und Datum stehen an Abstimmung oder Umlauf, nur Nachträge tragen sie selbst (genau eine Herkunft, Prüfbedingung) |
 | `Vertraulichkeit` | Arbeitsdaten | warum ein Beschluss nicht für alle Mitglieder lesbar ist: Thema, Person, Organisation; hängt an genau einem von Tagesordnungspunkt, Umlauf oder Beschluss. Beim Fassen bekommt der Beschluss eine eigene Zeile, weil aus einem Punkt mehrere Beschlüsse entstehen und jeder für sich aufgehoben wird; beendet = aufgehoben, mit Grund |
@@ -358,6 +358,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Abwesenheitsreihe` | Ereignis (Unterzeile) | Wen das System nacheinander fragt, einmal je Abwesenheit; wer schon gefragt ist, steht nur in `Vertretungsanfrage` |
 | `Ordner`, `Datei` | Arbeitsdaten | Ablage; hängen entweder an der Einheit oder am Ordner darüber (Prüfbedingung). Der oberste Ordner ist die Einheit selbst, ohne Zeile. Beendete Datei = im Papierkorb |
 | `Dateiversion` | Ereignis | Unveränderlicher Inhalt je Fassung; Größe und neueste Nummer werden gerechnet |
+| `Umfrage`, `Umfragepunkt` | Arbeitsdaten | Frage an eine Einheit und ihre wählbaren Antworten (Text oder Termin, Prüfbedingung). Gefragte und Ergebnis werden gerechnet; nur bei anonymen Umfragen steht nach dem Ende die Zahl der Stimmen am Punkt. Höchstens ein festgelegter Termin je Umfrage |
+| `Umfrageantwort` | Arbeitsdaten | Ja, Vielleicht oder Nein eines Mitglieds zu einem Punkt, änderbar bis zur Frist; wer für ein Kind geantwortet hat, steht im Vorgang |
 | `Besetzungsposten`, `Besetzung` | Arbeitsdaten | Rolle, Stimme oder Position einer Gruppe und wer sie als Erst- oder Zweitbesetzung hat |
 | `Probenabschnitt`, `Abschnittsposten` | Arbeitsdaten | Szene, Stück oder Übung mit Reihenfolge und die Posten darin; ohne Posten = ganze Gruppe |
 | `Terminabschnitt` | Arbeitsdaten | Probenplan: welcher Abschnitt an welchem Termin dran ist |

@@ -109,6 +109,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1117 | ✅ | `PlanungsDienst`, `/finanzen/cockpit`, `/finanzen/plan`, `/finanzen/bewegungen`; Budget je Veranstaltung folgt |
 | WK-1118 | ✅ | `AbwesenheitDienst`, `/abwesenheit`; Suche in `Vertretungssuche` |
 | WK-1119 | ✅ | `AblageDienst`, `/ablage` |
+| WK-1120 | ✅ | `UmfrageDienst`, `/umfragen`; anonym über `Stimmvermerk` und `Stimmzettel` wie bei geheimen Wahlen |
 
 ## 12. Datenschutz in der Fachanwendung
 

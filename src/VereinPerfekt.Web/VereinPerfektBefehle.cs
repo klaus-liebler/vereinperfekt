@@ -76,6 +76,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Training und Proben", "training", "termine regeltermin probe sitzung ausfall absagen verlegen wöchentlich", nummer: 40)
             .Formular("Termin anlegen", "training/neu", "regeltermin zusatztermin training probe neu hallenzeit", nummer: 41)
             .Ansicht("Ablage", "ablage", "dateien dokumente ordner unterlagen formulare noten papierkorb hochladen herunterladen", nummer: 107)
+            .Ansicht("Umfragen", "umfragen", "umfrage terminfindung termin finden abstimmen meinung doodle befragung", nummer: 108)
             .Ansicht("Abwesenheit", "abwesenheit", "urlaub krank abmelden absagen fehlen vertretung nicht da verhindert", nummer: 106)
             .Ansicht("Belegungsplan", "training/belegung", "halle platz raum belegt frei doppelt belegung", nummer: 42)
             .Ansicht("Räume und Plätze", "raeume", "halle hallenteil platz proberaum bühne sperren gesperrt barrierefrei", nummer: 43)

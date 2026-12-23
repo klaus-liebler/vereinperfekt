@@ -18,6 +18,8 @@ internal sealed record Teilnahmeberechtigt(Guid PersonId, string? Hindernis)
 /// <summary>Wer zu einer Versammlung gehört, wer stimmen und wer sie vorbereiten darf. Eine Stelle für Einladung, Check-in und Abstimmung.</summary>
 internal static class Versammlungsrechte
 {
+    private static readonly Rolle[] Gruppenleitend = [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung];
+
     private static readonly Rolle[] Verwaltend = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung];
 
     /// <summary>Im Verein und in Gremien Vorstand und Geschäftsführung, in einer Abteilung auch deren Leitung.</summary>
@@ -50,6 +52,23 @@ internal static class Versammlungsrechte
 
         var eltern = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.UebergeordneteEinheitId, abbruch);
         return eltern.Keys.Where(e => geleitet.Any(g => Domain.Termine.Terminplan.Gehoert(e, g, eltern))).Concat(geleitet).ToHashSet();
+    }
+
+    /// <summary>
+    /// Einheiten, in denen jemand für die anderen handelt (Dateien ablegen, Umfragen starten): die Leitung, im Gremium jedes Mitglied; <c>null</c> = alle (Vorstand, Geschäftsführung).
+    /// </summary>
+    public static async Task<HashSet<Guid>?> HandelndAsync(Datenbank db, Guid person, DateOnly heute, CancellationToken abbruch)
+    {
+        if (await EinheitenAsync(db, person, heute, abbruch) is not { } leitet)
+        {
+            return null;
+        }
+
+        leitet.UnionWith(await (from f in db.Gueltig<Funktion>(heute)
+                                join e in db.Gueltig<Einheitsangaben>(heute) on f.EinheitId equals e.EinheitId
+                                where f.PersonId == person && (Gruppenleitend.Contains(f.Rolle) || (e.Art == Einheitsart.Gremium && f.Rolle != Rolle.Kassenpruefung))
+                                select f.EinheitId).ToListAsync(abbruch));
+        return leitet;
     }
 
     /// <summary>Regeln für Versammlungen der Einheit: Ein Gremium hat eigene, Abteilungen richten sich nach dem Verein.</summary>

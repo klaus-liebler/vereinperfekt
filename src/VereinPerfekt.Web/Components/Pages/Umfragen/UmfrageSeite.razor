@@ -1,0 +1,33 @@
+@page "/umfragen/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Umfragen
+@using Webkern.Oberflaeche.Components.Umfragen
+@inject UmfrageDienst Dienst
+
+@* Eine Umfrage beantworten und auswerten (UC-407). *@
+<PageTitle>@(titel ?? "Umfrage") – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(titel ?? "Umfrage")" Zurueck="umfragen" ZurueckText="Umfragen" />
+@if (bereit) { <Umfrageblatt Quelle="Dienst" Id="Id" /> }
+
+@code {
+    private string? titel;
+    private bool bereit;
+
+    [Parameter] public Guid Id { get; set; }
+
+    /// <summary>Erst der Titel, dann der Baustein: Beide nutzen dieselbe Datenbankverbindung.</summary>
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            titel = (await Dienst.UmfrageAsync(Id)).Kopf.Titel;
+        }
+        catch (FachlicherFehler)
+        {
+            titel = null;   // die Meldung zeigt der Baustein
+        }
+
+        bereit = true;
+    }
+}

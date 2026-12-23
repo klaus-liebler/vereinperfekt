@@ -271,6 +271,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             aufgaben.Add(new(antraege == 1 ? "1 Mitgliedsantrag wartet auf eine Entscheidung" : $"{antraege} Mitgliedsanträge warten auf eine Entscheidung", "mitglieder/antraege"));
         }
 
+        aufgaben.AddRange(await Umfragen.UmfrageDienst.ZuTunAsync(db, ich, Heute, abbruch));
         aufgaben.AddRange(await abrechnungen.ZuTunAsync(abbruch));
         aufgaben.AddRange(await Finanzen.AuslagenDienst.ZuTunAsync(db, ich, Heute, abbruch));
         aufgaben.AddRange(await Inventar.InventarDienst.ZuTunAsync(db, ich, Heute, abbruch));

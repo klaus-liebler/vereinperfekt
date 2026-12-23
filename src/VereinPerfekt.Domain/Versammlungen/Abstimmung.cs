@@ -96,13 +96,16 @@ public class Abstimmungsoption : Arbeitsdatensatz
     public bool? Angenommen { get; set; }
 }
 
-/// <summary>Wer am Handy abgestimmt hat, ohne Zeitpunkt und ohne Verweis auf den Stimmzettel (FA-1202).</summary>
+/// <summary>Wer geheim abgestimmt oder eine anonyme Umfrage beantwortet hat, ohne Zeitpunkt und ohne Verweis auf den Stimmzettel (FA-1202, FA-408).</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Stimmvermerk
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    public Guid AbstimmungId { get; set; }
+    /// <summary>Entweder Abstimmung oder Umfrage.</summary>
+    public Guid? AbstimmungId { get; set; }
+
+    public Guid? UmfrageId { get; set; }
 
     public Guid PersonId { get; set; }
 }
@@ -116,7 +119,10 @@ public class Stimmzettel
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    public Guid AbstimmungsoptionId { get; set; }
+    /// <summary>Entweder die Antwort einer Abstimmung oder einer Umfrage.</summary>
+    public Guid? AbstimmungsoptionId { get; set; }
+
+    public Guid? UmfragepunktId { get; set; }
 }
 
 /// <param name="Option">Antwort oder Person.</param>

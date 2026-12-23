@@ -21,8 +21,6 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 {
     private const string Sperre = "Ablage";
 
-    private static readonly Rolle[] Gruppenleitend = [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung];
-
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
     private static FachlicherFehler Unbekannt() => new("UNBEKANNT", "Diesen Ordner oder diese Datei gibt es nicht (mehr).");
@@ -36,7 +34,7 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var ich = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
         var einheiten = await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().ToDictionaryAsync(e => e.EinheitId, abbruch);
         var ordner = await db.Q<Ordner>().AsNoTracking().Where(o => o.BeendetDurchId == null).ToListAsync(abbruch);
-        var leitet = await Versammlungsrechte.EinheitenAsync(db, ich, Heute, abbruch);
+        var leitet = await Versammlungsrechte.HandelndAsync(db, ich, Heute, abbruch);
         var (schreiben, lesen) = (new HashSet<Guid>(), new HashSet<Guid>());
         if (leitet is null)
         {
@@ -52,9 +50,7 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         }
         else
         {
-            var funktionen = await db.Gueltig<Funktion>(Heute).Where(f => f.PersonId == ich).ToListAsync(abbruch);
             schreiben.UnionWith(leitet);
-            schreiben.UnionWith(funktionen.Where(f => Gruppenleitend.Contains(f.Rolle) || (f.Rolle != Rolle.Kassenpruefung && einheiten.GetValueOrDefault(f.EinheitId)?.Art == Einheitsart.Gremium)).Select(f => f.EinheitId));
             lesen.UnionWith(await Versammlungsrechte.MeineEinheitenAsync(db, ich, Heute, abbruch));
             // Wer zu einer Gruppe gehört, liest auch bei der Abteilung und beim Verein mit, aber nie über ein Gremium
             foreach (var start in lesen.Concat(schreiben).ToList())

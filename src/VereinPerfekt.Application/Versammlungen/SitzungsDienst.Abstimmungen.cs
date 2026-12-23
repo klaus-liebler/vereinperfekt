@@ -57,7 +57,7 @@ public sealed partial class SitzungsDienst
         var alle = await db.Q<Abstimmung>().AsNoTracking().Include(a => a.GeschlossenDurch).Where(a => punkte.Contains(a.TagesordnungspunktId) && a.BeendetDurchId == null).OrderBy(a => a.Id).ToListAsync(abbruch);
         var ids = alle.Select(a => a.Id).ToList();
         var optionen = (await db.Q<Abstimmungsoption>().AsNoTracking().Where(o => ids.Contains(o.AbstimmungId)).OrderBy(o => o.Reihenfolge).ToListAsync(abbruch)).ToLookup(o => o.AbstimmungId);
-        var vermerke = (await db.Q<Stimmvermerk>().AsNoTracking().Where(v => ids.Contains(v.AbstimmungId)).ToListAsync(abbruch)).ToLookup(v => v.AbstimmungId, v => v.PersonId);
+        var vermerke = (await db.Q<Stimmvermerk>().AsNoTracking().Where(v => v.AbstimmungId != null && ids.Contains(v.AbstimmungId.Value)).ToListAsync(abbruch)).ToLookup(v => v.AbstimmungId!.Value, v => v.PersonId);
         var meine = da.Where(t => (t.BevollmaechtigtePersonId ?? t.PersonId) == ich && saal.Stimmrecht(t.PersonId)).Select(t => t.PersonId).ToList();
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, optionen.SelectMany(o => o).Select(o => o.PersonId).OfType<Guid>().Concat(meine).Distinct().ToList(), abbruch);
         return alle.ToLookup(a => a.TagesordnungspunktId, a =>
@@ -230,7 +230,7 @@ public sealed partial class SitzungsDienst
         if (a.Verfahren == Abstimmungsverfahren.Elektronisch)
         {
             var ids = alle.Select(o => o.Id).ToList();
-            var zettel = await db.Q<Stimmzettel>().Where(z => ids.Contains(z.AbstimmungsoptionId)).ToListAsync(abbruch);
+            var zettel = await db.Q<Stimmzettel>().Where(z => z.AbstimmungsoptionId != null && ids.Contains(z.AbstimmungsoptionId.Value)).ToListAsync(abbruch);
             zahlen = alle.Where(o => Waehlbar(a, alle, o)).ToDictionary(o => o.Id, o => zettel.Count(z => z.AbstimmungsoptionId == o.Id));
             db.RemoveRange(zettel);
         }
@@ -291,7 +291,7 @@ public sealed partial class SitzungsDienst
 
         grund = VersammlungsDienst.Kurz(grund, "Bitte sagen, warum die Abstimmung nicht gilt");
         var ids = alle.Select(o => o.Id).ToList();
-        db.RemoveRange(await db.Q<Stimmzettel>().Where(z => ids.Contains(z.AbstimmungsoptionId)).ToListAsync(abbruch));
+        db.RemoveRange(await db.Q<Stimmzettel>().Where(z => z.AbstimmungsoptionId != null && ids.Contains(z.AbstimmungsoptionId.Value)).ToListAsync(abbruch));
         a.BeendetVon(db.NeuerVorgang("Abstimmung verworfen", ausfuehrung, zeit, grund));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);

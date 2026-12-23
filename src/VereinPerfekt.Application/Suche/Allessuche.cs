@@ -44,6 +44,8 @@ public enum Suchart
     Ordnung,
     [Description("Dateien")]
     Datei,
+    [Description("Umfragen")]
+    Umfrage,
     [Description("Aufgaben")]
     Aufgabe,
     [Description("Offene Rechnungen")]
@@ -79,7 +81,7 @@ public sealed record Suchgruppe(Suchart Art, int Anzahl, IReadOnlyList<Suchtreff
 /// </summary>
 public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, HeuteDienst heute, VeranstaltungsDienst veranstaltungen,
     AuswaertsDienst auswaerts, BeschlussDienst beschluesse, OrdnungsDienst ordnungen, AufgabenDienst aufgaben, ZahlungsDienst zahlungen,
-    InventarDienst inventar, ShopDienst shop, SponsorDienst sponsoren, KampagnenDienst kampagnen, FoerderDienst foerderung, FundbueroDienst fundbuero, RaumDienst raeume, Fremdergebnisse.FremdergebnisDienst ergebnisse, Ablage.AblageDienst ablage)
+    InventarDienst inventar, ShopDienst shop, SponsorDienst sponsoren, KampagnenDienst kampagnen, FoerderDienst foerderung, FundbueroDienst fundbuero, RaumDienst raeume, Fremdergebnisse.FremdergebnisDienst ergebnisse, Ablage.AblageDienst ablage, Umfragen.UmfrageDienst umfragen)
 {
     public const int JeGruppe = 5, Hoechstens = 100, Mindestlaenge = 2, Hoechstlaenge = 100, Terminvorschau = 90;
 
@@ -143,6 +145,7 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             .Select(b => new Fund(b.Text, Reihe([Tag(b.Datum), b.Einheit, b.Vertraulich is null ? null : "vertraulich"]), $"beschluesse#beschluss-{b.Id}")).ToList(),
         Suchart.Ordnung => await OrdnungenAsync(text, suche, abbruch),
         Suchart.Datei => (await ablage.AlleAsync(abbruch)).Select(d => new Fund(d.Name, d.Weg, $"ablage?ordner={d.OrdnerId}")).ToList(),
+        Suchart.Umfrage => (await umfragen.UmfragenAsync(abbruch)).Zeilen.Select(u => new Fund(u.Titel, Reihe([u.Kreis, u.Beendet ? "beendet" : $"bis {Tag(u.Frist)}"]), $"umfragen/{u.Id}")).ToList(),
         Suchart.Aufgabe => await AufgabenAsync(abbruch),
         Suchart.Rechnung => (await zahlungen.ForderungenAsync(abbruch: abbruch))
             .Select(f => new Fund($"Rechnung {f.Nummer}", Reihe([f.Zahler, $"fällig {Tag(f.Faellig)}"]), f.ZahlerPersonId is { } p ? $"finanzen/person/{p}" : "finanzen/offen")).ToList(),

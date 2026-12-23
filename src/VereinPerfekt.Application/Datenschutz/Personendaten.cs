@@ -91,6 +91,7 @@ public static class Personendaten
         new("Anwesenheit", "PersonId", "Anwesenheit", Umgang.Loeschen),
         new("Rueckmeldung", "PersonId", "Zu- und Absagen", Umgang.Loeschen),
         new("Vertretungsanfrage", "PersonId", "Vertretungen", Umgang.Loeschen),
+        new("Umfrageantwort", "PersonId", "Antworten in Umfragen", Umgang.Loeschen),
         new("Abwesenheit", "PersonId", "Abwesenheiten", Umgang.Loeschen, Mit: ["Abwesenheitsreihe.AbwesenheitId", "Rueckmeldung.AbwesenheitId", "Vertretungsanfrage.AbwesenheitId"]),
         new("Abwesenheit", "VertretendePersonId", "Vertretung bei Aufgaben", Umgang.Behalten),
         new("Abwesenheitsreihe", "PersonId", "Vertretungen: Reihenfolge der Anfragen", Umgang.Loeschen, Auskunftsweg.NurVerwaltung),
@@ -115,7 +116,7 @@ public static class Personendaten
         new("Einladungsempfaenger", "PersonId", "Einladungen zu Versammlungen", Umgang.Behalten),
         new("Einladungsempfaenger", "FuerPersonId", "Einladungen für Angehörige", Umgang.Behalten),
         new("Abstimmungsoption", "PersonId", "Kandidaturen", Umgang.Behalten),
-        new("Stimmvermerk", "PersonId", "Abgegebene Stimmen (nur dass, nicht wie)", Umgang.Behalten),
+        new("Stimmvermerk", "PersonId", "Abgegebene Stimmen und anonyme Umfragen (nur dass, nicht wie)", Umgang.Behalten),
         new("Umlaufstimme", "PersonId", "Stimmen im Umlaufverfahren", Umgang.Behalten),
         new("Vertraulichkeit", "PersonId", "Darf vertrauliche Beschlüsse lesen", Umgang.Behalten),
 

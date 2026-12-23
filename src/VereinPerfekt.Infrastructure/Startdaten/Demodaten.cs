@@ -19,6 +19,8 @@ using VereinPerfekt.Domain.Shop;
 using VereinPerfekt.Domain.Teilhabe;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Umfragen;
+using Webkern.Abstimmungen;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
@@ -924,6 +926,23 @@ public static class Demodaten
     /// <summary>Vergütung: Nina Rolfes hat den Vormonat noch nicht abgerechnet, Lena Kemper wartet auf die Freigabe, der Monat davor ist freigegeben.</summary>
     private static void Verguetung(Datenbank db, DateOnly tag, Guid inklusionsteam, Guid tischtennis, Guid ute, Guid petra, Guid nina, Guid lena)
     {
+        // Umfragen (UC-407): ein Termin für die Gruppe und eine anonyme Frage an die Abteilung Tischtennis
+        var gefragt = V(db, "Umfrage gestartet", Zeitpunkt(tag.AddDays(-2)), nina);
+        var saison = Neu(new Umfrage { EinheitId = inklusionsteam, Titel = "Wann feiern wir den Saisonabschluss?", Bemerkung = "Wir grillen am Vereinsheim, Familien sind herzlich eingeladen.", Art = Umfrageart.Termin, Frist = tag.AddDays(5) }, gefragt);
+        db.Add(saison);
+        foreach (var (reihe, tage, um) in new[] { (1, 20, new TimeOnly(17, 0)), (2, 21, new TimeOnly(15, 0)), (3, 27, new TimeOnly(17, 0)) })
+        {
+            db.Add(Neu(new Umfragepunkt { UmfrageId = saison.Id, Reihenfolge = reihe, Tag = tag.AddDays(tage), Beginn = um }, gefragt));
+        }
+
+        var anonym = V(db, "Umfrage gestartet", Zeitpunkt(tag.AddDays(-3)), lena);
+        var zeiten = Neu(new Umfrage { EinheitId = tischtennis, Titel = "Wie zufrieden seid ihr mit den Trainingszeiten?", Art = Umfrageart.Auswahl, Anonym = true, Frist = tag.AddDays(4) }, anonym);
+        db.Add(zeiten);
+        foreach (var (reihe, text) in new[] { (1, "Passt gut"), (2, "Lieber früher"), (3, "Lieber später") })
+        {
+            db.Add(Neu(new Umfragepunkt { UmfrageId = zeiten.Id, Reihenfolge = reihe, Bezeichnung = text }, anonym));
+        }
+
         // Bleibt liegen: zeigt die Weitergabe an den Vorstand (UC-1801)
         db.Add(Neu(new Aufgabe { Text = "Schlüsselliste der Trainerinnen und Trainer abgleichen", FesteFrist = tag.AddDays(-9), PersonId = lena }, V(db, "Aufgabe angelegt", Zeitpunkt(tag.AddDays(-30)), petra)));
 

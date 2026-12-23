@@ -6,7 +6,7 @@ using VereinPerfekt.Application.Veranstaltungen;
 
 namespace VereinPerfekt.Infrastructure.Hintergrund;
 
-/// <summary>Erinnert am Vortag an die Schicht (UC-1402) und kurz vorher an die Rückgabe von Geliehenem (UC-1602), mahnt überfällige Aufgaben an (UC-1801), fragt bei Abwesenheit die nächste Vertretung (UC-709) und ruft Fremdergebnisse ab (UC-1101); sieht stündlich nach, die Dienste schreiben nur tagsüber.</summary>
+/// <summary>Erinnert am Vortag an die Schicht (UC-1402) und kurz vorher an die Rückgabe von Geliehenem (UC-1602), mahnt überfällige Aufgaben an (UC-1801), schließt Umfragen ab (UC-407), fragt bei Abwesenheit die nächste Vertretung (UC-709) und ruft Fremdergebnisse ab (UC-1101); sieht stündlich nach, die Dienste schreiben nur tagsüber.</summary>
 public sealed partial class Erinnerungen(IServiceScopeFactory bereiche, ILogger<Erinnerungen> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -18,6 +18,7 @@ public sealed partial class Erinnerungen(IServiceScopeFactory bereiche, ILogger<
             await AusfuehrenAsync("Ausleihen", d => d.GetRequiredService<AusleiheDienst>().ErinnernAsync(stoppingToken));
             await AusfuehrenAsync("Vertretungen", d => d.GetRequiredService<Application.Termine.VertretungDienst>().WeiterfragenAsync(stoppingToken));
             await AusfuehrenAsync("Überfällige Aufgaben", d => d.GetRequiredService<AufgabenDienst>().VerzugMeldenAsync(stoppingToken));
+            await AusfuehrenAsync("Umfragen", d => d.GetRequiredService<Application.Umfragen.UmfrageDienst>().AbschliessenUndErinnernAsync(stoppingToken));
             await AusfuehrenAsync("Fremdergebnisse", d => d.GetRequiredService<Application.Fremdergebnisse.FremdergebnisDienst>().FaelligeAbrufenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));
