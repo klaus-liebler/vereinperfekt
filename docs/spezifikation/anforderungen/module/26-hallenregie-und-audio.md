@@ -50,4 +50,4 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Durchsagen** stehen als Text auf allen Monitoren, je nach Länge 10 bis 45 Sekunden. Die Sprachausgabe nutzt die Stimme des Geräts; manche Browser
   schicken den Text dafür an ihren Hersteller ⚑ prüfen, deshalb keine Personennamen vorlesen lassen, die nicht öffentlich sind.
 - **GEMA:** Die Liste „Gespielt bei diesem Turnier“ entsteht von selbst, auch für später entfernte Dateien. Eine freie Lizenz (etwa Creative Commons) sagt
-  nichts darüber, ob der Urheber Mitglied der GEMA ist ⚑ prüfen.
+  nichts darüber, ob der Urheber Mitglied der GEMA ist ⚑ prüfen. Die Datei für das GEMA-Portal kommt mit Modul 27 (FA-2709).

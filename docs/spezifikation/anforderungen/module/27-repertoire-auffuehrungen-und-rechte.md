@@ -1,0 +1,139 @@
+# Modul 27 – Repertoire, Aufführungen und Rechte
+
+Modul 27 der [Anforderungen](../README.md). Anwendungsfälle (UC-27nn) und funktionale Anforderungen (FA-27nn).
+Stand: 26.12.2026, spezifiziert, noch nichts gebaut. Löst das Notenarchiv (UC-1605) ab.
+
+## Idee (Klaus, 26.12.2026)
+
+Aus der Frage nach einer Notenverwaltung wurde ein Modul für alle Vereine, die etwas aufführen. Es beantwortet vier Fragen: Was können wir aufführen, wer übernimmt
+welchen Teil, welches Material haben wir, und welche Rechte hängen daran? Begonnen wird mit **Musik und Theater**; trägt das Modell beide, passt der Rest meist auch.
+
+| Baustein | Musik | Theater | Sport und Tanz | Karneval |
+| --- | --- | --- | --- | --- |
+| **Werk** | Musikstück | Theaterstück | Choreografie, Kür | Sketch, Büttenrede |
+| **Teil** | Stimme (1. Trompete in B) | Rolle, Technik | Position | Rolle |
+| **Besetzung** (Modul 7) | wer spielt welche Stimme | wer spielt wen, Zweitbesetzung | Aufstellung | Mitwirkende |
+| **Material** (Modul 16) | Notensatz | Textbuch, Kostüm, Requisite | Musik, Kostüm | Text, Kostüm |
+| **Aufführung** (Modul 14) | Konzert | Vorstellung | Auftritt | Sitzung, Umzug |
+| **Rechte** | Musikfolge an die GEMA, danach | Aufführungsvertrag mit dem Verlag, vorher | GEMA für die Musik | je nach Text und Musik |
+
+Je Vereinsart ändern sich nur Bezeichnungen und Vorgaben, nicht die Tabellen (Q-15). Einen Verein mit Orchester und Theatergruppe bedient dasselbe Modul: Die Art steht am Werk.
+**Nicht hinein** gehören Trainingsübungen, Schachpartien und Satzungen; sie haben weder Besetzung noch Aufführungsrechte.
+
+## Was es schon gibt
+
+| Schon gebaut | Hier genutzt für | Was fehlt |
+| --- | --- | --- |
+| `Besetzungsposten`, `Besetzung` (UC-705) | wer spielt was, Zweitbesetzung | Bezug zu den Teilen eines Werks |
+| `Probenabschnitt`, `Terminabschnitt` (UC-704) | Stück oder Szene im Probenplan | Bezug zum Werk |
+| `Inventarstueck` mit Kategorie „Noten und Texte“, `Ausleihe` (Modul 16) | Notensatz, Textbücher, Kostüme mit Lagerplatz, Etikett, Ausgabe | Bezug zum Werk, einzelne Stimme verleihen |
+| `Programmpunkt` der Art Konzert oder Vorstellung (Modul 14) | die Aufführung | Programmfolge |
+| `Organisation` (FA-232) | Musik- und Theaterverlag | – |
+| `Aufgabe` und Checkliste „Konzert“ (UC-1409) | „Noten ausgeben“, „Programm festlegen“ | Frist aus den Regeln zu den Rechten |
+
+## Anwendungsfälle
+
+Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
+
+| ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
+| --- | --- | --- | --- | --- |
+| UC-2701 | Werk anlegen: von Hand oder mit Treffern aus dem Katalog der Deutschen Nationalbibliothek (DNB) | Notenwart, Regie | Teile und Material ergänzen | 3 |
+| UC-2702 | Vorhandene Notenliste (Excel, CSV) mit Vorschau übernehmen | Notenwart | Fehlende Urheber ergänzen | 3 |
+| UC-2703 | Teile eines Werks pflegen und das Material dazu zuordnen; fehlende Stimmen und Textbücher sehen | Notenwart | Fehlendes nachkaufen, Etikett drucken | 3 |
+| UC-2704 | Repertoire durchsuchen: Titel, Urheber, Schwierigkeit, Dauer, zuletzt aufgeführt, mit der heutigen Besetzung spielbar | Dirigat, Regie | In das Programm einer Aufführung übernehmen | 3 |
+| UC-2705 | Werk mit einer Gruppe einstudieren: Teile den Posten zuordnen, Abschnitte in den Probenplan übernehmen | Dirigat, Regie | Unbesetzte Teile anfragen, Material ausgeben | 3 |
+| UC-2706 | Satz an die Gruppe oder einzelne Stimmen und Textbücher an Mitglieder ausgeben | Notenwart | An die Rückgabe erinnern | 3 |
+| UC-2707 | Programm eines Konzerts zusammenstellen, Dauer sehen, Programmheft drucken | Dirigat, Veranstaltungsleitung | Veranstaltung bei der GEMA anmelden | 3 |
+| UC-2708 | Nach dem Konzert bestätigen, was wirklich gespielt wurde, samt Zugaben, und die Musikfolge als Datei ausgeben | Dirigat, Veranstaltungsleitung | Datei im GEMA-Portal hochladen, als eingereicht vermerken | 3 |
+| UC-2709 | Aufführungsrecht für ein Theaterstück anfragen, Vertrag und Bedingungen festhalten | Regie, Vorstand | Proben planen, Kartenverkauf freigeben | 3 |
+| UC-2710 | Nach der letzten Vorstellung mit dem Verlag abrechnen: Vorstellungen, Besucher, Einnahmen | Kassenwart | Rechnung des Verlags buchen (Modul 3) | 3 |
+
+## Funktionale Anforderungen
+
+| ID | Anforderung | Prio | Phase |
+| --- | --- | --- | --- |
+| FA-2701 | **Werk** mit Art (Musik, Theater, Tanz, Vortrag), Titel, Untertitel, Dauer, Schwierigkeit, Verlag, Verlagsnummer, ISMN oder ISBN, Erscheinungsjahr, ISWC und GEMA-Werknummer. Ein Werk ist die **Fassung**, die der Verein aufführt; eine andere Bearbeitung ist ein eigenes Werk | Muss | 3 |
+| FA-2702 | **Urheber** mit Beitrag (Komposition, Bearbeitung, Text, Übersetzung, Choreografie), je Werk beliebig viele, Nachname und Vorname getrennt. Fehlt die Angabe für eine Meldung, ist das Werk markiert | Muss | 3 |
+| FA-2703 | **Teile** eines Werks mit Reihenfolge, Gruppe (Register, Akt) und „darf fehlen“; Vorlagen für übliche Besetzungen, z. B. Blasorchester ⚑ mit einem Dirigat abstimmen | Muss | 3 |
+| FA-2704 | **Material** sind Inventarstücke, am ganzen Werk oder an einem Teil, mit Anzahl; daraus folgen „fehlt“ und „reicht nicht für die Besetzung“. Ein Kostüm kann zu mehreren Werken gehören | Muss | 3 |
+| FA-2705 | **Einzelne Stimme oder Textbuch ausgeben** (Erweiterung der Ausleihe): nie mehr als vorhanden, Erinnerung und Austrittsprüfung wie bisher (FA-1602, FA-1603) | Muss | 3 |
+| FA-2706 | **Einstudieren:** Das Programm schlägt über gleiche Namen vor, welcher Posten welchen Teil übernimmt, die Leitung bestätigt. Danach zeigt es unbesetzte Teile. Eingeladen wird weiter nach FA-704 | Muss | 3 |
+| FA-2707 | **Programmfolge** am Programmpunkt Konzert oder Vorstellung: Werke und freie Punkte (Pause, Begrüßung) in Reihenfolge, je Werk auf Wunsch das Ensemble, Gesamtdauer; Programmheft als PDF. „Duplizieren“ übernimmt die Folge, aber keine Bestätigung | Muss | 3 |
+| FA-2708 | **Gespielt ist, was bestätigt ist:** Nach dem Termin hakt die Leitung ab, streicht Ausgelassenes und ergänzt Zugaben. Nur Bestätigtes steht in der Musikfolge und in „zuletzt aufgeführt“ | Muss | 3 |
+| FA-2709 | **Musikfolge für die GEMA** als Excel-Datei nach der Vorlage des GEMA-Portals; vorher eine Prüfliste mit fehlenden Angaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
+| FA-2710 | **Fristen als Regel, nicht im Code:** Tage oder Arbeitstage vor oder nach der Aufführung, je Art der Meldung, gültig ab, vom Verein änderbar. Hinweise auf „Heute“ und in der Checkliste werden daraus gerechnet, nicht gespeichert | Muss | 3 |
+| FA-2711 | **Aufführungsrecht** je Werk: Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag; Stand benötigt, angefragt, erteilt, abgelehnt, abgerechnet. Ob eine Vorstellung gedeckt ist, wird gerechnet. Der Vertrag liegt in der Ablage | Muss | 3 |
+| FA-2712 | **Warnen, nicht sperren:** Fehlt das Recht oder reicht es nicht (Zeitraum, Zahl der Vorstellungen), steht das am Werk, am Probenplan, an der Vorstellung und vor dem Start des Kartenverkaufs | Muss | 3 |
+| FA-2713 | **Abrechnung mit dem Verlag** aus Kartenverkauf und Abendkasse (Modul 15): Vorstellungen, Besucher, Bruttoeinnahmen, Abgabe als Vorschlag; gebucht wird nach der Rechnung des Verlags | Soll | 3 |
+| FA-2714 | **Katalogabfrage DNB** hinter einem Port (`IWerkkatalog`) mit Mock-Adapter: Suche nach Titel, auch unscharf, und Urheber; nur gedruckte Noten und Texte; Vorschau, übernommen wird erst nach Auswahl. Ohne Netz und ohne Treffer bleibt die Eingabe von Hand | Soll | 3 |
+| FA-2715 | **Import** aus Excel und CSV mit Zuordnung der Spalten, Vorschau und Hinweis auf Doppel wie beim Mitgliederimport (FA-219) | Muss | 3 |
+| FA-2716 | **Keine Notendateien in der ersten Fassung:** Hinweis an der Ablage und am Werk, dass Kopieren und Verteilen von Noten in der Regel die Zustimmung des Rechteinhabers braucht (§ 53 Abs. 4 UrhG ⚑ prüfen) | Muss | 3 |
+| FA-2717 | **Zugängliches Material** (Q-21 ff.): Form je Material (normal, Großdruck, Braille, Leichte Sprache, zum Anhören). Wer welche Form braucht, steht nur im Teilhabeprofil (Modul 6). ⚑ prüfen: erlaubte Kopien für Menschen mit Seh- oder Lesebehinderung (§§ 45a ff. UrhG) | Soll | 3 |
+| FA-2718 | **Bezeichnungen je Vereinsart** (Werk, Teil, Material, Aufführung) im Vereinsprofil, passend zu den vorhandenen Begriffen „Stimmen/Stücke“ und „Rollen/Szenen“ | Muss | 3 |
+
+## Regeln
+
+- **Wer darf was:** Werke, Teile und Material pflegt der Notenwart (Rolle Gerätewart/Notenwart), dazu Vorstand und Geschäftsführung. Programmfolge und Einstudierung pflegt die Leitung der
+  Gruppe, die Programmfolge auch die Veranstaltungsleitung. Aufführungsverträge sehen Vorstand, Geschäftsführung, Kasse und Leitung der Gruppe. Das Repertoire lesen alle Mitglieder.
+- **Eigene Stimme:** Mitglieder und Eltern sehen beim Termin, was geprobt wird und welchen Teil sie selbst haben. Wer welche Noten geliehen hat, sehen nur die in Modul 16 Genannten.
+- **Rollen von Kindern** erscheinen nie öffentlich; das Programmheft nennt Mitwirkende nur nach Auswahl und bei Minderjährigen nur mit Einwilligung (UC-503).
+- **Gemeinfrei oder GEMA-frei** entscheidet nie das Programm. Der Verein trägt es ein; auch eine Musikfolge nur mit GEMA-freien Titeln ist laut GEMA zu melden.
+- **Beendet statt gelöscht:** Ein ausgemustertes Werk bleibt in alten Programmen stehen.
+
+## GEMA: Stand der Recherche (26.12.2026, ⚑ vor dem Bau prüfen)
+
+| Thema | Ergebnis | Quelle |
+| --- | --- | --- |
+| Frist der Musikfolge | spätestens 6 Wochen nach der Veranstaltung; bei Konzerten der Unterhaltungsmusik (Tarif U-K) 21 Arbeitstage, genauer Beginn der Zählung ⚑ | [GEMA-Hilfe](https://www.gema.de/help/users/use-music/setlist) |
+| Bei fehlender Musikfolge | Zuschlag von 10 %, Nachlässe können entfallen | ebenda |
+| Wer meldet | der Veranstalter; er kann einen Link zur Eingabe weitergeben | ebenda |
+| Excel | im Portal Vorlage herunterladen, ausfüllen, hochladen, „Titel übernehmen“ | [GEMA-Anleitung](https://www.gema.de/documents/d/guest/online_portal_anleitung_langfassung_allgemein-pdf) (Stand 25.11.2024) |
+| Angaben je Titel | Titel, Komponist oder Interpret, Bearbeiter; Verlag laut [Rundverfügung einer Landeskirche](https://www.landeskirche-hannovers.de/damfiles/default/landeskirche/landeskirchenamt-dokumente/abteilung-7/medien-urheberrecht/Rundverf-gung-G-10_2023---Meldungen-von-GEMA-pflichtigen-Veranstaltungen.pdf-f63a2d1fc6edcd8815d5e2031ab07647.pdf) von 2023 nicht mehr nötig, Zahl der Mitwirkenden schon | Anleitung und Rundverfügung |
+| Spalten der Vorlage | **offen:** Die Datei ließ sich hier nicht lesen. Vor dem Bau aus dem Portal laden und als Prüfdatei ablegen | – |
+| Verbandsverträge | Je Verband verschieden. Beispiel Baden-Württemberg (Leitfaden von 2022): Konzerte ohne bezahlte Mitwirkende sind abgegolten, müssen aber gemeldet werden, die Veranstaltung bis 10 Tage danach | [Leitfaden](https://www.bmkvbc.de/wp-content/uploads/GEMA-Leitfaden-2022.pdf) |
+| Pauschalvertrag Nordrhein-Westfalen | seit 1.7.2026 für Vereinsfeste ohne Eintritt; Konzerte sind ausgenommen | [Deutsches Musikinformationszentrum](https://miz.org/de/nachrichten/landesmusikrat-nrw-sieht-begrenzten-nutzen-der-neuen-gema-pauschalvereinbarung-fuer-choere-und-musikensembles) |
+
+Anmelden der Veranstaltung und Einreichen der Musikfolge sind zwei Meldungen mit eigener Frist. Die mitgelieferte Checkliste „Konzert“ nennt heute nur „Musikfolge bei der GEMA melden“
+21 Tage **vor** dem Konzert; das wird beim Bau in „Veranstaltung anmelden“ (vorher) und „Musikfolge einreichen“ (nachher) geteilt.
+
+## Theaterverlage: Stand der Recherche (26.12.2026)
+
+Als Beispiel das [Anfrageformular 2026 eines Theaterverlags](https://flux.dreimaskenverlag.de/storage/30425/Formular-Anfrage-Auffuehrungsrechte_DMV_TSV_2026.pdf); andere Verlage haben andere Bedingungen ⚑:
+
+- Anfrage schriftlich mindestens sechs Wochen **vor Probenbeginn**; das Recht gilt erst mit dem gegengezeichneten Vertrag. Die Frist hängt also an der ersten Probe, nicht an der Premiere.
+- Gefragt werden Spielstätte, Plätze, Eintrittspreise, Premiere, Zahl der Vorstellungen und letzte Vorstellung. Das meiste davon kennt das Programm schon.
+- In der Regel 10 % der Bruttoeinnahmen, mit Mindestbetrag je Vorstellung und einer Mindestzahl an Vorstellungen; Textmaterial muss abgenommen werden.
+
+## Katalog der DNB: Test mit Blasmusik (26.12.2026)
+
+Abgefragt wurde das Deutsche Musikarchiv über die [SRU-Schnittstelle](https://www.dnb.de/EN/sru) (`https://services.dnb.de/sru/dnb.dma`, `recordSchema=MARC21-xml`): kostenlos, ohne Anmeldung,
+höchstens 100 Treffer je Abfrage. Die Titeldaten stehen unter [CC0 1.0](https://www.dnb.de/businessmodel). Kleine Stichprobe von neun Titeln, maschinell ausgelesen:
+
+| Titel | Treffer | Ausgabe für Blasorchester oder Blasmusik |
+| --- | --- | --- |
+| Böhmischer Traum | 12, davon 4 Noten | ja, Rundel 1999 und 2018 |
+| Dem Land Tirol die Treue | 10, davon 4 Noten | ja, Helbling 1985 |
+| Auf der Vogelwiese | 10, davon 5 Noten | ja, u. a. Rundel 2008, Ewoton 1997 |
+| Alte Kameraden (mit „Blasorchester“) | 74, gesichtet 19, davon 8 Noten | ja, viele Bearbeitungen |
+| Bozner Bergsteiger-Marsch | 8, davon 5 Noten | ja, Helbling; „Bergsteigermarsch“ zusammengeschrieben fand nur eine Tonaufnahme |
+| Fuchsgraben-Polka | 12, davon 10 Noten | ja, Ewoton 1989 und Klarus |
+| Oregon (Jacob de Haan) | 1 | **nein**, nur Akkordeon-Ensemble |
+| Concerto d’Amore (Jacob de Haan) | 11, davon 2 Noten | **nein**, nur Blechbläser zu sechs Stimmen; die zweite Ausgabe ist ein anderes Stück gleichen Namens |
+| Arsenal (Jan Van der Roost) | 1 | **nein**, nur Klarinettenchor |
+
+**Befund:** Gut für Titel, Komponist, Bearbeiter, Verlag, Verlagsnummer und Jahr deutscher und österreichischer Ausgaben. Die drei Originalwerke eines niederländischen Verlags fehlen in der
+Blasorchester-Fassung. Die ISMN steht fast nie dabei (ein Datensatz in der ganzen Stichprobe), die einzelnen Stimmen gar nicht, nur ihre Zahl. Tonaufnahmen müssen herausgefiltert werden.
+Theatertexte (Katalog `dnb`) sind vorhanden, in zehn gesichteten Datensätzen aber ohne Angaben zur Zahl der Rollen.
+Folge: Die Abfrage ist eine **Eingabehilfe** (Prio Soll), der Import eigener Listen ist wichtiger (Prio Muss).
+
+Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gefunden; am nächsten kommt MARC 21, das die DNB liefert. Eine offene Schnittstelle von Musikverlagen ist nicht bekannt ⚑.
+
+## Reihenfolge des Baus
+
+1. Werk, Urheber, Teile, Material, Import (UC-2701 bis UC-2703, UC-2706) und die Suche ohne den Filter „spielbar“ (UC-2704).
+2. Einstudieren und Programmfolge (UC-2705, UC-2707), mit Demodaten für das Blasorchester und die Theatergruppe.
+3. Bestätigung, Musikfolge und Fristen (UC-2708); vorher die Vorlage aus dem GEMA-Portal besorgen.
+4. Aufführungsrecht und Abrechnung mit dem Verlag (UC-2709, UC-2710).
+5. Katalogabfrage der DNB (FA-2714).
+
+Das Datenmodell steht in der [Architektur](../../architektur.md#repertoire-und-aufführungen-modul-27-geplant).

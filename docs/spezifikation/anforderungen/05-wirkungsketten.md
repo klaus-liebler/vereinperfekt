@@ -16,3 +16,5 @@ Der Mehrwert eines gemeinsamen Systems liegt in den Ketten, die heute über Tabe
 | Austritt (2) | offene Ausleihen (16), Arbeitsstunden (14), letzte Beitragsforderung (3), Löschfristen (18) |
 | Teilhabeprofil „Rollstuhl“ freigegeben (6) | Raumwahl filtert barrierefreie Orte (7), Fahrgemeinschaft sucht passendes Auto (10), Ticket mit Begleitplatz (15) |
 | Sponsoringvertrag abgeschlossen (24) | Rechnung (3), Logo-Folie im Folienplan des Monitors (9), Einblendungen für den Sponsorenbericht gezählt, Verlängerung vorgemerkt (18) |
+| Konzert beendet, gespielte Stücke bestätigt (14, 27) | Musikfolge als Datei für das GEMA-Portal, Frist auf „Heute“, „zuletzt aufgeführt“ im Repertoire, Rückgabe der Noten (16) |
+| Theaterstück ausgewählt (27) | Aufführungsrecht anfragen, Rollen besetzen und Szenen proben (7), Textbücher ausgeben (16), Einnahmen für die Abrechnung mit dem Verlag (15 → 3) |

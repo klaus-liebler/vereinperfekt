@@ -1,6 +1,6 @@
 # Module im Überblick
 
-★ = Alleinstellungsmerkmal gegenüber den untersuchten Systemen. 26 Module; Phase siehe [Phasenplan](09-phasenplan-und-pilot.md).
+★ = Alleinstellungsmerkmal gegenüber den untersuchten Systemen. 27 Module; Phase siehe [Phasenplan](09-phasenplan-und-pilot.md).
 
 | Nr. | Modul | Kurzbeschreibung | Phase |
 | --- | --- | --- | --- |
@@ -30,6 +30,7 @@
 | 24 | [Sponsoren und Fundraising](module/24-sponsoren-und-fundraising.md) | Sponsoren-CRM, Pakete und Gegenleistungen, Kampagnen, Fördermittel | 2 |
 | 25 | [Vereinsshop: Fanartikel und Karten](module/25-vereinsshop-fanartikel-und-karten.md) | Fanartikel, Vereinskleidung mit Sammelbestellung, ein Warenkorb mit Karten, Startplätzen und Spenden, Ausgabe beim Training | 2 |
 | 26 | [Hallenregie: Musik, Jingles und Durchsagen ★](module/26-hallenregie-und-audio.md) | Multimedia-Mischpult im Browser: Hintergrundmusik, Torjingles aus der Live-Erfassung, Ducking bei Durchsagen, synchron mit dem Monitor | 2 |
+| 27 | [Repertoire, Aufführungen und Rechte](module/27-repertoire-auffuehrungen-und-rechte.md) | Musik- und Theaterstücke mit Stimmen oder Rollen, Material, Programmfolge, GEMA-Musikfolge, Aufführungsverträge | 3 |
 
 ## Vereinsprofile
 
@@ -43,6 +44,7 @@ mehrerer Profile kombinieren (Musikverein mit Theatergruppe, Sportverein mit Sch
 | Leitung heißt | Übungsleitung | Dirigat / Registerführung | Regie / Gewerkeleitung | Vorsitz |
 | Turniere | ja | Wertungsspiele (optional) | – | – |
 | Besetzung | Kader/Aufstellung | Stimme/Register | Rolle/Zweitbesetzung | Kandidatur/Liste |
+| Repertoire (Modul 27) | Choreografie, Kür (optional) | Musikstück mit Stimmen | Theaterstück mit Rollen | – |
 | Inventar typisch | Ballmaschinen, Tore, Trikots | Instrumente, Noten, Uniformen | Kostüme, Requisiten, Technik | Stände, Plakatständer |
 | Kasse/Tickets | Turniereintritt, Vereinsfest | Konzertkarten | Vorstellungen mit Saalplan | Veranstaltungen (meist frei) |
 | Stimmrecht ab | Vereinsprofil (oft 16 J.) ⚑ Satzung | Satzung | Satzung | Satzung/Parteistatut (Mitgliedschaft ab 16 J. ⚑ prüfen) |

@@ -13,7 +13,7 @@ gleichen Ebenen und genau einer oder mehreren **Programmebenen**, die von der Ar
 | Helfer | Schichten, Bedarf, Qualifikationen, Pflichtstunden | 14 |
 | Catering | Verkaufsstellen (Grill, Kuchen, Getränke), Sortiment und Preise, Kuchen-/Sachspenden, Hygienebelehrung ⚑, Hinweise für den Monitor | 14, 9 |
 | Finanzen | Budget, Kostenstelle, Kassen mit Kassenbuch, Tickets/Startgelder, Sponsoring, Abschluss und Ergebnisrechnung | 3, 15, 21 |
-| Programm | je Art: **Sport** (Turnier Modul 8, Lauf Modul 23), **Konzert** (Programmfolge, Besetzung, Noten Modul 16), **Vorstellung** (Saalplan und Tickets Modul 15, Besetzung Modul 7), **Versammlung** (Modul 12) | je Art |
+| Programm | je Art: **Sport** (Turnier Modul 8, Lauf Modul 23), **Konzert** (Programmfolge und GEMA-Musikfolge Modul 27, Besetzung Modul 7, Noten Modul 16), **Vorstellung** (Stück und Aufführungsrecht Modul 27, Saalplan und Tickets Modul 15, Besetzung Modul 7), **Versammlung** (Modul 12) | je Art |
 
 **Programmpunkte (Klaus, 20.12.2026):** Die Programmebene besteht aus einem oder mehreren **Programmpunkten** mit eigenem Typ und
 Zeitfenster: Versammlung, Turnier, Lauf, Konzert, Vorstellung, Ehrungen, geselliger Teil. Viele Hauptversammlungen finden mit

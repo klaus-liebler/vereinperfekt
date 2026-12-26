@@ -23,6 +23,8 @@ Jede Schnittstelle liegt hinter einem Port (`I…`) mit Mock-Adapter in `VereinP
 | LADV (Meldungs-/Ergebnisformat, API) | beides | Leichtathletik-Meldungen und -Ergebnisse ⚑ Zugang | 23 | offen |
 | FIDE TRF | beides | Schachturniere: Meldeliste, Paarungen, Ergebnisse | 8 | geplant |
 | Kadermeldung Gastvereine | ein | Meldeportal und CSV/Excel-Vorlage; kein verbandsübergreifender Standard bekannt | 8 | geplant |
+| GEMA-Portal, Excel-Vorlage für Musikfolgen (FA-2709) | aus | Datei zum Hochladen durch den Verein; offene Schnittstelle nicht bekannt ⚑, Spalten der Vorlage noch offen | 27, 26 | geplant |
+| Katalog der Deutschen Nationalbibliothek (SRU, MARC 21, CC0; FA-2714) | ein | Titel, Urheber und Verlag von Noten und Theatertexten; am 26.12.2026 mit neun Blasmusiktiteln getestet, sechs gefunden | 27 | geplant |
 
 **Stand der Normung (Recherche 19.12.2026):** Einen sportartübergreifenden Standard für Anmeldungen und Kadermeldungen gibt es nicht.
 Echte Standards bzw. verbreitete De-facto-Formate: FIDE TRF (Schach), LADV-Formate und -API (Leichtathletik in Deutschland),

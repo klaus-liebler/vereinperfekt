@@ -21,7 +21,7 @@ Vereinsalltag, mit echten Bildschirmfotos und erfundenen Daten ([Drehbuch](docs/
 
 ## Spezifikation
 
-Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen mit 26 Modulen](docs/spezifikation/anforderungen/README.md),
+Führend ist [docs/spezifikation](docs/spezifikation/README.md): [Anforderungen mit 27 Modulen](docs/spezifikation/anforderungen/README.md),
 [Architektur](docs/spezifikation/architektur.md), [Fahrplan](docs/spezifikation/fahrplan.md).
 
 ## Starten

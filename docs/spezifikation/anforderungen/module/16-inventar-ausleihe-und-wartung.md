@@ -12,7 +12,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1602 | Mitglied leiht Instrument aus (Leihvertrag, Kaution, Versicherung) | Notenwart / Gerätewart | Rückgabedatum vormerken | 2 |
 | UC-1603 | Gegenstand per QR scannen: Standort, Zustand, Ausleiher, Mangel melden | Mitglied | Wartung beauftragen | 2 |
 | UC-1604 | Wartung und Prüffristen (Defibrillator, Elektrogeräte DGUV V3 ⚑, Tore Kippsicherung) | System | Wartung erinnern | 2 |
-| UC-1605 | Notenarchiv: Stücke, Stimmen, Besetzung, GEMA-relevante Aufführungen melden ⚑ | Notenwart | Aufführungsliste exportieren | 3 |
+| UC-1605 | Notenarchiv: Stücke, Stimmen, Besetzung, GEMA-relevante Aufführungen melden ⚑ (seit 26.12.2026 ausführlich in [Modul 27](27-repertoire-auffuehrungen-und-rechte.md)) | Notenwart | Aufführungsliste exportieren | 3 |
 | UC-1606 | Mangel an Raum oder Gegenstand melden, mit Fotos und Dringlichkeit; Zuständige bearbeiten ihn oder geben ihn weiter (Klaus, 21.12.2026) ✅ | Mitglied | Raum sperren | 2 |
 | UC-1607 | QR-Etikett an Raum oder Gegenstand scannen (`/o/{code}`): ohne Anmeldung Name, Ort und „Mangel melden“, angemeldet auch alle Angaben und Reservieren (Klaus, 21.12.2026) ✅ | Gast, Mitglied | Mangel melden | 2 |
 
@@ -40,4 +40,4 @@ Ausleihen von Gruppen sehen alle. Eine nicht bestandene Prüfung sperrt den Gege
 Entschieden mit Empfehlung: feste Felder (Modell, Größe, Seriennummer, Teile) statt frei wählbarer Merkmale je Kategorie (FA-1601), das hält das Datenmodell einfach. Die Kaution wird vermerkt, aber nicht
 gebucht. Abschreibung linear nach Monaten ⚑, ohne Buchung im Jahresabschluss.
 
-Offen: Notenarchiv (UC-1605, Phase 3); Leihvertrag rechtlich prüfen ⚑; übliche Prüffristen ⚑.
+Offen: Notenarchiv (UC-1605, jetzt Modul 27, Phase 3) samt Ausgabe einzelner Stimmen (FA-2705); Leihvertrag rechtlich prüfen ⚑; übliche Prüffristen ⚑.

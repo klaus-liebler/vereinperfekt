@@ -83,7 +83,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Namen, keine Mail.
 - **Besetzung** (UC-705): Die Leitung legt je Gruppe Rollen, Stimmen oder Positionen an (Begriff je Vereinsart) und besetzt sie mit Mitgliedern
   der Gruppe, auch mehrfach und als Zweitbesetzung. Ebenso Szenen, Stücke oder Übungen und wer darin vorkommt. Die ganze Besetzung sieht
-  nur die Leitung.
+  nur die Leitung. Geplant: Stücke und Rollen aus dem Repertoire übernehmen (FA-2706, [Modul 27](27-repertoire-auffuehrungen-und-rechte.md)).
 - **Probenplan** (UC-704, FA-704): Am Termin wählt die Leitung aus, was geprobt wird. Eingeladen sind dann nur Erst- und Zweitbesetzung der
   gebrauchten Posten; bei den anderen steht der Termin weder auf „Heute“ noch im Kalender-Abo. Im Zweifel sind alle eingeladen: ohne
   Auswahl, wenn ein Abschnitt keine Posten nennt oder noch niemand besetzt ist. Nachrichten gehen weiter an die ganze Gruppe.

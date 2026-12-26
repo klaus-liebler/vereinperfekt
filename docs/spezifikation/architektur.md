@@ -386,8 +386,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
   `Wochenplan`, `Mangelliste`, `Pruefliste`, `Mangelmeldung` und `Objektetiketten` in `CorePerfect.Oberflaeche`; coreperfect selbst hat keine Tabellen.
 - Abweichung und Zusatztermin sind eine Tabelle (Prüfbedingung: Regeltermin xor Einheit), damit spätere Angaben zum einzelnen Termin
   (Zusagen, Anwesenheit) genau ein Ziel haben. Die Zeile entsteht erst, wenn es zu dem Tag etwas zu speichern gibt.
-- Wer zu einer Probe eingeladen ist, wird aus Probenplan und Besetzung berechnet und nie gespeichert. Das Notenarchiv (UC-1605) soll später auf
-  `Probenabschnitt` verweisen und keine zweite Stückliste anlegen.
+- Wer zu einer Probe eingeladen ist, wird aus Probenplan und Besetzung berechnet und nie gespeichert. Das Repertoire (Modul 27) hängt sich an
+  `Probenabschnitt` und legt keine zweite Stückliste an, siehe „Repertoire und Aufführungen“.
 - `Vertretungsanfrage` ist keine `Rueckmeldung`: Gefragt ist jemand von außerhalb der Gruppe, die Zusage ist je Termin eindeutig und gibt Rechte.
 - `Gast` ist keine `Person` (keine Akte, kurze Frist) und `Gastbesuch` keine `Anwesenheit`: Rolle, Stand und Minuten gibt es dort nicht, und Quoten und
   Beiträge können Gäste so nie versehentlich mitzählen. Die Zahl der Besuche wird gerechnet.
@@ -401,6 +401,38 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 - Ein Training ist keine `Veranstaltung`: Diese trägt einmalige Anlässe mit Programmpunkten, Fundsachen und Mitfahrbörse.
 - Doppelbelegung wird nach dem Schreiben in derselben Transaktion geprüft; die Sperre `raumbelegung` ordnet gleichzeitige Änderungen.
   Ohne Einverständnis wird zurückgerollt. Eine Datenbankbedingung kann das nicht leisten, weil Serien, Ausfälle und Teilflächen berechnet sind.
+
+## Repertoire und Aufführungen (Modul 27, geplant)
+
+Entwurf vom 26.12.2026, noch keine Tabelle angelegt. Neu sind nur Werk, Teile, Programmfolge und Rechte; Besetzung, Probenplan, Inventar, Ausleihe, Veranstaltung und Verlag (`Organisation`) bleiben, wo sie sind.
+
+| Tabelle | Zeitlichkeit | Inhalt |
+| --- | --- | --- |
+| `Werk` | Arbeitsdaten | Fassung, die der Verein aufführt: Art, Titel, Dauer, Schwierigkeit, Verlag (`Organisation`), Verlagsnummer, ISMN/ISBN, Jahr, ISWC, GEMA-Werknummer, Kennung im Katalog der DNB; beendet = ausgemustert |
+| `Urheber`, `Werkbeitrag` | Arbeitsdaten | Name (Nachname, Vorname) und sein Beitrag zum Werk (Komposition, Bearbeitung, Text …). Ein Urheber ist keine `Person`: keine Akte, keine Mitgliedschaft |
+| `Werkteil` | Arbeitsdaten | Stimme, Rolle oder Position eines Werks mit Reihenfolge, Gruppe und „darf fehlen“ |
+| `Werkmaterial` | Arbeitsdaten | Inventarstück gehört zu einem Werk xor einem Werkteil (Prüfbedingung), Anzahl und Form (Großdruck, Braille …) |
+| `Postenteil` | Arbeitsdaten | welcher `Besetzungsposten` welchen `Werkteil` übernimmt (eindeutig je Paar) |
+| `Programmfolge` | Arbeitsdaten | Zeile je `Programmpunkt`: Werk xor freier Titel (Prüfbedingung), Position, Ensemble (`Einheit`), `BestaetigtDurchId` = wirklich gespielt; beendet = gestrichen |
+| `Musikmeldung` | Ereignis | Programmpunkt, Art (Veranstaltung angemeldet, Musikfolge eingereicht, nicht nötig), Kennung; die jüngste je Art gilt |
+| `Auffuehrungsrecht` | Arbeitsdaten | Werk, Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag |
+| `Rechteschritt` | Ereignis | nächster Stand eines Aufführungsrechts; der geltende Stand ist der letzte Schritt (Muster `Mangelschritt`) |
+| `Meldefrist` | Bitemporal | Regel je Art: Tage oder Arbeitstage vor oder nach Aufführung bzw. erster Probe; fehlt eine, gilt die Vorgabe |
+
+Dazu Spalten an vorhandenen Tabellen:
+
+- `Probenabschnitt.WerkId`: Ein Musikstück ist ein Abschnitt, ein Theaterstück hat viele (Szenen). `Titel` wird leer, wenn der Abschnitt das ganze Werk ist, damit der Titel nicht doppelt steht (Prüfbedingung: Titel oder Werk).
+- `Ausleihe.WerkteilId`: nur die 2. Klarinette aus dem Satz. Ohne Angabe ist wie bisher das ganze Inventarstück ausgegeben. Ein Satz kann dann mehrere laufende Ausleihen haben, je Teil höchstens so viele wie `Werkmaterial.Anzahl`.
+- `Aufgabe` und `Checklistenpunkt` bekommen statt der Zahl der Tage auf Wunsch die Art der `Meldefrist` (Prüfbedingung: höchstens eins von beiden), damit dieselbe Frist nicht zweimal gepflegt wird.
+
+**Warum `Postenteil` und nicht `Werkteil` direkt besetzen?** Im Orchester besteht „1. Trompete“ dauerhaft und spielt in jedem Werk einen anderen Teil; im Theater entsteht der Posten „Räuberhauptmann“ für genau ein Stück.
+Die Verknüpfung trägt beides, und die Tabelle `Besetzung` bleibt die einzige Antwort auf „wer spielt was“. Ist ein Abschnitt das ganze Werk, ergeben sich seine Posten aus `Postenteil`; nur Szenen nennen sie über `Abschnittsposten`.
+
+**Gerechnet, nie gespeichert:** fehlendes Material, unbesetzte Teile, Gesamtdauer, zuletzt aufgeführt, Tag der Frist, überfällige Meldung, ob eine Vorstellung durch ein Aufführungsrecht gedeckt ist (Werk, Tag, Zahl der Vorstellungen).
+
+**Geprüft auf Doppeltes (26.12.2026):** `Musikmeldung` und `Auffuehrungsrecht` bleiben getrennt, weil die eine an der Aufführung und das andere am Werk hängt und nur das Recht Bedingungen hat; eine gemeinsame Tabelle „Rechte“
+hätte je Art leere Spalten. Gemeinsam ist nur die Fristregel. Beim Duplizieren einer Veranstaltung ist `Programmfolge` Struktur, `BestaetigtDurchId` und `Musikmeldung` sind Live-Daten (`DatenmodellTests`).
+`Urheber` und `Werkbeitrag` gehören mit öffentlicher Schutzstufe in das Verzeichnis der Personendaten (WK-1201). Katalogabfrage und Fristrechnung mit Arbeitstagen entstehen zuerst in coreperfect (WK-1604).
 
 ## Instandhaltung von Räumen und Gegenständen (Modul 7 und 16)
 

@@ -51,3 +51,4 @@ Nummern werden nie neu vergeben.
 | 24 | [Sponsoren und Fundraising](module/24-sponsoren-und-fundraising.md) |
 | 25 | [Vereinsshop: Fanartikel und Karten](module/25-vereinsshop-fanartikel-und-karten.md) |
 | 26 | [Hallenregie: Musik, Jingles und Durchsagen ★](module/26-hallenregie-und-audio.md) |
+| 27 | [Repertoire, Aufführungen und Rechte](module/27-repertoire-auffuehrungen-und-rechte.md) |
