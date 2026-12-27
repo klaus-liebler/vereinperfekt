@@ -1,0 +1,33 @@
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Repertoire
+
+@* Was die GEMA zu einem gespielten Stück wissen will und nicht am Werk steht (FA-2709). *@
+<form class="formular" @onsubmit="() => Speichern(new(mitwirkende, saetze, ausschnitt, string.IsNullOrWhiteSpace(dauer) ? null : Repertoireregeln.DauerLesen(dauer) ?? -1, wiedergabe != Live, wiedergabe switch { Handel => true, Eigen => false, _ => null }), alle)" @onsubmit:preventDefault>
+    <label>Zahl der Mitwirkenden <input type="number" class="schmal" min="1" max="99999" @bind="mitwirkende" /></label>
+    <label class="auswahl"><input type="checkbox" @bind="alle" /> Diese Zahl für alle Stücke übernehmen</label>
+    <label>Gespielte Sätze (nur, wenn nicht das ganze Werk) <input maxlength="200" placeholder="1. und 3. Satz" @bind="saetze" /></label>
+    <label>Ausschnitt <select @bind="ausschnitt"><option value="">nein, ganz oder satzweise</option>@foreach (var a in Enum.GetValues<Ausschnitt>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
+    <label>Gespielte Dauer (nur, wenn anders als am Werk) <input maxlength="10" placeholder="3:45" class="schmal" @bind="dauer" /></label>
+    <label>Wiedergabe <select @bind="wiedergabe">@foreach (var w in new[] { Live, Handel, Eigen, Unklar }) { <option value="@w">@w</option> }</select></label>
+    <button type="submit">Speichern</button>
+</form>
+
+@code {
+    private const string Live = "live", Handel = "vom Tonträger, im Handel erhältlich", Eigen = "vom Tonträger, nicht veröffentlicht (z. B. selbst aufgenommen)", Unklar = "vom Tonträger, noch zu klären ob veröffentlicht";
+    private int? mitwirkende;
+    private string? saetze, dauer;
+    private Ausschnitt? ausschnitt;
+    private string wiedergabe = Live;
+    private bool alle;
+
+    [Parameter, EditorRequired] public Musiktitel Titel { get; set; } = null!;
+
+    /// <summary>Angaben und ob die Zahl der Mitwirkenden für alle Stücke gilt.</summary>
+    [Parameter, EditorRequired] public Func<Meldeangaben, bool, Task> Speichern { get; set; } = null!;
+
+    protected override void OnInitialized()
+    {
+        var a = Titel.Angaben;
+        (mitwirkende, saetze, ausschnitt, dauer, wiedergabe) = (a.Mitwirkende, a.Saetze, a.Ausschnitt, a.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : null, (a.Tontraeger, a.ImHandel) switch { (false, _) => Live, (_, true) => Handel, (_, false) => Eigen, _ => Unklar });
+    }
+}

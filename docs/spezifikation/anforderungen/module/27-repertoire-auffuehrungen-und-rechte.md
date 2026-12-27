@@ -60,7 +60,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2706 | ✅ **Einstudieren:** Das Programm schlägt über gleiche Namen vor, welcher Posten welchen Teil übernimmt, die Leitung bestätigt. Danach zeigt es unbesetzte Teile. Eingeladen wird weiter nach FA-704, auch zu Aufführungen (FA-712) | Muss | 3 |
 | FA-2707 | ✅ **Programmfolge** am Programmpunkt Konzert oder Vorstellung: Werke und freie Punkte (Pause, Begrüßung) in Reihenfolge, je Werk auf Wunsch das Ensemble, Gesamtdauer; Programmheft als PDF. „Duplizieren“ übernimmt die Folge, aber keine Bestätigung | Muss | 3 |
 | FA-2708 | ✅ **Gespielt ist, was bestätigt ist:** Nach dem Termin hakt die Leitung ab, streicht Ausgelassenes und ergänzt Zugaben. Nur Bestätigtes steht in der Musikfolge und in „zuletzt aufgeführt“ | Muss | 3 |
-| FA-2709 | teilweise ✅ (eigene Liste statt der Vorlage, Hallenregie offen) **Musikfolge für die GEMA** als Excel-Datei nach der Vorlage des GEMA-Portals; vorher eine Prüfliste mit fehlenden Angaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
+| FA-2709 | ✅ (Hallenregie offen; im Portal noch nicht ausprobiert ⚑) **Musikfolge für die GEMA** als ausgefüllte Excel-Vorlage aus dem GEMA-Portal, die der Verein einmal hinterlegt, sonst als eigene Liste; vorher eine Prüfliste mit fehlenden Pflichtangaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
 | FA-2710 | ✅ **Fristen als Regel, nicht im Code:** Tage oder Arbeitstage vor oder nach der Aufführung, je Art der Meldung, gültig ab, vom Verein änderbar. Hinweise auf „Heute“ und in der Checkliste werden daraus gerechnet, nicht gespeichert | Muss | 3 |
 | FA-2711 | ✅ **Aufführungsrecht** je Werk: Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag; Stand benötigt, angefragt, erteilt, abgelehnt, abgerechnet. Ob eine Vorstellung gedeckt ist, wird gerechnet. Der Vertrag liegt in der Ablage | Muss | 3 |
 | FA-2712 | ✅ **Warnen, nicht sperren:** Fehlt das Recht oder reicht es nicht (Zeitraum, Zahl der Vorstellungen), steht das am Werk, am Probenplan, an der Vorstellung und vor dem Start des Kartenverkaufs | Muss | 3 |
@@ -89,9 +89,25 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | Wer meldet | der Veranstalter; er kann einen Link zur Eingabe weitergeben | ebenda |
 | Excel | im Portal Vorlage herunterladen, ausfüllen, hochladen, „Titel übernehmen“ | [GEMA-Anleitung](https://www.gema.de/documents/d/guest/online_portal_anleitung_langfassung_allgemein-pdf) (Stand 25.11.2024) |
 | Angaben je Titel | Titel, Komponist oder Interpret, Bearbeiter; Verlag laut [Rundverfügung einer Landeskirche](https://www.landeskirche-hannovers.de/damfiles/default/landeskirche/landeskirchenamt-dokumente/abteilung-7/medien-urheberrecht/Rundverf-gung-G-10_2023---Meldungen-von-GEMA-pflichtigen-Veranstaltungen.pdf-f63a2d1fc6edcd8815d5e2031ab07647.pdf) von 2023 nicht mehr nötig, Zahl der Mitwirkenden schon | Anleitung und Rundverfügung |
-| Spalten der Vorlage | **offen:** Die Datei ließ sich hier nicht lesen. Vor dem Bau aus dem Portal laden und als Prüfdatei ablegen | – |
+| Spalten der Vorlage | **gelesen (27.12.2026, Version 1.1):** Blatt „Setlist Template“, Köpfe in Zeile 19 und 20, 145 Titel ab Zeile 21; weitere Zeilen sind zwar vorhanden, aber ausgeblendet und gesperrt. Aufbau unten | Vorlage aus dem GEMA-Portal |
+| Pflichtangaben | Mit Stern: Titel, Anzahl Musiker/Sänger, Spieldauer, Interpret/Komponist, Live/Tonträger, veröffentlichtes Werk. Laut Hinweistext gelten Spieldauer und Anzahl nur bei Theater und klassischen Konzerten bzw. klassischen Konzerten, die Veröffentlichung nur beim Tonträger. ⚑ ob das Portal ohne Spieldauer und Anzahl annimmt | ebenda |
 | Verbandsverträge | Je Verband verschieden. Beispiel Baden-Württemberg (Leitfaden von 2022): Konzerte ohne bezahlte Mitwirkende sind abgegolten, müssen aber gemeldet werden, die Veranstaltung bis 10 Tage danach | [Leitfaden](https://www.bmkvbc.de/wp-content/uploads/GEMA-Leitfaden-2022.pdf) |
 | Pauschalvertrag Nordrhein-Westfalen | seit 1.7.2026 für Vereinsfeste ohne Eintritt; Konzerte sind ausgenommen | [Deutsches Musikinformationszentrum](https://miz.org/de/nachrichten/landesmusikrat-nrw-sieht-begrenzten-nutzen-der-neuen-gema-pauschalvereinbarung-fuer-choere-und-musikensembles) |
+
+**Woher die Spalten der Vorlage kommen** (Zuordnung nur in `Gemavorlage`):
+
+| Spalte | Inhalt |
+| --- | --- |
+| A Werknummer, O ISWC, J Verlag | vom Werk |
+| B Titel, C Satzangabe/sonstige Titel | Titel des Werks; Untertitel und gespielte Sätze |
+| D Anzahl, E Spieldauer (MM:SS, Text) | je gespieltem Stück; Dauer sonst vom Werk, bei Vorstellungen auf ganze Minuten aufgerundet |
+| F/G, R/S | 1. und 2. Komponist |
+| H/I, T/U, V/W | 1. bis 3. Textdichter, auch Übersetzung |
+| P/Q | Bearbeiter |
+| X/Y Sonstige Person | der erste Urheber, der oben keinen Platz hat; weitere nennt die Prüfliste zum Nachtragen im Portal |
+| K Live/Tonträger, L veröffentlicht | je Stück, Vorgabe live; L nur beim Tonträger |
+| N Fragment/Potpourri | je Stück |
+| M großes Recht | bleibt leer, das Programm weiß es nicht |
 
 Anmelden der Veranstaltung und Einreichen der Musikfolge sind zwei Meldungen mit eigener Frist. Die mitgelieferte Checkliste „Konzert“ hat dafür zwei Punkte, deren
 Tag aus den Meldefristen folgt.
@@ -165,9 +181,13 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
 ✅ **Gespieltes, Musikfolge und Meldefristen** (`ProgrammfolgeDienst.BestaetigenAsync`, `MusikfolgeDienst`, `MeldefristDienst`, `/verwaltung/meldefristen`):
 
 - Bestätigen geht ab dem Tag der Aufführung. Danach ist das Programm abgeschlossen; zurücknehmen lässt sich die Bestätigung jederzeit, Gestrichenes steht dann wieder da, Zugaben bleiben als Zugaben.
-- **Teilweise:** Die Excel-Vorlage aus dem GEMA-Portal liegt nicht vor. Die Musikfolge ist deshalb eine eigene, neutrale Liste (Excel oder CSV), und die Oberfläche sagt das. Alle Spalten stehen an einer Stelle
-  (`Musikfolgenspalten`); mit der Vorlage ändert sich nur diese Zuordnung. ⚑ Vorlage besorgen.
-- Die Prüfliste nennt Stücke ohne Komposition oder Dauer schon vor dem Konzert. Ausgeben geht trotzdem, denn die Angaben lassen sich auch im Portal ergänzen. Nicht in der Liste sind freie Programmpunkte.
+- **Vorlage der GEMA:** Vorstand oder Geschäftsführung laden die leere Vorlage einmal unter „Meldefristen“ hoch; geprüft werden Blatt, Überschriften und freie Zeilen, Makros werden abgelehnt, die jüngste Fassung gilt (`Meldevorlage`).
+  Ins Repository gehört die Datei nicht, die Tests bauen den Aufbau nach. Gefüllt wird eine Kopie, in der sich nur die Eingabezellen ändern (`Excelvorlage` aus `CorePerfect.Tabellen`). Ohne Vorlage gibt es wie bisher die eigene Liste
+  (Excel, CSV; Spalten in `Musikfolgenspalten`) mit Verweis zum Hochladen. Ob das Portal die ausgefüllte Datei annimmt, ist noch nicht erprobt ⚑.
+- **Angaben je Stück:** Die Zahl der Mitwirkenden wird beim Bestätigen einmal für alle eingetragen (Vorschlag aus der Besetzung) und lässt sich je Stück ändern, dazu gespielte Sätze, Fragment oder Potpourri, abweichende Dauer, live oder
+  Tonträger. Wurde nur ein Teil gespielt, zählt die Dauer des ganzen Werks nicht. „Duplizieren“ übernimmt alles davon außer der Zahl der Mitwirkenden.
+- **Prüfliste:** Sie nennt je Stück, was fehlt und wo man es ergänzt, Komposition und Dauer schon vor dem Konzert. Ausgeben geht trotz Lücken, dann mit Warnung und „unvollstaendig“ im Dateinamen. Erfunden wird nichts.
+  Passen nicht alle Stücke in die Vorlage, sagt das eine Meldung. Nicht in der Liste sind freie Programmpunkte.
 - Zu melden ist ein Konzert immer, eine Vorstellung nur mit Musikstücken im Programm. Ein Vermerk hakt die passende Aufgabe der Checkliste ab; gilt sie für die ganze Veranstaltung, erst wenn alle Aufführungen gemeldet sind.
 - **Vorgaben ohne Eintrag** (⚑ prüfen): Veranstaltung 21 Tage vorher anmelden (kein belegter Wert, übernommen aus der alten Checkliste), Musikfolge 21 Arbeitstage danach (die strengere bekannte Frist), Aufführungsrecht 42 Tage
   vor der ersten Probe. Arbeitstage sind Montag bis Freitag ohne landesweite Feiertage. Es zählt die Regel, die am Tag der Aufführung gilt. Ändern dürfen Vorstand und Geschäftsführung.
@@ -213,7 +233,7 @@ Zum Modell:
 
 1. Werk, Urheber, Teile, Material, Import (UC-2701 bis UC-2703, UC-2706) und die Suche ohne den Filter „spielbar“ (UC-2704).
 2. Einstudieren und Programmfolge (UC-2705, UC-2707), mit Demodaten für das Blasorchester und die Theatergruppe.
-3. Bestätigung, Musikfolge und Fristen (UC-2708); vorher die Vorlage aus dem GEMA-Portal besorgen.
+3. Bestätigung, Musikfolge und Fristen (UC-2708).
 4. Aufführungsrecht und Abrechnung mit dem Verlag (UC-2709, UC-2710).
 5. Katalogabfrage der DNB (FA-2714).
 

@@ -374,7 +374,7 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         var (morgen, punktMorgen) = await KonzertAsync("Morgenkonzert", 1);
         await jonas.Folge.AnfuegenAsync(punktMorgen, new(a), A);
-        (await GrundcodeAsync(() => jonas.Folge.BestaetigenAsync(punktMorgen, [], [a], A))).ShouldBe("NOCH_NICHT_AUFGEFUEHRT");
+        (await GrundcodeAsync(() => jonas.Folge.BestaetigenAsync(punktMorgen, [], [a], null, A))).ShouldBe("NOCH_NICHT_AUFGEFUEHRT");
 
         var (id, punkt) = await KonzertAsync("Abendkonzert", -3);
         foreach (var angaben in new Folgenangaben[] { new(null, "Begrüßung", 300), new(a), new(b) })
@@ -385,33 +385,62 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var zeilen = (await jonas.Folge.AnsichtAsync(punkt, A)).Zeilen;
         async Task<List<string>> HinweiseAsync() => (await MusikfolgeDienst.ZuTunAsync(db, ich, Heute, A)).Select(z => z.Text).Where(x => x.Contains("Abendkonzert", StringComparison.Ordinal)).ToList();
         (await HinweiseAsync()).ShouldContain(x => x.StartsWith("Was wurde aufgeführt?", StringComparison.Ordinal));
-        (await GrundcodeAsync(() => musik.DateiAsync(punkt, null, false, A))).ShouldBe("NICHT_BESTAETIGT");
-        (await GrundcodeAsync(() => mutter.Folge.BestaetigenAsync(punkt, [zeilen[0].Id], [], A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
-        (await GrundcodeAsync(() => jonas.Folge.BestaetigenAsync(punkt, [], [], A))).ShouldBe("NICHTS_AUFGEFUEHRT");
+        (await GrundcodeAsync(() => musik.DateiAsync(punkt, Musikfolgenformat.Excel, A))).ShouldBe("NICHT_BESTAETIGT");
+        (await GrundcodeAsync(() => mutter.Folge.BestaetigenAsync(punkt, [zeilen[0].Id], [], null, A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+        (await GrundcodeAsync(() => jonas.Folge.BestaetigenAsync(punkt, [], [], null, A))).ShouldBe("NICHTS_AUFGEFUEHRT");
 
         // Einmal vertan: zurücknehmen bringt Gestrichenes wieder
-        await jonas.Folge.BestaetigenAsync(punkt, [zeilen[0].Id], [], A);
+        await jonas.Folge.BestaetigenAsync(punkt, [zeilen[0].Id], [], null, A);
         (await GrundcodeAsync(() => jonas.Folge.AnfuegenAsync(punkt, new(c), A))).ShouldBe("SCHON_BESTAETIGT");
         await jonas.Folge.BestaetigungAufhebenAsync(punkt, A);
         (await jonas.Folge.AnsichtAsync(punkt, A)).Zeilen.Select(z => (z.Titel, z.Bestaetigt)).ShouldBe([("Begrüßung", false), ("Probenmarsch", false), ("Lückenlied", false)]);
         (await GrundcodeAsync(() => jonas.Folge.BestaetigungAufhebenAsync(punkt, A))).ShouldBe("NICHT_BESTAETIGT");
 
-        await jonas.Folge.BestaetigenAsync(punkt, [zeilen[0].Id, zeilen[2].Id], [c], A);
+        await jonas.Folge.BestaetigenAsync(punkt, [zeilen[0].Id, zeilen[2].Id], [c], 24, A);
         (await jonas.Folge.AnsichtAsync(punkt, A)).Zeilen.Select(z => (z.Titel, z.Zugabe, z.Bestaetigt)).ShouldBe([("Begrüßung", false, true), ("Lückenlied", false, true), ("Zugabenpolka", true, true)]);
         (await jonas.Werke.AnsichtAsync(a, A)).Zeile.ZuletztAufgefuehrt.ShouldBeNull();
         (await jonas.Werke.AnsichtAsync(c, A)).Zeile.ZuletztAufgefuehrt.ShouldBe(Heute.AddDays(-3));
 
         // Prüfliste, Fristen und Datei
         var x = await musik.AnsichtAsync(punkt, A);
-        x.Titel.Select(m => (m.Titel, string.Join(", ", m.Fehlt))).ShouldBe([("Lückenlied", "Komposition, Dauer"), ("Zugabenpolka", "")]);
+        x.Titel.Select(m => (m.Titel, string.Join(", ", m.Fehlt.Select(l => l.Was)), m.Angaben.Mitwirkende)).ShouldBe([("Lückenlied", "Komposition, Dauer", 24), ("Zugabenpolka", "", 24)]);
         x.Meldungen.Select(m => (m.Art, m.Stand, m.Ueberfaellig)).ShouldBe([(Meldeart.Veranstaltung, Meldestand.Offen, true), (Meldeart.Musikfolge, Meldestand.Offen, false)]);
-        (await GrundcodeAsync(() => musik.DateiAsync(punkt, 0, false, A))).ShouldBe("ANZAHL_UNGUELTIG");
-        var csv = System.Text.Encoding.UTF8.GetString((await musik.DateiAsync(punkt, 24, true, A)).Inhalt).TrimStart('\uFEFF').Split("\r\n");
+        (await GrundcodeAsync(() => musik.ErgaenzenAsync(zeilen[2].Id, new(0), false, A))).ShouldBe("ANZAHL_UNGUELTIG");
+        var csv = System.Text.Encoding.UTF8.GetString((await musik.DateiAsync(punkt, Musikfolgenformat.Csv, A)).Inhalt).TrimStart('\uFEFF').Split("\r\n");
         csv[0].ShouldStartWith("Nr.;Titel;Komposition;");
-        (csv.Length, csv[2].StartsWith("2;Zugabenpolka;Carl Teike;", StringComparison.Ordinal), csv[2].EndsWith(";24", StringComparison.Ordinal)).ShouldBe((4, true, true));
-        (await musik.DateiAsync(punkt, null, false, A)).Inhalt.Take(2).ShouldBe("PK"u8.ToArray());
+        (csv.Length, csv[2].StartsWith("2;Zugabenpolka;Carl Teike;", StringComparison.Ordinal), csv[2].EndsWith(";24;;;live;", StringComparison.Ordinal)).ShouldBe((4, true, true));
+        (await musik.DateiAsync(punkt, Musikfolgenformat.Excel, A)).Inhalt.Take(2).ShouldBe("PK"u8.ToArray());
         var kerstin = await db.Q<Zugang>().Where(z => z.Kennung == "kerstin.overbeck").Select(z => z.PersonId).SingleAsync(A);
-        (await GrundcodeAsync(() => Folge(mutter, kerstin).DateiAsync(punkt, null, false, A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+        (await GrundcodeAsync(() => Folge(mutter, kerstin).DateiAsync(punkt, Musikfolgenformat.Excel, A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+
+        // Angaben je Stück: Ein Teil des Werks braucht seine eigene Dauer, ein Tonträger die Angabe zur Veröffentlichung
+        var zugabe = x.Titel[1].ZeileId;
+        await musik.ErgaenzenAsync(zugabe, new(25, " 2. Satz ", Ausschnitt.Fragment, null, true), false, A);
+        var stuecke = (await musik.AnsichtAsync(punkt, A)).Titel;
+        stuecke.Select(m => m.Angaben.Mitwirkende).ShouldBe([24, 25]);
+        stuecke[1].Fehlt.Select(l => (l.Was, l.AmWerk)).ShouldBe([("gespielte Dauer", false), ("Tonträger veröffentlicht?", false)]);
+        await musik.ErgaenzenAsync(zugabe, new(26, "2. Satz", Ausschnitt.Fragment, 61, true, false), true, A);
+        stuecke = (await musik.AnsichtAsync(punkt, A)).Titel;
+        (stuecke[0].Angaben.Mitwirkende, stuecke[1].DauerSekunden, stuecke[1].Fehlt.Count).ShouldBe((26, 61, 0));
+        (await GrundcodeAsync(() => musik.ErgaenzenAsync(zugabe, new(26, DauerSekunden: -1), false, A))).ShouldBe("DAUER");
+        (await GrundcodeAsync(() => Folge(mutter, kerstin).ErgaenzenAsync(zugabe, new(1), false, A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+
+        // Vorlage der GEMA: erst hinterlegen, dann füllen
+        var ablage = new MeldefristDienst(db, wer, Zeit);
+        (await GrundcodeAsync(() => musik.DateiAsync(punkt, Musikfolgenformat.Gema, A))).ShouldBe("VORLAGE_FEHLT");
+        (await GrundcodeAsync(() => new MeldefristDienst(db, new FesteAusfuehrung(kerstin), Zeit).VorlageHinterlegenAsync(GemavorlageTests.Vorlage(), A))).ShouldNotBeEmpty();
+        (await GrundcodeAsync(() => ablage.VorlageHinterlegenAsync("Titel;Dauer"u8.ToArray(), A))).ShouldBe("VORLAGE_UNPASSEND");
+        await ablage.VorlageHinterlegenAsync(GemavorlageTests.Vorlage(), A);
+        await ablage.VorlageHinterlegenAsync(GemavorlageTests.Vorlage(version: "Version: 1.2"), A);
+        (await ablage.VorlageAsync(A)).ShouldBe(new Vorlagenstand("1.2", Heute));
+        var gema = await musik.DateiAsync(punkt, Musikfolgenformat.Gema, A);
+        gema.Name.ShouldBe($"gema-musikfolge-{Heute.AddDays(-3):yyyy-MM-dd}-unvollstaendig.xlsx");   // beim Lückenlied fehlt die Komposition
+        using (var mappe = new ClosedXML.Excel.XLWorkbook(new MemoryStream(gema.Inhalt)))
+        {
+            var blatt = mappe.Worksheet(Gemavorlage.Blatt);
+            new[] { "B21", "D21", "F21", "B22", "C22", "D22", "E22", "F22", "G22", "K22", "L22", "N22", "B23" }.Select(z => blatt.Cell(z).GetString())
+                .ShouldBe(["Lückenlied", "26", "", "Zugabenpolka", "2. Satz", "26", "01:01", "Teike", "Carl", "Tonträger", "Nein", "F", ""]);
+        }
 
         // Aufgaben folgen der Meldefrist, der Vermerk hakt sie ab; die Aufgabe ersetzt den Hinweis
         (await HinweiseAsync()).Count.ShouldBe(1);

@@ -76,6 +76,16 @@ public enum Meldestand
     Offen,
 }
 
+/// <summary>Leere Excel-Vorlage aus dem GEMA-Portal, vom Verein hochgeladen (FA-2709). Es gilt die jüngste.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Meldevorlage : Ereignissatz
+{
+    /// <summary>Wie sie in der Datei steht, z. B. „1.1“.</summary>
+    public string Version { get; set; } = string.Empty;
+
+    public byte[] Inhalt { get; set; } = [];
+}
+
 /// <summary>Vermerk, dass ein Konzert oder eine Vorstellung bei der GEMA gemeldet ist (FA-2709). Der jüngste je Art gilt; ohne Vermerk ist die Meldung offen.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Musikmeldung : Ereignissatz

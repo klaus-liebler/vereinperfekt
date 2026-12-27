@@ -20,8 +20,8 @@ public static class Repertoiredateien
             TeilhabeDateien.AntwortenAsync(schutz, kontext, null, async () =>
             {
                 var formular = await kontext.Request.ReadFormAsync(kontext.RequestAborted);
-                int? anzahl = formular["mitwirkende"].ToString() is { Length: > 0 } text ? int.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : -1 : null;   // Unlesbares lehnt der Dienst ab
-                var (inhalt, art, name) = await dienst.DateiAsync(id, anzahl, formular["format"] == "csv", kontext.RequestAborted);
+                var format = formular["format"].ToString() switch { "gema" => Musikfolgenformat.Gema, "csv" => Musikfolgenformat.Csv, _ => Musikfolgenformat.Excel };
+                var (inhalt, art, name) = await dienst.DateiAsync(id, format, kontext.RequestAborted);
                 return Results.File(inhalt, art, name);
             })).RequireAuthorization();
         return app;

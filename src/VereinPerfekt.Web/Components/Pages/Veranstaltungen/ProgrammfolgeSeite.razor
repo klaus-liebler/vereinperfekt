@@ -40,7 +40,7 @@
     }
     @if (pflegt && a is { Bestaetigt: false } offen && offen.Datum <= Musikfolge.Heute)
     {
-        <Dialogfenster @key="@("dran" + offen.Zeilen.Count)" Knopf="Aufführung bestätigen" Titel="Was wurde aufgeführt?"><Auffuehrungbestaetigen Zeilen="offen.Zeilen" Werke="werke" Speichern="(dran, zugaben) => AusfuehrenAsync(async () => (await Dienst.BestaetigenAsync(Id, dran, zugaben)).Ohne(Hier))" /></Dialogfenster>
+        <Dialogfenster @key="@("dran" + offen.Zeilen.Count)" Knopf="Aufführung bestätigen" Titel="Was wurde aufgeführt?"><Auffuehrungbestaetigen Zeilen="offen.Zeilen" Werke="werke" MitMusik="m?.Betrifft == true" Mitwirkende="Vorschlag" Speichern="(dran, zugaben, anzahl) => AusfuehrenAsync(async () => (await Dienst.BestaetigenAsync(Id, dran, zugaben, anzahl)).Ohne(Hier))" /></Dialogfenster>
     }
     @if (pflegt && a is { Bestaetigt: false }) { <Dialogfenster Knopf="Eintrag" Titel="Ins Programm" Neu><Folgenformular Werke="werke" Ensembles="ensembles" Speichern="e => AusfuehrenAsync(async () => (await Dienst.AnfuegenAsync(Id, e)).Ohne(Hier))" /></Dialogfenster> }
 </Seitenkopf>
@@ -107,22 +107,51 @@
                     </Spalte>
                 </Spalten>
             </Datentabelle>
-            @if (m.Titel.Where(t => t.Fehlt.Count > 0).ToList() is { Count: > 0 } luecken)
+            @if (m.Titel.Count > 0)
             {
-                <h3>Für die Musikfolge fehlt noch</h3>
-                <ul>@foreach (var t in luecken) { <li><a href="repertoire/@t.WerkId">@t.Titel</a>: @string.Join(", ", t.Fehlt)</li> }</ul>
-            }
-            @if (m.Bestaetigt && m.Titel.Count > 0)
-            {
-                <Dialogfenster Knopf="Musikfolge ausgeben" Titel="Musikfolge ausgeben">
-                    <form class="formular" method="post" action="veranstaltungen/programm/@Id/musikfolge" data-enhance="false">
-                        <AntiforgeryToken />
-                        <p>@(m.Titel.Count == 1 ? "1 Musikstück" : $"{m.Titel.Count} Musikstücke"), nur Bestätigtes. Das ist eine eigene Liste, nicht die Vorlage der GEMA: Übertragen Sie die Angaben ins Portal oder in die Vorlage von dort.</p>
-                        <label>Zahl der Mitwirkenden (freiwillig) <input type="number" class="schmal" name="mitwirkende" min="1" max="9999" value="@(wahl is { Insgesamt: > 0 } w ? w.Insgesamt : null)" /></label>
-                        <label>Format <select name="format"><option value="xlsx">Excel</option><option value="csv">CSV</option></select></label>
-                        <button type="submit">Datei erstellen</button>
-                    </form>
-                </Dialogfenster>
+                <h3>Angaben für die Musikfolge</h3>
+                @if (!m.Bestaetigt) { <p>Geplantes Programm. Was am Stück selbst fehlt, können Sie jetzt schon ergänzen, alles Übrige nach dem Bestätigen.</p> }
+                @if (m.Bestaetigt)
+                {
+                    <Dialogfenster Knopf="Musikfolge ausgeben" Titel="Musikfolge ausgeben">
+                        <form class="formular" method="post" action="veranstaltungen/programm/@Id/musikfolge" data-enhance="false">
+                            <AntiforgeryToken />
+                            <p>@(m.Titel.Count == 1 ? "1 Musikstück" : $"{m.Titel.Count} Musikstücke"), nur Bestätigtes.</p>
+                            @if (m.Titel.Count(t => t.Fehlt.Count > 0) is > 0 and var offene)
+                            {
+                                <p class="hinweis"><strong>Unvollständig:</strong> Bei @(offene == 1 ? "einem Stück" : $"{offene} Stücken") fehlen Pflichtangaben. Das Portal kann die Datei ablehnen; ihr Name endet deshalb auf „unvollstaendig“.</p>
+                            }
+                            <label>Format
+                                <select name="format">
+                                    @if (m.Vorlage is { } vorlage) { <option value="gema">GEMA-Vorlage, Version @vorlage.Version (Excel)</option> }
+                                    <option value="xlsx">Eigene Liste (Excel)</option>
+                                    <option value="csv">Eigene Liste (CSV)</option>
+                                </select>
+                            </label>
+                            @if (m.Vorlage is null) { <p>Die eigene Liste lässt sich im Portal nicht hochladen. Dafür braucht es die Vorlage von dort: Der Vorstand oder die Geschäftsführung hinterlegt sie einmal unter <a href="verwaltung/meldefristen#vorlage">Meldefristen</a>.</p> }
+                            else { <p>Die ausgefüllte Vorlage laden Sie im Portal der GEMA hoch. Bitte dort noch einmal prüfen, ob alles übernommen wurde.</p> }
+                            <button type="submit">Datei erstellen</button>
+                        </form>
+                    </Dialogfenster>
+                }
+                <Datentabelle Bezeichnung="Angaben für die Musikfolge" Zeilen="m.Titel" Schluessel="t => t.ZeileId" Kennung="s" Ausgabename="@($"Musikfolge {x.Titel}")">
+                    <Spalten>
+                        <Spalte Titel="Stück" Wert="t => t.Titel" Haupt Context="t"><a href="repertoire/@t.WerkId">@t.Titel</a>@if (Besonderes(t) is { Length: > 0 } b) { <small>@b</small> }</Spalte>
+                        <Spalte Titel="Dauer" Wert="t => t.DauerSekunden" Text="@(t => t.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : "")" Zahl Breit Filterbar="false" Context="t">@(t.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : "–")</Spalte>
+                        <Spalte Titel="Mitwirkende" Wert="t => t.Angaben.Mitwirkende" Zahl Breit Filterbar="false" />
+                        <Spalte Titel="Es fehlt" Wert="@(t => string.Join(", ", t.Fehlt.Select(l => l.Was)))" Filterbar="false" Context="t">
+                            @if (t.Fehlt.Count == 0) { <span class="status ok">@(m.Bestaetigt ? "vollständig" : "am Werk vollständig")</span> }
+                            @foreach (var l in t.Fehlt) { <span class="status offen">@l.Was</span>@:&ensp;
+                            }
+                            @if (t.Fehlt.Any(l => l.AmWerk)) { <a href="repertoire/@t.WerkId" aria-label="@($"{t.Titel}: am Werk ergänzen")">Zum Werk</a> }
+                            @if (Gemavorlage.Ueberzaehlig(t) is { Count: > 0 } wer) { <small>Ohne Platz in der GEMA-Vorlage, bitte im Portal nachtragen: @string.Join(", ", wer.Select(u => u.Anzeigename))</small> }
+                        </Spalte>
+                        @if (m.Bestaetigt)
+                        {
+                            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="t"><button type="button" class="leise" aria-haspopup="dialog" aria-label="@($"{t.Titel}: Angaben ergänzen")" @onclick="() => stueck = t">Ergänzen</button></Spalte>
+                        }
+                    </Spalten>
+                </Datentabelle>
             }
         </Abschnitt>
     }
@@ -134,6 +163,12 @@
                 <label>Vorgangsnummer (freiwillig) <input maxlength="100" @bind="kennung" /></label>
                 <button type="submit">Vermerken</button>
             </form>
+        </Dialogfenster>
+    }
+    @if (stueck is { } s)
+    {
+        <Dialogfenster @key="s.ZeileId" Titel="@($"{s.Titel}: Angaben für die GEMA")" Offen Geschlossen="() => stueck = null">
+            <Meldeangabenformular Titel="s" Speichern="(e, alle) => AusfuehrenAsync(async () => (await Musikfolge.ErgaenzenAsync(s.ZeileId, e, alle)).Ohne(Hier))" />
         </Dialogfenster>
     }
     @if (zeile is { } y)
@@ -151,6 +186,7 @@
     private IReadOnlyList<Auswahleintrag> werke = [];
     private IReadOnlyList<(Guid Id, string Name)> ensembles = [];
     private Folgenzeile? zeile;
+    private Musiktitel? stueck;
     private bool pflegt;
     private Musikfolgenansicht? m;
     private IReadOnlyList<Rechtewarnung> warnungen = [];
@@ -159,6 +195,9 @@
     private string? kennung;
 
     [Parameter] public Guid Id { get; set; }
+
+    /// <summary>Aus der Besetzung, solange noch zu keinem Stück eine Zahl eingetragen ist.</summary>
+    private int? Vorschlag => wahl is { Insgesamt: > 0 } w && m?.Titel.All(t => t.Angaben.Mitwirkende is null) == true ? w.Insgesamt : null;
 
     private string Hier => $"veranstaltungen/programm/{Id}";
 
@@ -185,6 +224,8 @@
         Meldestand.NichtNoetig => "nicht nötig",
         _ => z.Ueberfaellig ? "überfällig" : "offen",
     };
+
+    private static string Besonderes(Musiktitel t) => string.Join(", ", new[] { t.Zugabe ? "Zugabe" : null, t.Angaben.Saetze, t.Angaben.Ausschnitt is { } a ? Anzeige.Text(a) : null, t.Angaben.Tontraeger ? "vom Tonträger" : null }.OfType<string>());
 
     private Task VermerkenAsync(Meldeart art, Meldestand stand) => AusfuehrenAsync(async () => (await Musikfolge.VermerkenAsync(Id, art, stand, stand == Meldestand.Erledigt ? am : null, kennung)).Ohne(Hier));
 

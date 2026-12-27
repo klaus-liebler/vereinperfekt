@@ -1,7 +1,7 @@
 @using VereinPerfekt.Application.Repertoire
 
 @* Was wurde wirklich aufgeführt? Nicht Angekreuztes wird gestrichen, Zugaben kommen dazu (UC-2708). *@
-<form class="formular" @onsubmit="() => Speichern(dran, zugaben)" @onsubmit:preventDefault>
+<form class="formular" @onsubmit="() => Speichern(dran, zugaben, mitwirkende)" @onsubmit:preventDefault>
     @if (Zeilen.Count > 0)
     {
         <fieldset>
@@ -23,6 +23,11 @@
             }
         </ul>
     }
+    @if (MitMusik)
+    {
+        <label>Zahl der Mitwirkenden, für alle Stücke (freiwillig) <input type="number" class="schmal" min="1" max="99999" @bind="mitwirkende" /></label>
+        <p class="fussnote">Für die Meldung an die GEMA. Je Stück lässt sie sich danach noch ändern.</p>
+    }
     <button type="submit">Bestätigen</button>
 </form>
 
@@ -30,19 +35,26 @@
     private readonly HashSet<Guid> dran = [];
     private readonly List<Guid> zugaben = [];
     private bool geladen;
+    private int? mitwirkende;
 
     [Parameter, EditorRequired] public IReadOnlyList<Folgenzeile> Zeilen { get; set; } = [];
 
     [Parameter, EditorRequired] public IReadOnlyList<Auswahleintrag> Werke { get; set; } = [];
 
-    [Parameter, EditorRequired] public Func<IReadOnlyCollection<Guid>, IReadOnlyList<Guid>, Task> Speichern { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<IReadOnlyCollection<Guid>, IReadOnlyList<Guid>, int?, Task> Speichern { get; set; } = null!;
+
+    /// <summary>Es gibt etwas an die GEMA zu melden.</summary>
+    [Parameter] public bool MitMusik { get; set; }
+
+    /// <summary>Vorschlag aus der Besetzung.</summary>
+    [Parameter] public int? Mitwirkende { get; set; }
 
     protected override void OnParametersSet()
     {
         if (!geladen)
         {
             dran.UnionWith(Zeilen.Select(z => z.Id));
-            geladen = true;
+            (geladen, mitwirkende) = (true, Mitwirkende);
         }
     }
 

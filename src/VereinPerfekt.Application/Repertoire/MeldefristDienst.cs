@@ -9,7 +9,11 @@ namespace VereinPerfekt.Application.Repertoire;
 
 public sealed record Fristzeile(Meldeart Art, Fristregel Gilt);
 
-/// <summary>Fristen für Meldungen als Regel mit Gültigkeit (FA-2710). Ändern dürfen Vorstand und Geschäftsführung.</summary>
+/// <param name="Version">Wie sie in der Datei steht.</param>
+/// <param name="Am">Tag des Hochladens.</param>
+public sealed record Vorlagenstand(string Version, DateOnly Am);
+
+/// <summary>Fristen für Meldungen als Regel mit Gültigkeit (FA-2710) und die Excel-Vorlage der GEMA (FA-2709). Ändern dürfen Vorstand und Geschäftsführung.</summary>
 public sealed class MeldefristDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
 {
     public DateOnly Heute => Vereinszeit.Heute(zeit);
@@ -41,4 +45,26 @@ public sealed class MeldefristDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"„{Anzeige.Text(art)}“ gilt so ab {ab:dd.MM.yyyy}.", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
     }
+
+    public Task<Vorlagenstand?> VorlageAsync(CancellationToken abbruch = default)
+    {
+        Repertoirespeicher.Angemeldet(ausfuehrung);
+        return VorlageAsync(db, abbruch);
+    }
+
+    /// <summary>Hinterlegt die leere Vorlage aus dem GEMA-Portal, nachdem Blatt und Überschriften geprüft sind. Ab dann füllt jede Musikfolge diese Fassung.</summary>
+    public async Task<NaechsteSchritte> VorlageHinterlegenAsync(byte[] inhalt, CancellationToken abbruch = default)
+    {
+        (await DarfAendernAsync(abbruch)).Sicherstellen();
+        var vorlage = Gemavorlage.Oeffnen(inhalt);
+        var m = new Meldevorlage { Version = Gemavorlage.Version(vorlage), Inhalt = inhalt };
+        m.Durch(db.NeuerVorgang("Vorlage der GEMA hinterlegt", ausfuehrung, zeit));
+        db.Add(m);
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Die Vorlage in Version {m.Version} ist hinterlegt, mit Platz für {Gemavorlage.Plaetze(vorlage)} Musikstücke.", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
+    }
+
+    internal static async Task<Vorlagenstand?> VorlageAsync(Datenbank db, CancellationToken abbruch) =>
+        await db.Q<Meldevorlage>().OrderByDescending(m => m.Vorgang.Zeitpunkt).ThenByDescending(m => m.Id).Select(m => new { m.Version, m.Vorgang.Zeitpunkt }).FirstOrDefaultAsync(abbruch) is { } x
+            ? new(x.Version, DateOnly.FromDateTime(Vereinszeit.Lokal(x.Zeitpunkt))) : null;
 }

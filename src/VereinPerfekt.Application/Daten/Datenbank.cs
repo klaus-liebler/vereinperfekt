@@ -502,7 +502,7 @@ public abstract class Datenbank(DbContextOptions optionen)
             "\"Art\" <> 'Auffuehrungsrecht' AND (\"Stand\" = 'Erledigt') = (\"Am\" IS NOT NULL) AND (\"Kennung\" IS NULL OR \"Stand\" = 'Erledigt')"));
         builder.Entity<Domain.Repertoire.Postenteil>().HasIndex(p => new { p.BesetzungspostenId, p.WerkteilId }).IsUnique().HasFilter(laufend);
         builder.Entity<Domain.Repertoire.Programmfolge>().ToTable(t => t.HasCheckConstraint("Programmfolge_Was",
-            "num_nonnulls(\"WerkId\", \"Titel\") = 1 AND (\"WerkId\" IS NULL OR \"DauerSekunden\" IS NULL) AND (\"EinheitId\" IS NULL OR \"WerkId\" IS NOT NULL) AND (\"DauerSekunden\" IS NULL OR \"DauerSekunden\" > 0) AND (NOT \"Zugabe\" OR \"WerkId\" IS NOT NULL)"));
+            "num_nonnulls(\"WerkId\", \"Titel\") = 1 AND (\"WerkId\" IS NOT NULL OR (num_nonnulls(\"Mitwirkende\", \"Saetze\", \"Ausschnitt\", \"ImHandel\") = 0 AND NOT \"Tontraeger\")) AND (\"ImHandel\" IS NULL OR \"Tontraeger\") AND (\"Mitwirkende\" IS NULL OR \"Mitwirkende\" BETWEEN 1 AND 99999) AND (\"EinheitId\" IS NULL OR \"WerkId\" IS NOT NULL) AND (\"DauerSekunden\" IS NULL OR \"DauerSekunden\" > 0) AND (NOT \"Zugabe\" OR \"WerkId\" IS NOT NULL)"));
     }
 
     /// <summary>Anbieterspezifische Ergänzungen (Collation, Erweiterungen).</summary>

@@ -413,8 +413,9 @@ Im Bau seit 27.12.2026: Alle Tabellen gibt es. Neu sind nur Werk, Teile, Program
 | `Werkteil` | Arbeitsdaten | Stimme, Rolle oder Position eines Werks mit Reihenfolge, Gruppe und „darf fehlen“ |
 | `Werkmaterial` | Arbeitsdaten | Inventarstück gehört zu einem Werk xor einem Werkteil (Prüfbedingung), Anzahl und Form (Großdruck, Braille …) |
 | `Postenteil` | Arbeitsdaten | welcher `Besetzungsposten` welchen `Werkteil` übernimmt (eindeutig je Paar) |
-| `Programmfolge` | Arbeitsdaten | Zeile je `Programmpunkt`: Werk xor freier Titel (Prüfbedingung), Position, Ensemble (`Einheit`), Dauer nur beim freien Titel, `Zugabe`, `BestaetigtDurchId` = wirklich gespielt; beendet = gestrichen |
+| `Programmfolge` | Arbeitsdaten | Zeile je `Programmpunkt`: Werk xor freier Titel (Prüfbedingung), Position, Ensemble (`Einheit`), `Zugabe`, Angaben zur Meldung (Mitwirkende, Sätze, Ausschnitt, Tonträger, im Handel; nur beim Werk), Dauer beim freien Titel oder wenn anders gespielt als am Werk, `BestaetigtDurchId` = wirklich gespielt; beendet = gestrichen |
 | `Musikmeldung` | Ereignis | Programmpunkt, Art (Veranstaltung, Musikfolge), Stand (erledigt, nicht nötig, doch offen), Tag und Kennung nur bei „erledigt“ (Prüfbedingung); die jüngste je Art gilt |
+| `Meldevorlage` | Ereignis | leere Excel-Vorlage der GEMA als Datei mit Version; die jüngste gilt. Eigene Tabelle, weil die Ablage einer Einheit gehört und dort jemand die Datei verschieben oder löschen könnte |
 | `Auffuehrungsrecht` | Arbeitsdaten | Werk, Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag |
 | `Rechteschritt` | Ereignis | nächster Stand eines Aufführungsrechts; der geltende Stand ist der letzte Schritt (Muster `Mangelschritt`) |
 | `Meldefrist` | Bitemporal | Regel des Vereins je Art (`Meldeart`, gemeinsam mit `Musikmeldung`, `Aufgabe` und `Checklistenpunkt`): Tage oder Arbeitstage vor oder nach Aufführung bzw. erster Probe; fehlt eine, gilt die Vorgabe |

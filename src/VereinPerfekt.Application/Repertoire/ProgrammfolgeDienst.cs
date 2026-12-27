@@ -52,7 +52,7 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         {
             var w = f.WerkId is { } werk ? werke[werk] : null;
             var wer = w is null ? null : string.Join(", ", urheber[w.Id].OrderBy(b => b.Art).Select(b => b.Vorname is null ? b.Nachname : $"{b.Vorname} {b.Nachname}").Distinct());
-            return new Folgenzeile(f.Id, i + 1, f.WerkId, w?.Titel ?? f.Titel!, string.IsNullOrEmpty(wer) ? null : wer, w is null ? f.DauerSekunden : w.DauerSekunden, f.EinheitId,
+            return new Folgenzeile(f.Id, i + 1, f.WerkId, w?.Titel ?? f.Titel!, string.IsNullOrEmpty(wer) ? null : wer, f.DauerSekunden ?? w?.DauerSekunden, f.EinheitId,
                 f.EinheitId is { } e ? gruppen.GetValueOrDefault(e, "Gruppe") : null, f.Zugabe, f.BestaetigtDurchId is not null);
         }).ToList();
         var geplant = ansicht.Where(z => !z.Zugabe).ToList();
@@ -114,10 +114,12 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     /// </summary>
     /// <param name="aufgefuehrt">Zeilen des Programms, die drankamen.</param>
     /// <param name="zugaben">Werke, die dazukamen, in ihrer Reihenfolge.</param>
-    public async Task<NaechsteSchritte> BestaetigenAsync(Guid programmpunktId, IReadOnlyCollection<Guid> aufgefuehrt, IReadOnlyList<Guid> zugaben, CancellationToken abbruch = default)
+    /// <param name="mitwirkende">Zahl der Mitwirkenden für alle Werke, für die Meldung an die GEMA; je Werk später änderbar.</param>
+    public async Task<NaechsteSchritte> BestaetigenAsync(Guid programmpunktId, IReadOnlyCollection<Guid> aufgefuehrt, IReadOnlyList<Guid> zugaben, int? mitwirkende, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(aufgefuehrt);
         ArgumentNullException.ThrowIfNull(zugaben);
+        MusikfolgeDienst.AnzahlPruefen(mitwirkende);
         var punkt = await ZumPflegenAsync(programmpunktId, abbruch);
         if (await db.Q<Veranstaltung>().Where(v => v.Id == punkt.VeranstaltungId).Select(v => v.Datum).SingleAsync(abbruch) > Heute)
         {
@@ -142,6 +144,7 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
                 if (aufgefuehrt.Contains(f.Id))
                 {
                     (f.BestaetigtDurch, f.BestaetigtDurchId) = (vorgang.Value, vorgang.Value.Id);
+                    f.Mitwirkende = f.WerkId is null ? null : mitwirkende ?? f.Mitwirkende;
                     f.GeaendertVon(vorgang.Value);
                 }
                 else
@@ -155,6 +158,7 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             {
                 var f = new Programmfolge { ProgrammpunktId = programmpunktId, Position = ++position, Zugabe = true, BestaetigtDurch = vorgang.Value, BestaetigtDurchId = vorgang.Value.Id };
                 await UebernehmenAsync(f, new(werk), abbruch);
+                f.Mitwirkende = mitwirkende;
                 Repertoirespeicher.Anlegen(db, f, vorgang.Value);
             }
 
@@ -247,6 +251,7 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
                 throw new FachlicherFehler("DAUER", "Bitte die Dauer prüfen (höchstens 24 Stunden).");
             }
 
+            Leeren(f);
             (f.WerkId, f.Titel, f.DauerSekunden, f.EinheitId) = (null, VersammlungsDienst.Kurz(a.Titel, "Bitte ein Werk wählen oder den freien Punkt benennen"), a.DauerSekunden, null);
             return f.Titel;
         }
@@ -258,9 +263,17 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             throw new FachlicherFehler("GRUPPE_UNBEKANNT", "Diese Gruppe gibt es nicht.");
         }
 
-        (f.WerkId, f.Titel, f.DauerSekunden, f.EinheitId) = (id, null, null, a.EinheitId);
+        if (f.WerkId != id)
+        {
+            Leeren(f);
+        }
+
+        (f.WerkId, f.Titel, f.EinheitId) = (id, null, a.EinheitId);
         return w.Titel;
     }
+
+    /// <summary>Angaben zur Meldung gehören zum Werk, das vorher in der Zeile stand.</summary>
+    private static void Leeren(Programmfolge f) => (f.DauerSekunden, f.Mitwirkende, f.Saetze, f.Ausschnitt, f.Tontraeger, f.ImHandel) = (null, null, null, null, false, null);
 
     private async Task<Programmpunkt> PunktAsync(Guid id, CancellationToken abbruch) =>
         await db.Q<Programmpunkt>().AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.BeendetDurchId == null && MitFolge.Contains(p.Art), abbruch)

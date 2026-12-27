@@ -55,7 +55,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             // Programmfolge ohne Zugaben und ohne Bestätigung (FA-2707)
             foreach (var f in await db.Q<Domain.Repertoire.Programmfolge>().AsNoTracking().Where(f => f.ProgrammpunktId == p.Id && f.BeendetDurchId == null && !f.Zugabe).ToListAsync(abbruch))
             {
-                Kopie(f, vorgang, x => (x.ProgrammpunktId, x.BestaetigtDurchId) = (ersatz[p.Id], null));
+                Kopie(f, vorgang, x => (x.ProgrammpunktId, x.BestaetigtDurchId, x.Mitwirkende) = (ersatz[p.Id], null, null));
             }
         }
 

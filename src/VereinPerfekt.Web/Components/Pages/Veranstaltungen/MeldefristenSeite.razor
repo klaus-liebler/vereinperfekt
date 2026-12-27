@@ -22,6 +22,20 @@
             <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">@if (darf.Erlaubt) { <button type="button" class="leise" aria-haspopup="dialog" aria-label="@($"{Anzeige.Text(r.Art)}: Frist ändern")" @onclick="() => (dialog, tage, wie, ab) = (r, Math.Abs(r.Gilt.Tage), (r.Gilt.Arbeitstage, r.Gilt.Tage > 0) switch { (true, true) => ArbeitstageDanach, (true, _) => ArbeitstageDavor, (_, true) => TageDanach, _ => TageDavor }, Dienst.Heute)">Ändern</button> }</Spalte>
         </Spalten>
     </Datentabelle>
+    <Abschnitt Titel="Vorlage der GEMA für die Musikfolge" Kennung="vorlage">
+        <p>Das Programm füllt die Excel-Vorlage aus dem Portal der GEMA aus. Laden Sie sie dort leer herunter und einmal hier hoch; gibt es eine neue Fassung, ersetzt sie die alte.</p>
+        <p>@if (vorlage is { } v) { <span class="status ok">Version @v.Version</span> <small>hinterlegt am @v.Am.ToString("dd.MM.yyyy")</small> } else { <span class="status offen">noch keine hinterlegt</span> }</p>
+        @if (darf.Erlaubt)
+        {
+            <Dialogfenster Knopf="@(vorlage is null ? "Vorlage hochladen" : "Neue Fassung hochladen")" Titel="Vorlage der GEMA hochladen">
+                <form class="formular" @onsubmit="HochladenAsync" @onsubmit:preventDefault>
+                    <label>Leere Vorlage (.xlsx) <InputFile @key="wahl" OnChange="e => datei = e.File" accept=".xlsx" /></label>
+                    <button type="submit">Prüfen und hinterlegen</button>
+                </form>
+            </Dialogfenster>
+        }
+        else { <p class="fussnote">@darf.Erklaerung</p> }
+    </Abschnitt>
 }
 @if (dialog is { } d)
 {
@@ -43,12 +57,35 @@
     private int tage;
     private string wie = TageDavor;
     private DateOnly ab;
+    private Vorlagenstand? vorlage;
+    private IBrowserFile? datei;
+    private int wahl;
 
     protected override async Task LadenAsync()
     {
         fristen = await Dienst.ListeAsync();
+        vorlage = await Dienst.VorlageAsync();
         darf = await Dienst.DarfAendernAsync();
     }
+
+    private Task HochladenAsync() => AusfuehrenAsync(async () =>
+    {
+        const int Grenze = 5 * 1024 * 1024;
+        if (datei is not { Size: <= Grenze } d)
+        {
+            throw new FachlicherFehler("DATEI", datei is null ? "Bitte eine Datei wählen." : "Die Datei ist größer als 5 MB.");
+        }
+
+        wahl++;   // dieselbe Datei lässt sich nach einem Fehler noch einmal wählen
+        datei = null;
+        using var puffer = new MemoryStream();
+        await using (var strom = d.OpenReadStream(Grenze))
+        {
+            await strom.CopyToAsync(puffer);
+        }
+
+        return (await Dienst.VorlageHinterlegenAsync(puffer.ToArray())).Ohne(Hier);
+    });
 
     private static string Text(Fristzeile r) => r.Gilt.Text + (r.Art == Meldeart.Auffuehrungsrecht ? ", gerechnet ab der ersten Probe" : "");
 }

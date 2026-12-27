@@ -155,6 +155,17 @@ public class Postenteil : BeendbarerArbeitsdatensatz
     public Guid WerkteilId { get; set; }
 }
 
+/// <summary>Nicht das ganze Werk, im Sinne der Musikfolge für die GEMA (FA-2709).</summary>
+public enum Ausschnitt
+{
+    [Description("nur ein sehr kurzer Ausschnitt (Fragment)")]
+    Fragment,
+    [Description("kurze Ausschnitte verschiedener Werke (Potpourri)")]
+    Potpourri,
+    [Description("Fragment und Potpourri")]
+    Beides,
+}
+
 /// <summary>
 /// Zeile der Programmfolge eines Konzerts oder einer Vorstellung (FA-2707): ein Werk oder ein freier Punkt (Pause, Begrüßung). Gespielt ist nur, was
 /// bestätigt ist (FA-2708). Beendet = gestrichen.
@@ -171,7 +182,7 @@ public class Programmfolge : BeendbarerArbeitsdatensatz
     /// <summary>Freier Punkt ohne Werk.</summary>
     public string? Titel { get; set; }
 
-    /// <summary>Nur beim freien Punkt; die Dauer eines Werks steht am Werk.</summary>
+    /// <summary>Dauer des freien Punkts; beim Werk nur, wenn anders gespielt als am Werk angegeben (z. B. einzelne Sätze).</summary>
     public int? DauerSekunden { get; set; }
 
     /// <summary>Ensemble, wenn mehrere auftreten.</summary>
@@ -179,6 +190,20 @@ public class Programmfolge : BeendbarerArbeitsdatensatz
 
     /// <summary>Kam erst am Abend dazu; steht nicht im Programmheft und wird nicht dupliziert.</summary>
     public bool Zugabe { get; set; }
+
+    /// <summary>Zahl der Musizierenden und Singenden bei diesem Werk (FA-2709).</summary>
+    public int? Mitwirkende { get; set; }
+
+    /// <summary>Tatsächlich gespielte Sätze eines mehrsätzigen Werks.</summary>
+    public string? Saetze { get; set; }
+
+    public Ausschnitt? Ausschnitt { get; set; }
+
+    /// <summary>Vom Tonträger eingespielt statt live.</summary>
+    public bool Tontraeger { get; set; }
+
+    /// <summary>Der Tonträger ist veröffentlicht, in der Regel also im Handel erhältlich; nur beim Tonträger.</summary>
+    public bool? ImHandel { get; set; }
 
     public Guid? BestaetigtDurchId { get; set; }
 
