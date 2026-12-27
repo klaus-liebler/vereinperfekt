@@ -178,13 +178,14 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await jonas.Einstudierung.EinteilenAsync(gruppe, werk, [new(teile[0].Id, trompete), new(teile[1].Id, pauke)], A);
         await jonas.Einstudierung.EinteilenAsync(gruppe, werk, [new(teile[0].Id, trompete), new(teile[1].Id, bass)], A);
         (await jonas.Einstudierung.EinteilungAsync(gruppe, werk, A)).ShouldBe([new(teile[0].Id, trompete), new(teile[1].Id, bass)], ignoreOrder: true);
-        (await db.Q<Postenteil>().CountAsync(A)).ShouldBe(3);   // Pauke ist beendet, nicht gelöscht
+        var eigene = teile.Select(x => x.Id).ToList();
+        (await db.Q<Postenteil>().CountAsync(x => eigene.Contains(x.WerkteilId), A)).ShouldBe(3);   // Pauke ist beendet, nicht gelöscht
         (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.Teile.Select(x => x.Gebraucht).ShouldBe([2, 0]);
 
         // Spielbar ist es, sobald der Bass jemanden hat, der nicht schon Trompete spielt
-        (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.SpielbarMit.ShouldBeEmpty();
+        (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.SpielbarMit.ShouldNotContain("Fußball E-Jugend");
         await jonas.Besetzung.BesetzenAsync(bass, b.Mitglieder[1].PersonId, Besetzungsart.Zweitbesetzung, A);
-        (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.SpielbarMit.ShouldBe(["Fußball E-Jugend"]);
+        (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.SpielbarMit.ShouldContain("Fußball E-Jugend");
 
         // Das ganze Werk als Abschnitt: Titel und Posten kommen aus dem Repertoire
         var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(null), Zeit);
@@ -237,6 +238,7 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     [Fact]
     public async Task Eine_Notenliste_kommt_mit_Vorschau_hinein_und_laesst_sich_zuruecknehmen()
     {
+        t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
         var jonas = await AlsAsync(db, "jonas.brinkmann");
         var person = await db.Q<Zugang>().Where(z => z.Kennung == "jonas.brinkmann").Select(z => z.PersonId).SingleAsync(A);
@@ -283,5 +285,83 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         var anna = await db.Q<Zugang>().Where(z => z.Kennung == "anna.brinkmann").Select(z => z.PersonId).SingleAsync(A);
         (await GrundcodeAsync(() => new NotenlistenDienst(db, new FesteAusfuehrung(anna), Zeit, new(db, new FesteAusfuehrung(anna), Zeit)).LesenAsync("n.csv", [65], A))).ShouldBe("KEIN_NOTENWART");
+    }
+
+    [Fact]
+    public async Task Theaterstueck_mit_Vorschlag_Probenplan_und_Programmheft()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (jonas, mutter) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "kerstin.overbeck"));
+        var gruppe = await EinheitAsync(db, "Inklusionsteam Fußball");
+        var werk = (await jonas.Werke.SpeichernAsync(null, new(Werkart.Theater, "Der Schatz im Moor", null, 3600, null, null, null, null, null, null, null, null, [new(Beitragsart.Text, "Muster", "Mia")]), A)).Wert;
+        await jonas.Werke.TeileAnlegenAsync(werk, "1. Akt:\nRäuberin\n2. Akt:\nMüller\nKind", null, A);
+        await jonas.Besetzung.PostenAnlegenAsync(gruppe, "Räuberin\nKind", A);
+        var b = await jonas.Besetzung.AnsichtAsync(gruppe, A);
+        var (raeuberin, kind) = (b.Posten.Single(p => p.Name == "Räuberin").Id, b.Posten.Single(p => p.Name == "Kind").Id);
+        await jonas.Besetzung.BesetzenAsync(raeuberin, b.Mitglieder.Single(m => m.Name == "Clara Ahlers").PersonId, Besetzungsart.Erstbesetzung, A);
+        await jonas.Besetzung.BesetzenAsync(kind, b.Mitglieder.Single(m => m.Name == "Emir Yilmaz").PersonId, Besetzungsart.Erstbesetzung, A);
+
+        // Vorschlag über gleiche Namen, bis die Leitung bestätigt
+        (await GrundcodeAsync(() => mutter.Einstudierung.AnsichtAsync(gruppe, werk, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        var x = await jonas.Einstudierung.AnsichtAsync(gruppe, werk, A);
+        (x.Vorschlag, x.Einteilung.Count, x.Posten.Single(p => p.Id == raeuberin).Personen.Single()).ShouldBe((true, 2, "Clara Ahlers"));
+        (await jonas.Einstudierung.GruppenAsync(werk, A)).Single(g => g.Id == gruppe).Einstudiert.ShouldBeFalse();
+        await jonas.Einstudierung.EinteilenAsync(gruppe, werk, x.Einteilung.ToList(), A);
+        (await jonas.Einstudierung.AnsichtAsync(gruppe, werk, A)).Vorschlag.ShouldBeFalse();
+        (await jonas.Einstudierung.GruppenAsync(werk, A)).Single(g => g.Id == gruppe).Einstudiert.ShouldBeTrue();
+
+        // Abschnitte: Der Akt bringt seine Rollen mit, zweimal eintragen ändert nichts
+        (await GrundcodeAsync(() => jonas.Einstudierung.ProbenplanAsync(gruppe, werk, false, " ", A))).ShouldBe("ABSCHNITTE");
+        await jonas.Einstudierung.ProbenplanAsync(gruppe, werk, true, "1. Akt\nVerbeugung", A);
+        await jonas.Einstudierung.ProbenplanAsync(gruppe, werk, true, "1. akt", A);
+        (await jonas.Einstudierung.AnsichtAsync(gruppe, werk, A)).Abschnitte.ShouldBe([null, "1. Akt", "Verbeugung"]);
+        var abschnitte = (await jonas.Besetzung.AnsichtAsync(gruppe, A)).Abschnitte;
+        abschnitte.Single(s => s.Titel == "1. Akt").Posten.ShouldBe([raeuberin]);
+        abschnitte.Single(s => s.Titel == "Verbeugung").Posten.ShouldBeEmpty();
+
+        // Programmheft: nur Ausgewählte, Minderjährige nie
+        var id = (await jonas.V.AnlegenAsync(new(await EinheitAsync(db, "SC26 Greven"), "Theaterabend", "Halle", Heute.AddDays(40), new(19, 0)), A)).Id;
+        await jonas.V.ProgrammpunktAnlegenAsync(id, new(Programmart.Vorstellung, "Premiere", null, null, null), A);
+        var punkt = (await jonas.V.AnsichtAsync(id, A)).Programm.Single().Id;
+        (await jonas.Folge.KommendeAsync(A)).ShouldContain(k => k.ProgrammpunktId == punkt);
+        (await mutter.Folge.KommendeAsync(A)).ShouldBeEmpty();
+        var merker = new Merker();
+        ProgrammheftDienst Heft(Dienste d) => new(db, Zeit, d.Folge, d.V, merker);
+        (await GrundcodeAsync(() => Heft(jonas).HeftAsync(punkt, [], A))).ShouldBe("PROGRAMM_LEER");
+        await jonas.Folge.AnfuegenAsync(punkt, new(werk), A);
+        (await GrundcodeAsync(() => Heft(mutter).MitwirkendeAsync(punkt, A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+        var wahl = await Heft(jonas).MitwirkendeAsync(punkt, A);
+        wahl.Mitwirkende.Select(m => (m.Bereich, m.Aufgabe, m.Name)).ShouldBe([("Der Schatz im Moor", "Räuberin", "Clara Ahlers")]);
+        wahl.Minderjaehrige.ShouldBe(1);
+        await Heft(jonas).HeftAsync(punkt, [], A);
+        merker.Heft!.Gruppen.ShouldBeEmpty();
+        // Nur in diesem Stück übernimmt Karl die Räuberin
+        var ganzes = await db.Q<Probenabschnitt>().Where(s => s.WerkId == werk && s.Titel == null).Select(s => s.Id).SingleAsync(A);
+        await jonas.Besetzung.BesetzenAsync(raeuberin, b.Mitglieder.Single(m => m.Name == "Karl Westhues").PersonId, Besetzungsart.Erstbesetzung, A, ganzes);
+        (await jonas.Einstudierung.AnsichtAsync(gruppe, werk, A)).Posten.Single(p => p.Id == raeuberin).Personen.ShouldBe(["Clara Ahlers", "Karl Westhues"]);
+        (await Heft(jonas).MitwirkendeAsync(punkt, A)).Mitwirkende.Select(m => m.Name).ShouldBe(["Clara Ahlers", "Karl Westhues"]);
+        var emir = b.Mitglieder.Single(m => m.Name == "Emir Yilmaz").PersonId;
+        await Heft(jonas).HeftAsync(punkt, [wahl.Mitwirkende[0].Schluessel, $"{x.Teile[2].Id:N}.{emir:N}"], A);
+        merker.Heft.Gruppen.Single().Mitwirkende.ShouldBe([("Räuberin", "Clara Ahlers")]);
+        (merker.Heft.Folge.Single().Wer, merker.Heft.Dauer).ShouldBe(("Mia Muster", "Dauer etwa 60 Minuten"));
+        new Infrastructure.Dokumente.PdfErzeuger().Programmheft(merker.Heft).Take(4).ShouldBe("%PDF"u8.ToArray());
+    }
+
+    private sealed class Merker : IPdfErzeuger
+    {
+        public Programmheft? Heft { get; private set; }
+
+        public byte[] Erzeugen(IReadOnlyList<Schriftstueck> briefe) => throw new NotSupportedException();
+
+        public byte[] Urkunde(Urkunde urkunde) => throw new NotSupportedException();
+
+        public byte[] Karten(IReadOnlyList<Eintrittskarte> karten) => throw new NotSupportedException();
+
+        public byte[] Programmheft(Programmheft heft)
+        {
+            Heft = heft;
+            return [1];
+        }
     }
 }

@@ -30,6 +30,15 @@ public sealed record Urkunde(string Verein, string Titel, string Name, string? Z
 /// <param name="Code">Inhalt des QR-Codes, auch zum Abtippen.</param>
 public sealed record Eintrittskarte(string Verein, string Titel, string Wann, string Ort, string Platz, string Art, string Code);
 
+/// <param name="Wer">Urheber; leer bei freien Punkten.</param>
+public sealed record Heftzeile(string Titel, string? Wer, string? Ensemble);
+
+public sealed record Heftgruppe(string Titel, IReadOnlyList<(string Aufgabe, string Namen)> Mitwirkende);
+
+/// <summary>Programmheft in A5 (UC-2707).</summary>
+/// <param name="Reihe">Name der Veranstaltung, wenn der Titel anders lautet.</param>
+public sealed record Programmheft(string Verein, string? Reihe, string Titel, string Wann, string Ort, string? Dauer, string? Barrierefreiheit, IReadOnlyList<Heftzeile> Folge, IReadOnlyList<Heftgruppe> Gruppen);
+
 /// <summary>Port für PDF-Dateien.</summary>
 public interface IPdfErzeuger
 {
@@ -42,4 +51,6 @@ public interface IPdfErzeuger
 
     /// <summary>Eintrittskarten, jede auf einer eigenen Seite in A6.</summary>
     byte[] Karten(IReadOnlyList<Eintrittskarte> karten);
+
+    byte[] Programmheft(Programmheft heft);
 }

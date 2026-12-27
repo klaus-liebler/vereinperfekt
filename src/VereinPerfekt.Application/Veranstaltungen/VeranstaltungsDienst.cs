@@ -27,6 +27,9 @@ public sealed record Programmentwurf(Programmart Art, string Titel, TimeOnly? Be
 /// <summary>Programmpunkt jeder Art. <paramref name="Link"/> führt zu Turnier oder Versammlung; <paramref name="Eigen"/> = hier änderbar; <paramref name="Stand"/> nur bei Versammlungen.</summary>
 public sealed record Programmteil(Guid Id, string Art, string Titel, TimeOnly? Beginn, TimeOnly? Ende, string? Ort, string? Link, Programmart? Eigen, Versammlungsstand? Stand = null)
 {
+    /// <summary>Programmfolge eines Konzerts oder einer Vorstellung; lesen dürfen sie alle, die die Veranstaltung sehen.</summary>
+    public string? Folge => Eigen is Programmart.Konzert or Programmart.Vorstellung ? $"veranstaltungen/programm/{Id}" : null;
+
     /// <summary>Seite der Leitung, wo <see cref="Link"/> auf die öffentliche Seite führt.</summary>
     public string? Verwalten => Art switch
     {

@@ -1,0 +1,56 @@
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Repertoire
+
+@* Zeile der Programmfolge: ein Werk oder ein freier Punkt (FA-2707). *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <fieldset>
+        <legend>Was?</legend>
+        <label class="auswahl"><input type="radio" name="was" checked="@(!frei)" @onchange="() => frei = false" /> Werk aus dem Repertoire</label>
+        <label class="auswahl"><input type="radio" name="was" checked="@frei" @onchange="() => frei = true" /> Pause, Begrüßung oder Ähnliches</label>
+    </fieldset>
+    @if (frei)
+    {
+        <label>Bezeichnung <input maxlength="200" required @bind="titel" /></label>
+        <label>Dauer (freiwillig) <input maxlength="10" placeholder="20:00" class="schmal" @bind="dauer" /></label>
+    }
+    else
+    {
+        <Auswahlfeld Bezeichnung="Werk" Eintraege="Werke" @bind-Wert="werk" Pflicht />
+        <p class="fussnote">Fehlt es noch? <a href="repertoire">Ins Repertoire aufnehmen</a></p>
+        <label>Ensemble (nur nötig, wenn mehrere auftreten) <select @bind="ensemble"><option value="">offen</option>@foreach (var (id, name) in Ensembles) { <option value="@id">@name</option> }</select></label>
+    }
+    <button type="submit">@(Zeile is null ? "Ins Programm" : "Speichern")</button>
+</form>
+
+@code {
+    private bool frei;
+    private string? titel, dauer;
+    private Guid? werk, ensemble;
+    private Guid? geladen;
+
+    [Parameter] public Folgenzeile? Zeile { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<Auswahleintrag> Werke { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<(Guid Id, string Name)> Ensembles { get; set; } = [];
+
+    /// <summary>Speichert und meldet, ob es geklappt hat.</summary>
+    [Parameter, EditorRequired] public Func<Folgenangaben, Task<bool>> Speichern { get; set; } = null!;
+
+    protected override void OnParametersSet()
+    {
+        if (Zeile is { } z && z.Id != geladen)
+        {
+            (geladen, frei, titel, dauer, werk, ensemble) = (z.Id, z.WerkId is null, z.WerkId is null ? z.Titel : null, z.WerkId is null && z.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : null, z.WerkId, z.EinheitId);
+        }
+    }
+
+    private async Task AbsendenAsync()
+    {
+        int? sekunden = frei && !string.IsNullOrWhiteSpace(dauer) ? Repertoireregeln.DauerLesen(dauer) ?? -1 : null;   // Unlesbares lehnt der Dienst ab
+        if (await Speichern(frei ? new(null, titel, sekunden) : new(werk, EinheitId: ensemble)) && Zeile is null)
+        {
+            (titel, dauer, werk) = (null, null, null);
+        }
+    }
+}

@@ -1,0 +1,146 @@
+@page "/repertoire/{Id:guid}/einstudieren/{Gruppe:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Repertoire
+@inject EinstudierungDienst Dienst
+@inject BesetzungDienst Besetzung
+
+@* Wer in einer Gruppe welchen Teil übernimmt (UC-2705): Vorschlag über gleiche Namen, die Leitung ändert und bestätigt. *@
+<PageTitle>@Titel – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@Titel" Unterzeile="@(a?.Gruppe)" Zurueck="@($"repertoire/{Id}")" ZurueckText="@(a?.Werk.Titel ?? "Werk")">
+    @if (a is not null) { <a href="training/besetzung/@Gruppe">Besetzung der Gruppe</a> }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (a is { } x)
+{
+    var offen = x.Teile.Where(t => !einteilung[t.Id].Any()).ToList();
+    <Abschnitt Titel="@b.Teile" Kennung="teile">
+        <Aktionen>
+            @if (offen.Count > 0)
+            {
+                <button type="button" class="leise" data-coreperfect-rueckfrage="@($"In der Besetzung von {x.Gruppe} entstehen neu: {string.Join(", ", offen.Take(10).Select(t => t.Name))}{(offen.Count > 10 ? $" und {offen.Count - 10} weitere" : "")}.")" @onclick="PostenErgaenzenAsync">Fehlende in der Besetzung anlegen</button>
+            }
+            @if (geaendert || x.Vorschlag) { <button type="button" class="knopf" disabled="@(gewaehlt.Count == 0 && x.Vorschlag)" @onclick="BestaetigenAsync">@(x.Vorschlag ? "Vorschlag bestätigen" : "Änderungen speichern")</button> }
+        </Aktionen>
+        <ChildContent>
+            @if (x.Teile.Count == 0) { <p class="hinweis">Zu diesem Werk sind noch keine @b.Teile erfasst. <a href="repertoire/@Id">Jetzt anlegen</a></p> }
+            else
+            {
+                @if (x.Vorschlag) { <p class="hinweis">Vorschlag nach gleichen Namen. Bitte prüfen und bestätigen.</p> }
+                <Datentabelle Bezeichnung="@b.Teile" Zeilen="x.Teile" Schluessel="t => t.Id" Kennung="t" Ausgabename="@Titel">
+                    <Spalten>
+                        <Spalte Titel="Nr." Kennung="nr" Wert="t => t.Position" Zahl Breit Filterbar="false" />
+                        <Spalte Titel="@b.Teil" Kennung="name" Wert="t => t.Name" Haupt Context="t">@t.Name @if (t.DarfFehlen) { <small>darf fehlen</small> }</Spalte>
+                        <Spalte Titel="@b.Gruppe" Kennung="gruppe" Wert="t => t.Gruppe" Breit Filterbar />
+                        <Spalte Titel="Übernimmt" Kennung="posten" Wert="@(t => string.Join(", ", Posten(t).Select(p => p.Name)))" Breit Filterbar="false" />
+                        <Spalte Titel="Wer" Wert="@(t => string.Join(", ", Posten(t).SelectMany(p => p.Personen).Distinct()))" Vertraulich Filterbar="false" />
+                        <Spalte Titel="Stand" Wert="t => Stand(t)" Filterbar Context="t"><span class="status @(Stand(t) == "besetzt" ? "ok" : t.DarfFehlen ? null : "offen")">@Stand(t)</span></Spalte>
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="t"><Aktionsmenue Beschriftung="@($"Aktionen für {t.Name}")"><button type="button" @onclick="() => (teil, auswahl) = (t, einteilung[t.Id].ToHashSet())">Ändern</button></Aktionsmenue></Spalte>
+                    </Spalten>
+                </Datentabelle>
+            }
+        </ChildContent>
+    </Abschnitt>
+    <Abschnitt Titel="Im Probenplan" Kennung="probenplan" Hinweis="Am einzelnen Termin wählen Sie aus, was dran ist. Eingeladen ist dann nur, wer dafür gebraucht wird.">
+        <Aktionen>
+            <Dialogfenster Knopf="Probenplan" Titel="In den Probenplan" Neu>
+                <form class="formular" @onsubmit="ProbenplanAsync" @onsubmit:preventDefault>
+                    @if (!x.Abschnitte.Contains(null)) { <label class="auswahl"><input type="checkbox" @bind="ganz" /> Das ganze Werk</label> }
+                    <label>Abschnitte daraus, je Zeile einer (freiwillig) <textarea rows="4" maxlength="5000" @bind="abschnitte"></textarea></label>
+                    @if (Teilgruppen is { Count: > 0 } g) { <p class="fussnote">Heißt ein Abschnitt wie @(b.Gruppe), z. B. „@g[0]“, kommen gleich die Richtigen vor. <button type="button" class="leise" @onclick="@(() => abschnitte = string.Join('\n', g))">Alle übernehmen</button></p> }
+                    <button type="submit">Übernehmen</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            @if (x.Abschnitte.Count == 0) { <p>Noch nichts.</p> }
+            else { <ul>@foreach (var s in x.Abschnitte) { <li @key="@(s ?? "")">@(s ?? "Das ganze Werk")</li> }</ul> }
+        </ChildContent>
+    </Abschnitt>
+    @if (teil is { } y)
+    {
+        <Dialogfenster @key="y.Id" Titel="@($"Wer übernimmt {y.Name}?")" Offen Geschlossen="() => teil = null">
+            <form class="formular" @onsubmit="Uebernehmen" @onsubmit:preventDefault>
+                <fieldset>
+                    <legend>@x.Gruppe</legend>
+                    @foreach (var p in x.Posten)
+                    {
+                        <label class="auswahl" @key="p.Id"><input type="checkbox" checked="@auswahl.Contains(p.Id)" @onchange="e => _ = e.Value is true ? auswahl.Add(p.Id) : auswahl.Remove(p.Id)" /> @p.Name@(p.Personen.Count > 0 ? $" ({string.Join(", ", p.Personen)})" : "")</label>
+                    }
+                    @if (x.Posten.Count == 0) { <p>In dieser Gruppe ist noch nichts zu besetzen.</p> }
+                </fieldset>
+                <button type="submit">Übernehmen</button>
+            </form>
+        </Dialogfenster>
+    }
+}
+
+@code {
+    private Einstudieransicht? a;
+    private Werkbegriffe b = Werkbegriffe.Fuer(Werkart.Musik);
+    private HashSet<Einteilung> gewaehlt = [];
+    private ILookup<Guid, Guid> einteilung = Array.Empty<Einteilung>().ToLookup(e => e.WerkteilId, e => e.PostenId);
+    private Werkteil? teil;
+    private HashSet<Guid> auswahl = [];
+    private bool geaendert, ganz = true;
+    private string? abschnitte;
+
+    [Parameter] public Guid Id { get; set; }
+
+    [Parameter] public Guid Gruppe { get; set; }
+
+    private string Titel => a is null ? "Einstudieren" : $"{a.Werk.Titel} einstudieren";
+
+    private List<string> Teilgruppen => a!.Teile.Select(t => t.Gruppe).OfType<string>().Distinct().Where(g => !a.Abschnitte.Contains(g)).ToList();
+
+    protected override async Task LadenAsync()
+    {
+        a = await Dienst.AnsichtAsync(Gruppe, Id);
+        b = Werkbegriffe.Fuer(a.Werk.Art);
+        if (!geaendert)
+        {
+            Setzen(a.Einteilung);
+        }
+    }
+
+    private void Setzen(IEnumerable<Einteilung> neu) => einteilung = (gewaehlt = neu.ToHashSet()).ToLookup(e => e.WerkteilId, e => e.PostenId);
+
+    private IEnumerable<Einstudierposten> Posten(Werkteil t) => a!.Posten.Where(p => einteilung[t.Id].Contains(p.Id));
+
+    private string Stand(Werkteil t) => !einteilung[t.Id].Any() ? "offen" : Posten(t).Any(p => p.Personen.Count > 0) ? "besetzt" : "nicht besetzt";
+
+    private void Uebernehmen()
+    {
+        Setzen(gewaehlt.Where(e => e.WerkteilId != teil!.Id).Concat(auswahl.Select(p => new Einteilung(teil!.Id, p))));
+        (geaendert, teil) = (true, null);
+    }
+
+    private Task BestaetigenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.EinteilenAsync(Gruppe, Id, gewaehlt);
+        geaendert = false;
+        return r;
+    });
+
+    /// <summary>Legt offene Teile als Posten der Gruppe an und teilt sie gleich zu; bestätigt wird erst danach.</summary>
+    private Task PostenErgaenzenAsync() => AusfuehrenAsync(async () =>
+    {
+        var offen = a!.Teile.Where(t => !einteilung[t.Id].Any()).ToList();
+        var r = await Besetzung.PostenAnlegenAsync(Gruppe, string.Join('\n', offen.Select(t => t.Name)));
+        var neu = (await Dienst.AnsichtAsync(Gruppe, Id)).Posten;
+        Setzen(gewaehlt.Concat(offen.SelectMany(t => neu.Where(p => string.Equals(p.Name, t.Name, StringComparison.CurrentCultureIgnoreCase)).Select(p => new Einteilung(t.Id, p.Id)))).ToList());
+        geaendert = true;
+        return r;
+    });
+
+    private Task ProbenplanAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.ProbenplanAsync(Gruppe, Id, ganz && !a!.Abschnitte.Contains(null), abschnitte);
+        abschnitte = null;
+        return r;
+    });
+}

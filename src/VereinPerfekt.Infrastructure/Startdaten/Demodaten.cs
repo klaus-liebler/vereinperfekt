@@ -33,7 +33,7 @@ namespace VereinPerfekt.Infrastructure.Startdaten;
 /// Inklusionssport, Familien mit Sorgebeziehungen, eine Person mit vielen Rollen (FA-209), eine Namensänderung und ein Austritt für die
 /// Datenhistorie. Alle Personen sind erfunden (öffentliches Repository).
 /// </summary>
-public static class Demodaten
+public static partial class Demodaten
 {
     /// <summary>Person der Vorführung (Zugang „jonas.brinkmann“): Geschäftsführung, zugleich Mitglied, Trainer und Vater (FA-209).</summary>
     public static readonly Guid Vorfuehrperson = new("01900000-0000-7000-8000-000000000001");
@@ -197,6 +197,7 @@ public static class Demodaten
         Jahresplan(db, tag, vorstand, fussball, tischtennis, inklusion, ute, bernd);
         Verbaende(db, tag, jonas, anna, mats, verein, [fussball, tischtennis, schach], bernd, ute);
         Sponsoren(db, tag, ute, bernd, inklusionsteam);
+        Repertoire(db, tag, verein, d.Einheit("Blasorchester", Einheitsart.Ensemble, verein), d.Einheit("Theatergruppe", Einheitsart.Ensemble, verein), jonas, ute, bernd, weitereIds);
 
         await db.SaveChangesAsync(abbruch);
     }

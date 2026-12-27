@@ -86,7 +86,8 @@ public class AbwesenheitTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var jonas = await PersonAsync(db, "jonas.brinkmann");
         var vorschau = await nina.Abwesenheit.AbwesenheitVorschauAsync([nina.Ich], Trainingstag, Trainingstag, A);
         vorschau.Termine.Single(x => x.Folge == Abwesenheitsfolge.Vertreten).Titel.ShouldContain("Inklusionsteam");
-        vorschau.Fragbar.Select(f => f.Id).ShouldBe([lena.Ich, petra.Ich], ignoreOrder: true);   // Jonas leitet zur selben Zeit die E-Jugend
+        var ensembles = new[] { await PersonAsync(db, "ute.hoffmann"), await db.Q<Personenname>().Where(p => p.Vorname == "Sophie").Select(p => p.PersonId).FirstAsync(A) };
+        vorschau.Fragbar.Select(f => f.Id).ShouldBe([lena.Ich, petra.Ich, .. ensembles], ignoreOrder: true);   // Jonas leitet zur selben Zeit die E-Jugend
         (await GrundcodeAsync(() => nina.Abwesenheit.AbwesenheitMeldenAsync(new([nina.Ich], Trainingstag, Trainingstag, null, true, [jonas]), A))).ShouldBe("NICHT_FRAGBAR");
 
         await nina.Abwesenheit.AbwesenheitMeldenAsync(new([nina.Ich], Trainingstag, Trainingstag, null, true, [lena.Ich, petra.Ich]), A);

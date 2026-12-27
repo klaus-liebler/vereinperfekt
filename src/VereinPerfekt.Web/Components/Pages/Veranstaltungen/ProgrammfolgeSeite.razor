@@ -1,0 +1,116 @@
+@page "/veranstaltungen/programm/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Repertoire
+@inject ProgrammfolgeDienst Dienst
+@inject ProgrammheftDienst Heft
+@inject WerkDienst Werke
+
+@* Programmfolge eines Konzerts oder einer Vorstellung mit Gesamtdauer und Programmheft (UC-2707). *@
+<PageTitle>@(a?.Titel ?? "Programm") – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(a?.Titel ?? "Programm")" Unterzeile="@(a?.Datum.ToString("dd.MM.yyyy"))" Zurueck="@(a is null ? "veranstaltungen" : $"veranstaltungen/{a.VeranstaltungId}")" ZurueckText="Veranstaltung">
+    @if (wahl is not null && a is { Zeilen.Count: > 0 })
+    {
+        <Dialogfenster Knopf="Programmheft" Titel="Programmheft drucken">
+            <form class="formular" method="post" action="veranstaltungen/programm/@Id/heft" data-enhance="false">
+                <AntiforgeryToken />
+                @if (wahl.Mitwirkende.Count > 0)
+                {
+                    <p>Wer soll mit Namen darin stehen? Bitte nur, wer einverstanden ist.</p>
+                    <p><button type="button" class="leise" @onclick="AlleOderKeine">@(genannt.Count == wahl.Mitwirkende.Count ? "Niemanden wählen" : "Alle wählen")</button></p>
+                    @foreach (var g in wahl.Mitwirkende.GroupBy(m => m.Bereich))
+                    {
+                        <fieldset @key="g.Key">
+                            <legend>@g.Key</legend>
+                            @foreach (var m in g)
+                            {
+                                <label class="auswahl" @key="m.Schluessel"><input type="checkbox" name="wer" value="@m.Schluessel" checked="@genannt.Contains(m.Schluessel)" @onchange="e => _ = e.Value is true ? genannt.Add(m.Schluessel) : genannt.Remove(m.Schluessel)" /> @m.Name (@m.Aufgabe)</label>
+                            }
+                        </fieldset>
+                    }
+                }
+                @if (wahl.Minderjaehrige > 0) { <p class="fussnote">@(wahl.Minderjaehrige == 1 ? "Eine minderjährige Person steht" : $"{wahl.Minderjaehrige} Minderjährige stehen") nicht zur Wahl: Dafür braucht es eine Einwilligung, die sich hier noch nicht festhalten lässt.</p> }
+                <button type="submit">PDF erstellen</button>
+            </form>
+        </Dialogfenster>
+    }
+    @if (pflegt) { <Dialogfenster Knopf="Eintrag" Titel="Ins Programm" Neu><Folgenformular Werke="werke" Ensembles="ensembles" Speichern="e => AusfuehrenAsync(async () => (await Dienst.AnfuegenAsync(Id, e)).Ohne(Hier))" /></Dialogfenster> }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (a is { } x)
+{
+    <dl class="angaben">
+        <dt>Gesamtdauer</dt><dd>@(x.DauerSekunden == 0 ? "noch unbekannt" : Repertoireregeln.Dauer(x.DauerSekunden))@(x.OhneDauer switch { 0 => "", 1 => ", dazu ein Eintrag ohne Dauer", _ => $", dazu {x.OhneDauer} Einträge ohne Dauer" })</dd>
+    </dl>
+    <Datentabelle Bezeichnung="Programmfolge" Zeilen="x.Zeilen" Schluessel="z => z.Id" Kennung="f" Ausgabename="@x.Titel" Leer="Noch leer.">
+        <Spalten>
+            <Spalte Titel="Nr." Kennung="nr" Wert="z => z.Position" Zahl Filterbar="false" />
+            <Spalte Titel="Was" Wert="z => z.Titel" Haupt Context="z">@if (z.WerkId is { } w) { <a href="repertoire/@w">@z.Titel</a> } else { @z.Titel } @if (z.Zugabe) { <small>Zugabe</small> }</Spalte>
+            <Spalte Titel="Urheber" Wert="z => z.Urheber" Breit Filterbar="false" />
+            <Spalte Titel="Ensemble" Wert="z => z.Ensemble" Breit Filterbar />
+            <Spalte Titel="Dauer" Wert="z => z.DauerSekunden" Text="@(z => z.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : "")" Zahl Filterbar="false" Context="z">@(z.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : "–")</Spalte>
+            @if (pflegt)
+            {
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                    @if (!z.Bestaetigt)
+                    {
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {z.Titel}")">
+                            <button type="button" @onclick="() => zeile = z">Ändern</button>
+                            @if (z.Position > 1) { <button type="button" @onclick="() => RueckenAsync(z, -1)">Nach oben</button> }
+                            @if (z.Position < x.Zeilen.Count) { <button type="button" @onclick="() => RueckenAsync(z, 1)">Nach unten</button> }
+                            <button type="button" @onclick="() => AusfuehrenAsync(async () => (await Dienst.StreichenAsync(z.Id)).Ohne(Hier))">Aus dem Programm nehmen</button>
+                        </Aktionsmenue>
+                    }
+                </Spalte>
+            }
+        </Spalten>
+    </Datentabelle>
+    @if (zeile is { } y)
+    {
+        <Dialogfenster @key="y.Id" Titel="@($"{y.Titel} ändern")" Offen Geschlossen="() => zeile = null">
+            <Folgenformular Zeile="y" Werke="werke" Ensembles="ensembles" Speichern="e => AusfuehrenAsync(async () => (await Dienst.AendernAsync(y.Id, e, y.Position)).Ohne(Hier))" />
+        </Dialogfenster>
+    }
+}
+
+@code {
+    private Folgenansicht? a;
+    private Mitwirkendenwahl? wahl;
+    private readonly HashSet<string> genannt = [];
+    private IReadOnlyList<Auswahleintrag> werke = [];
+    private IReadOnlyList<(Guid Id, string Name)> ensembles = [];
+    private Folgenzeile? zeile;
+    private bool pflegt;
+
+    [Parameter] public Guid Id { get; set; }
+
+    private string Hier => $"veranstaltungen/programm/{Id}";
+
+    protected override async Task LadenAsync()
+    {
+        var neu = await Dienst.AnsichtAsync(Id);
+        pflegt = neu.Pflegen.Erlaubt;
+        if (pflegt)
+        {
+            werke = [.. (await Werke.ListeAsync()).Select(z => new Auswahleintrag(z.Werk.Id, z.Werk.Titel, z.Urheber))];
+            ensembles = await Dienst.EnsemblesAsync();
+            wahl = await Heft.MitwirkendeAsync(Id);
+            genannt.IntersectWith(wahl.Mitwirkende.Select(m => m.Schluessel));
+        }
+
+        a = neu;
+    }
+
+    private void AlleOderKeine()
+    {
+        var alle = genannt.Count == wahl!.Mitwirkende.Count;
+        genannt.Clear();
+        genannt.UnionWith(alle ? [] : wahl.Mitwirkende.Select(m => m.Schluessel));
+    }
+
+    private Task RueckenAsync(Folgenzeile z, int um) => AusfuehrenAsync(async () =>
+        (await Dienst.AendernAsync(z.Id, new(z.WerkId, z.WerkId is null ? z.Titel : null, z.WerkId is null ? z.DauerSekunden : null, z.EinheitId), z.Position + um)).Ohne(Hier));
+}

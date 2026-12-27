@@ -89,7 +89,7 @@
             <Datentabelle Bezeichnung="Programm" Zeilen="v.Programm" Schluessel="p => p.Id" Kennung="p" Ausgabename="Programm" Leer="Noch kein Programm.">
                 <Spalten>
                     <Spalte Titel="Beginn" Wert="p => p.Beginn" Context="p">@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr" : "")</Spalte>
-                    <Spalte Titel="Was" Wert="p => p.Titel" Haupt Context="p">@if (((v.Leiten.Erlaubt ? p.Verwalten : null) ?? p.Link) is { } ziel) { <a href="@ziel">@p.Titel</a> } else { @p.Titel }</Spalte>
+                    <Spalte Titel="Was" Wert="p => p.Titel" Haupt Context="p">@if (((v.Leiten.Erlaubt ? p.Verwalten : null) ?? p.Link ?? p.Folge) is { } ziel) { <a href="@ziel">@p.Titel</a> } else { @p.Titel }</Spalte>
                     <Spalte Titel="Art" Wert="p => p.Art" Breit />
                     <Spalte Titel="Ort" Wert="p => p.Ort" Breit />
                     <Spalte Titel="Stand" Wert="p => p.Stand is { } s ? Anzeige.Text(s) : null" Context="p">@if (p.Stand is { } stand) { <span class="status @(stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(stand)</span> }</Spalte>
@@ -100,6 +100,7 @@
                             <Aktionsmenue Beschriftung="@($"Aktionen für {p.Titel}")">
                                 @if (p.Verwalten is { } verwalten) { <a href="@verwalten">Verwalten</a> }
                                 @if (p.Link is { } link) { <a href="@link">Öffentliche Seite</a> }
+                                @if (p.Folge is { } folge) { <a href="@folge">Programmfolge</a> }
                                 @if (p.Eigen is not null)
                                 {
                                     <button type="button" @onclick="() => dialog = (Programmneu.Punkt, p)">Ändern</button>

@@ -90,6 +90,69 @@ public sealed class PdfErzeuger : IPdfErzeuger
         return Speichern(dok);
     }
 
+    public byte[] Programmheft(Programmheft heft)
+    {
+        ArgumentNullException.ThrowIfNull(heft);
+        var dok = Dokument(heft.Titel);
+        var s = dok.AddSection();
+        s.PageSetup = dok.DefaultPageSetup.Clone();
+        (s.PageSetup.PageWidth, s.PageSetup.PageHeight) = (Unit.FromCentimeter(14.8), Unit.FromCentimeter(21));
+        s.PageSetup.TopMargin = s.PageSetup.BottomMargin = s.PageSetup.LeftMargin = s.PageSetup.RightMargin = Unit.FromCentimeter(1.6);
+        Paragraph Zeile(string text, double groesse, bool fett, double davor, bool mitte = false)
+        {
+            var p = s.AddParagraph();
+            Zeilen(p, text);
+            (p.Format.Font.Size, p.Format.Font.Bold, p.Format.SpaceBefore, p.Format.Alignment) = (groesse, fett, Unit.FromCentimeter(davor), mitte ? ParagraphAlignment.Center : ParagraphAlignment.Left);
+            return p;
+        }
+
+        Zeile(heft.Verein, 11, false, 0, true);
+        if (heft.Reihe is { } reihe)
+        {
+            Zeile(reihe, 12, false, 0.6, true);
+        }
+
+        Zeile(heft.Titel, 22, true, 0.3, true);
+        Zeile($"{heft.Wann}\n{heft.Ort}", 11, false, 0.3, true);
+        Zeile("Programm", 14, true, 0.9).Format.KeepWithNext = true;
+        foreach (var z in heft.Folge)
+        {
+            var zusatz = string.Join(" · ", new[] { z.Wer, z.Ensemble }.Where(x => !string.IsNullOrEmpty(x)));
+            Zeile(z.Titel, 11, z.Wer is not null, 0.25).Format.KeepWithNext = zusatz.Length > 0;
+            if (zusatz.Length > 0)
+            {
+                Zeile(zusatz, 9.5, false, 0.03);
+            }
+        }
+
+        if (heft.Dauer is { } dauer)
+        {
+            Zeile(dauer, 9.5, false, 0.4);
+        }
+
+        if (heft.Gruppen.Count > 0)
+        {
+            Zeile("Mitwirkende", 14, true, 0.9).Format.KeepWithNext = true;
+        }
+
+        foreach (var g in heft.Gruppen)
+        {
+            Zeile(g.Titel, 11, true, 0.3).Format.KeepWithNext = true;
+            foreach (var (aufgabe, namen) in g.Mitwirkende)
+            {
+                Zeile($"{aufgabe}: {namen}", 10, false, 0.08);
+            }
+        }
+
+        if (heft.Barrierefreiheit is { } wege)
+        {
+            Zeile("Barrierefreiheit", 11, true, 0.8).Format.KeepWithNext = true;
+            Zeile(wege, 9.5, false, 0.08);
+        }
+
+        return Speichern(dok);
+    }
+
     private static void QrCode(Section s, string inhalt, double breite, double davor)
     {
         using var daten = QRCoder.QRCodeGenerator.GenerateQrCode(inhalt, QRCoder.QRCodeGenerator.ECCLevel.M);

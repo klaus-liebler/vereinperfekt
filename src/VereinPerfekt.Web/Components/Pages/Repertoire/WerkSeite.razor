@@ -7,8 +7,10 @@
 @using VereinPerfekt.Domain.Repertoire
 @inject WerkDienst Dienst
 @inject ProgrammfolgeDienst Programm
+@inject EinstudierungDienst Einstudierung
 @inject InventarDienst Inventar
 @inject AusleiheDienst Leihe
+@inject NavigationManager Navigation
 
 @* Ein Werk mit Teilen, Material, Ausleihen und Aufführungen (UC-2701 bis UC-2703). *@
 <PageTitle>@(a?.Zeile.Werk.Titel ?? "Repertoire") – VereinPerfekt</PageTitle>
@@ -131,7 +133,43 @@
         </Abschnitt>
     }
 
+    @if (gruppen.Count > 0 && !w.Beendet && x.Zeile.Teile.Count > 0)
+    {
+        <Abschnitt Titel="Einstudiert" Kennung="einstudiert">
+            <Aktionen>
+                @if (gruppen.Any(g => !g.Einstudiert))
+                {
+                    <Dialogfenster Knopf="Gruppe" Titel="Mit welcher Gruppe einstudieren?" Neu>
+                        <form class="formular" @onsubmit="@(() => Navigation.NavigateTo($"repertoire/{Id}/einstudieren/{mit ?? gruppen.First(g => !g.Einstudiert).Id}"))" @onsubmit:preventDefault>
+                            <label>Gruppe <select @bind="mit">@foreach (var g in gruppen.Where(g => !g.Einstudiert)) { <option value="@g.Id">@g.Name</option> }</select></label>
+                            <button type="submit">Weiter</button>
+                        </form>
+                    </Dialogfenster>
+                }
+            </Aktionen>
+            <ChildContent>
+                <Datentabelle Bezeichnung="Einstudiert" Zeilen="einstudiert" Schluessel="g => g.Id" Kennung="g" Leer="Noch mit keiner Gruppe.">
+                    <Spalten>
+                        <Spalte Titel="Gruppe" Wert="g => g.Name" Haupt Context="g"><a href="repertoire/@Id/einstudieren/@g.Id">@g.Name</a></Spalte>
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+    }
+
     <Abschnitt Titel="@b.Auffuehrungen" Kennung="auffuehrungen">
+        <Aktionen>
+            @if (kommende.Count > 0 && !w.Beendet)
+            {
+                <Dialogfenster Knopf="Programm" Titel="Ins Programm aufnehmen" Neu>
+                    <form class="formular" @onsubmit="@(() => AusfuehrenAsync(() => Programm.AnfuegenAsync(punkt ?? kommende[0].ProgrammpunktId, new(Id))))" @onsubmit:preventDefault>
+                        <label>Wo? <select @bind="punkt">@foreach (var k in kommende) { <option value="@k.ProgrammpunktId">@k.Datum.ToString("dd.MM.yyyy") @k.Veranstaltung@(k.Titel == k.Veranstaltung ? "" : $": {k.Titel}")</option> }</select></label>
+                        <button type="submit">Ins Programm</button>
+                    </form>
+                </Dialogfenster>
+            }
+        </Aktionen>
+        <ChildContent>
         <Datentabelle Bezeichnung="@b.Auffuehrungen" Zeilen="auffuehrungen" Schluessel="f => f.Id" Kennung="f" Leer="Stand noch auf keinem Programm.">
             <Spalten>
                 <Spalte Titel="Datum" Wert="f => f.Datum" Filterwert="f => f.Datum.Year" />
@@ -141,6 +179,7 @@
                 <Spalte Titel="Stand" Wert="f => f.Stand" Filterbar Context="f"><span class="status @(f.Stand == "gespielt" ? "ok" : f.Stand == "nicht bestätigt" ? "offen" : null)">@f.Stand</span></Spalte>
             </Spalten>
         </Datentabelle>
+        </ChildContent>
     </Abschnitt>
 
     @if (teil is { } tz)
@@ -172,6 +211,9 @@
     private Werkansicht? a;
     private Werkbegriffe b = Werkbegriffe.Fuer(Werkart.Musik);
     private IReadOnlyList<Auffuehrungszeile> auffuehrungen = [];
+    private IReadOnlyList<Auffuehrungswahl> kommende = [];
+    private IReadOnlyList<Einstudiergruppe> gruppen = [], einstudiert = [];
+    private Guid? mit, punkt;
     private IReadOnlyList<Ausleihzeile> ausleihen = [];
     private IReadOnlyList<Auswahleintrag> stuecke = [], empfaenger = [];
     private IReadOnlyList<Material> material = [];
@@ -205,6 +247,9 @@
         pflegt = a.Pflegen.Erlaubt && !a.Zeile.Werk.Beendet;
         auffuehrungen = await Programm.JeWerkAsync(Id);
         ausleihen = await Leihe.JeWerkAsync(Id);
+        kommende = await Programm.KommendeAsync();
+        gruppen = await Einstudierung.GruppenAsync(Id);
+        einstudiert = [.. gruppen.Where(g => g.Einstudiert)];
         if (pflegt)
         {
             stuecke = [.. (await Inventar.AnsichtAsync()).Stuecke.Select(s => new Auswahleintrag(s.Stueck.Id, s.Stueck.Bezeichnung, $"{s.Nummer} · {s.Ort}"))];

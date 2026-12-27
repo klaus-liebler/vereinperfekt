@@ -214,6 +214,7 @@ app.MapKarten();
 app.MapSuche();
 app.MapShop();
 app.MapInventar();
+app.MapRepertoire();
 app.MapMaengel();
 app.MapSponsoring();
 app.MapRundschreiben();

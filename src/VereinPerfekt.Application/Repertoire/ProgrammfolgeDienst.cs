@@ -25,6 +25,9 @@ public sealed record Folgenansicht(Guid ProgrammpunktId, Guid VeranstaltungId, s
 /// <param name="Stand">geplant, gespielt, nicht bestätigt oder abgesagt.</param>
 public sealed record Auffuehrungszeile(Guid Id, Guid VeranstaltungId, string Veranstaltung, DateOnly Datum, string? Ort, string? Ensemble, bool Zugabe, string Stand);
 
+/// <summary>Kommendes Konzert oder kommende Vorstellung, die man leitet.</summary>
+public sealed record Auffuehrungswahl(Guid ProgrammpunktId, string Titel, string Veranstaltung, DateOnly Datum);
+
 /// <summary>Programmfolge eines Konzerts oder einer Vorstellung (UC-2707, FA-2707). Sehen darf sie, wer die Veranstaltung sieht, pflegen deren Leitung.</summary>
 public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, VeranstaltungsDienst veranstaltungen)
 {
@@ -55,6 +58,19 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         return new(programmpunktId, v.Id, p.Titel, v.Datum, v.Beendet ? Freigabe.Nein("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : await veranstaltungen.LeitenAsync(v, abbruch), ansicht,
             geplant.Sum(z => z.DauerSekunden ?? 0), geplant.Count(z => z.DauerSekunden is null));
     }
+
+    public async Task<IReadOnlyList<Auffuehrungswahl>> KommendeAsync(CancellationToken abbruch = default)
+    {
+        var jeId = (await veranstaltungen.ListeAsync(abbruch)).Kommende.Where(v => v.Leite && !v.Abgesagt).ToDictionary(v => v.Id);
+        var ids = jeId.Keys.ToList();
+        return (await db.Q<Programmpunkt>().Where(p => ids.Contains(p.VeranstaltungId) && p.BeendetDurchId == null && MitFolge.Contains(p.Art)).Select(p => new { p.Id, p.Titel, p.VeranstaltungId, p.Beginn }).ToListAsync(abbruch))
+            .OrderBy(p => jeId[p.VeranstaltungId].Datum).ThenBy(p => p.Beginn).Select(p => new Auffuehrungswahl(p.Id, p.Titel, jeId[p.VeranstaltungId].Name, jeId[p.VeranstaltungId].Datum)).ToList();
+    }
+
+    /// <summary>Gruppen, die ein Werk aufführen können.</summary>
+    public async Task<IReadOnlyList<(Guid Id, string Name)>> EnsemblesAsync(CancellationToken abbruch = default) =>
+        (await db.Gueltig<Einheitsangaben>(Heute).Where(x => x.Art != Einheitsart.Verein && x.Art != Einheitsart.Gremium).Select(x => new { x.EinheitId, x.Name }).ToListAsync(abbruch))
+        .Select(x => (x.EinheitId, x.Name)).OrderBy(x => x.Name, StringComparer.CurrentCulture).ToList();
 
     /// <summary>Wann ein Werk auf dem Programm stand oder steht, neueste zuerst; nur Veranstaltungen, die man sehen darf.</summary>
     public async Task<IReadOnlyList<Auffuehrungszeile>> JeWerkAsync(Guid werkId, CancellationToken abbruch = default)
@@ -174,5 +190,5 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     }
 
     private Task<NaechsteSchritte> SpeichernAsync(Programmpunkt p, Func<Lazy<Vorgang>, Task<string>> aktion, CancellationToken abbruch) =>
-        Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Programmfolge geändert", async vorgang => VeranstaltungsDienst.Schritte(p.VeranstaltungId, await aktion(vorgang)), abbruch);
+        Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Programmfolge geändert", async vorgang => NaechsteSchritte.Mit(await aktion(vorgang), new Folgeschritt("Zum Programm", $"/veranstaltungen/programm/{p.Id}", true)), abbruch);
 }

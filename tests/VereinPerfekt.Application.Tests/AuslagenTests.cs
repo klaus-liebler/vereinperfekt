@@ -218,5 +218,7 @@ public class AuslagenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         public byte[] Urkunde(Urkunde urkunde) => throw new NotSupportedException();
 
         public byte[] Karten(IReadOnlyList<Eintrittskarte> karten) => throw new NotSupportedException();
+
+        public byte[] Programmheft(Programmheft heft) => throw new NotSupportedException();
     }
 }

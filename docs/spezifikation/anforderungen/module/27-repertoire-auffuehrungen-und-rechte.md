@@ -1,7 +1,7 @@
 # Modul 27 – Repertoire, Aufführungen und Rechte
 
 Modul 27 der [Anforderungen](../README.md). Anwendungsfälle (UC-27nn) und funktionale Anforderungen (FA-27nn).
-Stand: 27.12.2026, im Bau (Klaus: „Umsetzen!“): Der Kern mit Tabellen, Diensten und Rechten steht, die Oberfläche folgt. Löst das Notenarchiv (UC-1605) ab.
+Stand: 27.12.2026, im Bau (Klaus: „Umsetzen!“): Werke, Material, Import, Einstudieren und Programmfolge stehen; es folgen Meldefristen, Aufführungsrechte und Katalogabfrage. Löst das Notenarchiv (UC-1605) ab.
 
 ## Idee (Klaus, 26.12.2026)
 
@@ -41,9 +41,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-2702 | ✅ Vorhandene Notenliste (Excel, CSV) mit Vorschau übernehmen | Notenwart | Fehlende Urheber ergänzen | 3 |
 | UC-2703 | ✅ Teile eines Werks pflegen und das Material dazu zuordnen; fehlende Stimmen und Textbücher sehen | Notenwart | Fehlendes nachkaufen, Etikett drucken | 3 |
 | UC-2704 | ✅ Repertoire durchsuchen: Titel, Urheber, Schwierigkeit, Dauer, zuletzt aufgeführt, mit der heutigen Besetzung spielbar | Dirigat, Regie | In das Programm einer Aufführung übernehmen | 3 |
-| UC-2705 | Werk mit einer Gruppe einstudieren: Teile den Posten zuordnen, Abschnitte in den Probenplan übernehmen | Dirigat, Regie | Unbesetzte Teile anfragen, Material ausgeben | 3 |
-| UC-2706 | Satz an die Gruppe oder einzelne Stimmen und Textbücher an Mitglieder ausgeben | Notenwart | An die Rückgabe erinnern | 3 |
-| UC-2707 | Programm eines Konzerts zusammenstellen, Dauer sehen, Programmheft drucken | Dirigat, Veranstaltungsleitung | Veranstaltung bei der GEMA anmelden | 3 |
+| UC-2705 | ✅ Werk mit einer Gruppe einstudieren: Teile den Posten zuordnen, Abschnitte in den Probenplan übernehmen | Dirigat, Regie | Unbesetzte Teile anfragen, Material ausgeben | 3 |
+| UC-2706 | ✅ Satz an die Gruppe oder einzelne Stimmen und Textbücher an Mitglieder ausgeben | Notenwart | An die Rückgabe erinnern | 3 |
+| UC-2707 | ✅ Programm eines Konzerts zusammenstellen, Dauer sehen, Programmheft drucken | Dirigat, Veranstaltungsleitung | Veranstaltung bei der GEMA anmelden | 3 |
 | UC-2708 | Nach dem Konzert bestätigen, was wirklich gespielt wurde, samt Zugaben, und die Musikfolge als Datei ausgeben | Dirigat, Veranstaltungsleitung | Datei im GEMA-Portal hochladen, als eingereicht vermerken | 3 |
 | UC-2709 | Aufführungsrecht für ein Theaterstück anfragen, Vertrag und Bedingungen festhalten | Regie, Vorstand | Proben planen, Kartenverkauf freigeben | 3 |
 | UC-2710 | Nach der letzten Vorstellung mit dem Verlag abrechnen: Vorstellungen, Besucher, Einnahmen | Kassenwart | Rechnung des Verlags buchen (Modul 3) | 3 |
@@ -57,8 +57,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2703 | ✅ **Teile** eines Werks mit Reihenfolge, Gruppe (Register, Akt) und „darf fehlen“; Vorlagen für übliche Besetzungen, z. B. Blasorchester ⚑ mit einem Dirigat abstimmen | Muss | 3 |
 | FA-2704 | ✅ **Material** sind Inventarstücke, am ganzen Werk oder an einem Teil, mit Anzahl; daraus folgen „fehlt“ und „reicht nicht für die Besetzung“. Ein Kostüm kann zu mehreren Werken gehören | Muss | 3 |
 | FA-2705 | ✅ **Einzelne Stimme oder Textbuch ausgeben** (Erweiterung der Ausleihe): nie mehr als vorhanden, Erinnerung und Austrittsprüfung wie bisher (FA-1602, FA-1603) | Muss | 3 |
-| FA-2706 | **Einstudieren:** Das Programm schlägt über gleiche Namen vor, welcher Posten welchen Teil übernimmt, die Leitung bestätigt. Danach zeigt es unbesetzte Teile. Eingeladen wird weiter nach FA-704, auch zu Aufführungen (FA-712) | Muss | 3 |
-| FA-2707 | **Programmfolge** am Programmpunkt Konzert oder Vorstellung: Werke und freie Punkte (Pause, Begrüßung) in Reihenfolge, je Werk auf Wunsch das Ensemble, Gesamtdauer; Programmheft als PDF. „Duplizieren“ übernimmt die Folge, aber keine Bestätigung | Muss | 3 |
+| FA-2706 | ✅ **Einstudieren:** Das Programm schlägt über gleiche Namen vor, welcher Posten welchen Teil übernimmt, die Leitung bestätigt. Danach zeigt es unbesetzte Teile. Eingeladen wird weiter nach FA-704, auch zu Aufführungen (FA-712) | Muss | 3 |
+| FA-2707 | ✅ **Programmfolge** am Programmpunkt Konzert oder Vorstellung: Werke und freie Punkte (Pause, Begrüßung) in Reihenfolge, je Werk auf Wunsch das Ensemble, Gesamtdauer; Programmheft als PDF. „Duplizieren“ übernimmt die Folge, aber keine Bestätigung | Muss | 3 |
 | FA-2708 | **Gespielt ist, was bestätigt ist:** Nach dem Termin hakt die Leitung ab, streicht Ausgelassenes und ergänzt Zugaben. Nur Bestätigtes steht in der Musikfolge und in „zuletzt aufgeführt“ | Muss | 3 |
 | FA-2709 | **Musikfolge für die GEMA** als Excel-Datei nach der Vorlage des GEMA-Portals; vorher eine Prüfliste mit fehlenden Angaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
 | FA-2710 | **Fristen als Regel, nicht im Code:** Tage oder Arbeitstage vor oder nach der Aufführung, je Art der Meldung, gültig ab, vom Verein änderbar. Hinweise auf „Heute“ und in der Checkliste werden daraus gerechnet, nicht gespeichert | Muss | 3 |
@@ -149,6 +149,18 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
 - Je Teil gehen höchstens so viele hinaus, wie dem Teil zugeordnet sind. Hängen Textbücher nur am ganzen Werk, teilen sich alle Rollen deren Anzahl.
 - Der ganze Gegenstand geht erst wieder als Ganzes hinaus, wenn alle Einzelstücke zurück sind; umgekehrt genauso. Eine Person bekommt denselben Teil nicht zweimal.
 - Eine Kaution gibt es bei einzelnen Exemplaren nicht; Leihvertrag, Erinnerung und Austrittsprüfung nennen die Stimme.
+
+✅ **Einstudieren** (`/repertoire/{id}/einstudieren/{gruppe}`, `EinstudierungDienst`):
+
+- Der Vorschlag über gleiche Namen gilt erst, wenn die Leitung ihn bestätigt; bis dahin steht er als Vorschlag da. „Fehlende in der Besetzung anlegen“ legt fehlende Posten an und bestätigt zugleich.
+- In den Probenplan kommen das ganze Werk und einzelne Abschnitte. Heißt ein Abschnitt wie ein Register oder Akt („1. Akt“), sind dessen Posten gleich zugeordnet.
+- Eine Besetzung nur für dieses Werk (FA-718) ersetzt hier und im Programmheft die allgemeine; „kann übernehmen“ zählt nie als besetzt.
+
+✅ **Programmfolge und Programmheft** (`/veranstaltungen/programm/{id}`, `ProgrammfolgeDienst`, `ProgrammheftDienst`):
+
+- Lesen darf die Folge, wer die Veranstaltung sieht. Fehlen Dauern, steht neben der Summe, wie viele Einträge keine haben.
+- Das Heft ist ein PDF in A5. Mitwirkende stehen nur nach Auswahl darin, vorgewählt ist niemand. Genannt werden Erstbesetzungen, beim Theater je Rolle, sonst je Stimme; hat ein Ensemble nichts eingeteilt, alle seine Posten.
+- **Minderjährige stehen nicht zur Wahl**, solange es die Einwilligung dafür nicht gibt (UC-503 offen). Jede Ausgabe steht im Ausgabeprotokoll.
 
 Zum Modell:
 

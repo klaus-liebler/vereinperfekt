@@ -149,7 +149,7 @@ public class AnwesenheitDienstTests(Testdatenbank t) : IClassFixture<Testdatenba
         var (nina, lena, petra) = (await VertretungAsync("nina.rolfes"), await VertretungAsync("lena.kemper"), await VertretungAsync("petra.lohmann"));
         var (lenaId, petraId) = (await PersonAsync(db, "lena.kemper"), await PersonAsync(db, "petra.lohmann"));
         var kandidaten = (await nina.AnsichtAsync(termin, A)).Kandidaten;
-        kandidaten.Select(k => k.PersonId).ShouldBe([lenaId, petraId, await PersonAsync(db, "jonas.brinkmann")], ignoreOrder: true);
+        kandidaten.Select(k => k.PersonId).ShouldBe([lenaId, petraId, await PersonAsync(db, "jonas.brinkmann"), await PersonAsync(db, "ute.hoffmann"), await VornameAsync(db, "Sophie")], ignoreOrder: true);
         kandidaten.Where(k => k.Termine.Count > 0).ShouldHaveSingleItem().Name.ShouldBe("Jonas Brinkmann");   // E-Jugend trainiert zur selben Zeit
         (await GrundcodeAsync(() => lena.AnfragenAsync(termin, [petraId], null, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
         (await GrundcodeAsync(async () => await nina.AnfragenAsync(termin, [await PersonAsync(db, "derya.yilmaz")], null, A))).ShouldBe("NICHT_FRAGBAR");
