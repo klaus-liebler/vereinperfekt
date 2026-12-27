@@ -112,6 +112,9 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1119 | ✅ | `AblageDienst`, `/ablage` |
 | WK-1120 | ✅ | `UmfrageDienst`, `/umfragen`; anonym über `Stimmurne` wie bei geheimen Abstimmungen |
 | WK-1121 | ✅ | `Wahlurne`, `StimmabgabeDienst`, `Stimmschnittstelle` (`/stimme/{urne}` ohne Anmeldung und Zugriffsprotokoll); Prüfcodes, Nachzählung, Datei für `werkzeuge/stimmen-nachzaehlen.mjs`; Frist „Stimmzettel“ im Vereinsprofil; Grenzen in der Architektur |
+| WK-1122 | ❌ | in Arbeit (UC-711, FA-713 bis FA-716, FA-724) |
+| WK-1123 | ❌ | in Arbeit (UC-714, FA-722, FA-723) |
+| WK-1124 | ❌ | in Arbeit (UC-712, FA-717 bis FA-719) |
 
 ## 12. Datenschutz in der Fachanwendung
 
