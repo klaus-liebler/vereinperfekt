@@ -8,6 +8,7 @@
     <ProjectReference Include="..\VereinPerfekt.Domain\VereinPerfekt.Domain.csproj" />
     <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Stimmgeheimnis\CorePerfect.Stimmgeheimnis.csproj" />
     <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Suche\CorePerfect.Suche.csproj" />
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Kataloge\CorePerfect.Kataloge.csproj" />
     <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Tabellen\CorePerfect.Tabellen.csproj" />
     <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Sicherheit.Daten\CorePerfect.Sicherheit.Daten.csproj" />
   </ItemGroup>

@@ -37,7 +37,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
-| UC-2701 | teilweise ✅ (Katalog offen) Werk anlegen: von Hand oder mit Treffern aus dem Katalog der Deutschen Nationalbibliothek (DNB) | Notenwart, Regie | Teile und Material ergänzen | 3 |
+| UC-2701 | ✅ Werk anlegen: von Hand oder mit Treffern aus dem Katalog der Deutschen Nationalbibliothek (DNB) | Notenwart, Regie | Teile und Material ergänzen | 3 |
 | UC-2702 | ✅ Vorhandene Notenliste (Excel, CSV) mit Vorschau übernehmen | Notenwart | Fehlende Urheber ergänzen | 3 |
 | UC-2703 | ✅ Teile eines Werks pflegen und das Material dazu zuordnen; fehlende Stimmen und Textbücher sehen | Notenwart | Fehlendes nachkaufen, Etikett drucken | 3 |
 | UC-2704 | ✅ Repertoire durchsuchen: Titel, Urheber, Schwierigkeit, Dauer, zuletzt aufgeführt, mit der heutigen Besetzung spielbar | Dirigat, Regie | In das Programm einer Aufführung übernehmen | 3 |
@@ -65,7 +65,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2711 | ✅ **Aufführungsrecht** je Werk: Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag; Stand benötigt, angefragt, erteilt, abgelehnt, abgerechnet. Ob eine Vorstellung gedeckt ist, wird gerechnet. Der Vertrag liegt in der Ablage | Muss | 3 |
 | FA-2712 | ✅ **Warnen, nicht sperren:** Fehlt das Recht oder reicht es nicht (Zeitraum, Zahl der Vorstellungen), steht das am Werk, am Probenplan, an der Vorstellung und vor dem Start des Kartenverkaufs | Muss | 3 |
 | FA-2713 | ✅ **Abrechnung mit dem Verlag** aus Kartenverkauf und Abendkasse (Modul 15): Vorstellungen, Besucher, Bruttoeinnahmen, Abgabe als Vorschlag; gebucht wird nach der Rechnung des Verlags | Soll | 3 |
-| FA-2714 | **Katalogabfrage DNB** hinter einem Port (`IWerkkatalog`) mit Mock-Adapter: Suche nach Titel, auch unscharf, und Urheber; nur gedruckte Noten und Texte; Vorschau, übernommen wird erst nach Auswahl. Ohne Netz und ohne Treffer bleibt die Eingabe von Hand | Soll | 3 |
+| FA-2714 | ✅ **Katalogabfrage DNB** hinter einem Port (`IWerkkatalog`) mit Mock-Adapter: Suche nach Titel, auch unscharf, und Urheber; nur gedruckte Noten und Texte; Vorschau, übernommen wird erst nach Auswahl. Ohne Netz und ohne Treffer bleibt die Eingabe von Hand | Soll | 3 |
 | FA-2715 | ✅ **Import** aus Excel und CSV mit Zuordnung der Spalten, Vorschau und Hinweis auf Doppel wie beim Mitgliederimport (FA-219) | Muss | 3 |
 | FA-2716 | ✅ **Keine Notendateien in der ersten Fassung:** Hinweis an der Ablage und am Werk, dass Kopieren und Verteilen von Noten in der Regel die Zustimmung des Rechteinhabers braucht (§ 53 Abs. 4 UrhG ⚑ prüfen) | Muss | 3 |
 | FA-2717 | ✅ **Zugängliches Material** (Q-21 ff.): Form je Material (normal, Großdruck, Braille, Leichte Sprache, zum Anhören). Wer welche Form braucht, steht nur im Teilhabeprofil (Modul 6). ⚑ prüfen: erlaubte Kopien für Menschen mit Seh- oder Lesebehinderung (§§ 45a ff. UrhG) | Soll | 3 |
@@ -187,6 +187,15 @@ Aufführungsrechte und Verlag (UC-2709, UC-2710, FA-2711 bis FA-2713):
 - **Abrechnung:** Karten und Einnahmen kommen aus ausgegebenen, nicht stornierten Karten samt Abendkasse. Hat eine Veranstaltung mehrere Aufführungen, entscheidet die gleiche Anfangszeit; sonst steht „kein Kartenverkauf“ da. Die Abgabe ist je
   Vorstellung der Prozentsatz der Bruttoeinnahmen, mindestens der Mindestbetrag. Bei mehreren Stücken an einem Abend wird nicht aufgeteilt, ein Hinweis sagt das.
 - **Abweichung:** Der Vertrag liegt in der Ablage, ist aber nicht mit dem Recht verknüpft; ein Folgeschritt führt dorthin, die Vertragsnummer steht am Recht.
+
+Katalog der Nationalbibliothek (UC-2701, FA-2714):
+
+- „Im Katalog suchen“ im Repertoire: Titel, freiwillig der Nachname eines Urhebers. „Übernehmen“ füllt nur das Formular; gespeichert wird erst dort. Eine schon übernommene Ausgabe führt zum vorhandenen Werk (`Werk.Katalogkennung`).
+- **Eingeschaltet wird er mit `Katalog:Dnb=true`.** Ohne die Einstellung fehlt die Schaltfläche, in der Entwicklung antwortet ein Beispielkatalog (`MockWerkkatalog`). Übertragen werden nur Titel und Urheber, das Programm nennt sich dabei „Werkkatalog/1.0“.
+- Abfrage und Auswertung stehen in coreperfect (`CorePerfect.Kataloge`): Musik im Deutschen Musikarchiv, Theater und Vorträge im allgemeinen Katalog, nur Gedrucktes. Choreografien führt der Katalog nicht.
+- **Probe am 27.12.2026** mit dem echten Katalog: „Böhmischer Traum“ 4 Ausgaben, „Bömischer Traum“ (Tippfehler) 5, „Alte Kameraden“ von Teike 35, „Bergsteigermarsch“ 7, „Der zerbrochne Krug“ von Kleist 96. Oft fehlen die Urheber
+  als Einzelangabe; dann zeigt das Formular den Wortlaut aus dem Katalog.
+- Schutz, Dauer und Schwierigkeit nennt der Katalog nicht, sie bleiben leer. Höchstens 100 Datensätze je Abfrage.
 
 Zum Modell:
 

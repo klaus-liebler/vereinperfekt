@@ -166,7 +166,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 |---|---|---|
 | WK-1501 | ✅ | `Satzungsregeln`, Vereinsprofil, „⚑ prüfen“ |
 | WK-1502 | ⚠️ | Schnittstellen und Mocks ja; der Name Challonge steht im Fachmodell |
-| WK-1503 | ✅ | iCalendar, SEPA, CAMT, `CorePerfect.Kalender` |
+| WK-1503 | ✅ | iCalendar, SEPA, CAMT, `CorePerfect.Kalender`; Noten und Texte aus dem Katalog der DNB mit `CorePerfect.Kataloge` |
 | WK-1504 | ✅ | Regeln rechnet Code |
 | WK-1505 | ⚠️ | Mitgliedsantrag ja; Shop, Karten und Läufe nicht |
 | WK-1506 | ❌ | kein Impressum, Datenschutzhinweis nur als Link im Antrag |

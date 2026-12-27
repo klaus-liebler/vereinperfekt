@@ -107,7 +107,7 @@ public static partial class Demodaten
         Auffuehrung(theater, "Zusatzvorstellung: Das Rätsel der alten Mühle", Programmart.Vorstellung, 54, (muehle.Werk.Id, null, null));
 
         // Der Vertrag erlaubt nur eine Vorstellung, die Zusatzvorstellung ist nicht gedeckt
-        var recht = Neu(new Auffuehrungsrecht { WerkId = muehle.Werk.Id, Von = tag.AddDays(30), Bis = tag.AddDays(120), HoechstensVorstellungen = 1, Abgabesatz = 10, MindestbetragCent = 8000, Vertragsnummer = "TA-117" }, einstudiert);
+        var recht = Neu(new Auffuehrungsrecht { WerkId = muehle.Werk.Id, OrganisationId = verlag.Id, Von = tag.AddDays(30), Bis = tag.AddDays(120), HoechstensVorstellungen = 1, Abgabesatz = 10, MindestbetragCent = 8000, Vertragsnummer = "TA-117" }, einstudiert);
         db.Add(recht);
         foreach (var (nach, tage) in new[] { (Rechtestand.Angefragt, -85), (Rechtestand.Erteilt, -60) })
         {

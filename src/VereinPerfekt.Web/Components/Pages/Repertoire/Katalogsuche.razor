@@ -1,0 +1,72 @@
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Repertoire
+@inject KatalogDienst Dienst
+
+@* Suche im Katalog (FA-2714), Inhalt eines Dialogs. Übernehmen füllt nur das Formular. *@
+<form class="formular" @onsubmit="SuchenAsync" @onsubmit:preventDefault>
+    <label>Art <select @bind="art">@foreach (var x in Enum.GetValues<Werkart>().Where(x => x != Werkart.Tanz)) { <option value="@x">@Werkbegriffe.Fuer(x).Werk</option> }</select></label>
+    <label>Titel <input maxlength="200" required @bind="titel" /></label>
+    <label>Urheber (freiwillig) <input maxlength="100" @bind="urheber" placeholder="Nachname" /></label>
+    <button type="submit" disabled="@sucht">@(sucht ? "Sucht …" : "Suchen")</button>
+</form>
+<FehlerHinweis Fehler="fehler" />
+<div role="status">
+    @if (treffer is { Count: 0 }) { <p>Nichts gefunden. Bitte anders schreiben oder die Angaben von Hand eintragen.</p> }
+    else if (treffer is { } t) { <p>@(t.Count == 1 ? "1 Ausgabe" : $"{t.Count} Ausgaben")</p> }
+</div>
+@if (treffer is { Count: > 0 } liste)
+{
+    <Datentabelle Bezeichnung="Ausgaben im Katalog" Zeilen="liste" Kennung="k">
+        <Spalten>
+            <Spalte Titel="Ausgabe" Wert="v => v.Treffer.Titel" Haupt Filterbar="false" Context="v">
+                @v.Treffer.Titel
+                <small>@Zeile(v.Treffer.Untertitel, v.Treffer.Verantwortlich)</small>
+                <small>@Zeile([v.Treffer.Verlag, v.Treffer.Jahr?.ToString(), v.Treffer.Umfang, .. v.Treffer.Hinweise.Take(2)])</small>
+            </Spalte>
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="v">
+                @if (v.WerkId is { } id) { <a href="repertoire/@id">Schon da</a> }
+                else { <button type="button" aria-label="@($"{v.Treffer.Titel}, {v.Treffer.Verlag} {v.Treffer.Jahr} übernehmen")" @onclick="() => Gewaehlt.InvokeAsync(v)">Übernehmen</button> }
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+<p class="fussnote">Quelle: @Dienst.Name. Übertragen werden nur Titel und Urheber. Nicht jede Ausgabe steht im Katalog, und die einzelnen Stimmen nennt er nicht.</p>
+
+@code {
+    private Werkart art;
+    private string? titel, urheber;
+    private bool sucht;
+    private FachlicherFehler? fehler;
+    private IReadOnlyList<Katalogvorschlag>? treffer;
+
+    [Parameter] public Werkart Vorgabe { get; set; }
+
+    [Parameter] public EventCallback<Katalogvorschlag> Gewaehlt { get; set; }
+
+    /// <summary>Choreografien führt der Katalog nicht, die Musik dazu schon.</summary>
+    protected override void OnInitialized() => art = Vorgabe == Werkart.Tanz ? Werkart.Musik : Vorgabe;
+
+    private static string Zeile(params string?[] teile) => string.Join(" · ", teile.Where(t => !string.IsNullOrEmpty(t)));
+
+    private async Task SuchenAsync()
+    {
+        if (sucht)
+        {
+            return;
+        }
+
+        (sucht, fehler, treffer) = (true, null, null);
+        try
+        {
+            treffer = await Dienst.SuchenAsync(art, titel, urheber);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+        finally
+        {
+            sucht = false;
+        }
+    }
+}

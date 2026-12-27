@@ -72,6 +72,12 @@ if (!VereinPerfekt.Infrastructure.Ergebnisse.ChallongeRegistrierung.AddChallonge
     builder.Services.AddSingleton<VereinPerfekt.Application.Fremdergebnisse.IErgebnisquelle, VereinPerfekt.Adapters.Mocks.MockErgebnisquelle>();
 }
 
+// Katalog für Noten und Texte (FA-2714): die Nationalbibliothek nur mit Katalog:Dnb=true, sonst in der Entwicklung ein Beispielkatalog.
+if (!VereinPerfekt.Infrastructure.Repertoire.DnbRegistrierung.AddDnbKatalog(builder.Services, builder.Configuration) && builder.Environment.IsDevelopment())
+{
+    builder.Services.AddSingleton<VereinPerfekt.Application.Repertoire.IWerkkatalog, VereinPerfekt.Adapters.Mocks.MockWerkkatalog>();
+}
+
 // Anmeldung: Baustein aus coreperfect (Passwort + TOTP, Passkey; SAML/OIDC je Instanz). Klick-Anmeldung nur in der Entwicklung.
 builder.Services.AddAnmeldeOberflaeche<VereinPerfekt.Web.Components.Layout.LeeresLayout, VereinPerfekt.Web.Components.Zugang.AnmeldeKopf>();
 builder.Services.AddAnmeldung<PostgresDatenbank, VereinPerfektBruecke>(builder.Configuration, schluesselOrdner, "vereinperfekt",

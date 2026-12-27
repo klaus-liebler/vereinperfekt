@@ -482,7 +482,7 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await GrundcodeAsync(() => rechte.SpeichernAsync(null, stueck, vertrag with { Bis = Heute.AddDays(-6) }, A))).ShouldBe("ANGABEN_UNGUELTIG");
         await lena.SpeichernAsync(null, stueck, vertrag, A);
         var r = (await rechte.AnsichtAsync(stueck, A))!.Rechte.Single();
-        (r.Recht.OrganisationId, r.Verlag, r.Stand, r.Recht.Vertragsnummer).ShouldBe((null, "Bühnenverlag Muster", Rechtestand.Benoetigt, "V 1"));
+        (r.Recht.OrganisationId is null, r.Verlag, r.Stand, r.Recht.Vertragsnummer).ShouldBe((false, "Bühnenverlag Muster", Rechtestand.Benoetigt, "V 1"));
         (await GrundcodeAsync(() => rechte.SchrittAsync(r.Recht.Id, Rechtestand.Abgerechnet, Heute, null, A))).ShouldBe("SCHRITT_UNGUELTIG");
         (await GrundcodeAsync(() => rechte.SchrittAsync(r.Recht.Id, Rechtestand.Angefragt, Heute.AddDays(1), null, A))).ShouldBe("TAG_UNGUELTIG");
         await rechte.SchrittAsync(r.Recht.Id, Rechtestand.Angefragt, Heute.AddDays(-3), "per Formular", A);
@@ -522,6 +522,31 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await mutter.FuerGruppeAsync(gruppe, A)).ShouldBeEmpty();
         (await AuffuehrungsrechtDienst.ZuTunAsync(db, leitung, Heute, A)).Single().Text.ShouldContain("Der Hut im Brunnen, überfällig");
         (await AuffuehrungsrechtDienst.ZuTunAsync(db, await db.Q<Zugang>().Where(z => z.Kennung == "kerstin.overbeck").Select(z => z.PersonId).SingleAsync(A), Heute, A)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Katalog_schlaegt_Angaben_vor_und_speichert_nichts()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var jonas = await AlsAsync(db, "jonas.brinkmann");
+        var katalog = new KatalogDienst(db, jonas.Werke, [new Adapters.Mocks.MockWerkkatalog()]);
+        var vorher = await db.Q<Werk>().CountAsync(A);
+        var treffer = await katalog.SuchenAsync(Werkart.Musik, "auentaler heimatmarsch", "Muster", A);
+        var v = treffer.Single();
+        (v.WerkId, v.Angaben.Titel, v.Angaben.Verlagsnummer, v.Angaben.Erscheinungsjahr, v.Angaben.Katalogkennung).ShouldBe((null, "Auentaler Heimatmarsch", "MV 1204", 2018, "BEISPIEL-1"));
+        v.Angaben.Beitraege.ShouldBe([new(Beitragsart.Komposition, "Beispiel", "Nele"), new(Beitragsart.Bearbeitung, "Muster", "Ole")]);
+        (await db.Q<Werk>().CountAsync(A)).ShouldBe(vorher);
+
+        var id = (await jonas.Werke.SpeichernAsync(null, v.Angaben, A)).Wert;
+        (await katalog.SuchenAsync(Werkart.Musik, "Heimatmarsch", null, A)).Select(x => x.WerkId).ShouldBe([id, null]);
+        (await katalog.SuchenAsync(Werkart.Theater, "Kuchen", null, A)).Single().Angaben.Beitraege.Single().Art.ShouldBe(Beitragsart.Text);
+
+        (await GrundcodeAsync(() => katalog.SuchenAsync(Werkart.Musik, " a?", null, A))).ShouldBe("TITEL_FEHLT");
+        (await GrundcodeAsync(() => katalog.SuchenAsync(Werkart.Musik, Adapters.Mocks.MockWerkkatalog.Gestoert, null, A))).ShouldBe("KATALOG_GESTOERT");
+        (await GrundcodeAsync(() => new KatalogDienst(db, jonas.Werke, []).SuchenAsync(Werkart.Musik, "Marsch", null, A))).ShouldBe("KEIN_KATALOG");
+        var anna = await AlsAsync(db, "anna.brinkmann");
+        await Should.ThrowAsync<FachlicherFehler>(() => new KatalogDienst(db, anna.Werke, [new Adapters.Mocks.MockWerkkatalog()]).SuchenAsync(Werkart.Musik, "Marsch", null, A));
     }
 
     private sealed class Merker : IPdfErzeuger

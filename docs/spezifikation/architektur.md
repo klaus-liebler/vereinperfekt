@@ -430,6 +430,9 @@ Die Verknüpfung trägt beides, und die Tabelle `Besetzung` bleibt die einzige A
 
 **Gerechnet, nie gespeichert:** fehlendes Material, unbesetzte Teile, Gesamtdauer, zuletzt aufgeführt, Tag der Frist, überfällige Meldung, ob eine Vorstellung durch ein Aufführungsrecht gedeckt ist (Werk, Tag, Zahl der Vorstellungen).
 
+**Geprüft nach dem Bau (27.12.2026):** `Auffuehrungsrecht` nennt den Verlag selbst, auch wenn er am `Werk` steht: Vertragspartner und heutiger Verlag sind zwei Tatsachen. `Werk.Katalogkennung` erkennt eine schon übernommene Ausgabe
+wieder; Titel und Verlag gehören danach dem Verein und werden nicht nachgeführt. Weitere Doppelungen gab es nicht.
+
 **Geprüft auf Doppeltes (26.12.2026):** `Musikmeldung` und `Auffuehrungsrecht` bleiben getrennt, weil die eine an der Aufführung und das andere am Werk hängt und nur das Recht Bedingungen hat; eine gemeinsame Tabelle „Rechte“
 hätte je Art leere Spalten. Gemeinsam ist nur die Fristregel. Beim Duplizieren einer Veranstaltung ist `Programmfolge` Struktur, `BestaetigtDurchId` und `Musikmeldung` sind Live-Daten (`DatenmodellTests`).
 `Urheber` und `Werkbeitrag` haben die niedrigste Schutzstufe „im Verein sichtbar“ (WK-1201). Katalogabfrage und Fristrechnung mit Arbeitstagen entstehen zuerst in coreperfect (WK-1604).

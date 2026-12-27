@@ -52,6 +52,9 @@
     /// <summary>Art eines neuen Werks.</summary>
     [Parameter] public Werkart Vorgabe { get; set; }
 
+    /// <summary>Vorbelegung eines neuen Werks, z. B. aus dem Katalog.</summary>
+    [Parameter] public Werkangaben? Vorlage { get; set; }
+
     /// <summary>Zu änderndes Werk; leer = neu.</summary>
     [Parameter] public Werkzeile? Zeile { get; set; }
 
@@ -61,8 +64,10 @@
     {
         if (Zeile is not { Werk: var w } z)
         {
-            art = Vorgabe;
-            beitraege = [new() { Art = Repertoireregeln.Pflichtbeitrag(art) ?? Beitragsart.Text }];
+            art = Vorlage?.Art ?? Vorgabe;
+            (titel, untertitel, verlag, verlagsnummer, standardnummer, jahr) = (Vorlage?.Titel, Vorlage?.Untertitel, Vorlage?.Verlag, Vorlage?.Verlagsnummer, Vorlage?.Standardnummer, Vorlage?.Erscheinungsjahr);
+            beitraege = Vorlage is { Beitraege.Count: > 0 } ? [.. Vorlage.Beitraege.Select(b => new Beitrag { Art = b.Art, Vorname = b.Vorname, Nachname = b.Nachname })]
+                : [new() { Art = Repertoireregeln.Pflichtbeitrag(art) ?? Beitragsart.Text }];
             return;
         }
 
@@ -74,5 +79,5 @@
     /// <summary>Eine unlesbare Dauer geht als 0 an den Dienst, der sie ablehnt; so bleibt der Dialog offen.</summary>
     private Werkangaben Angaben => new(art, titel, untertitel, string.IsNullOrWhiteSpace(dauer) ? null : Repertoireregeln.DauerLesen(dauer) ?? 0, schwierigkeit, verlag, verlagsnummer, standardnummer, jahr,
         art == Werkart.Musik ? iswc : null, art == Werkart.Musik ? gema : null, schutz,
-        beitraege.Where(b => !string.IsNullOrWhiteSpace(b.Nachname) || !string.IsNullOrWhiteSpace(b.Vorname)).Select(b => new Beitragsangabe(b.Art, b.Nachname, b.Vorname)).ToList(), Zeile?.Werk.Katalogkennung);
+        beitraege.Where(b => !string.IsNullOrWhiteSpace(b.Nachname) || !string.IsNullOrWhiteSpace(b.Vorname)).Select(b => new Beitragsangabe(b.Art, b.Nachname, b.Vorname)).ToList(), Zeile?.Werk.Katalogkennung ?? Vorlage?.Katalogkennung);
 }

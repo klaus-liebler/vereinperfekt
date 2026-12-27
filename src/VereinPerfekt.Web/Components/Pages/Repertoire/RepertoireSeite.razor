@@ -5,6 +5,7 @@
 @using VereinPerfekt.Application.Repertoire
 @using VereinPerfekt.Domain.Repertoire
 @inject WerkDienst Dienst
+@inject KatalogDienst Katalog
 @inject NavigationManager Navigation
 
 @* Alle Werke des Vereins (UC-2701, UC-2704): suchen, filtern, anlegen. *@
@@ -13,11 +14,23 @@
     @if (pflegt)
     {
         <a href="repertoire/import">Liste übernehmen</a>
+        @if (Katalog.Name is not null) { <button type="button" class="leise" aria-haspopup="dialog" @onclick="() => sucht = true">Im Katalog suchen</button> }
         <Dialogfenster Knopf="@Werkbegriffe.Fuer(vorgabe).Werk" Titel="Ins Repertoire aufnehmen" Neu><Werkformular Vorgabe="vorgabe" Speichern="AnlegenAsync" /></Dialogfenster>
     }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
+@if (sucht)
+{
+    <Dialogfenster Titel="Im Katalog suchen" Offen NurLesen Geschlossen="() => sucht = false"><Katalogsuche Vorgabe="vorgabe" Gewaehlt="v => (vorschlag, sucht) = (v, false)" /></Dialogfenster>
+}
+@if (vorschlag is { } k)
+{
+    <Dialogfenster @key="k.Treffer.Kennung" Titel="Ins Repertoire aufnehmen" Offen Geschlossen="() => vorschlag = null">
+        <p>Angaben aus dem Katalog, bitte prüfen.@(k.Treffer.Verantwortlich is { } wer ? $" Dort steht: „{wer}“" : "")</p>
+        <Werkformular Vorlage="k.Angaben" Speichern="AnlegenAsync" />
+    </Dialogfenster>
+}
 @if (werke is { } x)
 {
     <Datentabelle Bezeichnung="Repertoire" Zeilen="x" Schluessel="z => z.Werk.Id" Kennung="t" Ausgabename="Repertoire" Leer="Noch nichts aufgenommen." Platzhalter="Titel, Urheber oder Verlag" Aktionen="@(pflegt ? Sammelaktionen : null)">
@@ -41,7 +54,8 @@
 @code {
     private IReadOnlyList<Werkzeile>? werke;
     private Werkart vorgabe;
-    private bool pflegt;
+    private bool pflegt, sucht;
+    private Katalogvorschlag? vorschlag;
     private string? grund;
 
     private RenderFragment<Tabellenauswahl<Werkzeile>> Sammelaktionen => w =>

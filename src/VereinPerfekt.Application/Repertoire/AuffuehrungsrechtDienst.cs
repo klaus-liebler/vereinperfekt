@@ -13,10 +13,9 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Repertoire;
 
-/// <param name="Verlag">Name; leer = der Verlag des Werks.</param>
+/// <param name="Verlag">Name; eine unbekannte Organisation wird angelegt.</param>
 public sealed record Rechteangaben(string? Verlag, DateOnly? Von, DateOnly? Bis, int? HoechstensVorstellungen, decimal? Abgabesatz, int? MindestbetragCent, string? Vertragsnummer);
 
-/// <param name="Verlag">Auch der des Werks, wenn kein anderer eingetragen ist.</param>
 /// <param name="Gedeckt">So viele Vorstellungen fallen unter dieses Recht.</param>
 public sealed record Rechtezeile(Auffuehrungsrecht Recht, string? Verlag, Rechtestand Stand, DateOnly? Seit, string? Bemerkung, int Gedeckt);
 
@@ -64,10 +63,10 @@ public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehru
         }
 
         var lage = (await LageAsync(db, [werkId], abbruch)).GetValueOrDefault(werkId) ?? throw Repertoirespeicher.Unbekannt();
-        var namen = lage.Rechte.Select(r => r.Recht.OrganisationId).Append(lage.Werk.OrganisationId).OfType<Guid>().ToList();
+        var namen = lage.Rechte.Select(r => r.Recht.OrganisationId).OfType<Guid>().ToList();
         var verlage = await db.Q<Organisation>().Where(o => namen.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Name, abbruch);
         return new(darf, (await Finanzen.Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Erlaubt, lage.Benoetigt,
-            lage.Rechte.Select(r => new Rechtezeile(r.Recht, (r.Recht.OrganisationId ?? lage.Werk.OrganisationId) is { } o ? verlage.GetValueOrDefault(o) : null, r.Stand, r.Schritt?.Am, r.Schritt?.Vorgang.Grund,
+            lage.Rechte.Select(r => new Rechtezeile(r.Recht, r.Recht.OrganisationId is { } o ? verlage.GetValueOrDefault(o) : null, r.Stand, r.Schritt?.Am, r.Schritt?.Vorgang.Grund,
                 lage.Deckung.Count(d => d.RechtId == r.Recht.Id))).ToList(), Texte(lage, await FristAsync(lage, abbruch)));
     }
 
@@ -151,7 +150,7 @@ public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehru
             var r = id is { } i ? await db.Q<Auffuehrungsrecht>().FirstOrDefaultAsync(x => x.Id == i && x.WerkId == werkId && x.BeendetDurchId == null, abbruch) ?? throw Repertoirespeicher.Unbekannt()
                 : new Auffuehrungsrecht { WerkId = w.Id };
             var verlag = string.IsNullOrWhiteSpace(angaben.Verlag) ? null : (Guid?)(await OrganisationsDienst.FindenOderAnlegenAsync(db, angaben.Verlag.Trim(), vorgang.Value, abbruch)).Id;
-            (r.OrganisationId, r.Von, r.Bis, r.HoechstensVorstellungen) = (verlag == w.OrganisationId ? null : verlag, angaben.Von, angaben.Bis, angaben.HoechstensVorstellungen);
+            (r.OrganisationId, r.Von, r.Bis, r.HoechstensVorstellungen) = (verlag, angaben.Von, angaben.Bis, angaben.HoechstensVorstellungen);
             (r.Abgabesatz, r.MindestbetragCent, r.Vertragsnummer) = (angaben.Abgabesatz, angaben.MindestbetragCent, string.IsNullOrWhiteSpace(angaben.Vertragsnummer) ? null : angaben.Vertragsnummer.Trim());
             if (id is null)
             {

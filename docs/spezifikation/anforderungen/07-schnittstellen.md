@@ -15,6 +15,7 @@ Jede Schnittstelle liegt hinter einem Port (`I…`) mit Mock-Adapter in `VereinP
 | Web Push (VAPID) an die Push-Dienste von Google, Mozilla, Microsoft und Apple; Inhalt verschlüsselt, der Dienst sieht nur Gerät und Zeitpunkt ⚑ prüfen: Datenschutzhinweis und Drittland | aus | Postausgang | 4 | umgesetzt 20.12.2026, aus bis `Push:Art=WebPush` |
 | ICS/webcal | aus | Kalender-Abo | 4 | geplant |
 | Ergebnisquellen (nuLiga/click-TT, fussball.de, DeWIS, Challonge, Tournify, HTML) | ein | Fremdergebnisse ⚑ Nutzungsbedingungen | 11 | geplant |
+| Katalog der Deutschen Nationalbibliothek (SRU, MARC 21) | ein | Titeldaten für Noten und Texte; übertragen werden nur Titel und Urheber | 27 | umgesetzt 27.12.2026, aus bis `Katalog:Dnb=true` |
 | Verbandsmeldungen (LSB, Fachverbände, Musikverband) | aus | Bestandserhebung ⚑ Format | 17 | geplant |
 | Zentrale Mitgliederverwaltung Partei | ein | Abgleich ⚑ | 2 | offen |
 | Einbettungsbaustein: öffentliche API `/api/v1/oeffentlich`, Web-Komponenten, iframe, WordPress-Plugin, TYPO3-Extension | aus | Mitgliedsantrag, Shop mit Fanartikeln und Karten, Laufanmeldung, Spenden, Turnierergebnisse auf der Vereinswebsite (Muster Webshop VhsPerfekt) | 2, 8, 15, 21, 23, 25 | geplant |

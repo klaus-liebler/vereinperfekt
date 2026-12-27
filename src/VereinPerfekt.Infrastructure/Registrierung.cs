@@ -127,6 +127,7 @@ public static class Registrierung
         dienste.AddScoped<Application.Repertoire.MeldefristDienst>();
         dienste.AddScoped<Application.Repertoire.MusikfolgeDienst>();
         dienste.AddScoped<Application.Repertoire.AuffuehrungsrechtDienst>();
+        dienste.AddScoped<Application.Repertoire.KatalogDienst>();
         dienste.AddScoped<Application.Shop.ShopkaufDienst>();
         dienste.AddScoped<Application.Shop.ShopausgabeDienst>();
         dienste.AddScoped<KartenDienst>();

@@ -17,7 +17,7 @@
 | Mandanten (WK-402) | eine Instanz und Datenbank je Verein |
 | Besonders schutzbedürftige Daten (WK-401, WK-403) | besonders: Teilhabeprofile und Notfallpläne (feldverschlüsselt); sensibel: Bankdaten, Zahlungen, Spenden, Vergütungen, Ermäßigungen, Anträge, Kontaktdaten, Kader, Lauf- und Kartenanmeldungen |
 | Löschfristen nach (WK-409) | `Aufbewahrungsfristen` im Vereinsprofil, je Datenart änderbar; Vorgaben rechtlich ungeprüft (⚑ prüfen: DSGVO, AO, § 965 ff. BGB) |
-| Freigeschaltete Fremddienste (WK-107) | nur nach Einrichtung: Mailserver, Web Push, Mollie, Challonge. Ab Werk an: Demo-Musik von Wikimedia Commons (`Medien:Demomusik=false` schaltet sie ab) |
+| Freigeschaltete Fremddienste (WK-107) | nur nach Einrichtung: Mailserver, Web Push, Mollie, Challonge, Katalog der Nationalbibliothek (`Katalog:Dnb=true`). Ab Werk an: Demo-Musik von Wikimedia Commons (`Medien:Demomusik=false` schaltet sie ab) |
 
 ## Ist-Stand
 

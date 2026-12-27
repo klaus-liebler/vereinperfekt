@@ -12,7 +12,7 @@ public class Auffuehrungsrecht : BeendbarerArbeitsdatensatz
 {
     public Guid WerkId { get; set; }
 
-    /// <summary>Wer das Recht vergibt; leer = der Verlag des Werks.</summary>
+    /// <summary>Vertragspartner; steht hier auch, wenn es der Verlag des Werks ist, denn der kann später wechseln, der Vertrag nicht.</summary>
     public Guid? OrganisationId { get; set; }
 
     /// <summary>Erster erlaubter Tag; leer = offen.</summary>
