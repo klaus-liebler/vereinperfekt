@@ -35,7 +35,11 @@ public class Probenabschnitt : BeendbarerArbeitsdatensatz
 {
     public Guid EinheitId { get; set; }
 
-    public string Titel { get; set; } = string.Empty;
+    /// <summary>Werk, zu dem der Abschnitt gehört (Modul 27); leer = ohne Werk, z. B. eine Übung.</summary>
+    public Guid? WerkId { get; set; }
+
+    /// <summary>Szene oder Übung. Leer = das ganze Werk; dann gilt dessen Titel.</summary>
+    public string? Titel { get; set; }
 
     /// <summary>Reihenfolge im Stück oder Programm.</summary>
     public int Position { get; set; }

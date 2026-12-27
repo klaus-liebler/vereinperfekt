@@ -61,7 +61,7 @@
                     <Spalte Titel="Wer kommt vor?" Kennung="wer" Wert="s => Vorkommend(x, s)" />
                     <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
                         <Aktionsmenue Beschriftung="@($"Aktionen für {s.Titel}")">
-                            <button type="button" @onclick="() => { abschnitt = s; gewaehlt = s.Posten.ToHashSet(); }">Ändern, wer vorkommt</button>
+                            @if (!s.GanzesWerk) { <button type="button" @onclick="() => { abschnitt = s; gewaehlt = s.Posten.ToHashSet(); }">Ändern, wer vorkommt</button> }
                             <button type="button" data-coreperfect-rueckfrage="Auch aus geplanten Terminen verschwindet der Eintrag." @onclick="() => AusfuehrenAsync(() => Dienst.AbschnittStreichenAsync(s.Id))">Streichen</button>
                         </Aktionsmenue>
                     </Spalte>

@@ -1,0 +1,167 @@
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Inventar;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Repertoire;
+using VereinPerfekt.Application.Termine;
+using VereinPerfekt.Application.Veranstaltungen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Inventar;
+using VereinPerfekt.Domain.Repertoire;
+using VereinPerfekt.Domain.Termine;
+using VereinPerfekt.Domain.Veranstaltungen;
+using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Infrastructure.Persistenz;
+
+namespace VereinPerfekt.Application.Tests;
+
+/// <summary>Repertoire (Modul 27): Werke, Teile, Material, Einstudierung und Programmfolge.</summary>
+public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
+{
+    private static readonly DateOnly Heute = Testdatenbank.Turniertag;
+
+    private static readonly FesteZeit Zeit = new(new DateTimeOffset(Heute.ToDateTime(new(9, 0)), TimeSpan.Zero));
+
+    private sealed record Dienste(WerkDienst Werke, EinstudierungDienst Einstudierung, ProgrammfolgeDienst Folge, VeranstaltungsDienst V, DuplizierDienst D, BesetzungDienst Besetzung, InventarDienst Inventar);
+
+    private static CancellationToken A => TestContext.Current.CancellationToken;
+
+    private static async Task<string> GrundcodeAsync(Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode;
+
+    private static Task<Guid> EinheitAsync(PostgresDatenbank db, string name) => db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Name == name).Select(e => e.EinheitId).SingleAsync(A);
+
+    private async Task<Dienste> AlsAsync(PostgresDatenbank db, string kennung)
+    {
+        var person = await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+        var wer = new FesteAusfuehrung(person);
+        var turniere = t.Turniere(db, person);
+        var v = new VeranstaltungsDienst(db, wer, Zeit, turniere, new Postausgang(db, wer, Zeit));
+        return new(new(db, wer, Zeit), new(db, wer, Zeit, turniere), new(db, wer, Zeit, v), v, new(db, wer, Zeit, v, Testdatenbank.Feldschutz), new(db, wer, Zeit, turniere), new(db, wer, Zeit));
+    }
+
+    private static Werkangaben Marsch(string titel = "Alte Kameraden", params Beitragsangabe[] beitraege) =>
+        new(Werkart.Musik, titel, null, 225, 3, "Musikverlag Auental", "MV-1", null, 1999, null, null, null, beitraege);
+
+    private static readonly Beitragsangabe Teike = new(Beitragsart.Komposition, "Teike", "Carl");
+
+    [Fact]
+    public async Task Werk_mit_Urhebern_Teilen_und_Material()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (jonas, mutter) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "kerstin.overbeck"));
+        (await GrundcodeAsync(() => mutter.Werke.SpeichernAsync(null, Marsch(), A))).ShouldBe("KEIN_NOTENWART");
+        (await GrundcodeAsync(() => jonas.Werke.SpeichernAsync(null, Marsch() with { Schwierigkeit = 7 }, A))).ShouldBe("ANGABEN_UNGUELTIG");
+
+        var id = (await jonas.Werke.SpeichernAsync(null, Marsch(beitraege: [Teike, Teike with { Nachname = "teike", Vorname = "CARL" }, new(Beitragsart.Bearbeitung, "Muster", null)]), A)).Wert;
+        var zweites = (await jonas.Werke.SpeichernAsync(null, Marsch("Neue Kameraden", Teike) with { DauerSekunden = null }, A)).Wert;
+        (await db.Q<Urheber>().CountAsync(u => u.Nachname == "Teike", A)).ShouldBe(1);
+        (await db.Q<Organisation>().CountAsync(o => o.Name == "Musikverlag Auental", A)).ShouldBe(1);
+        var z = (await mutter.Werke.AnsichtAsync(id, A)).Zeile;   // lesen dürfen alle
+        (z.Urheber, z.Verlag, z.FehlendeAngaben.Count).ShouldBe(("Carl Teike, Muster", "Musikverlag Auental", 0));
+        (await jonas.Werke.AnsichtAsync(zweites, A)).Zeile.FehlendeAngaben.ShouldBe(["Dauer"]);
+
+        // Ändern ersetzt die Beiträge vollständig
+        await jonas.Werke.SpeichernAsync(id, Marsch(beitraege: [new(Beitragsart.Bearbeitung, "Muster", null)]), A);
+        (await jonas.Werke.AnsichtAsync(id, A)).Zeile.FehlendeAngaben.ShouldBe(["Komposition"]);
+
+        await jonas.Werke.TeileAnlegenAsync(id, "1. Trompete\n2. Trompete\n1. trompete\nTuba", "Blech", A);
+        var teile = (await jonas.Werke.AnsichtAsync(id, A)).Zeile.Teile;
+        teile.Select(x => x.Name).ShouldBe(["1. Trompete", "2. Trompete", "Tuba"]);
+        teile.ShouldAllBe(x => x.Fehlt);
+        await jonas.Werke.TeilAendernAsync(teile[2].Id, new("Tuba in C", 1, null, true), A);
+        teile = (await jonas.Werke.AnsichtAsync(id, A)).Zeile.Teile;
+        teile.Select(x => (x.Name, x.Position)).ShouldBe([("Tuba in C", 1), ("1. Trompete", 2), ("2. Trompete", 3)]);
+        (await GrundcodeAsync(() => jonas.Werke.TeilAendernAsync(teile[0].Id, new("1. Trompete", 1, null, false), A))).ShouldBe("NAME_VERGEBEN");
+
+        // Nur der ganze Satz zugeordnet: über einzelne Stimmen ist nichts bekannt; ab der ersten Zuordnung fehlt der Rest
+        var satz = (await jonas.Inventar.SpeichernAsync(null, new("Notensatz Alte Kameraden", Inventarkategorie.Noten, 40, null, null, null, null, null, "Schrank 1", true, null, null, null), A)).Wert;
+        await jonas.Werke.MaterialZuordnenAsync(id, null, satz, 1, Materialform.Normal, A);
+        (await jonas.Werke.AnsichtAsync(id, A)).Zeile.Teile.ShouldAllBe(x => x.Vorhanden == null && !x.Fehlt);
+        await jonas.Werke.MaterialZuordnenAsync(id, teile[1].Id, satz, 2, Materialform.Normal, A);
+        await jonas.Werke.MaterialZuordnenAsync(id, teile[1].Id, satz, 3, Materialform.Normal, A);
+        await jonas.Werke.MaterialZuordnenAsync(id, teile[1].Id, satz, 1, Materialform.Grossdruck, A);
+        var a = await jonas.Werke.AnsichtAsync(id, A);
+        a.Zeile.Teile.Select(x => x.Vorhanden).ShouldBe([0, 4, 0]);
+        (await GrundcodeAsync(() => jonas.Werke.MaterialZuordnenAsync(zweites, teile[1].Id, satz, 1, Materialform.Normal, A))).ShouldBe("EINTRAG_UNBEKANNT");
+        await jonas.Werke.MaterialLoesenAsync(a.Material.Single(m => m.Form == Materialform.Grossdruck).Id, A);
+        await jonas.Werke.TeilStreichenAsync(teile[1].Id, A);
+        (await jonas.Werke.AnsichtAsync(id, A)).Material.ShouldHaveSingleItem().TeilId.ShouldBeNull();
+
+        await jonas.Werke.AusmusternAsync(zweites, "nie gespielt", A);
+        (await jonas.Werke.ListeAsync(A)).ShouldNotContain(w => w.Werk.Id == zweites);
+        (await jonas.Werke.AnsichtAsync(zweites, A)).Zeile.Werk.Beendet.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Einstudierung_liefert_die_Posten_fuer_Probe_und_Auffuehrung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (jonas, mutter) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "kerstin.overbeck"));
+        var gruppe = await EinheitAsync(db, "Fußball E-Jugend");
+        var werk = (await jonas.Werke.SpeichernAsync(null, Marsch(beitraege: Teike), A)).Wert;
+        await jonas.Werke.TeileAnlegenAsync(werk, "1. Trompete\nTuba", null, A);
+        var teile = (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.Teile;
+        await jonas.Besetzung.PostenAnlegenAsync(gruppe, "Trompete\nBass\nPauke", A);
+        var b = await jonas.Besetzung.AnsichtAsync(gruppe, A);
+        var (bass, pauke, trompete) = (b.Posten[0].Id, b.Posten[1].Id, b.Posten[2].Id);
+        await jonas.Besetzung.BesetzenAsync(trompete, b.Mitglieder[0].PersonId, Besetzungsart.Erstbesetzung, A);
+        await jonas.Besetzung.BesetzenAsync(trompete, b.Mitglieder[1].PersonId, Besetzungsart.Erstbesetzung, A);
+
+        (await GrundcodeAsync(() => mutter.Einstudierung.EinteilenAsync(gruppe, werk, [], A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(() => jonas.Einstudierung.EinteilenAsync(gruppe, werk, [new(teile[0].Id, Guid.NewGuid())], A))).ShouldBe("EINTRAG_UNBEKANNT");
+        await jonas.Einstudierung.EinteilenAsync(gruppe, werk, [new(teile[0].Id, trompete), new(teile[1].Id, pauke)], A);
+        await jonas.Einstudierung.EinteilenAsync(gruppe, werk, [new(teile[0].Id, trompete), new(teile[1].Id, bass)], A);
+        (await jonas.Einstudierung.EinteilungAsync(gruppe, werk, A)).ShouldBe([new(teile[0].Id, trompete), new(teile[1].Id, bass)], ignoreOrder: true);
+        (await db.Q<Postenteil>().CountAsync(A)).ShouldBe(3);   // Pauke ist beendet, nicht gelöscht
+        (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.Teile.Select(x => x.Gebraucht).ShouldBe([2, 0]);
+
+        // Das ganze Werk als Abschnitt: Titel und Posten kommen aus dem Repertoire
+        var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(null), Zeit);
+        var abschnitt = new Probenabschnitt { EinheitId = gruppe, WerkId = werk, Position = 1 };
+        var szene = new Probenabschnitt { EinheitId = gruppe, WerkId = werk, Titel = "Trio", Position = 2 };
+        abschnitt.AngelegtVon(vorgang);
+        szene.AngelegtVon(vorgang);
+        db.AddRange(abschnitt, szene);
+        await db.SaveChangesAsync(A);
+        await jonas.Besetzung.AbschnittBesetzenAsync(szene.Id, [bass], A);
+        (await GrundcodeAsync(() => jonas.Besetzung.AbschnittBesetzenAsync(abschnitt.Id, [bass], A))).ShouldBe("GANZES_WERK");
+        var abschnitte = (await jonas.Besetzung.AnsichtAsync(gruppe, A)).Abschnitte;
+        abschnitte.Select(x => (x.Titel, x.GanzesWerk)).ShouldBe([("Alte Kameraden", true), ("Trio", false)]);
+        abschnitte[0].Posten.ShouldBe([trompete, bass], ignoreOrder: true);
+        abschnitte[1].Posten.ShouldBe([bass]);
+
+        // Aufführung
+        var id = (await jonas.V.AnlegenAsync(new(await EinheitAsync(db, "SC26 Greven"), "Konzert", "Halle", Heute.AddDays(30), new(19, 0)), A)).Id;
+        await jonas.V.ProgrammpunktAnlegenAsync(id, new(Programmart.Konzert, "Konzert", null, null, null), A);
+        await jonas.V.ProgrammpunktAnlegenAsync(id, new(Programmart.Ehrungen, "Ehrungen", null, null, null), A);
+        var programm = (await jonas.V.AnsichtAsync(id, A)).Programm;
+        var punkt = programm.Single(p => p.Titel == "Konzert").Id;
+        (await GrundcodeAsync(() => jonas.Folge.AnfuegenAsync(programm.Single(p => p.Titel == "Ehrungen").Id, new(werk), A))).ShouldBe("KEINE_AUFFUEHRUNG");
+        (await GrundcodeAsync(() => mutter.Folge.AnfuegenAsync(punkt, new(werk), A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+        (await GrundcodeAsync(() => jonas.Folge.AnfuegenAsync(punkt, new(null), A))).ShouldBe("TEXT_FEHLT");
+        await jonas.Folge.AnfuegenAsync(punkt, new(werk, EinheitId: gruppe), A);
+        await jonas.Folge.AnfuegenAsync(punkt, new(null, "Pause", 1200), A);
+        await jonas.Folge.AnfuegenAsync(punkt, new(null, "Begrüßung"), A);
+        var f = await mutter.Folge.AnsichtAsync(punkt, A);
+        (f.Pflegen.Erlaubt, f.DauerSekunden, f.OhneDauer).ShouldBe((false, 1425, 1));
+        await jonas.Folge.AendernAsync(f.Zeilen[2].Id, new(null, "Begrüßung", 300), 1, A);
+        f = await jonas.Folge.AnsichtAsync(punkt, A);
+        f.Zeilen.Select(z => z.Titel).ShouldBe(["Begrüßung", "Alte Kameraden", "Pause"]);
+        (f.Zeilen[1].Urheber, f.Zeilen[1].Ensemble).ShouldBe(("Carl Teike", "Fußball E-Jugend"));
+        (await Werkbesetzung.PostenJeProgrammpunktAsync(db, [punkt], A)).Select(p => (p.WerkId, p.WerkteilId, p.PostenId))
+            .ShouldBe([(werk, teile[0].Id, trompete), (werk, teile[1].Id, bass)], ignoreOrder: true);
+
+        // Bestätigtes und Zugaben: „zuletzt aufgeführt“ ja, Duplizieren nein
+        await db.Q<Programmfolge>().Where(x => x.WerkId == werk).ExecuteUpdateAsync(s => s.SetProperty(x => x.BestaetigtDurchId, vorgang.Id), A);
+        db.ChangeTracker.Clear();
+        (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.ZuletztAufgefuehrt.ShouldBe(Heute.AddDays(30));
+        (await GrundcodeAsync(() => jonas.Folge.StreichenAsync(f.Zeilen[1].Id, A))).ShouldBe("SCHON_BESTAETIGT");
+        await jonas.Folge.StreichenAsync(f.Zeilen[2].Id, A);
+        var kopie = (await jonas.D.DuplizierenAsync(id, "Konzert 2", Heute.AddDays(60), A)).Id;
+        var neuerPunkt = (await jonas.V.AnsichtAsync(kopie, A)).Programm.Single(p => p.Titel == "Konzert").Id;
+        (await jonas.Folge.AnsichtAsync(neuerPunkt, A)).Zeilen.Select(z => (z.Titel, z.Bestaetigt)).ShouldBe([("Begrüßung", false), ("Alte Kameraden", false)]);
+    }
+}

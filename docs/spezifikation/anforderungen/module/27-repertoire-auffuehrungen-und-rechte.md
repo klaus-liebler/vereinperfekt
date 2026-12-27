@@ -1,7 +1,7 @@
 # Modul 27 – Repertoire, Aufführungen und Rechte
 
 Modul 27 der [Anforderungen](../README.md). Anwendungsfälle (UC-27nn) und funktionale Anforderungen (FA-27nn).
-Stand: 26.12.2026, spezifiziert, noch nichts gebaut. Löst das Notenarchiv (UC-1605) ab.
+Stand: 27.12.2026, im Bau (Klaus: „Umsetzen!“): Der Kern mit Tabellen, Diensten und Rechten steht, die Oberfläche folgt. Löst das Notenarchiv (UC-1605) ab.
 
 ## Idee (Klaus, 26.12.2026)
 
@@ -128,6 +128,20 @@ Folge: Die Abfrage ist eine **Eingabehilfe** (Prio Soll), der Import eigener Lis
 
 Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gefunden; am nächsten kommt MARC 21, das die DNB liefert. Eine offene Schnittstelle von Musikverlagen ist nicht bekannt ⚑.
 
+## Stand des Baus und Festlegungen (27.12.2026)
+
+✅ **Kern ohne Oberfläche:** `WerkDienst` (Werk, Urheber, Teile, Material), `EinstudierungDienst` (Posten ↔ Teil), `ProgrammfolgeDienst`, `Werkbesetzung` (Posten je Probenabschnitt und je Aufführung).
+
+- ISMN und ISBN stehen in einer Spalte `Standardnummer`; welche es ist, sagt die Nummer selbst.
+- `Werk.Schutz` (geschützt, gemeinfrei, frei lizenziert) trägt der Verein ein; leer heißt ungeklärt.
+- „Fehlt“ steht an einem Teil erst, wenn Noten oder Texte mindestens einem Teil zugeordnet sind oder gar keine da sind. Hängt nur der ganze Satz am Werk, ist über einzelne Stimmen nichts bekannt.
+  Kostüme und Requisiten zählen dabei nicht als Noten oder Text.
+- „Reicht nicht“ vergleicht mit der Zahl der Erstbesetzungen in der größten Gruppe, die das Werk einstudiert hat.
+- Für die Meldung fehlt eine Angabe, wenn Dauer oder der wichtigste Beitrag leer ist (Musik: Komposition, Tanz: Choreografie, sonst Text).
+- Zugaben sind an der Zeile der Programmfolge gekennzeichnet: Sie laden niemanden ein und werden nicht dupliziert.
+- **Abweichung:** Die Programmfolge pflegt, wer die Veranstaltung leiten darf (benannte Leitung, Leitung der verantwortlichen Einheit, Vorstand, Geschäftsführung). Richtet der Verein das Konzert aus, wird das Dirigat
+  als Veranstaltungsleitung benannt; ein eigenes Recht je Ensemble gibt es nicht.
+
 ## Reihenfolge des Baus
 
 1. Werk, Urheber, Teile, Material, Import (UC-2701 bis UC-2703, UC-2706) und die Suche ohne den Filter „spielbar“ (UC-2704).
@@ -136,4 +150,4 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
 4. Aufführungsrecht und Abrechnung mit dem Verlag (UC-2709, UC-2710).
 5. Katalogabfrage der DNB (FA-2714).
 
-Das Datenmodell steht in der [Architektur](../../architektur.md#repertoire-und-aufführungen-modul-27-geplant).
+Das Datenmodell steht in der [Architektur](../../architektur.md#repertoire-und-aufführungen-modul-27).

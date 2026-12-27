@@ -206,7 +206,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Abwesenheitsreihe>().HasIndex(r => new { r.AbwesenheitId, r.PersonId }).IsUnique();
         builder.Entity<Domain.Termine.Besetzungsposten>().HasIndex(p => new { p.EinheitId, p.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Besetzung>().HasIndex(b => new { b.BesetzungspostenId, b.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
-        builder.Entity<Domain.Termine.Probenabschnitt>().HasIndex(a => new { a.EinheitId, a.Titel }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Probenabschnitt>().HasIndex(a => new { a.EinheitId, a.WerkId, a.Titel }).IsUnique().HasAnnotation("Npgsql:NullsDistinct", false).HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Probenabschnitt>().ToTable(t => t.HasCheckConstraint("Probenabschnitt_Was", "num_nonnulls(\"Titel\", \"WerkId\") > 0"));
         builder.Entity<Domain.Termine.Abschnittsposten>().HasIndex(a => new { a.ProbenabschnittId, a.BesetzungspostenId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Terminabschnitt>().HasIndex(a => new { a.GruppenterminId, a.ProbenabschnittId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Forderung>().HasIndex(f => f.Nummer).IsUnique();
@@ -462,7 +463,25 @@ public abstract class Datenbank(DbContextOptions optionen)
         // Die gewählte Auswahl gehört zu diesem Merkmal
         builder.Entity<Domain.Termine.Raummerkmal>().HasOne<Domain.Termine.Merkmalauswahl>().WithMany().HasForeignKey(m => new { m.MerkmalauswahlId, m.MerkmalId }).HasPrincipalKey(a => new { a.Id, a.MerkmalId }).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Domain.Termine.Raumreservierung>().ToTable(t => t.HasCheckConstraint("Raumreservierung_Wann", "\"Beginn\" < \"Ende\""));
+        RepertoireModell(builder);
         ModellErgaenzen(builder);
+    }
+
+    /// <summary>Repertoire (Modul 27).</summary>
+    private static void RepertoireModell(ModelBuilder builder)
+    {
+        const string laufend = "\"BeendetDurchId\" IS NULL";
+        builder.Entity<Domain.Repertoire.Werk>().HasIndex(w => w.Titel);
+        builder.Entity<Domain.Repertoire.Werk>().ToTable(t => t.HasCheckConstraint("Werk_Werte",
+            $"(\"DauerSekunden\" IS NULL OR \"DauerSekunden\" > 0) AND (\"Schwierigkeit\" IS NULL OR \"Schwierigkeit\" BETWEEN 1 AND {Domain.Repertoire.Repertoireregeln.SchwierigkeitHoechstens})"));
+        builder.Entity<Domain.Repertoire.Urheber>().HasIndex(u => new { u.Nachname, u.Vorname }).IsUnique().HasAnnotation("Npgsql:NullsDistinct", false);
+        builder.Entity<Domain.Repertoire.Werkbeitrag>().HasIndex(b => new { b.WerkId, b.UrheberId, b.Art }).IsUnique().HasFilter(laufend);
+        builder.Entity<Domain.Repertoire.Werkteil>().HasIndex(t => new { t.WerkId, t.Name }).IsUnique().HasFilter(laufend);
+        builder.Entity<Domain.Repertoire.Werkmaterial>().HasIndex(m => new { m.InventarstueckId, m.WerkId, m.WerkteilId, m.Form }).IsUnique().HasAnnotation("Npgsql:NullsDistinct", false).HasFilter(laufend);
+        builder.Entity<Domain.Repertoire.Werkmaterial>().ToTable(t => t.HasCheckConstraint("Werkmaterial_Wozu", "num_nonnulls(\"WerkId\", \"WerkteilId\") = 1 AND \"Anzahl\" > 0"));
+        builder.Entity<Domain.Repertoire.Postenteil>().HasIndex(p => new { p.BesetzungspostenId, p.WerkteilId }).IsUnique().HasFilter(laufend);
+        builder.Entity<Domain.Repertoire.Programmfolge>().ToTable(t => t.HasCheckConstraint("Programmfolge_Was",
+            "num_nonnulls(\"WerkId\", \"Titel\") = 1 AND (\"WerkId\" IS NULL OR \"DauerSekunden\" IS NULL) AND (\"EinheitId\" IS NULL OR \"WerkId\" IS NOT NULL) AND (\"DauerSekunden\" IS NULL OR \"DauerSekunden\" > 0) AND (NOT \"Zugabe\" OR \"WerkId\" IS NOT NULL)"));
     }
 
     /// <summary>Anbieterspezifische Ergänzungen (Collation, Erweiterungen).</summary>

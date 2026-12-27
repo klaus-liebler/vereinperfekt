@@ -3,6 +3,7 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Personen;
+using VereinPerfekt.Application.Repertoire;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -32,10 +33,7 @@ internal static class Probenplan
         }
 
         var abschnitte = plan.Select(p => p.AbschnittId).Distinct().ToList();
-        var posten = (await (from x in db.Q<Abschnittsposten>()
-                             join p in db.Q<Besetzungsposten>() on x.BesetzungspostenId equals p.Id
-                             where abschnitte.Contains(x.ProbenabschnittId) && x.BeendetDurchId == null && p.BeendetDurchId == null
-                             select new { x.ProbenabschnittId, PostenId = p.Id }).ToListAsync(abbruch)).ToLookup(x => x.ProbenabschnittId, x => x.PostenId);
+        var posten = await Werkbesetzung.PostenJeAbschnittAsync(db, abschnitte, abbruch);
         var alle = posten.SelectMany(g => g).Distinct().ToList();
         var besetzt = (await db.Q<Besetzung>().Where(b => alle.Contains(b.BesetzungspostenId) && b.BeendetDurchId == null).ToListAsync(abbruch))
             .ToLookup(b => b.BesetzungspostenId, b => b.PersonId);
@@ -62,11 +60,10 @@ internal static class Probenplan
                           join a in db.Q<Probenabschnitt>() on t.ProbenabschnittId equals a.Id
                           where t.GruppenterminId == terminId && t.BeendetDurchId == null && a.BeendetDurchId == null
                           select a.Id).ToListAsync(abbruch);
-        var gebraucht = await db.Q<Abschnittsposten>().Where(x => plan.Contains(x.ProbenabschnittId) && x.BeendetDurchId == null)
-            .Select(x => new { x.ProbenabschnittId, x.BesetzungspostenId }).ToListAsync(abbruch);
-        if (plan.Count > 0 && plan.All(a => gebraucht.Any(g => g.ProbenabschnittId == a)))
+        var gebraucht = await Werkbesetzung.PostenJeAbschnittAsync(db, plan, abbruch);
+        if (plan.Count > 0 && plan.All(gebraucht.Contains))
         {
-            posten = posten.Where(p => gebraucht.Any(g => g.BesetzungspostenId == p)).ToList();
+            posten = posten.Where(p => gebraucht.Any(g => g.Contains(p))).ToList();
         }
 
         var zweite = await db.Q<Besetzung>().Where(b => posten.Contains(b.BesetzungspostenId) && b.Art == Besetzungsart.Zweitbesetzung && b.BeendetDurchId == null && b.PersonId != person)
@@ -109,7 +106,8 @@ public sealed record Postenzeile(Guid Id, string Name, IReadOnlyList<Besetzungsz
     public bool Offen => Personen.All(p => p.Abgesagt);
 }
 
-public sealed record Abschnittzeile(Guid Id, string Titel, IReadOnlySet<Guid> Posten);
+/// <param name="GanzesWerk">Die Posten ergeben sich aus der Einstudierung (Modul 27).</param>
+public sealed record Abschnittzeile(Guid Id, string Titel, IReadOnlySet<Guid> Posten, bool GanzesWerk = false);
 
 public sealed record BesetzungAnsicht(string Gruppe, Profilvorlage Begriffe, IReadOnlyList<Postenzeile> Posten, IReadOnlyList<Abschnittzeile> Abschnitte,
     IReadOnlyList<(Guid PersonId, string Name)> Mitglieder);
@@ -212,7 +210,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return await SpeichernAsync("Probenabschnitte geändert", async vorgang =>
         {
             var vorhanden = await db.Q<Probenabschnitt>().Where(a => a.EinheitId == einheitId && a.BeendetDurchId == null).ToListAsync(abbruch);
-            neu = neu.Except(vorhanden.Select(a => a.Titel), StringComparer.CurrentCultureIgnoreCase).ToList();
+            neu = neu.Except((await Werkbesetzung.AbschnittstitelAsync(db, vorhanden.Select(a => a.Id).ToList(), abbruch)).Values, StringComparer.CurrentCultureIgnoreCase).ToList();
             var position = vorhanden.Select(a => a.Position).DefaultIfEmpty(0).Max();
             foreach (var t in neu)
             {
@@ -232,7 +230,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             a.BeendetVon(vorgang.Value);
             (await db.Q<Abschnittsposten>().Where(x => x.ProbenabschnittId == abschnittId && x.BeendetDurchId == null).ToListAsync(abbruch)).ForEach(x => x.BeendetVon(vorgang.Value));
             (await db.Q<Terminabschnitt>().Where(x => x.ProbenabschnittId == abschnittId && x.BeendetDurchId == null).ToListAsync(abbruch)).ForEach(x => x.BeendetVon(vorgang.Value));
-            return $"„{a.Titel}“ ist gestrichen.";
+            return $"„{(await Werkbesetzung.AbschnittstitelAsync(db, [a.Id], abbruch))[a.Id]}“ ist gestrichen.";
         }, abbruch);
     }
 
@@ -241,6 +239,11 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     {
         ArgumentNullException.ThrowIfNull(posten);
         var a = await AbschnittLadenAsync(abschnittId, abbruch);
+        if (a.Titel is null)
+        {
+            throw new FachlicherFehler("GANZES_WERK", "Wer das ganze Werk spielt, ergibt sich aus der Einstudierung im Repertoire.");
+        }
+
         var gewuenscht = posten.ToHashSet();
         if (await db.Q<Besetzungsposten>().CountAsync(p => gewuenscht.Contains(p.Id) && p.EinheitId == a.EinheitId && p.BeendetDurchId == null, abbruch) != gewuenscht.Count)
         {
@@ -393,8 +396,9 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     {
         var abschnitte = await db.Q<Probenabschnitt>().AsNoTracking().Where(a => a.EinheitId == einheitId && a.BeendetDurchId == null).OrderBy(a => a.Position).ToListAsync(abbruch);
         var ids = abschnitte.Select(a => a.Id).ToList();
-        var posten = (await db.Q<Abschnittsposten>().Where(x => ids.Contains(x.ProbenabschnittId) && x.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(x => x.ProbenabschnittId, x => x.BesetzungspostenId);
-        return abschnitte.Select(a => new Abschnittzeile(a.Id, a.Titel, posten[a.Id].ToHashSet())).ToList();
+        var posten = await Werkbesetzung.PostenJeAbschnittAsync(db, ids, abbruch);
+        var titel = await Werkbesetzung.AbschnittstitelAsync(db, ids, abbruch);
+        return abschnitte.Select(a => new Abschnittzeile(a.Id, titel[a.Id], posten[a.Id].ToHashSet(), a.Titel is null)).ToList();
     }
 
     private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, CancellationToken abbruch) =>

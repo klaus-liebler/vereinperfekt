@@ -402,18 +402,18 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 - Doppelbelegung wird nach dem Schreiben in derselben Transaktion geprüft; die Sperre `raumbelegung` ordnet gleichzeitige Änderungen.
   Ohne Einverständnis wird zurückgerollt. Eine Datenbankbedingung kann das nicht leisten, weil Serien, Ausfälle und Teilflächen berechnet sind.
 
-## Repertoire und Aufführungen (Modul 27, geplant)
+## Repertoire und Aufführungen (Modul 27)
 
-Entwurf vom 26.12.2026, noch keine Tabelle angelegt. Neu sind nur Werk, Teile, Programmfolge und Rechte; Besetzung, Probenplan, Inventar, Ausleihe, Veranstaltung und Verlag (`Organisation`) bleiben, wo sie sind.
+Im Bau seit 27.12.2026: Alle Tabellen bis `Programmfolge` und `Probenabschnitt.WerkId` gibt es, die übrigen sind Entwurf. Neu sind nur Werk, Teile, Programmfolge und Rechte; Besetzung, Probenplan, Inventar, Ausleihe, Veranstaltung und Verlag (`Organisation`) bleiben, wo sie sind.
 
 | Tabelle | Zeitlichkeit | Inhalt |
 | --- | --- | --- |
-| `Werk` | Arbeitsdaten | Fassung, die der Verein aufführt: Art, Titel, Dauer, Schwierigkeit, Verlag (`Organisation`), Verlagsnummer, ISMN/ISBN, Jahr, ISWC, GEMA-Werknummer, Kennung im Katalog der DNB; beendet = ausgemustert |
+| `Werk` | Arbeitsdaten | Fassung, die der Verein aufführt: Art, Titel, Dauer, Schwierigkeit, Verlag (`Organisation`), Verlagsnummer, Standardnummer (ISMN oder ISBN), Jahr, ISWC, GEMA-Werknummer, Schutz laut Verein, Kennung im Katalog der DNB; beendet = ausgemustert |
 | `Urheber`, `Werkbeitrag` | Arbeitsdaten | Name (Nachname, Vorname) und sein Beitrag zum Werk (Komposition, Bearbeitung, Text …). Ein Urheber ist keine `Person`: keine Akte, keine Mitgliedschaft |
 | `Werkteil` | Arbeitsdaten | Stimme, Rolle oder Position eines Werks mit Reihenfolge, Gruppe und „darf fehlen“ |
 | `Werkmaterial` | Arbeitsdaten | Inventarstück gehört zu einem Werk xor einem Werkteil (Prüfbedingung), Anzahl und Form (Großdruck, Braille …) |
 | `Postenteil` | Arbeitsdaten | welcher `Besetzungsposten` welchen `Werkteil` übernimmt (eindeutig je Paar) |
-| `Programmfolge` | Arbeitsdaten | Zeile je `Programmpunkt`: Werk xor freier Titel (Prüfbedingung), Position, Ensemble (`Einheit`), `BestaetigtDurchId` = wirklich gespielt; beendet = gestrichen |
+| `Programmfolge` | Arbeitsdaten | Zeile je `Programmpunkt`: Werk xor freier Titel (Prüfbedingung), Position, Ensemble (`Einheit`), Dauer nur beim freien Titel, `Zugabe`, `BestaetigtDurchId` = wirklich gespielt; beendet = gestrichen |
 | `Musikmeldung` | Ereignis | Programmpunkt, Art (Veranstaltung angemeldet, Musikfolge eingereicht, nicht nötig), Kennung; die jüngste je Art gilt |
 | `Auffuehrungsrecht` | Arbeitsdaten | Werk, Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag |
 | `Rechteschritt` | Ereignis | nächster Stand eines Aufführungsrechts; der geltende Stand ist der letzte Schritt (Muster `Mangelschritt`) |
@@ -432,7 +432,7 @@ Die Verknüpfung trägt beides, und die Tabelle `Besetzung` bleibt die einzige A
 
 **Geprüft auf Doppeltes (26.12.2026):** `Musikmeldung` und `Auffuehrungsrecht` bleiben getrennt, weil die eine an der Aufführung und das andere am Werk hängt und nur das Recht Bedingungen hat; eine gemeinsame Tabelle „Rechte“
 hätte je Art leere Spalten. Gemeinsam ist nur die Fristregel. Beim Duplizieren einer Veranstaltung ist `Programmfolge` Struktur, `BestaetigtDurchId` und `Musikmeldung` sind Live-Daten (`DatenmodellTests`).
-`Urheber` und `Werkbeitrag` gehören mit öffentlicher Schutzstufe in das Verzeichnis der Personendaten (WK-1201). Katalogabfrage und Fristrechnung mit Arbeitstagen entstehen zuerst in coreperfect (WK-1604).
+`Urheber` und `Werkbeitrag` haben die niedrigste Schutzstufe „im Verein sichtbar“ (WK-1201). Katalogabfrage und Fristrechnung mit Arbeitstagen entstehen zuerst in coreperfect (WK-1604).
 
 ## Einladungen, Antwort-Link und Besetzungsprüfung (Modul 7, geplant)
 

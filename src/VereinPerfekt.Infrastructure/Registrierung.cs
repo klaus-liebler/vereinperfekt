@@ -116,6 +116,9 @@ public static class Registrierung
         dienste.AddScoped<Application.Sponsoring.FoerderDienst>();
         dienste.AddScoped<Application.Inventar.InventarDienst>();
         dienste.AddScoped<Application.Inventar.AusleiheDienst>();
+        dienste.AddScoped<Application.Repertoire.WerkDienst>();
+        dienste.AddScoped<Application.Repertoire.EinstudierungDienst>();
+        dienste.AddScoped<Application.Repertoire.ProgrammfolgeDienst>();
         dienste.AddScoped<Application.Shop.ShopkaufDienst>();
         dienste.AddScoped<Application.Shop.ShopausgabeDienst>();
         dienste.AddScoped<KartenDienst>();
