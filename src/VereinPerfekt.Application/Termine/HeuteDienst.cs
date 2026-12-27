@@ -281,6 +281,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             z.Angaben.VeranstaltungId is { } id ? $"veranstaltungen/{id}#aufgabe-{z.Id}" : z.Ziel?.Adresse ?? "aufgaben")));
 
         aufgaben.AddRange(await Repertoire.MusikfolgeDienst.ZuTunAsync(db, ich, Heute, abbruch));
+        aufgaben.AddRange(await Repertoire.AuffuehrungsrechtDienst.ZuTunAsync(db, ich, Heute, abbruch));
 
         if (await Sponsoring.SponsoringDienst.LaufenAusAsync(db, ich, Heute, abbruch) is > 0 and var verlaengern)
         {

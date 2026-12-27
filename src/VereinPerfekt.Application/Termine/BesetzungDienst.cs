@@ -104,7 +104,8 @@ public sealed record Postenzeile(Guid Id, string Name, IReadOnlyList<Besetzungsz
 
 /// <param name="GanzesWerk">Die Posten ergeben sich aus der Einstudierung (Modul 27).</param>
 /// <param name="Bedarf">Abweichende Mindest- und Wunschzahl je Posten.</param>
-public sealed record Abschnittzeile(Guid Id, string Titel, IReadOnlySet<Guid> Posten, bool GanzesWerk = false, IReadOnlyDictionary<Guid, (int Mindestzahl, int? Wunschzahl)>? Bedarf = null);
+/// <param name="WerkId">Werk des Repertoires, zu dem der Abschnitt gehört.</param>
+public sealed record Abschnittzeile(Guid Id, string Titel, IReadOnlySet<Guid> Posten, bool GanzesWerk = false, IReadOnlyDictionary<Guid, (int Mindestzahl, int? Wunschzahl)>? Bedarf = null, Guid? WerkId = null);
 
 public sealed record BesetzungAnsicht(string Gruppe, Profilvorlage Begriffe, IReadOnlyList<Postenzeile> Posten, IReadOnlyList<Abschnittzeile> Abschnitte,
     IReadOnlyList<(Guid PersonId, string Name)> Mitglieder);
@@ -446,7 +447,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var titel = await Werkbesetzung.AbschnittstitelAsync(db, ids, abbruch);
         var bedarf = (await db.Q<Abschnittsposten>().AsNoTracking().Where(x => ids.Contains(x.ProbenabschnittId) && x.BeendetDurchId == null && x.Mindestzahl != null).ToListAsync(abbruch)).ToLookup(x => x.ProbenabschnittId);
         return abschnitte.Select(a => new Abschnittzeile(a.Id, titel[a.Id], posten[a.Id].ToHashSet(), a.Titel is null,
-            bedarf[a.Id].ToDictionary(x => x.BesetzungspostenId, x => (x.Mindestzahl!.Value, x.Wunschzahl)))).ToList();
+            bedarf[a.Id].ToDictionary(x => x.BesetzungspostenId, x => (x.Mindestzahl!.Value, x.Wunschzahl)), a.WerkId)).ToList();
     }
 
     private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, CancellationToken abbruch) =>

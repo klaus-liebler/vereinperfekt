@@ -1,0 +1,115 @@
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Repertoire
+@inject AuffuehrungsrechtDienst Dienst
+
+@* Aufführungsrechte eines Werks (UC-2709, UC-2710). Die Seite lädt die Ansicht. *@
+<Abschnitt Titel="Aufführungsrecht" Kennung="rechte">
+    <Aktionen>
+        @if (!Werk.Beendet) { <button type="button" class="coreperfect-neu" aria-haspopup="dialog" @onclick="() => Bearbeiten(null)">+ Aufführungsrecht</button> }
+    </Aktionen>
+    <ChildContent>
+        @foreach (var t in Ansicht.Warnungen) { <p class="hinweis" @key="t">@t</p> }
+        <Datentabelle Bezeichnung="Aufführungsrechte" Zeilen="Ansicht.Rechte" Schluessel="r => r.Recht.Id" Kennung="r" Leer="@(Ansicht.Benoetigt ? "Noch keines eingetragen." : "Keines eingetragen. Verlangt der Verlag eine Erlaubnis, tragen Sie sie hier ein.")">
+            <Spalten>
+                <Spalte Titel="Verlag" Wert="@(r => r.Verlag ?? "ohne Verlag")" Haupt Context="r">@(r.Verlag ?? "ohne Verlag") @if (r.Recht.Vertragsnummer is { } nr) { <small>Vertrag @nr</small> }</Spalte>
+                <Spalte Titel="Zeitraum" Wert="r => Zeitraum(r.Recht)" Breit Filterbar="false" />
+                <Spalte Titel="Vorstellungen" Wert="@(r => $"{r.Gedeckt} von {r.Recht.HoechstensVorstellungen?.ToString() ?? "beliebig vielen"}")" Breit Filterbar="false" />
+                <Spalte Titel="Bedingungen" Wert="r => Bedingungen(r.Recht)" Breit Filterbar="false" />
+                <Spalte Titel="Stand" Wert="r => Anzeige.Text(r.Stand)" Filterbar="false" Context="r"><span class="status @(Rechteregeln.Gilt(r.Stand) ? "ok" : "offen")">@Anzeige.Text(r.Stand)</span> @if (r.Seit is { } seit) { <small>@seit.ToString("dd.MM.yyyy")@(r.Bemerkung is { } b ? $", {b}" : "")</small> }</Spalte>
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">
+                    <Aktionsmenue Beschriftung="@($"Aktionen für das Recht von {r.Verlag ?? "ohne Verlag"}")">
+                        @foreach (var s in Rechteregeln.Naechste(r.Stand)) { <button type="button" @onclick="() => (schritt, am, bemerkung) = ((r, s), Dienst.Heute, null)">@(s is Rechtestand.Benoetigt ? "Doch noch nicht angefragt" : $"Als {Anzeige.Text(s)} vermerken")</button> }
+                        @if (Ansicht.Abrechnen && Rechteregeln.Gilt(r.Stand)) { <button type="button" @onclick="() => AbrechnenAsync(r)">Abrechnung ansehen</button> }
+                        <button type="button" @onclick="() => Bearbeiten(r)">Ändern</button>
+                        <button type="button" data-coreperfect-ja="Entfernen" data-coreperfect-rueckfrage="Die Vorstellungen sind danach nicht mehr gedeckt." @onclick="() => Aktion(() => Dienst.EntfernenAsync(r.Recht.Id))">Entfernen</button>
+                    </Aktionsmenue>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+        <p class="fussnote">Das Programm warnt, wenn ein Recht fehlt oder nicht reicht, und sperrt nichts. Gültig ist meist erst der von beiden Seiten unterschriebene Vertrag; er gehört in die <a href="ablage">Ablage</a>.</p>
+    </ChildContent>
+</Abschnitt>
+@if (dialog)
+{
+    <Dialogfenster @key="@($"recht{id}")" Titel="@(id is null ? "Aufführungsrecht eintragen" : "Aufführungsrecht ändern")" Offen Geschlossen="() => dialog = false">
+        <form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
+            <label>Verlag <input maxlength="200" @bind="verlag" /></label>
+            <label>Gilt von <input type="date" @bind="von" /></label>
+            <label>Gilt bis <input type="date" @bind="bis" /></label>
+            <label>Höchstens so viele Vorstellungen (leer = beliebig) <input type="number" class="schmal" min="1" max="999" @bind="hoechstens" /></label>
+            <label>Abgabe in Prozent der Bruttoeinnahmen <input type="number" class="schmal" min="0" max="100" step="0.01" @bind="satz" /></label>
+            <label>Mindestens je Vorstellung in Euro <input type="number" class="schmal" min="0" max="100000" step="0.01" @bind="mindest" /></label>
+            <label>Vertragsnummer (freiwillig) <input maxlength="100" @bind="nummer" /></label>
+            <button type="submit">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
+@if (schritt is { } x)
+{
+    <Dialogfenster @key="@($"{x.Zeile.Recht.Id}{x.Nach}")" Titel="@($"Aufführungsrecht {Anzeige.Text(x.Nach)}")" Offen Geschlossen="() => schritt = null">
+        <form class="formular" @onsubmit="() => Aktion(() => Dienst.SchrittAsync(x.Zeile.Recht.Id, x.Nach, am, bemerkung))" @onsubmit:preventDefault>
+            <label>Am <input type="date" required max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="am" /></label>
+            <label>Bemerkung (freiwillig) <input maxlength="200" @bind="bemerkung" /></label>
+            <button type="submit">Vermerken</button>
+        </form>
+    </Dialogfenster>
+}
+@if (abrechnung is { } a)
+{
+    <Dialogfenster @key="a" Titel="Abrechnung mit dem Verlag" Offen NurLesen Geschlossen="() => abrechnung = null">
+        @if (a.Vorstellungen.Count == 0) { <p>Unter diesem Recht gab es noch keine Vorstellung.</p> }
+        else
+        {
+            <Datentabelle Bezeichnung="Abrechnung" Zeilen="a.Vorstellungen" Kennung="v" Ausgabename="@($"Abrechnung {Werk.Titel}")">
+                <Spalten>
+                    <Spalte Titel="Vorstellung" Wert="v => v.Titel" Haupt Filterbar="false" Context="v">@v.Datum.ToString("dd.MM.yyyy") <small>@v.Titel</small></Spalte>
+                    <Spalte Titel="Karten" Wert="@(v => v.Zugeordnet ? v.Karten : null)" Zahl Filterbar="false" Context="v">@if (v.Zugeordnet) { @v.Karten @if (v.Eingelassen > 0) { <small>@v.Eingelassen eingelassen</small> } } else { <text>kein Kartenverkauf</text> }</Spalte>
+                    <Spalte Titel="Einnahmen" Wert="v => v.BruttoCent / 100m" Zahl Filterbar="false" Context="v">@Geld.Text(v.BruttoCent)</Spalte>
+                    <Spalte Titel="Abgabe" Wert="v => v.AbgabeCent / 100m" Zahl Filterbar="false" Context="v">@(v.AbgabeCent is { } c ? Geld.Text(c) : "–")</Spalte>
+                </Spalten>
+            </Datentabelle>
+            <p><strong>Einnahmen @Geld.Text(a.BruttoCent)@(a.AbgabeCent is { } s ? $", Abgabe {Geld.Text(s)}" : "")</strong></p>
+            <p class="fussnote">Ein Vorschlag nach den eingetragenen Bedingungen. Gebucht wird nach der Rechnung des Verlags. Standen mehrere Stücke auf dem Programm, sind die Einnahmen hier nicht aufgeteilt.</p>
+        }
+    </Dialogfenster>
+}
+
+@code {
+    private bool dialog;
+    private Guid? id;
+    private string? verlag, nummer, bemerkung;
+    private DateOnly? von, bis;
+    private DateOnly am;
+    private int? hoechstens;
+    private decimal? satz, mindest;
+    private (Rechtezeile Zeile, Rechtestand Nach)? schritt;
+    private Rechteabrechnung? abrechnung;
+
+    [Parameter, EditorRequired] public Werk Werk { get; set; } = null!;
+
+    [Parameter] public string? Werkverlag { get; set; }
+
+    [Parameter, EditorRequired] public Rechteansicht Ansicht { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    private static string Zeitraum(Auffuehrungsrecht r) => (r.Von, r.Bis) switch { (null, null) => "offen", ({ } v, null) => $"ab {v:dd.MM.yyyy}", (null, { } b) => $"bis {b:dd.MM.yyyy}", ({ } v, { } b) => $"{v:dd.MM.yyyy} bis {b:dd.MM.yyyy}" };
+
+    private static string Bedingungen(Auffuehrungsrecht r) => string.Join(", ", new[] { r.Abgabesatz is { } s ? $"{s:0.##} %" : null, r.MindestbetragCent is { } m ? $"mindestens {Geld.Text(m)} je Vorstellung" : null }.OfType<string>());
+
+    private void Bearbeiten(Rechtezeile? z)
+    {
+        var r = z?.Recht;
+        (dialog, id, verlag, von, bis, hoechstens) = (true, r?.Id, z is null ? Werkverlag : z.Verlag, r?.Von, r?.Bis, r?.HoechstensVorstellungen);
+        (satz, mindest, nummer) = (r?.Abgabesatz, r?.MindestbetragCent / 100m, r?.Vertragsnummer);
+    }
+
+    private Task SpeichernAsync() => Aktion(() => Dienst.SpeichernAsync(id, Werk.Id, new(verlag, von, bis, hoechstens, satz, mindest is { } m ? (int)Math.Round(Math.Clamp(m, -1, 1_000_000) * 100) : null, nummer)));
+
+    private Task AbrechnenAsync(Rechtezeile r) => Aktion(async () =>
+    {
+        abrechnung = await Dienst.AbrechnungAsync(r.Recht.Id);
+        return null!;
+    });
+}

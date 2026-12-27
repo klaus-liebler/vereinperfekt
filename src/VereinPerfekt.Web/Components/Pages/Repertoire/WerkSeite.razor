@@ -10,6 +10,7 @@
 @inject EinstudierungDienst Einstudierung
 @inject InventarDienst Inventar
 @inject AusleiheDienst Leihe
+@inject AuffuehrungsrechtDienst Rechte
 @inject NavigationManager Navigation
 
 @* Ein Werk mit Teilen, Material, Ausleihen und Aufführungen (UC-2701 bis UC-2703). *@
@@ -157,6 +158,8 @@
         </Abschnitt>
     }
 
+    @if (rechte is { } ra && (ra.Benoetigt || w.Art != Werkart.Musik)) { <Rechteblock Werk="w" Werkverlag="@x.Zeile.Verlag" Ansicht="ra" Aktion="AusfuehrenAsync" /> }
+
     <Abschnitt Titel="@b.Auffuehrungen" Kennung="auffuehrungen">
         <Aktionen>
             @if (kommende.Count > 0 && !w.Beendet)
@@ -209,6 +212,7 @@
 
 @code {
     private Werkansicht? a;
+    private Rechteansicht? rechte;
     private Werkbegriffe b = Werkbegriffe.Fuer(Werkart.Musik);
     private IReadOnlyList<Auffuehrungszeile> auffuehrungen = [];
     private IReadOnlyList<Auffuehrungswahl> kommende = [];
@@ -245,6 +249,7 @@
         b = Werkbegriffe.Fuer(a.Zeile.Werk.Art);
         material = [.. a.Material.GroupBy(m => (m.StueckId, m.Form)).Select(g => new Material(g.First().Id, g.Key.StueckId, g.First().Nummer, g.First().Bezeichnung, Wofuer([.. g]), g.Sum(m => m.Anzahl), g.Key.Form))];
         pflegt = a.Pflegen.Erlaubt && !a.Zeile.Werk.Beendet;
+        rechte = await Rechte.AnsichtAsync(Id);
         auffuehrungen = await Programm.JeWerkAsync(Id);
         ausleihen = await Leihe.JeWerkAsync(Id);
         kommende = await Programm.KommendeAsync();

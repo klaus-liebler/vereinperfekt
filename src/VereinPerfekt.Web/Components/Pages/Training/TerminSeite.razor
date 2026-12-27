@@ -6,6 +6,7 @@
 @inject RaumDienst Raeume
 @inject VertretungDienst Vertretungen
 @inject BesetzungDienst Besetzungen
+@inject VereinPerfekt.Application.Repertoire.AuffuehrungsrechtDienst Rechte
 @inject GastDienst Gaeste
 
 @* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
@@ -103,6 +104,7 @@
 
     @if (!t.FaelltAus && Terminschluessel.Lesen(Schluessel) is { } termin)
     {
+        <Rechtehinweise Warnungen="warnungen" />
         <Terminprobe Schluessel="termin" Ansicht="probe" Geaendert="NeuLadenAsync" />
         <Terminteilnahme @key="stand" Schluessel="termin" />
         <Termingaeste Schluessel="termin" Ansicht="gaeste" Geaendert="NeuLadenAsync" />
@@ -126,6 +128,7 @@
 
     private VertretungAnsicht? vertretung;
     private ProbeAnsicht? probe;
+    private IReadOnlyList<VereinPerfekt.Application.Repertoire.Rechtewarnung> warnungen = [];
     private GaesteAnsicht? gaeste;
 
     /// <summary>Ändert sich nach jeder Änderung, damit die Teilnahmeliste neu lädt.</summary>
@@ -180,6 +183,8 @@
             ansicht = await Dienst.TerminAsync(s);
             vertretung = await Vertretungen.AnsichtAsync(s);
             probe = await Besetzungen.ProbeAsync(s);
+            var geprobt = probe.Geplant.Select(g => g.WerkId).OfType<Guid>().ToHashSet();
+            warnungen = geprobt.Count == 0 ? [] : [.. (await Rechte.FuerGruppeAsync(probe.EinheitId)).Where(w => geprobt.Contains(w.WerkId))];
             gaeste = await Gaeste.AnsichtAsync(s);
         }
         catch (FachlicherFehler f)

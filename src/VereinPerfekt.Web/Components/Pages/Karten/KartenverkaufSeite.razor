@@ -8,6 +8,7 @@
 @using VereinPerfekt.Web.Components.Pages.Veranstaltungen
 @inject KartenDienst Dienst
 @inject AbendkasseDienst Kasse
+@inject VereinPerfekt.Application.Repertoire.AuffuehrungsrechtDienst Rechte
 @inject TimeProvider Zeit
 @inject IConfiguration Konfiguration
 @inject NavigationManager Navigation
@@ -32,7 +33,7 @@
         </Dialogfenster>
         @if (a.Angaben.VerkaufAb is null && a.Preise.Count > 0)
         {
-            <button type="button" @onclick="() => TunAsync(() => Dienst.AendernAsync(Id, a.Angaben with { VerkaufAb = Zeit.GetUtcNow() }))">Online-Verkauf jetzt öffnen</button>
+            <button type="button" data-coreperfect-ja="Verkauf öffnen" data-coreperfect-rueckfrage="@(warnungen.Count == 0 ? null : $"Das Aufführungsrecht ist nicht geklärt. {string.Join(" ", warnungen.Select(w => $"{w.Werk}, {w.Text}"))}")" @onclick="() => TunAsync(() => Dienst.AendernAsync(Id, a.Angaben with { VerkaufAb = Zeit.GetUtcNow() }))">Online-Verkauf jetzt öffnen</button>
         }
         <a class="knopf" href="veranstaltungen/karten/@Id/kasse">Abendkasse</a>
     }
@@ -41,6 +42,7 @@
 <FehlerHinweis Fehler="Fehler" />
 @if (a is not null)
 {
+    <Rechtehinweise Warnungen="warnungen" />
     var ziel = $"veranstaltungen/karten/{Id}#bestellungen";
     <div class="kennzahlen">
         <Kennzahl Name="Frei" Wert="@($"{a.Stand.Frei}")" Zusatz="@($"von {a.Stand.Plaetze} Plätzen")" Ziel="@ziel" />
@@ -128,6 +130,7 @@
     private Guid? bestellung;
     private string? einlass;
     private bool weg;
+    private IReadOnlyList<VereinPerfekt.Application.Repertoire.Rechtewarnung> warnungen = [];
 
     [Parameter] public Guid Id { get; set; }
 
@@ -139,6 +142,7 @@
         }
 
         var neu = await Dienst.AnsichtAsync(Id);
+        warnungen = await Rechte.FuerVeranstaltungAsync(neu.VeranstaltungId);
         (bestellungen, auswahl, a) = (await Dienst.BestellungenAsync(Id), await Dienst.AuswahlAsync(), neu);
     }
 

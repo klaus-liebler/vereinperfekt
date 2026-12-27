@@ -5,6 +5,7 @@
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
 @inject BesetzungDienst Dienst
+@inject VereinPerfekt.Application.Repertoire.AuffuehrungsrechtDienst Rechte
 
 @* Rollen, Stimmen oder Positionen einer Gruppe und worin sie vorkommen (UC-705); nur für die Leitung. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
@@ -17,6 +18,7 @@
 @if (a is { } x)
 {
     var b = x.Begriffe;
+    <Rechtehinweise Warnungen="warnungen" />
     <Abschnitt Titel="@b.Postenliste" Kennung="posten">
         <Aktionen>
             <Dialogfenster Knopf="@b.Postenliste" Neu Titel="@($"{b.Postenliste} anlegen")">
@@ -141,7 +143,9 @@
     private RenderFragment<Tabellenauswahl<Abschnittzeile>> Abschnittsaktionen => w =>
         @<button type="button" class="leise" data-coreperfect-rueckfrage="Auch aus geplanten Terminen verschwinden die Einträge." @onclick="@(() => SammelnAsync(w, id => Dienst.AbschnittStreichenAsync(id), n => $"Gestrichen: {n}."))">Streichen</button>;
 
-    protected override async Task LadenAsync() => a = await Dienst.AnsichtAsync(Id);
+    private IReadOnlyList<VereinPerfekt.Application.Repertoire.Rechtewarnung> warnungen = [];
+
+    protected override async Task LadenAsync() => (a, warnungen) = (await Dienst.AnsichtAsync(Id), await Rechte.FuerGruppeAsync(Id));
 
     private async Task PostenAnlegenAsync()
     {

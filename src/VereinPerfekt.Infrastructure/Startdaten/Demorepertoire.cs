@@ -104,5 +104,16 @@ public static partial class Demodaten
         Auffuehrung(orchester, "Serenade im Bürgersaal", Programmart.Konzert, -4, (null, "Begrüßung", 300), (radetzky.Werk.Id, null, null), (gloria.Werk.Id, null, null), (lied.Werk.Id, null, null));
         Auffuehrung(orchester, "Konzert des Blasorchesters", Programmart.Konzert, 33, (gloria.Werk.Id, null, null), (polka.Werk.Id, null, null), (null, "Pause", 1200), (radetzky.Werk.Id, null, null));
         Auffuehrung(theater, "Theaterabend: Das Rätsel der alten Mühle", Programmart.Vorstellung, 47, (muehle.Werk.Id, null, null));
+        Auffuehrung(theater, "Zusatzvorstellung: Das Rätsel der alten Mühle", Programmart.Vorstellung, 54, (muehle.Werk.Id, null, null));
+
+        // Der Vertrag erlaubt nur eine Vorstellung, die Zusatzvorstellung ist nicht gedeckt
+        var recht = Neu(new Auffuehrungsrecht { WerkId = muehle.Werk.Id, Von = tag.AddDays(30), Bis = tag.AddDays(120), HoechstensVorstellungen = 1, Abgabesatz = 10, MindestbetragCent = 8000, Vertragsnummer = "TA-117" }, einstudiert);
+        db.Add(recht);
+        foreach (var (nach, tage) in new[] { (Rechtestand.Angefragt, -85), (Rechtestand.Erteilt, -60) })
+        {
+            var schritt = new Rechteschritt { AuffuehrungsrechtId = recht.Id, Nach = nach, Am = tag.AddDays(tage) };
+            schritt.Durch(V(db, "Stand des Aufführungsrechts geändert", Zeitpunkt(tag.AddDays(tage)), jonas));
+            db.Add(schritt);
+        }
     }
 }

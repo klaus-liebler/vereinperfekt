@@ -495,6 +495,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Repertoire.Werkmaterial>().HasIndex(m => new { m.InventarstueckId, m.WerkId, m.WerkteilId, m.Form }).IsUnique().HasAnnotation("Npgsql:NullsDistinct", false).HasFilter(laufend);
         builder.Entity<Domain.Repertoire.Werkmaterial>().ToTable(t => t.HasCheckConstraint("Werkmaterial_Wozu", "num_nonnulls(\"WerkId\", \"WerkteilId\") = 1 AND \"Anzahl\" > 0"));
         builder.Entity<Domain.Repertoire.Meldefrist>().ToTable(t => t.HasCheckConstraint("Meldefrist_Tage", $"abs(\"Tage\") <= {Domain.Repertoire.Fristenplan.HoechstensTage}"));
+        builder.Entity<Domain.Repertoire.Auffuehrungsrecht>().ToTable(t => t.HasCheckConstraint("Auffuehrungsrecht_Werte",
+            "(\"Von\" IS NULL OR \"Bis\" IS NULL OR \"Von\" <= \"Bis\") AND (\"HoechstensVorstellungen\" IS NULL OR \"HoechstensVorstellungen\" > 0) AND (\"Abgabesatz\" IS NULL OR \"Abgabesatz\" BETWEEN 0 AND 100) AND (\"MindestbetragCent\" IS NULL OR \"MindestbetragCent\" >= 0)"));
+        builder.Entity<Domain.Repertoire.Auffuehrungsrecht>().Property(r => r.Abgabesatz).HasPrecision(5, 2);
         builder.Entity<Domain.Repertoire.Musikmeldung>().ToTable(t => t.HasCheckConstraint("Musikmeldung_Werte",
             "\"Art\" <> 'Auffuehrungsrecht' AND (\"Stand\" = 'Erledigt') = (\"Am\" IS NOT NULL) AND (\"Kennung\" IS NULL OR \"Stand\" = 'Erledigt')"));
         builder.Entity<Domain.Repertoire.Postenteil>().HasIndex(p => new { p.BesetzungspostenId, p.WerkteilId }).IsUnique().HasFilter(laufend);

@@ -45,8 +45,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-2706 | ✅ Satz an die Gruppe oder einzelne Stimmen und Textbücher an Mitglieder ausgeben | Notenwart | An die Rückgabe erinnern | 3 |
 | UC-2707 | ✅ Programm eines Konzerts zusammenstellen, Dauer sehen, Programmheft drucken | Dirigat, Veranstaltungsleitung | Veranstaltung bei der GEMA anmelden | 3 |
 | UC-2708 | ✅ Nach dem Konzert bestätigen, was wirklich gespielt wurde, samt Zugaben, und die Musikfolge als Datei ausgeben | Dirigat, Veranstaltungsleitung | Datei im GEMA-Portal hochladen, als eingereicht vermerken | 3 |
-| UC-2709 | Aufführungsrecht für ein Theaterstück anfragen, Vertrag und Bedingungen festhalten | Regie, Vorstand | Proben planen, Kartenverkauf freigeben | 3 |
-| UC-2710 | Nach der letzten Vorstellung mit dem Verlag abrechnen: Vorstellungen, Besucher, Einnahmen | Kassenwart | Rechnung des Verlags buchen (Modul 3) | 3 |
+| UC-2709 | ✅ Aufführungsrecht für ein Theaterstück anfragen, Vertrag und Bedingungen festhalten | Regie, Vorstand | Proben planen, Kartenverkauf freigeben | 3 |
+| UC-2710 | ✅ Nach der letzten Vorstellung mit dem Verlag abrechnen: Vorstellungen, Besucher, Einnahmen | Kassenwart | Rechnung des Verlags buchen (Modul 3) | 3 |
 
 ## Funktionale Anforderungen
 
@@ -62,9 +62,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2708 | ✅ **Gespielt ist, was bestätigt ist:** Nach dem Termin hakt die Leitung ab, streicht Ausgelassenes und ergänzt Zugaben. Nur Bestätigtes steht in der Musikfolge und in „zuletzt aufgeführt“ | Muss | 3 |
 | FA-2709 | teilweise ✅ (eigene Liste statt der Vorlage, Hallenregie offen) **Musikfolge für die GEMA** als Excel-Datei nach der Vorlage des GEMA-Portals; vorher eine Prüfliste mit fehlenden Angaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
 | FA-2710 | ✅ **Fristen als Regel, nicht im Code:** Tage oder Arbeitstage vor oder nach der Aufführung, je Art der Meldung, gültig ab, vom Verein änderbar. Hinweise auf „Heute“ und in der Checkliste werden daraus gerechnet, nicht gespeichert | Muss | 3 |
-| FA-2711 | **Aufführungsrecht** je Werk: Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag; Stand benötigt, angefragt, erteilt, abgelehnt, abgerechnet. Ob eine Vorstellung gedeckt ist, wird gerechnet. Der Vertrag liegt in der Ablage | Muss | 3 |
-| FA-2712 | **Warnen, nicht sperren:** Fehlt das Recht oder reicht es nicht (Zeitraum, Zahl der Vorstellungen), steht das am Werk, am Probenplan, an der Vorstellung und vor dem Start des Kartenverkaufs | Muss | 3 |
-| FA-2713 | **Abrechnung mit dem Verlag** aus Kartenverkauf und Abendkasse (Modul 15): Vorstellungen, Besucher, Bruttoeinnahmen, Abgabe als Vorschlag; gebucht wird nach der Rechnung des Verlags | Soll | 3 |
+| FA-2711 | ✅ **Aufführungsrecht** je Werk: Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag; Stand benötigt, angefragt, erteilt, abgelehnt, abgerechnet. Ob eine Vorstellung gedeckt ist, wird gerechnet. Der Vertrag liegt in der Ablage | Muss | 3 |
+| FA-2712 | ✅ **Warnen, nicht sperren:** Fehlt das Recht oder reicht es nicht (Zeitraum, Zahl der Vorstellungen), steht das am Werk, am Probenplan, an der Vorstellung und vor dem Start des Kartenverkaufs | Muss | 3 |
+| FA-2713 | ✅ **Abrechnung mit dem Verlag** aus Kartenverkauf und Abendkasse (Modul 15): Vorstellungen, Besucher, Bruttoeinnahmen, Abgabe als Vorschlag; gebucht wird nach der Rechnung des Verlags | Soll | 3 |
 | FA-2714 | **Katalogabfrage DNB** hinter einem Port (`IWerkkatalog`) mit Mock-Adapter: Suche nach Titel, auch unscharf, und Urheber; nur gedruckte Noten und Texte; Vorschau, übernommen wird erst nach Auswahl. Ohne Netz und ohne Treffer bleibt die Eingabe von Hand | Soll | 3 |
 | FA-2715 | ✅ **Import** aus Excel und CSV mit Zuordnung der Spalten, Vorschau und Hinweis auf Doppel wie beim Mitgliederimport (FA-219) | Muss | 3 |
 | FA-2716 | ✅ **Keine Notendateien in der ersten Fassung:** Hinweis an der Ablage und am Werk, dass Kopieren und Verteilen von Noten in der Regel die Zustimmung des Rechteinhabers braucht (§ 53 Abs. 4 UrhG ⚑ prüfen) | Muss | 3 |
@@ -173,6 +173,20 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
   vor der ersten Probe. Arbeitstage sind Montag bis Freitag ohne landesweite Feiertage. Es zählt die Regel, die am Tag der Aufführung gilt. Ändern dürfen Vorstand und Geschäftsführung.
 - „Heute“ erinnert die benannte Leitung, ohne sie die Person, die die Veranstaltung angelegt hat, ab zwei Wochen vor der Frist und bis 120 Tage nach der Aufführung. Steht die Meldung schon als Aufgabe in der Checkliste, kommt sie nur von dort.
 - **Offen:** gespielte Titel der Hallenregie (FA-2607) in derselben Liste. Ihre Titel sind keine Werke des Repertoires, und ob eine Meldung nötig ist, ist ungeklärt ⚑.
+
+Aufführungsrechte und Verlag (UC-2709, UC-2710, FA-2711 bis FA-2713):
+
+- **Wer ein Recht braucht:** Theaterstücke, solange der Verein sie nicht als gemeinfrei oder frei lizenziert eingetragen hat. Bei anderen Werken (Musical, Choreografie) trägt der Verein das Recht ein, wenn der Verlag
+  eines verlangt; ab dann wird geprüft ⚑.
+- **Deckung wird gerechnet** (`Rechteregeln.Decken`): Die Vorstellungen werden nach Tag und Uhrzeit auf die erteilten Rechte verteilt, bis Zeitraum oder Zahl erschöpft sind. Reicht die Zahl nicht, sind die letzten Vorstellungen
+  ungedeckt. Jede Aufführung im Programm einer nicht abgesagten Veranstaltung zählt.
+- **Warnungen sperren nichts.** Sie stehen am Werk, beim Einstudieren, an der Besetzung und am Probentermin, am Programm und im Kartenverkauf; dort fragt „Online-Verkauf jetzt öffnen“ zusätzlich nach. Vergangene Vorstellungen warnen nur
+  noch an ihrem Programm und Kartenverkauf.
+- **Sehen und pflegen** dürfen Vorstand, Geschäftsführung, Kasse sowie Abteilungs- und Übungsleitungen. Warnungen an Gruppe und Veranstaltung sieht nur, wer sie leitet. Einnahmen und Abrechnung sehen nur Vorstand, Geschäftsführung und Kasse.
+- „Heute“ erinnert die Leitung der Gruppe an die Anfrage, sobald eine Probe geplant ist, ab zwei Wochen vor der Frist (FA-2710) und bis 120 Tage nach der ersten Probe.
+- **Abrechnung:** Karten und Einnahmen kommen aus ausgegebenen, nicht stornierten Karten samt Abendkasse. Hat eine Veranstaltung mehrere Aufführungen, entscheidet die gleiche Anfangszeit; sonst steht „kein Kartenverkauf“ da. Die Abgabe ist je
+  Vorstellung der Prozentsatz der Bruttoeinnahmen, mindestens der Mindestbetrag. Bei mehreren Stücken an einem Abend wird nicht aufgeteilt, ein Hinweis sagt das.
+- **Abweichung:** Der Vertrag liegt in der Ablage, ist aber nicht mit dem Recht verknüpft; ein Folgeschritt führt dorthin, die Vertragsnummer steht am Recht.
 
 Zum Modell:
 

@@ -439,6 +439,91 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         morgen.ShouldNotBe(id);
     }
 
+    [Fact]
+    public async Task Auffuehrungsrecht_warnt_und_rechnet_mit_dem_Verlag_ab()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var jonas = await AlsAsync(db, "jonas.brinkmann");
+        async Task<AuffuehrungsrechtDienst> RechteAsync(string kennung)
+        {
+            var person = await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+            var turniere = t.Turniere(db, person);
+            var wer = new FesteAusfuehrung(person);
+            return new(db, wer, Zeit, turniere, new(db, wer, Zeit, turniere, new Postausgang(db, wer, Zeit)));
+        }
+
+        var (rechte, lena, mutter) = (await RechteAsync("jonas.brinkmann"), await RechteAsync("lena.kemper"), await RechteAsync("kerstin.overbeck"));
+        var stueck = (await jonas.Werke.SpeichernAsync(null, new(Werkart.Theater, "Der Hut im Brunnen", null, 3600, null, "Bühnenverlag Muster", null, null, null, null, null, null, [new(Beitragsart.Text, "Muster", "Mia")]), A)).Wert;
+        (await mutter.AnsichtAsync(stueck, A)).ShouldBeNull();
+        var ohne = (await rechte.AnsichtAsync(stueck, A))!;
+        (ohne.Benoetigt, ohne.Abrechnen, ohne.Warnungen.Single()).ShouldBe((true, true, "Es gibt noch kein Aufführungsrecht."));
+        (await lena.AnsichtAsync(stueck, A))!.Abrechnen.ShouldBeFalse();
+
+        // Das Stück läuft bei einer Veranstaltung mit verkauften Karten und noch einmal später
+        var verkauf = await db.Q<Domain.Karten.Kartenverkauf>().AsNoTracking().FirstAsync(k => k.BeendetDurchId == null && db.Q<Domain.Karten.Karte>().Any(x => x.KartenverkaufId == k.Id && x.AusgestelltDurchId != null && x.BeendetDurchId == null), A);
+        await db.Q<Veranstaltung>().Where(v => v.Id == verkauf.VeranstaltungId).ExecuteUpdateAsync(s => s.SetProperty(v => v.Datum, Heute), A);
+        await db.Q<Programmpunkt>().Where(p => p.VeranstaltungId == verkauf.VeranstaltungId && p.Art == Programmart.Konzert).ExecuteUpdateAsync(s => s.SetProperty(p => p.Art, Programmart.Geselliges), A);
+        db.ChangeTracker.Clear();
+        await jonas.V.ProgrammpunktAnlegenAsync(verkauf.VeranstaltungId, new(Programmart.Vorstellung, "Hut, Premiere", null, null, null), A);
+        var spaeter = (await jonas.V.AnlegenAsync(new(await EinheitAsync(db, "SC26 Greven"), "Hut, zweiter Abend", "Halle", Heute.AddDays(20), new(19, 0)), A)).Id;
+        await jonas.V.ProgrammpunktAnlegenAsync(spaeter, new(Programmart.Vorstellung, "Hut, zweiter Abend", null, null, null), A);
+        foreach (var v in new[] { verkauf.VeranstaltungId, spaeter })
+        {
+            await jonas.Folge.AnfuegenAsync((await jonas.V.AnsichtAsync(v, A)).Programm.Single(p => p.Titel.StartsWith("Hut", StringComparison.Ordinal)).Id, new(stueck), A);
+        }
+
+        (await rechte.FuerVeranstaltungAsync(spaeter, A)).Single().Text.ShouldContain("noch kein Aufführungsrecht");
+        (await mutter.FuerVeranstaltungAsync(spaeter, A)).ShouldBeEmpty();
+
+        // Anfragen, erteilt: Der Vertrag deckt nur einen Abend
+        Rechteangaben vertrag = new("Bühnenverlag Muster", Heute.AddDays(-5), Heute.AddDays(60), 1, 10m, 8000, " V 1 ");
+        (await GrundcodeAsync(() => mutter.SpeichernAsync(null, stueck, vertrag, A))).ShouldBe("KEINE_VERTRAEGE");
+        (await GrundcodeAsync(() => rechte.SpeichernAsync(null, stueck, vertrag with { Bis = Heute.AddDays(-6) }, A))).ShouldBe("ANGABEN_UNGUELTIG");
+        await lena.SpeichernAsync(null, stueck, vertrag, A);
+        var r = (await rechte.AnsichtAsync(stueck, A))!.Rechte.Single();
+        (r.Recht.OrganisationId, r.Verlag, r.Stand, r.Recht.Vertragsnummer).ShouldBe((null, "Bühnenverlag Muster", Rechtestand.Benoetigt, "V 1"));
+        (await GrundcodeAsync(() => rechte.SchrittAsync(r.Recht.Id, Rechtestand.Abgerechnet, Heute, null, A))).ShouldBe("SCHRITT_UNGUELTIG");
+        (await GrundcodeAsync(() => rechte.SchrittAsync(r.Recht.Id, Rechtestand.Angefragt, Heute.AddDays(1), null, A))).ShouldBe("TAG_UNGUELTIG");
+        await rechte.SchrittAsync(r.Recht.Id, Rechtestand.Angefragt, Heute.AddDays(-3), "per Formular", A);
+        (await rechte.AnsichtAsync(stueck, A))!.Warnungen.Single().ShouldContain("angefragt");
+        await rechte.SchrittAsync(r.Recht.Id, Rechtestand.Erteilt, Heute, null, A);
+        var x = (await rechte.AnsichtAsync(stueck, A))!;
+        (x.Rechte.Single().Gedeckt, x.Rechte.Single().Seit).ShouldBe((1, Heute));
+        x.Warnungen.Single().ShouldContain("Zahl der Vorstellungen");
+        (await rechte.FuerVeranstaltungAsync(verkauf.VeranstaltungId, A)).ShouldBeEmpty();
+        (await rechte.FuerVeranstaltungAsync(spaeter, A)).Count.ShouldBe(1);
+
+        // Abrechnung aus dem Kartenverkauf
+        var karten = db.Q<Domain.Karten.Karte>().Where(k => k.KartenverkaufId == verkauf.Id && k.BeendetDurchId == null && k.AusgestelltDurchId != null);
+        var brutto = await karten.Join(db.Q<Domain.Karten.Kartenpreis>(), k => k.KartenpreisId, p => p.Id, (_, p) => (long)p.BetragCent).SumAsync(A);
+        var ab = await rechte.AbrechnungAsync(r.Recht.Id, A);
+        var zeile = ab.Vorstellungen.Single();
+        (zeile.Zugeordnet, zeile.Karten, zeile.BruttoCent, ab.AbgabeCent).ShouldBe((true, await karten.CountAsync(A), brutto, Rechteregeln.Abgabe(10m, 8000, brutto)));
+        brutto.ShouldBeGreaterThan(0);
+        (await GrundcodeAsync(() => lena.AbrechnungAsync(r.Recht.Id, A))).ShouldBe("KEINE_KASSE");
+
+        // Probenplan: Frist sechs Wochen vor der ersten Probe, „Heute“ erinnert die Leitung der Gruppe
+        await rechte.EntfernenAsync(r.Recht.Id, A);
+        var gruppe = await EinheitAsync(db, "Fußball E-Jugend");
+        var leitung = await db.Q<Zugang>().Where(z => z.Kennung == "jonas.brinkmann").Select(z => z.PersonId).SingleAsync(A);
+        var vorgang = Vorgang.Neu("Test", Zeit.GetUtcNow(), Kanal.Automatik);
+        var abschnitt = new Probenabschnitt { EinheitId = gruppe, WerkId = stueck };
+        var termin = new Gruppentermin { EinheitId = gruppe, Datum = Heute.AddDays(30), Beginn = new(18, 0), Ende = new(19, 0) };
+        var geprobt = new Terminabschnitt { GruppenterminId = termin.Id, ProbenabschnittId = abschnitt.Id };
+        foreach (var satz in new Arbeitsdatensatz[] { abschnitt, termin, geprobt })
+        {
+            satz.AngelegtVon(vorgang);
+        }
+
+        db.AddRange(abschnitt, termin, geprobt);
+        await db.SaveChangesAsync(A);
+        (await rechte.FuerGruppeAsync(gruppe, A)).Single(w => w.WerkId == stueck).Text.ShouldContain($"{Heute.AddDays(-12):dd.MM.yyyy}");
+        (await mutter.FuerGruppeAsync(gruppe, A)).ShouldBeEmpty();
+        (await AuffuehrungsrechtDienst.ZuTunAsync(db, leitung, Heute, A)).Single().Text.ShouldContain("Der Hut im Brunnen, überfällig");
+        (await AuffuehrungsrechtDienst.ZuTunAsync(db, await db.Q<Zugang>().Where(z => z.Kennung == "kerstin.overbeck").Select(z => z.PersonId).SingleAsync(A), Heute, A)).ShouldBeEmpty();
+    }
+
     private sealed class Merker : IPdfErzeuger
     {
         public Programmheft? Heft { get; private set; }

@@ -1,0 +1,11 @@
+@using VereinPerfekt.Application.Repertoire
+
+@* Fehlende oder zu knappe Aufführungsrechte: warnen, nie sperren (FA-2712). *@
+@foreach (var w in Warnungen)
+{
+    <p class="hinweis" @key="w"><strong><a href="repertoire/@w.WerkId#rechte">@w.Werk</a>:</strong> @w.Text</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public IEnumerable<Rechtewarnung> Warnungen { get; set; } = [];
+}

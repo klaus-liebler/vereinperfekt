@@ -8,6 +8,7 @@
 @inject ProgrammheftDienst Heft
 @inject WerkDienst Werke
 @inject MusikfolgeDienst Musikfolge
+@inject AuffuehrungsrechtDienst Rechte
 
 @* Programmfolge eines Konzerts oder einer Vorstellung mit Gesamtdauer und Programmheft (UC-2707). *@
 <PageTitle>@(a?.Titel ?? "Programm") – VereinPerfekt</PageTitle>
@@ -47,6 +48,7 @@
 <FehlerHinweis Fehler="Fehler" />
 @if (a is { } x)
 {
+    <Rechtehinweise Warnungen="warnungen" />
     <dl class="angaben">
         @if (x.Datum <= Musikfolge.Heute)
         {
@@ -151,6 +153,7 @@
     private Folgenzeile? zeile;
     private bool pflegt;
     private Musikfolgenansicht? m;
+    private IReadOnlyList<Rechtewarnung> warnungen = [];
     private Meldeart? meldung;
     private DateOnly am;
     private string? kennung;
@@ -170,6 +173,7 @@
             wahl = await Heft.MitwirkendeAsync(Id);
             genannt.IntersectWith(wahl.Mitwirkende.Select(m => m.Schluessel));
             m = await Musikfolge.AnsichtAsync(Id);
+            warnungen = await Rechte.FuerVeranstaltungAsync(neu.VeranstaltungId);
         }
 
         a = neu;

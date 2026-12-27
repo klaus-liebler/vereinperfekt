@@ -18,6 +18,41 @@ public class RepertoireregelnTests
     public void Dauer_wird_gelesen(string text, int? sekunden) => Repertoireregeln.DauerLesen(text).ShouldBe(sekunden);
 
     [Fact]
+    public void Aufführungsrecht_deckt_nach_Zeitraum_und_Zahl()
+    {
+        DateOnly Tag(int t) => new(2026, 5, t);
+        Vorstellung Am(int t, int stunde = 19) => new(Guid.NewGuid(), Tag(t), new(stunde, 0));
+        var zwei = new Auffuehrungsrecht { Von = Tag(5), Bis = Tag(20), HoechstensVorstellungen = 2 };
+        var spaet = new Auffuehrungsrecht { Von = Tag(10) };
+        Vorstellung[] alle = [Am(12), Am(1), Am(8), Am(8, 15), Am(9)];
+        var d = Rechteregeln.Decken([(zwei, Rechtestand.Erteilt), (spaet, Rechtestand.Erteilt)], alle);
+        d.Select(x => (x.Vorstellung.Datum.Day, x.RechtId)).ShouldBe([(1, null), (8, zwei.Id), (8, zwei.Id), (9, null), (12, spaet.Id)]);
+        d[1].Vorstellung.Beginn.ShouldBe(new(15, 0));
+        d[0].Grund!.ShouldContain("Zeitraum");
+        d[3].Grund!.ShouldContain("Zahl");
+        Rechteregeln.Decken([(zwei, Rechtestand.Angefragt)], alle).ShouldAllBe(x => x.RechtId == null && x.Grund!.Contains("noch nicht erteilt"));
+        Rechteregeln.Decken([], alle)[0].Grund!.ShouldContain("noch kein");
+    }
+
+    [Theory]
+    [InlineData(10, 8000, 123_456, 12_346)]
+    [InlineData(10, 8000, 50_000, 8000)]
+    [InlineData(null, 8000, 50_000, 8000)]
+    [InlineData(12, null, 0, 0)]
+    [InlineData(null, null, 50_000, null)]
+    public void Abgabe_ist_Anteil_mit_Mindestbetrag(int? satz, int? mindest, long brutto, int? abgabe) => Rechteregeln.Abgabe(satz, mindest, brutto).ShouldBe(abgabe);
+
+    [Fact]
+    public void Ein_Recht_braucht_Theater_oder_was_der_Verein_einträgt()
+    {
+        Rechteregeln.Benoetigt(new() { Art = Werkart.Theater }, false).ShouldBeTrue();
+        Rechteregeln.Benoetigt(new() { Art = Werkart.Theater, Schutz = Werkschutz.Gemeinfrei }, false).ShouldBeFalse();
+        Rechteregeln.Benoetigt(new() { Art = Werkart.Musik, Schutz = Werkschutz.Geschuetzt }, false).ShouldBeFalse();
+        Rechteregeln.Benoetigt(new() { Art = Werkart.Tanz }, true).ShouldBeTrue();
+        Enum.GetValues<Rechtestand>().ShouldAllBe(s => Rechteregeln.Naechste(s).Count > 0 && !Rechteregeln.Naechste(s).Contains(s));
+    }
+
+    [Fact]
     public void Teilliste_mit_Registern_und_verzichtbaren_Stimmen()
     {
         Teilliste.Lesen("Flöte\nBlech:\n1. Trompete\r\nHorn (darf fehlen)\n1. trompete\n:\nPauke", "Holz")
