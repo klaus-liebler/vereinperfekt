@@ -145,6 +145,9 @@ public static partial class Demodaten
         var kerstin = d.Person("Kerstin", "Overbeck", new(1985, 9, 9), Geschlecht.Weiblich, null);
         d.Sorge(weitereIds["Noah"], kerstin, Sorgeart.GemeinsamesSorgerecht);
 
+        // Hannah ist 15 und sagt selbst zu und ab (FA-506)
+        d.Selbstantwort(weitereIds["Hannah"], new(2025, 9, 1));
+
         // Doppelt erfasst (UC-207): Elif ist Mitglied und steht unter ihrem neuen Namen noch einmal als Notfallkontakt von Clara
         var elifDoppelt = d.Person("Elif", "Demir-Kaya", new(1999, 9, 9), Geschlecht.Weiblich, null);
         d.Bezug(weitereIds["Clara"], elifDoppelt, Bezugsfunktion.Notfallkontakt);
@@ -1492,6 +1495,8 @@ public static partial class Demodaten
             }, von, null, vorgang));
             return p.Id;
         }
+
+        public void Selbstantwort(Guid kind, DateOnly ab) => db.Add(Zeitachse.Erfassen(new Selbstantwort { KindId = kind }, ab, null, start));
 
         public void Mitglied(Guid person, DateOnly eintritt, Mitgliedsstatus status, params Guid[] einheiten)
         {

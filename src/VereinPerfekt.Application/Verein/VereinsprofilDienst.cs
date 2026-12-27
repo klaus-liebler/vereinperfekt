@@ -72,10 +72,10 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     /// <summary>Setzt die Einstellungen ab dem Datum (bis offen); frühere Zeiträume bleiben erhalten.</summary>
     /// <param name="fristen">Aufbewahrungsfristen; <c>null</c> oder ein Wert gleich der Vorgabe heißt: der Verein folgt der Vorgabe.</param>
     public async Task<NaechsteSchritte> AendernAsync(Vereinsart art, int? stimmrechtAb, int? selbstbedienungAb, int? eigeneMailAb, bool? turniere,
-        DateOnly ab, Aufbewahrungsfristen? fristen = null, CorePerfect.Kalender.Bundesland? land = null, CancellationToken abbruch = default)
+        DateOnly ab, Aufbewahrungsfristen? fristen = null, CorePerfect.Kalender.Bundesland? land = null, int? selbstantwortAb = null, CancellationToken abbruch = default)
     {
         (await DarfAendernAsync(abbruch)).Sicherstellen();
-        foreach (var (wert, name) in new[] { (stimmrechtAb, "Stimmrecht"), (selbstbedienungAb, "Selbstbedienung"), (eigeneMailAb, "Eigene Mail") })
+        foreach (var (wert, name) in new[] { (stimmrechtAb, "Stimmrecht"), (selbstbedienungAb, "Selbstbedienung"), (eigeneMailAb, "Eigene Mail"), (selbstantwortAb, "Selbst zu- und absagen") })
         {
             if (wert is < 0 or > 99)
             {
@@ -105,7 +105,7 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         db.Anwenden(Zeitachse.Setzen(bisher, new Vereinseinstellung
         {
             EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, SelbstbedienungAb = selbstbedienungAb, EigeneMailAb = eigeneMailAb, Turniere = turniere,
-            Bundesland = land,
+            Bundesland = land, SelbstantwortAb = selbstantwortAb,
         }, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
 
         // Fristen je Datenart: eine Version nur, wo der Verein von der Vorgabe abweicht; zurück zur Vorgabe beendet die Abweichung.

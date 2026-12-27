@@ -18,7 +18,7 @@ public sealed record Bezugszeile(Guid AnderePersonId, string Name, bool IstKind,
 public sealed record Sperrzeile(Guid GesperrtePersonId, string Name, Sperrart Art, DateOnly Seit, string? Aktenzeichen);
 
 /// <summary>Alles, was die Verwaltung an Familie und Bezugspersonen einer Person pflegt.</summary>
-public sealed record Familienpflege(Guid PersonId, IReadOnlyList<Sorgezeile> Sorge, IReadOnlyList<Bezugszeile> Bezug, IReadOnlyList<Sperrzeile> Sperren);
+public sealed record Familienpflege(Guid PersonId, IReadOnlyList<Sorgezeile> Sorge, IReadOnlyList<Bezugszeile> Bezug, IReadOnlyList<Sperrzeile> Sperren, Selbstantwortstand? Selbst);
 
 /// <summary>Eine Person zur Auswahl, mit Jahrgang zum Unterscheiden gleicher Namen.</summary>
 public sealed record Familienwahl(Guid Id, string Name);
@@ -69,7 +69,7 @@ public sealed class FamilienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 var anderer = b.KindId == personId ? b.PersonId : b.KindId;
                 return new Bezugszeile(anderer, namen.GetValueOrDefault(anderer, "?"), b.KindId != personId, b.Funktion, b.Reihenfolge, b.GueltigVon);
             }).OrderBy(z => z.Funktion).ThenBy(z => z.Reihenfolge)],
-            [.. sperren.Select(s => new Sperrzeile(s.GesperrtePersonId, namen.GetValueOrDefault(s.GesperrtePersonId, "?"), s.Art, s.GueltigVon, s.Aktenzeichen))]);
+            [.. sperren.Select(s => new Sperrzeile(s.GesperrtePersonId, namen.GetValueOrDefault(s.GesperrtePersonId, "?"), s.Art, s.GueltigVon, s.Aktenzeichen))], (await Selbstantworten.StaendeAsync(db, Heute, [personId], abbruch)).SingleOrDefault());
     }
 
     /// <summary>Legt eine Person ohne Mitgliedschaft an, z. B. einen Elternteil oder eine Notfallkontaktperson.</summary>

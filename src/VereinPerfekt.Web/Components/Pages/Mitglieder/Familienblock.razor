@@ -1,6 +1,7 @@
 @using VereinPerfekt.Application.Personen
 @using VereinPerfekt.Domain.Personen
 @inject FamilienDienst Dienst
+@inject SelbstantwortDienst Selbstantwort
 
 @* Familie, Sorgerecht, Befugnisse, Sperren und Bezugspersonen pflegen (FA-229); nur für die Verwaltung, sonst zeigt die Akte die Lesefassung. *@
 <Abschnitt Titel="Familie und Bezugspersonen" Kennung="familie" Hinweis="Änderungen gelten ab einem Datum; Beenden setzt das Ende, die Geschichte bleibt im Änderungsprotokoll.">
@@ -10,6 +11,13 @@
         <button type="button" class="leise" aria-haspopup="dialog" data-coreperfect-oeffnet="sperre" @onclick="SperreOeffnen">+ Sperre</button>
     </Aktionen>
     <ChildContent>
+        @if (p?.Selbst is { } selbst)
+        {
+            <p>
+                <strong>Zu- und Absagen:</strong> @(selbst.Aktiv ? $"antwortet selbst, seit {selbst.Seit:dd.MM.yyyy}; die Eltern dürfen weiter mitantworten" : "es antworten die Eltern")
+                <BegruendeterButton Klasse="leise" Freigabe="@(selbst.Seit is not null ? Freigabe.Ja : selbst.Einschalten)" OnClick="() => Aktion(() => Selbstantwort.SetzenAsync(PersonId, selbst.Seit is null))">@(selbst.Seit is null ? "Im Auftrag der Eltern: selbst antworten lassen" : "Wieder nur die Eltern")</BegruendeterButton>
+            </p>
+        }
         @if (p is not null)
         {
             <Datentabelle Bezeichnung="Sorgebeziehungen" Zeilen="p.Sorge" Schluessel="s => s.Id" Kennung="fs" Leer="Keine Sorgebeziehungen.">

@@ -181,6 +181,15 @@ public class Sperre : BitemporaleVersion
     public string? Aktenzeichen { get; set; }
 }
 
+/// <summary>
+/// „Antwortet selbst“ (FA-506): In diesem Zeitraum sagt das Kind selbst zu und ab, die Eltern bleiben daneben berechtigt. Gilt nur für Zu- und Absagen; wer es eingestellt hat, steht im Vorgang.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(KindId))]
+public class Selbstantwort : BitemporaleVersion
+{
+    public Guid KindId { get; set; }
+}
+
 [Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(KindId), nameof(PersonId), nameof(Funktion))]
 public class Bezugsperson : BitemporaleVersion
 {

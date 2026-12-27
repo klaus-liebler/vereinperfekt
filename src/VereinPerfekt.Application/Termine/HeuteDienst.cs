@@ -90,7 +90,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     /// <summary>Termine einer Person im Zeitraum (Tage einschließlich). Ohne Rechteprüfung: nur für die Person selbst und ihr Kalender-Abo.</summary>
     internal async Task<IReadOnlyList<Termin>> TermineAsync(Guid person, DateOnly von, DateOnly bis, CancellationToken abbruch)
     {
-        var vertreten = await auswaerts.VertreteneAsync(person, abbruch);
+        var vertreten = await auswaerts.AntwortendAsync(person, abbruch);
         var betroffen = vertreten.Append(person).Distinct().ToList();
         var mitgliedschaften = await db.Gueltig<Mitgliedschaft>(Heute).Where(m => betroffen.Contains(m.PersonId) && m.Status == Mitgliedsstatus.Aktiv)
             .Select(m => new { m.PersonId, m.EinheitId }).ToListAsync(abbruch);

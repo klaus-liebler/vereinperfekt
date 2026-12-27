@@ -81,6 +81,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Ablage", "ablage", "dateien dokumente ordner unterlagen formulare noten papierkorb hochladen herunterladen", nummer: 107)
             .Ansicht("Umfragen", "umfragen", "umfrage terminfindung termin finden abstimmen meinung doodle befragung", nummer: 108)
             .Ansicht("Abwesenheit", "abwesenheit", "urlaub krank abmelden absagen fehlen vertretung nicht da verhindert", nummer: 106)
+            .Ansicht("Familie", "familie", "kinder eltern kind antwortet selbst zusagen absagen überlassen", nummer: 113)
             .Ansicht("Belegungsplan", "training/belegung", "halle platz raum belegt frei doppelt belegung", nummer: 42)
             .Ansicht("Räume und Plätze", "raeume", "halle hallenteil platz proberaum bühne sperren gesperrt barrierefrei", nummer: 43)
             .Formular("Raum reservieren", "raeume/reservieren", "freien raum finden buchen belegen reservierung anfrage freigeben sitzung feier", nummer: 75)

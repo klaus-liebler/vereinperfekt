@@ -134,7 +134,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var ich = Angemeldet();
         var v = await Terminplanlader.FindenAsync(db, Heute, schluessel, abbruch);
         var mitglieder = await MitgliederAsync(v, abbruch);
-        var meine = (await auswaerts.VertreteneAsync(ich, abbruch)).Where(mitglieder.Contains).ToList();
+        var meine = (await auswaerts.AntwortendAsync(ich, abbruch)).Where(mitglieder.Contains).ToList();
         var leitend = (await DarfBetreuenAsync(v, abbruch)).Erlaubt;
         var pflicht = (await Rueckmeldungen.ZusagepflichtAsync(db, [v.EinheitId], abbruch))(v.EinheitId, v.Datum);
         var liste = await ListeAsync(v, mitglieder, pflicht, ich, abbruch);
@@ -157,10 +157,10 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         await db.SperrenAsync(Terminplanlader.Sperre, abbruch);
         var v = await Terminplanlader.FindenAsync(db, Heute, schluessel, abbruch);
-        var vertreten = (await auswaerts.VertreteneAsync(ich, abbruch)).Contains(personId);
+        var vertreten = (await auswaerts.AntwortendAsync(ich, abbruch)).Contains(personId);
         if (!(await MitgliederAsync(v, abbruch)).Contains(personId) || (!vertreten && !(await DarfBetreuenAsync(v, abbruch)).Erlaubt))
         {
-            throw new FachlicherFehler("KEINE_BEFUGNIS", "Ab- und zusagen können Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen, volljährige Mitglieder selbst und die Leitung.");
+            throw new FachlicherFehler("KEINE_BEFUGNIS", "Ab- und zusagen können Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen, volljährige Mitglieder selbst, Kinder, denen die Eltern es überlassen, und die Leitung.");
         }
 
         AntwortenMoeglich(v).Sicherstellen();
@@ -176,6 +176,11 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             if (antwort == Antwort.Absage && letzte?.Antwort != Antwort.Absage)
             {
                 await AbsagefolgenAsync(v, termin.Id, personId, ich, abbruch);
+            }
+
+            if (letzte?.Antwort != antwort)
+            {
+                await Selbstantworten.WechselMeldenAsync(db, postausgang, zeit, letzte, personId, ich, antwort, $"{await GruppeAsync(v.EinheitId, abbruch)}, {v.Datum:dd.MM.yyyy}, {v.Beginn:HH:mm} Uhr", $"training/termin/{schluessel}", abbruch);
             }
 
             await db.SaveChangesAsync(abbruch);

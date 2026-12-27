@@ -203,7 +203,7 @@ internal sealed partial class Einladungspost(Datenbank db, Postausgang postausga
     }
 
     /// <summary>
-    /// Wer für diese Personen antworten darf und deshalb die Einladung bekommt: Volljährige selbst, Eltern und Betreuung mit Befugnis „An- und Abmeldung“; Begleitpersonen nur, wenn es sonst niemanden gibt.
+    /// Wer für diese Personen antworten darf und deshalb die Einladung bekommt: Volljährige selbst, Kinder, denen die Eltern es überlassen haben (FA-506), Eltern und Betreuung mit Befugnis „An- und Abmeldung“; Begleitpersonen nur, wenn es sonst niemanden gibt.
     /// </summary>
     /// <param name="aushilfen">Antworten immer selbst; über ihre Familie weiß der Verein nichts.</param>
     internal static async Task<List<(Guid Empfaenger, Guid Fuer)>> EmpfaengerAsync(Datenbank db, DateOnly heute, IReadOnlyCollection<Guid> personen, IReadOnlySet<Guid> aushilfen, CancellationToken abbruch)
@@ -211,6 +211,7 @@ internal sealed partial class Einladungspost(Datenbank db, Postausgang postausga
         var geboren = await db.Gueltig<Personenkern>(heute).Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, k => k.Geburtsdatum, abbruch);
         var vertretend = (await Familienrechte.VertretungenAsync(db, heute, s => personen.Contains(s.KindId), abbruch)).Where(v => v.Befugnisse.Contains(Befugnis.Abmeldung)).ToLookup(v => v.KindId, v => v.PersonId);
         var begleitend = (await db.Gueltig<Bezugsperson>(heute).Where(b => b.Funktion == Bezugsfunktion.Begleitperson && personen.Contains(b.KindId)).ToListAsync(abbruch)).ToLookup(b => b.KindId, b => b.PersonId);
+        var selbst = await Selbstantworten.VonAsync(db, heute, personen, abbruch);
         return personen.SelectMany(p =>
         {
             var an = vertretend[p].ToList();
@@ -219,7 +220,8 @@ internal sealed partial class Einladungspost(Datenbank db, Postausgang postausga
                 an.Add(p);
             }
 
-            return (an.Count > 0 ? an : begleitend[p]).Distinct().Select(e => (e, p));
+            // Ein Kind, das selbst antwortet, ersetzt niemanden: Die Erwachsenen bekommen die Einladung weiter
+            return (an.Count > 0 ? an : begleitend[p]).Concat(selbst.Contains(p) ? [p] : []).Distinct().Select(e => (e, p));
         }).ToList();
     }
 

@@ -101,6 +101,18 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return ergebnis;
     }
 
+    /// <summary>Für wen <paramref name="ich"/> zu- und absagen darf: wie <see cref="VertreteneAsync(Guid, CancellationToken)"/>, dazu ein Kind für sich, wenn die Eltern es ihm überlassen haben (FA-506).</summary>
+    internal async Task<HashSet<Guid>> AntwortendAsync(Guid ich, CancellationToken abbruch)
+    {
+        var ergebnis = await VertreteneAsync(ich, abbruch);
+        if (!ergebnis.Contains(ich))
+        {
+            ergebnis.UnionWith(await Selbstantworten.VonAsync(db, Heute, [ich], abbruch));
+        }
+
+        return ergebnis;
+    }
+
     private Guid Angemeldet() => ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
 
     private async Task<List<Guid>> MannschaftAsync(Guid einheitId, CancellationToken abbruch) =>

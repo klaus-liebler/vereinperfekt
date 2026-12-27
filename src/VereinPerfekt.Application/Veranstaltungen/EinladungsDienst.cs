@@ -37,7 +37,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var leiten = (await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt;
         var einladungen = await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Where(e => e.VeranstaltungId == veranstaltungId).ToListAsync(abbruch);
         var letzte = einladungen.OrderBy(e => e.Vorgang.Zeitpunkt).ThenBy(e => e.Id).LastOrDefault();
-        var vertreten = await familie.VertreteneAsync(ich, abbruch);
+        var vertreten = await familie.AntwortendAsync(ich, abbruch);
         var eingeladen = await EingeladeneAsync(db, einladungen.Select(e => e.EinheitId!.Value).ToList(), leiten ? null : vertreten, Heute, abbruch);
         var antworten = await LetzteAsync(db, [veranstaltungId], eingeladen, abbruch);
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, eingeladen, abbruch);
@@ -101,7 +101,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var ich = Automatikauftrag.Handelnd(ausfuehrung, auftrag);
         var v = await veranstaltungen.LadenAsync(veranstaltungId, abbruch);
         var leiten = (await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt;
-        if (!leiten && !(await familie.VertreteneAsync(ich, abbruch)).Contains(personId))
+        if (!leiten && !(await familie.AntwortendAsync(ich, abbruch)).Contains(personId))
         {
             throw new FachlicherFehler("KEINE_BEFUGNIS", "Antworten können Sie für sich und für Menschen, die Sie vertreten.");
         }
@@ -124,6 +124,11 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var r = new Rueckmeldung { VeranstaltungId = veranstaltungId, PersonId = personId, Antwort = antwort, Mitgebracht = mit, Bemerkung = text, AbwesenheitId = abwesenheit };
         r.Durch(Automatikauftrag.Vorgang(db, antwort == Antwort.Zusage ? "Zusage Veranstaltung" : "Absage Veranstaltung", ausfuehrung, auftrag, zeit));
         db.Add(r);
+        if (bisher?.Antwort != antwort)
+        {
+            await Personen.Selbstantworten.WechselMeldenAsync(db, postausgang, zeit, bisher, personId, ich, antwort, $"{v.Name}, {v.Datum:dd.MM.yyyy}", $"veranstaltungen/{veranstaltungId}", abbruch);
+        }
+
         await db.SaveChangesAsync(abbruch);
         return VeranstaltungsDienst.Schritte(veranstaltungId, antwort == Antwort.Absage ? "Schade! Die Absage ist gespeichert." : mit > 0 ? $"Wir freuen uns auf {1 + mit} Menschen." : "Wir freuen uns. Die Zusage ist gespeichert.");
     }

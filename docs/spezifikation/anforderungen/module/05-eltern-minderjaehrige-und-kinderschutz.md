@@ -24,11 +24,11 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-503 | Führungszeugnis nur als Vermerk (Datum der Einsicht, Ergebnis „ohne Eintrag“), keine Kopie speichern (§ 72a SGB VIII ⚑) | Muss | 1 |
 | FA-504 | Notfallkontakte und Gesundheitshinweise für Übungsleitung im Termin sichtbar, offline auf dem Handy verfügbar. Umgesetzt je Gruppe unter `/teilhabe` (FA-602); Personen mit Kontakt- oder Auskunftssperre erscheinen nur mit Name und Warnung, ohne Telefonnummer (Klaus, 20.12.2026); die Verknüpfung mit dem einzelnen Termin folgt mit der Trainingsverwaltung (Modul 7) | Muss | 1 |
 | FA-505 | Kommunikation mit Minderjährigen nur in Gruppen oder mit Eltern in Kopie (Schutzkonzept) | Muss | 1 |
-| FA-506 | **„Antwortet selbst“**, geplant (Klaus, 27.12.2026): Eltern schalten es je Kind ein und jederzeit wieder aus; Regeln darunter | Muss | 2 |
+| FA-506 | ✅ **„Antwortet selbst“** (Klaus, 27.12.2026): Eltern schalten es je Kind ein und jederzeit wieder aus; Regeln darunter | Muss | 2 |
 
-## Antwortet selbst (geplant, FA-506)
+## Antwortet selbst (FA-506)
 
-Stand: 27.12.2026, spezifiziert, noch nichts gebaut. Heute antworten für Minderjährige nur Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen und die Leitung. Die Regeln sind Vorschläge:
+Stand: 27.12.2026, gebaut. Ohne diese Einstellung antworten für Minderjährige nur Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen und die Leitung. Eingeschaltet wird es unter „Familie“ (`/familie`) oder im Auftrag der Eltern auf der Personenseite. Die Regeln im Einzelnen sind Vorschläge, Klaus kann widersprechen:
 
 - **Umfang:** nur Zu- und Absagen samt Hinweis an die Leitung, für Training, Proben, Aufführungen, Feste, Spiele und Turniere. Nicht: Mitfahrten, Einwilligungen, Zahlungen, Arbeitseinsätze und längere Abwesenheiten.
 - **Wer umstellt:** ein Elternteil, der für das Kind einwilligen darf (Befugnis „Einwilligung“), oder die Verwaltung in seinem Auftrag. Ein Elternteil genügt, die übrigen werden informiert. Zurückholen kann es jeder von ihnen. ⚑ Bei getrennt lebenden Eltern prüfen.

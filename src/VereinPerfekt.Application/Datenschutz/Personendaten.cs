@@ -58,6 +58,7 @@ public static class Personendaten
         new("Sorgebeziehung", "KindId", "Sorgeberechtigte", Umgang.Loeschen, Mit: ["Sorgebeziehungsversion.SorgebeziehungId", "Befugnisabweichung.SorgebeziehungId"]),
         new("Sorgebeziehung", "PersonId", "Sorgeberechtigt für", Umgang.Loeschen, Mit: ["Sorgebeziehungsversion.SorgebeziehungId", "Befugnisabweichung.SorgebeziehungId"]),
         new("Sperre", "KindId", "Sperren zum Schutz", Umgang.Loeschen),
+        new("Selbstantwort", "KindId", "Sagt selbst zu und ab", Umgang.Loeschen),
         new("Sperre", "GesperrtePersonId", "Gesperrt gegenüber", Umgang.Loeschen, Auskunftsweg.NurVerwaltung),
 
         // Verein

@@ -154,7 +154,7 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         {
             var einladungen = await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Where(e => e.ProgrammpunktId == programmpunktId).OrderByDescending(e => e.Vorgang.Zeitpunkt).ToListAsync(abbruch);
             var ziele = await Einladungsziele.FuerAsync(db, Heute, einladungen, abbruch);
-            var vertreten = (await auswaerts.VertreteneAsync(ich, abbruch)).Contains(personId);
+            var vertreten = (await auswaerts.AntwortendAsync(ich, abbruch)).Contains(personId);
             foreach (var e in einladungen.Where(e => ziele.ContainsKey(e.Id)))
             {
                 var z = ziele[e.Id];
@@ -217,7 +217,7 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var vorgang = await db.Q<Einladung>().Where(e => e.Id == link.EinladungId).Select(e => e.VorgangId).FirstAsync(abbruch);
         var einladungen = await db.Q<Einladung>().AsNoTracking().Where(e => e.VorgangId == vorgang && e.VeranstaltungId == null && (e.PersonId == null || e.PersonId == person)).ToListAsync(abbruch);
         // Aushilfen antworten für sich selbst; sonst gilt, was auch angemeldet gälte (Austritt, Ende der Befugnis, Sperre)
-        var vertreten = (await auswaerts.VertreteneAsync(ich, abbruch)).Contains(person);
+        var vertreten = (await auswaerts.AntwortendAsync(ich, abbruch)).Contains(person);
         var ziele = await Einladungsziele.FuerAsync(db, Heute, einladungen, abbruch);
         var termine = new Dictionary<Guid, (Einladung, Einladungsziel)>();
         foreach (var e in einladungen.Where(e => ziele.ContainsKey(e.Id)))
@@ -250,6 +250,11 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         if (geaendert && (nachFrist || (ziel.Auffuehrung && letzte?.Antwort == Antwort.Zusage && antwort != Antwort.Zusage)))
         {
             await LeitungMeldenAsync(ziel, antwort, ich, abbruch);
+        }
+
+        if (geaendert && antwort is { } neu)
+        {
+            await Selbstantworten.WechselMeldenAsync(db, postausgang, zeit, letzte, person, ich, neu, $"{ziel.Titel}, {ziel.Kurz}", ziel.Link, abbruch);
         }
 
         await db.SaveChangesAsync(abbruch);

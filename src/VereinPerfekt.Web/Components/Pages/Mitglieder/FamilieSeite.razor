@@ -1,0 +1,72 @@
+@page "/familie"
+@attribute [Authorize]
+@using VereinPerfekt.Application.Personen
+@inject SelbstantwortDienst Dienst
+
+@* Eigene Seite der Eltern (FA-506), statisch gerendert mit einfachen Formularen (FA-401). *@
+<PageTitle>Familie – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Familie" Unterzeile="Wer sagt für Ihre Kinder zu und ab?" />
+
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null)
+{
+    <p class="hinweis" role="alert">@fehler</p>
+}
+
+@if (kinder.Count == 0)
+{
+    <p>Hier stehen Ihre minderjährigen Kinder, sobald die Mitgliederverwaltung Sie als sorgeberechtigt eingetragen hat.</p>
+}
+else
+{
+    <p class="einleitung">
+        Sie können Ihrem Kind überlassen, zu Training, Proben, Spielen, Turnieren und Festen selbst zu- und abzusagen. Sie bekommen die Einladungen weiter, sehen die Antwort und können sie ändern.
+        Mitfahrten, Einwilligungen, Zahlungen, Arbeitseinsätze und längere Abwesenheiten bleiben bei Ihnen.
+    </p>
+    <ul class="karten">
+        @foreach (var k in kinder)
+        {
+            <li class="flaeche">
+                <h2>@k.Name</h2>
+                <p>@(k.Aktiv ? $"Antwortet selbst, seit {k.Seit:dd.MM.yyyy}." : "Es antworten die Eltern.")</p>
+                @if (k.Einschalten.Erlaubt && !k.Erreichbar)
+                {
+                    <p class="hinweis">Für @k.Name ist keine eigene Mailadresse eingetragen. Ohne App mit eingeschalteten Mitteilungen geht die Einladung deshalb nur an die Eltern. Die Mailadresse trägt die Mitgliederverwaltung ein.</p>
+                }
+                @if (k.Seit is not null || k.Einschalten.Erlaubt)
+                {
+                    <form method="post" @formname="@($"selbst-{k.KindId:N}")" @onsubmit="() => SetzenAsync(k)">
+                        <AntiforgeryToken />
+                        <button type="submit" class="@(k.Seit is null ? null : "leise")">@(k.Seit is null ? $"{k.Name} selbst antworten lassen" : "Wieder nur die Eltern")</button>
+                    </form>
+                }
+                else
+                {
+                    <p class="fussnote">@k.Einschalten.Text</p>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private IReadOnlyList<Selbstantwortstand> kinder = [];
+    private NaechsteSchritte? schritte;
+    private string? fehler;
+
+    protected override async Task OnInitializedAsync() => kinder = await Dienst.MeineKinderAsync();
+
+    private async Task SetzenAsync(Selbstantwortstand kind)
+    {
+        try
+        {
+            schritte = await Dienst.SetzenAsync(kind.KindId, kind.Seit is null);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+
+        kinder = await Dienst.MeineKinderAsync();
+    }
+}
