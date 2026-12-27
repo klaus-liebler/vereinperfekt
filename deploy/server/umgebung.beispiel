@@ -45,3 +45,6 @@ Demodaten__Anlegen=true
 
 # ---- Anmeldung (Vorgabe: Passwort und Passkey) ----
 #Anmeldung__Verfahren=Saml,Passwort,Passkey
+
+# Repertoire: Titel im Katalog der Deutschen Nationalbibliothek suchen (übertragen werden nur Titel und Urheber)
+#Katalog__Dnb=true
