@@ -21,6 +21,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-711 | Einladung mit einem einzigen Klick in der Mail beantworten, ohne Anmeldung: zusagen, zusagen mit Kalenderdatei oder absagen; später über denselben Link ändern (Klaus, 27.12.2026) | Mitglied, Eltern, Aushilfe | In den Kalender übernehmen, übrige Termine beantworten | 2 |
 | UC-712 | Besetzung eines Termins prüfen: Sind alle Rollen oder Stimmen gut besetzt, wer kann einspringen? (Klaus, 27.12.2026) | Regie / Dirigat | Mögliche Vertretung oder Aushilfe einladen | 2 |
 | UC-713 | Mögliche Rollen oder Stimmen zuweisen, allgemein oder nur für ein Stück (Klaus, 27.12.2026) | Regie / Dirigat | Besetzung prüfen | 2 |
+| UC-714 | Selbst wählen, wie Einladungen kommen: Mitteilung der App, Mail oder beides (Klaus, 27.12.2026) | Mitglied, Eltern | Gerät einschalten, Testmitteilung | 2 |
 
 ## Funktionale Anforderungen
 
@@ -47,6 +48,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-719 | **Besetzungsprüfung je Termin**, geplant: je Stück oder Szene alle Posten mit „gut besetzt“, „knapp“ oder „fehlt“, dazu Zusagen, Absagen, offene Antworten und Vorschläge zum Einspringen. Übersicht über mehrere Termine: Zeilen Posten, Spalten Termine. Nur für die Leitung | Muss | 2 |
 | FA-720 | **Erinnern**, geplant: einmal vor der Antwortfrist an alle ohne Antwort, auf Knopfdruck jederzeit; vor Aufführungen zusätzlich eine Mail mit der geltenden Antwort und dem Link zum Ändern | Muss | 2 |
 | FA-721 | **Aushilfen einladen**, geplant: eine einzelne Person mit Mailadresse, auch ohne Mitgliedschaft, für einen Termin und einen Posten; sie antwortet über denselben Link | Soll | 2 |
+| FA-722 | **Weg der Einladung wählen**, geplant: jede Person für sich unter `/mitteilungen`: „Mitteilung in der App“, „Mail“ oder „beides“ (Vorgabe). Gilt für Einladungen und Erinnerungen zu Terminen. Ohne eingeschaltetes Gerät geht immer eine Mail | Muss | 2 |
+| FA-723 | **Ersatz durch Mail**, geplant: Wer nur Mitteilungen gewählt hat, bekommt trotzdem eine Mail, wenn kein Gerät mehr erreichbar ist oder eine Antwort ausbleibt; Regeln unter „Mitteilung, Mail oder beides“ | Muss | 2 |
+| FA-724 | **Antworten aus der Mitteilung**, geplant: „Zusagen“ und „Absagen“ als Schaltflächen in der Mitteilung, wo das Gerät sie anbietet, sonst öffnet Antippen die Antwortseite ohne Anmeldung | Muss | 2 |
 
 ## Regeln (umgesetzt in I4)
 
@@ -116,7 +120,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   sperren, und die Sperre endet, wenn er behoben ist. Nach einer nicht bestandenen Prüfung sind keine neuen Reservierungen möglich, Trainings sagt nur eine Raumsperre ab.
   der Raumauswahl und am Termin. Teilflächen übernehmen Anschrift und Angaben des ganzen Raums.
 
-## Einladung und Antwort-Link (geplant, UC-710 bis UC-713)
+## Einladung und Antwort-Link (geplant, UC-710 bis UC-714)
 
 Stand: 27.12.2026, spezifiziert, noch nichts gebaut. Vorhanden sind Besetzung und Probenplan (UC-704, UC-705), die `Rueckmeldung` für Termine, Auswärtsturniere und Feste, die Einladung zu
 Veranstaltungen (FA-1413), Postausgang, Kalenderdatei und das Muster `Zugangslink`. Neu sind der Antwort-Link, die Einladung zu einzelnen Terminen und Aufführungen, der Bedarf und die Prüfung der Besetzung.
@@ -156,6 +160,35 @@ Eine Bestätigungsseite mit Schaltfläche wäre sicherer, kostet aber den zweite
 - **Auch in der App:** „Heute“ zeigt dieselben Termine mit denselben Antworten. Ohne Mailadresse trägt die Leitung die Antwort ein.
 - **Barrierefrei** (Q-21 ff.): Antworten als Text, nie nur als Farbe oder Symbol, große Flächen, Mail auch als reiner Text; Begleitpersonen antworten mit eigener Befugnis (FA-604).
 - **Löschfrist:** Einladungen und Antwort-Links wie Rückmeldungen ein Jahr nach dem Termin.
+
+### Mitteilung, Mail oder beides (FA-722 bis FA-724)
+
+Vorhanden sind Web Push über den Postausgang, die Geräteliste unter `/mitteilungen` und der Service Worker. Es fehlen die Wahl des Wegs, der Ersatz durch Mail und Antworten aus der Mitteilung.
+
+- **Vorgabe „beides“:** Die Mitteilung fällt sofort auf, die Mail lässt sich wiederfinden und trägt die Antwort auch auf dem iPhone mit einem Klick ein. Wer nur eins möchte, stellt es um. Beim Einschalten eines Geräts fragt die Seite einmal danach.
+- **Je Person, nicht je Familie:** Jeder Elternteil wählt für sich. Wer keinen Zugang zur App hat (Aushilfen, manche Eltern), bekommt Mails.
+- **Ausfall und Verlegung** gehen unabhängig von der Wahl auf beiden Wegen hinaus, weil sonst jemand vor verschlossener Tür steht (Vorschlag).
+
+Wer **nur Mitteilungen** gewählt hat, bekommt eine Mail,
+
+1. sofort, wenn beim Versand kein Gerät eingeschaltet ist,
+2. sobald der Versand an alle Geräte endgültig gescheitert ist, z. B. weil die App gelöscht wurde und der Push-Dienst das Gerät als verschwunden meldet,
+3. als Erinnerung, wenn 24 Stunden nach der Mitteilung keine Antwort da ist. Der Push-Dienst meldet nämlich nur die Annahme, nicht, ob jemand die Mitteilung gesehen hat. Beginnt der Termin in weniger als 48 Stunden, geht die Mail gleich mit.
+
+Nach Fall 1 oder 2 zeigt „Heute“ den Hinweis „Mitteilungen kommen auf keinem Gerät an“. Fehlt auch eine Mailadresse, sieht die Leitung die Person als „nicht erreichbar“.
+
+**Antworten aus der Mitteilung:**
+
+| Gerät | Ablauf |
+| --- | --- |
+| Android und Computer mit Chrome, Edge oder Firefox | Schaltflächen „Zusagen“ und „Absagen“ direkt in der Mitteilung: **ein Tipp**, die App öffnet sich nicht. Danach steht dort „Zugesagt. Zum Ändern antippen“ |
+| iPhone, iPad und Safari | Safari zeigt in Mitteilungen von Web-Apps keine eigenen Schaltflächen ([Browserdaten von MDN](https://github.com/mdn/browser-compat-data), Stand 27.12.2026 ⚑ auf echten Geräten prüfen). Antippen öffnet die Antwortseite, dort genügt ein Tipp: **zusammen zwei** |
+
+- Die Antwort läuft über denselben `Zugangslink` wie in der Mail, also auch, wenn die Anmeldung in der App abgelaufen ist. Mail-Prüfer sehen die Mitteilung nicht; eine Schaltfläche in der Mitteilung zählt deshalb wie eine auf der Antwortseite und ändert auch eine frühere Antwort sofort.
+- Gibt es gerade kein Netz, steht in der Mitteilung „Noch nicht eingetragen“, mit Antippen zum Wiederholen. Nie erscheint eine Zusage, die nicht gespeichert ist.
+- Mitteilungen erscheinen auf dem gesperrten Bildschirm: Tag, Uhrzeit und Gruppe, aber keine Namen, Rollen oder Stimmen (FA-402). Bei Einladungen für ein Kind oder für mehrere Termine gibt es deshalb keine Schaltflächen; Antippen öffnet die Liste.
+- „In den Kalender“ steht auf der Antwortseite, nicht in der Mitteilung.
+- Wer schon geantwortet hat, bekommt keine Erinnerung, gleich auf welchem Weg die Antwort kam. Ältere Mitteilungen auf anderen Geräten bleiben stehen und zeigen beim Antippen den aktuellen Stand.
 
 ### Besetzungsprüfung (FA-717 bis FA-719)
 
