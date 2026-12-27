@@ -73,10 +73,7 @@
     <form class="formular" @onsubmit="SorgeAsync" @onsubmit:preventDefault>
         @if (bearbeitet is null)
         {
-            <label>Diese Person ist <select @bind="istKind">
-                <option value="true">das Kind bzw. die betreute Person</option>
-                <option value="false">sorgeberechtigt für die andere Person</option>
-            </select></label>
+            <JaNeinAuswahl Beschriftung="Diese Person ist" Wert="istKind" WertChanged="w => istKind = w == true" Ja="das Kind bzw. die betreute Person" Nein="sorgeberechtigt für die andere Person" Unbekannt="@null" />
             <Personenfeld Personen="personen" @bind-Wert="andere" @bind-Vorname="neuVorname" @bind-Nachname="neuNachname" @bind-Mail="neuMail" @bind-Telefon="neuTelefon" />
         }
         <label>Art <select @bind="sorgeart">

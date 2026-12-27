@@ -6,8 +6,8 @@
     <label>Art <select @bind="art">@foreach (var x in Enum.GetValues<Raumart>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
     <label>Teil von (z. B. Hallendrittel) <select @bind="teilVon"><option value="">eigenständig</option>@foreach (var r in Raeume.Where(r => r.Id != Raum?.Id)) { <option value="@r.Id">@r.Pfad</option> }</select></label>
     <label>Anschrift (bei Teilen leer lassen) <input maxlength="400" @bind="adresse" /></label>
-    <label>Stufenlos erreichbar <select @bind="stufenlos"><option value="">nicht bekannt</option><option value="true">ja</option><option value="false">nein</option></select></label>
-    <label>Rollstuhl-WC <select @bind="wc"><option value="">nicht bekannt</option><option value="true">ja</option><option value="false">nein</option></select></label>
+    <JaNeinAuswahl Beschriftung="Stufenlos erreichbar" @bind-Wert="stufenlos" />
+    <JaNeinAuswahl Beschriftung="Rollstuhl-WC" @bind-Wert="wc" />
     <label>Was beim Hinkommen hilft (Eingang, Aufzug, Parkplatz, Höranlage) <input maxlength="400" @bind="hinweis" /></label>
     <button type="submit" class="knopf">@(Raum is null ? "Anlegen" : "Speichern")</button>
 </form>
