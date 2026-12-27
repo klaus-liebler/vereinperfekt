@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Auswaerts;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Fremdergebnisse;
@@ -46,7 +47,7 @@ public sealed record Einfuegevorschau(IReadOnlyList<Gelesenesspiel> Spiele, IRea
 /// Ergebnisse, die andere führen (Modul 11): Liga, Pokal und Auswärtsturnier. Text einfügen geht immer; automatisch nur über offizielle Schnittstellen. Spiele und Tabellen
 /// lesen alle Angemeldeten, Plätze einzelner Personen nur die Leitung und die Person selbst mit ihrer Familie.
 /// </summary>
-public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, AuswaertsDienst auswaerts, IEnumerable<IErgebnisquelle> quellen)
+public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, AuswaertsDienst auswaerts, IEnumerable<IErgebnisquelle> quellen, Postausgang postausgang)
 {
     /// <summary>Challonge erlaubt 500 Anfragen im Monat; ein Abruf braucht drei.</summary>
     public const int AbrufeJeTag = 5;
@@ -322,6 +323,7 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var bekannt = (await db.Q<Fremdspiel>().Where(s => s.FremdwettbewerbId == id && s.BeendetDurchId == null).ToListAsync(abbruch)).OrderBy(s => s.Tag).ThenBy(s => s.Id).ToList();
         var paare = Ergebnistext.Abgleichen(gelesen, bekannt);
         var (neu, geaendert) = (0, 0);
+        var verlegt = new List<Guid>();
         foreach (var (n, b) in paare)
         {
             if (b is null)
@@ -337,6 +339,11 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             var (beginn, heim, gast) = vollstaendig ? (n.Beginn, n.PunkteHeim, n.PunkteGast) : (n.Beginn ?? b.Beginn, n.PunkteHeim ?? b.PunkteHeim, n.PunkteGast ?? b.PunkteGast);
             if ((b.Tag, b.Beginn, b.PunkteHeim, b.PunkteGast) != (n.Tag, beginn, heim, gast))
             {
+                if ((b.Tag, b.Beginn) != (n.Tag, beginn))
+                {
+                    verlegt.Add(b.Id);
+                }
+
                 (b.Tag, b.Beginn, b.PunkteHeim, b.PunkteGast) = (n.Tag, beginn, heim, gast);
                 b.GeaendertVon(vorgang);
                 geaendert++;
@@ -345,10 +352,39 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
 
         if (vollstaendig)
         {
+            // Wer eingeladen ist, sieht den Termin als ausgefallen; er verschwindet nicht einfach
             bekannt.Except(paare.Select(p => p.Bekannt).OfType<Fremdspiel>()).ToList().ForEach(s => s.BeendetVon(vorgang));
         }
 
+        await VerlegteOeffnenAsync(verlegt, abbruch);
         return $"{neu} neue Spiele, {geaendert} geändert. Spiele mit Datum stehen im Kalender der Mannschaft.";
+    }
+
+    /// <summary>Verlegte Spiele, zu denen eingeladen ist (UC-716): Bisherige Antworten sind wieder offen, die Leitung bekommt den Hinweis, neu zu fragen. Von selbst geht nichts an die Mannschaft.</summary>
+    private async Task VerlegteOeffnenAsync(IReadOnlyCollection<Guid> spiele, CancellationToken abbruch)
+    {
+        var eingeladen = await db.Q<Domain.Termine.Einladung>().Where(e => e.FremdspielId != null && spiele.Contains(e.FremdspielId.Value)).Select(e => e.FremdspielId!.Value).Distinct().ToListAsync(abbruch);
+        if (eingeladen.Count == 0)
+        {
+            return;
+        }
+
+        await db.SaveChangesAsync(abbruch);   // Tag und Uhrzeit müssen für die Nachricht schon stimmen
+        var vorgang = Domain.Gemeinsam.Vorgang.Neu("Antworten nach Verlegung wieder offen", zeit.GetUtcNow(), Kanal.Automatik, regel: "Ligaspiel verlegt (UC-716)");
+        db.Add(vorgang);
+        var antworten = await Termine.Rueckmeldungen.LetzteJeZielAsync(db, eingeladen, abbruch);
+        foreach (var z in (await Termine.Einladungsziele.SpieleAsync(db, Heute, eingeladen, abbruch)).Where(z => z.Datum >= Heute))
+        {
+            foreach (var (_, person) in antworten.Where(a => a.Key.Ziel == z.Id && a.Value.Antwort is not null).Select(a => a.Key))
+            {
+                var r = new Domain.Termine.Rueckmeldung { FremdspielId = z.Id, PersonId = person };
+                r.Durch(vorgang);
+                db.Add(r);
+            }
+
+            await Termine.AntwortDienst.LeitungMeldenAsync(db, postausgang, zeit, z.EinheitId, null, "Spiel verlegt", $"{z.Gruppe}, {z.Titel} ist jetzt {z.Kurz}. Die bisherigen Antworten gelten nicht mehr, bitte neu fragen.",
+                "Neu fragen in VereinPerfekt", Termine.AntwortDienst.Seite(z), "Ligaspiel verlegt (UC-716)", abbruch);
+        }
     }
 
     private async Task<string> EinzelAsync(Guid id, Einfuegevorschau vorschau, IReadOnlyDictionary<Guid, int> personen, Vorgang vorgang, CancellationToken abbruch)

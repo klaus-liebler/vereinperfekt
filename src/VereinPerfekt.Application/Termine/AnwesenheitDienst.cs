@@ -28,21 +28,21 @@ internal static class Rueckmeldungen
     public static Task<Dictionary<(Guid GruppenterminId, Guid PersonId), Rueckmeldung>> LetzteAsync(Datenbank db, IReadOnlyCollection<Guid> termine, CancellationToken abbruch) => LetzteJeZielAsync(db, termine, abbruch);
 
     /// <summary>
-    /// Die letzte Rückmeldung je Ziel (Gruppentermin oder Aufführung) und Person. Hat die Gruppe zu demselben Ziel noch einmal eingeladen, z. B. nach einer Verlegung, gelten ältere Antworten ihrer Mitglieder nicht mehr.
+    /// Die letzte Rückmeldung je Ziel (alles außer Festen) und Person. Hat die Gruppe zu demselben Ziel noch einmal eingeladen, z. B. nach einer Verlegung, gelten ältere Antworten ihrer Mitglieder nicht mehr,
+    /// außer aus einer Vorabanfrage wurde ein fester Termin.
     /// </summary>
     public static async Task<Dictionary<(Guid Ziel, Guid PersonId), Rueckmeldung>> LetzteJeZielAsync(Datenbank db, IReadOnlyCollection<Guid> ziele, CancellationToken abbruch)
     {
-        var letzte = (await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang)
-                .Where(r => (r.GruppenterminId != null && ziele.Contains(r.GruppenterminId.Value)) || (r.ProgrammpunktId != null && ziele.Contains(r.ProgrammpunktId.Value))).ToListAsync(abbruch))
-            .GroupBy(r => (Ziel: r.GruppenterminId ?? r.ProgrammpunktId!.Value, r.PersonId)).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last());
+        var letzte = (await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang).Zu(ziele).ToListAsync(abbruch))
+            .GroupBy(r => (Ziel: r.ZielId(), r.PersonId)).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last());
         if (letzte.Count == 0)
         {
             return letzte;
         }
 
-        var neuGefragt = (await db.Q<Einladung>().Where(e => e.EinheitId != null && ((e.GruppenterminId != null && ziele.Contains(e.GruppenterminId.Value)) || (e.ProgrammpunktId != null && ziele.Contains(e.ProgrammpunktId.Value))))
-                .Select(e => new { Ziel = e.GruppenterminId ?? e.ProgrammpunktId!.Value, Einheit = e.EinheitId!.Value, e.Vorgang.Zeitpunkt }).ToListAsync(abbruch))
-            .GroupBy(e => (e.Ziel, e.Einheit)).Where(g => g.Count() > 1).Select(g => (g.Key.Ziel, g.Key.Einheit, Seit: g.Max(e => e.Zeitpunkt))).ToList();
+        var neuGefragt = (await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Zu(ziele).Where(e => e.EinheitId != null).ToListAsync(abbruch))
+            .GroupBy(e => (Ziel: e.ZielId(), Einheit: e.EinheitId!.Value)).Select(g => (g.Key.Ziel, g.Key.Einheit, Seit: g.OrderBy(e => e.Vorgang.Zeitpunkt).ThenBy(e => e.Id).Skip(1).LastOrDefault(e => !e.AntwortenGelten)?.Vorgang.Zeitpunkt))
+            .Where(g => g.Seit is not null).ToList();
         foreach (var (ziel, einheit, seit) in neuGefragt)
         {
             var alt = letzte.Where(l => l.Key.Ziel == ziel && l.Value.Vorgang.Zeitpunkt < seit).Select(l => l.Key.PersonId).ToList();
@@ -395,7 +395,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             return NaechsteSchritte.Mit($"{gruppe}: Das gilt schon so; nichts geändert.");
         }
 
-        db.Anwenden(Zeitachse.Setzen(versionen, new Gruppeneinstellung { EinheitId = einheitId, Zusagepflicht = zusagepflicht, EinladenTageVorher = bisher?.EinladenTageVorher }, Heute, null,
+        db.Anwenden(Zeitachse.Setzen(versionen, new Gruppeneinstellung { EinheitId = einheitId, Zusagepflicht = zusagepflicht, EinladenTageVorher = bisher?.EinladenTageVorher, Mindestzahl = bisher?.Mindestzahl, Wunschzahl = bisher?.Wunschzahl }, Heute, null,
             db.NeuerVorgang("Rückmeldung der Gruppe umgestellt", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"{gruppe}: {(zusagepflicht ? "Ab heute muss zusagen, wer kommt." : "Ab heute sind alle dabei, bis sie sich abmelden.")}",
@@ -422,11 +422,15 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var anwesenheit = await db.Q<Anwesenheit>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
         var feste = db.Q<Domain.Veranstaltungen.Veranstaltung>().Where(v => v.Datum < grenze).Select(v => v.Id);
         var punkte = db.Q<Domain.Veranstaltungen.Programmpunkt>().Where(p => feste.Contains(p.VeranstaltungId)).Select(p => p.Id);
+        var spiele = await (from m in db.Q<Domain.Turniere.Turniermannschaft>() join t in db.Q<Domain.Turniere.Turnier>() on m.TurnierId equals t.Id where feste.Contains(t.VeranstaltungId) select m.Id)
+            .Union(db.Q<Domain.Fremdergebnisse.Fremdspiel>().Where(s => s.Tag < grenze).Select(s => s.Id)).ToListAsync(abbruch);
         var rueckmeldungen = await db.Q<Rueckmeldung>().Include(r => r.Vorgang)
             .Where(r => (r.GruppenterminId != null && termine.Contains(r.GruppenterminId.Value)) || (r.VeranstaltungId != null && feste.Contains(r.VeranstaltungId.Value))
-                || (r.ProgrammpunktId != null && punkte.Contains(r.ProgrammpunktId.Value))).ToListAsync(abbruch);
+                || (r.ProgrammpunktId != null && punkte.Contains(r.ProgrammpunktId.Value))
+                || (r.TurniermannschaftId != null && spiele.Contains(r.TurniermannschaftId.Value)) || (r.FremdspielId != null && spiele.Contains(r.FremdspielId.Value))).ToListAsync(abbruch);
         // Einladungen hängen an Antwort-Links, dem Postausgang und den Vorgängen der Antworten; erst die Verweise lösen, dann löschen
-        var einladungen = await db.Q<Einladung>().Where(e => (e.GruppenterminId != null && termine.Contains(e.GruppenterminId.Value)) || (e.ProgrammpunktId != null && punkte.Contains(e.ProgrammpunktId.Value))).ToListAsync(abbruch);
+        var einladungen = await db.Q<Einladung>().Where(e => (e.GruppenterminId != null && termine.Contains(e.GruppenterminId.Value)) || (e.ProgrammpunktId != null && punkte.Contains(e.ProgrammpunktId.Value))
+            || (e.TurniermannschaftId != null && spiele.Contains(e.TurniermannschaftId.Value)) || (e.FremdspielId != null && spiele.Contains(e.FremdspielId.Value))).ToListAsync(abbruch);
         var einladungsIds = einladungen.ConvertAll(e => e.Id);
         var links = await db.Q<Domain.Identitaet.Zugangslink>().Where(l => l.EinladungId != null && einladungsIds.Contains(l.EinladungId.Value)).ToListAsync(abbruch);
         var anfragen = await db.Q<Vertretungsanfrage>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);

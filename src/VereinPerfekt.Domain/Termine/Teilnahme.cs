@@ -12,7 +12,8 @@ public enum Antwort
 }
 
 /// <summary>
-/// Zu- oder Absage einer Person zu einem Auswärtsturnier, einem Training, einer Veranstaltung mit Einladung oder einer Aufführung (Ereignis; die letzte gilt), genau eins davon.
+/// Zu- oder Absage einer Person zu einem Auswärtsturnier, einem Training, einer Veranstaltung mit Einladung, einer Aufführung, einem eigenen Turnier oder einem Ligaspiel (Ereignis; die letzte gilt), genau eins davon.
+/// Bei einer Vorabanfrage heißt die Zusage „ich könnte“; das sagt der <see cref="Terminstand"/>.
 /// Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen, Volljährige selbst oder die Übungsleitung; wer, steht im Vorgang, bei einer Antwort ohne Anmeldung über den Link.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
@@ -25,6 +26,11 @@ public class Rueckmeldung : Ereignissatz
     public Guid? VeranstaltungId { get; set; }
 
     public Guid? ProgrammpunktId { get; set; }
+
+    /// <summary>Eigene Mannschaft in einem eigenen Turnier.</summary>
+    public Guid? TurniermannschaftId { get; set; }
+
+    public Guid? FremdspielId { get; set; }
 
     /// <summary>Wer kommt oder nicht (Kind, Jugendliche, Erwachsene).</summary>
     public Guid PersonId { get; set; }
@@ -58,6 +64,12 @@ public class Gruppeneinstellung : BitemporaleVersion
 
     /// <summary>So viele Tage vor jedem Termin lädt die Gruppe von selbst ein (FA-712); leer = nur von Hand.</summary>
     public int? EinladenTageVorher { get; set; }
+
+    /// <summary>So viele braucht die Mannschaft für ein Spiel (FA-728); leer = wird nicht geprüft.</summary>
+    public int? Mindestzahl { get; set; }
+
+    /// <summary>Mit so vielen ist der Kader gut besetzt; leer = die Mindestzahl genügt.</summary>
+    public int? Wunschzahl { get; set; }
 }
 
 public enum Anwesenheitsrolle

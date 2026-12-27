@@ -8,7 +8,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
-| UC-1001 | Trainer stellt die Einladung eines anderen Vereins ein (Termin, Ort, Treffpunkt, Rückmeldefrist, Hinweise) und leitet sie an die Eltern weiter; Eltern sagen je Kind zu oder ab (Klaus, 19.12.2026) | Übungsleitung | Meldung an Veranstalter vorbereiten | 1 |
+| UC-1001 | Trainer stellt die Einladung eines anderen Vereins ein (Termin, Ort, Treffpunkt, Hinweise, schon zugesagt oder erst Vorabanfrage) und lädt die Mannschaft ein; Eltern sagen je Kind zu oder ab (Klaus, 19.12.2026) | Übungsleitung | Meldung an Veranstalter vorbereiten | 1 |
 | UC-1002 | Trainer passt den Kader an (aus den Zusagen vorbelegt; aufnehmen, herausnehmen, Rolle, bei Bedarf Rückennummer und Position) und exportiert ihn passend für den einladenden Verein in die Zwischenablage; Startgeld über Kasse abrechnen (Phase 2) | Übungsleitung | Fahrgemeinschaften bilden | 1 |
 | UC-1003 | Fahrgemeinschaften: Eltern bieten Plätze an (Sitze, Kindersitze, Rollstuhl, Richtung) oder suchen welche für ihr Kind (mit Begleitperson); Mitfahrer werden zugeordnet; Treffpunkt und Zeit | Eltern / Mitglieder | Erinnerung am Vortag (Phase 2) | 1 |
 | UC-1004 | Einwilligungen für Fahrt im Privat-Pkw und Übernachtung prüfen | System | fehlende Einwilligungen anfragen | 2 |
@@ -21,12 +21,12 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1001 | Auswärtsturnier als Termin mit Kader, Meldeschluss, Kosten, Ausschreibungsdokument | Muss | 2 |
 | FA-1002 | Mitfahrbörse mit automatischer Zuordnung (Vorschlag), Mensch bestätigt; Sitzplätze nie überbucht | Muss | 2 |
 | FA-1003 | Ergebnisse des Auswärtsturniers aus Modul 11 übernehmen oder von Hand eintragen | Soll | 2 |
-| FA-1004 | Weiterleiten an die Eltern über den Postausgang: an Personen mit Befugnis „Zustellung“ bzw. volljährige Spieler selbst, eine Nachricht je Person auch bei Geschwistern; nicht erreichbare Kinder werden genannt, die Übungsleitung trägt deren Antwort selbst ein | Muss | 1 |
-| FA-1005 | Zu- und Absagen je Kind durch Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen (FA-604) und volljährige Spieler bis zur Rückmeldefrist, danach nur Übungsleitung; die letzte Antwort gilt; Absage löst Mitfahrgesuche | Muss | 1 |
+| FA-1004 | Einladung an Eltern, volljährige Spieler und Kinder, die selbst antworten (FA-506), auf dem Weg jedes anderen Termins (FA-712, FA-727; bis 27.12.2026 eine eigene Mail); nicht erreichbare Kinder werden genannt, die Übungsleitung trägt deren Antwort selbst ein | Muss | 1 |
+| FA-1005 | Zu- und Absagen je Kind durch Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen (FA-604), volljährige Spieler und Kinder, die selbst antworten (FA-506), bis zum Beginn; die letzte Antwort gilt; Absage löst Mitfahrgesuche | Muss | 1 |
 | FA-1006 | Kaderexport ohne Kontaktdaten und Bemerkungen: Tabelle (Tab-getrennt für Excel und Online-Formulare), CSV, Text für E-Mail, Format des VereinPerfekt-Meldeportals (FA-814); Jahrgang oder Geburtsdatum wählbar; Kopieren in die Zwischenablage | Muss | 1 |
 
-**Geplant (27.12.2026):** Einladung mit einem Klick (FA-727), Vorabanfrage vor der Zusage an den Veranstalter (FA-725, FA-726) und Kaderprüfung (FA-728), beschrieben in [Modul 7](07-training-proben-raeume-und-plaetze.md#vorabanfrage-und-fester-termin-geplant-uc-715).
-Einen Meldestand gibt es bisher nicht: `Meldeweg` ist nur ein Freitext, wie der Veranstalter die Meldung erwartet.
+**Seit 27.12.2026:** Einladung mit einem Klick (FA-727), Vorabanfrage vor der Zusage an den Veranstalter (FA-725, FA-726) und Kaderprüfung (FA-728), beschrieben in [Modul 7](07-training-proben-raeume-und-plaetze.md#vorabanfrage-und-fester-termin-uc-715).
+Einen Meldestand gibt es bisher nicht: `Meldeweg` ist nur ein Freitext, wie der Veranstalter die Meldung erwartet. Er steht auch beim Text für den Veranstalter.
 
 ## Umsetzung (I2 Teil 8, 19.12.2026)
 

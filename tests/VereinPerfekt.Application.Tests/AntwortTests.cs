@@ -180,7 +180,7 @@ public partial class AntwortTests(Testdatenbank t) : IClassFixture<Testdatenbank
         var (jonas, kerstin) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "kerstin.overbeck"));
         await jonas.Zusagen.VorherSetzenAsync(gruppe, 5, A);
         await jonas.Anwesenheit.ZusagepflichtSetzenAsync(gruppe, true, A);
-        Task<int> AnzahlAsync(string anlass) => db.Q<Postausgangseintrag>().CountAsync(e => e.EmpfaengerPersonId == kerstin.Ich && e.Anlass == anlass, A);
+        Task<int> AnzahlAsync(string anlass) => db.Q<Postausgangseintrag>().CountAsync(e => e.EmpfaengerPersonId == kerstin.Ich && e.Anlass == anlass && db.Q<Einladung>().Any(x => x.Id == e.EinladungId && x.GruppenterminId != null), A);
 
         await (await AlsAsync(db, null, Um(Tag.AddDays(-5), 3))).Zusagen.LaufAsync(A);   // nachts nicht
         (await AnzahlAsync("Termineinladung")).ShouldBe(0);
@@ -286,7 +286,7 @@ public partial class AntwortTests(Testdatenbank t) : IClassFixture<Testdatenbank
         var vorher = (await AlsAsync(db, null, Um(tag.AddDays(-3)))).Zusagen;
         await vorher.LaufAsync(A);
         await vorher.LaufAsync(A);
-        var mail = await db.Q<Postausgangseintrag>().Where(e => e.Anlass == "Aufführung steht bevor" && e.EmpfaengerPersonId == wer).SingleAsync(A);
+        var mail = await db.Q<Postausgangseintrag>().Where(e => e.Anlass == "Termin steht bevor" && e.EmpfaengerPersonId == wer).SingleAsync(A);
         mail.Text.ShouldContain("Ihre Antwort: abgesagt");
     }
 }

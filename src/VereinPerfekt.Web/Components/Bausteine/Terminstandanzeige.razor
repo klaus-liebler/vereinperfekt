@@ -1,0 +1,117 @@
+@using VereinPerfekt.Application.Termine
+@inject ZusagenDienst Dienst
+@inject IJSRuntime JS
+
+@* Vorabanfrage oder fester Termin (UC-715): Die Leitung entscheidet hier, ob der Verein dem Veranstalter zusagt. Unvollständige Kader warnen nur. *@
+@if (Zeigen)
+{
+    <Abschnitt Titel="Zusage an den Veranstalter" Kennung="stand">
+        <Aktionen>
+            @if (Stand.Angefragt)
+            {
+                <Dialogfenster Knopf="Zusagen" Klasse="knopf" Titel="Dem Veranstalter zusagen" BeimOeffnen="() => (datum, beginn, frist, text, grund) = (Stand.Datum, Stand.Beginn, Stand.Antwortfrist, null, null)">
+                    <form class="formular" @onsubmit="() => Aktion(() => Dienst.VeranstalterZusagenAsync(Stand.VeranstaltungId, frist, text, datum, beginn))" @onsubmit:preventDefault>
+                        @foreach (var (gruppe, k) in Stand.Kader.Where(k => !k.Lage.Vollstaendig)) { <p class="hinweis">@gruppe: @k.Text(true). Zusagen können Sie trotzdem.</p> }
+                        <p>Wer könnte, ist danach dabei und bekommt Bescheid. Wer noch nicht geantwortet hat, bekommt die Einladung; wer abgesagt hat, bleibt in Ruhe.</p>
+                        <label>Tag <input type="date" required min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="datum" /></label>
+                        <label>Beginn <input type="time" @bind="beginn" /></label>
+                        @if (datum != Stand.Datum || (beginn is not null && beginn != Stand.Beginn)) { <p class="hinweis">Tag oder Uhrzeit sind neu: Alle bisherigen Antworten gelten dann nicht mehr, alle werden neu gefragt.</p> }
+                        <label>Antwort erbeten bis <input type="date" required max="@datum.ToString("yyyy-MM-dd")" @bind="frist" /></label>
+                        <label>Nachricht (freiwillig) <textarea rows="3" maxlength="2000" @bind="text"></textarea></label>
+                        <button type="submit">Fest zusagen</button>
+                    </form>
+                </Dialogfenster>
+            }
+            @if (Stand.Angefragt || (Auswaerts && !Stand.Beendet))
+            {
+                <Dialogfenster Knopf="Nicht teilnehmen" Titel="Wir nehmen nicht teil" BeimOeffnen="() => grund = null">
+                    <form class="formular" @onsubmit="() => Aktion(() => Dienst.NichtTeilnehmenAsync(Stand.VeranstaltungId, grund))" @onsubmit:preventDefault>
+                        <p>Der Termin entfällt. Alle Gefragten bekommen Bescheid, außer denen, die schon abgesagt haben.</p>
+                        <label>Grund (freiwillig, lesen alle Gefragten) <textarea rows="3" maxlength="1000" @bind="grund"></textarea></label>
+                        <button type="submit" data-coreperfect-ja="Nicht teilnehmen" data-coreperfect-rueckfrage="Der Termin entfällt für alle; das lässt sich nicht zurücknehmen.">Nicht teilnehmen</button>
+                    </form>
+                </Dialogfenster>
+            }
+            @if (Stand.Vorabanfrage.Erlaubt)
+            {
+                <Dialogfenster Knopf="@(Stand.Angefragt ? "Frist ändern" : "Als Vorabanfrage führen")" Titel="@(Stand.Angefragt ? "Bis wann entscheiden wir?" : "Als Vorabanfrage führen")" BeimOeffnen="() => frist = Stand.Lage?.EntscheidungBis ?? Vorschlag">
+                    <form class="formular" @onsubmit="() => Aktion(() => Dienst.AnfragenAsync(Stand.VeranstaltungId, frist))" @onsubmit:preventDefault>
+                        @if (!Stand.Angefragt) { <p>Die Mitglieder werden dann erst gefragt, wer könnte. Ob der Verein zusagt, entscheiden Sie danach hier.</p> }
+                        <label>Wir entscheiden bis zum <input type="date" required min="@Dienst.Heute.ToString("yyyy-MM-dd")" max="@Stand.Datum.ToString("yyyy-MM-dd")" @bind="frist" /></label>
+                        <button type="submit">Speichern</button>
+                    </form>
+                </Dialogfenster>
+            }
+            @if (Antworttext is { } fertig)
+            {
+                <Dialogfenster Knopf="Text für den Veranstalter" Titel="Antwort an den Veranstalter" NurLesen BeimOeffnen="() => kopiert = null">
+                    <div class="formular">
+                        @if (Stand.Angefragt) { <p>Für eine Zusage. Danach hier „Zusagen“ wählen, damit die Mannschaft Bescheid bekommt.</p> }
+                        @if (Meldeweg is { Length: > 0 } weg) { <p class="umbruch">So meldet der Verein: @weg</p> }
+                        <label>Text <textarea id="veranstaltertext" rows="7" readonly>@fertig</textarea></label>
+                        <button type="button" class="knopf" @onclick="() => KopierenAsync(fertig)">In die Zwischenablage</button>
+                        @if (kopiert is not null) { <p class="fussnote" role="status">@kopiert</p> }
+                    </div>
+                </Dialogfenster>
+            }
+        </Aktionen>
+        <ChildContent>
+            @if (Stand.Beendet) { <p><span class="status offen">beendet</span> Wir nehmen nicht teil.</p> }
+            else if (Stand.Lage is { } lage)
+            {
+                <p><span class="status @(Stand.Angefragt ? "offen" : "ok")">@(Stand.Angefragt ? "Vorabanfrage" : "fester Termin")</span> @lage.Kurzsatz</p>
+            }
+            else { <p>Der Termin steht fest. Ist noch offen, ob wir teilnehmen? Dann erst als Vorabanfrage führen und danach einladen.</p> }
+            @if (Stand.Angefragt)
+            {
+                <p>@(Stand.Gefragt || Stand.Zugesagt + Stand.Abgesagt > 0 ? $"{Stand.Zugesagt} {(Stand.Zugesagt == 1 ? "könnte" : "könnten")}, {Stand.Abgesagt} {(Stand.Abgesagt == 1 ? "kann" : "können")} nicht, {Stand.Offen} noch offen." : "Gefragt ist noch niemand.")</p>
+            }
+            @if (!Stand.Beendet)
+            {
+                @foreach (var (gruppe, k) in Stand.Kader.Where(k => k.Lage.Geprueft)) { <p><strong>Kader @gruppe:</strong> @k.Text(Stand.Angefragt)</p> }
+            }
+        </ChildContent>
+    </Abschnitt>
+}
+
+@code {
+    private DateOnly datum, frist;
+    private TimeOnly? beginn;
+    private string? text, grund, kopiert;
+
+    [Parameter, EditorRequired] public Vorabansicht Stand { get; set; } = null!;
+
+    /// <summary>Führt aus, meldet das Ergebnis und lädt die Seite neu.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    /// <summary>Ein anderer Verein hat eingeladen: Nicht teilzunehmen geht auch nach der Zusage noch, und es gibt einen Text für ihn.</summary>
+    [Parameter] public bool Auswaerts { get; set; }
+
+    [Parameter] public string? Meldeweg { get; set; }
+
+    /// <summary>Wer teilnimmt, für den Text an den Veranstalter.</summary>
+    [Parameter] public string? Wer { get; set; }
+
+    private bool Zeigen => Auswaerts || Stand.Lage is not null || Stand.Vorabanfrage.Erlaubt;
+
+    private DateOnly Vorschlag => Dienst.Heute.AddDays(14) < Stand.Datum ? Dienst.Heute.AddDays(14) : Stand.Datum;
+
+    private string? Antworttext => !Auswaerts && (Stand.Angefragt || Stand.Lage is null) ? null
+        : $"Guten Tag,\n\nvielen Dank für die Einladung zu „{Stand.Titel}“ am {Stand.Datum:dd.MM.yyyy}. "
+          + (Stand.Beendet ? "Leider können wir nicht teilnehmen." : $"Wir nehmen gern teil{(Wer is { Length: > 0 } w ? $" ({w})" : "")}.") + "\n\nMit freundlichen Grüßen";
+
+    private async Task KopierenAsync(string was)
+    {
+        bool ok;
+        try
+        {
+            ok = await JS.InvokeAsync<bool>("vereinperfekt.kopieren", was, "veranstaltertext");
+        }
+        catch (JSException)
+        {
+            ok = false;
+        }
+
+        kopiert = ok ? "Der Text liegt in der Zwischenablage." : "Kopieren ging nicht; bitte den markierten Text mit Strg+C kopieren.";
+    }
+}

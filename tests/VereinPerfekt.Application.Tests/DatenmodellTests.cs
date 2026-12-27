@@ -83,7 +83,7 @@ public class DatenmodellTests
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
     private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Einladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Fremdwettbewerb", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
-        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte", "Durchsage", "Klangeinsatz", "Musikmeldung"];
+        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte", "Durchsage", "Klangeinsatz", "Musikmeldung", "Terminstand"];
 
     /// <summary>Eine neue Tabelle an einer Veranstaltung muss sich entscheiden, sonst fehlt sie beim Duplizieren unbemerkt.</summary>
     [Fact]
@@ -98,7 +98,7 @@ public class DatenmodellTests
     /// <summary>Zeitpunkte, die etwas in der Welt beschreiben und nicht, wann jemand etwas eingetragen hat.</summary>
     private static readonly string[] FachlicheZeitpunkte =
     [
-        "Fundsache.GefundenAm", "Inventarreservierung.Beginn", "Inventarreservierung.Ende", "Raumreservierung.Beginn", "Raumreservierung.Ende", "Verlustmeldung.VerlorenAm", "Spiel.Beginn", "Spielablauf.Geschehen", "Turnier.Meldeschluss", "Auswaertsteilnahme.RueckmeldungBis",
+        "Fundsache.GefundenAm", "Inventarreservierung.Beginn", "Inventarreservierung.Ende", "Raumreservierung.Beginn", "Raumreservierung.Ende", "Verlustmeldung.VerlorenAm", "Spiel.Beginn", "Spielablauf.Geschehen", "Turnier.Meldeschluss",
         "Lauf.MeldungAb", "Lauf.Meldeschluss", "Kartenverkauf.VerkaufAb", "Kartenverkauf.VerkaufBis", "Hinweisfolie.SichtbarAb", "Hinweisfolie.SichtbarBis",
     ];
 }

@@ -29,7 +29,7 @@ Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansi
 | Formular | Vereinsprofil, Einbettung, Vereinskonto, Mitglied aufnehmen, Turnier und Training anlegen, Mitgliederimport, Notenliste übernehmen, Beitragslauf und Einzug vorbereiten, Ferien aus einer Kalenderdatei (Vorschau mit vorgewählten Häkchen), Eigene Auswertungen (Ergebnis darunter), Regeltermin und Termin ändern |
 | Detailseite | Person, Werk (Stimmen oder Rollen, Material, Aufführungen), Umfrage, Einträge vergleichen, Raum, Gegenstand, Veranstaltung, Versammlung, Turnier (Einstellungen), Auswärtsturnier, Lauf, Sponsor, Vertrag, Förderantrag, Ordnung, Artikel, Gruppe, Kartenverkauf |
 | Geplant (Modul 27) | Tabelle: Aufführungsrechte |
-| Einladen und Zusagen | `/training/zusagen/{gruppe}`: Tabelle der Termine mit Mehrfachauswahl, darunter Besetzung je Termin (Zeilen Posten, Spalten Termine); `/training/zusagen/{gruppe}/{termin}`: Tabellen Besetzung und Antworten. Dialoge: Einladen, Aushilfe, Bedarf. `/antwort/{code}` ist eine Seite für Gäste |
+| Einladen und Zusagen | `/training/zusagen/{gruppe}`: Tabelle der Termine mit Mehrfachauswahl, bei Spielen mit Spalte Kader, darunter Besetzung je Termin (Zeilen Posten, Spalten Termine); `/training/zusagen/{gruppe}/{termin}`: Tabellen Besetzung und Antworten. Dialoge: Einladen, Aushilfe, Bedarf, Kaderzahl. Auswärtsturnier und Veranstaltung haben den Abschnitt „Zusage an den Veranstalter“ (Baustein `Terminstandanzeige`) mit den Dialogen Zusagen, Nicht teilnehmen, Frist und Text für den Veranstalter. `/antwort/{code}` ist eine Seite für Gäste |
 
 ## Ausnahmen
 

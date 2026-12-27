@@ -4,9 +4,10 @@
 @inherits Aktionsseite
 @using CorePerfect.Ressourcen
 @using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
 @inject ZusagenDienst Dienst
 
-@* Einladen zu Proben und Aufführungen und Besetzung über mehrere Termine (UC-710, FA-719); nur für die Leitung. *@
+@* Einladen zu Proben, Aufführungen und Spielen, Besetzung und Kader über mehrere Termine (UC-710, UC-716, FA-719, FA-728); nur für die Leitung. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe">
     @if (a is not null) { <a href="training/besetzung/@Id">Besetzung und Bedarf</a> }
@@ -20,11 +21,12 @@
         <Datentabelle Bezeichnung="Termine" Zeilen="x.Termine" Schluessel="z => z.Ziel.Kennung" Kennung="t" Ausgabename="@($"Zusagen {x.Gruppe}")" Leer="@($"In den nächsten {ZusagenDienst.Vorschautage} Tagen steht nichts an.")" Aktionen="Einladeaktion">
             <Spalten>
                 <Spalte Titel="Termin" Wert="z => z.Ziel.BeginntAm" Text="@(z => $"{z.Ziel.Titel}, {z.Ziel.Kurz}")" Haupt Filterbar="false" Context="z"><a href="@Link(z)">@z.Ziel.Datum.ToString("ddd, dd.MM.")</a> <small>@(z.Ziel.Beginn is { } u ? $"{u:HH:mm} Uhr" : "")</small></Spalte>
-                <Spalte Titel="Was" Wert="z => z.Ziel.Titel" Filterbar />
+                <Spalte Titel="Was" Wert="z => z.Ziel.Titel" Filterbar Context="z">@z.Ziel.Titel@if (z.Ziel.Vorab) { <small>Vorabanfrage</small> }</Spalte>
                 <Spalte Titel="Einladung" Wert="z => Stand(z)" Context="z"><span class="status @(z.Eingeladen ? "ok" : null)">@Stand(z)</span></Spalte>
                 <Spalte Titel="Dabei" Wert="z => z.Zugesagt" Zahl />
                 <Spalte Titel="Offen" Wert="z => z.Offen" Zahl />
                 <Spalte Titel="Abgesagt" Wert="z => z.Abgesagt" Zahl />
+                @if (x.Termine.Any(z => z.Kader is not null)) { <Spalte Titel="Kader" Kennung="kader" Wert="z => z.Kader?.Text(z.Ziel.Vorab)" Filterbar="false" Context="z">@if (z.Kader is { } k) { <span class="@(k.Geprueft ? $"status {(k.Vollstaendig ? "ok" : "offen")}" : null)">@(k.Geprueft ? k.Vollstaendig ? k.Stufe == Bedarfsstufe.Knapp ? "knapp" : "vollständig" : "unvollständig" : "nicht geprüft")</span> @if (k.Geprueft) { <small>@k.Text(z.Ziel.Vorab)</small> } }</Spalte> }
                 <Spalte Titel="Besetzung" Wert="z => Besetzung(z)" Context="z">@if (z.Stufen.Count > 0) { <span class="status @(z.Fehlt > 0 ? "offen" : "ok")">@Besetzung(z)</span> }</Spalte>
             </Spalten>
         </Datentabelle>
@@ -32,7 +34,7 @@
 
     @if (x.Posten.Count > 0 && x.Termine.Count > 0)
     {
-        <Abschnitt Titel="Ist alles besetzt?" Kennung="plan" Hinweis="@(x.Zusagepflicht ? "Gezählt wird, wer zugesagt hat. Bei mehreren Stücken steht hier das schlechteste Ergebnis." : "In Proben zählen alle als dabei, die nicht abgesagt haben, in Aufführungen nur, wer zusagt. Bei mehreren Stücken steht hier das schlechteste Ergebnis.")">
+        <Abschnitt Titel="Ist alles besetzt?" Kennung="plan" Hinweis="@(x.Zusagepflicht ? "Gezählt wird, wer zugesagt hat. Bei mehreren Stücken steht hier das schlechteste Ergebnis." : "In Proben zählen alle als dabei, die nicht abgesagt haben, in Aufführungen und Spielen nur, wer zusagt. Bei mehreren Stücken steht hier das schlechteste Ergebnis.")">
             <div class="rollbar" tabindex="0" role="region" aria-label="Besetzung je Termin, seitlich verschiebbar">
                 <table class="besetzungsplan">
                     <thead><tr><th scope="col">@x.Begriffe.Postenliste</th>@foreach (var z in x.Termine.Take(Spalten)) { <th scope="col"><a href="@Link(z)" aria-label="@($"{z.Ziel.Titel}, {z.Ziel.Kurz}")">@z.Ziel.Datum.ToString("dd.MM.")</a></th> }</tr></thead>
@@ -48,6 +50,24 @@
         </Abschnitt>
     }
 
+    @if (x.Termine.Any(z => z.Ziel.Spiel) || x.Mindestzahl is not null)
+    {
+        <Abschnitt Titel="Kaderzahl" Kennung="kaderzahl">
+            <Aktionen>
+                <Dialogfenster Knopf="Ändern" Beschriftung="Kaderzahl ändern" Titel="Wie viele braucht die Mannschaft?" BeimOeffnen="() => (mindestens, wunsch) = (x.Mindestzahl, x.Wunschzahl)">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KaderzahlSetzenAsync(Id, mindestens, wunsch))" @onsubmit:preventDefault>
+                        <label>Mindestens (leer = nicht prüfen) <input type="number" min="1" max="@Einladungsregeln.KaderHoechstens" @bind="mindestens" /></label>
+                        <label>Gewünscht, mit Auswechselspielern (freiwillig) <input type="number" min="1" max="@Einladungsregeln.KaderHoechstens" @bind="wunsch" /></label>
+                        <button type="submit">Speichern</button>
+                    </form>
+                </Dialogfenster>
+            </Aktionen>
+            <ChildContent>
+                <p>@(x.Mindestzahl is { } m ? $"Für ein Spiel braucht es mindestens {m}{(x.Wunschzahl is { } w ? $", gewünscht sind {w}" : "")}." : "Wie viele es für ein Spiel braucht, ist noch nicht eingetragen.") Gezählt wird bei Spielen nur, wer zusagt. Wie viele es je Position braucht, steht unter <a href="training/besetzung/@Id">Besetzung und Bedarf</a>.</p>
+            </ChildContent>
+        </Abschnitt>
+    }
+
     <Abschnitt Titel="Von selbst einladen" Kennung="automatik">
         <Aktionen>
             <Dialogfenster Knopf="Ändern" Titel="Von selbst einladen" BeimOeffnen="() => vorher = x.Vorher">
@@ -58,7 +78,7 @@
             </Dialogfenster>
         </Aktionen>
         <ChildContent>
-            <p>@(x.Vorher is { } v ? $"Die Einladung zu jeder Probe geht {(v == 1 ? "einen Tag" : $"{v} Tage")} vorher von selbst hinaus." : "Zurzeit laden Sie von Hand ein.") Zu Aufführungen laden Sie immer selbst ein. @(x.Zusagepflicht ? "Wer nicht antwortet, wird einmal erinnert." : "Zu Proben sind alle dabei, bis sie absagen; erinnert wird deshalb nur an Aufführungen.")</p>
+            <p>@(x.Vorher is { } v ? $"Die Einladung zu jeder Probe geht {(v == 1 ? "einen Tag" : $"{v} Tage")} vorher von selbst hinaus." : "Zurzeit laden Sie von Hand ein.") Zu Aufführungen und Spielen laden Sie immer selbst ein. @(x.Zusagepflicht ? "Wer nicht antwortet, wird einmal erinnert." : "Zu Proben sind alle dabei, bis sie absagen; erinnert wird deshalb nur an Aufführungen und Spiele.")</p>
         </ChildContent>
     </Abschnitt>
 
@@ -81,7 +101,7 @@
 
     private ZusagenAnsicht? a;
     private IReadOnlyList<Zusagenzeile>? gewaehlt;
-    private int? vorher;
+    private int? vorher, mindestens, wunsch;
     private DateOnly bis;
     private string? text;
 
@@ -98,8 +118,7 @@
     {
         if (zeilen.Count > 0)
         {
-            var frueh = zeilen.Min(z => z.Ziel.Datum);
-            (gewaehlt, bis) = (zeilen, frueh > Dienst.Heute ? frueh.AddDays(-1) : frueh);
+            (gewaehlt, bis) = (zeilen, zeilen.Min(z => Einladungsregeln.Antwortfrist(Dienst.Heute, z.Ziel.Datum, z.Ziel.Vorab ? z.Ziel.Lage!.EntscheidungBis : null)));
         }
     }
 
@@ -113,7 +132,7 @@
 
     private string Link(Zusagenzeile z) => $"training/zusagen/{Id}/{z.Ziel.Schluesseltext}";
 
-    private static string Stand(Zusagenzeile z) => z.AntwortBis is { } b ? $"eingeladen, Antwort bis {b:dd.MM.}" : "noch nicht eingeladen";
+    private static string Stand(Zusagenzeile z) => z.AntwortBis is { } b ? $"{(z.Ziel.Vorab ? "gefragt" : "eingeladen")}, Antwort bis {b:dd.MM.}" : z.Ziel.Vorab ? "noch nicht gefragt" : "noch nicht eingeladen";
 
     private static string? Besetzung(Zusagenzeile z) => z.Stufen.Count == 0 ? null : z.Fehlt switch
     {

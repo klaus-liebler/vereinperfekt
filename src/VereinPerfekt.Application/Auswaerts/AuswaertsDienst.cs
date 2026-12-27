@@ -3,6 +3,7 @@ using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Personen;
+using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Auswaerts;
 using VereinPerfekt.Domain.Termine;
@@ -15,7 +16,7 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Auswaerts;
 
-public sealed record AuswaertsZeile(Guid Id, string Name, string Veranstalter, DateOnly Datum, string Mannschaft, bool Leitend, int Zusagen, int OffenBeiMir);
+public sealed record AuswaertsZeile(Guid Id, string Name, string Veranstalter, DateOnly Datum, string Mannschaft, bool Leitend, int Zusagen, int OffenBeiMir, bool Vorab = false, string? Ausfall = null);
 
 /// <summary>Ein Kind bzw. eine Person der Mannschaft mit Rückmeldung und Kaderstatus.</summary>
 public sealed record Teilnehmerzeile(Guid PersonId, string Name, DateOnly? Geburtsdatum, Antwort? Antwort, string? Bemerkung, string? Von,
@@ -28,11 +29,16 @@ public sealed record GesuchAnsicht(Guid Id, Guid PersonId, string Person, Fahrtr
     string? Fahrer, bool Eigenes);
 
 public sealed record AuswaertsAnsicht(Guid Id, string Name, string Veranstalter, string Ort, DateOnly Datum, TimeOnly? Beginn, string? Treffpunkt,
-    DateTimeOffset? RueckmeldungBis, string? Hinweis, string? Meldeweg, string Mannschaft, DateTimeOffset? WeitergeleitetAm, bool Leitend,
+    DateOnly? AntwortBis, string? Hinweis, string? Meldeweg, string Mannschaft, DateTimeOffset? EingeladenAm, bool Leitend,
     Freigabe RueckmeldungOffen, IReadOnlyList<Teilnehmerzeile> Teilnehmer, IReadOnlyList<AngebotAnsicht> Angebote, IReadOnlyList<GesuchAnsicht> Gesuche,
     IReadOnlyList<(Guid GesuchId, Guid AngebotId)> Vorschlag)
 {
     public int Zusagen => Teilnehmer.Count(t => t.Antwort == Antwort.Zusage);
+
+    public Guid VeranstaltungId { get; init; }
+
+    /// <summary>Das Turnier als Ziel von Einladungen, mit Stand gegenüber dem Veranstalter.</summary>
+    public required Einladungsziel Ziel { get; init; }
 
     public int Absagen => Teilnehmer.Count(t => t.Antwort == Antwort.Absage);
 
@@ -41,8 +47,10 @@ public sealed record AuswaertsAnsicht(Guid Id, string Name, string Veranstalter,
     public IEnumerable<Teilnehmerzeile> Kader => Teilnehmer.Where(t => t.ImKader);
 }
 
+/// <param name="Zugesagt">Hat der Verein dem Veranstalter schon zugesagt? Leer = nicht beantwortet, dann geht es nicht weiter (FA-725).</param>
+/// <param name="EntscheidungBis">Nur, wenn noch nicht zugesagt: bis wann der Verein entscheidet.</param>
 public sealed record AuswaertsEntwurf(Guid EinheitId, string Name, string Veranstalter, string Ort, DateOnly Datum, TimeOnly? Beginn, string? Treffpunkt,
-    DateTimeOffset? RueckmeldungBis, string? Hinweis, string? Meldeweg);
+    string? Hinweis, string? Meldeweg, bool? Zugesagt, DateOnly? EntscheidungBis = null);
 
 /// <summary>Teilnahme an einem fremden Turnier mit ihrer Veranstaltung und dem Namen des einladenden Vereins.</summary>
 internal sealed record Auswaertseinladung(Auswaertsteilnahme Teilnahme, Veranstaltung Veranstaltung, string Veranstalter)
@@ -57,8 +65,8 @@ internal sealed record Auswaertseinladung(Auswaertsteilnahme Teilnahme, Veransta
 }
 
 /// <summary>
-/// Auswärtsturniere und Fahrgemeinschaften (Modul 10): Die Übungsleitung stellt die Einladung eines anderen Vereins ein und leitet sie an die
-/// Eltern weiter (UC-1001); Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen und volljährige Spieler sagen zu oder ab. Eltern bieten
+/// Auswärtsturniere und Fahrgemeinschaften (Modul 10): Die Übungsleitung stellt die Einladung eines anderen Vereins ein (UC-1001), als Vorabanfrage oder als festen
+/// Termin. Eingeladen und geantwortet wird wie zu jedem anderen Termin (<see cref="ZusagenDienst"/>, <see cref="AntwortDienst"/>). Eltern bieten
 /// Mitfahrgelegenheiten an oder suchen welche (UC-1003, nie überbucht, FA-1002). Die Übungsleitung passt den Kader an und exportiert ihn im
 /// Format, das der einladende Verein braucht (UC-1002).
 /// </summary>
@@ -141,8 +149,9 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             }
 
             var antworten = await LetzteAntwortenAsync(a.Id, abbruch);
+            var z = (await Einladungsziele.SpieleAsync(db, Heute, [a.Id], abbruch))[0];
             zeilen.Add(new AuswaertsZeile(a.Id, a.Name, a.Veranstalter, a.Datum, namen.GetValueOrDefault(a.EinheitId, "?"), leitend,
-                antworten.Values.Count(r => r.Antwort == Antwort.Zusage), meine.Count(k => !antworten.ContainsKey(k))));
+                antworten.Values.Count(r => r.Antwort == Antwort.Zusage), z.Ausfall is null ? meine.Count(k => antworten.GetValueOrDefault(k)?.Antwort is null) : 0, z.Vorab && z.Ausfall is null, z.Ausfall));
         }
 
         return zeilen;
@@ -153,7 +162,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var ich = Angemeldet();
         var a = await LadenAsync(id, abbruch);
         var leitend = (await turniere.DarfEinheitLeitenAsync(a.EinheitId, abbruch)).Erlaubt;
-        var vertreten = await VertreteneAsync(abbruch);
+        var vertreten = await AntwortendAsync(ich, abbruch);
         var mannschaft = await MannschaftAsync(a.EinheitId, abbruch);
         if (!leitend && !mannschaft.Any(vertreten.Contains))
         {
@@ -165,7 +174,9 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             .ToDictionaryAsync(k => k.PersonId!.Value, abbruch);
         var personen = mannschaft.Concat(anpassungen.Keys).Distinct().ToList();
         var sichtbar = leitend ? personen : personen.Where(vertreten.Contains).ToList();
-        var offen = RueckmeldungOffen(a);
+        var ziel = (await Einladungsziele.SpieleAsync(db, Heute, [id], abbruch))[0];
+        var offen = AntwortDienst.Moeglich(ziel, zeit);
+        var einladung = await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Where(e => e.AuswaertsteilnahmeId == id && e.EinheitId != null).OrderByDescending(e => e.Vorgang.Zeitpunkt).ThenByDescending(e => e.Id).FirstOrDefaultAsync(abbruch);
 
         var veranstaltung = a.Veranstaltung.Id;
         var angebote = await db.Q<Fahrangebot>().AsNoTracking().Include(x => x.AngelegtDurch)
@@ -188,7 +199,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                 var imKader = k?.Aufgestellt ?? r?.Antwort == Antwort.Zusage;
                 return new Teilnehmerzeile(p, namen.GetValueOrDefault(p, "?"), kerne.TryGetValue(p, out var g) ? g : null, r?.Antwort, r?.Bemerkung,
                     r?.Vorgang.HandelndePersonId is { } h ? namen.GetValueOrDefault(h) : null, r?.Vorgang.Zeitpunkt, imKader, k?.Rolle ?? Kaderrolle.Spieler, k is not null,
-                    leitend || (offen.Erlaubt && vertreten.Contains(p)), mannschaft.Contains(p), leitend ? k?.Rueckennummer : null, leitend ? k?.Position : null);
+                    offen.Erlaubt && (leitend || vertreten.Contains(p)), mannschaft.Contains(p), leitend ? k?.Rueckennummer : null, leitend ? k?.Position : null);
             })
             .OrderBy(t => !t.Mitglied).ThenBy(t => t.Name, StringComparer.CurrentCulture).ToList();
 
@@ -210,10 +221,12 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var vorschlag = Mitfahrboerse.Vorschlag(angebote, gesuche.Where(g => !fahrten.ContainsKey(g.Id)).ToList(), zugeordnet);
 
         var t = a.Teilnahme;
-        var weitergeleitet = t.WeitergeleitetDurchId is { } w ? await db.Q<Vorgang>().Where(x => x.Id == w).Select(x => (DateTimeOffset?)x.Zeitpunkt).FirstAsync(abbruch) : null;
-        return new AuswaertsAnsicht(a.Id, a.Name, a.Veranstalter, a.Veranstaltung.Ort, a.Datum, a.Veranstaltung.Beginn, t.Treffpunkt, t.RueckmeldungBis, t.Hinweis,
+        return new AuswaertsAnsicht(a.Id, a.Name, a.Veranstalter, a.Veranstaltung.Ort, a.Datum, a.Veranstaltung.Beginn, t.Treffpunkt, einladung?.AntwortBis, t.Hinweis,
             leitend ? t.Meldeweg : null, (await db.Gueltig<Einheitsangaben>(Heute).FirstOrDefaultAsync(e => e.EinheitId == a.EinheitId, abbruch))?.Name ?? "?",
-            weitergeleitet, leitend, offen, teilnehmer, angebotAnsichten, gesuchAnsichten, vorschlag);
+            einladung?.Vorgang.Zeitpunkt, leitend, offen, teilnehmer, angebotAnsichten, gesuchAnsichten, vorschlag)
+        {
+            VeranstaltungId = a.Veranstaltung.Id, Ziel = ziel,
+        };
     }
 
     /// <summary>Kandidaten für den Kader außerhalb der Mannschaft: Übungsleitung der Mannschaft und Begleitpersonen ihrer Kinder.</summary>
@@ -247,9 +260,14 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("VERGANGEN", "Das Turnier liegt in der Vergangenheit.");
         }
 
-        if (e.RueckmeldungBis is { } bis && bis > new DateTimeOffset(e.Datum.ToDateTime(new TimeOnly(23, 59)), TimeSpan.Zero))
+        if (e.Zugesagt is not { } zugesagt || (!zugesagt && e.EntscheidungBis is null))
         {
-            throw new FachlicherFehler("FRIST", "Die Rückmeldefrist muss vor dem Turnier liegen.");
+            throw new FachlicherFehler("ZUSAGE_OFFEN", "Bitte angeben, ob der Verein dem Veranstalter schon zugesagt hat, und wenn nicht, bis wann er entscheidet.");
+        }
+
+        if (!zugesagt)
+        {
+            ZusagenDienst.EntscheidungPruefen(e.EntscheidungBis!.Value, e.Datum, Heute);
         }
 
         var vorgang = db.NeuerVorgang("Einladung zu Auswärtsturnier angelegt", ausfuehrung, zeit);
@@ -258,70 +276,18 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         v.AngelegtVon(vorgang);
         var a = new Auswaertsteilnahme
         {
-            VeranstaltungId = v.Id, Treffpunkt = Leer(e.Treffpunkt), RueckmeldungBis = e.RueckmeldungBis, Hinweis = Leer(e.Hinweis), Meldeweg = Leer(e.Meldeweg),
+            VeranstaltungId = v.Id, Treffpunkt = Leer(e.Treffpunkt), Hinweis = Leer(e.Hinweis), Meldeweg = Leer(e.Meldeweg),
         };
         a.AngelegtVon(vorgang);
         db.AddRange(v, a);
-        await db.SaveChangesAsync(abbruch);
-        return new(a.Id, NaechsteSchritte.Mit("Einladung angelegt. Jetzt an die Eltern weiterleiten.", new Folgeschritt("Einladung öffnen", $"auswaerts/{a.Id}", true)));
-    }
-
-    /// <summary>
-    /// Leitet die Einladung per Postausgang weiter: an Eltern mit Befugnis „Zustellung“ bzw. volljährige Spieler selbst; je Person eine Nachricht,
-    /// auch bei Geschwistern. Wer niemanden erreicht, steht in der Meldung (die Übungsleitung trägt die Antwort dann selbst ein).
-    /// </summary>
-    public async Task<NaechsteSchritte> WeiterleitenAsync(Guid id, CancellationToken abbruch = default)
-    {
-        var a = await LadenAsync(id, abbruch);
-        (await turniere.DarfEinheitLeitenAsync(a.EinheitId, abbruch)).Sicherstellen();
-        var mannschaft = await MannschaftAsync(a.EinheitId, abbruch);
-        var volljaehrige = await Familienrechte.VolljaehrigeAsync(db, Heute, mannschaft, abbruch);
-        var vertretende = await Familienrechte.ZustellberechtigteAsync(db, Heute, mannschaft, abbruch);
-        var empfaenger = new Dictionary<Guid, List<Guid>>();
-        foreach (var kind in mannschaft)
+        if (!zugesagt)
         {
-            // Erwachsene bekommen die Einladung selbst, bei rechtlicher Betreuung zusätzlich die betreuende Person
-            var liste = volljaehrige.Contains(kind) ? vertretende[kind].Prepend(kind) : vertretende[kind];
-            foreach (var p in liste)
-            {
-                (empfaenger.TryGetValue(p, out var l) ? l : empfaenger[p] = []).Add(kind);
-            }
+            ZusagenDienst.StandSetzen(db, v.Id, Terminzusage.Angefragt, e.EntscheidungBis, vorgang);
         }
 
-        var alle = empfaenger.Keys.Concat(mannschaft).Distinct().ToList();
-        var namen = await NamenAsync(alle, abbruch);
-        var mails = await postausgang.MailadressenAsync(empfaenger.Keys, abbruch);
-        var vorgang = db.NeuerVorgang("Einladung Auswärtsturnier weitergeleitet", ausfuehrung, zeit);
-        var (ort, beginn, t) = (a.Veranstaltung.Ort, a.Veranstaltung.Beginn, a.Teilnahme);
-        var mitGeraet = await postausgang.PushEinstellenAsync(vorgang, empfaenger.Keys, "Neue Einladung", $"{a.Name} am {a.Datum:dd.MM.}: bitte zu- oder absagen.",
-            $"auswaerts/{a.Id}", "Auswärtsturnier", abbruch);
-        var erreicht = empfaenger.Where(e => mitGeraet.Contains(e.Key)).SelectMany(e => e.Value).ToHashSet();
-        var gesendet = 0;
-        foreach (var (person, kinder) in empfaenger)
-        {
-            if (!mails.TryGetValue(person, out var mail))
-            {
-                continue;
-            }
-
-            var fuer = string.Join(" und ", kinder.Select(k => namen.GetValueOrDefault(k, "?").Split(' ')[0]));
-            var frage = kinder.SequenceEqual([person]) ? "Kommst du mit?" : $"Kommt {fuer} mit?";
-            var text = $"Hallo {namen.GetValueOrDefault(person, "").Split(' ')[0]},\n\n{a.Veranstalter} lädt unsere Mannschaft zum „{a.Name}“ ein: " +
-                       $"{a.Datum:dd.MM.yyyy}{(beginn is { } b ? $" ab {b:HH:mm} Uhr" : "")} in {ort}." +
-                       (t.Treffpunkt is { } treff ? $"\nTreffpunkt: {treff}." : "") + (t.Hinweis is { } h ? $"\n\n{h}" : "") +
-                       $"\n\n{frage} Bitte {(t.RueckmeldungBis is { } r ? $"bis {Vereinszeit.Lokal(r):dd.MM. HH:mm} Uhr " : "")}zu- oder absagen und gern eine " +
-                       $"Mitfahrgelegenheit anbieten oder suchen: VereinPerfekt → Auswärtsturniere (auswaerts/{a.Id}).";
-            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, $"Einladung: {a.Name} am {a.Datum:dd.MM.}", text, "Auswärtsturnier");
-            gesendet++;
-            erreicht.UnionWith(kinder);
-        }
-
-        (t.WeitergeleitetDurch, t.WeitergeleitetDurchId) = (vorgang, vorgang.Id);
         await db.SaveChangesAsync(abbruch);
-        var ohne = mannschaft.Where(k => !erreicht.Contains(k)).Select(k => namen.GetValueOrDefault(k, "?")).Order(StringComparer.CurrentCulture).ToList();
-        return NaechsteSchritte.Mit($"{gesendet} Mail(s) im Postausgang{(mitGeraet.Count > 0 ? $", dazu Mitteilungen aufs Handy für {mitGeraet.Count} Person(en)" : "")}." +
-            (ohne.Count > 0 ? $" Nicht erreichbar (keine Eltern mit Mailadresse oder angemeldetem Handy): {string.Join(", ", ohne)}. Deren Antwort bitte selbst eintragen." : ""),
-            new Folgeschritt("Postausgang ansehen", "postausgang"));
+        return new(a.Id, NaechsteSchritte.Mit(zugesagt ? "Angelegt als fester Termin. Jetzt die Mannschaft einladen." : "Angelegt als Vorabanfrage. Jetzt die Mannschaft fragen, wer könnte.",
+            new Folgeschritt("Öffnen", $"auswaerts/{a.Id}", true)));
     }
 
     /// <summary>Kader anpassen (UC-1002): aufnehmen oder herausnehmen, Rolle, bei Bedarf Rückennummer und Position (Klaus 19.12.2026).</summary>
@@ -381,51 +347,6 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return Kaderexport.Formatieren(zeilen, format, geburtsdatum, $"Meldung {ansicht.Mannschaft} zum „{ansicht.Name}“ am {ansicht.Datum:dd.MM.yyyy}");
     }
 
-    // ---------- Eltern ----------
-
-    public async Task<NaechsteSchritte> AntwortenAsync(Guid id, Guid kindId, Antwort antwort, string? bemerkung, CancellationToken abbruch = default, Guid? abwesenheit = null, Automatikauftrag? auftrag = null)
-    {
-        var ich = Automatikauftrag.Handelnd(ausfuehrung, auftrag);
-        var a = await LadenAsync(id, abbruch);
-        var leitend = (await turniere.DarfEinheitLeitenAsync(a.EinheitId, abbruch)).Erlaubt;
-        if (!leitend)
-        {
-            if (!(await VertreteneAsync(ich, abbruch)).Contains(kindId) || !(await MannschaftAsync(a.EinheitId, abbruch)).Contains(kindId))
-            {
-                throw new FachlicherFehler("KEINE_BEFUGNIS", "Zu- und Absagen können Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen und volljährige Spieler selbst.");
-            }
-
-            RueckmeldungOffen(a).Sicherstellen();
-        }
-
-        var vorgang = Automatikauftrag.Vorgang(db, antwort == Antwort.Zusage ? "Zusage Auswärtsturnier" : "Absage Auswärtsturnier", ausfuehrung, auftrag, zeit);
-        var rueckmeldung = new Rueckmeldung { AuswaertsteilnahmeId = id, PersonId = kindId, Antwort = antwort, Bemerkung = Leer(bemerkung), AbwesenheitId = abwesenheit };
-        rueckmeldung.Durch(vorgang);
-        db.Add(rueckmeldung);
-        var gesuchGeloescht = false;
-        if (antwort == Antwort.Absage)
-        {
-            // Wer absagt, braucht keine Mitfahrgelegenheit mehr
-            var veranstaltung = a.Veranstaltung.Id;
-            var gesuche = await db.Q<Mitfahrgesuch>().Where(g => g.VeranstaltungId == veranstaltung && g.MitfahrendePersonId == kindId && g.BeendetDurchId == null)
-                .ToListAsync(abbruch);
-            var gids = gesuche.Select(g => g.Id).ToList();
-            foreach (var x in (await db.Q<Mitfahrt>().Where(m => gids.Contains(m.MitfahrgesuchId) && m.BeendetDurchId == null).ToListAsync(abbruch))
-                     .Cast<BeendbarerArbeitsdatensatz>().Concat(gesuche))
-            {
-                x.BeendetVon(vorgang);
-            }
-
-            gesuchGeloescht = gesuche.Count > 0;
-        }
-
-        await db.SaveChangesAsync(abbruch);
-        var name = (await NamenAsync([kindId], abbruch)).GetValueOrDefault(kindId, "?").Split(' ')[0];
-        return antwort == Antwort.Zusage
-            ? NaechsteSchritte.Mit($"Zusage für {name} gespeichert. Mitfahrgelegenheit anbieten oder suchen?", new Folgeschritt("Zur Mitfahrbörse", $"auswaerts/{id}#mitfahren", true))
-            : NaechsteSchritte.Mit($"Absage für {name} gespeichert." + (gesuchGeloescht ? " Das Mitfahrgesuch ist damit auch zurückgezogen." : ""));
-    }
-
     // ---------- Mitfahrbörse ----------
 
     public async Task<NaechsteSchritte> AnbietenAsync(Guid id, Fahrtrichtung richtung, int plaetze, int kindersitze, bool rollstuhlplatz, string? abfahrt,
@@ -454,7 +375,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         CancellationToken abbruch = default)
     {
         var ansicht = await AnsichtAsync(id, abbruch);
-        if (!ansicht.Teilnehmer.Any(t => t.PersonId == kindId && t.DarfAntworten))
+        if (ansicht.Teilnehmer.All(t => t.PersonId != kindId) || !(ansicht.Leitend || (await VertreteneAsync(abbruch)).Contains(kindId)))
         {
             throw new FachlicherFehler("KEINE_BEFUGNIS", "Eine Mitfahrgelegenheit suchen Eltern, Begleitpersonen und volljährige Spieler.");
         }
@@ -581,11 +502,22 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
     }
 
-    internal Freigabe RueckmeldungOffen(Auswaertseinladung a) =>
-        a.Teilnahme.RueckmeldungBis is { } bis && zeit.GetUtcNow() > bis
-            ? Freigabe.Nein("FRIST_VORBEI", $"Die Rückmeldefrist ist am {Vereinszeit.Lokal(bis):dd.MM. HH:mm} Uhr abgelaufen. Änderungen bitte direkt mit der Übungsleitung klären.",
-                "Übungsleitung")
-            : a.Datum < Heute ? Freigabe.Nein("VORBEI", "Das Turnier ist vorbei.") : Freigabe.Ja;
+    /// <summary>Wer absagt, braucht keine Mitfahrgelegenheit mehr. Mit eigenem Vorgang, weil der einer Rückmeldung später gelöscht werden kann; speichert nicht selbst.</summary>
+    internal async Task GesucheBeendenAsync(Guid teilnahmeId, Guid person, CancellationToken abbruch)
+    {
+        var gesuche = await db.Q<Mitfahrgesuch>().Where(g => db.Q<Auswaertsteilnahme>().Any(a => a.Id == teilnahmeId && a.VeranstaltungId == g.VeranstaltungId) && g.MitfahrendePersonId == person && g.BeendetDurchId == null).ToListAsync(abbruch);
+        if (gesuche.Count == 0)
+        {
+            return;
+        }
+
+        var gids = gesuche.ConvertAll(g => g.Id);
+        var vorgang = db.NeuerVorgang("Mitfahrgesuch nach Absage zurückgezogen", ausfuehrung, zeit);
+        foreach (var x in (await db.Q<Mitfahrt>().Where(m => gids.Contains(m.MitfahrgesuchId) && m.BeendetDurchId == null).ToListAsync(abbruch)).Cast<BeendbarerArbeitsdatensatz>().Concat(gesuche))
+        {
+            x.BeendetVon(vorgang);
+        }
+    }
 
     internal async Task<Auswaertseinladung> LadenAsync(Guid id, CancellationToken abbruch)
     {
@@ -600,8 +532,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         await db.Q<Auswaertsteilnahme>().Where(t => t.VeranstaltungId == veranstaltungId).Select(t => t.Id).FirstAsync(abbruch);
 
     private async Task<Dictionary<Guid, Rueckmeldung>> LetzteAntwortenAsync(Guid id, CancellationToken abbruch) =>
-        (await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang).Where(r => r.AuswaertsteilnahmeId == id).ToListAsync(abbruch))
-        .GroupBy(r => r.PersonId).ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.Vorgang.Zeitpunkt).ThenByDescending(r => r.Id).First());
+        (await Rueckmeldungen.LetzteJeZielAsync(db, [id], abbruch)).ToDictionary(x => x.Key.PersonId, x => x.Value);
 
     private Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, CancellationToken abbruch) =>
         Personenverbleib.NamenAsync(db, Heute, ids, abbruch);

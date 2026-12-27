@@ -9,7 +9,7 @@
 
 @* Modul 10: Einladungen anderer Vereine, Zu-/Absagen der Eltern, Mitfahrgelegenheiten, Kader für die Meldung. *@
 <PageTitle>Auswärtsturniere – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Auswärtsturniere" Unterzeile="Einladungen anderer Vereine an unsere Mannschaften. Eltern sagen hier je Kind zu oder ab und bieten oder suchen Mitfahrgelegenheiten.">
+<Seitenkopf Titel="Auswärtsturniere" Unterzeile="Einladungen anderer Vereine an unsere Mannschaften. Erst fragen, wer könnte, dann zusagen, einladen und Mitfahrgelegenheiten finden.">
     @if (mannschaften.Count > 0)
     {
         <Dialogfenster Knopf="Einladung" Neu Klasse="knopf" Titel="Einladung einstellen">
@@ -29,7 +29,8 @@
                 <label>Datum <input type="date" @bind="neu.Datum" /></label>
                 <label>Beginn (optional) <input type="time" @bind="neu.Beginn" /></label>
                 <label>Treffpunkt und Abfahrt (optional) <input @bind="neu.Treffpunkt" maxlength="200" placeholder="z. B. Vereinsheim, 8:15 Uhr" /></label>
-                <label>Rückmeldung bis <input type="datetime-local" @bind="neu.Bis" /></label>
+                <label>Hat der Verein schon zugesagt? <select required @bind="neu.Zugesagt"><option value="">bitte wählen</option><option value="ja">ja, der Termin steht fest</option><option value="nein">nein, erst fragen, wer könnte (Vorabanfrage)</option></select></label>
+                @if (neu.Zugesagt == "nein") { <label>Wir entscheiden bis zum <input type="date" required max="@neu.Datum.ToString("yyyy-MM-dd")" @bind="neu.EntscheidungBis" /></label> }
                 <label>Hinweise für die Eltern (Kosten, Ausrüstung) <textarea rows="3" @bind="neu.Hinweis" maxlength="1000"></textarea></label>
                 <label>Wie meldet der Verein? (Link, Mail, Formular; nur für die Übungsleitung) <input @bind="neu.Meldeweg" maxlength="300" /></label>
                 <button type="submit" class="knopf">Einladung einstellen</button>
@@ -44,7 +45,8 @@
 {
     <Datentabelle Bezeichnung="Einladungen" Zeilen="zs" Kennung="t" Ausgabename="Auswärtsturniere" Platzhalter="Turnier, Verein" Leer="Zurzeit keine Einladungen für Ihre Mannschaften.">
         <Spalten>
-            <Spalte Titel="Turnier" Wert="z => z.Name" Haupt Context="z"><a href="auswaerts/@z.Id">@z.Name</a></Spalte>
+            <Spalte Titel="Turnier" Wert="z => z.Name" Haupt Context="z"><a href="auswaerts/@z.Id">@z.Name</a>@if (z.Ausfall is { } aus) { <small>@aus</small> }</Spalte>
+            <Spalte Titel="Stand" Wert="z => Stand(z)" Filterbar Context="z"><span class="status @(z.Vorab ? "offen" : z.Ausfall is null ? "ok" : null)">@Stand(z)</span></Spalte>
             <Spalte Titel="Datum" Wert="z => z.Datum" Filterbar="false" Context="z">@z.Datum.ToString("ddd dd.MM.yyyy", Kultur)</Spalte>
             <Spalte Titel="Mannschaft" Wert="z => z.Mannschaft" Filterbar />
             <Spalte Titel="Eingeladen von" Kennung="von" Wert="z => z.Veranstalter" Breit />
@@ -78,15 +80,16 @@
         Guid id = default;
         if (await AusfuehrenAsync(async () =>
             {
-                var bis = neu.Bis is { } b ? new DateTimeOffset(b, Vereinszeit.Zone.GetUtcOffset(b)) : (DateTimeOffset?)null;
                 (id, var folge) = await Dienst.AnlegenAsync(new AuswaertsEntwurf(neu.EinheitId, neu.Name, neu.Veranstalter, neu.Ort, neu.Datum, neu.Beginn, neu.Treffpunkt,
-                    bis, neu.Hinweis, neu.Meldeweg));
+                    neu.Hinweis, neu.Meldeweg, neu.Zugesagt switch { "ja" => true, "nein" => false, _ => null }, neu.Zugesagt == "nein" ? neu.EntscheidungBis : null));
                 return folge;
             }))
         {
             Navigation.NavigateTo($"auswaerts/{id}");
         }
     }
+
+    private static string Stand(AuswaertsZeile z) => z.Ausfall is not null ? "beendet" : z.Vorab ? "Vorabanfrage" : "fester Termin";
 
     private sealed class Neu
     {
@@ -104,7 +107,10 @@
 
         public string? Treffpunkt { get; set; }
 
-        public DateTime? Bis { get; set; }
+        /// <summary>Ohne Vorauswahl: Die Leitung soll es bewusst sagen (FA-725).</summary>
+        public string? Zugesagt { get; set; }
+
+        public DateOnly? EntscheidungBis { get; set; }
 
         public string? Hinweis { get; set; }
 

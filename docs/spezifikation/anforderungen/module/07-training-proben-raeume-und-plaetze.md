@@ -53,10 +53,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-722 | **Weg der Einladung wählen** (27.12.2026) ✅: jede Person für sich unter `/mitteilungen`: „Mitteilung in der App“, „Mail“ oder „beides“ (Vorgabe). Gilt für Einladungen und Erinnerungen zu Terminen. Ohne eingeschaltetes Gerät geht immer eine Mail | Muss | 2 |
 | FA-723 | **Ersatz durch Mail** (27.12.2026) ✅: Wer nur Mitteilungen gewählt hat, bekommt trotzdem eine Mail, wenn kein Gerät mehr erreichbar ist oder eine Antwort ausbleibt; Regeln unter „Mitteilung, Mail oder beides“ | Muss | 2 |
 | FA-724 | **Antworten aus der Mitteilung** (27.12.2026) ✅: „Zusagen“ und „Absagen“ als Schaltflächen in der Mitteilung, wo das Gerät sie anbietet, sonst öffnet Antippen die Antwortseite ohne Anmeldung | Muss | 2 |
-| FA-725 | **Vorabanfrage oder fester Termin**, geplant: Jede Einladung zeigt unübersehbar, ob der Verein nur vorfühlt oder dem Veranstalter schon zugesagt hat; Regeln unter „Vorabanfrage und fester Termin“ (Klaus, 27.12.2026) | Muss | 2 |
-| FA-726 | **Entscheiden**, geplant: Aus der Vorabanfrage wird mit einem Klick ein fester Termin oder eine Ablehnung. Antworten bleiben erhalten, alle Gefragten erfahren das Ergebnis | Muss | 2 |
-| FA-727 | **Einladung mit einem Klick zu Spielen**, geplant: Auswärtsturniere, eigene Turniere und Ligaspiele nutzen Antwort-Link, Kalenderdatei, Zustellwahl und Erinnerung aus FA-712 bis FA-724 | Muss | 2 |
-| FA-728 | **Kaderprüfung**, geplant: Mindest- und Wunschzahl für die ganze Mannschaft und je Position (z. B. Torwart 1), für einzelne Spiele abweichend; Regeln unter „Kader bei Spielen“ | Muss | 2 |
+| FA-725 | ✅ **Vorabanfrage oder fester Termin**: Jede Einladung zeigt unübersehbar, ob der Verein nur vorfühlt oder dem Veranstalter schon zugesagt hat; Regeln unter „Vorabanfrage und fester Termin“ (Klaus, 27.12.2026) | Muss | 2 |
+| FA-726 | ✅ **Entscheiden**: Aus der Vorabanfrage wird mit einem Klick ein fester Termin oder eine Ablehnung. Antworten bleiben erhalten, alle Gefragten erfahren das Ergebnis | Muss | 2 |
+| FA-727 | ✅ **Einladung mit einem Klick zu Spielen**: Auswärtsturniere, eigene Turniere und Ligaspiele nutzen Antwort-Link, Kalenderdatei, Zustellwahl und Erinnerung aus FA-712 bis FA-724 | Muss | 2 |
+| FA-728 | ✅ **Kaderprüfung**: Mindest- und Wunschzahl für die ganze Mannschaft und je Position (z. B. Torwart 1), für einzelne Spiele abweichend; Regeln unter „Kader bei Spielen“ | Muss | 2 |
 
 ## Regeln (umgesetzt in I4)
 
@@ -215,10 +215,10 @@ Beispiel für ein Stück, Mindestzahl 2 und Wunschzahl 3 je Stimme:
 
 Datenmodell: [Architektur](../../architektur.md#einladungen-antwort-link-und-besetzungsprüfung-modul-7).
 
-## Vorabanfrage und fester Termin (geplant, UC-715)
+## Vorabanfrage und fester Termin (UC-715)
 
-Stand: 27.12.2026, spezifiziert, noch nichts gebaut. Anlass (Klaus, 27.12.2026): Es muss klar sein, ob erst geprüft wird, ob der Verein zusagen kann, oder ob der Termin gegenüber dem Veranstalter schon verbindlich ist.
-Die Regeln darunter sind Vorschläge.
+Stand: 27.12.2026, gebaut. Entschieden wird auf der Seite des Auswärtsturniers oder der Veranstaltung im Abschnitt „Zusage an den Veranstalter“. Anlass (Klaus, 27.12.2026): Es muss klar sein, ob erst geprüft wird, ob der Verein zusagen kann, oder ob der Termin gegenüber dem Veranstalter schon verbindlich ist.
+**Vorschlag, Klaus kann widersprechen:** die Regeln darunter im Einzelnen.
 
 | | Vorabanfrage | Fester Termin |
 | --- | --- | --- |
@@ -239,12 +239,15 @@ Die Regeln darunter sind Vorschläge.
   - Wer abgesagt hat, wird nicht noch einmal gefragt, kann aber über seinen Link doch zusagen. Wer nicht geantwortet hat, bekommt die Einladung zum festen Termin.
   - Haben sich Tag oder Beginn geändert, gelten die Antworten als offen, und alle werden neu gefragt (wie bei einer Verlegung).
 - **Ablehnen:** Der Termin ist abgesagt. Alle, die nicht abgesagt hatten, bekommen „Wir nehmen nicht teil“, auf beiden Wegen. Links zeigen das an und nehmen keine Antwort mehr, Mitfahrten enden, der Eintrag im Kalender-Abo verschwindet.
+- **Alte Links:** Wer in einer alten Mail „Ich könnte“ anklickt, nachdem der Verein zugesagt hat, sagt damit nicht zu. Die Seite zeigt den neuen Stand und fragt noch einmal.
 - **Doch wieder absagen:** Ein fester Termin wird nie wieder zur Vorabanfrage. Zieht der Verein zurück, sagt die Leitung ihn ab; das Programm erinnert daran, den Veranstalter zu informieren.
 
 **Abgrenzung zur Terminfindung** (UC-407): Die Umfrage klärt, *welcher* von mehreren Tagen passt. Die Vorabanfrage klärt zu *einem* vorgegebenen Termin, ob genug Leute können. Legt eine Umfrage den Tag fest und entsteht daraus ein Termin,
 lädt die Leitung ganz normal ein; Antworten aus der Umfrage werden nicht übernommen, weil sie zu mehreren Tagen „passt“ sagen konnten und anonym sein können.
 
-## Kader bei Spielen (geplant, UC-716)
+## Kader bei Spielen (UC-716)
+
+Stand: 27.12.2026, gebaut. Eingeladen wird unter „Einladen und Zusagen“ der Mannschaft; dort stehen auch die Zahl der Mannschaft und der Stand je Spiel. **Vorschlag, Klaus kann widersprechen:** die Regeln darunter im Einzelnen.
 
 - **Eine Grundlage:** Alle Spiele nutzen dieselbe Einladung, dieselbe Antwort und dieselbe Prüfung wie Proben und Aufführungen. Die eigene Einladungsmail der Auswärtsturniere (FA-1004) entfällt.
 - **Gezählt wird nur, wer zugesagt hat,** bei einer Vorabanfrage, wer könnte. Schweigen gilt nie als Zusage, auch wenn die Gruppe beim Training nur Abmeldungen verlangt.
@@ -252,5 +255,5 @@ lädt die Leitung ganz normal ein; Antworten aus der Umfrage werden nicht übern
   Ohne Positionen genügt die Zahl der Mannschaft. Kinder ohne Position zählen mit.
 - **Abweichung je Spiel:** Die Leitung kann die Zahl der Mannschaft für einen Termin ändern, z. B. beim Kleinfeldturnier.
 - **Kader:** Aufnehmen und Herausnehmen bleiben wie in UC-1002. Wer trotz Zusage nicht im Kader ist, zählt nicht. Betreuende zählen nicht zur Mannschaft.
-- **Ligaspiele** kommen aus der fremden Quelle. Verlegt die Liga ein Spiel, gelten Antworten als offen, und die Leitung bekommt den Vorschlag, neu zu fragen. ⚑ Beim Bau prüfen, ob ein Spiel nach dem erneuten Abruf derselbe Datensatz bleibt.
+- **Ligaspiele** kommen aus der fremden Quelle. Verlegt die Liga ein Spiel, gelten Antworten als offen, und die Leitung bekommt den Vorschlag, neu zu fragen. Von selbst geht dabei nichts an die Mannschaft. Ein Spiel bleibt beim erneuten Abruf derselbe Datensatz.
 - **Eigene Turniere:** Eingeladen wird je eigener Mannschaft im Turnier.

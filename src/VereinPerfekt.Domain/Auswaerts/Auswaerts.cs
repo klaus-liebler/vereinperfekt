@@ -9,7 +9,7 @@ namespace VereinPerfekt.Domain.Auswaerts;
 /// <summary>
 /// Teilnahme der eigenen Mannschaft an einem Turnier eines anderen Vereins (Modul 10, UC-1001): Programmpunkt einer fremden
 /// <see cref="Veranstaltungen.Veranstaltung"/> (Name, Ort, Tag, einladender Verein und eingeladene Mannschaft stehen dort). Die Übungsleitung
-/// stellt die Einladung ein und leitet sie an die Eltern weiter; die Eltern sagen je Kind zu oder ab.
+/// stellt die Einladung ein und fragt die Mannschaft (<see cref="Termine.Einladung"/>); ob der Verein schon zugesagt hat, sagt der <see cref="Termine.Terminstand"/>.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Auswaertsteilnahme : Arbeitsdatensatz
@@ -19,19 +19,11 @@ public class Auswaertsteilnahme : Arbeitsdatensatz
     /// <summary>Treffpunkt und Zeit zur Abfahrt, z. B. „Vereinsheim 8:15 Uhr“.</summary>
     public string? Treffpunkt { get; set; }
 
-    /// <summary>Bis wann Eltern zu- oder absagen sollen; danach ändert nur noch die Übungsleitung.</summary>
-    public DateTimeOffset? RueckmeldungBis { get; set; }
-
     /// <summary>Text der Einladung bzw. Hinweise der Übungsleitung (Kosten, Ausrüstung …).</summary>
     public string? Hinweis { get; set; }
 
     /// <summary>Wie der einladende Verein die Meldung erwartet (Link zum Meldeportal, Mailadresse, Formular).</summary>
     public string? Meldeweg { get; set; }
-
-    /// <summary>Vorgang, mit dem die Einladung zuletzt an die Eltern ging (leer = noch nicht weitergeleitet).</summary>
-    public Guid? WeitergeleitetDurchId { get; set; }
-
-    public Vorgang? WeitergeleitetDurch { get; set; }
 }
 
 public enum Fahrtrichtung

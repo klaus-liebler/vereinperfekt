@@ -144,7 +144,8 @@
 
     private static string Wer(Teilnahmeperson m) => m.Ich ? "Mich" : m.Name;
 
-    internal static string Text(Antwort? a, bool zusagepflicht) => a switch
+    /// <param name="vorab">Vorabanfrage: Niemand sagt fest zu (FA-725).</param>
+    internal static string Text(Antwort? a, bool zusagepflicht, bool vorab = false) => vorab ? a switch { Antwort.Zusage => "könnte", Antwort.Absage => "kann nicht", _ => "noch offen" } : a switch
     {
         Antwort.Absage => zusagepflicht ? "abgesagt" : "abgemeldet",
         Antwort.Zusage => zusagepflicht ? "zugesagt" : "dabei",

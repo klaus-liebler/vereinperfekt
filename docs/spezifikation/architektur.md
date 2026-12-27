@@ -470,15 +470,16 @@ Umgesetzt am 27.12.2026. Neu ist nur die kleine Tabelle `Zustellwunsch`; sonst w
 
 **Geprüft auf Doppeltes (27.12.2026):** „Kann übernehmen“ ist keine eigene Tabelle „Fähigkeit“, weil sie dieselben Angaben hätte wie `Besetzung` (Person, Posten, Stück). `Vertretungsanfrage` bleibt getrennt: Sie gibt der Vertretung der Leitung Rechte.
 
-### Vorabanfrage, Spiele und „antwortet selbst“ (geplant, FA-506, FA-725 bis FA-728)
+### Vorabanfrage, Spiele und „antwortet selbst“ (FA-506, FA-725 bis FA-728)
 
-Entwurf vom 27.12.2026, noch nichts gebaut.
+Gebaut am 27.12.2026.
 
 | Tabelle | Änderung |
 | --- | --- |
 | `Terminstand` (Ereignis, neu) | `VeranstaltungId`, Stand „angefragt“ oder „zugesagt“, beim Anfragen `EntscheidungBis`. Der letzte gilt, keine Zeile = fester Termin. Abgelehnt oder zurückgezogen = `Veranstaltung` beendet wie bisher |
 | `Selbstantwort` (bitemporal, neu) | je Kind der Zeitraum, in dem es selbst antwortet; wer es eingestellt hat, steht im Vorgang |
-| `Einladung` | weitere Ziele `AuswaertsteilnahmeId`, `TurniermannschaftId`, `FremdspielId`; `Mindestzahl` abweichend von der Gruppe |
+| `Einladung` | weitere Ziele `AuswaertsteilnahmeId`, `TurniermannschaftId`, `FremdspielId`; `AntwortenGelten`: Die Einladung zum festen Termin fragt nicht neu, bisherige Antworten zählen weiter |
+| `Kaderbedarf` (Arbeitsdaten, neu) | `Mindestzahl` und `Wunschzahl` nur für ein Spiel, höchstens eine Zeile je Spiel. Eigene Tabelle, weil die Zahl zum Spiel gehört und nicht zu einer von mehreren Einladungen |
 | `Rueckmeldung` | weitere Ziele `TurniermannschaftId`, `FremdspielId` |
 | `Gruppeneinstellung` | `Mindestzahl` und `Wunschzahl` der Mannschaft |
 | `Auswaertsteilnahme` | `RueckmeldungBis` und `WeitergeleitetDurchId` entfallen, beides steht an der `Einladung` |
@@ -487,7 +488,10 @@ Entwurf vom 27.12.2026, noch nichts gebaut.
 - **Gerechnet, nie gespeichert:** „zugesagt (aus Vorabanfrage)“ folgt daraus, dass die Antwort älter ist als der Stand „zugesagt“; ebenso ob der Kader vollständig ist.
 - **„Ich könnte“ ist keine neue Antwortart:** Gespeichert wird eine Zusage. Was sie bedeutet, sagt der Stand des Termins.
 - **Wer antworten darf** entscheidet weiter eine Stelle; Zu- und Absagen bekommen dort eine eigene Prüfung, damit „antwortet selbst“ nicht auch Mitfahrten, Schichten oder Beiträge öffnet (heute nutzen sie alle `VertreteneAsync`).
-- **Beim Bau zuerst in coreperfect prüfen** (WK-1604): Kalenderstatus „vorläufig“ und „bestätigt“ in der Kalenderausgabe und die Ein-Klick-Antwort mit anderen Beschriftungen.
+- **In coreperfect:** Kalenderstatus „vorläufig“ und „bestätigt“ (`Kalendertermin.Fest`, WK-1125). Die Ein-Klick-Antwort passt unverändert, nur die Beschriftungen sind andere.
+
+**Normalformen (27.12.2026, nach dem Bau):** `Terminstand.EntscheidungBis` hängt nur am Eintrag „angefragt“ und ist sonst leer (Prüfregel in der Datenbank). `Einladung.EinheitId` folgt bei Spielen aus dem Ziel, bleibt aber wie bei Proben, damit alle Einladungen gleich gelesen werden.
+Ob der Kader vollständig ist, wer schon vor der Zusage geantwortet hat und ob ein Kind alt genug ist, wird gerechnet und nie gespeichert.
 
 ## Instandhaltung von Räumen und Gegenständen (Modul 7 und 16)
 

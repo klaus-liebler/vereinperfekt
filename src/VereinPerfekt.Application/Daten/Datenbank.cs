@@ -345,17 +345,25 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Raumsperre>().ToTable(t => t.HasCheckConstraint("Raumsperre_Zeitraum", "\"Von\" <= \"Bis\""));
         builder.Entity<Domain.Termine.Rueckmeldung>().ToTable(t => t.HasCheckConstraint("Rueckmeldung_Bezug",
             """
-            num_nonnulls("AuswaertsteilnahmeId", "GruppenterminId", "VeranstaltungId", "ProgrammpunktId") = 1
+            num_nonnulls("AuswaertsteilnahmeId", "GruppenterminId", "VeranstaltungId", "ProgrammpunktId", "TurniermannschaftId", "FremdspielId") = 1
             AND ("Mitgebracht" = 0 OR ("VeranstaltungId" IS NOT NULL AND "Antwort" = 'Zusage' AND "Mitgebracht" BETWEEN 1 AND 5))
             """));
         builder.Entity<Domain.Termine.Einladung>().HasIndex(e => new { e.VeranstaltungId, e.EinheitId }).IsUnique().HasFilter("\"VeranstaltungId\" IS NOT NULL");
         builder.Entity<Domain.Termine.Einladung>().ToTable(t => t.HasCheckConstraint("Einladung_WenWozu",
             """
-            num_nonnulls("VeranstaltungId", "GruppenterminId", "ProgrammpunktId") = 1 AND num_nonnulls("EinheitId", "PersonId") = 1
+            num_nonnulls("VeranstaltungId", "GruppenterminId", "ProgrammpunktId", "AuswaertsteilnahmeId", "TurniermannschaftId", "FremdspielId") = 1 AND num_nonnulls("EinheitId", "PersonId") = 1
             AND ("PersonId" IS NOT NULL) = ("BesetzungspostenId" IS NOT NULL) AND ("PersonId" IS NULL OR "VeranstaltungId" IS NULL)
             """));
         builder.Entity<Domain.Termine.Gruppeneinstellung>().ToTable(t => t.HasCheckConstraint("Gruppeneinstellung_Einladen",
             $"\"EinladenTageVorher\" BETWEEN 1 AND {Domain.Termine.Einladungsregeln.VorherHoechstens}"));
+        builder.Entity<Domain.Termine.Gruppeneinstellung>().ToTable(t => t.HasCheckConstraint("Gruppeneinstellung_Kader",
+            $"\"Mindestzahl\" BETWEEN 1 AND {Domain.Termine.Einladungsregeln.KaderHoechstens} AND (\"Wunschzahl\" IS NULL OR (\"Mindestzahl\" IS NOT NULL AND \"Wunschzahl\" BETWEEN \"Mindestzahl\" AND {Domain.Termine.Einladungsregeln.KaderHoechstens}))"));
+        builder.Entity<Domain.Termine.Terminstand>().ToTable(t => t.HasCheckConstraint("Terminstand_Entscheidung", "(\"Stand\" = 'Angefragt') = (\"EntscheidungBis\" IS NOT NULL)"));
+        builder.Entity<Domain.Termine.Kaderbedarf>().ToTable(t => t.HasCheckConstraint("Kaderbedarf_Bezug",
+            $"num_nonnulls(\"AuswaertsteilnahmeId\", \"TurniermannschaftId\", \"FremdspielId\") = 1 AND \"Mindestzahl\" BETWEEN 1 AND {Domain.Termine.Einladungsregeln.KaderHoechstens} AND \"Wunschzahl\" BETWEEN \"Mindestzahl\" AND {Domain.Termine.Einladungsregeln.KaderHoechstens}"));
+        builder.Entity<Domain.Termine.Kaderbedarf>().HasIndex(k => k.AuswaertsteilnahmeId).IsUnique();
+        builder.Entity<Domain.Termine.Kaderbedarf>().HasIndex(k => k.TurniermannschaftId).IsUnique();
+        builder.Entity<Domain.Termine.Kaderbedarf>().HasIndex(k => k.FremdspielId).IsUnique();
         builder.Entity<Domain.Kommunikation.Zustellwunsch>().HasIndex(w => w.PersonId).IsUnique();
         builder.Entity<Domain.Termine.Gast>().ToTable(t => t.HasCheckConstraint("Gast_Herkunft",
             "(\"MitgliedsantragId\" IS NULL) <> (\"Name\" IS NULL) AND (\"MitgliedsantragId\" IS NULL OR \"Telefon\" IS NULL)"));

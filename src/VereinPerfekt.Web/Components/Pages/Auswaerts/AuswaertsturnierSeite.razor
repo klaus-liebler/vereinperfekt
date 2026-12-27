@@ -6,7 +6,10 @@
 @using VereinPerfekt.Domain.Auswaerts
 @using VereinPerfekt.Domain.Termine
 @using VereinPerfekt.Application.Fremdergebnisse
+@using VereinPerfekt.Application.Termine
 @inject AuswaertsDienst Dienst
+@inject AntwortDienst Antwortend
+@inject ZusagenDienst Zusagen
 @inject FremdergebnisDienst Ergebnisse
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -19,7 +22,7 @@
     {
         @if (a.Leitend)
         {
-            <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.WeiterleitenAsync(Id))">@(a.WeitergeleitetAm is null ? "An die Eltern weiterleiten" : "Erneut an die Eltern schicken")</button>
+            <a class="@(a.EingeladenAm is null ? "knopf" : null)" href="@($"training/zusagen/{a.Ziel.EinheitId}/{a.Ziel.Schluesseltext}")">@(a.EingeladenAm is null ? a.Ziel.Vorab ? "Mannschaft fragen" : "Mannschaft einladen" : "Einladung und Kaderprüfung")</a>
         }
         @if (ergebnisse is { } erg)
         {
@@ -42,15 +45,18 @@
         <dt>Eingeladen von</dt><dd>@a.Veranstalter</dd>
         <dt>Wann und wo</dt><dd>@a.Datum.ToString("dddd, dd.MM.yyyy", Kultur)@(a.Beginn is { } b ? $" ab {b:HH:mm} Uhr" : "") · @a.Ort</dd>
         @if (a.Treffpunkt is { } t) { <dt>Treffpunkt</dt><dd>@t</dd> }
-        @if (a.RueckmeldungBis is { } bis) { <dt>Rückmeldung bis</dt><dd>@Vereinszeit.Lokal(bis).ToString("dddd, dd.MM. HH:mm", Kultur) Uhr</dd> }
+        @if (stand is null && a.Ziel.Lage is { } lage) { <dt>Stand</dt><dd>@(a.Ziel.Ausfall ?? lage.Satz)</dd> }
+        @if (a.AntwortBis is { } bis) { <dt>Antwort erbeten</dt><dd>bis @bis.ToString("dddd, dd.MM.yyyy", Kultur)</dd> }
         @if (a.Hinweis is { } h) { <dt>Hinweise</dt><dd>@h</dd> }
         @if (a.Meldeweg is { } mw) { <dt>Meldung beim Verein</dt><dd>@mw</dd> }
-        @if (a.WeitergeleitetAm is { } w) { <dt>An die Eltern</dt><dd>zuletzt am @Vereinszeit.Lokal(w).ToString("dd.MM. HH:mm") Uhr</dd> }
+        @if (a.EingeladenAm is { } w) { <dt>@(a.Ziel.Vorab ? "Gefragt" : "Eingeladen")</dt><dd>zuletzt am @Vereinszeit.Lokal(w).ToString("dd.MM. HH:mm") Uhr</dd> }
     </dl>
+
+    @if (stand is { } s) { <Terminstandanzeige Stand="s" Aktion="AusfuehrenAsync" Auswaerts Meldeweg="@a.Meldeweg" Wer="@a.Mannschaft" /> }
 
     @if (a.Leitend)
     {
-        <Abschnitt Titel="@($"Rückmeldungen: {a.Zusagen} Zusage(n), {a.Absagen} Absage(n), {a.Offen} offen")" Kennung="rueckmeldung" Hinweis="@(a.RueckmeldungOffen.Erlaubt ? null : a.RueckmeldungOffen.Erklaerung)">
+        <Abschnitt Titel="@(a.Ziel.Vorab ? $"Rückmeldungen: {a.Zusagen} könnten, {a.Absagen} können nicht, {a.Offen} offen" : $"Rückmeldungen: {a.Zusagen} Zusage(n), {a.Absagen} Absage(n), {a.Offen} offen")" Kennung="rueckmeldung" Hinweis="@(a.RueckmeldungOffen.Erlaubt ? null : a.RueckmeldungOffen.Erklaerung)">
             <Datentabelle Bezeichnung="Rückmeldungen" Zeilen="Mitglieder" Schluessel="p => p.PersonId" Kennung="r" Platzhalter="Name" Aktionen="Antwortaktionen">
                 <Spalten>
                     <Spalte Titel="Name" Wert="p => p.Name" Haupt Vertraulich />
@@ -62,8 +68,8 @@
                         @if (p.DarfAntworten)
                         {
                             <Aktionsmenue Beschriftung="@($"Rückmeldung für {p.Name}")">
-                                <button type="button" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Zusage)">Kommt mit</button>
-                                <button type="button" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Absage)">Kommt nicht mit</button>
+                                <button type="button" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Zusage)">@Ja</button>
+                                <button type="button" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Absage)">@Nein</button>
                                 <button type="button" @onclick="() => { antwortFuer = p; bemerkung = p.Bemerkung; }">Mit Hinweis …</button>
                             </Aktionsmenue>
                         }
@@ -143,8 +149,8 @@
                         {
                             <div class="antwort">
                                 <label>Hinweis (optional) <input @bind="e.Bemerkung" maxlength="200" placeholder="z. B. erst ab 11 Uhr" /></label>
-                                <button type="button" class="knopf" aria-label="@($"{p.Name} kommt mit")" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Zusage)">kommt mit</button>
-                                <button type="button" class="leise" aria-label="@($"{p.Name} kommt nicht mit")" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Absage)">kommt nicht mit</button>
+                                <button type="button" class="knopf" aria-label="@($"{p.Name}: {Ja}")" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Zusage)">@Ja</button>
+                                <button type="button" class="leise" aria-label="@($"{p.Name}: {Nein}")" @onclick="() => AntwortenAsync(p.PersonId, Antwort.Absage)">@Nein</button>
                             </div>
                         }
                     </li>
@@ -248,8 +254,8 @@
     @if (antwortFuer is { } af)
     {
         <Dialogfenster @key="af.PersonId" Titel="@($"Rückmeldung für {af.Name}")" Offen Geschlossen="() => antwortFuer = null">
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AntwortenAsync(Id, af.PersonId, antwort, bemerkung))" @onsubmit:preventDefault>
-                <label>Antwort <select @bind="antwort"><option value="@Antwort.Zusage">kommt mit</option><option value="@Antwort.Absage">kommt nicht mit</option></select></label>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Antwortend.AngemeldetAsync(Id, af.PersonId, antwort, bemerkung))" @onsubmit:preventDefault>
+                <label>Antwort <select @bind="antwort"><option value="@Antwort.Zusage">@Ja</option><option value="@Antwort.Absage">@Nein</option></select></label>
                 <label>Hinweis (optional) <input @bind="bemerkung" maxlength="200" placeholder="z. B. erst ab 11 Uhr" /></label>
                 <button type="submit">Speichern</button>
             </form>
@@ -274,6 +280,7 @@
     [Parameter] public Guid Id { get; set; }
 
     private AuswaertsAnsicht? a;
+    private Vorabansicht? stand;
     private string? kopiert, bemerkung, position;
     private IReadOnlyList<(Guid PersonId, string Name, Kaderrolle Rolle)> kandidaten = [];
     private readonly Wettbewerbsentwurf leer = new(null, "", null, VereinPerfekt.Domain.Fremdergebnisse.Ergebnisquelle.Einfuegen, null);
@@ -299,8 +306,8 @@
 
     private RenderFragment<Tabellenauswahl<Teilnehmerzeile>> Antwortaktionen => w =>
         @<text>
-            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.AntwortenAsync(Id, id, Antwort.Zusage, null), n => $"Zusage eingetragen: {n}."))">Kommt mit</button>
-            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.AntwortenAsync(Id, id, Antwort.Absage, null), n => $"Absage eingetragen: {n}."))">Kommt nicht mit</button>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Antwortend.AngemeldetAsync(Id, id, Antwort.Zusage), n => $"„{Ja}“ eingetragen: {n}."))">@Ja</button>
+            <button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Antwortend.AngemeldetAsync(Id, id, Antwort.Absage), n => $"„{Nein}“ eingetragen: {n}."))">@Nein</button>
         </text>;
 
     private RenderFragment<Tabellenauswahl<Teilnehmerzeile>> Kaderaktionen => w =>
@@ -312,7 +319,9 @@
 
     protected override async Task LadenAsync()
     {
-        a = await Dienst.AnsichtAsync(Id);
+        var neu = await Dienst.AnsichtAsync(Id);
+        stand = neu.Leitend ? await Zusagen.VorabansichtAsync(neu.VeranstaltungId) : null;
+        a = neu;
         ergebnisse = await Ergebnisse.ZuAuswaertsAsync(Id);
         if (geladen != Id)
         {
@@ -332,7 +341,11 @@
         }
     }
 
-    private static string Antworttext(Teilnehmerzeile p) => p.Antwort is { } an ? Anzeige.Text(an) : "noch offen";
+    private string Antworttext(Teilnehmerzeile p) => Terminteilnahme.Text(p.Antwort, true, a?.Ziel.Vorab == true);
+
+    private string Ja => a?.Ziel.Vorab == true ? "könnte" : "kommt mit";
+
+    private string Nein => a?.Ziel.Vorab == true ? "kann nicht" : "kommt nicht mit";
 
     private AntwortEingabe Eingabe(Guid p) => antworten.TryGetValue(p, out var e) ? e : antworten[p] = new AntwortEingabe();
 
@@ -372,7 +385,7 @@
 
     private async Task AntwortenAsync(Guid kind, Antwort wie)
     {
-        if (await AusfuehrenAsync(() => Dienst.AntwortenAsync(Id, kind, wie, Eingabe(kind).Bemerkung)))
+        if (await AusfuehrenAsync(() => Antwortend.AngemeldetAsync(Id, kind, wie, Eingabe(kind).Bemerkung)))
         {
             Eingabe(kind).Bemerkung = null;
         }

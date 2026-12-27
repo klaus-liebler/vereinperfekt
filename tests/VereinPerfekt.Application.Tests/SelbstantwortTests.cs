@@ -27,12 +27,15 @@ public partial class AntwortTests
         var (jonas, anna, kerstin, ute) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "anna.brinkmann"), await AlsAsync(db, "kerstin.overbeck"), await AlsAsync(db, "ute.hoffmann"));
         var (mats, gast) = (await KindAsync(db, "Mats"), await AlsAsync(db, null));
 
+        // Vorgabe: ab 12 Jahren, und ohne Erklärung der Eltern antworten nur sie, egal wie alt das Kind ist
+        Domain.Verein.Profilvorlage.Fuer(Vereinsart.Sport).SelbstantwortAb.ShouldBe(12);
         // Mats ist neun: erst ab dem Alter im Vereinsprofil
         var stand = (await Selbst(db, anna.Ich).MeineKinderAsync(A)).Single(k => k.KindId == mats);
         (stand.Aktiv, stand.Einschalten.Grundcode).ShouldBe((false, "ZU_JUNG"));
         (await GrundcodeAsync(() => Selbst(db, anna.Ich).SetzenAsync(mats, true, A))).ShouldBe("ZU_JUNG");
         await new VereinsprofilDienst(db, new FesteAusfuehrung(ute.Ich), new LaufendeZeit(Um(Heute))).AendernAsync(Vereinsart.Sport, 16, null, null, null, Heute, selbstantwortAb: 9, abbruch: A);
         (await GrundcodeAsync(() => Selbst(db, kerstin.Ich).SetzenAsync(mats, true, A))).ShouldBe("KEINE_BEFUGNIS");
+        (await t.Auswaerts(db, mats).AntwortendAsync(mats, A)).ShouldBeEmpty();
         (await Selbst(db, anna.Ich).SetzenAsync(mats, true, A)).Meldung.ShouldContain("antwortet ab jetzt selbst");
         // Das andere Elternteil und das Kind erfahren es
         (await db.Q<Postausgangseintrag>().Where(e => e.Anlass == "Familie").Select(e => e.EmpfaengerPersonId!.Value).ToListAsync(A)).ShouldBe([jonas.Ich, mats], ignoreOrder: true);

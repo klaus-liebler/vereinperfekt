@@ -71,6 +71,11 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             throw new FachlicherFehler("EINHEIT_UNGUELTIG", "Einladen können Sie die veranstaltende Einheit und ihre Gruppen.");
         }
 
+        if ((await Termine.Terminstaende.LadenAsync(db, [veranstaltungId], abbruch)).GetValueOrDefault(veranstaltungId)?.Stand == Terminzusage.Angefragt)
+        {
+            throw new FachlicherFehler("VORABANFRAGE", "Dieser Termin ist noch eine Vorabanfrage. Bitte erst entscheiden, ob wir teilnehmen, dann einladen.");
+        }
+
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync($"Einladung:{veranstaltungId}", abbruch);
         var schon = await db.Q<Einladung>().Where(e => e.VeranstaltungId == veranstaltungId).Select(e => e.EinheitId!.Value).ToListAsync(abbruch);

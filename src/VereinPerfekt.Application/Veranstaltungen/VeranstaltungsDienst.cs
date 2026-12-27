@@ -252,13 +252,19 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     {
         var v = await ZumLeitenAsync(id, abbruch);
         (await AbsagenDarfAsync(v, abbruch)).Sicherstellen();
+        var lage = (await Termine.Terminstaende.LadenAsync(db, [id], abbruch)).GetValueOrDefault(id);
+        if (lage?.Stand == Domain.Termine.Terminzusage.Angefragt)
+        {
+            throw new FachlicherFehler("VORABANFRAGE", "Das ist noch eine Vorabanfrage. Bitte dort „Nicht teilnehmen“ wählen, dann bekommen alle Gefragten Bescheid.");
+        }
+
         grund = VersammlungsDienst.Kurz(grund, "Bitte einen Grund angeben, die Helfer lesen ihn");
         var vorgang = db.NeuerVorgang("Veranstaltung abgesagt", ausfuehrung, zeit, grund);
         v.BeendetVon(vorgang);
         var helfer = await SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, v, $"Abgesagt: {v.Name}", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} fällt aus, Ihre Schicht entfällt. Grund: {grund}", abbruch);
         var gaeste = await BestellDienst.AlleBenachrichtigenAsync(db, postausgang, vorgang, v.Id, $"Abgesagt: {v.Name}", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} fällt leider aus. Grund: {grund}\n\nWie es mit schon gezahltem Geld weitergeht, sagt Ihnen der Verein.", abbruch);
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(gaeste > 0 ? $" Gäste benachrichtigt: {gaeste}." : "")}", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
+        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(gaeste > 0 ? $" Gäste benachrichtigt: {gaeste}." : "")}{(lage is null ? "" : " Bitte auch dem Veranstalter absagen.")}", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
     }
 
     private async Task<Freigabe> AendernDarfAsync(Veranstaltung v, CancellationToken abbruch) =>
@@ -267,7 +273,7 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
             : await db.Q<Spiel>().AnyAsync(s => db.Q<Turnier>().Any(t => t.Id == s.TurnierId && t.VeranstaltungId == v.Id), abbruch)
                 ? Freigabe.Nein("SPIELPLAN_STEHT", "Das Turnier ist schon ausgelost, der Spielplan hängt an Tag und Uhrzeit.") : Freigabe.Ja;
 
-    private async Task<Freigabe> AbsagenDarfAsync(Veranstaltung v, CancellationToken abbruch) =>
+    internal async Task<Freigabe> AbsagenDarfAsync(Veranstaltung v, CancellationToken abbruch) =>
         v.Datum < Heute ? Freigabe.Nein("VORBEI", "Die Veranstaltung ist vorbei.")
             : await db.Q<Versammlung>().AnyAsync(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null, abbruch) ? Freigabe.Nein("VERSAMMLUNG", "Sagen Sie zuerst die Versammlung ab, die Eingeladenen bekommen dann Bescheid.")
             : await db.Q<Turnier>().AnyAsync(t => t.VeranstaltungId == v.Id, abbruch) ? Freigabe.Nein("TURNIER", "Zu dieser Veranstaltung gehört ein Turnier. Das lässt sich noch nicht absagen.") : Freigabe.Ja;

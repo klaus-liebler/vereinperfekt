@@ -26,8 +26,8 @@ public sealed record Antworttermin(Guid EinladungId, Einladungsziel Ziel, string
 public sealed record Antwortseite(string? Fuer, Antworttermin Termin, IReadOnlyList<Antworttermin> Weitere);
 
 /// <summary>
-/// Beantwortet Einladungen zu Proben und Aufführungen über den persönlichen Link, ohne Anmeldung (UC-711, FA-713 bis FA-716). Der Link zeigt nur diese Person und die Termine ihrer Einladung.
-/// Rechte werden bei jedem Aufruf neu geprüft. Aufführungen lassen sich auch angemeldet beantworten.
+/// Beantwortet Einladungen zu Proben, Aufführungen, Turnieren und Spielen über den persönlichen Link, ohne Anmeldung (UC-711, UC-716, FA-713 bis FA-716). Der Link zeigt nur diese Person und die Termine ihrer Einladung.
+/// Rechte werden bei jedem Aufruf neu geprüft. Angemeldet geht dasselbe über <see cref="AngemeldetAsync"/>, außer für Proben (<see cref="AnwesenheitDienst"/>).
 /// </summary>
 public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, AuswaertsDienst auswaerts, AnwesenheitDienst anwesenheit, TurnierDienst turniere, Postausgang postausgang)
 {
@@ -55,7 +55,7 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             var r = letzte.GetValueOrDefault((Ziel(t.Ziel), z.Person));
             var rolle = t.Einladung.BesetzungspostenId is { } p ? postennamen.GetValueOrDefault(p) : rollen[t.Ziel.EinheitId];
             return new Antworttermin(t.Einladung.Id, t.Ziel, string.IsNullOrEmpty(rolle) ? null : rolle, t.Einladung.Text.Length > 0 ? t.Einladung.Text : null, t.Einladung.AntwortBis, r?.Antwort,
-                r is { Antwort: null }, r?.Bemerkung, Moeglich(t.Ziel));
+                r is { Antwort: null, DirektAusMail: true }, r?.Bemerkung, Moeglich(t.Ziel));
         }).ToList();
         var fuer = z.Link.PersonId == z.Person ? null
             : await db.Gueltig<Personenname>(Heute).Where(n => n.PersonId == z.Person).Select(n => n.Rufname ?? n.Vorname).FirstOrDefaultAsync(abbruch);
@@ -77,7 +77,13 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
             Moeglich(t.Ziel).Sicherstellen();
             var letzte = (await Rueckmeldungen.LetzteJeZielAsync(db, [Ziel(t.Ziel)], abbruch)).GetValueOrDefault((Ziel(t.Ziel), z.Person));
-            var folge = Sofortantwort.Folge(antwort, letzte is null ? null : new Antwortstand<Antwort>(letzte.Antwort, letzte.Vorgang.Zeitpunkt, letzte.DirektAusMail), direktAusMail, zeit.GetUtcNow());
+            if (direktAusMail && antwort == Antwort.Zusage && letzte?.Antwort != Antwort.Zusage && t.Ziel.Lage?.ZugesagtAm > t.Einladung.Vorgang.Zeitpunkt)
+            {
+                return letzte?.Antwort;   // „Ich könnte“ aus der alten Vorabanfrage ist keine Zusage zum festen Termin; die Seite fragt neu
+            }
+
+            // Von der Automatik wieder geöffnet (Spiel verlegt): wie noch nicht beantwortet
+            var folge = Sofortantwort.Folge(antwort, letzte is null or { Antwort: null, DirektAusMail: false } ? null : new Antwortstand<Antwort>(letzte.Antwort, letzte.Vorgang.Zeitpunkt, letzte.DirektAusMail), direktAusMail, zeit.GetUtcNow());
             if (folge == Antwortfolge.Unveraendert)
             {
                 return letzte?.Antwort;
@@ -138,38 +144,53 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         Moeglich(t.Ziel).Sicherstellen();
-        var beschreibung = string.Join("\n", new[] { t.Ziel.Inhalt.Count > 0 ? $"Es geht um: {string.Join(", ", t.Ziel.Inhalt)}" : null, t.Ziel.Barrierefreiheit is { } b ? $"Barrierefreiheit: {b}" : null }.OfType<string>());
-        return Kalenderdatei.Erzeugen(t.Ziel.Titel, [new(t.Ziel.Kennung, $"{t.Ziel.Titel} {t.Ziel.Gruppe}", t.Ziel.Datum, t.Ziel.Beginn, t.Ziel.Ort.Length > 0 ? t.Ziel.Ort : null, beschreibung.Length > 0 ? beschreibung : null, t.Ziel.Ende)],
+        if (t.Ziel.Vorab)
+        {
+            throw new FachlicherFehler("NOCH_NICHT_FEST", "Der Termin steht noch nicht fest. Eine Kalenderdatei gibt es, sobald der Verein zugesagt hat.");
+        }
+
+        var beschreibung = string.Join("\n", new[] { t.Ziel.Treffpunkt is { } treff ? $"Treffpunkt: {treff}" : null, t.Ziel.Inhalt.Count > 0 ? $"Es geht um: {string.Join(", ", t.Ziel.Inhalt)}" : null, t.Ziel.Barrierefreiheit is { } b ? $"Barrierefreiheit: {b}" : null }.OfType<string>());
+        return Kalenderdatei.Erzeugen(t.Ziel.Titel, [new(t.Ziel.Kennung, $"{t.Ziel.Titel} {t.Ziel.Gruppe}", t.Ziel.Datum, t.Ziel.Beginn, t.Ziel.Ort.Length > 0 ? t.Ziel.Ort : null, beschreibung.Length > 0 ? beschreibung : null, t.Ziel.Ende, t.Ziel.Lage is null ? null : true)],
             zeit.GetUtcNow());
     }
 
     // ---------- Angemeldet ----------
 
-    /// <summary>Antwort zu einer Aufführung für sich, für Vertretene oder als Leitung für jemanden aus der Gruppe.</summary>
-    public async Task<NaechsteSchritte> AuffuehrungAsync(Guid programmpunktId, Guid personId, Antwort antwort, string? bemerkung = null, CancellationToken abbruch = default, Guid? abwesenheit = null, Automatikauftrag? auftrag = null)
+    /// <summary>
+    /// Antwort zu einer Aufführung, einem Turnier oder Ligaspiel für sich, für Vertretene oder als Leitung für jemanden aus der Gruppe. Zu Auswärtsturnieren geht das auch, bevor die Leitung einlädt.
+    /// </summary>
+    /// <param name="zielId">Programmpunkt, Auswärtsteilnahme, eigene Turniermannschaft oder Ligaspiel.</param>
+    public async Task<NaechsteSchritte> AngemeldetAsync(Guid zielId, Guid personId, Antwort antwort, string? bemerkung = null, CancellationToken abbruch = default, Guid? abwesenheit = null, Automatikauftrag? auftrag = null)
     {
         Gueltig(antwort);
         var ich = Automatikauftrag.Handelnd(ausfuehrung, auftrag);
         var ziel = await UnterSperreAsync(async () =>
         {
-            var einladungen = await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Where(e => e.ProgrammpunktId == programmpunktId).OrderByDescending(e => e.Vorgang.Zeitpunkt).ToListAsync(abbruch);
+            var einladungen = await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Zu([zielId]).OrderByDescending(e => e.Vorgang.Zeitpunkt).ToListAsync(abbruch);
             var ziele = await Einladungsziele.FuerAsync(db, Heute, einladungen, abbruch);
             var vertreten = (await auswaerts.AntwortendAsync(ich, abbruch)).Contains(personId);
-            foreach (var e in einladungen.Where(e => ziele.ContainsKey(e.Id)))
+            var moeglich = einladungen.Where(e => ziele.ContainsKey(e.Id)).Select(e => (Einladung: (Einladung?)e, Ziel: ziele[e.Id])).ToList();
+            if (moeglich.Count == 0)
             {
-                var z = ziele[e.Id];
-                if ((e.PersonId ?? personId) != personId || (e.PersonId is null && !(await Einladungsziele.EingeladeneAsync(db, Heute, z, abbruch)).Contains(personId))
-                    || !(vertreten || personId == ich || (await Terminplanlader.DarfLeitenAsync(turniere, z.EinheitId, abbruch)).Erlaubt))
+                moeglich.AddRange((await Einladungsziele.SpieleAsync(db, Heute, [zielId], abbruch)).Where(z => z.Art == Zielart.Auswaertsturnier).Select(z => ((Einladung?)null, z)));
+            }
+
+            foreach (var (e, z) in moeglich)
+            {
+                var leitend = (await Terminplanlader.DarfLeitenAsync(turniere, z.EinheitId, abbruch)).Erlaubt;
+                var gefragt = e?.PersonId is { } aushilfe ? aushilfe == personId : (await Einladungsziele.EingeladeneAsync(db, Heute, z, abbruch)).Contains(personId)
+                    || (leitend && await db.Q<Domain.Turniere.Kadereintrag>().AnyAsync(k => k.AuswaertsteilnahmeId == zielId && k.PersonId == personId, abbruch));
+                if (!gefragt || !(vertreten || (e?.PersonId is not null && personId == ich) || leitend))
                 {
                     continue;
                 }
 
                 Moeglich(z).Sicherstellen();
-                var letzte = (await Rueckmeldungen.LetzteJeZielAsync(db, [programmpunktId], abbruch)).GetValueOrDefault((programmpunktId, personId));
+                var letzte = (await Rueckmeldungen.LetzteJeZielAsync(db, [zielId], abbruch)).GetValueOrDefault((zielId, personId));
                 var text = bemerkung is null ? letzte?.Bemerkung : Hinweistext(bemerkung);
                 if (letzte?.Antwort != antwort || letzte.Bemerkung != text)
                 {
-                    await EintragenAsync(z, e.AntwortBis, personId, antwort, text, false, letzte, Automatikauftrag.Vorgang(db, "Rückmeldung zu einer Aufführung", ausfuehrung, auftrag, zeit), ich, abwesenheit, abbruch);
+                    await EintragenAsync(z, e?.AntwortBis ?? z.Datum, personId, antwort, text, false, letzte, Automatikauftrag.Vorgang(db, "Rückmeldung zu einem Termin", ausfuehrung, auftrag, zeit), ich, abwesenheit, abbruch);
                 }
 
                 return z;
@@ -177,12 +198,18 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
             throw new FachlicherFehler("NICHT_EINGELADEN", "Für diese Person gibt es hier keine Einladung, die Sie beantworten können.");
         }, abbruch);
-        return NaechsteSchritte.Mit($"{(antwort == Antwort.Zusage ? "Zugesagt" : "Abgesagt")}: {ziel.Titel}, {ziel.Kurz}.", new Folgeschritt("Nächste Termine", "/", true));
+        if (ziel.Vorab)
+        {
+            return NaechsteSchritte.Mit($"Notiert, {(antwort == Antwort.Zusage ? "es würde gehen" : "es geht nicht")}: {ziel.Titel}, {ziel.Kurz}. Der Verein sagt Bescheid, sobald er entschieden hat.", new Folgeschritt("Nächste Termine", "/", true));
+        }
+
+        return NaechsteSchritte.Mit($"{(antwort == Antwort.Zusage ? "Zugesagt" : "Abgesagt")}: {ziel.Titel}, {ziel.Kurz}.",
+            ziel.Art == Zielart.Auswaertsturnier && antwort == Antwort.Zusage ? new Folgeschritt("Mitfahrgelegenheit anbieten oder suchen", $"{ziel.Link}#mitfahren", true) : new Folgeschritt("Nächste Termine", "/", true));
     }
 
     // ---------- Gemeinsames ----------
 
-    private static Guid Ziel(Einladungsziel z) => z.ProgrammpunktId ?? z.GruppenterminId!.Value;
+    private static Guid Ziel(Einladungsziel z) => z.Id!.Value;
 
     private static void Gueltig(Antwort antwort)
     {
@@ -195,8 +222,10 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     private static string? Hinweistext(string? hinweis) => string.IsNullOrWhiteSpace(hinweis) ? null : hinweis.Trim() is { Length: <= HinweisHoechstens } t ? t
         : throw new FachlicherFehler("HINWEIS_ZU_LANG", $"Der Hinweis hat höchstens {HinweisHoechstens} Zeichen.");
 
-    private Freigabe Moeglich(Einladungsziel z) =>
-        z.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", "Dieser Termin fällt aus.")
+    private Freigabe Moeglich(Einladungsziel z) => Moeglich(z, zeit);
+
+    internal static Freigabe Moeglich(Einladungsziel z, TimeProvider zeit) =>
+        z.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", z.Abgelehnt ? "Wir nehmen nicht teil." : "Dieser Termin fällt aus.")
         : Vereinszeit.Lokal(zeit.GetUtcNow()) >= z.BeginntAm ? Freigabe.Nein("BEGONNEN", "Dieser Termin hat schon begonnen. Antworten sind nicht mehr möglich.") : Freigabe.Ja;
 
     /// <summary>Eine Antwort für alles, was nicht (mehr) gilt: Wer Codes rät, erfährt nichts.</summary>
@@ -215,7 +244,7 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var link = await db.Q<Zugangslink>().AsNoTracking().FirstOrDefaultAsync(l => l.CodeHash == hash && l.Art == Zugangslinkart.Antwort && l.BeendetDurchId == null, abbruch) ?? throw Ungueltig();
         var (ich, person) = (link.PersonId!.Value, link.FuerPersonId!.Value);
         var vorgang = await db.Q<Einladung>().Where(e => e.Id == link.EinladungId).Select(e => e.VorgangId).FirstAsync(abbruch);
-        var einladungen = await db.Q<Einladung>().AsNoTracking().Where(e => e.VorgangId == vorgang && e.VeranstaltungId == null && (e.PersonId == null || e.PersonId == person)).ToListAsync(abbruch);
+        var einladungen = await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Where(e => e.VorgangId == vorgang && e.VeranstaltungId == null && (e.PersonId == null || e.PersonId == person)).ToListAsync(abbruch);
         // Aushilfen antworten für sich selbst; sonst gilt, was auch angemeldet gälte (Austritt, Ende der Befugnis, Sperre)
         var vertreten = (await auswaerts.AntwortendAsync(ich, abbruch)).Contains(person);
         var ziele = await Einladungsziele.FuerAsync(db, Heute, einladungen, abbruch);
@@ -234,10 +263,7 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     /// <summary>Speichert die Antwort und löst aus, was daran hängt; <paramref name="antwort"/> leer = Frage wieder offen.</summary>
     private async Task EintragenAsync(Einladungsziel ziel, DateOnly antwortBis, Guid person, Antwort? antwort, string? bemerkung, bool direkt, Rueckmeldung? letzte, Vorgang vorgang, Guid ich, Guid? abwesenheit, CancellationToken abbruch)
     {
-        var r = new Rueckmeldung
-        {
-            GruppenterminId = ziel.GruppenterminId, ProgrammpunktId = ziel.ProgrammpunktId, PersonId = person, Antwort = antwort, Bemerkung = bemerkung, DirektAusMail = direkt, AbwesenheitId = abwesenheit,
-        };
+        var r = new Rueckmeldung { PersonId = person, Antwort = antwort, Bemerkung = bemerkung, DirektAusMail = direkt, AbwesenheitId = abwesenheit }.Zu(ziel);
         r.Durch(vorgang);
         db.Add(r);
         var geaendert = letzte?.Antwort != antwort;
@@ -246,10 +272,9 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             await anwesenheit.AbsagefolgenAsync(await Terminplanlader.FindenAsync(db, Heute, s, abbruch), ziel.GruppenterminId!.Value, person, ich, abbruch);
         }
 
-        var nachFrist = Heute > antwortBis && antwort is not null;
-        if (geaendert && (nachFrist || (ziel.Auffuehrung && letzte?.Antwort == Antwort.Zusage && antwort != Antwort.Zusage)))
+        if (geaendert && antwort == Antwort.Absage && ziel.Art == Zielart.Auswaertsturnier)
         {
-            await LeitungMeldenAsync(ziel, antwort, ich, abbruch);
+            await auswaerts.GesucheBeendenAsync(ziel.Id!.Value, person, abbruch);
         }
 
         if (geaendert && antwort is { } neu)
@@ -258,26 +283,35 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         await db.SaveChangesAsync(abbruch);
+        var nachFrist = Heute > antwortBis && antwort is not null;
+        // Bei der Vorabanfrage zählt eine Absage nur mit; entschieden wird erst (FA-725)
+        if (geaendert && !ziel.Vorab && (nachFrist || (!ziel.Probe && letzte?.Antwort == Antwort.Zusage && antwort != Antwort.Zusage)))
+        {
+            var kader = await Besetzungspruefung.KaderAsync(db, Heute, ziel, abbruch);
+            await LeitungMeldenAsync(db, postausgang, zeit, ziel.EinheitId, ich, "Antwort geändert",
+                $"{ziel.Gruppe}, {ziel.Titel}, {ziel.Kurz}: {(antwort switch { Antwort.Zusage => "Jemand sagt noch zu.", Antwort.Absage => "Jemand sagt ab.", _ => "Eine Zusage ist wieder offen." })}{(kader is null ? "" : $" Kader: {kader.Text(false)}.")}",
+                "Wer es ist und ob die Besetzung noch passt, steht in VereinPerfekt", Seite(ziel), "Antwort nach der Frist oder Absage nach einer Zusage (FA-715)", abbruch);
+            await db.SaveChangesAsync(abbruch);
+        }
     }
 
-    /// <summary>Änderung nach der Frist oder Absage nach einer Zusage (FA-715): Mitteilung an die Leitung, ohne Gerät eine Mail. Ohne Namen; wer es ist, steht am Termin.</summary>
-    private async Task LeitungMeldenAsync(Einladungsziel ziel, Antwort? antwort, Guid ich, CancellationToken abbruch)
+    /// <summary>Mitteilung an die Leitung einer Gruppe, ohne Gerät eine Mail. Ohne Namen; wer es ist, steht am Termin. Speichert nicht selbst.</summary>
+    /// <param name="ausser">Wer es selbst ausgelöst hat, weiß es schon.</param>
+    internal static async Task LeitungMeldenAsync(Datenbank db, Postausgang postausgang, TimeProvider zeit, Guid einheitId, Guid? ausser, string titel, string text, string wohin, string link, string regel, CancellationToken abbruch)
     {
-        var leitung = await db.Gueltig<Funktion>(Heute).Where(f => f.EinheitId == ziel.EinheitId && f.Rolle == Rolle.Uebungsleitung && f.PersonId != ich).Select(f => f.PersonId).Distinct().ToListAsync(abbruch);
+        var leitung = await db.Gueltig<Funktion>(Vereinszeit.Heute(zeit)).Where(f => f.EinheitId == einheitId && f.Rolle == Rolle.Uebungsleitung && f.PersonId != ausser).Select(f => f.PersonId).Distinct().ToListAsync(abbruch);
         if (leitung.Count == 0)
         {
             return;
         }
 
         // Eigener Vorgang ohne Person: Der Vorgang der Rückmeldung wird nach der Frist gelöscht, der Postausgang bleibt
-        var vorgang = Vorgang.Neu("Geänderte Antwort gemeldet", zeit.GetUtcNow(), Kanal.Automatik, regel: "Antwort nach der Frist oder Absage nach einer Zusage (FA-715)");
+        var vorgang = Vorgang.Neu("Leitung benachrichtigt", zeit.GetUtcNow(), Kanal.Automatik, regel: regel);
         db.Add(vorgang);
-        var text = $"{ziel.Gruppe}, {ziel.Titel}, {ziel.Kurz}: {(antwort switch { Antwort.Zusage => "Jemand sagt noch zu.", Antwort.Absage => "Jemand sagt ab.", _ => "Eine Zusage ist wieder offen." })}";
-        var link = Seite(ziel);
-        var mitGeraet = await postausgang.PushEinstellenAsync(vorgang, leitung, "Antwort geändert", text, link, "Rückmeldung", abbruch);
+        var mitGeraet = await postausgang.PushEinstellenAsync(vorgang, leitung, titel, text, link, "Rückmeldung", abbruch);
         foreach (var (person, mail) in await postausgang.MailadressenAsync(leitung.Where(p => !mitGeraet.Contains(p)).ToList(), abbruch))
         {
-            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, "Antwort geändert", $"{text}\n\nWer es ist und ob die Besetzung noch passt, steht in VereinPerfekt: {link}", "Rückmeldung");
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, titel, $"{text}\n\n{wohin}: {link}", "Rückmeldung");
         }
     }
 

@@ -58,26 +58,30 @@ public class AuswaertsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank
         var leitung = t.Auswaerts(db, jonas);
         var eJugend = (await leitung.MannschaftenZumLeitenAsync(A)).Single(e => e.Name == "Fußball E-Jugend").EinheitId;
         (await Should.ThrowAsync<FachlicherFehler>(() => t.Auswaerts(db, anna).AnlegenAsync(
-            new AuswaertsEntwurf(eJugend, "X", "Y", "Z", Testdatenbank.Turniertag.AddDays(5), null, null, null, null, null), A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
+            new AuswaertsEntwurf(eJugend, "X", "Y", "Z", Testdatenbank.Turniertag.AddDays(5), null, null, null, null, true), A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
 
-        var bis = new DateTimeOffset(Testdatenbank.Turniertag.AddDays(3).ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero);
-        var (id, _) = await leitung.AnlegenAsync(new AuswaertsEntwurf(eJugend, "Wiesenau-Turnier", "FC Wiesenau", "Wiesenau", Testdatenbank.Turniertag.AddDays(10),
-            new TimeOnly(10, 0), "Vereinsheim 9 Uhr", bis, "Startgeld zahlt der Verein.", "Mail an jugend@verein.example.org"), A);
+        var entwurf = new AuswaertsEntwurf(eJugend, "Wiesenau-Turnier", "FC Wiesenau", "Wiesenau", Testdatenbank.Turniertag.AddDays(10),
+            new TimeOnly(10, 0), "Vereinsheim 9 Uhr", "Startgeld zahlt der Verein.", "Mail an jugend@verein.example.org", null);
+        // Ob der Verein schon zugesagt hat, muss die Leitung ausdrücklich sagen (FA-725)
+        (await Should.ThrowAsync<FachlicherFehler>(() => leitung.AnlegenAsync(entwurf, A))).Grundcode.ShouldBe("ZUSAGE_OFFEN");
+        (await Should.ThrowAsync<FachlicherFehler>(() => leitung.AnlegenAsync(entwurf with { Zugesagt = false }, A))).Grundcode.ShouldBe("ZUSAGE_OFFEN");
+        (await Should.ThrowAsync<FachlicherFehler>(() => leitung.AnlegenAsync(entwurf with { Zugesagt = false, EntscheidungBis = entwurf.Datum.AddDays(1) }, A))).Grundcode.ShouldBe("ENTSCHEIDUNGSFRIST");
+        var (id, _) = await leitung.AnlegenAsync(entwurf with { Zugesagt = true }, A);
 
-        // Weiterleiten: Mats' Eltern bekommen je eine Mail; Kinder ohne Eltern werden genannt
-        var weiter = await leitung.WeiterleitenAsync(id, A);
-        weiter.Meldung.ShouldContain("Nicht erreichbar");
+        // Einladen: Mats' Eltern bekommen je eine Mail; Kinder ohne Eltern werden genannt
+        var weiter = await t.Zusagen(db, jonas).EinladenAsync(eJugend, [$"a{id:N}"], null, Testdatenbank.Turniertag.AddDays(3), abbruch: A);
         weiter.Meldung.ShouldContain("Lukas Feldkamp");
         var mails = await db.Q<Postausgangseintrag>().Where(p => p.Betreff.Contains("Wiesenau-Turnier")).ToListAsync(A);
         mails.Select(m => m.EmpfaengerPersonId).ShouldBe([jonas, anna, kerstin], ignoreOrder: true);
-        mails.First(m => m.EmpfaengerPersonId == kerstin).Text.ShouldContain("Kommt Noah mit?");
+        mails.First(m => m.EmpfaengerPersonId == kerstin).Text.ShouldContain("Fester Termin: Wir haben dem Veranstalter zugesagt.");
+        mails.First(m => m.EmpfaengerPersonId == kerstin).Text.ShouldContain("Vereinsheim 9 Uhr");
 
         // Eltern antworten nur für eigene Kinder; Mitfahrt
         var mats = (await t.Auswaerts(db, anna).AnsichtAsync(id, A)).Teilnehmer.Single().PersonId;
         var noah = (await t.Auswaerts(db, kerstin).AnsichtAsync(id, A)).Teilnehmer.Single().PersonId;
-        (await Should.ThrowAsync<FachlicherFehler>(() => t.Auswaerts(db, anna).AntwortenAsync(id, noah, Antwort.Zusage, null, A))).Grundcode.ShouldBe("KEINE_BEFUGNIS");
-        await t.Auswaerts(db, anna).AntwortenAsync(id, mats, Antwort.Zusage, null, A);
-        await t.Auswaerts(db, kerstin).AntwortenAsync(id, noah, Antwort.Zusage, "Sitzerhöhung", A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => t.Antworten(db, anna).AngemeldetAsync(id, noah, Antwort.Zusage, abbruch: A))).Grundcode.ShouldBe("NICHT_EINGELADEN");
+        await t.Antworten(db, anna).AngemeldetAsync(id, mats, Antwort.Zusage, abbruch: A);
+        await t.Antworten(db, kerstin).AngemeldetAsync(id, noah, Antwort.Zusage, "Sitzerhöhung", A);
         await t.Auswaerts(db, anna).AnbietenAsync(id, Fahrtrichtung.HinUndZurueck, 1, 0, false, "Am Sportplatz", A);
         await t.Auswaerts(db, kerstin).SuchenAsync(id, noah, Fahrtrichtung.HinUndZurueck, 1, true, false, A);
         var ansicht = await t.Auswaerts(db, kerstin).AnsichtAsync(id, A);
@@ -96,9 +100,9 @@ public class AuswaertsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank
         (await t.Auswaerts(db, anna).ZuordnenAsync(neu.GesuchId, zweites, A)).Meldung.ShouldBe("Noah Overbeck fährt bei Anna Brinkmann mit.");
 
         // Absage löscht das Gesuch samt Mitfahrt
-        (await t.Auswaerts(db, kerstin).AntwortenAsync(id, noah, Antwort.Absage, null, A)).Meldung.ShouldContain("Mitfahrgesuch");
+        await t.Antworten(db, kerstin).AngemeldetAsync(id, noah, Antwort.Absage, abbruch: A);
         (await leitung.AnsichtAsync(id, A)).Gesuche.ShouldBeEmpty();
-        await t.Auswaerts(db, kerstin).AntwortenAsync(id, noah, Antwort.Zusage, null, A);
+        await t.Antworten(db, kerstin).AngemeldetAsync(id, noah, Antwort.Zusage, abbruch: A);
 
         // Kader: Trainer nimmt Mia ohne Antwort auf, gibt Nummern; Export
         var mia = (await leitung.AnsichtAsync(id, A)).Teilnehmer.Single(p => p.Name == "Mia Hölscher").PersonId;
@@ -111,9 +115,9 @@ public class AuswaertsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank
                 "\tOverbeck\tNoah\t2016\t\tSpieler/in", "\tBrinkmann\tJonas\t\t\tBetreuer/in"]);
         (await Should.ThrowAsync<FachlicherFehler>(() => t.Auswaerts(db, anna).ExportAsync(id, Kaderformat.Csv, false, A))).Grundcode.ShouldBe("KEINE_LEITUNG");
 
-        // Nach der Frist ändern nur noch die Trainer
-        var spaeter = t.Auswaerts(db, anna, bis.AddMinutes(1));
-        (await Should.ThrowAsync<FachlicherFehler>(() => spaeter.AntwortenAsync(id, mats, Antwort.Absage, null, A))).Grundcode.ShouldBe("FRIST_VORBEI");
-        await t.Auswaerts(db, jonas, bis.AddMinutes(1)).AntwortenAsync(id, mats, Antwort.Absage, "krank", A);
+        // Ändern geht bis zum Beginn, wie bei jedem anderen Termin
+        var beginn = new DateTimeOffset(Testdatenbank.Turniertag.AddDays(10).ToDateTime(new TimeOnly(10, 0)), Vereinszeit.Zone.GetUtcOffset(Testdatenbank.Turniertag.AddDays(10).ToDateTime(new TimeOnly(10, 0))));
+        await t.Antworten(db, anna, beginn.AddMinutes(-1)).AngemeldetAsync(id, mats, Antwort.Absage, "krank", A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => t.Antworten(db, anna, beginn.AddMinutes(1)).AngemeldetAsync(id, mats, Antwort.Zusage, abbruch: A))).Grundcode.ShouldBe("BEGONNEN");
     }
 }

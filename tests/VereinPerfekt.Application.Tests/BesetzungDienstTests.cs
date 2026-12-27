@@ -53,7 +53,7 @@ public class BesetzungDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank
         await dienst.PostenAnlegenAsync(gruppe, "Räuber\r\nKasper\n räuber \n", A);
         await dienst.AbschnitteAnlegenAsync(gruppe, "1. Szene\n2. Szene\nFinale", A);
         var a = await dienst.AnsichtAsync(gruppe, A);
-        a.Posten.Select(p => p.Name).ShouldBe(["Kasper", "Räuber"]);
+        a.Posten.Select(p => p.Name).ShouldBe(["Kasper", "Räuber", "Tor"]);
         a.Abschnitte.Select(x => x.Titel).ShouldBe(["1. Szene", "2. Szene", "Finale"]);
         var (kasper, raeuber) = (a.Posten[0].Id, a.Posten[1].Id);
         var mats = await db.Gueltig<Personenname>(Tag).Where(n => n.Vorname == "Mats").Select(n => n.PersonId).SingleAsync(A);

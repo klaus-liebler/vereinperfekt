@@ -117,9 +117,11 @@ public sealed class Testdatenbank(Testvorlage vorlage) : IDisposable
             EinheitId = einheit, OrganisationId = wiesenau, Name = name, Ort = "Wiesenau", Datum = Turniertag.AddDays(20), Beginn = new(10, 0),
         };
         var teilnahme = new Domain.Auswaerts.Auswaertsteilnahme { VeranstaltungId = veranstaltung.Id };
+        var einladung = new Domain.Termine.Einladung { EinheitId = einheit, AuswaertsteilnahmeId = teilnahme.Id, AntwortBis = Turniertag.AddDays(15) };
+        einladung.Durch(vorgang);
         veranstaltung.AngelegtVon(vorgang);
         teilnahme.AngelegtVon(vorgang);
-        db.AddRange(vorgang, veranstaltung, teilnahme);
+        db.AddRange(vorgang, veranstaltung, teilnahme, einladung);
         await db.SaveChangesAsync(abbruch);
         return teilnahme.Id;
     }
@@ -164,6 +166,21 @@ public sealed class Testdatenbank(Testvorlage vorlage) : IDisposable
         var ausfuehrung = new FesteAusfuehrung(person);
         return new(db, ausfuehrung, zeit, new(db, ausfuehrung, zeit, new Application.Turniere.Turnierereignisse(), Feldschutz),
             new Application.Kommunikation.Postausgang(db, ausfuehrung, zeit));
+    }
+
+    /// <summary>Antworten auf Einladungen, für Angemeldete.</summary>
+    public Application.Termine.AntwortDienst Antworten(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null)
+    {
+        var (wer, zeit, auswaerts, turniere) = (new FesteAusfuehrung(person), new LaufendeZeit(jetzt ?? new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero)), Auswaerts(db, person, jetzt), Turniere(db, person));
+        var post = new Application.Kommunikation.Postausgang(db, wer, zeit, Feldschutz);
+        return new(db, wer, zeit, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), turniere, post);
+    }
+
+    /// <summary>Einladen, Vorabanfrage und Kaderprüfung für die Leitung.</summary>
+    public Application.Termine.ZusagenDienst Zusagen(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null)
+    {
+        var (wer, zeit) = (new FesteAusfuehrung(person), new LaufendeZeit(jetzt ?? new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero)));
+        return new(db, wer, zeit, Turniere(db, person), new(db, wer, zeit, Feldschutz), Feldschutz, new("https://verein.example.org"));
     }
 
     public void SicherstellenOderUeberspringen()

@@ -9,6 +9,7 @@
 @using VereinPerfekt.Web.Components.Pages.Versammlungen
 @using VereinPerfekt.Domain.Veranstaltungen
 @inject VeranstaltungsDienst Dienst
+@inject VereinPerfekt.Application.Termine.ZusagenDienst Zusagen
 @inject AufgabenDienst Aufgaben
 @inject SchichtDienst Schichten
 @inject DuplizierDienst Duplizierer
@@ -33,7 +34,7 @@
             </form>
         </Dialogfenster>
     }
-    @if (a is { Leiten.Erlaubt: true, Absagen.Erlaubt: true })
+    @if (a is { Leiten.Erlaubt: true, Absagen.Erlaubt: true } && stand is not { Angefragt: true })
     {
         <Dialogfenster Knopf="Absagen" Titel="Veranstaltung absagen">
             <form class="formular" @onsubmit="() => TunAsync(() => Dienst.AbsagenAsync(Id, grund))" @onsubmit:preventDefault>
@@ -61,13 +62,14 @@
         </div>
     }
     <dl class="angaben">
-        @if (v.Abgesagt) { <dt>Stand</dt><dd><span class="status offen">abgesagt</span></dd> }
+        @if (v.Abgesagt) { <dt>Stand</dt><dd><span class="status offen">@(stand?.Lage?.Stand == Domain.Termine.Terminzusage.Angefragt ? "Wir nehmen nicht teil" : "abgesagt")</span></dd> }
         <dt>Wann</dt><dd>@Wann(v.Angaben)</dd>
         <dt>Wo</dt><dd>@v.Angaben.Ort</dd>
         <dt>Wer</dt><dd>@v.Einheit</dd>
         @if (v.Angaben.Barrierefreiheit is { } wege) { <dt>Barrierefreiheit</dt><dd class="umbruch">@wege</dd> }
         @if (!v.Leiten.Erlaubt && v.Leitung.Count > 0) { <dt>Leitung</dt><dd>@string.Join(", ", v.Leitung.Select(l => l.Name))</dd> }
     </dl>
+    @if (stand is { } lage) { <Terminstandanzeige Stand="lage" Aktion="TunAsync" /> }
     @if (gaeste is not null) { <Einladungsanzeige @key="@($"gaeste-{Id}")" Id="Id" Tag="v.Angaben.Datum" Ansicht="gaeste" Aktion="TunAsync" Mail="@(mailen ? MailAsync : null)" /> }
     @if (vorjahr is not null) { <Vorjahresvorschlaege Id="Id" Daten="vorjahr" Aktion="TunAsync" /> }
 
@@ -190,6 +192,7 @@
 
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private Veranstaltungsansicht? a;
+    private VereinPerfekt.Application.Termine.Vorabansicht? stand;
     private Checkliste? c;
     private IReadOnlyList<Aufgabenzeile> aufgaben = [];
     private Schichtplan? plan;
@@ -222,6 +225,7 @@
         verkauf = neu.Leiten.Erlaubt && neu.Angaben.Datum >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
         versammlung = new(neu.Angaben.EinheitId, neu.Angaben.Name, neu.Angaben.Datum, neu.Angaben.Beginn ?? new(19, 0), neu.Angaben.Ort, Domain.Versammlungen.Versammlungsform.Praesenz, null);
         stellen = await Gastservice.StellenAsync(Id);
+        stand = neu.Leiten.Erlaubt ? await Zusagen.VorabansichtAsync(Id) : null;
         mailen = neu.Leiten.Erlaubt && (await Mitglieder.DarfVerwaltenAsync()).Erlaubt;
         (c, plan, vorjahr, gaeste, a) = (await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id), neu);
         (neuerName, neuerTag) = NaechstesMal(a.Angaben);

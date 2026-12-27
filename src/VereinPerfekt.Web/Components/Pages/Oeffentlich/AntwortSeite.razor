@@ -23,12 +23,12 @@
 }
 else if (Direkt is { } wunsch)
 {
-    <h1>@(wunsch == Antwort.Zusage ? "Ihre Zusage wird eingetragen" : "Ihre Absage wird eingetragen")</h1>
+    <h1>@(seite.Termin.Ziel.Vorab ? "Ihre Antwort wird eingetragen" : wunsch == Antwort.Zusage ? "Ihre Zusage wird eingetragen" : "Ihre Absage wird eingetragen")</h1>
     <p><strong>@seite.Termin.Ziel.Titel</strong><br />@seite.Termin.Ziel.Wann</p>
     <form method="post" action="@($"{Pfad(seite.Termin)}/{Weg(wunsch)}")" data-coreperfect-sofort>
         <input type="hidden" name="direkt" value="1" />
         @if (K == "1") { <input type="hidden" name="kalender" value="1" /> }
-        <button type="submit" name="gedrueckt" value="1" class="gross">@(wunsch == Antwort.Zusage ? "Zusagen" : "Absagen")</button>
+        <button type="submit" name="gedrueckt" value="1" class="gross">@(wunsch == Antwort.Zusage ? Ja(seite.Termin) : Nein(seite.Termin))</button>
     </form>
     <p class="fussnote">Geht es nicht von selbst weiter, tippen Sie bitte auf die Schaltfläche.</p>
     <script src="@Assets["_content/CorePerfect.Oberflaeche/sofortantwort.js"]" defer></script>
@@ -43,7 +43,7 @@ else
         <h2>Weitere Termine</h2>
         @if (seite.Weitere.Append(seite.Termin).Count(t => t.Antwort is null && t.Antworten.Erlaubt) > 1)
         {
-            <form method="post" action="@($"antwort/{Uri.EscapeDataString(Code)}/alle")"><button type="submit" class="leise">Allen offenen zusagen</button></form>
+            <form method="post" action="@($"antwort/{Uri.EscapeDataString(Code)}/alle")"><button type="submit" class="leise">@(seite.Weitere.Append(seite.Termin).Any(t => t.Ziel.Vorab) ? "Bei allen offenen: ich könnte oder komme" : "Allen offenen zusagen")</button></form>
         }
         @foreach (var t in seite.Weitere) { @Terminblock(t) }
     }
@@ -72,18 +72,30 @@ else
 
     private Antworttermin? Betroffen => seite is { } s ? s.Weitere.Append(s.Termin).FirstOrDefault(t => t.EinladungId.ToString("N") == T) : null;
 
-    private Antworttermin? Laden => K == "1" && W == "zusage" && Betroffen is { Antwort: Antwort.Zusage, Antworten.Erlaubt: true } t ? t : null;
+    private Antworttermin? Laden => K == "1" && W == "zusage" && Betroffen is { Antwort: Antwort.Zusage, Antworten.Erlaubt: true, Ziel.Vorab: false } t ? t : null;
 
-    private string Titel => seite?.Fuer is { } f ? $"Einladung für {f}" : "Einladung";
+    private static string Ja(Antworttermin t) => t.Ziel.Vorab ? "Ich könnte" : "Zusagen";
+
+    private static string Nein(Antworttermin t) => t.Ziel.Vorab ? "Ich kann nicht" : "Absagen";
+
+    private static string DochJa(Antworttermin t) => t.Ziel.Vorab ? "Ich könnte doch" : "Doch zusagen";
+
+    private static string DochNein(Antworttermin t) => t.Ziel.Vorab ? "Ich kann doch nicht" : "Doch absagen";
+
+    private string Titel => $"{(seite?.Termin.Ziel.Vorab == true ? "Vorabanfrage" : "Einladung")}{(seite?.Fuer is { } f ? $" für {f}" : "")}";
 
     private (string Text, bool Warnung)? Meldung => (W, Betroffen) switch
     {
         ("zusage", { Zweifel: true }) or ("absage", { Zweifel: true }) => ("Es kamen kurz nacheinander eine Zusage und eine Absage an, vielleicht von einem Prüfprogramm Ihrer Mail. Bitte wählen Sie noch einmal.", true),
+        ("zusage", { Ziel.Vorab: true, Antwort: Antwort.Absage }) => ("Sie hatten schon gesagt, dass Sie nicht können, dabei bleibt es. Könnten Sie doch? Dann tippen Sie bitte auf „Ich könnte doch“.", true),
+        ("absage", { Ziel.Vorab: true, Antwort: Antwort.Zusage }) => ("Sie hatten schon gesagt, dass Sie könnten, dabei bleibt es. Geht es nicht? Dann tippen Sie bitte auf „Ich kann doch nicht“.", true),
+        ("zusage" or "absage", { Ziel.Vorab: true, Antwort: not null }) => ("Danke, Ihre Antwort ist eingetragen. Sie bekommen Bescheid, sobald feststeht, ob wir teilnehmen.", false),
+        ("zusage", { Antwort: null, Ziel.Vorab: false }) => ("Der Termin steht inzwischen fest. Kommen Sie? Bitte antworten Sie noch einmal.", true),
         ("zusage", { Antwort: Antwort.Absage }) => ("Sie hatten schon abgesagt, dabei bleibt es. Kommen Sie doch? Dann tippen Sie bitte auf „Doch zusagen“.", true),
         ("absage", { Antwort: Antwort.Zusage }) => ("Sie hatten schon zugesagt, dabei bleibt es. Kommen Sie nicht? Dann tippen Sie bitte auf „Doch absagen“.", true),
         ("zusage", { Antwort: Antwort.Zusage }) => (Laden is null ? "Danke, Ihre Zusage ist eingetragen." : "Danke, Ihre Zusage ist eingetragen. Die Kalenderdatei wird geladen.", false),
         ("absage", { Antwort: Antwort.Absage }) => ("Danke, Ihre Absage ist eingetragen.", false),
-        ("alle", _) => ("Danke, Ihre Zusagen sind eingetragen.", false),
+        ("alle", _) => ("Danke, Ihre Antworten sind eingetragen.", false),
         ("hinweis", not null) => ("Danke, der Hinweis ist angekommen.", false),
         ("fehler", _) => ("Das ging nicht. Hier steht, was zurzeit gilt.", true),
         _ => null,
@@ -107,10 +119,13 @@ else
 
     private RenderFragment Terminblock(Antworttermin t) =>
         @<section class="antworttermin" id="@($"t-{t.EinladungId:N}")" aria-label="@($"{t.Ziel.Titel}, {t.Ziel.Kurz}")">
-            <p class="antwortzeile"><strong>@t.Ziel.Titel</strong> <span class="status @(t.Antwort switch { Antwort.Zusage => "ok", Antwort.Absage => null, _ => "offen" })">@(t.Antwort switch { Antwort.Zusage => "zugesagt", Antwort.Absage => "abgesagt", _ => "noch offen" })</span></p>
+            <p class="antwortzeile"><strong>@t.Ziel.Kalendertitel</strong> <span class="status @(t.Antwort switch { Antwort.Zusage => "ok", Antwort.Absage => null, _ => "offen" })">@Terminteilnahme.Text(t.Antwort, true, t.Ziel.Vorab)</span></p>
+            @if (t.Ziel.Lage is { } lage && t.Ziel.Ausfall is null) { <p>@lage.Satz</p> }
             <p>@t.Ziel.Wann<br />@t.Ziel.Gruppe</p>
             <dl>
                 @if (t.Ziel.Ort.Length > 0) { <dt>Ort</dt><dd>@t.Ziel.Ort</dd> }
+                @if (t.Ziel.Treffpunkt is { Length: > 0 } tp) { <dt>Treffpunkt</dt><dd>@tp</dd> }
+                @if (t.Ziel.Hinweis is { Length: > 0 } h) { <dt>Hinweise</dt><dd class="mehrzeilig">@h</dd> }
                 @if (t.Ziel.Barrierefreiheit is { Length: > 0 } b) { <dt>Barrierefreiheit</dt><dd>@b</dd> }
                 @if (t.Ziel.Inhalt.Count > 0) { <dt>Es geht um</dt><dd>@string.Join(", ", t.Ziel.Inhalt)</dd> }
                 @if (t.Rolle is { } r) { <dt>Besetzung</dt><dd>@r</dd> }
@@ -123,15 +138,15 @@ else
             else
             {
                 <div class="antwortknoepfe">
-                    @if (t.Antwort != Antwort.Zusage) { <form method="post" action="@($"{Pfad(t)}/zusage")"><button type="submit" class="gross" aria-label="@($"{(t.Antwort is null ? "Zusagen" : "Doch zusagen")}: {t.Ziel.Titel}, {t.Ziel.Kurz}")">@(t.Antwort is null ? "Zusagen" : "Doch zusagen")</button></form> }
-                    @if (t.Antwort is null) { <form method="post" action="@($"{Pfad(t)}/zusage")"><input type="hidden" name="kalender" value="1" /><button type="submit" class="gross leise" aria-label="@($"Zusagen und in den Kalender: {t.Ziel.Titel}, {t.Ziel.Kurz}")">Zusagen und in den Kalender</button></form> }
-                    @if (t.Antwort == Antwort.Zusage) { <a class="knopf gross" href="@($"{Pfad(t)}/termin.ics")" download="termin.ics">In den Kalender</a> }
-                    @if (t.Antwort != Antwort.Absage) { <form method="post" action="@($"{Pfad(t)}/absage")"><button type="submit" class="gross leise" aria-label="@($"{(t.Antwort is null ? "Absagen" : "Doch absagen")}: {t.Ziel.Titel}, {t.Ziel.Kurz}")">@(t.Antwort is null ? "Absagen" : "Doch absagen")</button></form> }
+                    @if (t.Antwort != Antwort.Zusage) { <form method="post" action="@($"{Pfad(t)}/zusage")"><button type="submit" class="gross" aria-label="@($"{(t.Antwort is null ? Ja(t) : DochJa(t))}: {t.Ziel.Titel}, {t.Ziel.Kurz}")">@(t.Antwort is null ? Ja(t) : DochJa(t))</button></form> }
+                    @if (t.Antwort is null && !t.Ziel.Vorab) { <form method="post" action="@($"{Pfad(t)}/zusage")"><input type="hidden" name="kalender" value="1" /><button type="submit" class="gross leise" aria-label="@($"Zusagen und in den Kalender: {t.Ziel.Titel}, {t.Ziel.Kurz}")">Zusagen und in den Kalender</button></form> }
+                    @if (t.Antwort == Antwort.Zusage && !t.Ziel.Vorab) { <a class="knopf gross" href="@($"{Pfad(t)}/termin.ics")" download="termin.ics">In den Kalender</a> }
+                    @if (t.Antwort != Antwort.Absage) { <form method="post" action="@($"{Pfad(t)}/absage")"><button type="submit" class="gross leise" aria-label="@($"{(t.Antwort is null ? Nein(t) : DochNein(t))}: {t.Ziel.Titel}, {t.Ziel.Kurz}")">@(t.Antwort is null ? Nein(t) : DochNein(t))</button></form> }
                 </div>
                 @if (t.Antwort is null) { <p class="fussnote">Bitte bis zum @t.AntwortBis.ToString("dd.MM.yyyy") antworten.</p> }
                 else
                 {
-                    @if (t.Antwort == Antwort.Zusage) { <p class="fussnote">Der Eintrag im Kalender ändert sich nicht von selbst. Bei einer Verlegung bekommen Sie eine Nachricht; immer aktuell ist das <a href="kalender">Kalender-Abo</a> (mit Anmeldung).</p> }
+                    @if (t.Antwort == Antwort.Zusage && !t.Ziel.Vorab) { <p class="fussnote">Der Eintrag im Kalender ändert sich nicht von selbst. Bei einer Verlegung bekommen Sie eine Nachricht; immer aktuell ist das <a href="kalender">Kalender-Abo</a> (mit Anmeldung).</p> }
                     <details open="@(t.Bemerkung is not null)">
                         <summary>Hinweis an die Leitung (freiwillig)</summary>
                         <form class="formular" method="post" action="@($"{Pfad(t)}/hinweis")">

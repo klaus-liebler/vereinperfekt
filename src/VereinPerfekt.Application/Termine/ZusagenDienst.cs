@@ -9,21 +9,26 @@ using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Versammlungen;
+using VereinPerfekt.Domain.Auswaerts;
+using VereinPerfekt.Domain.Fremdergebnisse;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Repertoire;
 using VereinPerfekt.Domain.Termine;
+using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
+using Besetzung = VereinPerfekt.Domain.Termine.Besetzung;
 
 namespace VereinPerfekt.Application.Termine;
 
 /// <summary>Ein Termin in der Übersicht der Leitung.</summary>
 /// <param name="AntwortBis">Leer = noch nicht eingeladen.</param>
 /// <param name="Stufen">Ergebnis je Posten, bei mehreren Stücken das schlechteste.</param>
-public sealed record Zusagenzeile(Einladungsziel Ziel, DateOnly? AntwortBis, int Zugesagt, int Offen, int Abgesagt, IReadOnlyDictionary<Guid, Bedarfsstufe> Stufen)
+/// <param name="Kader">Nur bei Spielen und Turnieren.</param>
+public sealed record Zusagenzeile(Einladungsziel Ziel, DateOnly? AntwortBis, int Zugesagt, int Offen, int Abgesagt, IReadOnlyDictionary<Guid, Bedarfsstufe> Stufen, Kaderlage? Kader = null)
 {
     public bool Eingeladen => AntwortBis is not null;
 
@@ -31,11 +36,14 @@ public sealed record Zusagenzeile(Einladungsziel Ziel, DateOnly? AntwortBis, int
 }
 
 /// <param name="Vorher">So viele Tage vorher lädt die Gruppe von selbst zu Proben ein; leer = nur von Hand.</param>
-public sealed record ZusagenAnsicht(Guid EinheitId, string Gruppe, Profilvorlage Begriffe, bool Zusagepflicht, int? Vorher, IReadOnlyList<Zusagenzeile> Termine, IReadOnlyList<(Guid Id, string Name)> Posten);
+public sealed record ZusagenAnsicht(Guid EinheitId, string Gruppe, Profilvorlage Begriffe, bool Zusagepflicht, int? Vorher, IReadOnlyList<Zusagenzeile> Termine, IReadOnlyList<(Guid Id, string Name)> Posten,
+    int? Mindestzahl = null, int? Wunschzahl = null);
 
 /// <param name="Rolle">Feste Rollen oder Stimmen, bei Aushilfen der Posten.</param>
 /// <param name="Benachrichtigt">Mindestens eine Mail oder Mitteilung ging hinaus.</param>
-public sealed record Zusagenperson(Guid PersonId, string Name, string Rolle, Antwort? Antwort, string? Bemerkung, bool Aushilfe, bool Benachrichtigt);
+/// <param name="AusVorabanfrage">Zugesagt, bevor der Termin feststand (FA-726).</param>
+/// <param name="NichtImKader">Zählt für den Kader nicht: herausgenommen oder als Betreuung dabei.</param>
+public sealed record Zusagenperson(Guid PersonId, string Name, string Rolle, Antwort? Antwort, string? Bemerkung, bool Aushilfe, bool Benachrichtigt, bool AusVorabanfrage = false, bool NichtImKader = false);
 
 public sealed record Einspringer(Guid PersonId, string Name);
 
@@ -46,22 +54,23 @@ public sealed record Postenpruefung(Guid PostenId, string Name, Bedarfsstand Sta
 public sealed record Stueckpruefung(Guid? AbschnittId, Guid? WerkId, string Titel, IReadOnlyList<Postenpruefung> Posten);
 
 public sealed record TerminzusagenAnsicht(string Gruppe, Profilvorlage Begriffe, Einladungsziel Ziel, DateOnly? AntwortBis, bool Zusagepflicht, Freigabe Aendern, IReadOnlyList<Zusagenperson> Personen,
-    IReadOnlyList<Stueckpruefung> Besetzung, IReadOnlyList<(Guid Id, string Name)> Posten)
+    IReadOnlyList<Stueckpruefung> Besetzung, IReadOnlyList<(Guid Id, string Name)> Posten, Kaderlage? Kader = null, bool EigeneKaderzahl = false)
 {
     public int Offen => Personen.Count(p => p.Antwort is null);
 }
 
 /// <summary>
-/// Lädt zu Proben und Aufführungen ein, erinnert und zeigt der Leitung, ob alle Rollen oder Stimmen gut besetzt sind (UC-710, UC-712, FA-712, FA-717 bis FA-721). Nur für die Leitung der Gruppe.
+/// Lädt zu Proben, Aufführungen, Turnieren und Spielen ein, erinnert und zeigt der Leitung, ob alle Rollen, Stimmen oder Positionen gut besetzt sind (UC-710, UC-712, UC-716, FA-712, FA-717 bis FA-721, FA-727, FA-728).
+/// Nur für die Leitung der Gruppe. Vorabanfrage und Zusage an den Veranstalter stehen in ZusagenDienst.Vorabanfrage.cs.
 /// Was sie sonst noch von selbst tut, steht in <see cref="LaufAsync"/>.
 /// </summary>
-public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, Postausgang postausgang, IFeldschutz schutz, OeffentlicheAdresse adresse)
+public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, Postausgang postausgang, IFeldschutz schutz, OeffentlicheAdresse adresse)
 {
     /// <summary>So weit reicht die Übersicht.</summary>
     public const int Vorschautage = 120;
 
-    /// <summary>So viele Tage vor einer Aufführung geht die Mail mit der geltenden Antwort hinaus (FA-720).</summary>
-    public const int VorabTage = 3;
+    /// <summary>So viele Tage vor einer Aufführung oder einem Turnier geht die Mail mit der geltenden Antwort hinaus (FA-720).</summary>
+    public const int BaldTage = 3;
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -75,32 +84,36 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     {
         var gruppe = await LeitenAsync(einheitId, abbruch);
         var ziele = await KommendeAsync(einheitId, abbruch);
-        var stand = await StandAsync(ziele, abbruch);
+        var stand = await Besetzungspruefung.StandAsync(db, Heute, ziele, abbruch);
         var zeilen = new List<Zusagenzeile>();
         foreach (var z in ziele)
         {
             var s = stand[z.Schluesseltext];
-            var pruefung = await PruefenAsync(z, s, abbruch);
+            var pruefung = await Besetzungspruefung.PruefenAsync(db, Heute, z, s, abbruch);
             zeilen.Add(new(z, s.Einladung?.AntwortBis, s.Personen.Count(p => s.Kommt(p) == Zusagestand.Kommt), s.Personen.Count(p => s.Kommt(p) == Zusagestand.Offen), s.Personen.Count(p => s.Kommt(p) == Zusagestand.Abgesagt),
-                pruefung.SelectMany(x => x.Posten).GroupBy(p => p.PostenId).ToDictionary(g => g.Key, g => g.Min(p => p.Stand.Stufe))));
+                pruefung.SelectMany(x => x.Posten).GroupBy(p => p.PostenId).ToDictionary(g => g.Key, g => g.Min(p => p.Stand.Stufe)),
+                await Besetzungspruefung.KaderAsync(db, Heute, z, s, abbruch, pruefung)));
         }
 
         var einstellung = await EinstellungAsync(einheitId, abbruch);
-        return new(einheitId, gruppe, await BegriffeAsync(abbruch), einstellung?.Zusagepflicht ?? false, einstellung?.EinladenTageVorher, zeilen, await PostenAsync(einheitId, abbruch));
+        return new(einheitId, gruppe, await BegriffeAsync(abbruch), einstellung?.Zusagepflicht ?? false, einstellung?.EinladenTageVorher, zeilen, await PostenAsync(einheitId, abbruch), einstellung?.Mindestzahl, einstellung?.Wunschzahl);
     }
 
     public async Task<TerminzusagenAnsicht> TerminAsync(Guid einheitId, string? termin, CancellationToken abbruch = default)
     {
         var gruppe = await LeitenAsync(einheitId, abbruch);
         var z = await ZielAsync(einheitId, termin, abbruch);
-        var s = (await StandAsync([z], abbruch))[z.Schluesseltext];
+        var s = (await Besetzungspruefung.StandAsync(db, Heute, [z], abbruch))[z.Schluesseltext];
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, s.Personen, abbruch);
         var rollen = await Einladungsziele.RollenAsync(db, einheitId, s.Personen, abbruch);
         var posten = await PostenAsync(einheitId, abbruch);
         var postennamen = posten.ToDictionary(p => p.Id, p => p.Name);
         var personen = s.Personen.Select(p => new Zusagenperson(p, namen.GetValueOrDefault(p, "?"), s.Aushilfen.TryGetValue(p, out var a) ? postennamen.GetValueOrDefault(a, "?") : string.Join(", ", rollen[p]),
-            s.Antworten.GetValueOrDefault(p)?.Antwort, s.Antworten.GetValueOrDefault(p)?.Bemerkung, s.Aushilfen.ContainsKey(p), s.Benachrichtigt.Contains(p))).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList();
-        return new(gruppe, await BegriffeAsync(abbruch), z, s.Einladung?.AntwortBis, s.Zusagepflicht, Einladbar(z), personen, await PruefenAsync(z, s, abbruch), posten);
+            s.Antworten.GetValueOrDefault(p)?.Antwort, s.Antworten.GetValueOrDefault(p)?.Bemerkung, s.Aushilfen.ContainsKey(p), s.Benachrichtigt.Contains(p),
+            s.Antworten.GetValueOrDefault(p) is { Antwort: Antwort.Zusage } r && z.Lage?.ZugesagtAm > r.Vorgang.Zeitpunkt, s.NichtImKader.Contains(p))).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList();
+        var pruefung = await Besetzungspruefung.PruefenAsync(db, Heute, z, s, abbruch);
+        return new(gruppe, await BegriffeAsync(abbruch), z, s.Einladung?.AntwortBis, s.Zusagepflicht, Einladbar(z), personen, pruefung, posten, await Besetzungspruefung.KaderAsync(db, Heute, z, s, abbruch, pruefung),
+            await Besetzungspruefung.BedarfAsync(db, z, abbruch) is not null);
     }
 
     // ---------- Einladen ----------
@@ -135,16 +148,26 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                 throw new FachlicherFehler("ANTWORTFRIST", "Um Antwort bitten können Sie ab heute bis zum Tag des ersten gewählten Termins.");
             }
 
-            var stand = await StandAsync(ziele, abbruch);
+            if (ziele.Any(z => z.Vorab) && ziele.Any(z => !z.Vorab))
+            {
+                throw new FachlicherFehler("VORAB_GEMISCHT", "Vorabanfragen und feste Termine bitte getrennt verschicken, damit klar ist, was schon gilt.");
+            }
+
+            if (ziele.Where(z => z.Vorab).Min(z => z.Lage!.EntscheidungBis) is { } entscheidung && antwortBis > entscheidung)
+            {
+                throw new FachlicherFehler("ANTWORTFRIST", $"Der Verein entscheidet bis zum {entscheidung:dd.MM.yyyy}; bis dahin müssen die Antworten da sein.");
+            }
+
+            var stand = await Besetzungspruefung.StandAsync(db, Heute, ziele, abbruch);
             if (!neuFragen && ziele.Find(z => stand[z.Schluesseltext].Einladung is not null) is { } schon)
             {
                 throw new FachlicherFehler("SCHON_EINGELADEN", $"Zu {schon.Titel} am {schon.Datum:dd.MM.} ist schon eingeladen. Bitte „neu fragen“ oder „erinnern“ wählen.");
             }
 
-            var vorgang = db.NeuerVorgang("Zu Terminen eingeladen", ausfuehrung, zeit);
+            var vorgang = db.NeuerVorgang(ziele[0].Vorab ? "Vorab nach Terminen gefragt" : "Zu Terminen eingeladen", ausfuehrung, zeit);
             var (angeschrieben, nicht) = await AnlegenAsync(vorgang, ziele, antwortBis, worte, neuFragen, abbruch);
             await db.SaveChangesAsync(abbruch);
-            return NaechsteSchritte.Mit($"{(ziele.Count == 1 ? "Eingeladen zu 1 Termin" : $"Eingeladen zu {ziele.Count} Terminen")}. {Bekommen(angeschrieben)}{await NichtErreichbarAsync(nicht, abbruch)}",
+            return NaechsteSchritte.Mit($"{(ziele[0].Vorab ? "Vorab gefragt" : "Eingeladen")} zu {(ziele.Count == 1 ? "1 Termin" : $"{ziele.Count} Terminen")}. {Bekommen(angeschrieben)}{await NichtErreichbarAsync(nicht, abbruch)}",
                 new Folgeschritt("Antworten ansehen", ziele.Count == 1 ? AntwortDienst.Seite(ziele[0]) : $"training/zusagen/{einheitId}", true));
         }, abbruch);
     }
@@ -153,20 +176,20 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     private async Task<(int Angeschrieben, IReadOnlySet<Guid> Nicht)> AnlegenAsync(Vorgang vorgang, IReadOnlyList<Einladungsziel> ziele, DateOnly antwortBis, string text, bool auchBeantwortete, CancellationToken abbruch)
     {
         var liste = new List<(Einladung, Einladungsziel, IReadOnlySet<Guid>)>();
-        var antworten = await Rueckmeldungen.LetzteJeZielAsync(db, ziele.Select(z => z.GruppenterminId ?? z.ProgrammpunktId).OfType<Guid>().ToList(), abbruch);
+        var antworten = await Rueckmeldungen.LetzteJeZielAsync(db, ziele.Select(z => z.Id).OfType<Guid>().ToList(), abbruch);
         foreach (var z in ziele)
         {
             // Vor dem Anlegen der Zeile: danach stünde nichts Neues darin, aber die Abfrage sähe sie noch nicht
             var personen = await Einladungsziele.EingeladeneAsync(db, Heute, z, abbruch);
-            var ziel = z.Schluessel is { } s && z.GruppenterminId is null ? z with { GruppenterminId = (await Terminplanlader.GruppenterminAsync(db, s, vorgang, abbruch)).Termin.Id } : z;
-            var e = new Einladung { GruppenterminId = ziel.GruppenterminId, ProgrammpunktId = ziel.ProgrammpunktId, EinheitId = ziel.EinheitId, AntwortBis = antwortBis, Text = text };
+            var ziel = await GespeichertAsync(z, vorgang, abbruch);
+            var e = new Einladung { EinheitId = ziel.EinheitId, AntwortBis = antwortBis, Text = text }.Zu(ziel);
             e.Durch(vorgang);
             db.Add(e);
             if (!auchBeantwortete)
             {
                 // Wer schon abgemeldet ist, braucht keine Frage mehr; wer über eine andere Gruppe eingeladen ist, keine zweite Mail
-                personen.RemoveWhere(p => antworten.GetValueOrDefault((ziel.GruppenterminId ?? ziel.ProgrammpunktId!.Value, p))?.Antwort is not null);
-                personen.ExceptWith(await BenachrichtigteAsync(ziel, abbruch));
+                personen.RemoveWhere(p => antworten.GetValueOrDefault((ziel.Id!.Value, p))?.Antwort is not null);
+                personen.ExceptWith(await Besetzungspruefung.BenachrichtigteAsync(db, ziel, abbruch));
             }
 
             liste.Add((e, ziel, personen));
@@ -174,6 +197,10 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
         return await Post.SendenAsync(vorgang, liste, Einladungsanlass.Einladung, abbruch);
     }
+
+    /// <summary>Ein Termin nach Plan bekommt seine Zeile, sobald es etwas zu speichern gibt.</summary>
+    private async Task<Einladungsziel> GespeichertAsync(Einladungsziel z, Vorgang vorgang, CancellationToken abbruch) =>
+        z.Id is null ? z with { Id = (await Terminplanlader.GruppenterminAsync(db, z.Schluessel!.Value, vorgang, abbruch)).Termin.Id } : z;
 
     /// <summary>Erinnert alle ohne Antwort, sofort (FA-720).</summary>
     public async Task<NaechsteSchritte> ErinnernAsync(Guid einheitId, string? termin, CancellationToken abbruch = default)
@@ -183,7 +210,7 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         {
             var z = await ZielAsync(einheitId, termin, abbruch);
             Einladbar(z).Sicherstellen();
-            var s = (await StandAsync([z], abbruch))[z.Schluesseltext];
+            var s = (await Besetzungspruefung.StandAsync(db, Heute, [z], abbruch))[z.Schluesseltext];
             var liste = Offene(z, s);
             if (s.Einladung is null && s.Aushilfeneinladungen.Count == 0)
             {
@@ -224,16 +251,86 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             throw new FachlicherFehler("EINGABE_UNGUELTIG", $"Bitte 1 bis {Einladungsregeln.VorherHoechstens} Tage angeben oder das Feld leer lassen.");
         }
 
+        await EinstellenAsync(einheitId, "Einladung der Gruppe eingestellt", g => g.EinladenTageVorher != tage, g => g.EinladenTageVorher = tage, abbruch);
+        return NaechsteSchritte.Mit(tage is { } t ? $"{gruppe} lädt ab jetzt von selbst {(t == 1 ? "einen Tag" : $"{t} Tage")} vorher ein." : $"{gruppe} lädt nur noch von Hand ein.");
+    }
+
+    private async Task EinstellenAsync(Guid einheitId, string art, Func<Gruppeneinstellung, bool> anders, Action<Gruppeneinstellung> setzen, CancellationToken abbruch)
+    {
         var versionen = await db.Q<Gruppeneinstellung>().Where(g => g.EinheitId == einheitId && g.ErsetztDurchId == null).ToListAsync(abbruch);
         var bisher = versionen.Find(g => g.GiltAm(Heute));
-        if (bisher?.EinladenTageVorher != tage)
+        var neu = new Gruppeneinstellung
         {
-            db.Anwenden(Zeitachse.Setzen(versionen, new Gruppeneinstellung { EinheitId = einheitId, Zusagepflicht = bisher?.Zusagepflicht ?? false, EinladenTageVorher = tage }, Heute, null,
-                db.NeuerVorgang("Einladung der Gruppe eingestellt", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
+            EinheitId = einheitId, Zusagepflicht = bisher?.Zusagepflicht ?? false, EinladenTageVorher = bisher?.EinladenTageVorher, Mindestzahl = bisher?.Mindestzahl, Wunschzahl = bisher?.Wunschzahl,
+        };
+        if (anders(neu))
+        {
+            setzen(neu);
+            db.Anwenden(Zeitachse.Setzen(versionen, neu, Heute, null, db.NeuerVorgang(art, ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
             await db.SaveChangesAsync(abbruch);
         }
+    }
 
-        return NaechsteSchritte.Mit(tage is { } t ? $"{gruppe} lädt ab jetzt von selbst {(t == 1 ? "einen Tag" : $"{t} Tage")} vorher ein." : $"{gruppe} lädt nur noch von Hand ein.");
+    // ---------- Kader ----------
+
+    /// <summary>So viele braucht die Mannschaft für ein Spiel (FA-728); leer = wird nicht geprüft.</summary>
+    public async Task<NaechsteSchritte> KaderzahlSetzenAsync(Guid einheitId, int? mindestens, int? wunsch, CancellationToken abbruch = default)
+    {
+        var gruppe = await LeitenAsync(einheitId, abbruch);
+        KaderzahlPruefen(mindestens, wunsch);
+        await EinstellenAsync(einheitId, "Kaderzahl eingestellt", g => (g.Mindestzahl, g.Wunschzahl) != (mindestens, wunsch), g => (g.Mindestzahl, g.Wunschzahl) = (mindestens, wunsch), abbruch);
+        return NaechsteSchritte.Mit(mindestens is { } m ? $"{gruppe} braucht mindestens {m} für ein Spiel{(wunsch is { } w ? $", gewünscht sind {w}" : "")}." : $"{gruppe} prüft bei Spielen nur noch die Positionen.");
+    }
+
+    /// <summary>Andere Zahl nur für dieses Spiel oder Turnier, z. B. auf dem Kleinfeld; leer = wieder die der Mannschaft.</summary>
+    public async Task<NaechsteSchritte> KaderzahlFuerAsync(Guid einheitId, string? termin, int? mindestens, int? wunsch, CancellationToken abbruch = default)
+    {
+        await LeitenAsync(einheitId, abbruch);
+        KaderzahlPruefen(mindestens, wunsch);
+        return await UnterSperreAsync(async () =>
+        {
+            var z = await ZielAsync(einheitId, termin, abbruch);
+            if (!z.Spiel)
+            {
+                throw new FachlicherFehler("KEIN_SPIEL", "Eine Kaderzahl gibt es nur bei Spielen und Turnieren.");
+            }
+
+            var k = await Besetzungspruefung.BedarfAsync(db, z, abbruch);
+            if (mindestens is not { } m)
+            {
+                if (k is not null)
+                {
+                    db.Remove(k);
+                    await db.SaveChangesAsync(abbruch);
+                }
+
+                return NaechsteSchritte.Mit("Es gilt wieder die Zahl der Mannschaft.");
+            }
+
+            var vorgang = db.NeuerVorgang("Kaderzahl für einen Termin geändert", ausfuehrung, zeit);
+            if (k is null)
+            {
+                k = new Kaderbedarf { AuswaertsteilnahmeId = z.Art == Zielart.Auswaertsturnier ? z.Id : null, TurniermannschaftId = z.Art == Zielart.EigenesTurnier ? z.Id : null, FremdspielId = z.Art == Zielart.Ligaspiel ? z.Id : null };
+                k.AngelegtVon(vorgang);
+                db.Add(k);
+            }
+            else
+            {
+                k.GeaendertVon(vorgang);
+            }
+
+            (k.Mindestzahl, k.Wunschzahl) = (m, wunsch);
+            await db.SaveChangesAsync(abbruch);
+            return NaechsteSchritte.Mit($"Für {z.Titel} am {z.Datum:dd.MM.} braucht es mindestens {m}{(wunsch is { } w ? $", gewünscht sind {w}" : "")}.");
+        }, abbruch);
+    }
+
+    private static void KaderzahlPruefen(int? mindestens, int? wunsch)
+    {
+        if (mindestens is < 1 or > Einladungsregeln.KaderHoechstens || wunsch > Einladungsregeln.KaderHoechstens || (wunsch is { } w && (mindestens is not { } m || w < m)))
+        {
+            throw new FachlicherFehler("EINGABE_UNGUELTIG", $"Bitte eine Zahl von 1 bis {Einladungsregeln.KaderHoechstens} angeben; die gewünschte Zahl ist nicht kleiner als die nötige.");
+        }
     }
 
     // ---------- Einspringen und Aushilfen ----------
@@ -338,14 +435,17 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             var posten = await db.Q<Besetzungsposten>().FirstOrDefaultAsync(p => p.Id == postenId && p.EinheitId == einheitId && p.BeendetDurchId == null, abbruch) ?? throw Unbekannt();
             var vorgang = db.NeuerVorgang("Aushilfe eingeladen", ausfuehrung, zeit);
             var person = personId ?? NeuePerson(vorgang, vor, nach, an);
-            if (personId is not null && (await StandAsync([z], abbruch))[z.Schluesseltext].Aushilfen.ContainsKey(person))
+            if (personId is not null && (await Besetzungspruefung.StandAsync(db, Heute, [z], abbruch))[z.Schluesseltext].Aushilfen.ContainsKey(person))
             {
                 throw new FachlicherFehler("SCHON_EINGELADEN", "Diese Person ist zu dem Termin schon als Aushilfe eingeladen.");
             }
 
             await db.SaveChangesAsync(abbruch);   // Name und Mailadresse müssen für die Einladung lesbar sein
-            var ziel = z.Schluessel is { } s && z.GruppenterminId is null ? z with { GruppenterminId = (await Terminplanlader.GruppenterminAsync(db, s, vorgang, abbruch)).Termin.Id } : z;
-            var e = new Einladung { GruppenterminId = ziel.GruppenterminId, ProgrammpunktId = ziel.ProgrammpunktId, PersonId = person, BesetzungspostenId = postenId, Text = worte, AntwortBis = z.Datum.AddDays(-1) < Heute ? z.Datum : z.Datum.AddDays(-1) };
+            var ziel = await GespeichertAsync(z, vorgang, abbruch);
+            var e = new Einladung
+            {
+                PersonId = person, BesetzungspostenId = postenId, Text = worte, AntwortBis = z.Vorab ? Einladungsregeln.Antwortfrist(Heute, z.Datum, z.Lage!.EntscheidungBis) : z.Datum.AddDays(-1) < Heute ? z.Datum : z.Datum.AddDays(-1),
+            }.Zu(ziel);
             e.Durch(vorgang);
             db.Add(e);
             await Post.SendenAsync(vorgang, [(e, ziel, new HashSet<Guid> { person })], Einladungsanlass.Einladung, abbruch);
@@ -366,7 +466,7 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
     /// <summary>
     /// Automatik, stündlich und nur tagsüber: lädt zu Proben ein, wenn die Gruppe das so eingestellt hat, lädt nach, wer später dazukam, erinnert einmal vor der Frist, schickt den Ersatz per Mail (FA-723)
-    /// und vor Aufführungen die geltende Antwort. Der Eintrag im Postausgang verhindert jede zweite Nachricht. Liefert die Zahl der Angeschriebenen.
+    /// und vor Aufführungen und Turnieren die geltende Antwort. Der Eintrag im Postausgang verhindert jede zweite Nachricht. Liefert die Zahl der Angeschriebenen.
     /// </summary>
     public async Task<int> LaufAsync(CancellationToken abbruch = default)
     {
@@ -376,7 +476,7 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         var gesamt = 0;
-        foreach (var schritt in new Func<CancellationToken, Task<int>>[] { VonSelbstEinladenAsync, NachgekommeneAsync, VorFristErinnernAsync, ErsatzAsync, VorabAsync })
+        foreach (var schritt in new Func<CancellationToken, Task<int>>[] { VonSelbstEinladenAsync, NachgekommeneAsync, VorFristErinnernAsync, ErsatzAsync, BaldAsync })
         {
             db.NeuBeginnen();
             gesamt += await UnterSperreAsync(async () =>
@@ -397,8 +497,8 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var gesamt = 0;
         foreach (var g in await db.Gueltig<Gruppeneinstellung>(Heute).AsNoTracking().Where(g => g.EinladenTageVorher != null).ToListAsync(abbruch))
         {
-            var proben = (await KommendeAsync(g.EinheitId, abbruch)).Where(z => !z.Auffuehrung && z.Datum <= Heute.AddDays(g.EinladenTageVorher!.Value) && Einladbar(z).Erlaubt).ToList();
-            var stand = await StandAsync(proben, abbruch);
+            var proben = (await KommendeAsync(g.EinheitId, abbruch)).Where(z => z.Probe && z.Datum <= Heute.AddDays(g.EinladenTageVorher!.Value) && Einladbar(z).Erlaubt).ToList();
+            var stand = await Besetzungspruefung.StandAsync(db, Heute, proben, abbruch);
             foreach (var z in proben.Where(z => stand[z.Schluesseltext].Einladung is null))
             {
                 var vorgang = Automatik("Zu Terminen eingeladen", $"Gruppe lädt {g.EinladenTageVorher} Tage vorher ein");
@@ -415,12 +515,15 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     {
         var einladungen = await db.Q<Einladung>().AsNoTracking().Where(e => e.VeranstaltungId == null
             && (db.Q<Gruppentermin>().Any(g => g.Id == e.GruppenterminId && (g.NeuesDatum ?? g.Datum) >= Heute)
-                || db.Q<Programmpunkt>().Any(p => p.Id == e.ProgrammpunktId && db.Q<Veranstaltung>().Any(v => v.Id == p.VeranstaltungId && v.Datum >= Heute)))).ToListAsync(abbruch);
+                || db.Q<Programmpunkt>().Any(p => p.Id == e.ProgrammpunktId && db.Q<Veranstaltung>().Any(v => v.Id == p.VeranstaltungId && v.Datum >= Heute))
+                || db.Q<Auswaertsteilnahme>().Any(a => a.Id == e.AuswaertsteilnahmeId && db.Q<Veranstaltung>().Any(v => v.Id == a.VeranstaltungId && v.Datum >= Heute))
+                || db.Q<Turniermannschaft>().Any(m => m.Id == e.TurniermannschaftId && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && db.Q<Veranstaltung>().Any(v => v.Id == t.VeranstaltungId && v.Datum >= Heute)))
+                || db.Q<Fremdspiel>().Any(s => s.Id == e.FremdspielId && s.Tag >= Heute))).ToListAsync(abbruch);
         var ziele = (await Einladungsziele.FuerAsync(db, Heute, einladungen, abbruch)).Values.Where(z => Einladbar(z).Erlaubt).DistinctBy(z => (z.Schluesseltext, z.EinheitId)).ToList();
         var ergebnis = new List<(Einladungsziel, Zusagestaende)>();
         foreach (var gruppe in ziele.GroupBy(z => z.EinheitId))
         {
-            var stand = await StandAsync(gruppe.ToList(), abbruch);
+            var stand = await Besetzungspruefung.StandAsync(db, Heute, gruppe.ToList(), abbruch);
             ergebnis.AddRange(gruppe.Select(z => (z, stand[z.Schluesseltext])));
         }
 
@@ -496,11 +599,11 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         return gesamt;
     }
 
-    private async Task<int> VorabAsync(CancellationToken abbruch)
+    private async Task<int> BaldAsync(CancellationToken abbruch)
     {
         var gesamt = 0;
         var gestern = zeit.GetUtcNow().AddDays(-1);
-        foreach (var (z, s) in (await LaufendeAsync(abbruch)).Where(x => x.Ziel.Auffuehrung && x.Ziel.Datum <= Heute.AddDays(VorabTage)))
+        foreach (var (z, s) in (await LaufendeAsync(abbruch)).Where(x => x.Ziel is { Probe: false, Vorab: false } && x.Ziel.Art != Zielart.Ligaspiel && x.Ziel.Datum <= Heute.AddDays(BaldTage)))
         {
             var alle = new List<(Einladung, Einladungsziel, IReadOnlySet<Guid>)>(s.Aushilfeneinladungen.Select(a => (a, z, (IReadOnlySet<Guid>)new HashSet<Guid> { a.PersonId!.Value })));
             if (s.Einladung is { } e)
@@ -509,135 +612,23 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             }
 
             var ids = alle.ConvertAll(a => a.Item1.Id);
-            var schon = (await db.Q<Postausgangseintrag>().Where(p => p.EinladungId != null && ids.Contains(p.EinladungId.Value) && p.Anlass == Einladungsanlass.Vorab).Select(p => p.EinladungId!.Value)
+            var schon = (await db.Q<Postausgangseintrag>().Where(p => p.EinladungId != null && ids.Contains(p.EinladungId.Value) && p.Anlass == Einladungsanlass.Bald).Select(p => p.EinladungId!.Value)
                 .Union(db.Q<Einladung>().Where(x => ids.Contains(x.Id) && x.Vorgang.Zeitpunkt > gestern).Select(x => x.Id)).ToListAsync(abbruch)).ToHashSet();
-            gesamt += (await Post.SendenAsync(Automatik("Vor der Aufführung erinnert", $"{VorabTage} Tage vor einer Aufführung"), alle.Where(a => !schon.Contains(a.Item1.Id)).ToList(), Einladungsanlass.Vorab, abbruch)).Angeschrieben;
+            gesamt += (await Post.SendenAsync(Automatik("Vor dem Termin erinnert", $"{BaldTage} Tage vor einer Aufführung oder einem Turnier"), alle.Where(a => !schon.Contains(a.Item1.Id)).ToList(), Einladungsanlass.Bald, abbruch)).Angeschrieben;
         }
 
         return gesamt;
     }
 
-    // ---------- Stand und Besetzungsprüfung ----------
-
-    /// <summary>Wer zu einem Ziel eingeladen ist oder wäre und was gilt.</summary>
-    /// <param name="Einladung">Jüngste Einladung der Gruppe; leer = noch nicht eingeladen.</param>
-    /// <param name="Aushilfen">Aushilfe → Posten.</param>
-    private sealed record Zusagestaende(Einladung? Einladung, IReadOnlyList<Einladung> Aushilfeneinladungen, IReadOnlyList<Guid> Personen, IReadOnlyDictionary<Guid, Guid> Aushilfen,
-        IReadOnlyDictionary<Guid, Rueckmeldung> Antworten, IReadOnlySet<Guid> Benachrichtigt, bool Zusagepflicht)
-    {
-        public Zusagestand Kommt(Guid person) => Antworten.GetValueOrDefault(person)?.Antwort switch
-        {
-            Antwort.Zusage => Zusagestand.Kommt,
-            Antwort.Absage => Zusagestand.Abgesagt,
-            _ => Zusagepflicht || Aushilfen.ContainsKey(person) ? Zusagestand.Offen : Zusagestand.Kommt,
-        };
-    }
-
-    /// <param name="ziele">Ziele derselben Gruppe.</param>
-    private async Task<Dictionary<string, Zusagestaende>> StandAsync(IReadOnlyList<Einladungsziel> ziele, CancellationToken abbruch)
-    {
-        var ids = ziele.Select(z => z.GruppenterminId ?? z.ProgrammpunktId).OfType<Guid>().ToList();
-        var einladungen = (await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Where(e => (e.GruppenterminId != null && ids.Contains(e.GruppenterminId.Value)) || (e.ProgrammpunktId != null && ids.Contains(e.ProgrammpunktId.Value)))
-            .ToListAsync(abbruch)).ToLookup(e => e.GruppenterminId ?? e.ProgrammpunktId!.Value);
-        var antworten = (await Rueckmeldungen.LetzteJeZielAsync(db, ids, abbruch)).ToLookup(a => a.Key.Ziel, a => a.Value);
-        var alleIds = einladungen.SelectMany(g => g).Select(e => e.Id).ToList();
-        var benachrichtigt = (await db.Q<Zugangslink>().Where(l => l.EinladungId != null && alleIds.Contains(l.EinladungId.Value)).Select(l => new { l.EinladungId, l.FuerPersonId }).Distinct().ToListAsync(abbruch))
-            .ToLookup(l => l.EinladungId!.Value, l => l.FuerPersonId!.Value);
-        var pflicht = await Rueckmeldungen.ZusagepflichtAsync(db, ziele.Select(z => z.EinheitId).Distinct().ToList(), abbruch);
-        var postenDerGruppe = (await db.Q<Besetzungsposten>().Where(p => ziele.Select(z => z.EinheitId).Contains(p.EinheitId)).Select(p => p.Id).ToListAsync(abbruch)).ToHashSet();
-        var ergebnis = new Dictionary<string, Zusagestaende>();
-        foreach (var z in ziele)
-        {
-            var id = z.GruppenterminId ?? z.ProgrammpunktId ?? Guid.Empty;
-            var gruppe = einladungen[id].Where(e => e.EinheitId == z.EinheitId).OrderByDescending(e => e.Vorgang.Zeitpunkt).ThenByDescending(e => e.Id).FirstOrDefault();
-            var aushilfen = einladungen[id].Where(e => e.PersonId is not null && postenDerGruppe.Contains(e.BesetzungspostenId!.Value)).OrderByDescending(e => e.Vorgang.Zeitpunkt).DistinctBy(e => e.PersonId).ToList();
-            var mitglieder = await Einladungsziele.EingeladeneAsync(db, Heute, z, abbruch);
-            aushilfen.RemoveAll(a => mitglieder.Contains(a.PersonId!.Value));   // inzwischen selbst in der Gruppe
-            ergebnis[z.Schluesseltext] = new(gruppe, aushilfen, mitglieder.Concat(aushilfen.Select(a => a.PersonId!.Value)).ToList(), aushilfen.ToDictionary(a => a.PersonId!.Value, a => a.BesetzungspostenId!.Value),
-                antworten[id].ToDictionary(r => r.PersonId), einladungen[id].SelectMany(e => benachrichtigt[e.Id]).ToHashSet(), z.Auffuehrung || pflicht(z.EinheitId, z.Datum));
-        }
-
-        return ergebnis;
-    }
-
-    private async Task<HashSet<Guid>> BenachrichtigteAsync(Einladungsziel z, CancellationToken abbruch) =>
-        (await db.Q<Zugangslink>().Where(l => l.EinladungId != null && db.Q<Einladung>().Any(e => e.Id == l.EinladungId && ((z.GruppenterminId != null && e.GruppenterminId == z.GruppenterminId) || (z.ProgrammpunktId != null && e.ProgrammpunktId == z.ProgrammpunktId))))
-            .Select(l => l.FuerPersonId!.Value).Distinct().ToListAsync(abbruch)).ToHashSet();
-
-    /// <summary>Je Stück oder Szene alle gebrauchten Posten; ohne Probenplan und Programmfolge alle Posten der Gruppe (FA-719).</summary>
-    private async Task<IReadOnlyList<Stueckpruefung>> PruefenAsync(Einladungsziel z, Zusagestaende s, CancellationToken abbruch)
-    {
-        var alle = await db.Q<Besetzungsposten>().AsNoTracking().Where(p => p.EinheitId == z.EinheitId && p.BeendetDurchId == null).ToDictionaryAsync(p => p.Id, abbruch);
-        if (alle.Count == 0)
-        {
-            return [];
-        }
-
-        var stuecke = await StueckeAsync(z, abbruch);
-        var lage = await Besetzungslage.LadenAsync(db, alle.Keys.ToList(), abbruch);
-        var abschnitte = stuecke.Select(x => x.Abschnitt).OfType<Guid>().ToList();
-        var bedarf = (await db.Q<Abschnittsposten>().AsNoTracking().Where(a => abschnitte.Contains(a.ProbenabschnittId) && a.BeendetDurchId == null && a.Mindestzahl != null).ToListAsync(abbruch))
-            .ToDictionary(a => (a.ProbenabschnittId, a.BesetzungspostenId));
-        // Wer einspringen kann, ist nicht immer eingeladen; gefragt ist, wer zur Gruppe gehört und nicht abgesagt hat
-        var mitglieder = (await db.Gueltig<Mitgliedschaft>(z.Datum).Where(m => m.EinheitId == z.EinheitId && m.Status == Mitgliedsstatus.Aktiv).Select(m => m.PersonId).ToListAsync(abbruch)).ToHashSet();
-        var namen = await Versammlungsrechte.NamenAsync(db, Heute, mitglieder, abbruch);
-        return stuecke.Select(x =>
-        {
-            var posten = (x.Posten.Count > 0 ? x.Posten : alle.Keys).Where(alle.ContainsKey).ToHashSet();
-            var fest = lage.Fest(x.Abschnitt, posten).Where(b => mitglieder.Contains(b.PersonId)).ToList();
-            var moeglich = lage.Moeglich(x.Abschnitt, posten).Where(b => mitglieder.Contains(b.PersonId)).ToList();
-            var personen = fest.Concat(moeglich).Select(b => b.PersonId).Distinct().OrderBy(p => namen.GetValueOrDefault(p, ""), StringComparer.CurrentCulture).Select(p => new Bedarfsperson(p, s.Kommt(p),
-                    fest.Where(b => b.PersonId == p && b.Art == Besetzungsart.Erstbesetzung).Select(b => b.BesetzungspostenId).ToList(),
-                    fest.Where(b => b.PersonId == p && b.Art == Besetzungsart.Zweitbesetzung).Select(b => b.BesetzungspostenId).ToList(), moeglich.Where(b => b.PersonId == p).Select(b => b.BesetzungspostenId).ToList()))
-                .Concat(s.Aushilfen.Where(a => posten.Contains(a.Value)).Select(a => new Bedarfsperson(a.Key, s.Kommt(a.Key), [a.Value], [], []))).ToList();
-            var stand = Bedarfsregeln.Pruefen(posten.OrderBy(p => alle[p].Name, StringComparer.CurrentCulture).Select(p => x.Abschnitt is { } a && bedarf.TryGetValue((a, p), out var eigen)
-                ? new Bedarf(p, eigen.Mindestzahl!.Value, eigen.Wunschzahl) : new Bedarf(p, alle[p].Mindestzahl, alle[p].Wunschzahl)).ToList(), personen);
-            return new Stueckpruefung(x.Abschnitt, x.Werk, x.Titel, stand.Select(b => new Postenpruefung(b.Bedarf.Posten, alle[b.Bedarf.Posten].Name, b,
-                b.Vorschlaege.Select(p => new Einspringer(p, namen.GetValueOrDefault(p, "?"))).ToList())).ToList());
-        }).ToList();
-    }
-
-    private async Task<List<(Guid? Abschnitt, Guid? Werk, string Titel, IReadOnlyCollection<Guid> Posten)>> StueckeAsync(Einladungsziel z, CancellationToken abbruch)
-    {
-        var stuecke = new List<(Guid?, Guid?, string, IReadOnlyCollection<Guid>)>();
-        if (z.GruppenterminId is { } g)
-        {
-            var ids = await (from t in db.Q<Terminabschnitt>()
-                             join a in db.Q<Probenabschnitt>() on t.ProbenabschnittId equals a.Id
-                             where t.GruppenterminId == g && t.BeendetDurchId == null && a.BeendetDurchId == null
-                             orderby a.Position
-                             select a.Id).ToListAsync(abbruch);
-            var titel = await Werkbesetzung.AbschnittstitelAsync(db, ids, abbruch);
-            var posten = await Werkbesetzung.PostenJeAbschnittAsync(db, ids, abbruch);
-            stuecke.AddRange(ids.Select(a => ((Guid?)a, (Guid?)null, titel[a], (IReadOnlyCollection<Guid>)posten[a].ToList())));
-        }
-        else if (z.ProgrammpunktId is { } p)
-        {
-            var werke = await (from f in db.Q<Programmfolge>()
-                               join w in db.Q<Werk>() on f.WerkId equals w.Id
-                               where f.ProgrammpunktId == p && f.BeendetDurchId == null && !f.Zugabe && (f.EinheitId == null || f.EinheitId == z.EinheitId)
-                               orderby f.Position
-                               select new { w.Id, w.Titel, f.EinheitId }).ToListAsync(abbruch);
-            var posten = (await Werkbesetzung.PostenJeProgrammpunktAsync(db, [p], abbruch)).Where(x => x.EinheitId == z.EinheitId).ToLookup(x => x.WerkId, x => x.PostenId);
-            var werkIds = werke.Select(w => w.Id).ToList();
-            var abschnitte = (await db.Q<Probenabschnitt>().AsNoTracking().Where(a => a.EinheitId == z.EinheitId && a.WerkId != null && werkIds.Contains(a.WerkId.Value) && a.Titel == null && a.BeendetDurchId == null).ToListAsync(abbruch))
-                .GroupBy(a => a.WerkId!.Value).ToDictionary(x => x.Key, x => (Guid?)x.First().Id);
-            // Nennt die Zeile kein Ensemble, gehört das Werk nur dann zu dieser Gruppe, wenn sie es einstudiert hat
-            stuecke.AddRange(werke.DistinctBy(w => w.Id).Where(w => w.EinheitId is not null || posten[w.Id].Any() || abschnitte.ContainsKey(w.Id))
-                .Select(w => (abschnitte.GetValueOrDefault(w.Id), (Guid?)w.Id, w.Titel, (IReadOnlyCollection<Guid>)posten[w.Id].Distinct().ToList())));
-        }
-
-        return stuecke.Count > 0 ? stuecke : [(null, null, "Ganze Gruppe", [])];
-    }
-
     // ---------- Gemeinsames ----------
 
-    /// <summary>Proben und Aufführungen der Gruppe, die noch kommen und stattfinden.</summary>
+    /// <summary>Proben, Aufführungen, Turniere und Ligaspiele der Gruppe, die noch kommen und stattfinden.</summary>
     private async Task<List<Einladungsziel>> KommendeAsync(Guid einheitId, CancellationToken abbruch)
     {
         var bis = Heute.AddDays(Vorschautage);
         var plan = (await Terminplanlader.LadenAsync(db, Heute, Heute, abbruch)).Vorkommen(Heute, bis, new HashSet<Guid> { einheitId }).Where(v => v.Ausfall is null).ToList();
         return (await Einladungsziele.ProbenAsync(db, Heute, plan, abbruch)).Concat(await Einladungsziele.AuffuehrungenAsync(db, Heute, await PunkteAsync(einheitId, bis, abbruch), abbruch))
+            .Concat(await Einladungsziele.SpieleAsync(db, Heute, await SpieleAsync(einheitId, bis, abbruch), abbruch))
             .Where(z => Einladbar(z).Erlaubt).OrderBy(z => z.BeginntAm).ToList();
     }
 
@@ -658,6 +649,16 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                        select p.Id).ToListAsync(abbruch)).ConvertAll(p => (p, einheitId));
     }
 
+    /// <summary>Auswärtsturniere, eigene Mannschaften in eigenen Turnieren und eigene Ligaspiele der Gruppe.</summary>
+    private async Task<List<Guid>> SpieleAsync(Guid einheitId, DateOnly bis, CancellationToken abbruch)
+    {
+        var veranstaltungen = db.Q<Veranstaltung>().Where(v => v.BeendetDurchId == null && v.Datum >= Heute && v.Datum <= bis);
+        var auswaerts = await db.Q<Auswaertsteilnahme>().Where(a => veranstaltungen.Any(v => v.Id == a.VeranstaltungId && v.EinheitId == einheitId)).Select(a => a.Id).ToListAsync(abbruch);
+        var eigene = await db.Q<Turniermannschaft>().Where(m => m.EinheitId == einheitId && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && veranstaltungen.Any(v => v.Id == t.VeranstaltungId))).Select(m => m.Id).ToListAsync(abbruch);
+        var liga = (await Fremdergebnisse.FremdergebnisDienst.LigaspieleAsync(db, [einheitId], Heute, bis, abbruch)).Select(x => x.Spiel.Id);
+        return [.. auswaerts, .. eigene, .. liga];
+    }
+
     private async Task<Einladungsziel> ZielAsync(Guid einheitId, string? termin, CancellationToken abbruch)
     {
         if (termin is ['p', .. var rest] && Guid.TryParseExact(rest, "N", out var punkt))
@@ -666,12 +667,17 @@ public sealed class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                 ? (await Einladungsziele.AuffuehrungenAsync(db, Heute, [(punkt, einheitId)], abbruch))[0] : throw Terminplanlader.NichtGefunden();
         }
 
+        if (termin is ['a' or 't' or 'l', .. var spiel] && Guid.TryParseExact(spiel, "N", out var id))
+        {
+            return (await Einladungsziele.SpieleAsync(db, Heute, [id], abbruch)).Find(z => z.EinheitId == einheitId && z.Schluesseltext == termin) ?? throw Terminplanlader.NichtGefunden();
+        }
+
         var schluessel = Terminschluessel.Lesen(termin) ?? throw Terminplanlader.NichtGefunden();
         var v = await Terminplanlader.FindenAsync(db, Heute, schluessel, abbruch);
         return v.EinheitId == einheitId ? (await Einladungsziele.ProbenAsync(db, Heute, [v], abbruch))[0] : throw Terminplanlader.NichtGefunden();
     }
 
-    private Freigabe Einladbar(Einladungsziel z) => z.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", "Der Termin fällt aus.")
+    private Freigabe Einladbar(Einladungsziel z) => z.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", z.Abgelehnt ? "Wir nehmen nicht teil." : "Der Termin fällt aus.")
         : Jetzt >= z.BeginntAm ? Freigabe.Nein("BEGONNEN", "Der Termin hat schon begonnen.") : Freigabe.Ja;
 
     private static string Bekommen(int anzahl) => anzahl == 1 ? "1 Person bekommt Post." : $"{anzahl} Personen bekommen Post.";

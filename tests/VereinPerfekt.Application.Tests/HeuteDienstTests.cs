@@ -45,7 +45,7 @@ public class HeuteDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var noah = termin.Personen.ShouldHaveSingleItem();
         (noah.Vorname, noah.Ich, noah.DarfAntworten, termin.AntwortFehlt).ShouldBe(("Noah", false, true, true));
 
-        await t.Auswaerts(db, kerstin).AntwortenAsync(id, noah.PersonId, Antwort.Absage, null, A);
+        await t.Antworten(db, kerstin).AngemeldetAsync(id, noah.PersonId, Antwort.Absage, abbruch: A);
         var danach = (await Heute(db, kerstin).AnsichtAsync(A)).Termine.Single(x => x.Id == id);
         (danach.AntwortFehlt, danach.Abgesagt).ShouldBe((false, true));
 
@@ -79,8 +79,8 @@ public class HeuteDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var abgesagt = await EinladungAsync(db, "Absage-Cup");
         var kerstin = await PersonAsync(db, "kerstin.overbeck");
         var noah = (await t.Auswaerts(db, kerstin).AnsichtAsync(id, A)).Teilnehmer.Single().PersonId;
-        await t.Auswaerts(db, kerstin).AntwortenAsync(id, noah, Antwort.Zusage, "geheime Bemerkung", A);
-        await t.Auswaerts(db, kerstin).AntwortenAsync(abgesagt, noah, Antwort.Absage, null, A);
+        await t.Antworten(db, kerstin).AngemeldetAsync(id, noah, Antwort.Zusage, "geheime Bemerkung", A);
+        await t.Antworten(db, kerstin).AngemeldetAsync(abgesagt, noah, Antwort.Absage, abbruch: A);
 
         var dienst = Abo(db, kerstin);
         var (erster, _) = await dienst.ErzeugenAsync(A);

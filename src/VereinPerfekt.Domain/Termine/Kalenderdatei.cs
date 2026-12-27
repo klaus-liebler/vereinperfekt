@@ -3,9 +3,9 @@ using CorePerfect.Kalender;
 
 namespace VereinPerfekt.Domain.Termine;
 
-/// <summary>Ein Termin für die Kalenderdatei; ohne <see cref="Beginn"/> ganztägig.</summary>
+/// <summary>Ein Termin für die Kalenderdatei; ohne <see cref="Beginn"/> ganztägig. <see cref="Fest"/>: bestätigt oder nur vorgemerkt (Vorabanfrage).</summary>
 public sealed record Kalendereintrag(Guid Id, string Titel, DateOnly Datum, TimeOnly? Beginn, string? Ort, string? Beschreibung,
-    TimeOnly? Ende = null);
+    TimeOnly? Ende = null, bool? Fest = null);
 
 /// <summary>Kalenderdatei (iCalendar, RFC 5545) für das Abo in der Kalender-App.</summary>
 public static class Kalenderdatei
@@ -25,18 +25,18 @@ public static class Kalenderdatei
         var kennung = $"{e.Id:N}@vereinperfekt";
         if (e.Beginn is not { } b)
         {
-            return Kalendertermin.Ganztaegig(kennung, e.Titel, e.Datum, e.Datum) with { Ort = e.Ort, Beschreibung = e.Beschreibung };
+            return Kalendertermin.Ganztaegig(kennung, e.Titel, e.Datum, e.Datum) with { Fest = e.Fest, Ort = e.Ort, Beschreibung = e.Beschreibung };
         }
 
         var beginn = Vereinszeit.Zeitpunkt(e.Datum.ToDateTime(b));
         return e.Ende is { } ende
             ? Kalendertermin.Um(kennung, e.Titel, beginn, Vereinszeit.Zeitpunkt(e.Datum.AddDays(ende < b ? 1 : 0).ToDateTime(ende))) with   // über Mitternacht
             {
-                Ort = e.Ort, Beschreibung = e.Beschreibung,
+                Fest = e.Fest, Ort = e.Ort, Beschreibung = e.Beschreibung,
             }
             : Kalendertermin.Um(kennung, e.Titel, beginn, beginn + AngenommeneDauer) with
             {
-                Ort = e.Ort, Beschreibung = $"{e.Beschreibung}\nEnde nicht angegeben, {AngenommeneDauer.TotalHours:0} Stunden angenommen.".TrimStart('\n'),
+                Fest = e.Fest, Ort = e.Ort, Beschreibung = $"{e.Beschreibung}\nEnde nicht angegeben, {AngenommeneDauer.TotalHours:0} Stunden angenommen.".TrimStart('\n'),
             };
     }
 }

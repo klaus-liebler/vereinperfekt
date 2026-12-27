@@ -28,11 +28,11 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 ## Antwortet selbst (FA-506)
 
-Stand: 27.12.2026, gebaut. Ohne diese Einstellung antworten für Minderjährige nur Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen und die Leitung. Eingeschaltet wird es unter „Familie“ (`/familie`) oder im Auftrag der Eltern auf der Personenseite. Die Regeln im Einzelnen sind Vorschläge, Klaus kann widersprechen:
+Stand: 27.12.2026, gebaut. Ohne Erklärung der Eltern (Klaus, 27.12.2026) antworten für Minderjährige nur Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen und die Leitung. Eingeschaltet wird es unter „Familie“ (`/familie`) oder im Auftrag der Eltern auf der Personenseite. Die Regeln im Einzelnen sind Vorschläge, Klaus kann widersprechen:
 
 - **Umfang:** nur Zu- und Absagen samt Hinweis an die Leitung, für Training, Proben, Aufführungen, Feste, Spiele und Turniere. Nicht: Mitfahrten, Einwilligungen, Zahlungen, Arbeitseinsätze und längere Abwesenheiten.
 - **Wer umstellt:** ein Elternteil, der für das Kind einwilligen darf (Befugnis „Einwilligung“), oder die Verwaltung in seinem Auftrag. Ein Elternteil genügt, die übrigen werden informiert. Zurückholen kann es jeder von ihnen. ⚑ Bei getrennt lebenden Eltern prüfen.
-- **Ab wann:** Mindestalter im Vereinsprofil (Vorgabe 12 Jahre ⚑, FA-502).
+- **Ab wann:** Mindestalter im Vereinsprofil, einstellbar, Vorgabe 12 Jahre (Klaus, 27.12.2026).
 - **Eltern bleiben im Bild:** Sie bekommen dieselbe Einladung in Kopie (Schutzkonzept, FA-505), sehen die Antwort und dürfen sie ändern. Die letzte Antwort gilt; ändert einer die Antwort des anderen, erfährt der es.
 - **Zustellung:** Das Kind bekommt einen eigenen Antwort-Link an seine Mailadresse oder in die App. Fehlt beides, geht die Einladung nur an die Eltern, und die Seite sagt das beim Einschalten.
 - **Mit 18** endet die Einstellung von selbst: Das Mitglied antwortet allein (UC-505). Bei rechtlicher Betreuung bleibt es, wie es ist.

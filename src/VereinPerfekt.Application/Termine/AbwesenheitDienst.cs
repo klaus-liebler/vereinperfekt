@@ -15,7 +15,7 @@ namespace VereinPerfekt.Application.Termine;
 /// Abwesenheit einmal melden (UC-709, WK-1118) für sich und wen man vertritt: sagt die Termine über die Fachdienste ab, lässt Vertretungen der Reihe nach fragen und zeigt die
 /// eigenen Aufgaben so lange auch der Vertretung. Eine Absage entsteht hier nie anders als auf „Heute“.
 /// </summary>
-public sealed class AbwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, HeuteDienst termine, AuswaertsDienst auswaerts, AnwesenheitDienst anwesenheit, AntwortDienst auffuehrungen,
+public sealed class AbwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, HeuteDienst termine, AuswaertsDienst auswaerts, AnwesenheitDienst anwesenheit, AntwortDienst antworten,
     EinladungsDienst einladungen, AufgabenDienst aufgaben, VertretungDienst vertretungen, Postausgang postausgang) : IAbwesenheitsquelle
 {
     public DateOnly Heute => Vereinszeit.Heute(zeit);
@@ -182,7 +182,7 @@ public sealed class AbwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var abgesagt = 0;
         foreach (var f in folgen.Where(f => angabe.Absagen && f.Anzeige.Folge == Abwesenheitsfolge.Absagen))
         {
-            await AntwortenAsync(f.Termin.Schluessel, f.Termin.Art == Terminart.Auswaertsturnier ? f.Termin.Id : null, f.Termin.Id, f.PersonId, Antwort.Absage, neu[f.PersonId].Id, abbruch, auffuehrung: f.Termin.Art == Terminart.Auffuehrung);
+            await AntwortenAsync(f.Termin.Schluessel, f.Termin.Id, f.Termin.Art == Terminart.Veranstaltung, f.PersonId, Antwort.Absage, neu[f.PersonId].Id, abbruch);
             abgesagt++;
         }
 
@@ -202,12 +202,12 @@ public sealed class AbwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     }
 
     /// <summary>Über denselben Fachdienst wie eine einzelne Antwort, damit Rechte, Mitfahrbörse und Zweitbesetzung gleich behandelt werden.</summary>
-    private Task<NaechsteSchritte> AntwortenAsync(Terminschluessel? training, Guid? turnier, Guid veranstaltung, Guid person, Antwort antwort, Guid? abwesenheit, CancellationToken abbruch,
-        Automatikauftrag? auftrag = null, bool auffuehrung = false) =>
+    /// <param name="ziel">Kennung des Ziels; bei Trainings zählt der Schlüssel.</param>
+    /// <param name="fest">Das Ziel ist eine Veranstaltung mit eigener Einladung (Fest).</param>
+    private Task<NaechsteSchritte> AntwortenAsync(Terminschluessel? training, Guid ziel, bool fest, Guid person, Antwort antwort, Guid? abwesenheit, CancellationToken abbruch, Automatikauftrag? auftrag = null) =>
         training is { } s ? anwesenheit.AntwortenAsync(s, person, antwort, null, abbruch, abwesenheit, auftrag)
-        : turnier is { } t ? auswaerts.AntwortenAsync(t, person, antwort, null, abbruch, abwesenheit, auftrag)
-        : auffuehrung ? auffuehrungen.AuffuehrungAsync(veranstaltung, person, antwort, null, abbruch, abwesenheit, auftrag)
-        : einladungen.AntwortenAsync(veranstaltung, person, antwort, null, null, abbruch, abwesenheit, auftrag);
+        : !fest ? antworten.AngemeldetAsync(ziel, person, antwort, null, abbruch, abwesenheit, auftrag)
+        : einladungen.AntwortenAsync(ziel, person, antwort, null, null, abbruch, abwesenheit, auftrag);
 
     /// <summary>
     /// Automatik, stündlich und nur tagsüber: sagt auch Termine ab, die erst nach der Meldung angelegt oder in den Zeitraum verlegt wurden, mit dem Recht der
@@ -246,12 +246,12 @@ public sealed class AbwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     private async Task<int> NachtraeglichAbsagenAsync(Abwesenheit a, CancellationToken abbruch)
     {
         var auftrag = new Automatikauftrag(a.AngelegtDurch.HandelndePersonId!.Value, "Abwesenheit gemeldet: auch später angelegte Termine absagen");
-        var seither = await db.Q<Rueckmeldung>().Where(r => r.PersonId == a.PersonId && r.Vorgang.Zeitpunkt > a.AngelegtDurch.Zeitpunkt)
-            .Select(r => new { r.GruppenterminId, r.AuswaertsteilnahmeId, r.VeranstaltungId, r.ProgrammpunktId }).ToListAsync(abbruch);
+        // Hat die Automatik eine Antwort wieder geöffnet (leer), ist das keine eigene Antwort
+        var seither = await db.Q<Rueckmeldung>().AsNoTracking().Where(r => r.PersonId == a.PersonId && r.Antwort != null && r.Vorgang.Zeitpunkt > a.AngelegtDurch.Zeitpunkt).ToListAsync(abbruch);
         var ids = seither.Select(r => r.GruppenterminId).OfType<Guid>().ToList();
         var beantwortet = (await db.Q<Gruppentermin>().Where(g => ids.Contains(g.Id)).Select(g => new { g.Id, g.RegelterminId, g.Datum }).ToListAsync(abbruch))
             .Select(g => g.RegelterminId is { } regel ? new Terminschluessel(regel, g.Datum) : new Terminschluessel(g.Id, null)).ToHashSet();
-        var andere = seither.Select(r => r.AuswaertsteilnahmeId ?? r.VeranstaltungId ?? r.ProgrammpunktId).OfType<Guid>().ToHashSet();
+        var andere = seither.Where(r => r.GruppenterminId is null).Select(r => r.ZielId()).ToHashSet();
         var abgesagt = 0;
         foreach (var f in (await FolgenAsync(auftrag.PersonId, [a.PersonId], a.Von, a.Bis, abbruch)).Folgen.Where(f => f.Anzeige.Folge == Abwesenheitsfolge.Absagen))
         {
@@ -262,7 +262,7 @@ public sealed class AbwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 
             try
             {
-                await AntwortenAsync(f.Termin.Schluessel, f.Termin.Art == Terminart.Auswaertsturnier ? f.Termin.Id : null, f.Termin.Id, f.PersonId, Antwort.Absage, a.Id, abbruch, auftrag, f.Termin.Art == Terminart.Auffuehrung);
+                await AntwortenAsync(f.Termin.Schluessel, f.Termin.Id, f.Termin.Art == Terminart.Veranstaltung, f.PersonId, Antwort.Absage, a.Id, abbruch, auftrag);
                 abgesagt++;
             }
             catch (FachlicherFehler)
@@ -296,8 +296,9 @@ public sealed class AbwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var jetzt = Vereinszeit.Lokal(zeit.GetUtcNow());
         // Nur wo die Absage aus dieser Meldung noch die letzte Antwort ist
         var alle = await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang).Where(r => r.PersonId == a.PersonId
-            && db.Q<Rueckmeldung>().Any(x => x.AbwesenheitId == id && x.GruppenterminId == r.GruppenterminId && x.AuswaertsteilnahmeId == r.AuswaertsteilnahmeId && x.VeranstaltungId == r.VeranstaltungId && x.ProgrammpunktId == r.ProgrammpunktId)).ToListAsync(abbruch);
-        foreach (var r in alle.GroupBy(r => (r.GruppenterminId, r.AuswaertsteilnahmeId, r.VeranstaltungId, r.ProgrammpunktId)).Select(g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last()).Where(r => r.AbwesenheitId == id && r.Antwort == Antwort.Absage))
+            && db.Q<Rueckmeldung>().Any(x => x.AbwesenheitId == id && x.GruppenterminId == r.GruppenterminId && x.AuswaertsteilnahmeId == r.AuswaertsteilnahmeId && x.VeranstaltungId == r.VeranstaltungId && x.ProgrammpunktId == r.ProgrammpunktId
+                && x.TurniermannschaftId == r.TurniermannschaftId && x.FremdspielId == r.FremdspielId)).ToListAsync(abbruch);
+        foreach (var r in alle.GroupBy(r => r.ZielId()).Select(g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last()).Where(r => r.AbwesenheitId == id && r.Antwort == Antwort.Absage))
         {
             try
             {
@@ -308,12 +309,12 @@ public sealed class AbwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                     continue;   // schon vorbei: da gibt es nichts zurückzunehmen
                 }
 
-                await AntwortenAsync(s, r.AuswaertsteilnahmeId, r.VeranstaltungId ?? r.ProgrammpunktId ?? Guid.Empty, a.PersonId, Antwort.Zusage, null, abbruch, auffuehrung: r.ProgrammpunktId is not null);
+                await AntwortenAsync(s, r.ZielId(), r.VeranstaltungId is not null, a.PersonId, Antwort.Zusage, null, abbruch);
                 wieder++;
             }
             catch (FachlicherFehler)
             {
-                nicht++;   // z. B. Rückmeldefrist vorbei
+                nicht++;   // z. B. schon begonnen
             }
         }
 

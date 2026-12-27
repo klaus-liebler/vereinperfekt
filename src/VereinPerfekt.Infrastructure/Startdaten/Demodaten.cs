@@ -184,7 +184,7 @@ public static partial class Demodaten
         var (hallencup, auental) = Turniere(db, tag, feldschutz, verein, eJugend, tischtennis, jonas);
         Fundbuero(db, tag, hallencup, jonas, anna);
         Liga(db, tag, eJugend, jonas);
-        Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"]);
+        Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"], weitereIds["Mia"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
         Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, nina, lena, [mats, weitereIds["Noah"], weitereIds["Lukas"]], [anna, ute, weitereIds["Elif"]]);
         d.Terminbeitrag(tischtennis, befreit: ute);
@@ -407,24 +407,63 @@ public static partial class Demodaten
 
     /// <summary>
     /// Einladung des SV Auental zum „Auental-Cup“ (Modul 10): Mats und Noah haben zugesagt, Lukas abgesagt (von der Übungsleitung eingetragen),
-    /// Mia hat noch nicht geantwortet. Anna bietet drei Plätze an, Kerstin sucht einen für Noah – die Mitfahrbörse schlägt die Zuordnung vor.
+    /// Mia hat noch nicht geantwortet, deshalb fehlen im Kader noch zwei und ein Kind im Tor (UC-716). Anna bietet drei Plätze an, Kerstin sucht einen für Noah – die Mitfahrbörse schlägt die Zuordnung vor.
+    /// Zum Sommerturnier des FC Wiesenau ist noch nicht zugesagt: eine Vorabanfrage (UC-715). Zum nächsten Ligaspiel ist eingeladen.
     /// </summary>
-    private static void Auswaerts(Datenbank db, DateOnly tag, Guid eJugend, Guid auental, Guid trainer, Guid anna, Guid kerstin, Guid mats, Guid noah, Guid lukas)
+    private static void Auswaerts(Datenbank db, DateOnly tag, Guid eJugend, Guid auental, Guid trainer, Guid anna, Guid kerstin, Guid mats, Guid noah, Guid lukas, Guid mia)
     {
         DateTimeOffset Am(int tage, int stunde) => new(tag.AddDays(tage).ToDateTime(new TimeOnly(stunde, 0)), TimeSpan.Zero);
-        var eingestellt = V(db, "Einladung eingestellt und weitergeleitet", Am(-3, 18), trainer);
+        var eingestellt = V(db, "Einladung eingestellt", Am(-3, 18), trainer);
         var cup = Neu(new Veranstaltung
         {
             EinheitId = eJugend, OrganisationId = auental, Name = "Auental-Cup E-Jugend", Ort = "Auehalle, Auental", Datum = tag.AddDays(14), Beginn = new TimeOnly(10, 0),
         }, eingestellt);
         var a = Neu(new Auswaertsteilnahme
         {
-            VeranstaltungId = cup.Id, Treffpunkt = "Vereinsheim SC26, 8:15 Uhr", RueckmeldungBis = Am(7, 17),
+            VeranstaltungId = cup.Id, Treffpunkt = "Vereinsheim SC26, 8:15 Uhr",
             Hinweis = "Das Startgeld übernimmt der Verein. Bitte Hallenschuhe, Trikot und Trinkflasche mitbringen.",
             Meldeweg = "Meldeportal des SV Auental (Link aus deren Einladung); Kader bis 1 Stunde vor dem ersten Spiel",
-            WeitergeleitetDurchId = eingestellt.Id,
         }, eingestellt);
-        db.AddRange(cup, a);
+        db.AddRange(cup, a, Stand(cup, Terminzusage.Zugesagt, null, eingestellt));
+
+        // Vier Kinder braucht die E-Jugend mindestens; das Tor hütet Lukas, Noah kann einspringen (UC-716)
+        db.Add(Zeitachse.Erfassen(new Gruppeneinstellung { EinheitId = eJugend, Mindestzahl = 4, Wunschzahl = 7 }, tag.AddDays(-3), null, eingestellt));
+        var tor = Neu(new Besetzungsposten { EinheitId = eJugend, Name = "Tor", Mindestzahl = 1 }, eingestellt);
+        db.AddRange(tor, Neu(new Domain.Termine.Besetzung { BesetzungspostenId = tor.Id, PersonId = lukas, Art = Besetzungsart.Erstbesetzung }, eingestellt),
+            Neu(new Domain.Termine.Besetzung { BesetzungspostenId = tor.Id, PersonId = noah, Art = Besetzungsart.KannUebernehmen }, eingestellt));
+
+        // Vorabanfrage: Ob die Mannschaft fährt, entscheidet sich nächste Woche
+        var gefragt = V(db, "Einladung eingestellt", Am(-1, 18), trainer);
+        var wiesenau = Neu(new Veranstaltung
+        {
+            EinheitId = eJugend, OrganisationId = db.Set<Organisation>().Local.First(o => o.Name == "FC Wiesenau").Id, Name = "Wiesenauer Kleinfeldturnier", Ort = "Sportplatz Wiesenau", Datum = tag.AddDays(35), Beginn = new TimeOnly(11, 0),
+        }, gefragt);
+        var klein = Neu(new Auswaertsteilnahme { VeranstaltungId = wiesenau.Id, Hinweis = "Gespielt wird mit fünf Feldspielern und Torwart.", Meldeweg = "Antwort an die Turnierleitung des FC Wiesenau" }, gefragt);
+        db.AddRange(wiesenau, klein, Stand(wiesenau, Terminzusage.Angefragt, tag.AddDays(8), gefragt));
+        var spiel = db.Set<Fremdspiel>().Local.First(s => s.Tag == tag.AddDays(5) && s.Heim == "SC26 Greven");
+        db.AddRange(Eingeladen(new() { AuswaertsteilnahmeId = a.Id, AntwortBis = tag.AddDays(7) }, eingestellt),
+            Eingeladen(new() { AuswaertsteilnahmeId = klein.Id, AntwortBis = tag.AddDays(6), Text = "Hättet ihr Lust? Erst wenn genug können, sagen wir zu." }, gefragt),
+            Eingeladen(new() { FremdspielId = spiel.Id, AntwortBis = tag.AddDays(4) }, gefragt));
+        foreach (var kind in new[] { mats, mia })
+        {
+            var r = new Rueckmeldung { AuswaertsteilnahmeId = klein.Id, PersonId = kind, Antwort = Domain.Termine.Antwort.Zusage };
+            r.Durch(V(db, "Rückmeldung eingetragen", Am(-1, 19), trainer));
+            db.Add(r);
+        }
+
+        Einladung Eingeladen(Einladung e, Vorgang v)
+        {
+            e.EinheitId = eJugend;
+            e.Durch(v);
+            return e;
+        }
+
+        static Terminstand Stand(Veranstaltung v, Terminzusage wie, DateOnly? bis, Vorgang vorgang)
+        {
+            var s = new Terminstand { VeranstaltungId = v.Id, Stand = wie, EntscheidungBis = bis };
+            s.Durch(vorgang);
+            return s;
+        }
 
         Rueckmeldung Antwort(Guid person, Antwort antwort, string? bemerkung, Vorgang v)
         {

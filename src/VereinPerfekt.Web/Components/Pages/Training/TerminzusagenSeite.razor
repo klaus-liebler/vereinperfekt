@@ -7,7 +7,7 @@
 @using VereinPerfekt.Domain.Termine
 @inject ZusagenDienst Dienst
 
-@* Antworten und Besetzungsprüfung zu einer Probe oder Aufführung (UC-712, FA-717 bis FA-721); nur für die Leitung. *@
+@* Antworten, Besetzungs- und Kaderprüfung zu einer Probe, einer Aufführung oder einem Spiel (UC-712, UC-716, FA-717 bis FA-721, FA-727, FA-728); nur für die Leitung. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@Titel" Zurueck="@($"training/zusagen/{Id}")" ZurueckText="Alle Termine" Unterzeile="@(a is null ? null : $"{a.Ziel.Wann} · {a.Gruppe}")">
     @if (a is { } k)
@@ -16,12 +16,12 @@
         @if (k.Aendern.Erlaubt)
         {
             @if (k.AntwortBis is not null && k.Offen > 0) { <button type="button" class="leise" data-coreperfect-rueckfrage="@($"Alle ohne Antwort bekommen jetzt eine Erinnerung ({k.Offen}).")" @onclick="() => AusfuehrenAsync(() => Dienst.ErinnernAsync(Id, Termin))">Erinnern</button> }
-            <Dialogfenster Knopf="@(k.AntwortBis is null ? "Einladen" : "Neu fragen")" Titel="@(k.AntwortBis is null ? "Einladen" : "Alle neu fragen")" Klasse="@(k.AntwortBis is null ? "knopf" : null)" BeimOeffnen="() => bis = Frist(k)">
+            <Dialogfenster Knopf="@(k.AntwortBis is null ? k.Ziel.Vorab ? "Vorab fragen" : "Einladen" : "Neu fragen")" Titel="@(k.AntwortBis is not null ? "Alle neu fragen" : k.Ziel.Vorab ? "Vorab fragen, wer könnte" : "Einladen")" Klasse="@(k.AntwortBis is null ? "knopf" : null)" BeimOeffnen="() => bis = Frist(k)">
                 <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
                     @if (k.AntwortBis is not null) { <p class="hinweis">Bisherige Antworten gelten dann als offen, zum Beispiel nach einer Verlegung.</p> }
                     <label>Antwort erbeten bis <input type="date" required max="@k.Ziel.Datum.ToString("yyyy-MM-dd")" @bind="bis" /></label>
                     <label>Nachricht (freiwillig) <textarea rows="3" maxlength="2000" @bind="text"></textarea></label>
-                    <button type="submit">@(k.AntwortBis is null ? "Einladen" : "Neu fragen")</button>
+                    <button type="submit">@(k.AntwortBis is null ? k.Ziel.Vorab ? "Vorab fragen" : "Einladen" : "Neu fragen")</button>
                 </form>
             </Dialogfenster>
         }
@@ -32,7 +32,29 @@
 
 @if (a is { } x)
 {
-    <p>@(x.AntwortBis is { } b ? $"Eingeladen, Antwort erbeten bis {b:dd.MM.yyyy}." : "Zu diesem Termin ist noch nicht eingeladen.") @(x.Zusagepflicht ? "Dabei ist nur, wer zusagt." : "Dabei sind alle, die nicht absagen.")</p>
+    @if (x.Ziel.Lage is { } lage && x.Ziel.Ausfall is null) { <p><span class="status @(x.Ziel.Vorab ? "offen" : "ok")">@(x.Ziel.Vorab ? "Vorabanfrage" : "fester Termin")</span> @lage.Kurzsatz@if (x.Ziel.Vorab) { @(" ")<a href="@($"{x.Ziel.Link}#stand")">Zusagen oder nicht teilnehmen</a> }</p> }
+    <p>@(x.AntwortBis is { } b ? $"{(x.Ziel.Vorab ? "Gefragt" : "Eingeladen")}, Antwort erbeten bis {b:dd.MM.yyyy}." : x.Ziel.Vorab ? "Gefragt ist noch niemand." : "Zu diesem Termin ist noch nicht eingeladen.") @(x.Ziel.Vorab ? "Niemand sagt hier schon fest zu." : x.Zusagepflicht ? "Dabei ist nur, wer zusagt." : "Dabei sind alle, die nicht absagen.")</p>
+
+    @if (x.Kader is { } kader)
+    {
+        <Abschnitt Titel="Kader" Kennung="kader">
+            <Aktionen>
+                <Dialogfenster Knopf="Kaderzahl" Titel="Wie viele braucht es an diesem Tag?" BeimOeffnen="() => (mindestens, wunsch) = (kader.Mindestzahl, kader.Wunschzahl)">
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KaderzahlFuerAsync(Id, Termin, mindestens, wunsch))" @onsubmit:preventDefault>
+                        <p>Gilt nur für diesen Termin, zum Beispiel auf dem Kleinfeld. Leer = es gilt die Zahl der Mannschaft.</p>
+                        <label>Mindestens <input type="number" min="1" max="@Einladungsregeln.KaderHoechstens" @bind="mindestens" /></label>
+                        <label>Gewünscht (freiwillig) <input type="number" min="1" max="@Einladungsregeln.KaderHoechstens" @bind="wunsch" /></label>
+                        <button type="submit">Speichern</button>
+                    </form>
+                </Dialogfenster>
+            </Aktionen>
+            <ChildContent>
+                <p>@if (kader.Geprueft) { <span class="status @(kader.Vollstaendig ? "ok" : "offen")">@(kader.Vollstaendig ? kader.Stufe == Bedarfsstufe.Knapp ? "knapp" : "vollständig" : "unvollständig")</span> } @kader.Text(x.Ziel.Vorab).@(kader.Offen > 0 ? $" Noch offen: {kader.Offen}." : "")</p>
+                @if (!kader.Geprueft) { <p class="hinweis">Wie viele es braucht, ist noch nicht eingetragen. Für alle Spiele geht das unter <a href="training/zusagen/@Id#kaderzahl">Alle Termine</a>, für Positionen unter <a href="training/besetzung/@Id">Besetzung und Bedarf</a>.</p> }
+                @if (x.EigeneKaderzahl) { <p class="fussnote">Für diesen Termin gilt eine eigene Zahl.</p> }
+            </ChildContent>
+        </Abschnitt>
+    }
 
     @foreach (var s in x.Besetzung)
     {
@@ -60,7 +82,7 @@
         <ChildContent>
             <Datentabelle Bezeichnung="Antworten" Zeilen="x.Personen" Kennung="p" Platzhalter="Name" Ausgabename="@($"Zusagen {x.Ziel.Titel} {x.Ziel.Datum:yyyy-MM-dd}")" Leer="Niemand ist eingeladen.">
                 <Spalten>
-                    <Spalte Titel="Name" Wert="p => p.Name" Haupt Vertraulich Context="p">@p.Name@if (p.Aushilfe) { <small>Aushilfe</small> }</Spalte>
+                    <Spalte Titel="Name" Wert="p => p.Name" Haupt Vertraulich Context="p">@p.Name@if (p.Aushilfe) { <small>Aushilfe</small> }@if (p.NichtImKader) { <small>nicht im Kader</small> }</Spalte>
                     <Spalte Titel="@x.Begriffe.Postenliste" Wert="p => p.Rolle" Filterbar />
                     <Spalte Titel="Antwort" Wert="p => Antworttext(p)" Filterbar Context="p"><span class="status @(p.Antwort == Antwort.Zusage ? "ok" : p.Antwort == Antwort.Absage || a!.Zusagepflicht ? "offen" : null)">@Antworttext(p)</span></Spalte>
                     <Spalte Titel="Hinweis" Wert="p => p.Bemerkung" Vertraulich />
@@ -97,6 +119,7 @@
     private bool aushilfe;
     private IReadOnlyList<(Guid Id, string Name)> bekannte = [];
     private Guid? posten, person;
+    private int? mindestens, wunsch;
     private string? text, vorname, nachname, mail;
 
     private string Titel => a?.Ziel.Titel ?? "Zusagen";
@@ -107,7 +130,7 @@
 
     protected override async Task LadenAsync() => a = await Dienst.TerminAsync(Id, Termin);
 
-    private DateOnly Frist(TerminzusagenAnsicht a) => a.Ziel.Datum > Dienst.Heute ? a.Ziel.Datum.AddDays(-1) : a.Ziel.Datum;
+    private DateOnly Frist(TerminzusagenAnsicht a) => Einladungsregeln.Antwortfrist(Dienst.Heute, a.Ziel.Datum, a.Ziel.Vorab ? a.Ziel.Lage!.EntscheidungBis : null);
 
     private async Task EinladenAsync()
     {
@@ -134,7 +157,8 @@
 
     private string Antworttext(Zusagenperson p) => p.Antwort switch
     {
-        Antwort.Zusage => "zugesagt", Antwort.Absage => "abgesagt", _ => a is { AntwortBis: not null } && !p.Benachrichtigt ? "nicht erreicht" : a is { Zusagepflicht: false } && !p.Aushilfe ? "dabei, nicht abgemeldet" : "noch offen",
+        Antwort.Zusage when a is { Ziel.Vorab: true } => "könnte", Antwort.Absage when a is { Ziel.Vorab: true } => "kann nicht",
+        Antwort.Zusage => p.AusVorabanfrage ? "zugesagt (aus Vorabanfrage)" : "zugesagt", Antwort.Absage => "abgesagt", _ => a is { AntwortBis: not null } && !p.Benachrichtigt ? "nicht erreicht" : a is { Zusagepflicht: false } && !p.Aushilfe ? "dabei, nicht abgemeldet" : "noch offen",
     };
 
     internal static string Stufe(Bedarfsstufe s) => s switch { Bedarfsstufe.Fehlt => "fehlt", Bedarfsstufe.Knapp => "knapp", _ => "gut besetzt" };

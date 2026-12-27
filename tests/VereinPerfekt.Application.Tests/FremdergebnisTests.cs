@@ -26,7 +26,7 @@ public class FremdergebnisTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     {
         var person = await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
         var jetzt = new DateTimeOffset(Testdatenbank.Turniertag.AddDays(tage).ToDateTime(new(9, 0)), TimeSpan.Zero).AddMinutes(minuten);
-        return (new(db, new FesteAusfuehrung(person), new FesteZeit(jetzt), t.Turniere(db, person), t.Auswaerts(db, person, jetzt), [new MockErgebnisquelle()]), person);
+        return (new(db, new FesteAusfuehrung(person), new FesteZeit(jetzt), t.Turniere(db, person), t.Auswaerts(db, person, jetzt), [new MockErgebnisquelle()], new(db, new FesteAusfuehrung(person), new FesteZeit(jetzt), Testdatenbank.Feldschutz)), person);
     }
 
     private static Wettbewerbsentwurf Entwurf(string? kennung = null) =>
@@ -131,9 +131,10 @@ public class FremdergebnisTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var (wer, zeit) = (new FesteAusfuehrung(kerstin), new FesteZeit(new DateTimeOffset(Testdatenbank.Turniertag.ToDateTime(new(9, 0)), TimeSpan.Zero)));
         var heute = new HeuteDienst(db, wer, zeit, t.Auswaerts(db, kerstin), t.Dienst(db, kerstin, Testdatenbank.Turniertag), null!, null!, null!, new(db, wer, zeit));
         (await heute.TermineAsync(kerstin, Testdatenbank.Turniertag, Testdatenbank.Turniertag.AddDays(20), A)).Where(x => x.Art == Terminart.Ligaspiel)
-            .Select(x => (x.Titel, x.AntwortFehlt)).ShouldBe([("SC26 Greven – SG Brückenhain", false)]);
+            .Select(x => (x.Titel, x.AntwortFehlt)).ShouldBe([("SC26 Greven – SG Brückenhain", true)]);   // in den Vorführdaten ist zum Ligaspiel eingeladen
         await jonas.EntfernenAsync(await LigaAsync(db), A);
-        (await heute.TermineAsync(kerstin, Testdatenbank.Turniertag, Testdatenbank.Turniertag.AddDays(20), A)).ShouldNotContain(x => x.Art == Terminart.Ligaspiel);
+        // Wer eingeladen war, sieht noch, dass es ausfällt
+        (await heute.TermineAsync(kerstin, Testdatenbank.Turniertag, Testdatenbank.Turniertag.AddDays(20), A)).Single(x => x.Art == Terminart.Ligaspiel).Ausfall.ShouldBe("Das Spiel steht nicht mehr im Spielplan.");
     }
 
     [Fact]

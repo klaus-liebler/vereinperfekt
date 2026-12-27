@@ -38,7 +38,7 @@ public class PushTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private static async Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) =>
         await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
 
-    private static Postausgang Post(PostgresDatenbank db, Guid? person) => new(db, new FesteAusfuehrung(person), new FesteZeit(Jetzt));
+    private static Postausgang Post(PostgresDatenbank db, Guid? person) => new(db, new FesteAusfuehrung(person), new FesteZeit(Jetzt), Testdatenbank.Feldschutz);
 
     private static PushaboDienst Dienst(PostgresDatenbank db, Guid? person, VapidSchluessel? vapid) =>
         new(db, new FesteAusfuehrung(person), new FesteZeit(Jetzt), Post(db, person), vapid);
@@ -132,9 +132,12 @@ public class PushTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, anna, vapid).AbmeldenAsync(geraet.Id, A))).Grundcode.ShouldBe("UNBEKANNT");
 
         var cup = await Testdatenbank.EinladungAsync(db, "Push-Cup", A);
-        (await t.Auswaerts(db, await PersonAsync(db, "jonas.brinkmann")).WeiterleitenAsync(cup, A)).Meldung.ShouldContain("Mitteilungen aufs Handy für 1 Person(en)");
-        var eintrag = await db.Q<Postausgangseintrag>().SingleAsync(e => e.PushaboId == geraet.Id && e.Link == $"auswaerts/{cup}", A);
-        (eintrag.EmpfaengerPersonId, eintrag.Weg, eintrag.Link, eintrag.Adresse).ShouldBe((null, Zustellweg.Push, $"auswaerts/{cup}", null));   // folgt aus dem Gerät
+        var zusagen = t.Zusagen(db, await PersonAsync(db, "jonas.brinkmann"));
+        var gruppe = await db.Q<Domain.Termine.Einladung>().Where(e => e.AuswaertsteilnahmeId == cup).Select(e => e.EinheitId!.Value).SingleAsync(A);
+        await zusagen.EinladenAsync(gruppe, [$"a{cup:N}"], null, Testdatenbank.Turniertag.AddDays(15), true, A);
+        var eintrag = await db.Q<Postausgangseintrag>().SingleAsync(e => e.PushaboId == geraet.Id && db.Q<Domain.Termine.Einladung>().Any(x => x.Id == e.EinladungId && x.AuswaertsteilnahmeId == cup), A);
+        eintrag.Link!.ShouldStartWith("antwort/");
+        (eintrag.EmpfaengerPersonId, eintrag.Weg, eintrag.Adresse).ShouldBe((null, Zustellweg.Push, null));   // folgt aus dem Gerät
         (await Post(db, await PersonAsync(db, "jonas.brinkmann")).SeiteAsync(new(), A)).Zeilen.Single(z => z.Id == eintrag.Id).Adresse.ShouldBe("Chrome auf Android");
         (eintrag.Betreff + eintrag.Text).ShouldNotContain("Noah");
 
@@ -163,7 +166,7 @@ public class PushTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var cup = await Testdatenbank.EinladungAsync(db, "Mitfahr-Cup", A);
         var eltern = t.Auswaerts(db, anna);
         var kind = (await eltern.AnsichtAsync(cup, A)).Teilnehmer.First(x => x.DarfAntworten).PersonId;
-        await eltern.AntwortenAsync(cup, kind, Antwort.Zusage, null, A);
+        await t.Antworten(db, anna).AngemeldetAsync(cup, kind, Antwort.Zusage, abbruch: A);
         await eltern.SuchenAsync(cup, kind, Fahrtrichtung.Hin, 1, false, false, A);
         await t.Auswaerts(db, leitung).AnbietenAsync(cup, Fahrtrichtung.Hin, 2, 0, false, null, A);
         var ansicht = await t.Auswaerts(db, leitung).AnsichtAsync(cup, A);
