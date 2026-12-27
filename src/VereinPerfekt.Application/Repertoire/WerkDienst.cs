@@ -40,10 +40,18 @@ public sealed record Teilzeile(Guid Id, string Name, int Position, string? Grupp
 }
 
 /// <param name="FehlendeAngaben">Was für eine Meldung noch fehlt, in Worten.</param>
-public sealed record Werkzeile(Werk Werk, IReadOnlyList<Beitragszeile> Beitraege, string? Verlag, IReadOnlyList<Teilzeile> Teile, DateOnly? ZuletztAufgefuehrt, IReadOnlyList<string> FehlendeAngaben)
+/// <param name="SpielbarMit">Gruppen, die heute jeden nötigen Teil besetzen können (UC-2704).</param>
+/// <param name="Formen">Zugängliches Material, das es gibt (FA-2717), z. B. Großdruck.</param>
+public sealed record Werkzeile(Werk Werk, IReadOnlyList<Beitragszeile> Beitraege, string? Verlag, IReadOnlyList<Teilzeile> Teile, DateOnly? ZuletztAufgefuehrt, IReadOnlyList<string> FehlendeAngaben,
+    IReadOnlyList<string> SpielbarMit, IReadOnlyList<Materialform> Formen, bool HatMaterial)
 {
     public string Urheber => string.Join(", ", Beitraege.Select(b => b.Name).Distinct());
+
+    /// <summary>Stand des Materials in einem Wort.</summary>
+    public string Materialstand => !HatMaterial ? "nicht erfasst" : Teile.Any(t => t.Fehlt && !t.DarfFehlen) ? "es fehlt etwas" : Teile.Any(t => t.ReichtNicht) ? "reicht nicht" : "vorhanden";
 }
+
+public sealed record Werkkurz(Guid Id, Werkart Art, string Titel, string? Untertitel, string Urheber);
 
 public sealed record Werkansicht(Freigabe Pflegen, Werkzeile Zeile, IReadOnlyList<Materialzeile> Material);
 
@@ -77,6 +85,22 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return new(await DarfPflegenAsync(abbruch), (await ZeilenAsync([w], abbruch))[0], (await MaterialAsync([id], abbruch))[id].ToList());
     }
 
+    /// <summary>Titel und Urheber aller Werke, ohne Material und Besetzung zu rechnen: für die Suche und zur Auswahl.</summary>
+    public async Task<IReadOnlyList<Werkkurz>> KurzlisteAsync(CancellationToken abbruch = default)
+    {
+        Repertoirespeicher.Angemeldet(ausfuehrung);
+        var urheber = (await (from b in db.Q<Werkbeitrag>()
+                              join u in db.Q<Urheber>() on b.UrheberId equals u.Id
+                              where b.BeendetDurchId == null
+                              orderby b.Art, u.Nachname
+                              select new { b.WerkId, u.Nachname, u.Vorname }).ToListAsync(abbruch)).ToLookup(b => b.WerkId, b => b.Vorname is null ? b.Nachname : $"{b.Vorname} {b.Nachname}");
+        return (await db.Q<Werk>().Where(w => w.BeendetDurchId == null).Select(w => new { w.Id, w.Art, w.Titel, w.Untertitel }).ToListAsync(abbruch))
+            .Select(w => new Werkkurz(w.Id, w.Art, w.Titel, w.Untertitel, string.Join(", ", urheber[w.Id].Distinct()))).OrderBy(w => w.Titel, StringComparer.CurrentCulture).ToList();
+    }
+
+    /// <summary>Womit das Anlegen beginnt, nach der Art des Vereins (FA-2718).</summary>
+    public async Task<Werkart> VorgabeAsync(CancellationToken abbruch = default) => Werkbegriffe.Vorgabe((await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Vorlage.Art);
+
     private async Task<List<Werkzeile>> ZeilenAsync(List<Werk> werke, CancellationToken abbruch)
     {
         var ids = werke.Select(w => w.Id).ToList();
@@ -89,6 +113,7 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var teile = (await db.Q<Werkteil>().AsNoTracking().Where(t => ids.Contains(t.WerkId) && t.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(t => t.WerkId);
         var material = await MaterialAsync(ids, abbruch);
         var gebraucht = await GebrauchtAsync(ids, abbruch);
+        var spielbar = await SpielbarAsync(werke, teile, abbruch);
         var zuletzt = await (from f in db.Q<Programmfolge>()
                              join p in db.Q<Programmpunkt>() on f.ProgrammpunktId equals p.Id
                              join v in db.Q<Veranstaltung>() on p.VeranstaltungId equals v.Id
@@ -105,8 +130,41 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             return new Werkzeile(w, b, w.OrganisationId is { } o ? verlagsnamen.GetValueOrDefault(o) : null,
                 teile[w.Id].OrderBy(t => t.Position).ThenBy(t => t.Name, StringComparer.CurrentCulture)
                     .Select(t => new Teilzeile(t.Id, t.Name, t.Position, t.Gruppe, t.DarfFehlen, einzeln ? jeTeil[t.Id].Sum(m => m.Anzahl) : null, gebraucht.GetValueOrDefault(t.Id))).ToList(),
-                zuletzt.TryGetValue(w.Id, out var tag) ? tag : null, Fehlend(w, b));
+                zuletzt.TryGetValue(w.Id, out var tag) ? tag : null, Fehlend(w, b), spielbar[w.Id].ToList(),
+                material[w.Id].Select(m => m.Form).Where(f => f != Materialform.Normal).Distinct().Order().ToList(), noten.Count > 0);
         }).ToList();
+    }
+
+    /// <summary>
+    /// Welche Gruppe jeden Teil, der nicht fehlen darf, heute aus Erst- und Zweitbesetzung besetzen kann. Hat sie das Werk einstudiert, zählt die Einteilung, sonst der Vorschlag über die Namen.
+    /// </summary>
+    private async Task<ILookup<Guid, string>> SpielbarAsync(List<Werk> werke, ILookup<Guid, Werkteil> teile, CancellationToken abbruch)
+    {
+        var tag = Heute;
+        var posten = (await db.Q<Besetzungsposten>().Where(p => p.BeendetDurchId == null).Select(p => new { p.Id, p.EinheitId, p.Name }).ToListAsync(abbruch)).ToLookup(p => p.EinheitId);
+        var leute = (await (from b in db.Q<Besetzung>()
+                            join p in db.Q<Besetzungsposten>() on b.BesetzungspostenId equals p.Id
+                            where b.BeendetDurchId == null && p.BeendetDurchId == null && (b.Art == Besetzungsart.Erstbesetzung || b.Art == Besetzungsart.Zweitbesetzung)
+                                  && db.Gueltig<Mitgliedschaft>(tag).Any(m => m.EinheitId == p.EinheitId && m.PersonId == b.PersonId && m.Status == Mitgliedsstatus.Aktiv)
+                            select new { p.Id, b.PersonId }).ToListAsync(abbruch)).ToLookup(x => x.Id, x => x.PersonId);
+        var ids = werke.Select(w => w.Id).ToList();
+        var eingeteilt = (await (from x in db.Q<Postenteil>()
+                                 join t in db.Q<Werkteil>() on x.WerkteilId equals t.Id
+                                 join p in db.Q<Besetzungsposten>() on x.BesetzungspostenId equals p.Id
+                                 where ids.Contains(t.WerkId) && x.BeendetDurchId == null && t.BeendetDurchId == null && p.BeendetDurchId == null
+                                 select new { t.WerkId, p.EinheitId, Teil = t.Id, Posten = p.Id }).ToListAsync(abbruch)).ToLookup(x => (x.WerkId, x.EinheitId), x => (TeilId: x.Teil, PostenId: x.Posten));
+        var namen = await db.Gueltig<Einheitsangaben>(tag).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
+        return werke.SelectMany(w =>
+        {
+            var noetig = teile[w.Id].Where(t => !t.DarfFehlen).ToList();
+            return posten.Where(g => noetig.Count > 0 && namen.ContainsKey(g.Key) && GehtAuf(w, noetig, g.Key)).Select(g => (w.Id, Name: namen[g.Key])).OrderBy(x => x.Name, StringComparer.CurrentCulture);
+        }).ToLookup(x => x.Id, x => x.Name);
+
+        bool GehtAuf(Werk w, List<Werkteil> noetig, Guid einheit)
+        {
+            var paare = (eingeteilt.Contains((w.Id, einheit)) ? eingeteilt[(w.Id, einheit)] : Teilzuordnung.Vorschlagen(noetig.Select(t => (t.Id, t.Name)), posten[einheit].Select(p => (p.Id, p.Name)))).ToLookup(p => p.TeilId, p => p.PostenId);
+            return Teilzuordnung.GehtAuf(noetig.Select(t => (IReadOnlyCollection<Guid>)paare[t.Id].SelectMany(p => leute[p]).Distinct().ToList()).ToList(), w.Art == Werkart.Theater);
+        }
     }
 
     private static List<string> Fehlend(Werk w, List<Beitragszeile> beitraege)
@@ -192,7 +250,7 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                 {
                     behalten.Add(vorhanden.Id);
                 }
-                else if (!db.ChangeTracker.Entries<Werkbeitrag>().Any(e => e.State == EntityState.Added && e.Entity.UrheberId == u.Id && e.Entity.Art == art))
+                else if (!db.ChangeTracker.Entries<Werkbeitrag>().Any(e => e.State == EntityState.Added && e.Entity.WerkId == w.Id && e.Entity.UrheberId == u.Id && e.Entity.Art == art))
                 {
                     Repertoirespeicher.Anlegen(db, new Werkbeitrag { WerkId = w.Id, UrheberId = u.Id, Art = art }, vorgang.Value);
                 }
@@ -229,25 +287,24 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     // ---- Teile ----
 
-    /// <summary>Legt Teile an, je Zeile einen, am Ende der Reihenfolge; schon vorhandene Namen bleiben, wie sie sind.</summary>
+    /// <summary>Legt Teile an, je Zeile einen (<see cref="Teilliste"/>), am Ende der Reihenfolge; schon vorhandene Namen bleiben, wie sie sind.</summary>
     public async Task<NaechsteSchritte> TeileAnlegenAsync(Guid werkId, string? namen, string? gruppe, CancellationToken abbruch = default)
     {
         (await DarfPflegenAsync(abbruch)).Sicherstellen();
-        var neu = (namen ?? "").Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
-        if (neu.Count is 0 or > 200 || neu.Any(n => n.Length > 100 || n.Any(char.IsControl)))
+        var neu = Teilliste.Lesen(namen, Kurz(gruppe, 100));
+        if (neu.Count is 0 or > 200 || neu.Any(n => n.Name.Length > 100 || n.Gruppe?.Length > 100 || n.Name.Any(char.IsControl)))
         {
             throw new FachlicherFehler("EINGABE_UNGUELTIG", "Bitte je Zeile einen Namen mit höchstens 100 Zeichen eintragen, höchstens 200 auf einmal.");
         }
 
-        gruppe = Kurz(gruppe, 100);
         return await Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Teile eines Werks geändert", async vorgang =>
         {
             var w = await LadenAsync(werkId, abbruch);
             var vorhanden = await db.Q<Werkteil>().Where(t => t.WerkId == werkId && t.BeendetDurchId == null).ToListAsync(abbruch);
-            neu = neu.Except(vorhanden.Select(t => t.Name), StringComparer.CurrentCultureIgnoreCase).ToList();
+            var fehlend = neu.Where(n => !vorhanden.Any(t => string.Equals(t.Name, n.Name, StringComparison.CurrentCultureIgnoreCase))).ToList();
             var position = vorhanden.Select(t => t.Position).DefaultIfEmpty(0).Max();
-            neu.ForEach(n => Repertoirespeicher.Anlegen(db, new Werkteil { WerkId = werkId, Name = n, Position = ++position, Gruppe = gruppe }, vorgang.Value));
-            return Schritte(w, neu.Count == 0 ? "Das gibt es schon; nichts geändert." : $"Angelegt: {string.Join(", ", neu)}.");
+            fehlend.ForEach(n => Repertoirespeicher.Anlegen(db, new Werkteil { WerkId = werkId, Name = n.Name, Position = ++position, Gruppe = n.Gruppe, DarfFehlen = n.DarfFehlen }, vorgang.Value));
+            return Schritte(w, fehlend.Count == 0 ? "Das gibt es schon; nichts geändert." : fehlend.Count > 8 ? $"{fehlend.Count} angelegt." : $"Angelegt: {string.Join(", ", fehlend.Select(n => n.Name))}.");
         }, abbruch);
     }
 
@@ -300,7 +357,17 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     // ---- Material ----
 
     /// <summary>Ordnet ein Inventarstück dem ganzen Werk (ohne Teil) oder einem Teil zu; dieselbe Zuordnung noch einmal ändert die Anzahl.</summary>
-    public async Task<NaechsteSchritte> MaterialZuordnenAsync(Guid werkId, Guid? teilId, Guid stueckId, int anzahl, Materialform form, CancellationToken abbruch = default)
+    public Task<NaechsteSchritte> MaterialZuordnenAsync(Guid werkId, Guid? teilId, Guid stueckId, int anzahl, Materialform form, CancellationToken abbruch = default) =>
+        ZuordnenAsync(werkId, [teilId], stueckId, anzahl, form, abbruch);
+
+    /// <summary>Ordnet das Inventarstück jedem Teil einzeln zu, je mit derselben Anzahl: der übliche Notensatz.</summary>
+    public async Task<NaechsteSchritte> MaterialJeTeilAsync(Guid werkId, Guid stueckId, int anzahl, Materialform form, CancellationToken abbruch = default)
+    {
+        var teile = await db.Q<Werkteil>().Where(t => t.WerkId == werkId && t.BeendetDurchId == null).Select(t => (Guid?)t.Id).ToListAsync(abbruch);
+        return teile.Count > 0 ? await ZuordnenAsync(werkId, teile, stueckId, anzahl, form, abbruch) : throw new FachlicherFehler("KEINE_TEILE", "Bitte zuerst die Stimmen oder Rollen anlegen.");
+    }
+
+    private async Task<NaechsteSchritte> ZuordnenAsync(Guid werkId, IReadOnlyList<Guid?> teile, Guid stueckId, int anzahl, Materialform form, CancellationToken abbruch)
     {
         (await DarfPflegenAsync(abbruch)).Sicherstellen();
         if (anzahl is < 1 or > 10_000 || !Enum.IsDefined(form))
@@ -311,36 +378,43 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return await Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Material eines Werks geändert", async vorgang =>
         {
             var w = await LadenAsync(werkId, abbruch);
-            if (teilId is { } t && (await TeilLadenAsync(t, abbruch)).Werk.Id != werkId)
+            var vorhanden = await db.Q<Werkteil>().Where(t => t.WerkId == werkId && t.BeendetDurchId == null).Select(t => (Guid?)t.Id).ToListAsync(abbruch);
+            if (teile.Any(t => t is not null && !vorhanden.Contains(t)))
             {
                 throw Repertoirespeicher.Unbekannt();
             }
 
             var s = await db.Q<Inventarstueck>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == stueckId && x.BeendetDurchId == null, abbruch) ?? throw InventarDienst.Unbekannt();
-            Guid? werk = teilId is null ? werkId : null;
-            if (await db.Q<Werkmaterial>().FirstOrDefaultAsync(m => m.InventarstueckId == stueckId && m.WerkId == werk && m.WerkteilId == teilId && m.Form == form && m.BeendetDurchId == null, abbruch) is not { } m)
+            var bisher = await db.Q<Werkmaterial>().Where(m => m.InventarstueckId == stueckId && m.Form == form && m.BeendetDurchId == null).ToListAsync(abbruch);
+            foreach (var teil in teile)
             {
-                Repertoirespeicher.Anlegen(db, new Werkmaterial { InventarstueckId = stueckId, WerkId = werk, WerkteilId = teilId, Anzahl = anzahl, Form = form }, vorgang.Value);
-            }
-            else if (m.Anzahl != anzahl)
-            {
-                m.Anzahl = anzahl;
-                m.GeaendertVon(vorgang.Value);
+                Guid? werk = teil is null ? werkId : null;
+                if (bisher.FirstOrDefault(m => m.WerkId == werk && m.WerkteilId == teil) is not { } m)
+                {
+                    Repertoirespeicher.Anlegen(db, new Werkmaterial { InventarstueckId = stueckId, WerkId = werk, WerkteilId = teil, Anzahl = anzahl, Form = form }, vorgang.Value);
+                }
+                else if (m.Anzahl != anzahl)
+                {
+                    m.Anzahl = anzahl;
+                    m.GeaendertVon(vorgang.Value);
+                }
             }
 
             return Schritte(w, $"„{s.Bezeichnung}“ ist zugeordnet.");
         }, abbruch);
     }
 
-    /// <summary>Löst die Zuordnung; der Gegenstand bleibt im Inventar.</summary>
-    public async Task<NaechsteSchritte> MaterialLoesenAsync(Guid materialId, CancellationToken abbruch = default)
+    /// <summary>Löst eine Zuordnung oder alle desselben Gegenstands in derselben Form an diesem Werk; der Gegenstand bleibt im Inventar.</summary>
+    public async Task<NaechsteSchritte> MaterialLoesenAsync(Guid materialId, bool ganz = false, CancellationToken abbruch = default)
     {
         (await DarfPflegenAsync(abbruch)).Sicherstellen();
         return await Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Material eines Werks geändert", async vorgang =>
         {
             var m = await db.Q<Werkmaterial>().FirstOrDefaultAsync(x => x.Id == materialId && x.BeendetDurchId == null, abbruch) ?? throw Repertoirespeicher.Unbekannt();
             var w = m.WerkId is { } i ? await LadenAsync(i, abbruch) : (await TeilLadenAsync(m.WerkteilId!.Value, abbruch)).Werk;
-            m.BeendetVon(vorgang.Value);
+            var teile = await db.Q<Werkteil>().Where(t => t.WerkId == w.Id).Select(t => t.Id).ToListAsync(abbruch);
+            var alle = ganz ? await db.Q<Werkmaterial>().Where(x => x.InventarstueckId == m.InventarstueckId && x.Form == m.Form && x.BeendetDurchId == null && (x.WerkId == w.Id || x.WerkteilId != null && teile.Contains(x.WerkteilId.Value))).ToListAsync(abbruch) : [m];
+            alle.ForEach(x => x.BeendetVon(vorgang.Value));
             return Schritte(w, "Die Zuordnung ist gelöst; der Gegenstand bleibt im Inventar.");
         }, abbruch);
     }
@@ -360,7 +434,7 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     private static NaechsteSchritte Schritte(Werk w, string meldung) => NaechsteSchritte.Mit(meldung, new Folgeschritt(w.Titel, Seite(w.Id), true), new Folgeschritt("Zum Repertoire", "/repertoire"));
 
-    private static string? Kurz(string? text, int hoechstens) => InventarDienst.Leer(text is null ? null : Umbrueche().Replace(text, " "), hoechstens);
+    internal static string? Kurz(string? text, int hoechstens) => InventarDienst.Leer(text is null ? null : Umbrueche().Replace(text, " "), hoechstens);
 
     [GeneratedRegex(@"[\p{Cc}]+")]
     private static partial Regex Umbrueche();

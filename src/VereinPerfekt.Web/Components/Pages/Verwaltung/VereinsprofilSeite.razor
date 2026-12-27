@@ -23,6 +23,7 @@
                 <dt>Gliederung</dt><dd>@profil.Vorlage.Abteilung → @profil.Vorlage.Gruppe</dd>
                 <dt>Regeltermin heißt</dt><dd>@profil.Vorlage.Regeltermin</dd>
                 <dt>Leitung heißt</dt><dd>@profil.Vorlage.Leitung</dd>
+                <dt>Im Repertoire stehen</dt><dd>@(VereinPerfekt.Domain.Repertoire.Werkbegriffe.Fuer(VereinPerfekt.Domain.Repertoire.Werkbegriffe.Vorgabe(profil.Vorlage.Art)) is var werk ? $"{werk.Werke} mit {werk.Teile}" : "")</dd>
                 <dt>Turniere</dt><dd>@(profil.Turniere ? "ja" : "nein")</dd>
                 <dt>Stimmrecht ab</dt><dd>@profil.StimmrechtAb Jahren</dd>
                 <dt>Selbstbedienung in der App ab</dt><dd>@profil.SelbstbedienungAb Jahren</dd>

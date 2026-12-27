@@ -1,0 +1,78 @@
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Repertoire
+
+@* Angaben zu einem Werk (FA-2701, FA-2702), zum Anlegen und Ändern derselbe Dialoginhalt. *@
+<form class="formular" @onsubmit="() => Speichern(Angaben)" @onsubmit:preventDefault>
+    <label>Art <select @bind="art">@foreach (var x in Enum.GetValues<Werkart>()) { <option value="@x">@Werkbegriffe.Fuer(x).Werk</option> }</select></label>
+    <label>Titel <input maxlength="200" required @bind="titel" /></label>
+    <label>Untertitel oder Fassung (freiwillig) <input maxlength="200" @bind="untertitel" /></label>
+    <fieldset>
+        <legend>Urheber</legend>
+        @foreach (var b in beitraege)
+        {
+            <div class="knopfreihe" @key="b">
+                <label>Beitrag <select @bind="b.Art">@foreach (var x in Enum.GetValues<Beitragsart>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+                <label>Vorname <input maxlength="100" @bind="b.Vorname" /></label>
+                <label>Nachname <input maxlength="100" @bind="b.Nachname" /></label>
+                <button type="button" class="leise" aria-label="@($"{Anzeige.Text(b.Art)} {b.Nachname} entfernen")" @onclick="() => beitraege.Remove(b)">Entfernen</button>
+            </div>
+        }
+        <button type="button" class="leise" @onclick="() => beitraege.Add(new())">+ Urheber</button>
+        <p class="fussnote">Bei einer Volksweise nur „Volksweise“ als Nachnamen eintragen.</p>
+    </fieldset>
+    <label>Dauer (freiwillig) <input maxlength="20" class="schmal" @bind="dauer" placeholder="3:45" /></label>
+    <label>Schwierigkeit <select @bind="schwierigkeit"><option value="">nicht eingeschätzt</option>@for (var i = 1; i <= Repertoireregeln.SchwierigkeitHoechstens; i++) { <option value="@i">@i@(i == 1 ? " (sehr leicht)" : i == Repertoireregeln.SchwierigkeitHoechstens ? " (sehr schwer)" : "")</option> }</select></label>
+    <label>Schutz <select @bind="schutz"><option value="">noch nicht geklärt</option>@foreach (var x in Enum.GetValues<Werkschutz>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+    <label>Verlag (freiwillig) <input maxlength="200" @bind="verlag" /></label>
+    <label>Bestellnummer beim Verlag (freiwillig) <input maxlength="50" @bind="verlagsnummer" /></label>
+    <label>ISMN oder ISBN (freiwillig) <input maxlength="30" @bind="standardnummer" /></label>
+    <label>Erscheinungsjahr (freiwillig) <input type="number" min="1400" max="2200" inputmode="numeric" class="schmal" @bind="jahr" /></label>
+    @if (art == Werkart.Musik)
+    {
+        <label>ISWC (freiwillig) <input maxlength="20" @bind="iswc" placeholder="T-123.456.789-0" /></label>
+        <label>GEMA-Werknummer (freiwillig) <input maxlength="30" @bind="gema" /></label>
+    }
+    <button type="submit" class="knopf">Speichern</button>
+</form>
+
+@code {
+    private sealed class Beitrag
+    {
+        public Beitragsart Art { get; set; }
+        public string? Vorname { get; set; }
+        public string? Nachname { get; set; }
+    }
+
+    private Werkart art;
+    private string? titel, untertitel, dauer, verlag, verlagsnummer, standardnummer, iswc, gema;
+    private int? schwierigkeit, jahr;
+    private Werkschutz? schutz;
+    private List<Beitrag> beitraege = [];
+
+    /// <summary>Art eines neuen Werks.</summary>
+    [Parameter] public Werkart Vorgabe { get; set; }
+
+    /// <summary>Zu änderndes Werk; leer = neu.</summary>
+    [Parameter] public Werkzeile? Zeile { get; set; }
+
+    [Parameter, EditorRequired] public Func<Werkangaben, Task> Speichern { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        if (Zeile is not { Werk: var w } z)
+        {
+            art = Vorgabe;
+            beitraege = [new() { Art = Repertoireregeln.Pflichtbeitrag(art) ?? Beitragsart.Text }];
+            return;
+        }
+
+        (art, titel, untertitel, verlag, verlagsnummer, standardnummer, iswc, gema) = (w.Art, w.Titel, w.Untertitel, z.Verlag, w.Verlagsnummer, w.Standardnummer, w.Iswc, w.GemaWerknummer);
+        (schwierigkeit, jahr, schutz, dauer) = (w.Schwierigkeit, w.Erscheinungsjahr, w.Schutz, w.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : null);
+        beitraege = [.. z.Beitraege.Select(b => new Beitrag { Art = b.Art, Vorname = b.Vorname, Nachname = b.Nachname })];
+    }
+
+    /// <summary>Eine unlesbare Dauer geht als 0 an den Dienst, der sie ablehnt; so bleibt der Dialog offen.</summary>
+    private Werkangaben Angaben => new(art, titel, untertitel, string.IsNullOrWhiteSpace(dauer) ? null : Repertoireregeln.DauerLesen(dauer) ?? 0, schwierigkeit, verlag, verlagsnummer, standardnummer, jahr,
+        art == Werkart.Musik ? iswc : null, art == Werkart.Musik ? gema : null, schutz,
+        beitraege.Where(b => !string.IsNullOrWhiteSpace(b.Nachname) || !string.IsNullOrWhiteSpace(b.Vorname)).Select(b => new Beitragsangabe(b.Art, b.Nachname, b.Vorname)).ToList(), Zeile?.Werk.Katalogkennung);
+}

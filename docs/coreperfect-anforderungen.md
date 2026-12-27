@@ -83,7 +83,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1007 | ✅ | liest über die Listen der Dienste, Tests |
 | WK-1008 | ✅ | `CorePerfect.Suche` |
 | WK-1009 | ✅ | `Tabellenprotokoll` |
-| WK-1010 | ✅ | `ImportDienst`, zurücknehmbar |
+| WK-1010 | ✅ | `ImportDienst` (Mitglieder), `NotenlistenDienst` (Repertoire), beide zurücknehmbar |
 | WK-1011 | ✅ | Kalender und Abo |
 | WK-1012 | ✅ | `Kurzliste` in Organigramm und Räumen |
 

@@ -14,14 +14,22 @@ internal static class Repertoirespeicher
         await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         db.NeuBeginnen();
         await db.SperrenAsync(Sperre, abbruch);
-        var ergebnis = await aktion(new Lazy<Vorgang>(() => db.NeuerVorgang(art, ausfuehrung, zeit, grund)));
-        await db.SaveChangesAsync(abbruch);
-        if (transaktion is not null)
+        try
         {
-            await transaktion.CommitAsync(abbruch);
-        }
+            var ergebnis = await aktion(new Lazy<Vorgang>(() => db.NeuerVorgang(art, ausfuehrung, zeit, grund)));
+            await db.SaveChangesAsync(abbruch);
+            if (transaktion is not null)
+            {
+                await transaktion.CommitAsync(abbruch);
+            }
 
-        return ergebnis;
+            return ergebnis;
+        }
+        catch
+        {
+            db.NeuBeginnen();   // sonst schriebe die nächste Aktion derselben Sitzung das Abgelehnte mit
+            throw;
+        }
     }
 
     public static T Anlegen<T>(Datenbank db, T satz, Vorgang vorgang) where T : Arbeitsdatensatz

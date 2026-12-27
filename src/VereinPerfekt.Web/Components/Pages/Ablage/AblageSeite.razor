@@ -10,6 +10,7 @@
 <Seitenkopf Titel="Ablage" Unterzeile="Dateien Ihrer Abteilungen, Gruppen und Gremien" />
 <Dateiablage Quelle="Dienst" Ordner="Ordner" Ordneradresse="@(o => o is { } id ? $"ablage?ordner={id}" : "ablage")" Dateiadresse="@((id, n) => $"ablage/datei/{id}" + (n is { } v ? $"?version={v}" : ""))"
              Vertraulichfrage="Nur für die Leitung sichtbar" />
+<p class="fussnote">Bitte keine geschützten Noten oder Textbücher hochladen: Kopien und Scans brauchen die Erlaubnis des Verlags (§ 53 Abs. 4 UrhG ⚑ prüfen). Was der Verein besitzt, steht im <a href="repertoire">Repertoire</a>.</p>
 
 @code {
     [SupplyParameterFromQuery(Name = "ordner")] private Guid? Ordner { get; set; }

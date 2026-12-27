@@ -404,7 +404,7 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 
 ## Repertoire und Aufführungen (Modul 27)
 
-Im Bau seit 27.12.2026: Alle Tabellen bis `Programmfolge` und `Probenabschnitt.WerkId` gibt es, die übrigen sind Entwurf. Neu sind nur Werk, Teile, Programmfolge und Rechte; Besetzung, Probenplan, Inventar, Ausleihe, Veranstaltung und Verlag (`Organisation`) bleiben, wo sie sind.
+Im Bau seit 27.12.2026: Alle Tabellen bis `Programmfolge`, `Probenabschnitt.WerkId` und `Ausleihe.WerkteilId` gibt es, die übrigen sind Entwurf. Neu sind nur Werk, Teile, Programmfolge und Rechte; Besetzung, Probenplan, Inventar, Ausleihe, Veranstaltung und Verlag (`Organisation`) bleiben, wo sie sind.
 
 | Tabelle | Zeitlichkeit | Inhalt |
 | --- | --- | --- |

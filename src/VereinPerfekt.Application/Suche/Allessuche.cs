@@ -50,6 +50,8 @@ public enum Suchart
     Aufgabe,
     [Description("Offene Rechnungen")]
     Rechnung,
+    [Description("Repertoire")]
+    Werk,
     [Description("Inventar")]
     Inventar,
     [Description("Shop")]
@@ -81,7 +83,7 @@ public sealed record Suchgruppe(Suchart Art, int Anzahl, IReadOnlyList<Suchtreff
 /// </summary>
 public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, HeuteDienst heute, VeranstaltungsDienst veranstaltungen,
     AuswaertsDienst auswaerts, BeschlussDienst beschluesse, OrdnungsDienst ordnungen, AufgabenDienst aufgaben, ZahlungsDienst zahlungen,
-    InventarDienst inventar, ShopDienst shop, SponsorDienst sponsoren, KampagnenDienst kampagnen, FoerderDienst foerderung, FundbueroDienst fundbuero, RaumDienst raeume, Fremdergebnisse.FremdergebnisDienst ergebnisse, Ablage.AblageDienst ablage, Umfragen.UmfrageDienst umfragen)
+    InventarDienst inventar, ShopDienst shop, SponsorDienst sponsoren, KampagnenDienst kampagnen, FoerderDienst foerderung, FundbueroDienst fundbuero, RaumDienst raeume, Fremdergebnisse.FremdergebnisDienst ergebnisse, Ablage.AblageDienst ablage, Umfragen.UmfrageDienst umfragen, Repertoire.WerkDienst werke)
 {
     public const int JeGruppe = 5, Hoechstens = 100, Mindestlaenge = 2, Hoechstlaenge = 100, Terminvorschau = 90;
 
@@ -149,6 +151,7 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         Suchart.Aufgabe => await AufgabenAsync(abbruch),
         Suchart.Rechnung => (await zahlungen.ForderungenAsync(abbruch: abbruch))
             .Select(f => new Fund($"Rechnung {f.Nummer}", Reihe([f.Zahler, $"fällig {Tag(f.Faellig)}"]), f.ZahlerPersonId is { } p ? $"finanzen/person/{p}" : "finanzen/offen")).ToList(),
+        Suchart.Werk => (await werke.KurzlisteAsync(abbruch)).Select(w => new Fund(w.Titel, Reihe([w.Untertitel, w.Urheber]), $"repertoire/{w.Id}", Domain.Repertoire.Werkbegriffe.Fuer(w.Art).Werk)).ToList(),
         Suchart.Inventar => (await inventar.AnsichtAsync(abbruch)).Stuecke
             .Select(s => new Fund(s.Stueck.Bezeichnung, Reihe([s.Nummer, s.Stueck.Modell, s.Ort]), $"inventar/{s.Stueck.Id}", $"{s.Stueck.Nummer} {Anzeige.Text(s.Stueck.Kategorie)} {s.Stueck.Text}")).ToList(),
         Suchart.Artikel => await ArtikelAsync(abbruch),

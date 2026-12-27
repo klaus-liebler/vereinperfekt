@@ -22,6 +22,9 @@ public sealed record Folgenzeile(Guid Id, int Position, Guid? WerkId, string Tit
 /// <param name="OhneDauer">So viele Punkte haben keine Dauer; die Summe ist dann eine Untergrenze.</param>
 public sealed record Folgenansicht(Guid ProgrammpunktId, Guid VeranstaltungId, string Titel, DateOnly Datum, Freigabe Pflegen, IReadOnlyList<Folgenzeile> Zeilen, int DauerSekunden, int OhneDauer);
 
+/// <param name="Stand">geplant, gespielt, nicht bestätigt oder abgesagt.</param>
+public sealed record Auffuehrungszeile(Guid Id, Guid VeranstaltungId, string Veranstaltung, DateOnly Datum, string? Ort, string? Ensemble, bool Zugabe, string Stand);
+
 /// <summary>Programmfolge eines Konzerts oder einer Vorstellung (UC-2707, FA-2707). Sehen darf sie, wer die Veranstaltung sieht, pflegen deren Leitung.</summary>
 public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, VeranstaltungsDienst veranstaltungen)
 {
@@ -51,6 +54,27 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var geplant = ansicht.Where(z => !z.Zugabe).ToList();
         return new(programmpunktId, v.Id, p.Titel, v.Datum, v.Beendet ? Freigabe.Nein("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : await veranstaltungen.LeitenAsync(v, abbruch), ansicht,
             geplant.Sum(z => z.DauerSekunden ?? 0), geplant.Count(z => z.DauerSekunden is null));
+    }
+
+    /// <summary>Wann ein Werk auf dem Programm stand oder steht, neueste zuerst; nur Veranstaltungen, die man sehen darf.</summary>
+    public async Task<IReadOnlyList<Auffuehrungszeile>> JeWerkAsync(Guid werkId, CancellationToken abbruch = default)
+    {
+        var zeilen = await (from f in db.Q<Programmfolge>()
+                            join p in db.Q<Programmpunkt>() on f.ProgrammpunktId equals p.Id
+                            where f.WerkId == werkId && f.BeendetDurchId == null && p.BeendetDurchId == null
+                            select new { f.Id, p.VeranstaltungId, f.EinheitId, f.Zugabe, Gespielt = f.BestaetigtDurchId != null }).ToListAsync(abbruch);
+        if (zeilen.Count == 0)
+        {
+            return [];
+        }
+
+        var liste = await veranstaltungen.ListeAsync(abbruch);
+        var jeId = liste.Kommende.Concat(liste.Vergangene).ToDictionary(v => v.Id);
+        var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
+        return zeilen.Where(z => jeId.ContainsKey(z.VeranstaltungId)).Select(z => (z, V: jeId[z.VeranstaltungId]))
+            .Select(x => new Auffuehrungszeile(x.z.Id, x.V.Id, x.V.Name, x.V.Datum, x.V.Ort, x.z.EinheitId is { } e ? gruppen.GetValueOrDefault(e, "Gruppe") : null, x.z.Zugabe,
+                x.z.Gespielt ? "gespielt" : x.V.Abgesagt ? "abgesagt" : x.V.Datum >= Heute ? "geplant" : "nicht bestätigt"))
+            .OrderByDescending(x => x.Datum).ToList();
     }
 
     /// <summary>Fügt am Ende ein Werk oder einen freien Punkt an.</summary>

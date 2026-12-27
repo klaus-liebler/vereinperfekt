@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Repertoire;
@@ -195,6 +196,23 @@ public static class Repertoireregeln
         Werkart.Tanz => Beitragsart.Choreografie,
         _ => Beitragsart.Text,
     };
+
+    /// <summary>Liest „3:45“, „1:15:00“, „4“ und „4,5 min“ (Minuten); <c>null</c> = nicht lesbar.</summary>
+    public static int? DauerLesen(string? text)
+    {
+        var s = (text ?? "").Trim().ToLowerInvariant();
+        s = new[] { "minuten", "min.", "min", "'" }.FirstOrDefault(s.EndsWith) is { } endung ? s[..^endung.Length].Trim() : s;
+        var teile = s.Split(':');
+        if (teile.Length is 2 or 3 && teile.All(t => t.Length is 1 or 2 or 3 && t.All(char.IsAsciiDigit)))
+        {
+            var z = teile.Select(t => int.Parse(t, CultureInfo.InvariantCulture)).ToList();
+            return z.Skip(1).Any(t => t > 59) ? null : Gueltig(z.Aggregate(0, (summe, t) => (summe * 60) + t));
+        }
+
+        return decimal.TryParse(s.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var minuten) && minuten < 1440 ? Gueltig((int)Math.Round(minuten * 60)) : null;
+
+        static int? Gueltig(int sekunden) => sekunden is > 0 and <= 86_400 ? sekunden : null;
+    }
 
     /// <summary>„3:45“ oder „1:15:00“.</summary>
     public static string Dauer(int sekunden) => sekunden >= 3600

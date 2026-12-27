@@ -1,0 +1,70 @@
+@page "/repertoire"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Repertoire
+@inject WerkDienst Dienst
+@inject NavigationManager Navigation
+
+@* Alle Werke des Vereins (UC-2701, UC-2704): suchen, filtern, anlegen. *@
+<PageTitle>Repertoire – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Repertoire" Unterzeile="@($"{Werkbegriffe.Fuer(vorgabe).Werke}, {Werkbegriffe.Fuer(vorgabe).Teile} und Material")">
+    @if (pflegt)
+    {
+        <a href="repertoire/import">Liste übernehmen</a>
+        <Dialogfenster Knopf="@Werkbegriffe.Fuer(vorgabe).Werk" Titel="Ins Repertoire aufnehmen" Neu><Werkformular Vorgabe="vorgabe" Speichern="AnlegenAsync" /></Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (werke is { } x)
+{
+    <Datentabelle Bezeichnung="Repertoire" Zeilen="x" Schluessel="z => z.Werk.Id" Kennung="t" Ausgabename="Repertoire" Leer="Noch nichts aufgenommen." Platzhalter="Titel, Urheber oder Verlag" Aktionen="@(pflegt ? Sammelaktionen : null)">
+        <Spalten>
+            <Spalte Titel="Titel" Wert="z => z.Werk.Titel" Haupt Context="z"><a href="repertoire/@z.Werk.Id">@z.Werk.Titel</a>@if (z.Werk.Untertitel is { } u) { <small>@u</small> }</Spalte>
+            <Spalte Titel="Urheber" Wert="z => z.Urheber" Filterbar="false" />
+            <Spalte Titel="Art" Wert="z => Werkbegriffe.Fuer(z.Werk.Art).Werk" Breit Filterbar />
+            <Spalte Titel="Dauer" Wert="z => z.Werk.DauerSekunden" Text="@(z => z.Werk.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : "")" Zahl Filterwert="@(z => z.Werk.DauerSekunden switch { null => "nicht angegeben", < 180 => "unter 3 Minuten", < 360 => "3 bis 6 Minuten", < 900 => "6 bis 15 Minuten", _ => "über 15 Minuten" })" />
+            <Spalte Titel="Schwierigkeit" Wert="z => z.Werk.Schwierigkeit" Zahl Breit Filterbar />
+            <Spalte Titel="Spielbar mit" Kennung="spielbar" Wert="@(z => string.Join(", ", z.SpielbarMit))" Filterwert="@(z => z.SpielbarMit.Count > 0 ? string.Join(", ", z.SpielbarMit) : z.Teile.Count == 0 ? "nicht erfasst" : "zurzeit nicht")" Context="z">@(z.SpielbarMit.Count > 0 ? string.Join(", ", z.SpielbarMit) : z.Teile.Count == 0 ? "" : "zurzeit nicht")</Spalte>
+            <Spalte Titel="Material" Wert="z => z.Materialstand" Breit Filterbar Context="z"><span class="status @(z.Materialstand == "vorhanden" ? "ok" : z.HatMaterial ? "offen" : null)">@z.Materialstand</span></Spalte>
+            <Spalte Titel="Zugänglich" Kennung="form" Wert="@(z => string.Join(", ", z.Formen.Select(f => Anzeige.Text(f))))" Breit Filterbar />
+            <Spalte Titel="Zuletzt aufgeführt" Kennung="zuletzt" Wert="z => z.ZuletztAufgefuehrt" Breit Filterwert="@(z => z.ZuletztAufgefuehrt?.Year.ToString() ?? "noch nie")" />
+            <Spalte Titel="Verlag" Wert="z => z.Verlag" Breit />
+            <Spalte Titel="Angaben" Kennung="angaben" Wert="@(z => z.FehlendeAngaben.Count == 0 ? "vollständig" : $"fehlt: {string.Join(", ", z.FehlendeAngaben)}")" Filterwert="@(z => z.FehlendeAngaben.Count == 0 ? "vollständig" : "unvollständig")" Breit />
+        </Spalten>
+    </Datentabelle>
+    <p class="fussnote">„Spielbar mit“ zählt die Gruppen, die heute alles besetzen können, was nicht fehlen darf.</p>
+}
+
+@code {
+    private IReadOnlyList<Werkzeile>? werke;
+    private Werkart vorgabe;
+    private bool pflegt;
+    private string? grund;
+
+    private RenderFragment<Tabellenauswahl<Werkzeile>> Sammelaktionen => w =>
+        @<Dialogfenster Knopf="Ausmustern" Titel="@($"{w.Anzahl} {(w.Anzahl == 1 ? "Werk" : "Werke")} ausmustern")">
+            <form class="formular" @onsubmit="@(() => SammelnAsync(w, id => Dienst.AusmusternAsync(id, grund), n => $"{n} ausgemustert."))" @onsubmit:preventDefault>
+                <p>@string.Join(", ", w.Zeilen.Take(8).Select(z => z.Werk.Titel))@(w.Anzahl > 8 ? $" und {w.Anzahl - 8} weitere" : "")</p>
+                <p>In alten Programmen bleiben sie stehen.</p>
+                <label>Warum? <input maxlength="200" required @bind="grund" placeholder="z. B. Noten verkauft" /></label>
+                <button type="submit">Ausmustern</button>
+            </form>
+        </Dialogfenster>;
+
+    protected override async Task LadenAsync()
+    {
+        pflegt = (await Dienst.DarfPflegenAsync()).Erlaubt;
+        vorgabe = await Dienst.VorgabeAsync();
+        werke = await Dienst.ListeAsync();
+    }
+
+    private Task AnlegenAsync(Werkangaben angaben) => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.SpeichernAsync(null, angaben);
+        Navigation.NavigateTo($"repertoire/{r.Wert}");
+        return r.Folgeschritte;
+    });
+}

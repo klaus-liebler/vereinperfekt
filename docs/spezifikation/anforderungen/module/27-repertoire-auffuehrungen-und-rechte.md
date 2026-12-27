@@ -37,10 +37,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
-| UC-2701 | Werk anlegen: von Hand oder mit Treffern aus dem Katalog der Deutschen Nationalbibliothek (DNB) | Notenwart, Regie | Teile und Material ergänzen | 3 |
-| UC-2702 | Vorhandene Notenliste (Excel, CSV) mit Vorschau übernehmen | Notenwart | Fehlende Urheber ergänzen | 3 |
-| UC-2703 | Teile eines Werks pflegen und das Material dazu zuordnen; fehlende Stimmen und Textbücher sehen | Notenwart | Fehlendes nachkaufen, Etikett drucken | 3 |
-| UC-2704 | Repertoire durchsuchen: Titel, Urheber, Schwierigkeit, Dauer, zuletzt aufgeführt, mit der heutigen Besetzung spielbar | Dirigat, Regie | In das Programm einer Aufführung übernehmen | 3 |
+| UC-2701 | teilweise ✅ (Katalog offen) Werk anlegen: von Hand oder mit Treffern aus dem Katalog der Deutschen Nationalbibliothek (DNB) | Notenwart, Regie | Teile und Material ergänzen | 3 |
+| UC-2702 | ✅ Vorhandene Notenliste (Excel, CSV) mit Vorschau übernehmen | Notenwart | Fehlende Urheber ergänzen | 3 |
+| UC-2703 | ✅ Teile eines Werks pflegen und das Material dazu zuordnen; fehlende Stimmen und Textbücher sehen | Notenwart | Fehlendes nachkaufen, Etikett drucken | 3 |
+| UC-2704 | ✅ Repertoire durchsuchen: Titel, Urheber, Schwierigkeit, Dauer, zuletzt aufgeführt, mit der heutigen Besetzung spielbar | Dirigat, Regie | In das Programm einer Aufführung übernehmen | 3 |
 | UC-2705 | Werk mit einer Gruppe einstudieren: Teile den Posten zuordnen, Abschnitte in den Probenplan übernehmen | Dirigat, Regie | Unbesetzte Teile anfragen, Material ausgeben | 3 |
 | UC-2706 | Satz an die Gruppe oder einzelne Stimmen und Textbücher an Mitglieder ausgeben | Notenwart | An die Rückgabe erinnern | 3 |
 | UC-2707 | Programm eines Konzerts zusammenstellen, Dauer sehen, Programmheft drucken | Dirigat, Veranstaltungsleitung | Veranstaltung bei der GEMA anmelden | 3 |
@@ -52,10 +52,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 | ID | Anforderung | Prio | Phase |
 | --- | --- | --- | --- |
-| FA-2701 | **Werk** mit Art (Musik, Theater, Tanz, Vortrag), Titel, Untertitel, Dauer, Schwierigkeit, Verlag, Verlagsnummer, ISMN oder ISBN, Erscheinungsjahr, ISWC und GEMA-Werknummer. Ein Werk ist die **Fassung**, die der Verein aufführt; eine andere Bearbeitung ist ein eigenes Werk | Muss | 3 |
-| FA-2702 | **Urheber** mit Beitrag (Komposition, Bearbeitung, Text, Übersetzung, Choreografie), je Werk beliebig viele, Nachname und Vorname getrennt. Fehlt die Angabe für eine Meldung, ist das Werk markiert | Muss | 3 |
-| FA-2703 | **Teile** eines Werks mit Reihenfolge, Gruppe (Register, Akt) und „darf fehlen“; Vorlagen für übliche Besetzungen, z. B. Blasorchester ⚑ mit einem Dirigat abstimmen | Muss | 3 |
-| FA-2704 | **Material** sind Inventarstücke, am ganzen Werk oder an einem Teil, mit Anzahl; daraus folgen „fehlt“ und „reicht nicht für die Besetzung“. Ein Kostüm kann zu mehreren Werken gehören | Muss | 3 |
+| FA-2701 | ✅ **Werk** mit Art (Musik, Theater, Tanz, Vortrag), Titel, Untertitel, Dauer, Schwierigkeit, Verlag, Verlagsnummer, ISMN oder ISBN, Erscheinungsjahr, ISWC und GEMA-Werknummer. Ein Werk ist die **Fassung**, die der Verein aufführt; eine andere Bearbeitung ist ein eigenes Werk | Muss | 3 |
+| FA-2702 | ✅ **Urheber** mit Beitrag (Komposition, Bearbeitung, Text, Übersetzung, Choreografie), je Werk beliebig viele, Nachname und Vorname getrennt. Fehlt die Angabe für eine Meldung, ist das Werk markiert | Muss | 3 |
+| FA-2703 | ✅ **Teile** eines Werks mit Reihenfolge, Gruppe (Register, Akt) und „darf fehlen“; Vorlagen für übliche Besetzungen, z. B. Blasorchester ⚑ mit einem Dirigat abstimmen | Muss | 3 |
+| FA-2704 | ✅ **Material** sind Inventarstücke, am ganzen Werk oder an einem Teil, mit Anzahl; daraus folgen „fehlt“ und „reicht nicht für die Besetzung“. Ein Kostüm kann zu mehreren Werken gehören | Muss | 3 |
 | FA-2705 | ✅ **Einzelne Stimme oder Textbuch ausgeben** (Erweiterung der Ausleihe): nie mehr als vorhanden, Erinnerung und Austrittsprüfung wie bisher (FA-1602, FA-1603) | Muss | 3 |
 | FA-2706 | **Einstudieren:** Das Programm schlägt über gleiche Namen vor, welcher Posten welchen Teil übernimmt, die Leitung bestätigt. Danach zeigt es unbesetzte Teile. Eingeladen wird weiter nach FA-704, auch zu Aufführungen (FA-712) | Muss | 3 |
 | FA-2707 | **Programmfolge** am Programmpunkt Konzert oder Vorstellung: Werke und freie Punkte (Pause, Begrüßung) in Reihenfolge, je Werk auf Wunsch das Ensemble, Gesamtdauer; Programmheft als PDF. „Duplizieren“ übernimmt die Folge, aber keine Bestätigung | Muss | 3 |
@@ -66,10 +66,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2712 | **Warnen, nicht sperren:** Fehlt das Recht oder reicht es nicht (Zeitraum, Zahl der Vorstellungen), steht das am Werk, am Probenplan, an der Vorstellung und vor dem Start des Kartenverkaufs | Muss | 3 |
 | FA-2713 | **Abrechnung mit dem Verlag** aus Kartenverkauf und Abendkasse (Modul 15): Vorstellungen, Besucher, Bruttoeinnahmen, Abgabe als Vorschlag; gebucht wird nach der Rechnung des Verlags | Soll | 3 |
 | FA-2714 | **Katalogabfrage DNB** hinter einem Port (`IWerkkatalog`) mit Mock-Adapter: Suche nach Titel, auch unscharf, und Urheber; nur gedruckte Noten und Texte; Vorschau, übernommen wird erst nach Auswahl. Ohne Netz und ohne Treffer bleibt die Eingabe von Hand | Soll | 3 |
-| FA-2715 | **Import** aus Excel und CSV mit Zuordnung der Spalten, Vorschau und Hinweis auf Doppel wie beim Mitgliederimport (FA-219) | Muss | 3 |
-| FA-2716 | **Keine Notendateien in der ersten Fassung:** Hinweis an der Ablage und am Werk, dass Kopieren und Verteilen von Noten in der Regel die Zustimmung des Rechteinhabers braucht (§ 53 Abs. 4 UrhG ⚑ prüfen) | Muss | 3 |
-| FA-2717 | **Zugängliches Material** (Q-21 ff.): Form je Material (normal, Großdruck, Braille, Leichte Sprache, zum Anhören). Wer welche Form braucht, steht nur im Teilhabeprofil (Modul 6). ⚑ prüfen: erlaubte Kopien für Menschen mit Seh- oder Lesebehinderung (§§ 45a ff. UrhG) | Soll | 3 |
-| FA-2718 | **Bezeichnungen je Vereinsart** (Werk, Teil, Material, Aufführung) im Vereinsprofil, passend zu den vorhandenen Begriffen „Stimmen/Stücke“ und „Rollen/Szenen“ | Muss | 3 |
+| FA-2715 | ✅ **Import** aus Excel und CSV mit Zuordnung der Spalten, Vorschau und Hinweis auf Doppel wie beim Mitgliederimport (FA-219) | Muss | 3 |
+| FA-2716 | ✅ **Keine Notendateien in der ersten Fassung:** Hinweis an der Ablage und am Werk, dass Kopieren und Verteilen von Noten in der Regel die Zustimmung des Rechteinhabers braucht (§ 53 Abs. 4 UrhG ⚑ prüfen) | Muss | 3 |
+| FA-2717 | ✅ **Zugängliches Material** (Q-21 ff.): Form je Material (normal, Großdruck, Braille, Leichte Sprache, zum Anhören). Wer welche Form braucht, steht nur im Teilhabeprofil (Modul 6). ⚑ prüfen: erlaubte Kopien für Menschen mit Seh- oder Lesebehinderung (§§ 45a ff. UrhG) | Soll | 3 |
+| FA-2718 | ✅ **Bezeichnungen je Vereinsart** (Werk, Teil, Material, Aufführung) im Vereinsprofil, passend zu den vorhandenen Begriffen „Stimmen/Stücke“ und „Rollen/Szenen“ | Muss | 3 |
 
 ## Regeln
 
@@ -130,13 +130,28 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
 
 ## Stand des Baus und Festlegungen (27.12.2026)
 
-✅ **Kern ohne Oberfläche:** `WerkDienst` (Werk, Urheber, Teile, Material), `EinstudierungDienst` (Posten ↔ Teil), `ProgrammfolgeDienst`, `Werkbesetzung` (Posten je Probenabschnitt und je Aufführung).
+✅ **Kern:** `WerkDienst` (Werk, Urheber, Teile, Material), `EinstudierungDienst` (Posten ↔ Teil), `ProgrammfolgeDienst`, `Werkbesetzung` (Posten je Probenabschnitt und je Aufführung).
+
+✅ **Oberfläche:** Repertoire (`/repertoire`), Werk (`/repertoire/{id}`), Notenliste übernehmen (`/repertoire/import`, `NotenlistenDienst`), Werke in der Alles-Suche.
+
+- **„Spielbar mit“** (UC-2704, `Teilzuordnung`): Jeder Teil, der nicht fehlen darf, braucht heute jemanden aus Erst- oder Zweitbesetzung. Hat die Gruppe das Werk einstudiert, zählt ihre Einteilung, sonst der Vorschlag
+  über gleiche Namen („1. Trompete in B“ passt zu „Trompete 1“ oder „Trompete“). Beim Theater darf eine Person mehrere Rollen übernehmen, sonst zählt jede nur einmal.
+- **Vorlagen für Teile** stehen im Code (`Teilliste.Vorlagen`): Blasorchester, kleine Blasmusik, gemischter Chor, Blechbläserquintett, Technik im Theater. ⚑ mit einem Dirigat abstimmen.
+  Teile gibt man als Liste ein; „Holz:“ beginnt ein Register, „(darf fehlen)“ macht verzichtbar.
+- **Bezeichnungen** hängen an der Werkart (`Werkbegriffe`), denn auch ein Musikverein kann ein Theaterstück aufführen. Der Verein gibt nur vor, womit das Anlegen beginnt; das Vereinsprofil zeigt es an. Der Menüpunkt heißt immer „Repertoire“.
+- **Import ohne eigene Tabellen:** Ein Vorgang „Notenliste übernommen“ trägt den Dateinamen als Grund. Zurücknehmen geht auf der Seite und im Änderungsprotokoll, solange nichts daraus verliehen, geprobt oder auf einem Programm ist.
+  Ein Doppel ist derselbe Titel mit mindestens einem gemeinsamen Namen; fehlen Namen auf einer Seite, reicht der Titel. Auf Wunsch entsteht je Werk ein Inventarstück mit der Archivnummer als Platz.
+  In Excel als „3:45“ eingetippte Dauern sind dort Stunden; bei Musik und Tanz liest der Import sie als Minuten und sagt es dazu.
+- **Wer welche Form braucht** (FA-2717), steht weiterhin nur im Teilhabeprofil; das Werk zeigt allein, welche Formen es gibt.
 
 ✅ **Ausgabe einzelner Exemplare** (FA-2705): `AusleiheDienst.TeilAusgebenAsync` mit `Ausleihe.WerkteilId`.
 
 - Je Teil gehen höchstens so viele hinaus, wie dem Teil zugeordnet sind. Hängen Textbücher nur am ganzen Werk, teilen sich alle Rollen deren Anzahl.
 - Der ganze Gegenstand geht erst wieder als Ganzes hinaus, wenn alle Einzelstücke zurück sind; umgekehrt genauso. Eine Person bekommt denselben Teil nicht zweimal.
 - Eine Kaution gibt es bei einzelnen Exemplaren nicht; Leihvertrag, Erinnerung und Austrittsprüfung nennen die Stimme.
+
+Zum Modell:
+
 - ISMN und ISBN stehen in einer Spalte `Standardnummer`; welche es ist, sagt die Nummer selbst.
 - `Werk.Schutz` (geschützt, gemeinfrei, frei lizenziert) trägt der Verein ein; leer heißt ungeklärt.
 - „Fehlt“ steht an einem Teil erst, wenn Noten oder Texte mindestens einem Teil zugeordnet sind oder gar keine da sind. Hängt nur der ganze Satz am Werk, ist über einzelne Stimmen nichts bekannt.

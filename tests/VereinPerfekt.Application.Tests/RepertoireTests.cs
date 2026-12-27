@@ -87,10 +87,19 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var a = await jonas.Werke.AnsichtAsync(id, A);
         a.Zeile.Teile.Select(x => x.Vorhanden).ShouldBe([0, 4, 0]);
         (await GrundcodeAsync(() => jonas.Werke.MaterialZuordnenAsync(zweites, teile[1].Id, satz, 1, Materialform.Normal, A))).ShouldBe("EINTRAG_UNBEKANNT");
-        await jonas.Werke.MaterialLoesenAsync(a.Material.Single(m => m.Form == Materialform.Grossdruck).Id, A);
+        await jonas.Werke.MaterialLoesenAsync(a.Material.Single(m => m.Form == Materialform.Grossdruck).Id, abbruch: A);
         await jonas.Werke.TeilStreichenAsync(teile[1].Id, A);
         (await jonas.Werke.AnsichtAsync(id, A)).Material.ShouldHaveSingleItem().TeilId.ShouldBeNull();
 
+        // Der übliche Notensatz: jede Stimme gleich oft
+        await jonas.Werke.TeileAnlegenAsync(zweites, "Holz:\nFlöte\nOboe (darf fehlen)", null, A);
+        await jonas.Werke.MaterialJeTeilAsync(zweites, satz, 2, Materialform.Normal, A);
+        var neu = (await jonas.Werke.ListeAsync(A)).Single(w => w.Werk.Id == zweites);
+        neu.Teile.Select(x => (x.Name, x.Gruppe, x.DarfFehlen, x.Vorhanden)).ShouldBe([("Flöte", "Holz", false, 2), ("Oboe", "Holz", true, 2)]);
+        neu.Materialstand.ShouldBe("vorhanden");
+
+        await jonas.Werke.MaterialLoesenAsync((await jonas.Werke.AnsichtAsync(zweites, A)).Material[0].Id, true, A);
+        (await jonas.Werke.AnsichtAsync(zweites, A)).Material.ShouldBeEmpty();
         await jonas.Werke.AusmusternAsync(zweites, "nie gespielt", A);
         (await jonas.Werke.ListeAsync(A)).ShouldNotContain(w => w.Werk.Id == zweites);
         (await jonas.Werke.AnsichtAsync(zweites, A)).Zeile.Werk.Beendet.ShouldBeTrue();
@@ -172,6 +181,11 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await db.Q<Postenteil>().CountAsync(A)).ShouldBe(3);   // Pauke ist beendet, nicht gelöscht
         (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.Teile.Select(x => x.Gebraucht).ShouldBe([2, 0]);
 
+        // Spielbar ist es, sobald der Bass jemanden hat, der nicht schon Trompete spielt
+        (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.SpielbarMit.ShouldBeEmpty();
+        await jonas.Besetzung.BesetzenAsync(bass, b.Mitglieder[1].PersonId, Besetzungsart.Zweitbesetzung, A);
+        (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.SpielbarMit.ShouldBe(["Fußball E-Jugend"]);
+
         // Das ganze Werk als Abschnitt: Titel und Posten kommen aus dem Repertoire
         var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(null), Zeit);
         var abschnitt = new Probenabschnitt { EinheitId = gruppe, WerkId = werk, Position = 1 };
@@ -212,10 +226,62 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await db.Q<Programmfolge>().Where(x => x.WerkId == werk).ExecuteUpdateAsync(s => s.SetProperty(x => x.BestaetigtDurchId, vorgang.Id), A);
         db.ChangeTracker.Clear();
         (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.ZuletztAufgefuehrt.ShouldBe(Heute.AddDays(30));
+        (await mutter.Folge.JeWerkAsync(werk, A)).Select(x => (x.Veranstaltung, x.Ensemble, x.Stand)).ShouldBe([("Konzert", "Fußball E-Jugend", "gespielt")]);
         (await GrundcodeAsync(() => jonas.Folge.StreichenAsync(f.Zeilen[1].Id, A))).ShouldBe("SCHON_BESTAETIGT");
         await jonas.Folge.StreichenAsync(f.Zeilen[2].Id, A);
         var kopie = (await jonas.D.DuplizierenAsync(id, "Konzert 2", Heute.AddDays(60), A)).Id;
         var neuerPunkt = (await jonas.V.AnsichtAsync(kopie, A)).Programm.Single(p => p.Titel == "Konzert").Id;
         (await jonas.Folge.AnsichtAsync(neuerPunkt, A)).Zeilen.Select(z => (z.Titel, z.Bestaetigt)).ShouldBe([("Begrüßung", false), ("Alte Kameraden", false)]);
+    }
+
+    [Fact]
+    public async Task Eine_Notenliste_kommt_mit_Vorschau_hinein_und_laesst_sich_zuruecknehmen()
+    {
+        await using var db = t.Neu();
+        var jonas = await AlsAsync(db, "jonas.brinkmann");
+        var person = await db.Q<Zugang>().Where(z => z.Kennung == "jonas.brinkmann").Select(z => z.PersonId).SingleAsync(A);
+        var liste = new NotenlistenDienst(db, new FesteAusfuehrung(person), Zeit, jonas.Werke);
+        var vorhanden = (await jonas.Werke.SpeichernAsync(null, Marsch("Abendruhe", new Beitragsangabe(Beitragsart.Komposition, "Teike", "Carl")), A)).Wert;
+        var anfang = (await jonas.Werke.KurzlisteAsync(A)).Count;
+        var tabelle = await liste.LesenAsync("noten.csv", System.Text.Encoding.UTF8.GetBytes(
+            "Nr;Titel;Komponist;Arr.;Verlag;Dauer;Grad\nA1;abendruhe;Carl Teike;;;3:45;3\nA2;Morgenlied im Tal;Volksweise;Muster, Hans / Eva von Berg (1950);Musterverlag;lang;2,5\nA3;Morgenlied im Tal;Volksweise;;;;\nA4;;Niemand;;;;\nA5;Abendruhe;Hans Muster;;musterverlag;4;9"), A);
+        var felder = NotenlistenDienst.Vorschlagen(tabelle);
+        felder.ShouldBe([Notenfeld.Lagerplatz, Notenfeld.Titel, Notenfeld.Komponist, Notenfeld.Bearbeiter, Notenfeld.Verlag, Notenfeld.Dauer, Notenfeld.Schwierigkeit]);
+
+        var e = new Listeneinstellungen(felder, Werkart.Musik, true, new Dictionary<int, bool>());
+        var p = await liste.PruefenAsync(tabelle, e, A);
+        p.Zeilen.Select(z => z.Stand).ShouldBe([Listenstand.Vorhanden, Listenstand.Neu, Listenstand.Vorhanden, Listenstand.Fehler, Listenstand.Neu]);
+        p.Zeilen[0].TrefferId.ShouldBe(vorhanden);
+        p.Zeilen[1].Urheber.ShouldBe("Volksweise, Hans Muster, Eva von Berg");
+        p.Zeilen[1].Hinweise.Single().ShouldContain("„lang“");
+        p.Zeilen[4].Angaben.DauerSekunden.ShouldBe(240);
+        (await jonas.Werke.KurzlisteAsync(A)).Count.ShouldBe(anfang);   // die Vorschau speichert nichts
+
+        var vorher = await db.Q<Inventarstueck>().CountAsync(s => s.BeendetDurchId == null, A);
+        await liste.UebernehmenAsync(tabelle, e with { Entschieden = new Dictionary<int, bool> { [p.Zeilen[2].Nummer] = true } }, A);
+        var werke = await jonas.Werke.ListeAsync(A);
+        werke.Count.ShouldBe(anfang + 3);
+        werke.Count(w => w.Verlag == "Musterverlag").ShouldBe(2);
+        (await db.Q<Urheber>().CountAsync(u => u.Nachname == "Muster" && u.Vorname == "Hans", A)).ShouldBe(1);
+        (await db.Q<Inventarstueck>().CountAsync(s => s.BeendetDurchId == null, A)).ShouldBe(vorher + 3);
+        (await liste.PruefenAsync(tabelle, e, A)).Freigabe.Erlaubt.ShouldBeFalse();   // dieselbe Datei noch einmal
+
+        // Zurücknehmen geht nicht, solange etwas davon geprobt oder verliehen wird
+        var lauf = (await liste.LetzteAsync(A)).Single();
+        (lauf.Datei, lauf.Werke, lauf.Zurueckgenommen).ShouldBe(("noten.csv", 3, false));
+        var werk = werke.First(w => w.Werk.AngelegtDurchId == lauf.Id).Werk.Id;
+        var stueck = (await jonas.Werke.AnsichtAsync(werk, A)).Material.Single().StueckId;
+        var gruppe = await EinheitAsync(db, "Fußball E-Jugend");
+        await jonas.Leihe.AusgebenAsync(stueck, null, gruppe, null, null, A);
+        (await GrundcodeAsync(() => liste.ZuruecknehmenAsync(lauf.Id, A))).ShouldBe("IN_GEBRAUCH");
+        await jonas.Leihe.ZurueckAsync((await jonas.Leihe.JeWerkAsync(werk, A)).Single().Id, null, false, A);
+        await liste.ZuruecknehmenAsync(lauf.Id, A);
+        (await jonas.Werke.KurzlisteAsync(A)).Count.ShouldBe(anfang);
+        (await db.Q<Inventarstueck>().CountAsync(s => s.BeendetDurchId == null, A)).ShouldBe(vorher);
+        (await liste.LetzteAsync(A)).Single().Zurueckgenommen.ShouldBeTrue();
+        (await GrundcodeAsync(() => liste.ZuruecknehmenAsync(lauf.Id, A))).ShouldBe("SCHON_ZURUECK");
+
+        var anna = await db.Q<Zugang>().Where(z => z.Kennung == "anna.brinkmann").Select(z => z.PersonId).SingleAsync(A);
+        (await GrundcodeAsync(() => new NotenlistenDienst(db, new FesteAusfuehrung(anna), Zeit, new(db, new FesteAusfuehrung(anna), Zeit)).LesenAsync("n.csv", [65], A))).ShouldBe("KEIN_NOTENWART");
     }
 }

@@ -1,0 +1,261 @@
+@page "/repertoire/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Inventar
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Repertoire
+@inject WerkDienst Dienst
+@inject ProgrammfolgeDienst Programm
+@inject InventarDienst Inventar
+@inject AusleiheDienst Leihe
+
+@* Ein Werk mit Teilen, Material, Ausleihen und Aufführungen (UC-2701 bis UC-2703). *@
+<PageTitle>@(a?.Zeile.Werk.Titel ?? "Repertoire") – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(a?.Zeile.Werk.Titel ?? "Repertoire")" Unterzeile="@(a is { } t ? string.Join(" · ", new[] { b.Werk, t.Zeile.Werk.Untertitel, t.Zeile.Urheber }.Where(s => !string.IsNullOrEmpty(s))) : null)" Zurueck="repertoire" ZurueckText="Repertoire">
+    @if (a is { } k && pflegt)
+    {
+        <Dialogfenster Knopf="Ausmustern">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AusmusternAsync(Id, grund))" @onsubmit:preventDefault>
+                <p>In alten Programmen bleibt es stehen.</p>
+                <label>Warum? <input maxlength="200" required @bind="grund" placeholder="z. B. Noten verkauft" /></label><button type="submit">Ausmustern</button>
+            </form>
+        </Dialogfenster>
+        <Dialogfenster Knopf="Ändern" Titel="@($"{k.Zeile.Werk.Titel} ändern")"><Werkformular Zeile="k.Zeile" Speichern="SpeichernAsync" /></Dialogfenster>
+    }
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+@if (a is { } x)
+{
+    var w = x.Zeile.Werk;
+    <Abschnitt Titel="Angaben" Kennung="angaben">
+        @if (w.Beendet) { <p class="hinweis">Ausgemustert. In alten Programmen bleibt es stehen.</p> }
+        <dl class="angaben">
+            @foreach (var g in x.Zeile.Beitraege.GroupBy(u => u.Art)) { <dt>@Anzeige.Text(g.Key)</dt><dd>@string.Join(", ", g.Select(u => u.Name))</dd> }
+            @if (w.DauerSekunden is { } d) { <dt>Dauer</dt><dd>@Repertoireregeln.Dauer(d)</dd> }
+            @if (w.Schwierigkeit is { } s) { <dt>Schwierigkeit</dt><dd>@s von @Repertoireregeln.SchwierigkeitHoechstens</dd> }
+            <dt>Schutz</dt><dd>@(w.Schutz is { } sch ? $"{Anzeige.Text(sch)} (laut Verein)" : "noch nicht geklärt")</dd>
+            @if (x.Zeile.Verlag is { } v) { <dt>Verlag</dt><dd>@v@(w.Verlagsnummer is { } vn ? $", Nr. {vn}" : "")@(w.Erscheinungsjahr is { } j ? $", {j}" : "")</dd> }
+            else if (w.Erscheinungsjahr is { } jahr) { <dt>Erschienen</dt><dd>@jahr</dd> }
+            @if (w.Standardnummer is { } nr) { <dt>ISMN oder ISBN</dt><dd>@nr</dd> }
+            @if (w.Iswc is { } iswc) { <dt>ISWC</dt><dd>@iswc</dd> }
+            @if (w.GemaWerknummer is { } gema) { <dt>GEMA-Werknummer</dt><dd>@gema</dd> }
+            <dt>Spielbar mit</dt><dd>@(x.Zeile.SpielbarMit.Count > 0 ? string.Join(", ", x.Zeile.SpielbarMit) : x.Zeile.Teile.Count == 0 ? $"unbekannt, solange keine {b.Teile} erfasst sind" : "zurzeit keiner Gruppe")</dd>
+            @if (x.Zeile.FehlendeAngaben.Count > 0) { <dt>Für eine Meldung fehlt</dt><dd><span class="status offen">@string.Join(", ", x.Zeile.FehlendeAngaben)</span></dd> }
+        </dl>
+    </Abschnitt>
+
+    <Abschnitt Titel="@b.Teile" Kennung="teile">
+        <Aktionen>
+            @if (pflegt)
+            {
+                <Dialogfenster Knopf="@b.Teile" Titel="@($"{b.Teile} anlegen")" Neu>
+                    <form class="formular" @onsubmit="TeileAnlegenAsync" @onsubmit:preventDefault>
+                        @if (Teilliste.Vorlagen.Any(l => l.Art == w.Art))
+                        {
+                            <label>Vorlage (freiwillig) <select @onchange="VorlageGewaehlt"><option value="">keine</option>@foreach (var l in Teilliste.Vorlagen.Where(l => l.Art == w.Art)) { <option value="@l.Name">@l.Name</option> }</select></label>
+                        }
+                        <label>Je Zeile eine @b.Teil <textarea rows="12" required maxlength="20000" @bind="neueTeile"></textarea></label>
+                        <p class="fussnote">Eine Zeile mit Doppelpunkt beginnt: @b.Gruppe, z. B. „Holz:“. „(darf fehlen)“ dahinter heißt: Es geht auch ohne.</p>
+                        <button type="submit" class="knopf">Anlegen</button>
+                    </form>
+                </Dialogfenster>
+            }
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="@b.Teile" Zeilen="x.Zeile.Teile" Schluessel="z => z.Id" Kennung="s" Ausgabename="@($"{w.Titel}, {b.Teile}")" Leer="Noch nichts angelegt." Aktionen="@(pflegt ? Streichen : null)">
+                <Spalten>
+                    <Spalte Titel="Nr." Kennung="nr" Wert="z => z.Position" Zahl Filterbar="false" />
+                    <Spalte Titel="@b.Teil" Kennung="name" Wert="z => z.Name" Haupt Context="z">@z.Name @if (z.DarfFehlen) { <small>darf fehlen</small> }</Spalte>
+                    <Spalte Titel="@b.Gruppe" Kennung="gruppe" Wert="z => z.Gruppe" Breit Filterbar />
+                    <Spalte Titel="Exemplare" Wert="z => z.Vorhanden" Zahl Filterwert="@(z => z.Vorhanden is null ? "nicht einzeln erfasst" : z.Fehlt ? "fehlt" : z.ReichtNicht ? "reicht nicht" : "vorhanden")" Context="z">@(z.Vorhanden?.ToString() ?? "–") @if (z.Fehlt) { <span class="status offen">fehlt</span> } else if (z.ReichtNicht) { <span class="status offen">reicht nicht</span> }</Spalte>
+                    <Spalte Titel="Besetzt" Wert="z => z.Gebraucht" Zahl Breit Filterbar="false" />
+                    @if (pflegt)
+                    {
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {z.Name}")">
+                                @if (Quellen(z.Id).Count > 0) { <button type="button" @onclick="() => AusgebenOeffnen(z)">Ausgeben</button> }
+                                <button type="button" @onclick="() => Bearbeiten(z)">Ändern</button>
+                                <button type="button" data-coreperfect-rueckfrage="@($"„{z.Name}“ streichen?")" @onclick="() => AusfuehrenAsync(() => Dienst.TeilStreichenAsync(z.Id))">Streichen</button>
+                            </Aktionsmenue>
+                        </Spalte>
+                    }
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+
+    <Abschnitt Titel="Material" Kennung="material" Hinweis="@b.Material">
+        <Aktionen>
+            @if (pflegt)
+            {
+                <Dialogfenster Knopf="Material" Titel="Material zuordnen" Neu>
+                    <form class="formular" @onsubmit="ZuordnenAsync" @onsubmit:preventDefault>
+                        <Auswahlfeld Bezeichnung="Gegenstand aus dem Inventar" Eintraege="stuecke" @bind-Wert="stueck" Pflicht />
+                        <p class="fussnote">Noch nicht dabei? <a href="inventar/neu">Gegenstand aufnehmen</a></p>
+                        <label>Wofür? <select @bind="wofuer"><option value="">das ganze Werk</option>
+                            @if (x.Zeile.Teile.Count > 0) { <option value="alle">jede @b.Teil einzeln</option><optgroup label="nur für">@foreach (var z in x.Zeile.Teile) { <option value="@z.Id">@z.Name</option> }</optgroup> }
+                        </select></label>
+                        <label>Exemplare @(wofuer == "alle" ? $"je {b.Teil}" : "") <input type="number" min="1" max="10000" inputmode="numeric" class="schmal" required @bind="anzahl" /></label>
+                        <label>Form <select @bind="form">@foreach (var f in Enum.GetValues<Materialform>()) { <option value="@f">@Anzeige.Text(f)</option> }</select></label>
+                        <button type="submit" class="knopf">Zuordnen</button>
+                    </form>
+                </Dialogfenster>
+            }
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Material" Zeilen="material" Schluessel="m => m.Id" Kennung="m" Leer="Noch nichts zugeordnet." Aktionen="@(pflegt ? Loesen : null)">
+                <Spalten>
+                    <Spalte Titel="Gegenstand" Wert="m => m.Bezeichnung" Haupt Context="m"><a href="inventar/@m.StueckId">@m.Bezeichnung</a> <small>@m.Nummer</small></Spalte>
+                    <Spalte Titel="Für" Kennung="fuer" Wert="m => m.Fuer" Filterbar="false" />
+                    <Spalte Titel="Exemplare" Wert="m => m.Anzahl" Zahl Filterbar="false" />
+                    <Spalte Titel="Form" Wert="m => Anzeige.Text(m.Form)" Breit Filterbar />
+                    @if (pflegt)
+                    {
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="m">
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {m.Bezeichnung}, {m.Fuer}")"><button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.MaterialLoesenAsync(m.Id, true))">Zuordnung lösen</button></Aktionsmenue>
+                        </Spalte>
+                    }
+                </Spalten>
+            </Datentabelle>
+            <p class="fussnote">Notenblätter und Textbücher gehören nicht als Datei hierher: Geschützte Noten dürfen auch für den eigenen Gebrauch nur mit Erlaubnis des Verlags kopiert oder eingescannt werden (§ 53 Abs. 4 UrhG ⚑ prüfen).</p>
+        </ChildContent>
+    </Abschnitt>
+
+    @if (ausleihen.Count > 0)
+    {
+        <Abschnitt Titel="Verliehen" Kennung="verliehen">
+            <Ausleihtabelle Ausleihen="ausleihen" Bezeichnung="Verliehen" Kennung="l" Pflegt="pflegt" MitGegenstand Aktion="AusfuehrenAsync"
+                            AlleZurueck="@(l => SammelnAsync(l, id => Leihe.ZurueckAsync(id, null, false), n => $"{n} zurück."))" />
+        </Abschnitt>
+    }
+
+    <Abschnitt Titel="@b.Auffuehrungen" Kennung="auffuehrungen">
+        <Datentabelle Bezeichnung="@b.Auffuehrungen" Zeilen="auffuehrungen" Schluessel="f => f.Id" Kennung="f" Leer="Stand noch auf keinem Programm.">
+            <Spalten>
+                <Spalte Titel="Datum" Wert="f => f.Datum" Filterwert="f => f.Datum.Year" />
+                <Spalte Titel="Veranstaltung" Wert="f => f.Veranstaltung" Haupt Context="f"><a href="veranstaltungen/@f.VeranstaltungId">@f.Veranstaltung</a>@if (f.Zugabe) { <small>Zugabe</small> }</Spalte>
+                <Spalte Titel="Ort" Wert="f => f.Ort" Breit />
+                <Spalte Titel="Ensemble" Wert="f => f.Ensemble" Breit />
+                <Spalte Titel="Stand" Wert="f => f.Stand" Filterbar Context="f"><span class="status @(f.Stand == "gespielt" ? "ok" : f.Stand == "nicht bestätigt" ? "offen" : null)">@f.Stand</span></Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+
+    @if (teil is { } tz)
+    {
+        <Dialogfenster @key="@($"teil{tz.Id}")" Titel="@($"{tz.Name} ändern")" Offen Geschlossen="() => teil = null">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.TeilAendernAsync(tz.Id, new(name, position, gruppe, darfFehlen)))" @onsubmit:preventDefault>
+                <label>Name <input maxlength="100" required @bind="name" /></label>
+                <label>@b.Gruppe (freiwillig) <input maxlength="100" @bind="gruppe" /></label>
+                <label>Stelle in der Reihenfolge <input type="number" min="1" max="1000" inputmode="numeric" class="schmal" required @bind="position" /></label>
+                <label class="auswahl"><input type="checkbox" @bind="darfFehlen" /> Es geht auch ohne</label>
+                <button type="submit" class="knopf">Speichern</button>
+            </form>
+        </Dialogfenster>
+    }
+    @if (ausgeben is { } az && moeglich is { } mo)
+    {
+        <Dialogfenster @key="@($"aus{az.Id}")" Titel="@($"{az.Name} ausgeben")" Offen Geschlossen="() => ausgeben = null">
+            <form class="formular" @onsubmit="AusgebenAsync" @onsubmit:preventDefault>
+                <label>Woraus? <select required @bind="quelle">@foreach (var q in Quellen(az.Id)) { <option value="@q.StueckId">@q.Bezeichnung (@q.Nummer)@(q.Form == Materialform.Normal ? "" : $", {Anzeige.Text(q.Form)}")</option> }</select></label>
+                <Auswahlfeld Bezeichnung="An wen? (Person oder Gruppe)" Eintraege="empfaenger" @bind-Wert="an" Pflicht />
+                <label>Rückgabe bis (leer = bis auf Weiteres) <input type="date" min="@Inventar.Heute.ToString("yyyy-MM-dd")" @bind="bis" /></label>
+                <button type="submit" class="knopf">Ausgeben</button>
+            </form>
+        </Dialogfenster>
+    }
+}
+
+@code {
+    private Werkansicht? a;
+    private Werkbegriffe b = Werkbegriffe.Fuer(Werkart.Musik);
+    private IReadOnlyList<Auffuehrungszeile> auffuehrungen = [];
+    private IReadOnlyList<Ausleihzeile> ausleihen = [];
+    private IReadOnlyList<Auswahleintrag> stuecke = [], empfaenger = [];
+    private IReadOnlyList<Material> material = [];
+    private Ausleihmoeglichkeiten? moeglich;
+    private Teilzeile? teil, ausgeben;
+    private string? grund, neueTeile, name, gruppe;
+    private string wofuer = "";
+    private int position, anzahl = 1;
+    private bool pflegt, darfFehlen;
+    private Materialform form;
+    private Guid? stueck, an;
+    private Guid quelle;
+    private DateOnly? bis;
+
+    [Parameter] public Guid Id { get; set; }
+
+    private RenderFragment<Tabellenauswahl<Teilzeile>> Streichen => w =>
+        @<button type="button" class="leise" data-coreperfect-rueckfrage="@($"{w.Anzahl} {(w.Anzahl == 1 ? b.Teil : b.Teile)} streichen?")" @onclick="@(() => SammelnAsync(w, id => Dienst.TeilStreichenAsync(id), n => $"{n} gestrichen."))">Streichen</button>;
+
+    /// <summary>Ein Gegenstand in einer Form; wofür er ist, steht zusammengefasst dabei, die Exemplare je Teil in der Tabelle darüber.</summary>
+    private sealed record Material(Guid Id, Guid StueckId, string Nummer, string Bezeichnung, string Fuer, int Anzahl, Materialform Form);
+
+    private RenderFragment<Tabellenauswahl<Material>> Loesen => w =>
+        @<button type="button" class="leise" @onclick="@(() => SammelnAsync(w, id => Dienst.MaterialLoesenAsync(id, true), n => $"{n} gelöst."))">Zuordnung lösen</button>;
+
+    protected override async Task LadenAsync()
+    {
+        a = await Dienst.AnsichtAsync(Id);
+        b = Werkbegriffe.Fuer(a.Zeile.Werk.Art);
+        material = [.. a.Material.GroupBy(m => (m.StueckId, m.Form)).Select(g => new Material(g.First().Id, g.Key.StueckId, g.First().Nummer, g.First().Bezeichnung, Wofuer([.. g]), g.Sum(m => m.Anzahl), g.Key.Form))];
+        pflegt = a.Pflegen.Erlaubt && !a.Zeile.Werk.Beendet;
+        auffuehrungen = await Programm.JeWerkAsync(Id);
+        ausleihen = await Leihe.JeWerkAsync(Id);
+        if (pflegt)
+        {
+            stuecke = [.. (await Inventar.AnsichtAsync()).Stuecke.Select(s => new Auswahleintrag(s.Stueck.Id, s.Stueck.Bezeichnung, $"{s.Nummer} · {s.Ort}"))];
+            if (a.Material.Count > 0)
+            {
+                moeglich ??= await Leihe.MoeglichkeitenAsync(a.Material[0].StueckId);
+                empfaenger = [.. moeglich.Einheiten.ZurAuswahl(), .. moeglich.Personen.ZurAuswahl()];
+            }
+        }
+    }
+
+    /// <summary>Gegenstände, aus denen ein Exemplar dieses Teils kommen kann: eigens zugeordnet, sonst der ganze Satz.</summary>
+    private List<Materialzeile> Quellen(Guid teilId)
+    {
+        var eigene = a!.Material.Where(m => m.TeilId == teilId).ToList();
+        return (eigene.Count > 0 ? eigene : a.Material.Where(m => m.TeilId is null)).DistinctBy(m => m.StueckId).ToList();
+    }
+
+    private string Wofuer(List<Materialzeile> zeilen)
+    {
+        var teile = a!.Zeile.Teile.Where(t => zeilen.Any(z => z.TeilId == t.Id)).Select(t => t.Name).ToList();
+        return string.Join(", ", new[] { zeilen.Any(z => z.TeilId is null) ? "das ganze Werk" : null, teile.Count > 3 ? $"{(teile.Count == a.Zeile.Teile.Count ? "alle " : "")}{teile.Count} {b.Teile}" : string.Join(", ", teile) }.Where(s => !string.IsNullOrEmpty(s)));
+    }
+
+    private void VorlageGewaehlt(ChangeEventArgs e) => neueTeile = Teilliste.Vorlagen.FirstOrDefault(l => l.Name == e.Value?.ToString())?.Text ?? neueTeile;
+
+    private void Bearbeiten(Teilzeile z) => (teil, name, position, gruppe, darfFehlen) = (z, z.Name, z.Position, z.Gruppe, z.DarfFehlen);
+
+    private void AusgebenOeffnen(Teilzeile z) => (ausgeben, quelle, an, bis) = (z, Quellen(z.Id)[0].StueckId, null, null);
+
+    private Task SpeichernAsync(Werkangaben angaben) => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(Id, angaben)).Folgeschritte);
+
+    private Task TeileAnlegenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.TeileAnlegenAsync(Id, neueTeile, null);
+        neueTeile = null;
+        return r;
+    });
+
+    private Task ZuordnenAsync() => AusfuehrenAsync(async () =>
+    {
+        var s = stueck ?? throw new FachlicherFehler("GEGENSTAND", "Bitte einen Gegenstand aus dem Inventar wählen.");
+        var r = wofuer == "alle" ? await Dienst.MaterialJeTeilAsync(Id, s, anzahl, form) : await Dienst.MaterialZuordnenAsync(Id, Guid.TryParse(wofuer, out var t) ? t : null, s, anzahl, form);
+        (stueck, wofuer, anzahl, form) = (null, "", 1, Materialform.Normal);
+        return r;
+    });
+
+    private Task AusgebenAsync() => AusfuehrenAsync(async () =>
+    {
+        var wer = an ?? throw new FachlicherFehler("WER", "Bitte wählen, an wen es geht.");
+        var gruppe = moeglich!.Einheiten.Any(e => e.Id == wer);
+        return await Leihe.TeilAusgebenAsync(quelle, ausgeben!.Id, gruppe ? null : wer, gruppe ? wer : null, bis);
+    });
+}

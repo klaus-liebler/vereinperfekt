@@ -76,6 +76,8 @@ public static class VereinPerfektBefehle
         .Bereich("Training und Proben", g => g
             .Ansicht("Training und Proben", "training", "termine regeltermin probe sitzung ausfall absagen verlegen wöchentlich", nummer: 40)
             .Formular("Termin anlegen", "training/neu", "regeltermin zusatztermin training probe neu hallenzeit", nummer: 41)
+            .Ansicht("Repertoire", "repertoire", "werke noten musikstück theaterstück stück stimmen rollen notenarchiv notenwart komponist textbuch choreografie spielbar", nummer: 110)
+            .Formular("Notenliste übernehmen", "repertoire/import", "repertoire import excel csv noten archiv liste hochladen", nummer: 111)
             .Ansicht("Ablage", "ablage", "dateien dokumente ordner unterlagen formulare noten papierkorb hochladen herunterladen", nummer: 107)
             .Ansicht("Umfragen", "umfragen", "umfrage terminfindung termin finden abstimmen meinung doodle befragung", nummer: 108)
             .Ansicht("Abwesenheit", "abwesenheit", "urlaub krank abmelden absagen fehlen vertretung nicht da verhindert", nummer: 106)
