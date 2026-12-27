@@ -56,7 +56,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2702 | **Urheber** mit Beitrag (Komposition, Bearbeitung, Text, Übersetzung, Choreografie), je Werk beliebig viele, Nachname und Vorname getrennt. Fehlt die Angabe für eine Meldung, ist das Werk markiert | Muss | 3 |
 | FA-2703 | **Teile** eines Werks mit Reihenfolge, Gruppe (Register, Akt) und „darf fehlen“; Vorlagen für übliche Besetzungen, z. B. Blasorchester ⚑ mit einem Dirigat abstimmen | Muss | 3 |
 | FA-2704 | **Material** sind Inventarstücke, am ganzen Werk oder an einem Teil, mit Anzahl; daraus folgen „fehlt“ und „reicht nicht für die Besetzung“. Ein Kostüm kann zu mehreren Werken gehören | Muss | 3 |
-| FA-2705 | **Einzelne Stimme oder Textbuch ausgeben** (Erweiterung der Ausleihe): nie mehr als vorhanden, Erinnerung und Austrittsprüfung wie bisher (FA-1602, FA-1603) | Muss | 3 |
+| FA-2705 | ✅ **Einzelne Stimme oder Textbuch ausgeben** (Erweiterung der Ausleihe): nie mehr als vorhanden, Erinnerung und Austrittsprüfung wie bisher (FA-1602, FA-1603) | Muss | 3 |
 | FA-2706 | **Einstudieren:** Das Programm schlägt über gleiche Namen vor, welcher Posten welchen Teil übernimmt, die Leitung bestätigt. Danach zeigt es unbesetzte Teile. Eingeladen wird weiter nach FA-704, auch zu Aufführungen (FA-712) | Muss | 3 |
 | FA-2707 | **Programmfolge** am Programmpunkt Konzert oder Vorstellung: Werke und freie Punkte (Pause, Begrüßung) in Reihenfolge, je Werk auf Wunsch das Ensemble, Gesamtdauer; Programmheft als PDF. „Duplizieren“ übernimmt die Folge, aber keine Bestätigung | Muss | 3 |
 | FA-2708 | **Gespielt ist, was bestätigt ist:** Nach dem Termin hakt die Leitung ab, streicht Ausgelassenes und ergänzt Zugaben. Nur Bestätigtes steht in der Musikfolge und in „zuletzt aufgeführt“ | Muss | 3 |
@@ -132,6 +132,11 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
 
 ✅ **Kern ohne Oberfläche:** `WerkDienst` (Werk, Urheber, Teile, Material), `EinstudierungDienst` (Posten ↔ Teil), `ProgrammfolgeDienst`, `Werkbesetzung` (Posten je Probenabschnitt und je Aufführung).
 
+✅ **Ausgabe einzelner Exemplare** (FA-2705): `AusleiheDienst.TeilAusgebenAsync` mit `Ausleihe.WerkteilId`.
+
+- Je Teil gehen höchstens so viele hinaus, wie dem Teil zugeordnet sind. Hängen Textbücher nur am ganzen Werk, teilen sich alle Rollen deren Anzahl.
+- Der ganze Gegenstand geht erst wieder als Ganzes hinaus, wenn alle Einzelstücke zurück sind; umgekehrt genauso. Eine Person bekommt denselben Teil nicht zweimal.
+- Eine Kaution gibt es bei einzelnen Exemplaren nicht; Leihvertrag, Erinnerung und Austrittsprüfung nennen die Stimme.
 - ISMN und ISBN stehen in einer Spalte `Standardnummer`; welche es ist, sagt die Nummer selbst.
 - `Werk.Schutz` (geschützt, gemeinfrei, frei lizenziert) trägt der Verein ein; leer heißt ungeklärt.
 - „Fehlt“ steht an einem Teil erst, wenn Noten oder Texte mindestens einem Teil zugeordnet sind oder gar keine da sind. Hängt nur der ganze Satz am Werk, ist über einzelne Stimmen nichts bekannt.

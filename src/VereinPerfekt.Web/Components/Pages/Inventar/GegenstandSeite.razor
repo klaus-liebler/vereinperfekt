@@ -60,7 +60,8 @@
     {
         <Abschnitt Titel="Ausleihe" Kennung="ausleihe">
             <Aktionen>
-                @if (x.Zeile.Ausleihe is { } leihe)
+                @if (x.Zeile.Teilausleihen.Count > 0) { }
+                else if (x.Zeile.Ausleihe is { } leihe)
                 {
                     @if (leihe.PersonId is not null) { <a href="inventar/leihvertrag/@leihe.Id">Leihvertrag drucken</a> }
                     <Dialogfenster Knopf="Rückgabe ändern">
@@ -94,9 +95,16 @@
             <ChildContent>
                 @if (x.Zeile.Ausleihe is { KautionCent: { } kaut }) { <p>Kaution: @Geld.Text(kaut)</p> }
                 @if (x.Zeile.Ausleihe is null && x.Zeile.Gesperrt) { <p>Wegen eines Mangels gesperrt.</p> }
+                @if (x.Zeile.Teilausleihen.Count > 0)
+                {
+                    <p>Einzelne Stimmen oder Textbücher sind verliehen. Als Ganzes geht der Gegenstand erst wieder hinaus, wenn alle zurück sind.</p>
+                    <Ausleihtabelle Ausleihen="x.Zeile.Teilausleihen" Bezeichnung="Einzeln verliehen" Kennung="e" Pflegt Aktion="AusfuehrenAsync"
+                                    AlleZurueck="@(w => SammelnAsync(w, id => Ausleihen.ZurueckAsync(id, null, false), n => $"{n} zurück."))" />
+                }
                 <Datentabelle Bezeichnung="Früher verliehen" Zeilen="x.Frueher" Schluessel="f => f.Id" Kennung="f" Ausgabename="@($"Ausleihen {x.Zeile.Nummer}")" Leer="Noch nie verliehen.">
                     <Spalten>
                         <Spalte Titel="An" Wert="f => f.Wer" Haupt Vertraulich />
+                        @if (x.Frueher.Any(f => f.Teil is not null)) { <Spalte Titel="Was" Wert="@(f => f.Teil ?? "ganz")" /> }
                         <Spalte Titel="Von" Wert="f => f.Seit" Filterbar="false" />
                         <Spalte Titel="Zurück" Wert="f => f.Zurueck" Filterbar="false" />
                         <Spalte Titel="Kaution" Wert="f => f.KautionCent / 100m" Text="@(f => f.KautionCent is { } c ? Geld.Text(c) : "")" Zahl Breit Vertraulich Filterbar="false" />

@@ -90,6 +90,9 @@ public class Ausleihe : BeendbarerArbeitsdatensatz
 {
     public Guid InventarstueckId { get; set; }
 
+    /// <summary>Nur ein Exemplar für diesen Teil eines Werks, z. B. eine Stimme aus dem Notensatz (FA-2705); leer = der ganze Gegenstand.</summary>
+    public Guid? WerkteilId { get; set; }
+
     public Guid? PersonId { get; set; }
 
     public Guid? EinheitId { get; set; }

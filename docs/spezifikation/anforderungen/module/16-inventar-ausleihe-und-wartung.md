@@ -40,4 +40,6 @@ Ausleihen von Gruppen sehen alle. Eine nicht bestandene Prüfung sperrt den Gege
 Entschieden mit Empfehlung: feste Felder (Modell, Größe, Seriennummer, Teile) statt frei wählbarer Merkmale je Kategorie (FA-1601), das hält das Datenmodell einfach. Die Kaution wird vermerkt, aber nicht
 gebucht. Abschreibung linear nach Monaten ⚑, ohne Buchung im Jahresabschluss.
 
-Offen: Notenarchiv (UC-1605, jetzt Modul 27, Phase 3) samt Ausgabe einzelner Stimmen (FA-2705); Leihvertrag rechtlich prüfen ⚑; übliche Prüffristen ⚑.
+Einzelne Stimmen und Textbücher aus einem Satz lassen sich seit 27.12.2026 ausgeben (FA-2705); der Gegenstand ist dann „teilweise verliehen“.
+
+Offen: Notenarchiv (UC-1605, jetzt Modul 27, im Bau); Leihvertrag rechtlich prüfen ⚑; übliche Prüffristen ⚑.

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
@@ -9,6 +10,7 @@ using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Inventar;
+using VereinPerfekt.Domain.Repertoire;
 using VereinPerfekt.Domain.Verein;
 using CorePerfect.Ressourcen;
 
@@ -18,14 +20,22 @@ public sealed record Stueckangaben(string? Bezeichnung, Inventarkategorie Katego
     DateOnly? AngeschafftAm, int? AnschaffungCent, int? Nutzungsjahre);
 
 /// <param name="Wer">An wen; den Namen einer Person sehen nur Gerätewart, sie selbst und ihre Eltern, eine Gruppe alle.</param>
-public sealed record Ausleihzeile(Guid Id, Guid StueckId, int Nummer, string Bezeichnung, Guid? PersonId, string? Wer, DateOnly Seit, DateOnly? Bis, int? KautionCent, bool Ueberfaellig, DateOnly? Zurueck);
+/// <param name="TeilId">Nur ein Exemplar für diesen Teil eines Werks (FA-2705).</param>
+public sealed record Ausleihzeile(Guid Id, Guid StueckId, int Nummer, string Bezeichnung, Guid? PersonId, string? Wer, DateOnly Seit, DateOnly? Bis, int? KautionCent, bool Ueberfaellig, DateOnly? Zurueck,
+    Guid? TeilId = null, string? Teil = null);
 
-public sealed record Stueckzeile(Inventarstueck Stueck, string Ort, string? Alternativtext, Ausleihzeile? Ausleihe, int Maengel, bool Gesperrt, DateOnly? NaechstePruefung)
+/// <param name="Ausleihe">Der ganze Gegenstand ist verliehen.</param>
+/// <param name="Teilausleihen">Einzelne Stimmen oder Textbücher sind verliehen, der Rest ist da.</param>
+public sealed record Stueckzeile(Inventarstueck Stueck, string Ort, string? Alternativtext, Ausleihzeile? Ausleihe, IReadOnlyList<Ausleihzeile> Teilausleihen, int Maengel, bool Gesperrt, DateOnly? NaechstePruefung)
 {
     public string Nummer => Inventarregeln.Nummer(Stueck.Nummer);
 
-    public string Stand => Gesperrt ? "gesperrt" : Ausleihe is { } a ? a.Ueberfaellig ? "überfällig" : "verliehen" : "da";
+    public string Stand => Gesperrt ? "gesperrt" : Ausleihe is { Ueberfaellig: true } || Teilausleihen.Any(a => a.Ueberfaellig) ? "überfällig" : Ausleihe is not null ? "verliehen" : Teilausleihen.Count > 0 ? "teilweise verliehen" : "da";
 }
+
+/// <summary>Noch nicht zurück, für Hinweise und Erinnerungen.</summary>
+/// <param name="Bezeichnung">Gegenstand, bei einer einzelnen Stimme samt dieser.</param>
+internal sealed record OffeneAusleihe(Guid Id, Guid StueckId, string Bezeichnung, DateOnly? Bis);
 
 public sealed record Inventaransicht(Freigabe Pflegen, IReadOnlyList<Stueckzeile> Stuecke, IReadOnlyList<Mangelzeile> Maengel, IReadOnlyList<Pruefzeile> Pruefungen, IReadOnlyList<Ausleihzeile> Ueberfaellig);
 
@@ -62,7 +72,7 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var stuecke = await ZeilenAsync(await db.Q<Inventarstueck>().AsNoTracking().Where(s => s.BeendetDurchId == null).OrderBy(s => s.Bezeichnung).ThenBy(s => s.Nummer).ToListAsync(abbruch), pflegen.Erlaubt, abbruch);
         return new(pflegen, stuecke, await MaengelAsync(stuecke, abbruch),
             pflegen.Erlaubt ? (await PruefungenAsync(stuecke, abbruch)).Where(InstandhaltungsDienst.Ansteht).ToList() : [],
-            pflegen.Erlaubt ? stuecke.Select(s => s.Ausleihe).OfType<Ausleihzeile>().Where(a => a.Ueberfaellig).OrderBy(a => a.Bis).ToList() : []);
+            pflegen.Erlaubt ? stuecke.SelectMany(s => s.Teilausleihen.Append(s.Ausleihe)).OfType<Ausleihzeile>().Where(a => a.Ueberfaellig).OrderBy(a => a.Bis).ToList() : []);
     }
 
     /// <summary>Nach der Nummer auf dem Etikett.</summary>
@@ -96,12 +106,13 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id, r => r.Pfad);
         var texte = await Bilder.TexteAsync(db, stuecke.Select(s => s.BildId), abbruch);
         var offen = await db.Q<Ausleihe>().AsNoTracking().Include(a => a.AngelegtDurch).Where(a => ids.Contains(a.InventarstueckId) && a.BeendetDurchId == null).ToListAsync(abbruch);
-        var ausleihen = (await AusleihzeilenAsync(offen, stuecke, pflegt, abbruch)).ToDictionary(a => a.StueckId);
+        var ausleihen = (await AusleihzeilenAsync(offen, stuecke, pflegt, abbruch)).ToLookup(a => a.StueckId);
         var namen = Namen(stuecke);
         var maengel = (await InstandhaltungsDienst.MaengelAsync(db, namen, KeineRaeume, Angemeldet(), Heute, abbruch)).ToLookup(m => m.Ziel.StueckId!.Value);
         var fristen = (await InstandhaltungsDienst.PruefungenAsync(db, namen, KeineRaeume, Heute, abbruch)).ToLookup(f => f.Ziel.StueckId!.Value);
         return stuecke.Select(s => new Stueckzeile(s, string.Join(", ", new[] { s.RaumId is { } r ? raeume.GetValueOrDefault(r) : null, s.Lagerplatz }.OfType<string>()) is { Length: > 0 } ort ? ort : "kein Standort eingetragen",
-            s.BildId is { } b ? texte[b] : null, ausleihen.GetValueOrDefault(s.Id), maengel[s.Id].Count(), maengel[s.Id].Any(m => m.NichtBenutzen) || fristen[s.Id].Any(f => f.Zustand == Pruefzustand.NichtBestanden), fristen[s.Id].Select(f => (DateOnly?)f.Faellig).Min())).ToList();
+            s.BildId is { } b ? texte[b] : null, ausleihen[s.Id].SingleOrDefault(a => a.TeilId is null),
+            ausleihen[s.Id].Where(a => a.TeilId is not null).OrderBy(a => a.Teil, StringComparer.CurrentCulture).ThenBy(a => a.Wer, StringComparer.CurrentCulture).ToList(), maengel[s.Id].Count(), maengel[s.Id].Any(m => m.NichtBenutzen) || fristen[s.Id].Any(f => f.Zustand == Pruefzustand.NichtBestanden), fristen[s.Id].Select(f => (DateOnly?)f.Faellig).Min())).ToList();
     }
 
     internal async Task<List<Ausleihzeile>> AusleihzeilenAsync(List<Ausleihe> ausleihen, IReadOnlyList<Inventarstueck> stuecke, bool pflegt, CancellationToken abbruch)
@@ -111,10 +122,22 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, ausleihen.Select(a => a.PersonId).OfType<Guid>().Where(p => pflegt || meine.Contains(p)).Distinct().ToList(), abbruch);
         var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var jeId = stuecke.ToDictionary(s => s.Id);
+        var teilIds = ausleihen.Select(a => a.WerkteilId).OfType<Guid>().Distinct().ToList();
+        var teile = teilIds.Count == 0 ? [] : await db.Q<Werkteil>().Where(t => teilIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, abbruch);
         return ausleihen.Select(a => new Ausleihzeile(a.Id, a.InventarstueckId, jeId[a.InventarstueckId].Nummer, jeId[a.InventarstueckId].Bezeichnung, a.PersonId is { } p && namen.ContainsKey(p) ? p : null,
             a.PersonId is { } q ? namen.GetValueOrDefault(q) : gruppen.GetValueOrDefault(a.EinheitId!.Value, "Gruppe"), Tag(a.AngelegtDurch), a.RueckgabeBis, pflegt || a.PersonId is { } r && meine.Contains(r) ? a.KautionCent : null,
-            a.BeendetDurchId is null && a.RueckgabeBis < Heute, a.BeendetDurch is { } z ? Tag(z) : null)).ToList();
+            a.BeendetDurchId is null && a.RueckgabeBis < Heute, a.BeendetDurch is { } z ? Tag(z) : null, a.WerkteilId, a.WerkteilId is { } w ? teile[w] : null)).ToList();
     }
+
+    /// <summary>Was von den gewählten Ausleihen noch nicht zurück ist, nach Bezeichnung.</summary>
+    internal static async Task<List<OffeneAusleihe>> OffeneAsync(Datenbank db, Expression<Func<Ausleihe, bool>> welche, CancellationToken abbruch) =>
+        (await (from a in db.Q<Ausleihe>().Where(a => a.BeendetDurchId == null).Where(welche)
+                join s in db.Q<Inventarstueck>() on a.InventarstueckId equals s.Id
+                join t in db.Q<Werkteil>() on a.WerkteilId equals t.Id into teile
+                from t in teile.DefaultIfEmpty()
+                orderby s.Bezeichnung, t.Position
+                select new { a.Id, StueckId = s.Id, s.Bezeichnung, Teil = t == null ? null : t.Name, a.RueckgabeBis }).ToListAsync(abbruch))
+        .Select(x => new OffeneAusleihe(x.Id, x.StueckId, x.Teil is null ? x.Bezeichnung : $"{x.Bezeichnung}, {x.Teil}", x.RueckgabeBis)).ToList();
 
     private async Task<List<Guid>> VertreteneAsync(Guid ich, CancellationToken abbruch) =>
         (await Personen.Familienrechte.VertretungenAsync(db, Heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Befugnis.Zustellung)).Select(v => v.KindId).ToList();
@@ -136,12 +159,8 @@ public sealed class InventarDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         var meine = (await Personen.Familienrechte.VertretungenAsync(db, heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Befugnis.Zustellung)).Select(v => v.KindId).Append(ich).ToList();
         var bis = heute.AddDays(Inventarregeln.RueckgabeVorlaufTage);
-        var ergebnis = (await (from a in db.Q<Ausleihe>()
-                               join s in db.Q<Inventarstueck>() on a.InventarstueckId equals s.Id
-                               where a.BeendetDurchId == null && a.PersonId != null && meine.Contains(a.PersonId.Value) && a.RueckgabeBis <= bis
-                               orderby a.RueckgabeBis
-                               select new { s.Id, s.Bezeichnung, a.RueckgabeBis }).ToListAsync(abbruch))
-            .Select(a => new ZuTun($"Zurückgeben: {a.Bezeichnung}, {(a.RueckgabeBis < heute ? "überfällig seit" : "bis")} {a.RueckgabeBis:dd.MM.}", Seite(a.Id).TrimStart('/'))).ToList();
+        var ergebnis = (await OffeneAsync(db, a => a.PersonId != null && meine.Contains(a.PersonId.Value) && a.RueckgabeBis <= bis, abbruch)).OrderBy(a => a.Bis)
+            .Select(a => new ZuTun($"Zurückgeben: {a.Bezeichnung}, {(a.Bis < heute ? "überfällig seit" : "bis")} {a.Bis:dd.MM.}", Seite(a.StueckId).TrimStart('/'))).ToList();
         if (!await PflegtAsync(db, ich, heute, abbruch))
         {
             return ergebnis;

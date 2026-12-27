@@ -23,7 +23,7 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static readonly FesteZeit Zeit = new(new DateTimeOffset(Heute.ToDateTime(new(9, 0)), TimeSpan.Zero));
 
-    private sealed record Dienste(WerkDienst Werke, EinstudierungDienst Einstudierung, ProgrammfolgeDienst Folge, VeranstaltungsDienst V, DuplizierDienst D, BesetzungDienst Besetzung, InventarDienst Inventar);
+    private sealed record Dienste(WerkDienst Werke, EinstudierungDienst Einstudierung, ProgrammfolgeDienst Folge, VeranstaltungsDienst V, DuplizierDienst D, BesetzungDienst Besetzung, InventarDienst Inventar, AusleiheDienst Leihe);
 
     private static CancellationToken A => TestContext.Current.CancellationToken;
 
@@ -37,7 +37,9 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var wer = new FesteAusfuehrung(person);
         var turniere = t.Turniere(db, person);
         var v = new VeranstaltungsDienst(db, wer, Zeit, turniere, new Postausgang(db, wer, Zeit));
-        return new(new(db, wer, Zeit), new(db, wer, Zeit, turniere), new(db, wer, Zeit, v), v, new(db, wer, Zeit, v, Testdatenbank.Feldschutz), new(db, wer, Zeit, turniere), new(db, wer, Zeit));
+        var inventar = new InventarDienst(db, wer, Zeit);
+        return new(new(db, wer, Zeit), new(db, wer, Zeit, turniere), new(db, wer, Zeit, v), v, new(db, wer, Zeit, v, Testdatenbank.Feldschutz), new(db, wer, Zeit, turniere), inventar,
+            new(db, wer, Zeit, inventar, turniere, new Postausgang(db, wer, Zeit)));
     }
 
     private static Werkangaben Marsch(string titel = "Alte Kameraden", params Beitragsangabe[] beitraege) =>
@@ -92,6 +94,58 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await jonas.Werke.AusmusternAsync(zweites, "nie gespielt", A);
         (await jonas.Werke.ListeAsync(A)).ShouldNotContain(w => w.Werk.Id == zweites);
         (await jonas.Werke.AnsichtAsync(zweites, A)).Zeile.Werk.Beendet.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Einzelne_Stimmen_und_Textbuecher_werden_nie_oefter_ausgegeben_als_vorhanden()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (jonas, kerstin) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "kerstin.overbeck"));
+        Task<Guid> Person(string kennung) => db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+        var (anna, bernd, lena) = (await Person("anna.brinkmann"), await Person("bernd.albers"), await Person("lena.kemper"));
+        var gruppe = await EinheitAsync(db, "Fußball E-Jugend");
+        var werk = (await jonas.Werke.SpeichernAsync(null, Marsch(beitraege: Teike), A)).Wert;
+        await jonas.Werke.TeileAnlegenAsync(werk, "1. Trompete\nTuba\nPauke", null, A);
+        var teile = (await jonas.Werke.AnsichtAsync(werk, A)).Zeile.Teile;
+        async Task<Guid> Stueck(string name) => (await jonas.Inventar.SpeichernAsync(null, new(name, Inventarkategorie.Noten, 1, null, null, null, null, null, null, true, null, null, null), A)).Wert;
+        var (satz, buecher) = (await Stueck("Notensatz"), await Stueck("Textbücher"));
+        await jonas.Werke.MaterialZuordnenAsync(werk, teile[0].Id, satz, 2, Materialform.Normal, A);
+        await jonas.Werke.MaterialZuordnenAsync(werk, teile[1].Id, satz, 1, Materialform.Normal, A);
+        await jonas.Werke.MaterialZuordnenAsync(werk, null, buecher, 2, Materialform.Normal, A);
+
+        (await jonas.Leihe.TeilAusgebenAsync(satz, teile[0].Id, anna, null, Heute, A)).Meldung.ShouldContain("Notensatz, 1. Trompete");
+        (await GrundcodeAsync(() => jonas.Leihe.TeilAusgebenAsync(satz, teile[0].Id, anna, null, null, A))).ShouldBe("SCHON_GELIEHEN");
+        await jonas.Leihe.TeilAusgebenAsync(satz, teile[0].Id, bernd, null, null, A);
+        (await GrundcodeAsync(() => jonas.Leihe.TeilAusgebenAsync(satz, teile[0].Id, lena, null, null, A))).ShouldBe("NICHTS_MEHR_DA");
+        await jonas.Leihe.TeilAusgebenAsync(satz, teile[1].Id, lena, null, null, A);
+        (await GrundcodeAsync(() => jonas.Leihe.TeilAusgebenAsync(satz, teile[2].Id, lena, null, null, A))).ShouldBe("KEIN_MATERIAL");
+        (await GrundcodeAsync(() => jonas.Leihe.AusgebenAsync(satz, null, gruppe, null, null, A))).ShouldBe("TEILE_VERLIEHEN");
+        (await GrundcodeAsync(() => jonas.Inventar.AusmusternAsync(satz, "weg", A))).ShouldBe("VERLIEHEN");
+        (await GrundcodeAsync(() => kerstin.Leihe.TeilAusgebenAsync(satz, teile[0].Id, lena, null, null, A))).ShouldBe("KEIN_GERAETEWART");
+
+        // Textbücher hängen am ganzen Werk: alle Rollen teilen sich die Anzahl
+        await jonas.Leihe.TeilAusgebenAsync(buecher, teile[0].Id, anna, null, null, A);
+        await jonas.Leihe.TeilAusgebenAsync(buecher, teile[2].Id, lena, null, null, A);
+        (await GrundcodeAsync(() => jonas.Leihe.TeilAusgebenAsync(buecher, teile[1].Id, bernd, null, null, A))).ShouldBe("NICHTS_MEHR_DA");
+
+        var z = (await jonas.Inventar.StueckAsync(satz, A)).Zeile;
+        (z.Stand, z.Ausleihe).ShouldBe(("teilweise verliehen", null));
+        z.Teilausleihen.Select(a => a.Teil).ShouldBe(["1. Trompete", "1. Trompete", "Tuba"]);
+        (await kerstin.Leihe.JeWerkAsync(werk, A)).ShouldAllBe(a => a.Wer == null);   // an wen, sehen andere nicht
+        var laufend = await jonas.Leihe.JeWerkAsync(werk, A);
+        laufend.Count.ShouldBe(5);
+        (await jonas.Leihe.VertragAsync(laufend.First(a => a.Teil == "Tuba").Id, A)).Teil.ShouldBe("Tuba");
+        await jonas.Leihe.ErinnernAsync(A);
+        (await db.Q<Domain.Kommunikation.Postausgangseintrag>().CountAsync(p => p.EmpfaengerPersonId == anna && p.Betreff == "Bitte zurückgeben: Notensatz, 1. Trompete", A)).ShouldBeGreaterThan(0);
+
+        foreach (var a in laufend.Where(a => a.StueckId == satz))
+        {
+            await jonas.Leihe.ZurueckAsync(a.Id, null, false, A);
+        }
+
+        await jonas.Leihe.AusgebenAsync(satz, null, gruppe, null, null, A);
+        (await GrundcodeAsync(() => jonas.Leihe.TeilAusgebenAsync(satz, teile[0].Id, anna, null, null, A))).ShouldBe("NICHT_DA");
     }
 
     [Fact]

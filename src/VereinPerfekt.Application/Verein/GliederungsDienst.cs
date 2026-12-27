@@ -279,13 +279,9 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
 
-        var geliehen = await (from a in db.Q<Ausleihe>()
-                              join s in db.Q<Inventarstueck>() on a.InventarstueckId equals s.Id
-                              where a.EinheitId == id && a.BeendetDurchId == null
-                              orderby s.Bezeichnung
-                              select new { s.Id, s.Bezeichnung }).ToListAsync(abbruch);
+        var geliehen = await Inventar.InventarDienst.OffeneAsync(db, a => a.EinheitId == id, abbruch);
         return new($"{name} endet am {letzterTag:dd.MM.yyyy}.{(mitgliedschaften.Count > 0 ? $" Damit {(mitgliedschaften.Count == 1 ? "endet" : "enden")} auch {Zahl(mitgliedschaften.Count, "Mitgliedschaft", "Mitgliedschaften")} dort, nicht die im Verein." : "")}",
-            geliehen.Select(g => new Folgeschritt($"Rückgabe klären: {g.Bezeichnung}", $"inventar/{g.Id}")).ToList());
+            geliehen.Select(g => new Folgeschritt($"Rückgabe klären: {g.Bezeichnung}", $"inventar/{g.StueckId}")).ToList());
 
         bool Laeuft(BitemporaleVersion v) => v.GueltigBis is null || v.GueltigBis > ende;
     }

@@ -30,7 +30,7 @@
                 <a href="inventar/@z.Stueck.Id">@z.Stueck.Bezeichnung</a>@(z.Stueck.Teile > 1 ? $" ({z.Stueck.Teile} Teile)" : "")
             </Spalte>
             <Spalte Titel="Art" Wert="z => Anzeige.Text(z.Stueck.Kategorie)" Breit Filterbar />
-            <Spalte Titel="Stand" Wert="z => z.Stand" Filterbar Context="z"><span class="status @(z.Stand == "da" ? "ok" : "offen")">@z.Stand</span>@if (z.Ausleihe is { } l) { <small>@(l.Wer is { } w ? $"bei {w}" : "")@(l.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "")</small> }</Spalte>
+            <Spalte Titel="Stand" Wert="z => z.Stand" Filterbar Context="z"><span class="status @(z.Stand == "da" ? "ok" : "offen")">@z.Stand</span>@if (z.Ausleihe is { } l) { <small>@(l.Wer is { } w ? $"bei {w}" : "")@(l.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "")</small> } else if (z.Teilausleihen.Count > 0) { <small>@(z.Teilausleihen.Count == 1 ? "1 Exemplar" : $"{z.Teilausleihen.Count} Exemplare")</small> }</Spalte>
             <Spalte Titel="Ort" Wert="z => z.Ort" Breit />
             <Spalte Titel="Modell" Wert="z => z.Stueck.Modell" Breit Filterbar="false" />
             @if (pflegt)

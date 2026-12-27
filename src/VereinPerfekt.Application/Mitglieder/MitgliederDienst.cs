@@ -414,12 +414,8 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         // FA-1603: Was noch bei der Person ist, soll zurück, bevor sie weg ist
-        var geliehen = await (from a in db.Q<Domain.Inventar.Ausleihe>()
-                              join s in db.Q<Domain.Inventar.Inventarstueck>() on a.InventarstueckId equals s.Id
-                              where a.PersonId == personId && a.BeendetDurchId == null
-                              orderby s.Bezeichnung
-                              select new { s.Id, s.Bezeichnung }).ToListAsync(abbruch);
-        schritte.AddRange(geliehen.Select(g => new Folgeschritt($"Rückgabe klären: {g.Bezeichnung}", $"inventar/{g.Id}")));
+        var geliehen = await Inventar.InventarDienst.OffeneAsync(db, a => a.PersonId == personId, abbruch);
+        schritte.AddRange(geliehen.Select(g => new Folgeschritt($"Rückgabe klären: {g.Bezeichnung}", $"inventar/{g.StueckId}")));
         return new NaechsteSchritte($"Austritt zum {zum:dd.MM.yyyy} erfasst.{(geliehen.Count > 0 ? $" Noch ausgeliehen: {string.Join(", ", geliehen.Select(g => g.Bezeichnung))}." : "")}", schritte);
     }
 

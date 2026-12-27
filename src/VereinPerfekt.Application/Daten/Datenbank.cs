@@ -439,7 +439,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Inventar.Inventarstueck>().HasIndex(s => s.Nummer).IsUnique();
         builder.Entity<Domain.Inventar.Inventarstueck>().ToTable(t => t.HasCheckConstraint("Inventarstueck_Werte",
             "\"Nummer\" > 0 AND \"Teile\" > 0 AND (\"AnschaffungCent\" IS NULL OR \"AnschaffungCent\" >= 0) AND (\"Nutzungsjahre\" IS NULL OR \"Nutzungsjahre\" > 0)"));
-        builder.Entity<Domain.Inventar.Ausleihe>().HasIndex(a => a.InventarstueckId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // nur an einer Stelle zugleich
+        builder.Entity<Domain.Inventar.Ausleihe>().HasIndex(a => a.InventarstueckId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL AND \"WerkteilId\" IS NULL");   // als Ganzes nur an einer Stelle zugleich
         builder.Entity<Domain.Inventar.Ausleihe>().ToTable(t => t.HasCheckConstraint("Ausleihe_Werte", "num_nonnulls(\"PersonId\", \"EinheitId\") = 1 AND (\"KautionCent\" IS NULL OR \"KautionCent\" > 0)"));
         builder.Entity<Domain.Verein.Vereinszeichen>().HasIndex(z => z.OrganisationId).IsUnique();
         builder.Entity<Domain.Verein.Vereinszeichen>().HasIndex(z => z.EinheitId).IsUnique();

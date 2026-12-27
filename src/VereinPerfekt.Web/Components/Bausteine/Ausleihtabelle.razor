@@ -1,0 +1,55 @@
+@using VereinPerfekt.Application.Inventar
+@inject AusleiheDienst Dienst
+
+@* Laufende Ausleihen einzelner Stimmen oder Textbücher (FA-2705), am Gegenstand und am Werk. Die Seite lädt und führt aus, damit nur eine Stelle die Verbindung nutzt. *@
+<Datentabelle Bezeichnung="@Bezeichnung" Zeilen="Ausleihen" Schluessel="z => z.Id" Kennung="@Kennung" Ausgabename="@Bezeichnung" Leer="Nichts verliehen." Aktionen="@(Pflegt ? Sammelaktionen : null)">
+    <Spalten>
+        <Spalte Titel="Was" Wert="@(z => z.Teil ?? "alles")" Haupt />
+        @if (MitGegenstand) { <Spalte Titel="Gegenstand" Wert="z => z.Bezeichnung" Breit Context="z"><a href="inventar/@z.StueckId">@z.Bezeichnung</a></Spalte> }
+        <Spalte Titel="An" Wert="@(z => z.Wer ?? "ein Mitglied")" Vertraulich />
+        <Spalte Titel="Seit" Wert="z => z.Seit" Filterbar="false" Breit />
+        <Spalte Titel="Zurück bis" Kennung="bis" Wert="z => z.Bis" Filterwert="@(z => z.Ueberfaellig ? "überfällig" : z.Bis is null ? "bis auf Weiteres" : "läuft")" Context="z">@(z.Bis is { } b ? b.ToString("dd.MM.yyyy") : "bis auf Weiteres") @if (z.Ueberfaellig) { <span class="status offen">überfällig</span> }</Spalte>
+        @if (Pflegt)
+        {
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {z.Teil ?? z.Bezeichnung} bei {z.Wer}")">
+                    <button type="button" @onclick="() => Aktion(() => Dienst.ZurueckAsync(z.Id, null, false))">Ist zurück</button>
+                    <button type="button" @onclick="() => (aendern, bis) = (z, z.Bis)">Rückgabe ändern</button>
+                    @if (z.PersonId is not null) { <a href="inventar/leihvertrag/@z.Id">Leihvertrag drucken</a> }
+                </Aktionsmenue>
+            </Spalte>
+        }
+    </Spalten>
+</Datentabelle>
+@if (aendern is { } a)
+{
+    <Dialogfenster @key="a.Id" Titel="@($"{a.Teil ?? a.Bezeichnung}: Rückgabe ändern")" Offen Geschlossen="() => aendern = null">
+        <form class="formular" @onsubmit="() => Aktion(() => Dienst.VerlaengernAsync(a.Id, bis))" @onsubmit:preventDefault>
+            <label>Rückgabe bis (leer = bis auf Weiteres) <input type="date" @bind="bis" /></label><button type="submit">Ändern</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private Ausleihzeile? aendern;
+    private DateOnly? bis;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Ausleihzeile> Ausleihen { get; set; } = [];
+
+    [Parameter, EditorRequired] public string Bezeichnung { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public string Kennung { get; set; } = string.Empty;
+
+    [Parameter] public bool Pflegt { get; set; }
+
+    [Parameter] public bool MitGegenstand { get; set; }
+
+    /// <summary>Führt eine Aktion auf der Seite aus und lädt neu.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task> Aktion { get; set; } = default!;
+
+    /// <summary>Trägt alle angehakten als zurück ein.</summary>
+    [Parameter, EditorRequired] public Func<Tabellenauswahl<Ausleihzeile>, Task> AlleZurueck { get; set; } = default!;
+
+    private RenderFragment<Tabellenauswahl<Ausleihzeile>> Sammelaktionen => w =>
+        @<button type="button" class="leise" @onclick="() => AlleZurueck(w)">Ist zurück</button>;
+}

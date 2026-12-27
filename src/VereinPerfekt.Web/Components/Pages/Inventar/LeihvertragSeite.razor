@@ -18,7 +18,7 @@
         <h1>Leihvertrag</h1>
         <p>zwischen <strong>@x.Verein</strong> (Verleiher) und <strong>@x.Wer</strong>@(x.Anschrift is { } a ? $", {a.Strasse}, {a.Postleitzahl} {a.Ort}" : "")@(x.Minderjaehrig ? $", vertreten durch {(x.Vertretende.Count > 0 ? string.Join(" und ", x.Vertretende) : "die Eltern")}" : "").</p>
         <h2>Gegenstand</h2>
-        <p><strong>@s.Bezeichnung</strong>, @Inventarregeln.Nummer(s.Nummer)@(s.Teile > 1 ? $", {s.Teile} Teile" : "")@(s.Modell is { } m ? $", {m}" : "")@(s.Seriennummer is { } r ? $", Seriennummer {r}" : "")@(s.Text is { } t ? $". {t}" : "")</p>
+        <p><strong>@s.Bezeichnung</strong>@(x.Teil is { } teil ? $", daraus: {teil}, ein Exemplar" : ""), @Inventarregeln.Nummer(s.Nummer)@(s.Teile > 1 && x.Teil is null ? $", {s.Teile} Teile" : "")@(s.Modell is { } m ? $", {m}" : "")@(s.Seriennummer is { } r ? $", Seriennummer {r}" : "")@(s.Text is { } t ? $". {t}" : "")</p>
         <h2>Dauer</h2>
         <p>Ausgabe am @x.Seit.ToString("dd.MM.yyyy"), @(x.Bis is { } b ? $"Rückgabe bis {b:dd.MM.yyyy}" : "Rückgabe auf Wunsch einer Seite, spätestens mit dem Austritt aus dem Verein").@(s.RaumId is null && s.Lagerplatz is null ? "" : $" Rückgabeort: {x.Rueckgabeort}.")</p>
         <h2>Vereinbarung</h2>
