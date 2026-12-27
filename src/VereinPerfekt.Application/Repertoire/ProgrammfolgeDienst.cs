@@ -20,7 +20,8 @@ public sealed record Folgenzeile(Guid Id, int Position, Guid? WerkId, string Tit
 
 /// <param name="DauerSekunden">Summe der bekannten Dauern ohne Zugaben.</param>
 /// <param name="OhneDauer">So viele Punkte haben keine Dauer; die Summe ist dann eine Untergrenze.</param>
-public sealed record Folgenansicht(Guid ProgrammpunktId, Guid VeranstaltungId, string Titel, DateOnly Datum, Freigabe Pflegen, IReadOnlyList<Folgenzeile> Zeilen, int DauerSekunden, int OhneDauer);
+/// <param name="Bestaetigt">Es steht fest, was aufgeführt wurde; das Programm ist damit abgeschlossen.</param>
+public sealed record Folgenansicht(Guid ProgrammpunktId, Guid VeranstaltungId, string Titel, DateOnly Datum, Freigabe Pflegen, IReadOnlyList<Folgenzeile> Zeilen, int DauerSekunden, int OhneDauer, bool Bestaetigt);
 
 /// <param name="Stand">geplant, gespielt, nicht bestätigt oder abgesagt.</param>
 public sealed record Auffuehrungszeile(Guid Id, Guid VeranstaltungId, string Veranstaltung, DateOnly Datum, string? Ort, string? Ensemble, bool Zugabe, string Stand);
@@ -47,16 +48,16 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
                               where ids.Contains(b.WerkId) && b.BeendetDurchId == null
                               select new { b.WerkId, b.Art, u.Nachname, u.Vorname }).ToListAsync(abbruch)).ToLookup(b => b.WerkId);
         var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
-        var ansicht = zeilen.Select(f =>
+        var ansicht = zeilen.Select((f, i) =>
         {
-            var w = f.WerkId is { } i ? werke[i] : null;
+            var w = f.WerkId is { } werk ? werke[werk] : null;
             var wer = w is null ? null : string.Join(", ", urheber[w.Id].OrderBy(b => b.Art).Select(b => b.Vorname is null ? b.Nachname : $"{b.Vorname} {b.Nachname}").Distinct());
-            return new Folgenzeile(f.Id, f.Position, f.WerkId, w?.Titel ?? f.Titel!, string.IsNullOrEmpty(wer) ? null : wer, w is null ? f.DauerSekunden : w.DauerSekunden, f.EinheitId,
+            return new Folgenzeile(f.Id, i + 1, f.WerkId, w?.Titel ?? f.Titel!, string.IsNullOrEmpty(wer) ? null : wer, w is null ? f.DauerSekunden : w.DauerSekunden, f.EinheitId,
                 f.EinheitId is { } e ? gruppen.GetValueOrDefault(e, "Gruppe") : null, f.Zugabe, f.BestaetigtDurchId is not null);
         }).ToList();
         var geplant = ansicht.Where(z => !z.Zugabe).ToList();
         return new(programmpunktId, v.Id, p.Titel, v.Datum, v.Beendet ? Freigabe.Nein("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : await veranstaltungen.LeitenAsync(v, abbruch), ansicht,
-            geplant.Sum(z => z.DauerSekunden ?? 0), geplant.Count(z => z.DauerSekunden is null));
+            geplant.Sum(z => z.DauerSekunden ?? 0), geplant.Count(z => z.DauerSekunden is null), ansicht.Any(z => z.Bestaetigt));
     }
 
     public async Task<IReadOnlyList<Auffuehrungswahl>> KommendeAsync(CancellationToken abbruch = default)
@@ -100,11 +101,88 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var punkt = await ZumPflegenAsync(programmpunktId, abbruch);
         return await SpeichernAsync(punkt, async vorgang =>
         {
-            var f = new Programmfolge { ProgrammpunktId = programmpunktId, Position = (await db.Q<Programmfolge>().Where(x => x.ProgrammpunktId == programmpunktId && x.BeendetDurchId == null).MaxAsync(x => (int?)x.Position, abbruch) ?? 0) + 1 };
+            var alle = await OffeneAsync(programmpunktId, abbruch);
+            var f = new Programmfolge { ProgrammpunktId = programmpunktId, Position = (alle.LastOrDefault()?.Position ?? 0) + 1 };
             var titel = await UebernehmenAsync(f, angaben, abbruch);
             Repertoirespeicher.Anlegen(db, f, vorgang.Value);
             return $"„{titel}“ steht im Programm.";
         }, abbruch);
+    }
+
+    /// <summary>
+    /// Hält fest, was wirklich aufgeführt wurde (UC-2708, FA-2708): Nicht Angehaktes wird gestrichen, Zugaben kommen dazu. Nur Bestätigtes steht in der Musikfolge und unter „zuletzt aufgeführt“.
+    /// </summary>
+    /// <param name="aufgefuehrt">Zeilen des Programms, die drankamen.</param>
+    /// <param name="zugaben">Werke, die dazukamen, in ihrer Reihenfolge.</param>
+    public async Task<NaechsteSchritte> BestaetigenAsync(Guid programmpunktId, IReadOnlyCollection<Guid> aufgefuehrt, IReadOnlyList<Guid> zugaben, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(aufgefuehrt);
+        ArgumentNullException.ThrowIfNull(zugaben);
+        var punkt = await ZumPflegenAsync(programmpunktId, abbruch);
+        if (await db.Q<Veranstaltung>().Where(v => v.Id == punkt.VeranstaltungId).Select(v => v.Datum).SingleAsync(abbruch) > Heute)
+        {
+            throw new FachlicherFehler("NOCH_NICHT_AUFGEFUEHRT", "Bestätigen lässt sich das erst ab dem Tag der Aufführung.");
+        }
+
+        return await SpeichernAsync(punkt, async vorgang =>
+        {
+            var alle = await OffeneAsync(programmpunktId, abbruch);
+            if (aufgefuehrt.Except(alle.Select(f => f.Id)).Any())
+            {
+                throw Repertoirespeicher.Unbekannt();
+            }
+
+            if (aufgefuehrt.Count + zugaben.Count == 0)
+            {
+                throw new FachlicherFehler("NICHTS_AUFGEFUEHRT", "Bitte mindestens einen Eintrag ankreuzen. Ist die Aufführung ausgefallen, sagen Sie die Veranstaltung ab.");
+            }
+
+            foreach (var f in alle)
+            {
+                if (aufgefuehrt.Contains(f.Id))
+                {
+                    (f.BestaetigtDurch, f.BestaetigtDurchId) = (vorgang.Value, vorgang.Value.Id);
+                    f.GeaendertVon(vorgang.Value);
+                }
+                else
+                {
+                    f.BeendetVon(vorgang.Value);
+                }
+            }
+
+            var position = alle.LastOrDefault()?.Position ?? 0;
+            foreach (var werk in zugaben)
+            {
+                var f = new Programmfolge { ProgrammpunktId = programmpunktId, Position = ++position, Zugabe = true, BestaetigtDurch = vorgang.Value, BestaetigtDurchId = vorgang.Value.Id };
+                await UebernehmenAsync(f, new(werk), abbruch);
+                Repertoirespeicher.Anlegen(db, f, vorgang.Value);
+            }
+
+            return $"Bestätigt: {Anzahl(aufgefuehrt.Count, "Eintrag", "Einträge")}{(zugaben.Count > 0 ? $" und {Anzahl(zugaben.Count, "Zugabe", "Zugaben")}" : "")}.";
+        }, abbruch, "Aufführung bestätigt");
+    }
+
+    /// <summary>Nimmt die Bestätigung zurück: Gestrichenes steht wieder im Programm, Zugaben bleiben als solche stehen.</summary>
+    public async Task<NaechsteSchritte> BestaetigungAufhebenAsync(Guid programmpunktId, CancellationToken abbruch = default)
+    {
+        var punkt = await ZumPflegenAsync(programmpunktId, abbruch);
+        return await SpeichernAsync(punkt, async vorgang =>
+        {
+            var alle = await db.Q<Programmfolge>().Where(f => f.ProgrammpunktId == programmpunktId).ToListAsync(abbruch);
+            var wann = alle.Where(f => f.BeendetDurchId is null).Select(f => f.BestaetigtDurchId).OfType<Guid>().Distinct().ToList();
+            if (wann.Count == 0)
+            {
+                throw new FachlicherFehler("NICHT_BESTAETIGT", "Hier ist noch nichts bestätigt.");
+            }
+
+            foreach (var f in alle.Where(f => f.BeendetDurchId is { } b ? wann.Contains(b) : f.BestaetigtDurchId is not null))
+            {
+                (f.BestaetigtDurch, f.BestaetigtDurchId, f.BeendetDurch, f.BeendetDurchId) = (null, null, null, null);
+                f.GeaendertVon(vorgang.Value);
+            }
+
+            return "Die Bestätigung ist zurückgenommen. Bitte noch einmal bestätigen, was aufgeführt wurde.";
+        }, abbruch, "Bestätigung der Aufführung zurückgenommen");
     }
 
     /// <summary>Ändert eine Zeile und reiht sie an der gewünschten Stelle ein.</summary>
@@ -144,6 +222,15 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     }
 
     // ---- Helfer ----
+
+    private static string Anzahl(int n, string einzahl, string mehrzahl) => n == 1 ? $"1 {einzahl}" : $"{n} {mehrzahl}";
+
+    /// <summary>Das Programm in seiner Reihenfolge, solange es nicht bestätigt ist.</summary>
+    private async Task<List<Programmfolge>> OffeneAsync(Guid programmpunktId, CancellationToken abbruch)
+    {
+        var alle = await db.Q<Programmfolge>().Where(x => x.ProgrammpunktId == programmpunktId && x.BeendetDurchId == null).OrderBy(x => x.Position).ToListAsync(abbruch);
+        return alle.All(f => f.BestaetigtDurchId is null) ? alle : throw new FachlicherFehler("SCHON_BESTAETIGT", "Hier ist schon bestätigt, was aufgeführt wurde. Nehmen Sie die Bestätigung zuerst zurück.");
+    }
 
     private static Programmfolge Aenderbar(List<Programmfolge> alle, Guid id)
     {
@@ -189,6 +276,6 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         return p;
     }
 
-    private Task<NaechsteSchritte> SpeichernAsync(Programmpunkt p, Func<Lazy<Vorgang>, Task<string>> aktion, CancellationToken abbruch) =>
-        Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Programmfolge geändert", async vorgang => NaechsteSchritte.Mit(await aktion(vorgang), new Folgeschritt("Zum Programm", $"/veranstaltungen/programm/{p.Id}", true)), abbruch);
+    private Task<NaechsteSchritte> SpeichernAsync(Programmpunkt p, Func<Lazy<Vorgang>, Task<string>> aktion, CancellationToken abbruch, string art = "Programmfolge geändert") =>
+        Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, art, async vorgang => NaechsteSchritte.Mit(await aktion(vorgang), new Folgeschritt("Zum Programm", $"/veranstaltungen/programm/{p.Id}", true)), abbruch);
 }

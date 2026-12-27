@@ -407,7 +407,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Veranstaltungen.Speiseangebot>().ToTable(t => t.HasCheckConstraint("Speiseangebot_Preis", "\"PreisCent\" >= 0"));
         builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",
             "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\", \"LaufId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END) AND num_nonnulls(\"Ebene\", \"OrganisationId\", \"FoerderantragId\") <= 1"
-            + " AND (\"Fristtage\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"FesteFrist\" IS NULL))"));
+            + " AND (\"Fristtage\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"FesteFrist\" IS NULL))"
+            + " AND (\"Meldeart\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"Meldeart\" <> 'Auffuehrungsrecht' AND num_nonnulls(\"FesteFrist\", \"Fristtage\") = 0))"));
+        builder.Entity<Domain.Veranstaltungen.Checklistenpunkt>().ToTable(t => t.HasCheckConstraint("Checklistenpunkt_Frist", "num_nonnulls(\"Fristtage\", \"Meldeart\") <= 1"));
         builder.Entity<Domain.Laeufe.Lauf>().ToTable(t => t.HasCheckConstraint("Lauf_LiveTakt",
             $"\"LiveTaktSekunden\" BETWEEN {Domain.Turniere.Liveregeln.TaktMindestens} AND {Domain.Turniere.Liveregeln.TaktHoechstens}"));
         builder.Entity<Domain.Laeufe.Laufwettbewerb>().ToTable(t => t.HasCheckConstraint("Laufwettbewerb_Werte",
@@ -492,6 +494,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Repertoire.Werkteil>().HasIndex(t => new { t.WerkId, t.Name }).IsUnique().HasFilter(laufend);
         builder.Entity<Domain.Repertoire.Werkmaterial>().HasIndex(m => new { m.InventarstueckId, m.WerkId, m.WerkteilId, m.Form }).IsUnique().HasAnnotation("Npgsql:NullsDistinct", false).HasFilter(laufend);
         builder.Entity<Domain.Repertoire.Werkmaterial>().ToTable(t => t.HasCheckConstraint("Werkmaterial_Wozu", "num_nonnulls(\"WerkId\", \"WerkteilId\") = 1 AND \"Anzahl\" > 0"));
+        builder.Entity<Domain.Repertoire.Meldefrist>().ToTable(t => t.HasCheckConstraint("Meldefrist_Tage", $"abs(\"Tage\") <= {Domain.Repertoire.Fristenplan.HoechstensTage}"));
+        builder.Entity<Domain.Repertoire.Musikmeldung>().ToTable(t => t.HasCheckConstraint("Musikmeldung_Werte",
+            "\"Art\" <> 'Auffuehrungsrecht' AND (\"Stand\" = 'Erledigt') = (\"Am\" IS NOT NULL) AND (\"Kennung\" IS NULL OR \"Stand\" = 'Erledigt')"));
         builder.Entity<Domain.Repertoire.Postenteil>().HasIndex(p => new { p.BesetzungspostenId, p.WerkteilId }).IsUnique().HasFilter(laufend);
         builder.Entity<Domain.Repertoire.Programmfolge>().ToTable(t => t.HasCheckConstraint("Programmfolge_Was",
             "num_nonnulls(\"WerkId\", \"Titel\") = 1 AND (\"WerkId\" IS NULL OR \"DauerSekunden\" IS NULL) AND (\"EinheitId\" IS NULL OR \"WerkId\" IS NOT NULL) AND (\"DauerSekunden\" IS NULL OR \"DauerSekunden\" > 0) AND (NOT \"Zugabe\" OR \"WerkId\" IS NOT NULL)"));

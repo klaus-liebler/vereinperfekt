@@ -35,7 +35,7 @@ public sealed class VorlagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                              group a.VeranstaltungId by f.ChecklistenvorlageId into g
                              select new { g.Key, Anzahl = g.Distinct().Count() }).ToDictionaryAsync(x => x.Key, x => x.Anzahl, abbruch);
         var zeilen = vorlagen.Select(v => (V: v, F: fassungen[v.Id].MaxBy(f => f.Nummer)!))
-            .Select(x => new Vorlagenzeile(x.V.Id, x.V.Name, x.F.Nummer, x.F.Vorgang.Zeitpunkt, benutzt.GetValueOrDefault(x.V.Id), punkte[x.F.Id].Select(p => new Vorlagenpunkt(p.Ebene, p.Text, p.Fristtage, p.Rolle)).ToList()))
+            .Select(x => new Vorlagenzeile(x.V.Id, x.V.Name, x.F.Nummer, x.F.Vorgang.Zeitpunkt, benutzt.GetValueOrDefault(x.V.Id), punkte[x.F.Id].Select(p => new Vorlagenpunkt(p.Ebene, p.Text, p.Fristtage, p.Rolle, p.Meldeart)).ToList()))
             .OrderBy(z => z.Name, StringComparer.CurrentCulture).ToList();
         return new(zeilen, Checklistenvorschlaege.Alle.Where(v => zeilen.All(z => !Gleich(z.Name, v.Name))).ToList(), (await veranstaltungen.EinheitenAsync(abbruch)).Count > 0);
     }
@@ -73,7 +73,7 @@ public sealed class VorlagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await SicherstellenAsync(abbruch);
         var v = await veranstaltungen.LadenAsync(veranstaltungId, abbruch);
         (await veranstaltungen.LeitenAsync(v, abbruch)).Sicherstellen();
-        var punkte = (await Aufgabenbezug.AufgabenAsync(db, veranstaltungId, abbruch)).Select(a => new Vorlagenpunkt(a.Ebene!.Value, a.Text, Aufgabenregeln.Tage(a, v.Datum), a.Rolle)).ToList();
+        var punkte = (await Aufgabenbezug.AufgabenAsync(db, veranstaltungId, abbruch)).Select(a => new Vorlagenpunkt(a.Ebene!.Value, a.Text, Aufgabenregeln.Tage(a, v.Datum), a.Rolle, a.Meldeart)).ToList();
         if (punkte.Count == 0)
         {
             throw new FachlicherFehler("CHECKLISTE_LEER", "Die Checkliste ist noch leer.");
@@ -124,7 +124,7 @@ public sealed class VorlagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var reihenfolge = (await Aufgabenbezug.AufgabenAsync(db, veranstaltungId, abbruch)).LastOrDefault()?.Reihenfolge ?? 0;
         foreach (var p in punkte)
         {
-            var a = new Aufgabe { Ebene = p.Ebene, Text = p.Text, Fristtage = p.Fristtage, Rolle = p.Rolle, Reihenfolge = ++reihenfolge };
+            var a = new Aufgabe { Ebene = p.Ebene, Text = p.Text, Fristtage = p.Fristtage, Meldeart = p.Meldeart, Rolle = p.Rolle, Reihenfolge = ++reihenfolge };
             await Aufgabenbezug.SetzenAsync(db, a, veranstaltungId, punktId, abbruch);
             a.AngelegtVon(vorgang);
             db.Add(a);
@@ -162,7 +162,7 @@ public sealed class VorlagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var f = new Checklistenfassung { ChecklistenvorlageId = vorlage, Nummer = nummer };
         f.Durch(vorgang);
         db.Add(f);
-        db.AddRange(punkte.Select((p, i) => new Checklistenpunkt { ChecklistenfassungId = f.Id, Reihenfolge = i + 1, Ebene = p.Ebene, Text = p.Text, Fristtage = p.Fristtage, Rolle = p.Rolle }));
+        db.AddRange(punkte.Select((p, i) => new Checklistenpunkt { ChecklistenfassungId = f.Id, Reihenfolge = i + 1, Ebene = p.Ebene, Text = p.Text, Fristtage = p.Fristtage, Meldeart = p.Meldeart, Rolle = p.Rolle }));
     }
 
     private async Task<Checklistenvorlage> LadenAsync(Guid id, CancellationToken abbruch) =>

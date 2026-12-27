@@ -1,0 +1,54 @@
+@page "/verwaltung/meldefristen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Repertoire
+@using VereinPerfekt.Domain.Repertoire
+@inject MeldefristDienst Dienst
+
+@* Fristen für GEMA und Theaterverlage als Regel des Vereins (FA-2710). *@
+<PageTitle>Meldefristen – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Meldefristen" Zurueck="veranstaltungen" ZurueckText="Veranstaltungen" Unterzeile="Danach rechnen Checklisten und „Heute“, bis wann etwas gemeldet sein muss" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (darf is not null)
+{
+    <p>Ohne Eintrag gilt ein üblicher Wert: Bitte mit den Bedingungen der GEMA, Ihres Verbands und Ihres Verlags vergleichen. Arbeitstage sind Montag bis Freitag ohne Feiertage; das Bundesland steht im <a href="verwaltung/vereinsprofil">Vereinsprofil</a>.</p>
+    <Datentabelle Bezeichnung="Meldefristen" Zeilen="fristen" Kennung="t" Ausgabename="Meldefristen">
+        <Spalten>
+            <Spalte Titel="Meldung" Wert="r => Anzeige.Text(r.Art)" Haupt />
+            <Spalte Titel="Frist" Wert="r => Text(r)" Filterbar="false" />
+            <Spalte Titel="Stand" Wert="@(r => r.Gilt.Eingetragen ? "eingetragen" : "nur Vorgabe")" Context="r"><span class="status @(r.Gilt.Eingetragen ? "ok" : "offen")">@(r.Gilt.Eingetragen ? "eingetragen" : "nur Vorgabe")</span></Spalte>
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">@if (darf.Erlaubt) { <button type="button" class="leise" aria-haspopup="dialog" aria-label="@($"{Anzeige.Text(r.Art)}: Frist ändern")" @onclick="() => (dialog, tage, wie, ab) = (r, Math.Abs(r.Gilt.Tage), (r.Gilt.Arbeitstage, r.Gilt.Tage > 0) switch { (true, true) => ArbeitstageDanach, (true, _) => ArbeitstageDavor, (_, true) => TageDanach, _ => TageDavor }, Dienst.Heute)">Ändern</button> }</Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="d.Art" Titel="@Anzeige.Text(d.Art)" Offen Geschlossen="() => dialog = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(async () => (await Dienst.AendernAsync(d.Art, wie is TageDanach or ArbeitstageDanach ? tage : -tage, wie is ArbeitstageDavor or ArbeitstageDanach, ab)).Ohne(Hier))" @onsubmit:preventDefault>
+            <label>Anzahl <input type="number" class="schmal" min="0" max="@Fristenplan.HoechstensTage" required @bind="tage" /></label>
+            <label>Gezählt ab @(d.Art == Meldeart.Auffuehrungsrecht ? "der ersten Probe" : "der Aufführung") <select @bind="wie">@foreach (var w in new[] { TageDavor, TageDanach, ArbeitstageDavor, ArbeitstageDanach }) { <option value="@w">@w</option> }</select></label>
+            <label>Gilt für Aufführungen ab <input type="date" required @bind="ab" /></label>
+            <button type="submit">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private const string Hier = "verwaltung/meldefristen", TageDavor = "Tage davor", TageDanach = "Tage danach", ArbeitstageDavor = "Arbeitstage davor", ArbeitstageDanach = "Arbeitstage danach";
+    private IReadOnlyList<Fristzeile> fristen = [];
+    private Freigabe? darf;
+    private Fristzeile? dialog;
+    private int tage;
+    private string wie = TageDavor;
+    private DateOnly ab;
+
+    protected override async Task LadenAsync()
+    {
+        fristen = await Dienst.ListeAsync();
+        darf = await Dienst.DarfAendernAsync();
+    }
+
+    private static string Text(Fristzeile r) => r.Gilt.Text + (r.Art == Meldeart.Auffuehrungsrecht ? ", gerechnet ab der ersten Probe" : "");
+}

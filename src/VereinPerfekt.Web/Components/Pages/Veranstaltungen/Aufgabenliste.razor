@@ -13,7 +13,7 @@
             </Sprungziel>
         </Spalte>
         @if (Liste is not null) { <Spalte Titel="Liste" Wert="z => Liste(z)" Filterbar Breit /> }
-        <Spalte Titel="Frist" Wert="z => z.Frist" Filterbar="false" Context="z">@z.Frist?.ToString("dd.MM.yyyy")@if (z.Angaben.Fristtage is { } t) { <small>@Aufgabenregeln.Text(t)</small> }</Spalte>
+        <Spalte Titel="Frist" Wert="z => z.Frist" Filterbar="false" Context="z">@z.Frist?.ToString("dd.MM.yyyy")@if (z.Angaben.Fristtage is { } t) { <small>@Aufgabenregeln.Text(t)</small> } else if (z.Angaben.Meldeart is not null) { <small>nach Meldefrist</small> }</Spalte>
         <Spalte Titel="Stand" Wert="z => Stand(z)" Context="z"><span class="status @(z.Erledigt ? "ok" : z.Ueberfaellig ? "offen" : null)">@Stand(z)</span>@if (z.Erledigt) { <small>@(z.ErledigtVon is { } w ? $"von {w} " : "")am @Vereinszeit.Lokal(z.ErledigtAm!.Value).ToString("dd.MM.yyyy")</small> }</Spalte>
         <Spalte Titel="Zuständig" Wert="z => Zustaendig(z)" Vertraulich Breit />
         @if (Checkliste) { <Spalte Titel="Bereich" Wert="z => z.Angaben.Ebene is { } e ? Anzeige.Text(e) : null" Filterbar Breit /> }

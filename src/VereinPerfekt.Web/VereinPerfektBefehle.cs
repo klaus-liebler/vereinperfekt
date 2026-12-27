@@ -92,7 +92,8 @@ public static class VereinPerfektBefehle
             .Formular("Versammlung vorbereiten", "veranstaltungen/neu?vorlage=versammlung", "einberufen einladen hauptversammlung sitzung anlegen", nummer: 61)
             .Ansicht("Beschlüsse", "beschluesse", "beschlusssammlung umlaufbeschluss umlauf vorstand wortlaut aufgehoben ersetzt", nummer: 62)
             .Ansicht("Satzung und Ordnungen", "ordnungen", "satzung beitragsordnung jugendordnung hallenordnung was gilt paragraph schutzkonzept", nummer: 63)
-            .Ansicht("Regeln aus der Satzung", "verwaltung/satzungsregeln", "ladungsfrist quorum beschlussfähigkeit stimmrecht vollmacht mehrheit", nummer: 64))
+            .Ansicht("Regeln aus der Satzung", "verwaltung/satzungsregeln", "ladungsfrist quorum beschlussfähigkeit stimmrecht vollmacht mehrheit", nummer: 64)
+            .Ansicht("Meldefristen", "verwaltung/meldefristen", "gema musikfolge anmelden einreichen aufführungsrecht verlag frist arbeitstage", nummer: 112))
         .Bereich("Veranstaltungen", g => g
             .Ansicht("Veranstaltungen", "veranstaltungen", "fest konzert sommerfest programm checkliste helfer arbeitseinsatz", nummer: 70)
             .Formular("Veranstaltung anlegen", "veranstaltungen/neu", "neues fest planen konzert vorstellung", nummer: 71)

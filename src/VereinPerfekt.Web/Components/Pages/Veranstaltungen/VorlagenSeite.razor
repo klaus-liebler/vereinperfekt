@@ -38,7 +38,7 @@
 @if (dialog is { } d)
 {
     <Dialogfenster @key="d.Name" Titel="@d.Name" Offen NurLesen Geschlossen="() => dialog = null">
-        <ul>@foreach (var p in d.Punkte) { <li>@p.Text <span class="fussnote">(@string.Join(", ", new[] { Anzeige.Text(p.Ebene), p.Fristtage is { } t ? Aufgabenregeln.Text(t) : null, p.Rolle is { } r ? Anzeige.Text(r) : null }.OfType<string>()))</span></li> }</ul>
+        <ul>@foreach (var p in d.Punkte) { <li>@p.Text <span class="fussnote">(@string.Join(", ", new[] { Anzeige.Text(p.Ebene), p.Fristtage is { } t ? Aufgabenregeln.Text(t) : p.Meldeart is not null ? "nach Meldefrist" : null, p.Rolle is { } r ? Anzeige.Text(r) : null }.OfType<string>()))</span></li> }</ul>
     </Dialogfenster>
 }
 

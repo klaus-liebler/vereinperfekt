@@ -19,7 +19,8 @@ namespace VereinPerfekt.Application.Repertoire;
 public sealed record Mitwirkung(string Schluessel, string Bereich, string Aufgabe, string Name);
 
 /// <param name="Minderjaehrige">So viele Mitwirkende stehen nicht zur Wahl, weil sie minderjährig sind oder ihr Alter unbekannt ist.</param>
-public sealed record Mitwirkendenwahl(IReadOnlyList<Mitwirkung> Mitwirkende, int Minderjaehrige);
+/// <param name="Insgesamt">So viele Menschen wirken nach der Besetzung mit.</param>
+public sealed record Mitwirkendenwahl(IReadOnlyList<Mitwirkung> Mitwirkende, int Minderjaehrige, int Insgesamt);
 
 /// <summary>
 /// Programmheft als PDF (UC-2707). Mitwirkende stehen nur nach Auswahl darin. Minderjährige stehen nicht zur Wahl, solange es die Einwilligungen (UC-503) nicht gibt: Keine der vorhandenen
@@ -64,7 +65,7 @@ public sealed class ProgrammheftDienst(Datenbank db, TimeProvider zeit, Programm
         var jePosten = besetzt.Where(b => namen.ContainsKey(b.PersonId)).ToLookup(b => (b.WerkId, b.Posten), b => b.PersonId);
         return new(aufgaben.OrderBy(a => a.Bereich, StringComparer.CurrentCulture).ThenBy(a => a.Position).ThenBy(a => a.Aufgabe, StringComparer.CurrentCulture)
             .SelectMany(a => jePosten[(a.WerkId, a.PostenId)].Select(p => new Mitwirkung($"{a.Id:N}.{p:N}", a.Bereich, a.Aufgabe, namen[p])).OrderBy(m => m.Name, StringComparer.CurrentCulture)).DistinctBy(m => m.Schluessel).ToList(),
-            personen.Count(p => !volljaehrig.Contains(p)));
+            personen.Count(p => !volljaehrig.Contains(p)), personen.Count);
     }
 
     /// <param name="gewaehlt">Schlüssel aus <see cref="MitwirkendeAsync"/>; was dort nicht zur Wahl steht, bleibt weg.</param>

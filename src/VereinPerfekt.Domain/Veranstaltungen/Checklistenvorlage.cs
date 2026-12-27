@@ -36,6 +36,9 @@ public class Checklistenpunkt
     /// <summary>Tage nach der Veranstaltung, negativ = davor.</summary>
     public int? Fristtage { get; set; }
 
+    /// <summary>Statt der Tage: Frist nach der Regel des Vereins für diese Meldung.</summary>
+    public Repertoire.Meldeart? Meldeart { get; set; }
+
     public Rolle? Rolle { get; set; }
 }
 
@@ -48,7 +51,7 @@ public class Vorlagenanwendung : Ereignissatz
     public Guid ChecklistenfassungId { get; set; }
 }
 
-public sealed record Vorlagenpunkt(Veranstaltungsebene Ebene, string Text, int? Fristtage = null, Rolle? Rolle = null);
+public sealed record Vorlagenpunkt(Veranstaltungsebene Ebene, string Text, int? Fristtage = null, Rolle? Rolle = null, Repertoire.Meldeart? Meldeart = null);
 
 /// <summary>Mitgelieferte Listen. Sie stehen im Programm, bis ein Verein sie als eigene Vorlage übernimmt.</summary>
 public static class Checklistenvorschlaege
@@ -74,7 +77,8 @@ public static class Checklistenvorschlaege
         ("Konzert",
         [
             new(Veranstaltungsebene.Organisation, "Saal reservieren", -240),
-            new(Veranstaltungsebene.Organisation, "Musikfolge bei der GEMA melden (Vorgaben prüfen)", -21),
+            new(Veranstaltungsebene.Organisation, "Veranstaltung bei der GEMA anmelden", Meldeart: Repertoire.Meldeart.Veranstaltung),
+            new(Veranstaltungsebene.Organisation, "Gespieltes bestätigen und Musikfolge bei der GEMA einreichen", Meldeart: Repertoire.Meldeart.Musikfolge),
             new(Veranstaltungsebene.Organisation, "Plakate und Programmheft drucken", -35),
             new(Veranstaltungsebene.Organisation, "Rollstuhlplätze und Höranlage prüfen", -30, Rolle.Inklusionsbeauftragte),
             new(Veranstaltungsebene.Programm, "Programm festlegen", -120),

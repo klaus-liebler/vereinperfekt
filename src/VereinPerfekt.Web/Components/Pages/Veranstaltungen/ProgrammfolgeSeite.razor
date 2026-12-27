@@ -7,6 +7,7 @@
 @inject ProgrammfolgeDienst Dienst
 @inject ProgrammheftDienst Heft
 @inject WerkDienst Werke
+@inject MusikfolgeDienst Musikfolge
 
 @* Programmfolge eines Konzerts oder einer Vorstellung mit Gesamtdauer und Programmheft (UC-2707). *@
 <PageTitle>@(a?.Titel ?? "Programm") – VereinPerfekt</PageTitle>
@@ -36,13 +37,25 @@
             </form>
         </Dialogfenster>
     }
-    @if (pflegt) { <Dialogfenster Knopf="Eintrag" Titel="Ins Programm" Neu><Folgenformular Werke="werke" Ensembles="ensembles" Speichern="e => AusfuehrenAsync(async () => (await Dienst.AnfuegenAsync(Id, e)).Ohne(Hier))" /></Dialogfenster> }
+    @if (pflegt && a is { Bestaetigt: false } offen && offen.Datum <= Musikfolge.Heute)
+    {
+        <Dialogfenster @key="@("dran" + offen.Zeilen.Count)" Knopf="Aufführung bestätigen" Titel="Was wurde aufgeführt?"><Auffuehrungbestaetigen Zeilen="offen.Zeilen" Werke="werke" Speichern="(dran, zugaben) => AusfuehrenAsync(async () => (await Dienst.BestaetigenAsync(Id, dran, zugaben)).Ohne(Hier))" /></Dialogfenster>
+    }
+    @if (pflegt && a is { Bestaetigt: false }) { <Dialogfenster Knopf="Eintrag" Titel="Ins Programm" Neu><Folgenformular Werke="werke" Ensembles="ensembles" Speichern="e => AusfuehrenAsync(async () => (await Dienst.AnfuegenAsync(Id, e)).Ohne(Hier))" /></Dialogfenster> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
 @if (a is { } x)
 {
     <dl class="angaben">
+        @if (x.Datum <= Musikfolge.Heute)
+        {
+            <dt>Aufgeführt</dt>
+            <dd>
+                <span class="status @(x.Bestaetigt ? "ok" : "offen")">@(x.Bestaetigt ? "bestätigt" : "noch nicht bestätigt")</span>&ensp;
+                @if (x.Bestaetigt && pflegt) { <button type="button" class="leise" data-coreperfect-ja="Zurücknehmen" data-coreperfect-rueckfrage="Gestrichenes steht danach wieder im Programm, und Sie bestätigen neu." @onclick="() => AusfuehrenAsync(async () => (await Dienst.BestaetigungAufhebenAsync(Id)).Ohne(Hier))">Bestätigung zurücknehmen</button> }
+            </dd>
+        }
         <dt>Gesamtdauer</dt><dd>@(x.DauerSekunden == 0 ? "noch unbekannt" : Repertoireregeln.Dauer(x.DauerSekunden))@(x.OhneDauer switch { 0 => "", 1 => ", dazu ein Eintrag ohne Dauer", _ => $", dazu {x.OhneDauer} Einträge ohne Dauer" })</dd>
     </dl>
     <Datentabelle Bezeichnung="Programmfolge" Zeilen="x.Zeilen" Schluessel="z => z.Id" Kennung="f" Ausgabename="@x.Titel" Leer="Noch leer.">
@@ -52,7 +65,7 @@
             <Spalte Titel="Urheber" Wert="z => z.Urheber" Breit Filterbar="false" />
             <Spalte Titel="Ensemble" Wert="z => z.Ensemble" Breit Filterbar />
             <Spalte Titel="Dauer" Wert="z => z.DauerSekunden" Text="@(z => z.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : "")" Zahl Filterbar="false" Context="z">@(z.DauerSekunden is { } d ? Repertoireregeln.Dauer(d) : "–")</Spalte>
-            @if (pflegt)
+            @if (pflegt && !x.Bestaetigt)
             {
                 <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
                     @if (!z.Bestaetigt)
@@ -68,6 +81,59 @@
             }
         </Spalten>
     </Datentabelle>
+    @if (m is { Betrifft: true })
+    {
+        <Abschnitt Titel="Meldung an die GEMA" Kennung="gema">
+            <p>Melden muss der Verein selbst im Portal der GEMA, auch Stücke, die als GEMA-frei gelten. Hier stehen die Fristen, und Sie halten fest, was erledigt ist. <a href="verwaltung/meldefristen">Fristen ansehen</a></p>
+            <Datentabelle Bezeichnung="Meldungen an die GEMA" Zeilen="m.Meldungen" Kennung="g" Leer="Nichts zu melden.">
+                <Spalten>
+                    <Spalte Titel="Meldung" Wert="z => Anzeige.Text(z.Art)" Haupt />
+                    <Spalte Titel="Frist" Wert="z => z.Frist" Filterbar="false" Context="z">@z.Frist.ToString("dd.MM.yyyy")</Spalte>
+                    <Spalte Titel="Stand" Wert="z => Stand(z)" Filterbar="false" Context="z"><span class="status @(z.Stand == Meldestand.Offen ? "offen" : "ok")">@Stand(z)</span>@if (z.Am is { } tag) { <small>am @tag.ToString("dd.MM.yyyy")@(z.Kennung is { } k ? $", {k}" : "")</small> }</Spalte>
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                        @if (z.Stand == Meldestand.Offen)
+                        {
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {Anzeige.Text(z.Art)}")">
+                                <button type="button" @onclick="() => (meldung, am, kennung) = (z.Art, Musikfolge.Heute, null)">Als erledigt vermerken</button>
+                                <button type="button" @onclick="() => VermerkenAsync(z.Art, Meldestand.NichtNoetig)">Nicht nötig</button>
+                            </Aktionsmenue>
+                        }
+                        else
+                        {
+                            <button type="button" class="leise" aria-label="@($"{Anzeige.Text(z.Art)}: Vermerk zurücknehmen")" @onclick="() => VermerkenAsync(z.Art, Meldestand.Offen)">Zurücknehmen</button>
+                        }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+            @if (m.Titel.Where(t => t.Fehlt.Count > 0).ToList() is { Count: > 0 } luecken)
+            {
+                <h3>Für die Musikfolge fehlt noch</h3>
+                <ul>@foreach (var t in luecken) { <li><a href="repertoire/@t.WerkId">@t.Titel</a>: @string.Join(", ", t.Fehlt)</li> }</ul>
+            }
+            @if (m.Bestaetigt && m.Titel.Count > 0)
+            {
+                <Dialogfenster Knopf="Musikfolge ausgeben" Titel="Musikfolge ausgeben">
+                    <form class="formular" method="post" action="veranstaltungen/programm/@Id/musikfolge" data-enhance="false">
+                        <AntiforgeryToken />
+                        <p>@(m.Titel.Count == 1 ? "1 Musikstück" : $"{m.Titel.Count} Musikstücke"), nur Bestätigtes. Das ist eine eigene Liste, nicht die Vorlage der GEMA: Übertragen Sie die Angaben ins Portal oder in die Vorlage von dort.</p>
+                        <label>Zahl der Mitwirkenden (freiwillig) <input type="number" class="schmal" name="mitwirkende" min="1" max="9999" value="@(wahl is { Insgesamt: > 0 } w ? w.Insgesamt : null)" /></label>
+                        <label>Format <select name="format"><option value="xlsx">Excel</option><option value="csv">CSV</option></select></label>
+                        <button type="submit">Datei erstellen</button>
+                    </form>
+                </Dialogfenster>
+            }
+        </Abschnitt>
+    }
+    @if (meldung is { } art)
+    {
+        <Dialogfenster @key="art" Titel="@Anzeige.Text(art)" Offen Geschlossen="() => meldung = null">
+            <form class="formular" @onsubmit="() => VermerkenAsync(art, Meldestand.Erledigt)" @onsubmit:preventDefault>
+                <label>Erledigt am <input type="date" required max="@Musikfolge.Heute.ToString("yyyy-MM-dd")" @bind="am" /></label>
+                <label>Vorgangsnummer (freiwillig) <input maxlength="100" @bind="kennung" /></label>
+                <button type="submit">Vermerken</button>
+            </form>
+        </Dialogfenster>
+    }
     @if (zeile is { } y)
     {
         <Dialogfenster @key="y.Id" Titel="@($"{y.Titel} ändern")" Offen Geschlossen="() => zeile = null">
@@ -84,6 +150,10 @@
     private IReadOnlyList<(Guid Id, string Name)> ensembles = [];
     private Folgenzeile? zeile;
     private bool pflegt;
+    private Musikfolgenansicht? m;
+    private Meldeart? meldung;
+    private DateOnly am;
+    private string? kennung;
 
     [Parameter] public Guid Id { get; set; }
 
@@ -99,10 +169,20 @@
             ensembles = await Dienst.EnsemblesAsync();
             wahl = await Heft.MitwirkendeAsync(Id);
             genannt.IntersectWith(wahl.Mitwirkende.Select(m => m.Schluessel));
+            m = await Musikfolge.AnsichtAsync(Id);
         }
 
         a = neu;
     }
+
+    private static string Stand(Meldungszeile z) => z.Stand switch
+    {
+        Meldestand.Erledigt => "erledigt",
+        Meldestand.NichtNoetig => "nicht nötig",
+        _ => z.Ueberfaellig ? "überfällig" : "offen",
+    };
+
+    private Task VermerkenAsync(Meldeart art, Meldestand stand) => AusfuehrenAsync(async () => (await Musikfolge.VermerkenAsync(Id, art, stand, stand == Meldestand.Erledigt ? am : null, kennung)).Ohne(Hier));
 
     private void AlleOderKeine()
     {

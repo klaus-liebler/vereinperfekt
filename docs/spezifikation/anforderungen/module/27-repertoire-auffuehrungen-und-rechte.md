@@ -44,7 +44,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-2705 | ✅ Werk mit einer Gruppe einstudieren: Teile den Posten zuordnen, Abschnitte in den Probenplan übernehmen | Dirigat, Regie | Unbesetzte Teile anfragen, Material ausgeben | 3 |
 | UC-2706 | ✅ Satz an die Gruppe oder einzelne Stimmen und Textbücher an Mitglieder ausgeben | Notenwart | An die Rückgabe erinnern | 3 |
 | UC-2707 | ✅ Programm eines Konzerts zusammenstellen, Dauer sehen, Programmheft drucken | Dirigat, Veranstaltungsleitung | Veranstaltung bei der GEMA anmelden | 3 |
-| UC-2708 | Nach dem Konzert bestätigen, was wirklich gespielt wurde, samt Zugaben, und die Musikfolge als Datei ausgeben | Dirigat, Veranstaltungsleitung | Datei im GEMA-Portal hochladen, als eingereicht vermerken | 3 |
+| UC-2708 | ✅ Nach dem Konzert bestätigen, was wirklich gespielt wurde, samt Zugaben, und die Musikfolge als Datei ausgeben | Dirigat, Veranstaltungsleitung | Datei im GEMA-Portal hochladen, als eingereicht vermerken | 3 |
 | UC-2709 | Aufführungsrecht für ein Theaterstück anfragen, Vertrag und Bedingungen festhalten | Regie, Vorstand | Proben planen, Kartenverkauf freigeben | 3 |
 | UC-2710 | Nach der letzten Vorstellung mit dem Verlag abrechnen: Vorstellungen, Besucher, Einnahmen | Kassenwart | Rechnung des Verlags buchen (Modul 3) | 3 |
 
@@ -59,9 +59,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2705 | ✅ **Einzelne Stimme oder Textbuch ausgeben** (Erweiterung der Ausleihe): nie mehr als vorhanden, Erinnerung und Austrittsprüfung wie bisher (FA-1602, FA-1603) | Muss | 3 |
 | FA-2706 | ✅ **Einstudieren:** Das Programm schlägt über gleiche Namen vor, welcher Posten welchen Teil übernimmt, die Leitung bestätigt. Danach zeigt es unbesetzte Teile. Eingeladen wird weiter nach FA-704, auch zu Aufführungen (FA-712) | Muss | 3 |
 | FA-2707 | ✅ **Programmfolge** am Programmpunkt Konzert oder Vorstellung: Werke und freie Punkte (Pause, Begrüßung) in Reihenfolge, je Werk auf Wunsch das Ensemble, Gesamtdauer; Programmheft als PDF. „Duplizieren“ übernimmt die Folge, aber keine Bestätigung | Muss | 3 |
-| FA-2708 | **Gespielt ist, was bestätigt ist:** Nach dem Termin hakt die Leitung ab, streicht Ausgelassenes und ergänzt Zugaben. Nur Bestätigtes steht in der Musikfolge und in „zuletzt aufgeführt“ | Muss | 3 |
-| FA-2709 | **Musikfolge für die GEMA** als Excel-Datei nach der Vorlage des GEMA-Portals; vorher eine Prüfliste mit fehlenden Angaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
-| FA-2710 | **Fristen als Regel, nicht im Code:** Tage oder Arbeitstage vor oder nach der Aufführung, je Art der Meldung, gültig ab, vom Verein änderbar. Hinweise auf „Heute“ und in der Checkliste werden daraus gerechnet, nicht gespeichert | Muss | 3 |
+| FA-2708 | ✅ **Gespielt ist, was bestätigt ist:** Nach dem Termin hakt die Leitung ab, streicht Ausgelassenes und ergänzt Zugaben. Nur Bestätigtes steht in der Musikfolge und in „zuletzt aufgeführt“ | Muss | 3 |
+| FA-2709 | teilweise ✅ (eigene Liste statt der Vorlage, Hallenregie offen) **Musikfolge für die GEMA** als Excel-Datei nach der Vorlage des GEMA-Portals; vorher eine Prüfliste mit fehlenden Angaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
+| FA-2710 | ✅ **Fristen als Regel, nicht im Code:** Tage oder Arbeitstage vor oder nach der Aufführung, je Art der Meldung, gültig ab, vom Verein änderbar. Hinweise auf „Heute“ und in der Checkliste werden daraus gerechnet, nicht gespeichert | Muss | 3 |
 | FA-2711 | **Aufführungsrecht** je Werk: Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag; Stand benötigt, angefragt, erteilt, abgelehnt, abgerechnet. Ob eine Vorstellung gedeckt ist, wird gerechnet. Der Vertrag liegt in der Ablage | Muss | 3 |
 | FA-2712 | **Warnen, nicht sperren:** Fehlt das Recht oder reicht es nicht (Zeitraum, Zahl der Vorstellungen), steht das am Werk, am Probenplan, an der Vorstellung und vor dem Start des Kartenverkaufs | Muss | 3 |
 | FA-2713 | **Abrechnung mit dem Verlag** aus Kartenverkauf und Abendkasse (Modul 15): Vorstellungen, Besucher, Bruttoeinnahmen, Abgabe als Vorschlag; gebucht wird nach der Rechnung des Verlags | Soll | 3 |
@@ -93,8 +93,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | Verbandsverträge | Je Verband verschieden. Beispiel Baden-Württemberg (Leitfaden von 2022): Konzerte ohne bezahlte Mitwirkende sind abgegolten, müssen aber gemeldet werden, die Veranstaltung bis 10 Tage danach | [Leitfaden](https://www.bmkvbc.de/wp-content/uploads/GEMA-Leitfaden-2022.pdf) |
 | Pauschalvertrag Nordrhein-Westfalen | seit 1.7.2026 für Vereinsfeste ohne Eintritt; Konzerte sind ausgenommen | [Deutsches Musikinformationszentrum](https://miz.org/de/nachrichten/landesmusikrat-nrw-sieht-begrenzten-nutzen-der-neuen-gema-pauschalvereinbarung-fuer-choere-und-musikensembles) |
 
-Anmelden der Veranstaltung und Einreichen der Musikfolge sind zwei Meldungen mit eigener Frist. Die mitgelieferte Checkliste „Konzert“ nennt heute nur „Musikfolge bei der GEMA melden“
-21 Tage **vor** dem Konzert; das wird beim Bau in „Veranstaltung anmelden“ (vorher) und „Musikfolge einreichen“ (nachher) geteilt.
+Anmelden der Veranstaltung und Einreichen der Musikfolge sind zwei Meldungen mit eigener Frist. Die mitgelieferte Checkliste „Konzert“ hat dafür zwei Punkte, deren
+Tag aus den Meldefristen folgt.
 
 ## Theaterverlage: Stand der Recherche (26.12.2026)
 
@@ -161,6 +161,18 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
 - Lesen darf die Folge, wer die Veranstaltung sieht. Fehlen Dauern, steht neben der Summe, wie viele Einträge keine haben.
 - Das Heft ist ein PDF in A5. Mitwirkende stehen nur nach Auswahl darin, vorgewählt ist niemand. Genannt werden Erstbesetzungen, beim Theater je Rolle, sonst je Stimme; hat ein Ensemble nichts eingeteilt, alle seine Posten.
 - **Minderjährige stehen nicht zur Wahl**, solange es die Einwilligung dafür nicht gibt (UC-503 offen). Jede Ausgabe steht im Ausgabeprotokoll.
+
+✅ **Gespieltes, Musikfolge und Meldefristen** (`ProgrammfolgeDienst.BestaetigenAsync`, `MusikfolgeDienst`, `MeldefristDienst`, `/verwaltung/meldefristen`):
+
+- Bestätigen geht ab dem Tag der Aufführung. Danach ist das Programm abgeschlossen; zurücknehmen lässt sich die Bestätigung jederzeit, Gestrichenes steht dann wieder da, Zugaben bleiben als Zugaben.
+- **Teilweise:** Die Excel-Vorlage aus dem GEMA-Portal liegt nicht vor. Die Musikfolge ist deshalb eine eigene, neutrale Liste (Excel oder CSV), und die Oberfläche sagt das. Alle Spalten stehen an einer Stelle
+  (`Musikfolgenspalten`); mit der Vorlage ändert sich nur diese Zuordnung. ⚑ Vorlage besorgen.
+- Die Prüfliste nennt Stücke ohne Komposition oder Dauer schon vor dem Konzert. Ausgeben geht trotzdem, denn die Angaben lassen sich auch im Portal ergänzen. Nicht in der Liste sind freie Programmpunkte.
+- Zu melden ist ein Konzert immer, eine Vorstellung nur mit Musikstücken im Programm. Ein Vermerk hakt die passende Aufgabe der Checkliste ab; gilt sie für die ganze Veranstaltung, erst wenn alle Aufführungen gemeldet sind.
+- **Vorgaben ohne Eintrag** (⚑ prüfen): Veranstaltung 21 Tage vorher anmelden (kein belegter Wert, übernommen aus der alten Checkliste), Musikfolge 21 Arbeitstage danach (die strengere bekannte Frist), Aufführungsrecht 42 Tage
+  vor der ersten Probe. Arbeitstage sind Montag bis Freitag ohne landesweite Feiertage. Es zählt die Regel, die am Tag der Aufführung gilt. Ändern dürfen Vorstand und Geschäftsführung.
+- „Heute“ erinnert die benannte Leitung, ohne sie die Person, die die Veranstaltung angelegt hat, ab zwei Wochen vor der Frist und bis 120 Tage nach der Aufführung. Steht die Meldung schon als Aufgabe in der Checkliste, kommt sie nur von dort.
+- **Offen:** gespielte Titel der Hallenregie (FA-2607) in derselben Liste. Ihre Titel sind keine Werke des Repertoires, und ob eine Meldung nötig ist, ist ungeklärt ⚑.
 
 Zum Modell:
 

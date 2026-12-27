@@ -86,7 +86,8 @@ internal sealed record Aufgabenbezug(Veranstaltung Veranstaltung, Guid? PunktId,
 /// <param name="FesteFrist">Fester Tag statt der Fristtage.</param>
 /// <param name="Rolle">Korb, aus dem jemand die Aufgabe übernimmt.</param>
 /// <param name="PersonId">Wer sich kümmert.</param>
-public sealed record Aufgabenentwurf(Guid? VeranstaltungId, Guid? PunktId, Veranstaltungsebene? Ebene, string Text, int? Fristtage, DateOnly? FesteFrist, Rolle? Rolle, Guid? PersonId);
+/// <param name="Meldeart">Statt der Tage: Frist nach der Regel für diese Meldung.</param>
+public sealed record Aufgabenentwurf(Guid? VeranstaltungId, Guid? PunktId, Veranstaltungsebene? Ebene, string Text, int? Fristtage, DateOnly? FesteFrist, Rolle? Rolle, Guid? PersonId, Domain.Repertoire.Meldeart? Meldeart = null);
 
 /// <param name="InVertretung">Gehört jemandem, der abwesend ist und den die angemeldete Person vertritt (UC-709).</param>
 /// <param name="Weitergegeben">Überfällig und deshalb beim Vorstand (UC-1801).</param>
@@ -165,15 +166,16 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     /// <summary>Alle überfälligen Aufgaben des Vereins mit ihrer Stufe und denen, die sie erledigen könnten.</summary>
     private async Task<List<(Aufgabe A, Verzugsstufe Stufe, IReadOnlyCollection<Guid> Zustaendige)>> VerzugAsync(CancellationToken abbruch)
     {
-        var offen = await db.Q<Aufgabe>().Include(a => a.AngelegtDurch).Where(a => a.BeendetDurchId == null && a.ErledigtDurchId == null && (a.FesteFrist < Heute || a.Fristtage != null)).ToListAsync(abbruch);
+        var offen = await db.Q<Aufgabe>().Include(a => a.AngelegtDurch).Where(a => a.BeendetDurchId == null && a.ErledigtDurchId == null && (a.FesteFrist < Heute || a.Fristtage != null || a.Meldeart != null)).ToListAsync(abbruch);
         var bezug = await Aufgabenbezug.VeranstaltungenAsync(db, offen, abbruch);
-        offen = offen.Where(a => bezug.GetValueOrDefault(a.Id) is not { Gestrichen: true } && Aufgabenregeln.Frist(a, bezug.GetValueOrDefault(a.Id)?.Veranstaltung.Datum) < Heute).ToList();
+        var fristen = await Repertoire.MeldefristDienst.PlanAsync(db, Heute, abbruch);
+        offen = offen.Where(a => bezug.GetValueOrDefault(a.Id) is not { Gestrichen: true } && Aufgabenregeln.Frist(a, bezug.GetValueOrDefault(a.Id)?.Veranstaltung.Datum, fristen) < Heute).ToList();
         var koerbe = await RollenpersonenAsync(offen.Where(a => a.Rolle is not null).Select(a => (a.Rolle!.Value, bezug.GetValueOrDefault(a.Id)?.Veranstaltung.EinheitId)).Distinct().ToList(), abbruch);
         return offen.Select(a =>
         {
             var v = bezug.GetValueOrDefault(a.Id)?.Veranstaltung;
             IReadOnlyCollection<Guid> wer = a.PersonId is { } p ? [p] : a.Rolle is { } r ? koerbe[(r, v?.EinheitId)] : [];
-            return (a, Aufgabenregeln.Verzug(a, Aufgabenregeln.Frist(a, v?.Datum), Heute, a.AngelegtDurch.HandelndePersonId, wer.Count == 0), wer);
+            return (a, Aufgabenregeln.Verzug(a, Aufgabenregeln.Frist(a, v?.Datum, fristen), Heute, a.AngelegtDurch.HandelndePersonId, wer.Count == 0), wer);
         }).Where(x => x.Item2 != Verzugsstufe.Keiner).ToList();
     }
 
@@ -234,6 +236,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var leitung = (await LeitungAsync(abbruch)).Contains(ich);
         var bezug = await Aufgabenbezug.VeranstaltungenAsync(db, aufgaben, abbruch);
         var anlaesse = await AnlaesseAsync(aufgaben, abbruch);
+        var fristen = await Repertoire.MeldefristDienst.PlanAsync(db, Heute, abbruch);
         var vorgangIds = aufgaben.Select(a => a.ErledigtDurchId).OfType<Guid>().Concat(aufgaben.Where(a => a.Ebene is null).Select(a => a.AngelegtDurchId)).ToList();
         var vorgaenge = await db.Q<Vorgang>().AsNoTracking().Where(v => vorgangIds.Contains(v.Id)).ToDictionaryAsync(v => v.Id, abbruch);
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, aufgaben.Select(a => a.PersonId).Concat(vorgaenge.Values.Select(v => v.HandelndePersonId)).OfType<Guid>().Distinct().ToList(), abbruch);
@@ -241,7 +244,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return aufgaben.Select(a =>
         {
             var b = bezug.GetValueOrDefault(a.Id);
-            var frist = Aufgabenregeln.Frist(a, b?.Veranstaltung.Datum);
+            var frist = Aufgabenregeln.Frist(a, b?.Veranstaltung.Datum, fristen);
             var rolle = a.Rolle is { } r ? koerbe[(r, b?.Veranstaltung.EinheitId)] : null;
             var (meine, korb) = (a.PersonId == ich, a.PersonId is null && rolle?.Contains(ich) == true);
             var vertritt = a.PersonId is { } wessen && fuer.Contains(wessen);
@@ -249,7 +252,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             var angelegtVon = a.Ebene is null ? vorgaenge[a.AngelegtDurchId].HandelndePersonId : null;
             var weiter = leitung && b?.Gestrichen != true && Aufgabenregeln.Verzug(a, frist, Heute, angelegtVon, a.PersonId is null && rolle is not { Count: > 0 }) == Verzugsstufe.Weitergeben;
             var v = a.ErledigtDurchId is { } e ? vorgaenge[e] : null;
-            return new Aufgabenzeile(a.Id, new(b?.Veranstaltung.Id, b?.PunktId, a.Ebene, a.Text, a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId), b?.Punkt, b?.Veranstaltung.Name, frist,
+            return new Aufgabenzeile(a.Id, new(b?.Veranstaltung.Id, b?.PunktId, a.Ebene, a.Text, a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId, a.Meldeart), b?.Punkt, b?.Veranstaltung.Name, frist,
                 a.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : null, a.PersonId is null && rolle?.Count == 0, a.Erledigt, v?.HandelndePersonId is { } w ? namen.GetValueOrDefault(w) : null, v?.Zeitpunkt,
                 !a.Erledigt && frist < Heute, meine, korb, (leiten || meine || vertritt || korb || eigene || weiter) && b?.Gestrichen != true, leiten || eigene || weiter,
                 (a.FoerderantragId ?? a.OrganisationId) is { } ziel ? anlaesse[ziel] : null, vertritt, weiter);
@@ -438,7 +441,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         var ich = Angemeldet();
         var text = VersammlungsDienst.Kurz(e.Text, "Bitte sagen, was zu tun ist");
-        if ((e.Fristtage is not null && e.FesteFrist is not null) || (e.Fristtage is { } t && Math.Abs(t) > Aufgabenregeln.HoechstensTage) || (e.Rolle is { } r && !Enum.IsDefined(r)))
+        if (new[] { e.Fristtage is not null, e.FesteFrist is not null, e.Meldeart is not null }.Count(x => x) > 1 || e.Meldeart is { } m && (!Enum.IsDefined(m) || m == Domain.Repertoire.Meldeart.Auffuehrungsrecht) || (e.Fristtage is { } t && Math.Abs(t) > Aufgabenregeln.HoechstensTage) || (e.Rolle is { } r && !Enum.IsDefined(r)))
         {
             throw new FachlicherFehler("FRIST_UNGUELTIG", $"Bitte entweder einen festen Tag oder höchstens {Aufgabenregeln.HoechstensTage} Tage vor oder nach der Veranstaltung angeben.");
         }
@@ -460,7 +463,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
         else
         {
-            if (e.Ebene is not null || e.PunktId is not null || e.Fristtage is not null || (e.PersonId is null && e.Rolle is null))
+            if (e.Ebene is not null || e.PunktId is not null || e.Fristtage is not null || e.Meldeart is not null || (e.PersonId is null && e.Rolle is null))
             {
                 throw new FachlicherFehler("AUFGABE_UNVOLLSTAENDIG", "Bitte sagen, wer sich darum kümmert.");
             }
@@ -481,12 +484,12 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             }
         }
 
-        if ((a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId) != (e.Fristtage, e.FesteFrist, e.Rolle, e.PersonId))
+        if ((a.Fristtage, a.FesteFrist, a.Meldeart, a.Rolle, a.PersonId) != (e.Fristtage, e.FesteFrist, e.Meldeart, e.Rolle, e.PersonId))
         {
             NeuMahnen(a);
         }
 
-        (a.Text, a.Ebene, a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId) = (text, e.Ebene, e.Fristtage, e.FesteFrist, e.Rolle, e.PersonId);
+        (a.Text, a.Ebene, a.Fristtage, a.FesteFrist, a.Meldeart, a.Rolle, a.PersonId) = (text, e.Ebene, e.Fristtage, e.FesteFrist, e.Meldeart, e.Rolle, e.PersonId);
     }
 
     /// <summary>Neue Frist oder Zuständigkeit: Die nächste Überschreitung wird wieder gemeldet.</summary>

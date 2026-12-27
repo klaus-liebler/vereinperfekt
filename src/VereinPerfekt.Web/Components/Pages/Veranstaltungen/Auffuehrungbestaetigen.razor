@@ -1,0 +1,56 @@
+@using VereinPerfekt.Application.Repertoire
+
+@* Was wurde wirklich aufgeführt? Nicht Angekreuztes wird gestrichen, Zugaben kommen dazu (UC-2708). *@
+<form class="formular" @onsubmit="() => Speichern(dran, zugaben)" @onsubmit:preventDefault>
+    @if (Zeilen.Count > 0)
+    {
+        <fieldset>
+            <legend>Das haben wir aufgeführt</legend>
+            @foreach (var z in Zeilen)
+            {
+                <label class="auswahl" @key="z.Id"><input type="checkbox" checked="@dran.Contains(z.Id)" @onchange="e => _ = e.Value is true ? dran.Add(z.Id) : dran.Remove(z.Id)" /> @z.Titel@(z.Zugabe ? " (Zugabe)" : "")</label>
+            }
+        </fieldset>
+    }
+    <Auswahlfeld @key="zugaben.Count" Bezeichnung="Zugabe oder zusätzliches Werk" Leertext="keine weitere" Eintraege="Werke" Wert="null" WertChanged="DazuAsync" />
+    @if (zugaben.Count > 0)
+    {
+        <ul aria-label="Dazugekommen">
+            @for (var i = 0; i < zugaben.Count; i++)
+            {
+                var (nr, titel) = (i, Werke.First(w => w.Id == zugaben[i]).Text);
+                <li>@titel&ensp;<button type="button" class="leise" aria-label="@($"{titel} wieder entfernen")" @onclick="() => zugaben.RemoveAt(nr)">Entfernen</button></li>
+            }
+        </ul>
+    }
+    <button type="submit">Bestätigen</button>
+</form>
+
+@code {
+    private readonly HashSet<Guid> dran = [];
+    private readonly List<Guid> zugaben = [];
+    private bool geladen;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Folgenzeile> Zeilen { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<Auswahleintrag> Werke { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<IReadOnlyCollection<Guid>, IReadOnlyList<Guid>, Task> Speichern { get; set; } = null!;
+
+    protected override void OnParametersSet()
+    {
+        if (!geladen)
+        {
+            dran.UnionWith(Zeilen.Select(z => z.Id));
+            geladen = true;
+        }
+    }
+
+    private void DazuAsync(Guid? werk)
+    {
+        if (werk is { } w)
+        {
+            zugaben.Add(w);
+        }
+    }
+}

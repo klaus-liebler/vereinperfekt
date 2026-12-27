@@ -404,7 +404,7 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 
 ## Repertoire und Aufführungen (Modul 27)
 
-Im Bau seit 27.12.2026: Alle Tabellen bis `Programmfolge`, `Probenabschnitt.WerkId` und `Ausleihe.WerkteilId` gibt es, die übrigen sind Entwurf. Neu sind nur Werk, Teile, Programmfolge und Rechte; Besetzung, Probenplan, Inventar, Ausleihe, Veranstaltung und Verlag (`Organisation`) bleiben, wo sie sind.
+Im Bau seit 27.12.2026: Alle Tabellen und Spalten außer `Auffuehrungsrecht` und `Rechteschritt` gibt es, diese beiden sind Entwurf. Neu sind nur Werk, Teile, Programmfolge und Rechte; Besetzung, Probenplan, Inventar, Ausleihe, Veranstaltung und Verlag (`Organisation`) bleiben, wo sie sind.
 
 | Tabelle | Zeitlichkeit | Inhalt |
 | --- | --- | --- |
@@ -414,10 +414,10 @@ Im Bau seit 27.12.2026: Alle Tabellen bis `Programmfolge`, `Probenabschnitt.Werk
 | `Werkmaterial` | Arbeitsdaten | Inventarstück gehört zu einem Werk xor einem Werkteil (Prüfbedingung), Anzahl und Form (Großdruck, Braille …) |
 | `Postenteil` | Arbeitsdaten | welcher `Besetzungsposten` welchen `Werkteil` übernimmt (eindeutig je Paar) |
 | `Programmfolge` | Arbeitsdaten | Zeile je `Programmpunkt`: Werk xor freier Titel (Prüfbedingung), Position, Ensemble (`Einheit`), Dauer nur beim freien Titel, `Zugabe`, `BestaetigtDurchId` = wirklich gespielt; beendet = gestrichen |
-| `Musikmeldung` | Ereignis | Programmpunkt, Art (Veranstaltung angemeldet, Musikfolge eingereicht, nicht nötig), Kennung; die jüngste je Art gilt |
+| `Musikmeldung` | Ereignis | Programmpunkt, Art (Veranstaltung, Musikfolge), Stand (erledigt, nicht nötig, doch offen), Tag und Kennung nur bei „erledigt“ (Prüfbedingung); die jüngste je Art gilt |
 | `Auffuehrungsrecht` | Arbeitsdaten | Werk, Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag |
 | `Rechteschritt` | Ereignis | nächster Stand eines Aufführungsrechts; der geltende Stand ist der letzte Schritt (Muster `Mangelschritt`) |
-| `Meldefrist` | Bitemporal | Regel je Art: Tage oder Arbeitstage vor oder nach Aufführung bzw. erster Probe; fehlt eine, gilt die Vorgabe |
+| `Meldefrist` | Bitemporal | Regel des Vereins je Art (`Meldeart`, gemeinsam mit `Musikmeldung`, `Aufgabe` und `Checklistenpunkt`): Tage oder Arbeitstage vor oder nach Aufführung bzw. erster Probe; fehlt eine, gilt die Vorgabe |
 
 Dazu Spalten an vorhandenen Tabellen:
 

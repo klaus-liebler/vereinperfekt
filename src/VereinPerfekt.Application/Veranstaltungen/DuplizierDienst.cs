@@ -87,7 +87,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             {
                 VeranstaltungId = a.VeranstaltungId is null ? null : neu.Id, ProgrammpunktId = Neu(a.ProgrammpunktId), TurnierId = Neu(a.TurnierId), VersammlungId = Neu(a.VersammlungId),
                 LaufId = Neu(a.LaufId),
-                Ebene = a.Ebene, Reihenfolge = a.Reihenfolge, Text = a.Text, Fristtage = Aufgabenregeln.Tage(a, alt.Datum), Rolle = a.Rolle, VorbildaufgabeId = a.Id,
+                Ebene = a.Ebene, Reihenfolge = a.Reihenfolge, Text = a.Text, Fristtage = Aufgabenregeln.Tage(a, alt.Datum), Meldeart = a.Meldeart, Rolle = a.Rolle, VorbildaufgabeId = a.Id,
             };
             n.AngelegtVon(vorgang);
             db.Add(n);

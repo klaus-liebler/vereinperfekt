@@ -280,6 +280,8 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             + (z.Frist is { } f ? z.Ueberfaellig ? $", überfällig seit {f:dd.MM.}" : $", bis {f:dd.MM.}" : ""),
             z.Angaben.VeranstaltungId is { } id ? $"veranstaltungen/{id}#aufgabe-{z.Id}" : z.Ziel?.Adresse ?? "aufgaben")));
 
+        aufgaben.AddRange(await Repertoire.MusikfolgeDienst.ZuTunAsync(db, ich, Heute, abbruch));
+
         if (await Sponsoring.SponsoringDienst.LaufenAusAsync(db, ich, Heute, abbruch) is > 0 and var verlaengern)
         {
             aufgaben.Add(new(verlaengern == 1 ? "1 Sponsoringvertrag läuft bald aus" : $"{verlaengern} Sponsoringverträge laufen bald aus", "sponsoren"));

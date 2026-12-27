@@ -56,6 +56,9 @@ public class Aufgabe : BeendbarerArbeitsdatensatz
 
     public DateOnly? FesteFrist { get; set; }
 
+    /// <summary>Statt der Tage: Die Frist folgt der Regel des Vereins für diese Meldung (FA-2710).</summary>
+    public Repertoire.Meldeart? Meldeart { get; set; }
+
     public Rolle? Rolle { get; set; }
 
     public Guid? PersonId { get; set; }
@@ -104,13 +107,14 @@ public static class Aufgabenregeln
         return a.Erledigt || (a.Ebene is null && a.PersonId is { } p && p == angelegtVon) ? CorePerfect.Ablauf.Verzugsstufe.Keiner : Regel.Stufe(frist, heute, ohneZustaendige);
     }
 
-    public static DateOnly? Frist(Aufgabe a, DateOnly? veranstaltungstag)
+    public static DateOnly? Frist(Aufgabe a, DateOnly? veranstaltungstag, Repertoire.Fristenplan meldefristen)
     {
         ArgumentNullException.ThrowIfNull(a);
-        return a.FesteFrist ?? (a.Fristtage is { } t ? veranstaltungstag?.AddDays(t) : null);
+        ArgumentNullException.ThrowIfNull(meldefristen);
+        return a.FesteFrist ?? (veranstaltungstag is not { } tag ? null : a.Meldeart is { } m ? meldefristen.Tag(m, tag) : a.Fristtage is { } t ? tag.AddDays(t) : null);
     }
 
-    /// <summary>Frist als Tage nach der Veranstaltung; ein fester Tag wird umgerechnet (für Vorlagen und Kopien).</summary>
+    /// <summary>Frist als Tage nach der Veranstaltung; ein fester Tag wird umgerechnet (für Vorlagen und Kopien). Folgt sie einer Meldefrist, bleibt sie leer.</summary>
     public static int? Tage(Aufgabe a, DateOnly veranstaltungstag)
     {
         ArgumentNullException.ThrowIfNull(a);

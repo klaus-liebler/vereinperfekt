@@ -348,6 +348,97 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         new Infrastructure.Dokumente.PdfErzeuger().Programmheft(merker.Heft).Take(4).ShouldBe("%PDF"u8.ToArray());
     }
 
+    [Fact]
+    public async Task Gespieltes_bestaetigen_und_der_GEMA_melden()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (jonas, mutter) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "kerstin.overbeck"));
+        var ich = await db.Q<Zugang>().Where(z => z.Kennung == "jonas.brinkmann").Select(z => z.PersonId).SingleAsync(A);
+        var wer = new FesteAusfuehrung(ich);
+        MusikfolgeDienst Folge(Dienste d, Guid person) => new(db, new FesteAusfuehrung(person), Zeit, d.Folge, d.V);
+        var musik = Folge(jonas, ich);
+        var aufgaben = new AufgabenDienst(db, wer, Zeit, jonas.V, new Postausgang(db, wer, Zeit));
+        var a = (await jonas.Werke.SpeichernAsync(null, Marsch("Probenmarsch", Teike), A)).Wert;
+        var b = (await jonas.Werke.SpeichernAsync(null, Marsch("Lückenlied") with { DauerSekunden = null }, A)).Wert;
+        var c = (await jonas.Werke.SpeichernAsync(null, Marsch("Zugabenpolka", Teike), A)).Wert;
+
+        async Task<(Guid V, Guid P)> KonzertAsync(string name, int tage)
+        {
+            var v = (await jonas.V.AnlegenAsync(new(await EinheitAsync(db, "SC26 Greven"), name, "Halle", Heute.AddDays(Math.Max(tage, 0)), new(19, 0)), A)).Id;
+            await db.Q<Veranstaltung>().Where(x => x.Id == v).ExecuteUpdateAsync(s => s.SetProperty(x => x.Datum, Heute.AddDays(tage)), A);   // Anlegen geht nur ab heute
+            db.ChangeTracker.Clear();
+            await jonas.V.ProgrammpunktAnlegenAsync(v, new(Programmart.Konzert, name, null, null, null), A);
+            return (v, (await jonas.V.AnsichtAsync(v, A)).Programm.Single().Id);
+        }
+
+        var (morgen, punktMorgen) = await KonzertAsync("Morgenkonzert", 1);
+        await jonas.Folge.AnfuegenAsync(punktMorgen, new(a), A);
+        (await GrundcodeAsync(() => jonas.Folge.BestaetigenAsync(punktMorgen, [], [a], A))).ShouldBe("NOCH_NICHT_AUFGEFUEHRT");
+
+        var (id, punkt) = await KonzertAsync("Abendkonzert", -3);
+        foreach (var angaben in new Folgenangaben[] { new(null, "Begrüßung", 300), new(a), new(b) })
+        {
+            await jonas.Folge.AnfuegenAsync(punkt, angaben, A);
+        }
+
+        var zeilen = (await jonas.Folge.AnsichtAsync(punkt, A)).Zeilen;
+        async Task<List<string>> HinweiseAsync() => (await MusikfolgeDienst.ZuTunAsync(db, ich, Heute, A)).Select(z => z.Text).Where(x => x.Contains("Abendkonzert", StringComparison.Ordinal)).ToList();
+        (await HinweiseAsync()).ShouldContain(x => x.StartsWith("Was wurde aufgeführt?", StringComparison.Ordinal));
+        (await GrundcodeAsync(() => musik.DateiAsync(punkt, null, false, A))).ShouldBe("NICHT_BESTAETIGT");
+        (await GrundcodeAsync(() => mutter.Folge.BestaetigenAsync(punkt, [zeilen[0].Id], [], A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+        (await GrundcodeAsync(() => jonas.Folge.BestaetigenAsync(punkt, [], [], A))).ShouldBe("NICHTS_AUFGEFUEHRT");
+
+        // Einmal vertan: zurücknehmen bringt Gestrichenes wieder
+        await jonas.Folge.BestaetigenAsync(punkt, [zeilen[0].Id], [], A);
+        (await GrundcodeAsync(() => jonas.Folge.AnfuegenAsync(punkt, new(c), A))).ShouldBe("SCHON_BESTAETIGT");
+        await jonas.Folge.BestaetigungAufhebenAsync(punkt, A);
+        (await jonas.Folge.AnsichtAsync(punkt, A)).Zeilen.Select(z => (z.Titel, z.Bestaetigt)).ShouldBe([("Begrüßung", false), ("Probenmarsch", false), ("Lückenlied", false)]);
+        (await GrundcodeAsync(() => jonas.Folge.BestaetigungAufhebenAsync(punkt, A))).ShouldBe("NICHT_BESTAETIGT");
+
+        await jonas.Folge.BestaetigenAsync(punkt, [zeilen[0].Id, zeilen[2].Id], [c], A);
+        (await jonas.Folge.AnsichtAsync(punkt, A)).Zeilen.Select(z => (z.Titel, z.Zugabe, z.Bestaetigt)).ShouldBe([("Begrüßung", false, true), ("Lückenlied", false, true), ("Zugabenpolka", true, true)]);
+        (await jonas.Werke.AnsichtAsync(a, A)).Zeile.ZuletztAufgefuehrt.ShouldBeNull();
+        (await jonas.Werke.AnsichtAsync(c, A)).Zeile.ZuletztAufgefuehrt.ShouldBe(Heute.AddDays(-3));
+
+        // Prüfliste, Fristen und Datei
+        var x = await musik.AnsichtAsync(punkt, A);
+        x.Titel.Select(m => (m.Titel, string.Join(", ", m.Fehlt))).ShouldBe([("Lückenlied", "Komposition, Dauer"), ("Zugabenpolka", "")]);
+        x.Meldungen.Select(m => (m.Art, m.Stand, m.Ueberfaellig)).ShouldBe([(Meldeart.Veranstaltung, Meldestand.Offen, true), (Meldeart.Musikfolge, Meldestand.Offen, false)]);
+        (await GrundcodeAsync(() => musik.DateiAsync(punkt, 0, false, A))).ShouldBe("ANZAHL_UNGUELTIG");
+        var csv = System.Text.Encoding.UTF8.GetString((await musik.DateiAsync(punkt, 24, true, A)).Inhalt).TrimStart('\uFEFF').Split("\r\n");
+        csv[0].ShouldStartWith("Nr.;Titel;Komposition;");
+        (csv.Length, csv[2].StartsWith("2;Zugabenpolka;Carl Teike;", StringComparison.Ordinal), csv[2].EndsWith(";24", StringComparison.Ordinal)).ShouldBe((4, true, true));
+        (await musik.DateiAsync(punkt, null, false, A)).Inhalt.Take(2).ShouldBe("PK"u8.ToArray());
+        var kerstin = await db.Q<Zugang>().Where(z => z.Kennung == "kerstin.overbeck").Select(z => z.PersonId).SingleAsync(A);
+        (await GrundcodeAsync(() => Folge(mutter, kerstin).DateiAsync(punkt, null, false, A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+
+        // Aufgaben folgen der Meldefrist, der Vermerk hakt sie ab; die Aufgabe ersetzt den Hinweis
+        (await HinweiseAsync()).Count.ShouldBe(1);
+        await aufgaben.AnlegenAsync(new(id, null, Veranstaltungsebene.Organisation, "Anmelden", null, null, null, null, Meldeart.Veranstaltung), A);
+        (await GrundcodeAsync(() => aufgaben.AnlegenAsync(new(id, null, Veranstaltungsebene.Organisation, "Anmelden", 3, null, null, null, Meldeart.Veranstaltung), A))).ShouldBe("FRIST_UNGUELTIG");
+        (await HinweiseAsync()).ShouldBeEmpty();
+        async Task<Aufgabe> AufgabeAsync() => await db.Q<Aufgabe>().AsNoTracking().SingleAsync(z => z.VeranstaltungId == id, A);
+        Aufgabenregeln.Frist(await AufgabeAsync(), Heute.AddDays(-3), await MeldefristDienst.PlanAsync(db, Heute, A)).ShouldBe(Heute.AddDays(-24));
+        (await GrundcodeAsync(() => musik.VermerkenAsync(punkt, Meldeart.Musikfolge, Meldestand.Erledigt, Heute.AddDays(-4), null, A))).ShouldBe("TAG_UNGUELTIG");
+        (await GrundcodeAsync(() => musik.VermerkenAsync(punkt, Meldeart.Auffuehrungsrecht, Meldestand.Erledigt, Heute, null, A))).ShouldBe("VERMERK_UNGUELTIG");
+        await musik.VermerkenAsync(punkt, Meldeart.Veranstaltung, Meldestand.Erledigt, Heute.AddDays(-9), " V-17 ", A);
+        (await AufgabeAsync()).Erledigt.ShouldBeTrue();
+        var gemeldet = (await musik.AnsichtAsync(punkt, A)).Meldungen[0];
+        (gemeldet.Stand, gemeldet.Am, gemeldet.Kennung).ShouldBe((Meldestand.Erledigt, Heute.AddDays(-9), "V-17"));
+        await musik.VermerkenAsync(punkt, Meldeart.Veranstaltung, Meldestand.Offen, null, null, A);
+        (await musik.AnsichtAsync(punkt, A)).Meldungen[0].Stand.ShouldBe(Meldestand.Offen);
+
+        // Eigene Frist gilt erst ab dem Tag
+        var fristen = new MeldefristDienst(db, wer, Zeit);
+        (await GrundcodeAsync(() => new MeldefristDienst(db, new FesteAusfuehrung(kerstin), Zeit).AendernAsync(Meldeart.Veranstaltung, -7, false, Heute, A))).ShouldNotBeEmpty();
+        await fristen.AendernAsync(Meldeart.Veranstaltung, -7, false, Heute, A);
+        (await fristen.ListeAsync(A)).Single(z => z.Art == Meldeart.Veranstaltung).Gilt.ShouldBe(new Fristregel(-7, false, true));
+        var plan = await MeldefristDienst.PlanAsync(db, Heute, A);
+        (plan.Tag(Meldeart.Veranstaltung, Heute.AddDays(-3)), plan.Tag(Meldeart.Veranstaltung, Heute.AddDays(1))).ShouldBe((Heute.AddDays(-24), Heute.AddDays(-6)));
+        morgen.ShouldNotBe(id);
+    }
+
     private sealed class Merker : IPdfErzeuger
     {
         public Programmheft? Heft { get; private set; }
