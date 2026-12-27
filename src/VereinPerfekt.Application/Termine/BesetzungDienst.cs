@@ -34,11 +34,9 @@ internal static class Probenplan
 
         var abschnitte = plan.Select(p => p.AbschnittId).Distinct().ToList();
         var posten = await Werkbesetzung.PostenJeAbschnittAsync(db, abschnitte, abbruch);
-        var alle = posten.SelectMany(g => g).Distinct().ToList();
-        var besetzt = (await db.Q<Besetzung>().Where(b => alle.Contains(b.BesetzungspostenId) && b.BeendetDurchId == null).ToListAsync(abbruch))
-            .ToLookup(b => b.BesetzungspostenId, b => b.PersonId);
+        var lage = await Besetzungslage.LadenAsync(db, posten.SelectMany(g => g).Distinct().ToList(), abbruch);
         return plan.GroupBy(p => p.GruppenterminId).Where(g => g.All(p => posten[p.AbschnittId].Any()))
-            .Select(g => (g.Key, Personen: g.SelectMany(p => posten[p.AbschnittId]).SelectMany(p => besetzt[p]).ToHashSet()))
+            .Select(g => (g.Key, Personen: g.SelectMany(p => lage.Fest(p.AbschnittId, posten[p.AbschnittId].ToHashSet())).Select(b => b.PersonId).ToHashSet()))
             .Where(x => x.Personen.Count > 0).ToDictionary(x => x.Key, x => x.Personen);
     }
 
@@ -47,11 +45,8 @@ internal static class Probenplan
     /// </summary>
     public static async Task ZweitbesetzungHinweisenAsync(Datenbank db, Postausgang post, TimeProvider zeit, Terminvorkommen v, Guid terminId, Guid person, CancellationToken abbruch)
     {
-        var posten = await (from b in db.Q<Besetzung>()
-                            join p in db.Q<Besetzungsposten>() on b.BesetzungspostenId equals p.Id
-                            where b.PersonId == person && b.Art == Besetzungsart.Erstbesetzung && b.BeendetDurchId == null && p.BeendetDurchId == null && p.EinheitId == v.EinheitId
-                            select p.Id).ToListAsync(abbruch);
-        if (posten.Count == 0)
+        var alle = await db.Q<Besetzungsposten>().Where(p => p.EinheitId == v.EinheitId && p.BeendetDurchId == null).Select(p => p.Id).ToListAsync(abbruch);
+        if (alle.Count == 0)
         {
             return;
         }
@@ -61,13 +56,13 @@ internal static class Probenplan
                           where t.GruppenterminId == terminId && t.BeendetDurchId == null && a.BeendetDurchId == null
                           select a.Id).ToListAsync(abbruch);
         var gebraucht = await Werkbesetzung.PostenJeAbschnittAsync(db, plan, abbruch);
-        if (plan.Count > 0 && plan.All(gebraucht.Contains))
+        var lage = await Besetzungslage.LadenAsync(db, alle, abbruch);
+        var zweite = plan.Select(a => (Guid?)a).DefaultIfEmpty().SelectMany(a =>
         {
-            posten = posten.Where(p => gebraucht.Any(g => g.Contains(p))).ToList();
-        }
-
-        var zweite = await db.Q<Besetzung>().Where(b => posten.Contains(b.BesetzungspostenId) && b.Art == Besetzungsart.Zweitbesetzung && b.BeendetDurchId == null && b.PersonId != person)
-            .Select(b => b.PersonId).Distinct().ToListAsync(abbruch);
+            var fest = lage.Fest(a, a is { } x && gebraucht.Contains(x) ? gebraucht[x].ToHashSet() : alle.ToHashSet()).ToList();
+            var eigene = fest.Where(b => b.PersonId == person && b.Art == Besetzungsart.Erstbesetzung).Select(b => b.BesetzungspostenId).ToHashSet();
+            return fest.Where(b => b.Art == Besetzungsart.Zweitbesetzung && b.PersonId != person && eigene.Contains(b.BesetzungspostenId)).Select(b => b.PersonId);
+        }).Distinct().ToList();
         var mitglieder = await db.Gueltig<Mitgliedschaft>(v.Datum).Where(m => m.EinheitId == v.EinheitId && m.Status == Mitgliedsstatus.Aktiv).Select(m => m.PersonId).ToListAsync(abbruch);
         var antworten = await Rueckmeldungen.LetzteAsync(db, [terminId], abbruch);
         zweite = zweite.Where(p => mitglieder.Contains(p) && antworten.GetValueOrDefault((terminId, p))?.Antwort != Antwort.Absage).ToList();
@@ -95,19 +90,21 @@ internal static class Probenplan
     }
 }
 
-public sealed record Besetzungszeile(Guid Id, Guid PersonId, string Name, Besetzungsart Art, bool Abgesagt = false);
+/// <param name="Stueck">Gilt nur für dieses Stück; leer = allgemein.</param>
+public sealed record Besetzungszeile(Guid Id, Guid PersonId, string Name, Besetzungsart Art, bool Abgesagt = false, string? Stueck = null);
 
 /// <param name="Id">Posten.</param>
 /// <param name="Name">Rolle, Stimme oder Position.</param>
-/// <param name="Personen">Erst-, dann Zweitbesetzung, je alphabetisch.</param>
-public sealed record Postenzeile(Guid Id, string Name, IReadOnlyList<Besetzungszeile> Personen)
+/// <param name="Personen">Erst-, dann Zweitbesetzung, dann wer einspringen kann, je alphabetisch.</param>
+public sealed record Postenzeile(Guid Id, string Name, IReadOnlyList<Besetzungszeile> Personen, int Mindestzahl = 1, int? Wunschzahl = null)
 {
     /// <summary>Niemand da: nicht besetzt, oder alle haben abgesagt.</summary>
-    public bool Offen => Personen.All(p => p.Abgesagt);
+    public bool Offen => Personen.All(p => p.Abgesagt || p.Art == Besetzungsart.KannUebernehmen);
 }
 
 /// <param name="GanzesWerk">Die Posten ergeben sich aus der Einstudierung (Modul 27).</param>
-public sealed record Abschnittzeile(Guid Id, string Titel, IReadOnlySet<Guid> Posten, bool GanzesWerk = false);
+/// <param name="Bedarf">Abweichende Mindest- und Wunschzahl je Posten.</param>
+public sealed record Abschnittzeile(Guid Id, string Titel, IReadOnlySet<Guid> Posten, bool GanzesWerk = false, IReadOnlyDictionary<Guid, (int Mindestzahl, int? Wunschzahl)>? Bedarf = null);
 
 public sealed record BesetzungAnsicht(string Gruppe, Profilvorlage Begriffe, IReadOnlyList<Postenzeile> Posten, IReadOnlyList<Abschnittzeile> Abschnitte,
     IReadOnlyList<(Guid PersonId, string Name)> Mitglieder);
@@ -117,8 +114,9 @@ public sealed record BesetzungAnsicht(string Gruppe, Profilvorlage Begriffe, IRe
 /// <param name="Posten">Gebrauchte Posten mit Absagen; nur für die Leitung.</param>
 /// <param name="Alle">Alle aus der Gruppe sind eingeladen.</param>
 /// <param name="Planen">Ob der Probenplan jetzt geändert werden kann.</param>
+/// <param name="Eigene">Eigene Posten in dieser Gruppe, auch „kann übernehmen“.</param>
 public sealed record ProbeAnsicht(Guid EinheitId, Profilvorlage Begriffe, IReadOnlyList<Abschnittzeile> Geplant, IReadOnlyList<Abschnittzeile> Auswahl,
-    IReadOnlyList<Postenzeile> Posten, bool Alle, Freigabe Planen);
+    IReadOnlyList<Postenzeile> Posten, bool Alle, Freigabe Planen, IReadOnlyList<(string Posten, Besetzungsart Art, string? Stueck)> Eigene);
 
 /// <summary>Besetzung einer Gruppe und Probenplan je Termin (UC-704, UC-705, FA-704, FA-705). Pflegen darf, wer die Gruppe leitet.</summary>
 public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere)
@@ -166,7 +164,8 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }, abbruch);
     }
 
-    public async Task<NaechsteSchritte> BesetzenAsync(Guid postenId, Guid personId, Besetzungsart art, CancellationToken abbruch = default)
+    /// <param name="abschnittId">Nur für dieses Stück oder diese Szene; leer = allgemein.</param>
+    public async Task<NaechsteSchritte> BesetzenAsync(Guid postenId, Guid personId, Besetzungsart art, CancellationToken abbruch = default, Guid? abschnittId = null)
     {
         var p = await PostenLadenAsync(postenId, abbruch);
         if (!Enum.IsDefined(art) || !(await MitgliederAsync(p.EinheitId, Heute, abbruch)).Contains(personId))
@@ -174,12 +173,18 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("KEIN_MITGLIED", "Besetzen lassen sich aktive Mitglieder der Gruppe.");
         }
 
+        if (abschnittId is { } a && (await AbschnittLadenAsync(a, abbruch)).EinheitId != p.EinheitId)
+        {
+            throw Unbekannt();
+        }
+
+        var stueck = abschnittId is { } s ? (await Werkbesetzung.AbschnittstitelAsync(db, [s], abbruch))[s] : null;
         var name = (await NamenAsync([personId], abbruch)).GetValueOrDefault(personId, "?");
         return await SpeichernAsync("Besetzung geändert", async vorgang =>
         {
-            if (await db.Q<Besetzung>().FirstOrDefaultAsync(b => b.BesetzungspostenId == postenId && b.PersonId == personId && b.BeendetDurchId == null, abbruch) is not { } b)
+            if (await db.Q<Besetzung>().FirstOrDefaultAsync(b => b.BesetzungspostenId == postenId && b.PersonId == personId && b.ProbenabschnittId == abschnittId && b.BeendetDurchId == null, abbruch) is not { } b)
             {
-                Anlegen(new Besetzung { BesetzungspostenId = postenId, PersonId = personId, Art = art }, vorgang.Value);
+                Anlegen(new Besetzung { BesetzungspostenId = postenId, PersonId = personId, Art = art, ProbenabschnittId = abschnittId }, vorgang.Value);
             }
             else if (b.Art != art)
             {
@@ -187,7 +192,35 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                 b.GeaendertVon(vorgang.Value);
             }
 
-            return $"{name}: {p.Name}{(art == Besetzungsart.Zweitbesetzung ? " (Zweitbesetzung)" : "")}.";
+            return $"{name}: {p.Name}{(art switch { Besetzungsart.Zweitbesetzung => " (Zweitbesetzung)", Besetzungsart.KannUebernehmen => " (kann übernehmen)", _ => "" })}{(stueck is null ? "" : $", nur für „{stueck}“")}.";
+        }, abbruch);
+    }
+
+    /// <summary>Wie viele Personen der Posten braucht (FA-717), allgemein oder nur in einem Abschnitt.</summary>
+    /// <param name="mindestens">Darunter „fehlt“ jemand; im Abschnitt leer = wie am Posten.</param>
+    /// <param name="wunsch">Ab hier „gut besetzt“; leer = die Mindestzahl genügt.</param>
+    public async Task<NaechsteSchritte> BedarfSetzenAsync(Guid postenId, int? mindestens, int? wunsch, Guid? abschnittId = null, CancellationToken abbruch = default)
+    {
+        var p = await PostenLadenAsync(postenId, abbruch);
+        if ((mindestens is null && (abschnittId is null || wunsch is not null)) || mindestens is < 0 or > 200 || wunsch is < 1 or > 200 || wunsch < mindestens)
+        {
+            throw new FachlicherFehler("BEDARF_UNGUELTIG", "Bitte eine Mindestzahl von 0 bis 200 angeben; die Wunschzahl darf nicht kleiner sein.");
+        }
+
+        return await SpeichernAsync("Bedarf geändert", async vorgang =>
+        {
+            if (abschnittId is null)
+            {
+                (p.Mindestzahl, p.Wunschzahl) = (mindestens!.Value, wunsch);
+                p.GeaendertVon(vorgang.Value);
+                return $"{p.Name}: mindestens {mindestens}{(wunsch is { } w ? $", gut besetzt ab {w}" : "")}.";
+            }
+
+            var a = await db.Q<Abschnittsposten>().FirstOrDefaultAsync(x => x.ProbenabschnittId == abschnittId && x.BesetzungspostenId == postenId && x.BeendetDurchId == null, abbruch)
+                ?? throw new FachlicherFehler("POSTEN_FEHLT", "Bitte zuerst festlegen, dass der Posten hier vorkommt.");
+            (a.Mindestzahl, a.Wunschzahl) = (mindestens, wunsch);
+            a.GeaendertVon(vorgang.Value);
+            return mindestens is null ? $"{p.Name}: Hier gilt wieder der allgemeine Bedarf." : $"{p.Name}: hier mindestens {mindestens}{(wunsch is { } x ? $", gut besetzt ab {x}" : "")}.";
         }, abbruch);
     }
 
@@ -229,6 +262,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         {
             a.BeendetVon(vorgang.Value);
             (await db.Q<Abschnittsposten>().Where(x => x.ProbenabschnittId == abschnittId && x.BeendetDurchId == null).ToListAsync(abbruch)).ForEach(x => x.BeendetVon(vorgang.Value));
+            (await db.Q<Besetzung>().Where(x => x.ProbenabschnittId == abschnittId && x.BeendetDurchId == null).ToListAsync(abbruch)).ForEach(x => x.BeendetVon(vorgang.Value));
             (await db.Q<Terminabschnitt>().Where(x => x.ProbenabschnittId == abschnittId && x.BeendetDurchId == null).ToListAsync(abbruch)).ForEach(x => x.BeendetVon(vorgang.Value));
             return $"„{(await Werkbesetzung.AbschnittstitelAsync(db, [a.Id], abbruch))[a.Id]}“ ist gestrichen.";
         }, abbruch);
@@ -278,7 +312,18 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return new(v.EinheitId, await BegriffeAsync(abbruch), geplant, leitend ? alle : [],
             leitend ? (await PostenAsync(v.EinheitId, v.Datum, id, abbruch)).Where(p => gebraucht.Contains(p.Id)).ToList() : [],
             id is not { } t0 || !(await Probenplan.EingeladenAsync(db, [t0], abbruch)).ContainsKey(t0),
-            leitend ? Planbar(v) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", "Den Probenplan macht die Leitung der Gruppe."));
+            leitend ? Planbar(v) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", "Den Probenplan macht die Leitung der Gruppe."), await EigeneAsync(v.EinheitId, abbruch));
+    }
+
+    private async Task<IReadOnlyList<(string, Besetzungsart, string?)>> EigeneAsync(Guid einheitId, CancellationToken abbruch)
+    {
+        var ich = ausfuehrung.PersonId;
+        var meine = await (from b in db.Q<Besetzung>()
+                           join p in db.Q<Besetzungsposten>() on b.BesetzungspostenId equals p.Id
+                           where b.PersonId == ich && p.EinheitId == einheitId && b.BeendetDurchId == null && p.BeendetDurchId == null
+                           select new { p.Name, b.Art, b.ProbenabschnittId }).ToListAsync(abbruch);
+        var titel = await Werkbesetzung.AbschnittstitelAsync(db, meine.Select(m => m.ProbenabschnittId).OfType<Guid>().Distinct().ToList(), abbruch);
+        return meine.OrderBy(m => m.Art).ThenBy(m => m.Name, StringComparer.CurrentCulture).Select(m => (m.Name, m.Art, m.ProbenabschnittId is { } a ? titel[a] : null)).ToList();
     }
 
     private Freigabe Planbar(Terminvorkommen v) =>
@@ -385,11 +430,12 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var besetzt = (await db.Q<Besetzung>().AsNoTracking().Where(b => ids.Contains(b.BesetzungspostenId) && b.BeendetDurchId == null).ToListAsync(abbruch))
             .Where(b => mitglieder.Contains(b.PersonId)).ToLookup(b => b.BesetzungspostenId);
         var namen = await NamenAsync(besetzt.SelectMany(g => g).Select(b => b.PersonId).ToHashSet(), abbruch);
+        var stuecke = await Werkbesetzung.AbschnittstitelAsync(db, besetzt.SelectMany(g => g).Select(b => b.ProbenabschnittId).OfType<Guid>().Distinct().ToList(), abbruch);
         var antworten = terminId is { } t ? await Rueckmeldungen.LetzteAsync(db, [t], abbruch) : [];
         return posten.OrderBy(p => p.Name, StringComparer.CurrentCulture).Select(p => new Postenzeile(p.Id, p.Name, besetzt[p.Id]
             .Select(b => new Besetzungszeile(b.Id, b.PersonId, namen.GetValueOrDefault(b.PersonId, "?"), b.Art,
-                antworten.GetValueOrDefault((terminId ?? Guid.Empty, b.PersonId))?.Antwort == Antwort.Absage))
-            .OrderBy(b => b.Art).ThenBy(b => b.Name, StringComparer.CurrentCulture).ToList())).ToList();
+                antworten.GetValueOrDefault((terminId ?? Guid.Empty, b.PersonId))?.Antwort == Antwort.Absage, b.ProbenabschnittId is { } a ? stuecke[a] : null))
+            .OrderBy(b => b.Art).ThenBy(b => b.Name, StringComparer.CurrentCulture).ToList(), p.Mindestzahl, p.Wunschzahl)).ToList();
     }
 
     private async Task<List<Abschnittzeile>> AbschnitteAsync(Guid einheitId, CancellationToken abbruch)
@@ -398,7 +444,9 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var ids = abschnitte.Select(a => a.Id).ToList();
         var posten = await Werkbesetzung.PostenJeAbschnittAsync(db, ids, abbruch);
         var titel = await Werkbesetzung.AbschnittstitelAsync(db, ids, abbruch);
-        return abschnitte.Select(a => new Abschnittzeile(a.Id, titel[a.Id], posten[a.Id].ToHashSet(), a.Titel is null)).ToList();
+        var bedarf = (await db.Q<Abschnittsposten>().AsNoTracking().Where(x => ids.Contains(x.ProbenabschnittId) && x.BeendetDurchId == null && x.Mindestzahl != null).ToListAsync(abbruch)).ToLookup(x => x.ProbenabschnittId);
+        return abschnitte.Select(a => new Abschnittzeile(a.Id, titel[a.Id], posten[a.Id].ToHashSet(), a.Titel is null,
+            bedarf[a.Id].ToDictionary(x => x.BesetzungspostenId, x => (x.Mindestzahl!.Value, x.Wunschzahl)))).ToList();
     }
 
     private async Task<Dictionary<Guid, string>> NamenAsync(IReadOnlyCollection<Guid> ids, CancellationToken abbruch) =>

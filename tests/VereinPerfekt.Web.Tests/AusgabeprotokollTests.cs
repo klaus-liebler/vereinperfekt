@@ -11,6 +11,7 @@ public partial class AusgabeprotokollTests
     /// <summary>Dateien ohne Personendaten oder für die Person selbst, die nicht über die beiden Helfer laufen: Datei → Anzahl, mit Grund.</summary>
     private static readonly Dictionary<string, int> Ausnahmen = new(StringComparer.Ordinal)
     {
+        ["Antwortschnittstelle.cs"] = 3,   // eigener Termin als Kalenderdatei über den Antwort-Link, sonst nur kurze Meldungen an den Service Worker
         ["Einlassschnittstelle.cs"] = 1,   // eigene Eintrittskarten der Käuferin, öffentlicher Link mit Code
         ["Kalenderdateien.cs"] = 1,         // eigenes Kalender-Abo
         ["Liveschnittstelle.cs"] = 2,       // Live-Seite und öffentlicher Stand ohne Personendaten

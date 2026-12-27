@@ -328,6 +328,13 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 $"Der Termin am {Tag(alt.Datum)} um {alt.Beginn:HH:mm} Uhr ist jetzt am {Tag(datum)}, {beginn:HH:mm}–{ende:HH:mm} Uhr{(raum is null ? "" : $", {raum}")}."
                 + (Hinweis(hinweis) is { } h ? $"\n\n{h}" : ""), abbruch);
         }, v => v.Schluessel == schluessel, datum, datum, trotzBelegung, () => Task.FromResult(NaechsteSchritte.Mit("Der Termin ist geändert.")), abbruch);
+                var id = await db.Q<Gruppentermin>().Where(g => (g.Id == schluessel.Id && schluessel.Plantag == null) || (g.RegelterminId == schluessel.Id && g.Datum == schluessel.Plantag)).Select(g => g.Id).FirstOrDefaultAsync(abbruch);
+        // Zusagen galten dem alten Zeitpunkt
+        if ((alt.Datum != datum || alt.Beginn != beginn) && await db.Q<Einladung>().AnyAsync(e => e.GruppenterminId == id, abbruch))
+        {
+            folge = folge with { Schritte = [new Folgeschritt("Neu fragen, wer kommt", $"training/zusagen/{alt.EinheitId}/{schluessel}", true), .. folge.Schritte] };
+        }
+
         return folge with { Meldung = $"{folge.Meldung} {wer}" };
     }
 

@@ -13,6 +13,7 @@
 <Seitenkopf Titel="@Titel" Zurueck="training" ZurueckText="Training und Proben" Unterzeile="@(ansicht is null ? null : ansicht.Termin.Datum.ToString("dddd, d. MMMM yyyy", Kultur))">
     @if (ansicht is { Aendern.Erlaubt: true, Termin: { } t })
     {
+        @if (probe is { } p) { <a href="@($"training/zusagen/{p.EinheitId}/{t.Schluessel}")">Zusagen und Besetzung</a> }
         @if (t.FaelltAus)
         {
             <Dialogfenster Knopf="Findet doch statt" Klasse="knopf" Offen="@(fehler is not null && Aktion == "statt")">
@@ -82,6 +83,11 @@
         {
             <dt>Barrierefreiheit</dt>
             <dd>@r.Barrierefreiheit@(r.Hinweise.Count > 0 ? $". {string.Join(". ", r.Hinweise)}" : "")</dd>
+        }
+        @if (probe is { Eigene.Count: > 0 } meine)
+        {
+            <dt>Meine Besetzung</dt>
+            <dd>@string.Join(", ", meine.Eigene.Select(e => $"{e.Posten}{(e.Art switch { Besetzungsart.Zweitbesetzung => " (Zweitbesetzung)", Besetzungsart.KannUebernehmen => " (kann übernehmen)", _ => "" })}{(e.Stueck is { } s ? $", nur {s}" : "")}"))</dd>
         }
         @if (a.Vertretung is { } wer)
         {

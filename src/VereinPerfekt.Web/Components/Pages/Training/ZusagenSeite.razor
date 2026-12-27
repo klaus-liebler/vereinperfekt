@@ -1,0 +1,124 @@
+@page "/training/zusagen/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using CorePerfect.Ressourcen
+@using VereinPerfekt.Application.Termine
+@inject ZusagenDienst Dienst
+
+@* Einladen zu Proben und Aufführungen und Besetzung über mehrere Termine (UC-710, FA-719); nur für die Leitung. *@
+<PageTitle>@Titel – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe">
+    @if (a is not null) { <a href="training/besetzung/@Id">Besetzung und Bedarf</a> }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+
+@if (a is { } x)
+{
+    <Abschnitt Titel="Termine" Kennung="termine" Hinweis="Termine anhaken und einladen. Alle bekommen einen persönlichen Link und antworten mit einem Klick, ohne Anmeldung.">
+        <Datentabelle Bezeichnung="Termine" Zeilen="x.Termine" Schluessel="z => z.Ziel.Kennung" Kennung="t" Ausgabename="@($"Zusagen {x.Gruppe}")" Leer="@($"In den nächsten {ZusagenDienst.Vorschautage} Tagen steht nichts an.")" Aktionen="Einladeaktion">
+            <Spalten>
+                <Spalte Titel="Termin" Wert="z => z.Ziel.BeginntAm" Text="@(z => $"{z.Ziel.Titel}, {z.Ziel.Kurz}")" Haupt Filterbar="false" Context="z"><a href="@Link(z)">@z.Ziel.Datum.ToString("ddd, dd.MM.")</a> <small>@(z.Ziel.Beginn is { } u ? $"{u:HH:mm} Uhr" : "")</small></Spalte>
+                <Spalte Titel="Was" Wert="z => z.Ziel.Titel" Filterbar />
+                <Spalte Titel="Einladung" Wert="z => Stand(z)" Context="z"><span class="status @(z.Eingeladen ? "ok" : null)">@Stand(z)</span></Spalte>
+                <Spalte Titel="Dabei" Wert="z => z.Zugesagt" Zahl />
+                <Spalte Titel="Offen" Wert="z => z.Offen" Zahl />
+                <Spalte Titel="Abgesagt" Wert="z => z.Abgesagt" Zahl />
+                <Spalte Titel="Besetzung" Wert="z => Besetzung(z)" Context="z">@if (z.Stufen.Count > 0) { <span class="status @(z.Fehlt > 0 ? "offen" : "ok")">@Besetzung(z)</span> }</Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
+
+    @if (x.Posten.Count > 0 && x.Termine.Count > 0)
+    {
+        <Abschnitt Titel="Ist alles besetzt?" Kennung="plan" Hinweis="@(x.Zusagepflicht ? "Gezählt wird, wer zugesagt hat. Bei mehreren Stücken steht hier das schlechteste Ergebnis." : "In Proben zählen alle als dabei, die nicht abgesagt haben, in Aufführungen nur, wer zusagt. Bei mehreren Stücken steht hier das schlechteste Ergebnis.")">
+            <div class="rollbar" tabindex="0" role="region" aria-label="Besetzung je Termin, seitlich verschiebbar">
+                <table class="besetzungsplan">
+                    <thead><tr><th scope="col">@x.Begriffe.Postenliste</th>@foreach (var z in x.Termine.Take(Spalten)) { <th scope="col"><a href="@Link(z)" aria-label="@($"{z.Ziel.Titel}, {z.Ziel.Kurz}")">@z.Ziel.Datum.ToString("dd.MM.")</a></th> }</tr></thead>
+                    <tbody>
+                        @foreach (var p in x.Posten)
+                        {
+                            <tr><th scope="row">@p.Name</th>@foreach (var z in x.Termine.Take(Spalten)) { <td>@if (z.Stufen.TryGetValue(p.Id, out var s)) { <span class="status @(s == Bedarfsstufe.Gut ? "ok" : "offen")">@TerminzusagenSeite.Stufe(s)</span> } else { <span>nicht gebraucht</span> }</td> }</tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (x.Termine.Count > Spalten) { <p class="fussnote">Gezeigt sind die nächsten @Spalten Termine.</p> }
+        </Abschnitt>
+    }
+
+    <Abschnitt Titel="Von selbst einladen" Kennung="automatik">
+        <Aktionen>
+            <Dialogfenster Knopf="Ändern" Titel="Von selbst einladen" BeimOeffnen="() => vorher = x.Vorher">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.VorherSetzenAsync(Id, vorher))" @onsubmit:preventDefault>
+                    <label>Tage vor jeder Probe (leer = nur von Hand) <input type="number" min="1" max="60" @bind="vorher" /></label>
+                    <button type="submit">Speichern</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            <p>@(x.Vorher is { } v ? $"Die Einladung zu jeder Probe geht {(v == 1 ? "einen Tag" : $"{v} Tage")} vorher von selbst hinaus." : "Zurzeit laden Sie von Hand ein.") Zu Aufführungen laden Sie immer selbst ein. @(x.Zusagepflicht ? "Wer nicht antwortet, wird einmal erinnert." : "Zu Proben sind alle dabei, bis sie absagen; erinnert wird deshalb nur an Aufführungen.")</p>
+        </ChildContent>
+    </Abschnitt>
+
+    @if (gewaehlt is { } g)
+    {
+        var schon = g.Count(z => z.Eingeladen);
+        <Dialogfenster Titel="@(g.Count == 1 ? $"Einladen: {g[0].Ziel.Titel}, {g[0].Ziel.Kurz}" : $"Zu {g.Count} Terminen einladen")" Offen Geschlossen="() => gewaehlt = null">
+            <form class="formular" @onsubmit="() => EinladenAsync(g, schon > 0)" @onsubmit:preventDefault>
+                @if (schon > 0) { <p class="hinweis">@(schon == 1 ? "Zu einem dieser Termine" : $"Zu {schon} dieser Termine") ist schon eingeladen. Alle werden neu gefragt; bisherige Antworten gelten dann als offen.</p> }
+                <label>Antwort erbeten bis <input type="date" required @bind="bis" /></label>
+                <label>Nachricht (freiwillig) <textarea rows="3" maxlength="2000" @bind="text"></textarea></label>
+                <button type="submit">@(schon > 0 ? "Neu fragen" : "Einladen")</button>
+            </form>
+        </Dialogfenster>
+    }
+}
+
+@code {
+    private const int Spalten = 12;
+
+    private ZusagenAnsicht? a;
+    private IReadOnlyList<Zusagenzeile>? gewaehlt;
+    private int? vorher;
+    private DateOnly bis;
+    private string? text;
+
+    private string Titel => a is null ? "Einladen und Zusagen" : $"Einladen und Zusagen {a.Gruppe}";
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task LadenAsync() => a = await Dienst.AnsichtAsync(Id);
+
+    private RenderFragment<Tabellenauswahl<Zusagenzeile>> Einladeaktion => w =>
+        @<button type="button" class="leise" @onclick="() => Oeffnen(w.Zeilen)">Einladen</button>;
+
+    private void Oeffnen(IReadOnlyList<Zusagenzeile> zeilen)
+    {
+        if (zeilen.Count > 0)
+        {
+            var frueh = zeilen.Min(z => z.Ziel.Datum);
+            (gewaehlt, bis) = (zeilen, frueh > Dienst.Heute ? frueh.AddDays(-1) : frueh);
+        }
+    }
+
+    private async Task EinladenAsync(IReadOnlyList<Zusagenzeile> zeilen, bool neu)
+    {
+        if (await AusfuehrenAsync(() => Dienst.EinladenAsync(Id, zeilen.Select(z => z.Ziel.Schluesseltext).ToList(), text, bis, neu)))
+        {
+            (gewaehlt, text) = (null, null);
+        }
+    }
+
+    private string Link(Zusagenzeile z) => $"training/zusagen/{Id}/{z.Ziel.Schluesseltext}";
+
+    private static string Stand(Zusagenzeile z) => z.AntwortBis is { } b ? $"eingeladen, Antwort bis {b:dd.MM.}" : "noch nicht eingeladen";
+
+    private static string? Besetzung(Zusagenzeile z) => z.Stufen.Count == 0 ? null : z.Fehlt switch
+    {
+        0 => z.Stufen.Values.Any(s => s == Bedarfsstufe.Knapp) ? "knapp besetzt" : "gut besetzt",
+        1 => "1 Lücke",
+        var n => $"{n} Lücken",
+    };
+}

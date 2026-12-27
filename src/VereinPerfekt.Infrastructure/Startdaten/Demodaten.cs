@@ -1391,6 +1391,30 @@ public static class Demodaten
             }, eingetragen)));
         }
 
+        // Tischtennis: nächster Termin mit Einladung; am Zählgerät fehlt jemand, Ute kann einspringen (UC-712)
+        var (anna, ute, elif) = (tischtennisspieler[0], tischtennisspieler[1], tischtennisspieler[2]);
+        var eingeteilt = V(db, "Besetzung eingetragen", Zeitpunkt(tag.AddDays(-20)), gefragt);
+        Guid Posten(string name, int mindestens, int? wunsch, params (Guid Person, Besetzungsart Art)[] wer)
+        {
+            var p = Neu(new Besetzungsposten { EinheitId = tischtennis, Name = name, Mindestzahl = mindestens, Wunschzahl = wunsch }, eingeteilt);
+            db.Add(p);
+            db.AddRange(wer.Select(w => Neu(new Domain.Termine.Besetzung { BesetzungspostenId = p.Id, PersonId = w.Person, Art = w.Art }, eingeteilt)));
+            return p.Id;
+        }
+
+        Posten("Einzel", 2, 3, (anna, Besetzungsart.Erstbesetzung), (ute, Besetzungsart.Erstbesetzung), (gefragt, Besetzungsart.Erstbesetzung));
+        Posten("Zählgerät", 1, null, (elif, Besetzungsart.Erstbesetzung), (ute, Besetzungsart.KannUebernehmen));
+        var naechstes = Neu(new Gruppentermin { RegelterminId = tischtennistraining, Datum = tag.AddDays(4) }, eingeteilt);
+        var einladung = new Einladung { GruppenterminId = naechstes.Id, EinheitId = tischtennis, AntwortBis = tag.AddDays(3), Text = "Wir spielen gegen die Gäste aus Wiesenau. Bitte sagt kurz Bescheid." };
+        einladung.Durch(V(db, "Zu Terminen eingeladen", Zeitpunkt(tag.AddDays(-2)), gefragt));
+        db.AddRange(naechstes, einladung);
+        foreach (var (person, antwort) in new[] { (ute, Antwort.Zusage), (gefragt, Antwort.Zusage), (elif, Antwort.Absage) })
+        {
+            var r = new Rueckmeldung { GruppenterminId = naechstes.Id, PersonId = person, Antwort = antwort };
+            r.Durch(V(db, "Rückmeldung zu einem Termin", Zeitpunkt(tag.AddDays(-1)), person));
+            db.Add(r);
+        }
+
         // Offene Anfrage: Wer vertritt das Inklusionsteam in gut zwei Wochen?
         var anfrage = V(db, "Vertretung angefragt", Zeitpunkt(tag.AddDays(-1)), teamleitung);
         var gesucht = Neu(new Gruppentermin { RegelterminId = team, Datum = ausfall.AddDays(14) }, anfrage);

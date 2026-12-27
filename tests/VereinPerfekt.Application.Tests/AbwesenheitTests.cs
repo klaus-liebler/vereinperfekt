@@ -37,8 +37,8 @@ public class AbwesenheitTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var veranstaltungen = new VeranstaltungsDienst(db, wer, zeit, turniere, post);
         var aufgaben = new AufgabenDienst(db, wer, zeit, veranstaltungen, post);
         var vertretung = new VertretungDienst(db, wer, zeit, turniere, post);
-        var heute = new HeuteDienst(db, wer, zeit, auswaerts, t.Dienst(db, ich, Start), null!, aufgaben, null!);
-        return new(ich, new(db, wer, zeit, heute, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), new(db, wer, zeit, veranstaltungen, auswaerts, post), aufgaben, vertretung, post), vertretung, aufgaben, heute);
+        var heute = new HeuteDienst(db, wer, zeit, auswaerts, t.Dienst(db, ich, Start), null!, aufgaben, null!, post);
+        return new(ich, new(db, wer, zeit, heute, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), new(db, wer, zeit, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), turniere, post), new(db, wer, zeit, veranstaltungen, auswaerts, post), aufgaben, vertretung, post), vertretung, aufgaben, heute);
     }
 
     private static async Task<string?> GrundcodeAsync(Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode;

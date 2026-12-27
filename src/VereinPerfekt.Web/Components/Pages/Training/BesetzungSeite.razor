@@ -9,7 +9,7 @@
 @* Rollen, Stimmen oder Positionen einer Gruppe und worin sie vorkommen (UC-705); nur für die Leitung. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe">
-    @if (a is not null) { <a href="training/gruppe/@Id">Anwesenheit</a> }
+    @if (a is not null) { <a href="training/zusagen/@Id">Einladen und Zusagen</a> <a href="training/gruppe/@Id">Anwesenheit</a> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
@@ -32,11 +32,14 @@
                     <Spalte Titel="Name" Wert="p => p.Name" Haupt />
                     <Spalte Titel="Besetzung" Wert="p => Namen(p, Besetzungsart.Erstbesetzung)" Vertraulich />
                     <Spalte Titel="Zweitbesetzung" Wert="p => Namen(p, Besetzungsart.Zweitbesetzung)" Vertraulich />
-                    <Spalte Titel="Stand" Wert="p => Stand(p)" Context="p"><span class="status @(p.Personen.Count > 0 ? "ok" : "offen")">@Stand(p)</span></Spalte>
+                    <Spalte Titel="Kann übernehmen" Wert="p => Namen(p, Besetzungsart.KannUebernehmen)" Vertraulich />
+                    <Spalte Titel="Bedarf" Wert="p => p.Mindestzahl" Context="p">@Bedarf(p.Mindestzahl, p.Wunschzahl)</Spalte>
+                    <Spalte Titel="Stand" Wert="p => Stand(p)" Context="p"><span class="status @(p.Offen ? "offen" : "ok")">@Stand(p)</span></Spalte>
                     <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
                         <Aktionsmenue Beschriftung="@($"Aktionen für {p.Name}")">
-                            <button type="button" @onclick="() => { (dialog, person, zweit) = (p, null, p.Personen.Count > 0); }">Besetzen</button>
-                            @foreach (var y in p.Personen) { <button type="button" @key="y.Id" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(y.Id))">@y.Name herausnehmen</button> }
+                            <button type="button" @onclick="() => { (dialog, person, fuer, art) = (p, null, null, p.Offen ? Besetzungsart.Erstbesetzung : Besetzungsart.Zweitbesetzung); }">Besetzen</button>
+                            <button type="button" @onclick="() => { (bedarf, fuer, mindestens, wunsch) = (p, null, p.Mindestzahl, p.Wunschzahl); }">Bedarf festlegen</button>
+                            @foreach (var y in p.Personen) { <button type="button" @key="y.Id" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(y.Id))">@y.Name herausnehmen@(y.Stueck is { } nur ? $" ({nur})" : "")</button> }
                             <button type="button" data-coreperfect-rueckfrage="Die Besetzung verschwindet mit; geplante Termine laden dafür niemanden mehr ein." @onclick="() => AusfuehrenAsync(() => Dienst.PostenStreichenAsync(p.Id))">Streichen</button>
                         </Aktionsmenue>
                     </Spalte>
@@ -75,8 +78,27 @@
         <Dialogfenster @key="d.Id" Titel="@($"{d.Name} besetzen")" Offen Geschlossen="() => dialog = null">
             <form class="formular" @onsubmit="() => BesetzenAsync(d.Id)" @onsubmit:preventDefault>
                 <Auswahlfeld Bezeichnung="Person" Eintraege="x.Mitglieder.ZurAuswahl()" @bind-Wert="person" Pflicht />
-                <label class="auswahl"><input type="checkbox" @bind="zweit" /> als Zweitbesetzung</label>
+                <label>Als
+                    <select @bind="art">
+                        <option value="@Besetzungsart.Erstbesetzung">Erstbesetzung</option>
+                        <option value="@Besetzungsart.Zweitbesetzung">Zweitbesetzung</option>
+                        <option value="@Besetzungsart.KannUebernehmen">kann übernehmen, wenn jemand fehlt</option>
+                    </select>
+                </label>
+                @if (x.Abschnitte.Count > 0) { @Geltung(x.Abschnitte) }
                 <button type="submit">Besetzen</button>
+            </form>
+        </Dialogfenster>
+    }
+    @if (bedarf is { } bed)
+    {
+        var teile = x.Abschnitte.Where(s => !s.GanzesWerk && s.Posten.Contains(bed.Id)).ToList();
+        <Dialogfenster @key="@($"bedarf-{bed.Id}")" Titel="@($"{bed.Name}: Bedarf")" Offen Geschlossen="() => bedarf = null">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BedarfSetzenAsync(bed.Id, mindestens, wunsch, fuer))" @onsubmit:preventDefault>
+                @if (teile.Count > 0) { @Geltung(teile) }
+                <label>Mindestens @(fuer is null ? "" : "(leer = wie allgemein)") <input type="number" min="0" max="200" @bind="mindestens" /></label>
+                <label>Gut besetzt ab (freiwillig) <input type="number" min="1" max="200" @bind="wunsch" /></label>
+                <button type="submit">Speichern</button>
             </form>
         </Dialogfenster>
     }
@@ -103,7 +125,10 @@
     private Abschnittzeile? abschnitt;
     private HashSet<Guid> gewaehlt = [];
     private Guid? person;
-    private bool zweit;
+    private Besetzungsart art = Besetzungsart.Erstbesetzung;
+    private Postenzeile? bedarf;
+    private Guid? fuer;
+    private int? mindestens, wunsch;
     private string? namen, titel;
 
     private string Titel => a is null ? "Besetzung" : $"Besetzung {a.Gruppe}";
@@ -135,12 +160,23 @@
     }
 
     private Task BesetzenAsync(Guid posten) => AusfuehrenAsync(() => person is { } p
-        ? Dienst.BesetzenAsync(posten, p, zweit ? Besetzungsart.Zweitbesetzung : Besetzungsart.Erstbesetzung)
+        ? Dienst.BesetzenAsync(posten, p, art, abschnittId: fuer)
         : throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte eine Person wählen."));
 
-    private static IEnumerable<string> Namen(Postenzeile p, Besetzungsart art) => p.Personen.Where(y => y.Art == art).Select(y => y.Name);
+    private static IEnumerable<string> Namen(Postenzeile p, Besetzungsart art) => p.Personen.Where(y => y.Art == art).Select(y => y.Stueck is { } s ? $"{y.Name} ({s})" : y.Name);
 
-    private static string Stand(Postenzeile p) => p.Personen.Count > 0 ? "besetzt" : "nicht besetzt";
+    private static string Stand(Postenzeile p) => p.Offen ? "nicht besetzt" : "besetzt";
+
+    private static string Bedarf(int mindestens, int? wunsch) => $"mindestens {mindestens}{(wunsch is { } w ? $", gut ab {w}" : "")}";
+
+    /// <summary>Allgemein oder nur für ein Stück oder eine Szene.</summary>
+    private RenderFragment Geltung(IEnumerable<Abschnittzeile> auswahl) =>
+        @<label>Gilt für
+            <select @bind="fuer">
+                <option value="">alles</option>
+                @foreach (var s in auswahl) { <option value="@s.Id">nur @s.Titel</option> }
+            </select>
+        </label>;
 
     private static IEnumerable<string> Vorkommend(BesetzungAnsicht a, Abschnittzeile s) => s.Posten.Count == 0 ? ["ganze Gruppe"] : a.Posten.Where(p => s.Posten.Contains(p.Id)).Select(p => p.Name);
 }

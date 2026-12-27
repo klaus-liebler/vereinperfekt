@@ -10,7 +10,7 @@
 @* Anwesenheit einer Gruppe, nur für die Leitung (FA-703, FA-707): alphabetisch, keine Rangfolge. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe" Unterzeile="@(a is null ? null : $"{a.Termine} {(a.Termine == 1 ? "Termin" : "Termine")} mit eingetragener Anwesenheit; das sieht nur die Leitung")">
-    @if (a is not null) { <a href="training/besetzung/@Id">Besetzung und Probenplan</a> }
+    @if (a is not null) { <a href="training/zusagen/@Id">Einladen und Zusagen</a> <a href="training/besetzung/@Id">Besetzung und Probenplan</a> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />

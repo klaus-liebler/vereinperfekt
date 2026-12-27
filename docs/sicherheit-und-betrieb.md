@@ -43,9 +43,9 @@ Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Reposit
 |---|---|---|
 | WK-201 | ⚠️ | `UseHsts` nur ohne Pfad-Basis; unter einem Pfad bleibt es dem Webserver überlassen, die Kit-Vorlage setzt es nicht |
 | WK-202 | ✅ | `UseSicherheitsheader` aus coreperfect, Tests gegen Inline-Skripte |
-| WK-203 | ✅ | `Abrufgrenzen` mit eigenen Grenzen für Formulare, Geräte vor Ort und Live-Seiten; ein Test meldet Seiten ohne Grenze |
+| WK-203 | ✅ | `Abrufgrenzen` mit eigenen Grenzen für Formulare, Geräte und Antwort-Links vor Ort und Live-Seiten; ein Test meldet Seiten ohne Grenze |
 | WK-204 | ✅ | coreperfect |
-| WK-205 | ⚠️ | EF Core durchgehend; die Schnittstellen für Feld, Regie, Einlass und Antrag schalten Antiforgery bewusst ab (Code im Link statt Sitzung) |
+| WK-205 | ⚠️ | EF Core durchgehend; die Schnittstellen für Feld, Regie, Einlass, Antrag und Antwort-Link schalten Antiforgery bewusst ab (Code im Link statt Sitzung) |
 | WK-206 | ✅ | Dateisignatur, CSV ohne Formeln, CAMT ohne DTD |
 | WK-207 | ⚠️ | Proxy-Vorlage mit Größenlimit; TLS-Block kommt vom vorhandenen Server |
 

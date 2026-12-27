@@ -129,7 +129,7 @@ public class FremdergebnisTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         // Ligaspiele der Mannschaft des Kindes stehen im Kalender, fremde Spiele nicht
         var (_, kerstin) = await AlsAsync(db, "kerstin.overbeck");
         var (wer, zeit) = (new FesteAusfuehrung(kerstin), new FesteZeit(new DateTimeOffset(Testdatenbank.Turniertag.ToDateTime(new(9, 0)), TimeSpan.Zero)));
-        var heute = new HeuteDienst(db, wer, zeit, t.Auswaerts(db, kerstin), t.Dienst(db, kerstin, Testdatenbank.Turniertag), null!, null!, null!);
+        var heute = new HeuteDienst(db, wer, zeit, t.Auswaerts(db, kerstin), t.Dienst(db, kerstin, Testdatenbank.Turniertag), null!, null!, null!, new(db, wer, zeit));
         (await heute.TermineAsync(kerstin, Testdatenbank.Turniertag, Testdatenbank.Turniertag.AddDays(20), A)).Where(x => x.Art == Terminart.Ligaspiel)
             .Select(x => (x.Titel, x.AntwortFehlt)).ShouldBe([("SC26 Greven – SG Brückenhain", false)]);
         await jonas.EntfernenAsync(await LigaAsync(db), A);

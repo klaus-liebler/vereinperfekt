@@ -55,6 +55,7 @@
                     {
                         <Aktionsmenue Beschriftung="@($"Aktionen für {r.Gruppe}, {r.Angaben.Wochentag}")">
                             <a href="@($"training/regeltermin/{r.Id}")">Ändern oder beenden</a>
+                            <a href="@($"training/zusagen/{r.EinheitId}")">Einladen und Zusagen</a>
                             <a href="@($"training/gruppe/{r.EinheitId}")">Anwesenheit</a>
                         </Aktionsmenue>
                     }

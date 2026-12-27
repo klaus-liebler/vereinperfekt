@@ -36,6 +36,9 @@ public enum Terminart
     /// <summary>Fest oder Feier mit Einladung (Modul 14).</summary>
     Veranstaltung,
 
+    /// <summary>Konzert oder Vorstellung mit Einladung (UC-710).</summary>
+    Auffuehrung,
+
     /// <summary>Spiel in einer Liga, die ein anderer führt (Modul 11).</summary>
     Ligaspiel,
 }
@@ -65,7 +68,7 @@ public sealed record HeuteAnsicht(string Vorname, DateOnly Heute, IReadOnlyList<
 /// entstehen aus Auswärtsturnieren, eigenen Turnieren und den Regel- und Zusatzterminen der Gruppen (Modul 7).
 /// </summary>
 public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, AuswaertsDienst auswaerts, MitgliederDienst mitglieder,
-    FundbueroDienst fundbuero, AufgabenDienst aufgabenDienst, Finanzen.AbrechnungsDienst abrechnungen)
+    FundbueroDienst fundbuero, AufgabenDienst aufgabenDienst, Finanzen.AbrechnungsDienst abrechnungen, Postausgang postausgang)
 {
     /// <summary>So weit schaut die Startseite voraus.</summary>
     public const int Vorschautage = 60;
@@ -110,7 +113,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var termine = einladungen.Select(x =>
         {
             var (a, v) = (x.t, x.v);
-            var offen = auswaerts.RueckmeldungOffen(new Einladung(a, v, string.Empty));
+            var offen = auswaerts.RueckmeldungOffen(new Auswaertseinladung(a, v, string.Empty));
             var personen = mitgliedschaften.Where(m => m.EinheitId == v.EinheitId).Select(m => m.PersonId).Distinct()
                 .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person,
                     antworten.TryGetValue((a.Id, p), out var antwort) ? antwort : null, offen.Erlaubt && vertreten.Contains(p)))
@@ -156,9 +159,9 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             .Select(x => new Termin(x.s.Id, Terminart.Schicht, $"Helfen: {x.s.Titel}", x.v.Name, x.v.Datum.AddDays(x.s.Tagversatz), x.s.Beginn, x.s.Ort ?? x.v.Ort, null, null,
                 Freigabe.Nein("KEINE_RUECKMELDUNG", "Austragen können Sie sich im Schichtplan der Veranstaltung."), SchichtDienst.Link(x.v.Id),
                 x.Personen.Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, Antwort.Zusage, false)).OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), x.s.Ende)));
-        var feste = (await (from e in db.Q<Veranstaltungseinladung>().AsNoTracking()
+        var feste = (await (from e in db.Q<Einladung>().AsNoTracking()
                             join v in db.Q<Veranstaltung>().AsNoTracking() on e.VeranstaltungId equals v.Id
-                            where v.BeendetDurchId == null && v.Datum >= von && v.Datum <= bis && meineEinheiten.Contains(e.EinheitId)
+                            where v.BeendetDurchId == null && v.Datum >= von && v.Datum <= bis && meineEinheiten.Contains(e.EinheitId!.Value)
                             select new { e, v }).ToListAsync(abbruch)).GroupBy(x => x.v.Id).ToList();
         var zusagen = await EinladungsDienst.LetzteAsync(db, feste.Select(g => g.Key).ToList(), betroffen, abbruch);
         termine.AddRange(feste.Select(g =>
@@ -170,6 +173,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                     .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, zusagen.GetValueOrDefault((v.Id, p))?.Antwort, v.Datum >= Heute && vertreten.Contains(p)))
                     .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList());
         }));
+        termine.AddRange(await AuffuehrungenAsync(person, von, bis, betroffen, vertreten, mitgliedschaften.Select(m => (m.PersonId, m.EinheitId)).ToList(), vornamen, geleitet, abbruch));
         var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
         var bezeichnung = profil.Vorlage.Regeltermin;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
@@ -202,6 +206,46 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         return termine.Select(t => t with { Feiertag = profil.Feiertag(t.Datum) }).OrderBy(t => t.Datum).ThenBy(t => t.Beginn).ThenBy(t => t.Titel, StringComparer.CurrentCulture).ToList();
     }
 
+    /// <summary>Aufführungen, zu denen eine eigene Gruppe oder jemand als Aushilfe eingeladen ist.</summary>
+    private async Task<List<Termin>> AuffuehrungenAsync(Guid person, DateOnly von, DateOnly bis, List<Guid> betroffen, HashSet<Guid> vertreten, List<(Guid PersonId, Guid EinheitId)> mitgliedschaften,
+        Dictionary<Guid, string> vornamen, List<Guid> geleitet, CancellationToken abbruch)
+    {
+        var einheiten = mitgliedschaften.Select(m => m.EinheitId).Concat(geleitet).ToHashSet();
+        var einladungen = await (from e in db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang)
+                                 join p in db.Q<Programmpunkt>() on e.ProgrammpunktId equals p.Id
+                                 join v in db.Q<Veranstaltung>() on p.VeranstaltungId equals v.Id
+                                 where v.Datum >= von && v.Datum <= bis && ((e.EinheitId != null && einheiten.Contains(e.EinheitId.Value)) || (e.PersonId != null && betroffen.Contains(e.PersonId.Value)))
+                                 select e).ToListAsync(abbruch);
+        var ziele = await Einladungsziele.FuerAsync(db, Heute, einladungen, abbruch);
+        var antworten = await Rueckmeldungen.LetzteJeZielAsync(db, einladungen.Select(e => e.ProgrammpunktId!.Value).Distinct().ToList(), abbruch);
+        var termine = new List<Termin>();
+        foreach (var punkt in einladungen.Where(e => ziele.ContainsKey(e.Id)).GroupBy(e => e.ProgrammpunktId!.Value))
+        {
+            var z = ziele[punkt.First().Id];
+            var personen = new HashSet<Guid>();
+            foreach (var e in punkt)
+            {
+                personen.UnionWith(e.PersonId is { } aushilfe ? [aushilfe]
+                    : (await Einladungsziele.EingeladeneAsync(db, Heute, ziele[e.Id], abbruch)).Intersect(mitgliedschaften.Where(m => m.EinheitId == e.EinheitId).Select(m => m.PersonId)));
+            }
+
+            var leitet = punkt.Any(e => geleitet.Contains(ziele[e.Id].EinheitId));
+            if (personen.Count == 0 && !leitet)
+            {
+                continue;   // nach der Programmfolge nicht gebraucht
+            }
+
+            var offen = z.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", z.Ausfall)
+                : Vereinszeit.Lokal(zeit.GetUtcNow()) >= z.BeginntAm ? Freigabe.Nein("BEGONNEN", "Der Termin hat schon begonnen.") : Freigabe.Ja;
+            termine.Add(new Termin(punkt.Key, Terminart.Auffuehrung, z.Titel, string.Join(", ", punkt.Select(e => ziele[e.Id].Gruppe).Distinct().Order(StringComparer.CurrentCulture)), z.Datum, z.Beginn, z.Ort, null,
+                Domain.Karten.Kartenregeln.Beginn(punkt.OrderByDescending(e => e.Vorgang.Zeitpunkt).First().AntwortBis, new(23, 59)), offen, leitet ? AntwortDienst.Seite(ziele[punkt.First(e => geleitet.Contains(ziele[e.Id].EinheitId)).Id]) : z.Link,
+                personen.Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, antworten.GetValueOrDefault((punkt.Key, p))?.Antwort, offen.Erlaubt && (vertreten.Contains(p) || p == person)))
+                    .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), z.Ende, z.Ausfall, Geleitet: leitet));
+        }
+
+        return termine;
+    }
+
     private async Task<IReadOnlyList<ZuTun>> AufgabenAsync(Guid ich, CancellationToken abbruch)
     {
         var aufgaben = new List<ZuTun>();
@@ -216,8 +260,13 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         }
 
         // Weiter weg als die Vorschau: sonst übersieht man die Einladung bis kurz vor dem Fest
-        aufgaben.AddRange((await TermineAsync(ich, Heute.AddDays(Vorschautage + 1), Heute.AddYears(1), abbruch)).Where(t => t.Art == Terminart.Veranstaltung && t.AntwortFehlt)
+        aufgaben.AddRange((await TermineAsync(ich, Heute.AddDays(Vorschautage + 1), Heute.AddYears(1), abbruch)).Where(t => t.Art is Terminart.Veranstaltung or Terminart.Auffuehrung && t.AntwortFehlt)
             .Select(t => new ZuTun($"Einladung: {t.Titel} am {t.Datum:dd.MM.}, bitte bis {Vereinszeit.Lokal(t.RueckmeldungBis!.Value):dd.MM.} antworten", t.Link)));
+
+        if (await postausgang.OhneGeraetAsync(ich, abbruch))
+        {
+            aufgaben.Add(new("Mitteilungen kommen auf keinem Gerät an; Einladungen kommen so lange als Mail", "mitteilungen"));
+        }
 
         // Gespeicherte Aufgaben (FA-1805); alles andere hier ist berechnet
         var gespeichert = (await aufgabenDienst.HeuteAsync(abbruch)).ToLookup(z => z.Weitergegeben && !z.Meine && !z.ImKorb && !z.InVertretung);

@@ -1,0 +1,145 @@
+@page "/antwort/{Code}"
+@layout Layout.LeeresLayout
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject AntwortDienst Dienst
+
+@* Antwort auf eine Einladung mit einem Klick, ohne Anmeldung (UC-711). Der Abruf ändert nichts; sofortantwort.js schickt das Formular ab (FA-714).
+   Statisch gerendert mit einfachen Formularen, damit es auch mit schlechtem Netz und ohne Skripte geht. *@
+<PageTitle>@Titel – VereinPerfekt</PageTitle>
+<HeadContent>
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    @if (Laden is { } l) { <meta http-equiv="refresh" content="@($"0;url={Pfad(l)}/termin.ics")" /> }
+</HeadContent>
+
+<div class="antwortseite" data-enhance-nav="false">
+@if (seite is null)
+{
+    <h1>Einladung</h1>
+    <p class="hinweis" role="alert">@fehler</p>
+    <p><a class="knopf" href="">Zu VereinPerfekt</a></p>
+}
+else if (Direkt is { } wunsch)
+{
+    <h1>@(wunsch == Antwort.Zusage ? "Ihre Zusage wird eingetragen" : "Ihre Absage wird eingetragen")</h1>
+    <p><strong>@seite.Termin.Ziel.Titel</strong><br />@seite.Termin.Ziel.Wann</p>
+    <form method="post" action="@($"{Pfad(seite.Termin)}/{Weg(wunsch)}")" data-coreperfect-sofort>
+        <input type="hidden" name="direkt" value="1" />
+        @if (K == "1") { <input type="hidden" name="kalender" value="1" /> }
+        <button type="submit" name="gedrueckt" value="1" class="gross">@(wunsch == Antwort.Zusage ? "Zusagen" : "Absagen")</button>
+    </form>
+    <p class="fussnote">Geht es nicht von selbst weiter, tippen Sie bitte auf die Schaltfläche.</p>
+    <script src="@Assets["_content/CorePerfect.Oberflaeche/sofortantwort.js"]" defer></script>
+}
+else
+{
+    <h1>@Titel</h1>
+    @if (Meldung is { } m) { <p class="@(m.Warnung ? "hinweis" : "antwortmeldung")" role="status">@m.Text</p> }
+    @Terminblock(seite.Termin)
+    @if (seite.Weitere.Count > 0)
+    {
+        <h2>Weitere Termine</h2>
+        @if (seite.Weitere.Append(seite.Termin).Count(t => t.Antwort is null && t.Antworten.Erlaubt) > 1)
+        {
+            <form method="post" action="@($"antwort/{Uri.EscapeDataString(Code)}/alle")"><button type="submit" class="leise">Allen offenen zusagen</button></form>
+        }
+        @foreach (var t in seite.Weitere) { @Terminblock(t) }
+    }
+    <p class="fussnote">Ihre Antwort können Sie bis zum Beginn über diesen Link ändern. Er gilt ohne Anmeldung; bitte nicht weitergeben. <a href="datenschutz">Datenschutz</a></p>
+}
+</div>
+
+@code {
+    private Antwortseite? seite;
+    private string? fehler;
+
+    [Parameter] public string Code { get; set; } = string.Empty;
+
+    /// <summary>Gewünschte Antwort aus dem Link in der Mail.</summary>
+    [SupplyParameterFromQuery(Name = "a")] private string? A { get; set; }
+
+    /// <summary>Kalenderdatei gleich mitladen.</summary>
+    [SupplyParameterFromQuery(Name = "k")] private string? K { get; set; }
+
+    /// <summary>Was gerade abgeschickt wurde.</summary>
+    [SupplyParameterFromQuery(Name = "w")] private string? W { get; set; }
+
+    [SupplyParameterFromQuery(Name = "t")] private string? T { get; set; }
+
+    private Antwort? Direkt => seite?.Termin.Antworten.Erlaubt != true ? null : A switch { "zusage" => Antwort.Zusage, "absage" => Antwort.Absage, _ => null };
+
+    private Antworttermin? Betroffen => seite is { } s ? s.Weitere.Append(s.Termin).FirstOrDefault(t => t.EinladungId.ToString("N") == T) : null;
+
+    private Antworttermin? Laden => K == "1" && W == "zusage" && Betroffen is { Antwort: Antwort.Zusage, Antworten.Erlaubt: true } t ? t : null;
+
+    private string Titel => seite?.Fuer is { } f ? $"Einladung für {f}" : "Einladung";
+
+    private (string Text, bool Warnung)? Meldung => (W, Betroffen) switch
+    {
+        ("zusage", { Zweifel: true }) or ("absage", { Zweifel: true }) => ("Es kamen kurz nacheinander eine Zusage und eine Absage an, vielleicht von einem Prüfprogramm Ihrer Mail. Bitte wählen Sie noch einmal.", true),
+        ("zusage", { Antwort: Antwort.Absage }) => ("Sie hatten schon abgesagt, dabei bleibt es. Kommen Sie doch? Dann tippen Sie bitte auf „Doch zusagen“.", true),
+        ("absage", { Antwort: Antwort.Zusage }) => ("Sie hatten schon zugesagt, dabei bleibt es. Kommen Sie nicht? Dann tippen Sie bitte auf „Doch absagen“.", true),
+        ("zusage", { Antwort: Antwort.Zusage }) => (Laden is null ? "Danke, Ihre Zusage ist eingetragen." : "Danke, Ihre Zusage ist eingetragen. Die Kalenderdatei wird geladen.", false),
+        ("absage", { Antwort: Antwort.Absage }) => ("Danke, Ihre Absage ist eingetragen.", false),
+        ("alle", _) => ("Danke, Ihre Zusagen sind eingetragen.", false),
+        ("hinweis", not null) => ("Danke, der Hinweis ist angekommen.", false),
+        ("fehler", _) => ("Das ging nicht. Hier steht, was zurzeit gilt.", true),
+        _ => null,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            seite = await Dienst.SeiteAsync(Code);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+
+    private string Pfad(Antworttermin t) => $"antwort/{Uri.EscapeDataString(Code)}/{t.EinladungId}";
+
+    private static string Weg(Antwort a) => a == Antwort.Zusage ? "zusage" : "absage";
+
+    private RenderFragment Terminblock(Antworttermin t) =>
+        @<section class="antworttermin" id="@($"t-{t.EinladungId:N}")" aria-label="@($"{t.Ziel.Titel}, {t.Ziel.Kurz}")">
+            <p class="antwortzeile"><strong>@t.Ziel.Titel</strong> <span class="status @(t.Antwort switch { Antwort.Zusage => "ok", Antwort.Absage => null, _ => "offen" })">@(t.Antwort switch { Antwort.Zusage => "zugesagt", Antwort.Absage => "abgesagt", _ => "noch offen" })</span></p>
+            <p>@t.Ziel.Wann<br />@t.Ziel.Gruppe</p>
+            <dl>
+                @if (t.Ziel.Ort.Length > 0) { <dt>Ort</dt><dd>@t.Ziel.Ort</dd> }
+                @if (t.Ziel.Barrierefreiheit is { Length: > 0 } b) { <dt>Barrierefreiheit</dt><dd>@b</dd> }
+                @if (t.Ziel.Inhalt.Count > 0) { <dt>Es geht um</dt><dd>@string.Join(", ", t.Ziel.Inhalt)</dd> }
+                @if (t.Rolle is { } r) { <dt>Besetzung</dt><dd>@r</dd> }
+                @if (t.Text is { } x) { <dt>Nachricht</dt><dd class="mehrzeilig">@x</dd> }
+            </dl>
+            @if (!t.Antworten.Erlaubt)
+            {
+                <p class="hinweis">@t.Antworten.Text@(t.Ziel.Ausfall is { Length: > 0 } g ? $" Grund: {g}" : "")</p>
+            }
+            else
+            {
+                <div class="antwortknoepfe">
+                    @if (t.Antwort != Antwort.Zusage) { <form method="post" action="@($"{Pfad(t)}/zusage")"><button type="submit" class="gross" aria-label="@($"{(t.Antwort is null ? "Zusagen" : "Doch zusagen")}: {t.Ziel.Titel}, {t.Ziel.Kurz}")">@(t.Antwort is null ? "Zusagen" : "Doch zusagen")</button></form> }
+                    @if (t.Antwort is null) { <form method="post" action="@($"{Pfad(t)}/zusage")"><input type="hidden" name="kalender" value="1" /><button type="submit" class="gross leise" aria-label="@($"Zusagen und in den Kalender: {t.Ziel.Titel}, {t.Ziel.Kurz}")">Zusagen und in den Kalender</button></form> }
+                    @if (t.Antwort == Antwort.Zusage) { <a class="knopf gross" href="@($"{Pfad(t)}/termin.ics")" download="termin.ics">In den Kalender</a> }
+                    @if (t.Antwort != Antwort.Absage) { <form method="post" action="@($"{Pfad(t)}/absage")"><button type="submit" class="gross leise" aria-label="@($"{(t.Antwort is null ? "Absagen" : "Doch absagen")}: {t.Ziel.Titel}, {t.Ziel.Kurz}")">@(t.Antwort is null ? "Absagen" : "Doch absagen")</button></form> }
+                </div>
+                @if (t.Antwort is null) { <p class="fussnote">Bitte bis zum @t.AntwortBis.ToString("dd.MM.yyyy") antworten.</p> }
+                else
+                {
+                    @if (t.Antwort == Antwort.Zusage) { <p class="fussnote">Der Eintrag im Kalender ändert sich nicht von selbst. Bei einer Verlegung bekommen Sie eine Nachricht; immer aktuell ist das <a href="kalender">Kalender-Abo</a> (mit Anmeldung).</p> }
+                    <details open="@(t.Bemerkung is not null)">
+                        <summary>Hinweis an die Leitung (freiwillig)</summary>
+                        <form class="formular" method="post" action="@($"{Pfad(t)}/hinweis")">
+                            <label>Hinweis, bitte keine Angaben zur Gesundheit <input name="hinweis" maxlength="400" value="@t.Bemerkung" placeholder="z. B. komme 15 Minuten später" /></label>
+                            <button type="submit" class="leise">Hinweis speichern</button>
+                        </form>
+                    </details>
+                }
+            }
+        </section>;
+}

@@ -25,9 +25,35 @@ internal static class Rueckmeldungen
     }
 
     /// <summary>Die letzte Rückmeldung je Termin und Person.</summary>
-    public static async Task<Dictionary<(Guid GruppenterminId, Guid PersonId), Rueckmeldung>> LetzteAsync(Datenbank db, IReadOnlyCollection<Guid> termine, CancellationToken abbruch) =>
-        (await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang).Where(r => r.GruppenterminId != null && termine.Contains(r.GruppenterminId.Value)).ToListAsync(abbruch))
-        .GroupBy(r => (r.GruppenterminId!.Value, r.PersonId)).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last());
+    public static Task<Dictionary<(Guid GruppenterminId, Guid PersonId), Rueckmeldung>> LetzteAsync(Datenbank db, IReadOnlyCollection<Guid> termine, CancellationToken abbruch) => LetzteJeZielAsync(db, termine, abbruch);
+
+    /// <summary>
+    /// Die letzte Rückmeldung je Ziel (Gruppentermin oder Aufführung) und Person. Hat die Gruppe zu demselben Ziel noch einmal eingeladen, z. B. nach einer Verlegung, gelten ältere Antworten ihrer Mitglieder nicht mehr.
+    /// </summary>
+    public static async Task<Dictionary<(Guid Ziel, Guid PersonId), Rueckmeldung>> LetzteJeZielAsync(Datenbank db, IReadOnlyCollection<Guid> ziele, CancellationToken abbruch)
+    {
+        var letzte = (await db.Q<Rueckmeldung>().AsNoTracking().Include(r => r.Vorgang)
+                .Where(r => (r.GruppenterminId != null && ziele.Contains(r.GruppenterminId.Value)) || (r.ProgrammpunktId != null && ziele.Contains(r.ProgrammpunktId.Value))).ToListAsync(abbruch))
+            .GroupBy(r => (Ziel: r.GruppenterminId ?? r.ProgrammpunktId!.Value, r.PersonId)).ToDictionary(g => g.Key, g => g.OrderBy(r => r.Vorgang.Zeitpunkt).ThenBy(r => r.Id).Last());
+        if (letzte.Count == 0)
+        {
+            return letzte;
+        }
+
+        var neuGefragt = (await db.Q<Einladung>().Where(e => e.EinheitId != null && ((e.GruppenterminId != null && ziele.Contains(e.GruppenterminId.Value)) || (e.ProgrammpunktId != null && ziele.Contains(e.ProgrammpunktId.Value))))
+                .Select(e => new { Ziel = e.GruppenterminId ?? e.ProgrammpunktId!.Value, Einheit = e.EinheitId!.Value, e.Vorgang.Zeitpunkt }).ToListAsync(abbruch))
+            .GroupBy(e => (e.Ziel, e.Einheit)).Where(g => g.Count() > 1).Select(g => (g.Key.Ziel, g.Key.Einheit, Seit: g.Max(e => e.Zeitpunkt))).ToList();
+        foreach (var (ziel, einheit, seit) in neuGefragt)
+        {
+            var alt = letzte.Where(l => l.Key.Ziel == ziel && l.Value.Vorgang.Zeitpunkt < seit).Select(l => l.Key.PersonId).ToList();
+            foreach (var person in await db.Q<Mitgliedschaft>().Where(m => m.EinheitId == einheit && m.ErsetztDurchId == null && alt.Contains(m.PersonId)).Select(m => m.PersonId).Distinct().ToListAsync(abbruch))
+            {
+                letzte.Remove((ziel, person));
+            }
+        }
+
+        return letzte;
+    }
 
     public static bool Begonnen(Terminvorkommen v, TimeProvider zeit) => Vereinszeit.Lokal(zeit.GetUtcNow()) >= v.Datum.ToDateTime(v.Beginn);
 }
@@ -149,12 +175,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             db.Add(r);
             if (antwort == Antwort.Absage && letzte?.Antwort != Antwort.Absage)
             {
-                await Probenplan.ZweitbesetzungHinweisenAsync(db, postausgang, zeit, v, termin.Id, personId, abbruch);
-            }
-
-            if (antwort == Antwort.Absage && letzte?.Antwort != Antwort.Absage && v.Datum.ToDateTime(v.Beginn) - Vereinszeit.Lokal(zeit.GetUtcNow()) < Kurzfristig)
-            {
-                await KurzfristigMeldenAsync(v, ich, abbruch);
+                await AbsagefolgenAsync(v, termin.Id, personId, ich, abbruch);
             }
 
             await db.SaveChangesAsync(abbruch);
@@ -167,6 +188,16 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 
         return NaechsteSchritte.Mit($"{name} ist für {v.Datum:dd.MM.yyyy} {(antwort == Antwort.Absage ? "abgemeldet" : "dabei")}.",
             new Folgeschritt("Zum Termin", $"training/termin/{schluessel}"), new Folgeschritt("Nächste Termine", "/", true));
+    }
+
+    /// <summary>Was eine neue Absage auslöst, gleich auf welchem Weg sie kam: Zweitbesetzung fragen (FA-705), kurzfristig die Leitung benachrichtigen. Speichert nicht.</summary>
+    internal async Task AbsagefolgenAsync(Terminvorkommen v, Guid terminId, Guid personId, Guid ich, CancellationToken abbruch)
+    {
+        await Probenplan.ZweitbesetzungHinweisenAsync(db, postausgang, zeit, v, terminId, personId, abbruch);
+        if (v.BeginntAm - Vereinszeit.Lokal(zeit.GetUtcNow()) < Kurzfristig)
+        {
+            await KurzfristigMeldenAsync(v, ich, abbruch);
+        }
     }
 
     /// <summary>Mitteilung an die Vertretung, sonst an die Leitung der Gruppe. Keine Mail und kein Name: Wer fehlt, steht am Termin.</summary>
@@ -278,7 +309,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                 // Gibt es eine zugesagte Vertretung, ist sie vorbelegt und die eigentliche Leitung nicht
                 Anwesenheitsstand? vorschlag = rolle == Anwesenheitsrolle.Begleitung || (rolle == Anwesenheitsrolle.Leitung && p != vertritt && (vertretung || vertritt is not null)) ? null
                     : r?.Antwort == Antwort.Absage ? Anwesenheitsstand.Entschuldigt
-                    : pflicht && r is null && rolle == Anwesenheitsrolle.Teilnehmend ? Anwesenheitsstand.Fehlt : Anwesenheitsstand.Anwesend;
+                    : pflicht && r?.Antwort is null && rolle == Anwesenheitsrolle.Teilnehmend ? Anwesenheitsstand.Fehlt : Anwesenheitsstand.Anwesend;
                 return new Anwesenheitszeile(p, namen.GetValueOrDefault(p, "?"), rolle,
                     vertretung ? "Vertretung" : rolle == Anwesenheitsrolle.Begleitung && begleitet.Contains(p)
                         ? $"begleitet {string.Join(", ", begleitet[p].Distinct().Select(k => namen.GetValueOrDefault(k, "?")))}" : null,
@@ -353,12 +384,13 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         (await DarfLeitenAsync(einheitId, abbruch)).Sicherstellen();
         var gruppe = await GruppeAsync(einheitId, abbruch);
         var versionen = await db.Q<Gruppeneinstellung>().Where(g => g.EinheitId == einheitId && g.ErsetztDurchId == null).ToListAsync(abbruch);
-        if (versionen.Any(g => g.GiltAm(Heute) && g.Zusagepflicht) == zusagepflicht)
+        var bisher = versionen.FirstOrDefault(g => g.GiltAm(Heute));
+        if ((bisher?.Zusagepflicht ?? false) == zusagepflicht)
         {
             return NaechsteSchritte.Mit($"{gruppe}: Das gilt schon so; nichts geändert.");
         }
 
-        db.Anwenden(Zeitachse.Setzen(versionen, new Gruppeneinstellung { EinheitId = einheitId, Zusagepflicht = zusagepflicht }, Heute, null,
+        db.Anwenden(Zeitachse.Setzen(versionen, new Gruppeneinstellung { EinheitId = einheitId, Zusagepflicht = zusagepflicht, EinladenTageVorher = bisher?.EinladenTageVorher }, Heute, null,
             db.NeuerVorgang("Rückmeldung der Gruppe umgestellt", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"{gruppe}: {(zusagepflicht ? "Ab heute muss zusagen, wer kommt." : "Ab heute sind alle dabei, bis sie sich abmelden.")}",
@@ -384,24 +416,42 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var termine = db.Q<Gruppentermin>().Where(g => (g.NeuesDatum ?? g.Datum) < grenze).Select(g => g.Id);
         var anwesenheit = await db.Q<Anwesenheit>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
         var feste = db.Q<Domain.Veranstaltungen.Veranstaltung>().Where(v => v.Datum < grenze).Select(v => v.Id);
+        var punkte = db.Q<Domain.Veranstaltungen.Programmpunkt>().Where(p => feste.Contains(p.VeranstaltungId)).Select(p => p.Id);
         var rueckmeldungen = await db.Q<Rueckmeldung>().Include(r => r.Vorgang)
-            .Where(r => (r.GruppenterminId != null && termine.Contains(r.GruppenterminId.Value)) || (r.VeranstaltungId != null && feste.Contains(r.VeranstaltungId.Value))).ToListAsync(abbruch);
+            .Where(r => (r.GruppenterminId != null && termine.Contains(r.GruppenterminId.Value)) || (r.VeranstaltungId != null && feste.Contains(r.VeranstaltungId.Value))
+                || (r.ProgrammpunktId != null && punkte.Contains(r.ProgrammpunktId.Value))).ToListAsync(abbruch);
+        // Einladungen hängen an Antwort-Links, dem Postausgang und den Vorgängen der Antworten; erst die Verweise lösen, dann löschen
+        var einladungen = await db.Q<Einladung>().Where(e => (e.GruppenterminId != null && termine.Contains(e.GruppenterminId.Value)) || (e.ProgrammpunktId != null && punkte.Contains(e.ProgrammpunktId.Value))).ToListAsync(abbruch);
+        var einladungsIds = einladungen.ConvertAll(e => e.Id);
+        var links = await db.Q<Domain.Identitaet.Zugangslink>().Where(l => l.EinladungId != null && einladungsIds.Contains(l.EinladungId.Value)).ToListAsync(abbruch);
         var anfragen = await db.Q<Vertretungsanfrage>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
-        if (anwesenheit.Count + rueckmeldungen.Count + anfragen.Count == 0)
+        if (anwesenheit.Count + rueckmeldungen.Count + anfragen.Count + einladungen.Count == 0)
         {
             return await AbwesenheitenLoeschenAsync(grenze, frist, abbruch);
         }
 
         var vorgaenge = rueckmeldungen.Select(r => r.VorgangId).ToList();
         var gebraucht = (await db.Q<Gruppentermin>().Where(g => vorgaenge.Contains(g.AngelegtDurchId)).Select(g => g.AngelegtDurchId).ToListAsync(abbruch)).ToHashSet();
+        // Der Link kann mehrere Termine einer Mail beantwortet haben; Vorgänge späterer Antworten verlieren nur den Verweis
+        var linkIds = links.ConvertAll(l => l.Id);
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        await db.Q<Vorgang>().Where(x => x.ZugangslinkId != null && linkIds.Contains(x.ZugangslinkId.Value)).ExecuteUpdateAsync(s => s.SetProperty(x => x.ZugangslinkId, (Guid?)null), abbruch);
+        await db.Q<Domain.Kommunikation.Postausgangseintrag>().Where(p => p.EinladungId != null && einladungsIds.Contains(p.EinladungId.Value)).ExecuteUpdateAsync(s => s.SetProperty(p => p.EinladungId, (Guid?)null), abbruch);
+        db.RemoveRange(links);
+        db.RemoveRange(einladungen);
         db.RemoveRange(anwesenheit);
         db.RemoveRange(anfragen);
         db.RemoveRange(rueckmeldungen);
         db.RemoveRange(rueckmeldungen.Select(r => r.Vorgang).Where(x => !gebraucht.Contains(x.Id)).Distinct());
         db.Add(Vorgang.Neu("Anwesenheit gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Termin",
-            grund: $"{anwesenheit.Count} Anwesenheiten, {rueckmeldungen.Count} Rückmeldungen, {anfragen.Count} Vertretungsanfragen"));
+            grund: $"{anwesenheit.Count} Anwesenheiten, {rueckmeldungen.Count} Rückmeldungen, {anfragen.Count} Vertretungsanfragen, {einladungen.Count} Einladungen"));
         await db.SaveChangesAsync(abbruch);
-        return anwesenheit.Count + rueckmeldungen.Count + anfragen.Count + await AbwesenheitenLoeschenAsync(grenze, frist, abbruch);
+        if (transaktion is not null)
+        {
+            await transaktion.CommitAsync(abbruch);
+        }
+
+        return anwesenheit.Count + rueckmeldungen.Count + anfragen.Count + einladungen.Count + await AbwesenheitenLoeschenAsync(grenze, frist, abbruch);
     }
 
     /// <summary>Gemeldete Abwesenheiten gehen nach derselben Frist, sobald keine Rückmeldung mehr daran hängt.</summary>

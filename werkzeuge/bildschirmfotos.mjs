@@ -303,6 +303,16 @@ const szenen = {
     const g = await seite(null); await geh(g, 'fundbuero/verlust'); await foto(g, 'fundbuero-verlust-handy');
   },
 
+  // Die Antwortseite selbst (zusagen-antwort-handy) braucht den Link aus einer Mail und ist deshalb von Hand aufgenommen
+  async zusagen() {
+    const l = await seite('lena.kemper', PC); await geh(l, 'training');
+    const pfad = (await l.locator('a[href*="training/zusagen/"]').first().getAttribute('href')).replace(/^\//, '');
+    await geh(l, pfad); await foto(l, 'zusagen-termine');
+    await klick(l, 'main table a[href*="training/zusagen/"]'); await foto(l, 'zusagen-besetzung');
+    await geh(l, pfad.replace('zusagen', 'besetzung')); await foto(l, 'besetzung-bedarf');
+    const h = await seite('ute.hoffmann'); await geh(h, 'mitteilungen'); await foto(h, 'mitteilungen-weg-handy');
+  },
+
   async finanzen() {
     const pc = await seite('bernd.albers', PC); await geh(pc, 'finanzen'); await foto(pc, 'finanzen'); await geh(pc, 'finanzen/einzug'); await foto(pc, 'finanzen-einzug'); await geh(pc, 'finanzen/offen'); await foto(pc, 'finanzen-offen'); await geh(pc, 'finanzen/jahr'); await foto(pc, 'finanzen-jahr');
     await geh(pc, 'finanzen/cockpit'); await foto(pc, 'finanzcockpit'); await geh(pc, 'finanzen/plan'); await foto(pc, 'jahresplan'); await geh(pc, 'finanzen/bewegungen?art=vorgemerkt'); await foto(pc, 'vormerkungen');

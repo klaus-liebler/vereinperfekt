@@ -434,15 +434,15 @@ Die Verknüpfung trägt beides, und die Tabelle `Besetzung` bleibt die einzige A
 hätte je Art leere Spalten. Gemeinsam ist nur die Fristregel. Beim Duplizieren einer Veranstaltung ist `Programmfolge` Struktur, `BestaetigtDurchId` und `Musikmeldung` sind Live-Daten (`DatenmodellTests`).
 `Urheber` und `Werkbeitrag` haben die niedrigste Schutzstufe „im Verein sichtbar“ (WK-1201). Katalogabfrage und Fristrechnung mit Arbeitstagen entstehen zuerst in coreperfect (WK-1604).
 
-## Einladungen, Antwort-Link und Besetzungsprüfung (Modul 7, geplant)
+## Einladungen, Antwort-Link und Besetzungsprüfung (Modul 7)
 
-Entwurf vom 27.12.2026, noch nichts gebaut. Neu ist nur die kleine Tabelle `Zustellwunsch`; sonst wird eine vorhandene verallgemeinert, andere bekommen Spalten.
+Umgesetzt am 27.12.2026. Neu ist nur die kleine Tabelle `Zustellwunsch`; sonst wird eine vorhandene verallgemeinert, andere bekommen Spalten.
 
 | Tabelle | Änderung |
 | --- | --- |
 | `Veranstaltungseinladung` → `Einladung` (Ereignis) | Ziel ist genau eins von `VeranstaltungId`, `GruppenterminId`, `ProgrammpunktId`; eingeladen ist `EinheitId` xor `PersonId` (Aushilfe, dann mit `BesetzungspostenId`). `AntwortBis` und Text wie bisher |
-| `Rueckmeldung` (Ereignis) | zusätzliches Ziel `ProgrammpunktId`; `Antwort` bekommt „offen“ (zurückgenommen, FA-714); `DirektAusMail` unterscheidet den Klick in der Mail von der Schaltfläche auf der Seite |
-| `Zugangslink` (Arbeitsdaten) | neue Art `Antwort` mit `EinladungId`, `PersonId` (wer antwortet) und `FuerPersonId` (für wen, z. B. das Kind). Je Mail ein neuer Link, weil nur der Hash gespeichert ist |
+| `Rueckmeldung` (Ereignis) | zusätzliches Ziel `ProgrammpunktId`; `Antwort` leer = wieder offen (zurückgenommen, FA-714); `DirektAusMail` unterscheidet den Klick in der Mail von der Schaltfläche auf der Seite |
+| `Zugangslink` (Arbeitsdaten) | neue Art `Antwort` mit `EinladungId`, `PersonId` (wer antwortet) und `FuerPersonId` (für wen, z. B. das Kind). Je Nachricht und Termin ein neuer Link, weil nur der Hash bleibt; bis zum Versand steht der Code verschlüsselt in `CodeGeschuetzt` |
 | `Besetzungsposten`, `Abschnittsposten` (Arbeitsdaten) | `Mindestzahl` und `Wunschzahl`; am Abschnitt leer = wie am Posten |
 | `Besetzung` (Arbeitsdaten) | Art „kann übernehmen“; `ProbenabschnittId` leer = allgemein, sonst nur für dieses Stück |
 | `Gruppeneinstellung` (bitemporal) | `EinladenTageVorher`; leer = nur von Hand |
@@ -454,13 +454,15 @@ Entwurf vom 27.12.2026, noch nichts gebaut. Neu ist nur die kleine Tabelle `Zust
 - **Eingeladene Mitglieder** werden weiter aus Mitgliedschaft, Besetzung und Probenplan berechnet. Bei einer Aufführung sind es die Posten der Programmfolge, sonst die ganze Einheit. „Kann übernehmen“ lädt niemanden ein.
 - **Gerechnet, nie gespeichert:** „gut besetzt“, „knapp“, „fehlt“, Vorschläge zum Einspringen, offene Antworten, ob eine Antwort durch eine neuere Einladung überholt ist.
 - **Endpunkte ohne Anmeldung:** `/antwort/{code}` (GET, nur lesen), POST zum Antworten, `/antwort/{code}/termin.ics`. Sie stehen in `Abrufgrenzen` (WK-203) bei den Adressen „vor Ort“, weil viele aus einem Vereins-WLAN klicken können;
-  `Referrer-Policy: no-referrer`, `noindex`, `no-store`, der Code nie in Protokollen. Beim Bau klären: Der Postausgang hält Mailtexte als Nachweis fest, der Code darf darin nach dem Versand nicht lesbar bleiben.
+  `Referrer-Policy: no-referrer`, `noindex`, `no-store`, der Code nie in Protokollen. Im Postausgang steht statt des Codes ein Platzhalter mit der Id des Links; erst beim Versand setzt `Einladungspost.Einsetzen` ihn ein, danach wird `CodeGeschuetzt` geleert.
 - **Ersatz durch Mail** (FA-723) stellt eine Automatik ein, nicht der Adapter: Sie liest Einladungen ohne Antwort, `Zustellversuch` und eingeschaltete Geräte. Ob ersetzt werden muss, wird gerechnet; der neue Eintrag im Postausgang ist der Nachweis und verhindert eine zweite Mail.
 - **Antwort aus der Mitteilung** (FA-724): `sw.js` bekommt `actions` und im `notificationclick` den POST an `/antwort/{code}`. Der Code steht in der verschlüsselten Nutzlast; ohne Unterstützung für Schaltflächen bleibt das Antippen.
 - **Duplizieren** einer Veranstaltung übernimmt weder Einladungen noch Antworten (FA-1405).
 - **Zuerst in coreperfect** (WK-1604), ohne Tabellen: Antwortseite mit Skript und die Regeln aus FA-714 (auch für Termine in den anderen Anwendungen), Bedarf und Vorschläge als reine Funktion (Zuordnung ohne Doppelverplanung),
   Wahl des Wegs und Ersatzregel in `CorePerfect.Post`.
-  Die Kalenderdatei gibt es dort schon (`Kalenderausgabe`). Die allgemeine Regel „Ein-Klick-Antwort aus der Mail“ bekommt beim Bau eine WK-Nummer.
+  Die Kalenderdatei gibt es dort schon (`Kalenderausgabe`). Die Regeln stehen dort als WK-1122 bis WK-1124.
+
+**Normalformen (27.12.2026, nach dem Bau):** `Einladung` hat neben dem Ziel die `EinheitId` der Eingeladenen; bei Terminen weicht sie nie ab, bei Festen und Aufführungen schon, deshalb bleibt sie. `EinladungId` am `Postausgangseintrag` nennt bei mehreren Terminen den ersten; die übrigen ergeben sich aus dem Vorgang.
 
 **Geprüft auf Doppeltes (27.12.2026):** „Kann übernehmen“ ist keine eigene Tabelle „Fähigkeit“, weil sie dieselben Angaben hätte wie `Besetzung` (Person, Posten, Stück). `Vertretungsanfrage` bleibt getrennt: Sie gibt der Vertretung der Leitung Rechte.
 

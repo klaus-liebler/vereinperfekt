@@ -35,10 +35,10 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var ich = Angemeldet();
         var v = await veranstaltungen.SehenAsync(veranstaltungId, abbruch);
         var leiten = (await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt;
-        var einladungen = await db.Q<Veranstaltungseinladung>().AsNoTracking().Include(e => e.Vorgang).Where(e => e.VeranstaltungId == veranstaltungId).ToListAsync(abbruch);
+        var einladungen = await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang).Where(e => e.VeranstaltungId == veranstaltungId).ToListAsync(abbruch);
         var letzte = einladungen.OrderBy(e => e.Vorgang.Zeitpunkt).ThenBy(e => e.Id).LastOrDefault();
         var vertreten = await familie.VertreteneAsync(ich, abbruch);
-        var eingeladen = await EingeladeneAsync(db, einladungen.Select(e => e.EinheitId).ToList(), leiten ? null : vertreten, Heute, abbruch);
+        var eingeladen = await EingeladeneAsync(db, einladungen.Select(e => e.EinheitId!.Value).ToList(), leiten ? null : vertreten, Heute, abbruch);
         var antworten = await LetzteAsync(db, [veranstaltungId], eingeladen, abbruch);
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, eingeladen, abbruch);
         var zeilen = eingeladen.Select(p =>
@@ -73,7 +73,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync($"Einladung:{veranstaltungId}", abbruch);
-        var schon = await db.Q<Veranstaltungseinladung>().Where(e => e.VeranstaltungId == veranstaltungId).Select(e => e.EinheitId).ToListAsync(abbruch);
+        var schon = await db.Q<Einladung>().Where(e => e.VeranstaltungId == veranstaltungId).Select(e => e.EinheitId!.Value).ToListAsync(abbruch);
         if (schon.Contains(einheitId))
         {
             throw new FachlicherFehler("SCHON_EINGELADEN", "Diese Gruppe ist schon eingeladen.");
@@ -83,7 +83,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var neu = await EingeladeneAsync(db, [einheitId], null, Heute, abbruch);
         neu.ExceptWith(await EingeladeneAsync(db, schon, null, Heute, abbruch));
         var vorgang = db.NeuerVorgang("Zur Veranstaltung eingeladen", ausfuehrung, zeit);
-        var e = new Veranstaltungseinladung { VeranstaltungId = veranstaltungId, EinheitId = einheitId, AntwortBis = antwortBis, Text = text.Trim() };
+        var e = new Einladung { VeranstaltungId = veranstaltungId, EinheitId = einheitId, AntwortBis = antwortBis, Text = text.Trim() };
         e.Durch(vorgang);
         db.Add(e);
         var anzahl = await SchichtDienst.BenachrichtigenAsync(db, postausgang, vorgang, Heute, neu, v.Id, $"Einladung: {v.Name}",
@@ -107,7 +107,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         AntwortenDarf(v).Sicherstellen();
-        var einheiten = await db.Q<Veranstaltungseinladung>().Where(e => e.VeranstaltungId == veranstaltungId).Select(e => e.EinheitId).ToListAsync(abbruch);
+        var einheiten = await db.Q<Einladung>().Where(e => e.VeranstaltungId == veranstaltungId).Select(e => e.EinheitId!.Value).ToListAsync(abbruch);
         if (!(await EingeladeneAsync(db, einheiten, [personId], Heute, abbruch)).Contains(personId))
         {
             throw new FachlicherFehler("NICHT_EINGELADEN", "Für diese Person gibt es keine Einladung.");

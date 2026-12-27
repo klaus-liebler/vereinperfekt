@@ -1,0 +1,143 @@
+@page "/training/zusagen/{Id:guid}/{Termin}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using CorePerfect.Ressourcen
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Domain.Termine
+@inject ZusagenDienst Dienst
+
+@* Antworten und Besetzungsprüfung zu einer Probe oder Aufführung (UC-712, FA-717 bis FA-721); nur für die Leitung. *@
+<PageTitle>@Titel – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@Titel" Zurueck="@($"training/zusagen/{Id}")" ZurueckText="Alle Termine" Unterzeile="@(a is null ? null : $"{a.Ziel.Wann} · {a.Gruppe}")">
+    @if (a is { } k)
+    {
+        @if (k.Ziel.Link.Length > 0) { <a href="@k.Ziel.Link">Zum Termin</a> }
+        @if (k.Aendern.Erlaubt)
+        {
+            @if (k.AntwortBis is not null && k.Offen > 0) { <button type="button" class="leise" data-coreperfect-rueckfrage="@($"Alle ohne Antwort bekommen jetzt eine Erinnerung ({k.Offen}).")" @onclick="() => AusfuehrenAsync(() => Dienst.ErinnernAsync(Id, Termin))">Erinnern</button> }
+            <Dialogfenster Knopf="@(k.AntwortBis is null ? "Einladen" : "Neu fragen")" Titel="@(k.AntwortBis is null ? "Einladen" : "Alle neu fragen")" Klasse="@(k.AntwortBis is null ? "knopf" : null)" BeimOeffnen="() => bis = Frist(k)">
+                <form class="formular" @onsubmit="EinladenAsync" @onsubmit:preventDefault>
+                    @if (k.AntwortBis is not null) { <p class="hinweis">Bisherige Antworten gelten dann als offen, zum Beispiel nach einer Verlegung.</p> }
+                    <label>Antwort erbeten bis <input type="date" required max="@k.Ziel.Datum.ToString("yyyy-MM-dd")" @bind="bis" /></label>
+                    <label>Nachricht (freiwillig) <textarea rows="3" maxlength="2000" @bind="text"></textarea></label>
+                    <button type="submit">@(k.AntwortBis is null ? "Einladen" : "Neu fragen")</button>
+                </form>
+            </Dialogfenster>
+        }
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+
+@if (a is { } x)
+{
+    <p>@(x.AntwortBis is { } b ? $"Eingeladen, Antwort erbeten bis {b:dd.MM.yyyy}." : "Zu diesem Termin ist noch nicht eingeladen.") @(x.Zusagepflicht ? "Dabei ist nur, wer zusagt." : "Dabei sind alle, die nicht absagen.")</p>
+
+    @foreach (var s in x.Besetzung)
+    {
+        <Abschnitt @key="@($"{s.AbschnittId}{s.WerkId}")" Titel="@s.Titel" Hinweis="@Zusammenfassung(s)">
+            <Datentabelle Bezeichnung="@($"Besetzung {s.Titel}")" Zeilen="s.Posten" Kennung="@($"b{x.Besetzung.ToList().IndexOf(s)}")" Suchbar="false">
+                <Spalten>
+                    <Spalte Titel="@x.Begriffe.Postenliste" Wert="p => p.Name" Haupt Filterbar="false" />
+                    <Spalte Titel="Stand" Wert="p => (int)p.Stand.Stufe" Filterbar="false" Context="p"><span class="status @(p.Stand.Stufe == Bedarfsstufe.Gut ? "ok" : "offen")">@Stufe(p.Stand.Stufe)</span>@if (p.Stand.Stufe != p.Stand.MitOffenen) { <small>@Stufe(p.Stand.MitOffenen), wenn alle Offenen zusagen</small> }</Spalte>
+                    <Spalte Titel="Dabei" Wert="p => p.Stand.Zugesagt" Filterbar="false" Context="p"><span class="schmal">@p.Stand.Zugesagt von @(p.Stand.Bedarf.Wunsch ?? p.Stand.Bedarf.Mindestens)</span></Spalte>
+                    <Spalte Titel="Offen" Wert="p => p.Stand.Offen" Zahl Filterbar="false" />
+                    <Spalte Titel="Abgesagt" Wert="p => p.Stand.Abgesagt" Zahl Filterbar="false" />
+                    <Spalte Titel="Kann einspringen" Wert="p => p.Vorschlaege.Select(v => v.Name)" Filterbar="false" Context="p">
+                        @foreach (var v in p.Vorschlaege) { <button type="button" class="leise" @key="v.PersonId" aria-label="@($"{v.Name} für {p.Name} einteilen, {s.Titel}")" @onclick="() => AusfuehrenAsync(() => Dienst.EinspringenAsync(Id, p.PostenId, v.PersonId, s.AbschnittId, s.WerkId))">@v.Name einteilen</button> }
+                        @if (p.Vorschlaege.Count == 0 && p.Stand.Stufe == Bedarfsstufe.Fehlt && x.Aendern.Erlaubt) { <button type="button" class="leise" aria-label="@($"Aushilfe für {p.Name} einladen")" @onclick="() => AushilfeOeffnenAsync(p.PostenId)">Aushilfe einladen</button> }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
+
+    <Abschnitt Titel="Antworten" Kennung="antworten">
+        <Aktionen>
+            @if (x.Aendern.Erlaubt && x.Posten.Count > 0) { <button type="button" class="leise" @onclick="() => AushilfeOeffnenAsync(null)">+ Aushilfe</button> }
+        </Aktionen>
+        <ChildContent>
+            <Datentabelle Bezeichnung="Antworten" Zeilen="x.Personen" Kennung="p" Platzhalter="Name" Ausgabename="@($"Zusagen {x.Ziel.Titel} {x.Ziel.Datum:yyyy-MM-dd}")" Leer="Niemand ist eingeladen.">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="p => p.Name" Haupt Vertraulich Context="p">@p.Name@if (p.Aushilfe) { <small>Aushilfe</small> }</Spalte>
+                    <Spalte Titel="@x.Begriffe.Postenliste" Wert="p => p.Rolle" Filterbar />
+                    <Spalte Titel="Antwort" Wert="p => Antworttext(p)" Filterbar Context="p"><span class="status @(p.Antwort == Antwort.Zusage ? "ok" : p.Antwort == Antwort.Absage || a!.Zusagepflicht ? "offen" : null)">@Antworttext(p)</span></Spalte>
+                    <Spalte Titel="Hinweis" Wert="p => p.Bemerkung" Vertraulich />
+                </Spalten>
+            </Datentabelle>
+        </ChildContent>
+    </Abschnitt>
+
+    @if (aushilfe)
+    {
+        <Dialogfenster Titel="Aushilfe einladen" Offen Geschlossen="() => aushilfe = false">
+            <form class="formular" @onsubmit="AushilfeEinladenAsync" @onsubmit:preventDefault>
+                <Auswahlfeld Bezeichnung="Wofür" Eintraege="x.Posten.Select(p => new Auswahleintrag(p.Id, p.Name)).ToList()" @bind-Wert="posten" Pflicht />
+                @if (bekannte.Count > 0) { <Auswahlfeld Bezeichnung="Person aus dem Verein" Eintraege="bekannte.Select(p => new Auswahleintrag(p.Id, p.Name)).ToList()" @bind-Wert="person" /> }
+                @if (person is null)
+                {
+                    <fieldset>
+                        <legend>@(bekannte.Count > 0 ? "oder jemand Neues" : "Wer hilft aus?")</legend>
+                        <label>Vorname <input required maxlength="100" autocomplete="off" @bind="vorname" /></label>
+                        <label>Nachname <input required maxlength="100" autocomplete="off" @bind="nachname" /></label>
+                        <label>Mailadresse <input type="email" required maxlength="200" autocomplete="off" @bind="mail" /></label>
+                    </fieldset>
+                }
+                <label>Nachricht (freiwillig) <textarea rows="3" maxlength="2000" @bind="text"></textarea></label>
+                <button type="submit">Einladen</button>
+            </form>
+        </Dialogfenster>
+    }
+}
+
+@code {
+    private TerminzusagenAnsicht? a;
+    private DateOnly bis;
+    private bool aushilfe;
+    private IReadOnlyList<(Guid Id, string Name)> bekannte = [];
+    private Guid? posten, person;
+    private string? text, vorname, nachname, mail;
+
+    private string Titel => a?.Ziel.Titel ?? "Zusagen";
+
+    [Parameter] public Guid Id { get; set; }
+
+    [Parameter] public string Termin { get; set; } = string.Empty;
+
+    protected override async Task LadenAsync() => a = await Dienst.TerminAsync(Id, Termin);
+
+    private DateOnly Frist(TerminzusagenAnsicht a) => a.Ziel.Datum > Dienst.Heute ? a.Ziel.Datum.AddDays(-1) : a.Ziel.Datum;
+
+    private async Task EinladenAsync()
+    {
+        if (await AusfuehrenAsync(() => Dienst.EinladenAsync(Id, [Termin], text, bis, a?.AntwortBis is not null)))
+        {
+            text = null;
+        }
+    }
+
+    private async Task AushilfeOeffnenAsync(Guid? fuer)
+    {
+        bekannte = await Dienst.AushilfenAsync(Id);
+        (posten, person, vorname, nachname, mail, text, aushilfe) = (fuer, null, null, null, null, null, true);
+    }
+
+    private async Task AushilfeEinladenAsync()
+    {
+        if (await AusfuehrenAsync(() => posten is { } p ? Dienst.AushilfeEinladenAsync(Id, Termin, p, person, vorname, nachname, mail, text)
+                : throw new FachlicherFehler("UNVOLLSTAENDIG", "Bitte auswählen, wofür die Aushilfe gebraucht wird.")))
+        {
+            aushilfe = false;
+        }
+    }
+
+    private string Antworttext(Zusagenperson p) => p.Antwort switch
+    {
+        Antwort.Zusage => "zugesagt", Antwort.Absage => "abgesagt", _ => a is { AntwortBis: not null } && !p.Benachrichtigt ? "nicht erreicht" : a is { Zusagepflicht: false } && !p.Aushilfe ? "dabei, nicht abgemeldet" : "noch offen",
+    };
+
+    internal static string Stufe(Bedarfsstufe s) => s switch { Bedarfsstufe.Fehlt => "fehlt", Bedarfsstufe.Knapp => "knapp", _ => "gut besetzt" };
+
+    private static string Zusammenfassung(Stueckpruefung s) => s.Posten.Where(p => p.Stand.Stufe == Bedarfsstufe.Fehlt).Select(p => p.Name).ToList() is { Count: > 0 } fehlt ? $"Es fehlt noch: {string.Join(", ", fehlt)}." : "Alles Nötige ist besetzt.";
+}

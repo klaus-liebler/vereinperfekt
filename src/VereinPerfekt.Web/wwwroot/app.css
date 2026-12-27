@@ -715,3 +715,19 @@ button.coreperfect-neu { background: var(--vp-grund); color: #fff; border-color:
 .einheitenwahl .stufe-2 { margin-inline-start: 2.5rem; }
 .einheitenwahl .stufe-3 { margin-inline-start: 3.75rem; }
 .einheitenwahl .stufe-4 { margin-inline-start: 5rem; }
+
+/* Antwort auf eine Einladung ohne Anmeldung (UC-711): eine Spalte, große Schaltflächen */
+.antwortseite h1 { margin-top: 0; }
+.antwortmeldung { padding: .75rem 1rem; border-left: 4px solid var(--vp-grund); background: var(--vp-schwach); border-radius: 8px; }
+.antworttermin { border-top: 1px solid var(--vp-linie); padding: 1rem 0; }
+.antworttermin dt { font-weight: 600; }
+.antworttermin dd { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.antworttermin dd.mehrzeilig { white-space: pre-line; }
+.antwortzeile { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: center; font-size: 1.15rem; }
+.antwortknoepfe { display: grid; gap: .6rem; margin: .75rem 0; }
+.antwortseite .gross { width: 100%; min-height: 3.25rem; font-size: 1.1rem; justify-content: center; box-sizing: border-box; }
+
+/* Besetzung je Termin (FA-719) */
+.besetzungsplan { border-collapse: collapse; }
+.besetzungsplan :is(th, td) { padding: .45rem .7rem; border-bottom: 1px solid var(--vp-linie); text-align: left; white-space: nowrap; }
+.besetzungsplan tbody th { position: sticky; left: 0; background: var(--vp-flaeche); font-weight: 600; }

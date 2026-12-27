@@ -49,6 +49,8 @@ public static class Registrierung
         dienste.AddScoped<ZeichenDienst>();
         dienste.AddScoped<Postausgang>();
         dienste.AddScoped<PushaboDienst>();
+        dienste.AddScoped<Application.Termine.AntwortDienst>();
+        dienste.AddScoped<Application.Termine.ZusagenDienst>();
         dienste.AddScoped<BeitragsDienst>();
         dienste.AddScoped<StundenkontoDienst>();
         dienste.AddScoped<TerminbeitragsDienst>();

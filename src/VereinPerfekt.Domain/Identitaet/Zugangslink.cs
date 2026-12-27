@@ -28,12 +28,15 @@ public enum Zugangslinkart
     /// <summary>Gerät am Mischpult der Halle (FA-2609): Musik, Jingles und Durchsagen eines Turniers.</summary>
     [Description("Medienpult")]
     Regie,
+
+    /// <summary>Antwort auf eine Einladung zu Proben oder Aufführungen (UC-711): nur für eine Person und die Termine dieser Einladung, bis zum Beginn des Termins.</summary>
+    Antwort,
 }
 
 /// <summary>
 /// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Einladung eines Gastvereins, Kalender-Abo, Bestellung eines Gastes, Einlass, Medienpult. Gespeichert
 /// wird der SHA-256-Hash des Codes; der Code selbst wird einmal angezeigt. Nur Feld- und Pult-Links kann die Turnierleitung wieder ansehen (<see cref="CodeGeschuetzt"/>). Ein Widerruf beendet den Link (<see cref="BeendbarerArbeitsdatensatz"/>).
-/// Turnier-Links nennen das Turnier, der Kalender-Link die Person, der Link eines Gastes die Bestellung, der Einlass-Link die Vorstellung, immer genau eines; Feldnummer nur beim Feld-Link, Organisation nur bei der
+/// Turnier-Links nennen das Turnier, der Kalender-Link die Person, der Antwort-Link die Einladung, wer antwortet und für wen, der Link eines Gastes die Bestellung, der Einlass-Link die Vorstellung, immer genau eines; Feldnummer nur beim Feld-Link, Organisation nur bei der
 /// Einladung eines Gastvereins (Prüfbedingungen).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
@@ -50,8 +53,14 @@ public class Zugangslink : BeendbarerArbeitsdatensatz
     /// <summary>Eingeladener Gastverein; sonst leer.</summary>
     public Guid? OrganisationId { get; set; }
 
-    /// <summary>Person beim Kalender-Abo; sonst leer.</summary>
+    /// <summary>Person beim Kalender-Abo; wer antwortet beim Antwort-Link; sonst leer.</summary>
     public Guid? PersonId { get; set; }
+
+    /// <summary>Für wen geantwortet wird, z. B. das Kind; nur beim Antwort-Link, dort auch dann, wenn es dieselbe Person ist.</summary>
+    public Guid? FuerPersonId { get; set; }
+
+    /// <summary>Einladung, zu der der Antwort-Link gehört; er gilt auch für die übrigen Termine desselben Vorgangs. Sonst leer.</summary>
+    public Guid? EinladungId { get; set; }
 
     /// <summary>Bestellung eines Gastes; sonst leer.</summary>
     public Guid? BestellungId { get; set; }
@@ -61,7 +70,9 @@ public class Zugangslink : BeendbarerArbeitsdatensatz
 
     public string CodeHash { get; set; } = string.Empty;
 
-    /// <summary>Verschlüsselter Code gültiger Feld- und Pult-Links, damit die Turnierleitung sie jederzeit weitergeben kann; sonst leer.</summary>
+    /// <summary>
+    /// Verschlüsselter Code gültiger Feld- und Pult-Links, damit die Turnierleitung sie jederzeit weitergeben kann. Beim Antwort-Link nur, bis die Nachricht verschickt ist. Sonst leer.
+    /// </summary>
     public string? CodeGeschuetzt { get; set; }
 
     /// <summary>Beendet den Link und vergisst seinen Code.</summary>

@@ -48,6 +48,9 @@ public class Postausgangseintrag : Ereignissatz
     /// <summary>Rundschreiben, zu dem die Nachricht gehört; daraus entsteht die gestaltete Fassung. Sonst leer.</summary>
     public Guid? RundschreibenId { get; set; }
 
+    /// <summary>Einladung, um die es geht (bei mehreren Terminen die erste); daran erkennt das System, wer schon Post hat. Sonst leer.</summary>
+    public Guid? EinladungId { get; set; }
+
     /// <summary>Gesetzt, wenn die Nachricht nur dokumentiert, aber nie verschickt und auch nicht nachgeholt wird; sonst leer.</summary>
     public Unterdrueckungsgrund? Unterdrueckt { get; set; }
 }

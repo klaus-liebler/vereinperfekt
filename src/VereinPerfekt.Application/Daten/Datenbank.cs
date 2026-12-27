@@ -205,7 +205,11 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Ablage.Dateiversion>().HasIndex(v => new { v.DateiId, v.Nummer }).IsUnique();
         builder.Entity<Domain.Termine.Abwesenheitsreihe>().HasIndex(r => new { r.AbwesenheitId, r.PersonId }).IsUnique();
         builder.Entity<Domain.Termine.Besetzungsposten>().HasIndex(p => new { p.EinheitId, p.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
-        builder.Entity<Domain.Termine.Besetzung>().HasIndex(b => new { b.BesetzungspostenId, b.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Besetzung>().HasIndex(b => new { b.BesetzungspostenId, b.PersonId, b.ProbenabschnittId }).IsUnique().HasAnnotation("Npgsql:NullsDistinct", false).HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Termine.Besetzungsposten>().ToTable(t => t.HasCheckConstraint("Besetzungsposten_Bedarf",
+            "\"Mindestzahl\" BETWEEN 0 AND 200 AND (\"Wunschzahl\" IS NULL OR (\"Wunschzahl\" >= \"Mindestzahl\" AND \"Wunschzahl\" BETWEEN 1 AND 200))"));
+        builder.Entity<Domain.Termine.Abschnittsposten>().ToTable(t => t.HasCheckConstraint("Abschnittsposten_Bedarf",
+            "(\"Mindestzahl\" IS NULL OR \"Mindestzahl\" BETWEEN 0 AND 200) AND (\"Wunschzahl\" IS NULL OR (\"Mindestzahl\" IS NOT NULL AND \"Wunschzahl\" >= \"Mindestzahl\" AND \"Wunschzahl\" BETWEEN 1 AND 200))"));
         builder.Entity<Domain.Termine.Probenabschnitt>().HasIndex(a => new { a.EinheitId, a.WerkId, a.Titel }).IsUnique().HasAnnotation("Npgsql:NullsDistinct", false).HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Probenabschnitt>().ToTable(t => t.HasCheckConstraint("Probenabschnitt_Was", "num_nonnulls(\"Titel\", \"WerkId\") > 0"));
         builder.Entity<Domain.Termine.Abschnittsposten>().HasIndex(a => new { a.ProbenabschnittId, a.BesetzungspostenId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
@@ -303,9 +307,10 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Identitaet.Zugangslink>().ToTable(t => t.HasCheckConstraint("Zugangslink_Bezug",
             """
-            num_nonnulls("PersonId", "TurnierId", "BestellungId", "KartenverkaufId") = 1 AND ("Art" = 'Kalender') = ("PersonId" IS NOT NULL) AND ("Art" = 'Bestellung') = ("BestellungId" IS NOT NULL) AND ("Art" = 'Einlass') = ("KartenverkaufId" IS NOT NULL)
+            num_nonnulls("PersonId", "TurnierId", "BestellungId", "KartenverkaufId") = 1 AND ("Art" IN ('Kalender', 'Antwort')) = ("PersonId" IS NOT NULL) AND ("Art" = 'Bestellung') = ("BestellungId" IS NOT NULL) AND ("Art" = 'Einlass') = ("KartenverkaufId" IS NOT NULL)
             AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
-            AND ("Art" IN ('Feld', 'Regie') AND "BeendetDurchId" IS NULL) = ("CodeGeschuetzt" IS NOT NULL)
+            AND ("Art" = 'Antwort' OR ("Art" IN ('Feld', 'Regie') AND "BeendetDurchId" IS NULL) = ("CodeGeschuetzt" IS NOT NULL))
+            AND ("Art" = 'Antwort') = ("EinladungId" IS NOT NULL) AND ("Art" = 'Antwort') = ("FuerPersonId" IS NOT NULL)
             """));
         builder.Entity<Domain.Regie.Hallenregie>().HasIndex(r => r.TurnierId).IsUnique();
         builder.Entity<Domain.Regie.Hallenregie>().ToTable(t => t.HasCheckConstraint("Hallenregie_Ruhe",
@@ -340,10 +345,18 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Termine.Raumsperre>().ToTable(t => t.HasCheckConstraint("Raumsperre_Zeitraum", "\"Von\" <= \"Bis\""));
         builder.Entity<Domain.Termine.Rueckmeldung>().ToTable(t => t.HasCheckConstraint("Rueckmeldung_Bezug",
             """
-            num_nonnulls("AuswaertsteilnahmeId", "GruppenterminId", "VeranstaltungId") = 1
+            num_nonnulls("AuswaertsteilnahmeId", "GruppenterminId", "VeranstaltungId", "ProgrammpunktId") = 1
             AND ("Mitgebracht" = 0 OR ("VeranstaltungId" IS NOT NULL AND "Antwort" = 'Zusage' AND "Mitgebracht" BETWEEN 1 AND 5))
             """));
-        builder.Entity<Domain.Veranstaltungen.Veranstaltungseinladung>().HasIndex(e => new { e.VeranstaltungId, e.EinheitId }).IsUnique();
+        builder.Entity<Domain.Termine.Einladung>().HasIndex(e => new { e.VeranstaltungId, e.EinheitId }).IsUnique().HasFilter("\"VeranstaltungId\" IS NOT NULL");
+        builder.Entity<Domain.Termine.Einladung>().ToTable(t => t.HasCheckConstraint("Einladung_WenWozu",
+            """
+            num_nonnulls("VeranstaltungId", "GruppenterminId", "ProgrammpunktId") = 1 AND num_nonnulls("EinheitId", "PersonId") = 1
+            AND ("PersonId" IS NOT NULL) = ("BesetzungspostenId" IS NOT NULL) AND ("PersonId" IS NULL OR "VeranstaltungId" IS NULL)
+            """));
+        builder.Entity<Domain.Termine.Gruppeneinstellung>().ToTable(t => t.HasCheckConstraint("Gruppeneinstellung_Einladen",
+            $"\"EinladenTageVorher\" BETWEEN 1 AND {Domain.Termine.Einladungsregeln.VorherHoechstens}"));
+        builder.Entity<Domain.Kommunikation.Zustellwunsch>().HasIndex(w => w.PersonId).IsUnique();
         builder.Entity<Domain.Termine.Gast>().ToTable(t => t.HasCheckConstraint("Gast_Herkunft",
             "(\"MitgliedsantragId\" IS NULL) <> (\"Name\" IS NULL) AND (\"MitgliedsantragId\" IS NULL OR \"Telefon\" IS NULL)"));
         builder.Entity<Domain.Termine.Anwesenheit>().ToTable(t => t.HasCheckConstraint("Anwesenheit_Minuten",

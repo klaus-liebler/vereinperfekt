@@ -1,6 +1,6 @@
 // Service Worker von VereinPerfekt (FA-401): Seiten kommen immer frisch vom Server (Rechte, aktuelle Daten) und landen nie im Cache,
 // weil sich mehrere Personen ein Gerät teilen können. Ohne Netz erscheint die Offline-Seite. Alles andere lädt der Browser selbst.
-const HUELLE = 'vp-huelle-v7';   // neue Nummer löscht alte Stände
+const HUELLE = 'vp-huelle-v8';   // neue Nummer löscht alte Stände
 const DATEIEN = ['offline.html', 'offline.css', 'favicon.svg', 'hinweise-offline.html', 'hinweise-offline.js', 'feld-offline.html', 'feld.js', 'einlass-offline.html', 'einlass.js', 'qr/leser.js', 'app.css'];
 const OFFLINE = new URL('offline.html', self.registration.scope).href;
 const FELD = new URL('feld/', self.registration.scope).href, FELDSEITE = new URL('feld-offline.html', self.registration.scope).href;   // Eingabe am Feld (FA-804)
@@ -39,12 +39,32 @@ self.addEventListener('push', (e) => {
     let daten = {};
     try { daten = e.data ? e.data.json() : {}; } catch { /* leere Mitteilung: Vorgabe unten */ }
     e.waitUntil(self.registration.showNotification(daten.titel || 'VereinPerfekt', {
-        body: daten.text || '', icon: 'marke/icon-192.png', lang: 'de', data: { link: daten.link || '' }
+        body: daten.text || '', icon: 'marke/icon-192.png', lang: 'de', data: { link: daten.link || '', aktionen: daten.aktionen || [] },
+        actions: (daten.aktionen || []).map((a, i) => ({ action: `antwort-${i}`, title: a.titel }))
     }));
 });
 
+const innen = (link) => new URL((link || '').replace(/^\/+/, ''), self.registration.scope).href;
+
+// Zu- oder absagen direkt in der Mitteilung (UC-714), ohne die Seite zu öffnen; die Bestätigung bleibt stehen, damit sich die Antwort ändern lässt.
+async function antworten(mitteilung, aktion) {
+    const daten = mitteilung.data, adresse = innen(aktion.adresse);
+    let text = 'Noch nicht eingetragen, es gibt gerade kein Netz. Bitte noch einmal antippen.', offen = true;
+    try {
+        if (!adresse.startsWith(self.registration.scope)) { return; }
+        const a = await fetch(adresse, { method: 'POST', headers: { 'X-Mitteilung': '1' }, credentials: 'omit', signal: AbortSignal.timeout(15000) });
+        if (a.ok) { text = `${aktion.erledigt}. Zum Ändern antippen.`; offen = false; } else if (a.status === 409) { text = await a.text(); offen = false; }
+    } catch { /* kein Netz: Vorgabe oben */ }
+    await self.registration.showNotification(mitteilung.title, {
+        body: `${text}\n${mitteilung.body.split('\n').pop()}`, icon: 'marke/icon-192.png', lang: 'de', data: daten,
+        actions: offen ? daten.aktionen.map((a, i) => ({ action: `antwort-${i}`, title: a.titel })) : []
+    });
+}
+
 self.addEventListener('notificationclick', (e) => {
     e.notification.close();
+    const aktion = e.action && e.notification.data && (e.notification.data.aktionen || [])[Number(e.action.replace('antwort-', ''))];
+    if (aktion) { e.waitUntil(antworten(e.notification, aktion)); return; }
     const start = self.registration.scope;
     const ziel = new URL(((e.notification.data && e.notification.data.link) || '').replace(/^\/+/, ''), start).href;
     const adresse = ziel.startsWith(start) ? ziel : start;

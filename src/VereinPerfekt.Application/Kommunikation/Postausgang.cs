@@ -16,7 +16,7 @@ namespace VereinPerfekt.Application.Kommunikation;
 /// Postausgang (Q-13): Fachdienste stellen Nachrichten in derselben Transaktion ein wie ihre Änderung; der Versand läuft getrennt davon über den
 /// Baustein <c>CorePerfect.Post</c> und wiederholt Fehlschläge bis <see cref="Zustellregel.HoechstVersuche"/>.
 /// </summary>
-public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit) : IPostspeicher, IPostausgangsquelle
+public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Teilhabe.IFeldschutz? schutz = null) : IPostspeicher, IPostausgangsquelle
 {
     /// <summary>Nachricht einstellen (ohne zu speichern – das macht der aufrufende Dienst mit seiner Änderung).</summary>
     public Postausgangseintrag Einstellen(Vorgang vorgang, Guid empfaenger, Zustellweg weg, string adresse, string betreff, string text, string anlass)
@@ -74,9 +74,22 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         return abos.Select(a => a.PersonId).ToHashSet();
     }
 
+    /// <summary>Mitteilung zu einer Einladung: je Gerät ein eigener Link, weil jeder Code nach dem Versand vergessen wird.</summary>
+    internal async Task PushEinstellenAsync(Vorgang vorgang, Guid person, string titel, string text, Func<string> link, string anlass, Guid einladung, CancellationToken abbruch)
+    {
+        foreach (var a in await Geraete([person]).AsNoTracking().ToListAsync(abbruch))
+        {
+            Einstellen(vorgang, new Postausgangseintrag { Weg = Zustellweg.Push, PushaboId = a.Id, Betreff = titel, Text = text, Link = link(), Anlass = anlass, EinladungId = einladung });
+        }
+    }
+
     /// <summary>Wer mindestens ein angemeldetes Gerät und einen offenen Zugang hat.</summary>
     public async Task<IReadOnlyList<Guid>> MitGeraetAsync(IReadOnlyCollection<Guid> personen, CancellationToken abbruch = default) =>
         await Geraete(personen).Select(a => a.PersonId).Distinct().ToListAsync(abbruch);
+
+    /// <summary>Die Person möchte nur Mitteilungen, hat aber kein Gerät (mehr) eingeschaltet.</summary>
+    internal async Task<bool> OhneGeraetAsync(Guid person, CancellationToken abbruch) =>
+        await db.Q<Zustellwunsch>().AnyAsync(w => w.PersonId == person && w.Wahl == Zustellwahl.Mitteilung, abbruch) && !await Geraete([person]).AnyAsync(abbruch);
 
     private IQueryable<Pushabo> Geraete(IReadOnlyCollection<Guid> personen)
     {
@@ -109,9 +122,14 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var rundschreiben = wartend.Where(w => w.Eintrag.Weg == Zustellweg.Mail).Select(w => w.Eintrag.RundschreibenId).OfType<Guid>().Distinct().ToList();
         var gestaltet = await RundschreibenDienst.GestaltetAsync(db, rundschreiben, cid: true, abbruch);
         var bilder = await RundschreibenDienst.MailbilderAsync(db, rundschreiben, abbruch);
-        return wartend.ConvertAll(w => new Sendung(w.Eintrag.Id, w.Eintrag.Weg, w.Eintrag.Betreff, w.Eintrag.Text, w.Eintrag.Anlass)
+        var (links, einzeln) = await AntwortlinksAsync(wartend.ConvertAll(w => w.Eintrag), abbruch);
+        string? Mit(string? text) => links.Count == 0 ? text : Termine.Einladungspost.Einsetzen(text, links, schutz!);
+        return wartend.ConvertAll(w => new Sendung(w.Eintrag.Id, w.Eintrag.Weg, w.Eintrag.Betreff, Mit(w.Eintrag.Text)!, w.Eintrag.Anlass)
         {
-            Adresse = w.Eintrag.Adresse, Link = w.Eintrag.Link, Html = Gestaltet(gestaltet, w.Eintrag), Bilder = w.Eintrag is { Weg: Zustellweg.Mail, RundschreibenId: { } r } ? [.. bilder[r]] : [],
+            Aktionen = w.Eintrag.Weg == Zustellweg.Push && w.Eintrag.EinladungId is { } e && einzeln.Contains(w.Eintrag.Id)
+                ? [new("Zusagen", $"{Mit(w.Eintrag.Link)}/{e}/zusage", "Zugesagt"), new("Absagen", $"{Mit(w.Eintrag.Link)}/{e}/absage", "Abgesagt")] : [],
+            Adresse = w.Eintrag.Adresse, Link = Mit(w.Eintrag.Link),
+            Html = Gestaltet(gestaltet, w.Eintrag) ?? (w.Eintrag is { Weg: Zustellweg.Mail, EinladungId: not null } ? Termine.Einladungspost.Gestaltet(Mit(w.Eintrag.Text)!) : null), Bilder = w.Eintrag is { Weg: Zustellweg.Mail, RundschreibenId: { } r } ? [.. bilder[r]] : [],
             Geraet = w.Geraet is { } g ? new(g.Endpunkt, g.P256dh, g.Auth) : null,
             Empfaengerkennung = w.Eintrag switch
             {
@@ -121,6 +139,25 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                 _ => "unbekannt",
             },
         });
+    }
+
+    /// <summary>Antwort-Links in den Nachrichten und die Mitteilungen, die mit Schaltflächen auskommen: nur für die Person selbst und genau einen Termin.</summary>
+    private async Task<(Dictionary<Guid, Zugangslink> Links, HashSet<Guid> Einzeln)> AntwortlinksAsync(IReadOnlyList<Postausgangseintrag> eintraege, CancellationToken abbruch)
+    {
+        var je = eintraege.ToDictionary(e => e.Id, Termine.Einladungspost.LinksIn);
+        var ids = je.Values.SelectMany(i => i).ToList();
+        if (ids.Count == 0)
+        {
+            return ([], []);
+        }
+
+        _ = schutz ?? throw new InvalidOperationException("Antwort-Links brauchen den Feldschutz.");
+        var links = await db.Q<Zugangslink>().AsNoTracking().Where(l => ids.Contains(l.Id)).ToDictionaryAsync(l => l.Id, abbruch);
+        var vorgaenge = links.Values.Select(l => l.AngelegtDurchId).Distinct().ToList();
+        var termine = (await db.Q<Zugangslink>().Where(l => l.EinladungId != null && vorgaenge.Contains(l.AngelegtDurchId)).Select(l => new { l.AngelegtDurchId, l.PersonId, l.FuerPersonId, l.EinladungId }).Distinct().ToListAsync(abbruch))
+            .ToLookup(l => (l.AngelegtDurchId, l.PersonId, l.FuerPersonId));
+        return (links, eintraege.Where(e => e.Weg == Zustellweg.Push && je[e.Id] is [var id] && links.GetValueOrDefault(id) is { } l && l.PersonId == l.FuerPersonId
+            && termine[(l.AngelegtDurchId, l.PersonId, l.FuerPersonId)].Count() == 1).Select(e => e.Id).ToHashSet());
     }
 
     /// <inheritdoc />
@@ -139,6 +176,13 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             PostausgangseintragId = sendung.Id, Zeitpunkt = zeit.GetUtcNow(), Erfolgreich = ergebnis.Erfolgreich, Endgueltig = ergebnis.EmpfaengerWeg, Kanal = kanal, Bemerkung = ergebnis.Bemerkung,
         });
         await db.SaveChangesAsync(abbruch);
+        var eintrag = await db.Q<Postausgangseintrag>().AsNoTracking().FirstAsync(e => e.Id == sendung.Id, abbruch);
+        if (Termine.Einladungspost.LinksIn(eintrag) is { Count: > 0 } links
+            && (ergebnis.Erfolgreich || ergebnis.EmpfaengerWeg || await db.Q<Zustellversuch>().CountAsync(v => v.PostausgangseintragId == sendung.Id, abbruch) >= Zustellregel.HoechstVersuche))
+        {
+            // Aufräumen ohne eigenen Vorgang: Der Zustellversuch hält Zeitpunkt und Ergebnis schon fest
+            await db.Q<Zugangslink>().Where(l => links.Contains(l.Id)).ExecuteUpdateAsync(s => s.SetProperty(l => l.CodeGeschuetzt, (string?)null), abbruch);
+        }
     }
 
     public async Task<Freigabe> DarfEinsehenAsync(CancellationToken abbruch = default)
@@ -177,7 +221,7 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     {
         (await DarfEinsehenAsync(abbruch)).Sicherstellen();
         var e = await db.Q<Postausgangseintrag>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Nachricht gibt es nicht.");
-        return new(e.Betreff, e.Text, Gestaltet(await RundschreibenDienst.GestaltetAsync(db, e.RundschreibenId is { } r ? [r] : [], cid: false, abbruch), e));
+        return new(e.Betreff, Termine.Einladungspost.Geschwaerzt(e.Text), Gestaltet(await RundschreibenDienst.GestaltetAsync(db, e.RundschreibenId is { } r ? [r] : [], cid: false, abbruch), e));
     }
 
     private static string? Gestaltet(Dictionary<Guid, Func<string, string>> gestaltet, Postausgangseintrag e) =>

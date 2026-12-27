@@ -12,8 +12,8 @@ public enum Antwort
 }
 
 /// <summary>
-/// Zu- oder Absage einer Person zu einem Auswärtsturnier, einem Training oder einer Veranstaltung mit Einladung (Ereignis; die letzte gilt), genau eins davon. Eltern mit
-/// Befugnis „An- und Abmeldung“, Begleitpersonen, Volljährige selbst oder die Übungsleitung; wer, steht im Vorgang.
+/// Zu- oder Absage einer Person zu einem Auswärtsturnier, einem Training, einer Veranstaltung mit Einladung oder einer Aufführung (Ereignis; die letzte gilt), genau eins davon.
+/// Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen, Volljährige selbst oder die Übungsleitung; wer, steht im Vorgang, bei einer Antwort ohne Anmeldung über den Link.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Rueckmeldung : Ereignissatz
@@ -24,10 +24,16 @@ public class Rueckmeldung : Ereignissatz
 
     public Guid? VeranstaltungId { get; set; }
 
+    public Guid? ProgrammpunktId { get; set; }
+
     /// <summary>Wer kommt oder nicht (Kind, Jugendliche, Erwachsene).</summary>
     public Guid PersonId { get; set; }
 
-    public Antwort Antwort { get; set; }
+    /// <summary>Leer = die Antwort davor ist zurückgenommen, die Frage wieder offen (FA-714).</summary>
+    public Antwort? Antwort { get; set; }
+
+    /// <summary>Entstand beim Öffnen des Links in der Mail, nicht auf einer Schaltfläche; vielleicht war es ein Prüfprogramm (FA-714).</summary>
+    public bool DirektAusMail { get; set; }
 
     /// <summary>Entstand aus einer gemeldeten Abwesenheit; „doch da“ nimmt sie damit zurück.</summary>
     public Guid? AbwesenheitId { get; set; }
@@ -49,6 +55,9 @@ public class Gruppeneinstellung : BitemporaleVersion
 
     /// <summary>Wer kommen will, sagt zu; ohne Antwort gilt niemand als dabei.</summary>
     public bool Zusagepflicht { get; set; }
+
+    /// <summary>So viele Tage vor jedem Termin lädt die Gruppe von selbst ein (FA-712); leer = nur von Hand.</summary>
+    public int? EinladenTageVorher { get; set; }
 }
 
 public enum Anwesenheitsrolle

@@ -75,6 +75,8 @@ public static class Personendaten
         // Zugang und Post
         new("Zugang", "PersonId", "Anmeldung", Umgang.Loeschen, Mit: ["Sicherheitsereignis.ZugangId", "Zugangssperre.ZugangId"]),
         new("Zugangslink", "PersonId", "Links ohne Anmeldung", Umgang.Behalten),
+        new("Zugangslink", "FuerPersonId", "Links für andere, mit einer Antwort zu dieser Person", Umgang.Behalten, Auskunftsweg.NurVerwaltung),
+        new("Zustellwunsch", "PersonId", "Wie Einladungen kommen", Umgang.Loeschen),
         new("Pushabo", "PersonId", "Mitteilungen aufs Handy", Umgang.Schwaerzen, Geschwaerzt: ["Endpunkt", "P256dh", "Auth", "Geraet"]),
         new("Postausgangseintrag", "EmpfaengerPersonId", "Verschickte Post", Umgang.Schwaerzen, Geschwaerzt: ["Adresse", "Text", "Link"]),
         new("Nachrichtenempfaenger", "PersonId", "Empfangene Gruppennachrichten", Umgang.Loeschen),
@@ -90,6 +92,7 @@ public static class Personendaten
         // Training, Proben, Räume
         new("Anwesenheit", "PersonId", "Anwesenheit", Umgang.Loeschen),
         new("Rueckmeldung", "PersonId", "Zu- und Absagen", Umgang.Loeschen),
+        new("Einladung", "PersonId", "Als Aushilfe eingeladen", Umgang.Behalten),
         new("Vertretungsanfrage", "PersonId", "Vertretungen", Umgang.Loeschen),
         new("Umfrageantwort", "PersonId", "Antworten in Umfragen", Umgang.Loeschen),
         new("Abwesenheit", "PersonId", "Abwesenheiten", Umgang.Loeschen, Mit: ["Abwesenheitsreihe.AbwesenheitId", "Rueckmeldung.AbwesenheitId", "Vertretungsanfrage.AbwesenheitId"]),

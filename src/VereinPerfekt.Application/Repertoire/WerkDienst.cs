@@ -144,7 +144,7 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var posten = (await db.Q<Besetzungsposten>().Where(p => p.BeendetDurchId == null).Select(p => new { p.Id, p.EinheitId, p.Name }).ToListAsync(abbruch)).ToLookup(p => p.EinheitId);
         var leute = (await (from b in db.Q<Besetzung>()
                             join p in db.Q<Besetzungsposten>() on b.BesetzungspostenId equals p.Id
-                            where b.BeendetDurchId == null && p.BeendetDurchId == null && (b.Art == Besetzungsart.Erstbesetzung || b.Art == Besetzungsart.Zweitbesetzung)
+                            where b.BeendetDurchId == null && b.ProbenabschnittId == null && p.BeendetDurchId == null && (b.Art == Besetzungsart.Erstbesetzung || b.Art == Besetzungsart.Zweitbesetzung)
                                   && db.Gueltig<Mitgliedschaft>(tag).Any(m => m.EinheitId == p.EinheitId && m.PersonId == b.PersonId && m.Status == Mitgliedsstatus.Aktiv)
                             select new { p.Id, b.PersonId }).ToListAsync(abbruch)).ToLookup(x => x.Id, x => x.PersonId);
         var ids = werke.Select(w => w.Id).ToList();
@@ -203,7 +203,7 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                              join t in db.Q<Werkteil>() on x.WerkteilId equals t.Id
                              join p in db.Q<Besetzungsposten>() on x.BesetzungspostenId equals p.Id
                              join b in db.Q<Besetzung>() on p.Id equals b.BesetzungspostenId
-                             where werke.Contains(t.WerkId) && x.BeendetDurchId == null && p.BeendetDurchId == null && b.BeendetDurchId == null && b.Art == Besetzungsart.Erstbesetzung
+                             where werke.Contains(t.WerkId) && x.BeendetDurchId == null && p.BeendetDurchId == null && b.BeendetDurchId == null && b.ProbenabschnittId == null && b.Art == Besetzungsart.Erstbesetzung
                                    && db.Gueltig<Mitgliedschaft>(tag).Any(m => m.EinheitId == p.EinheitId && m.PersonId == b.PersonId && m.Status == Mitgliedsstatus.Aktiv)
                              select new { Teil = t.Id, p.EinheitId, b.PersonId }).Distinct().ToListAsync(abbruch);
         return besetzt.GroupBy(x => x.Teil).ToDictionary(g => g.Key, g => g.GroupBy(x => x.EinheitId).Max(e => e.Count()));

@@ -23,6 +23,52 @@ public sealed class PushaboDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             .Select(a => new Pushgeraet(a.Id, a.Geraet, a.AngelegtDurch.Zeitpunkt)).ToListAsync(abbruch);
     }
 
+    /// <summary>Wie Einladungen und Erinnerungen zu Terminen kommen sollen; leer = noch nicht gewählt, dann gilt beides (UC-714).</summary>
+    public async Task<Zustellwahl?> WunschAsync(CancellationToken abbruch = default)
+    {
+        var ich = Angemeldet();
+        return await db.Q<Zustellwunsch>().Where(w => w.PersonId == ich).Select(w => (Zustellwahl?)w.Wahl).FirstOrDefaultAsync(abbruch);
+    }
+
+    public async Task<NaechsteSchritte> WunschSetzenAsync(Zustellwahl wahl, CancellationToken abbruch = default)
+    {
+        var ich = Angemeldet();
+        if (!Enum.IsDefined(wahl))
+        {
+            throw new FachlicherFehler("WAHL_UNGUELTIG", "Bitte Mitteilung, Mail oder beides wählen.");
+        }
+
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync($"zustellwunsch:{ich}", abbruch);
+        var w = await db.Q<Zustellwunsch>().FirstOrDefaultAsync(x => x.PersonId == ich, abbruch);
+        if (w?.Wahl != wahl)
+        {
+            var vorgang = db.NeuerVorgang("Weg für Einladungen gewählt", ausfuehrung, zeit);
+            if (w is null)
+            {
+                w = new Zustellwunsch { PersonId = ich, Wahl = wahl };
+                w.AngelegtVon(vorgang);
+                db.Add(w);
+            }
+            else
+            {
+                w.Wahl = wahl;
+                w.GeaendertVon(vorgang);
+            }
+
+            await db.SaveChangesAsync(abbruch);
+        }
+
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit(wahl switch
+        {
+            Zustellwahl.Mail => "Einladungen kommen als Mail.",
+            Zustellwahl.Mitteilung => (await postausgang.MitGeraetAsync([ich], abbruch)).Count > 0 ? "Einladungen kommen als Mitteilung. Bleibt eine ohne Antwort, kommt nach einem Tag eine Mail."
+                : "Einladungen kommen als Mitteilung, sobald ein Gerät eingeschaltet ist, bis dahin als Mail.",
+            _ => "Einladungen kommen als Mitteilung und als Mail.",
+        });
+    }
+
     /// <summary>Gerät anmelden. War derselbe Browser schon angemeldet (auch für eine andere Person), endet die frühere Anmeldung.</summary>
     public async Task<NaechsteSchritte> AnmeldenAsync(string? endpunkt, string? p256dh, string? auth, string? browserkennung, CancellationToken abbruch = default)
     {

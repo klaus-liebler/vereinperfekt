@@ -94,6 +94,7 @@ builder.Services.AddWebschutz(builder.Configuration, o =>
     o.OhneCache.Add(Laufdateien.Pfad);
     o.OhneCache.Add("/veranstaltungen/laeufe");
     o.OhneCache.Add("/kalender");
+    o.OhneCache.Add(Antwortschnittstelle.Pfad);
     o.OhneCache.Add("/mitteilungen");
     o.OhneCache.Add("/mitglieder");
     o.OhneCache.Add("/personen");
@@ -198,6 +199,7 @@ app.MapGet("/gesund", async (PostgresDatenbank db, CancellationToken abbruch) =>
 app.MapAntragsSchnittstelle();
 app.MapEinbettungsSeiten();
 app.MapKalenderabo();
+app.MapAntworten();
 app.MapTeilhabe();
 app.MapFinanzen();
 app.MapAblage();

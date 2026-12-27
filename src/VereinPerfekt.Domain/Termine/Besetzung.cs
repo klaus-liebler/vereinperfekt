@@ -10,15 +10,27 @@ public class Besetzungsposten : BeendbarerArbeitsdatensatz
 
     /// <summary>„Räuberhauptmann“, „1. Trompete“.</summary>
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>Darunter „fehlt“ jemand (FA-717).</summary>
+    public int Mindestzahl { get; set; } = 1;
+
+    /// <summary>Ab hier „gut besetzt“; leer = die Mindestzahl genügt.</summary>
+    public int? Wunschzahl { get; set; }
 }
 
 public enum Besetzungsart
 {
     Erstbesetzung,
     Zweitbesetzung,
+
+    /// <summary>Kann einspringen (UC-713): zählt nie von selbst und lädt nicht ein, sondern erscheint als Vorschlag. Sichtbar nur für die Leitung und die Person selbst.</summary>
+    KannUebernehmen,
 }
 
-/// <summary>Wer einen Posten besetzt. Eine Stimme kann viele Erstbesetzungen haben. Beendet = nicht mehr besetzt.</summary>
+/// <summary>
+/// Wer einen Posten besetzt, allgemein oder nur für ein Stück. Eine feste Besetzung für ein Stück ersetzt dort die allgemeine dieser Person (FA-718).
+/// Eine Stimme kann viele Erstbesetzungen haben. Beendet = nicht mehr besetzt.
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Besetzung : BeendbarerArbeitsdatensatz
 {
@@ -27,6 +39,9 @@ public class Besetzung : BeendbarerArbeitsdatensatz
     public Guid PersonId { get; set; }
 
     public Besetzungsart Art { get; set; }
+
+    /// <summary>Nur für dieses Stück oder diese Szene; leer = allgemein.</summary>
+    public Guid? ProbenabschnittId { get; set; }
 }
 
 /// <summary>Was geprobt wird: Szene, Stück oder Übung einer Gruppe (UC-704). Beendet = gestrichen.</summary>
@@ -52,6 +67,11 @@ public class Abschnittsposten : BeendbarerArbeitsdatensatz
     public Guid ProbenabschnittId { get; set; }
 
     public Guid BesetzungspostenId { get; set; }
+
+    /// <summary>Bedarf nur in diesem Abschnitt; leer = wie am Posten.</summary>
+    public int? Mindestzahl { get; set; }
+
+    public int? Wunschzahl { get; set; }
 }
 
 /// <summary>Probenplan: An diesem Termin wird dieser Abschnitt geprobt. Wer eingeladen ist, wird daraus berechnet.</summary>

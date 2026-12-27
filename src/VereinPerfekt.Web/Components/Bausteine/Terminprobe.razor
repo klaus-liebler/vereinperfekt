@@ -22,7 +22,7 @@
         <p>@(a.Alle ? "Eingeladen ist die ganze Gruppe." : "Eingeladen ist nur, wer dafür gebraucht wird.")</p>
         @foreach (var p in a.Posten.Where(p => p.Personen.Any(x => x.Abgesagt) || p.Offen))
         {
-            <p class="hinweis"><strong>@p.Name:</strong> @(p.Personen.Count == 0 ? "nicht besetzt" : string.Join(", ", p.Personen.Select(x => $"{x.Name}{(x.Art == Besetzungsart.Zweitbesetzung ? " (Zweitbesetzung)" : "")} {(x.Abgesagt ? "kommt nicht" : "ist dabei")}")))</p>
+            <p class="hinweis"><strong>@p.Name:</strong> @(p.Personen.Count == 0 ? "nicht besetzt" : string.Join(", ", p.Personen.Select(x => $"{x.Name}{(x.Art switch { Besetzungsart.Zweitbesetzung => " (Zweitbesetzung)", Besetzungsart.KannUebernehmen => " (kann übernehmen)", _ => "" })} {(x.Abgesagt ? "kommt nicht" : "ist dabei")}")))</p>
         }
         @if (a.Planen.Erlaubt)
         {

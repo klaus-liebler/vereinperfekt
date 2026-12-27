@@ -9,7 +9,7 @@
 <h1>Mitteilungen aufs Handy</h1>
 <p class="einleitung">
     Bei einer neuen Einladung oder einer Änderung an Ihrer Mitfahrt meldet sich dieses Gerät. Namen von Kindern stehen nie in der
-    Mitteilung, denn sie erscheint auch auf dem gesperrten Bildschirm. Einladungen kommen weiterhin auch per Mail.
+    Mitteilung, denn sie erscheint auch auf dem gesperrten Bildschirm.
 </p>
 
 <NaechsteSchritteAnzeige Schritte="schritte" />
@@ -17,6 +17,24 @@
 {
     <p class="hinweis" role="alert">@fehler</p>
 }
+
+<section aria-labelledby="weg">
+    <h2 id="weg">Einladungen zu Proben und Aufführungen</h2>
+    @if (geraete.Count > 0 && wunsch is null) { <p class="hinweis">Dieses Gerät ist eingeschaltet. Möchten Sie die Einladungen weiterhin auch als Mail?</p> }
+    <form class="formular" method="post" @formname="weg" @onsubmit="() => AusfuehrenAsync(() => Dienst.WunschSetzenAsync(Wahl ?? Zustellwahl.Beides))">
+        <AntiforgeryToken />
+        <fieldset>
+            <legend>Wie sollen sie kommen?</legend>
+            <label class="auswahl"><input type="radio" name="Wahl" value="@Zustellwahl.Beides" checked="@(wunsch is null or Zustellwahl.Beides)" /> als Mitteilung und als Mail</label>
+            <label class="auswahl"><input type="radio" name="Wahl" value="@Zustellwahl.Mitteilung" checked="@(wunsch == Zustellwahl.Mitteilung)" /> nur als Mitteilung</label>
+            <label class="auswahl"><input type="radio" name="Wahl" value="@Zustellwahl.Mail" checked="@(wunsch == Zustellwahl.Mail)" /> nur als Mail</label>
+        </fieldset>
+        <button type="submit">Speichern</button>
+    </form>
+    <p class="fussnote">
+        Kommt eine Mitteilung auf keinem Gerät an oder bleibt sie einen Tag ohne Antwort, schicken wir zusätzlich eine Mail. Fällt ein Termin aus oder wird er verlegt, erfahren Sie es immer auf beiden Wegen.
+    </p>
+</section>
 
 @if (Dienst.OeffentlicherSchluessel is not { } schluessel)
 {
@@ -65,6 +83,7 @@ else
 
 @code {
     private IReadOnlyList<Pushgeraet> geraete = [];
+    private Zustellwahl? wunsch;
     private NaechsteSchritte? schritte;
     private string? fehler;
 
@@ -76,7 +95,15 @@ else
 
     [SupplyParameterFromForm] private string? Auth { get; set; }
 
-    protected override async Task OnInitializedAsync() => geraete = await Dienst.MeineAsync();
+    [SupplyParameterFromForm] private Zustellwahl? Wahl { get; set; }
+
+    protected override Task OnInitializedAsync() => LadenAsync();
+
+    private async Task LadenAsync()
+    {
+        geraete = await Dienst.MeineAsync();
+        wunsch = await Dienst.WunschAsync();
+    }
 
     private Task AnmeldenAsync() =>
         AusfuehrenAsync(() => Dienst.AnmeldenAsync(Endpunkt, P256dh, Auth, Kontext?.Request.Headers.UserAgent.ToString()));
@@ -92,6 +119,6 @@ else
             fehler = f.Message;
         }
 
-        geraete = await Dienst.MeineAsync();
+        await LadenAsync();
     }
 }

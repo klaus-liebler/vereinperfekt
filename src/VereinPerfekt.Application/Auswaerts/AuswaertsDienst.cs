@@ -45,7 +45,7 @@ public sealed record AuswaertsEntwurf(Guid EinheitId, string Name, string Verans
     DateTimeOffset? RueckmeldungBis, string? Hinweis, string? Meldeweg);
 
 /// <summary>Teilnahme an einem fremden Turnier mit ihrer Veranstaltung und dem Namen des einladenden Vereins.</summary>
-internal sealed record Einladung(Auswaertsteilnahme Teilnahme, Veranstaltung Veranstaltung, string Veranstalter)
+internal sealed record Auswaertseinladung(Auswaertsteilnahme Teilnahme, Veranstaltung Veranstaltung, string Veranstalter)
 {
     public Guid Id => Teilnahme.Id;
 
@@ -569,18 +569,18 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
     }
 
-    internal Freigabe RueckmeldungOffen(Einladung a) =>
+    internal Freigabe RueckmeldungOffen(Auswaertseinladung a) =>
         a.Teilnahme.RueckmeldungBis is { } bis && zeit.GetUtcNow() > bis
             ? Freigabe.Nein("FRIST_VORBEI", $"Die Rückmeldefrist ist am {Vereinszeit.Lokal(bis):dd.MM. HH:mm} Uhr abgelaufen. Änderungen bitte direkt mit der Übungsleitung klären.",
                 "Übungsleitung")
             : a.Datum < Heute ? Freigabe.Nein("VORBEI", "Das Turnier ist vorbei.") : Freigabe.Ja;
 
-    internal async Task<Einladung> LadenAsync(Guid id, CancellationToken abbruch)
+    internal async Task<Auswaertseinladung> LadenAsync(Guid id, CancellationToken abbruch)
     {
         var t = await db.Q<Auswaertsteilnahme>().FirstOrDefaultAsync(a => a.Id == id, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Einladung gibt es nicht.");
         var v = await db.Q<Veranstaltung>().FirstAsync(x => x.Id == t.VeranstaltungId, abbruch);
         var veranstalter = v.OrganisationId is { } o ? await db.Q<Organisation>().Where(x => x.Id == o).Select(x => x.Name).FirstAsync(abbruch) : string.Empty;
-        return new Einladung(t, v, veranstalter);
+        return new Auswaertseinladung(t, v, veranstalter);
     }
 
     /// <summary>Teilnahme, zu deren Veranstaltung die Mitfahrbörse gehört (heute nur Auswärtsturniere).</summary>
