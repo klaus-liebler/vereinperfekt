@@ -29,6 +29,7 @@ Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansi
 | Formular | Vereinsprofil, Einbettung, Vereinskonto, Mitglied aufnehmen, Turnier und Training anlegen, Mitgliederimport, Beitragslauf und Einzug vorbereiten, Ferien aus einer Kalenderdatei (Vorschau mit vorgewählten Häkchen), Eigene Auswertungen (Ergebnis darunter), Regeltermin und Termin ändern |
 | Detailseite | Person, Umfrage, Einträge vergleichen, Raum, Gegenstand, Veranstaltung, Versammlung, Turnier (Einstellungen), Auswärtsturnier, Lauf, Sponsor, Vertrag, Förderantrag, Ordnung, Artikel, Gruppe, Kartenverkauf |
 | Geplant (Modul 27) | Tabelle: Repertoire, Aufführungsrechte, Programmfolge am Konzert; Detailseite: Werk mit Abschnitten für Teile, Material und Aufführungen; Formular: Notenliste übernehmen |
+| Geplant (Modul 7, Einladungen) | Tabelle: Einladungen und Antworten je Termin, Besetzungsprüfung; Dialog: Einladen, Besetzen, Bedarf. Die Antwortseite `/antwort/{code}` ist eine Seite für Gäste |
 
 ## Ausnahmen
 

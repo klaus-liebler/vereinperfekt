@@ -18,3 +18,4 @@ Der Mehrwert eines gemeinsamen Systems liegt in den Ketten, die heute über Tabe
 | Sponsoringvertrag abgeschlossen (24) | Rechnung (3), Logo-Folie im Folienplan des Monitors (9), Einblendungen für den Sponsorenbericht gezählt, Verlängerung vorgemerkt (18) |
 | Konzert beendet, gespielte Stücke bestätigt (14, 27) | Musikfolge als Datei für das GEMA-Portal, Frist auf „Heute“, „zuletzt aufgeführt“ im Repertoire, Rückgabe der Noten (16) |
 | Theaterstück ausgewählt (27) | Aufführungsrecht anfragen, Rollen besetzen und Szenen proben (7), Textbücher ausgeben (16), Einnahmen für die Abrechnung mit dem Verlag (15 → 3) |
+| Mitwirkende sagt per Klick ab (7) | Stand der Besetzung neu gerechnet, Zweitbesetzung benachrichtigt, Vorschlag zum Einspringen für die Leitung, Anwesenheitsliste vorbelegt, Antwort auch in „Heute“ und im Kalender-Abo (4) |
