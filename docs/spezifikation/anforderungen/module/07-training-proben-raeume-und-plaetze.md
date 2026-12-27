@@ -22,6 +22,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-712 | ✅ Besetzung eines Termins prüfen: Sind alle Rollen oder Stimmen gut besetzt, wer kann einspringen? (Klaus, 27.12.2026) | Regie / Dirigat | Mögliche Vertretung oder Aushilfe einladen | 2 |
 | UC-713 | ✅ Mögliche Rollen oder Stimmen zuweisen, allgemein oder nur für ein Stück (Klaus, 27.12.2026) | Regie / Dirigat | Besetzung prüfen | 2 |
 | UC-714 | ✅ Selbst wählen, wie Einladungen kommen: Mitteilung der App, Mail oder beides (Klaus, 27.12.2026) | Mitglied, Eltern | Gerät einschalten, Testmitteilung | 2 |
+| UC-715 | Vorab fragen, ob genug Leute können, bevor der Verein einem Veranstalter zusagt; danach zusagen oder ablehnen (Klaus, 27.12.2026) | Trainer / Dirigat / Regie | Beim Veranstalter zusagen, alle informieren | 2 |
+| UC-716 | Zu Spielen und Turnieren einladen und sehen, ob der Kader vollständig ist (Klaus, 27.12.2026) | Trainer | Offene erinnern, Aushilfe einladen, Kader melden | 2 |
 
 ## Funktionale Anforderungen
 
@@ -51,6 +53,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-722 | **Weg der Einladung wählen** (27.12.2026) ✅: jede Person für sich unter `/mitteilungen`: „Mitteilung in der App“, „Mail“ oder „beides“ (Vorgabe). Gilt für Einladungen und Erinnerungen zu Terminen. Ohne eingeschaltetes Gerät geht immer eine Mail | Muss | 2 |
 | FA-723 | **Ersatz durch Mail** (27.12.2026) ✅: Wer nur Mitteilungen gewählt hat, bekommt trotzdem eine Mail, wenn kein Gerät mehr erreichbar ist oder eine Antwort ausbleibt; Regeln unter „Mitteilung, Mail oder beides“ | Muss | 2 |
 | FA-724 | **Antworten aus der Mitteilung** (27.12.2026) ✅: „Zusagen“ und „Absagen“ als Schaltflächen in der Mitteilung, wo das Gerät sie anbietet, sonst öffnet Antippen die Antwortseite ohne Anmeldung | Muss | 2 |
+| FA-725 | **Vorabanfrage oder fester Termin**, geplant: Jede Einladung zeigt unübersehbar, ob der Verein nur vorfühlt oder dem Veranstalter schon zugesagt hat; Regeln unter „Vorabanfrage und fester Termin“ (Klaus, 27.12.2026) | Muss | 2 |
+| FA-726 | **Entscheiden**, geplant: Aus der Vorabanfrage wird mit einem Klick ein fester Termin oder eine Ablehnung. Antworten bleiben erhalten, alle Gefragten erfahren das Ergebnis | Muss | 2 |
+| FA-727 | **Einladung mit einem Klick zu Spielen**, geplant: Auswärtsturniere, eigene Turniere und Ligaspiele nutzen Antwort-Link, Kalenderdatei, Zustellwahl und Erinnerung aus FA-712 bis FA-724 | Muss | 2 |
+| FA-728 | **Kaderprüfung**, geplant: Mindest- und Wunschzahl für die ganze Mannschaft und je Position (z. B. Torwart 1), für einzelne Spiele abweichend; Regeln unter „Kader bei Spielen“ | Muss | 2 |
 
 ## Regeln (umgesetzt in I4)
 
@@ -208,3 +214,43 @@ Beispiel für ein Stück, Mindestzahl 2 und Wunschzahl 3 je Stimme:
 - **Ohne Rangfolge:** Die Prüfung bewertet Stimmen und Rollen, nicht Menschen. „Kann übernehmen“ sieht nur die Leitung und die Person selbst.
 
 Datenmodell: [Architektur](../../architektur.md#einladungen-antwort-link-und-besetzungsprüfung-modul-7).
+
+## Vorabanfrage und fester Termin (geplant, UC-715)
+
+Stand: 27.12.2026, spezifiziert, noch nichts gebaut. Anlass (Klaus, 27.12.2026): Es muss klar sein, ob erst geprüft wird, ob der Verein zusagen kann, oder ob der Termin gegenüber dem Veranstalter schon verbindlich ist.
+Die Regeln darunter sind Vorschläge.
+
+| | Vorabanfrage | Fester Termin |
+| --- | --- | --- |
+| **Bedeutung** | Der Verein hat noch nicht zugesagt und möchte wissen, wer könnte | Der Verein hat zugesagt und verlässt sich auf die Antworten |
+| **Betreff und Mitteilung** | „Vorabanfrage: Auental-Cup am 14.03.“ | „Einladung: Auental-Cup am 14.03.“ |
+| **Erster Satz in Mail und Antwortseite** | „Noch nicht zugesagt: Wir entscheiden bis zum 01.03., ob wir teilnehmen.“ | „Fester Termin: Wir haben dem Veranstalter zugesagt.“ |
+| **Schaltflächen** | „Ich könnte“, „Ich kann nicht“ | „Zusagen“, „Zusagen und in den Kalender“, „Absagen“ |
+| **Kalender** | Eintrag „Vorabanfrage: …“ mit Status „vorläufig“ (`STATUS:TENTATIVE`) im Kalender-Abo; keine Kalenderdatei, weil sie veralten würde | Eintrag mit Status „bestätigt“, dazu die Kalenderdatei |
+| **Absage** | zählt nur, keine eilige Meldung | Leitung erfährt eine Absage nach einer Zusage sofort, mit dem neuen Stand des Kaders |
+
+- **Überall dasselbe Wort:** „Vorabanfrage“ steht auch in „Heute“, in der Terminliste und auf der Seite der Leitung, immer als Text, nie nur als Farbe (Q-21 ff.).
+- **Beim Anlegen** eines fremden Termins fragt das Programm: „Hat der Verein schon zugesagt?“ Eine Vorauswahl gibt es nicht. Training, Proben und Ligaspiele sind immer feste Termine; eigene Feste und Aufführungen auch,
+  solange niemand sie als Vorabanfrage anlegt, z. B. der Auftritt auf dem Fest eines anderen Vereins.
+- **Entscheidungsfrist:** Zur Vorabanfrage gehört der Tag, bis zu dem der Verein antworten will. Die Antwortfrist der Mitglieder liegt davor (Vorgabe zwei Tage). Am Entscheidungstag steht „Dem Veranstalter antworten“ unter den Aufgaben der Leitung, samt Stand des Kaders.
+- **Zusagen** (Vorabanfrage wird fest):
+  - Der Verein sagt dem Veranstalter selbst zu; das Programm bietet Meldeweg, Kaderexport und einen Text zum Kopieren an. Die Leitung bestätigt dann „Wir haben zugesagt“. Fehlt jemand, warnt das Programm, sperrt aber nicht.
+  - Wer „Ich könnte“ geantwortet hat, gilt als Zusage und bekommt die Nachricht: „Der Termin steht fest, Sie sind dabei. Geht es doch nicht, genügt ein Klick.“ Bis zu einer eigenen Antwort auf den festen Termin sieht die Leitung „zugesagt (aus Vorabanfrage)“.
+  - Wer abgesagt hat, wird nicht noch einmal gefragt, kann aber über seinen Link doch zusagen. Wer nicht geantwortet hat, bekommt die Einladung zum festen Termin.
+  - Haben sich Tag oder Beginn geändert, gelten die Antworten als offen, und alle werden neu gefragt (wie bei einer Verlegung).
+- **Ablehnen:** Der Termin ist abgesagt. Alle, die nicht abgesagt hatten, bekommen „Wir nehmen nicht teil“, auf beiden Wegen. Links zeigen das an und nehmen keine Antwort mehr, Mitfahrten enden, der Eintrag im Kalender-Abo verschwindet.
+- **Doch wieder absagen:** Ein fester Termin wird nie wieder zur Vorabanfrage. Zieht der Verein zurück, sagt die Leitung ihn ab; das Programm erinnert daran, den Veranstalter zu informieren.
+
+**Abgrenzung zur Terminfindung** (UC-407): Die Umfrage klärt, *welcher* von mehreren Tagen passt. Die Vorabanfrage klärt zu *einem* vorgegebenen Termin, ob genug Leute können. Legt eine Umfrage den Tag fest und entsteht daraus ein Termin,
+lädt die Leitung ganz normal ein; Antworten aus der Umfrage werden nicht übernommen, weil sie zu mehreren Tagen „passt“ sagen konnten und anonym sein können.
+
+## Kader bei Spielen (geplant, UC-716)
+
+- **Eine Grundlage:** Alle Spiele nutzen dieselbe Einladung, dieselbe Antwort und dieselbe Prüfung wie Proben und Aufführungen. Die eigene Einladungsmail der Auswärtsturniere (FA-1004) entfällt.
+- **Gezählt wird nur, wer zugesagt hat,** bei einer Vorabanfrage, wer könnte. Schweigen gilt nie als Zusage, auch wenn die Gruppe beim Training nur Abmeldungen verlangt.
+- **Mannschaft und Positionen:** „Vollständig“ heißt: Die Mindestzahl der Mannschaft ist erreicht und jede Position hat ihre Mindestzahl, z. B. „9 von 7, aber kein Torwart“. Jede Person zählt für die Mannschaft einmal, auch mit zwei Positionen.
+  Ohne Positionen genügt die Zahl der Mannschaft. Kinder ohne Position zählen mit.
+- **Abweichung je Spiel:** Die Leitung kann die Zahl der Mannschaft für einen Termin ändern, z. B. beim Kleinfeldturnier.
+- **Kader:** Aufnehmen und Herausnehmen bleiben wie in UC-1002. Wer trotz Zusage nicht im Kader ist, zählt nicht. Betreuende zählen nicht zur Mannschaft.
+- **Ligaspiele** kommen aus der fremden Quelle. Verlegt die Liga ein Spiel, gelten Antworten als offen, und die Leitung bekommt den Vorschlag, neu zu fragen. ⚑ Beim Bau prüfen, ob ein Spiel nach dem erneuten Abruf derselbe Datensatz bleibt.
+- **Eigene Turniere:** Eingeladen wird je eigener Mannschaft im Turnier.

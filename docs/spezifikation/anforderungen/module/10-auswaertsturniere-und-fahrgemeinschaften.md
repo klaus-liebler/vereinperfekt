@@ -25,6 +25,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1005 | Zu- und Absagen je Kind durch Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen (FA-604) und volljährige Spieler bis zur Rückmeldefrist, danach nur Übungsleitung; die letzte Antwort gilt; Absage löst Mitfahrgesuche | Muss | 1 |
 | FA-1006 | Kaderexport ohne Kontaktdaten und Bemerkungen: Tabelle (Tab-getrennt für Excel und Online-Formulare), CSV, Text für E-Mail, Format des VereinPerfekt-Meldeportals (FA-814); Jahrgang oder Geburtsdatum wählbar; Kopieren in die Zwischenablage | Muss | 1 |
 
+**Geplant (27.12.2026):** Einladung mit einem Klick (FA-727), Vorabanfrage vor der Zusage an den Veranstalter (FA-725, FA-726) und Kaderprüfung (FA-728), beschrieben in [Modul 7](07-training-proben-raeume-und-plaetze.md#vorabanfrage-und-fester-termin-geplant-uc-715).
+Einen Meldestand gibt es bisher nicht: `Meldeweg` ist nur ein Freitext, wie der Veranstalter die Meldung erwartet.
+
 ## Umsetzung (I2 Teil 8, 19.12.2026)
 
 - `AuswaertsDienst`, Seiten `/auswaerts` (Befehl 53) und `/auswaerts/{id}`; Rechte wie Turnierleitung (Übungs-, Jugend-, Abteilungsleitung der Mannschaft, Vorstand, Geschäftsführung).

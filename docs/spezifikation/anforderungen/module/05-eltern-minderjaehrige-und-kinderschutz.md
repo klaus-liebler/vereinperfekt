@@ -13,6 +13,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-503 | Einwilligungen (Fotos, Fahrten im Privat-Pkw, Teilnahme an Auswärtsturnieren) einholen und nachhalten | Jugendleitung | fehlende Einwilligungen erinnern | 1 |
 | UC-504 | Kinderschutzbeauftragte überwacht erweiterte Führungszeugnisse aller Betreuenden (Einsicht, Datum, Wiedervorlage) | Kinderschutzbeauftragte | Wiedervorlage in 5 Jahren ⚑ | 1 |
 | UC-505 | Volljährigkeit: Rechte der Eltern enden automatisch, Mitglied wird informiert | System | eigenes Konto einrichten | 1 |
+| UC-506 | Eltern überlassen ihrem Kind das Zu- und Absagen und holen es bei Bedarf zurück (Klaus, 27.12.2026) | Eltern | Mailadresse oder App des Kindes einrichten | 2 |
 
 ## Funktionale Anforderungen
 
@@ -23,3 +24,16 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-503 | Führungszeugnis nur als Vermerk (Datum der Einsicht, Ergebnis „ohne Eintrag“), keine Kopie speichern (§ 72a SGB VIII ⚑) | Muss | 1 |
 | FA-504 | Notfallkontakte und Gesundheitshinweise für Übungsleitung im Termin sichtbar, offline auf dem Handy verfügbar. Umgesetzt je Gruppe unter `/teilhabe` (FA-602); Personen mit Kontakt- oder Auskunftssperre erscheinen nur mit Name und Warnung, ohne Telefonnummer (Klaus, 20.12.2026); die Verknüpfung mit dem einzelnen Termin folgt mit der Trainingsverwaltung (Modul 7) | Muss | 1 |
 | FA-505 | Kommunikation mit Minderjährigen nur in Gruppen oder mit Eltern in Kopie (Schutzkonzept) | Muss | 1 |
+| FA-506 | **„Antwortet selbst“**, geplant (Klaus, 27.12.2026): Eltern schalten es je Kind ein und jederzeit wieder aus; Regeln darunter | Muss | 2 |
+
+## Antwortet selbst (geplant, FA-506)
+
+Stand: 27.12.2026, spezifiziert, noch nichts gebaut. Heute antworten für Minderjährige nur Eltern mit Befugnis „An- und Abmeldung“, Begleitpersonen und die Leitung. Die Regeln sind Vorschläge:
+
+- **Umfang:** nur Zu- und Absagen samt Hinweis an die Leitung, für Training, Proben, Aufführungen, Feste, Spiele und Turniere. Nicht: Mitfahrten, Einwilligungen, Zahlungen, Arbeitseinsätze und längere Abwesenheiten.
+- **Wer umstellt:** ein Elternteil, der für das Kind einwilligen darf (Befugnis „Einwilligung“), oder die Verwaltung in seinem Auftrag. Ein Elternteil genügt, die übrigen werden informiert. Zurückholen kann es jeder von ihnen. ⚑ Bei getrennt lebenden Eltern prüfen.
+- **Ab wann:** Mindestalter im Vereinsprofil (Vorgabe 12 Jahre ⚑, FA-502).
+- **Eltern bleiben im Bild:** Sie bekommen dieselbe Einladung in Kopie (Schutzkonzept, FA-505), sehen die Antwort und dürfen sie ändern. Die letzte Antwort gilt; ändert einer die Antwort des anderen, erfährt der es.
+- **Zustellung:** Das Kind bekommt einen eigenen Antwort-Link an seine Mailadresse oder in die App. Fehlt beides, geht die Einladung nur an die Eltern, und die Seite sagt das beim Einschalten.
+- **Mit 18** endet die Einstellung von selbst: Das Mitglied antwortet allein (UC-505). Bei rechtlicher Betreuung bleibt es, wie es ist.
+- **Austritt oder Kontaktsperre:** Geprüft wird wie immer beim Antworten. Eine Sperre gegen einen Elternteil nimmt dem Kind nichts.
