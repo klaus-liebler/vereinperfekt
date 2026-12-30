@@ -40,7 +40,8 @@ public sealed class HauptmenueTests
     [Theory]
     [InlineData("", "")]
     [InlineData("finanzen/offen?x=1", "finanzen/offen")]
-    [InlineData("finanzen/kasse", "finanzen")]
+    [InlineData("finanzen/jahr", "finanzen")]
+    [InlineData("finanzen/kasse", "finanzen/kasse")]
     [InlineData("personen/4711", "mitglieder")]
     [InlineData("hilfe", null)]
     public void Hervorgehoben_ist_genau_der_passendste_Punkt(string pfad, string? ziel) =>
