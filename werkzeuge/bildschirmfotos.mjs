@@ -77,6 +77,20 @@ const szenen = {
     await u.getByRole('group', { name: 'Bezeichnung der regelmäßigen Termine' }).screenshot({ path: `${ordner}/vereinsprofil-bezeichnung-handy.png` }); bilder++;
   },
 
+  // Jede Gruppe nennt ihre Termine selbst (FA-235): Orchester „Probe“, Fußball „Training“
+  async bezeichnung() {
+    for (const [breite, endung] of [[PC, 'desktop'], [HANDY, 'handy']]) {
+      const j = await seite('jonas.brinkmann', breite); await geh(j, 'regeltermin?alle=1');
+      const termin = async name => { await j.locator('main a[href*="regeltermin/termin/"]:visible', { hasText: name }).first().click(); await ruhe(j); };
+      if (breite === PC) { await foto(j, 'regeltermine-alle-gruppen-desktop'); }
+      await termin('Blasorchester'); await foto(j, `probe-orchester-${endung}`);
+      await klick(j, 'main a[href*="regeltermin/zusagen/"]'); await foto(j, `zusagen-orchester-${endung}`);
+      await geh(j, 'regeltermin?alle=1'); await termin('E-Jugend'); await foto(j, `training-fussball-${endung}`);
+      await geh(j, 'mitglieder/gruppen'); await j.locator('[aria-label="Aktionen für Blasorchester"]').first().click(); await j.getByRole('button', { name: 'Bearbeiten' }).first().click(); await ruhe(j, 700);
+      await foto(j, `organigramm-bezeichnung-${endung}`, { fenster: true });
+    }
+  },
+
   async uebersicht() {
     const j = await seite('jonas.brinkmann', PC);
     await geh(j, ''); await foto(j, 'heute');
