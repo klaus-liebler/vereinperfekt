@@ -9,6 +9,7 @@ Ablauf, Prüfungen und alle Optionen: [`extern/coreperfect/deploy/server/README.
 | `umgebung.kit` | feste Umgebung des Dienstes: Pfad-Basis, öffentliche Adresse, Ordner |
 | `umgebung.beispiel` | Vorlage für `/etc/vereinperfekt/vereinperfekt.env`: Schalter, Mail, Mitteilungen, Musik |
 | `nginx/locations.conf` | was ohne Zugangspasswort erreichbar ist |
+| `mandant.beispiel` | Vorlage für die Datei eines Vereins, wenn der Server mehrere führt |
 | `umgebung.ps1`, `schritte/umgebung.sh` | eigene Werte aus `deploy/<server>.env` übertragen |
 | `konfiguration.lokal.env`, `deploy/*.env` | Ziel und eigene Werte, **nicht im Repository** |
 
@@ -53,6 +54,54 @@ meldet, was fehlt.
 | `.\deploy\server\deploy.ps1 -HttpPasswort entfernen` | Zugangspasswort abschalten |
 | `.\deploy\server\deploy.ps1 -Schritt einrichten-zurueck` | Dienst und nginx-Eintrag entfernen; Daten und Sicherungen bleiben |
 
+## Mehrere Vereine auf einem Server
+
+Eine Installation führt mehrere Vereine, jeden mit eigener Datenbank, Konfiguration und Schlüsseln. Was wohin gehört, steht in
+[Mehrere Vereine](../../docs/mehrere-vereine.md).
+
+1. Auf dem Server die Vorlage kopieren, ausfüllen und die Rechte setzen. Das Ausrollen legt Ordner und Vorlage an:
+
+   ```bash
+   cd /etc/vereinperfekt/mandanten
+   sudo install -o root -g vereinperfekt -m 0640 mandant.json.beispiel musikverein-auental.json
+   sudo nano musikverein-auental.json
+   ```
+
+2. In `/etc/vereinperfekt/vereinperfekt.env` die Zeile `Mandanten__Ordner=/etc/vereinperfekt/mandanten` einschalten.
+3. `.\deploy\server\deploy.ps1 -NurPruefen` nennt den Datenbankstand jedes Vereins und meldet fehlerhafte Dateien, danach `-Neustart`.
+
+Jeder weitere Verein braucht nur Schritt 1 und einen Neustart. Er ist dann unter `/vereinperfekt/v/<kennung>/` erreichbar.
+
+| Dabei gilt | |
+|---|---|
+| `-DbNeu` | legt nur die Datenbanken beiseite, die nicht zur neuen Version passen, und nennt sie vorher beim Namen; `-Zurueck` holt sie zurück |
+| `-ErsterZugang <name> -Mandant <kennung>` | Zugangslink für einen Verein |
+| `-Demodaten` | wirkt nicht, `Demodaten` gehört in die Datei des Vereins |
+| Startet ein Verein nicht | gilt das Ausrollen als gescheitert und geht für alle zurück; im laufenden Betrieb laufen die anderen weiter |
+| Sicherung | nachts und vor jedem Ausrollen alle Datenbanken und alle Schlüsselordner. **Die Mandantendateien gehören nicht dazu**, ebenso wenig wie die Umgebungsdatei: bitte selbst verwahren |
+
+### Eigener Hostname je Verein (im Echtbetrieb empfohlen)
+
+Unter einem gemeinsamen Hostnamen teilen sich die Vereine im Browser den Ursprung. Mit eigenem Hostnamen trennt sie der Browser. Dafür braucht es einen DNS-Eintrag, ein
+Zertifikat, in der Datei des Vereins `"Verein": { "OeffentlicheAdresse": "https://musikverein.example.org/" }` und einen eigenen Server-Block. Das Kit legt ihn nicht an und
+fasst ihn nicht an:
+
+```nginx
+# /etc/nginx/sites-available/musikverein.conf
+server {
+    listen 443 ssl;
+    server_name musikverein.example.org;
+    ssl_certificate     /etc/letsencrypt/live/musikverein.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/musikverein.example.org/privkey.pem;
+
+    # Geheime Abstimmungen ohne Zugriffsprotokoll (WK-1121)
+    location /stimme/ { access_log off; include /etc/nginx/snippets/vereinperfekt-proxy.conf; }
+    location /        { include /etc/nginx/snippets/vereinperfekt-proxy.conf; }
+}
+```
+
+Ein Zugangspasswort steht hier nicht davor, die Anmeldung der Anwendung gilt trotzdem.
+
 ## Was auf dem Server entsteht
 
 - Benutzer `vereinperfekt` und Dienst `vereinperfekt.service` (systemd, gehärtet, nur `127.0.0.1:5084`)
@@ -71,8 +120,9 @@ Bildschirme können kein vorgeschaltetes Passwort eingeben. Die Anmeldung und al
 
 ## Grenzen
 
-- Ein Echtbetrieb ohne Demodaten geht noch nicht: Es fehlt die Ersteinrichtung, die in einer leeren Datenbank Verein und ersten Zugang anlegt.
-- Mehrere Vereine auf einem Server brauchen je Verein einen eigenen Dienstnamen, Pfad und eigene Ports.
+- Migrationen gibt es noch nicht: Nach einer Änderung am Datenmodell geht das Update nur mit `-DbNeu`, also ohne die erfassten Daten.
+- Alle Vereine einer Installation bekommen ein Update gleichzeitig. Der Dienst startet dabei für alle neu.
+- Ohne Demodaten verlangt eine leere Datenbank die Ersteinrichtung mit `Einrichtung__Code` (FA-228).
 
 ## Ohne Server prüfen
 

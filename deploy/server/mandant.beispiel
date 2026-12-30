@@ -1,0 +1,15 @@
+{
+  // Vorlage für einen Verein: kopieren nach <kennung>.json, zum Beispiel musikverein-auental.json. Die Kennung (kleine Buchstaben, Ziffern, Bindestrich)
+  // ist Teil von Adresse, Datenbank und Ordnern und bleibt für immer gleich. Kommentare sind erlaubt. Rechte: root:vereinperfekt, 0640.
+  // Danach: deploy.ps1 -Neustart
+
+  // Code für die Ersteinrichtung. Selbst einen langen, zufälligen wählen und nur an den Verein geben
+  "Einrichtung": { "Code": "" }
+
+  // Weitere Angaben, je nach Bedarf (Komma nicht vergessen):
+  // "Verein": { "OeffentlicheAdresse": "https://musikverein.example.org/", "Datenschutzhinweis": "https://musikverein.example.org/datenschutz" },
+  // "Mail": { "Absender": "noreply@musikverein.example.org", "Absendername": "Musikverein Auental", "AntwortAn": "vorstand@musikverein.example.org" },
+  // "Push": { "Art": "WebPush", "Kontakt": "mailto:it@musikverein.example.org" },
+  // Vorübergehend abschalten, die Daten bleiben:
+  // "Mandant": { "Aktiv": false }
+}

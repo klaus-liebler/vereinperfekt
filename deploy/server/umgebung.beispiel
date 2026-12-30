@@ -10,6 +10,13 @@ Demodaten__Anlegen=true
 # Lerninstanz: Anmeldung per Klick mit den Demokonten, nur für erfundene Daten (deploy.ps1 -Lerninstanz an)
 #Instanz__Art=Lernen
 
+# ---- Mehrere Vereine (docs/mehrere-vereine.md) ----
+# Je Verein eine Datei <kennung>.json in diesem Ordner (Vorlage: mandant.json.beispiel). Danach erbt kein Verein mehr Demodaten, Verein, Absender,
+# Mitteilungen, Zahlung und Anmeldung von hier; das steht dann in seiner Datei.
+#Mandanten__Ordner=/etc/vereinperfekt/mandanten
+# Verbindungen zur Datenbank je Verein (Vorgabe 20); alle zusammen unter 100
+#Mandanten__Poolgroesse=20
+
 # ---- Verein ----
 #Verein__Datenschutzhinweis=https://verein.example.org/datenschutz
 #Verein__Satzung=https://verein.example.org/satzung
