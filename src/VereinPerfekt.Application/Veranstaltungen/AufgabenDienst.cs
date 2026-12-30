@@ -510,7 +510,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     private static void NeuMahnen(Aufgabe a) => (a.ErinnertDurch, a.ErinnertDurchId, a.WeitergegebenDurch, a.WeitergegebenDurchId) = (null, null, null, null);
 
     private Task<List<Abwesenheitszeit>> AbwesendeAsync(CancellationToken abbruch) =>
-        db.Q<Domain.Termine.Abwesenheit>().Where(a => a.BeendetDurchId == null && a.Von <= Heute && a.Bis >= Heute).Select(a => new Abwesenheitszeit(a.PersonId, a.Von, a.Bis, a.VertretendePersonId)).ToListAsync(abbruch);
+        db.Q<Domain.Termine.Abwesenheit>().Where(a => a.EinheitId == null && a.BeendetDurchId == null && a.Von <= Heute && a.Bis >= Heute).Select(a => new Abwesenheitszeit(a.PersonId, a.Von, a.Bis, a.VertretendePersonId)).ToListAsync(abbruch);
 
     /// <summary>Für wen die Person heute einspringt; gerechnet, nie umgeschrieben: Nach der Abwesenheit ist alles wie vorher.</summary>
     private async Task<IReadOnlySet<Guid>> VertretenAsync(Guid ich, CancellationToken abbruch) => Abwesenheitsregeln.VertrittAm(ich, Heute, await AbwesendeAsync(abbruch));

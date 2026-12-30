@@ -11,6 +11,9 @@ public class Abwesenheit : BeendbarerArbeitsdatensatz
 {
     public Guid PersonId { get; set; }
 
+    /// <summary>Nur die Termine dieser Gruppe, von ihrer Leitung eingetragen. Leer = selbst oder von den Eltern gemeldet: ganz weg, auch für Vertretungen und Aufgaben.</summary>
+    public Guid? EinheitId { get; set; }
+
     public DateOnly Von { get; set; }
 
     public DateOnly Bis { get; set; }

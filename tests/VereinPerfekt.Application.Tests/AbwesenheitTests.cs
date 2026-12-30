@@ -38,7 +38,7 @@ public class AbwesenheitTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var aufgaben = new AufgabenDienst(db, wer, zeit, veranstaltungen, post);
         var vertretung = new VertretungDienst(db, wer, zeit, turniere, post);
         var heute = new HeuteDienst(db, wer, zeit, auswaerts, t.Dienst(db, ich, Start), null!, aufgaben, null!, post);
-        return new(ich, new(db, wer, zeit, heute, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), new(db, wer, zeit, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), turniere, post), new(db, wer, zeit, veranstaltungen, auswaerts, post), aufgaben, vertretung, post), vertretung, aufgaben, heute);
+        return new(ich, new(db, wer, zeit, heute, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), new(db, wer, zeit, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), turniere, post), new(db, wer, zeit, veranstaltungen, auswaerts, post), aufgaben, vertretung, post, turniere), vertretung, aufgaben, heute);
     }
 
     private static async Task<string?> GrundcodeAsync(Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode;
@@ -177,6 +177,79 @@ public class AbwesenheitTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await LetzteAsync(neu))!.Antwort.ShouldBe(Antwort.Zusage);
         await ZusatzAsync(Trainingstag.AddDays(3));
         (await automatik.Abwesenheit.NachtraeglichAbsagenAsync(A)).ShouldBe(0);   // „doch da“
+    }
+
+    [Fact]
+    public async Task Aus_dem_Zeitraum_verlegt_loest_die_Absage_und_sagt_Bescheid()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var mutter = await DiensteAsync(db, "kerstin.overbeck");
+        var noah = await db.Gueltig<Personenname>(Start).Where(n => n.Vorname == "Noah").Select(n => n.PersonId).SingleAsync(A);
+        var (von, bis) = (Trainingstag.AddDays(-1), Trainingstag.AddDays(8));
+        await mutter.Abwesenheit.AbwesenheitMeldenAsync(new([noah], von, bis, null, true, []), A);
+        var absagen = await db.Q<Rueckmeldung>().Where(r => r.AbwesenheitId != null && r.GruppenterminId != null && r.PersonId == noah).OrderBy(r => r.Id).ToListAsync(A);
+        var (verlegt, bleibt) = (absagen[0].GruppenterminId!.Value, absagen[1].GruppenterminId!.Value);
+        async Task VerlegenAsync(Guid id, DateOnly tag)
+        {
+            var g = await db.Q<Gruppentermin>().SingleAsync(x => x.Id == id, A);
+            g.NeuesDatum = tag;
+            g.GeaendertVon(db.NeuerVorgang("Test", new FesteAusfuehrung(null), new LaufendeZeit(new DateTimeOffset(Start.AddDays(1).ToDateTime(new(8, 30)), TimeSpan.Zero))));
+            await db.SaveChangesAsync(A);
+        }
+
+        await VerlegenAsync(verlegt, bis.AddDays(3));
+        await VerlegenAsync(bleibt, bis);
+        var zeit = new LaufendeZeit(new DateTimeOffset(Start.AddDays(1).ToDateTime(new(9, 0)), TimeSpan.Zero));
+        (await Abwesenheitsverlegung.LoesenAsync(db, new Postausgang(db, new FesteAusfuehrung(null), zeit), zeit, verlegt, A)).ShouldBe(1);
+        (await Abwesenheitsverlegung.LoesenAsync(db, new Postausgang(db, new FesteAusfuehrung(null), zeit), zeit, null, A)).ShouldBe(0);   // nur einmal, und innen verlegt bleibt abgesagt
+        async Task<Rueckmeldung> LetzteAsync(Guid id) => await db.Q<Rueckmeldung>().Where(r => r.GruppenterminId == id && r.PersonId == noah).OrderByDescending(r => r.Id).FirstAsync(A);
+        (await LetzteAsync(verlegt)).Antwort.ShouldBeNull();
+        (await LetzteAsync(bleibt)).Antwort.ShouldBe(Antwort.Absage);
+        (await db.Q<Postausgangseintrag>().AnyAsync(p => p.EmpfaengerPersonId == mutter.Ich && p.Betreff == "Termin verlegt: Abmeldung gilt nicht mehr", A)).ShouldBeTrue();
+        (await mutter.Abwesenheit.MeineAbwesenheitenAsync(A)).Zeilen.ShouldHaveSingleItem().Abgesagt.ShouldBe(await db.Q<Rueckmeldung>().CountAsync(r => r.AbwesenheitId != null, A) - 1);
+
+        // Zurück in den Zeitraum: wieder abgesagt
+        await VerlegenAsync(verlegt, bis);
+        await (await DiensteAsync(db, null, new DateTimeOffset(Start.AddDays(1).ToDateTime(new(10, 0)), TimeSpan.Zero))).Abwesenheit.NachtraeglichAbsagenAsync(A);
+        (await LetzteAsync(verlegt)).Antwort.ShouldBe(Antwort.Absage);
+    }
+
+    [Fact]
+    public async Task Leitung_meldet_ein_Kind_von_ihrer_Gruppe_ab_und_die_Mutter_nimmt_es_zurueck()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var (mutter, leitung, fremd) = (await DiensteAsync(db, "kerstin.overbeck"), await DiensteAsync(db, "ute.hoffmann"), await DiensteAsync(db, "derya.yilmaz"));
+        var noah = await db.Gueltig<Personenname>(Start).Where(n => n.Vorname == "Noah").Select(n => n.PersonId).SingleAsync(A);
+        var gruppe = await db.Gueltig<Einheitsangaben>(Start).Where(e => db.Gueltig<Mitgliedschaft>(Start).Any(m => m.PersonId == noah && m.EinheitId == e.EinheitId) && e.Art != Einheitsart.Verein
+            && db.Q<Regeltermin>().Any(r => r.EinheitId == e.EinheitId)).Select(e => e.EinheitId).FirstAsync(A);
+        var (von, bis) = (Trainingstag.AddDays(-1), Trainingstag.AddDays(8));
+        (await GrundcodeAsync(() => fremd.Abwesenheit.VonGruppeAbmeldenAsync(gruppe, noah, von, bis, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(() => fremd.Abwesenheit.GruppenabmeldungenAsync(gruppe, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(() => leitung.Abwesenheit.VonGruppeAbmeldenAsync(gruppe, fremd.Ich, von, bis, A))).ShouldBe("NICHT_IN_GRUPPE");
+
+        var termine = await leitung.Abwesenheit.GruppentermineAsync(gruppe, von, bis, A);
+        termine.Count.ShouldBeGreaterThan(0);
+        await leitung.Abwesenheit.VonGruppeAbmeldenAsync(gruppe, noah, von, bis, A);
+        (await GrundcodeAsync(() => leitung.Abwesenheit.VonGruppeAbmeldenAsync(gruppe, noah, bis, bis, A))).ShouldBe("SCHON_GEMELDET");
+        var zeile = (await leitung.Abwesenheit.GruppenabmeldungenAsync(gruppe, A)).Zeilen.ShouldHaveSingleItem();
+        (zeile.PersonId, zeile.Abgesagt).ShouldBe((noah, termine.Count));
+        (await db.Q<Postausgangseintrag>().AnyAsync(p => p.EmpfaengerPersonId == mutter.Ich && p.Betreff.EndsWith(": abgemeldet"), A)).ShouldBeTrue();
+
+        // Meldet die Mutter zusätzlich selbst und nimmt es zurück, bleibt die Abmeldung der Leitung bestehen
+        await mutter.Abwesenheit.AbwesenheitMeldenAsync(new([noah], von, bis, null, true, []), A);
+        var eigene = (await mutter.Abwesenheit.MeineAbwesenheitenAsync(A)).Zeilen;
+        eigene.Count.ShouldBe(2);
+        await mutter.Abwesenheit.AbwesenheitZurueckziehenAsync(eigene.Single(z => z.Id != zeile.Id).Id, A);
+        (await leitung.Abwesenheit.GruppenabmeldungenAsync(gruppe, A)).Zeilen.ShouldHaveSingleItem().Abgesagt.ShouldBe(termine.Count);
+
+        (await GrundcodeAsync(() => fremd.Abwesenheit.AbwesenheitZurueckziehenAsync(zeile.Id, A))).ShouldBe("UNBEKANNT");
+        await mutter.Abwesenheit.AbwesenheitZurueckziehenAsync(zeile.Id, A);
+        (await leitung.Abwesenheit.GruppenabmeldungenAsync(gruppe, A)).Zeilen.ShouldBeEmpty();
+        (await db.Q<Rueckmeldung>().Where(r => r.PersonId == noah && r.GruppenterminId != null).ToListAsync(A)).GroupBy(r => r.GruppenterminId).ShouldAllBe(g => g.OrderBy(r => r.Id).Last().Antwort == Antwort.Zusage);
     }
 
     [Fact]

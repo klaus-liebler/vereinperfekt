@@ -323,6 +323,11 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             await VertretungInformierenAsync(g.Id, vorgang, schluessel, "Vertretung: Termin geändert",
                 $"Der Termin am {Tag(alt.Datum)}, den Sie vertreten, ist jetzt am {Tag(datum)}, {beginn:HH:mm}–{ende:HH:mm} Uhr. Passt das nicht, sagen Sie bitte am Termin ab.", abbruch);
             await db.SaveChangesAsync(abbruch);
+            if (datum != alt.Datum)
+            {
+                await Abwesenheitsverlegung.LoesenAsync(db, postausgang, zeit, g.Id, abbruch);
+            }
+
             var raum = raumId is { } x ? (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).FirstOrDefault(r => r.Id == x)?.Pfad : null;
             return await InformierenAsync(informieren, alt.EinheitId, $"{await BezeichnungAsync(abbruch)} am {Tag(alt.Datum)}: geändert",
                 $"Der Termin am {Tag(alt.Datum)} um {alt.Beginn:HH:mm} Uhr ist jetzt am {Tag(datum)}, {beginn:HH:mm}–{ende:HH:mm} Uhr{(raum is null ? "" : $", {raum}")}."

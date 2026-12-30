@@ -67,7 +67,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 **Paket 4 – Training, Räume und Arbeitseinsätze**
 
 - ✅ 30.12.2026 Anwesenheit ohne Netz (FA-729); Nachfrage bei Gästen je Verein einstellbar.
-- Abwesenheit: Wird ein Termin aus dem Zeitraum hinaus verlegt, die Absage lösen; Abmelden durch die Leitung für andere.
+- ✅ 30.12.2026 Abwesenheit: Verlegung aus dem Zeitraum hinaus löst die Absage; Leitung meldet Mitglieder für einen Zeitraum von ihrer Gruppe ab (FA-711).
 - Räume: Belegungsplan als Monitoransicht (UC-706); Verweis der Reservierung auf eine Veranstaltung (FA-708).
 - Demodaten für Besetzung und Probenplan in Theater und Musik.
 - Arbeitseinsätze: Eintragen per Link ohne Anmeldung (UC-1402); Dienste für eine ganze Spielzeit auf einmal anlegen (UC-1405).

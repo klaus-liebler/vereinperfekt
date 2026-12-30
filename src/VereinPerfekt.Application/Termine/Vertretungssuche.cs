@@ -29,7 +29,7 @@ public sealed partial class VertretungDienst
             return [];
         }
 
-        var fehlen = await db.Q<Abwesenheit>().AsNoTracking().Where(a => a.BeendetDurchId == null && a.Von <= bis && a.Bis >= von).ToListAsync(abbruch);
+        var fehlen = await db.Q<Abwesenheit>().AsNoTracking().Where(a => a.EinheitId == null && a.BeendetDurchId == null && a.Von <= bis && a.Bis >= von).ToListAsync(abbruch);
         return (plan ?? await Terminplanlader.LadenAsync(db, heute, von, abbruch)).Vorkommen(von, bis, gruppen)
             .Where(v => v.Ausfall is null && !Rueckmeldungen.Begonnen(v, zeit) && leitungen.Any(f => f.PersonId == person && f.EinheitId == v.EinheitId && f.GiltAm(v.Datum)))
             .Select(v => new GeleiteterTermin(v, leitungen.Where(f => f.PersonId != person && f.EinheitId == v.EinheitId && f.GiltAm(v.Datum) && !fehlen.Any(a => a.PersonId == f.PersonId && a.Von <= v.Datum && v.Datum <= a.Bis))
@@ -144,7 +144,7 @@ public sealed partial class VertretungDienst
     {
         var um = await VeranstaltungsDienst.EinheitenUmAsync(db, heute, einheit, abbruch);
         var oben = await db.Gueltig<Funktion>(heute).Where(f => f.Rolle == Rolle.Abteilungsleitung && um.Contains(f.EinheitId)
-            && !db.Q<Abwesenheit>().Any(a => a.PersonId == f.PersonId && a.BeendetDurchId == null && a.Von <= heute && a.Bis >= heute)).Select(f => f.PersonId).ToListAsync(abbruch);
+            && !db.Q<Abwesenheit>().Any(a => a.PersonId == f.PersonId && a.EinheitId == null && a.BeendetDurchId == null && a.Von <= heute && a.Bis >= heute)).Select(f => f.PersonId).ToListAsync(abbruch);
         return [leitung, .. oben];
     }
 

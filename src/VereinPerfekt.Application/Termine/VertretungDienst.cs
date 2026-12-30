@@ -130,7 +130,7 @@ public sealed partial class VertretungDienst(Datenbank db, IAusfuehrung ausfuehr
     {
         var funktionen = await db.Gueltig<Funktion>(v.Datum).Where(f => Leitend.Contains(f.Rolle)).ToListAsync(abbruch);
         // Wer die Gruppe selbst leitet, vertritt sie nicht, sondern leitet sie; wer sich abgemeldet hat, wird nicht gefragt
-        ohne = [.. ohne, .. await db.Q<Abwesenheit>().Where(a => a.BeendetDurchId == null && a.Von <= v.Datum && a.Bis >= v.Datum).Select(a => a.PersonId).ToListAsync(abbruch),
+        ohne = [.. ohne, .. await db.Q<Abwesenheit>().Where(a => a.EinheitId == null && a.BeendetDurchId == null && a.Von <= v.Datum && a.Bis >= v.Datum).Select(a => a.PersonId).ToListAsync(abbruch),
             .. funktionen.Where(f => f.EinheitId == v.EinheitId && f.Rolle == Rolle.Uebungsleitung).Select(f => f.PersonId)];
         var personen = funktionen.Select(f => f.PersonId).Where(p => !ohne.Contains(p)).ToHashSet();
         var erwachsene = await Familienrechte.VolljaehrigeAsync(db, v.Datum, personen, abbruch);

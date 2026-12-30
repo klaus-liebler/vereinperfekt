@@ -4,6 +4,7 @@
 @inherits Aktionsseite
 @using VereinPerfekt.Application.Termine
 @inject AnwesenheitDienst Dienst
+@inject AbwesenheitDienst Abwesenheiten
 @inject NavigationManager Navigation
 @implements IDisposable
 
@@ -68,6 +69,40 @@
         </Abschnitt>
     }
 
+    @if (abmeldungen is { } ab)
+    {
+        <Abschnitt Titel="Für längere Zeit abgemeldet" Kennung="abgemeldet">
+            <Aktionen>
+                <Dialogfenster @key="dialog" Knopf="Mitglied abmelden" Neu Klasse="knopf" Titel="Mitglied für einen Zeitraum abmelden">
+                    <form class="formular" @onsubmit="AbmeldenAsync" @onsubmit:preventDefault>
+                        <Auswahlfeld Bezeichnung="Mitglied" Eintraege="ab.Mitglieder.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                        <label>Erster Tag <input type="date" required @bind="ersterTag" @bind:after="VorschauAsync" /></label>
+                        <label>Letzter Tag <input type="date" required min="@ersterTag?.ToString("yyyy-MM-dd")" @bind="letzterTag" @bind:after="VorschauAsync" /></label>
+                        <p class="fussnote">Gilt nur für diese Gruppe, auch für Termine, die noch dazukommen. Das Mitglied oder die Eltern bekommen Bescheid und können es zurücknehmen. Bitte keinen Grund erfragen.</p>
+                        <div role="status">
+                            @if (hinweis is { } h) { <p class="hinweis">@h</p> }
+                            @if (betroffen is { } b) { <p>@(b.Count == 0 ? "In dieser Zeit steht noch kein Termin an." : $"Abgesagt: {string.Join(", ", b.Take(12).Select(t => $"{t.Datum:ddd dd.MM.} {t.Beginn:HH:mm}"))}{(b.Count > 12 ? $" und {b.Count - 12} weitere" : "")}")</p> }
+                        </div>
+                        <button type="submit" class="knopf">Abmelden</button>
+                    </form>
+                </Dialogfenster>
+            </Aktionen>
+            <ChildContent>
+                <Datentabelle Bezeichnung="Für längere Zeit abgemeldete Mitglieder" Zeilen="ab.Zeilen" Schluessel="z => z.Id" Kennung="ab" Leer="Zurzeit ist niemand für längere Zeit abgemeldet. Hier steht nur, was die Leitung einträgt.">
+                    <Spalten>
+                        <Spalte Titel="Name" Wert="z => z.Name" Haupt Vertraulich />
+                        <Spalte Titel="Von" Wert="z => z.Von" />
+                        <Spalte Titel="Bis" Wert="z => z.Bis" />
+                        <Spalte Titel="Termine" Wert="z => z.Abgesagt" Zahl />
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                            <Aktionsmenue Beschriftung="@($"Aktionen für {z.Name}")"><button type="button" data-coreperfect-rueckfrage="@($"{z.Name} wieder anmelden? Die abgesagten Termine gelten dann wieder.")" @onclick="() => AusfuehrenAsync(() => Abwesenheiten.AbwesenheitZurueckziehenAsync(z.Id))">Doch da</button></Aktionsmenue>
+                        </Spalte>
+                    </Spalten>
+                </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+    }
+
     <Abschnitt Titel="Abmelden oder zusagen" Kennung="regel">
         <Aktionen><button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.ZusagepflichtSetzenAsync(Id, !x.Zusagepflicht))">@(x.Zusagepflicht ? "Auf Abmelden umstellen" : "Auf Zusagen umstellen")</button></Aktionen>
         <ChildContent><p>@(x.Zusagepflicht ? "Zurzeit muss zusagen, wer kommt. Ohne Antwort gilt niemand als dabei." : "Zurzeit sind alle dabei, bis sie sich abmelden.")</p></ChildContent>
@@ -77,6 +112,12 @@
 @code {
     private Gruppenuebersicht? a;
     private DateOnly von, bis;
+    private Gruppenabmeldungen? abmeldungen;
+    private IReadOnlyList<(DateOnly Datum, TimeOnly Beginn)>? betroffen;
+    private Guid? person;
+    private DateOnly? ersterTag, letzterTag;
+    private string? hinweis;
+    private int dialog;
 
     private string Titel => a is null ? "Anwesenheit" : $"Anwesenheit {a.Gruppe}";
 
@@ -96,10 +137,42 @@
         {
             a = await Dienst.UebersichtAsync(Id, Tag(Von), Tag(Bis));
             (von, bis) = (a.Von, a.Bis);
+            abmeldungen = await Abwesenheiten.GruppenabmeldungenAsync(Id);
         }
         finally
         {
             sperre.Release();
+        }
+    }
+
+    private async Task VorschauAsync()
+    {
+        letzterTag = ersterTag is { } v && (letzterTag is not { } l || l < v) ? v : letzterTag;
+        await sperre.WaitAsync();
+        try
+        {
+            (betroffen, hinweis) = (null, null);
+            if (ersterTag is { } e && letzterTag is { } b)
+            {
+                betroffen = await Abwesenheiten.GruppentermineAsync(Id, e, b);
+            }
+        }
+        catch (FachlicherFehler f)
+        {
+            hinweis = f.Message;
+        }
+        finally
+        {
+            sperre.Release();
+        }
+    }
+
+    private async Task AbmeldenAsync()
+    {
+        if (person is { } p && ersterTag is { } e && letzterTag is { } b && await AusfuehrenAsync(() => Abwesenheiten.VonGruppeAbmeldenAsync(Id, p, e, b)))
+        {
+            (person, ersterTag, letzterTag, betroffen) = (null, null, null, null);
+            dialog++;
         }
     }
 
