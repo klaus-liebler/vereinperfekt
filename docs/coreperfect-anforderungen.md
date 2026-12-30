@@ -40,8 +40,9 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-813 | ✅ | `BeendetDurchId` |
 | WK-814 | ⚠️ | Modell kann mehrere, die Oberfläche pflegt eine Mailadresse und eine Mobilnummer; keine eigenen Merkmale |
 | WK-815 | ⚠️ | Laufzeiten mit großen Vereinen noch nicht gemessen, Spalten nur teilweise dokumentiert |
-| WK-816 | ⚠️ | eigene Datenbank ja; Zeitzone fest Europe/Berlin |
+| WK-816 | ⚠️ | `CorePerfect.Mandanten`: je Verein eigene Datenbank, Konfiguration, Schlüssel und Ordner; Zeitzone fest Europe/Berlin |
 | WK-817 | ✅ | `DublettenDienst`, `/mitglieder/doppelte`; Vergleich, Rollen- und Beziehungstabelle aus `CorePerfect.Personen` |
+| WK-818 | ✅ | `Anwendung.Vorgaben` (Positivliste), `StatischerZustandTests`, `MandantenTests` |
 
 ## 9. Bedienung
 
