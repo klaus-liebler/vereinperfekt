@@ -45,6 +45,19 @@
             </Spalten>
         </Datentabelle>
     </Abschnitt>
+    @if (darf && ablaufend.Count > 0)
+    {
+        <Abschnitt Titel="Nachweise, die bald ablaufen" Hinweis="Ermäßigungen, die in den nächsten 60 Tagen enden, ohne dass eine neue eingetragen ist; danach gilt der normale Beitrag. 30 Tage vorher bekommen die Mitglieder bzw. ihre Eltern von selbst Post.">
+            <Datentabelle Suchbar="false" Bezeichnung="Nachweise, die bald ablaufen" Zeilen="ablaufend" Kennung="n">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="n => n.Name" Haupt Filterbar="false" Context="n"><a href="finanzen/person/@n.PersonId">@n.Name</a></Spalte>
+                    <Spalte Titel="Grund" Wert="n => Anzeige.Text(n.Art)" Filterbar="false" />
+                    <Spalte Titel="Gilt bis" Kennung="bis" Wert="n => n.Bis" Filterbar="false" />
+                    <Spalte Titel="Erinnert am" Kennung="erinnert" Wert="@(n => n.ErinnertAm is { } z ? DateOnly.FromDateTime(Vereinszeit.Lokal(z)) : (DateOnly?)null)" Filterbar="false" />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
     <Abschnitt Titel="Regeln">
         <Aktionen>
             @if (darf)
@@ -127,6 +140,8 @@
             <button type="submit" class="knopf">Ermäßigung speichern</button>
         </form>;
 
+    private IReadOnlyList<AblaufenderNachweis> ablaufend = [];
+
     protected override async Task LadenAsync()
     {
         if (fuehren is null)
@@ -136,6 +151,7 @@
         }
 
         ansicht = await Dienst.OrdnungAsync(stichtag);
+        ablaufend = await Dienst.AblaufendeNachweiseAsync();
         ermaessigungen = [.. ansicht.Ermaessigungen.Where(e => e.Prozent > 0 || e.Art == Ermaessigungsart.Haertefall)];
     }
 

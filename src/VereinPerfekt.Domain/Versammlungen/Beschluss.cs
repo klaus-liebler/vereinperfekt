@@ -44,6 +44,11 @@ public class Umlaufverfahren : BeendbarerArbeitsdatensatz
     public Guid? GeschlossenDurchId { get; set; }
 
     public Vorgang? GeschlossenDurch { get; set; }
+
+    /// <summary>Wer noch nicht abgestimmt hat, ist kurz vor dem Ende erinnert.</summary>
+    public Guid? ErinnertDurchId { get; set; }
+
+    public Vorgang? ErinnertDurch { get; set; }
 }
 
 /// <summary>Stimme im Umlauf, namentlich; änderbar, bis das Verfahren endet.</summary>

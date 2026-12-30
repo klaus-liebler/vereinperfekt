@@ -15,7 +15,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1205 | Wahlen (Einzelwahl, Blockwahl, Listenwahl, Stichwahl, Quoten/Parität nach Statut ⚑), Annahme der Wahl erfassen | Wahlleitung | Ämter und Rollen ab Datum setzen | 1 |
 | UC-1206 | Protokoll live mitschreiben entlang der Tagesordnung; Beschlüsse mit Wortlaut und Ergebnis | Schriftführung | Protokoll zur Unterschrift (Versammlungsleitung, Protokollführung) | 1 |
 | UC-1207 | Beschlüsse in die Beschlusssammlung übernehmen; Satzungsänderung → Anmeldung zum Vereinsregister vorbereiten | System | Registeranmeldung (Notar) vorbereiten | 1 |
-| UC-1208 | Vorstandssitzungen und Abteilungsversammlungen mit gleichem Ablauf, Umlaufbeschluss per App | Vorstand | – | 1 |
+| UC-1208 | Vorstandssitzungen und Abteilungsversammlungen mit gleichem Ablauf, Umlaufbeschluss per App; zwei Tage vor Ende der Frist erinnert er alle, deren Stimme fehlt, ohne den Inhalt zu nennen (30.12.2026) | Vorstand | – | 1 |
 | UC-1209 | Parteiverein: Aufstellungsversammlung mit Wahlvorschlägen, Niederschrift nach Wahlrecht ⚑ | Vorstand | Unterlagen für Wahlamt erzeugen | 3 |
 | UC-1210 | Fällige Wahlen beim Vorbereiten einer Versammlung vorgeschlagen bekommen (umgesetzt 21.12.2026) | Vorstand, Abteilungsleitung | Vorschläge abwählen, umformulieren, ergänzen | 1 |
 

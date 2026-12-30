@@ -50,6 +50,7 @@ public static class Registrierung
         dienste.AddScoped<VereinsprofilDienst>();
         dienste.AddScoped<ZeichenDienst>();
         dienste.AddScoped<Postausgang>();
+        dienste.AddScoped<FristerinnerungsDienst>();
         dienste.AddScoped<PushaboDienst>();
         dienste.AddScoped<Application.Termine.AntwortDienst>();
         dienste.AddScoped<Application.Termine.ZusagenDienst>();

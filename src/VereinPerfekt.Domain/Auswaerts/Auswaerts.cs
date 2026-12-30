@@ -27,6 +27,11 @@ public class Auswaertsteilnahme : Arbeitsdatensatz
 
     /// <summary>Die Mannschaft übernachtet auswärts; dafür brauchen Minderjährige eine Einwilligung (UC-1004).</summary>
     public bool Uebernachtung { get; set; }
+
+    /// <summary>Am Vortag erinnert; nach dem Verlegen gilt es für den neuen Tag nicht mehr.</summary>
+    public Guid? ErinnertDurchId { get; set; }
+
+    public Vorgang? ErinnertDurch { get; set; }
 }
 
 /// <summary>Datei des einladenden Vereins, z. B. Ausschreibung oder Hallenplan (FA-1001). Unveränderlich; Löschen entfernt sie wirklich.</summary>

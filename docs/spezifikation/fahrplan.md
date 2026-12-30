@@ -106,7 +106,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 **Paket 8 – Automatiken und Löschfristen** (zuletzt, weil die Mandantenfähigkeit dieselben Hintergrunddienste ändert)
 
-- Erinnern: Umlauf vor Ablauf der Frist, Ablauf von Nachweisen für Ermäßigungen, fehlende Pflichtstunden im Herbst, Auswärtsfahrt am Vortag.
+- ✅ 30.12.2026 Erinnern: Umlauf vor Ablauf der Frist, Ablauf von Nachweisen für Ermäßigungen, fehlende Pflichtstunden im Herbst, Auswärtsfahrt am Vortag.
 - Löschen (Dauer jeweils siehe C und D): SEPA-Mandate, alte Spenderdaten (FA-2107), Namen nach Einzelturnieren, Besetzung Ausgetretener (FA-1803), Gutschriften und
   Befreiungen der Pflichtstunden, alte Zusagen und Nachweise der Arbeitseinsätze, Protokoll der eigenen Auswertungen (`Auswertungslauf`).
 

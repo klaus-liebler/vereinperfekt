@@ -274,7 +274,8 @@ eine vom Gerät gelieferte Adresse aufruft. Im Browser braucht Web Push HTTPS (a
 ## Nachrichten an Gruppen (Modul 4)
 
 `Gruppennachricht` (Ereignis) trägt Gruppe, Empfängerkreis, Betreff und Text; `Nachrichtenempfaenger` hält als Unterzeile fest, wer sie für
-welches Mitglied bekommen hat (Nachweis, weil sich Gruppe und Familie ändern), `Lesebestaetigung` ist ein eigenes Ereignis je Person.
+welches Mitglied bekommen hat (Nachweis, weil sich Gruppe und Familie ändern), `Lesebestaetigung` ist ein eigenes Ereignis je Person. `Fristerinnerung` (Ereignis) merkt je Person, Anlass und Stichtag, dass an
+einen Nachweis oder an Pflichtstunden erinnert ist; bei Schicht, Ausleihe, Umlauf und Auswärtsfahrt steht der Vermerk als `ErinnertDurch` am Datensatz selbst.
 `Nachrichtenregeln.Empfaenger` wählt deterministisch aus. Nicht gespeichert, sondern berechnet: wer benachrichtigt wurde (Postausgang am
 selben Vorgang) und für welche Mitglieder niemand erfasst war (Mitgliedschaften zum Wissensstand des Versands). `Familienrechte` ist die eine
 Stelle, die Sorgebeziehung, Abweichung, Volljährigkeit und Sperre zu wirksamen Befugnissen zusammenführt (Akte, Auswärtsturniere, Nachrichten).

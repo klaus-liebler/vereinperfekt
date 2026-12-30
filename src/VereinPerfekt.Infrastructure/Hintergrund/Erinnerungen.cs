@@ -6,7 +6,7 @@ using VereinPerfekt.Application.Veranstaltungen;
 
 namespace VereinPerfekt.Infrastructure.Hintergrund;
 
-/// <summary>Erinnert am Vortag an die Schicht (UC-1402) und kurz vorher an die Rückgabe von Geliehenem (UC-1602), mahnt überfällige Aufgaben an (UC-1801), schließt Umfragen ab (UC-407), sagt bei Abwesenheit neue Termine ab und fragt die nächste Vertretung (UC-709), lädt zu Proben ein und erinnert an offene Antworten (UC-710) und ruft Fremdergebnisse ab (UC-1101); sieht stündlich nach, die Dienste schreiben nur tagsüber.</summary>
+/// <summary>Erinnert am Vortag an die Schicht (UC-1402) und kurz vorher an die Rückgabe von Geliehenem (UC-1602), mahnt überfällige Aufgaben an (UC-1801), schließt Umfragen ab (UC-407), sagt bei Abwesenheit neue Termine ab und fragt die nächste Vertretung (UC-709), lädt zu Proben ein und erinnert an offene Antworten (UC-710), erinnert an Umläufe, Nachweise, Pflichtstunden und Auswärtsfahrten und ruft Fremdergebnisse ab (UC-1101); sieht stündlich nach, die Dienste schreiben nur tagsüber.</summary>
 public sealed partial class Erinnerungen(IServiceScopeFactory bereiche, ILogger<Erinnerungen> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -22,6 +22,10 @@ public sealed partial class Erinnerungen(IServiceScopeFactory bereiche, ILogger<
             await AusfuehrenAsync("Überfällige Aufgaben", d => d.GetRequiredService<AufgabenDienst>().VerzugMeldenAsync(stoppingToken));
             await AusfuehrenAsync("Umfragen", d => d.GetRequiredService<Application.Umfragen.UmfrageDienst>().AbschliessenUndErinnernAsync(stoppingToken));
             await AusfuehrenAsync("Formulare", d => d.GetRequiredService<Application.Formulare.FormularDienst>().ErinnernAsync(stoppingToken));
+            await AusfuehrenAsync("Umläufe", d => d.GetRequiredService<Application.Kommunikation.FristerinnerungsDienst>().UmlaeufeAsync(stoppingToken));
+            await AusfuehrenAsync("Nachweise für Ermäßigungen", d => d.GetRequiredService<Application.Kommunikation.FristerinnerungsDienst>().NachweiseAsync(stoppingToken));
+            await AusfuehrenAsync("Pflichtstunden", d => d.GetRequiredService<Application.Kommunikation.FristerinnerungsDienst>().PflichtstundenAsync(stoppingToken));
+            await AusfuehrenAsync("Auswärtsfahrten", d => d.GetRequiredService<Application.Kommunikation.FristerinnerungsDienst>().FahrtenAsync(stoppingToken));
             await AusfuehrenAsync("Fremdergebnisse", d => d.GetRequiredService<Application.Fremdergebnisse.FremdergebnisDienst>().FaelligeAbrufenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));

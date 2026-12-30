@@ -26,6 +26,7 @@ public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, 
             await AusfuehrenAsync("Kaderdaten", d => d.GetRequiredService<MeldeDienst>().KaderdatenLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Turnieradressen", d => d.GetRequiredService<AdressenDienst>().AufraeumenAsync(stoppingToken));
             await AusfuehrenAsync("Nachrichten", d => d.GetRequiredService<NachrichtenDienst>().AbgelaufeneLoeschenAsync(stoppingToken));
+            await AusfuehrenAsync("Vermerke über Erinnerungen", d => d.GetRequiredService<FristerinnerungsDienst>().AlteLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Rundschreiben", d => d.GetRequiredService<RundschreibenDienst>().AlteLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Zugriffsprotokoll Teilhabe", d => d.GetRequiredService<TeilhabeDienst>().AlteZugriffeLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Anwesenheit", d => d.GetRequiredService<AnwesenheitDienst>().AlteLoeschenAsync(stoppingToken));

@@ -312,6 +312,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Formulare.Formularwert>().HasIndex(w => new { w.FormularantwortId, w.FormularfeldId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Ordnung>().HasIndex(o => o.Name).IsUnique();
         builder.Entity<Domain.Versammlungen.Ordnung>().HasIndex(o => o.Art).IsUnique().HasFilter("\"Art\" = 'Satzung'");
+        builder.Entity<Domain.Kommunikation.Fristerinnerung>().HasIndex(e => new { e.PersonId, e.Anlass, e.Stichtag }).IsUnique();
         builder.Entity<Domain.Versammlungen.Umlaufstimme>().HasIndex(s => new { s.UmlaufverfahrenId, s.PersonId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.AbstimmungId).IsUnique();
         builder.Entity<Domain.Versammlungen.Beschluss>().HasIndex(b => b.UmlaufverfahrenId).IsUnique();

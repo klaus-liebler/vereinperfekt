@@ -10,7 +10,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | --- | --- | --- | --- | --- |
 | UC-1001 | Trainer stellt die Einladung eines anderen Vereins ein (Termin, Ort, Treffpunkt, Hinweise, schon zugesagt oder erst Vorabanfrage) und lädt die Mannschaft ein; Eltern sagen je Kind zu oder ab (Klaus, 19.12.2026) | Übungsleitung | Meldung an Veranstalter vorbereiten | 1 |
 | UC-1002 | Trainer passt den Kader an (aus den Zusagen vorbelegt; aufnehmen, herausnehmen, Rolle, bei Bedarf Rückennummer und Position) und exportiert ihn passend für den einladenden Verein in die Zwischenablage; Startgeld über Kasse abrechnen (Phase 2) | Übungsleitung | Fahrgemeinschaften bilden | 1 |
-| UC-1003 | Fahrgemeinschaften: Eltern bieten Plätze an (Sitze, Kindersitze, Rollstuhl, Richtung) oder suchen welche für ihr Kind (mit Begleitperson); Mitfahrer werden zugeordnet; Treffpunkt und Zeit | Eltern / Mitglieder | Erinnerung am Vortag (Phase 2) | 1 |
+| UC-1003 | Fahrgemeinschaften: Eltern bieten Plätze an (Sitze, Kindersitze, Rollstuhl, Richtung) oder suchen welche für ihr Kind (mit Begleitperson); Mitfahrer werden zugeordnet; Treffpunkt und Zeit | Eltern / Mitglieder | ✅ Erinnerung am Vortag mit Treffpunkt und eigener Mitfahrt, nach dem Verlegen neu; nicht bei Vorabanfrage oder Absage (30.12.2026) | 1 |
 | UC-1004 | Einwilligungen für Fahrt im Privat-Pkw und Übernachtung prüfen | System | fehlende Einwilligungen anfragen | 2 |
 | UC-1005 | Kilometer für Fahrer erfassen (Fahrtkostenerstattung oder Spendenquittung für Verzicht ⚑) | Fahrer | Erstattung einreichen | 3 |
 
@@ -40,4 +40,3 @@ Einen Meldestand gibt es bisher nicht: `Meldeweg` ist nur ein Freitext, wie der 
     Daraus wird eine Auslage ohne Beleg mit Freigabe, Erstattung oder Verzicht als Spende. Den Satz legt das Vereinsprofil fest; ohne Satz gibt es keine Erstattung ⚑.
   - **Ausschreibung** (FA-1001, `AusschreibungsDienst`): bis zu drei PDF oder Fotos je 5 MB, lesbar für die Mannschaft und ihre Familien.
   - **Ergebnisse** (FA-1003): über [Modul 11](11-fremdergebnisse-schnittstellen-und-scraping.md), eingefügt oder von Hand.
-- Offen: Erinnerung am Vortag.

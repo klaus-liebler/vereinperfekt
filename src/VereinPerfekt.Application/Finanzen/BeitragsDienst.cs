@@ -200,6 +200,10 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             moegliche.Distinct().Where(volljaehrig.Contains).Select(p => new Zahlerwahl(p, namen[p])).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList());
     }
 
+    /// <summary>Ermäßigungen, die in den nächsten 60 Tagen enden; nur für die Kasse (Q-26).</summary>
+    public async Task<IReadOnlyList<AblaufenderNachweis>> AblaufendeNachweiseAsync(CancellationToken abbruch = default) =>
+        (await DarfFuehrenAsync(abbruch)).Erlaubt ? await Ermaessigungsablauf.LadenAsync(db, Heute, Heute.AddDays(60), abbruch) : [];
+
     /// <param name="personId">Das Mitglied.</param>
     /// <param name="art"><c>null</c> = keine Ermäßigung mehr ab dem Datum.</param>
     /// <param name="prozent">Nur beim Härtefall.</param>

@@ -82,6 +82,7 @@ public static class Personendaten
         new("Postausgangseintrag", "EmpfaengerPersonId", "Verschickte Post", Umgang.Schwaerzen, Geschwaerzt: ["Adresse", "Text", "Link"]),
         new("Nachrichtenempfaenger", "PersonId", "Empfangene Gruppennachrichten", Umgang.Loeschen),
         new("Nachrichtenempfaenger", "FuerPersonId", "Gruppennachrichten für Angehörige", Umgang.Loeschen),
+        new("Fristerinnerung", "PersonId", "Erinnerungen an Fristen", Umgang.Loeschen),
         new("Lesebestaetigung", "PersonId", "Gelesene Nachrichten", Umgang.Loeschen),
 
         // Teilhabe
