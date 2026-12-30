@@ -630,9 +630,11 @@ public static class Vereinswoche
 
                 if (p.Art == Punktart.Entlastung)
                 {
-                    await d.AbstimmungEroeffnenAsync(p.Id, new("Der Vorstand wird für das Jahr 2026 entlastet.", Abstimmungsverfahren.Handzeichen, Mehrheit.Einfach, null, [], null, null));
+                    await d.AbstimmungEroeffnenAsync(p.Id, new("Der Vorstand wird für das Jahr 2026 entlastet.", Abstimmungsverfahren.Handzeichen, Mehrheit.Einfach, null, [], null, null,
+                        [.. (await d.EntlastbareAsync(id)).Select(e => e.PersonId)]));   // wer entlastet wird, stimmt nicht mit
                     var offen = (await d.AnsichtAsync(id)).OffeneAbstimmung!;
-                    await d.AbstimmungBeendenAsync(offen.Id, offen.Optionen.ToDictionary(o => o.Id, o => o.Art switch { Optionsart.Ja => 7, Optionsart.Enthaltung => 2, _ => 0 }));
+                    var enthaltungen = Math.Min(1, offen.Stimmen - 1);
+                    await d.AbstimmungBeendenAsync(offen.Id, offen.Optionen.ToDictionary(o => o.Id, o => o.Art switch { Optionsart.Ja => offen.Stimmen - enthaltungen, Optionsart.Enthaltung => enthaltungen, _ => 0 }));
                 }
 
                 await d.PunktFuehrenAsync(p.Id, p.Art == Punktart.Wahl ? Punktstand.Offen : Punktstand.Behandelt, p.Art == Punktart.Bericht ? "Der Bericht liegt dem Protokoll bei." : null);
