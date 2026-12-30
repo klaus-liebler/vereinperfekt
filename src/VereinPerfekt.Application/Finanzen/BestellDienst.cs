@@ -110,10 +110,18 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
     // ---- Geld ----
 
     /// <summary>Fordert die Positionen in einer Forderung; was nichts kostet, fehlt darin. Ohne zu speichern, in der Transaktion des rufenden Dienstes.</summary>
+    /// <param name="db">Datenbank.</param>
+    /// <param name="vorgang">Vorgang des rufenden Dienstes.</param>
+    /// <param name="bestellungId">Wer bestellt hat.</param>
+    /// <param name="faellig">Fällig am.</param>
+    /// <param name="positionen">Wofür.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    /// <param name="mitglied">Zahlt ein Mitglied, geht die Forderung an diese Person.</param>
+    /// <param name="auchKostenloses">Hält fest, dass etwas jetzt nichts mehr kostet: Ohne Position gälte ein stornierter Startplatz weiter als offen.</param>
     /// <returns>Geforderter Betrag und die Forderung; leer, wenn nichts zu zahlen ist.</returns>
-    internal static async Task<(long Cent, Guid? Forderung)> FordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, DateOnly faellig, IEnumerable<Forderungsposition> positionen, CancellationToken abbruch, Guid? mitglied = null)
+    internal static async Task<(long Cent, Guid? Forderung)> FordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, DateOnly faellig, IEnumerable<Forderungsposition> positionen, CancellationToken abbruch, Guid? mitglied = null, bool auchKostenloses = false)
     {
-        var posten = positionen.Where(p => p.BetragCent > 0).ToList();
+        var posten = positionen.Where(p => p.BetragCent > 0 || auchKostenloses).ToList();
         if (posten.Count == 0)
         {
             return (0, null);

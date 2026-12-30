@@ -78,12 +78,21 @@ public static class Laufregeln
     }
 
     /// <summary>Der günstigste passende Preis; ohne passenden <c>null</c>, wenn es nur Preise gibt, die nicht (mehr) gelten.</summary>
-    public static int? Preis(IReadOnlyCollection<Startpreis> preise, DateOnly tag, int geburtsjahr, int laufjahr)
+    /// <param name="preise">Preise des Wettbewerbs.</param>
+    /// <param name="tag">Tag der Anmeldung.</param>
+    /// <param name="geburtsjahr">Wer startet.</param>
+    /// <param name="laufjahr">Jahr des Laufs.</param>
+    /// <param name="belegt">So viele Startplätze waren vorher schon belegt; zählt für Preise mit Kontingent.</param>
+    public static int? Preis(IReadOnlyCollection<Startpreis> preise, DateOnly tag, int geburtsjahr, int laufjahr, int belegt = 0)
     {
         ArgumentNullException.ThrowIfNull(preise);
         return preise.Count == 0 ? 0
-            : preise.Where(p => (p.Bis is null || tag <= p.Bis) && (p.BisAlter is null || Alter(geburtsjahr, laufjahr) <= p.BisAlter)).Min(p => (int?)p.BetragCent);
+            : preise.Where(p => (p.Bis is null || tag <= p.Bis) && (p.BisAlter is null || Alter(geburtsjahr, laufjahr) <= p.BisAlter) && (p.Kontingent is null || belegt < p.Kontingent)).Min(p => (int?)p.BetragCent);
     }
+
+    /// <summary>Preis nach Abzug des Rabatts, nie unter null; Bruchteile eines Cents gehen zugunsten der Teilnehmenden.</summary>
+    public static int Rabattiert(int cent, Laufrabatt? rabatt) =>
+        rabatt is null ? cent : Math.Max(0, cent - (rabatt.Prozent is { } p ? (int)Math.Ceiling(cent * (decimal)p / 100) : rabatt.BetragCent ?? 0));
 
     /// <summary>„42:07“ oder „1:02:33“, Zehntel nur auf Wunsch; Laufzeiten werden auf die volle Sekunde aufgerundet (⚑ prüfen).</summary>
     public static string Zeit(int ms)

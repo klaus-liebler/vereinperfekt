@@ -101,7 +101,7 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
         var (plan, _) = await PlanAsync(turnierId, feld, abbruch);
         var hinweise = await HinweiseAsync(turnierId, true, abbruch);
         var fund = await FundsachenAsync(turnierId, abbruch);
-        var sponsoren = await SponsoringDienst.LogosAsync(db, Vereinszeit.Heute(zeit), abbruch);
+        var sponsoren = await SponsoringDienst.LogosAsync(db, Vereinszeit.Heute(zeit), Domain.Sponsoring.Leistungsart.Monitor, abbruch);
         var service = await GastserviceDienst.PunkteAsync(db, await db.Q<Turnier>().Where(t => t.Id == turnierId).Select(t => t.VeranstaltungId).FirstOrDefaultAsync(abbruch), abbruch);
         return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count, !fund.Leer, sponsoren.Count > 0, service.Count > 0), new(hinweise, fund, sponsoren, service));
     }

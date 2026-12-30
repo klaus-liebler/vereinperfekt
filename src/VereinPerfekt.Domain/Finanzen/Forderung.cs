@@ -86,6 +86,10 @@ public enum Positionsart
     Terminbeitrag,
     [Description("Startgeld")]
     Startgeld,
+
+    /// <summary>Freiwilliger Aufschlag bei der Anmeldung zu einem Lauf (FA-2302); hängt am ersten Startplatz der Anmeldung.</summary>
+    [Description("Spende")]
+    Spendenaufschlag,
     [Description("Eintritt")]
     Eintritt,
     [Description("Artikel")]
@@ -118,7 +122,7 @@ public class Forderungsposition
     /// <summary>Das Mitglied, für das gezahlt wird; leer, wenn ein Gast zahlt.</summary>
     public Guid? PersonId { get; set; }
 
-    /// <summary>Der Startplatz eines Laufs, für den gezahlt wird; nur beim Startgeld.</summary>
+    /// <summary>Der Startplatz eines Laufs, für den gezahlt wird; nur beim Startgeld und beim <see cref="Positionsart.Spendenaufschlag"/>.</summary>
     public Guid? LaufstartId { get; set; }
 
     /// <summary>Die gemeldete Mannschaft oder Person eines Turniers, für die gezahlt wird; nur beim Startgeld.</summary>

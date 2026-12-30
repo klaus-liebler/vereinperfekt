@@ -145,6 +145,8 @@ public static class Registrierung
         dienste.AddScoped<EinlassDienst>();
         dienste.AddScoped<LaufmeldeDienst>();
         dienste.AddScoped<LaufergebnisDienst>();
+        dienste.AddScoped<LaufausgabeDienst>();
+        dienste.AddScoped<LaufrechnungDienst>();
         dienste.AddSingleton(new Application.Kern.OeffentlicheAdresse((konfiguration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/").TrimEnd('/')));
         dienste.AddScoped<HeuteDienst>();
         dienste.AddScoped<RaumDienst>();

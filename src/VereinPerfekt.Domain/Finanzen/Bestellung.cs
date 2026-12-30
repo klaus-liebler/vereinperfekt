@@ -54,7 +54,7 @@ public class Bestellung : Arbeitsdatensatz
 
     public string? Telefon { get; set; }
 
-    /// <summary>Nur bei Versand (FA-2506), auch bei Mitgliedern: So steht auf dem Paket, was bei der Bestellung galt.</summary>
+    /// <summary>Bei Versand (FA-2506), auch bei Mitgliedern, und auf Wunsch für die Rechnung einer Laufanmeldung (UC-2303): So steht auf dem Paket, was bei der Bestellung galt.</summary>
     public string? Strasse { get; set; }
 
     public string? Postleitzahl { get; set; }

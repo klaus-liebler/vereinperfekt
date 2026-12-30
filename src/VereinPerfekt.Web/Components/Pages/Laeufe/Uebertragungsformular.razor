@@ -1,0 +1,56 @@
+@using VereinPerfekt.Application.Laeufe
+@using VereinPerfekt.Domain.Laeufe
+
+@* Startplatz auf eine andere Person übertragen (UC-2305). *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Vorname <input @bind="vorname" maxlength="200" autocomplete="off" required /></label>
+    <label>Nachname <input @bind="nachname" maxlength="200" autocomplete="off" required /></label>
+    <label>Geburtsjahr <input type="number" min="1900" max="@Jahr" inputmode="numeric" @bind="jahrgang" required /></label>
+    @if (!Begleitung)
+    {
+        <label>
+            Wertung
+            <select @bind="wertung" required>
+                <option value="">bitte wählen</option>
+                @foreach (var w in Enum.GetValues<Laufwertung>()) { <option value="@w">@Anzeige.Text(w)</option> }
+            </select>
+        </label>
+        <label>
+            Start
+            <select @bind="art">
+                @foreach (var a in Enum.GetValues<Startart>()) { <option value="@a">@Anzeige.Text(a)</option> }
+            </select>
+        </label>
+        <label>Verein oder Team (optional) <input @bind="verein" maxlength="200" /></label>
+        <label class="auswahl"><input type="checkbox" @bind="oeffentlich" /> Die neue Person willigt ein, dass Name und Verein in den Ergebnissen im Internet stehen (freiwillig)</label>
+    }
+    <label class="auswahl"><input type="checkbox" @bind="zustimmung" required /> @Zustimmungstext</label>
+    <p class="fussnote">Startnummer und Startgeld bleiben. Gilt für die neue Person ein höherer Preis, z. B. für Erwachsene, kommt der Unterschied dazu.</p>
+    <button type="submit">Übertragen</button>
+</form>
+
+@code {
+    [Parameter] public bool Begleitung { get; set; }
+
+    [Parameter] public bool Leitung { get; set; }
+
+    [Parameter, EditorRequired] public int Jahr { get; set; }
+
+    [Parameter, EditorRequired] public Func<Uebertragung, Task> Speichern { get; set; } = null!;
+
+    private string vorname = "", nachname = "";
+    private string? verein;
+    private int? jahrgang;
+    private Laufwertung? wertung;
+    private Startart art;
+    private bool zustimmung, oeffentlich;
+
+    private string Zustimmungstext => (jahrgang is { } j && Laufregeln.KannMinderjaehrigSein(j, Jahr), Leitung) switch
+    {
+        (true, true) => "Die Erziehungsberechtigten haben der Ausschreibung mit dem Haftungshinweis zugestimmt.",
+        (true, false) => "Ich bin erziehungsberechtigt oder habe die Zustimmung der Erziehungsberechtigten zur Ausschreibung mit dem Haftungshinweis.",
+        _ => "Die neue Person hat die Ausschreibung mit dem Haftungshinweis gelesen und stimmt zu.",
+    };
+
+    private Task AbsendenAsync() => Speichern(new(vorname, nachname, jahrgang ?? 0, Begleitung ? Laufwertung.Offen : wertung ?? (Laufwertung)(-1), art, verein, zustimmung, oeffentlich));
+}

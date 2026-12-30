@@ -81,8 +81,8 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Irrtümlichen Einlass zurücknehmen, am Gerät und bei der Bestellung.
 - ✅ 30.12.2026 Shop: Versand (FA-2506), Staffel- und Kinderpreise, Marge (FA-2501, FA-2514).
 - ✅ 30.12.2026 Shop: Teambestellung mit Zuschuss (UC-2505, FA-2511), Vorverkaufsstellen (FA-2513; ⚑ C).
-- Laufevents: Sammelanmeldung per Tabelle (UC-2303), Ummeldung und Übertragung (UC-2305), Ausgabe der Startunterlagen per QR-Scan (UC-2306), Rabattcodes,
-  Kontingentstufen und Spendenaufschlag (FA-2302), Logo und Sponsoren auf der Urkunde (FA-2308).
+- ✅ 30.12.2026 Laufevents: Sammelanmeldung per Tabelle mit Rechnung (UC-2303), Ummeldung und Übertragung (UC-2305), Ausgabe der Startunterlagen per QR-Scan (UC-2306), Rabattcodes,
+  Kontingentstufen und Spendenaufschlag (FA-2302), Vereinszeichen, Unterschrift und Sponsoren auf der Urkunde (FA-2308); ⚑ C.
 - Sponsoren: Einblendungen zählen (FA-2404), Logos auf der Website und in Programmheften.
 
 **Paket 6 – Turniere, Fundbüro und Auswärtsfahrten**
@@ -179,6 +179,7 @@ Alles ⚑.
 - Gutscheine: Einnahme beim Verkauf statt beim Einlösen, Einzweck- oder Mehrzweckgutschein, Sphäre bei gemischter Verwendung (Karten und Ware), verschenkte Gutscheine.
 - Vorverkaufsstellen: Verkauf im Namen des Vereins, Zeitpunkt der Einnahme (heute bei der Abrechnung), Provision; Zuschuss zur Vereinskleidung (heute weniger Einnahme statt Ausgabe).
 - Umsatzsteuer im Shop, Rechnungstext und Umsatzsteuer der Sponsoren.
+- Läufe: Umsatzsteuer und Text der Rechnung über Startgelder, freiwilliger Aufschlag als Spende (gebucht im ideellen Bereich, heute ohne Zuwendungsbestätigung), Erstattung nach dem Ummelden.
 
 ### D Prüfung durch Juristen
 

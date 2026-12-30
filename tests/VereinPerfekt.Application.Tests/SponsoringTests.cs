@@ -203,9 +203,9 @@ public class SponsoringTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
         var heute = Testdatenbank.Turniertag;
-        (await SponsoringDienst.LogosAsync(db, heute, A)).Select(s => (s.Name, s.MitLogo)).ShouldBe([("Bäckerei Ährengold", true), ("Elektro Funkenflug", true)]);
-        (await SponsoringDienst.LogosAsync(db, heute.AddYears(3), A)).ShouldBeEmpty();
-        var firma = (await SponsoringDienst.LogosAsync(db, heute, A))[0].OrganisationId;
+        (await SponsoringDienst.LogosAsync(db, heute, Leistungsart.Monitor, A)).Select(s => (s.Name, s.MitLogo)).ShouldBe([("Bäckerei Ährengold", true), ("Elektro Funkenflug", true)]);
+        (await SponsoringDienst.LogosAsync(db, heute.AddYears(3), Leistungsart.Monitor, A)).ShouldBeEmpty();
+        var firma = (await SponsoringDienst.LogosAsync(db, heute, Leistungsart.Monitor, A))[0].OrganisationId;
         (await (await AlsAsync(db, "anna.brinkmann", heute)).Vertraege.LogoAsync(firma, A)).ShouldNotBeNull();
         (await (await AlsAsync(db, "anna.brinkmann", heute.AddYears(3))).Vertraege.LogoAsync(firma, A)).ShouldBeNull();
     }

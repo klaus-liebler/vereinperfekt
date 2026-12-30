@@ -1,0 +1,22 @@
+@using VereinPerfekt.Application.Laeufe
+
+@* Anschrift für die Rechnung einer Laufanmeldung (UC-2303). *@
+<form class="formular" @onsubmit="() => Speichern(name, new(strasse, plz, ort))" @onsubmit:preventDefault>
+    <label>Rechnung an <input @bind="name" maxlength="200" required /></label>
+    <label>Straße und Hausnummer <input @bind="strasse" maxlength="200" autocomplete="street-address" required /></label>
+    <label>Postleitzahl <input @bind="plz" maxlength="10" autocomplete="postal-code" required /></label>
+    <label>Ort <input @bind="ort" maxlength="200" autocomplete="address-level2" required /></label>
+    <button type="submit">Speichern</button>
+</form>
+
+@code {
+    [Parameter] public string? Name { get; set; }
+
+    [Parameter] public Rechnungsanschrift? Anschrift { get; set; }
+
+    [Parameter, EditorRequired] public Func<string, Rechnungsanschrift, Task> Speichern { get; set; } = null!;
+
+    private string name = "", strasse = "", plz = "", ort = "";
+
+    protected override void OnInitialized() => (name, strasse, plz, ort) = (Name ?? "", Anschrift?.Strasse ?? "", Anschrift?.Postleitzahl ?? "", Anschrift?.Ort ?? "");
+}

@@ -73,10 +73,10 @@ internal static class Geldfluss
                 return new(karten[k].BuchungskategorieId, null, einheit ?? verantwortlich[karten[k].VeranstaltungId], karten[k].VeranstaltungId);
             }
 
-            if (art == Positionsart.Startgeld)
+            if (art is Positionsart.Startgeld or Positionsart.Spendenaufschlag)
             {
                 var v = start is { } s ? laeufe[s] : turniere[mannschaft!.Value];
-                return new(null, Zahlungsquelle.Startgelder, einheit ?? verantwortlich[v], v);
+                return new(null, art == Positionsart.Startgeld ? Zahlungsquelle.Startgelder : Zahlungsquelle.Spendenaufschlaege, einheit ?? verantwortlich[v], v);
             }
 
             if (vertrag is { } x)

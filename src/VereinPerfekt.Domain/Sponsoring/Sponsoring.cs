@@ -91,6 +91,10 @@ public enum Leistungsart
     [Description("Nennung auf der Website")]
     Website,
 
+    /// <summary>Das Logo steht auf den Urkunden der Laufevents (FA-2308).</summary>
+    [Description("Logo auf Urkunden")]
+    Urkunde,
+
     [Description("Durchsage oder Spot")]
     Durchsage,
 

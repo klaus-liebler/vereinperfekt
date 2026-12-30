@@ -1,0 +1,156 @@
+@page "/lauf/gruppe/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using Microsoft.AspNetCore.Components.Forms
+@using VereinPerfekt.Application.Laeufe
+@using VereinPerfekt.Domain.Finanzen
+@inject LaufmeldeDienst Dienst
+@inject NavigationManager Navigation
+
+@* Sammelanmeldung einer Schulklasse, Firma oder Laufgruppe per Tabelle (UC-2303). *@
+<PageTitle>Gruppe anmelden – @(info?.Name ?? "Lauf")</PageTitle>
+<HeadContent><meta name="robots" content="noindex" /></HeadContent>
+@if (geladen && info is null)
+{
+    <h1>Lauf</h1>
+    <p class="hinweis" role="alert">Diesen Lauf gibt es nicht (mehr).</p>
+}
+else if (info is { } l)
+{
+    <h1>Gruppe anmelden: @l.Name</h1>
+    <p><a href="lauf/@Code">Zur Ausschreibung</a></p>
+    @if (!l.Offen.Erlaubt)
+    {
+        <p class="hinweis">@l.Offen.Text</p>
+    }
+    else
+    {
+        <h2>1. Tabelle ausfüllen</h2>
+        <p>Eine Zeile je Person, höchstens @LaufmeldeDienst.GruppeHoechstens. Nötig sind Vorname, Nachname, Geburtsjahr, Wertung (w, m oder d) und der Wettbewerb.</p>
+        <p><a href="lauf/gruppe/@Code/vorlage" download>Vorlage für Excel herunterladen</a></p>
+        <h2>2. Tabelle prüfen lassen</h2>
+        <div class="formular">
+            @if (l.MitRabattcodes) { <label>Rabattcode (optional) <input @bind="rabattcode" @bind:after="ErneutAsync" maxlength="20" autocomplete="off" /></label> }
+            <label>Datei (.xlsx oder .csv, höchstens 1 MB) <InputFile @key="wahl" OnChange="LesenAsync" accept=".csv,.txt,.xlsx" /></label>
+        </div>
+        <FehlerHinweis Fehler="fehler" />
+        @if (pruefung is { } p)
+        {
+            <p role="status">
+                @p.Zeilen.Count @(p.Zeilen.Count == 1 ? "Person" : "Personen") gelesen@(p.Fehlerfrei ? "" : $", {p.Zeilen.Count(z => z.Fehler is not null)} mit Fehlern. Bitte in der Datei berichtigen und noch einmal wählen").
+                @if (p.Fehlerfrei) { <strong>Startgeld zusammen: @(p.SummeCent == 0 ? "kostenlos" : Geld.Text(p.SummeCent).Replace(' ', '\u00a0'))</strong> }
+            </p>
+            <Datentabelle Bezeichnung="Gelesene Personen" Zeilen="p.Zeilen" Schluessel="z => new Guid(z.Nummer, 0, 0, new byte[8])" Kennung="g">
+                <Spalten>
+                    <Spalte Titel="Zeile" Wert="z => z.Nummer" Zahl />
+                    <Spalte Titel="Name" Wert="z => z.Name" Haupt />
+                    <Spalte Titel="Prüfung" Wert="@(z => z.Fehler ?? "in Ordnung")" Filterbar="false" Context="z"><span class="status @(z.Fehler is null ? "ok" : "offen")">@(z.Fehler ?? "in Ordnung")</span></Spalte>
+                    <Spalte Titel="Jahrgang" Wert="z => z.Geburtsjahr" Filterbar="false" />
+                    <Spalte Titel="Wettbewerb" Wert="z => z.Wettbewerb" Filterbar />
+                    <Spalte Titel="Startgeld" Wert="@(z => z.Fehler is not null ? "" : z.Warteliste ? "Warteliste" : Geld.Text(z.Cent ?? 0))" Filterbar="false" />
+                </Spalten>
+            </Datentabelle>
+            @if (p.Fehlerfrei)
+            {
+                <h2>3. Verbindlich anmelden</h2>
+                <form class="formular" @onsubmit="AnmeldenAsync" @onsubmit:preventDefault>
+                    <label>Verantwortliche Person oder Einrichtung <input @bind="name" maxlength="200" autocomplete="organization" required /></label>
+                    <label>E-Mail <input type="email" @bind="mail" maxlength="200" autocomplete="email" required /></label>
+                    <label>Telefon (optional) <input type="tel" @bind="telefon" maxlength="50" autocomplete="tel" /></label>
+                    <fieldset>
+                        <legend>Anschrift für eine Rechnung (optional, geht auch später)</legend>
+                        <label>Straße und Hausnummer <input @bind="strasse" maxlength="200" autocomplete="street-address" /></label>
+                        <label>Postleitzahl <input @bind="plz" maxlength="10" autocomplete="postal-code" /></label>
+                        <label>Ort <input @bind="ort" maxlength="200" autocomplete="address-level2" /></label>
+                    </fieldset>
+                    @if (l.Spendenzweck is { } zweck)
+                    {
+                        <label>Freiwillig etwas dazugeben für: @zweck (Euro) <input type="number" min="0" max="1000" step="0.5" inputmode="decimal" @bind="spende" /></label>
+                    }
+                    <label class="auswahl"><input type="checkbox" @bind="zustimmung" required /> Ich habe die Ausschreibung mit dem Haftungshinweis gelesen und stimme zu, auch für die angemeldeten Erwachsenen; sie wissen davon.</label>
+                    @if (p.Zeilen.Any(z => z.Geburtsjahr is { } j && Domain.Laeufe.Laufregeln.KannMinderjaehrigSein(j, l.Datum.Year)))
+                    {
+                        <label class="auswahl"><input type="checkbox" @bind="eltern" required /> Die Erziehungsberechtigten aller Minderjährigen haben dem Start und der Ausschreibung zugestimmt, und mir liegt das vor.</label>
+                    }
+                    <button type="submit" class="knopf" disabled="@laeuft">@(p.Zeilen.Count == 1 ? "1 Person" : $"{p.Zeilen.Count} Personen") anmelden</button>
+                </form>
+                <p class="fussnote">Es gibt eine Bestätigung, eine Zahlung und einen Code zum Abholen für die ganze Gruppe. @l.LoeschfristTage Tage nach dem Lauf löschen wir Kontakt und Namen; nur wer zustimmt, bleibt mit Namen in der Ergebnisliste.</p>
+            }
+        }
+    }
+}
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    private const int Grenze = 1024 * 1024;
+
+    private Laufinfo? info;
+    private Gruppenpruefung? pruefung;
+    private FachlicherFehler? fehler;
+    private (string Name, byte[] Inhalt)? datei;
+    private string rabattcode = "", name = "", mail = "", telefon = "", strasse = "", plz = "", ort = "";
+    private decimal? spende;
+    private bool geladen, laeuft, zustimmung, eltern;
+    private int wahl;
+
+    protected override async Task OnInitializedAsync() => (info, geladen) = (await Dienst.InfoAsync(Code), true);
+
+    private async Task LesenAsync(InputFileChangeEventArgs e)
+    {
+        wahl++;   // dieselbe Datei lässt sich nach dem Berichtigen noch einmal wählen
+        (pruefung, datei) = (null, null);
+        if (e.File.Size > Grenze)
+        {
+            fehler = new("DATEI_GROSS", "Die Datei ist größer als 1 MB.");
+            return;
+        }
+
+        using var puffer = new MemoryStream();
+        await using (var strom = e.File.OpenReadStream(Grenze))
+        {
+            await strom.CopyToAsync(puffer);
+        }
+
+        datei = (e.File.Name, puffer.ToArray());
+        await ErneutAsync();
+    }
+
+    private async Task ErneutAsync()
+    {
+        (pruefung, fehler) = (null, null);
+        if (datei is not { } d)
+        {
+            return;
+        }
+
+        try
+        {
+            pruefung = await Dienst.GruppePruefenAsync(Code, d.Name, d.Inhalt, rabattcode);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task AnmeldenAsync()
+    {
+        (laeuft, fehler) = (true, null);
+        try
+        {
+            var anschrift = strasse.Trim().Length + plz.Trim().Length + ort.Trim().Length > 0 ? new Rechnungsanschrift(strasse, plz, ort) : null;
+            var starts = pruefung!.Zeilen.Select(z => z.Start!).ToList();
+            Navigation.NavigateTo($"lauf/start/{(await Dienst.GruppeAnmeldenAsync(Code, new(name, mail, telefon, starts, zustimmung, eltern, rabattcode, (int)((spende ?? 0) * 100), anschrift))).Wert}?neu=1");
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+        finally
+        {
+            laeuft = false;
+        }
+    }
+}

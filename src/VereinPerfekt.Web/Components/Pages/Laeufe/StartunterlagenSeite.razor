@@ -1,0 +1,180 @@
+@page "/startunterlagen/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@implements IAsyncDisposable
+@using VereinPerfekt.Application.Laeufe
+@inject LaufausgabeDienst Dienst
+@inject IJSRuntime Js
+
+@* Startunterlagen am Meldetisch mit dem Handy ausgeben, ohne Konto (UC-2306). Zwei Tische sehen denselben Stand, deshalb braucht die Seite Netz. *@
+<PageTitle>Startunterlagen</PageTitle>
+<HeadContent><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex" /></HeadContent>
+<div class="feldseite">
+    <h1>Startunterlagen@(lauf is null ? "" : $": {lauf}")</h1>
+    @if (geladen && lauf is null)
+    {
+        <p class="hinweis" role="alert">Dieser Link gilt nicht (mehr). Bitte die Veranstaltungsleitung nach dem neuen fragen.</p>
+    }
+    else if (lauf is not null)
+    {
+        <video @ref="bild" class="einlass-bild" playsinline muted hidden="@(kamera is null)"></video>
+        <button type="button" class="knopf gross" @onclick="KameraAsync">@(kamera is null ? "Kamera einschalten" : "Kamera ausschalten")</button>
+        <form class="formular" @onsubmit="() => SuchenAsync(eingabe)" @onsubmit:preventDefault>
+            <label>Oder Startnummer bzw. ganzer Nachname <input @bind="eingabe" maxlength="100" autocomplete="off" required /></label>
+            <button type="submit">Suchen</button>
+        </form>
+        <FehlerHinweis Fehler="fehler" />
+        <div role="status" aria-live="polite">
+            @if (treffer is { } t)
+            {
+                if (t.Text is not null) { <p class="hinweis">@t.Text</p> }
+                var bereit = t.Starts.Where(s => s.Um is null && s.Hindernis is null).ToList();
+                if (bereit.Count > 1 && gescannt)
+                {
+                    <p><button type="button" class="knopf gross" @onclick="() => AusgebenAsync(bereit.Select(s => s.Id).ToList(), true)">Alle @bereit.Count ausgeben</button></p>
+                }
+                <ul class="fundliste">
+                    @foreach (var s in t.Starts)
+                    {
+                        <li @key="s.Id">
+                            <p><strong>@(s.Nummer.Length > 0 ? $"Nr. {s.Nummer}" : "ohne Nummer")</strong> @s.Name<br />@s.Wettbewerb</p>
+                            @if (s.Um is { } um)
+                            {
+                                <p><span class="status ok">abgeholt um @Vereinszeit.Lokal(um).ToString("HH:mm") Uhr</span></p>
+                                <button type="button" class="leise" data-coreperfect-rueckfrage="@($"Die Unterlagen für {s.Name} gelten dann wieder als nicht abgeholt.")" @onclick="() => AusgebenAsync([s.Id], false)">Zurücknehmen</button>
+                            }
+                            else if (s.Hindernis is { } h)
+                            {
+                                <p><span class="status offen">@h</span></p>
+                            }
+                            else
+                            {
+                                <button type="button" class="knopf" aria-label="@($"Unterlagen für {s.Name} ausgeben")" @onclick="() => AusgebenAsync([s.Id], true)">Ausgegeben</button>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    private string? lauf;
+    private string eingabe = "", zuletzt = "";
+    private bool geladen, gescannt;
+    private Ausgabetreffer? treffer;
+    private FachlicherFehler? fehler;
+    private ElementReference bild;
+    private IJSObjectReference? modul, kamera;
+    private DotNetObjectReference<StartunterlagenSeite>? selbst;
+
+    protected override async Task OnInitializedAsync() => (lauf, geladen) = (await Dienst.NameAsync(Code), true);
+
+    [JSInvokable]
+    public async Task GelesenAsync(string code)
+    {
+        gescannt = true;
+        await LadenAsync(code);
+        StateHasChanged();
+    }
+
+    private Task SuchenAsync(string text)
+    {
+        gescannt = false;
+        return LadenAsync(text);
+    }
+
+    private async Task LadenAsync(string text)
+    {
+        (zuletzt, fehler, treffer) = (text, null, null);
+        await VersuchenAsync(async () => treffer = await Dienst.SuchenAsync(Code, text));
+    }
+
+    private async Task AusgebenAsync(IReadOnlyList<Guid> starts, bool ausgegeben)
+    {
+        fehler = null;
+        await VersuchenAsync(() => Dienst.AusgebenAsync(Code, starts, ausgegeben));
+        await VersuchenAsync(async () => treffer = await Dienst.SuchenAsync(Code, zuletzt));
+    }
+
+    private async Task VersuchenAsync(Func<Task> aktion)
+    {
+        try
+        {
+            await aktion();
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+    }
+
+    private async Task KameraAsync()
+    {
+        fehler = null;
+        try
+        {
+            await (kamera is null ? EinschaltenAsync() : AusschaltenAsync());
+        }
+        catch (JSException)
+        {
+            fehler = new("KAMERA", "Die Kamera ließ sich nicht einschalten. Bitte Startnummer oder Nachnamen eingeben.");
+        }
+    }
+
+#pragma warning disable BL0016 // KameraAsync und DisposeAsync fangen Fehler des Browsers ab
+    private async Task EinschaltenAsync()
+    {
+        modul ??= await Js.InvokeAsync<IJSObjectReference>("import", "./qr/kamera.js");
+        if (!await modul.InvokeAsync<bool>("vorhanden"))
+        {
+            fehler = new("KAMERA", "Dieser Browser gibt die Kamera nicht frei. Bitte über https:// öffnen oder Startnummer bzw. Nachnamen eingeben.");
+            return;
+        }
+
+        selbst ??= DotNetObjectReference.Create(this);
+        var neu = await modul.InvokeAsync<IJSObjectReference>("verbinden", bild, selbst);
+        if (await neu.InvokeAsync<string?>("fehler") is { } text)
+        {
+            await neu.DisposeAsync();
+            fehler = new("KAMERA", text);
+            return;
+        }
+
+        kamera = neu;
+    }
+
+    private async Task AusschaltenAsync()
+    {
+        if (kamera is { } k)
+        {
+            kamera = null;
+            await k.InvokeVoidAsync("aus");
+            await k.DisposeAsync();
+        }
+    }
+#pragma warning restore BL0016
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await AusschaltenAsync();
+            if (modul is not null)
+            {
+                await modul.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // Seite ist schon zu
+        }
+
+        selbst?.Dispose();
+        GC.SuppressFinalize(this);
+    }
+}

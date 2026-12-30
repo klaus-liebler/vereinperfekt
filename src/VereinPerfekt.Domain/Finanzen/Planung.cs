@@ -12,6 +12,10 @@ public enum Zahlungsquelle
     Pflichtstunden,
     [Description("Startgelder aus Anmeldungen")]
     Startgelder,
+
+    /// <summary>Freiwilliger Aufschlag bei der Laufanmeldung. ⚑ prüfen, ob er als Spende gilt.</summary>
+    [Description("Spenden bei der Laufanmeldung")]
+    Spendenaufschlaege,
 }
 
 public static class Zahlungsquellen

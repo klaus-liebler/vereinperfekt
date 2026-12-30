@@ -1,0 +1,30 @@
+@using VereinPerfekt.Application.Laeufe
+
+@* Startplatz in einen anderen Wettbewerb legen (UC-2305). *@
+<form class="formular" @onsubmit="() => Speichern(ziel!.Value)" @onsubmit:preventDefault>
+    <label>
+        Neuer Wettbewerb
+        <select @bind="ziel" required>
+            <option value="">bitte wählen</option>
+            @foreach (var w in Wettbewerbe.Where(w => w.Id != Bisher))
+            {
+                var passt = !(Geburtsjahr < w.Angaben.JahrgangAb) && !(Geburtsjahr > w.Angaben.JahrgangBis);
+                <option value="@w.Id" disabled="@(!passt || w.Frei <= 0)">@w.Angaben.Name, @w.Angaben.Beginn.ToString("HH:mm") Uhr@(!passt ? " (anderer Jahrgang)" : w.Frei <= 0 ? " (ausgebucht)" : "")</option>
+            }
+        </select>
+    </label>
+    <p class="fussnote">Es gilt der Preis vom Tag der Anmeldung. Schon Gezahltes zählt weiter; kostet der neue Wettbewerb mehr, kommt nur der Unterschied dazu. Eine schon vergebene Startnummer ändert sich, eine Begleitperson wechselt mit.</p>
+    <button type="submit">Ummelden</button>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Wettbewerbsinfo> Wettbewerbe { get; set; } = [];
+
+    [Parameter, EditorRequired] public Guid Bisher { get; set; }
+
+    [Parameter, EditorRequired] public int Geburtsjahr { get; set; }
+
+    [Parameter, EditorRequired] public Func<Guid, Task> Speichern { get; set; } = null!;
+
+    private Guid? ziel;
+}

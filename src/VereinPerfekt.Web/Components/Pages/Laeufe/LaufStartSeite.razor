@@ -7,6 +7,8 @@
 @using VereinPerfekt.Application.Live
 @using VereinPerfekt.Domain.Finanzen
 @inject LaufmeldeDienst Dienst
+@inject LaufrechnungDienst Rechnungen
+@using VereinPerfekt.Domain.Laeufe
 @inject VereinPerfekt.Application.Finanzen.BestellDienst Bestellungen
 @inject VereinPerfekt.Application.Finanzen.OnlinezahlungsDienst Online
 
@@ -29,6 +31,15 @@ else if (m is { } a)
     }
     @if (meldung is not null) { <p class="hinweis" role="status" data-coreperfect-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
+    @if (Rechnung is not null && meldung is null && fehler is null) { <p class="hinweis" role="alert">Die Rechnung ließ sich nicht erstellen. Bitte die Anschrift eintragen oder beim Verein nachfragen.</p> }
+    @if (a.Starts.Any(s => !s.Abgeholt && s.Ergebnis is null))
+    {
+        <section aria-labelledby="abholen">
+            <h2 id="abholen">Startunterlagen abholen</h2>
+            <p>Am Meldetisch diesen Code zeigen, auf dem Handy oder gedruckt. Er gilt für @(a.Starts.Count == 1 ? "Ihren Start" : $"alle {a.Starts.Count} Starts"). Ohne Code geht es mit der Startnummer oder dem Nachnamen.</p>
+            <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(a.Abholcode)" alt="QR-Code für die Startunterlagen" width="200" height="200" /></p>
+        </section>
+    }
     @if (a.Starts.Count == 0) { <p>Es ist niemand mehr angemeldet.</p> }
     @foreach (var s in a.Starts)
     {
@@ -47,6 +58,7 @@ else if (m is { } a)
                 {
                     <span class="status offen">@(s.Warteliste ? "auf der Warteliste" : s.Startgeld == Startgeldstand.Offen ? "Startnummer kommt nach dem Zahlungseingang" : "Startnummer folgt")</span>
                 }
+                @if (s.Abgeholt && s.Ergebnis is null) { <text><br />Die Startunterlagen sind abgeholt.</text> }
             </p>
             @if (s.ErgebnisId is { } id)
             {
@@ -56,16 +68,28 @@ else if (m is { } a)
             {
                 <p><NamensfreigabeEingabe Name="@s.Name" Freigabe="s.NameOeffentlich" NurVertretung="s.Minderjaehrig" Geaendert="w => AusfuehrenAsync(() => Dienst.NamensfreigabeAsync(Code, s.Id, w))" /></p>
             }
+            @if (a.Ummelden.Erlaubt && !s.Abgeholt && s.Ergebnis is null)
+            {
+                @if (!s.Begleitung && a.Wettbewerbe.Count > 1)
+                {
+                    <Dialogfenster Knopf="Anderer Wettbewerb" Beschriftung="@($"{s.Name} ummelden")">
+                        <Ummeldeformular Wettbewerbe="a.Wettbewerbe" Bisher="s.WettbewerbId" Geburtsjahr="s.Geburtsjahr" Speichern="w => AusfuehrenAsync(() => Dienst.UmmeldenAsync(Code, s.Id, w))" />
+                    </Dialogfenster>
+                }
+                <Dialogfenster Knopf="Startplatz übertragen" Beschriftung="@($"Startplatz von {s.Name} übertragen")">
+                    <Uebertragungsformular Begleitung="s.Begleitung" Jahr="a.Datum.Year" Speichern="e => AusfuehrenAsync(() => Dienst.UebertragenAsync(Code, s.Id, e))" />
+                </Dialogfenster>
+            }
             @if (a.Abmelden.Erlaubt)
             {
-                <Dialogfenster Knopf="Abmelden" Beschriftung="@($"{s.Name} abmelden")" Neu>
+                <Dialogfenster Knopf="Abmelden" Beschriftung="@($"{s.Name} abmelden")">
                     <p>@(s.Startgeld == Startgeldstand.Bezahlt ? "Das Startgeld ist schon gezahlt; ob es zurückgeht, steht in der Ausschreibung." : "Es ist dann nichts zu zahlen.")</p>
                     <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.AbmeldenAsync(Code, s.Id))">@s.Name jetzt abmelden</button>
                 </Dialogfenster>
             }
         </section>
     }
-    @foreach (var (f, u) in a.Startgeld)
+    @foreach (var (f, u) in a.Startgeld.Where(x => x.Forderung.BetragCent > 0))
     {
         <section aria-labelledby="@($"f{f.Nummer}")">
             <h2 id="@($"f{f.Nummer}")">Startgeld RE@(f.Nummer): @Geld.Text(f.BetragCent)</h2>
@@ -83,6 +107,12 @@ else if (m is { } a)
                     <Onlinezahlen Zahlarten="zahlarten" Zurueck="@($"lauf/start/{Code}")" Bezahlen="(art, zurueck) => Bestellungen.BezahlenAsync(Code, f.Id, art, zurueck)" />
                 }
             }
+            <div class="knopfreihe">
+                @if (a.Anschrift is not null) { <a href="lauf/start/@Code/rechnung/@f.Id" target="_blank" rel="noopener">Rechnung herunterladen (PDF)</a> }
+                <Dialogfenster Knopf="@(a.Anschrift is null ? "Rechnung anfordern" : "Anschrift ändern")" Titel="Anschrift für die Rechnung">
+                    <Anschriftformular Name="@a.Name" Anschrift="a.Anschrift" Speichern="(name, x) => AusfuehrenAsync(() => Rechnungen.AnschriftAsync(Code, name, x))" />
+                </Dialogfenster>
+            </div>
         </section>
     }
     <p><a href="lauf/@LiveVerteiler.Code(a.LaufId)">Zur Ausschreibung</a> · <a href="live/@LiveVerteiler.Code(a.LaufId)">Ergebnisse live</a></p>
@@ -97,6 +127,8 @@ else if (m is { } a)
     [SupplyParameterFromQuery(Name = "neu")] public string? Neu { get; set; }
 
     [SupplyParameterFromQuery(Name = "zahlung")] public Guid? Zahlung { get; set; }
+
+    [SupplyParameterFromQuery(Name = "rechnung")] public string? Rechnung { get; set; }
 
     private IReadOnlyList<Onlinezahlart> zahlarten = [];
     private VereinPerfekt.Application.Finanzen.Anbieterstand? rueckkehr;
@@ -137,5 +169,6 @@ else if (m is { } a)
         }
 
         m = await Dienst.MeineAsync(Code);
+        StateHasChanged();   // die Formulare in den Fenstern sind eigene Bausteine
     }
 }

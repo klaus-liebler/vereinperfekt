@@ -53,8 +53,8 @@ else if (info is { } l)
     }
     else
     {
-        <p>Bis @Vereinszeit.Lokal(l.Meldeschluss).ToString("dd.MM.yyyy, HH:mm") Uhr, ohne Konto.</p>
-        <Meldeformular Wettbewerbe="l.Wettbewerbe" Jahr="l.Datum.Year" Heute="Vereinszeit.Heute(Zeit)" Fehler="fehler" Absenden="AnmeldenAsync" />
+        <p>Bis @Vereinszeit.Lokal(l.Meldeschluss).ToString("dd.MM.yyyy, HH:mm") Uhr, ohne Konto. Schulklasse, Firma oder Laufgruppe? <a href="lauf/gruppe/@Code">Gruppe per Tabelle anmelden</a></p>
+        <Meldeformular Wettbewerbe="l.Wettbewerbe" Jahr="l.Datum.Year" Heute="Vereinszeit.Heute(Zeit)" Fehler="fehler" Spendenzweck="@l.Spendenzweck" MitRabattcode="l.MitRabattcodes" Absenden="AnmeldenAsync" />
         <p class="fussnote">Wir brauchen die Angaben für Startnummer, Altersklasse und Startgeld. @l.LoeschfristTage Tage nach dem Lauf löschen wir Kontakt und Namen; nur wer zustimmt, bleibt mit Namen in der Ergebnisliste.</p>
     }
     @if (l.Datum <= Vereinszeit.Heute(Zeit))
@@ -84,7 +84,7 @@ else if (info is { } l)
     protected override async Task OnInitializedAsync() => (info, geladen) = (await Dienst.InfoAsync(Code), true);
 
     private static string Preise(Wettbewerbsangaben a) => a.Preise.Count == 0 ? "kostenlos" : "Startgeld: " + string.Join(", ", a.Preise.Select(p =>
-        Geld.Text(p.BetragCent) + (p.BisAlter is { } alter ? $" bis {alter} Jahre" : "") + (p.Bis is { } tag ? $" bei Anmeldung bis {tag:dd.MM.}" : "")));
+        Geld.Text(p.BetragCent) + (p.BisAlter is { } alter ? $" bis {alter} Jahre" : "") + (p.Bis is { } tag ? $" bei Anmeldung bis {tag:dd.MM.}" : "") + (p.Kontingent is { } k ? $" für die ersten {k} Startplätze" : "")));
 
     private async Task<bool> AnmeldenAsync(Meldeentwurf e)
     {

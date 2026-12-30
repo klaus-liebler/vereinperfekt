@@ -420,7 +420,7 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     internal static async Task<Zahlungszweck> ZweckAsync(Datenbank db, Guid forderungId, CancellationToken abbruch) =>
         await db.Q<Forderungsposition>().Where(p => p.ForderungId == forderungId).Select(p => p.Art).Distinct().ToListAsync(abbruch) switch
         {
-            var a when a.Contains(Positionsart.Startgeld) => Zahlungszweck.Startgeld,
+            var a when a.Contains(Positionsart.Startgeld) || a.Contains(Positionsart.Spendenaufschlag) => Zahlungszweck.Startgeld,
             var a when a.Contains(Positionsart.Eintritt) => Zahlungszweck.Ticket,   // auch mit Ware zusammen
             var a when a.Contains(Positionsart.Ware) => Zahlungszweck.Shop,
             _ => Zahlungszweck.Beitrag,

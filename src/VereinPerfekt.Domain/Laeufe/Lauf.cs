@@ -23,6 +23,12 @@ public class Lauf : BeendbarerArbeitsdatensatz
     /// <summary>Ausschreibung, Teilnahmebedingungen und Haftungshinweis; steht auch in der Bestätigungsmail (Nachweis, was zugestimmt wurde).</summary>
     public string Text { get; set; } = string.Empty;
 
+    /// <summary>Wofür ein freiwilliger Aufschlag bei der Anmeldung gespendet wird (FA-2302), z. B. „Schwimmkurse für Kinder“; leer = es wird keiner angeboten.</summary>
+    public string? Spendenzweck { get; set; }
+
+    /// <summary>Wer die Urkunden unterschreibt, mit Funktion (FA-2308); leer = ohne Unterschrift.</summary>
+    public string? Urkundenunterschrift { get; set; }
+
     /// <summary>Live-Seite: höchstens alle so viele Sekunden ein neues Datenpaket (FA-908).</summary>
     public int LiveTaktSekunden { get; set; } = Laufregeln.TaktVorgabe;
 }
@@ -77,7 +83,37 @@ public class Startpreis : BeendbarerArbeitsdatensatz
     /// <summary>Nur bis zu diesem Alter im Jahr des Laufs, leer = für alle.</summary>
     public int? BisAlter { get; set; }
 
+    /// <summary>Nur solange weniger Startplätze des Wettbewerbs belegt sind, z. B. „die ersten 50“; leer = ohne Grenze.</summary>
+    public int? Kontingent { get; set; }
+
     public int BetragCent { get; set; }
+}
+
+/// <summary>
+/// Rabattcode für einen Lauf (FA-2302): mindert den Preis jedes Startplatzes der Anmeldung um Prozent oder einen festen Betrag. Beendet = gilt nicht mehr.
+/// Wer ihn genutzt hat, zeigt keine Liste (Q-26).
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Laufrabatt : BeendbarerArbeitsdatensatz
+{
+    public Guid LaufId { get; set; }
+
+    /// <summary>In Großbuchstaben, je Lauf eindeutig.</summary>
+    public string Code { get; set; } = string.Empty;
+
+    /// <summary>Wofür der Code gedacht ist, nur für die Leitung.</summary>
+    public string? Zweck { get; set; }
+
+    /// <summary>Entweder Prozent oder <see cref="BetragCent"/>.</summary>
+    public int? Prozent { get; set; }
+
+    public int? BetragCent { get; set; }
+
+    /// <summary>So viele Startplätze können ihn nutzen; leer = ohne Grenze.</summary>
+    public int? Hoechstens { get; set; }
+
+    /// <summary>Letzter Tag, leer = bis zum Schluss.</summary>
+    public DateOnly? Bis { get; set; }
 }
 
 /// <summary>Wertungsklasse nach eigener Angabe; niemand muss sich festlegen.</summary>
@@ -133,6 +169,9 @@ public class Laufstart : BeendbarerArbeitsdatensatz
     public int? Startnummer { get; set; }
 
     public Guid? BegleiteterStartId { get; set; }
+
+    /// <summary>Rabattcode aus der Anmeldung; er gilt auch beim Nachrücken und Ummelden.</summary>
+    public Guid? LaufrabattId { get; set; }
 
     public bool Warteliste { get; set; }
 

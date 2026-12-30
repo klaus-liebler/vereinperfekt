@@ -4,7 +4,7 @@
     const seite = document.getElementById('einlass');
     if (!seite) { return; }
     const basis = location.pathname.replace(/\/+$/, ''), schluessel = 'vp-einlass:' + basis.split('/').pop();
-    let sendet = false, ohneNetz = false, gesperrt = '', antwort = null, ohneSpeicher = null, zuletzt = { karte: '', zeit: 0 }, strom = null, prueft = false;
+    let sendet = false, ohneNetz = false, gesperrt = '', antwort = null, ohneSpeicher = null, zuletzt = { karte: '', zeit: 0 }, prueft = false;
 
     // { liste: { name, datum, beginn, karten: [{ hash, platz, art, drin }] }, zeit, puffer: [{ id, karte, hash, erfasst, zurueck }], strittig: [Text] }
     function lesen() {
@@ -124,39 +124,13 @@
     }
 
     // ---------- Kamera ----------
-    // Der Leser des Browsers ist schneller; Safari auf dem iPhone hat keinen, dort liest jsQR.
-    async function qrLeser() {
-        try {
-            if (window.BarcodeDetector && (await window.BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
-                const leser = new window.BarcodeDetector({ formats: ['qr_code'] });
-                return async function (b) { const codes = await leser.detect(b); return codes.length ? codes[0].rawValue : null; };
-            }
-        } catch { /* dann jsQR */ }
-        return (await import('./qr/leser.js')).lesen;
-    }
-
+    let ausschalten = null;
     async function kamera() {
-        if (strom) { strom.getTracks().forEach(function (t) { t.stop(); }); strom = null; zeigen(); return; }
-        try {
-            strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        } catch { antwort = { ok: false, text: 'Die Kamera ist nicht freigegeben. Bitte im Browser erlauben oder den Code eintippen.' }; zeigen(); return; }
-        let lesen;
-        try { lesen = await qrLeser(); } catch {
-            strom.getTracks().forEach(function (t) { t.stop(); });
-            strom = null;
-            antwort = { ok: false, text: 'Der QR-Leser ließ sich nicht laden. Bitte einmal mit Netz öffnen oder den Code eintippen.' };
-            zeigen();
-            return;
+        if (ausschalten) { ausschalten(); ausschalten = null; zeigen(); return; }
+        try { ausschalten = await (await import('./qr/kamera.js')).starten(bild, pruefen); } catch (f) {
+            antwort = { ok: false, text: f instanceof TypeError ? 'Der QR-Leser ließ sich nicht laden. Bitte einmal mit Netz öffnen oder den Code eintippen.' : f.message };
         }
         zeigen();
-        bild.srcObject = strom;
-        await bild.play();
-        const takt = async function () {
-            if (!strom) { return; }
-            try { const code = await lesen(bild); if (code) { await pruefen(code); } } catch { /* Bild noch nicht bereit */ }
-            setTimeout(takt, 200);
-        };
-        takt();
     }
 
     // ---------- Anzeige (Texte immer mit textContent); Eingabe und Kamerabild bleiben beim Aktualisieren stehen ----------
@@ -206,8 +180,8 @@
             if (antwort.platz) { neu('p', antwort.platz + (antwort.art ? ' · ' + antwort.art : ''), k); }
             if (antwort.einlass) { const m = antwort.einlass; neu('button', 'Irrtum: Einlass zurücknehmen', k, { type: 'button', class: 'leise' }).addEventListener('click', function () { zuruecknehmen(m); }); }
         }
-        bild.hidden = !strom;
-        if (kameraknopf) { kameraknopf.textContent = strom ? 'Kamera ausschalten' : 'Kamera einschalten'; }
+        bild.hidden = !ausschalten;
+        if (kameraknopf) { kameraknopf.textContent = ausschalten ? 'Kamera ausschalten' : 'Kamera einschalten'; }
         formular.hidden = !!gesperrt;
     }
 

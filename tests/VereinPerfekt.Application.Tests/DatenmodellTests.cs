@@ -79,7 +79,7 @@ public class DatenmodellTests
     }
 
     /// <summary>„Duplizieren ohne Live-Daten“ (FA-1405) kopiert diese Tabellen …</summary>
-    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Hallenregie", "Jinglezuordnung", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Servicestelle", "Speiseangebot", "Vorlagenanwendung", "Lauf", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis", "Programmfolge"];
+    private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Hallenregie", "Jinglezuordnung", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Servicestelle", "Speiseangebot", "Vorlagenanwendung", "Lauf", "Laufrabatt", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis", "Programmfolge"];
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
     private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Einladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Fremdwettbewerb", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",

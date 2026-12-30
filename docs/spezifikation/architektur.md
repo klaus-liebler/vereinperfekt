@@ -178,11 +178,11 @@ Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stamm
 **Gutscheine und gemeinsamer Warenkorb** (FA-1506, FA-1507, 30.12.2026): Einlösen ist eine `Zahlung` mit Art „Gutschein“ und `GutscheinId`; der Restwert ist Nennwert ohne diese Zahlungen und steht nirgends.
 Eine `Bestellung` kann Karten und Ware tragen, eine Forderung beides. Deshalb rechnen Karten und Shop ihren Geldstand über die Forderungen ihrer Posten (`Bestellgeld`), und `Geldfluss` verteilt eine Zahlung
 anteilig auf die Positionen; Gutscheinzahlungen zählen dort nicht, sonst stünde dieselbe Einnahme zweimal. `Gutschein.NennwertCent` bleibt trotz Artikelpreis gespeichert, weil verschenkte keinen Preis haben.
+Anschrift und Name stehen an der `Bestellung`, bis die Frist sie löscht; die drei Felder der Anschrift sind alle gesetzt oder alle leer (Prüfbedingung).
 
 **Teambestellung und Vorverkauf** (UC-2505, FA-2513, 30.12.2026): `Teambestellung` ist nur der Vorschlag; bestellt wird ein normaler `Artikelposten` mit `TeambestellungId`. „Fehlt noch“ ist, wer ohne Posten und ohne `Teamangabe` ist.
 `Teamangabe` hält nur Abweichungen einer Person (eigener Zuschuss, kein Bedarf). Verkäufe einer `Vorverkaufsstelle` sammelt eine `Bestellung` ohne Forderung; die Abrechnung legt die Forderung an, der nächste Verkauf beginnt eine neue
 Bestellung. Eine Tabelle für Abrechnungen braucht es deshalb nicht. Ein Verkauf ist der `Vorgang`, der die Karten angelegt hat.
-Anschrift und Name stehen an der `Bestellung`, bis die Frist sie löscht; die drei Felder der Anschrift sind alle gesetzt oder alle leer (Prüfbedingung).
 
 
 **Kontoauszug:** `CamtDatei` liest, `Zuordnungsvorschlaege` rechnet ohne Datenbank, `KontoauszugDienst` bucht. `Kontoauszug` mit `Kontoumsatz` hält, was die
@@ -320,7 +320,8 @@ Berechnet, nicht gespeichert: Datum der Frist (Veranstaltungstag plus `Fristtage
 | Tabelle | Zeitlichkeit | Inhalt |
 | --- | --- | --- |
 | `Lauf` | Arbeitsdaten | Programmpunkt mit Meldefenster, Ausschreibung, Barrierefreiheit, Live-Takt; Tag und Ort stehen an der Veranstaltung |
-| `Laufwettbewerb`, `Startpreis` | Arbeitsdaten | Nummernkreis, Jahrgänge, Höchstzahl, Wertung; Preise als Zeilen mit Stichtag und Alter, der günstigste passende gilt |
+| `Laufwettbewerb`, `Startpreis` | Arbeitsdaten | Nummernkreis, Jahrgänge, Höchstzahl, Wertung; Preise als Zeilen mit Stichtag, Alter und Kontingent, der günstigste passende gilt |
+| `Laufrabatt` | Arbeitsdaten | Rabattcode je Lauf in Prozent oder Euro; der `Laufstart` merkt sich nur, welcher galt |
 | `Bestellung` | Arbeitsdaten | Zahler ohne Konto, für Läufe und Karten gemeinsam; Kontakt wird nach der Frist geleert (`Aufbewahrungsart.Bestellungen`, Vorgabe 90 Tage) |
 | `Saalplan`, `Platzgruppe`, `Platz`, `Kartenverkauf`, `Kartenpreis`, `Karte` | Arbeitsdaten | Karten: gehalten, ausgestellt (`AusgestelltDurch`), eingelassen (`EntwertetDurch`); je Vorstellung und Platz höchstens eine gültige Karte (eindeutiger Index) |
 | `Laufstart` | Arbeitsdaten | ein Startplatz; eine Begleitperson ist ein Start mit `BegleiteterStartId` |
@@ -331,6 +332,12 @@ Nicht gespeichert, sondern berechnet: Alter, Altersklasse, Plätze, freie Plätz
 Kontoauszug und Storno der Beiträge, ohne dass Gäste als `Person` angelegt werden. `Namensfreigabe` gilt genau für eine Mannschaft oder einen Start.
 Startnummern sind je Wettbewerb eindeutig (Index), die Nummernkreise eines Laufs überschneiden sich nicht (Prüfung im Dienst). Plätze, Nummern und
 Ergebnisse eines Laufs laufen unter einer Sperre. `Platzabgleich` rückt jede Minute nach, gibt unbezahlte Karten frei und vergibt Nummern nach Zahlungseingang.
+
+Der `LaufmeldeDienst` ist auf drei Dateien verteilt: Anmeldung, `Gruppe` (Tabelle) und `Umbuchung` (Ummelden, Übertragen). `Startplaetze.NeuBerechnenAsync` gleicht das Startgeld nach einer
+Umbuchung an: offene Forderungen werden storniert und neu gestellt, gezahlte bleiben. `LaufausgabeDienst` und Einlass teilen sich den Kamerateil `wwwroot/qr/kamera.js`.
+
+Prüfung des Modells (30.12.2026): `Laufrabatt.LaufId` und der Weg vom Start über den Wettbewerb zum Lauf müssen zusammenpassen; der Dienst löst den Code nur innerhalb des Laufs auf. Das Kontingent
+wird nicht gespeichert, sondern aus den belegten Plätzen gezählt. Rechnungsanschriften nutzen die Versandfelder der `Bestellung` und werden mit ihr gelöscht.
 
 Prüfung des Modells (20.12.2026): Bewusste Doppelung: Ein Start führt über die Anmeldung und über den Wettbewerb zum Lauf; der Dienst stellt sicher, dass
 beide gleich sind. Den Lauf an der Anmeldung wegzulassen ginge nicht, weil er nach dem Streichen aller Starts sonst verloren wäre. Turnier und Lauf

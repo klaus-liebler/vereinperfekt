@@ -475,20 +475,31 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
     // ---- Monitor ----
 
-    /// <summary>Wem heute eine Folie auf dem Monitor zusteht. Öffentlich, deshalb nur Name und Logo.</summary>
-    internal static async Task<IReadOnlyList<Sponsorlogo>> LogosAsync(Datenbank db, DateOnly heute, CancellationToken abbruch) =>
-        await db.Q<Organisation>().Where(o => MitMonitor(db, heute).Contains(o.Id)).OrderBy(o => o.Name).Select(o => new Sponsorlogo(o.Id, o.Name, db.Q<Domain.Verein.Vereinszeichen>().Any(z => z.OrganisationId == o.Id && z.BildId != null))).ToListAsync(abbruch);
+    /// <summary>Wo ein Logo öffentlich stehen kann; nur dann ist es ohne Anmeldung abrufbar.</summary>
+    private static readonly Leistungsart[] Oeffentlich = [Leistungsart.Monitor, Leistungsart.Website, Leistungsart.Programmheft, Leistungsart.Urkunde];
 
-    private static IQueryable<Guid> MitMonitor(Datenbank db, DateOnly heute) =>
+    /// <summary>Wem diese Gegenleistung an diesem Tag zusteht, z. B. die Folie auf dem Monitor. Öffentlich, deshalb nur Name und Logo.</summary>
+    internal static async Task<IReadOnlyList<Sponsorlogo>> LogosAsync(Datenbank db, DateOnly heute, Leistungsart art, CancellationToken abbruch) =>
+        await db.Q<Organisation>().Where(o => MitLeistung(db, heute, new[] { art }).Contains(o.Id)).OrderBy(o => o.Name).Select(o => new Sponsorlogo(o.Id, o.Name, db.Q<Domain.Verein.Vereinszeichen>().Any(z => z.OrganisationId == o.Id && z.BildId != null))).ToListAsync(abbruch);
+
+    /// <summary>Dasselbe samt Bildern, für Urkunden und Programmhefte.</summary>
+    internal static async Task<IReadOnlyList<Sponsorbild>> BilderAsync(Datenbank db, DateOnly tag, Leistungsart art, CancellationToken abbruch) =>
+        (await (from o in db.Q<Organisation>()
+                where MitLeistung(db, tag, new[] { art }).Contains(o.Id)
+                orderby o.Name
+                select new { o.Name, Logo = db.Q<Domain.Verein.Vereinszeichen>().Where(z => z.OrganisationId == o.Id).Select(z => db.Q<Bild>().Where(b => b.Id == z.BildId).Select(b => b.Inhalt).FirstOrDefault()).FirstOrDefault() })
+            .ToListAsync(abbruch)).Select(o => new Sponsorbild(o.Name, o.Logo)).ToList();
+
+    private static IQueryable<Guid> MitLeistung(Datenbank db, DateOnly heute, Leistungsart[] arten) =>
         from a in db.Gueltig<Vertragsangaben>(heute)
         join v in db.Q<Sponsoringvertrag>() on a.SponsoringvertragId equals v.Id
-        where db.Q<Gegenleistung>().Any(g => g.SponsoringvertragId == v.Id && g.Art == Leistungsart.Monitor && g.BeendetDurchId == null)
+        where db.Q<Gegenleistung>().Any(g => g.SponsoringvertragId == v.Id && arten.Contains(g.Art) && g.BeendetDurchId == null)
         select v.OrganisationId;
 
-    /// <summary>Öffentliches Logo eines Sponsors, solange er auf dem Monitor steht.</summary>
+    /// <summary>Öffentliches Logo eines Sponsors, solange es irgendwo öffentlich stehen darf.</summary>
     public async Task<(Dateiformat Format, byte[] Inhalt)?> LogoAsync(Guid organisationId, CancellationToken abbruch = default)
     {
-        var offen = MitMonitor(db, Heute);
+        var offen = MitLeistung(db, Heute, Oeffentlich);
         return await db.Q<Domain.Verein.Vereinszeichen>().Where(z => z.OrganisationId == organisationId && offen.Contains(organisationId)).Select(z => z.BildId).FirstOrDefaultAsync(abbruch) is { } bild
             ? await Bilder.LadenAsync(db, bild, abbruch) : null;
     }
@@ -515,11 +526,12 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
                                select new { b.BetragCent, k.FuerSpenden, Gefoerdert = db.Q<Foerderbuchung>().Any(f => f.BuchungId == (b.StornierteBuchungId ?? b.Id) && f.BeendetDurchId == null) }).ToListAsync(abbruch);
         long Aus(params Positionsart[] arten) => zahlungen.Where(z => arten.Contains(z.Art)).Sum(z => z.BetragCent);
         var (sponsoring, veranstaltungen, shop) = (Aus(Positionsart.Sponsoring, Positionsart.Umsatzsteuer), Aus(Positionsart.Startgeld, Positionsart.Eintritt), Aus(Positionsart.Ware, Positionsart.Versand));
+        var aufschlaege = Aus(Positionsart.Spendenaufschlag);
         var laufzeiten = await db.Q<Vertragsangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch);
         var ausgelaufen = laufzeiten.Where(a => a.GueltigBis > von && a.GueltigBis <= bis && a.GueltigBis <= Heute).ToList();
         return new(jahr,
         [
-            new("Beiträge", zahlungen.Sum(z => z.BetragCent) - sponsoring - veranstaltungen - shop), new("Spenden", buchungen.Where(b => b.FuerSpenden).Sum(b => b.BetragCent)), new("Sponsoring", sponsoring),
+            new("Beiträge", zahlungen.Sum(z => z.BetragCent) - sponsoring - veranstaltungen - shop - aufschlaege), new("Spenden", buchungen.Where(b => b.FuerSpenden).Sum(b => b.BetragCent) + aufschlaege), new("Sponsoring", sponsoring),
             new("Fördermittel", buchungen.Where(b => b.Gefoerdert && !b.FuerSpenden).Sum(b => b.BetragCent)), new("Startgelder und Eintritte", veranstaltungen), new("Vereinsshop", shop),
             new("Sonstige Buchungen", buchungen.Where(b => !b.Gefoerdert && !b.FuerSpenden).Sum(b => b.BetragCent)),
         ], ausgelaufen.Count, ausgelaufen.Count(a => laufzeiten.Any(x => x.SponsoringvertragId == a.SponsoringvertragId && x.GueltigVon == a.GueltigBis)));

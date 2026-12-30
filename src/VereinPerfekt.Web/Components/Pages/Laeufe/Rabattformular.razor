@@ -1,0 +1,29 @@
+@using VereinPerfekt.Application.Laeufe
+
+@* Rabattcode eines Laufs (FA-2302). *@
+<form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
+    <label>Code (6 bis 20 Buchstaben und Ziffern) <input @bind="code" minlength="6" maxlength="20" pattern="[A-Za-z0-9]+" autocomplete="off" required /></label>
+    <label>Wofür? Sieht nur die Leitung <input @bind="zweck" maxlength="200" placeholder="z. B. Freistarts für den Hauptsponsor" /></label>
+    <label>
+        Rabatt
+        <select @bind="art">
+            <option value="prozent">in Prozent</option>
+            <option value="euro">in Euro je Startplatz</option>
+        </select>
+    </label>
+    <label>@(art == "euro" ? "Euro" : "Prozent") <input type="number" min="1" max="@(art == "euro" ? 1000 : 100)" step="@(art == "euro" ? "0.5" : "1")" @bind="hoehe" required /></label>
+    <label>Höchstens für so viele Startplätze (leer = ohne Grenze) <input type="number" min="1" @bind="hoechstens" /></label>
+    <label>Gilt bis (leer = bis zum Meldeschluss) <input type="date" @bind="bis" /></label>
+    <button type="submit">Anlegen</button>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public Func<Rabattangaben, Task> Speichern { get; set; } = null!;
+
+    private string code = "", zweck = "", art = "prozent";
+    private decimal? hoehe;
+    private int? hoechstens;
+    private DateOnly? bis;
+
+    private Task AbsendenAsync() => Speichern(new(code, zweck, art == "euro" ? null : (int?)hoehe, art == "euro" ? (int?)(hoehe * 100) : null, hoechstens, bis));
+}

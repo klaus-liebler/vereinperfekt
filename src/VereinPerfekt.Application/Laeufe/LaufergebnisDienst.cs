@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Application.Sponsoring;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Laeufe;
@@ -233,7 +234,9 @@ public sealed class LaufergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var verein = await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
         return pdf.Urkunde(new(verein, "Urkunde", $"{s.Vorname} {s.Nachname}", s.Verein,
             $"hat beim {l.Bezeichnung} am {v.Datum:dd.MM.yyyy} in „{w.Name}“ das Ziel erreicht.", zeitMs is { } ms ? Laufregeln.Zeit(ms) : "Finisher",
-            Platztext(zeile), $"{v.Ort}, {v.Datum:dd.MM.yyyy}", $"{adresse.Server}/urkunde/{e.Id:N}"));
+            Platztext(zeile), $"{v.Ort}, {v.Datum:dd.MM.yyyy}", $"{adresse.Server}/urkunde/{e.Id:N}",
+            await db.Q<Domain.Verein.Vereinszeichen>().Where(z => z.EinheitId != null).Select(z => db.Q<Bild>().Where(b => b.Id == z.BildId).Select(b => b.Inhalt).FirstOrDefault()).FirstOrDefaultAsync(abbruch),
+            l.Urkundenunterschrift, await SponsoringDienst.BilderAsync(db, v.Datum, Domain.Sponsoring.Leistungsart.Urkunde, abbruch)));
     }
 
     private static string? Platztext(Ranglistenzeile? z) =>

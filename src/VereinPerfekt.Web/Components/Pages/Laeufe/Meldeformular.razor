@@ -66,6 +66,14 @@
         <label>E-Mail@(Leitung ? " (optional)" : "") <input type="email" @bind="mail" maxlength="200" autocomplete="email" required="@(!Leitung)" /></label>
         <label>Telefon (optional) <input type="tel" @bind="telefon" maxlength="50" autocomplete="tel" /></label>
     </fieldset>
+    @if (MitRabattcode)
+    {
+        <label>Rabattcode (optional) <input @bind="rabattcode" maxlength="20" autocomplete="off" /></label>
+    }
+    @if (Spendenzweck is { } zweck)
+    {
+        <label>Freiwillig etwas dazugeben für: @zweck (Euro) <input type="number" min="0" max="1000" step="0.5" inputmode="decimal" @bind="spende" /></label>
+    }
     <label class="auswahl"><input type="checkbox" @bind="zustimmung" /> @(Leitung ? "Ausschreibung und Haftungshinweis sind unterschrieben oder mündlich bestätigt." : "Ich habe die Ausschreibung mit dem Haftungshinweis gelesen und stimme zu, auch für die von mir angemeldeten Erwachsenen.")</label>
     @if (starts.Any(s => Jung(s.Geburtsjahr) || (s.Begleitet && Jung(s.BegleitJahr))))
     {
@@ -73,7 +81,7 @@
     }
     @if (Summe() is { } cent)
     {
-        <p role="status">Startgeld: <strong>@(cent == 0 ? "kostenlos" : Geld.Text(cent))</strong></p>
+        <p role="status">Startgeld: <strong>@(cent == 0 ? "kostenlos" : Geld.Text(cent))</strong>@(rabattcode.Trim().Length > 0 ? ", der Rabatt wird bei der Anmeldung abgezogen" : "")</p>
     }
     <FehlerHinweis Fehler="Fehler" />
     <button type="submit" class="knopf" disabled="@laeuft">Anmelden</button>
@@ -89,6 +97,11 @@
 
     /// <summary>Steht direkt über dem Knopf, weil das Formular auf dem Handy lang ist.</summary>
     [Parameter] public FachlicherFehler? Fehler { get; set; }
+
+    /// <summary>Wofür ein freiwilliger Aufschlag gespendet wird; leer = kein Feld.</summary>
+    [Parameter] public string? Spendenzweck { get; set; }
+
+    [Parameter] public bool MitRabattcode { get; set; }
 
     [Parameter] public bool Leitung { get; set; }
 
@@ -113,7 +126,8 @@
     }
 
     private List<Eingabe> starts = [];
-    private string name = "", mail = "", telefon = "";
+    private string name = "", mail = "", telefon = "", rabattcode = "";
+    private decimal? spende;
     private bool zustimmung, eltern, laeuft;
 
     protected override void OnInitialized() => Leeren();
@@ -122,6 +136,7 @@
     {
         starts = [new() { Wettbewerb = Wettbewerbe.Count == 1 ? Wettbewerbe[0].Id : null }];
         (name, mail, telefon, zustimmung, eltern) = ("", "", "", false, false);
+        (rabattcode, spende) = ("", null);
     }
 
     private bool Jung(int? jahr) => jahr is { } j && Laufregeln.KannMinderjaehrigSein(j, Jahr);
@@ -129,16 +144,18 @@
     /// <summary>Leer, solange ein Geburtsjahr fehlt. Wartende zahlen erst beim Nachrücken und zählen hier trotzdem mit.</summary>
     private long? Summe()
     {
-        long summe = 0;
+        var summe = (long)((spende ?? 0) * 100);
+        var vorher = new Dictionary<Guid, int>();
         foreach (var s in starts)
         {
             if (s.Geburtsjahr is not { } j || Wettbewerbe.FirstOrDefault(w => w.Id == s.Wettbewerb) is not { } w
-                || Laufregeln.Preis(w.Angaben.Preise.Select(p => new Startpreis { Bis = p.Bis, BisAlter = p.BisAlter, BetragCent = p.BetragCent }).ToList(), Heute, j, Jahr) is not { } cent)
+                || Laufregeln.Preis(w.Angaben.Preise.Select(p => new Startpreis { Bis = p.Bis, BisAlter = p.BisAlter, Kontingent = p.Kontingent, BetragCent = p.BetragCent }).ToList(), Heute, j, Jahr, w.Belegt + vorher.GetValueOrDefault(w.Id)) is not { } cent)
             {
                 return null;
             }
 
             summe += cent;
+            vorher[w.Id] = vorher.GetValueOrDefault(w.Id) + 1;
         }
 
         return summe;
@@ -152,7 +169,7 @@
             // Ein undefinierter Wert lässt den Dienst nach der Wertung fragen, statt still eine anzunehmen
             var wuensche = starts.Select(s => new Startwunsch(s.Wettbewerb ?? Guid.Empty, s.Vorname, s.Nachname, s.Geburtsjahr ?? 0, s.Wertung ?? (Laufwertung)(-1), s.Art, s.Verein, s.Oeffentlich, s.Rueckruf,
                 s.Begleitet ? new(s.BegleitVorname, s.BegleitNachname, s.BegleitJahr ?? 0) : null)).ToList();
-            if (await Absenden(new(name, mail, telefon, wuensche, zustimmung, eltern)))
+            if (await Absenden(new(name, mail, telefon, wuensche, zustimmung, eltern, rabattcode, (int)((spende ?? 0) * 100))))
             {
                 Leeren();
             }

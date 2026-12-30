@@ -22,6 +22,8 @@
         <label>bis 17 Jahre, Euro (optional) <input type="number" min="0" max="1000" step="0.5" @bind="jugend" /></label>
         <label>Frühbucher, Euro (optional) <input type="number" min="0" max="1000" step="0.5" @bind="frueh" /></label>
         <label>Frühbucher bis <input type="date" @bind="fruehBis" /></label>
+        <label>Für die ersten Startplätze, Euro (optional) <input type="number" min="0" max="1000" step="0.5" @bind="erste" /></label>
+        <label>So viele Startplätze <input type="number" min="1" max="99999" @bind="kontingent" /></label>
         <p class="fussnote">Es zählt immer der günstigste passende Preis. Begleitpersonen starten kostenlos.</p>
     </fieldset>
     <button type="submit">Speichern</button>
@@ -41,7 +43,8 @@
     private int? hoechstzahl, ab, jahrgangBis;
     private int von, bis;
     private bool zeit = true, rangliste = true;
-    private decimal? euro, jugend, frueh;
+    private decimal? euro, jugend, frueh, erste;
+    private int? kontingent;
     private DateOnly? fruehBis;
     private List<Preisangabe> weitere = [];
 
@@ -53,10 +56,12 @@
             (name, beginn, hoechstzahl, von, bis, ab, jahrgangBis, zeit, rangliste, strecke) =
                 (a.Name, a.Beginn, a.Hoechstzahl, a.NummerVon, a.NummerBis, a.JahrgangAb, a.JahrgangBis, a.Zeitwertung, a.RanglisteOeffentlich ?? true, a.Strecke ?? "");
             weitere = [.. a.Preise];
-            euro = Nehmen(p => p is { Bis: null, BisAlter: null });
-            jugend = Nehmen(p => p is { Bis: null, BisAlter: Jugend });
-            fruehBis = weitere.Find(p => p is { Bis: not null, BisAlter: null })?.Bis;
-            frueh = Nehmen(p => p.Bis == fruehBis && p.BisAlter is null);
+            euro = Nehmen(p => p is { Bis: null, BisAlter: null, Kontingent: null });
+            jugend = Nehmen(p => p is { Bis: null, BisAlter: Jugend, Kontingent: null });
+            fruehBis = weitere.Find(p => p is { Bis: not null, BisAlter: null, Kontingent: null })?.Bis;
+            frueh = Nehmen(p => p.Bis == fruehBis && p is { Bis: not null, BisAlter: null, Kontingent: null });
+            kontingent = weitere.Find(p => p is { Bis: null, BisAlter: null, Kontingent: not null })?.Kontingent;
+            erste = Nehmen(p => p is { Bis: null, BisAlter: null, Kontingent: not null } && p.Kontingent == kontingent);
         }
     }
 
@@ -70,17 +75,18 @@
     private async Task AbsendenAsync()
     {
         var preise = new List<Preisangabe>(weitere);
-        void Dazu(decimal? betrag, DateOnly? tag, int? alter)
+        void Dazu(decimal? betrag, DateOnly? tag, int? alter, int? hoechstens = null)
         {
             if (betrag is { } b)
             {
-                preise.Add(new(tag, alter, (int)(b * 100)));
+                preise.Add(new(tag, alter, (int)(b * 100), hoechstens));
             }
         }
 
         Dazu(euro, null, null);
         Dazu(jugend, null, Jugend);
         Dazu(fruehBis is null ? null : frueh, fruehBis, null);
+        Dazu(kontingent is null ? null : erste, null, null, kontingent);
         await Speichern(new(name, beginn, hoechstzahl, von, bis, ab, jahrgangBis, zeit, Angaben is null ? null : rangliste, strecke, preise));
     }
 }

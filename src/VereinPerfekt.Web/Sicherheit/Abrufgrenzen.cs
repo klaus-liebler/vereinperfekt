@@ -23,10 +23,10 @@ public static class Abrufgrenzen
         AntragsSchnittstelle.Pfad, Kalenderdateien.Pfad, Laufdateien.Pfad, MollieAnbieter.Meldepfad, Einlassschnittstelle.Kartenpfad, Shopdateien.Pfad,
     ];
 
-    /// <summary>Geräte und Gäste vor Ort: Feld, Einlass, Vorverkaufsstelle, Medienpult, Monitor, Service, geheime Stimmen (<c>Sicherheit:RateLimitVorOrt</c>, Vorgabe 600).</summary>
+    /// <summary>Geräte und Gäste vor Ort: Feld, Einlass, Startunterlagen, Vorverkaufsstelle, Medienpult, Monitor, Service, geheime Stimmen (<c>Sicherheit:RateLimitVorOrt</c>, Vorgabe 600).</summary>
     public static readonly IReadOnlyList<string> VorOrt =
     [
-        "/belegung", "/feld", "/einlass", "/vorverkauf", "/regie", "/monitor", "/service", "/turniere", "/suche", Helferschnittstelle.Pfad, Stimmschnittstelle.Pfad,
+        "/belegung", "/feld", "/einlass", "/startunterlagen", "/vorverkauf", "/regie", "/monitor", "/service", "/turniere", "/suche", Helferschnittstelle.Pfad, Stimmschnittstelle.Pfad,
         Antwortschnittstelle.Pfad,   // nach der Probe antworten viele aus demselben WLAN; der lange Code lässt sich nicht erraten
     ];
 

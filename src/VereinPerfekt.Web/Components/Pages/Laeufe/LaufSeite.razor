@@ -94,7 +94,7 @@
                 @if (a.Datum >= Heute)
                 {
                     <Dialogfenster Knopf="Nachmelden" Neu Erklaerung="Auch nach dem Meldeschluss. Bar kassiert? Die Kasse bucht die Zahlung unter „Offene Forderungen“, die Nummer vergeben Sie hier sofort.">
-                        <Meldeformular Leitung="true" Fehler="Fehler" Jahr="a.Datum.Year" Heute="Heute" Wettbewerbe="a.Wettbewerbe.Select(w => new Wettbewerbsinfo(w.Id, w.Angaben, w.Angaben.Hoechstzahl - w.Angemeldet)).ToList()" Absenden="e => TunAsync(() => Meldungen.NachmeldenAsync(Id, e))" />
+                        <Meldeformular Leitung="true" Fehler="Fehler" Jahr="a.Datum.Year" Heute="Heute" Wettbewerbe="Wettbewerbsinfos" Spendenzweck="@a.Angaben.Spendenzweck" MitRabattcode="a.Rabatte.Count > 0" Absenden="e => TunAsync(() => Meldungen.NachmeldenAsync(Id, e))" />
                     </Dialogfenster>
                 }
             </Aktionen>
@@ -115,6 +115,55 @@
                         <Spalte Titel="Angemeldet von" Kennung="kontakt" Wert="z => z.Kontakt" Vertraulich Breit />
                     </Spalten>
                 </Datentabelle>
+            </ChildContent>
+        </Abschnitt>
+
+        <Abschnitt Titel="Ausgabe mit dem Handy" Kennung="ausgabe" Hinweis="Wer am Meldetisch hilft, öffnet diesen Link ohne Anmeldung, scannt den Code von der persönlichen Seite und vermerkt die Ausgabe. Er sieht keine Kontaktdaten. Der Link gilt bis zum Lauftag, ein neuer macht den alten ungültig.">
+            <Aktionen>
+                @if (a.Datum >= Heute)
+                {
+                    <button type="button" @onclick="AusgabeLinkAsync">@(a.AusgabeLink ? "Neuen Link erstellen" : "Link erstellen")</button>
+                    @if (a.AusgabeLink) { <button type="button" class="leise" data-coreperfect-rueckfrage="Die Geräte am Meldetisch können dann nichts mehr ausgeben." @onclick="() => { ausgabe = null; return TunAsync(() => Dienst.AusgabeLinkSperrenAsync(Id)); }">Link sperren</button> }
+                }
+            </Aktionen>
+            <ChildContent>
+                @if (ausgabe is { } link)
+                {
+                    var ziel = $"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/startunterlagen/{link}";
+                    <div class="flaeche">
+                        <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(ziel)" alt="QR-Code zur Ausgabe der Startunterlagen" width="200" height="200" /></p>
+                        <p><a href="startunterlagen/@link">@ziel</a></p>
+                        <p class="fussnote">Der Link wird nur jetzt angezeigt.</p>
+                    </div>
+                }
+            </ChildContent>
+        </Abschnitt>
+
+        <Abschnitt Titel="Rabattcodes" Kennung="rabatte" Hinweis="@(a.Rabatte.Count == 0 ? "Keine. Ein Code mindert den Preis jedes Startplatzes einer Anmeldung, z. B. für Sponsoren oder Schulen." : null)">
+            <Aktionen>
+                <Dialogfenster Knopf="Rabattcode" Titel="Rabattcode anlegen" Neu>
+                    <Rabattformular @key="a.Rabatte.Count" Speichern="e => TunAsync(() => Dienst.RabattAnlegenAsync(Id, e))" />
+                </Dialogfenster>
+            </Aktionen>
+            <ChildContent>
+                @if (a.Rabatte.Count > 0)
+                {
+                    <Datentabelle Bezeichnung="Rabattcodes" Zeilen="a.Rabatte" Schluessel="r => r.Id" Kennung="r" Ausgabename="Rabattcodes">
+                        <Spalten>
+                            <Spalte Titel="Code" Wert="r => r.Angaben.Code" Haupt />
+                            <Spalte Titel="Wofür" Wert="r => r.Angaben.Zweck" />
+                            <Spalte Titel="Rabatt" Wert="@(r => r.Angaben.Prozent is { } p ? $"{p} %" : Geld.Text(r.Angaben.BetragCent ?? 0))" Filterbar="false" />
+                            <Spalte Titel="Genutzt" Wert="r => r.Genutzt" Zahl Context="r">@r.Genutzt@(r.Angaben.Hoechstens is { } h ? $" von {h}" : "")</Spalte>
+                            <Spalte Titel="Bis" Wert="r => r.Angaben.Bis" Filterbar="false" />
+                            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">
+                                <Aktionsmenue Beschriftung="@($"Aktionen für {r.Angaben.Code}")">
+                                    <button type="button" data-coreperfect-rueckfrage="@($"Der Code {r.Angaben.Code} gilt dann nicht mehr. Wer damit angemeldet ist, behält seinen Preis.")" @onclick="() => TunAsync(() => Dienst.RabattBeendenAsync(Id, r.Id))">Beenden</button>
+                                </Aktionsmenue>
+                            </Spalte>
+                        </Spalten>
+                    </Datentabelle>
+                    <p class="fussnote">Wer welchen Code genutzt hat, steht bewusst nirgends.</p>
+                }
             </ChildContent>
         </Abschnitt>
 
@@ -194,11 +243,30 @@
                     }
                     <button type="button" class="leise" data-coreperfect-rueckfrage="@($"{z.Name} wird abgemeldet.")" @onclick="() => TunAsync(() => Dienst.AbmeldenAsync(z.Id, null))">Abmelden</button>
                 </div>
+                @if (a.Datum >= Heute && !z.Ausgegeben)
+                {
+                    <div class="knopfreihe">
+                        @if (!z.Begleitung && a.Wettbewerbe.Count > 1) { <button type="button" class="leise" @onclick="() => (person, ummelden) = (null, z.Id)">Ummelden</button> }
+                        <button type="button" class="leise" @onclick="() => (person, uebertragen) = (null, z.Id)">Auf andere Person übertragen</button>
+                    </div>
+                }
                 @if (!z.Begleitung)
                 {
                     <p><NamensfreigabeEingabe Name="@z.Name" Freigabe="z.NameOeffentlich" NurVertretung="Laufregeln.KannMinderjaehrigSein(z.Geburtsjahr, a.Datum.Year)" Geaendert="f => TunAsync(() => Dienst.NamensfreigabeAsync(z.Id, f))" /></p>
                 }
             }
+        </Dialogfenster>
+    }
+    @if (ummelden is { } u && teilnehmende.FirstOrDefault(t => t.Id == u) is { } um)
+    {
+        <Dialogfenster @key="@($"u{u}")" Titel="@($"{um.Name} ummelden")" Offen Geschlossen="() => ummelden = null">
+            <Ummeldeformular Wettbewerbe="Wettbewerbsinfos" Bisher="a.Wettbewerbe.FirstOrDefault(w => w.Angaben.Name == um.Wettbewerb)?.Id ?? Guid.Empty" Geburtsjahr="um.Geburtsjahr" Speichern="w => TunAsync(() => Meldungen.UmmeldenAsync(Id, u, w))" />
+        </Dialogfenster>
+    }
+    @if (uebertragen is { } ue && teilnehmende.FirstOrDefault(t => t.Id == ue) is { } alt)
+    {
+        <Dialogfenster @key="@($"t{ue}")" Titel="@($"Startplatz von {alt.Name} übertragen")" Offen Geschlossen="() => uebertragen = null">
+            <Uebertragungsformular Leitung Begleitung="alt.Begleitung" Jahr="a.Datum.Year" Speichern="e => TunAsync(() => Meldungen.UebertragenAsync(Id, ue, e))" />
         </Dialogfenster>
     }
 }
@@ -214,12 +282,21 @@
     private IReadOnlyList<Teilnehmerzeile> teilnehmende = [], gezeigt = [];
     private IReadOnlyList<(string Wettbewerb, Ranglistenzeile Zeile)> rangliste = [];
     private IReadOnlyList<Ergebniszeile>? geprueft;
-    private Guid? wettbewerb, person;
+    private Guid? wettbewerb, person, ummelden, uebertragen;
+    private string? ausgabe;
     private bool mitAbgemeldeten;
     private string? grund;
     private string eingabe = "";
 
     private DateOnly Heute => Vereinszeit.Heute(Zeit);
+
+    private List<Wettbewerbsinfo> Wettbewerbsinfos => a!.Wettbewerbe.Select(w => new Wettbewerbsinfo(w.Id, w.Angaben, w.Angaben.Hoechstzahl - w.Angemeldet, w.Angemeldet)).ToList();
+
+    private Task AusgabeLinkAsync() => AusfuehrenAsync(async () =>
+    {
+        ausgabe = await Dienst.AusgabeLinkAsync(Id);
+        return NaechsteSchritte.Mit("Der Link für die Startunterlagen ist erstellt.", new Folgeschritt("Öffnen", $"/startunterlagen/{ausgabe}", true));
+    });
 
     private RenderFragment Abgemeldete => @<label class="auswahl"><input type="checkbox" @bind="mitAbgemeldeten" @bind:after="Zeigen" /> Abgemeldete zeigen</label>;
 

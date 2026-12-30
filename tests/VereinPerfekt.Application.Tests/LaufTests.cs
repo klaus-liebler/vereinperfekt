@@ -29,7 +29,7 @@ public partial class LaufTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static readonly OeffentlicheAdresse Adresse = new("https://verein.example.org");
 
-    private sealed record Dienste(VeranstaltungsDienst V, LaufDienst L, LaufmeldeDienst M, LaufergebnisDienst E, ZahlungsDienst Z, DuplizierDienst D, BeitragsDienst BD, BestellDienst B);
+    private sealed record Dienste(VeranstaltungsDienst V, LaufDienst L, LaufmeldeDienst M, LaufergebnisDienst E, ZahlungsDienst Z, DuplizierDienst D, BeitragsDienst BD, BestellDienst B, LaufausgabeDienst A, LaufrechnungDienst R);
 
     private static CancellationToken A => TestContext.Current.CancellationToken;
 
@@ -47,7 +47,7 @@ public partial class LaufTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var z = new ZahlungsDienst(db, wer, zeit, post);
         var b = new BestellDienst(db, zeit, post, new(db, wer, zeit, []), Adresse);
         var m = new LaufmeldeDienst(db, wer, zeit, b, z, l, new());
-        return new(v, l, m, new(db, wer, zeit, l, m, new(), new PdfErzeuger(), Adresse), z, new(db, wer, zeit, v, Testdatenbank.Feldschutz), new(db, wer, zeit, z), b);
+        return new(v, l, m, new(db, wer, zeit, l, m, new(), new PdfErzeuger(), Adresse), z, new(db, wer, zeit, v, Testdatenbank.Feldschutz), new(db, wer, zeit, z), b, new(db, zeit), new(db, wer, zeit, m, new PdfErzeuger()));
     }
 
     private static DateTimeOffset Uhr(DateOnly tag, int stunde) => new(tag.ToDateTime(new(stunde, 0)), TimeSpan.Zero);
@@ -277,6 +277,186 @@ public partial class LaufTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await danach.Q<Bestellung>().SingleAsync(m => danach.Q<Laufstart>().Any(s => s.BestellungId == m.Id && danach.Q<Laufwettbewerb>().Any(x => x.Id == s.LaufwettbewerbId && x.LaufId == lauf)), A)).Mail.ShouldBeNull();
         (await MailsAsync(danach, "lauf")).ShouldBeEmpty();
         (await (await AlsAsync(danach, null)).M.MeineAsync(meine, A)).ShouldBeNull();
+    }
+
+    private static Uebertragung Neue(string name, int jahr, bool oeffentlich = false) => new(name, "Neu", jahr, Laufwertung.Maenner, Startart.ZuFuss, null, true, oeffentlich);
+
+    [Fact]
+    public async Task Rabattcode_Kontingent_und_Spende_bestimmen_das_Startgeld()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var strecke = Strecke("5 km", 1, 50) with { Preise = [new(null, null, 1000), new(null, null, 600, 2)] };
+        var (_, lauf, code, w) = await LaufAsync(db, "Lauf Rabatt", strecke);
+        var (jonas, gast) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, null));
+        await jonas.L.RabattAnlegenAsync(lauf, new("schule26", "Schulen", 50, null, 2, null), A);
+        (await GrundcodeAsync(() => jonas.L.RabattAnlegenAsync(lauf, new("SCHULE26", null, 10, null, null, null), A))).ShouldNotBeNullOrEmpty();
+
+        // Zwei Plätze zu 6 €, der dritte zu 10 €
+        var meine = (await gast.M.AnmeldenAsync(code, Meldung("kontingent", Start(w[0], "Anke"), Start(w[0], "Berta"), Start(w[0], "Cora")), A)).Wert;
+        (await gast.M.MeineAsync(meine, A))!.Startgeld.ShouldHaveSingleItem().Forderung.BetragCent.ShouldBe(2200);
+
+        // Ein Spendenaufschlag geht nur, wenn die Ausschreibung einen Zweck nennt; er ist kein Startgeld
+        (await GrundcodeAsync(() => gast.M.AnmeldenAsync(code, Meldung("spende", Start(w[0], "Dora")) with { SpendeCent = 500 }, A))).ShouldNotBeNullOrEmpty();
+        await jonas.L.AendernAsync(lauf, Angaben() with { Spendenzweck = "Schwimmkurse" }, A);
+        (await GrundcodeAsync(() => gast.M.AnmeldenAsync(code, Meldung("falsch", Start(w[0], "Dora")) with { Rabattcode = "FALSCH99" }, A))).ShouldNotBeNullOrEmpty();
+        var mitCode = (await gast.M.AnmeldenAsync(code, Meldung("rabatt", Start(w[0], "Dora")) with { Rabattcode = " schule26 ", SpendeCent = 500 }, A)).Wert;
+        var f = (await gast.M.MeineAsync(mitCode, A))!.Startgeld.ShouldHaveSingleItem().Forderung;
+        f.BetragCent.ShouldBe(1000);
+        (await db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).OrderBy(p => p.Art).Select(p => p.Art).ToListAsync(A)).ShouldBe([Positionsart.Startgeld, Positionsart.Spendenaufschlag], ignoreOrder: true);
+
+        // Nur noch ein Startplatz mit diesem Code; danach ist er verbraucht, beendet gilt er gar nicht mehr
+        (await GrundcodeAsync(() => gast.M.AnmeldenAsync(code, Meldung("zuviel", Start(w[0], "Emma"), Start(w[0], "Frida")) with { Rabattcode = "SCHULE26" }, A))).ShouldNotBeNullOrEmpty();
+        var zeile = (await jonas.L.AnsichtAsync(lauf, A)).Rabatte.ShouldHaveSingleItem();
+        zeile.Genutzt.ShouldBe(1);
+        await jonas.L.RabattBeendenAsync(lauf, zeile.Id, A);
+        (await GrundcodeAsync(() => gast.M.AnmeldenAsync(code, Meldung("beendet", Start(w[0], "Emma")) with { Rabattcode = "SCHULE26" }, A))).ShouldNotBeNullOrEmpty();
+        (await GrundcodeAsync(async () => await (await AlsAsync(db, "lena.kemper")).L.RabattAnlegenAsync(lauf, new("LENA2026", null, 10, null, null, null), A))).ShouldNotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Ummelden_behaelt_Gezahltes_und_gibt_die_alte_Nummer_nicht_neu_aus()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (_, lauf, code, w) = await LaufAsync(db, "Lauf Ummelden", Strecke("5 km", 1, 50) with { Preise = [new(null, null, 600)] }, Strecke("10 km", 101, 150) with { Preise = [new(null, null, 1000)] },
+            Strecke("Voll", 201, 210, hoechstzahl: 1), Strecke("Bambini", 301, 310, ab: 2019));
+        var (gast, bernd) = (await AlsAsync(db, null), await AlsAsync(db, "bernd.albers"));
+        await gast.M.AnmeldenAsync(code, Meldung("voll", Start(w[2], "Vera")), A);
+        var meine = (await gast.M.AnmeldenAsync(code, Meldung("um", Start(w[0], "Mara", begleitung: new("Guido", "Guide", 1980))), A)).Wert;
+        var f = (await gast.M.MeineAsync(meine, A))!.Startgeld.Single().Forderung;
+        await bernd.Z.ZahlungEintragenAsync(f.Id, Zahlungsart.Ueberweisung, 600, Heute, abbruch: A);
+        await gast.M.AbgleichenAsync(lauf, A);
+        var mara = (await gast.M.MeineAsync(meine, A))!.Starts.Single(s => !s.Begleitung);
+        mara.Nummer.ShouldBe("1");
+
+        (await GrundcodeAsync(() => gast.M.UmmeldenAsync(meine, mara.Id, w[2], A))).ShouldBe("VOLL");
+        (await GrundcodeAsync(() => gast.M.UmmeldenAsync(meine, mara.Id, w[3], A))).ShouldBe("JAHRGANG");
+        (await GrundcodeAsync(() => gast.M.UmmeldenAsync(meine, mara.Id, w[0], A))).ShouldBe("UMMELDUNG");
+        (await gast.M.UmmeldenAsync(meine, mara.Id, w[1], A)).Meldung.ShouldContain("4,00");
+        var danach = (await gast.M.MeineAsync(meine, A))!;
+        danach.Starts.ShouldAllBe(s => s.Wettbewerb == "10 km" && s.Nummer == null);   // die Begleitung zieht mit
+        danach.Startgeld.Sum(x => x.Forderung.OffenCent).ShouldBe(400);
+
+        // Nach der Nachzahlung kommt eine Nummer aus dem neuen Kreis; die alte bleibt verbraucht
+        foreach (var x in danach.Startgeld.Where(x => x.Forderung.OffenCent > 0))
+        {
+            await bernd.Z.ZahlungEintragenAsync(x.Forderung.Id, Zahlungsart.Ueberweisung, x.Forderung.OffenCent, Heute, abbruch: A);
+        }
+
+        await gast.M.AbgleichenAsync(lauf, A);
+        (await gast.M.MeineAsync(meine, A))!.Starts.Single(s => !s.Begleitung).Nummer.ShouldBe("101");
+        var naechste = (await gast.M.AnmeldenAsync(code, Meldung("naechste", Start(w[0], "Nora")), A)).Wert;
+        await bernd.Z.ZahlungEintragenAsync((await gast.M.MeineAsync(naechste, A))!.Startgeld.Single().Forderung.Id, Zahlungsart.Ueberweisung, 600, Heute, abbruch: A);
+        await gast.M.AbgleichenAsync(lauf, A);
+        (await gast.M.MeineAsync(naechste, A))!.Starts.Single().Nummer.ShouldBe("2");
+
+        // Zurück in den günstigeren Wettbewerb: nichts nachzuzahlen, die Kasse entscheidet über den Rest
+        (await gast.M.UmmeldenAsync(meine, mara.Id, w[0], A)).Meldung.ShouldContain("zu viel");
+        (await gast.M.MeineAsync(meine, A))!.Startgeld.Sum(x => x.Forderung.OffenCent).ShouldBe(0);
+
+        // Nach dem Meldeschluss nur noch die Leitung
+        var spaet = await AlsAsync(db, null, Lauftag.AddDays(-1));
+        (await GrundcodeAsync(() => spaet.M.UmmeldenAsync(meine, mara.Id, w[1], A))).ShouldBe("MELDESCHLUSS");
+        await (await AlsAsync(db, "jonas.brinkmann", Lauftag.AddDays(-1))).M.UmmeldenAsync(lauf, mara.Id, w[1], A);
+        (await GrundcodeAsync(async () => await (await AlsAsync(db, "lena.kemper")).M.UmmeldenAsync(lauf, mara.Id, w[0], A))).ShouldNotBeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task Uebertragen_braucht_neue_Zustimmung_und_nimmt_die_alte_Einwilligung_nicht_mit()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (_, lauf, code, w) = await LaufAsync(db, "Lauf Tausch", Strecke("5 km", 1, 50) with { Preise = [new(null, null, 1000), new(null, 17, 400)] });
+        var (gast, bernd) = (await AlsAsync(db, null), await AlsAsync(db, "bernd.albers"));
+        var meine = (await gast.M.AnmeldenAsync(code, Meldung("tausch", Start(w[0], "Kim", 2012, oeffentlich: true)), A)).Wert;
+        var vorher = (await gast.M.MeineAsync(meine, A))!;
+        await bernd.Z.ZahlungEintragenAsync(vorher.Startgeld.Single().Forderung.Id, Zahlungsart.Ueberweisung, 400, Heute, abbruch: A);
+        await gast.M.AbgleichenAsync(lauf, A);
+        var id = vorher.Starts.Single().Id;
+
+        (await GrundcodeAsync(() => gast.M.UebertragenAsync(meine, id, Neue("Ole", 1990) with { Zustimmung = false }, A))).ShouldBe("ZUSTIMMUNG");
+        (await gast.M.UebertragenAsync(meine, id, Neue("Lia", 2013), A)).Meldung.ShouldNotContain("zu zahlen");   // Jugend bleibt Jugend
+        (await gast.M.UebertragenAsync(meine, id, Neue("Ole", 1990), A)).Meldung.ShouldContain("6,00");
+        var danach = (await gast.M.MeineAsync(meine, A))!;
+        var start = danach.Starts.Single();
+        (start.Name, start.Nummer, start.NameOeffentlich, start.Geburtsjahr).ShouldBe(("Ole Neu", "1", null, 1990));
+        danach.Startgeld.Sum(x => x.Forderung.OffenCent).ShouldBe(600);
+        (await GrundcodeAsync(() => gast.M.UebertragenAsync(new string('b', 64), id, Neue("Eva", 1990), A))).ShouldBe("LINK_UNGUELTIG");
+    }
+
+    [Fact]
+    public async Task Gruppe_kommt_per_Tabelle_mit_Pruefung_und_Rechnung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (_, _, code, w) = await LaufAsync(db, "Lauf Gruppe", Strecke("5 km", 1, 50) with { Preise = [new(null, null, 1000), new(null, 17, 400)] }, Strecke("Bambini", 101, 150, ab: 2019));
+        var gast = await AlsAsync(db, null);
+        static byte[] Datei(params string[] zeilen) => Encoding.UTF8.GetBytes(string.Join("\n", zeilen.Prepend("Vorname;Nachname;Geburtsjahr;Geschlecht;Strecke;Klasse")));
+
+        var falsch = await gast.M.GruppePruefenAsync(code, "klasse.csv", Datei("Ada;Eins;2012;w;5 km;7b", "Ben;Zwei;;m;5 km;7b", "Cem;Drei;2012;?;Marathon;7b", "Ada;Eins;2012;w;5 km;7b", "Dan;Vier;2012;m;Bambini;7b"), null, A);
+        falsch.Fehlerfrei.ShouldBeFalse();
+        falsch.Zeilen.Select(z => z.Fehler is null).ShouldBe([true, false, false, false, false]);
+        (await GrundcodeAsync(() => gast.M.GruppePruefenAsync(code, "leer.csv", "Name;Alter\nA;3"u8.ToArray(), null, A))).ShouldBe("SPALTEN");
+        (await GrundcodeAsync(() => gast.M.GruppePruefenAsync(code, "x.xlsx", "PKkaputt"u8.ToArray(), null, A))).ShouldBe("DATEI_UNLESBAR");
+
+        // Die Vorlage selbst ist lesbar, ihre Beispielzeilen zählen nicht
+        (await GrundcodeAsync(async () => await gast.M.GruppePruefenAsync(code, "vorlage.xlsx", (await gast.M.GruppenvorlageAsync(code, A))!, null, A))).ShouldBe("DATEI_LEER");
+
+        var gut = await gast.M.GruppePruefenAsync(code, "klasse.csv", Datei([.. Enumerable.Range(1, 24).Select(i => $"Kind{i};Muster;14.03.2012;{(i % 2 == 0 ? "w" : "m")};5 km;7b"), "Lea;Lehrkraft;1985;w;5 km;7b"]), null, A);
+        (gut.Fehlerfrei, gut.SummeCent).ShouldBe((true, (24 * 400) + 1000));
+        var starts = gut.Zeilen.Select(z => z.Start!).ToList();
+        starts[0].Geburtsjahr.ShouldBe(2012);
+        (await GrundcodeAsync(() => gast.M.AnmeldenAsync(code, new("Schule am Bach", "schule@verein.example.org", null, starts, true, true), A))).ShouldNotBeNullOrEmpty();   // die normale Anmeldung bleibt klein
+        (await GrundcodeAsync(() => gast.M.GruppeAnmeldenAsync(code, new("Schule am Bach", "schule@verein.example.org", null, starts, true, false), A))).ShouldBe("NUR_ELTERN");
+        var meine = (await gast.M.GruppeAnmeldenAsync(code, new("Schule am Bach", "schule@verein.example.org", null, starts, true, true), A)).Wert;
+        var seite = (await gast.M.MeineAsync(meine, A))!;
+        var f = seite.Startgeld.ShouldHaveSingleItem().Forderung;
+        (seite.Starts.Count, f.BetragCent).ShouldBe((25, 10_600));
+
+        (await GrundcodeAsync(() => gast.R.RechnungAsync(meine, f.Id, A))).ShouldBe("ANSCHRIFT_FEHLT");
+        await gast.R.AnschriftAsync(meine, "Schule am Bach", new("Bachweg 1", "48268", "Greven"), A);
+        var (name, pdf) = await gast.R.RechnungAsync(meine, f.Id, A);
+        name.ShouldBe($"Rechnung-RE{f.Nummer}.pdf");
+        Encoding.Latin1.GetString(pdf).ShouldStartWith("%PDF-");
+        (await GrundcodeAsync(() => gast.R.RechnungAsync(new('c', 64), f.Id, A))).ShouldBe("LINK_UNGUELTIG");
+    }
+
+    [Fact]
+    public async Task Startunterlagen_gibt_ein_Handy_ohne_Konto_aus()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (_, lauf, code, w) = await LaufAsync(db, "Lauf Ausgabe", Strecke("5 km", 1, 50, cent: 1000), Strecke("Frei", 101, 150));
+        var (gast, jonas) = (await AlsAsync(db, null), await AlsAsync(db, "jonas.brinkmann"));
+        var meine = (await gast.M.AnmeldenAsync(code, Meldung("abholen", Start(w[1], "Mara", begleitung: new("Guido", "Guide", 1980)), Start(w[0], "Offen")), A)).Wert;
+        var seite = (await gast.M.MeineAsync(meine, A))!;
+        (await GrundcodeAsync(async () => await (await AlsAsync(db, "lena.kemper")).L.AusgabeLinkAsync(lauf, A))).ShouldNotBeNullOrEmpty();
+        var link = await jonas.L.AusgabeLinkAsync(lauf, A);
+
+        (await gast.A.NameAsync(link, A)).ShouldBe("Volkslauf");
+        (await gast.A.NameAsync("falsch", A)).ShouldBeNull();
+        var treffer = (await gast.A.SuchenAsync(link, seite.Abholcode, A)).Starts;
+        treffer.Count.ShouldBe(3);
+        treffer.Single(s => s.Name == "Offen Beispiel").Hindernis!.ShouldContain("Startgeld");
+        (await gast.A.SuchenAsync(link, "101", A)).Starts.Select(s => s.Nummer).ShouldBe(["101", "101 B"], ignoreOrder: true);
+        (await gast.A.SuchenAsync(link, "BEISPIEL", A)).Starts.Count.ShouldBe(2);
+        (await gast.A.SuchenAsync(link, "Beisp", A)).Starts.ShouldBeEmpty();   // kein Blättern in den Namen
+        (await gast.A.SuchenAsync(link, LaufausgabeDienst.Abholcode(Guid.NewGuid()), A)).Text.ShouldNotBeNull();
+
+        var mara = treffer.Single(s => s.Nummer == "101");
+        (await GrundcodeAsync(() => gast.A.AusgebenAsync(link, treffer.Select(s => s.Id).ToList(), true, A))).ShouldBe("NICHT_BEREIT");
+        await gast.A.AusgebenAsync(link, [mara.Id], true, A);
+        (await GrundcodeAsync(() => gast.A.AusgebenAsync(link, [mara.Id], true, A))).ShouldBe("SCHON_ABGEHOLT");
+        (await GrundcodeAsync(() => gast.M.UmmeldenAsync(meine, mara.Id, w[0], A))).ShouldBe("SCHON_AUSGEGEBEN");
+        await gast.A.AusgebenAsync(link, [mara.Id], false, A);
+        (await gast.A.SuchenAsync(link, "101", A)).Starts.ShouldAllBe(s => s.Um == null);
+
+        // Ein neuer Link macht den alten ungültig; nach dem Lauftag gilt keiner mehr
+        var neu = await jonas.L.AusgabeLinkAsync(lauf, A);
+        (await GrundcodeAsync(() => gast.A.SuchenAsync(link, "101", A))).ShouldBe("LINK_UNGUELTIG");
+        (await (await AlsAsync(db, null, Lauftag)).A.NameAsync(neu, A)).ShouldNotBeNull();
+        (await (await AlsAsync(db, null, Lauftag.AddDays(1))).A.NameAsync(neu, A)).ShouldBeNull();
     }
 
     [Fact]

@@ -30,12 +30,22 @@ public sealed class PdfErzeuger : IPdfErzeuger
         var s = dok.AddSection();
         s.PageSetup = dok.DefaultPageSetup.Clone();
         (s.PageSetup.PageWidth, s.PageSetup.PageHeight) = (Unit.FromCentimeter(29.7), Unit.FromCentimeter(21));
-        (s.PageSetup.TopMargin, s.PageSetup.BottomMargin) = (Unit.FromCentimeter(2), Unit.FromCentimeter(1.5));
+        (s.PageSetup.TopMargin, s.PageSetup.BottomMargin) = (Unit.FromCentimeter(2), Unit.FromCentimeter(4.3));
+        s.PageSetup.FooterDistance = Unit.FromCentimeter(1);
         void Mitte(string text, double groesse, bool fett, double davor)
         {
             var p = s.AddParagraph();
             Zeilen(p, text);
             (p.Format.Alignment, p.Format.Font.Size, p.Format.Font.Bold, p.Format.SpaceBefore) = (ParagraphAlignment.Center, groesse, fett, Unit.FromCentimeter(davor));
+        }
+
+        if (urkunde.Logo is { } logo)
+        {
+            // Oben links neben der Überschrift, damit die Seite auch mit Sponsoren reicht
+            var zeichen = s.AddImage("base64:" + Convert.ToBase64String(logo));
+            (zeichen.LockAspectRatio, zeichen.Height, zeichen.WrapFormat.Style) = (true, Unit.FromCentimeter(2.6), MigraDoc.DocumentObjectModel.Shapes.WrapStyle.Through);
+            (zeichen.RelativeVertical, zeichen.RelativeHorizontal) = (MigraDoc.DocumentObjectModel.Shapes.RelativeVertical.Page, MigraDoc.DocumentObjectModel.Shapes.RelativeHorizontal.Page);
+            (zeichen.Top, zeichen.Left) = (Unit.FromCentimeter(1.6), Unit.FromCentimeter(2));
         }
 
         Mitte(urkunde.Verein, 14, false, 0);
@@ -54,8 +64,21 @@ public sealed class PdfErzeuger : IPdfErzeuger
         }
 
         Mitte(urkunde.OrtDatum, 11, false, 0.8);
-        QrCode(s, urkunde.Pruefadresse, 2.4, 0.4);
-        Mitte($"Echtheit prüfen: {urkunde.Pruefadresse}", 8, false, 0.1);
+        if (urkunde.Unterschrift is { } unterschrift)
+        {
+            Mitte($"____________________________\n{unterschrift}", 11, false, 0.9);
+        }
+
+        // Im Fuß, damit lange Namen oder viele Sponsoren nie eine zweite Seite erzeugen
+        var fuss = s.Footers.Primary.AddTable();
+        fuss.AddColumn(Unit.FromCentimeter(16.5));
+        fuss.AddColumn(Unit.FromCentimeter(8.2));
+        var unten = fuss.AddRow();
+        unten.VerticalAlignment = MigraDoc.DocumentObjectModel.Tables.VerticalAlignment.Bottom;
+        Sponsorenreihe(unten.Cells[0].AddParagraph, urkunde.Sponsoren, "Mit freundlicher Unterstützung", 0);
+        QrCode(unten.Cells[1].AddParagraph, urkunde.Pruefadresse, 2, 0);
+        var pruefen = unten.Cells[1].AddParagraph($"Echtheit prüfen: {urkunde.Pruefadresse.Replace("/urkunde/", "/urkunde/\u200b", StringComparison.Ordinal)}");
+        (pruefen.Format.Alignment, pruefen.Format.Font.Size) = (ParagraphAlignment.Center, 7);
         return Speichern(dok);
     }
 
@@ -81,7 +104,7 @@ public sealed class PdfErzeuger : IPdfErzeuger
             Zeile(k.Ort, 9.5, false, 0.05);
             Zeile(k.Platz, 13, true, 0.35);
             Zeile(k.Art, 9.5, false, 0.05);
-            QrCode(s, k.Code, 5, 0.4);
+            QrCode(s.AddParagraph, k.Code, 5, 0.4);
             var code = s.AddParagraph(k.Code);
             (code.Format.Alignment, code.Format.Font.Size, code.Format.Font.Bold) = (ParagraphAlignment.Center, 12, true);
             Zeile(k.Hinweis, 7.5, false, 0.2);
@@ -197,10 +220,39 @@ public sealed class PdfErzeuger : IPdfErzeuger
         return aus.ToArray();
     }
 
-    private static void QrCode(Section s, string inhalt, double breite, double davor)
+    /// <summary>Logos nebeneinander, bei Bedarf in mehreren Reihen; ohne Sponsoren nichts.</summary>
+    private static void Sponsorenreihe(Func<Paragraph> absatz, IReadOnlyList<Sponsorbild>? sponsoren, string titel, double davor)
+    {
+        if (sponsoren is not { Count: > 0 })
+        {
+            return;
+        }
+
+        var kopf = absatz();
+        kopf.AddText(titel);
+        (kopf.Format.Alignment, kopf.Format.Font.Size, kopf.Format.SpaceBefore, kopf.Format.KeepWithNext) = (ParagraphAlignment.Center, 9, Unit.FromCentimeter(davor), true);
+        var reihe = absatz();
+        (reihe.Format.Alignment, reihe.Format.Font.Size, reihe.Format.SpaceBefore) = (ParagraphAlignment.Center, 11, Unit.FromCentimeter(0.15));
+        foreach (var x in sponsoren)
+        {
+            if (x.Logo is { } bild)
+            {
+                var b = reihe.AddImage("base64:" + Convert.ToBase64String(bild));
+                (b.LockAspectRatio, b.Height) = (true, Unit.FromCentimeter(sponsoren.Count > 8 ? 0.7 : 1.2));
+            }
+            else
+            {
+                reihe.AddFormattedText(x.Name, TextFormat.Bold);
+            }
+
+            reihe.AddText("     ");
+        }
+    }
+
+    private static void QrCode(Func<Paragraph> absatz, string inhalt, double breite, double davor)
     {
         using var daten = QRCoder.QRCodeGenerator.GenerateQrCode(inhalt, QRCoder.QRCodeGenerator.ECCLevel.M);
-        var qr = s.AddParagraph();
+        var qr = absatz();
         (qr.Format.Alignment, qr.Format.SpaceBefore) = (ParagraphAlignment.Center, Unit.FromCentimeter(davor));
         qr.AddImage("base64:" + Convert.ToBase64String(new QRCoder.BitmapByteQRCode(daten).GetGraphic(8))).Width = Unit.FromCentimeter(breite);
     }

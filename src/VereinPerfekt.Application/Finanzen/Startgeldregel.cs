@@ -43,6 +43,22 @@ internal static class Startgeldregel
     /// <returns>Ob schon Geld eingegangen oder unterwegs ist.</returns>
     public static async Task<bool> ZuruecknehmenAsync(Datenbank db, Vorgang vorgang, IQueryable<Forderungsposition> weg, IQueryable<Forderungsposition> bleibt, DateOnly faellig, CancellationToken abbruch)
     {
+        var (gezahlt, storniert) = await StornierenAsync(db, vorgang, weg, bleibt, abbruch);
+        foreach (var (bestellung, rest) in storniert)
+        {
+            await BestellDienst.FordernAsync(db, vorgang, bestellung, faellig, rest, abbruch);
+            await db.SaveChangesAsync(abbruch);   // die nächste Forderung braucht die nächste Nummer
+        }
+
+        return gezahlt;
+    }
+
+    /// <summary>Storniert die Forderungen, in denen etwas aus <paramref name="weg"/> steht, solange nichts gezahlt oder unterwegs ist; speichert.</summary>
+    /// <returns>Ob etwas schon gezahlt ist, und je Storno die Bestellung mit dem, was daraus neu zu fordern ist.</returns>
+    public static async Task<(bool Gezahlt, List<(Guid Bestellung, List<Forderungsposition> Uebrig)> Storniert)> StornierenAsync(Datenbank db, Vorgang vorgang, IQueryable<Forderungsposition> weg,
+        IQueryable<Forderungsposition> bleibt, CancellationToken abbruch)
+    {
+        var storniert = new List<(Guid Bestellung, List<Forderungsposition> Uebrig)>();
         var forderungen = await db.Q<Forderung>().AsNoTracking().Where(f => weg.Any(p => p.ForderungId == f.Id) && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)).ToListAsync(abbruch);
         var gezahlt = false;
         foreach (var f in forderungen)
@@ -56,13 +72,13 @@ internal static class Startgeldregel
 
             BestellDienst.Stornieren(db, f.Id, vorgang);
             var rest = await bleibt.AsNoTracking().Where(p => p.ForderungId == f.Id).ToListAsync(abbruch);
-            await BestellDienst.FordernAsync(db, vorgang, f.BestellungId!.Value, faellig, rest.Select(p => new Forderungsposition
+            storniert.Add((f.BestellungId!.Value, rest.Select(p => new Forderungsposition
             {
                 LaufstartId = p.LaufstartId, TurniermannschaftId = p.TurniermannschaftId, Art = p.Art, BetragCent = p.BetragCent, Text = p.Text,
-            }), abbruch);
-            await db.SaveChangesAsync(abbruch);   // die nächste Forderung braucht die nächste Nummer
+            }).ToList()));
         }
 
-        return gezahlt;
+        await db.SaveChangesAsync(abbruch);
+        return (gezahlt, storniert);
     }
 }

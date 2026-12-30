@@ -19,11 +19,12 @@ using VereinPerfekt.Domain.Veranstaltungen;
 namespace VereinPerfekt.Application.Laeufe;
 
 /// <param name="Frei">Leer = ohne Grenze.</param>
-public sealed record Wettbewerbsinfo(Guid Id, Wettbewerbsangaben Angaben, int? Frei);
+/// <param name="Belegt">Belegte Startplätze, für Preise mit Kontingent.</param>
+public sealed record Wettbewerbsinfo(Guid Id, Wettbewerbsangaben Angaben, int? Frei, int Belegt = 0);
 
 /// <summary>Öffentliche Seite eines Laufs.</summary>
 public sealed record Laufinfo(Guid Id, string Name, string Verein, DateOnly Datum, string Ort, string Text, string? Barrierefreiheit, DateTimeOffset Meldeschluss, Freigabe Offen, int LoeschfristTage,
-    IReadOnlyList<Wettbewerbsinfo> Wettbewerbe);
+    IReadOnlyList<Wettbewerbsinfo> Wettbewerbe, string? Spendenzweck = null, bool MitRabattcodes = false);
 
 public sealed record Begleitwunsch(string Vorname, string Nachname, int Geburtsjahr);
 
@@ -36,22 +37,27 @@ public sealed record Startwunsch(Guid WettbewerbId, string Vorname, string Nachn
 /// <param name="Name">Wer anmeldet und das Startgeld zahlt.</param>
 /// <param name="Zustimmung">Ausschreibung und Haftungshinweis gelesen und angenommen, auch im Namen der mitgemeldeten Erwachsenen.</param>
 /// <param name="Erziehungsberechtigt">Für alle gemeldeten Minderjährigen erziehungsberechtigt und einverstanden.</param>
-public sealed record Meldeentwurf(string Name, string? Mail, string? Telefon, IReadOnlyList<Startwunsch> Starts, bool Zustimmung, bool Erziehungsberechtigt);
+public sealed record Meldeentwurf(string Name, string? Mail, string? Telefon, IReadOnlyList<Startwunsch> Starts, bool Zustimmung, bool Erziehungsberechtigt,
+    string? Rabattcode = null, int SpendeCent = 0, Rechnungsanschrift? Anschrift = null);
+
+/// <summary>Freiwillig, für die Rechnung an Schule oder Firma.</summary>
+public sealed record Rechnungsanschrift(string Strasse, string Postleitzahl, string Ort);
 
 /// <param name="Nummer">Mit Zusatz „B“ bei Begleitung, leer solange keine vergeben ist.</param>
 /// <param name="ErgebnisId">Für die Urkunde, sobald die Ergebnisse freigegeben sind; leer bei Begleitung und ohne Zielankunft.</param>
 public sealed record Meinstart(Guid Id, string Name, string Wettbewerb, TimeOnly Beginn, string? Nummer, bool Begleitung, bool Warteliste, Startgeldstand Startgeld, bool Minderjaehrig,
-    Einwilligende? NameOeffentlich, string? Ergebnis, Guid? ErgebnisId);
+    Einwilligende? NameOeffentlich, string? Ergebnis, Guid? ErgebnisId, bool Abgeholt, Guid WettbewerbId, int Geburtsjahr);
 
 /// <summary>Persönliche Seite zur Anmeldung.</summary>
 public sealed record Meineanmeldung(Guid LaufId, string Lauf, DateOnly Datum, string Ort, string Text, string? Barrierefreiheit, Freigabe Abmelden, IReadOnlyList<Meinstart> Starts,
-    IReadOnlyList<(OffeneForderung Forderung, Ueberweisungsangaben? Ueberweisung)> Startgeld);
+    IReadOnlyList<(OffeneForderung Forderung, Ueberweisungsangaben? Ueberweisung)> Startgeld, Freigabe Ummelden, IReadOnlyList<Wettbewerbsinfo> Wettbewerbe, string Abholcode, string? Name,
+    Rechnungsanschrift? Anschrift);
 
 /// <summary>
 /// Anmeldung zu Läufen ohne Konto (UC-2302, UC-2304, UC-2305). Alles Schreibende läuft je Lauf nacheinander unter einer Datenbanksperre, deshalb
 /// kann bei einem Ansturm nichts überbucht und keine Nummer doppelt vergeben werden (FA-2303, FA-2307).
 /// </summary>
-public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BestellDienst bestellungen, ZahlungsDienst zahlungen, LaufDienst laeufe, Turnierereignisse ereignisse)
+public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BestellDienst bestellungen, ZahlungsDienst zahlungen, LaufDienst laeufe, Turnierereignisse ereignisse)
 {
     public const string Anlass = "Laufanmeldung";
 
@@ -73,13 +79,18 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         var (l, v) = await LadenAsync(id, abbruch);
-        var wettbewerbe = await db.Q<Laufwettbewerb>().AsNoTracking().Where(w => w.LaufId == id && w.BeendetDurchId == null).OrderBy(w => w.Beginn).ThenBy(w => w.NummerVon).ToListAsync(abbruch);
+        return new(id, l.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Datum, v.Ort, l.Text, v.Barrierefreiheit, l.Meldeschluss, Offen(l, v), await FristAsync(abbruch), await WettbewerbeAsync(id, abbruch),
+            l.Spendenzweck, await db.Q<Laufrabatt>().AnyAsync(r => r.LaufId == id && r.BeendetDurchId == null, abbruch));
+    }
+
+    private async Task<List<Wettbewerbsinfo>> WettbewerbeAsync(Guid laufId, CancellationToken abbruch)
+    {
+        var wettbewerbe = await db.Q<Laufwettbewerb>().AsNoTracking().Where(w => w.LaufId == laufId && w.BeendetDurchId == null).OrderBy(w => w.Beginn).ThenBy(w => w.NummerVon).ToListAsync(abbruch);
         var ids = wettbewerbe.Select(w => w.Id).ToList();
         var preise = (await db.Q<Startpreis>().AsNoTracking().Where(p => ids.Contains(p.LaufwettbewerbId) && p.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(p => p.LaufwettbewerbId);
-        var belegt = await Startplaetze.BelegtAsync(db, id, abbruch);
-        return new(id, l.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Datum, v.Ort, l.Text, v.Barrierefreiheit, l.Meldeschluss, Offen(l, v), await FristAsync(abbruch),
-            wettbewerbe.Select(w => new Wettbewerbsinfo(w.Id, new(w.Name, w.Beginn, w.Hoechstzahl, w.NummerVon, w.NummerBis, w.JahrgangAb, w.JahrgangBis, w.Zeitwertung, w.RanglisteOeffentlich, w.Strecke,
-                LaufDienst.Preise(preise[w.Id])), w.Hoechstzahl is { } h ? Math.Max(0, h - belegt.GetValueOrDefault(w.Id)) : null)).ToList());
+        var belegt = await Startplaetze.BelegtAsync(db, laufId, abbruch);
+        return wettbewerbe.Select(w => new Wettbewerbsinfo(w.Id, new(w.Name, w.Beginn, w.Hoechstzahl, w.NummerVon, w.NummerBis, w.JahrgangAb, w.JahrgangBis, w.Zeitwertung, w.RanglisteOeffentlich, w.Strecke,
+            LaufDienst.Preise(preise[w.Id])), w.Hoechstzahl is { } h ? Math.Max(0, h - belegt.GetValueOrDefault(w.Id)) : null, belegt.GetValueOrDefault(w.Id))).ToList();
     }
 
     private Freigabe Offen(Lauf l, Veranstaltung v)
@@ -114,10 +125,11 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return LaufDienst.Schritte(laufId, schritte.Meldung);
     }
 
-    private async Task<Ergebnis<string>> MeldenAsync(Lauf l, Veranstaltung v, Meldeentwurf e, Vorgang vorgang, bool leitung, CancellationToken abbruch)
+    private async Task<Ergebnis<string>> MeldenAsync(Lauf l, Veranstaltung v, Meldeentwurf e, Vorgang vorgang, bool leitung, CancellationToken abbruch, int hoechstens = StartsHoechstens)
     {
         ArgumentNullException.ThrowIfNull(e);
-        Pruefen(e, v.Datum.Year, leitung);
+        Pruefen(e, v.Datum.Year, leitung, hoechstens);
+        SpendePruefen(l, e.SpendeCent);
         db.NeuBeginnen();   // Reste eines abgelehnten Versuchs derselben Seite
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Startplaetze.Sperre(l.Id), abbruch);
@@ -134,6 +146,13 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             Name = VersammlungsDienst.Kurz(e.Name, "Bitte den Namen der Person angeben, die anmeldet"), Mail = VersammlungsDienst.Leer(e.Mail)?.ToLowerInvariant(),
             Telefon = VersammlungsDienst.Leer(e.Telefon),
         };
+        if (e.Anschrift is { } an)
+        {
+            (meldung.Strasse, meldung.Postleitzahl, meldung.Ort) = (VersammlungsDienst.Kurz(an.Strasse, "Bitte die Straße angeben"), VersammlungsDienst.Kurz(an.Postleitzahl, "Bitte die Postleitzahl angeben"),
+                VersammlungsDienst.Kurz(an.Ort, "Bitte den Ort angeben"));
+        }
+
+        var rabatt = await RabattAsync(l.Id, e.Rabattcode, e.Starts.Count, abbruch);
         meldung.AngelegtVon(vorgang);
         db.Add(meldung);
         var posten = new List<(Laufstart Start, string Wettbewerb, int Cent)>();
@@ -152,7 +171,7 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
             var voll = wettbewerb.Hoechstzahl is { } h && (wartend.Contains(wettbewerb.Id) || belegt.GetValueOrDefault(wettbewerb.Id) >= h);
             var start = Start(meldung, w, v.Datum.Year, vorgang, platz++);
-            start.Warteliste = voll;
+            (start.Warteliste, start.LaufrabattId) = (voll, rabatt?.Id);
             db.Add(start);
             if (w.Begleitung is { } b)
             {
@@ -173,11 +192,12 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                 continue;
             }
 
-            belegt[wettbewerb.Id] = belegt.GetValueOrDefault(wettbewerb.Id) + 1;
-            posten.Add((start, wettbewerb.Name, Preis(preise[wettbewerb.Id], Heute, w.Geburtsjahr, v.Datum.Year)));
+            var vorher = belegt.GetValueOrDefault(wettbewerb.Id);
+            belegt[wettbewerb.Id] = vorher + 1;
+            posten.Add((start, wettbewerb.Name, Startplaetze.Preis(preise[wettbewerb.Id], Heute, w.Geburtsjahr, v.Datum.Year, vorher, rabatt)));
         }
 
-        var betrag = await Startplaetze.FordernAsync(db, vorgang, meldung.Id, Heute, v.Datum, posten, abbruch);
+        var betrag = await Startplaetze.FordernAsync(db, vorgang, meldung.Id, Heute, v.Datum, posten, abbruch, e.SpendeCent);
         await db.SaveChangesAsync(abbruch);
         var nummern = (await NummernAsync(l.Id, posten.Where(p => p.Cent == 0).Select(p => p.Start).ToList(), vorgang, abbruch)).Count;
         var code = Link(meldung, vorgang);
@@ -189,7 +209,7 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             (_, 0) => $"{posten.Count} Startplätze sind reserviert.",
             _ => $"Reserviert: {posten.Count}, auf der Warteliste: {warten}.",
         };
-        var weiter = (betrag > 0 ? $" Das Startgeld beträgt {Geld.Text(betrag)}; nach dem Zahlungseingang kommt die Startnummer." : nummern > 0 ? " Die Startnummer steht auf Ihrer persönlichen Seite." : "")
+        var weiter = (betrag > 0 ? $" Das Startgeld beträgt {Geld.Text(betrag)}{(e.SpendeCent > 0 ? $", davon {Geld.Text(e.SpendeCent)} Spende" : "")}; nach dem Zahlungseingang kommt die Startnummer." : nummern > 0 ? " Die Startnummer steht auf Ihrer persönlichen Seite." : "")
                      + (warten > 0 ? " Wird ein Platz frei, rücken wartende Starts automatisch nach, und wir schreiben Ihnen." : "");
         var gemailt = await MailAsync(vorgang, meldung, l, v, "Ihre Anmeldung", stand + weiter, code, ausschreibung: true, abbruch);
         await db.SaveChangesAsync(abbruch);
@@ -212,7 +232,7 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return s;
     }
 
-    private void Pruefen(Meldeentwurf e, int jahr, bool leitung)
+    private void Pruefen(Meldeentwurf e, int jahr, bool leitung, int hoechstens)
     {
         if (VersammlungsDienst.Leer(e.Mail) is { } mail ? !BestellDienst.MailGueltig(mail) : !leitung)
         {
@@ -224,9 +244,9 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("TELEFON", "Bitte die Telefonnummer prüfen.");
         }
 
-        if (e.Starts.Count is 0 or > StartsHoechstens)
+        if (e.Starts.Count is 0 || e.Starts.Count > hoechstens)
         {
-            throw new FachlicherFehler("STARTS", $"Bitte eine bis {StartsHoechstens} Personen anmelden.");
+            throw new FachlicherFehler("STARTS", $"Bitte eine bis {hoechstens} Personen anmelden.");
         }
 
         var jahrgaenge = e.Starts.Select(s => s.Geburtsjahr).Concat(e.Starts.Select(s => s.Begleitung?.Geburtsjahr).OfType<int>()).ToList();
@@ -253,8 +273,32 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
     public static string Jahrgaenge(int? ab, int? bis) => (ab, bis) switch { (null, null) => "alle", ({ } a, null) => $"{a} und jünger", (null, { } b) => $"{b} und älter", _ => $"{ab} bis {bis}" };
 
-    private static int Preis(IEnumerable<Startpreis> preise, DateOnly tag, int geburtsjahr, int laufjahr) =>
-        Laufregeln.Preis(preise.ToList(), tag, geburtsjahr, laufjahr) ?? throw new FachlicherFehler("KEIN_PREIS", "Für diesen Wettbewerb fehlt ein gültiger Preis. Bitte beim Verein melden.");
+    private static void SpendePruefen(Lauf l, int cent)
+    {
+        if (cent is < 0 or > 100_000 || (cent > 0 && l.Spendenzweck is null))
+        {
+            throw new FachlicherFehler("SPENDE", l.Spendenzweck is null ? "Bei diesem Lauf wird kein Aufschlag für einen guten Zweck gesammelt." : "Bitte den Betrag der Spende prüfen (höchstens 1.000 €).");
+        }
+    }
+
+    /// <summary>Der Code gilt für alle Starts der Anmeldung oder für keinen; sonst bliebe unklar, wer weniger zahlt.</summary>
+    private async Task<Laufrabatt?> RabattAsync(Guid laufId, string? code, int starts, CancellationToken abbruch)
+    {
+        var gesucht = LaufDienst.Rabattcode(code);
+        if (gesucht.Length == 0)
+        {
+            return null;
+        }
+
+        var r = await db.Q<Laufrabatt>().AsNoTracking().FirstOrDefaultAsync(x => x.LaufId == laufId && x.Code == gesucht && x.BeendetDurchId == null, abbruch);
+        if (r is null || r.Bis < Heute)
+        {
+            throw new FachlicherFehler("RABATTCODE", "Dieser Rabattcode gilt nicht (mehr). Bitte prüfen oder das Feld leer lassen.");
+        }
+
+        return r.Hoechstens is { } h && await Startplaetze.GenutztAsync(db, r.Id, abbruch) + starts > h
+            ? throw new FachlicherFehler("RABATTCODE", "Dieser Rabattcode reicht nicht mehr für so viele Startplätze. Bitte beim Verein nachfragen oder das Feld leer lassen.") : r;
+    }
 
     // ---- Persönliche Seite ----
 
@@ -282,8 +326,9 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var e = x.Wettbewerb.ErgebnisseFreigegebenDurchId is null ? null : ergebnisse.GetValueOrDefault(s.Id);
             return new Meinstart(s.Id, $"{s.Vorname} {s.Nachname}", x.Wettbewerb.Name, x.Wettbewerb.Beginn, haupt?.Startnummer is { } n ? s == haupt ? $"{n}" : $"{n} B" : null,
                 s.BegleiteterStartId is not null, haupt?.Warteliste == true, geld[s.Id], s.Zustimmung == Einwilligende.Vertretung, freigaben.GetValueOrDefault(s.Id),
-                e is null ? null : LaufergebnisDienst.Text(e.Stand, e.ZeitMs), e is { Stand: Zielstand.ImZiel } ? e.Id : null);
-        }).ToList(), await zahlungen.BestellungAsync(meldung.Id, abbruch));
+                e is null ? null : LaufergebnisDienst.Text(e.Stand, e.ZeitMs), e is { Stand: Zielstand.ImZiel } ? e.Id : null, s.AusgegebenDurchId is not null, s.LaufwettbewerbId, s.Geburtsjahr);
+        }).ToList(), await zahlungen.BestellungAsync(meldung.Id, abbruch), UmmeldenDarf(l, v), await WettbewerbeAsync(l.Id, abbruch), LaufausgabeDienst.Abholcode(meldung.Id), meldung.Name,
+            meldung.Strasse is null ? null : new(meldung.Strasse, meldung.Postleitzahl!, meldung.Ort!));
     }
 
     private Freigabe AbmeldenDarf(Veranstaltung v) =>
@@ -449,13 +494,14 @@ public sealed class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             foreach (var w in wettbewerbe)
             {
                 var frei = w.Hoechstzahl is { } h ? h - belegt.GetValueOrDefault(w.Id) : int.MaxValue;
+                var rabatte = await db.Q<Laufrabatt>().AsNoTracking().Where(r => r.LaufId == laufId).ToDictionaryAsync(r => r.Id, abbruch);
                 foreach (var s in offen.Where(s => s.Warteliste && s.LaufwettbewerbId == w.Id).Take(Math.Max(0, frei)))
                 {
                     s.Warteliste = false;
                     s.GeaendertVon(Automatik());
                     var meldung = await db.Q<Bestellung>().SingleAsync(m => m.Id == s.BestellungId, abbruch);
-                    // Es gilt der Preis vom Tag der Anmeldung: Warten soll nicht teurer werden.
-                    var cent = await Startplaetze.FordernAsync(db, Automatik(), meldung.Id, Heute, v.Datum, [(s, w.Name, Preis(preise[w.Id], DateOnly.FromDateTime(Vereinszeit.Lokal(s.AngelegtDurch.Zeitpunkt)), s.Geburtsjahr, v.Datum.Year))], abbruch);
+                    // Es gilt der Preis vom Tag der Anmeldung: Warten soll nicht teurer werden. Preise mit Kontingent sind dann vergeben.
+                    var cent = await Startplaetze.FordernAsync(db, Automatik(), meldung.Id, Heute, v.Datum, [(s, w.Name, Startplaetze.Preis(preise[w.Id], DateOnly.FromDateTime(Vereinszeit.Lokal(s.AngelegtDurch.Zeitpunkt)), s.Geburtsjahr, v.Datum.Year, belegt.GetValueOrDefault(w.Id), s.LaufrabattId is { } r ? rabatte[r] : null))], abbruch);
                     await db.SaveChangesAsync(abbruch);   // die nächste Forderung braucht die nächste Nummer
                     Sagen(s, $"Es ist ein Platz frei geworden: Ihr Start bei „{w.Name}“ ist von der Warteliste nachgerückt.{(cent > 0 ? $" Das Startgeld beträgt {Geld.Text(cent)}." : "")}");
                 }

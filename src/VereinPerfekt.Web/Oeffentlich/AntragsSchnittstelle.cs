@@ -77,10 +77,10 @@ public static class AntragsSchnittstelle
         await weiter();
     });
 
-    /// <summary>Für <c>WebschutzOptionen.Ergaenzen</c>: CORS für eingetragene Origins, Rahmen nur in eingetragenen Websites, Kamera nur am Einlass.</summary>
+    /// <summary>Für <c>WebschutzOptionen.Ergaenzen</c>: CORS für eingetragene Origins, Rahmen nur in eingetragenen Websites, Kamera nur am Einlass und bei den Startunterlagen.</summary>
     public static void Ergaenzen(HttpContext kontext, IHeaderDictionary h)
     {
-        if (kontext.Request.Path.StartsWithSegments(Einlassschnittstelle.Einlasspfad))
+        if (kontext.Request.Path.StartsWithSegments(Einlassschnittstelle.Einlasspfad) || kontext.Request.Path.StartsWithSegments("/startunterlagen"))
         {
             h["Permissions-Policy"] = h["Permissions-Policy"].ToString().Replace("camera=()", "camera=(self)", StringComparison.Ordinal);   // QR-Codes lesen
         }

@@ -14,6 +14,7 @@ public partial class AusgabeprotokollTests
         ["Antwortschnittstelle.cs"] = 3,   // eigener Termin als Kalenderdatei über den Antwort-Link, sonst nur kurze Meldungen an den Service Worker
         ["Einlassschnittstelle.cs"] = 1,   // eigene Eintrittskarten der Käuferin, öffentlicher Link mit Code
         ["Kalenderdateien.cs"] = 1,         // eigenes Kalender-Abo
+        ["Laufdateien.cs"] = 2,           // eigene Rechnung über den persönlichen Link, leere Vorlage für Gruppen
         ["Liveschnittstelle.cs"] = 2,       // Live-Seite und öffentlicher Stand ohne Personendaten
         ["Regieschnittstelle.cs"] = 3,      // Regiepult und Klänge
         ["Anwendung.cs"] = 2,               // Gesundheitsprüfung und Vorführung

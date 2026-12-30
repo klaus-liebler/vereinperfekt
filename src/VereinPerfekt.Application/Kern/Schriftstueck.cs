@@ -23,7 +23,13 @@ public sealed record Schriftstueck(IReadOnlyList<string> Absender, IReadOnlyList
 /// <summary>Urkunde im Querformat mit QR-Code zur Echtheitsprüfung (FA-2308).</summary>
 /// <param name="Platz">Leer ohne Platzierung.</param>
 /// <param name="Pruefadresse">Adresse, die den heutigen Stand zeigt; steht als QR-Code und als Text darauf.</param>
-public sealed record Urkunde(string Verein, string Titel, string Name, string? Zusatz, string Text, string Ergebnis, string? Platz, string OrtDatum, string Pruefadresse);
+/// <param name="Logo">Zeichen des Vereins als PNG oder JPG.</param>
+/// <param name="Unterschrift">Name und Funktion unter der Linie; leer = ohne.</param>
+public sealed record Urkunde(string Verein, string Titel, string Name, string? Zusatz, string Text, string Ergebnis, string? Platz, string OrtDatum, string Pruefadresse,
+    byte[]? Logo = null, string? Unterschrift = null, IReadOnlyList<Sponsorbild>? Sponsoren = null);
+
+/// <summary>Sponsor auf einem gedruckten Stück; ohne Logo steht der Name da.</summary>
+public sealed record Sponsorbild(string Name, byte[]? Logo);
 
 /// <summary>Eintrittskarte mit QR-Code (UC-1503). Ohne Namen: Wer die Karte hat, darf hinein.</summary>
 /// <param name="Wann">Tag, Beginn und Einlass.</param>

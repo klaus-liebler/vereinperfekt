@@ -10,15 +10,23 @@ using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Veranstaltungen;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
 using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 
 namespace VereinPerfekt.Application.Laeufe;
 
-public sealed record Laufangaben(string Bezeichnung, DateTimeOffset? MeldungAb, DateTimeOffset Meldeschluss, string Text, string? Barrierefreiheit, int LiveTaktSekunden = Laufregeln.TaktVorgabe);
+public sealed record Laufangaben(string Bezeichnung, DateTimeOffset? MeldungAb, DateTimeOffset Meldeschluss, string Text, string? Barrierefreiheit, int LiveTaktSekunden = Laufregeln.TaktVorgabe,
+    string? Spendenzweck = null, string? Urkundenunterschrift = null);
 
-public sealed record Preisangabe(DateOnly? Bis, int? BisAlter, int BetragCent);
+/// <param name="Kontingent">Nur solange weniger Startplätze belegt sind; leer = ohne Grenze.</param>
+public sealed record Preisangabe(DateOnly? Bis, int? BisAlter, int BetragCent, int? Kontingent = null);
+
+/// <param name="Prozent">Genau eins von Prozent und Betrag.</param>
+public sealed record Rabattangaben(string Code, string? Zweck, int? Prozent, int? BetragCent, int? Hoechstens, DateOnly? Bis);
+
+public sealed record Rabattzeile(Guid Id, Rabattangaben Angaben, int Genutzt);
 
 /// <param name="RanglisteOeffentlich">Leer = Vorgabe: bei Wettbewerben nur für Kinder nein, sonst ja.</param>
 public sealed record Wettbewerbsangaben(string Name, TimeOnly Beginn, int? Hoechstzahl, int NummerVon, int NummerBis, int? JahrgangAb, int? JahrgangBis, bool Zeitwertung, bool? RanglisteOeffentlich,
@@ -26,7 +34,8 @@ public sealed record Wettbewerbsangaben(string Name, TimeOnly Beginn, int? Hoech
 
 public sealed record Wettbewerbszeile(Guid Id, Wettbewerbsangaben Angaben, int Angemeldet, int Warteliste, int OhneNummer, int Ergebnisse, bool Freigegeben);
 
-public sealed record Laufansicht(Guid Id, Guid VeranstaltungId, string Veranstaltung, DateOnly Datum, string Ort, Laufangaben Angaben, string Code, IReadOnlyList<Wettbewerbszeile> Wettbewerbe);
+public sealed record Laufansicht(Guid Id, Guid VeranstaltungId, string Veranstaltung, DateOnly Datum, string Ort, Laufangaben Angaben, string Code, IReadOnlyList<Wettbewerbszeile> Wettbewerbe,
+    IReadOnlyList<Rabattzeile> Rabatte, bool AusgabeLink);
 
 /// <param name="Nummer">Mit Zusatz „B“ bei Begleitung.</param>
 /// <param name="Doppelt">Derselbe Name und Jahrgang ist im selben Wettbewerb noch einmal gemeldet.</param>
@@ -113,6 +122,8 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
 
         (l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, l.LiveTaktSekunden) =
             (VersammlungsDienst.Kurz(e.Bezeichnung, "Bitte einen Namen angeben, z. B. „Volkslauf“"), e.MeldungAb, e.Meldeschluss, e.Text.Trim(), e.LiveTaktSekunden);
+        l.Spendenzweck = VersammlungsDienst.Leer(e.Spendenzweck) is null ? null : VersammlungsDienst.Kurz(e.Spendenzweck!, "Bitte den Spendenzweck kürzer angeben");
+        l.Urkundenunterschrift = VersammlungsDienst.Leer(e.Urkundenunterschrift) is null ? null : VersammlungsDienst.Kurz(e.Urkundenunterschrift!, "Bitte die Unterschrift kürzer angeben");
     }
 
     private static string? Hinweis(string? text) => VersammlungsDienst.Leer(text) is not { } t ? null
@@ -143,14 +154,14 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         }
 
         var alt = await db.Q<Startpreis>().Where(p => p.LaufwettbewerbId == w.Id && p.BeendetDurchId == null).ToListAsync(abbruch);
-        foreach (var p in alt.Where(p => !e.Preise.Contains(new(p.Bis, p.BisAlter, p.BetragCent))))
+        foreach (var p in alt.Where(p => !e.Preise.Contains(new(p.Bis, p.BisAlter, p.BetragCent, p.Kontingent))))
         {
             p.BeendetVon(vorgang);
         }
 
-        foreach (var p in e.Preise.Distinct().Where(p => !alt.Any(a => new Preisangabe(a.Bis, a.BisAlter, a.BetragCent) == p)))
+        foreach (var p in e.Preise.Distinct().Where(p => !alt.Any(a => new Preisangabe(a.Bis, a.BisAlter, a.BetragCent, a.Kontingent) == p)))
         {
-            var neu = new Startpreis { LaufwettbewerbId = w.Id, Bis = p.Bis, BisAlter = p.BisAlter, BetragCent = p.BetragCent };
+            var neu = new Startpreis { LaufwettbewerbId = w.Id, Bis = p.Bis, BisAlter = p.BisAlter, Kontingent = p.Kontingent, BetragCent = p.BetragCent };
             neu.AngelegtVon(vorgang);
             db.Add(neu);
         }
@@ -173,9 +184,9 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             throw new FachlicherFehler("JAHRGANG", "Der älteste Jahrgang (ab) muss vor dem jüngsten (bis) liegen, z. B. 2016 bis 2020.");
         }
 
-        if (e.Preise.Any(p => p.BetragCent is < 0 or > 100_000 || p.BisAlter is < 0 or > 120) || (e.Preise.Count > 0 && !e.Preise.Any(p => p is { Bis: null, BisAlter: null })))
+        if (e.Preise.Any(p => p.BetragCent is < 0 or > 100_000 || p.BisAlter is < 0 or > 120 || p.Kontingent is < 1 or > 99_999) || (e.Preise.Count > 0 && !e.Preise.Any(p => p is { Bis: null, BisAlter: null, Kontingent: null })))
         {
-            throw new FachlicherFehler("PREISE", "Es fehlt ein Preis, der immer gilt (ohne Tag und Alter). Frühbucher- und Jugendpreise kommen dazu; es zählt immer der günstigste passende.");
+            throw new FachlicherFehler("PREISE", "Es fehlt ein Preis, der immer gilt (ohne Tag, Alter und Kontingent). Frühbucher- und Jugendpreise kommen dazu; es zählt immer der günstigste passende.");
         }
 
         if (await db.Q<Laufwettbewerb>().Where(x => x.LaufId == w.LaufId && x.Id != w.Id && x.BeendetDurchId == null && x.NummerVon <= e.NummerBis && e.NummerVon <= x.NummerBis)
@@ -229,17 +240,93 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
                 g.Key, Angemeldet = g.Count(s => !s.Warteliste), Warteliste = g.Count(s => s.Warteliste), OhneNummer = g.Count(s => !s.Warteliste && s.Startnummer == null),
                 Ergebnisse = g.Count(s => db.Q<Laufergebnis>().Any(e => e.LaufstartId == s.Id)),
             }).ToDictionaryAsync(g => g.Key, abbruch);
-        return new(l.Id, v.Id, v.Name, v.Datum, v.Ort, new(l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, v.Barrierefreiheit, l.LiveTaktSekunden), LiveVerteiler.Code(l.Id),
+        return new(l.Id, v.Id, v.Name, v.Datum, v.Ort, new(l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, v.Barrierefreiheit, l.LiveTaktSekunden, l.Spendenzweck, l.Urkundenunterschrift), LiveVerteiler.Code(l.Id),
             wettbewerbe.Select(w =>
             {
                 var z = zahlen.GetValueOrDefault(w.Id);
                 return new Wettbewerbszeile(w.Id, new(w.Name, w.Beginn, w.Hoechstzahl, w.NummerVon, w.NummerBis, w.JahrgangAb, w.JahrgangBis, w.Zeitwertung, w.RanglisteOeffentlich, w.Strecke,
                         Preise(preise[w.Id])), z?.Angemeldet ?? 0, z?.Warteliste ?? 0, z?.OhneNummer ?? 0, z?.Ergebnisse ?? 0, w.ErgebnisseFreigegebenDurchId is not null);
-            }).ToList());
+            }).ToList(),
+            await db.Q<Laufrabatt>().Where(r => r.LaufId == laufId && r.BeendetDurchId == null).OrderBy(r => r.Code)
+                .Select(r => new Rabattzeile(r.Id, new(r.Code, r.Zweck, r.Prozent, r.BetragCent, r.Hoechstens, r.Bis), db.Q<Laufstart>().Count(s => s.LaufrabattId == r.Id && s.BeendetDurchId == null))).ToListAsync(abbruch),
+            await db.Q<Zugangslink>().AnyAsync(z => z.LaufId == laufId && z.BeendetDurchId == null, abbruch));
     }
 
     internal static List<Preisangabe> Preise(IEnumerable<Startpreis> preise) =>
-        preise.OrderBy(p => p.Bis ?? DateOnly.MaxValue).ThenBy(p => p.BisAlter ?? int.MaxValue).Select(p => new Preisangabe(p.Bis, p.BisAlter, p.BetragCent)).ToList();
+        preise.OrderBy(p => p.Bis ?? DateOnly.MaxValue).ThenBy(p => p.BisAlter ?? int.MaxValue).ThenBy(p => p.Kontingent ?? int.MaxValue)
+            .Select(p => new Preisangabe(p.Bis, p.BisAlter, p.BetragCent, p.Kontingent)).ToList();
+
+    // ---- Rabattcodes ----
+
+    /// <summary>Neuer Rabattcode (FA-2302). Geändert wird keiner: Was jemand damit angemeldet hat, soll nachvollziehbar bleiben.</summary>
+    public async Task<NaechsteSchritte> RabattAnlegenAsync(Guid laufId, Rabattangaben e, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        await ZumLeitenAsync(laufId, abbruch);
+        var code = Rabattcode(e.Code);
+        if (code.Length is < 6 or > 20 || !code.All(char.IsAsciiLetterOrDigit))
+        {
+            throw new FachlicherFehler("RABATTCODE", "Der Code braucht 6 bis 20 Buchstaben und Ziffern ohne Umlaute, damit ihn niemand errät.");
+        }
+
+        if (e.Prozent is null == e.BetragCent is null || e.Prozent is < 1 or > 100 || e.BetragCent is < 1 or > 100_000 || e.Hoechstens < 1)
+        {
+            throw new FachlicherFehler("RABATT", "Bitte entweder Prozent (1 bis 100) oder einen Betrag angeben.");
+        }
+
+        if (await db.Q<Laufrabatt>().AnyAsync(r => r.LaufId == laufId && r.Code == code && r.BeendetDurchId == null, abbruch))
+        {
+            throw new FachlicherFehler("RABATTCODE", "Diesen Code gibt es schon.");
+        }
+
+        var neu = new Laufrabatt
+        {
+            LaufId = laufId, Code = code, Zweck = VersammlungsDienst.Leer(e.Zweck) is null ? null : VersammlungsDienst.Kurz(e.Zweck!, "Bitte den Zweck kürzer angeben"), Prozent = e.Prozent, BetragCent = e.BetragCent,
+            Hoechstens = e.Hoechstens, Bis = e.Bis,
+        };
+        neu.AngelegtVon(db.NeuerVorgang("Rabattcode angelegt", ausfuehrung, zeit));
+        db.Add(neu);
+        await db.SaveChangesAsync(abbruch);
+        return Schritte(laufId, $"Der Rabattcode {code} gilt ab sofort.");
+    }
+
+    public async Task<NaechsteSchritte> RabattBeendenAsync(Guid laufId, Guid rabattId, CancellationToken abbruch = default)
+    {
+        await ZumLeitenAsync(laufId, abbruch);
+        var r = await db.Q<Laufrabatt>().FirstOrDefaultAsync(x => x.Id == rabattId && x.LaufId == laufId && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("RABATTCODE", "Diesen Code gibt es nicht (mehr).");
+        r.BeendetVon(db.NeuerVorgang("Rabattcode beendet", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        return Schritte(laufId, $"Der Rabattcode {r.Code} gilt nicht mehr. Wer damit angemeldet ist, behält seinen Preis.");
+    }
+
+    internal static string Rabattcode(string? text) => (text ?? "").Trim().ToUpperInvariant();
+
+    // ---- Link für die Startunterlagen ----
+
+    /// <summary>Link für die Ausgabe der Startunterlagen ohne Konto (UC-2306); der vorige gilt dann nicht mehr. Der Code wird nur jetzt gezeigt.</summary>
+    public async Task<string> AusgabeLinkAsync(Guid laufId, CancellationToken abbruch = default)
+    {
+        await ZumLeitenAsync(laufId, abbruch);
+        var vorgang = db.NeuerVorgang("Link für die Startunterlagen erstellt", ausfuehrung, zeit);
+        await LinksBeendenAsync(laufId, vorgang, abbruch);
+        var code = Zugangslink.LangerCode();
+        var link = new Zugangslink { Art = Zugangslinkart.Startunterlagen, LaufId = laufId, CodeHash = Zugangslink.Hash(code) };
+        link.AngelegtVon(vorgang);
+        db.Add(link);
+        await db.SaveChangesAsync(abbruch);
+        return code;
+    }
+
+    public async Task<NaechsteSchritte> AusgabeLinkSperrenAsync(Guid laufId, CancellationToken abbruch = default)
+    {
+        await ZumLeitenAsync(laufId, abbruch);
+        await LinksBeendenAsync(laufId, db.NeuerVorgang("Link für die Startunterlagen gesperrt", ausfuehrung, zeit), abbruch);
+        await db.SaveChangesAsync(abbruch);
+        return Schritte(laufId, "Der Link für die Startunterlagen gilt nicht mehr.");
+    }
+
+    private async Task LinksBeendenAsync(Guid laufId, Vorgang vorgang, CancellationToken abbruch) =>
+        (await db.Q<Zugangslink>().Where(z => z.LaufId == laufId && z.BeendetDurchId == null).ToListAsync(abbruch)).ForEach(z => z.BeendetVon(vorgang));
 
     // ---- Teilnehmende ----
 
@@ -285,14 +372,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     public async Task<NaechsteSchritte> AusgabeAsync(Guid startId, bool ausgegeben, CancellationToken abbruch = default)
     {
         var (s, l, _) = await StartAsync(startId, abbruch);
-        if (ausgegeben && s is { Startnummer: null, BegleiteterStartId: null })
-        {
-            throw new FachlicherFehler("KEINE_NUMMER", "Es gibt noch keine Startnummer: Das Startgeld ist offen oder der Start steht auf der Warteliste.");
-        }
-
-        var vorgang = db.NeuerVorgang(ausgegeben ? "Startunterlagen ausgegeben" : "Ausgabe zurückgenommen", ausfuehrung, zeit);
-        s.GeaendertVon(vorgang);
-        (s.AusgegebenDurch, s.AusgegebenDurchId) = (ausgegeben ? vorgang : null, ausgegeben ? vorgang.Id : null);
+        Startplaetze.Ausgeben(s, ausgegeben, db.NeuerVorgang(ausgegeben ? "Startunterlagen ausgegeben" : "Ausgabe zurückgenommen", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         return Schritte(l.Id, ausgegeben ? $"Ausgegeben: {s.Startnummer?.ToString(CultureInfo.InvariantCulture) ?? "Begleitung"}." : "Die Ausgabe ist zurückgenommen.");
     }

@@ -692,6 +692,7 @@ public static partial class Demodaten
             var l = Neu(new Lauf
             {
                 VeranstaltungId = v.Id, Bezeichnung = name, MeldungAb = Zeitpunkt(tag.AddDays(-44)), Meldeschluss = Zeitpunkt(am.AddDays(-2)), Text = Bedingungen,
+                Spendenzweck = "Schwimmkurse für Kinder", Urkundenunterschrift = "Jonas Brinkmann, Geschäftsführung",
             }, anlage);
             db.AddRange(v, l);
             foreach (var w in wettbewerbe)
@@ -716,6 +717,11 @@ public static partial class Demodaten
         {
             db.Add(Neu(new Startpreis { LaufwettbewerbId = w.Id, Bis = bis, BisAlter = alter, BetragCent = cent }, anlage));
         }
+
+        db.AddRange(
+            Neu(new Startpreis { LaufwettbewerbId = kommend[1].Id, Kontingent = 50, BetragCent = 600 }, anlage),
+            Neu(new Laufrabatt { LaufId = kommend[0].LaufId, Code = "SCHULE26", Zweck = "Schulen aus dem Ort", Prozent = 50, Hoechstens = 100 }, anlage),
+            Neu(new Zugangslink { Art = Zugangslinkart.Startunterlagen, LaufId = kommend[0].LaufId, CodeHash = Zugangslink.Hash(DemoStartunterlagencode) }, anlage));
 
         string[] frauen = ["Amelie", "Birte", "Clara", "Dunja", "Elif", "Frieda", "Greta", "Hanna", "Ida", "Jule"], maenner = ["Anton", "Bela", "Cem", "David", "Emil", "Fiete", "Gero", "Henri", "Ilja", "Jannis"];
         string[] namen = ["Ahlers", "Bremer", "Claasen", "Dirks", "Evers", "Fehrmann", "Gosling", "Harms", "Ihben", "Janssen", "Kolthoff", "Lampe", "Möhring"];
@@ -767,6 +773,9 @@ public static partial class Demodaten
 
     /// <summary>Einlass-Link des Konzerts (nur Demodaten, öffentlich bekannt).</summary>
     public const string DemoEinlasscode = "KONZERT-DEMO";
+
+    /// <summary>Ausgabe der Startunterlagen beim Sonnenwendlauf (nur Demodaten, öffentlich bekannt).</summary>
+    public const string DemoStartunterlagencode = "START-DEMO";
 
     public const string DemoVorverkaufscode = "LADEN-DEMO";
 
@@ -917,7 +926,8 @@ public static partial class Demodaten
         }
 
         var partner = Paket("Turnierpartner", "Ihr Logo auf den Bildschirmen aller Heimturniere, dazu eine Bande am Platz.", 600, null,
-            (Leistungsart.Monitor, "Logo auf dem Monitor bei allen Heimturnieren"), (Leistungsart.Bande, "Bande am Hauptplatz, 3 m"), (Leistungsart.Freikarten, "4 Freikarten für das Sommerfest"));
+            (Leistungsart.Monitor, "Logo auf dem Monitor bei allen Heimturnieren"), (Leistungsart.Bande, "Bande am Hauptplatz, 3 m"), (Leistungsart.Freikarten, "4 Freikarten für das Sommerfest"),
+            (Leistungsart.Urkunde, "Logo auf den Urkunden unserer Läufe"), (Leistungsart.Website, "Logo auf unserer Website"), (Leistungsart.Programmheft, "Logo in den Programmheften"));
         var bande = Paket("Bande", "Eine Bande am Hauptplatz für ein Jahr.", 250, 12, (Leistungsart.Bande, "Bande am Hauptplatz, 3 m"), (Leistungsart.Monitor, "Logo auf dem Monitor beim Hallencup"));
         Paket("Trikotsponsor", "Ihr Name auf den Trikots einer Jugendmannschaft.", 900, 2, (Leistungsart.Trikot, "Schriftzug auf 14 Trikots"), (Leistungsart.Website, "Nennung auf der Website"));
         var baeckerei = Firma("Bäckerei Ährengold", "Backgasse 3", "logo-baeckerei", "Logo: Ähre, daneben Bäckerei Ährengold", ("Frida", "Korn", "Inhaberin", "02571 000101"));
