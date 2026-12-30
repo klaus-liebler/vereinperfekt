@@ -221,6 +221,11 @@ const szenen = {
     const g = await seite(null); await geh(g, 'spenden/platten'); await foto(g, 'spendenaktion-handy');
   },
 
+  async antrag() {
+    const g = await seite(null); await geh(g, 'antrag/schach'); await g.getByLabel('Geburtsdatum').fill('2010-03-01');
+    await g.getByText('Voraussichtlicher Beitrag').waitFor(); await ruhe(g); await foto(g, 'mitgliedsantrag-beitrag-handy');
+  },
+
   async sponsorenfolie() {
     const m = await seite(null, PC, { viewport: { width: 1280, height: 720 } }); await m.goto(B + 'monitor');
     await m.getByText('Danke an unsere Sponsoren').waitFor({ timeout: 120000 }); await ruhe(m); await m.screenshot({ path: `${ordner}/turnier-monitor-sponsoren.png` }); bilder++;

@@ -15,6 +15,23 @@ public sealed record Ordnungsansicht(Beitragsordnung? Ordnung, IReadOnlyList<Sat
 
 public sealed record Ordnungsentwurf(Beitragszeitraum Zeitraum, bool Anteilig, long AufnahmegebuehrCent, long? AbteilungenHoechstensCent, long? FamilieHoechstensCent);
 
+public sealed record Auskunftszeile(string Text, long BetragCent);
+
+public sealed record Ermaessigungsauskunft(string Grund, long JahresbetragCent, long AufnahmegebuehrCent);
+
+public sealed record Terminauskunft(string Einheit, long BetragCent);
+
+/// <summary>Voraussichtlicher Beitrag im Online-Antrag, auf ein ganzes Jahr gerechnet.</summary>
+/// <param name="Zeilen">Zusammensetzung des Jahresbeitrags.</param>
+/// <param name="JahresbetragCent">Summe ohne Aufnahmegebühr.</param>
+/// <param name="AufnahmegebuehrCent">Einmalig.</param>
+/// <param name="Zahlweise">Zum Beispiel „halbjährlich“.</param>
+/// <param name="FamilieHoechstensCent">Höchstbetrag im Jahr für alle Mitglieder eines Haushalts.</param>
+/// <param name="Ermaessigt">Beitrag mit Nachweis, je Grund.</param>
+/// <param name="JeTermin">Zusätzlich für jeden besuchten Termin.</param>
+public sealed record Beitragsauskunft(IReadOnlyList<Auskunftszeile> Zeilen, long JahresbetragCent, long AufnahmegebuehrCent, string Zahlweise, long? FamilieHoechstensCent,
+    IReadOnlyList<Ermaessigungsauskunft> Ermaessigt, IReadOnlyList<Terminauskunft> JeTermin);
+
 public sealed record Vorschauposten(string Mitglied, Beitragsposten Posten);
 
 /// <summary>Was eine Person für sich und ihre Familie zahlt.</summary>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using VereinPerfekt.Application.Antraege;
+using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
@@ -114,6 +115,12 @@ public static class AntragsSchnittstelle
             var f = await dienst.FormularAsync(kontext.RequestAborted);
             return Results.Ok(new FormularAntwort(f.Verein, f.Abteilungen, f.Fassung, f.Volljaehrig, aufgaben.Stellen(), Rechenaufgabe.Nullbits,
                 konfiguration["Verein:Datenschutzhinweis"], konfiguration["Verein:Satzung"]));
+        });
+        // Nur das Alter, nie das Geburtsdatum: Adressen landen in Protokollen.
+        gruppe.MapGet("/beitrag", async (int alter, Guid[]? abteilung, BeitragsDienst dienst, HttpContext kontext) =>
+        {
+            kontext.Response.Headers.CacheControl = "no-store";
+            return await dienst.AuskunftAsync(alter, abteilung ?? [], kontext.RequestAborted) is { } a ? Results.Ok(a) : Results.NoContent();
         });
         gruppe.MapPost("/mitgliedsantrag", async (AntragDaten d, AntragDienst dienst, Rechenaufgaben aufgaben, HttpContext kontext) =>
         {

@@ -179,6 +179,24 @@ public class BeitragsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Auskunft_im_Online_Antrag_ohne_Anmeldung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var wer = new FesteAusfuehrung(null);
+        var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(10, 0)), TimeSpan.Zero));
+        var dienst = new BeitragsDienst(db, wer, zeit, new ZahlungsDienst(db, wer, zeit, new Postausgang(db, wer, zeit)));
+        var schach = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Name == "Schach").Select(e => e.EinheitId).SingleAsync(A);
+        var b = (await dienst.AuskunftAsync(9, [schach], A))!;
+        b.Zeilen.Select(z => (z.Text, z.BetragCent)).ShouldBe([("Grundbeitrag", 6000L), ("Schach", 1200L)]);
+        (b.JahresbetragCent, b.AufnahmegebuehrCent, b.FamilieHoechstensCent).ShouldBe((7200, 1000, 24000));
+        b.Ermaessigt.Single(e => e.Grund == "Studium").JahresbetragCent.ShouldBe(3600);
+        b.Ermaessigt.ShouldNotContain(e => e.Grund == "Härtefall");
+        (await dienst.AuskunftAsync(30, [], A))!.JahresbetragCent.ShouldBe(12000);
+        (await dienst.AuskunftAsync(-1, [], A)).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Ermaessigung_laeuft_ab_und_Saetze_gelten_ab_Datum()
     {
         t.SicherstellenOderUeberspringen();

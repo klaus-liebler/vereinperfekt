@@ -74,6 +74,8 @@
     return a;
   }
 
+  const euro = (cent) => (cent / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+
   class VereinMitgliedsantrag extends HTMLElement {
     static get observedAttributes() { return ['farbe']; }
 
@@ -158,6 +160,7 @@
           ${abteilungen || '<p class="hilfe">Keine Auswahl nötig.</p>'}
           <label class="haken"><input type="checkbox" name="probetraining"><span>Erst einmal zum Probetraining bzw. zur Schnupperprobe</span></label>
         </fieldset>
+        <fieldset id="vp-beitrag" hidden><legend>Voraussichtlicher Beitrag</legend><div id="vp-beitrag-text" role="status"></div></fieldset>
         <fieldset id="vp-eltern" hidden><legend>Erziehungsberechtigte Person</legend>
           <p class="hilfe">Unter ${f.volljaehrig} Jahren stimmt eine erziehungsberechtigte Person zu.</p>
           <div class="zeile">
@@ -182,7 +185,8 @@
         <button type="submit">Antrag absenden</button>
       </form>`;
       const form = this.root.querySelector('form');
-      form.geburtsdatum.addEventListener('change', () => this.elternPruefen());
+      form.geburtsdatum.addEventListener('change', () => { this.elternPruefen(); this.beitragBald(); });
+      form.querySelectorAll('input[name=abteilung]').forEach((x) => x.addEventListener('change', () => this.beitragBald()));
       form.addEventListener('submit', (e) => { e.preventDefault(); this.absenden(); });
     }
 
@@ -190,6 +194,42 @@
       const form = this.root.querySelector('form');
       const a = alter(form.geburtsdatum.value);
       this.root.getElementById('vp-eltern').hidden = !(a !== null && a < this.formular.volljaehrig);
+    }
+
+    /** Kurz warten: Beim Tippen des Datums und beim Ankreuzen kommen mehrere Änderungen hintereinander. */
+    beitragBald() {
+      clearTimeout(this.beitragUhr);
+      this.beitragUhr = setTimeout(() => this.beitragZeigen(), 500);
+    }
+
+    /** Beitrag nach Alter und Auswahl (UC-310). Übertragen wird nur das Alter; klappt es nicht, bleibt der Kasten einfach weg. */
+    async beitragZeigen() {
+      const form = this.root.querySelector('form');
+      const kasten = this.root.getElementById('vp-beitrag');
+      const jahre = alter(form.geburtsdatum.value);
+      const anfrage = this.beitragAnfrage = {};
+      let b = null;
+      if (jahre !== null && jahre >= 0 && jahre <= 120) {
+        const frage = new URLSearchParams({ alter: jahre });
+        form.querySelectorAll('input[name=abteilung]:checked').forEach((x) => frage.append('abteilung', x.value));
+        try {
+          const antwort = await fetch(`${this.server}/api/v1/oeffentlich/beitrag?${frage}`, { credentials: 'omit' });
+          b = antwort.status === 200 ? await antwort.json() : null;
+        } catch { b = null; }
+      }
+      if (anfrage !== this.beitragAnfrage) { return; }   // inzwischen etwas anderes gewählt
+      kasten.hidden = !b;
+      if (!b) { return; }
+      const zeilen = b.zeilen.length > 1 ? `<ul>${b.zeilen.map((z) => `<li>${esc(z.text)}: ${euro(z.betragCent)}</li>`).join('')}</ul>` : '';
+      const ermaessigt = b.ermaessigt.length ? `<p>Mit Nachweis günstiger:</p><ul>${b.ermaessigt.map((e) =>
+        `<li>${esc(e.grund)}: ${euro(e.jahresbetragCent)} im Jahr${e.aufnahmegebuehrCent < b.aufnahmegebuehrCent ? `, Aufnahme ${euro(e.aufnahmegebuehrCent)}` : ''}</li>`).join('')}</ul>` : '';
+      this.root.getElementById('vp-beitrag-text').innerHTML = `
+        <p><strong>${euro(b.jahresbetragCent)} im Jahr</strong>, gezahlt wird ${esc(b.zahlweise)}.</p>${zeilen}
+        ${b.aufnahmegebuehrCent ? `<p>Dazu einmalig ${euro(b.aufnahmegebuehrCent)} Aufnahmegebühr.</p>` : ''}
+        ${b.jeTermin.map((t) => `<p>${esc(t.einheit)}: dazu ${euro(t.betragCent)} je besuchtem Termin.</p>`).join('')}
+        ${ermaessigt}
+        ${b.familieHoechstensCent ? `<p>Familien in einem Haushalt zahlen zusammen höchstens ${euro(b.familieHoechstensCent)} im Jahr.</p>` : ''}
+        <p class="hilfe">Unverbindlich; maßgeblich ist die Beitragsordnung.${b.ermaessigt.length ? ' Den Nachweis brauchen wir erst nach der Aufnahme.' : ''} Ist der Beitrag gerade zu viel? Sprechen Sie uns an, das bleibt vertraulich.</p>`;
     }
 
     zeigen(art, text, fokus = true) {

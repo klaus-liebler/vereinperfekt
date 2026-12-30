@@ -17,7 +17,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-307 | Vergütung der Trainer – ausgebaut in [Modul 19](19-verguetung-und-abrechnung-fuer-trainer.md) | Kassenwart | Auszahlung anweisen | 2 |
 | UC-308 | ⏳ Kassenbuch für Barkassen (Vereinskasse, Abteilungskassen, Turnier-/Abendkasse): Ein- und Auszahlungen mit Beleg erfassen, Kassenbestand laufend, Kassensturz mit Zählprotokoll | Kassenwart / Kassenführende | Differenz klären, Tagesabschluss buchen | 1 |
 | UC-309 | Auslagenerstattung: Mitglied reicht Auslage mit Belegfoto, Zweck und Kostenstelle ein; Freigabe durch Budgetverantwortliche, Auszahlung per Überweisung oder aus der Barkasse | Mitglied | Status „erstattet“ an Einreichende melden | 1 |
-| UC-310 | ⏳ Beitrag berechnet sich aus Alter, Status (z. B. berufstätig, Schüler/in, Studium, Ausbildung, Freiwilligendienst, ohne Einkommen, Rente) und genutzten Sparten; Interessent sieht den Beitrag schon im Online-Antrag | System | Nachweis für Ermäßigung anfordern | 1 |
+| UC-310 | ✅ Beitrag berechnet sich aus Alter, Status (z. B. berufstätig, Schüler/in, Studium, Ausbildung, Freiwilligendienst, ohne Einkommen, Rente) und genutzten Sparten; Interessent sieht den Beitrag schon im Online-Antrag (30.12.2026) | System | Nachweis für Ermäßigung anfordern | 1 |
 | UC-311 | ✅ Nutzungsabhängiger Zusatzbeitrag je besuchter Probe/Training („Dirigentenabgabe“, Hallengeld): Betrag ergibt sich aus der erfassten Anwesenheit (FA-703) und wird nach dem Quartal in einem eigenen Beitragslauf gefordert | System / Kassenwart | Abrechnung je Mitglied vor dem Einzug ankündigen | 1 |
 | UC-312 | ✅ Jahresplan aufstellen: aus dem Vorjahr oder leer beginnen, Abteilungsleitungen ergänzen ihre Posten, Festlegen mit Beschluss, später Nachtrag | Kassenwart / Abteilungsleitung | Finanzcockpit öffnen | 2 |
 | UC-313 | ✅ Finanzcockpit: sehen, was geplant, geflossen und vorgemerkt ist, nach Abteilung, Kategorie oder Bereich zusammenfassen und zu den Beträgen dahinter springen | Kassenwart / Vorstand / Abteilungsleitung | Betrag vormerken, Nachtrag entwerfen | 2 |
@@ -139,6 +139,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Guthaben:** Überwiegt der Abzug, entsteht keine Forderung. Die Vorschau nennt das Guthaben, und jeder weitere Lauf rechnet es von selbst an, solange es offen ist. Kommt keine Forderung mehr (Austritt),
   erstattet die Kasse und storniert die alte Forderung. Eine Nachberechnung geht an die Person, die den Zeitraum bezahlt hat, auch wenn heute jemand anders zahlt.
 - Hat der Verein inzwischen die Länge des Zeitraums geändert, bleibt es beim Geforderten. Pflichtstunden und Beiträge je Termin korrigiert die Kasse weiter mit Storno und neuer Abrechnung.
+- **Beitrag im Online-Antrag** (UC-310): Nach Geburtsdatum und Auswahl zeigt das Formular Jahresbeitrag mit Zusammensetzung, Aufnahmegebühr, Beiträge je Termin und den Familienhöchstbetrag. Nach dem Grund einer
+  Ermäßigung wird nicht gefragt; alle Gründe stehen mit ihrem Beitrag dabei, für Härtefälle ein Hinweis auf das vertrauliche Gespräch (Q-26). Den Nachweis nimmt die Kasse nach der Aufnahme entgegen.
 
 ## Regeln zu Mandat und Einzug (umgesetzt 20.12.2026)
 

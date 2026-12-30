@@ -135,6 +135,43 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             new Ermaessigungsregel(a, prozente.GetValueOrDefault(a), teile[a].Any() ? teile[a].Order().ToList() : Enum.GetValues<Beitragsteil>())).ToList();
     }
 
+    /// <summary>
+    /// Beitrag für jemanden, der Mitglied werden möchte (UC-310), ohne Anmeldung: Die Beitragsordnung ist kein Geheimnis. Gefragt wird nur nach dem Alter, nicht nach dem Grund einer
+    /// Ermäßigung; die Auskunft nennt alle Gründe mit ihrem Beitrag (Q-26). <c>null</c> = keine Beitragsordnung oder kein Satz für das Alter.
+    /// </summary>
+    public async Task<Beitragsauskunft?> AuskunftAsync(int alter, IReadOnlyCollection<Guid> einheiten, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(einheiten);
+        if (alter is < 0 or > 120 || einheiten.Count > 10 || await db.Gueltig<Beitragsordnung>(Heute).FirstOrDefaultAsync(abbruch) is not { } ordnung)
+        {
+            return null;
+        }
+
+        var saetze = await db.Gueltig<Beitragssatz>(Heute).ToListAsync(abbruch);
+        var gewaehlt = await db.Gueltig<Einheitsangaben>(Heute).Where(e => einheiten.Contains(e.EinheitId) && e.Art != Einheitsart.Verein).OrderBy(e => e.Name).ToListAsync(abbruch);
+        var person = new Beitragsmitglied(Guid.Empty, alter, Mitgliedsstatus.Aktiv, 12, true, gewaehlt.Select(e => new Abteilungsteilnahme(e.EinheitId, e.Name, Mitgliedsstatus.Aktiv)).ToList());
+        var jahr = Abrechnungszeitraum.Um(Heute, Beitragszeitraum.Jahr);
+        List<Beitragsposten> Rechnen(Beitragsmitglied m) => [.. Beitragsrechner.Rechnen(ordnung, saetze, [m], jahr).Posten];
+        var posten = Rechnen(person);
+        if (Beitragsrechner.Satz(saetze, ordnung.EinheitId, Mitgliedsstatus.Aktiv, alter) is null)
+        {
+            return null;
+        }
+
+        static long Jahresbetrag(List<Beitragsposten> p) => p.Where(x => x.Art is not (Positionsart.Aufnahmegebuehr or Positionsart.ErmaessigungAufnahme)).Sum(x => x.BetragCent);
+        static long Aufnahme(List<Beitragsposten> p) => p.Where(x => x.Art is Positionsart.Aufnahmegebuehr or Positionsart.ErmaessigungAufnahme).Sum(x => x.BetragCent);
+        var ermaessigt = (await ErmaessigungsregelnAsync(Heute, abbruch)).Where(r => r.Art != Ermaessigungsart.Haertefall && r.Prozent > 0)
+            .Select(r => (r.Art, Posten: Rechnen(person with { ErmaessigungProzent = r.Prozent, ErmaessigungTeile = r.Teile })))
+            .Select(r => new Ermaessigungsauskunft(Anzeige.Text(r.Art), Jahresbetrag(r.Posten), Aufnahme(r.Posten)))
+            .Where(r => r.JahresbetragCent < Jahresbetrag(posten) || r.AufnahmegebuehrCent < Aufnahme(posten)).ToList();
+        var ids = gewaehlt.Select(e => e.EinheitId).ToList();
+        var namen = gewaehlt.ToDictionary(e => e.EinheitId, e => e.Name);
+        var jeTermin = (await db.Gueltig<Terminbeitrag>(Heute).Where(t => ids.Contains(t.EinheitId) && t.AbAlter <= alter).ToListAsync(abbruch))
+            .Select(t => new Terminauskunft(namen[t.EinheitId], t.BetragCent)).OrderBy(t => t.Einheit, StringComparer.CurrentCulture).ToList();
+        return new(posten.Where(p => p.Art is not Positionsart.Aufnahmegebuehr).Select(p => new Auskunftszeile(p.Text.Replace(", 12 Monate", "", StringComparison.Ordinal), p.BetragCent)).ToList(),
+            Jahresbetrag(posten), Aufnahme(posten), Anzeige.Text(ordnung.Zeitraum), ordnung.FamilieHoechstensCent, ermaessigt, jeTermin);
+    }
+
     private static Folgeschritt Trockenlauf => new("Trockenlauf ansehen", "/finanzen/beitragslauf", true);
 
     // ---- Angaben zur Person ----

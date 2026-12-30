@@ -59,7 +59,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 **Paket 3 – Beiträge, Kasse und Spenden**
 
 - ✅ 30.12.2026 Beiträge: rückwirkende Änderungen nach der Abrechnung als Differenz (FA-324).
-- Beitragsrechner im Online-Antrag (UC-310).
+- ✅ 30.12.2026 Beitragsrechner im Online-Antrag (UC-310).
 - Barkassen: Übergabe mit Gegenzeichnung, eigene Rechte für Kassenführende einer Abteilung (FA-308); Belege direkt beim Buchen fotografieren.
 - Verzicht auf Übungsleitervergütung als Aufwandsspende (steuerliche Prüfung siehe C).
 - Spenden: Sachspenden (FA-2103); Hinweis, wenn ein bestätigter Beitrag später zurückgeht; alle Bestätigungen eines Jahres auf einmal; Unterschrift als Bild.
