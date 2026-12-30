@@ -191,7 +191,7 @@ public static partial class Demodaten
         Nachricht(db, tag, eJugend, jonas, anna, kerstin, mats, weitereIds["Noah"]);
         Teilhabe(db, tag, feldschutz, derya, emir, inklusionsteam);
         Versammlungen(db, tag, verein, vorstand, jonas, ute, bernd);
-        Sommerfest(db, tag, verein, jonas, ute, anna, lena);
+        Sommerfest(db, tag, verein, jonas, ute, anna, lena, bernd, petra, nina, kerstin);
         Laeufe(db, tag, verein, jonas);
         Konzert(db, tag, verein, jonas, anna);
         Shop(db, tag, verein, bernd, anna, mats);
@@ -607,15 +607,22 @@ public static partial class Demodaten
     }
 
     /// <summary>Sommerfest in fünf Wochen: Anna leitet mit, ein Teil der Checkliste ist erledigt, eine Aufgabe überfällig, zwei liegen in Körben.</summary>
-    private static void Sommerfest(Datenbank db, DateOnly tag, Guid verein, Guid jonas, Guid ute, Guid anna, Guid lena)
+    private static void Sommerfest(Datenbank db, DateOnly tag, Guid verein, Guid jonas, Guid ute, Guid anna, Guid lena, Guid bernd, Guid petra, Guid nina, Guid kerstin)
     {
         var anlage = V(db, "Veranstaltung angelegt", Zeitpunkt(tag.AddDays(-50)), jonas);
+        // Derselbe Wochentag im vorigen Kalenderjahr, an welchem Tag die Demodaten auch beginnen
         var damals = tag.AddDays(36 - 364);
+        while (damals.Year >= tag.Year)
+        {
+            damals = damals.AddDays(-364);
+        }
+
         var vorjahr = V(db, "Veranstaltung angelegt", Zeitpunkt(damals.AddDays(-60)), jonas);
         var letztes = Neu(new Veranstaltung { EinheitId = verein, Name = $"Sommerfest {damals.Year}", Ort = "Vereinsheim", Datum = damals, Beginn = new(14, 0) }, vorjahr);
         var einsatz = Neu(new Schicht { VeranstaltungId = letztes.Id, Titel = "Aufbau und Grill", Beginn = new(12, 0), Ende = new(18, 0), Bedarf = 5 }, vorjahr);
         db.AddRange(letztes, einsatz);
-        db.AddRange(new[] { jonas, ute, anna, lena }.Select(p => Neu(new Schichtzusage { SchichtId = einsatz.Id, PersonId = p, GeleisteteMinuten = p == lena ? 180 : 360 }, vorjahr)));
+        // Nicht Jonas, Anna, Lena oder Ute: Ihre Stundenkonten des Vorjahres stehen bei den Pflichtstunden, diese Stunden kämen dort dazu
+        db.AddRange(new[] { kerstin, bernd, petra, nina }.Select(p => Neu(new Schichtzusage { SchichtId = einsatz.Id, PersonId = p, GeleisteteMinuten = p == nina ? 180 : 360 }, vorjahr)));
         var fest = Neu(new Veranstaltung { EinheitId = verein, Name = "Sommerfest", Ort = "Vereinsheim und Kunstrasenplatz", Datum = tag.AddDays(36), Beginn = new(14, 0), VorbildveranstaltungId = letztes.Id }, anlage);
         var spiele = Neu(new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Geselliges, Titel = "Spielenachmittag für alle", Beginn = new(14, 0), Ende = new(17, 0) }, anlage);
         var musik = Neu(new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Konzert, Titel = "Musik am Grill", Beginn = new(18, 0), Ende = new(22, 0), Ort = "Terrasse" }, anlage);
