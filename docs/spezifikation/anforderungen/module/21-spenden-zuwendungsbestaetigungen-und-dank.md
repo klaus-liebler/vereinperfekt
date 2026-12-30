@@ -27,7 +27,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2104 | ⏳ Dankesbrief-Vorlagen mit Platzhaltern, Briefkopf aus den Vereinsangaben, Unterschrift als Bild oder Signatur, Versand über Postausgang | Muss | 1 |
 | FA-2105 | ⏳ Mitgliedsbeiträge in Sammelbestätigung nur, wo steuerlich zulässig (je nach Zweck, z. B. nicht bei Sport ⚑ § 10b EStG) – Regel im Vereinsprofil | Muss | 1 |
 | FA-2106 | Elektronische Übermittlung von Zuwendungsbestätigungen an die Finanzverwaltung (ZEBRA/DIVA ⚑ Stand prüfen) als späterer Adapter | Kann | 3 |
-| FA-2107 | ⏳ Spenden-Einwilligungen (öffentliche Nennung, Kontakt) und Löschung nach Fristen | Muss | 1 |
+| FA-2107 | ✅ Spenden-Einwilligungen (öffentliche Nennung, Kontakt) und Löschung nach Fristen (30.12.2026): Zehn Jahre nach Ende des Jahres, in dem gespendet oder zuletzt bestätigt wurde, entfallen Name, Zweck und Nennung, das Doppel der Bestätigung und Belege zu Sachspenden; Betrag, Tag und Kampagne bleiben. Firmen bleiben genannt. Der Name im Kontoauszug gehört zur Buchführung und bleibt ⚑ prüfen. Ablauf wie FA-1803 | Muss | 1 |
 | FA-2108 | **Bestätigter Beitrag geht zurück** (30.12.2026) ✅ ⚑ prüfen: Wird ein Beitrag nach der Bestätigung zurückgebucht oder erstattet, steht die Bestätigung mit dem zu hohen Betrag in der Liste und auf „Heute“ der Kasse. Nach dem Zurücknehmen zieht die neue Bestätigung für dasselbe Jahr die Rückzahlung ab, auch wenn sie erst später kam | Muss | 1 |
 | FA-2109 | **Alle Bestätigungen eines Jahres auf einmal** (30.12.2026) ✅: offene anhaken und ausstellen, ausgestellte anhaken und in einer Datei drucken; wer keine Anschrift hat, bleibt mit Grund stehen | Muss | 1 |
 

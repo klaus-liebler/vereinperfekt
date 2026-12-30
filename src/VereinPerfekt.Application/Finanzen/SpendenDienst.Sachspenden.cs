@@ -340,7 +340,7 @@ public sealed partial class SpendenDienst
     {
         ArgumentNullException.ThrowIfNull(ids);
         (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
-        var dateien = await db.Q<Zuwendungsbestaetigung>().Where(z => ids.Contains(z.Id) && z.BeendetDurchId == null).OrderBy(z => z.Nummer).Select(z => z.Inhalt).ToListAsync(abbruch);
+        var dateien = await db.Q<Zuwendungsbestaetigung>().Where(z => ids.Contains(z.Id) && z.BeendetDurchId == null && z.Inhalt.Length > 0).OrderBy(z => z.Nummer).Select(z => z.Inhalt).ToListAsync(abbruch);
         return dateien.Count == 0 ? throw new FachlicherFehler("NICHTS_GEWAEHLT", "Bitte mindestens eine gültige Bestätigung anhaken.") : pdf.Zusammenfuegen("Zuwendungsbestätigungen", dateien);
     }
 }

@@ -4,6 +4,7 @@
 @inherits Aktionsseite
 @using VereinPerfekt.Application.Datenschutz
 @inject DatenschutzDienst Dienst
+@inject LoeschfristDienst Fristen
 
 @* Ehemalige anonymisieren und Auskünfte erteilen (FA-220, FA-221). *@
 <PageTitle>Datenschutz – VereinPerfekt</PageTitle>
@@ -42,6 +43,19 @@
             </Spalten>
         </Datentabelle>
     </Abschnitt>
+    <Abschnitt Titel="Geplantes Löschen" Hinweis="Diese Daten löscht VereinPerfekt nach ihrer Frist, aber erst 30 Tage nach einer Mail an die Geschäftsführung (ohne sie an den Vorstand). Die Fristen stehen im Vereinsprofil (⚑ rechtlich noch nicht geprüft).">
+        <Datentabelle Suchbar="false" Bezeichnung="Geplantes Löschen" Zeilen="plaene" Kennung="l">
+            <Spalten>
+                <Spalte Titel="Daten" Wert="p => Anzeige.Text(p.Art)" Haupt Filterbar="false" />
+                <Spalte Titel="Frist in Tagen" Kennung="frist" Wert="p => p.Tage" Zahl Filterbar="false" />
+                <Spalte Titel="Als Nächstes" Kennung="naechstes" Wert="p => Plan(p)" Filterbar="false" />
+                <Spalte Titel="Zuletzt gelöscht" Kennung="zuletzt" Wert="@(p => p.ZuletztAm is { } z ? $"{z:dd.MM.yyyy}, {Eintraege(p.ZuletztAnzahl)}" : null)" Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
+                    <button type="button" class="leise" aria-haspopup="dialog" aria-label="@($"{Anzeige.Text(p.Art)} zurückstellen")" data-coreperfect-oeffnet="loeschen-zurueckstellen" @onclick="() => plan = p">Zurückstellen</button>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </Abschnitt>
     <Abschnitt Titel="Ausgegebene Daten" Hinweis="Jede exportierte Liste und jede Datei mit Personendaten der letzten zwölf Monate: wer, wann, was. Die Dateien selbst bewahrt VereinPerfekt nicht auf.">
         <Datentabelle Bezeichnung="Ausgegebene Daten" Zeilen="ausgaben" Schluessel="x => x.Id" Kennung="a" Leer="Noch nichts ausgegeben.">
             <Spalten>
@@ -59,6 +73,13 @@
             <button type="submit">Zurückstellen</button>
         </form>
     </Dialogfenster>
+    <Dialogfenster Kennung="loeschen-zurueckstellen" Titel="Löschen zurückstellen" Erklaerung="@($"{(plan is null ? "" : Anzeige.Text(plan.Art))}: Bis zur Wiedervorlage wird nichts gelöscht, danach kündigt VereinPerfekt neu an.")">
+        <form @onsubmit="() => AusfuehrenAsync(() => Fristen.ZurueckstellenAsync(plan!.Art, wiedervorlage, grund))">
+            <label>Wiedervorlage <input type="date" @bind="wiedervorlage" required /></label>
+            <label>Grund <input type="text" @bind="grund" required placeholder="z. B. Prüfung durch das Finanzamt läuft" /></label>
+            <button type="submit">Zurückstellen</button>
+        </form>
+    </Dialogfenster>
 }
 
 @code {
@@ -67,6 +88,15 @@
     private DateOnly wiedervorlage = DateOnly.FromDateTime(DateTime.Today).AddYears(1);
     private string grund = string.Empty;
     private Ehemalige? ziel;
+    private IReadOnlyList<Loeschplan> plaene = [];
+    private Loeschplan? plan;
+
+    private static string Eintraege(int n) => n == 1 ? "1 Eintrag" : $"{n} Einträge";
+
+    private static string Plan(Loeschplan p) =>
+        p.ZurueckgestelltBis is { } bis ? $"zurückgestellt bis {bis:dd.MM.yyyy}: {p.Grund}"
+        : p.Termin is { } t ? $"löschen am {t:dd.MM.yyyy}: {Eintraege(p.Anzahl)}"
+        : "nichts fällig";
 
     private static string? Plan(Ehemalige e) =>
         e.ZurueckgestelltBis is { } bis ? $"zurückgestellt bis {bis:dd.MM.yyyy}: {e.Zurueckgestellt}"
@@ -80,5 +110,6 @@
     {
         liste = await Dienst.EhemaligeAsync();
         ausgaben = await Dienst.AusgabenAsync();
+        plaene = await Fristen.PlanAsync();
     }
 }

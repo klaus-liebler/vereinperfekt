@@ -58,7 +58,8 @@
                     Wer im Jahr ein- oder austritt, leistet nur den Anteil der Monate.</p>
             }
             @if (a.Regeln.Count > 1) { <p class="fussnote">Wer zu einem Bereich mit eigener Regel gehört, für den gilt sie statt der des Vereins, bei mehreren die mit den meisten Stunden.</p> }
-            @if (a.Regeln.Count == 0) { <p>Für @jahr sind keine Pflichtstunden festgelegt.</p> }
+            @if (a.Geloescht) { <p>Die Stunden von @jahr sind nach Ablauf der Aufbewahrungsfrist gelöscht.</p> }
+            else if (a.Regeln.Count == 0) { <p>Für @jahr sind keine Pflichtstunden festgelegt.</p> }
             @if (!a.DarfFuehren.Erlaubt) { <p class="fussnote">@a.DarfFuehren.Erklaerung</p> }
         </ChildContent>
     </Abschnitt>

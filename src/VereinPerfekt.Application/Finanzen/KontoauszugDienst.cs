@@ -306,7 +306,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var handzahlungen = ohneUmsatz[Zahlungsart.Ueberweisung].GroupBy(z => (z.ForderungId, Math.Abs(z.BetragCent)))
             .SelectMany(g => g.Where(z => Math.Sign(z.BetragCent) == Math.Sign(g.Sum(x => x.BetragCent))).OrderBy(z => z.Id).Take((int)(Math.Abs(g.Sum(x => x.BetragCent)) / g.Key.Item2)))
             .Select(z => new FreieZahlung(z.Id, z.ForderungId, z.BetragCent)).ToList();
-        var konten = await db.Q<SepaMandat>().Select(m => new { m.Iban, Person = m.PersonId })
+        var konten = await db.Q<SepaMandat>().Where(m => m.Iban != "").Select(m => new { m.Iban, Person = m.PersonId })
             .Union(from z in aktiv
                    join u in db.Q<Kontoumsatz>() on z.KontoumsatzId equals u.Id
                    join g in db.Q<Zahlung>() on z.ZahlungId equals g.Id

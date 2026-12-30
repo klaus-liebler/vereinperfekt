@@ -529,6 +529,11 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var posten = await EinzugspostenAsync(einzugId, abbruch);
+        if (posten.Exists(p => p.Mandat.Iban.Length == 0))
+        {
+            throw new FachlicherFehler("BANKDATEN_GELOESCHT", "Die Bankdaten zu diesem Einzug sind nach Ablauf der Frist gelöscht; die Datei lässt sich nicht mehr erzeugen.");
+        }
+
         return ($"lastschrift-{lauf.Ausfuehrung:yyyy-MM-dd}.xml", SepaDatei.Lastschrift(lauf.Id.ToString("N"), erstellt, lauf.Ausfuehrung, konto.Auftraggeber(),
             posten.Select(p => new Lastschriftposten(p.Id.ToString("N"), p.BetragCent, p.Mandat.Referenz, p.Mandat.UnterschriebenAm, p.Erst,
                 p.Mandat.Kontoinhaber, p.Mandat.Iban, p.Mandat.Bic, Verwendungszweck(p.Nummer))).ToList()));

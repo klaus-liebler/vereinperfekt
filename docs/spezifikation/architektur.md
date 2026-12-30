@@ -86,7 +86,9 @@ Konzepte und sinnvolle Abstraktionen prüfen und Befunde vorlegen.
 - **Postausgang:** Push-Einträge verweisen nur auf das `Pushabo` (Person und Gerätename folgen daraus); Mails halten Adresse und Text als
   Nachweis fest, was wohin ging.
 - **Aufbewahrungsfristen** stehen bitemporal als eine Zeile je `Aufbewahrungsart` (Kaderdaten, Fundsachen, Wertsachen, Nachrichten, Rundschreiben, Stimmzettel und weitere); fehlt eine, gilt die
-  Vorgabe.
+  Vorgabe. Arten aus `Aufbewahrungsfristen.MitAnkuendigung` löscht `LoeschfristDienst` erst nach Ankündigung: `Loeschschritt` (Ereignis je Datenart: angekündigt,
+  zurückgestellt oder gelöscht) hält `Termin`, `Grenze` (nur, was davor liegt) und `Anzahl` fest. Gelöschte Spender stehen als `SpenderGeloeschtDurchId` an `Spende` und
+  `Sachspende`; dort ist immer genau eines gesetzt: Person, Organisation oder dieser Vermerk.
 - Bewusst flach: `Mitgliedsantrag` (unveränderlicher Beleg dessen, was eingereicht wurde), `Kaderbestaetigung.Eintraege` und
   `BestaetigtVon` (Beleg, was ein Gastverein bestätigt hat).
 

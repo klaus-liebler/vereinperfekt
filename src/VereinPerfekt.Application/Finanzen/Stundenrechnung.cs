@@ -20,8 +20,9 @@ public sealed record Stundenkonto(Guid PersonId, int Soll, int Geleistet, int Fe
 /// <param name="Eigene">Regeln einzelner Abteilungen und Gruppen. Ohne jede Regel gibt es kein Soll.</param>
 /// <param name="Konten">Wer ein Soll hat oder geholfen hat.</param>
 /// <param name="OhneAlter">Mitglieder ohne Geburtsdatum, für die sich kein Soll rechnen lässt.</param>
+/// <param name="Geloescht">Die Stunden des Jahres sind nach der Frist gelöscht; es gibt nichts mehr zu rechnen.</param>
 /// <param name="Unbestaetigt">Wen eine vergangene Schicht betrifft, deren Zeit noch niemand bestätigt hat.</param>
-internal sealed record Stundenjahr(Pflichtstundenregel? Regel, IReadOnlyList<Pflichtstundenregel> Eigene, IReadOnlyDictionary<Guid, Stundenkonto> Konten, IReadOnlyList<Guid> OhneAlter, IReadOnlySet<Guid> Unbestaetigt)
+internal sealed record Stundenjahr(Pflichtstundenregel? Regel, IReadOnlyList<Pflichtstundenregel> Eigene, IReadOnlyDictionary<Guid, Stundenkonto> Konten, IReadOnlyList<Guid> OhneAlter, IReadOnlySet<Guid> Unbestaetigt, bool Geloescht = false)
 {
     public bool HatRegel => Regel is not null || Eigene.Count > 0;
 }
@@ -34,6 +35,11 @@ internal static class Stundenrechnung
     public static async Task<Stundenjahr> RechnenAsync(Datenbank db, int jahr, DateOnly heute, CancellationToken abbruch)
     {
         DateOnly von = new(jahr, 1, 1), ende = new(jahr + 1, 1, 1);
+        if (await db.Q<Loeschschritt>().AnyAsync(l => l.Art == Aufbewahrungsart.Arbeitseinsaetze && l.Stand == Loeschstand.Geloescht && l.Grenze >= ende, abbruch))
+        {
+            return new(null, [], new Dictionary<Guid, Stundenkonto>(), [], new HashSet<Guid>(), Geloescht: true);
+        }
+
         var regeln = await db.Gueltig<Pflichtstundenregel>(von).AsNoTracking().ToListAsync(abbruch);
         var verein = await db.Gueltig<Einheitsangaben>(von).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch) ?? Guid.Empty;
         var regel = regeln.FirstOrDefault(r => r.EinheitId == verein);

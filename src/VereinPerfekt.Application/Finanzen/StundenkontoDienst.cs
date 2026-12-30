@@ -22,8 +22,9 @@ public sealed record Stundenregel(string? Bereich, Pflichtstundenregel Regel, IR
 
 /// <param name="Konten">Nur für die Kasse, nach Namen sortiert und ohne Rangfolge; für andere leer.</param>
 /// <param name="Regeln">Zuerst die des Vereins, dann die der Abteilungen und Gruppen.</param>
+/// <param name="Geloescht">Die Stunden des Jahres sind nach der Frist gelöscht.</param>
 /// <param name="Bereiche">Wofür sich eine eigene Regel festlegen lässt.</param>
-public sealed record Stundenuebersicht(IReadOnlyList<Stundenregel> Regeln, IReadOnlyList<Stundenzeile> Konten, Freigabe DarfFuehren, IReadOnlyList<Einheitsangaben> Bereiche)
+public sealed record Stundenuebersicht(IReadOnlyList<Stundenregel> Regeln, IReadOnlyList<Stundenzeile> Konten, Freigabe DarfFuehren, IReadOnlyList<Einheitsangaben> Bereiche, bool Geloescht = false)
 {
     /// <summary>Fehlende Stunden kosten irgendwo etwas.</summary>
     public bool MitErsatz => Regeln.Any(r => r.Regel.ErsatzCentJeStunde > 0);
@@ -65,7 +66,7 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var stand = await Stundenrechnung.RechnenAsync(db, jahr, Heute, abbruch);
         var bereiche = await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().Where(e => e.Art != Einheitsart.Verein && e.Art != Einheitsart.Gremium).ToListAsync(abbruch);
         return new(await RegelnAsync(stand.Eigene.Prepend(stand.Regel).OfType<Pflichtstundenregel>(), von, abbruch), fuehren.Erlaubt ? await ZeilenAsync(stand.Konten.Values, abbruch) : [], fuehren,
-            [.. bereiche.OrderBy(e => e.Name, StringComparer.CurrentCulture)]);
+            [.. bereiche.OrderBy(e => e.Name, StringComparer.CurrentCulture)], stand.Geloescht);
     }
 
     private async Task<IReadOnlyList<Stundenregel>> RegelnAsync(IEnumerable<Pflichtstundenregel> regeln, DateOnly tag, CancellationToken abbruch)

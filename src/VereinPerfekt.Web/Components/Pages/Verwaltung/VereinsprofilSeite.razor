@@ -47,6 +47,10 @@
                 <dt>Ausleihen, Raumreservierungen und Fotos von Mängeln löschen</dt><dd>@profil.Fristen.Ausleihen Tage danach</dd>
                 <dt>Mitgliedsanträge kürzen</dt><dd>@profil.Fristen.Antraege Tage nach der Entscheidung: abgelehnte ganz löschen, bei angenommenen Anschrift, Kontakt und Angaben zur Unterstützung</dd>
                 <dt>Ehemalige anonymisieren</dt><dd>@profil.Fristen.Ehemalige Tage nach dem Austritt, nach 30 Tagen Ankündigung; solange die Buchführung bleiben muss, nur einschränken</dd>
+                @foreach (var x in Aufbewahrungsfristen.MitAnkuendigung)
+                {
+                    <dt>@Anzeige.Text(x) löschen</dt><dd>@profil.Fristen.Tage(x) Tage @Ab(x), nach 30 Tagen Ankündigung (⚑ prüfen)</dd>
+                }
             </dl>
             @if (freigabe is { Erlaubt: true })
             {
@@ -142,8 +146,13 @@
                     <label>Ehemalige Mitglieder anonymisieren, nach dem Austritt <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristEhemalige" /></label>
                     <label>Rundschreiben samt Bildern, nach dem Versand <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristRundschreiben" /></label>
                     <label>Stimmzettel geheimer Abstimmungen am Handy, nach dem Ende <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristStimmzettel" /></label>
-                    <p class="fussnote">Vorgabe: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten, @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe, @Aufbewahrungsfristen.Vorgabe.Anwesenheit, @Aufbewahrungsfristen.Vorgabe.Gaeste, @Aufbewahrungsfristen.Vorgabe.Bestellungen, @Aufbewahrungsfristen.Vorgabe.Ausleihen, @Aufbewahrungsfristen.Vorgabe.Antraege, @Aufbewahrungsfristen.Vorgabe.Ehemalige, @Aufbewahrungsfristen.Vorgabe.Rundschreiben und @Aufbewahrungsfristen.Vorgabe.Stimmzettel Tage.
-                        Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten, Rundschreiben, Protokolle, Anwesenheiten, Gäste, Laufanmeldungen, Kartenkäufe und Stimmzettel beim nächsten täglichen Lauf endgültig.</p>
+                    @foreach (var x in Aufbewahrungsfristen.MitAnkuendigung)
+                    {
+                        var spanne = Aufbewahrungsfristen.Spanne(x);
+                        <label>@Anzeige.Text(x), @Ab(x) (Vorgabe @Aufbewahrungsfristen.Vorgabe.Tage(x)) <input type="number" min="@spanne.Von" max="@spanne.Bis" @bind="weitere[x]" /></label>
+                    }
+                    <p class="fussnote">Vorgabe der oberen Fristen: @Aufbewahrungsfristen.Vorgabe.Kaderdaten, @Aufbewahrungsfristen.Vorgabe.Fundsachen, @Aufbewahrungsfristen.Vorgabe.Wertsachen, @Aufbewahrungsfristen.Vorgabe.Nachrichten, @Aufbewahrungsfristen.Vorgabe.Teilhabezugriffe, @Aufbewahrungsfristen.Vorgabe.Anwesenheit, @Aufbewahrungsfristen.Vorgabe.Gaeste, @Aufbewahrungsfristen.Vorgabe.Bestellungen, @Aufbewahrungsfristen.Vorgabe.Ausleihen, @Aufbewahrungsfristen.Vorgabe.Antraege, @Aufbewahrungsfristen.Vorgabe.Ehemalige, @Aufbewahrungsfristen.Vorgabe.Rundschreiben und @Aufbewahrungsfristen.Vorgabe.Stimmzettel Tage.
+                        Eine kürzere Frist löscht ältere Kaderdaten, Nachrichten, Rundschreiben, Protokolle, Anwesenheiten, Gäste, Laufanmeldungen, Kartenkäufe und Stimmzettel beim nächsten täglichen Lauf endgültig. Fristen mit Vorgabe in der Zeile löschen erst nach 30 Tagen Ankündigung.</p>
                 </fieldset>
                 <label>gilt ab <input type="date" @bind="ab" /></label>
                 @if (fehler is not null)
@@ -168,6 +177,7 @@
     private int? kilometersatz, ablageGrenze;
     private VereinPerfekt.Domain.Fundbuero.Fundverbleib fundverbleib;
     private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel;
+    private readonly Dictionary<Aufbewahrungsart, int> weitere = Aufbewahrungsfristen.MitAnkuendigung.ToDictionary(x => x, Aufbewahrungsfristen.Vorgabe.Tage);
     private bool turniere;
     private DateOnly ab;
     private string? fehler;
@@ -206,7 +216,20 @@
         ablageGrenze = profil.AblageGrenzeMb;
         land = profil.Land;
         (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel) = profil.Fristen;
+        foreach (var x in Aufbewahrungsfristen.MitAnkuendigung)
+        {
+            weitere[x] = profil.Fristen.Tage(x);
+        }
     }
+
+    private static string Ab(Aufbewahrungsart art) => art switch
+    {
+        Aufbewahrungsart.SepaMandate => "nach dem Ende",
+        Aufbewahrungsart.Spenderdaten or Aufbewahrungsart.Arbeitseinsaetze => "nach Ende des Jahres",
+        Aufbewahrungsart.Einzelturniere => "nach dem Turnier",
+        Aufbewahrungsart.Besetzungen => "nach dem Beenden oder dem Austritt",
+        _ => "danach",
+    };
 
     private async Task ZeichenAsync(Func<Task<NaechsteSchritte>> aktion)
     {
@@ -255,7 +278,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), land, selbstantwortAb, nachfragenAb, gutscheinJahre, fundwert is { } fw ? (int)Math.Clamp(Math.Round(fw * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, fundverbleib, kilometersatz, ablageGrenze);
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, weitere.Aggregate(new Aufbewahrungsfristen(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), (f, x) => f.Mit(x.Key, x.Value)), land, selbstantwortAb, nachfragenAb, gutscheinJahre, fundwert is { } fw ? (int)Math.Clamp(Math.Round(fw * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, fundverbleib, kilometersatz, ablageGrenze);
             await LadenAsync();
         }
         catch (FachlicherFehler f)

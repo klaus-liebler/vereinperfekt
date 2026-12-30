@@ -525,6 +525,11 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var stand = await Stundenrechnung.RechnenAsync(db, jahr, Heute, abbruch);
+        if (stand.Geloescht)
+        {
+            throw new FachlicherFehler("STUNDEN_GELOESCHT", $"Die Stunden von {jahr} sind nach Ablauf der Frist gelöscht und lassen sich nicht mehr abrechnen.");
+        }
+
         if (!stand.HatRegel)
         {
             throw new FachlicherFehler("KEINE_REGEL", $"Für {jahr} sind keine Pflichtstunden festgelegt.");

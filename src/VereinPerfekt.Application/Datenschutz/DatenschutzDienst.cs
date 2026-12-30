@@ -166,7 +166,8 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             new("Wie lange", Fett: true),
             new($"Solange du Mitglied bist. Danach löschen wir, was wir nicht mehr brauchen; Buchführung und Spenden bewahren wir {SteuerlicheJahre} Jahre ab Jahresende auf. " +
                 $"Eigene Fristen: Anwesenheit {fristen.Anwesenheit} Tage, Gruppennachrichten {fristen.Nachrichten} Tage, Ausleihen und Reservierungen {fristen.Ausleihen} Tage, " +
-                $"Kader von Gastvereinen {fristen.Kaderdaten} Tage nach dem Turnier."),
+                $"Kader von Gastvereinen {fristen.Kaderdaten} Tage nach dem Turnier, Bankdaten {fristen.SepaMandate} Tage nach dem Ende des Lastschriftmandats, " +
+                $"Arbeitseinsätze {fristen.Arbeitseinsaetze} Tage nach Ende des Jahres, frühere Rollen und Besetzung {fristen.Besetzungen} Tage."),
             new("Woher die Daten stammen", Fett: true),
             new("Von dir selbst, bei Kindern von den Eltern, aus dem Aufnahmeantrag und aus dem Vereinsbetrieb (Anwesenheit, Ergebnisse, Zahlungen)."),
             new("Deine Rechte", Fett: true),
@@ -394,7 +395,9 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
                 zeilen.Add($"- {e.Name}{(e.Nummer is { } n ? $" (Nr. {n})" : "")}, ausgetreten {e.Ausgetreten:dd.MM.yyyy}: {(e.Vorhaben == Datenschutzart.Anonymisiert ? "anonymisieren" : "einschränken")} am {termin:dd.MM.yyyy}");
             }
 
-            await LeitungBenachrichtigenAsync(vorgang, zeilen, abbruch);
+            await LeitungBenachrichtigenAsync(vorgang, $"Datenschutz: {zeilen.Count} ehemalige Mitglieder werden anonymisiert",
+                $"In {Vorlauf} Tagen anonymisiert VereinPerfekt diese ehemaligen Mitglieder bzw. schränkt sie ein:\n\n{string.Join("\n", zeilen)}\n\n"
+                + "Wer bleiben soll (z. B. Ehrenmitglied, offene Sache), lässt sich unter Verwaltung → Datenschutz mit Grund zurückstellen.", abbruch);
             await db.SaveChangesAsync(abbruch);
         }
 
@@ -450,16 +453,14 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
     }
 
     /// <summary>Mail an die Geschäftsführung, ohne sie an den Vorstand.</summary>
-    private async Task LeitungBenachrichtigenAsync(Vorgang vorgang, List<string> zeilen, CancellationToken abbruch)
+    internal async Task LeitungBenachrichtigenAsync(Vorgang vorgang, string betreff, string text, CancellationToken abbruch)
     {
         var funktionen = await db.Gueltig<Funktion>(Heute).Where(f => f.Rolle == Rolle.Geschaeftsfuehrung || f.Rolle == Rolle.Vorstand).Select(f => new { f.PersonId, f.Rolle }).ToListAsync(abbruch);
         var an = funktionen.Any(f => f.Rolle == Rolle.Geschaeftsfuehrung) ? funktionen.Where(f => f.Rolle == Rolle.Geschaeftsfuehrung) : funktionen;
         var adressen = await postausgang.MailadressenAsync([.. an.Select(f => f.PersonId).Distinct()], abbruch);
-        var text = $"In {Vorlauf} Tagen anonymisiert VereinPerfekt diese ehemaligen Mitglieder bzw. schränkt sie ein:\n\n{string.Join("\n", zeilen)}\n\n"
-                   + "Wer bleiben soll (z. B. Ehrenmitglied, offene Sache), lässt sich unter Verwaltung → Datenschutz mit Grund zurückstellen.";
         foreach (var (person, adresse) in adressen)
         {
-            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, adresse, $"Datenschutz: {zeilen.Count} ehemalige Mitglieder werden anonymisiert", text, "Datenschutz");
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, adresse, betreff, text, "Datenschutz");
         }
     }
 

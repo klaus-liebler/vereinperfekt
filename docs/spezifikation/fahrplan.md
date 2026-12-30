@@ -107,7 +107,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 **Paket 8 – Automatiken und Löschfristen** (zuletzt, weil die Mandantenfähigkeit dieselben Hintergrunddienste ändert)
 
 - ✅ 30.12.2026 Erinnern: Umlauf vor Ablauf der Frist, Ablauf von Nachweisen für Ermäßigungen, fehlende Pflichtstunden im Herbst, Auswärtsfahrt am Vortag.
-- Löschen (Dauer jeweils siehe C und D): SEPA-Mandate, alte Spenderdaten (FA-2107), Namen nach Einzelturnieren, Besetzung Ausgetretener (FA-1803), Gutschriften und
+- ✅ 30.12.2026 Löschen nach Ankündigung (Dauer jeweils siehe C und D): SEPA-Mandate, alte Spenderdaten (FA-2107), Namen nach Einzelturnieren, Besetzung Ausgetretener (FA-1803), Gutschriften und
   Befreiungen der Pflichtstunden, alte Zusagen und Nachweise der Arbeitseinsätze, Protokoll der eigenen Auswertungen (`Auswertungslauf`).
 
 **Zurückgestellt oder von außen abhängig, jetzt nicht im Bau**
@@ -171,7 +171,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 Alles ⚑.
 
 - Buchhaltung: Kategorien und Jahresübersicht (Durchlaufende Posten, Kleinunternehmer, Umsatzsteuer, Freigrenzen); Aufbewahrung und Verfahrensdokumentation nach GoBD; TSE und Belegpflicht.
-- Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster, Aufbewahrung des Doppels, Löschen alter Spenderdaten (FA-2107); Sachspenden: Muster, Wertermittlung, keine Buchung; eingesetzte Unterschrift und Anzeige beim Finanzamt (R 10b.1 EStR); Beitragsrückzahlung nach der Bestätigung (FA-2108).
+- Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster, Aufbewahrung des Doppels, Löschen alter Spenderdaten zehn Jahre ab Jahresende (FA-2107), der Name im Kontoauszug bleibt; Arbeitseinsätze und Gutschriften drei Jahre ab Jahresende; Sachspenden: Muster, Wertermittlung, keine Buchung; eingesetzte Unterschrift und Anzeige beim Finanzamt (R 10b.1 EStR); Beitragsrückzahlung nach der Bestätigung (FA-2108).
 - Verzicht auf Auslagen oder Vergütung als Aufwandsspende: Frist ab Kauf bzw. ab Ende des Abrechnungsmonats, Anrechnung auf den Freibetrag im Jahr des Verzichts, Angabe „Verzicht auf Erstattung von Aufwendungen“ auch bei Vergütung, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung.
 - Steuerlicher Bereich von Startgeldern (Läufe und Turniere), Ersatzbetrag der Pflichtstunden (gebucht im ideellen Bereich, nicht in Zuwendungsbestätigungen), Beitrag je Termin.
 - Gebühren von Zahlungsanbieter und Kartengerät: steuerlicher Bereich; Zahlung vor und Auszahlung nach dem Jahreswechsel (heute zählt der Tag der Zahlung, FA-322).
@@ -187,7 +187,8 @@ Alles ⚑.
 
 - Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Unterschrift auf dem Bildschirm unter Protokollen (FA-1205), Rücktritt und Nachwahl (FA-1212), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen, darunter wie weit rückwirkend nachberechnet werden darf (FA-324, heute bis zum Beginn des Vorjahres).
 - Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
-  Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät; Dateien mit Personendaten über Links nach außen (FA-1806).
+  Mandate (Bankdaten 425 Tage nach Ende oder letztem Einzug), Namen nach dem Einzelturnier (365), Besetzung nach Ende oder Austritt (365), Arbeitseinsätze und Befreiungen
+  (drei Jahre ab Jahresende), Protokoll der Auswertungen (365), Betreff und Text der Erinnerung an Nachweise für Ermäßigungen, Ablage der Hinweise auf dem Gerät; Dateien mit Personendaten über Links nach außen (FA-1806).
 - Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop, auch bei Versand; Verjährung und Befristung von Gutscheinen (heute drei Jahre bis zum Jahresende); Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.
 - Auswärtsfahrten: Wortlaut der Einwilligungen in Mitfahrt und Übernachtung, ob ein Elternteil genügt, Haftung und Versicherung bei Fahrten im Privat-Pkw (UC-1004).
 - Fundbüro: Wertgrenze 10 € für die Abgabe an das städtische Fundbüro (§ 965 BGB, FA-2004), Spenden oder Entsorgen nach 90 Tagen, Fotos auf dem Monitor.

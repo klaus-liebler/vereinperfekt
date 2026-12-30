@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using CorePerfect.Kalender;
@@ -101,6 +102,30 @@ public enum Aufbewahrungsart
 
     /// <summary>Stimmzettel geheimer Abstimmungen am Handy samt Nummern und Vermerken: Löschung so viele Tage nach dem Ende, bis dahin lässt sich nachzählen (FA-1202).</summary>
     Stimmzettel,
+
+    /// <summary>Beendete oder verfallene SEPA-Mandate: Kontoinhaber und IBAN so viele Tage nach dem Ende bzw. dem letzten Einzug.</summary>
+    [Description("Bankdaten beendeter SEPA-Mandate")]
+    SepaMandate,
+
+    /// <summary>Wer gespendet hat und die Doppel der Zuwendungsbestätigungen, so viele Tage nach Ende des Jahres; der Betrag bleibt (FA-2107).</summary>
+    [Description("Spenderdaten und Doppel der Zuwendungsbestätigungen")]
+    Spenderdaten,
+
+    /// <summary>Namen aus Einzelturnieren ohne Einwilligung, so viele Tage nach dem Turnier; es bleibt die Startnummer.</summary>
+    [Description("Namen in Einzelturnieren ohne Einwilligung")]
+    Einzelturniere,
+
+    /// <summary>Rollen und Besetzung, so viele Tage nach dem Beenden oder dem Austritt (FA-1803).</summary>
+    [Description("Frühere Besetzung")]
+    Besetzungen,
+
+    /// <summary>Zugesagte Schichten, Gutschriften, Befreiungen und abgelaufene Nachweise, so viele Tage nach Ende des Jahres.</summary>
+    [Description("Arbeitseinsätze, Gutschriften, Befreiungen und abgelaufene Nachweise")]
+    Arbeitseinsaetze,
+
+    /// <summary>Wer welche Auswertung gerechnet hat, so viele Tage danach; die Prüfung auf Rückschlüsse braucht die letzten 90 Tage.</summary>
+    [Description("Protokoll der Auswertungen")]
+    Auswertungen,
 }
 
 /// <summary>
@@ -137,13 +162,55 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
 {
     public const int Hoechstens = 730;
 
+    /// <summary>Bankdaten beendeter SEPA-Mandate: 14 Monate, länger als die 13 Monate für die Rückgabe einer nicht erlaubten Lastschrift ⚑ prüfen.</summary>
+    public int SepaMandate { get; init; } = 425;
+
+    /// <summary>Spenderdaten: zehn Jahre ab Jahresende ⚑ prüfen.</summary>
+    public int Spenderdaten { get; init; } = 3653;
+
+    public int Einzelturniere { get; init; } = 365;
+
+    public int Besetzungen { get; init; } = 365;
+
+    /// <summary>Arbeitseinsätze und Pflichtstunden: drei Jahre ab Jahresende, solange lassen sich Ersatzbeträge fordern ⚑ prüfen.</summary>
+    public int Arbeitseinsaetze { get; init; } = 1096;
+
+    public int Auswertungen { get; init; } = 365;
+
+    /// <summary>Datenarten, die erst nach Ankündigung gelöscht werden und sich zurückstellen lassen.</summary>
+    public static IReadOnlyList<Aufbewahrungsart> MitAnkuendigung { get; } =
+        [Aufbewahrungsart.SepaMandate, Aufbewahrungsart.Spenderdaten, Aufbewahrungsart.Einzelturniere, Aufbewahrungsart.Besetzungen, Aufbewahrungsart.Arbeitseinsaetze, Aufbewahrungsart.Auswertungen];
+
+    /// <summary>Kürzeste und längste Frist, die sich einstellen lässt.</summary>
+    public static (int Von, int Bis) Spanne(Aufbewahrungsart art) => art switch
+    {
+        Aufbewahrungsart.SepaMandate => (396, 3653),
+        Aufbewahrungsart.Spenderdaten => (3653, 7305),
+        Aufbewahrungsart.Arbeitseinsaetze => (366, 3653),
+        Aufbewahrungsart.Besetzungen or Aufbewahrungsart.Einzelturniere => (1, 3653),
+        Aufbewahrungsart.Auswertungen => (90, Hoechstens),
+        _ => (1, Hoechstens),
+    };
+
+    /// <summary>Setzt eine der Fristen <see cref="MitAnkuendigung"/>.</summary>
+    public Aufbewahrungsfristen Mit(Aufbewahrungsart art, int tage) => art switch
+    {
+        Aufbewahrungsart.SepaMandate => this with { SepaMandate = tage },
+        Aufbewahrungsart.Spenderdaten => this with { Spenderdaten = tage },
+        Aufbewahrungsart.Einzelturniere => this with { Einzelturniere = tage },
+        Aufbewahrungsart.Besetzungen => this with { Besetzungen = tage },
+        Aufbewahrungsart.Arbeitseinsaetze => this with { Arbeitseinsaetze = tage },
+        Aufbewahrungsart.Auswertungen => this with { Auswertungen = tage },
+        _ => throw new ArgumentOutOfRangeException(nameof(art)),
+    };
+
     public static Aufbewahrungsfristen Vorgabe { get; } = new(90, 90, 14, 365, 365, 365, 90, 90, 365, 90, 365);
 
     public static Aufbewahrungsfristen Aus(IEnumerable<Aufbewahrungsfrist> festgelegt)
     {
         ArgumentNullException.ThrowIfNull(festgelegt);
         var tage = festgelegt.ToDictionary(f => f.Art, f => f.Tage);
-        return new(tage.GetValueOrDefault(Aufbewahrungsart.Kaderdaten, Vorgabe.Kaderdaten), tage.GetValueOrDefault(Aufbewahrungsart.Fundsachen, Vorgabe.Fundsachen),
+        var fristen = new Aufbewahrungsfristen(tage.GetValueOrDefault(Aufbewahrungsart.Kaderdaten, Vorgabe.Kaderdaten), tage.GetValueOrDefault(Aufbewahrungsart.Fundsachen, Vorgabe.Fundsachen),
             tage.GetValueOrDefault(Aufbewahrungsart.Wertsachen, Vorgabe.Wertsachen), tage.GetValueOrDefault(Aufbewahrungsart.Nachrichten, Vorgabe.Nachrichten),
             tage.GetValueOrDefault(Aufbewahrungsart.Teilhabezugriffe, Vorgabe.Teilhabezugriffe),
             tage.GetValueOrDefault(Aufbewahrungsart.Anwesenheit, Vorgabe.Anwesenheit), tage.GetValueOrDefault(Aufbewahrungsart.Gaeste, Vorgabe.Gaeste),
@@ -151,6 +218,7 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
             tage.GetValueOrDefault(Aufbewahrungsart.Ausleihen, Vorgabe.Ausleihen), tage.GetValueOrDefault(Aufbewahrungsart.Antraege, Vorgabe.Antraege),
             tage.GetValueOrDefault(Aufbewahrungsart.Ehemalige, Vorgabe.Ehemalige),
             tage.GetValueOrDefault(Aufbewahrungsart.Rundschreiben, Vorgabe.Rundschreiben), tage.GetValueOrDefault(Aufbewahrungsart.Stimmzettel, Vorgabe.Stimmzettel));
+        return MitAnkuendigung.Where(tage.ContainsKey).Aggregate(fristen, (f, art) => f.Mit(art, tage[art]));
     }
 
     public int Tage(Aufbewahrungsart art) => art switch
@@ -168,6 +236,12 @@ public sealed record Aufbewahrungsfristen(int Kaderdaten, int Fundsachen, int We
         Aufbewahrungsart.Ehemalige => Ehemalige,
         Aufbewahrungsart.Rundschreiben => Rundschreiben,
         Aufbewahrungsart.Stimmzettel => Stimmzettel,
+        Aufbewahrungsart.SepaMandate => SepaMandate,
+        Aufbewahrungsart.Spenderdaten => Spenderdaten,
+        Aufbewahrungsart.Einzelturniere => Einzelturniere,
+        Aufbewahrungsart.Besetzungen => Besetzungen,
+        Aufbewahrungsart.Arbeitseinsaetze => Arbeitseinsaetze,
+        Aufbewahrungsart.Auswertungen => Auswertungen,
         _ => throw new ArgumentOutOfRangeException(nameof(art)),
     };
 }

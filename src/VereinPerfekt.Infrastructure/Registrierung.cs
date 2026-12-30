@@ -34,6 +34,7 @@ public static class Registrierung
         dienste.AddSingleton(TimeProvider.System);
         dienste.AddScoped<MitgliederDienst>();
         dienste.AddScoped<Application.Datenschutz.DatenschutzDienst>();
+        dienste.AddScoped<Application.Datenschutz.LoeschfristDienst>();
         dienste.AddScoped<Application.Datenschutz.Ausgabeprotokoll>();
         dienste.AddScoped<Application.Kern.Aenderungsprotokoll>();
         dienste.AddScoped<Application.Personen.NamenszusatzDienst>();

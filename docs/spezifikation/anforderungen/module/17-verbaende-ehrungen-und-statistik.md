@@ -37,4 +37,4 @@ nur mit Einwilligung, bei Kindern durch die Eltern; der Gruß geht an die Eltern
 Entschieden mit Empfehlung: „ohne Angabe“ zählt in der Meldung zu „divers“ ⚑. Altersgruppen der Auswertung nach der Einteilung der Sportverbände ⚑. Regeln werden nicht geändert, sondern entfernt und
 neu angelegt, damit frühere Ehrungen stimmen.
 
-Offen: Codes und Fristen je Verband ⚑; eigene Formate der Musikverbände, sobald ein Beispiel vorliegt; Import der XML-Datei beim Landessportbund ausprobieren; Löschfrist für das Protokoll der eigenen Auswertungen (`Auswertungslauf`) ⚑; weitere Kennzahlen, je mit Rechteprüfung.
+Offen: Codes und Fristen je Verband ⚑; eigene Formate der Musikverbände, sobald ein Beispiel vorliegt; Import der XML-Datei beim Landessportbund ausprobieren; weitere Kennzahlen, je mit Rechteprüfung.

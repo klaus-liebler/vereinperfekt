@@ -139,9 +139,10 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var f = fristen ?? vorgabe;
         foreach (var name in Enum.GetValues<Aufbewahrungsart>())
         {
-            if (f.Tage(name) is < 1 or > Aufbewahrungsfristen.Hoechstens)
+            var (von, bis) = Aufbewahrungsfristen.Spanne(name);
+            if (f.Tage(name) < von || f.Tage(name) > bis)
             {
-                throw new FachlicherFehler("FRIST_UNGUELTIG", $"{name}: Frist zwischen 1 und {Aufbewahrungsfristen.Hoechstens} Tagen angeben.");
+                throw new FachlicherFehler("FRIST_UNGUELTIG", $"{Anzeige.Text(name)}: Frist zwischen {von} und {bis} Tagen angeben.");
             }
         }
 

@@ -67,6 +67,11 @@ public class Spende : BeendbarerArbeitsdatensatz
 
     public Guid? OrganisationId { get; set; }
 
+    /// <summary>Nach der Frist gelöscht (FA-2107): Der Betrag bleibt, wer gespendet hat, steht nicht mehr da.</summary>
+    public Guid? SpenderGeloeschtDurchId { get; set; }
+
+    public Vorgang? SpenderGeloeschtDurch { get; set; }
+
     /// <summary>Wunsch der Spenderin oder des Spenders, z. B. „neue Tischtennisplatten“; leer = frei verwendbar.</summary>
     public string? Zweck { get; set; }
 
@@ -112,6 +117,11 @@ public class Sachspende : BeendbarerArbeitsdatensatz
     public Guid? SpenderPersonId { get; set; }
 
     public Guid? OrganisationId { get; set; }
+
+    /// <summary>Nach der Frist gelöscht (FA-2107): Der Betrag bleibt, wer gespendet hat, steht nicht mehr da.</summary>
+    public Guid? SpenderGeloeschtDurchId { get; set; }
+
+    public Vorgang? SpenderGeloeschtDurch { get; set; }
 
     /// <summary>Genaue Bezeichnung, z. B. „Tischtennisplatte Modell X“.</summary>
     public string Bezeichnung { get; set; } = string.Empty;

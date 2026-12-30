@@ -88,7 +88,7 @@ public sealed partial class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung
         var fruehere = (await (from s in db.Q<Spende>()
                                join b in db.Q<Buchung>() on s.BuchungId equals b.Id
                                join u in db.Q<Kontoumsatz>() on b.KontoumsatzId equals u.Id
-                               where s.BeendetDurchId == null && u.GegenIban != null && ibans.Contains(u.GegenIban)
+                               where s.BeendetDurchId == null && s.SpenderGeloeschtDurchId == null && u.GegenIban != null && ibans.Contains(u.GegenIban)
                                select new { u.GegenIban, b.Nummer, s.SpenderPersonId, s.OrganisationId }).ToListAsync(abbruch))
             .GroupBy(x => x.GegenIban!).ToDictionary(g => g.Key, g => g.MaxBy(x => x.Nummer) is { } x ? new Spender(x.SpenderPersonId, x.OrganisationId) : null);
         var nachName = new Dictionary<string, Spender>();
@@ -539,7 +539,7 @@ public sealed partial class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung
                          select p;
         var spenden = await (from s in db.Q<Spende>()
                              join b in db.Q<Buchung>() on s.BuchungId equals b.Id
-                             where s.BeendetDurchId == null && b.Tag >= von && b.Tag <= bis && !bestaetigt.Any(p => p.SpendeId == s.Id)
+                             where s.BeendetDurchId == null && s.SpenderGeloeschtDurchId == null && b.Tag >= von && b.Tag <= bis && !bestaetigt.Any(p => p.SpendeId == s.Id)
                              select new { Spende = s, b.Tag, b.BetragCent }).AsNoTracking().ToListAsync(abbruch);
         var liste = spenden.Select(s => new Zuwendung(Aus(s.Spende), s.Spende.Id, [], s.Tag, s.BetragCent, "Geldzuwendung", s.Spende.AusVerzicht)).ToList();
         if (await db.Gueltig<Gemeinnuetzigkeit>(Heute).AnyAsync(g => g.BeitraegeAbziehbar, abbruch))
@@ -591,7 +591,9 @@ public sealed partial class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung
     {
         (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
         var z = await db.Q<Zuwendungsbestaetigung>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, abbruch) ?? throw BestaetigungFehlt();
-        return ($"zuwendungsbestaetigung-z{z.Nummer}.pdf", z.Inhalt);
+        return z.Inhalt.Length == 0
+            ? throw new FachlicherFehler("DOPPEL_GELOESCHT", $"Das Doppel von Z{z.Nummer} ist nach Ablauf der Aufbewahrungsfrist gelöscht.")
+            : ($"zuwendungsbestaetigung-z{z.Nummer}.pdf", z.Inhalt);
     }
 
     /// <summary>Nur wenn das Original wieder da ist, sonst wäre dieselbe Spende zweimal bestätigt.</summary>
@@ -719,7 +721,7 @@ public sealed partial class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung
         var personen = await Zahlerregel.NamenAsync(db, Heute, spender.Select(s => s.PersonId).OfType<Guid>().ToList(), abbruch);
         var ids = spender.Select(s => s.OrganisationId).OfType<Guid>().ToList();
         var firmen = await db.Q<Organisation>().Where(o => ids.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Name, abbruch);
-        return spender.Distinct().ToDictionary(s => s, s => s.PersonId is { } p ? personen[p] : firmen[s.OrganisationId!.Value]);
+        return spender.Distinct().ToDictionary(s => s, s => s.PersonId is { } p ? personen[p] : s.OrganisationId is { } o ? firmen[o] : "Name nach Frist gelöscht");
     }
 
     /// <summary>„Vorname Nachname“ für Briefe.</summary>
