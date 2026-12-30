@@ -104,6 +104,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Menübereich „Veranstaltungen“ mit Veranstaltungen, Turniere, Auswärts und Ergebnisse (Klaus): Turnier und Auswärtsteilnahme sind Programmpunkte einer Veranstaltung.
 - ✅ 30.12.2026 Eine Seite „Ehrungen und Jahrestage“ (`/jahrestage`) mit Reitern für Ehrungen, Jubiläen und Geburtstage (Klaus).
 - ✅ 30.12.2026 „Ferien“ stehen im Menübereich „Verwaltung“ (`/verwaltung/ferien`, Klaus); eintragen darf weiter jede Leitung für ihre Gruppen.
+- ✅ 30.12.2026 Auswärtsturniere stehen auch in Liste und Kalender unter „Veranstaltungen“, mit Ausrichter und Marke „auswärts“ (Klaus).
 - ✅ 30.12.2026 Änderungsprotokoll: Leserecht für Abteilungsleitungen, nur ihre Personen; Suche und Filter in der Datenbank, keine Grenze mehr bei 2.000 Vorgängen (FA-216).
 - ✅ Alle Exporte mit Personendaten im Protokoll (FA-225): seit 21.12.2026 fertig, am 30.12.2026 alle Datei-Ausgaben nachgeprüft.
 - ✅ 30.12.2026 Zugangslink per Mail statt zum Kopieren (FA-228).

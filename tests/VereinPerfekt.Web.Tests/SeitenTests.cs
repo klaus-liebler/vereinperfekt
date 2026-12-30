@@ -32,6 +32,13 @@ public sealed class SeitenTests(Testvorlage vorlage) : IAsyncLifetime
         }
 
         datenbank = vorlage.Kopie();
+        await using (var quelle = Npgsql.NpgsqlDataSource.Create(datenbank))
+        {
+            // Die Vorlage hat ein festes Datum, die Anwendung die echte Uhr; „Auswärts“ zeigt nur Kommendes
+            await using var befehl = quelle.CreateCommand("""UPDATE "Veranstaltung" SET "Datum" = current_date + 20 WHERE "Name" = 'Auental-Cup E-Jugend'""");
+            (await befehl.ExecuteNonQueryAsync(Abbruch)).ShouldBe(1);
+        }
+
         var bauer = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = "VereinPerfekt.Web", ContentRootPath = Webordner(), EnvironmentName = "Production" });
         bauer.Logging.ClearProviders();
         bauer.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -84,6 +91,25 @@ public sealed class SeitenTests(Testvorlage vorlage) : IAsyncLifetime
         seite.Contains("Ferien eintragen", StringComparison.Ordinal).ShouldBe(traegtEin);
         (await SeiteAsync("regeltermin", kennung)).ShouldContain("href=\"verwaltung/ferien\"");
         (await SeiteAsync("regeltermin/belegung", kennung)).ShouldContain("href=\"verwaltung/ferien\"");
+    }
+
+    /// <summary>„Veranstaltungen“ zeigt genau die Auswärtsturniere, die dieselbe Person unter „Auswärts“ sieht.</summary>
+    [Theory]
+    [InlineData("jonas.brinkmann", true)]   // Trainer der Mannschaft
+    [InlineData("kerstin.overbeck", true)]   // Mutter eines Spielers
+    [InlineData("ute.hoffmann", true)]   // Leitung des Vereins
+    [InlineData("lena.kemper", false)]   // Trainerin einer anderen Gruppe
+    [InlineData("derya.yilmaz", false)]   // ohne Bezug
+    public async Task Auswaertsturniere_sieht_unter_Veranstaltungen_wer_sie_unter_Auswaerts_sieht(string kennung, bool sieht)
+    {
+        Assert.SkipUnless(vorlage.Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
+        static string[] Ziele(string seite) => [.. System.Text.RegularExpressions.Regex.Matches(seite, "href=\"(auswaerts/[0-9a-f-]{36})\"").Select(m => m.Groups[1].Value).Distinct().Order()];
+        var dort = Ziele(await SeiteAsync("auswaerts", kennung));
+        var hier = await SeiteAsync("veranstaltungen?t.ansicht=tabelle&t.enthaelt=ausw%C3%A4rts", kennung);
+        Ziele(hier).ShouldBe(dort);
+        (dort.Length > 0).ShouldBe(sieht);
+        hier.Contains("Auental-Cup", StringComparison.Ordinal).ShouldBe(sieht);
+        Ziele(await SeiteAsync("veranstaltungen?t.ansicht=tabelle&t.enthaelt=Versammlung", kennung)).ShouldBeEmpty();
     }
 
     /// <summary>Titel und Inhalt der Seite, ohne Menü.</summary>

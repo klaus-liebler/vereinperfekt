@@ -23,6 +23,9 @@ Protokoll; Modul 12). Catering, Helfer, Einladung und Kasse laufen einmal für d
 eine kleine Veranstaltung mit nur dem Programmpunkt Versammlung, ein Sommerfest eine ohne. Vorlagen (FA-1405) duplizieren die
 Programmpunkte samt Tagesordnungsgerüst, aber ohne Live-Daten (Anwesenheit, Stimmen, Protokolltext).
 
+**Auswärtsturniere in der Liste** (Klaus, 30.12.2026): Liste und Kalender zeigen auch die Turniere anderer Vereine, siehe [Modul 10](10-auswaertsturniere-und-fahrgemeinschaften.md). Alles andere
+(Absagen, Duplizieren, Checkliste, Vergleich mit dem Vorjahr, Budget, Auswertungen, Belegungsplan) gilt weiter nur für eigene Veranstaltungen.
+
 ## Checkliste: Punkte sind Aufgaben (20.12.2026)
 
 Ein Punkt der Checkliste ist eine **Aufgabe** (Modul 18) mit Bezug zur Veranstaltung oder zum Programmpunkt, kein eigener Begriff und

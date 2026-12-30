@@ -40,3 +40,5 @@ Einen Meldestand gibt es bisher nicht: `Meldeweg` ist nur ein Freitext, wie der 
     Daraus wird eine Auslage ohne Beleg mit Freigabe, Erstattung oder Verzicht als Spende. Den Satz legt das Vereinsprofil fest; ohne Satz gibt es keine Erstattung ⚑.
   - **Ausschreibung** (FA-1001, `AusschreibungsDienst`): bis zu drei PDF oder Fotos je 5 MB, lesbar für die Mannschaft und ihre Familien.
   - **Ergebnisse** (FA-1003): über [Modul 11](11-fremdergebnisse-schnittstellen-und-scraping.md), eingefügt oder von Hand.
+  - **Unter „Veranstaltungen“** (Klaus): Auswärtsturniere stehen auch dort in Liste und Kalender, mit der Marke „auswärts“, dem Ausrichter und dem Stand (Vorabanfrage, fester Termin, beendet).
+    Die Seite nimmt die Liste von `AuswaertsDienst`; jede Person sieht dort genau dieselben Turniere wie unter „Auswärts“. Der Name führt auf `/auswaerts/{id}`.

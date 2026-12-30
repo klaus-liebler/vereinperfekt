@@ -763,3 +763,6 @@ button.coreperfect-neu { background: var(--vp-grund); color: #fff; border-color:
 .monitor-fundbilder { display: flex; gap: 2vw; }
 .monitor-fundbilder img { height: 26vh; max-width: 30%; object-fit: contain; background: #fff; border-radius: 1vw; }
 .einschub .monitor-fundbilder img { height: 18vh; }
+
+/* Ersetzt am Handy eine breite Spalte, die dort wegfällt (Grenze wie .coreperfect-breit). */
+@media (min-width: 40.01rem) { .nur-schmal { display: none !important; } }

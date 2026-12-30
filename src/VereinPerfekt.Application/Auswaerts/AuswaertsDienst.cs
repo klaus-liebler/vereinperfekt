@@ -16,7 +16,15 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Auswaerts;
 
-public sealed record AuswaertsZeile(Guid Id, string Name, string Veranstalter, DateOnly Datum, string Mannschaft, bool Leitend, int Zusagen, int OffenBeiMir, bool Vorab = false, string? Ausfall = null);
+public sealed record AuswaertsZeile(Guid Id, string Name, string Veranstalter, DateOnly Datum, string Mannschaft, bool Leitend, int Zusagen, int OffenBeiMir, bool Vorab = false, string? Ausfall = null)
+{
+    public required string Ort { get; init; }
+
+    public TimeOnly? Beginn { get; init; }
+
+    /// <summary>„Vorabanfrage“, solange der Verein dem Veranstalter noch nicht zugesagt hat.</summary>
+    public string Stand => Ausfall is not null ? "beendet" : Vorab ? "Vorabanfrage" : "fester Termin";
+}
 
 /// <summary>Ein Kind bzw. eine Person der Mannschaft mit Rückmeldung und Kaderstatus.</summary>
 public sealed record Teilnehmerzeile(Guid PersonId, string Name, DateOnly? Geburtsdatum, Antwort? Antwort, string? Bemerkung, string? Von,
@@ -156,7 +164,8 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var antworten = await LetzteAntwortenAsync(a.Id, abbruch);
             var z = (await Einladungsziele.SpieleAsync(db, Heute, [a.Id], abbruch))[0];
             zeilen.Add(new AuswaertsZeile(a.Id, a.Name, a.Veranstalter, a.Datum, namen.GetValueOrDefault(a.EinheitId, "?"), leitend,
-                antworten.Values.Count(r => r.Antwort == Antwort.Zusage), z.Ausfall is null ? meine.Count(k => antworten.GetValueOrDefault(k)?.Antwort is null) : 0, z.Vorab && z.Ausfall is null, z.Ausfall));
+                antworten.Values.Count(r => r.Antwort == Antwort.Zusage), z.Ausfall is null ? meine.Count(k => antworten.GetValueOrDefault(k)?.Antwort is null) : 0, z.Vorab && z.Ausfall is null, z.Ausfall)
+                { Ort = a.Veranstaltung.Ort, Beginn = a.Veranstaltung.Beginn });
         }
 
         return zeilen;
