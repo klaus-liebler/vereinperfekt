@@ -41,18 +41,17 @@ internal static class Kartenbestand
         db.Q<Kartenpreis>().AsNoTracking().Where(p => p.KartenverkaufId == verkaufId && p.BeendetDurchId == null).OrderBy(p => p.Id).ToListAsync(abbruch);
 
     /// <summary>
-    /// Hält Plätze für eine Bestellung und fordert den Eintritt. Doppelt vergeben kann die Datenbank keinen Platz; die Prüfung hier nennt nur den Grund.
+    /// Hält Plätze für eine Bestellung; den Eintritt fordert der Aufrufer. Doppelt vergeben kann die Datenbank keinen Platz; die Prüfung hier nennt nur den Grund.
     /// </summary>
     /// <param name="db">Datenbank.</param>
     /// <param name="vorgang">Bestellung oder Verkauf.</param>
     /// <param name="bestellungId">Neue Bestellung.</param>
     /// <param name="k">Verkauf.</param>
-    /// <param name="faellig">Bis wann zu zahlen ist.</param>
     /// <param name="wuensche">Je Karte Platz und Preis.</param>
     /// <param name="gast">Regeln für Gäste: keine Freikarten, Begleitplätze nur mit Rollstuhlplatz. Die Kasse darf abweichen, sie sieht, wer kommt.</param>
     /// <param name="abbruch">Abbruch.</param>
-    /// <returns>Geforderter Betrag und die neuen Karten.</returns>
-    public static async Task<(long Cent, List<Karte> Karten)> HaltenAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, Kartenverkauf k, DateOnly faellig, IReadOnlyList<Kartenwunsch> wuensche, bool gast,
+    /// <returns>Was zu fordern ist und die neuen Karten.</returns>
+    public static async Task<(List<Forderungsposition> Positionen, List<Karte> Karten)> HaltenAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, Kartenverkauf k, IReadOnlyList<Kartenwunsch> wuensche, bool gast,
         CancellationToken abbruch)
     {
         var preise = (await PreiseAsync(db, k.Id, abbruch)).ToDictionary(p => p.Id);
@@ -89,7 +88,7 @@ internal static class Kartenbestand
         var karten = wuensche.Select((w, i) => new Karte { Id = Ids.Neu(vorgang.Zeitpunkt.AddMilliseconds(i)), BestellungId = bestellungId, KartenverkaufId = k.Id, KartenpreisId = w.PreisId, PlatzId = w.PlatzId }).ToList();
         karten.ForEach(x => x.AngelegtVon(vorgang));
         db.AddRange(karten);
-        return (await FordernAsync(db, vorgang, bestellungId, faellig, karten.Select(x => (x.Id, preise[x.KartenpreisId].BetragCent)), abbruch), karten);
+        return (karten.Select(x => Position(x.Id, preise[x.KartenpreisId].BetragCent)).ToList(), karten);
     }
 
     public static Task<bool> BelegtAsync(Datenbank db, Guid verkaufId, IReadOnlyCollection<Guid> plaetze, CancellationToken abbruch) =>
@@ -100,9 +99,21 @@ internal static class Kartenbestand
         k.Kontingent is { } kontingent ? kontingent - await db.Q<Karte>().CountAsync(x => x.KartenverkaufId == k.Id && x.BeendetDurchId == null, abbruch) : null;
 
     /// <summary>Kein Platz und keine Art im Beleg: Der Grund einer Ermäßigung geht die Buchhaltung nichts an.</summary>
-    private static Task<long> FordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, DateOnly faellig, IEnumerable<(Guid Karte, int Cent)> karten, CancellationToken abbruch) =>
-        BestellDienst.FordernAsync(db, vorgang, bestellungId, faellig,
-            karten.Select(x => new Forderungsposition { KarteId = x.Karte, Art = Positionsart.Eintritt, BetragCent = x.Cent, Text = "Eintrittskarte" }), abbruch);
+    public static Forderungsposition Position(Guid karte, int cent) => new() { KarteId = karte, Art = Positionsart.Eintritt, BetragCent = cent, Text = "Eintrittskarte" };
+
+    /// <summary>Geltende Forderungen, in denen Eintritt steht, vielleicht zusammen mit Ware.</summary>
+    public static async Task<List<Forderung>> ForderungenAsync(Datenbank db, Guid bestellung, CancellationToken abbruch)
+    {
+        var ids = (await PaareAsync(db, [bestellung], abbruch)).Select(p => p.Forderung).ToList();
+        return await db.Q<Forderung>().Where(f => ids.Contains(f.Id)).OrderBy(f => f.Nummer).ToListAsync(abbruch);
+    }
+
+    public static async Task<List<(Guid Bestellung, Guid Forderung)>> PaareAsync(Datenbank db, IReadOnlyCollection<Guid> bestellungen, CancellationToken abbruch) =>
+        (await Bestellgeld.Forderungen(db, bestellungen).Where(f => db.Q<Forderungsposition>().Any(p => p.ForderungId == f.Id && p.KarteId != null)).Select(f => new { f.Id, f.BestellungId }).ToListAsync(abbruch))
+        .Select(f => (f.BestellungId!.Value, f.Id)).ToList();
+
+    public static async Task<Dictionary<Guid, Geldstand>> GeldAsync(Datenbank db, IReadOnlyCollection<Guid> bestellungen, CancellationToken abbruch) =>
+        await Bestellgeld.StandAsync(db, await PaareAsync(db, bestellungen, abbruch), abbruch);
 
     /// <summary>Stellt gehaltene Karten aus: Erst jetzt gelten sie und haben einen Code.</summary>
     public static void Ausstellen(Vorgang vorgang, IEnumerable<Karte> karten)
@@ -119,39 +130,16 @@ internal static class Kartenbestand
     /// oder läuft gerade eine Zahlung, bleibt die Forderung stehen; erstattet wird bewusst (⚑ Regel der Rückgabe prüfen), nie von selbst.
     /// </summary>
     /// <returns>Ob schon Geld eingegangen oder unterwegs ist.</returns>
-    public static async Task<bool> BeendenAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, IReadOnlyCollection<Karte> karten, CancellationToken abbruch)
+    public static async Task<bool> BeendenAsync(Datenbank db, Vorgang vorgang, Bestellung b, IReadOnlyCollection<Karte> karten, CancellationToken abbruch)
     {
         foreach (var k in karten)
         {
             k.BeendetVon(vorgang);
         }
 
-        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-        var geld = (await Bestellgeld.StandAsync(db, [bestellungId], abbruch)).GetValueOrDefault(bestellungId);
-        if (geld is null)
-        {
-            return false;
-        }
-
-        if (geld.IstCent != 0 || geld.Laeuft)
-        {
-            return true;
-        }
-
-        await NeuFordernAsync(db, vorgang, bestellungId, [.. karten.Select(k => k.Id)], abbruch);
-        return false;
-    }
-
-    /// <summary>Storniert die Forderungen einer Bestellung und fordert den Eintritt für die Karten neu, die bleiben.</summary>
-    public static async Task NeuFordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, IReadOnlyCollection<Guid> ohne, CancellationToken abbruch)
-    {
-        var alte = await Bestellgeld.Forderungen(db, [bestellungId]).ToListAsync(abbruch);
-        alte.ForEach(f => BestellDienst.Stornieren(db, f.Id, vorgang));
-        var rest = await (from k in db.Q<Karte>()
-                          join p in db.Q<Kartenpreis>() on k.KartenpreisId equals p.Id
-                          where k.BestellungId == bestellungId && k.BeendetDurchId == null && !ohne.Contains(k.Id)
-                          select new { k.Id, p.BetragCent }).ToListAsync(abbruch);
-        await FordernAsync(db, vorgang, bestellungId, alte.Max(f => f.Faellig), rest.Select(r => (r.Id, r.BetragCent)), abbruch);
+        await Bestellgeld.SperrenAsync(db, b.Id, abbruch);
+        return (await GeldAsync(db, [b.Id], abbruch)).GetValueOrDefault(b.Id) is { } geld
+            && await Bestellgeld.AnpassenAsync(db, vorgang, b, await ForderungenAsync(db, b.Id, abbruch), geld, abbruch);
     }
 
     public static async Task<List<Kartenzeile>> ZeilenAsync(Datenbank db, IQueryable<Karte> karten, CancellationToken abbruch) =>

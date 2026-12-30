@@ -1,0 +1,89 @@
+@page "/shop/gutscheine"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+@inject GutscheinDienst Dienst
+
+@* Alle Gutscheine mit Restwert: verschenken, sperren, verlängern (UC-2509). *@
+<PageTitle>Gutscheine – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Gutscheine" Unterzeile="Vereinsshop und Eintrittskarten" Zurueck="shop/verwaltung" ZurueckText="Vereinsshop">
+    <Dialogfenster Knopf="Gutscheine verschenken" Neu>
+        <form class="formular" @onsubmit="VerschenkenAsync" @onsubmit:preventDefault>
+            <p>Für Tombola, Dank oder Ehrung. Verkauft werden Gutscheine als Artikel im Shop oder am Stand, damit das Geld gebucht wird.</p>
+            <label>Wert (Euro) <input type="number" min="1" max="1000" step="0.01" inputmode="decimal" class="schmal" required @bind="wert" /></label>
+            <label>Anzahl <input type="number" min="1" max="200" inputmode="numeric" class="schmal" required @bind="anzahl" /></label>
+            <label>Wofür? <input maxlength="200" required @bind="wofuer" placeholder="z. B. Tombola Sommerfest" /></label>
+            <button type="submit" class="knopf">Anlegen</button>
+        </form>
+    </Dialogfenster>
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+@if (liste is { } l)
+{
+    <p>Offen: <strong>@Geld.Text(l.Where(g => g.Offen).Sum(g => g.RestCent))</strong> auf @(l.Count(g => g.Offen) is 1 ? "einem Gutschein" : $"{l.Count(g => g.Offen)} Gutscheinen"), davon verkauft @Geld.Text(l.Where(g => g is { Offen: true, Verkauft: true }).Sum(g => g.RestCent)).</p>
+    <Datentabelle Bezeichnung="Gutscheine" Zeilen="l" Schluessel="g => g.Id" Kennung="t" Ausgabename="Gutscheine" Leer="Noch keine Gutscheine." Platzhalter="Code, Anlass">
+        <Spalten>
+            <Spalte Titel="Code" Wert="g => g.Code" Haupt Vertraulich Context="g"><code>@g.Code</code></Spalte>
+            <Spalte Titel="Stand" Wert="g => g.Stand" Context="g"><span class="status @(g.Offen ? "ok" : "")">@g.Stand</span></Spalte>
+            <Spalte Titel="Wert" Wert="g => g.NennwertCent / 100m" Text="g => Geld.Text(g.NennwertCent)" Zahl Filterbar="false" />
+            <Spalte Titel="Rest" Wert="g => g.RestCent / 100m" Text="g => Geld.Text(g.RestCent)" Zahl Filterbar="false" />
+            <Spalte Titel="Gültig bis" Kennung="bis" Wert="g => g.GueltigBis" />
+            <Spalte Titel="Art" Wert="@(g => g.Verkauft ? "verkauft" : "verschenkt")" Breit />
+            <Spalte Titel="Ausgegeben" Kennung="am" Wert="g => Vereinszeit.Lokal(g.Ausgegeben)" Breit Filterbar="false" />
+            <Spalte Titel="Anlass oder Sperrgrund" Kennung="grund" Wert="g => g.Grund" Breit Filterbar="false" />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="g">
+                @if (!g.Gesperrt && g.RestCent > 0)
+                {
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {g.Code}")">
+                        <a href="shop/gutscheine/pdf/@g.Id" target="_blank" rel="noopener">Drucken</a>
+                        <button type="button" @onclick="() => (dialog, sperren, bis) = (g, false, g.GueltigBis.AddYears(1))">Verlängern</button>
+                        <button type="button" @onclick="() => (dialog, sperren, grund) = (g, true, null)">Sperren</button>
+                    </Aktionsmenue>
+                }
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+    <p class="fussnote">Gutscheine gelten bis zum Jahresende, wie im <a href="verwaltung/vereinsprofil">Vereinsprofil</a> eingestellt (⚑ Verjährung rechtlich, Umsatzsteuer steuerlich prüfen). Der Verkauf zählt als Einnahme, das Einlösen nicht noch einmal.</p>
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="(d.Id, sperren)" Titel="@($"{d.Code} {(sperren ? "sperren" : "verlängern")}")" Offen Geschlossen="() => dialog = null">
+        @if (sperren)
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SperrenAsync(d.Id, grund))" @onsubmit:preventDefault>
+                <p>Der Rest von @Geld.Text(d.RestCent) lässt sich dann nicht mehr einlösen.</p>
+                <label>Grund <input maxlength="200" required @bind="grund" placeholder="z. B. verloren, Ersatz ausgegeben" /></label>
+                <button type="submit" class="knopf">Sperren</button>
+            </form>
+        }
+        else
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.VerlaengernAsync(d.Id, bis))" @onsubmit:preventDefault>
+                <label>Gültig bis <input type="date" required @bind="bis" /></label>
+                <button type="submit" class="knopf">Verlängern</button>
+            </form>
+        }
+    </Dialogfenster>
+}
+
+@code {
+    private IReadOnlyList<Gutscheinansicht>? liste;
+    private Gutscheinansicht? dialog;
+    private string? wofuer, grund;
+    private decimal? wert;
+    private DateOnly bis;
+    private int anzahl = 1;
+    private bool sperren;
+
+    protected override async Task LadenAsync() => (liste, dialog) = (await Dienst.ListeAsync(), null);
+
+    private Task VerschenkenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.VerschenkenAsync((int)Math.Round((wert ?? 0) * 100, MidpointRounding.AwayFromZero), anzahl, wofuer);
+        (wert, anzahl, wofuer) = (null, 1, null);
+        return r;
+    });
+}

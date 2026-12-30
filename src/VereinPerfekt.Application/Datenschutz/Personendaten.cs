@@ -133,7 +133,7 @@ public static class Personendaten
         new("Auszahlungskonto", "PersonId", "Konto für Auszahlungen", Umgang.Schwaerzen, Geschwaerzt: ["Kontoinhaber", "Iban", "Bic"]),
         new("Forderung", "ZahlerPersonId", "Forderungen", Umgang.Behalten),
         new("Forderungsposition", "PersonId", "Beiträge und Gebühren", Umgang.Behalten),
-        new("Bestellung", "PersonId", "Bestellungen", Umgang.Schwaerzen, Geschwaerzt: ["Name", "Mail", "Telefon"]),
+        new("Bestellung", "PersonId", "Bestellungen", Umgang.Schwaerzen, Geschwaerzt: ["Name", "Mail", "Telefon", "Strasse", "Postleitzahl", "Ort"]),
         new("Artikelposten", "FuerPersonId", "Bestellte Artikel", Umgang.Schwaerzen, Geschwaerzt: ["Aufdruck"]),
         new("Spende", "SpenderPersonId", "Spenden", Umgang.Behalten),
         new("Sachspende", "SpenderPersonId", "Sachspenden", Umgang.Behalten),

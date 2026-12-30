@@ -107,7 +107,8 @@ public static class VereinPerfektBefehle
             .Ansicht("Meine Bestellungen", "shop/bestellungen", "shop bestellt abholen", nummer: 83)
             .Ansicht("Ausgabe und Verkauf", "shop/ausgabe", "shop abholung ausgeben stand kassieren umtausch rückgabe", nummer: 84)
             .Ansicht("Sortiment und Bestand", "shop/verwaltung", "shop artikel größen lager inventur sammelbestellung lieferant preis", nummer: 85)
-            .Formular("Artikel anlegen", "shop/verwaltung/neu", "shop neuer artikel", nummer: 86))
+            .Formular("Artikel anlegen", "shop/verwaltung/neu", "shop neuer artikel", nummer: 86)
+            .Ansicht("Gutscheine", "shop/gutscheine", "gutschein code verschenken tombola einlösen restwert sperren verlängern", nummer: 115))
         .Bereich("Vergütung", g => g
             .Ansicht("Meine Abrechnung", "abrechnung", "trainer übungsleiter stunden monat geld konto fahrtkosten", nummer: 96)
             .Ansicht("Abrechnungen freigeben", "abrechnung/freigabe", "trainer stunden vier augen", nummer: 97)

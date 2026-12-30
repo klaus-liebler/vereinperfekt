@@ -7,6 +7,7 @@
 @using VereinPerfekt.Domain.Finanzen
 @using VereinPerfekt.Domain.Karten
 @inject KartenkaufDienst Dienst
+@inject VereinPerfekt.Application.Shop.ShopkaufDienst Shop
 @inject NavigationManager Navigation
 
 @* Karten kaufen oder reservieren ohne Konto (UC-1502). Mit ?rahmen=1 auf der Vereinswebsite eingebettet: Bezahlt wird dann auf einer eigenen Seite. *@
@@ -42,6 +43,7 @@
         }
         else
         {
+            @if (shopOffen && Rahmen is null) { <p><a href="shop?karten=@Code">Karten und Fanartikel zusammen bestellen</a></p> }
             <h2>Karten wählen</h2>
             <p>@(k.Frei <= 20 ? $"Noch {k.Frei} Karten. " : "")Höchstens @Kartenregeln.HoechstensJeBestellung je Bestellung.</p>
             <Kartenwahl Plan="k.Plan" Belegt="k.Belegt" Preise="k.Preise" Geaendert="x => (karten, cent) = x" />
@@ -60,6 +62,7 @@
                             }
                         </fieldset>
                     }
+                    @if (cent > 0) { <label>Gutscheincode (freiwillig) <input maxlength="20" autocomplete="off" @bind="gutschein" /></label> }
                     <FehlerHinweis Fehler="fehler" />
                     <button type="submit" class="knopf gross" disabled="@laeuft">@(cent == 0 ? "Kostenlos bestellen" : zahlweg == Zahlweg.VorOrt ? $"Für {Geld.Text(cent)} reservieren" : $"Zahlungspflichtig bestellen: {Geld.Text(cent)}")</button>
                 </form>
@@ -76,11 +79,11 @@
     private Kartenangebot? a;
     private IReadOnlyList<Kartenwunsch> karten = [];
     private FachlicherFehler? fehler;
-    private string? fertig, meldung;
+    private string? fertig, meldung, gutschein;
     private string name = "", mail = "";
     private Zahlweg zahlweg;
     private long cent;
-    private bool geladen, laeuft;
+    private bool geladen, laeuft, shopOffen;
 
     [Parameter] public string Code { get; set; } = "";
 
@@ -89,6 +92,7 @@
     protected override async Task OnInitializedAsync()
     {
         await LadenAsync();
+        shopOffen = await Shop.GibtEsAsync();
         zahlweg = a?.Zahlwege.FirstOrDefault() ?? default;
         geladen = true;
     }
@@ -122,7 +126,7 @@
         (fehler, laeuft) = (null, true);
         try
         {
-            var r = await Dienst.BestellenAsync(Code, new(name, mail, zahlweg, karten));
+            var r = await Dienst.BestellenAsync(Code, new(name, mail, zahlweg, karten, gutschein));
             if (Rahmen is null)
             {
                 Navigation.NavigateTo($"karten/bestellung/{r.Wert}?neu=1");

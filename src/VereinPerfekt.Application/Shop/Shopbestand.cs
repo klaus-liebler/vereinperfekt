@@ -12,15 +12,16 @@ namespace VereinPerfekt.Application.Shop;
 /// <summary>Was jemand kaufen möchte.</summary>
 /// <param name="Aufdruck">Name auf dem Rücken; nur bei Artikeln mit Aufdruck und Menge 1.</param>
 /// <param name="FuerPersonId">Bei Mitgliedern: sie selbst oder ein Kind.</param>
-public sealed record Warenwunsch(Guid VarianteId, int Menge, string? Aufdruck = null, int? Rueckennummer = null, Guid? FuerPersonId = null);
+/// <param name="Kind">Ohne Person: angekreuzt „für ein Kind“; mit Person entscheidet ihr Alter.</param>
+public sealed record Warenwunsch(Guid VarianteId, int Menge, string? Aufdruck = null, int? Rueckennummer = null, Guid? FuerPersonId = null, bool Kind = false);
 
 /// <summary>Ein bestellter Posten, wie er auf Seiten und Listen steht.</summary>
 /// <param name="Fuer">Name der Person, für die ein Mitglied bestellt hat.</param>
 /// <param name="Abholbereit">Liegt da und kann ausgegeben werden; eine Sammelbestellung erst nach der Lieferung.</param>
 public sealed record Postenzeile(Guid Id, Guid BestellungId, Guid ArtikelId, Guid VarianteId, string Artikel, string Variante, int Menge, int EinzelCent, string? Aufdruck, int? Rueckennummer, string? Fuer, bool Abholbereit,
-    bool Ausgegeben, bool Ungueltig)
+    bool Ausgegeben, bool Ungueltig, int ZuschussCent = 0)
 {
-    public long SummeCent => (long)Menge * EinzelCent;
+    public long SummeCent => Math.Max(0, ((long)Menge * EinzelCent) - ZuschussCent);
 
     public string Text => $"{Menge} × {Artikel}{(Variante == Shopbestand.Standard ? "" : $", {Variante}")}{Druck}";
 
@@ -62,18 +63,24 @@ internal static class Shopbestand
     public static async Task<HashSet<Guid>> MitgliederAsync(Datenbank db, DateOnly heute, IReadOnlyCollection<Guid> personen, CancellationToken abbruch) =>
         (await db.Gueltig<Mitgliedschaft>(heute).Where(m => personen.Contains(m.PersonId) && m.Status != Mitgliedsstatus.Ruhend).Select(m => m.PersonId).ToListAsync(abbruch)).ToHashSet();
 
-    /// <summary>Legt Ware für eine Bestellung zurück und fordert das Geld.</summary>
+    public static async Task<HashSet<Guid>> KinderAsync(Datenbank db, DateOnly heute, IReadOnlyCollection<Guid> personen, CancellationToken abbruch)
+    {
+        var seit = heute.AddYears(-18);
+        return (await db.Gueltig<Domain.Personen.Personenkern>(heute).Where(p => personen.Contains(p.PersonId) && p.Geburtsdatum > seit).Select(p => p.PersonId).ToListAsync(abbruch)).ToHashSet();
+    }
+
+    /// <summary>Legt Ware für eine Bestellung zurück; das Geld fordert der Aufrufer.</summary>
     /// <param name="db">Datenbank.</param>
     /// <param name="vorgang">Bestellung oder Verkauf.</param>
     /// <param name="b">Neue Bestellung.</param>
-    /// <param name="faellig">Bis wann zu zahlen ist.</param>
     /// <param name="wuensche">Artikel.</param>
     /// <param name="mitgliederpreis">Am Stand: Die Person hat gesagt, dass sie Mitglied ist. Sonst entscheidet <see cref="Warenwunsch.FuerPersonId"/>.</param>
+    /// <param name="zuschussCent">Was der Verein auf jeden Posten zuzahlt, höchstens bis zum Preis.</param>
     /// <param name="heute">Tag der Bestellung.</param>
     /// <param name="abbruch">Abbruch.</param>
-    /// <returns>Geforderter Betrag und Posten.</returns>
-    public static async Task<(long Cent, List<Artikelposten> Posten)> ZuruecklegenAsync(Datenbank db, Vorgang vorgang, Bestellung b, DateOnly faellig, IReadOnlyList<Warenwunsch> wuensche, bool mitgliederpreis, DateOnly heute,
-        CancellationToken abbruch)
+    /// <returns>Was zu fordern ist und die Posten.</returns>
+    public static async Task<(List<Forderungsposition> Positionen, List<Artikelposten> Posten)> ZuruecklegenAsync(Datenbank db, Vorgang vorgang, Bestellung b, IReadOnlyList<Warenwunsch> wuensche, bool mitgliederpreis, DateOnly heute,
+        CancellationToken abbruch, int zuschussCent = 0)
     {
         if (wuensche.Count == 0 || wuensche.Any(w => w.Menge is < 1 or > 1000))
         {
@@ -86,7 +93,7 @@ internal static class Shopbestand
                                where ids.Contains(v.Id) && v.BeendetDurchId == null && a.BeendetDurchId == null
                                select new { Variante = v, Artikel = a }).AsNoTracking().ToDictionaryAsync(x => x.Variante.Id, abbruch);
         var preise = (await db.Q<Artikelpreis>().AsNoTracking().Where(p => ids.Contains(p.ArtikelvarianteId) && p.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(p => p.ArtikelvarianteId);
-        if (varianten.Count != ids.Count || ids.Any(v => !preise[v].Any(p => p.Gruppe == Preisgruppe.Normal)))
+        if (varianten.Count != ids.Count || ids.Any(v => !preise[v].Any(p => p is { Gruppe: Preisgruppe.Normal, AbMenge: 1 })))
         {
             throw new FachlicherFehler("ARTIKEL_UNBEKANNT", "Ein Artikel ist gerade aus dem Sortiment genommen worden. Bitte neu auswählen.");
         }
@@ -97,7 +104,7 @@ internal static class Shopbestand
         }
 
         var bestand = await BestandAsync(db, ids, abbruch);
-        foreach (var g in wuensche.GroupBy(w => w.VarianteId).Where(g => varianten[g.Key].Artikel.BestellungBis is null && g.Sum(w => w.Menge) > bestand[g.Key]))
+        foreach (var g in wuensche.GroupBy(w => w.VarianteId).Where(g => varianten[g.Key].Artikel is { BestellungBis: null, Gutschein: false } && g.Sum(w => w.Menge) > bestand[g.Key]))
         {
             var x = varianten[g.Key];
             var name = x.Variante.Name == Standard ? x.Artikel.Name : $"{x.Artikel.Name}, {x.Variante.Name}";
@@ -105,6 +112,7 @@ internal static class Shopbestand
         }
 
         var mitglieder = await MitgliederAsync(db, heute, wuensche.Select(w => w.FuerPersonId).OfType<Guid>().ToList(), abbruch);
+        var kinder = await KinderAsync(db, heute, wuensche.Select(w => w.FuerPersonId).OfType<Guid>().ToList(), abbruch);
         var posten = new List<(Artikelposten Posten, int Cent, string Name)>();
         foreach (var (w, i) in wuensche.Select((w, i) => (w, i)))
         {
@@ -115,23 +123,27 @@ internal static class Shopbestand
                 throw new FachlicherFehler("AUFDRUCK", "Ein Aufdruck hat höchstens 20 Zeichen, eine Nummer liegt zwischen 0 und 999, und jedes bedruckte Stück ist ein eigener Posten.");
             }
 
-            var gruppe = mitgliederpreis || (w.FuerPersonId is { } p && mitglieder.Contains(p)) ? Preisgruppe.Mitglied : Preisgruppe.Normal;
-            var preis = preise[w.VarianteId].FirstOrDefault(x => x.Gruppe == gruppe) ?? preise[w.VarianteId].First(x => x.Gruppe == Preisgruppe.Normal);
+            var preis = Shopregeln.Preis(preise[w.VarianteId], mitgliederpreis || (w.FuerPersonId is { } p && mitglieder.Contains(p)), w.FuerPersonId is { } k ? kinder.Contains(k) : w.Kind,
+                wuensche.Where(x => varianten[x.VarianteId].Artikel.Id == a.Id).Sum(x => x.Menge))!;
             var zeile = new Artikelposten
             {
                 Id = Ids.Neu(vorgang.Zeitpunkt.AddMilliseconds(i)), BestellungId = b.Id, ArtikelvarianteId = w.VarianteId, ArtikelpreisId = preis.Id, Menge = w.Menge, FuerPersonId = w.FuerPersonId, Aufdruck = druck, Rueckennummer = w.Rueckennummer,
+                ZuschussCent = (int)Math.Min(zuschussCent, (long)w.Menge * preis.BetragCent),
             };
             zeile.AngelegtVon(vorgang);
             posten.Add((zeile, preis.BetragCent, a.Name));
         }
 
         db.AddRange(posten.Select(p => p.Posten));
-        return (await FordernAsync(db, vorgang, b, faellig, posten.Select(p => (p.Posten, p.Cent, p.Name)), abbruch), posten.Select(p => p.Posten).ToList());
+        return (posten.Select(p => Position(p.Posten, p.Cent, p.Name)).ToList(), posten.Select(p => p.Posten).ToList());
     }
 
-    private static Task<long> FordernAsync(Datenbank db, Vorgang vorgang, Bestellung b, DateOnly faellig, IEnumerable<(Artikelposten Posten, int Cent, string Name)> posten, CancellationToken abbruch) =>
-        BestellDienst.FordernAsync(db, vorgang, b.Id, faellig,
-            posten.Select(p => new Forderungsposition { ArtikelpostenId = p.Posten.Id, PersonId = p.Posten.FuerPersonId, Art = Positionsart.Ware, BetragCent = p.Cent * p.Posten.Menge, Text = $"{p.Posten.Menge} × {p.Name}" }), abbruch, b.PersonId);
+    public static long Betrag(Artikelposten p, int einzelCent) => Math.Max(0, ((long)p.Menge * einzelCent) - p.ZuschussCent);
+
+    public static Forderungsposition Position(Artikelposten p, int einzelCent, string artikel) =>
+        new() { ArtikelpostenId = p.Id, PersonId = p.FuerPersonId, Art = Positionsart.Ware, BetragCent = Betrag(p, einzelCent), Text = $"{p.Menge} × {artikel}" };
+
+    public static Forderungsposition Versandposition(long cent) => new() { Art = Positionsart.Versand, BetragCent = cent, Text = "Versand" };
 
     /// <summary>Geltende Forderungen einer Shop-Bestellung, gleich ob ein Gast oder ein Mitglied sie zahlt.</summary>
     public static async Task<List<Forderung>> ForderungenAsync(Datenbank db, Guid bestellung, CancellationToken abbruch)
@@ -140,7 +152,7 @@ internal static class Shopbestand
         return await db.Q<Forderung>().Where(f => ids.Contains(f.Id)).OrderBy(f => f.Nummer).ToListAsync(abbruch);
     }
 
-    private static async Task<List<(Guid Bestellung, Guid Forderung)>> PaareAsync(Datenbank db, IReadOnlyCollection<Guid> bestellungen, CancellationToken abbruch) =>
+    public static async Task<List<(Guid Bestellung, Guid Forderung)>> PaareAsync(Datenbank db, IReadOnlyCollection<Guid> bestellungen, CancellationToken abbruch) =>
         (await (from p in db.Q<Artikelposten>()
                 join x in db.Q<Forderungsposition>() on p.Id equals x.ArtikelpostenId
                 where bestellungen.Contains(p.BestellungId) && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == x.ForderungId)
@@ -168,34 +180,9 @@ internal static class Shopbestand
             p.BeendetVon(vorgang);
         }
 
-        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-        var geld = (await GeldAsync(db, [b.Id], abbruch)).GetValueOrDefault(b.Id);
-        if (geld is null)
-        {
-            return false;
-        }
-
-        if (geld.IstCent != 0 || geld.Laeuft || await ImEinzugAsync(db, b.Id, abbruch))
-        {
-            return true;
-        }
-
-        await NeuFordernAsync(db, vorgang, b, [.. posten.Select(p => p.Id)], abbruch);
-        return false;
-    }
-
-    public static async Task NeuFordernAsync(Datenbank db, Vorgang vorgang, Bestellung b, IReadOnlyCollection<Guid> ohne, CancellationToken abbruch)
-    {
-        var alte = await ForderungenAsync(db, b.Id, abbruch);
-        alte.ForEach(f => BestellDienst.Stornieren(db, f.Id, vorgang));
-        var rest = await (from p in db.Q<Artikelposten>()
-                          join x in db.Q<Artikelpreis>() on p.ArtikelpreisId equals x.Id
-                          join v in db.Q<Artikelvariante>() on p.ArtikelvarianteId equals v.Id
-                          join a in db.Q<Artikel>() on v.ArtikelId equals a.Id
-                          where p.BestellungId == b.Id && p.BeendetDurchId == null && !ohne.Contains(p.Id)
-                          orderby p.Id
-                          select new { Posten = p, x.BetragCent, a.Name }).ToListAsync(abbruch);
-        await FordernAsync(db, vorgang, b, alte.Count == 0 ? DateOnly.FromDateTime(Vereinszeit.Lokal(vorgang.Zeitpunkt)) : alte.Max(f => f.Faellig), rest.Select(r => (r.Posten, r.BetragCent, r.Name)), abbruch);
+        await Bestellgeld.SperrenAsync(db, b.Id, abbruch);
+        return (await GeldAsync(db, [b.Id], abbruch)).GetValueOrDefault(b.Id) is { } geld
+            && (await ImEinzugAsync(db, b.Id, abbruch) || await Bestellgeld.AnpassenAsync(db, vorgang, b, await ForderungenAsync(db, b.Id, abbruch), geld, abbruch));
     }
 
     public static async Task<List<Postenzeile>> ZeilenAsync(Datenbank db, IQueryable<Artikelposten> posten, DateOnly heute, CancellationToken abbruch)
@@ -208,7 +195,7 @@ internal static class Shopbestand
                             select new { Posten = p, x.BetragCent, Variante = v.Name, Artikel = a.Name, ArtikelId = a.Id, Da = a.BestellungBis == null || a.EingetroffenDurchId != null }).AsNoTracking().ToListAsync(abbruch);
         var namen = await Zahlerregel.NamenAsync(db, heute, zeilen.Select(z => z.Posten.FuerPersonId).OfType<Guid>().ToList(), abbruch);
         return zeilen.Select(z => new Postenzeile(z.Posten.Id, z.Posten.BestellungId, z.ArtikelId, z.Posten.ArtikelvarianteId, z.Artikel, z.Variante, z.Posten.Menge, z.BetragCent, z.Posten.Aufdruck, z.Posten.Rueckennummer,
-            z.Posten.FuerPersonId is { } f ? namen[f] : null, z.Da, z.Posten.AusgegebenDurchId is not null, z.Posten.Beendet)).ToList();
+            z.Posten.FuerPersonId is { } f ? namen[f] : null, z.Da, z.Posten.AusgegebenDurchId is not null, z.Posten.Beendet, z.Posten.ZuschussCent)).ToList();
     }
 
     public static void Ausgeben(Vorgang vorgang, IEnumerable<Artikelposten> posten)

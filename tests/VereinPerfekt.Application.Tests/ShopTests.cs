@@ -39,7 +39,7 @@ public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var adresse = new OeffentlicheAdresse("https://verein.example.org");
         var d = new BestellDienst(db, zeit, post, o, adresse);
         var s = new ShopDienst(db, wer, zeit);
-        var k = new ShopkaufDienst(db, wer, zeit, d, z, o);
+        var k = new ShopkaufDienst(db, wer, zeit, d, z, o, new Infrastructure.Dokumente.PdfErzeuger());
         return new(s, k, new(db, wer, zeit, s, k, post, adresse), o, z, new(db, wer, zeit), d);
     }
 
@@ -79,8 +79,8 @@ public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var v = await db.Q<Artikelvariante>().Where(x => x.ArtikelId == id).ToDictionaryAsync(x => x.Name, x => x.Id, A);
         if (bestand > 0)
         {
-            await s.BuchenAsync(v["M"], Bewegungsart.Eingang, bestand, null, A);
-            await s.BuchenAsync(v["L"], Bewegungsart.Eingang, bestand, null, A);
+            await s.BuchenAsync(v["M"], Bewegungsart.Eingang, bestand, null, abbruch: A);
+            await s.BuchenAsync(v["L"], Bewegungsart.Eingang, bestand, null, abbruch: A);
         }
 
         return (id, v);
@@ -126,8 +126,8 @@ public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         // Ausgabe, Umtausch, Rückgabe gegen Bargeld
         var bernd = await AlsAsync(db, "bernd.albers");
         var zeile = (await bernd.A.AnsichtAsync(abbruch: A)).Bestellungen.Single(b => b.Mail == "shop1@verein.example.org");
-        await bernd.A.AusgebenAsync(zeile.Id, null, A);
-        (await GrundcodeAsync(() => bernd.A.AusgebenAsync(zeile.Id, null, A))).ShouldBe("NICHTS_DA");
+        await bernd.A.AusgebenAsync(zeile.Id, null, abbruch: A);
+        (await GrundcodeAsync(() => bernd.A.AusgebenAsync(zeile.Id, null, abbruch: A))).ShouldBe("NICHTS_DA");
         var ein = zeile.Posten.Single(p => p.Variante == "L");
         await bernd.A.UmtauschenAsync(zeile.Id, ein.Id, v["M"], A);
         (await BestandAsync(db, id, "M"), await BestandAsync(db, id, "L")).ShouldBe((0, 3));
@@ -162,9 +162,9 @@ public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var b = Code((await gast.K.BestellenAsync(Kauf("frist2", Zahlweg.VorOrt, new Warenwunsch(v["M"], 1)), A)).Wert);
         var bernd = await AlsAsync(db, "bernd.albers");
         var zeile = (await bernd.A.AnsichtAsync(abbruch: A)).Bestellungen.Single(x => x.Mail == "frist2@verein.example.org");
-        (await GrundcodeAsync(() => bernd.A.AusgebenAsync(zeile.Id, null, A))).ShouldBe("NICHT_BEZAHLT");
+        (await GrundcodeAsync(() => bernd.A.AusgebenAsync(zeile.Id, null, abbruch: A))).ShouldBe("NICHT_BEZAHLT");
         (await GrundcodeAsync(() => bernd.S.StreichenAsync(id, A))).ShouldBe("NOCH_OFFEN");
-        await bernd.A.AusgebenAsync(zeile.Id, Zahlungsart.Karte, A);
+        await bernd.A.AusgebenAsync(zeile.Id, Zahlungsart.Karte, abbruch: A);
         (await gast.K.MeineAsync(b, A))!.Posten.Single().Ausgegeben.ShouldBeTrue();
         await (await AlsAsync(db, null, Jetzt.AddDays(40))).K.AbgleichenAsync(A);
         (await BestandAsync(db, id, "M")).ShouldBe(1);
@@ -205,7 +205,7 @@ public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         // Ein Posten zurück, bevor Geld floss: Die Forderung passt sich an.
         var bernd = await AlsAsync(db, "bernd.albers");
-        await bernd.A.AusgebenAsync(meine.Id, null, A);   // Mitglieder auch unbezahlt
+        await bernd.A.AusgebenAsync(meine.Id, null, abbruch: A);   // Mitglieder auch unbezahlt
         await bernd.A.ZuruecknehmenAsync(meine.Id, [meine.Posten.Single().Id], "doch nicht", false, A);
         (await anna.Z.MeineAsync(A)).ShouldNotContain(b => b.Positionen.Any(p => p.Text.Contains("Schal Mitglied", StringComparison.Ordinal)) && b.Forderung.OffenCent > 0);
         (await BestandAsync(db, id, "M")).ShouldBe(5);
@@ -226,23 +226,23 @@ public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var liste = Encoding.UTF8.GetString(await bernd.S.LieferantenlisteAsync(id, A));
         liste.ShouldContain("Trikot Sammel;M;1;'=MARA;7");
         liste.ShouldContain("Trikot Sammel;L;3;;");
-        (await GrundcodeAsync(() => bernd.S.EingetroffenAsync(id, A))).ShouldBe("NICHT_OFFEN");
-        (await GrundcodeAsync(() => bernd.S.BuchenAsync(v["M"], Bewegungsart.Eingang, 1, null, A))).ShouldBe("SAMMELBESTELLUNG");
+        (await GrundcodeAsync(() => bernd.S.EingetroffenAsync(id, abbruch: A))).ShouldBe("NICHT_OFFEN");
+        (await GrundcodeAsync(() => bernd.S.BuchenAsync(v["M"], Bewegungsart.Eingang, 1, null, abbruch: A))).ShouldBe("SAMMELBESTELLUNG");
 
         // Die Überweisung kommt, dann die Lieferung
         var bestellung = await db.Q<Bestellung>().Where(b => b.Mail == "sammel1@verein.example.org").Select(b => b.Id).SingleAsync(A);
         await bernd.Z.ZahlungEintragenAsync((await gast.K.MeineAsync(code, A))!.Offen.Single().Forderung.Id, Zahlungsart.Ueberweisung, 10_000, Heute, null, A);
-        (await GrundcodeAsync(() => bernd.A.AusgebenAsync(bestellung, null, A))).ShouldBe("NICHTS_DA");
+        (await GrundcodeAsync(() => bernd.A.AusgebenAsync(bestellung, null, abbruch: A))).ShouldBe("NICHTS_DA");
         var spaeter = await AlsAsync(db, "bernd.albers", Jetzt.AddDays(7));
         await spaeter.K.AbgleichenAsync(A);
         (await GrundcodeAsync(() => spaeter.K.BestellenAsync(Kauf("sammel2", Zahlweg.Ueberweisung, new Warenwunsch(v["L"], 1)), A))).ShouldBe("BESTELLUNG_VORBEI");
-        await spaeter.S.EingetroffenAsync(id, A);
+        await spaeter.S.EingetroffenAsync(id, abbruch: A);
         (await BestandAsync(db, id, "M"), await BestandAsync(db, id, "L")).ShouldBe((0, 0));
         (await spaeter.A.BenachrichtigenAsync(A)).Meldung.ShouldContain("unterwegs");
         (await MailsAsync(db, "sammel1"))[^1].Betreff.ShouldContain("zum Abholen bereit");
         await spaeter.A.BenachrichtigenAsync(A);
         (await MailsAsync(db, "sammel1")).Count.ShouldBe(3);   // bestellt, bezahlt, bereit
-        await spaeter.A.AusgebenAsync(bestellung, null, A);
+        await spaeter.A.AusgebenAsync(bestellung, null, abbruch: A);
     }
 
     [Fact]
@@ -255,10 +255,10 @@ public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var gast = await AlsAsync(db, null);
         var code = Code((await gast.K.BestellenAsync(Kauf("inventur", Zahlweg.VorOrt, new Warenwunsch(v["M"], 2)), A)).Wert);
         var bernd = await AlsAsync(db, "bernd.albers");
-        (await GrundcodeAsync(() => bernd.S.BuchenAsync(v["M"], Bewegungsart.Schwund, 1, null, A))).ShouldBe("GRUND_FEHLT");
-        (await GrundcodeAsync(() => bernd.S.BuchenAsync(v["M"], Bewegungsart.Abgabe, 9, "Helfende", A))).ShouldBe("ZU_WENIG");
-        await bernd.S.BuchenAsync(v["M"], Bewegungsart.Abgabe, 1, "Helfende", A);
-        await bernd.S.BuchenAsync(v["M"], Bewegungsart.Inventur, 8, null, A);   // im Regal 8, davon 2 zurückgelegt; erwartet waren 9
+        (await GrundcodeAsync(() => bernd.S.BuchenAsync(v["M"], Bewegungsart.Schwund, 1, null, abbruch: A))).ShouldBe("GRUND_FEHLT");
+        (await GrundcodeAsync(() => bernd.S.BuchenAsync(v["M"], Bewegungsart.Abgabe, 9, "Helfende", abbruch: A))).ShouldBe("ZU_WENIG");
+        await bernd.S.BuchenAsync(v["M"], Bewegungsart.Abgabe, 1, "Helfende", abbruch: A);
+        await bernd.S.BuchenAsync(v["M"], Bewegungsart.Inventur, 8, null, abbruch: A);   // im Regal 8, davon 2 zurückgelegt; erwartet waren 9
         (await BestandAsync(db, id, "M")).ShouldBe(6);
         (await bernd.S.BewegungenAsync(id, A)).First().Menge.ShouldBe(-1);
 

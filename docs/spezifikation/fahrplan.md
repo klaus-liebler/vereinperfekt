@@ -77,9 +77,10 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 **Paket 5 – Verkauf und Laufevents**
 
-- Gemeinsamer Warenkorb für Karten und Shop (FA-1507, FA-2502); Gutscheine (FA-1506, FA-2512).
+- ✅ 30.12.2026 Gemeinsamer Warenkorb für Karten und Shop (FA-1507, FA-2502); Gutscheine (FA-1506, FA-2512; ⚑ C und D).
 - Irrtümlichen Einlass zurücknehmen.
-- Shop: Versand (FA-2506), Teambestellung mit Zuschuss (UC-2505, FA-2511), Staffel- und Kinderpreise, Marge (FA-2501, FA-2514), Vorverkaufsstellen (FA-2513).
+- ✅ 30.12.2026 Shop: Versand (FA-2506), Staffel- und Kinderpreise, Marge (FA-2501, FA-2514).
+- Shop: Teambestellung mit Zuschuss (UC-2505, FA-2511), Vorverkaufsstellen (FA-2513).
 - Laufevents: Sammelanmeldung per Tabelle (UC-2303), Ummeldung und Übertragung (UC-2305), Ausgabe der Startunterlagen per QR-Scan (UC-2306), Rabattcodes,
   Kontingentstufen und Spendenaufschlag (FA-2302), Logo und Sponsoren auf der Urkunde (FA-2308).
 - Sponsoren: Einblendungen zählen (FA-2404), Logos auf der Website und in Programmheften.
@@ -175,6 +176,7 @@ Alles ⚑.
 - Verzicht auf Auslagen oder Vergütung als Aufwandsspende: Frist ab Kauf bzw. ab Ende des Abrechnungsmonats, Anrechnung auf den Freibetrag im Jahr des Verzichts, Angabe „Verzicht auf Erstattung von Aufwendungen“ auch bei Vergütung, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung.
 - Steuerlicher Bereich von Startgeldern (Läufe und Turniere), Ersatzbetrag der Pflichtstunden (gebucht im ideellen Bereich, nicht in Zuwendungsbestätigungen), Beitrag je Termin.
 - Gebühren von Zahlungsanbieter und Kartengerät: steuerlicher Bereich; Zahlung vor und Auszahlung nach dem Jahreswechsel (heute zählt der Tag der Zahlung, FA-322).
+- Gutscheine: Einnahme beim Verkauf statt beim Einlösen, Einzweck- oder Mehrzweckgutschein, Sphäre bei gemischter Verwendung (Karten und Ware), verschenkte Gutscheine.
 - Umsatzsteuer im Shop, Rechnungstext und Umsatzsteuer der Sponsoren.
 
 ### D Prüfung durch Juristen
@@ -184,7 +186,7 @@ Alles ⚑.
 - Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Unterschrift auf dem Bildschirm unter Protokollen (FA-1205), Rücktritt und Nachwahl (FA-1212), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen, darunter wie weit rückwirkend nachberechnet werden darf (FA-324, heute bis zum Beginn des Vorjahres).
 - Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
   Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät.
-- Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop; Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.
+- Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop, auch bei Versand; Verjährung und Befristung von Gutscheinen (heute drei Jahre bis zum Jahresende); Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.
 - Leihvertrag (Modul 16), Mustervereinbarung (Modul 19), Feiertage je Land gegen die Feiertagsgesetze (Liste im README von coreperfect).
 
 ### E Prüfung durch andere Fachstellen

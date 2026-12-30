@@ -30,12 +30,13 @@ internal static class Geldfluss
         var ergebnis = (await db.Q<Buchung>().AsNoTracking().Where(b => b.Tag >= von && b.Tag < bis && b.BuchungskategorieId != null).ToListAsync(abbruch))
             .Select(b => new Geldbewegung(b.Tag, b.BetragCent, b.BetragCent > 0 == b.StornierteBuchungId is null, b.BuchungskategorieId, null, b.EinheitId, b.VeranstaltungId, b)).ToList();
 
-        var zahlungen = await db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis).Select(z => new { z.ForderungId, z.Buchungstag, z.BetragCent }).ToListAsync(abbruch);
+        // Ohne Gutscheine: Deren Geld kam beim Verkauf des Gutscheins (⚑ prüfen, wann es steuerlich zählt).
+        var zahlungen = await db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis && z.Art != Zahlungsart.Gutschein).Select(z => new { z.ForderungId, z.Buchungstag, z.BetragCent }).ToListAsync(abbruch);
         var betroffen = db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis).Select(z => z.ForderungId);
         var positionen = (await db.Q<Forderungsposition>().Where(p => betroffen.Contains(p.ForderungId))
             .Select(p => new { p.ForderungId, p.Art, p.EinheitId, p.BetragCent, p.KarteId, p.LaufstartId, p.TurniermannschaftId, p.SponsoringvertragId }).ToListAsync(abbruch)).ToLookup(p => p.ForderungId);
         var ersatz = await db.Q<Forderung>().Where(f => betroffen.Contains(f.Id) && db.Q<Beitragslauf>().Any(l => l.Id == f.BeitragslaufId && l.Art == Laufart.Pflichtstunden)).Select(f => f.Id).ToHashSetAsync(abbruch);
-        // Eintritt zählt in der Kategorie, die am Kartenverkauf steht; eine Forderung gehört immer zu genau einem Verkauf.
+        // Eintritt zählt in der Kategorie, die am Kartenverkauf steht.
         var karten = await (from p in db.Q<Forderungsposition>()
                             join x in db.Q<Karte>() on p.KarteId equals x.Id
                             join k in db.Q<Kartenverkauf>() on x.KartenverkaufId equals k.Id
@@ -59,65 +60,69 @@ internal static class Geldfluss
         var pakete = (await db.Q<Paketangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(a => a.SponsoringpaketId);
         var shop = await db.Q<Shopangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch);
 
-        foreach (var z in zahlungen)
+        // Eine Bestellung kann Karten und Ware zusammen enthalten: Jede Position zählt dort, wohin sie gehört, die Zahlung wird im Verhältnis verteilt.
+        Topf Wohin(Guid forderung, DateOnly tag, Positionsart art, Guid? einheit, Guid? karte, Guid? start, Guid? mannschaft, Guid? vertrag)
         {
-            var zeilen = positionen[z.ForderungId].ToList();
-            Guid? kategorie = null, veranstaltung = null;
-            Zahlungsquelle? quelle = null;
-            if (ersatz.Contains(z.ForderungId))
+            if (ersatz.Contains(forderung))
             {
-                quelle = Zahlungsquelle.Pflichtstunden;
-            }
-            else if (zeilen.Any(p => p.Art == Positionsart.Startgeld))
-            {
-                quelle = Zahlungsquelle.Startgelder;
-                veranstaltung = zeilen.Select(p => p.LaufstartId is { } s ? laeufe[s] : p.TurniermannschaftId is { } m ? turniere[m] : (Guid?)null).FirstOrDefault(v => v is not null);
-            }
-            else if (zeilen.Select(p => p.KarteId).OfType<Guid>().FirstOrDefault() is var karte && karte != Guid.Empty)
-            {
-                (kategorie, veranstaltung) = (karten[karte].BuchungskategorieId, karten[karte].VeranstaltungId);
-            }
-            else if (zeilen.Select(p => p.SponsoringvertragId).OfType<Guid>().FirstOrDefault() is var vertrag && vertrag != Guid.Empty)
-            {
-                var angaben = pakete[vertraege[vertrag]].ToList();
-                kategorie = (angaben.FirstOrDefault(a => a.GiltAm(z.Buchungstag)) ?? angaben.MaxBy(a => a.GueltigVon)!).BuchungskategorieId;
-            }
-            else if (zeilen.Any(p => p.Art == Positionsart.Ware))
-            {
-                kategorie = (shop.FirstOrDefault(a => a.GiltAm(z.Buchungstag)) ?? shop.MaxBy(a => a.GueltigVon)!).BuchungskategorieId;
-            }
-            else
-            {
-                quelle = Zahlungsquelle.Mitgliedsbeitraege;
+                return new(null, Zahlungsquelle.Pflichtstunden, einheit, null);
             }
 
-            Guid? ausrichter = veranstaltung is { } v ? verantwortlich[v] : null;
-            ergebnis.AddRange(Aufteilen(z.BetragCent, zeilen.GroupBy(p => p.EinheitId ?? ausrichter).Select(g => (g.Key, g.Sum(p => p.BetragCent))))
-                .Select(t => new Geldbewegung(z.Buchungstag, t.BetragCent, true, kategorie, quelle, t.EinheitId, veranstaltung, null)));
+            if (karte is { } k)
+            {
+                return new(karten[k].BuchungskategorieId, null, einheit ?? verantwortlich[karten[k].VeranstaltungId], karten[k].VeranstaltungId);
+            }
+
+            if (art == Positionsart.Startgeld)
+            {
+                var v = start is { } s ? laeufe[s] : turniere[mannschaft!.Value];
+                return new(null, Zahlungsquelle.Startgelder, einheit ?? verantwortlich[v], v);
+            }
+
+            if (vertrag is { } x)
+            {
+                var angaben = pakete[vertraege[x]].ToList();
+                return new((angaben.FirstOrDefault(a => a.GiltAm(tag)) ?? angaben.MaxBy(a => a.GueltigVon)!).BuchungskategorieId, null, einheit, null);
+            }
+
+            return art is Positionsart.Ware or Positionsart.Versand
+                ? new((shop.FirstOrDefault(a => a.GiltAm(tag)) ?? shop.MaxBy(a => a.GueltigVon)!).BuchungskategorieId, null, einheit, null) : new(null, Zahlungsquelle.Mitgliedsbeitraege, einheit, null);
+        }
+
+        foreach (var z in zahlungen)
+        {
+            var anteile = positionen[z.ForderungId].GroupBy(p => Wohin(z.ForderungId, z.Buchungstag, p.Art, p.EinheitId, p.KarteId, p.LaufstartId, p.TurniermannschaftId, p.SponsoringvertragId))
+                .Select(g => (g.Key, Cent: (long)g.Sum(p => p.BetragCent))).OrderBy(g => g.Key.EinheitId is not null).ThenBy(g => g.Key.EinheitId).ThenBy(g => g.Key.KategorieId).ThenBy(g => g.Key.VeranstaltungId).ToList();
+            ergebnis.AddRange(Aufteilen(z.BetragCent, anteile, new Topf(null, Zahlungsquelle.Mitgliedsbeitraege, null, null))
+                .Select(t => new Geldbewegung(z.Buchungstag, t.BetragCent, true, t.Wohin.KategorieId, t.Wohin.Quelle, t.Wohin.EinheitId, t.Wohin.VeranstaltungId, null)));
         }
 
         return ergebnis;
     }
 
-    /// <summary>Verteilt eine Zahlung im Verhältnis der Positionen auf die Kostenstellen; die Summe geht auf den Cent auf. Ermäßigungen mindern alle im selben Verhältnis.</summary>
-    internal static IReadOnlyList<(Guid? EinheitId, long BetragCent)> Aufteilen(long betrag, IEnumerable<(Guid? EinheitId, long BetragCent)> positionen)
+    private sealed record Topf(Guid? KategorieId, Zahlungsquelle? Quelle, Guid? EinheitId, Guid? VeranstaltungId);
+
+    /// <summary>Verteilt eine Zahlung im Verhältnis der Positionen, z. B. auf die Kostenstellen; die Summe geht auf den Cent auf. Ermäßigungen mindern alle im selben Verhältnis.</summary>
+    /// <param name="sonst">Wohin es geht, wenn keine Position einen Betrag hat.</param>
+    internal static IReadOnlyList<(T Wohin, long BetragCent)> Aufteilen<T>(long betrag, IEnumerable<(T Wohin, long BetragCent)> positionen, T sonst)
     {
-        var anteile = positionen.Where(p => p.BetragCent > 0).OrderBy(p => p.EinheitId is not null).ThenBy(p => p.EinheitId).ToList();
+        var alle = positionen.ToList();
+        var anteile = alle.Where(p => p.BetragCent > 0).ToList();
         if (anteile.Count == 0)
         {
-            return [(null, betrag)];
+            return [(alle.Count > 0 ? alle[0].Wohin : sonst, betrag)];
         }
 
         var gesamt = anteile.Sum(a => a.BetragCent);
-        var ergebnis = new List<(Guid?, long)>();
+        var ergebnis = new List<(T, long)>();
         long bisher = 0, verteilt = 0;
-        foreach (var (einheit, cent) in anteile)
+        foreach (var (wohin, cent) in anteile)
         {
             bisher += cent;
             var ziel = (long)Math.Round((decimal)betrag * bisher / gesamt, MidpointRounding.AwayFromZero);
             if (ziel != verteilt)
             {
-                ergebnis.Add((einheit, ziel - verteilt));
+                ergebnis.Add((wohin, ziel - verteilt));
             }
 
             verteilt = ziel;

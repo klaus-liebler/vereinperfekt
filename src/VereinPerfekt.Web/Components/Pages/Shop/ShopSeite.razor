@@ -5,7 +5,11 @@
 @using VereinPerfekt.Application.Shop
 @using VereinPerfekt.Domain.Finanzen
 @using VereinPerfekt.Domain.Shop
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Karten
 @inject ShopkaufDienst Dienst
+@inject KorbDienst Korb
+@inject VereinPerfekt.Application.Karten.KartenkaufDienst Karten
 @inject ShopDienst Verwaltung
 @inject NavigationManager Navigation
 @inject IAusfuehrung Ausfuehrung
@@ -31,7 +35,7 @@
         @if (fertig is { } seite)
         {
             <p class="naechste-schritte" role="status" data-coreperfect-erfolg="@meldung">@meldung</p>
-            <p><a class="knopf" href="@Navigation.ToAbsoluteUri(seite.TrimStart('/'))" target="_top">@(zahlweg == Zahlweg.Online ? "Weiter zum Bezahlen" : "Zu meiner Bestellung")</a></p>
+            <p><a class="knopf" href="@Navigation.ToAbsoluteUri(seite.TrimStart('/'))" target="_top">@(Weg == Zahlweg.Online ? "Weiter zum Bezahlen" : "Zu meiner Bestellung")</a></p>
         }
         else if (!s.Offen.Erlaubt)
         {
@@ -73,6 +77,7 @@
                                 {
                                     <label>Für <select @bind="w.Fuer">@foreach (var (id, n) in s.Fuer) { <option value="@id">@n</option> }</select></label>
                                 }
+                                else if (x.Varianten.Any(v => v.KindCent is not null)) { <label class="auswahl"><input type="checkbox" @bind="w.Kind" /> Für ein Kind (unter 18 Jahren)</label> }
                                 @if (x.Aufdruck)
                                 {
                                     <label>Name auf dem Rücken (freiwillig) <input maxlength="20" autocomplete="off" @bind="w.Aufdruck" /></label>
@@ -89,43 +94,80 @@
                 }
             </ul>
 
-            <section aria-labelledby="korb">
-                <h2 id="korb">Warenkorb</h2>
-                <p role="status">@(hinein ?? (korb.Count == 0 ? "Noch leer." : $"{korb.Sum(k => k.Wunsch.Menge)} Stück für {Geld.Text(Summe)}"))</p>
-                @if (korb.Count > 0)
-                {
+            @if (verkaeufe.Count > 0)
+            {
+                <section aria-labelledby="eintritt">
+                    <h2 id="eintritt">Karten für Veranstaltungen</h2>
+                    @if (k is { } veranstaltung)
+                    {
+                        <p><strong>@veranstaltung.Name</strong>, @veranstaltung.Datum.ToString("dd.MM.yyyy"), @veranstaltung.Beginn.ToString("HH:mm") Uhr, @veranstaltung.Ort</p>
+                        <p>Höchstens @Kartenregeln.HoechstensJeBestellung Karten je Bestellung, sie kommen mit in den Warenkorb.</p>
+                        <Kartenwahl @key="veranstaltung.Id" Plan="veranstaltung.Plan" Belegt="veranstaltung.Belegt" Preise="veranstaltung.Preise" Geaendert="x => (karten, kartenCent) = x" />
+                    }
                     <ul class="fundliste">
-                        @foreach (var k in korb)
+                        @foreach (var v in verkaeufe.Where(v => v.Code != kartencode))
                         {
-                            <li @key="k">
-                                <p><strong>@k.Text</strong><br />@Geld.Text(Cent(k))</p>
-                                <button type="button" class="leise" aria-label="@($"{k.Text} entfernen")" @onclick="() => { korb.Remove(k); hinein = null; }">Entfernen</button>
+                            <li @key="v.Code">
+                                <p><strong>@v.Name</strong><br />@v.Datum.ToString("dd.MM.yyyy"), @v.Beginn.ToString("HH:mm") Uhr, @v.Ort</p>
+                                <button type="button" aria-label="@($"Karten für {v.Name} wählen")" @onclick="() => KartenAsync(v.Code)">@(karten.Count > 0 ? "Stattdessen hierfür wählen" : "Karten wählen")</button>
                             </li>
                         }
                     </ul>
+                </section>
+            }
+
+            <section aria-labelledby="korb">
+                <h2 id="korb">Warenkorb</h2>
+                <p role="status">@(hinein ?? (korb.Count + karten.Count == 0 ? "Noch leer." : $"{korb.Sum(z => z.Wunsch.Menge) + karten.Count} Stück für {Geld.Text(Summe)}"))</p>
+                @if (korb.Count + karten.Count > 0)
+                {
+                    <ul class="fundliste">
+                        @foreach (var z in korb)
+                        {
+                            <li @key="z">
+                                <p><strong>@z.Text</strong><br />@Geld.Text(Cent(z))</p>
+                                <button type="button" class="leise" aria-label="@($"{z.Text} entfernen")" @onclick="() => { korb.Remove(z); hinein = null; }">Entfernen</button>
+                            </li>
+                        }
+                        @if (karten.Count > 0) { <li><p><strong>@karten.Count @(karten.Count == 1 ? "Karte" : "Karten") für @k?.Name</strong><br />@Geld.Text(kartenCent)</p></li> }
+                    </ul>
                     <p><strong>Zusammen @Geld.Text(Summe)</strong></p>
                     <form class="formular" @onsubmit="BestellenAsync" @onsubmit:preventDefault>
-                        @if (s.Fuer.Count == 0)
+                        @if (s.VersandCent is { } porto && korb.Any(z => !z.Artikel.Gutschein))
+                        {
+                            <fieldset><legend>Lieferung</legend>
+                                <label class="auswahl"><input type="radio" name="lieferung" checked="@(!versand)" @onchange="() => versand = false" /> Abholen: @s.Abholung</label>
+                                <label class="auswahl"><input type="radio" name="lieferung" checked="@versand" @onchange="() => versand = true" /> Zuschicken @(porto > 0 ? $"für {Geld.Text(porto)}" : "ohne Aufpreis")</label>
+                            </fieldset>
+                            @if (versand)
+                            {
+                                <label>Straße und Hausnummer <input autocomplete="street-address" maxlength="200" required @bind="strasse" /></label>
+                                <label>Postleitzahl <input autocomplete="postal-code" maxlength="10" class="schmal" required @bind="plz" /></label>
+                                <label>Ort <input autocomplete="address-level2" maxlength="200" required @bind="ort" /></label>
+                            }
+                        }
+                        else if (korb.Count > 0) { <p>Abholung: @s.Abholung</p> }
+                        <fieldset><legend>Bezahlen</legend>
+                            @foreach (var z in Wege)
+                            {
+                                <label class="auswahl" @key="z"><input type="radio" name="zahlweg" checked="@(Weg == z)" @onchange="() => zahlweg = z" /> @Text(z)</label>
+                            }
+                        </fieldset>
+                        @if (Weg != Zahlweg.Beitragskonto)
                         {
                             <label>Name <input autocomplete="name" maxlength="200" required @bind="name" /></label>
                             <label>E-Mail (dorthin kommt der Link zur Bestellung) <input type="email" autocomplete="email" maxlength="200" required @bind="mail" /></label>
-                            <fieldset><legend>Bezahlen</legend>
-                                @foreach (var z in Zahlwege(s))
-                                {
-                                    <label class="auswahl" @key="z"><input type="radio" name="zahlweg" checked="@(zahlweg == z)" @onchange="() => zahlweg = z" /> @Text(z)</label>
-                                }
-                            </fieldset>
+                            <label>Gutscheincode (freiwillig) <input maxlength="20" autocomplete="off" @bind="gutschein" /></label>
                         }
                         else
                         {
                             <p>Der Betrag kommt zu Ihren Beiträgen: mit Lastschriftmandat buchen wir ihn beim nächsten Einzug ab, sonst überweisen Sie ihn innerhalb von @Shopregeln.BeitragskontoTage Tagen.</p>
                         }
-                        <p>Abholung: @s.Abholung</p>
                         <details><summary>Widerruf und Rückgabe</summary><p class="umbruch">@s.Bedingungen</p></details>
                         <FehlerHinweis Fehler="fehler" />
-                        <button type="submit" class="knopf gross" disabled="@laeuft">Zahlungspflichtig bestellen: @Geld.Text(Summe)</button>
+                        <button type="submit" class="knopf gross" disabled="@(laeuft || Wege.Count == 0)">@(Endsumme == 0 ? "Kostenlos bestellen" : $"Zahlungspflichtig bestellen: {Geld.Text(Endsumme)}")</button>
                     </form>
-                    @if (s.Fuer.Count == 0) { <p class="fussnote">Name und E-Mail brauchen wir nur für diese Bestellung. @s.LoeschfristTage Tage nach der Abholung löschen wir beides.</p> }
+                    @if (Weg != Zahlweg.Beitragskonto) { <p class="fussnote">Ihre Angaben brauchen wir nur für diese Bestellung. @s.LoeschfristTage Tage nach der Abholung, dem Versand oder der Veranstaltung löschen wir sie.</p> }
                 }
             </section>
         }
@@ -139,6 +181,7 @@
         public Guid Variante { get; set; }
         public Guid? Fuer { get; set; }
         public int Menge { get; set; } = 1;
+        public bool Kind { get; set; }
         public string? Aufdruck { get; set; }
         public int? Nummer { get; set; }
     }
@@ -149,21 +192,61 @@
     private readonly List<Korbzeile> korb = [];
     private Shopangebot? a;
     private FachlicherFehler? fehler;
-    private string? fertig, meldung, hinein;
+    private IReadOnlyList<Kartenhinweis> verkaeufe = [];
+    private IReadOnlyList<Kartenwunsch> karten = [];
+    private Kartenangebot? k;
+    private string? fertig, meldung, hinein, kartencode, gutschein, strasse, plz, ort;
     private string name = "", mail = "";
     private Zahlweg zahlweg;
-    private bool geladen, laeuft, fuehrt;
+    private long kartenCent;
+    private bool geladen, laeuft, fuehrt, versand;
 
     [SupplyParameterFromQuery(Name = "rahmen")] public string? Rahmen { get; set; }
 
-    private long Summe => korb.Sum(Cent);
+    /// <summary>Kartenverkauf, der gleich offen ist (Verweis von der Seite der Karten).</summary>
+    [SupplyParameterFromQuery(Name = "karten")] public string? Verkauf { get; set; }
+
+    private long Summe => korb.Sum(Cent) + kartenCent;
+
+    private bool Verschicken => versand && a?.VersandCent is not null && korb.Any(z => !z.Artikel.Gutschein);
+
+    private long Endsumme => Summe + (Verschicken ? a!.VersandCent!.Value : 0);
 
     protected override async Task OnInitializedAsync()
     {
         a = await Dienst.AngebotAsync();
         fuehrt = Ausfuehrung.PersonId is not null && (await Verwaltung.DarfAsync()).Erlaubt;
-        zahlweg = a?.Zahlwege.FirstOrDefault() ?? default;
+        verkaeufe = await Karten.OffeneAsync();
+        if (verkaeufe.Any(v => v.Code == Verkauf))
+        {
+            await KartenAsync(Verkauf!);
+        }
+
+        zahlweg = a?.Fuer.Count > 0 ? Zahlweg.Beitragskonto : a?.Zahlwege.FirstOrDefault() ?? default;
         geladen = true;
+    }
+
+    private async Task KartenAsync(string code)
+    {
+        (karten, kartenCent, kartencode, hinein) = ([], 0, code, null);
+        await KartenLadenAsync();
+    }
+
+    private async Task KartenLadenAsync()
+    {
+        try
+        {
+            k = kartencode is null ? null : await Karten.AngebotAsync(kartencode);
+        }
+        catch (FachlicherFehler)
+        {
+            k = null;   // gestrichen
+        }
+
+        if (k is null)
+        {
+            (karten, kartenCent, kartencode) = ([], 0, null);
+        }
     }
 
     private Auswahl Wahl(Angebotsartikel x)
@@ -184,15 +267,25 @@
             return alle.Min() == alle.Max() ? Geld.Text(alle.Min()) : $"{Geld.Text(alle.Min())} bis {Geld.Text(alle.Max())}";
         }
 
-        return Spanne(x.Varianten.Select(v => v.PreisCent)) + (x.Varianten.Any(v => v.MitgliedCent is not null) ? $", Mitglieder {Spanne(x.Varianten.Select(v => v.MitgliedCent ?? v.PreisCent))}" : "");
+        return Spanne(x.Varianten.Select(v => v.PreisCent)) + (x.Varianten.Any(v => v.MitgliedCent is not null) ? $", Mitglieder {Spanne(x.Varianten.Select(v => v.MitgliedCent ?? v.PreisCent))}" : "")
+            + (x.Varianten.Any(v => v.KindCent is not null) ? $", Kinder {Spanne(x.Varianten.Select(v => v.KindCent ?? v.PreisCent))}" : "")
+            + (x.Varianten.FirstOrDefault(v => v.StaffelAb is not null) is { } s ? $", ab {s.StaffelAb} Stück je {Geld.Text(s.StaffelCent!.Value)}" : "");
     }
 
-    private long Cent(Korbzeile k) => (long)k.Wunsch.Menge * (k.Wunsch.FuerPersonId is null ? k.Variante.PreisCent : k.Variante.MitgliedCent ?? k.Variante.PreisCent);
+    private long Cent(Korbzeile z) => (long)z.Wunsch.Menge * Shopregeln.Guenstigster(z.Variante.PreisCent, z.Wunsch.FuerPersonId is null ? null : z.Variante.MitgliedCent, z.Wunsch.Kind || a!.Kinder.Contains(z.Wunsch.FuerPersonId ?? Guid.Empty) ? z.Variante.KindCent : null,
+        korb.Where(y => y.Artikel.Id == z.Artikel.Id).Sum(y => y.Wunsch.Menge) >= z.Variante.StaffelAb ? z.Variante.StaffelCent : null);
 
-    private IEnumerable<Zahlweg> Zahlwege(Shopangebot s) => s.Zahlwege.Where(z => z != Zahlweg.VorOrt || korb.All(k => k.Artikel.BestellungBis is null));
+    /// <summary>Was für alles im Warenkorb geht: Karten nie mit dem Beitrag, Versand und Sammelbestellung nur gegen Vorkasse.</summary>
+    private List<Zahlweg> Wege => a is not { } s ? [] : [
+        .. s.Fuer.Count > 0 && karten.Count == 0 ? new[] { Zahlweg.Beitragskonto } : [],
+        .. s.Zahlwege.Where(z => (z != Zahlweg.VorOrt || (!Verschicken && korb.All(y => y.Artikel.BestellungBis is null))) && (kartenCent == 0 || k?.Zahlwege.Contains(z) != false))];
 
-    private static string Text(Zahlweg z) => z switch
+    private Zahlweg Weg => Wege.Contains(zahlweg) ? zahlweg : Wege.FirstOrDefault();
+
+    private string Text(Zahlweg z) => z switch
     {
+        Zahlweg.Beitragskonto => $"Mit dem Beitrag: Lastschrift beim nächsten Einzug, sonst Überweisung innerhalb von {Shopregeln.BeitragskontoTage} Tagen",
+        Zahlweg.VorOrt when karten.Count > 0 => korb.Count > 0 ? "Vor Ort: Karten an der Abendkasse, Ware bei der Abholung" : "An der Abendkasse",
         Zahlweg.Online => "Jetzt online",
         Zahlweg.Ueberweisung => $"Überweisung innerhalb von {Shopregeln.UeberweisungTage} Tagen",
         _ => $"Bei der Abholung, wir legen die Ware {Shopregeln.AbholungTage} Tage zurück",
@@ -212,15 +305,10 @@
 
         var druck = string.IsNullOrWhiteSpace(w.Aufdruck) ? null : w.Aufdruck.Trim();
         var fuer = a!.Fuer.Where(f => f.Id == w.Fuer).Select(f => f.Name).FirstOrDefault();
-        var text = $"{menge} × {x.Name}{(x.Varianten.Count > 1 ? $", {v.Name}" : "")}{(druck is null ? "" : $", Aufdruck „{druck}“")}{(x.Aufdruck && w.Nummer is { } n ? $", Nummer {n}" : "")}{(a.Fuer.Count > 1 ? $" für {fuer}" : "")}";
-        korb.Add(new(x, v, new(v.Id, menge, x.Aufdruck ? druck : null, x.Aufdruck ? w.Nummer : null, a.Fuer.Count > 0 ? w.Fuer : null), text));
-        (w.Menge, w.Aufdruck, w.Nummer) = (1, null, null);
+        var text = $"{menge} × {x.Name}{(x.Varianten.Count > 1 ? $", {v.Name}" : "")}{(druck is null ? "" : $", Aufdruck „{druck}“")}{(x.Aufdruck && w.Nummer is { } n ? $", Nummer {n}" : "")}{(a.Fuer.Count > 1 ? $" für {fuer}" : w.Kind ? " für ein Kind" : "")}";
+        korb.Add(new(x, v, new(v.Id, menge, x.Aufdruck ? druck : null, x.Aufdruck ? w.Nummer : null, a.Fuer.Count > 0 ? w.Fuer : null, w.Kind), text));
+        (w.Menge, w.Aufdruck, w.Nummer, w.Kind) = (1, null, null, false);
         hinein = $"Im Warenkorb: {text}. Zusammen {Geld.Text(Summe)}.";
-        if (!Zahlwege(a).Contains(zahlweg))
-        {
-            zahlweg = Zahlwege(a).FirstOrDefault();
-        }
-
         return Task.CompletedTask;
     }
 
@@ -234,8 +322,8 @@
         (fehler, laeuft) = (null, true);
         try
         {
-            var mitglied = a!.Fuer.Count > 0;
-            var r = await Dienst.BestellenAsync(new(mitglied ? null : name, mitglied ? null : mail, mitglied ? Zahlweg.Beitragskonto : zahlweg, [.. korb.Select(k => k.Wunsch)]));
+            var mitglied = Weg == Zahlweg.Beitragskonto;
+            var r = await Korb.BestellenAsync(new(mitglied ? null : name, mitglied ? null : mail, Weg, karten.Count > 0 ? kartencode : null, karten, [.. korb.Select(z => z.Wunsch)], mitglied ? null : gutschein, Verschicken ? new(strasse, plz, ort) : null));
             if (Rahmen is null)
             {
                 Navigation.NavigateTo($"{r.Wert.TrimStart('/')}?neu=1");
@@ -247,7 +335,8 @@
         catch (FachlicherFehler f)
         {
             fehler = f;
-            a = await Dienst.AngebotAsync();   // was inzwischen ausverkauft ist, sofort zeigen
+            a = await Dienst.AngebotAsync();   // was inzwischen ausverkauft oder vergeben ist, sofort zeigen
+            await KartenLadenAsync();
         }
 
         laeuft = false;

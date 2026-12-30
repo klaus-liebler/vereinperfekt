@@ -16,10 +16,12 @@
     {
         <a href="shop">Shop ansehen</a>
         <a href="shop/ausgabe">Ausgabe und Verkauf</a>
+        <a href="shop/gutscheine">Gutscheine</a>
         <Dialogfenster Knopf="Einstellungen">
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EinstellenAsync(new(offen, abholung, bedingungen, kategorie, kasse)))" @onsubmit:preventDefault>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EinstellenAsync(new(offen, abholung, bedingungen, kategorie, kasse, versand is { } euro ? (int)Math.Round(euro * 100, MidpointRounding.AwayFromZero) : null)))" @onsubmit:preventDefault>
                 <label class="auswahl"><input type="checkbox" @bind="offen" /> Shop ist geöffnet</label>
                 <label>Abholung: wo und wann? <input maxlength="400" required @bind="abholung" placeholder="z. B. dienstags 18 bis 19 Uhr in der Geschäftsstelle" /></label>
+                <label>Versandkosten je Bestellung (Euro; leer = nur Abholung, 0 = kostenlos) <input type="number" min="0" max="100" step="0.01" inputmode="decimal" class="schmal" @bind="versand" /></label>
                 <label>Widerruf und Rückgabe <textarea rows="6" maxlength="20000" required @bind="bedingungen"></textarea></label>
                 <p class="fussnote">Wer online verkauft, muss über das Widerrufsrecht belehren (⚑ Text rechtlich prüfen lassen).</p>
                 <label>Einnahmen zählen zu
@@ -73,7 +75,7 @@
                 <Spalte Titel="Mail" Wert="b => b.Mail" Breit Vertraulich />
                 <Spalte Titel="Mitglied" Wert="b => b.Mitglied" Breit />
                 <Spalte Titel="Ware" Kennung="posten" Wert="@(b => b.Posten.Where(p => !p.Ungueltig).Select(p => p.Text))" Breit Filterbar="false" />
-                <Spalte Titel="Stand" Wert="b => Stand(b)" Context="b"><span class="status @(Stand(b) is "abgeholt" or "storniert" ? "ok" : "offen")">@Stand(b)</span></Spalte>
+                <Spalte Titel="Stand" Wert="b => Stand(b)" Context="b"><span class="status @(Stand(b) is "abgeholt" or "verschickt" or "storniert" ? "ok" : "offen")">@Stand(b)</span></Spalte>
                 <Spalte Titel="Zahlweg" Wert="b => Anzeige.Text(b.Zahlweg)" Breit />
                 <Spalte Titel="Offen" Wert="b => b.OffenCent / 100m" Text="@(b => b.OffenCent > 0 ? Geld.Text(b.OffenCent) : "")" Zahl Vertraulich Filterbar="false" />
                 <Spalte Titel="Zu erstatten" Kennung="erstatten" Wert="b => b.ZuErstattenCent / 100m" Text="@(b => b.ZuErstattenCent > 0 ? Geld.Text(b.ZuErstattenCent) : "")" Zahl Breit Vertraulich Filterbar="false" />
@@ -89,10 +91,13 @@
                 <Spalte Titel="Ausführung" Wert="y => y.Variante" Filterbar="false" />
                 <Spalte Titel="Menge" Wert="y => y.Menge" Zahl Filterbar="false" />
                 <Spalte Titel="Umsatz" Wert="y => y.Umsatz / 100m" Text="y => Geld.Text(y.Umsatz)" Zahl Filterbar="false" />
+                <Spalte Titel="Davon Zuschuss" Kennung="zuschuss" Wert="y => y.ZuschussCent / 100m" Text="@(y => y.ZuschussCent > 0 ? Geld.Text(y.ZuschussCent) : "")" Zahl Breit Filterbar="false" />
+                <Spalte Titel="Einkauf je Stück" Kennung="einkauf" Wert="y => y.EinkaufCent / 100m" Text="@(y => y.EinkaufCent is { } c ? Geld.Text((long)Math.Round(c)) : "")" Zahl Breit Filterbar="false" />
+                <Spalte Titel="Marge" Wert="y => y.MargeCent / 100m" Text="@(y => y.MargeCent is { } c ? Geld.Text(c) : "unbekannt")" Zahl Filterbar="false" />
             </Spalten>
         </Datentabelle>
         @if (absatz.Count > 0) { <p>Zusammen: <strong>@absatz.Sum(y => y.Menge) Stück, @Geld.Text(absatz.Sum(y => y.Umsatz))</strong></p> }
-        <p class="fussnote">Bestellt ohne Zurückgegebenes, gleich ob schon bezahlt. Was eingegangen ist, steht unter <a href="finanzen/jahr">Einnahmen und Ausgaben</a>.</p>
+        <p class="fussnote">Bestellt ohne Zurückgegebenes, gleich ob schon bezahlt. Die Marge rechnet mit dem Durchschnitt der Einkaufspreise, die beim Wareneingang angegeben sind. Was eingegangen ist, steht unter <a href="finanzen/jahr">Einnahmen und Ausgaben</a>.</p>
     </Abschnitt>
 }
 @if (dialog is { } d)
@@ -111,6 +116,7 @@
     private Guid kategorie;
     private Guid? kasse;
     private bool offen = true;
+    private decimal? versand;
     private int jahr;
 
     private RenderFragment<Tabellenauswahl<Artikelzeile>> Sammelaktionen => w =>
@@ -130,7 +136,7 @@
         (v, dialog) = (ansicht, null);
         if ((erstes || Schritte is not null) && ansicht.Einstellung is { } e)
         {
-            (offen, abholung, bedingungen, kategorie, kasse) = (e.Offen, e.Abholung, e.Bedingungen, e.BuchungskategorieId, e.BarkasseId);
+            (offen, abholung, bedingungen, kategorie, kasse, versand) = (e.Offen, e.Abholung, e.Bedingungen, e.BuchungskategorieId, e.BarkasseId, e.VersandCent / 100m);
         }
     }
 
@@ -139,16 +145,16 @@
     private static string Sichtbar(Artikelzeile x) => x.Veroeffentlicht ? "im Shop" : "verborgen";
 
     /// <summary>Eine Sammelbestellung hat erst nach der Lieferung einen Bestand.</summary>
-    private static bool Ohne(Artikelzeile x) => x is { Sammelbestellung: true, Eingetroffen: false };
+    private static bool Ohne(Artikelzeile x) => x.Gutschein || x is { Sammelbestellung: true, Eingetroffen: false };
 
     private static IEnumerable<Variantenzeile> Knapp(Artikelzeile x) => x.Sammelbestellung ? [] : x.Varianten.Where(w => w.Knapp);
 
     private static string Vorrat(Artikelzeile x) =>
-        Ohne(x) ? "Sammelbestellung läuft" : x.Sammelbestellung ? "geliefert" : Knapp(x).Any() ? "bald nachbestellen" : "genug da";
+        x.Gutschein ? "Gutschein" : Ohne(x) ? "Sammelbestellung läuft" : x.Sammelbestellung ? "geliefert" : Knapp(x).Any() ? "bald nachbestellen" : "genug da";
 
     private static string Stand(Ausgabezeile b)
     {
         var gueltig = b.Posten.Where(p => !p.Ungueltig).ToList();
-        return gueltig.Count == 0 ? "storniert" : gueltig.All(p => p.Ausgegeben) ? "abgeholt" : b.Abholbereit ? "liegt bereit" : "noch nicht geliefert";
+        return gueltig.Count == 0 ? "storniert" : gueltig.All(p => p.Ausgegeben) ? b.Versand is null ? "abgeholt" : "verschickt" : b.Abholbereit ? "liegt bereit" : "noch nicht geliefert";
     }
 }

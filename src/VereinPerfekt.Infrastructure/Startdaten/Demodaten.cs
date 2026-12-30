@@ -1267,7 +1267,7 @@ public static partial class Demodaten
         {
             EinheitId = verein, Offen = true, Abholung = "dienstags 18 bis 19 Uhr in der Geschäftsstelle, Am Sportpark 26",
             Text = "Sie können Ihre Bestellung 14 Tage lang nach der Abholung ohne Angabe von Gründen widerrufen. Bringen Sie die Ware ungetragen zurück, dann bekommen Sie Ihr Geld wieder. Bedruckte Trikots sind für Sie angefertigt und lassen sich nicht zurückgeben.",
-            BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == "Fanartikel und Vereinskleidung").Id, BarkasseId = db.Set<Barkasse>().Local.Single(k => k.EinheitId == null).Id,
+            BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == "Fanartikel und Vereinskleidung").Id, BarkasseId = db.Set<Barkasse>().Local.Single(k => k.EinheitId == null).Id, VersandCent = 490,
         }, tag.AddDays(-30), null, anlage));
         (Artikel Artikel, Dictionary<string, (Artikelvariante Variante, Artikelpreis Preis, Artikelpreis Mitglied)> Varianten) Neuer(Artikel a, string bild, string alternativ, int cent, int mitglied, int bestand, params string[] namen)
         {
@@ -1283,7 +1283,7 @@ public static partial class Demodaten
                 varianten[name] = (v, p, m);
                 if (bestand > 0)
                 {
-                    var b = new Bestandsbewegung { ArtikelvarianteId = v.Id, Art = Bewegungsart.Eingang, Menge = bestand };
+                    var b = new Bestandsbewegung { ArtikelvarianteId = v.Id, Art = Bewegungsart.Eingang, Menge = bestand, EinkaufCent = cent * 55 / 100 };
                     b.Durch(anlage);
                     db.Add(b);
                 }
@@ -1296,6 +1296,20 @@ public static partial class Demodaten
         var tasse = Neuer(new() { Name = "Tasse „SC26“", Text = "Steingut, 300 ml, spülmaschinenfest." }, "tasse", "Weiße Tasse mit grünem Band und goldenem Punkt", 900, 750, 6, "Standard");
         var trikot = Neuer(new() { Name = "Heimtrikot der neuen Saison", Text = "Größe 140: Brustweite 42 cm, Länge 56 cm\nGröße 152: 45 cm, 60 cm\nGröße S: 50 cm, 68 cm\nGröße M: 53 cm, 71 cm\nGröße L: 56 cm, 74 cm", BestellungBis = tag.AddDays(14),
             Mindestmenge = 20, Aufdruck = true }, "trikot", "Grünes Trikot mit goldenem Kragen und goldenem Streifen", 3900, 3200, 0, "140", "152", "S", "M", "L");
+
+        // Kinderpreis fürs Trikot, Staffel für den Schal, dazu Gutscheine als Artikel und zwei aus der Tombola.
+        db.AddRange(trikot.Varianten.Values.Select(v => Neu(new Artikelpreis { ArtikelvarianteId = v.Variante.Id, Gruppe = Preisgruppe.Kind, BetragCent = 2900 }, anlage)));
+        db.Add(Neu(new Artikelpreis { ArtikelvarianteId = schal.Varianten["Standard"].Variante.Id, Gruppe = Preisgruppe.Normal, AbMenge = 5, BetragCent = 1400 }, anlage));
+        var gutschein = Neu(new Artikel { Name = "Gutschein", Text = "Für Fanartikel und Eintrittskarten. Der Code steht gleich nach der Zahlung auf Ihrer persönlichen Seite, auch zum Ausdrucken.", Gutschein = true, Veroeffentlicht = true }, anlage);
+        db.Add(gutschein);
+        foreach (var (euro, i) in new[] { 10, 25, 50 }.Select((e, i) => (e, i)))
+        {
+            var v = Neu(new Artikelvariante { ArtikelId = gutschein.Id, Name = $"{euro} Euro", Reihenfolge = i }, anlage);
+            db.AddRange(v, Neu(new Artikelpreis { ArtikelvarianteId = v.Id, Gruppe = Preisgruppe.Normal, BetragCent = euro * 100 }, anlage));
+        }
+
+        var tombola = V(db, "Gutscheine verschenkt", Zeitpunkt(tag.AddDays(-8)), bernd, "Tombola Sommerfest");
+        db.AddRange(new[] { "TMBA-2222-DEMA", "TMBA-3333-DEMA" }.Select(c => Neu(new Gutschein { Code = c, NennwertCent = 2000, GueltigBis = Gutschein.Frist(tag.AddDays(-8), 3) }, tombola)));
 
         void Bestellen(int vorTagen, string? name, Guid? person, Zahlweg weg, bool bezahlt, params (Artikelvariante Variante, Artikelpreis Preis, int Menge, string? Aufdruck, int? Nummer, string Artikel)[] posten)
         {

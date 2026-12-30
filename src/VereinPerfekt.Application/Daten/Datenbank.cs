@@ -219,10 +219,13 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Forderung>().ToTable(t => t.HasCheckConstraint("Forderung_Zahler",
             "num_nonnulls(\"ZahlerPersonId\", \"BestellungId\", \"OrganisationId\") = 1 AND (\"ZahlerPersonId\" IS NOT NULL OR \"BeitragslaufId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsposition>().ToTable(t => t.HasCheckConstraint("Forderungsposition_Wofuer",
-            "(\"Art\" = 'Ware') = (\"ArtikelpostenId\" IS NOT NULL) AND num_nonnulls(\"LaufstartId\", \"TurniermannschaftId\", \"KarteId\", \"ArtikelpostenId\", \"SponsoringvertragId\") + num_nonnulls(\"PersonId\") BETWEEN 1 AND (CASE WHEN \"Art\" = 'Ware' THEN 2 ELSE 1 END) AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (num_nonnulls(\"LaufstartId\", \"TurniermannschaftId\") = 1) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL) AND (\"Art\" IN ('Sponsoring', 'Umsatzsteuer')) = (\"SponsoringvertragId\" IS NOT NULL) AND CASE WHEN \"Art\" IN ('Grundbeitrag', 'Abteilungsbeitrag', 'AbteilungenHoechstens', 'Aufnahmegebuehr', 'Ermaessigung', 'ErmaessigungAufnahme', 'FamilieHoechstens') THEN TRUE ELSE (\"Art\" = 'Sponsoring') = (\"LeistungAb\" IS NOT NULL) END"));
+            "(\"Art\" = 'Ware') = (\"ArtikelpostenId\" IS NOT NULL) AND num_nonnulls(\"LaufstartId\", \"TurniermannschaftId\", \"KarteId\", \"ArtikelpostenId\", \"SponsoringvertragId\") + num_nonnulls(\"PersonId\") BETWEEN (CASE WHEN \"Art\" = 'Versand' THEN 0 ELSE 1 END) AND (CASE WHEN \"Art\" = 'Ware' THEN 2 ELSE 1 END) AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (num_nonnulls(\"LaufstartId\", \"TurniermannschaftId\") = 1) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL) AND (\"Art\" IN ('Sponsoring', 'Umsatzsteuer')) = (\"SponsoringvertragId\" IS NOT NULL) AND CASE WHEN \"Art\" IN ('Grundbeitrag', 'Abteilungsbeitrag', 'AbteilungenHoechstens', 'Aufnahmegebuehr', 'Ermaessigung', 'ErmaessigungAufnahme', 'FamilieHoechstens') THEN TRUE ELSE (\"Art\" = 'Sponsoring') = (\"LeistungAb\" IS NOT NULL) END"));
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
+        builder.Entity<Domain.Finanzen.Gutschein>().HasIndex(g => g.Code).IsUnique();
+        builder.Entity<Domain.Finanzen.Gutschein>().ToTable(t => t.HasCheckConstraint("Gutschein_Nennwert", "\"NennwertCent\" > 0"));
+        builder.Entity<Domain.Finanzen.Zahlung>().ToTable(t => t.HasCheckConstraint("Zahlung_Gutschein", "(\"Art\" = 'Gutschein') = (\"GutscheinId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Zahlung>().HasIndex(z => z.OnlinezahlungId);   // nicht eindeutig: Scheitert eine Erstattung, kommt ihr Betrag als zweiter Eingang zurück; Doppeltes verhindert die Sperre
         builder.Entity<Domain.Finanzen.Onlinezahlung>().HasIndex(o => new { o.Anbieter, o.Referenz }).IsUnique();
         builder.Entity<Domain.Finanzen.Zahlartfreigabe>().HasIndex(f => new { f.Zweck, f.Zahlart }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
@@ -458,13 +461,14 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Karten.Karte>().ToTable(t => t.HasCheckConstraint("Karte_Stand",
             "(\"Code\" IS NULL) = (\"AusgestelltDurchId\" IS NULL) AND (\"EntwertetDurchId\" IS NULL OR \"AusgestelltDurchId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Bestellung>().ToTable(t => t.HasCheckConstraint("Bestellung_Wer", "\"PersonId\" IS NULL OR num_nonnulls(\"Name\", \"Mail\", \"Telefon\") = 0"));
+        builder.Entity<Domain.Finanzen.Bestellung>().ToTable(t => t.HasCheckConstraint("Bestellung_Anschrift", "num_nonnulls(\"Strasse\", \"Postleitzahl\", \"Ort\") IN (0, 3)"));
         builder.Entity<Domain.Shop.Artikel>().HasIndex(a => a.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Shop.Artikel>().ToTable(t => t.HasCheckConstraint("Artikel_Sammelbestellung",
-            "(\"Mindestmenge\" IS NULL OR (\"Mindestmenge\" > 0 AND \"BestellungBis\" IS NOT NULL)) AND (\"EingetroffenDurchId\" IS NULL OR \"BestellungBis\" IS NOT NULL)"));
+            "(\"Mindestmenge\" IS NULL OR (\"Mindestmenge\" > 0 AND \"BestellungBis\" IS NOT NULL)) AND (\"EingetroffenDurchId\" IS NULL OR \"BestellungBis\" IS NOT NULL) AND NOT (\"Gutschein\" AND (\"BestellungBis\" IS NOT NULL OR \"Aufdruck\"))"));
         builder.Entity<Domain.Shop.Artikelvariante>().HasIndex(v => new { v.ArtikelId, v.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
-        builder.Entity<Domain.Shop.Artikelpreis>().HasIndex(p => new { p.ArtikelvarianteId, p.Gruppe }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
-        builder.Entity<Domain.Shop.Artikelpreis>().ToTable(t => t.HasCheckConstraint("Artikelpreis_Betrag", "\"BetragCent\" >= 0"));
-        builder.Entity<Domain.Shop.Bestandsbewegung>().ToTable(t => t.HasCheckConstraint("Bestandsbewegung_Menge", "\"Menge\" <> 0"));
+        builder.Entity<Domain.Shop.Artikelpreis>().HasIndex(p => new { p.ArtikelvarianteId, p.Gruppe, p.AbMenge }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Shop.Artikelpreis>().ToTable(t => t.HasCheckConstraint("Artikelpreis_Betrag", "\"BetragCent\" >= 0 AND \"AbMenge\" > 0"));
+        builder.Entity<Domain.Shop.Bestandsbewegung>().ToTable(t => t.HasCheckConstraint("Bestandsbewegung_Menge", "\"Menge\" <> 0 AND (\"EinkaufCent\" IS NULL OR (\"Art\" = 'Eingang' AND \"EinkaufCent\" >= 0))"));
         builder.Entity<Domain.Shop.Artikelposten>().ToTable(t => t.HasCheckConstraint("Artikelposten_Menge", "\"Menge\" > 0 AND (\"Aufdruck\" IS NULL AND \"Rueckennummer\" IS NULL OR \"Menge\" = 1)"));
         builder.Entity<Domain.Shop.Artikelposten>().HasOne<Domain.Shop.Artikelpreis>().WithMany().HasForeignKey(p => new { p.ArtikelpreisId, p.ArtikelvarianteId }).HasPrincipalKey(p => new { p.Id, p.ArtikelvarianteId }).OnDelete(DeleteBehavior.Restrict);
         builder.Entity<Domain.Finanzen.Verguetungsvereinbarung>().ToTable(t => t.HasCheckConstraint("Verguetungsvereinbarung_Satz",

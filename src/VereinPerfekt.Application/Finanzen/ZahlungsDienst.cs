@@ -383,10 +383,11 @@ public sealed class ZahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             throw new FachlicherFehler("IM_EINZUG", "Für diese Forderung läuft eine Lastschrift. Bitte erst den Einzug buchen oder verwerfen.", abhilfe: new("Zu den Einzügen", "finanzen/einzug"));
         }
 
-        if (betragCent == 0 || betragCent > f.OffenCent || -betragCent > f.GezahltCent)
+        var erstattbar = f.GezahltCent - await db.Q<Zahlung>().Where(z => z.ForderungId == forderungId && z.Art == Zahlungsart.Gutschein).SumAsync(z => z.BetragCent, abbruch);
+        if (betragCent == 0 || betragCent > f.OffenCent || -betragCent > erstattbar)
         {
             throw new FachlicherFehler("BETRAG_UNGUELTIG", betragCent < 0
-                ? $"Erstattet werden kann höchstens, was gezahlt ist ({Geld.Text(f.GezahltCent)})."
+                ? $"Erstattet werden kann höchstens, was gezahlt ist ({Geld.Text(erstattbar)}{(erstattbar < f.GezahltCent ? ", ohne Gutschein" : "")})."
                 : $"Offen sind {Geld.Text(f.OffenCent)}. Mehr oder nichts lässt sich nicht buchen.");
         }
 

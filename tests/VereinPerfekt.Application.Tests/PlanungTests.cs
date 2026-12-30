@@ -364,9 +364,9 @@ public class PlanungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     public void Zahlung_verteilt_sich_auf_den_Cent_genau()
     {
         var (a, b) = (Guid.Parse("00000000-0000-0000-0000-000000000001"), Guid.Parse("00000000-0000-0000-0000-000000000002"));
-        Geldfluss.Aufteilen(100, [(null, 100), (a, 100), (b, 100)]).ShouldBe([(null, 33), (a, 34), (b, 33)]);
-        Geldfluss.Aufteilen(-100, [(null, 100), (a, 300)]).ShouldBe([(null, -25), (a, -75)]);
-        Geldfluss.Aufteilen(80, [(null, 100), (a, 100), (null, -40)]).Sum(x => x.BetragCent).ShouldBe(80);
-        Geldfluss.Aufteilen(50, []).ShouldBe([(null, 50)]);
+        Geldfluss.Aufteilen<Guid?>(100, [(null, 100), (a, 100), (b, 100)], null).ShouldBe([(null, 33), (a, 34), (b, 33)]);
+        Geldfluss.Aufteilen<Guid?>(-100, [(null, 100), (a, 300)], null).ShouldBe([(null, -25), (a, -75)]);
+        Geldfluss.Aufteilen<Guid?>(80, [(null, 100), (a, 100), (null, -40)], null).Sum(x => x.BetragCent).ShouldBe(80);
+        Geldfluss.Aufteilen<Guid?>(50, [], null).ShouldBe([(null, 50)]);
     }
 }

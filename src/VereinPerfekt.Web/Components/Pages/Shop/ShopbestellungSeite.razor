@@ -28,6 +28,8 @@ else if (m is { } b)
     <FehlerHinweis Fehler="fehler" />
     @if (fuehrt) { <p class="hinweis"><a href="shop/ausgabe?bestellung=@b.Id">Diese Bestellung ausgeben</a></p> }
 
+    @if (b.MitKarten) { <p class="hinweis">Zu dieser Bestellung gehören auch Eintrittskarten: <a href="karten/bestellung/@Code">Karten ansehen</a></p> }
+    @if (b.GutscheinCent > 0) { <p>Mit Gutschein bezahlt: @Geld.Text(b.GutscheinCent)</p> }
     @if (b.FreiAb is { } frei)
     {
         var bis = Vereinszeit.Lokal(frei);
@@ -58,8 +60,10 @@ else if (m is { } b)
     @if (gueltig.Count == 0) { <p>Diese Bestellung ist abbestellt oder verfallen. <a href="shop">Zum Shop</a></p> }
     else
     {
-        <Postenliste Posten="gueltig" />
-        @if (gueltig.Any(p => !p.Ausgegeben))
+        <Postenliste Posten="gueltig" Versand="b.Versand is not null" />
+        <Gutscheinliste Gutscheine="b.Gutscheine" Pdf="@($"shop/bestellung/{Code}/gutscheine")" />
+        @if (b.Versand is { } an) { <h2>Versand</h2><p>@an.Text</p> }
+        else if (gueltig.Any(p => !p.Ausgegeben))
         {
             <h2>Abholen</h2>
             <p>@b.Abholung</p>

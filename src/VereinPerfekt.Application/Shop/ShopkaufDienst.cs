@@ -16,27 +16,41 @@ namespace VereinPerfekt.Application.Shop;
 
 /// <param name="Grund">Warum gerade nichts bestellt werden kann; leer = bestellbar.</param>
 /// <param name="Hoechstens">Verfügbar, höchstens <see cref="Shopregeln.HoechstensJeBestellung"/>.</param>
-public sealed record Angebotsvariante(Guid Id, string Name, int PreisCent, int? MitgliedCent, int Hoechstens, string? Grund);
+public sealed record Angebotsvariante(Guid Id, string Name, int PreisCent, int? MitgliedCent, int Hoechstens, string? Grund, int? KindCent = null, int? StaffelAb = null, int? StaffelCent = null);
 
-public sealed record Angebotsartikel(Guid Id, string Name, string? Text, bool Aufdruck, DateOnly? BestellungBis, int? Mindestmenge, int Bestellt, Guid? BildId, string? Alternativtext, IReadOnlyList<Angebotsvariante> Varianten);
+public sealed record Angebotsartikel(Guid Id, string Name, string? Text, bool Aufdruck, DateOnly? BestellungBis, int? Mindestmenge, int Bestellt, Guid? BildId, string? Alternativtext, IReadOnlyList<Angebotsvariante> Varianten, bool Gutschein = false);
 
 /// <param name="Fuer">Für wen die angemeldete Person wie ein Mitglied bestellen kann; leer = Kauf als Gast.</param>
 /// <param name="Zahlwege">Für Gäste.</param>
-public sealed record Shopangebot(string Verein, Freigabe Offen, string Abholung, string Bedingungen, IReadOnlyList<Angebotsartikel> Artikel, IReadOnlyList<(Guid Id, string Name)> Fuer, IReadOnlyList<Zahlweg> Zahlwege, int LoeschfristTage);
+/// <param name="VersandCent">Leer = nur Abholung.</param>
+/// <param name="Kinder">Wer von <paramref name="Fuer"/> den Kinderpreis bekommt.</param>
+public sealed record Shopangebot(string Verein, Freigabe Offen, string Abholung, string Bedingungen, IReadOnlyList<Angebotsartikel> Artikel, IReadOnlyList<(Guid Id, string Name)> Fuer, IReadOnlyList<Zahlweg> Zahlwege, int LoeschfristTage, int? VersandCent, IReadOnlySet<Guid> Kinder);
+
+/// <summary>Wohin verschickt wird (FA-2506).</summary>
+public sealed record Anschrift(string? Strasse, string? Postleitzahl, string? Ort)
+{
+    public string Text => $"{Strasse}, {Postleitzahl} {Ort}";
+
+    internal static Anschrift? Aus(Bestellung b) => b.Strasse is null ? null : new(b.Strasse, b.Postleitzahl, b.Ort);
+}
 
 /// <param name="Name">Bei Mitgliedern leer, ebenso die Mail.</param>
-public sealed record Shopbestellung(string? Name, string? Mail, Zahlweg Zahlweg, IReadOnlyList<Warenwunsch> Waren);
+/// <param name="Versand">Leer = Abholung.</param>
+public sealed record Shopbestellung(string? Name, string? Mail, Zahlweg Zahlweg, IReadOnlyList<Warenwunsch> Waren, string? Gutschein = null, Anschrift? Versand = null);
+
+/// <summary>Gekaufter Gutschein auf der Seite der Bestellung.</summary>
+public sealed record Gutscheinzeile(string Code, int NennwertCent, long RestCent, DateOnly GueltigBis);
 
 /// <summary>Persönliche Seite einer Bestellung oder eine Bestellung unter „Meine Bestellungen“.</summary>
 /// <param name="FreiAb">Bis dahin muss bezahlt oder abgeholt sein; leer, wenn nichts verfällt.</param>
 public sealed record Meinebestellung(Guid Id, DateTimeOffset Bestellt, Zahlweg Zahlweg, IReadOnlyList<Postenzeile> Posten, DateTimeOffset? FreiAb, IReadOnlyList<(OffeneForderung Forderung, Ueberweisungsangaben? Ueberweisung)> Offen,
-    IReadOnlyList<Onlinezahlart> Zahlarten, bool ZahlungLaeuft, Freigabe Abbestellen, string Abholung);
+    IReadOnlyList<Onlinezahlart> Zahlarten, bool ZahlungLaeuft, Freigabe Abbestellen, string Abholung, Anschrift? Versand, long GutscheinCent, IReadOnlyList<Gutscheinzeile> Gutscheine, bool MitKarten);
 
 /// <summary>
 /// Einkauf im Vereinsshop (UC-2502, UC-2503): Gäste ohne Konto über einen persönlichen Link, Mitglieder angemeldet und „wie den Beitrag“. Alles
 /// Schreibende läuft nacheinander unter einer Datenbanksperre, damit niemand das letzte Stück doppelt verkauft.
 /// </summary>
-public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BestellDienst bestellungen, ZahlungsDienst zahlungen, OnlinezahlungsDienst online)
+public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BestellDienst bestellungen, ZahlungsDienst zahlungen, OnlinezahlungsDienst online, IPdfErzeuger pdf)
 {
     public const string Anlass = "Vereinsshop";
 
@@ -59,10 +73,11 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var artikel = (await ShopDienst.ArtikelAsync(db, nurOeffentlich: true, abbruch)).Select(a => new Angebotsartikel(a.Id, a.Name, a.Text, a.Aufdruck, a.BestellungBis, a.Mindestmenge, a.Sammelbestellung ? a.Verkauft : 0, a.BildId, a.Alternativtext,
-            a.Varianten.Select(v => new Angebotsvariante(v.Id, v.Name, v.PreisCent, v.MitgliedCent, a.Sammelbestellung ? Shopregeln.HoechstensJeBestellung : Math.Clamp(v.Bestand, 0, Shopregeln.HoechstensJeBestellung),
-                a.BestellungBis < Heute ? "Bestellung geschlossen" : !a.Sammelbestellung && v.Bestand <= 0 ? "ausverkauft" : null)).ToList())).ToList();
-        return new(await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), s.Offen ? Freigabe.Ja : Freigabe.Nein("SHOP_ZU", "Der Shop ist gerade geschlossen."), s.Abholung, s.Text, artikel, await FuerAsync(abbruch),
-            await ZahlwegeAsync(nurVorkasse: false, abbruch), (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Bestellungen);
+            a.Varianten.Select(v => new Angebotsvariante(v.Id, v.Name, v.PreisCent, v.MitgliedCent, a.Sammelbestellung || a.Gutschein ? Shopregeln.HoechstensJeBestellung : Math.Clamp(v.Bestand, 0, Shopregeln.HoechstensJeBestellung),
+                a.BestellungBis < Heute ? "Bestellung geschlossen" : !a.Sammelbestellung && !a.Gutschein && v.Bestand <= 0 ? "ausverkauft" : null, v.KindCent, v.StaffelAb, v.StaffelCent)).ToList(), a.Gutschein)).ToList();
+        var fuer = await FuerAsync(abbruch);
+        return new(await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), s.Offen ? Freigabe.Ja : Freigabe.Nein("SHOP_ZU", "Der Shop ist gerade geschlossen."), s.Abholung, s.Text, artikel, fuer,
+            await ZahlwegeAsync(nurVorkasse: false, abbruch), (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Bestellungen, s.VersandCent, await Shopbestand.KinderAsync(db, Heute, [.. fuer.Select(p => p.Id)], abbruch));
     }
 
     /// <summary>Volljährige Mitglieder für sich, Eltern mit Befugnis „Zahlung“ für ihre Kinder im Verein.</summary>
@@ -108,30 +123,99 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public async Task<Ergebnis<string>> BestellenAsync(Shopbestellung e, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (e.Waren.Sum(w => w.Menge) > Shopregeln.HoechstensJeBestellung)
+        db.NeuBeginnen();
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Shopbestand.Sperre, abbruch);
+        if (e.Zahlweg == Zahlweg.Beitragskonto)
+        {
+            var ergebnis = await MitgliedAsync(e, abbruch);
+            await db.SaveChangesAsync(abbruch);
+            await transaktion.CommitAsync(abbruch);
+            return ergebnis;
+        }
+
+        var (seite, bezahlt, schritte) = await GastAsync(e, abbruch);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        if (bezahlt is { } fertig)
+        {
+            await AbgleichenAsync(fertig, CancellationToken.None);   // ganz mit Gutschein bezahlt: gleich bestätigen
+        }
+
+        return new(seite, schritte);
+    }
+
+    /// <summary>Prüft, was ein Warenkorb an Ware enthält, und legt sie zurück. In der Transaktion des Aufrufers unter der Sperre des Shops; ohne zu fordern.</summary>
+    /// <param name="mail">Bei Gästen, für die Grenze je Adresse.</param>
+    /// <param name="versand">Leer = Abholung.</param>
+    internal async Task<(List<Forderungsposition> Positionen, bool NurVorkasse, Shopangaben Shop)> ZuruecklegenAsync(Vorgang vorgang, Bestellung b, IReadOnlyList<Warenwunsch> waren, string? mail, Anschrift? versand, CancellationToken abbruch)
+    {
+        if (waren.Sum(w => (long)w.Menge) > Shopregeln.HoechstensJeBestellung)
         {
             throw new FachlicherFehler("ANZAHL", $"Bitte höchstens {Shopregeln.HoechstensJeBestellung} Stück auf einmal. Für größere Mengen schreiben Sie bitte dem Verein.");
         }
 
-        db.NeuBeginnen();
-        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
-        await db.SperrenAsync(Shopbestand.Sperre, abbruch);
         if (await Shopbestand.AngabenAsync(db, Heute, abbruch) is not { Offen: true } s)
         {
             throw new FachlicherFehler("SHOP_ZU", "Der Shop ist gerade geschlossen.");
         }
 
-        var ids = e.Waren.Select(w => w.VarianteId).ToList();
+        var ids = waren.Select(w => w.VarianteId).ToList();
         var artikel = await db.Q<Artikel>().AsNoTracking().Where(a => db.Q<Artikelvariante>().Any(v => ids.Contains(v.Id) && v.ArtikelId == a.Id)).ToListAsync(abbruch);
         if (artikel.Any(a => !a.Veroeffentlicht))
         {
             throw new FachlicherFehler("ARTIKEL_UNBEKANNT", "Ein Artikel ist gerade aus dem Shop genommen worden. Bitte neu auswählen.");
         }
 
-        var ergebnis = e.Zahlweg == Zahlweg.Beitragskonto ? await MitgliedAsync(e, abbruch) : await GastAsync(e, s, artikel.Any(a => a.BestellungBis is not null), abbruch);
-        await db.SaveChangesAsync(abbruch);
-        await transaktion.CommitAsync(abbruch);
-        return ergebnis;
+        // Sonst könnte eine Adresse den ganzen Bestand blockieren, ohne je zu zahlen.
+        if (mail is not null && await db.Q<Artikelposten>().Where(p => p.BeendetDurchId == null && p.AusgegebenDurchId == null && db.Q<Bestellung>().Any(x => x.Id == p.BestellungId && x.Mail == mail)
+                                                                       && db.Q<Forderungsposition>().Any(f => f.ArtikelpostenId == p.Id && !db.Q<Zahlung>().Any(z => z.ForderungId == f.ForderungId))).SumAsync(p => p.Menge, abbruch)
+            + waren.Sum(w => w.Menge) > Shopregeln.HoechstensJeBestellung)
+        {
+            throw new FachlicherFehler("SCHON_RESERVIERT", "Für diese E-Mail-Adresse liegt schon Ware zurück, die noch nicht bezahlt ist. Bitte erst diese Bestellung abschließen.");
+        }
+
+        if (versand is not null)
+        {
+            VersandPruefen(s, artikel);
+            (b.Strasse, b.Postleitzahl, b.Ort) = Geprueft(versand);
+        }
+
+        var (positionen, _) = await Shopbestand.ZuruecklegenAsync(db, vorgang, b, waren, false, Heute, abbruch);
+        if (versand is not null)
+        {
+            positionen.Add(Shopbestand.Versandposition(s.VersandCent!.Value));
+        }
+
+        return (positionen, versand is not null || artikel.Any(a => a.BestellungBis is not null), s);
+    }
+
+    private static void VersandPruefen(Shopangaben s, List<Artikel> artikel)
+    {
+        if (s.VersandCent is null)
+        {
+            throw new FachlicherFehler("KEIN_VERSAND", "Der Verein verschickt gerade nichts. Bitte holen Sie die Ware ab.");
+        }
+
+        if (artikel.All(a => a.Gutschein))
+        {
+            throw new FachlicherFehler("KEIN_VERSAND", "Gutscheine kommen per Mail und zum Ausdrucken, dafür braucht es keinen Versand.");
+        }
+    }
+
+    private static (string Strasse, string Postleitzahl, string Ort) Geprueft(Anschrift a)
+    {
+        var plz = VersammlungsDienst.Leer(a.Postleitzahl);
+        return plz?.Length is >= 4 and <= 10
+            ? (VersammlungsDienst.Kurz(a.Strasse, "Bitte für den Versand Straße und Hausnummer angeben"), plz, VersammlungsDienst.Kurz(a.Ort, "Bitte für den Versand den Ort angeben"))
+            : throw new FachlicherFehler("PLZ", "Bitte für den Versand eine gültige Postleitzahl angeben.");
+    }
+
+    /// <summary>Für wen die angemeldete Person Mitgliederpreise bekommt; alle anderen Angaben entfallen.</summary>
+    internal async Task<List<Warenwunsch>> FuerGepruefteAsync(IReadOnlyList<Warenwunsch> waren, CancellationToken abbruch)
+    {
+        var fuer = waren.Any(w => w.FuerPersonId is not null) ? (await FuerAsync(abbruch)).Select(p => p.Id).ToHashSet() : [];
+        return waren.Select(w => w.FuerPersonId is { } p && fuer.Contains(p) ? w : w with { FuerPersonId = null }).ToList();
     }
 
     private async Task<Ergebnis<string>> MitgliedAsync(Shopbestellung e, CancellationToken abbruch)
@@ -142,36 +226,29 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             throw new FachlicherFehler("NICHT_MITGLIED", "Wie den Beitrag zahlen volljährige Mitglieder für sich und Eltern für ihre Kinder im Verein. Sonst bitte als Gast bestellen.");
         }
 
+        if (!string.IsNullOrWhiteSpace(e.Gutschein))
+        {
+            throw new FachlicherFehler("GUTSCHEIN_BEITRAG", "Mit Gutschein bezahlen Sie bitte direkt, nicht mit dem Beitrag. Bitte einen anderen Zahlweg wählen.");
+        }
+
         var vorgang = db.NeuerVorgang("Im Vereinsshop bestellt", ausfuehrung, zeit);
         var b = new Bestellung { PersonId = ausfuehrung.PersonId, Zahlweg = Zahlweg.Beitragskonto };
         b.AngelegtVon(vorgang);
         db.Add(b);
-        var (cent, _) = await Shopbestand.ZuruecklegenAsync(db, vorgang, b, Heute.AddDays(Shopregeln.BeitragskontoTage), e.Waren, false, Heute, abbruch);
+        var (positionen, _, _) = await ZuruecklegenAsync(vorgang, b, e.Waren, null, e.Versand, abbruch);
+        var (cent, _) = await BestellDienst.FordernAsync(db, vorgang, b.Id, Heute.AddDays(Shopregeln.BeitragskontoTage), positionen, abbruch, b.PersonId);
         const string seite = "/shop/bestellungen";
         return new(seite, NaechsteSchritte.Mit($"Bestellt für {Geld.Text(cent)}. Der Betrag steht bei Ihren Beiträgen und wird wie sie bezahlt: mit Lastschriftmandat beim nächsten Einzug, sonst per Überweisung.",
             new Folgeschritt("Meine Bestellungen", seite, true), new Folgeschritt("Meine Beiträge", "/beitraege")));
     }
 
-    private async Task<Ergebnis<string>> GastAsync(Shopbestellung e, Shopangaben s, bool sammelbestellung, CancellationToken abbruch)
+    private async Task<(string Seite, Guid? Bezahlt, NaechsteSchritte Schritte)> GastAsync(Shopbestellung e, CancellationToken abbruch)
     {
         var name = VersammlungsDienst.Kurz(e.Name, "Bitte Ihren Namen angeben");
         var mail = VersammlungsDienst.Leer(e.Mail)?.ToLowerInvariant();
         if (mail is null || !BestellDienst.MailGueltig(mail))
         {
             throw new FachlicherFehler("MAIL", "Bitte eine gültige E-Mail-Adresse angeben; dorthin kommt der Link zu Ihrer Bestellung.");
-        }
-
-        if (!(await ZahlwegeAsync(sammelbestellung, abbruch)).Contains(e.Zahlweg))
-        {
-            throw new FachlicherFehler("ZAHLWEG", sammelbestellung && e.Zahlweg == Zahlweg.VorOrt ? "Was extra für Sie bestellt wird, zahlen Sie bitte vorher." : "Bitte einen der angebotenen Zahlwege wählen.");
-        }
-
-        // Sonst könnte eine Adresse den ganzen Bestand blockieren, ohne je zu zahlen.
-        var offen = await db.Q<Artikelposten>().Where(p => p.BeendetDurchId == null && p.AusgegebenDurchId == null && db.Q<Bestellung>().Any(b => b.Id == p.BestellungId && b.Mail == mail)
-                                                           && db.Q<Forderungsposition>().Any(f => f.ArtikelpostenId == p.Id && !db.Q<Zahlung>().Any(z => z.ForderungId == f.ForderungId))).SumAsync(p => p.Menge, abbruch);
-        if (offen + e.Waren.Sum(w => w.Menge) > Shopregeln.HoechstensJeBestellung)
-        {
-            throw new FachlicherFehler("SCHON_RESERVIERT", "Für diese E-Mail-Adresse liegt schon Ware zurück, die noch nicht bezahlt ist. Bitte erst diese Bestellung abschließen.");
         }
 
         var vorgang = Vorgang.Neu("Im Vereinsshop bestellt", zeit.GetUtcNow(), Kanal.Oeffentlich, ausfuehrung.PersonId);
@@ -181,19 +258,39 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         db.Add(b);
         var bis = Vereinszeit.Lokal(Shopregeln.FreiAb(e.Zahlweg, vorgang.Zeitpunkt, false)!.Value);
         var letzter = DateOnly.FromDateTime(bis).AddDays(-1);
-        var (cent, _) = await Shopbestand.ZuruecklegenAsync(db, vorgang, b, e.Zahlweg == Zahlweg.Online ? Heute : letzter, [.. e.Waren.Select(w => w with { FuerPersonId = null })], false, Heute, abbruch);
+        var (positionen, nurVorkasse, s) = await ZuruecklegenAsync(vorgang, b, await FuerGepruefteAsync(e.Waren, abbruch), mail, e.Versand, abbruch);
+        await ZahlwegPruefenAsync(e.Zahlweg, nurVorkasse, abbruch);
+        var (soll, forderung) = await BestellDienst.FordernAsync(db, vorgang, b.Id, e.Zahlweg == Zahlweg.Online ? Heute : letzter, positionen, abbruch);
+        await db.SaveChangesAsync(abbruch);
+        var gutschein = await Gutscheinbestand.EinloesenAsync(db, forderung is { } f ? [f] : [], e.Gutschein, Heute, vorgang, abbruch);
+        var cent = soll - gutschein;
         var code = bestellungen.Link(b, vorgang);
-        var text = e.Zahlweg switch
+        var seite = $"/shop/bestellung/{code}";
+        if (cent == 0 && gutschein > 0)
+        {
+            return (seite, b.Id, NaechsteSchritte.Mit($"Ihre Bestellung ist mit dem Gutschein bezahlt ({Geld.Text(gutschein)}). Eine Mail mit Ihrem persönlichen Link ist unterwegs.", new Folgeschritt("Zu meiner Bestellung", seite, true)));
+        }
+
+        var text = (gutschein > 0 ? $"{Geld.Text(gutschein)} zahlt der Gutschein. " : "") + e.Zahlweg switch
         {
             Zahlweg.Online => $"Ihre Ware für {Geld.Text(cent)} liegt {Shopregeln.HaltezeitMinuten} Minuten für Sie zurück. Bitte jetzt bezahlen.",
             Zahlweg.Ueberweisung => $"Ihre Ware für {Geld.Text(cent)} liegt zurück. Bitte überweisen Sie so, dass das Geld bis zum {letzter:dd.MM.yyyy} da ist. Danach verfällt die Bestellung.",
             _ => $"Ihre Ware für {Geld.Text(cent)} liegt bis zum {letzter:dd.MM.yyyy} zurück. Bezahlt wird bei der Abholung.",
         };
         // Online kommt die Mail erst mit der Zahlung: Wer nicht zahlt, bekommt auch keine Post.
-        var gemailt = e.Zahlweg != Zahlweg.Online && await MailAsync(vorgang, b, "Ihre Bestellung", $"{text}\n\nAbholung: {s.Abholung}\n\n{s.Text}", code, Anlass, abbruch);
-        var seite = $"/shop/bestellung/{code}";
-        return new(seite, NaechsteSchritte.Mit(text + (gemailt ? " Eine Mail mit Ihrem persönlichen Link ist unterwegs." : ""), new Folgeschritt(e.Zahlweg == Zahlweg.Online ? "Jetzt bezahlen" : "Zu meiner Bestellung", seite, true)));
+        var gemailt = e.Zahlweg != Zahlweg.Online && await MailAsync(vorgang, b, "Ihre Bestellung", $"{text}\n\n{Lieferung(b, s)}\n\n{s.Text}", code, Anlass, abbruch);
+        return (seite, null, NaechsteSchritte.Mit(text + (gemailt ? " Eine Mail mit Ihrem persönlichen Link ist unterwegs." : ""), new Folgeschritt(e.Zahlweg == Zahlweg.Online ? "Jetzt bezahlen" : "Zu meiner Bestellung", seite, true)));
     }
+
+    internal async Task ZahlwegPruefenAsync(Zahlweg weg, bool nurVorkasse, CancellationToken abbruch)
+    {
+        if (!(await ZahlwegeAsync(nurVorkasse, abbruch)).Contains(weg))
+        {
+            throw new FachlicherFehler("ZAHLWEG", nurVorkasse && weg == Zahlweg.VorOrt ? "Was verschickt oder extra für Sie bestellt wird, zahlen Sie bitte vorher." : "Bitte einen der angebotenen Zahlwege wählen.");
+        }
+    }
+
+    internal static string Lieferung(Bestellung b, Shopangaben? s) => Anschrift.Aus(b) is { } a ? $"Versand an: {a.Text}" : $"Abholung: {s?.Abholung}";
 
     internal Task<bool> MailAsync(Vorgang vorgang, Bestellung b, string betreff, string inhalt, string code, string anlass, CancellationToken abbruch) =>
         bestellungen.MailAsync(vorgang, b, "Vereinsshop", "", betreff, inhalt, ("Ihrer Bestellung", $"/shop/bestellung/{code}"),
@@ -237,10 +334,41 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var bestellt = await BestelltAsync(b, abbruch);
         var gueltig = posten.Where(p => !p.Ungueltig).ToList();
         var offen = gueltig.Count > 0 && geld?.OffenCent > 0;
+        var eigene = (await Shopbestand.PaareAsync(db, [b.Id], abbruch)).Select(p => p.Forderung).ToHashSet();
+        var gutscheine = await GutscheineAsync(b.Id, abbruch);
+        var rest = await Gutscheinbestand.RestAsync(db, gutscheine, abbruch);
         return new(b.Id, bestellt, b.Zahlweg, posten, offen && gueltig.Any(p => !p.Ausgegeben) ? Shopregeln.FreiAb(b.Zahlweg, bestellt, geld!.Laeuft) : null,
-            offen && b.PersonId is null ? (await zahlungen.BestellungAsync(b.Id, abbruch)).Where(f => f.Forderung.OffenCent > 0).ToList() : [],
+            offen && b.PersonId is null ? (await zahlungen.BestellungAsync(b.Id, abbruch)).Where(f => f.Forderung.OffenCent > 0 && eigene.Contains(f.Forderung.Id)).ToList() : [],
             offen && b.PersonId is null ? await online.ZahlartenAsync(Zahlungszweck.Shop, abbruch) : [], geld?.Laeuft == true, await AbbestellenDarfAsync(b, gueltig, geld, abbruch),
-            (await Shopbestand.AngabenAsync(db, Heute, abbruch))?.Abholung ?? "");
+            (await Shopbestand.AngabenAsync(db, Heute, abbruch))?.Abholung ?? "", Anschrift.Aus(b), geld?.GutscheinCent ?? 0,
+            gutscheine.Select(g => new Gutscheinzeile(g.Code, g.NennwertCent, rest[g.Id], g.GueltigBis)).ToList(), await db.Q<Domain.Karten.Karte>().AnyAsync(k => k.BestellungId == b.Id, abbruch));
+    }
+
+    private Task<List<Gutschein>> GutscheineAsync(Guid bestellung, CancellationToken abbruch) =>
+        db.Q<Gutschein>().AsNoTracking().Where(g => g.BeendetDurchId == null && db.Q<Artikelposten>().Any(p => p.Id == g.ArtikelpostenId && p.BestellungId == bestellung)).OrderBy(g => g.Id).ToListAsync(abbruch);
+
+    /// <summary>Gekaufte Gutscheine zum Verschenken; der Link weist aus.</summary>
+    public async Task<byte[]> GutscheinPdfAsync(string code, CancellationToken abbruch = default)
+    {
+        var z = await ZugangAsync(code, abbruch) ?? throw BestellDienst.LinkUngueltig();
+        return await GutscheinPdfAsync(await GutscheineAsync(z.Bestellung.Id, abbruch), abbruch);
+    }
+
+    /// <summary>Dasselbe für Mitglieder, die wie den Beitrag bezahlt haben.</summary>
+    public async Task<byte[]> GutscheinPdfAsync(Guid bestellungId, CancellationToken abbruch = default) =>
+        await db.Q<Bestellung>().AnyAsync(b => b.Id == bestellungId && b.PersonId != null && b.PersonId == ausfuehrung.PersonId, abbruch) ? await GutscheinPdfAsync(await GutscheineAsync(bestellungId, abbruch), abbruch)
+            : throw new FachlicherFehler("BESTELLUNG_UNBEKANNT", "Diese Bestellung gibt es nicht.");
+
+    internal async Task<byte[]> GutscheinPdfAsync(IReadOnlyList<Gutschein> gutscheine, CancellationToken abbruch)
+    {
+        if (gutscheine.Count == 0)
+        {
+            throw new FachlicherFehler("KEINE_GUTSCHEINE", "Hier gibt es keine gültigen Gutscheine zum Ausdrucken.");
+        }
+
+        var verein = await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
+        return pdf.Karten([.. gutscheine.Select(g => new Eintrittskarte(verein, "Gutschein", $"gültig bis {g.GueltigBis:dd.MM.yyyy}", "", Geld.Text(g.NennwertCent), "für Vereinsshop und Eintrittskarten", g.Code,
+            "Den Code bei der Bestellung eingeben oder an der Kasse zeigen. Ein Rest bleibt auf dem Gutschein. Wer den Code kennt, kann ihn einlösen."))]);
     }
 
     private Task<DateTimeOffset> BestelltAsync(Bestellung b, CancellationToken abbruch) => db.Q<Vorgang>().Where(x => x.Id == b.AngelegtDurchId).Select(x => x.Zeitpunkt).SingleAsync(abbruch);
@@ -252,7 +380,7 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             : gueltig.Any(p => p.Ausgegeben) ? Freigabe.Nein("ABGEHOLT", "Ein Teil ist schon abgeholt. Umtausch und Rückgabe macht der Verein bei der Ausgabe.")
             : geld?.Laeuft == true ? Freigabe.Nein("ZAHLUNG_LAEUFT", "Eine Online-Zahlung läuft noch. Bitte erst abschließen oder abbrechen.")
             : await Shopbestand.ImEinzugAsync(db, b.Id, abbruch) ? Freigabe.Nein("IM_EINZUG", "Der Betrag wird gerade abgebucht. Bitte schreiben Sie dem Verein.")
-            : geld?.IstCent > 0 ? Freigabe.Nein("BEZAHLT", "Diese Bestellung ist schon bezahlt. Für Widerruf oder Rückgabe schreiben Sie bitte dem Verein.")
+            : geld?.Gebunden == true ? Freigabe.Nein("BEZAHLT", "Diese Bestellung ist schon bezahlt. Für Widerruf oder Rückgabe schreiben Sie bitte dem Verein.")
             : await db.Q<Artikel>().AnyAsync(a => artikel.Contains(a.Id) && a.BestellungBis < Heute, abbruch) ? Freigabe.Nein("SCHON_BESTELLT", "Die Sammelbestellung ist geschlossen und geht an den Lieferanten. Bitte schreiben Sie dem Verein.")
             : Freigabe.Ja;
     }
@@ -272,7 +400,7 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         db.NeuBeginnen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
-        await db.SperrenAsync(Shopbestand.Sperre, abbruch);
+        await Bestellgeld.SperrenAsync(db, id, abbruch);
         var b = await db.Q<Bestellung>().SingleAsync(x => x.Id == id, abbruch);
         var posten = await db.Q<Artikelposten>().Where(p => p.BestellungId == id && p.BeendetDurchId == null).ToListAsync(abbruch);
         (await AbbestellenDarfAsync(b, await Shopbestand.ZeilenAsync(db, db.Q<Artikelposten>().Where(p => p.BestellungId == id && p.BeendetDurchId == null), Heute, abbruch), (await Shopbestand.GeldAsync(db, [id], abbruch)).GetValueOrDefault(id), abbruch)).Sicherstellen();
@@ -314,7 +442,7 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return geaendert;
     }
 
-    private async Task<bool> AbgleichenAsync(Guid bestellungId, CancellationToken abbruch)
+    internal async Task<bool> AbgleichenAsync(Guid bestellungId, CancellationToken abbruch)
     {
         if (!await Unfertig().AnyAsync(b => b.Id == bestellungId, abbruch))
         {
@@ -336,15 +464,14 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
         db.NeuBeginnen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
-        await db.SperrenAsync(Shopbestand.Sperre, abbruch);
-        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        await Bestellgeld.SperrenAsync(db, bestellungId, abbruch);
         if (await Unfertig().FirstOrDefaultAsync(x => x.Id == bestellungId, abbruch) is not { } b || (await Shopbestand.GeldAsync(db, [b.Id], abbruch)).GetValueOrDefault(b.Id) is not { } geld)
         {
             return false;   // inzwischen von anderer Stelle erledigt
         }
 
         var posten = await db.Q<Artikelposten>().Include(p => p.BeendetDurch).Where(p => p.BestellungId == b.Id).OrderBy(p => p.Id).ToListAsync(abbruch);
-        var erledigt = geld.OffenCent <= 0 ? await BezahltAsync(b, posten, abbruch) : geld.IstCent <= 0 && await UnbezahltAsync(b, [.. posten.Where(p => !p.Beendet)], geld.Laeuft, abbruch);
+        var erledigt = geld.OffenCent <= 0 ? await BezahltAsync(b, posten, abbruch) : geld.EchtCent <= 0 && await UnbezahltAsync(b, [.. posten.Where(p => !p.Beendet)], geld.Laeuft, abbruch);
         if (erledigt)
         {
             await db.SaveChangesAsync(abbruch);
@@ -380,9 +507,11 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var vorgang = db.AutomatikVorgang("Bestellung im Vereinsshop bezahlt", "Zahlung eingegangen", zeit);
+        var gutscheine = await Gutscheinbestand.AusstellenAsync(db, vorgang, alle, Heute, abbruch);
+        var nurGutscheine = alle.All(p => p.Beendet || p.AusgegebenDurchId is not null);
         var zeilen = alle.Where(p => !p.Beendet).Select(p => p.ArtikelvarianteId).ToList();
         var wartet = await db.Q<Artikel>().AnyAsync(a => a.BestellungBis != null && a.EingetroffenDurchId == null && db.Q<Artikelvariante>().Any(v => v.ArtikelId == a.Id && zeilen.Contains(v.Id)), abbruch);
-        await MailAsync(vorgang, b, "Ihre Zahlung ist da", $"Vielen Dank, Ihre Bestellung ist bezahlt. {(wartet ? "Sobald die Sammelbestellung geliefert ist, bekommen Sie eine Mail." : $"Abholung: {(await Shopbestand.AngabenAsync(db, Heute, abbruch))?.Abholung}")}",
+        await MailAsync(vorgang, b, "Ihre Zahlung ist da", $"Vielen Dank, Ihre Bestellung ist bezahlt. {(gutscheine > 0 ? $"{(gutscheine == 1 ? "Der Gutschein steht" : "Die Gutscheine stehen")} auf Ihrer persönlichen Seite, auch zum Ausdrucken. " : "")}{(nurGutscheine ? "" : wartet ? "Sobald die Sammelbestellung geliefert ist, bekommen Sie eine Mail." : Lieferung(b, await Shopbestand.AngabenAsync(db, Heute, abbruch)))}",
             Link(b, vorgang), AnlassBezahlt, abbruch);
         return true;
     }
@@ -409,11 +538,7 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var vorgang = db.AutomatikVorgang("Zurückgelegte Ware freigegeben", "Frist ohne Zahlung abgelaufen", zeit);
-        gehalten.ForEach(p => p.BeendetVon(vorgang));
-        if (!laeuft)
-        {
-            (await Shopbestand.ForderungenAsync(db, b.Id, abbruch)).ForEach(f => BestellDienst.Stornieren(db, f.Id, vorgang));
-        }
+        await Bestellgeld.VerfallenAsync(db, vorgang, b, await Shopbestand.ForderungenAsync(db, b.Id, abbruch), !laeuft, abbruch);
 
         if (gehalten.Count > 0 && b.Zahlweg != Zahlweg.Online)
         {

@@ -243,10 +243,20 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     {
         var karten = db.Q<Karte>().Where(x => x.KartenverkaufId == k.Id && x.BeendetDurchId == null);
         return new(k.Kontingent ?? await db.Q<Platz>().CountAsync(p => p.SaalplanId == k.SaalplanId && p.BeendetDurchId == null, abbruch), await karten.CountAsync(x => x.AusgestelltDurchId != null, abbruch),
-            await karten.CountAsync(x => x.AusgestelltDurchId == null, abbruch), await karten.CountAsync(x => x.EntwertetDurchId != null, abbruch), await Zahlungen(db, k.Id).SumAsync(z => z.BetragCent, abbruch));
+            await karten.CountAsync(x => x.AusgestelltDurchId == null, abbruch), await karten.CountAsync(x => x.EntwertetDurchId != null, abbruch), await EingenommenAsync(db, k.Id, abbruch));
     }
 
-    /// <summary>Geld für Karten dieses Verkaufs; eine Forderung gehört immer zu genau einem.</summary>
+    /// <summary>Anteil der Karten an allem, was gezahlt ist; Ware aus derselben Bestellung zählt nicht mit.</summary>
+    private static async Task<long> EingenommenAsync(Datenbank db, Guid verkaufId, CancellationToken abbruch)
+    {
+        var zahlungen = await Zahlungen(db, verkaufId).GroupBy(z => z.ForderungId).Select(g => new { g.Key, Cent = g.Sum(z => z.BetragCent) }).ToListAsync(abbruch);
+        var ids = zahlungen.Select(z => z.Key).ToList();
+        var positionen = (await db.Q<Forderungsposition>().Where(p => ids.Contains(p.ForderungId)).GroupBy(p => new { p.ForderungId, Karte = p.KarteId != null }).Select(g => new { g.Key.ForderungId, g.Key.Karte, Cent = g.Sum(p => (long)p.BetragCent) })
+            .ToListAsync(abbruch)).ToLookup(p => p.ForderungId);
+        return zahlungen.Sum(z => Geldfluss.Aufteilen(z.Cent, positionen[z.Key].OrderBy(p => p.Karte).Select(p => (p.Karte, p.Cent)), true).Where(t => t.Wohin).Sum(t => t.BetragCent));
+    }
+
+    /// <summary>Zahlungen, in denen Karten dieses Verkaufs stecken, vielleicht zusammen mit Ware.</summary>
     internal static IQueryable<Zahlung> Zahlungen(Datenbank db, Guid verkaufId) =>
         db.Q<Zahlung>().Where(z => db.Q<Forderungsposition>().Any(p => p.ForderungId == z.ForderungId && db.Q<Karte>().Any(x => x.Id == p.KarteId && x.KartenverkaufId == verkaufId)));
 
@@ -262,12 +272,14 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var karten = (await Kartenbestand.ZeilenAsync(db, db.Q<Karte>().Where(x => x.KartenverkaufId == k.Id), abbruch)).ToLookup(x => x.BestellungId);
         var ids = karten.Select(g => g.Key).ToList();
         var bestellungen = await db.Q<Bestellung>().AsNoTracking().Include(b => b.AngelegtDurch).Where(b => ids.Contains(b.Id)).ToListAsync(abbruch);
-        var geld = await Bestellgeld.StandAsync(db, ids, abbruch);
+        var paare = await Kartenbestand.PaareAsync(db, ids, abbruch);
+        var geld = await Bestellgeld.StandAsync(db, paare, abbruch);
+        var werte = await Bestellgeld.WertAsync(db, paare, abbruch);
         return bestellungen.OrderByDescending(b => b.Id).Select(b =>
         {
             var g = geld.GetValueOrDefault(b.Id) ?? new(0, 0, false);
-            var wert = karten[b.Id].Where(x => !x.Ungueltig).Sum(x => (long)x.BetragCent);
-            var wartet = g.IstCent == 0 && karten[b.Id].Any(x => !x.Ungueltig && x.Code is null);
+            var wert = werte.GetValueOrDefault(b.Id);   // mit der Ware, die in derselben Forderung steht
+            var wartet = !g.Gebunden && karten[b.Id].Any(x => !x.Ungueltig && x.Code is null);
             return new Bestellzeile(b.Id, b.Name, b.Mail, b.Zahlweg, b.AngelegtDurch.Zeitpunkt, [.. karten[b.Id]], Math.Max(0, wert - g.IstCent),
                 wartet ? Kartenregeln.FreiAb(b.Zahlweg, b.AngelegtDurch.Zeitpunkt, Kartenbestand.Beginn(k, v), k.AbholungMinuten, g.Laeuft) : null, Math.Max(0, g.IstCent - wert));
         }).Where(z => z.ZuErstattenCent > 0 || z.Karten.Any(x => !x.Ungueltig)).ToList();

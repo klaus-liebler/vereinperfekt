@@ -23,6 +23,9 @@ public class Shopangaben : BitemporaleVersion
 
     /// <summary>Barkasse für den Verkauf am Stand; leer = nur Kartenzahlung.</summary>
     public Guid? BarkasseId { get; set; }
+
+    /// <summary>Versandkosten je Bestellung; leer = nur Abholung (FA-2506).</summary>
+    public int? VersandCent { get; set; }
 }
 
 /// <summary>
@@ -47,6 +50,9 @@ public class Artikel : BeendbarerArbeitsdatensatz
 
     /// <summary>Wird mit Name oder Nummer bedruckt.</summary>
     public bool Aufdruck { get; set; }
+
+    /// <summary>Wertgutschein (FA-2512): Preis = Nennwert, ohne Bestand; mit der Zahlung entstehen die Codes.</summary>
+    public bool Gutschein { get; set; }
 
     public Guid? BildId { get; set; }
 
@@ -78,15 +84,24 @@ public enum Preisgruppe
 
     [Description("Mitgliederpreis")]
     Mitglied,
+
+    [Description("Kinderpreis")]
+    Kind,
 }
 
-/// <summary>Preis einer Variante. Wird nie geändert: Der neue Preis ist eine neue Zeile, bestellt bleibt zum alten.</summary>
+/// <summary>
+/// Preis einer Variante, je Gruppe und Mindestmenge (FA-2501). Es gilt immer der günstigste, der passt (<see cref="Shopregeln.Preis"/>). Wird nie
+/// geändert: Der neue Preis ist eine neue Zeile, bestellt bleibt zum alten.
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Artikelpreis : BeendbarerArbeitsdatensatz
 {
     public Guid ArtikelvarianteId { get; set; }
 
     public Preisgruppe Gruppe { get; set; }
+
+    /// <summary>Ab so vielen Stück des Artikels in einer Bestellung, gleich in welcher Größe.</summary>
+    public int AbMenge { get; set; } = 1;
 
     public int BetragCent { get; set; }
 }
@@ -119,6 +134,9 @@ public class Bestandsbewegung : Ereignissatz
 
     /// <summary>Positiv = dazu.</summary>
     public int Menge { get; set; }
+
+    /// <summary>Einkaufspreis je Stück, nur beim Wareneingang; daraus wird die Marge gerechnet (FA-2514).</summary>
+    public int? EinkaufCent { get; set; }
 }
 
 /// <summary>
@@ -144,6 +162,9 @@ public class Artikelposten : BeendbarerArbeitsdatensatz
     public string? Aufdruck { get; set; }
 
     public int? Rueckennummer { get; set; }
+
+    /// <summary>Was der Verein auf den ganzen Posten zuzahlt (FA-2511); wie viel, sehen nur die Person selbst und wer den Shop führt (Q-26).</summary>
+    public int ZuschussCent { get; set; }
 
     public Guid? AusgegebenDurchId { get; set; }
 

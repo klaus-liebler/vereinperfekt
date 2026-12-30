@@ -54,5 +54,12 @@ public class Bestellung : Arbeitsdatensatz
 
     public string? Telefon { get; set; }
 
+    /// <summary>Nur bei Versand (FA-2506), auch bei Mitgliedern: So steht auf dem Paket, was bei der Bestellung galt.</summary>
+    public string? Strasse { get; set; }
+
+    public string? Postleitzahl { get; set; }
+
+    public string? Ort { get; set; }
+
     public Zahlweg Zahlweg { get; set; }
 }

@@ -20,10 +20,11 @@ public sealed record Abendkasse(Guid Id, string Name, DateOnly Datum, TimeOnly B
 
 /// <param name="Zahlart">Bar oder Karte; leer = nur reservieren.</param>
 /// <param name="GegebenCent">Was die Person gegeben hat; daraus rechnet die Kasse das Rückgeld.</param>
-public sealed record Kassenverkauf(IReadOnlyList<Kartenwunsch> Karten, Zahlungsart? Zahlart, string? Name = null, string? Mail = null, int? GegebenCent = null);
+public sealed record Kassenverkauf(IReadOnlyList<Kartenwunsch> Karten, Zahlungsart? Zahlart, string? Name = null, string? Mail = null, int? GegebenCent = null, string? Gutschein = null);
 
+/// <param name="GutscheinCent">Davon mit Gutschein bezahlt.</param>
 /// <param name="RueckgeldCent">Leer ohne Angabe des gegebenen Betrags.</param>
-public sealed record Kassenbon(Guid BestellungId, long SummeCent, long? RueckgeldCent, IReadOnlyList<Kartenzeile> Karten, string Meldung);
+public sealed record Kassenbon(Guid BestellungId, long SummeCent, long GutscheinCent, long? RueckgeldCent, IReadOnlyList<Kartenzeile> Karten, string Meldung);
 
 /// <summary>
 /// Verkauf vor Ort (UC-1504, UC-1506): sofort bezahlte Karten, Einlösen von Reservierungen, Rückgabe und Tagesabschluss. Das dürfen Leitung und Kasse,
@@ -117,42 +118,39 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var b = new Bestellung { Name = name, Mail = mail, Zahlweg = Zahlweg.VorOrt };
         b.AngelegtVon(vorgang);
         db.Add(b);
-        var (cent, karten) = await Kartenbestand.HaltenAsync(db, vorgang, b.Id, k, e.Zahlart is null ? v.Datum : Heute, e.Karten, gast: false, abbruch);
+        var (positionen, karten) = await Kartenbestand.HaltenAsync(db, vorgang, b.Id, k, e.Karten, gast: false, abbruch);
+        var (cent, _) = await BestellDienst.FordernAsync(db, vorgang, b.Id, e.Zahlart is null ? v.Datum : Heute, positionen, abbruch);
         if (e.Zahlart is not null || cent == 0)
         {
             Kartenbestand.Ausstellen(vorgang, karten);
         }
 
         await db.SaveChangesAsync(abbruch);
-        if (e.Zahlart is { } art)
-        {
-            await KassierenAsync(k, b.Id, art, vorgang, abbruch);
-        }
+        var gutschein = e.Zahlart is { } art ? (await KassierenAsync(k, b.Id, art, e.Gutschein, vorgang, abbruch)).GutscheinCent : 0;
 
         await db.SaveChangesAsync(abbruch);
-        var bon = await BonAsync(b.Id, cent, e, e.Zahlart is null ? "Reserviert" : "Verkauft", abbruch);
+        var bon = await BonAsync(b.Id, cent, gutschein, e, e.Zahlart is null ? "Reserviert" : "Verkauft", abbruch);
         await transaktion.CommitAsync(abbruch);
         return bon;
     }
 
-    private async Task<Kassenbon> BonAsync(Guid bestellung, long cent, Kassenverkauf e, string was, CancellationToken abbruch)
+    private async Task<Kassenbon> BonAsync(Guid bestellung, long cent, long gutschein, Kassenverkauf e, string was, CancellationToken abbruch)
     {
-        long? zurueck = e is { Zahlart: Zahlungsart.Bar, GegebenCent: { } gegeben } ? gegeben - cent : null;
+        long? zurueck = e is { Zahlart: Zahlungsart.Bar, GegebenCent: { } gegeben } ? gegeben - (cent - gutschein) : null;
         return zurueck < 0 ? throw new FachlicherFehler("ZU_WENIG", $"Es fehlen noch {Geld.Text(-zurueck.Value)}.")
-            : new(bestellung, cent, zurueck, (await Kartenbestand.ZeilenAsync(db, db.Q<Karte>().Where(x => x.BestellungId == bestellung), abbruch)).Where(x => !x.Ungueltig).ToList(),
-                $"{was}: {Geld.Text(cent)}.{(zurueck > 0 ? $" Rückgeld {Geld.Text(zurueck.Value)}." : "")}");
+            : new(bestellung, cent, gutschein, zurueck, (await Kartenbestand.ZeilenAsync(db, db.Q<Karte>().Where(x => x.BestellungId == bestellung), abbruch)).Where(x => !x.Ungueltig).ToList(),
+                $"{was}: {Geld.Text(cent)}.{(gutschein > 0 ? $" Mit Gutschein {Geld.Text(gutschein)}, zu kassieren {Geld.Text(cent - gutschein)}." : "")}{(zurueck > 0 ? $" Rückgeld {Geld.Text(zurueck.Value)}." : "")}");
     }
 
-    /// <returns>Kassierter Betrag.</returns>
-    private async Task<long> KassierenAsync(Kartenverkauf k, Guid bestellung, Zahlungsart art, Vorgang vorgang, CancellationToken abbruch) =>
-        await Bestellgeld.KassierenAsync(db, await Bestellgeld.Forderungen(db, [bestellung]).Select(f => f.Id).ToListAsync(abbruch), art, k.BarkasseId, Heute, vorgang, abbruch);
+    private async Task<(long Cent, long GutscheinCent)> KassierenAsync(Kartenverkauf k, Guid bestellung, Zahlungsart art, string? gutschein, Vorgang vorgang, CancellationToken abbruch) =>
+        await Bestellgeld.KassierenAsync(db, [.. (await Kartenbestand.ForderungenAsync(db, bestellung, abbruch)).Select(f => f.Id)], new(art, k.BarkasseId, gutschein), Heute, vorgang, abbruch);
 
     /// <summary>Löst eine Reservierung ein: kassieren und Karten ausstellen (UC-1504).</summary>
-    public async Task<Kassenbon> EinloesenAsync(Guid id, Guid bestellungId, Zahlungsart art, int? gegebenCent = null, CancellationToken abbruch = default)
+    public async Task<Kassenbon> EinloesenAsync(Guid id, Guid bestellungId, Zahlungsart art, int? gegebenCent = null, string? gutschein = null, CancellationToken abbruch = default)
     {
         db.NeuBeginnen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
-        await db.SperrenAsync(Kartenbestand.Sperre(id), abbruch);
+        await Bestellgeld.SperrenAsync(db, bestellungId, abbruch);
         var (k, _) = await ZurKasseAsync(id, abbruch);
         var karten = await db.Q<Karte>().Where(x => x.KartenverkaufId == id && x.BestellungId == bestellungId && x.BeendetDurchId == null).ToListAsync(abbruch);
         if (karten.Count == 0)
@@ -161,7 +159,7 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         var vorgang = db.NeuerVorgang("Reservierung eingelöst", ausfuehrung, zeit);
-        var cent = await KassierenAsync(k, bestellungId, art, vorgang, abbruch);
+        var (cent, mitGutschein) = await KassierenAsync(k, bestellungId, art, gutschein, vorgang, abbruch);
         if (cent == 0)
         {
             throw new FachlicherFehler("SCHON_BEZAHLT", "Diese Bestellung ist schon bezahlt.");
@@ -169,7 +167,7 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
         Kartenbestand.Ausstellen(vorgang, karten);
         await db.SaveChangesAsync(abbruch);
-        var bon = await BonAsync(bestellungId, cent, new([], art, GegebenCent: gegebenCent), "Eingelöst", abbruch);
+        var bon = await BonAsync(bestellungId, cent, mitGutschein, new([], art, GegebenCent: gegebenCent), "Eingelöst", abbruch);
         await transaktion.CommitAsync(abbruch);
         return bon;
     }
@@ -183,8 +181,9 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         grund = VersammlungsDienst.Kurz(grund, "Bitte einen Grund angeben, z. B. „verklickt“");
         db.NeuBeginnen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
-        await db.SperrenAsync(Kartenbestand.Sperre(id), abbruch);
+        await Bestellgeld.SperrenAsync(db, bestellungId, abbruch);
         var (k, _) = await ZurKasseAsync(id, abbruch);
+        var b = await db.Q<Bestellung>().FirstOrDefaultAsync(x => x.Id == bestellungId, abbruch) ?? throw new FachlicherFehler("KARTE_UNGUELTIG", "Bitte gültige Karten auswählen.");
         var karten = await db.Q<Karte>().Where(x => x.KartenverkaufId == id && x.BestellungId == bestellungId && kartenIds.Contains(x.Id) && x.BeendetDurchId == null).ToListAsync(abbruch);
         if (karten.Count == 0 || karten.Any(x => x.EntwertetDurchId is not null))
         {
@@ -192,10 +191,9 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         var vorgang = db.NeuerVorgang("Karten storniert", ausfuehrung, zeit, grund);
-        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-        var geld = (await Bestellgeld.StandAsync(db, [bestellungId], abbruch)).GetValueOrDefault(bestellungId);
+        var geld = (await Kartenbestand.GeldAsync(db, [bestellungId], abbruch)).GetValueOrDefault(bestellungId);
         string meldung;
-        if (barZurueck && geld is { IstCent: > 0 })
+        if (barZurueck && geld is { EchtCent: > 0 })
         {
             if (geld.OffenCent != 0 || geld.Laeuft)
             {
@@ -203,17 +201,17 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             }
 
             karten.ForEach(x => x.BeendetVon(vorgang));
-            var zurueck = await Bestellgeld.BarZurueckAsync(db, await Bestellgeld.Forderungen(db, [bestellungId]).Select(f => f.Id).ToListAsync(abbruch), async () =>
+            var alte = await Kartenbestand.ForderungenAsync(db, bestellungId, abbruch);
+            var zurueck = await Bestellgeld.BarZurueckAsync(db, [.. alte.Select(f => f.Id)], async () =>
             {
-                await Kartenbestand.NeuFordernAsync(db, vorgang, bestellungId, [.. karten.Select(x => x.Id)], abbruch);
-                await db.SaveChangesAsync(abbruch);
-                return await Bestellgeld.Forderungen(db, [bestellungId]).Select(f => f.Id).ToListAsync(abbruch);
+                await Bestellgeld.NeuFordernAsync(db, vorgang, b, alte, abbruch);
+                return (await Kartenbestand.ForderungenAsync(db, bestellungId, abbruch)).Select(f => f.Id).ToList();
             }, k.BarkasseId, Heute, vorgang, abbruch);
             meldung = $"{Geld.Text(zurueck)} bar zurückgeben.";
         }
         else
         {
-            meldung = await Kartenbestand.BeendenAsync(db, vorgang, bestellungId, karten, abbruch) ? "Das Geld erstattet die Kasse des Vereins." : "Es war noch nichts bezahlt.";
+            meldung = await Kartenbestand.BeendenAsync(db, vorgang, b, karten, abbruch) ? "Das Geld erstattet die Kasse des Vereins." : geld?.IstCent > 0 ? "Der Betrag ist wieder auf dem Gutschein." : "Es war noch nichts bezahlt.";
         }
 
         await db.SaveChangesAsync(abbruch);

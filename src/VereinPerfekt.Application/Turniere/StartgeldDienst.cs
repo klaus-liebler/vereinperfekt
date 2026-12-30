@@ -38,10 +38,10 @@ internal static class Turnierstartgeld
             }
 
             // Im Einzelturnier kein Name im Beleg: Er bliebe sonst nach der Löschfrist stehen.
-            summe += await BestellDienst.FordernAsync(db, vorgang, bestellung.Value, Startgeldregel.Faellig(heute, turniertag), g.Select(m => new Forderungsposition
+            summe += (await BestellDienst.FordernAsync(db, vorgang, bestellung.Value, Startgeldregel.Faellig(heute, turniertag), g.Select(m => new Forderungsposition
             {
                 TurniermannschaftId = m.Id, Art = Positionsart.Startgeld, BetragCent = t.StartgeldCent.Value, Text = $"Startgeld {(t.Einzelturnier ? Namensregeln.Startnummer(m.Setzplatz) : m.Name)}",
-            }), abbruch);
+            }), abbruch)).Cent;
         }
 
         await db.SaveChangesAsync(abbruch);

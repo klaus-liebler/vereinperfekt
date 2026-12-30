@@ -89,6 +89,10 @@ public enum Zahlungsart
     /// <summary>Karte am Gerät der Abendkasse; die Bank schreibt die Summe später gut.</summary>
     [Description("Karte vor Ort")]
     Karte,
+
+    /// <summary>Mit einem Gutschein; das Geld kam schon beim Verkauf des Gutscheins und zählt deshalb hier nicht noch einmal als Einnahme.</summary>
+    [Description("Gutschein")]
+    Gutschein,
 }
 
 /// <summary>
@@ -115,4 +119,7 @@ public class Zahlung : Ereignissatz
 
     /// <summary>Nur bei der Art Bar: die Kasse, in der das Geld liegt.</summary>
     public Guid? BarkasseId { get; set; }
+
+    /// <summary>Nur bei der Art Gutschein.</summary>
+    public Guid? GutscheinId { get; set; }
 }

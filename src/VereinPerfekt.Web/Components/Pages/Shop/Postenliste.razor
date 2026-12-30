@@ -6,13 +6,16 @@
     @foreach (var p in Posten)
     {
         <li @key="p.Id">
-            <p><strong>@p.Text</strong>@(p.Fuer is { } f ? $" für {f}" : "")<br />@Geld.Text(p.SummeCent) · <span class="status @(p.Ungueltig || p.Ausgegeben ? "" : p.Abholbereit ? "ok" : "offen")">@Stand(p)</span></p>
+            <p><strong>@p.Text</strong>@(p.Fuer is { } f ? $" für {f}" : "")<br />@Geld.Text(p.SummeCent) · <span class="status @(p.Ungueltig || p.Ausgegeben ? "" : p.Abholbereit ? "ok" : "offen")">@Stand(p, Versand)</span></p>
         </li>
     }
 </ul>
 
 @code {
+    /// <summary>Die Bestellung wird verschickt, nicht abgeholt.</summary>
+    [Parameter] public bool Versand { get; set; }
+
     [Parameter, EditorRequired] public IReadOnlyList<Postenzeile> Posten { get; set; } = [];
 
-    public static string Stand(Postenzeile p) => p.Ungueltig ? "storniert" : p.Ausgegeben ? "abgeholt" : p.Abholbereit ? "liegt bereit" : "noch nicht geliefert";
+    public static string Stand(Postenzeile p, bool versand = false) => p.Ungueltig ? "storniert" : p.Ausgegeben ? versand ? "verschickt" : "abgeholt" : p.Abholbereit ? versand ? "wird verschickt" : "liegt bereit" : "noch nicht geliefert";
 }

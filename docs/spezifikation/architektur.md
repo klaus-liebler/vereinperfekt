@@ -175,6 +175,12 @@ Lastschrift die erste ist und ob ein Mandat verfallen ist, wird daraus berechnet
 diesen bekommen hat. Der zweite Weg zur Forderung (`Zahlung.ForderungId` neben `LastschriftId`) ist nötig, weil Überweisungen keine Lastschrift haben.
 Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stammt aus VhsPerfekt und wäre ein Kandidat für coreperfect.
 
+**Gutscheine und gemeinsamer Warenkorb** (FA-1506, FA-1507, 30.12.2026): Einlösen ist eine `Zahlung` mit Art „Gutschein“ und `GutscheinId`; der Restwert ist Nennwert ohne diese Zahlungen und steht nirgends.
+Eine `Bestellung` kann Karten und Ware tragen, eine Forderung beides. Deshalb rechnen Karten und Shop ihren Geldstand über die Forderungen ihrer Posten (`Bestellgeld`), und `Geldfluss` verteilt eine Zahlung
+anteilig auf die Positionen; Gutscheinzahlungen zählen dort nicht, sonst stünde dieselbe Einnahme zweimal. `Gutschein.NennwertCent` bleibt trotz Artikelpreis gespeichert, weil verschenkte keinen Preis haben.
+Anschrift und Name stehen an der `Bestellung`, bis die Frist sie löscht; die drei Felder der Anschrift sind alle gesetzt oder alle leer (Prüfbedingung).
+
+
 **Kontoauszug:** `CamtDatei` liest, `Zuordnungsvorschlaege` rechnet ohne Datenbank, `KontoauszugDienst` bucht. `Kontoauszug` mit `Kontoumsatz` hält, was die
 Bank geliefert hat. `Umsatzzuordnung` verbindet einen Umsatz mit den Zahlungen darin, jede Zahlung mit höchstens einem Umsatz. Ob ein Umsatz erledigt ist,
 wird daraus gerechnet und nicht gespeichert.

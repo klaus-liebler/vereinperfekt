@@ -98,6 +98,10 @@ public enum Positionsart
     /// <summary>Was die Bank dem Verein für eine zurückgegebene Lastschrift berechnet (UC-303).</summary>
     [Description("Kosten der Rücklastschrift")]
     Ruecklastschrift,
+
+    /// <summary>Versandkosten einer Bestellung im Shop (FA-2506); gehört zu keinem einzelnen Artikel.</summary>
+    [Description("Versand")]
+    Versand,
 }
 
 /// <summary>

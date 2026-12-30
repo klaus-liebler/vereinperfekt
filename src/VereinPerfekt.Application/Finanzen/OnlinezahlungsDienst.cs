@@ -418,11 +418,11 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
 
     /// <summary>Zweck nach den Positionen; je Forderung gibt es heute nur eine Art.</summary>
     internal static async Task<Zahlungszweck> ZweckAsync(Datenbank db, Guid forderungId, CancellationToken abbruch) =>
-        await db.Q<Forderungsposition>().Where(p => p.ForderungId == forderungId).Select(p => p.Art).FirstAsync(abbruch) switch
+        await db.Q<Forderungsposition>().Where(p => p.ForderungId == forderungId).Select(p => p.Art).Distinct().ToListAsync(abbruch) switch
         {
-            Positionsart.Startgeld => Zahlungszweck.Startgeld,
-            Positionsart.Eintritt => Zahlungszweck.Ticket,
-            Positionsart.Ware => Zahlungszweck.Shop,
+            var a when a.Contains(Positionsart.Startgeld) => Zahlungszweck.Startgeld,
+            var a when a.Contains(Positionsart.Eintritt) => Zahlungszweck.Ticket,   // auch mit Ware zusammen
+            var a when a.Contains(Positionsart.Ware) => Zahlungszweck.Shop,
             _ => Zahlungszweck.Beitrag,
         };
 

@@ -40,5 +40,7 @@ Abendkasse mit Karte → Einbettung von einer anderen Website (Handy und breit).
 
 Vorgaben, je Verkauf oder später je Verein zu bestätigen: Online-Zahlung hält Plätze 60 Minuten, die Auswahl 15 Minuten, Überweisung 7 Tage.
 
-Offen: Wallet-Karten ⚑ (UC-1503); Gutscheine (FA-1506); gemeinsamer Warenkorb mit dem Shop (FA-1507); TSE und Belegausgabe ⚑ (FA-1504);
+Seit 30.12.2026: Karten und Ware in einem Warenkorb und Gutscheine beim Kauf und an der Abendkasse (FA-1506, FA-1507), Regeln in [Modul 25](25-vereinsshop-fanartikel-und-karten.md).
+
+Offen: Wallet-Karten ⚑ (UC-1503); TSE und Belegausgabe ⚑ (FA-1504);
 Mollie mit Testkonto. Weitere Punkte im [Fahrplan](../../fahrplan.md) unter „Vor dem ersten Release nachholen“.

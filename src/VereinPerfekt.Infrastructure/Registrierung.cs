@@ -135,6 +135,8 @@ public static class Registrierung
         dienste.AddScoped<Application.Repertoire.KatalogDienst>();
         dienste.AddScoped<Application.Shop.ShopkaufDienst>();
         dienste.AddScoped<Application.Shop.ShopausgabeDienst>();
+        dienste.AddScoped<Application.Shop.KorbDienst>();
+        dienste.AddScoped<Application.Shop.GutscheinDienst>();
         dienste.AddScoped<KartenDienst>();
         dienste.AddScoped<KartenkaufDienst>();
         dienste.AddScoped<AbendkasseDienst>();

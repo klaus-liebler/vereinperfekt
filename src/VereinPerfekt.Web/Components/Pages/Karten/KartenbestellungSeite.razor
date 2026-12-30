@@ -28,6 +28,8 @@ else if (m is { } b)
     @if (meldung is not null) { <p class="hinweis" role="status" data-coreperfect-erfolg="@meldung">@meldung</p> }
     <FehlerHinweis Fehler="fehler" />
 
+    @if (b.MitWare) { <p class="hinweis">Zu dieser Bestellung gehört auch Ware aus dem Vereinsshop: <a href="shop/bestellung/@Code">Ware ansehen</a></p> }
+    @if (b.GutscheinCent > 0) { <p>Mit Gutschein bezahlt: @Geld.Text(b.GutscheinCent)</p> }
     @if (!b.Abgesagt && b.FreiAb is { } frei)
     {
         var bis = Vereinszeit.Lokal(frei);

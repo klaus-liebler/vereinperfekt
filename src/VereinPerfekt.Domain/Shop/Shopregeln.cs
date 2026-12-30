@@ -34,6 +34,18 @@ public static class Shopregeln
         _ => null,
     };
 
+    /// <summary>Günstigster Preis, der passt; leer, wenn es für die Variante keinen Preis gibt.</summary>
+    /// <param name="preise">Geltende Preise der Variante.</param>
+    /// <param name="mitglied">Bestellt für ein Mitglied.</param>
+    /// <param name="kind">Bestellt für ein Kind.</param>
+    /// <param name="menge">Stück dieses Artikels in der ganzen Bestellung.</param>
+    public static Artikelpreis? Preis(IEnumerable<Artikelpreis> preise, bool mitglied, bool kind, int menge) =>
+        preise.Where(p => p.AbMenge <= menge && (p.Gruppe == Preisgruppe.Normal || (p.Gruppe == Preisgruppe.Mitglied && mitglied) || (p.Gruppe == Preisgruppe.Kind && kind)))
+            .OrderBy(p => p.BetragCent).ThenBy(p => p.Gruppe).FirstOrDefault();
+
+    /// <summary>Dasselbe für Anzeigen mit schon gewählten Preisen; leer = gilt hier nicht.</summary>
+    public static int Guenstigster(int normal, int? mitglied, int? kind, int? staffel) => Math.Min(normal, Math.Min(mitglied ?? normal, Math.Min(kind ?? normal, staffel ?? normal)));
+
     private static DateTimeOffset TagesendeNach(DateTimeOffset bestellt, int tage)
     {
         var lokal = DateOnly.FromDateTime(Vereinszeit.Lokal(bestellt)).AddDays(tage + 1).ToDateTime(TimeOnly.MinValue);

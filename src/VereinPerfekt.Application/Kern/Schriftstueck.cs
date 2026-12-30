@@ -29,7 +29,7 @@ public sealed record Urkunde(string Verein, string Titel, string Name, string? Z
 /// <param name="Wann">Tag, Beginn und Einlass.</param>
 /// <param name="Art">Kartenart und Preis.</param>
 /// <param name="Code">Inhalt des QR-Codes, auch zum Abtippen.</param>
-public sealed record Eintrittskarte(string Verein, string Titel, string Wann, string Ort, string Platz, string Art, string Code);
+public sealed record Eintrittskarte(string Verein, string Titel, string Wann, string Ort, string Platz, string Art, string Code, string Hinweis = "Der Code gilt einmal. Bitte nicht weitergeben oder veröffentlichen.");
 
 /// <param name="Wer">Urheber; leer bei freien Punkten.</param>
 public sealed record Heftzeile(string Titel, string? Wer, string? Ensemble);

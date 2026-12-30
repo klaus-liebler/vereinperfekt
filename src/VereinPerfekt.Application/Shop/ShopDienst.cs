@@ -14,27 +14,29 @@ namespace VereinPerfekt.Application.Shop;
 
 /// <param name="Id">Leer = neue Variante.</param>
 /// <param name="MitgliedCent">Leer = kein eigener Preis für Mitglieder.</param>
-public sealed record Variantenangabe(Guid? Id, string Name, int PreisCent, int? MitgliedCent = null, int? Warnschwelle = null);
+/// <param name="KindCent">Leer = kein Kinderpreis.</param>
+/// <param name="StaffelAb">Ab so vielen Stück des Artikels gilt <paramref name="StaffelCent"/>.</param>
+public sealed record Variantenangabe(Guid? Id, string Name, int PreisCent, int? MitgliedCent = null, int? Warnschwelle = null, int? KindCent = null, int? StaffelAb = null, int? StaffelCent = null);
 
-public sealed record Artikelangaben(string Name, string? Text, bool Aufdruck, DateOnly? BestellungBis, int? Mindestmenge, IReadOnlyList<Variantenangabe> Varianten);
+public sealed record Artikelangaben(string Name, string? Text, bool Aufdruck, DateOnly? BestellungBis, int? Mindestmenge, IReadOnlyList<Variantenangabe> Varianten, bool Gutschein = false);
 
 /// <param name="Bestand">Verfügbar; bei einer Sammelbestellung vor der Lieferung negativ.</param>
 /// <param name="Verkauft">Bestellt oder verkauft, ohne Zurückgegebenes.</param>
-public sealed record Variantenzeile(Guid Id, string Name, int PreisCent, int? MitgliedCent, int? Warnschwelle, int Bestand, int Verkauft)
+public sealed record Variantenzeile(Guid Id, string Name, int PreisCent, int? MitgliedCent, int? Warnschwelle, int Bestand, int Verkauft, int? KindCent = null, int? StaffelAb = null, int? StaffelCent = null)
 {
     public bool Knapp => Warnschwelle is { } w && Bestand <= w;
 }
 
 /// <param name="BildId">Leer ohne Bild.</param>
 public sealed record Artikelzeile(Guid Id, string Name, string? Text, bool Veroeffentlicht, bool Aufdruck, DateOnly? BestellungBis, int? Mindestmenge, bool Eingetroffen, Guid? BildId, string? Alternativtext,
-    IReadOnlyList<Variantenzeile> Varianten)
+    IReadOnlyList<Variantenzeile> Varianten, bool Gutschein = false)
 {
     public bool Sammelbestellung => BestellungBis is not null;
 
     public int Verkauft => Varianten.Sum(v => v.Verkauft);
 }
 
-public sealed record Shopeinstellung(bool Offen, string Abholung, string Bedingungen, Guid BuchungskategorieId, Guid? BarkasseId);
+public sealed record Shopeinstellung(bool Offen, string Abholung, string Bedingungen, Guid BuchungskategorieId, Guid? BarkasseId, int? VersandCent = null);
 
 /// <param name="Einstellung">Leer, solange der Shop nicht eingerichtet ist.</param>
 public sealed record Shopverwaltung(Shopeinstellung? Einstellung, IReadOnlyList<Buchungskategorie> Kategorien, IReadOnlyList<Barkasse> Kassen, IReadOnlyList<Artikelzeile> Artikel);
@@ -42,8 +44,14 @@ public sealed record Shopverwaltung(Shopeinstellung? Einstellung, IReadOnlyList<
 /// <param name="Wer">Handelnde Person.</param>
 public sealed record Bewegungszeile(DateTimeOffset Wann, string Variante, Bewegungsart Art, int Menge, string? Grund, string? Wer);
 
-/// <param name="Umsatz">Gültige Posten mal Preis im Zeitraum der Bestellung.</param>
-public sealed record Absatzzeile(string Artikel, string Variante, int Menge, long Umsatz);
+/// <param name="Umsatz">Gültige Posten mal Preis im Zeitraum der Bestellung, mit dem, was der Verein zugezahlt hat.</param>
+/// <param name="ZuschussCent">Davon Zuschuss des Vereins.</param>
+/// <param name="EinkaufCent">Durchschnittlicher Einkaufspreis je Stück; leer, wenn er bei keinem Wareneingang angegeben ist.</param>
+public sealed record Absatzzeile(string Artikel, string Variante, int Menge, long Umsatz, long ZuschussCent = 0, decimal? EinkaufCent = null)
+{
+    /// <summary>Umsatz ohne Einkauf; Zuschüsse sind Kosten des Vereins und stehen getrennt.</summary>
+    public long? MargeCent => EinkaufCent is { } e ? Umsatz - (long)Math.Round(e * Menge, MidpointRounding.AwayFromZero) : null;
+}
 
 /// <summary>Sortiment, Bestand und Lieferantenbestellung des Vereinsshops (UC-2501, UC-2504, UC-2510).</summary>
 public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit)
@@ -60,7 +68,7 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     {
         (await DarfAsync(abbruch)).Sicherstellen();
         var a = await Shopbestand.AngabenAsync(db, Heute, abbruch);
-        return new(a is null ? null : new(a.Offen, a.Abholung, a.Text, a.BuchungskategorieId, a.BarkasseId),
+        return new(a is null ? null : new(a.Offen, a.Abholung, a.Text, a.BuchungskategorieId, a.BarkasseId, a.VersandCent),
             await db.Q<Buchungskategorie>().AsNoTracking().Where(k => k.BeendetDurchId == null && (k.Sphaere == Sphaere.Zweckbetrieb || k.Sphaere == Sphaere.Wirtschaftlich)).OrderByDescending(k => k.Sphaere).ThenBy(k => k.Name).ToListAsync(abbruch),
             await db.Q<Barkasse>().AsNoTracking().Where(k => k.BeendetDurchId == null).OrderBy(k => k.Name).ToListAsync(abbruch), await ArtikelAsync(db, nurOeffentlich: false, abbruch));
     }
@@ -76,10 +84,11 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var verkauft = await db.Q<Artikelposten>().Where(p => vids.Contains(p.ArtikelvarianteId) && p.BeendetDurchId == null).GroupBy(p => p.ArtikelvarianteId).Select(g => new { g.Key, Menge = g.Sum(p => p.Menge) })
             .ToDictionaryAsync(g => g.Key, g => g.Menge, abbruch);
         var bilder = await Bilder.TexteAsync(db, artikel.Select(a => a.BildId), abbruch);
-        var zeilen = varianten.Select(v => (v.ArtikelId, Zeile: new Variantenzeile(v.Id, v.Name, preise[v.Id].FirstOrDefault(p => p.Gruppe == Preisgruppe.Normal)?.BetragCent ?? 0,
-            preise[v.Id].FirstOrDefault(p => p.Gruppe == Preisgruppe.Mitglied)?.BetragCent, v.Warnschwelle, bestand[v.Id], verkauft.GetValueOrDefault(v.Id)))).ToLookup(v => v.ArtikelId, v => v.Zeile);
+        var zeilen = varianten.Select(v => (v.ArtikelId, Zeile: new Variantenzeile(v.Id, v.Name, preise[v.Id].FirstOrDefault(p => p is { Gruppe: Preisgruppe.Normal, AbMenge: 1 })?.BetragCent ?? 0,
+            preise[v.Id].FirstOrDefault(p => p.Gruppe == Preisgruppe.Mitglied)?.BetragCent, v.Warnschwelle, bestand[v.Id], verkauft.GetValueOrDefault(v.Id),
+            preise[v.Id].FirstOrDefault(p => p.Gruppe == Preisgruppe.Kind)?.BetragCent, preise[v.Id].FirstOrDefault(p => p.AbMenge > 1)?.AbMenge, preise[v.Id].FirstOrDefault(p => p.AbMenge > 1)?.BetragCent))).ToLookup(v => v.ArtikelId, v => v.Zeile);
         return artikel.Select(a => new Artikelzeile(a.Id, a.Name, a.Text, a.Veroeffentlicht, a.Aufdruck, a.BestellungBis, a.Mindestmenge, a.EingetroffenDurchId is not null, a.BildId,
-            a.BildId is { } b ? bilder[b] : null, [.. zeilen[a.Id]])).ToList();
+            a.BildId is { } b ? bilder[b] : null, [.. zeilen[a.Id]], a.Gutschein)).ToList();
     }
 
     /// <summary>Bild eines veröffentlichten Artikels; unveröffentlichte sieht nur, wer den Shop führt.</summary>
@@ -106,14 +115,16 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     {
         (await DarfAsync(abbruch)).Sicherstellen();
         var (von, bis) = (Jahresbeginn(jahr), Jahresbeginn(jahr + 1));
+        var einkauf = await db.Q<Bestandsbewegung>().Where(b => b.EinkaufCent != null).GroupBy(b => b.ArtikelvarianteId).Select(g => new { g.Key, Cent = (decimal)g.Sum(b => (long)b.Menge * b.EinkaufCent!.Value) / g.Sum(b => b.Menge) })
+            .ToDictionaryAsync(g => g.Key, g => (decimal?)g.Cent, abbruch);
         return (await (from p in db.Q<Artikelposten>()
                        join x in db.Q<Artikelpreis>() on p.ArtikelpreisId equals x.Id
                        join v in db.Q<Artikelvariante>() on p.ArtikelvarianteId equals v.Id
                        join a in db.Q<Artikel>() on v.ArtikelId equals a.Id
                        where p.BeendetDurchId == null && p.AngelegtDurch.Zeitpunkt >= von && p.AngelegtDurch.Zeitpunkt < bis
-                       group new { p.Menge, x.BetragCent } by new { Artikel = a.Name, Variante = v.Name, v.Reihenfolge } into g
-                       select new { g.Key, Menge = g.Sum(z => z.Menge), Umsatz = g.Sum(z => (long)z.Menge * z.BetragCent) }).ToListAsync(abbruch))
-            .OrderBy(g => g.Key.Artikel, StringComparer.CurrentCulture).ThenBy(g => g.Key.Reihenfolge).Select(g => new Absatzzeile(g.Key.Artikel, g.Key.Variante, g.Menge, g.Umsatz)).ToList();
+                       group new { p.Menge, x.BetragCent, p.ZuschussCent } by new { Artikel = a.Name, Variante = v.Name, v.Reihenfolge, v.Id } into g
+                       select new { g.Key, Menge = g.Sum(z => z.Menge), Umsatz = g.Sum(z => (long)z.Menge * z.BetragCent), Zuschuss = g.Sum(z => (long)z.ZuschussCent) }).ToListAsync(abbruch))
+            .OrderBy(g => g.Key.Artikel, StringComparer.CurrentCulture).ThenBy(g => g.Key.Reihenfolge).Select(g => new Absatzzeile(g.Key.Artikel, g.Key.Variante, g.Menge, g.Umsatz, g.Zuschuss, einkauf.GetValueOrDefault(g.Key.Id))).ToList();
     }
 
     private static DateTimeOffset Jahresbeginn(int jahr)
@@ -145,10 +156,15 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             throw new FachlicherFehler("BARKASSE", "Diese Barkasse gibt es nicht (mehr).");
         }
 
+        if (e.VersandCent is < 0 or > 10_000)
+        {
+            throw new FachlicherFehler("VERSAND", "Versandkosten liegen zwischen 0 und 100 €; leer heißt: nur Abholung.");
+        }
+
         db.NeuBeginnen();
         var verein = await db.Gueltig<Einheitsangaben>(Heute).Where(x => x.Art == Einheitsart.Verein).Select(x => x.EinheitId).FirstAsync(abbruch);
         var bisher = await db.Q<Shopangaben>().Where(a => a.EinheitId == verein && a.ErsetztDurchId == null).ToListAsync(abbruch);
-        db.Anwenden(Zeitachse.Setzen(bisher, new Shopangaben { EinheitId = verein, Offen = e.Offen, Abholung = abholung, Text = text, BuchungskategorieId = e.BuchungskategorieId, BarkasseId = e.BarkasseId }, Heute, null,
+        db.Anwenden(Zeitachse.Setzen(bisher, new Shopangaben { EinheitId = verein, Offen = e.Offen, Abholung = abholung, Text = text, BuchungskategorieId = e.BuchungskategorieId, BarkasseId = e.BarkasseId, VersandCent = e.VersandCent }, Heute, null,
             db.NeuerVorgang(e.Offen ? "Vereinsshop eingerichtet" : "Vereinsshop geschlossen", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit(e.Offen ? "Gespeichert. Der Shop ist geöffnet." : "Gespeichert. Der Shop ist geschlossen; schon Bestelltes bleibt.", new Folgeschritt("Shop ansehen", "/shop", true), new Folgeschritt("Sortiment", Seite));
@@ -174,14 +190,20 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             throw new FachlicherFehler("VARIANTEN", "Bitte 1 bis 50 Ausführungen mit verschiedenen Namen angeben.");
         }
 
-        if (varianten.Any(v => v.PreisCent is < 1 or > Shopregeln.HoechstensPreisCent || v.MitgliedCent is < 0 || v.MitgliedCent > v.PreisCent || v.Warnschwelle is < 0))
+        if (varianten.Any(v => v.PreisCent is < 1 or > Shopregeln.HoechstensPreisCent || v.MitgliedCent is < 0 || v.MitgliedCent > v.PreisCent || v.KindCent is < 0 || v.KindCent > v.PreisCent
+            || v.Warnschwelle is < 0 || v.StaffelAb is null != v.StaffelCent is null || v.StaffelAb is < 2 or > Shopregeln.HoechstensJeBestellung || v.StaffelCent is < 0 || v.StaffelCent > v.PreisCent))
         {
-            throw new FachlicherFehler("PREIS", $"Preise liegen zwischen 1 Cent und {Geld.Text(Shopregeln.HoechstensPreisCent)}; der Mitgliederpreis ist höchstens so hoch wie der normale.");
+            throw new FachlicherFehler("PREIS", $"Preise liegen zwischen 1 Cent und {Geld.Text(Shopregeln.HoechstensPreisCent)}; andere Preise sind höchstens so hoch wie der normale, und ein Staffelpreis gilt ab 2 bis {Shopregeln.HoechstensJeBestellung} Stück.");
         }
 
         if (e.Text?.Length > 5000 || (e.Mindestmenge is not null && (e.BestellungBis is null || e.Mindestmenge < 1)))
         {
             throw new FachlicherFehler("ANGABEN", "Die Beschreibung hat höchstens 5000 Zeichen, und eine Mindestmenge gibt es nur bei Sammelbestellungen.");
+        }
+
+        if (e.Gutschein && (e.BestellungBis is not null || e.Aufdruck || varianten.Any(v => v.MitgliedCent is not null || v.KindCent is not null || v.StaffelAb is not null || v.Warnschwelle is not null)))
+        {
+            throw new FachlicherFehler("GUTSCHEIN", "Ein Gutschein ist genau so viel wert, wie er kostet: ohne andere Preise, Aufdruck, Warnschwelle und Sammelbestellung.");
         }
 
         db.NeuBeginnen();
@@ -195,6 +217,11 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             if (a.BestellungBis is null != e.BestellungBis is null && await db.Q<Artikelposten>().AnyAsync(p => p.BeendetDurchId == null && db.Q<Artikelvariante>().Any(v => v.Id == p.ArtikelvarianteId && v.ArtikelId == alt), abbruch))
             {
                 throw new FachlicherFehler("ART_FEST", "Es gibt schon Bestellungen. Aus einer Sammelbestellung wird kein Lagerartikel und umgekehrt; bitte einen neuen Artikel anlegen.");
+            }
+
+            if (a.Gutschein != e.Gutschein && await db.Q<Artikelvariante>().AnyAsync(v => v.ArtikelId == alt && (db.Q<Artikelposten>().Any(p => p.ArtikelvarianteId == v.Id) || db.Q<Bestandsbewegung>().Any(b => b.ArtikelvarianteId == v.Id)), abbruch))
+            {
+                throw new FachlicherFehler("ART_FEST", "Diesen Artikel gab es schon zu kaufen. Für Gutscheine bitte einen neuen anlegen.");
             }
 
             if (a.EingetroffenDurchId is not null && a.BestellungBis != e.BestellungBis)
@@ -216,7 +243,7 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             throw new FachlicherFehler("NAME_DOPPELT", "Einen Artikel mit diesem Namen gibt es schon.");
         }
 
-        (a.Name, a.Text, a.Aufdruck, a.BestellungBis, a.Mindestmenge) = (name, VersammlungsDienst.Leer(e.Text), e.Aufdruck, e.BestellungBis, e.Mindestmenge);
+        (a.Name, a.Text, a.Aufdruck, a.BestellungBis, a.Mindestmenge, a.Gutschein) = (name, VersammlungsDienst.Leer(e.Text), e.Aufdruck, e.BestellungBis, e.Mindestmenge, e.Gutschein);
         await VariantenAsync(a.Id, varianten, vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
@@ -259,10 +286,16 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             }
 
             (v.Name, v.Reihenfolge, v.Warnschwelle) = (n.Name, i, n.Warnschwelle);
-            foreach (var (gruppe, cent) in new[] { (Preisgruppe.Normal, (int?)n.PreisCent), (Preisgruppe.Mitglied, n.MitgliedCent) })
+            var gestaffelt = preise.FirstOrDefault(p => p.ArtikelvarianteId == v.Id && p.AbMenge > 1);
+            foreach (var (gruppe, ab, cent, bisher) in new[]
+                     {
+                         (Preisgruppe.Normal, 1, (int?)n.PreisCent, preise.FirstOrDefault(p => p.ArtikelvarianteId == v.Id && p is { Gruppe: Preisgruppe.Normal, AbMenge: 1 })),
+                         (Preisgruppe.Mitglied, 1, n.MitgliedCent, preise.FirstOrDefault(p => p.ArtikelvarianteId == v.Id && p.Gruppe == Preisgruppe.Mitglied)),
+                         (Preisgruppe.Kind, 1, n.KindCent, preise.FirstOrDefault(p => p.ArtikelvarianteId == v.Id && p.Gruppe == Preisgruppe.Kind)),
+                         (Preisgruppe.Normal, n.StaffelAb ?? gestaffelt?.AbMenge ?? 0, n.StaffelCent, gestaffelt),
+                     })
             {
-                var bisher = preise.FirstOrDefault(p => p.ArtikelvarianteId == v.Id && p.Gruppe == gruppe);
-                if (bisher?.BetragCent == cent)
+                if (bisher?.BetragCent == cent && (bisher is null || bisher.AbMenge == ab))
                 {
                     continue;
                 }
@@ -275,7 +308,7 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
 
                 if (cent is { } betrag)
                 {
-                    var p = new Artikelpreis { ArtikelvarianteId = v.Id, Gruppe = gruppe, BetragCent = betrag };
+                    var p = new Artikelpreis { ArtikelvarianteId = v.Id, Gruppe = gruppe, AbMenge = ab, BetragCent = betrag };
                     p.AngelegtVon(vorgang);
                     db.Add(p);
                 }
@@ -332,7 +365,7 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     /// Bucht Ware ein oder aus (FA-2504). Bei der Inventur ist <paramref name="menge"/> der gezählte Bestand einschließlich dessen, was zurückgelegt und
     /// noch nicht abgeholt ist; gebucht wird der Unterschied.
     /// </summary>
-    public async Task<NaechsteSchritte> BuchenAsync(Guid varianteId, Bewegungsart art, int menge, string? grund, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> BuchenAsync(Guid varianteId, Bewegungsart art, int menge, string? grund, int? einkaufCent = null, CancellationToken abbruch = default)
     {
         db.NeuBeginnen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
@@ -342,6 +375,16 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         if (a is { BestellungBis: not null, EingetroffenDurchId: null })
         {
             throw new FachlicherFehler("SAMMELBESTELLUNG", "Eine Sammelbestellung hat erst nach der Lieferung einen Bestand.");
+        }
+
+        if (a.Gutschein)
+        {
+            throw new FachlicherFehler("GUTSCHEIN", "Gutscheine haben keinen Bestand, sie entstehen beim Verkauf.");
+        }
+
+        if (einkaufCent is { } ek && (art != Bewegungsart.Eingang || ek is < 0 or > Shopregeln.HoechstensPreisCent))
+        {
+            throw new FachlicherFehler("EINKAUF", $"Einen Einkaufspreis bis {Geld.Text(Shopregeln.HoechstensPreisCent)} je Stück gibt es nur beim Wareneingang.");
         }
 
         if (menge < (art == Bewegungsart.Inventur ? 0 : 1) || menge > 100_000)
@@ -364,7 +407,7 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
 
         if (aenderung != 0)
         {
-            var b = new Bestandsbewegung { ArtikelvarianteId = varianteId, Art = art, Menge = aenderung };
+            var b = new Bestandsbewegung { ArtikelvarianteId = varianteId, Art = art, Menge = aenderung, EinkaufCent = einkaufCent };
             b.Durch(db.NeuerVorgang("Bestand gebucht", ausfuehrung, zeit, VersammlungsDienst.Leer(grund)));
             db.Add(b);
         }
@@ -404,8 +447,13 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     }
 
     /// <summary>Die Lieferung ist da: bucht genau das Bestellte ein und macht es abholbereit. Überzähliges danach als Wareneingang buchen.</summary>
-    public async Task<NaechsteSchritte> EingetroffenAsync(Guid artikelId, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> EingetroffenAsync(Guid artikelId, int? einkaufCent = null, CancellationToken abbruch = default)
     {
+        if (einkaufCent is < 0 or > Shopregeln.HoechstensPreisCent)
+        {
+            throw new FachlicherFehler("EINKAUF", $"Der Einkaufspreis liegt zwischen 0 und {Geld.Text(Shopregeln.HoechstensPreisCent)} je Stück.");
+        }
+
         db.NeuBeginnen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Shopbestand.Sperre, abbruch);
@@ -422,7 +470,7 @@ public sealed class ShopDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var ids = await db.Q<Artikelvariante>().Where(v => v.ArtikelId == artikelId).Select(v => v.Id).ToListAsync(abbruch);
         foreach (var (variante, menge) in (await Shopbestand.BestandAsync(db, ids, abbruch)).Where(b => b.Value < 0))
         {
-            var b = new Bestandsbewegung { ArtikelvarianteId = variante, Art = Bewegungsart.Eingang, Menge = -menge };
+            var b = new Bestandsbewegung { ArtikelvarianteId = variante, Art = Bewegungsart.Eingang, Menge = -menge, EinkaufCent = einkaufCent };
             b.Durch(vorgang);
             db.Add(b);
         }

@@ -30,8 +30,9 @@
     private RenderFragment<Meinebestellung> Bestellung => b =>
         @<text>
             <p class="fund-kopf"><strong>Bestellt am @Vereinszeit.Lokal(b.Bestellt).ToString("dd.MM.yyyy")</strong></p>
-            <Postenliste Posten="b.Posten" />
-            @if (b.Posten.Any(p => p is { Ungueltig: false, Ausgegeben: false })) { <p>Abholung: @b.Abholung</p> }
+            <Postenliste Posten="b.Posten" Versand="b.Versand is not null" />
+            <Gutscheinliste Gutscheine="b.Gutscheine" Pdf="@($"shop/bestellungen/{b.Id}/gutscheine")" />
+            @if (b.Posten.Any(p => p is { Ungueltig: false, Ausgegeben: false })) { <p>@(b.Versand is { } an ? $"Versand an: {an.Text}" : $"Abholung: {b.Abholung}")</p> }
             @if (b.Abbestellen.Erlaubt) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AbbestellenAsync(b.Id))">Abbestellen</button> }
         </text>;
 

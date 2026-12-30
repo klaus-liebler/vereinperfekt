@@ -84,7 +84,7 @@ public sealed class PdfErzeuger : IPdfErzeuger
             QrCode(s, k.Code, 5, 0.4);
             var code = s.AddParagraph(k.Code);
             (code.Format.Alignment, code.Format.Font.Size, code.Format.Font.Bold) = (ParagraphAlignment.Center, 12, true);
-            Zeile("Der Code gilt einmal. Bitte nicht weitergeben oder veröffentlichen.", 7.5, false, 0.2);
+            Zeile(k.Hinweis, 7.5, false, 0.2);
         }
 
         return Speichern(dok);

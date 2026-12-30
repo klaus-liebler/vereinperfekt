@@ -26,8 +26,8 @@ internal static class Startplaetze
         CancellationToken abbruch)
     {
         // Kein Name im Beleg: Er bliebe sonst nach der Löschfrist stehen.
-        return await BestellDienst.FordernAsync(db, vorgang, bestellungId, Startgeldregel.Faellig(heute, lauftag),
-            posten.Select(p => new Forderungsposition { LaufstartId = p.Start.Id, Art = Positionsart.Startgeld, BetragCent = p.Cent, Text = $"Startplatz {p.Wettbewerb}" }), abbruch);
+        return (await BestellDienst.FordernAsync(db, vorgang, bestellungId, Startgeldregel.Faellig(heute, lauftag),
+            posten.Select(p => new Forderungsposition { LaufstartId = p.Start.Id, Art = Positionsart.Startgeld, BetragCent = p.Cent, Text = $"Startplatz {p.Wettbewerb}" }), abbruch)).Cent;
     }
 
     /// <summary>Frei ist ein Platz nur, wenn nie etwas gefordert wurde: Ein Storno macht ihn nicht kostenlos.</summary>

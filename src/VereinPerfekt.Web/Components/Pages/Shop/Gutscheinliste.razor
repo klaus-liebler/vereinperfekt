@@ -1,0 +1,23 @@
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+
+@* Gekaufte Gutscheine auf der persönlichen Seite: Code, Rest, Ausdruck. *@
+@if (Gutscheine.Count > 0)
+{
+    <h2>@(Gutscheine.Count == 1 ? "Ihr Gutschein" : "Ihre Gutscheine")</h2>
+    <ul class="fundliste">
+        @foreach (var g in Gutscheine)
+        {
+            <li @key="g.Code"><p><strong><code>@g.Code</code></strong><br />@Geld.Text(g.NennwertCent)@(g.RestCent < g.NennwertCent ? $", noch {Geld.Text(g.RestCent)}" : ""), gültig bis @g.GueltigBis.ToString("dd.MM.yyyy")</p></li>
+        }
+    </ul>
+    <p><a class="knopf" href="@Pdf" target="_blank" rel="noopener">Als PDF zum Verschenken</a></p>
+    <p class="fussnote">Wer den Code kennt, kann ihn im Shop, bei Eintrittskarten und an der Kasse einlösen.</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Gutscheinzeile> Gutscheine { get; set; } = [];
+
+    /// <summary>Adresse des PDF, ohne führenden Schrägstrich.</summary>
+    [Parameter, EditorRequired] public string Pdf { get; set; } = "";
+}

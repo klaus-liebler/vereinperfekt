@@ -505,15 +505,16 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         var (von, bis) = (new DateOnly(jahr, 1, 1), new DateOnly(jahr + 1, 1, 1));
-        var zahlungen = await (from z in db.Q<Zahlung>()
-                               where z.Buchungstag >= von && z.Buchungstag < bis
-                               select new { z.BetragCent, Art = db.Q<Forderungsposition>().Where(p => p.ForderungId == z.ForderungId).OrderBy(p => p.Id).Select(p => p.Art).First() }).ToListAsync(abbruch);
+        var gezahlt = db.Q<Zahlung>().Where(z => z.Buchungstag >= von && z.Buchungstag < bis && z.Art != Zahlungsart.Gutschein);
+        var positionen = (await db.Q<Forderungsposition>().Where(p => gezahlt.Any(z => z.ForderungId == p.ForderungId)).Select(p => new { p.ForderungId, p.Art, p.BetragCent }).ToListAsync(abbruch)).ToLookup(p => p.ForderungId);
+        var zahlungen = (await gezahlt.Select(z => new { z.ForderungId, z.BetragCent }).ToListAsync(abbruch))
+            .SelectMany(z => Geldfluss.Aufteilen(z.BetragCent, positionen[z.ForderungId].GroupBy(p => p.Art).Select(g => (g.Key, g.Sum(p => (long)p.BetragCent))), Positionsart.Grundbeitrag)).Select(t => (Art: t.Wohin, t.BetragCent)).ToList();
         var buchungen = await (from b in db.Q<Buchung>()
                                join k in db.Q<Buchungskategorie>() on b.BuchungskategorieId equals k.Id
                                where b.Tag >= von && b.Tag < bis && (b.BetragCent > 0) == (b.StornierteBuchungId == null)
                                select new { b.BetragCent, k.FuerSpenden, Gefoerdert = db.Q<Foerderbuchung>().Any(f => f.BuchungId == (b.StornierteBuchungId ?? b.Id) && f.BeendetDurchId == null) }).ToListAsync(abbruch);
         long Aus(params Positionsart[] arten) => zahlungen.Where(z => arten.Contains(z.Art)).Sum(z => z.BetragCent);
-        var (sponsoring, veranstaltungen, shop) = (Aus(Positionsart.Sponsoring, Positionsart.Umsatzsteuer), Aus(Positionsart.Startgeld, Positionsart.Eintritt), Aus(Positionsart.Ware));
+        var (sponsoring, veranstaltungen, shop) = (Aus(Positionsart.Sponsoring, Positionsart.Umsatzsteuer), Aus(Positionsart.Startgeld, Positionsart.Eintritt), Aus(Positionsart.Ware, Positionsart.Versand));
         var laufzeiten = await db.Q<Vertragsangaben>().AsNoTracking().Where(a => a.ErsetztDurchId == null).ToListAsync(abbruch);
         var ausgelaufen = laufzeiten.Where(a => a.GueltigBis > von && a.GueltigBis <= bis && a.GueltigBis <= Heute).ToList();
         return new(jahr,

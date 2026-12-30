@@ -17,6 +17,7 @@
     {
         <section class="kassenbon" aria-labelledby="bon">
             <h2 id="bon">@b.Meldung</h2>
+            @if (b.GutscheinCent > 0) { <p class="rueckgeld">Gutschein: @Geld.Text(b.GutscheinCent), zu kassieren: <strong>@Geld.Text(b.SummeCent - b.GutscheinCent)</strong></p> }
             @if (b.RueckgeldCent > 0) { <p class="rueckgeld">Zurück: <strong>@Geld.Text(b.RueckgeldCent.Value)</strong></p> }
             <p>@b.Karten.Count @(b.Karten.Count == 1 ? "Karte" : "Karten"): @string.Join("; ", b.Karten.Select(k => k.Platz).Distinct())</p>
             <p class="knopfreihe">
@@ -38,6 +39,7 @@
         @if (karten.Count > 0)
         {
             <div class="filter">
+                <label>Gutscheincode (freiwillig) <input maxlength="20" autocomplete="off" @bind="gutschein" /></label>
                 @if (a.Barkasse is not null) { <label>Gegeben (Euro, freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="gegeben" /></label> }
                 @if (a.Barkasse is not null) { <button type="button" class="kassenknopf" disabled="@laeuft" @onclick="() => VerkaufenAsync(Zahlungsart.Bar)">@Geld.Text(cent) bar</button> }
                 <button type="button" class="kassenknopf" disabled="@laeuft" @onclick="() => VerkaufenAsync(Zahlungsart.Karte)">@Geld.Text(cent) mit Karte</button>
@@ -64,6 +66,13 @@
                     <p class="knopfreihe">
                         @if (a.Barkasse is not null) { <button type="button" disabled="@laeuft" aria-label="@($"{o.Name}: {Geld.Text(o.OffenCent)} bar kassieren")" @onclick="() => EinloesenAsync(o, Zahlungsart.Bar)">@Geld.Text(o.OffenCent) bar</button> }
                         <button type="button" disabled="@laeuft" aria-label="@($"{o.Name}: {Geld.Text(o.OffenCent)} mit Karte kassieren")" @onclick="() => EinloesenAsync(o, Zahlungsart.Karte)">@Geld.Text(o.OffenCent) mit Karte</button>
+                        <Dialogfenster Knopf="Mit Gutschein" Klasse="leise">
+                            <form class="formular" @onsubmit="() => EinloesenAsync(o, restBar && a.Barkasse is not null ? Zahlungsart.Bar : Zahlungsart.Karte)" @onsubmit:preventDefault>
+                                <label>Gutscheincode <input maxlength="20" autocomplete="off" required @bind="gutschein" /></label>
+                                @if (a.Barkasse is not null) { <label class="auswahl"><input type="checkbox" @bind="restBar" /> Ein Rest wird bar bezahlt (sonst mit Karte)</label> }
+                                <button type="submit" class="knopf" disabled="@laeuft">Einlösen</button>
+                            </form>
+                        </Dialogfenster>
                     </p>
                 </li>
             }
@@ -114,11 +123,11 @@
     private Kassenbon? bon, letzter;
     private IReadOnlyList<Kartenwunsch> karten = [];
     private FachlicherFehler? fehler;
-    private string? meldung, name, grund;
+    private string? meldung, name, grund, gutschein;
     private string suche = "";
     private long cent;
     private decimal? gegeben;
-    private bool barZurueck = true, laeuft;
+    private bool restBar = true, barZurueck = true, laeuft;
     private int runde;
 
     [Parameter] public Guid Id { get; set; }
@@ -128,14 +137,14 @@
     private int? GegebenCent => gegeben is { } g ? (int)Math.Round(g * 100, MidpointRounding.AwayFromZero) : null;
 
     private Task VerkaufenAsync(Zahlungsart? art) => AusfuehrenAsync(async () =>
-        Fertig(await Dienst.VerkaufenAsync(Id, new(karten, art, name, null, art == Zahlungsart.Bar ? GegebenCent : null)), art));
+        Fertig(await Dienst.VerkaufenAsync(Id, new(karten, art, name, null, art == Zahlungsart.Bar ? GegebenCent : null, art is null ? null : gutschein)), art));
 
-    private Task EinloesenAsync(Bestellzeile o, Zahlungsart art) => AusfuehrenAsync(async () => Fertig(await Dienst.EinloesenAsync(Id, o.Id, art), art));
+    private Task EinloesenAsync(Bestellzeile o, Zahlungsart art) => AusfuehrenAsync(async () => Fertig(await Dienst.EinloesenAsync(Id, o.Id, art, gutschein: gutschein), art));
 
     private void Fertig(Kassenbon neu, Zahlungsart? art)
     {
         (bon, letzter, barZurueck) = (neu, neu, art == Zahlungsart.Bar);
-        (karten, cent, gegeben, name, suche, runde) = ([], 0, null, null, "", runde + 1);
+        (karten, cent, gegeben, name, suche, gutschein, runde) = ([], 0, null, null, "", null, runde + 1);
     }
 
     private Task StornierenAsync() => AusfuehrenAsync(async () =>

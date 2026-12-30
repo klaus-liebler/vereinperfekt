@@ -52,6 +52,17 @@ Erstattung und Verkauf am Stand unter `/shop/ausgabe`. Karten und Shop teilen si
 Regeln: Wer bestellt, zahlt (nicht die Person, die sonst die Beiträge zahlt). Auf das Beitragskonto bestellen nur Erwachsene, für Kinder nur Eltern mit der Befugnis „Zahlung“.
 Sammelbestellungen zahlen Gäste vorab. Die Ware liegt bei Online-Zahlung 60 Minuten zurück, bei Überweisung 7, bei Abholung 14 Tage. Ein neuer Preis gilt ab dem Speichern für neue Bestellungen.
 
-Offen, mit Empfehlung: gemeinsamer Warenkorb mit Karten (FA-2502: erst nach dem ersten echten Verkauf, Plätze und Ware haben verschiedene Haltezeiten); Versand (FA-2506: Vereine geben meist beim
-Training aus); Gutscheine (FA-2512); Teambestellung durch Trainer/innen und Zuschuss je Team (UC-2505, FA-2511: bis dahin bestellen Eltern selbst); Staffel- und Kinderpreise, Marge (FA-2501,
-FA-2514); Vorverkaufsstellen (FA-2513); Umsatzsteuer, Widerruf und TSE ⚑ (FA-2508, FA-2509).
+Seit 30.12.2026 außerdem:
+
+- **Gemeinsamer Warenkorb** (FA-2502, `KorbDienst`): Im Shop lassen sich Karten für eine Veranstaltung dazunehmen, von der Kartenseite führt ein Verweis dorthin. Online und per Überweisung ist es
+  eine Forderung und eine Zahlung; verfällt oder scheitert sie, werden Plätze und Ware frei. Vor Ort sind es zwei Forderungen, weil jedes seine Haltezeit behält: Karten bis kurz vor Beginn an der
+  Abendkasse, Ware 14 Tage bei der Ausgabe. Beide persönlichen Seiten gelten mit demselben Code. Karten gehen nicht auf das Beitragskonto. Einnahmen verteilen sich nach den Positionen auf Kategorien und Veranstaltungen.
+- **Gutscheine** (FA-2512, `/shop/gutscheine`): Ein Artikel „ist ein Gutschein“ erzeugt mit der Zahlung je Stück einen Code über genau den Preis (deshalb ohne Mitglieder-, Kinder- und Staffelpreis); der
+  Verein kann auch welche verschenken. Einlösen im Shop, bei Karten, an Abendkasse und Ausgabe, auch in Teilen; der Rest bleibt darauf. Verfällt oder storniert, fließt der Betrag zurück auf den Gutschein, nie
+  als Bargeld. Gültig bis zum Ende des soundsovielten Jahres (Vereinsprofil, Vorgabe 3 ⚑ Verjährung). Gutscheine kauft man nicht mit Gutscheinen. Einnahme ist der Verkauf, nicht das Einlösen (⚑ Umsatzsteuer).
+- **Versand** (FA-2506): Kosten je Bestellung in den Einstellungen (leer = nur Abholung), nur gegen Vorkasse oder auf das Beitragskonto; „Verschickt“ schreibt der Person. Die Anschrift verschwindet mit Name und Mail nach der Frist.
+- **Preise** (FA-2501): Kinderpreis (unter 18; bei Mitgliedern nach dem Geburtsdatum, sonst nach Angabe) und Staffel ab Stückzahl je Artikel; es gilt immer der günstigste passende Preis.
+- **Marge** (FA-2514): Einkaufspreis beim Wareneingang; der Absatz zeigt Umsatz ohne den durchschnittlichen Einkauf, ohne Angabe „unbekannt“.
+
+Offen: Startplätze und Spenden im Warenkorb (FA-2502); Teambestellung durch Trainer/innen und Zuschuss je Team (UC-2505, FA-2511: bis dahin bestellen Eltern selbst); Vorverkaufsstellen (FA-2513);
+Umsatzsteuer, Widerruf und TSE ⚑ (FA-2508, FA-2509).

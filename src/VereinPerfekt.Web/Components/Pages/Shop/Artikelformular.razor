@@ -3,26 +3,37 @@
 <form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
     <label>Name <input maxlength="200" required @bind="name" /></label>
     <label>Beschreibung, bei Kleidung mit Maßen <textarea rows="4" maxlength="5000" @bind="text"></textarea></label>
-    <label class="auswahl"><input type="checkbox" @bind="aufdruck" /> Kann mit Name und Nummer bedruckt werden</label>
-    <label class="auswahl"><input type="checkbox" @bind="sammel" /> Sammelbestellung: erst sammeln, dann einmal beim Lieferanten bestellen</label>
-    @if (sammel)
+    <label class="auswahl"><input type="checkbox" @bind="gutschein" /> Ist ein Gutschein: Mit der Zahlung entsteht ein Code über genau diesen Wert</label>
+    @if (!gutschein)
+    {
+        <label class="auswahl"><input type="checkbox" @bind="aufdruck" /> Kann mit Name und Nummer bedruckt werden</label>
+        <label class="auswahl"><input type="checkbox" @bind="sammel" /> Sammelbestellung: erst sammeln, dann einmal beim Lieferanten bestellen</label>
+    }
+    @if (sammel && !gutschein)
     {
         <label>Bestellen bis <input type="date" required @bind="bis" /></label>
         <label>Mindestmenge (freiwillig) <input type="number" min="1" inputmode="numeric" class="schmal" @bind="mindest" /></label>
     }
-    <fieldset><legend>Größen und Ausführungen</legend>
+    <fieldset><legend>@(gutschein ? "Werte" : "Größen und Ausführungen")</legend>
         @foreach (var (v, i) in varianten.Select((v, i) => (v, i)))
         {
             <div class="filter" @key="v">
-                <label>Name <input maxlength="200" required="@(varianten.Count > 1)" @bind="v.Name" placeholder="z. B. Größe M" /></label>
+                <label>Name <input maxlength="200" required="@(varianten.Count > 1)" @bind="v.Name" placeholder="@(gutschein ? "z. B. 25 Euro" : "z. B. Größe M")" /></label>
                 <label>Preis (Euro) <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="v.Preis" /></label>
-                <label>Für Mitglieder (freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="v.Mitglied" /></label>
-                @if (!sammel) { <label>Warnen ab <input type="number" min="0" inputmode="numeric" class="schmal" @bind="v.Warnen" /></label> }
+                @if (!gutschein)
+                {
+                    <label>Für Mitglieder (freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="v.Mitglied" /></label>
+                    <label>Für Kinder (freiwillig) <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" @bind="v.Kind" /></label>
+                    <label>Staffel: ab Stück <input type="number" min="2" max="20" inputmode="numeric" class="schmal" required="@(v.StaffelPreis is not null)" @bind="v.StaffelAb" /></label>
+                    <label>Staffelpreis je Stück <input type="number" min="0" step="0.01" inputmode="decimal" class="schmal" required="@(v.StaffelAb is not null)" @bind="v.StaffelPreis" /></label>
+                }
+                @if (!sammel && !gutschein) { <label>Warnen ab <input type="number" min="0" inputmode="numeric" class="schmal" @bind="v.Warnen" /></label> }
                 @if (varianten.Count > 1) { <button type="button" class="leise" aria-label="@($"Ausführung {i + 1} entfernen")" @onclick="() => varianten.Remove(v)">Entfernen</button> }
             </div>
         }
         <button type="button" class="leise" @onclick="() => varianten.Add(new() { Preis = varianten.LastOrDefault()?.Preis, Mitglied = varianten.LastOrDefault()?.Mitglied })">Weitere Ausführung</button>
     </fieldset>
+    @if (!gutschein) { <p class="fussnote">Es gilt immer der günstigste Preis, der passt. Die Staffel zählt alle Ausführungen eines Artikels in einer Bestellung zusammen.</p> }
     @if (Artikel is not null) { <p class="fussnote">Ein neuer Preis gilt für neue Bestellungen. Was schon bestellt ist, bleibt beim alten.</p> }
     @if (fehlt) { <p class="hinweis" role="alert">Bitte angeben, bis wann bestellt werden kann.</p> }
     <button type="submit" class="knopf">@(Artikel is null ? "Anlegen" : "Speichern")</button>
@@ -35,6 +46,9 @@
         public string Name { get; set; } = "";
         public decimal? Preis { get; set; }
         public decimal? Mitglied { get; set; }
+        public decimal? Kind { get; set; }
+        public int? StaffelAb { get; set; }
+        public decimal? StaffelPreis { get; set; }
         public int? Warnen { get; set; }
     }
 
@@ -43,7 +57,7 @@
     private string? text;
     private DateOnly? bis;
     private int? mindest;
-    private bool aufdruck, sammel, fehlt;
+    private bool aufdruck, sammel, gutschein, fehlt;
 
     /// <summary>Leer bei einem neuen Artikel.</summary>
     [Parameter] public Artikelzeile? Artikel { get; set; }
@@ -54,8 +68,8 @@
     {
         if (Artikel is { } x)
         {
-            (name, text, aufdruck, sammel, bis, mindest) = (x.Name, x.Text, x.Aufdruck, x.Sammelbestellung, x.BestellungBis, x.Mindestmenge);
-            varianten = [.. x.Varianten.Select(v => new Eingabe { Id = v.Id, Name = v.Name, Preis = v.PreisCent / 100m, Mitglied = v.MitgliedCent / 100m, Warnen = v.Warnschwelle })];
+            (name, text, aufdruck, sammel, bis, mindest, gutschein) = (x.Name, x.Text, x.Aufdruck, x.Sammelbestellung, x.BestellungBis, x.Mindestmenge, x.Gutschein);
+            varianten = [.. x.Varianten.Select(v => new Eingabe { Id = v.Id, Name = v.Name, Preis = v.PreisCent / 100m, Mitglied = v.MitgliedCent / 100m, Kind = v.KindCent / 100m, StaffelAb = v.StaffelAb, StaffelPreis = v.StaffelCent / 100m, Warnen = v.Warnschwelle })];
         }
     }
 
@@ -63,11 +77,13 @@
 
     private async Task AbsendenAsync()
     {
-        fehlt = sammel && bis is null;
+        var mitSammel = sammel && !gutschein;
+        fehlt = mitSammel && bis is null;
         if (!fehlt)
         {
-            await Speichern(new(name, text, aufdruck, sammel ? bis : null, sammel ? mindest : null,
-                [.. varianten.Select(v => new Variantenangabe(v.Id, v.Name, Cent(v.Preis) ?? 0, Cent(v.Mitglied), sammel ? null : v.Warnen))]));
+            await Speichern(new(name, text, aufdruck && !gutschein, mitSammel ? bis : null, mitSammel ? mindest : null,
+                [.. varianten.Select(v => gutschein ? new Variantenangabe(v.Id, v.Name, Cent(v.Preis) ?? 0)
+                    : new Variantenangabe(v.Id, v.Name, Cent(v.Preis) ?? 0, Cent(v.Mitglied), sammel ? null : v.Warnen, Cent(v.Kind), v.StaffelAb, Cent(v.StaffelPreis)))], gutschein));
         }
     }
 }

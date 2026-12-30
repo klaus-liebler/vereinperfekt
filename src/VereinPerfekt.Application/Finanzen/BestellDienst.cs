@@ -110,13 +110,13 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
     // ---- Geld ----
 
     /// <summary>Fordert die Positionen in einer Forderung; was nichts kostet, fehlt darin. Ohne zu speichern, in der Transaktion des rufenden Dienstes.</summary>
-    /// <returns>Geforderter Betrag.</returns>
-    internal static async Task<long> FordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, DateOnly faellig, IEnumerable<Forderungsposition> positionen, CancellationToken abbruch, Guid? mitglied = null)
+    /// <returns>Geforderter Betrag und die Forderung; leer, wenn nichts zu zahlen ist.</returns>
+    internal static async Task<(long Cent, Guid? Forderung)> FordernAsync(Datenbank db, Vorgang vorgang, Guid bestellungId, DateOnly faellig, IEnumerable<Forderungsposition> positionen, CancellationToken abbruch, Guid? mitglied = null)
     {
         var posten = positionen.Where(p => p.BetragCent > 0).ToList();
         if (posten.Count == 0)
         {
-            return 0;
+            return (0, null);
         }
 
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
@@ -131,7 +131,7 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
             db.Add(p);
         }
 
-        return posten.Sum(p => p.BetragCent);
+        return (posten.Sum(p => p.BetragCent), f.Id);
     }
 
     internal static void Stornieren(Datenbank db, Guid forderungId, Vorgang vorgang)
@@ -177,7 +177,7 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
                     select new { BestellungId = f.BestellungId!.Value, v.Datum });
         var seit = new DateTimeOffset(grenze.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var waren = db.Q<Artikelposten>();   // gehören zu keiner Veranstaltung: Es zählt die Ausgabe, und nichts darf noch abzuholen sein
-        var alte = await db.Q<Bestellung>().Where(b => (b.Name != null || b.Mail != null || b.Telefon != null) && (bezuege.Any(x => x.BestellungId == b.Id) || waren.Any(x => x.BestellungId == b.Id))
+        var alte = await db.Q<Bestellung>().Where(b => (b.Name != null || b.Mail != null || b.Telefon != null || b.Strasse != null) && (bezuege.Any(x => x.BestellungId == b.Id) || waren.Any(x => x.BestellungId == b.Id))
                 && !bezuege.Any(x => x.BestellungId == b.Id && x.Datum >= grenze)
                 && !waren.Any(x => x.BestellungId == b.Id && (x.AngelegtDurch.Zeitpunkt >= seit || x.AusgegebenDurch!.Zeitpunkt >= seit || (x.AusgegebenDurchId == null && x.BeendetDurchId == null))))
             .ToListAsync(abbruch);
@@ -205,6 +205,7 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
         foreach (var m in alte)
         {
             (m.Name, m.Mail, m.Telefon) = (null, null, null);
+            (m.Strasse, m.Postleitzahl, m.Ort) = (null, null, null);
             m.GeaendertVon(vorgang);
         }
 
