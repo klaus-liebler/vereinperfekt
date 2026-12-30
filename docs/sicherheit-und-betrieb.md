@@ -14,14 +14,14 @@
 | Typischer Identitätsdienst | keiner; Passwort und Passkey. OIDC und SAML über coreperfect möglich |
 | Privilegierte Rollen (zweiter Faktor Pflicht, WK-308) | Vorstand, Geschäftsführung, Kasse, Kassenprüfung, Systemverwaltung, Inklusions- und Kinderschutzbeauftragte |
 | Vier-Augen-Schritte (WK-314) | Beitragslauf, Abrechnung von Vergütungen |
-| Mandanten (WK-402) | eine Instanz und Datenbank je Verein |
+| Mandanten (WK-402) | je Verein eigene Datenbank, Konfiguration und Schlüssel; ein Prozess kann mehrere Vereine bedienen ([Mehrere Vereine](mehrere-vereine.md)). Im Echtbetrieb je Verein ein eigener Hostname |
 | Besonders schutzbedürftige Daten (WK-401, WK-403) | besonders: Teilhabeprofile und Notfallpläne (feldverschlüsselt); sensibel: Bankdaten, Zahlungen, Spenden, Vergütungen, Ermäßigungen, Anträge, Kontaktdaten, Kader, Lauf- und Kartenanmeldungen |
 | Löschfristen nach (WK-409) | `Aufbewahrungsfristen` im Vereinsprofil, je Datenart änderbar; Vorgaben rechtlich ungeprüft (⚑ prüfen: DSGVO, AO, § 965 ff. BGB) |
 | Freigeschaltete Fremddienste (WK-107) | nur nach Einrichtung: Mailserver, Web Push, Mollie, Challonge, Katalog der Nationalbibliothek (`Katalog:Dnb=true`). Ab Werk an: Demo-Musik von Wikimedia Commons (`Medien:Demomusik=false` schaltet sie ab) |
 
 ## Ist-Stand
 
-Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Repository (nicht mit einem laufenden Server).
+Stand: 22.12.2026 (Mandanten: 30.12.2026), abgeglichen durch Lesen von Code und Konfiguration im Repository (nicht mit einem laufenden Server).
 ✅ umgesetzt · ⚠️ teilweise · ❌ nicht umgesetzt · entfällt. Alle übrigen Nummern: [coreperfect-anforderungen.md](coreperfect-anforderungen.md).
 „Kit“ ist das Deploy-Kit aus coreperfect.
 
@@ -76,9 +76,9 @@ Stand: 22.12.2026, abgeglichen durch Lesen von Code und Konfiguration im Reposit
 | Nr. | Stand | Umsetzung / offen |
 |---|---|---|
 | WK-401 | ✅ | `Schutzstufe` im Code, Datenarten im Systemprofil oben |
-| WK-402 | ✅ | eine Instanz und Datenbank je Verein |
+| WK-402 | ✅ | eigene Datenbank je Verein, auch bei mehreren in einem Prozess (`CorePerfect.Mandanten`, `MandantenTests`); derselbe Datenbankbenutzer für alle |
 | WK-403 | ✅ | `Feldschutz` (AES-256-GCM, Schlüsselkennung) für Teilhabedaten |
-| WK-404 | ⚠️ | mehrere Schlüssel lesbar; Umschlüsseln alter Werte fehlt, Wechsel nie durchgespielt |
+| WK-404 | ⚠️ | eigener Schlüsselordner je Verein; mehrere Schlüssel lesbar; Umschlüsseln alter Werte fehlt, Wechsel nie durchgespielt |
 | WK-405 | ⚠️ | Schlüsseldatei möglich, ausgerollt wird die Datei im Schlüsselordner |
 | WK-406 | ⚠️ | Kit sichert täglich; Verschlüsselung und Kopie außer Haus sind einzuschalten |
 | WK-407 | ✅ | Kit |

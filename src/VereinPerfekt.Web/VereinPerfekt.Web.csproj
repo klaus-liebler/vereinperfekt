@@ -18,6 +18,8 @@
     <ProjectReference Include="..\VereinPerfekt.Adapters.Mocks\VereinPerfekt.Adapters.Mocks.csproj" />
     <!-- Gemeinsame Bausteine (Git-Submodul extern/coreperfect): Befehlssuche und Tastaturbefehle -->
     <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Oberflaeche\CorePerfect.Oberflaeche.csproj" />
+    <!-- Mehrere Vereine in einem Prozess, je Verein eigene Datenbank und Konfiguration (NFA-02) -->
+    <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Mandanten\CorePerfect.Mandanten.csproj" />
     <!-- Baustein „Anmeldung“: Passwort + TOTP, Passkey, SAML/OIDC je Instanz; systemeigen ist nur die Brücke (Sicherheit/VereinPerfektBruecke) -->
     <ProjectReference Include="..\..\extern\coreperfect\src\CorePerfect.Sicherheit\CorePerfect.Sicherheit.csproj" />
   </ItemGroup>

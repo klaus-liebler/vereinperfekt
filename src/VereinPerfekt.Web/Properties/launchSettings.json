@@ -9,6 +9,18 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       }
+    },
+    "mandanten": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": true,
+      "launchUrl": "v/sc26-greven/",
+      "applicationUrl": "http://localhost:5310",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "Mandanten__Ordner": "../../deploy/mandanten-beispiel",
+        "Verein__OeffentlicheAdresse": "http://localhost:5310/"
+      }
     }
   }
 }

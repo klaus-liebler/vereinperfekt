@@ -43,6 +43,11 @@ genügt ein normaler Start: Die Anwendung legt die Datenbank dann von selbst neu
 
 Dann <http://localhost:5310> öffnen. `Alt` halten und eine Nummer tippen öffnet eine Ansicht direkt, `?` zeigt alle Kürzel.
 
+## Mehrere Vereine
+
+Eine Installation kann mehrere Vereine führen, jeden mit eigener Datenbank, Konfiguration und Adresse: [Mehrere Vereine](docs/mehrere-vereine.md). Zum Ausprobieren gibt es das
+Startprofil `mandanten` mit zwei erfundenen Vereinen.
+
 ## Auf einen Server bringen
 
 Mit PowerShell und dem Deploy-Kit aus coreperfect, siehe [deploy/server/README-server.md](deploy/server/README-server.md).

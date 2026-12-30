@@ -1,6 +1,8 @@
 // Notfallkontakte und Hinweise für einen Termin ohne Netz (FA-504, FA-602). Nur was die Übungsleitung selbst lädt, liegt in der IndexedDB
 // dieses Geräts; gelöscht wird nach der gewählten Zeit, beim Abmelden und sobald eine andere Person angemeldet ist.
 (function () {
+    // Mehrere Vereine unter einem Hostnamen teilen sich die IndexedDB: je Verein ein eigener Eintrag, erkannt am Pfad der Anwendung
+    const schluessel = function () { return 'gruppe:' + new URL('./', document.baseURI).pathname; };
     function speicher(art, arbeit) {
         return new Promise(function (fertig, fehler) {
             const anfrage = indexedDB.open('vp-hinweise', 1);
@@ -13,16 +15,16 @@
             };
         });
     }
-    const loeschen = function () { return speicher('readwrite', function (s) { return s.clear(); }); };
+    const loeschen = function () { return speicher('readwrite', function (s) { s.delete('gruppe'); return s.delete(schluessel()); }); };   // 'gruppe': Eintrag aus der Zeit vor der Trennung
     const lesen = async function () {
-        const paket = await speicher('readonly', function (s) { return s.get('gruppe'); });
+        const paket = await speicher('readonly', function (s) { return s.get(schluessel()); });
         if (paket && new Date(paket.bis) <= new Date()) { await loeschen(); return undefined; }
         return paket;
     };
 
     async function aufraeumen() {
         const paket = await lesen();   // löscht Abgelaufenes
-        if (!paket) { return; }
+        if (!paket) { await speicher('readwrite', function (s) { return s.delete('gruppe'); }); return; }
         const ich = document.querySelector('form[data-angemeldet]');
         const abgemeldet = document.querySelector('a.sitzung[href="anmelden"]') || location.href.startsWith(new URL('anmelden', document.baseURI).href);
         if (abgemeldet || (ich && ich.dataset.angemeldet !== paket.fuerPersonId)) { await loeschen(); }
@@ -42,7 +44,7 @@
             const antwort = await fetch(formular.action, { method: 'POST', body: new FormData(formular), redirect: 'error' });
             const paket = await antwort.json();
             if (!antwort.ok) { throw new Error(paket.text); }
-            await speicher('readwrite', function (s) { return s.put(paket, 'gruppe'); });
+            await speicher('readwrite', function (s) { return s.put(paket, schluessel()); });
             status.textContent = 'Geladen. Auf diesem Gerät bis ' + zeitpunkt(paket.bis) + ' Uhr, auch ohne Netz.';
         } catch (fehler) {
             status.textContent = 'Das hat nicht geklappt (' + fehler.message + ').';

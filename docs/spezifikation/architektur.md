@@ -35,6 +35,20 @@ extern/coreperfect                    gemeinsame Bausteine (Submodul)
 docs/spezifikation                führende Spezifikation
 ```
 
+## Mehrere Vereine je Installation (NFA-02)
+
+`Program.cs` entscheidet nur, ob es einen Mandantenordner gibt. Die Anwendung selbst baut `Anwendung.AufbauenAsync`: ohne Ordner einmal, sonst je Verein einmal, als
+vollständige `WebApplication` mit eigenem Dienstcontainer und eigener Konfiguration in einem gemeinsamen Prozess. Welche die Anfrage bekommt, entscheidet die Weiche in
+`CorePerfect.Mandanten` nach Hostname und Pfad, bevor irgendein Teil der Anwendung läuft. Das Datenmodell kennt deshalb keine Mandantenspalte.
+
+- Kein veränderlicher `static`-Zustand in Diensten und Seiten (WK-818): Er gälte für alle Vereine zugleich. `StatischerZustandTests` prüft das, `MandantenTests` läuft mit zwei
+  Vereinen und zwei Datenbanken.
+- Neue Einstellungen gelten zunächst nur je Verein. Gemeinsam werden sie erst durch einen Eintrag in `Anwendung.Vorgaben`.
+- Im Browser trennt die Adresse: Cookies tragen die Kennung im Namen, die Offline-Hinweise liegen je Pfad. Bei gleichem Hostnamen bleibt der Ursprung gemeinsam, daher im
+  Echtbetrieb eigene Hostnamen.
+
+Einrichten und betreiben: [Mehrere Vereine](../mehrere-vereine.md).
+
 ## Datenmodell und Zeitlichkeit
 
 Jede Tabelle hat genau eine Zeitlichkeit (`[Zeitlichkeit]`), die `Zeitlichkeitswaechter` beim Speichern durchsetzt; Architekturtests in
@@ -616,8 +630,8 @@ Geheimtext lässt sich also nicht lesen. Schlüsselwechsel: neuen Hauptschlüsse
 | --- | --- |
 | `Feldschutz:Schluesseldatei` | Pfad zur Datei mit den Hauptschlüsseln (Docker Secret, systemd-Credential). Ohne Angabe entsteht `feldschutz.json` im Schlüsselordner |
 
-**Die Schlüsseldatei gehört in die Datensicherung, getrennt von der Datenbank.** Geht sie verloren, sind alle Teilhabeangaben verloren. Eine
-Instanz führt einen Verein und hat eigene Schlüssel; mit mehreren Vereinen je Instanz muss die Ableitung den Mandanten enthalten (WK-404).
+**Die Schlüsseldatei gehört in die Datensicherung, getrennt von der Datenbank.** Geht sie verloren, sind alle Teilhabeangaben verloren. Bei
+mehreren Vereinen je Installation hat jeder seinen eigenen Schlüsselordner und damit eigene Hauptschlüssel (WK-404).
 
 ## Vereinsprofil
 

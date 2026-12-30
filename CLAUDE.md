@@ -45,6 +45,8 @@ Gemeinsame Regeln aller Anwendungen (verbindlich, Nummern WK-…):
 - **Einheitliche Ansichten** (Klaus, 21.12.2026; Q-33, Q-34): Verwaltungsseiten sind Tabelle, Baumtabelle, Panels, Kalender oder Formular; Zuordnung und bestätigte Ausnahmen in `docs/spezifikation/ansichten.md`, neue Seiten
   dort eintragen, neue Ausnahmen vorher mit Klaus klären. Listen immer als `Datentabelle` (coreperfect), Sammelaktionen über einen Dienst mit `Sammelergebnis` und `Aktionsseite.SammelnAsync`. Hinzufügen: „+ …“ oben rechts öffnet
   einen Dialog; Ändern: derselbe Dialog aus dem `Aktionsmenue` der Zeile oder oben auf der Detailseite; Ansehen: eigene Seite über den Namen.
+- **Mehrere Vereine je Prozess** (Klaus, 30.12.2026; NFA-02, `docs/mehrere-vereine.md`): je Verein eine eigene `WebApplication` aus `Web/Anwendung.cs`. Kein veränderlicher `static`-Zustand (WK-818,
+  `StatischerZustandTests`); neue Einstellungen gelten je Verein, gemeinsame ausdrücklich in `Anwendung.Vorgaben` eintragen; Adressen nie ohne `PathBase` bauen.
 - Neue Pakete nur nach Rückfrage (erlaubte Liste in `Directory.Packages.props`).
 
 ## Befehle

@@ -188,6 +188,9 @@ public sealed record Datenbankzustand(string Datenbank, Standart Stand, string? 
     /// <summary>0 = startbereit, 3 = Neuaufbau nötig, 5 = keine Verbindung.</summary>
     public int Exitcode => Stand switch { Standart.KeineVerbindung => 5, Standart.Neuaufbau => 3, _ => 0 };
 
-    /// <summary>„DATENBANKSTAND|haupt|Datenbank|Stand|ist|soll|Hinweis“.</summary>
-    public string Zeile => $"DATENBANKSTAND|haupt|{Datenbank}|{Stand}|{Ist ?? "-"}|{Soll}|{Hinweis.ReplaceLineEndings(" ")}";
+    /// <summary>„haupt“, mit mehreren Vereinen die Kennung des Mandanten.</summary>
+    public string Rolle { get; init; } = "haupt";
+
+    /// <summary>„DATENBANKSTAND|Rolle|Datenbank|Stand|ist|soll|Hinweis“.</summary>
+    public string Zeile => $"DATENBANKSTAND|{Rolle}|{Datenbank}|{Stand}|{Ist ?? "-"}|{Soll}|{Hinweis.ReplaceLineEndings(" ")}";
 }

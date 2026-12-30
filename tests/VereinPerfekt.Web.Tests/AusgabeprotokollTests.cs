@@ -16,7 +16,7 @@ public partial class AusgabeprotokollTests
         ["Kalenderdateien.cs"] = 1,         // eigenes Kalender-Abo
         ["Liveschnittstelle.cs"] = 2,       // Live-Seite und öffentlicher Stand ohne Personendaten
         ["Regieschnittstelle.cs"] = 3,      // Regiepult und Klänge
-        ["Program.cs"] = 2,                 // Gesundheitsprüfung und Vorführung
+        ["Anwendung.cs"] = 2,               // Gesundheitsprüfung und Vorführung
     };
 
     private static string Wurzel()
