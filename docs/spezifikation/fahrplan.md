@@ -61,7 +61,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Beiträge: rückwirkende Änderungen nach der Abrechnung als Differenz (FA-324).
 - ✅ 30.12.2026 Beitragsrechner im Online-Antrag (UC-310).
 - ✅ 30.12.2026 Barkassen je Abteilung mit eigener Kassenführung, Übergabe mit Gegenzeichnung (FA-308), Beleg beim Buchen fotografieren.
-- Verzicht auf Übungsleitervergütung als Aufwandsspende (steuerliche Prüfung siehe C).
+- ✅ 30.12.2026 Verzicht auf Übungsleitervergütung als Aufwandsspende (FA-1908; steuerliche Prüfung siehe C).
 - Spenden: Sachspenden (FA-2103); Hinweis, wenn ein bestätigter Beitrag später zurückgeht; alle Bestätigungen eines Jahres auf einmal; Unterschrift als Bild.
 
 **Paket 4 – Training, Räume und Arbeitseinsätze**
@@ -172,7 +172,7 @@ Alles ⚑.
 
 - Buchhaltung: Kategorien und Jahresübersicht (Durchlaufende Posten, Kleinunternehmer, Umsatzsteuer, Freigrenzen); Aufbewahrung und Verfahrensdokumentation nach GoBD; TSE und Belegpflicht.
 - Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster, Aufbewahrung des Doppels, Löschen alter Spenderdaten (FA-2107), Wert von Sachspenden.
-- Verzicht auf Auslagen oder Vergütung als Aufwandsspende: Frist ab Kauf, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung.
+- Verzicht auf Auslagen oder Vergütung als Aufwandsspende: Frist ab Kauf bzw. ab Ende des Abrechnungsmonats, Anrechnung auf den Freibetrag im Jahr des Verzichts, Angabe „Verzicht auf Erstattung von Aufwendungen“ auch bei Vergütung, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung.
 - Steuerlicher Bereich von Startgeldern (Läufe und Turniere), Ersatzbetrag der Pflichtstunden (gebucht im ideellen Bereich, nicht in Zuwendungsbestätigungen), Beitrag je Termin.
 - Gebühren von Zahlungsanbieter und Kartengerät: steuerlicher Bereich; Zahlung vor und Auszahlung nach dem Jahreswechsel (heute zählt der Tag der Zahlung, FA-322).
 - Umsatzsteuer im Shop, Rechnungstext und Umsatzsteuer der Sponsoren.

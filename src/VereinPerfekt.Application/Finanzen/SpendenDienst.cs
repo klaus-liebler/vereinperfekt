@@ -276,9 +276,9 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         var s = await SpendeAsync(spendeId, abbruch);
-        if (s.AuslageId is not null)
+        if (s.AusVerzicht)
         {
-            throw new FachlicherFehler("AUS_VERZICHT", "Diese Spende ist der Verzicht auf die Erstattung einer Auslage. Stimmt sie nicht, bitte die Buchung stornieren.", abhilfe: new("Buchungen", "finanzen/buchungen"));
+            throw new FachlicherFehler("AUS_VERZICHT", "Diese Spende ist der Verzicht auf eine Auslage oder Vergütung. Stimmt sie nicht, bitte die Buchung stornieren.", abhilfe: new("Buchungen", "finanzen/buchungen"));
         }
 
         await BeendenAsync(db, s, db.NeuerVorgang("Spende gelöst", ausfuehrung, zeit), abbruch);
@@ -503,7 +503,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                              join b in db.Q<Buchung>() on s.BuchungId equals b.Id
                              where s.BeendetDurchId == null && b.Tag >= von && b.Tag <= bis && !bestaetigt.Any(p => p.SpendeId == s.Id)
                              select new { Spende = s, b.Tag, b.BetragCent }).AsNoTracking().ToListAsync(abbruch);
-        var liste = spenden.Select(s => new Zuwendung(Aus(s.Spende), s.Spende.Id, [], s.Tag, s.BetragCent, "Geldzuwendung", s.Spende.AuslageId is not null)).ToList();
+        var liste = spenden.Select(s => new Zuwendung(Aus(s.Spende), s.Spende.Id, [], s.Tag, s.BetragCent, "Geldzuwendung", s.Spende.AusVerzicht)).ToList();
         if (await db.Gueltig<Gemeinnuetzigkeit>(Heute).AnyAsync(g => g.BeitraegeAbziehbar, abbruch))
         {
             var zahlungen = await (from z in db.Q<Zahlung>()

@@ -121,6 +121,11 @@ public class Verguetungsabrechnung : BeendbarerArbeitsdatensatz
     public Vorgang? FreigegebenDurch { get; set; }
 
     public Guid? AuszahlungId { get; set; }
+
+    /// <summary>Verzicht auf die Auszahlung zugunsten des Vereins (FA-1908); Minijobs darin sind ausgenommen. Gebucht ist er, sobald es dazu eine <see cref="Spende"/> gibt.</summary>
+    public Guid? VerzichtDurchId { get; set; }
+
+    public Vorgang? VerzichtDurch { get; set; }
 }
 
 /// <summary>Zeile einer Abrechnung, Teil des Belegs: Betrag und Minuten stehen fest, weil Sätze sich ändern und Anwesenheiten gelöscht werden.</summary>
@@ -163,6 +168,9 @@ public static class Verguetungsregeln
 {
     /// <summary>Je gefahrenem Kilometer ⚑ steuerfreie Pauschale prüfen.</summary>
     public const int KilometerCent = 30;
+
+    /// <summary>So lange nach dem Ende des Monats kann jemand auf die Auszahlung verzichten, damit der Verzicht als zeitnah gilt ⚑.</summary>
+    public const int VerzichtMonate = 3;
 
     /// <summary>So früh erinnert das System an einen ablaufenden Nachweis.</summary>
     public const int NachweisVorlaufTage = 90;

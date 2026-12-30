@@ -234,7 +234,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Buchungskategorie>().HasIndex(k => new { k.Name, k.Sphaere }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Buchungskategorie>().ToTable(t => t.HasCheckConstraint("Buchungskategorie_Spenden", "NOT \"FuerSpenden\" OR \"Sphaere\" = 'Ideell'"));
         builder.Entity<Domain.Finanzen.Spende>().HasIndex(s => s.BuchungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
-        builder.Entity<Domain.Finanzen.Spende>().ToTable(t => t.HasCheckConstraint("Spende_EinSpender", "(\"SpenderPersonId\" IS NULL) <> (\"OrganisationId\" IS NULL) AND (\"AuslageId\" IS NULL OR \"SpenderPersonId\" IS NOT NULL)"));
+        builder.Entity<Domain.Finanzen.Spende>().ToTable(t => t.HasCheckConstraint("Spende_EinSpender", "(\"SpenderPersonId\" IS NULL) <> (\"OrganisationId\" IS NULL) AND (num_nonnulls(\"AuslageId\", \"VerguetungsabrechnungId\") = 0 OR \"SpenderPersonId\" IS NOT NULL) AND num_nonnulls(\"AuslageId\", \"VerguetungsabrechnungId\") < 2 AND (\"VerguetungsabrechnungId\" IS NULL) = (\"AusgabeBuchungId\" IS NULL)"));
+        builder.Entity<Domain.Finanzen.Spende>().HasIndex(s => s.AusgabeBuchungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Spende>().Ignore(s => s.AusVerzicht);
         builder.Entity<Domain.Finanzen.Spende>().HasIndex(s => s.AuslageId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Gemeinnuetzigkeit>().ToTable(t => t.HasCheckConstraint("Gemeinnuetzigkeit_Erstattung", "(\"ErstattungLaut\" IS NULL) = (\"ErstattungSeit\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Spendendank>().HasIndex(d => d.SpendeId).IsUnique();
@@ -464,6 +466,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Verguetungsvereinbarung>().ToTable(t => t.HasCheckConstraint("Verguetungsvereinbarung_Satz",
             "num_nonnulls(\"VerguetungsstufeId\", \"SatzCent\") = 1 AND (\"SatzCent\" IS NULL OR \"SatzCent\" > 0)"));
         builder.Entity<Domain.Finanzen.Verguetungsabrechnung>().HasIndex(a => new { a.PersonId, a.Monat }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Finanzen.Verguetungsabrechnung>().ToTable(t => t.HasCheckConstraint("Verguetungsabrechnung_Verzicht", "num_nonnulls(\"VerzichtDurchId\", \"AuszahlungId\") < 2"));
         builder.Entity<Domain.Finanzen.Auslage>().ToTable(t => t.HasCheckConstraint("Auslage_Werte",
             "\"BetragCent\" > 0 AND (\"FreigegebenDurchId\" IS NOT NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND (\"BeendetDurchId\" IS NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND num_nonnulls(\"VerzichtDurchId\", \"AuszahlungId\") < 2"));
         builder.Entity<Domain.Finanzen.Auslage>().HasIndex(a => a.BuchungId).IsUnique();
@@ -600,7 +603,7 @@ public static class Fremdschluessel
         ["UebergeordneterRaum"] = "Raum",
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["AnPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
-        ["StornierteBuchung"] = "Buchung", ["Liste"] = "Abstimmungsoption", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
+        ["StornierteBuchung"] = "Buchung", ["AusgabeBuchung"] = "Buchung", ["Liste"] = "Abstimmungsoption", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
         ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["BetreuendePerson"] = "Person",
         ["ZusammengefuehrtIn"] = "Organisation", ["AnderePerson"] = "Person", ["VertretendePerson"] = "Person", ["UebergeordneterOrdner"] = "Ordner",
     };

@@ -27,6 +27,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1905 | Keine eigene Lohnbuchhaltung: Minijobs werden als Export an Lohnprogramm/Steuerberatung übergeben (Abgrenzung) | Muss | 3 |
 | FA-1906 | Vergütungsdaten nur für Vorstand, Kassenwart und die Person selbst; Abteilungsleitung sieht nur Stunden | Muss | 2 |
 | FA-1907 | **Stufen umbenennen und beenden** (22.12.2026) ✅: Im Aktionsmenü der Stufe neben „Satz ändern“: umbenennen (eindeutig, alter Name im Vorgang) und „nicht mehr anbieten“, das erst geht, wenn keine laufende Vereinbarung mehr nach der Stufe bezahlt (STUFE_IN_GEBRAUCH); alte Abrechnungen behalten sie | Muss | 1 |
+| FA-1908 | **Auf die Auszahlung verzichten und spenden** (30.12.2026) ✅ ⚑ prüfen: Wer abgerechnet hat, kann bis zur Überweisung verzichten, bis drei Monate nach dem Ende des Monats und nur, wenn der Verein die Regelung dazu eingetragen hat (`/finanzen/spenden/angaben`) und sie zu Monatsbeginn galt. Die Freigabe durch eine zweite Person bleibt. Die Kasse bucht je Abteilung Vergütung und gleich hohe Spende am Tag des Verzichts ohne Geldfluss; ein Storno nimmt alle Paare der Abrechnung zurück. Minijobs sind ausgenommen. Der Betrag zählt zum Freibetrag, im Jahr des Verzichts | Soll | 2 |
 
 ## Stand der Umsetzung (20.12.2026)
 

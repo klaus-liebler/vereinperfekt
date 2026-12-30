@@ -44,10 +44,13 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     }
 
     /// <summary>Woraus sich der Anspruch auf Erstattung ergibt; leer = der Verein bietet den Verzicht als Aufwandsspende nicht an.</summary>
-    public async Task<Verzichtgrundlage?> VerzichtgrundlageAsync(CancellationToken abbruch = default)
+    public Task<Verzichtgrundlage?> VerzichtgrundlageAsync(CancellationToken abbruch = default) => VerzichtgrundlageAsync(db, Heute, abbruch);
+
+    /// <summary>Auch für den Verzicht auf Vergütung (<see cref="AbrechnungsDienst"/>).</summary>
+    internal static async Task<Verzichtgrundlage?> VerzichtgrundlageAsync(Datenbank db, DateOnly heute, CancellationToken abbruch)
     {
-        var g = await db.Gueltig<Gemeinnuetzigkeit>(Heute).AsNoTracking().FirstOrDefaultAsync(abbruch);
-        return g is not { ErstattungLaut: { } laut, ErstattungSeit: { } seit } || (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Vorlage.Art == Vereinsart.Partei ? null : new(laut, seit);
+        var g = await db.Gueltig<Gemeinnuetzigkeit>(heute).AsNoTracking().FirstOrDefaultAsync(abbruch);
+        return g is not { ErstattungLaut: { } laut, ErstattungSeit: { } seit } || (await VereinsprofilDienst.ProfilAsync(db, heute, abbruch)).Vorlage.Art == Vereinsart.Partei ? null : new(laut, seit);
     }
 
     private Freigabe DarfVerzichten(Auslagenzeile z, Verzichtgrundlage grundlage) =>
@@ -249,7 +252,7 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
         var verein = await db.Gueltig<Einheitsangaben>(Heute).AnyAsync(e => e.EinheitId == a.EinheitId && e.Art == Einheitsart.Verein, abbruch);
         var vorgang = db.NeuerVorgang("Verzicht als Spende gebucht", ausfuehrung, zeit);
-        var (ausgabe, einnahme) = await buchhaltung.OhneGeldflussBuchenAsync(tag, a.BetragCent, a.Zweck, ausgabeKategorieId, spendenKategorieId, verein ? null : a.EinheitId, a.VeranstaltungId, vorgang, abbruch);
+        var (ausgabe, einnahme) = await buchhaltung.OhneGeldflussBuchenAsync(tag, a.BetragCent, $"Auslage: {a.Zweck}", $"Verzicht auf Erstattung: {a.Zweck}", ausgabeKategorieId, spendenKategorieId, verein ? null : a.EinheitId, a.VeranstaltungId, vorgang, abbruch);
         a.BuchungId = ausgabe;
         a.GeaendertVon(vorgang);
         var spende = new Spende { BuchungId = einnahme, SpenderPersonId = a.PersonId, AuslageId = a.Id };

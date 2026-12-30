@@ -112,9 +112,9 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("UMSAETZE_OFFEN", $"{offen} {(offen == 1 ? "Kontoumsatz ist" : "Kontoumsätze sind")} noch nicht zugeordnet.", abhilfe: new("Kontoauszug", "finanzen/auszug"));
         }
 
-        if (await AuslagenDienst.UngebuchteVerzichteAsync(db, jahr, abbruch) is > 0 and var verzichte)
+        if (await AuslagenDienst.UngebuchteVerzichteAsync(db, jahr, abbruch) + await AbrechnungsDienst.UngebuchteVerzichteAsync(db, jahr, abbruch) is > 0 and var verzichte)
         {
-            throw new FachlicherFehler("VERZICHTE_OFFEN", $"{verzichte} {(verzichte == 1 ? "Verzicht" : "Verzichte")} auf Erstattung aus {jahr} oder früher {(verzichte == 1 ? "ist" : "sind")} noch nicht freigegeben oder als Spende gebucht.",
+            throw new FachlicherFehler("VERZICHTE_OFFEN", $"{verzichte} {(verzichte == 1 ? "Verzicht" : "Verzichte")} auf Auszahlung aus {jahr} oder früher {(verzichte == 1 ? "ist" : "sind")} noch nicht freigegeben oder als Spende gebucht.",
                 abhilfe: new("Auszahlungen", "finanzen/verguetung/auszahlung"));
         }
 

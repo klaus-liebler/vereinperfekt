@@ -46,6 +46,7 @@
     private RenderFragment<Abrechnungszeile> Abrechnung => z =>
         @<text>
             <p><strong>@z.Person</strong>, @AbrechnungsDienst.Monatsname(z.Monat)@(z.SummeCent is { } c ? $", {Geld.Text(c)}" : "")</p>
+            @if (z.VerzichtAm is not null) { <p>Verzichtet auf die Auszahlung und spendet den Betrag. Bitte trotzdem prüfen, ob die Zeiten stimmen.</p> }
             <Abrechnungsposten Zeile="z" />
             <div class="knopfreihe">
                 <button type="button" aria-label="@($"{z.Person}, {AbrechnungsDienst.Monatsname(z.Monat)} freigeben")" @onclick="() => AusfuehrenAsync(() => Dienst.FreigebenAsync(z.Id))">Freigeben</button>

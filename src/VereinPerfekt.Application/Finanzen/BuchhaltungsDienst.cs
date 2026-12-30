@@ -699,13 +699,13 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// Verzicht auf die Erstattung einer Auslage: Ausgabe und Spende in gleicher Höhe am Tag des Verzichts. In einem abgeschlossenen Jahr geht das nicht mehr,
     /// weil die Zuwendung sonst im falschen Jahr stünde.
     /// </summary>
-    internal async Task<(Guid Ausgabe, Guid Spende)> OhneGeldflussBuchenAsync(DateOnly tag, long cent, string zweck, Guid ausgabeKategorieId, Guid spendenKategorieId, Guid? einheit, Guid? veranstaltung, Vorgang vorgang, CancellationToken abbruch)
+    internal async Task<(Guid Ausgabe, Guid Spende)> OhneGeldflussBuchenAsync(DateOnly tag, long cent, string ausgabetext, string spendentext, Guid ausgabeKategorieId, Guid spendenKategorieId, Guid? einheit, Guid? veranstaltung, Vorgang vorgang, CancellationToken abbruch)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         if (await Jahresschluss.LetztesAsync(db, abbruch) is { } zu && tag.Year <= zu)
         {
-            throw new FachlicherFehler("JAHR_ABGESCHLOSSEN", $"Der Verzicht gehört ins Jahr {tag.Year}, und das ist abgeschlossen. Bitte mit der Steuerberatung klären; die Person kann die Auslage zurückziehen.");
+            throw new FachlicherFehler("JAHR_ABGESCHLOSSEN", $"Der Verzicht gehört ins Jahr {tag.Year}, und das ist abgeschlossen. Bitte mit der Steuerberatung klären; die Person kann Auslage oder Abrechnung zurückziehen.");
         }
 
         var spenden = await db.Q<Buchungskategorie>().Where(k => (k.Id == ausgabeKategorieId || k.Id == spendenKategorieId) && k.FuerSpenden).Select(k => k.Id).ToListAsync(abbruch);
@@ -714,9 +714,9 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             throw new FachlicherFehler("KATEGORIE_UNPASSEND", "Bitte für die Ausgabe eine gewöhnliche Kategorie und für die Einnahme eine Kategorie für Spenden wählen.", abhilfe: new("Kategorien", "finanzen/kategorien"));
         }
 
-        var ausgabe = await BuchenAsync(tag, -cent, $"Auslage: {zweck}", new(ausgabeKategorieId, einheit, veranstaltung), null, null, null, vorgang, abbruch);
+        var ausgabe = await BuchenAsync(tag, -cent, ausgabetext, new(ausgabeKategorieId, einheit, veranstaltung), null, null, null, vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);   // die nächste Nummer zählt weiter
-        var spende = await BuchenAsync(tag, cent, $"Verzicht auf Erstattung: {zweck}", new(spendenKategorieId, einheit, veranstaltung), null, null, null, vorgang, abbruch);
+        var spende = await BuchenAsync(tag, cent, spendentext, new(spendenKategorieId, einheit, veranstaltung), null, null, null, vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);
         return (ausgabe.Id, spende.Id);
     }
@@ -772,17 +772,25 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     private async Task<NaechsteSchritte> VerzichtStornierenAsync(Buchung b, DateOnly tag, Vorgang vorgang, Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaktion, CancellationToken abbruch)
     {
         // Die Spende kennt die Auslage, die Auslage ihre Ausgabe; eine gerade beendete Spende steht in der Datenbank noch als gültig.
-        var paar = await (from a in db.Q<Auslage>()
-                          join s in db.Q<Spende>() on (Guid?)a.Id equals s.AuslageId
-                          where s.BeendetDurchId == null && a.BuchungId != null && (a.BuchungId == b.Id || s.BuchungId == b.Id)
-                          select new { Ausgabe = a.BuchungId!.Value, Spende = s }).FirstAsync(abbruch);
-        if (!paar.Spende.Beendet)
+        var paare = await (from a in db.Q<Auslage>()
+                           join s in db.Q<Spende>() on (Guid?)a.Id equals s.AuslageId
+                           where s.BeendetDurchId == null && a.BuchungId != null && (a.BuchungId == b.Id || s.BuchungId == b.Id)
+                           select new { Ausgabe = a.BuchungId!.Value, Spende = s }).ToListAsync(abbruch);
+        if (paare.Count == 0)
         {
-            await SpendenDienst.BeendenAsync(db, paar.Spende, vorgang, abbruch);
+            // Ein Verzicht auf Vergütung hat je Abteilung ein Paar, alle zusammen gehen zurück
+            var abrechnung = await db.Q<Spende>().Where(s => s.BeendetDurchId == null && (s.AusgabeBuchungId == b.Id || s.BuchungId == b.Id)).Select(s => s.VerguetungsabrechnungId).FirstAsync(abbruch);
+            paare = await db.Q<Spende>().Where(s => s.BeendetDurchId == null && s.VerguetungsabrechnungId == abrechnung).Select(s => new { Ausgabe = s.AusgabeBuchungId!.Value, Spende = s }).ToListAsync(abbruch);
         }
 
+        foreach (var s in paare.Select(p => p.Spende).Where(s => !s.Beendet))
+        {
+            await SpendenDienst.BeendenAsync(db, s, vorgang, abbruch);
+        }
+
+        var betroffen = paare.SelectMany(p => new[] { p.Ausgabe, p.Spende.BuchungId }).ToList();
         var nummern = new List<(int Alt, int Neu)>();
-        foreach (var x in await db.Q<Buchung>().AsNoTracking().Where(x => x.Id == paar.Ausgabe || x.Id == paar.Spende.BuchungId).OrderBy(x => x.Nummer).ToListAsync(abbruch))
+        foreach (var x in await db.Q<Buchung>().AsNoTracking().Where(x => betroffen.Contains(x.Id)).OrderBy(x => x.Nummer).ToListAsync(abbruch))
         {
             nummern.Add((x.Nummer, (await BuchenAsync(tag, -x.BetragCent, x.Text, new(x.BuchungskategorieId!.Value, x.EinheitId, x.VeranstaltungId), null, null, x.Id, vorgang, abbruch)).Nummer));
             await db.SaveChangesAsync(abbruch);

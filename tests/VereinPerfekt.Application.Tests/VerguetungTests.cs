@@ -112,6 +112,53 @@ public class VerguetungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Verzicht_auf_die_Auszahlung_wird_je_Abteilung_Verguetung_und_Spende()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (lena, ute, bernd) = (await AlsAsync(db, "lena.kemper"), await AlsAsync(db, "ute.hoffmann"), await AlsAsync(db, "bernd.albers"));
+        var offen = (await lena.D.MeineAsync(A)).Abrechnungen.Single(a => a.Stand == Abrechnungsstand.Eingereicht);
+        offen.Verzicht.ShouldNotBeNull().Erlaubt.ShouldBeTrue();
+        // Ein zweiter Posten bei einer anderen Kostenstelle und einer aus einem Minijob, der beim Lohnbüro bleibt
+        var verein = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).SingleAsync(A);
+        db.AddRange(new Abrechnungsposition { VerguetungsabrechnungId = offen.Id, EinheitId = verein, Tag = Vormonat, Art = Verguetungsart.Aufwandsersatz, Text = "Fahrt 20 km", BetragCent = 600 },
+            new Abrechnungsposition { VerguetungsabrechnungId = offen.Id, EinheitId = verein, Tag = Vormonat, Art = Verguetungsart.Minijob, Text = "Platzpflege", BetragCent = 5000 });
+        await db.SaveChangesAsync(A);
+
+        (await GrundcodeAsync(() => ute.D.AufAuszahlungVerzichtenAsync(offen.Id, A))).ShouldBe("UNBEKANNT");
+        await lena.D.AufAuszahlungVerzichtenAsync(offen.Id, A);
+        (await GrundcodeAsync(() => lena.D.AufAuszahlungVerzichtenAsync(offen.Id, A))).ShouldBe("SCHON_VERZICHTET");
+        var wer = new FesteAusfuehrung(await PersonAsync(db, "bernd.albers"));
+        var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(9, 0)), TimeSpan.Zero));
+        var buch = new BuchhaltungsDienst(db, wer, zeit);
+        var kategorien = await buch.KategorienAsync(abbruch: A);
+        var (verguetung, spende) = (kategorien.First(k => k.Name.StartsWith("Übungsleitung", StringComparison.Ordinal)).Id, kategorien.Single(k => k.FuerSpenden).Id);
+        (await GrundcodeAsync(() => bernd.D.VerzichtBuchenAsync(offen.Id, verguetung, spende, A))).ShouldBe("KEIN_VERZICHT");   // vier Augen gelten auch hier
+        (await AbrechnungsDienst.UngebuchteVerzichteAsync(db, Heute.Year, A)).ShouldBe(1);
+        await ute.D.FreigebenAsync(offen.Id, A);
+        (await bernd.D.AuszahlungenAsync(A)).Bereit.ShouldNotContain(z => z.Id == offen.Id);
+        (await bernd.D.VerzichteAsync(A)).ShouldHaveSingleItem().AuszahlbarCent.ShouldBe(offen.SummeCent!.Value + 600);
+        (await bernd.D.ZuTunAsync(A)).ShouldContain(z => z.Link.EndsWith("#verzichte", StringComparison.Ordinal));
+        (await GrundcodeAsync(() => ute.D.VerzichtBuchenAsync(offen.Id, verguetung, spende, A))).ShouldBe("NICHT_KASSENWART");
+
+        await bernd.D.VerzichtBuchenAsync(offen.Id, verguetung, spende, A);
+        (await lena.D.MeineAsync(A)).Abrechnungen.Single(a => a.Id == offen.Id).Stand.ShouldBe(Abrechnungsstand.Gespendet);
+        (await GrundcodeAsync(() => lena.D.ZurueckziehenAsync(offen.Id, A))).ShouldBe("NICHT_MOEGLICH");
+        async Task<List<Spende>> SpendenAsync() => await db.Q<Spende>().AsNoTracking().Where(s => s.VerguetungsabrechnungId == offen.Id && s.BeendetDurchId == null).ToListAsync(A);
+        var paare = await SpendenAsync();
+        paare.Count.ShouldBe(2);
+        var ids = paare.SelectMany(s => new[] { s.BuchungId, s.AusgabeBuchungId!.Value }).ToList();
+        (await db.Q<Buchung>().Where(b => ids.Contains(b.Id)).Select(b => b.BetragCent).ToListAsync(A)).Order().ShouldBe(new long[] { -offen.SummeCent!.Value, -600, 600, offen.SummeCent!.Value });
+
+        // Ein Storno nimmt alles zurück, danach lässt sich neu buchen
+        await buch.StornierenAsync(paare[0].AusgabeBuchungId!.Value, "falsche Kategorie", A);
+        (await SpendenAsync()).ShouldBeEmpty();
+        (await bernd.D.VerzichteAsync(A)).ShouldHaveSingleItem();
+        await bernd.D.VerzichtBuchenAsync(offen.Id, verguetung, spende, A);
+        (await SpendenAsync()).Count.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Stufe_umbenennen_und_erst_unbenutzt_beenden()
     {
         t.SicherstellenOderUeberspringen();

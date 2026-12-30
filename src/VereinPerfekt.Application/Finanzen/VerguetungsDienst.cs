@@ -92,7 +92,7 @@ public sealed class VerguetungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     }
 
     /// <summary>
-    /// Wie weit die Freibeträge des Jahres und die Minijob-Grenze des letzten abgerechneten Monats genutzt sind. Für den Freibetrag zählt der Tag der Zahlung ⚑;
+    /// Wie weit die Freibeträge des Jahres und die Minijob-Grenze des letzten abgerechneten Monats genutzt sind. Für den Freibetrag zählt der Tag der Zahlung oder des Verzichts ⚑;
     /// noch nicht Bezahltes zählt zum laufenden Jahr.
     /// </summary>
     internal static async Task<List<Freibetragszeile>> FreibetraegeAsync(Datenbank db, DateOnly heute, IReadOnlyCollection<Guid> personen, CancellationToken abbruch)
@@ -102,7 +102,7 @@ public sealed class VerguetungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                             join z in db.Q<Auszahlung>() on a.AuszahlungId equals z.Id into zahlungen
                             from z in zahlungen.DefaultIfEmpty()
                             where personen.Contains(a.PersonId) && a.BeendetDurchId == null
-                            select new { a.PersonId, a.Monat, p.Art, p.BetragCent, Bezahlt = z == null ? (DateOnly?)null : z.Ausfuehrung }).ToListAsync(abbruch);
+                            select new { a.PersonId, a.Monat, p.Art, p.BetragCent, Bezahlt = z == null ? (DateOnly?)null : z.Ausfuehrung, Verzicht = a.VerzichtDurch == null ? (DateTimeOffset?)null : a.VerzichtDurch.Zeitpunkt }).ToListAsync(abbruch);
         var erklaert = (await db.Q<Freibetragserklaerung>().AsNoTracking().Where(e => personen.Contains(e.PersonId) && e.Jahr == heute.Year).OrderBy(e => e.Id).ToListAsync(abbruch)).ToLookup(e => (e.PersonId, e.Art));
         var arten = await db.Q<Verguetungsvereinbarung>().Where(v => personen.Contains(v.PersonId) && v.ErsetztDurchId == null && (v.GueltigBis == null || v.GueltigBis > heute)).Select(v => new { v.PersonId, v.Art }).Distinct().ToListAsync(abbruch);
         var grenzen = await db.Gueltig<Verguetungsgrenze>(heute).ToDictionaryAsync(g => g.Art, g => g.BetragCent, abbruch);
@@ -111,7 +111,7 @@ public sealed class VerguetungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return arten.Select(a => (a.PersonId, a.Art)).Union(posten.Select(p => (p.PersonId, p.Art))).Where(x => Verguetungsregeln.Vorgabe(x.Art) is not null).Select(x =>
         {
             var monatlich = x.Art == Verguetungsart.Minijob;
-            var genutzt = posten.Where(p => p.PersonId == x.PersonId && p.Art == x.Art && (monatlich ? p.Monat == letzterMonat : (p.Bezahlt?.Year ?? heute.Year) == heute.Year)).Sum(p => p.BetragCent);
+            var genutzt = posten.Where(p => p.PersonId == x.PersonId && p.Art == x.Art && (monatlich ? p.Monat == letzterMonat : (p.Bezahlt?.Year ?? (p.Verzicht is { } v ? Vereinszeit.Lokal(v).Year : heute.Year)) == heute.Year)).Sum(p => p.BetragCent);
             return new Freibetragszeile(x.PersonId, namen.GetValueOrDefault(x.PersonId, "?"), x.Art, genutzt, monatlich ? 0 : erklaert[(x.PersonId, x.Art)].LastOrDefault()?.AnderweitigCent,
                 grenzen.GetValueOrDefault(x.Art, Verguetungsregeln.Vorgabe(x.Art)!.Value), monatlich);
         }).ToList();

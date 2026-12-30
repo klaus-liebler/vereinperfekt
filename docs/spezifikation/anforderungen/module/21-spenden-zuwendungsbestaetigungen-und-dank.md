@@ -49,4 +49,5 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Bundesfinanzministeriums vom 25.11.2014 und 24.08.2016: Der Anspruch muss vor der Ausgabe durch Satzung, Vertrag oder einen von der Satzung gedeckten Beschluss
   eingeräumt sein, ernst gemeint und vom Verein bezahlbar; der Verzicht muss zeitnah sein, bei einmaligen Ansprüchen innerhalb von drei Monaten nach Fälligkeit. Das System
   rechnet vorsichtig ab dem Tag des Kaufs. Es ist eine Geldzuwendung; die Bestätigung nennt den Verzicht ausdrücklich, in der Sammelbestätigung je Zeile. Ob die Ausgabe
-  für die Satzungszwecke nötig war und der Verein hätte zahlen können, beurteilen Freigabe und Kasse, nicht das System. Verzicht auf Vergütungen gibt es nicht.
+  für die Satzungszwecke nötig war und der Verein hätte zahlen können, beurteilen Freigabe und Kasse, nicht das System. Der Verzicht auf Vergütungen
+  (FA-1908, 30.12.2026) folgt denselben Regeln; Anspruch ist dort die Vergütungsvereinbarung.

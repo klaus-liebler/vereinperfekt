@@ -33,9 +33,9 @@
         <label>Förderung … (z. B. „des Sports“ oder „der Kunst und Kultur“) <input maxlength="400" required @bind="zwecke" /></label>
         <label class="auswahl"><input type="checkbox" @bind="beitraege" /> Mitgliedsbeiträge sind steuerlich abziehbar</label>
         <p class="fussnote">Bei Sport, Heimatpflege und Kultur als Freizeitgestaltung sind Mitgliedsbeiträge nicht abziehbar. Fragen Sie im Zweifel die Steuerberatung.</p>
-        <h2>Verzicht auf Auslagen als Spende</h2>
-        <p class="fussnote">Mitglieder können statt der Erstattung spenden, wenn sie den Anspruch auf Erstattung schon vor der Ausgabe hatten: durch Satzung, Vertrag oder einen Beschluss, den die Satzung erlaubt. Der Verein muss das Geld auch wirklich zahlen können. Leer lassen, wenn das nicht angeboten wird. ⚑ Bitte mit der Steuerberatung prüfen.</p>
-        <label>Anspruch auf Erstattung laut, z. B. „§ 12 Abs. 3 der Satzung“ <input maxlength="200" @bind="laut" /></label>
+        <h2>Verzicht als Spende</h2>
+        <p class="fussnote">Mitglieder können statt der Erstattung einer Auslage oder der Auszahlung ihrer Vergütung spenden, wenn sie den Anspruch schon vor der Ausgabe hatten: durch Satzung, Vertrag oder einen Beschluss, den die Satzung erlaubt. Der Verein muss das Geld auch wirklich zahlen können. Leer lassen, wenn das nicht angeboten wird. ⚑ Bitte mit der Steuerberatung prüfen.</p>
+        <label>Anspruch laut, z. B. „§ 12 Abs. 3 der Satzung“ <input maxlength="200" @bind="laut" /></label>
         <label>Gilt seit <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="seit" /></label>
         <h2>Anschrift des Vereins</h2>
         <label>Straße und Hausnummer <input maxlength="100" required @bind="strasse" /></label>

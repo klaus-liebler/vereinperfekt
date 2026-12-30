@@ -63,10 +63,32 @@
             @if (x.OhneKonto.Count > 0) { <p class="hinweis">Ohne Bankverbindung, wird ausgelassen: @string.Join(", ", x.OhneKonto). Das Konto trägt jede Person selbst unter „Meine Auslagen“ oder „Meine Abrechnung“ ein.</p> }
         </ChildContent>
     </Abschnitt>
-    @if (verzichte.Count > 0)
+    @if (verzichte.Count + verzichteteAbrechnungen.Count > 0)
     {
-        <Abschnitt Titel="Auf Erstattung verzichtet" Kennung="verzichte" Hinweis="Hier fließt kein Geld. Beim Buchen entstehen eine Ausgabe und eine gleich hohe Spende am Tag des Verzichts.">
-            <Datentabelle Bezeichnung="Verzichte" Zeilen="verzichte" Schluessel="z => z.Id" Kennung="v" Ausgabename="Verzichte auf Erstattung">
+        <Abschnitt Titel="Verzicht als Spende" Kennung="verzichte" Hinweis="Hier fließt kein Geld. Beim Buchen entstehen eine Ausgabe und eine gleich hohe Spende am Tag des Verzichts.">
+            @if (verzichteteAbrechnungen.Count > 0)
+            {
+            <h3>Vergütung</h3>
+            <Datentabelle Bezeichnung="Verzichte auf Vergütung" Zeilen="verzichteteAbrechnungen" Schluessel="z => z.Id" Kennung="w" Ausgabename="Verzichte auf Vergütung">
+                <Spalten>
+                    <Spalte Titel="Person" Wert="z => z.Person" Haupt Vertraulich />
+                    <Spalte Titel="Monat" Wert="z => z.Monat" Text="z => AbrechnungsDienst.Monatsname(z.Monat)" Filterwert="z => AbrechnungsDienst.Monatsname(z.Monat)" />
+                    <Spalte Titel="Verzichtet am" Kennung="verzicht" Wert="z => z.VerzichtAm" />
+                    <Spalte Titel="Posten" Wert="z => z.Positionen.Count" Filterbar="false" Breit Context="z"><button type="button" class="leise" aria-label="@($"Posten von {z.Person} ansehen")" @onclick="() => posten = z">@z.Positionen.Count Posten</button></Spalte>
+                    <Spalte Titel="Betrag" Wert="z => z.AuszahlbarCent / 100m" Text="z => Geld.Text(z.AuszahlbarCent)" Zahl />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                        @if (x.Fuehren.Erlaubt)
+                        {
+                            <Aktionsmenue Beschriftung="@($"Aktionen für den Verzicht von {z.Person}, {AbrechnungsDienst.Monatsname(z.Monat)}")"><button type="button" @onclick="() => VerzichtOeffnen(z)">Als Spende buchen</button></Aktionsmenue>
+                        }
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+            }
+            @if (verzichte.Count > 0)
+            {
+            <h3>Auslagen</h3>
+            <Datentabelle Bezeichnung="Verzichte auf Erstattung" Zeilen="verzichte" Schluessel="z => z.Id" Kennung="v" Ausgabename="Verzichte auf Erstattung">
                 <Spalten>
                     <Spalte Titel="Person" Wert="z => z.Person" Haupt Vertraulich />
                     <Spalte Titel="Wofür" Kennung="zweck" Wert="z => z.Zweck" />
@@ -82,6 +104,7 @@
                     </Spalte>
                 </Spalten>
             </Datentabelle>
+            }
         </Abschnitt>
     }
     <Abschnitt Titel="Überweisungen" Hinweis="@(x.Auszahlungen.Any(z => z is { Gebucht: false, Verworfen: false, Umsaetze.Count: 0 }) ? "Nach der Ausführung den Kontoauszug einlesen; dann lässt sich die Abbuchung hier buchen." : null)">
@@ -157,7 +180,21 @@
     </Dialogfenster>
 }
 
+@if (verguetungsverzicht is { } g)
+{
+    <Dialogfenster @key="g.Id" Titel="@($"{AbrechnungsDienst.Monatsname(g.Monat)}, {Geld.Text(g.AuszahlbarCent)}, als Spende buchen")" Offen Geschlossen="() => verguetungsverzicht = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.VerzichtBuchenAsync(g.Id, kategorie ?? default, spendenkategorie ?? default))" @onsubmit:preventDefault>
+            <p>@g.Person hat am @(g.VerzichtAm?.ToString("d")) auf die Auszahlung verzichtet. ⚑ Eine Spende ist das nur, wenn die Vergütung vorher ohne Bedingung vereinbart war und der Verein sie hätte zahlen können.</p>
+            <label>Kategorie der Vergütung <select required @bind="kategorie"><option value="">bitte wählen</option>@foreach (var k in kategorien.Where(k => !k.FuerSpenden)) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }</select></label>
+            <label>Kategorie der Spende <select required @bind="spendenkategorie">@foreach (var k in kategorien.Where(k => k.FuerSpenden)) { <option value="@k.Id">@k.Name</option> }</select></label>
+            <button type="submit" class="knopf">Vergütung und Spende buchen</button>
+        </form>
+    </Dialogfenster>
+}
+
 @code {
+    private IReadOnlyList<Abrechnungszeile> verzichteteAbrechnungen = [];
+    private Abrechnungszeile? verguetungsverzicht;
     private IReadOnlyList<Auslagenzeile> verzichte = [];
     private Auslagenzeile? verzicht;
     private Guid? spendenkategorie;
@@ -178,10 +215,14 @@
     private RenderFragment Kategorieauswahl =>
         @<text><option value="">bitte wählen</option>@foreach (var k in kategorien) { <option value="@k.Id">@k.Name (@Anzeige.Text(k.Sphaere))</option> }</text>;
 
+    private Guid? Verguetungskategorie => kategorien.FirstOrDefault(k => k.Name.Contains("Übungsleitung", StringComparison.Ordinal))?.Id;
+
+    private void VerzichtOeffnen(Abrechnungszeile z) => (verguetungsverzicht, kategorie) = (z, Verguetungskategorie);
+
     private void BuchungOeffnen(Auszahlungszeile z)
     {
         (buchung, umsatz) = (z, z.Umsaetze[0].Id);
-        kategorie = kategorien.FirstOrDefault(k => k.Name.Contains("Übungsleitung", StringComparison.Ordinal))?.Id;
+        kategorie = Verguetungskategorie;
         jeAuslage = z.Auslagen.ToDictionary(a => a.Id, _ => (Guid?)null);
     }
 
@@ -197,6 +238,7 @@
         kassen = await Buchhaltung.KassenAsync();
         kasse = kassen.Select(k => k.Id).FirstOrDefault();
         verzichte = await Auslagen.VerzichteAsync();
+        verzichteteAbrechnungen = await Dienst.VerzichteAsync();
         a = await Dienst.AuszahlungenAsync();
     }
 }

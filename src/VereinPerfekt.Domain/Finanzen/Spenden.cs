@@ -68,6 +68,15 @@ public class Spende : BeendbarerArbeitsdatensatz
     /// <summary>Auslage, auf deren Erstattung die Person verzichtet hat; leer = Geld ist geflossen. Die Bestätigung muss das nennen.</summary>
     public Guid? AuslageId { get; set; }
 
+    /// <summary>Abrechnung, auf deren Auszahlung die Person verzichtet hat; je Abteilung darin eine Spende.</summary>
+    public Guid? VerguetungsabrechnungId { get; set; }
+
+    /// <summary>Die gleich hohe Ausgabe ohne Geldfluss zu <see cref="VerguetungsabrechnungId"/>. Bei einer Auslage steht sie an der Auslage, wie bei jeder Erstattung.</summary>
+    public Guid? AusgabeBuchungId { get; set; }
+
+    /// <summary>Kein Geld geflossen, sondern auf eine Zahlung des Vereins verzichtet.</summary>
+    public bool AusVerzicht => AuslageId is not null || VerguetungsabrechnungId is not null;
+
     /// <summary>Spendenaktion, zu der die Spende zählt (UC-2405).</summary>
     public Guid? SpendenkampagneId { get; set; }
 

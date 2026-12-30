@@ -25,6 +25,8 @@ public enum Abrechnungsstand
     InAuszahlung,
     [Description("vom Konto abgebucht")]
     Gebucht,
+    [Description("gespendet")]
+    Gespendet,
 }
 
 /// <summary>Vorschlag aus der Anwesenheit; <paramref name="AnwesenheitId"/> leer bei einer Monatspauschale.</summary>
@@ -36,7 +38,14 @@ public sealed record Leistung(Guid? AnwesenheitId, Guid EinheitId, string Einhei
 public sealed record Positionsangabe(string Einheit, DateOnly Tag, Verguetungsart Art, string Text, int? Minuten, int? BetragCent, string? Abweichung);
 
 /// <param name="SummeCent">Leer für die Abteilungsleitung: Sie sieht nur Stunden (FA-1906).</param>
-public sealed record Abrechnungszeile(Guid Id, Guid PersonId, string Person, DateOnly Monat, Abrechnungsstand Stand, int Minuten, int? SummeCent, IReadOnlyList<Positionsangabe> Positionen, string? FreigegebenVon, DateOnly? Ausfuehrung);
+/// <param name="VerzichtAm">Tag, an dem die Person auf die Auszahlung verzichtet hat.</param>
+/// <param name="Verzicht">Ob sie jetzt noch verzichten kann, gesperrt mit Grund; leer = der Verein bietet es nicht an.</param>
+public sealed record Abrechnungszeile(Guid Id, Guid PersonId, string Person, DateOnly Monat, Abrechnungsstand Stand, int Minuten, int? SummeCent, IReadOnlyList<Positionsangabe> Positionen, string? FreigegebenVon, DateOnly? Ausfuehrung,
+    DateOnly? VerzichtAm = null, Freigabe? Verzicht = null)
+{
+    /// <summary>Was der Verein selbst auszahlt oder worauf verzichtet wird: alles außer Minijobs.</summary>
+    public int AuszahlbarCent => Positionen.Where(p => Verguetungsregeln.UeberweistVerein(p.Art)).Sum(p => p.BetragCent ?? 0);
+}
 
 /// <param name="Offen">Vergangene Monate mit geleiteten Terminen oder Pauschale, noch nicht eingereicht.</param>
 /// <param name="Zurueckgegeben">Zuletzt zurückgegeben, mit Grund, solange nicht neu eingereicht.</param>
@@ -99,7 +108,13 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var zurueck = alle.Where(a => a.BeendetDurch?.Grund is not null && !eingereicht.Contains(a.Monat)).GroupBy(a => a.Monat).Select(g => (g.Key, g.MaxBy(a => a.BeendetDurch!.Zeitpunkt)!.BeendetDurch!.Grund!)).ToList();
         var vereinbarungen = await db.Q<Verguetungsvereinbarung>().AsNoTracking().Where(v => v.PersonId == ich && v.ErsetztDurchId == null && (v.GueltigBis == null || v.GueltigBis > ab)).ToListAsync(abbruch);
         var namen = await EinheitenAsync(abbruch);
-        return new(offen, zurueck, await ZeilenAsync(laufend, true, abbruch), await VerguetungsDienst.FreibetraegeAsync(db, Heute, [ich], abbruch),
+        var zeilen = await ZeilenAsync(laufend, true, abbruch);
+        if (await AuslagenDienst.VerzichtgrundlageAsync(db, Heute, abbruch) is { } grundlage)
+        {
+            zeilen = [.. zeilen.Select(z => z.VerzichtAm is null && z.Stand is Abrechnungsstand.Eingereicht or Abrechnungsstand.Freigegeben ? z with { Verzicht = DarfVerzichten(z, grundlage) } : z)];
+        }
+
+        return new(offen, zurueck, zeilen, await VerguetungsDienst.FreibetraegeAsync(db, Heute, [ich], abbruch),
             await db.Gueltig<Auszahlungskonto>(Heute).AsNoTracking().FirstOrDefaultAsync(k => k.PersonId == ich, abbruch),
             vereinbarungen.Select(v => v.EinheitId).Distinct().Select(e => (e, namen.GetValueOrDefault(e, "?"))).ToList(),
             vereinbarungen.Where(v => v.GueltigBis is null || v.GueltigBis > Heute).Select(v => (v.Id, $"{Anzeige.Text(v.Art)}, {namen.GetValueOrDefault(v.EinheitId, "?")}")).ToList());
@@ -224,14 +239,92 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     public async Task<NaechsteSchritte> ZurueckziehenAsync(Guid id, CancellationToken abbruch = default)
     {
         var a = await LadenAsync(id, abbruch);
-        if (a.PersonId != Ich || a.AuszahlungId is not null)
+        if (a.PersonId != Ich || a.AuszahlungId is not null || await db.Q<Spende>().AnyAsync(s => s.VerguetungsabrechnungId == id && s.BeendetDurchId == null, abbruch))
         {
-            throw new FachlicherFehler("NICHT_MOEGLICH", "Zurückziehen können Sie nur eine eigene Abrechnung, die noch nicht überwiesen wird.");
+            throw new FachlicherFehler("NICHT_MOEGLICH", "Zurückziehen können Sie nur eine eigene Abrechnung, die noch nicht überwiesen oder als Spende gebucht wird.");
         }
 
         a.BeendetVon(db.NeuerVorgang("Abrechnung zurückgezogen", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         return Meine($"{Monatsname(a.Monat)} ist zurückgezogen und kann neu eingereicht werden.");
+    }
+
+    // ---- Verzicht als Spende (FA-1908) ----
+
+    private Freigabe DarfVerzichten(Abrechnungszeile z, Verzichtgrundlage grundlage) =>
+        z.VerzichtAm is not null ? Freigabe.Nein("SCHON_VERZICHTET", "Auf diese Auszahlung ist schon verzichtet.")
+            : z.Stand is not (Abrechnungsstand.Eingereicht or Abrechnungsstand.Freigegeben) ? Freigabe.Nein("NICHT_MOEGLICH", "Verzichten geht nur, solange noch nichts überwiesen wird.")
+            : z.AuszahlbarCent <= 0 ? Freigabe.Nein("NUR_MINIJOB", "Auf den Lohn aus einem Minijob können Sie hier nicht verzichten.")
+            : z.Monat < grundlage.Seit ? Freigabe.Nein("ANSPRUCH_FEHLT", $"Spenden geht hier nicht: Die Regelung dazu ({grundlage.Laut}) gilt erst seit {grundlage.Seit:dd.MM.yyyy}.")
+            : z.Monat.AddMonths(1 + Verguetungsregeln.VerzichtMonate) <= Heute ? Freigabe.Nein("VERZICHT_ZU_SPAET", $"Verzichten geht bis {Verguetungsregeln.VerzichtMonate} Monate nach dem Ende des Monats. Nach der Auszahlung können Sie den Betrag stattdessen überweisen.")
+            : Freigabe.Ja;
+
+    /// <summary>Verzicht auf die Auszahlung zugunsten des Vereins ⚑ steuerlich prüfen. Freigegeben wird trotzdem; gebucht wird mit <see cref="VerzichtBuchenAsync"/>.</summary>
+    public async Task<NaechsteSchritte> AufAuszahlungVerzichtenAsync(Guid id, CancellationToken abbruch = default)
+    {
+        db.NeuBeginnen();
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Sperre, abbruch);
+        var a = await LadenAsync(id, abbruch);
+        if (a.PersonId != Ich)
+        {
+            throw Unbekannt();
+        }
+
+        var grundlage = await AuslagenDienst.VerzichtgrundlageAsync(db, Heute, abbruch) ?? throw new FachlicherFehler("NICHT_ANGEBOTEN", "Ihr Verein bietet den Verzicht als Spende nicht an.");
+        var z = (await ZeilenAsync([a], true, abbruch))[0];
+        DarfVerzichten(z, grundlage).Sicherstellen();
+        a.VerzichtDurch = db.NeuerVorgang("Auf Auszahlung verzichtet", ausfuehrung, zeit);
+        a.VerzichtDurchId = a.VerzichtDurch.Id;
+        a.GeaendertVon(a.VerzichtDurch);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return Meine($"Danke! Sie spenden {Geld.Text(z.AuszahlbarCent)}. {(z.Stand == Abrechnungsstand.Eingereicht ? "Nach der Freigabe bucht" : "Jetzt bucht")} die Kasse die Spende und stellt auf Wunsch eine Zuwendungsbestätigung aus.");
+    }
+
+    private static IQueryable<Verguetungsabrechnung> UngebuchteVerzichte(Datenbank db) =>
+        db.Q<Verguetungsabrechnung>().Where(a => a.BeendetDurchId == null && a.VerzichtDurchId != null && !db.Q<Spende>().Any(s => s.VerguetungsabrechnungId == a.Id && s.BeendetDurchId == null));
+
+    /// <summary>Freigegebene Abrechnungen, auf deren Auszahlung verzichtet wurde und deren Spende noch zu buchen ist.</summary>
+    public async Task<IReadOnlyList<Abrechnungszeile>> VerzichteAsync(CancellationToken abbruch = default)
+    {
+        (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
+        return await ZeilenAsync(await UngebuchteVerzichte(db).AsNoTracking().Where(a => a.FreigegebenDurchId != null).ToListAsync(abbruch), true, abbruch);
+    }
+
+    /// <summary>Verzichte, die bis zum Ende des Jahres erklärt und noch nicht gebucht sind; sie gehören in dieses Jahr.</summary>
+    internal static async Task<int> UngebuchteVerzichteAsync(Datenbank db, int bisJahr, CancellationToken abbruch) =>
+        (await UngebuchteVerzichte(db).Select(a => a.VerzichtDurch!.Zeitpunkt).ToListAsync(abbruch)).Count(z => Vereinszeit.Lokal(z).Year <= bisJahr);
+
+    /// <summary>Bucht einen Verzicht: je Abteilung die Vergütung und in gleicher Höhe die Spende, am Tag des Verzichts und ohne Geldfluss.</summary>
+    public async Task<NaechsteSchritte> VerzichtBuchenAsync(Guid id, Guid ausgabeKategorieId, Guid spendenKategorieId, CancellationToken abbruch = default)
+    {
+        (await Kassenrechte.FuehrenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
+        db.NeuBeginnen();
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Sperre, abbruch);
+        var a = await LadenAsync(id, abbruch);
+        var z = (await ZeilenAsync([a], true, abbruch))[0];
+        if (z.VerzichtAm is not { } tag || z.Stand != Abrechnungsstand.Freigegeben)
+        {
+            throw new FachlicherFehler("KEIN_VERZICHT", "Als Spende buchen geht nur, wenn die Person verzichtet hat, die Abrechnung freigegeben und noch nicht gebucht ist.");
+        }
+
+        var verein = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).ToListAsync(abbruch);
+        var posten = await db.Q<Abrechnungsposition>().Where(p => p.VerguetungsabrechnungId == id && p.Art != Verguetungsart.Minijob && p.BetragCent > 0).ToListAsync(abbruch);
+        var vorgang = db.NeuerVorgang("Verzicht als Spende gebucht", ausfuehrung, zeit);
+        foreach (var g in posten.GroupBy(p => verein.Contains(p.EinheitId) ? (Guid?)null : p.EinheitId))
+        {
+            var (ausgabe, einnahme) = await buchhaltung.OhneGeldflussBuchenAsync(tag, g.Sum(p => (long)p.BetragCent), $"Vergütung {Monatsname(a.Monat)}", $"Verzicht auf Vergütung {Monatsname(a.Monat)}",
+                ausgabeKategorieId, spendenKategorieId, g.Key, null, vorgang, abbruch);
+            var spende = new Spende { BuchungId = einnahme, AusgabeBuchungId = ausgabe, SpenderPersonId = a.PersonId, VerguetungsabrechnungId = id };
+            spende.AngelegtVon(vorgang);
+            db.Add(spende);
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"{Geld.Text(z.AuszahlbarCent)} von {z.Person} sind als Vergütung und als Spende gebucht.", new Folgeschritt("Danken und bestätigen", "/finanzen/spenden", true));
     }
 
     public async Task<NaechsteSchritte> ErklaerenAsync(Verguetungsart art, int anderweitigCent, CancellationToken abbruch = default)
@@ -366,7 +459,7 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     /// <summary>Freigegeben, noch nicht überwiesen und nicht nur Minijob.</summary>
     private async Task<List<Abrechnungszeile>> BereitAsync(CancellationToken abbruch)
     {
-        var a = await db.Q<Verguetungsabrechnung>().AsNoTracking().Include(x => x.FreigegebenDurch).Where(x => x.BeendetDurchId == null && x.FreigegebenDurchId != null && x.AuszahlungId == null
+        var a = await db.Q<Verguetungsabrechnung>().AsNoTracking().Include(x => x.FreigegebenDurch).Where(x => x.BeendetDurchId == null && x.FreigegebenDurchId != null && x.AuszahlungId == null && x.VerzichtDurchId == null
             && db.Q<Abrechnungsposition>().Any(p => p.VerguetungsabrechnungId == x.Id && p.Art != Verguetungsart.Minijob && p.BetragCent > 0)).ToListAsync(abbruch);
         return await ZeilenAsync(a, true, abbruch);
     }
@@ -553,6 +646,11 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             ergebnis.Add(new(anzahl == 1 ? "1 Abrechnung wartet auf Freigabe" : $"{anzahl} Abrechnungen warten auf Freigabe", "abrechnung/freigabe"));
         }
 
+        if (await UngebuchteVerzichte(db).CountAsync(a => a.FreigegebenDurchId != null, abbruch) is > 0 and var verzichte && (await Kassenrechte.FuehrenAsync(db, ausfuehrung, Heute, abbruch)).Erlaubt)
+        {
+            ergebnis.Add(new(verzichte == 1 ? "1 Verzicht auf Vergütung als Spende buchen" : $"{verzichte} Verzichte auf Vergütung als Spende buchen", "finanzen/verguetung/auszahlung#verzichte"));
+        }
+
         var bis = Heute.AddDays(Verguetungsregeln.NachweisVorlaufTage);
         var ablaufend = await (from n in db.Gueltig<Qualifikationsnachweis>(Heute)
                                join v in db.Gueltig<Verguetungsvereinbarung>(Heute) on n.PersonId equals v.PersonId
@@ -575,25 +673,29 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var laufIds = abrechnungen.Select(a => a.AuszahlungId).OfType<Guid>().ToList();
         var laeufe = await db.Q<Auszahlung>().AsNoTracking().Where(l => laufIds.Contains(l.Id)).ToDictionaryAsync(l => l.Id, abbruch);
         var gebucht = await GebuchteUmsaetzeAsync(laeufe.Values.Select(l => l.KontoumsatzId), abbruch);
-        var freigaben = abrechnungen.Select(a => a.FreigegebenDurchId).OfType<Guid>().ToList();
-        var freigegeben = await db.Q<Vorgang>().Where(v => freigaben.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.HandelndePersonId, abbruch);
-        var namen = await Versammlungsrechte.NamenAsync(db, Heute, abrechnungen.Select(a => a.PersonId).Concat(freigegeben.Values.OfType<Guid>()).Distinct().ToList(), abbruch);
+        var vorgaenge = abrechnungen.SelectMany(a => new[] { a.FreigegebenDurchId, a.VerzichtDurchId }).OfType<Guid>().ToList();
+        var durch = await db.Q<Vorgang>().Where(v => vorgaenge.Contains(v.Id)).Select(v => new { v.Id, v.HandelndePersonId, v.Zeitpunkt }).ToDictionaryAsync(v => v.Id, abbruch);
+        var gespendet = (await db.Q<Spende>().Where(s => s.VerguetungsabrechnungId != null && ids.Contains(s.VerguetungsabrechnungId.Value) && s.BeendetDurchId == null).Select(s => s.VerguetungsabrechnungId!.Value).ToListAsync(abbruch)).ToHashSet();
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, abrechnungen.Select(a => a.PersonId).Concat(durch.Values.Select(v => v.HandelndePersonId).OfType<Guid>()).Distinct().ToList(), abbruch);
         var einheiten = await EinheitenAsync(abbruch);
         return abrechnungen.Select(a =>
         {
             var lauf = a.AuszahlungId is { } l ? laeufe[l] : null;
             return new Abrechnungszeile(a.Id, a.PersonId, namen.GetValueOrDefault(a.PersonId, "?"), a.Monat,
-                lauf is not null ? Gebucht(lauf, gebucht) ? Abrechnungsstand.Gebucht : Abrechnungsstand.InAuszahlung : a.FreigegebenDurchId is null ? Abrechnungsstand.Eingereicht : Abrechnungsstand.Freigegeben,
+                gespendet.Contains(a.Id) ? Abrechnungsstand.Gespendet : lauf is not null ? Gebucht(lauf, gebucht) ? Abrechnungsstand.Gebucht : Abrechnungsstand.InAuszahlung : a.FreigegebenDurchId is null ? Abrechnungsstand.Eingereicht : Abrechnungsstand.Freigegeben,
                 posten[a.Id].Sum(p => p.Minuten ?? 0), mitBetrag ? posten[a.Id].Sum(p => p.BetragCent) : null,
                 posten[a.Id].Select(p => new Positionsangabe(einheiten.GetValueOrDefault(p.EinheitId, "?"), p.Tag, p.Art, p.Text, p.Minuten, mitBetrag ? p.BetragCent : null, p.Abweichung)).ToList(),
-                a.FreigegebenDurchId is { } f && freigegeben[f] is { } wer ? namen.GetValueOrDefault(wer) : null, lauf?.Ausfuehrung);
+                a.FreigegebenDurchId is { } f && durch[f].HandelndePersonId is { } wer ? namen.GetValueOrDefault(wer) : null, lauf?.Ausfuehrung,
+                a.VerzichtDurchId is { } vz ? DateOnly.FromDateTime(Vereinszeit.Lokal(durch[vz].Zeitpunkt)) : null);
         }).OrderByDescending(z => z.Monat).ThenBy(z => z.Person, StringComparer.CurrentCulture).ToList();
     }
 
     private Task<Dictionary<Guid, string>> EinheitenAsync(CancellationToken abbruch) => db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
 
     private async Task<Verguetungsabrechnung> LadenAsync(Guid id, CancellationToken abbruch) =>
-        await db.Q<Verguetungsabrechnung>().FirstOrDefaultAsync(a => a.Id == id && a.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Abrechnung gibt es nicht mehr.");
+        await db.Q<Verguetungsabrechnung>().FirstOrDefaultAsync(a => a.Id == id && a.BeendetDurchId == null, abbruch) ?? throw Unbekannt();
+
+    private static FachlicherFehler Unbekannt() => new("UNBEKANNT", "Diese Abrechnung gibt es nicht mehr.");
 
     private async Task<Auszahlung> AuszahlungAsync(Guid id, CancellationToken abbruch)
     {

@@ -80,6 +80,9 @@
             {
                 <li @key="z.Id"><p><strong>@AbrechnungsDienst.Monatsname(z.Monat)</strong>, @Geld.Text(z.SummeCent ?? 0) <span class="status @(z.Stand == Abrechnungsstand.Eingereicht ? "offen" : "ok")">@Anzeige.Text(z.Stand)@(z.Ausfuehrung is { } am ? $" am {am:dd.MM.yyyy}" : "")</span></p>
                     <Abrechnungsposten Zeile="z" />
+                    @if (z.VerzichtAm is { } verzichtet) { <p>Auf die Auszahlung verzichtet am @verzichtet.ToString("d"), der Betrag wird gespendet.</p> }
+                    @if (z.Verzicht is { Erlaubt: true }) { <button type="button" class="leise" aria-label="@($"{AbrechnungsDienst.Monatsname(z.Monat)} spenden")" data-coreperfect-rueckfrage="@($"{Geld.Text(z.AuszahlbarCent)} für {AbrechnungsDienst.Monatsname(z.Monat)} spenden? Dann überweist der Verein nichts. Der Betrag zählt trotzdem zu Ihrem Freibetrag.")" @onclick="() => AusfuehrenAsync(() => Dienst.AufAuszahlungVerzichtenAsync(z.Id))">Verzichten und spenden</button> }
+                    else if (z.Verzicht is { } nein) { <p class="fussnote">@nein.Text</p> }
                     @if (z.Stand is Abrechnungsstand.Eingereicht or Abrechnungsstand.Freigegeben) { <button type="button" class="leise" aria-label="@($"{AbrechnungsDienst.Monatsname(z.Monat)} zurückziehen")" @onclick="() => AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(z.Id))">Zurückziehen</button> }</li>
             }</ul>
         }
