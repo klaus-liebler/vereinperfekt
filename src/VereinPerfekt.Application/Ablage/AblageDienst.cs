@@ -10,14 +10,11 @@ using CorePerfect.Ablage;
 
 namespace VereinPerfekt.Application.Ablage;
 
-/// <param name="Weg">Ordner, in dem die Datei liegt, mit allen darüber.</param>
-public sealed record Ablagefund(Guid Id, string Name, string Weg, Guid OrdnerId);
-
 /// <summary>
 /// Dateiablage je Abteilung, Gruppe und Gremium (UC-1803, FA-1806, WK-1119). Rechte folgen zur Laufzeit aus Mitgliedschaft und Amt: Lesen dürfen die Mitglieder (samt Untergruppen und
 /// Eltern), im Gremium nur wer ihm angehört; ablegen darf die Leitung, im Gremium jedes Mitglied. Vorstand und Geschäftsführung dürfen überall beides.
 /// </summary>
-public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit) : IAblagequelle
+public sealed partial class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IPdftext? pdf = null, OeffentlicheAdresse? adresse = null) : IAblagequelle
 {
     private const string Sperre = "Ablage";
 
@@ -109,7 +106,10 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 
         return new(hier.Weg.Select(w => Zeile(baum[w])).ToList(), unter, await ZeilenAsync(In(hier.Id).Where(d => d.BeendetDurchId == null), abbruch),
             hier.Schreiben ? baum.Values.Where(k => k.Schreiben).Select(k => new Ablageziel(k.Id, Pfad(baum, k))).OrderBy(z => z.Pfad, StringComparer.CurrentCulture).ToList() : [],
-            hier.Schreiben ? await In(hier.Id).CountAsync(d => d.BeendetDurchId != null, abbruch) : 0);
+            hier.Schreiben ? await In(hier.Id).CountAsync(d => d.BeendetDurchId != null, abbruch) : 0)
+        {
+            Speicher = hier.Schreiben ? await SpeicherAsync(abbruch) : null,
+        };
     }
 
     private static int Rang(string art) => art == Anzeige.Text(Einheitsart.Verein) ? 0 : art == Anzeige.Text(Einheitsart.Gremium) ? 1 : art == Anzeige.Text(Einheitsart.Abteilung) ? 2 : 3;
@@ -122,7 +122,9 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                             where !db.Q<Dateiversion>().Any(w => w.DateiId == d.Id && w.Nummer > v.Nummer)
                             select new { d.Id, d.Name, v.Nummer, Groesse = v.Inhalt.Length, v.Vorgang.HandelndePersonId, v.Vorgang.Zeitpunkt, Geloescht = d.BeendetDurch == null ? (DateTimeOffset?)null : d.BeendetDurch.Zeitpunkt }).ToListAsync(abbruch);
         var namen = await NamenAsync(zeilen.Select(z => z.HandelndePersonId), abbruch);
-        return zeilen.OrderBy(z => z.Name, StringComparer.CurrentCulture).Select(z => new Ablagezeile(z.Id, z.Name, z.Nummer, z.Groesse, Name(namen, z.HandelndePersonId), z.Zeitpunkt, z.Geloescht)).ToList();
+        var ids = zeilen.Select(z => z.Id).ToList();
+        var freigaben = await Gueltige().Where(f => ids.Contains(f.DateiId)).GroupBy(f => f.DateiId).Select(g => new { g.Key, Zahl = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Zahl, abbruch);
+        return zeilen.OrderBy(z => z.Name, StringComparer.CurrentCulture).Select(z => new Ablagezeile(z.Id, z.Name, z.Nummer, z.Groesse, Name(namen, z.HandelndePersonId), z.Zeitpunkt, z.Geloescht) { Freigaben = freigaben.GetValueOrDefault(z.Id) }).ToList();
     }
 
     private Task<Dictionary<Guid, string>> NamenAsync(IEnumerable<Guid?> personen, CancellationToken abbruch) =>
@@ -161,14 +163,6 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         return new(d.Name, v.Medientyp, v.Inhalt);
     }
 
-    /// <summary>Alle lesbaren Dateien für die Alles-Suche.</summary>
-    internal async Task<IReadOnlyList<Ablagefund>> AlleAsync(CancellationToken abbruch)
-    {
-        var baum = await BaumAsync(abbruch);
-        return (await db.Q<Datei>().Where(d => d.BeendetDurchId == null).Select(d => new { d.Id, d.Name, Wo = d.OrdnerId ?? d.EinheitId!.Value }).ToListAsync(abbruch))
-            .Where(d => baum.ContainsKey(d.Wo)).Select(d => new Ablagefund(d.Id, d.Name, Pfad(baum, baum[d.Wo]), d.Wo)).ToList();
-    }
-
     /// <summary>Jede Änderung läuft unter einer Sperre, damit Namen im Ordner eindeutig bleiben und kein Ordner verschwindet, in den gerade jemand ablegt.</summary>
     private async Task<NaechsteSchritte> AendernAsync(Func<Task<string>> aktion, CancellationToken abbruch)
     {
@@ -204,7 +198,7 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 
         var da = await In(k.Id).Where(d => d.BeendetDurchId == null).ToListAsync(abbruch);
         var vorgang = db.NeuerVorgang("Datei abgelegt", ausfuehrung, zeit);
-        var (neu, fassungen, gleich) = (0, 0, 0);
+        var (neu, fassungen, gleich, bytes) = (0, 0, 0, 0L);
         foreach (var g in geprueft)
         {
             var datei = da.FirstOrDefault(d => Gleich(d.Name, g.Name));
@@ -229,10 +223,13 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                 fassungen++;
             }
 
-            var version = new Dateiversion { DateiId = datei.Id, Nummer = nummer, Medientyp = g.Medientyp, Inhalt = g.Inhalt };
+            var version = new Dateiversion { DateiId = datei.Id, Nummer = nummer, Medientyp = g.Medientyp, Inhalt = g.Inhalt, Text = Dateitext.Lesen(g, pdf is null ? null : pdf.Lesen) };
             version.Durch(vorgang);
             db.Add(version);
+            bytes += g.Inhalt.Length;
         }
+
+        Ablageregeln.PasstHinein(await SpeicherAsync(abbruch), bytes);
 
         return string.Join(" ", new[]
         {
@@ -365,6 +362,10 @@ public sealed class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
         await db.SperrenAsync(Sperre, abbruch);
         var ids = await db.Q<Datei>().Where(d => d.BeendetDurch != null && d.BeendetDurch.Zeitpunkt <= grenze).Select(d => d.Id).ToListAsync(abbruch);
+        var linkgrenze = Heute.AddDays(-(await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Nachrichten);
+        var links = db.Q<Dateifreigabe>().Where(f => ids.Contains(f.DateiId) || f.GueltigBis < linkgrenze);
+        await db.Q<Freigabeabruf>().Where(a => links.Any(f => f.Id == a.DateifreigabeId)).ExecuteDeleteAsync(abbruch);
+        await links.ExecuteDeleteAsync(abbruch);
         if (ids.Count > 0)
         {
             await db.Q<Dateiversion>().Where(v => ids.Contains(v.DateiId)).ExecuteDeleteAsync(abbruch);

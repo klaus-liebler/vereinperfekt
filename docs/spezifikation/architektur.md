@@ -431,7 +431,9 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Abwesenheit` | Arbeitsdaten | Person, Gruppe (nur wenn die Leitung für ihre Gruppe einträgt), erster und letzter Tag, wer die Aufgaben sieht, ob Termine abzusagen sind (gilt auch für später angelegte); kein Grund. Beendet = „doch da“. `Rueckmeldung` und `Vertretungsanfrage` verweisen darauf, wenn sie daraus entstanden sind |
 | `Abwesenheitsreihe` | Ereignis (Unterzeile) | Wen das System nacheinander fragt, einmal je Abwesenheit; wer schon gefragt ist, steht nur in `Vertretungsanfrage` |
 | `Ordner`, `Datei` | Arbeitsdaten | Ablage; hängen entweder an der Einheit oder am Ordner darüber (Prüfbedingung). Der oberste Ordner ist die Einheit selbst, ohne Zeile. Beendete Datei = im Papierkorb |
-| `Dateiversion` | Ereignis | Unveränderlicher Inhalt je Fassung; Größe und neueste Nummer werden gerechnet |
+| `Dateiversion` | Ereignis | Unveränderlicher Inhalt je Fassung; Größe und neueste Nummer werden gerechnet. `Text` ist der beim Ablegen entnommene Suchtext |
+| `Dateifreigabe` | Arbeitsdaten | Link nach außen auf eine Datei, nur Hash des Codes, mit letztem Tag; beendet = widerrufen |
+| `Freigabeabruf` | Ereignis | Datei über den Link geöffnet, ohne Person |
 | `Umfrage`, `Umfragepunkt` | Arbeitsdaten | Frage an eine Einheit und ihre wählbaren Antworten (Text oder Termin, Prüfbedingung). Gefragte und Ergebnis werden gerechnet; nur bei anonymen Umfragen steht nach dem Ende die Zahl der Stimmen am Punkt. Höchstens ein festgelegter Termin je Umfrage |
 | `Umfrageantwort` | Arbeitsdaten | Ja, Vielleicht oder Nein eines Mitglieds zu einem Punkt, änderbar bis zur Frist; wer für ein Kind geantwortet hat, steht im Vorgang |
 | `Formular`, `Formularfeld` | Arbeitsdaten | Freies Formular an eine Einheit und seine Fragen; mit `Code` auch öffentlich. Fragen ändern sich nur ohne Antworten |

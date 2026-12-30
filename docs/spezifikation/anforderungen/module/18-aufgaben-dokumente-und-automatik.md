@@ -30,4 +30,11 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - Dateien aufgelöster Einheiten erreichen Vorstand und Geschäftsführung weiter.
 - Angenommen werden PDF, Bilder, Word, Excel, PowerPoint und OpenDocument ohne Makros, Text, Kalender, MP3 und MusicXML bis 20 MB. Fotos verlieren
   Aufnahmeort und Gerät.
+- **Suche** (30.12.2026) über alle lesbaren Ordner, auch in der Alles-Suche: Namen mit Tippfehlern, Inhalte wörtlich und nur in der neuesten Fassung. Durchsuchbar sind PDF mit Text,
+  Word, Excel, PowerPoint, OpenDocument, Textdateien, Kalender und MusicXML. Scans und Bilder nicht. Der Text wird beim Ablegen entnommen, höchstens 200.000 Zeichen.
+- **Link nach außen** (30.12.2026): Wer ablegen darf, gibt eine einzelne Datei frei, höchstens 90 Tage, Vorschlag 14. Gezeigt wird die neueste Fassung ohne Anmeldung (`/freigabe/…`).
+  Gespeichert ist nur der Hash des Codes. Widerruf, Papierkorb und ein Ordner nur für die Leitung schließen den Link sofort. Jeder Abruf zählt und steht im Protokoll;
+  Abrufe je Adresse sind begrenzt (WK-203). Abgelaufene Links löscht der Tageslauf nach der Frist für Nachrichten. Listen mit Personendaten nach außen ⚑ prüfen: Ein Hinweis rät ab, gesperrt ist es nicht.
+- **Speicherplatz** (30.12.2026): Grenze je Verein im Vereinsprofil, Vorgabe 5 GB, gerechnet samt früheren Fassungen und Papierkorb. Wer ablegen darf, sieht den Stand; ist die Ablage voll, wird
+  nichts mehr angenommen.
 - Inhalte von Dateien erfasst die Anonymisierung nicht ⚑ prüfen: Wer Listen mit Personendaten ablegt, löscht sie selbst.

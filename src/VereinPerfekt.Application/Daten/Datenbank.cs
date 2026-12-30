@@ -204,6 +204,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Ablage.Ordner>().ToTable(t => t.HasCheckConstraint("Ordner_Wo", "num_nonnulls(\"EinheitId\", \"UebergeordneterOrdnerId\") = 1"));
         builder.Entity<Domain.Ablage.Datei>().ToTable(t => t.HasCheckConstraint("Datei_Wo", "num_nonnulls(\"EinheitId\", \"OrdnerId\") = 1"));
         builder.Entity<Domain.Ablage.Dateiversion>().HasIndex(v => new { v.DateiId, v.Nummer }).IsUnique();
+        builder.Entity<Domain.Ablage.Dateifreigabe>().HasIndex(f => f.CodeHash).IsUnique();
         builder.Entity<Domain.Termine.Abwesenheitsreihe>().HasIndex(r => new { r.AbwesenheitId, r.PersonId }).IsUnique();
         builder.Entity<Domain.Termine.Besetzungsposten>().HasIndex(p => new { p.EinheitId, p.Name }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Termine.Besetzung>().HasIndex(b => new { b.BesetzungspostenId, b.PersonId, b.ProbenabschnittId }).IsUnique().HasAnnotation("Npgsql:NullsDistinct", false).HasFilter("\"BeendetDurchId\" IS NULL");

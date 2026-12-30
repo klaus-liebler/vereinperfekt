@@ -97,7 +97,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 - ✅ 30.12.2026 Umfragen: freie Formulare, auch öffentlich und zum Einbetten (FA-408); Leitung antwortet für Mitglieder ohne Zugang.
 - ✅ 30.12.2026 Rundschreiben: Ein Bild bleibt, solange eine Textvorlage es zeigt.
-- Ablage: Speicherplatz je Verein anzeigen und begrenzen, Inhalte durchsuchen, Freigabelinks nach außen.
+- ✅ 30.12.2026 Ablage: Speicherplatz je Verein anzeigen und begrenzen, Inhalte durchsuchen, Freigabelinks nach außen.
 - Repertoire: Vertrag aus der Ablage mit dem Aufführungsrecht verknüpfen; gespielte Titel der Hallenregie in der Musikfolge (Meldepflicht siehe E); Programmheft auf Papier.
 - Suche in Personenauswahl und Mitgliederliste mit Tippfehlern (FA-205); bei gleichen Namen Jahrgang oder Ort als Zusatz im Auswahlfeld zeigen.
 - Änderungsprotokoll: Leserecht für Abteilungsleitungen, nur ihre Personen; heute höchstens 2.000 Vorgänge auf der Seite.
@@ -187,7 +187,7 @@ Alles ⚑.
 
 - Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Unterschrift auf dem Bildschirm unter Protokollen (FA-1205), Rücktritt und Nachwahl (FA-1212), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen, darunter wie weit rückwirkend nachberechnet werden darf (FA-324, heute bis zum Beginn des Vorjahres).
 - Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
-  Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät.
+  Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät; Dateien mit Personendaten über Links nach außen (FA-1806).
 - Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop, auch bei Versand; Verjährung und Befristung von Gutscheinen (heute drei Jahre bis zum Jahresende); Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.
 - Auswärtsfahrten: Wortlaut der Einwilligungen in Mitfahrt und Übernachtung, ob ein Elternteil genügt, Haftung und Versicherung bei Fahrten im Privat-Pkw (UC-1004).
 - Fundbüro: Wertgrenze 10 € für die Abgabe an das städtische Fundbüro (§ 965 BGB, FA-2004), Spenden oder Entsorgen nach 90 Tagen, Fotos auf dem Monitor.

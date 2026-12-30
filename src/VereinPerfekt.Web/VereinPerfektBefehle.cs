@@ -141,6 +141,7 @@ public static class VereinPerfektBefehle
         .Ausnehmen("/zugang", "Zugangslink (Baustein aus coreperfect)")
         .Ausnehmen("/einrichtung", "Ersteinrichtung einer leeren Datenbank, nur mit Code aus dem Serverprotokoll")
         .Ausnehmen("/m", "Monitor öffnen: am Fernseher Turnier und Feld wählen, ohne Anmeldung (UC-901)")
+        .Ausnehmen("/freigabe", "Datei der Ablage über einen befristeten Link nach außen")
         .Ausnehmen("/formular", "Öffentliches Formular, nur mit dem Code aus Link oder QR-Code")
         .Ausnehmen("/teilhabe/alle", "Nur für Inklusionsbeauftragte, erreichbar über „Teilhabe“")
         .Ausnehmen("/nicht-gefunden", "Fehlerseite")

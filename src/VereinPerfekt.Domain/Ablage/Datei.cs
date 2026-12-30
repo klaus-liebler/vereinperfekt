@@ -41,4 +41,26 @@ public class Dateiversion : Ereignissatz
     public string Medientyp { get; set; } = string.Empty;
 
     public byte[] Inhalt { get; set; } = [];
+
+    /// <summary>Lesbarer Text für die Suche, beim Ablegen entnommen; leer bei Bildern, Scans und Ton.</summary>
+    public string? Text { get; set; }
+}
+
+/// <summary>Link nach außen auf genau eine Datei (FA-1806), widerrufen = beendet. Gespeichert ist nur der Hash des Codes; gezeigt wird immer die neueste Fassung.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Dateifreigabe : BeendbarerArbeitsdatensatz
+{
+    public Guid DateiId { get; set; }
+
+    public string CodeHash { get; set; } = string.Empty;
+
+    /// <summary>Letzter Tag.</summary>
+    public DateOnly GueltigBis { get; set; }
+}
+
+/// <summary>Jemand hat die Datei über den Link geöffnet; wann, steht im Vorgang, wer, weiß niemand.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Freigabeabruf : Ereignissatz
+{
+    public Guid DateifreigabeId { get; set; }
 }

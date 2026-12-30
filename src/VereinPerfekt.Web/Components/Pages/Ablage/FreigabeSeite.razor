@@ -1,0 +1,31 @@
+@page "/freigabe/{Code}"
+@layout LeeresLayout
+@attribute [AllowAnonymous]
+@using CorePerfect.Ablage
+@using VereinPerfekt.Application.Ablage
+@inject AblageDienst Dienst
+
+@* Datei über einen Link nach außen (FA-1806), ohne Anmeldung. Erst der Knopf öffnet sie, damit Vorschauen in Nachrichten nicht als Abruf zählen. *@
+<PageTitle>@(s?.Name ?? "Freigegebene Datei")</PageTitle>
+<HeadContent><meta name="robots" content="noindex" /></HeadContent>
+<div class="kartenkauf">
+    @if (s is not { } x)
+    {
+        <h1>Freigegebene Datei</h1>
+        <p class="hinweis" role="alert">Dieser Link gilt nicht (mehr). Bitte dort nachfragen, wo Sie ihn bekommen haben.</p>
+    }
+    else
+    {
+        <h1>@x.Name</h1>
+        <p class="einleitung">@x.Verein gibt Ihnen diese Datei frei (@Ablageregeln.Groesse(x.Groesse)). Der Link gilt bis @x.Bis.ToString("dd.MM.yyyy").</p>
+        <p><a class="knopf" href="freigabe/@Code/datei" rel="nofollow" data-enhance-nav="false">Datei öffnen</a></p>
+    }
+</div>
+
+@code {
+    private Freigabeseite? s;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    protected override async Task OnInitializedAsync() => s = await Dienst.FreigabeseiteAsync(Code);
+}

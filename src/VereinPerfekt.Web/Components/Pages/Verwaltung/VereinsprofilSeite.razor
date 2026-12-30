@@ -33,6 +33,7 @@
                 <dt>Gäste nach Mitgliedschaft fragen</dt><dd>ab dem @(profil.NachfragenAbBesuch). Besuch</dd>
                 <dt>Gutscheine gelten</dt><dd>@(profil.GutscheinJahre == 1 ? "ein Jahr" : $"{profil.GutscheinJahre} Jahre") bis zum Jahresende (⚑ Verjährung prüfen)</dd>
                 <dt>Fahrten im Privat-Pkw</dt><dd>@(profil.KilometersatzCent is { } km ? $"{km} Cent je Kilometer (⚑ steuerlich prüfen)" : "werden nicht erstattet")</dd>
+                <dt>Speicherplatz der Ablage</dt><dd>@CorePerfect.Ablage.Ablageregeln.Groesse(profil.AblageGrenzeMb * 1024L * 1024)</dd>
                 <dt>Nicht abgeholte Fundsachen</dt><dd>@Anzeige.Text(profil.Fundverbleib); über @VereinPerfekt.Domain.Finanzen.Geld.Text(profil.FundwertgrenzeCent) nur an das städtische Fundbüro (⚑ § 965 BGB prüfen)</dd>
                 <dt>Kaderdaten löschen</dt><dd>@profil.Fristen.Kaderdaten Tage nach dem Turnier</dd>
                 <dt>Fundsachen aufbewahren</dt><dd>@profil.Fristen.Fundsachen Tage, Wertsachen und Hilfsmittel @profil.Fristen.Wertsachen Tage</dd>
@@ -110,6 +111,7 @@
                 <label>Gäste nach einer Mitgliedschaft fragen, ab dem wievielten Besuch <input type="number" min="1" max="99" @bind="nachfragenAb" /></label>
                 <label>Gutscheine gelten so viele Jahre, jeweils bis zum Jahresende (⚑ Verjährung prüfen) <input type="number" min="1" max="10" @bind="gutscheinJahre" /></label>
                 <label>Erstattung je Kilometer im Privat-Pkw in Cent, leer = keine (üblich sind 30, ⚑ steuerlich prüfen) <input type="number" min="1" max="100" @bind="kilometersatz" /></label>
+                <label>Speicherplatz der Ablage in MB, samt früheren Versionen und Papierkorb <input type="number" min="100" max="1000000" @bind="ablageGrenze" /></label>
                 <label>Nicht abgeholte Fundsachen in der Regel
                     <select @bind="fundverbleib">@foreach (var w in VereinPerfekt.Domain.Fundbuero.Fundregeln.Wege) { <option value="@w">@Anzeige.Text(w)</option> }</select>
                 </label>
@@ -163,7 +165,7 @@
     private Bundesland? land;
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb, selbstantwortAb, nachfragenAb, gutscheinJahre;
     private decimal? fundwert;
-    private int? kilometersatz;
+    private int? kilometersatz, ablageGrenze;
     private VereinPerfekt.Domain.Fundbuero.Fundverbleib fundverbleib;
     private int fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel;
     private bool turniere;
@@ -201,6 +203,7 @@
         gutscheinJahre = profil.GutscheinJahre;
         (fundwert, fundverbleib, kilometersatz) = (profil.FundwertgrenzeCent / 100m, profil.Fundverbleib, profil.KilometersatzCent);
         turniere = profil.Turniere;
+        ablageGrenze = profil.AblageGrenzeMb;
         land = profil.Land;
         (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel) = profil.Fristen;
     }
@@ -252,7 +255,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), land, selbstantwortAb, nachfragenAb, gutscheinJahre, fundwert is { } fw ? (int)Math.Clamp(Math.Round(fw * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, fundverbleib, kilometersatz);
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, new(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), land, selbstantwortAb, nachfragenAb, gutscheinJahre, fundwert is { } fw ? (int)Math.Clamp(Math.Round(fw * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, fundverbleib, kilometersatz, ablageGrenze);
             await LadenAsync();
         }
         catch (FachlicherFehler f)

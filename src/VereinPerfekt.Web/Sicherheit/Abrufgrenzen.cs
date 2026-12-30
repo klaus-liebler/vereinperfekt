@@ -20,7 +20,7 @@ public static class Abrufgrenzen
         "/signin-oidc", "/Saml2",   // Rücksprung vom Identitätsdienst
         "/o",   // Mangel melden über den QR-Code
         "/m",   // kurze Monitor-Codes nicht durchprobieren lassen
-        AntragsSchnittstelle.Pfad, Kalenderdateien.Pfad, Laufdateien.Pfad, MollieAnbieter.Meldepfad, Einlassschnittstelle.Kartenpfad, Shopdateien.Pfad, Formularschnittstelle.Pfad,
+        AntragsSchnittstelle.Pfad, Kalenderdateien.Pfad, Laufdateien.Pfad, MollieAnbieter.Meldepfad, Einlassschnittstelle.Kartenpfad, Shopdateien.Pfad, Formularschnittstelle.Pfad, Ablagedateien.Freigabepfad,
     ];
 
     /// <summary>Geräte und Gäste vor Ort: Feld, Einlass, Startunterlagen, Vorverkaufsstelle, Medienpult, Monitor, Service, geheime Stimmen (<c>Sicherheit:RateLimitVorOrt</c>, Vorgabe 600).</summary>

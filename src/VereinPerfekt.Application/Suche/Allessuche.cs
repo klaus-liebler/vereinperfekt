@@ -146,7 +146,7 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         Suchart.Beschluss => (await beschluesse.LageAsync(abbruch: abbruch)).Beschluesse
             .Select(b => new Fund(b.Text, Reihe([Tag(b.Datum), b.Einheit, b.Vertraulich is null ? null : "vertraulich"]), $"beschluesse#beschluss-{b.Id}")).ToList(),
         Suchart.Ordnung => await OrdnungenAsync(text, suche, abbruch),
-        Suchart.Datei => (await ablage.AlleAsync(abbruch)).Select(d => new Fund(d.Name, d.Weg, $"ablage?ordner={d.OrdnerId}")).ToList(),
+        Suchart.Datei => (await ablage.SuchenAsync(text, abbruch))!.Select(d => new Fund(d.Name, Reihe([d.Pfad, d.Ausschnitt]), $"ablage?ordner={d.Ordner}", Sicher: d.Ausschnitt is null ? null : Math.Max(50, suche.Bewerten(d.Name)))).ToList(),
         Suchart.Umfrage => (await umfragen.UmfragenAsync(abbruch)).Zeilen.Select(u => new Fund(u.Titel, Reihe([u.Kreis, u.Beendet ? "beendet" : $"bis {Tag(u.Frist)}"]), $"umfragen/{u.Id}")).ToList(),
         Suchart.Aufgabe => await AufgabenAsync(abbruch),
         Suchart.Rechnung => (await zahlungen.ForderungenAsync(abbruch: abbruch))
