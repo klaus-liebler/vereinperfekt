@@ -66,6 +66,17 @@ async function turnier(p) {
 }
 
 const szenen = {
+  // Übersichtsseiten mit Menü „Termine und Ressourcen“; dazu das Feld, in dem der Verein seine Termine benennt (FA-235)
+  async menueseiten() {
+    const j = await seite('jonas.brinkmann', PC);
+    for (const [weg, name] of [['training/belegung', 'belegungsplan-desktop'], ['raeume', 'raeume-und-plaetze-desktop'], ['training/ferien', 'ferien-desktop'], ['verwaltung/meldefristen', 'meldefristen'],
+      ['mitglieder/gruppen', 'organigramm'], ['repertoire', 'repertoire-liste'], ['veranstaltungen', 'veranstaltungen-desktop'], ['verwaltung/organisationen', 'vereine-und-firmen']]) {
+      await geh(j, weg); await foto(j, name);
+    }
+    const u = await seite('ute.hoffmann'); await geh(u, 'verwaltung/vereinsprofil');
+    await u.getByRole('group', { name: 'Bezeichnung der regelmäßigen Termine' }).screenshot({ path: `${ordner}/vereinsprofil-bezeichnung-handy.png` }); bilder++;
+  },
+
   async uebersicht() {
     const j = await seite('jonas.brinkmann', PC);
     await geh(j, ''); await foto(j, 'heute');
