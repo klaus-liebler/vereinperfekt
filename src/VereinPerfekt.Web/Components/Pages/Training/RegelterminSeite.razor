@@ -1,4 +1,4 @@
-@page "/training/regeltermin/{Id:guid}"
+@page "/regeltermin/regeltermin/{Id:guid}"
 @attribute [Authorize]
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
@@ -8,7 +8,7 @@
 @inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 <PageTitle>Regeltermin ändern – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="@($"Regeltermin ändern{(zeile is null ? null : $": {zeile.Gruppe}")}")" Zurueck="training" ZurueckText="@termin.Ueberschrift" Unterzeile="Gilt ab dem gewählten Tag; einzelne Tage bitte am Termin verlegen oder absagen">
+<Seitenkopf Titel="@($"Regeltermin ändern{(zeile is null ? null : $": {zeile.Gruppe}")}")" Zurueck="regeltermin" ZurueckText="@termin.Ueberschrift" Unterzeile="Gilt ab dem gewählten Tag; einzelne Tage bitte am Termin verlegen oder absagen">
     @if (zeile is not null && schritte is null)
     {
         <Dialogfenster Knopf="Beenden" Titel="Regeltermin beenden">

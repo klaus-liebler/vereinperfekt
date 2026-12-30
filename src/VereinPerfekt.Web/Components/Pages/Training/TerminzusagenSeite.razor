@@ -1,4 +1,4 @@
-@page "/training/zusagen/{Id:guid}/{Termin}"
+@page "/regeltermin/zusagen/{Id:guid}/{Termin}"
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits Aktionsseite
@@ -9,7 +9,7 @@
 
 @* Antworten, Besetzungs- und Kaderprüfung zu einer Probe, einer Aufführung oder einem Spiel (UC-712, UC-716, FA-717 bis FA-721, FA-727, FA-728); nur für die Leitung. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="@Titel" Zurueck="@($"training/zusagen/{Id}")" ZurueckText="Alle Termine" Unterzeile="@(a is null ? null : $"{a.Ziel.Wann} · {a.Gruppe}")">
+<Seitenkopf Titel="@Titel" Zurueck="@($"regeltermin/zusagen/{Id}")" ZurueckText="Alle Termine" Unterzeile="@(a is null ? null : $"{a.Ziel.Wann} · {a.Gruppe}")">
     @if (a is { } k)
     {
         @if (k.Ziel.Link.Length > 0) { <a href="@k.Ziel.Link">Zum Termin</a> }
@@ -50,7 +50,7 @@
             </Aktionen>
             <ChildContent>
                 <p>@if (kader.Geprueft) { <span class="status @(kader.Vollstaendig ? "ok" : "offen")">@(kader.Vollstaendig ? kader.Stufe == Bedarfsstufe.Knapp ? "knapp" : "vollständig" : "unvollständig")</span> } @kader.Text(x.Ziel.Vorab).@(kader.Offen > 0 ? $" Noch offen: {kader.Offen}." : "")</p>
-                @if (!kader.Geprueft) { <p class="hinweis">Wie viele es braucht, ist noch nicht eingetragen. Für alle Spiele geht das unter <a href="training/zusagen/@Id#kaderzahl">Alle Termine</a>, für Positionen unter <a href="training/besetzung/@Id">Besetzung und Bedarf</a>.</p> }
+                @if (!kader.Geprueft) { <p class="hinweis">Wie viele es braucht, ist noch nicht eingetragen. Für alle Spiele geht das unter <a href="regeltermin/zusagen/@Id#kaderzahl">Alle Termine</a>, für Positionen unter <a href="regeltermin/besetzung/@Id">Besetzung und Bedarf</a>.</p> }
                 @if (x.EigeneKaderzahl) { <p class="fussnote">Für diesen Termin gilt eine eigene Zahl.</p> }
             </ChildContent>
         </Abschnitt>

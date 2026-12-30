@@ -316,7 +316,7 @@ public sealed class AntwortDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     }
 
     /// <summary>Seite der Leitung mit Antworten und Besetzung.</summary>
-    internal static string Seite(Einladungsziel ziel) => $"training/zusagen/{ziel.EinheitId}/{ziel.Schluesseltext}";
+    internal static string Seite(Einladungsziel ziel) => $"regeltermin/zusagen/{ziel.EinheitId}/{ziel.Schluesseltext}";
 
     private async Task<T> UnterSperreAsync<T>(Func<Task<T>> aktion, CancellationToken abbruch)
     {

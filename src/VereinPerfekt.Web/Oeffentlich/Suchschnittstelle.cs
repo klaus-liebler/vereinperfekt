@@ -18,7 +18,7 @@ public static class Suchschnittstelle
     private const int Ansichten = 4;
 
     /// <summary>Diese Ansicht heißt, wie der Verein seine regelmäßigen Termine nennt (FA-235).</summary>
-    private const string Regeltermine = "training";
+    private const string Regeltermine = "regeltermin";
 
     public static IEndpointRouteBuilder MapSuche(this IEndpointRouteBuilder app)
     {

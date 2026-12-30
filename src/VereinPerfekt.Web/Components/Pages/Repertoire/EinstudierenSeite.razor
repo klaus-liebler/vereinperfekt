@@ -13,7 +13,7 @@
 @* Wer in einer Gruppe welchen Teil übernimmt (UC-2705): Vorschlag über gleiche Namen, die Leitung ändert und bestätigt. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@Titel" Unterzeile="@(a?.Gruppe)" Zurueck="@($"repertoire/{Id}")" ZurueckText="@(a?.Werk.Titel ?? "Werk")">
-    @if (a is not null) { <a href="training/besetzung/@Gruppe">Besetzung der Gruppe</a> }
+    @if (a is not null) { <a href="regeltermin/besetzung/@Gruppe">Besetzung der Gruppe</a> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />

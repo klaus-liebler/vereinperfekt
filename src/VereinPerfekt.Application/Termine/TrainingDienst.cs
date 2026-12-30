@@ -82,7 +82,7 @@ internal static class Terminplanlader
         var zusatz = reserviert == 0 ? "" : $" {(reserviert == 1 ? "Eine Reservierung fällt" : $"{reserviert} Reservierungen fallen")} in diese Zeit; bitte aufheben, dann bekommen die Personen Bescheid.";
         return NaechsteSchritte.Mit((betroffen.Count == 0 ? $"„{zeitraum.Bezeichnung}“ ist eingetragen; kein Termin ist betroffen."
                 : $"„{zeitraum.Bezeichnung}“ ist eingetragen. Es fallen aus: {string.Join(", ", betroffen.GroupBy(v => v.EinheitId).Select(g => $"{gruppen.GetValueOrDefault(g.Key, "?")} ({g.Count()}×)"))}.") + zusatz,
-            new Folgeschritt("Gruppen informieren", "nachrichten", true), new Folgeschritt("Belegungsplan ansehen", "training/belegung"));
+            new Folgeschritt("Gruppen informieren", "nachrichten", true), new Folgeschritt("Belegungsplan ansehen", "regeltermin/belegung"));
     }
 
     public static async Task<NaechsteSchritte> AufhebenAsync(Datenbank db, Ausfallzeit zeitraum, Vorgang vorgang, CancellationToken abbruch)
@@ -261,7 +261,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             return r.Id;
         }, v => v.Schluessel.Id == r.Id, e.Ab, e.BisEinschliesslich, e.TrotzBelegung, async () => NaechsteSchritte.Mit(
             $"{await BezeichnungAsync(abbruch)} {e.Wochentag} {e.Beginn:HH:mm}–{e.Ende:HH:mm} Uhr gilt ab {e.Ab:dd.MM.yyyy}.",
-            new Folgeschritt("Gruppe informieren", "nachrichten", true), new Folgeschritt("Termine ansehen", $"training?gruppe={r.EinheitId}")), abbruch);
+            new Folgeschritt("Gruppe informieren", "nachrichten", true), new Folgeschritt("Termine ansehen", $"regeltermin?gruppe={r.EinheitId}")), abbruch);
     }
 
     /// <summary>Beendet den Regeltermin; am angegebenen Tag findet er schon nicht mehr statt.</summary>
@@ -337,7 +337,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         // Zusagen galten dem alten Zeitpunkt
         if ((alt.Datum != datum || alt.Beginn != beginn) && await db.Q<Einladung>().AnyAsync(e => e.GruppenterminId == id, abbruch))
         {
-            folge = folge with { Schritte = [new Folgeschritt("Neu fragen, wer kommt", $"training/zusagen/{alt.EinheitId}/{schluessel}", true), .. folge.Schritte] };
+            folge = folge with { Schritte = [new Folgeschritt("Neu fragen, wer kommt", $"regeltermin/zusagen/{alt.EinheitId}/{schluessel}", true), .. folge.Schritte] };
         }
 
         return folge with { Meldung = $"{folge.Meldung} {wer}" };
@@ -372,7 +372,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         return NaechsteSchritte.Mit($"Der Termin am {v.Datum:dd.MM.yyyy} fällt aus. {wer}",
-            new Folgeschritt("Ersatztermin anlegen", $"training/neu?gruppe={v.EinheitId}&art=zusatz", true), new Folgeschritt("Alle Termine", $"training?gruppe={v.EinheitId}"));
+            new Folgeschritt("Ersatztermin anlegen", $"regeltermin/neu?gruppe={v.EinheitId}&art=zusatz", true), new Folgeschritt("Alle Termine", $"regeltermin?gruppe={v.EinheitId}"));
     }
 
     /// <summary>Ein abgesagter Termin findet doch statt.</summary>
@@ -429,7 +429,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 : await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheit).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
             throw new FachlicherFehler("RAUM_BELEGT", $"Der Raum ist schon belegt: {wer} am {k.Von:dd.MM.yyyy}, {k.Von:HH:mm}–{k.Bis:HH:mm} Uhr"
                 + (konflikte.Count > 1 ? $" und {konflikte.Count - 1} weitere Male" : "") + ". Bitte anders planen oder „Raum teilen“ ankreuzen.",
-                abhilfe: new("Belegungsplan ansehen", $"training/belegung?ab={k.Von:yyyy-MM-dd}"));
+                abhilfe: new("Belegungsplan ansehen", $"regeltermin/belegung?ab={k.Von:yyyy-MM-dd}"));
         }
 
         if (transaktion is not null)

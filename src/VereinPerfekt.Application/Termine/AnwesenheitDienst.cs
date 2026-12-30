@@ -199,7 +199,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 
             if (letzte?.Antwort != antwort)
             {
-                await Selbstantworten.WechselMeldenAsync(db, postausgang, zeit, letzte, personId, ich, antwort, $"{await GruppeAsync(v.EinheitId, abbruch)}, {v.Datum:dd.MM.yyyy}, {v.Beginn:HH:mm} Uhr", $"training/termin/{schluessel}", abbruch);
+                await Selbstantworten.WechselMeldenAsync(db, postausgang, zeit, letzte, personId, ich, antwort, $"{await GruppeAsync(v.EinheitId, abbruch)}, {v.Datum:dd.MM.yyyy}, {v.Beginn:HH:mm} Uhr", $"regeltermin/termin/{schluessel}", abbruch);
             }
 
             await db.SaveChangesAsync(abbruch);
@@ -211,7 +211,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         }
 
         return NaechsteSchritte.Mit($"{name} ist für {v.Datum:dd.MM.yyyy} {(antwort == Antwort.Absage ? "abgemeldet" : "dabei")}.",
-            new Folgeschritt("Zum Termin", $"training/termin/{schluessel}"), new Folgeschritt("Nächste Termine", "/", true));
+            new Folgeschritt("Zum Termin", $"regeltermin/termin/{schluessel}"), new Folgeschritt("Nächste Termine", "/", true));
     }
 
     /// <summary>Was eine neue Absage auslöst, gleich auf welchem Weg sie kam: Zweitbesetzung fragen (FA-705), kurzfristig die Leitung benachrichtigen. Speichert nicht.</summary>
@@ -234,7 +234,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var vorgang = Vorgang.Neu("Kurzfristige Abmeldung gemeldet", zeit.GetUtcNow(), Kanal.Automatik, regel: "Abmeldung weniger als 24 Stunden vor Beginn");
         db.Add(vorgang);
         await postausgang.PushEinstellenAsync(vorgang, an, "Kurzfristige Abmeldung", $"{await GruppeAsync(v.EinheitId, abbruch)}, {v.Datum:dd.MM.} {v.Beginn:HH:mm} Uhr: Jemand kommt nicht.",
-            $"training/termin/{v.Schluessel}", "Abmeldung", abbruch);
+            $"regeltermin/termin/{v.Schluessel}", "Abmeldung", abbruch);
     }
 
     private Freigabe AntwortenMoeglich(Terminvorkommen v) =>
@@ -297,7 +297,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var abgerechnet = vorgang.IsValueCreated && await Finanzen.Terminabrechnung.AbgerechnetAsync(db, v.EinheitId, v.Datum, abbruch)
             ? $" Achtung: Das {Finanzen.Terminabrechnung.Quartal(v.Datum).Text} ist für diese Gruppe schon abgerechnet. Soll sich ein Beitrag ändern, bitte die Kasse informieren." : string.Empty;
         return NaechsteSchritte.Mit(vorgang.IsValueCreated ? $"Anwesenheit gespeichert: {da} aus der Gruppe waren da.{abgerechnet}" : "Die Anwesenheit war schon so eingetragen; nichts geändert.",
-            new Folgeschritt("Übersicht der Gruppe", $"training/gruppe/{v.EinheitId}", true), new Folgeschritt("Nächste Termine", "training"));
+            new Folgeschritt("Übersicht der Gruppe", $"regeltermin/gruppe/{v.EinheitId}", true), new Folgeschritt("Nächste Termine", "regeltermin"));
     }
 
     /// <summary>Die Liste eines Termins fürs Gerät, schon in der Woche davor.</summary>

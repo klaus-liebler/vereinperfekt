@@ -1,4 +1,4 @@
-@page "/training/belegung"
+@page "/regeltermin/belegung"
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits Kalenderseite
@@ -8,7 +8,7 @@
 @* Belegungsplan (UC-706): Raum × Tag oder Kalender; nur Gruppe, Zeit und Raum, den Zweck einer Reservierung nur für Berechtigte. *@
 <PageTitle>Belegungsplan – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Belegungsplan" Zurueck="raeume" ZurueckText="Räume und Plätze" Unterzeile="@($"{Kalendersicht.Titel(Ansicht, Tag)}{(gewaehlt is null ? "" : $", {gewaehlt.Pfad}")}")">
-    @if (gewaehlt is not null) { <a href="training/belegung">Alle Räume</a> }
+    @if (gewaehlt is not null) { <a href="regeltermin/belegung">Alle Räume</a> }
     <button type="button" class="leise" data-drucken>Drucken</button>
     <a class="knopf" href="@Reservieren(null)">+ Raum reservieren</a>
 </Seitenkopf>
@@ -36,7 +36,7 @@
     @if (p.OhneRaum.Count > 0)
     {
         <Abschnitt Titel="Noch ohne Raum">
-            <ul>@foreach (var (t, gruppe) in p.OhneRaum) { <li @key="t.Schluessel"><a href="@($"training/termin/{t.Schluessel}")">@gruppe</a>, @t.Datum.ToString("dddd, d. MMMM"), @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr</li> }</ul>
+            <ul>@foreach (var (t, gruppe) in p.OhneRaum) { <li @key="t.Schluessel"><a href="@($"regeltermin/termin/{t.Schluessel}")">@gruppe</a>, @t.Datum.ToString("dddd, d. MMMM"), @t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm") Uhr</li> }</ul>
         </Abschnitt>
     }
 }

@@ -12,7 +12,7 @@
 @* Räume mit Teilflächen, Barrierefreiheit und Sperren (FA-701). Ferien stehen beim Training (Klaus, 21.12.2026). *@
 <PageTitle>Räume und Plätze – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="Räume und Plätze">
-    <a href="training/belegung">Belegungsplan</a>
+    <a href="regeltermin/belegung">Belegungsplan</a>
     <a href="raeume/reservieren">Raum reservieren</a>
     @if (pflegen)
     {
@@ -37,7 +37,7 @@
         <Spalte Titel="Anschrift" Wert="r => r.Adresse" Breit Filterbar="false" Context="r"><span class="coreperfect-einzeilig" title="@r.Adresse">@r.Adresse</span><Kurzliste Eintraege="r.Hinweise" Beschriftung="@($"Hinweise: {r.Name}")" Context="h"><small title="@h">@h</small></Kurzliste></Spalte>
         <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">
             <Aktionsmenue Beschriftung="@($"Aktionen für {r.Pfad}")">
-                <a href="training/belegung?raum=@r.Id">Belegung</a>
+                <a href="regeltermin/belegung?raum=@r.Id">Belegung</a>
                 <a href="raeume/reservieren?raum=@r.Id">Reservieren</a>
                 @if (pflegen)
                 {

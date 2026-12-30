@@ -162,7 +162,7 @@ internal static class Einladungsziele
             var raum = v.RaumId is { } r ? raeume.GetValueOrDefault(r) : null;
             return new Einladungsziel(Zielart.Probe, v.Abweichung?.Id, v.EinheitId, gruppen.GetValueOrDefault(v.EinheitId, "?"), v.Schluessel, v.Schluessel.Kennung, titel, v.Datum, v.Beginn, v.Ende,
                 raum is null ? "" : raum.Adresse is { } ort ? $"{raum.Pfad}, {ort}" : raum.Pfad, raum?.Barrierefreiheit, v.Abweichung is { } a ? inhalt[a.Id].ToList() : [], v.Ausfall,
-                $"training/termin/{v.Schluessel}");
+                $"regeltermin/termin/{v.Schluessel}");
         }).ToList();
     }
 

@@ -25,7 +25,7 @@
     {
         @if (a.Leitend)
         {
-            <a class="@(a.EingeladenAm is null ? "knopf" : null)" href="@($"training/zusagen/{a.Ziel.EinheitId}/{a.Ziel.Schluesseltext}")">@(a.EingeladenAm is null ? a.Ziel.Vorab ? "Mannschaft fragen" : "Mannschaft einladen" : "Einladung und Kaderprüfung")</a>
+            <a class="@(a.EingeladenAm is null ? "knopf" : null)" href="@($"regeltermin/zusagen/{a.Ziel.EinheitId}/{a.Ziel.Schluesseltext}")">@(a.EingeladenAm is null ? a.Ziel.Vorab ? "Mannschaft fragen" : "Mannschaft einladen" : "Einladung und Kaderprüfung")</a>
         }
         @if (a.Leitend && dateien.Count < Ausschreibung.Hoechstzahl)
         {

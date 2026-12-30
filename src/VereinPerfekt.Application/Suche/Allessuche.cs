@@ -133,7 +133,7 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         Suchart.Person => (await mitglieder.ListeAsync(Heute, abbruch: abbruch))
             .Select(m => new Fund(m.Anzeigename, Reihe([m.Nummer is { } nr ? $"Nr. {nr}" : null, .. m.Einheiten]), $"personen/{m.PersonId}", m.Sortiername)).ToList(),
         Suchart.Gruppe => (await mitglieder.EinheitenAsync(Heute, abbruch)).Where(e => e.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble)
-            .Select(e => new Fund(e.Name, Anzeige.Text(e.Art), $"training?gruppe={e.EinheitId}")).ToList(),
+            .Select(e => new Fund(e.Name, Anzeige.Text(e.Art), $"regeltermin?gruppe={e.EinheitId}")).ToList(),
         Suchart.Termin => (await heute.TermineAsync(ich, Heute, Heute.AddDays(Terminvorschau), abbruch)).Where(t => t.Art is Terminart.Training or Terminart.Schicht)
             .OrderBy(t => t.Datum).ThenBy(t => t.Beginn).DistinctBy(t => (t.Art, t.Titel, t.Mannschaft))   // vom wöchentlichen Training nur das nächste
             .Select(t => new Fund(t.Titel, Reihe([t.Mannschaft, Tag(t.Datum), t.Ort]), t.Link)).ToList(),

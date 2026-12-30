@@ -14,7 +14,7 @@
 <Seitenkopf Titel="@(a?.Raum.Pfad ?? "Raum")" Zurueck="raeume" ZurueckText="Räume und Plätze" Unterzeile="@(a is null ? null : Anzeige.Text(a.Raum.Eigene.Art))">
     @if (a is not null)
     {
-        <a href="training/belegung?raum=@Id">Belegungsplan</a>
+        <a href="regeltermin/belegung?raum=@Id">Belegungsplan</a>
         @if (a.Pflegen.Erlaubt) { <a href="raeume/etiketten?raum=@Id">Etikett drucken</a> }
         <a href="raeume/reservieren?raum=@Id">Reservieren</a>
         @if (a.Pflegen.Erlaubt)

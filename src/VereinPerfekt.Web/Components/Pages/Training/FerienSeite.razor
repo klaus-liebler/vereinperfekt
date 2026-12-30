@@ -1,4 +1,4 @@
-@page "/training/ferien"
+@page "/regeltermin/ferien"
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits Aktionsseite
@@ -10,7 +10,7 @@
 
 @* Ferien der Gruppen (FA-702): von Hand eintragen oder Schulferien aus einer Kalenderdatei hochladen, Vorschau, übernehmen. *@
 <PageTitle>Ferien – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Ferien" Zurueck="training" ZurueckText="@termin.Ueberschrift" Unterzeile="Regeltermine fallen aus, außer denen mit „auch in den Ferien“">
+<Seitenkopf Titel="Ferien" Zurueck="regeltermin" ZurueckText="@termin.Ueberschrift" Unterzeile="Regeltermine fallen aus, außer denen mit „auch in den Ferien“">
     @if (einheiten.Count > 0)
     {
         <Dialogfenster Knopf="Kalenderdatei hochladen" Titel="Schulferien aus Kalenderdatei">

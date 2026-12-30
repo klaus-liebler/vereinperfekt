@@ -70,7 +70,7 @@
                 if (s) { s.scrollIntoView({ block: 'center' }); }
             });
             const mitNetz = neu('p', '', abschnitt);
-            neu('a', 'Termin öffnen (mit Netz)', mitNetz, { href: 'training/termin/' + p.schluessel });
+            neu('a', 'Termin öffnen (mit Netz)', mitNetz, { href: 'regeltermin/termin/' + p.schluessel });
         });
     }
 
@@ -108,12 +108,12 @@
         const k = t.paket.schluessel, abschicken = JSON.stringify(t.eintraege);
         let a, antwort;
         try {
-            a = await fetch(new URL('training/termin/' + k + '/nachtragen', basis), { method: 'POST', body: inhalt, redirect: 'error', signal: AbortSignal.timeout(15000) });
+            a = await fetch(new URL('regeltermin/termin/' + k + '/nachtragen', basis), { method: 'POST', body: inhalt, redirect: 'error', signal: AbortSignal.timeout(15000) });
             antwort = await a.json();
         } catch { return; }   // kein Netz: beim nächsten Mal
         if (a.ok) {
             aendern(function (d) { if (d[k] && JSON.stringify(d[k].eintraege) === abschicken) { delete d[k]; } });
-            melden(t.paket.titel + ', ohne Netz erfasst: ' + antwort.text, location.pathname.endsWith('/training/termin/' + k) ? [['Seite neu laden', function () { location.reload(); }]] : []);
+            melden(t.paket.titel + ', ohne Netz erfasst: ' + antwort.text, location.pathname.endsWith('/regeltermin/termin/' + k) ? [['Seite neu laden', function () { location.reload(); }]] : []);
             return;
         }
         const knoepfe = [['Eingabe verwerfen', function () { if (confirm('Die ohne Netz erfasste Anwesenheit löschen?')) { aendern(function (d) { delete d[k]; }); melden(); } }]];

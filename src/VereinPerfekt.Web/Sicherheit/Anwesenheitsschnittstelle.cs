@@ -17,11 +17,11 @@ public static class Anwesenheitsschnittstelle
 
     public static IEndpointRouteBuilder MapAnwesenheit(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/training/termin/{schluessel}/mitnehmen", (string schluessel, AnwesenheitDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+        app.MapPost("/regeltermin/termin/{schluessel}/mitnehmen", (string schluessel, AnwesenheitDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, "Anwesenheitsliste für ohne Netz", async () =>
                 Results.File(JsonSerializer.SerializeToUtf8Bytes(await dienst.MitnehmenAsync(Lesen(schluessel), kontext.RequestAborted), Json), "application/json"))).RequireAuthorization();
 
-        app.MapPost("/training/termin/{schluessel}/nachtragen", async (string schluessel, AnwesenheitDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+        app.MapPost("/regeltermin/termin/{schluessel}/nachtragen", async (string schluessel, AnwesenheitDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             await TeilhabeDateien.AntwortenAsync(schutz, kontext, null, async () =>
             {
                 var formular = await kontext.Request.ReadFormAsync(kontext.RequestAborted);

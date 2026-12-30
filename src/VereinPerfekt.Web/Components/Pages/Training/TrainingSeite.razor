@@ -1,4 +1,4 @@
-@page "/training"
+@page "/regeltermin"
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits Kalenderseite
@@ -10,8 +10,8 @@
 @* Termine und Regeltermine der Gruppen (UC-701, FA-702). *@
 <PageTitle>@termin.Ueberschrift – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@termin.Ueberschrift" Unterzeile="@(a is null ? null : nurEine is { } g ? g : alle ? "alle Gruppen" : "meine Gruppen")">
-    <a href="training/belegung">Belegungsplan</a>
-    <a href="training/ferien">Ferien</a>
+    <a href="regeltermin/belegung">Belegungsplan</a>
+    <a href="regeltermin/ferien">Ferien</a>
     @if (planbar)
     {
         <a href="@Neu("zusatz")">+ Zusatztermin</a>
@@ -28,11 +28,11 @@
         </Filterzusatz>
         <Kalenderansicht Context="treffer">
             <Kalender Bezeichnung="Termine der Gruppen" Ansicht="Ansicht" Tag="Tag" Heute="Heute" Gewaehlt="Waehlen" Hintergrund="@(t => x.Termine.FirstOrDefault(z => z.Datum == t)?.Feiertag is { } f ? new Tagesgrund(f) : null)"
-                      Eintraege="@(treffer.Select(t => new Kalenderposten(t.Schluessel.ToString(), t.Datum.ToDateTime(t.Beginn), t.Datum.AddDays(t.Ende < t.Beginn ? 1 : 0).ToDateTime(t.Ende), t.Gruppe, $"training/termin/{t.Schluessel}", Zusatz(t), t.FaelltAus ? Belegungsart.Ausfall : Belegungsart.Termin)).ToList())"
+                      Eintraege="@(treffer.Select(t => new Kalenderposten(t.Schluessel.ToString(), t.Datum.ToDateTime(t.Beginn), t.Datum.AddDays(t.Ende < t.Beginn ? 1 : 0).ToDateTime(t.Ende), t.Gruppe, $"regeltermin/termin/{t.Schluessel}", Zusatz(t), t.FaelltAus ? Belegungsart.Ausfall : Belegungsart.Termin)).ToList())"
                       Leer="@(alle || nurEine is not null ? null : "Kein Termin in Ihren Gruppen. „Alle Gruppen zeigen“ blendet die übrigen ein.")" />
         </Kalenderansicht>
         <Spalten>
-            <Spalte Titel="Gruppe" Wert="t => t.Gruppe" Haupt Filterbar Context="t"><a href="@($"training/termin/{t.Schluessel}")">@t.Gruppe</a></Spalte>
+            <Spalte Titel="Gruppe" Wert="t => t.Gruppe" Haupt Filterbar Context="t"><a href="@($"regeltermin/termin/{t.Schluessel}")">@t.Gruppe</a></Spalte>
             <Spalte Titel="Datum" Wert="t => t.Datum" Filterbar="false" Context="t">@t.Datum.ToString("ddd, dd.MM.yyyy")</Spalte>
             <Spalte Titel="Uhrzeit" Wert="t => t.Beginn" Filterbar="false" Context="t">@t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm")</Spalte>
             <Spalte Titel="Raum" Wert="t => t.Raum?.Pfad" Filterbar />
@@ -55,9 +55,9 @@
                     @if (r.DarfAendern)
                     {
                         <Aktionsmenue Beschriftung="@($"Aktionen für {r.Gruppe}, {r.Angaben.Wochentag}")">
-                            <a href="@($"training/regeltermin/{r.Id}")">Ändern oder beenden</a>
-                            <a href="@($"training/zusagen/{r.EinheitId}")">Einladen und Zusagen</a>
-                            <a href="@($"training/gruppe/{r.EinheitId}")">Anwesenheit</a>
+                            <a href="@($"regeltermin/regeltermin/{r.Id}")">Ändern oder beenden</a>
+                            <a href="@($"regeltermin/zusagen/{r.EinheitId}")">Einladen und Zusagen</a>
+                            <a href="@($"regeltermin/gruppe/{r.EinheitId}")">Anwesenheit</a>
                         </Aktionsmenue>
                     }
                 </Spalte>
@@ -89,7 +89,7 @@
 
     private void AlleSetzen(bool an) => Navigation.NavigateTo(Navigation.GetUriWithQueryParameters(new Dictionary<string, object?> { ["alle"] = an ? "1" : null, ["gruppe"] = null }), replace: true);
 
-    private string Neu(string art) => $"training/neu?art={art}" + (a?.Gruppe is { } g ? $"&gruppe={g}" : "");
+    private string Neu(string art) => $"regeltermin/neu?art={art}" + (a?.Gruppe is { } g ? $"&gruppe={g}" : "");
 
     private static string Stand(Trainingszeile t) => t.FaelltAus ? "fällt aus" : t.Verlegt ? "geändert" : "wie geplant";
 

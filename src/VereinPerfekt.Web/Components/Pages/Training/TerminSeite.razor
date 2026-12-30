@@ -1,4 +1,4 @@
-@page "/training/termin/{Schluessel}"
+@page "/regeltermin/termin/{Schluessel}"
 @attribute [Authorize]
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
@@ -12,10 +12,10 @@
 
 @* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="@Titel" Zurueck="training" ZurueckText="@termin.Ueberschrift" Unterzeile="@(ansicht is null ? null : ansicht.Termin.Datum.ToString("dddd, d. MMMM yyyy", Kultur))">
+<Seitenkopf Titel="@Titel" Zurueck="regeltermin" ZurueckText="@termin.Ueberschrift" Unterzeile="@(ansicht is null ? null : ansicht.Termin.Datum.ToString("dddd, d. MMMM yyyy", Kultur))">
     @if (ansicht is { Aendern.Erlaubt: true, Termin: { } t })
     {
-        @if (probe is { } p) { <a href="@($"training/zusagen/{p.EinheitId}/{t.Schluessel}")">Zusagen und Besetzung</a> }
+        @if (probe is { } p) { <a href="@($"regeltermin/zusagen/{p.EinheitId}/{t.Schluessel}")">Zusagen und Besetzung</a> }
         @if (t.FaelltAus)
         {
             <Dialogfenster Knopf="Findet doch statt" Klasse="knopf" Offen="@(fehler is not null && Aktion == "statt")">

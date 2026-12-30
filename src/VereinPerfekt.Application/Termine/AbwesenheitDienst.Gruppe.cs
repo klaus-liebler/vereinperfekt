@@ -87,7 +87,7 @@ public sealed partial class AbwesenheitDienst
         }
 
         return NaechsteSchritte.Mit($"{name} ist vom {von:dd.MM.} bis {bis:dd.MM.yyyy} abgemeldet"
-            + (abgesagt switch { 0 => "; zurzeit steht kein weiterer Termin an.", 1 => ": 1 Termin.", _ => $": {abgesagt} Termine." }), new Folgeschritt("Termine der Gruppe", $"training?gruppe={einheit}"));
+            + (abgesagt switch { 0 => "; zurzeit steht kein weiterer Termin an.", 1 => ": 1 Termin.", _ => $": {abgesagt} Termine." }), new Folgeschritt("Termine der Gruppe", $"regeltermin?gruppe={einheit}"));
     }
 
     /// <summary>Sagt die Termine der einen Gruppe ab, wo es noch keine Absage gibt. Schon selbst Beantwortetes (<paramref name="beantwortet"/>) bleibt.</summary>

@@ -60,10 +60,10 @@ internal static class Vertretungen
     {
         foreach (var (person, mail) in await post.MailadressenAsync(personen, abbruch))
         {
-            post.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"{text}\n\nZum Termin in VereinPerfekt: training/termin/{termin}", "Vertretung");
+            post.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"{text}\n\nZum Termin in VereinPerfekt: regeltermin/termin/{termin}", "Vertretung");
         }
 
-        await post.PushEinstellenAsync(vorgang, personen, betreff, kurz, $"training/termin/{termin}", "Vertretung", abbruch);
+        await post.PushEinstellenAsync(vorgang, personen, betreff, kurz, $"regeltermin/termin/{termin}", "Vertretung", abbruch);
     }
 }
 

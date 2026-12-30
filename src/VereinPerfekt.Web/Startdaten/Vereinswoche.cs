@@ -310,7 +310,7 @@ public static class Vereinswoche
 
     private static async Task MontagAsync(Lauf l)
     {
-        l.Ziele["team-dienstag"] = $"/training/termin/{await l.TerminAsync("Inklusionsteam Fußball", Samstag.AddDays(3))}";
+        l.Ziele["team-dienstag"] = $"/regeltermin/termin/{await l.TerminAsync("Inklusionsteam Fußball", Samstag.AddDays(3))}";
         await l.SchrittAsync("Wasserschaden: Sporthalle gesperrt", () => l.AlsAsync(Jonas, async sp =>
         {
             var d = sp.GetRequiredService<RaumDienst>();

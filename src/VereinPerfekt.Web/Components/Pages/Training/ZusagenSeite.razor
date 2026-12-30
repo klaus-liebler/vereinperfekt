@@ -1,4 +1,4 @@
-@page "/training/zusagen/{Id:guid}"
+@page "/regeltermin/zusagen/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits Aktionsseite
@@ -10,8 +10,8 @@
 
 @* Einladen zu Proben, Aufführungen und Spielen, Besetzung und Kader über mehrere Termine (UC-710, UC-716, FA-719, FA-728); nur für die Leitung. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe">
-    @if (a is not null) { <a href="training/besetzung/@Id">Besetzung und Bedarf</a> }
+<Seitenkopf Titel="@Titel" Zurueck="@($"regeltermin?gruppe={Id}")" ZurueckText="Termine der Gruppe">
+    @if (a is not null) { <a href="regeltermin/besetzung/@Id">Besetzung und Bedarf</a> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
@@ -64,7 +64,7 @@
                 </Dialogfenster>
             </Aktionen>
             <ChildContent>
-                <p>@(x.Mindestzahl is { } m ? $"Für ein Spiel braucht es mindestens {m}{(x.Wunschzahl is { } w ? $", gewünscht sind {w}" : "")}." : "Wie viele es für ein Spiel braucht, ist noch nicht eingetragen.") Gezählt wird bei Spielen nur, wer zusagt. Wie viele es je Position braucht, steht unter <a href="training/besetzung/@Id">Besetzung und Bedarf</a>.</p>
+                <p>@(x.Mindestzahl is { } m ? $"Für ein Spiel braucht es mindestens {m}{(x.Wunschzahl is { } w ? $", gewünscht sind {w}" : "")}." : "Wie viele es für ein Spiel braucht, ist noch nicht eingetragen.") Gezählt wird bei Spielen nur, wer zusagt. Wie viele es je Position braucht, steht unter <a href="regeltermin/besetzung/@Id">Besetzung und Bedarf</a>.</p>
             </ChildContent>
         </Abschnitt>
     }
@@ -137,7 +137,7 @@
         }
     }
 
-    private string Link(Zusagenzeile z) => $"training/zusagen/{Id}/{z.Ziel.Schluesseltext}";
+    private string Link(Zusagenzeile z) => $"regeltermin/zusagen/{Id}/{z.Ziel.Schluesseltext}";
 
     private static string Stand(Zusagenzeile z) => z.AntwortBis is { } b ? $"{(z.Ziel.Vorab ? "gefragt" : "eingeladen")}, Antwort bis {b:dd.MM.}" : z.Ziel.Vorab ? "noch nicht gefragt" : "noch nicht eingeladen";
 

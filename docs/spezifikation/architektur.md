@@ -710,7 +710,7 @@ Die Anwendung erfüllt dafür den Vertrag des Kits:
 
 | Baustein | Zweck |
 |---|---|
-| `PathBase` | Betrieb unter einem Pfad. Verweise sind relativ zu `<base>`, Umleitungen beginnen mit `~/`; Skripte und Offline-Seiten nennen nie einen Pfad ab `/` |
+| `PathBase` | Betrieb unter einem Pfad. Verweise sind relativ zu `<base>`, Umleitungen beginnen mit `~/`; Skripte und Offline-Seiten nennen nie einen Pfad ab `/`. Umbenannte Seiten stehen in `AlteAdressen`: GET leitet mit 308 weiter, schreibende Aufrufe offener Seiten werden ohne Umleitung bedient |
 | `Proxy:Netze` | nur aus diesen Netzen gelten X-Forwarded-For und X-Forwarded-Proto (Rate-Limit, Cookies) |
 | `/gesund` | 200, sobald die Datenbank erreichbar ist |
 | `--datenbankstand` | sagt vor dem Ausrollen, was ein Start mit der Datenbank täte, und ändert nichts |

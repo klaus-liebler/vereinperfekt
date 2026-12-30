@@ -98,13 +98,13 @@
             }
             @if (a.Mitnehmen.Erlaubt)
             {
-                <form method="post" action="@($"training/termin/{Schluessel}/mitnehmen")">
+                <form method="post" action="@($"regeltermin/termin/{Schluessel}/mitnehmen")">
                     <AntiforgeryToken />
                     <p><button type="button" class="leise" data-anwesenheit-mitnehmen>Liste für ohne Netz mitnehmen</button> <span role="status" data-anwesenheit-status></span></p>
                     <p class="fussnote">Für Hallen ohne Empfang: Die Namen liegen dann bis zu @AnwesenheitDienst.Mitnahmetage Tage nach dem Termin auf diesem Gerät. Bitte nicht auf fremden Geräten.</p>
                 </form>
             }
-            <p><a href="training/gruppe/@a.EinheitId">Übersicht der Gruppe, Abmelden oder Zusagen einstellen</a></p>
+            <p><a href="regeltermin/gruppe/@a.EinheitId">Übersicht der Gruppe, Abmelden oder Zusagen einstellen</a></p>
         </section>
     }
 }

@@ -161,7 +161,7 @@ public sealed partial class VertretungDienst
             var hier = v.Abweichung is { } g ? anfragen[g.Id].ToList() : [];
             var zusage = hier.FirstOrDefault(a => a.Antwort == Antwort.Zusage);
             var offen = hier.Where(a => a.Antwort is null).Select(a => namen.GetValueOrDefault(a.PersonId, "?")).ToList();
-            ergebnis.Add(new(await WannAsync(v, abbruch), $"training/termin/{v.Schluessel}",
+            ergebnis.Add(new(await WannAsync(v, abbruch), $"regeltermin/termin/{v.Schluessel}",
                 zusage is not null ? Kettenstand.Gefunden : offen.Count > 0 ? Kettenstand.Wartet : Kettenstand.Erschoepft,
                 zusage is not null ? namen.GetValueOrDefault(zusage.PersonId) : offen.Count > 0 ? string.Join(", ", offen) : null));
         }
@@ -186,7 +186,7 @@ public sealed partial class VertretungDienst
                 if ((await ZustaendigeAsync(db, v.EinheitId, leitungen[v.Abweichung!.Id], heute, abbruch)).Contains(ich))
                 {
                     var name = await db.Gueltig<Einheitsangaben>(heute).Where(e => e.EinheitId == v.EinheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
-                    ergebnis.Add(new($"Noch keine Vertretung: {name}, {v.Datum:dd.MM.} {v.Beginn:HH:mm} Uhr", $"training/termin/{v.Schluessel}"));
+                    ergebnis.Add(new($"Noch keine Vertretung: {name}, {v.Datum:dd.MM.} {v.Beginn:HH:mm} Uhr", $"regeltermin/termin/{v.Schluessel}"));
                 }
             }
         }

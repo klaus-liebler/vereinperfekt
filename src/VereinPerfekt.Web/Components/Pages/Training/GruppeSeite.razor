@@ -1,4 +1,4 @@
-@page "/training/gruppe/{Id:guid}"
+@page "/regeltermin/gruppe/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits Aktionsseite
@@ -11,8 +11,8 @@
 
 @* Anwesenheit einer Gruppe, nur für die Leitung (FA-703, FA-707): alphabetisch, keine Rangfolge. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe" Unterzeile="@(a is null ? null : $"{a.Termine} {(a.Termine == 1 ? "Termin" : "Termine")} mit eingetragener Anwesenheit; das sieht nur die Leitung")">
-    @if (a is not null) { <a href="training/zusagen/@Id">Einladen und Zusagen</a> <a href="training/besetzung/@Id">Besetzung und @termin.Plan</a> }
+<Seitenkopf Titel="@Titel" Zurueck="@($"regeltermin?gruppe={Id}")" ZurueckText="Termine der Gruppe" Unterzeile="@(a is null ? null : $"{a.Termine} {(a.Termine == 1 ? "Termin" : "Termine")} mit eingetragener Anwesenheit; das sieht nur die Leitung")">
+    @if (a is not null) { <a href="regeltermin/zusagen/@Id">Einladen und Zusagen</a> <a href="regeltermin/besetzung/@Id">Besetzung und @termin.Plan</a> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
@@ -24,7 +24,7 @@
         <Abschnitt Titel="Noch nicht eingetragen" Kennung="offen">
             <Datentabelle Bezeichnung="Termine ohne Anwesenheit" Zeilen="x.Offen" Kennung="o">
                 <Spalten>
-                    <Spalte Titel="Termin" Wert="o => o.Datum" Context="o"><a href="@($"training/termin/{o.Schluessel}")">@o.Datum.ToString("dddd, d. MMMM")</a></Spalte>
+                    <Spalte Titel="Termin" Wert="o => o.Datum" Context="o"><a href="@($"regeltermin/termin/{o.Schluessel}")">@o.Datum.ToString("dddd, d. MMMM")</a></Spalte>
                     <Spalte Titel="Beginn" Wert="o => o.Beginn" Context="o">@o.Beginn.ToString("HH:mm") Uhr</Spalte>
                 </Spalten>
             </Datentabelle>
@@ -183,7 +183,7 @@
     public void Dispose() => sperre.Dispose();
 
     private void Zeitraum() =>
-        Listenadresse.Setzen(Navigation, Listenadresse.Bilden($"training/gruppe/{Id}", ("von", von.ToString("yyyy-MM-dd")), ("bis", bis.ToString("yyyy-MM-dd"))));
+        Listenadresse.Setzen(Navigation, Listenadresse.Bilden($"regeltermin/gruppe/{Id}", ("von", von.ToString("yyyy-MM-dd")), ("bis", bis.ToString("yyyy-MM-dd"))));
 
     private static DateOnly? Tag(string? s) => DateOnly.TryParseExact(s, "yyyy-MM-dd", out var d) ? d : null;
 }

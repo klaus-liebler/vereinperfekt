@@ -164,7 +164,7 @@ public sealed class FerienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
 
         return NaechsteSchritte.Mit(vorgang is null ? "Alles war schon eingetragen; nichts geändert."
                 : $"Eingetragen: {neu} neu, {geaendert} geändert. Regeltermine in dieser Zeit fallen aus.",
-            new Folgeschritt("Termine ansehen", "training", true), new Folgeschritt("Gruppen informieren", "nachrichten"));
+            new Folgeschritt("Termine ansehen", "regeltermin", true), new Folgeschritt("Gruppen informieren", "nachrichten"));
     }
 
     private async Task DarfAsync(Guid einheitId, CancellationToken abbruch)

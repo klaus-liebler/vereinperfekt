@@ -168,7 +168,7 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
             var (angeschrieben, nicht) = await AnlegenAsync(vorgang, ziele, antwortBis, worte, neuFragen, abbruch);
             await db.SaveChangesAsync(abbruch);
             return NaechsteSchritte.Mit($"{(ziele[0].Vorab ? "Vorab gefragt" : "Eingeladen")} zu {(ziele.Count == 1 ? "1 Termin" : $"{ziele.Count} Terminen")}. {Bekommen(angeschrieben)}{await NichtErreichbarAsync(nicht, abbruch)}",
-                new Folgeschritt("Antworten ansehen", ziele.Count == 1 ? AntwortDienst.Seite(ziele[0]) : $"training/zusagen/{einheitId}", true));
+                new Folgeschritt("Antworten ansehen", ziele.Count == 1 ? AntwortDienst.Seite(ziele[0]) : $"regeltermin/zusagen/{einheitId}", true));
         }, abbruch);
     }
 

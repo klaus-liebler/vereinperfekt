@@ -172,7 +172,7 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             await transaktion.CommitAsync(abbruch);
         }
 
-        return new(neu.RaumId, NaechsteSchritte.Mit($"{name} ist gespeichert.", new Folgeschritt("Belegungsplan ansehen", "training/belegung", true)));
+        return new(neu.RaumId, NaechsteSchritte.Mit($"{name} ist gespeichert.", new Folgeschritt("Belegungsplan ansehen", "regeltermin/belegung", true)));
     }
 
     /// <summary>
@@ -220,7 +220,7 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         if (spaeter.Count > 0)
         {
             throw new FachlicherFehler("HAT_TERMINE", $"In {name} gibt es nach dem {letzterTag:dd.MM.yyyy} noch {string.Join(", ", spaeter)}. Bitte zuerst in einen anderen Raum legen oder absagen.",
-                null, new("Belegungsplan öffnen", $"training/belegung?raum={raumId}"));
+                null, new("Belegungsplan öffnen", $"regeltermin/belegung?raum={raumId}"));
         }
 
         var vorgang = db.NeuerVorgang("Raum beendet", ausfuehrung, zeit, string.IsNullOrWhiteSpace(grund) ? name : $"{name}: {grund.Trim()}");

@@ -24,10 +24,10 @@ public sealed class HauptmenueTests
     public void Der_Verein_nennt_seine_Termine_selbst()
     {
         var probe = Profilvorlage.Fuer(Vereinsart.Musik).Termin;
-        Hauptmenue.Fuer(Person(Rolle.Uebungsleitung), probe).Single(p => p.Ziel == "training").ShouldSatisfyAllConditions(p => p.Titel.ShouldBe("Proben"), p => p.Gruppe.ShouldBe("Termine und Ressourcen"));
-        Hauptmenue.Fuer(Person(), probe).Single(p => p.Ziel == "training").Titel.ShouldBe("Proben");
-        Hauptmenue.Fuer(Person(), Training).Single(p => p.Ziel == "training").Titel.ShouldBe("Training");
-        Hauptmenue.Fuer(Person(), new("Übungsabend", "Übungsabende", Wortartikel.Der)).Single(p => p.Ziel == "training").Titel.ShouldBe("Übungsabende");
+        Hauptmenue.Fuer(Person(Rolle.Uebungsleitung), probe).Single(p => p.Ziel == "regeltermin").ShouldSatisfyAllConditions(p => p.Titel.ShouldBe("Proben"), p => p.Gruppe.ShouldBe("Termine und Ressourcen"));
+        Hauptmenue.Fuer(Person(), probe).Single(p => p.Ziel == "regeltermin").Titel.ShouldBe("Proben");
+        Hauptmenue.Fuer(Person(), Training).Single(p => p.Ziel == "regeltermin").Titel.ShouldBe("Training");
+        Hauptmenue.Fuer(Person(), new("Übungsabend", "Übungsabende", Wortartikel.Der)).Single(p => p.Ziel == "regeltermin").Titel.ShouldBe("Übungsabende");
     }
 
     [Fact]

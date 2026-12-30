@@ -152,7 +152,7 @@ public sealed record Terminplan(IReadOnlyList<Regeltermin> Regeltermine, IReadOn
     {
         var (ab, ende) = (von.ToDateTime(TimeOnly.MinValue), bis.AddDays(1).ToDateTime(TimeOnly.MinValue));
         return Vorkommen(von.AddDays(-1), bis).Where(v => v.RaumId is not null)
-            .Select(v => new Belegungseintrag(v.Schluessel.ToString(), v.RaumId!.Value, v.BeginntAm, v.EndetAm, "", v.Ausfall is null ? Belegungsart.Termin : Belegungsart.Ausfall, $"training/termin/{v.Schluessel}"))
+            .Select(v => new Belegungseintrag(v.Schluessel.ToString(), v.RaumId!.Value, v.BeginntAm, v.EndetAm, "", v.Ausfall is null ? Belegungsart.Termin : Belegungsart.Ausfall, $"regeltermin/termin/{v.Schluessel}"))
             .Concat(Reservierungen.Select(Belegung))
             .Concat(Raumsperren.Select(s => new Belegungseintrag($"s{s.Id:N}", s.RaumId, s.Von.ToDateTime(TimeOnly.MinValue), s.Bis.AddDays(1).ToDateTime(TimeOnly.MinValue), s.Bezeichnung, Belegungsart.Sperre)))
             .Where(b => Belegungsregeln.Ueberschneidet(b.Von, b.Bis, ab, ende)).OrderBy(b => b.Von).ToList();

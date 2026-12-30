@@ -69,7 +69,7 @@ const szenen = {
   // Übersichtsseiten mit Menü „Termine und Ressourcen“; dazu das Feld, in dem der Verein seine Termine benennt (FA-235)
   async menueseiten() {
     const j = await seite('jonas.brinkmann', PC);
-    for (const [weg, name] of [['training/belegung', 'belegungsplan-desktop'], ['raeume', 'raeume-und-plaetze-desktop'], ['training/ferien', 'ferien-desktop'], ['verwaltung/meldefristen', 'meldefristen'],
+    for (const [weg, name] of [['regeltermin/belegung', 'belegungsplan-desktop'], ['raeume', 'raeume-und-plaetze-desktop'], ['regeltermin/ferien', 'ferien-desktop'], ['verwaltung/meldefristen', 'meldefristen'],
       ['mitglieder/gruppen', 'organigramm'], ['repertoire', 'repertoire-liste'], ['veranstaltungen', 'veranstaltungen-desktop'], ['verwaltung/organisationen', 'vereine-und-firmen']]) {
       await geh(j, weg); await foto(j, name);
     }
@@ -82,10 +82,10 @@ const szenen = {
     await geh(j, ''); await foto(j, 'heute');
     await geh(j, 'mitglieder'); await foto(j, 'mitglieder');
     await klick(j, 'main table a:has-text("Kemper")'); await foto(j, 'personenakte');
-    await geh(j, 'training/belegung'); await foto(j, 'belegung');
+    await geh(j, 'regeltermin/belegung'); await foto(j, 'belegung');
     await geh(j, 'ergebnisse'); await foto(j, 'ergebnisse');
     const a = await seite('anna.brinkmann'); await geh(a, ''); await foto(a, 'heute-eltern-handy');
-    await geh(a, 'training'); await foto(a, 'training-eltern-handy');
+    await geh(a, 'regeltermin'); await foto(a, 'training-eltern-handy');
   },
 
   // Doppelte Personen (FA-233): vergleichen, zusammenführen, im Änderungsprotokoll
@@ -238,20 +238,20 @@ const szenen = {
     await dialog(j).getByRole('button', { name: '+ Punkt' }).click(); await dialog(j).getByLabel('Was ist zu tun?').last().fill('Fundsachen einsammeln'); await dialog(j).getByRole('button', { name: 'Speichern' }).click(); await j.getByText(/Fassung 2/).first().waitFor();
     const tag = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10).replaceAll('-', '');
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...[['Osterferien', 40, 54], ['Pfingstferien', 90, 97]].flatMap(([n, a, b]) => ['BEGIN:VEVENT', `UID:${n}@example.org`, `SUMMARY:${n}`, `DTSTART;VALUE=DATE:${tag(a)}`, `DTEND;VALUE=DATE:${tag(b)}`, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
-    await geh(j, 'training/ferien'); await knopf(j, 'Kalenderdatei hochladen'); await dialog(j).locator('input[type=file]').setInputFiles({ name: 'ferien.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) }); await ruhe(j, 500);
+    await geh(j, 'regeltermin/ferien'); await knopf(j, 'Kalenderdatei hochladen'); await dialog(j).locator('input[type=file]').setInputFiles({ name: 'ferien.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) }); await ruhe(j, 500);
     await dialog(j).locator('button[type=submit]').click(); await ruhe(j, 1200); await foto(j, 'ferien-vorschau'); await knopf(j, 'Auswahl übernehmen'); await j.getByText('Pfingstferien').first().waitFor();
     const b = await seite('bernd.albers'); await geh(b, 'finanzen/pflichtstunden'); await foto(b, 'pflichtstunden-handy'); await b.getByRole('button', { name: /Regel/ }).first().click(); await ruhe(b, 400);
     await dialog(b).getByLabel('Gilt für').selectOption({ label: 'Tischtennis' }); await ruhe(b, 400); await foto(b, 'pflichtstunden-regel-abteilung-handy', { fenster: true });
-    const c = await seite('jonas.brinkmann'); await geh(c, 'repertoire'); await klick(c, 'main a:has-text("Das Rätsel der alten Mühle")'); const th = await c.locator('a[href*="/einstudieren/"]').first().getAttribute('href'); await geh(c, `training/besetzung/${th.split('/').pop()}`); await foto(c, 'probenplan-theater-handy');
+    const c = await seite('jonas.brinkmann'); await geh(c, 'repertoire'); await klick(c, 'main a:has-text("Das Rätsel der alten Mühle")'); const th = await c.locator('a[href*="/einstudieren/"]').first().getAttribute('href'); await geh(c, `regeltermin/besetzung/${th.split('/').pop()}`); await foto(c, 'probenplan-theater-handy');
   },
 
   // Liste mitnehmen, Netz aus, erfassen, Netz an: wird von selbst nachgetragen
   async ohnenetz() {
-    const s = await seite('lena.kemper'); await geh(s, 'training'); await klick(s, 'a[href*="training/termin/"]'); await klick(s, 'main a[href*="training/gruppe/"]');
-    const ziele = [...new Set(await s.locator('a[href*="training/termin/"]').evaluateAll(l => l.map(a => a.getAttribute('href'))))]; let ziel;
+    const s = await seite('lena.kemper'); await geh(s, 'regeltermin'); await klick(s, 'a[href*="regeltermin/termin/"]'); await klick(s, 'main a[href*="regeltermin/gruppe/"]');
+    const ziele = [...new Set(await s.locator('a[href*="regeltermin/termin/"]').evaluateAll(l => l.map(a => a.getAttribute('href'))))]; let ziel;
     for (const z of ziele) { await geh(s, z); if (await s.locator('[data-anwesenheit-mitnehmen]').count()) { ziel = z; break; } }
     await s.evaluate(() => navigator.serviceWorker.ready); await s.locator('[data-anwesenheit-mitnehmen]').click(); await ruhe(s, 800); await s.locator('[data-anwesenheit-mitnehmen]').scrollIntoViewIfNeeded(); await foto(s, 'anwesenheit-mitnehmen-handy', { fenster: true });
-    await s.context().setOffline(true); await s.goto(new URL(ziel, s.url().replace(/training.*/, '')).href); await ruhe(s, 500);
+    await s.context().setOffline(true); await s.goto(new URL(ziel, s.url().replace(/regeltermin.*/, '')).href); await ruhe(s, 500);
     await s.locator('select').first().selectOption('Entschuldigt'); await s.getByRole('button', { name: 'Auf diesem Gerät speichern' }).click(); await ruhe(s, 400); await foto(s, 'anwesenheit-ohne-netz-handy', { fenster: true });
     await s.context().setOffline(false); await geh(s, ''); await ruhe(s, 1500); await foto(s, 'anwesenheit-nachgetragen-handy', { fenster: true });
   },
@@ -447,7 +447,7 @@ const szenen = {
   async auswaerts() {
     const k = await seite('kerstin.overbeck'); await geh(k, 'auswaerts'); await klick(k, 'main a:has-text("Auental-Cup")'); await foto(k, 'auswaerts-eltern-handy');
     const l = await seite('jonas.brinkmann', PC); await geh(l, 'auswaerts'); await klick(l, 'main a:has-text("Auental-Cup")'); await foto(l, 'auswaerts-trainer');
-    await klick(l, 'main a[href*="training/zusagen/"]'); await foto(l, 'zusagen-kader');
+    await klick(l, 'main a[href*="regeltermin/zusagen/"]'); await foto(l, 'zusagen-kader');
     await geh(l, 'auswaerts'); await klick(l, 'main a:has-text("Wiesenauer Kleinfeldturnier")'); await foto(l, 'auswaerts-vorabanfrage');
     const j = await seite('jonas.brinkmann', PC); await geh(j, 'fundbuero'); await foto(j, 'fundbuero-leitung');
     const g = await seite(null); await geh(g, 'fundbuero/verlust'); await foto(g, 'fundbuero-verlust-handy');
@@ -458,10 +458,10 @@ const szenen = {
 
   // Die Antwortseite selbst (zusagen-antwort-handy, antwort-vorabanfrage-handy) braucht den Link aus einer Mail und ist deshalb von Hand aufgenommen
   async zusagen() {
-    const l = await seite('lena.kemper', PC); await geh(l, 'training');
-    const pfad = (await l.locator('a[href*="training/zusagen/"]').first().getAttribute('href')).replace(/^\//, '');
+    const l = await seite('lena.kemper', PC); await geh(l, 'regeltermin');
+    const pfad = (await l.locator('a[href*="regeltermin/zusagen/"]').first().getAttribute('href')).replace(/^\//, '');
     await geh(l, pfad); await foto(l, 'zusagen-termine');
-    await klick(l, 'main table a[href*="training/zusagen/"]'); await foto(l, 'zusagen-besetzung');
+    await klick(l, 'main table a[href*="regeltermin/zusagen/"]'); await foto(l, 'zusagen-besetzung');
     await geh(l, pfad.replace('zusagen', 'besetzung')); await foto(l, 'besetzung-bedarf');
     const h = await seite('ute.hoffmann'); await geh(h, 'mitteilungen'); await foto(h, 'mitteilungen-weg-handy');
   },

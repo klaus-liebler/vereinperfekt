@@ -1,4 +1,4 @@
-@page "/training/besetzung/{Id:guid}"
+@page "/regeltermin/besetzung/{Id:guid}"
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits Aktionsseite
@@ -9,8 +9,8 @@
 
 @* Rollen, Stimmen oder Positionen einer Gruppe und worin sie vorkommen (UC-705); nur für die Leitung. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe">
-    @if (a is not null) { <a href="training/zusagen/@Id">Einladen und Zusagen</a> <a href="training/gruppe/@Id">Anwesenheit</a> }
+<Seitenkopf Titel="@Titel" Zurueck="@($"regeltermin?gruppe={Id}")" ZurueckText="Termine der Gruppe">
+    @if (a is not null) { <a href="regeltermin/zusagen/@Id">Einladen und Zusagen</a> <a href="regeltermin/gruppe/@Id">Anwesenheit</a> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />

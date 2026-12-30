@@ -158,7 +158,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         // Termine lassen sich erst planen, wenn es die Gruppe gibt.
         if (ab <= Heute && art != Einheitsart.Gremium)
         {
-            schritte.Add(new($"{profil.Termin.Einzahl} anlegen", $"training/neu?gruppe={id}"));
+            schritte.Add(new($"{profil.Termin.Einzahl} anlegen", $"regeltermin/neu?gruppe={id}"));
         }
 
         return new(id, new($"{angaben.Name} ist angelegt{(ab > Heute ? $" und beginnt am {ab:dd.MM.yyyy}" : "")}.", schritte));
@@ -248,7 +248,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         if (await db.Q<Regelterminangaben>().AnyAsync(a => regeltermine.Contains(a.RegelterminId) && a.ErsetztDurchId == null && (a.GueltigBis == null || a.GueltigBis > ende), abbruch)
             || await db.Q<Gruppentermin>().AnyAsync(g => g.EinheitId == id && g.BeendetDurchId == null && g.Datum >= ende, abbruch))
         {
-            throw new FachlicherFehler("HAT_TERMINE", $"{name} hat nach dem {letzterTag:dd.MM.yyyy} noch Termine. Bitte zuerst beenden oder absagen.", null, new("Termine der Gruppe öffnen", $"training?gruppe={id}"));
+            throw new FachlicherFehler("HAT_TERMINE", $"{name} hat nach dem {letzterTag:dd.MM.yyyy} noch Termine. Bitte zuerst beenden oder absagen.", null, new("Termine der Gruppe öffnen", $"regeltermin?gruppe={id}"));
         }
 
         var veranstaltungen = await db.Q<Veranstaltung>().Where(v => v.EinheitId == id && v.BeendetDurchId == null && v.Datum >= ende).OrderBy(v => v.Datum).Select(v => v.Name).Take(3).ToListAsync(abbruch);

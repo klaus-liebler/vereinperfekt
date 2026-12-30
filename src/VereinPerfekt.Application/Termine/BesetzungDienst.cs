@@ -83,10 +83,10 @@ internal static class Probenplan
         foreach (var (empfaenger, mail) in await post.MailadressenAsync(an, abbruch))
         {
             post.Einstellen(vorgang, empfaenger, Zustellweg.Mail, mail, "Zweitbesetzung wird gebraucht",
-                $"{wann}: Eine Erstbesetzung kommt nicht, die Zweitbesetzung wird gebraucht. Wer nicht kann, sagt bitte am Termin ab.\n\nZum Termin in VereinPerfekt: training/termin/{v.Schluessel}", "Besetzung");
+                $"{wann}: Eine Erstbesetzung kommt nicht, die Zweitbesetzung wird gebraucht. Wer nicht kann, sagt bitte am Termin ab.\n\nZum Termin in VereinPerfekt: regeltermin/termin/{v.Schluessel}", "Besetzung");
         }
 
-        await post.PushEinstellenAsync(vorgang, an, "Zweitbesetzung wird gebraucht", wann, $"training/termin/{v.Schluessel}", "Besetzung", abbruch);
+        await post.PushEinstellenAsync(vorgang, an, "Zweitbesetzung wird gebraucht", wann, $"regeltermin/termin/{v.Schluessel}", "Besetzung", abbruch);
     }
 }
 

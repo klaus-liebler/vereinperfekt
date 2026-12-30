@@ -115,7 +115,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1121 | ✅ | `Wahlurne`, `StimmabgabeDienst`, `Stimmschnittstelle` (`/stimme/{urne}` ohne Anmeldung und Zugriffsprotokoll); Prüfcodes, Nachzählung, Datei für `werkzeuge/stimmen-nachzaehlen.mjs`; Frist „Stimmzettel“ im Vereinsprofil; Grenzen in der Architektur |
 | WK-1122 | ✅ | `AntwortDienst`, `/antwort/{code}`, Schaltflächen in der Mitteilung (FA-713 bis FA-716, FA-724) |
 | WK-1123 | ✅ | `Zustellwunsch`, `/mitteilungen`, Ersatz durch Mail in `ZusagenDienst.LaufAsync` (FA-722, FA-723) |
-| WK-1124 | ✅ | `ZusagenDienst`, `/training/zusagen` (FA-717 bis FA-719) |
+| WK-1124 | ✅ | `ZusagenDienst`, `/regeltermin/zusagen` (FA-717 bis FA-719) |
 | WK-1125 | ✅ | `Terminstand`, `Terminstandanzeige`, `ZusagenDienst.VeranstalterZusagenAsync`, `KalenderaboDienst` (FA-725, FA-726) |
 | WK-1126 | ✅ | `Unterschriftfeld` im `Protokollbereich`, `ProtokollDienst.UnterschreibenAsync` (FA-1205) |
 

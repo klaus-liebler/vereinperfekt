@@ -150,7 +150,7 @@ public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var plan = await PlanAsync(von, abbruch);
         if (Belegungsregeln.ImWeg(Neu(raumId, von, bis), Belegungen(plan, von, bis), plan.Raeume).FirstOrDefault() is { } b)
         {
-            throw new FachlicherFehler("RAUM_BELEGT", $"{raum} ist nicht frei: {ImWegText(b)}.", abhilfe: new("Belegungsplan ansehen", $"training/belegung?ab={b.Von:yyyy-MM-dd}"));
+            throw new FachlicherFehler("RAUM_BELEGT", $"{raum} ist nicht frei: {ImWegText(b)}.", abhilfe: new("Belegungsplan ansehen", $"regeltermin/belegung?ab={b.Von:yyyy-MM-dd}"));
         }
 
         var vorgang = db.NeuerVorgang(rechte.Direkt ? "Raum reserviert" : "Raum angefragt", ausfuehrung, zeit);
@@ -169,7 +169,7 @@ public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         }
 
         return NaechsteSchritte.Mit(rechte.Direkt ? $"{raum} ist reserviert." : $"{raum} ist angefragt und so lange frei gehalten. Sie bekommen Bescheid, sobald jemand entschieden hat.",
-            new Folgeschritt("Belegungsplan ansehen", $"training/belegung?ab={von:yyyy-MM-dd}", true));
+            new Folgeschritt("Belegungsplan ansehen", $"regeltermin/belegung?ab={von:yyyy-MM-dd}", true));
     }
 
     /// <summary>Kommende und laufende: die eigenen, für die Verwaltung der Räume alle. Anfragen zuerst.</summary>

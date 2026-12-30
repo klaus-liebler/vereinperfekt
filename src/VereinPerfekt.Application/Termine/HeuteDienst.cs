@@ -183,7 +183,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             var raum = v.RaumId is { } r ? raeume.GetValueOrDefault(r) : null;
             return new Termin(v.Schluessel.Kennung, Terminart.Training, bezeichnung, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.Datum, v.Beginn,
                 raum is null ? "" : raum.Adresse is { } ort ? $"{raum.Pfad}, {ort}" : raum.Pfad, null, null,
-                offen, $"training/termin/{v.Schluessel}",
+                offen, $"regeltermin/termin/{v.Schluessel}",
                 Teilnehmende(v)
                     .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person,
                         abmeldungen.GetValueOrDefault((v.Abweichung?.Id ?? Guid.Empty, p))?.Antwort, offen.Erlaubt && vertreten.Contains(p)))
@@ -302,7 +302,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                          .Where(v => v.Abweichung is { } a && gefragt.Contains(a.Id) && v.Ausfall is null && !Rueckmeldungen.Begonnen(v, zeit)))
             {
                 var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == v.EinheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
-                aufgaben.Add(new($"Vertretung gesucht: {name}, {v.Datum:dd.MM.} {v.Beginn:HH:mm} Uhr", $"training/termin/{v.Schluessel}"));
+                aufgaben.Add(new($"Vertretung gesucht: {name}, {v.Datum:dd.MM.} {v.Beginn:HH:mm} Uhr", $"regeltermin/termin/{v.Schluessel}"));
             }
         }
 
@@ -318,7 +318,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                 && (await AnwesenheitDienst.OhneAnwesenheitAsync(db, Heute, zeit, [gruppe], 7, abbruch)).Count is > 0 and var offene)
             {
                 var name = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == gruppe).Select(e => e.Name).FirstOrDefaultAsync(abbruch);
-                aufgaben.Add(new($"Anwesenheit eintragen: {name}, {(offene == 1 ? "1 Termin" : $"{offene} Termine")}", $"training/gruppe/{gruppe}"));
+                aufgaben.Add(new($"Anwesenheit eintragen: {name}, {(offene == 1 ? "1 Termin" : $"{offene} Termine")}", $"regeltermin/gruppe/{gruppe}"));
             }
         }
 

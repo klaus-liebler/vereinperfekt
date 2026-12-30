@@ -95,7 +95,7 @@ public sealed class EinstudierungDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             }
 
             return NaechsteSchritte.Mit(neu.Count == 0 ? $"Das steht schon im {plan}." : $"Im {plan}: {string.Join(", ", neu.Select(s => s ?? w.Titel))}. Am einzelnen Termin wählen Sie aus, was dran ist.",
-                new Folgeschritt("Termine der Gruppe", $"/training?gruppe={einheitId}", true), new Folgeschritt("Wer kommt vor?", $"/training/besetzung/{einheitId}"));
+                new Folgeschritt("Termine der Gruppe", $"/regeltermin?gruppe={einheitId}", true), new Folgeschritt("Wer kommt vor?", $"/regeltermin/besetzung/{einheitId}"));
         }, abbruch);
     }
 
@@ -131,7 +131,7 @@ public sealed class EinstudierungDienst(Datenbank db, IAusfuehrung ausfuehrung, 
 
             var offen = teile.Count(t => gewuenscht.All(e => e.WerkteilId != t));
             return NaechsteSchritte.Mit($"„{w.Titel}“: Die Einteilung ist gespeichert.{(offen > 0 ? $" Ohne Posten: {(offen == 1 ? "1 Teil" : $"{offen} Teile")}." : "")}",
-                new Folgeschritt("Besetzung der Gruppe", $"/training/besetzung/{einheitId}", true));
+                new Folgeschritt("Besetzung der Gruppe", $"/regeltermin/besetzung/{einheitId}", true));
         }, abbruch);
     }
 

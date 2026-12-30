@@ -159,7 +159,7 @@ public static class Anwendung
             o.OhneCache.Add("/beitraege");
             o.OhneCache.Add("/nachrichten");
             o.OhneCache.Add("/teilhabe");
-            o.OhneCache.Add("/training");
+            o.OhneCache.Add("/regeltermin");
             o.OhneCache.Add("/raeume");
             o.OhneCache.Add("/maengel");
             o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;
@@ -215,6 +215,7 @@ public static class Anwendung
             }
         }
 
+        app.UseAlteAdressen();
         app.UseRouting();   // ausdrücklich nach der Pfad-Basis, sonst sucht das Routing noch mit ihr
         app.Use(async (kontext, weiter) =>
         {

@@ -30,8 +30,8 @@ public static class Hauptmenue
         new("Mitglieder", "Ehrungen", "mitglieder/ehrungen", "stern", Leitung), new("Mitglieder", "Geburtstage", "geburtstage", "kalender", [.. Leitung, .. Trainer]),
         new("Mitglieder", "Verbände", "mitglieder/verbaende", "hammer", Leitung), new("Mitglieder", "Auswertungen", "mitglieder/statistik", "balken", Leitung),
         new("Mitglieder", "Eigene Auswertungen", "mitglieder/auswertungen", "balken", [.. Leitung, Rolle.Kassenwart]),
-        new("Termine und Ressourcen", Regeltermine, "training", "uhr"), new("Termine und Ressourcen", "Ferien", "training/ferien", "stern", [.. Leitung, .. Trainer]),
-        new("Termine und Ressourcen", "Räume und Plätze", "raeume", "haus"), new("Termine und Ressourcen", "Belegung", "training/belegung", "kalender"), new("Termine und Ressourcen", "Turniere", "turniere", "pokal"),
+        new("Termine und Ressourcen", Regeltermine, "regeltermin", "uhr"), new("Termine und Ressourcen", "Ferien", "regeltermin/ferien", "stern", [.. Leitung, .. Trainer]),
+        new("Termine und Ressourcen", "Räume und Plätze", "raeume", "haus"), new("Termine und Ressourcen", "Belegung", "regeltermin/belegung", "kalender"), new("Termine und Ressourcen", "Turniere", "turniere", "pokal"),
         new("Termine und Ressourcen", "Auswärts", "auswaerts", "bus"), new("Termine und Ressourcen", "Ergebnisse", "ergebnisse", "balken"),
         new("Termine und Ressourcen", "Repertoire", "repertoire", "blatt"),
         new("Vereinsleben", "Veranstaltungen", "veranstaltungen", "kalender"),
@@ -56,7 +56,7 @@ public static class Hauptmenue
 
     private static readonly Menuepunkt[] mitglied =
     [
-        new("", "Heute", "", "haus"), new("", Regeltermine, "training", "uhr"), new("", "Nachrichten", "nachrichten", "brief"), new("", "Beiträge", "beitraege", "muenze"),
+        new("", "Heute", "", "haus"), new("", Regeltermine, "regeltermin", "uhr"), new("", "Nachrichten", "nachrichten", "brief"), new("", "Beiträge", "beitraege", "muenze"),
         new("Mehr", "Abwesenheit", "abwesenheit", "kalender"), new("Mehr", "Familie", "familie", "personen"), new("Mehr", "Aufgaben", "aufgaben", "haken"), new("Mehr", "Turniere", "turniere", "pokal"), new("Mehr", "Auswärts", "auswaerts", "bus"), new("Mehr", "Ergebnisse", "ergebnisse", "balken"),
         new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Auslagen", "auslagen", "muenze"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
         new("Mehr", "Ordnungen", "ordnungen", "blatt"), new("Mehr", "Ablage", "ablage", "kiste"), new("Mehr", "Umfragen", "umfragen", "haken"), new("Mehr", "Formulare", "formulare", "blatt"), new("Mehr", "Inventar", "inventar", "kiste"), new("Mehr", "Shop", "shop", "tasche"), new("Mehr", "Fundbüro", "fundbuero", "lupe"),
