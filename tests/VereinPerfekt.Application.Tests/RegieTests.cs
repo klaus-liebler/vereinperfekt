@@ -166,10 +166,21 @@ public class RegieTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await x.Pult.GespieltAsync(pult, klang.Id, A);
         await x.Regie.EntfernenAsync(x.Turnier, klang.Id, A);
 
+        // Musikfolge wie beim Konzert, nur mit dem, was zur GEMA gehört, je Einsatz eine Zeile
+        (await Should.ThrowAsync<FachlicherFehler>(() => x.Regie.MusikfolgeAsync(x.Turnier, Application.Repertoire.Musikfolgenformat.Csv, A))).Grundcode.ShouldBe("KEINE_MUSIK");
+        await x.Regie.HochladenAsync(x.Turnier, angaben with { Bezeichnung = "Einlaufmarsch Regietest", GemaPflichtig = true, Lizenz = Musiklizenz.Gekauft, Quelle = "CD", DauerSekunden = 95 }, Mp3, A);
+        var marsch = (await x.Regie.AnsichtAsync(x.Turnier, A)).Klaenge.Single(k => k.Bezeichnung == "Einlaufmarsch Regietest");
+        await x.Pult.GespieltAsync(pult, marsch.Id, A);
+        await x.Pult.GespieltAsync(pult, marsch.Id, A);
+        var datei = await x.Regie.MusikfolgeAsync(x.Turnier, Application.Repertoire.Musikfolgenformat.Csv, A);
+        var csv = System.Text.Encoding.UTF8.GetString(datei.Inhalt).TrimEnd().Split("\r\n");
+        (csv.Length, csv[1].Contains("1:35", StringComparison.Ordinal), csv[1].Contains("Tonträger", StringComparison.Ordinal), datei.Name.Contains("unvollstaendig", StringComparison.Ordinal)).ShouldBe((3, true, true, false));
+        await Should.ThrowAsync<FachlicherFehler>(() => x.Pult.MusikfolgeAsync(x.Turnier, Application.Repertoire.Musikfolgenformat.Csv, A));
+
         ansicht = await x.Regie.AnsichtAsync(x.Turnier, A);
         ansicht.Klaenge.ShouldNotContain(k => k.Id == klang.Id);
         ansicht.Jingles.ShouldNotContain(j => j.MannschaftId == rot);
-        (ansicht.Nutzung.Single().Klang.Bezeichnung, ansicht.Nutzung.Single().Einsaetze).ShouldBe(("Torhymne Regietest", 2));
+        ansicht.Nutzung.Select(n => (n.Klang.Bezeichnung, n.Einsaetze)).ShouldBe([("Einlaufmarsch Regietest", 2), ("Torhymne Regietest", 2)]);
     }
 
     [Fact]

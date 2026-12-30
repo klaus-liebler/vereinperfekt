@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Repertoire;
 using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Versammlungen;
@@ -13,9 +14,9 @@ namespace VereinPerfekt.Application.Regie;
 
 public sealed record Regieeinstellung(int AbsenkungDb, int BlendeMillisekunden, int HoechstlautstaerkeProzent, Jingleausloesung Ausloesung, TimeOnly? RuheVon, TimeOnly? RuheBis, Toranimation Toranimation);
 
-public sealed record Klangzeile(Guid Id, string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig, bool Serverdatei);
+public sealed record Klangzeile(Guid Id, string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig, bool Serverdatei, int? DauerSekunden = null);
 
-public sealed record Klangangaben(string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig);
+public sealed record Klangangaben(string Bezeichnung, Klangart Art, string Urheber, Musiklizenz Lizenz, string? Quelle, bool GemaPflichtig, int? DauerSekunden = null);
 
 public sealed record Jinglezeile(Spielereignisart Ereignis, Guid? MannschaftId, Guid? KlangId, Klangmuster? Muster);
 
@@ -64,6 +65,31 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             await db.Q<Zugangslink>().AsNoTracking().FirstOrDefaultAsync(z => z.TurnierId == turnierId && z.Art == Zugangslinkart.Regie && z.BeendetDurchId == null, abbruch) is { } link
                 ? $"regie/{Turniercodes.Klartext(schutz, link)}" : null);
     }
+
+    /// <summary>
+    /// Gespielte Titel, die zur GEMA gehören, in derselben Ausgabe wie die Musikfolge eines Konzerts (FA-2709): je Einsatz eine Zeile in der Reihenfolge des Abspielens, denn die Vorlage kennt keine Anzahl.
+    /// ⚑ Ob ein Turnier zu melden ist, klärt der Verein mit der GEMA.
+    /// </summary>
+    public async Task<(byte[] Inhalt, string Art, string Name)> MusikfolgeAsync(Guid turnierId, Musikfolgenformat format, CancellationToken abbruch = default)
+    {
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var a = await turniere.EigeneAnsichtAsync(turnierId, abbruch);
+        var gespielt = await db.Q<Klangeinsatz>().Where(e => e.TurnierId == turnierId).OrderBy(e => e.Vorgang.Zeitpunkt).ThenBy(e => e.Id).Select(e => new { e.Id, e.KlangId }).ToListAsync(abbruch);
+        var ids = gespielt.Select(e => e.KlangId).ToHashSet();
+        var klaenge = (await Zeilen(db.Q<Klang>().Where(k => k.GemaPflichtig && ids.Contains(k.Id))).ToListAsync(abbruch)).ToDictionary(k => k.Id);
+        var titel = gespielt.Where(e => klaenge.ContainsKey(e.KlangId)).Select(e =>
+        {
+            var k = klaenge[e.KlangId];
+            bool? imHandel = k.Lizenz switch { Musiklizenz.Gekauft => true, Musiklizenz.EigeneAufnahme => false, _ => null };
+            return new Musiktitel(e.Id, k.Id, k.Bezeichnung, null, [new(k.Urheber, null, k.Urheber)], [], [], null, null, k.DauerSekunden, null, null, null, false, new(Tontraeger: true, ImHandel: imHandel),
+                k.DauerSekunden is null ? [new("Dauer", true)] : []);
+        }).ToList();
+        return titel.Count == 0 ? throw new FachlicherFehler("KEINE_MUSIK", "Bei diesem Turnier lief noch kein Titel, der zur GEMA-Meldung gehört.")
+            : await MusikfolgeDienst.AusgebenAsync(db, format, new(a.Name, a.Datum, a.Ort), titel, false, $"musikfolge-turnier-{a.Datum:yyyy-MM-dd}{(titel.Any(t => t.Fehlt.Count > 0) ? "-unvollstaendig" : "")}", abbruch);
+    }
+
+    /// <summary>Hinterlegte Vorlage der GEMA, sonst <c>null</c>.</summary>
+    public Task<Vorlagenstand?> VorlageAsync(CancellationToken abbruch = default) => MeldefristDienst.VorlageAsync(db, abbruch);
 
     public async Task<NaechsteSchritte> EinstellenAsync(Guid turnierId, Regieeinstellung e, CancellationToken abbruch = default)
     {
@@ -147,6 +173,11 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             throw new FachlicherFehler("QUELLE_FEHLT", mangel);
         }
 
+        if (e.DauerSekunden is < 1 or > 86_400)
+        {
+            throw new FachlicherFehler("DAUER", "Bitte die Dauer als Minuten und Sekunden angeben, z. B. 3:45.");
+        }
+
         if (quelle?.Length > 400)
         {
             throw new FachlicherFehler("ZU_LANG", "Die Quelle darf höchstens 400 Zeichen haben.");
@@ -159,7 +190,7 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     }
 
     internal static void Uebertragen(Klang k, Klangangaben e) =>
-        (k.Bezeichnung, k.Art, k.Urheber, k.Lizenz, k.Quelle, k.GemaPflichtig) = (e.Bezeichnung, e.Art, e.Urheber, e.Lizenz, e.Quelle, e.GemaPflichtig);
+        (k.Bezeichnung, k.Art, k.Urheber, k.Lizenz, k.Quelle, k.GemaPflichtig, k.DauerSekunden) = (e.Bezeichnung, e.Art, e.Urheber, e.Lizenz, e.Quelle, e.GemaPflichtig, e.DauerSekunden);
 
     /// <summary>Nimmt einen Klang aus dem Angebot; Zuordnungen fallen auf den eingebauten Klang zurück, die Nutzungsliste bleibt.</summary>
     public async Task<NaechsteSchritte> EntfernenAsync(Guid turnierId, Guid klangId, CancellationToken abbruch = default)
@@ -352,7 +383,7 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         (await Zeilen(db.Q<Klang>().Where(k => k.BeendetDurchId == null)).ToListAsync(abbruch)).OrderBy(k => k.Art).ThenBy(k => k.Bezeichnung, StringComparer.CurrentCulture).ToList();
 
     /// <summary>Ohne den Inhalt: Dateien sind groß.</summary>
-    private static IQueryable<Klangzeile> Zeilen(IQueryable<Klang> klaenge) => klaenge.Select(k => new Klangzeile(k.Id, k.Bezeichnung, k.Art, k.Urheber, k.Lizenz, k.Quelle, k.GemaPflichtig, k.Datei != null));
+    private static IQueryable<Klangzeile> Zeilen(IQueryable<Klang> klaenge) => klaenge.Select(k => new Klangzeile(k.Id, k.Bezeichnung, k.Art, k.Urheber, k.Lizenz, k.Quelle, k.GemaPflichtig, k.Datei != null, k.DauerSekunden));
 
     private async Task<IReadOnlyList<Jinglezeile>> JinglesAsync(Guid turnierId, CancellationToken abbruch)
     {

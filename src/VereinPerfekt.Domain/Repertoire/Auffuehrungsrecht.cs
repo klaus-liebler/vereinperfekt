@@ -31,6 +31,9 @@ public class Auffuehrungsrecht : BeendbarerArbeitsdatensatz
     public int? MindestbetragCent { get; set; }
 
     public string? Vertragsnummer { get; set; }
+
+    /// <summary>Unterschriebener Vertrag in der Ablage; wer ihn öffnen darf, entscheidet weiter die Ablage.</summary>
+    public Guid? DateiId { get; set; }
 }
 
 public enum Rechtestand

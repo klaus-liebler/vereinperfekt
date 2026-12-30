@@ -34,6 +34,11 @@
                     }
                 }
                 @if (wahl.Minderjaehrige > 0) { <p class="fussnote">@(wahl.Minderjaehrige == 1 ? "Eine minderjährige Person steht" : $"{wahl.Minderjaehrige} Minderjährige stehen") nicht zur Wahl: Dafür braucht es eine Einwilligung, die sich hier noch nicht festhalten lässt.</p> }
+                <fieldset>
+                    <legend>Papier</legend>
+                    <label class="auswahl"><input type="radio" name="druck" value="einzeln" checked /> Einzelne Seiten in A5</label>
+                    <label class="auswahl"><input type="radio" name="druck" value="falten" /> Zum Falten: A4 quer, beidseitig drucken und an der kurzen Kante drehen</label>
+                </fieldset>
                 <button type="submit">PDF erstellen</button>
             </form>
         </Dialogfenster>

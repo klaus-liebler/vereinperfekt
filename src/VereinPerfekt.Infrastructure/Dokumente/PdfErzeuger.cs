@@ -1,6 +1,7 @@
 using System.Reflection;
 using MigraDoc.DocumentObjectModel;
 using MigraDoc.Rendering;
+using PdfSharp.Drawing;
 using PdfSharp.Fonts;
 using VereinPerfekt.Application.Kern;
 
@@ -175,6 +176,41 @@ public sealed class PdfErzeuger : IPdfErzeuger
 
         Sponsorenreihe(s.AddParagraph, heft.Sponsoren, "Wir danken unseren Sponsoren", 1);
         return Speichern(dok);
+    }
+
+    public byte[] ZumFalten(byte[] seiten)
+    {
+        ArgumentNullException.ThrowIfNull(seiten);
+        using var form = XPdfForm.FromStream(new MemoryStream(seiten, false));
+        using var dok = new PdfSharp.Pdf.PdfDocument();
+        foreach (var (links, rechts) in Faltfolge(form.PageCount))
+        {
+            var blatt = dok.AddPage();
+            (blatt.Width, blatt.Height) = (XUnit.FromCentimeter(29.7), XUnit.FromCentimeter(21));
+            using var g = XGraphics.FromPdfPage(blatt);
+            foreach (var (nummer, x) in new[] { (links, 0.0), (rechts, blatt.Width.Point / 2) })
+            {
+                if (nummer <= form.PageCount)
+                {
+                    form.PageNumber = nummer;
+                    g.DrawImage(form, x, 0, blatt.Width.Point / 2, blatt.Height.Point);
+                }
+            }
+        }
+
+        using var ziel = new MemoryStream();
+        dok.Save(ziel, false);
+        return ziel.ToArray();
+    }
+
+    /// <summary>Seitenpaare je Blattseite: Vorderseite, Rückseite, nächstes Blatt; auf ein Vielfaches von vier aufgefüllt.</summary>
+    internal static IEnumerable<(int Links, int Rechts)> Faltfolge(int seiten)
+    {
+        var n = (seiten + 3) / 4 * 4;
+        for (var i = 0; i < n / 2; i++)
+        {
+            yield return i % 2 == 0 ? (n - i, i + 1) : (i + 1, n - i);
+        }
     }
 
     public byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften)

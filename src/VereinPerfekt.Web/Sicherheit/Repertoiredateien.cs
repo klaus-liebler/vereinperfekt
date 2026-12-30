@@ -12,18 +12,26 @@ public static class Repertoiredateien
         app.MapPost("/veranstaltungen/programm/{id:guid}/heft", (Guid id, ProgrammheftDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, "Programmheft mit ausgewählten Mitwirkenden", async () =>
             {
-                var wer = (await kontext.Request.ReadFormAsync(kontext.RequestAborted))["wer"].OfType<string>().ToHashSet(StringComparer.Ordinal);
-                var (inhalt, name) = await dienst.HeftAsync(id, wer, kontext.RequestAborted);
+                var formular = await kontext.Request.ReadFormAsync(kontext.RequestAborted);
+                var wer = formular["wer"].OfType<string>().ToHashSet(StringComparer.Ordinal);
+                var (inhalt, name) = await dienst.HeftAsync(id, wer, formular["druck"] == "falten", kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
         app.MapPost("/veranstaltungen/programm/{id:guid}/musikfolge", (Guid id, MusikfolgeDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, null, async () =>
             {
                 var formular = await kontext.Request.ReadFormAsync(kontext.RequestAborted);
-                var format = formular["format"].ToString() switch { "gema" => Musikfolgenformat.Gema, "csv" => Musikfolgenformat.Csv, _ => Musikfolgenformat.Excel };
-                var (inhalt, art, name) = await dienst.DateiAsync(id, format, kontext.RequestAborted);
+                var (inhalt, art, name) = await dienst.DateiAsync(id, Format(formular), kontext.RequestAborted);
+                return Results.File(inhalt, art, name);
+            })).RequireAuthorization();
+        app.MapPost("/turniere/{id:guid}/regie/musikfolge", (Guid id, Application.Regie.RegieDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, null, async () =>
+            {
+                var (inhalt, art, name) = await dienst.MusikfolgeAsync(id, Format(await kontext.Request.ReadFormAsync(kontext.RequestAborted)), kontext.RequestAborted);
                 return Results.File(inhalt, art, name);
             })).RequireAuthorization();
         return app;
     }
+
+    private static Musikfolgenformat Format(IFormCollection formular) => formular["format"].ToString() switch { "gema" => Musikfolgenformat.Gema, "csv" => Musikfolgenformat.Csv, _ => Musikfolgenformat.Excel };
 }

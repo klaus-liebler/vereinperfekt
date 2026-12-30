@@ -69,7 +69,8 @@ public sealed class ProgrammheftDienst(Datenbank db, TimeProvider zeit, Programm
     }
 
     /// <param name="gewaehlt">Schlüssel aus <see cref="MitwirkendeAsync"/>; was dort nicht zur Wahl steht, bleibt weg.</param>
-    public async Task<(byte[] Inhalt, string Name)> HeftAsync(Guid programmpunktId, IReadOnlyCollection<string> gewaehlt, CancellationToken abbruch = default)
+    /// <param name="falten">Zwei Seiten je A4-Blattseite, zum Falten und Heften.</param>
+    public async Task<(byte[] Inhalt, string Name)> HeftAsync(Guid programmpunktId, IReadOnlyCollection<string> gewaehlt, bool falten = false, CancellationToken abbruch = default)
     {
         var wahl = await MitwirkendeAsync(programmpunktId, abbruch);   // prüft die Rechte
         var f = await folge.AnsichtAsync(programmpunktId, abbruch);
@@ -88,6 +89,7 @@ public sealed class ProgrammheftDienst(Datenbank db, TimeProvider zeit, Programm
             wahl.Mitwirkende.Where(m => gewaehlt.Contains(m.Schluessel)).GroupBy(m => m.Bereich)
                 .Select(g => new Heftgruppe(g.Key, g.GroupBy(m => m.Aufgabe).Select(a => (a.Key, string.Join(", ", a.Select(m => m.Name)))).ToList())).ToList(),
             await Sponsoring.SponsoringDienst.BilderAsync(db, v.Datum, Domain.Sponsoring.Leistungsart.Programmheft, abbruch));
-        return (pdf.Programmheft(heft), $"programmheft-{v.Datum:yyyy-MM-dd}.pdf");
+        var seiten = pdf.Programmheft(heft);
+        return (falten ? pdf.ZumFalten(seiten) : seiten, $"programmheft-{v.Datum:yyyy-MM-dd}{(falten ? "-zum-falten" : "")}.pdf");
     }
 }

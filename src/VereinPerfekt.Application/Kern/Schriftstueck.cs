@@ -66,6 +66,9 @@ public interface IPdfErzeuger
 
     byte[] Programmheft(Programmheft heft);
 
+    /// <summary>Ordnet A5-Seiten paarweise auf A4 quer an: beidseitig gedruckt (an der kurzen Kante gedreht), in der Mitte gefaltet, stimmt die Reihenfolge.</summary>
+    byte[] ZumFalten(byte[] seiten);
+
     /// <summary>Hängt ein Blatt mit Unterschriften an eine unveränderte PDF-Datei; ihre Prüfsumme (SHA-256) steht mit auf dem Blatt.</summary>
     byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften);
 

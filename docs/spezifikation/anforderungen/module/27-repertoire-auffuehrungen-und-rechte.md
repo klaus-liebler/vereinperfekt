@@ -60,7 +60,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2706 | ✅ **Einstudieren:** Das Programm schlägt über gleiche Namen vor, welcher Posten welchen Teil übernimmt, die Leitung bestätigt. Danach zeigt es unbesetzte Teile. Eingeladen wird weiter nach FA-704, auch zu Aufführungen (FA-712) | Muss | 3 |
 | FA-2707 | ✅ **Programmfolge** am Programmpunkt Konzert oder Vorstellung: Werke und freie Punkte (Pause, Begrüßung) in Reihenfolge, je Werk auf Wunsch das Ensemble, Gesamtdauer; Programmheft als PDF. „Duplizieren“ übernimmt die Folge, aber keine Bestätigung | Muss | 3 |
 | FA-2708 | ✅ **Gespielt ist, was bestätigt ist:** Nach dem Termin hakt die Leitung ab, streicht Ausgelassenes und ergänzt Zugaben. Nur Bestätigtes steht in der Musikfolge und in „zuletzt aufgeführt“ | Muss | 3 |
-| FA-2709 | ✅ (Hallenregie offen; im Portal noch nicht ausprobiert ⚑) **Musikfolge für die GEMA** als ausgefüllte Excel-Vorlage aus dem GEMA-Portal, die der Verein einmal hinterlegt, sonst als eigene Liste; vorher eine Prüfliste mit fehlenden Pflichtangaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
+| FA-2709 | ✅ (im Portal noch nicht ausprobiert ⚑) **Musikfolge für die GEMA** als ausgefüllte Excel-Vorlage aus dem GEMA-Portal, die der Verein einmal hinterlegt, sonst als eigene Liste; vorher eine Prüfliste mit fehlenden Pflichtangaben. Hochladen muss sie der Verein, eine offene Schnittstelle ist nicht bekannt ⚑. Danach vermerkt jemand „eingereicht“ mit Tag. Dieselbe Ausgabe gilt für die gespielten Titel der Hallenregie (FA-2607), falls eine Meldung nötig ist ⚑ | Muss | 3 |
 | FA-2710 | ✅ **Fristen als Regel, nicht im Code:** Tage oder Arbeitstage vor oder nach der Aufführung, je Art der Meldung, gültig ab, vom Verein änderbar. Hinweise auf „Heute“ und in der Checkliste werden daraus gerechnet, nicht gespeichert | Muss | 3 |
 | FA-2711 | ✅ **Aufführungsrecht** je Werk: Verlag, Zeitraum, höchste Zahl der Vorstellungen, Abgabesatz, Mindestbetrag; Stand benötigt, angefragt, erteilt, abgelehnt, abgerechnet. Ob eine Vorstellung gedeckt ist, wird gerechnet. Der Vertrag liegt in der Ablage | Muss | 3 |
 | FA-2712 | ✅ **Warnen, nicht sperren:** Fehlt das Recht oder reicht es nicht (Zeitraum, Zahl der Vorstellungen), steht das am Werk, am Probenplan, an der Vorstellung und vor dem Start des Kartenverkaufs | Muss | 3 |
@@ -175,7 +175,7 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
 ✅ **Programmfolge und Programmheft** (`/veranstaltungen/programm/{id}`, `ProgrammfolgeDienst`, `ProgrammheftDienst`):
 
 - Lesen darf die Folge, wer die Veranstaltung sieht. Fehlen Dauern, steht neben der Summe, wie viele Einträge keine haben.
-- Das Heft ist ein PDF in A5. Mitwirkende stehen nur nach Auswahl darin, vorgewählt ist niemand. Genannt werden Erstbesetzungen, beim Theater je Rolle, sonst je Stimme; hat ein Ensemble nichts eingeteilt, alle seine Posten.
+- Das Heft ist ein PDF in A5, auf Wunsch zum Falten: zwei Seiten je A4 quer in Druckreihenfolge, beidseitig an der kurzen Kante gedreht. Mitwirkende stehen nur nach Auswahl darin, vorgewählt ist niemand. Genannt werden Erstbesetzungen, beim Theater je Rolle, sonst je Stimme; hat ein Ensemble nichts eingeteilt, alle seine Posten.
 - **Minderjährige stehen nicht zur Wahl**, solange es die Einwilligung dafür nicht gibt (UC-503 offen). Jede Ausgabe steht im Ausgabeprotokoll.
 
 ✅ **Gespieltes, Musikfolge und Meldefristen** (`ProgrammfolgeDienst.BestaetigenAsync`, `MusikfolgeDienst`, `MeldefristDienst`, `/verwaltung/meldefristen`):
@@ -192,7 +192,8 @@ Ein allgemein verbreitetes Austauschformat wie BibTeX für Noten wurde nicht gef
 - **Vorgaben ohne Eintrag** (⚑ prüfen): Veranstaltung 21 Tage vorher anmelden (kein belegter Wert, übernommen aus der alten Checkliste), Musikfolge 21 Arbeitstage danach (die strengere bekannte Frist), Aufführungsrecht 42 Tage
   vor der ersten Probe. Arbeitstage sind Montag bis Freitag ohne landesweite Feiertage. Es zählt die Regel, die am Tag der Aufführung gilt. Ändern dürfen Vorstand und Geschäftsführung.
 - „Heute“ erinnert die benannte Leitung, ohne sie die Person, die die Veranstaltung angelegt hat, ab zwei Wochen vor der Frist und bis 120 Tage nach der Aufführung. Steht die Meldung schon als Aufgabe in der Checkliste, kommt sie nur von dort.
-- **Offen:** gespielte Titel der Hallenregie (FA-2607) in derselben Liste. Ihre Titel sind keine Werke des Repertoires, und ob eine Meldung nötig ist, ist ungeklärt ⚑.
+- **Hallenregie** (30.12.2026): Die gespielten Titel eines Turniers mit „GEMA: ja“ gibt die Seite Hallenregie in denselben Formaten aus, je Einsatz eine Zeile, als Tonträger. Der Urheber steht ungeteilt im Feld Nachname, weil das Pult
+  Vor- und Nachnamen nicht trennt. Fehlt eine Dauer, endet der Dateiname auf „unvollstaendig“. Ob ein Turnier zu melden ist, bleibt ⚑.
 
 Aufführungsrechte und Verlag (UC-2709, UC-2710, FA-2711 bis FA-2713):
 
@@ -206,7 +207,7 @@ Aufführungsrechte und Verlag (UC-2709, UC-2710, FA-2711 bis FA-2713):
 - „Heute“ erinnert die Leitung der Gruppe an die Anfrage, sobald eine Probe geplant ist, ab zwei Wochen vor der Frist (FA-2710) und bis 120 Tage nach der ersten Probe.
 - **Abrechnung:** Karten und Einnahmen kommen aus ausgegebenen, nicht stornierten Karten samt Abendkasse. Hat eine Veranstaltung mehrere Aufführungen, entscheidet die gleiche Anfangszeit; sonst steht „kein Kartenverkauf“ da. Die Abgabe ist je
   Vorstellung der Prozentsatz der Bruttoeinnahmen, mindestens der Mindestbetrag. Bei mehreren Stücken an einem Abend wird nicht aufgeteilt, ein Hinweis sagt das.
-- **Abweichung:** Der Vertrag liegt in der Ablage, ist aber nicht mit dem Recht verknüpft; ein Folgeschritt führt dorthin, die Vertragsnummer steht am Recht.
+- **Vertrag** (30.12.2026): Er liegt in der Ablage und lässt sich am Recht verknüpfen (`Auffuehrungsrecht.DateiId`). Wer ihn öffnen darf, entscheidet allein der Ordner; andere sehen nur, dass es ihn gibt. Wird die Datei endgültig gelöscht, fällt die Verknüpfung weg.
 
 Katalog der Nationalbibliothek (UC-2701, FA-2714):
 

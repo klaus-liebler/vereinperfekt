@@ -98,7 +98,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Umfragen: freie Formulare, auch öffentlich und zum Einbetten (FA-408); Leitung antwortet für Mitglieder ohne Zugang.
 - ✅ 30.12.2026 Rundschreiben: Ein Bild bleibt, solange eine Textvorlage es zeigt.
 - ✅ 30.12.2026 Ablage: Speicherplatz je Verein anzeigen und begrenzen, Inhalte durchsuchen, Freigabelinks nach außen.
-- Repertoire: Vertrag aus der Ablage mit dem Aufführungsrecht verknüpfen; gespielte Titel der Hallenregie in der Musikfolge (Meldepflicht siehe E); Programmheft auf Papier.
+- ✅ 30.12.2026 Repertoire: Vertrag aus der Ablage mit dem Aufführungsrecht verknüpfen; gespielte Titel der Hallenregie als Musikfolge (Meldepflicht siehe E); Programmheft zum Falten.
 - Suche in Personenauswahl und Mitgliederliste mit Tippfehlern (FA-205); bei gleichen Namen Jahrgang oder Ort als Zusatz im Auswahlfeld zeigen.
 - Änderungsprotokoll: Leserecht für Abteilungsleitungen, nur ihre Personen; heute höchstens 2.000 Vorgänge auf der Seite.
 - Alle Exporte mit Personendaten ins Protokoll (heute nur Mitgliederliste und Postausgang).
@@ -144,7 +144,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - Versammlung und geheime Abstimmung im Vereinsheim mit vielen Geräten, älteren Browsern und schwachem WLAN. Live-Seite im schlechten Netz.
 - Neue Gestaltung (Q-28), Dialoge, Panels, Häkchen, Rückfragen und Auswahlfeld auf dem iPhone.
 - Fernseher: Feldmonitor (FA-915) und Fundsachen-Folie aus 10 m, quer und hochkant, lange Texte; Adresse am Fernsehbrowser eintippen; Spieluhr bei falsch gehender Handyuhr.
-- Papier: Aushang aus Chrome, Edge, Firefox und Safari; Einladungsbrief im Fensterumschlag; Wochenplan der Räume.
+- Papier: Programmheft zum Falten auf einem Duplexdrucker; Aushang aus Chrome, Edge, Firefox und Safari; Einladungsbrief im Fensterumschlag; Wochenplan der Räume.
 
 **Vorleseprogramm, Tastatur und Vergrößerung**
 

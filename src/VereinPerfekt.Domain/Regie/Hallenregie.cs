@@ -80,6 +80,9 @@ public class Klang : BeendbarerArbeitsdatensatz
     /// <summary>Gehört in die Meldung an die GEMA. ⚑ Auch eine freie Lizenz klärt nicht, ob der Urheber Mitglied der GEMA ist.</summary>
     public bool GemaPflichtig { get; set; }
 
+    /// <summary>Spieldauer für die Musikfolge; freiwillig.</summary>
+    public int? DauerSekunden { get; set; }
+
     public Klangformat Format { get; set; }
 
     /// <summary>Hochgeladene Dateien und Ausschnitte.</summary>

@@ -328,13 +328,13 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await mutter.Folge.KommendeAsync(A)).ShouldBeEmpty();
         var merker = new Merker();
         ProgrammheftDienst Heft(Dienste d) => new(db, Zeit, d.Folge, d.V, merker);
-        (await GrundcodeAsync(() => Heft(jonas).HeftAsync(punkt, [], A))).ShouldBe("PROGRAMM_LEER");
+        (await GrundcodeAsync(() => Heft(jonas).HeftAsync(punkt, [], abbruch: A))).ShouldBe("PROGRAMM_LEER");
         await jonas.Folge.AnfuegenAsync(punkt, new(werk), A);
         (await GrundcodeAsync(() => Heft(mutter).MitwirkendeAsync(punkt, A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
         var wahl = await Heft(jonas).MitwirkendeAsync(punkt, A);
         wahl.Mitwirkende.Select(m => (m.Bereich, m.Aufgabe, m.Name)).ShouldBe([("Der Schatz im Moor", "Räuberin", "Clara Ahlers")]);
         wahl.Minderjaehrige.ShouldBe(1);
-        await Heft(jonas).HeftAsync(punkt, [], A);
+        await Heft(jonas).HeftAsync(punkt, [], abbruch: A);
         merker.Heft!.Gruppen.ShouldBeEmpty();
         // Nur in diesem Stück übernimmt Karl die Räuberin
         var ganzes = await db.Q<Probenabschnitt>().Where(s => s.WerkId == werk && s.Titel == null).Select(s => s.Id).SingleAsync(A);
@@ -342,10 +342,15 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await jonas.Einstudierung.AnsichtAsync(gruppe, werk, A)).Posten.Single(p => p.Id == raeuberin).Personen.ShouldBe(["Clara Ahlers", "Karl Westhues"]);
         (await Heft(jonas).MitwirkendeAsync(punkt, A)).Mitwirkende.Select(m => m.Name).ShouldBe(["Clara Ahlers", "Karl Westhues"]);
         var emir = b.Mitglieder.Single(m => m.Name == "Emir Yilmaz").PersonId;
-        await Heft(jonas).HeftAsync(punkt, [wahl.Mitwirkende[0].Schluessel, $"{x.Teile[2].Id:N}.{emir:N}"], A);
+        await Heft(jonas).HeftAsync(punkt, [wahl.Mitwirkende[0].Schluessel, $"{x.Teile[2].Id:N}.{emir:N}"], abbruch: A);
         merker.Heft.Gruppen.Single().Mitwirkende.ShouldBe([("Räuberin", "Clara Ahlers")]);
         (merker.Heft.Folge.Single().Wer, merker.Heft.Dauer).ShouldBe(("Mia Muster", "Dauer etwa 60 Minuten"));
-        new Infrastructure.Dokumente.PdfErzeuger().Programmheft(merker.Heft).Take(4).ShouldBe("%PDF"u8.ToArray());
+        var pdf = new Infrastructure.Dokumente.PdfErzeuger();
+        pdf.Programmheft(merker.Heft).Take(4).ShouldBe("%PDF"u8.ToArray());
+        var lang = merker.Heft with { Folge = [.. Enumerable.Range(1, 90).Select(i => new Heftzeile($"Stück {i}", "Mia Muster", null))] };
+        new Infrastructure.Dokumente.Pdftext().Lesen(pdf.Programmheft(lang))!.ShouldContain("Stück 90");
+        pdf.ZumFalten(pdf.Programmheft(lang)).Take(4).ShouldBe("%PDF"u8.ToArray());
+        Infrastructure.Dokumente.PdfErzeuger.Faltfolge(5).ShouldBe([(8, 1), (2, 7), (6, 3), (4, 5)]);
     }
 
     [Fact]
@@ -479,7 +484,7 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
             var person = await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
             var turniere = t.Turniere(db, person);
             var wer = new FesteAusfuehrung(person);
-            return new(db, wer, Zeit, turniere, new(db, wer, Zeit, turniere, new Postausgang(db, wer, Zeit)));
+            return new(db, wer, Zeit, turniere, new(db, wer, Zeit, turniere, new Postausgang(db, wer, Zeit)), new(db, wer, Zeit));
         }
 
         var (rechte, lena, mutter) = (await RechteAsync("jonas.brinkmann"), await RechteAsync("lena.kemper"), await RechteAsync("kerstin.overbeck"));
@@ -488,6 +493,27 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var ohne = (await rechte.AnsichtAsync(stueck, A))!;
         (ohne.Benoetigt, ohne.Abrechnen, ohne.Warnungen.Single()).ShouldBe((true, true, "Es gibt noch kein Aufführungsrecht."));
         (await lena.AnsichtAsync(stueck, A))!.Abrechnen.ShouldBeFalse();
+
+        // Vertrag aus der Ablage: verknüpfen kann nur, wer ihn lesen darf, und die Ablage entscheidet, wer ihn öffnet
+        var jonasAblage = new Application.Ablage.AblageDienst(db, new FesteAusfuehrung(await db.Q<Zugang>().Where(z => z.Kennung == "jonas.brinkmann").Select(z => z.PersonId).SingleAsync(A)), Zeit);
+        var verein = await EinheitAsync(db, "SC26 Greven");
+        await jonasAblage.OrdnerAnlegenAsync(verein, "Verträge Rechtetest", true, A);
+        var vertraege = (await jonasAblage.AblageAsync(verein, A)).Unterordner.Single(o => o.Name == "Verträge Rechtetest").Id;
+        await jonasAblage.HochladenAsync(vertraege, [new("Hut.pdf", "%PDF-1.7 x"u8.ToArray())], A);
+        var hutvertrag = (await jonasAblage.AblageAsync(vertraege, A)).Dateien.Single().Id;
+        (await GrundcodeAsync(() => lena.SpeichernAsync(null, stueck, new("Bühnenverlag Muster", null, null, null, null, null, null, hutvertrag), A))).ShouldBe("DATEI_UNBEKANNT");
+        await rechte.SpeichernAsync(null, stueck, new("Bühnenverlag Muster", null, null, null, null, null, null, hutvertrag), A);
+        var mitVertrag = (await rechte.AnsichtAsync(stueck, A))!.Rechte.Single();
+        mitVertrag.Vertrag!.Name.ShouldBe("Hut.pdf");
+        var fuerLena = (await lena.AnsichtAsync(stueck, A))!.Rechte.Single();
+        (fuerLena.Vertrag, fuerLena.Recht.DateiId).ShouldBe((null, hutvertrag));
+        await lena.SpeichernAsync(mitVertrag.Recht.Id, stueck, new("Bühnenverlag Muster", null, null, 5, null, null, null, hutvertrag), A);   // ändert anderes, der Vertrag bleibt
+        await jonasAblage.InPapierkorbAsync(hutvertrag, A);
+        (await rechte.AnsichtAsync(stueck, A))!.Rechte.Single().Vertrag.ShouldBeNull();
+        await new Application.Ablage.AblageDienst(db, new FesteAusfuehrung(null), new FesteZeit(Zeit.GetUtcNow().AddDays(40))).PapierkorbLeerenAsync(A);
+        db.ChangeTracker.Clear();
+        (await rechte.AnsichtAsync(stueck, A))!.Rechte.Single().Recht.DateiId.ShouldBeNull();
+        await rechte.EntfernenAsync(mitVertrag.Recht.Id, A);
 
         // Das Stück läuft bei einer Veranstaltung mit verkauften Karten und noch einmal später
         var verkauf = await db.Q<Domain.Karten.Kartenverkauf>().AsNoTracking().FirstAsync(k => k.BeendetDurchId == null && db.Q<Domain.Karten.Karte>().Any(x => x.KartenverkaufId == k.Id && x.AusgestelltDurchId != null && x.BeendetDurchId == null), A);
@@ -581,6 +607,8 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private sealed class Merker : IPdfErzeuger
     {
         public byte[] Zusammenfuegen(string titel, IReadOnlyList<byte[]> dateien) => throw new NotSupportedException();
+
+        public byte[] ZumFalten(byte[] seiten) => throw new NotSupportedException();
 
         public byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften) => throw new NotSupportedException();
 

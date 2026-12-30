@@ -150,6 +150,7 @@
             {
                 <p class="fussnote">Musik von Pixabay darf im Verein laufen, aber nicht als Datei weitergegeben werden. In einem Live-Stream kann die Plattform sie als geschützt erkennen (Content ID) und den Ton sperren.</p>
             }
+            <label>Dauer (freiwillig, für die GEMA) <input class="schmal" maxlength="20" placeholder="3:45" @bind="dauer" /></label>
             <label class="auswahl"><input type="checkbox" @bind="gema" /> Bei der GEMA melden (im Zweifel ja)</label>
             @if (bearbeitet is null)
             {
@@ -181,6 +182,24 @@
                     }
                 </tbody>
             </table></div>
+            @if (a.Nutzung.Where(n => n.Klang.GemaPflichtig).ToList() is { Count: > 0 } melden)
+            {
+                <Dialogfenster Knopf="Musikfolge ausgeben" Titel="Musikfolge ausgeben">
+                    <form class="formular" method="post" action="turniere/@Id/regie/musikfolge" data-enhance="false">
+                        <AntiforgeryToken />
+                        <p>Titel mit „GEMA: ja“, je Einsatz eine Zeile. Ob das Turnier gemeldet werden muss, klärt der Verein mit der GEMA. ⚑ prüfen</p>
+                        @if (melden.Any(n => n.Klang.DauerSekunden is null)) { <p class="hinweis"><strong>Unvollständig:</strong> Bei manchen Titeln fehlt die Dauer. Sie lässt sich unter „Angaben ändern“ ergänzen.</p> }
+                        <label>Format
+                            <select name="format">
+                                @if (vorlage is { } v) { <option value="gema">GEMA-Vorlage, Version @v.Version (Excel)</option> }
+                                <option value="xlsx">Eigene Liste (Excel)</option>
+                                <option value="csv">Eigene Liste (CSV)</option>
+                            </select>
+                        </label>
+                        <button type="submit">Ausgeben</button>
+                    </form>
+                </Dialogfenster>
+            }
         }
     </section>
 }
@@ -191,7 +210,11 @@
     private Regieansicht? ansicht;
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
-    private string? quelle;
+    private string? quelle, dauer;
+    private VereinPerfekt.Application.Repertoire.Vorlagenstand? vorlage;
+
+    private int? Sekunden => string.IsNullOrWhiteSpace(dauer) ? null : VereinPerfekt.Domain.Repertoire.Repertoireregeln.DauerLesen(dauer) ?? -1;   // -1 lehnt der Dienst ab
+
     private string titel = "", urheber = "";
     private Klangart art;
     private Musiklizenz lizenz;
@@ -231,14 +254,14 @@
         using var inhalt = new MemoryStream();
         await using var strom = datei.OpenReadStream(Klang.HoechstensBytes);
         await strom.CopyToAsync(inhalt);
-        var ergebnis = await Dienst.HochladenAsync(Id, new(titel, art, urheber, lizenz, quelle, gema), inhalt.ToArray());
+        var ergebnis = await Dienst.HochladenAsync(Id, new(titel, art, urheber, lizenz, quelle, gema, Sekunden), inhalt.ToArray());
         Leeren();
         return ergebnis;
     }
 
     private async Task<NaechsteSchritte> AngabenAsync()
     {
-        var ergebnis = await Dienst.AngabenAendernAsync(Id, bearbeitet!.Id, new(titel, art, urheber, lizenz, quelle, gema));
+        var ergebnis = await Dienst.AngabenAendernAsync(Id, bearbeitet!.Id, new(titel, art, urheber, lizenz, quelle, gema, Sekunden));
         Leeren();
         return ergebnis;
     }
@@ -247,12 +270,13 @@
     {
         bearbeitet = k;
         (titel, art, urheber, quelle, gema) = (k.Bezeichnung, k.Art, k.Urheber, k.Quelle, k.GemaPflichtig);
+        dauer = k.DauerSekunden is { } s ? VereinPerfekt.Domain.Repertoire.Repertoireregeln.Dauer(s) : null;
         lizenz = k.Lizenz == Musiklizenz.Ungeklaert ? Musiklizenz.Gekauft : k.Lizenz;
     }
 
     private void Leeren()
     {
-        (bearbeitet, titel, urheber, quelle, datei) = (null, "", "", null, null);
+        (bearbeitet, titel, urheber, quelle, datei, dauer) = (null, "", "", null, null, null);
         dateiwahl++;   // leert die Dateiauswahl
     }
 
@@ -270,6 +294,7 @@
         {
             schritte = aktion is null ? null : await aktion();
             ansicht = await Dienst.AnsichtAsync(Id);
+            vorlage = await Dienst.VorlageAsync();
             var e = ansicht.Einstellung;
             (ausloesung, animation, hoechst, absenkung, blende, ruheVon, ruheBis) = (e.Ausloesung, e.Toranimation, e.HoechstlautstaerkeProzent, e.AbsenkungDb, e.BlendeMillisekunden, e.RuheVon, e.RuheBis);
         }

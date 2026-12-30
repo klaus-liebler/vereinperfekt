@@ -156,17 +156,23 @@ public sealed class MusikfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             throw new FachlicherFehler("KEINE_MUSIK", "Unter dem Gespielten ist kein Musikstück aus dem Repertoire.");
         }
 
-        const string Excelart = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         var punkt = await db.Q<Programmpunkt>().Where(p => p.Id == programmpunktId).Select(p => new { p.Ort, p.Art }).SingleAsync(abbruch);
         var name = $"musikfolge-{v.Datum:yyyy-MM-dd}{(titel.Any(t => t.Fehlt.Count > 0) ? "-unvollstaendig" : "")}";
+        var kopf = new Musikfolgenkopf(f.Titel == v.Name ? v.Name : $"{v.Name}: {f.Titel}", v.Datum, punkt.Ort ?? v.Ort);
+        return await AusgebenAsync(db, format, kopf, titel, punkt.Art == Programmart.Vorstellung, name, abbruch);
+    }
+
+    /// <summary>Dieselbe Ausgabe für Konzerte und die gespielten Titel der Hallenregie.</summary>
+    internal static async Task<(byte[] Inhalt, string Art, string Name)> AusgebenAsync(Datenbank db, Musikfolgenformat format, Musikfolgenkopf kopf, IReadOnlyList<Musiktitel> titel, bool aufrunden, string name, CancellationToken abbruch)
+    {
+        const string Excelart = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         if (format == Musikfolgenformat.Gema)
         {
             var vorlage = await db.Q<Meldevorlage>().AsNoTracking().OrderByDescending(m => m.Vorgang.Zeitpunkt).ThenByDescending(m => m.Id).Select(m => m.Inhalt).FirstOrDefaultAsync(abbruch)
                 ?? throw new FachlicherFehler("VORLAGE_FEHLT", "Es ist noch keine Vorlage der GEMA hinterlegt.", abhilfe: new("Vorlage hochladen", "verwaltung/meldefristen"));
-            return (Gemavorlage.Fuellen(Gemavorlage.Oeffnen(vorlage), titel, punkt.Art == Programmart.Vorstellung), Excelart, $"gema-{name}.xlsx");
+            return (Gemavorlage.Fuellen(Gemavorlage.Oeffnen(vorlage), titel, aufrunden), Excelart, $"gema-{name}.xlsx");
         }
 
-        var kopf = new Musikfolgenkopf(f.Titel == v.Name ? v.Name : $"{v.Name}: {f.Titel}", v.Datum, punkt.Ort ?? v.Ort);
         var spalten = Musikfolgenspalten.Alle.Select(s => s.Name).ToList();
         var zeilen = titel.Select((t, i) => (IReadOnlyList<object?>)Musikfolgenspalten.Alle.Select(s => s.Wert(kopf, t, i + 1)).ToList()).ToList();
         return format == Musikfolgenformat.Csv

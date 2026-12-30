@@ -16,6 +16,9 @@ public interface IPdftext
     string? Lesen(byte[] inhalt);
 }
 
+/// <param name="Ordner">Ordner mit allen darüber.</param>
+public sealed record Dateiverweis(Guid Id, string Name, string Ordner);
+
 /// <summary>Was die öffentliche Seite eines Freigabelinks zeigt, bevor jemand die Datei öffnet.</summary>
 public sealed record Freigabeseite(string Verein, string Name, long Groesse, DateOnly Bis);
 
@@ -56,6 +59,17 @@ public sealed partial class AblageDienst
         return dateien.Select(d => (Datei: d, Wert: suche.Bewerten(d.Name))).Where(x => x.Wert > 0 || inhalte.ContainsKey(x.Datei.Id))
             .OrderByDescending(x => x.Wert).ThenBy(x => x.Datei.Name, StringComparer.CurrentCulture).Take(HoechstensTreffer)
             .Select(x => new Ablagetreffer(x.Datei.Id, x.Datei.Name, x.Datei.Wo, Pfad(baum, baum[x.Datei.Wo]), Dateitext.Ausschnitt(inhalte.GetValueOrDefault(x.Datei.Id), woerter))).ToList();
+    }
+
+    // ---- Verweise aus anderen Bereichen ----
+
+    /// <summary>Lesbare Dateien zur Auswahl, z. B. für den Vertrag eines Aufführungsrechts.</summary>
+    public async Task<IReadOnlyList<Dateiverweis>> ZurWahlAsync(CancellationToken abbruch = default)
+    {
+        var baum = await BaumAsync(abbruch);
+        var ordner = baum.Keys.ToList();
+        return (await db.Q<Datei>().Where(d => d.BeendetDurchId == null && ordner.Contains(d.OrdnerId ?? d.EinheitId!.Value)).Select(d => new { d.Id, d.Name, Wo = d.OrdnerId ?? d.EinheitId!.Value }).ToListAsync(abbruch))
+            .Select(d => new Dateiverweis(d.Id, d.Name, Pfad(baum, baum[d.Wo]))).OrderBy(d => d.Name, StringComparer.CurrentCulture).ToList();
     }
 
     // ---- Links nach außen ----

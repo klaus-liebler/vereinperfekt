@@ -227,6 +227,8 @@ public class AuslagenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     {
         public byte[] Zusammenfuegen(string titel, IReadOnlyList<byte[]> dateien) => throw new NotSupportedException();
 
+        public byte[] ZumFalten(byte[] seiten) => throw new NotSupportedException();
+
         public byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften) => throw new NotSupportedException();
 
         public Schriftstueck? Letztes { get; private set; }

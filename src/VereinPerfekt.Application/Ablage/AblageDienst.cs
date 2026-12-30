@@ -369,6 +369,7 @@ public sealed partial class AblageDienst(Datenbank db, IAusfuehrung ausfuehrung,
         if (ids.Count > 0)
         {
             await db.Q<Dateiversion>().Where(v => ids.Contains(v.DateiId)).ExecuteDeleteAsync(abbruch);
+            await db.Q<Domain.Repertoire.Auffuehrungsrecht>().Where(r => r.DateiId != null && ids.Contains(r.DateiId.Value)).ExecuteUpdateAsync(x => x.SetProperty(r => r.DateiId, (Guid?)null), abbruch);
             await db.Q<Datei>().Where(d => ids.Contains(d.Id)).ExecuteDeleteAsync(abbruch);
             db.Add(Vorgang.Neu("Papierkorb der Ablage geleert", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Papierkorb {Ablageregeln.PapierkorbTage} Tage", grund: $"{ids.Count} Dateien"));
             await db.SaveChangesAsync(abbruch);

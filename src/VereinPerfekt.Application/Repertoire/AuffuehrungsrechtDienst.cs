@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Ablage;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Turniere;
@@ -14,15 +15,23 @@ using VereinPerfekt.Domain.Verein;
 namespace VereinPerfekt.Application.Repertoire;
 
 /// <param name="Verlag">Name; eine unbekannte Organisation wird angelegt.</param>
-public sealed record Rechteangaben(string? Verlag, DateOnly? Von, DateOnly? Bis, int? HoechstensVorstellungen, decimal? Abgabesatz, int? MindestbetragCent, string? Vertragsnummer);
+public sealed record Rechteangaben(string? Verlag, DateOnly? Von, DateOnly? Bis, int? HoechstensVorstellungen, decimal? Abgabesatz, int? MindestbetragCent, string? Vertragsnummer, Guid? DateiId = null);
 
 /// <param name="Gedeckt">So viele Vorstellungen fallen unter dieses Recht.</param>
-public sealed record Rechtezeile(Auffuehrungsrecht Recht, string? Verlag, Rechtestand Stand, DateOnly? Seit, string? Bemerkung, int Gedeckt);
+public sealed record Rechtezeile(Auffuehrungsrecht Recht, string? Verlag, Rechtestand Stand, DateOnly? Seit, string? Bemerkung, int Gedeckt)
+{
+    /// <summary>Vertrag aus der Ablage, wenn die Person ihn dort lesen darf.</summary>
+    public Dateiverweis? Vertrag { get; init; }
+}
 
 /// <param name="Pflegen">Wer die Verträge sieht, darf sie auch pflegen.</param>
 /// <param name="Benoetigt">Das Werk braucht ein Recht, oder es ist eines eingetragen.</param>
 /// <param name="Warnungen">In Worten, leer = alles gedeckt.</param>
-public sealed record Rechteansicht(Freigabe Pflegen, bool Abrechnen, bool Benoetigt, IReadOnlyList<Rechtezeile> Rechte, IReadOnlyList<string> Warnungen);
+public sealed record Rechteansicht(Freigabe Pflegen, bool Abrechnen, bool Benoetigt, IReadOnlyList<Rechtezeile> Rechte, IReadOnlyList<string> Warnungen)
+{
+    /// <summary>Dateien der Ablage, die als Vertrag zur Wahl stehen.</summary>
+    public IReadOnlyList<Dateiverweis> Dateien { get; init; } = [];
+}
 
 /// <summary>Warnung zu einem Werk (FA-2712): Sie sperrt nichts.</summary>
 public sealed record Rechtewarnung(Guid WerkId, string Werk, string Text);
@@ -38,7 +47,7 @@ public sealed record Rechteabrechnung(IReadOnlyList<Abrechnungszeile> Vorstellun
 /// Aufführungsrechte je Werk: Bedingungen, Stand, Warnungen und Vorschlag für die Abrechnung (UC-2709, UC-2710, FA-2711 bis FA-2713). Verträge sehen und pflegen Vorstand, Geschäftsführung, Kasse und
 /// wer eine Gruppe leitet; Einnahmen sehen nur die drei Erstgenannten.
 /// </summary>
-public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, VeranstaltungsDienst veranstaltungen)
+public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, VeranstaltungsDienst veranstaltungen, AblageDienst ablage)
 {
     /// <summary>So lange nach der ersten Probe erinnert „Heute“ noch an die Anfrage.</summary>
     private const int RueckblickTage = 120;
@@ -65,9 +74,10 @@ public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehru
         var lage = (await LageAsync(db, [werkId], abbruch)).GetValueOrDefault(werkId) ?? throw Repertoirespeicher.Unbekannt();
         var namen = lage.Rechte.Select(r => r.Recht.OrganisationId).OfType<Guid>().ToList();
         var verlage = await db.Q<Organisation>().Where(o => namen.Contains(o.Id)).ToDictionaryAsync(o => o.Id, o => o.Name, abbruch);
+        var dateien = await ablage.ZurWahlAsync(abbruch);
         return new(darf, (await Finanzen.Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Erlaubt, lage.Benoetigt,
             lage.Rechte.Select(r => new Rechtezeile(r.Recht, r.Recht.OrganisationId is { } o ? verlage.GetValueOrDefault(o) : null, r.Stand, r.Schritt?.Am, r.Schritt?.Vorgang.Grund,
-                lage.Deckung.Count(d => d.RechtId == r.Recht.Id))).ToList(), Texte(lage, await FristAsync(lage, abbruch)));
+                lage.Deckung.Count(d => d.RechtId == r.Recht.Id)) { Vertrag = dateien.FirstOrDefault(d => d.Id == r.Recht.DateiId) }).ToList(), Texte(lage, await FristAsync(lage, abbruch))) { Dateien = dateien };
     }
 
     /// <summary>Für Programm und Kartenverkauf: Werke dieser Veranstaltung, deren Aufführung nicht gedeckt ist. Leer für alle, die sie nicht leiten.</summary>
@@ -149,6 +159,13 @@ public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehru
             var w = await db.Q<Werk>().FirstOrDefaultAsync(x => x.Id == werkId && x.BeendetDurchId == null, abbruch) ?? throw Repertoirespeicher.Unbekannt();
             var r = id is { } i ? await db.Q<Auffuehrungsrecht>().FirstOrDefaultAsync(x => x.Id == i && x.WerkId == werkId && x.BeendetDurchId == null, abbruch) ?? throw Repertoirespeicher.Unbekannt()
                 : new Auffuehrungsrecht { WerkId = w.Id };
+            // Eine Datei, die man nicht lesen darf, lässt sich nicht verknüpfen; die Verknüpfung eines anderen bleibt aber stehen
+            if (angaben.DateiId is { } datei && datei != r.DateiId && (await ablage.ZurWahlAsync(abbruch)).All(d => d.Id != datei))
+            {
+                throw new FachlicherFehler("DATEI_UNBEKANNT", "Diese Datei gibt es in Ihrer Ablage nicht (mehr).");
+            }
+
+            r.DateiId = angaben.DateiId;
             var verlag = string.IsNullOrWhiteSpace(angaben.Verlag) ? null : (Guid?)(await OrganisationsDienst.FindenOderAnlegenAsync(db, angaben.Verlag.Trim(), vorgang.Value, abbruch)).Id;
             (r.OrganisationId, r.Von, r.Bis, r.HoechstensVorstellungen) = (verlag, angaben.Von, angaben.Bis, angaben.HoechstensVorstellungen);
             (r.Abgabesatz, r.MindestbetragCent, r.Vertragsnummer) = (angaben.Abgabesatz, angaben.MindestbetragCent, string.IsNullOrWhiteSpace(angaben.Vertragsnummer) ? null : angaben.Vertragsnummer.Trim());
@@ -161,7 +178,7 @@ public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehru
                 r.GeaendertVon(vorgang.Value);
             }
 
-            return NaechsteSchritte.Mit("Das Aufführungsrecht ist gespeichert.", new Folgeschritt("Vertrag in der Ablage ablegen", "/ablage", false));
+            return r.DateiId is null ? NaechsteSchritte.Mit("Das Aufführungsrecht ist gespeichert.", new Folgeschritt("Vertrag in der Ablage ablegen", "/ablage", false)) : NaechsteSchritte.Mit("Das Aufführungsrecht ist gespeichert.");
         }, abbruch);
     }
 

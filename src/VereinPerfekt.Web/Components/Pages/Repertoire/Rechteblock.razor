@@ -12,7 +12,7 @@
         @foreach (var t in Ansicht.Warnungen) { <p class="hinweis" @key="t">@t</p> }
         <Datentabelle Bezeichnung="Aufführungsrechte" Zeilen="Ansicht.Rechte" Schluessel="r => r.Recht.Id" Kennung="r" Leer="@(Ansicht.Benoetigt ? "Noch keines eingetragen." : "Keines eingetragen. Verlangt der Verlag eine Erlaubnis, tragen Sie sie hier ein.")">
             <Spalten>
-                <Spalte Titel="Verlag" Wert="@(r => r.Verlag ?? "ohne Verlag")" Haupt Context="r">@(r.Verlag ?? "ohne Verlag") @if (r.Recht.Vertragsnummer is { } nr) { <small>Vertrag @nr</small> }</Spalte>
+                <Spalte Titel="Verlag" Wert="@(r => r.Verlag ?? "ohne Verlag")" Haupt Context="r">@(r.Verlag ?? "ohne Verlag") @if (r.Recht.Vertragsnummer is { } nr) { <small>Vertrag @nr</small> } @if (r.Vertrag is { } datei) { <small><a href="ablage/datei/@datei.Id" target="_blank">@datei.Name</a></small> } else if (r.Recht.DateiId is not null) { <small>Vertrag in der Ablage, für Sie nicht lesbar oder gelöscht</small> }</Spalte>
                 <Spalte Titel="Zeitraum" Wert="r => Zeitraum(r.Recht)" Breit Filterbar="false" />
                 <Spalte Titel="Vorstellungen" Wert="@(r => $"{r.Gedeckt} von {r.Recht.HoechstensVorstellungen?.ToString() ?? "beliebig vielen"}")" Breit Filterbar="false" />
                 <Spalte Titel="Bedingungen" Wert="r => Bedingungen(r.Recht)" Breit Filterbar="false" />
@@ -27,7 +27,7 @@
                 </Spalte>
             </Spalten>
         </Datentabelle>
-        <p class="fussnote">Das Programm warnt, wenn ein Recht fehlt oder nicht reicht, und sperrt nichts. Gültig ist meist erst der von beiden Seiten unterschriebene Vertrag; er gehört in die <a href="ablage">Ablage</a>.</p>
+        <p class="fussnote">Das Programm warnt, wenn ein Recht fehlt oder nicht reicht, und sperrt nichts. Gültig ist meist erst der von beiden Seiten unterschriebene Vertrag; er gehört in die <a href="ablage">Ablage</a> und lässt sich über „Ändern“ mit dem Recht verknüpfen. Lesen kann ihn, wer den Ordner lesen darf.</p>
     </ChildContent>
 </Abschnitt>
 @if (dialog)
@@ -41,6 +41,7 @@
             <label>Abgabe in Prozent der Bruttoeinnahmen <input type="number" class="schmal" min="0" max="100" step="0.01" @bind="satz" /></label>
             <label>Mindestens je Vorstellung in Euro <input type="number" class="schmal" min="0" max="100000" step="0.01" @bind="mindest" /></label>
             <label>Vertragsnummer (freiwillig) <input maxlength="100" @bind="nummer" /></label>
+            <Auswahlfeld Bezeichnung="Vertrag aus der Ablage (freiwillig)" Eintraege="Dateien" @bind-Wert="datei" Leertext="nicht verknüpft" />
             <button type="submit">Speichern</button>
         </form>
     </Dialogfenster>
@@ -77,7 +78,11 @@
 
 @code {
     private bool dialog;
-    private Guid? id;
+    private Guid? id, datei;
+
+    /// <summary>Lesbare Dateien; ein verknüpfter Vertrag, den man nicht lesen darf, bleibt beim Speichern erhalten.</summary>
+    private IReadOnlyList<Auswahleintrag> Dateien => [.. Ansicht.Dateien.Select(d => new Auswahleintrag(d.Id, d.Name, d.Ordner)), .. datei is { } d && Ansicht.Dateien.All(x => x.Id != d) ? new[] { new Auswahleintrag(d, "Bisheriger Vertrag, für Sie nicht lesbar") } : []];
+
     private string? verlag, nummer, bemerkung;
     private DateOnly? von, bis;
     private DateOnly am;
@@ -102,10 +107,10 @@
     {
         var r = z?.Recht;
         (dialog, id, verlag, von, bis, hoechstens) = (true, r?.Id, z is null ? Werkverlag : z.Verlag, r?.Von, r?.Bis, r?.HoechstensVorstellungen);
-        (satz, mindest, nummer) = (r?.Abgabesatz, r?.MindestbetragCent / 100m, r?.Vertragsnummer);
+        (satz, mindest, nummer, datei) = (r?.Abgabesatz, r?.MindestbetragCent / 100m, r?.Vertragsnummer, r?.DateiId);
     }
 
-    private Task SpeichernAsync() => Aktion(() => Dienst.SpeichernAsync(id, Werk.Id, new(verlag, von, bis, hoechstens, satz, mindest is { } m ? (int)Math.Round(Math.Clamp(m, -1, 1_000_000) * 100) : null, nummer)));
+    private Task SpeichernAsync() => Aktion(() => Dienst.SpeichernAsync(id, Werk.Id, new(verlag, von, bis, hoechstens, satz, mindest is { } m ? (int)Math.Round(Math.Clamp(m, -1, 1_000_000) * 100) : null, nummer, datei)));
 
     private Task AbrechnenAsync(Rechtezeile r) => Aktion(async () =>
     {
