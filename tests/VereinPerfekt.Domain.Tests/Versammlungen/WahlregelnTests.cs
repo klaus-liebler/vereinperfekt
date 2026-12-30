@@ -52,6 +52,20 @@ public class WahlregelnTests
     }
 
     [Fact]
+    public void Ruecktritt_macht_einen_Platz_frei_bis_jemand_nachgewaehlt_ist()
+    {
+        var voll = Voll(new(2026, 3, 1));
+        (Rolle, DateOnly)[] zurueck = [(Rolle.Vorstand, new(2026, 9, 1))];
+        var v = Wahlregeln.Vorschlaege(Einheitsart.Verein, Versammlung, voll, Regeln(3, 3), zurueck).ShouldHaveSingleItem();
+        (v.Rolle, v.Plaetze, v.Vorausgewaehlt).ShouldBe((Rolle.Vorstand, 1, true));
+        Wahlregeln.Vorschlaege(Einheitsart.Verein, Versammlung, [.. voll, Amt(Rolle.Vorstand, new(2026, 10, 1))], Regeln(3, 3), zurueck).ShouldBeEmpty();
+        // Erst nach der Versammlung: dann noch keine Nachwahl
+        Wahlregeln.Vorschlaege(Einheitsart.Verein, Versammlung, voll, Regeln(3, 3), [(Rolle.Vorstand, Versammlung.AddDays(1))]).ShouldBeEmpty();
+        // Zusammen mit einer ohnehin fälligen Wahl
+        Wahlregeln.Vorschlaege(Einheitsart.Verein, Versammlung, Voll(new(2025, 3, 1)), Regeln(2, 3), zurueck).Single(x => x.Rolle == Rolle.Vorstand).Plaetze.ShouldBe(2);
+    }
+
+    [Fact]
     public void Unbesetzte_Pflichtaemter_werden_vorgeschlagen_und_dieselbe_Person_zaehlt_einmal()
     {
         var ich = Guid.NewGuid();

@@ -50,10 +50,11 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 **Paket 2 – Versammlungen und Kassenprüfung**
 
-- Rücktritt gewählter Ämter zwischen zwei Versammlungen.
-- Kassenprüfung: Kassenbuch je Barkasse für die Prüfenden (heute Buchungen, Bestand zum Jahresende und letzte Zählung); Hinweis auf Freigaben und
-  Selbstfreigaben (UC-2204); Prüfbericht als Unterlage zum Tagesordnungspunkt „Entlastung“ (UC-2206).
-- Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.
+- ✅ 30.12.2026 Stimmverbot (FA-1210), Leitung wechseln (FA-1209), Listenwahl und Mindestanteile (FA-1211).
+- ✅ 30.12.2026 Aufgabe zur Umsetzung eines Beschlusses (UC-1304); Unterschrift auf dem Bildschirm (FA-1205).
+- ✅ 30.12.2026 Rücktritt aus gewählten Ämtern mit Vorschlag zur Nachwahl (FA-1212).
+- ✅ 30.12.2026 Kassenprüfung: Kassenbuch je Barkasse, Freigaben und Selbstfreigaben (UC-2204), Prüfbericht zum Punkt „Entlastung“ (UC-2206).
+- ✅ 30.12.2026 Anschrift des Vereins im Vereinsprofil (FA-234).
 
 **Paket 3 – Beiträge, Kasse und Spenden**
 
@@ -179,7 +180,7 @@ Alles ⚑.
 
 Alles ⚑.
 
-- Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Unterschrift auf dem Bildschirm unter Protokollen (FA-1205), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen.
+- Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Unterschrift auf dem Bildschirm unter Protokollen (FA-1205), Rücktritt und Nachwahl (FA-1212), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen.
 - Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
   Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät.
 - Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop; Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.

@@ -11,9 +11,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-2201 | ⏳ Versammlung wählt Kassenprüfer; System vergibt ihnen befristet Leserecht auf das zu prüfende Geschäftsjahr (alle Abteilungen, Belege, Kassen) | System | Prüfer einladen | 1 |
 | UC-2202 | ⏳ Prüfer arbeiten eine Prüfliste ab (Kassenbestand, Bankabgleich, Belegvollständigkeit, Beschlussdeckung von Ausgaben, Freibeträge, Spendenbestätigungen, Zweckbindung) | Kassenprüfung | Feststellungen erfassen | 1 |
 | UC-2203 | ⏳ Stichprobe: System zieht zufällig (protokollierter Startwert) Buchungen, Prüfer hakt Beleg und Freigabe ab | Kassenprüfung | – | 1 |
-| UC-2204 | ⏳ Auffälligkeiten-Bericht automatisch: Buchungen ohne Beleg, ohne Freigabe, Selbstfreigaben, Barbeträge über Grenze, Rundbeträge, Lücken in Nummern, Stornos, Buchungen nach Abschluss | System | Rückfrage an Kassenwart | 1 |
+| UC-2204 | ✅ Freigaben des Jahres (Beitragsläufe, Auslagen, Vergütungen) mit beiden Personen, Selbstfreigaben gekennzeichnet; Kassenbuch je Barkasse mit Anfangs- und Endbestand (30.12.2026). Auffälligkeiten-Bericht automatisch: Buchungen ohne Beleg, ohne Freigabe, Selbstfreigaben, Barbeträge über Grenze, Rundbeträge, Lücken in Nummern, Stornos, Buchungen nach Abschluss | System | Rückfrage an Kassenwart | 1 |
 | UC-2205 | ⏳ Rückfrage an Kassenwart direkt an der Buchung; Antwort und Nachreichung des Belegs werden dokumentiert | Kassenprüfung | Feststellung erledigen | 1 |
-| UC-2206 | ⏳ Prüfbericht für die Versammlung mit Empfehlung zur Entlastung; geht als Unterlage in den TOP „Entlastung“ (Modul 12) | Kassenprüfung | Bericht signieren | 1 |
+| UC-2206 | ✅ Prüfbericht für die Versammlung mit Empfehlung zur Entlastung; der Vorstand legt ihn als Verweis ohne Kopie zum TOP „Entlastung“ (Modul 12) | Kassenprüfung | Bericht signieren | 1 |
 | UC-2207 | Unterjährige Kassenprüfung (Abendkasse, Turnierkasse) mit Zählprotokoll | Kassenprüfung | – | 2 |
 
 ## Funktionale Anforderungen

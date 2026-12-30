@@ -7,7 +7,9 @@ using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Kommunikation;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Domain.Versammlungen;
 
 namespace VereinPerfekt.Application.Finanzen;
 
@@ -33,11 +35,23 @@ public sealed record Stichprobenzeile(Guid Id, int Startwert, Buchungszeile Buch
 
 public sealed record Feststellungszeile(Guid Id, string Text, int? Buchung, bool Erledigt, IReadOnlyList<(string Wer, DateOnly Tag, string Text)> Antworten);
 
-public sealed record Kassenstand(string Name, long BestandCent, DateOnly? LetzterSturz, long? DifferenzCent);
+/// <param name="AnfangCent">Bestand zu Beginn des Jahres.</param>
+/// <param name="BestandCent">Bestand am Ende.</param>
+/// <param name="Buch">Kassenbuch des Jahres (UC-2203).</param>
+public sealed record Kassenstand(string Name, long AnfangCent, long BestandCent, DateOnly? LetzterSturz, long? DifferenzCent, IReadOnlyList<Kassenbuchzeile> Buch);
+
+/// <summary>Was im Jahr freigegeben wurde (UC-2204). Zeigt nur, wer es war; ob das in Ordnung ist, entscheidet die Kassenprüfung.</summary>
+/// <param name="Vorgelegt">Wer eingereicht oder den Lauf vorgelegt hat.</param>
+/// <param name="Selbst">Dieselbe Person hat vorgelegt und freigegeben oder das Geld bekommen.</param>
+public sealed record Freigabezeile(Guid Id, string Art, string Was, long? BetragCent, string? Vorgelegt, string? Freigegeben, DateOnly Am, bool Selbst);
+
+/// <param name="PunktId">Tagesordnungspunkt „Entlastung“.</param>
+/// <param name="Liegt">Der Bericht liegt schon dort.</param>
+public sealed record Entlastungspunkt(Guid PunktId, string Text, bool Liegt);
 
 public sealed record Pruefungsansicht(int Jahr, bool Abgeschlossen, bool Beendet, Jahresuebersicht Zahlen, (DateOnly Tag, long Cent)? Kontostand, IReadOnlyList<Kassenstand> Kassen,
     IReadOnlyList<(Auffaelligkeit Was, string Text)> Auffaelligkeiten, IReadOnlyList<Punktzeile> Punkte, IReadOnlyList<Stichprobenzeile> Stichprobe, IReadOnlyList<Feststellungszeile> Feststellungen,
-    Freigabe DarfPruefen, bool DarfAntworten);
+    Freigabe DarfPruefen, bool DarfAntworten, IReadOnlyList<Freigabezeile> Freigaben);
 
 /// <summary>Jahresabschluss und Kassenprüfung (Modul 22). Geprüft wird nur lesend; Auffälligkeiten werden jedes Mal neu gerechnet und nie gespeichert.</summary>
 public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BuchhaltungsDienst buchhaltung, Postausgang postausgang, IPdfErzeuger pdf)
@@ -217,12 +231,12 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var kassen = new List<Kassenstand>();
         foreach (var k in await db.Q<Barkasse>().AsNoTracking().OrderBy(k => k.Name).ToListAsync(abbruch))
         {
-            var bis = (await Kassenbuch.BewegungenAsync(db, k.Id, abbruch)).Where(b => b.Tag <= ende).ToList();
+            var bis = (await buchhaltung.BuchAsync(k.Id, abbruch)).Where(b => b.Tag <= ende).ToList();
             if (bis.Count > 0)
             {
                 var sturz = await db.Q<Kassensturz>().Where(s => s.BarkasseId == k.Id && s.Tag <= ende).OrderByDescending(s => s.Id)
                     .Select(s => new { s.Tag, s.SollCent, Ist = db.Q<Kassenzaehlung>().Where(z => z.KassensturzId == s.Id).Sum(z => (long)z.StueckCent * z.Anzahl) }).FirstOrDefaultAsync(abbruch);
-                kassen.Add(new(k.Name, bis.Sum(b => b.BetragCent), sturz?.Tag, sturz?.Ist - sturz?.SollCent));
+                kassen.Add(new(k.Name, bis.Where(b => b.Tag.Year < p.Jahr).Sum(b => b.BetragCent), bis[^1].BestandCent, sturz?.Tag, sturz?.Ist - sturz?.SollCent, bis.Where(b => b.Tag.Year == p.Jahr).ToList()));
             }
         }
 
@@ -236,7 +250,25 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return new(p.Jahr, await Jahresschluss.LetztesAsync(db, abbruch) >= p.Jahr, p.Beendet, zahlen, auszug is null ? null : (auszug.Bis, auszug.EndsaldoCent), kassen,
             auffaellig.Select(a => (a, a.BuchungId is { } b ? $"B{a.Nummer} vom {buchungen[b].Tag:dd.MM.}: {Geld.Text(buchungen[b].BetragCent)}, {buchungen[b].Wofuer}" : $"B{a.Nummer} fehlt")).ToList(),
             await PunkteAsync(p, abbruch), stichprobe.Where(s => buchungen.ContainsKey(s.BuchungId)).Select(s => new Stichprobenzeile(s.Id, s.Startwert, buchungen[s.BuchungId], s.Urteil)).OrderBy(s => s.Buchung.Nummer).ToList(),
-            await FeststellungenAsync(id, abbruch), darf, !p.Beendet && (darf.Erlaubt || (await buchhaltung.DarfFuehrenAsync(abbruch)).Erlaubt));
+            await FeststellungenAsync(id, abbruch), darf, !p.Beendet && (darf.Erlaubt || (await buchhaltung.DarfFuehrenAsync(abbruch)).Erlaubt), await FreigabenAsync(p.Jahr, abbruch));
+    }
+
+    private async Task<List<Freigabezeile>> FreigabenAsync(int jahr, CancellationToken abbruch)
+    {
+        var (von, bis) = (Vereinszeit.Zeitpunkt(new DateOnly(jahr, 1, 1).ToDateTime(default)), Vereinszeit.Zeitpunkt(new DateOnly(jahr + 1, 1, 1).ToDateTime(default)));
+        var laeufe = (await db.Q<Beitragslauf>().Where(x => x.BeendetDurchId == null && x.FreigegebenDurch!.Zeitpunkt >= von && x.FreigegebenDurch.Zeitpunkt < bis)
+            .Select(x => new { x.Id, x.Art, x.Von, x.Bis, Vor = x.AngelegtDurch.HandelndePersonId, Frei = x.FreigegebenDurch!.HandelndePersonId, Am = x.FreigegebenDurch.Zeitpunkt }).ToListAsync(abbruch))
+            .Select(x => (x.Id, Art: "Beitragslauf", Was: $"{Anzeige.Text(x.Art)}, {x.Von:dd.MM.yyyy} bis {x.Bis:dd.MM.yyyy}", Cent: (long?)null, x.Vor, x.Frei, x.Am, Fuer: (Guid?)null));
+        var auslagen = (await db.Q<Auslage>().Where(x => x.BeendetDurchId == null && x.FreigegebenDurch!.Zeitpunkt >= von && x.FreigegebenDurch.Zeitpunkt < bis)
+            .Select(x => new { x.Id, x.Zweck, x.BetragCent, x.PersonId, Vor = x.AngelegtDurch.HandelndePersonId, Frei = x.FreigegebenDurch!.HandelndePersonId, Am = x.FreigegebenDurch.Zeitpunkt }).ToListAsync(abbruch))
+            .Select(x => (x.Id, Art: "Auslage", Was: x.Zweck, Cent: (long?)x.BetragCent, x.Vor, x.Frei, x.Am, Fuer: (Guid?)x.PersonId));
+        var abrechnungen = (await db.Q<Verguetungsabrechnung>().Where(x => x.BeendetDurchId == null && x.FreigegebenDurch!.Zeitpunkt >= von && x.FreigegebenDurch.Zeitpunkt < bis)
+            .Select(x => new { x.Id, x.Monat, x.PersonId, Cent = db.Q<Abrechnungsposition>().Where(z => z.VerguetungsabrechnungId == x.Id).Sum(z => z.BetragCent), Vor = x.AngelegtDurch.HandelndePersonId, Frei = x.FreigegebenDurch!.HandelndePersonId, Am = x.FreigegebenDurch.Zeitpunkt }).ToListAsync(abbruch))
+            .Select(x => (x.Id, Art: "Vergütung", Was: $"{x.Monat:MM/yyyy}", Cent: (long?)x.Cent, x.Vor, x.Frei, x.Am, Fuer: (Guid?)x.PersonId));
+        var alle = laeufe.Concat(auslagen).Concat(abrechnungen).ToList();
+        var namen = await Zahlerregel.NamenAsync(db, Heute, alle.SelectMany(x => new[] { x.Vor, x.Frei }).OfType<Guid>().Distinct().ToList(), abbruch);
+        return alle.Select(x => new Freigabezeile(x.Id, x.Art, x.Was, x.Cent, x.Vor is { } v ? namen.GetValueOrDefault(v) : null, x.Frei is { } f ? namen.GetValueOrDefault(f) : null, DateOnly.FromDateTime(Vereinszeit.Lokal(x.Am)),
+            x.Frei is not null && (x.Frei == x.Vor || x.Frei == x.Fuer))).OrderByDescending(x => x.Selbst).ThenBy(x => x.Am).ToList();
     }
 
     /// <summary>Die Prüfliste von heute und dazu, was schon beurteilt wurde; nach dem Bericht nur noch das Beurteilte.</summary>
@@ -432,7 +464,7 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         p.BeendetVon(vorgang);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return Weiter($"Der Prüfbericht {p.Jahr} ist fertig. Bitte drucken und unterschreiben.");
+        return Weiter($"Der Prüfbericht {p.Jahr} ist fertig. Bitte drucken und unterschreiben. Der Vorstand kann ihn zum Punkt „Entlastung“ der nächsten Versammlung legen.");
     }
 
     public async Task<(string Name, byte[] Inhalt)> BerichtAsync(Guid pruefungId, CancellationToken abbruch = default)
@@ -443,6 +475,48 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                        where p.Id == pruefungId
                        select new { p.Jahr, x.Inhalt }).FirstOrDefaultAsync(abbruch) ?? throw Unbekannt();
         return ($"pruefbericht-{b.Jahr}.pdf", b.Inhalt);
+    }
+
+    // ---- Bericht zur Entlastung (UC-2206) ----
+
+    /// <summary>Kommende Versammlungen des Vereins mit dem Punkt „Entlastung“; leer, wer keine Versammlung vorbereitet.</summary>
+    public async Task<IReadOnlyList<Entlastungspunkt>> EntlastungspunkteAsync(Guid pruefungId, CancellationToken abbruch = default)
+    {
+        (await DarfSehenAsync(abbruch)).Sicherstellen();
+        if (!(await Kassenrechte.VorstandAsync(db, ausfuehrung, Heute, abbruch)).Erlaubt)
+        {
+            return [];
+        }
+
+        var berichte = db.Q<Pruefbericht>().Where(b => b.KassenpruefungId == pruefungId).Select(b => b.Id);
+        var verein = db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId);
+        return (await (from p in db.Q<Tagesordnungspunkt>()
+                       join v in db.Q<Versammlung>() on p.VersammlungId equals v.Id
+                       join r in db.Q<Veranstaltung>() on v.VeranstaltungId equals r.Id
+                       where p.Art == Punktart.Entlastung && p.BeendetDurchId == null && v.BeendetDurchId == null && v.GeschlossenDurchId == null && r.BeendetDurchId == null && r.Datum >= Heute && verein.Contains(r.EinheitId)
+                       orderby r.Datum, p.Reihenfolge
+                       select new { p.Id, p.Titel, r.Name, r.Datum, Liegt = db.Q<Versammlungsunterlage>().Any(u => u.TagesordnungspunktId == p.Id && u.PruefberichtId != null && berichte.Contains(u.PruefberichtId.Value)) }).ToListAsync(abbruch))
+            .Select(x => new Entlastungspunkt(x.Id, $"{x.Name} am {x.Datum:dd.MM.yyyy}: {x.Titel}", x.Liegt)).ToList();
+    }
+
+    /// <summary>Legt den fertigen Bericht als Unterlage zum Punkt „Entlastung“: ein Verweis, keine Kopie. Ihn lesen dann alle, die zur Versammlung gehören.</summary>
+    public async Task<NaechsteSchritte> ZurEntlastungLegenAsync(Guid pruefungId, Guid punktId, CancellationToken abbruch = default)
+    {
+        var punkt = (await EntlastungspunkteAsync(pruefungId, abbruch)).FirstOrDefault(p => p.PunktId == punktId) ?? throw new FachlicherFehler("PUNKT_FEHLT", "Den Bericht legt der Vorstand zu einer kommenden Versammlung mit dem Punkt „Entlastung“.", "Vorstand");
+        if (punkt.Liegt)
+        {
+            throw new FachlicherFehler("SCHON_DORT", "Der Bericht liegt schon bei diesem Punkt.");
+        }
+
+        var bericht = await (from b in db.Q<Pruefbericht>()
+                             join p in db.Q<Kassenpruefung>() on b.KassenpruefungId equals p.Id
+                             where p.Id == pruefungId
+                             select new { b.Id, p.Jahr }).FirstOrDefaultAsync(abbruch) ?? throw new FachlicherFehler("KEIN_BERICHT", "Der Bericht der Kassenprüfung ist noch nicht fertig.", "Kassenprüfung");
+        var u = new Versammlungsunterlage { TagesordnungspunktId = punktId, Dateiname = $"pruefbericht-{bericht.Jahr}.pdf", Format = Dateiformat.Pdf, PruefberichtId = bericht.Id };
+        u.Durch(db.NeuerVorgang("Prüfbericht zur Versammlung gelegt", ausfuehrung, zeit));
+        db.Add(u);
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Der Prüfbericht {bericht.Jahr} liegt bei „{punkt.Text}“.", new Folgeschritt("Versammlungen", "veranstaltungen?t.enthaelt=Versammlung", true));
     }
 
     private async Task<Schriftstueck> SchriftstueckAsync(Pruefungsansicht a, Pruefbericht b, CancellationToken abbruch)

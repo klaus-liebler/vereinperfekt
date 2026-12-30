@@ -271,6 +271,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Versammlungsteilnahme>().HasIndex(t => new { t.VersammlungId, t.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Versammlungsfunktion>().HasIndex(f => new { f.VersammlungId, f.Aufgabe }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Protokollunterschrift>().HasIndex(u => new { u.VersammlungsprotokollId, u.PersonId }).IsUnique();
+        builder.Entity<Domain.Versammlungen.Versammlungsunterlage>().ToTable(t => t.HasCheckConstraint("Versammlungsunterlage_Herkunft", "num_nonnulls(\"Inhalt\", \"PruefberichtId\") = 1"));
         builder.Entity<Domain.Versammlungen.Stimmausschluss>().HasIndex(x => new { x.AbstimmungId, x.PersonId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().HasIndex(o => new { o.AbstimmungId, o.Reihenfolge }).IsUnique();
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().ToTable(t => t.HasCheckConstraint("Abstimmungsoption_Art",

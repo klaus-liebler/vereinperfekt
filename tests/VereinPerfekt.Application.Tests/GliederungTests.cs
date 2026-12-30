@@ -104,6 +104,16 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await db.Gueltig<Funktion>(Heute).AnyAsync(f => f.PersonId == lena && f.EinheitId == verein && f.Rolle == Rolle.Shop, A)).ShouldBeTrue();
         (await FehlerAsync(() => dienst.LeitungEintragenAsync(verein, lena, Rolle.Vorstand, Heute, A))).ShouldBe("ROLLE_UNGUELTIG");
         (await FehlerAsync(() => dienst.LeitungEintragenAsync(verein, lena, Rolle.Kassenpruefung, Heute, A))).ShouldBe("ROLLE_UNGUELTIG");
+        // Gewähltes Amt: endet nur mit Grund als Rücktritt und kommt als Nachwahl wieder
+        var guenter = await PersonAsync(db, "Bußmann", "Günter"); var gremium = await EinheitAsync(db, "Vorstand");
+        (await FehlerAsync(() => dienst.LeitungBeendenAsync(gremium, guenter, Rolle.Kassenpruefung, Heute, A))).ShouldNotBeNull();
+        (await FehlerAsync(() => dienst.RuecktrittAsync(gremium, guenter, Rolle.Kassenpruefung, Heute.AddDays(3), " ", A))).ShouldBe("TEXT_FEHLT");
+        (await FehlerAsync(() => dienst.RuecktrittAsync(verein, lena, Rolle.Shop, Heute.AddDays(3), "x", A))).ShouldBe("KEIN_AMT");
+        (await FehlerAsync(() => Dienst(db, lena).RuecktrittAsync(gremium, guenter, Rolle.Kassenpruefung, Heute.AddDays(3), "x", A))).ShouldBe("NICHT_VERWALTEND");
+        await dienst.RuecktrittAsync(gremium, guenter, Rolle.Kassenpruefung, Heute.AddDays(3), "Rücktritt, Brief", A);
+        (await db.Gueltig<Funktion>(Heute.AddDays(3)).AnyAsync(f => f.PersonId == guenter && f.Rolle == Rolle.Kassenpruefung, A)).ShouldBeTrue();
+        (await db.Gueltig<Funktion>(Heute.AddDays(4)).AnyAsync(f => f.PersonId == guenter && f.Rolle == Rolle.Kassenpruefung, A)).ShouldBeFalse();
+        (await FehlerAsync(() => dienst.RuecktrittAsync(gremium, guenter, Rolle.Kassenpruefung, Heute.AddDays(3), "x", A))).ShouldBe("KEIN_AMT");
         await dienst.LeitungBeendenAsync(verein, lena, Rolle.Shop, Heute.AddDays(30), A);
         (await db.Gueltig<Funktion>(Heute.AddDays(31)).AnyAsync(f => f.PersonId == lena && f.Rolle == Rolle.Shop, A)).ShouldBeFalse();
         (await FehlerAsync(() => dienst.AendernAsync(verein, "Anders", Einheitsart.Verein, Heute, A))).ShouldBe("UNBEKANNT");
@@ -123,6 +133,22 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await FehlerAsync(() => dienst.AufloesenAsync(fest, Heute.AddDays(5), false, A))).ShouldBe("NOCH_BESETZT");
         await dienst.AufloesenAsync(fest, Heute.AddDays(5), true, A);
         (await db.Gueltig<Funktion>(Heute.AddDays(6)).AnyAsync(f => f.EinheitId == fest, A)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Anschrift_des_Vereins_gilt_ab_einem_Tag()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        VereinsprofilDienst Profil(Guid wer) => new(db, new FesteAusfuehrung(wer), Zeit);
+        var profil = Profil(await PersonAsync(db, "Hoffmann", "Ute"));
+        var vorher = await profil.AnschriftAsync(Heute, A);
+        (await FehlerAsync(async () => await Profil(await PersonAsync(db, "Kemper", "Lena")).AnschriftAendernAsync("Weg 1", "12345", "Musterstadt", Heute, A))).ShouldBe("NICHT_VORSTAND");
+        (await FehlerAsync(() => profil.AnschriftAendernAsync("Weg 1", " ", "Musterstadt", Heute, A))).ShouldBe("ANSCHRIFT_FEHLT");
+        await profil.AnschriftAendernAsync(" Weg 1 ", "12345", "Musterstadt", Heute.AddDays(400), A);
+        (await profil.AnschriftAsync(Heute, A))?.Strasse.ShouldBe(vorher?.Strasse);
+        (await profil.AnschriftAsync(Heute.AddDays(400), A))!.Strasse.ShouldBe("Weg 1");
+        (await FehlerAsync(() => profil.AnschriftAendernAsync("Weg 1", "12345", "Musterstadt", Heute.AddDays(400), A))).ShouldBe("UNVERAENDERT");
     }
 
     [Fact]

@@ -39,32 +39,42 @@ public static class Wahlregeln
     /// <param name="versammlung">Tag der Versammlung.</param>
     /// <param name="inhaber">Alle, die am Tag der Versammlung ein Amt haben; mehrere Zeilen je Person zählen einmal.</param>
     /// <param name="regeln">Regeln aus der Satzung.</param>
-    public static IReadOnlyList<Wahlvorschlag> Vorschlaege(Einheitsart art, DateOnly versammlung, IReadOnlyCollection<Amtsdauer> inhaber, Satzungsregeln regeln)
+    /// <param name="ruecktritte">Ämter, die vor der nächsten Wahl geendet haben, mit dem Tag danach (FA-1212).</param>
+    public static IReadOnlyList<Wahlvorschlag> Vorschlaege(Einheitsart art, DateOnly versammlung, IReadOnlyCollection<Amtsdauer> inhaber, Satzungsregeln regeln, IReadOnlyCollection<(Rolle Rolle, DateOnly Ab)>? ruecktritte = null)
     {
         ArgumentNullException.ThrowIfNull(regeln);
-        return art == Einheitsart.Gremium ? [] : Waehlbar(art).Where(r => r != Rolle.Uebungsleitung).Select(r => Vorschlag(r, versammlung, inhaber.Where(i => i.Rolle == r).ToList(), regeln[Amtszeit(r)])).OfType<Wahlvorschlag>().ToList();
+        return art == Einheitsart.Gremium ? [] : Waehlbar(art).Where(r => r != Rolle.Uebungsleitung).Select(r => Vorschlag(r, versammlung, inhaber.Where(i => i.Rolle == r).ToList(), regeln[Amtszeit(r)], (ruecktritte ?? []).Where(x => x.Rolle == r && x.Ab <= versammlung).Select(x => x.Ab).ToList())).OfType<Wahlvorschlag>().ToList();
     }
 
-    private static Wahlvorschlag? Vorschlag(Rolle rolle, DateOnly versammlung, List<Amtsdauer> inhaber, Regelwert amtszeit)
+    private static Wahlvorschlag? Vorschlag(Rolle rolle, DateOnly versammlung, List<Amtsdauer> inhaber, Regelwert amtszeit, List<DateOnly> ruecktritte)
     {
         // Ohne diese Ämter ist der Verein (bzw. die Abteilung) nicht vollständig besetzt; die übrigen gibt es nicht überall.
         var noetig = rolle is Rolle.Vorstand or Rolle.Kassenwart or Rolle.Kassenpruefung or Rolle.Abteilungsleitung;
+        // Wer nach dem ersten Rücktritt gewählt wurde, hat einen der Plätze schon übernommen
+        var frei = ruecktritte.Count == 0 ? 0 : Math.Max(0, ruecktritte.Count - inhaber.Where(i => i.GewaehltAm >= ruecktritte.Min()).Select(i => i.PersonId).Distinct().Count());
         if (inhaber.Count == 0)
         {
-            return noetig ? new(rolle, rolle == Rolle.Kassenpruefung ? 2 : 1, true, "Das Amt ist nicht besetzt.") : null;
+            return noetig ? new(rolle, Math.Max(frei, rolle == Rolle.Kassenpruefung ? 2 : 1), true, "Das Amt ist nicht besetzt.") : null;
         }
+
+        var nachwahl = frei == 0 ? null : $"{(frei == 1 ? "Ein Platz ist" : $"{frei} Plätze sind")} durch Rücktritt frei; ob die Nachwahl nur für den Rest der Amtszeit gilt, sagt die Satzung.";
 
         var enden = inhaber.GroupBy(i => i.PersonId).Select(g => (Ende: g.Select(i => i.Endet ?? (amtszeit.Wert > 0 ? i.GewaehltAm.AddYears(amtszeit.Wert) : (DateOnly?)null)).Max(), Gewaehlt: g.Max(i => i.GewaehltAm))).ToList();
         if (enden.All(e => e.Ende is null))
         {
-            return new(rolle, enden.Count, false, $"Zuletzt gewählt {Tag(enden.Min(e => e.Gewaehlt))}. Wie lange die Amtszeit dauert, ist nicht eingetragen.", true);
+            return nachwahl is not null ? new(rolle, frei, true, nachwahl, true) : new(rolle, enden.Count, false, $"Zuletzt gewählt {Tag(enden.Min(e => e.Gewaehlt))}. Wie lange die Amtszeit dauert, ist nicht eingetragen.", true);
         }
 
         var faellig = enden.Where(e => e.Ende <= versammlung.AddMonths(MonateVorgriff)).ToList();
         if (faellig.Count > 0)
         {
             var frueh = faellig.MinBy(e => e.Ende);
-            return new(rolle, faellig.Count, true, $"Zuletzt gewählt {Tag(frueh.Gewaehlt)}, Amtszeit bis {frueh.Ende:dd.MM.yyyy}.");
+            return new(rolle, faellig.Count + frei, true, $"Zuletzt gewählt {Tag(frueh.Gewaehlt)}, Amtszeit bis {frueh.Ende:dd.MM.yyyy}.{(nachwahl is null ? "" : $" {nachwahl}")}");
+        }
+
+        if (nachwahl is not null)
+        {
+            return new(rolle, frei, true, nachwahl);
         }
 
         var spaeter = enden.Where(e => e.Ende <= versammlung.AddMonths(12)).ToList();

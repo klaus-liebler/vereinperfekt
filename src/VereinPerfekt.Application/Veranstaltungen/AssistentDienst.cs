@@ -158,7 +158,11 @@ public sealed class AssistentDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                             select new { o.PersonId, a.Rolle, a.EinheitId, v.Datum }).ToListAsync(abbruch);
         var inhaber = funktionen.Select(f => new Amtsdauer(f.Rolle, f.PersonId,
             wahlen.Where(w => w.PersonId == f.PersonId && w.Rolle == f.Rolle && w.EinheitId == f.EinheitId).Select(w => w.Datum).Append(f.GueltigVon).Max(), f.GueltigBis)).ToList();
-        return Wahlregeln.Vorschlaege(art, datum, inhaber, regeln);
+        var ruecktritte = (await db.Q<Funktion>().Where(f => ziele.Contains(f.EinheitId) && f.ErsetztDurchId == null && f.GueltigBis != null && f.ErfasstDurch.Art == GliederungsDienst.Ruecktritt).Select(f => new { f.Rolle, f.PersonId, f.GueltigBis }).ToListAsync(abbruch))
+            .Where(f => !funktionen.Any(x => x.PersonId == f.PersonId && x.Rolle == f.Rolle && (x.GueltigBis is null || x.GueltigBis > f.GueltigBis))).Select(f => (f.Rolle, f.GueltigBis!.Value)).ToList();
+        // Ein eingetragener Rücktritt ist kein Ende der Amtszeit, sonst zählte derselbe Platz zweimal
+        inhaber = inhaber.Where(i => !ruecktritte.Any(r => r.Rolle == i.Rolle && r.Value == i.Endet && i.Endet <= datum)).ToList();
+        return Wahlregeln.Vorschlaege(art, datum, inhaber, regeln, ruecktritte);
     }
 
     private static Veranstaltungsvorlage Vorlage(string schluessel) =>

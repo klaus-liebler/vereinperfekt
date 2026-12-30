@@ -376,6 +376,17 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         await LesenAsync(abbruch);
         var kasse = (await KassenzeilenAsync(id, abbruch)).FirstOrDefault() ?? throw KasseFehlt();
+        var buch = await BuchAsync(id, abbruch);
+        var stuerze = await db.Q<Kassensturz>().Where(s => s.BarkasseId == id).OrderByDescending(s => s.Id)
+            .Select(s => new { s.Tag, s.SollCent, Wer = s.Vorgang.HandelndePersonId, Ist = db.Q<Kassenzaehlung>().Where(z => z.KassensturzId == s.Id).Sum(z => (long)z.StueckCent * z.Anzahl) })
+            .ToListAsync(abbruch);
+        var namen = await Zahlerregel.NamenAsync(db, Heute, stuerze.Select(s => s.Wer).OfType<Guid>().ToList(), abbruch);
+        return new(kasse, buch, stuerze.Select(s => new Sturzzeile(s.Tag, s.SollCent, s.Ist, s.Wer is { } w ? namen[w] : null)).ToList());
+    }
+
+    /// <summary>Kassenbuch einer Barkasse seit ihrem Beginn. Ohne eigene Prüfung des Rechts, auch für die Kassenprüfung.</summary>
+    internal async Task<IReadOnlyList<Kassenbuchzeile>> BuchAsync(Guid id, CancellationToken abbruch)
+    {
         var bewegungen = await Kassenbuch.BewegungenAsync(db, id, abbruch);
         var buchungen = (await ZeilenAsync(db.Q<Buchung>().Where(b => b.BarkasseId == id), abbruch)).ToDictionary(b => b.Id);
         var zahlungen = await (from z in db.Q<Zahlung>()
@@ -383,7 +394,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                                where z.BarkasseId == id
                                select new { z.Id, f.Nummer, Gast = f.BestellungId != null, Sponsor = f.OrganisationId != null }).ToDictionaryAsync(z => z.Id, z => ZahlungsDienst.Verwendungszweck(z.Nummer, z.Gast, z.Sponsor), abbruch);
         long bestand = 0;
-        var buch = bewegungen.Select((b, i) =>
+        return bewegungen.Select((b, i) =>
         {
             bestand += b.BetragCent;
             var text = buchungen.TryGetValue(b.Id, out var z)
@@ -391,11 +402,6 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                 : zahlungen[b.Id];
             return new Kassenbuchzeile(i + 1, b.Tag, text, b.BetragCent, bestand);
         }).ToList();
-        var stuerze = await db.Q<Kassensturz>().Where(s => s.BarkasseId == id).OrderByDescending(s => s.Id)
-            .Select(s => new { s.Tag, s.SollCent, Wer = s.Vorgang.HandelndePersonId, Ist = db.Q<Kassenzaehlung>().Where(z => z.KassensturzId == s.Id).Sum(z => (long)z.StueckCent * z.Anzahl) })
-            .ToListAsync(abbruch);
-        var namen = await Zahlerregel.NamenAsync(db, Heute, stuerze.Select(s => s.Wer).OfType<Guid>().ToList(), abbruch);
-        return new(kasse, buch, stuerze.Select(s => new Sturzzeile(s.Tag, s.SollCent, s.Ist, s.Wer is { } w ? namen[w] : null)).ToList());
     }
 
     /// <summary>Hält fest, was gezählt wurde. Eine Differenz wird nicht von selbst gebucht, sondern genannt.</summary>

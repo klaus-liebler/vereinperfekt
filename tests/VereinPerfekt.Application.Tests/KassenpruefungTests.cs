@@ -2,9 +2,12 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Domain.Versammlungen;
 using VereinPerfekt.Infrastructure.Dokumente;
 using VereinPerfekt.Infrastructure.Persistenz;
 
@@ -28,6 +31,8 @@ public class KassenpruefungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var buch = new BuchhaltungsDienst(db, wer, Zeit);
         return (buch, new(db, wer, Zeit, buch, new Postausgang(db, wer, Zeit), new PdfErzeuger()));
     }
+
+    private static Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) => db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
 
     private static async Task<Guid> UmsatzAsync(PostgresDatenbank db, DateOnly tag, long cent, string zweck)
     {
@@ -61,6 +66,19 @@ public class KassenpruefungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await buch.BelegHinzufuegenAsync(klein, "brot.pdf", "%PDF-1.7 Test"u8.ToArray(), A);
         var beleg = await db.Q<Buchungsbeleg>().Where(b => b.BuchungId == klein).Select(b => b.Id).SingleAsync(A);
 
+        // Zwei Auslagen, eine davon selbst freigegeben (UC-2204); die Prüfung zeigt beide
+        var (albers, hoffmann) = (await PersonAsync(db, "bernd.albers"), await PersonAsync(db, "ute.hoffmann"));
+        var damals = new FesteZeit(new DateTimeOffset(2021, 7, 1, 10, 0, 0, TimeSpan.Zero));
+        foreach (var (zweck, frei) in new[] { ("Selbst", albers), ("Zu zweit", hoffmann) })
+        {
+            var auslage = new Auslage { PersonId = albers, EinheitId = await db.Gueltig<Einheitsangaben>(new(2026, 12, 1)).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).SingleAsync(A), Tag = new(2021, 7, 1), Zweck = zweck, BetragCent = 1_000 };
+            auslage.AngelegtVon(db.NeuerVorgang("Test", new FesteAusfuehrung(albers), damals));
+            auslage.FreigegebenDurch = db.NeuerVorgang("Test", new FesteAusfuehrung(frei), damals);
+            db.Add(auslage);
+        }
+
+        await db.SaveChangesAsync(A);
+
         // Vor der Eröffnung sieht die Kassenprüfung keine Zahlen
         (await GrundcodeAsync(() => prueferBuch.JahrAsync(2021, A))).ShouldBe("PRUEFUNG_NICHT_OFFEN");
         (await GrundcodeAsync(() => prueferBuch.BelegAsync(beleg, A))).ShouldBe("PRUEFUNG_NICHT_OFFEN");
@@ -83,6 +101,11 @@ public class KassenpruefungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         a.Kassen.Single(k => k.Name == "Prüfkasse").BestandCent.ShouldBe(59_500);
         a.Auffaelligkeiten.Where(x => x.Was.BuchungId is not null).Select(x => x.Was.Art).ShouldBe([Auffaelligkeitsart.OhneBeleg, Auffaelligkeitsart.HoherBarbetrag, Auffaelligkeitsart.GlatterBetrag]);
         a.Punkte.Count.ShouldBe(10);
+        var stand = a.Kassen.Single(k => k.Name == "Prüfkasse");
+        (stand.AnfangCent, string.Join(";", stand.Buch.Select(z => (z.BetragCent, z.BestandCent)))).ShouldBe((0, "(60000, 60000);(-500, 59500)"));
+        a.Freigaben.Count.ShouldBe(2);
+        a.Freigaben.Single(f => f.Was == "Selbst").ShouldSatisfyAllConditions(f => f.Selbst.ShouldBeTrue(), f => f.BetragCent.ShouldBe(1_000));
+        a.Freigaben.Single(f => f.Was == "Zu zweit").Selbst.ShouldBeFalse();
 
         // Prüfliste, Stichprobe, Rückfrage
         (await GrundcodeAsync(() => kasse.PunktBeurteilenAsync(id, a.Punkte[0].Id, Pruefurteil.InOrdnung, A))).ShouldBe("NICHT_KASSENPRUEFUNG");
@@ -132,6 +155,20 @@ public class KassenpruefungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await GrundcodeAsync(() => pruefer.AnsichtAsync(id, A))).ShouldBe("PRUEFUNG_NICHT_OFFEN");
         (await GrundcodeAsync(() => pruefer.FeststellenAsync(id, null, "noch etwas", A))).ShouldBe("PRUEFUNG_BEENDET");
         (await vorstand.AnsichtAsync(id, A)).Beendet.ShouldBeTrue();
+
+        // Der Bericht liegt bei der nächsten Versammlung beim Punkt „Entlastung“, als Verweis und nicht als Kopie
+        var ute = new FesteAusfuehrung(hoffmann);
+        var versammlungen = new VersammlungsDienst(db, ute, Zeit, new Postausgang(db, ute, Zeit), new PdfErzeuger());
+        var einheit = await db.Gueltig<Einheitsangaben>(new(2022, 3, 1)).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).SingleAsync(A);
+        await versammlungen.AnlegenAsync(new(einheit, "Versammlung 2022", new(2022, 5, 20), new(19, 0), "Vereinsheim", Versammlungsform.Praesenz, null), A);
+        var entlastung = (await vorstand.EntlastungspunkteAsync(id, A)).Single(p => p.Text.StartsWith("Versammlung 2022", StringComparison.Ordinal));
+        entlastung.Liegt.ShouldBeFalse();
+        (await GrundcodeAsync(() => kasse.ZurEntlastungLegenAsync(id, entlastung.PunktId, A))).ShouldBe("PUNKT_FEHLT");
+        await vorstand.ZurEntlastungLegenAsync(id, entlastung.PunktId, A);
+        (await GrundcodeAsync(() => vorstand.ZurEntlastungLegenAsync(id, entlastung.PunktId, A))).ShouldBe("SCHON_DORT");
+        var unterlage = await db.Q<Versammlungsunterlage>().AsNoTracking().SingleAsync(u => u.TagesordnungspunktId == entlastung.PunktId, A);
+        unterlage.Inhalt.ShouldBeNull();
+        (await versammlungen.UnterlageAsync(unterlage.Id, A)).Inhalt.ShouldBe((await vorstand.BerichtAsync(id, A)).Inhalt);
 
         // Wer die Prüfliste ändert, ändert keine beendete Prüfung
         await vorstand.PunktBeendenAsync(a.Punkte[0].Id, A);

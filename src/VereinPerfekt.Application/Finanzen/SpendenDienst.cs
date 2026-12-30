@@ -653,7 +653,7 @@ public sealed class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     private async Task<Dictionary<Spender, string>> AnzeigenamenAsync(IReadOnlyCollection<Spender> spender, CancellationToken abbruch) =>
         (await NamenAsync(spender, abbruch)).ToDictionary(x => x.Key, x => x.Key.PersonId is not null && x.Value.Split(", ") is [var nach, var vor] ? $"{vor} {nach}" : x.Value);
 
-    private static (string Strasse, string Postleitzahl, string Ort) AnschriftPruefen(string strasse, string plz, string ort) =>
+    internal static (string Strasse, string Postleitzahl, string Ort) AnschriftPruefen(string strasse, string plz, string ort) =>
         new[] { strasse, plz, ort }.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 100)
             ? throw new FachlicherFehler("ANSCHRIFT_FEHLT", "Bitte Straße, Postleitzahl und Ort angeben.") : (strasse.Trim(), plz.Trim(), ort.Trim());
 

@@ -342,6 +342,43 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return NaechsteSchritte.Mit($"{Anzeige.Text(rolle)} in {versionen[0].Name} endet am {letzterTag:dd.MM.yyyy}.", new Folgeschritt("Nachfolge eintragen", Verweis(id, "leitung"), true));
     }
 
+    /// <summary>Art des Vorgangs; daran erkennen die Wahlvorschläge, dass ein Platz seit der letzten Wahl frei ist (FA-1208).</summary>
+    internal const string Ruecktritt = "Rücktritt eingetragen";
+
+    /// <summary>
+    /// Ein gewähltes Amt endet vor der nächsten Wahl, durch Rücktritt oder weil die Person ausfällt (FA-1212). Die Erklärung selbst gilt nach Satzung und BGB; hier steht nur,
+    /// ab wann das Amt und die Rechte im Programm enden, mit Grund im Protokoll.
+    /// </summary>
+    public async Task<NaechsteSchritte> RuecktrittAsync(Guid id, Guid person, Rolle rolle, DateOnly letzterTag, string? grund, CancellationToken abbruch = default)
+    {
+        await using var transaktion = await SperreAsync(abbruch);
+        var stand = await StandAsync(abbruch);
+        stand.DarfAlles.Sicherstellen();
+        var name = VersammlungsDienst.Kurz(grund, "Bitte den Grund nennen, z. B. „Rücktritt, Brief vom 3. Mai“");
+        var ende = letzterTag.AddDays(1);
+        var bisher = await db.Q<Funktion>().Where(f => f.PersonId == person && f.EinheitId == id && f.Rolle == rolle && f.ErsetztDurchId == null).ToListAsync(abbruch);
+        if (!Gewaehlt(rolle) || !bisher.Any(f => f.GueltigVon < ende && (f.GueltigBis is null || f.GueltigBis > ende)))
+        {
+            throw new FachlicherFehler("KEIN_AMT", $"Nach dem {letzterTag:dd.MM.yyyy} ist hier kein gewähltes Amt mehr zu beenden.");
+        }
+
+        var weitere = (await db.Gueltig<Funktion>(ende).Where(f => f.PersonId != person && (f.Rolle == Rolle.Vorstand || f.Rolle == Rolle.Geschaeftsfuehrung)).Select(f => new { f.PersonId, f.Rolle }).ToListAsync(abbruch)).Distinct().ToList();
+        if (weitere.Count == 0)
+        {
+            throw new FachlicherFehler("NIEMAND_UEBRIG", "Danach könnte niemand mehr den Verein im Programm verwalten. Bitte zuerst eine Geschäftsführung oder die Nachfolge eintragen.", null, new("Ämter öffnen", Verweis(stand.Verein.EinheitId, "leitung")));
+        }
+
+        db.Anwenden(Zeitachse.Setzen(bisher, null, ende, null, db.NeuerVorgang(Ruecktritt, ausfuehrung, zeit, name), Erfassungsart.AenderungAbDatum));
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return new($"{Anzeige.Text(rolle)}: Das Amt endet am {letzterTag:dd.MM.yyyy}, die Rechte im Programm auch."
+            + (rolle == Rolle.Vorstand ? $" Bitte prüfen, ob der Vorstand noch vollständig ist{(weitere.Any(w => w.Rolle == Rolle.Vorstand) ? "" : "; im Programm steht niemand mehr")} (Satzung, § 26 BGB ⚑), und die Änderung zum Vereinsregister anmelden (§ 67 BGB ⚑)." : ""),
+            [new("Versammlung mit Nachwahl vorbereiten", "veranstaltungen/neu", true)]);
+    }
+
+    /// <summary>Vergibt die Versammlung; hier lässt sich das Amt nur beenden.</summary>
+    public static bool Gewaehlt(Rolle rolle) => rolle is Rolle.Vorstand or Rolle.Kassenpruefung;
+
     // ---- Hilfen ----
 
     /// <summary>Öffnet im Organigramm den passenden Dialog.</summary>

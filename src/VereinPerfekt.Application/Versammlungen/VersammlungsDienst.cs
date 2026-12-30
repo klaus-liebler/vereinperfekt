@@ -380,14 +380,15 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return Schritte(p.VersammlungId, $"„{u.Dateiname}“ liegt bei „{p.Titel}“.");
     }
 
-    public async Task<Versammlungsunterlage> UnterlageAsync(Guid id, CancellationToken abbruch = default)
+    public async Task<(Dateiformat Format, byte[] Inhalt)> UnterlageAsync(Guid id, CancellationToken abbruch = default)
     {
         var versammlung = await (from u in db.Q<Versammlungsunterlage>()
                                  join p in db.Q<Tagesordnungspunkt>() on u.TagesordnungspunktId equals p.Id
                                  where u.Id == id
                                  select (Guid?)p.VersammlungId).FirstOrDefaultAsync(abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Unterlage gibt es nicht.");
         await Versammlungsrechte.SehenAsync(db, ausfuehrung, Heute, versammlung, (await LadenAsync(versammlung, abbruch)).Rahmen.EinheitId, abbruch);
-        return await db.Q<Versammlungsunterlage>().AsNoTracking().SingleAsync(u => u.Id == id, abbruch);
+        var datei = await db.Q<Versammlungsunterlage>().Where(u => u.Id == id).Select(u => new { u.Format, Inhalt = u.Inhalt ?? db.Q<Domain.Finanzen.Pruefbericht>().Where(b => b.Id == u.PruefberichtId).Select(b => b.Inhalt).First() }).SingleAsync(abbruch);
+        return (datei.Format, datei.Inhalt);
     }
 
     public async Task<NaechsteSchritte> RahmenpunktAnlegenAsync(Guid id, TimeOnly? beginn, string titel, CancellationToken abbruch = default)

@@ -15,7 +15,7 @@ internal static class Briefe
     public static async Task<(IReadOnlyList<string> Absender, string Ort)> BriefkopfAsync(Datenbank db, DateOnly heute, CancellationToken abbruch)
     {
         var a = await db.Gueltig<Vereinsanschrift>(heute).FirstOrDefaultAsync(abbruch)
-                ?? throw new FachlicherFehler("VEREINSANSCHRIFT_FEHLT", "Bitte zuerst die Anschrift des Vereins eintragen.", abhilfe: new("Angaben zu Spenden", "finanzen/spenden/angaben"));
+                ?? throw new FachlicherFehler("VEREINSANSCHRIFT_FEHLT", "Bitte zuerst die Anschrift des Vereins eintragen.", abhilfe: new("Vereinsprofil", "verwaltung/vereinsprofil"));
         return ([await VereinsprofilDienst.VereinsnameAsync(db, heute, abbruch), $"{a.Strasse}, {a.Postleitzahl} {a.Ort}"], a.Ort);
     }
 

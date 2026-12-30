@@ -334,7 +334,7 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Versammlungsfunktion` | Arbeitsdaten | wer leitet, die Wahlen leitet oder Protokoll führt, je Aufgabe höchstens eine offene Zeile (FA-1209); beendet = abgegeben. Ersetzt zwei Spalten an `Versammlung` |
 | `Tagesordnungspunkt` | Arbeitsdaten | Reihenfolge, Art, Titel, Erläuterung, Stand und Protokolltext; verweist auf einen Antrag oder den vertagten Punkt |
 | `Versammlungsantrag` | Arbeitsdaten | Antrag eines Mitglieds (Person des Vorgangs); aufgenommen = ein Punkt verweist darauf |
-| `Versammlungsunterlage` | Ereignis | Datei zu einem Punkt |
+| `Versammlungsunterlage` | Ereignis | Datei zu einem Punkt, oder Verweis auf den `Pruefbericht` (Prüfbedingung: genau eins von beiden) |
 | `Versammlungsteilnahme` | Arbeitsdaten | Wer da ist, selbst, online oder mit Vollmacht vertreten; beendet = gegangen |
 | `Abstimmung`, `Abstimmungsoption` | Arbeitsdaten | Wortlaut, Verfahren, Mehrheit, bei Wahlen Sitze und Amt; Antworten, Bewerbungen und Listen mit Stimmenzahl und Annahme; Personen einer Listenwahl verweisen auf ihre Liste |
 | `Stimmausschluss` | Ereignis | wer bei einer Abstimmung nicht mitstimmt (§ 34 BGB, FA-1210); entsteht mit der Eröffnung, also vor jedem Stimmzettel, und sagt nichts über Stimmen |

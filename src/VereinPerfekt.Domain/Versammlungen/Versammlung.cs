@@ -135,7 +135,11 @@ public class Versammlungsunterlage : Ereignissatz
 
     public Dateiformat Format { get; set; }
 
-    public byte[] Inhalt { get; set; } = [];
+    /// <summary>Leer beim Bericht der Kassenprüfung: Er wird nicht kopiert.</summary>
+    public byte[]? Inhalt { get; set; }
+
+    /// <summary>Bericht der Kassenprüfung zur Entlastung (UC-2206).</summary>
+    public Guid? PruefberichtId { get; set; }
 }
 
 /// <summary>Antrag eines Mitglieds (UC-1202), gestellt von der Person des Vorgangs. Aufgenommen = ein Tagesordnungspunkt verweist darauf; beendet = zurückgezogen oder nicht aufgenommen.</summary>

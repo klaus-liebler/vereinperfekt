@@ -69,6 +69,28 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         return NaechsteSchritte.Mit($"Der Verein heißt ab {ab:dd.MM.yyyy} „{name}“. Briefe, Bescheinigungen und Monitore zeigen ab dann den neuen Namen.");
     }
 
+    /// <summary>Anschrift am Stichtag, <c>null</c> = noch keine eingetragen.</summary>
+    public Task<Vereinsanschrift?> AnschriftAsync(DateOnly stichtag, CancellationToken abbruch = default) => db.Gueltig<Vereinsanschrift>(stichtag).AsNoTracking().FirstOrDefaultAsync(abbruch);
+
+    /// <summary>Neue Anschrift des Vereins ab einem Datum (FA-234); dieselbe, die in Briefen und Zuwendungsbestätigungen steht.</summary>
+    public async Task<NaechsteSchritte> AnschriftAendernAsync(string strasse, string postleitzahl, string ort, DateOnly ab, CancellationToken abbruch = default)
+    {
+        (await DarfAendernAsync(abbruch)).Sicherstellen();
+        (strasse, postleitzahl, ort) = Finanzen.SpendenDienst.AnschriftPruefen(strasse, postleitzahl, ort);
+        var verein = await db.Gueltig<Einheitsangaben>(ab).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch)
+                     ?? throw new FachlicherFehler("KEIN_VEREIN", "Zu diesem Datum gibt es keinen Verein.");
+        var bisher = await db.Q<Vereinsanschrift>().Where(a => a.EinheitId == verein && a.ErsetztDurchId == null).ToListAsync(abbruch);
+        if (bisher.Any(a => a.GiltAm(ab) && a.GueltigBis is null && (a.Strasse, a.Postleitzahl, a.Ort) == (strasse, postleitzahl, ort)))
+        {
+            throw new FachlicherFehler("UNVERAENDERT", "Diese Anschrift ist schon eingetragen.");
+        }
+
+        db.Anwenden(Zeitachse.Setzen(bisher, new Vereinsanschrift { EinheitId = verein, Strasse = strasse, Postleitzahl = postleitzahl, Ort = ort }, ab, null,
+            db.NeuerVorgang("Anschrift des Vereins geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Ab {ab:dd.MM.yyyy} gilt die Anschrift {strasse}, {postleitzahl} {ort}. Sie steht in Briefen, Bescheinigungen und Zuwendungsbestätigungen. Bitte auch dem Vereinsregister, dem Finanzamt und der Bank mitteilen (⚑).");
+    }
+
     /// <summary>Setzt die Einstellungen ab dem Datum (bis offen); frühere Zeiträume bleiben erhalten.</summary>
     /// <param name="fristen">Aufbewahrungsfristen; <c>null</c> oder ein Wert gleich der Vorgabe heißt: der Verein folgt der Vorgabe.</param>
     public async Task<NaechsteSchritte> AendernAsync(Vereinsart art, int? stimmrechtAb, int? selbstbedienungAb, int? eigeneMailAb, bool? turniere,

@@ -125,7 +125,16 @@
                             {
                                 <li @key="(l.PersonId, l.Rolle, l.Von)">
                                     <p>@l.Name, @Anzeige.Text(l.Rolle) @(l.Von > Dienst.Heute ? "ab" : "seit") @l.Von.ToString("dd.MM.yyyy")@(l.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "")</p>
-                                    @if (l.Bis is null)
+                                    @if (l.Bis is null && GliederungsDienst.Gewaehlt(l.Rolle))
+                                    {
+                                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.RuecktrittAsync(w.Id, l.PersonId, l.Rolle, letzterTag, grund))" @onsubmit:preventDefault>
+                                            <p class="fussnote">Gewählt. Bei einem Rücktritt endet das Amt vor der nächsten Wahl; die Nachwahl schlägt das Programm für die nächste Versammlung vor.</p>
+                                            <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label>
+                                            <label>Grund <input maxlength="200" required @bind="grund" placeholder="z. B. Rücktritt, Brief vom …" /></label>
+                                            <button type="submit" class="leise" data-coreperfect-ja="Amt beenden" data-coreperfect-rueckfrage="@($"{l.Name} ist danach nicht mehr {Anzeige.Text(l.Rolle)} und verliert die Rechte dazu.")" aria-label="@($"Rücktritt eintragen: {l.Name}, {Anzeige.Text(l.Rolle)}")">Rücktritt eintragen</button>
+                                        </form>
+                                    }
+                                    else if (l.Bis is null)
                                     {
                                         <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungBeendenAsync(w.Id, l.PersonId, l.Rolle, letzterTag))" @onsubmit:preventDefault>
                                             <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label><button type="submit" class="leise" aria-label="@($"{Anzeige.Text(l.Rolle)} beenden: {l.Name}")">Beenden</button>
@@ -171,6 +180,7 @@
 }
 
 @code {
+    private string grund = string.Empty;
     private const int Hoechstens = 30;
     private static readonly string[] Aktionen = ["neu", "bearbeiten", "umhaengen", "leitung", "mitglieder", "aufloesen"];
 

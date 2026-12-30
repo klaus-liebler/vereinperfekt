@@ -14,7 +14,22 @@
         <a href="finanzen/buchungen?jahr=@k.Jahr">Alle Buchungen und Belege</a>
         <a href="finanzen/jahr?jahr=@k.Jahr">Einnahmen und Ausgaben</a>
         @if (k.Beendet) { <form method="post" action="@($"finanzen/pruefung/{Id}/bericht")" target="_blank"><AntiforgeryToken /><button type="submit">Prüfbericht öffnen</button></form> }
-        else if (k.DarfPruefen.Erlaubt) { <Dialogfenster Knopf="Prüfbericht" Titel="@($"Prüfbericht {k.Jahr}")" Klasse="knopf">@Berichtsformular</Dialogfenster> }
+        @if (k.Beendet && entlastungen.Count > 0)
+        {
+            <Dialogfenster Knopf="Zur Versammlung legen" Titel="Prüfbericht zur Entlastung legen" Klasse="leise">
+                <p>Den Bericht lesen dann alle, die zur Versammlung gehören. Er wird dort nur verlinkt.</p>
+                <ul class="fundliste">
+                    @foreach (var e in entlastungen)
+                    {
+                        <li @key="e.PunktId"><p>@e.Text</p>
+                            @if (e.Liegt) { <p class="fussnote">Der Bericht liegt schon dort.</p> }
+                            else { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.ZurEntlastungLegenAsync(Id, e.PunktId))">Dazulegen</button> }
+                        </li>
+                    }
+                </ul>
+            </Dialogfenster>
+        }
+        @if (!k.Beendet && k.DarfPruefen.Erlaubt) { <Dialogfenster Knopf="Prüfbericht" Titel="@($"Prüfbericht {k.Jahr}")" Klasse="knopf">@Berichtsformular</Dialogfenster> }
     }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
@@ -31,6 +46,36 @@
             @if (a.Zahlen.ZahlungenOhneUmsatz > 0) { <li>Bei @a.Zahlen.ZahlungenOhneUmsatz Forderungen fehlt zur Zahlung der Kontoumsatz.</li> }
             @if (a.Zahlen.UnterwegsCent != 0) { <li>Zum Jahresende bezahlt, aber vom Zahlungsanbieter oder Kartengerät noch nicht ausgezahlt: @Geld.Text(a.Zahlen.UnterwegsCent)</li> }
         </ul>
+    </Abschnitt>
+
+    @if (kassenbuch.Count > 0)
+    {
+        <Abschnitt Titel="Kassenbuch" Hinweis="@string.Join(" · ", a.Kassen.Select(k => $"{k.Name}: zu Beginn {Geld.Text(k.AnfangCent)}, am Ende {Geld.Text(k.BestandCent)}"))">
+            <Datentabelle Bezeichnung="Kassenbuch" Zeilen="kassenbuch" Kennung="k" Ausgabename="@($"Kassenbuch {a.Jahr}")">
+                <Spalten>
+                    <Spalte Titel="Kasse" Wert="x => x.Kasse" Filterbar />
+                    <Spalte Titel="Nr." Wert="x => x.Zeile.Nummer" />
+                    <Spalte Titel="Tag" Wert="x => x.Zeile.Tag" />
+                    <Spalte Titel="Text" Wert="x => x.Zeile.Text" Haupt Vertraulich Filterbar="false" />
+                    <Spalte Titel="Betrag" Wert="x => x.Zeile.BetragCent / 100m" Text="x => Geld.Text(x.Zeile.BetragCent)" Zahl />
+                    <Spalte Titel="Bestand" Wert="x => x.Zeile.BestandCent / 100m" Text="x => Geld.Text(x.Zeile.BestandCent)" Zahl Breit />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
+
+    <Abschnitt Titel="Freigaben" Hinweis="@(a.Freigaben.Count(f => f.Selbst) is > 0 and var selbst ? $"{selbst} davon hat freigegeben, wer sie selbst vorgelegt oder das Geld bekommen hat. Bitte nachfragen." : "Wer etwas vorgelegt und wer es freigegeben hat.")">
+        <Datentabelle Bezeichnung="Freigaben" Zeilen="a.Freigaben" Schluessel="f => f.Id" Kennung="f" Ausgabename="@($"Freigaben {a.Jahr}")" Leer="In diesem Jahr wurde nichts freigegeben.">
+            <Spalten>
+                <Spalte Titel="Was" Wert="f => f.Was" Haupt Vertraulich Filterbar="false" />
+                <Spalte Titel="Art" Wert="f => f.Art" Filterbar />
+                <Spalte Titel="Betrag" Wert="f => f.BetragCent / 100m" Text="@(f => f.BetragCent is { } c ? Geld.Text(c) : "")" Zahl Breit />
+                <Spalte Titel="Vorgelegt" Wert="f => f.Vorgelegt" Vertraulich Filterbar Breit />
+                <Spalte Titel="Freigegeben" Wert="f => f.Freigegeben" Vertraulich Filterbar Breit />
+                <Spalte Titel="Am" Wert="f => f.Am" />
+                <Spalte Titel="Hinweis" Wert="@(f => f.Selbst ? "selbst freigegeben" : "zwei Personen")" Filterbar Context="f"><span class="status @(f.Selbst ? "offen" : "ok")">@(f.Selbst ? "selbst freigegeben" : "zwei Personen")</span></Spalte>
+            </Spalten>
+        </Datentabelle>
     </Abschnitt>
 
     <Abschnitt Titel="Auffälligkeiten" Hinweis="Das Programm weist nur nach festen Regeln hin. Ob etwas falsch ist, entscheiden Sie.">
@@ -144,6 +189,8 @@
 @code {
     private Pruefungsansicht? a;
     private IReadOnlyList<(int Stelle, Auffaelligkeit Was, string Text)> auffaellig = [];
+    private IReadOnlyList<(string Kasse, VereinPerfekt.Application.Finanzen.Kassenbuchzeile Zeile)> kassenbuch = [];
+    private IReadOnlyList<Entlastungspunkt> entlastungen = [];
     private Stichprobenzeile? probe;
     private int anzahl = 10, entlastung = -1;
     private int? nummer;
@@ -183,6 +230,8 @@
         try
         {
             a = await Dienst.AnsichtAsync(Id);
+            kassenbuch = [.. a.Kassen.SelectMany(k => k.Buch.Select(z => (k.Name, z)))];
+            entlastungen = a.Beendet ? await Dienst.EntlastungspunkteAsync(Id) : [];
             auffaellig = [.. a.Auffaelligkeiten.Select((x, i) => (i, x.Was, x.Text))];
         }
         catch (FachlicherFehler f) when (f.Grundcode == "PRUEFUNG_NICHT_OFFEN" && Schritte is not null)

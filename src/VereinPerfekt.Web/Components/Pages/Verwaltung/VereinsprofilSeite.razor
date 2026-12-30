@@ -19,6 +19,7 @@
             <h2 id="wirksam">Gilt heute</h2>
             <dl class="angaben">
                 <dt>Verein</dt><dd>@profil.Vereinsname (@VereinsartText.Text(profil.Vorlage.Art))</dd>
+                <dt>Anschrift</dt><dd>@(anschrift is { } an ? $"{an.Strasse}, {an.Postleitzahl} {an.Ort}" : "nicht angegeben, Briefe und Bescheinigungen sind erst danach möglich")</dd>
                 <dt>Bundesland</dt><dd>@(profil.Land is { } l ? l.Name() : "nicht angegeben, Feiertage werden nicht angezeigt")</dd>
                 <dt>Gliederung</dt><dd>@profil.Vorlage.Abteilung → @profil.Vorlage.Gruppe</dd>
                 <dt>Regeltermin heißt</dt><dd>@profil.Vorlage.Regeltermin</dd>
@@ -51,6 +52,20 @@
                         <label>Grund <input @bind="nameGrund" placeholder="z. B. Satzungsänderung, eingetragen am …" /></label>
                         @if (namefehler is not null) { <p class="hinweis" role="alert">@namefehler</p> }
                         @if (nameSchritte is not null) { <NaechsteSchritteAnzeige Schritte="nameSchritte" /> }
+                        <button type="submit">Ändern</button>
+                    </form>
+                </Dialogfenster>
+            }
+            @if (freigabe is { Erlaubt: true })
+            {
+                <Dialogfenster Knopf="Anschrift ändern" Titel="Anschrift des Vereins ändern" Erklaerung="Steht in Briefen, Bescheinigungen und Zuwendungsbestätigungen. Frühere behalten die alte Anschrift.">
+                    <form class="formular" @onsubmit="AnschriftAsync" @onsubmit:preventDefault>
+                        <label>Straße und Hausnummer <input required maxlength="100" @bind="strasse" /></label>
+                        <label>Postleitzahl <input required maxlength="10" @bind="plz" /></label>
+                        <label>Ort <input required maxlength="100" @bind="ort" /></label>
+                        <label>Gilt ab <input type="date" required @bind="anschriftAb" /></label>
+                        @if (anschriftfehler is not null) { <p class="hinweis" role="alert">@anschriftfehler</p> }
+                        @if (anschriftSchritte is not null) { <NaechsteSchritteAnzeige Schritte="anschriftSchritte" /> }
                         <button type="submit">Ändern</button>
                     </form>
                 </Dialogfenster>
@@ -143,11 +158,15 @@
     private NaechsteSchritte? schritte, nameSchritte;
     private string neuerName = "";
     private string? nameGrund, namefehler;
-    private DateOnly nameAb;
+    private DateOnly nameAb, anschriftAb;
+    private VereinPerfekt.Domain.Verein.Vereinsanschrift? anschrift;
+    private string strasse = "", plz = "", ort = "";
+    private string? anschriftfehler;
+    private NaechsteSchritte? anschriftSchritte;
 
     protected override async Task OnInitializedAsync()
     {
-        ab = nameAb = Dienst.Heute;
+        ab = nameAb = anschriftAb = Dienst.Heute;
         freigabe = await Dienst.DarfAendernAsync();
         await LadenAsync();
     }
@@ -158,6 +177,8 @@
         zeichen = await Zeichen.EigenesAsync();
         art = profil.Vorlage.Art;
         neuerName = profil.Vereinsname;
+        anschrift = await Dienst.AnschriftAsync(Dienst.Heute);
+        (strasse, plz, ort) = (anschrift?.Strasse ?? "", anschrift?.Postleitzahl ?? "", anschrift?.Ort ?? "");
         stimmrechtAb = profil.StimmrechtAb;
         selbstbedienungAb = profil.SelbstbedienungAb;
         eigeneMailAb = profil.EigeneMailAb;
@@ -178,6 +199,20 @@
         catch (FachlicherFehler f)
         {
             zeichenfehler = f.Message;
+        }
+    }
+
+    private async Task AnschriftAsync()
+    {
+        anschriftfehler = null;
+        try
+        {
+            anschriftSchritte = await Dienst.AnschriftAendernAsync(strasse, plz, ort, anschriftAb);
+            await LadenAsync();
+        }
+        catch (FachlicherFehler f)
+        {
+            anschriftfehler = f.Message;
         }
     }
 
