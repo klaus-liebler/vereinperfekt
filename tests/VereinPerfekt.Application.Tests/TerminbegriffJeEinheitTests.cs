@@ -46,7 +46,7 @@ public class TerminbegriffJeEinheitTests(Testdatenbank t) : IClassFixture<Testda
         async Task<Dictionary<bool, List<string>>> WorteAsync() => (await Termine(db, Jonas).AnsichtAsync(Heute, Heute.AddDays(27), jugend, abbruch: A)).Termine.GroupBy(x => x.Datum >= ab)
             .ToDictionary(g => g.Key, g => g.Select(x => x.Bezeichnung).Distinct().ToList());
 
-        (await Gliederung(db).AendernAsync(fussball, "Fußball", Einheitsart.Abteilung, ab, Abend, A)).Meldung.ShouldBe($"Fußball: Regelmäßige Termine heißen ab {ab:dd.MM.yyyy} „der Übungsabend“.");
+        (await Gliederung(db).AendernAsync(fussball, "Fußball", Einheitsart.Abteilung, ab, Abend, abbruch: A)).Meldung.ShouldBe($"Fußball: Regelmäßige Termine heißen ab {ab:dd.MM.yyyy} „der Übungsabend“.");
         db.ChangeTracker.Clear();
         (await WorteAsync()).ShouldSatisfyAllConditions(w => w[false].ShouldBe(["Training"]), w => w[true].ShouldBe(["Übungsabend"]));
         (await Gliederung(db).LadenAsync(A)).Zeilen.Single(z => z.Id == fussball).Hinweise.ShouldBe([$"Termine heißen ab {ab:dd.MM.yyyy} „der Übungsabend“"]);
@@ -66,16 +66,16 @@ public class TerminbegriffJeEinheitTests(Testdatenbank t) : IClassFixture<Testda
         await using var db = t.Neu();
         var (verein, schach) = (await EinheitAsync(db, "SC26 Greven"), await EinheitAsync(db, "Schach"));
         var dienst = Gliederung(db);
-        var angelegt = await dienst.AnlegenAsync(Einheitsart.Gruppe, "Schach Jugend", schach, Heute, Abend, A);
+        var angelegt = await dienst.AnlegenAsync(Einheitsart.Gruppe, "Schach Jugend", schach, Heute, Abend, abbruch: A);
         angelegt.Folgeschritte.Schritte.ShouldContain(s => s.Text == "Übungsabend anlegen");
         var neu = angelegt.Wert;
         await dienst.UmhaengenAsync(neu, verein, Heute, A);
         (await db.Gueltig<Einheitsangaben>(Heute).SingleAsync(e => e.EinheitId == neu, A)).Termin.ShouldBe(Abend);
-        await dienst.AendernAsync(neu, "Schach Jugend", Einheitsart.Gruppe, Heute, null, A);
+        await dienst.AendernAsync(neu, "Schach Jugend", Einheitsart.Gruppe, Heute, null, abbruch: A);
         (await db.Gueltig<Einheitsangaben>(Heute).SingleAsync(e => e.EinheitId == neu, A)).Termin.ShouldBeNull();
 
-        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.AendernAsync(neu, "Schach Jugend", Einheitsart.Gruppe, Heute, new("Probe", "", Wortartikel.Die), A))).Grundcode.ShouldBe("TERMINNAME");
-        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.AnlegenAsync(Einheitsart.Gremium, "Beirat", verein, Heute, Abend, A))).Grundcode.ShouldBe("TERMINNAME");
+        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.AendernAsync(neu, "Schach Jugend", Einheitsart.Gruppe, Heute, new("Probe", "", Wortartikel.Die), abbruch: A))).Grundcode.ShouldBe("TERMINNAME");
+        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.AnlegenAsync(Einheitsart.Gremium, "Beirat", verein, Heute, Abend, abbruch: A))).Grundcode.ShouldBe("TERMINNAME");
         await Should.ThrowAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync($"""UPDATE "Einheitsangaben" SET "Terminname" = 'Probe' WHERE "EinheitId" = {neu}""", A));
 
         // Der Verein selbst: Name und Bezeichnung ändern sich unabhängig, auch wenn eins davon schon geplant ist
@@ -85,6 +85,43 @@ public class TerminbegriffJeEinheitTests(Testdatenbank t) : IClassFixture<Testda
         db.ChangeTracker.Clear();
         async Task<(string, string)> StandAsync(int tage) => await profil.ProfilAsync(Heute.AddDays(tage), A) is var p ? (p.Vereinsname, p.Termin.Einzahl) : default;
         (await StandAsync(9), await StandAsync(10), await StandAsync(30)).ShouldBe((("SC26 Greven", "Training"), ("SC26 Greven", "Übungsabend"), ("SC26 Greven e. V.", "Übungsabend")));
+    }
+
+    /// <summary>FA-237: Im Sportverein haben Orchester Stimmen und Stücke, die Theatergruppe Rollen und Szenen, die E-Jugend Positionen und Übungen.</summary>
+    [Fact]
+    public async Task Besetzung_und_Zusagen_nennen_die_Woerter_der_Gruppe()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var besetzung = new BesetzungDienst(db, new FesteAusfuehrung(Jonas), Zeit(), t.Turniere(db, Jonas));
+        async Task<(string, string, string)> WorteAsync(string gruppe) => (await besetzung.AnsichtAsync(await EinheitAsync(db, gruppe), A)).Begriffe is var b ? (b.Termin.Einzahl, b.Postenliste, b.Abschnitte) : default;
+        (await WorteAsync("Blasorchester")).ShouldBe(("Probe", "Stimmen", "Stücke"));
+        (await WorteAsync("Theatergruppe")).ShouldBe(("Probe", "Rollen", "Szenen"));
+        (await WorteAsync("Fußball E-Jugend")).ShouldBe(("Training", "Positionen", "Übungen"));
+        var orchester = await EinheitAsync(db, "Blasorchester");
+        (await db.Gueltig<Einheitsangaben>(Heute).SingleAsync(e => e.EinheitId == orchester, A)).Termin.ShouldBeNull();
+        var zusagen = t.Zusagen(db, Jonas, Zeit().GetUtcNow());
+        var ansicht = await zusagen.AnsichtAsync(orchester, A);
+        ansicht.Begriffe.Postenliste.ShouldBe("Stimmen");
+        (await zusagen.TerminAsync(orchester, ansicht.Termine[0].Ziel.Schluesseltext, A)).Begriffe.Abschnitte.ShouldBe("Stücke");
+
+        // Ab einem Tag eine Theater-AG in der E-Jugend: nur Wörter ändern sich; eine Bezeichnung, die schon in der Prägung steckt, wird nicht gespeichert
+        var (jugend, dienst) = (await EinheitAsync(db, "Fußball E-Jugend"), Gliederung(db));
+        var ab = Heute.AddDays(14);
+        var probe = Profilvorlage.Fuer(Vereinsart.Theater).Termin;
+        (await dienst.AendernAsync(jugend, "Fußball E-Jugend", Einheitsart.Gruppe, ab, probe, Vereinsart.Theater, A)).Meldung.ShouldBe($"Fußball E-Jugend: Ab {ab:dd.MM.yyyy} gelten die Wörter für Theater.");
+        db.ChangeTracker.Clear();
+        (await db.Gueltig<Einheitsangaben>(ab).SingleAsync(e => e.EinheitId == jugend, A)).ShouldSatisfyAllConditions(e => e.Praegung.ShouldBe(Vereinsart.Theater), e => e.Terminname.ShouldBeNull());
+        (await WorteAsync("Fußball E-Jugend")).Item2.ShouldBe("Positionen");
+        (await dienst.LadenAsync(A)).Zeilen.Single(z => z.Id == jugend).Hinweise.ShouldContain($"Wörter ab {ab:dd.MM.yyyy} für Theater");
+        (await new VereinsprofilDienst(db, new FesteAusfuehrung(Jonas), Zeit()).ProfilAsync(ab, A)).Vorlage.Art.ShouldBe(Vereinsart.Sport);
+
+        // Umhängen behält die Prägung; Gremium und Verein haben keine
+        await dienst.UmhaengenAsync(orchester, await EinheitAsync(db, "Schach"), Heute, A);
+        (await WorteAsync("Blasorchester")).Item2.ShouldBe("Stimmen");
+        var verein = await EinheitAsync(db, "SC26 Greven");
+        (await Should.ThrowAsync<FachlicherFehler>(() => dienst.AnlegenAsync(Einheitsart.Gremium, "Musikrat", verein, Heute, null, Vereinsart.Musik, A))).Grundcode.ShouldBe("PRAEGUNG");
+        await Should.ThrowAsync<Npgsql.PostgresException>(() => db.Database.ExecuteSqlAsync($"""UPDATE "Einheitsangaben" SET "Praegung" = 'Musik' WHERE "EinheitId" = {verein}""", A));
     }
 
     [Fact]
@@ -131,7 +168,7 @@ public class TerminbegriffJeEinheitTests(Testdatenbank t) : IClassFixture<Testda
         (await dienst.UebersichtsbegriffAsync(anna, A)).Einzahl.ShouldBe("Training");
         foreach (var abteilung in new[] { "Fußball", "Tischtennis", "Schach", "Inklusionssport" })
         {
-            await Gliederung(db).AendernAsync(await EinheitAsync(db, abteilung), abteilung, Einheitsart.Abteilung, Heute, Profilvorlage.Fuer(Vereinsart.Musik).Termin, A);
+            await Gliederung(db).AendernAsync(await EinheitAsync(db, abteilung), abteilung, Einheitsart.Abteilung, Heute, Profilvorlage.Fuer(Vereinsart.Musik).Termin, abbruch: A);
         }
 
         (await dienst.UebersichtsbegriffAsync(anna, A)).Ueberschrift.ShouldBe("Proben");

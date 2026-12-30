@@ -205,8 +205,7 @@ public static partial class Demodaten
         Jahresplan(db, tag, vorstand, fussball, tischtennis, inklusion, ute, bernd);
         Verbaende(db, tag, jonas, anna, mats, verein, [fussball, tischtennis, schach], bernd, ute);
         Sponsoren(db, tag, ute, bernd, inklusionsteam);
-        var probe = Profilvorlage.Fuer(Vereinsart.Musik).Termin;   // im Sportverein sonst „Training“ (FA-235)
-        Repertoire(db, tag, verein, d.Einheit("Blasorchester", Einheitsart.Ensemble, verein, probe), d.Einheit("Theatergruppe", Einheitsart.Ensemble, verein, probe), jonas, ute, bernd, weitereIds);
+        Repertoire(db, tag, verein, d.Einheit("Blasorchester", Einheitsart.Ensemble, verein, Vereinsart.Musik), d.Einheit("Theatergruppe", Einheitsart.Ensemble, verein, Vereinsart.Theater), jonas, ute, bernd, weitereIds);
         if (mitFamilie)
         {
             Familie(d, tag, verein, tischtennis, fussball, schach);
@@ -1661,11 +1660,11 @@ public static partial class Demodaten
             db.Add(start);
         }
 
-        public Guid Einheit(string name, Einheitsart art, Guid? uebergeordnet, Terminbegriff? termin = null)
+        public Guid Einheit(string name, Einheitsart art, Guid? uebergeordnet, Vereinsart? praegung = null)
         {
             var e = new Einheit();
             db.Add(e);
-            db.Add(Zeitachse.Erfassen(new Einheitsangaben { EinheitId = e.Id, Name = name, Art = art, UebergeordneteEinheitId = uebergeordnet, Termin = termin },
+            db.Add(Zeitachse.Erfassen(new Einheitsangaben { EinheitId = e.Id, Name = name, Art = art, UebergeordneteEinheitId = uebergeordnet, Praegung = praegung },
                 Gruendung, null, start));
             return e.Id;
         }

@@ -30,7 +30,7 @@
     <Datentabelle Bezeichnung="Organigramm" Zeilen="gliederung.Zeilen" Schluessel="z => z.Id" Ueber="z => z.Ueber" Kennung="t" Ausgabename="Organigramm" Zeilenklasse="@(z => z.Id == wahl?.Id ? "gewaehlt" : null)">
         <Spalten>
             <Spalte Titel="Name" Wert="z => z.Name" />
-            <Spalte Titel="Art" Wert="z => Artname(z.Art)" />
+            <Spalte Titel="Art" Wert="z => Artname(z.Art, z.Begriffe)" />
             <Spalte Titel="Leitung" Wert="z => z.Leitungen.Select(l => l.Name)" Vertraulich Context="z">
                 <Kurzliste Eintraege="z.Leitungen" Beschriftung="@($"Leitungen und Ämter: {z.Name}")" Context="l"><a href="personen/@l.PersonId">@l.Name</a> <small>@Anzeige.Text(l.Rolle)@(l.Von > Dienst.Heute ? $" ab {l.Von:dd.MM.yyyy}" : "")@(l.Bis is { } b ? $" bis {b:dd.MM.yyyy}" : "")</small></Kurzliste>
             </Spalte>
@@ -88,11 +88,16 @@
                 case "neu":
                     <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
                         <label>Name <input required maxlength="100" @bind="name" placeholder="z. B. D-Jugend" /></label>
-                        <label>Art <select @bind="art">@foreach (var x in Artenwahl) { <option value="@x">@Artname(x)</option> }</select></label>
+                        <label>Art <select @bind="art">@foreach (var x in Artenwahl) { <option value="@x">@Artname(x, Geltend(ueber))</option> }</select></label>
                         <label>Gehört zu <select @bind="ueber">@foreach (var (id, text) in Ziele(null)) { <option value="@id">@text</option> }</select></label>
                         @if (art != Einheitsart.Gremium)
                         {
-                            <Terminbegriffwahl Vorgabe="Geerbt(ueber)" @bind-Wert="terminwahl">Leer lassen, dann gilt wie in @Name(ueber): @Geerbt(ueber).Werfall, Mehrzahl @Geerbt(ueber).Mehrzahl. Gilt auch für alles darunter, was nichts Eigenes hat.</Terminbegriffwahl>
+                            <label>Prägung <select @bind="praegung">
+                                <option value="">wie @Name(ueber) (@Anzeige.Text(Geerbt(ueber).Art))</option>
+                                @foreach (var p in Enum.GetValues<Vereinsart>()) { <option value="@p">@Anzeige.Text(p)</option> }
+                            </select></label>
+                            <p class="fussnote">Bestimmt nur die Wörter, hier: @Geltend(ueber).Termin.Mehrzahl, @Geltend(ueber).Postenliste, @Geltend(ueber).Abschnitte. Gilt auch für alles darunter, was nichts Eigenes hat. Rechte und Regeln ändern sich nicht.</p>
+                            <Terminbegriffwahl Vorgabe="Geltend(ueber).Termin" @bind-Wert="terminwahl">Nur ausfüllen, wenn die Termine hier noch anders heißen. Leer gilt: @Geltend(ueber).Termin.Werfall, Mehrzahl @Geltend(ueber).Termin.Mehrzahl.</Terminbegriffwahl>
                         }
                         <label>gibt es ab <input type="date" required @bind="ab" /></label>
                         <button type="submit">Anlegen</button>
@@ -101,10 +106,15 @@
                 case "bearbeiten":
                     <form class="formular" @onsubmit="() => AusfuehrenAsync(() => GeaendertAsync(w.Id))" @onsubmit:preventDefault>
                         <label>Name <input required maxlength="100" @bind="name" /></label>
-                        <label>Art <select @bind="art">@foreach (var x in Artenwahl) { <option value="@x">@Artname(x)</option> }</select></label>
+                        <label>Art <select @bind="art">@foreach (var x in Artenwahl) { <option value="@x">@Artname(x, Geltend(w.Ueber))</option> }</select></label>
                         @if (art != Einheitsart.Gremium)
                         {
-                            <Terminbegriffwahl Vorgabe="Geerbt(w.Ueber)" @bind-Wert="terminwahl">Leer lassen, dann gilt wie in @Name(w.Ueber): @Geerbt(w.Ueber).Werfall, Mehrzahl @Geerbt(w.Ueber).Mehrzahl. Gilt auch für alles darunter, was nichts Eigenes hat.</Terminbegriffwahl>
+                            <label>Prägung <select @bind="praegung">
+                                <option value="">wie @Name(w.Ueber) (@Anzeige.Text(Geerbt(w.Ueber).Art))</option>
+                                @foreach (var p in Enum.GetValues<Vereinsart>()) { <option value="@p">@Anzeige.Text(p)</option> }
+                            </select></label>
+                            <p class="fussnote">Bestimmt nur die Wörter, hier: @Geltend(w.Ueber).Termin.Mehrzahl, @Geltend(w.Ueber).Postenliste, @Geltend(w.Ueber).Abschnitte. Gilt auch für alles darunter, was nichts Eigenes hat. Rechte und Regeln ändern sich nicht.</p>
+                            <Terminbegriffwahl Vorgabe="Geltend(w.Ueber).Termin" @bind-Wert="terminwahl">Nur ausfüllen, wenn die Termine hier noch anders heißen. Leer gilt: @Geltend(w.Ueber).Termin.Werfall, Mehrzahl @Geltend(w.Ueber).Termin.Mehrzahl.</Terminbegriffwahl>
                         }
                         <label>gilt ab <input type="date" required @bind="ab" /></label>
                         <button type="submit">Speichern</button>
@@ -211,6 +221,7 @@
     private DateOnly ab, letzterTag = DateOnly.FromDateTime(DateTime.Today);
     private bool beenden;
     private Terminbegriff? terminwahl;
+    private Vereinsart? praegung;
 
     [SupplyParameterFromQuery(Name = "einheit")] private string? Einheit { get; set; }
 
@@ -220,7 +231,7 @@
     private IEnumerable<Zuordenbar> Treffer => fehlende.Where(m => gewaehlt.Contains(m.PersonId) || new Suchanfrage(suche).Passt(m.Name));
 
     /// <summary>Ein Musikverein nennt seine Gruppen schon „Ensemble“; dann steht das nicht zweimal da.</summary>
-    private IEnumerable<Einheitsart> Artenwahl => GliederungsDienst.Arten.Where(a => a != Einheitsart.Ensemble || wahl?.Art == a || !Artname(Einheitsart.Gruppe).Contains(Artname(a), StringComparison.Ordinal));
+    private IEnumerable<Einheitsart> Artenwahl => GliederungsDienst.Arten.Where(a => a != Einheitsart.Ensemble || wahl?.Art == a || !Geltend(aktion == "neu" ? ueber : wahl?.Ueber).Gruppe.Contains(Anzeige.Text(a), StringComparison.Ordinal));
 
     protected override async Task OnParametersSetAsync()
     {
@@ -250,7 +261,7 @@
         var neu = was == "neu";
         (name, suche, leitung, beenden, letzterTag) = (neu ? "" : z.Name, "", null, false, Dienst.Heute);
         (art, ueber) = neu ? (z.Art == Einheitsart.Verein ? Einheitsart.Abteilung : Einheitsart.Gruppe, z.Id) : (z.Art, z.Ueber ?? g!.VereinId);
-        terminwahl = neu ? null : z.EigenerTermin;
+        (terminwahl, praegung) = neu ? (null, null) : (z.EigenerTermin, z.EigenePraegung);
         ab = z.Von > Dienst.Heute ? z.Von : Dienst.Heute;
         rolle = GliederungsDienst.Rollen(z.Art)[0];
         gewaehlt.Clear();
@@ -306,20 +317,21 @@
         }
     }
 
-    private string Artname(Einheitsart a) => a == Einheitsart.Abteilung ? profil?.Vorlage.Abteilung ?? "Abteilung" : a == Einheitsart.Gruppe ? profil?.Vorlage.Gruppe ?? "Gruppe" : Anzeige.Text(a);
+    /// <summary>Abteilungen heißen im ganzen Verein gleich, Gruppen nach ihrer Prägung.</summary>
+    private string Artname(Einheitsart a, Profilvorlage begriffe) => a == Einheitsart.Abteilung ? profil?.Vorlage.Abteilung ?? "Abteilung" : a == Einheitsart.Gruppe ? begriffe.Gruppe : Anzeige.Text(a);
 
     private void Waehlen(Guid person, bool dabei) => _ = dabei ? gewaehlt.Add(person) : gewaehlt.Remove(person);
 
     private Task AnlegenAsync() => AusfuehrenAsync(async () =>
     {
-        var r = await Dienst.AnlegenAsync(art, name, ueber, ab, Terminwahl);
+        var r = await Dienst.AnlegenAsync(art, name, ueber, ab, Terminwahl, art == Einheitsart.Gremium ? null : praegung);
         Bezeichnung.Vergessen();
         return r.Folgeschritte;
     });
 
     private async Task<NaechsteSchritte> GeaendertAsync(Guid id)
     {
-        var r = await Dienst.AendernAsync(id, name, art, ab, Terminwahl);
+        var r = await Dienst.AendernAsync(id, name, art, ab, Terminwahl, art == Einheitsart.Gremium ? null : praegung);
         Bezeichnung.Vergessen();
         return r;
     }
@@ -335,7 +347,10 @@
     private Terminbegriff? Terminwahl => art == Einheitsart.Gremium ? null : terminwahl;
 
     /// <summary>Was ohne eigene Bezeichnung gilt.</summary>
-    private Terminbegriff Geerbt(Guid? von) => (g!.Zeilen.FirstOrDefault(z => z.Id == von) ?? g.Zeilen[0]).Termin;
+    private Profilvorlage Geerbt(Guid? von) => (g!.Zeilen.FirstOrDefault(z => z.Id == von) ?? g.Zeilen[0]).Begriffe;
+
+    /// <summary>Mit der gerade gewählten Prägung.</summary>
+    private Profilvorlage Geltend(Guid? von) => praegung is { } p ? Profilvorlage.Fuer(p) : Geerbt(von);
 
     private string Name(Guid? id) => (g!.Zeilen.FirstOrDefault(z => z.Id == id) ?? g.Zeilen[0]).Name;
 }

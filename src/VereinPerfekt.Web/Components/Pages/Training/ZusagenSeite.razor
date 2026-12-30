@@ -35,7 +35,7 @@
 
     @if (x.Posten.Count > 0 && x.Termine.Count > 0)
     {
-        <Abschnitt Titel="Ist alles besetzt?" Kennung="plan" Hinweis="@(x.Zusagepflicht ? "Gezählt wird, wer zugesagt hat. Bei mehreren Stücken steht hier das schlechteste Ergebnis." : $"Gezählt werden {termin.Bei} alle, die nicht abgesagt haben, bei Aufführungen und Spielen nur, wer zusagt. Bei mehreren Stücken steht hier das schlechteste Ergebnis.")">
+        <Abschnitt Titel="Ist alles besetzt?" Kennung="plan" Hinweis="@(x.Zusagepflicht ? $"Gezählt wird, wer zugesagt hat. Sind mehrere {x.Begriffe.Abschnitte} dran, steht hier das schlechteste Ergebnis." : $"Gezählt werden {termin.Bei} alle, die nicht abgesagt haben, bei Aufführungen und Spielen nur, wer zusagt. Sind mehrere {x.Begriffe.Abschnitte} dran, steht hier das schlechteste Ergebnis.")">
             <div class="rollbar" tabindex="0" role="region" aria-label="Besetzung je Termin, seitlich verschiebbar">
                 <table class="besetzungsplan">
                     <thead><tr><th scope="col">@x.Begriffe.Postenliste</th>@foreach (var z in x.Termine.Take(Spalten)) { <th scope="col"><a href="@Link(z)" aria-label="@($"{z.Ziel.Titel}, {z.Ziel.Kurz}")">@z.Ziel.Datum.ToString("dd.MM.")</a></th> }</tr></thead>
@@ -64,7 +64,7 @@
                 </Dialogfenster>
             </Aktionen>
             <ChildContent>
-                <p>@(x.Mindestzahl is { } m ? $"Für ein Spiel braucht es mindestens {m}{(x.Wunschzahl is { } w ? $", gewünscht sind {w}" : "")}." : "Wie viele es für ein Spiel braucht, ist noch nicht eingetragen.") Gezählt wird bei Spielen nur, wer zusagt. Wie viele es je Position braucht, steht unter <a href="regeltermin/besetzung/@Id">Besetzung und Bedarf</a>.</p>
+                <p>@(x.Mindestzahl is { } m ? $"Für ein Spiel braucht es mindestens {m}{(x.Wunschzahl is { } w ? $", gewünscht sind {w}" : "")}." : "Wie viele es für ein Spiel braucht, ist noch nicht eingetragen.") Gezählt wird bei Spielen nur, wer zusagt. Wie viele es im Einzelnen braucht (@x.Begriffe.Postenliste), steht unter <a href="regeltermin/besetzung/@Id">Besetzung und Bedarf</a>.</p>
             </ChildContent>
         </Abschnitt>
     }

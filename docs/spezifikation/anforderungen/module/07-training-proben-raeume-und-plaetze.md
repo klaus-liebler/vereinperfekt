@@ -109,7 +109,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Schichten, eigene Vertretungen und geleitete Auswärtsturniere nennt die Vorschau zum Selbstklären. Gelöscht wird mit der Frist der Anwesenheit.
 - **Kurzfristige Abmeldung:** weniger als 24 Stunden vor Beginn geht eine Mitteilung aufs Handy an die Vertretung, sonst an die Leitung; ohne
   Namen, keine Mail.
-- **Besetzung** (UC-705): Die Leitung legt je Gruppe Rollen, Stimmen oder Positionen an (Begriff je Vereinsart) und besetzt sie mit Mitgliedern
+- **Besetzung** (UC-705): Die Leitung legt je Gruppe Rollen, Stimmen oder Positionen an (Begriff nach der Prägung der Gruppe, FA-237) und besetzt sie mit Mitgliedern
   der Gruppe, auch mehrfach und als Zweitbesetzung. Ebenso Szenen, Stücke oder Übungen und wer darin vorkommt. Die ganze Besetzung sieht
   nur die Leitung. Geplant: Stücke und Rollen aus dem Repertoire übernehmen (FA-2706, [Modul 27](27-repertoire-auffuehrungen-und-rechte.md)).
 - **Probenplan** (UC-704, FA-704): Am Termin wählt die Leitung aus, was geprobt wird. Eingeladen sind dann nur Erst- und Zweitbesetzung der

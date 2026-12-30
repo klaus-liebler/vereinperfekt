@@ -24,11 +24,11 @@ public sealed record Gliederungstermin(string Text, string? Raum, string? Hinwei
 /// <param name="Mitglieder">Heute hier oder in einer Unterebene, jede Person einmal.</param>
 /// <param name="NurDarunter">Davon nur in einer Unterebene eingetragen.</param>
 /// <param name="Leitungen">Beim Verein und in Gremien der Vorstand und die Geschäftsführung.</param>
-/// <param name="Termin">So heißen die regelmäßigen Termine hier (FA-235), eigene Bezeichnung oder geerbt.</param>
+/// <param name="Begriffe">Wörter dieser Einheit samt Bezeichnung der regelmäßigen Termine (FA-235, FA-237), eigene oder geerbte.</param>
 /// <param name="Hinweise">Was schon geplant ist, z. B. „heißt ab 01.02.2027 Fußball D-Jugend“.</param>
 public sealed record Gliederungszeile(Guid Id, string Name, Einheitsart Art, Guid? Ueber, int Tiefe, DateOnly Von, int Mitglieder, int NurDarunter, IReadOnlyList<Leitungszeile> Leitungen,
     IReadOnlyList<Gliederungstermin> Termine, IReadOnlyList<string> Hinweise, Freigabe DarfAendern, Freigabe DarfUnterebene, Freigabe DarfAemter,
-    Terminbegriff Termin, Terminbegriff? EigenerTermin)
+    Profilvorlage Begriffe, Terminbegriff? EigenerTermin, Vereinsart? EigenePraegung)
 {
     /// <summary>Den Verein selbst ändert das Vereinsprofil, nicht das Organigramm.</summary>
     public bool Pflegbar => GliederungsDienst.Arten.Contains(Art);
@@ -96,7 +96,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             darunter.ExceptWith(hier);
             zeilen.Insert(platz, new(e.EinheitId, e.Name, e.Art, e.UebergeordneteEinheitId, tiefe, stand.Versionen[e.EinheitId].Min(v => v.GueltigVon), hier.Count + darunter.Count, darunter.Count,
                 leitungen[e.EinheitId].ToList(), termine[e.EinheitId].ToList(), Hinweise(stand, e), stand.DarfAendern(e), stand.DarfUnter(e.EinheitId), stand.DarfAemter(e),
-                begriffe.Fuer(e.EinheitId, Heute), e.Termin));
+                begriffe.Vorlage(e.EinheitId, Heute), e.Termin, e.Praegung));
             hier.UnionWith(darunter);
             return hier;
         }
@@ -127,10 +127,11 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     }
 
     /// <summary>Legt eine Einheit unter dem Verein oder einer anderen Einheit ab einem Tag an, beliebig tief.</summary>
-    public Task<Ergebnis<Guid>> AnlegenAsync(Einheitsart art, string? name, Guid ueber, DateOnly ab, CancellationToken abbruch = default) => AnlegenAsync(art, name, ueber, ab, null, abbruch);
+    public Task<Ergebnis<Guid>> AnlegenAsync(Einheitsart art, string? name, Guid ueber, DateOnly ab, CancellationToken abbruch = default) => AnlegenAsync(art, name, ueber, ab, null, null, abbruch);
 
-    /// <param name="termin">Eigene Bezeichnung der regelmäßigen Termine (FA-235); <c>null</c> = wie in der übergeordneten Einheit.</param>
-    public async Task<Ergebnis<Guid>> AnlegenAsync(Einheitsart art, string? name, Guid ueber, DateOnly ab, Terminbegriff? termin, CancellationToken abbruch = default)
+    /// <param name="termin">Eigene Bezeichnung der regelmäßigen Termine (FA-235); <c>null</c> = nach der Prägung oder wie in der übergeordneten Einheit.</param>
+    /// <param name="praegung">Welche Wörter hier passen (FA-237); <c>null</c> = wie in der übergeordneten Einheit.</param>
+    public async Task<Ergebnis<Guid>> AnlegenAsync(Einheitsart art, string? name, Guid ueber, DateOnly ab, Terminbegriff? termin, Vereinsart? praegung = null, CancellationToken abbruch = default)
     {
         await using var transaktion = await SperreAsync(abbruch);
         var stand = await StandAsync(abbruch);
@@ -141,19 +142,19 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         }
 
         var einheit = new Einheit();
-        var angaben = new Einheitsangaben { EinheitId = einheit.Id, Name = Name(name), Art = art, UebergeordneteEinheitId = ueber, Termin = Terminbegriff.Pruefen(termin) };
+        var angaben = new Einheitsangaben { EinheitId = einheit.Id, Name = Name(name), Art = art, UebergeordneteEinheitId = ueber, Praegung = praegung, Termin = Eigener(termin, praegung) };
         Pruefen(stand, angaben, ab, null);
         var vorgang = db.NeuerVorgang($"{Anzeige.Text(art)} angelegt", ausfuehrung, zeit);
         db.AddRange(einheit, Zeitachse.Erfassen(angaben, ab, null, vorgang));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
 
-        var profil = await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
+        var begriffe = (await VereinsprofilDienst.BegriffeAsync(db, abbruch)).Vorlage(einheit.Id, ab);
         var id = einheit.Id;
         var schritte = new List<Folgeschritt>();
         if (art == Einheitsart.Abteilung)
         {
-            schritte.Add(new($"{profil.Vorlage.Gruppe} in {angaben.Name} anlegen", Verweis(id, "neu"), true));
+            schritte.Add(new($"{begriffe.Gruppe} in {angaben.Name} anlegen", Verweis(id, "neu"), true));
         }
 
         schritte.Add(new(art == Einheitsart.Gremium ? "Mitglieder des Gremiums eintragen" : "Leitung eintragen", Verweis(id, "leitung"), art == Einheitsart.Gremium || (art != Einheitsart.Abteilung && !stand.DarfAlles.Erlaubt)));
@@ -165,16 +166,21 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         // Termine lassen sich erst planen, wenn es die Gruppe gibt.
         if (ab <= Heute && art != Einheitsart.Gremium)
         {
-            schritte.Add(new($"{(await VereinsprofilDienst.TerminAsync(db, id, Heute, abbruch)).Einzahl} anlegen", $"regeltermin/neu?gruppe={id}"));
+            schritte.Add(new($"{begriffe.Termin.Einzahl} anlegen", $"regeltermin/neu?gruppe={id}"));
         }
 
         return new(id, new($"{angaben.Name} ist angelegt{(ab > Heute ? $" und beginnt am {ab:dd.MM.yyyy}" : "")}.", schritte));
     }
 
     /// <summary>Neuer Name, neue Art oder andere Bezeichnung der Termine ab einem Tag. Frühere Zeiträume bleiben, wie sie waren.</summary>
-    /// <param name="termin">Eigene Bezeichnung der regelmäßigen Termine (FA-235); <c>null</c> = wie in der übergeordneten Einheit.</param>
-    public Task<NaechsteSchritte> AendernAsync(Guid id, string? name, Einheitsart art, DateOnly ab, Terminbegriff? termin, CancellationToken abbruch = default) =>
-        SetzenAsync(id, e => (e.Name, e.Art, e.Termin) = (Name(name), art, Terminbegriff.Pruefen(termin)), ab, abbruch);
+    /// <param name="termin">Eigene Bezeichnung der regelmäßigen Termine (FA-235); <c>null</c> = nach der Prägung oder wie in der übergeordneten Einheit.</param>
+    /// <param name="praegung">Welche Wörter hier passen (FA-237); <c>null</c> = wie in der übergeordneten Einheit.</param>
+    public Task<NaechsteSchritte> AendernAsync(Guid id, string? name, Einheitsart art, DateOnly ab, Terminbegriff? termin, Vereinsart? praegung = null, CancellationToken abbruch = default) =>
+        SetzenAsync(id, e => (e.Name, e.Art, e.Praegung, e.Termin) = (Name(name), art, praegung, Eigener(termin, praegung)), ab, abbruch);
+
+    /// <summary>Was die Prägung schon sagt, steht nicht noch einmal da.</summary>
+    private static Terminbegriff? Eigener(Terminbegriff? termin, Vereinsart? praegung) =>
+        Terminbegriff.Pruefen(termin) is { } t && t != (praegung is { } p ? Profilvorlage.Fuer(p).Termin : null) ? t : null;
 
     /// <summary>Gehört ab einem Tag zu einer anderen Einheit, mit allem, was darunter hängt.</summary>
     public Task<NaechsteSchritte> UmhaengenAsync(Guid id, Guid ueber, DateOnly ab, CancellationToken abbruch = default) =>
@@ -199,7 +205,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         {
             stand.DarfUnter(ueber).Sicherstellen();
         }
-        else if (neu.Name == bisher.Name && neu.Art == bisher.Art && neu.Termin == bisher.Termin)
+        else if (neu.Name == bisher.Name && neu.Art == bisher.Art && neu.Termin == bisher.Termin && neu.Praegung == bisher.Praegung)
         {
             return NaechsteSchritte.Mit("Es hat sich nichts geändert.");
         }
@@ -223,6 +229,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         await transaktion.CommitAsync(abbruch);
 
         var meldung = umgegliedert ? $"{neu.Name} gehört ab {ab:dd.MM.yyyy} zu {stand.Einheiten.GetValueOrDefault(ueber, stand.Verein).Name}."
+            : neu.Name == bisher.Name && neu.Art == bisher.Art && neu.Praegung != bisher.Praegung ? $"{neu.Name}: Ab {ab:dd.MM.yyyy} gelten die Wörter {(neu.Praegung is { } p ? $"für {Anzeige.Text(p)}" : "der übergeordneten Einheit")}{(neu.Termin is { } eigen ? $", regelmäßige Termine heißen „{eigen.Werfall}“" : "")}."
             : neu.Name == bisher.Name && neu.Art == bisher.Art ? $"{neu.Name}: Regelmäßige Termine heißen ab {ab:dd.MM.yyyy} {(neu.Termin is { } t ? $"„{t.Werfall}“" : "wie in der übergeordneten Einheit")}."
             : neu.Name == bisher.Name ? $"{neu.Name} ist ab {ab:dd.MM.yyyy} geändert." : $"{bisher.Name} heißt ab {ab:dd.MM.yyyy} {neu.Name}.";
         if (umgegliedert && stand.Einheiten.GetValueOrDefault(ueber) is { } ziel)
@@ -443,6 +450,11 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             throw new FachlicherFehler("ART_UNGUELTIG", "Hier entstehen nur Abteilungen, Gruppen, Ensembles und Gremien.");
         }
 
+        if (neu.Praegung is { } praegung && (neu.Art == Einheitsart.Gremium || !Enum.IsDefined(praegung)))
+        {
+            throw new FachlicherFehler("PRAEGUNG", "Eine Prägung (Sport, Musik, Theater, Partei) haben nur Abteilungen, Gruppen und Ensembles.");
+        }
+
         if (neu.Art == Einheitsart.Gremium && neu.Termin is not null)
         {
             throw new FachlicherFehler("TERMINNAME", "Ein Gremium hat keine regelmäßigen Termine; bitte die Bezeichnung leer lassen.");
@@ -497,6 +509,11 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             if (v.Art != vorher.Art)
             {
                 hinweise.Add($"ist ab {v.GueltigVon:dd.MM.yyyy} {Anzeige.Text(v.Art)}");
+            }
+
+            if (v.Praegung != vorher.Praegung)
+            {
+                hinweise.Add($"Wörter ab {v.GueltigVon:dd.MM.yyyy} {(v.Praegung is { } p ? $"für {Anzeige.Text(p)}" : "wie darüber")}");
             }
 
             if (v.Termin != vorher.Termin)

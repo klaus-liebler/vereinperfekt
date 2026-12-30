@@ -36,7 +36,10 @@ public class Einheitsangaben : BitemporaleVersion
     /// <summary>Übergeordnete Einheit (Mannschaft → Abteilung → Verein); beim Verein selbst leer.</summary>
     public Guid? UebergeordneteEinheitId { get; set; }
 
-    /// <summary>So heißen die regelmäßigen Termine hier, Einzahl (FA-235); <c>null</c> = wie in der übergeordneten Einheit, dann auch Mehrzahl und Artikel.</summary>
+    /// <summary>Welche Wörter hier passen: Sport, Musik, Theater, Partei (FA-237); <c>null</c> = wie in der übergeordneten Einheit. Beim Verein leer, dort sagt es die Grundart (<see cref="Vereinseinstellung.Art"/>).</summary>
+    public Vereinsart? Praegung { get; set; }
+
+    /// <summary>So heißen die regelmäßigen Termine hier, Einzahl (FA-235); <c>null</c> = nach der Prägung oder wie in der übergeordneten Einheit, dann auch Mehrzahl und Artikel.</summary>
     public string? Terminname { get; set; }
 
     public string? Terminmehrzahl { get; set; }
@@ -54,7 +57,7 @@ public class Einheitsangaben : BitemporaleVersion
     /// <summary>Dieselben Angaben für eine neue Version, noch ohne Zeitraum.</summary>
     public Einheitsangaben Neu() => new()
     {
-        EinheitId = EinheitId, Name = Name, Art = Art, UebergeordneteEinheitId = UebergeordneteEinheitId, Terminname = Terminname, Terminmehrzahl = Terminmehrzahl, Terminartikel = Terminartikel,
+        EinheitId = EinheitId, Name = Name, Art = Art, UebergeordneteEinheitId = UebergeordneteEinheitId, Praegung = Praegung, Terminname = Terminname, Terminmehrzahl = Terminmehrzahl, Terminartikel = Terminartikel,
     };
 }
 

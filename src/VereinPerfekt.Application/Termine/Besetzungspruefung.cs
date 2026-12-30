@@ -133,7 +133,7 @@ internal static class Besetzungspruefung
                 .Select(w => (abschnitte.GetValueOrDefault(w.Id), (Guid?)w.Id, w.Titel, (IReadOnlyCollection<Guid>)posten[w.Id].Distinct().ToList())));
         }
 
-        return stuecke.Count > 0 ? stuecke : [(null, null, z.Spiel ? "Positionen" : "Ganze Gruppe", [])];
+        return stuecke.Count > 0 ? stuecke : [(null, null, "Ganze Gruppe", [])];
     }
 
     /// <summary>Kader für Spiele: Zahl der Mannschaft und alle Positionen (FA-728); für alles andere leer.</summary>

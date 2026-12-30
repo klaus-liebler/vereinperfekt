@@ -24,6 +24,7 @@ Gemeinsame Regeln aller Anwendungen (verbindlich, Nummern WK-…):
   würden, enden auf `…Seite`.
 - Regelmäßige Termine heißen je Verein und Gruppe anders (FA-235): nie „Training“ oder „Probe“ fest in Texte schreiben, sondern `Terminbegriff` nutzen (Test `TerminwortTests`); für eine Gruppe oder
   einen Termin immer den der Gruppe am Tag des Termins (`Terminbegriffe.Fuer`, auf Seiten `Terminbezeichnung.FuerAsync`), nicht den des Vereins.
+  Ebenso Stimmen/Rollen/Positionen und Stücke/Szenen/Übungen: `Terminbegriffe.Vorlage` nach der Prägung der Gruppe (FA-237), nie `Vereinsprofil.Vorlage`.
 - **Keine Altlasten** (Klaus, 30.12.2026): Solange das Programm nicht genutzt wird, keine Weiterleitungen alter Adressen und keine Rücksicht auf frühere Datenformate; Verweise umstellen und Altes löschen.
 - Rechtliches nur als konfigurierbare Regel (Vereinsprofil, Satzung); Unverifiziertes mit „⚑ prüfen“.
 - Bedien- und Datenregeln von VhsPerfekt übernehmen: bitemporale Stammdaten, normalisiert ohne Kopien und JSON-Spalten, Automatik mit

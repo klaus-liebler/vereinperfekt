@@ -102,6 +102,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Suche in Personenauswahl und Mitgliederliste mit Tippfehlern (FA-205); bei gleichen Namen steht der Jahrgang oder Ort dabei.
 - ✅ 30.12.2026 Menübereich „Termine und Ressourcen“; der Verein bestimmt, ob „Training“, „Probe“ oder etwas anderes in Menü, Seiten und Mails steht (FA-235); die Seiten liegen unter `/regeltermin`.
 - ✅ 30.12.2026 Bezeichnung der regelmäßigen Termine je Abteilung und Gruppe (Klaus, FA-235): im Organigramm ab einem Datum, sonst geerbt; im Demoverein proben Blasorchester und Theatergruppe.
+- ✅ 31.12.2026 Prägung je Abteilung und Gruppe (FA-237): Orchester mit Stimmen und Stücken, Theatergruppe mit Rollen und Szenen, auch im Sportverein.
 - ✅ 31.12.2026 Haushalt ändern (Klaus, FA-236): Partnerin, Partner oder Kind ab einem Tag in die Familie aufnehmen, Auszug und Trennung, zweites Zuhause, Wirkung auf den Familienhöchstbetrag; Demofamilie Reuter.
 - ✅ 30.12.2026 Menübereich „Veranstaltungen“ mit Veranstaltungen, Turniere, Auswärts und Ergebnisse (Klaus): Turnier und Auswärtsteilnahme sind Programmpunkte einer Veranstaltung.
 - ✅ 30.12.2026 Eine Seite „Ehrungen und Jahrestage“ (`/jahrestage`) mit Reitern für Ehrungen, Jubiläen und Geburtstage (Klaus).

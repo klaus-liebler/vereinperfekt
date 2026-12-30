@@ -96,7 +96,7 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
         }
 
         var einstellung = await EinstellungAsync(einheitId, abbruch);
-        return new(einheitId, gruppe, await BegriffeAsync(abbruch), einstellung?.Zusagepflicht ?? false, einstellung?.EinladenTageVorher, zeilen, await PostenAsync(einheitId, abbruch), einstellung?.Mindestzahl, einstellung?.Wunschzahl);
+        return new(einheitId, gruppe, await BegriffeAsync(einheitId, Heute, abbruch), einstellung?.Zusagepflicht ?? false, einstellung?.EinladenTageVorher, zeilen, await PostenAsync(einheitId, abbruch), einstellung?.Mindestzahl, einstellung?.Wunschzahl);
     }
 
     public async Task<TerminzusagenAnsicht> TerminAsync(Guid einheitId, string? termin, CancellationToken abbruch = default)
@@ -111,8 +111,14 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
         var personen = s.Personen.Select(p => new Zusagenperson(p, namen.GetValueOrDefault(p, "?"), s.Aushilfen.TryGetValue(p, out var a) ? postennamen.GetValueOrDefault(a, "?") : string.Join(", ", rollen[p]),
             s.Antworten.GetValueOrDefault(p)?.Antwort, s.Antworten.GetValueOrDefault(p)?.Bemerkung, s.Aushilfen.ContainsKey(p), s.Benachrichtigt.Contains(p),
             s.Antworten.GetValueOrDefault(p) is { Antwort: Antwort.Zusage } r && z.Lage?.ZugesagtAm > r.Vorgang.Zeitpunkt, s.NichtImKader.Contains(p))).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList();
+        var begriffe = await BegriffeAsync(einheitId, z.Datum, abbruch);
         var pruefung = await Besetzungspruefung.PruefenAsync(db, Heute, z, s, abbruch);
-        return new(gruppe, await BegriffeAsync(abbruch), z, s.Einladung?.AntwortBis, s.Zusagepflicht, Einladbar(z), personen, pruefung, posten, await Besetzungspruefung.KaderAsync(db, Heute, z, s, abbruch, pruefung),
+        if (z.Spiel)
+        {
+            pruefung = [.. pruefung.Select(x => x with { Titel = begriffe.Postenliste })];
+        }
+
+        return new(gruppe, begriffe, z, s.Einladung?.AntwortBis, s.Zusagepflicht, Einladbar(z), personen, pruefung, posten, await Besetzungspruefung.KaderAsync(db, Heute, z, s, abbruch, pruefung),
             await Besetzungspruefung.BedarfAsync(db, z, abbruch) is not null);
     }
 
@@ -349,7 +355,7 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
                 throw new FachlicherFehler("NICHT_MOEGLICH", "Diese Person ist für den Posten nicht als „kann übernehmen“ eingetragen.");
             }
 
-            var vorgang = db.NeuerVorgang("Einspringen für ein Stück festgelegt", ausfuehrung, zeit);
+            var vorgang = db.NeuerVorgang("Einspringen für einen Abschnitt festgelegt", ausfuehrung, zeit);
             if (abschnittId is null && werkId is { } werk)
             {
                 abschnittId = (await AbschnittAsync(einheitId, werk, vorgang, abbruch)).Id;
@@ -374,7 +380,7 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
 
             await db.SaveChangesAsync(abbruch);
             var name = (await Versammlungsrechte.NamenAsync(db, Heute, [personId], abbruch)).GetValueOrDefault(personId, "?");
-            return NaechsteSchritte.Mit($"{name} übernimmt {posten.Name}{(abschnittId is null ? "" : " in diesem Stück")}. Bitte kurz Bescheid sagen; von selbst geht keine Nachricht hinaus.");
+            return NaechsteSchritte.Mit($"{name} übernimmt {posten.Name}{(abschnittId is { } stueck ? $" in „{(await Werkbesetzung.AbschnittstitelAsync(db, [stueck], abbruch))[stueck]}“" : "")}. Bitte kurz Bescheid sagen; von selbst geht keine Nachricht hinaus.");
         }, abbruch);
     }
 
@@ -695,7 +701,7 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
 
     private Task<Gruppeneinstellung?> EinstellungAsync(Guid einheitId, CancellationToken abbruch) => db.Gueltig<Gruppeneinstellung>(Heute).AsNoTracking().FirstOrDefaultAsync(g => g.EinheitId == einheitId, abbruch);
 
-    private async Task<Profilvorlage> BegriffeAsync(CancellationToken abbruch) => (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Vorlage;
+    private async Task<Profilvorlage> BegriffeAsync(Guid einheitId, DateOnly tag, CancellationToken abbruch) => (await VereinsprofilDienst.BegriffeAsync(db, abbruch)).Vorlage(einheitId, tag);
 
     private async Task<IReadOnlyList<(Guid Id, string Name)>> PostenAsync(Guid einheitId, CancellationToken abbruch) =>
         (await db.Q<Besetzungsposten>().Where(p => p.EinheitId == einheitId && p.BeendetDurchId == null).Select(p => new { p.Id, p.Name }).ToListAsync(abbruch))

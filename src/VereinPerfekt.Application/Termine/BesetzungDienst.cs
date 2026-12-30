@@ -130,7 +130,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     {
         var gruppe = await LeitenAsync(einheitId, abbruch);
         var mitglieder = await MitgliederAsync(einheitId, Heute, abbruch);
-        return new(gruppe, await BegriffeAsync(abbruch), await PostenAsync(einheitId, Heute, null, abbruch), await AbschnitteAsync(einheitId, abbruch),
+        return new(gruppe, await BegriffeAsync(einheitId, Heute, abbruch), await PostenAsync(einheitId, Heute, null, abbruch), await AbschnitteAsync(einheitId, abbruch),
             (await NamenAsync(mitglieder, abbruch)).Select(n => (n.Key, n.Value)).OrderBy(n => n.Value, StringComparer.CurrentCulture).ToList());
     }
 
@@ -310,7 +310,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var gewaehlt = (await db.Q<Terminabschnitt>().Where(t => t.GruppenterminId == id && t.BeendetDurchId == null).Select(t => t.ProbenabschnittId).ToListAsync(abbruch)).ToHashSet();
         var geplant = alle.Where(a => gewaehlt.Contains(a.Id)).ToList();
         var gebraucht = geplant.SelectMany(a => a.Posten).ToHashSet();
-        return new(v.EinheitId, await BegriffeAsync(abbruch), geplant, leitend ? alle : [],
+        return new(v.EinheitId, await BegriffeAsync(v.EinheitId, v.Datum, abbruch), geplant, leitend ? alle : [],
             leitend ? (await PostenAsync(v.EinheitId, v.Datum, id, abbruch)).Where(p => gebraucht.Contains(p.Id)).ToList() : [],
             id is not { } t0 || !(await Probenplan.EingeladenAsync(db, [t0], abbruch)).ContainsKey(t0),
             leitend ? Planbar(v) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", $"Den {(await VereinsprofilDienst.TerminAsync(db, v.EinheitId, v.Datum, abbruch)).Plan} macht die Leitung der Gruppe."), await EigeneAsync(v.EinheitId, abbruch));
@@ -418,7 +418,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return NaechsteSchritte.Mit(meldung);
     }
 
-    private async Task<Profilvorlage> BegriffeAsync(CancellationToken abbruch) => (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Vorlage;
+    private async Task<Profilvorlage> BegriffeAsync(Guid einheitId, DateOnly tag, CancellationToken abbruch) => (await VereinsprofilDienst.BegriffeAsync(db, abbruch)).Vorlage(einheitId, tag);
 
     private async Task<HashSet<Guid>> MitgliederAsync(Guid einheitId, DateOnly tag, CancellationToken abbruch) =>
         (await db.Gueltig<Mitgliedschaft>(tag).Where(m => m.EinheitId == einheitId && m.Status == Mitgliedsstatus.Aktiv).Select(m => m.PersonId).ToListAsync(abbruch)).ToHashSet();
