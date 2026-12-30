@@ -40,22 +40,16 @@
         @if (v.Zeilen.Count == 0) { <p>In der Datei stehen keine kommenden Zeiträume.</p> }
         else
         {
-            <form class="formular" @onsubmit="UebernehmenAsync" @onsubmit:preventDefault>
-                <fieldset>
-                    <legend>Was übernommen wird</legend>
-                    @foreach (var z in v.Zeilen)
-                    {
-                        <label class="auswahl" @key="z">
-                            <input type="checkbox" checked="@auswahl.Contains(z.Zeit)" disabled="@(z.Stand == Ferienstand.Vorhanden)" @onchange="e => _ = e.Value is true ? auswahl.Add(z.Zeit) : auswahl.Remove(z.Zeit)" />
-                            <span><strong>@z.Zeit.Name</strong>: @Zeitraum(z.Zeit)<br />@Stand(z)@(z.Betroffen > 0 ? $", {z.Betroffen} {(z.Betroffen == 1 ? "Termin fällt" : "Termine fallen")} dadurch aus" : "")</span>
-                        </label>
-                    }
-                </fieldset>
-                <div class="knopfreihe">
-                    <button type="submit" class="knopf" disabled="@(auswahl.Count == 0)">Auswahl übernehmen</button>
-                    <button type="button" class="leise" @onclick="() => vorschau = null">Verwerfen</button>
-                </div>
-            </form>
+            <Datentabelle Bezeichnung="Vorschau der Ferien" Zeilen="v.Zeilen" Schluessel="z => z.Id" Kennung="v" Vorauswahl="z => z.Vorausgewaehlt" Aktionen="Uebernehmen">
+                <Spalten>
+                    <Spalte Titel="Anlass" Wert="z => z.Zeit.Name" Haupt />
+                    <Spalte Titel="Erster Tag" Kennung="von" Wert="z => z.Zeit.Von" />
+                    <Spalte Titel="Letzter Tag" Kennung="bis" Wert="z => z.Zeit.Bis" />
+                    <Spalte Titel="Stand" Wert="z => Stand(z)" />
+                    <Spalte Titel="Termine fallen aus" Kennung="ausfall" Wert="z => z.Betroffen" Zahl />
+                </Spalten>
+            </Datentabelle>
+            <button type="button" class="leise" @onclick="() => vorschau = null">Vorschau verwerfen</button>
         }
         @if (v.Vergangen > 0) { <p>@v.Vergangen vergangene @(v.Vergangen == 1 ? "Zeitraum" : "Zeiträume") ausgelassen.</p> }
         @if (v.Uebersprungen.Count > 0) { <p>Nicht übernehmbar:</p><ul>@foreach (var u in v.Uebersprungen) { <li>@u</li> }</ul> }
@@ -78,7 +72,6 @@
 @code {
     private IReadOnlyList<Einheitsangaben> einheiten = [];
     private IReadOnlyList<FerienAnsicht> ferien = [];
-    private readonly HashSet<Ferienzeitraum> auswahl = [];
     private Ferienvorschau? vorschau;
     private IBrowserFile? datei;
     private Guid einheit;
@@ -91,6 +84,9 @@
 
     private RenderFragment<Tabellenauswahl<FerienAnsicht>> Sammelaktionen => a =>
         @<button type="button" class="leise" data-coreperfect-rueckfrage="Die Termine in dieser Zeit finden wieder statt." @onclick="@(() => SammelnAsync(a, id => Dienst.AufhebenAsync(id), n => $"Aufgehoben: {n}."))">Aufheben</button>;
+
+    private RenderFragment<Tabellenauswahl<Ferienzeile>> Uebernehmen => a =>
+        @<button type="button" class="knopf" @onclick="() => UebernehmenAsync(a)">Auswahl übernehmen</button>;
 
     protected override async Task LadenAsync()
     {
@@ -128,14 +124,12 @@
 
         vorschau = await Dienst.VorschauAsync(einheit, speicher.ToArray());
         vorschaufuer = einheit;
-        auswahl.Clear();
-        auswahl.UnionWith(vorschau.Zeilen.Where(z => z.Vorausgewaehlt).Select(z => z.Zeit));
         return NaechsteSchritte.Mit("Bitte die Vorschau prüfen und übernehmen.");
     });
 
-    private async Task UebernehmenAsync()
+    private async Task UebernehmenAsync(Tabellenauswahl<Ferienzeile> auswahl)
     {
-        if (await AusfuehrenAsync(() => Dienst.UebernehmenAsync(vorschaufuer, auswahl)))
+        if (await AusfuehrenAsync(() => Dienst.UebernehmenAsync(vorschaufuer, [.. auswahl.Zeilen.Select(z => z.Zeit)])))
         {
             vorschau = null;
         }

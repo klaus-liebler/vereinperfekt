@@ -89,8 +89,9 @@ public static partial class Demodaten
         Einteilen(radetzky.Teile, stimmen);
         Einteilen(gloria.Teile, stimmen);
         Einteilen(muehle.Teile, rollen);
-        db.AddRange(new[] { (orchester, radetzky.Werk.Id, (string?)null), (orchester, gloria.Werk.Id, null), (theater, muehle.Werk.Id, null), (theater, muehle.Werk.Id, "Verbeugung") }
+        db.AddRange(new[] { (orchester, radetzky.Werk.Id, (string?)null), (orchester, gloria.Werk.Id, null), (orchester, radetzky.Werk.Id, "Satzprobe Blech"), (theater, muehle.Werk.Id, null), (theater, muehle.Werk.Id, "1. Akt"), (theater, muehle.Werk.Id, "2. Akt"), (theater, muehle.Werk.Id, "Verbeugung") }
             .Select((x, i) => Neu(new Probenabschnitt { EinheitId = x.Item1, WerkId = x.Item2, Titel = x.Item3, Position = i + 1 }, einstudiert)));
+        Probenplan(db, tag, orchester, theater, ute, p, heim, stimmen, rollen);
 
         void Auffuehrung(Guid einheit, string name, Programmart art, int tage, params (Guid? Werk, string? Titel, int? Dauer)[] folge)
         {
@@ -115,5 +116,40 @@ public static partial class Demodaten
             schritt.Durch(V(db, "Stand des Aufführungsrechts geändert", Zeitpunkt(tag.AddDays(tage)), jonas));
             db.Add(schritt);
         }
+    }
+
+    /// <summary>Wöchentliche Proben, Zweitbesetzungen und wer bei welchem Abschnitt gebraucht wird: beim Theater nach Akten, beim Orchester mit einer Satzprobe (UC-704, UC-705).</summary>
+    private static void Probenplan(Datenbank db, DateOnly tag, Guid orchester, Guid theater, Guid ute, Dictionary<string, Guid> p, Guid raum, Dictionary<string, Guid> stimmen, Dictionary<string, Guid> rollen)
+    {
+        var v = V(db, "Probenplan eingetragen", Zeitpunkt(tag.AddDays(-20)), p["Sophie"]);
+        void Besetzt(Guid posten, Guid person, Besetzungsart art) => db.Add(Neu(new Domain.Termine.Besetzung { BesetzungspostenId = posten, PersonId = person, Art = art }, v));
+        Besetzt(rollen["Müllerin"], p["Clara"], Besetzungsart.Zweitbesetzung);
+        Besetzt(rollen["Bürgermeister"], p["Jan"], Besetzungsart.KannUebernehmen);
+        Besetzt(stimmen["Trompete 2"], p["Jan"], Besetzungsart.KannUebernehmen);
+
+        var abschnitte = db.Set<Probenabschnitt>().Local.Where(a => a.EinheitId == orchester || a.EinheitId == theater).ToList();
+        Probenabschnitt Abschnitt(string titel) => abschnitte.Single(a => a.Titel == titel);
+        void Braucht(string titel, Dictionary<string, Guid> posten, params string[] namen) => db.AddRange(namen.Select(n => Neu(new Abschnittsposten { ProbenabschnittId = Abschnitt(titel).Id, BesetzungspostenId = posten[n] }, v)));
+        Braucht("1. Akt", rollen, "Müllerin", "Bürgermeister", "Kind", "Souffleuse");
+        Braucht("2. Akt", rollen, "Müllerin", "Fremder", "Magd", "Souffleuse");
+        Braucht("Satzprobe Blech", stimmen, "Trompete 1", "Trompete 2", "Horn", "Posaune", "Tuba");
+
+        // Der Wochentag folgt dem Turniertag, damit immer Proben bevorstehen
+        void Proben(Guid einheit, int inTagen, TimeOnly von, TimeOnly bis, Guid wer, params string[][] plan)
+        {
+            var erste = tag.AddDays(inTagen);
+            var r = new Regeltermin { EinheitId = einheit };
+            var eingetragen = V(db, "Regeltermin angelegt", Zeitpunkt(tag.AddDays(-80)), wer);
+            db.AddRange(r, Zeitachse.Erfassen(new Regelterminangaben { RegelterminId = r.Id, Wochentag = Terminplan.Tag(erste), Beginn = von, Ende = bis, RaumId = raum }, tag.AddDays(-80), null, eingetragen));
+            foreach (var (titel, woche) in plan.Select((t, i) => (t, i)))
+            {
+                var termin = Neu(new Gruppentermin { RegelterminId = r.Id, Datum = erste.AddDays(7 * woche) }, v);
+                db.Add(termin);
+                db.AddRange(titel.Select(t => Neu(new Terminabschnitt { GruppenterminId = termin.Id, ProbenabschnittId = Abschnitt(t).Id }, v)));
+            }
+        }
+
+        Proben(theater, 2, new(19, 0), new(21, 0), p["Sophie"], ["1. Akt"], ["2. Akt"], ["1. Akt", "2. Akt", "Verbeugung"]);
+        Proben(orchester, 1, new(19, 30), new(21, 30), ute, ["Satzprobe Blech"]);
     }
 }

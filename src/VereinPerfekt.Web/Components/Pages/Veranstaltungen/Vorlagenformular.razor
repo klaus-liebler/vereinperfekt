@@ -1,0 +1,68 @@
+@using VereinPerfekt.Application.Veranstaltungen
+@using VereinPerfekt.Domain.Repertoire
+@using VereinPerfekt.Domain.Veranstaltungen
+
+@* Name und Punkte einer Checklisten-Vorlage (FA-1411); gespeichert wird alles zusammen als eine neue Fassung. *@
+<form class="formular" @onsubmit="() => Speichern(name, [.. zeilen.Select(z => z.Punkt)])" @onsubmit:preventDefault>
+    <label>Name <input maxlength="200" required @bind="name" /></label>
+    @for (var n = 0; n < zeilen.Count; n++)
+    {
+        var (i, z) = (n, zeilen[n]);
+        <fieldset @key="z">
+            <legend>Punkt @(i + 1)</legend>
+            <label>Was ist zu tun? <input maxlength="200" required @bind="z.Text" /></label>
+            <div class="filter">
+                <label>Bereich <select @bind="z.Ebene">@foreach (var e in Enum.GetValues<Veranstaltungsebene>()) { <option value="@e">@Anzeige.Text(e)</option> }</select></label>
+                <label>Frist <select @bind="z.Fristart"><option value="vorher">Tage vorher</option><option value="danach">Tage danach</option><option value="@Meldeart.Veranstaltung">Meldefrist: Veranstaltung anmelden</option><option value="@Meldeart.Musikfolge">Meldefrist: Musikfolge einreichen</option><option value="ohne">ohne Frist</option></select></label>
+                @if (z.Fristart is "vorher" or "danach") { <label>Tage <input type="number" class="schmal" min="0" max="@Aufgabenregeln.HoechstensTage" required @bind="z.Tage" /></label> }
+                <label>Rolle <select @bind="z.Rolle"><option value="">keine</option>@foreach (var r in Enum.GetValues<Rolle>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
+            </div>
+            <div class="knopfreihe">
+                <button type="button" class="leise" disabled="@(i == 0)" aria-label="@($"Punkt {i + 1} nach oben")" @onclick="() => Verschieben(i, -1)">Nach oben</button>
+                <button type="button" class="leise" disabled="@(i == zeilen.Count - 1)" aria-label="@($"Punkt {i + 1} nach unten")" @onclick="() => Verschieben(i, 1)">Nach unten</button>
+                <button type="button" class="leise" aria-label="@($"Punkt {i + 1} entfernen")" @onclick="() => zeilen.Remove(z)">Entfernen</button>
+            </div>
+        </fieldset>
+    }
+    <button type="button" class="leise" @onclick="() => zeilen.Add(new())">+ Punkt</button>
+    <button type="submit" disabled="@(zeilen.Count == 0)">Speichern</button>
+</form>
+
+@code {
+    private string name = string.Empty;
+    private readonly List<Zeile> zeilen = [];
+
+    [Parameter] public string Name { get; set; } = string.Empty;
+
+    [Parameter] public IReadOnlyList<Vorlagenpunkt> Punkte { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<string, IReadOnlyList<Vorlagenpunkt>, Task> Speichern { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        name = Name;
+        zeilen.AddRange(Punkte.Count == 0 ? [new()] : Punkte.Select(p => new Zeile(p)));
+    }
+
+    private void Verschieben(int i, int um) => (zeilen[i], zeilen[i + um]) = (zeilen[i + um], zeilen[i]);
+
+    private sealed class Zeile
+    {
+        public Zeile() { }
+
+        public Zeile(Vorlagenpunkt p) =>
+            (Ebene, Text, Fristart, Tage, Rolle) = (p.Ebene, p.Text, p.Meldeart?.ToString() ?? p.Fristtage switch { null => "ohne", > 0 => "danach", _ => "vorher" }, Math.Abs(p.Fristtage ?? 14), p.Rolle?.ToString() ?? "");
+
+        public Veranstaltungsebene Ebene { get; set; }
+
+        public string Text { get; set; } = string.Empty;
+
+        public string Fristart { get; set; } = "vorher";
+
+        public int Tage { get; set; } = 14;
+
+        public string Rolle { get; set; } = string.Empty;
+
+        public Vorlagenpunkt Punkt => new(Ebene, Text, Fristart switch { "vorher" => -Tage, "danach" => Tage, _ => null }, Enum.TryParse<Rolle>(Rolle, out var r) ? r : null, Enum.TryParse<Meldeart>(Fristart, out var m) ? m : null);
+    }
+}

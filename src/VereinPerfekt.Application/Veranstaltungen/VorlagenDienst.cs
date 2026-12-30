@@ -23,6 +23,8 @@ public sealed record Anwendungszeile(string Vorlage, int Fassung, DateTimeOffset
 /// </summary>
 public sealed class VorlagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, VeranstaltungsDienst veranstaltungen)
 {
+    private const int HoechstensPunkte = 200;
+
     public async Task<Vorlagenliste> ListeAsync(CancellationToken abbruch = default)
     {
         var vorlagen = await db.Q<Checklistenvorlage>().AsNoTracking().Where(v => v.BeendetDurchId == null).ToListAsync(abbruch);
@@ -103,6 +105,73 @@ public sealed class VorlagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         return VeranstaltungsDienst.Schritte(veranstaltungId, $"Gespeichert als Vorlage „{vorlage.Name}“, Fassung {nummer}.");
+    }
+
+    /// <summary>Vorlage direkt anlegen oder ändern: Alle Punkte zusammen ergeben eine neue Fassung; ändert sich nur der Name, bleibt es bei der geltenden.</summary>
+    /// <param name="vorlageId">Leer = neue Vorlage.</param>
+    /// <param name="fassung">Fassung, die beim Öffnen galt; hat inzwischen jemand gespeichert, wird nichts überschrieben.</param>
+    public async Task<NaechsteSchritte> SpeichernAsync(Guid? vorlageId, int fassung, string? name, IReadOnlyList<Vorlagenpunkt> punkte, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(punkte);
+        await SicherstellenAsync(abbruch);
+        name = VersammlungsDienst.Kurz(name, "Bitte der Vorlage einen Namen geben");
+        if (punkte.Count is 0 or > HoechstensPunkte)
+        {
+            throw new FachlicherFehler("PUNKTE_UNGUELTIG", $"Eine Vorlage braucht mindestens einen und höchstens {HoechstensPunkte} Punkte.");
+        }
+
+        punkte = [.. punkte.Select(p => p with { Text = VersammlungsDienst.Kurz(p.Text, "Bitte bei jedem Punkt sagen, was zu tun ist") })];
+        if (punkte.Any(p => !Enum.IsDefined(p.Ebene) || p.Rolle is { } r && !Enum.IsDefined(r) || p.Fristtage is not null && p.Meldeart is not null || p.Fristtage is < -Aufgabenregeln.HoechstensTage or > Aufgabenregeln.HoechstensTage
+                             || p.Meldeart is { } m && (!Enum.IsDefined(m) || m == Domain.Repertoire.Meldeart.Auffuehrungsrecht)))
+        {
+            throw new FachlicherFehler("FRIST_UNGUELTIG", $"Bitte höchstens {Aufgabenregeln.HoechstensTage} Tage vor oder nach der Veranstaltung angeben.");
+        }
+
+        await using var transaktion = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(abbruch) : null;
+        await db.SperrenAsync("Checklistenvorlagen", abbruch);
+        if ((await db.Q<Checklistenvorlage>().Where(x => x.BeendetDurchId == null && x.Id != vorlageId).Select(x => x.Name).ToListAsync(abbruch)).Any(n => Gleich(n, name)))
+        {
+            throw new FachlicherFehler("NAME_VERGEBEN", "Eine Vorlage mit diesem Namen gibt es schon.");
+        }
+
+        var vorgang = db.NeuerVorgang(vorlageId is null ? "Checklistenvorlage angelegt" : "Checklistenvorlage geändert", ausfuehrung, zeit);
+        var nummer = 1;
+        if (vorlageId is { } id)
+        {
+            var vorlage = await LadenAsync(id, abbruch);
+            var gilt = await db.Q<Checklistenfassung>().Where(f => f.ChecklistenvorlageId == id).OrderByDescending(f => f.Nummer).FirstAsync(abbruch);
+            if (gilt.Nummer != fassung)
+            {
+                throw new FachlicherFehler("INZWISCHEN_GEAENDERT", $"Inzwischen gibt es Fassung {gilt.Nummer}. Bitte die Vorlage neu öffnen, damit nichts verloren geht.");
+            }
+
+            var bisher = await db.Q<Checklistenpunkt>().AsNoTracking().Where(p => p.ChecklistenfassungId == gilt.Id).OrderBy(p => p.Reihenfolge).Select(p => new Vorlagenpunkt(p.Ebene, p.Text, p.Fristtage, p.Rolle, p.Meldeart)).ToListAsync(abbruch);
+            var neueFassung = !bisher.SequenceEqual(punkte);
+            if (!neueFassung && vorlage.Name == name)
+            {
+                return Schritte("Es hat sich nichts geändert.");
+            }
+
+            if (vorlage.Name != name)
+            {
+                vorlage.Name = name;
+                vorlage.GeaendertVon(vorgang);
+            }
+
+            nummer = neueFassung ? gilt.Nummer + 1 : 0;
+            if (neueFassung)
+            {
+                Fassung(id, nummer, punkte, vorgang);
+            }
+        }
+        else
+        {
+            Fassung(Anlegen(name, vorgang).Id, nummer, punkte, vorgang);
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        await (transaktion?.CommitAsync(abbruch) ?? Task.CompletedTask);
+        return Schritte(nummer == 0 ? $"Die Vorlage heißt jetzt „{name}“." : $"Gespeichert als „{name}“, Fassung {nummer}. Bestehende Checklisten bleiben, wie sie sind.");
     }
 
     /// <summary>Punkte der geltenden Fassung in die Checkliste kopieren; zum zweiten Mal nur ausdrücklich.</summary>

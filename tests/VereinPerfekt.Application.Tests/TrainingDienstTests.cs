@@ -194,7 +194,7 @@ public class TrainingDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         (await GrundcodeAsync(async () => await Ferien(db, await PersonAsync(db, "lena.kemper")).VorschauAsync(verein, datei, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
         var v = await dienst.VorschauAsync(verein, datei, A);
-        (v.Vergangen, v.Zeilen.Count, v.Zeilen[0].Stand, v.Zeilen[0].Betroffen).ShouldBe((1, 2, Ferienstand.Neu, 3));   // drei Gruppen mit je einem Termin
+        (v.Vergangen, v.Zeilen.Count, v.Zeilen[0].Stand, v.Zeilen[0].Betroffen).ShouldBe((1, 2, Ferienstand.Neu, 5));   // drei Gruppen mit je einem Termin
         (await db.Q<Ferienzeit>().CountAsync(A)).ShouldBe(vorher);
 
         var auswahl = v.Zeilen.Where(z => z.Vorausgewaehlt).Select(z => z.Zeit).ToList();

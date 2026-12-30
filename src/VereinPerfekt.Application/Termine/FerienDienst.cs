@@ -29,6 +29,9 @@ public enum Ferienstand
 /// <param name="Betroffen">So viele Termine fallen dadurch zusätzlich aus.</param>
 public sealed record Ferienzeile(Ferienzeitraum Zeit, Ferienstand Stand, Ferienzeitraum? Bisher, int Betroffen)
 {
+    /// <summary>Nur für die Häkchen dieser Vorschau.</summary>
+    public Guid Id { get; } = Ids.Neu();
+
     /// <summary>In der Vorschau angekreuzt.</summary>
     public bool Vorausgewaehlt => Stand is Ferienstand.Neu or Ferienstand.Geaendert;
 }

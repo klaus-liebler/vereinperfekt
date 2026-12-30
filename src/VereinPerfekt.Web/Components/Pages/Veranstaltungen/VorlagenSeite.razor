@@ -8,7 +8,14 @@
 
 @* Vorlagen für Checklisten (FA-1411): eigene und mitgelieferte. Angewendet werden sie auf der Seite der Veranstaltung. *@
 <PageTitle>Checklisten-Vorlagen – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Checklisten-Vorlagen" Zurueck="veranstaltungen" ZurueckText="Veranstaltungen" Unterzeile="Anwenden und als neue Fassung speichern: bei der Veranstaltung unter „Checkliste“" />
+<Seitenkopf Titel="Checklisten-Vorlagen" Zurueck="veranstaltungen" ZurueckText="Veranstaltungen" Unterzeile="Angewendet werden sie bei der Veranstaltung unter „Checkliste“">
+    @if (l?.Pflegen == true)
+    {
+        <Dialogfenster Knopf="+ Vorlage" Titel="Neue Vorlage">
+            <Vorlagenformular @key="l.Vorlagen.Count" Speichern="(name, punkte) => TunAsync(() => Dienst.SpeichernAsync(null, 0, name, punkte))" />
+        </Dialogfenster>
+    }
+</Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
 @if (l is not null)
@@ -20,6 +27,9 @@
             <Spalte Titel="Fassung" Wert="v => v.Fassung" Zahl Breit />
             <Spalte Titel="Vom" Wert="v => DateOnly.FromDateTime(Vereinszeit.Lokal(v.Vom))" Breit />
             <Spalte Titel="Veranstaltungen" Kennung="benutzt" Wert="v => v.Benutzt" Zahl Breit />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="v">
+                @if (l.Pflegen) { <Aktionsmenue Beschriftung="@($"Aktionen für {v.Name}")"><button type="button" @onclick="() => aendern = v">Bearbeiten</button></Aktionsmenue> }
+            </Spalte>
         </Spalten>
     </Datentabelle>
     @if (l.Pflegen && l.Vorschlaege.Count > 0)
@@ -42,7 +52,16 @@
     </Dialogfenster>
 }
 
+@if (aendern is { } a)
+{
+    <Dialogfenster @key="a" Titel="@($"{a.Name} bearbeiten")" Offen Geschlossen="() => aendern = null">
+        <p class="fussnote">Es entsteht Fassung @(a.Fassung + 1). Checklisten, die es schon gibt, ändern sich nicht.</p>
+        <Vorlagenformular Name="@a.Name" Punkte="a.Punkte" Speichern="(name, punkte) => TunAsync(() => Dienst.SpeichernAsync(a.Id, a.Fassung, name, punkte))" />
+    </Dialogfenster>
+}
+
 @code {
+    private Vorlagenzeile? aendern;
     private Vorlagenliste? l;
     private (string Name, IReadOnlyList<Vorlagenpunkt> Punkte)? dialog;
 
