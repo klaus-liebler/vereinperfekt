@@ -26,9 +26,12 @@ public sealed record Urkundendruck(string Verein, string Ort, string Name, strin
 /// <summary>Ehrungen nach der Ordnung des Vereins (UC-1702, FA-1703): Vorschlagsliste, Verleihen, Urkunde. Rechte wie im <see cref="MitgliederDienst"/>.</summary>
 public sealed class EhrungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
 {
-    private const string Seite = "/mitglieder/ehrungen";
+    private const string Vorschlaege = "/jahrestage?teil=jubilaeen";
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
+
+    /// <summary>Wer ehren darf, sieht auch die Jubiläen; alle anderen nichts davon.</summary>
+    public Task<Freigabe> DarfAsync(CancellationToken abbruch = default) => mitglieder.DarfVerwaltenAsync(abbruch);
 
     public async Task<IReadOnlyList<Regelzeile>> RegelnAsync(CancellationToken abbruch = default)
     {
@@ -56,7 +59,7 @@ public sealed class EhrungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var von = string.IsNullOrWhiteSpace(verband) ? null : await Verein.OrganisationsDienst.FindenOderAnlegenAsync(db, verband, vorgang, abbruch);
         Anlegen(bezeichnung.Trim(), jahre, rolle, von?.Id, mitUnterbrechung, vorgang);
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"„{bezeichnung.Trim()}“ gilt ab sofort.", new Folgeschritt("Vorschläge ansehen", Seite, true));
+        return NaechsteSchritte.Mit($"„{bezeichnung.Trim()}“ gilt ab sofort.", new Folgeschritt("Vorschläge ansehen", Vorschlaege, true));
     }
 
     /// <summary>Übliche Jubiläen für Vereine ohne eigene Ehrungsordnung.</summary>
@@ -75,7 +78,7 @@ public sealed class EhrungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit("Die üblichen Jubiläen sind angelegt.", new Folgeschritt("Vorschläge ansehen", Seite, true));
+        return NaechsteSchritte.Mit("Die üblichen Jubiläen sind angelegt.", new Folgeschritt("Vorschläge ansehen", Vorschlaege, true));
     }
 
     private void Anlegen(string bezeichnung, int jahre, Rolle? rolle, Guid? verband, bool mitUnterbrechung, Vorgang vorgang)
@@ -160,7 +163,7 @@ public sealed class EhrungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         db.Add(e);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return new(e.Id, NaechsteSchritte.Mit($"Die Ehrung für {name} am {tag:dd.MM.yyyy} ist eingetragen.", new Folgeschritt("Urkunde drucken", $"{Seite}/{e.Id}/urkunde", true)));
+        return new(e.Id, NaechsteSchritte.Mit($"Die Ehrung für {name} am {tag:dd.MM.yyyy} ist eingetragen.", new Folgeschritt("Urkunde drucken", $"/jahrestage/ehrungen/{e.Id}/urkunde", true)));
     }
 
     public async Task<NaechsteSchritte> ZuruecknehmenAsync(Guid id, CancellationToken abbruch = default)

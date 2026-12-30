@@ -28,8 +28,11 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 
 Umgesetzt: Verbände mit Vereinsnummer und Code je Abteilung; Bestandsmeldung zum Stichtag als XML nach der Schnittstelle „SV-LSB“ des DOSB (Fassung 1.2, Gesamt- und Fachverbandszahlen) und als CSV
 (`/mitglieder/verbaende`); Ehrungsregeln nach Jahren der Mitgliedschaft oder im Amt, mit oder ohne Anrechnung früherer Zeiten, Vorschlagsliste je Jahr, Verleihung und Urkunde zum Ausdrucken
-(`/mitglieder/ehrungen`); Auswertungen zum frei wählbaren Stichtag ohne Namen: Entwicklung über zehn Jahre, Alter, Abteilungen, Anwesenheit, Arbeitsstunden (`/mitglieder/statistik`); Geburtstage der
-eigenen Gruppe mit Gruß (`/geburtstage`); eigene Auswertungen mit Diagrammen und Kacheln (`/mitglieder/auswertungen`, Oberfläche und Regeln aus `CorePerfect.Auswertung`).
+(`/jahrestage`, Reiter Ehrungen und Jubiläen); Auswertungen zum frei wählbaren Stichtag ohne Namen: Entwicklung über zehn Jahre, Alter, Abteilungen, Anwesenheit, Arbeitsstunden (`/mitglieder/statistik`); Geburtstage der
+eigenen Gruppe mit Gruß (`/jahrestage`, Reiter Geburtstage); eigene Auswertungen mit Diagrammen und Kacheln (`/mitglieder/auswertungen`, Oberfläche und Regeln aus `CorePerfect.Auswertung`).
+
+Ehrungen, Jubiläen und Geburtstage stehen auf einer Seite „Ehrungen und Jahrestage“ (Klaus, 30.12.2026). Wer den Verein nicht verwaltet, sieht dort nur die Geburtstage wie bisher,
+auch keinen Hinweis auf den Rest; Seite und Menüpunkt heißen dann „Geburtstage“. `/mitglieder/ehrungen` und `/geburtstage` leiten weiter.
 
 Regeln: Eine Meldung wird nur vermerkt, nicht kopiert; die Zahlen von damals entstehen jederzeit wieder aus Stichtag und Zeitpunkt der Meldung. Geburtstage sieht nur die Leitung der eigenen Gruppe und
 nur mit Einwilligung, bei Kindern durch die Eltern; der Gruß geht an die Eltern.

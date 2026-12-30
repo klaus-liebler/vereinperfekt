@@ -70,7 +70,7 @@ const szenen = {
   async menueseiten() {
     const j = await seite('jonas.brinkmann', PC);
     for (const [weg, name] of [['regeltermin/belegung', 'belegungsplan-desktop'], ['raeume', 'raeume-und-plaetze-desktop'], ['regeltermin/ferien', 'ferien-desktop'], ['verwaltung/meldefristen', 'meldefristen'],
-      ['mitglieder/gruppen', 'organigramm'], ['repertoire', 'repertoire-liste'], ['veranstaltungen', 'veranstaltungen-desktop'], ['verwaltung/organisationen', 'vereine-und-firmen']]) {
+      ['mitglieder/gruppen', 'organigramm'], ['jahrestage?teil=jubilaeen', 'ehrungen-und-jahrestage'], ['repertoire', 'repertoire-liste'], ['veranstaltungen', 'veranstaltungen-desktop'], ['verwaltung/organisationen', 'vereine-und-firmen']]) {
       await geh(j, weg); await foto(j, name);
     }
     const u = await seite('ute.hoffmann'); await geh(u, 'verwaltung/vereinsprofil');
@@ -332,7 +332,7 @@ const szenen = {
   },
 
   async verbaende() {
-    const j = await seite('jonas.brinkmann'); await geh(j, 'mitglieder/ehrungen'); await menue(j.getByRole('region', { name: /^Zu ehren/ }), /^Aktionen für /, 'Als geehrt eintragen'); await dialog(j).getByRole('button', { name: 'Als geehrt eintragen' }).click(); await j.getByText(/ist eingetragen/).waitFor(); await foto(j, 'ehrungen-handy');
+    const j = await seite('jonas.brinkmann'); await geh(j, 'jahrestage?teil=jubilaeen'); await menue(j.getByRole('region', { name: /^Zu ehren/ }), /^Aktionen für /, 'Als geehrt eintragen'); await dialog(j).getByRole('button', { name: 'Als geehrt eintragen' }).click(); await j.getByText(/ist eingetragen/).waitFor(); await foto(j, 'ehrungen-handy');
     await j.getByRole('link', { name: 'Urkunde drucken' }).click(); await j.getByRole('heading', { name: 'Urkunde' }).waitFor(); await j.setViewportSize({ width: 900, height: 1000 }); await ruhe(j, 400); await foto(j, 'ehrenurkunde');
     await j.setViewportSize({ width: HANDY, height: 844 }); await geh(j, 'mitglieder/statistik'); await foto(j, 'auswertungen-handy');
     await j.setViewportSize({ width: PC, height: 900 }); await geh(j, 'mitglieder/verbaende'); await foto(j, 'bestandsmeldung');

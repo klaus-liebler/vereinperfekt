@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace VereinPerfekt.Web.Tests;
 
-/// <summary>Aus <c>/training</c> wurde <c>/regeltermin</c>: Verschickte Links und offene Seiten müssen weiter ankommen.</summary>
+/// <summary>Umbenannte Seiten, z. B. <c>/training</c> in <c>/regeltermin</c>: Verschickte Links und offene Seiten müssen weiter ankommen.</summary>
 public sealed class AlteAdressenTests : IAsyncLifetime
 {
     private readonly HttpClient http = new(new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -41,7 +41,11 @@ public sealed class AlteAdressenTests : IAsyncLifetime
     [InlineData("/training/zusagen/1/v2?w=ja", "/regeltermin/zusagen/1/v2?w=ja")]
     [InlineData("/training/regeltermin/1", "/regeltermin/regeltermin/1")]
     [InlineData("/verein/training/belegung?raum=7", "/verein/regeltermin/belegung?raum=7")]
-    [InlineData("/Training/ferien", "/regeltermin/ferien")]
+    [InlineData("/Training/termin/1", "/regeltermin/termin/1")]
+    [InlineData("/geburtstage", "/jahrestage?teil=geburtstage")]
+    [InlineData("/verein/geburtstage/?t.x=1", "/verein/jahrestage?teil=geburtstage&t.x=1")]
+    [InlineData("/mitglieder/ehrungen?v.stand=offen", "/jahrestage?teil=ehrungen&v.stand=offen")]
+    [InlineData("/mitglieder/ehrungen/1/urkunde", "/jahrestage/ehrungen/1/urkunde")]
     // Kein fremdes Ziel: Der Anfang steht fest, der Rest bleibt Pfad
     [InlineData("/training//fremd.example.org", "/regeltermin//fremd.example.org")]
     [InlineData("/training/%0d%0aX-Fremd:1", "/regeltermin/%0D%0AX-Fremd:1")]
@@ -79,7 +83,7 @@ public sealed class AlteAdressenTests : IAsyncLifetime
 
         new[] { "*.razor", "*.cs", "*.js", "*.html" }.SelectMany(m => Directory.EnumerateFiles(Path.Combine(src.FullName, "src"), m, SearchOption.AllDirectories))
             .Where(d => !d.Split(Path.DirectorySeparatorChar).Any(o => o is "obj" or "bin") && Path.GetFileName(d) is not ("AlteAdressen.cs" or "sw.js"))
-            .Where(d => Regex.IsMatch(File.ReadAllText(d), """["'`/ ]training(/|\?|#)[\w{$@]""")).Select(Path.GetFileName).ShouldBeEmpty();
+            .Where(d => Regex.IsMatch(File.ReadAllText(d), """["'`/ ](training|geburtstage|mitglieder/ehrungen)(/|\?|#|"(?! =>))[\w{$@]?""")).Select(Path.GetFileName).ShouldBeEmpty();
     }
 
     public async ValueTask DisposeAsync()

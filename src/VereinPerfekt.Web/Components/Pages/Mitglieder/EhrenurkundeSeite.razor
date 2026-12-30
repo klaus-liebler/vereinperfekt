@@ -1,11 +1,11 @@
-@page "/mitglieder/ehrungen/{Id:guid}/urkunde"
+@page "/jahrestage/ehrungen/{Id:guid}/urkunde"
 @attribute [Authorize]
 @using VereinPerfekt.Application.Verbaende
 @inject EhrungsDienst Dienst
 
 <PageTitle>Urkunde – VereinPerfekt</PageTitle>
 <div class="nur-bildschirm">
-    <p><a href="mitglieder/ehrungen">Ehrungen</a></p>
+    <p><a href="jahrestage?teil=ehrungen">Ehrungen</a></p>
     <FehlerHinweis Fehler="fehler" />
     @if (u is not null) { <p class="knopfreihe"><button type="button" data-drucken>Drucken</button></p> }
 </div>

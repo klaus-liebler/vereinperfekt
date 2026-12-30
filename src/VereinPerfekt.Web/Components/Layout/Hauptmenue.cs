@@ -27,7 +27,7 @@ public static class Hauptmenue
         new("Mitglieder", "Mitglieder", "mitglieder", "personen"), new("Mitglieder", "Anträge", "mitglieder/antraege", "blatt", Leitung),
         new("Mitglieder", "Organigramm", "mitglieder/gruppen", "personen", [.. Leitung, Rolle.Abteilungsleitung]),
         new("Mitglieder", "Rundschreiben", "rundschreiben", "brief", [.. Leitung, Rolle.Abteilungsleitung]),
-        new("Mitglieder", "Ehrungen", "mitglieder/ehrungen", "stern", Leitung), new("Mitglieder", "Geburtstage", "geburtstage", "kalender", [.. Leitung, .. Trainer]),
+        new("Mitglieder", "Ehrungen und Jahrestage", "jahrestage", "stern", Leitung), new("Mitglieder", "Geburtstage", "jahrestage", "stern", Trainer),   // eine Seite, jeder Rolle ihr Name
         new("Mitglieder", "Verbände", "mitglieder/verbaende", "hammer", Leitung), new("Mitglieder", "Auswertungen", "mitglieder/statistik", "balken", Leitung),
         new("Mitglieder", "Eigene Auswertungen", "mitglieder/auswertungen", "balken", [.. Leitung, Rolle.Kassenwart]),
         new("Termine und Ressourcen", Regeltermine, "regeltermin", "uhr"), new("Termine und Ressourcen", "Ferien", "regeltermin/ferien", "stern", [.. Leitung, .. Trainer]),
@@ -61,7 +61,7 @@ public static class Hauptmenue
         new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Turniere", "turniere", "pokal"), new("Mehr", "Auswärts", "auswaerts", "bus"), new("Mehr", "Ergebnisse", "ergebnisse", "balken"),
         new("Mehr", "Auslagen", "auslagen", "muenze"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
         new("Mehr", "Ordnungen", "ordnungen", "blatt"), new("Mehr", "Ablage", "ablage", "kiste"), new("Mehr", "Umfragen", "umfragen", "haken"), new("Mehr", "Formulare", "formulare", "blatt"), new("Mehr", "Inventar", "inventar", "kiste"), new("Mehr", "Shop", "shop", "tasche"), new("Mehr", "Fundbüro", "fundbuero", "lupe"),
-        new("Mehr", "Repertoire", "repertoire", "blatt"), new("Mehr", "Raum reservieren", "raeume/reservieren", "haus"), new("Mehr", "Geburtstage", "geburtstage", "stern"), new("Mehr", "Teilhabe", "teilhabe", "hand"), new("Mehr", "Mitteilungen", "mitteilungen", "brief"),
+        new("Mehr", "Repertoire", "repertoire", "blatt"), new("Mehr", "Raum reservieren", "raeume/reservieren", "haus"), new("Mehr", "Geburtstage", "jahrestage", "stern"), new("Mehr", "Teilhabe", "teilhabe", "hand"), new("Mehr", "Mitteilungen", "mitteilungen", "brief"),
         new("Mehr", "Kalender-Abo", "kalender", "kalender"), new("Mehr", "Meine Daten", "meine-daten", "blatt"),
     ];
 
@@ -69,13 +69,16 @@ public static class Hauptmenue
     public static bool Verwaltet(ClaimsPrincipal person) => Enum.GetValues<Rolle>().Any(r => person.IsInRole(r.ToString()));
 
     public static IReadOnlyList<Menuepunkt> Fuer(ClaimsPrincipal person, Terminbegriff termin) =>
-        [.. (Verwaltet(person) ? verwaltung.Where(p => Sieht(person, p)) : mitglied).Select(p => p.Titel == Regeltermine ? p with { Titel = termin.Ueberschrift } : p)];
+        [.. (Verwaltet(person) ? verwaltung.Where(p => Sieht(person, p)).DistinctBy(p => p.Ziel) : mitglied).Select(p => p.Titel == Regeltermine ? p with { Titel = termin.Ueberschrift } : p)];
+
+    /// <summary>Vorstand, Geschäftsführung oder Systemverwaltung.</summary>
+    public static bool Leitet(ClaimsPrincipal person) => Leitung.Any(r => person.IsInRole(r.ToString()));
 
     private static bool Sieht(ClaimsPrincipal person, Menuepunkt p) => p.Rollen.Length == 0 || p.Rollen.Any(r => person.IsInRole(r.ToString()));
 
     /// <summary>Bereiche, die es gibt, die diese Funktion aber nicht öffnet, mit den zuständigen Rollen (WK-904).</summary>
     public static IReadOnlyList<GesperrtesZiel> Gesperrt(ClaimsPrincipal person) =>
-        [.. verwaltung.Where(p => !Sieht(person, p)).Select(p => new GesperrtesZiel(p.Titel, $"nur für {string.Join(", ", p.Rollen.Distinct().Select(r => Anzeige.Text(r)))}"))];
+        [.. verwaltung.Where(p => !verwaltung.Any(q => q.Ziel == p.Ziel && Sieht(person, q))).DistinctBy(p => p.Ziel).Select(p => new GesperrtesZiel(p.Titel, $"nur für {string.Join(", ", p.Rollen.Distinct().Select(r => Anzeige.Text(r)))}"))];
 
     /// <summary>Der Menüpunkt zur geöffneten Seite: das längste passende Ziel, damit nie zwei Punkte zugleich hervorgehoben sind.</summary>
     public static Menuepunkt? Aktiv(IEnumerable<Menuepunkt> menue, string pfad)

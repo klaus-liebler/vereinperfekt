@@ -41,6 +41,17 @@ public sealed class HauptmenueTests
     }
 
     [Fact]
+    public void Eine_Seite_fuer_Jahrestage_heisst_wie_das_was_man_dort_sieht()
+    {
+        string[] Titel(params Rolle[] rollen) => [.. Hauptmenue.Fuer(Person(rollen), Training).Where(p => p.Ziel == "jahrestage").Select(p => p.Titel)];
+        Titel(Rolle.Geschaeftsfuehrung, Rolle.Uebungsleitung).ShouldBe(["Ehrungen und Jahrestage"]);
+        Titel(Rolle.Uebungsleitung).ShouldBe(["Geburtstage"]);
+        Titel().ShouldBe(["Geburtstage"]);
+        Hauptmenue.Gesperrt(Person(Rolle.Uebungsleitung)).ShouldNotContain(g => g.Titel.Contains("Ehrungen"));
+        Titel(Rolle.Kassenwart).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Jede_Rolle_sieht_nur_ihre_Punkte()
     {
         Hauptmenue.Fuer(Person(Rolle.Uebungsleitung), Training).ShouldNotContain(p => p.Ziel == "finanzen" || p.Ziel == "postausgang");

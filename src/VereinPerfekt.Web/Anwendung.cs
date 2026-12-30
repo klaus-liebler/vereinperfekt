@@ -154,6 +154,7 @@ public static class Anwendung
             o.OhneCache.Add(Antwortschnittstelle.Pfad);
             o.OhneCache.Add("/mitteilungen");
             o.OhneCache.Add("/mitglieder");
+            o.OhneCache.Add("/jahrestage");
             o.OhneCache.Add("/personen");
             o.OhneCache.Add("/finanzen");
             o.OhneCache.Add("/beitraege");

@@ -21,7 +21,8 @@ public static class VereinPerfektBefehle
             .Ansicht("Mitglieder", "mitglieder", "mitgliederliste personen suche stichtag abteilung", nummer: 20)
             .Formular("Mitglied aufnehmen", "mitglieder/aufnehmen", "neues mitglied eintritt antrag aufnahme", nummer: 21)
             .Ansicht("Mitgliedsanträge", "mitglieder/antraege", "online antrag beitrittserklärung annehmen ablehnen", nummer: 22)
-            .Ansicht("Ehrungen", "mitglieder/ehrungen", "ehrung jubiläum jubiläen 25 40 50 jahre mitglied urkunde ehrennadel", nummer: 25)
+            .Ansicht("Ehrungen", "jahrestage?teil=ehrungen", "ehrung verliehen urkunde ehrennadel jahrestage", pruefung: Ehrt, nummer: 25)
+            .Ansicht("Jubiläen", "jahrestage?teil=jubilaeen", "jubiläum jahrestag 25 40 50 jahre mitglied ehrung ehren ehrungsordnung", pruefung: Ehrt, nummer: 121)
             .Ansicht("Verbände und Bestandsmeldung", "mitglieder/verbaende", "landessportbund musikverband bestandserhebung statistik melden fachverband", nummer: 26)
             .Ansicht("Auswertungen", "mitglieder/statistik", "statistik mitgliederentwicklung altersstruktur eintritte austritte anwesenheit", nummer: 27)
             .Ansicht("Eigene Auswertungen", "mitglieder/auswertungen", "auswertung baukasten generator diagramm grafik kennzahl balken linie kachel bericht ki", nummer: 67)
@@ -34,7 +35,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Rundschreiben", "rundschreiben", "mail serienmail newsletter mitglieder eltern alle gruppen archiv anschreiben", nummer: 105)
             .Ansicht("Textvorlagen", "verwaltung/textvorlagen", "vorlage rundschreiben mail text baustein serienmail", nummer: 65)
             .Ansicht("Vereine und Firmen", "verwaltung/organisationen", "fremde vereine gastvereine gegner verband firma organisation umbenennen", nummer: 66)
-            .Ansicht("Geburtstage", "geburtstage", "geburtstag gratulieren gruß freigeben", nummer: 28)
+            .Ansicht("Geburtstage", "jahrestage?teil=geburtstage", "geburtstag gratulieren gruß freigeben", nummer: 28)
             .Formular("Mitglied werden", "antrag", "mitgliedsantrag beitritt online formular", oeffentlich: true, nummer: 23)
             .Ansicht("Teilhabe", "teilhabe", "inklusion teilhabeprofil unterstützung was hilft notfall hinweise freigabe", nummer: 24))
         .Bereich("Finanzen", g => g
@@ -145,4 +146,7 @@ public static class VereinPerfektBefehle
         .Ausnehmen("/teilhabe/alle", "Nur für Inklusionsbeauftragte, erreichbar über „Teilhabe“")
         .Ausnehmen("/nicht-gefunden", "Fehlerseite")
         .Ausnehmen("/fehler", "Fehlerseite");
+
+    /// <summary>Ehrungen und Jubiläen nennt die Suche nur, wer sie auch sehen darf; für alle anderen gibt es dort nur Geburtstage.</summary>
+    private static ValueTask<bool> Ehrt(BefehlsKontext kontext) => ValueTask.FromResult(Components.Layout.Hauptmenue.Leitet(kontext.Benutzer));
 }
