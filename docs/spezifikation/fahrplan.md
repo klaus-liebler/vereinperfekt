@@ -66,7 +66,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 **Paket 4 – Training, Räume und Arbeitseinsätze**
 
-- Anwesenheit ohne Netz erfassen; Zahl der Besuche von Gästen bis zur Nachfrage (heute fest 3) je Verein einstellbar.
+- ✅ 30.12.2026 Anwesenheit ohne Netz (FA-729); Nachfrage bei Gästen je Verein einstellbar.
 - Abwesenheit: Wird ein Termin aus dem Zeitraum hinaus verlegt, die Absage lösen; Abmelden durch die Leitung für andere.
 - Räume: Belegungsplan als Monitoransicht (UC-706); Verweis der Reservierung auf eine Veranstaltung (FA-708).
 - Demodaten für Besetzung und Probenplan in Theater und Musik.

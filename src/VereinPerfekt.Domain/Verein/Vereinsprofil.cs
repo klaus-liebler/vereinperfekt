@@ -36,6 +36,9 @@ public class Vereinseinstellung : BitemporaleVersion
     /// <summary>Ab diesem Alter können Eltern ihrem Kind das Zu- und Absagen überlassen (FA-506 ⚑ prüfen); <c>null</c> = Vorschlag der Vorlage.</summary>
     public int? SelbstantwortAb { get; set; }
 
+    /// <summary>Ab diesem Besuch erinnert der Termin daran, einen Gast nach der Mitgliedschaft zu fragen (UC-206); <c>null</c> = Vorschlag der Vorlage.</summary>
+    public int? NachfragenAbBesuch { get; set; }
+
     /// <summary>Bundesland für die gesetzlichen Feiertage; <c>null</c> = nicht angegeben, dann nennt das System keine Feiertage.</summary>
     public Bundesland? Bundesland { get; set; }
 
@@ -167,7 +170,8 @@ public sealed record Profilvorlage(
     int StimmrechtAb,
     int SelbstbedienungAb,
     int EigeneMailAb,
-    int SelbstantwortAb = 12)
+    int SelbstantwortAb = 12,
+    int NachfragenAbBesuch = 3)
 {
     public static Profilvorlage Fuer(Vereinsart art) => art switch
     {
@@ -181,13 +185,13 @@ public sealed record Profilvorlage(
 
 /// <summary>Wirksames Vereinsprofil: Vorlage der Grundart, überschrieben durch die Einstellungen des Vereins.</summary>
 public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, int StimmrechtAb, int SelbstbedienungAb, int EigeneMailAb, bool Turniere,
-    Aufbewahrungsfristen Fristen, int SelbstantwortAb, Bundesland? Land = null)
+    Aufbewahrungsfristen Fristen, int SelbstantwortAb, int NachfragenAbBesuch, Bundesland? Land = null)
 {
     public static Vereinsprofil Aus(string vereinsname, Vereinseinstellung? e, IEnumerable<Aufbewahrungsfrist>? fristen = null)
     {
         var v = Profilvorlage.Fuer(e?.Art ?? Vereinsart.Sport);
         return new(vereinsname, v, e?.StimmrechtAb ?? v.StimmrechtAb, e?.SelbstbedienungAb ?? v.SelbstbedienungAb,
-            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.SelbstantwortAb ?? v.SelbstantwortAb, e?.Bundesland);
+            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.SelbstantwortAb ?? v.SelbstantwortAb, e?.NachfragenAbBesuch ?? v.NachfragenAbBesuch, e?.Bundesland);
     }
 
     /// <summary>Überschrift für Abteilungen und Gruppen, z. B. „Abteilungen und Gruppen“ oder „Register und Gruppen“.</summary>

@@ -48,7 +48,7 @@
             <p>Dabei: @a.Dabei, abgemeldet: @a.Abgemeldet@(a.Zusagepflicht ? $", ohne Antwort: {a.Offen}" : "")</p>
             @if (a.Erfassen.Erlaubt)
             {
-                <form class="formular" method="post" @formname="anwesenheit" @onsubmit="ErfassenAsync">
+                <form class="formular" method="post" @formname="anwesenheit" @onsubmit="ErfassenAsync" data-anwesenheit-paket="@System.Text.Json.JsonSerializer.Serialize(a.Paket, Sicherheit.Anwesenheitsschnittstelle.Json)">
                     <AntiforgeryToken />
                     @if (!a.Erfasst)
                     {
@@ -95,6 +95,14 @@
                         <li>@z.Name: @Text(z.Antwort, a.Zusagepflicht)@(z.Bemerkung is { } b ? $" – {b}" : "")</li>
                     }
                 </ul>
+            }
+            @if (a.Mitnehmen.Erlaubt)
+            {
+                <form method="post" action="@($"training/termin/{Schluessel}/mitnehmen")">
+                    <AntiforgeryToken />
+                    <p><button type="button" class="leise" data-anwesenheit-mitnehmen>Liste für ohne Netz mitnehmen</button> <span role="status" data-anwesenheit-status></span></p>
+                    <p class="fussnote">Für Hallen ohne Empfang: Die Namen liegen dann bis zu @AnwesenheitDienst.Mitnahmetage Tage nach dem Termin auf diesem Gerät. Bitte nicht auf fremden Geräten.</p>
+                </form>
             }
             <p><a href="training/gruppe/@a.EinheitId">Übersicht der Gruppe, Abmelden oder Zusagen einstellen</a></p>
         </section>

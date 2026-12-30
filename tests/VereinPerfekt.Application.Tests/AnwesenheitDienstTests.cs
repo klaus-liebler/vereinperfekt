@@ -73,6 +73,31 @@ public class AnwesenheitDienstTests(Testdatenbank t) : IClassFixture<Testdatenba
     }
 
     [Fact]
+    public async Task Ohne_Netz_erfasst_wird_nachgetragen_aber_nie_still_ueberschrieben()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        var (termin, noah) = (await TerminAsync(db, "Fußball E-Jugend"), await VornameAsync(db, "Noah"));
+        (await GrundcodeAsync(async () => await (await DienstAsync(db, "kerstin.overbeck", Trainingstag)).MitnehmenAsync(termin, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(async () => await (await DienstAsync(db, "jonas.brinkmann", Trainingstag.AddDays(-8))).MitnehmenAsync(termin, A))).ShouldBe("NOCH_NICHT");
+        var paket = await (await DienstAsync(db, "jonas.brinkmann", Trainingstag.AddDays(-7))).MitnehmenAsync(termin, A);
+        Vereinszeit.Lokal(paket.Bis).ShouldBe(Trainingstag.AddDays(8).ToDateTime(TimeOnly.MinValue));
+        var person = paket.Personen.Single(p => p.Id == noah);
+        (person.Gespeichert, person.Vorschlag).ShouldBe((null, Anwesenheitsstand.Anwesend));
+
+        // Inzwischen trägt jemand am Rechner „fehlt“ ein; auf dem Gerät steht „da“
+        var leitung = await DienstAsync(db, "jonas.brinkmann", Trainingstag, 17);
+        await leitung.ErfassenAsync(termin, [new(noah, Anwesenheitsstand.Fehlt)], A);
+        Nachtrag[] geraet = [new(noah, Anwesenheitsstand.Anwesend, null, person.Gespeichert), .. paket.Personen.Where(p => p.Vorschlag is null).Select(p => new Nachtrag(p.Id, null, null, null))];
+        (await GrundcodeAsync(() => leitung.NachtragenAsync(termin, geraet, false, A))).ShouldBe(AnwesenheitDienst.InzwischenEingetragen);
+        (await leitung.TeilnahmeAsync(termin, A)).Liste.Single(z => z.PersonId == noah).Gespeichert.ShouldBe(Anwesenheitsstand.Fehlt);
+        await leitung.NachtragenAsync(termin, geraet, true, A);
+        (await leitung.TeilnahmeAsync(termin, A)).Liste.Single(z => z.PersonId == noah).Gespeichert.ShouldBe(Anwesenheitsstand.Anwesend);
+        await leitung.NachtragenAsync(termin, geraet, false, A);   // zweimal gesendet: derselbe Stand, kein Widerspruch
+    }
+
+    [Fact]
     public async Task Gruppe_mit_Zusagepflicht_zaehlt_nur_wer_zusagt()
     {
         t.SicherstellenOderUeberspringen();

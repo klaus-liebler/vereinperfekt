@@ -18,19 +18,14 @@ namespace VereinPerfekt.Application.Termine;
 /// <param name="AusAntrag">Hat einen Mitgliedsantrag gestellt.</param>
 /// <param name="Da">War bei diesem Termin da.</param>
 /// <param name="Besuche">Zahl der Besuche bei dieser Gruppe, soweit noch nicht gelöscht.</param>
-public sealed record Gastzeile(Guid Id, string Name, int? Alter, string? Telefon, bool AusAntrag, bool Da, int Besuche)
-{
-    /// <summary>Zeit für die Frage, ob die Person Mitglied werden möchte (UC-206).</summary>
-    public bool Nachfragen => Besuche >= GastDienst.NachfragenAb;
-}
+/// <param name="Nachfragen">Zeit für die Frage, ob die Person Mitglied werden möchte (UC-206); ab welchem Besuch, steht im Vereinsprofil.</param>
+public sealed record Gastzeile(Guid Id, string Name, int? Alter, string? Telefon, bool AusAntrag, bool Da, int Besuche, bool Nachfragen);
 
 public sealed record GaesteAnsicht(Guid EinheitId, Freigabe Erfassen, IReadOnlyList<Gastzeile> Gaeste);
 
 /// <summary>Gäste und Probetraining am Termin (UC-206): nur für die Leitung der Gruppe und die Vertretung dieses Termins.</summary>
 public sealed class GastDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere)
 {
-    public const int NachfragenAb = 3;
-
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
     private Guid Angemeldet() => ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
@@ -169,13 +164,14 @@ public sealed class GastDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             .Select(a => new { a.Id, Name = a.Vorname + " " + a.Nachname, a.Geburtsdatum, a.Telefon, Offen = !db.Q<Antragsentscheidung>().Any(e => e.MitgliedsantragId == a.Id) })
             .ToDictionaryAsync(a => a.Id, abbruch);
 
+        var ab = (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).NachfragenAbBesuch;
         bool Da(Guid gast) => v.Abweichung is { } a && besuche[gast].Contains(a.Id);
         // Über wen entschieden ist, der ist Mitglied oder kommt nicht mehr: nur noch an Terminen, an denen er als Gast da war
         return gaeste.Where(g => g.MitgliedsantragId is not { } a || antraege[a].Offen || Da(g.Id))
             .Select(g => g.MitgliedsantragId is { } a
-                ? new Gastzeile(g.Id, antraege[a].Name, Lebensalter.Alter(antraege[a].Geburtsdatum, Heute), antraege[a].Telefon, true, Da(g.Id), besuche[g.Id].Count())
-                : new Gastzeile(g.Id, g.Name!, null, g.Telefon, false, Da(g.Id), besuche[g.Id].Count()))
-            .Concat(antraege.Values.Where(a => a.Offen && !bekannt.Contains(a.Id)).Select(a => new Gastzeile(a.Id, a.Name, Lebensalter.Alter(a.Geburtsdatum, Heute), a.Telefon, true, false, 0)))
+                ? new Gastzeile(g.Id, antraege[a].Name, Lebensalter.Alter(antraege[a].Geburtsdatum, Heute), antraege[a].Telefon, true, Da(g.Id), besuche[g.Id].Count(), besuche[g.Id].Count() >= ab)
+                : new Gastzeile(g.Id, g.Name!, null, g.Telefon, false, Da(g.Id), besuche[g.Id].Count(), besuche[g.Id].Count() >= ab))
+            .Concat(antraege.Values.Where(a => a.Offen && !bekannt.Contains(a.Id)).Select(a => new Gastzeile(a.Id, a.Name, Lebensalter.Alter(a.Geburtsdatum, Heute), a.Telefon, true, false, 0, false)))
             .OrderBy(z => z.Name, StringComparer.CurrentCulture).ToList();
     }
 

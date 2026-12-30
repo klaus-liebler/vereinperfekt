@@ -219,6 +219,17 @@ const szenen = {
     const u = await seite('ute.hoffmann'); await geh(u, 'abrechnung/freigabe'); await foto(u, 'abrechnung-freigabe-verzicht-handy');
   },
 
+  // Liste mitnehmen, Netz aus, erfassen, Netz an: wird von selbst nachgetragen
+  async ohnenetz() {
+    const s = await seite('lena.kemper'); await geh(s, 'training'); await klick(s, 'a[href*="training/termin/"]'); await klick(s, 'main a[href*="training/gruppe/"]');
+    const ziele = [...new Set(await s.locator('a[href*="training/termin/"]').evaluateAll(l => l.map(a => a.getAttribute('href'))))]; let ziel;
+    for (const z of ziele) { await geh(s, z); if (await s.locator('[data-anwesenheit-mitnehmen]').count()) { ziel = z; break; } }
+    await s.evaluate(() => navigator.serviceWorker.ready); await s.locator('[data-anwesenheit-mitnehmen]').click(); await ruhe(s, 800); await s.locator('[data-anwesenheit-mitnehmen]').scrollIntoViewIfNeeded(); await foto(s, 'anwesenheit-mitnehmen-handy', { fenster: true });
+    await s.context().setOffline(true); await s.goto(new URL(ziel, s.url().replace(/training.*/, '')).href); await ruhe(s, 500);
+    await s.locator('select').first().selectOption('Entschuldigt'); await s.getByRole('button', { name: 'Auf diesem Gerät speichern' }).click(); await ruhe(s, 400); await foto(s, 'anwesenheit-ohne-netz-handy', { fenster: true });
+    await s.context().setOffline(false); await geh(s, ''); await ruhe(s, 1500); await foto(s, 'anwesenheit-nachgetragen-handy', { fenster: true });
+  },
+
   async sponsoren() {
     const u = await seite('ute.hoffmann');
     await geh(u, 'sponsoren'); await foto(u, 'sponsoren-liste-handy');

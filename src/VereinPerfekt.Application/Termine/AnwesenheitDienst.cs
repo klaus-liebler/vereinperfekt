@@ -79,8 +79,10 @@ public sealed record Anwesenheitszeile(Guid PersonId, string Name, Anwesenheitsr
 /// <param name="Liste">Alle Personen; nur für die Leitung, sonst leer.</param>
 /// <param name="Erfassen">Ob die Anwesenheit jetzt eingetragen werden kann.</param>
 /// <param name="EinheitId">Gruppe.</param>
+/// <param name="Mitnehmen">Ob die Liste für ohne Netz aufs Gerät darf (FA-729).</param>
+/// <param name="Paket">Was dann aufs Gerät kommt; nur für die Leitung.</param>
 public sealed record TeilnahmeAnsicht(bool Zusagepflicht, Freigabe Antworten, IReadOnlyList<Teilnahmeperson> Meine, IReadOnlyList<Anwesenheitszeile> Liste,
-    Freigabe Erfassen, Guid EinheitId)
+    Freigabe Erfassen, Guid EinheitId, Freigabe Mitnehmen, Anwesenheitspaket? Paket)
 {
     public bool Erfasst => Liste.Any(z => z.Gespeichert is not null);
 
@@ -92,6 +94,14 @@ public sealed record TeilnahmeAnsicht(bool Zusagepflicht, Freigabe Antworten, IR
 
     public int Offen => Zusagepflicht ? Gruppe.Count(z => z.Antwort is null) : 0;
 }
+
+/// <summary>Anwesenheitsliste eines Termins fürs Gerät, bis <paramref name="Bis"/> (FA-729).</summary>
+public sealed record Anwesenheitspaket(Guid FuerPersonId, string Schluessel, string Titel, DateTime Beginn, DateTimeOffset Bis, IReadOnlyList<Mitnahmeperson> Personen);
+
+public sealed record Mitnahmeperson(Guid Id, string Name, string? Zusatz, Anwesenheitsrolle Rolle, Anwesenheitsstand? Gespeichert, Anwesenheitsstand? Vorschlag, int? Minuten);
+
+/// <param name="Bekannt">Was beim Mitnehmen schon eingetragen war; weicht der Stand auf dem Server davon ab, hat inzwischen jemand anderes eingetragen.</param>
+public sealed record Nachtrag(Guid PersonId, Anwesenheitsstand? Stand, int? Minuten, Anwesenheitsstand? Bekannt);
 
 public sealed record Anwesenheitseintrag(Guid PersonId, Anwesenheitsstand? Stand, int? Minuten = null);
 
@@ -117,6 +127,11 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     /// <summary>Abmeldungen so kurz vor dem Beginn erfährt die Leitung als Mitteilung aufs Handy.</summary>
     public static readonly TimeSpan Kurzfristig = TimeSpan.FromHours(24);
 
+    /// <summary>So lange vor und nach dem Termin darf die Liste auf dem Gerät liegen.</summary>
+    public const int Mitnahmetage = 7;
+
+    public const string InzwischenEingetragen = "INZWISCHEN_EINGETRAGEN";
+
     private const int MinutenHoechstens = 24 * 60;
 
     private DateOnly Heute => Vereinszeit.Heute(zeit);
@@ -139,9 +154,13 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var pflicht = (await Rueckmeldungen.ZusagepflichtAsync(db, [v.EinheitId], abbruch))(v.EinheitId, v.Datum);
         var liste = await ListeAsync(v, mitglieder, pflicht, ich, abbruch);
         var jePerson = liste.ToDictionary(z => z.PersonId);
+        var mitnehmen = leitend ? MitnehmenMoeglich(v, await FristAsync(abbruch)) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", "Anwesenheit trägt die Leitung der Gruppe ein.");
+        var paket = !mitnehmen.Erlaubt ? null : new Anwesenheitspaket(ich, schluessel.ToString(), $"{await GruppeAsync(v.EinheitId, abbruch)}, {v.Datum:dd.MM.yyyy}, {v.Beginn:HH:mm} Uhr", v.BeginntAm,
+            Vereinszeit.Zeitpunkt((v.Datum > Heute ? v.Datum : Heute).AddDays(Mitnahmetage + 1).ToDateTime(TimeOnly.MinValue)),
+            liste.ConvertAll(z => new Mitnahmeperson(z.PersonId, z.Name, z.Zusatz, z.Rolle, z.Gespeichert, z.Vorschlag, z.Minuten)));
         return new(pflicht, AntwortenMoeglich(v), meine.Select(p => jePerson[p]).Select(z => new Teilnahmeperson(z.PersonId, z.Name, z.PersonId == ich, z.Antwort, z.Bemerkung, z.Gespeichert))
                 .OrderByDescending(p => p.Ich).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList(),
-            leitend ? liste : [], leitend ? ErfassenMoeglich(v, await FristAsync(abbruch)) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", "Anwesenheit trägt die Leitung der Gruppe ein."), v.EinheitId);
+            leitend ? liste : [], leitend ? ErfassenMoeglich(v, await FristAsync(abbruch)) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", "Anwesenheit trägt die Leitung der Gruppe ein."), v.EinheitId, mitnehmen, paket);
     }
 
     /// <summary>Ab- oder Zusage für eine Person; die letzte Antwort gilt. Vor dem Beginn, danach trägt die Leitung die Anwesenheit ein.</summary>
@@ -280,6 +299,37 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return NaechsteSchritte.Mit(vorgang.IsValueCreated ? $"Anwesenheit gespeichert: {da} aus der Gruppe waren da.{abgerechnet}" : "Die Anwesenheit war schon so eingetragen; nichts geändert.",
             new Folgeschritt("Übersicht der Gruppe", $"training/gruppe/{v.EinheitId}", true), new Folgeschritt("Nächste Termine", "training"));
     }
+
+    /// <summary>Die Liste eines Termins fürs Gerät, schon in der Woche davor.</summary>
+    public async Task<Anwesenheitspaket> MitnehmenAsync(Terminschluessel schluessel, CancellationToken abbruch = default)
+    {
+        var ansicht = await TeilnahmeAsync(schluessel, abbruch);
+        ansicht.Mitnehmen.Sicherstellen();
+        return ansicht.Paket!;
+    }
+
+    /// <summary>
+    /// Ohne Netz Erfasstes nachtragen. Hat inzwischen jemand anderes etwas Abweichendes eingetragen, wird nichts still überschrieben (WK-1109): Fehler
+    /// <see cref="InzwischenEingetragen"/>, außer <paramref name="trotzdem"/>.
+    /// </summary>
+    public async Task<NaechsteSchritte> NachtragenAsync(Terminschluessel schluessel, IReadOnlyCollection<Nachtrag> eintraege, bool trotzdem, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(eintraege);
+        var liste = (await TeilnahmeAsync(schluessel, abbruch)).Liste.ToDictionary(z => z.PersonId);
+        var anders = eintraege.Where(e => liste.GetValueOrDefault(e.PersonId)?.Gespeichert is { } jetzt && jetzt != e.Bekannt && jetzt != e.Stand).ToList();
+        if (anders.Count > 0 && !trotzdem)
+        {
+            throw new FachlicherFehler(InzwischenEingetragen, $"Inzwischen hat jemand anderes eingetragen: {string.Join(", ", anders.Select(e => $"{liste[e.PersonId].Name} {Wort(liste[e.PersonId].Gespeichert)} (bei Ihnen: {Wort(e.Stand)})"))}.");
+        }
+
+        // Nicht eingetragen lassen, wer es auf dem Gerät war; Eingetragenes bleibt dann stehen
+        return await ErfassenAsync(schluessel, eintraege.Where(e => e.Stand is not null).Select(e => new Anwesenheitseintrag(e.PersonId, e.Stand, e.Minuten)).ToList(), abbruch);
+    }
+
+    private static string Wort(Anwesenheitsstand? s) => s switch { Anwesenheitsstand.Anwesend => "da", Anwesenheitsstand.Entschuldigt => "entschuldigt", Anwesenheitsstand.Fehlt => "fehlt", _ => "nicht eingetragen" };
+
+    private Freigabe MitnehmenMoeglich(Terminvorkommen v, int frist) => v.Datum > Heute && v.Datum <= Heute.AddDays(Mitnahmetage) && v.Ausfall is null ? Freigabe.Ja
+        : v.Datum > Heute ? Freigabe.Nein("NOCH_NICHT", $"Die Liste lässt sich ab {Mitnahmetage} Tagen vor dem Termin mitnehmen.") : ErfassenMoeglich(v, frist);
 
     private Freigabe ErfassenMoeglich(Terminvorkommen v, int frist) =>
         v.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", "Der Termin fällt aus.")

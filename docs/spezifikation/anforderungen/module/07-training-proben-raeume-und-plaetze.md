@@ -10,7 +10,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | --- | --- | --- | --- | --- |
 | UC-701 | Abteilungsleitung plant die Saison: Gruppen, Übungsleitung, Regeltermine, Hallenzeiten/Plätze/Proberäume | Abteilungsleitung | Gruppen informieren, Kalender veröffentlichen | 1 |
 | UC-702 | Ausfall (Halle gesperrt, Übungsleitung krank) melden; Betroffene werden informiert, Ersatz vorgeschlagen | Übungsleitung | Vertretung anfragen | 1 |
-| UC-703 | Anwesenheit im Training per Handy abhaken (Vorbelegung aus Zusagen; Beobachtung vor Ort geht vor) | Übungsleitung | Stunden für Übungsleiterabrechnung bestätigen | 1 |
+| UC-703 | Anwesenheit im Training per Handy abhaken, auch ohne Netz (Vorbelegung aus Zusagen; Beobachtung vor Ort geht vor) | Übungsleitung | Stunden für Übungsleiterabrechnung bestätigen | 1 |
 | UC-704 | Regisseur/Dirigent plant Probenplan nach Szenen/Stücken; nur benötigte Personen werden eingeladen | Regie / Dirigat | Probenplan veröffentlichen | 1 |
 | UC-705 | Rollen und Zweitbesetzungen (Theater), Stimmen und Register (Musik), Kader (Sport) pflegen | Regie / Dirigat / Trainer | Konflikte mit Abwesenheiten anzeigen | 2 |
 | UC-706 | Halle/Platz/Raum stundenweise buchen, Konflikte erkennen, Belegungsplan am Monitor im Vereinsheim zeigen | Abteilungsleitung | Buchung bestätigen | 1 |
@@ -57,6 +57,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-726 | ✅ **Entscheiden**: Aus der Vorabanfrage wird mit einem Klick ein fester Termin oder eine Ablehnung. Antworten bleiben erhalten, alle Gefragten erfahren das Ergebnis | Muss | 2 |
 | FA-727 | ✅ **Einladung mit einem Klick zu Spielen**: Auswärtsturniere, eigene Turniere und Ligaspiele nutzen Antwort-Link, Kalenderdatei, Zustellwahl und Erinnerung aus FA-712 bis FA-724 | Muss | 2 |
 | FA-728 | ✅ **Kaderprüfung**: Mindest- und Wunschzahl für die ganze Mannschaft und je Position (z. B. Torwart 1), für einzelne Spiele abweichend; Regeln unter „Kader bei Spielen“ | Muss | 2 |
+| FA-729 | **Anwesenheit ohne Netz** (30.12.2026) ✅: Die Leitung nimmt die Liste bis zu 7 Tage vor dem Termin aufs Gerät mit; fehlt das Netz erst beim Speichern, bleibt die Eingabe ebenso dort. Gesendet wird von selbst, sobald die App wieder Netz hat. Hat inzwischen jemand anderes etwas anderes eingetragen, zeigt die App beides und fragt | Muss | 1 |
 
 ## Regeln (umgesetzt in I4)
 
@@ -83,9 +84,11 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Anwesenheit** (FA-703): ab dem Tag des Termins, getrennt für Gruppe, Begleitpersonen und Leitung. Die Liste ist aus den Rückmeldungen
   vorausgefüllt, gespeichert wird erst mit dem Knopf; was vor Ort zu sehen ist, geht vor. Begleitpersonen und Vertretungen sind nicht
   vorbelegt. Die Leitung bekommt Minuten (Vorgabe: Dauer des Termins) als Grundlage der Übungsleiterabrechnung (FA-304).
+- **Ohne Netz** (FA-729): Auf dem Gerät liegen nur Namen, Rolle und Stand der einen Gruppe, höchstens bis 7 Tage nach dem Termin; Abmelden (mit Warnung, falls etwas nicht gesendet ist) und die Anmeldung
+  einer anderen Person löschen sie. Das Mitnehmen steht im Ausgabeprotokoll. Gäste trägt die Leitung danach mit Netz ein (`wwwroot/anwesenheit.js`, `Anwesenheitsschnittstelle`).
 - **Gäste und Probetraining** (UC-206): Wer im Mitgliedsantrag „erst Probetraining“ gewählt hat, steht von selbst bei den Terminen der gewünschten Gruppe,
   mit Alter und Telefon, aber ohne die Angabe zur Unterstützung (die sieht nur die Geschäftsführung). Spontane Gäste trägt die Leitung mit Namen und
-  freiwilliger Notfallnummer ein. Ab dem dritten Besuch erinnert die Seite daran, nach einer Mitgliedschaft zu fragen. Ist über den Antrag entschieden,
+  freiwilliger Notfallnummer ein. Ab dem dritten Besuch (Vorgabe, im Vereinsprofil änderbar) erinnert die Seite daran, nach einer Mitgliedschaft zu fragen. Ist über den Antrag entschieden,
   verschwindet die Person aus der Gästeliste. Gäste zählen in keiner Quote und für keinen Beitrag; sehen kann sie nur die Leitung oder Vertretung.
   Gelöscht wird 90 Tage nach dem letzten Besuch (Vorgabe, je Verein änderbar; Klaus, 20.12.2026). ⚑ prüfen: Versicherungsschutz von Nichtmitgliedern.
 - **Termine über Mitternacht:** Liegt das Ende vor dem Beginn, endet der Termin am nächsten Tag, höchstens 12 Stunden nach dem Beginn (Schutz vor

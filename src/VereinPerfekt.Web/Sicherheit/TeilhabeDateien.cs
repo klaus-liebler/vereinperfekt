@@ -39,7 +39,7 @@ public static class TeilhabeDateien
                     }),
                 });
             })).RequireAuthorization();
-        return app;
+        return app.MapAnwesenheit();
     }
 
     /// <summary>
