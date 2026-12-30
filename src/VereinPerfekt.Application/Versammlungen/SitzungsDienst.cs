@@ -411,6 +411,7 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
         var leiten = await Versammlungsrechte.SehenAsync(db, ausfuehrung, Heute, id, r.EinheitId, abbruch);
         var aufgaben = await db.Q<Versammlungsfunktion>().AsTracking(nurLesen ? QueryTrackingBehavior.NoTracking : QueryTrackingBehavior.TrackAll).Include(f => f.AngelegtDurch).Include(f => f.BeendetDurch)
             .Where(f => f.VersammlungId == id).OrderBy(f => f.Id).ToListAsync(abbruch);
+        aufgaben = aufgaben.GroupBy(f => f.AngelegtDurchId).SelectMany(g => g.OrderBy(f => f.Aufgabe)).ToList();   // gleichzeitig vergebene: erst die Leitung
         return v.Beendet ? throw new FachlicherFehler("ABGESAGT", "Die Versammlung ist abgesagt.")
             : new(v, r, aufgaben.Any(f => f.PersonId == ich && !f.Beendet) ? Freigabe.Ja : leiten, aufgaben);
     }
