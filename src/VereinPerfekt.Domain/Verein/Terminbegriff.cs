@@ -1,3 +1,5 @@
+using VereinPerfekt.Domain.Gemeinsam;
+
 namespace VereinPerfekt.Domain.Verein;
 
 /// <summary>Bestimmter Artikel eines Worts, das der Verein selbst wählt; daraus ergeben sich „zum Training“ und „zur Probe“.</summary>
@@ -9,8 +11,8 @@ public enum Wortartikel
 }
 
 /// <summary>
-/// Wie der Verein seine regelmäßigen Termine nennt (FA-235): „das Training“, „die Probe“, „die Sitzung“. Die Vorgabe kommt aus der Grundart
-/// (<see cref="Profilvorlage"/>), der Verein kann sie im Vereinsprofil ändern. Sätze entstehen nur über die Formen hier; wo keine passt, heißt es „Termin“.
+/// Wie regelmäßige Termine heißen (FA-235): „das Training“, „die Probe“, „die Sitzung“. Die Vorgabe kommt aus der Grundart
+/// (<see cref="Profilvorlage"/>), Verein und Einheiten können sie ändern; was wo gilt, sagt nur <see cref="Terminbegriffe"/>. Sätze entstehen nur über die Formen hier; wo keine passt, heißt es „Termin“.
 /// Der Dativ der Mehrzahl fehlt mit Absicht, er lässt sich aus einem fremden Wort nicht sicher bilden.
 /// </summary>
 /// <param name="Einzahl">Training, Probe.</param>
@@ -18,6 +20,20 @@ public enum Wortartikel
 public sealed record Terminbegriff(string Einzahl, string Mehrzahl, Wortartikel Artikel)
 {
     public const int Hoechstlaenge = 40;
+
+    /// <summary>Prüft eine Eingabe und schneidet Leerzeichen ab; <c>null</c> = keine eigene Bezeichnung.</summary>
+    public static Terminbegriff? Pruefen(Terminbegriff? eingabe)
+    {
+        if (eingabe is null)
+        {
+            return null;
+        }
+
+        var termin = new Terminbegriff(eingabe.Einzahl.Trim(), eingabe.Mehrzahl.Trim(), eingabe.Artikel);
+        return Enum.IsDefined(termin.Artikel) && new[] { termin.Einzahl, termin.Mehrzahl }.All(w => w.Length is >= 2 and <= Hoechstlaenge && char.IsLetter(w[0]) && w.All(z => char.IsLetter(z) || z is ' ' or '-'))
+            ? termin
+            : throw new FachlicherFehler("TERMINNAME", $"Regelmäßige Termine: bitte Einzahl, Mehrzahl und Artikel angeben, nur Buchstaben, Leerzeichen und Bindestriche, je 2 bis {Hoechstlaenge} Zeichen. Oder alles leer lassen.");
+    }
 
     private bool Weiblich => Artikel == Wortartikel.Die;
 

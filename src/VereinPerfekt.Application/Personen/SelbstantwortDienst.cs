@@ -133,7 +133,8 @@ public sealed class SelbstantwortDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var vorgang = db.NeuerVorgang(selbst ? "Kind antwortet selbst" : "Kind antwortet nicht mehr selbst", ausfuehrung, zeit);
         db.Anwenden(Zeitachse.Setzen(bisher, selbst ? new Selbstantwort { KindId = kindId } : null, Heute, null, vorgang, Erfassungsart.AenderungAbDatum));
 
-        var termin = await Verein.VereinsprofilDienst.TerminAsync(db, Heute, abbruch);
+        var gruppen = await db.Gueltig<Domain.Verein.Mitgliedschaft>(Heute).Where(m => m.PersonId == kindId).Select(m => m.EinheitId).ToListAsync(abbruch);
+        var termin = (await Verein.VereinsprofilDienst.BegriffeAsync(db, abbruch)).Gemeinsam(gruppen, Heute);
         const string Link = "familie";
         var an = eltern.Append(kindId).Where(p => p != ich).Distinct().ToList();
         var betreff = selbst ? "Zu- und Absagen: Ihr Kind antwortet jetzt selbst" : "Zu- und Absagen: Wieder nur die Eltern";

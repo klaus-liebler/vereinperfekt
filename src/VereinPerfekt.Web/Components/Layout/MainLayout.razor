@@ -87,7 +87,7 @@
 @code {
     private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
 
-    protected override async Task OnInitializedAsync() => termin = await Bezeichnung.LadenAsync();
+    protected override async Task OnInitializedAsync() => termin = await Bezeichnung.UebersichtAsync(Ausfuehrung.PersonId);
 
     private static string Initialen(string? name) => string.Concat((name ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } w ? new[] { w[0][0], w[^1][0] } : ['?']);
 }

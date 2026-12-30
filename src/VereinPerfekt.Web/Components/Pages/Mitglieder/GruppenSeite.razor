@@ -8,6 +8,7 @@
 @inject MitgliederDienst Mitglieder
 @inject RundschreibenDienst Rundschreiben
 @inject VereinsprofilDienst Profile
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Organigramm als Baum: Einheiten beliebig tief anlegen, ändern, umhängen, auflösen, Leitung und Mitglieder (UC-209, FA-218). *@
 <PageTitle>Organigramm – VereinPerfekt</PageTitle>
@@ -89,20 +90,28 @@
                         <label>Name <input required maxlength="100" @bind="name" placeholder="z. B. D-Jugend" /></label>
                         <label>Art <select @bind="art">@foreach (var x in Artenwahl) { <option value="@x">@Artname(x)</option> }</select></label>
                         <label>Gehört zu <select @bind="ueber">@foreach (var (id, text) in Ziele(null)) { <option value="@id">@text</option> }</select></label>
+                        @if (art != Einheitsart.Gremium)
+                        {
+                            <Terminbegriffwahl Vorgabe="Geerbt(ueber)" @bind-Wert="terminwahl">Leer lassen, dann gilt wie in @Name(ueber): @Geerbt(ueber).Werfall, Mehrzahl @Geerbt(ueber).Mehrzahl. Gilt auch für alles darunter, was nichts Eigenes hat.</Terminbegriffwahl>
+                        }
                         <label>gibt es ab <input type="date" required @bind="ab" /></label>
                         <button type="submit">Anlegen</button>
                     </form>
                     break;
                 case "bearbeiten":
-                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AendernAsync(w.Id, name, art, ab))" @onsubmit:preventDefault>
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => GeaendertAsync(w.Id))" @onsubmit:preventDefault>
                         <label>Name <input required maxlength="100" @bind="name" /></label>
                         <label>Art <select @bind="art">@foreach (var x in Artenwahl) { <option value="@x">@Artname(x)</option> }</select></label>
+                        @if (art != Einheitsart.Gremium)
+                        {
+                            <Terminbegriffwahl Vorgabe="Geerbt(w.Ueber)" @bind-Wert="terminwahl">Leer lassen, dann gilt wie in @Name(w.Ueber): @Geerbt(w.Ueber).Werfall, Mehrzahl @Geerbt(w.Ueber).Mehrzahl. Gilt auch für alles darunter, was nichts Eigenes hat.</Terminbegriffwahl>
+                        }
                         <label>gilt ab <input type="date" required @bind="ab" /></label>
                         <button type="submit">Speichern</button>
                     </form>
                     break;
                 case "umhaengen":
-                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UmhaengenAsync(w.Id, ueber, ab))" @onsubmit:preventDefault>
+                    <form class="formular" @onsubmit="() => AusfuehrenAsync(() => UmgehaengtAsync(w.Id))" @onsubmit:preventDefault>
                         <p>Alles, was darunter hängt, zieht mit um.</p>
                         <label>Gehört zu <select @bind="ueber">@foreach (var (id, text) in Ziele(w)) { <option value="@id">@text</option> }</select></label>
                         <label>gilt ab <input type="date" required @bind="ab" /></label>
@@ -201,6 +210,7 @@
     private Einheitsart art;
     private DateOnly ab, letzterTag = DateOnly.FromDateTime(DateTime.Today);
     private bool beenden;
+    private Terminbegriff? terminwahl;
 
     [SupplyParameterFromQuery(Name = "einheit")] private string? Einheit { get; set; }
 
@@ -240,6 +250,7 @@
         var neu = was == "neu";
         (name, suche, leitung, beenden, letzterTag) = (neu ? "" : z.Name, "", null, false, Dienst.Heute);
         (art, ueber) = neu ? (z.Art == Einheitsart.Verein ? Einheitsart.Abteilung : Einheitsart.Gruppe, z.Id) : (z.Art, z.Ueber ?? g!.VereinId);
+        terminwahl = neu ? null : z.EigenerTermin;
         ab = z.Von > Dienst.Heute ? z.Von : Dienst.Heute;
         rolle = GliederungsDienst.Rollen(z.Art)[0];
         gewaehlt.Clear();
@@ -299,5 +310,32 @@
 
     private void Waehlen(Guid person, bool dabei) => _ = dabei ? gewaehlt.Add(person) : gewaehlt.Remove(person);
 
-    private Task AnlegenAsync() => AusfuehrenAsync(async () => (await Dienst.AnlegenAsync(art, name, ueber, ab)).Folgeschritte);
+    private Task AnlegenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.AnlegenAsync(art, name, ueber, ab, Terminwahl);
+        Bezeichnung.Vergessen();
+        return r.Folgeschritte;
+    });
+
+    private async Task<NaechsteSchritte> GeaendertAsync(Guid id)
+    {
+        var r = await Dienst.AendernAsync(id, name, art, ab, Terminwahl);
+        Bezeichnung.Vergessen();
+        return r;
+    }
+
+    private async Task<NaechsteSchritte> UmgehaengtAsync(Guid id)
+    {
+        var r = await Dienst.UmhaengenAsync(id, ueber, ab);
+        Bezeichnung.Vergessen();
+        return r;
+    }
+
+    /// <summary>Ein Gremium hat keine regelmäßigen Termine, das Feld ist dort ausgeblendet.</summary>
+    private Terminbegriff? Terminwahl => art == Einheitsart.Gremium ? null : terminwahl;
+
+    /// <summary>Was ohne eigene Bezeichnung gilt.</summary>
+    private Terminbegriff Geerbt(Guid? von) => (g!.Zeilen.FirstOrDefault(z => z.Id == von) ?? g.Zeilen[0]).Termin;
+
+    private string Name(Guid? id) => (g!.Zeilen.FirstOrDefault(z => z.Id == id) ?? g.Zeilen[0]).Name;
 }

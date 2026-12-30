@@ -315,14 +315,15 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var einheiten = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, abbruch);
         var vorkommen = plan.Vorkommen(ab.AddDays(-1), bis);
         string Gruppe(Terminvorkommen v) => einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?";
-        var gruppen = vorkommen.ToDictionary(v => v.Schluessel.ToString(), Gruppe);
+        var begriffe = await Verein.VereinsprofilDienst.BegriffeAsync(db, abbruch);
+        var gruppen = vorkommen.ToDictionary(v => v.Schluessel.ToString(), v => (Name: Gruppe(v), Termin: begriffe.Fuer(v.EinheitId, v.Datum).Einzahl));
         var sichtbar = plan.Reservierungen.Where(r => verwaltet || r.PersonId == ich).ToDictionary(r => Terminplan.Belegung(r).Schluessel, r => r.Zweck);
         var feste = plan.Reservierungen.Where(r => r.VeranstaltungId is not null).ToDictionary(r => Terminplan.Belegung(r).Schluessel, r => r.VeranstaltungId!.Value);
         var fuerAlle = feste.Count == 0 ? [] : await Veranstaltungen.VeranstaltungsDienst.FuerAlleSichtbarAsync(db, Heute, feste.Values.ToHashSet(), abbruch);
         var eintraege = plan.Belegungen(ab, bis).Select(b => b.Art switch
         {
             Belegungsart.Sperre => b,
-            Belegungsart.Termin or Belegungsart.Ausfall => b with { Titel = gruppen[b.Schluessel] },
+            Belegungsart.Termin or Belegungsart.Ausfall => b with { Titel = gruppen[b.Schluessel].Name, Hinweis = gruppen[b.Schluessel].Termin },
             _ when feste.TryGetValue(b.Schluessel, out var v) && fuerAlle.TryGetValue(v, out var name) => b with { Titel = name, Ziel = $"veranstaltungen/{v}" },
             _ when sichtbar.TryGetValue(b.Schluessel, out var zweck) => b with { Titel = zweck, Ziel = "raeume/reservieren#reservierungen" },
             _ => b with { Titel = "reserviert" },

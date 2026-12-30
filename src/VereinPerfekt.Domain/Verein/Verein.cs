@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations.Schema;
 using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Domain.Verein;
@@ -22,7 +23,7 @@ public class Einheit
     public Guid Id { get; set; } = Ids.Neu();
 }
 
-/// <summary>Name, Art und Einordnung einer Einheit, versioniert (Umbenennung, Umgliederung ab Datum).</summary>
+/// <summary>Name, Art, Einordnung und Bezeichnung der regelmäßigen Termine einer Einheit, versioniert (Umbenennung, Umgliederung ab Datum).</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId))]
 public class Einheitsangaben : BitemporaleVersion
 {
@@ -34,6 +35,27 @@ public class Einheitsangaben : BitemporaleVersion
 
     /// <summary>Übergeordnete Einheit (Mannschaft → Abteilung → Verein); beim Verein selbst leer.</summary>
     public Guid? UebergeordneteEinheitId { get; set; }
+
+    /// <summary>So heißen die regelmäßigen Termine hier, Einzahl (FA-235); <c>null</c> = wie in der übergeordneten Einheit, dann auch Mehrzahl und Artikel.</summary>
+    public string? Terminname { get; set; }
+
+    public string? Terminmehrzahl { get; set; }
+
+    public Wortartikel? Terminartikel { get; set; }
+
+    /// <summary>Die drei Angaben zusammen; was ohne eigene gilt, sagt <see cref="Terminbegriffe"/>.</summary>
+    [NotMapped]
+    public Terminbegriff? Termin
+    {
+        get => this is { Terminname: { } einzahl, Terminmehrzahl: { } mehrzahl, Terminartikel: { } artikel } ? new(einzahl, mehrzahl, artikel) : null;
+        set => (Terminname, Terminmehrzahl, Terminartikel) = (value?.Einzahl, value?.Mehrzahl, value?.Artikel);
+    }
+
+    /// <summary>Dieselben Angaben für eine neue Version, noch ohne Zeitraum.</summary>
+    public Einheitsangaben Neu() => new()
+    {
+        EinheitId = EinheitId, Name = Name, Art = Art, UebergeordneteEinheitId = UebergeordneteEinheitId, Terminname = Terminname, Terminmehrzahl = Terminmehrzahl, Terminartikel = Terminartikel,
+    };
 }
 
 public enum Mitgliedsstatus

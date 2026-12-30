@@ -161,7 +161,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Personen.Dublettenentscheidung>().HasIndex(d => new { d.PersonId, d.AnderePersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Personen.Dublettenentscheidung>().HasIndex(d => d.PersonId).IsUnique()            // eine Person geht nur in einer anderen auf
             .HasFilter("\"Art\" = 'Zusammengefuehrt' AND \"BeendetDurchId\" IS NULL");
-        builder.Entity<Domain.Verein.Vereinseinstellung>().ToTable(t => t.HasCheckConstraint("Vereinseinstellung_Termin", "num_nonnulls(\"Terminname\", \"Terminmehrzahl\", \"Terminartikel\") IN (0, 3)"));
+        builder.Entity<Domain.Verein.Einheitsangaben>().ToTable(t => t.HasCheckConstraint("Einheitsangaben_Termin", "num_nonnulls(\"Terminname\", \"Terminmehrzahl\", \"Terminartikel\") IN (0, 3)"));
         builder.Entity<Domain.Personen.Dublettenentscheidung>().ToTable(t => t.HasCheckConstraint("Dublettenentscheidung_Paar",
             "\"PersonId\" <> \"AnderePersonId\" AND (\"Art\" <> 'Verschieden' OR \"PersonId\" < \"AnderePersonId\")"));
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.Kennung).IsUnique();

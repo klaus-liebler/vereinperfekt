@@ -51,7 +51,7 @@ public enum Antragsstand
 public sealed record AntragZeile(Guid Id, DateTimeOffset EingegangenAm, string Name, DateOnly Geburtsdatum, int Alter, string Mail, string? Telefon,
     string Anschrift, IReadOnlyList<string> Abteilungen, IReadOnlyList<(Einwilligungsart Art, bool Erteilt)> Einwilligungen, string? Erziehungsberechtigt,
     string? Unterstuetzung, bool Probetraining, string Quelle, string? Herkunft, Antragsstand Stand, string? Grund, Guid? PersonId,
-    IReadOnlyList<(Guid PersonId, string Name)> MoeglicheDubletten, IReadOnlyList<string> UnterdrueckteBestaetigungen);
+    IReadOnlyList<(Guid PersonId, string Name)> MoeglicheDubletten, IReadOnlyList<string> UnterdrueckteBestaetigungen, Terminbegriff Termin);
 
 /// <summary>
 /// Online-Mitgliedsantrag (UC-201, UC-202, FA-204, FA-211): öffentliches Einreichen ohne Konto – von der eigenen Seite, aus der Web-Komponente,
@@ -159,13 +159,15 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             db.Add(new Antragseinwilligung { MitgliedsantragId = antrag.Id, Art = art, Erteilt = erteilt, Fassung = Antragsregeln.Fassung });
         }
 
-        var bestaetigt = await BestaetigungenEinstellenAsync(antrag, vorgang, formular.Verein, formular.Termin, gewaehlt, abbruch);
+        // Gewünschte Gruppen mit derselben Bezeichnung: deren, sonst die des Vereins
+        var termin = (await VereinsprofilDienst.BegriffeAsync(db, abbruch)).Gemeinsam(gewaehlt.Select(g => g.Id), Heute);
+        var bestaetigt = await BestaetigungenEinstellenAsync(antrag, vorgang, formular.Verein, termin, gewaehlt, abbruch);
         await db.SaveChangesAsync(abbruch);
         return new(antrag.Id, NaechsteSchritte.Mit(
             $"Danke, {antrag.Vorname}! Ihr Antrag ist angekommen." +
             (bestaetigt.Count > 0 ? $" Eine Bestätigung geht an {string.Join(" und ", bestaetigt)}." : "") +
             $" Die Geschäftsführung des {formular.Verein} meldet sich per E-Mail." +
-            (e.Probetraining ? $" Zuerst geht es {formular.Termin.ZumSchnuppern}." : "")));
+            (e.Probetraining ? $" Zuerst geht es {termin.ZumSchnuppern}." : "")));
     }
 
     /// <summary>
@@ -235,6 +237,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var einwilligungen = await db.Q<Antragseinwilligung>().AsNoTracking().Where(x => ids.Contains(x.MitgliedsantragId)).ToListAsync(abbruch);
         var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(x => x.EinheitId, x => x.Name, abbruch);
 
+        var begriffe = await VereinsprofilDienst.BegriffeAsync(db, abbruch);
         var unterdrueckt = await db.Q<Postausgangseintrag>().AsNoTracking()
             .Where(p => p.MitgliedsantragId != null && ids.Contains(p.MitgliedsantragId.Value) && p.Anlass == AnlassEingang && p.Unterdrueckt != null)
             .Select(p => new { p.MitgliedsantragId, p.Adresse }).ToListAsync(abbruch);
@@ -258,7 +261,8 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                 a.ErziehungsberechtigtName is null ? null : $"{a.ErziehungsberechtigtName} ({a.ErziehungsberechtigtMail})",
                 a.Unterstuetzung, a.Probetraining, a.Quelle, a.Herkunft,
                 ent is null ? Antragsstand.Offen : ent.Angenommen ? Antragsstand.Angenommen : Antragsstand.Abgelehnt, ent?.Vorgang.Grund, ent?.PersonId, dubletten,
-                unterdrueckt.Where(p => p.MitgliedsantragId == a.Id).Select(p => p.Adresse).OfType<string>().ToList());
+                unterdrueckt.Where(p => p.MitgliedsantragId == a.Id).Select(p => p.Adresse).OfType<string>().ToList(),
+                begriffe.Gemeinsam(abteilungen.Where(x => x.MitgliedsantragId == a.Id).Select(x => x.EinheitId), Heute));
         }).ToList();
     }
 

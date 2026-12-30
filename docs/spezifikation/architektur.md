@@ -688,8 +688,10 @@ Passen die Schlüssel nicht zu den vorhandenen Angaben, meldet das `--datenbanks
 
 Umgesetzt in I1: `Profilvorlage` je Grundart (Sport, Musik, Theater, Partei) im Code mit Begriffen und Vorschlägen,
 `Vereinseinstellung` (bitemporal, Änderung ab Datum) überschreibt Grundart und Altersgrenzen; `Vereinsprofil` ist das Ergebnis.
-Die Bezeichnung der regelmäßigen Termine (`Terminname`, `Terminmehrzahl`, `Terminartikel`, FA-235) steht dort ganz oder gar nicht. Sätze bildet nur `Terminbegriff`; `TerminwortTests` findet
-fest verdrahtetes „Training“ oder „Probe“. Seiten laden den Begriff über `Terminbezeichnung` (je Verein eine Minute gemerkt).
+Die Bezeichnung der regelmäßigen Termine (`Terminname`, `Terminmehrzahl`, `Terminartikel`, FA-235) steht an den bitemporalen `Einheitsangaben`, beim Verein wie bei jeder Abteilung und Gruppe,
+ganz oder gar nicht (Prüfbedingung); nicht an der `Vereinseinstellung`, damit es sie nur einmal gibt. Was wo an welchem Tag gilt, löst allein `Terminbegriffe` auf (eigene Angabe, übergeordnete
+Einheiten, Verein, Vorgabe der Grundart): zwei Abfragen je Ansicht, keine je Zeile. Sätze bildet nur `Terminbegriff`; `TerminwortTests` findet fest verdrahtetes „Training“ oder „Probe“. Seiten fragen
+`Terminbezeichnung` (je Verein eine Minute gemerkt): `FuerAsync` für eine Gruppe, `UebersichtAsync` für Menü und eigene Übersicht, `LadenAsync` für den ganzen Verein.
 Wie das Landesprofil in SchulPerfekt: Konfiguration aus Daten (Benennungen, sichtbare Module, Altersgrenzen, Pflichtstunden, steuerliche
 Regeln mit Gültigkeit). Satzungsregeln (Fristen, Mehrheiten) kommen aus Modul 13 und überschreiben die Vorschläge des Profils.
 

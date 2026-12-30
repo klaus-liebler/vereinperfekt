@@ -6,6 +6,7 @@
 @inject RaumDienst Raeume
 @inject TimeProvider Zeit
 @inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
+@inject IAusfuehrung Ausfuehrung
 
 <PageTitle>Termin anlegen – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@(zusatz ? "Zusatztermin anlegen" : "Regeltermin anlegen")" Zurueck="regeltermin" ZurueckText="@termin.Ueberschrift" Unterzeile="@(zusatz ? "Einzelner Termin, z. B. als Ersatz oder vor einem Auftritt" : "Wiederholt sich jede Woche")">
@@ -94,7 +95,7 @@ else if (schritte is null)
 
     protected override async Task OnInitializedAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
+        termin = await Bezeichnung.UebersichtAsync(Ausfuehrung.PersonId);
         heute = Vereinszeit.Heute(Zeit);
         zusatz = Art == "zusatz";
         vorgabe = Guid.TryParse(Gruppe, out var g) ? g : null;

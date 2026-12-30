@@ -162,7 +162,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                     .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList());
         }));
         var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
-        var bezeichnung = profil.Termin.Einzahl;
+        var begriffe = await Verein.VereinsprofilDienst.BegriffeAsync(db, abbruch);
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
         var vertretungen = (await db.Q<Vertretungsanfrage>().Where(a => a.PersonId == person && a.BeendetDurchId == null && a.Antwort == Antwort.Zusage)
             .Select(a => a.GruppenterminId).ToListAsync(abbruch)).ToHashSet();
@@ -181,7 +181,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             var offen = v.Ausfall is not null ? Freigabe.Nein("FAELLT_AUS", "Der Termin fällt aus.")
                 : Rueckmeldungen.Begonnen(v, zeit) ? Freigabe.Nein("BEGONNEN", "Der Termin hat schon begonnen.") : Freigabe.Ja;
             var raum = v.RaumId is { } r ? raeume.GetValueOrDefault(r) : null;
-            return new Termin(v.Schluessel.Kennung, Terminart.Training, bezeichnung, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.Datum, v.Beginn,
+            return new Termin(v.Schluessel.Kennung, Terminart.Training, begriffe.Fuer(v.EinheitId, v.Datum).Einzahl, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.Datum, v.Beginn,
                 raum is null ? "" : raum.Adresse is { } ort ? $"{raum.Pfad}, {ort}" : raum.Pfad, null, null,
                 offen, $"regeltermin/termin/{v.Schluessel}",
                 Teilnehmende(v)

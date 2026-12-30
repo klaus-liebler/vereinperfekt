@@ -1,0 +1,49 @@
+@* Eigene Bezeichnung der regelmäßigen Termine (FA-235), für Vereinsprofil und Organigramm. Alles leer = Vorgabe; sonst müssen Einzahl, Mehrzahl und Artikel da sein (prüft der Dienst). *@
+<fieldset>
+    <legend>Bezeichnung der regelmäßigen Termine</legend>
+    <p class="fussnote">@ChildContent</p>
+    <label>Einzahl <input maxlength="@Terminbegriff.Hoechstlaenge" @bind="einzahl" @bind:after="MeldenAsync" placeholder="@Vorgabe.Einzahl" /></label>
+    <label>Mehrzahl <input maxlength="@Terminbegriff.Hoechstlaenge" @bind="mehrzahl" @bind:after="MeldenAsync" placeholder="@Vorgabe.Mehrzahl" /></label>
+    <label>Artikel
+        <select @bind="artikel" @bind:after="MeldenAsync">
+            <option value="">wie Vorgabe (@Text(Vorgabe.Artikel))</option>
+            @foreach (var x in Enum.GetValues<Wortartikel>()) { <option value="@x">@Text(x)</option> }
+        </select>
+    </label>
+</fieldset>
+
+@code {
+    private static readonly Wortartikel Fehlt = (Wortartikel)(-1);
+
+    private string? einzahl, mehrzahl;
+    private Wortartikel? artikel;
+    private Terminbegriff? gemeldet;
+
+    /// <summary>Was gilt, wenn alles leer bleibt.</summary>
+    [Parameter, EditorRequired] public Terminbegriff Vorgabe { get; set; } = null!;
+
+    [Parameter] public Terminbegriff? Wert { get; set; }
+
+    [Parameter] public EventCallback<Terminbegriff?> WertChanged { get; set; }
+
+    /// <summary>Wo die Bezeichnung steht und was ohne Eingabe gilt.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Nur Neues von außen übernehmen: Das eigene Gemeldete käme sonst leicht verändert zurück und überschriebe, was gerade im nächsten Feld getippt wird.</summary>
+    protected override void OnParametersSet()
+    {
+        if (Wert != gemeldet)
+        {
+            gemeldet = Wert;
+            (einzahl, mehrzahl, artikel) = (Wert?.Einzahl, Wert?.Mehrzahl, Wert?.Artikel);
+        }
+    }
+
+    private Task MeldenAsync()
+    {
+        gemeldet = string.IsNullOrWhiteSpace(einzahl) && string.IsNullOrWhiteSpace(mehrzahl) && artikel is null ? null : new(einzahl ?? "", mehrzahl ?? "", artikel ?? Fehlt);
+        return WertChanged.InvokeAsync(gemeldet);
+    }
+
+    private static string Text(Wortartikel a) => a.ToString().ToLowerInvariant();
+}

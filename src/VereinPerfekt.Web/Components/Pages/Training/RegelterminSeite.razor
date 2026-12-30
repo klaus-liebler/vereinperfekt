@@ -6,6 +6,7 @@
 @inject RaumDienst Raeume
 @inject TimeProvider Zeit
 @inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
+@inject IAusfuehrung Ausfuehrung
 
 <PageTitle>Regeltermin ändern – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@($"Regeltermin ändern{(zeile is null ? null : $": {zeile.Gruppe}")}")" Zurueck="regeltermin" ZurueckText="@termin.Ueberschrift" Unterzeile="Gilt ab dem gewählten Tag; einzelne Tage bitte am Termin verlegen oder absagen">
@@ -70,7 +71,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
+        termin = await Bezeichnung.UebersichtAsync(Ausfuehrung.PersonId);
         heute = Vereinszeit.Heute(Zeit);
         raeume = await Raeume.ListeAsync();
         await AusfuehrenAsync(async () => zeile = await Dienst.RegelterminAsync(Id));

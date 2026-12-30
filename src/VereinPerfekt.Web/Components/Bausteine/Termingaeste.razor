@@ -51,7 +51,12 @@
 @code {
     private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
 
-    protected override async Task OnInitializedAsync() => termin = await Bezeichnung.LadenAsync();
+    protected override async Task OnParametersSetAsync() => termin = await Bezeichnung.FuerAsync(Einheit, Tag);
+
+    /// <summary>Gruppe und Tag des Termins, für die Bezeichnung (FA-235).</summary>
+    [Parameter, EditorRequired] public Guid Einheit { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Tag { get; set; }
 
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;

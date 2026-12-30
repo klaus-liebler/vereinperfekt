@@ -1,7 +1,7 @@
 # Modul 7 – Training, Proben, Räume und Plätze
 
 Modul 7 der [Anforderungen](../README.md). Anwendungsfälle (UC-7nn) und funktionale Anforderungen (FA-7nn). Im Menü heißt der Bereich „Termine und Ressourcen“; wie die
-regelmäßigen Termine heißen („Training“, „Proben“ …), bestimmt der Verein (FA-235). In dieser Spezifikation steht „Training“ oder „Probe“ für beides.
+regelmäßigen Termine heißen („Training“, „Proben“ …), bestimmen Verein, Abteilung und Gruppe (FA-235). In dieser Spezifikation steht „Training“ oder „Probe“ für beides.
 
 ## Anwendungsfälle
 

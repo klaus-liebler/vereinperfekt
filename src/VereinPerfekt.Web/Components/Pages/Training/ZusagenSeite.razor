@@ -114,7 +114,7 @@
 
     protected override async Task LadenAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
+        termin = await Bezeichnung.FuerAsync(Id);
         a = await Dienst.AnsichtAsync(Id);
     }
 

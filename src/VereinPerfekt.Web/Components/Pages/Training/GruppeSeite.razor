@@ -135,7 +135,7 @@
 
     protected override async Task LadenAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
+        termin = await Bezeichnung.FuerAsync(Id);
         await sperre.WaitAsync();
         try
         {

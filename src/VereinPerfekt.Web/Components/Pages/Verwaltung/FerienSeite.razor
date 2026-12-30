@@ -7,6 +7,7 @@
 @inject FerienDienst Dienst
 @inject TrainingDienst Training
 @inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
+@inject IAusfuehrung Ausfuehrung
 
 @* Ferien der Gruppen (FA-702): von Hand eintragen oder Schulferien aus einer Kalenderdatei hochladen, Vorschau, übernehmen. *@
 <PageTitle>Ferien – VereinPerfekt</PageTitle>
@@ -94,7 +95,7 @@
 
     protected override async Task LadenAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
+        termin = await Bezeichnung.UebersichtAsync(Ausfuehrung.PersonId);
         einheiten = await Training.PlanbareEinheitenAsync();
         ferien = await Dienst.ListeAsync();
         einheit = einheiten.Any(e => e.EinheitId == einheit) ? einheit : einheiten.FirstOrDefault()?.EinheitId ?? default;

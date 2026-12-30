@@ -48,11 +48,12 @@ public static class Suchschnittstelle
                 return Results.Json(daten);
             }
 
-            var begriff = await bezeichnung.LadenAsync(kontext.RequestAborted);
+            var begriff = await bezeichnung.UebersichtAsync(Anspruch.Person(kontext.User), kontext.RequestAborted);
+            var begriffe = await bezeichnung.AlleAsync(kontext.RequestAborted);
             var ansichten = (await befehle.SuchenAsync(text, kontext.User, Ansichten * 2, kontext.RequestAborted)).Where(b => b.Befehl.Ziel is not null).Take(Ansichten)
                 .Select(b => new { Titel = b.Befehl.Ziel == Regeltermine ? begriff.Ueberschrift : b.Befehl.Titel, Zusatz = (string?)b.Befehl.Bereich, Ziel = b.Befehl.Ziel! }).ToList();
-            // Das eigene Wort des Vereins steht nicht in den Stichwörtern des Registers
-            if (text.Length >= 3 && ansichten.All(a => a.Ziel != Regeltermine) && new[] { begriff.Einzahl, begriff.Mehrzahl }.Any(w => w.StartsWith(text, StringComparison.CurrentCultureIgnoreCase)))
+            // Die eigenen Wörter des Vereins und seiner Gruppen stehen nicht in den Stichwörtern des Registers
+            if (text.Length >= 3 && ansichten.All(a => a.Ziel != Regeltermine) && begriffe.SelectMany(b => new[] { b.Einzahl, b.Mehrzahl }).Any(w => w.StartsWith(text, StringComparison.CurrentCultureIgnoreCase)))
             {
                 ansichten.Insert(0, new { Titel = begriff.Ueberschrift, Zusatz = (string?)"Termine und Ressourcen", Ziel = Regeltermine });
             }

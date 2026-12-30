@@ -59,13 +59,6 @@ public class Vereinseinstellung : BitemporaleVersion
     /// <summary>Bundesland für die gesetzlichen Feiertage; <c>null</c> = nicht angegeben, dann nennt das System keine Feiertage.</summary>
     public Bundesland? Bundesland { get; set; }
 
-    /// <summary>So nennt der Verein seine regelmäßigen Termine, Einzahl (FA-235); <c>null</c> = Vorschlag der Vorlage, dann auch Mehrzahl und Artikel.</summary>
-    public string? Terminname { get; set; }
-
-    public string? Terminmehrzahl { get; set; }
-
-    public Wortartikel? Terminartikel { get; set; }
-
     /// <summary>Turniere und Live-Monitor anbieten (Sport immer, Musik für Wertungsspiele).</summary>
     public bool? Turniere { get; set; }
 }
@@ -286,21 +279,21 @@ public sealed record Profilvorlage(
 public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, int StimmrechtAb, int SelbstbedienungAb, int EigeneMailAb, bool Turniere,
     Aufbewahrungsfristen Fristen, int SelbstantwortAb, int NachfragenAbBesuch, Bundesland? Land = null, int GutscheinJahre = 3)
 {
-    public static Vereinsprofil Aus(string vereinsname, Vereinseinstellung? e, IEnumerable<Aufbewahrungsfrist>? fristen = null)
+    public static Vereinsprofil Aus(string vereinsname, Vereinseinstellung? e, IEnumerable<Aufbewahrungsfrist>? fristen = null, Terminbegriff? termin = null)
     {
         var v = Profilvorlage.Fuer(e?.Art ?? Vereinsart.Sport);
         return new(vereinsname, v, e?.StimmrechtAb ?? v.StimmrechtAb, e?.SelbstbedienungAb ?? v.SelbstbedienungAb,
             e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.SelbstantwortAb ?? v.SelbstantwortAb, e?.NachfragenAbBesuch ?? v.NachfragenAbBesuch, e?.Bundesland, e?.GutscheinJahre ?? v.GutscheinJahre)
         {
             FundwertgrenzeCent = e?.FundwertgrenzeCent ?? v.FundwertgrenzeCent, Fundverbleib = e?.Fundverbleib ?? Domain.Fundbuero.Fundverbleib.Gespendet, KilometersatzCent = e?.KilometersatzCent, AblageGrenzeMb = e?.AblageGrenzeMb ?? AblageVorgabeMb,
-            EigenerTermin = e is { Terminname: { } einzahl, Terminmehrzahl: { } mehrzahl, Terminartikel: { } artikel } ? new(einzahl, mehrzahl, artikel) : null,
+            EigenerTermin = termin,
         };
     }
 
-    /// <summary>Vom Verein gewählte Bezeichnung der regelmäßigen Termine; <c>null</c> = Vorschlag der Vorlage.</summary>
+    /// <summary>Vom Verein gewählte Bezeichnung der regelmäßigen Termine, steht an seinen <see cref="Einheitsangaben"/>; <c>null</c> = Vorschlag der Vorlage.</summary>
     public Terminbegriff? EigenerTermin { get; init; }
 
-    /// <summary>So heißen die regelmäßigen Termine (FA-235).</summary>
+    /// <summary>So heißen die regelmäßigen Termine im ganzen Verein (FA-235); für eine Gruppe oder einen Termin <see cref="Terminbegriffe"/> fragen.</summary>
     public Terminbegriff Termin => EigenerTermin ?? Vorlage.Termin;
 
     public int FundwertgrenzeCent { get; init; } = 1000;

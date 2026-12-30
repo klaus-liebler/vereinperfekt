@@ -6,6 +6,7 @@
 @inject EhrungsDienst Ehrungen
 @inject GeburtstagsDienst Geburtstage
 @inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
+@inject IAusfuehrung Ausfuehrung
 
 @* Ehrungen und Jubiläen nach der Ehrungsordnung (UC-1702, FA-1703), nur für die Leitung; Geburtstage der eigenen Gruppe, nur mit Einwilligung (UC-1704).
    Wer nicht ehren darf, sieht nur die Geburtstage und keinen Hinweis auf den Rest. *@
@@ -224,7 +225,7 @@
                 regeln = r;
                 break;
             default:
-                termin = await Bezeichnung.LadenAsync();
+                termin = await Bezeichnung.UebersichtAsync(Ausfuehrung.PersonId);
                 gruss ??= $"alles Gute zum Geburtstag! Bis {termin.Zu("nächsten")}.";
                 a = await Geburtstage.AnsichtAsync();
                 break;

@@ -115,18 +115,10 @@
                         }
                     </select>
                 </label>
-                <fieldset>
-                    <legend>Bezeichnung der regelmäßigen Termine</legend>
-                    <p class="fussnote">Steht im Menü, auf Seiten, in Mails und im Kalender. Leer lassen, dann gilt für @VereinsartText.Text(art): @Vorgabe.Werfall, Mehrzahl @Vorgabe.Mehrzahl.</p>
-                    <label>Einzahl <input maxlength="@Terminbegriff.Hoechstlaenge" @bind="terminname" placeholder="@Vorgabe.Einzahl" /></label>
-                    <label>Mehrzahl <input maxlength="@Terminbegriff.Hoechstlaenge" @bind="terminmehrzahl" placeholder="@Vorgabe.Mehrzahl" /></label>
-                    <label>Artikel
-                        <select @bind="terminartikel">
-                            <option value="">wie Vorgabe (@Vorgabe.Artikel.ToString().ToLowerInvariant())</option>
-                            @foreach (var x in Enum.GetValues<Wortartikel>()) { <option value="@x">@x.ToString().ToLowerInvariant()</option> }
-                        </select>
-                    </label>
-                </fieldset>
+                <Terminbegriffwahl Vorgabe="Vorgabe" @bind-Wert="terminwahl">
+                    Steht im Menü, auf Seiten, in Mails und im Kalender. Leer lassen, dann gilt für @VereinsartText.Text(art): @Vorgabe.Werfall, Mehrzahl @Vorgabe.Mehrzahl. Abteilungen und Gruppen
+                    können im <a href="mitglieder/gruppen">Organigramm</a> abweichen.
+                </Terminbegriffwahl>
                 <label>Stimmrecht ab (Jahre) <input type="number" min="0" max="99" @bind="stimmrechtAb" /></label>
                 <label>Selbstbedienung ab (Jahre) <input type="number" min="0" max="99" @bind="selbstbedienungAb" /></label>
                 <label>Eigene Mail ab (Jahre) <input type="number" min="0" max="99" @bind="eigeneMailAb" /></label>
@@ -191,14 +183,9 @@
     private Freigabe? freigabe;
     private Vereinsart art;
     private Bundesland? land;
-    private string? terminname, terminmehrzahl;
-    private Wortartikel? terminartikel;
+    private Terminbegriff? terminwahl;
 
     private Terminbegriff Vorgabe => Profilvorlage.Fuer(art).Termin;
-
-    /// <summary>Alles leer = Vorgabe; sonst müssen Einzahl, Mehrzahl und Artikel da sein (prüft der Dienst).</summary>
-    private Terminbegriff? Terminwahl => string.IsNullOrWhiteSpace(terminname) && string.IsNullOrWhiteSpace(terminmehrzahl) && terminartikel is null ? null
-        : new(terminname ?? "", terminmehrzahl ?? "", terminartikel ?? (Wortartikel)(-1));
 
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb, selbstantwortAb, nachfragenAb, gutscheinJahre;
     private decimal? fundwert;
@@ -243,7 +230,7 @@
         turniere = profil.Turniere;
         ablageGrenze = profil.AblageGrenzeMb;
         land = profil.Land;
-        (terminname, terminmehrzahl, terminartikel) = (profil.EigenerTermin?.Einzahl, profil.EigenerTermin?.Mehrzahl, profil.EigenerTermin?.Artikel);
+        terminwahl = profil.EigenerTermin;
         (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel) = profil.Fristen;
         foreach (var x in Aufbewahrungsfristen.MitAnkuendigung)
         {
@@ -307,7 +294,7 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, weitere.Aggregate(new Aufbewahrungsfristen(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), (f, x) => f.Mit(x.Key, x.Value)), land, selbstantwortAb, nachfragenAb, gutscheinJahre, fundwert is { } fw ? (int)Math.Clamp(Math.Round(fw * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, fundverbleib, kilometersatz, ablageGrenze, Terminwahl);
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, weitere.Aggregate(new Aufbewahrungsfristen(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), (f, x) => f.Mit(x.Key, x.Value)), land, selbstantwortAb, nachfragenAb, gutscheinJahre, fundwert is { } fw ? (int)Math.Clamp(Math.Round(fw * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, fundverbleib, kilometersatz, ablageGrenze, terminwahl);
             Bezeichnung.Vergessen();
             await LadenAsync();
         }

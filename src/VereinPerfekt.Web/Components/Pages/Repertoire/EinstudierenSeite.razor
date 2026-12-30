@@ -106,7 +106,7 @@
 
     protected override async Task LadenAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
+        termin = await Bezeichnung.FuerAsync(Gruppe);
         a = await Dienst.AnsichtAsync(Gruppe, Id);
         b = Werkbegriffe.Fuer(a.Werk.Art);
         warnungen = [.. (await Rechte.FuerGruppeAsync(Gruppe)).Where(w => w.WerkId == Id)];

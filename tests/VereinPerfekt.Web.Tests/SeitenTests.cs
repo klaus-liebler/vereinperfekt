@@ -78,6 +78,27 @@ public sealed class SeitenTests(Testvorlage vorlage) : IAsyncLifetime
         (await SeiteAsync("jahrestage?teil=geburtstage", "ute.hoffmann")).ShouldContain("Mein Geburtstag");
     }
 
+    /// <summary>Im Sportverein proben Orchester und Theater (FA-235); die Übersicht aller Gruppen heißt wie im Verein, ihre Zeilen tragen ihr eigenes Wort.</summary>
+    [Fact]
+    public async Task Jede_Gruppe_nennt_ihre_Termine_selbst()
+    {
+        Assert.SkipUnless(vorlage.Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
+        await using var quelle = Npgsql.NpgsqlDataSource.Create(datenbank!);
+        async Task<Guid> EinheitAsync(string name)
+        {
+            await using var befehl = quelle.CreateCommand("""SELECT "EinheitId" FROM "Einheitsangaben" WHERE "Name" = $1 AND "ErsetztDurchId" IS NULL""");
+            befehl.Parameters.AddWithValue(name);
+            return (Guid)(await befehl.ExecuteScalarAsync(Abbruch))!;
+        }
+
+        var (orchester, jugend) = (await EinheitAsync("Blasorchester"), await EinheitAsync("Fußball E-Jugend"));
+        (await SeiteAsync($"regeltermin?gruppe={orchester}", "jonas.brinkmann")).ShouldSatisfyAllConditions(s => s.ShouldContain("<h1>Proben</h1>"), s => s.ShouldNotContain("Training"));
+        (await SeiteAsync($"regeltermin?gruppe={jugend}", "jonas.brinkmann")).ShouldSatisfyAllConditions(s => s.ShouldContain("<h1>Training</h1>"), s => s.ShouldNotContain("Probe"));
+        (await SeiteAsync("regeltermin?alle=1", "jonas.brinkmann")).ShouldSatisfyAllConditions(s => s.ShouldContain("<h1>Training</h1>"), s => s.ShouldContain("Probe"));
+        (await SeiteAsync($"regeltermin/zusagen/{orchester}", "jonas.brinkmann")).ShouldSatisfyAllConditions(s => s.ShouldContain("Probe"), s => s.ShouldNotContain("Training"));
+        (await SeiteAsync($"regeltermin/gruppe/{orchester}", "jonas.brinkmann")).ShouldContain("Besetzung und Probenplan");
+    }
+
     /// <summary>Die Adresse beginnt mit „verwaltung“, sperrt aber niemanden aus: Leitungen tragen für ihre Gruppen ein, Mitglieder lesen.</summary>
     [Theory]
     [InlineData("ute.hoffmann", true)]

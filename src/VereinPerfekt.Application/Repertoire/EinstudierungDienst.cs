@@ -75,7 +75,7 @@ public sealed class EinstudierungDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             throw new FachlicherFehler("ABSCHNITTE", "Bitte das ganze Werk wählen oder je Zeile einen Abschnitt nennen (höchstens 200 Zeichen).");
         }
 
-        var plan = (await Verein.VereinsprofilDienst.TerminAsync(db, Vereinszeit.Heute(zeit), abbruch)).Plan;
+        var plan = (await Verein.VereinsprofilDienst.TerminAsync(db, einheitId, Vereinszeit.Heute(zeit), abbruch)).Plan;
         return await Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Abschnitte aus einem Werk", async vorgang =>
         {
             var w = await db.Q<Werk>().FirstOrDefaultAsync(x => x.Id == werkId && x.BeendetDurchId == null, abbruch) ?? throw WerkDienst.Unbekannt();

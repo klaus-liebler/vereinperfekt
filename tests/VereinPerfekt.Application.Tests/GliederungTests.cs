@@ -52,11 +52,11 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Pflege(db, Jonas).ZuordenbareAsync(neu.Wert, A)).ShouldNotContain(z => z.PersonId == ida);
 
         var ab = Heute.AddMonths(2);
-        await dienst.AendernAsync(neu.Wert, "Fußball C-Jugend", Einheitsart.Gruppe, ab, A);
+        await dienst.AendernAsync(neu.Wert, "Fußball C-Jugend", Einheitsart.Gruppe, ab, null, A);
         var zeile = (await dienst.LadenAsync(A)).Zeilen.Single(z => z.Id == neu.Wert);
         (zeile.Name, zeile.Tiefe, zeile.Mitglieder).ShouldBe(("Fußball D-Jugend", 2, 2));
         zeile.Hinweise.ShouldBe([$"heißt ab {ab:dd.MM.yyyy} Fußball C-Jugend"]);
-        (await FehlerAsync(() => dienst.AendernAsync(neu.Wert, "Anders", Einheitsart.Gruppe, Heute, A))).ShouldBe("SCHON_GEPLANT");
+        (await FehlerAsync(() => dienst.AendernAsync(neu.Wert, "Anders", Einheitsart.Gruppe, Heute, null, A))).ShouldBe("SCHON_GEPLANT");
         // Auch ein erst geplanter Name ist vergeben.
         (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Gruppe, "Fußball C-Jugend", fussball, Heute, A))).ShouldBe("NAME_VERGEBEN");
     }
@@ -116,7 +116,7 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await FehlerAsync(() => dienst.RuecktrittAsync(gremium, guenter, Rolle.Kassenpruefung, Heute.AddDays(3), "x", A))).ShouldBe("KEIN_AMT");
         await dienst.LeitungBeendenAsync(verein, lena, Rolle.Shop, Heute.AddDays(30), A);
         (await db.Gueltig<Funktion>(Heute.AddDays(31)).AnyAsync(f => f.PersonId == lena && f.Rolle == Rolle.Shop, A)).ShouldBeFalse();
-        (await FehlerAsync(() => dienst.AendernAsync(verein, "Anders", Einheitsart.Verein, Heute, A))).ShouldBe("UNBEKANNT");
+        (await FehlerAsync(() => dienst.AendernAsync(verein, "Anders", Einheitsart.Verein, Heute, null, A))).ShouldBe("UNBEKANNT");
 
         // Gremium anlegen, Mitglieder eintragen: Sie gehören damit zu seinen Sitzungen
         var fest = (await dienst.AnlegenAsync(Einheitsart.Gremium, "Festausschuss", verein, Heute, A)).Wert;
@@ -124,8 +124,8 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await Versammlungsrechte.MitgliederAsync(db, fest, Heute, A)).ShouldContain(m => m.PersonId == lena);
         (await FehlerAsync(() => dienst.LeitungEintragenAsync(fest, lena, Rolle.Vorstand, Heute, A))).ShouldBe("ROLLE_UNGUELTIG");
         (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Gruppe, "Unterausschuss", fest, Heute, A))).ShouldBe("NICHT_HIER");
-        (await FehlerAsync(() => dienst.AendernAsync(fest, "Festausschuss", Einheitsart.Abteilung, Heute, A))).ShouldBe("ART_GREMIUM");
-        await dienst.AendernAsync(fest, "Fest- und Feierausschuss", Einheitsart.Gremium, Heute, A);
+        (await FehlerAsync(() => dienst.AendernAsync(fest, "Festausschuss", Einheitsart.Abteilung, Heute, null, A))).ShouldBe("ART_GREMIUM");
+        await dienst.AendernAsync(fest, "Fest- und Feierausschuss", Einheitsart.Gremium, Heute, null, A);
 
         // Nur Vorstand und Geschäftsführung
         (await FehlerAsync(() => Dienst(db, petra).LeitungEintragenAsync(fest, lena, Rolle.Gremiumsmitglied, Heute, A))).ShouldBe("NICHT_VERWALTEND");
@@ -174,18 +174,18 @@ public class GliederungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         stand.Single(z => z.Id == neu).Tiefe.ShouldBe(4);
         stand.Where(z => z.DarfAendern.Erlaubt).Select(z => z.Id).ShouldBe(stand.SkipWhile(z => z.Id != inklusion).Skip(1).TakeWhile(z => z.Tiefe > 1).Select(z => z.Id));
         (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Abteilung, "Darts", stand[0].Id, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
-        (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gremium, Heute, A))).ShouldBe("ART_GREMIUM");
+        (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gremium, Heute, null, A))).ShouldBe("ART_GREMIUM");
         (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Gremium, "Abteilungsrat", inklusion, Heute, A))).ShouldBe("NICHT_VERWALTEND");
         await dienst.LeitungEintragenAsync(boule, lena, Rolle.Abteilungsleitung, Heute, A);
-        (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gruppe, Heute, A))).ShouldBe("LEITUNG_PASST_NICHT");
+        (await FehlerAsync(() => dienst.AendernAsync(boule, "Boule", Einheitsart.Gruppe, Heute, null, A))).ShouldBe("LEITUNG_PASST_NICHT");
         // Lena leitet jetzt Boule und alles darunter, aber nicht Boule selbst
-        (await FehlerAsync(() => Dienst(db, lena).AendernAsync(boule, "Pétanque", Einheitsart.Abteilung, Heute, A))).ShouldBe("NICHT_VERWALTEND");
-        await Dienst(db, lena).AendernAsync(neu, "Rollstuhl-Boule", Einheitsart.Gruppe, Heute, A);
+        (await FehlerAsync(() => Dienst(db, lena).AendernAsync(boule, "Pétanque", Einheitsart.Abteilung, Heute, null, A))).ShouldBe("NICHT_VERWALTEND");
+        await Dienst(db, lena).AendernAsync(neu, "Rollstuhl-Boule", Einheitsart.Gruppe, Heute, null, A);
         (await Versammlungsrechte.EinheitenAsync(db, petra, Heute, A))!.ShouldContain(boule);
         (await FehlerAsync(() => dienst.AnlegenAsync(Einheitsart.Gruppe, "Blitzschach", schach, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
         (await FehlerAsync(() => dienst.UmhaengenAsync(jugend, inklusion, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
         (await FehlerAsync(() => dienst.UmhaengenAsync(neu, schach, Heute, A))).ShouldBe("FREMDE_ABTEILUNG");
-        (await FehlerAsync(() => dienst.AendernAsync(inklusion, "Neuer Name", Einheitsart.Abteilung, Heute, A))).ShouldBe("NICHT_VERWALTEND");
+        (await FehlerAsync(() => dienst.AendernAsync(inklusion, "Neuer Name", Einheitsart.Abteilung, Heute, null, A))).ShouldBe("NICHT_VERWALTEND");
         (await FehlerAsync(() => dienst.LeitungEintragenAsync(inklusion, lena, Rolle.Abteilungsleitung, Heute, A))).ShouldBe("NICHT_VERWALTEND");
         (await FehlerAsync(() => dienst.LeitungEintragenAsync(neu, lena, Rolle.Vorstand, Heute, A))).ShouldBe("ROLLE_UNGUELTIG");
         // Übungsleitungen sehen freigegebene Teilhabeprofile, deshalb trägt sich niemand selbst ein.

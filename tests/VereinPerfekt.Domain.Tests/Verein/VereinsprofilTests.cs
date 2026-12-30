@@ -38,7 +38,7 @@ public class VereinsprofilTests
     [Fact]
     public void Eigene_Bezeichnung_geht_vor()
     {
-        var p = Vereinsprofil.Aus("Verein", new Vereinseinstellung { Art = Vereinsart.Sport, Terminname = "Übungsabend", Terminmehrzahl = "Übungsabende", Terminartikel = Wortartikel.Der });
+        var p = Vereinsprofil.Aus("Verein", new Vereinseinstellung { Art = Vereinsart.Sport }, termin: new("Übungsabend", "Übungsabende", Wortartikel.Der));
         (p.Termin.Ueberschrift, p.Termin.Werfall, p.Termin.Wemfall("ersten"), p.Termin.EinSchnuppern).ShouldBe(("Übungsabende", "der Übungsabend", "dem ersten Übungsabend", "ein Schnupperübungsabend"));
         new Terminbegriff("Offene Runde", "Offene Runden", Wortartikel.Die).ZumSchnuppern.ShouldBe("zum Schnuppertermin");
     }

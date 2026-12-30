@@ -146,7 +146,7 @@ internal static class Einladungsziele
             return [];
         }
 
-        var titel = (await VereinsprofilDienst.ProfilAsync(db, heute, abbruch)).Termin.Einzahl;
+        var begriffe = await VereinsprofilDienst.BegriffeAsync(db, abbruch);
         var gruppen = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var raeume = (await RaumDienst.RaeumeAsync(db, heute, abbruch)).ToDictionary(r => r.Id);
         var ids = termine.Select(v => v.Abweichung?.Id).OfType<Guid>().ToList();
@@ -160,7 +160,7 @@ internal static class Einladungsziele
         return termine.Select(v =>
         {
             var raum = v.RaumId is { } r ? raeume.GetValueOrDefault(r) : null;
-            return new Einladungsziel(Zielart.Probe, v.Abweichung?.Id, v.EinheitId, gruppen.GetValueOrDefault(v.EinheitId, "?"), v.Schluessel, v.Schluessel.Kennung, titel, v.Datum, v.Beginn, v.Ende,
+            return new Einladungsziel(Zielart.Probe, v.Abweichung?.Id, v.EinheitId, gruppen.GetValueOrDefault(v.EinheitId, "?"), v.Schluessel, v.Schluessel.Kennung, begriffe.Fuer(v.EinheitId, v.Datum).Einzahl, v.Datum, v.Beginn, v.Ende,
                 raum is null ? "" : raum.Adresse is { } ort ? $"{raum.Pfad}, {ort}" : raum.Pfad, raum?.Barrierefreiheit, v.Abweichung is { } a ? inhalt[a.Id].ToList() : [], v.Ausfall,
                 $"regeltermin/termin/{v.Schluessel}");
         }).ToList();

@@ -102,18 +102,18 @@ internal static class Terminplanlader
     }
 }
 
-/// <summary>Ein Termin für die Anzeige. <paramref name="Ausfallgrund"/> sehen nur die Gruppe, ihre Familien und die Leitung.</summary>
+/// <summary>Ein Termin für die Anzeige; <paramref name="Bezeichnung"/> ist die der Gruppe an diesem Tag (FA-235). <paramref name="Ausfallgrund"/> sehen nur die Gruppe, ihre Familien und die Leitung.</summary>
 public sealed record Trainingszeile(Terminschluessel Schluessel, Guid EinheitId, string Gruppe, DateOnly Datum, TimeOnly Beginn, TimeOnly Ende, RaumAnsicht? Raum,
-    bool Verlegt, bool FaelltAus, string? Ausfallgrund, string? Hinweis, string? Feiertag);
+    bool Verlegt, bool FaelltAus, string? Ausfallgrund, string? Hinweis, string? Feiertag, string Bezeichnung);
 
 /// <summary>Regeltermin mit seiner heute geltenden oder nächsten Fassung und angekündigten Änderungen.</summary>
 public sealed record RegelterminZeile(Guid Id, Guid EinheitId, string Gruppe, Regelterminangaben Angaben, RaumAnsicht? Raum, IReadOnlyList<Regelterminangaben> Spaeter,
     bool DarfAendern);
 
-public sealed record TrainingAnsicht(string Bezeichnung, IReadOnlyList<(Guid Id, string Name)> Gruppen, Guid? Gruppe, IReadOnlyList<Trainingszeile> Termine,
+public sealed record TrainingAnsicht(IReadOnlyList<(Guid Id, string Name)> Gruppen, Guid? Gruppe, IReadOnlyList<Trainingszeile> Termine,
     IReadOnlyList<RegelterminZeile> Regeltermine);
 
-public sealed record TerminAnsicht(string Bezeichnung, Trainingszeile Termin, DateOnly? Plantag, Freigabe Aendern, string? Vertretung = null);
+public sealed record TerminAnsicht(Trainingszeile Termin, DateOnly? Plantag, Freigabe Aendern, string? Vertretung = null);
 
 /// <param name="TrotzBelegung">Die Leitung weiß, dass der Raum schon belegt ist, und teilt ihn sich mit der anderen Gruppe.</param>
 public sealed record RegelterminEntwurf(Wochentag Wochentag, TimeOnly Beginn, TimeOnly Ende, Guid? RaumId, bool AuchInFerien, DateOnly Ab, DateOnly? BisEinschliesslich,
@@ -121,7 +121,7 @@ public sealed record RegelterminEntwurf(Wochentag Wochentag, TimeOnly Beginn, Ti
 
 /// <summary>
 /// Regeltermine, Zusatztermine, Ausfall und Verlegung (UC-701, UC-702, FA-702). Änderungen gelten nur für die Zukunft. Wie der Termin heißt
-/// (Training, Probe, Sitzung), sagt das Vereinsprofil.
+/// (Training, Probe, Sitzung), sagen <see cref="Terminbegriffe"/> je Gruppe und Tag.
 /// </summary>
 public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, TurnierDienst turniere, NachrichtenDienst nachrichten,
     Auswaerts.AuswaertsDienst auswaerts, Postausgang postausgang)
@@ -138,7 +138,21 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private Task<Vereinsprofil> ProfilAsync(CancellationToken abbruch) => VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
 
-    private async Task<string> BezeichnungAsync(CancellationToken abbruch) => (await ProfilAsync(abbruch)).Termin.Einzahl;
+    private async Task<string> BezeichnungAsync(Guid einheit, DateOnly tag, CancellationToken abbruch) => (await VereinsprofilDienst.TerminAsync(db, einheit, tag, abbruch)).Einzahl;
+
+    /// <summary>
+    /// Wie die Übersicht der Termine für eine Person heißt (FA-235), z. B. im Menü: Haben alle ihre Gruppen (auch die ihrer Kinder) dieselbe Bezeichnung, diese; sonst und mit einer
+    /// Funktion im ganzen Verein die des Vereins.
+    /// </summary>
+    public async Task<Terminbegriff> UebersichtsbegriffAsync(Guid person, CancellationToken abbruch = default)
+    {
+        var begriffe = await VereinsprofilDienst.BegriffeAsync(db, abbruch);
+        var aemter = await (from f in db.Gueltig<Funktion>(Heute) join e in db.Gueltig<Einheitsangaben>(Heute) on f.EinheitId equals e.EinheitId where f.PersonId == person
+            select new { f.EinheitId, f.Rolle, e.Art, e.UebergeordneteEinheitId }).ToListAsync(abbruch);
+        var verein = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).ToListAsync(abbruch);
+        // Auch Vorstand und Kasse: Ihr Amt hängt an einem Gremium direkt unter dem Verein; wer dort nur Mitglied ist, zählt nicht
+        return aemter.Any(a => a.Art is Einheitsart.Verein || (a.Art is Einheitsart.Gremium && a.Rolle != Rolle.Gremiumsmitglied && a.UebergeordneteEinheitId is { } u && verein.Contains(u))) ? begriffe.Verein(Heute) : begriffe.Gemeinsam((await MeineGruppenAsync(person, abbruch)).Union(aemter.Select(a => a.EinheitId)), Heute);
+    }
 
     /// <summary>Gruppen, für die die angemeldete Person Termine anlegen darf.</summary>
     public async Task<IReadOnlyList<Einheitsangaben>> PlanbareGruppenAsync(CancellationToken abbruch = default) =>
@@ -168,6 +182,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var gewaehlt = gruppe is { } g && namen.ContainsKey(g) ? [g] : alle ? mitTerminen : meine;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
         var profil = await ProfilAsync(abbruch);
+        var begriffe = await VereinsprofilDienst.BegriffeAsync(db, abbruch);
         var leitung = new Dictionary<Guid, bool>();
         foreach (var e in gewaehlt.Where(mitTerminen.Contains))
         {
@@ -175,20 +190,20 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var termine = plan.Vorkommen(von, bis, gewaehlt)
-            .Select(v => Zeile(v, profil, namen, raeume, meine.Contains(v.EinheitId) || leitung.GetValueOrDefault(v.EinheitId))).ToList();
+            .Select(v => Zeile(v, profil, begriffe, namen, raeume, meine.Contains(v.EinheitId) || leitung.GetValueOrDefault(v.EinheitId))).ToList();
         var regeltermine = plan.Regeltermine.Where(r => gewaehlt.Contains(r.EinheitId)).Select(r =>
             {
                 var versionen = plan.Angaben.Where(a => a.RegelterminId == r.Id && (a.GueltigBis is null || a.GueltigBis > Heute)).OrderBy(a => a.GueltigVon).ToList();
                 return versionen.Count == 0 ? null : new RegelterminZeile(r.Id, r.EinheitId, namen.GetValueOrDefault(r.EinheitId, "?"), versionen[0],
                     versionen[0].RaumId is { } x ? raeume.GetValueOrDefault(x) : null, versionen.Skip(1).ToList(), leitung.GetValueOrDefault(r.EinheitId));
             }).OfType<RegelterminZeile>().OrderBy(r => r.Gruppe, StringComparer.CurrentCulture).ThenBy(r => r.Angaben.Wochentag).ThenBy(r => r.Angaben.Beginn).ToList();
-        return new(profil.Termin.Einzahl, mitTerminen.Select(e => (e, namen[e])).OrderBy(x => x.Item2, StringComparer.CurrentCulture).ToList(),
+        return new(mitTerminen.Select(e => (e, namen[e])).OrderBy(x => x.Item2, StringComparer.CurrentCulture).ToList(),
             gruppe, termine, regeltermine);
     }
 
-    private static Trainingszeile Zeile(Terminvorkommen v, Vereinsprofil profil, Dictionary<Guid, string> namen, Dictionary<Guid, RaumAnsicht> raeume, bool betroffen) =>
+    private static Trainingszeile Zeile(Terminvorkommen v, Vereinsprofil profil, Terminbegriffe begriffe, Dictionary<Guid, string> namen, Dictionary<Guid, RaumAnsicht> raeume, bool betroffen) =>
         new(v.Schluessel, v.EinheitId, namen.GetValueOrDefault(v.EinheitId, "?"), v.Datum, v.Beginn, v.Ende, v.RaumId is { } r ? raeume.GetValueOrDefault(r) : null,
-            v.Verlegt, v.Ausfall is not null, betroffen ? v.Ausfall : null, betroffen ? v.Abweichung?.Hinweis : null, profil.Feiertag(v.Datum));
+            v.Verlegt, v.Ausfall is not null, betroffen ? v.Ausfall : null, betroffen ? v.Abweichung?.Hinweis : null, profil.Feiertag(v.Datum), begriffe.Fuer(v.EinheitId, v.Datum).Einzahl);
 
     public async Task<TerminAnsicht> TerminAsync(Terminschluessel schluessel, CancellationToken abbruch = default)
     {
@@ -201,7 +216,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var betroffen = leiten.Erlaubt || vertritt == ich || (await MeineGruppenAsync(ich, abbruch)).Contains(v.EinheitId);
         var vertretung = betroffen && vertritt is not null ? await db.Gueltig<Domain.Personen.Personenname>(Heute).FirstOrDefaultAsync(n => n.PersonId == vertritt, abbruch) : null;
         var profil = await ProfilAsync(abbruch);
-        return new(profil.Termin.Einzahl, Zeile(v, profil, namen, raeume, betroffen), schluessel.Plantag is { } p && p != v.Datum ? p : null,
+        return new(Zeile(v, profil, await VereinsprofilDienst.BegriffeAsync(db, abbruch), namen, raeume, betroffen), schluessel.Plantag is { } p && p != v.Datum ? p : null,
             leiten.Erlaubt && v.Datum < Heute ? Vorbei : leiten, vertretung?.Anzeigename);
     }
 
@@ -260,7 +275,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             await db.SaveChangesAsync(abbruch);
             return r.Id;
         }, v => v.Schluessel.Id == r.Id, e.Ab, e.BisEinschliesslich, e.TrotzBelegung, async () => NaechsteSchritte.Mit(
-            $"{await BezeichnungAsync(abbruch)} {e.Wochentag} {e.Beginn:HH:mm}–{e.Ende:HH:mm} Uhr gilt ab {e.Ab:dd.MM.yyyy}.",
+            $"{await BezeichnungAsync(r.EinheitId, e.Ab, abbruch)} {e.Wochentag} {e.Beginn:HH:mm}–{e.Ende:HH:mm} Uhr gilt ab {e.Ab:dd.MM.yyyy}.",
             new Folgeschritt("Gruppe informieren", "nachrichten", true), new Folgeschritt("Termine ansehen", $"regeltermin?gruppe={r.EinheitId}")), abbruch);
     }
 
@@ -329,7 +344,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             }
 
             var raum = raumId is { } x ? (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).FirstOrDefault(r => r.Id == x)?.Pfad : null;
-            return await InformierenAsync(informieren, alt.EinheitId, $"{await BezeichnungAsync(abbruch)} am {Tag(alt.Datum)}: geändert",
+            return await InformierenAsync(informieren, alt.EinheitId, $"{await BezeichnungAsync(alt.EinheitId, alt.Datum, abbruch)} am {Tag(alt.Datum)}: geändert",
                 $"Der Termin am {Tag(alt.Datum)} um {alt.Beginn:HH:mm} Uhr ist jetzt am {Tag(datum)}, {beginn:HH:mm}–{ende:HH:mm} Uhr{(raum is null ? "" : $", {raum}")}."
                 + (Hinweis(hinweis) is { } h ? $"\n\n{h}" : ""), abbruch);
         }, v => v.Schluessel == schluessel, datum, datum, trotzBelegung, () => Task.FromResult(NaechsteSchritte.Mit("Der Termin ist geändert.")), abbruch);
@@ -364,7 +379,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         g.BeendetVon(vorgang);
         await VertretungInformierenAsync(g.Id, vorgang, schluessel, "Vertretung: Termin fällt aus", $"Der Termin am {Tag(v.Datum)} um {v.Beginn:HH:mm} Uhr, den Sie vertreten, fällt aus.", abbruch);
         await db.SaveChangesAsync(abbruch);
-        var wer = await InformierenAsync(informieren, v.EinheitId, $"{await BezeichnungAsync(abbruch)} am {Tag(v.Datum)} fällt aus",
+        var wer = await InformierenAsync(informieren, v.EinheitId, $"{await BezeichnungAsync(v.EinheitId, v.Datum, abbruch)} am {Tag(v.Datum)} fällt aus",
             $"Der Termin am {Tag(v.Datum)} um {v.Beginn:HH:mm} Uhr fällt aus.\n\nGrund: {text}", abbruch);
         if (transaktion is not null)
         {
@@ -392,7 +407,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             g.FindetStatt(vorgang);
             await VertretungInformierenAsync(g.Id, vorgang, schluessel, "Vertretung: Termin findet doch statt", $"Der Termin am {Tag(v.Datum)} um {v.Beginn:HH:mm} Uhr, den Sie vertreten, findet doch statt.", abbruch);
             await db.SaveChangesAsync(abbruch);
-            return await InformierenAsync(informieren, v.EinheitId, $"{await BezeichnungAsync(abbruch)} am {Tag(v.Datum)} findet doch statt",
+            return await InformierenAsync(informieren, v.EinheitId, $"{await BezeichnungAsync(v.EinheitId, v.Datum, abbruch)} am {Tag(v.Datum)} findet doch statt",
                 $"Der Termin am {Tag(v.Datum)} um {v.Beginn:HH:mm} Uhr findet doch statt.", abbruch);
         }, x => x.Schluessel == schluessel, v.Datum, v.Datum, trotzBelegung, () => Task.FromResult(NaechsteSchritte.Mit("Der Termin findet doch statt.")), abbruch);
         return folge with { Meldung = $"{folge.Meldung} {wer}" };

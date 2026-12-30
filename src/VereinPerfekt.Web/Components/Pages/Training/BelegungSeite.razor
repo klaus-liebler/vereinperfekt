@@ -29,7 +29,7 @@
         <Spalten>
             <Spalte Titel="Wer oder was" Kennung="wer" Wert="z => z.Eintrag.Titel" Haupt Filterbar Context="z">@if (z.Eintrag.Ziel is { } ziel) { <a href="@ziel">@z.Eintrag.Titel</a> } else { @z.Eintrag.Titel }</Spalte>
             <Spalte Titel="Raum" Wert="z => z.Raum" Filterbar />
-            <Spalte Titel="Art" Wert="z => Art(z.Eintrag.Art)" Filterbar />
+            <Spalte Titel="Art" Wert="z => Art(z.Eintrag)" Filterbar />
             <Spalte Titel="Beginn" Wert="z => z.Eintrag.Von" Filterbar="false" Context="z">@z.Eintrag.Von.ToString("ddd, dd.MM.yyyy HH:mm")</Spalte>
             <Spalte Titel="Ende" Wert="z => z.Eintrag.Bis" Filterbar="false" Context="z">@z.Eintrag.Bis.ToString(z.Eintrag.Bis.Date == z.Eintrag.Von.Date ? "HH:mm" : "dd.MM.yyyy HH:mm")</Spalte>
         </Spalten>
@@ -76,8 +76,8 @@
         return "raeume/reservieren" + (teile.Count == 0 ? "" : $"?{string.Join('&', teile)}");
     }
 
-    private static string Art(Belegungsart art) => art switch
+    private static string Art(Belegungseintrag e) => e.Art switch
     {
-        Belegungsart.Termin => "Gruppentermin", Belegungsart.Reservierung => "Reservierung", Belegungsart.Anfrage => "Anfrage", Belegungsart.Sperre => "Sperre", _ => "fällt aus",
+        Belegungsart.Termin => e.Hinweis ?? "Gruppentermin", Belegungsart.Reservierung => "Reservierung", Belegungsart.Anfrage => "Anfrage", Belegungsart.Sperre => "Sperre", _ => "fällt aus",
     };
 }

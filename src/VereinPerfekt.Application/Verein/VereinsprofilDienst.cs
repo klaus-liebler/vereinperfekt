@@ -26,10 +26,21 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
 
         var einstellung = await db.Gueltig<Vereinseinstellung>(stichtag).FirstOrDefaultAsync(e => e.EinheitId == verein.EinheitId, abbruch);
         var fristen = await db.Gueltig<Aufbewahrungsfrist>(stichtag).Where(f => f.EinheitId == verein.EinheitId).ToListAsync(abbruch);
-        return Vereinsprofil.Aus(verein.Name, einstellung, fristen);
+        return Vereinsprofil.Aus(verein.Name, einstellung, fristen, verein.Termin);
     }
 
-    /// <summary>Wie die regelmäßigen Termine heißen (FA-235).</summary>
+    /// <summary>Wie die regelmäßigen Termine je Einheit und Tag heißen (FA-235): einmal laden, dann ohne weitere Abfrage auflösen.</summary>
+    internal static async Task<Terminbegriffe> BegriffeAsync(Datenbank db, CancellationToken abbruch) =>
+        new(await db.Q<Einheitsangaben>().AsNoTracking().Where(e => e.ErsetztDurchId == null).ToListAsync(abbruch),
+            await db.Q<Vereinseinstellung>().AsNoTracking().Where(e => e.ErsetztDurchId == null).ToListAsync(abbruch));
+
+    /// <summary>Für Menü und Seiten; nicht vertraulich.</summary>
+    public Task<Terminbegriffe> BegriffeAsync(CancellationToken abbruch = default) => BegriffeAsync(db, abbruch);
+
+    /// <summary>Wie die Termine einer Einheit an einem Tag heißen.</summary>
+    internal static async Task<Terminbegriff> TerminAsync(Datenbank db, Guid einheit, DateOnly tag, CancellationToken abbruch) => (await BegriffeAsync(db, abbruch)).Fuer(einheit, tag);
+
+    /// <summary>Wie die regelmäßigen Termine im ganzen Verein heißen (FA-235).</summary>
     internal static async Task<Terminbegriff> TerminAsync(Datenbank db, DateOnly stichtag, CancellationToken abbruch) => (await ProfilAsync(db, stichtag, abbruch)).Termin;
 
     /// <summary>Name des eigenen Vereins am Stichtag.</summary>
@@ -66,10 +77,20 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         }
 
         var bisher = await db.Q<Einheitsangaben>().Where(e => e.EinheitId == aktuell.EinheitId && e.ErsetztDurchId == null).ToListAsync(abbruch);
-        db.Anwenden(Zeitachse.Setzen(bisher, new Einheitsangaben { EinheitId = aktuell.EinheitId, Name = name, Art = Einheitsart.Verein, UebergeordneteEinheitId = aktuell.UebergeordneteEinheitId },
-            ab, null, db.NeuerVorgang("Vereinsname geändert", ausfuehrung, zeit, grund), Erfassungsart.AenderungAbDatum));
+        AbTag(bisher, ab, db.NeuerVorgang("Vereinsname geändert", ausfuehrung, zeit, grund), e => e.Name = name);
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"Der Verein heißt ab {ab:dd.MM.yyyy} „{name}“. Briefe, Bescheinigungen und Monitore zeigen ab dann den neuen Namen.");
+    }
+
+    /// <summary>Ändert eine Angabe des Vereins ab einem Tag in jeder Version, die dann noch gilt; geplante Änderungen der übrigen Angaben bleiben.</summary>
+    private void AbTag(IReadOnlyList<Einheitsangaben> versionen, DateOnly ab, Vorgang vorgang, Action<Einheitsangaben> aendern)
+    {
+        foreach (var v in versionen.Where(v => v.Ueberschneidet(ab, null)).ToList())
+        {
+            var neu = v.Neu();
+            aendern(neu);
+            db.Anwenden(Zeitachse.Setzen([v], neu, v.GueltigVon > ab ? v.GueltigVon : ab, v.GueltigBis, vorgang, Erfassungsart.AenderungAbDatum));
+        }
     }
 
     /// <summary>Anschrift am Stichtag, <c>null</c> = noch keine eingetragen.</summary>
@@ -128,12 +149,7 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             throw new FachlicherFehler("ABLAGE_GRENZE", "Ablage: bitte 100 bis 1.000.000 MB angeben.");
         }
 
-        termin = termin is null ? null : new(termin.Einzahl.Trim(), termin.Mehrzahl.Trim(), termin.Artikel);
-        if (termin is not null && (!Enum.IsDefined(termin.Artikel) || new[] { termin.Einzahl, termin.Mehrzahl }.Any(w => w.Length is < 2 or > Terminbegriff.Hoechstlaenge || !char.IsLetter(w[0]) || w.Any(z => !char.IsLetter(z) && z is not (' ' or '-')))))
-        {
-            throw new FachlicherFehler("TERMINNAME", $"Regelmäßige Termine: bitte Einzahl, Mehrzahl und Artikel angeben, nur Buchstaben, Leerzeichen und Bindestriche, je 2 bis {Terminbegriff.Hoechstlaenge} Zeichen. Oder alles leer lassen.");
-        }
-
+        termin = Terminbegriff.Pruefen(termin);
         if (termin == Profilvorlage.Fuer(art).Termin)
         {
             termin = null;   // wie die Vorgabe: der Verein folgt ihr
@@ -167,9 +183,12 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         db.Anwenden(Zeitachse.Setzen(bisher, new Vereinseinstellung
         {
             EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, SelbstbedienungAb = selbstbedienungAb, EigeneMailAb = eigeneMailAb, Turniere = turniere,
-            Terminname = termin?.Einzahl, Terminmehrzahl = termin?.Mehrzahl, Terminartikel = termin?.Artikel,
             Bundesland = land, SelbstantwortAb = selbstantwortAb, NachfragenAbBesuch = nachfragenAbBesuch, GutscheinJahre = gutscheinJahre, FundwertgrenzeCent = fundwertgrenzeCent, Fundverbleib = fundverbleib, KilometersatzCent = kilometersatzCent, AblageGrenzeMb = ablageGrenzeMb == Vereinsprofil.AblageVorgabeMb ? null : ablageGrenzeMb,
         }, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
+
+        // Die Bezeichnung der Termine steht wie bei jeder Einheit an ihren Angaben
+        var angaben = await db.Q<Einheitsangaben>().Where(e => e.EinheitId == verein && e.ErsetztDurchId == null).ToListAsync(abbruch);
+        AbTag([.. angaben.Where(e => e.Termin != termin)], ab, vorgang, e => e.Termin = termin);
 
         // Fristen je Datenart: eine Version nur, wo der Verein von der Vorgabe abweicht; zurück zur Vorgabe beendet die Abweichung.
         var bisherigeFristen = await db.Q<Aufbewahrungsfrist>().Where(x => x.EinheitId == verein && x.ErsetztDurchId == null).ToListAsync(abbruch);

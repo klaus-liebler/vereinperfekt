@@ -415,8 +415,7 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             .OrderBy(s => s.Name, StringComparer.CurrentCulture).ToList();
 
         var offen = await OhneAnwesenheitAsync(db, Heute, zeit, [einheitId], Nachtragstage, abbruch);
-        var profil = await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
-        return new(gruppe, profil.Termin.Einzahl, (await Rueckmeldungen.ZusagepflichtAsync(db, [einheitId], abbruch))(einheitId, Heute), beginn, ende,
+        return new(gruppe, (await VereinsprofilDienst.TerminAsync(db, einheitId, Heute, abbruch)).Einzahl, (await Rueckmeldungen.ZusagepflichtAsync(db, [einheitId], abbruch))(einheitId, Heute), beginn, ende,
             eintraege.Select(a => a.GruppenterminId).Distinct().Count(), Summen(Anwesenheitsrolle.Teilnehmend), Summen(Anwesenheitsrolle.Begleitung),
             Summen(Anwesenheitsrolle.Leitung), offen.OrderByDescending(v => v.Datum).Select(v => (v.Schluessel, v.Datum, v.Beginn)).ToList());
     }

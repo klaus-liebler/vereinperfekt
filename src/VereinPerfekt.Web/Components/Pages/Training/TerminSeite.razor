@@ -9,6 +9,7 @@
 @inject VereinPerfekt.Application.Repertoire.AuffuehrungsrechtDienst Rechte
 @inject GastDienst Gaeste
 @inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
+@inject IAusfuehrung Ausfuehrung
 
 @* Ein einzelner Termin: ansehen, absagen, verlegen (UC-702). *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
@@ -108,7 +109,7 @@
         <Rechtehinweise Warnungen="warnungen" />
         <Terminprobe Schluessel="termin" Ansicht="probe" Geaendert="NeuLadenAsync" />
         <Terminteilnahme @key="stand" Schluessel="termin" />
-        <Termingaeste Schluessel="termin" Ansicht="gaeste" Geaendert="NeuLadenAsync" />
+        <Termingaeste Schluessel="termin" Einheit="a.Termin.EinheitId" Tag="a.Termin.Datum" Ansicht="gaeste" Geaendert="NeuLadenAsync" />
         <Terminvertretung Schluessel="termin" Ansicht="vertretung" Geaendert="NeuLadenAsync" />
     }
 }
@@ -122,7 +123,7 @@
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
 
-    private string Titel => ansicht is null ? "Termin" : $"{ansicht.Bezeichnung} {ansicht.Termin.Gruppe}";
+    private string Titel => ansicht is null ? "Termin" : $"{ansicht.Termin.Bezeichnung} {ansicht.Termin.Gruppe}";
 
     [Parameter] public string Schluessel { get; set; } = string.Empty;
 
@@ -155,7 +156,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
+        termin = await Bezeichnung.UebersichtAsync(Ausfuehrung.PersonId);
         raeume = await Raeume.ListeAsync();
         await AusfuehrenAsync(null);
     }

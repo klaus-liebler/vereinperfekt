@@ -22,7 +22,8 @@ Gemeinsame Regeln aller Anwendungen (verbindlich, Nummern WK-…):
   (Begleitperson, Barrierefreiheit von Orten, WCAG 2.2 AA, keine öffentlichen Ranglisten, diskrete Ermäßigungen).
 - Oberfläche, Fachcode und Dokumentation auf Deutsch (`Mitglied`, `EintragenAsync`, `Freigabe`). Seiten, die wie ein Typ heißen
   würden, enden auf `…Seite`.
-- Regelmäßige Termine heißen je Verein anders (FA-235): nie „Training“ oder „Probe“ fest in Texte schreiben, sondern `Terminbegriff` nutzen (Test `TerminwortTests`).
+- Regelmäßige Termine heißen je Verein und Gruppe anders (FA-235): nie „Training“ oder „Probe“ fest in Texte schreiben, sondern `Terminbegriff` nutzen (Test `TerminwortTests`); für eine Gruppe oder
+  einen Termin immer den der Gruppe am Tag des Termins (`Terminbegriffe.Fuer`, auf Seiten `Terminbezeichnung.FuerAsync`), nicht den des Vereins.
 - Rechtliches nur als konfigurierbare Regel (Vereinsprofil, Satzung); Unverifiziertes mit „⚑ prüfen“.
 - Bedien- und Datenregeln von VhsPerfekt übernehmen: bitemporale Stammdaten, normalisiert ohne Kopien und JSON-Spalten, Automatik mit
   Protokoll, gesperrte Aktionen erklären (`BegruendeterButton`), Folgeschritte anbieten (`NaechsteSchritte`), Rechte im Dienst prüfen.

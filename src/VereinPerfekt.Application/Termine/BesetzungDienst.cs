@@ -313,7 +313,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return new(v.EinheitId, await BegriffeAsync(abbruch), geplant, leitend ? alle : [],
             leitend ? (await PostenAsync(v.EinheitId, v.Datum, id, abbruch)).Where(p => gebraucht.Contains(p.Id)).ToList() : [],
             id is not { } t0 || !(await Probenplan.EingeladenAsync(db, [t0], abbruch)).ContainsKey(t0),
-            leitend ? Planbar(v) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", $"Den {(await Verein.VereinsprofilDienst.TerminAsync(db, Heute, abbruch)).Plan} macht die Leitung der Gruppe."), await EigeneAsync(v.EinheitId, abbruch));
+            leitend ? Planbar(v) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", $"Den {(await VereinsprofilDienst.TerminAsync(db, v.EinheitId, v.Datum, abbruch)).Plan} macht die Leitung der Gruppe."), await EigeneAsync(v.EinheitId, abbruch));
     }
 
     private async Task<IReadOnlyList<(string, Besetzungsart, string?)>> EigeneAsync(Guid einheitId, CancellationToken abbruch)
@@ -360,7 +360,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             return "";
         }, abbruch);
         var eingeladen = (await Probenplan.EingeladenAsync(db, [id], abbruch)).GetValueOrDefault(id);
-        var plan = (await Verein.VereinsprofilDienst.TerminAsync(db, Heute, abbruch)).Plan;
+        var plan = (await VereinsprofilDienst.TerminAsync(db, v.EinheitId, v.Datum, abbruch)).Plan;
         return NaechsteSchritte.Mit(eingeladen is null ? $"{plan} gespeichert. Eingeladen ist die ganze Gruppe." : $"{plan} gespeichert. Eingeladen: {(eingeladen.Count == 1 ? "1 Person" : $"{eingeladen.Count} Personen")}.",
             new Folgeschritt("Gruppe informieren", "nachrichten", true));
     }

@@ -6,7 +6,6 @@
 @using VereinPerfekt.Domain.Antraege
 @inject AntragDienst Dienst
 @inject TimeProvider Zeit
-@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Online-Anträge bearbeiten (UC-202): annehmen legt das Mitglied an, ablehnen nur mit Grund. *@
 <PageTitle>Mitgliedsanträge – VereinPerfekt</PageTitle>
@@ -40,8 +39,6 @@ else if (freigabe is not null)
 }
 
 @code {
-    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
-
     private IReadOnlyList<AntragZeile> antraege = [];
     private Freigabe? freigabe;
     private bool alle;
@@ -77,7 +74,7 @@ else if (freigabe is not null)
                 <span class="status @(a.Stand == Antragsstand.Offen ? "offen" : a.Stand == Antragsstand.Angenommen ? "ok" : null)">@Stand(a)</span>
             </p>
             <p>@a.Anschrift · <a href="mailto:@a.Mail">@a.Mail</a>@(a.Telefon is { } t ? $" · {t}" : "")</p>
-            <p>@(a.Abteilungen.Count == 0 ? "ohne Abteilung" : string.Join(", ", a.Abteilungen))@(a.Probetraining ? $" · möchte erst {termin.ZumSchnuppern}" : "")</p>
+            <p>@(a.Abteilungen.Count == 0 ? "ohne Abteilung" : string.Join(", ", a.Abteilungen))@(a.Probetraining ? $" · möchte erst {a.Termin.ZumSchnuppern}" : "")</p>
             @if (a.Erziehungsberechtigt is { } e) { <p>Zustimmung erziehungsberechtigt: @e</p> }
             @if (a.Unterstuetzung is { } u) { <p class="unterstuetzung"><strong>Damit alle gut mitmachen können:</strong> @u</p> }
             <p class="fussnote">
@@ -113,7 +110,6 @@ else if (freigabe is not null)
 
     protected override async Task LadenAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
         if (freigabe is null)
         {
             (eintritt, freigabe) = (Vereinszeit.Heute(Zeit), await Dienst.DarfBearbeitenAsync());
@@ -127,7 +123,7 @@ else if (freigabe is not null)
     private string Stand(AntragZeile a) => a.Stand.ToString().ToLowerInvariant();
 
     private IEnumerable<string> Pruefen(AntragZeile a) =>
-        new[] { a.MoeglicheDubletten.Count > 0 ? "vielleicht schon Mitglied" : null, a.Unterstuetzung is not null ? "braucht Unterstützung" : null, a.Probetraining ? $"erst {termin.Schnuppern}" : null }.OfType<string>();
+        new[] { a.MoeglicheDubletten.Count > 0 ? "vielleicht schon Mitglied" : null, a.Unterstuetzung is not null ? "braucht Unterstützung" : null, a.Probetraining ? $"erst {a.Termin.Schnuppern}" : null }.OfType<string>();
 
     private static string Quelle(string q) => q switch
     {

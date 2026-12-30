@@ -6,6 +6,7 @@
 @using VereinPerfekt.Domain.Termine
 @inject TrainingDienst Dienst
 @inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
+@inject IAusfuehrung Ausfuehrung
 
 @* Termine und Regeltermine der Gruppen (UC-701, FA-702). *@
 <PageTitle>@termin.Ueberschrift – VereinPerfekt</PageTitle>
@@ -28,11 +29,12 @@
         </Filterzusatz>
         <Kalenderansicht Context="treffer">
             <Kalender Bezeichnung="Termine der Gruppen" Ansicht="Ansicht" Tag="Tag" Heute="Heute" Gewaehlt="Waehlen" Hintergrund="@(t => x.Termine.FirstOrDefault(z => z.Datum == t)?.Feiertag is { } f ? new Tagesgrund(f) : null)"
-                      Eintraege="@(treffer.Select(t => new Kalenderposten(t.Schluessel.ToString(), t.Datum.ToDateTime(t.Beginn), t.Datum.AddDays(t.Ende < t.Beginn ? 1 : 0).ToDateTime(t.Ende), t.Gruppe, $"regeltermin/termin/{t.Schluessel}", Zusatz(t), t.FaelltAus ? Belegungsart.Ausfall : Belegungsart.Termin)).ToList())"
+                      Eintraege="@(treffer.Select(t => new Kalenderposten(t.Schluessel.ToString(), t.Datum.ToDateTime(t.Beginn), t.Datum.AddDays(t.Ende < t.Beginn ? 1 : 0).ToDateTime(t.Ende), t.Gruppe, $"regeltermin/termin/{t.Schluessel}", Zusatz(t) is { Length: > 0 } z ? $"{t.Bezeichnung} · {z}" : t.Bezeichnung, t.FaelltAus ? Belegungsart.Ausfall : Belegungsart.Termin)).ToList())"
                       Leer="@(alle || nurEine is not null ? null : "Kein Termin in Ihren Gruppen. „Alle Gruppen zeigen“ blendet die übrigen ein.")" />
         </Kalenderansicht>
         <Spalten>
             <Spalte Titel="Gruppe" Wert="t => t.Gruppe" Haupt Filterbar Context="t"><a href="@($"regeltermin/termin/{t.Schluessel}")">@t.Gruppe</a></Spalte>
+            <Spalte Titel="Art" Wert="t => t.Bezeichnung" Filterbar />
             <Spalte Titel="Datum" Wert="t => t.Datum" Filterbar="false" Context="t">@t.Datum.ToString("ddd, dd.MM.yyyy")</Spalte>
             <Spalte Titel="Uhrzeit" Wert="t => t.Beginn" Filterbar="false" Context="t">@t.Beginn.ToString("HH:mm")–@t.Ende.ToString("HH:mm")</Spalte>
             <Spalte Titel="Raum" Wert="t => t.Raum?.Pfad" Filterbar />
@@ -82,8 +84,9 @@
 
     protected override async Task ZeitraumLadenAsync()
     {
-        termin = await Bezeichnung.LadenAsync();
-        a = await Dienst.AnsichtAsync(Zeitraum.Von, Zeitraum.Bis, Guid.TryParse(Gruppe, out var g) ? g : null, alle);
+        Guid? eine = Guid.TryParse(Gruppe, out var g) ? g : null;
+        termin = eine is { } id ? await Bezeichnung.FuerAsync(id) : alle ? await Bezeichnung.LadenAsync() : await Bezeichnung.UebersichtAsync(Ausfuehrung.PersonId);
+        a = await Dienst.AnsichtAsync(Zeitraum.Von, Zeitraum.Bis, eine, alle);
         planbar = (await Dienst.PlanbareGruppenAsync()).Count > 0;
     }
 
