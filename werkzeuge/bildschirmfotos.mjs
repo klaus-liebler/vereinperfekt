@@ -219,6 +219,21 @@ const szenen = {
     const u = await seite('ute.hoffmann'); await geh(u, 'abrechnung/freigabe'); await foto(u, 'abrechnung-freigabe-verzicht-handy');
   },
 
+  // Belegungsmonitor, Helfen, Pflichtstunden, Vorlagen, Ferienimport, Probenplan
+  async planung() {
+    const m = await seite(null, PC); await geh(m, 'belegung/HEIM-DEMO'); await foto(m, 'belegungsmonitor', { fenster: true });
+    const j = await seite('jonas.brinkmann', PC); await geh(j, 'raeume'); await foto(j, 'raeume-belegungsmonitore');
+    await geh(j, 'veranstaltungen/vorlagen'); await j.getByRole('button', { name: /^Als Vorlage übernehmen/ }).first().click(); await j.getByText(/ist jetzt eine Vorlage/).waitFor(); await menue(j, /^Aktionen für /, 'Bearbeiten'); await ruhe(j, 500); await foto(j, 'checklistenvorlage-bearbeiten', { fenster: true });
+    await dialog(j).getByRole('button', { name: '+ Punkt' }).click(); await dialog(j).getByLabel('Was ist zu tun?').last().fill('Fundsachen einsammeln'); await dialog(j).getByRole('button', { name: 'Speichern' }).click(); await j.getByText(/Fassung 2/).first().waitFor();
+    const tag = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10).replaceAll('-', '');
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...[['Osterferien', 40, 54], ['Pfingstferien', 90, 97]].flatMap(([n, a, b]) => ['BEGIN:VEVENT', `UID:${n}@example.org`, `SUMMARY:${n}`, `DTSTART;VALUE=DATE:${tag(a)}`, `DTEND;VALUE=DATE:${tag(b)}`, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
+    await geh(j, 'training/ferien'); await knopf(j, 'Kalenderdatei hochladen'); await dialog(j).locator('input[type=file]').setInputFiles({ name: 'ferien.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) }); await ruhe(j, 500);
+    await dialog(j).locator('button[type=submit]').click(); await ruhe(j, 1200); await foto(j, 'ferien-vorschau'); await knopf(j, 'Auswahl übernehmen'); await j.getByText('Pfingstferien').first().waitFor();
+    const b = await seite('bernd.albers'); await geh(b, 'finanzen/pflichtstunden'); await foto(b, 'pflichtstunden-handy'); await b.getByRole('button', { name: /Regel/ }).first().click(); await ruhe(b, 400);
+    await dialog(b).getByLabel('Gilt für').selectOption({ label: 'Tischtennis' }); await ruhe(b, 400); await foto(b, 'pflichtstunden-regel-abteilung-handy', { fenster: true });
+    const c = await seite('jonas.brinkmann'); await geh(c, 'training'); const th = await c.locator('tr:has-text("Theatergruppe") a[href*="training/gruppe/"], li:has-text("Theatergruppe") a[href*="training/gruppe/"]').first().getAttribute('href'); await geh(c, th.replace('gruppe', 'besetzung')); await foto(c, 'probenplan-theater-handy');
+  },
+
   // Liste mitnehmen, Netz aus, erfassen, Netz an: wird von selbst nachgetragen
   async ohnenetz() {
     const s = await seite('lena.kemper'); await geh(s, 'training'); await klick(s, 'a[href*="training/termin/"]'); await klick(s, 'main a[href*="training/gruppe/"]');
