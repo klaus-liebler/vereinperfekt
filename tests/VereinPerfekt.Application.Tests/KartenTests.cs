@@ -371,6 +371,61 @@ public partial class KartenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await db.Q<Vorgang>().CountAsync(x => x.Art == "Einlass zurückgenommen", A)).ShouldBe(2);
     }
 
+    private async Task<VorverkaufDienst> VorverkaufAsync(PostgresDatenbank db, string? kennung)
+    {
+        Guid? person = kennung is null ? null : await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+        var (d, wer, zeit) = (await AlsAsync(db, kennung), new FesteAusfuehrung(person), new FesteZeit(Jetzt));
+        return new(db, wer, zeit, d.K, d.G, new(db, wer, zeit, new(db, wer, zeit)));
+    }
+
+    [Fact]
+    public async Task Vorverkaufsstelle_verkauft_bis_zum_Kontingent_und_rechnet_ab()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (id, _, _, preis) = await VerkaufAsync(db, "Fest Vorverkauf", kontingent: 20);
+        var (jonas, laden) = (await VorverkaufAsync(db, "jonas.brinkmann"), await VorverkaufAsync(db, null));
+        (await GrundcodeAsync(async () => await (await VorverkaufAsync(db, "anna.brinkmann")).AnlegenAsync(id, "Bäckerei Körner", 3, A))).ShouldNotBeEmpty();
+        var alt = (await jonas.AnlegenAsync(id, "Bäckerei Körner", 3, A)).Wert;
+        (await GrundcodeAsync(() => jonas.AnlegenAsync(id, "bäckerei körner", 3, A))).ShouldBe("STELLE_DOPPELT");
+        var stelle = (await jonas.ListeAsync(id, A)).Single();
+        var code = (await jonas.NeuerLinkAsync(stelle.Id, A)).Wert;
+        (await laden.AnsichtAsync(alt, A)).ShouldBeNull();
+
+        var karte = new Kartenwunsch(null, preis["Eintritt"]);
+        (await GrundcodeAsync(() => laden.VerkaufenAsync(code, [new(null, preis["Ehrengast"])], A))).ShouldBe("PREIS_UNBEKANNT");
+        (await GrundcodeAsync(() => laden.VerkaufenAsync(code, [karte, karte, karte, karte], A))).ShouldBe("KONTINGENT_LEER");
+        var erster = (await laden.VerkaufenAsync(code, [karte, karte], A)).Wert;
+        (await laden.PdfAsync(code, erster, A)).Length.ShouldBeGreaterThan(1000);
+        var zweiter = (await laden.VerkaufenAsync(code, [karte], A)).Wert;
+        var a = (await laden.AnsichtAsync(code, A))!;
+        (a.Frei, a.NichtAbgerechnetCent, a.Verkaeufe.Count).ShouldBe((0, 3000L, 2));
+        await laden.StornierenAsync(code, zweiter, A);
+        (await GrundcodeAsync(() => jonas.BeendenAsync(stelle.Id, A))).ShouldBe("NICHT_ABGERECHNET");
+
+        // Die Automatik gibt nichts frei, die Liste der Leitung zeigt den Stand.
+        var leitung = await AlsAsync(db, "jonas.brinkmann");
+        await leitung.G.AbgleichenAsync(A);
+        var zeile = (await leitung.K.BestellungenAsync(id, A)).Single();
+        (zeile.Name, zeile.NichtAbgerechnet, zeile.OffenCent).ShouldBe(("Bäckerei Körner", true, 0L));
+
+        await jonas.AbrechnenAsync(stelle.Id, false, A);
+        (await GrundcodeAsync(() => jonas.AbrechnenAsync(stelle.Id, false, A))).ShouldBe("NICHTS_ABZURECHNEN");
+        (await GrundcodeAsync(() => laden.StornierenAsync(code, erster, A))).ShouldBe("VERKAUF_UNBEKANNT");
+        a = (await laden.AnsichtAsync(code, A))!;
+        (a.NichtAbgerechnetCent, a.Rechnungen.Single().Forderung.OffenCent, a.Rechnungen[0].Ueberweisung is not null).ShouldBe((0L, 2000L, true));
+        (await jonas.ListeAsync(id, A)).Single().OffenCent.ShouldBe(2000);
+
+        // Danach sammelt die Stelle neu; bar abgerechnet ist gleich bezahlt.
+        await laden.VerkaufenAsync(code, [karte], A);
+        await jonas.AbrechnenAsync(stelle.Id, true, A);
+        (await laden.AnsichtAsync(code, A))!.Rechnungen.Count.ShouldBe(1);
+        var stand = (await leitung.K.AnsichtAsync(id, A)).Stand;
+        (stand.Ausgestellt, stand.EingenommenCent).ShouldBe((3, 1000L));
+        await jonas.BeendenAsync(stelle.Id, A);
+        (await laden.AnsichtAsync(code, A)).ShouldBeNull();
+    }
+
     [Fact]
     public async Task Absage_Duplikat_Preiswechsel_und_Loeschfrist()
     {

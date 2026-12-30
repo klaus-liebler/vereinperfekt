@@ -39,7 +39,7 @@ public static class Hauptmenue
         new("Geld", "Auslagen freigeben", "auslagen/freigabe", "haken", [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Abteilungsleitung]),
         new("Geld", "Sponsoren", "sponsoren", "hand", [.. Kasse, Rolle.Sponsoring]), new("Geld", "Spendenaktionen", "spendenaktionen", "hand", [.. Kasse, Rolle.Sponsoring]),
         new("Geld", "Fördermittel", "foerderung", "balken", [.. Kasse, Rolle.Sponsoring]),
-        new("Material", "Inventar", "inventar", "kiste"), new("Material", "Shop", "shop", "tasche"), new("Material", "Shop-Ausgabe", "shop/ausgabe", "tasche", [.. Leitung, Rolle.Shop]),
+        new("Material", "Inventar", "inventar", "kiste"), new("Material", "Shop", "shop", "tasche"), new("Material", "Shop-Ausgabe", "shop/ausgabe", "tasche", [.. Leitung, Rolle.Shop]), new("Material", "Teambestellungen", "shop/team", "tasche", [.. Leitung, .. Trainer, Rolle.Shop]),
         new("Material", "Fundbüro", "fundbuero", "lupe"),
         new("Verwaltung", "Postausgang", "postausgang", "brief", Leitung), new("Verwaltung", "Vereinsprofil", "verwaltung/vereinsprofil", "rad", Leitung),
         new("Verwaltung", "Website und Aushang", "verwaltung/einbettung", "monitor", Leitung), new("Verwaltung", "Zugänge", "verwaltung/zugaenge", "personen", Leitung),

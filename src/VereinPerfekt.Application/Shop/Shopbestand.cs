@@ -78,9 +78,10 @@ internal static class Shopbestand
     /// <param name="zuschussCent">Was der Verein auf jeden Posten zuzahlt, höchstens bis zum Preis.</param>
     /// <param name="heute">Tag der Bestellung.</param>
     /// <param name="abbruch">Abbruch.</param>
+    /// <param name="teambestellung">Aus welchem Vorschlag an ein Team die Posten stammen.</param>
     /// <returns>Was zu fordern ist und die Posten.</returns>
     public static async Task<(List<Forderungsposition> Positionen, List<Artikelposten> Posten)> ZuruecklegenAsync(Datenbank db, Vorgang vorgang, Bestellung b, IReadOnlyList<Warenwunsch> wuensche, bool mitgliederpreis, DateOnly heute,
-        CancellationToken abbruch, int zuschussCent = 0)
+        CancellationToken abbruch, int zuschussCent = 0, Guid? teambestellung = null)
     {
         if (wuensche.Count == 0 || wuensche.Any(w => w.Menge is < 1 or > 1000))
         {
@@ -128,7 +129,7 @@ internal static class Shopbestand
             var zeile = new Artikelposten
             {
                 Id = Ids.Neu(vorgang.Zeitpunkt.AddMilliseconds(i)), BestellungId = b.Id, ArtikelvarianteId = w.VarianteId, ArtikelpreisId = preis.Id, Menge = w.Menge, FuerPersonId = w.FuerPersonId, Aufdruck = druck, Rueckennummer = w.Rueckennummer,
-                ZuschussCent = (int)Math.Min(zuschussCent, (long)w.Menge * preis.BetragCent),
+                ZuschussCent = (int)Math.Min(zuschussCent, (long)w.Menge * preis.BetragCent), TeambestellungId = teambestellung,
             };
             zeile.AngelegtVon(vorgang);
             posten.Add((zeile, preis.BetragCent, a.Name));

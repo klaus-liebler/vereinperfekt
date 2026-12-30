@@ -219,7 +219,6 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         return NaechsteSchritte.Mit($"{(karten.Count == 1 ? "1 Karte ist" : $"{karten.Count} Karten sind")} storniert, die Plätze sind wieder frei. {meldung}", new Folgeschritt("Zur Abendkasse", $"{KartenDienst.Pfad(id)}/kasse", true));
     }
 
-    /// <summary>Tagesabschluss (FA-1504): gezählter Bestand der Barkasse gegen das Kassenbuch. Eine Differenz klärt die Kasse des Vereins.</summary>
     /// <summary>Nimmt einen irrtümlichen Einlass zurück, wenn das Gerät am Einlass es nicht mehr kann; die Karte gilt wieder.</summary>
     public async Task<NaechsteSchritte> EinlassZuruecknehmenAsync(Guid id, Guid karteId, CancellationToken abbruch = default)
     {
@@ -239,6 +238,7 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         return NaechsteSchritte.Mit("Der Einlass ist zurückgenommen, die Karte gilt wieder.", new Folgeschritt("Zum Kartenverkauf", $"/veranstaltungen/karten/{id}", true));
     }
 
+    /// <summary>Tagesabschluss (FA-1504): gezählter Bestand der Barkasse gegen das Kassenbuch. Eine Differenz klärt die Kasse des Vereins.</summary>
     public async Task<(long DifferenzCent, NaechsteSchritte Schritte)> AbschliessenAsync(Guid id, IReadOnlyDictionary<int, int> stuecke, CancellationToken abbruch = default)
     {
         var (k, _) = await ZurKasseAsync(id, abbruch);

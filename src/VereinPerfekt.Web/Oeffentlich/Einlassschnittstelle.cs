@@ -56,6 +56,8 @@ public static class Einlassschnittstelle
                 return Results.LocalRedirect($"~{Kartenpfad}/bestellung/{Uri.EscapeDataString(code)}");
             }
         }).AllowAnonymous();
+        app.MapGet("/vorverkauf/{code}/pdf/{verkauf:guid}", (string code, Guid verkauf, VorverkaufDienst dienst, HttpContext kontext) =>
+            TeilhabeDateien.AlsPersonAsync(kontext, null, async () => Results.File(await dienst.PdfAsync(code, verkauf, kontext.RequestAborted), "application/pdf"))).AllowAnonymous();
         app.MapGet("/veranstaltungen/karten/{id:guid}/pdf/{bestellung:guid}", (Guid id, Guid bestellung, AbendkasseDienst dienst, HttpContext kontext) =>
             TeilhabeDateien.AlsPersonAsync(kontext, null, async () => Results.File(await dienst.PdfAsync(id, bestellung, kontext.RequestAborted), "application/pdf"))).RequireAuthorization();
         return app;

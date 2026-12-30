@@ -8,6 +8,7 @@
 @using VereinPerfekt.Web.Components.Pages.Veranstaltungen
 @inject KartenDienst Dienst
 @inject AbendkasseDienst Kasse
+@inject VorverkaufDienst Vorverkauf
 @inject VereinPerfekt.Application.Repertoire.AuffuehrungsrechtDienst Rechte
 @inject TimeProvider Zeit
 @inject IConfiguration Konfiguration
@@ -85,7 +86,7 @@
                 <Spalte Titel="Karten" Wert="b => b.Karten.Count(k => !k.Ungueltig)" Zahl />
                 <Spalte Titel="Plätze" Wert="@(b => string.Join(", ", b.Karten.Where(k => !k.Ungueltig).Select(k => k.Platz)))" Filterbar="false" Breit />
                 <Spalte Titel="Zahlweg" Wert="b => Anzeige.Text(b.Zahlweg)" Filterbar Breit />
-                <Spalte Titel="Stand" Wert="@(b => b.ZuErstattenCent > 0 ? "zu erstatten" : b.OffenCent > 0 ? "noch nicht bezahlt" : "bezahlt")" Filterbar Vertraulich Context="b"><span class="status @(b.OffenCent > 0 || b.ZuErstattenCent > 0 ? "offen" : "ok")">@Bestellanzeige.Stand(b)</span></Spalte>
+                <Spalte Titel="Stand" Wert="@(b => b.ZuErstattenCent > 0 ? "zu erstatten" : b.OffenCent > 0 ? "noch nicht bezahlt" : b.NichtAbgerechnet ? "nicht abgerechnet" : "bezahlt")" Filterbar Vertraulich Context="b"><span class="status @(b.OffenCent > 0 || b.ZuErstattenCent > 0 || b.NichtAbgerechnet ? "offen" : "ok")">@Bestellanzeige.Stand(b)</span></Spalte>
                 <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="b">
                     <Aktionsmenue Beschriftung="@($"Aktionen für die Bestellung von {b.Name ?? "Verkauf vor Ort"}")">
                         <button type="button" @onclick="() => bestellung = b.Id">Ansehen und stornieren</button>
@@ -95,6 +96,8 @@
             </Spalten>
         </Datentabelle>
     </Abschnitt>
+
+    <Vorverkaufsblock Verkauf="Id" Stellen="stellen" Ausfuehren="TunAsync" />
 
     <Abschnitt Titel="Einlass mit dem Handy" Kennung="einlass" Hinweis="Wer am Einlass steht, öffnet diesen Link auf dem Handy, ohne Anmeldung. Er prüft Karten auch, wenn das Netz ausfällt. Ein neuer Link macht den alten ungültig.">
         <Aktionen>
@@ -126,6 +129,7 @@
 
     private Verkaufsansicht? a;
     private IReadOnlyList<Bestellzeile> bestellungen = [];
+    private IReadOnlyList<Stellenzeile> stellen = [];
     private Verkaufsauswahl auswahl = null!;
     private Guid? bestellung;
     private string? einlass;
@@ -143,7 +147,7 @@
 
         var neu = await Dienst.AnsichtAsync(Id);
         warnungen = await Rechte.FuerVeranstaltungAsync(neu.VeranstaltungId);
-        (bestellungen, auswahl, a) = (await Dienst.BestellungenAsync(Id), await Dienst.AuswahlAsync(), neu);
+        (bestellungen, stellen, auswahl, a) = (await Dienst.BestellungenAsync(Id), await Vorverkauf.ListeAsync(Id), await Dienst.AuswahlAsync(), neu);
     }
 
     private Task<bool> TunAsync(Func<Task<NaechsteSchritte>> aktion) => AusfuehrenAsync(async () => (await aktion()).Ohne($"veranstaltungen/karten/{Id}"));

@@ -33,7 +33,8 @@ public sealed record Verkaufsansicht(Guid Id, Guid VeranstaltungId, string Veran
 
 /// <param name="FreiAb">Wann die Plätze ohne Zahlung frei werden; leer, wenn bezahlt.</param>
 /// <param name="ZuErstattenCent">Gezahlt, aber ohne gültige Karte.</param>
-public sealed record Bestellzeile(Guid Id, string? Name, string? Mail, Zahlweg Zahlweg, DateTimeOffset Bestellt, IReadOnlyList<Kartenzeile> Karten, long OffenCent, DateTimeOffset? FreiAb, long ZuErstattenCent);
+/// <param name="NichtAbgerechnet">Von einer Vorverkaufsstelle verkauft, das Geld liegt noch dort.</param>
+public sealed record Bestellzeile(Guid Id, string? Name, string? Mail, Zahlweg Zahlweg, DateTimeOffset Bestellt, IReadOnlyList<Kartenzeile> Karten, long OffenCent, DateTimeOffset? FreiAb, long ZuErstattenCent, bool NichtAbgerechnet = false);
 
 /// <summary>Womit sich ein Verkauf einrichten lässt.</summary>
 public sealed record Verkaufsauswahl(IReadOnlyList<Saalplanzeile> Saalplaene, IReadOnlyList<Buchungskategorie> Kategorien, IReadOnlyList<Barkasse> Kassen);
@@ -281,7 +282,8 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             var wert = werte.GetValueOrDefault(b.Id);   // mit der Ware, die in derselben Forderung steht
             var wartet = !g.Gebunden && karten[b.Id].Any(x => !x.Ungueltig && x.Code is null);
             return new Bestellzeile(b.Id, b.Name, b.Mail, b.Zahlweg, b.AngelegtDurch.Zeitpunkt, [.. karten[b.Id]], Math.Max(0, wert - g.IstCent),
-                wartet ? Kartenregeln.FreiAb(b.Zahlweg, b.AngelegtDurch.Zeitpunkt, Kartenbestand.Beginn(k, v), k.AbholungMinuten, g.Laeuft) : null, Math.Max(0, g.IstCent - wert));
+                wartet ? Kartenregeln.FreiAb(b.Zahlweg, b.AngelegtDurch.Zeitpunkt, Kartenbestand.Beginn(k, v), k.AbholungMinuten, g.Laeuft) : null, Math.Max(0, g.IstCent - wert),
+                b.VorverkaufsstelleId is not null && !geld.ContainsKey(b.Id) && karten[b.Id].Any(x => x is { Ungueltig: false, BetragCent: > 0 }));
         }).Where(z => z.ZuErstattenCent > 0 || z.Karten.Any(x => !x.Ungueltig)).ToList();
     }
 

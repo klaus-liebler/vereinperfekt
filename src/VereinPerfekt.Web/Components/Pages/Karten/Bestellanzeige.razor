@@ -2,7 +2,7 @@
 @using VereinPerfekt.Domain.Finanzen
 
 @* Eine Bestellung für Leitung und Kasse, im Dialog: Karten drucken oder stornieren (UC-1506). *@
-<p><span class="status @(Bestellung.OffenCent > 0 || Bestellung.ZuErstattenCent > 0 ? "offen" : "ok")">@Stand()</span></p>
+<p><span class="status @(Bestellung.OffenCent > 0 || Bestellung.ZuErstattenCent > 0 || Bestellung.NichtAbgerechnet ? "offen" : "ok")">@Stand()</span></p>
 <p>Bestellt am @Vereinszeit.Lokal(Bestellung.Bestellt).ToString("dd.MM.yyyy, HH:mm") Uhr, Zahlweg: @Anzeige.Text(Bestellung.Zahlweg)
         @if (Bestellung.Mail is { } mail) { <br />@mail }
         @if (Bestellung.FreiAb is { } frei) { <br />@($"Ohne Zahlung frei ab {Vereinszeit.Lokal(frei):dd.MM.yyyy HH:mm} Uhr") }</p>
@@ -52,7 +52,7 @@
         if (an) { gewaehlt.Add(id); } else { gewaehlt.Remove(id); }
     }
 
-    public static string Stand(Bestellzeile b) => b.ZuErstattenCent > 0 ? $"{Geld.Text(b.ZuErstattenCent)} erstatten" : b.OffenCent > 0 ? $"{Geld.Text(b.OffenCent)} offen" : "bezahlt";
+    public static string Stand(Bestellzeile b) => b.ZuErstattenCent > 0 ? $"{Geld.Text(b.ZuErstattenCent)} erstatten" : b.OffenCent > 0 ? $"{Geld.Text(b.OffenCent)} offen" : b.NichtAbgerechnet ? "nicht abgerechnet" : "bezahlt";
 
     private string Stand() => Stand(Bestellung);
 

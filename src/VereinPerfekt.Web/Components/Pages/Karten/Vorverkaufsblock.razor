@@ -1,0 +1,95 @@
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Finanzen
+@inject VorverkaufDienst Dienst
+@inject IConfiguration Konfiguration
+
+@* Vorverkaufsstellen eines Kartenverkaufs (FA-2513); die Liste lädt die Seite. *@
+<Abschnitt Titel="Vorverkaufsstellen" Kennung="vorverkauf" Hinweis="Ein Laden verkauft Karten über einen eigenen Link, ohne Anmeldung. Die Karten gelten sofort; das Geld nimmt der Laden ein, bis Sie abrechnen.">
+    <Aktionen>
+        <Dialogfenster Knopf="Vorverkaufsstelle" Titel="Vorverkaufsstelle anlegen" Neu>
+            <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                <label>Name des Geschäfts <input maxlength="200" required @bind="name" placeholder="z. B. Buchhandlung am Markt" /></label>
+                <label>Höchstens so viele Karten <input type="number" min="1" max="10000" inputmode="numeric" class="schmal" required @bind="kontingent" /></label>
+                <p class="fussnote">Das ist nur eine Obergrenze; zurückgehalten werden keine Plätze.</p>
+                <button type="submit" class="knopf">Anlegen und Link erstellen</button>
+            </form>
+        </Dialogfenster>
+    </Aktionen>
+    <ChildContent>
+        @if (link is { } l)
+        {
+            var adresse = $"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/vorverkauf/{l.Code}";
+            <div class="flaeche">
+                <h3>Link für @l.Name</h3>
+                <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(adresse)" alt="@($"QR-Code zum Vorverkauf für {l.Name}")" width="200" height="200" /></p>
+                <p><a href="vorverkauf/@l.Code">@adresse</a></p>
+                <p class="fussnote">Der Link wird nur jetzt angezeigt. Bitte nur an das Geschäft geben.</p>
+            </div>
+        }
+        <Datentabelle Bezeichnung="Vorverkaufsstellen" Zeilen="Stellen" Schluessel="s => s.Id" Kennung="v" Ausgabename="Vorverkaufsstellen" Leer="Keine Vorverkaufsstelle.">
+            <Spalten>
+                <Spalte Titel="Geschäft" Wert="s => s.Name" Haupt />
+                <Spalte Titel="Verkauft" Wert="s => s.Verkauft" Text="@(s => $"{s.Verkauft} von {s.Kontingent}")" Zahl Filterbar="false" />
+                <Spalte Titel="Abzurechnen" Kennung="offen" Wert="s => s.NichtAbgerechnetCent / 100m" Text="s => Geld.Text(s.NichtAbgerechnetCent)" Zahl Filterbar="false" />
+                <Spalte Titel="Noch zu zahlen" Kennung="schuld" Wert="s => s.OffenCent / 100m" Text="s => Geld.Text(s.OffenCent)" Zahl Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {s.Name}")">
+                        @if (s.NichtAbgerechnetCent > 0)
+                        {
+                            <button type="button" data-coreperfect-ja="Abrechnen" data-coreperfect-rueckfrage="@($"{s.Name} bekommt {Geld.Text(s.NichtAbgerechnetCent)} zur Überweisung angezeigt, Ziel {VorverkaufDienst.ZahlungszielTage} Tage.")" @onclick="() => Ausfuehren(() => Dienst.AbrechnenAsync(s.Id, false))">Abrechnen, wird überwiesen</button>
+                            <button type="button" data-coreperfect-ja="Bar erhalten" data-coreperfect-rueckfrage="@($"{Geld.Text(s.NichtAbgerechnetCent)} von {s.Name} kommen in die Barkasse.")" @onclick="() => Ausfuehren(() => Dienst.AbrechnenAsync(s.Id, true))">Abrechnen, bar erhalten</button>
+                        }
+                        <button type="button" @onclick="() => (dialog, kontingent) = (s, s.Kontingent)">Obergrenze ändern</button>
+                        <button type="button" data-coreperfect-ja="Neuer Link" data-coreperfect-rueckfrage="Der bisherige Link gilt dann nicht mehr." @onclick="() => NeuerLinkAsync(s)">Neuer Link</button>
+                        <button type="button" data-coreperfect-ja="Beenden" data-coreperfect-rueckfrage="@($"{s.Name} kann dann nichts mehr verkaufen. Verkaufte Karten gelten weiter.")" @onclick="() => Ausfuehren(() => Dienst.BeendenAsync(s.Id))">Beenden</button>
+                    </Aktionsmenue>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </ChildContent>
+</Abschnitt>
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="d.Id" Titel="@($"Obergrenze für {d.Name}")" Offen Geschlossen="() => dialog = null">
+        <form class="formular" @onsubmit="AendernAsync" @onsubmit:preventDefault>
+            <label>Höchstens so viele Karten <input type="number" min="1" max="10000" inputmode="numeric" class="schmal" required @bind="kontingent" /></label>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private (string Name, string Code)? link;
+    private Stellenzeile? dialog;
+    private string? name;
+    private int kontingent = 50;
+
+    [Parameter, EditorRequired] public Guid Verkauf { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<Stellenzeile> Stellen { get; set; } = [];
+
+    /// <summary>Führt aus, zeigt Meldung oder Fehler und lädt neu; liefert, ob es geklappt hat.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Ausfuehren { get; set; } = null!;
+
+    private Task AnlegenAsync() => Ausfuehren(async () =>
+    {
+        var r = await Dienst.AnlegenAsync(Verkauf, name, kontingent);
+        (link, name) = ((name!.Trim(), r.Wert), null);
+        return r.Folgeschritte;
+    });
+
+    private Task NeuerLinkAsync(Stellenzeile s) => Ausfuehren(async () =>
+    {
+        var r = await Dienst.NeuerLinkAsync(s.Id);
+        link = (s.Name, r.Wert);
+        return r.Folgeschritte;
+    });
+
+    private async Task AendernAsync()
+    {
+        if (dialog is { } d && await Ausfuehren(() => Dienst.KontingentAsync(d.Id, kontingent)))
+        {
+            dialog = null;
+        }
+    }
+}

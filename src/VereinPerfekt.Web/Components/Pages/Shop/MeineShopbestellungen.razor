@@ -4,6 +4,7 @@
 @inherits Aktionsseite
 @using VereinPerfekt.Application.Shop
 @inject ShopkaufDienst Dienst
+@inject TeambestellungDienst Teams
 
 @* Bestellungen der angemeldeten Person (UC-2503). *@
 <PageTitle>Meine Bestellungen – VereinPerfekt</PageTitle>
@@ -11,8 +12,18 @@
 @if (Neu is not null && Schritte is null && Fehler is null) { <p class="naechste-schritte" role="status">Danke für Ihre Bestellung! Den Betrag finden Sie unter <a href="beitraege">Meine Beiträge</a>.</p> }
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
+@if (vorschlaege.Count > 0)
+{
+    <h2>Für Ihre Gruppen vorgeschlagen</h2>
+    @foreach (var v in vorschlaege)
+    {
+        <Teamvorschlagkarte @key="(v.Id, v.PersonId)" Vorschlag="v" Bestellen="(variante, aufdruck, nummer) => AusfuehrenAsync(() => Teams.BestaetigenAsync(v.Id, v.PersonId, variante, aufdruck, nummer))"
+                            KeinBedarf="keiner => AusfuehrenAsync(() => Teams.KeinBedarfAsync(v.Id, v.PersonId, keiner))" />
+    }
+}
 @if (liste is not null)
 {
+    @if (vorschlaege.Count > 0) { <h2>Bestellt</h2> }
     <Datentabelle Bezeichnung="Meine Bestellungen" Zeilen="liste" Schluessel="b => b.Id" Kennung="t" Leer="Sie haben noch nichts bestellt." Panel="Bestellung">
         <Spalten>
             <Spalte Titel="Bestellt" Wert="b => Vereinszeit.Lokal(b.Bestellt)" />
@@ -24,6 +35,7 @@
 
 @code {
     private IReadOnlyList<Meinebestellung>? liste;
+    private IReadOnlyList<Teamvorschlag> vorschlaege = [];
 
     [SupplyParameterFromQuery(Name = "neu")] public string? Neu { get; set; }
 
@@ -36,5 +48,5 @@
             @if (b.Abbestellen.Erlaubt) { <button type="button" class="leise" @onclick="() => AusfuehrenAsync(() => Dienst.AbbestellenAsync(b.Id))">Abbestellen</button> }
         </text>;
 
-    protected override async Task LadenAsync() => liste = await Dienst.MeineAsync();
+    protected override async Task LadenAsync() => (liste, vorschlaege) = (await Dienst.MeineAsync(), await Teams.VorschlaegeAsync());
 }

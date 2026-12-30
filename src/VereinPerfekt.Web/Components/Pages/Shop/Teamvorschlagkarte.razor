@@ -1,0 +1,46 @@
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+
+@* Ein Vorschlag für ein Familienmitglied: Größe wählen und verbindlich bestellen, oder nichts brauchen (UC-2505). *@
+<section class="flaeche" aria-label="@($"{Vorschlag.Artikel} für {Vorschlag.Name}")">
+    <h3>@Vorschlag.Artikel für @Vorschlag.Name</h3>
+    <p>Gemeinsame Bestellung für @Vorschlag.Gruppe. Bitte bis zum @Vorschlag.Frist.ToString("dd.MM.yyyy") antworten.</p>
+    @if (Vorschlag.Text is { } hinweis) { <p class="umbruch">@hinweis</p> }
+    @if (Vorschlag.Beschreibung is { } text) { <details><summary>Beschreibung und Größen</summary><p class="umbruch">@text</p></details> }
+    @if (Vorschlag.KeinBedarf)
+    {
+        <p>Sie haben angegeben, dass nichts gebraucht wird. <button type="button" class="leise" @onclick="() => KeinBedarf(false)">Doch bestellen</button></p>
+    }
+    else if (Vorschlag.Preise.Count == 0)
+    {
+        <p class="hinweis">Gerade ist keine Größe lieferbar.</p>
+    }
+    else
+    {
+        <form class="formular" @onsubmit="() => Bestellen(variante ?? default, aufdruck, nummer)" @onsubmit:preventDefault>
+            <label>Größe <select required @bind="variante"><option value="">bitte wählen</option>@foreach (var (id, name, cent) in Vorschlag.Preise) { <option value="@id">@name, @Geld.Text(cent)</option> }</select></label>
+            @if (Vorschlag.ZuschussCent > 0) { <p class="fussnote">Im Preis ist ein Zuschuss des Vereins von bis zu @Geld.Text(Vorschlag.ZuschussCent) schon abgezogen.</p> }
+            @if (Vorschlag.Aufdruck)
+            {
+                <label>Name auf dem Rücken (freiwillig) <input maxlength="20" @bind="aufdruck" /></label>
+                <label>Rückennummer (freiwillig) <input type="number" min="0" max="999" inputmode="numeric" class="schmal" @bind="nummer" /></label>
+            }
+            <div class="knopfreihe">
+                <button type="submit" class="knopf">@(Vorschlag.Preise.FirstOrDefault(p => p.VarianteId == variante) is { Name: not null } p ? p.Cent == 0 ? "Kostenlos bestellen" : $"Zahlungspflichtig bestellen: {Geld.Text(p.Cent)}" : "Zahlungspflichtig bestellen")</button>
+                <button type="button" class="leise" @onclick="() => KeinBedarf(true)">Wir brauchen nichts</button>
+            </div>
+        </form>
+    }
+</section>
+
+@code {
+    private Guid? variante;
+    private string? aufdruck;
+    private int? nummer;
+
+    [Parameter, EditorRequired] public Teamvorschlag Vorschlag { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Func<Guid, string?, int?, Task> Bestellen { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Func<bool, Task> KeinBedarf { get; set; } = null!;
+}

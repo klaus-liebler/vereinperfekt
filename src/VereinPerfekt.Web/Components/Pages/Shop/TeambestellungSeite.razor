@@ -1,0 +1,106 @@
+@page "/shop/team/{Id:guid}"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Shop
+@using VereinPerfekt.Domain.Finanzen
+@inject TeambestellungDienst Dienst
+
+@* Stand einer Teambestellung; Zuschüsse sieht nur, wer den Shop führt (UC-2505, Q-26). *@
+<PageTitle>@(a is null ? "Teambestellung" : $"{a.Artikel}, {a.Gruppe}") – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(a?.Artikel ?? "Teambestellung")" Unterzeile="@(a is null ? null : $"{a.Gruppe} · Antwort bis {a.Frist:dd.MM.yyyy}")" Zurueck="shop/team" ZurueckText="Teambestellungen">
+    @if (a is { } x && !weg)
+    {
+        <button type="button" class="leise" data-coreperfect-ja="Zurückziehen" data-coreperfect-rueckfrage="Die Familien können dann nicht mehr bestätigen. Schon Bestelltes bleibt bestellt." @onclick="ZurueckziehenAsync">Zurückziehen</button>
+        <Dialogfenster Knopf="Ändern" BeimOeffnen="() => (frist, text) = (x.Frist, x.Text)">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AendernAsync(Id, frist, text))" @onsubmit:preventDefault>
+                <label>Antwort bis <input type="date" required @bind="frist" /></label>
+                <label>Hinweis (freiwillig) <textarea rows="3" maxlength="1000" @bind="text"></textarea></label>
+                <button type="submit" class="knopf">Speichern</button>
+            </form>
+        </Dialogfenster>
+        @if (x.Zuschuss.Erlaubt)
+        {
+            <Dialogfenster Knopf="Zuschuss festlegen" Titel="Zuschuss für das ganze Team" BeimOeffnen="() => euro = (x.ZuschussCent ?? 0) / 100m">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuschussAsync(Id, null, (int)Cent(euro)))" @onsubmit:preventDefault>
+                    <label>Zuschuss je Stück (Euro) <input type="number" min="0" max="10000" step="0.01" inputmode="decimal" class="schmal" required @bind="euro" /></label>
+                    <p class="fussnote">Den Preis nach Zuschuss sieht nur die jeweilige Familie, die Leitung der Gruppe nicht.</p>
+                    <button type="submit" class="knopf">Speichern</button>
+                </form>
+            </Dialogfenster>
+        }
+        @if (!x.Vorbei && Offen > 0) { <button type="button" data-coreperfect-ja="Erinnern" data-coreperfect-rueckfrage="@($"{Offen} {(Offen == 1 ? "Antwort fehlt" : "Antworten fehlen")}. Nur diese Familien bekommen eine Nachricht.")" @onclick="() => AusfuehrenAsync(() => Dienst.ErinnernAsync(Id))">An fehlende Antworten erinnern</button> }
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (a is { } t && !weg)
+{
+    @if (t.Vorbei) { <p class="hinweis">Die Frist ist vorbei. Unter „Ändern“ lässt sie sich verlängern.</p> }
+    @if (t.Text is { } hinweis) { <p class="umbruch">@hinweis</p> }
+    var ziel = $"shop/team/{Id}#antworten";
+    <div class="kennzahlen">
+        <Kennzahl Name="Bestellt" Wert="@($"{t.Kinder.Count(k => k.Stand == Teamstand.Bestellt)}")" Zusatz="@($"von {t.Kinder.Count}")" Ziel="@ziel" />
+        <Kennzahl Name="Braucht nichts" Wert="@($"{t.Kinder.Count(k => k.Stand == Teamstand.KeinBedarf)}")" Ziel="@ziel" />
+        <Kennzahl Name="Fehlt noch" Wert="@($"{Offen}")" Ziel="@ziel" />
+    </div>
+    <Abschnitt Titel="Antworten" Kennung="antworten">
+    <Datentabelle Bezeichnung="Antworten" Zeilen="t.Kinder" Schluessel="k => k.PersonId" Kennung="k" Ausgabename="Teambestellung" Leer="Zu dieser Gruppe gehört gerade niemand.">
+        <Spalten>
+            <Spalte Titel="Name" Wert="k => k.Name" Haupt Vertraulich />
+            <Spalte Titel="Stand" Wert="k => Anzeige.Text(k.Stand)" Filterbar Context="k"><span class="status @(k.Stand == Teamstand.Offen ? "offen" : "ok")">@Anzeige.Text(k.Stand)</span></Spalte>
+            <Spalte Titel="Bestellt" Kennung="ware" Wert="k => k.Ware" Filterbar="false" />
+            @if (t.Zuschuss.Erlaubt)
+            {
+                <Spalte Titel="Zuschuss" Wert="k => (k.ZuschussCent ?? 0) / 100m" Text="@(k => $"{Geld.Text(k.ZuschussCent ?? 0)}{(k.Eigener ? " (eigener)" : "")}")" Zahl Filterbar="false" />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="k">
+                    @if (k.Stand != Teamstand.Bestellt)
+                    {
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {k.Name}")">
+                            <button type="button" @onclick="() => (kind, euro) = (k, (k.ZuschussCent ?? 0) / 100m)">Eigener Zuschuss</button>
+                            @if (k.Eigener) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.ZuschussAsync(Id, k.PersonId, null))">Wieder wie das Team</button> }
+                        </Aktionsmenue>
+                    }
+                </Spalte>
+            }
+        </Spalten>
+    </Datentabelle>
+    </Abschnitt>
+}
+@if (kind is { } g)
+{
+    <Dialogfenster @key="g.PersonId" Titel="@($"Zuschuss für {g.Name}")" Offen Geschlossen="() => kind = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZuschussAsync(Id, g.PersonId, (int)Cent(euro)))" @onsubmit:preventDefault>
+            <label>Zuschuss (Euro) <input type="number" min="0" max="10000" step="0.01" inputmode="decimal" class="schmal" required @bind="euro" /></label>
+            <p class="fussnote">Das sehen nur die Familie und wer den Shop führt. Den Grund bitte nicht hier notieren.</p>
+            <button type="submit" class="knopf">Speichern</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private Teamansicht? a;
+    private Teamkind? kind;
+    private DateOnly frist;
+    private string? text;
+    private decimal? euro;
+    private bool weg;
+
+    [Parameter] public Guid Id { get; set; }
+
+    private int Offen => a?.Kinder.Count(k => k.Stand == Teamstand.Offen) ?? 0;
+
+    protected override async Task LadenAsync()
+    {
+        if (!weg)
+        {
+            (a, kind) = (await Dienst.AnsichtAsync(Id), null);
+        }
+    }
+
+    private async Task ZurueckziehenAsync()
+    {
+        weg = true;
+        weg = await AusfuehrenAsync(() => Dienst.ZurueckziehenAsync(Id));
+    }
+}

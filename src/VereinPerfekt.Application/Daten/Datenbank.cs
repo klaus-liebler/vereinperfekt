@@ -324,7 +324,7 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Identitaet.Zugangslink>().ToTable(t => t.HasCheckConstraint("Zugangslink_Bezug",
             """
-            num_nonnulls("PersonId", "TurnierId", "BestellungId", "KartenverkaufId") = CASE WHEN "Art" = 'Belegung' THEN 0 ELSE 1 END AND ("RaumId" IS NULL OR "Art" = 'Belegung') AND ("Art" IN ('Kalender', 'Antwort', 'Helfen')) = ("PersonId" IS NOT NULL) AND ("Art" = 'Helfen') = ("VeranstaltungId" IS NOT NULL) AND ("Art" = 'Bestellung') = ("BestellungId" IS NOT NULL) AND ("Art" = 'Einlass') = ("KartenverkaufId" IS NOT NULL)
+            num_nonnulls("PersonId", "TurnierId", "BestellungId", "KartenverkaufId", "VorverkaufsstelleId") = CASE WHEN "Art" = 'Belegung' THEN 0 ELSE 1 END AND ("RaumId" IS NULL OR "Art" = 'Belegung') AND ("Art" IN ('Kalender', 'Antwort', 'Helfen')) = ("PersonId" IS NOT NULL) AND ("Art" = 'Helfen') = ("VeranstaltungId" IS NOT NULL) AND ("Art" = 'Bestellung') = ("BestellungId" IS NOT NULL) AND ("Art" = 'Einlass') = ("KartenverkaufId" IS NOT NULL) AND ("Art" = 'Vorverkauf') = ("VorverkaufsstelleId" IS NOT NULL)
             AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
             AND ("Art" IN ('Antwort', 'Helfen') OR ("Art" IN ('Feld', 'Regie', 'Belegung') AND "BeendetDurchId" IS NULL) = ("CodeGeschuetzt" IS NOT NULL))
             AND ("Art" = 'Antwort') = ("EinladungId" IS NOT NULL) AND ("Art" = 'Antwort') = ("FuerPersonId" IS NOT NULL)
@@ -462,6 +462,11 @@ public abstract class Datenbank(DbContextOptions optionen)
             "(\"Code\" IS NULL) = (\"AusgestelltDurchId\" IS NULL) AND (\"EntwertetDurchId\" IS NULL OR \"AusgestelltDurchId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Bestellung>().ToTable(t => t.HasCheckConstraint("Bestellung_Wer", "\"PersonId\" IS NULL OR num_nonnulls(\"Name\", \"Mail\", \"Telefon\") = 0"));
         builder.Entity<Domain.Finanzen.Bestellung>().ToTable(t => t.HasCheckConstraint("Bestellung_Anschrift", "num_nonnulls(\"Strasse\", \"Postleitzahl\", \"Ort\") IN (0, 3)"));
+        builder.Entity<Domain.Karten.Vorverkaufsstelle>().HasIndex(s => new { s.KartenverkaufId, s.OrganisationId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Karten.Vorverkaufsstelle>().ToTable(t => t.HasCheckConstraint("Vorverkaufsstelle_Kontingent", "\"Kontingent\" > 0"));
+        builder.Entity<Domain.Shop.Teamangabe>().HasIndex(a => new { a.TeambestellungId, a.PersonId }).IsUnique();
+        builder.Entity<Domain.Shop.Teambestellung>().ToTable(t => t.HasCheckConstraint("Teambestellung_Zuschuss", "\"ZuschussCent\" >= 0"));
+        builder.Entity<Domain.Shop.Teamangabe>().ToTable(t => t.HasCheckConstraint("Teamangabe_Inhalt", "\"ZuschussCent\" IS NULL OR \"ZuschussCent\" >= 0"));
         builder.Entity<Domain.Shop.Artikel>().HasIndex(a => a.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Shop.Artikel>().ToTable(t => t.HasCheckConstraint("Artikel_Sammelbestellung",
             "(\"Mindestmenge\" IS NULL OR (\"Mindestmenge\" > 0 AND \"BestellungBis\" IS NOT NULL)) AND (\"EingetroffenDurchId\" IS NULL OR \"BestellungBis\" IS NOT NULL) AND NOT (\"Gutschein\" AND (\"BestellungBis\" IS NOT NULL OR \"Aufdruck\"))"));

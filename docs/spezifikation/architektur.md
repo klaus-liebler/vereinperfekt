@@ -178,6 +178,10 @@ Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stamm
 **Gutscheine und gemeinsamer Warenkorb** (FA-1506, FA-1507, 30.12.2026): Einlösen ist eine `Zahlung` mit Art „Gutschein“ und `GutscheinId`; der Restwert ist Nennwert ohne diese Zahlungen und steht nirgends.
 Eine `Bestellung` kann Karten und Ware tragen, eine Forderung beides. Deshalb rechnen Karten und Shop ihren Geldstand über die Forderungen ihrer Posten (`Bestellgeld`), und `Geldfluss` verteilt eine Zahlung
 anteilig auf die Positionen; Gutscheinzahlungen zählen dort nicht, sonst stünde dieselbe Einnahme zweimal. `Gutschein.NennwertCent` bleibt trotz Artikelpreis gespeichert, weil verschenkte keinen Preis haben.
+
+**Teambestellung und Vorverkauf** (UC-2505, FA-2513, 30.12.2026): `Teambestellung` ist nur der Vorschlag; bestellt wird ein normaler `Artikelposten` mit `TeambestellungId`. „Fehlt noch“ ist, wer ohne Posten und ohne `Teamangabe` ist.
+`Teamangabe` hält nur Abweichungen einer Person (eigener Zuschuss, kein Bedarf). Verkäufe einer `Vorverkaufsstelle` sammelt eine `Bestellung` ohne Forderung; die Abrechnung legt die Forderung an, der nächste Verkauf beginnt eine neue
+Bestellung. Eine Tabelle für Abrechnungen braucht es deshalb nicht. Ein Verkauf ist der `Vorgang`, der die Karten angelegt hat.
 Anschrift und Name stehen an der `Bestellung`, bis die Frist sie löscht; die drei Felder der Anschrift sind alle gesetzt oder alle leer (Prüfbedingung).
 
 

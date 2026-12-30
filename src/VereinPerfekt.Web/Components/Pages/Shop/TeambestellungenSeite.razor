@@ -1,0 +1,63 @@
+@page "/shop/team"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Shop
+@inject TeambestellungDienst Dienst
+@inject TimeProvider Uhr
+
+@* Teambestellungen: der Gruppe einen Artikel vorschlagen (UC-2505). *@
+<PageTitle>Teambestellungen – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Teambestellungen" Unterzeile="Vereinsshop" Zurueck="shop" ZurueckText="Shop">
+    @if (wahl is { Gruppen.Count: > 0, Artikel.Count: > 0 } w)
+    {
+        <Dialogfenster Knopf="Artikel vorschlagen" Titel="Artikel für eine Gruppe vorschlagen" Neu>
+            <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
+                <label>Gruppe <select required @bind="gruppe"><option value="">bitte wählen</option>@foreach (var (id, name) in w.Gruppen) { <option value="@id">@name</option> }</select></label>
+                <label>Artikel <select required @bind="artikel"><option value="">bitte wählen</option>@foreach (var a in w.Artikel) { <option value="@a.Id">@a.Name@(a.BestellungBis is { } b ? $", bestellbar bis {b:dd.MM.yyyy}" : "")</option> }</select></label>
+                <label>Antwort bis <input type="date" required @bind="frist" /></label>
+                <label>Hinweis (freiwillig) <textarea rows="3" maxlength="1000" @bind="text" placeholder="z. B. Bitte eine Nummer größer wählen."></textarea></label>
+                <p>Eltern und Volljährige bekommen eine Nachricht, wählen die Größe selbst und bestätigen. Bis dahin ist nichts bestellt.</p>
+                <button type="submit" class="knopf">Vorschlagen und Nachricht senden</button>
+            </form>
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is { } l && wahl is not null)
+{
+    @if (wahl.Gruppen.Count == 0) { <p class="hinweis">Teambestellungen legen die Leitung einer Gruppe und die Shopverwaltung an.</p> }
+    else if (wahl.Artikel.Count == 0) { <p class="hinweis">Im Shop steht gerade kein Artikel, der sich für ein Team bestellen lässt.</p> }
+    <Datentabelle Bezeichnung="Teambestellungen" Zeilen="l" Schluessel="t => t.Id" Kennung="t" Ausgabename="Teambestellungen" Leer="Noch keine Teambestellung.">
+        <Spalten>
+            <Spalte Titel="Artikel" Wert="t => t.Artikel" Haupt Context="t"><a href="shop/team/@t.Id">@t.Artikel</a></Spalte>
+            <Spalte Titel="Gruppe" Wert="t => t.Gruppe" Filterbar />
+            <Spalte Titel="Antwort bis" Kennung="frist" Wert="t => t.Frist" />
+            <Spalte Titel="Bestellt" Wert="t => t.Bestellt" Zahl Filterbar="false" />
+            <Spalte Titel="Braucht nichts" Kennung="nichts" Wert="t => t.KeinBedarf" Zahl Filterbar="false" Breit />
+            <Spalte Titel="Fehlt noch" Kennung="offen" Wert="t => t.Offen" Zahl Filterbar="false" />
+        </Spalten>
+    </Datentabelle>
+}
+
+@code {
+    private IReadOnlyList<Teamzeile>? liste;
+    private Teamauswahl? wahl;
+    private Guid? gruppe, artikel;
+    private DateOnly frist;
+    private string? text;
+
+    protected override async Task LadenAsync()
+    {
+        (liste, wahl) = (await Dienst.ListeAsync(), await Dienst.AuswahlAsync());
+        frist = frist == default ? Vereinszeit.Heute(Uhr).AddDays(14) : frist;
+    }
+
+    private Task AnlegenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Dienst.AnlegenAsync(gruppe ?? default, artikel ?? default, frist, text);
+        (gruppe, artikel, text) = (null, null, null);
+        return r.Folgeschritte;
+    });
+}

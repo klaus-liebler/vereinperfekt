@@ -1,0 +1,129 @@
+@page "/vorverkauf/{Code}"
+@layout LeeresLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@using System.Globalization
+@using VereinPerfekt.Application.Karten
+@using VereinPerfekt.Domain.Finanzen
+@using VereinPerfekt.Domain.Karten
+@inject VorverkaufDienst Dienst
+
+@* Vorverkaufsstelle: ein Laden verkauft über seinen Link, ohne Anmeldung (FA-2513). *@
+<PageTitle>Vorverkauf @v?.Name</PageTitle>
+<HeadContent><meta name="referrer" content="no-referrer" /><meta name="robots" content="noindex" /></HeadContent>
+@if (geladen && v is null)
+{
+    <h1>Vorverkauf</h1>
+    <p class="hinweis" role="alert">Dieser Link gilt nicht (mehr). Bitte fragen Sie beim Verein nach dem neuen.</p>
+}
+else if (v is { } a)
+{
+    <h1>@a.Name<small>Vorverkauf @a.Stelle</small></h1>
+    <p class="einleitung">@a.Datum.ToString("dddd, d. MMMM yyyy", Kultur), @a.Beginn.ToString("HH:mm") Uhr<br />@a.Ort · @a.Verein</p>
+    <FehlerHinweis Fehler="fehler" />
+    @if (meldung is not null) { <p class="naechste-schritte" role="status" data-coreperfect-erfolg="@meldung">@meldung</p> }
+    @if (zuletzt is { } id)
+    {
+        <p class="knopfreihe">
+            <a class="knopf gross" href="@Pdf(id)" target="_blank" rel="noopener">Karten drucken</a>
+            <button type="button" @onclick="() => (zuletzt, meldung) = (null, null)">Nächster Verkauf</button>
+        </p>
+    }
+    else if (!a.Offen.Erlaubt)
+    {
+        <p class="hinweis">@a.Offen.Erklaerung</p>
+    }
+    else if (a.Frei == 0)
+    {
+        <p class="hinweis">Gerade ist keine Karte für Sie frei. Bitte beim Verein nach mehr fragen.</p>
+    }
+    else
+    {
+        <h2>Karten verkaufen</h2>
+        <p>Sie können noch @a.Frei @(a.Frei == 1 ? "Karte" : "Karten") verkaufen.</p>
+        <Kartenwahl @key="runde" Plan="a.Plan" Belegt="a.Belegt" Preise="a.Preise" Hoechstens="Math.Min(Kartenregeln.HoechstensJeBestellung, a.Frei)" Geaendert="x => (karten, cent) = x" />
+        @if (karten.Count > 0)
+        {
+            <p><button type="button" class="knopf gross" disabled="@laeuft" @onclick="VerkaufenAsync">@(cent == 0 ? "Kostenlos ausgeben" : $"{Geld.Text(cent)} kassiert, verkaufen")</button></p>
+        }
+        @if (a.Barrierefreiheit is { } frei) { <p class="fussnote umbruch">Barrierefreiheit: @frei</p> }
+    }
+
+    <h2>Verkauft und noch nicht abgerechnet: @Geld.Text(a.NichtAbgerechnetCent)</h2>
+    @if (a.Verkaeufe.Count == 0) { <p>Seit der letzten Abrechnung noch nichts.</p> }
+    <ul class="fundliste">
+        @foreach (var x in a.Verkaeufe)
+        {
+            var wann = Vereinszeit.Lokal(x.Wann).ToString("dd.MM. HH:mm");
+            <li @key="x.Id">
+                <p><strong>@wann Uhr, @Geld.Text(x.Cent)</strong><br />@string.Join("; ", x.Karten.Select(k => $"{k.Platz}, {k.Art}"))</p>
+                <p class="knopfreihe">
+                    <a href="@Pdf(x.Id)" target="_blank" rel="noopener" aria-label="@($"Karten von {wann} Uhr drucken")">Drucken</a>
+                    @if (x.Stornieren.Erlaubt)
+                    {
+                        <button type="button" class="leise" aria-label="@($"Verkauf von {wann} Uhr stornieren")" data-coreperfect-ja="Stornieren" data-coreperfect-rueckfrage="@($"Die Karten gelten dann nicht mehr. Bitte {Geld.Text(x.Cent)} zurückgeben und die Ausdrucke einbehalten.")" @onclick="() => StornierenAsync(x.Id)">Stornieren</button>
+                    }
+                </p>
+            </li>
+        }
+    </ul>
+    @if (a.Rechnungen.Count > 0)
+    {
+        <h2>An den Verein zu zahlen</h2>
+        @foreach (var (f, u) in a.Rechnungen)
+        {
+            if (u is not null) { <Ueberweisungsblock @key="f.Nummer" Angaben="u" BetragCent="f.OffenCent" /> }
+            else { <p @key="f.Nummer">@Geld.Text(f.OffenCent), bitte beim Verein nach der Bankverbindung fragen.</p> }
+        }
+    }
+    <p class="fussnote">Der Link gehört Ihrem Geschäft. Bitte geben Sie ihn nicht weiter. Namen von Käuferinnen und Käufern erfassen wir nicht.</p>
+}
+
+@code {
+    private static readonly CultureInfo Kultur = CultureInfo.GetCultureInfo("de-DE");
+
+    private Vorverkauf? v;
+    private IReadOnlyList<Kartenwunsch> karten = [];
+    private FachlicherFehler? fehler;
+    private string? meldung;
+    private Guid? zuletzt;
+    private long cent;
+    private int runde;
+    private bool geladen, laeuft;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    protected override async Task OnInitializedAsync() => (v, geladen) = (await Dienst.AnsichtAsync(Code), true);
+
+    private string Pdf(Guid verkauf) => $"vorverkauf/{Uri.EscapeDataString(Code)}/pdf/{verkauf}";
+
+    private Task VerkaufenAsync() => TunAsync(async () =>
+    {
+        var r = await Dienst.VerkaufenAsync(Code, karten);
+        (zuletzt, meldung) = (r.Wert, r.Folgeschritte.Meldung);
+    });
+
+    private Task StornierenAsync(Guid id) => TunAsync(async () => (meldung, zuletzt) = ((await Dienst.StornierenAsync(Code, id)).Meldung, null));
+
+    private async Task TunAsync(Func<Task> aktion)
+    {
+        if (laeuft)
+        {
+            return;
+        }
+
+        (laeuft, fehler, meldung) = (true, null, null);
+        try
+        {
+            await aktion();
+            (karten, cent) = ([], 0);
+            runde++;
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f;
+        }
+
+        (v, laeuft) = (await Dienst.AnsichtAsync(Code), false);
+    }
+}

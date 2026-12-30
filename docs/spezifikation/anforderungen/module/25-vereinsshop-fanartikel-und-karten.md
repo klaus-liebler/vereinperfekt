@@ -64,5 +64,13 @@ Seit 30.12.2026 außerdem:
 - **Preise** (FA-2501): Kinderpreis (unter 18; bei Mitgliedern nach dem Geburtsdatum, sonst nach Angabe) und Staffel ab Stückzahl je Artikel; es gilt immer der günstigste passende Preis.
 - **Marge** (FA-2514): Einkaufspreis beim Wareneingang; der Absatz zeigt Umsatz ohne den durchschnittlichen Einkauf, ohne Angabe „unbekannt“.
 
-Offen: Startplätze und Spenden im Warenkorb (FA-2502); Teambestellung durch Trainer/innen und Zuschuss je Team (UC-2505, FA-2511: bis dahin bestellen Eltern selbst); Vorverkaufsstellen (FA-2513);
+**Teambestellung** (UC-2505, FA-2511, 30.12.2026, `/shop/team`): Die Leitung einer Gruppe oder der Shop schlägt einen Artikel mit Antwortfrist vor. Eltern und Volljährige bekommen Post, wählen Größe und Aufdruck unter
+„Meine Bestellungen“ selbst und bestellen verbindlich, oder sagen „Wir brauchen nichts“. Niemand bestellt für andere. Der Stand je Person steht auf der Seite, erinnert wird höchstens einmal am Tag und nur, wer fehlt.
+Den Zuschuss je Stück (Team oder einzelne Person) legt nur der Shop fest; die Leitung der Gruppe sieht ihn nicht, auch nicht in der Post (Q-26). Er gilt für alles, was danach bestätigt wird, höchstens bis zum Preis.
+
+**Vorverkaufsstellen** (FA-2513, 30.12.2026, öffentlich `/vorverkauf/{code}`): Ein Geschäft verkauft über einen eigenen Link, solange der Verkauf offen ist. Das Kontingent ist nur eine Obergrenze, Plätze werden nicht zurückgehalten.
+Karten gelten sofort. Stornieren kann die Stelle bis zur Abrechnung. Die Leitung rechnet ab, wann sie will: Alles seit der letzten Abrechnung wird eine Forderung, zur Überweisung in 14 Tagen oder gleich bar in die Kasse.
+Namen der Gäste erfasst die Stelle nicht; bei einer Absage erreicht sie der Verein deshalb nur über Aushang und Website. Provisionen gibt es nicht (⚑ Umsatz und Provision steuerlich prüfen, sobald ein Verein eine zahlt).
+
+Offen: Startplätze und Spenden im Warenkorb (FA-2502);
 Umsatzsteuer, Widerruf und TSE ⚑ (FA-2508, FA-2509).

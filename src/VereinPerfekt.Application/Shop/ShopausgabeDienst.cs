@@ -234,7 +234,7 @@ public sealed class ShopausgabeDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 
         var vorgang = db.NeuerVorgang("Ware umgetauscht", ausfuehrung, zeit);
         alt.BeendetVon(vorgang);
-        var neu = new Artikelposten { BestellungId = bestellungId, ArtikelvarianteId = neueVarianteId, ArtikelpreisId = preis.Id, Menge = alt.Menge, FuerPersonId = alt.FuerPersonId, ZuschussCent = alt.ZuschussCent };
+        var neu = new Artikelposten { BestellungId = bestellungId, ArtikelvarianteId = neueVarianteId, ArtikelpreisId = preis.Id, Menge = alt.Menge, FuerPersonId = alt.FuerPersonId, ZuschussCent = alt.ZuschussCent, TeambestellungId = alt.TeambestellungId };
         neu.AngelegtVon(vorgang);
         if (alt.AusgegebenDurchId is not null)
         {

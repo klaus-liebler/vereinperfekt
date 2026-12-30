@@ -100,6 +100,21 @@ public class Kartenverkauf : BeendbarerArbeitsdatensatz
     public string? Text { get; set; }
 }
 
+/// <summary>
+/// Laden, der Karten eines Verkaufs für den Verein verkauft (FA-2513), über einen eigenen Link ohne Konto. Was dort verkauft und noch nicht abgerechnet
+/// ist, steht in einer <c>Bestellung</c> ohne Forderung; die Abrechnung fordert sie als Ganzes von der Stelle. Beendet = verkauft nicht mehr.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Vorverkaufsstelle : BeendbarerArbeitsdatensatz
+{
+    public Guid KartenverkaufId { get; set; }
+
+    public Guid OrganisationId { get; set; }
+
+    /// <summary>So viele Karten darf die Stelle höchstens verkaufen. Es wird nichts zurückgehalten.</summary>
+    public int Kontingent { get; set; }
+}
+
 public enum Kartenart
 {
     [Description("Normalpreis")]

@@ -81,7 +81,7 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     }
 
     /// <summary>Volljährige Mitglieder für sich, Eltern mit Befugnis „Zahlung“ für ihre Kinder im Verein.</summary>
-    private async Task<IReadOnlyList<(Guid Id, string Name)>> FuerAsync(CancellationToken abbruch)
+    internal async Task<IReadOnlyList<(Guid Id, string Name)>> FuerAsync(CancellationToken abbruch)
     {
         if (ausfuehrung.PersonId is not { } ich || !(await Familienrechte.VolljaehrigeAsync(db, Heute, [ich], abbruch)).Contains(ich))
         {
@@ -148,7 +148,7 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     /// <summary>Prüft, was ein Warenkorb an Ware enthält, und legt sie zurück. In der Transaktion des Aufrufers unter der Sperre des Shops; ohne zu fordern.</summary>
     /// <param name="mail">Bei Gästen, für die Grenze je Adresse.</param>
     /// <param name="versand">Leer = Abholung.</param>
-    internal async Task<(List<Forderungsposition> Positionen, bool NurVorkasse, Shopangaben Shop)> ZuruecklegenAsync(Vorgang vorgang, Bestellung b, IReadOnlyList<Warenwunsch> waren, string? mail, Anschrift? versand, CancellationToken abbruch)
+    internal async Task<(List<Forderungsposition> Positionen, bool NurVorkasse, Shopangaben Shop)> ZuruecklegenAsync(Vorgang vorgang, Bestellung b, IReadOnlyList<Warenwunsch> waren, string? mail, Anschrift? versand, CancellationToken abbruch, int zuschussCent = 0, Guid? teambestellung = null)
     {
         if (waren.Sum(w => (long)w.Menge) > Shopregeln.HoechstensJeBestellung)
         {
@@ -181,7 +181,7 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             (b.Strasse, b.Postleitzahl, b.Ort) = Geprueft(versand);
         }
 
-        var (positionen, _) = await Shopbestand.ZuruecklegenAsync(db, vorgang, b, waren, false, Heute, abbruch);
+        var (positionen, _) = await Shopbestand.ZuruecklegenAsync(db, vorgang, b, waren, false, Heute, abbruch, zuschussCent, teambestellung);
         if (versand is not null)
         {
             positionen.Add(Shopbestand.Versandposition(s.VersandCent!.Value));
@@ -218,7 +218,8 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return waren.Select(w => w.FuerPersonId is { } p && fuer.Contains(p) ? w : w with { FuerPersonId = null }).ToList();
     }
 
-    private async Task<Ergebnis<string>> MitgliedAsync(Shopbestellung e, CancellationToken abbruch)
+    /// <summary>Bestellung wie der Beitrag, in der Transaktion des Aufrufers unter der Sperre des Shops.</summary>
+    internal async Task<Ergebnis<string>> MitgliedAsync(Shopbestellung e, CancellationToken abbruch, int zuschussCent = 0, Guid? teambestellung = null)
     {
         var fuer = (await FuerAsync(abbruch)).Select(p => p.Id).ToHashSet();
         if (fuer.Count == 0 || e.Waren.Any(w => w.FuerPersonId is not { } p || !fuer.Contains(p)))
@@ -235,10 +236,10 @@ public sealed class ShopkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var b = new Bestellung { PersonId = ausfuehrung.PersonId, Zahlweg = Zahlweg.Beitragskonto };
         b.AngelegtVon(vorgang);
         db.Add(b);
-        var (positionen, _, _) = await ZuruecklegenAsync(vorgang, b, e.Waren, null, e.Versand, abbruch);
+        var (positionen, _, _) = await ZuruecklegenAsync(vorgang, b, e.Waren, null, e.Versand, abbruch, zuschussCent, teambestellung);
         var (cent, _) = await BestellDienst.FordernAsync(db, vorgang, b.Id, Heute.AddDays(Shopregeln.BeitragskontoTage), positionen, abbruch, b.PersonId);
         const string seite = "/shop/bestellungen";
-        return new(seite, NaechsteSchritte.Mit($"Bestellt für {Geld.Text(cent)}. Der Betrag steht bei Ihren Beiträgen und wird wie sie bezahlt: mit Lastschriftmandat beim nächsten Einzug, sonst per Überweisung.",
+        return new(seite, cent == 0 ? NaechsteSchritte.Mit("Bestellt. Zu zahlen ist nichts.", new Folgeschritt("Meine Bestellungen", seite, true)) : NaechsteSchritte.Mit($"Bestellt für {Geld.Text(cent)}. Der Betrag steht bei Ihren Beiträgen und wird wie sie bezahlt: mit Lastschriftmandat beim nächsten Einzug, sonst per Überweisung.",
             new Folgeschritt("Meine Bestellungen", seite, true), new Folgeschritt("Meine Beiträge", "/beitraege")));
     }
 

@@ -88,7 +88,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     internal static async Task<IReadOnlySet<Guid>> BelegtAsync(Datenbank db, Guid verkaufId, CancellationToken abbruch) =>
         (await db.Q<Karte>().Where(x => x.KartenverkaufId == verkaufId && x.PlatzId != null && x.BeendetDurchId == null).Select(x => x.PlatzId!.Value).ToListAsync(abbruch)).ToHashSet();
 
-    private Freigabe Offen(Kartenverkauf k, Veranstaltung v)
+    internal Freigabe Offen(Kartenverkauf k, Veranstaltung v)
     {
         var jetzt = zeit.GetUtcNow();
         return v.Beendet ? Freigabe.Nein("ABGESAGT", "Die Veranstaltung fällt aus.")

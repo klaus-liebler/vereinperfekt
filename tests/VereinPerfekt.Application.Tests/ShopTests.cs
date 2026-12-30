@@ -89,6 +89,65 @@ public class ShopTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private async Task<int> BestandAsync(PostgresDatenbank db, Guid artikel, string variante) =>
         (await (await AlsAsync(db, "bernd.albers")).S.AnsichtAsync(A)).Artikel.Single(a => a.Id == artikel).Varianten.Single(v => v.Name == variante).Bestand;
 
+    private async Task<TeambestellungDienst> TeamAsync(PostgresDatenbank db, string kennung, DateTimeOffset? um = null)
+    {
+        var person = await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+        var (wer, zeit) = (new FesteAusfuehrung(person), new FesteZeit(um ?? Jetzt));
+        return new(db, wer, zeit, (await AlsAsync(db, kennung, um)).K, t.Turniere(db, person), new(db, wer, zeit), new("https://verein.example.org"));
+    }
+
+    [Fact]
+    public async Task Teambestellung_bestaetigen_die_Familien_und_den_Zuschuss_sieht_nur_der_Shop()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await EinrichtenAsync(db);
+        var (artikel, v) = await ArtikelAsync(db, "Trainingsjacke Team", 0, Heute.AddDays(20), aufdruck: true);
+        var (lena, anna, bernd) = (await TeamAsync(db, "lena.kemper"), await TeamAsync(db, "anna.brinkmann"), await TeamAsync(db, "bernd.albers"));
+        var gruppe = (await lena.AuswahlAsync(A)).Gruppen.Single(g => g.Name == "Tischtennis").Id;   // Anna spielt selbst mit
+        (await GrundcodeAsync(() => anna.AnlegenAsync(gruppe, artikel, Heute.AddDays(10), null, A))).ShouldBe("KEINE_GRUPPENLEITUNG");
+        (await GrundcodeAsync(() => lena.AnlegenAsync(gruppe, artikel, Heute.AddDays(21), null, A))).ShouldBe("FRIST");
+        var id = (await lena.AnlegenAsync(gruppe, artikel, Heute.AddDays(10), "Bitte eine Nummer größer.", A)).Wert;
+        (await GrundcodeAsync(() => lena.AnlegenAsync(gruppe, artikel, Heute.AddDays(10), null, A))).ShouldBe("SCHON_OFFEN");
+        (await db.Q<Postausgangseintrag>().AsNoTracking().Where(p => p.Anlass == "Teambestellung").ToListAsync(A)).ShouldNotBeEmpty();
+
+        // Zuschuss: für alle 5 €, für ein Kind ganz; die Trainerin sieht davon nichts.
+        (await GrundcodeAsync(() => lena.ZuschussAsync(id, null, 500, A))).ShouldBe("NICHT_SHOP");
+        await bernd.ZuschussAsync(id, null, 500, A);
+        var kind = (await anna.VorschlaegeAsync(A)).Single(x => x.Id == id);
+        (kind.ZuschussCent, kind.Preise.Single(p => p.VarianteId == v["M"]).Cent).ShouldBe((500, 1000L));   // Mitgliederpreis 15 €
+        var sicht = await lena.AnsichtAsync(id, A);
+        (sicht.ZuschussCent, sicht.Kinder.All(k => k.ZuschussCent is null && !k.Eigener), sicht.Kinder.All(k => k.Stand == Teamstand.Offen)).ShouldBe((null, true, true));
+        (await bernd.AnsichtAsync(id, A)).Kinder.ShouldAllBe(k => k.ZuschussCent == 500);
+
+        await anna.KeinBedarfAsync(id, kind.PersonId, true, A);
+        (await lena.AnsichtAsync(id, A)).Kinder.Single(k => k.PersonId == kind.PersonId).Stand.ShouldBe(Teamstand.KeinBedarf);
+        await anna.KeinBedarfAsync(id, kind.PersonId, false, A);
+        (await GrundcodeAsync(() => lena.BestaetigenAsync(id, kind.PersonId, v["M"], null, null, A))).ShouldBe("NICHT_BEFUGT");
+        await anna.BestaetigenAsync(id, kind.PersonId, v["M"], "MATS", 10, A);
+        (await GrundcodeAsync(() => anna.BestaetigenAsync(id, kind.PersonId, v["L"], null, null, A))).ShouldBe("SCHON_BESTELLT");
+        var zeile = (await lena.AnsichtAsync(id, A)).Kinder.Single(k => k.PersonId == kind.PersonId);
+        (zeile.Stand, zeile.Ware!.Contains("MATS", StringComparison.Ordinal), zeile.ZuschussCent).ShouldBe((Teamstand.Bestellt, true, null));
+        var shop = (await AlsAsync(db, "anna.brinkmann")).K;
+        var bestellt = (await shop.MeineAsync(A))[0];
+        bestellt.Posten.Single().SummeCent.ShouldBe(1000);
+        (await db.Q<Forderungsposition>().Where(p => p.ArtikelpostenId == bestellt.Posten[0].Id).SumAsync(p => p.BetragCent, A)).ShouldBe(1000);
+
+        // Abbestellt fehlt die Antwort wieder; ganz bezuschusst entsteht keine Forderung.
+        await shop.AbbestellenAsync(bestellt.Id, A);
+        await bernd.ZuschussAsync(id, kind.PersonId, 1500, A);
+        (await lena.AnsichtAsync(id, A)).Kinder.Single(k => k.PersonId == kind.PersonId).Stand.ShouldBe(Teamstand.Offen);
+        await anna.BestaetigenAsync(id, kind.PersonId, v["L"], null, null, A);
+        var gratis = (await shop.MeineAsync(A)).SelectMany(b => b.Posten).Single(p => p.VarianteId == v["L"]);
+        (gratis.SummeCent, await db.Q<Forderungsposition>().AnyAsync(p => p.ArtikelpostenId == gratis.Id, A)).ShouldBe((0L, false));
+
+        await lena.ErinnernAsync(id, A);
+        (await GrundcodeAsync(() => lena.ErinnernAsync(id, A))).ShouldBe("SCHON_ERINNERT");
+        (await GrundcodeAsync(async () => await (await TeamAsync(db, "anna.brinkmann", Jetzt.AddDays(11))).KeinBedarfAsync(id, kind.PersonId, true, A))).ShouldBe("FRIST_VORBEI");
+        await lena.ZurueckziehenAsync(id, A);
+        (await anna.VorschlaegeAsync(A)).ShouldNotContain(x => x.Id == id);
+    }
+
     [Fact]
     public async Task Gast_zahlt_online_und_der_Bestand_folgt_der_Bestellung()
     {

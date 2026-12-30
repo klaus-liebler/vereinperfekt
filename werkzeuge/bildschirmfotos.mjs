@@ -282,6 +282,12 @@ const szenen = {
     await geh(k, 'shop/verwaltung'); await klick(k, 'main a:has-text("Heimtrikot")'); await foto(k, 'shop-artikel-handy');
   },
 
+  async teambestellung() {
+    const g = await seite(null); await geh(g, 'vorverkauf/LADEN-DEMO'); await g.getByRole('button', { name: 'Gute Plätze vorschlagen' }).click(); await ruhe(g); await foto(g, 'vorverkauf-handy');
+    const j = await seite('jonas.brinkmann', PC); await geh(j, 'shop/team'); await klick(j, 'main a:has-text("Heimtrikot")'); await foto(j, 'teambestellung');
+    const k = await seite('kerstin.overbeck'); await geh(k, 'shop/bestellungen'); await k.getByLabel('Größe').selectOption({ index: 2 }); await ruhe(k, 300); await foto(k, 'teambestellung-familie-handy');
+  },
+
   async inventar() {
     const j = await seite('jonas.brinkmann'); await geh(j, 'inventar'); await foto(j, 'inventar-handy');
     await klick(j, 'main a:has-text("Ballmaschine Tischtennis")'); await foto(j, 'inventar-gegenstand-handy');

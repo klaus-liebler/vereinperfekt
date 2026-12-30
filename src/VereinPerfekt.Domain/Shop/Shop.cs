@@ -166,7 +166,46 @@ public class Artikelposten : BeendbarerArbeitsdatensatz
     /// <summary>Was der Verein auf den ganzen Posten zuzahlt (FA-2511); wie viel, sehen nur die Person selbst und wer den Shop führt (Q-26).</summary>
     public int ZuschussCent { get; set; }
 
+    /// <summary>Aus welcher Teambestellung der Posten stammt; je Kind gilt höchstens einer.</summary>
+    public Guid? TeambestellungId { get; set; }
+
     public Guid? AusgegebenDurchId { get; set; }
 
     public Vorgang? AusgegebenDurch { get; set; }
+}
+
+/// <summary>
+/// Vorschlag an ein ganzes Team, einen Artikel zu bestellen (UC-2505). Wer dazugehört, folgt aus den Mitgliedschaften; bestellt wird je Kind durch Eltern
+/// oder Volljährige selbst, als gewöhnlicher <see cref="Artikelposten"/>. Beendet = zurückgezogen.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Teambestellung : BeendbarerArbeitsdatensatz
+{
+    public Guid ArtikelId { get; set; }
+
+    public Guid EinheitId { get; set; }
+
+    /// <summary>Letzter Tag zum Bestätigen.</summary>
+    public DateOnly Frist { get; set; }
+
+    /// <summary>Was der Verein je Stück für alle zuzahlt (FA-2511).</summary>
+    public int ZuschussCent { get; set; }
+
+    public string? Text { get; set; }
+}
+
+/// <summary>Abweichende Angabe zu einem Kind in einer Teambestellung; ohne sie gilt, was für das Team gilt.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+[Schutzstufe(Schutzstufe.Sensibel)]
+public class Teamangabe : Arbeitsdatensatz
+{
+    public Guid TeambestellungId { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>Eigener Zuschuss statt dem des Teams; ihn sehen nur die Familie und wer den Shop führt (Q-26).</summary>
+    public int? ZuschussCent { get; set; }
+
+    /// <summary>Die Familie braucht nichts, z. B. weil das Kind das Trikot schon hat.</summary>
+    public bool KeinBedarf { get; set; }
 }

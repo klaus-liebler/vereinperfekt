@@ -61,5 +61,8 @@ public class Bestellung : Arbeitsdatensatz
 
     public string? Ort { get; set; }
 
+    /// <summary>Karten, die eine Vorverkaufsstelle verkauft hat; dann zahlt sie die Forderung und <see cref="Name"/> ist ihr Name.</summary>
+    public Guid? VorverkaufsstelleId { get; set; }
+
     public Zahlweg Zahlweg { get; set; }
 }

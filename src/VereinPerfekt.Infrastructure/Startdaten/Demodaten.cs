@@ -195,7 +195,7 @@ public static partial class Demodaten
         Sommerfest(db, tag, verein, jonas, ute, anna, lena, bernd, petra, nina, kerstin);
         Laeufe(db, tag, verein, jonas);
         Konzert(db, tag, verein, jonas, anna);
-        Shop(db, tag, verein, bernd, anna, mats);
+        Shop(db, tag, verein, bernd, anna, mats, eJugend, jonas);
         Turnierstartgeld(db, tag);
         Inventar(db, tag, feldschutz, jonas, anna, eJugend);
         Verguetung(db, tag, feldschutz, inklusionsteam, tischtennis, ute, petra, nina, lena);
@@ -768,6 +768,8 @@ public static partial class Demodaten
     /// <summary>Einlass-Link des Konzerts (nur Demodaten, öffentlich bekannt).</summary>
     public const string DemoEinlasscode = "KONZERT-DEMO";
 
+    public const string DemoVorverkaufscode = "LADEN-DEMO";
+
     /// <summary>Konzert des befreundeten Musikvereins in zwölf Tagen: Saalplan mit Rollstuhlplätzen, offener Verkauf, einige Karten verkauft oder reserviert.</summary>
     private static void Konzert(Datenbank db, DateOnly tag, Guid verein, Guid jonas, Guid anna)
     {
@@ -805,6 +807,16 @@ public static partial class Demodaten
         db.AddRange(v, k, Neu(new Veranstaltungsleitung { VeranstaltungId = v.Id, PersonId = anna }, anlage), unten, jugend, hoch, Preis(empore, Kartenart.Ermaessigt, "Ermäßigt", 450),
             Preis(null, Kartenart.Begleitung, "Begleitperson", 0), Preis(null, Kartenart.Freikarte, "Freikarte", 0),
             Neu(new Zugangslink { Art = Zugangslinkart.Einlass, KartenverkaufId = k.Id, CodeHash = Zugangslink.Hash(DemoEinlasscode) }, anlage));
+
+        // Vorverkaufsstelle: der Laden hat zwei Karten verkauft und noch nicht abgerechnet (FA-2513)
+        var laden = Neu(new Organisation { Name = "Buchhandlung Lesezeichen" }, anlage);
+        var stelle = Neu(new Vorverkaufsstelle { KartenverkaufId = k.Id, OrganisationId = laden.Id, Kontingent = 40 }, anlage);
+        var link = Neu(new Zugangslink { Art = Zugangslinkart.Vorverkauf, VorverkaufsstelleId = stelle.Id, CodeHash = Zugangslink.Hash(DemoVorverkaufscode) }, anlage);
+        var verkauft = Vorgang.Neu("Karten im Vorverkauf verkauft", Zeitpunkt(tag.AddDays(-1)), Kanal.Zugangslink, zugangslink: link.Id);
+        var sammlung = Neu(new Bestellung { Name = laden.Name, Zahlweg = Zahlweg.Ueberweisung, VorverkaufsstelleId = stelle.Id }, verkauft);
+        db.AddRange(laden, stelle, link, verkauft, sammlung);
+        db.AddRange(plaetze.Where(p => p is { Reihe: "G", Nummer: 5 or 6 }).Select(p =>
+            Neu(new Karte { BestellungId = sammlung.Id, KartenverkaufId = k.Id, KartenpreisId = unten.Id, PlatzId = p.Id, Code = Kartenregeln.NeuerCode(), AusgestelltDurch = verkauft, AusgestelltDurchId = verkauft.Id }, verkauft)));
 
         var kaeufe = new (string Name, string Reihe, int Ab, int Anzahl, bool Bezahlt)[]
         {
@@ -1260,7 +1272,7 @@ public static partial class Demodaten
     }
 
     /// <summary>Vereinsshop: Schal und Tasse ab Lager, Trikots als laufende Sammelbestellung, drei Bestellungen.</summary>
-    private static void Shop(Datenbank db, DateOnly tag, Guid verein, Guid bernd, Guid anna, Guid kind)
+    private static void Shop(Datenbank db, DateOnly tag, Guid verein, Guid bernd, Guid anna, Guid kind, Guid gruppe, Guid leitung)
     {
         var anlage = V(db, "Vereinsshop eingerichtet", Zeitpunkt(tag.AddDays(-30)), bernd);
         db.Add(Zeitachse.Erfassen(new Shopangaben
@@ -1336,6 +1348,12 @@ public static partial class Demodaten
         Bestellen(6, "Hilke Petersen", null, Zahlweg.Ueberweisung, true, (s.Variante, s.Preis, 2, null, null, "Vereinsschal"), (t.Variante, t.Preis, 1, null, null, "Tasse „SC26“"));
         Bestellen(4, "Ole Janssen", null, Zahlweg.Ueberweisung, true, (mM.Variante, mM.Preis, 1, "OLE", 7, "Heimtrikot der neuen Saison"));
         Bestellen(2, null, anna, Zahlweg.Beitragskonto, false, (m152.Variante, m152.Mitglied, 1, "MATS", 10, "Heimtrikot der neuen Saison"));
+
+        // Teambestellung für die Gruppe: ein Kind hat bestellt, die anderen Familien sehen den Vorschlag; Zuschuss seit gestern (UC-2505)
+        var vorschlag = V(db, "Teambestellung vorgeschlagen", Zeitpunkt(tag.AddDays(-3)), leitung);
+        var team = Neu(new Teambestellung { ArtikelId = trikot.Artikel.Id, EinheitId = gruppe, Frist = tag.AddDays(10), ZuschussCent = 500, Text = "Bitte lieber eine Nummer größer wählen, die Trikots halten zwei Jahre." }, vorschlag);
+        db.Add(team);
+        db.Set<Artikelposten>().Local.Single(p => p.FuerPersonId == kind).TeambestellungId = team.Id;
     }
 
     /// <summary>Satzung mit einer früheren und der geltenden Fassung, Entwurf für die Hauptversammlung, dazu eine Hallenordnung.</summary>
