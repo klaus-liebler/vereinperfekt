@@ -39,6 +39,10 @@ public sealed record Heftgruppe(string Titel, IReadOnlyList<(string Aufgabe, str
 /// <param name="Reihe">Name der Veranstaltung, wenn der Titel anders lautet.</param>
 public sealed record Programmheft(string Verein, string? Reihe, string Titel, string Wann, string Ort, string? Dauer, string? Barrierefreiheit, IReadOnlyList<Heftzeile> Folge, IReadOnlyList<Heftgruppe> Gruppen);
 
+/// <summary>Unterschrift auf dem Bildschirm (FA-1205).</summary>
+/// <param name="Bild">PNG.</param>
+public sealed record Unterschriftszeile(string Name, string Aufgabe, string Wann, byte[] Bild);
+
 /// <summary>Port für PDF-Dateien.</summary>
 public interface IPdfErzeuger
 {
@@ -53,4 +57,7 @@ public interface IPdfErzeuger
     byte[] Karten(IReadOnlyList<Eintrittskarte> karten);
 
     byte[] Programmheft(Programmheft heft);
+
+    /// <summary>Hängt ein Blatt mit Unterschriften an eine unveränderte PDF-Datei; ihre Prüfsumme (SHA-256) steht mit auf dem Blatt.</summary>
+    byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften);
 }

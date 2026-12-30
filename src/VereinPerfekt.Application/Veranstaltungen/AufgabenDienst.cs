@@ -96,7 +96,7 @@ public sealed record Aufgabenzeile(Guid Id, Aufgabenentwurf Angaben, string? Pun
     string? ErledigtVon, DateTimeOffset? ErledigtAm, bool Ueberfaellig, bool Meine, bool ImKorb, bool Abhaken, bool Aendern, Sprungziel? Ziel = null, bool InVertretung = false, bool Weitergegeben = false);
 
 /// <summary>Worum es bei einer allgemeinen Aufgabe geht, höchstens eines davon.</summary>
-public sealed record Aufgabenanlass(Guid? OrganisationId = null, Guid? FoerderantragId = null);
+public sealed record Aufgabenanlass(Guid? OrganisationId = null, Guid? FoerderantragId = null, Guid? BeschlussId = null);
 
 public sealed record Fortschritt(Veranstaltungsebene Ebene, int Erledigt, int Gesamt);
 
@@ -255,7 +255,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             return new Aufgabenzeile(a.Id, new(b?.Veranstaltung.Id, b?.PunktId, a.Ebene, a.Text, a.Fristtage, a.FesteFrist, a.Rolle, a.PersonId, a.Meldeart), b?.Punkt, b?.Veranstaltung.Name, frist,
                 a.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : null, a.PersonId is null && rolle?.Count == 0, a.Erledigt, v?.HandelndePersonId is { } w ? namen.GetValueOrDefault(w) : null, v?.Zeitpunkt,
                 !a.Erledigt && frist < Heute, meine, korb, (leiten || meine || vertritt || korb || eigene || weiter) && b?.Gestrichen != true, leiten || eigene || weiter,
-                (a.FoerderantragId ?? a.OrganisationId) is { } ziel ? anlaesse[ziel] : null, vertritt, weiter);
+                (a.FoerderantragId ?? a.OrganisationId ?? a.BeschlussId) is { } ziel ? anlaesse[ziel] : null, vertritt, weiter);
         }).ToList();
     }
 
@@ -268,7 +268,21 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             ziele[f.Id] = new(f.Bezeichnung, $"foerderung/{f.Id}");
         }
 
+        // Ohne Wortlaut: Der Beschluss kann vertraulich sein, die Seite zeigt ihn nur, wem sie darf
+        foreach (var b in aufgaben.Select(a => a.BeschlussId).OfType<Guid>().Distinct())
+        {
+            ziele[b] = new("Beschluss", $"beschluesse#beschluss-{b}");
+        }
+
         return ziele;
+    }
+
+    /// <summary>Offene und erledigte Aufgaben je Beschluss; wer die Beschlüsse pflegt, prüft der Aufrufer.</summary>
+    internal async Task<ILookup<Guid, Aufgabenzeile>> ZuBeschluessenAsync(IReadOnlyCollection<Guid> beschluesse, CancellationToken abbruch)
+    {
+        var aufgaben = await db.Q<Aufgabe>().Where(a => a.BeendetDurchId == null && a.BeschlussId != null && beschluesse.Contains(a.BeschlussId.Value)).ToListAsync(abbruch);
+        var zu = aufgaben.ToDictionary(a => a.Id, a => a.BeschlussId!.Value);
+        return Sortiert(await ZeilenAsync(aufgaben, false, abbruch)).ToLookup(z => zu[z.Id]);
     }
 
     /// <summary>Offene Aufgaben zu einem Sponsor oder Förderantrag; die Rechte daran prüft der Aufrufer.</summary>
@@ -298,12 +312,12 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public Task<NaechsteSchritte> AnlegenAsync(Aufgabenentwurf e, CancellationToken abbruch = default) => AnlegenAsync(e, null, abbruch);
 
     /// <param name="e">Angaben.</param>
-    /// <param name="anlass">Sponsor oder Förderantrag; die Rechte daran prüft der Aufrufer.</param>
+    /// <param name="anlass">Sponsor, Förderantrag oder Beschluss; die Rechte daran prüft der Aufrufer.</param>
     /// <param name="abbruch">Abbruch.</param>
     internal async Task<NaechsteSchritte> AnlegenAsync(Aufgabenentwurf e, Aufgabenanlass? anlass, CancellationToken abbruch)
     {
         ArgumentNullException.ThrowIfNull(e);
-        var a = new Aufgabe { OrganisationId = anlass?.OrganisationId, FoerderantragId = anlass?.FoerderantragId };
+        var a = new Aufgabe { OrganisationId = anlass?.OrganisationId, FoerderantragId = anlass?.FoerderantragId, BeschlussId = anlass?.BeschlussId };
         await UebernehmenAsync(a, e, abbruch);
         a.Reihenfolge = e.VeranstaltungId is { } v ? ((await Aufgabenbezug.AufgabenAsync(db, v, abbruch)).LastOrDefault()?.Reihenfolge ?? 0) + 1 : 0;
         var vorgang = db.NeuerVorgang("Aufgabe angelegt", ausfuehrung, zeit);

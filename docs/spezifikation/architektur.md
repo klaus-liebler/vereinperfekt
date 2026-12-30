@@ -282,7 +282,7 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich.
 | `Veranstaltung` | Arbeitsdaten | Einheit, Name, Ort, Tag, Beginn; beendet = abgesagt |
 | `Veranstaltungsleitung` | Arbeitsdaten | zusätzlich benannte Leitung; die Leitung der Einheit, Vorstand und Geschäftsführung dürfen es ohnehin |
 | `Programmpunkt` | Arbeitsdaten | Programm ohne eigene Fachtabelle (Ehrungen, Geselliges, Konzert …); `Turnier` und `Versammlung` verweisen selbst auf die Veranstaltung |
-| `Aufgabe` | Arbeitsdaten | einzige Aufgabentabelle: hängt an höchstens einem von Veranstaltung, Programmpunkt, Turnier, Versammlung (Prüfbedingung); ohne Bezug ist es eine allgemeine Aufgabe |
+| `Aufgabe` | Arbeitsdaten | einzige Aufgabentabelle: hängt an höchstens einem von Veranstaltung, Programmpunkt, Turnier, Versammlung, Lauf, Sponsor, Förderantrag, Beschluss (Prüfbedingung); ohne Bezug ist es eine allgemeine Aufgabe |
 | `Schicht` | Arbeitsdaten | Zeitfenster mit Bedarf; Tag relativ zum Veranstaltungstag wie bei der Aufgabe, freie Plätze werden gerechnet |
 | `Schichtzusage` | Arbeitsdaten | eine geltende Zusage je Schicht und Person (eindeutiger Index); „sucht Ersatz“ und „erinnert“ als Verweis auf den Vorgang, bestätigte Minuten |
 | `Servicestelle`, `Speiseangebot` | Arbeitsdaten | Stand, Ruheraum oder Fundbüro vor Ort je Veranstaltung, mit Speisekarte; alles öffentlich, daher keine Personenbezüge (FA-1415, FA-1416) |
@@ -341,6 +341,7 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | `Stimmurne` | Arbeitsdaten | Schlüsselpaar einer geheimen Abstimmung oder anonymen Umfrage (Prüfbedingung: genau eins). Der geheime Schlüssel liegt verschlüsselt mit dem Feldschutz und wird mit dem Ende gelöscht: Dann ist die Urne zu |
 | `Stimmvermerk`, `Stimmnachweis`, `Stimmzettel`, `Stimmkreuz` | Ereignis ohne Vorgang | wer einen Stimmzettel bekommen hat; Nummer mit Unterschrift (daraus der Prüfcode); Stimmzettel und seine Kreuze. Zwischen den ersten dreien gibt es bewusst keinen Verweis. Ohne Zeitpunkt, mit zufälligen Ids |
 | `Versammlungsprotokoll` | Ereignis | fertige Datei; eine Berichtigung ist eine neue Zeile mit Grund |
+| `Protokollunterschrift` | Ereignis | Unterschrift auf dem Bildschirm (PNG) unter genau einer Fassung, je Person einmal (FA-1205) |
 | `Beschluss` | Arbeitsdaten | gefasster Beschluss mit Stand; Wortlaut und Datum stehen an Abstimmung oder Umlauf, nur Nachträge tragen sie selbst (genau eine Herkunft, Prüfbedingung) |
 | `Vertraulichkeit` | Arbeitsdaten | warum ein Beschluss nicht für alle Mitglieder lesbar ist: Thema, Person, Organisation; hängt an genau einem von Tagesordnungspunkt, Umlauf oder Beschluss. Beim Fassen bekommt der Beschluss eine eigene Zeile, weil aus einem Punkt mehrere Beschlüsse entstehen und jeder für sich aufgehoben wird; beendet = aufgehoben, mit Grund |
 | `Umlaufverfahren`, `Umlaufstimme` | Arbeitsdaten | Abstimmung eines Gremiums ohne Sitzung, namentlich und bis zum Ende änderbar |

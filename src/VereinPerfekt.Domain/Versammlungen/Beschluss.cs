@@ -12,6 +12,22 @@ public class Versammlungsprotokoll : Ereignissatz
     public byte[] Inhalt { get; set; } = [];
 }
 
+/// <summary>
+/// Unterschrift auf dem Bildschirm unter genau dieser Fassung (FA-1205). Wer handelt, steht im Vorgang: die Person selbst oder die Leitung, auf deren Gerät sie unterschrieben hat.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Protokollunterschrift : Ereignissatz
+{
+    public const int HoechstensBytes = 512 * 1024;
+
+    public Guid VersammlungsprotokollId { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>PNG.</summary>
+    public byte[] Bild { get; set; } = [];
+}
+
 /// <summary>Abstimmung eines Gremiums ohne Sitzung (UC-1208), offen bis alle abgestimmt haben oder jemand sie beendet. Beendet = zurückgezogen.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Umlaufverfahren : BeendbarerArbeitsdatensatz

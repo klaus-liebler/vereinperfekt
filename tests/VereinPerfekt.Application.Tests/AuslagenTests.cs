@@ -225,6 +225,8 @@ public class AuslagenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private sealed class Merker : IPdfErzeuger
     {
+        public byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften) => throw new NotSupportedException();
+
         public Schriftstueck? Letztes { get; private set; }
 
         public byte[] Erzeugen(IReadOnlyList<Schriftstueck> briefe)

@@ -114,6 +114,7 @@ public static class Personendaten
 
         // Versammlungen: Protokolle bleiben vollständig
         new("Versammlungsfunktion", "PersonId", "Leitung und Protokoll von Versammlungen", Umgang.Behalten),
+        new("Protokollunterschrift", "PersonId", "Unterschrift unter einem Protokoll", Umgang.Behalten),
         new("Stimmausschluss", "PersonId", "Nicht mitgestimmt, weil selbst betroffen", Umgang.Behalten),
         new("Versammlungsteilnahme", "PersonId", "Teilnahme an Versammlungen", Umgang.Behalten),
         new("Versammlungsteilnahme", "BevollmaechtigtePersonId", "Vollmachten", Umgang.Behalten),

@@ -5,6 +5,7 @@
 @using VereinPerfekt.Application.Versammlungen
 @using VereinPerfekt.Domain.Versammlungen
 @inject BeschlussDienst Dienst
+@inject BeschlussaufgabenDienst Aufgaben
 @inject TimeProvider Zeit
 @inject NavigationManager Navigation
 
@@ -60,6 +61,7 @@
             <Spalte Titel="Datum" Wert="b => b.Datum" />
             <Spalte Titel="Wortlaut" Wert="b => b.Text" Haupt Context="b">
                 <Sprungziel Anker="@($"beschluss-{b.Id}")"><span class="umbruch">@b.Text</span></Sprungziel>
+                @foreach (var x in aufgaben.JeBeschluss[b.Id]) { <small @key="x.Id">@(x.Erledigt ? "✓ " : "")Aufgabe: @x.Angaben.Text, @x.Person@(x.Erledigt ? " (erledigt)" : x.Frist is { } bis2 ? $", bis {bis2:dd.MM.yyyy}" : "")</small> }
                 @if (b.Grund is { } g) { <small>@b.StandSeit?.ToString("dd.MM.yyyy"): @g</small> }
                 @if (l.Beschluesse.FirstOrDefault(x => x.Id == b.ErsetztDurch) is { } neu) { <small>Ersetzt durch den <a href="beschluesse#beschluss-@neu.Id">Beschluss vom @neu.Datum.ToString("dd.MM.yyyy")</a></small> }
             </Spalte>
@@ -74,8 +76,9 @@
                 @if (b.Pflegen)
                 {
                     <Aktionsmenue Beschriftung="@($"Aktionen für: {b.Text}")">
-                        <button type="button" @onclick="() => dialog = (b, true)">Stand ändern</button>
-                        <button type="button" @onclick="() => dialog = (b, false)">Wer darf das lesen?</button>
+                        <button type="button" @onclick="() => AufgabeOeffnen(b)">Aufgabe dazu anlegen</button>
+                        <button type="button" @onclick="() => dialog = (b, Was.Stand)">Stand ändern</button>
+                        <button type="button" @onclick="() => dialog = (b, Was.Lesen)">Wer darf das lesen?</button>
                     </Aktionsmenue>
                 }
             </Spalte>
@@ -84,9 +87,19 @@
 }
 @if (dialog is { } d)
 {
-    <Dialogfenster @key="@(d)" Titel="@(d.Stand ? "Stand ändern" : "Wer darf das lesen?")" Offen Geschlossen="() => dialog = null">
+    <Dialogfenster @key="@(d)" Titel="@(d.Was switch { Was.Stand => "Stand ändern", Was.Lesen => "Wer darf das lesen?", _ => "Aufgabe zum Beschluss" })" Offen Geschlossen="() => dialog = null">
         <p class="umbruch">@d.Beschluss.Text</p>
-        @if (d.Stand)
+        @if (d.Was == Was.Aufgabe)
+        {
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Aufgaben.AnlegenAsync(d.Beschluss.Id, aufgabe, wer, frist))" @onsubmit:preventDefault>
+                <label>Was ist zu tun? <input maxlength="200" required @bind="aufgabe" /></label>
+                <Auswahlfeld Bezeichnung="Wer kümmert sich?" Eintraege="aufgaben.Waehlbar.ZurAuswahl()" @bind-Wert="wer" Pflicht />
+                <label>Bis wann (freiwillig) <input type="date" @bind="frist" /></label>
+                @if (d.Beschluss.Vertraulich is not null) { <p class="hinweis">Der Beschluss ist vertraulich. Schreiben Sie in die Aufgabe nur, was die Person wissen darf.</p> }
+                <button type="submit">Anlegen und Bescheid geben</button>
+            </form>
+        }
+        else if (d.Was == Was.Stand)
         {
             <Beschlusspflege Beschluss="d.Beschluss" Juengere="beschluesse.Where(x => x.Id != d.Beschluss.Id && x.Datum >= d.Beschluss.Datum && x.ErsetztDurch != d.Beschluss.Id).ToList()" Speichern="(s, e, g) => AusfuehrenAsync(() => Dienst.StandSetzenAsync(d.Beschluss.Id, s, e, g))" />
         }
@@ -98,7 +111,13 @@
     private static readonly Optionsart[] stimmarten = [Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung];
     private Beschlusslage? l;
     private IReadOnlyList<Beschlusszeile> beschluesse = [];
-    private (Beschlusszeile Beschluss, bool Stand)? dialog;
+    private enum Was { Stand, Lesen, Aufgabe }
+
+    private Beschlussaufgaben aufgaben = new(Array.Empty<VereinPerfekt.Application.Veranstaltungen.Aufgabenzeile>().ToLookup(_ => Guid.Empty), []);
+    private (Beschlusszeile Beschluss, Was Was)? dialog;
+    private string aufgabe = string.Empty;
+    private Guid? wer;
+    private DateOnly? frist;
     private string? bemerkung;
     private string wortlaut = string.Empty, grund = string.Empty;
     private Beschlussstand stand = Beschlussstand.Erledigt;
@@ -157,6 +176,7 @@
         // Der verlinkte Beschluss steht oben, sonst käme er in einer langen Sammlung erst beim Nachladen
         var ziel = Guid.TryParse(new Uri(Navigation.Uri).Fragment.Replace("#beschluss-", "", StringComparison.Ordinal), out var g) ? g : Guid.Empty;
         beschluesse = ziel == Guid.Empty ? neu.Beschluesse : [.. neu.Beschluesse.OrderByDescending(b => b.Id == ziel)];
+        aufgaben = await Aufgaben.LadenAsync(neu.Beschluesse);
         l = neu;
     }
 
@@ -167,6 +187,8 @@
             (wortlaut, bemerkung, vertraulich) = (string.Empty, null, null);
         }
     }
+
+    private void AufgabeOeffnen(Beschlusszeile b) => (aufgabe, wer, frist, dialog) = (string.Empty, null, null, (b, Was.Aufgabe));
 
     private static string Zahl(int n) => n == 1 ? "1 Beschluss" : $"{n} Beschlüsse";
 

@@ -50,7 +50,6 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 **Paket 2 – Versammlungen und Kassenprüfung**
 
-- Aufgabe zur Umsetzung eines Beschlusses mit Verweis auf den Beschluss (UC-1304); Unterschrift auf dem Bildschirm (FA-1205).
 - Rücktritt gewählter Ämter zwischen zwei Versammlungen.
 - Kassenprüfung: Kassenbuch je Barkasse für die Prüfenden (heute Buchungen, Bestand zum Jahresende und letzte Zählung); Hinweis auf Freigaben und
   Selbstfreigaben (UC-2204); Prüfbericht als Unterlage zum Tagesordnungspunkt „Entlastung“ (UC-2206).
@@ -180,7 +179,7 @@ Alles ⚑.
 
 Alles ⚑.
 
-- Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen.
+- Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Unterschrift auf dem Bildschirm unter Protokollen (FA-1205), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen.
 - Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
   Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät.
 - Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop; Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.

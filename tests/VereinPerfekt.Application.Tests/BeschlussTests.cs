@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Veranstaltungen;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -28,6 +29,15 @@ public class BeschlussTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var (wer, zeit) = (new FesteAusfuehrung(await PersonAsync(db, kennung)), new FesteZeit(new DateTimeOffset(tag.ToDateTime(new(stunde, 0)), TimeSpan.Zero)));
         var (post, sitzung) = (new Postausgang(db, wer, zeit), new SitzungsDienst(db, wer, zeit, new Versammlungsereignisse(), new(db, Testdatenbank.Feldschutz)));
         return (sitzung, new(db, wer, zeit, sitzung, new PdfErzeuger()), new(db, wer, zeit, post), new(db, wer, zeit, post, new PdfErzeuger()));
+    }
+
+    private async Task<(BeschlussaufgabenDienst Dienst, AufgabenDienst Aufgaben)> AufgabenAsync(PostgresDatenbank db, string kennung, DateOnly tag)
+    {
+        var person = await PersonAsync(db, kennung);
+        var (wer, zeit) = (new FesteAusfuehrung(person), new FesteZeit(new DateTimeOffset(tag.ToDateTime(new(9, 0)), TimeSpan.Zero)));
+        var post = new Postausgang(db, wer, zeit);
+        var aufgaben = new AufgabenDienst(db, wer, zeit, new(db, wer, zeit, t.Turniere(db, person), post), post);
+        return (new(new(db, wer, zeit, post), aufgaben), aufgaben);
     }
 
     [Fact]
@@ -81,6 +91,30 @@ public class BeschlussTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var abstimmung = await db.Q<Beschluss>().Where(x => x.Id == zeile.Id).Select(x => x.AbstimmungId!.Value).SingleAsync(A);
         (await GrundcodeAsync(() => spaeter.Sitzung.ErgebnisBerichtigenAsync(abstimmung, new Dictionary<Guid, int>(), "x", A))).ShouldBe("SCHON_BESCHLOSSEN");
         (await GrundcodeAsync(() => spaeter.Sitzung.AbstimmungVerwerfenAsync(abstimmung, "x", A))).ShouldNotBeNull();
+
+        // Unterschreiben auf dem Bildschirm: genau die gelesene Fassung, die Person selbst oder auf dem Gerät der Leitung
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+        stand.Unterschriften.Select(x => (x.PersonId, x.Am is null, x.Darf)).ShouldBe([(u, true, true), (b, true, true)]);
+        (await GrundcodeAsync(() => spaeter.Protokoll.UnterschreibenAsync(id, u, stand.FertigAm!.Value.AddDays(-1), png, A))).ShouldBe("NICHT_UNTERSCHREIBEN");
+        (await GrundcodeAsync(() => spaeter.Protokoll.UnterschreibenAsync(id, u, stand.FertigAm!.Value, [1, 2], A))).ShouldBe("BILD_UNGUELTIG");
+        await spaeter.Protokoll.UnterschreibenAsync(id, u, stand.FertigAm!.Value, png, A);
+        (await GrundcodeAsync(() => spaeter.Protokoll.UnterschreibenAsync(id, u, stand.FertigAm!.Value, png, A))).ShouldBe("NICHT_UNTERSCHREIBEN");
+        var vorher = await db.Q<Versammlungsprotokoll>().Where(p => p.VersammlungId == id).OrderByDescending(p => p.Id).Select(p => p.Inhalt).FirstAsync(A);
+        (await spaeter.Protokoll.UnterschreibenAsync(id, b, stand.FertigAm!.Value, png, A)).Meldung.ShouldContain("vollständig");
+        (await spaeter.Protokoll.DateiAsync(id, A)).Inhalt.Length.ShouldBeGreaterThan(vorher.Length);
+        (await db.Q<Versammlungsprotokoll>().Where(p => p.VersammlungId == id).OrderByDescending(p => p.Id).Select(p => p.Inhalt).FirstAsync(A)).ShouldBe(vorher);   // das Original bleibt
+        await spaeter.Sitzung.PunktFuehrenAsync(punkt, Punktstand.Behandelt, "Noch einmal berichtigt.", A);
+        (await DiensteAsync(db, "ute.hoffmann", Tag.AddDays(2), 9)).Protokoll.ShouldNotBeNull();
+        await (await DiensteAsync(db, "ute.hoffmann", Tag.AddDays(2), 9)).Protokoll.FertigstellenAsync(id, "Noch einmal", A);
+        (await spaeter.Protokoll.StandAsync(id, A)).Unterschriften.ShouldAllBe(x => x.Am == null);
+
+        // Aufgabe zur Umsetzung: Wer den Beschluss pflegt, vergibt sie; der Verweis verrät den Wortlaut nicht
+        var um = await AufgabenAsync(db, "ute.hoffmann", Tag.AddDays(1));
+        await um.Dienst.AnlegenAsync(zeile.Id, "Netze bestellen", b, Tag.AddDays(20), A);
+        var dazu = (await um.Dienst.LadenAsync((await spaeter.Beschluesse.LageAsync(abbruch: A)).Beschluesse, A)).JeBeschluss[zeile.Id].ShouldHaveSingleItem();
+        (dazu.Angaben.Text, dazu.Angaben.PersonId, dazu.Ziel).ShouldBe(("Netze bestellen", b, new Sprungziel("Beschluss", $"beschluesse#beschluss-{zeile.Id}")));
+        (await (await AufgabenAsync(db, "bernd.albers", Tag.AddDays(1))).Aufgaben.KorbAsync(A)).Meine.ShouldContain(x => x.Id == dazu.Id);
+        (await GrundcodeAsync(async () => await (await AufgabenAsync(db, "anna.brinkmann", Tag.AddDays(1))).Dienst.AnlegenAsync(zeile.Id, "x", b, null, A))).ShouldBe("KEINE_BEFUGNIS");
 
         // Den Wortlaut lesen alle Mitglieder, Stimmenzahl, Sitzung und Protokoll nicht; pflegen darf der Vorstand
         var anna = await DiensteAsync(db, "anna.brinkmann", Tag, 20);

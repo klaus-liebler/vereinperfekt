@@ -153,6 +153,44 @@ public sealed class PdfErzeuger : IPdfErzeuger
         return Speichern(dok);
     }
 
+    public byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften)
+    {
+        ArgumentNullException.ThrowIfNull(pdf);
+        ArgumentNullException.ThrowIfNull(unterschriften);
+        var dok = Dokument(titel);
+        var s = dok.AddSection();
+        s.PageSetup = dok.DefaultPageSetup.Clone();
+        s.PageSetup.PageFormat = PageFormat.A4;
+        Titel(s, titel);
+        foreach (var u in unterschriften)
+        {
+            var bild = s.AddParagraph();
+            (bild.Format.SpaceBefore, bild.Format.KeepWithNext) = (Unit.FromCentimeter(0.6), true);
+            bild.AddImage("base64:" + Convert.ToBase64String(u.Bild)).Width = Unit.FromCentimeter(7);
+            var name = s.AddParagraph();
+            Zeilen(name, $"{u.Name}, {u.Aufgabe}\nauf dem Bildschirm unterschrieben {u.Wann}");
+            (name.Format.Borders.Top.Width, name.Format.RightIndent) = (0.5, Unit.FromCentimeter(6));
+        }
+
+        var fuss = s.AddParagraph($"Die Unterschriften gehören zu den vorangehenden Seiten. Prüfsumme (SHA-256) dieser Datei ohne das Unterschriftenblatt: {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf))}");
+        (fuss.Format.Font.Size, fuss.Format.SpaceBefore) = (8, Unit.FromCentimeter(1));
+
+        using var ziel = new PdfSharp.Pdf.PdfDocument();
+        ziel.Info.Title = titel;
+        foreach (var teil in new[] { pdf, Speichern(dok) })
+        {
+            using var quelle = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(teil), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
+            for (var i = 0; i < quelle.PageCount; i++)
+            {
+                ziel.AddPage(quelle.Pages[i]);
+            }
+        }
+
+        using var aus = new MemoryStream();
+        ziel.Save(aus, false);
+        return aus.ToArray();
+    }
+
     private static void QrCode(Section s, string inhalt, double breite, double davor)
     {
         using var daten = QRCoder.QRCodeGenerator.GenerateQrCode(inhalt, QRCoder.QRCodeGenerator.ECCLevel.M);

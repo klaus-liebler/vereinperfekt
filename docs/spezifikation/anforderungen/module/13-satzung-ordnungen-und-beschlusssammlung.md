@@ -11,7 +11,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1301 | Satzung, Beitragsordnung, Jugendordnung, Hallenordnung, Ehrenordnung, Schutzkonzept als Fassungen pflegen | Vorstand | Fassung zur Abstimmung in Versammlung geben | 1 |
 | UC-1302 | Neue Fassung tritt mit Beschluss bzw. Registereintrag in Kraft; alte Fassung bleibt abrufbar | System | Mitglieder informieren | 1 |
 | UC-1303 | Mitglied fragt „Was gilt?“ – Volltextsuche über geltende Fassungen und Beschlusslage | Mitglied | – | 1 |
-| UC-1304 | Beschlusslage: alle Beschlüsse von Versammlungen und Vorstand mit Status (gilt, erledigt, aufgehoben, ersetzt) und Verweisen | Vorstand | Umsetzungsaufgabe anlegen | 1 |
+| UC-1304 | Beschlusslage: alle Beschlüsse von Versammlungen und Vorstand mit Status (gilt, erledigt, aufgehoben, ersetzt) und Verweisen | Vorstand | ✅ Aufgabe zur Umsetzung anlegen (30.12.2026, `BeschlussaufgabenDienst`): eine gewöhnliche Aufgabe mit Verweis auf den Beschluss. Anlegen darf, wer den Beschluss pflegt; der Verweis nennt den Wortlaut nicht, weil der Beschluss vertraulich sein kann | 1 |
 
 ## Funktionale Anforderungen
 

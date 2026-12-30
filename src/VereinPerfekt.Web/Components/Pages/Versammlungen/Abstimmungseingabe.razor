@@ -23,6 +23,11 @@
     {
         <p class="fussnote">Geheim am Handy geht ab @CorePerfect.Abstimmungen.Umfrageregeln.MindestensAnonym Stimmen. Kommen am Ende weniger zusammen, bleiben die Zahlen geheim und die Abstimmung gilt nicht.</p>
     }
+    @if (!Wahl && Punkt.Art != Punktart.Entlastung)
+    {
+        <Personenliste Bezeichnung="Selbst betroffen, stimmt nicht mit (§ 34 BGB)" Personen="betroffene" Vergeben="betroffene.Select(p => p.PersonId).ToHashSet()" Bewerbbare="Bewerbbare" Geaendert="StateHasChanged" />
+        <p class="fussnote">Zum Beispiel, wenn der Verein mit einem Mitglied einen Vertrag schließt oder mit ihm streitet. Meist bleibt das leer.</p>
+    }
     @if (Wahl)
     {
         <label>Zahl der Sitze <input type="number" min="1" max="50" class="schmal" @bind="sitze" /></label>
@@ -76,6 +81,7 @@
     private readonly List<Liste> listen = [new() { Name = "Liste A" }, new() { Name = "Liste B" }];
     private readonly HashSet<Guid> ohne = [];
     private bool mitListen;
+    private readonly List<Personenwahl> betroffene = [];
     private string text = string.Empty;
     private Abstimmungsverfahren verfahren;
     private Mehrheit mehrheit;
@@ -113,5 +119,5 @@
 
     private Task SendenAsync() => Eroeffnen.InvokeAsync(new(text, verfahren, Wahl ? Mehrheit.Einfach : mehrheit, Wahl ? sitze : null, Wahl && !mitListen ? bewerbungen.Select(p => p.PersonId).ToList() : [],
         Wahl && amt >= 0 ? Aemter[amt].Rolle : null, Wahl && amt >= 0 ? Aemter[amt].EinheitId : null,
-        [.. ohne], Wahl && mitListen ? listen.Select(l => new Listenvorschlag(l.Name, l.Personen.Select(p => p.PersonId).ToList())).ToList() : null));
+        [.. ohne, .. betroffene.Select(p => p.PersonId)], Wahl && mitListen ? listen.Select(l => new Listenvorschlag(l.Name, l.Personen.Select(p => p.PersonId).ToList())).ToList() : null));
 }

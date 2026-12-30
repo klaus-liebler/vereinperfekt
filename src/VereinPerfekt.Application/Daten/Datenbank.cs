@@ -270,6 +270,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Tagesordnungspunkt>().HasIndex(p => p.VertagterPunktId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Versammlungsteilnahme>().HasIndex(t => new { t.VersammlungId, t.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Versammlungsfunktion>().HasIndex(f => new { f.VersammlungId, f.Aufgabe }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Versammlungen.Protokollunterschrift>().HasIndex(u => new { u.VersammlungsprotokollId, u.PersonId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Stimmausschluss>().HasIndex(x => new { x.AbstimmungId, x.PersonId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().HasIndex(o => new { o.AbstimmungId, o.Reihenfolge }).IsUnique();
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().ToTable(t => t.HasCheckConstraint("Abstimmungsoption_Art",
@@ -419,7 +420,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Fremdergebnisse.Einzelplatzierung>().HasIndex(p => new { p.FremdwettbewerbId, p.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Veranstaltungen.Speiseangebot>().ToTable(t => t.HasCheckConstraint("Speiseangebot_Preis", "\"PreisCent\" >= 0"));
         builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",
-            "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\", \"LaufId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END) AND num_nonnulls(\"Ebene\", \"OrganisationId\", \"FoerderantragId\") <= 1"
+            "num_nonnulls(\"VeranstaltungId\", \"ProgrammpunktId\", \"TurnierId\", \"VersammlungId\", \"LaufId\") = (CASE WHEN \"Ebene\" IS NULL THEN 0 ELSE 1 END) AND num_nonnulls(\"Ebene\", \"OrganisationId\", \"FoerderantragId\", \"BeschlussId\") <= 1"
             + " AND (\"Fristtage\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"FesteFrist\" IS NULL))"
             + " AND (\"Meldeart\" IS NULL OR (\"Ebene\" IS NOT NULL AND \"Meldeart\" <> 'Auffuehrungsrecht' AND num_nonnulls(\"FesteFrist\", \"Fristtage\") = 0))"));
         builder.Entity<Domain.Veranstaltungen.Checklistenpunkt>().ToTable(t => t.HasCheckConstraint("Checklistenpunkt_Frist", "num_nonnulls(\"Fristtage\", \"Meldeart\") <= 1"));

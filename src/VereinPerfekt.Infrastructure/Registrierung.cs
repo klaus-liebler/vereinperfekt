@@ -67,6 +67,7 @@ public static class Registrierung
         dienste.AddScoped<StimmabgabeDienst>();
         dienste.AddScoped<ProtokollDienst>();
         dienste.AddScoped<BeschlussDienst>();
+        dienste.AddScoped<BeschlussaufgabenDienst>();
         dienste.AddScoped<OrdnungsDienst>();
         dienste.AddSingleton<Versammlungsereignisse>();
         dienste.AddSingleton<Application.Kern.IPdfErzeuger, Dokumente.PdfErzeuger>();

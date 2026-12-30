@@ -12,6 +12,22 @@
         <p>Fertig seit @Vereinszeit.Lokal(am).ToString("dd.MM.yyyy, HH:mm") Uhr.@(s.Beschluesse > 0 ? " " : "")@if (s.Beschluesse > 0) { <a href="beschluesse">Beschlüsse in der Sammlung: @s.Beschluesse</a> }</p>
         @if (s.Veraltet && s.Fertigstellen.Erlaubt) { <p class="hinweis">Seitdem wurde am Text oder an den Ergebnissen etwas geändert. Das steht noch nicht im Protokoll.</p> }
         <form method="post" action="versammlungen/@VersammlungId/protokoll" target="_blank"><AntiforgeryToken /><button type="submit" class="leise">Protokoll ansehen</button></form>
+        <h3>Unterschriften</h3>
+        <ul>
+            @foreach (var u in s.Unterschriften)
+            {
+                <li @key="u.PersonId">@u.Name, @u.Aufgaben: @(u.Am is { } wann ? $"unterschrieben am {Vereinszeit.Lokal(wann):dd.MM.yyyy, HH:mm} Uhr" : "noch nicht")
+                    @if (u.Darf)
+                    {
+                        <Dialogfenster Knopf="Unterschreiben" Titel="@($"Protokoll unterschreiben: {u.Name}")" Klasse="leise">
+                            <p>Mit der Unterschrift bestätigt @u.Name die Fassung vom @Vereinszeit.Lokal(am).ToString("dd.MM.yyyy, HH:mm") Uhr. Bitte vorher über „Protokoll ansehen“ lesen.</p>
+                            <Unterschriftfeld Name="@u.Name" Abgeben="b => TunAsync(() => Dienst.UnterschreibenAsync(VersammlungId, u.PersonId, am, b))" />
+                        </Dialogfenster>
+                    }
+                </li>
+            }
+        </ul>
+        <p class="fussnote">⚑ Verlangt die Satzung oder das Registergericht eine Unterschrift auf Papier, bitte ausdrucken und dort unterschreiben.</p>
     }
     else
     {
@@ -53,14 +69,20 @@
         }
     }
 
-    private Task FertigstellenAsync() => Exklusiv(async () =>
+    private Task FertigstellenAsync() => TunAsync(async () =>
+    {
+        var fertig = await Dienst.FertigstellenAsync(VersammlungId, grund);
+        grund = null;
+        return fertig;
+    });
+
+    private Task TunAsync(Func<Task<NaechsteSchritte>> aktion) => Exklusiv(async () =>
     {
         (fehler, schritte) = (null, null);
         StateHasChanged();
         try
         {
-            schritte = await Dienst.FertigstellenAsync(VersammlungId, grund);
-            grund = null;
+            schritte = await aktion();
         }
         catch (FachlicherFehler f)
         {

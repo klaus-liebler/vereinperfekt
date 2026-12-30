@@ -13,7 +13,11 @@ namespace VereinPerfekt.Application.Versammlungen;
 /// <param name="Veraltet">Seitdem wurde mitgeschrieben oder berichtigt.</param>
 /// <param name="Fertigstellen">Darf das Protokoll fertigstellen.</param>
 /// <param name="Beschluesse">Beschlüsse in der Sammlung aus dieser Versammlung.</param>
-public sealed record Protokollstand(DateTimeOffset? FertigAm, bool Veraltet, Freigabe Fertigstellen, int Beschluesse);
+/// <param name="Unterschriften">Wer das Protokoll unterschreibt und wer es auf dem Bildschirm schon getan hat; leer ohne Protokoll.</param>
+public sealed record Protokollstand(DateTimeOffset? FertigAm, bool Veraltet, Freigabe Fertigstellen, int Beschluesse, IReadOnlyList<Unterschriftsstand> Unterschriften);
+
+/// <param name="Darf">Hier unterschreiben: die Person selbst oder auf dem Gerät der Leitung.</param>
+public sealed record Unterschriftsstand(Guid PersonId, string Name, string Aufgaben, DateTimeOffset? Am, bool Darf);
 
 /// <summary>Protokoll aus Mitschrift und Abstimmungen (UC-1206) und Übernahme der Beschlüsse in die Sammlung (UC-1207).</summary>
 public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, SitzungsDienst sitzungen, IPdfErzeuger pdf)
@@ -26,11 +30,55 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
     private async Task<Protokollstand> StandAsync(Sitzungsansicht a, CancellationToken abbruch)
     {
-        var fertig = await db.Q<Versammlungsprotokoll>().Where(p => p.VersammlungId == a.Id).MaxAsync(p => (DateTimeOffset?)p.Vorgang.Zeitpunkt, abbruch);
+        var datei = await JuengstesAsync(a.Id, abbruch);
+        var fertig = datei?.Zeitpunkt;
+        var schon = datei is null ? [] : await UnterschriftenAsync(datei.Value.Id, abbruch);
         var punkte = a.Punkte.Select(p => p.Id).ToList();
         var veraltet = fertig is { } am && await db.Q<Tagesordnungspunkt>().AnyAsync(p => punkte.Contains(p.Id) && p.GeaendertDurch!.Zeitpunkt > am, abbruch);
         return new(fertig, veraltet, !a.Leiten.Erlaubt ? a.Leiten : a.Stand == Versammlungsstand.Geschlossen ? Freigabe.Ja : Freigabe.Nein("LAEUFT_NOCH", "Das Protokoll lässt sich nach dem Ende der Versammlung fertigstellen."),
-            await db.Q<Beschluss>().CountAsync(b => db.Q<Abstimmung>().Any(x => x.Id == b.AbstimmungId && punkte.Contains(x.TagesordnungspunktId)), abbruch));
+            await db.Q<Beschluss>().CountAsync(b => db.Q<Abstimmung>().Any(x => x.Id == b.AbstimmungId && punkte.Contains(x.TagesordnungspunktId)), abbruch),
+            datei is null ? [] : Unterzeichnende(a).Select(u => new Unterschriftsstand(u.PersonId, u.Name, Aufgaben(u.Aufgaben), schon.FirstOrDefault(x => x.PersonId == u.PersonId)?.Vorgang.Zeitpunkt,
+                !veraltet && (u.PersonId == ausfuehrung.PersonId || a.Leiten.Erlaubt) && schon.All(x => x.PersonId != u.PersonId))).ToList());
+    }
+
+    private async Task<(Guid Id, DateTimeOffset Zeitpunkt)?> JuengstesAsync(Guid versammlungId, CancellationToken abbruch) =>
+        await db.Q<Versammlungsprotokoll>().Where(p => p.VersammlungId == versammlungId).OrderByDescending(p => p.Vorgang.Zeitpunkt).ThenByDescending(p => p.Id).Select(p => new { p.Id, p.Vorgang.Zeitpunkt }).FirstOrDefaultAsync(abbruch)
+            is { } p ? (p.Id, p.Zeitpunkt) : null;
+
+    private Task<List<Protokollunterschrift>> UnterschriftenAsync(Guid protokollId, CancellationToken abbruch) =>
+        db.Q<Protokollunterschrift>().AsNoTracking().Include(u => u.Vorgang).Where(u => u.VersammlungsprotokollId == protokollId).ToListAsync(abbruch);
+
+    private static string Aufgaben(IEnumerable<Versammlungsaufgabe> aufgaben) => string.Join(" und ", aufgaben.Select(y => Anzeige.Text(y)));
+
+    /// <summary>
+    /// Unterschrift auf dem Bildschirm unter die jüngste Fassung (FA-1205). Unterschreiben sollen alle, die geleitet oder Protokoll geführt haben; auf dem Gerät der Leitung geht es
+    /// auch ohne eigene Anmeldung, dann nennt das Unterschriftenblatt das Gerät. Eine berichtigte Fassung braucht neue Unterschriften.
+    /// </summary>
+    public async Task<NaechsteSchritte> UnterschreibenAsync(Guid versammlungId, Guid personId, DateTimeOffset fassung, byte[] bild, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(bild);
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync($"Protokoll {versammlungId}", abbruch);
+        var stand = await StandAsync(versammlungId, abbruch);
+        if (stand.Unterschriften.FirstOrDefault(u => u.PersonId == personId) is not { Darf: true } u || stand.FertigAm != fassung)
+        {
+            throw new FachlicherFehler("NICHT_UNTERSCHREIBEN", stand.FertigAm != fassung ? "Es gibt inzwischen eine neue Fassung des Protokolls. Bitte neu laden und lesen."
+                : stand.Veraltet ? "Der Text wurde nach dem Fertigstellen geändert. Bitte zuerst eine berichtigte Fassung erstellen."
+                : "Unterschreiben können nur Versammlungsleitung und Protokollführung, jede Person einmal.");
+        }
+
+        if (bild.Length is 0 or > Protokollunterschrift.HoechstensBytes || Dateiformate.Erkennen(bild) != Dateiformat.Png)
+        {
+            throw new FachlicherFehler("BILD_UNGUELTIG", "Die Unterschrift ist nicht angekommen. Bitte noch einmal unterschreiben.");
+        }
+
+        var neu = new Protokollunterschrift { VersammlungsprotokollId = (await JuengstesAsync(versammlungId, abbruch))!.Value.Id, PersonId = personId, Bild = bild };
+        neu.Durch(db.NeuerVorgang("Protokoll unterschrieben", ausfuehrung, zeit));
+        db.Add(neu);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        var offen = stand.Unterschriften.Where(x => x.Am is null && x.PersonId != personId).Select(x => x.Name).ToList();
+        return NaechsteSchritte.Mit($"{u.Name} hat unterschrieben. " + (offen.Count == 0 ? "Damit ist das Protokoll vollständig." : $"Es fehlt noch: {string.Join(", ", offen)}."));
     }
 
     /// <summary>Erzeugt die Datei zum Unterschreiben. Beim ersten Mal kommen die Beschlüsse in die Sammlung; eine Berichtigung braucht einen Grund.</summary>
@@ -72,7 +120,7 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return NaechsteSchritte.Mit("Das Protokoll ist fertig. Bitte drucken und unterschreiben lassen." + (gefasst.Count > vorhanden.Count ? $" Beschlüsse in die Sammlung übernommen: {gefasst.Count - vorhanden.Count}{(gremium ? $", davon für alle Mitglieder lesbar: {offen}" : "")}." : ""),
+        return NaechsteSchritte.Mit("Das Protokoll ist fertig. Jetzt fehlen die Unterschriften, hier auf dem Bildschirm oder auf Papier." + (gefasst.Count > vorhanden.Count ? $" Beschlüsse in die Sammlung übernommen: {gefasst.Count - vorhanden.Count}{(gremium ? $", davon für alle Mitglieder lesbar: {offen}" : "")}." : ""),
             a.Punkte.Any(p => p.Art == Punktart.Satzungsaenderung && p.Abstimmungen.Any(x => gefasst.Contains(x.Id)))
                 ? new Folgeschritt("Neue Satzung zum Vereinsregister anmelden, nach der Eintragung in Kraft setzen", "/ordnungen", true)
                 : new Folgeschritt("Beschlüsse", "/beschluesse", false));
@@ -82,8 +130,16 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     public async Task<(string Name, byte[] Inhalt)> DateiAsync(Guid versammlungId, CancellationToken abbruch = default)
     {
         var a = await sitzungen.AnsichtAsync(versammlungId, abbruch);
-        var inhalt = await db.Q<Versammlungsprotokoll>().AsNoTracking().Where(p => p.VersammlungId == versammlungId).OrderByDescending(p => p.Vorgang.Zeitpunkt).ThenByDescending(p => p.Id).Select(p => p.Inhalt).FirstOrDefaultAsync(abbruch)
-                     ?? throw new FachlicherFehler("KEIN_PROTOKOLL", "Das Protokoll ist noch nicht fertig.");
+        var id = (await JuengstesAsync(versammlungId, abbruch) ?? throw new FachlicherFehler("KEIN_PROTOKOLL", "Das Protokoll ist noch nicht fertig.")).Id;
+        var inhalt = await db.Q<Versammlungsprotokoll>().Where(p => p.Id == id).Select(p => p.Inhalt).SingleAsync(abbruch);
+        if (await UnterschriftenAsync(id, abbruch) is { Count: > 0 } unterschriften)
+        {
+            var namen = await Versammlungsrechte.NamenAsync(db, Heute, unterschriften.Select(u => u.Vorgang.HandelndePersonId).OfType<Guid>().Distinct().ToList(), abbruch);
+            var wer = Unterzeichnende(a).ToDictionary(u => u.PersonId);
+            inhalt = pdf.MitUnterschriften(inhalt, $"Unterschriften zum Protokoll: {a.Name}, {a.Datum:dd.MM.yyyy}", unterschriften.OrderBy(u => u.Vorgang.Zeitpunkt).Select(u => new Unterschriftszeile(wer[u.PersonId].Name, Aufgaben(wer[u.PersonId].Aufgaben),
+                $"am {Vereinszeit.Lokal(u.Vorgang.Zeitpunkt):dd.MM.yyyy} um {Uhr(u.Vorgang.Zeitpunkt)} Uhr" + (u.Vorgang.HandelndePersonId is { } h && h != u.PersonId ? $", auf dem Gerät von {namen.GetValueOrDefault(h, "?")}" : ""), u.Bild)).ToList());
+        }
+
         return ($"protokoll-{a.Datum:yyyy-MM-dd}.pdf", inhalt);
     }
 
@@ -151,7 +207,7 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             text.Add(new($"Berichtigte Fassung vom {Heute:dd.MM.yyyy}: {grund}", Klein: true));
         }
 
-        text.AddRange(Unterzeichnende(a).Select(x => $"{x.Name}, {string.Join(" und ", x.Aufgaben.Select(y => Anzeige.Text(y)))}").Select(x => new Absatz($"\n\n______________________________\n{x}")));
+        text.AddRange(Unterzeichnende(a).Select(x => $"{x.Name}, {Aufgaben(x.Aufgaben)}").Select(x => new Absatz($"\n\n______________________________\n{x}")));
         return new(absender, [], $"{ort}, {Heute:dd.MM.yyyy}", $"Protokoll: {a.Name}", text);
     }
 
