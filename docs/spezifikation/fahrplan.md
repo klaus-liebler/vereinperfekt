@@ -91,7 +91,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Live-Seite: QR-Code als Monitor-Folie; Bild und Lageplan auf Hinweisfolien.
 - ✅ 30.12.2026 Fundbüro: Fotos, auch auf der Folie; Trainingsgruppe benachrichtigen (UC-2002); Verbleib und Wertgrenze je Verein (FA-2004); gefundene Vereinsgegenstände dem Inventar zuordnen (FA-2005).
 - ✅ 30.12.2026 Auswärtsturniere: Einwilligung Privat-Pkw (UC-1004), Kilometer (UC-1005), Ergebnisse (FA-1003), Ausschreibung als Anhang.
-- Fremdergebnisse: Bericht für die Website, Wertungszahlen (UC-1103).
+- ✅ 30.12.2026 Fremdergebnisse: Eingabe von Hand, Bericht für die Website, Wertungszahlen (UC-1103).
 
 **Paket 7 – Kommunikation, Ablage, Repertoire und Oberfläche**
 

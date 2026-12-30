@@ -24,3 +24,6 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1103 | ✅ Scraping nur mit Einwilligung der Quelle bzw. nach Prüfung der Nutzungsbedingungen, robots.txt beachten, Abfragehäufigkeit begrenzt, Zwischenspeicher | Muss | 2 |
 | FA-1104 | ✅ Zuordnung fremder Namen zu Mitgliedern als Vorschlag (fehlertolerant), Mensch bestätigt | Muss | 2 |
 | FA-1105 | ✅ Fehler einer Quelle stoppen nichts; Stand mit Zeitpunkt und Quelle anzeigen | Muss | 2 |
+| FA-1109 | ✅ **Von Hand**: Spiel, Ergebnis und Platz am Ende eintragen (`SpielEintragenAsync`, `EndplatzSetzenAsync`); ein schon bekanntes Spiel bekommt das Ergebnis. Der eingetragene Platz geht der Tabelle vor | Muss | 2 |
+| FA-1110 | ✅ **Bericht für die Website** (UC-1102, `Ergebnisbericht`): Entwurf aus festen Sätzen mit Bilanz, Platz und nächstem Spiel, ohne Personennamen; die Leitung ergänzt und kopiert ihn, gespeichert wird er nicht | Soll | 2 |
+| FA-1111 | ✅ **Wertungszahlen** (UC-1103, `WertungszahlDienst`, `/ergebnisse/wertungszahlen`): DWZ, Elo, TTR und Leistungsklasse mit Stand und Verlauf, nur von Hand; keine Quelle angebunden. Sichtbar für die Person selbst, ihre Familie und die Leitung ihrer Gruppe; keine Rangliste | Soll | 3 |

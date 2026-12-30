@@ -38,6 +38,12 @@ public class Fremdwettbewerb : BeendbarerArbeitsdatensatz
 
     /// <summary>Kennung bei der Schnittstelle; leer beim Einfügen.</summary>
     public string? Kennung { get; set; }
+
+    /// <summary>Platz der eigenen Mannschaft am Ende, von Hand eingetragen (FA-1003); ohne Angabe gilt die Tabelle.</summary>
+    public int? Endplatz { get; set; }
+
+    /// <summary>Von wie vielen Mannschaften; nur mit <see cref="Endplatz"/>.</summary>
+    public int? Teilnehmende { get; set; }
 }
 
 /// <summary>Ein Spiel, wie es beim Veranstalter steht.</summary>

@@ -126,6 +126,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Turniere", "turniere", "turnier ergebnis eintragen spielplan tabelle gruppenphase auslosung endrunde", nummer: 50)
             .Ansicht("Turnier-Monitor", "monitor", "beamer bildschirm live anzeige werbung", oeffentlich: true, nummer: 51)
             .Ansicht("Name bei Turnieren öffentlich?", "turniere/namen", "einwilligung widerruf startnummer einzelturnier kind veröffentlichen live", nummer: 118)
+            .Ansicht("Wertungszahlen", "ergebnisse/wertungszahlen", "dwz elo ttr leistungsklasse schach tischtennis tennis verband rating", nummer: 119)
             .Formular("Turnier anlegen", "turniere/neu", "neues turnier ausschreibung gruppen felder", nummer: 52)
             .Ansicht("Auswärtsturniere", "auswaerts", "einladung anderer verein zusage absage eltern mitfahrgelegenheit fahrgemeinschaft kader export", nummer: 53)
             .Ansicht("Liga und Ergebnisse", "ergebnisse", "liga tabelle spielplan ergebnis verband pokal fremdes turnier challonge rangliste platzierung", nummer: 55))

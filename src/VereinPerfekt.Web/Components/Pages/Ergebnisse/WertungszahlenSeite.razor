@@ -1,0 +1,59 @@
+@page "/ergebnisse/wertungszahlen"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using VereinPerfekt.Application.Fremdergebnisse
+@using VereinPerfekt.Domain.Fremdergebnisse
+@inject WertungszahlDienst Dienst
+
+@* Wertungszahlen je Mitglied, von Hand (UC-1103); alphabetisch, keine Rangliste. *@
+<PageTitle>Wertungszahlen – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Wertungszahlen" Zurueck="ergebnisse" ZurueckText="Liga und Ergebnisse" Unterzeile="DWZ, Elo, TTR und Leistungsklasse, wie der Verband sie ausweist">
+    <Dialogfenster Knopf="Wertungszahl" Neu Klasse="knopf" Titel="Wertungszahl eintragen">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EintragenAsync(person ?? Guid.Empty, art, wert ?? 0, stand))" @onsubmit:preventDefault>
+            <Auswahlfeld Bezeichnung="Mitglied" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
+            <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Wertungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
+            <label>Wert <input type="number" step="@(art == Wertungsart.Leistungsklasse ? "0.1" : "1")" min="1" required class="schmal" @bind="wert" /></label>
+            <label>Stand vom <input type="date" required @bind="stand" /></label>
+            <button type="submit" class="knopf">Eintragen</button>
+        </form>
+    </Dialogfenster>
+</Seitenkopf>
+<FehlerHinweis Fehler="Fehler" />
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+
+@if (zeilen is { } zs)
+{
+    <p class="fussnote">Die Zahlen sehen nur die Person selbst, ihre Familie und die Leitung ihrer Gruppe. Eingetragen werden sie von Hand.</p>
+    <Datentabelle Bezeichnung="Wertungszahlen" Zeilen="zs" Schluessel="z => z.Id" Kennung="w" Platzhalter="Name" Leer="Noch sind keine Wertungszahlen eingetragen.">
+        <Spalten>
+            <Spalte Titel="Name" Wert="z => z.Name" Haupt Vertraulich />
+            <Spalte Titel="Art" Wert="z => Anzeige.Text(z.Art)" Filterbar />
+            <Spalte Titel="Wert" Wert="z => z.Wert" Zahl Context="z">@Wertungsregeln.Text(z.Art, z.Wert)</Spalte>
+            <Spalte Titel="Davor" Wert="z => z.Vorher" Zahl Breit Context="z">@(z.Vorher is { } v ? Wertungsregeln.Text(z.Art, v) : "")</Spalte>
+            <Spalte Titel="Stand" Wert="z => z.Stand" Filterbar="false" />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
+                <Aktionsmenue Beschriftung="@($"Aktionen für {z.Name}")"><button type="button" data-coreperfect-rueckfrage="Diesen Stand entfernen? Es gilt dann wieder der davor." @onclick="() => AusfuehrenAsync(() => Dienst.EntfernenAsync(z.Id))">Entfernen</button></Aktionsmenue>
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+
+@code {
+    private IReadOnlyList<Wertungszeile>? zeilen;
+    private IReadOnlyList<VereinPerfekt.Application.Veranstaltungen.Personenwahl> personen = [];
+    private Guid? person;
+    private Wertungsart art;
+    private decimal? wert;
+    private DateOnly stand;
+
+    protected override async Task LadenAsync()
+    {
+        zeilen = await Dienst.ListeAsync();
+        if (personen.Count == 0)
+        {
+            (personen, stand) = (await Dienst.PersonenAsync(), Dienst.Heute);
+            person = personen.Count == 1 ? personen[0].Id : null;
+        }
+    }
+}

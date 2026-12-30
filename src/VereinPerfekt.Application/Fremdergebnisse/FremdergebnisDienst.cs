@@ -36,7 +36,15 @@ public sealed record Wettbewerbszeile(Guid Id, string Bezeichnung, string Mannsc
 /// <param name="StandVom">Letzter gelungener Abruf oder letztes Einfügen.</param>
 /// <param name="Stoerung">Meldung, wenn der jüngste Abruf scheiterte; der alte Stand bleibt sichtbar (FA-1105).</param>
 public sealed record Wettbewerbsansicht(Guid Id, string Bezeichnung, string Mannschaft, Wettbewerbsentwurf Angaben, string Quellenname, Guid? AuswaertsId, IReadOnlyList<Spielzeile> Spiele,
-    IReadOnlyList<Tabellenzeile> Tabelle, IReadOnlyList<Einzelzeile> Einzel, DateTimeOffset? StandVom, string? Stoerung, bool Leiten);
+    IReadOnlyList<Tabellenzeile> Tabelle, IReadOnlyList<Einzelzeile> Einzel, DateTimeOffset? StandVom, string? Stoerung, bool Leiten)
+{
+    public int? Endplatz { get; init; }
+
+    public int? Teilnehmende { get; init; }
+
+    /// <summary>Entwurf für die Website, nur für die Leitung.</summary>
+    public string? Bericht { get; init; }
+}
 
 /// <summary>Person der Mannschaft und die Zeile, die nach dem Namen zu ihr passt (FA-1104).</summary>
 public sealed record Zuordnung(Guid PersonId, string Name, int? Zeile);
@@ -74,7 +82,7 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         {
             var (name, mannschaft, _) = await BezugAsync(w, abbruch);
             var eigene = spiele[w.Id].Where(s => Eigen(w, s)).OrderBy(s => s.Tag).ThenBy(s => s.Beginn).ThenBy(s => s.Id).ToList();
-            zeilen.Add(new(w.Id, name, mannschaft, (await TabelleAsync(w, abbruch)).FirstOrDefault(t => t.Eigene)?.Platz,
+            zeilen.Add(new(w.Id, name, mannschaft, w.Endplatz ?? (await TabelleAsync(w, abbruch)).FirstOrDefault(t => t.Eigene)?.Platz,
                 eigene.LastOrDefault(s => s.PunkteHeim is not null) is { } l ? Zeile(w, l) : null, eigene.FirstOrDefault(s => s.PunkteHeim is null && s.Tag >= Heute) is { } n ? Zeile(w, n) : null));
         }
 
@@ -102,8 +110,15 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         }
 
         var namen = await NamenAsync(plaetze.Select(p => p.PersonId).ToList(), abbruch);
+        var (platz, von) = w.Endplatz is null ? (await TabelleAsync(w, abbruch)) is { Count: > 0 } tab ? (tab.FirstOrDefault(t => t.Eigene)?.Platz, (int?)tab.Count) : (null, null) : (w.Endplatz, w.Teilnehmende);
+        var turnier = w.VeranstaltungId is { } vid ? await db.Q<Veranstaltung>().AsNoTracking().FirstAsync(v => v.Id == vid, abbruch) : null;
         return new(id, name, mannschaft, new(w.Bezeichnung, w.EigenerName, w.Adresse, w.Quelle, w.Kennung), Quellen.FirstOrDefault(q => q.Art == w.Quelle).Name ?? Anzeige.Text(w.Quelle), auswaertsId,
-            spiele, await TabelleAsync(w, abbruch), plaetze.Select(p => new Einzelzeile(p.PersonId, namen.GetValueOrDefault(p.PersonId)?.Anzeigename ?? "?", p.Platz, p.Wertung)).ToList(), vom, letzter?.Fehler, leiten);
+            spiele, await TabelleAsync(w, abbruch), plaetze.Select(p => new Einzelzeile(p.PersonId, namen.GetValueOrDefault(p.PersonId)?.Anzeigename ?? "?", p.Platz, p.Wertung)).ToList(), vom, letzter?.Fehler, leiten)
+        {
+            Endplatz = w.Endplatz, Teilnehmende = w.Teilnehmende,
+            Bericht = !leiten ? null : Ergebnisbericht.Text(new(mannschaft, w.EigenerName, turnier?.Name ?? w.Bezeichnung!, turnier?.Datum, turnier?.Ort, platz, von,
+                spiele.Where(s => s.Eigenes).Select(s => new Gelesenesspiel(s.Tag, s.Beginn, s.Heim, s.Gast, s.PunkteHeim, s.PunkteGast)).ToList()), Heute),
+        };
     }
 
     /// <summary>Ergebnisse zu einem Auswärtsturnier, falls schon angelegt.</summary>
@@ -165,6 +180,43 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         s.BeendetVon(db.NeuerVorgang("Fremdes Spiel entfernt", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"{s.Heim} – {s.Gast} ist entfernt.");
+    }
+
+    /// <summary>Ein Spiel von Hand (FA-1003). Steht die Paarung schon da, bekommt sie das Ergebnis.</summary>
+    public async Task<NaechsteSchritte> SpielEintragenAsync(Guid id, Gelesenesspiel spiel, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(spiel);
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync($"fremdwettbewerb:{id}", abbruch);
+        var w = await ZumPflegenAsync(id, abbruch);
+        var (heim, gast) = (Leer(spiel.Heim), Leer(spiel.Gast));
+        if (heim is null || gast is null || heim.Length > 100 || gast.Length > 100 || (spiel.Tag is null && w.VeranstaltungId is null)
+            || (spiel.PunkteHeim is null) != (spiel.PunkteGast is null) || spiel.PunkteHeim is < 0 or > 999 || spiel.PunkteGast is < 0 or > 999)
+        {
+            throw new FachlicherFehler("SPIEL_UNVOLLSTAENDIG", "Bitte beide Mannschaften, bei einer Liga den Tag und das Ergebnis für beide Seiten oder gar keins angeben.");
+        }
+
+        var vorgang = db.NeuerVorgang("Fremdes Spiel eingetragen", ausfuehrung, zeit);
+        Stand(id, vorgang, null);
+        await SpieleAsync(id, [spiel with { Heim = heim, Gast = gast }], vollstaendig: false, vorgang, abbruch);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"{heim} – {gast}{(spiel.PunkteHeim is null ? "" : $" {spiel.PunkteHeim}:{spiel.PunkteGast}")} ist eingetragen.");
+    }
+
+    /// <summary>Platz am Ende von Hand; leer = es gilt die Tabelle.</summary>
+    public async Task<NaechsteSchritte> EndplatzSetzenAsync(Guid id, int? platz, int? teilnehmende, CancellationToken abbruch = default)
+    {
+        var w = await ZumPflegenAsync(id, abbruch);
+        if (platz is < 1 or > 999 || teilnehmende is > 999 || (platz is null && teilnehmende is not null) || teilnehmende < platz)
+        {
+            throw new FachlicherFehler("PLATZ", "Bitte den Platz angeben und, wenn bekannt, von wie vielen Mannschaften.");
+        }
+
+        (w.Endplatz, w.Teilnehmende) = (platz, teilnehmende);
+        w.GeaendertVon(db.NeuerVorgang("Platz bei fremdem Wettbewerb eingetragen", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit(platz is null ? "Der Platz ist entfernt." : $"Platz {platz}{(teilnehmende is { } n ? $" von {n}" : "")} ist eingetragen.");
     }
 
     // ---------- Einfügen ----------

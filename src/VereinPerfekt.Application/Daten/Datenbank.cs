@@ -428,9 +428,11 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Veranstaltungen.Schichtzusage>().ToTable(t => t.HasCheckConstraint("Schichtzusage_Minuten", "\"GeleisteteMinuten\" BETWEEN 0 AND 1440"));
         builder.Entity<Domain.Veranstaltungen.Schicht>().ToTable(t => t.HasCheckConstraint("Schicht_Werte", "\"Bedarf\" > 0 AND \"Beginn\" <> \"Ende\" AND (\"Mindestalter\" IS NULL OR \"Mindestalter\" BETWEEN 0 AND 99)"));
         builder.Entity<Domain.Fremdergebnisse.Fremdwettbewerb>().ToTable(t => t.HasCheckConstraint("Fremdwettbewerb_Bezug",
-            "num_nonnulls(\"EinheitId\", \"VeranstaltungId\") = 1 AND (\"Bezeichnung\" IS NULL) = (\"EinheitId\" IS NULL) AND (\"Quelle\" = 'Einfuegen') = (\"Kennung\" IS NULL)"));
+            "num_nonnulls(\"EinheitId\", \"VeranstaltungId\") = 1 AND (\"Bezeichnung\" IS NULL) = (\"EinheitId\" IS NULL) AND (\"Quelle\" = 'Einfuegen') = (\"Kennung\" IS NULL) AND (\"Endplatz\" IS NULL OR \"Endplatz\" > 0) AND (\"Teilnehmende\" IS NULL OR \"Teilnehmende\" >= \"Endplatz\")"));
         builder.Entity<Domain.Fremdergebnisse.Fremdwettbewerb>().HasIndex(w => w.VeranstaltungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Fremdergebnisse.Fremdspiel>().ToTable(t => t.HasCheckConstraint("Fremdspiel_Ergebnis", "(\"PunkteHeim\" IS NULL) = (\"PunkteGast\" IS NULL)"));
+        builder.Entity<Domain.Fremdergebnisse.Wertungszahl>().HasIndex(z => new { z.PersonId, z.Art, z.Stand }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Fremdergebnisse.Wertungszahl>().ToTable(t => t.HasCheckConstraint("Wertungszahl_Wert", "\"Wert\" > 0"));
         builder.Entity<Domain.Fremdergebnisse.Einzelplatzierung>().HasIndex(p => new { p.FremdwettbewerbId, p.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Veranstaltungen.Speiseangebot>().ToTable(t => t.HasCheckConstraint("Speiseangebot_Preis", "\"PreisCent\" >= 0"));
         builder.Entity<Domain.Veranstaltungen.Aufgabe>().ToTable(t => t.HasCheckConstraint("Aufgabe_Bezug",

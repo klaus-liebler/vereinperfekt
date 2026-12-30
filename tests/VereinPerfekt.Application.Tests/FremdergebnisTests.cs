@@ -56,6 +56,54 @@ public class FremdergebnisTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Von_Hand_Spiel_Platz_und_Bericht_ohne_Namen()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (jonas, kerstin) = ((await AlsAsync(db, "jonas.brinkmann")).D, (await AlsAsync(db, "kerstin.overbeck")).D);
+        var cup = await (from x in db.Q<Auswaertsteilnahme>() join v in db.Q<Domain.Veranstaltungen.Veranstaltung>() on x.VeranstaltungId equals v.Id where v.Name == "Auental-Cup E-Jugend" select x.Id).SingleAsync(A);
+        var (id, _) = await jonas.FuerAuswaertsAsync(cup, new(null, "SC26 Greven", null, Ergebnisquelle.Einfuegen, null), A);
+        (await jonas.AnsichtAsync(id, A)).Bericht.ShouldBeNull();
+        (await GrundcodeAsync(() => kerstin.SpielEintragenAsync(id, new(null, null, "SC26 Greven", "SV Auental", 3, 1), A))).ShouldBe("KEINE_TURNIERLEITUNG");
+        (await GrundcodeAsync(() => jonas.SpielEintragenAsync(id, new(null, null, "SC26 Greven", "SV Auental", 3, null), A))).ShouldBe("SPIEL_UNVOLLSTAENDIG");
+        await jonas.SpielEintragenAsync(id, new(null, null, "SC26 Greven", "SV Auental", null, null), A);
+        await jonas.SpielEintragenAsync(id, new(null, null, "SC26 Greven", "SV Auental", 3, 1), A);   // dasselbe Spiel, jetzt mit Ergebnis
+        await jonas.SpielEintragenAsync(id, new(null, null, "FC Wiesenau", "SC26 Greven", 2, 0), A);
+        (await GrundcodeAsync(() => jonas.EndplatzSetzenAsync(id, 5, 4, A))).ShouldBe("PLATZ");
+        await jonas.EndplatzSetzenAsync(id, 3, 8, A);
+        var a = await jonas.AnsichtAsync(id, A);
+        a.Spiele.Count.ShouldBe(2);
+        a.Bericht.ShouldNotBeNull().ShouldSatisfyAllConditions(b => b.ShouldStartWith("Fußball E-Jugend: Platz 3 von 8 beim Turnier „Auental-Cup E-Jugend“"), b => b.ShouldContain("ein Sieg, eine Niederlage (3:3)"), b => b.ShouldNotContain("Mats"));
+        (await kerstin.AnsichtAsync(id, A)).Bericht.ShouldBeNull();
+        (await jonas.AnsichtAsync(await LigaAsync(db), A)).Bericht.ShouldNotBeNull().ShouldContain("Das nächste Spiel: SC26 Greven gegen SG Brückenhain");
+    }
+
+    [Fact]
+    public async Task Wertungszahlen_sehen_nur_Person_Familie_und_Leitung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        async Task<(WertungszahlDienst D, Guid Ich)> Als(string kennung)
+        {
+            var person = (await AlsAsync(db, kennung)).Ich;
+            return (new(db, new FesteAusfuehrung(person), new FesteZeit(new(Testdatenbank.Turniertag.ToDateTime(new(9, 0)), TimeSpan.Zero)), t.Turniere(db, person), t.Auswaerts(db, person)), person);
+        }
+
+        var (lena, anna, kerstin) = (await Als("lena.kemper"), await Als("anna.brinkmann"), await Als("kerstin.overbeck"));
+        var tag = Testdatenbank.Turniertag;
+        await anna.D.EintragenAsync(anna.Ich, Wertungsart.Leistungsklasse, 18.5m, tag.AddDays(-30), A);
+        await anna.D.EintragenAsync(anna.Ich, Wertungsart.Leistungsklasse, 17.9m, tag, A);
+        (await GrundcodeAsync(() => anna.D.EintragenAsync(anna.Ich, Wertungsart.Leistungsklasse, 26, tag, A))).ShouldBe("WERTUNGSZAHL");
+        (await GrundcodeAsync(() => anna.D.EintragenAsync(anna.Ich, Wertungsart.Dwz, 1500, tag.AddDays(1), A))).ShouldBe("STAND");
+        (await GrundcodeAsync(() => kerstin.D.EintragenAsync(anna.Ich, Wertungsart.Dwz, 1500, tag, A))).ShouldBe("FREMD");
+        var zeile = (await lena.D.ListeAsync(A)).Single(z => z.PersonId == anna.Ich && z.Art == Wertungsart.Leistungsklasse);
+        (zeile.Wert, zeile.Vorher).ShouldBe((17.9m, 18.5m));
+        (await kerstin.D.ListeAsync(A)).ShouldNotContain(z => z.PersonId == anna.Ich);
+        await lena.D.EntfernenAsync(zeile.Id, A);
+        (await anna.D.ListeAsync(A)).Single(z => z.Art == Wertungsart.Leistungsklasse).Wert.ShouldBe(18.5m);
+    }
+
+    [Fact]
     public async Task Einzelwertung_speichert_nur_bestaetigte_eigene_Personen()
     {
         t.SicherstellenOderUeberspringen();

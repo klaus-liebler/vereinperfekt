@@ -6,6 +6,7 @@
 @using VereinPerfekt.Domain.Fremdergebnisse
 @inject FremdergebnisDienst Dienst
 @inject NavigationManager Navigation
+@inject IJSRuntime JS
 
 <PageTitle>@(a?.Bezeichnung ?? "Ergebnisse") – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@(a?.Bezeichnung ?? "Ergebnisse")" Zurueck="ergebnisse" ZurueckText="Liga und Ergebnisse" Unterzeile="@Unterzeile">
@@ -32,6 +33,36 @@
                     <button type="submit" class="knopf">Prüfen</button>
                 </form>
             </Dialogfenster>
+            <Dialogfenster Knopf="Spiel eintragen" Titel="Spiel eintragen">
+                <form class="formular" @onsubmit="SpielAsync" @onsubmit:preventDefault>
+                    <label>Heim <input required maxlength="100" @bind="heim" /></label>
+                    <label>Gast <input required maxlength="100" @bind="gast" /></label>
+                    <label>Tag@(a.AuswaertsId is null ? "" : " (freiwillig)") <input type="date" required="@(a.AuswaertsId is null)" @bind="tag" /></label>
+                    <label>Beginn (freiwillig) <input type="time" @bind="beginn" /></label>
+                    <label>Ergebnis Heim <input type="number" min="0" max="999" class="schmal" @bind="punkteHeim" /></label>
+                    <label>Ergebnis Gast <input type="number" min="0" max="999" class="schmal" @bind="punkteGast" /></label>
+                    <p class="fussnote">Unsere Mannschaft heißt hier „@a.Angaben.EigenerName“. Steht das Spiel schon in der Liste, bekommt es das Ergebnis.</p>
+                    <button type="submit" class="knopf">Eintragen</button>
+                </form>
+            </Dialogfenster>
+            <Dialogfenster Knopf="Platz eintragen" Titel="Platz am Ende eintragen">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EndplatzSetzenAsync(Id, platz, von))" @onsubmit:preventDefault>
+                    <label>Platz (leer = wie in der Tabelle) <input type="number" min="1" max="999" class="schmal" @bind="platz" /></label>
+                    <label>von wie vielen Mannschaften (freiwillig) <input type="number" min="1" max="999" class="schmal" @bind="von" /></label>
+                    <button type="submit" class="knopf">Speichern</button>
+                </form>
+            </Dialogfenster>
+            @if (a.Bericht is not null)
+            {
+                <Dialogfenster Knopf="Bericht für die Website" Titel="Bericht für die Website" NurLesen>
+                    <div class="formular">
+                        <label>Entwurf, bitte ergänzen <textarea id="ergebnisbericht" rows="14" @bind="bericht"></textarea></label>
+                        <p class="fussnote">Der Text entsteht aus den eingetragenen Ergebnissen und wird nicht gespeichert. Namen und Fotos bitte nur ergänzen, wenn die Personen oder ihre Eltern eingewilligt haben.</p>
+                        <button type="button" class="knopf" @onclick="KopierenAsync">In die Zwischenablage</button>
+                        @if (kopiert is not null) { <p class="fussnote" role="status">@kopiert</p> }
+                    </div>
+                </Dialogfenster>
+            }
             <Dialogfenster Knopf="Angaben ändern">
                 <Wettbewerbsformular Angaben="a.Angaben" Quellen="Dienst.Quellen" Turnier="a.AuswaertsId is not null" Knopf="Speichern" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
             </Dialogfenster>
@@ -44,6 +75,7 @@
 
 @if (a is not null)
 {
+    @if (a.Endplatz is { } ep) { <p><span class="status ok">Platz @ep@(a.Teilnehmende is { } tn ? $" von {tn}" : "")</span></p> }
     @if (a.Stoerung is { } st) { <p class="hinweis">@st</p> }
 
     @if (vorschau is { } v)
@@ -130,7 +162,7 @@
         </Abschnitt>
     }
 
-    @if (a.Tabelle.Count + a.Spiele.Count + a.Einzel.Count == 0 && vorschau is null) { <p class="leer">Noch keine Ergebnisse.</p> }
+    @if (a.Tabelle.Count + a.Spiele.Count + a.Einzel.Count == 0 && a.Endplatz is null && vorschau is null) { <p class="leer">Noch keine Ergebnisse.</p> }
 }
 
 @code {
@@ -140,6 +172,10 @@
     private Einfuegevorschau? vorschau;
     private Einfuegeart art;
     private string? text;
+    private string? heim, gast, bericht, kopiert;
+    private DateOnly? tag;
+    private TimeOnly? beginn;
+    private int? punkteHeim, punkteGast, platz, von;
     private bool alleSpiele, mitTag, mitSpielen, mitWertung;
 
     [Parameter] public Guid Id { get; set; }
@@ -155,7 +191,31 @@
     protected override async Task LadenAsync()
     {
         a = await Dienst.AnsichtAsync(Id);
+        (platz, von, bericht, kopiert) = (a.Endplatz, a.Teilnehmende, a.Bericht, null);
         (mitTag, mitSpielen, mitWertung) = (a.Spiele.Any(s => s.Tag is not null), a.Tabelle.Any(t => t.Spiele is not null), a.Tabelle.Any(t => t.Wertung is not null));
+    }
+
+    private async Task SpielAsync()
+    {
+        if (await AusfuehrenAsync(() => Dienst.SpielEintragenAsync(Id, new(tag, beginn, heim ?? "", gast ?? "", punkteHeim, punkteGast))))
+        {
+            (heim, gast, punkteHeim, punkteGast) = (null, null, null, null);
+        }
+    }
+
+    private async Task KopierenAsync()
+    {
+        bool ok;
+        try
+        {
+            ok = await JS.InvokeAsync<bool>("vereinperfekt.kopieren", bericht, "ergebnisbericht");
+        }
+        catch (JSException)
+        {
+            ok = false;
+        }
+
+        kopiert = ok ? "Der Text liegt in der Zwischenablage." : "Kopieren ging nicht; bitte den markierten Text mit Strg+C kopieren.";
     }
 
     private void Verwerfen() => vorschau = null;

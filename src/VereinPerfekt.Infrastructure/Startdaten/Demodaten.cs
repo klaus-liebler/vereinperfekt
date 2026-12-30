@@ -185,6 +185,7 @@ public static partial class Demodaten
         var (hallencup, auental) = Turniere(db, tag, feldschutz, verein, eJugend, tischtennis, jonas);
         Fundbuero(db, tag, hallencup, jonas, anna);
         Liga(db, tag, eJugend, jonas);
+        Wertungen(db, tag, lena, (anna, 1187, 1204), (weitereIds["Elif"], 1342, 1329));
         Auswaerts(db, tag, eJugend, auental, jonas, anna, kerstin, mats, weitereIds["Noah"], weitereIds["Lukas"], weitereIds["Mia"]);
         Antraege(db, tag, inklusionsteam, tischtennis);
         Training(db, tag, verein, eJugend, inklusionsteam, tischtennis, jonas, nina, lena, [mats, weitereIds["Noah"], weitereIds["Lukas"]], [anna, ute, weitereIds["Elif"]]);
@@ -389,6 +390,17 @@ public static partial class Demodaten
         }
 
         return (halle.Id, auental.Id);
+    }
+
+    /// <summary>Wertungszahlen im Tischtennis, frei erfunden (UC-1103).</summary>
+    private static void Wertungen(Datenbank db, DateOnly tag, Guid leitung, params (Guid Person, decimal Vorher, decimal Jetzt)[] werte)
+    {
+        var v = V(db, "Wertungszahl eingetragen", new(tag.AddDays(-12).ToDateTime(new TimeOnly(19, 0)), TimeSpan.Zero), leitung);
+        foreach (var (person, vorher, jetzt) in werte)
+        {
+            db.Add(Neu(new Wertungszahl { PersonId = person, Art = Wertungsart.Ttr, Wert = vorher, Stand = tag.AddDays(-104) }, v));
+            db.Add(Neu(new Wertungszahl { PersonId = person, Art = Wertungsart.Ttr, Wert = jetzt, Stand = tag.AddDays(-13) }, v));
+        }
     }
 
     /// <summary>Hallenkreisliga der E-Jugend (Modul 11), eingefügt von der Übungsleitung: gespielte und kommende Spiele und die Tabelle, alles erfunden.</summary>

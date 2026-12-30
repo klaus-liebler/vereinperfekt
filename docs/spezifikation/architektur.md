@@ -307,6 +307,7 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich.
 | `Schichtzusage` | Arbeitsdaten | eine geltende Zusage je Schicht und Person (eindeutiger Index); „sucht Ersatz“ und „erinnert“ als Verweis auf den Vorgang, bestätigte Minuten |
 | `Servicestelle`, `Speiseangebot` | Arbeitsdaten | Stand, Ruheraum oder Fundbüro vor Ort je Veranstaltung, mit Speisekarte; alles öffentlich, daher keine Personenbezüge (FA-1415, FA-1416) |
 | `Fremdwettbewerb`, `Fremdspiel`, `Einzelplatzierung` | Arbeitsdaten | Wettbewerb, den andere führen: gehört zu genau einer Mannschaft oder zu einem Auswärtsturnier; Spiele und bestätigte Plätze eigener Mitglieder (Modul 11) |
+| `Wertungszahl` | Arbeitsdaten | DWZ, Elo, TTR oder Leistungsklasse eines Mitglieds zu einem Stand; jeder Stand eine Zeile, von Hand eingetragen (UC-1103) |
 | `Fremdstand` mit `Fremdtabellenzeile` | Ereignis | ein Abruf oder Einfügen, bei Störung mit Meldung; Tabellenzeilen nur, wenn sich die Tabelle geändert hat |
 | `Helfernachweis` | Bitemporal | Nachweis je Person und Art, unabhängig von Veranstaltungen |
 | `Helferanfrage` | Ereignis | welche Einheit wann um Hilfe gebeten wurde; die Nachrichten selbst stehen im Postausgang |
