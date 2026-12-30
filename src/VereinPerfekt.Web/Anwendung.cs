@@ -243,6 +243,7 @@ public static class Anwendung
         app.MapEinbettungsSeiten();
         app.MapKalenderabo();
         app.MapAntworten();
+        app.MapHelfen();
         app.MapTeilhabe();
         app.MapFinanzen();
         app.MapAblage();

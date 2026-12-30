@@ -481,7 +481,7 @@ Umgesetzt am 27.12.2026. Neu ist nur die kleine Tabelle `Zustellwunsch`; sonst w
 | --- | --- |
 | `Veranstaltungseinladung` → `Einladung` (Ereignis) | Ziel ist genau eins von `VeranstaltungId`, `GruppenterminId`, `ProgrammpunktId`; eingeladen ist `EinheitId` xor `PersonId` (Aushilfe, dann mit `BesetzungspostenId`). `AntwortBis` und Text wie bisher |
 | `Rueckmeldung` (Ereignis) | zusätzliches Ziel `ProgrammpunktId`; `Antwort` leer = wieder offen (zurückgenommen, FA-714); `DirektAusMail` unterscheidet den Klick in der Mail von der Schaltfläche auf der Seite |
-| `Zugangslink` (Arbeitsdaten) | neue Art `Antwort` mit `EinladungId`, `PersonId` (wer antwortet) und `FuerPersonId` (für wen, z. B. das Kind). Je Nachricht und Termin ein neuer Link, weil nur der Hash bleibt; bis zum Versand steht der Code verschlüsselt in `CodeGeschuetzt` |
+| `Zugangslink` (Arbeitsdaten) | neue Art `Antwort` mit `EinladungId`, `PersonId` (wer antwortet) und `FuerPersonId` (für wen, z. B. das Kind). Je Nachricht und Termin ein neuer Link, weil nur der Hash bleibt; bis zum Versand steht der Code verschlüsselt in `CodeGeschuetzt`. Ebenso die Art `Helfen` (Helferanfrage) mit `PersonId` und `VeranstaltungId` |
 | `Besetzungsposten`, `Abschnittsposten` (Arbeitsdaten) | `Mindestzahl` und `Wunschzahl`; am Abschnitt leer = wie am Posten |
 | `Besetzung` (Arbeitsdaten) | Art „kann übernehmen“; `ProbenabschnittId` leer = allgemein, sonst nur für dieses Stück |
 | `Gruppeneinstellung` (bitemporal) | `EinladenTageVorher`; leer = nur von Hand |

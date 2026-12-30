@@ -45,6 +45,9 @@ internal sealed partial class Einladungspost(Datenbank db, Postausgang postausga
 {
     public const string Pfad = "antwort";
 
+    /// <summary>Anfrage an Helfer, mit persönlichem Link zum Eintragen (UC-1402).</summary>
+    internal const string Helferanlass = "Helferanfrage";
+
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
     /// <summary>
@@ -233,17 +236,27 @@ internal sealed partial class Einladungspost(Datenbank db, Postausgang postausga
     }
 
     /// <summary>Neuer Antwort-Link; liefert den Platzhalter für den Code.</summary>
-    private string Neu(Vorgang vorgang, Einladung einladung, Guid empfaenger, Guid fuer) => $"{{{{antwort:{Link(vorgang, einladung, empfaenger, fuer).Id:N}}}}}";
+    private string Neu(Vorgang vorgang, Einladung einladung, Guid empfaenger, Guid fuer) => Platz(Link(vorgang, einladung, empfaenger, fuer));
 
     private Zugangslink Link(Vorgang vorgang, Einladung einladung, Guid empfaenger, Guid fuer)
     {
-        var code = Zugangslink.LangerCode();
-        var link = new Zugangslink { Art = Zugangslinkart.Antwort, EinladungId = einladung.Id, PersonId = empfaenger, FuerPersonId = fuer, CodeHash = Zugangslink.Hash(code) };
-        link.CodeGeschuetzt = schutz.Verschluesseln(code, Bindung(link.Id));
-        link.AngelegtVon(vorgang);
+        var link = MitCode(new Zugangslink { Art = Zugangslinkart.Antwort, EinladungId = einladung.Id, PersonId = empfaenger, FuerPersonId = fuer }, schutz, vorgang);
         db.Add(link);
         return link;
     }
+
+    /// <summary>Gibt dem Link einen langen Code, der bis zum Versand nur verschlüsselt vorliegt.</summary>
+    internal static Zugangslink MitCode(Zugangslink link, IFeldschutz schutz, Vorgang vorgang)
+    {
+        var code = Zugangslink.LangerCode();
+        link.CodeHash = Zugangslink.Hash(code);
+        link.CodeGeschuetzt = schutz.Verschluesseln(code, Bindung(link.Id));
+        link.AngelegtVon(vorgang);
+        return link;
+    }
+
+    /// <summary>Platzhalter für den Code im Text der Nachricht.</summary>
+    internal static string Platz(Zugangslink link) => $"{{{{antwort:{link.Id:N}}}}}";
 
     /// <summary>
     /// Wer für diese Personen antworten darf und deshalb die Einladung bekommt: Volljährige selbst, Kinder, denen die Eltern es überlassen haben (FA-506), Eltern und Betreuung mit Befugnis „An- und Abmeldung“; Begleitpersonen nur, wenn es sonst niemanden gibt.
@@ -276,7 +289,7 @@ internal sealed partial class Einladungspost(Datenbank db, Postausgang postausga
     private static partial Regex Platzhalter();
 
     internal static IReadOnlyList<Guid> LinksIn(Postausgangseintrag e) =>
-        e.EinladungId is null ? [] : Platzhalter().Matches($"{e.Text} {e.Link}").Select(m => Guid.ParseExact(m.Groups[1].Value, "N")).Distinct().ToList();
+        e.EinladungId is null && e.Anlass != Helferanlass ? [] : Platzhalter().Matches($"{e.Text} {e.Link}").Select(m => Guid.ParseExact(m.Groups[1].Value, "N")).Distinct().ToList();
 
     /// <summary>Setzt die Codes erst beim Versand ein.</summary>
     internal static string? Einsetzen(string? text, IReadOnlyDictionary<Guid, Zugangslink> links, IFeldschutz schutz) => text is null ? null

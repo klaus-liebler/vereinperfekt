@@ -37,7 +37,7 @@ public class DuplizierTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var wer = new FesteAusfuehrung(person);
         var (post, turniere) = (new Postausgang(db, wer, Zeit), t.Turniere(db, person));
         var v = new VeranstaltungsDienst(db, wer, Zeit, turniere, post);
-        return new(person, v, new(db, wer, Zeit, v, post), new(db, wer, Zeit, v, t.Auswaerts(db, person, Zeit.GetUtcNow()), post), new(db, wer, Zeit, v), new(db, wer, Zeit, v, Testdatenbank.Feldschutz), turniere, new(db, wer, Zeit, post, new PdfErzeuger()));
+        return new(person, v, new(db, wer, Zeit, v, post), new(db, wer, Zeit, v, t.Auswaerts(db, person, Zeit.GetUtcNow()), post, Testdatenbank.Feldschutz, new("https://verein.example.org")), new(db, wer, Zeit, v), new(db, wer, Zeit, v, Testdatenbank.Feldschutz), turniere, new(db, wer, Zeit, post, new PdfErzeuger()));
     }
 
     private static Aufgabenentwurf Aufgabe(Guid id, string text, int? tage = null, DateOnly? fest = null, Rolle? rolle = null, Guid? person = null, Guid? punkt = null) =>

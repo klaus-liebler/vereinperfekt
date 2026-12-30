@@ -70,7 +70,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Abwesenheit: Verlegung aus dem Zeitraum hinaus löst die Absage; Leitung meldet Mitglieder für einen Zeitraum von ihrer Gruppe ab (FA-711).
 - ✅ 30.12.2026 Räume: Belegungsplan am Bildschirm im Vereinsheim (UC-706, `/belegung/{code}`); Reservierung für eine Veranstaltung (FA-708).
 - Demodaten für Besetzung und Probenplan in Theater und Musik.
-- Arbeitseinsätze: Eintragen per Link ohne Anmeldung (UC-1402); Dienste für eine ganze Spielzeit auf einmal anlegen (UC-1405).
+- ✅ 30.12.2026 Arbeitseinsätze: Eintragen per Link ohne Anmeldung (UC-1402, `/helfen/{code}`); Dienstplan für eine ganze Spielzeit übernehmen (UC-1405).
 - Pflichtstunden: eigene Regeln je Abteilung; Hinweis auf offene Stunden beim Austritt (UC-204).
 - Checklisten-Vorlage direkt bearbeiten statt über eine Checkliste.
 - Ferien-Vorschau als Tabelle, sobald die Datentabelle eine Vorauswahl kennt.

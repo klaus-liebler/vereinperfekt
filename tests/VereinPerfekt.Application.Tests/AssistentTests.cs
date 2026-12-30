@@ -34,7 +34,7 @@ public class AssistentTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var post = new Postausgang(db, wer, Zeit);
         var v = new VeranstaltungsDienst(db, wer, Zeit, t.Turniere(db, person), post);
         var sitzung = new VersammlungsDienst(db, wer, Zeit, post, new PdfErzeuger());
-        var schichten = new SchichtDienst(db, wer, Zeit, v, t.Auswaerts(db, person, Zeit.GetUtcNow()), post);
+        var schichten = new SchichtDienst(db, wer, Zeit, v, t.Auswaerts(db, person, Zeit.GetUtcNow()), post, Testdatenbank.Feldschutz, new("https://verein.example.org"));
         return new(v, sitzung, new(db, wer, Zeit, v, post), schichten, new(db, wer, Zeit, v, sitzung, schichten, new(db, wer, Zeit, v)));
     }
 

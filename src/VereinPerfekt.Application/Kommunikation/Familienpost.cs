@@ -13,8 +13,9 @@ internal static class Familienpost
     public static async Task<int> AnAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, string link, string betreff, string text, string anlass, CancellationToken abbruch) =>
         (await ZustellenAsync(db, postausgang, vorgang, heute, personen, link, betreff, text, anlass, abbruch)).Erreicht;
 
+    /// <param name="zusatz">Persönlicher Schluss der Mail, z. B. mit einem Link nur für diese Person.</param>
     /// <returns>Erreichte Personen und die Angeschriebenen, für die niemand erreichbar ist.</returns>
-    public static async Task<(int Erreicht, IReadOnlyList<Guid> Nicht)> ZustellenAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, string link, string betreff, string text, string anlass, CancellationToken abbruch)
+    public static async Task<(int Erreicht, IReadOnlyList<Guid> Nicht)> ZustellenAsync(Datenbank db, Postausgang postausgang, Vorgang vorgang, DateOnly heute, IReadOnlyCollection<Guid> personen, string link, string betreff, string text, string anlass, CancellationToken abbruch, Func<Guid, string>? zusatz = null)
     {
         if (personen.Count == 0)
         {
@@ -26,7 +27,7 @@ internal static class Familienpost
         var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, betreff, "Einzelheiten stehen in VereinPerfekt.", link, anlass, abbruch)).ToHashSet();
         foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
         {
-            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"Guten Tag,\n\n{text}", anlass);
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"Guten Tag,\n\n{text}{zusatz?.Invoke(person)}", anlass);
             erreicht.Add(person);
         }
 

@@ -1,0 +1,91 @@
+@page "/helfen/{Code}"
+@layout Layout.LeeresLayout
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Veranstaltungen
+@inject SchichtDienst Dienst
+
+@* Helferschichten aus der Anfrage übernehmen, ohne Anmeldung (UC-1402). Statisch mit einfachen Formularen, damit es auch mit schlechtem Netz und ohne Skripte geht. *@
+<PageTitle>Helfen – VereinPerfekt</PageTitle>
+<HeadContent>
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+</HeadContent>
+
+<div class="antwortseite" data-enhance-nav="false">
+@if (seite is null)
+{
+    <h1>Helfen</h1>
+    <p class="hinweis" role="alert">@fehler</p>
+    <p><a class="knopf" href="">Zu VereinPerfekt</a></p>
+}
+else
+{
+    <h1>Helfen: @seite.Veranstaltung</h1>
+    @if (Meldung is { } m) { <p class="@(m.Warnung ? "hinweis" : "antwortmeldung")" role="status">@m.Text</p> }
+    <p>@seite.Datum.ToString("dddd, d. MMMM yyyy", Kultur)<br />@seite.Ort</p>
+    @if (seite.Abgesagt) { <p class="hinweis">Die Veranstaltung ist abgesagt.</p> }
+    else if (seite.Schichten.Count == 0) { <p>Hier wird keine Hilfe mehr gebraucht. Danke!</p> }
+    @foreach (var s in seite.Schichten)
+    {
+        <section class="antworttermin" aria-label="@($"{s.Angaben.Titel}, {Wann(s)}")">
+            <p class="antwortzeile"><strong>@s.Angaben.Titel</strong> <span class="status @(s.Frei == 0 && s.ErsatzGesucht == 0 ? "ok" : "offen")">@(s.Frei > 0 ? $"{s.Frei} von {s.Angaben.Bedarf} frei" : s.ErsatzGesucht > 0 ? "Ersatz gesucht" : "besetzt")</span></p>
+            <p>@Wann(s)@(s.Angaben.Ort is { } ort ? $", {ort}" : "")</p>
+            @if (s.Angaben.Mindestalter is { } alter) { <p>Ab @alter Jahren.</p> }
+            @if (s.Angaben.Qualifikation is { } q) { <p>Dafür braucht es: @Anzeige.Text(q).</p> }
+            @if (s.Angaben.Bemerkung is { } b) { <p class="mehrzeilig">@b</p> }
+            @foreach (var h in s.Helfer)
+            {
+                <p>@h.Name ist eingetragen.</p>
+                <form method="post" action="@($"{Pfad}/austragen/{h.ZusageId}")"><button type="submit" class="leise" aria-label="@($"{h.Name} austragen: {s.Angaben.Titel}")">@h.Name austragen</button></form>
+            }
+            @if (s.Eintragbar.Count > 0)
+            {
+                <div class="antwortknoepfe">
+                    @foreach (var p in s.Eintragbar) { <form method="post" action="@($"{Pfad}/{s.Id}/{p.Id}")"><button type="submit" class="gross" aria-label="@($"{p.Name} hilft: {s.Angaben.Titel}, {Wann(s)}")">@p.Name hilft</button></form> }
+                </div>
+            }
+        </section>
+    }
+    <p class="fussnote">Bis zum Beginn der Schicht können Sie sich hier auch wieder austragen. Der Link gilt ohne Anmeldung; bitte nicht weitergeben. <a href="datenschutz">Datenschutz</a></p>
+}
+</div>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private Helferseite? seite;
+    private string? fehler;
+
+    [Parameter] public string Code { get; set; } = string.Empty;
+
+    /// <summary>Was gerade abgeschickt wurde.</summary>
+    [SupplyParameterFromQuery(Name = "w")] private string? W { get; set; }
+
+    private string Pfad => $"helfen/{Uri.EscapeDataString(Code)}";
+
+    private static string Wann(Schichtzeile s) => $"{s.Von.ToString("dddd, d. MMMM", Kultur)}, {s.Von:HH:mm} bis {s.Bis:HH:mm} Uhr";
+
+    private (string Text, bool Warnung)? Meldung => W switch
+    {
+        null or "" => null,
+        "eingetragen" => ("Danke! Die Schicht ist eingetragen. Am Vortag kommt eine Erinnerung.", false),
+        "ausgetragen" => ("Sie sind ausgetragen, die Veranstaltungsleitung weiß Bescheid.", false),
+        "SCHICHT_VOLL" => ("Diese Schicht ist inzwischen voll. Vielleicht passt eine andere?", true),
+        "SCHON_DABEI" => ("Diese Person ist schon eingetragen.", true),
+        "UEBERSCHNEIDUNG" => ("Zur selben Zeit ist schon eine andere Schicht zugesagt.", true),
+        "SCHICHT_BEGONNEN" => ("Die Schicht hat schon begonnen. Bitte sprechen Sie mit der Veranstaltungsleitung.", true),
+        "ZU_JUNG" => ("Für diese Schicht gilt ein Mindestalter.", true),
+        _ => ("Das ging nicht. Hier steht, was zurzeit gilt.", true),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            seite = await Dienst.LinkseiteAsync(Code);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+    }
+}

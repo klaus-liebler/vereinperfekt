@@ -35,6 +35,10 @@ public enum Zugangslinkart
     /// <summary>Bildschirm im Vereinsheim mit dem Belegungsplan (UC-706): nur lesend, für einen Raum samt Teilen oder für alle.</summary>
     [Description("Belegungsmonitor")]
     Belegung,
+
+    /// <summary>Helferschichten einer Veranstaltung übernehmen (UC-1402): persönlich, für sich und die Vertretenen.</summary>
+    [Description("Helferanfrage")]
+    Helfen,
 }
 
 /// <summary>
@@ -57,7 +61,7 @@ public class Zugangslink : BeendbarerArbeitsdatensatz
     /// <summary>Eingeladener Gastverein; sonst leer.</summary>
     public Guid? OrganisationId { get; set; }
 
-    /// <summary>Person beim Kalender-Abo; wer antwortet beim Antwort-Link; sonst leer.</summary>
+    /// <summary>Person beim Kalender-Abo; wer antwortet beim Antwort-Link; wer gefragt wurde bei der Helferanfrage; sonst leer.</summary>
     public Guid? PersonId { get; set; }
 
     /// <summary>Für wen geantwortet wird, z. B. das Kind; nur beim Antwort-Link, dort auch dann, wenn es dieselbe Person ist.</summary>
@@ -65,6 +69,9 @@ public class Zugangslink : BeendbarerArbeitsdatensatz
 
     /// <summary>Einladung, zu der der Antwort-Link gehört; er gilt auch für die übrigen Termine desselben Vorgangs. Sonst leer.</summary>
     public Guid? EinladungId { get; set; }
+
+    /// <summary>Veranstaltung, für die der Link einer Helferanfrage gilt; sonst leer.</summary>
+    public Guid? VeranstaltungId { get; set; }
 
     /// <summary>Bestellung eines Gastes; sonst leer.</summary>
     public Guid? BestellungId { get; set; }

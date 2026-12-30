@@ -129,7 +129,7 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             Aktionen = w.Eintrag.Weg == Zustellweg.Push && w.Eintrag.EinladungId is { } e && einzeln.Contains(w.Eintrag.Id)
                 ? [new("Zusagen", $"{Mit(w.Eintrag.Link)}/{e}/zusage", "Zugesagt"), new("Absagen", $"{Mit(w.Eintrag.Link)}/{e}/absage", "Abgesagt")] : [],
             Adresse = w.Eintrag.Adresse, Link = Mit(w.Eintrag.Link),
-            Html = Gestaltet(gestaltet, w.Eintrag) ?? (w.Eintrag is { Weg: Zustellweg.Mail, EinladungId: not null } ? Termine.Einladungspost.Gestaltet(Mit(w.Eintrag.Text)!) : null), Bilder = w.Eintrag is { Weg: Zustellweg.Mail, RundschreibenId: { } r } ? [.. bilder[r]] : [],
+            Html = Gestaltet(gestaltet, w.Eintrag) ?? (w.Eintrag.Weg == Zustellweg.Mail && (w.Eintrag.EinladungId is not null || w.Eintrag.Anlass == Termine.Einladungspost.Helferanlass) ? Termine.Einladungspost.Gestaltet(Mit(w.Eintrag.Text)!) : null), Bilder = w.Eintrag is { Weg: Zustellweg.Mail, RundschreibenId: { } r } ? [.. bilder[r]] : [],
             Geraet = w.Geraet is { } g ? new(g.Endpunkt, g.P256dh, g.Auth) : null,
             Empfaengerkennung = w.Eintrag switch
             {

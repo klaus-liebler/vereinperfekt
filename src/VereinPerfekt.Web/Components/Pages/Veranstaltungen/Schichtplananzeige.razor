@@ -11,7 +11,7 @@
     @if (Plan.Schichten.Any(s => !s.Begonnen && (s.Frei > 0 || s.ErsatzGesucht > 0)))
     {
         <Dialogfenster Knopf="Helfer anfragen">
-            <p>Die Mitglieder bekommen die freien Schichten per Mail und als Mitteilung, bei Kindern die Eltern. Wer schon hilft, wird nicht gefragt.@(Plan.LetzteAnfrage is { } am ? $" Zuletzt gefragt am {Vereinszeit.Lokal(am):dd.MM.yyyy}." : "")</p>
+            <p>Die Mitglieder bekommen die freien Schichten per Mail und als Mitteilung, bei Kindern die Eltern; in der Mail steht ein persönlicher Link zum Eintragen ohne Anmeldung. Wer schon hilft, wird nicht gefragt.@(Plan.LetzteAnfrage is { } am ? $" Zuletzt gefragt am {Vereinszeit.Lokal(am):dd.MM.yyyy}." : "")</p>
             <form class="filter" @onsubmit="() => Aktion(() => Dienst.AnfragenAsync(Id, Guid.TryParse(einheit, out var e) ? e : Guid.Empty))" @onsubmit:preventDefault>
                 <label>Wen fragen? <select required @bind="einheit"><option value="">Bitte wählen</option>@foreach (var e in Plan.Anfragbar) { <option value="@e.EinheitId">@e.Name</option> }</select></label>
                 <button type="submit">Anfrage senden</button>
@@ -21,6 +21,22 @@
     @if (Plan.Schichten.Any(s => s.Vorbei && s.Helfer.Any(h => h.Minuten is null)))
     {
         <button type="button" class="leise" @onclick="() => Aktion(() => Dienst.AlleBestaetigenAsync(Id))">Alle offenen Zeiten wie geplant bestätigen</button>
+    }
+    @if (Plan.Weitere.Count > 0)
+    {
+        <Dialogfenster Knopf="Für weitere übernehmen" Titel="Dienstplan für weitere Veranstaltungen übernehmen">
+            <p>Alle @Plan.Schichten.Count Schichten mit Uhrzeit und Bedarf, ohne die Zusagen. Was dort schon mit gleichem Titel zur gleichen Zeit steht, bleibt.</p>
+            <form class="formular" @onsubmit="() => Aktion(() => Dienst.UebertragenAsync(Id, ziele))" @onsubmit:preventDefault>
+                <fieldset>
+                    <legend>Wohin?</legend>
+                    @foreach (var z in Plan.Weitere)
+                    {
+                        <label class="auswahl"><input type="checkbox" checked="@ziele.Contains(z.Id)" @onchange="e => { if (e.Value is true) { ziele.Add(z.Id); } else { ziele.Remove(z.Id); } }" /> @z.Name, @z.Datum.ToString("dd.MM.yyyy")@(z.Schichten > 0 ? $" (hat {z.Schichten} Schichten)" : "")</label>
+                    }
+                </fieldset>
+                <button type="submit" class="knopf" disabled="@(ziele.Count == 0)">Übernehmen@(ziele.Count > 0 ? $" für {ziele.Count}" : "")</button>
+            </form>
+        </Dialogfenster>
     }
     <Dialogfenster Knopf="Schicht ergänzen" Neu><Schichtformular Angaben="neu" Knopf="In den Schichtplan" Speichern="e => Aktion(() => Dienst.AnlegenAsync(Id, e))" /></Dialogfenster>
 }
@@ -108,6 +124,8 @@
     private DateOnly nachweisAb;
     private DateOnly? nachweisBis;
     private decimal stunden;
+    private readonly HashSet<Guid> ziele = [];
+    private Schichtplan? gezeigt;
 
     [Parameter, EditorRequired] public Guid Id { get; set; }
 
@@ -120,6 +138,17 @@
     [Inject] private TimeProvider Zeit { get; set; } = null!;
 
     protected override void OnInitialized() => nachweisAb = Vereinszeit.Heute(Zeit);
+
+    /// <summary>Vorgewählt sind die übrigen Vorstellungen desselben Stücks, die noch keinen Dienstplan haben.</summary>
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(gezeigt, Plan))
+        {
+            gezeigt = Plan;
+            ziele.Clear();
+            ziele.UnionWith(Plan.Weitere.Where(z => z.Gleich && z.Schichten == 0).Select(z => z.Id));
+        }
+    }
 
     private static string Hinweise(Schichtzeile s) => string.Join(" · ", new[]
     {

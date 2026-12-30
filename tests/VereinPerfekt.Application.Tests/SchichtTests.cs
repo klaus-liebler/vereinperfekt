@@ -33,7 +33,7 @@ public class SchichtTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var (wer, zeit) = (new FesteAusfuehrung(person), new FesteZeit(jetzt));
         var post = new Postausgang(db, wer, zeit);
         var v = new VeranstaltungsDienst(db, wer, zeit, t.Turniere(db, person), post);
-        return (v, new(db, wer, zeit, v, t.Auswaerts(db, person, jetzt), post), person);
+        return (v, new(db, wer, zeit, v, t.Auswaerts(db, person, jetzt), post, Testdatenbank.Feldschutz, new("https://verein.example.org")), person);
     }
 
     private static Schichtentwurf Entwurf(string titel, int bedarf = 1, int versatz = 0, int von = 14, int bis = 17, int? alter = null, Qualifikation? q = null) =>
@@ -43,6 +43,44 @@ public class SchichtTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await v.AnlegenAsync(new(await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).SingleAsync(A), name, "Festplatz", Heute.AddDays(50), null), A)).Id;
 
     private static Task<int> PostAsync(PostgresDatenbank db, Guid person, string betreff) => db.Q<Postausgangseintrag>().CountAsync(p => p.EmpfaengerPersonId == person && p.Betreff == betreff, A);
+
+    [Fact]
+    public async Task Anfrage_mit_Link_traegt_ohne_Anmeldung_ein_und_Dienstplan_wandert_auf_weitere_Vorstellungen()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (jonas, anna) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "anna.brinkmann"));
+        var (id, zweite) = (await FestAsync(db, jonas.V, "Linkfest"), await FestAsync(db, jonas.V, "Linkfest"));
+        await jonas.S.AnlegenAsync(id, Entwurf("Einlass", von: 18, bis: 19), A);
+        var plan = await jonas.S.PlanAsync(id, A);
+        plan.Weitere.Single(w => w.Id == zweite).ShouldBe(new(zweite, "Linkfest", Heute.AddDays(50), 0, true));
+        (await anna.S.PlanAsync(id, A)).Weitere.ShouldBeEmpty();
+        (await GrundcodeAsync(() => anna.S.UebertragenAsync(id, [zweite], A))).ShouldBe("KEINE_VERANSTALTUNGSLEITUNG");
+        await jonas.S.UebertragenAsync(id, [zweite], A);
+        await jonas.S.UebertragenAsync(id, [zweite], A);   // zweimal legt nichts doppelt an
+        (await jonas.S.PlanAsync(zweite, A)).Schichten.ShouldHaveSingleItem().Angaben.Titel.ShouldBe("Einlass");
+
+        await jonas.S.AnfragenAsync(id, await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Name == "Fußball E-Jugend").Select(e => e.EinheitId).SingleAsync(A), A);
+        var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(9, 0)), TimeSpan.Zero));
+        var gast = new FesteAusfuehrung(null);
+        var post = new Postausgang(db, gast, zeit, Testdatenbank.Feldschutz);
+        var mail = await db.Q<Postausgangseintrag>().SingleAsync(e => e.EmpfaengerPersonId == anna.Ich && e.Betreff == "Helfer gesucht: Linkfest" && e.Weg == Zustellweg.Mail, A);
+        mail.Text.ShouldContain("/helfen/{{antwort:");   // in der Datenbank steht der Code nie
+        var text = (await post.WartendeAsync([Zustellweg.Mail], 5000, A)).Single(w => w.Id == mail.Id).Text;
+        var code = text.Split("/helfen/")[1].Split('\n')[0];
+        var s = new SchichtDienst(db, gast, zeit, new(db, gast, zeit, t.Turniere(db, null), post), t.Auswaerts(db, null, zeit.GetUtcNow()), post, Testdatenbank.Feldschutz, new("https://verein.example.org"));
+        (await GrundcodeAsync(() => s.LinkseiteAsync("falsch", A))).ShouldBe("LINK_UNGUELTIG");
+        var schicht = (await s.LinkseiteAsync(code, A)).Schichten.ShouldHaveSingleItem();
+        schicht.Eintragbar.Select(p => p.Id).ShouldContain(anna.Ich);
+        (await GrundcodeAsync(() => s.EintragenPerLinkAsync(code, schicht.Id, jonas.Ich, A))).ShouldBe("NICHT_FUER_ANDERE");
+        var fremd = (await jonas.S.PlanAsync(zweite, A)).Schichten.Single().Id;
+        (await GrundcodeAsync(() => s.EintragenPerLinkAsync(code, fremd, anna.Ich, A))).ShouldBe("LINK_UNGUELTIG");
+        await s.EintragenPerLinkAsync(code, schicht.Id, anna.Ich, A);
+        var zusage = await db.Q<Schichtzusage>().Include(z => z.AngelegtDurch).SingleAsync(z => z.SchichtId == schicht.Id && z.PersonId == anna.Ich && z.BeendetDurchId == null, A);
+        zusage.AngelegtDurch.Kanal.ShouldBe(Kanal.Zugangslink);
+        await s.AustragenPerLinkAsync(code, zusage.Id, A);
+        (await s.LinkseiteAsync(code, A)).Schichten.Single().Helfer.ShouldBeEmpty();
+    }
 
     [Fact]
     public async Task Eintragen_mit_Alter_Ueberschneidung_Familie_und_Ersatz()

@@ -56,6 +56,9 @@ keine eigene Tabelle. Aufgabenkorb, „Heute“ und Checkliste zeigen dieselbe Z
 - **Tausch:** Wer Ersatz sucht, bleibt eingetragen, bis jemand den Platz übernimmt. So entsteht keine Lücke.
 - **Fehlender Nachweis** (z. B. Hygienebelehrung ⚑) wird angezeigt, sperrt aber nicht; die Leitung trägt ihn ein, wenn sie ihn gesehen hat.
 - **Anfragen** gehen an die Mitglieder der veranstaltenden Einheit oder einer ihrer Gruppen, bei Kindern an die Eltern, je Gruppe höchstens einmal in 24 Stunden.
+- **Link ohne Anmeldung** (30.12.2026): Jede Mail der Anfrage enthält einen persönlichen Link (`/helfen/{code}`). Er zeigt die freien Schichten dieser einen Veranstaltung und trägt die Person
+  selbst und ihre Kinder ein und aus, nach denselben Regeln wie angemeldet. Andere Helfende zeigt er nie. Er endet mit dem Beginn der letzten Schicht und mit dem Austritt.
+- **Spielzeit** (30.12.2026): Der Dienstplan einer Vorstellung lässt sich in einem Schritt für weitere übernehmen, ohne Zusagen und ohne Doppeltes.
 - **Erinnerung** am Vortag zwischen 9 und 20 Uhr. Wird die Veranstaltung verlegt oder abgesagt, bekommen alle Helfenden Bescheid.
 - **Stunden** bestätigt die Leitung nach der Schicht, einzeln oder alle wie geplant. Sie zählen im Stundenkonto (FA-1403).
 
@@ -78,10 +81,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | ID | Anwendungsfall | Hauptakteur | Angebotener Folgeschritt | Phase |
 | --- | --- | --- | --- | --- |
 | UC-1401 | Veranstaltungsleitung legt Veranstaltung mit Schichtplan an (Auf-/Abbau, Grill, Kuchen, Kasse, Einlass, Parkplatz) und Bedarf je Schicht | Veranstaltungsleitung | Helfer anfragen | 2 |
-| UC-1402 | Mitglieder/Eltern tragen sich per App oder Link in Schichten ein; Erinnerung am Vortag; Tausch über Börse | Mitglied | – | 2 |
+| UC-1402 | Mitglieder/Eltern tragen sich per App oder Link in Schichten ein; Erinnerung am Vortag; Tausch über Börse ✅; per Link aus der Anfrage ohne Anmeldung (30.12.2026) | Mitglied | – | 2 |
 | UC-1403 | Pflichtarbeitsstunden je Mitglied/Familie: Konto, geleistete Stunden bestätigen, Ersatzzahlung über Beitragslauf | Kassenwart | Ersatzzahlung in Beitragslauf übernehmen | 2 |
 | UC-1404 | Kuchenspenden/Sachspenden erfassen | Veranstaltungsleitung | Dank versenden | 3 |
-| UC-1405 | Freilichtbühne: Spielzeit mit vielen Vorstellungen, wiederkehrende Dienste (Einlass, Bewirtung, Technik) je Vorstellung | Veranstaltungsleitung | Dienstplan veröffentlichen | 2 |
+| UC-1405 | Freilichtbühne: Spielzeit mit vielen Vorstellungen, wiederkehrende Dienste (Einlass, Bewirtung, Technik) je Vorstellung ✅ (30.12.2026): „Für weitere übernehmen“ legt den Dienstplan auf einmal für die gewählten Vorstellungen an | Veranstaltungsleitung | Dienstplan veröffentlichen | 2 |
 | UC-1406 | Wiederkehrende Veranstaltung (Pfingstturnier, Sommerfest, Spielzeit) aus einer Vorlage oder durch „Duplizieren ohne Live-Daten“ neu anlegen: Struktur aller Ebenen wird übernommen, Termine verschieben sich relativ zum neuen Veranstaltungstag | Veranstaltungsleitung | Abweichungen zum Vorjahr prüfen, Helfer des Vorjahres anfragen | 2 |
 | UC-1407 | Nach der Veranstaltung Nachbesprechung erfassen („Lessons learned“, zu wenige Helfer am Grill, Kuchen zu früh aus); Erkenntnisse fließen auf Wunsch in die Vorlage zurück | Veranstaltungsleitung | Vorlage aktualisieren | 2 |
 | UC-1408 | Vorstand plant die Jahreshauptversammlung mit Rahmenprogramm (Ehrungen, Imbiss, geselliger Teil): eine Veranstaltung mit den Programmpunkten Versammlung, Ehrungen und Geselliges; die Einladung enthält Tagesordnung und Programm, die Ladungsfrist prüft nur der Versammlungsteil | Vorstand | Einladung mit Frist laut Satzung versenden, Helfer für Imbiss anfragen | 2 |
