@@ -44,7 +44,7 @@ public static class Hauptmenue
         new("Verwaltung", "Postausgang", "postausgang", "brief", Leitung), new("Verwaltung", "Vereinsprofil", "verwaltung/vereinsprofil", "rad", Leitung),
         new("Verwaltung", "Website und Aushang", "verwaltung/einbettung", "monitor", Leitung), new("Verwaltung", "Zugänge", "verwaltung/zugaenge", "personen", Leitung),
         new("Verwaltung", "Datenschutz", "verwaltung/datenschutz", "blatt", Leitung),
-        new("Verwaltung", "Änderungsprotokoll", "verwaltung/protokoll", "blatt", Leitung),
+        new("Verwaltung", "Änderungsprotokoll", "verwaltung/protokoll", "blatt", [.. Leitung, Rolle.Abteilungsleitung]),
         new("Verwaltung", "Textvorlagen", "verwaltung/textvorlagen", "blatt", Leitung),
         new("Verwaltung", "Vereine und Firmen", "verwaltung/organisationen", "personen", Leitung),
         new("Für mich", "Abwesenheit", "abwesenheit", "kalender"), new("Für mich", "Familie", "familie", "personen"), new("Für mich", "Meine Beiträge", "beitraege", "muenze"), new("Für mich", "Meine Auslagen", "auslagen", "muenze"), new("Für mich", "Meine Abrechnung", "abrechnung", "uhr", Trainer), new("Für mich", "Teilhabe", "teilhabe", "hand"),

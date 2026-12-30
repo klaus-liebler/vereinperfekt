@@ -166,6 +166,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.Kennung).IsUnique();
         builder.Entity<Domain.Identitaet.Zugang>().HasIndex(z => z.PersonId).IsUnique();
         builder.Entity<Domain.Identitaet.Sicherheitsereignis>().HasIndex(e => e.Zeitpunkt);
+        builder.Entity<Vorgang>().HasIndex(v => v.Zeitpunkt);   // Änderungsprotokoll: Zeitraum und Reihenfolge
         builder.Entity<Domain.Identitaet.Zugangslink>().HasIndex(z => z.CodeHash).IsUnique();
         builder.Entity<Domain.Identitaet.Zugangslink>().HasIndex(z => z.PersonId).IsUnique()                    // ein gültiger Kalender-Link je Person
             .HasFilter("\"Art\" = 'Kalender' AND \"BeendetDurchId\" IS NULL");

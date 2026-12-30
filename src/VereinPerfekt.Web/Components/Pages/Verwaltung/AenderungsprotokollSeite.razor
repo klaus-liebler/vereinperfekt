@@ -6,7 +6,11 @@
 
 @* Wer hat wann was geändert, mit Vorher/Nachher, und allgemeines Zurücknehmen (FA-216, FA-226). *@
 <PageTitle>Änderungsprotokoll – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Änderungsprotokoll" Zurueck="verwaltung/datenschutz" ZurueckText="Datenschutz" Unterzeile="Jede Änderung mit wer, wann, warum; Tippfehler und Versehen zurücknehmen">
+<Seitenkopf Titel="Änderungsprotokoll" Zurueck="@(auswahl is { Alles: false } ? "mitglieder" : "verwaltung/datenschutz")" ZurueckText="@(auswahl is { Alles: false } ? "Mitglieder" : "Datenschutz")"
+            Unterzeile="@(auswahl is { Alles: false } ? "Änderungen an den Personen Ihrer Abteilung mit wer, wann, warum" : "Jede Änderung mit wer, wann, warum; Tippfehler und Versehen zurücknehmen")">
+    @if (Vorgang is not null) { <a class="knopf leise" href="verwaltung/protokoll">Alle Änderungen zeigen</a> }
+    else
+    {
     <label class="auswahl">Zeitraum
         <select @bind="tage" @bind:after="() => AusfuehrenAsync(null)">
             <option value="7">7 Tage</option>
@@ -15,20 +19,21 @@
             <option value="365">ein Jahr</option>
         </select>
     </label>
+    }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
-@if (liste is not null)
+@if (auswahl is { } w)
 {
-    <Datentabelle Bezeichnung="Änderungsprotokoll" Zeilen="liste" Schluessel="z => z.Id" Kennung="p" Ausgabename="Änderungsprotokoll" Leer="In diesem Zeitraum wurde nichts geändert.">
+    <Datentabelle TZeile="Protokollzeile" Bezeichnung="Änderungsprotokoll" Laden="SeiteAsync" Auffrischung="stand" Schluessel="z => z.Id" Kennung="p" Ausgabename="Änderungsprotokoll" Leer="In diesem Zeitraum wurde nichts geändert." Platzhalter="Was, wer oder Grund">
         <Spalten>
-            <Spalte Titel="Wann" Wert="z => Vereinszeit.Lokal(z.Zeitpunkt)" />
-            <Spalte Titel="Was" Kennung="art" Wert="z => z.Art" Haupt Filterbar />
-            <Spalte Titel="Wer" Kennung="wer" Wert="z => z.Wer" Filterbar />
-            <Spalte Titel="Woher" Kennung="kanal" Wert="z => Anzeige.Text(z.Kanal)" Filterbar />
-            <Spalte Titel="Grund" Wert="z => z.Grund" />
-            <Spalte Titel="Betroffen" Wert="z => z.Betroffen" />
-            <Spalte Titel="Stand" Kennung="stand" Wert="@(z => z.Stand ?? (z.Zuruecknehmen.Erlaubt ? "zurücknehmbar" : ""))" Filterbar />
+            <Spalte Titel="Wann" Kennung="wann" Wert="z => Vereinszeit.Lokal(z.Zeitpunkt)" />
+            <Spalte Titel="Was" Kennung="art" Wert="z => z.Art" Haupt Werte="w.Arten" />
+            <Spalte Titel="Wer" Kennung="wer" Wert="z => z.Wer" Werte="w.Handelnde" Vertraulich />
+            <Spalte Titel="Woher" Kennung="kanal" Wert="z => Anzeige.Text(z.Kanal)" Werte="Kanaele" />
+            <Spalte Titel="Grund" Kennung="grund" Wert="z => z.Grund" />
+            <Spalte Titel="Betroffen" Wert="z => z.Betroffen" Sortierbar="false" />
+            <Spalte Titel="Stand" Kennung="stand" Wert="@(z => z.Stand ?? (z.Zuruecknehmen.Erlaubt ? "zurücknehmbar" : ""))" Werte="@([Zurueckgenommen])" Sortierbar="false" />
             <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
                 <Aktionsmenue Beschriftung="@($"Aktionen für {z.Art}")">
                     @if (z.Betroffen.Length > 0)
@@ -79,7 +84,11 @@
 }
 
 @code {
-    private IReadOnlyList<Protokollzeile>? liste;
+    private const string Zurueckgenommen = "zurückgenommen";
+    private static readonly IReadOnlyList<string> Kanaele = [.. Enum.GetValues<Kanal>().Select(k => Anzeige.Text(k))];
+
+    private Protokollauswahl? auswahl;
+    private int stand;
     private IReadOnlyList<Protokolldetail>? details;
     private Protokollzeile? ziel;
     private int tage = 30;
@@ -89,11 +98,18 @@
 
     protected override async Task LadenAsync()
     {
-        liste = await Dienst.ListeAsync(tage);
-        if (Vorgang is { } v && liste.All(z => z.Id != v))
-        {
-            liste = [await Dienst.ZeileAsync(v), .. liste];
-        }
+        auswahl = await Dienst.AuswahlAsync(tage);   // erst danach lädt die Tabelle: dieselbe Datenbankverbindung
+        stand++;
+    }
+
+    private async Task<Tabellenseite<Protokollzeile>> SeiteAsync(Tabellenabfrage f)
+    {
+        var (spalte, absteigend) = f.Sortierung.Where(s => Enum.TryParse<Protokollspalte>(s.Spalte, true, out _)).Select(s => (Enum.Parse<Protokollspalte>(s.Spalte, true), s.Absteigend))
+            .DefaultIfEmpty((Protokollspalte.Wann, true)).First();
+        var seite = await Dienst.SeiteAsync(new(tage, f.Suche, f.Filter.GetValueOrDefault("art"), f.Filter.GetValueOrDefault("wer"),
+            f.Filter.GetValueOrDefault("kanal") is { } k ? [.. Enum.GetValues<Kanal>().Where(x => k.Contains(Anzeige.Text(x)))] : null, f.Filter.ContainsKey("stand"),
+            spalte, absteigend, f.Ab, f.Anzahl, f.Nur ?? (Vorgang is { } v ? [v] : null)));
+        return new(seite.Zeilen, seite.Gesamt);
     }
 
     private async Task EinzelheitenAsync(Protokollzeile z)

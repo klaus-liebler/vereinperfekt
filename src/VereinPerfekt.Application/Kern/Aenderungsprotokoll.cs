@@ -24,7 +24,7 @@ public sealed record Protokolldetail(string Bereich, string Gegenstand, string G
 /// ersetzt hat und keine davon später wieder geändert wurde: Dann ersetzt ein neuer Vorgang seine Versionen und stellt die vorherigen wieder her.
 /// Was Ereignisse, Arbeitsdaten oder Geld berührt, nimmt die Fachseite zurück (Storno, Gegenbuchung), nie dieser Dienst.
 /// </summary>
-public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IEnumerable<IFachlicheRuecknahme>? fachlich = null)
+public sealed partial class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IEnumerable<IFachlicheRuecknahme>? fachlich = null)
 {
     private readonly IReadOnlyList<IFachlicheRuecknahme> fachlich = [.. fachlich ?? []];
 
@@ -36,23 +36,18 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
     public async Task<Freigabe> DarfEinsehenAsync(CancellationToken abbruch = default) =>
-        ausfuehrung.PersonId is { } ich && await db.Gueltig<Funktion>(Heute).AnyAsync(f => f.PersonId == ich && VerwaltendeRollen.Contains(f.Rolle), abbruch)
+        Lesen(await SichtAsync(abbruch) is not null);
+
+    private static Freigabe Lesen(bool darf) =>
+        darf
             ? Freigabe.Ja
-            : Freigabe.Nein("NICHT_VERWALTEND", "Das Änderungsprotokoll sehen nur Vorstand und Geschäftsführung.", "Vorstand, Geschäftsführung");
+            : Freigabe.Nein("NICHT_VERWALTEND", "Das Änderungsprotokoll sehen nur Vorstand und Geschäftsführung, Abteilungsleitungen für die Personen ihrer Abteilung.",
+                "Vorstand, Geschäftsführung, Abteilungsleitung");
 
-    /// <summary>Vorgänge der letzten <paramref name="tage"/> Tage, neueste zuerst; höchstens 2.000.</summary>
-    public async Task<IReadOnlyList<Protokollzeile>> ListeAsync(int tage = 30, CancellationToken abbruch = default)
-    {
-        (await DarfEinsehenAsync(abbruch)).Sicherstellen();
-        var seit = zeit.GetUtcNow().AddDays(-Math.Clamp(tage, 1, 3660));
-        var vorgaenge = await db.Q<Vorgang>().AsNoTracking().Where(v => v.Zeitpunkt >= seit).OrderByDescending(v => v.Zeitpunkt).Take(2000).ToListAsync(abbruch);
-        return await ZeilenAsync(vorgaenge, abbruch);
-    }
-
-    /// <summary>Was die Automatik heute getan hat, für die Startseite (UC-1802); leer ohne Leserecht am Protokoll.</summary>
+    /// <summary>Was die Automatik heute getan hat, für die Startseite (UC-1802); leer ohne Leserecht am ganzen Protokoll.</summary>
     public async Task<IReadOnlyList<Automatiklauf>?> HeuteAutomatischAsync(CancellationToken abbruch = default)
     {
-        if (!(await DarfEinsehenAsync(abbruch)).Erlaubt)
+        if (!await SiehtAllesAsync(abbruch))
         {
             return null;
         }
@@ -65,20 +60,26 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
     /// <summary>Eine Zeile, z. B. für die Rückfrage vor dem Zurücknehmen.</summary>
     public async Task<Protokollzeile> ZeileAsync(Guid id, CancellationToken abbruch = default)
     {
-        (await DarfEinsehenAsync(abbruch)).Sicherstellen();
-        var v = await db.Q<Vorgang>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, abbruch) ?? throw Unbekannt();
-        return (await ZeilenAsync([v], abbruch))[0];
+        var s = await SichtOderFehlerAsync(abbruch);
+        var v = await Sichtbare(s).FirstOrDefaultAsync(x => x.Id == id, abbruch) ?? throw Unbekannt();
+        return (await ZeilenAsync([v], s, abbruch))[0];
     }
 
     /// <summary>Was der Vorgang an bitemporalen Angaben geändert hat: je Gegenstand und Gültigkeit vorher und nachher.</summary>
     public async Task<IReadOnlyList<Protokolldetail>> DetailAsync(Guid id, CancellationToken abbruch = default)
     {
-        (await DarfEinsehenAsync(abbruch)).Sicherstellen();
+        var s = await SichtOderFehlerAsync(abbruch);
         var treffer = await TrefferAsync([id], abbruch);
         var details = new List<Protokolldetail>();
-        foreach (var typ in treffer.Where(t => t.Bitemporal).Select(t => t.Typ).Distinct())
+        foreach (var typ in treffer.Where(t => t.Bitemporal && (s.Alles || BereicheDerAbteilung.Contains(t.Typ))).Select(t => t.Typ).Distinct())
         {
             var versionen = await VersionenAsync(typ, id, abbruch);
+            if (!s.Alles)
+            {
+                var person = typ.GetProperty(nameof(Personenname.PersonId))!;
+                versionen = [.. versionen.Where(v => s.Personen.Contains((Guid)person.GetValue(v)!))];
+            }
+
             var schluessel = typ.GetCustomAttribute<ZeitlichkeitAttribute>()!.Schluessel;
             var felder = typ.GetProperties().Where(p => p.CanWrite && p.DeclaringType != typeof(BitemporaleVersion) && !schluessel.Contains(p.Name) && Einfach(p.PropertyType)).ToList();
             foreach (var gegenstand in versionen.GroupBy(v => string.Join("/", schluessel.Select(s => typ.GetProperty(s)!.GetValue(v)))))
@@ -207,9 +208,10 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
         return [.. roh.Select(r => new Treffer(typen[(r.Tabelle, r.Spalte)], r.Spalte, r.VorgangId, r.Anzahl, r.Ersetzt))];
     }
 
-    private async Task<IReadOnlyList<Protokollzeile>> ZeilenAsync(IReadOnlyList<Vorgang> vorgaenge, CancellationToken abbruch)
+    private async Task<IReadOnlyList<Protokollzeile>> ZeilenAsync(IReadOnlyList<Vorgang> vorgaenge, Sicht s, CancellationToken abbruch)
     {
         var ids = vorgaenge.Select(v => v.Id).ToList();
+        var betroffene = s.Alles ? null : await BetroffeneAsync(ids, s, abbruch);
         var treffer = (await TrefferAsync(ids, abbruch)).ToLookup(t => t.VorgangId);
         var ruecknahmen = (await db.Q<Vorgang>().AsNoTracking().Where(v => v.NimmtZurueckId != null && ids.Contains(v.NimmtZurueckId.Value))
             .Select(v => new { Ziel = v.NimmtZurueckId!.Value, v.Zeitpunkt }).ToListAsync(abbruch)).ToLookup(r => r.Ziel);
@@ -224,7 +226,8 @@ public sealed class Aenderungsprotokoll(Datenbank db, IAusfuehrung ausfuehrung, 
             var freigabe = fachlich.Any(f => f.Art == v.Art)
                 ? zurueck is null ? Freigabe.Ja : Pruefen(t, true)
                 : Pruefen(t, zurueck is not null);
-            return new Protokollzeile(v.Id, v.Zeitpunkt, v.Art, wer, v.Kanal, v.Grund, Betroffen(t), freigabe,
+            return new Protokollzeile(v.Id, v.Zeitpunkt, v.Art, wer, v.Kanal, v.Grund, betroffene is null ? Betroffen(t) : betroffene.GetValueOrDefault(v.Id, ""),
+                betroffene is null ? freigabe : Freigabe.Nein("NUR_LESEN", "Zurücknehmen können Vorstand und Geschäftsführung.", "Vorstand, Geschäftsführung"),
                 zurueck is not null ? $"zurückgenommen am {Vereinszeit.Lokal(zurueck.Zeitpunkt):dd.MM.yyyy}" : null);
         })];
     }

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Infrastructure.Persistenz;
 using VereinPerfekt.Infrastructure.Startdaten;
 
@@ -72,6 +73,68 @@ public class AenderungsprotokollTests(Testdatenbank t) : IClassFixture<Testdaten
         (await Protokoll(db, Jonas).ZuruecknehmbarAsync(ereignis, A)).Grundcode.ShouldBe("FACHLICH_ZURUECKNEHMEN");
 
         (await Protokoll(db, lena).ZuruecknehmbarAsync(erste, A)).Grundcode.ShouldBe("NICHT_VERWALTEND");
-        (await Protokoll(db, Jonas).ListeAsync(30, A)).ShouldContain(z => z.Id == erste);
+        (await Protokoll(db, Jonas).SeiteAsync(new(Anzahl: 500), A)).Zeilen.ShouldContain(z => z.Id == erste);
+    }
+
+    [Fact]
+    public async Task Suche_Filter_Reihenfolge_und_Ausschnitt_kommen_aus_der_Datenbank()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var mats = await PersonAsync(db, "Brinkmann", "Mats");
+        await t.Dienst(db, Jonas, Heute).NameAendernAsync(mats, "Mats", "Seitentest", Heute, Erfassungsart.Korrektur, "Prüfstein für die Suche", A);
+        db.ChangeTracker.Clear();
+        var v = await db.Q<Vorgang>().Where(x => x.Grund == "Prüfstein für die Suche").SingleAsync(A);
+        var p = Protokoll(db, Jonas, 5);
+
+        var auswahl = await p.AuswahlAsync(30, A);
+        auswahl.ShouldSatisfyAllConditions(a => a.Alles.ShouldBeTrue(), a => a.Arten.ShouldContain(v.Art), a => a.Handelnde.ShouldContain("Jonas Brinkmann"));
+        (await p.SeiteAsync(new(Suche: "prüfstein"), A)).Zeilen.ShouldHaveSingleItem().Id.ShouldBe(v.Id);
+        (await p.SeiteAsync(new(Suche: "Jonas Brinkman", Anzahl: 500), A)).Zeilen.ShouldContain(z => z.Id == v.Id);   // Tippfehler
+        (await p.SeiteAsync(new(Arten: [v.Art], Handelnde: ["Jonas Brinkmann"], Kanaele: [v.Kanal], Anzahl: 500), A)).Zeilen.ShouldAllBe(z => z.Art == v.Art && z.Wer == "Jonas Brinkmann");
+        (await p.SeiteAsync(new(Handelnde: ["Niemand Hier"]), A)).Gesamt.ShouldBe(0);
+
+        var alle = await p.SeiteAsync(new(Tage: 3660, Anzahl: int.MaxValue), A);
+        alle.Zeilen.Count.ShouldBe(alle.Gesamt);
+        alle.Zeilen.Select(z => z.Zeitpunkt).ShouldBeInOrder(SortDirection.Descending);
+        (await p.SeiteAsync(new(Tage: 3660, Ab: 1, Anzahl: 2), A)).Zeilen.Select(z => z.Id).ShouldBe(alle.Zeilen.Skip(1).Take(2).Select(z => z.Id));
+        foreach (var spalte in Enum.GetValues<Protokollspalte>())
+        {
+            (await p.SeiteAsync(new(Sortierung: spalte, Absteigend: false, Anzahl: 3), A)).Zeilen.ShouldNotBeEmpty();
+        }
+
+        (await p.SeiteAsync(new(NurZurueckgenommene: true, Anzahl: 500), A)).Zeilen.ShouldNotContain(z => z.Id == v.Id);
+        await Protokoll(db, Jonas, 6).ZuruecknehmenAsync(v.Id, "Probe vorbei", A);
+        db.ChangeTracker.Clear();
+        (await p.SeiteAsync(new(NurZurueckgenommene: true, Anzahl: 500), A)).Zeilen.ShouldContain(z => z.Id == v.Id);
+    }
+
+    [Fact]
+    public async Task Abteilungsleitung_sieht_nur_ihre_Personen_und_nimmt_nichts_zurueck()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var petra = await PersonAsync(db, "Lohmann", "Petra");
+        var abteilung = await db.Gueltig<Funktion>(Heute).Where(f => f.PersonId == petra && f.Rolle == Rolle.Abteilungsleitung).Select(f => f.EinheitId).SingleAsync(A);
+        var fremd = await PersonAsync(db, "Albers", "Bernd");
+        (await db.Gueltig<Mitgliedschaft>(Heute).AnyAsync(m => m.PersonId == fremd && m.EinheitId == abteilung, A)).ShouldBeFalse();
+        await t.Dienst(db, Jonas, Heute).NameAendernAsync(petra, "Petra", "Lohmann-Eigen", Heute, Erfassungsart.Korrektur, "eigene", A);
+        await t.Dienst(db, Jonas, Heute).NameAendernAsync(fremd, "Bernd", "Albers-Fremd", Heute, Erfassungsart.Korrektur, "fremde", A);
+        db.ChangeTracker.Clear();
+        var eigene = await db.Q<Vorgang>().Where(x => x.Grund == "eigene").Select(x => x.Id).SingleAsync(A);
+        var andere = await db.Q<Vorgang>().Where(x => x.Grund == "fremde").Select(x => x.Id).SingleAsync(A);
+        var p = Protokoll(db, petra, 5);
+
+        (await p.AuswahlAsync(30, A)).Alles.ShouldBeFalse();
+        var zeilen = (await p.SeiteAsync(new(Tage: 3660, Anzahl: int.MaxValue), A)).Zeilen;
+        zeilen.Single(z => z.Id == eigene).Betroffen.ShouldBe("Petra Lohmann-Eigen (Personenname)");
+        zeilen.ShouldNotContain(z => z.Id == andere);
+        zeilen.ShouldAllBe(z => z.Betroffen.Length > 0 && !z.Zuruecknehmen.Erlaubt);
+        (await p.SeiteAsync(new(Nur: [andere]), A)).Gesamt.ShouldBe(0);
+        (await p.DetailAsync(eigene, A)).ShouldAllBe(d => d.Bereich == nameof(Personenname));
+        (await p.DetailAsync(andere, A)).ShouldBeEmpty();
+        (await Should.ThrowAsync<FachlicherFehler>(() => p.ZeileAsync(andere, A))).Grundcode.ShouldBe("VORGANG_UNBEKANNT");
+        (await Should.ThrowAsync<FachlicherFehler>(() => p.ZuruecknehmenAsync(eigene, "nein", A))).Grundcode.ShouldBe("NUR_LESEN");
+        (await p.HeuteAutomatischAsync(A)).ShouldBeNull();   // die Automatik betrifft den ganzen Verein
     }
 }
