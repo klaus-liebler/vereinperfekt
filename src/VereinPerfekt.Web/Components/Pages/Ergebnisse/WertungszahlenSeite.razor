@@ -28,7 +28,7 @@
     <Datentabelle Bezeichnung="Wertungszahlen" Zeilen="zs" Schluessel="z => z.Id" Kennung="w" Platzhalter="Name" Leer="Noch sind keine Wertungszahlen eingetragen.">
         <Spalten>
             <Spalte Titel="Name" Wert="z => z.Name" Haupt Vertraulich />
-            <Spalte Titel="Art" Wert="z => Anzeige.Text(z.Art)" Filterbar />
+            <Spalte Titel="Art" Wert="z => Anzeige.Text(z.Art).Split(' ')[0]" Filterbar />
             <Spalte Titel="Wert" Wert="z => z.Wert" Zahl Context="z">@Wertungsregeln.Text(z.Art, z.Wert)</Spalte>
             <Spalte Titel="Davor" Wert="z => z.Vorher" Zahl Breit Context="z">@(z.Vorher is { } v ? Wertungsregeln.Text(z.Art, v) : "")</Spalte>
             <Spalte Titel="Stand" Wert="z => z.Stand" Filterbar="false" />

@@ -429,6 +429,9 @@ const szenen = {
     await geh(l, 'auswaerts'); await klick(l, 'main a:has-text("Wiesenauer Kleinfeldturnier")'); await foto(l, 'auswaerts-vorabanfrage');
     const j = await seite('jonas.brinkmann', PC); await geh(j, 'fundbuero'); await foto(j, 'fundbuero-leitung');
     const g = await seite(null); await geh(g, 'fundbuero/verlust'); await foto(g, 'fundbuero-verlust-handy');
+    await geh(j, 'ergebnisse'); await klick(j, 'main a:has-text("Hallenkreisliga")'); await knopf(j, 'Bericht für die Website'); await foto(j, 'ergebnisse-bericht', { fenster: true });
+    const w = await seite('lena.kemper'); await geh(w, 'ergebnisse/wertungszahlen'); await foto(w, 'wertungszahlen-handy');
+    const f = await seite('anna.brinkmann'); await geh(f, 'familie'); await foto(f, 'familie-einwilligungen-handy');
   },
 
   // Die Antwortseite selbst (zusagen-antwort-handy, antwort-vorabanfrage-handy) braucht den Link aus einer Mail und ist deshalb von Hand aufgenommen
