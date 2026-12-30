@@ -91,6 +91,27 @@ const szenen = {
     }
   },
 
+  // Heirat, Umzug und Geburt mit alten und neuen Ständen (FA-236); danach eine Aufnahme durchgespielt
+  async haushalt() {
+    const tag = monate => { const d = new Date(); d.setDate(28); d.setMonth(d.getMonth() - monate); return d.toISOString().slice(0, 10); };
+    for (const [breite, endung] of [[PC, 'desktop'], [HANDY, 'handy']]) {
+      const j = await seite('jonas.brinkmann', breite);
+      await geh(j, 'mitglieder'); const akte = (await j.locator('main a[href*="personen/"]', { hasText: 'Nele' }).first().getAttribute('href')).replace(/^\//, '');
+      const block = async name => { const b = j.locator('main section, main .abschnitt').filter({ has: j.locator('#haushalt') }).last(); await b.scrollIntoViewIfNeeded(); await b.screenshot({ path: `${ordner}/haushalt-${name}-${endung}.png` }); bilder++; };
+      for (const [monate, name] of [[17, 'vor-heirat'], [12, 'nach-heirat'], [5, 'nach-umzug'], [0, 'nach-geburt']]) { await geh(j, akte); await j.getByLabel('Stand am').fill(tag(monate)); await j.getByLabel('Stand am').blur(); await ruhe(j, 1200); await block(name); }
+      await geh(j, akte); await foto(j, `akte-haushalt-${endung}`);
+      await knopf(j, '+ Partner/in oder Kind aufnehmen'); await foto(j, `haushalt-aufnehmen-${endung}`, { fenster: true });
+      if (breite === HANDY) {
+        const d = dialog(j); await d.getByRole('radio').nth(1).check(); await d.getByLabel('Vorname').fill('Fine'); await d.getByLabel('Nachname', { exact: true }).fill('Reuter');
+        const geboren = new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10); await d.getByLabel(/Geburtsdatum/).fill(geboren); await d.getByLabel(/Geburtsdatum/).blur(); await ruhe(j, 600);
+        await foto(j, 'haushalt-kind-handy', { fenster: true }); await d.locator('button[type=submit]').click(); await ruhe(j, 1500); await foto(j, 'haushalt-aufgenommen-handy', { fenster: true });
+      } else {
+        await j.keyboard.press('Escape'); await ruhe(j, 500); await knopf(j, 'Umzug oder Auszug'); await dialog(j).getByRole('radio').nth(1).check(); await ruhe(j, 400); await foto(j, 'haushalt-auszug-desktop', { fenster: true });
+        await geh(j, 'mitglieder/aufnehmen'); await foto(j, 'mitglied-aufnehmen-desktop'); await geh(j, 'mitglieder/antraege'); await foto(j, 'antraege-desktop');
+      }
+    }
+  },
+
   async uebersicht() {
     const j = await seite('jonas.brinkmann', PC);
     await geh(j, ''); await foto(j, 'heute');
