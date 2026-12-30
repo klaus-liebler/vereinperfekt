@@ -54,7 +54,7 @@
             <Datentabelle Bezeichnung="Kassenbuch" Zeilen="kassenbuch" Kennung="k" Ausgabename="@($"Kassenbuch {a.Jahr}")">
                 <Spalten>
                     <Spalte Titel="Kasse" Wert="x => x.Kasse" Filterbar />
-                    <Spalte Titel="Nr." Wert="x => x.Zeile.Nummer" />
+                    <Spalte Titel="Nr." Wert="x => x.Zeile.Nummer" Breit />
                     <Spalte Titel="Tag" Wert="x => x.Zeile.Tag" />
                     <Spalte Titel="Text" Wert="x => x.Zeile.Text" Haupt Vertraulich Filterbar="false" />
                     <Spalte Titel="Betrag" Wert="x => x.Zeile.BetragCent / 100m" Text="x => Geld.Text(x.Zeile.BetragCent)" Zahl />

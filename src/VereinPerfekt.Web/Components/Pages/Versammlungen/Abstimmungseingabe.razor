@@ -33,7 +33,7 @@
         <label>Zahl der Sitze <input type="number" min="1" max="50" class="schmal" @bind="sitze" /></label>
         @if (Vorgaben.Listen)
         {
-            <label>Zur Wahl stehen <select @bind="mitListen"><option value="false">einzelne Personen</option><option value="true">Listen, eine Stimme je Liste</option></select></label>
+            <label class="auswahl"><input type="checkbox" @bind="mitListen" /> Listen statt einzelner Personen wählen, eine Stimme je Liste</label>
         }
         @if (mitListen)
         {

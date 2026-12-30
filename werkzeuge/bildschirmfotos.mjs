@@ -285,6 +285,14 @@ const szenen = {
     await punkt.locator('label:has-text("Verfahren") select').selectOption({ label: 'Handzeichen' }); await punkt.locator('button:has-text("Abstimmung eröffnen")').click(); await ruhe(u, 1500);
     // Geheim am Handy geht erst ab 5 Stimmen: versammlung-abstimmen-, -pruefcode- und -nachzaehlen-handy stammen aus der Vereinswoche (docs/praesentation/vereinswoche)
     await foto(u, 'versammlung-leitung-handy');
+    const zahlen = u.locator('form:has(button:has-text("Abstimmung beenden")) input[type=number]'); await zahlen.nth(0).fill('2'); for (let i = 1; i < await zahlen.count(); i++) { await zahlen.nth(i).fill('0'); } await knopf(u, 'Abstimmung beenden');
+    await u.getByLabel(/Offene Punkte auf die nächste/).check();
+    await knopf(u, 'Versammlung schließen'); await dialog(u).getByRole('button', { name: 'Versammlung schließen' }).click(); await ruhe(u);
+    await knopf(u, 'Protokoll fertigstellen'); await knopf(u, 'Unterschreiben'); const feld = await dialog(u).locator('canvas').boundingBox();
+    await u.mouse.move(feld.x + 30, feld.y + 60); await u.mouse.down(); for (let i = 0; i < 40; i++) { await u.mouse.move(feld.x + 30 + i * 5, feld.y + 55 + 25 * Math.sin(i / 2.2)); } await u.mouse.up();
+    await foto(u, 'protokoll-unterschreiben-handy', { fenster: true }); await dialog(u).getByRole('button', { name: 'Unterschreiben', exact: true }).click(); await ruhe(u, 1500); await foto(u, 'protokoll-unterschrieben-handy');
+    await geh(u, 'beschluesse'); await menue(u, /^Aktionen für: .*Ballmaschine/, 'Aufgabe dazu anlegen'); await dialog(u).getByLabel('Was ist zu tun?').fill('Ballmaschine bestellen'); await waehle(u, 'Wer kümmert sich?', 'Albers'); await foto(u, 'beschluss-aufgabe-handy', { fenster: true });
+    await dialog(u).locator('button[type=submit]').click(); await ruhe(u);
     const a = await seite('anna.brinkmann'); await geh(a, 'ordnungen'); await a.fill('input[type=search]:not(#allessuche)', 'Kündigung'); await klick(a, 'button:text-is("Suchen")'); await foto(a, 'ordnungen-suche-handy');
     await geh(v, 'ordnungen'); await klick(v, 'main a[href^="ordnungen/"]'); await foto(v, 'satzung-vergleich-handy');
     await geh(v, 'beschluesse'); await knopf(v, '+ Umlaufbeschluss starten'); await v.locator('label:has-text("Gremium") select').selectOption({ label: 'Vorstand' });
@@ -389,6 +397,7 @@ const szenen = {
     const p = await seite('petra.lohmann'); await geh(p, 'finanzen/cockpit'); await foto(p, 'finanzcockpit-abteilung-handy');
     const b = await seite('bernd.albers'); await geh(b, 'finanzen/kasse'); await foto(b, 'barkasse-handy');
     const u = await seite('ute.hoffmann'); await geh(u, 'finanzen/pruefung'); await menue(u, /^Aktionen für \d{4}$/, /eröffnen$/); await ruhe(u); await foto(u, 'kassenpruefung-uebersicht-handy');
+    await geh(u, 'mitglieder/gruppen'); await geh(u, 'verwaltung/vereinsprofil'); await knopf(u, 'Anschrift ändern'); await foto(u, 'vereinsprofil-anschrift-handy', { fenster: true });
     const g = await seite('guenter.bussmann'); await geh(g, 'finanzen/pruefung'); await g.locator('main a[href*="finanzen/pruefung/"]').first().click(); await ruhe(g, 1500); await foto(g, 'kassenpruefung-pruefen-handy');
   },
 };
