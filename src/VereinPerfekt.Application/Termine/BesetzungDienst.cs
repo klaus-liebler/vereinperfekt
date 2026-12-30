@@ -241,7 +241,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     {
         await LeitenAsync(einheitId, abbruch);
         var neu = Zeilen(titel);
-        return await SpeichernAsync("Probenabschnitte geändert", async vorgang =>
+        return await SpeichernAsync("Abschnitte für Termine geändert", async vorgang =>
         {
             var vorhanden = await db.Q<Probenabschnitt>().Where(a => a.EinheitId == einheitId && a.BeendetDurchId == null).ToListAsync(abbruch);
             neu = neu.Except((await Werkbesetzung.AbschnittstitelAsync(db, vorhanden.Select(a => a.Id).ToList(), abbruch)).Values, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -259,7 +259,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     public async Task<NaechsteSchritte> AbschnittStreichenAsync(Guid abschnittId, CancellationToken abbruch = default)
     {
         var a = await AbschnittLadenAsync(abschnittId, abbruch);
-        return await SpeichernAsync("Probenabschnitte geändert", async vorgang =>
+        return await SpeichernAsync("Abschnitte für Termine geändert", async vorgang =>
         {
             a.BeendetVon(vorgang.Value);
             (await db.Q<Abschnittsposten>().Where(x => x.ProbenabschnittId == abschnittId && x.BeendetDurchId == null).ToListAsync(abbruch)).ForEach(x => x.BeendetVon(vorgang.Value));
@@ -285,7 +285,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw Unbekannt();
         }
 
-        return await SpeichernAsync("Probenabschnitte geändert", async vorgang =>
+        return await SpeichernAsync("Abschnitte für Termine geändert", async vorgang =>
         {
             var bisher = await db.Q<Abschnittsposten>().Where(x => x.ProbenabschnittId == abschnittId && x.BeendetDurchId == null).ToListAsync(abbruch);
             bisher.Where(x => !gewuenscht.Contains(x.BesetzungspostenId)).ToList().ForEach(x => x.BeendetVon(vorgang.Value));
@@ -313,7 +313,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return new(v.EinheitId, await BegriffeAsync(abbruch), geplant, leitend ? alle : [],
             leitend ? (await PostenAsync(v.EinheitId, v.Datum, id, abbruch)).Where(p => gebraucht.Contains(p.Id)).ToList() : [],
             id is not { } t0 || !(await Probenplan.EingeladenAsync(db, [t0], abbruch)).ContainsKey(t0),
-            leitend ? Planbar(v) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", "Den Probenplan macht die Leitung der Gruppe."), await EigeneAsync(v.EinheitId, abbruch));
+            leitend ? Planbar(v) : Freigabe.Nein("KEINE_GRUPPENLEITUNG", $"Den {(await Verein.VereinsprofilDienst.TerminAsync(db, Heute, abbruch)).Plan} macht die Leitung der Gruppe."), await EigeneAsync(v.EinheitId, abbruch));
     }
 
     private async Task<IReadOnlyList<(string, Besetzungsart, string?)>> EigeneAsync(Guid einheitId, CancellationToken abbruch)
@@ -346,7 +346,7 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         var id = v.Abweichung?.Id ?? Guid.Empty;
-        await SpeichernAsync("Probenplan geändert", async vorgang =>
+        await SpeichernAsync("Plan eines Termins geändert", async vorgang =>
         {
             var bisher = await db.Q<Terminabschnitt>().Where(t => t.GruppenterminId == id && t.BeendetDurchId == null).ToListAsync(abbruch);
             bisher.Where(t => !gewuenscht.Contains(t.ProbenabschnittId)).ToList().ForEach(t => t.BeendetVon(vorgang.Value));
@@ -360,7 +360,8 @@ public sealed class BesetzungDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             return "";
         }, abbruch);
         var eingeladen = (await Probenplan.EingeladenAsync(db, [id], abbruch)).GetValueOrDefault(id);
-        return NaechsteSchritte.Mit(eingeladen is null ? "Probenplan gespeichert. Eingeladen ist die ganze Gruppe." : $"Probenplan gespeichert. Eingeladen: {(eingeladen.Count == 1 ? "1 Person" : $"{eingeladen.Count} Personen")}.",
+        var plan = (await Verein.VereinsprofilDienst.TerminAsync(db, Heute, abbruch)).Plan;
+        return NaechsteSchritte.Mit(eingeladen is null ? $"{plan} gespeichert. Eingeladen ist die ganze Gruppe." : $"{plan} gespeichert. Eingeladen: {(eingeladen.Count == 1 ? "1 Person" : $"{eingeladen.Count} Personen")}.",
             new Folgeschritt("Gruppe informieren", "nachrichten", true));
     }
 

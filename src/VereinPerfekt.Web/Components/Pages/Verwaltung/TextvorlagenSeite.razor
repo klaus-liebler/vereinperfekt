@@ -5,6 +5,7 @@
 @using VereinPerfekt.Application.Kommunikation
 @using VereinPerfekt.Domain.Kommunikation
 @inject TextvorlagenDienst Dienst
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Vorlagen für Rundschreiben (FA-227). *@
 <PageTitle>Textvorlagen – VereinPerfekt</PageTitle>
@@ -38,7 +39,7 @@
     </Datentabelle>
     <Dialogfenster Kennung="vorlage" Titel="@(bisher is null ? "Neue Vorlage" : $"Vorlage „{bisher}“")">
         <form class="formular" @onsubmit="SpeichernAsync">
-            <label>Name <input required maxlength="80" @bind="name" placeholder="z. B. Training fällt aus" /></label>
+            <label>Name <input required maxlength="80" @bind="name" placeholder="@($"z. B. {termin.Einzahl} fällt aus")" /></label>
             <label>Betreff <input required maxlength="@Nachrichtenregeln.HoechstlaengeBetreff" @bind="betreff" /></label>
             <CorePerfect.Oberflaeche.Components.Editor.Texteditor Bezeichnung="Text" @bind-Text="text" />
             <p class="fussnote">Die Anrede steht beim Schreiben zur Wahl und kommt davor. Platzhalter: @string.Join(", ", TextvorlagenDienst.Platzhalter.Select(p => $"{{{p}}}")); ohne {Absender} hängt das Rundschreiben den Namen der Absenderin oder des Absenders an.</p>
@@ -48,12 +49,18 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private IReadOnlyList<Rundschreibenvorlage>? liste;
     private string? bisher;
     private string name = "", betreff = "";
     private string? text;
 
-    protected override async Task LadenAsync() => liste = await Dienst.ListeAsync();
+    protected override async Task LadenAsync()
+    {
+        termin = await Bezeichnung.LadenAsync();
+        liste = await Dienst.ListeAsync();
+    }
 
     private Task SpeichernAsync() => AusfuehrenAsync(() => Dienst.SpeichernAsync(bisher, name, betreff, text ?? ""));
 

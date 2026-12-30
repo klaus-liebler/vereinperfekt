@@ -74,7 +74,7 @@ public sealed class Vereinsauswertung(Datenbank db, IAusfuehrung ausfuehrung, Ti
                     [Zeitdimension.Monat, Zeitdimension.Jahr, Abteilung, .. Person], EinzelnSichtbar: true),
                 new(Austritte, "Austritte", "Personen", "Wer den Verein verlassen hat, am letzten Tag der Mitgliedschaft.", Zusammenfassung.Personen,
                     [Zeitdimension.Monat, Zeitdimension.Jahr, Abteilung, .. Person], EinzelnSichtbar: true),
-                new(Beteiligung, "Beteiligung an Training und Proben", "Prozent", "Anteil der Anwesenden an allen Erfassten, um Zeiten und Gruppen zu planen. Reicht so weit zurück wie die Aufbewahrungsfrist.",
+                new(Beteiligung, "Beteiligung an regelmäßigen Terminen", "Prozent", "Anteil der Anwesenden an allen Erfassten, um Zeiten und Gruppen zu planen. Reicht so weit zurück wie die Aufbewahrungsfrist.",
                     Zusammenfassung.Mittel, [Gruppe, .. Zeit, Zeitdimension.Wochentag, .. Person]),
                 new(Helferstunden, "Geleistete Arbeitsstunden", "Stunden", "Bestätigte Schichten und Gutschriften, um Arbeitseinsätze zu planen.", Zusammenfassung.Summe, [.. Zeit, .. Person]),
                 // Dieselben Beträge zeigt das Finanzcockpit denselben Personen

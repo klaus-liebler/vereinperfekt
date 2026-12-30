@@ -138,7 +138,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private Task<Vereinsprofil> ProfilAsync(CancellationToken abbruch) => VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
 
-    private async Task<string> BezeichnungAsync(CancellationToken abbruch) => (await ProfilAsync(abbruch)).Vorlage.Regeltermin;
+    private async Task<string> BezeichnungAsync(CancellationToken abbruch) => (await ProfilAsync(abbruch)).Termin.Einzahl;
 
     /// <summary>Gruppen, für die die angemeldete Person Termine anlegen darf.</summary>
     public async Task<IReadOnlyList<Einheitsangaben>> PlanbareGruppenAsync(CancellationToken abbruch = default) =>
@@ -182,7 +182,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
                 return versionen.Count == 0 ? null : new RegelterminZeile(r.Id, r.EinheitId, namen.GetValueOrDefault(r.EinheitId, "?"), versionen[0],
                     versionen[0].RaumId is { } x ? raeume.GetValueOrDefault(x) : null, versionen.Skip(1).ToList(), leitung.GetValueOrDefault(r.EinheitId));
             }).OfType<RegelterminZeile>().OrderBy(r => r.Gruppe, StringComparer.CurrentCulture).ThenBy(r => r.Angaben.Wochentag).ThenBy(r => r.Angaben.Beginn).ToList();
-        return new(profil.Vorlage.Regeltermin, mitTerminen.Select(e => (e, namen[e])).OrderBy(x => x.Item2, StringComparer.CurrentCulture).ToList(),
+        return new(profil.Termin.Einzahl, mitTerminen.Select(e => (e, namen[e])).OrderBy(x => x.Item2, StringComparer.CurrentCulture).ToList(),
             gruppe, termine, regeltermine);
     }
 
@@ -201,7 +201,7 @@ public sealed class TrainingDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var betroffen = leiten.Erlaubt || vertritt == ich || (await MeineGruppenAsync(ich, abbruch)).Contains(v.EinheitId);
         var vertretung = betroffen && vertritt is not null ? await db.Gueltig<Domain.Personen.Personenname>(Heute).FirstOrDefaultAsync(n => n.PersonId == vertritt, abbruch) : null;
         var profil = await ProfilAsync(abbruch);
-        return new(profil.Vorlage.Regeltermin, Zeile(v, profil, namen, raeume, betroffen), schluessel.Plantag is { } p && p != v.Datum ? p : null,
+        return new(profil.Termin.Einzahl, Zeile(v, profil, namen, raeume, betroffen), schluessel.Plantag is { } p && p != v.Datum ? p : null,
             leiten.Erlaubt && v.Datum < Heute ? Vorbei : leiten, vertretung?.Anzeigename);
     }
 

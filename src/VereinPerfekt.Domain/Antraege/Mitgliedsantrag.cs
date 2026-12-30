@@ -125,7 +125,7 @@ public class Einbettungsseite : BeendbarerArbeitsdatensatz
 public static class Antragsregeln
 {
     /// <summary>Fassung der Einwilligungstexte; ändert sich der Text, steigt die Fassung (⚑ Texte mit dem Verein abstimmen).</summary>
-    public const string Fassung = "2026-12";
+    public const string Fassung = "2026-12b";
 
     /// <summary>
     /// Höchstens so viele Eingangsbestätigungen je Mailadresse in 24 Stunden: genug für eine Familie mit mehreren Kindern, zu wenig, um über

@@ -18,7 +18,7 @@ namespace VereinPerfekt.Application.Antraege;
 public sealed record AbteilungWahl(Guid Id, string Name, string Schluessel, string? Bereich);
 
 /// <summary>Was das öffentliche Formular braucht (auch für die Web-Komponente als JSON).</summary>
-public sealed record Antragsformular(string Verein, IReadOnlyList<AbteilungWahl> Abteilungen, string Fassung, int Volljaehrig);
+public sealed record Antragsformular(string Verein, IReadOnlyList<AbteilungWahl> Abteilungen, string Fassung, int Volljaehrig, Terminbegriff Termin);
 
 public sealed record AntragEntwurf(
     string Vorname,
@@ -79,7 +79,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             .Select(e => new AbteilungWahl(e.EinheitId, e.Name, Schluessel(e.Name),
                 Ueber(e)))
             .ToList();
-        return new Antragsformular(verein, wahl, Antragsregeln.Fassung, Volljaehrig);
+        return new Antragsformular(verein, wahl, Antragsregeln.Fassung, Volljaehrig, await VereinsprofilDienst.TerminAsync(db, Heute, abbruch));
     }
 
     /// <summary>„Fußball E-Jugend“ → „fussball-e-jugend“ (für Attribute und Links).</summary>
@@ -159,13 +159,13 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             db.Add(new Antragseinwilligung { MitgliedsantragId = antrag.Id, Art = art, Erteilt = erteilt, Fassung = Antragsregeln.Fassung });
         }
 
-        var bestaetigt = await BestaetigungenEinstellenAsync(antrag, vorgang, formular.Verein, gewaehlt, abbruch);
+        var bestaetigt = await BestaetigungenEinstellenAsync(antrag, vorgang, formular.Verein, formular.Termin, gewaehlt, abbruch);
         await db.SaveChangesAsync(abbruch);
         return new(antrag.Id, NaechsteSchritte.Mit(
             $"Danke, {antrag.Vorname}! Ihr Antrag ist angekommen." +
             (bestaetigt.Count > 0 ? $" Eine Bestätigung geht an {string.Join(" und ", bestaetigt)}." : "") +
             $" Die Geschäftsführung des {formular.Verein} meldet sich per E-Mail." +
-            (e.Probetraining ? " Zuerst geht es zum Probetraining." : "")));
+            (e.Probetraining ? $" Zuerst geht es {formular.Termin.ZumSchnuppern}." : "")));
     }
 
     /// <summary>
@@ -175,7 +175,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     /// <see cref="Antragsregeln.BestaetigungenJeTag"/> in 24 Stunden. Darüber hinaus steht sie nur als „unterdrückt“ im Postausgang, damit die
     /// Geschäftsführung nachfassen kann; nachgeholt wird nichts. Liefert die Adressen, an die eine Bestätigung geht.
     /// </summary>
-    private async Task<IReadOnlyList<string>> BestaetigungenEinstellenAsync(Mitgliedsantrag antrag, Vorgang vorgang, string verein, IReadOnlyList<AbteilungWahl> abteilungen,
+    private async Task<IReadOnlyList<string>> BestaetigungenEinstellenAsync(Mitgliedsantrag antrag, Vorgang vorgang, string verein, Terminbegriff termin, IReadOnlyList<AbteilungWahl> abteilungen,
         CancellationToken abbruch)
     {
         var empfaenger = new List<string>();
@@ -198,7 +198,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                     ? $"am {eingang} ist bei uns ein Mitgliedsantrag für eine minderjährige Person eingegangen. Darin sind Sie als erziehungsberechtigt " +
                       "angegeben, und der Mitgliedschaft wurde in Ihrem Namen zugestimmt.\n"
                     : $"vielen Dank! Ihr Mitgliedsantrag ist am {eingang} bei uns eingegangen.\n") +
-                wunsch + (antrag.Probetraining ? "Zuerst geht es zum Probetraining.\n" : "") +
+                wunsch + (antrag.Probetraining ? $"Zuerst geht es {termin.ZumSchnuppern}.\n" : "") +
                 "\nSo geht es weiter: Die Geschäftsführung prüft den Antrag und meldet sich per E-Mail. Diese Nachricht bestätigt nur den Eingang, " +
                 "noch nicht die Mitgliedschaft.\n\n" +
                 (eltern ? "Sie wissen nichts davon oder sind nicht einverstanden? Dann" : "Sie haben keinen Antrag gestellt? Dann hat jemand Ihre Adresse angegeben;") +

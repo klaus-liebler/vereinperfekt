@@ -133,6 +133,7 @@ public sealed class SelbstantwortDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var vorgang = db.NeuerVorgang(selbst ? "Kind antwortet selbst" : "Kind antwortet nicht mehr selbst", ausfuehrung, zeit);
         db.Anwenden(Zeitachse.Setzen(bisher, selbst ? new Selbstantwort { KindId = kindId } : null, Heute, null, vorgang, Erfassungsart.AenderungAbDatum));
 
+        var termin = await Verein.VereinsprofilDienst.TerminAsync(db, Heute, abbruch);
         const string Link = "familie";
         var an = eltern.Append(kindId).Where(p => p != ich).Distinct().ToList();
         var betreff = selbst ? "Zu- und Absagen: Ihr Kind antwortet jetzt selbst" : "Zu- und Absagen: Wieder nur die Eltern";
@@ -140,9 +141,9 @@ public sealed class SelbstantwortDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
         {
             var text = person == kindId
-                ? selbst ? "du kannst jetzt selbst zu- und absagen, wenn dein Verein zu Training, Proben, Spielen, Turnieren und Festen einlädt. Deine Eltern bekommen die Einladung auch, sehen deine Antwort und können sie ändern."
+                ? selbst ? $"du kannst jetzt selbst zu- und absagen, wenn dein Verein {termin.Zu()}, zu Spielen, Turnieren und Festen einlädt. Deine Eltern bekommen die Einladung auch, sehen deine Antwort und können sie ändern."
                     : "ab jetzt sagen wieder deine Eltern für dich zu und ab."
-                : selbst ? $"{stand.Name} sagt ab jetzt selbst zu und ab: zu Training, Proben, Spielen, Turnieren und Festen. Sie bekommen dieselbe Einladung weiterhin, sehen die Antwort und können sie ändern. Mitfahrten, Einwilligungen, Zahlungen, Arbeitseinsätze und längere Abwesenheiten regeln weiter nur die Eltern.\n\nZurücknehmen können Sie das jederzeit in VereinPerfekt unter „Familie“."
+                : selbst ? $"{stand.Name} sagt ab jetzt selbst zu und ab: {termin.Zu()}, zu Spielen, Turnieren und Festen. Sie bekommen dieselbe Einladung weiterhin, sehen die Antwort und können sie ändern. Mitfahrten, Einwilligungen, Zahlungen, Arbeitseinsätze und längere Abwesenheiten regeln weiter nur die Eltern.\n\nZurücknehmen können Sie das jederzeit in VereinPerfekt unter „Familie“."
                     : $"Für {stand.Name} sagen ab jetzt wieder nur die Eltern zu und ab.";
             postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, person == kindId ? selbst ? "Du sagst jetzt selbst zu und ab" : "Deine Eltern sagen wieder zu und ab" : betreff, $"{(person == kindId ? $"Hallo {stand.Name}" : "Guten Tag")},\n\n{text}", "Familie");
         }

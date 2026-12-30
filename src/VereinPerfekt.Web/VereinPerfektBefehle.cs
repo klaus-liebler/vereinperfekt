@@ -4,7 +4,7 @@ namespace VereinPerfekt.Web;
 
 /// <summary>
 /// Befehlsregister (coreperfect): jede Ansicht mit fester Nummer für Alt+Nummer. Vergebene Nummern nie ändern.
-/// Blöcke: 1–10 häufigste Ansichten, 20er Mitglieder, 30er Finanzen, 40er Training, 50er Turniere, 60er Versammlungen,
+/// Blöcke: 1–10 häufigste Ansichten, 20er Mitglieder, 30er Finanzen, 40er regelmäßige Termine und Räume, 50er Turniere, 60er Versammlungen,
 /// 70er Veranstaltungen und Kasse, 80er Inventar und Fundbüro, 90er Verwaltung.
 /// Monitor und Live-Ansicht der Turniere sind öffentlich; alles andere braucht eine Anmeldung, die Rechte prüfen die Dienste.
 /// </summary>
@@ -63,7 +63,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Anmeldung und Sicherheit", "konto/sicherheit", "passwort passkey zweiter faktor authenticator", nummer: 90)
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))
         .Bereich("Verwaltung", g => g
-            .Ansicht("Vereinsprofil", "verwaltung/vereinsprofil", "grundart begriffe stimmrecht altersgrenzen satzung", nummer: 92)
+            .Ansicht("Vereinsprofil", "verwaltung/vereinsprofil", "grundart begriffe bezeichnung training probe stimmrecht altersgrenzen satzung", nummer: 92)
             .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93)
             .Ansicht("Einbettung in die Website", "verwaltung/einbettung", "website typo3 wordpress iframe formular einbinden homepage", nummer: 94)
             .Ansicht("Aushang Mitglied werden", "verwaltung/einbettung/aushang", "qr code plakat drucken a4 schwarzes brett mitgliedsantrag", nummer: 95))
@@ -75,8 +75,8 @@ public static class VereinPerfektBefehle
             .Ansicht("Fördermittel", "foerderung", "zuschuss förderantrag stiftung bewilligung verwendungsnachweis", nummer: 13)
             .Ansicht("Einnahmen nach Quelle", "foerderung/auswertung", "sponsoring spenden beiträge verlängerungsquote", nummer: 14)
             .Ansicht("Zahlen für Förderanträge", "foerderung/zahlen", "mitgliederzahlen altersgruppen trainerstunden antrag", nummer: 15))
-        .Bereich("Training und Proben", g => g
-            .Ansicht("Training und Proben", "training", "termine regeltermin probe sitzung ausfall absagen verlegen wöchentlich", nummer: 40)
+        .Bereich("Termine und Ressourcen", g => g
+            .Ansicht("Regelmäßige Termine", "training", "training trainings probe proben sitzung sitzungen treffen termine regeltermin ausfall absagen verlegen wöchentlich", nummer: 40)
             .Formular("Termin anlegen", "training/neu", "regeltermin zusatztermin training probe neu hallenzeit", nummer: 41)
             .Ansicht("Repertoire", "repertoire", "werke noten musikstück theaterstück stück stimmen rollen notenarchiv notenwart komponist textbuch choreografie spielbar", nummer: 110)
             .Formular("Notenliste übernehmen", "repertoire/import", "repertoire import excel csv noten archiv liste hochladen", nummer: 111)

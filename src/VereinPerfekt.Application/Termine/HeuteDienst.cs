@@ -162,7 +162,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                     .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList());
         }));
         var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
-        var bezeichnung = profil.Vorlage.Regeltermin;
+        var bezeichnung = profil.Termin.Einzahl;
         var raeume = (await RaumDienst.RaeumeAsync(db, Heute, abbruch)).ToDictionary(r => r.Id);
         var vertretungen = (await db.Q<Vertretungsanfrage>().Where(a => a.PersonId == person && a.BeendetDurchId == null && a.Antwort == Antwort.Zusage)
             .Select(a => a.GruppenterminId).ToListAsync(abbruch)).ToHashSet();

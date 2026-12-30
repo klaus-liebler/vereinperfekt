@@ -7,11 +7,12 @@
 @inject AbwesenheitDienst Abwesenheiten
 @inject NavigationManager Navigation
 @implements IDisposable
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Anwesenheit einer Gruppe, nur für die Leitung (FA-703, FA-707): alphabetisch, keine Rangfolge. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@Titel" Zurueck="@($"training?gruppe={Id}")" ZurueckText="Termine der Gruppe" Unterzeile="@(a is null ? null : $"{a.Termine} {(a.Termine == 1 ? "Termin" : "Termine")} mit eingetragener Anwesenheit; das sieht nur die Leitung")">
-    @if (a is not null) { <a href="training/zusagen/@Id">Einladen und Zusagen</a> <a href="training/besetzung/@Id">Besetzung und Probenplan</a> }
+    @if (a is not null) { <a href="training/zusagen/@Id">Einladen und Zusagen</a> <a href="training/besetzung/@Id">Besetzung und @termin.Plan</a> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
 <FehlerHinweis Fehler="Fehler" />
@@ -110,6 +111,8 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private Gruppenuebersicht? a;
     private DateOnly von, bis;
     private Gruppenabmeldungen? abmeldungen;
@@ -132,6 +135,7 @@
 
     protected override async Task LadenAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         await sperre.WaitAsync();
         try
         {

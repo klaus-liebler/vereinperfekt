@@ -4,6 +4,7 @@
 @using VereinPerfekt.Web.Oeffentlich
 @inject AntragDienst Dienst
 @inject IConfiguration Konfiguration
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 <PageTitle>Aushang „Mitglied werden“ – VereinPerfekt</PageTitle>
 
@@ -55,11 +56,13 @@
         <p>QR-Code mit der Handykamera scannen und den Antrag gleich online ausfüllen.</p>
         <img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(link)" alt="@($"QR-Code zu {link}")" />
         <p>oder im Browser öffnen:<br /><span class="aushang-adresse">@link</span></p>
-        <p>Alle sind willkommen. Wer Unterstützung braucht, kann das im Antrag angeben. Auch ein Probetraining ist möglich.</p>
+        <p>Alle sind willkommen. Wer Unterstützung braucht, kann das im Antrag angeben. Auch @termin.EinSchnuppern ist möglich.</p>
     </article>
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     [SupplyParameterFromQuery] private string? Abteilung { get; set; }
 
     private Freigabe freigabe = Freigabe.Ja;
@@ -71,6 +74,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         freigabe = await Dienst.DarfBearbeitenAsync();
         if (!freigabe.Erlaubt)
         {

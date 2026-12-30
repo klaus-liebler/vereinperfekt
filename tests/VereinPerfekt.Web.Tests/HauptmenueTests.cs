@@ -8,24 +8,36 @@ namespace VereinPerfekt.Web.Tests;
 
 public sealed class HauptmenueTests
 {
+    private static readonly Terminbegriff Training = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private static ClaimsPrincipal Person(params Rolle[] rollen) => new(new ClaimsIdentity(rollen.Select(r => new Claim(ClaimTypes.Role, r.ToString())), "Test"));
 
     [Fact]
     public void Ohne_Funktion_gibt_es_die_kurze_Leiste()
     {
         Hauptmenue.Verwaltet(Person()).ShouldBeFalse();
-        Hauptmenue.Fuer(Person()).Count(p => p.Gruppe.Length == 0).ShouldBe(4);
-        Hauptmenue.Fuer(Person()).ShouldNotContain(p => p.Ziel == "finanzen");
+        Hauptmenue.Fuer(Person(), Training).Count(p => p.Gruppe.Length == 0).ShouldBe(4);
+        Hauptmenue.Fuer(Person(), Training).ShouldNotContain(p => p.Ziel == "finanzen");
+    }
+
+    [Fact]
+    public void Der_Verein_nennt_seine_Termine_selbst()
+    {
+        var probe = Profilvorlage.Fuer(Vereinsart.Musik).Termin;
+        Hauptmenue.Fuer(Person(Rolle.Uebungsleitung), probe).Single(p => p.Ziel == "training").ShouldSatisfyAllConditions(p => p.Titel.ShouldBe("Proben"), p => p.Gruppe.ShouldBe("Termine und Ressourcen"));
+        Hauptmenue.Fuer(Person(), probe).Single(p => p.Ziel == "training").Titel.ShouldBe("Proben");
+        Hauptmenue.Fuer(Person(), Training).Single(p => p.Ziel == "training").Titel.ShouldBe("Training");
+        Hauptmenue.Fuer(Person(), new("Übungsabend", "Übungsabende", Wortartikel.Der)).Single(p => p.Ziel == "training").Titel.ShouldBe("Übungsabende");
     }
 
     [Fact]
     public void Jede_Rolle_sieht_nur_ihre_Punkte()
     {
-        Hauptmenue.Fuer(Person(Rolle.Uebungsleitung)).ShouldNotContain(p => p.Ziel == "finanzen" || p.Ziel == "postausgang");
-        Hauptmenue.Fuer(Person(Rolle.Kassenwart)).ShouldContain(p => p.Ziel == "finanzen");
-        Hauptmenue.Fuer(Person(Rolle.Kassenpruefung)).ShouldContain(p => p.Ziel == "finanzen/pruefung");
-        Hauptmenue.Fuer(Person(Rolle.Geschaeftsfuehrung)).ShouldContain(p => p.Ziel == "postausgang");
-        Hauptmenue.Fuer(Person(Rolle.Abteilungsleitung)).ShouldContain(p => p.Ziel == "rundschreiben");
+        Hauptmenue.Fuer(Person(Rolle.Uebungsleitung), Training).ShouldNotContain(p => p.Ziel == "finanzen" || p.Ziel == "postausgang");
+        Hauptmenue.Fuer(Person(Rolle.Kassenwart), Training).ShouldContain(p => p.Ziel == "finanzen");
+        Hauptmenue.Fuer(Person(Rolle.Kassenpruefung), Training).ShouldContain(p => p.Ziel == "finanzen/pruefung");
+        Hauptmenue.Fuer(Person(Rolle.Geschaeftsfuehrung), Training).ShouldContain(p => p.Ziel == "postausgang");
+        Hauptmenue.Fuer(Person(Rolle.Abteilungsleitung), Training).ShouldContain(p => p.Ziel == "rundschreiben");
     }
 
     [Fact]
@@ -34,7 +46,7 @@ public sealed class HauptmenueTests
         var trainerin = Person(Rolle.Uebungsleitung);
         var gesperrt = Hauptmenue.Gesperrt(trainerin);
         gesperrt.Single(g => g.Titel == "Finanzen").Grund.ShouldBe("nur für Vorstand, Geschäftsführung, Kassenwart");
-        gesperrt.Select(g => g.Titel).Intersect(Hauptmenue.Fuer(trainerin).Select(p => p.Titel)).ShouldBeEmpty();
+        gesperrt.Select(g => g.Titel).Intersect(Hauptmenue.Fuer(trainerin, Training).Select(p => p.Titel)).ShouldBeEmpty();
     }
 
     [Theory]
@@ -45,5 +57,5 @@ public sealed class HauptmenueTests
     [InlineData("personen/4711", "mitglieder")]
     [InlineData("hilfe", null)]
     public void Hervorgehoben_ist_genau_der_passendste_Punkt(string pfad, string? ziel) =>
-        Hauptmenue.Aktiv(Hauptmenue.Fuer(Person(Rolle.Geschaeftsfuehrung)), pfad)?.Ziel.ShouldBe(ziel);
+        Hauptmenue.Aktiv(Hauptmenue.Fuer(Person(Rolle.Geschaeftsfuehrung), Training), pfad)?.Ziel.ShouldBe(ziel);
 }

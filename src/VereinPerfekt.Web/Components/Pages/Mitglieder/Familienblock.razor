@@ -104,7 +104,7 @@
     }
 </Dialogfenster>
 
-<Dialogfenster Kennung="bezug" Titel="Bezugsperson eintragen" Erklaerung="Notfallkontakte erreicht die Leitung bei Training und Turnier zuerst; Abholberechtigte dürfen das Kind abholen.">
+<Dialogfenster Kennung="bezug" Titel="Bezugsperson eintragen" Erklaerung="Notfallkontakte erreicht die Leitung bei Terminen und Turnieren zuerst; Abholberechtigte dürfen das Kind abholen.">
     <form class="formular" @onsubmit="BezugAsync" @onsubmit:preventDefault>
         <label>Funktion <select @bind="funktion">
             @foreach (var f in Enum.GetValues<Bezugsfunktion>()) { <option value="@f">@Anzeige.Text(f)</option> }

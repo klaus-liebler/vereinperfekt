@@ -5,10 +5,11 @@
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
 @inject TrainingDienst Dienst
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Termine und Regeltermine der Gruppen (UC-701, FA-702). *@
-<PageTitle>Training und Proben – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Training und Proben" Unterzeile="@(a is null ? null : nurEine is { } g ? g : alle ? "alle Gruppen" : "meine Gruppen")">
+<PageTitle>@termin.Ueberschrift – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@termin.Ueberschrift" Unterzeile="@(a is null ? null : nurEine is { } g ? g : alle ? "alle Gruppen" : "meine Gruppen")">
     <a href="training/belegung">Belegungsplan</a>
     <a href="training/ferien">Ferien</a>
     @if (planbar)
@@ -66,6 +67,8 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private TrainingAnsicht? a;
     private bool planbar;
 
@@ -79,6 +82,7 @@
 
     protected override async Task ZeitraumLadenAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         a = await Dienst.AnsichtAsync(Zeitraum.Von, Zeitraum.Bis, Guid.TryParse(Gruppe, out var g) ? g : null, alle);
         planbar = (await Dienst.PlanbareGruppenAsync()).Count > 0;
     }

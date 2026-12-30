@@ -18,6 +18,9 @@ public static class Hauptmenue
     private static readonly Rolle[] Kasse = [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Kassenwart];
     private static readonly Rolle[] Trainer = [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung];
 
+    /// <summary>Platzhalter: heißt, wie der Verein seine regelmäßigen Termine nennt (FA-235).</summary>
+    private const string Regeltermine = "{Regeltermine}";
+
     private static readonly Menuepunkt[] verwaltung =
     [
         new("Übersicht", "Heute", "", "haus"), new("Übersicht", "Aufgaben", "aufgaben", "haken"), new("Übersicht", "Nachrichten", "nachrichten", "brief"),
@@ -27,10 +30,10 @@ public static class Hauptmenue
         new("Mitglieder", "Ehrungen", "mitglieder/ehrungen", "stern", Leitung), new("Mitglieder", "Geburtstage", "geburtstage", "kalender", [.. Leitung, .. Trainer]),
         new("Mitglieder", "Verbände", "mitglieder/verbaende", "hammer", Leitung), new("Mitglieder", "Auswertungen", "mitglieder/statistik", "balken", Leitung),
         new("Mitglieder", "Eigene Auswertungen", "mitglieder/auswertungen", "balken", [.. Leitung, Rolle.Kassenwart]),
-        new("Sport und Proben", "Training", "training", "uhr"), new("Sport und Proben", "Ferien", "training/ferien", "stern", [.. Leitung, .. Trainer]),
-        new("Sport und Proben", "Räume und Plätze", "raeume", "haus"), new("Sport und Proben", "Belegung", "training/belegung", "kalender"), new("Sport und Proben", "Turniere", "turniere", "pokal"),
-        new("Sport und Proben", "Auswärts", "auswaerts", "bus"), new("Sport und Proben", "Ergebnisse", "ergebnisse", "balken"),
-        new("Sport und Proben", "Repertoire", "repertoire", "blatt"),
+        new("Termine und Ressourcen", Regeltermine, "training", "uhr"), new("Termine und Ressourcen", "Ferien", "training/ferien", "stern", [.. Leitung, .. Trainer]),
+        new("Termine und Ressourcen", "Räume und Plätze", "raeume", "haus"), new("Termine und Ressourcen", "Belegung", "training/belegung", "kalender"), new("Termine und Ressourcen", "Turniere", "turniere", "pokal"),
+        new("Termine und Ressourcen", "Auswärts", "auswaerts", "bus"), new("Termine und Ressourcen", "Ergebnisse", "ergebnisse", "balken"),
+        new("Termine und Ressourcen", "Repertoire", "repertoire", "blatt"),
         new("Vereinsleben", "Veranstaltungen", "veranstaltungen", "kalender"),
         new("Vereinsleben", "Beschlüsse", "beschluesse", "blatt"), new("Vereinsleben", "Ordnungen", "ordnungen", "blatt"), new("Vereinsleben", "Ablage", "ablage", "kiste"), new("Vereinsleben", "Umfragen", "umfragen", "haken"), new("Vereinsleben", "Formulare", "formulare", "blatt"),
         new("Geld", "Finanzen", "finanzen", "muenze", Kasse), new("Geld", "Offene Forderungen", "finanzen/offen", "uhr", Kasse), new("Geld", "Buchungen", "finanzen/buchungen", "blatt", Kasse), new("Geld", "Barkassen", "finanzen/kasse", "muenze", [.. Kasse, Rolle.Kassenfuehrung]),
@@ -53,7 +56,7 @@ public static class Hauptmenue
 
     private static readonly Menuepunkt[] mitglied =
     [
-        new("", "Heute", "", "haus"), new("", "Training", "training", "uhr"), new("", "Nachrichten", "nachrichten", "brief"), new("", "Beiträge", "beitraege", "muenze"),
+        new("", "Heute", "", "haus"), new("", Regeltermine, "training", "uhr"), new("", "Nachrichten", "nachrichten", "brief"), new("", "Beiträge", "beitraege", "muenze"),
         new("Mehr", "Abwesenheit", "abwesenheit", "kalender"), new("Mehr", "Familie", "familie", "personen"), new("Mehr", "Aufgaben", "aufgaben", "haken"), new("Mehr", "Turniere", "turniere", "pokal"), new("Mehr", "Auswärts", "auswaerts", "bus"), new("Mehr", "Ergebnisse", "ergebnisse", "balken"),
         new("Mehr", "Veranstaltungen", "veranstaltungen", "kalender"), new("Mehr", "Auslagen", "auslagen", "muenze"), new("Mehr", "Beschlüsse", "beschluesse", "blatt"),
         new("Mehr", "Ordnungen", "ordnungen", "blatt"), new("Mehr", "Ablage", "ablage", "kiste"), new("Mehr", "Umfragen", "umfragen", "haken"), new("Mehr", "Formulare", "formulare", "blatt"), new("Mehr", "Inventar", "inventar", "kiste"), new("Mehr", "Shop", "shop", "tasche"), new("Mehr", "Fundbüro", "fundbuero", "lupe"),
@@ -64,13 +67,14 @@ public static class Hauptmenue
     /// <summary>Hat die Person eine Funktion im Verein, also Verwaltungsarbeit?</summary>
     public static bool Verwaltet(ClaimsPrincipal person) => Enum.GetValues<Rolle>().Any(r => person.IsInRole(r.ToString()));
 
-    public static IReadOnlyList<Menuepunkt> Fuer(ClaimsPrincipal person) => Verwaltet(person)
-        ? [.. verwaltung.Where(p => p.Rollen.Length == 0 || p.Rollen.Any(r => person.IsInRole(r.ToString())))]
-        : mitglied;
+    public static IReadOnlyList<Menuepunkt> Fuer(ClaimsPrincipal person, Terminbegriff termin) =>
+        [.. (Verwaltet(person) ? verwaltung.Where(p => Sieht(person, p)) : mitglied).Select(p => p.Titel == Regeltermine ? p with { Titel = termin.Ueberschrift } : p)];
+
+    private static bool Sieht(ClaimsPrincipal person, Menuepunkt p) => p.Rollen.Length == 0 || p.Rollen.Any(r => person.IsInRole(r.ToString()));
 
     /// <summary>Bereiche, die es gibt, die diese Funktion aber nicht öffnet, mit den zuständigen Rollen (WK-904).</summary>
     public static IReadOnlyList<GesperrtesZiel> Gesperrt(ClaimsPrincipal person) =>
-        [.. verwaltung.Except(Fuer(person)).Select(p => new GesperrtesZiel(p.Titel, $"nur für {string.Join(", ", p.Rollen.Distinct().Select(r => Anzeige.Text(r)))}"))];
+        [.. verwaltung.Where(p => !Sieht(person, p)).Select(p => new GesperrtesZiel(p.Titel, $"nur für {string.Join(", ", p.Rollen.Distinct().Select(r => Anzeige.Text(r)))}"))];
 
     /// <summary>Der Menüpunkt zur geöffneten Seite: das längste passende Ziel, damit nie zwei Punkte zugleich hervorgehoben sind.</summary>
     public static Menuepunkt? Aktiv(IEnumerable<Menuepunkt> menue, string pfad)

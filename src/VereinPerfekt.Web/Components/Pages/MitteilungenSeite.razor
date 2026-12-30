@@ -19,7 +19,7 @@
 }
 
 <section aria-labelledby="weg">
-    <h2 id="weg">Einladungen zu Proben und Aufführungen</h2>
+    <h2 id="weg">Einladungen zu Terminen und Aufführungen</h2>
     @if (geraete.Count > 0 && wunsch is null) { <p class="hinweis">Dieses Gerät ist eingeschaltet. Möchten Sie die Einladungen weiterhin auch als Mail?</p> }
     <form class="formular" method="post" @formname="weg" @onsubmit="() => AusfuehrenAsync(() => Dienst.WunschSetzenAsync(Wahl ?? Zustellwahl.Beides))">
         <AntiforgeryToken />

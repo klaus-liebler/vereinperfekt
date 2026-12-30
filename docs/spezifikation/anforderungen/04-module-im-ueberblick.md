@@ -40,7 +40,7 @@ mehrerer Profile kombinieren (Musikverein mit Theatergruppe, Sportverein mit Sch
 | Einstellung | Sport | Musik | Theater | Partei |
 | --- | --- | --- | --- | --- |
 | Gliederung | Abteilung → Mannschaft/Trainingsgruppe | Orchester/Register → Ensemble | Produktion → Ensemble/Gewerk | Verband → Ortsverband → Arbeitskreis |
-| Regeltermin heißt | Training | Probe | Probe | Sitzung |
+| Regelmäßige Termine heißen (änderbar, FA-235) | das Training | die Probe | die Probe | die Sitzung |
 | Leitung heißt | Übungsleitung | Dirigat / Registerführung | Regie / Gewerkeleitung | Vorsitz |
 | Turniere | ja | Wertungsspiele (optional) | – | – |
 | Besetzung | Kader/Aufstellung | Stimme/Register | Rolle/Zweitbesetzung | Kandidatur/Liste |

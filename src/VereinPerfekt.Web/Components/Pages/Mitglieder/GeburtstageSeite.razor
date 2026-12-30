@@ -4,6 +4,7 @@
 @inherits Aktionsseite
 @using VereinPerfekt.Application.Verbaende
 @inject GeburtstagsDienst Dienst
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Geburtstage der eigenen Gruppe, nur mit Einwilligung (UC-1704). *@
 <PageTitle>Geburtstage – VereinPerfekt</PageTitle>
@@ -48,9 +49,11 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private Geburtstagsansicht? a;
     private Geburtstag? dialog;
-    private string? gruss = "alles Gute zum Geburtstag! Bis zum nächsten Training.";
+    private string? gruss;
 
     private RenderFragment<Tabellenauswahl<Geburtstag>> Sammelaktionen => w =>
         @<Dialogfenster Knopf="Gruß senden" Titel="@(w.Anzahl == 1 ? "1 Gruß senden" : $"{w.Anzahl} Grüße senden")">
@@ -66,7 +69,12 @@
             <button type="submit">Senden</button>
         </text>;
 
-    protected override async Task LadenAsync() => a = await Dienst.AnsichtAsync();
+    protected override async Task LadenAsync()
+    {
+        termin = await Bezeichnung.LadenAsync();
+        gruss ??= $"alles Gute zum Geburtstag! Bis {termin.Zu("nächsten")}.";
+        a = await Dienst.AnsichtAsync();
+    }
 
     private bool Offen(Geburtstag g) => !g.Gegruesst && g.Tag <= Dienst.Heute;
 

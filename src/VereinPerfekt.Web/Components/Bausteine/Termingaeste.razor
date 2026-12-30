@@ -1,6 +1,7 @@
 @using VereinPerfekt.Application.Termine
 @using VereinPerfekt.Domain.Termine
 @inject GastDienst Dienst
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Gäste und Probetraining (UC-206), nur für die Leitung. Die Seite lädt die Ansicht, siehe Terminvertretung. *@
 <NaechsteSchritteAnzeige Schritte="schritte" />
@@ -9,7 +10,7 @@
 @if (Ansicht is { } a && (a.Erfassen.Erlaubt || a.Gaeste.Count > 0))
 {
     <section aria-labelledby="gaeste">
-        <h2 id="gaeste">Gäste und Probetraining</h2>
+        <h2 id="gaeste">Gäste und @termin.Schnuppern</h2>
         @if (a.Erfassen.Erlaubt)
         {
             <form class="formular" method="post" @formname="gaeste" @onsubmit="SpeichernAsync">
@@ -48,6 +49,10 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
+    protected override async Task OnInitializedAsync() => termin = await Bezeichnung.LadenAsync();
+
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
 
@@ -79,6 +84,6 @@
         await Geaendert.InvokeAsync();
     }
 
-    private static string Beschreibung(Gastzeile g) =>
-        g.Name + (g.Alter is { } alter ? $", {alter} Jahre" : "") + (g.AusAntrag ? ", Probetraining" : "") + (g.Telefon is { } t ? $", Tel. {t}" : "");
+    private string Beschreibung(Gastzeile g) =>
+        g.Name + (g.Alter is { } alter ? $", {alter} Jahre" : "") + (g.AusAntrag ? $", {termin.Schnuppern}" : "") + (g.Telefon is { } t ? $", Tel. {t}" : "");
 }

@@ -20,7 +20,7 @@
         @if (a.Pflegen.Erlaubt)
         {
             <Dialogfenster Knopf="Ändern" Titel="@($"{a.Raum.Pfad} ändern")"><Raumformular @key="a" Raum="a.Raum" Raeume="alle" Speichern="r => AusfuehrenAsync(async () => (await Dienst.SpeichernAsync(Id, r)).Folgeschritte)" /></Dialogfenster>
-            <Dialogfenster Knopf="Beenden" Titel="@($"{a.Raum.Pfad} beenden")" Erklaerung="Zum Beispiel, wenn die Halle abgerissen oder der Probenraum aufgegeben wird. Der Raum verschwindet danach aus Auswahl und Belegungsplan; frühere Termine bleiben.">
+            <Dialogfenster Knopf="Beenden" Titel="@($"{a.Raum.Pfad} beenden")" Erklaerung="Zum Beispiel, wenn die Halle abgerissen oder der Raum aufgegeben wird. Der Raum verschwindet danach aus Auswahl und Belegungsplan; frühere Termine bleiben.">
                 <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.BeendenAsync(Id, letzterTag, endeGrund))" @onsubmit:preventDefault>
                     <label>Letzter Tag <input type="date" required @bind="letzterTag" /></label>
                     <label>Grund <input maxlength="200" @bind="endeGrund" /></label>

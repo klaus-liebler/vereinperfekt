@@ -59,6 +59,13 @@ public class Vereinseinstellung : BitemporaleVersion
     /// <summary>Bundesland für die gesetzlichen Feiertage; <c>null</c> = nicht angegeben, dann nennt das System keine Feiertage.</summary>
     public Bundesland? Bundesland { get; set; }
 
+    /// <summary>So nennt der Verein seine regelmäßigen Termine, Einzahl (FA-235); <c>null</c> = Vorschlag der Vorlage, dann auch Mehrzahl und Artikel.</summary>
+    public string? Terminname { get; set; }
+
+    public string? Terminmehrzahl { get; set; }
+
+    public Wortartikel? Terminartikel { get; set; }
+
     /// <summary>Turniere und Live-Monitor anbieten (Sport immer, Musik für Wertungsspiele).</summary>
     public bool? Turniere { get; set; }
 }
@@ -79,7 +86,7 @@ public enum Aufbewahrungsart
     Nachrichten,
     Teilhabezugriffe,
 
-    /// <summary>Anwesenheit und Rückmeldungen bei Training und Proben: Löschung so viele Tage nach dem Termin.</summary>
+    /// <summary>Anwesenheit und Rückmeldungen bei regelmäßigen Terminen: Löschung so viele Tage nach dem Termin.</summary>
     Anwesenheit,
 
     /// <summary>Gäste und Probetraining: Löschung so viele Tage nach dem Besuch, der Name mit dem letzten Besuch.</summary>
@@ -252,7 +259,7 @@ public sealed record Profilvorlage(
     string Abteilung,
     string Abteilungen,
     string Gruppe,
-    string Regeltermin,
+    Terminbegriff Termin,
     string Leitung,
     string Postenliste,
     string Abschnitte,
@@ -267,10 +274,10 @@ public sealed record Profilvorlage(
 {
     public static Profilvorlage Fuer(Vereinsart art) => art switch
     {
-        Vereinsart.Sport => new(art, "Abteilung", "Abteilungen", "Mannschaft/Trainingsgruppe", "Training", "Übungsleitung", "Positionen", "Übungen", true, 16, 16, 16),
-        Vereinsart.Musik => new(art, "Register", "Register", "Ensemble", "Probe", "Dirigat/Registerführung", "Stimmen", "Stücke", false, 16, 16, 16),
-        Vereinsart.Theater => new(art, "Produktion", "Produktionen", "Ensemble/Gewerk", "Probe", "Regie/Gewerkeleitung", "Rollen", "Szenen", false, 16, 16, 16),
-        Vereinsart.Partei => new(art, "Ortsverband", "Ortsverbände", "Arbeitskreis", "Sitzung", "Vorsitz", "Zuständigkeiten", "Themen", false, 16, 16, 16),
+        Vereinsart.Sport => new(art, "Abteilung", "Abteilungen", "Mannschaft/Trainingsgruppe", new("Training", "Trainings", Wortartikel.Das), "Übungsleitung", "Positionen", "Übungen", true, 16, 16, 16),
+        Vereinsart.Musik => new(art, "Register", "Register", "Ensemble", new("Probe", "Proben", Wortartikel.Die), "Dirigat/Registerführung", "Stimmen", "Stücke", false, 16, 16, 16),
+        Vereinsart.Theater => new(art, "Produktion", "Produktionen", "Ensemble/Gewerk", new("Probe", "Proben", Wortartikel.Die), "Regie/Gewerkeleitung", "Rollen", "Szenen", false, 16, 16, 16),
+        Vereinsart.Partei => new(art, "Ortsverband", "Ortsverbände", "Arbeitskreis", new("Sitzung", "Sitzungen", Wortartikel.Die), "Vorsitz", "Zuständigkeiten", "Themen", false, 16, 16, 16),
         _ => throw new ArgumentOutOfRangeException(nameof(art)),
     };
 }
@@ -286,8 +293,15 @@ public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, in
             e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.SelbstantwortAb ?? v.SelbstantwortAb, e?.NachfragenAbBesuch ?? v.NachfragenAbBesuch, e?.Bundesland, e?.GutscheinJahre ?? v.GutscheinJahre)
         {
             FundwertgrenzeCent = e?.FundwertgrenzeCent ?? v.FundwertgrenzeCent, Fundverbleib = e?.Fundverbleib ?? Domain.Fundbuero.Fundverbleib.Gespendet, KilometersatzCent = e?.KilometersatzCent, AblageGrenzeMb = e?.AblageGrenzeMb ?? AblageVorgabeMb,
+            EigenerTermin = e is { Terminname: { } einzahl, Terminmehrzahl: { } mehrzahl, Terminartikel: { } artikel } ? new(einzahl, mehrzahl, artikel) : null,
         };
     }
+
+    /// <summary>Vom Verein gewählte Bezeichnung der regelmäßigen Termine; <c>null</c> = Vorschlag der Vorlage.</summary>
+    public Terminbegriff? EigenerTermin { get; init; }
+
+    /// <summary>So heißen die regelmäßigen Termine (FA-235).</summary>
+    public Terminbegriff Termin => EigenerTermin ?? Vorlage.Termin;
 
     public int FundwertgrenzeCent { get; init; } = 1000;
 

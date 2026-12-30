@@ -5,6 +5,7 @@
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 @inject BuchhaltungsDienst Dienst
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Buchungskategorien je Sphäre (FA-303). *@
 <PageTitle>Buchungskategorien – VereinPerfekt</PageTitle>
@@ -14,7 +15,7 @@
         @if (liste is { Count: 0 } && !auchBeendete) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.UeblicheKategorienAsync())">Übliche Kategorien anlegen</button> }
         <Dialogfenster Knopf="Kategorie" Titel="Neue Kategorie" Neu Kennung="neu" Klasse="knopf">
             <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
-                <p>Kommt dieselbe Sache in zwei Bereichen vor, legen Sie zwei Kategorien an, z. B. „Hallenmiete Training“ und „Hallenmiete Fest“.</p>
+                <p>Kommt dieselbe Sache in zwei Bereichen vor, legen Sie zwei Kategorien an, z. B. „Hallenmiete @termin.Einzahl“ und „Hallenmiete Fest“.</p>
                 <label>Name <input maxlength="100" required @bind="name" /></label>
                 <label>Bereich <select @bind="sphaere">@foreach (var s in Enum.GetValues<Sphaere>()) { <option value="@s">@Anzeige.Text(s)</option> }</select></label>
                 @if (sphaere == Sphaere.Ideell)
@@ -63,6 +64,8 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private IReadOnlyList<Kategoriezeile>? liste;
     private Kategoriezeile? umbenennen;
     private string neuerName = string.Empty;
@@ -75,6 +78,7 @@
 
     protected override async Task LadenAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         liste = await Dienst.KategorienAsync(auchBeendete);
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
     }

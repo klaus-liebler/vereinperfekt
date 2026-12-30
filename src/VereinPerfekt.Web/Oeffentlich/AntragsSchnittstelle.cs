@@ -11,7 +11,7 @@ namespace VereinPerfekt.Web.Oeffentlich;
 
 /// <summary>Was die Web-Komponente vom Server bekommt.</summary>
 public sealed record FormularAntwort(string Verein, IReadOnlyList<AbteilungWahl> Abteilungen, string Fassung, int Volljaehrig, string Aufgabe, int Nullbits,
-    string? Datenschutz, string? Satzung);
+    string? Datenschutz, string? Satzung, string ZumSchnuppern);
 
 /// <summary>Was die Web-Komponente schickt (alles Text, damit Fehler fachlich gemeldet werden statt als 400).</summary>
 public sealed record AntragDaten(
@@ -114,7 +114,7 @@ public static class AntragsSchnittstelle
             kontext.Response.Headers.CacheControl = "no-store";
             var f = await dienst.FormularAsync(kontext.RequestAborted);
             return Results.Ok(new FormularAntwort(f.Verein, f.Abteilungen, f.Fassung, f.Volljaehrig, aufgaben.Stellen(), Rechenaufgabe.Nullbits,
-                konfiguration["Verein:Datenschutzhinweis"], konfiguration["Verein:Satzung"]));
+                konfiguration["Verein:Datenschutzhinweis"], konfiguration["Verein:Satzung"], f.Termin.ZumSchnuppern));
         });
         // Nur das Alter, nie das Geburtsdatum: Adressen landen in Protokollen.
         gruppe.MapGet("/beitrag", async (int alter, Guid[]? abteilung, BeitragsDienst dienst, HttpContext kontext) =>

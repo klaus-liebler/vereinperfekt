@@ -1,4 +1,5 @@
 @page "/verwaltung/vereinsprofil"
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 @rendermode InteractiveServer
 @attribute [Authorize]
 @using VereinPerfekt.Application.Verein
@@ -9,7 +10,7 @@
 
 <h1>Vereinsprofil</h1>
 <p class="einleitung">
-    Grundart und Regeln des Vereins. Die Begriffe kommen aus der Vorlage der Grundart; Altersgrenzen legt die Satzung fest (⚑ prüfen).
+    Grundart und Regeln des Vereins. Begriffe kommen aus der Vorlage der Grundart; wie regelmäßige Termine heißen, bestimmt der Verein. Altersgrenzen legt die Satzung fest (⚑ prüfen).
 </p>
 
 @if (profil is not null)
@@ -22,7 +23,7 @@
                 <dt>Anschrift</dt><dd>@(anschrift is { } an ? $"{an.Strasse}, {an.Postleitzahl} {an.Ort}" : "nicht angegeben, Briefe und Bescheinigungen sind erst danach möglich")</dd>
                 <dt>Bundesland</dt><dd>@(profil.Land is { } l ? l.Name() : "nicht angegeben, Feiertage werden nicht angezeigt")</dd>
                 <dt>Gliederung</dt><dd>@profil.Vorlage.Abteilung → @profil.Vorlage.Gruppe</dd>
-                <dt>Regeltermin heißt</dt><dd>@profil.Vorlage.Regeltermin</dd>
+                <dt>Regelmäßige Termine heißen</dt><dd>@profil.Termin.Werfall, Mehrzahl @profil.Termin.Mehrzahl@(profil.EigenerTermin is null ? " (Vorgabe)" : "")</dd>
                 <dt>Leitung heißt</dt><dd>@profil.Vorlage.Leitung</dd>
                 <dt>Im Repertoire stehen</dt><dd>@(VereinPerfekt.Domain.Repertoire.Werkbegriffe.Fuer(VereinPerfekt.Domain.Repertoire.Werkbegriffe.Vorgabe(profil.Vorlage.Art)) is var werk ? $"{werk.Werke} mit {werk.Teile}" : "")</dd>
                 <dt>Turniere</dt><dd>@(profil.Turniere ? "ja" : "nein")</dd>
@@ -42,7 +43,7 @@
                 <dt>Stimmzettel löschen</dt><dd>@profil.Fristen.Stimmzettel Tage nach dem Ende einer geheimen Abstimmung; bis dahin lässt sie sich nachzählen</dd>
                 <dt>Zugriffsprotokoll löschen</dt><dd>@profil.Fristen.Teilhabezugriffe Tage nach dem Öffnen eines Teilhabeprofils</dd>
                 <dt>Anwesenheit löschen</dt><dd>@profil.Fristen.Anwesenheit Tage nach dem Termin, samt Ab- und Zusagen</dd>
-                <dt>Gäste löschen</dt><dd>@profil.Fristen.Gaeste Tage nach dem letzten Besuch bei Training und Proben</dd>
+                <dt>Gäste löschen</dt><dd>@profil.Fristen.Gaeste Tage nach dem letzten Besuch</dd>
                 <dt>Laufanmeldungen und Kartenkäufe löschen</dt><dd>@profil.Fristen.Bestellungen Tage nach der Veranstaltung; Namen von Läufen bleiben nur mit Einwilligung in der Ergebnisliste</dd>
                 <dt>Ausleihen, Raumreservierungen und Fotos von Mängeln löschen</dt><dd>@profil.Fristen.Ausleihen Tage danach</dd>
                 <dt>Mitgliedsanträge kürzen</dt><dd>@profil.Fristen.Antraege Tage nach der Entscheidung: abgelehnte ganz löschen, bei angenommenen Anschrift, Kontakt und Angaben zur Unterstützung</dd>
@@ -114,6 +115,18 @@
                         }
                     </select>
                 </label>
+                <fieldset>
+                    <legend>Bezeichnung der regelmäßigen Termine</legend>
+                    <p class="fussnote">Steht im Menü, auf Seiten, in Mails und im Kalender. Leer lassen, dann gilt für @VereinsartText.Text(art): @Vorgabe.Werfall, Mehrzahl @Vorgabe.Mehrzahl.</p>
+                    <label>Einzahl <input maxlength="@Terminbegriff.Hoechstlaenge" @bind="terminname" placeholder="@Vorgabe.Einzahl" /></label>
+                    <label>Mehrzahl <input maxlength="@Terminbegriff.Hoechstlaenge" @bind="terminmehrzahl" placeholder="@Vorgabe.Mehrzahl" /></label>
+                    <label>Artikel
+                        <select @bind="terminartikel">
+                            <option value="">wie Vorgabe (@Vorgabe.Artikel.ToString().ToLowerInvariant())</option>
+                            @foreach (var x in Enum.GetValues<Wortartikel>()) { <option value="@x">@x.ToString().ToLowerInvariant()</option> }
+                        </select>
+                    </label>
+                </fieldset>
                 <label>Stimmrecht ab (Jahre) <input type="number" min="0" max="99" @bind="stimmrechtAb" /></label>
                 <label>Selbstbedienung ab (Jahre) <input type="number" min="0" max="99" @bind="selbstbedienungAb" /></label>
                 <label>Eigene Mail ab (Jahre) <input type="number" min="0" max="99" @bind="eigeneMailAb" /></label>
@@ -144,8 +157,8 @@
                     <label>Wertsachen und Hilfsmittel <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristWert" /></label>
                     <label>Nachrichten an Gruppen und Lesebestätigungen <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristNachricht" /></label>
                     <label>Protokoll, wer ein Teilhabeprofil geöffnet hat <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristZugriff" /></label>
-                    <label>Anwesenheit, Ab- und Zusagen bei Training und Proben <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristAnwesenheit" /></label>
-                    <label>Gäste und Probetraining, nach dem letzten Besuch <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristGaeste" /></label>
+                    <label>Anwesenheit, Ab- und Zusagen zu Terminen der Gruppen <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristAnwesenheit" /></label>
+                    <label>Gäste und @profil.Termin.Schnuppern, nach dem letzten Besuch <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristGaeste" /></label>
                     <label>Anmeldungen zu Läufen und Kartenkäufe, nach der Veranstaltung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristLauf" /></label>
                     <label>Ausleihen, Raumreservierungen und Fotos von Mängeln, nach Rückgabe, Ende oder Erledigung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristLeihe" /></label>
                     <label>Entschiedene Mitgliedsanträge, nach der Entscheidung <input type="number" min="1" max="@Aufbewahrungsfristen.Hoechstens" @bind="fristAntrag" /></label>
@@ -178,6 +191,15 @@
     private Freigabe? freigabe;
     private Vereinsart art;
     private Bundesland? land;
+    private string? terminname, terminmehrzahl;
+    private Wortartikel? terminartikel;
+
+    private Terminbegriff Vorgabe => Profilvorlage.Fuer(art).Termin;
+
+    /// <summary>Alles leer = Vorgabe; sonst müssen Einzahl, Mehrzahl und Artikel da sein (prüft der Dienst).</summary>
+    private Terminbegriff? Terminwahl => string.IsNullOrWhiteSpace(terminname) && string.IsNullOrWhiteSpace(terminmehrzahl) && terminartikel is null ? null
+        : new(terminname ?? "", terminmehrzahl ?? "", terminartikel ?? (Wortartikel)(-1));
+
     private int? stimmrechtAb, selbstbedienungAb, eigeneMailAb, selbstantwortAb, nachfragenAb, gutscheinJahre;
     private decimal? fundwert;
     private int? kilometersatz, ablageGrenze;
@@ -221,6 +243,7 @@
         turniere = profil.Turniere;
         ablageGrenze = profil.AblageGrenzeMb;
         land = profil.Land;
+        (terminname, terminmehrzahl, terminartikel) = (profil.EigenerTermin?.Einzahl, profil.EigenerTermin?.Mehrzahl, profil.EigenerTermin?.Artikel);
         (fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel) = profil.Fristen;
         foreach (var x in Aufbewahrungsfristen.MitAnkuendigung)
         {
@@ -284,7 +307,8 @@
         fehler = null;
         try
         {
-            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, weitere.Aggregate(new Aufbewahrungsfristen(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), (f, x) => f.Mit(x.Key, x.Value)), land, selbstantwortAb, nachfragenAb, gutscheinJahre, fundwert is { } fw ? (int)Math.Clamp(Math.Round(fw * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, fundverbleib, kilometersatz, ablageGrenze);
+            schritte = await Dienst.AendernAsync(art, stimmrechtAb, selbstbedienungAb, eigeneMailAb, turniere, ab, weitere.Aggregate(new Aufbewahrungsfristen(fristKader, fristFund, fristWert, fristNachricht, fristZugriff, fristAnwesenheit, fristGaeste, fristLauf, fristLeihe, fristAntrag, fristEhemalige, fristRundschreiben, fristStimmzettel), (f, x) => f.Mit(x.Key, x.Value)), land, selbstantwortAb, nachfragenAb, gutscheinJahre, fundwert is { } fw ? (int)Math.Clamp(Math.Round(fw * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, fundverbleib, kilometersatz, ablageGrenze, Terminwahl);
+            Bezeichnung.Vergessen();
             await LadenAsync();
         }
         catch (FachlicherFehler f)

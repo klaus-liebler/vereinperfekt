@@ -29,6 +29,9 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         return Vereinsprofil.Aus(verein.Name, einstellung, fristen);
     }
 
+    /// <summary>Wie die regelmäßigen Termine heißen (FA-235).</summary>
+    internal static async Task<Terminbegriff> TerminAsync(Datenbank db, DateOnly stichtag, CancellationToken abbruch) => (await ProfilAsync(db, stichtag, abbruch)).Termin;
+
     /// <summary>Name des eigenen Vereins am Stichtag.</summary>
     internal static async Task<string> VereinsnameAsync(Datenbank db, DateOnly stichtag, CancellationToken abbruch) =>
         await db.Gueltig<Einheitsangaben>(stichtag).Where(e => e.Art == Einheitsart.Verein).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "Verein";
@@ -94,7 +97,7 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     /// <summary>Setzt die Einstellungen ab dem Datum (bis offen); frühere Zeiträume bleiben erhalten.</summary>
     /// <param name="fristen">Aufbewahrungsfristen; <c>null</c> oder ein Wert gleich der Vorgabe heißt: der Verein folgt der Vorgabe.</param>
     public async Task<NaechsteSchritte> AendernAsync(Vereinsart art, int? stimmrechtAb, int? selbstbedienungAb, int? eigeneMailAb, bool? turniere,
-        DateOnly ab, Aufbewahrungsfristen? fristen = null, CorePerfect.Kalender.Bundesland? land = null, int? selbstantwortAb = null, int? nachfragenAbBesuch = null, int? gutscheinJahre = null, int? fundwertgrenzeCent = null, Domain.Fundbuero.Fundverbleib? fundverbleib = null, int? kilometersatzCent = null, int? ablageGrenzeMb = null, CancellationToken abbruch = default)
+        DateOnly ab, Aufbewahrungsfristen? fristen = null, CorePerfect.Kalender.Bundesland? land = null, int? selbstantwortAb = null, int? nachfragenAbBesuch = null, int? gutscheinJahre = null, int? fundwertgrenzeCent = null, Domain.Fundbuero.Fundverbleib? fundverbleib = null, int? kilometersatzCent = null, int? ablageGrenzeMb = null, Terminbegriff? termin = null, CancellationToken abbruch = default)
     {
         (await DarfAendernAsync(abbruch)).Sicherstellen();
         foreach (var (wert, name) in new[] { (stimmrechtAb, "Stimmrecht"), (selbstbedienungAb, "Selbstbedienung"), (eigeneMailAb, "Eigene Mail"), (selbstantwortAb, "Selbst zu- und absagen") })
@@ -125,6 +128,17 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             throw new FachlicherFehler("ABLAGE_GRENZE", "Ablage: bitte 100 bis 1.000.000 MB angeben.");
         }
 
+        termin = termin is null ? null : new(termin.Einzahl.Trim(), termin.Mehrzahl.Trim(), termin.Artikel);
+        if (termin is not null && (!Enum.IsDefined(termin.Artikel) || new[] { termin.Einzahl, termin.Mehrzahl }.Any(w => w.Length is < 2 or > Terminbegriff.Hoechstlaenge || !char.IsLetter(w[0]) || w.Any(z => !char.IsLetter(z) && z is not (' ' or '-')))))
+        {
+            throw new FachlicherFehler("TERMINNAME", $"Regelmäßige Termine: bitte Einzahl, Mehrzahl und Artikel angeben, nur Buchstaben, Leerzeichen und Bindestriche, je 2 bis {Terminbegriff.Hoechstlaenge} Zeichen. Oder alles leer lassen.");
+        }
+
+        if (termin == Profilvorlage.Fuer(art).Termin)
+        {
+            termin = null;   // wie die Vorgabe: der Verein folgt ihr
+        }
+
         if (nachfragenAbBesuch is < 1 or > 99)
         {
             throw new FachlicherFehler("BESUCHE_UNGUELTIG", "Nachfragen bei Gästen: bitte eine Zahl von 1 bis 99 angeben.");
@@ -153,6 +167,7 @@ public sealed class VereinsprofilDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         db.Anwenden(Zeitachse.Setzen(bisher, new Vereinseinstellung
         {
             EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, SelbstbedienungAb = selbstbedienungAb, EigeneMailAb = eigeneMailAb, Turniere = turniere,
+            Terminname = termin?.Einzahl, Terminmehrzahl = termin?.Mehrzahl, Terminartikel = termin?.Artikel,
             Bundesland = land, SelbstantwortAb = selbstantwortAb, NachfragenAbBesuch = nachfragenAbBesuch, GutscheinJahre = gutscheinJahre, FundwertgrenzeCent = fundwertgrenzeCent, Fundverbleib = fundverbleib, KilometersatzCent = kilometersatzCent, AblageGrenzeMb = ablageGrenzeMb == Vereinsprofil.AblageVorgabeMb ? null : ablageGrenzeMb,
         }, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
 

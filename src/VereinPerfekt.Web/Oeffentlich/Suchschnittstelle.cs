@@ -17,10 +17,13 @@ public static class Suchschnittstelle
 {
     private const int Ansichten = 4;
 
+    /// <summary>Diese Ansicht heißt, wie der Verein seine regelmäßigen Termine nennt (FA-235).</summary>
+    private const string Regeltermine = "training";
+
     public static IEndpointRouteBuilder MapSuche(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
-        app.MapPost("/suche/treffer", ([FromBody] Suchanfrage anfrage, Allessuche suche, BefehlsSuche befehle, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, null, async () =>
+        app.MapPost("/suche/treffer", ([FromBody] Suchanfrage anfrage, Allessuche suche, BefehlsSuche befehle, Terminbezeichnung bezeichnung, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, null, async () =>
         {
             if (kontext.User.Identity?.IsAuthenticated != true)
             {
@@ -45,8 +48,15 @@ public static class Suchschnittstelle
                 return Results.Json(daten);
             }
 
+            var begriff = await bezeichnung.LadenAsync(kontext.RequestAborted);
             var ansichten = (await befehle.SuchenAsync(text, kontext.User, Ansichten * 2, kontext.RequestAborted)).Where(b => b.Befehl.Ziel is not null).Take(Ansichten)
-                .Select(b => new { b.Befehl.Titel, Zusatz = (string?)b.Befehl.Bereich, Ziel = b.Befehl.Ziel! }).ToList();
+                .Select(b => new { Titel = b.Befehl.Ziel == Regeltermine ? begriff.Ueberschrift : b.Befehl.Titel, Zusatz = (string?)b.Befehl.Bereich, Ziel = b.Befehl.Ziel! }).ToList();
+            // Das eigene Wort des Vereins steht nicht in den Stichwörtern des Registers
+            if (text.Length >= 3 && ansichten.All(a => a.Ziel != Regeltermine) && new[] { begriff.Einzahl, begriff.Mehrzahl }.Any(w => w.StartsWith(text, StringComparison.CurrentCultureIgnoreCase)))
+            {
+                ansichten.Insert(0, new { Titel = begriff.Ueberschrift, Zusatz = (string?)"Termine und Ressourcen", Ziel = Regeltermine });
+            }
+
             return Results.Json(ansichten.Count == 0 ? daten : daten.Prepend(new { Art = (int?)null, Name = "Seiten", Anzahl = ansichten.Count, Treffer = ansichten! }));
         })).AllowAnonymous().DisableAntiforgery();
         return app;

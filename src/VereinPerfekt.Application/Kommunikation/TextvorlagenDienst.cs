@@ -15,7 +15,7 @@ namespace VereinPerfekt.Application.Kommunikation;
 public sealed record Rundschreibenvorlage(Guid Id, string Name, string Betreff, string Text, DateTimeOffset Geaendert, bool Mitgeliefert);
 
 /// <summary>
-/// Vorlagen für Rundschreiben (FA-227): der Verein formuliert wiederkehrende Mails einmal (Trainingsausfall, Hallenschließung, Einladung zum Helferfest)
+/// Vorlagen für Rundschreiben (FA-227): der Verein formuliert wiederkehrende Mails einmal (Terminausfall, Hallenschließung, Einladung zum Helferfest)
 /// und wählt sie beim Schreiben aus. Bitemporal je Verein und Name (<see cref="Textvorlage"/>); mitgeliefert sind wenige Beispiele, bis der Verein eigene
 /// anlegt. Platzhalter gelten für alle Empfänger gleich, weil bei Kindern die Eltern dieselbe Mail bekommen.
 /// </summary>
@@ -25,9 +25,9 @@ public sealed partial class TextvorlagenDienst(Datenbank db, IAusfuehrung ausfue
     public static readonly IReadOnlyList<string> Platzhalter = ["Verein", "Absender", "Datum"];
 
     /// <summary>Beispiele, solange der Verein keine eigenen hat.</summary>
-    public static readonly IReadOnlyList<(string Name, string Betreff, string Text)> Vorgaben =
+    public static IReadOnlyList<(string Name, string Betreff, string Text)> Vorgaben(Terminbegriff termin) =>
     [
-        ("Training fällt aus", "Training fällt aus", "das Training am … fällt leider aus, weil …\n\nDer nächste Termin steht wie gewohnt in der App.\n\nViele Grüße\n{Absender}"),
+        ($"{termin.Einzahl} fällt aus", $"{termin.Einzahl} fällt aus", $"{termin.Werfall} am … fällt leider aus, weil …\n\nDer nächste Termin steht wie gewohnt in der App.\n\nViele Grüße\n{{Absender}}"),
         ("Halle geschlossen", "Halle vom … bis … geschlossen", "die Halle ist vom … bis … geschlossen. In dieser Zeit fallen alle Termine dort aus; Ausweichtermine stehen in der App.\n\nViele Grüße\n{Absender}"),
         ("Helfer gesucht", "Helferinnen und Helfer gesucht", "für … suchen wir noch Helferinnen und Helfer. Eintragen geht in der App unter Veranstaltungen.\n\nDanke und viele Grüße\n{Absender}, {Verein}"),
     ];
@@ -42,7 +42,7 @@ public sealed partial class TextvorlagenDienst(Datenbank db, IAusfuehrung ausfue
             .Select(v => new { v.Id, v.Name, v.Betreff, v.Text, v.ErfasstDurch.Zeitpunkt }).ToListAsync(abbruch);
         return eigene.Count > 0
             ? [.. eigene.OrderBy(v => v.Name, StringComparer.CurrentCulture).Select(v => new Rundschreibenvorlage(v.Id, v.Name, v.Betreff, v.Text, v.Zeitpunkt, false))]
-            : [.. Vorgaben.Select(v => new Rundschreibenvorlage(new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(v.Name))), v.Name, v.Betreff, v.Text, default, true))];
+            : [.. Vorgaben(await VereinsprofilDienst.TerminAsync(db, Heute, abbruch)).Select(v => new Rundschreibenvorlage(new Guid(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(v.Name))), v.Name, v.Betreff, v.Text, default, true))];
     }
 
     /// <summary>Legt eine Vorlage an oder ändert sie; mit <paramref name="bisher"/> auch umbenennen.</summary>

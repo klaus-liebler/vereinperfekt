@@ -75,7 +75,8 @@ public sealed class EinstudierungDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             throw new FachlicherFehler("ABSCHNITTE", "Bitte das ganze Werk wählen oder je Zeile einen Abschnitt nennen (höchstens 200 Zeichen).");
         }
 
-        return await Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Probenabschnitte aus einem Werk", async vorgang =>
+        var plan = (await Verein.VereinsprofilDienst.TerminAsync(db, Vereinszeit.Heute(zeit), abbruch)).Plan;
+        return await Repertoirespeicher.SpeichernAsync(db, ausfuehrung, zeit, "Abschnitte aus einem Werk", async vorgang =>
         {
             var w = await db.Q<Werk>().FirstOrDefaultAsync(x => x.Id == werkId && x.BeendetDurchId == null, abbruch) ?? throw WerkDienst.Unbekannt();
             var da = await db.Q<Probenabschnitt>().Where(a => a.EinheitId == einheitId && a.WerkId == werkId && a.BeendetDurchId == null).Select(a => a.Titel).ToListAsync(abbruch);
@@ -93,7 +94,7 @@ public sealed class EinstudierungDienst(Datenbank db, IAusfuehrung ausfuehrung, 
                 }
             }
 
-            return NaechsteSchritte.Mit(neu.Count == 0 ? "Das steht schon im Probenplan." : $"Im Probenplan: {string.Join(", ", neu.Select(s => s ?? w.Titel))}. Am einzelnen Termin wählen Sie aus, was dran ist.",
+            return NaechsteSchritte.Mit(neu.Count == 0 ? $"Das steht schon im {plan}." : $"Im {plan}: {string.Join(", ", neu.Select(s => s ?? w.Titel))}. Am einzelnen Termin wählen Sie aus, was dran ist.",
                 new Folgeschritt("Termine der Gruppe", $"/training?gruppe={einheitId}", true), new Folgeschritt("Wer kommt vor?", $"/training/besetzung/{einheitId}"));
         }, abbruch);
     }

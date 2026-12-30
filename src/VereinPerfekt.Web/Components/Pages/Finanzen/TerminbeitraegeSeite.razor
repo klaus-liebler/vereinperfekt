@@ -7,10 +7,11 @@
 @inject TerminbeitragsDienst Dienst
 @inject BeitragsDienst Beitraege
 @inject NavigationManager Navigation
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Beitrag je besuchtem Termin (UC-311, FA-311): Regel je Gruppe und Abrechnung eines Quartals. Die Tage stehen nur in den Posten der Forderung. *@
 <PageTitle>Beitrag je Termin – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Beitrag je Termin" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="Für besuchte Proben und Trainings, z. B. Dirigentenabgabe oder Hallengeld">
+<Seitenkopf Titel="Beitrag je Termin" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="@($"Für besuchte {termin.Mehrzahl}, z. B. Dirigentenabgabe oder Hallengeld")">
     @if (ansicht is { DarfFuehren.Erlaubt: true }) { <Dialogfenster Knopf="Regel" Titel="Beitrag je Termin festlegen" Neu Klasse="knopf" BeimOeffnen="() => Oeffnen(null)">@Formular</Dialogfenster> }
 </Seitenkopf>
 <NaechsteSchritteAnzeige Schritte="Schritte" />
@@ -65,6 +66,8 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private Terminbeitragsuebersicht? ansicht;
     private Beitragsvorschau? vorschau;
     private DateOnly faellig;
@@ -91,6 +94,7 @@
 
     protected override async Task LadenAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         if (faellig == default)
         {
             faellig = Dienst.Heute.AddDays(21);

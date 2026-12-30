@@ -5,9 +5,10 @@
 @inject TrainingDienst Dienst
 @inject RaumDienst Raeume
 @inject TimeProvider Zeit
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 <PageTitle>Regeltermin ändern – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="@($"Regeltermin ändern{(zeile is null ? null : $": {zeile.Gruppe}")}")" Zurueck="training" ZurueckText="Training und Proben" Unterzeile="Gilt ab dem gewählten Tag; einzelne Tage bitte am Termin verlegen oder absagen">
+<Seitenkopf Titel="@($"Regeltermin ändern{(zeile is null ? null : $": {zeile.Gruppe}")}")" Zurueck="training" ZurueckText="@termin.Ueberschrift" Unterzeile="Gilt ab dem gewählten Tag; einzelne Tage bitte am Termin verlegen oder absagen">
     @if (zeile is not null && schritte is null)
     {
         <Dialogfenster Knopf="Beenden" Titel="Regeltermin beenden">
@@ -39,6 +40,8 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private RegelterminZeile? zeile;
     private IReadOnlyList<RaumAnsicht> raeume = [];
     private NaechsteSchritte? schritte;
@@ -67,6 +70,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         heute = Vereinszeit.Heute(Zeit);
         raeume = await Raeume.ListeAsync();
         await AusfuehrenAsync(async () => zeile = await Dienst.RegelterminAsync(Id));

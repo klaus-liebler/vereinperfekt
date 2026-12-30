@@ -8,6 +8,7 @@
 @inject EinstudierungDienst Dienst
 @inject BesetzungDienst Besetzung
 @inject AuffuehrungsrechtDienst Rechte
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Wer in einer Gruppe welchen Teil übernimmt (UC-2705): Vorschlag über gleiche Namen, die Leitung ändert und bestätigt. *@
 <PageTitle>@Titel – VereinPerfekt</PageTitle>
@@ -47,9 +48,9 @@
             }
         </ChildContent>
     </Abschnitt>
-    <Abschnitt Titel="Im Probenplan" Kennung="probenplan" Hinweis="Am einzelnen Termin wählen Sie aus, was dran ist. Eingeladen ist dann nur, wer dafür gebraucht wird.">
+    <Abschnitt Titel="@($"Im {termin.Plan}")" Kennung="probenplan" Hinweis="Am einzelnen Termin wählen Sie aus, was dran ist. Eingeladen ist dann nur, wer dafür gebraucht wird.">
         <Aktionen>
-            <Dialogfenster Knopf="Probenplan" Titel="In den Probenplan" Neu>
+            <Dialogfenster Knopf="@termin.Plan" Titel="@($"In den {termin.Plan}")" Neu>
                 <form class="formular" @onsubmit="ProbenplanAsync" @onsubmit:preventDefault>
                     @if (!x.Abschnitte.Contains(null)) { <label class="auswahl"><input type="checkbox" @bind="ganz" /> Das ganze Werk</label> }
                     <label>Abschnitte daraus, je Zeile einer (freiwillig) <textarea rows="4" maxlength="5000" @bind="abschnitte"></textarea></label>
@@ -82,6 +83,8 @@
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private Einstudieransicht? a;
     private Werkbegriffe b = Werkbegriffe.Fuer(Werkart.Musik);
     private HashSet<Einteilung> gewaehlt = [];
@@ -103,6 +106,7 @@
 
     protected override async Task LadenAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         a = await Dienst.AnsichtAsync(Gruppe, Id);
         b = Werkbegriffe.Fuer(a.Werk.Art);
         warnungen = [.. (await Rechte.FuerGruppeAsync(Gruppe)).Where(w => w.WerkId == Id)];

@@ -146,7 +146,7 @@ internal static class Einladungsziele
             return [];
         }
 
-        var titel = (await VereinsprofilDienst.ProfilAsync(db, heute, abbruch)).Vorlage.Regeltermin;
+        var titel = (await VereinsprofilDienst.ProfilAsync(db, heute, abbruch)).Termin.Einzahl;
         var gruppen = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var raeume = (await RaumDienst.RaeumeAsync(db, heute, abbruch)).ToDictionary(r => r.Id);
         var ids = termine.Select(v => v.Abweichung?.Id).OfType<Guid>().ToList();

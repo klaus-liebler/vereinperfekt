@@ -83,6 +83,7 @@ public static class Anwendung
         }
 
         builder.Services.AddScoped<IAusfuehrung, AnmeldeAusfuehrung>();
+        builder.Services.AddSingleton<Terminbezeichnung>();   // wie der Verein seine regelmäßigen Termine nennt (FA-235)
         builder.Services.AddSingleton<VereinPerfekt.Web.Sicherheit.Einrichtungscode>();   // Ersteinrichtung einer leeren Datenbank (FA-228)
         // Postausgang: Versand im Hintergrund. Was keinen echten Adapter hat, stellt der Mock nur scheinbar zu (Demo-Schutz, Q-13).
         // Mails gehen erst mit Mail:Smtp:Host und Mail:Umleitung wirklich hinaus, ohne Umleitung nur in der Produktion mit Mail:Echtbetrieb.

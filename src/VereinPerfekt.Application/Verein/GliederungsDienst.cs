@@ -158,7 +158,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         // Termine lassen sich erst planen, wenn es die Gruppe gibt.
         if (ab <= Heute && art != Einheitsart.Gremium)
         {
-            schritte.Add(new($"{profil.Vorlage.Regeltermin} anlegen", $"training/neu?gruppe={id}"));
+            schritte.Add(new($"{profil.Termin.Einzahl} anlegen", $"training/neu?gruppe={id}"));
         }
 
         return new(id, new($"{angaben.Name} ist angelegt{(ab > Heute ? $" und beginnt am {ab:dd.MM.yyyy}" : "")}.", schritte));

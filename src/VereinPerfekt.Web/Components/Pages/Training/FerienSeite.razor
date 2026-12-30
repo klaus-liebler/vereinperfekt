@@ -6,10 +6,11 @@
 @using VereinPerfekt.Domain.Termine
 @inject FerienDienst Dienst
 @inject TrainingDienst Training
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Ferien der Gruppen (FA-702): von Hand eintragen oder Schulferien aus einer Kalenderdatei hochladen, Vorschau, übernehmen. *@
 <PageTitle>Ferien – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Ferien" Zurueck="training" ZurueckText="Training und Proben" Unterzeile="Regeltermine fallen aus, außer denen mit „auch in den Ferien“">
+<Seitenkopf Titel="Ferien" Zurueck="training" ZurueckText="@termin.Ueberschrift" Unterzeile="Regeltermine fallen aus, außer denen mit „auch in den Ferien“">
     @if (einheiten.Count > 0)
     {
         <Dialogfenster Knopf="Kalenderdatei hochladen" Titel="Schulferien aus Kalenderdatei">
@@ -70,6 +71,8 @@
 @if (geladen && einheiten.Count == 0) { <p class="fussnote">Ferien trägt ein, wer eine Gruppe oder Abteilung leitet, für den ganzen Verein Vorstand oder Geschäftsführung.</p> }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private IReadOnlyList<Einheitsangaben> einheiten = [];
     private IReadOnlyList<FerienAnsicht> ferien = [];
     private Ferienvorschau? vorschau;
@@ -90,6 +93,7 @@
 
     protected override async Task LadenAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         einheiten = await Training.PlanbareEinheitenAsync();
         ferien = await Dienst.ListeAsync();
         einheit = einheiten.Any(e => e.EinheitId == einheit) ? einheit : einheiten.FirstOrDefault()?.EinheitId ?? default;

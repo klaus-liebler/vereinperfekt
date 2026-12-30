@@ -3,6 +3,7 @@
 @using VereinPerfekt.Application.Personen
 @inject SelbstantwortDienst Dienst
 @inject VereinPerfekt.Application.Auswaerts.FahrteinwilligungsDienst Fahrten
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 @* Eigene Seite der Eltern (FA-506), statisch gerendert mit einfachen Formularen (FA-401). *@
 <PageTitle>Familie – VereinPerfekt</PageTitle>
@@ -21,7 +22,7 @@
 else
 {
     <p class="einleitung">
-        Sie können Ihrem Kind überlassen, zu Training, Proben, Spielen, Turnieren und Festen selbst zu- und abzusagen. Sie bekommen die Einladungen weiter, sehen die Antwort und können sie ändern.
+        Sie können Ihrem Kind überlassen, @termin.Zu(), zu Spielen, Turnieren und Festen selbst zu- und abzusagen. Sie bekommen die Einladungen weiter, sehen die Antwort und können sie ändern.
         Mitfahrten, Einwilligungen, Zahlungen, Arbeitseinsätze und längere Abwesenheiten bleiben bei Ihnen.
     </p>
     <ul class="karten">
@@ -60,6 +61,8 @@ else
 }
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
     private IReadOnlyList<Selbstantwortstand> kinder = [];
     private NaechsteSchritte? schritte;
     private string? fehler;
@@ -68,6 +71,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        termin = await Bezeichnung.LadenAsync();
         kinder = await Dienst.MeineKinderAsync();
         fahrten = await Fahrten.MeineKinderAsync();
     }

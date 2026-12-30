@@ -157,7 +157,7 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             new($"hier steht, welche Daten {verein} über dich gespeichert hat (Auskunft nach Art. 15 DSGVO), Stand {a.Stand:dd.MM.yyyy}. Die Daten selbst stehen in der Anlage, " +
                 "nach Bereichen geordnet. Ältere Fassungen (zum Beispiel ein früherer Name) stehen mit ihrem Zeitraum dabei."),
             new("Wozu wir die Daten haben", Fett: true),
-            new("Für die Mitgliedschaft und den Vereinsbetrieb: Beiträge, Training und Proben, Turniere und Veranstaltungen, Versammlungen, Nachrichten des Vereins. " +
+            new($"Für die Mitgliedschaft und den Vereinsbetrieb: Beiträge, {(await VereinsprofilDienst.TerminAsync(db, Heute, abbruch)).Ueberschrift}, Turniere und Veranstaltungen, Versammlungen, Nachrichten des Vereins. " +
                 "Rechtsgrundlage ist die Mitgliedschaft (Art. 6 Abs. 1 b DSGVO), bei Gesundheits- und Teilhabeangaben deine Einwilligung (Art. 9 Abs. 2 a), bei Buchführung und " +
                 "Spendenbestätigungen gesetzliche Pflichten (Art. 6 Abs. 1 c)."),
             new("Wer Daten bekommt", Fett: true),

@@ -2,6 +2,7 @@
 @inject Befehlsregister Befehle
 @inject IAusfuehrung Ausfuehrung
 @inject NavigationManager Navigation
+@inject VereinPerfekt.Web.Terminbezeichnung Bezeichnung
 
 <CorePerfectKuerzel />
 
@@ -9,7 +10,7 @@
     <Authorized>
         @{
             var verwaltung = Hauptmenue.Verwaltet(context.User);
-            var menue = Hauptmenue.Fuer(context.User);
+            var menue = Hauptmenue.Fuer(context.User, termin);
             var aktiv = Hauptmenue.Aktiv(menue, Navigation.ToBaseRelativePath(Navigation.Uri));
         }
         <div class="@(verwaltung ? "app verwaltung" : "app mitglied")">
@@ -84,5 +85,9 @@
 </AuthorizeView>
 
 @code {
+    private Terminbegriff termin = Profilvorlage.Fuer(Vereinsart.Sport).Termin;
+
+    protected override async Task OnInitializedAsync() => termin = await Bezeichnung.LadenAsync();
+
     private static string Initialen(string? name) => string.Concat((name ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } w ? new[] { w[0][0], w[^1][0] } : ['?']);
 }

@@ -158,7 +158,7 @@
         </fieldset>
         <fieldset><legend>Abteilung oder Mannschaft</legend>
           ${abteilungen || '<p class="hilfe">Keine Auswahl nötig.</p>'}
-          <label class="haken"><input type="checkbox" name="probetraining"><span>Erst einmal zum Probetraining bzw. zur Schnupperprobe</span></label>
+          <label class="haken"><input type="checkbox" name="probetraining"><span>Erst einmal ${esc(f.zumSchnuppern)}</span></label>
         </fieldset>
         <fieldset id="vp-beitrag" hidden><legend>Voraussichtlicher Beitrag</legend><div id="vp-beitrag-text" role="status"></div></fieldset>
         <fieldset id="vp-eltern" hidden><legend>Erziehungsberechtigte Person</legend>
@@ -177,7 +177,7 @@
         <fieldset><legend>Einverständnis</legend>
           <label class="haken"><input type="checkbox" name="datenschutz" required><span class="pflicht">Ich habe den ${link(f.datenschutz, 'Datenschutzhinweis')} gelesen.</span></label>
           <label class="haken"><input type="checkbox" name="satzung" required><span class="pflicht">Ich erkenne die ${link(f.satzung, 'Satzung')} an.</span></label>
-          <label class="haken"><input type="checkbox" name="fotos"><span>Fotos von Training und Veranstaltungen, auf denen ich bzw. mein Kind zu sehen bin, darf der Verein veröffentlichen.</span></label>
+          <label class="haken"><input type="checkbox" name="fotos"><span>Fotos von regelmäßigen Terminen und Veranstaltungen, auf denen ich bzw. mein Kind zu sehen bin, darf der Verein veröffentlichen.</span></label>
           <label class="haken"><input type="checkbox" name="veroeffentlichung"><span>Der Name darf in Ergebnislisten und Vereinsnachrichten stehen.</span></label>
           <p class="hilfe">Fotos und Veröffentlichung sind freiwillig und jederzeit widerrufbar.</p>
         </fieldset>
