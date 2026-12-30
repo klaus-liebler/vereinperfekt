@@ -91,6 +91,21 @@ const szenen = {
     }
   },
 
+  // Prägung je Gruppe (FA-237): Orchester „Stimmen, Stücke“, Theater „Rollen, Szenen“, Fußball „Positionen, Übungen“
+  async praegung() {
+    for (const [breite, endung] of [[PC, 'desktop'], [HANDY, 'handy']]) {
+      const j = await seite('jonas.brinkmann', breite);
+      for (const [gruppe, name] of [['Blasorchester', 'orchester'], ['Theatergruppe', 'theater'], ['E-Jugend', 'fussball']]) {
+        await geh(j, 'regeltermin?alle=1'); await j.locator('main a[href*="regeltermin/termin/"]:visible', { hasText: gruppe }).first().click(); await ruhe(j);
+        const zusagen = await j.locator('main a[href*="regeltermin/zusagen/"]').first().getAttribute('href');
+        await geh(j, `regeltermin/besetzung/${zusagen.match(/[0-9a-f-]{36}/)[0]}`); await foto(j, `besetzung-${name}-${endung}`);
+        if (name === 'orchester') { await geh(j, zusagen.split('/').slice(0, 3).join('/')); await j.locator('main tbody tr', { hasText: 'Konzert' }).locator('a[href*="regeltermin/zusagen/"]').first().click(); await ruhe(j); await foto(j, `zusagen-konzert-${endung}`); }
+      }
+      await geh(j, 'mitglieder/gruppen'); await j.locator('[aria-label="Aktionen für Blasorchester"]').first().click(); await j.getByRole('button', { name: 'Bearbeiten' }).first().click(); await ruhe(j, 700);
+      await foto(j, `organigramm-bezeichnung-${endung}`, { fenster: true });
+    }
+  },
+
   // Heirat, Umzug und Geburt mit alten und neuen Ständen (FA-236); danach eine Aufnahme durchgespielt
   async haushalt() {
     const tag = monate => { const d = new Date(); d.setDate(28); d.setMonth(d.getMonth() - monate); return d.toISOString().slice(0, 10); };
