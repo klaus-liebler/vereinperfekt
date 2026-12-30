@@ -75,7 +75,7 @@
             <Aktionen>
                 <Dialogfenster @key="dialog" Knopf="Mitglied abmelden" Neu Klasse="knopf" Titel="Mitglied für einen Zeitraum abmelden">
                     <form class="formular" @onsubmit="AbmeldenAsync" @onsubmit:preventDefault>
-                        <Auswahlfeld Bezeichnung="Mitglied" Eintraege="ab.Mitglieder.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                        <Personenauswahl Bezeichnung="Mitglied" Eintraege="ab.Mitglieder.ZurAuswahl()" @bind-Wert="person" Pflicht />
                         <label>Erster Tag <input type="date" required @bind="ersterTag" @bind:after="VorschauAsync" /></label>
                         <label>Letzter Tag <input type="date" required min="@ersterTag?.ToString("yyyy-MM-dd")" @bind="letzterTag" @bind:after="VorschauAsync" /></label>
                         <p class="fussnote">Gilt nur für diese Gruppe, auch für Termine, die noch dazukommen. Das Mitglied oder die Eltern bekommen Bescheid und können es zurücknehmen. Bitte keinen Grund erfragen.</p>

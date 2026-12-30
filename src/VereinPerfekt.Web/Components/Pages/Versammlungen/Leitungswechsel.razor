@@ -4,7 +4,7 @@
 @* Leitung oder Protokoll abgeben, Wahlleitung einsetzen (UC-1205). *@
 <form class="formular" @onsubmit="() => Speichern(aufgabe, person)" @onsubmit:preventDefault>
     <label>Aufgabe <select @bind="aufgabe">@foreach (var x in Enum.GetValues<Versammlungsaufgabe>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
-    <Auswahlfeld Bezeichnung="Übernimmt" Eintraege="Personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
+    <Personenauswahl Bezeichnung="Übernimmt" Eintraege="Personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
     <p class="fussnote">@(aufgabe == Versammlungsaufgabe.Wahlleitung ? "Die Wahlleitung führt durch die Wahlen, danach übernimmt die Versammlungsleitung wieder. Üblich ist jemand, der sich nicht selbst bewirbt." : "Wer übernimmt, darf die Versammlung hier im Programm führen.")
         Der Wechsel steht mit Uhrzeit im Protokoll.</p>
     <button type="submit">Übertragen</button>

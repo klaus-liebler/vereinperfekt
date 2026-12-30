@@ -20,12 +20,12 @@
             <Fotowahl Adresse="@(k.LogoBildId is { } bild ? $"sponsoren/bild/{bild}" : null)" Alternativtext="@k.LogoText" Speichern="(inhalt, alt) => AusfuehrenAsync(() => Dienst.LogoAsync(Id, inhalt, alt))" />
         </Dialogfenster>
         <Dialogfenster Knopf="Ändern" Titel="@($"{k.Angaben.Name} ändern")">
-            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AendernAsync(Id, new(name, strasse, plz, ort, Guid.TryParse(betreuung, out var b) ? b : null)))" @onsubmit:preventDefault>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.AendernAsync(Id, new(name, strasse, plz, ort, betreuung)))" @onsubmit:preventDefault>
                 <label>Name <input maxlength="200" required @bind="name" /></label>
                 <label>Straße und Hausnummer <input maxlength="100" @bind="strasse" /></label>
                 <label>Postleitzahl <input maxlength="10" @bind="plz" /></label>
                 <label>Ort <input maxlength="100" @bind="ort" /></label>
-                <label>Zuständig bei uns <select @bind="betreuung"><option value="">noch niemand</option>@foreach (var p in k.Waehlbar) { <option value="@p.Id">@p.Name</option> }</select></label>
+                <Personenauswahl Bezeichnung="Zuständig bei uns" Leertext="noch niemand" Eintraege="k.Waehlbar.ZurAuswahl()" @bind-Wert="betreuung" />
                 <button type="submit">Speichern</button>
             </form>
         </Dialogfenster>
@@ -131,7 +131,8 @@
 @code {
     private Sponsoransicht? x;
     private IReadOnlyList<Paketzeile> pakete = [];
-    private string name = "", notiz = "", vorname = "", nachname = "", betreuung = "", paket = "";
+    private Guid? betreuung;
+    private string name = "", notiz = "", vorname = "", nachname = "", paket = "";
     private string? strasse, plz, ort, weiter, bereich, telefon, mail;
     private DateOnly tag, ab;
     private DateOnly? bis;
@@ -146,7 +147,7 @@
     {
         x = await Dienst.AnsichtAsync(Id);
         pakete = await Vertraege.PaketeAsync();
-        (name, strasse, plz, ort, betreuung) = (x.Angaben.Name, x.Angaben.Strasse, x.Angaben.Postleitzahl, x.Angaben.Ort, x.Angaben.BetreuendePersonId?.ToString() ?? "");
+        (name, strasse, plz, ort, betreuung) = (x.Angaben.Name, x.Angaben.Strasse, x.Angaben.Postleitzahl, x.Angaben.Ort, x.Angaben.BetreuendePersonId);
         if (tag == default)
         {
             (tag, ab, paket) = (Dienst.Heute, Dienst.Heute, pakete.Count > 0 ? pakete[0].Id.ToString() : "");

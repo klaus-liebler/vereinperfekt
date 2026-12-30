@@ -96,7 +96,7 @@
         <Dialogfenster Titel="Aushilfe einladen" Offen Geschlossen="() => aushilfe = false">
             <form class="formular" @onsubmit="AushilfeEinladenAsync" @onsubmit:preventDefault>
                 <Auswahlfeld Bezeichnung="Wofür" Eintraege="x.Posten.Select(p => new Auswahleintrag(p.Id, p.Name)).ToList()" @bind-Wert="posten" Pflicht />
-                @if (bekannte.Count > 0) { <Auswahlfeld Bezeichnung="Person aus dem Verein" Eintraege="bekannte.Select(p => new Auswahleintrag(p.Id, p.Name)).ToList()" @bind-Wert="person" /> }
+                @if (bekannte.Count > 0) { <Personenauswahl Bezeichnung="Person aus dem Verein" Eintraege="bekannte.Select(p => new Auswahleintrag(p.Id, p.Name)).ToList()" @bind-Wert="person" /> }
                 @if (person is null)
                 {
                     <fieldset>

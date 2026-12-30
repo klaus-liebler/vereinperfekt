@@ -1,7 +1,7 @@
 @using VereinPerfekt.Application.Versammlungen
 
 @* Personen nacheinander in eine Reihenfolge bringen: Bewerbungen einer Wahl oder einer Liste. *@
-<Auswahlfeld @key="Personen.Count" Bezeichnung="@Bezeichnung" Leertext="Person hinzufügen" Eintraege="Bewerbbare.Where(p => !Vergeben.Contains(p.PersonId)).ZurAuswahl()" WertChanged="HinzuAsync" />
+<Personenauswahl @key="Personen.Count" Bezeichnung="@Bezeichnung" Leertext="Person hinzufügen" Eintraege="Bewerbbare.Where(p => !Vergeben.Contains(p.PersonId)).ZurAuswahl()" WertChanged="HinzuAsync" />
 <ol>@foreach (var p in Personen) { <li @key="p.PersonId">@p.Name <button type="button" class="leise" aria-label="@($"{p.Name} entfernen")" @onclick="() => EntfernenAsync(p)">Entfernen</button></li> }</ol>
 
 @code {

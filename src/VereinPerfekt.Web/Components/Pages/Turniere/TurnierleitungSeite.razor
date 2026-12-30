@@ -68,7 +68,7 @@ else if (Ansicht is { } a)
             @if (kandidaten.Count > 0)
             {
                 <form class="formular" @onsubmit="MitgliedMeldenAsync" @onsubmit:preventDefault>
-                    <Auswahlfeld Bezeichnung="Mitglied melden" Eintraege="kandidaten.ZurAuswahl()" @bind-Wert="mitglied" Pflicht />
+                    <Personenauswahl Bezeichnung="Mitglied melden" Eintraege="kandidaten.ZurAuswahl()" @bind-Wert="mitglied" Pflicht />
                     <label>Hinweis für die Turnierleitung (Begleitung, Barrierefreiheit) <input @bind="mitgliedBemerkung" maxlength="300" /></label>
                     <BegruendeterButton Typ="submit" Freigabe="melden">Mitglied melden</BegruendeterButton>
                     <p class="fussnote">Ob der Name öffentlich erscheint, entscheidet das Mitglied oder entscheiden die Eltern in der App.</p>

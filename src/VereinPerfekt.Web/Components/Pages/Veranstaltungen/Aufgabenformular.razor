@@ -20,7 +20,7 @@
         <label>Bis @(Angaben.VeranstaltungId is null ? "(freiwillig)" : "") <input type="date" @bind="bis" /></label>
     }
     <label>Rolle, die sich kümmert <select @bind="rolle"><option value="">keine</option>@foreach (var r in Enum.GetValues<Rolle>()) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
-    <Auswahlfeld Bezeichnung="Person" Leertext="@(rolle.Length > 0 ? "wer die Rolle hat" : "noch niemand")" Eintraege="Waehlbar.ZurAuswahl()" @bind-Wert="person" />
+    <Personenauswahl Bezeichnung="Person" Leertext="@(rolle.Length > 0 ? "wer die Rolle hat" : "noch niemand")" Eintraege="Waehlbar.ZurAuswahl()" @bind-Wert="person" />
     <button type="submit">@Knopf</button>
 </form>
 

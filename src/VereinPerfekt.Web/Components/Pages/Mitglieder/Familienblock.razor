@@ -118,7 +118,7 @@
 
 <Dialogfenster Kennung="sperre" Titel="Sperre eintragen" Erklaerung="Nur auf gerichtliche oder behördliche Anordnung. Ein Abholverbot nimmt das Abholen, jede andere Sperre alle Befugnisse und jede Post über das Kind.">
     <form class="formular" @onsubmit="SperreAsync" @onsubmit:preventDefault>
-        <Auswahlfeld Bezeichnung="Gesperrte Person" Eintraege="Auswahl" @bind-Wert="andere" Pflicht />
+        <Personenauswahl Bezeichnung="Gesperrte Person" Eintraege="Auswahl" @bind-Wert="andere" Pflicht />
         <label>Art <select @bind="sperrart">
             @foreach (var a in Enum.GetValues<Sperrart>()) { <option value="@a">@Anzeige.Text(a)</option> }
         </select></label>

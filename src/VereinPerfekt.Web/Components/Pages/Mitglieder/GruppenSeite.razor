@@ -145,7 +145,7 @@
                         </ul>
                     }
                     <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.LeitungEintragenAsync(w.Id, leitung ?? default, rolle, ab))" @onsubmit:preventDefault>
-                        <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="leitung" Pflicht />
+                        <Personenauswahl Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="leitung" Pflicht />
                         <label>Aufgabe <select @bind="rolle">@foreach (var r in GliederungsDienst.Rollen(w.Art)) { <option value="@r">@Anzeige.Text(r)</option> }</select></label>
                         <label>ab <input type="date" required @bind="ab" /></label>
                         <button type="submit">Eintragen</button>

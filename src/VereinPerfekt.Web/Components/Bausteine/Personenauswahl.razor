@@ -1,0 +1,49 @@
+@using VereinPerfekt.Application.Personen
+@inject IServiceScopeFactory Bereiche
+
+@* Auswahlfeld für Personen: Kommt ein Name mehrfach vor, stehen Jahrgang oder Ort dabei (FA-205). *@
+<Auswahlfeld Bezeichnung="@Bezeichnung" Eintraege="gezeigt" Wert="Wert" WertChanged="WertChanged" Leertext="@Leertext" Pflicht="Pflicht" Gesperrt="Gesperrt" />
+
+@code {
+    private IReadOnlyList<Auswahleintrag> gezeigt = [];
+    private IReadOnlyDictionary<Guid, string> zusaetze = new Dictionary<Guid, string>();
+    private HashSet<Guid> gefragt = [];
+
+    [Parameter, EditorRequired] public string Bezeichnung { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Auswahleintrag> Eintraege { get; set; } = [];
+
+    [Parameter] public Guid? Wert { get; set; }
+
+    [Parameter] public EventCallback<Guid?> WertChanged { get; set; }
+
+    [Parameter] public string? Leertext { get; set; }
+
+    [Parameter] public bool Pflicht { get; set; }
+
+    [Parameter] public bool Gesperrt { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Zusammenstellen();
+        var mehrdeutig = NamenszusatzDienst.Mehrdeutige(Eintraege.Where(e => string.IsNullOrEmpty(e.Zusatz)).Select(e => (e.Id, e.Text)));
+        var ids = mehrdeutig.Select(e => e.Id).ToHashSet();
+        if (gefragt.SetEquals(ids))
+        {
+            return;
+        }
+
+        gefragt = ids;
+        // Eigener Bereich: Die Seite kann ihre Datenbankverbindung gerade selbst brauchen
+        await using var bereich = Bereiche.CreateAsyncScope();
+        var gefunden = await bereich.ServiceProvider.GetRequiredService<NamenszusatzDienst>().ZusaetzeAsync(mehrdeutig);
+        if (ReferenceEquals(gefragt, ids))
+        {
+            zusaetze = gefunden;
+            Zusammenstellen();
+        }
+    }
+
+    private void Zusammenstellen() =>
+        gezeigt = zusaetze.Count == 0 ? Eintraege : [.. Eintraege.Select(e => string.IsNullOrEmpty(e.Zusatz) && zusaetze.TryGetValue(e.Id, out var z) ? e with { Zusatz = z } : e)];
+}

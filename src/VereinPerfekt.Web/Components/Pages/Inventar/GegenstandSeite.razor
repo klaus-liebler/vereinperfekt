@@ -81,12 +81,9 @@
                 {
                     <Dialogfenster Knopf="Ausgeben" Neu>
                         <form class="formular" @onsubmit="AusgebenAsync" @onsubmit:preventDefault>
-                            <label>An wen? <select required @bind="an"><option value="">bitte wählen</option>
-                                <optgroup label="Gruppen">@foreach (var e in moeglich.Einheiten) { <option value="e@(e.Id)">@e.Name</option> }</optgroup>
-                                @if (stueck.Ausleihbar) { <optgroup label="Personen">@foreach (var p in moeglich.Personen) { <option value="p@(p.Id)">@p.Name</option> }</optgroup> }
-                            </select></label>
+                            <Personenauswahl Bezeichnung="@(stueck.Ausleihbar ? "An wen? (Person oder Gruppe)" : "An welche Gruppe?")" Eintraege="Empfaenger(stueck.Ausleihbar)" @bind-Wert="an" Pflicht />
                             <label>Rückgabe bis (leer = bis auf Weiteres) <input type="date" min="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="bis" /></label>
-                            @if (an.StartsWith('p')) { <label>Kaution in Euro (freiwillig) <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" @bind="kaution" /></label> }
+                            @if (AnPerson) { <label>Kaution in Euro (freiwillig) <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" @bind="kaution" /></label> }
                             <button type="submit" class="knopf">Ausgeben</button>
                         </form>
                     </Dialogfenster>
@@ -179,7 +176,12 @@
     private IReadOnlyList<RaumAnsicht> raeume = [];
     private string? mangelText, verbleib;
     private Instandhaltungsstand? stand;
-    private string an = "";
+    private Guid? an;
+
+    private bool AnPerson => an is { } a && m is not null && m.Personen.Any(p => p.Id == a);
+
+    private IReadOnlyList<Auswahleintrag> Empfaenger(bool auchPersonen) =>
+        m is null ? [] : [.. m.Einheiten.Select(e => new Auswahleintrag(e.Id, e.Name, "Gruppe")), .. auchPersonen ? m.Personen.ZurAuswahl() : []];
     private bool gesperrt;
     private DateOnly? bis;
     private DateTime? von, reserviertBis;
@@ -266,10 +268,10 @@
 
     private Task AusgebenAsync() => AusfuehrenAsync(async () =>
     {
-        var id = an.Length > 1 ? Guid.Parse(an[1..]) : throw new FachlicherFehler("WER", "Bitte wählen, an wen der Gegenstand geht.");
-        var person = an[0] == 'p';
+        var id = an ?? throw new FachlicherFehler("WER", "Bitte wählen, an wen der Gegenstand geht.");
+        var person = AnPerson;
         var r = await Ausleihen.AusgebenAsync(Id!.Value, person ? id : null, person ? null : id, bis, person ? InCent(kaution) : null);
-        (an, kaution) = ("", null);
+        (an, kaution) = (null, null);
         return r;
     });
 

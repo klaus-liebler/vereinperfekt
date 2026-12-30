@@ -2,7 +2,7 @@
 @* Ein Mitglied auswählen und eintragen. *@
 <form class="filter" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
     @ChildContent
-    <Auswahlfeld Bezeichnung="Mitglied" Eintraege="Personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
+    <Personenauswahl Bezeichnung="Mitglied" Eintraege="Personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
     <button type="submit" class="leise">@Knopf</button>
 </form>
 

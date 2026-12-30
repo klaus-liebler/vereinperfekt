@@ -79,7 +79,7 @@
     {
         <Dialogfenster @key="d.Id" Titel="@($"{d.Name} besetzen")" Offen Geschlossen="() => dialog = null">
             <form class="formular" @onsubmit="() => BesetzenAsync(d.Id)" @onsubmit:preventDefault>
-                <Auswahlfeld Bezeichnung="Person" Eintraege="x.Mitglieder.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                <Personenauswahl Bezeichnung="Person" Eintraege="x.Mitglieder.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 <label>Als
                     <select @bind="art">
                         <option value="@Besetzungsart.Erstbesetzung">Erstbesetzung</option>

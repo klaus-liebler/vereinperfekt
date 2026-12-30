@@ -202,7 +202,7 @@
         <Dialogfenster @key="@($"aus{az.Id}")" Titel="@($"{az.Name} ausgeben")" Offen Geschlossen="() => ausgeben = null">
             <form class="formular" @onsubmit="AusgebenAsync" @onsubmit:preventDefault>
                 <label>Woraus? <select required @bind="quelle">@foreach (var q in Quellen(az.Id)) { <option value="@q.StueckId">@q.Bezeichnung (@q.Nummer)@(q.Form == Materialform.Normal ? "" : $", {Anzeige.Text(q.Form)}")</option> }</select></label>
-                <Auswahlfeld Bezeichnung="An wen? (Person oder Gruppe)" Eintraege="empfaenger" @bind-Wert="an" Pflicht />
+                <Personenauswahl Bezeichnung="An wen? (Person oder Gruppe)" Eintraege="empfaenger" @bind-Wert="an" Pflicht />
                 <label>Rückgabe bis (leer = bis auf Weiteres) <input type="date" min="@Inventar.Heute.ToString("yyyy-MM-dd")" @bind="bis" /></label>
                 <button type="submit" class="knopf">Ausgeben</button>
             </form>

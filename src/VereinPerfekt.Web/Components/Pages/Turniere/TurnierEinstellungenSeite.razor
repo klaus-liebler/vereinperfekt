@@ -240,7 +240,7 @@ else if (Ansicht is { } a && leiten is not null)
     {
         <Dialogfenster @key="zu.MannschaftId" Titel="@($"{zu.Name}: Mitglied zuordnen")" Offen Geschlossen="() => zuordnen = null">
             <form class="formular" @onsubmit="ZuordnenAsync" @onsubmit:preventDefault>
-                <Auswahlfeld Bezeichnung="Mitglied" Eintraege="kandidaten.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                <Personenauswahl Bezeichnung="Mitglied" Eintraege="kandidaten.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 <p class="fussnote">Danach entscheidet das Mitglied oder entscheiden die Eltern in der App, ob der Name öffentlich erscheint. Der Name kommt aus der Mitgliederliste.</p>
                 <button type="submit" class="knopf">Zuordnen</button>
             </form>

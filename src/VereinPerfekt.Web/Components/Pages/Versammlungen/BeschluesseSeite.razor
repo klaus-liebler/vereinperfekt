@@ -93,7 +93,7 @@
         {
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Aufgaben.AnlegenAsync(d.Beschluss.Id, aufgabe, wer, frist))" @onsubmit:preventDefault>
                 <label>Was ist zu tun? <input maxlength="200" required @bind="aufgabe" /></label>
-                <Auswahlfeld Bezeichnung="Wer kümmert sich?" Eintraege="aufgaben.Waehlbar.ZurAuswahl()" @bind-Wert="wer" Pflicht />
+                <Personenauswahl Bezeichnung="Wer kümmert sich?" Eintraege="aufgaben.Waehlbar.ZurAuswahl()" @bind-Wert="wer" Pflicht />
                 <label>Bis wann (freiwillig) <input type="date" @bind="frist" /></label>
                 @if (d.Beschluss.Vertraulich is not null) { <p class="hinweis">Der Beschluss ist vertraulich. Schreiben Sie in die Aufgabe nur, was die Person wissen darf.</p> }
                 <button type="submit">Anlegen und Bescheid geben</button>

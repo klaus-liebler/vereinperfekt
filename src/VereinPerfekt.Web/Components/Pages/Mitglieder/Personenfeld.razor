@@ -1,7 +1,7 @@
 @using VereinPerfekt.Application.Personen
 
 @* Vorhandene Person wählen oder, wenn sie noch fehlt (z. B. ein Elternteil), Name und Kontakt für eine neue eintragen. *@
-<Auswahlfeld Bezeichnung="Person" Eintraege="@(Personen.Select(x => (x.Id, x.Name)).ZurAuswahl())" Wert="Wert" WertChanged="WertChanged" Leertext="Noch nicht erfasst? Dann unten den Namen eintragen." />
+<Personenauswahl Bezeichnung="Person" Eintraege="@(Personen.Select(x => (x.Id, x.Name)).ZurAuswahl())" Wert="Wert" WertChanged="WertChanged" Leertext="Noch nicht erfasst? Dann unten den Namen eintragen." />
 @if (Wert is null)
 {
     <fieldset>

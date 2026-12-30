@@ -64,7 +64,7 @@
             {
                 <Dialogfenster Knopf="Nachweis" Titel="Nachweis eintragen" Neu BeimOeffnen="() => person = null">
                     <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.NachweisAsync(person ?? default, qualifikation, ausgestellt, gueltigBis))" @onsubmit:preventDefault>
-                        <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                        <Personenauswahl Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
                         <label>Nachweis <select @bind="qualifikation">@foreach (var y in Enum.GetValues<Qualifikation>()) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
                         <label>Ausgestellt am <input type="date" required @bind="ausgestellt" /></label>
                         <label>Gültig bis (leer = unbefristet) <input type="date" @bind="gueltigBis" /></label>
@@ -209,7 +209,7 @@
     /// <summary>Neu und Ändern: Ändern gilt ab einem Tag, Person und Gruppe bleiben.</summary>
     private RenderFragment Vereinbarungsformular =>
         @<form class="formular" @onsubmit="VereinbarenAsync" @onsubmit:preventDefault>
-            <Auswahlfeld Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht Gesperrt="@(bearbeitet is not null)" />
+            <Personenauswahl Bezeichnung="Person" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht Gesperrt="@(bearbeitet is not null)" />
             <label>Für <select required disabled="@(bearbeitet is not null)" @bind="einheit"><option value="">bitte wählen</option>@foreach (var e in einheiten) { <option value="@e.Id">@e.Name</option> }</select></label>
             <label>Art ⚑ <select @bind="art">@foreach (var y in Enum.GetValues<Verguetungsart>().Where(y => y != Verguetungsart.Aufwandsersatz)) { <option value="@y">@Anzeige.Text(y)</option> }</select></label>
             <label>Satz <select @bind="stufe">@foreach (var y in u?.Stufen ?? []) { <option value="@y.Id">@y.Name, @Geld.Text(y.SatzCent) je Stunde</option> }<option value="">eigener Satz</option></select></label>

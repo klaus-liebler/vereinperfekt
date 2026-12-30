@@ -162,7 +162,7 @@
             <Aktionen>
                 <Dialogfenster Knopf="Person" Titel="Wer leitet mit?" Neu>
                     <form class="formular" @onsubmit="() => TunAsync(() => Dienst.LeitungBenennenAsync(Id, leitung ?? Guid.Empty))" @onsubmit:preventDefault>
-                        <Auswahlfeld Bezeichnung="Person" Eintraege="v.Waehlbar.Where(w => v.Leitung.All(l => l.Id != w.Id)).ZurAuswahl()" @bind-Wert="leitung" Pflicht />
+                        <Personenauswahl Bezeichnung="Person" Eintraege="v.Waehlbar.Where(w => v.Leitung.All(l => l.Id != w.Id)).ZurAuswahl()" @bind-Wert="leitung" Pflicht />
                         <button type="submit">Leitet mit</button>
                     </form>
                 </Dialogfenster>

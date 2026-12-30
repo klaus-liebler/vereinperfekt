@@ -100,7 +100,7 @@
                         @if (!s.Begonnen)
                         {
                             <form class="filter" @onsubmit="() => Aktion(() => Dienst.EintragenAsync(s.Id, person ?? Guid.Empty))" @onsubmit:preventDefault>
-                                <Auswahlfeld Bezeichnung="Jemanden eintragen" Eintraege="Personen.Where(p => s.Helfer.All(h => h.PersonId != p.Id)).ZurAuswahl()" @bind-Wert="person" Pflicht />
+                                <Personenauswahl Bezeichnung="Jemanden eintragen" Eintraege="Personen.Where(p => s.Helfer.All(h => h.PersonId != p.Id)).ZurAuswahl()" @bind-Wert="person" Pflicht />
                                 <button type="submit" class="leise">Eintragen</button>
                             </form>
                         }

@@ -76,7 +76,7 @@
             <Dialogfenster Knopf="Doppelt erfasst" Titel="Mit einem anderen Eintrag vergleichen">
                 <form class="formular" @onsubmit="Vergleichen" @onsubmit:preventDefault>
                     <p>Steht @(akte.Name?.Anzeigename) noch einmal in der Verwaltung? Die Einträge stehen dann nebeneinander, erst danach wird zusammengeführt.</p>
-                    <Auswahlfeld Bezeichnung="Anderer Eintrag" Eintraege="@(personen.Where(p => p.Id != PersonId).Select(p => (p.Id, p.Name)).ZurAuswahl())" @bind-Wert="anderer" Pflicht />
+                    <Personenauswahl Bezeichnung="Anderer Eintrag" Eintraege="@(personen.Where(p => p.Id != PersonId).Select(p => (p.Id, p.Name)).ZurAuswahl())" @bind-Wert="anderer" Pflicht />
                     <button type="submit">Vergleichen</button>
                 </form>
             </Dialogfenster>

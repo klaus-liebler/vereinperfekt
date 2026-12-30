@@ -84,8 +84,8 @@
         {
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EroeffnenAsync(Id, leitung ?? Guid.Empty, protokoll ?? Guid.Empty))" @onsubmit:preventDefault>
                 <h2>Versammlung eröffnen</h2>
-                <Auswahlfeld Bezeichnung="Leitung" Eintraege="alle.ZurAuswahl()" @bind-Wert="leitung" Pflicht />
-                <Auswahlfeld Bezeichnung="Protokoll" Eintraege="alle.ZurAuswahl()" @bind-Wert="protokoll" Pflicht />
+                <Personenauswahl Bezeichnung="Leitung" Eintraege="alle.ZurAuswahl()" @bind-Wert="leitung" Pflicht />
+                <Personenauswahl Bezeichnung="Protokoll" Eintraege="alle.ZurAuswahl()" @bind-Wert="protokoll" Pflicht />
                 <button type="submit">Eröffnen</button>
             </form>
         }
@@ -99,10 +99,10 @@
         </details>
         <Dialogfenster Klasse="leise"><Kopf>Anwesende (@a.Anwesende.Count)</Kopf><ChildContent>
             <form class="filter" @onsubmit="() => AusfuehrenAsync(() => Dienst.EintragenAsync(Id, person ?? Guid.Empty, vollmacht, online))" @onsubmit:preventDefault>
-                <Auswahlfeld Bezeichnung="Person" Eintraege="a.Fehlende.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                <Personenauswahl Bezeichnung="Person" Eintraege="a.Fehlende.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 @if (a.Vollmachten > 0)
                 {
-                    <Auswahlfeld Bezeichnung="Vollmacht an" Leertext="ist selbst da" Eintraege="a.Anwesende.Where(x => x.VertretenDurch is null).Select(p => (p.PersonId, p.Name)).ZurAuswahl()" @bind-Wert="vollmacht" />
+                    <Personenauswahl Bezeichnung="Vollmacht an" Leertext="ist selbst da" Eintraege="a.Anwesende.Where(x => x.VertretenDurch is null).Select(p => (p.PersonId, p.Name)).ZurAuswahl()" @bind-Wert="vollmacht" />
                 }
                 @if (a.OnlineMoeglich) { <label class="auswahl"><input type="checkbox" @bind="online" /> nimmt online teil</label> }
                 <button type="submit" class="leise">Anmelden</button>

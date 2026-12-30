@@ -8,7 +8,7 @@
 </select></label>
 @if (Auswahl.Personen.Count > 0)
 {
-    <Auswahlfeld Bezeichnung="Person, um die es geht" Leertext="keine" Eintraege="Auswahl.Personen.ZurAuswahl()" Wert="Angabe?.PersonId" WertChanged="w => MeldenAsync(thema, w?.ToString() ?? string.Empty, organisation)" />
+    <Personenauswahl Bezeichnung="Person, um die es geht" Leertext="keine" Eintraege="Auswahl.Personen.ZurAuswahl()" Wert="Angabe?.PersonId" WertChanged="w => MeldenAsync(thema, w?.ToString() ?? string.Empty, organisation)" />
 }
 @if (Auswahl.Organisationen.Count > 0)
 {

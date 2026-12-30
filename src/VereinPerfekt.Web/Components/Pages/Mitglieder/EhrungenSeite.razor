@@ -12,7 +12,7 @@
     {
         <Dialogfenster Knopf="Ehrung" Neu Klasse="knopf" Titel="Ehrung aus besonderem Anlass">
             <form class="formular" @onsubmit="BesondereAsync" @onsubmit:preventDefault>
-                <Auswahlfeld Bezeichnung="Wer?" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                <Personenauswahl Bezeichnung="Wer?" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
                 <label>Wofür? <input maxlength="200" required @bind="anlass" placeholder="z. B. Ehrennadel für das Jugendzeltlager" /></label>
                 <label>Tag der Verleihung <input type="date" required @bind="tag" /></label>
                 <button type="submit">Eintragen</button>

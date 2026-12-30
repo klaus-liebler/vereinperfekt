@@ -11,7 +11,7 @@
 <Seitenkopf Titel="Wertungszahlen" Zurueck="ergebnisse" ZurueckText="Liga und Ergebnisse" Unterzeile="DWZ, Elo, TTR und Leistungsklasse, wie der Verband sie ausweist">
     <Dialogfenster Knopf="Wertungszahl" Neu Klasse="knopf" Titel="Wertungszahl eintragen">
         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.EintragenAsync(person ?? Guid.Empty, art, wert ?? 0, stand))" @onsubmit:preventDefault>
-            <Auswahlfeld Bezeichnung="Mitglied" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
+            <Personenauswahl Bezeichnung="Mitglied" Eintraege="personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
             <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Wertungsart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
             <label>Wert <input type="number" step="@(art == Wertungsart.Leistungsklasse ? "0.1" : "1")" min="1" required class="schmal" @bind="wert" /></label>
             <label>Stand vom <input type="date" required @bind="stand" /></label>

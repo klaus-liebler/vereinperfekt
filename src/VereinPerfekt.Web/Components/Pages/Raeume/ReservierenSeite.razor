@@ -46,7 +46,7 @@
             {
                 <label>Für eine Veranstaltung? <select @bind="veranstaltung" @bind:after="ZweckVorschlagen"><option value="">nein</option>@foreach (var f in feste) { <option value="@f.Id">@f.Name, @f.Datum.ToString("dd.MM.yyyy")</option> }</select></label>
             }
-            @if (mitglieder.Count > 0) { <Auswahlfeld Bezeichnung="Für wen?" Leertext="für mich" Eintraege="mitglieder.ZurAuswahl()" @bind-Wert="person" /> }
+            @if (mitglieder.Count > 0) { <Personenauswahl Bezeichnung="Für wen?" Leertext="für mich" Eintraege="mitglieder.ZurAuswahl()" @bind-Wert="person" /> }
             <button type="submit" class="knopf" disabled="@(raum is null)">@(rechte?.Direkt == true ? "Reservieren" : "Anfragen")</button>
         </form>
     }
