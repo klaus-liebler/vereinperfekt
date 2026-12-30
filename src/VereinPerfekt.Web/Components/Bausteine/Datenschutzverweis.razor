@@ -1,0 +1,7 @@
+@inject IConfiguration Konfiguration
+
+@* Datenschutzhinweis des Vereins auf Seiten ohne Anmeldung, dieselbe Adresse wie im Mitgliedsantrag; ohne Eintrag kein Verweis ins Leere. *@
+@if (Uri.TryCreate(Konfiguration["Verein:Datenschutzhinweis"], UriKind.Absolute, out var adresse) && adresse.Scheme is "https" or "http")
+{
+    <a href="@adresse" target="_blank" rel="noopener">Datenschutzhinweis</a>
+}

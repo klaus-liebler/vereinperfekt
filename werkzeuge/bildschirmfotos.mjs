@@ -288,12 +288,19 @@ const szenen = {
     const k = await seite('kerstin.overbeck'); await geh(k, 'shop/bestellungen'); await k.getByLabel('Größe').selectOption({ index: 2 }); await ruhe(k, 300); await foto(k, 'teambestellung-familie-handy');
   },
 
+  async zugaenge() {
+    const j = await seite('jonas.brinkmann', PC); await geh(j, 'mitglieder'); await klick(j, 'main table a:has-text("Brinkmann, Anna")');
+    await j.getByRole('button', { name: 'Zugangslink per Mail senden' }).click(); await j.getByText(/Der Zugangslink geht an/).waitFor(); await foto(j, 'zugangslink-per-mail');
+    await geh(j, 'verwaltung/protokoll'); await j.getByPlaceholder('Was, wer oder Grund').fill('Jonas Brinkman'); await ruhe(j, 1500); await foto(j, 'aenderungsprotokoll-suche');
+    const p = await seite('petra.lohmann', PC); await geh(p, 'verwaltung/protokoll'); await p.getByLabel('Zeitraum').selectOption('365'); await ruhe(p, 1500); await foto(p, 'aenderungsprotokoll-abteilung');
+  },
+
   async inventar() {
     const j = await seite('jonas.brinkmann'); await geh(j, 'inventar'); await foto(j, 'inventar-handy');
     await klick(j, 'main a:has-text("Ballmaschine Tischtennis")'); await foto(j, 'inventar-gegenstand-handy');
     await geh(j, 'inventar/neu'); await j.getByLabel('Was ist es?').fill('Trompete'); await j.getByLabel('Darf an Mitglieder').check(); await j.getByLabel('Preis in Euro').fill('890.50'); await j.getByRole('button', { name: 'Speichern' }).click(); await j.waitForURL(/inventar\/[0-9a-f]{8}/); await ruhe(j);
     await knopf(j, '+ Ausgeben'); const d = dialog(j);
-    await d.getByLabel('An wen?').selectOption({ label: 'Brinkmann, Mats' }).catch(() => d.getByLabel('An wen?').selectOption({ label: 'Mats Brinkmann' }));
+    await d.getByRole('combobox', { name: /^An wen/ }).fill('Mats Brinkmann'); await d.getByRole('option', { name: /Mats/ }).click(); await ruhe(j, 300);
     await d.getByLabel(/Kaution/).fill('50'); await d.getByRole('button', { name: 'Ausgeben', exact: true }).click(); await ruhe(j); await klick(j, 'a:has-text("Leihvertrag drucken")'); await foto(j, 'inventar-leihvertrag');
     await j.setViewportSize({ width: 1200, height: 800 }); await geh(j, 'inventar/etiketten'); await j.emulateMedia({ media: 'print' }); await foto(j, 'inventar-etiketten');
   },
