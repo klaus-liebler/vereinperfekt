@@ -175,9 +175,15 @@ public sealed class PdfErzeuger : IPdfErzeuger
         var fuss = s.AddParagraph($"Die Unterschriften gehören zu den vorangehenden Seiten. Prüfsumme (SHA-256) dieser Datei ohne das Unterschriftenblatt: {Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(pdf))}");
         (fuss.Format.Font.Size, fuss.Format.SpaceBefore) = (8, Unit.FromCentimeter(1));
 
+        return Zusammenfuegen(titel, [pdf, Speichern(dok)]);
+    }
+
+    public byte[] Zusammenfuegen(string titel, IReadOnlyList<byte[]> dateien)
+    {
+        ArgumentNullException.ThrowIfNull(dateien);
         using var ziel = new PdfSharp.Pdf.PdfDocument();
         ziel.Info.Title = titel;
-        foreach (var teil in new[] { pdf, Speichern(dok) })
+        foreach (var teil in dateien)
         {
             using var quelle = PdfSharp.Pdf.IO.PdfReader.Open(new MemoryStream(teil), PdfSharp.Pdf.IO.PdfDocumentOpenMode.Import);
             for (var i = 0; i < quelle.PageCount; i++)
@@ -241,6 +247,13 @@ public sealed class PdfErzeuger : IPdfErzeuger
         Titel(s, schriftstueck.Titel);
         foreach (var a in schriftstueck.Absaetze)
         {
+            if (a.Bild is { } bild)
+            {
+                var b = s.AddParagraph();
+                b.AddImage("base64:" + Convert.ToBase64String(bild)).Width = Unit.FromCentimeter(5);
+                b.Format.KeepWithNext = true;
+            }
+
             var p = s.AddParagraph();
             Zeilen(p, a.Text);
             p.Format.Font.Bold = a.Fett;

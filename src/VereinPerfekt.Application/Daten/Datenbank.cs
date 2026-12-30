@@ -240,8 +240,12 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Spende>().HasIndex(s => s.AuslageId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Gemeinnuetzigkeit>().ToTable(t => t.HasCheckConstraint("Gemeinnuetzigkeit_Erstattung", "(\"ErstattungLaut\" IS NULL) = (\"ErstattungSeit\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Spendendank>().HasIndex(d => d.SpendeId).IsUnique();
+        builder.Entity<Domain.Finanzen.Spendendank>().HasIndex(d => d.SachspendeId).IsUnique();
+        builder.Entity<Domain.Finanzen.Spendendank>().ToTable(t => t.HasCheckConstraint("Spendendank_Wofuer", "num_nonnulls(\"SpendeId\", \"SachspendeId\") = 1"));
+        builder.Entity<Domain.Finanzen.Sachspende>().ToTable(t => t.HasCheckConstraint("Sachspende_Werte", "(\"SpenderPersonId\" IS NULL) <> (\"OrganisationId\" IS NULL) AND \"WertCent\" > 0"));
+        builder.Entity<Domain.Finanzen.Unterschriftsbild>().HasIndex(u => u.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Zuwendungsbestaetigung>().HasIndex(z => z.Nummer).IsUnique();
-        builder.Entity<Domain.Finanzen.Bestaetigungsposition>().ToTable(t => t.HasCheckConstraint("Bestaetigungsposition_EinsVonBeiden", "(\"SpendeId\" IS NULL) <> (\"ZahlungId\" IS NULL)"));
+        builder.Entity<Domain.Finanzen.Bestaetigungsposition>().ToTable(t => t.HasCheckConstraint("Bestaetigungsposition_Eins", "num_nonnulls(\"SpendeId\", \"SachspendeId\", \"ZahlungId\") = 1"));
         builder.Entity<Domain.Finanzen.Jahresabschluss>().HasIndex(j => j.Jahr).IsUnique();
         builder.Entity<Domain.Finanzen.Planfassung>().HasIndex(f => new { f.Jahr, f.Nummer }).IsUnique();
         builder.Entity<Domain.Finanzen.Planfassung>().HasIndex(f => f.Jahr).IsUnique().HasFilter("\"FestgelegtDurchId\" IS NULL AND \"BeendetDurchId\" IS NULL");   // höchstens ein Entwurf
@@ -470,7 +474,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Auslage>().ToTable(t => t.HasCheckConstraint("Auslage_Werte",
             "\"BetragCent\" > 0 AND (\"FreigegebenDurchId\" IS NOT NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND (\"BeendetDurchId\" IS NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND num_nonnulls(\"VerzichtDurchId\", \"AuszahlungId\") < 2"));
         builder.Entity<Domain.Finanzen.Auslage>().HasIndex(a => a.BuchungId).IsUnique();
-        builder.Entity<Domain.Finanzen.Buchungsbeleg>().ToTable(t => t.HasCheckConstraint("Buchungsbeleg_Wozu", "num_nonnulls(\"BuchungId\", \"AuslageId\") = 1"));
+        builder.Entity<Domain.Finanzen.Buchungsbeleg>().ToTable(t => t.HasCheckConstraint("Buchungsbeleg_Wozu", "num_nonnulls(\"BuchungId\", \"AuslageId\", \"SachspendeId\") = 1"));
         builder.Entity<Domain.Inventar.Inventarstueck>().HasIndex(s => s.Nummer).IsUnique();
         builder.Entity<Domain.Inventar.Inventarstueck>().ToTable(t => t.HasCheckConstraint("Inventarstueck_Werte",
             "\"Nummer\" > 0 AND \"Teile\" > 0 AND (\"AnschaffungCent\" IS NULL OR \"AnschaffungCent\" >= 0) AND (\"Nutzungsjahre\" IS NULL OR \"Nutzungsjahre\" > 0)"));

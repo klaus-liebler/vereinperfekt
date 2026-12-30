@@ -62,7 +62,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Beitragsrechner im Online-Antrag (UC-310).
 - ✅ 30.12.2026 Barkassen je Abteilung mit eigener Kassenführung, Übergabe mit Gegenzeichnung (FA-308), Beleg beim Buchen fotografieren.
 - ✅ 30.12.2026 Verzicht auf Übungsleitervergütung als Aufwandsspende (FA-1908; steuerliche Prüfung siehe C).
-- Spenden: Sachspenden (FA-2103); Hinweis, wenn ein bestätigter Beitrag später zurückgeht; alle Bestätigungen eines Jahres auf einmal; Unterschrift als Bild.
+- ✅ 30.12.2026 Spenden: Sachspenden (FA-2103), Hinweis auf zurückgegangene Beiträge (FA-2108), alle Bestätigungen eines Jahres auf einmal (FA-2109), Unterschrift als Bild (FA-2104).
 
 **Paket 4 – Training, Räume und Arbeitseinsätze**
 
@@ -171,7 +171,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 Alles ⚑.
 
 - Buchhaltung: Kategorien und Jahresübersicht (Durchlaufende Posten, Kleinunternehmer, Umsatzsteuer, Freigrenzen); Aufbewahrung und Verfahrensdokumentation nach GoBD; TSE und Belegpflicht.
-- Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster, Aufbewahrung des Doppels, Löschen alter Spenderdaten (FA-2107), Wert von Sachspenden.
+- Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster, Aufbewahrung des Doppels, Löschen alter Spenderdaten (FA-2107); Sachspenden: Muster, Wertermittlung, keine Buchung; eingesetzte Unterschrift und Anzeige beim Finanzamt (R 10b.1 EStR); Beitragsrückzahlung nach der Bestätigung (FA-2108).
 - Verzicht auf Auslagen oder Vergütung als Aufwandsspende: Frist ab Kauf bzw. ab Ende des Abrechnungsmonats, Anrechnung auf den Freibetrag im Jahr des Verzichts, Angabe „Verzicht auf Erstattung von Aufwendungen“ auch bei Vergütung, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung.
 - Steuerlicher Bereich von Startgeldern (Läufe und Turniere), Ersatzbetrag der Pflichtstunden (gebucht im ideellen Bereich, nicht in Zuwendungsbestätigungen), Beitrag je Termin.
 - Gebühren von Zahlungsanbieter und Kartengerät: steuerlicher Bereich; Zahlung vor und Auszahlung nach dem Jahreswechsel (heute zählt der Tag der Zahlung, FA-322).

@@ -45,6 +45,11 @@ public class Gemeinnuetzigkeit : BitemporaleVersion
     /// <summary>Seit wann der Anspruch gilt; für frühere Auslagen geht kein Verzicht.</summary>
     public DateOnly? ErstattungSeit { get; set; }
 
+    /// <summary>
+    /// Seit wann dem Finanzamt angezeigt ist, dass Bestätigungen maschinell mit eingesetzter Unterschrift entstehen (R 10b.1 Abs. 4 EStR ⚑ prüfen). Leer = es wird von Hand unterschrieben.
+    /// </summary>
+    public DateOnly? MaschinellSeit { get; set; }
+
     /// <summary>Letzter Tag, an dem mit diesem Bescheid bestätigt werden darf.</summary>
     public DateOnly BestaetigenBis => BescheidVom.AddYears(Bescheid == Bescheidart.Freistellung ? 5 : 3);
 }
@@ -84,11 +89,70 @@ public class Spende : BeendbarerArbeitsdatensatz
     public bool NennungErlaubt { get; set; }
 }
 
-/// <summary>Dank für eine Spende, höchstens einer. Mit Mail steht der Text im Postausgang, sonst wurde ein Brief gedruckt.</summary>
+/// <summary>Woher ein gespendeter Gegenstand kommt; davon hängt ab, wie er bewertet wird. ⚑ prüfen.</summary>
+public enum Sachherkunft
+{
+    [Description("aus dem Privatvermögen")]
+    Privatvermoegen,
+    [Description("aus dem Betriebsvermögen")]
+    Betriebsvermoegen,
+    [Description("trotz Nachfrage keine Angabe")]
+    KeineAngabe,
+}
+
+/// <summary>
+/// Gespendeter Gegenstand (FA-2103). Es fließt kein Geld, deshalb gibt es keine Buchung; Unterlagen zum Wert liegen als <see cref="Buchungsbeleg"/> dabei.
+/// Beendet = irrtümlich erfasst.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Sachspende : BeendbarerArbeitsdatensatz
+{
+    public DateOnly Tag { get; set; }
+
+    public Guid? SpenderPersonId { get; set; }
+
+    public Guid? OrganisationId { get; set; }
+
+    /// <summary>Genaue Bezeichnung, z. B. „Tischtennisplatte Modell X“.</summary>
+    public string Bezeichnung { get; set; } = string.Empty;
+
+    /// <summary>Alter, Zustand, früherer Kaufpreis; muss in der Bestätigung stehen.</summary>
+    public string Zustand { get; set; } = string.Empty;
+
+    public long WertCent { get; set; }
+
+    /// <summary>Wie der Wert ermittelt ist, z. B. „Rechnung vom 02.03.2025 abzüglich Nutzung“.</summary>
+    public string Wertermittlung { get; set; } = string.Empty;
+
+    public Sachherkunft Herkunft { get; set; }
+
+    /// <summary>Wunsch der Spenderin oder des Spenders.</summary>
+    public string? Zweck { get; set; }
+
+    /// <summary>Einwilligung, öffentlich genannt zu werden (FA-2107); widerruflich.</summary>
+    public bool NennungErlaubt { get; set; }
+}
+
+/// <summary>Eigene Unterschrift als Bild für Dankesbriefe und Bestätigungen (FA-2104), je Person höchstens eine. Beendet = zurückgezogen; das Bild ist dann geleert.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+[Schutzstufe(Schutzstufe.Sensibel)]
+public class Unterschriftsbild : BeendbarerArbeitsdatensatz
+{
+    public const int HoechstensBytes = 512 * 1024;
+
+    public Guid PersonId { get; set; }
+
+    /// <summary>PNG.</summary>
+    public byte[] Bild { get; set; } = [];
+}
+
+/// <summary>Dank für eine Spende oder Sachspende, höchstens einer. Mit Mail steht der Text im Postausgang, sonst wurde ein Brief gedruckt.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Spendendank : Ereignissatz
 {
-    public Guid SpendeId { get; set; }
+    public Guid? SpendeId { get; set; }
+
+    public Guid? SachspendeId { get; set; }
 
     public Guid? PostausgangseintragId { get; set; }
 }
@@ -108,7 +172,7 @@ public class Zuwendungsbestaetigung : BeendbarerArbeitsdatensatz
     public byte[] Inhalt { get; set; } = [];
 }
 
-/// <summary>Bestätigte Zuwendung: genau eine Spende oder eine Beitragszahlung.</summary>
+/// <summary>Bestätigte Zuwendung: genau eine Spende, Sachspende oder Beitragszahlung.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Bestaetigungsposition
 {
@@ -117,6 +181,8 @@ public class Bestaetigungsposition
     public Guid ZuwendungsbestaetigungId { get; set; }
 
     public Guid? SpendeId { get; set; }
+
+    public Guid? SachspendeId { get; set; }
 
     public Guid? ZahlungId { get; set; }
 }

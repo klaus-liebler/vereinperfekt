@@ -3,7 +3,8 @@ namespace VereinPerfekt.Application.Kern;
 /// <param name="Text">Darf Zeilenumbrüche enthalten.</param>
 /// <param name="Fett">Hervorgehoben.</param>
 /// <param name="Klein">Kleingedrucktes.</param>
-public sealed record Absatz(string Text, bool Fett = false, bool Klein = false);
+/// <param name="Bild">PNG über dem Text, z. B. eine Unterschrift.</param>
+public sealed record Absatz(string Text, bool Fett = false, bool Klein = false, byte[]? Bild = null);
 
 /// <param name="Kopf">Überschriften.</param>
 /// <param name="Zeilen">Je Zeile so viele Werte wie Überschriften.</param>
@@ -60,4 +61,7 @@ public interface IPdfErzeuger
 
     /// <summary>Hängt ein Blatt mit Unterschriften an eine unveränderte PDF-Datei; ihre Prüfsumme (SHA-256) steht mit auf dem Blatt.</summary>
     byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften);
+
+    /// <summary>Hängt fertige PDF-Dateien unverändert hintereinander, z. B. zum Drucken in einem Zug.</summary>
+    byte[] Zusammenfuegen(string titel, IReadOnlyList<byte[]> dateien);
 }

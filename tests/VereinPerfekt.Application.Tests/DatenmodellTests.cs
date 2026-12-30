@@ -41,7 +41,7 @@ public class DatenmodellTests
     }
 
     /// <summary>Dateien: ein unteilbarer Wert, keine Liste. Jede weitere Spalte hier einzeln nennen und begründen.</summary>
-    private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt", "Buchungsbeleg.Inhalt", "Zuwendungsbestaetigung.Inhalt", "Pruefbericht.Inhalt", "Versammlungsunterlage.Inhalt", "Versammlungsprotokoll.Inhalt", "Protokollunterschrift.Bild",
+    private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt", "Buchungsbeleg.Inhalt", "Zuwendungsbestaetigung.Inhalt", "Pruefbericht.Inhalt", "Versammlungsunterlage.Inhalt", "Versammlungsprotokoll.Inhalt", "Protokollunterschrift.Bild", "Unterschriftsbild.Bild",
         "Klang.Inhalt", "Bild.Inhalt", "Rechnung.Inhalt", "Dateiversion.Inhalt", "Meldevorlage.Inhalt",
         "Stimmurne.OeffentlicherSchluessel", "Stimmurne.GeheimerSchluessel", "Stimmvermerk.Verdeckt", "Stimmvermerk.Unterschrift", "Stimmnachweis.Nummer", "Stimmnachweis.Unterschrift"];   // Schlüssel und Unterschriften (WK-1121)
 

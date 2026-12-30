@@ -104,6 +104,98 @@ public class SpendenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await GrundcodeAsync(() => fremd.AnsichtAsync(2036, A))).ShouldBe("KEINE_KASSE");
     }
 
+    /// <summary>1×1 Pixel, gültiges PNG.</summary>
+    private static readonly byte[] Bild = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    [Fact]
+    public async Task Sachspende_mit_Nachweis_Dank_und_eigener_Bestaetigung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (dienst, _) = await DiensteAsync(db, "bernd.albers", 2039);
+        var (vorstand, _) = await DiensteAsync(db, "ute.hoffmann", 2039);
+        var angaben = new Spendenangaben(Bescheidart.Freistellung, "Steinfurt", "311/0000/0000", new(2039, 1, 2), "2035 bis 2037", "des Sports", false, "Platz 1", "48268", "Greven");
+        await dienst.AngabenAendernAsync(angaben, A);
+        var firma = await dienst.AnlegenAsync(new("Möbel Muster", null, null, "Ring 5", "48268", "Greven", null), A);
+        var platte = new Sachspendenangabe(new(2039, 5, 4), "Tischtennisplatte", "3 Jahre, gut", 25000, "Rechnung", Sachherkunft.Betriebsvermoegen, null, false);
+        (await GrundcodeAsync(() => vorstand.SachspendeErfassenAsync(firma, platte, [], A))).ShouldBe("NICHT_KASSENWART");
+        (await GrundcodeAsync(() => dienst.SachspendeErfassenAsync(firma, platte with { Wertermittlung = " " }, [], A))).ShouldBe("ANGABE_FEHLT");
+        (await GrundcodeAsync(() => dienst.SachspendeErfassenAsync(firma, platte with { Tag = new(2039, 7, 1) }, [], A))).ShouldBe("TAG_UNGUELTIG");
+        await dienst.SachspendeErfassenAsync(firma, platte, [], A);
+        async Task<Sachspendenzeile> ZeileAsync() => (await dienst.SachspendenAsync(2039, A)).ShouldHaveSingleItem();
+        var id = (await ZeileAsync()).Id;
+        (await ZeileAsync()).Bestaetigen.Grundcode.ShouldBe("NACHWEIS_FEHLT");
+        (await GrundcodeAsync(() => dienst.SachspendeBestaetigenAsync(id, A))).ShouldBe("NACHWEIS_FEHLT");
+        await dienst.SachbelegeAblegenAsync(id, [new("rechnung.png", Bild)], A);
+        await dienst.SachspendeAendernAsync(id, platte with { WertCent = 20000 }, A);
+        (await dienst.SachbelegAsync((await ZeileAsync()).Belege.Single().Id, A)).Dateiname.ShouldBe("rechnung.png");
+
+        // Dank nur als Brief, eigene Bestätigung; danach ist die Spende fest
+        (await GrundcodeAsync(() => dienst.SachspendeDankenAsync(id, A))).ShouldBe("KEINE_MAIL");
+        (await dienst.SachdankbriefAsync(id, A)).Length.ShouldBeGreaterThan(1000);
+        (await ZeileAsync()).Gedankt.ShouldBe(new(2039, 6, 30));
+        var (bestaetigung, _) = await dienst.SachspendeBestaetigenAsync(id, A);
+        (await GrundcodeAsync(() => dienst.SachspendeBestaetigenAsync(id, A))).ShouldBe("SCHON_BESTAETIGT");
+        (await GrundcodeAsync(() => dienst.SachspendeAendernAsync(id, platte, A))).ShouldBe("SCHON_BESTAETIGT");
+        (await GrundcodeAsync(() => dienst.SachspendeBeendenAsync(id, "doppelt", A))).ShouldBe("SCHON_BESTAETIGT");
+        (await dienst.AnsichtAsync(2039, A)).Bestaetigungen.ShouldHaveSingleItem().ShouldSatisfyAllConditions(b => b.BetragCent.ShouldBe(20000), b => b.Name.ShouldBe("Möbel Muster"));
+
+        // Unterschrift: auf der Bestätigung erst mit der Anzeige beim Finanzamt
+        (await GrundcodeAsync(() => vorstand.UnterschriftSetzenAsync(Bild, A))).ShouldBe("NICHT_KASSENWART");
+        (await GrundcodeAsync(() => dienst.UnterschriftSetzenAsync([1, 2, 3], A))).ShouldBe("BILD_UNGUELTIG");
+        await dienst.UnterschriftSetzenAsync(Bild, A);
+        await dienst.UnterschriftSetzenAsync(Bild, A);
+        await dienst.ZuruecknehmenAsync(bestaetigung, true, "Unterschrift", A);
+        (await dienst.SachspendeBestaetigenAsync(id, A)).Schritte.Meldung.ShouldContain("unterschreiben");
+        await dienst.ZuruecknehmenAsync((await dienst.AnsichtAsync(2039, A)).Bestaetigungen.Single(b => !b.Zurueckgenommen).Id, true, "Unterschrift", A);
+        await dienst.AngabenAendernAsync(angaben with { MaschinellSeit = new(2039, 2, 1) }, A);
+        var (mitBild, schritte) = await dienst.SachspendeBestaetigenAsync(id, A);
+        schritte.Meldung.ShouldContain("mit Ihrer Unterschrift");
+        (await GrundcodeAsync(() => dienst.SammeldateiAsync([bestaetigung], A))).ShouldBe("NICHTS_GEWAEHLT");   // zurückgenommen
+        Dateiformate.Erkennen(await dienst.SammeldateiAsync([mitBild], A)).ShouldBe(Dateiformat.Pdf);
+        await dienst.UnterschriftEntfernenAsync(A);
+        (await dienst.UnterschriftAsync(A)).ShouldBeNull();
+        (await db.Q<Unterschriftsbild>().Select(u => u.Bild.Length).ToListAsync(A)).ShouldAllBe(n => n == 0);
+        await dienst.AngabenAendernAsync(angaben, A);
+    }
+
+    [Fact]
+    public async Task Bestaetigter_Beitrag_geht_spaeter_zurueck()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (dienst, buch) = await DiensteAsync(db, "bernd.albers", 2041);
+        var person = await db.Q<Zugang>().Where(z => z.Kennung == "jonas.brinkmann").Select(z => z.PersonId).SingleAsync(A);
+        await buch.KasseAnlegenAsync("Rückläufer", A);
+        var kasse = (await buch.KassenAsync(A)).Single(k => k.Name == "Rückläufer").Id;
+        var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(null), TimeProvider.System);
+        var f = new Forderung { Nummer = 941001, ZahlerPersonId = person, Faellig = new(2040, 11, 1) };
+        f.Durch(vorgang);
+        db.Add(f);
+        async Task ZahlenAsync(long cent, DateOnly tag)
+        {
+            var z = new Zahlung { ForderungId = f.Id, Art = Zahlungsart.Bar, BarkasseId = kasse, BetragCent = cent, Buchungstag = tag };
+            z.Durch(vorgang);
+            db.Add(z);
+            await db.SaveChangesAsync(A);
+        }
+
+        await ZahlenAsync(10000, new(2040, 11, 5));
+        await dienst.AngabenAendernAsync(new(Bescheidart.Freistellung, "Steinfurt", "311/0000/0000", new(2041, 1, 2), "2037 bis 2039", "der Kultur", true, "Platz 1", "48268", "Greven"), A);
+        var (erste, _) = await dienst.BestaetigenAsync(2040, new(person, null), A);
+        async Task<Bestaetigungszeile> GueltigeAsync() => (await dienst.AnsichtAsync(2040, A)).Bestaetigungen.Single(b => !b.Zurueckgenommen);
+        (await GueltigeAsync()).ZuVielCent.ShouldBe(0);
+
+        await ZahlenAsync(-4000, new(2041, 1, 10));
+        (await GueltigeAsync()).ZuVielCent.ShouldBe(4000);
+        var wer = new FesteAusfuehrung(await db.Q<Zugang>().Where(z => z.Kennung == "bernd.albers").Select(z => z.PersonId).SingleAsync(A));
+        (await SpendenDienst.ZuTunAsync(db, wer, new(2041, 6, 30), A)).ShouldHaveSingleItem().Link.ShouldBe("finanzen/spenden?jahr=2040#bestaetigungen");
+        await dienst.ZuruecknehmenAsync(erste, true, "Beitrag erstattet", A);
+        await dienst.BestaetigenAsync(2040, new(person, null), A);
+        (await GueltigeAsync()).ShouldSatisfyAllConditions(b => b.BetragCent.ShouldBe(6000), b => b.ZuVielCent.ShouldBe(0));
+        (await dienst.AnsichtAsync(2041, A)).ShouldSatisfyAllConditions(x => x.Offen.ShouldBeEmpty(), x => x.Bestaetigungen.ShouldBeEmpty());
+    }
+
     [Fact]
     public async Task Beitraege_nur_wenn_abziehbar()
     {

@@ -206,6 +206,19 @@ const szenen = {
     const g = await seite(null); await geh(g, 'meldung/SVAUENTAL-DEMO'); await g.locator('section.flaeche', { hasText: 'Startgeld RE' }).screenshot({ path: `${ordner}/turniermeldung-startgeld-handy.png` }); bilder++;
   },
 
+  async spenden() {
+    const b = await seite('bernd.albers', PC); await geh(b, 'finanzen/spenden/sach'); await foto(b, 'sachspenden');
+    const h = await seite('bernd.albers'); await geh(h, 'finanzen/spenden/sach'); await knopf(h, '+ Sachspende'); await dialog(h).getByLabel('Wer hat gespendet?').fill('elektro'); await dialog(h).getByRole('button', { name: 'Suchen' }).click();
+    await dialog(h).getByRole('button', { name: /wählen$/ }).first().click(); await ruhe(h, 500); await foto(h, 'sachspende-erfassen-handy', { fenster: true });
+    await geh(h, 'finanzen/spenden/angaben'); await h.getByRole('heading', { name: 'Meine Unterschrift' }).scrollIntoViewIfNeeded(); await knopf(h, 'Unterschreiben'); await dialog(h).getByRole('button', { name: 'Namen einsetzen' }).click(); await ruhe(h, 400); await foto(h, 'spenden-unterschrift-handy', { fenster: true });
+    await geh(b, 'finanzen/spenden'); await foto(b, 'spenden');
+    const l = await seite('lena.kemper'); await geh(l, 'abrechnung'); await foto(l, 'abrechnung-verzichten-handy');
+    l.once('dialog', d => d.accept()); await knopf(l, /spenden$/); await ruhe(l, 500);
+    const ja = l.locator('dialog[open]').getByRole('button').filter({ hasNotText: /Abbrechen|Nein|×/ }); if (await ja.count()) { await ja.last().click(); }
+    await ruhe(l, 1000); await foto(l, 'abrechnung-verzichtet-handy');
+    const u = await seite('ute.hoffmann'); await geh(u, 'abrechnung/freigabe'); await foto(u, 'abrechnung-freigabe-verzicht-handy');
+  },
+
   async sponsoren() {
     const u = await seite('ute.hoffmann');
     await geh(u, 'sponsoren'); await foto(u, 'sponsoren-liste-handy');

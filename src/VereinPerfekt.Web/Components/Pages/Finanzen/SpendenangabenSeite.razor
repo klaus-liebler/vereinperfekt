@@ -6,8 +6,8 @@
 @inject SpendenDienst Dienst
 
 @* Bescheid des Finanzamts, Anschrift des Vereins, Text des Dankesbriefs (FA-2102, FA-2104). *@
-<PageTitle>Gemeinnützigkeit und Dankesbrief – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Gemeinnützigkeit und Dankesbrief" Zurueck="finanzen/spenden" ZurueckText="Spenden" />
+<PageTitle>Gemeinnützigkeit, Dankesbrief, Unterschrift – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Gemeinnützigkeit, Dankesbrief, Unterschrift" Zurueck="finanzen/spenden" ZurueckText="Spenden" />
 <NaechsteSchritteAnzeige Schritte="schritte" />
 <FehlerHinweis Fehler="fehler" />
 @if (fuehren is not null)
@@ -37,6 +37,9 @@
         <p class="fussnote">Mitglieder können statt der Erstattung einer Auslage oder der Auszahlung ihrer Vergütung spenden, wenn sie den Anspruch schon vor der Ausgabe hatten: durch Satzung, Vertrag oder einen Beschluss, den die Satzung erlaubt. Der Verein muss das Geld auch wirklich zahlen können. Leer lassen, wenn das nicht angeboten wird. ⚑ Bitte mit der Steuerberatung prüfen.</p>
         <label>Anspruch laut, z. B. „§ 12 Abs. 3 der Satzung“ <input maxlength="200" @bind="laut" /></label>
         <label>Gilt seit <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="seit" /></label>
+        <h2>Unterschrift auf Bestätigungen</h2>
+        <p class="fussnote">⚑ Ohne eigenhändige Unterschrift geht es nur, wenn der Verein dem Finanzamt vorher angezeigt hat, dass er Bestätigungen maschinell erstellt. Leer lassen, dann wird von Hand unterschrieben.</p>
+        <label>Dem Finanzamt angezeigt am <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="maschinell" /></label>
         <h2>Anschrift des Vereins</h2>
         <label>Straße und Hausnummer <input maxlength="100" required @bind="strasse" /></label>
         <label>Postleitzahl <input maxlength="10" required @bind="plz" /></label>
@@ -50,6 +53,19 @@
         <p class="fussnote">Platzhalter: @string.Join(", ", SpendenDienst.Platzhalter.Select(p => "{" + p + "}"))</p>
         <BegruendeterButton Typ="submit" Freigabe="fuehren">Brief speichern</BegruendeterButton>
     </form>
+    @if (fuehren.Erlaubt)
+    {
+        <section class="formular">
+            <h2>Meine Unterschrift</h2>
+            <p>@(unterschrieben ? "Ihre Unterschrift ist hinterlegt." : "Noch nicht hinterlegt.") Sie steht auf Dankesbriefen und Bestätigungen, die Sie selbst erstellen; auf Bestätigungen nur mit der Anzeige beim Finanzamt.</p>
+            <div class="knopfreihe">
+                <Dialogfenster Knopf="@(unterschrieben ? "Neu unterschreiben" : "Unterschreiben")" Titel="Unterschrift hinterlegen" Klasse="leise">
+                    <Unterschriftfeld Name="@ich" Abgeben="b => AusfuehrenAsync(() => Dienst.UnterschriftSetzenAsync(b))" />
+                </Dialogfenster>
+                @if (unterschrieben) { <button type="button" class="leise" data-coreperfect-rueckfrage="Die hinterlegte Unterschrift löschen?" @onclick="() => AusfuehrenAsync(() => Dienst.UnterschriftEntfernenAsync())">Entfernen</button> }
+            </div>
+        </section>
+    }
 }
 
 @code {
@@ -62,7 +78,9 @@
     private string finanzamt = string.Empty, steuernummer = string.Empty, zwecke = string.Empty, strasse = string.Empty, plz = string.Empty, ort = string.Empty;
     private string betreff = string.Empty, text = string.Empty;
     private string? zeitraum, laut;
-    private DateOnly? seit;
+    private DateOnly? seit, maschinell;
+    private bool unterschrieben;
+    private string ich = string.Empty;
 
     protected override Task OnInitializedAsync()
     {
@@ -70,17 +88,19 @@
         return AusfuehrenAsync(null);
     }
 
-    private Task<NaechsteSchritte> AngabenAsync() => Dienst.AngabenAendernAsync(new(bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort, laut, seit));
+    private Task<NaechsteSchritte> AngabenAsync() => Dienst.AngabenAendernAsync(new(bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort, laut, seit, maschinell));
 
     private async Task LadenAsync()
     {
         if (await Dienst.AngabenAsync() is { } a)
         {
-            (bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort, laut, seit) = a;
+            (bescheid, finanzamt, steuernummer, vom, zeitraum, zwecke, beitraege, strasse, plz, ort, laut, seit, maschinell) = a;
         }
 
         (betreff, text) = await Dienst.DankvorlageAsync();
         fuehren = await Dienst.DarfFuehrenAsync();
+        ich = await Dienst.EigenerNameAsync();
+        unterschrieben = await Dienst.UnterschriftAsync() is not null;
     }
 
     private async Task AusfuehrenAsync(Func<Task<NaechsteSchritte>>? aktion)
@@ -96,5 +116,7 @@
         {
             fehler = f;
         }
+
+        StateHasChanged();   // das Unterschriftfeld ruft ohne EventCallback zurück
     }
 }

@@ -491,9 +491,10 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
         var faellig = await db.Q<Forderung>().Where(f => f.ZahlerPersonId != null && ids.Contains(f.ZahlerPersonId.Value)).Select(f => (DateOnly?)f.Faellig).MaxAsync(abbruch);
         var posten = await (from p in db.Q<Forderungsposition>() join f in db.Q<Forderung>() on p.ForderungId equals f.Id where p.PersonId != null && ids.Contains(p.PersonId.Value) select (DateOnly?)f.Faellig).MaxAsync(abbruch);
         var spende = await (from s in db.Q<Spende>() join b in db.Q<Buchung>() on s.BuchungId equals b.Id where s.SpenderPersonId != null && ids.Contains(s.SpenderPersonId.Value) select (DateOnly?)b.Tag).MaxAsync(abbruch);
+        var sachspende = await db.Q<Sachspende>().Where(s => s.SpenderPersonId != null && ids.Contains(s.SpenderPersonId.Value)).Select(s => (DateOnly?)s.Tag).MaxAsync(abbruch);
         var abrechnung = await db.Q<Verguetungsabrechnung>().Where(v => ids.Contains(v.PersonId)).Select(v => (DateOnly?)v.Monat).MaxAsync(abbruch);
         var auslage = await db.Q<Auslage>().Where(a => ids.Contains(a.PersonId)).Select(a => (DateOnly?)a.Tag).MaxAsync(abbruch);
-        if (new[] { faellig, posten, spende, abrechnung, auslage }.Max() is { } letzte && new DateOnly(letzte.Year + SteuerlicheJahre + 1, 1, 1) is var ab && ab > heute)
+        if (new[] { faellig, posten, spende, sachspende, abrechnung, auslage }.Max() is { } letzte && new DateOnly(letzte.Year + SteuerlicheJahre + 1, 1, 1) is var ab && ab > heute)
         {
             return (Freigabe.Nein("STEUERLICHE_AUFBEWAHRUNG", $"Buchführung und Belege müssen bis {ab.AddDays(-1):dd.MM.yyyy} bleiben (§ 147 AO, ⚑ prüfen)."), ab);
         }

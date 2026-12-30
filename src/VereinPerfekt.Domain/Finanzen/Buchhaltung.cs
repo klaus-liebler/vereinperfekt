@@ -76,7 +76,7 @@ public class Buchung : Ereignissatz
     public Guid? StornierteBuchungId { get; set; }
 }
 
-/// <summary>Beleg zu einer Buchung oder einer Auslage, unveränderlich; ein besserer Scan kommt dazu. Der Beleg einer Auslage gehört über <see cref="Auslage.BuchungId"/> auch zu deren Buchung.</summary>
+/// <summary>Beleg zu einer Buchung, einer Auslage oder einer Sachspende, unveränderlich; ein besserer Scan kommt dazu. Der Beleg einer Auslage gehört über <see cref="Auslage.BuchungId"/> auch zu deren Buchung.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 [Schutzstufe(Schutzstufe.Sensibel)]
 public class Buchungsbeleg : Ereignissatz
@@ -86,6 +86,8 @@ public class Buchungsbeleg : Ereignissatz
     public Guid? BuchungId { get; set; }
 
     public Guid? AuslageId { get; set; }
+
+    public Guid? SachspendeId { get; set; }
 
     public string Dateiname { get; set; } = string.Empty;
 

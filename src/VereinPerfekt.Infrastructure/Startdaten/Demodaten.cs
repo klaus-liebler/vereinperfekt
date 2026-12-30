@@ -944,6 +944,17 @@ public static partial class Demodaten
             }
         }
 
+        // Sachspende mit Nachweis, noch ohne Dank und Bestätigung
+        var gespendet = V(db, "Sachspende erfasst", Zeitpunkt(tag.AddDays(-6)), bernd);
+        var sache = Neu(new Sachspende
+        {
+            Tag = tag.AddDays(-7), OrganisationId = elektro.Id, Bezeichnung = "Lautsprecher mit Funkmikrofon", Zustand = "2 Jahre alt, sehr gut erhalten, neu 480 €", WertCent = 26000,
+            Wertermittlung = "Rechnung und Preise gebrauchter Geräte", Herkunft = Sachherkunft.Betriebsvermoegen, Zweck = "Training in der Halle",
+        }, gespendet);
+        var rechnung = new Buchungsbeleg { SachspendeId = sache.Id, Dateiname = "rechnung.png", Format = Dateiformat.Png, Inhalt = Musterbeleg };
+        rechnung.Durch(gespendet);
+        db.AddRange(sache, rechnung);
+
         var abteilungskasse = db.Set<Barkasse>().Local.Single(k => k.EinheitId != null);
         var fuehrung = db.Set<Funktion>().Local.Single(f => f.Rolle == Rolle.Kassenfuehrung).PersonId;
         foreach (var (kategorie, cent, text, vorTagen, i) in new[] { ("Speisen und Getränke", 8450, "Kuchenverkauf beim Spieletag", 21, 6), ("Wareneinkauf", -1890, "Kaffee und Becher", 20, 7) })

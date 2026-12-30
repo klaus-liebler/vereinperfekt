@@ -23,11 +23,13 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | --- | --- | --- | --- |
 | FA-2101 | ⏳ Spender als Person/Organisation (auch ohne Mitgliedschaft), Spenden mit Art (Geld, Sach, Aufwand), Zweck, Sphäre (ideeller Bereich), Beleg | Muss | 1 |
 | FA-2102 | ⏳ Zuwendungsbestätigungen nach amtlichem Muster ⚑ mit Freistellungsbescheid-Daten (Finanzamt, Datum, Zwecke) aus den Vereinsangaben; Hinweis bei abgelaufenem Bescheid; fortlaufende Nummer, Doppelausstellung gesperrt, Kopie im Archiv (Aufbewahrungsfrist ⚑) | Muss | 1 |
-| FA-2103 | ◐ (Aufwandsspenden aus Auslagen 23.12.2026, Sachspenden offen) Sachspenden mit Wertermittlung und Nachweis, Aufwandsspenden nur bei vorher vereinbartem Erstattungsanspruch ⚑ | Muss | 2 |
+| FA-2103 | ✅ (Aufwandsspenden 23.12.2026, Sachspenden 30.12.2026) Sachspenden mit Wertermittlung und Nachweis, Aufwandsspenden nur bei vorher vereinbartem Erstattungsanspruch ⚑ | Muss | 2 |
 | FA-2104 | ⏳ Dankesbrief-Vorlagen mit Platzhaltern, Briefkopf aus den Vereinsangaben, Unterschrift als Bild oder Signatur, Versand über Postausgang | Muss | 1 |
 | FA-2105 | ⏳ Mitgliedsbeiträge in Sammelbestätigung nur, wo steuerlich zulässig (je nach Zweck, z. B. nicht bei Sport ⚑ § 10b EStG) – Regel im Vereinsprofil | Muss | 1 |
 | FA-2106 | Elektronische Übermittlung von Zuwendungsbestätigungen an die Finanzverwaltung (ZEBRA/DIVA ⚑ Stand prüfen) als späterer Adapter | Kann | 3 |
 | FA-2107 | ⏳ Spenden-Einwilligungen (öffentliche Nennung, Kontakt) und Löschung nach Fristen | Muss | 1 |
+| FA-2108 | **Bestätigter Beitrag geht zurück** (30.12.2026) ✅ ⚑ prüfen: Wird ein Beitrag nach der Bestätigung zurückgebucht oder erstattet, steht die Bestätigung mit dem zu hohen Betrag in der Liste und auf „Heute“ der Kasse. Nach dem Zurücknehmen zieht die neue Bestätigung für dasselbe Jahr die Rückzahlung ab, auch wenn sie erst später kam | Muss | 1 |
+| FA-2109 | **Alle Bestätigungen eines Jahres auf einmal** (30.12.2026) ✅: offene anhaken und ausstellen, ausgestellte anhaken und in einer Datei drucken; wer keine Anschrift hat, bleibt mit Grund stehen | Muss | 1 |
 
 ## Regeln (umgesetzt 20.12.2026)
 
@@ -35,7 +37,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   einer Person oder Organisation zu; vorgeschlagen wird nach Konto oder genau gleichem Namen. Nichtmitglieder und Firmen lassen sich dort anlegen.
 - **Dank:** einmal je Spende, per Mail über den Postausgang oder als gedruckter Brief. Den Text kann der Verein ändern (`/finanzen/spenden/angaben`).
 - **Zuwendungsbestätigung:** je Spender und Jahr über alles, was noch nicht bestätigt ist; ab zwei Zuwendungen als Sammelbestätigung mit Anlage. Fortlaufende
-  Nummer, das Doppel bleibt unverändert im Archiv. Unterschrieben wird von Hand.
+  Nummer, das Doppel bleibt unverändert im Archiv. Unterschrieben wird
+  von Hand, außer der Verein hat dem Finanzamt das maschinelle Verfahren angezeigt und das Datum eingetragen; dann steht die hinterlegte Unterschrift der ausstellenden Person darauf (⚑ R 10b.1 Abs. 4 EStR).
 - **Nichts doppelt:** Eine bestätigte Spende lässt sich weder lösen noch stornieren, bevor die Bestätigung zurückgenommen ist. Dafür muss das Original zurück
   oder nie verschickt worden sein.
 - **Frist:** Ein Freistellungsbescheid gilt dafür fünf Jahre, eine Feststellung nach § 60a AO drei Jahre, taggenau ab Datum (§ 63 Abs. 5 AO). Danach sperrt das System.
@@ -44,7 +47,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Parteien:** gesperrt, für sie gilt ein anderes Muster (§ 34g EStG ⚑).
 - ⚑ **Vor dem ersten Einsatz:** Wortlaut mit dem amtlichen Muster des Bundesfinanzministeriums vergleichen. Das Muster war am 20.12.2026 nicht abrufbar; die
   Oberfläche weist darauf hin.
-- Die Einwilligung zur öffentlichen Nennung steht an der Spende und ist widerruflich. Sachspenden (FA-2103) folgen später.
+- Die Einwilligung zur öffentlichen Nennung steht an der Spende und ist widerruflich. Dasselbe gilt für Sachspenden.
+- **Sachspenden** (`/finanzen/spenden/sach`, umgesetzt 30.12.2026): Bezeichnung, Alter und Zustand, Wert, Wertermittlung und Herkunft (Privat- oder Betriebsvermögen). Gebucht wird nichts, weil kein Geld
+  fließt ⚑. Ohne abgelegten Nachweis zum Wert gibt es keine Bestätigung; jede Sachspende hat ihre eigene nach dem Muster für Sachzuwendungen ⚑ und ist danach fest.
+- **Eigene Unterschrift** (FA-2104): Wer die Kasse führt, hinterlegt sie auf dem Bildschirm. Sie steht auf Dankesbriefen, die diese Person druckt. Beim Entfernen wird das Bild gelöscht.
 - **Aufwandsspende** (umgesetzt 23.12.2026, ⚑ mit der Steuerberatung prüfen): Verzicht auf die Erstattung einer Auslage (FA-309). Grundlage sind die Schreiben des
   Bundesfinanzministeriums vom 25.11.2014 und 24.08.2016: Der Anspruch muss vor der Ausgabe durch Satzung, Vertrag oder einen von der Satzung gedeckten Beschluss
   eingeräumt sein, ernst gemeint und vom Verein bezahlbar; der Verzicht muss zeitnah sein, bei einmaligen Ansprüchen innerhalb von drei Monaten nach Fälligkeit. Das System

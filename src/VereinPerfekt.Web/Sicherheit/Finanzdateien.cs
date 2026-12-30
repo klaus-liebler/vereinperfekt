@@ -55,6 +55,21 @@ public static class Finanzdateien
                 var (name, inhalt) = await dienst.DateiAsync(id, kontext.RequestAborted);
                 return Results.File(inhalt, "application/pdf", name);
             })).RequireAuthorization();
+        app.MapPost("/finanzen/zuwendungen", (SpendenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Zuwendungsbestätigungen (Sammeldruck)", async () =>
+            {
+                var ids = (await kontext.Request.ReadFormAsync(kontext.RequestAborted))["id"].Select(x => Guid.TryParse(x, out var id) ? id : Guid.Empty).ToHashSet();
+                return Results.File(await dienst.SammeldateiAsync(ids, kontext.RequestAborted), "application/pdf", "zuwendungsbestaetigungen.pdf");
+            })).RequireAuthorization();
+        app.MapPost("/finanzen/spenden/sachbeleg/{id:guid}", (Guid id, SpendenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Nachweis zu einer Sachspende", async () =>
+            {
+                var beleg = await dienst.SachbelegAsync(id, kontext.RequestAborted);
+                return Results.File(beleg.Inhalt, Anzeige.Text(beleg.Format));
+            })).RequireAuthorization();
+        app.MapPost("/finanzen/spenden/sach/{id:guid}/dankbrief", (Guid id, SpendenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
+            TeilhabeDateien.AntwortenAsync(schutz, kontext, "Dankesbrief an Spender", async () =>
+                Results.File(await dienst.SachdankbriefAsync(id, kontext.RequestAborted), "application/pdf", "dankesbrief.pdf"))).RequireAuthorization();
         app.MapPost("/finanzen/spenden/{id:guid}/dankbrief", (Guid id, SpendenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, "Dankesbrief an Spender", async () =>
                 Results.File(await dienst.DankbriefAsync(id, kontext.RequestAborted), "application/pdf", "dankesbrief.pdf"))).RequireAuthorization();

@@ -1,0 +1,53 @@
+@using VereinPerfekt.Application.Finanzen
+@inject SpendenDienst Dienst
+
+@* Spenderin, Spender oder Firma suchen oder neu anlegen, für Geld- und Sachspenden. Die Seite führt aus und zeigt Fehler. *@
+<form class="filter" @onsubmit="() => Tun(SuchenAsync)" @onsubmit:preventDefault>
+    <label>Wer hat gespendet? <input maxlength="80" placeholder="Name oder Firma" @bind="suche" /></label>
+    <button type="submit" class="leise">Suchen</button>
+</form>
+@if (treffer is not null)
+{
+    @if (treffer.Count == 0) { <p role="status">Niemand gefunden. Bitte neu anlegen.</p> }
+    <ul class="fundliste kompakt">@foreach (var t in treffer) { <li @key="t"><button type="button" class="leise" @onclick="() => Tun(() => Gewaehlt(t))">@t.Name@(t.Ort is { } o ? $", {o}" : "") @Knopf</button></li> }</ul>
+}
+@if (!neu) { <p><button type="button" class="leise" @onclick="() => neu = true">+ Neu anlegen</button></p> }
+else
+{
+    <form class="formular" @onsubmit="() => Tun(AnlegenAsync)" @onsubmit:preventDefault>
+        <label class="auswahl"><input type="checkbox" @bind="istFirma" /> Firma oder Organisation</label>
+        @if (istFirma) { <label>Name <input maxlength="200" required @bind="firma" /></label> }
+        else
+        {
+            <label>Vorname <input maxlength="100" required @bind="vorname" /></label>
+            <label>Nachname <input maxlength="100" required @bind="nachname" /></label>
+            <label>Mail, falls bekannt <input type="email" maxlength="200" @bind="mail" /></label>
+        }
+        <label>Straße und Hausnummer <input maxlength="100" required @bind="strasse" /></label>
+        <label>Postleitzahl <input maxlength="10" required @bind="plz" /></label>
+        <label>Ort <input maxlength="100" required @bind="ort" /></label>
+        <button type="submit" class="knopf">Anlegen und @Knopf</button>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<Spendertreffer>? treffer;
+    private bool istFirma, neu;
+    private string suche = string.Empty, strasse = string.Empty, plz = string.Empty, ort = string.Empty;
+    private string? firma, vorname, nachname, mail;
+
+    /// <summary>Führt etwas aus und zeigt dabei Fehler auf der Seite.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task>, Task> Tun { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Func<Spendertreffer, Task> Gewaehlt { get; set; } = default!;
+
+    [Parameter] public string Knopf { get; set; } = "zuordnen";
+
+    private async Task SuchenAsync() => treffer = await Dienst.SuchenAsync(suche);
+
+    private async Task AnlegenAsync()
+    {
+        var spender = await Dienst.AnlegenAsync(new(istFirma ? firma : null, vorname, nachname, strasse, plz, ort, mail));
+        await Gewaehlt(new(spender, istFirma ? firma!.Trim() : $"{nachname!.Trim()}, {vorname!.Trim()}", ort.Trim()));
+    }
+}

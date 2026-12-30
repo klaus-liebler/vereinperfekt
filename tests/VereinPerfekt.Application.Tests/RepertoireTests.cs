@@ -580,6 +580,8 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private sealed class Merker : IPdfErzeuger
     {
+        public byte[] Zusammenfuegen(string titel, IReadOnlyList<byte[]> dateien) => throw new NotSupportedException();
+
         public byte[] MitUnterschriften(byte[] pdf, string titel, IReadOnlyList<Unterschriftszeile> unterschriften) => throw new NotSupportedException();
 
         public Programmheft? Heft { get; private set; }

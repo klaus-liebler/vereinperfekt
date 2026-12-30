@@ -136,6 +136,8 @@ public static class Personendaten
         new("Bestellung", "PersonId", "Bestellungen", Umgang.Schwaerzen, Geschwaerzt: ["Name", "Mail", "Telefon"]),
         new("Artikelposten", "FuerPersonId", "Bestellte Artikel", Umgang.Schwaerzen, Geschwaerzt: ["Aufdruck"]),
         new("Spende", "SpenderPersonId", "Spenden", Umgang.Behalten),
+        new("Sachspende", "SpenderPersonId", "Sachspenden", Umgang.Behalten),
+        new("Unterschriftsbild", "PersonId", "Unterschrift für Briefe", Umgang.Loeschen),
         new("Freibetragserklaerung", "PersonId", "Erklärungen zum Freibetrag", Umgang.Behalten),
         new("Verguetungsvereinbarung", "PersonId", "Vergütungsvereinbarungen", Umgang.Behalten),
         new("Verguetungsabrechnung", "PersonId", "Abrechnungen", Umgang.Behalten),

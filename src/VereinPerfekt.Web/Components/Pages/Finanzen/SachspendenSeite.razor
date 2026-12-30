@@ -1,0 +1,149 @@
+@page "/finanzen/spenden/sach"
+@rendermode InteractiveServer
+@attribute [Authorize]
+@inherits Aktionsseite
+@using CorePerfect.Auslagen
+@using CorePerfect.Oberflaeche.Components.Auslagen
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject SpendenDienst Dienst
+@inject NavigationManager Navigation
+
+@* Gespendete Gegenstände mit Wertermittlung, Nachweis, Dank und eigener Bestätigung (FA-2103). *@
+<PageTitle>Sachspenden – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Sachspenden" Zurueck="finanzen/spenden" ZurueckText="Spenden" Unterzeile="Gespendete Gegenstände; Geld wird dabei nicht gebucht">
+    @if (darfFuehren) { <button type="button" class="knopf" @onclick="() => Oeffnen(null)">+ Sachspende</button> }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (zeilen is not null)
+{
+    <Datentabelle Bezeichnung="@($"Sachspenden {jahr}")" Zeilen="zeilen" Schluessel="s => s.Id" Kennung="t" Ausgabename="@($"Sachspenden {jahr}")" Leer="In diesem Jahr ist noch keine Sachspende erfasst." Platzhalter="Name oder Gegenstand">
+        <Filterzusatz><label>Jahr <input type="number" min="2000" max="2200" class="schmal" @bind="jahr" @bind:after="JahrWechseln" /></label></Filterzusatz>
+        <Spalten>
+            <Spalte Titel="Gegenstand" Wert="s => s.Angabe.Bezeichnung" Haupt />
+            <Spalte Titel="Spender" Wert="s => s.Name" Vertraulich />
+            <Spalte Titel="Tag" Wert="s => s.Angabe.Tag" Filterwert="@(s => s.Angabe.Tag.ToString("MM/yyyy"))" />
+            <Spalte Titel="Wert" Wert="s => s.Angabe.WertCent / 100m" Text="s => Geld.Text(s.Angabe.WertCent)" Zahl />
+            <Spalte Titel="Nachweis" Wert="s => s.Belege.Count" Filterbar="false" Context="s">@if (s.Belege.Count == 0) { <span class="status offen">fehlt</span> } else { <Belegverweise Belege="s.Belege" Adresse="@(id => $"finanzen/spenden/sachbeleg/{id}")" /> }</Spalte>
+            <Spalte Titel="Gedankt" Wert="s => s.Gedankt" Breit />
+            <Spalte Titel="Bestätigung" Wert="s => s.Bestaetigung" Text="@(s => s.Bestaetigung is { } n ? $"Z{n}" : "")" Filterbar="false" />
+            <Spalte Titel="Zustand" Wert="s => s.Angabe.Zustand" Breit Filterbar="false" />
+            <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="s">
+                @if (darfFuehren)
+                {
+                    <Aktionsmenue Beschriftung="@($"Aktionen für {s.Angabe.Bezeichnung}")">
+                        @if (s.Bestaetigung is null)
+                        {
+                            <BegruendeterButton Freigabe="s.Bestaetigen" OnClick="() => AusfuehrenAsync(async () => (await Dienst.SachspendeBestaetigenAsync(s.Id)).Schritte)">Bestätigung ausstellen</BegruendeterButton>
+                            <button type="button" @onclick="() => Oeffnen(s)">Ändern</button>
+                        }
+                        <button type="button" @onclick="() => (nachweis, belege) = (s, [])">Nachweis ablegen</button>
+                        @if (s.Gedankt is null) { <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.SachspendeDankenAsync(s.Id))">Per Mail danken</button> }
+                        <form method="post" action="@($"finanzen/spenden/sach/{s.Id}/dankbrief")"><AntiforgeryToken /><button type="submit">Dankesbrief drucken</button></form>
+                        @if (s.Bestaetigung is null) { <button type="button" @onclick="() => (entfernen, grund) = (s, null)">Entfernen</button> }
+                    </Aktionsmenue>
+                }
+            </Spalte>
+        </Spalten>
+    </Datentabelle>
+}
+@if (offen)
+{
+    <Dialogfenster @key="@(aendern?.Id ?? Guid.Empty)" Titel="@(aendern is null ? "Sachspende erfassen" : "Sachspende ändern")" Offen Geschlossen="() => offen = false">
+        @if (spender is null)
+        {
+            <Spenderwahl Knopf="wählen" Tun="TunAsync" Gewaehlt="WaehlenAsync" />
+        }
+        else
+        {
+            <form class="formular" @onsubmit="SpeichernAsync" @onsubmit:preventDefault>
+                <p>Gespendet von <strong>@spender.Name</strong></p>
+                <label>Was genau? <input maxlength="200" required @bind="bezeichnung" placeholder="z. B. Tischtennisplatte mit Netz" /></label>
+                <label>Alter, Zustand, früherer Kaufpreis <textarea rows="2" maxlength="400" required @bind="zustand" placeholder="z. B. 3 Jahre alt, gut erhalten, neu 600 €"></textarea></label>
+                <label>Erhalten am <input type="date" required max="@Dienst.Heute.ToString("yyyy-MM-dd")" @bind="tag" /></label>
+                <label>Wert in Euro <input type="number" min="0.01" step="0.01" inputmode="decimal" class="schmal" required @bind="wert" /></label>
+                <label>Wie ist der Wert ermittelt? <input maxlength="400" required @bind="ermittlung" placeholder="z. B. Rechnung vom 02.03. und Preise gebrauchter Platten" /></label>
+                <label>Woher kommt der Gegenstand? <select @bind="herkunft">@foreach (var h in Enum.GetValues<Sachherkunft>()) { <option value="@h">@Anzeige.Text(h)</option> }</select></label>
+                @if (herkunft == Sachherkunft.Betriebsvermoegen) { <p class="fussnote">⚑ Bei Betriebsvermögen zählt der Wert, mit dem die Firma den Gegenstand entnommen hat, samt Umsatzsteuer darauf. Bitte bei der Firma erfragen.</p> }
+                <label>Zweck, falls gewünscht <input maxlength="200" @bind="zweck" /></label>
+                <label class="auswahl"><input type="checkbox" @bind="nennung" /> darf öffentlich genannt werden</label>
+                @if (aendern is null)
+                {
+                    <p>Nachweis zum Wert: Rechnung, Gutachten oder Fotos. Ohne ihn gibt es keine Bestätigung.</p>
+                    <Belegwahl @bind-Belege="belege" LiestGeaendert="l => liest = l" />
+                }
+                <button type="submit" class="knopf" disabled="@liest">Speichern</button>
+            </form>
+        }
+    </Dialogfenster>
+}
+@if (nachweis is { } nw)
+{
+    <Dialogfenster @key="nw.Id" Titel="@($"Nachweis zu {nw.Angabe.Bezeichnung}")" Offen Geschlossen="() => nachweis = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SachbelegeAblegenAsync(nw.Id, belege))" @onsubmit:preventDefault>
+            <Belegwahl @bind-Belege="belege" LiestGeaendert="l => liest = l" />
+            <button type="submit" class="knopf" disabled="@(liest || belege.Count == 0)">Ablegen</button>
+        </form>
+    </Dialogfenster>
+}
+@if (entfernen is { } en)
+{
+    <Dialogfenster @key="en.Id" Titel="@($"{en.Angabe.Bezeichnung} entfernen")" Offen Geschlossen="() => entfernen = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.SachspendeBeendenAsync(en.Id, grund))" @onsubmit:preventDefault>
+            <label>Grund <input maxlength="200" required @bind="grund" placeholder="z. B. doppelt erfasst" /></label>
+            <button type="submit">Entfernen</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private IReadOnlyList<Sachspendenzeile>? zeilen;
+    private IReadOnlyList<Belegdatei> belege = [];
+    private Sachspendenzeile? aendern, nachweis, entfernen;
+    private Spendertreffer? spender;
+    private bool darfFuehren, offen, nennung, liest;
+    private int jahr;
+    private DateOnly tag;
+    private decimal? wert;
+    private Sachherkunft herkunft;
+    private string bezeichnung = string.Empty, zustand = string.Empty, ermittlung = string.Empty;
+    private string? zweck, grund;
+
+    [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
+
+    protected override async Task LadenAsync()
+    {
+        jahr = Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200);
+        zeilen = await Dienst.SachspendenAsync(jahr);
+        darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+    }
+
+    private void JahrWechseln() => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/spenden/sach", ("jahr", $"{jahr}")));
+
+    private void Oeffnen(Sachspendenzeile? s)
+    {
+        (offen, aendern, belege, liest) = (true, s, [], false);
+        spender = s is null ? null : new(s.Spender, s.Name, null);
+        var a = s?.Angabe ?? new(Dienst.Heute, "", "", 0, "", Sachherkunft.Privatvermoegen, null, false);
+        (tag, bezeichnung, zustand, wert, ermittlung, herkunft, zweck, nennung) = (a.Tag, a.Bezeichnung, a.Zustand, a.WertCent == 0 ? null : a.WertCent / 100m, a.Wertermittlung, a.Herkunft, a.Zweck, a.NennungErlaubt);
+    }
+
+    private Task WaehlenAsync(Spendertreffer t)
+    {
+        spender = t;
+        return Task.CompletedTask;
+    }
+
+    private Task TunAsync(Func<Task> aktion) => AusfuehrenAsync(async () =>
+    {
+        await aktion();
+        return null!;
+    });
+
+    private Task SpeichernAsync()
+    {
+        var angabe = new Sachspendenangabe(tag, bezeichnung, zustand, Cent(wert ?? 0), ermittlung, herkunft, zweck, nennung);
+        return AusfuehrenAsync(() => aendern is { } s ? Dienst.SachspendeAendernAsync(s.Id, angabe) : Dienst.SachspendeErfassenAsync(spender!.Spender, angabe, belege));
+    }
+}
