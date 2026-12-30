@@ -44,6 +44,35 @@ public class DuplizierTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         new(id, punkt, Veranstaltungsebene.Organisation, text, tage, fest, rolle, person);
 
     [Fact]
+    public async Task Vergleich_mit_dem_letzten_Mal_zeigt_jeder_Rolle_nur_ihre_Zahlen()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var fest = await db.Q<Veranstaltung>().SingleAsync(v => v.Name == "Sommerfest", A);
+        async Task<Veranstaltungsvergleich?> Als(string kennung, Guid id)
+        {
+            var d = await AlsAsync(db, kennung);
+            var wer = new FesteAusfuehrung(d.Ich);
+            return await new VergleichsDienst(db, Zeit, d.V, new(db, wer, Zeit, new BeschlussDienst(db, wer, Zeit, new Postausgang(db, wer, Zeit)), [])).VergleichAsync(id, A);
+        }
+
+        var ute = (await Als("ute.hoffmann", fest.Id)).ShouldNotBeNull();   // Vorstand: Leitung und Finanzen
+        ute.VeranstaltungId.ShouldBe(fest.VorbildveranstaltungId!.Value);
+        ute.Vorbei.ShouldBeFalse();
+        Vergleichszeile Z(Veranstaltungsvergleich v, string was) => v.Zeilen.Single(z => z.Was == was);
+        Z(ute, "Helferinnen und Helfer").ShouldSatisfyAllConditions(z => (z.Diesmal, z.Zuletzt).ShouldBe((4, 4)), z => z.Unterschiedstext.ShouldBe("gleich"));
+        Z(ute, "Bestätigte Helferstunden").ShouldSatisfyAllConditions(z => z.Text(z.Zuletzt).ShouldBe("21 Std."), z => z.Unterschied.ShouldBeNull());
+        Z(ute, "Einnahmen").ShouldSatisfyAllConditions(z => (z.Plan, z.Diesmal, z.Zuletzt).ShouldBe((1400_00, 0, 1186_50)), z => z.Unterschied.ShouldBe(-1186_50));
+        Z(ute, "Ausgaben").ShouldSatisfyAllConditions(z => (z.Plan, z.Zuletzt).ShouldBe((900_00, 487_20)));
+        ute.Zeilen.ShouldNotContain(z => z.Was == "Verkaufte Karten");   // beide Male nichts
+
+        (await Als("anna.brinkmann", fest.Id))!.Zeilen.ShouldAllBe(z => z.Art != Vergleichsart.Geld);   // leitet, sieht aber kein Geld
+        (await Als("bernd.albers", fest.Id))!.Zeilen.ShouldAllBe(z => z.Art == Vergleichsart.Geld);
+        (await Als("nina.rolfes", fest.Id)).ShouldBeNull();
+        (await Als("ute.hoffmann", fest.VorbildveranstaltungId.Value)).ShouldBeNull();   // kein Vorbild
+    }
+
+    [Fact]
     public async Task Struktur_kommt_mit_Personen_nur_als_Vorschlag()
     {
         t.SicherstellenOderUeberspringen();

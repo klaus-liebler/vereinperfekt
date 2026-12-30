@@ -188,6 +188,7 @@ eine Buchungskategorie oder eine `Zahlungsquelle`, weil Zahlungen auf Rechnungen
 Jahresübersicht. `Vormerkung` ist offen, solange keine gültige Buchung daran hängt; weitere offene Beträge liefern `IVormerkungsquelle`n, bisher `Auslagenvormerkung`.
 Veranstaltung (FA-321): `VeranstaltungId` an `Planposten`, `Vormerkung`, `Buchung` und `Auslage`, ein weiterer Bezug neben der Kostenstelle. An der Buchung steht sie auch, wenn sie aus einer
 Auslage kommt: Die Buchung ist unveränderlicher Beleg. Bei Eintritt und Startgeld wird sie nicht gespeichert, `Geldfluss` leitet sie aus Karte, Laufstart oder Turniermannschaft ab.
+`VergleichsDienst` (FA-1406) stellt eine Veranstaltung neben ihr Vorbild. Wie viele dabei waren, zählt allein `Veranstaltungszahlen`; gespeichert wird davon nichts.
 Welche Fassung gilt, Rest und Voraussicht werden berechnet.
 
 **Spenden:** `SpendenDienst`. `Spende` verbindet eine Buchung mit Person oder `Organisation`; Tag und Betrag stehen nur an der Buchung. `Spende.AuslageId` kennzeichnet den Verzicht auf eine

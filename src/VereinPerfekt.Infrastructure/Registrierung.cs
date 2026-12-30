@@ -104,6 +104,7 @@ public static class Registrierung
         dienste.AddScoped<CorePerfect.Auswertung.Auswertungsdienst>();
         dienste.AddScoped<VorlagenDienst>();
         dienste.AddScoped<DuplizierDienst>();
+        dienste.AddScoped<VergleichsDienst>();
         dienste.AddScoped<AssistentDienst>();
         dienste.AddScoped<LaufDienst>();
         dienste.AddScoped<BestellDienst>();

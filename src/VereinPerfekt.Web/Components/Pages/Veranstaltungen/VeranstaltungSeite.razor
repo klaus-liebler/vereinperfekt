@@ -14,6 +14,7 @@
 @inject AufgabenDienst Aufgaben
 @inject SchichtDienst Schichten
 @inject DuplizierDienst Duplizierer
+@inject VergleichsDienst Vergleiche
 @inject EinladungsDienst Einladungen
 @inject GastserviceDienst Gastservice
 @inject VereinPerfekt.Application.Laeufe.LaufDienst Laeufe
@@ -82,6 +83,7 @@
     @if (stand is { } lage) { <Terminstandanzeige Stand="lage" Aktion="TunAsync" /> }
     @if (gaeste is not null) { <Einladungsanzeige @key="@($"gaeste-{Id}")" Id="Id" Tag="v.Angaben.Datum" Ansicht="gaeste" Aktion="TunAsync" Mail="@(mailen ? MailAsync : null)" /> }
     @if (vorjahr is not null) { <Vorjahresvorschlaege Id="Id" Daten="vorjahr" Aktion="TunAsync" /> }
+    @if (vergleich is not null) { <Vorjahresvergleich Daten="vergleich" /> }
 
     <Abschnitt Titel="Programm" Kennung="programm">
         <Aktionen>
@@ -209,6 +211,7 @@
     private Einladungsansicht? gaeste;
     private IReadOnlyList<Stellenzeile>? stellen;
     private Vorjahr? vorjahr;
+    private Veranstaltungsvergleich? vergleich;
     private VereinPerfekt.Application.Finanzen.Veranstaltungsgeld? geld;
     private VereinPerfekt.Application.Karten.Verkaufsauswahl? verkauf;
     private Versammlungsentwurf versammlung = null!;
@@ -238,6 +241,7 @@
         stellen = await Gastservice.StellenAsync(Id);
         stand = neu.Leiten.Erlaubt ? await Zusagen.VorabansichtAsync(Id) : null;
         geld = await Planung.VeranstaltungsgeldAsync(Id);
+        vergleich = await Vergleiche.VergleichAsync(Id);
         mailen = neu.Leiten.Erlaubt && (await Mitglieder.DarfVerwaltenAsync()).Erlaubt;
         (c, plan, vorjahr, gaeste, a) = (await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id), neu);
         (neuerName, neuerTag) = NaechstesMal(a.Angaben);

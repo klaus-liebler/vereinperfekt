@@ -610,7 +610,13 @@ public static partial class Demodaten
     private static void Sommerfest(Datenbank db, DateOnly tag, Guid verein, Guid jonas, Guid ute, Guid anna, Guid lena)
     {
         var anlage = V(db, "Veranstaltung angelegt", Zeitpunkt(tag.AddDays(-50)), jonas);
-        var fest = Neu(new Veranstaltung { EinheitId = verein, Name = "Sommerfest", Ort = "Vereinsheim und Kunstrasenplatz", Datum = tag.AddDays(36), Beginn = new(14, 0) }, anlage);
+        var damals = tag.AddDays(36 - 364);
+        var vorjahr = V(db, "Veranstaltung angelegt", Zeitpunkt(damals.AddDays(-60)), jonas);
+        var letztes = Neu(new Veranstaltung { EinheitId = verein, Name = $"Sommerfest {damals.Year}", Ort = "Vereinsheim", Datum = damals, Beginn = new(14, 0) }, vorjahr);
+        var einsatz = Neu(new Schicht { VeranstaltungId = letztes.Id, Titel = "Aufbau und Grill", Beginn = new(12, 0), Ende = new(18, 0), Bedarf = 5 }, vorjahr);
+        db.AddRange(letztes, einsatz);
+        db.AddRange(new[] { jonas, ute, anna, lena }.Select(p => Neu(new Schichtzusage { SchichtId = einsatz.Id, PersonId = p, GeleisteteMinuten = p == lena ? 180 : 360 }, vorjahr)));
+        var fest = Neu(new Veranstaltung { EinheitId = verein, Name = "Sommerfest", Ort = "Vereinsheim und Kunstrasenplatz", Datum = tag.AddDays(36), Beginn = new(14, 0), VorbildveranstaltungId = letztes.Id }, anlage);
         var spiele = Neu(new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Geselliges, Titel = "Spielenachmittag für alle", Beginn = new(14, 0), Ende = new(17, 0) }, anlage);
         var musik = Neu(new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Konzert, Titel = "Musik am Grill", Beginn = new(18, 0), Ende = new(22, 0), Ort = "Terrasse" }, anlage);
         db.AddRange(fest, spiele, musik, Neu(new Veranstaltungsleitung { VeranstaltungId = fest.Id, PersonId = anna }, anlage));
@@ -908,7 +914,15 @@ public static partial class Demodaten
             Text = "Unsere Platten sind 20 Jahre alt und wackeln. Mit zwei neuen, unterfahrbaren Platten können auch Menschen im Rollstuhl mitspielen.",
         }, V(db, "Spendenaktion begonnen", Zeitpunkt(tag.AddDays(-45)), ute)));
         var kasse = db.Set<Barkasse>().Local.Single().Id;
-        foreach (var (euro, vorTagen, wer, i) in new[] { (500, 40, elektro.Id, 1), (250, 25, baeckerei.Id, 2), (120, 8, (Guid?)null, 3) })
+        var letztes = db.Set<Veranstaltung>().Local.Single(x => x.Id == db.Set<Veranstaltung>().Local.Single(f => f.Name == "Sommerfest").VorbildveranstaltungId);
+        foreach (var (kategorie, cent, text, i) in new[] { ("Speisen und Getränke", 118650, "Einnahmen am Grill und Kuchenstand", 1), ("Wareneinkauf", -48720, "Grillgut und Getränke", 2) })
+        {
+            var buchung = new Buchung { Nummer = i, Tag = letztes.Datum, BetragCent = cent, Text = text, BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == kategorie).Id, VeranstaltungId = letztes.Id, BarkasseId = kasse };
+            buchung.Durch(V(db, "Bar gebucht", Zeitpunkt(letztes.Datum), bernd));
+            db.Add(buchung);
+        }
+
+        foreach (var (euro, vorTagen, wer, i) in new[] { (500, 40, elektro.Id, 3), (250, 25, baeckerei.Id, 4), (120, 8, (Guid?)null, 5) })
         {
             var buchung = new Buchung { Nummer = i, Tag = tag.AddDays(-vorTagen), BetragCent = euro * 100, Text = "Spende Platten", BuchungskategorieId = spenden, BarkasseId = kasse };
             var vorgang = V(db, "Bar gebucht", Zeitpunkt(tag.AddDays(-vorTagen)), bernd);
@@ -916,7 +930,7 @@ public static partial class Demodaten
             db.Add(buchung);
             if (wer is { } o)
             {
-                db.Add(Neu(new Spende { BuchungId = buchung.Id, OrganisationId = o, NennungErlaubt = i == 1 }, vorgang));
+                db.Add(Neu(new Spende { BuchungId = buchung.Id, OrganisationId = o, NennungErlaubt = i == 3 }, vorgang));
             }
         }
 

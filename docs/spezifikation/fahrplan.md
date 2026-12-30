@@ -42,7 +42,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 - ✅ 30.12.2026 Startgeld für Turniere (FA-819).
 - ✅ 30.12.2026 Budget je Veranstaltung in Jahresplan und Finanzcockpit (FA-321).
-- Vergleich mit dem Vorjahr: Helfer, Umsatz, Teilnehmende (FA-1406).
+- ✅ 30.12.2026 Vergleich mit dem Vorjahr: Helfer, Umsatz, Teilnehmende (FA-1406).
 - Eigene Auswertungen (FA-1704) um Finanzen (Einnahmen, Ausgaben) und Veranstaltungen (Anzahl, Besucher, verkaufte Karten) erweitern.
 - Auszahlungen von Mollie und Kartengerät als Geldtransit buchen (sonst zählt Eintritt doppelt, wenn der Kontoauszug ihn als Einnahme bucht).
 - Erstattung einer Online-Zahlung in der Oberfläche anbieten (bisher nur im Dienst); Rückbuchungen aus dem Mollie-Konto übernehmen.

@@ -1,0 +1,21 @@
+@using VereinPerfekt.Application.Veranstaltungen
+
+@* Zahlen neben denen der Veranstaltung, aus der diese dupliziert wurde (FA-1406). Laden erledigt die Seite. *@
+<Abschnitt Titel="Vergleich mit dem letzten Mal" Kennung="vergleich">
+    <div>
+        <p>Verglichen mit <a href="veranstaltungen/@Daten.VeranstaltungId">@Daten.Name</a> am @Daten.Datum.ToString("dd.MM.yyyy").@(Daten.Vorbei ? "" : " Die Zahlen von diesem Mal sind ein Zwischenstand.")</p>
+        <Datentabelle Suchbar="false" Bezeichnung="Vergleich mit dem letzten Mal" Zeilen="Daten.Zeilen" Kennung="g" Ausgabename="Vergleich">
+            <Spalten>
+                <Spalte Titel="Was" Wert="z => z.Was" Haupt />
+                <Spalte Titel="Letztes Mal" Wert="z => z.Text(z.Zuletzt)" Zahl />
+                <Spalte Titel="Dieses Mal" Wert="z => z.Text(z.Diesmal)" Zahl />
+                <Spalte Titel="Unterschied" Wert="z => z.Unterschiedstext" Zahl />
+                <Spalte Titel="Geplant" Wert="z => z.Text(z.Plan)" Zahl />
+            </Spalten>
+        </Datentabelle>
+    </div>
+</Abschnitt>
+
+@code {
+    [Parameter, EditorRequired] public Veranstaltungsvergleich Daten { get; set; } = null!;
+}
