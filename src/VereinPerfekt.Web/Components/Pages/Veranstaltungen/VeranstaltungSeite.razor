@@ -81,7 +81,7 @@
         {
             <dt>Räume</dt>
             <dd>
-                @foreach (var r in raeume) { <div><a href="raeume/@r.RaumId">@r.Raum</a>, @r.Von.ToString(r.Von.Date == v.Angaben.Datum.ToDateTime(TimeOnly.MinValue) ? "HH:mm" : "dd.MM. HH:mm")–@r.Bis.ToString("HH:mm") Uhr@if (!r.Freigegeben) { <span class="status offen">angefragt</span> }</div> }
+                @foreach (var r in raeume) { <div><a href="raeume/@r.RaumId">@r.Raum</a>, @r.Von.ToString(r.Von.Date == v.Angaben.Datum.ToDateTime(TimeOnly.MinValue) ? "HH:mm" : "dd.MM. HH:mm")–@r.Bis.ToString("HH:mm") Uhr @if (!r.Freigegeben) { <span class="status offen">angefragt</span> }</div> }
                 @if (v.Leiten.Erlaubt && !v.Abgesagt && v.Angaben.Datum >= Dienst.Heute) { <a href="raeume/reservieren?veranstaltung=@Id">Raum reservieren</a> }
             </dd>
         }
