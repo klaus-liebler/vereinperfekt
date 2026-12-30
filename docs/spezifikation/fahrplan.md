@@ -29,121 +29,183 @@ Regel (Klaus, 20.12.2026): In der heißen Entwicklungsphase richtet sich der Pr�
 Postausgang, Rechte und Prüfregeln bekommen sofort Tests; Oberfläche ohne Verflechtung wird nur gebaut und kurz angesehen. Was dabei
 ausbleibt, steht hier und wird vor dem ersten Release nachgeholt.
 
-- Repertoire (Modul 27, 27.12.2026): Vertrag aus der Ablage mit dem Aufführungsrecht verknüpfen, eine ausgefüllte GEMA-Vorlage im Portal hochladen und prüfen, ob es sie auch ohne Spieldauer und Anzahl annimmt (FA-2709), Vorgaben der Meldefristen prüfen (FA-2710), gespielte Titel der Hallenregie; Programmheft auf Papier.
-- Einladungen mit Antwort-Link (FA-712 bis FA-724, 27.12.2026): Mails in echten Postfächern (Outlook/Microsoft 365, Gmail, GMX, Web.de, T-Online, iCloud) samt deren Link-Prüfern; Schaltflächen der Mitteilung auf Android und Computer, Antippen auf dem iPhone; Kalenderdatei auf iPhone und Android; Antwortseite mit Vorleseprogramm. Im Browser geprüft sind Mail über einen Testserver, Zusage, Kalenderdatei, Widerspruch, Ändern, die Seite ohne JavaScript, „Von selbst einladen“ und Einspringen. Aushilfe einladen und Bedarf ändern sind über Tests der Dienste geprüft, die Dialoge nur angesehen.
-- Stammdatenpflege Kleineres (22.12.2026): Dialoge für Status, Geburtstag, Austritt zurück, Raum beenden, Umbenennen (Vereine, Kategorien, Kassen, Stufen) und Turnierformat nur gebaut, nicht im Browser angeklickt; Webtests dafür fehlen.
-- Eigene Auswertungen (FA-1704): Tooltips im Liniendiagramm und Diagramme mit Vorleseprogramm prüfen, Übersetzungen der Texte in coreperfect gegenlesen, Rechenzeit mit über 1.000 Mitgliedern messen.
-- Feste Adressen (FA-916): Kopieren und QR-Codes auf echten Handys, Adresse am Browser eines Fernsehers eintippen.
-- Feldmonitor (FA-915): Lesbarkeit aus 10 m und Einflug an echten Fernsehern, quer und hochkant; Spieluhr bei falsch gehender Handyuhr (Live-Seite rechnet mit der Uhr des Geräts).
-- Spielablauf (FA-816): Rückfrage vor dem Beenden mit Screenreader, Anpfiff und Abpfiff im Flugmodus auf echten Handys.
-- Alles-Suche (Q-05, fertig 20.12.2026): mit einem großen Verein (über 1.000 Mitglieder, mehrere Jahre) die Antwortzeit messen; mit Vorleseprogramm prüfen.
-- Neue Gestaltung (Q-28, 20.12.2026): Seitenmenü und Leiste unten auf echten Handys und mit Vorleseprogramm prüfen, Vergrößerung auf 400 %.
-- Bestandsmeldung: XML-Datei einmal beim Landessportbund einlesen.
-- SmartStatistics, die eigenen Auswertungen (FA-1704), um Finanzen (Einnahmen, Ausgaben) und Veranstaltungen (Anzahl, Besucher, verkaufte Karten) erweitern (Klaus, 23.12.2026: ja, aber später). Heute gibt es Mitglieder, Eintritte,
-  Austritte, Beteiligung und Arbeitsstunden.
-- Startgeld für Turniere (Klaus, 23.12.2026: später).
-- Jahresplan und Finanzcockpit: Budget je Veranstaltung (Klaus, 22. und 23.12.2026: später); Bedienung mit Screenreader und auf echten Handys, Seitentests ohne Befugnis.
-- Auslagen: Verzicht als Aufwandsspende mit einer Steuerberatung prüfen ⚑ (Frist ab Kauf, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung); Verzicht auf Übungsleitervergütung fehlt; mit echten Handys fotografieren.
-- Vergütung: Überweisungsdatei mit der Hausbank prüfen, Minijobliste mit einem Lohnbüro abstimmen.
-- QR-Code und Aushang: Code mit echten Handys scannen, Ausdruck auf Papier (Chrome, Edge, Firefox, Safari), Tastatur und Screenreader.
-- `/verwaltung/einbettung/aushang`: Test der Seite selbst (ohne Befugnis, unbekannte Abteilung).
-- Eingangsbestätigung: Zustellung mit echtem Mail-Adapter (bisher nur Mock).
-- Fundsachen-Folie: Lesbarkeit aus 10 m am echten Fernseher, lange Beschreibungen.
-- Liste „Abzugeben“: Bedienung am Handy und mit Screenreader.
-- App: Installation auf echtem iPhone und Android, Offline-Seite dort; Menü am Handy (Popover hinter „Menü“) auf echten Geräten und mit Screenreader.
-- Mitteilungen aufs Handy: Empfang auf echtem iPhone (installierte App) und Android, Antippen öffnet die richtige Seite, Firefox und Chrome.
-- Nachrichten an die Gruppe: Bedienung mit Screenreader, Antippen der Mitteilung auf echten Handys, Link in der Mail mit echtem Mail-Adapter.
-- Hinweise ohne Netz: auf echtem iPhone und Android laden, Flugmodus, Plan öffnen, Ablauf der Zeit; Datenschutz der Ablage auf dem Gerät ⚑ prüfen.
-- Feld-Seite: Flugmodus und schlechtes Netz auf echtem iPhone und Android, Bedienung mit Screenreader, K.o.-Spiele am Feld, Test der
-  Schnittstelle `/feld/{code}/meldung`.
-- Teilhabeprofil: Bedienung mit Screenreader und Tastatur, Seitentests ohne Befugnis; Wechsel des Hauptschlüssels und Wiederherstellung aus
-  der Datensicherung einmal durchspielen.
-- Training und Proben (`/training`, `/training/belegung`, `/raeume`): Seitentests ohne Befugnis, Bedienung mit Screenreader; nur am Desktop
-  mit 390 px durchgespielt.
-- Anwesenheit: auf echten Handys am Spielfeldrand und mit einer Gruppe von über 60 Personen ausprobieren; Eingabe ohne Netz (bisher nur mit Netz).
-- Vertretung: Mail-Link mit echtem Adapter, Mitteilung auf echten Handys, Bedienung mit Screenreader; eigene Seitentests.
-- Besetzung und Probenplan: mit einem echten Stück und über 40 Personen ausprobieren, Bedienung mit Screenreader, Demodaten für Theater und Musik;
-  Löschfrist für die Besetzung ausgetretener Mitglieder (FA-1803).
-- Live-Seite: Lasttest mit 10.000 Zuschauern hinter nginx (Verbindungsgrenzen, HTTP/2; NFA-17). Bisher nur auf einem Rechner mit 2.000 Meldekanälen
-  ohne Datenabruf geprüft. Echte Handys, Screenreader, schlechtes Netz; QR-Code auch als Monitor-Folie.
+Seit 30.12.2026 nach Art getrennt (Klaus): [A Fehlende Funktionen](#a-fehlende-funktionen) werden jetzt fertig gebaut, [B Tests und Erprobung](#b-tests-und-erprobung),
+[C Prüfung durch Steuerfachleute](#c-prüfung-durch-steuerfachleute), [D Prüfung durch Juristen](#d-prüfung-durch-juristen),
+[E Prüfung durch andere Fachstellen](#e-prüfung-durch-andere-fachstellen) und [F Migrationen](#f-migrationen) bleiben offen. Neue Einträge gleich in den passenden Teil schreiben.
+
+### A Fehlende Funktionen
+
+Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand steht im Modul.
+
+**Paket 1 – Geld rund um Veranstaltungen**
+
+- Startgeld für Turniere (Modul 8 mit 3 und 15).
+- Budget je Veranstaltung in Jahresplan und Finanzcockpit.
+- Vergleich mit dem Vorjahr: Helfer, Umsatz, Teilnehmende (FA-1406).
+- Eigene Auswertungen (FA-1704) um Finanzen (Einnahmen, Ausgaben) und Veranstaltungen (Anzahl, Besucher, verkaufte Karten) erweitern.
+- Auszahlungen von Mollie und Kartengerät als Geldtransit buchen (sonst zählt Eintritt doppelt, wenn der Kontoauszug ihn als Einnahme bucht).
+- Erstattung einer Online-Zahlung in der Oberfläche anbieten (bisher nur im Dienst); Rückbuchungen aus dem Mollie-Konto übernehmen.
+
+**Paket 2 – Versammlungen und Kassenprüfung**
+
+- Stimmverbot nach § 34 BGB bei der Entlastung technisch sperren; Wechsel der Leitung während der Versammlung (Wahlleitung).
+- Quoten und Listenwahl als einstellbare Regel (UC-1205; Vorgaben siehe D).
+- Aufgabe zur Umsetzung eines Beschlusses mit Verweis auf den Beschluss (UC-1304); Unterschrift auf dem Bildschirm (FA-1205).
+- Rücktritt gewählter Ämter zwischen zwei Versammlungen.
+- Kassenprüfung: Kassenbuch je Barkasse für die Prüfenden (heute Buchungen, Bestand zum Jahresende und letzte Zählung); Hinweis auf Freigaben und
+  Selbstfreigaben (UC-2204); Prüfbericht als Unterlage zum Tagesordnungspunkt „Entlastung“ (UC-2206).
+- Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.
+
+**Paket 3 – Beiträge, Kasse und Spenden**
+
+- Beiträge: rückwirkende Änderungen nach der Abrechnung als Differenz berechnen (heute Storno und Nachlauf); Beitragsrechner im Online-Antrag (UC-310).
+- Barkassen: Übergabe mit Gegenzeichnung, eigene Rechte für Kassenführende einer Abteilung (FA-308); Belege direkt beim Buchen fotografieren.
+- Verzicht auf Übungsleitervergütung als Aufwandsspende (steuerliche Prüfung siehe C).
+- Spenden: Sachspenden (FA-2103); Hinweis, wenn ein bestätigter Beitrag später zurückgeht; alle Bestätigungen eines Jahres auf einmal; Unterschrift als Bild.
+
+**Paket 4 – Training, Räume und Arbeitseinsätze**
+
+- Anwesenheit ohne Netz erfassen; Zahl der Besuche von Gästen bis zur Nachfrage (heute fest 3) je Verein einstellbar.
+- Abwesenheit: Wird ein Termin aus dem Zeitraum hinaus verlegt, die Absage lösen; Abmelden durch die Leitung für andere.
+- Räume: Belegungsplan als Monitoransicht (UC-706); Verweis der Reservierung auf eine Veranstaltung (FA-708).
+- Demodaten für Besetzung und Probenplan in Theater und Musik.
+- Arbeitseinsätze: Eintragen per Link ohne Anmeldung (UC-1402); Dienste für eine ganze Spielzeit auf einmal anlegen (UC-1405).
+- Pflichtstunden: eigene Regeln je Abteilung; Hinweis auf offene Stunden beim Austritt (UC-204).
+- Checklisten-Vorlage direkt bearbeiten statt über eine Checkliste.
+- Ferien-Vorschau als Tabelle, sobald die Datentabelle eine Vorauswahl kennt.
+
+**Paket 5 – Verkauf und Laufevents**
+
+- Gemeinsamer Warenkorb für Karten und Shop (FA-1507, FA-2502); Gutscheine (FA-1506, FA-2512).
+- Irrtümlichen Einlass zurücknehmen.
+- Shop: Versand (FA-2506), Teambestellung mit Zuschuss (UC-2505, FA-2511), Staffel- und Kinderpreise, Marge (FA-2501, FA-2514), Vorverkaufsstellen (FA-2513).
+- Laufevents: Sammelanmeldung per Tabelle (UC-2303), Ummeldung und Übertragung (UC-2305), Ausgabe der Startunterlagen per QR-Scan (UC-2306), Rabattcodes,
+  Kontingentstufen und Spendenaufschlag (FA-2302), Logo und Sponsoren auf der Urkunde (FA-2308).
+- Sponsoren: Einblendungen zählen (FA-2404), Logos auf der Website und in Programmheften.
+
+**Paket 6 – Turniere, Fundbüro und Auswärtsfahrten**
+
 - Einzelturnier: Eltern und volljährige Mitglieder willigen in der App selbst ein und widerrufen dort (heute über Turnierleitung oder meldenden Verein;
-  dafür muss die Meldung die Person kennen). Löschfrist für Namen nach dem Turnier ⚑. Überschriften „Mannschaft“ in Tabellen und Live-Seite anpassen.
-- Beiträge: rückwirkende Änderungen nach der Abrechnung als Differenz berechnen (heute Storno und Nachlauf); Ablauf von Nachweisen vorher ankündigen;
-  Beitragsrechner im Online-Antrag (UC-310). Regeln gegen echte Beitragsordnungen der Zielvereine prüfen ⚑.
-- SEPA: Datei gegen das XML-Schema und das Prüfprogramm einer Bank testen ⚑; Aufbewahrung und
-  Löschen von Mandaten (14 Monate nach letztem Einzug ⚑); Mandat durch das Mitglied selbst.
-- Kontoauszug mit echten CAMT-Dateien mehrerer Banken testen (bisher nur nachgebaute).
-- Buchhaltung: Kategorien und Jahresübersicht mit einer Steuerberatung prüfen ⚑ (Durchlaufende Posten, Kleinunternehmer, Umsatzsteuer, Freigrenzen);
-  Übergabe der Barkasse mit Gegenzeichnung, eigene Rechte für Kassenführende einer Abteilung (FA-308); Belege direkt beim Buchen fotografieren;
-  Aufbewahrung und Verfahrensdokumentation nach GoBD ⚑; Beleg-PDF auf echten Handys öffnen.
-- Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster und einer Steuerberatung abgleichen ⚑; Aufbewahrungsfrist des Doppels und Löschen alter
-  Spenderdaten ⚑ (FA-2107); Hinweis, wenn ein bestätigter Beitrag später zurückgeht; alle Bestätigungen eines Jahres auf einmal; Unterschrift als Bild.
-- Versammlung live: mit echten Handys im Vereinsheim und über 100 Anwesenden ausprobieren (Last beim gleichzeitigen Abstimmen, schlechtes Netz); Wechsel der Leitung
-  während der Versammlung (Wahlleitung); Quoten und Listenwahl nach Statut ⚑ (UC-1205); Stimmverbot nach § 34 BGB bei der Entlastung technisch sperren.
-- Protokoll und Umlauf: Umlauf erinnert nicht vor Ablauf der Frist; Unterschrift auf dem Bildschirm (FA-1205, Phase 2); Aufgabe zur Umsetzung eines Beschlusses (UC-1304):
-  Aufgaben gibt es seit I7, der Verweis auf den Beschluss fehlt noch.
-- Deploy auf einen Server: Das Skript steht (`deploy/server`, 21.12.2026), geprüft mit der Simulation des Kits und dem echten Paket unter Linux hinter nginx, aber noch
-  nicht auf einem Server. Umleitung und Antwortadresse der Mails gesetzt lassen, bis der Echtbetrieb freigegeben ist.
-- Räume, Mängel und Etiketten (FA-706 bis FA-709, FA-1604 bis FA-1607, 21.12.2026): Etiketten mit echten Handys scannen, Foto direkt aufnehmen (iPhone, Android), Meldung bei
-  schlechtem Netz, Wochenplan mit Screenreader und im Druck; Belegungsplan als Monitoransicht und Verweis der Reservierung auf eine Veranstaltung fehlen noch.
-- Veranstaltungsliste, Vorlagen und Wahlvorschläge (FA-1208, FA-1418, FA-1419, 21.12.2026): Filter und Tagesordnung mit Vorleseprogramm und Tastatur prüfen, Vorschläge mit einer
-  echten Satzung gegenlesen; Präsentation neu aufnehmen, falls eine Folie noch das Menü mit „Versammlungen“ zeigt.
-- Datenauskunft und Anonymisieren (FA-220, FA-221, 21.12.2026): Brieftext, zehn Jahre nach § 147 AO und die Zurückhaltung von Sperren (Art. 15 Abs. 4) rechtlich prüfen
-  lassen; Auskunft für Personen mit sehr vielen Zeilen (Jahrzehnte Anwesenheit) auf Länge prüfen; Löschfrist der Anträge (FA-223) und Einschränken (FA-222) rechtlich prüfen.
-- Einheitliche Ansichten (Q-33, Q-34, 21.12.2026): rund 80 Seiten auf Datentabelle, Panels, Kalender und Detailseite umgestellt, je Seite nur ein Dialog und eine Aktion im Browser
-  ausgeführt. Nachholen: jede Sammelaktion mit Teilerfolg (ein Teil darf nicht), Tabellen mit über 1.000 Zeilen (Postausgang lädt schon in Ausschnitten, die übrigen laden alles),
-  Kalender mit Vorleseprogramm und Tastatur, Panels und Häkchen auf dem iPhone. Exporte mit Personendaten werden nur in der Mitgliederliste und im Postausgang festgehalten; klären, ob
-  alle Ausgaben ins Protokoll gehören. Präsentation neu aufnehmen. Ferien-Vorschau als Tabelle, sobald die Datentabelle eine Vorauswahl kennt.
-- Dialoge (Q-32, 21.12.2026): alle rund 130 mit Vorleseprogramm und auf dem iPhone durchgehen; geöffnet wurden sie automatisch als drei Konten, abgesendet nur beispielhaft. Organigramm mit über 100 Einheiten ansehen. Präsentation „Vereinswoche“ neu aufnehmen, weil dort noch Klapp-Formulare zu sehen sind.
-- Rückfrage, Rückweg und Auswahlfeld (Q-29 bis Q-31, 21.12.2026): mit Vorleseprogramm, Bildschirmtastatur und iPhone prüfen; bei gleichen Namen Jahrgang oder Ort als Zusatz zeigen.
-- Änderungsprotokoll und Zurücknehmen (FA-216, FA-226, 22.12.2026): Abfrage über alle Verweise auf `Vorgang` mit einer echten Datenbank über viele Jahre auf Laufzeit prüfen;
-  Seite zeigt höchstens 2.000 Vorgänge. Zurücknehmen nur im Browser mit einem Auszahlungskonto ausprobiert. Leserecht für Abteilungsleitungen (nur ihre Personen) fehlt noch.
-- Geführte Touren durch die Oberfläche: **zurückgestellt** (Klaus, 22.12.2026).
-- **Stammdatenpflege und Ersteinrichtung** (Klaus, 21.12.2026): In einer leeren Datenbank gibt es weder Verein noch Zugang, und einiges entsteht nur über die Demodaten.
-  Regel: Stammdaten nie löschen, sondern Gültigkeit beenden; Arbeitsdaten beenden. Vorschlag für Fehleingaben ohne Bezüge: „Zurücknehmen“ mit Grund (Version ersetzt,
-  ohne neue Version), kein echtes Löschen. Reihenfolge:
-  1. ✅ Zugänge anlegen und sperren, Einrichtung einer leeren Datenbank (Verein, erste Person, Zugang mit Link), Vereinsname ändern (FA-228, 22.12.2026);
-     noch auf dem Server mit leerer Datenbank hinter `PathBase` ausprobieren, Zugangslink per Mail statt zum Kopieren erwägen.
-  2. ✅ Eltern-Kind-Beziehungen, Sorgerecht, abweichende Befugnisse, Kontaktsperren, Begleitpersonen und Notfallkontakte; der angenommene Online-Antrag verknüpft die Eltern (FA-229, 22.12.2026).
-  3. ✅ Mitgliederimport mit Vorschau (UC-210, FA-219, 21.12.2026); noch mit echten Exporten von Webling, SPG-Verein und ComMusic und einer Liste mit über 1.000 Zeilen ausprobieren.
-  4. ✅ Übrige Ämter ohne Wahl vergeben und beenden (Kasse, Shop, Sponsoring …), Gremien anlegen (FA-230, 22.12.2026); Rücktritt gewählter Ämter zwischen zwei Versammlungen ist noch offen.
-  5. ✅ Kleineres (22.12.2026): Geburtsdatum und Geschlecht korrigieren, Mitgliedsstatus ändern, Austritt zurücknehmen (FA-231), Räume beenden (FA-710),
-     fremde Vereine und Firmen ansehen und umbenennen (FA-232), Turnier (Modus, Felder, Zeiten) nach dem Anlegen ändern (FA-818), Kategorien, Barkassen und
-     Vergütungsstufen umbenennen, Vergütungsstufen beenden (FA-318, FA-1907). Zusammenführen fremder Vereine (FA-232, 22.12.2026)
-     und doppelter Personen (FA-233, 22.12.2026).
-  Das Organigramm ist pflegbar (UC-209); die Seite noch mit großen Vereinen (über 500 Mitglieder) und Screenreader ausprobieren.
-- **Migrationen, zwingend vor dem ersten produktiven Einsatz** (WK-502; Klaus, 22.12.2026: bis dahin zurückgestellt, solange nur mit der Demodatenbank gearbeitet wird und vieles im Fluss ist): Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
-- Versammlungen: Vorgaben für Frist, Quorum und Stimmrecht mit den Satzungen der Zielvereine vergleichen ⚑; Bedienung mit Screenreader; Brief auf Papier im
-  Fensterumschlag prüfen; Anschrift des Vereins auch außerhalb der Spendenangaben pflegen.
-- Geheime Abstimmung: mit vielen echten Handys gleichzeitig (iPhone, Android, ältere Browser) und in einem schwachen WLAN ausprobieren; Verfahren von einer fachkundigen Stelle prüfen lassen, bevor es für
-  wichtige Wahlen dient; Anfechtungsfristen der Satzungen mit der Aufbewahrung vergleichen ⚑; jede Ausgabe schreibt alle Vermerke neu, Dauer mit mehreren hundert Stimmen messen.
-- Ablage: Speicherplatz je Verein begrenzen oder anzeigen, Inhalte durchsuchen, Freigabelinks nach außen; Datenbanksicherung mit vielen Dateien messen.
-- Hilfe je Rolle und „Ich komme nicht weiter“ (WK-1304, WK-1305): von Klaus verschoben (23.12.2026).
-- Umfragen: freie Formulare (Text, Datum) und öffentliche Einbettung (FA-408); Leitung antwortet für Mitglieder ohne Zugang; ausprobieren mit Screenreader.
-- Abwesenheit: ein Termin, der aus dem Zeitraum hinaus verlegt wird, behält seine Absage; Abmelden durch die Leitung für andere; ausprobieren mit Screenreader.
-- Rundschreiben: gestaltete Mail mit Bild in Outlook, Gmail und Apple Mail ansehen; Editor mit Screenreader und auf echten Handys; Löschfrist (Vorgabe 730 Tage) rechtlich prüfen ⚑;
-  ein Bild, das nur noch eine Textvorlage zeigt, verschwindet mit dem letzten Rundschreiben, das es enthält.
-- Mailversand über SMTP mit einem echten Mailserver prüfen (bisher nur Aufbau der Mail und Umleitung getestet).
-- Kassenprüfung: Kassenbuch je Barkasse für die Prüfenden (heute Buchungen, Bestand zum Jahresende und letzte Zählung); Hinweis auf Freigaben und Selbstfreigaben,
-  sobald Ausgaben freigegeben werden (UC-2204); Prüfbericht als Unterlage zum Tagesordnungspunkt „Entlastung“ (mit Modul 12).
-- GiroCode mit mehreren Banking-Apps scannen; Erstattung einer Online-Zahlung auch in der Oberfläche anbieten (bisher nur im Dienst).
-- Vereinsshop: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist rechtlich prüfen ⚑; Umsatzsteuer ⚑; Bezahlen mit einem Mollie-Testkonto; Ausgabe mit echten Handys.
-- Vorlagen und Duplizieren: Vergleich mit dem Vorjahr (FA-1406: Helfer, Umsatz, Teilnehmende); Spielzeit mit vielen Vorstellungen; mitgelieferte Listen mit den
-  Zielvereinen durchgehen; Vorlage direkt bearbeiten statt über eine Checkliste, falls das im Alltag fehlt.
-- Sponsoren: Rechnungstext und Umsatzsteuer mit der Steuerberatung abgleichen; Spendenseite in einer echten Vereinswebsite einbetten.
-- Kasse und Tickets: Einlass mit echten Handys (iPhone liest über jsQR, bisher nur mit nachgestelltem Kamerabild geprüft), Flugmodus, zwei Eingänge zugleich; Mollie mit
-  Testkonto; TSE und Belegpflicht ⚑; Auszahlungen von Mollie und Kartengerät als Geldtransit buchen (sonst zählt Eintritt doppelt, wenn der Kontoauszug ihn als Einnahme
-  bucht); Rückbuchungen aus dem Mollie-Konto kommen nicht von selbst an; irrtümlichen Einlass zurücknehmen.
-- Laufevents: Anmeldestart mit vielen gleichzeitigen Anmeldungen messen; Altersklassen, Rundung der Zeiten, Haftungstext und steuerlichen Bereich der
-  Startgelder prüfen ⚑; Ergebnisdatei einer echten Zeitnahme einlesen; Urkunde mit Screenreader prüfen (PDF/UA); Rest der Liste in Modul 23.
-- Beitrag je Termin: Grundlage und steuerliche Einordnung prüfen ⚑; ausprobieren mit Screenreader.
-- Pflichtstunden: eigene Regeln je Abteilung, falls ein Verein sie braucht; Erinnerung an fehlende Stunden im Herbst; Hinweis auf offene Stunden beim Austritt (UC-204);
-  Löschfrist für Gutschriften und Befreiungen; Ersatzbetrag steuerlich prüfen ⚑ (gebucht im ideellen Bereich, nicht in Zuwendungsbestätigungen).
-- Arbeitseinsätze: Eintragen per Link ohne Anmeldung (UC-1402); Dienste für
-  eine ganze Spielzeit auf einmal anlegen (UC-1405); Auffrischungsfristen der Nachweise ⚑ prüfen; Löschfrist für alte Zusagen und Nachweise festlegen.
-- Gäste: auf echten Handys ausprobieren, Bedienung mit Screenreader; Zahl der Besuche bis zur Nachfrage (heute fest 3) je Verein einstellbar machen.
-- Ferienimport: echte Dateien der KMK für die anderen Länder hochladen (geprüft ist nur Nordrhein-Westfalen 2026/2027).
-- Feiertage: Sonderfälle je Land gegen die Feiertagsgesetze prüfen (⚑, Liste im README von coreperfect).
-- Kalender-Abo: Abruf durch Apple Kalender, Google Kalender und Outlook über die öffentliche Adresse.
-- Datenmodell-Umbau (20.12.2026): Oberfläche von Fundbüro (Veranstaltungsauswahl), Turnierleitung (Geräteliste), Auswärtsseite und
-  Verlustmeldung mit Veranstaltung nur kurz angesehen, ohne eigene Seitentests.
+  dafür muss die Meldung die Person kennen); Überschriften „Mannschaft“ in Tabellen und Live-Seite anpassen.
+- Live-Seite: QR-Code als Monitor-Folie; Bild und Lageplan auf Hinweisfolien.
+- Fundbüro: Fotos, auch auf der Folie; Trainingsgruppe benachrichtigen (UC-2002); Verbleib und Wertgrenze je Verein (FA-2004); gefundene Vereinsgegenstände dem Inventar zuordnen (FA-2005).
+- Auswärtsturniere: Einwilligung Privat-Pkw (UC-1004), Kilometer (UC-1005), Ergebnisse (FA-1003), Ausschreibung als Anhang.
+- Fremdergebnisse: Bericht für die Website, Wertungszahlen (UC-1103).
+
+**Paket 7 – Kommunikation, Ablage, Repertoire und Oberfläche**
+
+- Umfragen: freie Formulare (Text, Datum) und öffentliche Einbettung (FA-408); Leitung antwortet für Mitglieder ohne Zugang.
+- Rundschreiben: Ein Bild, das nur noch eine Textvorlage zeigt, verschwindet heute mit dem letzten Rundschreiben, das es enthält.
+- Ablage: Speicherplatz je Verein anzeigen und begrenzen, Inhalte durchsuchen, Freigabelinks nach außen.
+- Repertoire: Vertrag aus der Ablage mit dem Aufführungsrecht verknüpfen; gespielte Titel der Hallenregie in der Musikfolge (Meldepflicht siehe E); Programmheft auf Papier.
+- Suche in Personenauswahl und Mitgliederliste mit Tippfehlern (FA-205); bei gleichen Namen Jahrgang oder Ort als Zusatz im Auswahlfeld zeigen.
+- Änderungsprotokoll: Leserecht für Abteilungsleitungen, nur ihre Personen; heute höchstens 2.000 Vorgänge auf der Seite.
+- Alle Exporte mit Personendaten ins Protokoll (heute nur Mitgliederliste und Postausgang).
+- Zugangslink per Mail statt zum Kopieren.
+
+**Paket 8 – Automatiken und Löschfristen** (zuletzt, weil die Mandantenfähigkeit dieselben Hintergrunddienste ändert)
+
+- Erinnern: Umlauf vor Ablauf der Frist, Ablauf von Nachweisen für Ermäßigungen, fehlende Pflichtstunden im Herbst, Auswärtsfahrt am Vortag.
+- Löschen (Dauer jeweils siehe C und D): SEPA-Mandate, alte Spenderdaten (FA-2107), Namen nach Einzelturnieren, Besetzung Ausgetretener (FA-1803), Gutschriften und
+  Befreiungen der Pflichtstunden, alte Zusagen und Nachweise der Arbeitseinsätze, Protokoll der eigenen Auswertungen (`Auswertungslauf`).
+
+**Zurückgestellt oder von außen abhängig, jetzt nicht im Bau**
+
+- Geführte Touren (Klaus, 22.12.2026); Hilfe je Rolle und „Ich komme nicht weiter“ (WK-1304, WK-1305; Klaus, 23.12.2026); Mailversand über Brevo (FA-409 bis FA-411; Klaus, 20.12.2026).
+- SEPA-Mandat durch das Mitglied selbst (FA-317): erst nach Zustimmung der Bank.
+- TSE und Belegausgabe (FA-1504): erst nach steuerlicher Klärung. Wallet-Karten (UC-1503) ⚑.
+- Online-Zahlung auf der Spendenseite: sobald das Mollie-Testkonto da ist. Direkte Anbindung der Zeitnahme (FA-2305) und LADV (FA-2306): brauchen Zugang beim Anbieter.
+- Eigene Meldeformate der Musikverbände: sobald ein Beispiel vorliegt.
+
+### B Tests und Erprobung
+
+**Automatische Tests und Messungen**
+
+- Seitentests ohne Befugnis: `/verwaltung/einbettung/aushang` (auch unbekannte Abteilung), Teilhabeprofil, Training und Räume (`/training`, `/training/belegung`, `/raeume`),
+  Vertretung, Jahresplan und Finanzcockpit.
+- Webtests für die Dialoge der Stammdatenpflege (Status, Geburtstag, Austritt zurück, Raum beenden, Umbenennen, Turnierformat): bisher nur gebaut, nicht angeklickt.
+  Dialoge „Aushilfe einladen“ und „Bedarf ändern“ nur angesehen. Schnittstelle `/feld/{code}/meldung`, K.o.-Spiele am Feld.
+- Nach dem Datenmodell-Umbau (20.12.2026) ohne eigene Seitentests: Fundbüro (Veranstaltungsauswahl), Turnierleitung (Geräteliste), Auswärtsseite, Verlustmeldung mit Veranstaltung.
+- Jede Sammelaktion mit Teilerfolg (ein Teil darf nicht). Dialoge (Q-32): alle rund 130 absenden, bisher nur beispielhaft; je Seite wurde nur ein Dialog und eine Aktion ausgeführt.
+- Laufzeit mit großen Vereinen (über 1.000 Mitglieder, mehrere Jahre): Alles-Suche (Q-05), eigene Auswertungen (FA-1704), Tabellen (Postausgang lädt in Ausschnitten, die übrigen
+  laden alles), Änderungsprotokoll über alle Verweise auf `Vorgang`, Import, Organigramm (über 100 Einheiten), Datenauskunft mit sehr vielen Zeilen.
+- Last: Live-Seite mit 10.000 Zuschauern hinter nginx (NFA-17, Verbindungsgrenzen, HTTP/2; bisher 2.000 Meldekanäle auf einem Rechner ohne Datenabruf), Anmeldestart eines Laufs,
+  gleichzeitiges Abstimmen mit über 100 Anwesenden, Ausgabe geheimer Stimmen mit mehreren hundert Vermerken, Datensicherung mit vielen Dateien der Ablage.
+- Wechsel des Hauptschlüssels und Wiederherstellung aus der Datensicherung einmal durchspielen. Zurücknehmen (FA-226) mit mehr als einem Auszahlungskonto.
+
+**Echte Handys, Fernseher und Papier**
+
+- App und Mitteilungen: Installation und Offline-Seite auf iPhone und Android, Menü (Popover), Empfang und Antippen von Mitteilungen samt Schaltflächen, Firefox und Chrome.
+- Feld-Seite und Spielablauf (FA-816): Flugmodus, schlechtes Netz, Anpfiff und Abpfiff. Hinweise ohne Netz: laden, Flugmodus, Plan öffnen, Ablauf der Zeit.
+- Kamera und QR: Aushang, feste Adressen (FA-916, auch Kopieren), Etiketten, Fotos von Mängeln (auch bei schlechtem Netz), Belegen und Auslagen; Beleg-PDF öffnen; GiroCode mit mehreren Banking-Apps.
+- Einlass (iPhone liest über jsQR, bisher nachgestelltes Kamerabild), Flugmodus, zwei Eingänge zugleich; Ausgabe im Shop; Gäste am Termin; Liste „Abzugeben“; Jahresplan und Finanzcockpit.
+- Anwesenheit am Spielfeldrand und mit über 60 Personen; Besetzung und Probenplan mit einem echten Stück und über 40 Personen; Vorlagen mit vielen Vorstellungen.
+- Versammlung und geheime Abstimmung im Vereinsheim mit vielen Geräten, älteren Browsern und schwachem WLAN. Live-Seite im schlechten Netz.
+- Neue Gestaltung (Q-28), Dialoge, Panels, Häkchen, Rückfragen und Auswahlfeld auf dem iPhone.
+- Fernseher: Feldmonitor (FA-915) und Fundsachen-Folie aus 10 m, quer und hochkant, lange Texte; Adresse am Fernsehbrowser eintippen; Spieluhr bei falsch gehender Handyuhr.
+- Papier: Aushang aus Chrome, Edge, Firefox und Safari; Einladungsbrief im Fensterumschlag; Wochenplan der Räume.
+
+**Vorleseprogramm, Tastatur und Vergrößerung**
+
+- Neue Gestaltung (auch 400 %), alle Dialoge, Rückfragen und Auswahlfelder, Kalender, Tabellen, Diagramme und ihre Tooltips, Alles-Suche, Organigramm, Rundschreiben-Editor.
+- Aushang, Liste „Abzugeben“, Nachrichten, Antwortseite der Einladungen, Feld-Seite mit Rückfrage vor dem Beenden, Teilhabeprofil, Training und Proben, Vertretung, Besetzung, Gäste,
+  Live-Seite, Belegungsplan, Versammlungen mit Filter und Tagesordnung, Jahresplan, Beitrag je Termin, Umfragen, Abwesenheit; Urkunde (PDF/UA).
+
+**Echte Gegenstellen und Dateien**
+
+- Mail mit echtem Mailserver: Eingangsbestätigung, Links in Nachrichten und Vertretungen; Einladungen (FA-712 bis FA-724) in Outlook/Microsoft 365, Gmail, GMX, Web.de, T-Online und iCloud
+  samt deren Link-Prüfern; gestaltete Rundschreiben in Outlook, Gmail und Apple Mail. Kalenderdatei auf iPhone und Android.
+- Kalender-Abo in Apple Kalender, Google Kalender und Outlook.
+- Bank: SEPA-Datei gegen XML-Schema und Prüfprogramm einer Bank, Überweisungsdatei mit der Hausbank, CAMT-Dateien mehrerer Banken. Mollie mit Testkonto (Karten und Shop).
+- Dateien: Bestandsmeldung beim Landessportbund, Exporte von Webling, SPG-Verein und ComMusic, Ergebnisdatei einer Zeitnahme, Ferien der KMK für andere Länder (geprüft: Nordrhein-Westfalen 2026/2027),
+  ausgefüllte GEMA-Vorlage im Portal, auch ohne Spieldauer und Anzahl (FA-2709). Challonge mit echtem Konto.
+- Server: Bereitstellung (`deploy/server`) und Ersteinrichtung einer leeren Datenbank hinter `PathBase` auf einem echten Server. Umleitung und Antwortadresse der Mails gesetzt lassen, bis der
+  Echtbetrieb freigegeben ist. Einbettung der Spendenseite in eine echte Vereinswebsite.
+- Mitgelieferte Checklisten mit den Zielvereinen durchgehen; Übersetzungen der Auswertungen in coreperfect gegenlesen.
+- Präsentation „Vereinswoche“ neu aufnehmen (alte Klapp-Formulare, Menü mit „Versammlungen“, umgestellte Ansichten).
+
+### C Prüfung durch Steuerfachleute
+
+Alles ⚑.
+
+- Buchhaltung: Kategorien und Jahresübersicht (Durchlaufende Posten, Kleinunternehmer, Umsatzsteuer, Freigrenzen); Aufbewahrung und Verfahrensdokumentation nach GoBD; TSE und Belegpflicht.
+- Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster, Aufbewahrung des Doppels, Löschen alter Spenderdaten (FA-2107), Wert von Sachspenden.
+- Verzicht auf Auslagen oder Vergütung als Aufwandsspende: Frist ab Kauf, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung.
+- Steuerlicher Bereich von Startgeldern (Läufe und Turniere), Ersatzbetrag der Pflichtstunden (gebucht im ideellen Bereich, nicht in Zuwendungsbestätigungen), Beitrag je Termin.
+- Umsatzsteuer im Shop, Rechnungstext und Umsatzsteuer der Sponsoren.
+
+### D Prüfung durch Juristen
+
+Alles ⚑.
+
+- Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut, Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen.
+- Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
+  Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät.
+- Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop; Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.
+- Leihvertrag (Modul 16), Mustervereinbarung (Modul 19), Feiertage je Land gegen die Feiertagsgesetze (Liste im README von coreperfect).
+
+### E Prüfung durch andere Fachstellen
+
+Alles ⚑.
+
+- GEMA: Vorgaben der Meldefristen (FA-2710), Meldepflicht für Titel der Hallenregie (FA-2607).
+- Verbände: Codes und Fristen je Verband (Modul 17). Lohnbüro: Minijobliste.
+- Übliche Prüffristen für Geräte (Modul 16), Auffrischungsfristen der Nachweise für Helfende.
+- Geheime Abstimmung: Verfahren von einer fachkundigen Stelle prüfen lassen, bevor es für wichtige Wahlen dient.
+
+### F Migrationen
+
+- **Zwingend vor dem ersten produktiven Einsatz** (WK-502; Klaus, 22.12.2026 und 30.12.2026: bis dahin zurückgestellt, solange nur mit der Demodatenbank gearbeitet wird und vieles im Fluss ist):
+  Jede Änderung am Datenmodell verlangt auf dem Server heute einen Neuaufbau (`-DbNeu`). Vor echten Daten braucht es Migrationsskripte (Muster SchulPerfekt).
+
+### Erledigt: Stammdatenpflege und Ersteinrichtung
+
+Regel (Klaus, 21.12.2026): Stammdaten nie löschen, sondern Gültigkeit beenden; Arbeitsdaten beenden. Fehleingaben ohne Bezüge werden mit Grund zurückgenommen.
+
+1. ✅ Zugänge anlegen und sperren, Einrichtung einer leeren Datenbank, Vereinsname ändern (FA-228, 22.12.2026).
+2. ✅ Eltern-Kind-Beziehungen, Sorgerecht, abweichende Befugnisse, Kontaktsperren, Begleitpersonen und Notfallkontakte; der angenommene Online-Antrag verknüpft die Eltern (FA-229, 22.12.2026).
+3. ✅ Mitgliederimport mit Vorschau (UC-210, FA-219, 21.12.2026).
+4. ✅ Übrige Ämter ohne Wahl vergeben und beenden, Gremien anlegen (FA-230, 22.12.2026).
+5. ✅ Kleineres (22.12.2026): Geburtsdatum und Geschlecht korrigieren, Mitgliedsstatus ändern, Austritt zurücknehmen (FA-231), Räume beenden (FA-710), fremde Vereine und Firmen ansehen und
+   umbenennen (FA-232), Turnier nach dem Anlegen ändern (FA-818), Kategorien, Barkassen und Vergütungsstufen umbenennen, Vergütungsstufen beenden (FA-318, FA-1907),
+   Zusammenführen fremder Vereine (FA-232) und doppelter Personen (FA-233).
