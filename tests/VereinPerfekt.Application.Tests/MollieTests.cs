@@ -80,6 +80,17 @@ public class MollieTests
     }
 
     [Fact]
+    public async Task Erstattungen_und_Rueckbuchungen_werden_einzeln_gezaehlt()
+    {
+        static string E(string stand, string wert) => $$$"""{"status":"{{{stand}}}","amount":{"value":"{{{wert}}}","currency":"EUR" } }""";
+        static string R(string wert, string aufgehoben) => $$$"""{"amount":{"value":"{{{wert}}}","currency":"EUR" },"reversedAt":{{{aufgehoben}}} }""";
+        var (mollie, server) = Neu(Antwort("paid")[..^1] + $$$""","_embedded":{"refunds":[{{{E("queued", "1.00")}}},{{{E("refunded", "2.05")}}},{{{E("failed", "4.00")}}},{{{E("canceled", "8.00")}}}],"chargebacks":[{{{R("3.00", "null")}}},{{{R("5.00", "\"2026-12-01T10:00:00+00:00\"")}}}]} }""");
+        var z = await mollie.StandAsync("tr_5B8cwPMGnU", A);
+        (z.Stand, z.BetragCent, z.ErstattetCent, z.ZurueckgebuchtCent).ShouldBe((Anbieterstand.Bezahlt, 1230, 305, 300));
+        server.Aufrufe.Single().Adresse.PathAndQuery.ShouldBe("/v2/payments/tr_5B8cwPMGnU?embed=refunds,chargebacks");
+    }
+
+    [Fact]
     public async Task Erstattung_und_Fehler()
     {
         var (mollie, server) = Neu("""{"resource":"refund","id":"re_4qqhO89gsT","status":"queued"}""", HttpStatusCode.Created);

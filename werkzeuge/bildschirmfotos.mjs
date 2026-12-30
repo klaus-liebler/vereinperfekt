@@ -147,6 +147,24 @@ const szenen = {
     await h.getByLabel('Aufteilen nach').selectOption({ label: 'Veranstaltung' }); await knopf(h, /^Auswerten$/); await foto(h, 'eigene-auswertung-karten-handy');
   },
 
+  // Startgeld online bezahlen (Testanbieter der Entwicklung) und über die Kasse erstatten
+  async onlineerstattung() {
+    const b = await seite('bernd.albers', PC); await geh(b, 'finanzen/konto'); const frei = b.getByLabel(/Startgeld: PayPal/);
+    if (!await frei.isChecked()) { await frei.check(); await ruhe(b, 600); }
+    const g = await seite(null); await geh(g, 'meldung/SVAUENTAL-DEMO');
+    if (await g.getByRole('button', { name: /PayPal/ }).count()) { await knopf(g, /PayPal/); await g.waitForURL(/entwicklung/); await ruhe(g, 500); await knopf(g, 'Bezahlen'); await g.waitForURL(/meldung/); await ruhe(g, 800); }
+    await geh(b, 'finanzen/offen'); await b.getByLabel('auch bezahlte zeigen').check(); await ruhe(b, 800);
+    for (const m of await b.getByRole('button', { name: /^Aktionen für RE/ }).all()) {
+      await m.click(); const punkt = m.locator('xpath=..').getByRole('button', { name: 'Online-Zahlung erstatten' });
+      if (await punkt.count()) { await punkt.click(); break; }
+      await b.keyboard.press('Escape');
+    }
+    await ruhe(b, 500); await dialog(b).getByLabel(/Forderung danach stornieren/).check(); await dialog(b).getByLabel('Grund').fill('Mannschaft hat rechtzeitig abgesagt'); await foto(b, 'online-zahlung-erstatten', { fenster: true });
+    await b.setViewportSize({ width: 390, height: 844 }); await foto(b, 'online-zahlung-erstatten-handy', { fenster: true }); await b.setViewportSize({ width: PC, height: 900 });
+    await dialog(b).getByRole('button', { name: 'Erstatten', exact: true }).click(); await ruhe(b, 600); await foto(b, 'online-zahlung-erstatten-rueckfrage', { fenster: true });
+    await b.locator('dialog[open]').last().getByRole('button').filter({ hasNotText: /Abbrechen|Nein|×/ }).last().click(); await ruhe(b, 1200); await foto(b, 'online-zahlung-erstattet', { fenster: true });
+  },
+
   // Auszahlung des Kartengeräts: zwei Kartenkäufe der Demodaten, 54 Cent einbehalten; dazu ein gewöhnlicher Eingang
   async geldtransit() {
     const tag = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);

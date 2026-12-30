@@ -21,8 +21,18 @@ public enum Anbieterstand
     Abgebrochen,
 }
 
-/// <summary>Was der Anbieter über eine Zahlung sagt. <paramref name="Weiterleitung"/>: Seite zum Bezahlen, solange sie offen ist.</summary>
-public sealed record Anbieterzahlung(string Referenz, Anbieterstand Stand, long BetragCent, Uri? Weiterleitung);
+/// <summary>Was der Anbieter über eine Zahlung sagt.</summary>
+/// <param name="Referenz">Nummer beim Anbieter.</param>
+/// <param name="Stand">Offen, bezahlt oder abgebrochen; eine Erstattung ändert daran nichts.</param>
+/// <param name="BetragCent">Gezahlter Betrag, ohne Abzug von Erstattungen.</param>
+/// <param name="Weiterleitung">Seite zum Bezahlen, solange die Zahlung offen ist.</param>
+/// <param name="ErstattetCent">Beauftragte und ausgeführte Erstattungen zusammen, ohne gescheiterte.</param>
+/// <param name="ZurueckgebuchtCent">Von der Bank oder Karte der zahlenden Person zurückgeholt, ohne aufgehobene Rückbuchungen.</param>
+public sealed record Anbieterzahlung(string Referenz, Anbieterstand Stand, long BetragCent, Uri? Weiterleitung, long ErstattetCent = 0, long ZurueckgebuchtCent = 0);
+
+/// <summary>Bezahlte Online-Zahlung, von der noch etwas erstattet werden kann.</summary>
+/// <param name="RestCent">Gezahlt, abzüglich Erstattungen und Rückbuchungen.</param>
+public sealed record Erstattbar(Guid Id, Guid ForderungId, Onlinezahlart Zahlart, string Anbieter, long RestCent);
 
 /// <summary>
 /// Port zu einem Zahlungsdienstleister (FA-312). Alles Anbietereigene steckt im Adapter. Kartendaten sieht VereinPerfekt nie. Antwortet der
@@ -55,6 +65,9 @@ public sealed record Zahlartzeile(Zahlungszweck Zweck, Onlinezahlart Zahlart, st
 /// </summary>
 public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, IEnumerable<IZahlungsanbieter> anbieter)
 {
+    /// <summary>So lange wird täglich nach Rückbuchungen gesehen, falls eine Meldung verloren ging. Fristen je Zahlart ⚑ prüfen.</summary>
+    public const int NachschauTage = 180;
+
     private readonly List<IZahlungsanbieter> adapter = [.. anbieter];
 
     private DateOnly Heute => Vereinszeit.Heute(zeit);
@@ -279,13 +292,87 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         return fehler.Count == 0 ? erledigt : throw new AggregateException("Online-Zahlungen ohne klare Auskunft", fehler);
     }
 
+    /// <summary>Sieht bei den bezahlten Zahlungen der letzten Monate nach, ob beim Anbieter etwas erstattet oder zurückgebucht wurde.</summary>
+    /// <returns>Anzahl der übernommenen Änderungen.</returns>
+    public async Task<int> BezahlteAbgleichenAsync(CancellationToken abbruch = default)
+    {
+        var (namen, ab) = (adapter.Select(a => a.Name).ToList(), Heute.AddDays(-NachschauTage));
+        var uebernommen = 0;
+        var fehler = new List<Exception>();
+        foreach (var o in await db.Q<Onlinezahlung>().AsNoTracking().Where(o => namen.Contains(o.Anbieter) && db.Q<Zahlung>().Any(z => z.OnlinezahlungId == o.Id && z.Buchungstag >= ab)).ToListAsync(abbruch))
+        {
+            try
+            {
+                uebernommen += await NachziehenAsync(o, abbruch) ? 1 : 0;
+            }
+            catch (Exception e) when (!abbruch.IsCancellationRequested)
+            {
+                fehler.Add(e);
+                db.NeuBeginnen();
+            }
+        }
+
+        return fehler.Count == 0 ? uebernommen : throw new AggregateException("Bezahlte Online-Zahlungen ohne klare Auskunft", fehler);
+    }
+
+    /// <summary>Übernimmt Erstattungen und Rückbuchungen, die beim Anbieter entstanden sind, und nimmt gescheiterte zurück: Danach stimmt unser Betrag mit seinem überein.</summary>
+    /// <returns><c>true</c>, wenn etwas gebucht wurde.</returns>
+    private async Task<bool> NachziehenAsync(Onlinezahlung o, CancellationToken abbruch)
+    {
+        var gebucht = await GebuchtAsync(o.Id, abbruch);
+        if (o.Referenz is null || gebucht.Count == 0)
+        {
+            return false;
+        }
+
+        var stand = await Adapter(o.Anbieter).StandAsync(o.Referenz, abbruch);
+        var fehlt = stand.BetragCent - stand.ErstattetCent - stand.ZurueckgebuchtCent - gebucht.Sum();
+        if (stand.Stand != Anbieterstand.Bezahlt || fehlt == 0)
+        {
+            return false;
+        }
+
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        if ((await GebuchtAsync(o.Id, abbruch)).Count != gebucht.Count)
+        {
+            return false;   // Inzwischen wurde gebucht, die Auskunft ist veraltet. Das nächste Nachsehen klärt es.
+        }
+
+        var z = new Zahlung { ForderungId = o.ForderungId, Art = Zahlungsart.Online, BetragCent = fehlt, Buchungstag = Heute, OnlinezahlungId = o.Id };
+        z.Durch(db.NeuerVorgang(fehlt > 0 ? "Erstattung oder Rückbuchung beim Anbieter aufgehoben" : stand.ZurueckgebuchtCent > 0 ? "Online-Zahlung zurückgebucht" : "Online-Zahlung beim Anbieter erstattet", ausfuehrung, zeit));
+        db.Add(z);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return true;
+    }
+
+    private Task<List<long>> GebuchtAsync(Guid onlinezahlungId, CancellationToken abbruch) => db.Q<Zahlung>().Where(z => z.OnlinezahlungId == onlinezahlungId).Select(z => z.BetragCent).ToListAsync(abbruch);
+
+    // ---- Erstatten ----
+
+    /// <summary>Was sich noch online erstatten lässt; Zahlungen eines nicht mehr eingerichteten Anbieters fehlen.</summary>
+    public async Task<IReadOnlyList<Erstattbar>> ErstattbareAsync(CancellationToken abbruch = default)
+    {
+        (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
+        var namen = adapter.Select(a => a.Name).ToList();
+        return await db.Q<Onlinezahlung>().Where(o => o.Referenz != null && namen.Contains(o.Anbieter) && db.Q<Zahlung>().Where(z => z.OnlinezahlungId == o.Id).Sum(z => z.BetragCent) > 0).OrderBy(o => o.Id)
+            .Select(o => new Erstattbar(o.Id, o.ForderungId, o.Zahlart, o.Anbieter, db.Q<Zahlung>().Where(z => z.OnlinezahlungId == o.Id).Sum(z => z.BetragCent))).ToListAsync(abbruch);
+    }
+
     /// <summary>Erstattet eine Online-Zahlung ganz oder teilweise über den Anbieter.</summary>
     public async Task<NaechsteSchritte> ErstattenAsync(Guid onlinezahlungId, long betragCent, CancellationToken abbruch = default)
     {
         (await Kassenrechte.FuehrenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
         var o = await db.Q<Onlinezahlung>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == onlinezahlungId, abbruch)
                 ?? throw new FachlicherFehler("ZAHLUNG_UNBEKANNT", "Diese Zahlung gibt es nicht.");
-        var gebucht = await db.Q<Zahlung>().Where(z => z.OnlinezahlungId == o.Id).Select(z => z.BetragCent).ToListAsync(abbruch);
+        // Der Schlüssel schützt beim Anbieter nur kurze Zeit (Mollie: eine Stunde). Was dort schon erstattet ist, wird deshalb zuerst übernommen.
+        if (await NachziehenAsync(o, abbruch))
+        {
+            throw new FachlicherFehler("STAND_GEAENDERT", "Beim Zahlungsanbieter hatte sich etwas geändert, z. B. durch eine frühere Erstattung. Das ist jetzt gebucht. Bitte den Betrag prüfen und bei Bedarf noch einmal erstatten.");
+        }
+
+        var gebucht = await GebuchtAsync(o.Id, abbruch);
         if (betragCent <= 0 || betragCent > gebucht.Sum())
         {
             throw new FachlicherFehler("BETRAG_UNGUELTIG", $"Erstattet werden können höchstens {Geld.Text(gebucht.Sum())}.");
@@ -320,9 +407,9 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     /// <summary>Meldung des Anbieters: nur ein Anlass nachzusehen (FA-313). Unbekannte Nummern bleiben ohne Folge und ohne Auskunft.</summary>
     public async Task MeldungAsync(string name, string referenz, CancellationToken abbruch = default)
     {
-        if (await db.Q<Onlinezahlung>().Where(o => o.Anbieter == name && o.Referenz == referenz).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(abbruch) is { } id)
+        if (await db.Q<Onlinezahlung>().AsNoTracking().FirstOrDefaultAsync(o => o.Anbieter == name && o.Referenz == referenz, abbruch) is { } o && await AbgleichenAsync(o.Id, abbruch) == Anbieterstand.Bezahlt)
         {
-            await AbgleichenAsync(id, abbruch);
+            await NachziehenAsync(o, abbruch);
         }
     }
 

@@ -67,7 +67,7 @@ public sealed partial class MollieAnbieter(HttpClient http, string schluessel, O
     }
 
     public async Task<Anbieterzahlung> StandAsync(string referenz, CancellationToken abbruch = default) =>
-        Lesen(await SendenAsync(HttpMethod.Get, $"payments/{Geprueft(referenz)}", null, null, abbruch));
+        Lesen(await SendenAsync(HttpMethod.Get, $"payments/{Geprueft(referenz)}?embed=refunds,chargebacks", null, null, abbruch));
 
     public async Task ErstattenAsync(string referenz, long betragCent, string schluessel, CancellationToken abbruch = default) =>
         await SendenAsync(HttpMethod.Post, $"payments/{Geprueft(referenz)}/refunds", new Dictionary<string, object> { ["amount"] = Betrag(betragCent) }, schluessel, abbruch);
@@ -78,12 +78,6 @@ public sealed partial class MollieAnbieter(HttpClient http, string schluessel, O
 
     private static Anbieterzahlung Lesen(JsonElement z)
     {
-        var betrag = z.GetProperty("amount");
-        if (betrag.GetProperty("currency").GetString() != "EUR")
-        {
-            throw new FachlicherFehler("WAEHRUNG", "Die Zahlung ist nicht in Euro.");
-        }
-
         var stand = z.GetProperty("status").GetString() switch
         {
             "paid" => Anbieterstand.Bezahlt,
@@ -92,7 +86,20 @@ public sealed partial class MollieAnbieter(HttpClient http, string schluessel, O
         };
         var seite = stand == Anbieterstand.Offen && z.TryGetProperty("_links", out var links) && links.TryGetProperty("checkout", out var c) && c.ValueKind == JsonValueKind.Object
             ? new Uri(c.GetProperty("href").GetString()!) : null;
-        return new(z.GetProperty("id").GetString()!, stand, (long)(decimal.Parse(betrag.GetProperty("value").GetString()!, CultureInfo.InvariantCulture) * 100), seite);
+        // Aus den einzelnen Erstattungen gerechnet: Ob „amountRefunded“ beauftragte und gescheiterte mitzählt, sagt die Dokumentation nicht ⚑ am Testkonto prüfen.
+        return new(z.GetProperty("id").GetString()!, stand, Cent(z), seite,
+            Eingebettet(z, "refunds").Where(e => e.GetProperty("status").GetString() is not ("failed" or "canceled")).Sum(Cent),
+            Eingebettet(z, "chargebacks").Where(r => !r.TryGetProperty("reversedAt", out var am) || am.ValueKind == JsonValueKind.Null).Sum(Cent));
+    }
+
+    private static IEnumerable<JsonElement> Eingebettet(JsonElement z, string name) =>
+        z.TryGetProperty("_embedded", out var e) && e.TryGetProperty(name, out var liste) ? liste.EnumerateArray() : [];
+
+    private static long Cent(JsonElement z)
+    {
+        var betrag = z.GetProperty("amount");
+        return betrag.GetProperty("currency").GetString() != "EUR" ? throw new FachlicherFehler("WAEHRUNG", "Die Zahlung ist nicht in Euro.")
+            : (long)Math.Abs(decimal.Parse(betrag.GetProperty("value").GetString()!, CultureInfo.InvariantCulture) * 100);
     }
 
     private async Task<JsonElement> SendenAsync(HttpMethod art, string pfad, object? inhalt, string? idempotenz, CancellationToken abbruch)

@@ -90,6 +90,33 @@ public class OnlinezahlungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         mock.Erstattet.ShouldBe(1000);
         (await kasse.ForderungenAsync(false, A)).Single(f => f.Id == forderung).OffenCent.ShouldBe(1000);
 
+        (await kasseOnline.ErstattbareAsync(A)).Single(e => e.ForderungId == forderung).RestCent.ShouldBe(3321);
+        (await GrundcodeAsync(() => online.ErstattbareAsync(A))).ShouldBe("KEINE_KASSE");
+
+        // Rückbuchung meldet der Anbieter; mehrere Meldungen und der tägliche Abgleich buchen sie einmal
+        async Task<long[]> Gebucht() => await db.Q<Zahlung>().Where(z => z.ForderungId == forderung).OrderBy(z => z.Id).Select(z => z.BetragCent).ToArrayAsync(A);
+        mock.Zurueckbuchen(o.Referenz!, 3321);
+        await Task.WhenAll(online.MeldungAsync(mock.Name, o.Referenz!, A), automatik.BezahlteAbgleichenAsync(A));
+        (await automatik.BezahlteAbgleichenAsync(A)).ShouldBe(0);
+        (await Gebucht()).ShouldBe([4321, -1000, -3321]);
+        (await kasseOnline.ErstattbareAsync(A)).ShouldNotContain(e => e.ForderungId == forderung);
+        (await db.Q<Zahlung>().Where(z => z.ForderungId == forderung && z.BetragCent == -3321).Select(z => z.Vorgang.Art).SingleAsync(A)).ShouldBe("Online-Zahlung zurückgebucht");
+
+        // Aufgehobene Rückbuchung und gescheiterte Erstattung kommen zurück
+        mock.Zurueckbuchen(o.Referenz!, 0);
+        mock.ErstattungenScheitern(o.Referenz!);
+        (await automatik.BezahlteAbgleichenAsync(A)).ShouldBe(1);
+        (await Gebucht()).Sum().ShouldBe(4321);
+
+        // Beim Anbieter schon erstattet, die Antwort ging verloren: übernehmen statt noch einmal erstatten
+        await mock.ErstattenAsync(o.Referenz!, 500, "verloren", A);
+        (await GrundcodeAsync(() => kasseOnline.ErstattenAsync(o.Id, 500, A))).ShouldBe("STAND_GEAENDERT");
+        (mock.Erstattet, (await Gebucht()).Sum()).ShouldBe((500, 3821));
+
+        // Kennt der Anbieter die Zahlung nicht mehr als bezahlt, ändert sich nichts von selbst
+        mock.Setzen(o.Referenz!, Anbieterstand.Abgebrochen);
+        (await automatik.BezahlteAbgleichenAsync(A)).ShouldBe(0);
+
         await kasseOnline.SchaltenAsync(Zahlungszweck.Beitrag, Onlinezahlart.PayPal, mock.Name, false, A);
         (await online.ZahlartenAsync(Zahlungszweck.Beitrag, A)).ShouldBeEmpty();
     }

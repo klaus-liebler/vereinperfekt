@@ -6,6 +6,8 @@
 @using VereinPerfekt.Domain.Finanzen
 @inject ZahlungsDienst Dienst
 @inject BuchhaltungsDienst Buchhaltung
+@inject OnlinezahlungsDienst Online
+@inject BeitragsDienst Beitraege
 
 @* Offene Forderungen; Überweisung, Barzahlung und Erstattung von Hand. *@
 <PageTitle>Offene Forderungen – VereinPerfekt</PageTitle>
@@ -36,6 +38,7 @@
                 {
                     <Aktionsmenue Beschriftung="@($"Aktionen für RE{f.Nummer}")">
                         @if (f.Stand != Forderungsstand.ImEinzug) { <button type="button" @onclick="@(() => Oeffnen(f, false))">Zahlung buchen</button> }
+                        @if (erstattbar.Contains(f.Id)) { <button type="button" @onclick="@(() => ErstattenOeffnen(f))">Online-Zahlung erstatten</button> }
                         @if (Erinnerbar(f)) { <button type="button" @onclick="@(() => Oeffnen(f, true))">Freundlich erinnern</button> }
                         @if (f.ZahlerPersonId is { } zahler) { <a href="finanzen/person/@zahler">Mandat und Beitrag</a> }
                     </Aktionsmenue>
@@ -71,10 +74,36 @@
     </Dialogfenster>
 }
 
+@if (erstattung is { } r)
+{
+    var betrag = euro is null ? r.Zahlung.RestCent : Cent(euro);
+    <Dialogfenster @key="@(r)" Titel="@($"RE{r.Forderung.Nummer}: Online-Zahlung erstatten")" Offen Geschlossen="() => erstattung = null">
+        <p>@r.Forderung.Zahler hat online bezahlt, erstattet werden können noch @Geld.Text(r.Zahlung.RestCent). Das Geld geht über den Anbieter denselben Weg zurück.</p>
+        <form class="formular" @onsubmit="() => ErstattenAsync(r.Forderung, r.Zahlung, betrag)" @onsubmit:preventDefault>
+            @if (erstattbar[r.Forderung.Id].Count() > 1)
+            {
+                <label>Zahlung <select value="@r.Zahlung.Id" @onchange="e => erstattung = (r.Forderung, erstattbar[r.Forderung.Id].Single(x => x.Id.ToString() == (string?)e.Value))">
+                    @foreach (var x in erstattbar[r.Forderung.Id]) { <option value="@x.Id">@Anzeige.Text(x.Zahlart), @Geld.Text(x.RestCent)</option> }
+                </select></label>
+            }
+            <label>Euro (leer = alles) <input type="number" step="0.01" min="0.01" max="@((r.Zahlung.RestCent / 100m).ToString(System.Globalization.CultureInfo.InvariantCulture))" @bind="euro" @bind:event="oninput" /></label>
+            @if (betrag == r.Forderung.GezahltCent)
+            {
+                <label class="auswahl"><input type="checkbox" @bind="stornieren" /> Forderung danach stornieren, weil nichts mehr zu zahlen ist</label>
+                @if (stornieren) { <label>Grund <input required maxlength="300" @bind="grund" /></label> }
+            }
+            <button type="submit" class="knopf" data-coreperfect-rueckfrage="@($"{Geld.Text(betrag)} gehen an {r.Forderung.Zahler} zurück. Das lässt sich nicht zurücknehmen.")">Erstatten</button>
+        </form>
+    </Dialogfenster>
+}
+
 @code {
     private IReadOnlyList<OffeneForderung>? liste;
     private (OffeneForderung Forderung, bool Erinnern)? dialog;
-    private bool auchBezahlte, darfFuehren;
+    private (OffeneForderung Forderung, Erstattbar Zahlung)? erstattung;
+    private ILookup<Guid, Erstattbar> erstattbar = Array.Empty<Erstattbar>().ToLookup(e => e.ForderungId);
+    private string? grund;
+    private bool auchBezahlte, darfFuehren, stornieren;
     private Zahlungsart art = Zahlungsart.Ueberweisung;
     private IReadOnlyList<Kassenzeile> kassen = [];
     private Guid kasse;
@@ -123,6 +152,7 @@
 
         liste = await Dienst.ForderungenAsync(auchBezahlte);
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        erstattbar = (await Online.ErstattbareAsync()).ToLookup(e => e.ForderungId);
         kassen = await Buchhaltung.KassenAsync();
         kasse = kassen.Any(k => k.Id == kasse) || kassen.Count == 0 ? kasse : kassen[0].Id;
     }
@@ -133,6 +163,27 @@
         f.ZahlerPersonId is not null && (f.Stand == Forderungsstand.Zurueckgegeben || (f.Stand == Forderungsstand.Offen && f.Faellig < Dienst.Heute)) && !(f.ErinnertBis >= Dienst.Heute);
 
     private void Oeffnen(OffeneForderung f, bool erinnern) => (dialog, euro, kosten) = ((f, erinnern), null, null);
+
+    private void ErstattenOeffnen(OffeneForderung f) => (erstattung, euro, stornieren, grund) = ((f, erstattbar[f.Id].First()), null, false, null);
+
+    private Task ErstattenAsync(OffeneForderung f, Erstattbar zahlung, long betrag) => AusfuehrenAsync(async () =>
+    {
+        var s = await Online.ErstattenAsync(zahlung.Id, betrag);
+        if (!stornieren || betrag != f.GezahltCent)
+        {
+            return s;
+        }
+
+        try
+        {
+            var danach = await Beitraege.StornierenAsync(f.Id, grund);
+            return new(s.Meldung + " " + danach.Meldung, danach.Schritte);
+        }
+        catch (FachlicherFehler e)
+        {
+            return new($"{s.Meldung} Storniert ist die Forderung noch nicht: {e.Message}", s.Schritte);   // Das Geld ist unterwegs; das darf keine Fehlermeldung verdecken.
+        }
+    });
 
     private Task BezahltAsync(Tabellenauswahl<OffeneForderung> a) =>
         SammelnAsync(a, id => Dienst.ZahlungEintragenAsync(id, art, a.Zeilen.Single(z => z.Id == id).OffenCent, tag, Kasse), n => $"{Zahl(n)} bezahlt.");

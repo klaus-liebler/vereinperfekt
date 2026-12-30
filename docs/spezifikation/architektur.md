@@ -181,6 +181,10 @@ wird daraus gerechnet und nicht gespeichert.
 Unterwegs ist jede Zahlung der Art Online oder Karte ohne geltende Zuordnung; ein Verrechnungskonto gibt es nicht. Welche Gebühr zu welcher Auszahlung gehört, sagt der
 gemeinsame `Vorgang`. `GeldtransitDienst` ordnet zu und löst, `Transitregeln` schlägt ohne Datenbank vor.
 
+**Erstattung und Rückbuchung online:** `Zahlung` hält jede Bewegung einer `Onlinezahlung`; ihre Summe ist unser Stand. `OnlinezahlungsDienst` vergleicht ihn mit dem Stand des Anbieters
+und bucht den Unterschied unter der Sperre, aber nur, wenn seit der Auskunft nichts gebucht wurde. Eine zweite Tabelle für Erstattungen gibt es nicht. Der Eingang je
+Online-Zahlung ist deshalb nicht mehr durch einen eindeutigen Index gesichert, sondern durch die Sperre: Eine gescheiterte Erstattung kommt als zweiter Eingang zurück.
+
 **Buchhaltung:** `BuchhaltungsDienst` bucht, `Kassenbuch` hält die gemeinsamen Regeln der Barkassen für Buchungen und Barzahlungen. `Buchung` hat eine
 Kategorie oder verbindet Kontoumsatz und Barkasse (Umbuchung); `Zahlung` und `Buchung` überschneiden sich nie, die Jahresübersicht liest beide. Die Sphäre steht
 nur an der `Buchungskategorie`. Berechnet werden Bestand, Nummer im Kassenbuch und „storniert“. Festgeschrieben sind der Tag der Buchung, weil er bei

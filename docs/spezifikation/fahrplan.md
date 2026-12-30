@@ -45,7 +45,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Vergleich mit dem Vorjahr: Helfer, Umsatz, Teilnehmende (FA-1406).
 - ✅ 30.12.2026 Eigene Auswertungen (FA-1704) um Finanzen (Einnahmen, Ausgaben) und Veranstaltungen (Anzahl, Besucher, verkaufte Karten) erweitern.
 - ✅ 30.12.2026 Auszahlungen von Mollie und Kartengerät als Geldtransit zuordnen, Gebühr als Ausgabe (FA-322; sonst zählt Eintritt doppelt, wenn der Kontoauszug ihn als Einnahme bucht).
-- Erstattung einer Online-Zahlung in der Oberfläche anbieten (bisher nur im Dienst); Rückbuchungen aus dem Mollie-Konto übernehmen.
+- ✅ 30.12.2026 Erstattung einer Online-Zahlung in der Oberfläche; Rückbuchungen aus dem Mollie-Konto übernehmen (FA-323).
 
 **Paket 2 – Versammlungen und Kassenprüfung**
 

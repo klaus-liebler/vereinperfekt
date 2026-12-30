@@ -49,6 +49,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-320 | **Vormerkungen** (22.12.2026) ✅: zugesagtes, noch nicht geflossenes Geld mit Betrag, Tag, Kategorie und Abteilung. Sie endet mit der Buchung oder wenn der Betrag entfällt. Freigegebene, noch nicht gebuchte Auslagen (FA-309) zählen von selbst dazu | Soll | 2 |
 | FA-321 | **Budget je Veranstaltung** (30.12.2026) ✅: Posten im Jahresplan, Vormerkungen, Buchungen und Auslagen nennen auf Wunsch die Veranstaltung. Das Finanzcockpit filtert und fasst danach zusammen, die Seite der Veranstaltung zeigt Einnahmen und Ausgaben gegen den Plan. Eintritt und Startgeld gehören von selbst dazu | Soll | 2 |
 | FA-322 | **Geldtransit** (30.12.2026) ✅: Online und am Kartengerät Bezahltes zählt am Tag der Zahlung als Einnahme und gilt als unterwegs, bis die Auszahlung auf dem Vereinskonto ankommt. Die Auszahlung wird zugeordnet und nicht noch einmal gebucht; was der Anbieter einbehält, ist eine eigene Ausgabe | Muss | 2 |
+| FA-323 | **Erstattung und Rückbuchung online** (30.12.2026) ✅: Die Kasse erstattet eine Online-Zahlung ganz oder teilweise über den Anbieter. Was beim Anbieter selbst erstattet oder von der zahlenden Person zurückgeholt wurde, wird von selbst übernommen, genau einmal; die Forderung ist dann wieder offen | Soll | 2 |
 
 ## Regeln zum Beitrag je Termin (UC-311, FA-311, umgesetzt 23.12.2026)
 
@@ -157,7 +158,12 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   fragt das System den Stand ab. Gebucht wird genau einmal und nur der Betrag, den der Anbieter nennt. Ein zweiter Klick führt zur selben Zahlung.
 - **Keine doppelte Zahlung:** Solange eine Online-Zahlung läuft, wird die Forderung nicht eingezogen und nicht storniert; während eines Einzugs lässt
   sich nicht online zahlen.
-- **Erstattung** ganz oder in Teilen über den Anbieter, höchstens das Gezahlte. Der Schlüssel verhindert eine doppelte Erstattung nach einem Abbruch.
+- **Erstattung** ganz oder in Teilen über den Anbieter, höchstens das Gezahlte: „Online-Zahlung erstatten“ im Aktionsmenü unter `/finanzen/offen`, bezahlte vorher einblenden.
+  Der Schlüssel verhindert eine doppelte Erstattung nach einem Abbruch, bei Mollie aber nur eine Stunde lang. Deshalb wird vorher beim Anbieter nachgesehen und
+  Fremdes zuerst gebucht. Wird alles erstattet, lässt sich die Forderung im selben Schritt mit Grund stornieren, sonst wäre sie wieder offen.
+- **Rückbuchung** (FA-323): Meldet der Anbieter etwas oder findet es der tägliche Abgleich der letzten 180 Tage (Fristen je Zahlart ⚑ prüfen), wird der Unterschied zu unserem
+  Stand gebucht: Rückbuchung, Erstattung im Konto des Anbieters, aber auch eine gescheiterte Erstattung oder aufgehobene Rückbuchung mit Plus. Gebühren
+  des Anbieters dafür zeigt erst die Auszahlung (FA-322). Karten und Startplätze bleiben gültig, bis die Leitung sie storniert.
 - Bis zum Mollie-Adapter gibt es nur den Testanbieter, und nur in der Entwicklung. Meldungen des Anbieters (FA-313) kommen mit Mollie dazu.
 
 ## Regeln zum Kontoauszug (umgesetzt 20.12.2026)

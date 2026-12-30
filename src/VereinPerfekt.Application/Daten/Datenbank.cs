@@ -223,7 +223,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
-        builder.Entity<Domain.Finanzen.Zahlung>().HasIndex(z => z.OnlinezahlungId).IsUnique().HasFilter("\"BetragCent\" > 0");   // ein Eingang je Online-Zahlung
+        builder.Entity<Domain.Finanzen.Zahlung>().HasIndex(z => z.OnlinezahlungId);   // nicht eindeutig: Scheitert eine Erstattung, kommt ihr Betrag als zweiter Eingang zurück; Doppeltes verhindert die Sperre
         builder.Entity<Domain.Finanzen.Onlinezahlung>().HasIndex(o => new { o.Anbieter, o.Referenz }).IsUnique();
         builder.Entity<Domain.Finanzen.Zahlartfreigabe>().HasIndex(f => new { f.Zweck, f.Zahlart }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Buchung>().HasIndex(b => b.Nummer).IsUnique();
