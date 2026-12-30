@@ -7,6 +7,7 @@
 @inject RaumDienst Dienst
 @inject AusstattungsDienst Ausstattung
 @inject InstandhaltungsDienst Instandhaltung
+@inject BelegungsmonitorDienst Bildschirme
 
 @* Räume mit Teilflächen, Barrierefreiheit und Sperren (FA-701). Ferien stehen beim Training (Klaus, 21.12.2026). *@
 <PageTitle>Räume und Plätze – VereinPerfekt</PageTitle>
@@ -72,8 +73,10 @@
         </Datentabelle>
     </Abschnitt>
 }
+@if (monitore is not null) { <Belegungsmonitore Dienst="Bildschirme" Monitore="monitore" Raeume="raeume" Aktion="AusfuehrenAsync" /> }
 
 @code {
+    private IReadOnlyList<Belegungsmonitor>? monitore;
     private IReadOnlyList<RaumAnsicht> raeume = [];
     private IReadOnlyList<RaumsperreAnsicht> alleSperren = [];
     private ILookup<Guid, RaumsperreAnsicht> sperren = Array.Empty<RaumsperreAnsicht>().ToLookup(s => s.RaumId);
@@ -98,7 +101,9 @@
         sperren = alleSperren.ToLookup(s => s.RaumId);
         ausstattung = await Ausstattung.AlleAsync();
         (maengel, pruefungen) = await Dienst.OffenesAsync();
-        pflegen = (await Dienst.DarfPflegenAsync()).Erlaubt;   // zuletzt: Danach lädt die Bereichsbetreuung selbst
+        var darf = (await Dienst.DarfPflegenAsync()).Erlaubt;
+        monitore = darf ? await Bildschirme.ListeAsync() : null;
+        pflegen = darf;   // zuletzt: Danach lädt die Bereichsbetreuung selbst
     }
 
     private string Stand(RaumAnsicht r) => sperren[r.Id].Any(s => s.Von <= Instandhaltung.Heute) ? "gesperrt" : maengel.Any(m => m.Ziel.RaumId == r.Id) ? "mit Mangel" : "frei nutzbar";

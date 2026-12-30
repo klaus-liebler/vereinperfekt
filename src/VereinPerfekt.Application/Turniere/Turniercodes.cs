@@ -31,10 +31,15 @@ public static class Turniercodes
     });
 
     public static Zugangslink Geraet(IFeldschutz schutz, Guid turnierId, Zugangslinkart art, int? feld, Vorgang vorgang, string? code = null)
+        => Geraet(schutz, new Zugangslink { TurnierId = turnierId, Art = art, Feld = feld }, vorgang, code);
+
+    /// <summary>Gibt dem Link einen Code, den die Leitung wieder ansehen kann.</summary>
+    public static Zugangslink Geraet(IFeldschutz schutz, Zugangslink link, Vorgang vorgang, string? code = null)
     {
         ArgumentNullException.ThrowIfNull(schutz);
+        ArgumentNullException.ThrowIfNull(link);
         code ??= Neu(Geraetelaenge);
-        var link = new Zugangslink { TurnierId = turnierId, Art = art, Feld = feld, CodeHash = Zugangslink.Hash(code) };
+        link.CodeHash = Zugangslink.Hash(code);
         link.CodeGeschuetzt = schutz.Verschluesseln(code, Bindung(link));
         link.AngelegtVon(vorgang);
         return link;

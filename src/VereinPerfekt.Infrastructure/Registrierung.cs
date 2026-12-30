@@ -146,6 +146,7 @@ public static class Registrierung
         dienste.AddScoped<RaumDienst>();
         dienste.AddScoped<AusstattungsDienst>();
         dienste.AddScoped<ReservierungsDienst>();
+        dienste.AddScoped<BelegungsmonitorDienst>();
         dienste.AddScoped<Application.Instandhaltung.InstandhaltungsDienst>();
         dienste.AddScoped<Application.Suche.Allessuche>();
         dienste.AddScoped<FerienDienst>();

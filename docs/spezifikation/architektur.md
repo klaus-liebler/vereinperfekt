@@ -72,7 +72,7 @@ Konzepte und sinnvolle Abstraktionen prüfen und Befunde vorlegen.
   ist `BeendbarerArbeitsdatensatz` mit `BeendetDurchId`.
 - **Zugangslink** fasst Feld-Link, Medienpult, Einladung eines Gastvereins und Kalender-Abo zusammen (Art, SHA-256-Hash des
   Codes; Prüfbedingung: Turnier-Links nennen ein Turnier, der Kalender-Link eine Person, Organisation nur beim Gastverein, verschlüsselter
-  Code nur bei gültigen Feld- und Pult-Links; höchstens ein gültiger Link je Feld). Monitore brauchen keinen Link, nur `Turnier.Monitorcode`.
+  Code nur bei gültigen Feld-, Pult- und Bildschirm-Links; höchstens ein gültiger Link je Feld; der Belegungsmonitor nennt höchstens einen Raum). Monitore brauchen keinen Link, nur `Turnier.Monitorcode`.
 - **Veranstaltung** trägt Name, Ort, Tag, verantwortliche Einheit und ggf. ausrichtenden fremden Verein; Programmpunkte (`Turnier`,
   `Auswaertsteilnahme`) verweisen darauf. Fundsachen, Verlustmeldungen und die Mitfahrbörse hängen an der Veranstaltung.
 - **Organisation** ist ein fremder Verein (Gastmannschaft, Ausrichter eines Auswärtsturniers); eigene Mannschaften verweisen auf ihre
@@ -397,7 +397,7 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Gruppentermin` | Arbeitsdaten | ein einzelner Termin, über den etwas bekannt ist: Abweichung eines Regeltermins an einem Tag oder Zusatztermin; abgesagt = beendet |
 | `Ferienzeit` | Arbeitsdaten | Ferien einer Einheit und ihrer Gruppen; `Importkennung` = UID der Kalenderdatei |
 | `Raumsperre` | Arbeitsdaten | gesperrter Raum samt Teilen; seit 21.12.2026 von den Ferien getrennt (vorher gemeinsam in `Sperrzeit`); auf Wunsch wegen eines Mangels (`MangelId`), dann endet sie mit ihm |
-| `Raumreservierung` | Arbeitsdaten | Raum, Person, Zeitraum, Zweck; `FreigegebenDurchId` leer = Anfrage, die den Raum schon freihält |
+| `Raumreservierung` | Arbeitsdaten | Raum, Person, Zeitraum, Zweck, Veranstaltung (optional); `FreigegebenDurchId` leer = Anfrage, die den Raum schon freihält |
 | `Raumkapazitaet` | Arbeitsdaten | Personenzahl je Raum und Nutzung |
 | `Merkmal`, `Merkmalauswahl`, `Raummerkmal` | Arbeitsdaten | Katalog des Vereins, seine Auswahlwerte und der Wert je Raum (Prüfbedingung: genau eine Wertspalte) |
 | `Gruppeneinstellung` | bitemporal | Zusagepflicht einer Gruppe; ohne Zeile gilt Abmelden |

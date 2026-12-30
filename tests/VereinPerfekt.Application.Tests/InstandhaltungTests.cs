@@ -23,7 +23,7 @@ public class InstandhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static CancellationToken A => TestContext.Current.CancellationToken;
 
-    private sealed record Dienste(InstandhaltungsDienst M, RaumDienst R, AusstattungsDienst Ausstattung, ReservierungsDienst Reservierung);
+    private sealed record Dienste(InstandhaltungsDienst M, RaumDienst R, AusstattungsDienst Ausstattung, ReservierungsDienst Reservierung, BelegungsmonitorDienst Bildschirme);
 
     private static async Task<string?> GrundcodeAsync(Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode;
 
@@ -32,13 +32,13 @@ public class InstandhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     private static Task<Guid> RaumAsync(PostgresDatenbank db, string name) => db.Gueltig<Raumangaben>(Heute).Where(r => r.Name == name).Select(r => r.RaumId).SingleAsync(A);
 
     /// <summary>Angemeldet als die Kennung, ohne Kennung nicht angemeldet.</summary>
-    private static async Task<Dienste> AlsAsync(PostgresDatenbank db, string? kennung = null)
+    private async Task<Dienste> AlsAsync(PostgresDatenbank db, string? kennung = null)
     {
         var wer = new FesteAusfuehrung(kennung is null ? null : await PersonAsync(db, kennung));
         var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(9, 0)), TimeSpan.Zero));
         var (post, raeume) = (new Postausgang(db, wer, zeit), new RaumDienst(db, wer, zeit));
         var ausstattung = new AusstattungsDienst(db, wer, zeit, raeume);
-        return new(new(db, wer, zeit, post), raeume, ausstattung, new(db, wer, zeit, raeume, ausstattung, post));
+        return new(new(db, wer, zeit, post), raeume, ausstattung, new(db, wer, zeit, raeume, ausstattung, post, new(db, wer, zeit, t.Turniere(db, wer.PersonId), post)), new(db, wer, zeit, raeume, Testdatenbank.Feldschutz));
     }
 
     private static Task<List<Guid>> EmpfaengerAsync(PostgresDatenbank db, string anfang) =>
@@ -172,7 +172,7 @@ public class InstandhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await GrundcodeAsync(() => anna.Reservierung.ReservierenAsync(halle, Um(6), Um(8), "Fest", abbruch: A))).ShouldBe("RAUM_BELEGT");
         await anna.Reservierung.ReservierenAsync(andererTeil, Um(6), Um(8), "Geburtstag", abbruch: A);
         (await GrundcodeAsync(() => lena.Reservierung.ReservierenAsync(andererTeil, Um(7), Um(9), "x", abbruch: A))).ShouldBe("RAUM_BELEGT");   // die Anfrage hält frei
-        (await GrundcodeAsync(async () => await lena.Reservierung.ReservierenAsync(teil, Um(8), Um(9), "x", await PersonAsync(db, "anna.brinkmann"), A))).ShouldBe("FUER_ANDERE");
+        (await GrundcodeAsync(async () => await lena.Reservierung.ReservierenAsync(teil, Um(8), Um(9), "x", await PersonAsync(db, "anna.brinkmann"), null, A))).ShouldBe("FUER_ANDERE");
         (await GrundcodeAsync(() => anna.Reservierung.ReservierenAsync(teil, Um(9), Um(9), "x", abbruch: A))).ShouldBe("ZEITRAUM");
 
         var anfrage = (await jonas.Reservierung.ListeAsync(A)).Single(r => r.Zweck == "Geburtstag");

@@ -321,9 +321,9 @@ public abstract class Datenbank(DbContextOptions optionen)
             """));
         builder.Entity<Domain.Identitaet.Zugangslink>().ToTable(t => t.HasCheckConstraint("Zugangslink_Bezug",
             """
-            num_nonnulls("PersonId", "TurnierId", "BestellungId", "KartenverkaufId") = 1 AND ("Art" IN ('Kalender', 'Antwort')) = ("PersonId" IS NOT NULL) AND ("Art" = 'Bestellung') = ("BestellungId" IS NOT NULL) AND ("Art" = 'Einlass') = ("KartenverkaufId" IS NOT NULL)
+            num_nonnulls("PersonId", "TurnierId", "BestellungId", "KartenverkaufId") = CASE WHEN "Art" = 'Belegung' THEN 0 ELSE 1 END AND ("RaumId" IS NULL OR "Art" = 'Belegung') AND ("Art" IN ('Kalender', 'Antwort')) = ("PersonId" IS NOT NULL) AND ("Art" = 'Bestellung') = ("BestellungId" IS NOT NULL) AND ("Art" = 'Einlass') = ("KartenverkaufId" IS NOT NULL)
             AND ("Art" = 'Feld') = ("Feld" IS NOT NULL) AND ("Art" = 'Gastverein') = ("OrganisationId" IS NOT NULL)
-            AND ("Art" = 'Antwort' OR ("Art" IN ('Feld', 'Regie') AND "BeendetDurchId" IS NULL) = ("CodeGeschuetzt" IS NOT NULL))
+            AND ("Art" = 'Antwort' OR ("Art" IN ('Feld', 'Regie', 'Belegung') AND "BeendetDurchId" IS NULL) = ("CodeGeschuetzt" IS NOT NULL))
             AND ("Art" = 'Antwort') = ("EinladungId" IS NOT NULL) AND ("Art" = 'Antwort') = ("FuerPersonId" IS NOT NULL)
             """));
         builder.Entity<Domain.Regie.Hallenregie>().HasIndex(r => r.TurnierId).IsUnique();

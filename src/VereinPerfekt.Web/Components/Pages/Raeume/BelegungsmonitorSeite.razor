@@ -1,0 +1,99 @@
+@page "/belegung/{Code}"
+@layout MonitorLayout
+@rendermode InteractiveServer
+@attribute [AllowAnonymous]
+@implements IDisposable
+@using VereinPerfekt.Application.Termine
+@using CorePerfect.Ressourcen
+@inject IServiceScopeFactory Bereiche
+@inject TimeProvider Zeit
+
+@* Belegungsplan am Bildschirm im Vereinsheim (UC-706): je Raum, was gerade läuft und was heute noch kommt. Nur Gruppe, Zeit und Raum. *@
+<PageTitle>Belegungsplan</PageTitle>
+@if (geladen && plan is null)
+{
+    <p class="monitor-gross">Diese Adresse gilt nicht mehr. Bitte in VereinPerfekt unter „Räume und Plätze“ eine neue anlegen.</p>
+}
+else if (plan is { } p)
+{
+    var seiten = (p.Raeume.Count + JeSeite - 1) / JeSeite;
+    <div class="monitor-kopf"><span>Belegungsplan@(seiten > 1 ? $" · {blatt % seiten + 1} von {seiten}" : "")</span><span>@Jetzt.ToString("dddd, d. MMMM · HH:mm", De)</span></div>
+    @if (p.Tage.Values.FirstOrDefault() is { } hinweis) { <p>@hinweis</p> }
+    <table class="monitor-belegung">
+        <thead><tr><th scope="col">Raum</th><th scope="col">Jetzt</th><th scope="col">Heute noch</th></tr></thead>
+        <tbody>
+            @foreach (var r in p.Raeume.Skip(seiten == 0 ? 0 : blatt % seiten * JeSeite).Take(JeSeite))
+            {
+                var hier = Hier(p, r.Id);
+                <tr @key="r.Id">
+                    <th scope="row" class="@(r.Ebene > 0 ? "teil" : null)">@r.Name</th>
+                    <td>
+                        @foreach (var e in hier.Where(e => e.Von <= Jetzt && e.Art != Belegungsart.Ausfall)) { <div @key="e.Schluessel"><strong>@e.Titel</strong> @(e.Art == Belegungsart.Sperre ? "(gesperrt)" : $"bis {e.Bis:HH:mm}")</div> }
+                        @if (hier.All(e => e.Von > Jetzt || e.Art == Belegungsart.Ausfall)) { <span class="frei">frei</span> }
+                    </td>
+                    <td>
+                        @foreach (var e in hier.Where(e => e.Von > Jetzt).Take(3)) { <div @key="e.Schluessel">@e.Von.ToString("HH:mm") @e.Titel@(e.Art == Belegungsart.Ausfall ? " – fällt aus" : "")</div> }
+                        @if (hier.Count(e => e.Von > Jetzt) is > 3 and var n) { <div>und @(n - 3) weitere</div> }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private const int JeSeite = 8, Blattsekunden = 15;
+
+    private static readonly System.Globalization.CultureInfo De = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+
+    private Belegungsplan? plan;
+    private ITimer? takt;
+    private bool geladen;
+    private int blatt;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    private DateTime Jetzt => Vereinszeit.Lokal(Zeit.GetUtcNow());
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LadenAsync();
+        if (RendererInfo.IsInteractive)
+        {
+            var schritt = TimeSpan.FromSeconds(Blattsekunden);
+            takt = Zeit.CreateTimer(_ => _ = InvokeAsync(WeiterAsync), null, schritt, schritt);
+        }
+    }
+
+    /// <summary>Läuft tagelang: je Abruf ein eigener Datenbankkontext, und ein Aussetzer lässt den letzten Stand stehen.</summary>
+    private async Task WeiterAsync()
+    {
+        blatt++;
+        if (blatt % 4 == 0)
+        {
+            try
+            {
+                await LadenAsync();
+            }
+            catch (Exception f) when (f is not OutOfMemoryException)
+            {
+                // Datenbank kurz weg: in einer Minute noch einmal
+            }
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task LadenAsync()
+    {
+        await using var bereich = Bereiche.CreateAsyncScope();
+        plan = await bereich.ServiceProvider.GetRequiredService<BelegungsmonitorDienst>().AnsichtAsync(Code);
+        geladen = true;
+    }
+
+    /// <summary>Was noch nicht vorbei ist, auch wenn es den ganzen Raum belegt, zu dem dieser Teil gehört.</summary>
+    private List<Belegungseintrag> Hier(Belegungsplan p, Guid raum) =>
+        [.. p.Eintraege.Where(e => e.Bis > Jetzt && (e.Ressource == raum || (e.Belegt && p.Baum.Gehoert(raum, e.Ressource)))).OrderBy(e => e.Von)];
+
+    public void Dispose() => takt?.Dispose();
+}

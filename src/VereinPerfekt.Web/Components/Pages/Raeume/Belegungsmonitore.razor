@@ -1,0 +1,42 @@
+@using VereinPerfekt.Application.Termine
+@using VereinPerfekt.Web.Oeffentlich
+@inject NavigationManager Navigation
+@inject IConfiguration Konfiguration
+
+@* Adressen für Bildschirme im Vereinsheim (UC-706), nur für die Verwaltung der Räume. Daten lädt die Seite. *@
+<Abschnitt Titel="Belegungsplan am Bildschirm" Kennung="monitore" Hinweis="Für den Fernseher im Vereinsheim: zeigt ohne Anmeldung, welche Gruppe heute wann in welchem Raum ist. Den Zweck einer Reservierung zeigt er nicht.">
+    <Aktionen>
+        <Dialogfenster @key="Monitore.Count" Knopf="Bildschirm" Neu Titel="Bildschirm für den Belegungsplan">
+            <form class="formular" @onsubmit="() => Aktion(() => Dienst.AnlegenAsync(raum))" @onsubmit:preventDefault>
+                <label>Was soll er zeigen? <select @bind="raum"><option value="">alle Räume</option>@foreach (var r in Raeume) { <option value="@r.Id">@r.Pfad</option> }</select></label>
+                <button type="submit" class="knopf">Adresse anlegen</button>
+            </form>
+        </Dialogfenster>
+    </Aktionen>
+    <ChildContent>
+        <Datentabelle Bezeichnung="Bildschirme" Zeilen="Monitore" Schluessel="m => m.Id" Kennung="m" Leer="Noch kein Bildschirm.">
+            <Spalten>
+                <Spalte Titel="Zeigt" Wert="m => m.Bereich" Haupt />
+                <Spalte Titel="Adresse" Wert="m => m.Pfad" Filterbar="false" Context="m"><a href="@m.Pfad" target="_blank">@($"{Server}/{m.Pfad}")</a></Spalte>
+                <Spalte Titel="Seit" Wert="m => m.Seit" Breit Filterbar="false" Context="m">@Vereinszeit.Lokal(m.Seit).ToString("dd.MM.yyyy")</Spalte>
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="m">
+                    <button type="button" class="leise" data-coreperfect-rueckfrage="Der Bildschirm zeigt dann nichts mehr an." @onclick="() => Aktion(() => Dienst.SperrenAsync(m.Id))">Sperren</button>
+                </Spalte>
+            </Spalten>
+        </Datentabelle>
+    </ChildContent>
+</Abschnitt>
+
+@code {
+    private Guid? raum;
+
+    [Parameter, EditorRequired] public BelegungsmonitorDienst Dienst { get; set; } = null!;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Belegungsmonitor> Monitore { get; set; } = [];
+
+    [Parameter, EditorRequired] public IReadOnlyList<RaumAnsicht> Raeume { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    private string Server => Antragslink.Server(Konfiguration) is var s && Antragslink.NurLokal(s) ? Navigation.BaseUri.TrimEnd('/') : s;
+}

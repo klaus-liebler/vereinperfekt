@@ -13,6 +13,7 @@
 @inject VereinPerfekt.Application.Termine.ZusagenDienst Zusagen
 @inject AufgabenDienst Aufgaben
 @inject SchichtDienst Schichten
+@inject VereinPerfekt.Application.Termine.ReservierungsDienst Reservierungen
 @inject DuplizierDienst Duplizierer
 @inject VergleichsDienst Vergleiche
 @inject EinladungsDienst Einladungen
@@ -76,6 +77,14 @@
         @if (v.Abgesagt) { <dt>Stand</dt><dd><span class="status offen">@(stand?.Lage?.Stand == Domain.Termine.Terminzusage.Angefragt ? "Wir nehmen nicht teil" : "abgesagt")</span></dd> }
         <dt>Wann</dt><dd>@Wann(v.Angaben)</dd>
         <dt>Wo</dt><dd>@v.Angaben.Ort</dd>
+        @if (raeume.Count > 0 || (v.Leiten.Erlaubt && !v.Abgesagt && v.Angaben.Datum >= Dienst.Heute))
+        {
+            <dt>Räume</dt>
+            <dd>
+                @foreach (var r in raeume) { <div><a href="raeume/@r.RaumId">@r.Raum</a>, @r.Von.ToString(r.Von.Date == v.Angaben.Datum.ToDateTime(TimeOnly.MinValue) ? "HH:mm" : "dd.MM. HH:mm")–@r.Bis.ToString("HH:mm") Uhr@if (!r.Freigegeben) { <span class="status offen">angefragt</span> }</div> }
+                @if (v.Leiten.Erlaubt && !v.Abgesagt && v.Angaben.Datum >= Dienst.Heute) { <a href="raeume/reservieren?veranstaltung=@Id">Raum reservieren</a> }
+            </dd>
+        }
         <dt>Wer</dt><dd>@v.Einheit</dd>
         @if (v.Angaben.Barrierefreiheit is { } wege) { <dt>Barrierefreiheit</dt><dd class="umbruch">@wege</dd> }
         @if (!v.Leiten.Erlaubt && v.Leitung.Count > 0) { <dt>Leitung</dt><dd>@string.Join(", ", v.Leitung.Select(l => l.Name))</dd> }
@@ -205,6 +214,7 @@
     private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
     private Veranstaltungsansicht? a;
     private VereinPerfekt.Application.Termine.Vorabansicht? stand;
+    private IReadOnlyList<VereinPerfekt.Application.Termine.Veranstaltungsraum> raeume = [];
     private Checkliste? c;
     private IReadOnlyList<Aufgabenzeile> aufgaben = [];
     private Schichtplan? plan;
@@ -238,6 +248,7 @@
         var neu = await Dienst.AnsichtAsync(Id);
         verkauf = neu.Leiten.Erlaubt && neu.Angaben.Datum >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
         versammlung = new(neu.Angaben.EinheitId, neu.Angaben.Name, neu.Angaben.Datum, neu.Angaben.Beginn ?? new(19, 0), neu.Angaben.Ort, Domain.Versammlungen.Versammlungsform.Praesenz, null);
+        raeume = await Reservierungen.ZuVeranstaltungAsync(Id);
         stellen = await Gastservice.StellenAsync(Id);
         stand = neu.Leiten.Erlaubt ? await Zusagen.VorabansichtAsync(Id) : null;
         geld = await Planung.VeranstaltungsgeldAsync(Id);

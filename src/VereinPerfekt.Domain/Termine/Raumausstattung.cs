@@ -98,6 +98,9 @@ public class Raumreservierung : BeendbarerArbeitsdatensatz
     /// <summary>Sehen nur die verantwortliche Person und wer Räume verwaltet; im Belegungsplan steht „reserviert“.</summary>
     public string Zweck { get; set; } = string.Empty;
 
+    /// <summary>Wofür der Raum gebraucht wird, wenn es eine Veranstaltung ist (FA-708); ihr Name steht dann im Belegungsplan, soweit alle sie sehen.</summary>
+    public Guid? VeranstaltungId { get; set; }
+
     /// <summary>Leer = noch nicht freigegeben.</summary>
     public Guid? FreigegebenDurchId { get; set; }
 

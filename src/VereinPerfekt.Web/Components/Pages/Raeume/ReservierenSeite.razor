@@ -42,6 +42,10 @@
                 }
             </fieldset>
             <label>Wofür? <input maxlength="200" required @bind="zweck" placeholder="z. B. Vorstandssitzung" /></label>
+            @if (feste.Count > 0)
+            {
+                <label>Für eine Veranstaltung? <select @bind="veranstaltung" @bind:after="ZweckVorschlagen"><option value="">nein</option>@foreach (var f in feste) { <option value="@f.Id">@f.Name, @f.Datum.ToString("dd.MM.yyyy")</option> }</select></label>
+            }
             @if (mitglieder.Count > 0) { <Auswahlfeld Bezeichnung="Für wen?" Leertext="für mich" Eintraege="mitglieder.ZurAuswahl()" @bind-Wert="person" /> }
             <button type="submit" class="knopf" disabled="@(raum is null)">@(rechte?.Direkt == true ? "Reservieren" : "Anfragen")</button>
         </form>
@@ -57,7 +61,7 @@
         <Spalten>
             <Spalte Titel="Raum" Wert="r => r.Raum" Haupt Filterbar Context="r"><a href="raeume/@r.RaumId">@r.Raum</a></Spalte>
             <Spalte Titel="Wann" Wert="r => r.Von" Filterbar="false" Context="r">@r.Wann</Spalte>
-            <Spalte Titel="Wofür" Kennung="zweck" Wert="r => r.Zweck" Vertraulich />
+            <Spalte Titel="Wofür" Kennung="zweck" Wert="r => r.Zweck" Vertraulich Context="r">@if (r.VeranstaltungId is { } v) { <a href="veranstaltungen/@v">@r.Zweck</a> } else { @r.Zweck }</Spalte>
             <Spalte Titel="Wer" Wert="r => r.Wer" Vertraulich Breit />
             <Spalte Titel="Stand" Wert="@(r => r.Freigegeben ? "reserviert" : "angefragt")" Context="r"><span class="status @(r.Freigegeben ? "ok" : "offen")">@(r.Freigegeben ? "reserviert" : "angefragt")</span></Spalte>
         </Spalten>
@@ -90,12 +94,16 @@
     private Raumnutzung? nutzung;
     private int? personen;
     private bool stufenlos;
-    private Guid? raum, person;
+    private IReadOnlyList<VereinPerfekt.Application.Veranstaltungen.Veranstaltungszeile> feste = [];
+    private Guid? raum, person, veranstaltung;
     private string? zweck, grund;
 
     [SupplyParameterFromQuery(Name = "raum")] private string? RaumText { get; set; }
 
     [SupplyParameterFromQuery(Name = "am")] private string? Am { get; set; }
+
+    /// <summary>Von der Seite einer Veranstaltung: Tag, Zeit und Zweck sind schon ausgefüllt.</summary>
+    [SupplyParameterFromQuery(Name = "veranstaltung")] private string? VeranstaltungText { get; set; }
 
     /// <summary>Volle Stunde aus dem Kalender.</summary>
     [SupplyParameterFromQuery(Name = "um")] private int? Um { get; set; }
@@ -111,6 +119,12 @@
             von = tag.ToDateTime(new(Um is >= 0 and <= 23 ? Um.Value : 19, 0));
             bis = von.AddHours(2);
             raum = Guid.TryParse(RaumText, out var r) ? r : null;
+            feste = await Dienst.VeranstaltungenAsync();
+            if (Guid.TryParse(VeranstaltungText, out var id) && feste.FirstOrDefault(f => f.Id == id) is { } fest)
+            {
+                (veranstaltung, zweck, von) = (id, fest.Name, fest.Datum.ToDateTime(fest.Beginn ?? new(18, 0)));
+                bis = von.AddHours(4);
+            }
         }
 
         liste = await Dienst.ListeAsync();
@@ -118,6 +132,8 @@
 
     /// <summary>Das Ende zieht mit, solange es sonst vor dem Beginn läge.</summary>
     private void VonGeaendert() => bis = bis <= von ? von.AddHours(2) : bis;
+
+    private void ZweckVorschlagen() => zweck = string.IsNullOrWhiteSpace(zweck) ? feste.FirstOrDefault(f => f.Id == veranstaltung)?.Name : zweck;
 
     private async Task SuchenAsync()
     {
@@ -136,9 +152,9 @@
 
     private async Task ReservierenAsync()
     {
-        if (raum is { } r && await AusfuehrenAsync(() => Dienst.ReservierenAsync(r, von, bis, zweck, person)))
+        if (raum is { } r && await AusfuehrenAsync(() => Dienst.ReservierenAsync(r, von, bis, zweck, person, veranstaltung)))
         {
-            (vorschlaege, zweck, person) = (null, null, null);
+            (vorschlaege, zweck, person, veranstaltung) = (null, null, null, null);
         }
     }
 }

@@ -26,7 +26,7 @@ public static class Abrufgrenzen
     /// <summary>Geräte und Gäste vor Ort: Feld, Einlass, Medienpult, Monitor, Service, geheime Stimmen (<c>Sicherheit:RateLimitVorOrt</c>, Vorgabe 600).</summary>
     public static readonly IReadOnlyList<string> VorOrt =
     [
-        "/feld", "/einlass", "/regie", "/monitor", "/service", "/turniere", "/suche", Stimmschnittstelle.Pfad,
+        "/belegung", "/feld", "/einlass", "/regie", "/monitor", "/service", "/turniere", "/suche", Stimmschnittstelle.Pfad,
         Antwortschnittstelle.Pfad,   // nach der Probe antworten viele aus demselben WLAN; der lange Code lässt sich nicht erraten
     ];
 

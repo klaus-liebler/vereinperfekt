@@ -303,8 +303,13 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     /// <summary>Belegungsplan ab dem Tag, wahlweise nur ein Raum samt seiner Teile und des Ganzen. Ausgefallene Termine stehen dabei und belegen nichts.</summary>
     public async Task<Belegungsplan> BelegungAsync(DateOnly ab, int tage = 7, Guid? raumId = null, CancellationToken abbruch = default)
     {
-        var ich = Angemeldet();
-        var verwaltet = (await DarfPflegenAsync(abbruch)).Erlaubt;
+        return await PlanAsync(ab, tage, raumId, Angemeldet(), abbruch);
+    }
+
+    /// <param name="ich">Leer = Bildschirm ohne Anmeldung: nie der Zweck einer Reservierung und keine Verweise.</param>
+    internal async Task<Belegungsplan> PlanAsync(DateOnly ab, int tage, Guid? raumId, Guid? ich, CancellationToken abbruch)
+    {
+        var verwaltet = ich is not null && (await DarfPflegenAsync(abbruch)).Erlaubt;
         var bis = ab.AddDays(tage - 1);
         var plan = await Terminplanlader.LadenAsync(db, Heute, ab.AddDays(-1), abbruch);
         var einheiten = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, abbruch);
@@ -312,10 +317,13 @@ public sealed class RaumDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         string Gruppe(Terminvorkommen v) => einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?";
         var gruppen = vorkommen.ToDictionary(v => v.Schluessel.ToString(), Gruppe);
         var sichtbar = plan.Reservierungen.Where(r => verwaltet || r.PersonId == ich).ToDictionary(r => Terminplan.Belegung(r).Schluessel, r => r.Zweck);
+        var feste = plan.Reservierungen.Where(r => r.VeranstaltungId is not null).ToDictionary(r => Terminplan.Belegung(r).Schluessel, r => r.VeranstaltungId!.Value);
+        var fuerAlle = feste.Count == 0 ? [] : await Veranstaltungen.VeranstaltungsDienst.FuerAlleSichtbarAsync(db, Heute, feste.Values.ToHashSet(), abbruch);
         var eintraege = plan.Belegungen(ab, bis).Select(b => b.Art switch
         {
             Belegungsart.Sperre => b,
             Belegungsart.Termin or Belegungsart.Ausfall => b with { Titel = gruppen[b.Schluessel] },
+            _ when feste.TryGetValue(b.Schluessel, out var v) && fuerAlle.TryGetValue(v, out var name) => b with { Titel = name, Ziel = $"veranstaltungen/{v}" },
             _ when sichtbar.TryGetValue(b.Schluessel, out var zweck) => b with { Titel = zweck, Ziel = "raeume/reservieren#reservierungen" },
             _ => b with { Titel = "reserviert" },
         }).ToList();

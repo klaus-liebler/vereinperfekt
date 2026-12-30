@@ -87,6 +87,31 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         return v.Beendet ? throw new FachlicherFehler("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : v;
     }
 
+    /// <summary>Gremien, deren Veranstaltungen nur ihre Mitglieder sehen, und Veranstaltungen mit einer Versammlung, zu der noch nicht eingeladen ist.</summary>
+    private static async Task<(HashSet<Guid> Gremien, HashSet<Guid> Uneingeladen)> VerdeckteAsync(Datenbank db, DateOnly heute, IReadOnlyCollection<Guid> ids, CancellationToken abbruch)
+    {
+        var gremien = (await db.Gueltig<Einheitsangaben>(heute).Where(e => e.Art == Einheitsart.Gremium).Select(e => e.EinheitId).ToListAsync(abbruch)).ToHashSet();
+        var uneingeladen = (await db.Q<Versammlung>().Where(s => ids.Contains(s.VeranstaltungId) && !db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id))
+            .Select(s => s.VeranstaltungId).ToListAsync(abbruch)).ToHashSet();
+        var programm = await ProgrammartenAsync(db, uneingeladen, abbruch);
+        uneingeladen.RemoveWhere(id => programm[id].Any(a => a != Programmarten.Versammlung) || !programm.Contains(id));   // es findet auch anderes statt
+        return (gremien, uneingeladen);
+    }
+
+    /// <summary>Namen der Veranstaltungen, die jedes Mitglied sieht, z. B. für den Belegungsplan.</summary>
+    internal static async Task<Dictionary<Guid, string>> FuerAlleSichtbarAsync(Datenbank db, DateOnly heute, IReadOnlyCollection<Guid> ids, CancellationToken abbruch)
+    {
+        var (gremien, uneingeladen) = await VerdeckteAsync(db, heute, ids, abbruch);
+        return await db.Q<Veranstaltung>().Where(v => ids.Contains(v.Id) && !gremien.Contains(v.EinheitId) && !uneingeladen.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.Name, abbruch);
+    }
+
+    /// <summary>Hängen noch Räume an der Veranstaltung? Sie wandern nicht mit und fallen nicht von selbst weg.</summary>
+    private Task<bool> HatRaeumeAsync(Guid id, CancellationToken abbruch)
+    {
+        var jetzt = zeit.GetUtcNow();
+        return db.Q<Domain.Termine.Raumreservierung>().AnyAsync(r => r.VeranstaltungId == id && r.BeendetDurchId == null && r.Ende > jetzt, abbruch);
+    }
+
     /// <summary>
     /// Den Rahmen sehen alle Angemeldeten; bei Gremien nur deren Mitglieder und die Leitung, vor der Einladung zu einer Versammlung nur die Leitung,
     /// wenn sonst nichts im Programm steht.
@@ -99,11 +124,7 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var leite = (await db.Q<Veranstaltungsleitung>().Where(l => l.PersonId == ich && l.BeendetDurchId == null).Select(l => l.VeranstaltungId).ToListAsync(abbruch)).ToHashSet();
         var einheiten = (await turniere.EinheitenZumLeitenAsync(abbruch)).Select(e => e.EinheitId).ToHashSet();
         var meine = await Versammlungsrechte.MeineEinheitenAsync(db, ich, Heute, abbruch);
-        var gremien = (await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Gremium).Select(e => e.EinheitId).ToListAsync(abbruch)).ToHashSet();
-        var uneingeladen = (await db.Q<Versammlung>().Where(s => ids.Contains(s.VeranstaltungId) && !db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id))
-            .Select(s => s.VeranstaltungId).ToListAsync(abbruch)).ToHashSet();
-        var programm = await ProgrammartenAsync(db, uneingeladen, abbruch);
-        uneingeladen.RemoveWhere(id => programm[id].Any(a => a != Programmarten.Versammlung) || !programm.Contains(id));   // es findet auch anderes statt
+        var (gremien, uneingeladen) = await VerdeckteAsync(db, Heute, ids, abbruch);
         var aufgaben = await db.Q<Aufgabe>().AsNoTracking().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Ebene != null).ToListAsync(abbruch);
         var mitAufgabe = (await Aufgabenbezug.VeranstaltungenAsync(db, aufgaben, abbruch)).Values.Select(b => b.Veranstaltung.Id).ToHashSet();
         return alle.Select(v => (V: v, Leite: leite.Contains(v.Id) || einheiten.Contains(v.EinheitId)))
@@ -245,7 +266,7 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var gaeste = verlegt ? await BestellDienst.AlleBenachrichtigenAsync(db, postausgang, vorgang, v.Id, $"Verlegt: {v.Name}",
             $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt, Ihre Anmeldung und Ihre Karten gelten weiter. Wenn Sie da nicht können, sagen Sie bitte über Ihren persönlichen Link ab.", abbruch) : 0;
         await db.SaveChangesAsync(abbruch);
-        return Schritte(id, verlegt ? $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt. Checkliste und Schichten sind mitgewandert.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(gaeste > 0 ? $" Gäste benachrichtigt: {gaeste}; bitte Meldeschluss und Verkaufszeit prüfen." : "")}" : "Die Angaben sind gespeichert.");
+        return Schritte(id, verlegt ? $"„{v.Name}“ ist auf den {v.Datum:dd.MM.yyyy} verlegt. Checkliste und Schichten sind mitgewandert.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(gaeste > 0 ? $" Gäste benachrichtigt: {gaeste}; bitte Meldeschluss und Verkaufszeit prüfen." : "")}{(await HatRaeumeAsync(id, abbruch) ? " Die reservierten Räume wandern nicht mit; bitte neu reservieren." : "")}" : "Die Angaben sind gespeichert.");
     }
 
     public async Task<NaechsteSchritte> AbsagenAsync(Guid id, string? grund, CancellationToken abbruch = default)
@@ -264,7 +285,7 @@ public sealed class VeranstaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
         var helfer = await SchichtDienst.AlleHelferAsync(db, postausgang, vorgang, Heute, v, $"Abgesagt: {v.Name}", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} fällt aus, Ihre Schicht entfällt. Grund: {grund}", abbruch);
         var gaeste = await BestellDienst.AlleBenachrichtigenAsync(db, postausgang, vorgang, v.Id, $"Abgesagt: {v.Name}", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} fällt leider aus. Grund: {grund}\n\nWie es mit schon gezahltem Geld weitergeht, sagt Ihnen der Verein.", abbruch);
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(gaeste > 0 ? $" Gäste benachrichtigt: {gaeste}." : "")}{(lage is null ? "" : " Bitte auch dem Veranstalter absagen.")}", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
+        return NaechsteSchritte.Mit($"„{v.Name}“ ist abgesagt.{(helfer > 0 ? $" Helfer benachrichtigt: {helfer}." : "")}{(gaeste > 0 ? $" Gäste benachrichtigt: {gaeste}." : "")}{(lage is null ? "" : " Bitte auch dem Veranstalter absagen.")}{(await HatRaeumeAsync(id, abbruch) ? " Dafür sind noch Räume reserviert; bitte aufheben." : "")}", new Folgeschritt("Veranstaltungen", "/veranstaltungen", true));
     }
 
     private async Task<Freigabe> AendernDarfAsync(Veranstaltung v, CancellationToken abbruch) =>

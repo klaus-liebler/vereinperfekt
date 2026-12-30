@@ -525,6 +525,12 @@ td, th { overflow-wrap: break-word; }
 .monitor tbody tr:hover td { background: none; }
 .monitor h1, .monitor h2 { font-size: 4vw; }
 .monitor { line-height: 1.3; }
+.monitor-belegung { width: 100%; table-layout: fixed; font-size: 2vw; }
+.monitor-belegung th[scope=row] { text-align: left; font-weight: 700; }
+.monitor-belegung th.teil { padding-left: 3vw; font-weight: 400; }
+.monitor-belegung td { vertical-align: top; }
+.monitor-belegung strong { color: #ffc940; }
+.monitor-belegung .frei { color: #B9CBC0; }
 @media (max-width: 900px) { .app.verwaltung { display: block; } .kopf .menueknopf { padding: 0 .75rem; } }
 /* Anmeldeseiten (Baustein aus coreperfect) in den Farben von VereinPerfekt */
 :root { --anm-text: var(--vp-tinte); --anm-leise: var(--vp-leise); --anm-flaeche: var(--vp-flaeche); --anm-linie: var(--vp-linie); --anm-akzent: var(--vp-grund); --anm-akzent-hell: #154529;

@@ -24,7 +24,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-902 | Folienplan: Reihenfolge, Dauer, Bedingungen („nur während der Gruppenphase“), auf Wunsch eigener Plan je Feldmonitor | Muss | 1 |
 | FA-903 | Hinweise und Werbung als eigene Inhalte mit Bild, Gültigkeit und Ort (Essensverkaufsstellen mit Lageplan) | Muss | 1 |
 | FA-904 | Aktualisierung ohne Neuladen; bei Verbindungsverlust letzter Stand mit Zeitstempel | Muss | 1 |
-| FA-905 | Auch für Belegungsplan (FA-706) und Vereinsheim-Infobildschirm nutzbar | Kann | 2 |
+| FA-905 | Auch für den Belegungsplan nutzbar ✅ (FA-706, eigene Seite im Monitor-Layout); Vereinsheim-Infobildschirm mit weiteren Folien offen | Kann | 2 |
 | FA-906 | ✅ **Live-Modul für Teilnehmende und Zuschauer** (Klaus, 20.12.2026): schlanke Einzelseiten-Anwendung unter `/live/{code}`, zuerst fürs Handy, ohne Anmeldung, statisch ausgeliefert und ohne Blazor-Verbindung je Zuschauer, gebaut mit Vite, Lit und TypeScript (Klaus, 20.12.2026). Zeigt aktuellen Turnierstand, laufende und nächste Spiele, Tabellen und Ergebnisse; für Läufe FA-2309 | Muss | 1 |
 | FA-907 | ✅ **Datenpakete:** Der Server erzeugt jedes Paket einmal, unabhängig von der Zahl der Zuschauer, als versioniertes JSON (ETag, Cache-Control, komprimiert). Ein neues Paket entsteht nur, wenn sich sein Inhalt geändert hat | Muss | 1 |
 | FA-908 | ✅ **Takt:** Die erste Änderung nach einer Ruhephase geht sofort hinaus, danach je Paket höchstens alle N Sekunden; die letzte Änderung geht nie verloren. N ist je Veranstaltung einstellbar, Vorgabe 15 s für Turniere, 30 s für Läufe (Klaus, 20.12.2026) | Muss | 1 |

@@ -31,12 +31,16 @@ public enum Zugangslinkart
 
     /// <summary>Antwort auf eine Einladung zu Proben oder Aufführungen (UC-711): nur für eine Person und die Termine dieser Einladung, bis zum Beginn des Termins.</summary>
     Antwort,
+
+    /// <summary>Bildschirm im Vereinsheim mit dem Belegungsplan (UC-706): nur lesend, für einen Raum samt Teilen oder für alle.</summary>
+    [Description("Belegungsmonitor")]
+    Belegung,
 }
 
 /// <summary>
 /// Link mit zufälligem Code, der ohne Konto etwas freischaltet: Feld-Link, Einladung eines Gastvereins, Kalender-Abo, Bestellung eines Gastes, Einlass, Medienpult. Gespeichert
-/// wird der SHA-256-Hash des Codes; der Code selbst wird einmal angezeigt. Nur Feld- und Pult-Links kann die Turnierleitung wieder ansehen (<see cref="CodeGeschuetzt"/>). Ein Widerruf beendet den Link (<see cref="BeendbarerArbeitsdatensatz"/>).
-/// Turnier-Links nennen das Turnier, der Kalender-Link die Person, der Antwort-Link die Einladung, wer antwortet und für wen, der Link eines Gastes die Bestellung, der Einlass-Link die Vorstellung, immer genau eines; Feldnummer nur beim Feld-Link, Organisation nur bei der
+/// wird der SHA-256-Hash des Codes; der Code selbst wird einmal angezeigt. Nur Feld-, Pult- und Bildschirm-Links kann die Leitung wieder ansehen (<see cref="CodeGeschuetzt"/>). Ein Widerruf beendet den Link (<see cref="BeendbarerArbeitsdatensatz"/>).
+/// Turnier-Links nennen das Turnier, der Kalender-Link die Person, der Antwort-Link die Einladung, wer antwortet und für wen, der Link eines Gastes die Bestellung, der Einlass-Link die Vorstellung, immer genau eines; der Belegungsmonitor nennt höchstens einen Raum; Feldnummer nur beim Feld-Link, Organisation nur bei der
 /// Einladung eines Gastvereins (Prüfbedingungen).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
@@ -67,6 +71,9 @@ public class Zugangslink : BeendbarerArbeitsdatensatz
 
     /// <summary>Vorstellung beim Einlass-Link; sonst leer.</summary>
     public Guid? KartenverkaufId { get; set; }
+
+    /// <summary>Was der Belegungsmonitor zeigt; leer = alle Räume. Bei anderen Links immer leer.</summary>
+    public Guid? RaumId { get; set; }
 
     public string CodeHash { get; set; } = string.Empty;
 

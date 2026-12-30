@@ -197,7 +197,7 @@ public static partial class Demodaten
         Konzert(db, tag, verein, jonas, anna);
         Shop(db, tag, verein, bernd, anna, mats);
         Turnierstartgeld(db, tag);
-        Inventar(db, tag, jonas, anna, eJugend);
+        Inventar(db, tag, feldschutz, jonas, anna, eJugend);
         Verguetung(db, tag, feldschutz, inklusionsteam, tischtennis, ute, petra, nina, lena);
         Jahresplan(db, tag, vorstand, fussball, tischtennis, inklusion, ute, bernd);
         Verbaende(db, tag, jonas, anna, mats, verein, [fussball, tischtennis, schach], bernd, ute);
@@ -762,6 +762,9 @@ public static partial class Demodaten
         (gestern[2].ErgebnisseFreigegebenDurchId, gestern[2].GeaendertDurchId) = (ergebnis.Id, ergebnis.Id);
     }
 
+    /// <summary>Belegungsplan am Bildschirm: <c>/belegung/HEIM-DEMO</c> (nur Demodaten, öffentlich bekannt).</summary>
+    public const string DemoBelegungscode = "HEIM-DEMO";
+
     /// <summary>Einlass-Link des Konzerts (nur Demodaten, öffentlich bekannt).</summary>
     public const string DemoEinlasscode = "KONZERT-DEMO";
 
@@ -1187,7 +1190,7 @@ public static partial class Demodaten
     private static readonly byte[] Musterbeleg = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAHgAAAC0CAAAAAB6JbfBAAAAt0lEQVR42u3awQ2AIBAAQeqk/z7wx0NFMNG7B0MBTogmGw5LS1oFDAaDwWAwOBeu36zh8/6GO7MM+7jAYDB4mzr1JiTV6aGX3jEYDAZvX6caVqfzrtQJDAaD1WlYifCzkzqBwWCwOk0rYbIHBoPB4C0ne/e7UicwGAxWp2ElAs9O6gQGg8HqtFiJhMmeOoHBYLA6TSrh3gkMBoPBm/5R3tw7gcFgsDq9qUTo2UmdwGAwGAwGgy/wAecrOXhdtLJUAAAAAElFTkSuQmCC");
 
     /// <summary>Inventar: verliehen, überfällig, reserviert, mit Mangel und mit fälliger Prüfung.</summary>
-    private static void Inventar(Datenbank db, DateOnly tag, Guid jonas, Guid anna, Guid eJugend)
+    private static void Inventar(Datenbank db, DateOnly tag, IFeldschutz? feldschutz, Guid jonas, Guid anna, Guid eJugend)
     {
         var v = V(db, "Gegenstand ins Inventar aufgenommen", Zeitpunkt(tag.AddDays(-60)), jonas);
         var halle = db.Set<Raumangaben>().Local.First(r => r.Name == "Sporthalle Lindenweg").RaumId;
@@ -1239,16 +1242,21 @@ public static partial class Demodaten
         var weiter = new Mangelschritt { MangelId = licht.Id, Nach = Mangelstatus.Weitergegeben };
         weiter.Durch(V(db, "Mangel: weitergegeben", Zeitpunkt(tag.AddDays(-4)), jonas, "an die Stadt als Eigentümerin, Termin folgt"));
         db.AddRange(licht, weiter, Neu(new Prueffrist { RaumId = halle, Name = "Sportgeräte und Tore", Monate = 12, ErstesMal = tag.AddDays(20), FesterStichtag = true }, v));
-        void Reservieren(int inTagen, int von, int bis, string zweck, Guid person, bool frei)
+        void Reservieren(int inTagen, int von, int bis, string zweck, Guid person, bool frei, Guid? fest = null)
         {
             var vorgang = V(db, frei ? "Raum reserviert" : "Raum angefragt", Zeitpunkt(tag.AddDays(-2)), person);
             var am = tag.AddDays(inTagen);
             DateTimeOffset Um(int stunde) => am.ToDateTime(new(stunde, 0)) is var o ? new DateTimeOffset(o, Vereinszeit.Zone.GetUtcOffset(o)).ToUniversalTime() : default;
-            db.Add(Neu(new Raumreservierung { RaumId = heim, PersonId = person, Beginn = Um(von), Ende = Um(bis), Zweck = zweck, FreigegebenDurch = frei ? vorgang : null, FreigegebenDurchId = frei ? vorgang.Id : null }, vorgang));
+            db.Add(Neu(new Raumreservierung { RaumId = heim, PersonId = person, Beginn = Um(von), Ende = Um(bis), Zweck = zweck, VeranstaltungId = fest, FreigegebenDurch = frei ? vorgang : null, FreigegebenDurchId = frei ? vorgang.Id : null }, vorgang));
         }
 
         Reservieren(3, 19, 21, "Vorstandssitzung", jonas, true);
         Reservieren(6, 15, 18, "Elterncafé der E-Jugend", anna, false);
+        Reservieren(36, 10, 23, "Sommerfest mit Auf- und Abbau", jonas, true, db.Set<Veranstaltung>().Local.First(x => x.Name == "Sommerfest").Id);
+        if (feldschutz is not null)
+        {
+            db.Add(Turniercodes.Geraet(feldschutz, new Zugangslink { Art = Zugangslinkart.Belegung }, v, DemoBelegungscode));
+        }
     }
 
     /// <summary>Vereinsshop: Schal und Tasse ab Lager, Trikots als laufende Sammelbestellung, drei Bestellungen.</summary>

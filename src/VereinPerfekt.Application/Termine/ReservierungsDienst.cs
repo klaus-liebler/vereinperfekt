@@ -21,17 +21,20 @@ public sealed record Raumwunsch(DateTime Von, DateTime Bis, Raumnutzung? Nutzung
 public sealed record Raumvorschlag(RaumAnsicht Raum, string? Hindernis, IReadOnlyList<string> Hinweise, int? Platz);
 
 /// <param name="Wer">Verantwortliche Person; nur für sie selbst und wer Räume verwaltet.</param>
-public sealed record Raumreservierungszeile(Guid Id, Guid RaumId, string Raum, DateTime Von, DateTime Bis, string Zweck, string Wer, bool Eigene, bool Freigegeben)
+public sealed record Raumreservierungszeile(Guid Id, Guid RaumId, string Raum, DateTime Von, DateTime Bis, string Zweck, string Wer, bool Eigene, bool Freigegeben, Guid? VeranstaltungId = null)
 {
     public string Wann => Von.Date == Bis.Date ? $"{Von:dd.MM.yyyy HH:mm} bis {Bis:HH:mm} Uhr" : $"{Von:dd.MM.yyyy HH:mm} bis {Bis:dd.MM.yyyy HH:mm} Uhr";
 }
+
+/// <summary>Reservierter Raum auf der Seite der Veranstaltung.</summary>
+public sealed record Veranstaltungsraum(Guid RaumId, string Raum, DateTime Von, DateTime Bis, bool Freigegeben);
 
 /// <param name="Direkt">Reserviert ohne Freigabe.</param>
 /// <param name="Verwaltet">Gibt frei, lehnt ab und reserviert für andere.</param>
 public sealed record Reservierungsrechte(bool Direkt, bool Verwaltet);
 
 /// <summary>Räume außerhalb der Gruppentermine reservieren (UC-708): Leitungen direkt, Mitglieder mit Freigabe (Klaus, 21.12.2026).</summary>
-public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, RaumDienst raeume, AusstattungsDienst ausstattung, Postausgang postausgang)
+public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, RaumDienst raeume, AusstattungsDienst ausstattung, Postausgang postausgang, Veranstaltungen.VeranstaltungsDienst veranstaltungen)
 {
     public const int HoechstensTage = 14, VorausTage = 365;
 
@@ -110,7 +113,7 @@ public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, 
 
     /// <summary>Reserviert oder fragt an, je nach Recht. Eine Anfrage hält den Raum schon frei.</summary>
     /// <param name="person">Verantwortlich; leer = die angemeldete Person. Für andere nur durch die Verwaltung der Räume.</param>
-    public async Task<NaechsteSchritte> ReservierenAsync(Guid raumId, DateTime von, DateTime bis, string? zweck, Guid? person = null, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> ReservierenAsync(Guid raumId, DateTime von, DateTime bis, string? zweck, Guid? person = null, Guid? veranstaltung = null, CancellationToken abbruch = default)
     {
         var ich = Angemeldet();
         var rechte = await RechteAsync(abbruch);
@@ -119,6 +122,15 @@ public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         if (person is { } p && p != ich && (!rechte.Verwaltet || (await PersonenAsync(abbruch)).All(x => x.Id != p)))
         {
             throw new FachlicherFehler("FUER_ANDERE", "Für andere reservieren Abteilungsleitung, Vorstand und Geschäftsführung, und nur für Mitglieder.", "Abteilungsleitung, Vorstand, Geschäftsführung");
+        }
+
+        if (veranstaltung is { } fuer)
+        {
+            var v = await veranstaltungen.ZumLeitenAsync(fuer, abbruch);
+            if (DateOnly.FromDateTime(von) > v.Datum.AddDays(HoechstensTage) || DateOnly.FromDateTime(bis) < v.Datum.AddDays(-HoechstensTage))
+            {
+                throw new FachlicherFehler("ZEIT_PASST_NICHT", $"„{v.Name}“ ist am {v.Datum:dd.MM.yyyy}. Bitte den Zeitraum prüfen.");
+            }
         }
 
         db.NeuBeginnen();
@@ -142,7 +154,7 @@ public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         }
 
         var vorgang = db.NeuerVorgang(rechte.Direkt ? "Raum reserviert" : "Raum angefragt", ausfuehrung, zeit);
-        var r = new Raumreservierung { RaumId = raumId, PersonId = person ?? ich, Beginn = Zeitpunkt(von), Ende = Zeitpunkt(bis), Zweck = text };
+        var r = new Raumreservierung { RaumId = raumId, PersonId = person ?? ich, Beginn = Zeitpunkt(von), Ende = Zeitpunkt(bis), Zweck = text, VeranstaltungId = veranstaltung };
         r.AngelegtVon(vorgang);
         if (rechte.Direkt)
         {
@@ -168,7 +180,20 @@ public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, alle.Select(r => r.PersonId).Distinct().ToList(), abbruch);
         var raum = (await raeume.ListeAsync(abbruch)).ToDictionary(r => r.Id, r => r.Pfad);
         return alle.OrderBy(r => r.Freigegeben).ThenBy(r => r.Beginn).Select(r => new Raumreservierungszeile(r.Id, r.RaumId, raum.GetValueOrDefault(r.RaumId, "?"), Vereinszeit.Lokal(r.Beginn), Vereinszeit.Lokal(r.Ende),
-            r.Zweck, namen.GetValueOrDefault(r.PersonId, "?"), r.PersonId == ich, r.Freigegeben)).ToList();
+            r.Zweck, namen.GetValueOrDefault(r.PersonId, "?"), r.PersonId == ich, r.Freigegeben, r.VeranstaltungId)).ToList();
+    }
+
+    /// <summary>Kommende Veranstaltungen, die die Person leitet; dafür kann sie einen Raum reservieren.</summary>
+    public async Task<IReadOnlyList<Veranstaltungen.Veranstaltungszeile>> VeranstaltungenAsync(CancellationToken abbruch = default) =>
+        [.. (await veranstaltungen.ListeAsync(abbruch)).Kommende.Where(v => v.Leite && !v.Abgesagt)];
+
+    /// <summary>Räume einer Veranstaltung. Wer die Seite sieht, darf auch das wissen; das prüft der Aufrufer über die Ansicht der Veranstaltung.</summary>
+    public async Task<IReadOnlyList<Veranstaltungsraum>> ZuVeranstaltungAsync(Guid veranstaltung, CancellationToken abbruch = default)
+    {
+        Angemeldet();
+        var alle = await db.Q<Raumreservierung>().AsNoTracking().Where(r => r.VeranstaltungId == veranstaltung && r.BeendetDurchId == null).OrderBy(r => r.Beginn).ToListAsync(abbruch);
+        var raum = alle.Count == 0 ? [] : (await raeume.ListeAsync(abbruch)).ToDictionary(r => r.Id, r => r.Pfad);
+        return [.. alle.Select(r => new Veranstaltungsraum(r.RaumId, raum.GetValueOrDefault(r.RaumId, "?"), Vereinszeit.Lokal(r.Beginn), Vereinszeit.Lokal(r.Ende), r.Freigegeben))];
     }
 
     public async Task<NaechsteSchritte> FreigebenAsync(Guid id, CancellationToken abbruch = default)
