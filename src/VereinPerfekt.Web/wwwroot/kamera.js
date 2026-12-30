@@ -6,7 +6,7 @@ async function leserWaehlen() {
             return async (b) => { const codes = await leser.detect(b); return codes.length ? codes[0].rawValue : null; };
         }
     } catch { /* dann jsQR */ }
-    return (await import('./leser.js')).lesen;
+    return (await import('./qr/leser.js')).lesen;
 }
 
 export function vorhanden() { return !!navigator.mediaDevices; }

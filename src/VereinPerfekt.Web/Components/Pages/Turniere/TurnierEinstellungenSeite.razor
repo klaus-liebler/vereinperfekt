@@ -52,6 +52,7 @@ else if (Ansicht is { } a && leiten is not null)
                         @if (a.StartgeldCent is not null && !k.Eigene && k.Startgeld is Startgeldstand.Frei or Startgeldstand.Erlassen) { <button type="button" @onclick="() => AusfuehrenAsync(() => Startgelder.FordernAsync(k.MannschaftId))">Startgeld fordern</button> }
                         @if (a.Einzelturnier)
                         {
+                            @if (!k.Mitglied && (k.Eigene || k.Verein.Length == 0)) { <button type="button" @onclick="() => AendernUndLadenAsync(async () => { kandidaten = await Einzel.KandidatenAsync(Id); (zuordnen, person) = (k, null); })">Mitglied zuordnen</button> }
                             @if (k.NameOeffentlich is not null) { <button type="button" @onclick="() => FreigebenAsync(k.MannschaftId, null)">Einwilligung widerrufen</button> }
                             else
                             {
@@ -221,6 +222,16 @@ else if (Ansicht is { } a && leiten is not null)
             }
         </Dialogfenster>
     }
+    @if (zuordnen is { } zu)
+    {
+        <Dialogfenster @key="zu.MannschaftId" Titel="@($"{zu.Name}: Mitglied zuordnen")" Offen Geschlossen="() => zuordnen = null">
+            <form class="formular" @onsubmit="ZuordnenAsync" @onsubmit:preventDefault>
+                <Auswahlfeld Bezeichnung="Mitglied" Eintraege="kandidaten.ZurAuswahl()" @bind-Wert="person" Pflicht />
+                <p class="fussnote">Danach entscheidet das Mitglied oder entscheiden die Eltern in der App, ob der Name öffentlich erscheint. Der Name kommt aus der Mitgliederliste.</p>
+                <button type="submit" class="knopf">Zuordnen</button>
+            </form>
+        </Dialogfenster>
+    }
     @if (erlassen is { } e)
     {
         <Dialogfenster @key="e.MannschaftId" Titel="@($"Startgeld für {e.Name} erlassen")" Offen Geschlossen="() => erlassen = null">
@@ -256,7 +267,9 @@ else if (Ansicht is { } a && leiten is not null)
     private Freigabe? leiten;
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
-    private KaderAnsicht? kaderZeigen, erlassen;
+    private KaderAnsicht? kaderZeigen, erlassen, zuordnen;
+    private Guid? person;
+    private IReadOnlyList<VereinPerfekt.Application.Veranstaltungen.Personenwahl> kandidaten = [];
     private (KaderAnsicht Wer, Freigabe Darf, string Folgen)? rueckzug;
     private string grund = "";
     private decimal? euro;
@@ -275,13 +288,17 @@ else if (Ansicht is { } a && leiten is not null)
 
     [Inject] private VereinPerfekt.Application.Verein.ZeichenDienst Zeichen { get; set; } = default!;
 
+    [Inject] private EinzelmeldeDienst Einzel { get; set; } = default!;
+
+    private Task ZuordnenAsync() => AusfuehrenAsync(() => Einzel.ZuordnenAsync(zuordnen!.MannschaftId, person ?? throw new FachlicherFehler("PERSON_FEHLT", "Bitte ein Mitglied auswählen.")));
+
     [Inject] private MeldeDienst Meldungen { get; set; } = default!;
 
     [Inject] private StartgeldDienst Startgelder { get; set; } = default!;
 
     private bool mitStartgeld => Ansicht?.StartgeldCent is not null || kader.Any(k => k.Startgeld != Startgeldstand.Frei);
 
-    private static string Startgeld(KaderAnsicht k) => k.Eigene ? "eigene Mannschaft" : k.Startgeld switch { Startgeldstand.Frei => "nicht gefordert", Startgeldstand.Offen => "offen", _ => Anzeige.Text(k.Startgeld) };
+    private static string Startgeld(KaderAnsicht k) => k.Eigene ? "eigene Meldung" : k.Startgeld switch { Startgeldstand.Frei => "nicht gefordert", Startgeldstand.Offen => "offen", _ => Anzeige.Text(k.Startgeld) };
 
     private Task StartgeldLadenAsync()
     {

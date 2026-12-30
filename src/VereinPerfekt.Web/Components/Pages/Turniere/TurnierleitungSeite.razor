@@ -65,6 +65,16 @@ else if (Ansicht is { } a)
                     }
                 </ol>
             }
+            @if (kandidaten.Count > 0)
+            {
+                <form class="formular" @onsubmit="MitgliedMeldenAsync" @onsubmit:preventDefault>
+                    <Auswahlfeld Bezeichnung="Mitglied melden" Eintraege="kandidaten.ZurAuswahl()" @bind-Wert="mitglied" Pflicht />
+                    <label>Hinweis für die Turnierleitung (Begleitung, Barrierefreiheit) <input @bind="mitgliedBemerkung" maxlength="300" /></label>
+                    <BegruendeterButton Typ="submit" Freigabe="melden">Mitglied melden</BegruendeterButton>
+                    <p class="fussnote">Ob der Name öffentlich erscheint, entscheidet das Mitglied oder entscheiden die Eltern in der App.</p>
+                </form>
+                <h3>Andere Personen melden</h3>
+            }
             <form class="formular" @onsubmit="MeldenAsync" @onsubmit:preventDefault>
                 <label>@(a.Einzelturnier ? "Name der Person" : "Mannschaft") <input @bind="neuName" maxlength="120" /></label>
                 <label>Verein <input @bind="neuVerein" maxlength="120" placeholder="leer = ohne Verein" /></label>
@@ -95,7 +105,7 @@ else if (Ansicht is { } a)
                         <div class="rollbar">
                         <table class="liste">
                             <caption class="unsichtbar">Gemeldete Kader</caption>
-                            <thead><tr><th scope="col">Mannschaft</th><th scope="col">Verein</th><th scope="col">Spieler/innen</th><th scope="col">Stand</th><th scope="col">Prüfung</th></tr></thead>
+                            <thead><tr><th scope="col">@(a.Einzelturnier ? "Name" : "Mannschaft")</th><th scope="col">Verein</th><th scope="col">Spieler/innen</th><th scope="col">Stand</th><th scope="col">Prüfung</th></tr></thead>
                             <tbody>
                                 @foreach (var k in kader)
                                 {
@@ -220,6 +230,11 @@ else if (Ansicht is { } a)
 
     [Inject] private MeldeDienst Meldungen { get; set; } = default!;
 
+    [Inject] private EinzelmeldeDienst Einzel { get; set; } = default!;
+
+    private IReadOnlyList<VereinPerfekt.Application.Veranstaltungen.Personenwahl> kandidaten = [];
+    private Guid? mitglied;
+    private string mitgliedBemerkung = "";
     private IReadOnlyList<KaderAnsicht> kader = [];
     private AusschreibungEingabe ausschreibung = new();
     private bool ausschreibungGeladen;
@@ -237,6 +252,7 @@ else if (Ansicht is { } a)
         auslosen = await Dienst.DarfAuslosenAsync(Id);
         endrunde = await Dienst.DarfEndrundeBestaetigenAsync(Id);
         adressen = leiten.Erlaubt ? await Adressen.AdressenAsync(Id) : null;
+        kandidaten = leiten.Erlaubt && Ansicht!.Einzelturnier && Ansicht.Phase == Turnierphase.Planung ? await Einzel.KandidatenAsync(Id) : [];
         kader = leiten.Erlaubt ? await Meldungen.UebersichtAsync(Id) : [];
         if (leiten.Erlaubt && !ausschreibungGeladen)
         {
@@ -304,6 +320,13 @@ else if (Ansicht is { } a)
     {
         var r = await Dienst.MannschaftMeldenAsync(Id, neuName, neuVerein, neuBemerkung, Ansicht!.Einzelturnier ? neuFreigabe : null);
         (neuName, neuVerein, neuBemerkung, neuFreigabe) = ("", "", "", null);
+        return r;
+    });
+
+    private Task MitgliedMeldenAsync() => AusfuehrenAsync(async () =>
+    {
+        var r = await Einzel.MeldenAsync(Id, mitglied ?? throw new FachlicherFehler("PERSON_FEHLT", "Bitte ein Mitglied auswählen."), mitgliedBemerkung);
+        (mitglied, mitgliedBemerkung) = (null, "");
         return r;
     });
 

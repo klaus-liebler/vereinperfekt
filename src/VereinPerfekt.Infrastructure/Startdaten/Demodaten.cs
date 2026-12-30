@@ -348,6 +348,12 @@ public static partial class Demodaten
         }, planung);
         db.AddRange(meisterschaft, tischtennisturnier);
         Feldlinks(db, feldschutz, tischtennisturnier, planung);
+        // Zwei Mitglieder sind gemeldet; Elif zeigt ihren Namen, Anna hat noch nicht entschieden (FA-912)
+        var elifMeldung = Neu(new Turniermannschaft { TurnierId = tischtennisturnier.Id, Name = "Elif Demir", PersonId = Spielerin("Elif"), EinheitId = tischtennis, Setzplatz = 1 }, planung);
+        var freigabe = new Namensfreigabe { TurniermannschaftId = elifMeldung.Id, Einwilligung = Einwilligende.Selbst, Fassung = Namensregeln.Fassung };
+        freigabe.Durch(planung);
+        db.AddRange(elifMeldung, freigabe, Neu(new Turniermannschaft { TurnierId = tischtennisturnier.Id, Name = "Anna Brinkmann", PersonId = Spielerin("Anna"), EinheitId = tischtennis, Setzplatz = 2 }, planung));
+        Guid Spielerin(string vorname) => db.Set<Mitgliedschaft>().Local.Where(m => m.EinheitId == tischtennis).Select(m => m.PersonId).First(p => db.Set<Personenname>().Local.Any(n => n.PersonId == p && n.Vorname == vorname));
 
         // Frühjahrscup mit offener Online-Meldung: Gastverein SV Auental hat eine Mannschaft gemeldet, ein Kind ist zu alt (Prüfbefund).
         var ausschreibung = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-10)), leitung);

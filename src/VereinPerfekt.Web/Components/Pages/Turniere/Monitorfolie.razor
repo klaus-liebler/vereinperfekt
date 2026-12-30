@@ -7,7 +7,7 @@
         <div class="monitor-tabellen">
             @foreach (var (gruppe, zeilen) in Tabellen)
             {
-                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" Zeichen="Ansicht.Zeichen" />
+                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" Zeichen="Ansicht.Zeichen" Einzel="Ansicht.Einzelturnier" />
             }
         </div>
         break;

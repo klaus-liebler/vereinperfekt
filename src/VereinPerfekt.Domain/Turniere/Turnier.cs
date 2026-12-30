@@ -155,12 +155,18 @@ public class Turniermannschaft : BeendbarerArbeitsdatensatz
     /// <summary>Eigene Einheit (Mannschaft des ausrichtenden Vereins).</summary>
     public Guid? EinheitId { get; set; }
 
+    /// <summary>Im Einzelturnier das gemeldete Mitglied: Es oder seine Eltern entscheiden in der App über den Namen (FA-912); leer bei Gästen.</summary>
+    public Guid? PersonId { get; set; }
+
     /// <summary>1 = stärkste Mannschaft; bestimmt den Lostopf. Im Turnier eindeutig und zugleich die Startnummer im Einzelturnier.</summary>
     public int Setzplatz { get; set; }
 
     /// <summary>Hinweis für Barrierefreiheit und Begleitung (Modul 6), sichtbar nur für die Turnierleitung.</summary>
     [Schutzstufe(Schutzstufe.Intern)]
     public string? Bemerkung { get; set; }
+
+    /// <summary>Name, nach dem Anonymisieren der Person nur noch die Startnummer.</summary>
+    public string Anzeigename => Name.Length > 0 ? Name : Namensregeln.Startnummer(Setzplatz);
 }
 
 /// <summary>Wer in die Veröffentlichung des Namens einwilligt.</summary>

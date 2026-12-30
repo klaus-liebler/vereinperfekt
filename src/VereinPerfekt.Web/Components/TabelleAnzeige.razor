@@ -2,7 +2,7 @@
 <table class="tabelle">
     <caption>@Ueberschrift</caption>
     <thead>
-        <tr><th scope="col">Pl.</th><th scope="col">Mannschaft</th><th scope="col">Sp.</th><th scope="col">Tore</th><th scope="col">Diff.</th><th scope="col">Pkt.</th></tr>
+        <tr><th scope="col">Pl.</th><th scope="col">@(Einzel ? "Name" : "Mannschaft")</th><th scope="col">Sp.</th><th scope="col">Tore</th><th scope="col">Diff.</th><th scope="col">Pkt.</th></tr>
     </thead>
     <tbody>
         @foreach (var z in Zeilen)
@@ -28,6 +28,9 @@
 }
 
 @code {
+    /// <summary>Einzelturnier: In den Zeilen stehen Personen.</summary>
+    [Parameter] public bool Einzel { get; set; }
+
     [Parameter, EditorRequired]
     public string Ueberschrift { get; set; } = "";
 

@@ -7,6 +7,7 @@
 <PageTitle>Turniere – VereinPerfekt</PageTitle>
 
 <Seitenkopf Titel="Turniere" Unterzeile="Spielplan, Tabellen und Endrunde rechnen sich aus den Ergebnissen. Live-Ansicht und Monitor sind ohne Anmeldung erreichbar.">
+    <a href="turniere/namen">Name öffentlich?</a>
     <BegruendeterButton Freigabe="anlegen" OnClick="@(() => Navigation.NavigateTo("turniere/neu"))" Klasse="knopf">+ Turnier</BegruendeterButton>
 </Seitenkopf>
 
@@ -19,7 +20,7 @@
             <Spalte Titel="Ausrichter" Wert="z => z.Ausrichter" Filterbar Breit />
             <Spalte Titel="Ort" Wert="z => z.Ort" Breit />
             <Spalte Titel="Stand" Wert="z => Anzeige.Text(z.Phase)" Filterbar Context="z"><span class="marker">@Anzeige.Text(z.Phase)</span></Spalte>
-            <Spalte Titel="Mannschaften" Wert="z => z.Mannschaften" Zahl />
+            <Spalte Titel="Meldungen" Wert="z => z.Mannschaften" Zahl />
             <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
                 <Aktionsmenue Beschriftung="@($"Ansichten von {z.Name}")">
                     <a href="turniere/@z.Id/live">Live-Ansicht</a>

@@ -41,6 +41,7 @@ h1 { overflow-wrap: break-word; }
 main { padding: 1rem 1.5rem 3rem; max-width: 1400px; }
 .einleitung { max-width: 70ch; font-size: 1.1rem; }
 
+ul.karten { list-style: none; padding: 0; }
 .karten { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .karte { display: flex; flex-direction: column; gap: .5rem; padding: 1rem 1.25rem; background: #fff; border: 1px solid var(--vp-linie);
          border-radius: 8px; text-decoration: none; color: inherit; }

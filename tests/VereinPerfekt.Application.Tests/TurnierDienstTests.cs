@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -544,6 +545,54 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var anna = t.Turniere(db, await PersonAsync(db, "anna.brinkmann"));
         (await Should.ThrowAsync<FachlicherFehler>(() => anna.NamensfreigabeAsync(intern.Mannschaften[2].Id, Einwilligende.Selbst, A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
         (await Should.ThrowAsync<FachlicherFehler>(() => leitung.LiveEinstellenAsync(id, 15, true, false, A))).Grundcode.ShouldBe("EINZEL_HAT_MELDUNGEN");
+    }
+
+    [Fact]
+    public async Task Mitglieder_und_Eltern_entscheiden_selbst_ueber_den_Namen()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var zeit = new LaufendeZeit(new DateTimeOffset(Testdatenbank.Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero));
+        EinzelmeldeDienst Als(Guid person)
+        {
+            var wer = new FesteAusfuehrung(person);
+            return new(db, wer, zeit, t.Turniere(db, person), new(db, wer, zeit), new Turnierereignisse());
+        }
+
+        var leitung = t.Turniere(db, Demodaten.Vorfuehrperson);
+        var (chef, mutter) = (Als(Demodaten.Vorfuehrperson), Als(await PersonAsync(db, "kerstin.overbeck")));
+        var einheit = (await leitung.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (id, _) = await leitung.AnlegenAsync(new TurnierEntwurf("Technikpokal", einheit.EinheitId, Testdatenbank.Turniertag, new TimeOnly(10, 0), "Halle", Regelwerk.Schach, Gruppen: 1, Einzelturnier: true), A);
+
+        var noah = (await chef.KandidatenAsync(id, A)).Single(k => k.Name.StartsWith("Overbeck, Noah", StringComparison.Ordinal)).Id;
+        (await chef.MeldenAsync(id, noah, null, A)).Meldung.ShouldContain("benachrichtigt");
+        (await Should.ThrowAsync<FachlicherFehler>(() => chef.MeldenAsync(id, noah, null, A))).Grundcode.ShouldBe("DOPPELT");
+        (await Should.ThrowAsync<FachlicherFehler>(() => mutter.KandidatenAsync(id, A))).Grundcode.ShouldBe("KEINE_TURNIERLEITUNG");
+        (await chef.KandidatenAsync(id, A)).ShouldNotContain(k => k.Id == noah);
+        async Task<string> OeffentlichAsync() => (await leitung.AnsichtAsync(id, A)).Mannschaften[0].Name;
+        (await OeffentlichAsync()).ShouldBe("Startnr. 1");
+
+        var meldung = (await mutter.MeineAsync(A)).Single(m => m.Turnier == "Technikpokal");
+        (meldung.Selbst, meldung.Ich, meldung.Einwilligen.Erlaubt).ShouldBe((false, Einwilligende.Vertretung, true));
+        await mutter.EntscheidenAsync(meldung.MannschaftId, true, A);
+        (await OeffentlichAsync()).ShouldBe("Noah Overbeck");
+
+        // Das Kind darf zurücknehmen, aber nicht einwilligen; Fremde sehen nichts
+        var kind = Als(noah);
+        (await kind.MeineAsync(A)).Single(m => m.MannschaftId == meldung.MannschaftId).Einwilligen.Erlaubt.ShouldBeFalse();
+        await kind.EntscheidenAsync(meldung.MannschaftId, false, A);
+        (await OeffentlichAsync()).ShouldBe("Startnr. 1");
+        (await Should.ThrowAsync<FachlicherFehler>(() => kind.EntscheidenAsync(meldung.MannschaftId, true, A))).Grundcode.ShouldBe("NUR_ELTERN");
+        (await Should.ThrowAsync<FachlicherFehler>(async () => await Als(await PersonAsync(db, "anna.brinkmann")).EntscheidenAsync(meldung.MannschaftId, true, A))).Grundcode.ShouldBe("UNBEKANNT");
+
+        // Von Hand Gemeldete nachträglich zuordnen; Gäste anderer Vereine nicht
+        await leitung.MannschaftMeldenAsync(id, "Luk", "", abbruch: A);
+        await leitung.MannschaftMeldenAsync(id, "Gast", "SV Auental", abbruch: A);
+        var liste = (await leitung.EigeneAnsichtAsync(id, A)).Mannschaften;
+        var lukas = (await chef.KandidatenAsync(id, A))[0];
+        await chef.ZuordnenAsync(liste[1].Id, lukas.Id, A);
+        (await db.Q<Turniermannschaft>().AsNoTracking().SingleAsync(m => m.Id == liste[1].Id, A)).PersonId.ShouldBe(lukas.Id);
+        (await Should.ThrowAsync<FachlicherFehler>(async () => await chef.ZuordnenAsync(liste[2].Id, (await chef.KandidatenAsync(id, A))[0].Id, A))).Grundcode.ShouldBe("FREMDER_VEREIN");
     }
 
     private sealed class Direktquelle(TurnierDienst dienst, Guid turnier) : Live.ILivequelle

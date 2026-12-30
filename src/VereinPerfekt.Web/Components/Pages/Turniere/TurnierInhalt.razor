@@ -27,7 +27,7 @@
         @foreach (var (gruppe, zeilen) in Ansicht.Tabellen)
         {
             <div class="rollbar">
-                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" Zeichen="Ansicht.Zeichen" />
+                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" Zeichen="Ansicht.Zeichen" Einzel="Ansicht.Einzelturnier" />
             </div>
         }
         @if (Ansicht.Tabellen.Count > 0)
@@ -67,7 +67,7 @@ else
         @foreach (var (gruppe, zeilen) in tabellen)
         {
             <div class="rollbar">
-                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" Zeichen="Ansicht.Zeichen" />
+                <TabelleAnzeige Ueberschrift="@($"Gruppe {gruppe}")" Zeilen="zeilen" Name="Ansicht.Mannschaftsname" Zeichen="Ansicht.Zeichen" Einzel="Ansicht.Einzelturnier" />
             </div>
         }
         @if (tabellen.Count > 0)

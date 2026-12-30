@@ -1,0 +1,59 @@
+@page "/turniere/namen"
+@attribute [Authorize]
+@inject EinzelmeldeDienst Dienst
+
+@* Mitglieder und Eltern entscheiden selbst, ob der Name beim Einzelturnier öffentlich steht (FA-912); statisch gerendert mit einfachen Formularen (FA-401). *@
+<PageTitle>Name öffentlich? – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Name öffentlich?" Unterzeile="Turniere, zu denen Sie oder Ihre Kinder einzeln gemeldet sind" />
+
+<NaechsteSchritteAnzeige Schritte="schritte" />
+@if (fehler is not null) { <p class="hinweis" role="alert">@fehler</p> }
+
+@if (meldungen.Count == 0)
+{
+    <p class="leer">Zurzeit ist niemand gemeldet, für den Sie das entscheiden.</p>
+}
+else
+{
+    <p class="einleitung">Live-Seite, Monitor und Ergebnisse zeigen nur die Startnummer, solange Sie nicht einwilligen. Das ist freiwillig und ändert nichts an der Teilnahme. Ein Widerruf wirkt sofort; was jemand schon gespeichert oder fotografiert hat, lässt sich nicht zurückholen.</p>
+    <ul class="karten">
+        @foreach (var m in meldungen)
+        {
+            <li class="flaeche" @key="m.MannschaftId">
+                <h2>@m.Turnier</h2>
+                <p>@m.Person, @m.Datum.ToString("dd.MM.yyyy"), @m.Ort</p>
+                <p><span class="status @(m.Freigabe is null ? "" : "ok")">Öffentlich: @(m.Freigabe is null ? Namensregeln.Startnummer(m.Startnummer) : m.Person)</span></p>
+                @if (m.Freigabe is not null || m.Einwilligen.Erlaubt)
+                {
+                    <form method="post" @formname="@($"name-{m.MannschaftId:N}")" @onsubmit="() => EntscheidenAsync(m)">
+                        <AntiforgeryToken />
+                        <button type="submit" class="@(m.Freigabe is null ? null : "leise")" aria-label="@($"{(m.Freigabe is null ? "Name zeigen" : "Nur noch die Startnummer zeigen")}: {m.Person}, {m.Turnier}")">@(m.Freigabe is null ? "Einwilligen: Name zeigen" : "Widerrufen: nur die Startnummer zeigen")</button>
+                    </form>
+                }
+                @if (!m.Einwilligen.Erlaubt) { <p class="fussnote">@m.Einwilligen.Text</p> }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    private IReadOnlyList<Einzelmeldung> meldungen = [];
+    private NaechsteSchritte? schritte;
+    private string? fehler;
+
+    protected override async Task OnInitializedAsync() => meldungen = await Dienst.MeineAsync();
+
+    private async Task EntscheidenAsync(Einzelmeldung m)
+    {
+        try
+        {
+            schritte = await Dienst.EntscheidenAsync(m.MannschaftId, m.Freigabe is null);
+        }
+        catch (FachlicherFehler f)
+        {
+            fehler = f.Message;
+        }
+
+        meldungen = await Dienst.MeineAsync();
+    }
+}

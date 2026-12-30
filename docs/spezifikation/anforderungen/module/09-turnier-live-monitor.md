@@ -57,6 +57,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Wer willigt ein?** Die volljährige Person selbst, sonst Erziehungsberechtigte oder rechtliche Betreuung. Sind nach der Ausschreibung alle minderjährig,
   lässt das System nur Letzteres zu; sonst gilt die Angabe bei der Meldung ⚑. Eintragen und widerrufen können Turnierleitung und meldender Verein, auch
   nach Meldeschluss und Auslosung.
+- **Mitglieder entscheiden selbst** (30.12.2026): Die Turnierleitung meldet Mitglieder der ausrichtenden Abteilung aus der Liste oder ordnet eine von Hand eingetragene Meldung später zu. Die
+  Person bzw. die Eltern bekommen eine Nachricht und entscheiden unter „Turniere“, „Name öffentlich?“. Ein Elternteil mit dem Recht zur Einwilligung genügt; widerrufen darf auch das Kind selbst.
+  Wird die Person anonymisiert, bleibt nur die Startnummer. Bei Gästen kennt der Verein die Person nicht; dort bleibt es beim bisherigen Weg.
+- **Überschriften:** Tabellen, Monitor und Live-Seite nennen im Einzelturnier „Name“ statt „Mannschaft“.
 - **Widerruf** wirkt sofort auf neue Abrufe, ohne auf den Takt zu warten. Was ein Gerät schon geladen hat, lässt sich nicht zurückholen.
 - **Im Hintergrund** trennt die Seite nach einer Minute die Verbindung und holt beim Zurückkehren alles nach. Das schont den Akku.
 - **Bestehende Seiten:** `/turniere/{id}/live` und `/monitor` bleiben vorerst. Monitore können später dieselben Pakete lesen.

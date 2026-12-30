@@ -120,7 +120,8 @@ schreibt der `Platzabgleich` gesammelt aus dem `Einblendungszaehler`.
 
 Namen im Einzelturnier (FA-912): `Namensfreigabe` ist ein Ereignis (Einwilligung oder Widerruf, es gilt der jüngste Eintrag). Öffentliche Namen entscheidet
 nur `TurnierDienst`: `AnsichtAsync` ist die öffentliche Ansicht und deshalb die Vorgabe, `EigeneAnsichtAsync` zeigt der Turnierleitung alles. Der Setzplatz ist
-je Turnier eindeutig und zugleich die Startnummer.
+je Turnier eindeutig und zugleich die Startnummer. `Turniermannschaft.PersonId` (nur Einzelturnier, nur eigene Mitglieder) verknüpft Meldung und Mitglied; Melden, Zuordnen und die
+Entscheidung in der App liegen im `EinzelmeldeDienst`.
 
 Feste Adressen (FA-916, `AdressenDienst`, `Turniercodes`): Monitore stehen unter `/m/{Code}` und `/m/{Code}/{Feld}`; der Code ist eine öffentliche Spalte des
 Turniers (`Monitorcode`, fünf Zeichen, eindeutig). Geräte, die etwas eintragen (FA-804, FA-2609), bekommen einen `Zugangslink` (Art Feld oder Regie) mit acht
@@ -336,7 +337,7 @@ Startnummern sind je Wettbewerb eindeutig (Index), die Nummernkreise eines Laufs
 Ergebnisse eines Laufs laufen unter einer Sperre. `Platzabgleich` rückt jede Minute nach, gibt unbezahlte Karten frei und vergibt Nummern nach Zahlungseingang.
 
 Der `LaufmeldeDienst` ist auf drei Dateien verteilt: Anmeldung, `Gruppe` (Tabelle) und `Umbuchung` (Ummelden, Übertragen). `Startplaetze.NeuBerechnenAsync` gleicht das Startgeld nach einer
-Umbuchung an: offene Forderungen werden storniert und neu gestellt, gezahlte bleiben. `LaufausgabeDienst` und Einlass teilen sich den Kamerateil `wwwroot/qr/kamera.js`.
+Umbuchung an: offene Forderungen werden storniert und neu gestellt, gezahlte bleiben. `LaufausgabeDienst` und Einlass teilen sich den Kamerateil `wwwroot/kamera.js`.
 
 Prüfung des Modells (30.12.2026): `Laufrabatt.LaufId` und der Weg vom Start über den Wettbewerb zum Lauf müssen zusammenpassen; der Dienst löst den Code nur innerhalb des Laufs auf. Das Kontingent
 wird nicht gespeichert, sondern aus den belegten Plätzen gezählt. Rechnungsanschriften nutzen die Versandfelder der `Bestellung` und werden mit ihr gelöscht.

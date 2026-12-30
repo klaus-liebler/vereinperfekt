@@ -345,7 +345,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Turniere.Namensfreigabe>().ToTable(t => t.HasCheckConstraint("Namensfreigabe_Fassung",
             "(\"Einwilligung\" IS NULL) = (\"Fassung\" IS NULL) AND (\"TurniermannschaftId\" IS NULL) <> (\"LaufstartId\" IS NULL)"));
         builder.Entity<Domain.Turniere.Turniermannschaft>().ToTable(t => t.HasCheckConstraint("Turniermannschaft_Verein",
-            "\"OrganisationId\" IS NULL OR \"EinheitId\" IS NULL"));
+            "(\"OrganisationId\" IS NULL OR \"EinheitId\" IS NULL) AND (\"PersonId\" IS NULL OR \"EinheitId\" IS NOT NULL)"));
+        builder.Entity<Domain.Turniere.Turniermannschaft>().HasIndex(m => new { m.TurnierId, m.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Turniere.Kadereintrag>().ToTable(t => t.HasCheckConstraint("Kadereintrag_Bezug",
             """
             ("TurniermannschaftId" IS NULL) <> ("AuswaertsteilnahmeId" IS NULL) AND ("PersonId" IS NULL) <> ("Name" IS NULL)

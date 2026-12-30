@@ -23,6 +23,9 @@ public sealed record KaderAnsicht(Guid MannschaftId, string Name, string Verein,
 
     public int Startnummer { get; init; }
 
+    /// <summary>Einem Mitglied zugeordnet: Es oder seine Eltern entscheiden selbst über den Namen.</summary>
+    public bool Mitglied { get; init; }
+
     public Domain.Finanzen.Startgeldstand Startgeld { get; init; }
 
     /// <summary>Mannschaft des ausrichtenden Vereins; sie zahlt kein Startgeld.</summary>
@@ -278,6 +281,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         var name = m.Name;
         if (t.Einzelturnier)
         {
+            m.PersonId = null;
             m.Name = Namensregeln.Startnummer(m.Setzplatz);   // der Name der Person wird nicht mehr gebraucht
         }
 
@@ -495,10 +499,10 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
                 .ThenBy(k => k.Name, StringComparer.CurrentCulture).ToList();
             var letzte = bestaetigungen.Where(b => b.TurniermannschaftId == m.Id).OrderBy(b => b.Vorgang.Zeitpunkt).LastOrDefault();
             var (frist, offen) = await KaderfristAsync(t, v.Datum, m.Id, abbruch);
-            ergebnis.Add(new KaderAnsicht(m.Id, m.Name, vereine[m.Id], eigene, Kaderpruefung.Pruefen(regeln, eigene), Kaderstand.Bestaetigt(letzte, eigene),
-                letzte?.Vorgang.Zeitpunkt, letzte?.BestaetigtVon, frist, offen, regeln.KaderNoetig, geloescht)
+            ergebnis.Add(new KaderAnsicht(m.Id, m.Anzeigename, vereine[m.Id], eigene, Kaderpruefung.Pruefen(regeln, eigene), Kaderstand.Bestaetigt(letzte, eigene),
+                letzte?.Vorgang.Zeitpunkt, letzte?.BestaetigtVon, frist, offen, regeln.KaderNoetig && !(t.Einzelturnier && m.EinheitId is not null), geloescht)
             {
-                NameOeffentlich = freigaben.GetValueOrDefault(m.Id), Startnummer = m.Setzplatz,
+                NameOeffentlich = freigaben.GetValueOrDefault(m.Id), Startnummer = m.Setzplatz, Mitglied = m.PersonId is not null,
                 Startgeld = startgeld[m.Id], Eigene = m.EinheitId is not null,
             });
         }

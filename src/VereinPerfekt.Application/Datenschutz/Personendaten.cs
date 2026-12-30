@@ -105,6 +105,7 @@ public static class Personendaten
 
         // Turniere und Veranstaltungen
         new("Kadereintrag", "PersonId", "Kader", Umgang.Loeschen),
+        new("Turniermannschaft", "PersonId", "Meldungen zu Einzelturnieren", Umgang.Schwaerzen, Geschwaerzt: ["Name", "Bemerkung"]),
         new("Einzelplatzierung", "PersonId", "Ergebnisse anderer Turniere", Umgang.Behalten),
         new("Fahrangebot", "FahrendePersonId", "Mitfahrbörse: Angebote", Umgang.Loeschen, Mit: ["Mitfahrt.FahrangebotId"]),
         new("Mitfahrgesuch", "MitfahrendePersonId", "Mitfahrbörse: Gesuche", Umgang.Loeschen, Mit: ["Mitfahrt.MitfahrgesuchId"]),

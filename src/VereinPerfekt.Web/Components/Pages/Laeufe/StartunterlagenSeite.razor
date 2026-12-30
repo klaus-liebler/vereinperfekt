@@ -129,7 +129,7 @@
 #pragma warning disable BL0016 // KameraAsync und DisposeAsync fangen Fehler des Browsers ab
     private async Task EinschaltenAsync()
     {
-        modul ??= await Js.InvokeAsync<IJSObjectReference>("import", "./qr/kamera.js");
+        modul ??= await Js.InvokeAsync<IJSObjectReference>("import", "./kamera.js");
         if (!await modul.InvokeAsync<bool>("vorhanden"))
         {
             fehler = new("KAMERA", "Dieser Browser gibt die Kamera nicht frei. Bitte über https:// öffnen oder Startnummer bzw. Nachnamen eingeben.");

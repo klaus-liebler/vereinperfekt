@@ -127,7 +127,7 @@
     let ausschalten = null;
     async function kamera() {
         if (ausschalten) { ausschalten(); ausschalten = null; zeigen(); return; }
-        try { ausschalten = await (await import('./qr/kamera.js')).starten(bild, pruefen); } catch (f) {
+        try { ausschalten = await (await import('./kamera.js')).starten(bild, pruefen); } catch (f) {
             antwort = { ok: false, text: f instanceof TypeError ? 'Der QR-Leser ließ sich nicht laden. Bitte einmal mit Netz öffnen oder den Code eintippen.' : f.message };
         }
         zeigen();

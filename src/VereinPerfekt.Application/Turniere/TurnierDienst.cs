@@ -193,7 +193,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         bool Entfaellt(Spiel s) => s.Stufe == Spielstufe.Gruppenphase ? new[] { s.HeimMannschaftId, s.GastMannschaftId }.Any(m => zurueckgezogen.Contains(m!.Value) && !inEndrunde.Contains(m.Value))
             : !ergebnisse.ContainsKey(s.Id) && besetzung[s.Id] is { Vollstaendig: true } b && (zurueckgezogen.Contains(b.Heim!.Value) || zurueckgezogen.Contains(b.Gast!.Value));
         var entfallen = spiele.Where(Entfaellt).Select(s => s.Id).ToHashSet();
-        var namen = alle.ToDictionary(m => m.Id, m => Sichtbar(m) ? m.Name : Namensregeln.Startnummer(m.Setzplatz));
+        var namen = alle.ToDictionary(m => m.Id, m => Sichtbar(m) ? m.Anzeigename : Namensregeln.Startnummer(m.Setzplatz));
         var nummer = spiele.ToDictionary(s => s.Id, s => s.Nummer);
 
         string Text(Guid? mannschaft, Guid? vorspiel, bool sieger) =>
@@ -544,7 +544,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var t = await db.Q<Turnier>().FirstAsync(x => x.Id == turnierId, abbruch);
         var anzahl = await db.Q<Turniermannschaft>().CountAsync(m => m.TurnierId == turnierId && m.BeendetDurchId == null, abbruch);
         return anzahl < t.Gruppen * 2
-            ? Freigabe.Nein("ZU_WENIGE", $"Für {t.Gruppen} Gruppen braucht es mindestens {t.Gruppen * 2} Mannschaften; gemeldet sind {anzahl}.")
+            ? Freigabe.Nein("ZU_WENIGE", $"Für {t.Gruppen} Gruppen braucht es mindestens {t.Gruppen * 2} {(t.Einzelturnier ? "Meldungen" : "Mannschaften")}; bisher sind es {anzahl}.")
             : Freigabe.Ja;
     }
 

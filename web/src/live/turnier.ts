@@ -12,7 +12,7 @@ interface Zeile { platz: number; name: string; spiele: number; tore: number; geg
 interface Zeichen { bild?: string; kuerzel: string; farbe: string; schrift: string; ruf?: string }
 interface Start {
 	name: string; ort: string; datum: string; beginn: string; phase: string; rangliste: boolean; felder: number; gruppen: string[];
-	endrunde: boolean; mannschaften: string[]; jetzt: Spiel[]; zeichen?: Record<string, Zeichen>; dauer: number; entfallen?: string[];
+	endrunde: boolean; mannschaften: string[]; jetzt: Spiel[]; zeichen?: Record<string, Zeichen>; dauer: number; entfallen?: string[]; einzel?: boolean;
 }
 interface Spiele { spiele: Spiel[]; tabelle?: Zeile[]; vorschau?: { runde: string; heim: string; gast: string }[] }
 
@@ -82,8 +82,8 @@ export class Turnier implements Ansichten {
 			${start.jetzt.length ? spielliste(start.jetzt, eigene, true) : html`<p>${start.gruppen.length ? "Alle Spiele sind beendet." : "Der Spielplan entsteht mit der Auslosung."}</p>`}
 			${entfallen(start)}
 			${start.mannschaften.length ? html`
-				<h2>Meine Mannschaft</h2>
-				<label>Mannschaft merken (nur auf diesem Gerät)
+				<h2>${start.einzel ? "Startplatz verfolgen" : "Meine Mannschaft"}</h2>
+				<label>${start.einzel ? "Name oder Startnummer" : "Mannschaft"} merken (nur auf diesem Gerät)
 					<select @change=${(e: Event) => this.merken(e)}>
 						<option value="" ?selected=${!eigene}>keine</option>
 						${start.mannschaften.map((m) => html`<option value=${m} ?selected=${m === eigene}>${m}</option>`)}
@@ -99,7 +99,7 @@ export class Turnier implements Ansichten {
 			<h2 tabindex="-1">Gruppe ${name.slice(7)}</h2>
 			${unterwahl(start.gruppen.map((g) => [`gruppe-${g}`, `Gruppe ${g}`]), name, "Gruppe wählen")}
 			${!p ? laden() : html`
-				${p.tabelle ? tabelle(p.tabelle, this.meine, `Tabelle Gruppe ${name.slice(7)}`) : html`<p>Bei diesem Turnier gibt es keine öffentliche Tabelle. Im Mittelpunkt steht das Spielen.</p>`}
+				${p.tabelle ? tabelle(p.tabelle, this.meine, `Tabelle Gruppe ${name.slice(7)}`, start.einzel) : html`<p>Bei diesem Turnier gibt es keine öffentliche Tabelle. Im Mittelpunkt steht das Spielen.</p>`}
 				${spielliste(p.spiele, this.meine)}`}`;
 	}
 
@@ -149,10 +149,10 @@ const spielliste = (spiele: Spiel[], meine: string, felder = false) => html`
 			${s.laeuft ? html`<em>${s.unterbrochen ? "unterbrochen" : "läuft"} · <spiel-uhr ab=${s.uhrAb ?? ""} stand=${s.uhrStand ?? 0}></spiel-uhr></em>` : s.korrigiert ? html`<em>korrigiert</em>` : nothing}
 		</li>`)}</ul>`;
 
-const tabelle = (zeilen: NonNullable<Spiele["tabelle"]>, meine: string, titel: string) => html`
+const tabelle = (zeilen: NonNullable<Spiele["tabelle"]>, meine: string, titel: string, einzel = false) => html`
 	<table>
 		<caption class="unsichtbar">${titel}</caption>
-		<thead><tr><th scope="col"><abbr title="Platz">Pl.</abbr></th><th scope="col">Mannschaft</th><th scope="col"><abbr title="Spiele">Sp.</abbr></th><th scope="col">Tore</th><th scope="col"><abbr title="Punkte">Pkt.</abbr></th></tr></thead>
+		<thead><tr><th scope="col"><abbr title="Platz">Pl.</abbr></th><th scope="col">${einzel ? "Name" : "Mannschaft"}</th><th scope="col"><abbr title="Spiele">Sp.</abbr></th><th scope="col">Tore</th><th scope="col"><abbr title="Punkte">Pkt.</abbr></th></tr></thead>
 		<tbody>${zeilen.map((z) => html`<tr class=${z.name === meine ? "meine" : ""}><td>${z.platz}</td><th scope="row">${mitWappen(z.name)}</th><td>${z.spiele}</td><td>${z.tore}:${z.gegentore}</td><td>${z.punkte.toLocaleString("de-DE")}</td></tr>`)}</tbody>
 	</table>`;
 
