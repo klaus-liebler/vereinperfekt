@@ -31,6 +31,16 @@ public sealed class HauptmenueTests
     }
 
     [Fact]
+    public void Turniere_und_Auswaerts_gehoeren_zu_den_Veranstaltungen()
+    {
+        string[] ziele = ["veranstaltungen", "turniere", "auswaerts", "ergebnisse"];
+        var leitung = Hauptmenue.Fuer(Person(Rolle.Geschaeftsfuehrung), Training);
+        leitung.Where(p => p.Gruppe == "Veranstaltungen").Select(p => p.Ziel).ShouldBe(ziele);
+        leitung.Select(p => p.Gruppe).Distinct().ShouldBe(["Übersicht", "Mitglieder", "Termine und Ressourcen", "Veranstaltungen", "Vereinsleben", "Geld", "Material", "Verwaltung", "Für mich"]);
+        Hauptmenue.Fuer(Person(), Training).Select(p => p.Ziel).SkipWhile(z => z != ziele[0]).Take(4).ShouldBe(ziele);
+    }
+
+    [Fact]
     public void Jede_Rolle_sieht_nur_ihre_Punkte()
     {
         Hauptmenue.Fuer(Person(Rolle.Uebungsleitung), Training).ShouldNotContain(p => p.Ziel == "finanzen" || p.Ziel == "postausgang");

@@ -31,6 +31,11 @@ Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansi
 | Geplant (Modul 27) | Tabelle: Aufführungsrechte |
 | Einladen und Zusagen | `/regeltermin/zusagen/{gruppe}`: Tabelle der Termine mit Mehrfachauswahl, bei Spielen mit Spalte Kader, darunter Besetzung je Termin (Zeilen Posten, Spalten Termine); `/regeltermin/zusagen/{gruppe}/{termin}`: Tabellen Besetzung und Antworten. Dialoge: Einladen, Aushilfe, Bedarf, Kaderzahl. Auswärtsturnier und Veranstaltung haben den Abschnitt „Zusage an den Veranstalter“ (Baustein `Terminstandanzeige`) mit den Dialogen Zusagen, Nicht teilnehmen, Frist und Text für den Veranstalter. `/antwort/{code}` ist eine Seite für Gäste |
 
+## Bereiche des Seitenmenüs
+
+Übersicht, Mitglieder, Termine und Ressourcen (regelmäßige Termine, Ferien, Räume und Plätze, Belegung, Repertoire), Veranstaltungen (Veranstaltungen, Turniere, Auswärts, Ergebnisse),
+Vereinsleben (Beschlüsse, Ordnungen, Ablage, Umfragen, Formulare), Geld, Material, Verwaltung, Für mich. Die Befehlssuche benutzt dieselbe Einteilung.
+
 ## Ausnahmen
 
 Von selbst ausgenommen: Regiepult und Hallenregie, Monitore, Live-Seiten, Feld-Eingabe, Einlass-Scanner, Toranimation, Urkunden und Druckseiten (Aushänge, Etiketten, Leihvertrag, Berichte).
