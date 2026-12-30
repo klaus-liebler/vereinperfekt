@@ -13,6 +13,54 @@ namespace VereinPerfekt.Application.Tests;
 
 public class FundbueroDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 {
+    [Fact]
+    public async Task Gruppe_wird_einmal_gefragt_Gehoert_mir_passt_genau_und_Vereinseigenes_geht_ins_Inventar()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (lena, anna) = (await PersonAsync(db, "lena.kemper"), await PersonAsync(db, "anna.brinkmann"));
+        FundgruppenDienst Gruppen(Guid person) => new(db, new FesteAusfuehrung(person), new FesteZeit(Jetzt), Dienst(db, person), new(db, new FesteAusfuehrung(person), new FesteZeit(Jetzt)));
+        var foto = await db.Q<Bild>().Where(b => b.Alternativtext == "Blaue Trinkflasche mit Stern").Select(b => b.Inhalt).SingleAsync(A);
+        var dienst = Dienst(db, lena);
+        var tt = (await dienst.GruppenAsync(A)).Single(g => g.Name == "Tischtennis").Id;
+
+        var schlaeger = (await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Ausruestung, "Schläger, roter Griff", "Platte 2", Jetzt.AddHours(-1), null, "Schrank") { Foto = foto, EinheitId = tt, WertCent = 4000 }, A)).Wert;
+        var kette = (await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Schmuck, "Silberkette mit Anker", "Umkleide", Jetzt.AddHours(-1), null, "Tresor") { Foto = foto }, A)).Wert;
+        await Gruppen(lena).FragenAsync(schlaeger, tt, A);
+        await Gruppen(lena).FragenAsync(kette, tt, A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => Gruppen(lena).FragenAsync(kette, tt, A))).Grundcode.ShouldBe("SCHON_GEFRAGT");
+        (await Should.ThrowAsync<FachlicherFehler>(() => Gruppen(anna).FragenAsync(kette, tt, A))).Grundcode.ShouldBe("KEINE_FUNKTION");
+        var post = await db.Q<Domain.Kommunikation.Postausgangseintrag>().AsNoTracking().Where(p => p.Betreff == "Liegen geblieben bei Tischtennis").Select(p => p.Text).ToListAsync(A);
+        post.ShouldContain(p => p.Contains("roter Griff"));
+        post.ShouldAllBe(p => !p.Contains("Kette") && !p.Contains("Anker") && !p.Contains("Schmuck"));   // Wertsachen: nichts Näheres
+
+        // Mitglied: Foto nur bei unkritischen Sachen; „Gehört mir“ führt im Fundbüro genau zu dieser Sache
+        var sicht = (await Dienst(db, anna).AnsichtAsync(A)).Offen;
+        var bild = sicht.Single(f => f.Id == schlaeger).BildId!.Value;
+        (sicht.Single(f => f.Id == kette).BildId, sicht.Single(f => f.Id == schlaeger).WertCent).ShouldBe((null, null));
+        (await Dienst(db, anna).BildAsync(bild, A)).ShouldNotBeNull();
+        (await Dienst(db, null).BildAsync(bild, A)).ShouldBeNull();
+        var kettenbild = (await dienst.AnsichtAsync(A)).Offen.Single(f => f.Id == kette).BildId!.Value;
+        (await Dienst(db, anna).BildAsync(kettenbild, A)).ShouldBeNull();
+        (await Should.ThrowAsync<FachlicherFehler>(() => Gruppen(anna).GehoertMirAsync(kette, " ", A))).Grundcode.ShouldBe("BESCHREIBUNG_FEHLT");
+        await Gruppen(anna).GehoertMirAsync(schlaeger, null, A);
+        (await Dienst(db, anna).AnsichtAsync(A)).Offen.Single(f => f.Id == schlaeger).Meine.ShouldBeTrue();
+        var meldung = (await dienst.AnsichtAsync(A)).Verluste.Single(v => v.Beschreibung == "Schläger, roter Griff");
+        meldung.Treffer[0].ShouldBe(new Fundtreffer(schlaeger, 100, "als eigene erkannt"));
+        await dienst.AusgebenAsync(schlaeger, "Anna Brinkmann", null, meldung.Id, A);
+        (await db.Q<Bild>().AnyAsync(b => b.Id == bild, A)).ShouldBeFalse();   // Foto wird nicht mehr gebraucht
+
+        // Über der Wertgrenze nur zum städtischen Fundbüro, mit der kurzen Frist
+        var jacke = (await dienst.ErfassenAsync(new FundEntwurf(Fundkategorie.Kleidung, "Lederjacke, neu", "Tribüne", Jetzt.AddHours(-1), null, "Schrank") { WertCent = 1001 }, A)).Wert;
+        (await dienst.AnsichtAsync(A)).Offen.Single(f => f.Id == jacke).Abgabewege.ShouldBe([Fundverbleib.StaedtischesFundbuero]);
+
+        var ball = (await Gruppen(lena).InventarAsync(A))[0];
+        var folge = await Gruppen(lena).InsInventarAsync(jacke, ball.Id, A);
+        folge.Meldung.ShouldContain("INV-");
+        (await db.Q<Fundsachenausgabe>().AsNoTracking().SingleAsync(x => x.FundsacheId == jacke, A)).InventarstueckId.ShouldBe(ball.Id);
+        (await Should.ThrowAsync<FachlicherFehler>(() => Gruppen(anna).GehoertMirAsync(jacke, null, A))).Grundcode.ShouldBe("SCHON_AUSGEGEBEN");
+    }
+
     private static CancellationToken A => TestContext.Current.CancellationToken;
 
     private static readonly DateTimeOffset Jetzt = new(Testdatenbank.Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero);

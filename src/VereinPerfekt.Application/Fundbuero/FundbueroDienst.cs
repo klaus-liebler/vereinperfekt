@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Application.Veranstaltungen;
 using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
@@ -17,6 +18,20 @@ public sealed record FundsacheAnsicht(Guid Id, Fundkategorie Kategorie, bool Wer
     DateTimeOffset AbgabeAb, bool AbgabeFaellig)
 {
     public bool Ausgegeben => AusgegebenAm is not null;
+
+    public Guid? BildId { get; init; }
+
+    public int? WertCent { get; init; }
+
+    /// <summary>Gruppe, bei deren Termin die Sache liegen blieb.</summary>
+    public string? Gruppe { get; init; }
+
+    public DateTimeOffset? GefragtAm { get; init; }
+
+    /// <summary>Ich habe sie schon als meine erkannt.</summary>
+    public bool Meine { get; init; }
+
+    public IReadOnlyList<Fundverbleib> Abgabewege { get; init; } = [];
 }
 
 /// <summary>Eine Verlustmeldung mit möglichen Treffern. Gäste-Kontaktdaten nur für das Fundbüro.</summary>
@@ -27,10 +42,20 @@ public sealed record VerlustAnsicht(Guid Id, Fundkategorie Kategorie, string Bes
 }
 
 public sealed record Fundbueroansicht(Freigabe Verwalten, IReadOnlyList<FundsacheAnsicht> Offen, IReadOnlyList<FundsacheAnsicht> Ausgegeben,
-    IReadOnlyList<VerlustAnsicht> Verluste, Aufbewahrungsfristen Fristen);
+    IReadOnlyList<VerlustAnsicht> Verluste, Vereinsprofil Profil)
+{
+    public Aufbewahrungsfristen Fristen => Profil.Fristen;
+}
 
 public sealed record FundEntwurf(Fundkategorie Kategorie, string Beschreibung, string Fundort, DateTimeOffset GefundenAm, Guid? VeranstaltungId,
-    string Aufbewahrungsort);
+    string Aufbewahrungsort)
+{
+    public byte[]? Foto { get; init; }
+
+    public int? WertCent { get; init; }
+
+    public Guid? EinheitId { get; init; }
+}
 
 public sealed record VerlustEntwurf(Fundkategorie Kategorie, string Beschreibung, string? VermutlicherOrt, DateTimeOffset VerlorenAm, Guid? VeranstaltungId,
     string? Name, string? Kontakt);
@@ -76,8 +101,10 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var verwalten = await DarfVerwaltenAsync(abbruch);
         var darf = verwalten.Erlaubt;
         var jetzt = zeit.GetUtcNow();
-        var fristen = await FristenAsync(abbruch);
-        var sachen = await db.Q<Fundsache>().AsNoTracking().ToListAsync(abbruch);
+        var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
+        var gruppen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
+        var sachen = await db.Q<Fundsache>().AsNoTracking().Include(s => s.GefragtDurch).ToListAsync(abbruch);
+        var meine = await db.Q<Verlustmeldung>().Where(v => v.AngelegtDurch.HandelndePersonId == person && v.BeendetDurchId == null && v.FundsacheId != null).Select(v => v.FundsacheId!.Value).ToListAsync(abbruch);
         var ausgaben = await db.Q<Fundsachenausgabe>().AsNoTracking().Include(a => a.Vorgang).ToDictionaryAsync(a => a.FundsacheId, abbruch);
         var veranstaltungen = await db.Q<Veranstaltung>().AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, abbruch);
         var verlusteQuelle = db.Q<Verlustmeldung>().AsNoTracking().Include(v => v.AngelegtDurch).Include(v => v.BeendetDurch);
@@ -94,10 +121,14 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var verdeckt = wert && !darf;
             ausgaben.TryGetValue(s.Id, out var a);
             var passend = darf && a is null ? alleOffenenVerluste.Count(v => Fundabgleich.Treffer(v, [s]).Count > 0) : 0;
-            var abgabeAb = Fundregeln.AbgabeAb(s.Kategorie, s.GefundenAm, fristen);
+            var abgabeAb = Fundregeln.AbgabeAb(s, profil);
             return new FundsacheAnsicht(s.Id, s.Kategorie, wert, verdeckt ? null : s.Beschreibung, s.Fundort, s.GefundenAm,
                 s.VeranstaltungId is { } t ? veranstaltungen.GetValueOrDefault(t) : null, verdeckt ? null : s.Aufbewahrungsort, a?.Vorgang.Zeitpunkt, darf ? a?.AnWen : null, passend,
-                a?.Verbleib, abgabeAb, a is null && abgabeAb <= jetzt);
+                a?.Verbleib, abgabeAb, a is null && abgabeAb <= jetzt)
+            {
+                BildId = verdeckt ? null : s.BildId, WertCent = darf ? s.WertCent : null, Gruppe = s.EinheitId is { } g ? gruppen.GetValueOrDefault(g) : null, GefragtAm = s.GefragtDurch?.Zeitpunkt,
+                Meine = meine.Contains(s.Id), Abgabewege = Fundregeln.Abgabewege(s, profil),
+            };
         }
 
         var namen = await NamenAsync(sichtbareVerluste.Select(v => v.AngelegtDurch.HandelndePersonId), abbruch);
@@ -114,11 +145,24 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             offeneSachen.OrderByDescending(s => s.GefundenAm).Select(Ansicht).ToList(),
             sachen.Where(s => ausgaben.TryGetValue(s.Id, out var a) && a.Vorgang.Zeitpunkt > jetzt.AddDays(-30))
                 .OrderByDescending(s => ausgaben[s.Id].Vorgang.Zeitpunkt).Select(Ansicht).ToList(),
-            verluste, fristen);
+            verluste, profil);
     }
 
-    private async Task<Aufbewahrungsfristen> FristenAsync(CancellationToken abbruch) =>
-        (await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen;
+    /// <summary>Foto einer Fundsache: Mitglieder sehen es nur bei unkritischen Sachen, die noch beim Verein liegen (FA-2002).</summary>
+    public async Task<(Dateiformat Format, byte[] Inhalt)?> BildAsync(Guid bildId, CancellationToken abbruch = default)
+    {
+        if (ausfuehrung.PersonId is null || await db.Q<Fundsache>().AsNoTracking().FirstOrDefaultAsync(s => s.BildId == bildId, abbruch) is not { } sache
+            || (Fundregeln.Wertsache(sache.Kategorie) && !(await DarfVerwaltenAsync(abbruch)).Erlaubt))
+        {
+            return null;
+        }
+
+        return await Bilder.LadenAsync(db, bildId, abbruch);
+    }
+
+    /// <summary>Gruppen, bei denen etwas liegen geblieben sein kann.</summary>
+    public async Task<IReadOnlyList<Personenwahl>> GruppenAsync(CancellationToken abbruch = default) =>
+        await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art != Einheitsart.Verein && e.Art != Einheitsart.Gremium).OrderBy(e => e.Name).Select(e => new Personenwahl(e.EinheitId, e.Name)).ToListAsync(abbruch);
 
     /// <summary>Eigene Veranstaltungen der letzten 30 und nächsten 7 Tage für die Auswahl beim Erfassen und Melden.</summary>
     public async Task<IReadOnlyList<VeranstaltungWahl>> VeranstaltungenAsync(CancellationToken abbruch = default)
@@ -151,17 +195,29 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("AUFBEWAHRUNG_FEHLT", "Bitte angeben, wo die Sache jetzt liegt, damit sie jemand herausgeben kann.");
         }
 
+        if (e.WertCent is < 0 or > 10_000_000)
+        {
+            throw new FachlicherFehler("WERT", "Bitte den geschätzten Wert in Euro angeben oder das Feld leer lassen.");
+        }
+
+        if (e.EinheitId is { } gruppe && (await GruppenAsync(abbruch)).All(g => g.Id != gruppe))
+        {
+            throw new FachlicherFehler("UNBEKANNT", "Diese Gruppe gibt es nicht.");
+        }
+
         if (e.GefundenAm > zeit.GetUtcNow().AddMinutes(5))
         {
             throw new FachlicherFehler("ZUKUNFT", "Der Fundzeitpunkt liegt in der Zukunft.");
         }
 
+        var vorgang = db.NeuerVorgang("Fundsache erfasst", ausfuehrung, zeit);
         var sache = new Fundsache
         {
+            BildId = Bilder.Neu(db, vorgang, e.Foto, Kuerzen(e.Beschreibung)), WertCent = e.WertCent, EinheitId = e.EinheitId,
             Kategorie = e.Kategorie, Beschreibung = e.Beschreibung.Trim(), Fundort = e.Fundort.Trim(), GefundenAm = e.GefundenAm, VeranstaltungId = e.VeranstaltungId,
             Aufbewahrungsort = e.Aufbewahrungsort.Trim(),
         };
-        sache.AngelegtVon(db.NeuerVorgang("Fundsache erfasst", ausfuehrung, zeit));
+        sache.AngelegtVon(vorgang);
         db.Add(sache);
         await db.SaveChangesAsync(abbruch);
         await MonitorMeldenAsync(sache, abbruch);
@@ -173,6 +229,8 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             ? NaechsteSchritte.Mit($"Fundsache erfasst.{wert} {passend} offene Verlustmeldung(en) könnten passen.", new Folgeschritt("Verlustmeldungen ansehen", "fundbuero#verluste", true))
             : NaechsteSchritte.Mit($"Fundsache erfasst.{wert}"));
     }
+
+    private static string Kuerzen(string beschreibung) => beschreibung.Trim() is { Length: > 200 } lang ? lang[..200] : beschreibung.Trim();
 
     /// <summary>Übergabe dokumentieren (UC-2004). Bei Wertsachen ist der Nachweis (wie die Person die Sache beschrieben hat) Pflicht.</summary>
     public async Task<NaechsteSchritte> AusgebenAsync(Guid fundsacheId, string anWen, string? nachweis, Guid? verlustmeldungId = null,
@@ -213,7 +271,7 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         };
         ausgabe.Durch(vorgang);
         db.Add(ausgabe);
-        await db.SaveChangesAsync(abbruch);
+        await AbschliessenAsync(sache, vorgang, abbruch);
         await MonitorMeldenAsync(sache, abbruch);
         return NaechsteSchritte.Mit($"Ausgabe an {anWen.Trim()} dokumentiert." + (verlustmeldungId is null ? string.Empty : " Die Verlustmeldung ist erledigt."));
     }
@@ -232,13 +290,14 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("SCHON_AUSGEGEBEN", "Diese Fundsache ist schon ausgegeben.");
         }
 
-        if (!Fundregeln.Abgabewege(sache.Kategorie).Contains(verbleib))
+        var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
+        if (!Fundregeln.Abgabewege(sache, profil).Contains(verbleib))
         {
-            throw new FachlicherFehler("ABGABEWEG", "Wertsachen und Hilfsmittel gehen nur an das städtische Fundbüro.");
+            throw new FachlicherFehler("ABGABEWEG", $"Wertsachen, Hilfsmittel und alles über {Domain.Finanzen.Geld.Text(profil.FundwertgrenzeCent)} gehen nur an das städtische Fundbüro.");
         }
 
         var jetzt = zeit.GetUtcNow();
-        var ab = Fundregeln.AbgabeAb(sache.Kategorie, sache.GefundenAm, await FristenAsync(abbruch));
+        var ab = Fundregeln.AbgabeAb(sache, profil);
         if (jetzt < ab)
         {
             throw new FachlicherFehler("FRIST", $"Der Verein bewahrt diese Sache noch bis {Vereinszeit.Lokal(ab):dd.MM.yyyy} auf.");
@@ -250,15 +309,30 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         var abgabe = new Fundsachenausgabe { FundsacheId = fundsacheId, Verbleib = verbleib };
-        abgabe.Durch(db.NeuerVorgang("Fundsache abgegeben", ausfuehrung, zeit));
+        var vorgang = db.NeuerVorgang("Fundsache abgegeben", ausfuehrung, zeit);
+        abgabe.Durch(vorgang);
         db.Add(abgabe);
-        await db.SaveChangesAsync(abbruch);
+        await AbschliessenAsync(sache, vorgang, abbruch);
         await MonitorMeldenAsync(sache, abbruch);
         return NaechsteSchritte.Mit($"Dokumentiert: {Anzeige.Text(verbleib)}.");
     }
 
+    /// <summary>Speichert; das Foto wird nicht mehr gebraucht, sobald die Sache weg ist.</summary>
+    internal async Task AbschliessenAsync(Fundsache sache, Vorgang vorgang, CancellationToken abbruch)
+    {
+        var bild = sache.BildId;
+        if (bild is not null)
+        {
+            sache.BildId = null;
+            sache.GeaendertVon(vorgang);
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        await Bilder.LoeschenAsync(db, bild, abbruch);
+    }
+
     /// <summary>Die Fundsachen-Folie offener Monitore zieht sofort nach (UC-2005).</summary>
-    private async Task MonitorMeldenAsync(Fundsache sache, CancellationToken abbruch)
+    internal async Task MonitorMeldenAsync(Fundsache sache, CancellationToken abbruch)
     {
         if (sache.VeranstaltungId is { } v)
         {

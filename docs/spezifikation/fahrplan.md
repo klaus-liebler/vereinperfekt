@@ -89,7 +89,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 - ✅ 30.12.2026 Einzelturnier: Eltern und volljährige Mitglieder willigen in der App selbst ein und widerrufen dort; Überschriften „Name“ statt „Mannschaft“.
 - ✅ 30.12.2026 Live-Seite: QR-Code als Monitor-Folie; Bild und Lageplan auf Hinweisfolien.
-- Fundbüro: Fotos, auch auf der Folie; Trainingsgruppe benachrichtigen (UC-2002); Verbleib und Wertgrenze je Verein (FA-2004); gefundene Vereinsgegenstände dem Inventar zuordnen (FA-2005).
+- ✅ 30.12.2026 Fundbüro: Fotos, auch auf der Folie; Trainingsgruppe benachrichtigen (UC-2002); Verbleib und Wertgrenze je Verein (FA-2004); gefundene Vereinsgegenstände dem Inventar zuordnen (FA-2005).
 - Auswärtsturniere: Einwilligung Privat-Pkw (UC-1004), Kilometer (UC-1005), Ergebnisse (FA-1003), Ausschreibung als Anhang.
 - Fremdergebnisse: Bericht für die Website, Wertungszahlen (UC-1103).
 
@@ -188,6 +188,7 @@ Alles ⚑.
 - Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
   Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät.
 - Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop, auch bei Versand; Verjährung und Befristung von Gutscheinen (heute drei Jahre bis zum Jahresende); Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.
+- Fundbüro: Wertgrenze 10 € für die Abgabe an das städtische Fundbüro (§ 965 BGB, FA-2004), Spenden oder Entsorgen nach 90 Tagen, Fotos auf dem Monitor.
 - Leihvertrag (Modul 16), Mustervereinbarung (Modul 19), Feiertage je Land gegen die Feiertagsgesetze (Liste im README von coreperfect).
 
 ### E Prüfung durch andere Fachstellen

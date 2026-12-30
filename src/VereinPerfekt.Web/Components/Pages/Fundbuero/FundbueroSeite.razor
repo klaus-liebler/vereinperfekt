@@ -5,6 +5,7 @@
 @using VereinPerfekt.Application.Fundbuero
 @using VereinPerfekt.Domain.Fundbuero
 @inject FundbueroDienst Dienst
+@inject FundgruppenDienst Gruppen
 @inject TimeProvider Zeit
 
 @* Fundbüro (Modul 20): erfassen (UC-2001), Verluste mit Treffervorschlägen (UC-2003), Übergabe (UC-2004), Abgabe nach Frist (UC-2006). *@
@@ -23,6 +24,10 @@
                 <label>Bei einer Veranstaltung? <select @bind="neu.VeranstaltungId"><option value="">nein</option>@foreach (var t in veranstaltungen) { <option value="@t.Id">@t.Name (@t.Datum.ToString("dd.MM."))</option> }</select></label>
                 @if (neu.VeranstaltungId is not null && !Fundregeln.Wertsache(neu.Kategorie)) { <p class="fussnote">Die Beschreibung kann auf dem Monitor der Veranstaltung erscheinen: bitte keine Namen (z. B. vom Namensschild) eintragen.</p> }
                 <label>Liegt jetzt (Aufbewahrungsort) <input @bind="neu.Aufbewahrungsort" maxlength="120" placeholder="z. B. Fundkiste im Geräteraum" /></label>
+                <label>Bei einer Gruppe liegen geblieben? <select @bind="neu.EinheitId"><option value="">nein oder unbekannt</option>@foreach (var g in gruppen) { <option value="@g.Id">@g.Name</option> }</select></label>
+                <label>Foto (optional, ohne Personen) <InputFile @key="fotowahl" OnChange="e => foto = e.File" accept="image/*" capture="environment" /></label>
+                <label>Geschätzter Wert in Euro (optional) <input type="number" min="0" step="0.01" class="schmal" @bind="neu.Wert" /></label>
+                @if (ansicht is { } an) { <p class="fussnote">Über @VereinPerfekt.Domain.Finanzen.Geld.Text(an.Profil.FundwertgrenzeCent) geht nicht Abgeholtes nur an das städtische Fundbüro.</p> }
                 <button type="submit" class="knopf">Erfassen</button>
             </form>
         </Dialogfenster>
@@ -58,10 +63,14 @@
                       Aktionen="@(verwalten && a.Offen.Any(f => f.AbgabeFaellig) ? Abgeben : null)">
             <Spalten>
                 <Spalte Titel="Gegenstand" Wert="@(f => f.Beschreibung ?? "Wertsache, bitte melden und beschreiben")" Haupt />
-                <Spalte Titel="Art" Wert="f => Anzeige.Text(f.Kategorie)" />
-                <Spalte Titel="Gefunden" Wert="f => Vereinszeit.Lokal(f.GefundenAm)" Filterbar="false" />
+                @if (a.Offen.Any(f => f.BildId is not null))
+                {
+                    <Spalte Titel="Foto" Wert="@(f => f.BildId is null ? "" : "ja")" Context="f">@if (f.BildId is { } b) { <img class="fundbild" loading="lazy" src="fundbuero/bild/@b" alt="@f.Beschreibung" /> }</Spalte>
+                }
+                <Spalte Titel="Art" Wert="f => Anzeige.Text(f.Kategorie)" Breit />
+                <Spalte Titel="Gefunden" Wert="f => Vereinszeit.Lokal(f.GefundenAm)" Filterbar="false" Breit />
                 <Spalte Titel="Fundort" Wert="f => f.Fundort" Breit />
-                <Spalte Titel="Veranstaltung" Wert="f => f.Veranstaltung" Breit />
+                <Spalte Titel="Bei" Kennung="veranstaltung" Wert="f => f.Veranstaltung ?? f.Gruppe" Breit />
                 <Spalte Titel="Liegt jetzt" Kennung="lager" Wert="f => f.Aufbewahrungsort" Breit />
                 @if (verwalten)
                 {
@@ -70,16 +79,26 @@
                         @if (f.PassendeVerluste > 0) { <small><a href="fundbuero#verluste">@f.PassendeVerluste @(f.PassendeVerluste == 1 ? "passende Verlustmeldung" : "passende Verlustmeldungen")</a></small> }
                     </Spalte>
                     <Spalte Titel="Abzugeben ab" Kennung="abgabe" Wert="f => DateOnly.FromDateTime(Vereinszeit.Lokal(f.AbgabeAb))" Breit Filterbar="false" />
-                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="f">
+                }
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="f">
+                    @if (!verwalten)
+                    {
+                        @if (f.Meine) { <span class="status ok">gemeldet</span> }
+                        else { <button type="button" class="leise" aria-label="@($"Gehört mir: {f.Beschreibung ?? Anzeige.Text(f.Kategorie)}")" @onclick="() => (meins, merkmale) = (f, string.Empty)">Gehört mir</button> }
+                    }
+                    else
+                    {
                         <Aktionsmenue Beschriftung="@($"Aktionen für {f.Beschreibung}")">
                             <button type="button" @onclick="() => AusgabeOeffnen(f, null)">Ausgeben</button>
+                            @if (f.GefragtAm is null) { <button type="button" @onclick="() => (fragen, wahl) = (f, gruppen.FirstOrDefault(g => g.Name == f.Gruppe)?.Id)">Gruppe fragen</button> }
+                            <button type="button" @onclick="() => InventarOeffnenAsync(f)">Gehört dem Verein</button>
                             @if (f.AbgabeFaellig && f.PassendeVerluste == 0)
                             {
-                                @foreach (var weg in Fundregeln.Abgabewege(f.Kategorie)) { <button type="button" @key="weg" @onclick="() => AusfuehrenAsync(() => Dienst.AbgebenAsync(f.Id, weg))">@Anzeige.Text(weg)</button> }
+                                @foreach (var weg in f.Abgabewege) { <button type="button" @key="weg" @onclick="() => AusfuehrenAsync(() => Dienst.AbgebenAsync(f.Id, weg))">@Anzeige.Text(weg)</button> }
                             }
                         </Aktionsmenue>
-                    </Spalte>
-                }
+                    }
+                </Spalte>
             </Spalten>
         </Datentabelle>
     </Abschnitt>
@@ -112,7 +131,44 @@
     </Dialogfenster>
 }
 
+@if (meins is { } me)
+{
+    <Dialogfenster @key="me.Id" Titel="Gehört mir" Offen Geschlossen="() => meins = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Gruppen.GehoertMirAsync(me.Id, merkmale))" @onsubmit:preventDefault>
+            <p>@(me.Beschreibung ?? Anzeige.Text(me.Kategorie)), gefunden @Datum(me.GefundenAm), @me.Fundort</p>
+            <label>@(me.Wertsache ? "Was ist es genau, und woran erkennt man es?" : "Anmerkung (optional, z. B. für wen)") <input @bind="merkmale" maxlength="300" required="@me.Wertsache" /></label>
+            <button type="submit" class="knopf">Melden</button>
+        </form>
+    </Dialogfenster>
+}
+@if (fragen is { } fr)
+{
+    <Dialogfenster @key="fr.Id" Titel="Gruppe fragen, wem das gehört" Offen Geschlossen="() => fragen = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Gruppen.FragenAsync(fr.Id, wahl ?? Guid.Empty))" @onsubmit:preventDefault>
+            <Auswahlfeld Bezeichnung="Gruppe" Eintraege="gruppen.ZurAuswahl()" @bind-Wert="wahl" Pflicht />
+            <p class="fussnote">Die Nachricht geht an alle, die am @Vereinszeit.Lokal(fr.GefundenAm).ToString("dd.MM.") als anwesend eingetragen sind, sonst an die ganze Gruppe; bei Kindern an die Eltern. Das geht einmal je Fundsache.
+                @(fr.Wertsache ? "Was es ist, steht nicht darin." : "Beschreibung und Fundort stehen darin.")</p>
+            <button type="submit" class="knopf">Nachricht schicken</button>
+        </form>
+    </Dialogfenster>
+}
+@if (zuordnen is { } zu)
+{
+    <Dialogfenster @key="zu.Id" Titel="Gehört dem Verein" Offen Geschlossen="() => zuordnen = null">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Gruppen.InsInventarAsync(zu.Id, wahl ?? Guid.Empty))" @onsubmit:preventDefault>
+            <Auswahlfeld Bezeichnung="Gegenstand oder Nummer auf dem Etikett" Eintraege="inventar.ZurAuswahl()" @bind-Wert="wahl" Pflicht />
+            <button type="submit" class="knopf">Dem Inventar zuordnen</button>
+        </form>
+    </Dialogfenster>
+}
+
 @code {
+    private FundsacheAnsicht? meins, fragen, zuordnen;
+    private Guid? wahl;
+    private string merkmale = "";
+    private IBrowserFile? foto;
+    private int fotowahl;
+    private IReadOnlyList<VereinPerfekt.Application.Veranstaltungen.Personenwahl> gruppen = [], inventar = [];
     private Fundbueroansicht? ansicht;
     private IReadOnlyList<VeranstaltungWahl> veranstaltungen = [];
     private bool verwalten;
@@ -154,7 +210,7 @@
         @<Dialogfenster Knopf="Abgeben" Titel="@(w.Anzahl == 1 ? "1 Fundsache abgeben" : $"{w.Anzahl} Fundsachen abgeben")">
             <form class="formular" @onsubmit="@(() => SammelnAsync(w, id => Dienst.AbgebenAsync(id, verbleib), n => $"{Anzeige.Text(verbleib)}: {n} dokumentiert."))" @onsubmit:preventDefault>
                 <p class="fussnote">Nur nach Ablauf der Frist und wenn keine Verlustmeldung passt. Wertsachen und Hilfsmittel nur an das städtische Fundbüro.</p>
-                <label>Wohin? <select @bind="verbleib">@foreach (var weg in Enum.GetValues<Fundverbleib>().Where(x => w.Zeilen.Any(f => Fundregeln.Abgabewege(f.Kategorie).Contains(x)))) { <option value="@weg">@Anzeige.Text(weg)</option> }</select></label>
+                <label>Wohin? <select @bind="verbleib">@foreach (var weg in Fundregeln.Wege.Where(x => w.Zeilen.Any(f => f.Abgabewege.Contains(x)))) { <option value="@weg">@Anzeige.Text(weg)</option> }</select></label>
                 <button type="submit" class="knopf">Abgabe dokumentieren</button>
             </form>
         </Dialogfenster>;
@@ -165,12 +221,16 @@
         {
             neu.GefundenAm = Jetzt();
             veranstaltungen = await Dienst.VeranstaltungenAsync();
-            verbleib = Fundverbleib.StaedtischesFundbuero;
         }
 
         ansicht = await Dienst.AnsichtAsync();
         verwalten = ansicht.Verwalten.Erlaubt;
-        ausgabe = null;
+        if (verwalten && gruppen.Count == 0)
+        {
+            (gruppen, verbleib) = (await Dienst.GruppenAsync(), ansicht.Profil.Fundverbleib);
+        }
+
+        (ausgabe, meins, fragen, zuordnen) = (null, null, null, null);
     }
 
     private DateTime Jetzt()
@@ -186,18 +246,54 @@
     private static DateTimeOffset Utc(DateTime lokal) =>
         new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(lokal, DateTimeKind.Unspecified), Vereinszeit.Zone), TimeSpan.Zero);
 
+    private async Task InventarOeffnenAsync(FundsacheAnsicht f)
+    {
+        inventar = await Gruppen.InventarAsync();
+        (zuordnen, wahl) = (f, null);
+    }
+
     private void AusgabeOeffnen(FundsacheAnsicht sache, VerlustAnsicht? verlust) =>
         ausgabe = new Ausgabe { Sache = sache, Verlust = verlust, AnWen = verlust is { Gast: false } v ? v.Meldende : "" };
 
     private Task ErfassenAsync() => AusfuehrenAsync(async () =>
     {
-        var r = await Dienst.ErfassenAsync(new FundEntwurf(neu.Kategorie, neu.Beschreibung, neu.Fundort, Utc(neu.GefundenAm), neu.VeranstaltungId, neu.Aufbewahrungsort));
+        var r = await Dienst.ErfassenAsync(new FundEntwurf(neu.Kategorie, neu.Beschreibung, neu.Fundort, Utc(neu.GefundenAm), neu.VeranstaltungId, neu.Aufbewahrungsort)
+        {
+            Foto = await FotoLesenAsync(), EinheitId = neu.EinheitId, WertCent = neu.Wert is { } w ? (int)Math.Clamp(Math.Round(w * 100, MidpointRounding.AwayFromZero), -1, int.MaxValue) : null,
+        });
+        (foto, fotowahl) = (null, fotowahl + 1);
         neu = new Neu { GefundenAm = Jetzt(), VeranstaltungId = neu.VeranstaltungId, Aufbewahrungsort = neu.Aufbewahrungsort };
         return r.Folgeschritte;
     });
 
+    /// <summary>Der Browser verkleinert das Foto vor dem Hochladen (FA-2001).</summary>
+    private async Task<byte[]?> FotoLesenAsync()
+    {
+        if (foto is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var klein = await foto.RequestImageFileAsync("image/jpeg", 1280, 1280);
+            using var inhalt = new MemoryStream();
+            await using var quelle = klein.OpenReadStream(Bild.HoechstensBytes);
+            await quelle.CopyToAsync(inhalt);
+            return inhalt.ToArray();
+        }
+        catch (Exception f) when (f is IOException or JSException)
+        {
+            throw new FachlicherFehler("BILD", "Dieses Foto ließ sich nicht lesen. Bitte ein anderes wählen oder ohne Foto erfassen.");
+        }
+    }
+
     private sealed class Neu
     {
+        public Guid? EinheitId { get; set; }
+
+        public decimal? Wert { get; set; }
+
         public Fundkategorie Kategorie { get; set; }
 
         public string Beschreibung { get; set; } = "";

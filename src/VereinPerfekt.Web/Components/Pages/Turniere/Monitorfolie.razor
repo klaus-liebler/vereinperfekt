@@ -55,6 +55,10 @@
         break;
     case Folienart.Fundsachen when !Fundsachen.Leer:
         <h1>Liegen geblieben?</h1>
+        @if (Fundsachen.Bilder.Count > 0)
+        {
+            <div class="monitor-fundbilder">@foreach (var b in Fundsachen.Bilder.Take(3)) { <img src="folienbild/@b.Id" alt="@b.Alternativtext" /> }</div>
+        }
         <ul class="monitor-spiele">
             @foreach (var (kategorie, beschreibung) in Fundsachen.Sachen)
             {

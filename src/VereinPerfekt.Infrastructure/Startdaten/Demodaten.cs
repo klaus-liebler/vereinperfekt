@@ -547,7 +547,7 @@ public static partial class Demodaten
                 Kategorie = k, Beschreibung = beschreibung, Fundort = fundort, GefundenAm = gefunden, VeranstaltungId = veranstaltung, Aufbewahrungsort = aufbewahrung,
             }, V(db, "Fundsache erfasst", gefunden.AddMinutes(10), finder));
 
-        var flasche = Fund(Fundkategorie.Trinkflasche, "Blaue Trinkflasche mit Einhorn-Aufkleber", "Tribüne Sporthalle", Am(0, 8, 45), "Kiste am Turniertisch",
+        var flasche = Fund(Fundkategorie.Trinkflasche, "Blaue Trinkflasche mit Stern", "Tribüne Sporthalle", Am(0, 8, 45), "Kiste am Turniertisch",
             hallencup);
         var jacke = Fund(Fundkategorie.Kleidung, "Schwarze Trainingsjacke Größe 140, Initiale „J. W.“ im Kragen", "Umkleide 2 (Gäste)", Am(-3, 17, 30),
             "Geräteraum, Fundkiste");
@@ -555,6 +555,7 @@ public static partial class Demodaten
             "Geschäftsstelle, abschließbarer Schrank");
         var schuhe = Fund(Fundkategorie.Schuhe, "Graue Hallenschuhe Größe 33", "Halle, Bank Feld 1", Am(-12, 16, 0), "Geräteraum, Fundkiste");
         db.AddRange(flasche, jacke, kopfhoerer, schuhe);
+        flasche.BildId = Foto(db, V(db, "Foto der Fundsache", Am(0, 8, 55), finder), "trinkflasche", "Blaue Trinkflasche mit Stern");
         var ausgabe = new Fundsachenausgabe { FundsacheId = schuhe.Id, AnWen = "Vater von Ben (E-Jugend)" };
         ausgabe.Durch(V(db, "Fundsache ausgegeben", Am(-10, 17, 0), finder));
         db.Add(ausgabe);

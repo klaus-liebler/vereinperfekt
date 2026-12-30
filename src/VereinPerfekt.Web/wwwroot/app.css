@@ -759,3 +759,7 @@ button.coreperfect-neu { background: var(--vp-grund); color: #fff; border-color:
 .einschub .monitor-live { min-height: 0; gap: 2vw; }
 .einschub .monitor-live img { width: auto; height: 24vh; }
 .einschub .mit-bild > .folienbild:has(+ .lageplan) { display: none; }
+.fundbild { width: 4.5rem; height: 4.5rem; object-fit: cover; border-radius: .4rem; }
+.monitor-fundbilder { display: flex; gap: 2vw; }
+.monitor-fundbilder img { height: 26vh; max-width: 30%; object-fit: contain; background: #fff; border-radius: 1vw; }
+.einschub .monitor-fundbilder img { height: 18vh; }

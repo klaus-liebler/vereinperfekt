@@ -28,6 +28,9 @@ public sealed record Folienbild(Guid Id, string Alternativtext);
 /// <summary>Fundsachen-Folie (UC-2005): nur unkritische Sachen mit Beschreibung; von Wertsachen und Hilfsmitteln nur, dass es welche gibt.</summary>
 public sealed record FundFolie(IReadOnlyList<(Fundkategorie Kategorie, string Beschreibung)> Sachen, int Weitere, bool Wertsachen)
 {
+    /// <summary>Fotos der gezeigten Sachen, soweit es welche gibt.</summary>
+    public IReadOnlyList<Folienbild> Bilder { get; init; } = [];
+
     public const int Hoechstzahl = 6;
 
     public bool Leer => Sachen.Count == 0 && !Wertsachen;
@@ -118,8 +121,14 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
         var jetzt = zeit.GetUtcNow();
         return await db.Q<Turnier>().AnyAsync(t => t.LageplanId == bildId, abbruch)
                || await db.Q<Hinweisfolie>().AnyAsync(h => h.BildId == bildId && (h.SichtbarAb == null || h.SichtbarAb <= jetzt) && (h.SichtbarBis == null || h.SichtbarBis > jetzt), abbruch)
+               || await FundfotoAsync(bildId, abbruch)
             ? await Bilder.LadenAsync(db, bildId, abbruch) : null;
     }
+
+    /// <summary>Fotos von Fundsachen nur, wenn die Turnierleitung die Folie „Fundsachen“ in den Plan genommen hat.</summary>
+    private async Task<bool> FundfotoAsync(Guid bildId, CancellationToken abbruch) =>
+        await db.Q<Fundsache>().AsNoTracking().FirstOrDefaultAsync(s => s.BildId == bildId && !db.Q<Fundsachenausgabe>().Any(a => a.FundsacheId == s.Id)
+            && db.Q<Turnier>().Any(t => t.VeranstaltungId == s.VeranstaltungId && db.Q<Folienplanschritt>().Any(f => f.TurnierId == t.Id && f.Art == Folienart.Fundsachen)), abbruch) is { } sache && !Fundregeln.Wertsache(sache.Kategorie);
 
     /// <summary>Eine kopierte Veranstaltung teilt sich die Bilder mit der alten; gelöscht wird erst das letzte.</summary>
     private async Task AufraeumenAsync(Guid? bild, CancellationToken abbruch)
@@ -212,8 +221,9 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
                         && !db.Q<Fundsachenausgabe>().Any(a => a.FundsacheId == s.Id))
             .OrderByDescending(s => s.GefundenAm).ToListAsync(abbruch);
         var zeigbar = offen.Where(s => !Fundregeln.Wertsache(s.Kategorie)).ToList();
+        var texte = await Bilder.TexteAsync(db, zeigbar.Take(FundFolie.Hoechstzahl).Select(s => s.BildId), abbruch);
         return new FundFolie(zeigbar.Take(FundFolie.Hoechstzahl).Select(s => (s.Kategorie, s.Beschreibung)).ToList(),
-            Math.Max(0, zeigbar.Count - FundFolie.Hoechstzahl), zeigbar.Count < offen.Count);
+            Math.Max(0, zeigbar.Count - FundFolie.Hoechstzahl), zeigbar.Count < offen.Count) { Bilder = zeigbar.Take(FundFolie.Hoechstzahl).Where(s => s.BildId is not null).Select(s => new Folienbild(s.BildId!.Value, texte[s.BildId.Value])).ToList() };
     }
 
     /// <summary>Setzt den Plan des Turniers (<paramref name="feld"/> leer) oder eines Monitors; ein leerer Plan stellt die Vorgabe wieder her.</summary>

@@ -1,3 +1,4 @@
+using VereinPerfekt.Domain.Fundbuero;
 using VereinPerfekt.Domain.Gemeinsam;
 using CorePerfect.Kalender;
 
@@ -41,6 +42,12 @@ public class Vereinseinstellung : BitemporaleVersion
 
     /// <summary>Gutscheine gelten bis zum Ende dieses Kalenderjahrs nach dem Verkauf (FA-2512 ⚑ Verjährung prüfen); <c>null</c> = Vorschlag der Vorlage.</summary>
     public int? GutscheinJahre { get; set; }
+
+    /// <summary>Fundsachen über diesem Wert gehen nur an das städtische Fundbüro (FA-2004 ⚑ § 965 BGB prüfen); <c>null</c> = Vorschlag der Vorlage.</summary>
+    public int? FundwertgrenzeCent { get; set; }
+
+    /// <summary>Was mit nicht abgeholten Fundsachen in der Regel geschieht; <c>null</c> = spenden.</summary>
+    public Fundverbleib? Fundverbleib { get; set; }
 
     /// <summary>Bundesland für die gesetzlichen Feiertage; <c>null</c> = nicht angegeben, dann nennt das System keine Feiertage.</summary>
     public Bundesland? Bundesland { get; set; }
@@ -175,7 +182,8 @@ public sealed record Profilvorlage(
     int EigeneMailAb,
     int SelbstantwortAb = 12,
     int NachfragenAbBesuch = 3,
-    int GutscheinJahre = 3)
+    int GutscheinJahre = 3,
+    int FundwertgrenzeCent = 1000)
 {
     public static Profilvorlage Fuer(Vereinsart art) => art switch
     {
@@ -195,8 +203,15 @@ public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, in
     {
         var v = Profilvorlage.Fuer(e?.Art ?? Vereinsart.Sport);
         return new(vereinsname, v, e?.StimmrechtAb ?? v.StimmrechtAb, e?.SelbstbedienungAb ?? v.SelbstbedienungAb,
-            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.SelbstantwortAb ?? v.SelbstantwortAb, e?.NachfragenAbBesuch ?? v.NachfragenAbBesuch, e?.Bundesland, e?.GutscheinJahre ?? v.GutscheinJahre);
+            e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.SelbstantwortAb ?? v.SelbstantwortAb, e?.NachfragenAbBesuch ?? v.NachfragenAbBesuch, e?.Bundesland, e?.GutscheinJahre ?? v.GutscheinJahre)
+        {
+            FundwertgrenzeCent = e?.FundwertgrenzeCent ?? v.FundwertgrenzeCent, Fundverbleib = e?.Fundverbleib ?? Domain.Fundbuero.Fundverbleib.Gespendet,
+        };
     }
+
+    public int FundwertgrenzeCent { get; init; } = 1000;
+
+    public Fundverbleib Fundverbleib { get; init; }
 
     /// <summary>Überschrift für Abteilungen und Gruppen, z. B. „Abteilungen und Gruppen“ oder „Register und Gruppen“.</summary>
     public string Gliederung => $"{Vorlage.Abteilungen} und Gruppen";

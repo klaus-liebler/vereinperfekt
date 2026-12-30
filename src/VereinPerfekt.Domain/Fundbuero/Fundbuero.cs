@@ -37,6 +37,10 @@ public enum Fundverbleib
     Entsorgt,
     [Description("an das städtische Fundbüro abgegeben")]
     StaedtischesFundbuero,
+
+    /// <summary>Gehörte dem Verein selbst, z. B. ein Ball (FA-2005).</summary>
+    [Description("zurück ins Inventar")]
+    Inventar,
 }
 
 public static class Fundregeln
@@ -52,18 +56,32 @@ public static class Fundregeln
     public static readonly TimeSpan LoeschfristGastdaten = TimeSpan.FromDays(90);
 
     /// <summary>Ab wann eine nicht abgeholte Sache abzugeben ist (UC-2006); Wertsachen früher, weil sie nur ans städtische Fundbüro gehen.</summary>
-    public static DateTimeOffset AbgabeAb(Fundkategorie k, DateTimeOffset gefundenAm, Aufbewahrungsfristen fristen)
+    public static DateTimeOffset AbgabeAb(Fundsache s, Vereinsprofil profil)
     {
-        ArgumentNullException.ThrowIfNull(fristen);
-        return gefundenAm.AddDays(Wertsache(k) ? fristen.Wertsachen : fristen.Fundsachen);
+        ArgumentNullException.ThrowIfNull(s);
+        ArgumentNullException.ThrowIfNull(profil);
+        return s.GefundenAm.AddDays(NurStadt(s, profil.FundwertgrenzeCent) ? profil.Fristen.Wertsachen : profil.Fristen.Fundsachen);
     }
 
+    /// <summary>Wertsachen, Hilfsmittel und alles über der Wertgrenze des Vereins gehen nur an das städtische Fundbüro (FA-2004 ⚑ § 965 BGB).</summary>
+    public static bool NurStadt(Fundsache s, int wertgrenzeCent)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return Wertsache(s.Kategorie) || s.WertCent > wertgrenzeCent;
+    }
+
+    /// <summary>Wohin der Verein nicht Abgeholtes geben kann; die Vorgabe des Vereins steht zuerst.</summary>
+    public static IReadOnlyList<Fundverbleib> Wege { get; } = [Fundverbleib.Gespendet, Fundverbleib.Entsorgt, Fundverbleib.StaedtischesFundbuero];
+
     /// <summary>Was mit einer nicht abgeholten Sache geschehen darf.</summary>
-    public static IReadOnlyList<Fundverbleib> Abgabewege(Fundkategorie k) =>
-        Wertsache(k) ? [Fundverbleib.StaedtischesFundbuero] : [Fundverbleib.Gespendet, Fundverbleib.Entsorgt, Fundverbleib.StaedtischesFundbuero];
+    public static IReadOnlyList<Fundverbleib> Abgabewege(Fundsache s, Vereinsprofil profil)
+    {
+        ArgumentNullException.ThrowIfNull(profil);
+        return NurStadt(s, profil.FundwertgrenzeCent) ? [Fundverbleib.StaedtischesFundbuero] : [.. Wege.OrderBy(w => w != profil.Fundverbleib)];
+    }
 }
 
-/// <summary>Fundsache (UC-2001, FA-2001). Ein Foto folgt mit der Bildablage (verkleinert im Browser).</summary>
+/// <summary>Fundsache (UC-2001, FA-2001). Das Foto verschwindet, sobald die Sache nicht mehr beim Verein liegt.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Fundsache : Arbeitsdatensatz
 {
@@ -81,6 +99,19 @@ public class Fundsache : Arbeitsdatensatz
 
     /// <summary>Wo die Sache jetzt liegt, z. B. „Kiste im Geräteraum“.</summary>
     public string Aufbewahrungsort { get; set; } = string.Empty;
+
+    public Guid? BildId { get; set; }
+
+    /// <summary>Geschätzter Wert; leer = gering oder unbekannt.</summary>
+    public int? WertCent { get; set; }
+
+    /// <summary>Gruppe, bei deren Termin die Sache liegen blieb (UC-2002).</summary>
+    public Guid? EinheitId { get; set; }
+
+    /// <summary>Wann die Gruppe gefragt wurde, wem die Sache gehört; höchstens einmal.</summary>
+    public Guid? GefragtDurchId { get; set; }
+
+    public Vorgang? GefragtDurch { get; set; }
 }
 
 /// <summary>
@@ -101,6 +132,9 @@ public class Fundsachenausgabe : Ereignissatz
 
     /// <summary>Verlustmeldung, die damit erledigt ist (falls vorhanden).</summary>
     public Guid? VerlustmeldungId { get; set; }
+
+    /// <summary>Beim Verbleib „zurück ins Inventar“: der Vereinsgegenstand.</summary>
+    public Guid? InventarstueckId { get; set; }
 }
 
 /// <summary>
@@ -120,6 +154,9 @@ public class Verlustmeldung : BeendbarerArbeitsdatensatz
     public DateTimeOffset VerlorenAm { get; set; }
 
     public Guid? VeranstaltungId { get; set; }
+
+    /// <summary>„Gehört mir“: die Fundsache, die die Person als ihre erkannt hat (UC-2002).</summary>
+    public Guid? FundsacheId { get; set; }
 
     [Schutzstufe(Schutzstufe.Sensibel)]
     public string? Name { get; set; }
@@ -147,6 +184,12 @@ public static class Fundabgleich
         var treffer = new List<Fundtreffer>();
         foreach (var f in offene)
         {
+            if (f.Id == verlust.FundsacheId)
+            {
+                treffer.Add(new Fundtreffer(f.Id, 100, "als eigene erkannt"));
+                continue;
+            }
+
             if (f.Kategorie != verlust.Kategorie)
             {
                 continue;
