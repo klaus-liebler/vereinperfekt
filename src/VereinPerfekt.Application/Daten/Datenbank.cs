@@ -185,6 +185,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Antraege.Antragsabteilung>().HasIndex(x => new { x.MitgliedsantragId, x.EinheitId }).IsUnique();
         builder.Entity<Domain.Antraege.Einbettungsseite>().HasIndex(x => x.Adresse).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Auswaerts.Auswaertsteilnahme>().HasIndex(a => a.VeranstaltungId).IsUnique();
+        builder.Entity<Domain.Auswaerts.Fahrteinwilligung>().HasIndex(e => new { e.KindId, e.VeranstaltungId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL").HasAnnotation("Npgsql:NullsDistinct", false);
         builder.Entity<Domain.Auswaerts.Mitfahrt>().HasIndex(m => m.MitfahrgesuchId).IsUnique()                  // ein Auto je Gesuch
             .HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Fundbuero.Fundsachenausgabe>().HasIndex(a => a.FundsacheId).IsUnique();           // eine Übergabe je Fundsache
@@ -485,8 +486,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Verguetungsabrechnung>().HasIndex(a => new { a.PersonId, a.Monat }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Verguetungsabrechnung>().ToTable(t => t.HasCheckConstraint("Verguetungsabrechnung_Verzicht", "num_nonnulls(\"VerzichtDurchId\", \"AuszahlungId\") < 2"));
         builder.Entity<Domain.Finanzen.Auslage>().ToTable(t => t.HasCheckConstraint("Auslage_Werte",
-            "\"BetragCent\" > 0 AND (\"FreigegebenDurchId\" IS NOT NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND (\"BeendetDurchId\" IS NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND num_nonnulls(\"VerzichtDurchId\", \"AuszahlungId\") < 2"));
+            "\"BetragCent\" > 0 AND (\"FreigegebenDurchId\" IS NOT NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND (\"BeendetDurchId\" IS NULL OR num_nonnulls(\"AuszahlungId\", \"BuchungId\") = 0) AND num_nonnulls(\"VerzichtDurchId\", \"AuszahlungId\") < 2 AND (\"Kilometer\" IS NULL OR \"Kilometer\" > 0 AND \"VeranstaltungId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Auslage>().HasIndex(a => a.BuchungId).IsUnique();
+        builder.Entity<Domain.Finanzen.Auslage>().HasIndex(a => new { a.PersonId, a.VeranstaltungId }).IsUnique().HasFilter("\"Kilometer\" IS NOT NULL AND \"BeendetDurchId\" IS NULL").HasDatabaseName("IX_Auslage_Fahrt");
         builder.Entity<Domain.Finanzen.Buchungsbeleg>().ToTable(t => t.HasCheckConstraint("Buchungsbeleg_Wozu", "num_nonnulls(\"BuchungId\", \"AuslageId\", \"SachspendeId\") = 1"));
         builder.Entity<Domain.Inventar.Inventarstueck>().HasIndex(s => s.Nummer).IsUnique();
         builder.Entity<Domain.Inventar.Inventarstueck>().ToTable(t => t.HasCheckConstraint("Inventarstueck_Werte",

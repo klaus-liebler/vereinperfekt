@@ -43,6 +43,11 @@ public static class Finanzdateien
                 var beleg = await dienst.BelegAsync(id, kontext.RequestAborted);
                 return Results.File(beleg.Inhalt, Anzeige.Text(beleg.Format));
             })).RequireAuthorization();
+        app.MapGet("/auswaerts/ausschreibung/{id:guid}", (Guid id, Application.Auswaerts.AusschreibungsDienst dienst, HttpContext kontext) => TeilhabeDateien.AlsPersonAsync(kontext, null, async () =>
+        {
+            var a = await dienst.OeffnenAsync(id, kontext.RequestAborted);
+            return Results.File(a.Inhalt, Anzeige.Text(a.Format));
+        })).RequireAuthorization();
         app.MapPost("/auslagen/beleg/{id:guid}", (Guid id, AuslagenDienst dienst, IAntiforgery schutz, HttpContext kontext) =>
             TeilhabeDateien.AntwortenAsync(schutz, kontext, "Beleg einer Auslage", async () =>
             {

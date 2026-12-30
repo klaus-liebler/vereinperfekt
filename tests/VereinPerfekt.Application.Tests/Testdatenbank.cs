@@ -176,6 +176,12 @@ public sealed class Testdatenbank(Testvorlage vorlage) : IDisposable
         return new(db, wer, zeit, auswaerts, new(db, wer, zeit, turniere, auswaerts, post), turniere, post);
     }
 
+    public Application.Auswaerts.FahrteinwilligungsDienst Einwilligungen(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null)
+    {
+        var (wer, uhr) = (new FesteAusfuehrung(person), new FesteZeit(jetzt ?? new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero)));
+        return new(db, wer, uhr, Auswaerts(db, person, jetzt), new(db, wer, uhr, new(db, wer, uhr, Feldschutz)), new(db, wer, uhr, Feldschutz));
+    }
+
     /// <summary>Einladen, Vorabanfrage und Kaderprüfung für die Leitung.</summary>
     public Application.Termine.ZusagenDienst Zusagen(PostgresDatenbank db, Guid? person, DateTimeOffset? jetzt = null)
     {

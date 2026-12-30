@@ -25,6 +25,9 @@ public class Auslage : BeendbarerArbeitsdatensatz
 
     public long BetragCent { get; set; }
 
+    /// <summary>Fahrt im Privat-Pkw zu einem Auswärtsturnier (UC-1005): gefahrene Kilometer statt eines Belegs.</summary>
+    public int? Kilometer { get; set; }
+
     public Guid? FreigegebenDurchId { get; set; }
 
     public Vorgang? FreigegebenDurch { get; set; }

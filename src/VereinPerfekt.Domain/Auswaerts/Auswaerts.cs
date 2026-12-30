@@ -24,6 +24,45 @@ public class Auswaertsteilnahme : Arbeitsdatensatz
 
     /// <summary>Wie der einladende Verein die Meldung erwartet (Link zum Meldeportal, Mailadresse, Formular).</summary>
     public string? Meldeweg { get; set; }
+
+    /// <summary>Die Mannschaft übernachtet auswärts; dafür brauchen Minderjährige eine Einwilligung (UC-1004).</summary>
+    public bool Uebernachtung { get; set; }
+}
+
+/// <summary>Datei des einladenden Vereins, z. B. Ausschreibung oder Hallenplan (FA-1001). Unveränderlich; Löschen entfernt sie wirklich.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Ausschreibung : Ereignissatz
+{
+    public const int Hoechstzahl = 3;
+
+    public Guid AuswaertsteilnahmeId { get; set; }
+
+    public string Dateiname { get; set; } = string.Empty;
+
+    public Dateiformat Format { get; set; }
+
+    public byte[] Inhalt { get; set; } = [];
+}
+
+/// <summary>
+/// Einwilligung der Eltern (UC-1004 ⚑ Wortlaut prüfen): ohne Veranstaltung in Mitfahrten im Privat-Pkw anderer, bis auf Widerruf; mit Veranstaltung in die Übernachtung dort.
+/// Wer eingewilligt oder widerrufen hat, steht im Vorgang.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Fahrteinwilligung : BeendbarerArbeitsdatensatz
+{
+    /// <summary>Fassung der Texte, denen zugestimmt wird; bei jeder Änderung des Wortlauts anpassen.</summary>
+    public const string AktuelleFassung = "2026-12";
+
+    public const string Mitfahrttext = "Mein Kind darf zu Spielen und Turnieren im Privat-Pkw anderer Eltern oder der Übungsleitung mitfahren. Das gilt, bis ich es zurücknehme.";
+
+    public const string Uebernachtungstext = "Mein Kind darf bei dieser Fahrt mit der Mannschaft übernachten; die Übungsleitung hat die Aufsicht.";
+
+    public Guid KindId { get; set; }
+
+    public Guid? VeranstaltungId { get; set; }
+
+    public string Fassung { get; set; } = AktuelleFassung;
 }
 
 public enum Fahrtrichtung

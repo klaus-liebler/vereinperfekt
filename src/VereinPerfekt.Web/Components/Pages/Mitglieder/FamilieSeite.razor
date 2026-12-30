@@ -2,10 +2,11 @@
 @attribute [Authorize]
 @using VereinPerfekt.Application.Personen
 @inject SelbstantwortDienst Dienst
+@inject VereinPerfekt.Application.Auswaerts.FahrteinwilligungsDienst Fahrten
 
 @* Eigene Seite der Eltern (FA-506), statisch gerendert mit einfachen Formularen (FA-401). *@
 <PageTitle>Familie – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Familie" Unterzeile="Wer sagt für Ihre Kinder zu und ab?" />
+<Seitenkopf Titel="Familie" Unterzeile="Was Ihre Kinder selbst entscheiden und was Sie erlauben" />
 
 <NaechsteSchritteAnzeige Schritte="schritte" />
 @if (fehler is not null)
@@ -44,6 +45,15 @@ else
                 {
                     <p class="fussnote">@k.Einschalten.Text</p>
                 }
+                @if (fahrten.FirstOrDefault(f => f.KindId == k.KindId) is { } f)
+                {
+                    <h3>Mitfahrt bei anderen</h3>
+                    <p>@(f.Seit is { } s ? $"Erlaubt seit {s:dd.MM.yyyy}." : VereinPerfekt.Domain.Auswaerts.Fahrteinwilligung.Mitfahrttext)</p>
+                    <form method="post" @formname="@($"fahrt-{k.KindId:N}")" @onsubmit="() => FahrtAsync(f)">
+                        <AntiforgeryToken />
+                        <button type="submit" class="leise">@(f.Seit is null ? "Einwilligen" : "Einwilligung zurücknehmen")</button>
+                    </form>
+                }
             </li>
         }
     </ul>
@@ -54,7 +64,27 @@ else
     private NaechsteSchritte? schritte;
     private string? fehler;
 
-    protected override async Task OnInitializedAsync() => kinder = await Dienst.MeineKinderAsync();
+    private IReadOnlyList<VereinPerfekt.Application.Auswaerts.Mitfahrterlaubnis> fahrten = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        kinder = await Dienst.MeineKinderAsync();
+        fahrten = await Fahrten.MeineKinderAsync();
+    }
+
+    private async Task FahrtAsync(VereinPerfekt.Application.Auswaerts.Mitfahrterlaubnis f)
+    {
+        try
+        {
+            schritte = await Fahrten.SetzenAsync(f.KindId, null, f.Seit is null);
+        }
+        catch (FachlicherFehler x)
+        {
+            fehler = x.Message;
+        }
+
+        fahrten = await Fahrten.MeineKinderAsync();
+    }
 
     private async Task SetzenAsync(Selbstantwortstand kind)
     {

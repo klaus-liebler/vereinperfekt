@@ -75,6 +75,7 @@ Konzepte und sinnvolle Abstraktionen prüfen und Befunde vorlegen.
   Code nur bei gültigen Feld-, Pult- und Bildschirm-Links; höchstens ein gültiger Link je Feld; der Belegungsmonitor nennt höchstens einen Raum). Monitore brauchen keinen Link, nur `Turnier.Monitorcode`.
 - **Veranstaltung** trägt Name, Ort, Tag, verantwortliche Einheit und ggf. ausrichtenden fremden Verein; Programmpunkte (`Turnier`,
   `Auswaertsteilnahme`) verweisen darauf. Fundsachen, Verlustmeldungen und die Mitfahrbörse hängen an der Veranstaltung.
+  Dateien des Veranstalters stehen als `Ausschreibung` an der Teilnahme; `Fahrteinwilligung` gilt ohne Veranstaltung für alle Mitfahrten, mit Veranstaltung für die Übernachtung dort (UC-1004).
 - **Organisation** ist ein fremder Verein (Gastmannschaft, Ausrichter eines Auswärtsturniers); eigene Mannschaften verweisen auf ihre
   `Einheit` (Prüfbedingung: nie beides).
 - **Kadereintrag** ist die eine Kaderzeile für eigene Turniere (Gastverein, Name) und Auswärtsturniere (eigene Person) mit `Aufgestellt`;

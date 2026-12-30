@@ -41,7 +41,7 @@ public class DatenmodellTests
     }
 
     /// <summary>Dateien: ein unteilbarer Wert, keine Liste. Jede weitere Spalte hier einzeln nennen und begründen.</summary>
-    private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt", "Buchungsbeleg.Inhalt", "Zuwendungsbestaetigung.Inhalt", "Pruefbericht.Inhalt", "Versammlungsunterlage.Inhalt", "Versammlungsprotokoll.Inhalt", "Protokollunterschrift.Bild", "Unterschriftsbild.Bild",
+    private static readonly string[] Dateien = ["Notfallplan.Geheiminhalt", "Buchungsbeleg.Inhalt", "Ausschreibung.Inhalt", "Zuwendungsbestaetigung.Inhalt", "Pruefbericht.Inhalt", "Versammlungsunterlage.Inhalt", "Versammlungsprotokoll.Inhalt", "Protokollunterschrift.Bild", "Unterschriftsbild.Bild",
         "Klang.Inhalt", "Bild.Inhalt", "Rechnung.Inhalt", "Dateiversion.Inhalt", "Meldevorlage.Inhalt",
         "Stimmurne.OeffentlicherSchluessel", "Stimmurne.GeheimerSchluessel", "Stimmvermerk.Verdeckt", "Stimmvermerk.Unterschrift", "Stimmnachweis.Nummer", "Stimmnachweis.Unterschrift"];   // Schlüssel und Unterschriften (WK-1121)
 
@@ -82,7 +82,7 @@ public class DatenmodellTests
     private static readonly string[] Struktur = ["Veranstaltung", "Programmpunkt", "Turnier", "Turnierkriterium", "Hinweisfolie", "Folienplanschritt", "Hallenregie", "Jinglezuordnung", "Versammlung", "Tagesordnungspunkt", "Vertraulichkeit", "Aufgabe", "Schicht", "Servicestelle", "Speiseangebot", "Vorlagenanwendung", "Lauf", "Laufrabatt", "Laufwettbewerb", "Startpreis", "Kartenverkauf", "Kartenpreis", "Programmfolge"];
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
-    private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Einladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Fremdwettbewerb", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
+    private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Einladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Fahrteinwilligung", "Fremdwettbewerb", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
         "Versammlungsteilnahme", "Versammlungsfunktion", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte", "Vorverkaufsstelle", "Sponsoreinblendung", "Durchsage", "Klangeinsatz", "Musikmeldung", "Terminstand", "Auslage", "Buchung", "Planposten", "Vormerkung", "Raumreservierung"];
 
     /// <summary>Eine neue Tabelle an einer Veranstaltung muss sich entscheiden, sonst fehlt sie beim Duplizieren unbemerkt.</summary>

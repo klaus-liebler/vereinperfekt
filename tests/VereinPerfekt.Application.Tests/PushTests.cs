@@ -167,7 +167,7 @@ public class PushTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var eltern = t.Auswaerts(db, anna);
         var kind = (await eltern.AnsichtAsync(cup, A)).Teilnehmer.First(x => x.DarfAntworten).PersonId;
         await t.Antworten(db, anna).AngemeldetAsync(cup, kind, Antwort.Zusage, abbruch: A);
-        await eltern.SuchenAsync(cup, kind, Fahrtrichtung.Hin, 1, false, false, A);
+        await eltern.SuchenAsync(cup, kind, Fahrtrichtung.Hin, 1, false, false, abbruch: A);
         await t.Auswaerts(db, leitung).AnbietenAsync(cup, Fahrtrichtung.Hin, 2, 0, false, null, A);
         var ansicht = await t.Auswaerts(db, leitung).AnsichtAsync(cup, A);
         await t.Auswaerts(db, leitung).ZuordnenAsync(ansicht.Gesuche.Single().Id, ansicht.Angebote.Single().Id, A);

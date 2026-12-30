@@ -46,6 +46,9 @@ public class Vereinseinstellung : BitemporaleVersion
     /// <summary>Fundsachen über diesem Wert gehen nur an das städtische Fundbüro (FA-2004 ⚑ § 965 BGB prüfen); <c>null</c> = Vorschlag der Vorlage.</summary>
     public int? FundwertgrenzeCent { get; set; }
 
+    /// <summary>Erstattung je gefahrenem Kilometer im Privat-Pkw (UC-1005 ⚑ steuerlich prüfen); <c>null</c> = der Verein erstattet keine Fahrten.</summary>
+    public int? KilometersatzCent { get; set; }
+
     /// <summary>Was mit nicht abgeholten Fundsachen in der Regel geschieht; <c>null</c> = spenden.</summary>
     public Fundverbleib? Fundverbleib { get; set; }
 
@@ -205,11 +208,13 @@ public sealed record Vereinsprofil(string Vereinsname, Profilvorlage Vorlage, in
         return new(vereinsname, v, e?.StimmrechtAb ?? v.StimmrechtAb, e?.SelbstbedienungAb ?? v.SelbstbedienungAb,
             e?.EigeneMailAb ?? v.EigeneMailAb, e?.Turniere ?? v.Turniere, Aufbewahrungsfristen.Aus(fristen ?? []), e?.SelbstantwortAb ?? v.SelbstantwortAb, e?.NachfragenAbBesuch ?? v.NachfragenAbBesuch, e?.Bundesland, e?.GutscheinJahre ?? v.GutscheinJahre)
         {
-            FundwertgrenzeCent = e?.FundwertgrenzeCent ?? v.FundwertgrenzeCent, Fundverbleib = e?.Fundverbleib ?? Domain.Fundbuero.Fundverbleib.Gespendet,
+            FundwertgrenzeCent = e?.FundwertgrenzeCent ?? v.FundwertgrenzeCent, Fundverbleib = e?.Fundverbleib ?? Domain.Fundbuero.Fundverbleib.Gespendet, KilometersatzCent = e?.KilometersatzCent,
         };
     }
 
     public int FundwertgrenzeCent { get; init; } = 1000;
+
+    public int? KilometersatzCent { get; init; }
 
     public Fundverbleib Fundverbleib { get; init; }
 

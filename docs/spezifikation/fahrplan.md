@@ -90,7 +90,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Einzelturnier: Eltern und volljährige Mitglieder willigen in der App selbst ein und widerrufen dort; Überschriften „Name“ statt „Mannschaft“.
 - ✅ 30.12.2026 Live-Seite: QR-Code als Monitor-Folie; Bild und Lageplan auf Hinweisfolien.
 - ✅ 30.12.2026 Fundbüro: Fotos, auch auf der Folie; Trainingsgruppe benachrichtigen (UC-2002); Verbleib und Wertgrenze je Verein (FA-2004); gefundene Vereinsgegenstände dem Inventar zuordnen (FA-2005).
-- Auswärtsturniere: Einwilligung Privat-Pkw (UC-1004), Kilometer (UC-1005), Ergebnisse (FA-1003), Ausschreibung als Anhang.
+- ✅ 30.12.2026 Auswärtsturniere: Einwilligung Privat-Pkw (UC-1004), Kilometer (UC-1005), Ergebnisse (FA-1003), Ausschreibung als Anhang.
 - Fremdergebnisse: Bericht für die Website, Wertungszahlen (UC-1103).
 
 **Paket 7 – Kommunikation, Ablage, Repertoire und Oberfläche**
@@ -177,6 +177,7 @@ Alles ⚑.
 - Gebühren von Zahlungsanbieter und Kartengerät: steuerlicher Bereich; Zahlung vor und Auszahlung nach dem Jahreswechsel (heute zählt der Tag der Zahlung, FA-322).
 - Gutscheine: Einnahme beim Verkauf statt beim Einlösen, Einzweck- oder Mehrzweckgutschein, Sphäre bei gemischter Verwendung (Karten und Ware), verschenkte Gutscheine.
 - Vorverkaufsstellen: Verkauf im Namen des Vereins, Zeitpunkt der Einnahme (heute bei der Abrechnung), Provision; Zuschuss zur Vereinskleidung (heute weniger Einnahme statt Ausgabe).
+- Kilometererstattung für Fahrten zu Turnieren (UC-1005): Satz, Nachweis ohne Beleg, Eltern ohne Amt als Empfänger, Verzicht als Aufwandsspende.
 - Umsatzsteuer im Shop, Rechnungstext und Umsatzsteuer der Sponsoren.
 - Läufe: Umsatzsteuer und Text der Rechnung über Startgelder, freiwilliger Aufschlag als Spende (gebucht im ideellen Bereich, heute ohne Zuwendungsbestätigung), Erstattung nach dem Ummelden.
 
@@ -188,6 +189,7 @@ Alles ⚑.
 - Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
   Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät.
 - Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop, auch bei Versand; Verjährung und Befristung von Gutscheinen (heute drei Jahre bis zum Jahresende); Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.
+- Auswärtsfahrten: Wortlaut der Einwilligungen in Mitfahrt und Übernachtung, ob ein Elternteil genügt, Haftung und Versicherung bei Fahrten im Privat-Pkw (UC-1004).
 - Fundbüro: Wertgrenze 10 € für die Abgabe an das städtische Fundbüro (§ 965 BGB, FA-2004), Spenden oder Entsorgen nach 90 Tagen, Fotos auf dem Monitor.
 - Leihvertrag (Modul 16), Mustervereinbarung (Modul 19), Feiertage je Land gegen die Feiertagsgesetze (Liste im README von coreperfect).
 

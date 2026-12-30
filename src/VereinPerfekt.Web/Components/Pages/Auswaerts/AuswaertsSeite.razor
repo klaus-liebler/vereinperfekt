@@ -31,6 +31,7 @@
                 <label>Treffpunkt und Abfahrt (optional) <input @bind="neu.Treffpunkt" maxlength="200" placeholder="z. B. Vereinsheim, 8:15 Uhr" /></label>
                 <label>Hat der Verein schon zugesagt? <select required @bind="neu.Zugesagt"><option value="">bitte wählen</option><option value="ja">ja, der Termin steht fest</option><option value="nein">nein, erst fragen, wer könnte (Vorabanfrage)</option></select></label>
                 @if (neu.Zugesagt == "nein") { <label>Wir entscheiden bis zum <input type="date" required max="@neu.Datum.ToString("yyyy-MM-dd")" @bind="neu.EntscheidungBis" /></label> }
+                <label class="auswahl"><input type="checkbox" @bind="neu.Uebernachtung" /> mit Übernachtung (Eltern werden um ihre Einwilligung gebeten)</label>
                 <label>Hinweise für die Eltern (Kosten, Ausrüstung) <textarea rows="3" @bind="neu.Hinweis" maxlength="1000"></textarea></label>
                 <label>Wie meldet der Verein? (Link, Mail, Formular; nur für die Übungsleitung) <input @bind="neu.Meldeweg" maxlength="300" /></label>
                 <button type="submit" class="knopf">Einladung einstellen</button>
@@ -81,7 +82,7 @@
         if (await AusfuehrenAsync(async () =>
             {
                 (id, var folge) = await Dienst.AnlegenAsync(new AuswaertsEntwurf(neu.EinheitId, neu.Name, neu.Veranstalter, neu.Ort, neu.Datum, neu.Beginn, neu.Treffpunkt,
-                    neu.Hinweis, neu.Meldeweg, neu.Zugesagt switch { "ja" => true, "nein" => false, _ => null }, neu.Zugesagt == "nein" ? neu.EntscheidungBis : null));
+                    neu.Hinweis, neu.Meldeweg, neu.Zugesagt switch { "ja" => true, "nein" => false, _ => null }, neu.Zugesagt == "nein" ? neu.EntscheidungBis : null) { Uebernachtung = neu.Uebernachtung });
                 return folge;
             }))
         {
@@ -113,6 +114,8 @@
         public DateOnly? EntscheidungBis { get; set; }
 
         public string? Hinweis { get; set; }
+
+        public bool Uebernachtung { get; set; }
 
         public string? Meldeweg { get; set; }
     }

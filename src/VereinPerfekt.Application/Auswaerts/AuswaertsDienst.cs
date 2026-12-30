@@ -40,6 +40,8 @@ public sealed record AuswaertsAnsicht(Guid Id, string Name, string Veranstalter,
     /// <summary>Das Turnier als Ziel von Einladungen, mit Stand gegenüber dem Veranstalter.</summary>
     public required Einladungsziel Ziel { get; init; }
 
+    public bool Uebernachtung { get; init; }
+
     public int Absagen => Teilnehmer.Count(t => t.Antwort == Antwort.Absage);
 
     public int Offen => Teilnehmer.Count(t => t.Mitglied && t.Antwort is null);
@@ -50,7 +52,10 @@ public sealed record AuswaertsAnsicht(Guid Id, string Name, string Veranstalter,
 /// <param name="Zugesagt">Hat der Verein dem Veranstalter schon zugesagt? Leer = nicht beantwortet, dann geht es nicht weiter (FA-725).</param>
 /// <param name="EntscheidungBis">Nur, wenn noch nicht zugesagt: bis wann der Verein entscheidet.</param>
 public sealed record AuswaertsEntwurf(Guid EinheitId, string Name, string Veranstalter, string Ort, DateOnly Datum, TimeOnly? Beginn, string? Treffpunkt,
-    string? Hinweis, string? Meldeweg, bool? Zugesagt, DateOnly? EntscheidungBis = null);
+    string? Hinweis, string? Meldeweg, bool? Zugesagt, DateOnly? EntscheidungBis = null)
+{
+    public bool Uebernachtung { get; init; }
+}
 
 /// <summary>Teilnahme an einem fremden Turnier mit ihrer Veranstaltung und dem Namen des einladenden Vereins.</summary>
 internal sealed record Auswaertseinladung(Auswaertsteilnahme Teilnahme, Veranstaltung Veranstaltung, string Veranstalter)
@@ -225,7 +230,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             leitend ? t.Meldeweg : null, (await db.Gueltig<Einheitsangaben>(Heute).FirstOrDefaultAsync(e => e.EinheitId == a.EinheitId, abbruch))?.Name ?? "?",
             einladung?.Vorgang.Zeitpunkt, leitend, offen, teilnehmer, angebotAnsichten, gesuchAnsichten, vorschlag)
         {
-            VeranstaltungId = a.Veranstaltung.Id, Ziel = ziel,
+            VeranstaltungId = a.Veranstaltung.Id, Ziel = ziel, Uebernachtung = t.Uebernachtung,
         };
     }
 
@@ -276,7 +281,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         v.AngelegtVon(vorgang);
         var a = new Auswaertsteilnahme
         {
-            VeranstaltungId = v.Id, Treffpunkt = Leer(e.Treffpunkt), Hinweis = Leer(e.Hinweis), Meldeweg = Leer(e.Meldeweg),
+            VeranstaltungId = v.Id, Treffpunkt = Leer(e.Treffpunkt), Hinweis = Leer(e.Hinweis), Meldeweg = Leer(e.Meldeweg), Uebernachtung = e.Uebernachtung,
         };
         a.AngelegtVon(vorgang);
         db.AddRange(v, a);
@@ -371,7 +376,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return NaechsteSchritte.Mit($"Danke! {plaetze} Platz/Plätze angeboten ({Anzeige.Text(richtung)}).");
     }
 
-    public async Task<NaechsteSchritte> SuchenAsync(Guid id, Guid kindId, Fahrtrichtung richtung, int plaetze, bool kindersitz, bool rollstuhl,
+    public async Task<NaechsteSchritte> SuchenAsync(Guid id, Guid kindId, Fahrtrichtung richtung, int plaetze, bool kindersitz, bool rollstuhl, bool einwilligen = false,
         CancellationToken abbruch = default)
     {
         var ansicht = await AnsichtAsync(id, abbruch);
@@ -395,8 +400,16 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             VeranstaltungId = (await LadenAsync(id, abbruch)).Veranstaltung.Id, MitfahrendePersonId = kindId, Richtung = richtung, Plaetze = plaetze,
             Kindersitz = kindersitz, Rollstuhl = rollstuhl,
         };
-        gesuch.AngelegtVon(db.NeuerVorgang("Mitfahrgelegenheit gesucht", ausfuehrung, zeit));
+        var vorgang = db.NeuerVorgang("Mitfahrgelegenheit gesucht", ausfuehrung, zeit);
+        gesuch.AngelegtVon(vorgang);
         db.Add(gesuch);
+        if (einwilligen && (await Fahrteinwilligungen.ElternAsync(db, Heute, kindId, abbruch)).Contains(Angemeldet()) && (await Fahrteinwilligungen.FehlendAsync(db, Heute, null, [kindId], abbruch)).Count > 0)
+        {
+            var e = new Fahrteinwilligung { KindId = kindId };
+            e.AngelegtVon(vorgang);
+            db.Add(e);
+        }
+
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit("Gesucht. Sobald jemand mit passenden Plätzen bestätigt, steht es hier.");
     }
@@ -418,6 +431,12 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         if (await db.Q<Mitfahrt>().AnyAsync(m => m.MitfahrgesuchId == gesuchId && m.BeendetDurchId == null, abbruch))
         {
             throw new FachlicherFehler("SCHON_ZUGEORDNET", "Für dieses Kind ist schon eine Mitfahrt bestätigt.");
+        }
+
+        if (!(await Fahrteinwilligungen.ElternAsync(db, Heute, g.MitfahrendePersonId, abbruch, alle: true)).Contains(a.FahrendePersonId)
+            && (await Fahrteinwilligungen.FehlendAsync(db, Heute, null, [g.MitfahrendePersonId], abbruch)).Count > 0)
+        {
+            throw new FachlicherFehler("EINWILLIGUNG_FEHLT", "Die Eltern haben noch nicht eingewilligt, dass das Kind bei anderen im Privat-Pkw mitfährt. Die Übungsleitung kann sie auf dieser Seite fragen.");
         }
 
         var belegt = await (from m in db.Q<Mitfahrt>() join x in db.Q<Mitfahrgesuch>() on m.MitfahrgesuchId equals x.Id

@@ -108,6 +108,7 @@ public static class Personendaten
         new("Turniermannschaft", "PersonId", "Meldungen zu Einzelturnieren", Umgang.Schwaerzen, Geschwaerzt: ["Name", "Bemerkung"]),
         new("Einzelplatzierung", "PersonId", "Ergebnisse anderer Turniere", Umgang.Behalten),
         new("Fahrangebot", "FahrendePersonId", "Mitfahrbörse: Angebote", Umgang.Loeschen, Mit: ["Mitfahrt.FahrangebotId"]),
+        new("Fahrteinwilligung", "KindId", "Einwilligungen zu Mitfahrt und Übernachtung", Umgang.Loeschen),
         new("Mitfahrgesuch", "MitfahrendePersonId", "Mitfahrbörse: Gesuche", Umgang.Loeschen, Mit: ["Mitfahrt.MitfahrgesuchId"]),
         new("Aufgabe", "PersonId", "Aufgaben", Umgang.Behalten),
         new("Schichtzusage", "PersonId", "Arbeitseinsätze", Umgang.Behalten),

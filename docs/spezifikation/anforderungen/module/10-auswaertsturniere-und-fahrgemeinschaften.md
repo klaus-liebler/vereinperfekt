@@ -32,4 +32,12 @@ Einen Meldestand gibt es bisher nicht: `Meldeweg` ist nur ein Freitext, wie der 
 
 - `AuswaertsDienst`, Seiten `/auswaerts` (Befehl 53) und `/auswaerts/{id}`; Rechte wie Turnierleitung (Übungs-, Jugend-, Abteilungsleitung der Mannschaft, Vorstand, Geschäftsführung).
 - Mitfahrbörse: Vorschlag deterministisch (schwierige Gesuche zuerst, kleinstes passendes Auto), bestätigt wird von Fahrer/in oder Übungsleitung; Überbuchung, fehlender Kindersitz/Rollstuhlplatz und falsche Richtung sind gesperrt.
-- Offen: Einwilligung Privat-Pkw (UC-1004), Erinnerung am Vortag, Kilometer (UC-1005), Ergebnisse (FA-1003), Ausschreibungsdokument als Anhang.
+- Seit 30.12.2026:
+  - **Einwilligungen** (UC-1004, `FahrteinwilligungsDienst` ⚑ Wortlaut prüfen): in Mitfahrten im Privat-Pkw anderer bis auf Widerruf (auch unter „Familie“), in eine Übernachtung je Turnier.
+    Ohne die erste lässt sich keine Mitfahrt bestätigen, außer ein Elternteil fährt selbst; ein Widerruf löst bestätigte Mitfahrten, die Fahrenden erfahren es. Die Leitung sieht, was fehlt,
+    und fragt die Eltern mit einem Klick, höchstens einmal am Tag. Ein Elternteil genügt ⚑.
+  - **Kilometer** (UC-1005, `FahrtkostenDienst`): Wer Plätze angeboten hat oder als Betreuung im Kader steht, reicht ab dem Turniertag drei Monate lang seine Kilometer ein, einmal je Turnier.
+    Daraus wird eine Auslage ohne Beleg mit Freigabe, Erstattung oder Verzicht als Spende. Den Satz legt das Vereinsprofil fest; ohne Satz gibt es keine Erstattung ⚑.
+  - **Ausschreibung** (FA-1001, `AusschreibungsDienst`): bis zu drei PDF oder Fotos je 5 MB, lesbar für die Mannschaft und ihre Familien.
+  - **Ergebnisse** (FA-1003): über [Modul 11](11-fremdergebnisse-schnittstellen-und-scraping.md), eingefügt oder von Hand.
+- Offen: Erinnerung am Vortag.

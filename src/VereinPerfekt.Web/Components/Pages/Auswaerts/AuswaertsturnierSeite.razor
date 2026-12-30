@@ -11,6 +11,9 @@
 @inject AntwortDienst Antwortend
 @inject ZusagenDienst Zusagen
 @inject FremdergebnisDienst Ergebnisse
+@inject FahrteinwilligungsDienst Einwilligung
+@inject AusschreibungsDienst Ausschreibungen
+@inject FahrtkostenDienst Kosten
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject VereinPerfekt.Application.Datenschutz.Ausgabeprotokoll Ausgaben
@@ -23,6 +26,25 @@
         @if (a.Leitend)
         {
             <a class="@(a.EingeladenAm is null ? "knopf" : null)" href="@($"training/zusagen/{a.Ziel.EinheitId}/{a.Ziel.Schluesseltext}")">@(a.EingeladenAm is null ? a.Ziel.Vorab ? "Mannschaft fragen" : "Mannschaft einladen" : "Einladung und Kaderprüfung")</a>
+        }
+        @if (a.Leitend && dateien.Count < Ausschreibung.Hoechstzahl)
+        {
+            <Dialogfenster Knopf="Ausschreibung ablegen" Titel="Ausschreibung ablegen">
+                <div class="formular">
+                    <label>PDF oder Foto, höchstens 5 MB <InputFile @key="dateien.Count" OnChange="AblegenAsync" accept="application/pdf,image/jpeg,image/png" /></label>
+                    <p class="fussnote">Die Mannschaft und ihre Familien können die Datei öffnen.</p>
+                </div>
+            </Dialogfenster>
+        }
+        @if (kosten is { Moeglich.Erlaubt: true } kf1)
+        {
+            <Dialogfenster Knopf="Kilometer einreichen" Titel="Kilometer einreichen">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Kosten.EinreichenAsync(Id, kilometer))" @onsubmit:preventDefault>
+                    <label>Gefahrene Kilometer, hin und zurück zusammen <input type="number" min="1" max="3000" required class="schmal" @bind="kilometer" /></label>
+                    <p class="fussnote">Der Verein erstattet @kf1.SatzCent Cent je Kilometer. Einen Beleg brauchen Sie nicht. Unter „Meine Auslagen“ können Sie auf die Erstattung auch verzichten.</p>
+                    <button type="submit" class="knopf">Einreichen</button>
+                </form>
+            </Dialogfenster>
         }
         @if (ergebnisse is { } erg)
         {
@@ -47,6 +69,19 @@
         @if (a.Treffpunkt is { } t) { <dt>Treffpunkt</dt><dd>@t</dd> }
         @if (stand is null && a.Ziel.Lage is { } lage) { <dt>Stand</dt><dd>@(a.Ziel.Ausfall ?? lage.Satz)</dd> }
         @if (a.AntwortBis is { } bis) { <dt>Antwort erbeten</dt><dd>bis @bis.ToString("dddd, dd.MM.yyyy", Kultur)</dd> }
+        @if (a.Uebernachtung) { <dt>Übernachtung</dt><dd>ja, mit der Mannschaft</dd> }
+        @if (dateien.Count > 0)
+        {
+            <dt>Ausschreibung</dt>
+            <dd>
+                @foreach (var d in dateien)
+                {
+                    <span @key="d.Id"><a href="auswaerts/ausschreibung/@d.Id" target="_blank">@d.Dateiname</a>
+                    @if (a.Leitend) { <button type="button" class="leise" aria-label="@($"{d.Dateiname} entfernen")" data-coreperfect-rueckfrage="@($"„{d.Dateiname}“ entfernen? Die Datei wird gelöscht.")" @onclick="() => AusfuehrenAsync(() => Ausschreibungen.EntfernenAsync(d.Id))">Entfernen</button> }<br /></span>
+                }
+            </dd>
+        }
+        @if (kosten is { Moeglich.Erlaubt: false } kf2) { <dt>Fahrtkosten</dt><dd>@kf2.Moeglich.Text</dd> }
         @if (a.Hinweis is { } h) { <dt>Hinweise</dt><dd>@h</dd> }
         @if (a.Meldeweg is { } mw) { <dt>Meldung beim Verein</dt><dd>@mw</dd> }
         @if (a.EingeladenAm is { } w) { <dt>@(a.Ziel.Vorab ? "Gefragt" : "Eingeladen")</dt><dd>zuletzt am @Vereinszeit.Lokal(w).ToString("dd.MM. HH:mm") Uhr</dd> }
@@ -159,6 +194,27 @@
         </Abschnitt>
     }
 
+    @if (Einwilligungen.Count > 0)
+    {
+        <Abschnitt Titel="@(a.Leitend ? $"Einwilligungen: {Einwilligungen.Count(e => e.Fehlt)} fehlen" : "Einwilligungen")" Kennung="einwilligungen" Hinweis="Freiwillig und jederzeit zurückzunehmen. Ein Elternteil genügt.">
+            <Aktionen>
+                @if (a.Leitend && Einwilligungen.Any(e => e.Fehlt)) { <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Einwilligung.AnfragenAsync(Id))">Eltern fragen</button> }
+            </Aktionen>
+            <ChildContent>
+                <ul class="fundliste">
+                    @foreach (var e in Einwilligungen)
+                    {
+                        <li @key="e.KindId">
+                            <p class="fund-kopf"><strong>@e.Name</strong></p>
+                            @if (e.MitfahrtNoetig || e.DarfIch) { @Erlaubnis(e, false) }
+                            @if (e.UebernachtungNoetig) { @Erlaubnis(e, true) }
+                        </li>
+                    }
+                </ul>
+            </ChildContent>
+        </Abschnitt>
+    }
+
     <Abschnitt Titel="Mitfahrgelegenheiten" Kennung="mitfahren">
         <Aktionen>
             @if (a.RueckmeldungOffen.Erlaubt || a.Leitend)
@@ -182,6 +238,11 @@
                             <label>Plätze (Kind plus Begleitperson) <input type="number" min="1" max="4" @bind="gesuchEingabe.Plaetze" /></label>
                             <label class="auswahl"><input type="checkbox" @bind="gesuchEingabe.Kindersitz" /> braucht Kindersitz bzw. Sitzerhöhung</label>
                             <label class="auswahl"><input type="checkbox" @bind="gesuchEingabe.Rollstuhl" /> fährt im Rollstuhl</label>
+                            @if (einwilligungen.FirstOrDefault(e => e.KindId == gesuchEingabe.Kind) is { Mitfahrt: false, DarfIch: true })
+                            {
+                                <label class="auswahl"><input type="checkbox" @bind="gesuchEingabe.Einwilligen" /> @Fahrteinwilligung.Mitfahrttext</label>
+                                <p class="fussnote">Ohne diese Einwilligung kann niemand die Mitfahrt bestätigen.</p>
+                            }
                             <button type="submit" class="knopf">Mitfahrgelegenheit suchen</button>
                         </form>
                     </Dialogfenster>
@@ -221,6 +282,10 @@
                                 @if (g.Fahrer is not null)
                                 {
                                     <p><span class="status ok">fährt bei @g.Fahrer mit</span></p>
+                                }
+                                else if (einwilligungen.Any(e => e.KindId == g.PersonId && !e.Mitfahrt))
+                                {
+                                    <p><span class="status offen">Einwilligung der Eltern fehlt</span></p>
                                 }
                                 else if (angebot is not null)
                                 {
@@ -280,6 +345,40 @@
     [Parameter] public Guid Id { get; set; }
 
     private AuswaertsAnsicht? a;
+    private IReadOnlyList<Fahrterlaubnis> einwilligungen = [];
+    private IReadOnlyList<(Guid Id, string Dateiname)> dateien = [];
+    private Fahrtkosten? kosten;
+    private int kilometer;
+
+    /// <summary>Die Leitung sieht, was nötig ist; Eltern sehen ihre Kinder immer.</summary>
+    private IReadOnlyList<Fahrterlaubnis> Einwilligungen => einwilligungen.Where(e => e.DarfIch || (a!.Leitend && (e.MitfahrtNoetig || e.UebernachtungNoetig))).ToList();
+
+    private RenderFragment Erlaubnis(Fahrterlaubnis e, bool nacht) =>
+        @<p class="knopfreihe">
+            @{ var da = nacht ? e.Uebernachtung : e.Mitfahrt; }
+            <span class="@(da ? "status ok" : "status offen")">@(nacht ? "Übernachtung" : "Mitfahrt im Privat-Pkw"): @(da ? "erlaubt" : "nicht erlaubt")</span>
+            @if (e.DarfIch)
+            {
+                @if (!da) { <span> @(nacht ? Fahrteinwilligung.Uebernachtungstext : Fahrteinwilligung.Mitfahrttext) </span> }
+                <button type="button" class="@(da ? "leise" : null)" aria-label="@($"{e.Name}: {(nacht ? "Übernachtung" : "Mitfahrt")} {(da ? "zurücknehmen" : "erlauben")}")" @onclick="() => AusfuehrenAsync(() => Einwilligung.SetzenAsync(e.KindId, nacht ? Id : null, !da))">@(da ? "Zurücknehmen" : "Einwilligen")</button>
+            }
+        </p>;
+
+    private async Task AblegenAsync(InputFileChangeEventArgs e)
+    {
+        await AusfuehrenAsync(async () =>
+        {
+            if (e.File.Size > CorePerfect.Auslagen.Belegpruefung.HoechstensBytes)
+            {
+                throw new FachlicherFehler("BELEG_ZU_GROSS", "Die Datei ist größer als 5 MB.");
+            }
+
+            using var inhalt = new MemoryStream();
+            await using var quelle = e.File.OpenReadStream(CorePerfect.Auslagen.Belegpruefung.HoechstensBytes);
+            await quelle.CopyToAsync(inhalt);
+            return await Ausschreibungen.AblegenAsync(Id, new(e.File.Name, inhalt.ToArray()));
+        });
+    }
     private Vorabansicht? stand;
     private string? kopiert, bemerkung, position;
     private IReadOnlyList<(Guid PersonId, string Name, Kaderrolle Rolle)> kandidaten = [];
@@ -321,6 +420,9 @@
     {
         var neu = await Dienst.AnsichtAsync(Id);
         stand = neu.Leitend ? await Zusagen.VorabansichtAsync(neu.VeranstaltungId) : null;
+        einwilligungen = await Einwilligung.StandAsync(neu);
+        dateien = await Ausschreibungen.ListeAsync(neu);
+        kosten = await Kosten.FuerMichAsync(Id);
         a = neu;
         ergebnisse = await Ergebnisse.ZuAuswaertsAsync(Id);
         if (geladen != Id)
@@ -418,7 +520,7 @@
     private async Task SuchenAsync()
     {
         var e = gesuchEingabe;
-        if (await AusfuehrenAsync(() => Dienst.SuchenAsync(Id, e.Kind ?? Guid.Empty, e.Richtung, e.Plaetze, e.Kindersitz, e.Rollstuhl)))
+        if (await AusfuehrenAsync(() => Dienst.SuchenAsync(Id, e.Kind ?? Guid.Empty, e.Richtung, e.Plaetze, e.Kindersitz, e.Rollstuhl, e.Einwilligen)))
         {
             gesuchEingabe = new() { Kind = zugesagt.FirstOrDefault()?.PersonId };
         }
@@ -444,6 +546,8 @@
 
     private sealed class GesuchEingabe
     {
+        public bool Einwilligen { get; set; }
+
         public Guid? Kind { get; set; }
 
         public Fahrtrichtung Richtung { get; set; }

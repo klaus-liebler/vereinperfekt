@@ -434,6 +434,7 @@ public static partial class Demodaten
             Meldeweg = "Meldeportal des SV Auental (Link aus deren Einladung); Kader bis 1 Stunde vor dem ersten Spiel",
         }, eingestellt);
         db.AddRange(cup, a, Stand(cup, Terminzusage.Zugesagt, null, eingestellt));
+        db.Add(Neu(new Fahrteinwilligung { KindId = noah }, V(db, "Einwilligung in Mitfahrten im Privat-Pkw erteilt", Am(-40, 19), kerstin, kanal: Kanal.App)));
 
         // Vier Kinder braucht die E-Jugend mindestens; das Tor hütet Lukas, Noah kann einspringen (UC-716)
         db.Add(Zeitachse.Erfassen(new Gruppeneinstellung { EinheitId = eJugend, Mindestzahl = 4, Wunschzahl = 7 }, tag.AddDays(-3), null, eingestellt));
@@ -447,7 +448,7 @@ public static partial class Demodaten
         {
             EinheitId = eJugend, OrganisationId = db.Set<Organisation>().Local.First(o => o.Name == "FC Wiesenau").Id, Name = "Wiesenauer Kleinfeldturnier", Ort = "Sportplatz Wiesenau", Datum = tag.AddDays(35), Beginn = new TimeOnly(11, 0),
         }, gefragt);
-        var klein = Neu(new Auswaertsteilnahme { VeranstaltungId = wiesenau.Id, Hinweis = "Gespielt wird mit fünf Feldspielern und Torwart.", Meldeweg = "Antwort an die Turnierleitung des FC Wiesenau" }, gefragt);
+        var klein = Neu(new Auswaertsteilnahme { VeranstaltungId = wiesenau.Id, Hinweis = "Gespielt wird mit fünf Feldspielern und Torwart.", Meldeweg = "Antwort an die Turnierleitung des FC Wiesenau", Uebernachtung = true }, gefragt);
         db.AddRange(wiesenau, klein, Stand(wiesenau, Terminzusage.Angefragt, tag.AddDays(8), gefragt));
         var spiel = db.Set<Fremdspiel>().Local.First(s => s.Tag == tag.AddDays(5) && s.Heim == "SC26 Greven");
         db.AddRange(Eingeladen(new() { AuswaertsteilnahmeId = a.Id, AntwortBis = tag.AddDays(7) }, eingestellt),
@@ -1631,7 +1632,7 @@ public static partial class Demodaten
         }
 
         public void Profil(Guid verein, Vereinsart art, int stimmrechtAb) =>
-            db.Add(Zeitachse.Erfassen(new Vereinseinstellung { EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, Bundesland = CorePerfect.Kalender.Bundesland.NordrheinWestfalen }, Gruendung, null, start));
+            db.Add(Zeitachse.Erfassen(new Vereinseinstellung { EinheitId = verein, Art = art, StimmrechtAb = stimmrechtAb, KilometersatzCent = 30, Bundesland = CorePerfect.Kalender.Bundesland.NordrheinWestfalen }, Gruendung, null, start));
 
         public Guid Person(string vorname, string nachname, DateOnly geburt, Geschlecht geschlecht, DateOnly? eintritt, Guid? id = null)
         {

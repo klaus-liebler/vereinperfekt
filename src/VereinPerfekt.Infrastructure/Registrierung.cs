@@ -79,6 +79,9 @@ public static class Registrierung
         dienste.AddScoped<MeldeDienst>();
         dienste.AddScoped<EinzelmeldeDienst>();
         dienste.AddScoped<Application.Fundbuero.FundgruppenDienst>();
+        dienste.AddScoped<Application.Auswaerts.FahrteinwilligungsDienst>();
+        dienste.AddScoped<Application.Auswaerts.AusschreibungsDienst>();
+        dienste.AddScoped<Application.Auswaerts.FahrtkostenDienst>();
         dienste.AddScoped<StartgeldDienst>();
         dienste.AddSingleton<Turnierereignisse>();
         dienste.AddSingleton<ILivequelle, Livequelle>();
