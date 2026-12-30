@@ -16,7 +16,7 @@ namespace VereinPerfekt.Application.Kommunikation;
 /// Postausgang (Q-13): Fachdienste stellen Nachrichten in derselben Transaktion ein wie ihre Änderung; der Versand läuft getrennt davon über den
 /// Baustein <c>CorePerfect.Post</c> und wiederholt Fehlschläge bis <see cref="Zustellregel.HoechstVersuche"/>.
 /// </summary>
-public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Teilhabe.IFeldschutz? schutz = null) : IPostspeicher, IPostausgangsquelle
+public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, Teilhabe.IFeldschutz? schutz = null, Identitaet.IZugangslinkgeber? zugangslinks = null) : IPostspeicher, IPostausgangsquelle
 {
     /// <summary>Nachricht einstellen (ohne zu speichern – das macht der aufrufende Dienst mit seiner Änderung).</summary>
     public Postausgangseintrag Einstellen(Vorgang vorgang, Guid empfaenger, Zustellweg weg, string adresse, string betreff, string text, string anlass)
@@ -123,8 +123,11 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var gestaltet = await RundschreibenDienst.GestaltetAsync(db, rundschreiben, cid: true, abbruch);
         var bilder = await RundschreibenDienst.MailbilderAsync(db, rundschreiben, abbruch);
         var (links, einzeln) = await AntwortlinksAsync(wartend.ConvertAll(w => w.Eintrag), abbruch);
+        var zugaenge = await ZugangslinksAsync(wartend.ConvertAll(w => w.Eintrag), abbruch);
+        wartend.RemoveAll(w => Identitaet.Zugangspost.In(w.Eintrag) is not null && !zugaenge.ContainsKey(w.Eintrag.Id));   // Zugang inzwischen gesperrt oder weg: kein Link, keine Mail
         string? Mit(string? text) => links.Count == 0 ? text : Termine.Einladungspost.Einsetzen(text, links, schutz!);
-        return wartend.ConvertAll(w => new Sendung(w.Eintrag.Id, w.Eintrag.Weg, w.Eintrag.Betreff, Mit(w.Eintrag.Text)!, w.Eintrag.Anlass)
+        return wartend.ConvertAll(w => new Sendung(w.Eintrag.Id, w.Eintrag.Weg, w.Eintrag.Betreff,
+            zugaenge.TryGetValue(w.Eintrag.Id, out var zugang) ? Identitaet.Zugangspost.Einsetzen(w.Eintrag.Text, zugang) : Mit(w.Eintrag.Text)!, w.Eintrag.Anlass)
         {
             Aktionen = w.Eintrag.Weg == Zustellweg.Push && w.Eintrag.EinladungId is { } e && einzeln.Contains(w.Eintrag.Id)
                 ? [new("Zusagen", $"{Mit(w.Eintrag.Link)}/{e}/zusage", "Zugesagt"), new("Absagen", $"{Mit(w.Eintrag.Link)}/{e}/absage", "Abgesagt")] : [],
@@ -139,6 +142,21 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
                 _ => "unbekannt",
             },
         });
+    }
+
+    /// <summary>Zugangslinks entstehen erst jetzt, je Versuch neu; gespeichert werden sie nie.</summary>
+    private async Task<Dictionary<Guid, string>> ZugangslinksAsync(IReadOnlyList<Postausgangseintrag> eintraege, CancellationToken abbruch)
+    {
+        var links = new Dictionary<Guid, string>();
+        foreach (var e in eintraege)
+        {
+            if (Identitaet.Zugangspost.In(e) is { } zugang && zugangslinks is not null && await zugangslinks.LinkAsync(zugang, abbruch) is { } link)
+            {
+                links[e.Id] = link;
+            }
+        }
+
+        return links;
     }
 
     /// <summary>Antwort-Links in den Nachrichten und die Mitteilungen, die mit Schaltflächen auskommen: nur für die Person selbst und genau einen Termin.</summary>
@@ -221,7 +239,7 @@ public sealed class Postausgang(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
     {
         (await DarfEinsehenAsync(abbruch)).Sicherstellen();
         var e = await db.Q<Postausgangseintrag>().AsNoTracking().FirstOrDefaultAsync(e => e.Id == id, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Nachricht gibt es nicht.");
-        return new(e.Betreff, Termine.Einladungspost.Geschwaerzt(e.Text), Gestaltet(await RundschreibenDienst.GestaltetAsync(db, e.RundschreibenId is { } r ? [r] : [], cid: false, abbruch), e));
+        return new(e.Betreff, Identitaet.Zugangspost.Geschwaerzt(Termine.Einladungspost.Geschwaerzt(e.Text)), Gestaltet(await RundschreibenDienst.GestaltetAsync(db, e.RundschreibenId is { } r ? [r] : [], cid: false, abbruch), e));
     }
 
     private static string? Gestaltet(Dictionary<Guid, Func<string, string>> gestaltet, Postausgangseintrag e) =>

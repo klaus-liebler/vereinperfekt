@@ -100,9 +100,9 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Ablage: Speicherplatz je Verein anzeigen und begrenzen, Inhalte durchsuchen, Freigabelinks nach außen.
 - ✅ 30.12.2026 Repertoire: Vertrag aus der Ablage mit dem Aufführungsrecht verknüpfen; gespielte Titel der Hallenregie als Musikfolge (Meldepflicht siehe E); Programmheft zum Falten.
 - ✅ 30.12.2026 Suche in Personenauswahl und Mitgliederliste mit Tippfehlern (FA-205); bei gleichen Namen steht der Jahrgang oder Ort dabei.
-- Änderungsprotokoll: Leserecht für Abteilungsleitungen, nur ihre Personen; heute höchstens 2.000 Vorgänge auf der Seite.
-- Alle Exporte mit Personendaten ins Protokoll (heute nur Mitgliederliste und Postausgang).
-- Zugangslink per Mail statt zum Kopieren.
+- ✅ 30.12.2026 Änderungsprotokoll: Leserecht für Abteilungsleitungen, nur ihre Personen; Suche und Filter in der Datenbank, keine Grenze mehr bei 2.000 Vorgängen (FA-216).
+- ✅ Alle Exporte mit Personendaten im Protokoll (FA-225): seit 21.12.2026 fertig, am 30.12.2026 alle Datei-Ausgaben nachgeprüft.
+- ✅ 30.12.2026 Zugangslink per Mail statt zum Kopieren (FA-228).
 
 **Paket 8 – Automatiken und Löschfristen** (zuletzt, weil die Mandantenfähigkeit dieselben Hintergrunddienste ändert)
 

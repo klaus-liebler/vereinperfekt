@@ -150,7 +150,8 @@
                 <Dialogfenster Knopf="Zugang anlegen" Titel="Zugang anlegen">
                     <form class="formular" @onsubmit="ZugangAnlegenAsync" @onsubmit:preventDefault>
                         <label>Benutzername <input required pattern="[a-z0-9._\-]{3,60}" @bind="kennung" /></label>
-                        <button type="submit">Anlegen und Zugangslink erzeugen</button>
+                        <p>@(zugangsmail is { } an ? $"Der Zugangslink geht danach an {an}." : "Ohne Mailadresse steht der Zugangslink danach hier zum Weitergeben.")</p>
+                        <button type="submit">@(zugangsmail is null ? "Anlegen und Zugangslink zeigen" : "Anlegen und Zugangslink senden")</button>
                     </form>
                 </Dialogfenster>
             }
@@ -158,7 +159,11 @@
             {
                 <p>Benutzername <strong>@zugang.Kennung</strong>@(zugang.Gesperrt ? " · gesperrt" : "")</p>
                 <p class="knopfreihe">
-                    <button type="button" class="knopf" @onclick="ZugangslinkAsync">Zugangslink erzeugen</button>
+                    @if (!zugang.Gesperrt)
+                    {
+                        if (zugangsmail is not null) { <button type="button" class="knopf" title="@($"an {zugangsmail}")" @onclick="LinkSendenAsync">Zugangslink per Mail senden</button> }
+                        <button type="button" class="@(zugangsmail is null ? "knopf" : "leise")" @onclick="ZugangslinkAsync">Zugangslink anzeigen</button>
+                    }
                     <button type="button" class="leise" data-coreperfect-rueckfrage="@(zugang.Gesperrt ? "Zugang wieder freigeben?" : "Zugang sperren? Offene Anmeldungen enden sofort.")" @onclick="SperrenAsync">@(zugang.Gesperrt ? "Entsperren" : "Sperren")</button>
                     <a href="verwaltung/zugaenge">Passwort, Passkeys, zweiter Faktor</a>
                 </p>
@@ -166,7 +171,7 @@
             @if (zugangslink is not null)
             {
                 <div class="hinweis" role="status">
-                    <p>Zugangslink für @akte.Name?.Anzeigename – bitte persönlich oder per Mail weitergeben:</p>
+                    <p>Zugangslink für @akte.Name?.Anzeigename – bitte nur persönlich weitergeben:</p>
                     <p><input id="zugangslink" readonly value="@zugangslink" aria-label="Zugangslink" /></p>
                 </div>
             }
@@ -205,7 +210,7 @@
     private VereinPerfekt.Application.Datenschutz.Anonymisierungsvorschau? vorschau;
     private VereinPerfekt.Application.Identitaet.Zugangsangaben? zugang;
     private string kennung = "";
-    private string? zugangslink;
+    private string? zugangslink, zugangsmail;
     private Guid? letzterAustritt, anderer;
     private string? zuruckGrund, kernGrund;
     private Mitgliedsstatus status;
@@ -237,6 +242,7 @@
         if (freigabe is { Erlaubt: true })
         {
             zugang = await Zugaenge.ZugangAsync(PersonId);
+            zugangsmail = await Zugaenge.MailAsync(PersonId);
             kennung = zugang is null ? await Zugaenge.VorschlagAsync(PersonId) : "";
             familie = await Familie.PflegeAsync(PersonId);
             personen = await Familie.PersonenAsync();
@@ -261,6 +267,11 @@
     private Task ZugangAnlegenAsync() => AusfuehrenAsync(async () =>
     {
         var id = await Zugaenge.AnlegenAsync(PersonId, kennung);
+        if (zugangsmail is not null)
+        {
+            return await Zugaenge.LinkSendenAsync(PersonId);
+        }
+
         zugangslink = Navigation.BaseUri + await Anmeldung.ZugangslinkAsync(id);
         return NaechsteSchritte.Mit("Zugang angelegt. Den Zugangslink unten an die Person weitergeben.");
     });
@@ -270,6 +281,8 @@
         zugangslink = Navigation.BaseUri + await Anmeldung.ZugangslinkAsync(zugang!.Id);
         return NaechsteSchritte.Mit("Neuer Zugangslink erzeugt; ältere gelten nicht mehr, sobald das Passwort gesetzt ist.");
     });
+
+    private Task LinkSendenAsync() => AusfuehrenAsync(() => Zugaenge.LinkSendenAsync(PersonId));
 
     private Task SperrenAsync() => AusfuehrenAsync(async () =>
     {

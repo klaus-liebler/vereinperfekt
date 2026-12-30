@@ -21,7 +21,7 @@ public class ZugangTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static FesteZeit Zeit => new(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero));
 
-    private ZugangDienst Dienst(PostgresDatenbank db, Guid wer) => new(db, new FesteAusfuehrung(wer), Zeit, t.Dienst(db, wer, Heute));
+    private ZugangDienst Dienst(PostgresDatenbank db, Guid wer) => new(db, new FesteAusfuehrung(wer), Zeit, t.Dienst(db, wer, Heute), new Application.Kommunikation.Postausgang(db, new FesteAusfuehrung(wer), Zeit));
 
     private static Task<Guid> PersonAsync(PostgresDatenbank db, string nachname, string vorname) =>
         db.Gueltig<Personenname>(Heute).Where(n => n.Nachname == nachname && n.Vorname == vorname).Select(n => n.PersonId).SingleAsync(A);

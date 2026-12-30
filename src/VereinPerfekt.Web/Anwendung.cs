@@ -131,6 +131,7 @@ public static class Anwendung
         builder.Services.AddAnmeldeOberflaeche<VereinPerfekt.Web.Components.Layout.LeeresLayout, VereinPerfekt.Web.Components.Zugang.AnmeldeKopf>();
         builder.Services.AddAnmeldung<PostgresDatenbank, VereinPerfektBruecke>(builder.Configuration, schluesselOrdner, kennung is null ? "vereinperfekt" : $"vereinperfekt.{kennung}",
             builder.Configuration["Verein:OeffentlicheAdresse"] ?? "http://localhost:5310/");
+        builder.Services.AddScoped<VereinPerfekt.Application.Identitaet.IZugangslinkgeber, Zugangslinkgeber>();   // Zugangslink per Mail (FA-228)
         CorePerfect.Oberflaeche.Sprache.SprachenErweiterungen.AddCorePerfectSprachen(builder.Services, builder.Configuration, typeof(App).Assembly);
         builder.Services.AddSingleton<CorePerfect.Oberflaeche.Components.Excelausgabe>(CorePerfect.Tabellen.Tabellenschreiber.Excel);   // Export der Datentabellen
         builder.Services.AddScoped<CorePerfect.Oberflaeche.Components.IAusgabeprotokoll, VereinPerfekt.Web.Sicherheit.Tabellenprotokoll>();   // jeder Export ins Protokoll (FA-225)

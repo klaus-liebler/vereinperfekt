@@ -2,10 +2,13 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Identitaet;
 
@@ -17,7 +20,7 @@ public sealed record Zugangsangaben(Guid Id, string Kennung, bool Gesperrt);
 /// verwaltet der Baustein „Anmeldung“ aus coreperfect; hier entsteht nur der <see cref="Zugang"/> einer Person und die bitemporale <see cref="Zugangssperre"/>,
 /// die Postausgang, Kalender und Nachrichten lesen.
 /// </summary>
-public sealed partial class ZugangDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
+public sealed partial class ZugangDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder, Postausgang postausgang)
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -75,6 +78,43 @@ public sealed partial class ZugangDienst(Datenbank db, IAusfuehrung ausfuehrung,
         await db.SaveChangesAsync(abbruch);
         _ = vorgang;
         return z.Id;
+    }
+
+    /// <summary>Mailadresse, an die der Zugangslink ginge; leer, wenn keine eingetragen ist.</summary>
+    public async Task<string?> MailAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        return (await postausgang.MailadressenAsync([personId], abbruch)).GetValueOrDefault(personId);
+    }
+
+    /// <summary>Schickt der Person ihren Zugangslink per Mail. Weder die Verwaltung noch der Postausgang sehen ihn (siehe <see cref="Zugangspost"/>).</summary>
+    public async Task<NaechsteSchritte> LinkSendenAsync(Guid personId, CancellationToken abbruch = default)
+    {
+        var z = await ZugangAsync(personId, abbruch) ?? throw new FachlicherFehler("KEIN_ZUGANG", "Diese Person hat noch keinen Zugang.");
+        if (z.Gesperrt)
+        {
+            throw new FachlicherFehler("ZUGANG_GESPERRT", "Dieser Zugang ist gesperrt. Zuerst entsperren, dann den Link senden.");
+        }
+
+        var mail = await MailAsync(personId, abbruch)
+            ?? throw new FachlicherFehler("KEINE_MAIL", "Für diese Person ist keine Mailadresse eingetragen. Den Zugangslink bitte anzeigen und persönlich weitergeben.");
+        if (await db.Q<Postausgangseintrag>().AnyAsync(e => e.EmpfaengerPersonId == personId && e.Anlass == Zugangspost.Anlass && e.Adresse == mail && e.Unterdrueckt == null
+                && !db.Q<Zustellversuch>().Any(v => v.PostausgangseintragId == e.Id && (v.Erfolgreich || v.Endgueltig))
+                && db.Q<Zustellversuch>().Count(v => v.PostausgangseintragId == e.Id) < CorePerfect.Post.Zustellregel.HoechstVersuche, abbruch))
+        {
+            throw new FachlicherFehler("SCHON_UNTERWEGS", "Eine Mail mit dem Zugangslink wartet schon im Postausgang und geht gleich hinaus.");
+        }
+
+        var verein = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art == Einheitsart.Verein).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "Ihr Verein";
+        var name = (await Personen.Personenverbleib.NamenAsync(db, Heute, [personId], abbruch)).GetValueOrDefault(personId, "");
+        db.NeuBeginnen();
+        // Die Adresse kann einer ganzen Familie gehören: Der Name sagt, wessen Zugang gemeint ist
+        postausgang.Einstellen(db.NeuerVorgang("Zugangslink verschickt", ausfuehrung, zeit), personId, Zustellweg.Mail, mail, $"Zugang zu {verein}",
+            $"Guten Tag,\n\nfür {name} gibt es einen Zugang bei {verein}. Der Benutzername ist: {z.Kennung}\n\n" +
+            $"Über diesen Link legen Sie Ihr Passwort fest. Er gilt einmal und nur einige Tage:\n{Zugangspost.Marke(z.Id)}\n\n" +
+            $"Bitte geben Sie den Link nicht weiter. Wenn Sie keinen Zugang erwartet haben, sagen Sie uns bitte Bescheid.\n\nViele Grüße\n{verein}", Zugangspost.Anlass);
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Der Zugangslink geht an {mail}.", new Folgeschritt("Postausgang ansehen", "postausgang"));
     }
 
     /// <summary>Hält eine Sperre aus der Zugangsverwaltung fest (oder beendet sie); die Anmeldung selbst sperrt coreperfect.</summary>
