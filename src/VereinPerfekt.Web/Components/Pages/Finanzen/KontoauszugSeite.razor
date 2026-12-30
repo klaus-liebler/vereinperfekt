@@ -7,6 +7,7 @@
 @inject KontoauszugDienst Dienst
 @inject ZahlungsDienst Zahlungen
 @inject BuchhaltungsDienst Buchhaltung
+@inject GeldtransitDienst Transit
 
 @* Kontoauszug einlesen, Vorschläge bestätigen, von Hand zuordnen (UC-302). Panels, weil jeder Umsatz eigene Zuordnungen und Vorschläge hat. *@
 <PageTitle>Kontoauszug – VereinPerfekt</PageTitle>
@@ -26,6 +27,7 @@
 @if (ansicht is { } a)
 {
     @if (a.Stand?.Luecke is { } l) { <p class="hinweis">Vor dem Auszug vom @l.ToString("dd.MM.yyyy") fehlt einer: Die Salden schließen nicht an. Bitte den fehlenden Zeitraum einlesen.</p> }
+    @if (transit.Unterwegs.Count > 0) { <p class="fussnote">Bezahlt, aber noch nicht auf dem Konto: @string.Join(", ", transit.Unterwegs.GroupBy(p => p.Quelle).Select(g => $"{g.Key} {Geld.Text(g.Sum(p => p.BetragCent))}")). Diese Einnahmen sind schon gezählt.</p> }
     <Datentabelle Bezeichnung="Umsätze" Zeilen="a.Umsaetze" Schluessel="u => u.Umsatz.Id" Kennung="t" Ausgabename="Kontoumsätze" Panel="Umsatzpanel" Platzhalter="Name oder Verwendungszweck"
                   Leer="@(a.Stand is null ? "Noch kein Auszug eingelesen." : "Alles ist zugeordnet.")" Aktionen="@(darfFuehren ? Sammelaktionen : null)">
         <Filterzusatz>
@@ -37,7 +39,7 @@
             <Spalte Titel="Betrag" Wert="u => u.Umsatz.BetragCent / 100m" Text="u => Geld.Text(u.Umsatz.BetragCent)" Filterwert="@(u => u.Umsatz.BetragCent < 0 ? "Abbuchung" : "Eingang")" Zahl />
             <Spalte Titel="Offen" Wert="u => u.RestCent / 100m" Text="@(u => u.RestCent == 0 ? "" : Geld.Text(u.RestCent))" Zahl Breit />
             <Spalte Titel="Verwendungszweck" Kennung="zweck" Wert="u => u.Umsatz.Verwendungszweck" Vertraulich Breit Filterbar="false" />
-            <Spalte Titel="Vorschlag" Wert="u => u.Vorschlag?.Text" Breit Filterbar="false" />
+            <Spalte Titel="Vorschlag" Wert="u => u.Vorschlag?.Text ?? transit.Vorschlaege.GetValueOrDefault(u.Umsatz.Id)?.Text" Breit Filterbar="false" />
             <Spalte Titel="Stand" Wert="u => Stand(u)" Context="u"><span class="status @(u.RestCent == 0 || u.Vorschlag is { Sicher: true } ? "ok" : "offen")">@Stand(u)</span></Spalte>
         </Spalten>
     </Datentabelle>
@@ -55,8 +57,13 @@
                 <button type="submit" class="knopf" disabled="@laeuft">Zuordnen</button>
             </form>
         }
+        else if (d.Art == Umsatzdialog.Auszahlung)
+        {
+            <Auszahlungswahl Umsatz="u" Ansicht="transit" Kategorien="kategorien" Gesperrt="laeuft" Zuordnen="(ids, k) => TunAsync(() => Transit.ZuordnenAsync(u.Umsatz.Id, ids, k))" />
+        }
         else if (d.Art == Umsatzdialog.Buchen)
         {
+            @if (u.RestCent > 0 && transit.Unterwegs.Count > 0) { <p class="hinweis">Kommt das Geld vom Zahlungsanbieter oder vom Kartengerät? Dann ist es schon als Einnahme gezählt: Bitte „Auszahlung“ wählen, nicht buchen.</p> }
             <form class="formular" @onsubmit="() => BuchenAsync(u)" @onsubmit:preventDefault>
                 <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Veranstaltungen="veranstaltungen" @bind-Wert="kontierung" />
                 <label>Euro (leer = alles Offene, @Geld.Text(Math.Abs(u.RestCent))) <input type="number" step="0.01" min="0.01" @bind="teil" /></label>
@@ -73,7 +80,7 @@
 }
 
 @code {
-    private enum Umsatzdialog { Zuordnen, Buchen, Bargeld }
+    private enum Umsatzdialog { Zuordnen, Buchen, Bargeld, Auszahlung }
 
     private IReadOnlyList<Kategoriezeile> kategorien = [];
     private IReadOnlyList<Kostenstelle> kostenstellen = [];
@@ -81,6 +88,7 @@
     private IReadOnlyList<Kassenzeile> kassen = [];
     private IReadOnlyList<Umsatzzeile> sichere = [];
     private Kontoansicht? ansicht;
+    private Transitansicht transit = new([], new Dictionary<Guid, Transitvorschlag>(), null);
     private IReadOnlyList<OffeneForderung> forderungen = [];
     private (Umsatzzeile Zeile, Umsatzdialog Art)? dialog;
     private Kontierung? kontierung;
@@ -105,7 +113,13 @@
             <p><strong>@u.Umsatz.Buchungstag.ToString("dd.MM.") @Geld.Text(u.Umsatz.BetragCent)</strong>, @(u.Umsatz.Gegenname ?? "ohne Namen") <span class="status @(u.RestCent == 0 || u.Vorschlag is { Sicher: true } ? "ok" : "offen")">@Stand(u)</span></p>
             <p>@u.Umsatz.Verwendungszweck</p>
             @if (u.Umsatz.Rueckgabecode is { } r) { <p>Rückgabe durch die Bank: @Rueckgabe(r)</p> }
-            @foreach (var b in u.Buchungen)
+            @if (u.Buchungen.Where(Durchgelaufen).ToList() is { Count: > 0 } aus)
+            {
+                <p>@Geld.Text(aus.Sum(b => b.BetragCent)) Auszahlung: @aus.Count @(aus.Count == 1 ? "Zahlung" : "Zahlungen")
+                    @if (darfFuehren) { <button type="button" class="leise" disabled="@laeuft" @onclick="() => TunAsync(() => Transit.LoesenAsync(u.Umsatz.Id))">Auszahlung lösen</button> }
+                </p>
+            }
+            @foreach (var b in u.Buchungen.Where(b => !Durchgelaufen(b)))
             {
                 <p>@Geld.Text(b.BetragCent) zu RE@(b.Forderung), @b.Zahler (@Anzeige.Text(b.Art))
                     @if (darfFuehren && b.Loesbar) { <button type="button" class="leise" disabled="@laeuft" aria-label="@($"Zuordnung zu RE{b.Forderung} lösen")" @onclick="() => TunAsync(() => Dienst.LoesenAsync(b.ZuordnungId))">Lösen</button> }
@@ -117,11 +131,13 @@
             {
                 <div class="knopfreihe">
                     @if (u.Vorschlag is { } v) { <button type="button" disabled="@laeuft" aria-label="@($"Vorschlag {v.Text} bestätigen")" @onclick="() => TunAsync(() => Dienst.BestaetigenAsync(new Dictionary<Guid, string> { [u.Umsatz.Id] = v.Text }))">Vorschlag bestätigen: @v.Text</button> }
+                    else if (transit.Vorschlaege.TryGetValue(u.Umsatz.Id, out var x)) { <button type="button" @onclick="() => Oeffnen(u, Umsatzdialog.Auszahlung)">Vorschlag ansehen: @x.Text</button> }
                     @if (u.RestCent != 0)
                     {
                         <button type="button" class="leise" @onclick="() => Oeffnen(u, Umsatzdialog.Zuordnen)">Forderung zuordnen</button>
                         <button type="button" class="leise" @onclick="() => Oeffnen(u, Umsatzdialog.Buchen)">Als @(u.RestCent > 0 ? "Einnahme" : "Ausgabe") buchen</button>
                         @if (kassen.Count > 0) { <button type="button" class="leise" @onclick="() => Oeffnen(u, Umsatzdialog.Bargeld)">Bargeld</button> }
+                        @if (transit.Unterwegs.Count > 0) { <button type="button" class="leise" @onclick="() => Oeffnen(u, Umsatzdialog.Auszahlung)">Auszahlung</button> }
                     }
                 </div>
             }
@@ -130,6 +146,7 @@
     protected override async Task LadenAsync()
     {
         ansicht = await Dienst.AnsichtAsync(auchErledigte);
+        transit = await Transit.AnsichtAsync();
         sichere = [.. ansicht.Umsaetze.Where(u => u.Vorschlag is { Sicher: true })];
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
         forderungen = await Zahlungen.ForderungenAsync(auchBezahlte: true);
@@ -137,6 +154,8 @@
     }
 
     private static string Stand(Umsatzzeile u) => u.RestCent == 0 ? "zugeordnet" : u.RestCent != u.Umsatz.BetragCent ? "Rest offen" : u.Vorschlag is { } v ? (v.Sicher ? "eindeutiger Vorschlag" : "bitte prüfen") : "offen";
+
+    private static bool Durchgelaufen(Umsatzbuchung b) => b.Art is Zahlungsart.Online or Zahlungsart.Karte;
 
     private static string Rueckgabe(string code) => code switch
     {

@@ -28,6 +28,7 @@
             </ul>
         </div>
     }
+    @if (u.UnterwegsCent != 0) { <p class="fussnote">@Unterwegs(u) sind schon mitgezählt, aber vom Zahlungsanbieter oder Kartengerät noch nicht aufs Konto ausgezahlt.</p> }
     @if (u.Zeilen.Count == 0) { <p>In diesem Jahr ist nichts gebucht.</p> }
     @foreach (var (sphaere, zeilen) in bereiche)
     {
@@ -52,6 +53,8 @@
     private int jahr;
 
     [SupplyParameterFromQuery(Name = "jahr")] private int? Jahr { get; set; }
+
+    private string Unterwegs(Jahresuebersicht u) => $"{(u.Jahr < Dienst.Heute.Year ? "Am Jahresende: " : "")}{Geld.Text(u.UnterwegsCent)}";
 
     private static string Betrag(long cent) => cent == 0 ? "–" : Geld.Text(cent);
 

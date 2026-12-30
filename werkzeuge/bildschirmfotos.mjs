@@ -147,6 +147,22 @@ const szenen = {
     await h.getByLabel('Aufteilen nach').selectOption({ label: 'Veranstaltung' }); await knopf(h, /^Auswerten$/); await foto(h, 'eigene-auswertung-karten-handy');
   },
 
+  // Auszahlung des Kartengeräts: zwei Kartenkäufe der Demodaten, 54 Cent einbehalten; dazu ein gewöhnlicher Eingang
+  async geldtransit() {
+    const tag = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+    const saldo = (art, betrag) => `<Bal><Tp><CdOrPrtry><Cd>${art}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${betrag}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${tag(1)}</Dt></Dt></Bal>`;
+    const eingang = (n, betrag, name, zweck) => `<Ntry><Amt Ccy="EUR">${betrag}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><BookgDt><Dt>${tag(n)}</Dt></BookgDt><NtryDtls><TxDtls><Amt Ccy="EUR">${betrag}</Amt><RltdPties><Dbtr><Pty><Nm>${name}</Nm></Pty></Dbtr></RltdPties><RmtInf><Ustrd>${zweck}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>`;
+    const camt = `<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08"><BkToCstmrStmt><Stmt><Id>demo-geldtransit</Id><Acct><Id><IBAN>DE89370400440532013000</IBAN></Id></Acct>${saldo('OPBD', '2000.00')}${saldo('CLBD', '2203.46')}`
+      + `${eingang(8, '53.46', 'Terminaldienst Beispiel GmbH', 'Kartenzahlungen Vereinsheim')}${eingang(5, '150.00', 'Stadt Auental', 'Zuschuss Jugendarbeit')}</Stmt></BkToCstmrStmt></Document>`;
+    const b = await seite('bernd.albers', PC); await geh(b, 'finanzen/auszug'); await knopf(b, 'Auszug einlesen');
+    await b.locator('input[type=file]').setInputFiles({ name: 'auszug.xml', mimeType: 'text/xml', buffer: Buffer.from(camt) }); await ruhe(b, 1500);
+    await geh(b, 'finanzen/auszug'); await foto(b, 'kontoauszug-auszahlung-vorschlag');
+    await knopf(b, /^Vorschlag ansehen/); await foto(b, 'kontoauszug-auszahlung', { fenster: true });
+    const h = await seite('bernd.albers'); await geh(h, 'finanzen/auszug'); await knopf(h, /^Vorschlag ansehen/); await foto(h, 'kontoauszug-auszahlung-handy', { fenster: true });
+    await dialog(b).getByRole('button', { name: 'Zuordnen' }).click(); await ruhe(b, 1000); await b.getByLabel('auch erledigte zeigen').check(); await ruhe(b, 800); await foto(b, 'kontoauszug-auszahlung-zugeordnet');
+    await geh(h, 'finanzen/jahr'); await foto(h, 'jahr-geld-unterwegs-handy', { fenster: true });
+  },
+
   async veranstaltungsbudget() {
     const b = await seite('bernd.albers', PC); await geh(b, 'finanzen/cockpit?nach=veranstaltung'); await foto(b, 'finanzcockpit-veranstaltungen');
     await geh(b, 'veranstaltungen'); await klick(b, 'main a:has-text("Sommerfest")'); await foto(b, 'veranstaltung-geld', { fenster: true });

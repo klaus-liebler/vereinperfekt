@@ -1,0 +1,76 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+
+@* Aus welchen Zahlungen besteht die Auszahlung? Ganze Tage anhaken, auf Wunsch einzelne Zahlungen (FA-322). *@
+<form class="formular" @onsubmit="() => Zuordnen(gewaehlt, gebuehr > 0 ? kontierung : null)" @onsubmit:preventDefault>
+    @foreach (var q in Ansicht.Unterwegs.GroupBy(p => p.Quelle))
+    {
+        <fieldset @key="q.Key">
+            <legend>@q.Key</legend>
+            @foreach (var t in q.GroupBy(p => p.Tag))
+            {
+                var posten = t.ToList();
+                var (alle, offen) = (posten.All(p => gewaehlt.Contains(p.ZahlungId)), einzeln.Contains((q.Key, t.Key)));
+                <div @key="t.Key">
+                    <label class="auswahl"><input type="checkbox" checked="@alle" @onchange="e => Haken(posten, e.Value is true)" /> @t.Key.ToString("dd.MM.yyyy"): @Zahl(posten.Count), @Geld.Text(posten.Sum(p => p.BetragCent))</label>
+                    @if (posten.Count > 1)
+                    {
+                        <button type="button" class="leise" aria-expanded="@(offen ? "true" : "false")" @onclick="() => { if (!einzeln.Remove((q.Key, t.Key))) einzeln.Add((q.Key, t.Key)); }">einzeln wählen</button>
+                        @if (offen)
+                        {
+                            <ul>
+                                @foreach (var p in posten) { <li @key="p.ZahlungId"><label class="auswahl"><input type="checkbox" checked="@gewaehlt.Contains(p.ZahlungId)" @onchange="e => Haken([p], e.Value is true)" /> RE@(p.Forderung): @Geld.Text(p.BetragCent)</label></li> }
+                            </ul>
+                        }
+                    }
+                </div>
+            }
+        </fieldset>
+    }
+    <p role="status">
+        Gewählt: @Zahl(gewaehlt.Count), @Geld.Text(summe). Auf dem Konto: @Geld.Text(Umsatz.RestCent).
+        @if (gewaehlt.Count > 0 && gebuehr > 0) { <strong>Einbehaltene Gebühr: @Geld.Text(gebuehr)</strong> }
+        else if (gewaehlt.Count > 0 && gebuehr < 0) { <strong>@Geld.Text(-gebuehr) bleiben offen</strong> }
+    </p>
+    @if (gewaehlt.Count > 0 && gebuehr > 0) { <KontierungWahl Kategorien="Kategorien" Kostenstellen="[]" Veranstaltungen="[]" @bind-Wert="kontierung" /> }
+    <button type="submit" class="knopf" disabled="@(Gesperrt || gewaehlt.Count == 0)" data-coreperfect-rueckfrage="@(gebuehr > 0 && !Transitregeln.Ueblich(summe, gebuehr, gewaehlt.Count) ? $"{Geld.Text(gebuehr)} Gebühr sind ungewöhnlich viel. Vielleicht sind zu viele Zahlungen angehakt." : null)">Zuordnen</button>
+</form>
+<p class="fussnote">Die Zahlungen sind schon als Einnahme gezählt. Gebucht wird nur, was der Anbieter einbehalten hat.</p>
+
+@code {
+    private readonly HashSet<Guid> gewaehlt = [];
+    private readonly HashSet<(string, DateOnly)> einzeln = [];
+    private Kontierung? kontierung;
+    private long summe, gebuehr;
+
+    [Parameter, EditorRequired] public Umsatzzeile Umsatz { get; set; } = default!;
+
+    [Parameter, EditorRequired] public Transitansicht Ansicht { get; set; } = default!;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Kategoriezeile> Kategorien { get; set; } = [];
+
+    [Parameter] public bool Gesperrt { get; set; }
+
+    [Parameter, EditorRequired] public Func<IReadOnlyCollection<Guid>, Kontierung?, Task> Zuordnen { get; set; } = default!;
+
+    /// <summary>Wer „Auszahlung“ gewählt hat, weiß, dass es eine ist: Dann wird auch ohne passenden Namen gesucht.</summary>
+    protected override void OnInitialized()
+    {
+        kontierung = Ansicht.Gebuehr;
+        var v = Ansicht.Vorschlaege.GetValueOrDefault(Umsatz.Umsatz.Id) ?? Transitregeln.Vorschlagen(Umsatz.RestCent, Umsatz.Umsatz.Buchungstag, Ansicht.Unterwegs);
+        Haken(Ansicht.Unterwegs.Where(p => v?.Zahlungen.Contains(p.ZahlungId) == true), true);
+    }
+
+    private static string Zahl(int n) => n == 1 ? "1 Zahlung" : $"{n} Zahlungen";
+
+    private void Haken(IEnumerable<Transitposten> posten, bool ein)
+    {
+        foreach (var p in posten)
+        {
+            _ = ein ? gewaehlt.Add(p.ZahlungId) : gewaehlt.Remove(p.ZahlungId);
+        }
+
+        summe = Ansicht.Unterwegs.Where(p => gewaehlt.Contains(p.ZahlungId)).Sum(p => p.BetragCent);
+        gebuehr = gewaehlt.Count == 0 ? 0 : summe - Umsatz.RestCent;
+    }
+}

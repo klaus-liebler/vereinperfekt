@@ -29,6 +29,7 @@
             @foreach (var kasse in a.Kassen) { <li>Barkasse „@kasse.Name“ zum Jahresende: @Geld.Text(kasse.BestandCent), @(kasse.LetzterSturz is { } t ? $"gezählt am {t:dd.MM.yyyy}, Differenz {Geld.Text(kasse.DifferenzCent ?? 0)}" : "nicht gezählt")</li> }
             @if (a.Zahlen.OffeneUmsaetze > 0) { <li>@a.Zahlen.OffeneUmsaetze Kontoumsätze sind noch nicht zugeordnet.</li> }
             @if (a.Zahlen.ZahlungenOhneUmsatz > 0) { <li>Bei @a.Zahlen.ZahlungenOhneUmsatz Forderungen fehlt zur Zahlung der Kontoumsatz.</li> }
+            @if (a.Zahlen.UnterwegsCent != 0) { <li>Zum Jahresende bezahlt, aber vom Zahlungsanbieter oder Kartengerät noch nicht ausgezahlt: @Geld.Text(a.Zahlen.UnterwegsCent)</li> }
         </ul>
     </Abschnitt>
 

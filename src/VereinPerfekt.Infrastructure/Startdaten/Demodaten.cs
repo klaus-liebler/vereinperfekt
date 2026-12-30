@@ -807,11 +807,13 @@ public static partial class Demodaten
             ("Familie Harms", "B", 4, 4, true), ("Dörte Claasen", "C", 6, 2, true), ("Gero Ihben", "C", 9, 2, false), ("Hanna Lampe", "D", 1, 3, true),
             ("Enno Bremer", "E", 8, 5, false), ("Frieda Möhring", "I", 6, 2, true), ("Ilja Gosling", "F", 3, 2, true), ("Jule Evers", "J", 7, 4, true),
         };
+        // Im Vereinsheim gekauft und mit Karte bezahlt: Die Auszahlung des Kartengeräts kommt erst mit dem nächsten Kontoauszug (FA-322)
+        string[] tresen = ["Dörte Claasen", "Hanna Lampe", "Ilja Gosling"];
         var nummer = 0;
         foreach (var x in kaeufe)
         {
             var vorgang = V(db, "Karten bestellt", Zeitpunkt(tag.AddDays(-12 + nummer)), null, kanal: Kanal.Oeffentlich);
-            var b = Neu(new Bestellung { Name = x.Name, Mail = $"konzert{++nummer}@verein.example.org", Zahlweg = x.Bezahlt ? Zahlweg.Ueberweisung : Zahlweg.VorOrt }, vorgang);
+            var b = Neu(new Bestellung { Name = x.Name, Mail = $"konzert{++nummer}@verein.example.org", Zahlweg = x.Bezahlt && !tresen.Contains(x.Name) ? Zahlweg.Ueberweisung : Zahlweg.VorOrt }, vorgang);
             var f = new Forderung { Nummer = nummer, BestellungId = b.Id, Faellig = v.Datum };
             f.Durch(vorgang);
             db.AddRange(b, f);
@@ -831,7 +833,7 @@ public static partial class Demodaten
 
             if (x.Bezahlt)
             {
-                var z = new Domain.Finanzen.Zahlung { ForderungId = f.Id, Art = Zahlungsart.Ueberweisung, BetragCent = summe, Buchungstag = DateOnly.FromDateTime(Vereinszeit.Lokal(vorgang.Zeitpunkt)) };
+                var z = new Domain.Finanzen.Zahlung { ForderungId = f.Id, Art = tresen.Contains(x.Name) ? Zahlungsart.Karte : Zahlungsart.Ueberweisung, BetragCent = summe, Buchungstag = DateOnly.FromDateTime(Vereinszeit.Lokal(vorgang.Zeitpunkt)) };
                 z.Durch(vorgang);
                 db.Add(z);
             }

@@ -21,6 +21,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-311 | ✅ Nutzungsabhängiger Zusatzbeitrag je besuchter Probe/Training („Dirigentenabgabe“, Hallengeld): Betrag ergibt sich aus der erfassten Anwesenheit (FA-703) und wird nach dem Quartal in einem eigenen Beitragslauf gefordert | System / Kassenwart | Abrechnung je Mitglied vor dem Einzug ankündigen | 1 |
 | UC-312 | ✅ Jahresplan aufstellen: aus dem Vorjahr oder leer beginnen, Abteilungsleitungen ergänzen ihre Posten, Festlegen mit Beschluss, später Nachtrag | Kassenwart / Abteilungsleitung | Finanzcockpit öffnen | 2 |
 | UC-313 | ✅ Finanzcockpit: sehen, was geplant, geflossen und vorgemerkt ist, nach Abteilung, Kategorie oder Bereich zusammenfassen und zu den Beträgen dahinter springen | Kassenwart / Vorstand / Abteilungsleitung | Betrag vormerken, Nachtrag entwerfen | 2 |
+| UC-314 | ✅ Auszahlung eines Zahlungsanbieters oder Kartengeräts auf dem Kontoauszug den Zahlungen zuordnen, aus denen sie besteht; die einbehaltene Gebühr wird als Ausgabe gebucht | Kassenwart | Kontoauszug | 2 |
 
 ## Funktionale Anforderungen
 
@@ -47,6 +48,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-319 | **Jahresplan in Fassungen** (Klaus, 22.12.2026) ✅: Entwurf, festgelegter Plan und Nachträge je Kalenderjahr. Eine festgelegte Fassung ändert sich nie und nennt ihren Beschluss; der Nachtrag zeigt, was gegenüber der letzten Fassung neu, geändert oder weggefallen ist | Soll | 2 |
 | FA-320 | **Vormerkungen** (22.12.2026) ✅: zugesagtes, noch nicht geflossenes Geld mit Betrag, Tag, Kategorie und Abteilung. Sie endet mit der Buchung oder wenn der Betrag entfällt. Freigegebene, noch nicht gebuchte Auslagen (FA-309) zählen von selbst dazu | Soll | 2 |
 | FA-321 | **Budget je Veranstaltung** (30.12.2026) ✅: Posten im Jahresplan, Vormerkungen, Buchungen und Auslagen nennen auf Wunsch die Veranstaltung. Das Finanzcockpit filtert und fasst danach zusammen, die Seite der Veranstaltung zeigt Einnahmen und Ausgaben gegen den Plan. Eintritt und Startgeld gehören von selbst dazu | Soll | 2 |
+| FA-322 | **Geldtransit** (30.12.2026) ✅: Online und am Kartengerät Bezahltes zählt am Tag der Zahlung als Einnahme und gilt als unterwegs, bis die Auszahlung auf dem Vereinskonto ankommt. Die Auszahlung wird zugeordnet und nicht noch einmal gebucht; was der Anbieter einbehält, ist eine eigene Ausgabe | Muss | 2 |
 
 ## Regeln zum Beitrag je Termin (UC-311, FA-311, umgesetzt 23.12.2026)
 
@@ -170,6 +172,14 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Doppelt überwiesen:** Der zweite Eingang bekommt keinen Vorschlag und bleibt offen.
 - **Rücklastschrift:** Die Forderung ist wieder offen. Gebühren der Bank bleiben als Rest für die Buchhaltung stehen.
 - **Lösen:** Eine falsche Zuordnung wird durch eine Gegenzahlung aufgehoben. Lastschriften lassen sich hier nicht lösen.
+- **Auszahlungen** von Zahlungsanbieter und Kartengerät (FA-322): „Auszahlung“ am Umsatz zeigt, was noch unterwegs ist, je Quelle und Tag, auf Wunsch einzeln. Vorgeschlagen
+  werden ganze Tage von den ältesten an, wenn der Betrag genau aufgeht oder höchstens eine übliche Gebühr fehlt (bis 4 % und 0,50 € je Zahlung). Ohne Aufforderung
+  geschieht das nur, wenn der Umsatz die Quelle nennt oder vom selben Gegenkonto schon eine Auszahlung kam. Bestätigt wird immer einzeln.
+- **Gebühr:** Was gegenüber den Zahlungen fehlt, wird als Ausgabe gebucht, vorbelegt mit der letzten Gebühr, sonst „Bankgebühren“ ⚑ Sphäre mit der Steuerberatung prüfen.
+  Kommt mehr an, bleibt der Rest offen, z. B. für Verkäufe außerhalb des Programms. Erstattungen und Rückbuchungen gehen mit Minus in die nächste Auszahlung ein.
+- **Auszahlung lösen** hebt auch die Gebühr dazu auf; die Zahlungen bleiben und sind wieder unterwegs. Was am Jahresende unterwegs ist, nennen die Jahresübersicht und die
+  Kassenprüfung. ⚑ Zuordnung zum Jahr der Zahlung statt der Auszahlung mit der Steuerberatung prüfen.
+- **PayPal** führt das Programm als eigene Quelle, weil das Geld nach dem Stand der Recherche auf dem PayPal-Konto des Vereins ankommt ⚑ prüfen.
 - Einlesen und zuordnen darf nur die Kasse; Vorstand, Geschäftsführung und Kassenprüfung lesen mit. ⚑ Aufbewahrungsfrist der Auszüge prüfen.
 
 ## Regeln zur Buchhaltung und Barkasse (umgesetzt 20.12.2026)

@@ -52,7 +52,8 @@ public sealed record Kassenansicht(Kassenzeile Kasse, IReadOnlyList<Kassenbuchze
 public sealed record Jahreszeile(Sphaere Sphaere, string Kategorie, long EinnahmenCent, long AusgabenCent);
 
 /// <summary>Einnahmen-Überschuss-Rechnung eines Kalenderjahres mit dem, was vor dem Abschluss noch zu klären ist.</summary>
-public sealed record Jahresuebersicht(int Jahr, IReadOnlyList<Jahreszeile> Zeilen, int OffeneUmsaetze, int ZahlungenOhneUmsatz, int AusgabenOhneBeleg)
+/// <param name="UnterwegsCent">Am Jahresende bezahlt, aber vom Zahlungsanbieter oder Kartengerät noch nicht ausgezahlt.</param>
+public sealed record Jahresuebersicht(int Jahr, IReadOnlyList<Jahreszeile> Zeilen, int OffeneUmsaetze, int ZahlungenOhneUmsatz, int AusgabenOhneBeleg, long UnterwegsCent)
 {
     public long Ergebnis(Sphaere? sphaere = null) => Zeilen.Where(z => sphaere is null || z.Sphaere == sphaere).Sum(z => z.EinnahmenCent + z.AusgabenCent);
 }
@@ -468,6 +469,13 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return b;
     }
 
+    /// <summary>Was ein Zahlungsanbieter von einer Auszahlung einbehalten hat; Rechte, Sperre und Speichern beim rufenden Dienst.</summary>
+    internal async Task GebuehrBuchenAsync(Kontoumsatz umsatz, long cent, Kontierung wohin, Vorgang vorgang, CancellationToken abbruch) =>
+        await BuchenAsync(await Jahresschluss.NachtragAsync(db, umsatz.Buchungstag, Heute, abbruch), -cent, "Gebühr, von der Auszahlung einbehalten", wohin, umsatz.Id, null, null, vorgang, abbruch);
+
+    internal async Task GebuehrAufhebenAsync(Buchung b, Vorgang vorgang, CancellationToken abbruch) =>
+        await BuchenAsync(await Jahresschluss.NachtragAsync(db, b.Tag, Heute, abbruch), -b.BetragCent, b.Text, new(b.BuchungskategorieId!.Value, b.EinheitId, b.VeranstaltungId), b.KontoumsatzId, null, b.Id, vorgang, abbruch);
+
     /// <summary>
     /// Verzicht auf die Erstattung einer Auslage: Ausgabe und Spende in gleicher Höhe am Tag des Verzichts. In einem abgeschlossenen Jahr geht das nicht mehr,
     /// weil die Zuwendung sonst im falschen Jahr stünde.
@@ -675,7 +683,10 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             .GroupBy(z => z.ForderungId).CountAsync(g => g.Sum(z => z.BetragCent) != 0, abbruch);
         var ohneBeleg = await db.Q<Buchung>().CountAsync(b => b.Tag >= von && b.Tag < bis && b.BuchungskategorieId != null && b.BetragCent < 0 && b.StornierteBuchungId == null
                                                               && !db.Q<Buchung>().Any(x => x.StornierteBuchungId == b.Id) && !Belege(db).Any(x => x.BuchungId == b.Id), abbruch);
-        return new(jahr, zeilen.OrderBy(z => z.Sphaere).ThenByDescending(z => z.EinnahmenCent).ThenBy(z => z.AusgabenCent).ToList(), offen, ohneUmsatz, ohneBeleg);
+        var unterwegs = await GeldtransitDienst.Zahlungen(db).Where(z => z.Buchungstag < bis && !db.Q<Umsatzzuordnung>().Any(x => x.ZahlungId == z.Id && x.BeendetDurchId == null
+                                                                                                        && db.Q<Kontoumsatz>().Any(u => u.Id == x.KontoumsatzId && u.Buchungstag < bis)))
+            .SumAsync(z => z.BetragCent, abbruch);
+        return new(jahr, zeilen.OrderBy(z => z.Sphaere).ThenByDescending(z => z.EinnahmenCent).ThenBy(z => z.AusgabenCent).ToList(), offen, ohneUmsatz, ohneBeleg, unterwegs);
     }
 
     private static (DateOnly Von, DateOnly Bis) Jahr(int jahr) => jahr is < 2000 or > 2200

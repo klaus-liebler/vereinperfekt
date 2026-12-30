@@ -177,6 +177,10 @@ Beitragslauf und Zahlungsverkehr laufen je unter einer Sperre. `SepaDatei` stamm
 Bank geliefert hat. `Umsatzzuordnung` verbindet einen Umsatz mit den Zahlungen darin, jede Zahlung mit höchstens einem Umsatz. Ob ein Umsatz erledigt ist,
 wird daraus gerechnet und nicht gespeichert.
 
+**Geldtransit:** Eine Auszahlung von Zahlungsanbieter oder Kartengerät ist dieselbe `Umsatzzuordnung`, die Gebühr eine gewöhnliche `Buchung` am selben Umsatz.
+Unterwegs ist jede Zahlung der Art Online oder Karte ohne geltende Zuordnung; ein Verrechnungskonto gibt es nicht. Welche Gebühr zu welcher Auszahlung gehört, sagt der
+gemeinsame `Vorgang`. `GeldtransitDienst` ordnet zu und löst, `Transitregeln` schlägt ohne Datenbank vor.
+
 **Buchhaltung:** `BuchhaltungsDienst` bucht, `Kassenbuch` hält die gemeinsamen Regeln der Barkassen für Buchungen und Barzahlungen. `Buchung` hat eine
 Kategorie oder verbindet Kontoumsatz und Barkasse (Umbuchung); `Zahlung` und `Buchung` überschneiden sich nie, die Jahresübersicht liest beide. Die Sphäre steht
 nur an der `Buchungskategorie`. Berechnet werden Bestand, Nummer im Kassenbuch und „storniert“. Festgeschrieben sind der Tag der Buchung, weil er bei

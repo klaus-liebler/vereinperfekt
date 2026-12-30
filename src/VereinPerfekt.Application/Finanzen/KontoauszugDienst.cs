@@ -125,7 +125,7 @@ public sealed class KontoauszugDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var zuletzt = (await (from b in db.Q<Buchung>()
                               join u in db.Q<Kontoumsatz>() on b.KontoumsatzId equals u.Id
                               join k in db.Q<Buchungskategorie>() on b.BuchungskategorieId equals k.Id
-                              where u.GegenIban != null && konten.Contains(u.GegenIban) && k.BeendetDurchId == null && b.StornierteBuchungId == null
+                              where u.GegenIban != null && konten.Contains(u.GegenIban) && k.BeendetDurchId == null && b.StornierteBuchungId == null && b.BetragCent > 0 == u.BetragCent > 0
                                     && !db.Q<Buchung>().Any(x => x.StornierteBuchungId == b.Id)
                               select new { u.GegenIban, Eingang = u.BetragCent > 0, b.Nummer, KategorieId = k.Id, b.EinheitId }).ToListAsync(abbruch))
             .GroupBy(b => (b.GegenIban!, b.Eingang)).ToDictionary(g => g.Key, g => g.MaxBy(b => b.Nummer) is { } b ? new Kontierung(b.KategorieId, b.EinheitId) : null);
