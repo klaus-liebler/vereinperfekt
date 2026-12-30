@@ -12,7 +12,7 @@ interface Zeile { platz: number; name: string; spiele: number; tore: number; geg
 interface Zeichen { bild?: string; kuerzel: string; farbe: string; schrift: string; ruf?: string }
 interface Start {
 	name: string; ort: string; datum: string; beginn: string; phase: string; rangliste: boolean; felder: number; gruppen: string[];
-	endrunde: boolean; mannschaften: string[]; jetzt: Spiel[]; zeichen?: Record<string, Zeichen>; dauer: number;
+	endrunde: boolean; mannschaften: string[]; jetzt: Spiel[]; zeichen?: Record<string, Zeichen>; dauer: number; entfallen?: string[];
 }
 interface Spiele { spiele: Spiel[]; tabelle?: Zeile[]; vorschau?: { runde: string; heim: string; gast: string }[] }
 
@@ -80,6 +80,7 @@ export class Turnier implements Ansichten {
 		return html`
 			<h2 tabindex="-1">Jetzt auf den Feldern</h2>
 			${start.jetzt.length ? spielliste(start.jetzt, eigene, true) : html`<p>${start.gruppen.length ? "Alle Spiele sind beendet." : "Der Spielplan entsteht mit der Auslosung."}</p>`}
+			${entfallen(start)}
 			${start.mannschaften.length ? html`
 				<h2>Meine Mannschaft</h2>
 				<label>Mannschaft merken (nur auf diesem Gerät)
@@ -117,9 +118,13 @@ export class Turnier implements Ansichten {
 		return html`
 			<h2 tabindex="-1">Spielplan</h2>
 			${unterwahl([["spielplan", "alle Felder"], ...felder], name, "Feld wählen")}
-			${!p ? laden() : p.spiele.length ? spielliste(p.spiele, this.meine) : html`<p>Der Spielplan entsteht mit der Auslosung.</p>`}`;
+			${!p ? laden() : p.spiele.length ? spielliste(p.spiele, this.meine) : html`<p>Der Spielplan entsteht mit der Auslosung.</p>`}
+			${entfallen(start)}`;
 	}
 }
+
+/** Nach einem Rückzug (FA-820). */
+const entfallen = (s: Start) => s.entfallen ? html`<p>Entfällt nach Rückzug: ${s.entfallen.join(", ")}.</p>` : nothing;
 
 /** Laufende Spieluhr (FA-816): zählt auf dem Gerät weiter, ohne dass der Server etwas senden muss. */
 class Spieluhr extends HTMLElement {

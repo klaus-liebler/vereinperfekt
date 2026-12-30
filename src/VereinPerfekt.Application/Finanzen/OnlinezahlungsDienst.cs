@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 
@@ -348,6 +349,27 @@ public sealed class OnlinezahlungsDienst(Datenbank db, IAusfuehrung ausfuehrung,
     }
 
     private Task<List<long>> GebuchtAsync(Guid onlinezahlungId, CancellationToken abbruch) => db.Q<Zahlung>().Where(z => z.OnlinezahlungId == onlinezahlungId).Select(z => z.BetragCent).ToListAsync(abbruch);
+
+    /// <summary>
+    /// Forderungen, die durch eine Rückbuchung oder Erstattung beim Anbieter wieder offen sind und um die sich die Kasse noch nicht gekümmert hat: weder
+    /// erinnert noch storniert noch bezahlt. Was die Kasse selbst erstattet, weiß sie schon.
+    /// </summary>
+    internal static async Task<IReadOnlyList<ZuTun>> ZuTunAsync(Datenbank db, IAusfuehrung ausfuehrung, DateOnly heute, CancellationToken abbruch)
+    {
+        if (!(await Kassenrechte.FuehrenAsync(db, ausfuehrung, heute, abbruch)).Erlaubt)
+        {
+            return [];
+        }
+
+        var nummern = await (from f in db.Q<Forderung>()
+                             where !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
+                                 && db.Q<Zahlung>().Any(z => z.ForderungId == f.Id && z.OnlinezahlungId != null && z.BetragCent < 0 && z.Vorgang.HandelndePersonId == null
+                                     && !db.Q<Zahlungserinnerung>().Any(e => e.ForderungId == f.Id && e.Vorgang.Zeitpunkt > z.Vorgang.Zeitpunkt))
+                                 && db.Q<Zahlung>().Where(z => z.ForderungId == f.Id).Sum(z => z.BetragCent) < db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent)
+                             orderby f.Nummer
+                             select f.Nummer).ToListAsync(abbruch);
+        return nummern.Count == 0 ? [] : [new($"Online-Zahlung zurückgeholt, wieder offen: {string.Join(", ", nummern.Take(3).Select(n => $"RE{n}"))}{(nummern.Count > 3 ? $" und {nummern.Count - 3} weitere" : "")}", "finanzen/offen")];
+    }
 
     // ---- Erstatten ----
 

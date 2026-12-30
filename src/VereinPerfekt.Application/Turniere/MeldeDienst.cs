@@ -213,11 +213,66 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
     {
         var (zugang, t) = await OffenerZugangAsync(code, abbruch);
         var m = await EigeneMannschaftAsync(zugang, mannschaftId, abbruch);
+        var (name, gezahlt) = await ZurueckziehenAsync(t, m, null, zugang.Id, abbruch);
+        return NaechsteSchritte.Mit($"„{name}“ ist zurückgezogen; der Kader ist gelöscht."
+            + (gezahlt ? " Das Startgeld ist schon gezahlt; ob es zurückgeht, klären Sie bitte mit dem Ausrichter." : string.Empty));
+    }
+
+    /// <summary>
+    /// Was ein Rückzug durch die Turnierleitung jetzt bedeutet (UC-813). Nach der Auslosung entfallen in der Gruppenphase alle Spiele der Mannschaft, auch
+    /// gespielte; in der Endrunde kommt die andere Mannschaft ohne Spiel weiter.
+    /// </summary>
+    public async Task<(Freigabe Darf, string Folgen)> RueckzugsfolgenAsync(Guid mannschaftId, CancellationToken abbruch = default)
+    {
+        var m = await db.Q<Turniermannschaft>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == mannschaftId && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Meldung gibt es nicht.");
+        var leiten = await turniere.DarfLeitenAsync(m.TurnierId, abbruch);
+        if (!leiten.Erlaubt)
+        {
+            return (leiten, string.Empty);
+        }
+
+        var a = await turniere.EigeneAnsichtAsync(m.TurnierId, abbruch);
+        var spiele = a.Spiele.Where(s => s.Heim == m.Id || s.Gast == m.Id).ToList();
+        switch (a.Phase)
+        {
+            case Turnierphase.Planung:
+                return (Freigabe.Ja, "Noch ist nicht ausgelost: Die Meldung verschwindet, der Kader wird gelöscht.");
+            case Turnierphase.Gruppenphase when a.Tabellen.Values.Single(z => z.Any(x => x.Teilnehmer == m.Id)).Count <= 2:
+                return (Freigabe.Nein("GRUPPE_ZU_KLEIN", "In der Gruppe bliebe nur eine Mannschaft, damit gäbe es keine Endrunde. Bitte die Spiele stattdessen als verloren eintragen."), string.Empty);
+            case Turnierphase.Gruppenphase:
+                return (Freigabe.Ja, $"{(spiele.Count == 1 ? "1 Gruppenspiel entfällt" : $"{spiele.Count} Gruppenspiele entfallen")} und zählen für niemanden, auch schon gespielte nicht"
+                    + (spiele.Count(s => s.Gespielt) is > 0 and var schon ? $" (hier {schon})" : string.Empty) + ". Der Zeitplan der übrigen Spiele bleibt.");
+            default:
+                return spiele.FirstOrDefault(s => s.Stufe == Spielstufe.Endrunde && !s.Gespielt) is { } naechstes
+                    ? (Freigabe.Ja, $"{naechstes.Kurztext} entfällt" + (naechstes.Besetzt ? $", {(naechstes.Heim == m.Id ? naechstes.GastText : naechstes.HeimText)} gewinnt kampflos." : "; wer dort antreten würde, gewinnt kampflos."))
+                    : (Freigabe.Nein("NICHTS_OFFEN", "Diese Mannschaft hat kein Spiel mehr; zurückziehen ändert nichts."), string.Empty);
+        }
+    }
+
+    /// <summary>Turnierleitung zieht eine Mannschaft zurück, auch nach Meldeschluss und Auslosung (UC-813, FA-820).</summary>
+    public async Task<NaechsteSchritte> LeitungZiehtZurueckAsync(Guid mannschaftId, string grund, CancellationToken abbruch = default)
+    {
+        if (string.IsNullOrWhiteSpace(grund))
+        {
+            throw new FachlicherFehler("GRUND_FEHLT", "Bitte einen Grund angeben; er bleibt im Verein.");
+        }
+
+        var (darf, folgen) = await RueckzugsfolgenAsync(mannschaftId, abbruch);
+        darf.Sicherstellen();
+        var m = await db.Q<Turniermannschaft>().SingleAsync(x => x.Id == mannschaftId, abbruch);
+        var t = await db.Q<Turnier>().SingleAsync(x => x.Id == m.TurnierId, abbruch);
+        var (name, gezahlt) = await ZurueckziehenAsync(t, m, grund.Trim(), null, abbruch);
+        return NaechsteSchritte.Mit($"„{name}“ ist zurückgezogen. {folgen}{(gezahlt ? " Das Startgeld ist schon gezahlt; erstatten kann es die Kasse." : string.Empty)}{(m.EinheitId is null ? " Bitte sagen Sie es dem Verein." : string.Empty)}",
+            [.. gezahlt ? [new Folgeschritt("Offene Forderungen", "/finanzen/offen", true)] : Array.Empty<Folgeschritt>(), new Folgeschritt("Spielplan", $"/turniere/{t.Id}", !gezahlt)]);
+    }
+
+    private async Task<(string Name, bool Gezahlt)> ZurueckziehenAsync(Turnier t, Turniermannschaft m, string? grund, Guid? link, CancellationToken abbruch)
+    {
         db.RemoveRange(await db.Q<Kadereintrag>().Where(k => k.TurniermannschaftId == m.Id).ToListAsync(abbruch));
         db.RemoveRange(await db.Q<Kaderbestaetigung>().Where(k => k.TurniermannschaftId == m.Id).ToListAsync(abbruch));
         db.RemoveRange(await db.Q<Namensfreigabe>().Where(f => f.TurniermannschaftId == m.Id).ToListAsync(abbruch));
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
-        var vorgang = db.NeuerVorgang("Mannschaft zurückgezogen", ausfuehrung, zeit, zugangslink: zugang.Id);
+        var vorgang = db.NeuerVorgang("Mannschaft zurückgezogen", ausfuehrung, zeit, grund, link);
         var datum = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.Datum).FirstAsync(abbruch);
         var gezahlt = await Turnierstartgeld.ZuruecknehmenAsync(db, vorgang, [m.Id], datum, Vereinszeit.Heute(zeit), abbruch);
         var name = m.Name;
@@ -231,8 +286,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         ereignisse.Melden(t.Id);
-        return NaechsteSchritte.Mit($"„{name}“ ist zurückgezogen; der Kader ist gelöscht."
-            + (gezahlt ? " Das Startgeld ist schon gezahlt; ob es zurückgeht, klären Sie bitte mit dem Ausrichter." : string.Empty));
+        return (name, gezahlt);
     }
 
     public async Task<NaechsteSchritte> KaderEintragenAsync(string code, Guid mannschaftId, Kaderrolle rolle, string name, int? geburtsjahr,

@@ -180,6 +180,81 @@ public class TurnierstartgeldTests(Testdatenbank t) : IClassFixture<Testdatenban
     }
 
     [Fact]
+    public async Task Leitung_zieht_zurueck_auch_nach_der_Auslosung_und_die_Endrunde_geht_weiter()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (leitung, gast) = (Als(db, Demodaten.Vorfuehrperson), Als(db, null));
+        var einheit = (await leitung.T.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (id, _) = await leitung.T.AnlegenAsync(new TurnierEntwurf("Rückzugstest", einheit.EinheitId, Heute, new TimeOnly(10, 0), "Halle", Regelwerk.Fussball, Gruppen: 2,
+            Ausschreibung: new Kaderregeln(null, null, null, false, Kaderangabe.Keine)), A);
+        await leitung.S.SetzenAsync(id, 3500, false, A);
+        foreach (var n in new[] { "Eins", "Zwei", "Drei", "Vier", "Fünf", "Sechs", "Sieben" })
+        {
+            await leitung.T.MannschaftMeldenAsync(id, n, $"FC {n}", abbruch: A);
+        }
+
+        async Task<Turnieransicht> Stand() => await leitung.T.EigeneAnsichtAsync(id, A);
+        async Task Spielen(SpielAnsicht s, Turnieransicht a) =>
+            await leitung.T.EintragenAsync(s.Id, a.Mannschaften.Single(m => m.Id == s.Heim).Setzplatz < a.Mannschaften.Single(m => m.Id == s.Gast).Setzplatz ? 5 : 0, 1, abbruch: A);
+
+        // Vor der Auslosung verschwindet nur die Meldung, das offene Startgeld ist storniert.
+        var a = await Stand();
+        var sieben = a.Mannschaften.Single(m => m.Name == "Sieben").Id;
+        (await GrundcodeAsync(() => leitung.M.LeitungZiehtZurueckAsync(sieben, " ", A))).ShouldBe("GRUND_FEHLT");
+        (await GrundcodeAsync(() => gast.M.LeitungZiehtZurueckAsync(sieben, "x", A))).ShouldBe("NICHT_ANGEMELDET");
+        await leitung.M.LeitungZiehtZurueckAsync(sieben, "krank", A);
+        (await Turnierstartgeld.StaendeAsync(db, [sieben], A))[sieben].ShouldNotBe(Startgeldstand.Offen);
+        (await db.Q<Turniermannschaft>().Where(m => m.Id == sieben).Select(m => m.BeendetDurch!.Grund).SingleAsync(A)).ShouldBe("krank");
+
+        // In der Gruppenphase entfallen alle Spiele der Mannschaft, auch das gespielte; die Tabelle rechnet ohne sie.
+        await leitung.T.AuslosenAsync(id, 7, A);
+        a = await Stand();
+        a.Spiele.Count.ShouldBe(6);
+        await Spielen(a.Spiele[0], a);
+        var weg = a.Spiele[0].Gast!.Value;
+        var meldung = (await leitung.M.LeitungZiehtZurueckAsync(weg, "Bus defekt", A)).Meldung;
+        meldung.ShouldContain("2 Gruppenspiele entfallen");
+        meldung.ShouldContain("(hier 1)");
+        a = await Stand();
+        (a.Spiele.Count, a.Entfallen.Count, a.Mannschaften.Count).ShouldBe((4, 2, 5));
+        (await gast.T.AnsichtAsync(id, A)).Entfallen.Select(s => s.Kurztext).ShouldAllBe(x => !x.Contains("Startnr"));
+        a.Tabellen.Values.Select(z => z.Count).Order().ShouldBe([2, 3]);
+        a.Tabellen.Values.SelectMany(z => z).ShouldAllBe(z => z.Spiele == 0);
+        (await GrundcodeAsync(() => leitung.T.EintragenAsync(a.Entfallen[0].Id, 1, 0, abbruch: A))).ShouldBe("ENTFAELLT");
+        var allein = a.Tabellen.Values.Single(z => z.Count == 2)[0].Teilnehmer;
+        (await leitung.M.RueckzugsfolgenAsync(allein, A)).Darf.Grundcode.ShouldBe("GRUPPE_ZU_KLEIN");
+
+        foreach (var s in a.Spiele)
+        {
+            await Spielen(s, a);
+        }
+
+        // In der Endrunde kommt die andere Mannschaft kampflos weiter, die Gruppentabelle bleibt.
+        await leitung.T.EndrundeBestaetigenAsync(id, A);
+        a = await Stand();
+        a.Spiele.Concat(a.Entfallen).Select(s => s.Nummer).ShouldBeUnique();
+        var halbfinale = a.Spiele.Where(s => s.Stufe == Spielstufe.Endrunde && s.Besetzt).ToList();
+        var ausgeschieden = a.Mannschaften.Single(m => halbfinale.All(s => s.Heim != m.Id && s.Gast != m.Id)).Id;
+        (await leitung.M.RueckzugsfolgenAsync(ausgeschieden, A)).Darf.Grundcode.ShouldBe("NICHTS_OFFEN");
+        var (raus, weiter) = (halbfinale[0].Heim!.Value, halbfinale[0].Gast!.Value);
+        (await leitung.M.LeitungZiehtZurueckAsync(raus, "verletzt", A)).Meldung.ShouldContain("gewinnt kampflos");
+        a = await Stand();
+        a.Tabellen.Values.SelectMany(z => z).ShouldContain(z => z.Teilnehmer == raus);
+        await Spielen(halbfinale[1], a);
+        a = await Stand();
+        a.Phase.ShouldBe(Turnierphase.Endrunde);
+        var finale = a.Spiele.Single(s => s.Bezeichnung == "Finale");
+        finale.Heim.ShouldBe(weiter);
+        a.Entfallen.Count(s => s.Stufe == Spielstufe.Endrunde).ShouldBe(2);   // Halbfinale und Spiel um Platz 3
+
+        // Auch das Finale kann ausfallen: Das Turnier ist dann beendet und hat einen Sieger.
+        await leitung.M.LeitungZiehtZurueckAsync(finale.Gast!.Value, "Abreise", A);
+        a = await Stand();
+        (a.Phase, a.Turniersieger).ShouldBe((Turnierphase.Beendet, (Guid?)weiter));
+    }
+
+    [Fact]
     public async Task Kontakt_wird_nach_der_Frist_geloescht_und_eine_Verlegung_erreicht_ihn()
     {
         t.SicherstellenOderUeberspringen();

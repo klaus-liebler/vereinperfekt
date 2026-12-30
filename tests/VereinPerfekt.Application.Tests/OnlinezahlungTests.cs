@@ -3,6 +3,7 @@ using VereinPerfekt.Adapters.Mocks;
 using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -96,10 +97,17 @@ public class OnlinezahlungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         // Rückbuchung meldet der Anbieter; mehrere Meldungen und der tägliche Abgleich buchen sie einmal
         async Task<long[]> Gebucht() => await db.Q<Zahlung>().Where(z => z.ForderungId == forderung).OrderBy(z => z.Id).Select(z => z.BetragCent).ToArrayAsync(A);
         mock.Zurueckbuchen(o.Referenz!, 3321);
-        await Task.WhenAll(online.MeldungAsync(mock.Name, o.Referenz!, A), automatik.BezahlteAbgleichenAsync(A));
+        await using var db3 = t.Neu();
+        var (_, meldung) = await DiensteAsync(db3, null);   // die Meldung kommt ohne Anmeldung
+        await Task.WhenAll(meldung.MeldungAsync(mock.Name, o.Referenz!, A), automatik.BezahlteAbgleichenAsync(A));
         (await automatik.BezahlteAbgleichenAsync(A)).ShouldBe(0);
         (await Gebucht()).ShouldBe([4321, -1000, -3321]);
         (await kasseOnline.ErstattbareAsync(A)).ShouldNotContain(e => e.ForderungId == forderung);
+
+        // Hinweis nur für die Kasse und nur, solange die Forderung offen ist
+        async Task<IReadOnlyList<ZuTun>> Hinweis(string kennung) => await OnlinezahlungsDienst.ZuTunAsync(db, new FesteAusfuehrung(await PersonAsync(db, kennung)), new(2026, 12, 19), A);
+        (await Hinweis("bernd.albers")).ShouldHaveSingleItem().Text.ShouldContain("wieder offen: RE");
+        (await Hinweis("lena.kemper")).ShouldBeEmpty();
         (await db.Q<Zahlung>().Where(z => z.ForderungId == forderung && z.BetragCent == -3321).Select(z => z.Vorgang.Art).SingleAsync(A)).ShouldBe("Online-Zahlung zurückgebucht");
 
         // Aufgehobene Rückbuchung und gescheiterte Erstattung kommen zurück
@@ -107,6 +115,7 @@ public class OnlinezahlungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         mock.ErstattungenScheitern(o.Referenz!);
         (await automatik.BezahlteAbgleichenAsync(A)).ShouldBe(1);
         (await Gebucht()).Sum().ShouldBe(4321);
+        (await Hinweis("bernd.albers")).ShouldBeEmpty();
 
         // Beim Anbieter schon erstattet, die Antwort ging verloren: übernehmen statt noch einmal erstatten
         await mock.ErstattenAsync(o.Referenz!, 500, "verloren", A);

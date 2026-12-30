@@ -107,10 +107,10 @@ public static class Turnierplanung
 
     /// <summary>
     /// Löst die Besetzung aller Spiele auf (Vorspiele müssen in der Liste vorher stehen). Ein K.o.-Spiel ohne Sieger (Unentschieden oder
-    /// kein Ergebnis) lässt die Folgespiele offen.
+    /// kein Ergebnis) lässt die Folgespiele offen. Gegen eine zurückgezogene Mannschaft kommt die andere ohne Spiel weiter.
     /// </summary>
     public static IReadOnlyDictionary<Guid, Besetzung> Besetzungen(IReadOnlyList<Spielverweis> spiele,
-        IReadOnlyDictionary<Guid, (int Heim, int Gast)> ergebnisse)
+        IReadOnlyDictionary<Guid, (int Heim, int Gast)> ergebnisse, IReadOnlySet<Guid>? zurueckgezogen = null)
     {
         ArgumentNullException.ThrowIfNull(spiele);
         ArgumentNullException.ThrowIfNull(ergebnisse);
@@ -126,12 +126,30 @@ public static class Turnierplanung
 
         Guid? Aus(Guid? vorspiel, bool sieger)
         {
-            if (vorspiel is not { } v || !besetzung.TryGetValue(v, out var b) || !b.Vollstaendig || !ergebnisse.TryGetValue(v, out var e) || e.Heim == e.Gast)
+            if (vorspiel is not { } v || !besetzung.TryGetValue(v, out var b) || !b.Vollstaendig)
             {
                 return null;
             }
 
-            var heimGewinnt = e.Heim > e.Gast;
+            bool heimGewinnt;
+            if (ergebnisse.TryGetValue(v, out var e))
+            {
+                if (e.Heim == e.Gast)
+                {
+                    return null;
+                }
+
+                heimGewinnt = e.Heim > e.Gast;
+            }
+            else if (zurueckgezogen is not null && (zurueckgezogen.Contains(b.Heim!.Value) || zurueckgezogen.Contains(b.Gast!.Value)))
+            {
+                heimGewinnt = !zurueckgezogen.Contains(b.Heim!.Value);
+            }
+            else
+            {
+                return null;
+            }
+
             return heimGewinnt == sieger ? b.Heim : b.Gast;
         }
     }

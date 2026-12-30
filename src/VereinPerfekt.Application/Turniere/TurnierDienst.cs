@@ -150,12 +150,17 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     {
         var (t, v) = await LadenAsync(turnierId, abbruch: abbruch);
         var ausrichter = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == v.EinheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "?";
-        var mannschaften = await db.Q<Turniermannschaft>().AsNoTracking().Where(m => m.TurnierId == turnierId && m.BeendetDurchId == null).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
+        var spiele = await db.Q<Spiel>().AsNoTracking().Where(s => s.TurnierId == turnierId).OrderBy(s => s.Nummer).ToListAsync(abbruch);
+        // Wer nach Beginn der Endrunde zurückzieht, bleibt in der Gruppentabelle; vorher zählen seine Gruppenspiele nicht (FA-820).
+        var alle = await db.Q<Turniermannschaft>().AsNoTracking().Where(m => m.TurnierId == turnierId).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
+        var inEndrunde = spiele.Where(s => s.Stufe == Spielstufe.Endrunde).SelectMany(s => new[] { s.HeimMannschaftId, s.GastMannschaftId }).OfType<Guid>().ToHashSet();
+        var zurueckgezogen = alle.Where(m => m.Beendet).Select(m => m.Id).ToHashSet();
+        var mannschaften = alle.Where(m => !m.Beendet || inEndrunde.Contains(m.Id)).ToList();
         var vereine = await VereineAsync(mannschaften, abbruch);
         var zeichen = await Verein.ZeichenDienst.JeMannschaftAsync(db, mannschaften, vereine, Heute, abbruch);
         var freigegeben = t.Einzelturnier
             ? (await NamensfreigabenAsync(db, mannschaften.Select(m => m.Id).ToList(), abbruch)).Where(f => f.Value is not null).Select(f => f.Key).ToHashSet()
-            : mannschaften.Select(m => m.Id).ToHashSet();
+            : alle.Select(m => m.Id).ToHashSet();   // auch Zurückgezogene, ihre entfallenen Spiele stehen mit Namen da
         bool Sichtbar(Turniermannschaft m) => intern || freigegeben.Contains(m.Id);
         var protokolle = await db.Q<Losprotokoll>().AsNoTracking().Include(l => l.Vorgang).Where(l => l.TurnierId == turnierId)
             .OrderBy(l => l.Vorgang.Zeitpunkt).ToListAsync(abbruch);
@@ -163,7 +168,6 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var gruppeVon = los is null
             ? []
             : await db.Q<Gruppeneinteilung>().AsNoTracking().Where(g => g.LosprotokollId == los.Id).ToDictionaryAsync(g => g.TurniermannschaftId, g => g.Gruppe, abbruch);
-        var spiele = await db.Q<Spiel>().AsNoTracking().Where(s => s.TurnierId == turnierId).OrderBy(s => s.Nummer).ToListAsync(abbruch);
         var ids = spiele.Select(s => s.Id).ToList();
         var meldungen = await db.Q<Ergebnismeldung>().AsNoTracking().Include(m => m.Vorgang).Where(m => ids.Contains(m.SpielId)).ToListAsync(abbruch);
         var verlauf = (await db.Q<Spielablauf>().AsNoTracking().Include(x => x.Vorgang).Where(x => ids.Contains(x.SpielId)).ToListAsync(abbruch)).GroupBy(x => x.SpielId)
@@ -185,8 +189,11 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var besetzung = Turnierplanung.Besetzungen(
             spiele.Select(s => new Spielverweis(s.Id, s.HeimMannschaftId, s.GastMannschaftId, s.HeimVorspielId, s.HeimVorspielSieger,
                 s.GastVorspielId, s.GastVorspielSieger)).ToList(),
-            ergebnisse);
-        var namen = mannschaften.ToDictionary(m => m.Id, m => Sichtbar(m) ? m.Name : Namensregeln.Startnummer(m.Setzplatz));
+            ergebnisse, zurueckgezogen);
+        bool Entfaellt(Spiel s) => s.Stufe == Spielstufe.Gruppenphase ? new[] { s.HeimMannschaftId, s.GastMannschaftId }.Any(m => zurueckgezogen.Contains(m!.Value) && !inEndrunde.Contains(m.Value))
+            : !ergebnisse.ContainsKey(s.Id) && besetzung[s.Id] is { Vollstaendig: true } b && (zurueckgezogen.Contains(b.Heim!.Value) || zurueckgezogen.Contains(b.Gast!.Value));
+        var entfallen = spiele.Where(Entfaellt).Select(s => s.Id).ToHashSet();
+        var namen = alle.ToDictionary(m => m.Id, m => Sichtbar(m) ? m.Name : Namensregeln.Startnummer(m.Setzplatz));
         var nummer = spiele.ToDictionary(s => s.Id, s => s.Nummer);
 
         string Text(Guid? mannschaft, Guid? vorspiel, bool sieger) =>
@@ -194,7 +201,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             : vorspiel is { } v ? $"{(sieger ? "Sieger" : "Verlierer")} Spiel {nummer.GetValueOrDefault(v)}"
             : "offen";
 
-        var verzug = spiele.GroupBy(s => s.Feld).SelectMany(g => Spielverzug.Berechnen(g.Select(s => new Feldspiel(s.Id, s.Beginn, geltend.ContainsKey(s.Id), verlauf.GetValueOrDefault(s.Id, Spielverlauf.Leer))),
+        var verzug = spiele.Where(s => !entfallen.Contains(s.Id)).GroupBy(s => s.Feld).SelectMany(g => Spielverzug.Berechnen(g.Select(s => new Feldspiel(s.Id, s.Beginn, geltend.ContainsKey(s.Id), verlauf.GetValueOrDefault(s.Id, Spielverlauf.Leer))),
             TimeSpan.FromMinutes(t.SpieldauerMinuten), TimeSpan.FromMinutes(t.WechselzeitMinuten), zeit.GetUtcNow())).ToDictionary();
         var spielansichten = spiele.Select(s =>
         {
@@ -215,10 +222,10 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var losIds = lose.Select(l => l.Id).ToList();
         var losplaetze = await db.Q<Losentscheidplatz>().AsNoTracking().Where(p => losIds.Contains(p.LosprotokollId)).ToListAsync(abbruch);
         IReadOnlyList<Guid> Reihenfolge(Losprotokoll l) => losplaetze.Where(p => p.LosprotokollId == l.Id).OrderBy(p => p.Rang).Select(p => p.TurniermannschaftId).ToList();
-        var tabellen = gruppeVon.GroupBy(g => g.Value).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(
+        var tabellen = gruppeVon.Where(g => !zurueckgezogen.Contains(g.Key) || inEndrunde.Contains(g.Key)).GroupBy(g => g.Value).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(
             g => g.Key,
             g => Tabelle.Berechnen(g.Select(x => x.Key).ToList(),
-                spiele.Where(s => s.Stufe == Spielstufe.Gruppenphase && s.Gruppe == g.Key && ergebnisse.ContainsKey(s.Id))
+                spiele.Where(s => s.Stufe == Spielstufe.Gruppenphase && s.Gruppe == g.Key && ergebnisse.ContainsKey(s.Id) && !entfallen.Contains(s.Id))
                     .Select(s => new Spielergebnis(s.HeimMannschaftId!.Value, s.GastMannschaftId!.Value, ergebnisse[s.Id].ToreHeim, ergebnisse[s.Id].ToreGast))
                     .ToList(),
                 regeln))
@@ -227,8 +234,12 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var endrunde = spiele.Where(s => s.Stufe == Spielstufe.Endrunde).ToList();
         var phase = los is null ? Turnierphase.Planung
             : endrunde.Count == 0 ? Turnierphase.Gruppenphase
-            : endrunde.All(s => ergebnisse.ContainsKey(s.Id)) ? Turnierphase.Beendet
+            : endrunde.All(s => ergebnisse.ContainsKey(s.Id) || entfallen.Contains(s.Id)) ? Turnierphase.Beendet
             : Turnierphase.Endrunde;
+
+        Guid? Sieger(Spiel? s) => s is null || besetzung[s.Id] is not { Vollstaendig: true } b ? null
+            : ergebnisse.TryGetValue(s.Id, out var e) ? e.ToreHeim > e.ToreGast ? b.Heim : b.Gast
+            : entfallen.Contains(s.Id) ? zurueckgezogen.Contains(b.Heim!.Value) ? b.Gast : b.Heim : null;
 
         IReadOnlyList<(string, string, string)> vorschau = [];
         if (phase == Turnierphase.Gruppenphase && EndrundeMoeglich(tabellen.Count) && tabellen.Values.All(z => z.Count >= 2))
@@ -242,9 +253,10 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         return new Turnieransicht(t.Id, v.Id, Turniername(v, t), v.Ort, v.Datum, t.Beginn, ausrichter, t.Regelwerk, t.Felder, t.Gruppen, phase,
             mannschaften.Select(m => new MannschaftAnsicht(m.Id, namen[m.Id], Sichtbar(m) ? vereine[m.Id] : string.Empty, m.Setzplatz,
                 gruppeVon.GetValueOrDefault(m.Id), intern ? m.Bemerkung : null) { NameOeffentlich = freigegeben.Contains(m.Id), Zeichen = Sichtbar(m) ? zeichen.GetValueOrDefault(m.Id) : null }).ToList(),
-            los?.Startwert, los?.Verfahren, los?.Vorgang.Zeitpunkt, tabellen, spielansichten, vorschau, regeln.Reihenfolge,
+            los?.Startwert, los?.Verfahren, los?.Vorgang.Zeitpunkt, tabellen, spielansichten.Where(s => !entfallen.Contains(s.Id)).ToList(), vorschau, regeln.Reihenfolge,
             lose.Select(l => new LosAnsicht(l.Gruppe!, l.Startwert, l.Vorgang.Zeitpunkt, Reihenfolge(l).Select(m => namen.GetValueOrDefault(m, "?")).ToList())).ToList())
         {
+            Entfallen = spielansichten.Where(s => entfallen.Contains(s.Id)).ToList(), Zurueckgezogen = zurueckgezogen, Turniersieger = Sieger(endrunde.LastOrDefault(s => s.Bezeichnung == "Finale")),
             Einzelturnier = t.Einzelturnier, RanglisteOeffentlich = t.RanglisteOeffentlich, LiveTaktSekunden = t.LiveTaktSekunden, Monitorcode = t.Monitorcode, SpieldauerMinuten = t.SpieldauerMinuten, StartgeldCent = t.StartgeldCent,
         };
     }
@@ -642,7 +654,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             PruefeTore(toreHeim, toreGast);
             var antwort = NaechsteSchritte.Mit($"Für Spiel {spiel.Nummer} steht schon {bisher.ToreHeim}:{bisher.ToreGast} fest. " +
                 $"Ihre Meldung {toreHeim}:{toreGast} liegt der Turnierleitung zur Prüfung vor.");
-            var offen = (await AnsichtAsync(spiel.TurnierId, abbruch)).Spiele.Single(s => s.Id == spielId);
+            var offen = ImPlan(await AnsichtAsync(spiel.TurnierId, abbruch), spielId);
             if (frueher is not null || (offen.AbweichendHeim, offen.AbweichendGast) == (toreHeim, toreGast))
             {
                 return (antwort, false);
@@ -698,7 +710,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         var a = await RechnenAsync(spiel.TurnierId, link is null, abbruch);
-        var s = a.Spiele.Single(x => x.Id == spiel.Id);
+        var s = ImPlan(a, spiel.Id);
         if (s.Gespielt)
         {
             throw new FachlicherFehler("SCHON_BEENDET", $"Spiel {s.Nummer} ist schon beendet.");
@@ -767,7 +779,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                 throw new FachlicherFehler("SCHON_BEENDET", $"Spiel {spiel.Nummer} hat schon einen Endstand.");
             }
 
-            if (!(await AnsichtAsync(spiel.TurnierId, abbruch)).Spiele.Single(s => s.Id == spielId).Laeuft)
+            if (!ImPlan(await AnsichtAsync(spiel.TurnierId, abbruch), spielId).Laeuft)
             {
                 throw new FachlicherFehler("NICHT_ANGEPFIFFEN", $"Spiel {spiel.Nummer} ist noch nicht angepfiffen.");
             }
@@ -826,6 +838,9 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         await db.SaveChangesAsync(abbruch);
     }
 
+    private static SpielAnsicht ImPlan(Turnieransicht a, Guid spielId) => a.Spiele.FirstOrDefault(s => s.Id == spielId)
+        ?? throw new FachlicherFehler("ENTFAELLT", $"{a.Entfallen.Single(s => s.Id == spielId).Kurztext} entfällt, weil eine Mannschaft zurückgezogen hat.");
+
     private static void PruefeTore(int toreHeim, int toreGast)
     {
         if (toreHeim is < 0 or > 999 || toreGast is < 0 or > 999)
@@ -858,7 +873,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var spielId = spiel.Id;
         PruefeTore(toreHeim, toreGast);
         var vorher = await RechnenAsync(spiel.TurnierId, link is null, abbruch);   // ohne Link hat die Turnierleitung eingetragen
-        var s = vorher.Spiele.Single(x => x.Id == spielId);
+        var s = ImPlan(vorher, spielId);
         if (!s.Besetzt)
         {
             throw new FachlicherFehler("NICHT_BESETZT", $"Spiel {s.Nummer} steht noch nicht fest: {s.HeimText} – {s.GastText}.");
@@ -896,7 +911,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         if (korrektur)
         {
             var nachher = await RechnenAsync(spiel.TurnierId, link is null, abbruch);
-            var geaendert = nachher.Spiele.Where(n => vorher.Spiele.Single(v => v.Id == n.Id) is var v && (v.Heim != n.Heim || v.Gast != n.Gast)).ToList();
+            var geaendert = nachher.Spiele.Where(n => vorher.Spiele.Concat(vorher.Entfallen).Single(v => v.Id == n.Id) is var v && (v.Heim != n.Heim || v.Gast != n.Gast)).ToList();
             if (geaendert.Count > 0)
             {
                 meldung += $" Geänderte Paarungen: {string.Join(", ", geaendert.Select(g => $"Spiel {g.Nummer} ({g.HeimText} – {g.GastText})"))}.";
@@ -1015,8 +1030,9 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var a = await RechnenAsync(turnierId, true, abbruch);
         var vorgang = db.NeuerVorgang("Endrunde bestätigt", ausfuehrung, zeit);
         var ko = Turnierplanung.Endrunde(a.Tabellen.Values.Select(z => (IReadOnlyList<Guid>)z.Select(x => x.Teilnehmer).ToList()).ToList(), t.SpielUmPlatzDrei);
-        var letztes = a.Spiele.Max(s => s.Beginn);
-        var nummer = a.Spiele.Max(s => s.Nummer);
+        var gruppenspiele = a.Spiele.Concat(a.Entfallen).ToList();
+        var letztes = gruppenspiele.Max(s => s.Beginn);
+        var nummer = gruppenspiele.Max(s => s.Nummer);
         var takt = Takt(t);
         var neu = new List<Spiel>(ko.Count);
         var zeitpunkt = letztes;

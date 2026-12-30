@@ -14,9 +14,10 @@ namespace VereinPerfekt.Application.Live;
 // aus Versehen mitkommt (z. B. Bemerkungen zu Mannschaften). Ein Test hält die Feldliste fest.
 
 /// <summary>Einstieg: Kopf der Seite, welche Teile es gibt und je Feld das laufende bzw. nächste Spiel.</summary>
+/// <param name="Entfallen">Spiele, die nach einem Rückzug nicht stattfinden (FA-820); leer = keine.</param>
 public sealed record Livestart(string Name, string Ort, DateOnly Datum, string Beginn, string Phase, bool Rangliste, int Felder, IReadOnlyList<string> Gruppen,
     bool Endrunde, IReadOnlyList<string> Mannschaften, IReadOnlyList<Livespiel> Jetzt,
-    IReadOnlyDictionary<string, Livezeichen> Zeichen, int Dauer);
+    IReadOnlyDictionary<string, Livezeichen> Zeichen, int Dauer, IReadOnlyList<string>? Entfallen = null);
 
 /// <summary>Zeichen einer Mannschaft (FA-815): Bild-Id des Wappens oder Kürzel und Farben für den Kreis.</summary>
 public sealed record Livezeichen(Guid? Bild, string Kuerzel, string Farbe, string Schrift, string? Ruf);
@@ -81,7 +82,8 @@ public static class Livezuschnitt
             a.Mannschaften.Select(m => m.Name).Distinct().Order(StringComparer.CurrentCulture).ToList(),
             spiele.Where(s => !s.Quelle.Gespielt).GroupBy(s => s.Quelle.Feld).OrderBy(g => g.Key)
                 .Select(g => (g.FirstOrDefault(s => s.Quelle.Laeuft) is { Live: not null } l ? l : g.First()).Live).ToList(),
-            a.Mannschaften.Where(m => m.Zeichen is not null).DistinctBy(m => m.Name).ToDictionary(m => m.Name, m => new Livezeichen(m.Zeichen!.BildId, m.Zeichen.Kuerzel, m.Zeichen.Farbe, m.Zeichen.Schrift, m.Zeichen.Schlachtruf)), a.SpieldauerMinuten));
+            a.Mannschaften.Where(m => m.Zeichen is not null).DistinctBy(m => m.Name).ToDictionary(m => m.Name, m => new Livezeichen(m.Zeichen!.BildId, m.Zeichen.Kuerzel, m.Zeichen.Farbe, m.Zeichen.Schrift, m.Zeichen.Schlachtruf)), a.SpieldauerMinuten,
+            a.Entfallen.Count == 0 ? null : a.Entfallen.Select(s => s.Kurztext).ToList()));
         foreach (var (gruppe, zeilen) in a.Tabellen)
         {
             Legen($"gruppe-{gruppe}", spiele.Where(s => s.Quelle.Stufe == Spielstufe.Gruppenphase && s.Quelle.Gruppe == gruppe).Select(s => s.Live).ToList(),

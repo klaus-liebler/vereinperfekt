@@ -45,7 +45,8 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Vergleich mit dem Vorjahr: Helfer, Umsatz, Teilnehmende (FA-1406).
 - ✅ 30.12.2026 Eigene Auswertungen (FA-1704) um Finanzen (Einnahmen, Ausgaben) und Veranstaltungen (Anzahl, Besucher, verkaufte Karten) erweitern.
 - ✅ 30.12.2026 Auszahlungen von Mollie und Kartengerät als Geldtransit zuordnen, Gebühr als Ausgabe (FA-322; sonst zählt Eintritt doppelt, wenn der Kontoauszug ihn als Einnahme bucht).
-- ✅ 30.12.2026 Erstattung einer Online-Zahlung in der Oberfläche; Rückbuchungen aus dem Mollie-Konto übernehmen (FA-323).
+- ✅ 30.12.2026 Erstattung einer Online-Zahlung in der Oberfläche; Rückbuchungen aus dem Mollie-Konto übernehmen (FA-323), mit Hinweis an die Kasse.
+- ✅ 30.12.2026 Turnierleitung zieht eine Mannschaft zurück, auch nach der Auslosung (UC-813, FA-820).
 
 **Paket 2 – Versammlungen und Kassenprüfung**
 
@@ -157,7 +158,8 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - Mail mit echtem Mailserver: Eingangsbestätigung, Links in Nachrichten und Vertretungen; Einladungen (FA-712 bis FA-724) in Outlook/Microsoft 365, Gmail, GMX, Web.de, T-Online und iCloud
   samt deren Link-Prüfern; gestaltete Rundschreiben in Outlook, Gmail und Apple Mail. Kalenderdatei auf iPhone und Android.
 - Kalender-Abo in Apple Kalender, Google Kalender und Outlook.
-- Bank: SEPA-Datei gegen XML-Schema und Prüfprogramm einer Bank, Überweisungsdatei mit der Hausbank, CAMT-Dateien mehrerer Banken. Mollie mit Testkonto (Karten und Shop).
+- Bank: SEPA-Datei gegen XML-Schema und Prüfprogramm einer Bank, Überweisungsdatei mit der Hausbank, CAMT-Dateien mehrerer Banken. Mollie mit Testkonto (Karten, Shop, Erstattung).
+  Dabei klären: Kommt PayPal-Geld getrennt auf dem PayPal-Konto an, und wie lange sind Rückbuchungen je Zahlart möglich (heute 180 Tage Nachschau, FA-323)?
 - Dateien: Bestandsmeldung beim Landessportbund, Exporte von Webling, SPG-Verein und ComMusic, Ergebnisdatei einer Zeitnahme, Ferien der KMK für andere Länder (geprüft: Nordrhein-Westfalen 2026/2027),
   ausgefüllte GEMA-Vorlage im Portal, auch ohne Spieldauer und Anzahl (FA-2709). Challonge mit echtem Konto.
 - Server: Bereitstellung (`deploy/server`) und Ersteinrichtung einer leeren Datenbank hinter `PathBase` auf einem echten Server. Umleitung und Antwortadresse der Mails gesetzt lassen, bis der
@@ -173,6 +175,7 @@ Alles ⚑.
 - Spenden: Wortlaut der Zuwendungsbestätigung mit dem amtlichen Muster, Aufbewahrung des Doppels, Löschen alter Spenderdaten (FA-2107), Wert von Sachspenden.
 - Verzicht auf Auslagen oder Vergütung als Aufwandsspende: Frist ab Kauf, Buchung beider Seiten, wirtschaftlicher Bereich, Ausgaben mit Förderung.
 - Steuerlicher Bereich von Startgeldern (Läufe und Turniere), Ersatzbetrag der Pflichtstunden (gebucht im ideellen Bereich, nicht in Zuwendungsbestätigungen), Beitrag je Termin.
+- Gebühren von Zahlungsanbieter und Kartengerät: steuerlicher Bereich; Zahlung vor und Auszahlung nach dem Jahreswechsel (heute zählt der Tag der Zahlung, FA-322).
 - Umsatzsteuer im Shop, Rechnungstext und Umsatzsteuer der Sponsoren.
 
 ### D Prüfung durch Juristen

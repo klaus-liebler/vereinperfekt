@@ -48,6 +48,7 @@ else if (Ansicht is { } a && leiten is not null)
                     <Aktionsmenue Beschriftung="@($"Aktionen für {k.Name}")">
                         @if (!a.Einzelturnier || k.Kader.Count > 0) { <button type="button" @onclick="() => kaderZeigen = k">Kader ansehen</button> }
                         @if (k.Startgeld == Startgeldstand.Offen) { <button type="button" @onclick="() => (erlassen, grund) = (k, string.Empty)">Startgeld erlassen</button> }
+                        <button type="button" @onclick="() => AendernUndLadenAsync(async () => { var (darf, folgen) = await Meldungen.RueckzugsfolgenAsync(k.MannschaftId); (rueckzug, grund) = ((k, darf, folgen), string.Empty); })">Zurückziehen</button>
                         @if (a.StartgeldCent is not null && !k.Eigene && k.Startgeld is Startgeldstand.Frei or Startgeldstand.Erlassen) { <button type="button" @onclick="() => AusfuehrenAsync(() => Startgelder.FordernAsync(k.MannschaftId))">Startgeld fordern</button> }
                         @if (a.Einzelturnier)
                         {
@@ -230,6 +231,19 @@ else if (Ansicht is { } a && leiten is not null)
             </form>
         </Dialogfenster>
     }
+    @if (rueckzug is { } r)
+    {
+        <Dialogfenster @key="r.Wer.MannschaftId" Titel="@($"{r.Wer.Name} zurückziehen")" Offen Geschlossen="() => rueckzug = null">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Meldungen.LeitungZiehtZurueckAsync(r.Wer.MannschaftId, grund))" @onsubmit:preventDefault>
+                @if (r.Darf.Erlaubt)
+                {
+                    <p>@r.Folgen@(r.Wer.Startgeld == Startgeldstand.Offen ? " Das offene Startgeld wird storniert." : r.Wer.Startgeld == Startgeldstand.Bezahlt ? " Das gezahlte Startgeld bleibt stehen; erstatten kann es die Kasse." : "") Das lässt sich nicht zurücknehmen.</p>
+                    <label>Grund (bleibt im Verein) <input @bind="grund" maxlength="300" required /></label>
+                }
+                <BegruendeterButton Klasse="knopf" Freigabe="r.Darf" Typ="submit">Zurückziehen</BegruendeterButton>
+            </form>
+        </Dialogfenster>
+    }
     @if (zeichen is { } g)
     {
         <Dialogfenster @key="g.OrganisationId" Titel="@g.Verein" Offen Geschlossen="() => zeichen = null">
@@ -243,6 +257,7 @@ else if (Ansicht is { } a && leiten is not null)
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
     private KaderAnsicht? kaderZeigen, erlassen;
+    private (KaderAnsicht Wer, Freigabe Darf, string Folgen)? rueckzug;
     private string grund = "";
     private decimal? euro;
     private bool nachfordern;

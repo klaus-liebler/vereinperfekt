@@ -74,9 +74,8 @@
     default:
         @if (Ansicht.Phase == Turnierphase.Beendet)
         {
-            var finale = Ansicht.Spiele.Last(s => s.Bezeichnung == "Finale");
             <h1>Turniersieger</h1>
-            <p class="monitor-gross">@(finale.ToreHeim > finale.ToreGast ? finale.HeimText : finale.GastText)</p>
+            <p class="monitor-gross">@(Ansicht.Turniersieger is { } sieger ? Ansicht.Mannschaftsname(sieger) : "")</p>
         }
         else if (Ansicht.Spiele.Where(s => !s.Gespielt && Passt(s) && s.Id != Ohne).Take(4).ToList() is { Count: > 0 } naechste)
         {

@@ -47,6 +47,9 @@ public sealed record SpielAnsicht(
 
     public bool Besetzt => Heim is not null && Gast is not null;
 
+    /// <summary>„Spiel 7 (A – B)“.</summary>
+    public string Kurztext => $"Spiel {Nummer} ({HeimText} – {GastText})";
+
     /// <summary>„Gruppe A“ bzw. „Halbfinale 1“.</summary>
     public string Runde => Stufe == Spielstufe.Gruppenphase ? $"Gruppe {Gruppe}" : Bezeichnung ?? "Endrunde";
 }
@@ -98,6 +101,18 @@ public sealed record Turnieransicht(
 
     /// <summary>Startgeld je neuer Meldung eines Gastvereins (FA-819); leer = keins.</summary>
     public int? StartgeldCent { get; init; }
+
+    /// <summary>
+    /// Spiele, die nach einem Rückzug nicht stattfinden (FA-820); sie stehen nicht in <see cref="Spiele"/>. In der Endrunde kommt die andere Mannschaft
+    /// ohne Spiel weiter.
+    /// </summary>
+    public IReadOnlyList<SpielAnsicht> Entfallen { get; init; } = [];
+
+    /// <summary>Sieger des Finales, auch kampflos; leer, solange es nicht entschieden ist.</summary>
+    public Guid? Turniersieger { get; init; }
+
+    /// <summary>Zurückgezogen, steht aber noch in Tabelle und Endrunde.</summary>
+    public IReadOnlySet<Guid> Zurueckgezogen { get; init; } = new HashSet<Guid>();
 
     /// <summary>Kurzer Code der Monitoradressen (FA-901); leer, wenn sie nach dem Turnier aufgeräumt sind.</summary>
     public string? Monitorcode { get; init; }

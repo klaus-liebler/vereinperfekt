@@ -65,5 +65,12 @@ public class TurnierplanungTests
         var fertig = Turnierplanung.Besetzungen(spiele, new Dictionary<Guid, (int, int)> { [hf1] = (0, 3), [hf2] = (4, 2) });
         fertig[fin].ShouldBe(new Besetzung(b, c));
         fertig[p3].ShouldBe(new Besetzung(a, d));
+
+        // a zieht vor dem Halbfinale zurück: b kommt ohne Spiel ins Finale, a stünde im Spiel um Platz 3, das d dann ebenfalls kampflos gewinnt.
+        var ohneA = Turnierplanung.Besetzungen(spiele, new Dictionary<Guid, (int, int)> { [hf2] = (4, 2) }, new HashSet<Guid> { a });
+        (ohneA[fin], ohneA[p3]).ShouldBe((new Besetzung(b, c), new Besetzung(a, d)));
+
+        // Ein gespieltes Ergebnis gilt weiter, auch wenn die siegreiche Mannschaft danach zurückzieht.
+        Turnierplanung.Besetzungen(spiele, new Dictionary<Guid, (int, int)> { [hf1] = (2, 0), [hf2] = (4, 2) }, new HashSet<Guid> { a })[fin].ShouldBe(new Besetzung(a, c));
     }
 }

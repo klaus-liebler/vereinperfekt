@@ -165,6 +165,14 @@ const szenen = {
     await b.locator('dialog[open]').last().getByRole('button').filter({ hasNotText: /Abbrechen|Nein|×/ }).last().click(); await ruhe(b, 1200); await foto(b, 'online-zahlung-erstattet', { fenster: true });
   },
 
+  async rueckzug() {
+    const s = await seite('jonas.brinkmann', PC), id = await turnier(s);
+    await geh(s, `turniere/${id}/einstellungen`); await menue(s, 'FC Wiesenau', 'Zurückziehen'); await dialog(s).getByLabel(/Grund/).fill('Bus defekt'); await foto(s, 'mannschaft-zurueckziehen', { fenster: true });
+    await s.setViewportSize({ width: 390, height: 844 }); await foto(s, 'mannschaft-zurueckziehen-handy', { fenster: true }); await s.setViewportSize({ width: PC, height: 900 });
+    await dialog(s).getByRole('button', { name: 'Zurückziehen' }).click(); await ruhe(s, 1200); await geh(s, `turniere/${id}`); await foto(s, 'turnier-nach-rueckzug');
+    const g = await seite(null); await geh(g, `turniere/${id}/live`); await foto(g, 'turnier-nach-rueckzug-live');
+  },
+
   // Auszahlung des Kartengeräts: zwei Kartenkäufe der Demodaten, 54 Cent einbehalten; dazu ein gewöhnlicher Eingang
   async geldtransit() {
     const tag = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);

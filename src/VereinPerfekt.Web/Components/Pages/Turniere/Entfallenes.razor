@@ -1,0 +1,9 @@
+@* Spiele, die nach einem Rückzug nicht stattfinden (FA-820). *@
+@if (Ansicht.Entfallen.Count > 0)
+{
+    <p class="fussnote">Entfällt nach Rückzug: @string.Join(", ", Ansicht.Entfallen.Select(s => s.Kurztext)).@(Ansicht.Entfallen.Any(s => s.Stufe == Spielstufe.Endrunde) ? " In der Endrunde kommt die andere Mannschaft kampflos weiter." : "")</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public Turnieransicht Ansicht { get; set; } = default!;
+}

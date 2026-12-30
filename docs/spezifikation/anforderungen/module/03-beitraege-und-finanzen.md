@@ -163,7 +163,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Fremdes zuerst gebucht. Wird alles erstattet, lässt sich die Forderung im selben Schritt mit Grund stornieren, sonst wäre sie wieder offen.
 - **Rückbuchung** (FA-323): Meldet der Anbieter etwas oder findet es der tägliche Abgleich der letzten 180 Tage (Fristen je Zahlart ⚑ prüfen), wird der Unterschied zu unserem
   Stand gebucht: Rückbuchung, Erstattung im Konto des Anbieters, aber auch eine gescheiterte Erstattung oder aufgehobene Rückbuchung mit Plus. Gebühren
-  des Anbieters dafür zeigt erst die Auszahlung (FA-322). Karten und Startplätze bleiben gültig, bis die Leitung sie storniert.
+  des Anbieters dafür zeigt erst die Auszahlung (FA-322). Die Kasse findet auf „Heute“ einen Hinweis mit den Nummern, bis die Forderung bezahlt, angemahnt oder storniert ist. Karten und Startplätze bleiben gültig, bis die Leitung sie storniert.
 - Bis zum Mollie-Adapter gibt es nur den Testanbieter, und nur in der Entwicklung. Meldungen des Anbieters (FA-313) kommen mit Mollie dazu.
 
 ## Regeln zum Kontoauszug (umgesetzt 20.12.2026)
