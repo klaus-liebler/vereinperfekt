@@ -53,9 +53,9 @@
 @if (dialog is { } d)
 {
     <Dialogfenster @key="@(d)" Titel="@($"B{d.Buchung.Nummer} {(d.Storno ? "stornieren" : "Belege")}")" Offen NurLesen="@(!darfFuehren)" Geschlossen="() => dialog = null">
-        <p>@d.Buchung.Tag.ToString("dd.MM.yyyy"), <strong>@Geld.Text(d.Buchung.BetragCent)</strong>, @d.Buchung.Wofuer<br />@d.Buchung.Text</p>
         @if (d.Storno)
         {
+            <p>@d.Buchung.Tag.ToString("dd.MM.yyyy"), <strong>@Geld.Text(d.Buchung.BetragCent)</strong>, @d.Buchung.Wofuer<br />@d.Buchung.Text</p>
             <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.StornierenAsync(d.Buchung.Id, grund))" @onsubmit:preventDefault>
                 <label>Grund <input maxlength="200" required @bind="grund" /></label>
                 <button type="submit">Stornieren</button>
@@ -63,14 +63,7 @@
         }
         else
         {
-            @foreach (var beleg in d.Buchung.Belege)
-            {
-                <form @key="beleg.Id" method="post" action="@($"finanzen/beleg/{beleg.Id}")" target="_blank">
-                    <AntiforgeryToken />
-                    <button type="submit" class="leise">Ansehen: @beleg.Dateiname</button>
-                </form>
-            }
-            @if (darfFuehren) { <label>Beleg ablegen (PDF oder Foto) <InputFile OnChange="e => BelegAsync(d.Buchung, e)" accept=".pdf,image/jpeg,image/png" /></label> }
+            <Buchungsbelege Buchung="d.Buchung" DarfAblegen="darfFuehren" Ablegen="b => AusfuehrenAsync(() => Dienst.BelegeHinzufuegenAsync(d.Buchung.Id, b))" />
         }
     </Dialogfenster>
 }
@@ -94,17 +87,4 @@
     private void JahrWechseln() => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/buchungen", ("jahr", $"{jahr}")));
 
     private static string? Beleg(Buchungszeile b) => b.Belege.Count > 0 ? "vorhanden" : b is { BetragCent: < 0, Sphaere: not null, Storniert: false, StornoZu: null } ? "fehlt" : null;
-
-    private Task BelegAsync(Buchungszeile b, InputFileChangeEventArgs e) => AusfuehrenAsync(async () =>
-    {
-        if (e.File.Size > Buchungsbeleg.HoechstensBytes)
-        {
-            throw new FachlicherFehler("DATEI_ZU_GROSS", $"Ein Beleg darf höchstens {Buchungsbeleg.HoechstensBytes / 1024 / 1024} MB groß sein.");
-        }
-
-        using var inhalt = new MemoryStream();
-        await using var quelle = e.File.OpenReadStream(Buchungsbeleg.HoechstensBytes);
-        await quelle.CopyToAsync(inhalt);
-        return await Dienst.BelegHinzufuegenAsync(b.Id, e.File.Name, inhalt.ToArray());
-    });
 }

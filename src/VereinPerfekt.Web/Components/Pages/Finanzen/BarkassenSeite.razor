@@ -4,53 +4,67 @@
 @inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
+@using CorePerfect.Oberflaeche.Components.Auslagen
 @inject BuchhaltungsDienst Dienst
 
-@* Barkassen: buchen, Kassenbuch, Kassensturz (FA-308). *@
+@* Barkassen des Vereins und der Abteilungen: buchen, Kassenbuch, Kassensturz, Übergabe mit Gegenzeichnung (FA-308). *@
 <PageTitle>Barkassen – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Barkassen" Zurueck="finanzen" ZurueckText="Finanzen" Unterzeile="@(ansicht is null ? null : $"{ansicht.Kasse.Name}: {Geld.Text(ansicht.Kasse.BestandCent)}")">
+<Seitenkopf Titel="Barkassen" Zurueck="@(siehtAlles ? "finanzen" : null)" ZurueckText="Finanzen" Unterzeile="@(ansicht is null ? null : $"{ansicht.Kasse.Name}: {Geld.Text(ansicht.Kasse.BestandCent)}{(ansicht.Kasse.Einheit is { } e ? $" · {e}" : "")}")">
     @if (darfFuehren)
     {
         @if (ansicht is { } a)
         {
             @if (a.Kasse.BestandCent == 0) { <button type="button" class="leise" data-coreperfect-rueckfrage="@($"In „{a.Kasse.Name}“ lässt sich danach nichts mehr buchen.")" @onclick="() => AusfuehrenAsync(() => Dienst.KasseAufloesenAsync(a.Kasse.Id))">Kasse auflösen</button> }
-            <Dialogfenster Knopf="Umbenennen" Titel="@($"„{a.Kasse.Name}“ umbenennen")" BeimOeffnen="() => neuerName = a.Kasse.Name">
-                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KasseUmbenennenAsync(a.Kasse.Id, neuerName))" @onsubmit:preventDefault>
-                    <label>Name <input required maxlength="100" @bind="neuerName" /></label>
+            <Dialogfenster Knopf="Ändern" Titel="@($"„{a.Kasse.Name}“ ändern")" BeimOeffnen="() => (name, einheit) = (a.Kasse.Name, a.Kasse.EinheitId)">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KasseAendernAsync(a.Kasse.Id, name, einheit))" @onsubmit:preventDefault>
+                    @Kassenfelder
                     <button type="submit" class="knopf">Speichern</button>
                 </form>
             </Dialogfenster>
-            <Dialogfenster Knopf="Geld zählen" Titel="@($"Kassensturz: {a.Kasse.Name}")">
-                <form class="formular" @onsubmit="SturzAsync" @onsubmit:preventDefault>
-                    <div class="spalten">
-                        @foreach (var s in Kassenzaehlung.Stuecke)
-                        {
-                            <label @key="s">@(s >= 100 ? $"{s / 100} €" : $"{s} ct") <input type="number" min="0" max="100000" inputmode="numeric" value="@(stuecke.TryGetValue(s, out var n) ? n : null)" @onchange="e => stuecke[s] = int.TryParse(e.Value as string, out var x) ? x : 0" /></label>
-                        }
-                    </div>
-                    <p role="status">Gezählt: <strong>@Geld.Text(stuecke.Sum(s => (long)s.Key * s.Value))</strong></p>
-                    <button type="submit" class="knopf">Zählung festhalten</button>
-                </form>
-            </Dialogfenster>
         }
-        <Dialogfenster Knopf="Barkasse" Titel="Neue Barkasse" Neu>
-            <form class="formular" @onsubmit="AnlegenAsync" @onsubmit:preventDefault>
-                <label>Name <input maxlength="100" required @bind="name" /></label>
+        <Dialogfenster Knopf="Barkasse" Titel="Neue Barkasse" Neu BeimOeffnen="() => (name, einheit) = (string.Empty, null)">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.KasseAnlegenAsync(name, einheit))" @onsubmit:preventDefault>
+                @Kassenfelder
                 <button type="submit" class="knopf">Anlegen</button>
             </form>
         </Dialogfenster>
-        @if (ansicht is { } b)
+    }
+    @if (ansicht is { DarfFuehren: true } b)
+    {
+        <Dialogfenster Knopf="Geld zählen" Titel="@($"Kassensturz: {b.Kasse.Name}")">
+            <form class="formular" @onsubmit="SturzAsync" @onsubmit:preventDefault>
+                <Zaehlfelder Stuecke="stuecke" />
+                <button type="submit" class="knopf">Zählung festhalten</button>
+            </form>
+        </Dialogfenster>
+        @if (b.Offene is null)
         {
+            <Dialogfenster Knopf="Übergeben" Titel="@($"Kasse übergeben: {b.Kasse.Name}")">
+                @if (b.Uebernehmende.Count == 0)
+                {
+                    <p>Außer Ihnen darf niemand diese Kasse führen. Das Amt „Kassenführung der Abteilung“ trägt der Vorstand unter <a href="mitglieder/gruppen">Organigramm</a> ein.</p>
+                }
+                else
+                {
+                    <form class="formular" @onsubmit="UebergebenAsync" @onsubmit:preventDefault>
+                        <p>Zählen Sie das Geld am besten gemeinsam. Die andere Person bestätigt den Betrag danach mit ihrem eigenen Zugang; bis dahin lässt sich in der Kasse nichts buchen.</p>
+                        <label>An wen? <select required @bind="an"><option value="">bitte wählen</option>@foreach (var p in b.Uebernehmende) { <option value="@p.PersonId">@p.Name</option> }</select></label>
+                        <Zaehlfelder Stuecke="stuecke" />
+                        <button type="submit" class="knopf">Übergeben</button>
+                    </form>
+                }
+            </Dialogfenster>
             <Dialogfenster Knopf="Einnahme oder Ausgabe" Titel="@($"Bar buchen: {b.Kasse.Name}")" Neu Klasse="knopf">
                 <form class="formular" @onsubmit="BuchenAsync" @onsubmit:preventDefault>
                     <label>Art <select @bind="vorzeichen"><option value="-1">Ausgabe</option><option value="1">Einnahme</option></select></label>
                     <label>Euro <input type="number" step="0.01" min="0.01" max="100000" required @bind="euro" /></label>
+                    <Belegwahl @bind-Belege="belege" LiestGeaendert="l => liest = l" Titel="Beleg (freiwillig)" />
                     <label>Tag <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" required @bind="tag" /></label>
                     <label>Wofür <input maxlength="200" required @bind="text" /></label>
-                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Veranstaltungen="veranstaltungen" @bind-Wert="wohin" />
-                    <button type="submit" class="knopf">Buchen</button>
+                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Veranstaltungen="veranstaltungen" @bind-Wert="wohin" Ohne="@(siehtAlles ? "ganzer Verein" : "Abteilung der Kasse")" />
+                    <button type="submit" class="knopf" disabled="@liest">Buchen</button>
                 </form>
-                <p class="fussnote">Geld zwischen Konto und Kasse buchen Sie beim <a href="finanzen/auszug">Kontoauszug</a>.</p>
+                @if (siehtAlles) { <p class="fussnote">Geld zwischen Konto und Kasse buchen Sie beim <a href="finanzen/auszug">Kontoauszug</a>.</p> }
             </Dialogfenster>
         }
     }
@@ -64,6 +78,25 @@
 }
 @if (ansicht is { } x)
 {
+    @if (x.Offene is { } o)
+    {
+        <Abschnitt Titel="Übergabe wartet auf Bestätigung">
+            <p>@(o.Von ?? "Die bisherige Kassenführung") übergibt an <strong>@o.An</strong>: gezählt am @o.Tag.ToString("dd.MM.yyyy") <strong>@Geld.Text(o.GezaehltCent)</strong>@(o.GezaehltCent == o.SollCent ? ", das stimmt mit dem Kassenbuch überein." : $", laut Kassenbuch {Geld.Text(o.SollCent)}.")</p>
+            <div class="knopfreihe">
+                @if (o.AnMich) { <button type="button" class="knopf" @onclick="() => AusfuehrenAsync(() => Dienst.UebernahmeBestaetigenAsync(o.Id))">Betrag erhalten, Kasse übernehmen</button> }
+                @if (o.AnMich || x.DarfFuehren)
+                {
+                    <Dialogfenster Knopf="@(o.AnMich ? "Ablehnen" : "Zurücknehmen")" Titel="@(o.AnMich ? "Übernahme ablehnen" : "Übergabe zurücknehmen")">
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.UebergabeBeendenAsync(o.Id, grund))" @onsubmit:preventDefault>
+                            <label>Warum? <input required maxlength="200" @bind="grund" /></label>
+                            <button type="submit" class="knopf">@(o.AnMich ? "Ablehnen" : "Zurücknehmen")</button>
+                        </form>
+                    </Dialogfenster>
+                }
+            </div>
+        </Abschnitt>
+    }
+    @if (x.Zuletzt is { } z) { <p>Geführt von <strong>@z.An</strong>, übernommen am @(z.Bestaetigt?.ToString("dd.MM.yyyy")).</p> }
     <Abschnitt Titel="Kassenbuch">
         <Datentabelle Bezeichnung="@($"Kassenbuch {x.Kasse.Name}")" Zeilen="buch" Kennung="t" Ausgabename="@($"Kassenbuch {x.Kasse.Name}")" Leer="Noch keine Buchung.">
             <Spalten>
@@ -72,6 +105,15 @@
                 <Spalte Titel="Was" Wert="b => b.Text" Filterbar="false" />
                 <Spalte Titel="Betrag" Wert="b => b.BetragCent / 100m" Text="b => Geld.Text(b.BetragCent)" Filterwert="@(b => b.BetragCent < 0 ? "Ausgabe" : "Einnahme")" Zahl />
                 <Spalte Titel="Bestand" Wert="b => b.BestandCent / 100m" Text="b => Geld.Text(b.BestandCent)" Zahl />
+                <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="b">
+                    @if (b.Buchung is { } g && (x.DarfFuehren || g.Belege.Count > 0))
+                    {
+                        <Aktionsmenue Beschriftung="@($"Aktionen für B{g.Nummer}")">
+                            <button type="button" @onclick="@(() => dialog = (g, false))">@(g.Belege.Count == 0 ? "Beleg ablegen" : $"Belege ({g.Belege.Count})")</button>
+                            @if (x.DarfFuehren && x.Offene is null && g is { Storniert: false, StornoZu: null, Sphaere: not null }) { <button type="button" @onclick="@(() => (dialog, grund) = ((g, true), string.Empty))">Stornieren</button> }
+                        </Aktionsmenue>
+                    }
+                </Spalte>
             </Spalten>
         </Datentabelle>
     </Abschnitt>
@@ -89,6 +131,38 @@
             </Datentabelle>
         </Abschnitt>
     }
+    @if (x.Uebergaben.Count > 0)
+    {
+        <Abschnitt Titel="Übergaben">
+            <Datentabelle Bezeichnung="Übergaben" Zeilen="x.Uebergaben" Kennung="u" Ausgabename="@($"Übergaben {x.Kasse.Name}")">
+                <Spalten>
+                    <Spalte Titel="Tag" Wert="u => u.Tag" />
+                    <Spalte Titel="Von" Wert="u => u.Von" Vertraulich />
+                    <Spalte Titel="An" Wert="u => u.An" Vertraulich />
+                    <Spalte Titel="Gezählt" Wert="u => u.GezaehltCent / 100m" Text="u => Geld.Text(u.GezaehltCent)" Zahl />
+                    <Spalte Titel="Stand" Wert="u => u.Stand" />
+                    <Spalte Titel="Grund" Wert="u => u.Grund" Filterbar="false" Breit />
+                </Spalten>
+            </Datentabelle>
+        </Abschnitt>
+    }
+}
+@if (dialog is { } d)
+{
+    <Dialogfenster @key="@(d)" Titel="@($"B{d.Buchung.Nummer} {(d.Storno ? "stornieren" : "Belege")}")" Offen NurLesen="@(ansicht?.DarfFuehren != true)" Geschlossen="() => dialog = null">
+        @if (d.Storno)
+        {
+            <p>@d.Buchung.Tag.ToString("dd.MM.yyyy"), <strong>@Geld.Text(d.Buchung.BetragCent)</strong>, @d.Buchung.Wofuer<br />@d.Buchung.Text</p>
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.StornierenAsync(d.Buchung.Id, grund))" @onsubmit:preventDefault>
+                <label>Grund <input maxlength="200" required @bind="grund" /></label>
+                <button type="submit">Stornieren</button>
+            </form>
+        }
+        else
+        {
+            <Buchungsbelege Buchung="d.Buchung" DarfAblegen="@(ansicht?.DarfFuehren == true)" Ablegen="b => AusfuehrenAsync(() => Dienst.BelegeHinzufuegenAsync(d.Buchung.Id, b))" />
+        }
+    </Dialogfenster>
 }
 
 @code {
@@ -102,17 +176,30 @@
     private Kassenansicht? ansicht;
     private Kontierung? wohin;
     private Guid gewaehlt;
-    private bool darfFuehren;
+    private bool darfFuehren, siehtAlles, liest;
+    private (Buchungszeile Buchung, bool Storno)? dialog;
+    private IReadOnlyList<CorePerfect.Auslagen.Belegdatei> belege = [];
+    private Guid? an, einheit;
     private int vorzeichen = -1;
     private decimal? euro;
     private DateOnly tag;
-    private string text = string.Empty, name = string.Empty, neuerName = string.Empty;
+    private string text = string.Empty, name = string.Empty, grund = string.Empty;
+
+    [SupplyParameterFromQuery(Name = "kasse")] private Guid? Kasse { get; set; }
+
+    private RenderFragment Kassenfelder => @<text>
+        <label>Name <input required maxlength="100" @bind="name" /></label>
+        <label>Gehört zu <select @bind="einheit"><option value="">Verein</option>@foreach (var k in kostenstellen) { <option value="@k.EinheitId">@k.Name</option> }</select></label>
+        <p class="fussnote">Die Barkasse einer Abteilung führt auch deren Kassenführung (Amt im Organigramm). Sie sieht nur diese Kasse.</p>
+    </text>;
 
     protected override async Task LadenAsync()
     {
         tag = tag == default ? Dienst.Heute : tag;
         kassen = await Dienst.KassenAsync();
+        siehtAlles = await Dienst.SiehtAllesAsync();
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
+        gewaehlt = gewaehlt == Guid.Empty && Kasse is { } k0 ? k0 : gewaehlt;
         if (kassen.All(k => k.Id != gewaehlt))
         {
             gewaehlt = kassen.Count > 0 ? kassen[0].Id : Guid.Empty;
@@ -123,19 +210,20 @@
         (kategorien, kostenstellen, veranstaltungen) = (await Dienst.KategorienAsync(), await Dienst.KostenstellenAsync(), await Dienst.VeranstaltungenAsync());
     }
 
-    private async Task AnlegenAsync()
+    private async Task BuchenAsync()
     {
-        if (await AusfuehrenAsync(() => Dienst.KasseAnlegenAsync(name)))
+        if (wohin is { } w && euro is { } e && await AusfuehrenAsync(async () => (await Dienst.BarBuchenAsync(gewaehlt, tag, vorzeichen * Cent(e), w, text, belege, default)).Schritte))
         {
-            name = string.Empty;
+            (euro, text, belege) = (null, string.Empty, []);
         }
     }
 
-    private async Task BuchenAsync()
+    private async Task UebergebenAsync()
     {
-        if (wohin is { } w && euro is { } e && await AusfuehrenAsync(async () => (await Dienst.BarBuchenAsync(gewaehlt, tag, vorzeichen * Cent(e), w, text)).Schritte))
+        if (an is { } person && await AusfuehrenAsync(() => Dienst.UebergebenAsync(gewaehlt, stuecke, person)))
         {
-            (euro, text) = (null, string.Empty);
+            stuecke.Clear();
+            an = null;
         }
     }
 

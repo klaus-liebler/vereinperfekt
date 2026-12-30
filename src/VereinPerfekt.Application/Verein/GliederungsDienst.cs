@@ -43,7 +43,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
 {
     private const string Seite = "mitglieder/gruppen";
     private const string WerDarf = "Vorstand, Geschäftsführung";
-    private static readonly Rolle[] Leitungsrollen = [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung];
+    private static readonly Rolle[] Leitungsrollen = [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung, Rolle.Kassenfuehrung];
 
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -60,7 +60,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     /// <summary>Welche Leitungen und Ämter es hier gibt: Eine Abteilungsleitung hat nur die Abteilung; im Gremium sitzt man ohne Wahl nur als Mitglied.</summary>
     public static IReadOnlyList<Rolle> Rollen(Einheitsart art) => art switch
     {
-        Einheitsart.Gruppe => [Rolle.Uebungsleitung, Rolle.Jugendleitung],
+        Einheitsart.Gruppe => [Rolle.Uebungsleitung, Rolle.Jugendleitung, Rolle.Kassenfuehrung],
         Einheitsart.Verein => Vereinsaemter,
         Einheitsart.Gremium => [Rolle.Gremiumsmitglied],
         _ => Leitungsrollen,

@@ -191,6 +191,8 @@ Kategorie oder verbindet Kontoumsatz und Barkasse (Umbuchung); `Zahlung` und `Bu
 nur an der `Buchungskategorie`. Berechnet werden Bestand, Nummer im Kassenbuch und „storniert“. Festgeschrieben sind der Tag der Buchung, weil er bei
 Umbuchungen vom Tag der Bank abweichen kann, und der erwartete Bestand im `Kassensturz`, weil am selben Tag weitere Buchungen folgen können. Alles läuft unter
 der Sperre des Zahlungsverkehrs. `Dateiformat` (PDF, JPEG, PNG) gilt für Belege und Notfallpläne.
+`Barkasse.EinheitId` sagt, welche Abteilung sie führt (leer = Verein); wer was sieht, rechnet allein `Kassenrechte.BereichAsync`. `Kassenuebergabe` verweist auf den `Kassensturz` (Kasse,
+Tag, gezählter Betrag stehen nur dort), bestätigt mit `BestaetigtDurchId`, abgelehnt oder zurückgenommen als `BeendetDurchId`; wer die Kasse führt, ist die letzte bestätigte Übergabe.
 
 **Jahresplan:** `PlanungsDienst`; gerechnet wird in `CorePerfect.Planung`. `Planfassung` (Jahr, Nummer, Beschluss) mit `Planposten`, höchstens ein Entwurf je Jahr. Ein Posten hat
 eine Buchungskategorie oder eine `Zahlungsquelle`, weil Zahlungen auf Rechnungen keine Kategorie tragen. `Geldfluss` liest Buchungen und Zahlungen für Cockpit und
@@ -574,6 +576,7 @@ auf eine Seite von VereinPerfekt wechseln. Der Verwaltungsbereich erzeugt die Co
 
 Umgesetzt in I2 Teil 9 (19.12.2026) für den Mitgliedsantrag:
 
+- `GET /api/v1/oeffentlich/beitrag?alter=9&abteilung=<id>` liefert den voraussichtlichen Jahresbeitrag (UC-310), 204 ohne Beitragsordnung; nie das Geburtsdatum übergeben.
 - `GET /api/v1/oeffentlich/antrag` liefert Abteilungen (mit Schlüssel wie `fussball-e-jugend`), Fassung der Einwilligungen und eine
   signierte Rechenaufgabe (Data Protection, 30 Minuten gültig); `POST /api/v1/oeffentlich/mitgliedsantrag` prüft Aufgabe (16 Nullbits,
   mindestens drei Sekunden nach dem Laden, jede nur einmal; nach einem fachlichen Fehler wieder frei), Honigtopf-Feld und dann

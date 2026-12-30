@@ -4,6 +4,7 @@
 @inherits Aktionsseite
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
+@using CorePerfect.Oberflaeche.Components.Auslagen
 @inject KontoauszugDienst Dienst
 @inject ZahlungsDienst Zahlungen
 @inject BuchhaltungsDienst Buchhaltung
@@ -67,7 +68,8 @@
             <form class="formular" @onsubmit="() => BuchenAsync(u)" @onsubmit:preventDefault>
                 <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Veranstaltungen="veranstaltungen" @bind-Wert="kontierung" />
                 <label>Euro (leer = alles Offene, @Geld.Text(Math.Abs(u.RestCent))) <input type="number" step="0.01" min="0.01" @bind="teil" /></label>
-                <button type="submit" class="knopf" disabled="@laeuft">Als @(u.RestCent > 0 ? "Einnahme" : "Ausgabe") buchen</button>
+                <Belegwahl @bind-Belege="belege" LiestGeaendert="l => liest = l" Titel="Beleg (freiwillig)" />
+                <button type="submit" class="knopf" disabled="@(laeuft || liest)">Als @(u.RestCent > 0 ? "Einnahme" : "Ausgabe") buchen</button>
             </form>
         }
         else
@@ -92,6 +94,8 @@
     private IReadOnlyList<OffeneForderung> forderungen = [];
     private (Umsatzzeile Zeile, Umsatzdialog Art)? dialog;
     private Kontierung? kontierung;
+    private IReadOnlyList<CorePerfect.Auslagen.Belegdatei> belege = [];
+    private bool liest;
     private Guid? wahl;
     private decimal? teil;
     private bool auchErledigte, darfFuehren, laeuft;
@@ -173,7 +177,7 @@
             .Select(f => new Auswahleintrag(f.Id, $"{f.Zahler}, RE{f.Nummer}", u.RestCent > 0 ? $"offen {Geld.Text(f.OffenCent)}" : $"gezahlt {Geld.Text(f.GezahltCent)}"))];
 
     /// <summary>Vorbelegt mit der letzten Buchung zum selben Konto.</summary>
-    private void Oeffnen(Umsatzzeile u, Umsatzdialog art) => (dialog, wahl, teil, kontierung) = ((u, art), null, null, u.Zuletzt);
+    private void Oeffnen(Umsatzzeile u, Umsatzdialog art) => (dialog, wahl, teil, kontierung, belege) = ((u, art), null, null, u.Zuletzt, []);
 
     /// <summary>Immer nur eine Aktion zugleich, und nach einem Fehler neu laden: Ein Umsatz kann inzwischen erledigt sein.</summary>
     private async Task TunAsync(Func<Task<NaechsteSchritte>>? aktion)
@@ -228,5 +232,5 @@
     });
 
     private Task BuchenAsync(Umsatzzeile u) => kontierung is not { } k ? Task.CompletedTask
-        : TunAsync(() => Buchhaltung.UmsatzBuchenAsync(u.Umsatz.Id, k, teil is { } e ? Cent(e) * Math.Sign(u.RestCent) : null));
+        : TunAsync(() => Buchhaltung.UmsatzBuchenAsync(u.Umsatz.Id, k, teil is { } e ? Cent(e) * Math.Sign(u.RestCent) : null, null, belege, default));
 }

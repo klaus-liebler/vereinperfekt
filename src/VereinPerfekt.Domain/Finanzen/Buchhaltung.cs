@@ -36,6 +36,9 @@ public class Buchungskategorie : BeendbarerArbeitsdatensatz
 public class Barkasse : BeendbarerArbeitsdatensatz
 {
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>Abteilung oder Gruppe, deren Kassenführung sie führt; leer = Kasse des Vereins.</summary>
+    public Guid? EinheitId { get; set; }
 }
 
 /// <summary>
@@ -100,6 +103,22 @@ public class Kassensturz : Ereignissatz
     public DateOnly Tag { get; set; }
 
     public long SollCent { get; set; }
+}
+
+/// <summary>
+/// Übergabe einer Barkasse mit Gegenzeichnung (FA-308): Die abgebende Person zählt (<see cref="KassensturzId"/> nennt Kasse, Tag und Bestand), die übernehmende bestätigt mit ihrem
+/// eigenen Konto. Bis dahin ist die Kasse gesperrt. Beendet = abgelehnt oder zurückgenommen, Grund im Vorgang. Wer die Kasse führt, sagt die letzte bestätigte Übergabe.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Kassenuebergabe : BeendbarerArbeitsdatensatz
+{
+    public Guid KassensturzId { get; set; }
+
+    public Guid AnPersonId { get; set; }
+
+    public Guid? BestaetigtDurchId { get; set; }
+
+    public Vorgang? BestaetigtDurch { get; set; }
 }
 
 /// <summary>So oft lag dieser Schein oder diese Münze in der Kasse.</summary>

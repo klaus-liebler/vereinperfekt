@@ -1,0 +1,32 @@
+@using CorePerfect.Auslagen
+@using CorePerfect.Oberflaeche.Components.Auslagen
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+
+@* Belege einer Buchung ansehen und ablegen, für Buchungen und Barkassen. *@
+<p>@Buchung.Tag.ToString("dd.MM.yyyy"), <strong>@Geld.Text(Buchung.BetragCent)</strong>, @Buchung.Wofuer<br />@Buchung.Text</p>
+@foreach (var beleg in Buchung.Belege)
+{
+    <form @key="beleg.Id" method="post" action="@($"finanzen/beleg/{beleg.Id}")" target="_blank">
+        <AntiforgeryToken />
+        <button type="submit" class="leise">Ansehen: @beleg.Dateiname</button>
+    </form>
+}
+@if (DarfAblegen)
+{
+    <form class="formular" @onsubmit="() => Ablegen(belege)" @onsubmit:preventDefault>
+        <Belegwahl @bind-Belege="belege" LiestGeaendert="l => liest = l" />
+        <button type="submit" class="knopf" disabled="@(liest || belege.Count == 0)">Ablegen</button>
+    </form>
+}
+
+@code {
+    private IReadOnlyList<Belegdatei> belege = [];
+    private bool liest;
+
+    [Parameter, EditorRequired] public Buchungszeile Buchung { get; set; } = default!;
+
+    [Parameter] public bool DarfAblegen { get; set; }
+
+    [Parameter, EditorRequired] public Func<IReadOnlyList<Belegdatei>, Task> Ablegen { get; set; } = default!;
+}

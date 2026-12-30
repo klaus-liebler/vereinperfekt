@@ -88,6 +88,40 @@ internal static class Kassenrechte
                 ? Freigabe.Nein("VIER_AUGEN", "Sie haben den Lauf selbst vorgelegt. Die Freigabe macht eine zweite Person.", "Vorstand, Geschäftsführung")
                 : Freigabe.Ja;
 
+    /// <summary>
+    /// Welche Barkassen jemand sieht und führt: Die Kasse des Vereins führt alle, Vorstand und Geschäftsführung lesen alle, die Kassenführung einer Abteilung führt nur deren
+    /// Barkassen samt denen ihrer Gruppen.
+    /// </summary>
+    public static async Task<Kassenbereich> BereichAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch)
+    {
+        var rollen = await RollenAsync(db, a, heute, abbruch);
+        var eigene = a.PersonId is not { } person ? []
+            : (await db.Gueltig<Funktion>(heute).Where(f => f.PersonId == person && f.Rolle == Rolle.Kassenfuehrung).Select(f => f.EinheitId).ToListAsync(abbruch)).ToHashSet();
+        if (eigene.Count > 0)
+        {
+            var alle = await db.Gueltig<Einheitsangaben>(heute).Select(e => new { e.EinheitId, e.UebergeordneteEinheitId }).ToListAsync(abbruch);
+            while (alle.Where(e => e.UebergeordneteEinheitId is { } o && eigene.Contains(o)).Select(e => e.EinheitId).ToList().Any(eigene.Add))
+            {
+            }
+        }
+
+        return new(rollen.Any(Lesende.Contains), rollen.Contains(Rolle.Kassenwart), eigene);
+    }
+
+    /// <summary>Wer diese Barkasse führen darf: die Kasse des Vereins und die Kassenführung ihrer Abteilung oder einer darüber.</summary>
+    public static async Task<List<Guid>> FuehrendeAsync(Datenbank db, Guid? einheit, DateOnly heute, CancellationToken abbruch)
+    {
+        var eltern = await db.Gueltig<Einheitsangaben>(heute).ToDictionaryAsync(e => e.EinheitId, e => e.UebergeordneteEinheitId, abbruch);
+        var oben = new HashSet<Guid>();
+        for (var e = einheit; e is { } id && oben.Add(id); e = eltern.GetValueOrDefault(id))
+        {
+        }
+
+        var verein = Vereinsweit(db, heute);
+        return await db.Gueltig<Funktion>(heute).Where(f => (f.Rolle == Rolle.Kassenwart && verein.Contains(f.EinheitId)) || (f.Rolle == Rolle.Kassenfuehrung && oben.Contains(f.EinheitId)))
+            .Select(f => f.PersonId).Distinct().ToListAsync(abbruch);
+    }
+
     private static async Task<List<Rolle>> RollenAsync(Datenbank db, IAusfuehrung a, DateOnly heute, CancellationToken abbruch)
     {
         if (a.PersonId is not { } person)
@@ -101,4 +135,14 @@ internal static class Kassenrechte
 
     private static IQueryable<Guid> Vereinsweit(Datenbank db, DateOnly heute) =>
         db.Gueltig<Einheitsangaben>(heute).Where(e => e.Art == Einheitsart.Verein || e.Art == Einheitsart.Gremium).Select(e => e.EinheitId);
+}
+
+/// <param name="Lesen">Liest alle Barkassen.</param>
+/// <param name="Fuehren">Führt alle Barkassen.</param>
+/// <param name="Einheiten">Abteilungen und Gruppen, deren Barkassen die Person führt.</param>
+internal sealed record Kassenbereich(bool Lesen, bool Fuehren, IReadOnlySet<Guid> Einheiten)
+{
+    public bool Fuehrt(Guid? einheit) => Fuehren || (einheit is { } e && Einheiten.Contains(e));
+
+    public bool Sieht(Guid? einheit) => Lesen || Fuehrt(einheit);
 }

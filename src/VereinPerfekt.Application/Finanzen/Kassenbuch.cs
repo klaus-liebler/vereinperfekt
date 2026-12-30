@@ -40,7 +40,13 @@ internal static class Kassenbuch
             throw new FachlicherFehler("KASSE_WAEHLEN", offene.Count == 0 ? "Es gibt keine offene Barkasse dafür." : "Bitte die Barkasse wählen.", abhilfe: new("Barkassen", "finanzen/kasse"));
         }
 
-        var bisher = await BewegungenAsync(db, offene[0].Id, abbruch);
+        var id = offene[0].Id;
+        if (await db.Q<Kassenuebergabe>().AnyAsync(u => u.BestaetigtDurchId == null && u.BeendetDurchId == null && db.Q<Kassensturz>().Any(s => s.Id == u.KassensturzId && s.BarkasseId == id), abbruch))
+        {
+            throw new FachlicherFehler("KASSE_UEBERGABE", $"Die Kasse „{offene[0].Name}“ wird gerade übergeben. Gebucht wird wieder, wenn die Übernahme bestätigt oder zurückgenommen ist.", abhilfe: new("Barkassen", "finanzen/kasse"));
+        }
+
+        var bisher = await BewegungenAsync(db, id, abbruch);
         var letzter = bisher.Count == 0 ? (DateOnly?)null : bisher[^1].Tag;
         var am = tag ?? (letzter > heute ? letzter.Value : heute);
         if (am < letzter)

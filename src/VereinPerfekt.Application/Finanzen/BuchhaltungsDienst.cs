@@ -1,6 +1,9 @@
+using CorePerfect.Auslagen;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Personen;
+using VereinPerfekt.Application.Termine;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Karten;
@@ -15,7 +18,8 @@ public sealed record Kategoriezeile(Guid Id, string Name, Sphaere Sphaere, bool 
 
 public sealed record Kostenstelle(Guid EinheitId, string Name);
 
-public sealed record Kassenzeile(Guid Id, string Name, long BestandCent);
+/// <param name="Einheit">Abteilung oder Gruppe, zu der sie gehört; leer = Verein.</param>
+public sealed record Kassenzeile(Guid Id, string Name, long BestandCent, Guid? EinheitId = null, string? Einheit = null);
 
 /// <param name="Id">Id.</param>
 /// <param name="Nummer">Fortlaufend über den ganzen Verein.</param>
@@ -40,14 +44,38 @@ public sealed record Buchungszeile(Guid Id, int Nummer, DateOnly Tag, long Betra
 
 public sealed record Belegzeile(Guid Id, string Dateiname);
 
-public sealed record Kassenbuchzeile(int Nummer, DateOnly Tag, string Text, long BetragCent, long BestandCent);
+/// <param name="Buchung">Leer bei bar gezahlten Beiträgen und Eintritten.</param>
+public sealed record Kassenbuchzeile(int Nummer, DateOnly Tag, string Text, long BetragCent, long BestandCent, Buchungszeile? Buchung = null);
 
 public sealed record Sturzzeile(DateOnly Tag, long SollCent, long GezaehltCent, string? Wer)
 {
     public long DifferenzCent => GezaehltCent - SollCent;
 }
 
-public sealed record Kassenansicht(Kassenzeile Kasse, IReadOnlyList<Kassenbuchzeile> Buch, IReadOnlyList<Sturzzeile> Stuerze);
+/// <param name="Von">Wer gezählt und übergeben hat.</param>
+/// <param name="An">Wer übernimmt.</param>
+/// <param name="Bestaetigt">Tag der Gegenzeichnung.</param>
+/// <param name="Beendet">Abgelehnt oder zurückgenommen.</param>
+/// <param name="Grund">Warum.</param>
+/// <param name="AnMich">Ich soll bestätigen.</param>
+public sealed record Uebergabezeile(Guid Id, DateOnly Tag, string? Von, string An, long GezaehltCent, long SollCent, DateOnly? Bestaetigt, bool Beendet, string? Grund, bool AnMich)
+{
+    public bool Offen => Bestaetigt is null && !Beendet;
+
+    public string Stand => Beendet ? "nicht übernommen" : Bestaetigt is { } t ? $"übernommen am {t:dd.MM.yyyy}" : "wartet auf Bestätigung";
+}
+
+/// <param name="Uebergaben">Die neueste zuerst.</param>
+/// <param name="DarfFuehren">Buchen, zählen, übergeben.</param>
+/// <param name="Uebernehmende">Wer die Kasse übernehmen kann, ohne die eigene Person.</param>
+public sealed record Kassenansicht(Kassenzeile Kasse, IReadOnlyList<Kassenbuchzeile> Buch, IReadOnlyList<Sturzzeile> Stuerze, IReadOnlyList<Uebergabezeile> Uebergaben, bool DarfFuehren,
+    IReadOnlyList<Zahlerwahl> Uebernehmende)
+{
+    public Uebergabezeile? Offene => Uebergaben.FirstOrDefault(u => u.Offen);
+
+    /// <summary>Wer die Kasse zuletzt übernommen hat.</summary>
+    public Uebergabezeile? Zuletzt => Uebergaben.FirstOrDefault(u => u.Bestaetigt is not null);
+}
 
 public sealed record Jahreszeile(Sphaere Sphaere, string Kategorie, long EinnahmenCent, long AusgabenCent);
 
@@ -83,13 +111,44 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     private async Task LesenAsync(CancellationToken abbruch) => (await Kassenrechte.LesenAsync(db, ausfuehrung, Heute, abbruch)).Sicherstellen();
 
+    /// <summary>Alle Finanzen des Vereins, nicht nur die Barkassen der eigenen Abteilung.</summary>
+    public async Task<bool> SiehtAllesAsync(CancellationToken abbruch = default) => (await Kassenrechte.BereichAsync(db, ausfuehrung, Heute, abbruch)).Lesen;
+
+    /// <summary>Wer irgendeine Barkasse sehen darf.</summary>
+    private async Task<Kassenbereich> BereichAsync(CancellationToken abbruch)
+    {
+        var bereich = await Kassenrechte.BereichAsync(db, ausfuehrung, Heute, abbruch);
+        if (!bereich.Lesen && bereich.Einheiten.Count == 0)
+        {
+            await LesenAsync(abbruch);
+        }
+
+        return bereich;
+    }
+
+    /// <summary>Darf diese Barkasse führen; <c>null</c> = Geld auf dem Konto oder ohne Geldfluss, nur für die Kasse des Vereins.</summary>
+    private async Task<Kassenbereich> FuehrenAsync(Guid? kasseId, CancellationToken abbruch)
+    {
+        var bereich = await Kassenrechte.BereichAsync(db, ausfuehrung, Heute, abbruch);
+        if (bereich.Fuehren || (kasseId is { } id && bereich.Fuehrt(await db.Q<Barkasse>().Where(k => k.Id == id).Select(k => k.EinheitId).FirstOrDefaultAsync(abbruch))))
+        {
+            return bereich;
+        }
+
+        throw new FachlicherFehler("NICHT_KASSENWART", bereich.Einheiten.Count == 0 ? "Das macht die Kasse des Vereins." : "Sie führen nur die Barkassen Ihrer Abteilung. Das hier macht die Kasse des Vereins.", "Kassenwart/in");
+    }
+
+    /// <summary>Barkasse einer Buchung, die nur dort gebucht ist.</summary>
+    private Task<Guid?> KasseZuAsync(Guid buchungId, CancellationToken abbruch) =>
+        db.Q<Buchung>().Where(b => b.Id == buchungId && b.KontoumsatzId == null).Select(b => b.BarkasseId).FirstOrDefaultAsync(abbruch);
+
     private Task JahrLesenAsync(int jahr, Guid? beleg, CancellationToken abbruch) => Kassenrechte.JahrLesenAsync(db, ausfuehrung, zeit, jahr, beleg, abbruch);
 
     // ---- Kategorien und Kostenstellen ----
 
     public async Task<IReadOnlyList<Kategoriezeile>> KategorienAsync(bool auchBeendete = false, CancellationToken abbruch = default)
     {
-        await LesenAsync(abbruch);
+        await BereichAsync(abbruch);
         return (await db.Q<Buchungskategorie>().Where(k => auchBeendete || k.BeendetDurchId == null)
                 .Select(k => new Kategoriezeile(k.Id, k.Name, k.Sphaere, k.BeendetDurchId != null, k.FuerSpenden)).ToListAsync(abbruch))
             .OrderBy(k => k.Sphaere).ThenBy(k => k.Name, StringComparer.Create(new("de-DE"), true)).ToList();
@@ -162,7 +221,16 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return NaechsteSchritte.Mit($"„{bisher}“ heißt jetzt „{n}“, auch in alten Buchungen.");
     }
 
-    public async Task<NaechsteSchritte> KasseUmbenennenAsync(Guid id, string name, CancellationToken abbruch = default)
+    private async Task EinheitPruefenAsync(Guid? einheit, CancellationToken abbruch)
+    {
+        if (einheit is { } e && !await db.Gueltig<Einheitsangaben>(Heute).AnyAsync(x => x.EinheitId == e && x.Art != Einheitsart.Verein, abbruch))
+        {
+            throw new FachlicherFehler("KOSTENSTELLE_UNBEKANNT", "Diese Abteilung gibt es nicht (mehr).");
+        }
+    }
+
+    /// <summary>Name und Abteilung der Barkasse; alte Buchungen bleiben, wie sie sind.</summary>
+    public async Task<NaechsteSchritte> KasseAendernAsync(Guid id, string name, Guid? einheit, CancellationToken abbruch = default)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         var n = Pflicht(name, "Bitte einen Namen angeben.");
@@ -172,11 +240,12 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             throw new FachlicherFehler("KASSE_VORHANDEN", $"Die Kasse „{n}“ gibt es schon.");
         }
 
+        await EinheitPruefenAsync(einheit, abbruch);
         var bisher = kasse.Name;
-        kasse.Name = n;
-        kasse.GeaendertVon(db.NeuerVorgang("Barkasse umbenannt", ausfuehrung, zeit, $"vorher: {bisher}"));
+        (kasse.Name, kasse.EinheitId) = (n, einheit);
+        kasse.GeaendertVon(db.NeuerVorgang("Barkasse geändert", ausfuehrung, zeit, bisher == n ? null : $"vorher: {bisher}"));
         await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"Die Kasse „{bisher}“ heißt jetzt „{n}“.");
+        return NaechsteSchritte.Mit(bisher == n ? $"Die Kasse „{n}“ ist geändert." : $"Die Kasse „{bisher}“ heißt jetzt „{n}“.");
     }
 
     /// <summary>Die Kategorie wird nicht mehr angeboten; alte Buchungen behalten sie.</summary>
@@ -189,17 +258,17 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         return NaechsteSchritte.Mit($"„{k.Name}“ wird nicht mehr angeboten.", new Folgeschritt("Kategorien", "/finanzen/kategorien", true));
     }
 
-    /// <summary>Abteilungen und Gruppen; der ganze Verein braucht keine Angabe.</summary>
+    /// <summary>Abteilungen und Gruppen; der ganze Verein braucht keine Angabe. Die Kassenführung einer Abteilung bucht nur auf ihre eigenen.</summary>
     public async Task<IReadOnlyList<Kostenstelle>> KostenstellenAsync(CancellationToken abbruch = default)
     {
-        await LesenAsync(abbruch);
-        return await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art != Einheitsart.Verein).OrderBy(e => e.Name).Select(e => new Kostenstelle(e.EinheitId, e.Name)).ToListAsync(abbruch);
+        var (alle, eigene) = await BereichAsync(abbruch) is var bereich ? (bereich.Lesen, bereich.Einheiten.ToList()) : default;
+        return await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art != Einheitsart.Verein && (alle || eigene.Contains(e.EinheitId))).OrderBy(e => e.Name).Select(e => new Kostenstelle(e.EinheitId, e.Name)).ToListAsync(abbruch);
     }
 
     /// <summary>Veranstaltungen, zu denen eine Buchung jetzt gehören kann: ein Jahr zurück und ein Jahr voraus, die nächstgelegenen zuerst.</summary>
     public async Task<IReadOnlyList<Veranstaltungswahl>> VeranstaltungenAsync(CancellationToken abbruch = default)
     {
-        await LesenAsync(abbruch);
+        await BereichAsync(abbruch);
         return [.. (await Veranstaltungsbezug.WaehlbareAsync(db, Heute.AddYears(-1), Heute.AddYears(1), abbruch)).OrderBy(v => Math.Abs(v.Datum.DayNumber - Heute.DayNumber)).ThenBy(v => v.Datum)];
     }
 
@@ -211,7 +280,11 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <param name="betragCent">Mit dem Vorzeichen des Umsatzes; leer = alles Offene.</param>
     /// <param name="text">Freiwillige Anmerkung.</param>
     /// <param name="abbruch">Abbruch.</param>
-    public async Task<NaechsteSchritte> UmsatzBuchenAsync(Guid umsatzId, Kontierung wohin, long? betragCent = null, string? text = null, CancellationToken abbruch = default)
+    public Task<NaechsteSchritte> UmsatzBuchenAsync(Guid umsatzId, Kontierung wohin, long? betragCent = null, string? text = null, CancellationToken abbruch = default) =>
+        UmsatzBuchenAsync(umsatzId, wohin, betragCent, text, [], abbruch);
+
+    /// <summary>Mit den Belegen, die beim Buchen gleich fotografiert wurden.</summary>
+    public async Task<NaechsteSchritte> UmsatzBuchenAsync(Guid umsatzId, Kontierung wohin, long? betragCent, string? text, IReadOnlyList<Belegdatei> belege, CancellationToken abbruch)
     {
         ArgumentNullException.ThrowIfNull(wohin);
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
@@ -225,10 +298,12 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         }
 
         var tag = await Jahresschluss.NachtragAsync(db, umsatz.Buchungstag, Heute, abbruch);
-        var b = await BuchenAsync(tag, cent, text, wohin, umsatz.Id, null, null, db.NeuerVorgang("Kontoumsatz gebucht", ausfuehrung, zeit), abbruch);
+        var vorgang = db.NeuerVorgang("Kontoumsatz gebucht", ausfuehrung, zeit);
+        var b = await BuchenAsync(tag, cent, text, wohin, umsatz.Id, null, null, vorgang, abbruch);
+        BelegeAnhaengen(b.Id, belege, vorgang);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
-        return Gebucht(b);
+        return Gebucht(b, belege.Count);
     }
 
     /// <summary>Bucht einen ganzen Kontoumsatz auf mehrere Kostenstellen; die Teile müssen genau aufgehen.</summary>
@@ -293,32 +368,40 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     public async Task<IReadOnlyList<Kassenzeile>> KassenAsync(CancellationToken abbruch = default)
     {
-        await LesenAsync(abbruch);
-        return await KassenzeilenAsync(null, abbruch);
+        var bereich = await BereichAsync(abbruch);
+        return [.. (await KassenzeilenAsync(null, abbruch)).Where(k => bereich.Sieht(k.EinheitId))];
     }
 
     private async Task<List<Kassenzeile>> KassenzeilenAsync(Guid? id, CancellationToken abbruch)
     {
         var kassen = await db.Q<Barkasse>().AsNoTracking().Where(k => id == null ? k.BeendetDurchId == null : k.Id == id).OrderBy(k => k.Name).ToListAsync(abbruch);
+        var ids = kassen.Select(k => k.EinheitId).OfType<Guid>().ToList();
+        var namen = await db.Gueltig<Einheitsangaben>(Heute).Where(e => ids.Contains(e.EinheitId)).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var zeilen = new List<Kassenzeile>();
         foreach (var k in kassen)
         {
-            zeilen.Add(new(k.Id, k.Name, (await Kassenbuch.BewegungenAsync(db, k.Id, abbruch)).Sum(b => b.BetragCent)));
+            zeilen.Add(new(k.Id, k.Name, (await Kassenbuch.BewegungenAsync(db, k.Id, abbruch)).Sum(b => b.BetragCent), k.EinheitId, k.EinheitId is { } e ? namen.GetValueOrDefault(e, "frühere Abteilung") : null));
         }
 
         return zeilen;
     }
 
-    public async Task<NaechsteSchritte> KasseAnlegenAsync(string name, CancellationToken abbruch = default)
+    public Task<NaechsteSchritte> KasseAnlegenAsync(string name, CancellationToken abbruch = default) => KasseAnlegenAsync(name, null, abbruch);
+
+    /// <param name="name">Name.</param>
+    /// <param name="einheit">Abteilung oder Gruppe, deren Kassenführung sie führen soll; leer = Kasse des Vereins.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    public async Task<NaechsteSchritte> KasseAnlegenAsync(string name, Guid? einheit, CancellationToken abbruch = default)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         var n = Pflicht(name, "Bitte einen Namen angeben.");
+        await EinheitPruefenAsync(einheit, abbruch);
         if (await db.Q<Barkasse>().AnyAsync(k => k.Name == n && k.BeendetDurchId == null, abbruch))
         {
             throw new FachlicherFehler("KASSE_VORHANDEN", $"Die Kasse „{n}“ gibt es schon.");
         }
 
-        var kasse = new Barkasse { Name = n };
+        var kasse = new Barkasse { Name = n, EinheitId = einheit };
         kasse.AngelegtVon(db.NeuerVorgang("Barkasse angelegt", ausfuehrung, zeit));
         db.Add(kasse);
         await db.SaveChangesAsync(abbruch);
@@ -336,6 +419,11 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             throw new FachlicherFehler("KASSE_NICHT_LEER", $"In der Kasse sind noch {Geld.Text(rest)}. Bitte zuerst auf das Konto einzahlen.");
         }
 
+        if ((await UebergabenAsync(id, abbruch)).Any(u => u.Offen))
+        {
+            throw new FachlicherFehler("KASSE_UEBERGABE", "Für diese Kasse wartet noch eine Übergabe auf die Bestätigung.");
+        }
+
         kasse.BeendetVon(db.NeuerVorgang("Barkasse aufgelöst", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
@@ -348,10 +436,23 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <param name="wohin">Kategorie und Kostenstelle.</param>
     /// <param name="text">Wofür, Pflicht.</param>
     /// <param name="abbruch">Abbruch.</param>
-    public async Task<(Guid BuchungId, NaechsteSchritte Schritte)> BarBuchenAsync(Guid kasseId, DateOnly tag, long betragCent, Kontierung wohin, string text, CancellationToken abbruch = default)
+    public Task<(Guid BuchungId, NaechsteSchritte Schritte)> BarBuchenAsync(Guid kasseId, DateOnly tag, long betragCent, Kontierung wohin, string text, CancellationToken abbruch = default) =>
+        BarBuchenAsync(kasseId, tag, betragCent, wohin, text, [], abbruch);
+
+    /// <summary>Mit den Belegen, die beim Buchen gleich fotografiert wurden.</summary>
+    public async Task<(Guid BuchungId, NaechsteSchritte Schritte)> BarBuchenAsync(Guid kasseId, DateOnly tag, long betragCent, Kontierung wohin, string text, IReadOnlyList<Belegdatei> belege, CancellationToken abbruch)
     {
         ArgumentNullException.ThrowIfNull(wohin);
-        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        var bereich = await FuehrenAsync(kasseId, abbruch);
+        if (!bereich.Fuehren)
+        {
+            wohin = wohin with { EinheitId = wohin.EinheitId ?? await db.Q<Barkasse>().Where(k => k.Id == kasseId).Select(k => k.EinheitId).SingleAsync(abbruch) };
+            if (!bereich.Fuehrt(wohin.EinheitId))
+            {
+                throw new FachlicherFehler("KOSTENSTELLE_FREMD", "Bitte auf die eigene Abteilung oder eine ihrer Gruppen buchen.", "Kassenwart/in");
+            }
+        }
+
         var t = Pflicht(text, "Bitte kurz angeben, wofür.");
         if (betragCent == 0 || tag > Heute)
         {
@@ -362,27 +463,132 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         await Jahresschluss.SicherstellenAsync(db, tag, abbruch);
         await Kassenbuch.PruefenAsync(db, kasseId, tag, betragCent, Heute, abbruch);
-        var b = await BuchenAsync(tag, betragCent, t, wohin, null, kasseId, null, db.NeuerVorgang("Bar gebucht", ausfuehrung, zeit), abbruch);
+        var vorgang = db.NeuerVorgang("Bar gebucht", ausfuehrung, zeit);
+        var b = await BuchenAsync(tag, betragCent, t, wohin, null, kasseId, null, vorgang, abbruch);
+        BelegeAnhaengen(b.Id, belege, vorgang);
         await db.SaveChangesAsync(abbruch);
         if (transaktion is not null)
         {
             await transaktion.CommitAsync(abbruch);
         }
 
-        return (b.Id, Gebucht(b));
+        return (b.Id, Gebucht(b, belege.Count, kasseId));
     }
 
     public async Task<Kassenansicht> KasseAsync(Guid id, CancellationToken abbruch = default)
     {
-        await LesenAsync(abbruch);
-        var kasse = (await KassenzeilenAsync(id, abbruch)).FirstOrDefault() ?? throw KasseFehlt();
+        var bereich = await BereichAsync(abbruch);
+        var kasse = (await KassenzeilenAsync(id, abbruch)).FirstOrDefault(k => bereich.Sieht(k.EinheitId)) ?? throw KasseFehlt();
         var buch = await BuchAsync(id, abbruch);
         var stuerze = await db.Q<Kassensturz>().Where(s => s.BarkasseId == id).OrderByDescending(s => s.Id)
             .Select(s => new { s.Tag, s.SollCent, Wer = s.Vorgang.HandelndePersonId, Ist = db.Q<Kassenzaehlung>().Where(z => z.KassensturzId == s.Id).Sum(z => (long)z.StueckCent * z.Anzahl) })
             .ToListAsync(abbruch);
-        var namen = await Zahlerregel.NamenAsync(db, Heute, stuerze.Select(s => s.Wer).OfType<Guid>().ToList(), abbruch);
-        return new(kasse, buch, stuerze.Select(s => new Sturzzeile(s.Tag, s.SollCent, s.Ist, s.Wer is { } w ? namen[w] : null)).ToList());
+        var ich = ausfuehrung.PersonId;
+        var darf = bereich.Fuehrt(kasse.EinheitId);
+        var andere = darf ? (await Kassenrechte.FuehrendeAsync(db, kasse.EinheitId, Heute, abbruch)).Where(p => p != ich).ToList() : [];
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. stuerze.Select(s => s.Wer).OfType<Guid>(), .. andere], abbruch);
+        return new(kasse, buch, stuerze.Select(s => new Sturzzeile(s.Tag, s.SollCent, s.Ist, s.Wer is { } w ? namen[w] : null)).ToList(), await UebergabenAsync(id, abbruch), darf,
+            [.. andere.Select(p => new Zahlerwahl(p, namen[p])).OrderBy(p => p.Name, StringComparer.CurrentCulture)]);
     }
+
+    // ---- Übergabe ----
+
+    private async Task<IReadOnlyList<Uebergabezeile>> UebergabenAsync(Guid kasse, CancellationToken abbruch)
+    {
+        var liste = await (from u in db.Q<Kassenuebergabe>()
+                           join s in db.Q<Kassensturz>() on u.KassensturzId equals s.Id
+                           where s.BarkasseId == kasse
+                           orderby u.Id descending
+                           select new
+                           {
+                               u.Id, s.Tag, s.SollCent, u.AnPersonId, Von = s.Vorgang.HandelndePersonId, Bestaetigt = (DateTimeOffset?)u.BestaetigtDurch!.Zeitpunkt, u.BeendetDurchId, Grund = u.BeendetDurch!.Grund,
+                               Ist = db.Q<Kassenzaehlung>().Where(z => z.KassensturzId == s.Id).Sum(z => (long)z.StueckCent * z.Anzahl),
+                           }).ToListAsync(abbruch);
+        var namen = await Personenverbleib.LetzteNamenAsync(db, [.. liste.Select(u => u.AnPersonId), .. liste.Select(u => u.Von).OfType<Guid>()], abbruch);
+        return [.. liste.Select(u => new Uebergabezeile(u.Id, u.Tag, u.Von is { } v ? namen[v] : null, namen[u.AnPersonId], u.Ist, u.SollCent,
+            u.Bestaetigt is { } b ? DateOnly.FromDateTime(Vereinszeit.Lokal(b)) : null, u.BeendetDurchId is not null, u.Grund, u.AnPersonId == ausfuehrung.PersonId))];
+    }
+
+    /// <summary>Zählen und übergeben: Die übernehmende Person bestätigt den gezählten Betrag mit ihrem eigenen Konto, bis dahin ist die Kasse gesperrt.</summary>
+    public async Task<NaechsteSchritte> UebergebenAsync(Guid kasseId, IReadOnlyDictionary<int, int> stuecke, Guid anPersonId, CancellationToken abbruch = default)
+    {
+        await FuehrenAsync(kasseId, abbruch);
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        var vorgang = db.NeuerVorgang("Barkasse übergeben", ausfuehrung, zeit);
+        var (sturz, ist) = await SturzAsync(kasseId, stuecke, vorgang, abbruch);
+        var einheit = await db.Q<Barkasse>().Where(k => k.Id == kasseId).Select(k => k.EinheitId).SingleAsync(abbruch);
+        if (anPersonId == ausfuehrung.PersonId || !(await Kassenrechte.FuehrendeAsync(db, einheit, Heute, abbruch)).Contains(anPersonId))
+        {
+            throw new FachlicherFehler("KEINE_KASSENFUEHRUNG", "Übernehmen kann nur eine andere Person, die diese Kasse führen darf. Das Amt „Kassenführung“ trägt der Vorstand im Organigramm ein.", "Vorstand",
+                new("Organigramm", "mitglieder/gruppen"));
+        }
+
+        if ((await UebergabenAsync(kasseId, abbruch)).Any(u => u.Offen))
+        {
+            throw new FachlicherFehler("KASSE_UEBERGABE", "Für diese Kasse wartet schon eine Übergabe auf die Bestätigung.");
+        }
+
+        var uebergabe = new Kassenuebergabe { KassensturzId = sturz.Id, AnPersonId = anPersonId };
+        uebergabe.AngelegtVon(vorgang);
+        db.Add(uebergabe);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        var name = (await Personenverbleib.LetzteNamenAsync(db, [anPersonId], abbruch))[anPersonId];
+        return NaechsteSchritte.Mit($"Gezählt: {Geld.Text(ist)}{(ist == sturz.SollCent ? "" : $", erwartet {Geld.Text(sturz.SollCent)}")}. {name} sieht die Übergabe unter „Heute“ und bestätigt sie. Bis dahin ist die Kasse gesperrt.");
+    }
+
+    public async Task<NaechsteSchritte> UebernahmeBestaetigenAsync(Guid uebergabeId, CancellationToken abbruch = default)
+    {
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        var (u, kasse) = await OffeneUebergabeAsync(uebergabeId, abbruch);
+        if (u.AnPersonId != ausfuehrung.PersonId)
+        {
+            throw new FachlicherFehler("NICHT_UEBERNEHMEND", "Die Übernahme bestätigt nur, wer die Kasse übernimmt.");
+        }
+
+        await FuehrenAsync(kasse.Id, abbruch);
+        u.BestaetigtDurch = db.NeuerVorgang("Barkasse übernommen", ausfuehrung, zeit);
+        u.BestaetigtDurchId = u.BestaetigtDurch.Id;
+        u.GeaendertVon(u.BestaetigtDurch);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"Sie haben die Kasse „{kasse.Name}“ übernommen.", new Folgeschritt("Kasse ansehen", $"/finanzen/kasse?kasse={kasse.Id}", true));
+    }
+
+    /// <summary>Ablehnen (übernehmende Person) oder zurücknehmen (wer übergeben hat, oder die Kasse des Vereins).</summary>
+    public async Task<NaechsteSchritte> UebergabeBeendenAsync(Guid uebergabeId, string grund, CancellationToken abbruch = default)
+    {
+        var g = Pflicht(grund, "Bitte kurz angeben, warum.");
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        var (u, kasse) = await OffeneUebergabeAsync(uebergabeId, abbruch);
+        if (u.AnPersonId != ausfuehrung.PersonId)
+        {
+            await FuehrenAsync(kasse.Id, abbruch);
+        }
+
+        u.BeendetVon(db.NeuerVorgang(u.AnPersonId == ausfuehrung.PersonId ? "Übernahme der Barkasse abgelehnt" : "Übergabe der Barkasse zurückgenommen", ausfuehrung, zeit, g));
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit($"Die Übergabe ist beendet, in „{kasse.Name}“ lässt sich wieder buchen.");
+    }
+
+    private async Task<(Kassenuebergabe Uebergabe, Barkasse Kasse)> OffeneUebergabeAsync(Guid id, CancellationToken abbruch)
+    {
+        var u = await db.Q<Kassenuebergabe>().FirstOrDefaultAsync(x => x.Id == id && x.BestaetigtDurchId == null && x.BeendetDurchId == null, abbruch)
+            ?? throw new FachlicherFehler("UEBERGABE_ERLEDIGT", "Diese Übergabe ist schon bestätigt oder beendet.");
+        return (u, await db.Q<Barkasse>().AsNoTracking().SingleAsync(k => db.Q<Kassensturz>().Any(s => s.Id == u.KassensturzId && s.BarkasseId == k.Id), abbruch));
+    }
+
+    /// <summary>Für „Heute“: Übergaben, die ich bestätigen soll.</summary>
+    internal static async Task<IReadOnlyList<ZuTun>> ZuTunAsync(Datenbank db, Guid ich, CancellationToken abbruch) =>
+        [.. (await (from u in db.Q<Kassenuebergabe>()
+                    join s in db.Q<Kassensturz>() on u.KassensturzId equals s.Id
+                    join k in db.Q<Barkasse>() on s.BarkasseId equals k.Id
+                    where u.AnPersonId == ich && u.BestaetigtDurchId == null && u.BeendetDurchId == null
+                    select new { k.Id, k.Name }).ToListAsync(abbruch)).Select(k => new ZuTun($"Übernahme der Kasse „{k.Name}“ bestätigen", $"finanzen/kasse?kasse={k.Id}"))];
 
     /// <summary>Kassenbuch einer Barkasse seit ihrem Beginn. Ohne eigene Prüfung des Rechts, auch für die Kassenprüfung.</summary>
     internal async Task<IReadOnlyList<Kassenbuchzeile>> BuchAsync(Guid id, CancellationToken abbruch)
@@ -400,7 +606,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             var text = buchungen.TryGetValue(b.Id, out var z)
                 ? $"B{z.Nummer} {z.Wofuer}" + (z.Sphaere is null || z.Text.Length == 0 ? "" : $": {z.Text}") + (z.StornoZu is { } s ? $" (Storno zu B{s})" : "")
                 : zahlungen[b.Id];
-            return new Kassenbuchzeile(i + 1, b.Tag, text, b.BetragCent, bestand);
+            return new Kassenbuchzeile(i + 1, b.Tag, text, b.BetragCent, bestand, z);
         }).ToList();
     }
 
@@ -410,7 +616,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <param name="abbruch">Abbruch.</param>
     public async Task<(long DifferenzCent, NaechsteSchritte Schritte)> KassensturzAsync(Guid kasseId, IReadOnlyDictionary<int, int> stuecke, CancellationToken abbruch = default)
     {
-        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        await FuehrenAsync(kasseId, abbruch);
         var (soll, ist) = await ZaehlenAsync(kasseId, stuecke, abbruch);
         return (ist - soll, NaechsteSchritte.Mit(ist == soll ? $"Die Kasse stimmt: {Geld.Text(ist)}."
                 : $"Gezählt {Geld.Text(ist)}, erwartet {Geld.Text(soll)}. Es {(ist > soll ? "sind" : "fehlen")} {Geld.Text(Math.Abs(ist - soll))}{(ist > soll ? " zu viel" : "")}. Bitte klären; bleibt es dabei, unter „Kassendifferenz“ buchen.",
@@ -420,14 +626,23 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <summary>Kassensturz; die Rechte prüft der rufende Dienst (Kasse des Vereins oder Abendkasse).</summary>
     internal async Task<(long Soll, long Ist)> ZaehlenAsync(Guid kasseId, IReadOnlyDictionary<int, int> stuecke, CancellationToken abbruch)
     {
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
+        var (sturz, ist) = await SturzAsync(kasseId, stuecke, db.NeuerVorgang("Kassensturz", ausfuehrung, zeit), abbruch);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return (sturz.SollCent, ist);
+    }
+
+    /// <summary>Unter der Sperre rufen; speichert nicht.</summary>
+    private async Task<(Kassensturz Sturz, long Ist)> SturzAsync(Guid kasseId, IReadOnlyDictionary<int, int> stuecke, Vorgang vorgang, CancellationToken abbruch)
+    {
         ArgumentNullException.ThrowIfNull(stuecke);
         if (stuecke.Any(s => !Kassenzaehlung.Stuecke.Contains(s.Key) || s.Value is < 0 or > 100_000))
         {
             throw new FachlicherFehler("ZAEHLUNG_UNGUELTIG", "Eine Anzahl ist nicht möglich.");
         }
 
-        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
-        await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
         if (!await db.Q<Barkasse>().AnyAsync(k => k.Id == kasseId && k.BeendetDurchId == null, abbruch))
         {
             throw KasseFehlt();
@@ -435,12 +650,10 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
         var soll = (await Kassenbuch.BewegungenAsync(db, kasseId, abbruch)).Sum(b => b.BetragCent);
         var sturz = new Kassensturz { BarkasseId = kasseId, Tag = Heute, SollCent = soll };
-        sturz.Durch(db.NeuerVorgang("Kassensturz", ausfuehrung, zeit));
+        sturz.Durch(vorgang);
         db.Add(sturz);
         db.AddRange(stuecke.Where(s => s.Value > 0).Select(s => new Kassenzaehlung { KassensturzId = sturz.Id, StueckCent = s.Key, Anzahl = s.Value }));
-        await db.SaveChangesAsync(abbruch);
-        await transaktion.CommitAsync(abbruch);
-        return (soll, stuecke.Sum(s => (long)s.Key * s.Value));
+        return (sturz, stuecke.Sum(s => (long)s.Key * s.Value));
     }
 
     // ---- Buchungen ----
@@ -514,7 +727,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// </summary>
     public async Task<NaechsteSchritte> StornierenAsync(Guid buchungId, string grund, CancellationToken abbruch = default)
     {
-        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        var bereich = await FuehrenAsync(await KasseZuAsync(buchungId, abbruch), abbruch);
         var g = Pflicht(grund, "Ein Storno braucht einen Grund.");
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
@@ -535,6 +748,11 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var vorgang = db.NeuerVorgang("Buchung storniert", ausfuehrung, zeit, g);
         if (await db.Q<Spende>().FirstOrDefaultAsync(s => s.BuchungId == b.Id && s.BeendetDurchId == null, abbruch) is { } spende)
         {
+            if (!bereich.Fuehren)
+            {
+                throw new FachlicherFehler("SPENDE_ERFASST", "Zu dieser Buchung gibt es eine Spende. Das Storno macht deshalb die Kasse des Vereins.", "Kassenwart/in");
+            }
+
             await SpendenDienst.BeendenAsync(db, spende, vorgang, abbruch);
         }
 
@@ -641,32 +859,46 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         where x.BuchungId != null || a.BuchungId != null
         select new Belegbezug { Id = x.Id, BuchungId = (x.BuchungId ?? a.BuchungId)!.Value, Dateiname = x.Dateiname };
 
-    public async Task<NaechsteSchritte> BelegHinzufuegenAsync(Guid buchungId, string dateiname, byte[] inhalt, CancellationToken abbruch = default)
+    public Task<NaechsteSchritte> BelegHinzufuegenAsync(Guid buchungId, string dateiname, byte[] inhalt, CancellationToken abbruch = default) =>
+        BelegeHinzufuegenAsync(buchungId, [new(dateiname, inhalt)], abbruch);
+
+    public async Task<NaechsteSchritte> BelegeHinzufuegenAsync(Guid buchungId, IReadOnlyList<Belegdatei> belege, CancellationToken abbruch = default)
     {
-        ArgumentNullException.ThrowIfNull(inhalt);
-        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
-        if (inhalt.Length > Buchungsbeleg.HoechstensBytes)
+        ArgumentNullException.ThrowIfNull(belege);
+        if (belege.Count == 0)
         {
-            throw new FachlicherFehler("DATEI_ZU_GROSS", $"Ein Beleg darf höchstens {Buchungsbeleg.HoechstensBytes / 1024 / 1024} MB groß sein.");
+            throw new FachlicherFehler("ANGABE_FEHLT", "Bitte einen Beleg wählen.");
         }
 
-        var format = Dateiformate.Erkennen(inhalt) ?? throw new FachlicherFehler("FORMAT_UNBEKANNT", "Ein Beleg muss ein PDF oder ein Bild (JPEG, PNG) sein.");
+        await FuehrenAsync(await KasseZuAsync(buchungId, abbruch), abbruch);
         var nummer = await db.Q<Buchung>().Where(b => b.Id == buchungId).Select(b => (int?)b.Nummer).FirstOrDefaultAsync(abbruch) ?? throw BuchungFehlt();
-        var name = new string(Path.GetFileName(dateiname ?? "").Where(c => !char.IsControl(c) && c is not ('"' or '\\' or '/')).ToArray()).Trim();
-        var beleg = new Buchungsbeleg { BuchungId = buchungId, Dateiname = name.Length == 0 ? $"beleg-{nummer}" : name[..Math.Min(name.Length, 200)], Format = format, Inhalt = inhalt };
-        beleg.Durch(db.NeuerVorgang("Beleg abgelegt", ausfuehrung, zeit));
-        db.Add(beleg);
+        BelegeAnhaengen(buchungId, belege, db.NeuerVorgang("Beleg abgelegt", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"Der Beleg liegt bei Buchung B{nummer}.", new Folgeschritt("Buchungen", "/finanzen/buchungen", true));
     }
 
+    private void BelegeAnhaengen(Guid buchungId, IReadOnlyList<Belegdatei> dateien, Vorgang vorgang)
+    {
+        foreach (var d in Belegpruefung.Pruefen(dateien))
+        {
+            var beleg = new Buchungsbeleg { BuchungId = buchungId, Dateiname = d.Dateiname, Format = Dateiformate.Erkennen(d.Inhalt)!.Value, Inhalt = d.Inhalt };
+            beleg.Durch(vorgang);
+            db.Add(beleg);
+        }
+    }
+
     public async Task<Buchungsbeleg> BelegAsync(Guid belegId, CancellationToken abbruch = default)
     {
-        var jahr = await (from x in Belege(db)
-                          join b in db.Q<Buchung>() on x.BuchungId equals b.Id
-                          where x.Id == belegId
-                          select (int?)b.Tag.Year).FirstOrDefaultAsync(abbruch) ?? throw new FachlicherFehler("BELEG_UNBEKANNT", "Diesen Beleg gibt es nicht.");
-        await JahrLesenAsync(jahr, belegId, abbruch);
+        var buchung = await (from x in Belege(db)
+                             join b in db.Q<Buchung>() on x.BuchungId equals b.Id
+                             where x.Id == belegId
+                             select new { b.Tag.Year, Einheit = b.KontoumsatzId != null ? null : db.Q<Barkasse>().Where(k => k.Id == b.BarkasseId).Select(k => k.EinheitId).FirstOrDefault() })
+            .FirstOrDefaultAsync(abbruch) ?? throw new FachlicherFehler("BELEG_UNBEKANNT", "Diesen Beleg gibt es nicht.");
+        if (!(await Kassenrechte.BereichAsync(db, ausfuehrung, Heute, abbruch)).Fuehrt(buchung.Einheit))
+        {
+            await JahrLesenAsync(buchung.Year, belegId, abbruch);
+        }
+
         return await db.Q<Buchungsbeleg>().AsNoTracking().SingleAsync(b => b.Id == belegId, abbruch);
     }
 
@@ -698,8 +930,9 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     private static (DateOnly Von, DateOnly Bis) Jahr(int jahr) => jahr is < 2000 or > 2200
         ? throw new FachlicherFehler("JAHR_UNGUELTIG", "Dieses Jahr gibt es hier nicht.") : (new(jahr, 1, 1), new(jahr + 1, 1, 1));
 
-    private static NaechsteSchritte Gebucht(Buchung b) =>
-        NaechsteSchritte.Mit($"Gebucht als B{b.Nummer}: {Geld.Text(b.BetragCent)}.", new Folgeschritt("Beleg ablegen", "/finanzen/buchungen", true));
+    private static NaechsteSchritte Gebucht(Buchung b, int belege = 0, Guid? kasse = null) => belege > 0
+        ? NaechsteSchritte.Mit($"Gebucht als B{b.Nummer}: {Geld.Text(b.BetragCent)}, mit {(belege == 1 ? "Beleg" : $"{belege} Belegen")}.")
+        : NaechsteSchritte.Mit($"Gebucht als B{b.Nummer}: {Geld.Text(b.BetragCent)}.", new Folgeschritt("Beleg ablegen", kasse is { } k ? $"/finanzen/kasse?kasse={k}" : "/finanzen/buchungen", true));
 
     private static string Pflicht(string? text, string sonst) => string.IsNullOrWhiteSpace(text) ? throw new FachlicherFehler("ANGABE_FEHLT", sonst)
         : text.Trim() is { Length: <= 400 } t ? t : throw new FachlicherFehler("ZU_LANG", "Der Text ist zu lang (höchstens 400 Zeichen).");

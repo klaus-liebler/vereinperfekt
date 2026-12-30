@@ -15,7 +15,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-305 | Spenden und Zuwendungsbestätigungen – ausgebaut in [Modul 21](21-spenden-zuwendungsbestaetigungen-und-dank.md) | Kassenwart | Dankesbrief | 1 |
 | UC-306 | Kassenprüfung des Geschäftsjahres – ausgebaut in [Modul 22](22-kassenpruefung.md) | Kassenprüfung | Prüfbericht für die Versammlung | 1 |
 | UC-307 | Vergütung der Trainer – ausgebaut in [Modul 19](19-verguetung-und-abrechnung-fuer-trainer.md) | Kassenwart | Auszahlung anweisen | 2 |
-| UC-308 | ⏳ Kassenbuch für Barkassen (Vereinskasse, Abteilungskassen, Turnier-/Abendkasse): Ein- und Auszahlungen mit Beleg erfassen, Kassenbestand laufend, Kassensturz mit Zählprotokoll | Kassenwart / Kassenführende | Differenz klären, Tagesabschluss buchen | 1 |
+| UC-308 | ✅ Kassenbuch für Barkassen (Vereinskasse, Abteilungskassen, Turnier-/Abendkasse): Ein- und Auszahlungen mit Beleg erfassen, Kassenbestand laufend, Kassensturz mit Zählprotokoll, Übergabe mit Gegenzeichnung, eigene Kassen je Abteilung (30.12.2026) | Kassenwart / Kassenführende | Differenz klären, Tagesabschluss buchen | 1 |
 | UC-309 | Auslagenerstattung: Mitglied reicht Auslage mit Belegfoto, Zweck und Kostenstelle ein; Freigabe durch Budgetverantwortliche, Auszahlung per Überweisung oder aus der Barkasse | Mitglied | Status „erstattet“ an Einreichende melden | 1 |
 | UC-310 | ✅ Beitrag berechnet sich aus Alter, Status (z. B. berufstätig, Schüler/in, Studium, Ausbildung, Freiwilligendienst, ohne Einkommen, Rente) und genutzten Sparten; Interessent sieht den Beitrag schon im Online-Antrag (30.12.2026) | System | Nachweis für Ermäßigung anfordern | 1 |
 | UC-311 | ✅ Nutzungsabhängiger Zusatzbeitrag je besuchter Probe/Training („Dirigentenabgabe“, Hallengeld): Betrag ergibt sich aus der erfassten Anwesenheit (FA-703) und wird nach dem Quartal in einem eigenen Beitragslauf gefordert | System / Kassenwart | Abrechnung je Mitglied vor dem Einzug ankündigen | 1 |
@@ -34,7 +34,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-305 | Budget je Abteilung und Kategorie mit Ist-Vergleich ✅ (22.12.2026; je Veranstaltung siehe FA-321): Geplantes, Geflossenes, Vorgemerktes, Rest und Voraussicht, filterbar; Abteilungsleitung sieht nur ihre Kostenstelle | Soll | 2 |
 | FA-306 | DATEV-Export und Jahresabschluss-Bericht für die Versammlung | Soll | 2 |
 | FA-307 | Wirtschaftlicher Geschäftsbetrieb: Umsatzgrenze überwachen, Hinweis an Vorstand (Grenzen als Regel ⚑) | Soll | 2 |
-| FA-308 | ⏳ Kassenbuch je Barkasse: fortlaufend nummeriert, unveränderlich (Storno statt Löschen), Bestand nie negativ, Kassensturz mit Stückelung, Übergabe zwischen Kassenführenden mit Gegenzeichnung, Übernahme in die Buchhaltung mit Sphäre und Kostenstelle (GoBD ⚑) | Muss | 1 |
+| FA-308 | ✅ Kassenbuch je Barkasse: fortlaufend nummeriert, unveränderlich (Storno statt Löschen), Bestand nie negativ, Kassensturz mit Stückelung, Übergabe zwischen Kassenführenden mit Gegenzeichnung, Übernahme in die Buchhaltung mit Sphäre und Kostenstelle (GoBD ⚑) | Muss | 1 |
 | FA-309 | Auslagenerstattung ✅ (22.12.2026, Verzicht als Aufwandsspende 23.12.2026 ⚑ prüfen): Einreichung am Handy (Foto, Betrag, Zweck, Kostenstelle, Bankverbindung aus Stammdaten), Vier-Augen-Freigabe ohne Selbstfreigabe, Auszahlung als Sammelüberweisung (pain.001) oder bar mit Kassenbuchung, Beleg bleibt an der Buchung; Verzicht auf Erstattung als Aufwandsspende möglich (Modul 21) | Muss | 1 |
 | FA-310 | Beitragsregelwerk aus drei Bausteinen: Grundbeitrag nach Altersstufe (Stichtag aus Beitragsordnung, z. B. 1.1. oder Geburtstag), Statusermäßigung mit Nachweis und Ablaufdatum (Wiedervorlage, ohne Nachweis zurück auf Normalbeitrag nach Ankündigung), Spartenbeiträge je genutzter Sparte (auch mehrere, mit Höchstbetrag); dazu Familienhöchstbetrag und Härtefall. Alle Sätze bitemporal mit Gültigkeit; Wechsel durch Geburtstag, Statusende oder Spartenwechsel wirken automatisch zum nächsten Abrechnungszeitraum und werden angekündigt. Beitragsrechner im Online-Antrag und in der App; Grund der Ermäßigung sieht nur die Kasse (Q-26) | Muss | 1 |
 | FA-311 | ✅ (23.12.2026) Anwesenheitsabhängige Beiträge: Satz je Termin und Gruppe/Ensemble (bitemporal), Höchstbetrag je Monat/Jahr, Befreiungen (z. B. Jugend, Inklusion, Ehrenamt, Härtefall, diskret nach Q-26); Grundlage nur die von der Leitung bestätigte Anwesenheit, Korrekturen nachträglich mit Grund; Einzelaufstellung für das Mitglied in der App; die Einnahme zählt zur Kostenstelle der Gruppe (z. B. Dirigentenhonorar, Modul 19) | Muss | 1 |
@@ -207,8 +207,14 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Barkasse** (`/finanzen/kasse`): Bestand und Nummern werden aus Buchungen und bar gezahlten Beiträgen gerechnet. Das Kassenbuch läuft nur vorwärts, frühere
   Tage lassen sich nicht einfügen; der Bestand wird nie negativ. Bargeld vom oder aufs Konto wird beim Kontoauszug umgebucht und zählt nicht als Einnahme.
 - **Kassensturz:** gezählt wird je Schein und Münze. Eine Differenz wird genannt, aber nicht von selbst gebucht.
+- **Kassen der Abteilungen** (30.12.2026): Eine Barkasse gehört dem Verein oder einer Abteilung bzw. Gruppe. Das Amt „Kassenführung der Abteilung“ (Organigramm, zweiter Faktor)
+  führt nur die Kassen der eigenen Einheit und der Einheiten darunter: buchen, zählen, übergeben, stornieren, Belege. Gebucht wird nur auf die eigene Abteilung. Andere Finanzen,
+  Beiträge und das Anlegen von Kassen bleiben bei der Kasse des Vereins, ebenso das Storno einer Buchung, zu der eine Spende erfasst ist.
+- **Übergabe mit Gegenzeichnung:** Die abgebende Person zählt und wählt, wer übernimmt; wählbar ist nur, wer die Kasse führen darf. Die andere Person sieht die Übergabe unter „Heute“
+  und bestätigt sie mit ihrem eigenen Zugang oder lehnt mit Grund ab. Bis dahin ist die Kasse für Buchungen und Barzahlungen gesperrt. Die Seite nennt, wer die Kasse zuletzt übernommen hat.
+- **Beleg beim Buchen:** In der Barkasse und beim Kontoauszug lässt sich der Beleg gleich fotografieren oder auswählen; Buchung und Beleg entstehen zusammen. Aus Fotos wird der Aufnahmeort entfernt.
 - **Einnahmen und Ausgaben** (`/finanzen/jahr`): Kalenderjahr ⚑, nach dem Tag des Geldflusses, je Sphäre und Kategorie; dazu, was noch offen ist.
-- Buchen darf nur die Kasse; Vorstand, Geschäftsführung und Kassenprüfung lesen mit. Der Jahresabschluss (FA-2204) kommt mit Modul 22.
+- Buchen darf nur die Kasse, in ihren Barkassen auch die Kassenführung der Abteilung; Vorstand, Geschäftsführung und Kassenprüfung lesen mit. Der Jahresabschluss (FA-2204) kommt mit Modul 22.
 
 ## Online-Mandat (entschieden 20.12.2026, noch nicht gebaut)
 

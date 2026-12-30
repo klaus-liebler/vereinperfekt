@@ -1,0 +1,15 @@
+@using VereinPerfekt.Domain.Finanzen
+
+@* Geld nach Scheinen und Münzen zählen. *@
+<div class="spalten">
+    @foreach (var s in Kassenzaehlung.Stuecke)
+    {
+        <label @key="s">@(s >= 100 ? $"{s / 100} €" : $"{s} ct") <input type="number" min="0" max="100000" inputmode="numeric" value="@(Stuecke.TryGetValue(s, out var n) ? n : null)" @onchange="e => Stuecke[s] = int.TryParse(e.Value as string, out var x) ? x : 0" /></label>
+    }
+</div>
+<p role="status">Gezählt: <strong>@Geld.Text(Stuecke.Sum(s => (long)s.Key * s.Value))</strong></p>
+
+@code {
+    /// <summary>Anzahl je Schein oder Münze (Wert in Cent); wird hier gefüllt.</summary>
+    [Parameter, EditorRequired] public Dictionary<int, int> Stuecke { get; set; } = default!;
+}

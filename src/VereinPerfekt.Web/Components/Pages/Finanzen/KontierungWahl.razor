@@ -20,7 +20,7 @@
 <label>
     Abteilung
     <select value="@einheit" @onchange="EinheitAsync">
-        <option value="">ganzer Verein</option>
+        <option value="">@Ohne</option>
         @foreach (var k in Kostenstellen)
         {
             <option value="@k.EinheitId">@k.Name</option>
@@ -39,6 +39,9 @@
     [Parameter] public Kontierung? Wert { get; set; }
 
     [Parameter] public EventCallback<Kontierung?> WertChanged { get; set; }
+
+    /// <summary>Was ohne Angabe gilt.</summary>
+    [Parameter] public string Ohne { get; set; } = "ganzer Verein";
 
     private Guid? einheit, veranstaltung;
 

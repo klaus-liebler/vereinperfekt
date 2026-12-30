@@ -85,6 +85,7 @@ public static partial class Demodaten
         var petra = d.Person("Petra", "Lohmann", new(1972, 2, 8), Geschlecht.Weiblich, new(2001, 1, 1));
         d.Mitglied(petra, new(2001, 1, 1), Mitgliedsstatus.Aktiv, verein, inklusion);
         d.Funktion(petra, inklusion, Rolle.Abteilungsleitung, new(2019, 1, 1));
+        d.Funktion(petra, inklusion, Rolle.Kassenfuehrung, new(2021, 1, 1));
         d.Funktion(petra, verein, Rolle.Inklusionsbeauftragte, new(2020, 5, 1));
 
         // Namensänderung ab Datum (Heirat) für die Datenhistorie: Lena Schulte heißt seit 15.06.2024 Kemper
@@ -160,7 +161,7 @@ public static partial class Demodaten
         d.Zahler(anna, jonas);
         // Veröffentlichte Beispielnummern, keine echten Konten
         d.Vereinskonto(verein, "SC26 Greven e. V.", "DE89370400440532013000", "DE98ZZZ09999999999");
-        d.Buchhaltung(verein);
+        d.Buchhaltung(verein, inklusion);
         d.Mandat(jonas, "VP-00001", "Jonas Brinkmann", "DE02120300000000202051");
         d.Mandat(ute, "VP-00002", "Ute Hoffmann", "DE02500105170137075030");
 
@@ -792,7 +793,7 @@ public static partial class Demodaten
         var k = Neu(new Kartenverkauf
         {
             VeranstaltungId = v.Id, Bezeichnung = "Frühjahrskonzert mit dem Musikverein Auental", Beginn = new(19, 30), Einlass = new(18, 45), SaalplanId = plan.Id, VerkaufAb = Zeitpunkt(tag.AddDays(-20)),
-            VerkaufBis = Zeitpunkt(tag.AddDays(12)), Reservierung = true, AbholungMinuten = Kartenregeln.AbholungVorgabe, BarkasseId = db.Set<Barkasse>().Local.Single().Id,
+            VerkaufBis = Zeitpunkt(tag.AddDays(12)), Reservierung = true, AbholungMinuten = Kartenregeln.AbholungVorgabe, BarkasseId = db.Set<Barkasse>().Local.Single(k => k.EinheitId == null).Id,
             BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(x => x.Name == "Eintritte").Id,
             Text = "Filmmusik und Märsche, rund zwei Stunden mit Pause. In der Pause verkauft die Jugend Brezeln und Getränke.",
         }, anlage);
@@ -922,7 +923,7 @@ public static partial class Demodaten
             Bezeichnung = "Zwei neue Tischtennisplatten", Kennwort = "platten", ZielCent = 180000, Ab = tag.AddDays(-45), Bis = tag.AddDays(60),
             Text = "Unsere Platten sind 20 Jahre alt und wackeln. Mit zwei neuen, unterfahrbaren Platten können auch Menschen im Rollstuhl mitspielen.",
         }, V(db, "Spendenaktion begonnen", Zeitpunkt(tag.AddDays(-45)), ute)));
-        var kasse = db.Set<Barkasse>().Local.Single().Id;
+        var kasse = db.Set<Barkasse>().Local.Single(k => k.EinheitId == null).Id;
         var letztes = db.Set<Veranstaltung>().Local.Single(x => x.Id == db.Set<Veranstaltung>().Local.Single(f => f.Name == "Sommerfest").VorbildveranstaltungId);
         foreach (var (kategorie, cent, text, i) in new[] { ("Speisen und Getränke", 118650, "Einnahmen am Grill und Kuchenstand", 1), ("Wareneinkauf", -48720, "Grillgut und Getränke", 2) })
         {
@@ -941,6 +942,15 @@ public static partial class Demodaten
             {
                 db.Add(Neu(new Spende { BuchungId = buchung.Id, OrganisationId = o, NennungErlaubt = i == 3 }, vorgang));
             }
+        }
+
+        var abteilungskasse = db.Set<Barkasse>().Local.Single(k => k.EinheitId != null);
+        var fuehrung = db.Set<Funktion>().Local.Single(f => f.Rolle == Rolle.Kassenfuehrung).PersonId;
+        foreach (var (kategorie, cent, text, vorTagen, i) in new[] { ("Speisen und Getränke", 8450, "Kuchenverkauf beim Spieletag", 21, 6), ("Wareneinkauf", -1890, "Kaffee und Becher", 20, 7) })
+        {
+            var buchung = new Buchung { Nummer = i, Tag = tag.AddDays(-vorTagen), BetragCent = cent, Text = text, BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == kategorie).Id, EinheitId = abteilungskasse.EinheitId, BarkasseId = abteilungskasse.Id };
+            buchung.Durch(V(db, "Bar gebucht", Zeitpunkt(tag.AddDays(-vorTagen)), fuehrung));
+            db.Add(buchung);
         }
 
         var stadt = Neu(new Organisation { Name = "Stadt Auental", Ort = "Auental" }, v);
@@ -1238,7 +1248,7 @@ public static partial class Demodaten
         {
             EinheitId = verein, Offen = true, Abholung = "dienstags 18 bis 19 Uhr in der Geschäftsstelle, Am Sportpark 26",
             Text = "Sie können Ihre Bestellung 14 Tage lang nach der Abholung ohne Angabe von Gründen widerrufen. Bringen Sie die Ware ungetragen zurück, dann bekommen Sie Ihr Geld wieder. Bedruckte Trikots sind für Sie angefertigt und lassen sich nicht zurückgeben.",
-            BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == "Fanartikel und Vereinskleidung").Id, BarkasseId = db.Set<Barkasse>().Local.Single().Id,
+            BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == "Fanartikel und Vereinskleidung").Id, BarkasseId = db.Set<Barkasse>().Local.Single(k => k.EinheitId == null).Id,
         }, tag.AddDays(-30), null, anlage));
         (Artikel Artikel, Dictionary<string, (Artikelvariante Variante, Artikelpreis Preis, Artikelpreis Mitglied)> Varianten) Neuer(Artikel a, string bild, string alternativ, int cent, int mitglied, int bestand, params string[] namen)
         {
@@ -1660,12 +1670,15 @@ public static partial class Demodaten
         public void Ermaessigung(Guid person, Ermaessigungsart art, DateOnly von, DateOnly bis) =>
             db.Add(Zeitachse.Erfassen(new Ermaessigung { PersonId = person, Art = art }, von, bis, start));
 
-        public void Buchhaltung(Guid verein)
+        public void Buchhaltung(Guid verein, Guid abteilung)
         {
             Application.Finanzen.BuchhaltungsDienst.Vorrat(db, start);
             var kasse = new Barkasse { Name = "Vereinskasse" };
             kasse.AngelegtVon(start);
             db.Add(kasse);
+            var abteilungskasse = new Barkasse { Name = "Kasse Inklusionssport", EinheitId = abteilung };
+            abteilungskasse.AngelegtVon(start);
+            db.Add(abteilungskasse);
             // Erfundener Bescheid, erfundene Steuernummer
             db.Add(Zeitachse.Erfassen(new Gemeinnuetzigkeit
             {

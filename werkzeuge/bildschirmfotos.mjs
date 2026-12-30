@@ -401,6 +401,13 @@ const szenen = {
     await geh(pc, 'finanzen/cockpit'); await foto(pc, 'finanzcockpit'); await geh(pc, 'finanzen/plan'); await foto(pc, 'jahresplan'); await geh(pc, 'finanzen/bewegungen?art=vorgemerkt'); await foto(pc, 'vormerkungen');
     const p = await seite('petra.lohmann'); await geh(p, 'finanzen/cockpit'); await foto(p, 'finanzcockpit-abteilung-handy');
     const b = await seite('bernd.albers'); await geh(b, 'finanzen/kasse'); await foto(b, 'barkasse-handy');
+    const pl = await seite('petra.lohmann'); await geh(pl, 'finanzen/kasse');
+    await knopf(pl, 'Einnahme oder Ausgabe'); await foto(pl, 'barkasse-buchen-handy', { fenster: true }); await pl.keyboard.press('Escape');
+    await knopf(pl, 'Übergeben'); await dialog(pl).locator('select').selectOption({ index: 1 });
+    for (const [was, n] of [['50 €', 1], ['10 €', 1], ['5 €', 1], ['50 ct', 1], ['10 ct', 1]]) await dialog(pl).getByLabel(was, { exact: true }).fill(String(n));
+    await dialog(pl).locator('button[type=submit]').click(); await ruhe(pl); await foto(pl, 'barkasse-uebergabe-wartet-handy');
+    await geh(b, ''); await b.getByRole('link', { name: /Übernahme der Kasse/ }).first().click(); await ruhe(b, 1500); await foto(b, 'barkasse-uebernehmen-handy');
+    await knopf(b, /Kasse übernehmen/); await foto(b, 'barkasse-uebernommen-handy');
     const u = await seite('ute.hoffmann'); await geh(u, 'finanzen/pruefung'); await menue(u, /^Aktionen für \d{4}$/, /eröffnen$/); await ruhe(u); await foto(u, 'kassenpruefung-uebersicht-handy');
     await geh(u, 'mitglieder/gruppen'); await geh(u, 'verwaltung/vereinsprofil'); await knopf(u, 'Anschrift ändern'); await foto(u, 'vereinsprofil-anschrift-handy', { fenster: true });
     const g = await seite('guenter.bussmann'); await geh(g, 'finanzen/pruefung'); await g.locator('main a[href*="finanzen/pruefung/"]').first().click(); await ruhe(g, 1500); await foto(g, 'kassenpruefung-pruefen-handy');

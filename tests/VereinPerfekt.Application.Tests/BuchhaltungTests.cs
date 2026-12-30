@@ -59,8 +59,8 @@ public class BuchhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await buch.KasseAnlegenAsync("Festkasse", A);
         await buch.KasseAnlegenAsync("Thekenkasse", A);
         var kasse = (await buch.KassenAsync(A)).Single(k => k.Name == "Festkasse").Id;
-        (await GrundcodeAsync(() => buch.KasseUmbenennenAsync(kasse, "Thekenkasse", A))).ShouldBe("KASSE_VORHANDEN");
-        await buch.KasseUmbenennenAsync(kasse, "Sommerfestkasse", A);
+        (await GrundcodeAsync(() => buch.KasseAendernAsync(kasse, "Thekenkasse", null, A))).ShouldBe("KASSE_VORHANDEN");
+        await buch.KasseAendernAsync(kasse, "Sommerfestkasse", null, A);
         (await buch.KasseAsync(kasse, A)).Kasse.Name.ShouldBe("Sommerfestkasse");
     }
 
@@ -127,8 +127,8 @@ public class BuchhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var zeilen = await vorstand.BuchungenAsync(2035, A);
         var hallenmiete = zeilen.Single(z => z.Wofuer == "Hallen- und Raummiete");
         (hallenmiete.Kostenstelle, hallenmiete.Text, hallenmiete.Ort).ShouldBe(("Tischtennis", "Stadt: Miete Halle", "Konto"));
-        (await GrundcodeAsync(() => buch.BelegHinzufuegenAsync(hallenmiete.Id, "x.pdf", "kein PDF"u8.ToArray(), A))).ShouldBe("FORMAT_UNBEKANNT");
-        (await GrundcodeAsync(() => vorstand.BelegHinzufuegenAsync(hallenmiete.Id, "x.pdf", Pdf, A))).ShouldBe("NICHT_KASSENWART");
+        (await GrundcodeAsync(() => buch.BelegeHinzufuegenAsync(hallenmiete.Id, [new("x.pdf", "kein PDF"u8.ToArray())], A))).ShouldBe("BELEG_UNLESBAR");
+        (await GrundcodeAsync(() => vorstand.BelegeHinzufuegenAsync(hallenmiete.Id, [new("x.pdf", Pdf)], A))).ShouldBe("NICHT_KASSENWART");
         await buch.BelegHinzufuegenAsync(hallenmiete.Id, "../rech\"nung.pdf", Pdf, A);
         var beleg = (await vorstand.BuchungenAsync(2035, A)).Single(z => z.Id == hallenmiete.Id).Belege.Single();
         beleg.Dateiname.ShouldBe("rechnung.pdf");
@@ -152,5 +152,95 @@ public class BuchhaltungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await GrundcodeAsync(() => buch.BarBuchenAsync(kasse, new(2035, 5, 4), 100, new(tombola), "Los", A))).ShouldBe("KATEGORIE_UNBEKANNT");
         var (fremd, _) = await DiensteAsync(db, "lena.kemper");
         (await GrundcodeAsync(() => fremd.JahrAsync(2035, A))).ShouldBe("KEINE_KASSE");
+    }
+
+    [Fact]
+    public async Task Abteilungskasse_sieht_und_fuehrt_nur_die_eigene()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (verein, _) = await DiensteAsync(db, "bernd.albers");
+        var (petra, _) = await DiensteAsync(db, "petra.lohmann");
+        var (lena, _) = await DiensteAsync(db, "lena.kemper");
+        (await GrundcodeAsync(() => lena.KassenAsync(A))).ShouldBe("KEINE_KASSE");
+        await verein.KasseAnlegenAsync("Fremdkasse", A);
+        var fremd = (await verein.KassenAsync(A)).Single(k => k.Name == "Fremdkasse");
+        var abteilung = (await petra.KassenAsync(A))[0].EinheitId;
+        await verein.KasseAnlegenAsync("Inklusionskasse", abteilung, A);
+        (await petra.KassenAsync(A)).ShouldAllBe(x => x.EinheitId == abteilung);
+        var eigene = (await petra.KassenAsync(A)).Single(x => x.Name == "Inklusionskasse");
+        eigene.Einheit.ShouldBe("Inklusionssport");
+        (await petra.KasseAsync(eigene.Id, A)).DarfFuehren.ShouldBeTrue();
+        (await GrundcodeAsync(() => petra.KasseAsync(fremd.Id, A))).ShouldBe("KASSE_UNBEKANNT");
+        foreach (var verboten in new Func<Task>[]
+                 {
+                     () => petra.JahrAsync(2035, A), () => petra.BuchungenAsync(2035, A),
+                 })
+        {
+            (await GrundcodeAsync(verboten)).ShouldBe("KEINE_KASSE");
+        }
+
+        var k = (await petra.KategorienAsync(false, A)).Single(x => x.Name == "Wareneinkauf").Id;
+        var kostenstellen = await petra.KostenstellenAsync(A);
+        kostenstellen.ShouldContain(x => x.EinheitId == eigene.EinheitId);
+        kostenstellen.ShouldNotContain(x => x.Name == "Tischtennis");
+        var tischtennis = (await verein.KostenstellenAsync(A)).Single(x => x.Name == "Tischtennis").EinheitId;
+        (await GrundcodeAsync(() => petra.BarBuchenAsync(fremd.Id, new(2034, 5, 2), 100, new(k), "x", A))).ShouldBe("NICHT_KASSENWART");
+        (await GrundcodeAsync(() => petra.BarBuchenAsync(eigene.Id, new(2034, 5, 2), 100, new(k, tischtennis), "x", A))).ShouldBe("KOSTENSTELLE_FREMD");
+        (await GrundcodeAsync(() => petra.KasseAnlegenAsync("Neue", eigene.EinheitId, A))).ShouldBe("NICHT_KASSENWART");
+        (await GrundcodeAsync(() => petra.KassensturzAsync(fremd.Id, new Dictionary<int, int>(), A))).ShouldBe("NICHT_KASSENWART");
+
+        // Ohne Angabe zählt die Abteilung der Kasse; der Beleg kommt gleich mit
+        var (id, _) = await petra.BarBuchenAsync(eigene.Id, new(2034, 5, 2), 500, new(k), "Pfand", [new("bon.pdf", Pdf)], A);
+        var buchung = (await petra.KasseAsync(eigene.Id, A)).Buch[^1].Buchung!;
+        (buchung.Id, buchung.Kostenstelle, buchung.Belege.Count).ShouldBe((id, "Inklusionssport", 1));
+        (await petra.BelegAsync(buchung.Belege[0].Id, A)).Inhalt.ShouldBe(Pdf);
+        (await GrundcodeAsync(() => lena.BelegAsync(buchung.Belege[0].Id, A))).ShouldBe("KEINE_KASSE");
+        var (andere, _) = await verein.BarBuchenAsync(fremd.Id, new(2034, 5, 2), 500, new(k), "Pfand", [new("bon.pdf", Pdf)], A);
+        (await GrundcodeAsync(() => petra.StornierenAsync(andere, "x", A))).ShouldBe("NICHT_KASSENWART");
+        (await GrundcodeAsync(() => petra.BelegHinzufuegenAsync(andere, "x.pdf", Pdf, A))).ShouldBe("NICHT_KASSENWART");
+        var beleg = (await verein.KasseAsync(fremd.Id, A)).Buch[^1].Buchung!.Belege[0].Id;
+        (await GrundcodeAsync(() => petra.BelegAsync(beleg, A))).ShouldBe("KEINE_KASSE");
+        await petra.StornierenAsync(id, "doppelt", A);
+        (await petra.KasseAsync(eigene.Id, A)).Kasse.BestandCent.ShouldBe(eigene.BestandCent);
+    }
+
+    [Fact]
+    public async Task Uebergabe_sperrt_die_Kasse_bis_zur_Gegenzeichnung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (bernd, _) = await DiensteAsync(db, "bernd.albers");
+        var (petra, _) = await DiensteAsync(db, "petra.lohmann");
+        async Task<Guid> PersonAsync(string kennung) => await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+        var (berndId, petraId, lenaId) = (await PersonAsync("bernd.albers"), await PersonAsync("petra.lohmann"), await PersonAsync("lena.kemper"));
+        await bernd.KasseAnlegenAsync("Übergabekasse", (await petra.KassenAsync(A))[0].EinheitId, A);
+        var kasse = (await petra.KassenAsync(A)).Single(x => x.Name == "Übergabekasse");
+        var k = (await petra.KategorienAsync(false, A)).Single(x => x.Name == "Wareneinkauf").Id;
+        var geld = new Dictionary<int, int> { [1000] = 1 };
+        (await petra.KasseAsync(kasse.Id, A)).Uebernehmende.Select(p => p.PersonId).ShouldBe([berndId]);
+        (await GrundcodeAsync(() => petra.UebergebenAsync(kasse.Id, geld, petraId, A))).ShouldBe("KEINE_KASSENFUEHRUNG");
+        (await GrundcodeAsync(() => petra.UebergebenAsync(kasse.Id, geld, lenaId, A))).ShouldBe("KEINE_KASSENFUEHRUNG");
+
+        // Ablehnen macht wieder frei
+        await petra.UebergebenAsync(kasse.Id, geld, berndId, A);
+        (await GrundcodeAsync(() => petra.UebergebenAsync(kasse.Id, geld, berndId, A))).ShouldBe("KASSE_UEBERGABE");
+        (await GrundcodeAsync(() => petra.BarBuchenAsync(kasse.Id, new(2034, 5, 2), 100, new(k), "x", A))).ShouldBe("KASSE_UEBERGABE");
+        (await BuchhaltungsDienst.ZuTunAsync(db, berndId, A)).ShouldHaveSingleItem().Text.ShouldContain(kasse.Name);
+        var offen = (await bernd.KasseAsync(kasse.Id, A)).Offene!;
+        (offen.AnMich, offen.GezaehltCent, offen.SollCent).ShouldBe((true, 1000, kasse.BestandCent));
+        (await GrundcodeAsync(() => petra.UebernahmeBestaetigenAsync(offen.Id, A))).ShouldBe("NICHT_UEBERNEHMEND");
+        (await GrundcodeAsync(() => bernd.UebergabeBeendenAsync(offen.Id, " ", A))).ShouldBe("ANGABE_FEHLT");
+        await bernd.UebergabeBeendenAsync(offen.Id, "Betrag stimmt nicht", A);
+        await petra.BarBuchenAsync(kasse.Id, new(2034, 5, 2), 100, new(k), "x", A);
+
+        await petra.UebergebenAsync(kasse.Id, geld, berndId, A);
+        await bernd.UebernahmeBestaetigenAsync((await bernd.KasseAsync(kasse.Id, A)).Offene!.Id, A);
+        var ansicht = await petra.KasseAsync(kasse.Id, A);
+        ansicht.Offene.ShouldBeNull();
+        ansicht.Zuletzt!.An.ShouldBe("Bernd Albers");
+        ansicht.Uebergaben.Select(u => u.Beendet).ShouldBe([false, true]);
+        (await BuchhaltungsDienst.ZuTunAsync(db, berndId, A)).ShouldBeEmpty();
+        await petra.BarBuchenAsync(kasse.Id, new(2034, 5, 2), 100, new(k), "x", A);
     }
 }

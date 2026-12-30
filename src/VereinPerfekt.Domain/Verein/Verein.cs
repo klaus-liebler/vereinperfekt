@@ -75,6 +75,10 @@ public enum Rolle
     [Description("Geschäftsführung")]
     Geschaeftsfuehrung,
     Kassenwart,
+
+    /// <summary>Führt die Barkassen einer Abteilung oder Gruppe und sieht nur diese (FA-308).</summary>
+    [Description("Kassenführung der Abteilung")]
+    Kassenfuehrung,
     [Description("Kassenprüfung")]
     Kassenpruefung,
     Abteilungsleitung,

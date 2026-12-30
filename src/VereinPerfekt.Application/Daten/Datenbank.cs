@@ -259,6 +259,8 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Stichprobenposition>().HasIndex(x => new { x.StichprobeId, x.BuchungId }).IsUnique();
         builder.Entity<Domain.Finanzen.Pruefbericht>().HasIndex(b => b.KassenpruefungId).IsUnique();
         builder.Entity<Domain.Finanzen.Pruefschwelle>().ToTable(t => t.HasCheckConstraint("Pruefschwelle_Werte", "\"BarCent\" > 0 AND \"RundCent\" > 0"));
+        builder.Entity<Domain.Finanzen.Kassenuebergabe>().HasIndex(u => u.KassensturzId).IsUnique();
+        builder.Entity<Domain.Finanzen.Kassenuebergabe>().ToTable(t => t.HasCheckConstraint("Kassenuebergabe_Ausgang", "\"BestaetigtDurchId\" IS NULL OR \"BeendetDurchId\" IS NULL"));
         builder.Entity<Domain.Finanzen.Barkasse>().HasIndex(k => k.Name).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Kassenzaehlung>().HasIndex(z => new { z.KassensturzId, z.StueckCent }).IsUnique();
         builder.Entity<Domain.Finanzen.Kassenzaehlung>().ToTable(t => t.HasCheckConstraint("Kassenzaehlung_Werte", "\"Anzahl\" > 0 AND \"StueckCent\" > 0"));
@@ -596,7 +598,7 @@ public static class Fremdschluessel
     {
         ["NimmtZurueck"] = "Vorgang", ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
         ["UebergeordneterRaum"] = "Raum",
-        ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
+        ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["AnPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["Liste"] = "Abstimmungsoption", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
         ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["BetreuendePerson"] = "Person",

@@ -25,7 +25,7 @@ public static class Wahlregeln
     /// <summary>Ämter, die eine Versammlung besetzen kann: eine Abteilung nur ihre eigenen, damit niemand sich weitere Rechte wählt.</summary>
     public static IReadOnlyList<Rolle> Waehlbar(Einheitsart art) => art is Einheitsart.Verein or Einheitsart.Gremium
         ? [Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Kassenwart, Rolle.Kassenpruefung, Rolle.Jugendleitung, Rolle.Inklusionsbeauftragte, Rolle.Kinderschutzbeauftragte, Rolle.Geraetewart]
-        : [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung, Rolle.Geraetewart];
+        : [Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung, Rolle.Geraetewart, Rolle.Kassenfuehrung];
 
     public static Satzungsregelart Amtszeit(Rolle rolle) => rolle switch
     {
