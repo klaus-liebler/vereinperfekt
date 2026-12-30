@@ -47,10 +47,16 @@
                 <dt>Ausleihen, Raumreservierungen und Fotos von Mängeln löschen</dt><dd>@profil.Fristen.Ausleihen Tage danach</dd>
                 <dt>Mitgliedsanträge kürzen</dt><dd>@profil.Fristen.Antraege Tage nach der Entscheidung: abgelehnte ganz löschen, bei angenommenen Anschrift, Kontakt und Angaben zur Unterstützung</dd>
                 <dt>Ehemalige anonymisieren</dt><dd>@profil.Fristen.Ehemalige Tage nach dem Austritt, nach 30 Tagen Ankündigung; solange die Buchführung bleiben muss, nur einschränken</dd>
-                @foreach (var x in Aufbewahrungsfristen.MitAnkuendigung)
-                {
-                    <dt>@Anzeige.Text(x) löschen</dt><dd>@profil.Fristen.Tage(x) Tage @Ab(x), nach 30 Tagen Ankündigung (⚑ prüfen)</dd>
-                }
+                <dt>Nach 30 Tagen Ankündigung löschen</dt>
+                <dd>
+                    <ul>
+                        @foreach (var x in Aufbewahrungsfristen.MitAnkuendigung)
+                        {
+                            <li>@Anzeige.Text(x): @profil.Fristen.Tage(x) Tage @Ab(x)</li>
+                        }
+                    </ul>
+                    (⚑ prüfen)
+                </dd>
             </dl>
             @if (freigabe is { Erlaubt: true })
             {

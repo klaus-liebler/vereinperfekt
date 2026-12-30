@@ -295,6 +295,10 @@ const szenen = {
     const p = await seite('petra.lohmann', PC); await geh(p, 'verwaltung/protokoll'); await p.getByLabel('Zeitraum').selectOption('365'); await ruhe(p, 1500); await foto(p, 'aenderungsprotokoll-abteilung');
   },
 
+  async loeschfristen() {
+    const p = await seite('jonas.brinkmann', PC); await geh(p, 'verwaltung/datenschutz'); await p.getByRole('heading', { name: 'Geplantes Löschen' }).scrollIntoViewIfNeeded(); await ruhe(p, 800); await foto(p, 'geplantes-loeschen');
+  },
+
   async inventar() {
     const j = await seite('jonas.brinkmann'); await geh(j, 'inventar'); await foto(j, 'inventar-handy');
     await klick(j, 'main a:has-text("Ballmaschine Tischtennis")'); await foto(j, 'inventar-gegenstand-handy');

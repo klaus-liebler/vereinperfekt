@@ -67,14 +67,14 @@
     </Abschnitt>
     @* Ein Dialog für alle Zeilen: im Aktionsmenü schlösse er sich mit dem Menü *@
     <Dialogfenster Kennung="zurueckstellen" Titel="@($"{ziel?.Name} zurückstellen")" Erklaerung="Die Automatik lässt die Person bis zur Wiedervorlage in Ruhe und kündigt danach neu an.">
-        <form @onsubmit="() => AusfuehrenAsync(() => Dienst.ZurueckstellenAsync(ziel!.PersonId, wiedervorlage, grund))">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.ZurueckstellenAsync(ziel!.PersonId, wiedervorlage, grund))">
             <label>Wiedervorlage <input type="date" @bind="wiedervorlage" required /></label>
             <label>Grund <input type="text" @bind="grund" required placeholder="z. B. Ehrenmitgliedschaft wird vorbereitet" /></label>
             <button type="submit">Zurückstellen</button>
         </form>
     </Dialogfenster>
     <Dialogfenster Kennung="loeschen-zurueckstellen" Titel="Löschen zurückstellen" Erklaerung="@($"{(plan is null ? "" : Anzeige.Text(plan.Art))}: Bis zur Wiedervorlage wird nichts gelöscht, danach kündigt VereinPerfekt neu an.")">
-        <form @onsubmit="() => AusfuehrenAsync(() => Fristen.ZurueckstellenAsync(plan!.Art, wiedervorlage, grund))">
+        <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Fristen.ZurueckstellenAsync(plan!.Art, wiedervorlage, grund))">
             <label>Wiedervorlage <input type="date" @bind="wiedervorlage" required /></label>
             <label>Grund <input type="text" @bind="grund" required placeholder="z. B. Prüfung durch das Finanzamt läuft" /></label>
             <button type="submit">Zurückstellen</button>
