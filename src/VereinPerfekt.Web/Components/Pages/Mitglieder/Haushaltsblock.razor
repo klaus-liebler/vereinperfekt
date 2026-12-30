@@ -1,0 +1,253 @@
+@using VereinPerfekt.Application.Kern
+@using VereinPerfekt.Application.Personen
+@using VereinPerfekt.Domain.Personen
+@inject HaushaltDienst Dienst
+@inject FamilienDienst Familie
+@inject MitgliederDienst Mitglieder
+
+@* Wer am Stichtag zusammenlebt; Partner/in oder Kind aufnehmen, Einzugstag berichtigen (UC-212, FA-236). Daten lädt die Seite. *@
+<Abschnitt Titel="Haushalt" Kennung="haushalt" Hinweis="Wer zusammenlebt, bekommt gemeinsame Post und zählt beim Beitrag als Familie. Ein gemeinsamer Haushalt bedeutet kein Sorgerecht.">
+    <Aktionen>
+        @if (Freigabe is { Erlaubt: true })
+        {
+            <button type="button" class="knopf" aria-haspopup="dialog" data-coreperfect-oeffnet="aufnehmen" @onclick="OeffnenAsync">+ Partner/in oder Kind aufnehmen</button>
+        }
+        else { <BegruendeterButton Freigabe="Freigabe">+ Partner/in oder Kind aufnehmen</BegruendeterButton> }
+    </Aktionen>
+    <ChildContent>
+        @if (Daten is { Count: 0 }) { <p>Am @Stichtag.ToString("dd.MM.yyyy") ist kein Haushalt eingetragen.</p> }
+        @foreach (var h in Daten ?? [])
+        {
+            <h3 @key="@($"t{h.HaushaltId}")">@(h.Hauptwohnung ? "" : "Zweites Zuhause: ")@(h.Anschrift is { } a ? $"{a.Strasse}, {a.Postleitzahl} {a.Ort}" : "Anschrift unbekannt")</h3>
+            <Datentabelle @key="h.HaushaltId" Bezeichnung="Personen im Haushalt" Zeilen="h.Personen" Schluessel="x => x.PersonId" Kennung="@(h.Hauptwohnung ? "hh" : "hz")" Leer="Niemand.">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="x => x.Name" Haupt Vertraulich Context="x">@if (x.PersonId == PersonId) { @x.Name } else { <a href="personen/@x.PersonId">@x.Name</a> }</Spalte>
+                    <Spalte Titel="Alter" Wert="x => x.Alter" />
+                    <Spalte Titel="Im Haushalt" Wert="@(x => (x.Rolle == Haushaltsrolle.Kind ? "Kind" : "erwachsen") + (x.Hauptwohnung ? "" : ", zweites Zuhause"))" />
+                    <Spalte Titel="Mitglied" Wert="@(x => x.Mitglied ? "ja" : "nein")" />
+                    <Spalte Titel="Seit" Wert="x => x.Seit" />
+                    <Spalte Titel="Bis" Wert="@(x => x.Bis?.AddDays(-1))" />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="x">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {x.Name} im Haushalt")">
+                            <button type="button" aria-haspopup="dialog" data-coreperfect-oeffnet="einzug" @onclick="() => (gewaehlt, haushalt, richtig, grund) = (x, h.HaushaltId, x.Seit, null)">Einzugstag berichtigen</button>
+                        </Aktionsmenue>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+        }
+    </ChildContent>
+</Abschnitt>
+
+@if (Freigabe is { Erlaubt: true })
+{
+    <Dialogfenster Kennung="aufnehmen" Titel="@($"In die Familie von {Name} aufnehmen")" Erklaerung="Zum Beispiel nach Heirat, Zusammenzug oder Geburt. Frühere Stände bleiben erhalten, eine Mitgliedschaft ist nicht nötig.">
+        <form class="formular" @onsubmit="AufnehmenAsync" @onsubmit:preventDefault>
+            <fieldset>
+                <legend>Wer kommt dazu?</legend>
+                <label class="auswahl"><input type="radio" name="familienrolle" checked="@(rolle == Haushaltsrolle.Erwachsen)" @onchange="() => rolle = Haushaltsrolle.Erwachsen" /> Partnerin oder Partner</label>
+                <label class="auswahl"><input type="radio" name="familienrolle" checked="@(rolle == Haushaltsrolle.Kind)" @onchange="() => rolle = Haushaltsrolle.Kind" /> Kind (auch erwachsen, Stief- oder Pflegekind)</label>
+            </fieldset>
+            <Personenfeld Personen="personen" Wert="andere" WertChanged="GewaehltAsync" @bind-Vorname="vorname" @bind-Nachname="nachname" @bind-Mail="mail" @bind-Telefon="telefon" />
+            @if (andere is null)
+            {
+                <label>Geburtsdatum @(rolle == Haushaltsrolle.Kind ? "" : "(wenn bekannt)") <input type="date" required="@(rolle == Haushaltsrolle.Kind)" value="@geboren?.ToString("yyyy-MM-dd")" @onchange="Geboren" /></label>
+            }
+            @if (vielleicht is { } v)
+            {
+                <p class="hinweis" role="alert">Gibt es schon? @v.Name könnte dieselbe Person sein. <button type="button" class="leise" @onclick="() => GewaehltAsync(v.PersonId)">Diese Person nehmen</button> Wenn es jemand anders ist, bitte noch einmal auf „Trotzdem neu anlegen und aufnehmen“.</p>
+            }
+            <label>Gehört dazu ab <input type="date" required value="@ab.ToString("yyyy-MM-dd")" @onchange="AbAsync" /></label>
+            @if (hier.Count > 0)
+            {
+                <label>Wohnung <select @bind="ziel">
+                    @foreach (var z in Enum.GetValues<Haushaltsziel>()) { <option value="@z">@Anzeige.Text(z)</option> }
+                </select></label>
+                @if (hier.Count > 1 && ziel != Haushaltsziel.Neu)
+                {
+                    <label>In welchen Haushalt? <select @bind="zielhaushalt">
+                        @foreach (var h in hier) { <option value="@h.HaushaltId">@(h.Anschrift is { } a ? $"{a.Strasse}, {a.Ort}" : "Anschrift unbekannt")@(h.Hauptwohnung ? "" : " (zweites Zuhause)")</option> }
+                    </select></label>
+                }
+            }
+            @if (hier.Count == 0 || ziel != Haushaltsziel.Bestehend)
+            {
+                <fieldset>
+                    <legend>@(hier.Count == 0 ? $"{Name} hat an diesem Tag noch keinen Haushalt. Gemeinsame Anschrift" : "Neue Anschrift")</legend>
+                    @if (ziel != Haushaltsziel.MitUmzug || hier.Count == 0) { <label class="auswahl"><input type="checkbox" @bind="unbekannt" /> Anschrift noch unbekannt</label> }
+                    @if (!unbekannt || (ziel == Haushaltsziel.MitUmzug && hier.Count > 0))
+                    {
+                        <label>Straße und Hausnummer <input required maxlength="200" @bind="strasse" /></label>
+                        <label>Postleitzahl <input required maxlength="10" inputmode="numeric" @bind="plz" /></label>
+                        <label>Ort <input required maxlength="100" @bind="ort" /></label>
+                    }
+                </fieldset>
+            }
+            @if (bisher is { } b)
+            {
+                <label>Bisheriger Haushalt (@(b.Anschrift is { } a ? $"{a.Strasse}, {a.Ort}" : "Anschrift unbekannt")) <select @bind="wohnart">
+                    @foreach (var w in Enum.GetValues<Wohnart>()) { <option value="@w">lebt @Anzeige.Text(w)</option> }
+                </select></label>
+            }
+            @if (Mitziehende.Count > 0)
+            {
+                <fieldset>
+                    <legend>Wer kommt noch mit? Wer nicht angehakt ist, bleibt im bisherigen Haushalt.</legend>
+                    @foreach (var m in Mitziehende)
+                    {
+                        <label class="auswahl" @key="m.PersonId"><input type="checkbox" checked="@mit.Contains(m.PersonId)" @onchange="x => _ = x.Value is true ? mit.Add(m.PersonId) : mit.Remove(m.PersonId)" /> @m.Name@(m.Alter is { } j ? $" ({j})" : "")</label>
+                    }
+                </fieldset>
+            }
+            @if (rolle == Haushaltsrolle.Kind)
+            {
+                <label>@Name ist für das Kind <select @bind="sorge">
+                    <option value="">(nichts eintragen)</option>
+                    @foreach (var s in Enum.GetValues<Sorgeart>()) { <option value="@s">@Anzeige.Text(s)</option> }
+                </select></label>
+            }
+            else
+            {
+                <label>Neuer Nachname, falls er sich ändert <input maxlength="100" @bind="neuerNachname" autocomplete="off" /></label>
+            }
+            @if (sperre)
+            {
+                <fieldset>
+                    <legend>Trotz der eingetragenen Sperre aufnehmen</legend>
+                    <label class="auswahl"><input type="checkbox" required @bind="trotzSperre" /> Ich habe geprüft, dass das richtig ist. Die Sperre bleibt bestehen.</label>
+                    <label>Grund <input required maxlength="200" @bind="grund" /></label>
+                </fieldset>
+            }
+            <button type="submit">@(vielleicht is null ? "Aufnehmen" : "Trotzdem neu anlegen und aufnehmen")</button>
+        </form>
+    </Dialogfenster>
+
+    <Dialogfenster Kennung="einzug" Titel="@($"Einzugstag berichtigen: {gewaehlt?.Name}")" Erklaerung="Für ein falsch eingetragenes Datum. Es gilt für alle, die im selben Schritt eingetragen wurden. War der Haushalt falsch, den Vorgang im Änderungsprotokoll zurücknehmen.">
+        <form class="formular" @onsubmit="() => Aktion(() => Dienst.EinzugBerichtigenAsync(gewaehlt!.PersonId, haushalt, gewaehlt.Seit, richtig, grund ?? string.Empty))" @onsubmit:preventDefault>
+            <label>Richtig ist <input type="date" required @bind="richtig" /></label>
+            <label>Grund <input required maxlength="200" @bind="grund" placeholder="z. B. Zahlendreher" /></label>
+            <button type="submit">Berichtigen</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private IReadOnlyList<Familienwahl> personen = [];
+    private IReadOnlyList<Haushaltsansicht> hier = [];
+    private Haushaltsansicht? bisher;
+    private Haushaltsrolle rolle = Haushaltsrolle.Erwachsen;
+    private Guid? andere;
+    private Guid zielhaushalt, haushalt;
+    private string vorname = "", nachname = "", strasse = "", plz = "", ort = "";
+    private string? mail, telefon, neuerNachname, grund;
+    private DateOnly? geboren;
+    private DateOnly ab, richtig;
+    private Haushaltsziel ziel;
+    private Wohnart wohnart;
+    private Sorgeart? sorge;
+    private bool unbekannt, sperre, trotzSperre;
+    private readonly HashSet<Guid> mit = [];
+    private Haushaltsperson? gewaehlt;
+    private VereinPerfekt.Application.Versammlungen.Personenwahl? vielleicht;
+    private (string, string, DateOnly?)? gefragt;
+
+    [Parameter, EditorRequired] public Guid PersonId { get; set; }
+
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public Freigabe? Freigabe { get; set; }
+
+    [Parameter, EditorRequired] public DateOnly Stichtag { get; set; }
+
+    /// <summary>Lädt die Seite (sonst zwei Abfragen gleichzeitig auf einer Verbindung); <c>null</c> ohne Leserecht.</summary>
+    [Parameter, EditorRequired] public IReadOnlyList<Haushaltsansicht>? Daten { get; set; }
+
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task<bool>> Aktion { get; set; } = null!;
+
+    private List<Haushaltsperson> Mitziehende =>
+        [.. (bisher?.Personen ?? []).Concat(ziel == Haushaltsziel.Neu ? hier.FirstOrDefault()?.Personen ?? [] : []).Where(x => x.PersonId != andere && x.PersonId != PersonId).DistinctBy(x => x.PersonId)];
+
+    private async Task OeffnenAsync()
+    {
+        personen = [.. (await Familie.PersonenAsync()).Where(p => p.Id != PersonId)];
+        (rolle, ab, ziel, wohnart, sorge, neuerNachname, grund) = (Haushaltsrolle.Erwachsen, Dienst.Heute, Haushaltsziel.Bestehend, Wohnart.NurHier, null, null, null);
+        (andere, vorname, nachname, mail, telefon, geboren, strasse, plz, ort) = (null, "", "", null, null, null, "", "", "");
+        (unbekannt, sperre, trotzSperre, vielleicht, gefragt, bisher) = (false, false, false, null, null, null);
+        mit.Clear();
+        await HaushalteAsync();
+    }
+
+    private async Task HaushalteAsync()
+    {
+        hier = await Dienst.AnsichtAsync(PersonId, ab);
+        zielhaushalt = hier.FirstOrDefault()?.HaushaltId ?? Guid.Empty;
+        bisher = andere is { } a && await Dienst.AnsichtAsync(a, ab) is [var erster, ..] && hier.All(h => h.HaushaltId != erster.HaushaltId) ? erster : null;
+        mit.RemoveWhere(m => Mitziehende.TrueForAll(x => x.PersonId != m));
+    }
+
+    private async Task GewaehltAsync(Guid? person)
+    {
+        (andere, vielleicht, sperre, trotzSperre) = (person, null, false, false);
+        await HaushalteAsync();
+    }
+
+    private async Task AbAsync(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var tag))
+        {
+            ab = tag;
+            await HaushalteAsync();
+        }
+    }
+
+    private async Task Geboren(ChangeEventArgs e)
+    {
+        geboren = DateOnly.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var tag) ? tag : null;
+        // Ein gerade geborenes Kind gehört ab der Geburt dazu.
+        if (rolle == Haushaltsrolle.Kind && geboren is { } g && g <= Dienst.Heute && g.AddYears(1) > Dienst.Heute && ab == Dienst.Heute)
+        {
+            ab = g;
+            await HaushalteAsync();
+        }
+    }
+
+    private Task AufnehmenAsync() => Aktion(async () =>
+    {
+        if (andere is null)
+        {
+            // Einmal nachfragen je Name und Geburtstag; wer es besser weiß, darf trotzdem
+            var ich = (vorname, nachname, geboren);
+            vielleicht = gefragt == ich ? null : await Mitglieder.VielleichtSchonDaAsync(vorname, nachname, geboren);
+            gefragt = ich;
+            if (vielleicht is not null)
+            {
+                throw new FachlicherFehler("VIELLEICHT_SCHON_DA", $"{vielleicht.Name} könnte dieselbe Person sein.");
+            }
+        }
+
+        var neuerHaushalt = hier.Count == 0 || ziel != Haushaltsziel.Bestehend;
+        var ohne = unbekannt && (ziel != Haushaltsziel.MitUmzug || hier.Count == 0);
+        try
+        {
+            return (await Dienst.AufnehmenAsync(new Einzug(PersonId, rolle, ab)
+            {
+                PersonId = andere,
+                Neu = andere is null ? new(vorname, nachname, geboren, mail, telefon) : null,
+                Ziel = hier.Count == 0 ? Haushaltsziel.Bestehend : ziel,
+                HaushaltId = hier.Count > 1 && ziel != Haushaltsziel.Neu ? zielhaushalt : null,
+                Anschrift = neuerHaushalt && !ohne ? new(strasse, plz, ort) : null,
+                AnschriftUnbekannt = ohne,
+                Wohnart = bisher is null ? Wohnart.NurHier : wohnart,
+                Mit = [.. mit],
+                Nachname = rolle == Haushaltsrolle.Erwachsen ? neuerNachname : null,
+                Sorge = rolle == Haushaltsrolle.Kind && sorge is { } s ? new(true, s) : null,
+                TrotzSperre = trotzSperre,
+                Grund = grund,
+            })).Folgeschritte;
+        }
+        catch (FachlicherFehler f) when (f.Grundcode == "SPERRE_BESTAETIGEN")
+        {
+            sperre = true;
+            throw;
+        }
+    });
+}

@@ -43,7 +43,7 @@ public class PostausgangUndProfilTests(Testdatenbank t) : IClassFixture<Testdate
         {
             var dienst = t.Dienst(db, Demodaten.Vorfuehrperson, Heute);
             (person, var schritte) = await dienst.AufnehmenAsync(new Aufnahme("Greta", "Postler", new(1990, 1, 1), Geschlecht.Weiblich, Heute,
-                Mitgliedsstatus.Aktiv, [], "greta.postler@verein.example.org"), A);
+                Mitgliedsstatus.Aktiv, [], Wohnen.Unbekannt, "greta.postler@verein.example.org"), A);
             schritte.Meldung.ShouldContain("Postausgang");
         }
 

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
@@ -80,8 +81,8 @@ public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenban
         var dienst = t.Dienst(db, Demodaten.Vorfuehrperson, Heute);
         var schach = (await dienst.EinheitenAsync(Heute, A)).Single(e => e.Name == "Schach").EinheitId;
         var (person, schritte) = await dienst.AufnehmenAsync(new Aufnahme("Theo", "Lammers", new(2015, 3, 3), Geschlecht.Maennlich, Heute,
-            Mitgliedsstatus.Aktiv, [schach]), A);
-        schritte.Hauptschritt!.Adresse.ShouldBe($"/personen/{person}");
+            Mitgliedsstatus.Aktiv, [schach], Wohnen.Unbekannt), A);
+        schritte.Hauptschritt!.Adresse.ShouldBe($"personen/{person}");
         await using var db2 = t.Neu();
         var akte = (await t.Dienst(db2, Demodaten.Vorfuehrperson, Heute).AkteAsync(person, Heute, A))!;
         akte.Nummer.ShouldNotBeNull().ShouldBeGreaterThan(1000);
@@ -127,6 +128,8 @@ public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenban
 
     private BestandspflegeDienst Pflege(Infrastructure.Persistenz.PostgresDatenbank db, Guid wer) => new(db, new FesteAusfuehrung(wer), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero)), t.Dienst(db, wer, Heute));
 
+    private HaushaltDienst Haushalt(Infrastructure.Persistenz.PostgresDatenbank db, Guid wer) => new(db, new FesteAusfuehrung(wer), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero)), t.Dienst(db, wer, Heute));
+
     [Fact]
     public async Task Umzug_Kontakt_und_Abteilungswechsel_ab_einem_Tag()
     {
@@ -135,9 +138,9 @@ public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenban
         await using var db = t.Neu();
 
         // Eigene Familie, damit die Beiträge der Demofamilien gleich bleiben
-        var (ida, _) = await t.Dienst(db, jonas, Heute).AufnehmenAsync(new Aufnahme("Ina", "Umzug", new(2015, 3, 3), Geschlecht.Weiblich, Heute, Mitgliedsstatus.Aktiv, []), A);
-        var (anna, _) = await t.Dienst(db, jonas, Heute).AufnehmenAsync(new Aufnahme("Alma", "Umzug", new(1985, 3, 3), Geschlecht.Weiblich, Heute, Mitgliedsstatus.Aktiv, []), A);
-        await Pflege(db, jonas).UmziehenAsync(ida, new("Alter Weg 9", "48268", "Greven"), Heute, false, A);
+        var (ida, _) = await t.Dienst(db, jonas, Heute).AufnehmenAsync(new Aufnahme("Ina", "Umzug", new(2015, 3, 3), Geschlecht.Weiblich, Heute, Mitgliedsstatus.Aktiv, [], Wohnen.Unbekannt), A);
+        var (anna, _) = await t.Dienst(db, jonas, Heute).AufnehmenAsync(new Aufnahme("Alma", "Umzug", new(1985, 3, 3), Geschlecht.Weiblich, Heute, Mitgliedsstatus.Aktiv, [], Wohnen.Unbekannt), A);
+        await Haushalt(db, jonas).UmziehenAsync(ida, new("Alter Weg 9", "48268", "Greven"), Heute, false, abbruch: A);
         var haushalt = await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.PersonId == ida).Select(h => h.HaushaltId).SingleAsync(A);
         var v = Vorgang.Neu("Testdaten", DateTimeOffset.UtcNow, Kanal.Startdaten);
         db.AddRange(v, Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = haushalt, PersonId = anna }, Heute, null, v));
@@ -145,15 +148,13 @@ public class MitgliederDienstTests(Testdatenbank t) : IClassFixture<Testdatenban
         var dienst = Pflege(db, jonas);
         var ab = Heute.AddDays(20);
         (await Should.ThrowAsync<FachlicherFehler>(() => Pflege(db, anna).AngabenAsync(ida, A))).Grundcode.ShouldBe("NICHT_VERWALTEND");
-        var vorher = await dienst.AngabenAsync(ida, A);
-        vorher.Mitbewohnende.ShouldNotBeEmpty();
 
         // Die ganze Familie zieht um, danach zieht Anna allein weiter.
-        await dienst.UmziehenAsync(ida, new("Neuer Weg 1", "48268", "Greven"), ab, true, A);
+        await Haushalt(db, jonas).UmziehenAsync(ida, new("Neuer Weg 1", "48268", "Greven"), ab, true, abbruch: A);
         async Task<string?> Strasse(Guid p, DateOnly tag) => (await t.Dienst(db, jonas, Heute).AkteAsync(p, tag, A))!.Anschrift?.Strasse;
-        (await Strasse(ida, ab.AddDays(-1))).ShouldBe(vorher.Anschrift!.Strasse);
+        (await Strasse(ida, ab.AddDays(-1))).ShouldBe("Alter Weg 9");
         (await Strasse(anna, ab)).ShouldBe("Neuer Weg 1");
-        await dienst.UmziehenAsync(anna, new("Einzelweg 2", "48268", "Greven"), ab.AddDays(30), false, A);
+        await Haushalt(db, jonas).UmziehenAsync(anna, new("Einzelweg 2", "48268", "Greven"), ab.AddDays(30), false, abbruch: A);
         (await Strasse(anna, ab.AddDays(30))).ShouldBe("Einzelweg 2");
         (await Strasse(ida, ab.AddDays(30))).ShouldBe("Neuer Weg 1");
 

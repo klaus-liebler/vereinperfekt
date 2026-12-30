@@ -122,7 +122,7 @@ public sealed partial class DatenschutzDienst(Datenbank db, IAusfuehrung ausfueh
             if (b.Tabelle == nameof(Haushaltsmitgliedschaft) && zeilen.Count > 0)
             {
                 var haushalte = zeilen.Cast<Haushaltsmitgliedschaft>().Select(h => h.HaushaltId).Distinct().ToList();
-                var anschriften = (await ZeilenAsync(typeof(Anschrift), nameof(Anschrift.HaushaltId), haushalte, false, abbruch)).Where(z => z is BitemporaleVersion { ErsetztDurchId: null }).ToList();
+                var anschriften = (await ZeilenAsync(typeof(Anschrift), nameof(Anschrift.HaushaltId), haushalte, false, abbruch)).Where(z => z is Anschrift { ErsetztDurchId: null } a && a.Galt(zeilen.Cast<Haushaltsmitgliedschaft>())).ToList();
                 if (anschriften.Count > 0)
                 {
                     abschnitte.Add(await AbschnittAsync("Anschrift", typeof(Anschrift), nameof(Anschrift.HaushaltId), anschriften, false, abbruch));

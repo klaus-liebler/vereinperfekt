@@ -17,8 +17,7 @@ namespace VereinPerfekt.Application.Tests;
 /// </summary>
 public sealed class Testvorlage : IAsyncLifetime
 {
-    private readonly NpgsqlConnectionStringBuilder basis = new(Environment.GetEnvironmentVariable("VEREINPERFEKT_TEST_DB")
-        ?? "Host=127.0.0.1;Port=5432;Username=vereinperfekt;Password=entwicklung") { Database = Name("vorlage") };
+    private readonly NpgsqlConnectionStringBuilder basis = new(Testdatenbank.Grundverbindung) { Database = Name("vorlage") };
 
     public bool Verfuegbar { get; private set; }
 
@@ -31,7 +30,7 @@ public sealed class Testvorlage : IAsyncLifetime
             // Ohne Pool: Solange jemand mit der Vorlage verbunden ist, lässt sie sich nicht kopieren.
             await using var db = Testdatenbank.Neu(new NpgsqlConnectionStringBuilder(basis.ConnectionString) { Pooling = false }.ConnectionString);
             await DatenbankInitialisierung.InitialisierenAsync(db, beiAbweichungNeuAnlegen: true);
-            await Demodaten.EinspielenAsync(db, Testdatenbank.Turniertag, Testdatenbank.Feldschutz);
+            await Demodaten.EinspielenAsync(db, Testdatenbank.Turniertag, Testdatenbank.Feldschutz, mitFamilie: false);
             Verfuegbar = true;
         }
         catch (NpgsqlException)
@@ -87,6 +86,8 @@ public sealed class Testdatenbank(Testvorlage vorlage) : IDisposable
     /// <summary>Feldschutz mit einem Schlüssel nur für diesen Testlauf.</summary>
     public static readonly Application.Teilhabe.IFeldschutz Feldschutz =
         new Infrastructure.Schutz.Feldschutz([System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)]);
+
+    public static string Grundverbindung => Environment.GetEnvironmentVariable("VEREINPERFEKT_TEST_DB") ?? "Host=127.0.0.1;Port=5432;Username=vereinperfekt;Password=entwicklung";
 
     /// <summary>Tag des Vorführturniers in den Testdaten.</summary>
     public static readonly DateOnly Turniertag = new(2026, 5, 23);

@@ -46,8 +46,8 @@ public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var jonas = await PersonAsync(db, "jonas.brinkmann");
         var mitglieder = t.Dienst(db, jonas, Heute);
         var dienst = new EhrungsDienst(db, new FesteAusfuehrung(jonas), Zeit(Heute), mitglieder);
-        var (treu, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Hedwig", "Treu", new(1950, 5, 1), Geschlecht.Weiblich, new(1977, 3, 1), Mitgliedsstatus.Passiv, []), A);
-        var (weg, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Horst", "Weg", new(1950, 5, 1), Geschlecht.Maennlich, new(1977, 9, 1), Mitgliedsstatus.Passiv, []), A);
+        var (treu, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Hedwig", "Treu", new(1950, 5, 1), Geschlecht.Weiblich, new(1977, 3, 1), Mitgliedsstatus.Passiv, [], Wohnen.Unbekannt), A);
+        var (weg, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Horst", "Weg", new(1950, 5, 1), Geschlecht.Maennlich, new(1977, 9, 1), Mitgliedsstatus.Passiv, [], Wohnen.Unbekannt), A);
         await mitglieder.AustretenAsync(weg, new(2027, 7, 1), null, A);
         var liste = await dienst.VorschlaegeAsync(2027, A);
         var v = liste.Single(x => x.PersonId == treu);
@@ -85,7 +85,7 @@ public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await Dienst(Heute).GemeldetAsync(sportbund, stichtag, A);
 
         // Nachträglich bekannt gewordenes Mitglied: neue Zahl, alte Meldung unverändert
-        await t.Dienst(db, jonas, Heute.AddDays(1)).AufnehmenAsync(new Aufnahme("Kim", "Nachtrag", new(2001, 5, 1), Geschlecht.OhneAngabe, new(Heute.Year - 1, 3, 1), Mitgliedsstatus.Aktiv, []), A);
+        await t.Dienst(db, jonas, Heute.AddDays(1)).AufnehmenAsync(new Aufnahme("Kim", "Nachtrag", new(2001, 5, 1), Geschlecht.OhneAngabe, new(Heute.Year - 1, 3, 1), Mitgliedsstatus.Aktiv, [], Wohnen.Unbekannt), A);
         var danach = await Dienst(Heute.AddDays(2)).BestandAsync(sportbund, stichtag, A);
         (danach.Gesamt, danach.OhneFachverband).ShouldBe((vorher.Gesamt + 1, vorher.OhneFachverband + 1));
         (await Dienst(Heute.AddDays(2)).MeldungenAsync(A))[0].Gesamt.ShouldBe(vorher.Gesamt);
@@ -119,7 +119,7 @@ public class VerbaendeTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var mitglieder = t.Dienst(db, jonas, Heute);
         var dienst = new StatistikDienst(db, Zeit(Heute), mitglieder);
         var vorher = await StatistikDienst.RechnenAsync(db, Heute, Heute, A);
-        var (neu, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Rita", "Kurz", new(1990, 5, 1), Geschlecht.Weiblich, new(Heute.Year - 2, 2, 1), Mitgliedsstatus.Aktiv, []), A);
+        var (neu, _) = await mitglieder.AufnehmenAsync(new Aufnahme("Rita", "Kurz", new(1990, 5, 1), Geschlecht.Weiblich, new(Heute.Year - 2, 2, 1), Mitgliedsstatus.Aktiv, [], Wohnen.Unbekannt), A);
         await mitglieder.AustretenAsync(neu, new(Heute.Year - 1, 12, 31), null, A);
         var s = await StatistikDienst.RechnenAsync(db, Heute, Heute, A);
         (s.Gesamt, s.Alter.Sum(z => z.Summe) + s.OhneAlter).ShouldBe((vorher.Gesamt, s.Gesamt));

@@ -1,20 +1,39 @@
 @using VereinPerfekt.Application.Kern
+@using VereinPerfekt.Application.Personen
 @inject BestandspflegeDienst Dienst
+@inject HaushaltDienst Haushalt
 
 @* Umzug, Kontaktdaten und Abteilungswechsel in der Akte (UC-203). *@
 @if (a is not null)
 {
-    <Dialogfenster Knopf="Umzug">
-        <form class="formular" @onsubmit="() => Aktion(() => Dienst.UmziehenAsync(PersonId, new(strasse, plz, ort), ab, ganzerHaushalt))" @onsubmit:preventDefault>
-            <label>Straße und Hausnummer <input required maxlength="200" @bind="strasse" /></label>
-            <label>Postleitzahl <input required maxlength="10" inputmode="numeric" @bind="plz" /></label>
-            <label>Ort <input required maxlength="100" @bind="ort" /></label>
-            <label>gilt ab <input type="date" required @bind="ab" /></label>
-            @if (a.Mitbewohnende.Count > 0)
+    <Dialogfenster Knopf="Umzug oder Auszug" Erklaerung="Wer nicht mitzieht, bleibt im bisherigen Haushalt. Zieht die Person zu jemandem aus dem Verein, geht das in dessen Akte über „Partner/in oder Kind aufnehmen“.">
+        <form class="formular" @onsubmit="() => Aktion(UmziehenAsync)" @onsubmit:preventDefault>
+            @if (Andere.Count > 0)
             {
-                <label class="auswahl"><input type="checkbox" @bind="ganzerHaushalt" /> Der ganze Haushalt zieht um: auch @string.Join(", ", a.Mitbewohnende)</label>
+                <label class="auswahl"><input type="radio" name="umzugsart" checked="@ganzerHaushalt" @onchange="() => ganzerHaushalt = true" /> Der ganze Haushalt zieht um: auch @string.Join(", ", Andere.Select(x => x.Name))</label>
+                <label class="auswahl"><input type="radio" name="umzugsart" checked="@(!ganzerHaushalt)" @onchange="() => ganzerHaushalt = false" /> Auszug in einen eigenen Haushalt, allein oder mit einzelnen (z. B. Trennung)</label>
+                @if (!ganzerHaushalt)
+                {
+                    @foreach (var x in Andere)
+                    {
+                        <label @key="x.PersonId">@x.Name <select value="@(mit.TryGetValue(x.PersonId, out var w) ? w.ToString() : "")" @onchange="e => Mitnehmen(x.PersonId, e.Value?.ToString())">
+                            <option value="">bleibt im bisherigen Haushalt</option>
+                            <option value="@Wohnart.NurHier">zieht mit</option>
+                            <option value="@Wohnart.UeberwiegendHier">zieht mit, der bisherige Haushalt bleibt zweites Zuhause</option>
+                            <option value="@Wohnart.AuchHier">bleibt, die neue Wohnung wird zweites Zuhause</option>
+                        </select></label>
+                    }
+                }
             }
-            <button type="submit">Neue Anschrift speichern</button>
+            @if (Auszug) { <label class="auswahl"><input type="checkbox" @bind="unbekannt" /> Neue Anschrift noch unbekannt</label> }
+            @if (!Auszug || !unbekannt)
+            {
+                <label>Straße und Hausnummer <input required maxlength="200" @bind="strasse" /></label>
+                <label>Postleitzahl <input required maxlength="10" inputmode="numeric" @bind="plz" /></label>
+                <label>Ort <input required maxlength="100" @bind="ort" /></label>
+            }
+            <label>gilt ab <input type="date" required value="@ab.ToString("yyyy-MM-dd")" @onchange="AbAsync" /></label>
+            <button type="submit">Umzug speichern</button>
         </form>
     </Dialogfenster>
     <Dialogfenster Knopf="Mail und Telefon">
@@ -45,7 +64,13 @@
     private string strasse = "", plz = "", ort = "";
     private string? mail, telefon;
     private DateOnly ab, abWechsel;
-    private bool ganzerHaushalt = true;
+    private bool ganzerHaushalt = true, unbekannt;
+    private Haushaltsansicht? wohnt;
+    private readonly Dictionary<Guid, Wohnart> mit = [];
+
+    private List<Haushaltsperson> Andere => [.. (wohnt?.Personen ?? []).Where(x => x.PersonId != PersonId)];
+
+    private bool Auszug => Andere.Count > 0 && !ganzerHaushalt;
 
     [Parameter, EditorRequired] public Guid PersonId { get; set; }
 
@@ -55,7 +80,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        (ab, abWechsel) = (Dienst.Heute, Dienst.Heute);
+        abWechsel = Dienst.Heute;
         einheiten = (await Mitglieder.EinheitenAsync(Dienst.Heute)).Where(e => e.Art is Einheitsart.Abteilung or Einheitsart.Gruppe or Einheitsart.Ensemble).ToList();
         await LadenAsync();
     }
@@ -64,10 +89,41 @@
     public async Task LadenAsync()
     {
         a = await Dienst.AngabenAsync(PersonId);
-        (strasse, plz, ort) = (a.Anschrift?.Strasse ?? "", a.Anschrift?.Postleitzahl ?? "", a.Anschrift?.Ort ?? "");
+        (ab, ganzerHaushalt, unbekannt) = (Dienst.Heute, true, false);
+        await WohntAsync();
+        (strasse, plz, ort) = ("", wohnt?.Anschrift?.Postleitzahl ?? "", wohnt?.Anschrift?.Ort ?? "");
         (mail, telefon, gewaehlt) = (a.Mail, a.Telefon, a.Einheiten.ToHashSet());
         StateHasChanged();
     }
+
+    private async Task WohntAsync()
+    {
+        wohnt = (await Haushalt.AnsichtAsync(PersonId, ab)).FirstOrDefault();
+        mit.Clear();
+    }
+
+    private async Task AbAsync(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var tag))
+        {
+            ab = tag;
+            await WohntAsync();
+        }
+    }
+
+    private void Mitnehmen(Guid person, string? wie)
+    {
+        if (Enum.TryParse<Wohnart>(wie, out var w))
+        {
+            mit[person] = w;
+        }
+        else
+        {
+            mit.Remove(person);
+        }
+    }
+
+    private Task<NaechsteSchritte> UmziehenAsync() => Haushalt.UmziehenAsync(PersonId, Auszug && unbekannt ? null : new(strasse, plz, ort), ab, !Auszug, Auszug ? mit : null);
 
     private void Waehlen(Guid einheit, bool dabei) => _ = dabei ? gewaehlt.Add(einheit) : gewaehlt.Remove(einheit);
 }

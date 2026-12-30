@@ -10,6 +10,7 @@
 @inject DublettenDienst Doppelte
 @inject NavigationManager Navigation
 @inject VereinPerfekt.Application.Personen.FamilienDienst Familie
+@inject VereinPerfekt.Application.Personen.HaushaltDienst Haushalt
 @inject VereinPerfekt.Application.Kern.Aenderungsprotokoll Protokoll
 
 @* Akte einer Person: Mitgliedschaften, Funktionen, Familie, Kontakt und Datenhistorie (UC-203, FA-201, FA-209, FA-210). *@
@@ -129,6 +130,7 @@
         <Rollentabelle Bezeichnung="Funktionen" Kennung="f" Rollen="@([.. x.Funktionen.Select(f => new Personenrolle(Anzeige.Text(f.Rolle), f.Einheit, f.Von, f.Bis))])" />
     </Abschnitt>
 
+    <Haushaltsblock @key="@($"h{PersonId}")" PersonId="PersonId" Name="@(x.Name?.Anzeigename ?? "dieser Person")" Freigabe="freigabe" Stichtag="stichtag" Daten="haushalte" Aktion="AusfuehrenAsync" />
     @if (freigabe is { Erlaubt: true })
     {
         <Familienblock @key="PersonId" PersonId="PersonId" Daten="familie" Aktion="AusfuehrenAsync" />
@@ -211,6 +213,7 @@
     private VereinPerfekt.Application.Identitaet.Zugangsangaben? zugang;
     private string kennung = "";
     private string? zugangslink, zugangsmail;
+    private IReadOnlyList<VereinPerfekt.Application.Personen.Haushaltsansicht>? haushalte;
     private Guid? letzterAustritt, anderer;
     private string? zuruckGrund, kernGrund;
     private Mitgliedsstatus status;
@@ -245,6 +248,7 @@
             zugangsmail = await Zugaenge.MailAsync(PersonId);
             kennung = zugang is null ? await Zugaenge.VorschlagAsync(PersonId) : "";
             familie = await Familie.PflegeAsync(PersonId);
+            haushalte = await Haushalt.AnsichtAsync(PersonId, stichtag);
             personen = await Familie.PersonenAsync();
             letzterAustritt = await Dienst.LetzterAustrittAsync(PersonId);
             (geburtsdatum, geschlecht, kernAb, statusAb, kernGrund, zuruckGrund) = (akte.Kern?.Geburtsdatum ?? default, akte.Kern?.Geschlecht ?? default, Dienst.Heute, Dienst.Heute, null, null);

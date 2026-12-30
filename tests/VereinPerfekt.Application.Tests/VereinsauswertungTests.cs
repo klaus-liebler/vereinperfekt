@@ -45,7 +45,7 @@ public class VereinsauswertungTests(Testdatenbank t) : IClassFixture<Testdatenba
         var mitglieder = t.Dienst(db, jonas, Heute);
         for (var i = 0; i < 6; i++)
         {
-            var (id, _) = await mitglieder.AufnehmenAsync(new Aufnahme($"Test{i}", $"Probe{i}", new(1990, 5, 1), Geschlecht.Weiblich, new(Heute.Year - 2, 2, 1), Mitgliedsstatus.Aktiv, []), A);
+            var (id, _) = await mitglieder.AufnehmenAsync(new Aufnahme($"Test{i}", $"Probe{i}", new(1990, 5, 1), Geschlecht.Weiblich, new(Heute.Year - 2, 2, 1), Mitgliedsstatus.Aktiv, [], Wohnen.Unbekannt), A);
             await mitglieder.AustretenAsync(id, new(Heute.Year - 1, 12, 31), null, A);
         }
 
@@ -188,7 +188,7 @@ public class VereinsauswertungTests(Testdatenbank t) : IClassFixture<Testdatenba
         for (var i = 0; i < 8; i++)
         {
             // Sechs Frauen und zwei Männer mit je zwei Stunden im Jahr 2021, für das die Demodaten keine kennen
-            var (person, _) = await mitglieder.AufnehmenAsync(new Aufnahme($"Hilf{i}", $"Reich{i}", new(1990, 5, 1), i < 6 ? Geschlecht.Weiblich : Geschlecht.Maennlich, new(2020, 1, 1), Mitgliedsstatus.Aktiv, []), A);
+            var (person, _) = await mitglieder.AufnehmenAsync(new Aufnahme($"Hilf{i}", $"Reich{i}", new(1990, 5, 1), i < 6 ? Geschlecht.Weiblich : Geschlecht.Maennlich, new(2020, 1, 1), Mitgliedsstatus.Aktiv, [], Wohnen.Unbekannt), A);
             var g = new Stundengutschrift { PersonId = person, Datum = new(2021, 6, 1), Minuten = 120, Taetigkeit = "Aufbau" };
             g.AngelegtVon(vorgang);
             db.Add(g);

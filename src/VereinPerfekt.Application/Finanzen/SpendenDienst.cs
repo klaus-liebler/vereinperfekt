@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
@@ -217,10 +218,9 @@ public sealed partial class SpendenDienst(Datenbank db, IAusfuehrung ausfuehrung
         }
 
         var person = new Person();
-        var haushalt = new Haushalt { Bezeichnung = $"Haushalt {e.Nachname.Trim()}" };
-        db.AddRange(person, haushalt, Zeitachse.Erfassen(new Personenname { PersonId = person.Id, Vorname = e.Vorname.Trim(), Nachname = e.Nachname.Trim() }, Heute, null, vorgang),
-            Zeitachse.Erfassen(new Anschrift { HaushaltId = haushalt.Id, Strasse = strasse, Postleitzahl = plz, Ort = ort }, Heute, null, vorgang),
-            Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = haushalt.Id, PersonId = person.Id, Rolle = Haushaltsrolle.Erwachsen }, Heute, null, vorgang));
+        var haushalt = Haushalte.Anlegen(db, e.Nachname, new(strasse, plz, ort), Heute, vorgang);
+        db.AddRange(person, Zeitachse.Erfassen(new Personenname { PersonId = person.Id, Vorname = e.Vorname.Trim(), Nachname = e.Nachname.Trim() }, Heute, null, vorgang),
+            Haushalte.Erster(person.Id, haushalt, Haushaltsrolle.Erwachsen, Heute, vorgang));
         if (mail is not null)
         {
             db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = person.Id, Art = Kontaktart.Mail, Wert = mail }, Heute, null, vorgang));

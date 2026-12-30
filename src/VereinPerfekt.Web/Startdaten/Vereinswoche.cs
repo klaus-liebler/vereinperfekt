@@ -333,7 +333,7 @@ public static class Vereinswoche
         await l.SchrittAsync("Familie Yilmaz zieht um", () => l.AlsAsync(Jonas, async sp =>
         {
             var derya = await l.PersonAsync(Derya);
-            await sp.GetRequiredService<BestandspflegeDienst>().UmziehenAsync(derya, new("Mühlenstiege 8", "48268", "Greven"), new(2027, 5, 15), true);
+            await sp.GetRequiredService<VereinPerfekt.Application.Personen.HaushaltDienst>().UmziehenAsync(derya, new("Mühlenstiege 8", "48268", "Greven"), new(2027, 5, 15), true);
             l.Ziele["umzug"] = $"/personen/{derya}";
         }));
         await l.SchrittAsync("Lena sagt zu", () => l.AlsAsync(Lena, async sp =>

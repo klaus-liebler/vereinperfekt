@@ -123,6 +123,10 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   Höchstbetrag für alle Abteilungen einer Person und Höchstbetrag je Familie (gleicher Haushalt, ab zwei Mitgliedern).
 - **Stichtag** ist der erste Tag des Zeitraums, bei späterem Eintritt der Eintrittstag. Geburtstag, Statusende und Wechsel der Abteilung wirken
   deshalb zum nächsten Zeitraum. Bei Ein- und Austritt zählen angefangene Monate, umstellbar auf den ganzen Zeitraum.
+- **Familie** ist, wer am Stichtag seine Hauptwohnung im selben Haushalt hat (FA-236); ein zweites Zuhause zählt nicht, niemand zählt doppelt. Heirat, Trennung und Umzug wirken ab dem nächsten Zeitraum. Beispiel mit
+  120 € Familienhöchstbetrag im Halbjahr: Zwei Erwachsene (je 60 €) und ein Kind (30 €) heiraten am 15. März. Das erste Halbjahr bleibt bei 150 €, ab Juli sind es 120 €. Bei einer Heirat bis zum 1. Januar gelten die 120 € sofort; wird
+  sie erst nach dem Lauf gemeldet, verrechnet der nächste den Unterschied (FA-324). Hat jemand am Stichtag noch gar keinen Haushalt, zählt der erste danach im Zeitraum.
+- **Zahler und Mandate** ändert ein neuer Haushalt nicht: Erwachsene zahlen weiter selbst, der Höchstbetrag verteilt sich auf sie. Die Akte schlägt vor, das zu prüfen.
 - **Reihenfolge:** Grundbeitrag, Abteilungen, deren Höchstbetrag, Aufnahmegebühr, Ermäßigung auf die gewählten Teile, zuletzt der
   Familienhöchstbetrag ohne Aufnahmegebühr. Der Familienabzug wird im Verhältnis verteilt, auf den Cent genau.
 - **Ermäßigung** hat ein Ablaufdatum (nur Rente darf ohne). Danach gilt der normale Beitrag, und der Trockenlauf weist darauf hin. Der Prozentsatz

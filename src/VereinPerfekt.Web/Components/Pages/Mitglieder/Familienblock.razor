@@ -2,6 +2,7 @@
 @using VereinPerfekt.Domain.Personen
 @inject FamilienDienst Dienst
 @inject SelbstantwortDienst Selbstantwort
+@inject HaushaltDienst Haushalt
 
 @* Familie, Sorgerecht, Befugnisse, Sperren und Bezugspersonen pflegen (FA-229); nur für die Verwaltung, sonst zeigt die Akte die Lesefassung. *@
 <Abschnitt Titel="Familie und Bezugspersonen" Kennung="familie" Hinweis="Änderungen gelten ab einem Datum; Beenden setzt das Ende, die Geschichte bleibt im Änderungsprotokoll.">
@@ -81,6 +82,14 @@
         </select></label>
         <label>Gilt ab <input type="date" required @bind="ab" /></label>
         <label>Nachweis <input maxlength="200" @bind="nachweis" placeholder="z. B. Beschluss des Familiengerichts vom …" /></label>
+        @if (bearbeitet is null)
+        {
+            <label>Gemeinsamer Haushalt <select @bind="einzug">
+                <option value="@Einzugsrichtung.Keiner">nicht ändern</option>
+                <option value="@Einzugsrichtung.Hierher">die andere Person gehört zum Haushalt dieser Person</option>
+                <option value="@Einzugsrichtung.Dorthin">diese Person gehört zum Haushalt der anderen</option>
+            </select></label>
+        }
         <p class="fussnote">Befugnisse folgen der Art (⚑ prüfen: §§ 1629, 1687, 1688 BGB); Abweichungen danach über „Befugnisse anpassen“.</p>
         <button type="submit">Speichern</button>
     </form>
@@ -137,6 +146,9 @@
 </Dialogfenster>
 
 @code {
+    private enum Einzugsrichtung { Keiner, Hierher, Dorthin }
+
+    private Einzugsrichtung einzug;
     private IReadOnlyList<Familienwahl> personen = [];
     private Sorgezeile? bearbeitet;
     private bool istKind = true;
@@ -184,6 +196,7 @@
     private async Task SorgeOeffnen(Sorgezeile? s)
     {
         await PersonenLadenAsync();
+        einzug = Einzugsrichtung.Keiner;
         (bearbeitet, sorgeart, nachweis) = (s, s?.Art ?? Sorgeart.GemeinsamesSorgerecht, s?.Nachweis);
     }
 
@@ -220,7 +233,26 @@
             return await Dienst.SorgeSetzenAsync(s.IstKind ? s.AnderePersonId : PersonId, s.IstKind ? PersonId : s.AnderePersonId, sorgeart, ab, nachweis);
         }
 
+        if (einzug == Einzugsrichtung.Hierher && andere is null && istKind)
+        {
+            return (await Haushalt.AufnehmenAsync(new Einzug(PersonId, Haushaltsrolle.Erwachsen, ab)
+            {
+                Neu = new(neuVorname, neuNachname, null, neuMail, neuTelefon), AnschriftUnbekannt = true, Sorge = new(false, sorgeart, nachweis),
+            })).Folgeschritte;
+        }
+
         var a = await AndereAsync();
+        if (einzug != Einzugsrichtung.Keiner)
+        {
+            // Wer einzieht, ist je nach Richtung das Kind oder sorgeberechtigt; beides gehört zu einem Vorgang.
+            var hierher = einzug == Einzugsrichtung.Hierher;
+            var kindZieht = hierher != istKind;
+            return (await Haushalt.AufnehmenAsync(new Einzug(hierher ? PersonId : a, kindZieht ? Haushaltsrolle.Kind : Haushaltsrolle.Erwachsen, ab)
+            {
+                PersonId = hierher ? a : PersonId, AnschriftUnbekannt = true, Sorge = new(kindZieht, sorgeart, nachweis),
+            })).Folgeschritte;
+        }
+
         return await Dienst.SorgeSetzenAsync(istKind ? PersonId : a, istKind ? a : PersonId, sorgeart, ab, nachweis);
     });
 

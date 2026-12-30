@@ -77,39 +77,60 @@ public sealed class FamilienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
         db.NeuBeginnen();
-        (vorname, nachname) = (vorname?.Trim() ?? "", nachname?.Trim() ?? "");
+        var name = Anlegen(db, new(vorname, nachname, geburtsdatum, mail, telefon), Heute, Heute, db.NeuerVorgang("Person angelegt", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        return name.PersonId;
+    }
+
+    /// <summary>Neue Person im laufenden Vorgang, ohne Rechteprüfung und ohne Speichern.</summary>
+    /// <param name="ab">Ab wann der Name gebraucht wird, wenn das Geburtsdatum fehlt; Künftiges zählt ab heute.</param>
+    internal static Personenname Anlegen(Datenbank db, NeuePerson neu, DateOnly heute, DateOnly ab, Vorgang vorgang)
+    {
+        var (vorname, nachname) = (neu.Vorname?.Trim() ?? "", neu.Nachname?.Trim() ?? "");
         if (vorname.Length == 0 || nachname.Length == 0)
         {
             throw new FachlicherFehler("NAME_FEHLT", "Bitte Vor- und Nachnamen angeben.");
         }
 
-        if (geburtsdatum is { } g && g >= Heute)
+        if (neu.Geburtsdatum is { } g && g > heute)
         {
-            throw new FachlicherFehler("GEBURT_UNGUELTIG", "Das Geburtsdatum liegt nicht in der Vergangenheit.");
+            throw new FachlicherFehler("GEBURT_UNGUELTIG", "Das Geburtsdatum liegt in der Zukunft.");
         }
 
-        var vorgang = db.NeuerVorgang("Person angelegt", ausfuehrung, zeit);
+        if (!string.IsNullOrWhiteSpace(neu.Mail) && !System.Net.Mail.MailAddress.TryCreate(neu.Mail.Trim(), out _))
+        {
+            throw new FachlicherFehler("MAIL_UNGUELTIG", "Diese Mailadresse ist nicht vollständig.");
+        }
+
         var p = new Person();
-        db.Add(p);
-        db.Add(Zeitachse.Erfassen(new Personenname { PersonId = p.Id, Vorname = vorname, Nachname = nachname }, geburtsdatum ?? Heute, null, vorgang));
-        if (geburtsdatum is { } geb)
+        var seit = ab < heute ? ab : heute;
+        var name = Zeitachse.Erfassen(new Personenname { PersonId = p.Id, Vorname = vorname, Nachname = nachname }, neu.Geburtsdatum ?? seit, null, vorgang);
+        db.AddRange(p, name);
+        if (neu.Geburtsdatum is { } geb)
         {
             db.Add(Zeitachse.Erfassen(new Personenkern { PersonId = p.Id, Geburtsdatum = geb, Geschlecht = Geschlecht.OhneAngabe }, geb, null, vorgang));
         }
 
-        foreach (var (art, wert) in new[] { (Kontaktart.Mail, mail), (Kontaktart.TelefonMobil, telefon) }.Where(x => !string.IsNullOrWhiteSpace(x.Item2)))
+        foreach (var (art, wert) in new[] { (Kontaktart.Mail, neu.Mail), (Kontaktart.TelefonMobil, neu.Telefon) }.Where(x => !string.IsNullOrWhiteSpace(x.Item2)))
         {
-            db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = p.Id, Art = art, Wert = wert!.Trim() }, Heute, null, vorgang));
+            db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = p.Id, Art = art, Wert = wert!.Trim() }, heute, null, vorgang));
         }
 
-        await db.SaveChangesAsync(abbruch);
-        return p.Id;
+        return name;
     }
 
     /// <summary>Trägt eine Sorgebeziehung ein oder ändert ihre Art ab einem Datum (z. B. Sorgerechtsentscheidung).</summary>
     public async Task<NaechsteSchritte> SorgeSetzenAsync(Guid kindId, Guid personId, Sorgeart art, DateOnly ab, string? nachweis, CancellationToken abbruch = default)
     {
         await PruefenAsync(kindId, personId, abbruch);
+        await SorgeAsync(db, kindId, personId, art, ab, nachweis, db.NeuerVorgang("Sorgebeziehung eingetragen", ausfuehrung, zeit, Anzeige.Text(art)), abbruch);
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"{Anzeige.Text(art)} gilt ab {ab:dd.MM.yyyy}. Post, Abmeldungen und Einwilligungen richten sich danach.");
+    }
+
+    /// <summary>Sorgebeziehung im laufenden Vorgang, ohne Rechteprüfung und ohne Speichern.</summary>
+    internal static async Task SorgeAsync(Datenbank db, Guid kindId, Guid personId, Sorgeart art, DateOnly ab, string? nachweis, Vorgang vorgang, CancellationToken abbruch)
+    {
         var geboren = await db.Q<Personenkern>().Where(k => k.PersonId == kindId && k.ErsetztDurchId == null).OrderBy(k => k.GueltigVon).Select(k => (DateOnly?)k.Geburtsdatum).FirstOrDefaultAsync(abbruch);
         if (geboren is { } g && ab < g)
         {
@@ -124,11 +145,8 @@ public sealed class FamilienDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var bisher = await db.Q<Sorgebeziehungsversion>().Where(v => v.SorgebeziehungId == b.Id && v.ErsetztDurchId == null).ToListAsync(abbruch);
-        var vorgang = db.NeuerVorgang(bisher.Count == 0 ? "Sorgebeziehung eingetragen" : "Sorgebeziehung geändert", ausfuehrung, zeit, Anzeige.Text(art));
         db.Anwenden(Zeitachse.Setzen(bisher, new Sorgebeziehungsversion { SorgebeziehungId = b.Id, Art = art, Nachweis = string.IsNullOrWhiteSpace(nachweis) ? null : nachweis.Trim() },
-            ab, null, vorgang, Erfassungsart.AenderungAbDatum));
-        await db.SaveChangesAsync(abbruch);
-        return NaechsteSchritte.Mit($"{Anzeige.Text(art)} gilt ab {ab:dd.MM.yyyy}. Post, Abmeldungen und Einwilligungen richten sich danach.");
+            ab, null, vorgang, bisher.Count == 0 ? Erfassungsart.Ersterfassung : Erfassungsart.AenderungAbDatum));
     }
 
     public async Task<NaechsteSchritte> SorgeBeendenAsync(Guid sorgebeziehungId, DateOnly letzterTag, string? grund, CancellationToken abbruch = default)

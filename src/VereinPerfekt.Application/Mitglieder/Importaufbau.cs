@@ -334,18 +334,17 @@ internal sealed class Importaufbau
 
     private Guid HaushaltAnlegen(string nachname, Postanschrift a)
     {
-        var haushalt = new Haushalt { Bezeichnung = $"Haushalt {nachname}" };
-        Neu.Add(haushalt);
-        Neu.Add(Zeitachse.Erfassen(new Anschrift { HaushaltId = haushalt.Id, Strasse = a.Strasse, Postleitzahl = a.Postleitzahl, Ort = a.Ort }, heute, null, vorgang));
+        var (haushalt, zeilen) = Personen.Haushalte.Neu(nachname, a, heute, vorgang);
+        Neu.AddRange(zeilen);
         Haushalte++;
-        return haushalt.Id;
+        return haushalt;
     }
 
     private void Einziehen(Guid person, Guid haushalt, Haushaltsrolle rolle)
     {
         if (haushaltVon.TryAdd(person, haushalt))
         {
-            Neu.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = haushalt, PersonId = person, Rolle = rolle }, heute, null, vorgang));
+            Neu.Add(Personen.Haushalte.Erster(person, haushalt, rolle, heute, vorgang));
         }
     }
 

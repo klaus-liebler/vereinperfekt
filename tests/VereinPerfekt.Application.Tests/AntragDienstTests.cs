@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Antraege;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
@@ -80,7 +81,7 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (zeile.Stand, zeile.Alter, zeile.Abteilungen.Count).ShouldBe((Antragsstand.Offen, 9, 2));
         zeile.Unterstuetzung.ShouldBe("Braucht eine Begleitperson.");
 
-        var ergebnis = await gf.AnnehmenAsync(id, Heute, A);
+        var ergebnis = await gf.AnnehmenAsync(id, Heute, abbruch: A);
         var person = ergebnis.Wert;
         ergebnis.Folgeschritte.Schritte.ShouldContain(s => s.Text.Contains("sorgeberechtigt", StringComparison.Ordinal) && s.Adresse.StartsWith("personen/", StringComparison.Ordinal));
         (await db.Gueltig<Haushaltsmitgliedschaft>(Heute).CountAsync(h => h.PersonId == person, A)).ShouldBe(1);
@@ -92,7 +93,38 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
             .ShouldBe(await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.PersonId == person).Select(h => h.HaushaltId).SingleAsync(A));
         (await db.Gueltig<Kontaktweg>(Heute).CountAsync(k => k.PersonId == person && k.Art == Kontaktart.TelefonMobil, A)).ShouldBe(1);
         (await gf.ListeAsync(true, A)).ShouldNotContain(z => z.Id == id);
-        (await Should.ThrowAsync<FachlicherFehler>(() => gf.AnnehmenAsync(id, Heute, A))).Grundcode.ShouldBe("ENTSCHIEDEN");
+        (await Should.ThrowAsync<FachlicherFehler>(() => gf.AnnehmenAsync(id, Heute, abbruch: A))).Grundcode.ShouldBe("ENTSCHIEDEN");
+    }
+
+    /// <summary>Geschwister kommen in den Haushalt der Eltern statt in einen neuen (FA-236); wer schon erfasst ist, wird nicht doppelt angelegt.</summary>
+    [Fact]
+    public async Task Annehmen_schlaegt_den_vorhandenen_Haushalt_vor_und_nimmt_eine_erfasste_Person()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var gf = Dienst(db, await PersonAsync(db, "jonas.brinkmann"));
+        AntragEntwurf Von(string vorname, string mail, string strasse) => Kind("Geschwister") with { Vorname = vorname, Mail = mail, ErziehungsberechtigtMail = mail, Strasse = strasse };
+        async Task<Guid> Eingang(AntragEntwurf e) => (await Dienst(db, null).EinreichenAsync(e, "direkt", null, A)).Wert;
+        Task<Guid> Haushalt(Guid p) => db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.PersonId == p).Select(h => h.HaushaltId).SingleAsync(A);
+
+        var erste = await Eingang(Von("Pia", "geschwister@verein.example.org", "Geschwisterweg 1"));
+        (await gf.ListeAsync(true, A)).Single(z => z.Id == erste).Haushalte.ShouldBeEmpty();
+        var pia = (await gf.AnnehmenAsync(erste, Heute, abbruch: A)).Wert;
+
+        // Dieselbe Mutter, andere Anschrift im Antrag; und dieselbe Anschrift mit anderer Mail
+        var (ueberMutter, ueberOrt, fremd) = (await Eingang(Von("Tom", "geschwister@verein.example.org", "Andersweg 9")), await Eingang(Von("Ole", "oma@verein.example.org", "geschwisterweg 1 ")), await Eingang(Von("Fee", "fremd@verein.example.org", "Fremdweg 3")));
+        var liste = await gf.ListeAsync(true, A);
+        liste.Single(z => z.Id == ueberMutter).Haushalte.ShouldHaveSingleItem().ShouldSatisfyAllConditions(h => h.UeberEltern.ShouldBeTrue(), h => h.Text.ShouldContain("Geschwisterweg 1"));
+        liste.Single(z => z.Id == ueberOrt).Haushalte.ShouldHaveSingleItem().UeberEltern.ShouldBeFalse();
+        liste.Single(z => z.Id == fremd).Haushalte.ShouldBeEmpty();
+        var tom = (await gf.AnnehmenAsync(ueberMutter, Heute, liste.Single(z => z.Id == ueberMutter).Haushalte[0].HaushaltId, abbruch: A)).Wert;
+        (await Haushalt(tom)).ShouldBe(await Haushalt(pia));
+
+        // Fee steht schon ohne Mitgliedschaft in der Verwaltung
+        var fee = await new FamilienDienst(db, new FesteAusfuehrung(await PersonAsync(db, "jonas.brinkmann")), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero)), t.Dienst(db, await PersonAsync(db, "jonas.brinkmann"), Heute))
+            .PersonAnlegenAsync("Fee", "Geschwister", new(2017, 3, 1), null, null, A);
+        (await gf.ListeAsync(true, A)).Single(z => z.Id == fremd).MoeglicheDubletten.ShouldContain(d => d.PersonId == fee);
+        (await gf.AnnehmenAsync(fremd, Heute, person: fee, abbruch: A)).Wert.ShouldBe(fee);
     }
 
     [Fact]
@@ -231,7 +263,7 @@ public class AntragDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var ab = (await Dienst(db, null).EinreichenAsync(Kind("Fristablehnung"), "direkt", null, A)).Wert;
         var an = (await Dienst(db, null).EinreichenAsync(Kind("Fristannahme"), "direkt", null, A)).Wert;
         await gf.AblehnenAsync(ab, "Test", A);
-        await gf.AnnehmenAsync(an, Heute, A);
+        await gf.AnnehmenAsync(an, Heute, abbruch: A);
         (await Dienst(db, null, 89).AlteLoeschenAsync(A)).ShouldBe(0);   // Vorgabe 90 Tage
 
         (await Dienst(db, null, 91).AlteLoeschenAsync(A)).ShouldBeGreaterThanOrEqualTo(2);

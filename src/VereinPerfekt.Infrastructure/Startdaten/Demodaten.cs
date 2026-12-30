@@ -43,7 +43,8 @@ public static partial class Demodaten
 
     /// <param name="turniertag">Tag des laufenden Vorführturniers (Standard: heute), damit Monitor und Live-Erfassung etwas zeigen.</param>
     /// <param name="feldschutz">Verschlüsselt das Teilhabeprofil der Demodaten; ohne ihn gibt es keines.</param>
-    public static async Task EinspielenAsync(Datenbank db, DateOnly? turniertag = null, IFeldschutz? feldschutz = null, CancellationToken abbruch = default)
+    /// <param name="mitFamilie">Mit Familie Reuter; die Tests der Dienste rechnen ohne sie.</param>
+    public static async Task EinspielenAsync(Datenbank db, DateOnly? turniertag = null, IFeldschutz? feldschutz = null, bool mitFamilie = true, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(db);
         var d = new Aufbau(db);
@@ -206,6 +207,10 @@ public static partial class Demodaten
         Sponsoren(db, tag, ute, bernd, inklusionsteam);
         var probe = Profilvorlage.Fuer(Vereinsart.Musik).Termin;   // im Sportverein sonst „Training“ (FA-235)
         Repertoire(db, tag, verein, d.Einheit("Blasorchester", Einheitsart.Ensemble, verein, probe), d.Einheit("Theatergruppe", Einheitsart.Ensemble, verein, probe), jonas, ute, bernd, weitereIds);
+        if (mitFamilie)
+        {
+            Familie(d, tag, verein, tischtennis, fussball, schach);
+        }
 
         await db.SaveChangesAsync(abbruch);
     }
@@ -1645,6 +1650,9 @@ public static partial class Demodaten
         private readonly Dictionary<Guid, Vorgang> aufnahme = [];
         private readonly Dictionary<Guid, List<Mitgliedschaft>> mitgliedschaften = [];
         private readonly Dictionary<Guid, List<Personenname>> namen = [];
+        private readonly Dictionary<Guid, DateOnly> geboren = [];
+        private readonly Dictionary<Guid, Haushaltsmitgliedschaft> wohnen = [];
+        private readonly Dictionary<Guid, Anschrift> anschriften = [];
         private int nummer = 1000;
 
         public Aufbau(Datenbank db)
@@ -1679,6 +1687,7 @@ public static partial class Demodaten
             }
 
             aufnahme[p.Id] = vorgang;
+            geboren[p.Id] = geburt;
             var name = Zeitachse.Erfassen(new Personenname { PersonId = p.Id, Vorname = vorname, Nachname = nachname }, von, null, vorgang);
             namen[p.Id] = [name];
             db.Add(name);
@@ -1707,15 +1716,59 @@ public static partial class Demodaten
         public void Funktion(Guid person, Guid einheit, Rolle rolle, DateOnly von) =>
             db.Add(Zeitachse.Erfassen(new Funktion { PersonId = person, EinheitId = einheit, Rolle = rolle }, von, null, start));
 
-        public void Haushalt(string name, string strasse, params Guid[] personen)
+        public Guid Haushalt(string name, string strasse, params Guid[] personen)
         {
             var h = new Haushalt { Bezeichnung = $"Haushalt {name}" };
             db.Add(h);
-            db.Add(Zeitachse.Erfassen(new Anschrift { HaushaltId = h.Id, Strasse = strasse, Postleitzahl = "48268", Ort = "Greven" },
-                new(2010, 1, 1), null, start));
+            db.Add(anschriften[h.Id] = Zeitachse.Erfassen(new Anschrift { HaushaltId = h.Id, Strasse = strasse, Postleitzahl = "48268", Ort = "Greven" }, new(2010, 1, 1), null, start));
             foreach (var p in personen)
             {
-                db.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = h.Id, PersonId = p }, new(2010, 1, 1), null, start));
+                Einziehen(p, h.Id, geboren[p] > new DateOnly(2010, 1, 1) ? geboren[p] : new(2010, 1, 1), start);
+            }
+
+            return h.Id;
+        }
+
+        private void Einziehen(Guid person, Guid haushalt, DateOnly ab, Vorgang vorgang)
+        {
+            var h = Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = haushalt, PersonId = person, Rolle = geboren[person].Year < 2008 ? Haushaltsrolle.Erwachsen : Haushaltsrolle.Kind }, ab, null, vorgang);
+            wohnen[person] = h;
+            db.Add(h);
+        }
+
+        /// <summary>Vorgang der Geschäftsführung am Abend des Tages.</summary>
+        private Vorgang Erfasst(string art, DateOnly am)
+        {
+            var v = Vorgang.Neu(art, new DateTimeOffset(am.ToDateTime(new TimeOnly(18, 0)), TimeSpan.Zero), Kanal.Verwaltung, Vorfuehrperson);
+            db.Add(v);
+            return v;
+        }
+
+        public void Heirat(Guid person, Guid alterHaushalt, Guid neuerHaushalt, string nachname, DateOnly ab)
+        {
+            var v = Erfasst("Partner/in in die Familie aufgenommen", ab);
+            db.AddRange(Zeitachse.Setzen([wohnen[person]], null, ab, null, v, Erfassungsart.AenderungAbDatum).Neu.Where(h => h.HaushaltId == alterHaushalt));
+            Einziehen(person, neuerHaushalt, ab, v);
+            var alt = namen[person][0];
+            db.AddRange(Zeitachse.Setzen(namen[person], new Personenname { PersonId = person, Vorname = alt.Vorname, Nachname = nachname, Geburtsname = alt.Nachname }, ab, null, v, Erfassungsart.AenderungAbDatum).Neu);
+        }
+
+        public void Umzug(Guid haushalt, string strasse, DateOnly ab) =>
+            db.AddRange(Zeitachse.Setzen([anschriften[haushalt]], new Anschrift { HaushaltId = haushalt, Strasse = strasse, Postleitzahl = "48268", Ort = "Greven" }, ab, null, Erfasst("Anschrift geändert", ab), Erfassungsart.AenderungAbDatum).Neu);
+
+        /// <summary>Kind ohne Mitgliedschaft, im selben Vorgang mit Haushalt und gemeinsamem Sorgerecht.</summary>
+        public void Geburt(string vorname, string nachname, DateOnly geburt, Guid haushalt, params Guid[] eltern)
+        {
+            var v = Erfasst("Kind in die Familie aufgenommen", geburt.AddDays(6));
+            var kind = new Person();
+            geboren[kind.Id] = geburt;
+            db.AddRange(kind, Zeitachse.Erfassen(new Personenname { PersonId = kind.Id, Vorname = vorname, Nachname = nachname }, geburt, null, v),
+                Zeitachse.Erfassen(new Personenkern { PersonId = kind.Id, Geburtsdatum = geburt, Geschlecht = Geschlecht.OhneAngabe }, geburt, null, v));
+            Einziehen(kind.Id, haushalt, geburt, v);
+            foreach (var e in eltern)
+            {
+                var s = new Sorgebeziehung { KindId = kind.Id, PersonId = e };
+                db.AddRange(s, Zeitachse.Erfassen(new Sorgebeziehungsversion { SorgebeziehungId = s.Id, Art = Sorgeart.GemeinsamesSorgerecht }, geburt, null, v));
             }
         }
 

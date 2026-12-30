@@ -44,14 +44,22 @@ else if (freigabe is not null)
     private bool alle;
     private string grund = string.Empty;
     private DateOnly eintritt;
+    private bool vorschlaege = true;
+    private readonly Dictionary<Guid, Guid?> haushaltswahl = [], personwahl = [];
+
+    /// <summary>Vorgeschlagen ist der erste passende Haushalt; abwählen heißt neuer Haushalt.</summary>
+    private Guid? Haushalt(AntragZeile a) => haushaltswahl.TryGetValue(a.Id, out var h) ? h : a.Haushalte.FirstOrDefault()?.HaushaltId;
+
+    private Guid? Person(AntragZeile a) => personwahl.GetValueOrDefault(a.Id);
 
     private RenderFragment<Tabellenauswahl<AntragZeile>> Sammelaktionen => a =>
         @<text>
             <Dialogfenster Knopf="Annehmen" Titel="@($"{Zahl(a.Anzahl)} annehmen")">
-                <form class="formular" @onsubmit="@(() => SammelnAsync(a, async id => (await Dienst.AnnehmenAsync(id, eintritt)).Folgeschritte, n => $"{Zahl(n)} angenommen, die Mitglieder sind angelegt."))" @onsubmit:preventDefault>
+                <form class="formular" @onsubmit="@(() => SammelnAsync(a, async id => (await Dienst.AnnehmenAsync(id, eintritt, vorschlaege && a.Zeilen.First(z => z.Id == id).Haushalte is [var einziger] ? einziger.HaushaltId : null)).Folgeschritte, n => $"{Zahl(n)} angenommen, die Mitglieder sind angelegt."))" @onsubmit:preventDefault>
                     <p>@string.Join("; ", a.Zeilen.Take(8).Select(z => z.Name))@(a.Anzahl > 8 ? $" und {a.Anzahl - 8} weitere" : "")</p>
                     @if (a.Zeilen.Any(z => z.MoeglicheDubletten.Count > 0)) { <p class="hinweis">Zu mindestens einem Antrag gibt es vielleicht schon ein Mitglied. Bitte erst prüfen.</p> }
                     <label>Eintritt <input type="date" required @bind="eintritt" /></label>
+                    @if (a.Zeilen.Any(z => z.Haushalte.Count > 0)) { <label class="auswahl"><input type="checkbox" @bind="vorschlaege" /> Wo es genau einen passenden Haushalt gibt (Eltern oder gleiche Anschrift), dort aufnehmen</label> }
                     <button type="submit" class="knopf">Annehmen</button>
                 </form>
             </Dialogfenster>
@@ -94,8 +102,22 @@ else if (freigabe is not null)
             {
                 <div class="knopfreihe">
                     <Dialogfenster Knopf="Annehmen" Titel="@($"{a.Name} aufnehmen")" Klasse="knopf">
-                        <form class="formular" @onsubmit="() => AusfuehrenAsync(async () => (await Dienst.AnnehmenAsync(a.Id, eintritt)).Folgeschritte)" @onsubmit:preventDefault>
+                        <form class="formular" @onsubmit="() => AusfuehrenAsync(async () => (await Dienst.AnnehmenAsync(a.Id, eintritt, Haushalt(a), Person(a))).Folgeschritte)" @onsubmit:preventDefault>
                             <label>Eintritt <input type="date" required @bind="eintritt" /></label>
+                            @if (a.MoeglicheDubletten.Count > 0)
+                            {
+                                <label>Person <select value="@Person(a)" @onchange="x => personwahl[a.Id] = Guid.TryParse(x.Value?.ToString(), out var g) ? g : null">
+                                    <option value="">neu anlegen</option>
+                                    @foreach (var d in a.MoeglicheDubletten) { <option value="@d.PersonId">schon erfasst: @d.Name</option> }
+                                </select></label>
+                            }
+                            @if (a.Haushalte.Count > 0)
+                            {
+                                <label>Haushalt <select value="@Haushalt(a)" @onchange="x => haushaltswahl[a.Id] = Guid.TryParse(x.Value?.ToString(), out var g) ? g : null">
+                                    @foreach (var h in a.Haushalte) { <option value="@h.HaushaltId">@(h.UeberEltern ? "bei den Eltern" : "gleiche Anschrift"): @h.Text</option> }
+                                    <option value="">neuer Haushalt: @a.Anschrift</option>
+                                </select></label>
+                            }
                             <button type="submit" class="knopf">Annehmen</button>
                         </form>
                     </Dialogfenster>

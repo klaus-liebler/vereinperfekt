@@ -185,8 +185,16 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             zeilen.Add(Zeile(Anzeige.Text(k.Art), k.Wert, k));
         }
 
-        var haushalte = db.Q<Haushaltsmitgliedschaft>().Where(h => h.PersonId == personId && h.ErsetztDurchId == null);
-        foreach (var a in await db.Q<Anschrift>().Include(v => v.ErfasstDurch).Where(v => haushalte.Any(h => h.HaushaltId == v.HaushaltId)).ToListAsync(abbruch))
+        var wohnzeiten = await db.Q<Haushaltsmitgliedschaft>().Include(v => v.ErfasstDurch).Where(h => h.PersonId == personId).ToListAsync(abbruch);
+        var haushalte = wohnzeiten.Select(h => h.HaushaltId).Distinct().ToList();
+        var bezeichnungen = await db.Q<Haushalt>().Where(h => haushalte.Contains(h.Id)).ToDictionaryAsync(h => h.Id, h => h.Bezeichnung, abbruch);
+        foreach (var h in wohnzeiten)
+        {
+            zeilen.Add(Zeile("Haushalt", $"{bezeichnungen[h.HaushaltId]}{(h.Hauptwohnung ? "" : " (zweites Zuhause)")}", h));
+        }
+
+        var aktuell = wohnzeiten.Where(h => h.IstAktuell).ToList();
+        foreach (var a in (await db.Q<Anschrift>().Include(v => v.ErfasstDurch).Where(v => haushalte.Contains(v.HaushaltId)).ToListAsync(abbruch)).Where(v => v.Galt(aktuell)))
         {
             zeilen.Add(Zeile("Anschrift des Haushalts", a.Einzeilig, a));
         }
@@ -200,7 +208,7 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
     /// <summary>Nimmt ein Mitglied auf (UC-202): Person, Name, Kern, Mitgliedsnummer, Mitgliedschaft im Verein und in Abteilungen.</summary>
     /// <summary>Vorhandene Person, die gemeint sein könnte, auch bei Tippfehlern oder neuem Nachnamen; verhindert doppelte Akten.</summary>
-    public async Task<Versammlungen.Personenwahl?> VielleichtSchonDaAsync(string vorname, string nachname, DateOnly geburtsdatum, CancellationToken abbruch = default)
+    public async Task<Versammlungen.Personenwahl?> VielleichtSchonDaAsync(string vorname, string nachname, DateOnly? geburtsdatum, CancellationToken abbruch = default)
     {
         (await DarfVerwaltenAsync(abbruch)).Sicherstellen();
         var bestand = await Bestand.LadenAsync(db, Heute, abbruch);
@@ -228,27 +236,64 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         await db.SperrenAsync("Mitgliedsnummer", abbruch);
         var vorgang = Vorgang.Neu("Mitglied aufgenommen", zeit.GetUtcNow(), ausfuehrung.Kanal, ausfuehrung.PersonId);
         db.Add(vorgang);
-        var person = new Person();
-        db.Add(person);
-        db.Add(Zeitachse.Erfassen(new Personenname { PersonId = person.Id, Vorname = a.Vorname.Trim(), Nachname = a.Nachname.Trim() }, a.Eintritt, null, vorgang));
-        db.Add(Zeitachse.Erfassen(new Personenkern { PersonId = person.Id, Geburtsdatum = a.Geburtsdatum, Geschlecht = a.Geschlecht }, a.Eintritt, null, vorgang));
-        var nummer = (await db.Q<Mitgliedsnummer>().MaxAsync(n => (int?)n.Nummer, abbruch) ?? 1000) + 1;
+        var person = a.PersonId ?? Ids.Neu();
+        if (a.PersonId is null)
+        {
+            db.Add(new Person { Id = person });
+            db.Add(Zeitachse.Erfassen(new Personenname { PersonId = person, Vorname = a.Vorname.Trim(), Nachname = a.Nachname.Trim() }, a.Eintritt, null, vorgang));
+        }
+        else if (!await db.Q<Person>().AnyAsync(p => p.Id == person, abbruch))
+        {
+            throw new FachlicherFehler("PERSON_UNBEKANNT", "Diese Person gibt es nicht.");
+        }
+
+        var kerne = await db.Q<Personenkern>().Where(k => k.PersonId == person && k.ErsetztDurchId == null).ToListAsync(abbruch);
+        if (kerne.Count == 0)
+        {
+            db.Add(Zeitachse.Erfassen(new Personenkern { PersonId = person, Geburtsdatum = a.Geburtsdatum, Geschlecht = a.Geschlecht }, a.Eintritt, null, vorgang));
+        }
+        else if (kerne.Find(k => k.GiltAm(a.Eintritt)) is { } kern && kern.Geschlecht == Geschlecht.OhneAngabe && a.Geschlecht != Geschlecht.OhneAngabe)
+        {
+            // Das Kind stand bisher ohne Geschlecht da; das war kein anderes, nur nicht erfasst.
+            db.Anwenden(Zeitachse.Setzen(kerne, new Personenkern { PersonId = person, Geburtsdatum = kern.Geburtsdatum, Geschlecht = a.Geschlecht }, a.Eintritt, null, vorgang, Erfassungsart.AenderungAbDatum));
+        }
+
+        var bisherige = await db.Q<Mitgliedschaft>().Where(m => m.PersonId == person && m.ErsetztDurchId == null).ToListAsync(abbruch);
+        if (bisherige.Exists(m => m.EinheitId == verein && (m.GueltigBis is null || m.GueltigBis > a.Eintritt)))
+        {
+            throw new FachlicherFehler("SCHON_MITGLIED", $"{a.Vorname} {a.Nachname} ist am {a.Eintritt:dd.MM.yyyy} schon Mitglied.", abhilfe: new("Akte öffnen", $"personen/{person}"));
+        }
+
+        // Wer wiederkommt, behält die Nummer.
+        var alteNummer = await db.Q<Mitgliedsnummer>().Where(n => n.PersonId == person).Select(n => (int?)n.Nummer).FirstOrDefaultAsync(abbruch);
+        var nummer = alteNummer ?? (await db.Q<Mitgliedsnummer>().MaxAsync(n => (int?)n.Nummer, abbruch) ?? 1000) + 1;
+        await WohnenAsync(a, person, vorgang, abbruch);
         var begruessung = false;
         if (!string.IsNullOrWhiteSpace(a.Mail))
         {
             var mail = a.Mail.Trim();
-            db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = person.Id, Art = Kontaktart.Mail, Wert = mail }, a.Eintritt, null, vorgang));
+            if (!await db.Q<Kontaktweg>().AnyAsync(k => k.PersonId == person && k.Art == Kontaktart.Mail && k.ErsetztDurchId == null && (k.GueltigBis == null || k.GueltigBis > a.Eintritt), abbruch))
+            {
+                db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = person, Art = Kontaktart.Mail, Wert = mail }, a.Eintritt, null, vorgang));
+            }
+
             // Begrüßung über den Postausgang (UC-202), in derselben Transaktion wie die Aufnahme
-            postausgang.Einstellen(vorgang, person.Id, Zustellweg.Mail, mail, $"Willkommen beim {vereinsname}",
+            postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, $"Willkommen beim {vereinsname}",
                 $"Hallo {a.Vorname.Trim()},\n\nschön, dass du dabei bist! Deine Mitgliedsnummer ist {nummer}, Mitglied seit {a.Eintritt:dd.MM.yyyy}.\n\n" +
                 $"Viele Grüße\n{vereinsname}", "Begrüßung");
             begruessung = true;
         }
 
-        db.Add(new Mitgliedsnummer { PersonId = person.Id, Nummer = nummer });
+        if (alteNummer is null)
+        {
+            db.Add(new Mitgliedsnummer { PersonId = person, Nummer = nummer });
+        }
+
         foreach (var einheit in a.Abteilungen.Prepend(verein).Distinct())
         {
-            db.Add(Zeitachse.Erfassen(new Mitgliedschaft { PersonId = person.Id, EinheitId = einheit, Status = a.Status }, a.Eintritt, null, vorgang));
+            var fruehere = bisherige.Where(m => m.EinheitId == einheit).ToList();
+            db.Anwenden(Zeitachse.Setzen(fruehere, new Mitgliedschaft { PersonId = person, EinheitId = einheit, Status = a.Status }, a.Eintritt, null, vorgang,
+                fruehere.Count == 0 ? Erfassungsart.Ersterfassung : Erfassungsart.AenderungAbDatum));
         }
 
         await db.SaveChangesAsync(abbruch);
@@ -257,10 +302,41 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             await eigeneTransaktion.CommitAsync(abbruch);
         }
 
-        return (person.Id, NaechsteSchritte.Mit(
+        return (person, NaechsteSchritte.Mit(
             $"{a.Vorname} {a.Nachname} ist Mitglied Nr. {nummer}." + (begruessung ? " Die Begrüßungsmail liegt im Postausgang." : " Ohne Mailadresse gibt es keine Begrüßungsmail."),
-            new Folgeschritt("Akte öffnen", $"/personen/{person.Id}", true),
-            new Folgeschritt("Weiteres Mitglied aufnehmen", "/mitglieder/aufnehmen")));
+            new Folgeschritt("Akte öffnen", $"personen/{person}", true),
+            new Folgeschritt("Partner/in oder Kind in die Familie aufnehmen", $"personen/{person}#haushalt"),
+            new Folgeschritt("Weiteres Mitglied aufnehmen", "mitglieder/aufnehmen")));
+    }
+
+    private async Task WohnenAsync(Aufnahme a, Guid person, Vorgang vorgang, CancellationToken abbruch)
+    {
+        ArgumentNullException.ThrowIfNull(a.Wohnen);
+        if (a.Wohnen.Art == Wohnangabe.WieBisher && await Haushalte.AmTagAsync(db, person, a.Eintritt, abbruch) is null)
+        {
+            throw new FachlicherFehler("ANSCHRIFT_FEHLT", "Für diese Person ist noch kein Haushalt eingetragen. Bitte Haushalt oder Anschrift angeben oder „Anschrift unbekannt“ wählen.");
+        }
+
+        if (a.Wohnen.Art is Wohnangabe.WieBisher or Wohnangabe.Unbekannt)
+        {
+            return;
+        }
+
+        var bewohner = a.Wohnen.Art == Wohnangabe.Eigener ? [] : await db.Q<Haushaltsmitgliedschaft>().Where(h => h.HaushaltId == a.Wohnen.HaushaltId && h.ErsetztDurchId == null && (h.GueltigBis == null || h.GueltigBis > a.Eintritt))
+            .Select(h => h.PersonId).Distinct().ToListAsync(abbruch);
+        if (a.Wohnen.Art == Wohnangabe.Haushalt && bewohner.Count == 0)
+        {
+            throw new FachlicherFehler("HAUSHALT_UNBEKANNT", "In diesem Haushalt lebt am Eintrittstag niemand. Bitte neu auswählen.");
+        }
+
+        if (a.PersonId is not null && (await Haushalte.SperrenAsync(db, [person], bewohner, a.Eintritt, abbruch)).Count > 0)
+        {
+            throw new FachlicherFehler("SPERRE_BESTAETIGEN", "Zwischen dieser Person und jemandem in diesem Haushalt ist eine Sperre eingetragen. Bitte zuerst in der Akte unter „Haushalt“ mit Bestätigung und Grund aufnehmen.",
+                abhilfe: new("Akte öffnen", $"personen/{person}#haushalt"));
+        }
+
+        var haushalt = a.Wohnen.Art == Wohnangabe.Haushalt ? a.Wohnen.HaushaltId : Haushalte.Anlegen(db, a.Nachname, Haushalte.Geprueft(a.Wohnen.Anschrift!), a.Eintritt, vorgang);
+        await Haushalte.EinziehenAsync(db, person, haushalt, Lebensalter.Volljaehrig(a.Geburtsdatum, a.Eintritt) ? Haushaltsrolle.Erwachsen : Haushaltsrolle.Kind, Wohnart.NurHier, a.Eintritt, Guid.Empty, vorgang, abbruch);
     }
 
     /// <summary>
@@ -285,7 +361,8 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             ausfuehrung.PersonId, string.IsNullOrWhiteSpace(grund) ? null : grund.Trim());
         // Korrektur gilt für den ganzen bisherigen Zeitraum, Änderung ab dem Datum bis offen.
         var von = art == Erfassungsart.Korrektur ? versionen.Min(v => v.GueltigVon) : ab;
-        var aenderung = Zeitachse.Setzen(versionen, new Personenname { PersonId = personId, Vorname = vorname.Trim(), Nachname = nachname.Trim() },
+        var alt = versionen.Find(v => v.GiltAm(von)) ?? versionen.MinBy(v => v.GueltigVon)!;
+        var aenderung = Zeitachse.Setzen(versionen, new Personenname { PersonId = personId, Vorname = vorname.Trim(), Rufname = alt.Vorname == vorname.Trim() ? alt.Rufname : null, Nachname = nachname.Trim(), Geburtsname = alt.Geburtsname },
             von, null, vorgang, art);
         db.Add(vorgang);
         db.Anwenden(aenderung);

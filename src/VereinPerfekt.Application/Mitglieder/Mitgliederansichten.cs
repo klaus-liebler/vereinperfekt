@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
@@ -10,8 +12,41 @@ public sealed record MitgliedZeile(Guid PersonId, int? Nummer, string Sortiernam
     IReadOnlyList<string> Einheiten, IReadOnlyList<string> Rollen, string Status, DateOnly Seit);
 
 /// <summary>Aufnahme eines Mitglieds (UC-202). Abteilungen zusätzlich zur Vereinsmitgliedschaft.</summary>
+/// <param name="PersonId">Schon erfasst, z. B. Kind eines Mitglieds oder ausgetreten; Name bleibt dann, wie er ist.</param>
 public sealed record Aufnahme(string Vorname, string Nachname, DateOnly Geburtsdatum, Geschlecht Geschlecht, DateOnly Eintritt,
-    Mitgliedsstatus Status, IReadOnlyList<Guid> Abteilungen, string? Mail = null);
+    Mitgliedsstatus Status, IReadOnlyList<Guid> Abteilungen, Wohnen Wohnen, string? Mail = null, Guid? PersonId = null);
+
+public enum Wohnangabe
+{
+    [Description("im Haushalt von")]
+    Haushalt,
+    [Description("eigener Haushalt")]
+    Eigener,
+    [Description("wie bisher eingetragen")]
+    WieBisher,
+    [Description("Anschrift unbekannt")]
+    Unbekannt,
+}
+
+/// <summary>Wo ein neues Mitglied wohnt. Bewusst Pflicht: „unbekannt“ ist eine Angabe, kein Versehen.</summary>
+public sealed record Wohnen
+{
+    private Wohnen(Wohnangabe art) => Art = art;
+
+    public Wohnangabe Art { get; }
+
+    public Guid HaushaltId { get; private init; }
+
+    public Postanschrift? Anschrift { get; private init; }
+
+    public static Wohnen Unbekannt { get; } = new(Wohnangabe.Unbekannt);
+
+    public static Wohnen WieBisher { get; } = new(Wohnangabe.WieBisher);
+
+    public static Wohnen Im(Guid haushalt) => new(Wohnangabe.Haushalt) { HaushaltId = haushalt };
+
+    public static Wohnen Eigener(Postanschrift anschrift) => new(Wohnangabe.Eigener) { Anschrift = anschrift };
+}
 
 /// <summary>Akte einer Person: alle Rollen nebeneinander (FA-209), Familie (FA-210) und Datenhistorie (FA-201).</summary>
 public sealed record Personenakte(

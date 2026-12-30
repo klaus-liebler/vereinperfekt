@@ -185,7 +185,7 @@ public sealed class MandantenTests(Testvorlage vorlage) : IAsyncLifetime
         await using var bereich = dienste.CreateAsyncScope();
         var (db, wer, zeit) = (bereich.ServiceProvider.GetRequiredService<PostgresDatenbank>(), new FesteAusfuehrung(Demodaten.Vorfuehrperson), TimeProvider.System);
         await new MitgliederDienst(db, wer, zeit, new Postausgang(db, wer, zeit)).AufnehmenAsync(
-            new("Nur", "Hier", new(1990, 5, 1), Geschlecht.Weiblich, Vereinszeit.Heute(zeit), Mitgliedsstatus.Aktiv, [], NeueAdresse), Abbruch);
+            new("Nur", "Hier", new(1990, 5, 1), Geschlecht.Weiblich, Vereinszeit.Heute(zeit), Mitgliedsstatus.Aktiv, [], Wohnen.Unbekannt, NeueAdresse), Abbruch);
     }
 
     private static async Task<(int Personen, int Post)> StandAsync(IServiceProvider dienste)

@@ -5,6 +5,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Verein;
+using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Domain.Antraege;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Kommunikation;
@@ -51,7 +52,10 @@ public enum Antragsstand
 public sealed record AntragZeile(Guid Id, DateTimeOffset EingegangenAm, string Name, DateOnly Geburtsdatum, int Alter, string Mail, string? Telefon,
     string Anschrift, IReadOnlyList<string> Abteilungen, IReadOnlyList<(Einwilligungsart Art, bool Erteilt)> Einwilligungen, string? Erziehungsberechtigt,
     string? Unterstuetzung, bool Probetraining, string Quelle, string? Herkunft, Antragsstand Stand, string? Grund, Guid? PersonId,
-    IReadOnlyList<(Guid PersonId, string Name)> MoeglicheDubletten, IReadOnlyList<string> UnterdrueckteBestaetigungen, Terminbegriff Termin);
+    IReadOnlyList<(Guid PersonId, string Name)> MoeglicheDubletten, IReadOnlyList<string> UnterdrueckteBestaetigungen, Terminbegriff Termin, IReadOnlyList<Haushaltsvorschlag> Haushalte);
+
+/// <summary>Vorhandener Haushalt, zu dem ein Antrag wohl gehört: der des genannten Elternteils oder einer mit derselben Anschrift.</summary>
+public sealed record Haushaltsvorschlag(Guid HaushaltId, string Text, bool UeberEltern);
 
 /// <summary>
 /// Online-Mitgliedsantrag (UC-201, UC-202, FA-204, FA-211): öffentliches Einreichen ohne Konto – von der eigenen Seite, aus der Web-Komponente,
@@ -248,6 +252,7 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         var kernIds = kerne.Select(k => k.PersonId).ToList();
         var personennamen = await db.Gueltig<Personenname>(Heute).Where(n => kernIds.Contains(n.PersonId)).ToDictionaryAsync(n => n.PersonId, abbruch);
 
+        var haushalte = await HaushaltsvorschlaegeAsync(antraege.Where(a => !entscheidungen.ContainsKey(a.Id)).ToList(), abbruch);
         return antraege.Select(a =>
         {
             entscheidungen.TryGetValue(a.Id, out var ent);
@@ -262,12 +267,40 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                 a.Unterstuetzung, a.Probetraining, a.Quelle, a.Herkunft,
                 ent is null ? Antragsstand.Offen : ent.Angenommen ? Antragsstand.Angenommen : Antragsstand.Abgelehnt, ent?.Vorgang.Grund, ent?.PersonId, dubletten,
                 unterdrueckt.Where(p => p.MitgliedsantragId == a.Id).Select(p => p.Adresse).OfType<string>().ToList(),
-                begriffe.Gemeinsam(abteilungen.Where(x => x.MitgliedsantragId == a.Id).Select(x => x.EinheitId), Heute));
+                begriffe.Gemeinsam(abteilungen.Where(x => x.MitgliedsantragId == a.Id).Select(x => x.EinheitId), Heute), haushalte[a.Id].ToList());
         }).ToList();
     }
 
+    private async Task<ILookup<Guid, Haushaltsvorschlag>> HaushaltsvorschlaegeAsync(IReadOnlyCollection<Mitgliedsantrag> offene, CancellationToken abbruch)
+    {
+        if (offene.Count == 0)
+        {
+            return Array.Empty<(Guid Antrag, Haushaltsvorschlag Vorschlag)>().ToLookup(x => x.Antrag, x => x.Vorschlag);
+        }
+
+        var wohnungen = await (from h in db.Gueltig<Haushaltsmitgliedschaft>(Heute)
+                               join n in db.Gueltig<Personenname>(Heute) on h.PersonId equals n.PersonId
+                               join x in db.Gueltig<Anschrift>(Heute) on h.HaushaltId equals x.HaushaltId into orte
+                               from a in orte.DefaultIfEmpty()
+                               select new { h.HaushaltId, h.PersonId, h.Rolle, Name = (n.Rufname ?? n.Vorname) + " " + n.Nachname, Strasse = a == null ? null : a.Strasse, Plz = a == null ? null : a.Postleitzahl, Ort = a == null ? null : a.Ort })
+            .ToListAsync(abbruch);
+        var mails = offene.Select(a => a.ErziehungsberechtigtMail?.Trim().ToLowerInvariant()).OfType<string>().ToList();
+        var eltern = (await db.Gueltig<Kontaktweg>(Heute).Where(k => k.Art == Kontaktart.Mail && mails.Contains(k.Wert.ToLower())).Select(k => new { k.PersonId, Mail = k.Wert.ToLower() }).ToListAsync(abbruch)).ToLookup(k => k.Mail, k => k.PersonId);
+        static string Ort(string strasse, string plz) => $"{Suchtext.Normalisieren(strasse)}|{plz.Trim()}";
+        var jeHaushalt = wohnungen.GroupBy(w => w.HaushaltId).Select(g => (g.Key, Personen: g.Select(w => w.PersonId).ToHashSet(), Ort: g.First().Strasse is { } s ? Ort(s, g.First().Plz!) : null,
+            Text: $"{string.Join(", ", g.OrderByDescending(w => w.Rolle).ThenBy(w => w.Name, StringComparer.CurrentCulture).Select(w => w.Name))}: {(g.First().Strasse is { } str ? $"{str}, {g.First().Plz} {g.First().Ort}" : "Anschrift unbekannt")}")).ToList();
+        return offene.SelectMany(a =>
+        {
+            var ihre = a.ErziehungsberechtigtMail is { } m ? eltern[m.Trim().ToLowerInvariant()].ToHashSet() : [];
+            return jeHaushalt.Select(h => (h, Ueber: h.Personen.Overlaps(ihre))).Where(x => x.Ueber || (a.Strasse.Length > 0 && x.h.Ort == Ort(a.Strasse, a.Postleitzahl)))
+                .OrderByDescending(x => x.Ueber).Select(x => (a.Id, new Haushaltsvorschlag(x.h.Key, x.h.Text, x.Ueber)));
+        }).ToLookup(x => x.Id, x => x.Item2);
+    }
+
     /// <summary>Annehmen (UC-202): legt das Mitglied mit Abteilungen, Haushalt mit Anschrift und Telefon an; Begrüßung über den Postausgang.</summary>
-    public async Task<Ergebnis<Guid>> AnnehmenAsync(Guid antragId, DateOnly? eintritt = null, CancellationToken abbruch = default)
+    /// <param name="haushalt">Vorhandener Haushalt aus den Vorschlägen; <c>null</c> = neuer mit der Anschrift aus dem Antrag.</param>
+    /// <param name="person">Schon erfasst, z. B. als Kind eines Mitglieds; <c>null</c> = neu anlegen.</param>
+    public async Task<Ergebnis<Guid>> AnnehmenAsync(Guid antragId, DateOnly? eintritt = null, Guid? haushalt = null, Guid? person = null, CancellationToken abbruch = default)
     {
         (await DarfBearbeitenAsync(abbruch)).Sicherstellen();
         var a = await OffenerAntragAsync(antragId, abbruch);
@@ -276,19 +309,17 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         // Mitglied, Haushalt und Entscheidung gehören zusammen: entweder alles oder nichts.
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         var (personId, schritte) = await mitglieder.AufnehmenAsync(
-            new Aufnahme(a.Vorname, a.Nachname, a.Geburtsdatum, a.Geschlecht, tag, Mitgliedsstatus.Aktiv, abteilungen, a.Mail), abbruch);
+            new Aufnahme(a.Vorname, a.Nachname, a.Geburtsdatum, a.Geschlecht, tag, Mitgliedsstatus.Aktiv, abteilungen,
+                haushalt is { } h ? Wohnen.Im(h) : Wohnen.Eigener(new(a.Strasse, a.Postleitzahl, a.Ort)), a.Mail, person), abbruch);
 
         var vorgang = db.NeuerVorgang("Antrag angenommen", ausfuehrung, zeit);
-        var haushalt = new Haushalt { Bezeichnung = $"Haushalt {a.Nachname}" };
-        db.Add(haushalt);
-        db.Add(Zeitachse.Erfassen(new Anschrift { HaushaltId = haushalt.Id, Strasse = a.Strasse, Postleitzahl = a.Postleitzahl, Ort = a.Ort }, tag, null, vorgang));
-        db.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = haushalt.Id, PersonId = personId }, tag, null, vorgang));
-        if (a.Telefon is { } tel)
+        var wohnt = (await Haushalte.AmTagAsync(db, personId, tag, abbruch))!.Value;
+        if (a.Telefon is { } tel && !await db.Q<Kontaktweg>().AnyAsync(k => k.PersonId == personId && k.Art == Kontaktart.TelefonMobil && k.ErsetztDurchId == null, abbruch))
         {
             db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = personId, Art = Kontaktart.TelefonMobil, Wert = tel, Reihenfolge = 1 }, tag, null, vorgang));
         }
 
-        var eltern = await ElternVerknuepfenAsync(a, personId, haushalt.Id, tag, vorgang, abbruch);
+        var eltern = await ElternVerknuepfenAsync(a, personId, wohnt, tag, vorgang, abbruch);
         var entscheidung = new Antragsentscheidung { MitgliedsantragId = antragId, Angenommen = true, PersonId = personId };
         entscheidung.Durch(vorgang);
         db.Add(entscheidung);
@@ -329,13 +360,16 @@ public sealed class AntragDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
                 db.Add(Zeitachse.Erfassen(new Kontaktweg { PersonId = neu.Id, Art = Kontaktart.Mail, Wert = a.ErziehungsberechtigtMail!.Trim() }, tag, null, vorgang));
             }
 
-            db.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = haushalt, PersonId = neu.Id }, tag, null, vorgang));
+            db.Add(Haushalte.Erster(neu.Id, haushalt, Haushaltsrolle.Erwachsen, tag, vorgang));
             person = neu.Id;
         }
 
-        var beziehung = new Sorgebeziehung { KindId = kind, PersonId = person.Value };
-        db.Add(beziehung);
-        db.Add(Zeitachse.Erfassen(new Sorgebeziehungsversion { SorgebeziehungId = beziehung.Id, Art = Sorgeart.GemeinsamesSorgerecht, Nachweis = "Angabe im Mitgliedsantrag" }, tag, null, vorgang));
+        // Ein schon eingetragenes Sorgerecht bleibt, wie es ist.
+        if (!await db.Q<Sorgebeziehung>().AnyAsync(s => s.KindId == kind && s.PersonId == person.Value, abbruch))
+        {
+            await FamilienDienst.SorgeAsync(db, kind, person.Value, Sorgeart.GemeinsamesSorgerecht, tag, "Angabe im Mitgliedsantrag", vorgang, abbruch);
+        }
+
         return name;
     }
 

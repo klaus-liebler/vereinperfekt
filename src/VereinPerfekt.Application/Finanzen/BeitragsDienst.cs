@@ -599,17 +599,18 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var kerne = (await db.Ueberschneidend<Personenkern>(zeitraum.Von, ende).AsNoTracking().Where(k => personen.Contains(k.PersonId)).ToListAsync(abbruch)).ToLookup(k => k.PersonId);
         var ermaessigungen = (await db.Q<Ermaessigung>().AsNoTracking().Where(e => e.ErsetztDurchId == null && personen.Contains(e.PersonId)).ToListAsync(abbruch)).ToLookup(e => e.PersonId);
         var regeln = (await ErmaessigungsregelnAsync(zeitraum.Von, abbruch)).ToDictionary(r => r.Art);
-        // Die erste Hauptwohnung im Zeitraum: Ein späterer Umzug ändert keine alte Abrechnung.
+        // Die Hauptwohnung am Stichtag; wer da noch keine eingetragen hat, die erste danach (sonst zahlte eine Familie nach dem Import erst einmal zu viel). Ein späterer Umzug ändert keine alte Abrechnung.
         var haushalte = (await db.Ueberschneidend<Haushaltsmitgliedschaft>(zeitraum.Von, ende).Where(h => h.Hauptwohnung).ToListAsync(abbruch))
-            .GroupBy(h => h.PersonId).ToDictionary(g => g.Key, g => g.OrderBy(h => h.GueltigVon).ThenBy(h => h.HaushaltId).First().HaushaltId);
-        Guid? Haushalt(Guid p) => haushalte.TryGetValue(p, out var h) ? h : null;
+            .OrderBy(h => h.GueltigVon).ThenBy(h => h.HaushaltId).ToLookup(h => h.PersonId);
+        DateOnly Stichtag(Guid p) => imVerein[p].Select(m => m.GueltigVon).Append(DateOnly.MaxValue).Min() is var von && von > zeitraum.Von && von < ende ? von : zeitraum.Von;
+        Guid? Haushalt(Guid p) => (haushalte[p].FirstOrDefault(h => h.GiltAm(Stichtag(p))) ?? haushalte[p].FirstOrDefault(h => h.GueltigVon > Stichtag(p)))?.HaushaltId;
 
         var abgelaufen = new List<Guid>();
         var mitglieder = new List<Beitragsmitglied>();
         foreach (var p in personen)
         {
             var versionen = imVerein[p].OrderBy(m => m.GueltigVon).ToList();
-            var stichtag = versionen.Count > 0 && versionen[0].GueltigVon > zeitraum.Von ? versionen[0].GueltigVon : zeitraum.Von;
+            var stichtag = Stichtag(p);
             var kern = kerne[p].FirstOrDefault(k => k.GiltAm(stichtag));
             if (kern is null && berechnet.Contains(p))
             {

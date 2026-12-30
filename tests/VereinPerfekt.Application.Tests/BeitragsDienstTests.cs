@@ -143,25 +143,7 @@ public class BeitragsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var (elif, ute) = (await MitNameAsync(db, "Elif", "Demir"), await PersonAsync(db, "ute.hoffmann"));
         DateOnly erstes = new(2034, 1, 1), zweites = new(2034, 7, 1);
         long Von(Beitragsvorschau v, bool nach) => v.Zahler.SelectMany(z => z.Posten).Where(p => p.Posten.PersonId == elif && p.Posten.LeistungAb is not null == nach).Sum(p => p.Posten.BetragCent);
-        async Task AbrechnenAsync(DateOnly tag)
-        {
-            var v = await kasse.VorschauAsync(tag, A);
-            var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(ute), TimeProvider.System);
-            var lauf = new Beitragslauf { Von = v.Zeitraum.Von, Bis = v.Zeitraum.Bis, Faellig = v.Zeitraum.Bis };
-            lauf.AngelegtVon(vorgang);
-            (lauf.FreigegebenDurch, lauf.FreigegebenDurchId) = (vorgang, vorgang.Id);
-            db.Add(lauf);
-            var nummer = await db.Q<Forderung>().MaxAsync(f => (int?)f.Nummer, A) ?? 0;
-            foreach (var z in v.Zahler)
-            {
-                var f = new Forderung { Nummer = ++nummer, ZahlerPersonId = z.PersonId, Faellig = lauf.Faellig, BeitragslaufId = lauf.Id };
-                f.Durch(vorgang);
-                db.Add(f);
-                db.AddRange(z.Posten.Select(p => new Forderungsposition { ForderungId = f.Id, PersonId = p.Posten.PersonId, EinheitId = p.Posten.EinheitId, Art = p.Posten.Art, BetragCent = p.Posten.BetragCent, Text = p.Posten.Text, LeistungAb = p.Posten.LeistungAb }));
-            }
-
-            await db.SaveChangesAsync(A);
-        }
+        Task AbrechnenAsync(DateOnly tag) => Beitragslaufhilfe.AbrechnenAsync(db, kasse, ute, tag, A);
 
         await AbrechnenAsync(erstes);
         (await kasse.VorschauAsync(erstes, A)).Zahler.ShouldBeEmpty();

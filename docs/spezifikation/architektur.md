@@ -282,6 +282,9 @@ einen Nachweis oder an Pflichtstunden erinnert ist; bei Schicht, Ausleihe, Umlau
 selben Vorgang) und für welche Mitglieder niemand erfasst war (Mitgliedschaften zum Wissensstand des Versands). `Familienrechte` ist die eine
 Stelle, die Sorgebeziehung, Abweichung, Volljährigkeit und Sperre zu wirksamen Befugnissen zusammenführt (Akte, Auswärtsturniere, Nachrichten).
 
+**Haushalt** (FA-236): `Haushaltsmitgliedschaft` (bitemporal, Rolle, `Hauptwohnung`) und `Anschrift` am Haushalt reichen für Heirat, Geburt, Umzug und Trennung; es gibt keine neue Tabelle und keine Kopie der Anschrift. Einziehen, Ausziehen und
+Anschrift ändern stehen nur in `Haushalte`, das `HaushaltDienst`, Aufnahme, Antrag, Import und Spenden nutzen. Welche Anschriften jemand sehen darf, prüft `Anschrift.Galt` an den eigenen Wohnzeiten.
+
 **Mitgliederimport:** `Importlauf` (Arbeitsdaten: Dateiname, Prüfsumme) mit `Importspalte` (Ereignis: Überschrift und Bedeutung je Spalte, Vorschlag für den nächsten Import). Wen ein Import
 angelegt hat, steht nicht noch einmal, sondern folgt aus dem gemeinsamen Vorgang. Zurücknehmen löscht diese Personen wirklich, solange keine andere Tabelle auf sie verweist (die einzige
 Ausnahme von „Stammdaten nie löschen“); der `Importlauf` bleibt beendet als Nachweis stehen. Vorschau und Übernahme rechnen mit demselben Plan.

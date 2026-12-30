@@ -7,14 +7,13 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Mitglieder;
 
-/// <param name="Mitbewohnende">Wer noch im selben Haushalt lebt.</param>
 /// <param name="Einheiten">Abteilungen und Gruppen, in denen die Person heute Mitglied ist.</param>
-public sealed record Pflegeangaben(Postanschrift? Anschrift, IReadOnlyList<string> Mitbewohnende, string? Mail, string? Telefon, IReadOnlyList<Guid> Einheiten);
+public sealed record Pflegeangaben(string? Mail, string? Telefon, IReadOnlyList<Guid> Einheiten);
 
 /// <param name="SchonIn">Ist schon in einer Gruppe darunter, aber hier noch nicht: gehört also eigentlich dazu.</param>
 public sealed record Zuordenbar(Guid PersonId, string Name, bool SchonIn);
 
-/// <summary>Laufende Pflege des Bestands (UC-203): Umzug, Kontaktdaten und Abteilungswechsel. Rechte wie im <see cref="MitgliederDienst"/>.</summary>
+/// <summary>Laufende Pflege des Bestands (UC-203): Kontaktdaten und Abteilungswechsel; Umzug und Familie im <see cref="Personen.HaushaltDienst"/>. Rechte wie im <see cref="MitgliederDienst"/>.</summary>
 public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder)
 {
     public DateOnly Heute => Vereinszeit.Heute(zeit);
@@ -22,55 +21,12 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
     public async Task<Pflegeangaben> AngabenAsync(Guid personId, CancellationToken abbruch = default)
     {
         (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
-        var haushalt = await HaushaltAsync(personId, Heute, abbruch);
-        var andere = haushalt is null ? [] : await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.HaushaltId == haushalt && h.PersonId != personId).Select(h => h.PersonId).ToListAsync(abbruch);
-        var namen = await db.Gueltig<Personenname>(Heute).Where(n => andere.Contains(n.PersonId)).ToListAsync(abbruch);
         var kontakte = await db.Gueltig<Kontaktweg>(Heute).Where(k => k.PersonId == personId && k.Verwendung == Kontaktverwendung.Allgemein).OrderBy(k => k.Reihenfolge).ToListAsync(abbruch);
         var einheiten = await (from m in db.Gueltig<Mitgliedschaft>(Heute)
                                join e in db.Gueltig<Einheitsangaben>(Heute) on m.EinheitId equals e.EinheitId
                                where m.PersonId == personId && (e.Art == Einheitsart.Abteilung || e.Art == Einheitsart.Gruppe || e.Art == Einheitsart.Ensemble)
                                select m.EinheitId).ToListAsync(abbruch);
-        return new((await Briefe.AnschriftenAsync(db, Heute, [personId], abbruch)).GetValueOrDefault(personId), namen.Select(n => n.Anzeigename).Order(StringComparer.CurrentCulture).ToList(),
-            kontakte.FirstOrDefault(k => k.Art == Kontaktart.Mail)?.Wert, kontakte.FirstOrDefault(k => k.Art == Kontaktart.TelefonMobil)?.Wert, einheiten);
-    }
-
-    /// <summary>Umzug ab einem Tag: mit dem ganzen Haushalt oder allein in einen neuen. Die alte Anschrift bleibt in der Historie.</summary>
-    public async Task<NaechsteSchritte> UmziehenAsync(Guid personId, Postanschrift neu, DateOnly ab, bool ganzerHaushalt, CancellationToken abbruch = default)
-    {
-        ArgumentNullException.ThrowIfNull(neu);
-        (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
-        if (string.IsNullOrWhiteSpace(neu.Strasse) || string.IsNullOrWhiteSpace(neu.Postleitzahl) || string.IsNullOrWhiteSpace(neu.Ort))
-        {
-            throw new FachlicherFehler("ANSCHRIFT_UNVOLLSTAENDIG", "Bitte Straße, Postleitzahl und Ort angeben.");
-        }
-
-        var name = await NameAsync(personId, abbruch);
-        var vorgang = db.NeuerVorgang("Anschrift geändert", ausfuehrung, zeit);
-        var haushalt = await HaushaltAsync(personId, ab, abbruch);
-        var mit = 1;
-        if (haushalt is null || !ganzerHaushalt)
-        {
-            if (haushalt is { } alt)
-            {
-                var bisher = await db.Q<Haushaltsmitgliedschaft>().Where(h => h.HaushaltId == alt && h.PersonId == personId && h.ErsetztDurchId == null).ToListAsync(abbruch);
-                db.Anwenden(Zeitachse.Setzen(bisher, null, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
-            }
-
-            var eigener = new Haushalt { Bezeichnung = $"Haushalt {name.Nachname}" };
-            db.Add(eigener);
-            db.Add(Zeitachse.Erfassen(new Haushaltsmitgliedschaft { HaushaltId = eigener.Id, PersonId = personId }, ab, null, vorgang));
-            haushalt = eigener.Id;
-        }
-        else
-        {
-            mit = await db.Gueltig<Haushaltsmitgliedschaft>(ab).CountAsync(h => h.HaushaltId == haushalt, abbruch);
-        }
-
-        var anschriften = await db.Q<Anschrift>().Where(a => a.HaushaltId == haushalt && a.ErsetztDurchId == null).ToListAsync(abbruch);
-        db.Anwenden(Zeitachse.Setzen(anschriften, new Anschrift { HaushaltId = haushalt.Value, Strasse = neu.Strasse.Trim(), Postleitzahl = neu.Postleitzahl.Trim(), Ort = neu.Ort.Trim() }, ab, null, vorgang,
-            anschriften.Count == 0 ? Erfassungsart.Ersterfassung : Erfassungsart.AenderungAbDatum));
-        await db.SaveChangesAsync(abbruch);
-        return Schritte(personId, $"Die neue Anschrift gilt ab {ab:dd.MM.yyyy}{(mit > 1 ? $" für alle {mit} im Haushalt" : "")}.", "kontakt");
+        return new(kontakte.FirstOrDefault(k => k.Art == Kontaktart.Mail)?.Wert, kontakte.FirstOrDefault(k => k.Art == Kontaktart.TelefonMobil)?.Wert, einheiten);
     }
 
     /// <summary>Mailadresse und Mobilnummer ab heute; leer = gibt es nicht mehr.</summary>
@@ -212,10 +168,6 @@ public sealed class BestandspflegeDienst(Datenbank db, IAusfuehrung ausfuehrung,
 
         return ziel;
     }
-
-    /// <summary>Haushalt der Person, bei mehreren die Hauptwohnung.</summary>
-    private async Task<Guid?> HaushaltAsync(Guid personId, DateOnly tag, CancellationToken abbruch) =>
-        await db.Gueltig<Haushaltsmitgliedschaft>(tag).Where(h => h.PersonId == personId).OrderByDescending(h => h.Hauptwohnung).Select(h => (Guid?)h.HaushaltId).FirstOrDefaultAsync(abbruch);
 
     private async Task<Personenname> NameAsync(Guid personId, CancellationToken abbruch) =>
         await db.Gueltig<Personenname>(Heute).FirstOrDefaultAsync(n => n.PersonId == personId, abbruch) ?? throw new FachlicherFehler("PERSON_UNBEKANNT", "Diese Person gibt es nicht.");

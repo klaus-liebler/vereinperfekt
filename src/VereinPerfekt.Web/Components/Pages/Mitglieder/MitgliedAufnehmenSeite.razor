@@ -1,7 +1,11 @@
 @page "/mitglieder/aufnehmen"
 @rendermode InteractiveServer
 @attribute [Authorize]
+@using VereinPerfekt.Application.Kern
+@using VereinPerfekt.Application.Personen
 @inject MitgliederDienst Dienst
+@inject HaushaltDienst Haushalt
+@inject FamilienDienst Familie
 
 <PageTitle>Mitglied aufnehmen – VereinPerfekt</PageTitle>
 
@@ -14,9 +18,10 @@
 else
 {
     <form class="formular" @onsubmit="AufnehmenAsync" @onsubmit:preventDefault>
-        <label>Vorname <input @bind="vorname" required autocomplete="off" /></label>
-        <label>Nachname <input @bind="nachname" required autocomplete="off" /></label>
-        <label>Geburtsdatum <input type="date" @bind="geburtsdatum" required /></label>
+        @if (person is not null) { <p class="hinweis">Schon erfasst, z. B. als Kind eines Mitglieds oder nach einem Austritt. Name, Familie und frühere Angaben bleiben, es kommt nur die Mitgliedschaft dazu.</p> }
+        <label>Vorname <input @bind="vorname" required autocomplete="off" readonly="@(person is not null)" /></label>
+        <label>Nachname <input @bind="nachname" required autocomplete="off" readonly="@(person is not null)" /></label>
+        <label>Geburtsdatum <input type="date" @bind="geburtsdatum" required readonly="@bekannt" /></label>
         <label>
             Geschlecht
             <select @bind="geschlecht">
@@ -27,7 +32,32 @@ else
             </select>
         </label>
         <label>E-Mail (optional) <input type="email" @bind="mail" /></label>
-        <label>Eintritt <input type="date" @bind="eintritt" required /></label>
+        <label>Eintritt <input type="date" @bind="eintritt" @bind:after="HaushalteAsync" required /></label>
+        <fieldset>
+            <legend>Wohnt</legend>
+            @if (eigene.Count > 0)
+            {
+                <label class="auswahl"><input type="radio" name="wohnt" checked="@(wohnt == Wohnangabe.WieBisher)" @onchange="() => wohnt = Wohnangabe.WieBisher" /> @Anzeige.Text(Wohnangabe.WieBisher): @Haushaltstext(eigene[0])</label>
+            }
+            <label class="auswahl"><input type="radio" name="wohnt" checked="@(wohnt == Wohnangabe.Eigener)" @onchange="() => wohnt = Wohnangabe.Eigener" /> eigener Haushalt mit dieser Anschrift</label>
+            <label class="auswahl"><input type="radio" name="wohnt" checked="@(wohnt == Wohnangabe.Haushalt)" @onchange="() => wohnt = Wohnangabe.Haushalt" /> bei jemandem, der schon erfasst ist (Eltern, Partnerin oder Partner)</label>
+            <label class="auswahl"><input type="radio" name="wohnt" checked="@(wohnt == Wohnangabe.Unbekannt)" @onchange="() => wohnt = Wohnangabe.Unbekannt" /> @Anzeige.Text(Wohnangabe.Unbekannt)</label>
+            @if (wohnt == Wohnangabe.Haushalt)
+            {
+                <Personenauswahl Bezeichnung="Wohnt bei" Eintraege="@(personen.Where(x => x.Id != person).Select(x => (x.Id, x.Name)).ZurAuswahl())" Wert="wohntBei" WertChanged="BeiAsync" Pflicht />
+                @if (haushalte.Count > 0)
+                {
+                    <label>Haushalt <select @bind="haushalt">@foreach (var h in haushalte) { <option value="@h.HaushaltId">@Haushaltstext(h)</option> }</select></label>
+                }
+                else if (wohntBei is not null) { <p class="hinweis" role="alert">Für diese Person ist am Eintrittstag kein Haushalt eingetragen. Bitte die Anschrift angeben und danach in der Akte unter „Haushalt“ zusammenführen.</p> }
+            }
+            else if (wohnt == Wohnangabe.Eigener)
+            {
+                <label>Straße und Hausnummer <input required maxlength="200" @bind="strasse" /></label>
+                <label>Postleitzahl <input required maxlength="10" inputmode="numeric" @bind="plz" /></label>
+                <label>Ort <input required maxlength="100" @bind="ort" /></label>
+            }
+        </fieldset>
         <label>
             Status
             <select @bind="status">
@@ -50,7 +80,7 @@ else
         }
         @if (vielleicht is { } v)
         {
-            <p class="hinweis" role="alert">Gibt es schon? <a href="personen/@v.PersonId" target="_blank">@v.Name</a> könnte dieselbe Person sein. Wenn nicht, bitte noch einmal auf „Trotzdem aufnehmen“.</p>
+            <p class="hinweis" role="alert">Gibt es schon? <a href="personen/@v.PersonId" target="_blank">@v.Name</a> könnte dieselbe Person sein. <button type="button" class="leise" @onclick="() => UebernehmenAsync(v.PersonId)">Diese Person als Mitglied aufnehmen</button> Wenn nicht, bitte noch einmal auf „Trotzdem aufnehmen“.</p>
         }
         <BegruendeterButton Typ="submit" Freigabe="freigabe" Beschaeftigt="beschaeftigt">@(vielleicht is null ? "Aufnehmen" : "Trotzdem aufnehmen")</BegruendeterButton>
     </form>
@@ -69,13 +99,73 @@ else
     private NaechsteSchritte? ergebnis;
     private VereinPerfekt.Application.Versammlungen.Personenwahl? vielleicht;
     private (string, string, DateOnly)? gefragt;
+    private Guid? person, wohntBei;
+    private Guid haushalt;
+    private bool bekannt;
+    private Wohnangabe wohnt = Wohnangabe.Eigener;
+    private string strasse = "", plz = "", ort = "";
+    private IReadOnlyList<Familienwahl> personen = [];
+    private IReadOnlyList<Haushaltsansicht> haushalte = [], eigene = [];
+
+    /// <summary>Schon erfasste Person, die Mitglied werden soll.</summary>
+    [SupplyParameterFromQuery(Name = "person")] public Guid? Schon { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
         eintritt = Dienst.Heute;
         freigabe = await Dienst.DarfVerwaltenAsync();
         einheiten = await Dienst.EinheitenAsync(eintritt);
+        if (freigabe.Erlaubt)
+        {
+            personen = await Familie.PersonenAsync();
+            if (Schon is { } p)
+            {
+                await UebernehmenAsync(p);
+            }
+        }
     }
+
+    private async Task UebernehmenAsync(Guid id)
+    {
+        if (await Dienst.AkteAsync(id, Dienst.Heute) is not { } akte)
+        {
+            fehler = "Diese Person gibt es nicht.";
+            return;
+        }
+
+        (person, vielleicht, fehler) = (id, null, null);
+        (vorname, nachname) = (akte.Name?.Vorname ?? vorname, akte.Name?.Nachname ?? nachname);
+        bekannt = akte.Kern is not null;
+        (geburtsdatum, geschlecht) = akte.Kern is { } k ? (k.Geburtsdatum, k.Geschlecht) : (geburtsdatum, geschlecht);
+        mail = akte.Kontakte.FirstOrDefault(k => k.Art == Kontaktart.Mail)?.Wert ?? mail;
+        await HaushalteAsync();
+        wohnt = eigene.Count > 0 ? Wohnangabe.WieBisher : wohnt;
+    }
+
+    private async Task HaushalteAsync()
+    {
+        eigene = person is { } p ? await Haushalt.AnsichtAsync(p, eintritt) : [];
+        wohnt = wohnt == Wohnangabe.WieBisher && eigene.Count == 0 ? Wohnangabe.Eigener : wohnt;
+        await BeiAsync(wohntBei);
+    }
+
+    private async Task BeiAsync(Guid? bei)
+    {
+        wohntBei = bei;
+        haushalte = bei is { } b ? await Haushalt.AnsichtAsync(b, eintritt) : [];
+        haushalt = haushalte.FirstOrDefault()?.HaushaltId ?? Guid.Empty;
+    }
+
+    private static string Haushaltstext(Haushaltsansicht h) =>
+        $"{string.Join(", ", h.Personen.Select(p => p.Name))} ({(h.Anschrift is { } a ? $"{a.Strasse}, {a.Ort}" : "Anschrift unbekannt")}){(h.Hauptwohnung ? "" : ", zweites Zuhause")}";
+
+    private Wohnen Angabe() => wohnt switch
+    {
+        Wohnangabe.WieBisher => Wohnen.WieBisher,
+        Wohnangabe.Haushalt => Wohnen.Im(haushalt),
+        Wohnangabe.Eigener => Wohnen.Eigener(new(strasse, plz, ort)),
+        _ => Wohnen.Unbekannt,
+    };
 
     private void Umschalten(Guid id)
     {
@@ -93,14 +183,14 @@ else
         {
             // Einmal nachfragen je Name und Geburtstag; wer es besser weiß, darf trotzdem
             var ich = (vorname, nachname, geburtsdatum);
-            vielleicht = gefragt == ich ? null : await Dienst.VielleichtSchonDaAsync(vorname, nachname, geburtsdatum);
+            vielleicht = person is not null || gefragt == ich ? null : await Dienst.VielleichtSchonDaAsync(vorname, nachname, geburtsdatum);
             gefragt = ich;
             if (vielleicht is not null)
             {
                 return;
             }
 
-            (_, ergebnis) = await Dienst.AufnehmenAsync(new Aufnahme(vorname, nachname, geburtsdatum, geschlecht, eintritt, status, gewaehlt.ToList(), mail));
+            (_, ergebnis) = await Dienst.AufnehmenAsync(new Aufnahme(vorname, nachname, geburtsdatum, geschlecht, eintritt, status, gewaehlt.ToList(), Angabe(), mail, person));
         }
         catch (FachlicherFehler f)
         {
