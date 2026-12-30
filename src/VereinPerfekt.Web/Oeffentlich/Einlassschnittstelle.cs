@@ -30,12 +30,18 @@ public static class Einlassschnittstelle
         }));
         gruppe.MapPost("/karte", (string code, Einlassmeldung m, EinlassDienst dienst, HttpContext kontext) => AntwortenAsync(kontext, async () =>
         {
-            var a = await dienst.EinlassenAsync(code, m.Karte, new Geraetesendung(m.Id, TimeSpan.FromSeconds(Math.Clamp(m.AlterSekunden, 0, TimeSpan.FromDays(30).TotalSeconds))), kontext.RequestAborted);
+            var a = await dienst.EinlassenAsync(code, m.Karte, Sendung(m), kontext.RequestAborted);
             return Results.Json(new
             {
                 ok = a.Ergebnis == Einlassergebnis.Eingelassen, ergebnis = a.Ergebnis.ToString(), text = Anzeige.Text(a.Ergebnis), a.Platz, a.Art,
                 um = a.Um is { } um ? Vereinszeit.Lokal(um).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) : null,
             });
+        }));
+
+        gruppe.MapPost("/zurueck", (string code, Einlassmeldung m, EinlassDienst dienst, HttpContext kontext) => AntwortenAsync(kontext, async () =>
+        {
+            await dienst.ZuruecknehmenAsync(code, Sendung(m), kontext.RequestAborted);
+            return Results.Json(new { ok = true });
         }));
 
         app.MapGet(Kartenpfad + "/bestellung/{code}/pdf", async (string code, KartenkaufDienst dienst, HttpContext kontext) =>
@@ -54,6 +60,8 @@ public static class Einlassschnittstelle
             TeilhabeDateien.AlsPersonAsync(kontext, null, async () => Results.File(await dienst.PdfAsync(id, bestellung, kontext.RequestAborted), "application/pdf"))).RequireAuthorization();
         return app;
     }
+
+    private static Geraetesendung Sendung(Einlassmeldung m) => new(m.Id, TimeSpan.FromSeconds(Math.Clamp(m.AlterSekunden, 0, TimeSpan.FromDays(30).TotalSeconds)));
 
     private static async Task<IResult> AntwortenAsync(HttpContext kontext, Func<Task<IResult>> aktion)
     {

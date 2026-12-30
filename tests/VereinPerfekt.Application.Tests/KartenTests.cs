@@ -358,6 +358,17 @@ public partial class KartenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await jonas.E.EinlassenAsync(link, karten[1].Code, null, A)).Ergebnis.ShouldBe(Einlassergebnis.Ungueltig);
         (await GrundcodeAsync(() => jonas.A.StornierenAsync(id, karten[0].BestellungId, [karten[0].Id], "zu spät", true, A))).ShouldBe("KARTE_UNGUELTIG");
         (await GrundcodeAsync(() => jonas.E.EinlassenAsync("falsch", karten[0].Code, null, A))).ShouldBe("LINK_UNGUELTIG");
+
+        // Irrtum am Gerät, auch doppelt gesendet; danach gilt die Karte wieder. Später nimmt ihn die Kasse zurück.
+        await jonas.E.ZuruecknehmenAsync(link, new(Guid.NewGuid(), TimeSpan.Zero), A);
+        (await jonas.E.ListeAsync(link, A))!.Karten.Single().Drin.ShouldBeTrue();   // fremde Kennung ändert nichts
+        await jonas.E.ZuruecknehmenAsync(link, sendung, A);
+        await jonas.E.ZuruecknehmenAsync(link, sendung, A);
+        (await jonas.E.EinlassenAsync(link, karten[0].Code, null, A)).Ergebnis.ShouldBe(Einlassergebnis.Eingelassen);
+        await jonas.A.EinlassZuruecknehmenAsync(id, karten[0].Id, A);
+        (await GrundcodeAsync(() => jonas.A.EinlassZuruecknehmenAsync(id, karten[0].Id, A))).ShouldBe("NICHT_DRIN");
+        (await jonas.E.ListeAsync(link, A))!.Karten.Single().Drin.ShouldBeFalse();
+        (await db.Q<Vorgang>().CountAsync(x => x.Art == "Einlass zurückgenommen", A)).ShouldBe(2);
     }
 
     [Fact]

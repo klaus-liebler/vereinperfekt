@@ -21,6 +21,10 @@
             </fieldset>
         </form>
     }
+    @foreach (var k in gueltig.Where(k => k.Entwertet))
+    {
+        <p @key="k.Id">@k.Platz: eingelassen. <button type="button" class="leise" aria-label="@($"Einlass zurücknehmen: {k.Platz}")" @onclick="() => EinlassZurueck(k.Id)">Einlass zurücknehmen</button></p>
+    }
 
 @code {
     private readonly HashSet<Guid> gewaehlt = [];
@@ -33,6 +37,9 @@
     [Parameter, EditorRequired] public Guid Verkauf { get; set; }
 
     [Parameter, EditorRequired] public Func<IReadOnlyCollection<Guid>, string?, bool, Task> Stornieren { get; set; } = null!;
+
+    /// <summary>Nimmt einen irrtümlichen Einlass zurück.</summary>
+    [Parameter, EditorRequired] public Func<Guid, Task> EinlassZurueck { get; set; } = null!;
 
     protected override void OnParametersSet()
     {

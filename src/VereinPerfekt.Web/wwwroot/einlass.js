@@ -6,7 +6,7 @@
     const basis = location.pathname.replace(/\/+$/, ''), schluessel = 'vp-einlass:' + basis.split('/').pop();
     let sendet = false, ohneNetz = false, gesperrt = '', antwort = null, ohneSpeicher = null, zuletzt = { karte: '', zeit: 0 }, strom = null, prueft = false;
 
-    // { liste: { name, datum, beginn, karten: [{ hash, platz, art, drin }] }, zeit, puffer: [{ id, karte, hash, erfasst }], strittig: [Text] }
+    // { liste: { name, datum, beginn, karten: [{ hash, platz, art, drin }] }, zeit, puffer: [{ id, karte, hash, erfasst, zurueck }], strittig: [Text] }
     function lesen() {
         let d = null;
         try { d = ohneSpeicher || JSON.parse(localStorage.getItem(schluessel)); } catch { /* beschädigt oder gesperrt: neu anfangen */ }
@@ -56,7 +56,7 @@
             const r = await anfrage('/karte', { id: meldung.id, karte: karte, alterSekunden: 0 }, 4000);
             ohneNetz = false;
             if (!r.ok) { gesperrt = r.daten.text; antwort = null; } else {
-                antwort = { ok: r.daten.ok, text: r.daten.text + (r.daten.ergebnis === 'SchonDrin' && r.daten.um ? ' um ' + r.daten.um + ' Uhr' : ''), platz: r.daten.platz, art: r.daten.art };
+                antwort = { ok: r.daten.ok, text: r.daten.text + (r.daten.ergebnis === 'SchonDrin' && r.daten.um ? ' um ' + r.daten.um + ' Uhr' : ''), platz: r.daten.platz, art: r.daten.art, einlass: r.daten.ok ? meldung : null };
                 if (r.daten.ok) { await abhaken(karte); }
             }
         } catch {
@@ -82,7 +82,21 @@
         if (!k) { return { ok: false, text: 'Ohne Netz nicht auf der Liste vom ' + uhrzeit(d.zeit) + '. Gerade erst gekauft? Dann bitte an die Kasse.' }; }
         if (k.drin) { return { ok: false, text: 'Schon eingelassen', platz: k.platz, art: k.art }; }
         aendern(function (x) { x.liste.karten.find(function (y) { return y.hash === h; }).drin = true; x.puffer.push(Object.assign({ hash: h }, meldung)); });
-        return { ok: true, text: 'Gültig (ohne Netz geprüft)', platz: k.platz, art: k.art };
+        return { ok: true, text: 'Gültig (ohne Netz geprüft)', platz: k.platz, art: k.art, einlass: meldung };
+    }
+
+    // Irrtümlich eingelassen: geht nur für den gerade gezeigten Einlass dieses Geräts, ohne Netz später nachgesendet.
+    async function zuruecknehmen(meldung) {
+        const h = crypto.subtle ? await pruefsumme(meldung.karte) : '';
+        aendern(function (d) {
+            const k = d.liste && d.liste.karten.find(function (x) { return x.hash === h; });
+            if (k) { k.drin = false; }
+            d.puffer.push({ id: meldung.id, karte: meldung.karte, hash: h, erfasst: Date.now(), zurueck: true });
+        });
+        zuletzt = { karte: meldung.karte, zeit: Date.now() };
+        antwort = { ok: false, text: 'Einlass zurückgenommen, die Karte gilt wieder' };
+        zeigen();
+        abgleichen();
     }
 
     // Nachsenden, dann die Liste erneuern.
@@ -91,10 +105,10 @@
         sendet = true;
         try {
             for (let offen; (offen = lesen().puffer[0]);) {
-                const r = await anfrage('/karte', { id: offen.id, karte: offen.karte, alterSekunden: Math.max(0, (Date.now() - offen.erfasst) / 1000) }, 8000);
+                const r = await anfrage(offen.zurueck ? '/zurueck' : '/karte', { id: offen.id, karte: offen.karte, alterSekunden: Math.max(0, (Date.now() - offen.erfasst) / 1000) }, 8000);
                 aendern(function (d) {
-                    d.puffer = d.puffer.filter(function (x) { return x.id !== offen.id; });
-                    if (!r.ok || !r.daten.ok) { d.strittig.push((r.daten.platz ? r.daten.platz + ': ' : '') + 'um ' + uhrzeit(offen.erfasst) + ' ohne Netz eingelassen, laut Server: ' + r.daten.text); }
+                    d.puffer = d.puffer.filter(function (x) { return x.id !== offen.id || !!x.zurueck !== !!offen.zurueck; });
+                    if ((!r.ok || !r.daten.ok) && !offen.zurueck) { d.strittig.push((r.daten.platz ? r.daten.platz + ': ' : '') + 'um ' + uhrzeit(offen.erfasst) + ' ohne Netz eingelassen, laut Server: ' + r.daten.text); }
                 });
             }
             const r = await anfrage('/stand', null, 8000);
@@ -102,7 +116,7 @@
             aendern(function (d) {
                 d.liste = r.ok ? r.daten : null;   // abgelöster Link: Liste vom Gerät nehmen
                 d.zeit = Date.now();
-                if (d.liste) { d.liste.karten.forEach(function (k) { k.drin = k.drin || d.puffer.some(function (p) { return p.hash === k.hash; }); }); }   // während des Ladens eingelassen
+                if (d.liste) { d.liste.karten.forEach(function (k) { const p = d.puffer.filter(function (x) { return x.hash === k.hash; }).pop(); if (p) { k.drin = !p.zurueck; } }); }   // während des Ladens eingelassen
             });
             ohneNetz = false;
         } catch { ohneNetz = true; } finally { sendet = false; }
@@ -190,6 +204,7 @@
             const k = neu('div', '', ergebnis, { class: 'einlass-antwort ' + (antwort.ok ? 'ja' : 'nein') });
             neu('p', (antwort.ok ? '✓ ' : '✗ ') + antwort.text, k, { class: 'einlass-gross' });
             if (antwort.platz) { neu('p', antwort.platz + (antwort.art ? ' · ' + antwort.art : ''), k); }
+            if (antwort.einlass) { const m = antwort.einlass; neu('button', 'Irrtum: Einlass zurücknehmen', k, { type: 'button', class: 'leise' }).addEventListener('click', function () { zuruecknehmen(m); }); }
         }
         bild.hidden = !strom;
         if (kameraknopf) { kameraknopf.textContent = strom ? 'Kamera ausschalten' : 'Kamera einschalten'; }

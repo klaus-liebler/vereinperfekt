@@ -100,4 +100,34 @@ public sealed class EinlassDienst(Datenbank db, TimeProvider zeit)
         await transaktion.CommitAsync(abbruch);
         return new(Einlassergebnis.Eingelassen, zeile.Platz, zeile.Art, null);
     }
+
+    /// <summary>
+    /// Nimmt einen irrtümlichen Einlass zurück; die Karte gilt wieder. Das Gerät kennt nur die Kennungen seiner eigenen Einlässe. Ist die Kennung unbekannt
+    /// (nie angekommen oder schon zurückgenommen), ist nichts zu tun, damit das Nachsenden beliebig oft geht.
+    /// </summary>
+    public async Task ZuruecknehmenAsync(string code, Geraetesendung einlass, CancellationToken abbruch = default)
+    {
+        ArgumentNullException.ThrowIfNull(einlass);
+        var z = await ZugangAsync(code, abbruch) ?? throw new FachlicherFehler("LINK_UNGUELTIG", "Dieser Einlass-Link gilt nicht mehr. Bitte die Veranstaltungsleitung nach dem neuen fragen.");
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Kartenbestand.Sperre(z.Verkauf), abbruch);
+        if (await db.Q<Karte>().FirstOrDefaultAsync(x => x.KartenverkaufId == z.Verkauf && x.EntwertetDurchId == einlass.Kennung, abbruch) is not { } k)
+        {
+            return;
+        }
+
+        var vorgang = Vorgang.Neu(Zuruecknahme, zeit.GetUtcNow(), Kanal.Zugangslink, grund: einlass.Hinweis, zugangslink: z.Link);
+        db.Add(vorgang);
+        Loesen(k, vorgang);
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+    }
+
+    internal const string Zuruecknahme = "Einlass zurückgenommen";
+
+    internal static void Loesen(Karte k, Vorgang vorgang)
+    {
+        (k.EntwertetDurch, k.EntwertetDurchId) = (null, null);
+        k.GeaendertVon(vorgang);
+    }
 }

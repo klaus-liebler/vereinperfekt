@@ -42,5 +42,7 @@ Vorgaben, je Verkauf oder später je Verein zu bestätigen: Online-Zahlung hält
 
 Seit 30.12.2026: Karten und Ware in einem Warenkorb und Gutscheine beim Kauf und an der Abendkasse (FA-1506, FA-1507), Regeln in [Modul 25](25-vereinsshop-fanartikel-und-karten.md).
 
+Irrtümlicher Einlass (30.12.2026): Das Gerät nimmt den gerade gezeigten Einlass zurück, ohne Netz später nachgesendet; danach kann es die Abendkasse oder Leitung in der Bestellung. Die Karte gilt wieder, beide Vorgänge bleiben im Protokoll.
+
 Offen: Wallet-Karten ⚑ (UC-1503); TSE und Belegausgabe ⚑ (FA-1504);
 Mollie mit Testkonto. Weitere Punkte im [Fahrplan](../../fahrplan.md) unter „Vor dem ersten Release nachholen“.

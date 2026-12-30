@@ -116,7 +116,7 @@
     @if (bestellung is { } bid && bestellungen.FirstOrDefault(b => b.Id == bid) is { } g)
     {
         <Dialogfenster @key="bid" Titel="@($"{g.Name ?? "Verkauf vor Ort"}, {g.Karten.Count(k => !k.Ungueltig)} {(g.Karten.Count(k => !k.Ungueltig) == 1 ? "Karte" : "Karten")}")" Offen Geschlossen="() => bestellung = null">
-            <Bestellanzeige Bestellung="g" Verkauf="Id" Stornieren="(karten, grund, bar) => TunAsync(() => Kasse.StornierenAsync(Id, g.Id, karten, grund, bar))" />
+            <Bestellanzeige Bestellung="g" Verkauf="Id" Stornieren="(karten, grund, bar) => TunAsync(() => Kasse.StornierenAsync(Id, g.Id, karten, grund, bar))" EinlassZurueck="karte => TunAsync(() => Kasse.EinlassZuruecknehmenAsync(Id, karte))" />
         </Dialogfenster>
     }
 }

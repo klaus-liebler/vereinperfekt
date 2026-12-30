@@ -220,6 +220,25 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     }
 
     /// <summary>Tagesabschluss (FA-1504): gezählter Bestand der Barkasse gegen das Kassenbuch. Eine Differenz klärt die Kasse des Vereins.</summary>
+    /// <summary>Nimmt einen irrtümlichen Einlass zurück, wenn das Gerät am Einlass es nicht mehr kann; die Karte gilt wieder.</summary>
+    public async Task<NaechsteSchritte> EinlassZuruecknehmenAsync(Guid id, Guid karteId, CancellationToken abbruch = default)
+    {
+        db.NeuBeginnen();
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        await db.SperrenAsync(Kartenbestand.Sperre(id), abbruch);
+        await ZurKasseAsync(id, abbruch);
+        var k = await db.Q<Karte>().FirstOrDefaultAsync(x => x.Id == karteId && x.KartenverkaufId == id && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("KARTE_UNBEKANNT", "Diese Karte gibt es nicht (mehr).");
+        if (k.EntwertetDurchId is null)
+        {
+            throw new FachlicherFehler("NICHT_DRIN", "Mit dieser Karte ist niemand eingelassen.");
+        }
+
+        EinlassDienst.Loesen(k, db.NeuerVorgang(EinlassDienst.Zuruecknahme, ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        return NaechsteSchritte.Mit("Der Einlass ist zurückgenommen, die Karte gilt wieder.", new Folgeschritt("Zum Kartenverkauf", $"/veranstaltungen/karten/{id}", true));
+    }
+
     public async Task<(long DifferenzCent, NaechsteSchritte Schritte)> AbschliessenAsync(Guid id, IReadOnlyDictionary<int, int> stuecke, CancellationToken abbruch = default)
     {
         var (k, _) = await ZurKasseAsync(id, abbruch);

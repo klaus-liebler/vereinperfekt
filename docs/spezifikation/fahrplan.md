@@ -78,7 +78,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 **Paket 5 – Verkauf und Laufevents**
 
 - ✅ 30.12.2026 Gemeinsamer Warenkorb für Karten und Shop (FA-1507, FA-2502); Gutscheine (FA-1506, FA-2512; ⚑ C und D).
-- Irrtümlichen Einlass zurücknehmen.
+- ✅ 30.12.2026 Irrtümlichen Einlass zurücknehmen, am Gerät und bei der Bestellung.
 - ✅ 30.12.2026 Shop: Versand (FA-2506), Staffel- und Kinderpreise, Marge (FA-2501, FA-2514).
 - Shop: Teambestellung mit Zuschuss (UC-2505, FA-2511), Vorverkaufsstellen (FA-2513).
 - Laufevents: Sammelanmeldung per Tabelle (UC-2303), Ummeldung und Übertragung (UC-2305), Ausgabe der Startunterlagen per QR-Scan (UC-2306), Rabattcodes,
