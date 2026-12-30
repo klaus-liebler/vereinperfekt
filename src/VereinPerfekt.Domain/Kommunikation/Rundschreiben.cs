@@ -35,6 +35,13 @@ public class Rundschreibenbild
     public Guid BildId { get; set; }
 }
 
+/// <summary>Bild, das nur noch eine <see cref="Textvorlage"/> zeigt, weil das letzte Rundschreiben damit nach der Frist gelöscht ist. Zeigt es keine Vorlage mehr, verschwindet es auch.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Vorlagenbild : Ereignissatz
+{
+    public Guid BildId { get; set; }
+}
+
 /// <summary>Wer aus den gewählten Einheiten ein Rundschreiben bekommt.</summary>
 public enum Rundschreibenkreis
 {

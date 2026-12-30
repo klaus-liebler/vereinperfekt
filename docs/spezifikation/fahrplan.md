@@ -95,8 +95,8 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 **Paket 7 – Kommunikation, Ablage, Repertoire und Oberfläche**
 
-- Umfragen: freie Formulare (Text, Datum) und öffentliche Einbettung (FA-408); Leitung antwortet für Mitglieder ohne Zugang.
-- Rundschreiben: Ein Bild, das nur noch eine Textvorlage zeigt, verschwindet heute mit dem letzten Rundschreiben, das es enthält.
+- ✅ 30.12.2026 Umfragen: freie Formulare, auch öffentlich und zum Einbetten (FA-408); Leitung antwortet für Mitglieder ohne Zugang.
+- ✅ 30.12.2026 Rundschreiben: Ein Bild bleibt, solange eine Textvorlage es zeigt.
 - Ablage: Speicherplatz je Verein anzeigen und begrenzen, Inhalte durchsuchen, Freigabelinks nach außen.
 - Repertoire: Vertrag aus der Ablage mit dem Aufführungsrecht verknüpfen; gespielte Titel der Hallenregie in der Musikfolge (Meldepflicht siehe E); Programmheft auf Papier.
 - Suche in Personenauswahl und Mitgliederliste mit Tippfehlern (FA-205); bei gleichen Namen Jahrgang oder Ort als Zusatz im Auswahlfeld zeigen.

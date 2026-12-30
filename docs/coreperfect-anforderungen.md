@@ -111,7 +111,7 @@ Abgleich vom 22.12.2026 durch Lesen des Codes; Änderungen im selben Commit nach
 | WK-1117 | ✅ | `PlanungsDienst`, `/finanzen/cockpit`, `/finanzen/plan`, `/finanzen/bewegungen`; Budget je Veranstaltung folgt |
 | WK-1118 | ✅ | `AbwesenheitDienst`, `/abwesenheit`; Suche in `Vertretungssuche` |
 | WK-1119 | ✅ | `AblageDienst`, `/ablage` |
-| WK-1120 | ✅ | `UmfrageDienst`, `/umfragen`; anonym über `Stimmurne` wie bei geheimen Abstimmungen |
+| WK-1120 | ✅ | `UmfrageDienst`, `/umfragen`; Leitung trägt für Mitglieder ohne Zugang ein; anonym über `Stimmurne` wie bei geheimen Abstimmungen |
 | WK-1121 | ✅ | `Wahlurne`, `StimmabgabeDienst`, `Stimmschnittstelle` (`/stimme/{urne}` ohne Anmeldung und Zugriffsprotokoll); Prüfcodes, Nachzählung, Datei für `werkzeuge/stimmen-nachzaehlen.mjs`; Frist „Stimmzettel“ im Vereinsprofil; Grenzen in der Architektur |
 | WK-1122 | ✅ | `AntwortDienst`, `/antwort/{code}`, Schaltflächen in der Mitteilung (FA-713 bis FA-716, FA-724) |
 | WK-1123 | ✅ | `Zustellwunsch`, `/mitteilungen`, Ersatz durch Mail in `ZusagenDienst.LaufAsync` (FA-722, FA-723) |

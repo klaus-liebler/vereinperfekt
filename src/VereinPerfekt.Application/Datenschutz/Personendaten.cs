@@ -96,6 +96,7 @@ public static class Personendaten
         new("Einladung", "PersonId", "Als Aushilfe eingeladen", Umgang.Behalten),
         new("Vertretungsanfrage", "PersonId", "Vertretungen", Umgang.Loeschen),
         new("Umfrageantwort", "PersonId", "Antworten in Umfragen", Umgang.Loeschen),
+        new("Formularantwort", "PersonId", "Ausgefüllte Formulare", Umgang.Loeschen, Mit: ["Formularwert.FormularantwortId"]),
         new("Abwesenheit", "PersonId", "Abwesenheiten", Umgang.Loeschen, Mit: ["Abwesenheitsreihe.AbwesenheitId", "Rueckmeldung.AbwesenheitId", "Vertretungsanfrage.AbwesenheitId"]),
         new("Abwesenheit", "VertretendePersonId", "Vertretung bei Aufgaben", Umgang.Behalten),
         new("Abwesenheitsreihe", "PersonId", "Vertretungen: Reihenfolge der Anfragen", Umgang.Loeschen, Auskunftsweg.NurVerwaltung),

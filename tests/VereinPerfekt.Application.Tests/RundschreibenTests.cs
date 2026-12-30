@@ -23,10 +23,11 @@ public class RundschreibenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
     private static FesteZeit Zeit => new(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero));
 
-    private RundschreibenDienst Dienst(PostgresDatenbank db, Guid wer)
+    private RundschreibenDienst Dienst(PostgresDatenbank db, Guid wer, TimeProvider? zeit = null)
     {
+        zeit ??= Zeit;
         var (ich, mitglieder) = (new FesteAusfuehrung(wer), t.Dienst(db, wer, Heute));
-        return new(db, ich, Zeit, mitglieder, new(db, ich, Zeit, mitglieder), new(db, ich, Zeit));
+        return new(db, ich, zeit, mitglieder, new(db, ich, zeit, mitglieder), new(db, ich, zeit));
     }
 
     private static Rundschreibenangabe Angabe(string betreff, string text, Anredestil anrede = Anredestil.Neutral, string? gemeinsam = null, params (string Adresse, byte[] Inhalt)[] bilder) =>
@@ -100,6 +101,42 @@ public class RundschreibenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var muster = await d.AlsVorlageAsync(id, A);
         await d.SendenAsync(an, Angabe("Noch einmal", muster.Text), A);
         (await db.Q<Rundschreibenbild>().CountAsync(b => b.BildId == Guid.Parse(bild.Kennung), A)).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task Bild_einer_Vorlage_ueberlebt_das_letzte_Rundschreiben_und_geht_mit_der_Vorlage()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var zurueck = await db.Database.BeginTransactionAsync(A);
+        TextvorlagenDienst Vorlagen(TimeProvider zeit) => new(db, new FesteAusfuehrung(Jonas), zeit, new(db, new FesteAusfuehrung(Jonas), zeit, new Postausgang(db, new FesteAusfuehrung(Jonas), zeit)));
+        var (d, ida) = (Dienst(db, Jonas), await PersonAsync(db, "Brinkmann", "Ida"));
+        await d.SendenAsync(Empfaengerwahl.Genau([ida]), Angabe("Für die Vorlage", "![Halle](blob:1)", bilder: ("blob:1", Png)), A);
+        var text = (await d.AlsVorlageAsync((await d.ArchivAsync(A)).First(z => z.Betreff == "Für die Vorlage").Id, A)).Text;
+        var bild = Guid.Parse(text.Split(Rundschreiben.Bildpfad)[1][..36]);
+        await Vorlagen(Zeit).SpeichernAsync(null, "Mit Bild", "Halle", text, A);
+
+        LaufendeZeit Spaeter(int jahre) => new(Zeit.GetUtcNow().AddYears(jahre));
+        async Task LoeschenAsync(int jahre)
+        {
+            db.ChangeTracker.Clear();
+            await Dienst(db, Jonas, Spaeter(jahre)).AlteLoeschenAsync(A);
+        }
+
+        await LoeschenAsync(20);
+        await LoeschenAsync(20);
+        (await db.Q<Rundschreibenbild>().AnyAsync(b => b.BildId == bild, A)).ShouldBeFalse();
+        (await db.Q<Vorlagenbild>().CountAsync(b => b.BildId == bild, A)).ShouldBe(1);
+        (await d.BildAsync(bild, A)).ShouldNotBeNull();
+        (await Should.ThrowAsync<FachlicherFehler>(() => Dienst(db, ida).BildAsync(bild, A))).Grundcode.ShouldBe("UNBEKANNT");
+        (await d.VorschauAsync(Empfaengerwahl.Genau([ida]), Angabe("Aus der Vorlage", text), A)).Html.ShouldContain(bild.ToString());
+
+        await Vorlagen(Spaeter(20)).BeendenAsync("Mit Bild", A);
+        await LoeschenAsync(20);
+        (await db.Q<Bild>().AnyAsync(b => b.Id == bild, A)).ShouldBeTrue();   // noch zurückzuholen
+        await LoeschenAsync(40);
+        (await db.Q<Bild>().AnyAsync(b => b.Id == bild, A)).ShouldBeFalse();
+        (await db.Q<Vorlagenbild>().AnyAsync(b => b.BildId == bild, A)).ShouldBeFalse();
     }
 
     [Fact]

@@ -1,0 +1,47 @@
+@page "/formular/{Code}"
+@layout LeeresLayout
+@attribute [AllowAnonymous]
+@using CorePerfect.Oberflaeche.Botschutz
+@using VereinPerfekt.Application.Formulare
+@inject FormularDienst Dienst
+@inject Rechenaufgaben Aufgaben
+
+@* Freies Formular ohne Anmeldung (FA-408). Mit ?rahmen=1 in der Vereinswebsite. Absenden, Rechenaufgabe und Antwort erledigt coreperfect.js. *@
+<PageTitle>@(s?.Titel ?? "Formular")</PageTitle>
+<div class="kartenkauf">
+    @if (s is not { } x)
+    {
+        <h1>Formular</h1>
+        <p class="hinweis" role="alert">Dieses Formular gibt es nicht (mehr).</p>
+    }
+    else
+    {
+        <h1>@x.Titel</h1>
+        <p class="einleitung">@x.Verein@(x.Offen ? $", bis {x.Frist:dd.MM.yyyy}" : "")</p>
+        @if (x.Bemerkung is { } text) { <p class="umbruch">@text</p> }
+        @if (!x.Offen) { <p class="hinweis" role="alert">Dieses Formular ist geschlossen.</p> }
+        else
+        {
+            <form class="formular" method="post" action="@($"formular/{Code}/senden")" data-coreperfect-meldung data-aufgabe="@Aufgaben.Stellen()" data-nullbits="@Rechenaufgabe.Nullbits"
+                  data-text-laeuft="Wird gesendet …" data-text-fehler="Das hat nicht geklappt. Bitte Verbindung prüfen und noch einmal senden.">
+                <Formularfelder Fragen="x.Fragen" />
+                <label class="coreperfect-leer" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off" /></label>
+                <p class="fussnote">Ihre Angaben sieht nur, wer das Formular im Verein betreut. Sie werden @(x.LoeschfristTage) Tage nach dem letzten Antworttag gelöscht. <a href="datenschutz" target="_blank">Datenschutz</a></p>
+                <noscript><p>Zum Absenden bitte JavaScript einschalten; es rechnet den Schutz vor Automaten aus.</p></noscript>
+                <button type="submit">Absenden</button>
+                <p role="status" data-antwort></p>
+            </form>
+        }
+    }
+</div>
+@if (Rahmen is not null) { <script src="@Assets["einbetten/rahmen.js"]" defer></script> }
+
+@code {
+    private Formularseite? s;
+
+    [Parameter] public string Code { get; set; } = "";
+
+    [SupplyParameterFromQuery(Name = "rahmen")] public string? Rahmen { get; set; }
+
+    protected override async Task OnInitializedAsync() => s = await Dienst.SeiteAsync(Code);
+}

@@ -27,7 +27,7 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     private static FachlicherFehler Unbekannt() => new("UNBEKANNT", "Diese Umfrage gibt es nicht (mehr), oder sie richtet sich nicht an Sie.", abhilfe: new("Umfragen", "umfragen"));
 
     /// <summary>Mitglieder je Einheit samt Untergruppen; im Gremium, wer dort ein Amt hat.</summary>
-    private sealed class Gefragte(Dictionary<Guid, Einheitsangaben> einheiten, ILookup<Guid, Guid> mitglieder, ILookup<Guid, Guid> aemter)
+    internal sealed class Gefragte(Dictionary<Guid, Einheitsangaben> einheiten, ILookup<Guid, Guid> mitglieder, ILookup<Guid, Guid> aemter)
     {
         private readonly Dictionary<Guid, Guid?> eltern = einheiten.ToDictionary(e => e.Key, e => e.Value.UebergeordneteEinheitId);
         private readonly Dictionary<Guid, HashSet<Guid>> fertig = [];
@@ -47,14 +47,24 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
     }
 
-    private static async Task<Gefragte> GefragteAsync(Datenbank db, DateOnly heute, CancellationToken abbruch) => new(
+    internal static async Task<Gefragte> GefragteAsync(Datenbank db, DateOnly heute, CancellationToken abbruch) => new(
         await db.Gueltig<Einheitsangaben>(heute).AsNoTracking().ToDictionaryAsync(e => e.EinheitId, abbruch),
         (await db.Gueltig<Mitgliedschaft>(heute).Select(m => new { m.EinheitId, m.PersonId }).ToListAsync(abbruch)).ToLookup(m => m.EinheitId, m => m.PersonId),
         (await db.Gueltig<Funktion>(heute).Where(f => f.Rolle != Rolle.Kassenpruefung).Select(f => new { f.EinheitId, f.PersonId }).ToListAsync(abbruch)).ToLookup(f => f.EinheitId, f => f.PersonId));
 
     /// <summary>Für wen jemand antworten darf: sich selbst und alle, deren Post die Person bekommt.</summary>
-    private static async Task<List<Guid>> FuerAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch) =>
+    internal static async Task<List<Guid>> FuerAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch) =>
         (await Familienrechte.VertretungenAsync(db, heute, s => s.PersonId == ich, abbruch)).Where(v => v.Befugnisse.Contains(Befugnis.Zustellung)).Select(v => v.KindId).Prepend(ich).Distinct().ToList();
+
+    /// <summary>Wer die App nicht nutzen kann: weder selbst noch über ein Elternteil ein offener Zugang. Für sie trägt die Leitung ein (FA-408).</summary>
+    internal static async Task<HashSet<Guid>> OhneZugangAsync(Datenbank db, DateOnly heute, IReadOnlyCollection<Guid> personen, CancellationToken abbruch)
+    {
+        var eltern = await Familienrechte.ZustellberechtigteAsync(db, heute, personen, abbruch);
+        var alle = personen.Concat(eltern.SelectMany(e => e)).Distinct().ToList();
+        var gesperrt = db.Gueltig<Domain.Identitaet.Zugangssperre>(heute).Select(s => s.ZugangId);
+        var mit = (await db.Q<Domain.Identitaet.Zugang>().Where(z => alle.Contains(z.PersonId) && !gesperrt.Contains(z.Id)).Select(z => z.PersonId).ToListAsync(abbruch)).ToHashSet();
+        return personen.Where(p => !mit.Contains(p) && !eltern[p].Any(mit.Contains)).ToHashSet();
+    }
 
     /// <summary>Wer schon geantwortet hat, je Umfrage; bei anonymen, wer einen Stimmzettel bekommen hat. Ob er eingeworfen ist, weiß nur das Handy.</summary>
     private static async Task<ILookup<Guid, Guid>> BeantwortetAsync(Datenbank db, IReadOnlyCollection<Guid> umfragen, CancellationToken abbruch) =>
@@ -84,7 +94,7 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                 .OrderBy(k => k.Name, StringComparer.CurrentCulture).ToList());
     }
 
-    private static bool Leitet(HashSet<Guid>? leitet, Guid einheit) => leitet is null || leitet.Contains(einheit);
+    internal static bool Leitet(HashSet<Guid>? leitet, Guid einheit) => leitet is null || leitet.Contains(einheit);
 
     private async Task<List<Umfragezeile>> ZeilenAsync(IReadOnlyCollection<Umfrage> umfragen, Gefragte gefragte, List<Guid> fuer, CancellationToken abbruch)
     {
@@ -116,8 +126,10 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var da = (await BeantwortetAsync(db, [id], abbruch))[id].ToHashSet();
         var offen = leiten && !kopf.Beendet ? kreis.Except(da).ToList() : [];
         var ich = Angemeldet();
-        var namen = await Versammlungsrechte.NamenAsync(db, Heute, fuer.Concat(offen).Concat(leiten ? antworten.Select(a => a.PersonId) : []).Distinct().ToList(), abbruch);
+        var ohneZugang = leiten && !kopf.Beendet && !u.Anonym ? (await OhneZugangAsync(db, Heute, kreis, abbruch)).Except(fuer).ToList() : [];
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, fuer.Concat(offen).Concat(ohneZugang).Concat(leiten ? antworten.Select(a => a.PersonId) : []).Distinct().ToList(), abbruch);
         string Name(Guid p) => namen.GetValueOrDefault(p, "?");
+        Umfrageperson Person(Guid p) => new(p, Name(p), p == ich, da.Contains(p), antworten.Where(a => a.PersonId == p).ToDictionary(a => a.UmfragepunktId, a => a.Wahl));
 
         var optionen = punkte.Select(p => new Umfrageoption(p.Id, p.Bezeichnung, p.Tag is { } t ? t.ToDateTime(p.Beginn ?? TimeOnly.MinValue) : null)).ToList();
         var je = antworten.ToLookup(a => a.UmfragepunktId);
@@ -147,9 +159,12 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         return new(kopf, u.Bemerkung, optionen,
-            fuer.Where(kreis.Contains).Select(p => new Umfrageperson(p, Name(p), p == ich, da.Contains(p), antworten.Where(a => a.PersonId == p).ToDictionary(a => a.UmfragepunktId, a => a.Wahl))).ToList(),
+            fuer.Where(kreis.Contains).Select(Person).ToList(),
             ergebnis, hinweis, offen.Select(Name).Order(StringComparer.CurrentCulture).ToList(), punkte.FirstOrDefault(p => p.FestgelegtDurchId is not null)?.Id, leiten,
-            u.Anonym && !kopf.Beendet && await db.Q<Stimmurne>().AsNoTracking().FirstOrDefaultAsync(x => x.UmfrageId == id, abbruch) is { } urne ? new(urne.OeffentlicherSchluessel, $"stimme/{urne.Id}") : null);
+            u.Anonym && !kopf.Beendet && await db.Q<Stimmurne>().AsNoTracking().FirstOrDefaultAsync(x => x.UmfrageId == id, abbruch) is { } urne ? new(urne.OeffentlicherSchluessel, $"stimme/{urne.Id}") : null)
+        {
+            OhneZugang = ohneZugang.Select(Person).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList(),
+        };
     }
 
     private Task<List<Umfragepunkt>> PunkteAsync(Guid umfrage, CancellationToken abbruch) => db.Q<Umfragepunkt>().Where(p => p.UmfrageId == umfrage).OrderBy(p => p.Reihenfolge).ToListAsync(abbruch);
@@ -216,14 +231,14 @@ public sealed class UmfrageDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
     private async Task<Umfrage> ZumAntwortenAsync(Guid id, Guid person, CancellationToken abbruch)
     {
-        var (u, gefragte, fuer, _) = await LadenAsync(id, abbruch);
+        var (u, gefragte, fuer, leiten) = await LadenAsync(id, abbruch);
         if (!u.Laeuft(Heute))
         {
             throw UmfrageBeendet();
         }
 
-        return fuer.Contains(person) && gefragte.In(u.EinheitId).Contains(person) ? u
-            : throw new FachlicherFehler("NICHT_GEFRAGT", "Antworten können Sie für sich und für Ihre Kinder, wenn sie zur Gruppe gehören.");
+        return gefragte.In(u.EinheitId).Contains(person) && (fuer.Contains(person) || (leiten && !u.Anonym && (await OhneZugangAsync(db, Heute, [person], abbruch)).Contains(person))) ? u
+            : throw new FachlicherFehler("NICHT_GEFRAGT", "Antworten können Sie für sich und für Ihre Kinder, wenn sie zur Gruppe gehören. Die Leitung trägt für Mitglieder ohne Zugang ein, außer bei anonymen Umfragen.");
     }
 
     private static FachlicherFehler UmfrageBeendet() => new("UMFRAGE_BEENDET", "Diese Umfrage ist beendet.");

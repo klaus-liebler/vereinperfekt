@@ -82,6 +82,7 @@ public static class VereinPerfektBefehle
             .Formular("Notenliste übernehmen", "repertoire/import", "repertoire import excel csv noten archiv liste hochladen", nummer: 111)
             .Ansicht("Ablage", "ablage", "dateien dokumente ordner unterlagen formulare noten papierkorb hochladen herunterladen", nummer: 107)
             .Ansicht("Umfragen", "umfragen", "umfrage terminfindung termin finden abstimmen meinung doodle befragung", nummer: 108)
+            .Ansicht("Formulare", "formulare", "formular ausfüllen abfrage angaben trikotgröße anmeldung einsammeln einbetten website", nummer: 120)
             .Ansicht("Abwesenheit", "abwesenheit", "urlaub krank abmelden absagen fehlen vertretung nicht da verhindert", nummer: 106)
             .Ansicht("Familie", "familie", "kinder eltern kind antwortet selbst zusagen absagen überlassen", nummer: 113)
             .Ansicht("Belegungsplan", "training/belegung", "halle platz raum belegt frei doppelt belegung", nummer: 42)
@@ -140,6 +141,7 @@ public static class VereinPerfektBefehle
         .Ausnehmen("/zugang", "Zugangslink (Baustein aus coreperfect)")
         .Ausnehmen("/einrichtung", "Ersteinrichtung einer leeren Datenbank, nur mit Code aus dem Serverprotokoll")
         .Ausnehmen("/m", "Monitor öffnen: am Fernseher Turnier und Feld wählen, ohne Anmeldung (UC-901)")
+        .Ausnehmen("/formular", "Öffentliches Formular, nur mit dem Code aus Link oder QR-Code")
         .Ausnehmen("/teilhabe/alle", "Nur für Inklusionsbeauftragte, erreichbar über „Teilhabe“")
         .Ausnehmen("/nicht-gefunden", "Fehlerseite")
         .Ausnehmen("/fehler", "Fehlerseite");

@@ -301,6 +301,13 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Umfragen.Umfragepunkt>().HasIndex(p => new { p.UmfrageId, p.Reihenfolge }).IsUnique();
         builder.Entity<Domain.Umfragen.Umfragepunkt>().HasIndex(p => p.UmfrageId, "Umfragepunkt_NurEinerFestgelegt").IsUnique().HasFilter("\"FestgelegtDurchId\" IS NOT NULL");
         builder.Entity<Domain.Umfragen.Umfrageantwort>().HasIndex(a => new { a.UmfragepunktId, a.PersonId }).IsUnique();
+        builder.Entity<Domain.Kommunikation.Vorlagenbild>().HasIndex(v => v.BildId).IsUnique();
+        builder.Entity<Domain.Formulare.Formular>().HasIndex(f => f.Code).IsUnique();
+        builder.Entity<Domain.Formulare.Formular>().ToTable(t => t.HasCheckConstraint("Formular_Code", "(\"Code\" IS NULL) = (\"Kreis\" = 'Mitglieder')"));
+        builder.Entity<Domain.Formulare.Formularfeld>().HasIndex(f => new { f.FormularId, f.Reihenfolge }).IsUnique();
+        builder.Entity<Domain.Formulare.Formularfeld>().ToTable(t => t.HasCheckConstraint("Formularfeld_Auswahl", "(\"Auswahl\" IS NOT NULL) = (\"Art\" IN ('Auswahl', 'Mehrfach'))"));
+        builder.Entity<Domain.Formulare.Formularantwort>().HasIndex(a => new { a.FormularId, a.PersonId }).IsUnique();   // öffentliche Antworten ohne Person beliebig oft
+        builder.Entity<Domain.Formulare.Formularwert>().HasIndex(w => new { w.FormularantwortId, w.FormularfeldId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Ordnung>().HasIndex(o => o.Name).IsUnique();
         builder.Entity<Domain.Versammlungen.Ordnung>().HasIndex(o => o.Art).IsUnique().HasFilter("\"Art\" = 'Satzung'");
         builder.Entity<Domain.Versammlungen.Umlaufstimme>().HasIndex(s => new { s.UmlaufverfahrenId, s.PersonId }).IsUnique();

@@ -1,0 +1,55 @@
+@using System.Globalization
+@using VereinPerfekt.Domain.Formulare
+
+@* Die Eingabefelder eines freien Formulars (FA-408): interaktiv für Mitglieder, mit Namen und ohne Blazor auf der öffentlichen Seite. *@
+@foreach (var f in Fragen)
+{
+    var (name, wert) = ($"f-{f.Id:N}", Werte.GetValueOrDefault(f.Id));
+    @switch (f.Art)
+    {
+        case Feldart.Langtext:
+            <label @key="f.Id">@Frage(f) <textarea rows="4" name="@name" maxlength="@Formularregeln.HoechstlaengeLangtext" required="@f.Pflicht" value="@wert" @onchange="e => Setzen(f, e.Value)"></textarea></label>
+            break;
+        case Feldart.JaNein or Feldart.Auswahl:
+            <fieldset @key="f.Id">
+                <legend>@Frage(f)</legend>
+                @foreach (var (w, text) in f.Art == Feldart.JaNein ? [("ja", "Ja"), ("nein", "Nein")] : f.Auswahl.Select(a => (a, a)))
+                {
+                    <label class="auswahl"><input type="radio" name="@($"{name}{Zusatz}")" value="@w" required="@f.Pflicht" checked="@(wert == w)" @onchange="() => Setzen(f, w)" /> @text</label>
+                }
+            </fieldset>
+            break;
+        case Feldart.Mehrfach:
+            <fieldset @key="f.Id">
+                <legend>@Frage(f)</legend>
+                @foreach (var a in f.Auswahl)
+                {
+                    <label class="auswahl"><input type="checkbox" name="@name" value="@a" checked="@(wert?.Split('\n').Contains(a) == true)" @onchange="e => Umschalten(f, a, e.Value is true)" /> @a</label>
+                }
+            </fieldset>
+            break;
+        default:
+            <label @key="f.Id">@Frage(f) <input name="@name" type="@(f.Art switch { Feldart.Datum => "date", Feldart.Zahl => "number", _ => "text" })" step="@(f.Art == Feldart.Zahl ? "any" : null)" maxlength="@(f.Art == Feldart.Text ? Formularregeln.HoechstlaengeText : null)" required="@f.Pflicht" value="@wert" @onchange="e => Setzen(f, e.Value)" /></label>
+            break;
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Formularfrage> Fragen { get; set; } = [];
+
+    /// <summary>Angaben je Frage, werden beim Ausfüllen geändert.</summary>
+    [Parameter] public Dictionary<Guid, string> Werte { get; set; } = [];
+
+    /// <summary>Unterscheidet die Auswahlgruppen, wenn dasselbe Formular mehrmals auf der Seite steht (mehrere Kinder).</summary>
+    [Parameter] public string? Zusatz { get; set; }
+
+    private static string Frage(Formularfrage f) => f.Pflicht ? f.Bezeichnung : $"{f.Bezeichnung} (freiwillig)";
+
+    private void Setzen(Formularfrage f, object? wert) => Werte[f.Id] = Convert.ToString(wert, CultureInfo.InvariantCulture) ?? "";
+
+    private void Umschalten(Formularfrage f, string antwort, bool an)
+    {
+        var bisher = Werte.GetValueOrDefault(f.Id)?.Split('\n').Where(a => a.Length > 0 && a != antwort) ?? [];
+        Werte[f.Id] = string.Join('\n', an ? bisher.Append(antwort) : bisher);
+    }
+}

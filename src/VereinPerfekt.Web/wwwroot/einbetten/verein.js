@@ -345,6 +345,15 @@
     seite() { return { pfad: '/unsere-sponsoren', titel: 'Unsere Sponsoren' }; }
   }
 
+  /** <verein-formular code="…"></verein-formular>: ein öffentliches Formular des Vereins. */
+  class VereinFormular extends VereinRahmen {
+    seite() {
+      const code = this.getAttribute('code') || '';
+      return /^[a-z0-9]+$/.test(code) ? { pfad: '/formular/' + code, titel: 'Formular' } : null;
+    }
+  }
+
+  customElements.define('verein-formular', VereinFormular);
   customElements.define('verein-sponsoren', VereinSponsoren);
   customElements.define('verein-spendenaktion', VereinSpendenaktion);
   customElements.define('verein-karten', VereinKarten);

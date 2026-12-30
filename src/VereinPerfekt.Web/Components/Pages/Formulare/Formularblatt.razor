@@ -1,0 +1,33 @@
+@using VereinPerfekt.Application.Formulare
+@using VereinPerfekt.Domain.Formulare
+
+@* Ein freies Formular für eine Person ausfüllen (FA-408). *@
+<form class="formular" @onsubmit="() => Speichern(werte)" @onsubmit:preventDefault>
+    <Formularfelder Fragen="Fragen" Werte="werte" Zusatz="@Person.Id.ToString("N")" />
+    <button type="submit">@(Person.Beantwortet ? "Angaben ändern" : "Angaben senden")</button>
+    @if (Person.Beantwortet) { <span class="status ok">ausgefüllt</span> }
+</form>
+
+@code {
+    private Formularperson? geladen;
+    private Dictionary<Guid, string> werte = [];
+
+    [Parameter, EditorRequired] public Formularperson Person { get; set; } = null!;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Formularfrage> Fragen { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<IReadOnlyDictionary<Guid, string>, Task> Speichern { get; set; } = _ => Task.CompletedTask;
+
+    protected override void OnParametersSet()
+    {
+        // Angefangenes bleibt stehen, solange nichts Neues gespeichert ist (z. B. nach dem Absenden für ein anderes Kind)
+        if (geladen?.Id != Person.Id || (Person.Beantwortet && !Gleich(geladen.Werte, Person.Werte)))
+        {
+            werte = new(Person.Werte);
+        }
+
+        geladen = Person;
+    }
+
+    private static bool Gleich(IReadOnlyDictionary<Guid, string> a, IReadOnlyDictionary<Guid, string> b) => a.Count == b.Count && a.All(x => b.GetValueOrDefault(x.Key) == x.Value);
+}

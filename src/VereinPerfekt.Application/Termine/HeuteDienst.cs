@@ -329,6 +329,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         }
 
         aufgaben.AddRange(await Umfragen.UmfrageDienst.ZuTunAsync(db, ich, Heute, abbruch));
+        aufgaben.AddRange(await Formulare.FormularDienst.ZuTunAsync(db, ich, Heute, abbruch));
         aufgaben.AddRange(await abrechnungen.ZuTunAsync(abbruch));
         aufgaben.AddRange(await Finanzen.AuslagenDienst.ZuTunAsync(db, ausfuehrung, ich, Heute, abbruch));
         aufgaben.AddRange(await Finanzen.BuchhaltungsDienst.ZuTunAsync(db, ich, abbruch));

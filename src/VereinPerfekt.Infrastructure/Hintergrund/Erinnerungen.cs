@@ -21,6 +21,7 @@ public sealed partial class Erinnerungen(IServiceScopeFactory bereiche, ILogger<
             await AusfuehrenAsync("Einladungen zu Terminen", d => d.GetRequiredService<Application.Termine.ZusagenDienst>().LaufAsync(stoppingToken));
             await AusfuehrenAsync("Überfällige Aufgaben", d => d.GetRequiredService<AufgabenDienst>().VerzugMeldenAsync(stoppingToken));
             await AusfuehrenAsync("Umfragen", d => d.GetRequiredService<Application.Umfragen.UmfrageDienst>().AbschliessenUndErinnernAsync(stoppingToken));
+            await AusfuehrenAsync("Formulare", d => d.GetRequiredService<Application.Formulare.FormularDienst>().ErinnernAsync(stoppingToken));
             await AusfuehrenAsync("Fremdergebnisse", d => d.GetRequiredService<Application.Fremdergebnisse.FremdergebnisDienst>().FaelligeAbrufenAsync(stoppingToken));
         }
         while (await takt.WaitForNextTickAsync(stoppingToken));

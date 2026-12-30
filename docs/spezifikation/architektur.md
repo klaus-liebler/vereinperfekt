@@ -224,7 +224,7 @@ Erstattung, `Spende.VerguetungsabrechnungId` den auf eine Vergütung (je Abteilu
 hält Nummer und Datei, `Bestaetigungsposition` je Zeile eine Spende, `Sachspende` (ohne Buchung) oder Zahlung; Empfänger und Summe folgen daraus. Dass nichts doppelt bestätigt ist, prüft der
 Dienst unter der Sperre des Zahlungsverkehrs. `Gemeinnuetzigkeit`, `Vereinsanschrift` und `Textvorlage` sind bitemporal je Verein.
 `Rundschreiben` hält Betreff und Text einmal, mit Platzhaltern wie geschrieben; die Einträge im Postausgang verweisen darauf und tragen nur den Klartext mit der Anrede.
-Die gestaltete Mail entsteht daraus erst beim Versand und beim Nachlesen. Bilder liegen in `Bild`, `Rundschreibenbild` verbindet beide.
+Die gestaltete Mail entsteht daraus erst beim Versand und beim Nachlesen. Bilder liegen in `Bild`, `Rundschreibenbild` verbindet beide. `Vorlagenbild` merkt sich Bilder, die nur noch eine Textvorlage zeigt.
 Der Betreff steht nicht im `Vorgang`, weil der länger bleibt als das Rundschreiben.
 
 **Jahresabschluss und Kassenprüfung:** `PruefungsDienst`, Regeln in `Pruefregeln`. `Jahresschluss` ist die einzige Stelle, die festgeschriebene Jahre kennt: eingegebene Tage
@@ -434,6 +434,8 @@ Einzelne Termine werden nicht gespeichert, sondern aus vier Tabellen berechnet (
 | `Dateiversion` | Ereignis | Unveränderlicher Inhalt je Fassung; Größe und neueste Nummer werden gerechnet |
 | `Umfrage`, `Umfragepunkt` | Arbeitsdaten | Frage an eine Einheit und ihre wählbaren Antworten (Text oder Termin, Prüfbedingung). Gefragte und Ergebnis werden gerechnet; nur bei anonymen Umfragen steht nach dem Ende die Zahl der Stimmen am Punkt. Höchstens ein festgelegter Termin je Umfrage |
 | `Umfrageantwort` | Arbeitsdaten | Ja, Vielleicht oder Nein eines Mitglieds zu einem Punkt, änderbar bis zur Frist; wer für ein Kind geantwortet hat, steht im Vorgang |
+| `Formular`, `Formularfeld` | Arbeitsdaten | Freies Formular an eine Einheit und seine Fragen; mit `Code` auch öffentlich. Fragen ändern sich nur ohne Antworten |
+| `Formularantwort`, `Formularwert` | Arbeitsdaten | Ausgefülltes Formular, je Mitglied höchstens eins; ohne Person kam es über die öffentliche Seite. Ein Wert je beantworteter Frage, Datum und Zahl in fester Schreibweise |
 | `Besetzungsposten`, `Besetzung` | Arbeitsdaten | Rolle, Stimme oder Position einer Gruppe und wer sie als Erst- oder Zweitbesetzung hat |
 | `Probenabschnitt`, `Abschnittsposten` | Arbeitsdaten | Szene, Stück oder Übung mit Reihenfolge und die Posten darin; ohne Posten = ganze Gruppe |
 | `Terminabschnitt` | Arbeitsdaten | Probenplan: welcher Abschnitt an welchem Termin dran ist |

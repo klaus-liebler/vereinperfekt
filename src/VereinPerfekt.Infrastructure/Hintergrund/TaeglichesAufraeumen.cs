@@ -36,6 +36,7 @@ public sealed partial class TaeglichesAufraeumen(IServiceScopeFactory bereiche, 
             await AusfuehrenAsync("Mitgliedsanträge", d => d.GetRequiredService<Application.Antraege.AntragDienst>().AlteLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Ehemalige anonymisieren", d => d.GetRequiredService<Application.Datenschutz.DatenschutzDienst>().AutomatikAsync(stoppingToken));
             await AusfuehrenAsync("Umfragen", d => d.GetRequiredService<Application.Umfragen.UmfrageDienst>().AlteLoeschenAsync(stoppingToken));
+            await AusfuehrenAsync("Formulare", d => d.GetRequiredService<Application.Formulare.FormularDienst>().AlteLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Stimmzettel", d => d.GetRequiredService<Application.Versammlungen.SitzungsDienst>().AlteStimmzettelLoeschenAsync(stoppingToken));
             await AusfuehrenAsync("Papierkorb der Ablage", d => d.GetRequiredService<Application.Ablage.AblageDienst>().PapierkorbLeerenAsync(stoppingToken));
             await AusfuehrenAsync("Fotos von Mängeln", d => d.GetRequiredService<Application.Instandhaltung.InstandhaltungsDienst>().AlteFotosLoeschenAsync(stoppingToken));

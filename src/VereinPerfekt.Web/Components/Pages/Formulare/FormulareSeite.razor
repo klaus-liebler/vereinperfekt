@@ -1,0 +1,56 @@
+@page "/formulare"
+@inherits Aktionsseite
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Formulare
+@inject FormularDienst Dienst
+@inject NavigationManager Navigation
+
+@* Freie Formulare (FA-408): eigene ausfüllen, als Leitung neue anlegen. *@
+<PageTitle>Formulare – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="Formulare" Unterzeile="Angaben einsammeln, zum Beispiel Trikotgrößen oder Anmeldungen">
+    @if (kreise.Count > 0)
+    {
+        <Dialogfenster Knopf="Formular anlegen" Neu>
+            <Formularentwurfsblatt Kreise="kreise" Heute="Dienst.Heute" Speichern="AnlegenAsync" />
+        </Dialogfenster>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (liste is not null)
+{
+    <Datentabelle Bezeichnung="Formulare" Zeilen="liste" Schluessel="f => f.Id" Kennung="t" Ausgabename="Formulare" Leer="Zurzeit gibt es für Sie nichts auszufüllen.">
+        <Spalten>
+            <Spalte Titel="Formular" Wert="f => f.Titel" Haupt Context="f"><a href="formulare/@f.Id">@f.Titel</a></Spalte>
+            <Spalte Titel="Für" Kennung="kreis" Wert="f => f.Kreis" />
+            <Spalte Titel="Stand" Wert="f => Stand(f)" />
+            <Spalte Titel="Bis" Wert="f => f.Frist" />
+            <Spalte Titel="Antworten" Wert="f => f.Antworten" Zahl Breit Filterbar="false" />
+        </Spalten>
+    </Datentabelle>
+}
+
+@code {
+    private IReadOnlyList<Formularzeile>? liste;
+    private IReadOnlyList<CorePerfect.Abstimmungen.Umfragekreis> kreise = [];
+
+    private static string Stand(Formularzeile f) => f.Beendet ? "geschlossen" : f.Fehlt ? "bitte ausfüllen" : "offen";
+
+    protected override async Task LadenAsync() => (liste, kreise) = await Dienst.ListeAsync();
+
+    private async Task AnlegenAsync(Formularentwurf e)
+    {
+        Guid? neu = null;
+        await AusfuehrenAsync(async () =>
+        {
+            var ergebnis = await Dienst.AnlegenAsync(e);
+            neu = ergebnis.Wert;
+            return ergebnis.Folgeschritte;
+        });
+        if (neu is { } id)
+        {
+            Navigation.NavigateTo($"formulare/{id}");
+        }
+    }
+}

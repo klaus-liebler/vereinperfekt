@@ -1,0 +1,104 @@
+@page "/formulare/{Id:guid}"
+@inherits Aktionsseite
+@rendermode InteractiveServer
+@attribute [Authorize]
+@using VereinPerfekt.Application.Formulare
+@using VereinPerfekt.Domain.Formulare
+@inject FormularDienst Dienst
+@inject IConfiguration Konfiguration
+
+@* Ein freies Formular ausfüllen und auswerten (FA-408). *@
+<PageTitle>@(a?.Kopf.Titel ?? "Formular") – VereinPerfekt</PageTitle>
+<Seitenkopf Titel="@(a?.Kopf.Titel ?? "Formular")" Zurueck="formulare" ZurueckText="Formulare" Unterzeile="@(a is null ? null : $"{a.Kopf.Kreis}, {(a.Kopf.Beendet ? "geschlossen" : $"bis {a.Kopf.Frist:dd.MM.yyyy}")}")">
+    @if (a is { Leiten: true } l)
+    {
+        <Dialogfenster Knopf="Ändern">
+            <Formularentwurfsblatt @key="l" Angaben="new(l.EinheitId, l.Kopf.Titel, l.Bemerkung, l.Kopf.Beendet && l.Kopf.Frist < Dienst.Heute ? Dienst.Heute.AddDays(7) : l.Kopf.Frist, l.Wer, l.Fragen)" Gesperrt="l.Kopf.Antworten > 0" Heute="Dienst.Heute" Speichern="e => AusfuehrenAsync(() => Dienst.AendernAsync(Id, e))" />
+        </Dialogfenster>
+        <Aktionsmenue Beschriftung="Weitere Aktionen">
+            @if (!l.Kopf.Beendet) { <button type="button" data-coreperfect-rueckfrage="Danach kann niemand mehr antworten. Mit einer neuen Frist öffnen Sie es wieder." data-coreperfect-ja="Schließen" @onclick="() => AusfuehrenAsync(() => Dienst.BeendenAsync(Id))">Formular schließen</button> }
+            <button type="button" data-coreperfect-rueckfrage="Das Formular und alle Antworten sind dann nicht mehr zu sehen." data-coreperfect-ja="Entfernen" @onclick="EntfernenAsync">Formular entfernen</button>
+        </Aktionsmenue>
+    }
+</Seitenkopf>
+<NaechsteSchritteAnzeige Schritte="Schritte" />
+<FehlerHinweis Fehler="Fehler" />
+@if (a is { } d)
+{
+    @if (d.Bemerkung is { } text) { <p class="umbruch">@text</p> }
+    @if (!d.Kopf.Beendet)
+    {
+        @foreach (var p in d.Personen)
+        {
+            <Abschnitt @key="p.Id" Titel="@(p.Ich ? "Ihre Angaben" : $"Angaben für {p.Name}")">
+                <Formularblatt Person="p" Fragen="d.Fragen" Speichern="w => AusfuehrenAsync(() => Dienst.AntwortenAsync(Id, p.Id, w))" />
+            </Abschnitt>
+        }
+        @if (d.OhneZugang.Count > 0)
+        {
+            <Abschnitt Titel="Für jemanden ohne Zugang eintragen">
+                <label>Wer hat geantwortet?
+                    <select @bind="fuer"><option value="">bitte wählen</option>@foreach (var p in d.OhneZugang) { <option value="@p.Id">@p.Name@(p.Beantwortet ? " (ausgefüllt)" : "")</option> }</select></label>
+                @if (d.OhneZugang.FirstOrDefault(p => p.Id.ToString() == fuer) is { } andere) { <Formularblatt @key="andere.Id" Person="andere" Fragen="d.Fragen" Speichern="w => AusfuehrenAsync(() => Dienst.AntwortenAsync(Id, andere.Id, w))" /> }
+            </Abschnitt>
+        }
+    }
+    else if (!d.Leiten) { <p class="hinweis">Dieses Formular ist geschlossen.</p> }
+    @if (d.Leiten)
+    {
+        @if (d.Code is { } link && !d.Kopf.Beendet)
+        {
+            var server = VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration);
+            <Abschnitt Titel="Öffentlicher Link">
+                <p><a href="formular/@link">@server/formular/@link</a></p>
+                <details><summary>QR-Code und Code für die Website</summary>
+                    <p><img class="qr" src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri($"{server}/formular/{link}")" alt="QR-Code zum Formular" width="200" height="200" /></p>
+                    <p>Die Vereinswebsite muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
+                    <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{server}/einbetten/verein.js\" defer></script>\n<verein-formular code=\"{link}\"></verein-formular>")</textarea>
+                </details>
+            </Abschnitt>
+        }
+        <Abschnitt Titel="Antworten">
+            @if (d.Eingang.Count > 0)
+            {
+                <dl class="angaben">
+                    @foreach (var f in d.Fragen)
+                    {
+                        if (Formularregeln.Zusammenfassung(f, d.Eingang.Where(e => e.Werte.ContainsKey(f.Id)).Select(e => e.Werte[f.Id]).ToList()) is { } kurz) { <dt>@f.Bezeichnung</dt><dd>@kurz</dd> }
+                    }
+                </dl>
+            }
+            <Datentabelle Bezeichnung="Antworten" Zeilen="d.Eingang" Schluessel="e => e.Id" Kennung="t" Ausgabename="@($"Formular {d.Kopf.Titel}")" Leer="Noch keine Antworten.">
+                <Spalten>
+                    <Spalte Titel="Name" Wert="@(e => e.Name ?? "über den Link")" Haupt />
+                    @foreach (var f in d.Fragen)
+                    {
+                        <Spalte @key="f.Id" Titel="@f.Bezeichnung" Kennung="@($"f{f.Id:N}")" Wert="e => Formularregeln.Anzeige(f.Art, e.Werte.GetValueOrDefault(f.Id))" />
+                    }
+                    <Spalte Titel="Eingegangen" Kennung="wann" Wert="e => Vereinszeit.Lokal(e.Wann)" Breit />
+                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="e">
+                        <button type="button" class="leise" aria-label="@($"Antwort von {e.Name ?? "jemandem über den Link"} löschen")" data-coreperfect-rueckfrage="Die Antwort wird endgültig gelöscht." data-coreperfect-ja="Löschen" @onclick="() => AusfuehrenAsync(() => Dienst.AntwortLoeschenAsync(e.Id))">Löschen</button>
+                    </Spalte>
+                </Spalten>
+            </Datentabelle>
+            @if (d.Offen.Count > 0) { <details><summary>Noch ohne Antwort: @d.Offen.Count</summary><p>@string.Join(", ", d.Offen)</p></details> }
+        </Abschnitt>
+    }
+}
+
+@code {
+    private Formularansicht? a;
+    private string fuer = "";
+    private bool entfernt;
+
+    [Parameter] public Guid Id { get; set; }
+
+    protected override async Task LadenAsync() => a = entfernt ? null : await Dienst.AnsichtAsync(Id);
+
+    private Task EntfernenAsync() => AusfuehrenAsync(async () =>
+    {
+        var schritte = await Dienst.EntfernenAsync(Id);
+        entfernt = true;
+        return schritte;
+    });
+}

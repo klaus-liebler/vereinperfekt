@@ -19,6 +19,7 @@ using VereinPerfekt.Domain.Shop;
 using VereinPerfekt.Domain.Teilhabe;
 using VereinPerfekt.Domain.Termine;
 using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Formulare;
 using VereinPerfekt.Domain.Umfragen;
 using CorePerfect.Abstimmungen;
 using VereinPerfekt.Domain.Veranstaltungen;
@@ -1081,6 +1082,23 @@ public static partial class Demodaten
         {
             db.Add(Neu(new Umfragepunkt { UmfrageId = saison.Id, Reihenfolge = reihe, Tag = tag.AddDays(tage), Beginn = um }, gefragt));
         }
+
+        // Formulare (FA-408): Trikots für die Gruppe; die Anmeldung zum Schnuppertag geht auch ohne Zugang
+        void Formular(string titel, string bemerkung, int frist, string? code, params (string Frage, Feldart Art, bool Pflicht, string? Auswahl)[] fragen)
+        {
+            var formular = Neu(new Formular { EinheitId = inklusionsteam, Titel = titel, Bemerkung = bemerkung, Frist = tag.AddDays(frist), Kreis = code is null ? Formularkreis.Mitglieder : Formularkreis.NurLink, Code = code }, gefragt);
+            db.Add(formular);
+            foreach (var (reihe, x) in fragen.Index())
+            {
+                db.Add(Neu(new Formularfeld { FormularId = formular.Id, Reihenfolge = reihe + 1, Bezeichnung = x.Frage, Art = x.Art, Pflicht = x.Pflicht, Auswahl = x.Auswahl }, gefragt));
+            }
+        }
+
+        Formular("Neue Trikots", "Wir bestellen neue Trikots. Bitte bei jedem Kind die Größe angeben.", 8, null,
+            ("Größe", Feldart.Auswahl, true, "128\n140\n152\n164\nS\nM\nL"), ("Wunschnummer", Feldart.Zahl, false, null), ("Name auf dem Trikot", Feldart.Text, false, null));
+        Formular("Anmeldung zum Schnuppertag", "Beim Schnuppertag können alle mitspielen, mit und ohne Behinderung. Sportsachen genügen.", 12, "schnuppertag",
+            ("Name des Kindes", Feldart.Text, true, null), ("Geburtstag", Feldart.Datum, true, null), ("Telefon für Rückfragen", Feldart.Text, true, null), ("Kommt eine Begleitperson mit?", Feldart.JaNein, true, null),
+            ("Was sollen wir wissen?", Feldart.Langtext, false, null));
 
         if (feldschutz is not null)   // der Schlüssel der Urne liegt verschlüsselt (WK-1121)
         {

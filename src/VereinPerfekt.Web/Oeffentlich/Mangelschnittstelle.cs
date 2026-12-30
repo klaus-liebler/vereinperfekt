@@ -16,6 +16,7 @@ public static class Mangelschnittstelle
     public static IEndpointRouteBuilder MapMaengel(this IEndpointRouteBuilder app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        app.MapFormulare();
         app.MapMangelmeldung(Pfad + "/{code}/mangel", async (code, e, kontext) =>
         {
             try

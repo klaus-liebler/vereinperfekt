@@ -104,9 +104,14 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         return new(r.Id, r.Vorgang.Zeitpunkt, TextvorlagenDienst.Einsetzen(r.Betreff, werte), von, Rundschreibentext.Html("", TextvorlagenDienst.Einsetzen(r.Text, werte), null, a => a));
     }
 
-    /// <summary>Bild aus einem Rundschreiben, das die Person sehen darf.</summary>
+    /// <summary>Bild aus einem Rundschreiben, das die Person sehen darf, oder aus einer Vorlage, wenn sie Rundschreiben schreibt.</summary>
     public async Task<(Dateiformat Format, byte[] Inhalt)?> BildAsync(Guid id, CancellationToken abbruch = default)
     {
+        if ((await DarfSendenAsync(abbruch)).Erlaubt && (await InVorlagenAsync(abbruch)).Contains(id))
+        {
+            return await Bilder.LadenAsync(db, id, abbruch);
+        }
+
         await SichtbarAsync(await db.Q<Rundschreibenbild>().Where(b => b.BildId == id).Select(b => b.RundschreibenId).ToListAsync(abbruch), abbruch);
         return await Bilder.LadenAsync(db, id, abbruch);
     }
@@ -150,7 +155,7 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     }
 
     /// <summary>
-    /// Löscht Rundschreiben nach der Frist im Vereinsprofil (FA-407) samt den Kopien im Postausgang und den Bildern, außer ein neueres zeigt noch dasselbe.
+    /// Löscht Rundschreiben nach der Frist im Vereinsprofil (FA-407) samt den Kopien im Postausgang und den Bildern, außer ein neueres oder eine Vorlage zeigt noch dasselbe.
     /// Vom Versand bleibt der Vorgang (wer, wann, an wie viele). Liefert die Zahl der gelöschten Rundschreiben.
     /// </summary>
     public async Task<int> AlteLoeschenAsync(CancellationToken abbruch = default)
@@ -158,7 +163,9 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var frist = (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Rundschreiben;
         var grenze = zeit.GetUtcNow().AddDays(-frist);
         var alte = await db.Q<Rundschreiben>().Where(r => r.Vorgang.Zeitpunkt < grenze).ToListAsync(abbruch);
-        if (alte.Count == 0)
+        var inVorlagen = await InVorlagenAsync(abbruch);
+        var uebrig = await db.Q<Vorlagenbild>().Where(v => !inVorlagen.Contains(v.BildId)).Select(v => v.BildId).ToListAsync(abbruch);
+        if (alte.Count + uebrig.Count == 0)
         {
             return 0;
         }
@@ -172,16 +179,35 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var kopien = await post.ExecuteDeleteAsync(abbruch);
         db.RemoveRange(verweise);
         db.RemoveRange(alte);
-        db.Add(Vorgang.Neu("Rundschreiben gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Versand",
-            grund: $"{alte.Count} Rundschreiben, {kopien} Einträge im Postausgang"));
+        var vorgang = Vorgang.Neu("Rundschreiben gelöscht", zeit.GetUtcNow(), Kanal.Automatik, regel: $"Löschfrist {frist} Tage nach dem Versand",
+            grund: $"{alte.Count} Rundschreiben, {kopien} Einträge im Postausgang");
+        db.Add(vorgang);
+        var gemerkt = await db.Q<Vorlagenbild>().Select(v => v.BildId).ToListAsync(abbruch);
+        foreach (var bild in bilder.Where(inVorlagen.Contains).Except(gemerkt))
+        {
+            var v = new Vorlagenbild { BildId = bild };
+            v.Durch(vorgang);
+            db.Add(v);
+        }
+
         await db.SaveChangesAsync(abbruch);
-        await db.Q<Bild>().Where(b => bilder.Contains(b.Id) && !db.Q<Rundschreibenbild>().Any(x => x.BildId == b.Id)).ExecuteDeleteAsync(abbruch);
+        await db.Q<Vorlagenbild>().Where(v => uebrig.Contains(v.BildId)).ExecuteDeleteAsync(abbruch);
+        await db.Q<Bild>().Where(b => (bilder.Contains(b.Id) || uebrig.Contains(b.Id)) && !db.Q<Rundschreibenbild>().Any(x => x.BildId == b.Id) && !db.Q<Vorlagenbild>().Any(x => x.BildId == b.Id)).ExecuteDeleteAsync(abbruch);
         if (transaktion is not null)
         {
             await transaktion.CommitAsync(abbruch);
         }
 
         return alte.Count;
+    }
+
+    /// <summary>Bilder aus Rundschreiben, die eine Vorlage zeigt; eine beendete zählt noch so lange wie ein Rundschreiben, weil sie sich im Änderungsprotokoll zurückholen lässt.</summary>
+    private async Task<HashSet<Guid>> InVorlagenAsync(CancellationToken abbruch)
+    {
+        var ab = Heute.AddDays(-(await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Rundschreiben);
+        var texte = await db.Q<Textvorlage>().Where(v => v.ErsetztDurchId == null && (v.GueltigBis == null || v.GueltigBis > ab)).Select(v => v.Text).ToListAsync(abbruch);
+        var ids = texte.SelectMany(Bildnummern).Distinct().ToList();
+        return ids.Count == 0 ? [] : (await db.Q<Bild>().Where(b => ids.Contains(b.Id) && (db.Q<Rundschreibenbild>().Any(r => r.BildId == b.Id) || db.Q<Vorlagenbild>().Any(v => v.BildId == b.Id))).Select(b => b.Id).ToListAsync(abbruch)).ToHashSet();
     }
 
     // ---- Für den Postausgang ----
@@ -288,8 +314,9 @@ public sealed class RundschreibenDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     {
         var bekannt = Bildnummern(angabe.Text).ToList();
         var lesbar = await LesbarAsync(abbruch);
-        var vorhanden = await db.Q<Rundschreibenbild>().Where(b => bekannt.Contains(b.BildId) && lesbar.Contains(b.RundschreibenId)).Select(b => b.BildId).Distinct().CountAsync(abbruch);
-        if (vorhanden != bekannt.Count || bekannt.Count + angabe.Bilder.Count != Gestaltungstext.Bildadressen(angabe.Text).Count)
+        var vorhanden = (await db.Q<Rundschreibenbild>().Where(b => bekannt.Contains(b.BildId) && lesbar.Contains(b.RundschreibenId)).Select(b => b.BildId).ToListAsync(abbruch)).ToHashSet();
+        vorhanden.UnionWith((await InVorlagenAsync(abbruch)).Where(bekannt.Contains));
+        if (vorhanden.Count != bekannt.Count || bekannt.Count + angabe.Bilder.Count != Gestaltungstext.Bildadressen(angabe.Text).Count)
         {
             throw new FachlicherFehler("BILD_FEHLT", "Ein Bild im Text ist nicht mehr da oder kommt von einer fremden Seite. Bitte entfernen und noch einmal einfügen.");
         }
