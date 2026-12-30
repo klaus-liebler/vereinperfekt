@@ -14,7 +14,8 @@ namespace VereinPerfekt.Application.Finanzen;
 
 /// <summary>
 /// Beitragsordnung, Ermäßigungen, Zahler und Beitragslauf (UC-301, UC-310, FA-301, FA-310). Der Trockenlauf speichert nichts; erst die Freigabe durch
-/// eine zweite Person legt Forderungen an, und zwar genau die, die sie gesehen hat (<see cref="Beitragsvorschau.Pruefwert"/>).
+/// eine zweite Person legt Forderungen an, und zwar genau die, die sie gesehen hat (<see cref="Beitragsvorschau.Pruefwert"/>). Hat sich seit einer
+/// Abrechnung etwas geändert, fordert oder verrechnet der nächste Lauf den Unterschied (FA-324).
 /// </summary>
 public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, ZahlungsDienst zahlungen)
 {
@@ -308,7 +309,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             neu.Add((f, z));
             db.AddRange(z.Posten.Select(p => new Forderungsposition
             {
-                ForderungId = f.Id, PersonId = p.Posten.PersonId, EinheitId = p.Posten.EinheitId, Art = p.Posten.Art, BetragCent = p.Posten.BetragCent, Text = p.Posten.Text,
+                ForderungId = f.Id, PersonId = p.Posten.PersonId, EinheitId = p.Posten.EinheitId, Art = p.Posten.Art, BetragCent = p.Posten.BetragCent, Text = p.Posten.Text, LeistungAb = p.Posten.LeistungAb,
             }));
         }
 
@@ -503,12 +504,48 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var beginn = Abrechnungszeitraum.Um(tag, jetzt.Zeitraum).Von;
         var ordnung = await db.Gueltig<Beitragsordnung>(beginn).FirstOrDefaultAsync(abbruch) ?? throw KeineOrdnung(beginn);
         var zeitraum = Abrechnungszeitraum.Um(beginn, ordnung.Zeitraum);
-        var ende = zeitraum.Bis.AddDays(1);
+        var teile = new List<Zeitraumstand> { await StandAsync(ordnung, zeitraum, false, abbruch) };
+        // Nachberechnung auch für frühere Zeiträume, höchstens zurück bis zum Beginn des Vorjahres (⚑ Verjährung)
+        var grenze = new DateOnly(zeitraum.Von.Year - 1, 1, 1);
+        foreach (var f in await db.Q<Beitragslauf>().Where(l => l.Art == Laufart.Beitrag && l.FreigegebenDurchId != null && l.Von >= grenze && l.Von < zeitraum.Von).Select(l => new { l.Von, l.Bis }).Distinct().OrderBy(l => l.Von).ToListAsync(abbruch))
+        {
+            if (await db.Gueltig<Beitragsordnung>(f.Von).FirstOrDefaultAsync(abbruch) is { } damals && Abrechnungszeitraum.Um(f.Von, damals.Zeitraum) is var z && (z.Von, z.Bis) == (f.Von, f.Bis))
+            {
+                teile.Add(await StandAsync(damals, z, true, abbruch));
+            }
+        }
 
+        var posten = teile.SelectMany(t => t.Ergebnis.Posten).ToList();
+        var texte = teile.ToDictionary(t => t.Zeitraum.Von, t => t.Zeitraum.Text);
+        var geaendert = posten.Where(p => p.LeistungAb is not null).GroupBy(p => (p.PersonId, Ab: p.LeistungAb!.Value)).Select(g => (g.Key, Cent: g.Sum(p => p.BetragCent))).Where(g => g.Cent != 0)
+            .Select(g => (g.Key.PersonId, $"Seit der Abrechnung haben sich Angaben geändert: {(g.Cent > 0 ? "+" : "")}{Geld.Text(g.Cent)} für {texte[g.Key.Ab]}"));
+        return await VorschauAsync(zeitraum, posten, teile[0].Ergebnis.Abweichungen,
+            [.. teile[0].Abgelaufen.Select(p => (p, "Nachweis für die Ermäßigung ist abgelaufen, es gilt der normale Beitrag")), .. geaendert], teile[0].Zahler.Count, abbruch,
+            teile.SelectMany(t => t.Zahler.Select(x => (Key: (x.Key, t.Zeitraum.Von), x.Value))).ToDictionary(x => x.Key, x => x.Value));
+    }
+
+    /// <param name="Zahler">Wer für schon abgerechnete Mitglieder zuletzt gezahlt hat.</param>
+    private sealed record Zeitraumstand(Abrechnungszeitraum Zeitraum, Beitragsergebnis Ergebnis, IReadOnlyList<Guid> Abgelaufen, IReadOnlyDictionary<Guid, Guid> Zahler);
+
+    /// <param name="ordnung">Gilt am ersten Tag des Zeitraums.</param>
+    /// <param name="zeitraum">Zeitraum.</param>
+    /// <param name="nurBerechnete">Frühere Zeiträume: nur wer dort schon abgerechnet ist; wer damals fehlte, bleibt der Kasse überlassen.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    private async Task<Zeitraumstand> StandAsync(Beitragsordnung ordnung, Abrechnungszeitraum zeitraum, bool nurBerechnete, CancellationToken abbruch)
+    {
+        var ende = zeitraum.Bis.AddDays(1);
         var mitgliedschaften = await db.Ueberschneidend<Mitgliedschaft>(zeitraum.Von, ende).AsNoTracking().ToListAsync(abbruch);
         var imVerein = mitgliedschaften.Where(m => m.EinheitId == ordnung.EinheitId).ToLookup(m => m.PersonId);
-        var berechnet = await SchonBerechnetAsync(Laufart.Beitrag, zeitraum, abbruch);
-        var personen = imVerein.Select(g => g.Key).Where(p => !berechnet.ContainsKey(p)).ToList();
+        var berechnet = (await (from p in db.Q<Forderungsposition>()
+                                join f in db.Q<Forderung>() on p.ForderungId equals f.Id
+                                join l in db.Q<Beitragslauf>() on f.BeitragslaufId equals l.Id
+                                where l.Art == Laufart.Beitrag && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == f.Id)
+                                      && (p.LeistungAb == null ? l.Von <= zeitraum.Bis && zeitraum.Von <= l.Bis : p.LeistungAb >= zeitraum.Von && p.LeistungAb <= zeitraum.Bis)
+                                orderby f.Nummer descending, p.Id
+                                select new { PersonId = p.PersonId!.Value, p.EinheitId, p.Art, p.BetragCent, p.Text, Zahler = f.ZahlerPersonId!.Value, Vergleichbar = p.LeistungAb != null || (l.Von == zeitraum.Von && l.Bis == zeitraum.Bis) })
+            .ToListAsync(abbruch)).ToLookup(b => b.PersonId);
+        // Wechselte die Länge des Zeitraums, lassen sich die Beträge nicht vergleichen; dann bleibt es beim Geforderten.
+        var personen = berechnet.Where(g => g.All(b => b.Vergleichbar)).Select(g => g.Key).Concat(nurBerechnete ? [] : imVerein.Select(g => g.Key).Where(p => !berechnet.Contains(p))).ToList();
         var ersterEintritt = await db.Q<Mitgliedschaft>().Where(m => m.EinheitId == ordnung.EinheitId && m.ErsetztDurchId == null && personen.Contains(m.PersonId))
             .GroupBy(m => m.PersonId).Select(g => new { g.Key, Von = g.Min(m => m.GueltigVon) }).ToDictionaryAsync(g => g.Key, g => g.Von, abbruch);
         var abteilungen = mitgliedschaften.Where(m => m.EinheitId != ordnung.EinheitId).ToLookup(m => m.PersonId);
@@ -516,57 +553,63 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var kerne = (await db.Ueberschneidend<Personenkern>(zeitraum.Von, ende).AsNoTracking().Where(k => personen.Contains(k.PersonId)).ToListAsync(abbruch)).ToLookup(k => k.PersonId);
         var ermaessigungen = (await db.Q<Ermaessigung>().AsNoTracking().Where(e => e.ErsetztDurchId == null && personen.Contains(e.PersonId)).ToListAsync(abbruch)).ToLookup(e => e.PersonId);
         var regeln = (await ErmaessigungsregelnAsync(zeitraum.Von, abbruch)).ToDictionary(r => r.Art);
-        var haushalte = (await db.Gueltig<Haushaltsmitgliedschaft>(Heute).Where(h => h.Hauptwohnung).ToListAsync(abbruch))
-            .GroupBy(h => h.PersonId).ToDictionary(g => g.Key, g => g.Min(h => h.HaushaltId));
+        // Die erste Hauptwohnung im Zeitraum: Ein späterer Umzug ändert keine alte Abrechnung.
+        var haushalte = (await db.Ueberschneidend<Haushaltsmitgliedschaft>(zeitraum.Von, ende).Where(h => h.Hauptwohnung).ToListAsync(abbruch))
+            .GroupBy(h => h.PersonId).ToDictionary(g => g.Key, g => g.OrderBy(h => h.GueltigVon).ThenBy(h => h.HaushaltId).First().HaushaltId);
+        Guid? Haushalt(Guid p) => haushalte.TryGetValue(p, out var h) ? h : null;
 
         var abgelaufen = new List<Guid>();
         var mitglieder = new List<Beitragsmitglied>();
         foreach (var p in personen)
         {
             var versionen = imVerein[p].OrderBy(m => m.GueltigVon).ToList();
-            var stichtag = versionen[0].GueltigVon > zeitraum.Von ? versionen[0].GueltigVon : zeitraum.Von;
+            var stichtag = versionen.Count > 0 && versionen[0].GueltigVon > zeitraum.Von ? versionen[0].GueltigVon : zeitraum.Von;
+            var kern = kerne[p].FirstOrDefault(k => k.GiltAm(stichtag));
+            if (kern is null && berechnet.Contains(p))
+            {
+                continue;   // Angaben inzwischen gelöscht: nichts mehr zu vergleichen
+            }
+
             var ermaessigung = ermaessigungen[p].FirstOrDefault(e => e.GiltAm(stichtag));
-            if (ermaessigung is null && ermaessigungen[p].Any(e => e.GueltigBis is { } bis && bis <= stichtag && bis > stichtag.AddYears(-1)))
+            if (ermaessigung is null && !berechnet.Contains(p) && ermaessigungen[p].Any(e => e.GueltigBis is { } bis && bis <= stichtag && bis > stichtag.AddYears(-1)))
             {
                 abgelaufen.Add(p);
             }
 
-            mitglieder.Add(new(p,
-                kerne[p].FirstOrDefault(k => k.GiltAm(stichtag)) is { } kern ? Lebensalter.Alter(kern.Geburtsdatum, stichtag) : null,
-                versionen[0].Status,
+            mitglieder.Add(new(p, kern is null ? null : Lebensalter.Alter(kern.Geburtsdatum, stichtag), versionen.Count > 0 ? versionen[0].Status : default,
                 Enumerable.Range(0, zeitraum.Monate).Select(zeitraum.Von.AddMonths).Count(m => versionen.Any(v => v.Ueberschneidet(m, m.AddMonths(1)))),
-                ersterEintritt[p] >= zeitraum.Von,
+                ersterEintritt.TryGetValue(p, out var erster) && erster >= zeitraum.Von,
                 abteilungen[p].Where(a => a.GiltAm(stichtag) && einheiten.ContainsKey(a.EinheitId))
                     .Select(a => new Abteilungsteilnahme(a.EinheitId, einheiten[a.EinheitId], a.Status)).OrderBy(a => a.Name, StringComparer.Ordinal).ToList(),
                 ermaessigung is null ? 0 : ermaessigung.Prozent ?? regeln[ermaessigung.Art].Prozent,
-                haushalte.TryGetValue(p, out var h) ? h : null, ermaessigung is null ? null : regeln[ermaessigung.Art].Teile));
+                Haushalt(p), ermaessigung is null ? null : regeln[ermaessigung.Art].Teile));
         }
 
-        var ergebnis = Beitragsrechner.Rechnen(ordnung, await db.Gueltig<Beitragssatz>(zeitraum.Von).ToListAsync(abbruch), mitglieder, zeitraum,
-            berechnet.Where(b => haushalte.ContainsKey(b.Key)).GroupBy(b => haushalte[b.Key]).ToDictionary(g => g.Key, g => g.Sum(b => b.Value)));
-
-        return await VorschauAsync(zeitraum, ergebnis.Posten, ergebnis.Abweichungen,
-            abgelaufen.Select(p => (p, "Nachweis für die Ermäßigung ist abgelaufen, es gilt der normale Beitrag")).ToList(), berechnet.Count, abbruch);
+        return new(zeitraum, Beitragsrechner.Rechnen(ordnung, await db.Gueltig<Beitragssatz>(zeitraum.Von).ToListAsync(abbruch), mitglieder, zeitraum,
+                berechnet.SelectMany(g => g).Select(b => new Berechnet(b.PersonId, Haushalt(b.PersonId), b.EinheitId, b.Art, b.BetragCent, b.Text)).ToList()),
+            abgelaufen, berechnet.ToDictionary(g => g.Key, g => g.First().Zahler));
     }
 
     /// <summary>Fasst Posten je zahlender Person zusammen, für alle Laufarten.</summary>
     private async Task<Beitragsvorschau> VorschauAsync(Abrechnungszeitraum zeitraum, IReadOnlyList<Beitragsposten> posten, IReadOnlyList<(Guid PersonId, Beitragsabweichung Grund)> abweichungen,
-        IReadOnlyList<(Guid PersonId, string Text)> hinweise, int schonBerechnet, CancellationToken abbruch)
+        IReadOnlyList<(Guid PersonId, string Text)> hinweise, int schonBerechnet, CancellationToken abbruch, IReadOnlyDictionary<(Guid PersonId, DateOnly Ab), Guid>? bisherigeZahler = null)
     {
         var betroffen = posten.Select(p => p.PersonId).Distinct().ToList();
         var zahler = await Zahlerregel.ZahlerAsync(db, Heute, betroffen, abbruch);
-        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. betroffen, .. abweichungen.Select(a => a.PersonId), .. hinweise.Select(h => h.PersonId), .. zahler.Values], abbruch);
-        var gruppen = posten.Where(p => zahler.ContainsKey(p.PersonId)).GroupBy(p => zahler[p.PersonId])
+        var namen = await Zahlerregel.NamenAsync(db, Heute, [.. betroffen, .. abweichungen.Select(a => a.PersonId), .. hinweise.Select(h => h.PersonId), .. zahler.Values, .. bisherigeZahler?.Values ?? []], abbruch);
+        // Eine Nachberechnung geht an die Person, die den Zeitraum bezahlt; eine Gutschrift bekommt sonst jemand anders.
+        Guid? Zahlt(Beitragsposten p) => p.LeistungAb is { } ab ? bisherigeZahler![(p.PersonId, ab)] : zahler.TryGetValue(p.PersonId, out var z) ? z : null;
+        var alle = posten.Where(p => Zahlt(p) is not null).GroupBy(p => Zahlt(p)!.Value)
             .Select(g => new Zahlervorschau(g.Key, namen[g.Key],
                 g.OrderBy(p => p.PersonId != g.Key).ThenBy(p => namen[p.PersonId], StringComparer.Ordinal).ThenBy(p => p.PersonId)
-                    .Select(p => new Vorschauposten(namen[p.PersonId], p)).ToList()))
-            .Where(g => g.SummeCent > 0).OrderBy(g => g.Name, StringComparer.Ordinal).ThenBy(g => g.PersonId).ToList();
+                    .Select(p => new Vorschauposten(namen[p.PersonId], p)).ToList())).ToList();
+        var gruppen = alle.Where(g => g.SummeCent > 0).OrderBy(g => g.Name, StringComparer.Ordinal).ThenBy(g => g.PersonId).ToList();
         List<Beitragshinweis> Hinweise(IEnumerable<(Guid Person, string Text)> liste) =>
             liste.Select(x => new Beitragshinweis(x.Person, namen[x.Person], x.Text)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
         return new(zeitraum, gruppen,
             Hinweise(abweichungen.Select(a => (a.PersonId, Anzeige.Text(a.Grund)))
-                .Concat(betroffen.Where(p => !zahler.ContainsKey(p)).Select(p => (p, Anzeige.Text(Beitragsabweichung.KeinZahler))))),
-            Hinweise(hinweise),
+                .Concat(posten.Where(p => Zahlt(p) is null).Select(p => p.PersonId).Distinct().Select(p => (p, Anzeige.Text(Beitragsabweichung.KeinZahler))))),
+            Hinweise([.. hinweise, .. alle.Where(g => g.SummeCent < 0).Select(g => (g.PersonId, $"Guthaben {Geld.Text(-g.SummeCent)}: mindert von selbst die nächste Forderung. Kommt keine mehr, die alte Forderung erstatten, stornieren und neu abrechnen"))]),
             schonBerechnet, Pruefwert(zeitraum, gruppen));
     }
 
@@ -575,7 +618,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var text = new StringBuilder().Append(CultureInfo.InvariantCulture, $"{zeitraum.Von:yyyy-MM-dd}|{zeitraum.Bis:yyyy-MM-dd}");
         foreach (var (z, p) in gruppen.SelectMany(g => g.Posten.Select(p => (g.PersonId, p.Posten))))
         {
-            text.Append(CultureInfo.InvariantCulture, $"\n{z:N}|{p.PersonId:N}|{p.EinheitId:N}|{p.Art}|{p.BetragCent}|{p.Text}");
+            text.Append(CultureInfo.InvariantCulture, $"\n{z:N}|{p.PersonId:N}|{p.EinheitId:N}|{p.Art}|{p.BetragCent}|{p.LeistungAb:yyyy-MM-dd}|{p.Text}");
         }
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));

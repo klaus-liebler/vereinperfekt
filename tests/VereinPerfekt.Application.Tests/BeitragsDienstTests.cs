@@ -134,6 +134,51 @@ public class BeitragsDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Rueckwirkende_Aenderungen_verrechnet_der_naechste_Lauf()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        await using var transaktion = await db.Database.BeginTransactionAsync(A);   // wird nicht übernommen
+        var kasse = await DienstAsync(db, "bernd.albers");
+        var (elif, ute) = (await MitNameAsync(db, "Elif", "Demir"), await PersonAsync(db, "ute.hoffmann"));
+        DateOnly erstes = new(2034, 1, 1), zweites = new(2034, 7, 1);
+        long Von(Beitragsvorschau v, bool nach) => v.Zahler.SelectMany(z => z.Posten).Where(p => p.Posten.PersonId == elif && p.Posten.LeistungAb is not null == nach).Sum(p => p.Posten.BetragCent);
+        async Task AbrechnenAsync(DateOnly tag)
+        {
+            var v = await kasse.VorschauAsync(tag, A);
+            var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(ute), TimeProvider.System);
+            var lauf = new Beitragslauf { Von = v.Zeitraum.Von, Bis = v.Zeitraum.Bis, Faellig = v.Zeitraum.Bis };
+            lauf.AngelegtVon(vorgang);
+            (lauf.FreigegebenDurch, lauf.FreigegebenDurchId) = (vorgang, vorgang.Id);
+            db.Add(lauf);
+            var nummer = await db.Q<Forderung>().MaxAsync(f => (int?)f.Nummer, A) ?? 0;
+            foreach (var z in v.Zahler)
+            {
+                var f = new Forderung { Nummer = ++nummer, ZahlerPersonId = z.PersonId, Faellig = lauf.Faellig, BeitragslaufId = lauf.Id };
+                f.Durch(vorgang);
+                db.Add(f);
+                db.AddRange(z.Posten.Select(p => new Forderungsposition { ForderungId = f.Id, PersonId = p.Posten.PersonId, EinheitId = p.Posten.EinheitId, Art = p.Posten.Art, BetragCent = p.Posten.BetragCent, Text = p.Posten.Text, LeistungAb = p.Posten.LeistungAb }));
+            }
+
+            await db.SaveChangesAsync(A);
+        }
+
+        await AbrechnenAsync(erstes);
+        (await kasse.VorschauAsync(erstes, A)).Zahler.ShouldBeEmpty();
+
+        // Ermäßigung nachträglich eingetragen: im selben Halbjahr nur ein Guthaben, im nächsten abgezogen und danach erledigt
+        await kasse.ErmaessigungSetzenAsync(elif, Ermaessigungsart.Haertefall, 50, erstes, new(2034, 6, 30), A);
+        var nachlauf = await kasse.VorschauAsync(erstes, A);
+        nachlauf.Zahler.ShouldBeEmpty();
+        nachlauf.Hinweise.ShouldContain(h => h.PersonId == elif && h.Text.StartsWith("Guthaben", StringComparison.Ordinal));
+        var naechster = await kasse.VorschauAsync(zweites, A);
+        (Von(naechster, false), Von(naechster, true)).ShouldBe((7200, -3600));
+        naechster.Zahler.SelectMany(z => z.Posten).Where(p => p.Posten.LeistungAb is not null).ShouldAllBe(p => p.Posten.PersonId == elif && p.Posten.Text == "Ermäßigung, Nachberechnung 1. Halbjahr 2034");
+        await AbrechnenAsync(zweites);
+        (await kasse.VorschauAsync(zweites, A)).ShouldSatisfyAllConditions(v => v.Zahler.ShouldBeEmpty(), v => v.Hinweise.ShouldNotContain(h => h.PersonId == elif));
+    }
+
+    [Fact]
     public async Task Ermaessigung_laeuft_ab_und_Saetze_gelten_ab_Datum()
     {
         t.SicherstellenOderUeberspringen();

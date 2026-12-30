@@ -50,6 +50,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-321 | **Budget je Veranstaltung** (30.12.2026) ✅: Posten im Jahresplan, Vormerkungen, Buchungen und Auslagen nennen auf Wunsch die Veranstaltung. Das Finanzcockpit filtert und fasst danach zusammen, die Seite der Veranstaltung zeigt Einnahmen und Ausgaben gegen den Plan. Eintritt und Startgeld gehören von selbst dazu | Soll | 2 |
 | FA-322 | **Geldtransit** (30.12.2026) ✅: Online und am Kartengerät Bezahltes zählt am Tag der Zahlung als Einnahme und gilt als unterwegs, bis die Auszahlung auf dem Vereinskonto ankommt. Die Auszahlung wird zugeordnet und nicht noch einmal gebucht; was der Anbieter einbehält, ist eine eigene Ausgabe | Muss | 2 |
 | FA-323 | **Erstattung und Rückbuchung online** (30.12.2026) ✅: Die Kasse erstattet eine Online-Zahlung ganz oder teilweise über den Anbieter. Was beim Anbieter selbst erstattet oder von der zahlenden Person zurückgeholt wurde, wird von selbst übernommen, genau einmal; die Forderung ist dann wieder offen | Soll | 2 |
+| FA-324 | **Nachberechnung** (30.12.2026) ✅: Ändert sich nach der Abrechnung etwas rückwirkend (Austritt, Abteilung, Status, Ermäßigung, Satz, Haushalt), fordert oder verrechnet der nächste Beitragslauf den Unterschied; Storno und neue Abrechnung sind dafür nicht mehr nötig | Muss | 1 |
 
 ## Regeln zum Beitrag je Termin (UC-311, FA-311, umgesetzt 23.12.2026)
 
@@ -133,7 +134,11 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Trockenlauf** rechnet, ohne zu speichern, und nennt jedes Mitglied, für das nichts gefordert werden kann (Geburtsdatum, Satz oder Zahler fehlt).
 - **Vier Augen:** Die Kasse legt vor, eine andere Person aus Vorstand, Geschäftsführung oder Kasse gibt frei. Hat sich seit dem Ansehen etwas
   geändert, lehnt das System ab und zeigt die neue Berechnung.
-- **Nachlauf:** Wer im Zeitraum schon eine gültige Forderung hat, wird übersprungen. Korrigiert wird mit Storno und Nachlauf, nie durch Löschen.
+- **Nachlauf und Nachberechnung** (FA-324): Wer im Zeitraum schon eine gültige Forderung hat, wird neu gerechnet; gefordert wird nur der Unterschied, als eigene Position „…, Nachberechnung 1. Halbjahr 2026“.
+  Der Grund steht nirgends (Q-26), in der Vorschau sieht die Kasse Person und Betrag. Geprüft werden auch frühere Zeiträume bis zum Beginn des Vorjahres ⚑ prüfen (Verjährung, Beitragsordnung), dort nur, wer damals abgerechnet ist.
+- **Guthaben:** Überwiegt der Abzug, entsteht keine Forderung. Die Vorschau nennt das Guthaben, und jeder weitere Lauf rechnet es von selbst an, solange es offen ist. Kommt keine Forderung mehr (Austritt),
+  erstattet die Kasse und storniert die alte Forderung. Eine Nachberechnung geht an die Person, die den Zeitraum bezahlt hat, auch wenn heute jemand anders zahlt.
+- Hat der Verein inzwischen die Länge des Zeitraums geändert, bleibt es beim Geforderten. Pflichtstunden und Beiträge je Termin korrigiert die Kasse weiter mit Storno und neuer Abrechnung.
 
 ## Regeln zu Mandat und Einzug (umgesetzt 20.12.2026)
 

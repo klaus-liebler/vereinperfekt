@@ -79,6 +79,39 @@ public class BeitragsrechnerTests
             .Where(p => p.Art is Positionsart.Ermaessigung or Positionsart.ErmaessigungAufnahme).Sum(p => p.BetragCent).ShouldBe(abzug);
     }
 
+    private static Berechnet[] Als(IEnumerable<Beitragsposten> posten, Guid? haushalt) => posten.Select(p => new Berechnet(p.PersonId, haushalt, p.EinheitId, p.Art, p.BetragCent, p.Text)).ToArray();
+
+    [Fact]
+    public void Nachberechnung_ist_der_Unterschied_und_danach_ist_Ruhe()
+    {
+        var m = Mitglied(30, abteilungen: [Schach, Tennis]);
+        var alt = Als(Beitragsrechner.Rechnen(Ordnung(), Saetze, [m], Jahr).Posten, null);
+        Beitragsrechner.Rechnen(Ordnung(), Saetze, [m], Jahr, alt).Posten.ShouldBeEmpty();
+
+        // Tennis war nur versehentlich eingetragen, dafür gibt es nachträglich die halbe Ermäßigung
+        var neu = m with { Abteilungen = [new(Schach, "Schach", Mitgliedsstatus.Aktiv)], ErmaessigungProzent = 50 };
+        var p = Beitragsrechner.Rechnen(Ordnung(), Saetze, [neu], Jahr, alt).Posten;
+        p.Select(x => (x.Text, x.BetragCent, x.LeistungAb)).ShouldBe([("Abteilung, Nachberechnung 2026", -9000L, Jahr.Von), ("Ermäßigung, Nachberechnung 2026", -7200L, Jahr.Von)]);
+        Beitragsrechner.Rechnen(Ordnung(), Saetze, [neu], Jahr, [.. alt, .. Als(p, null)]).Posten.ShouldBeEmpty();
+
+        // Mitgliedschaft nachträglich entfallen: alles zurück; wer nicht neu gerechnet wird, bleibt unverändert
+        Beitragsrechner.Rechnen(Ordnung(anteilig: false), Saetze, [m with { Mitgliedsmonate = 0 }], Jahr, alt).Posten.Sum(x => x.BetragCent).ShouldBe(-alt.Sum(x => x.BetragCent));
+        Beitragsrechner.Rechnen(Ordnung(), Saetze, [], Jahr, alt).Posten.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Nachberechnung_haelt_den_Familienhoechstbetrag_ein()
+    {
+        var o = Ordnung(familie: 20000);
+        Beitragsmitglied[] familie = [Mitglied(40, haushalt: Haushalt), Mitglied(41, haushalt: Haushalt), Mitglied(9, haushalt: Haushalt)];   // 30.000, gedeckelt auf 20.000
+        var alt = Als(Beitragsrechner.Rechnen(o, Saetze, familie, Jahr).Posten, Haushalt);
+        Beitragsrechner.Rechnen(o, Saetze, familie, Jahr, alt).Posten.ShouldBeEmpty();
+        long Neu(params Beitragsmitglied[] m) => Beitragsrechner.Rechnen(o, Saetze, m, Jahr, alt).Posten.Sum(p => p.BetragCent);
+        Neu(familie[0], familie[1] with { Mitgliedsmonate = 6 }, familie[2]).ShouldBe(0);          // noch immer über dem Höchstbetrag
+        Neu(familie[0], familie[1] with { Mitgliedsmonate = 0 }, familie[2]).ShouldBe(-2000);      // 18.000
+        Beitragsrechner.Rechnen(Ordnung(familie: 25000), Saetze, familie, Jahr, alt).Posten.Sum(p => p.BetragCent).ShouldBe(5000);   // nur die Regel geändert
+    }
+
     [Fact]
     public void Familienhoechstbetrag_wird_auf_den_Cent_verteilt_und_gilt_auch_im_Nachlauf()
     {
@@ -88,10 +121,12 @@ public class BeitragsrechnerTests
         e.Posten.Sum(p => p.BetragCent).ShouldBe(20000 + 1000);   // Aufnahmegebühr kommt dazu
         e.Posten.Where(p => p.Art == Positionsart.FamilieHoechstens).Select(p => p.BetragCent).ShouldBe([-4000, -4000, -2000], ignoreOrder: true);
 
+        static Berechnet[] Schon(long cent) => [new(Guid.CreateVersion7(), Haushalt, null, Positionsart.Grundbeitrag, cent, "Grundbeitrag, 12 Monate")];
+
         // Nachlauf: 18.000 sind schon gefordert, es bleiben höchstens 2.000; ist alles ausgeschöpft, kostet das nächste Kind nichts.
         Beitragsmitglied[] kind = [Mitglied(7, haushalt: Haushalt)];
-        Beitragsrechner.Rechnen(o, Saetze, kind, Jahr, new Dictionary<Guid, long> { [Haushalt] = 18000 }).Posten.Sum(p => p.BetragCent).ShouldBe(2000);
-        Beitragsrechner.Rechnen(o, Saetze, kind, Jahr, new Dictionary<Guid, long> { [Haushalt] = 20000 }).Posten.Sum(p => p.BetragCent).ShouldBe(0);
+        Beitragsrechner.Rechnen(o, Saetze, kind, Jahr, Schon(18000)).Posten.Sum(p => p.BetragCent).ShouldBe(2000);
+        Beitragsrechner.Rechnen(o, Saetze, kind, Jahr, Schon(20000)).Posten.Sum(p => p.BetragCent).ShouldBe(0);
 
         // Ungerade Reste: Summe stimmt auf den Cent
         Summe(Ordnung(familie: 10001), familie).ShouldBe(10001);

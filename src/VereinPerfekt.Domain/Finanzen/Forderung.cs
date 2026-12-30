@@ -129,7 +129,10 @@ public class Forderungsposition
     /// <summary>Der Vertrag, für den gezahlt wird; nur bei <see cref="Positionsart.Sponsoring"/> und der <see cref="Positionsart.Umsatzsteuer"/> dazu.</summary>
     public Guid? SponsoringvertragId { get; set; }
 
-    /// <summary>Beginn des Zeitraums, für den der Sponsor zahlt, nur bei <see cref="Positionsart.Sponsoring"/>; sagt mit dem Vertrag, welche Rate berechnet ist.</summary>
+    /// <summary>
+    /// Beginn des Zeitraums, für den der Posten gilt. Beim <see cref="Positionsart.Sponsoring"/> sagt er mit dem Vertrag, welche Rate berechnet ist; beim Beitrag steht er nur
+    /// an einer Nachberechnung für einen schon abgerechneten Zeitraum (FA-324), sonst gilt der des Laufs.
+    /// </summary>
     public DateOnly? LeistungAb { get; set; }
 
     /// <summary>Die zurückgegebene Lastschrift, deren Kosten weitergegeben werden; nur bei <see cref="Positionsart.Ruecklastschrift"/>.</summary>

@@ -9,7 +9,7 @@ public sealed record Abteilungsteilnahme(Guid EinheitId, string Name, Mitgliedss
 /// <param name="PersonId">Das Mitglied.</param>
 /// <param name="Alter">Alter am Stichtag; <c>null</c> = Geburtsdatum unbekannt.</param>
 /// <param name="Status">Status im Verein.</param>
-/// <param name="Mitgliedsmonate">Angefangene Monate der Mitgliedschaft im Zeitraum.</param>
+/// <param name="Mitgliedsmonate">Angefangene Monate der Mitgliedschaft im Zeitraum; 0 = die Mitgliedschaft ist nachträglich entfallen.</param>
 /// <param name="Neu">Im Zeitraum erstmals eingetreten (Aufnahmegebühr).</param>
 /// <param name="Abteilungen">Abteilungen und Gruppen.</param>
 /// <param name="ErmaessigungProzent">0 bis 100.</param>
@@ -22,7 +22,11 @@ public sealed record Beitragsmitglied(Guid PersonId, int? Alter, Mitgliedsstatus
     internal int Ermaessigung(Beitragsteil teil) => ErmaessigungTeile?.Contains(teil) == false ? 0 : Math.Clamp(ErmaessigungProzent, 0, 100);
 }
 
-public sealed record Beitragsposten(Guid PersonId, Guid? EinheitId, Positionsart Art, long BetragCent, string Text);
+/// <param name="LeistungAb">Nur bei einer Nachberechnung: Beginn des schon abgerechneten Zeitraums, den der Posten berichtigt.</param>
+public sealed record Beitragsposten(Guid PersonId, Guid? EinheitId, Positionsart Art, long BetragCent, string Text, DateOnly? LeistungAb = null);
+
+/// <summary>Was für den Zeitraum schon gefordert ist, samt früheren Nachberechnungen.</summary>
+public sealed record Berechnet(Guid PersonId, Guid? HaushaltId, Guid? EinheitId, Positionsart Art, long BetragCent, string Text);
 
 public enum Beitragsabweichung
 {
@@ -66,23 +70,27 @@ public sealed record Abrechnungszeitraum(DateOnly Von, DateOnly Bis, string Text
 
 /// <summary>
 /// Beitrag nach Alter, Status und Abteilungen (FA-301, FA-310), deterministisch und ohne Datenbank. Reihenfolge: Grundbeitrag, Abteilungen,
-/// deren Höchstbetrag, Aufnahmegebühr, Ermäßigung auf die gewählten Teile davon, zuletzt der Familienhöchstbetrag.
+/// deren Höchstbetrag, Aufnahmegebühr, Ermäßigung auf die gewählten Teile davon, zuletzt der Familienhöchstbetrag. Wer für den Zeitraum schon
+/// abgerechnet ist, bekommt nur den Unterschied zum Gerechneten, nach oben oder unten (FA-324).
 /// </summary>
 public static class Beitragsrechner
 {
     /// <param name="ordnung">Regeln des Vereins.</param>
     /// <param name="saetze">Alle am Stichtag gültigen Sätze.</param>
-    /// <param name="mitglieder">Noch nicht abgerechnete Mitglieder.</param>
+    /// <param name="mitglieder">Alle Mitglieder; wer schon abgerechnet ist und hier fehlt, bleibt unverändert.</param>
     /// <param name="zeitraum">Abrechnungszeitraum.</param>
-    /// <param name="schonBerechnet">Je Haushalt im selben Zeitraum schon gefordert (Nachlauf), ohne Aufnahmegebühr.</param>
+    /// <param name="berechnet">Für den Zeitraum schon gefordert.</param>
     public static Beitragsergebnis Rechnen(Beitragsordnung ordnung, IReadOnlyCollection<Beitragssatz> saetze, IReadOnlyCollection<Beitragsmitglied> mitglieder,
-        Abrechnungszeitraum zeitraum, IReadOnlyDictionary<Guid, long>? schonBerechnet = null)
+        Abrechnungszeitraum zeitraum, IReadOnlyCollection<Berechnet>? berechnet = null)
     {
         ArgumentNullException.ThrowIfNull(ordnung);
         ArgumentNullException.ThrowIfNull(saetze);
         ArgumentNullException.ThrowIfNull(mitglieder);
         ArgumentNullException.ThrowIfNull(zeitraum);
+        var schon = (berechnet ?? []).ToLookup(b => b.PersonId);
         var posten = new List<Beitragsposten>();
+        // Beitrag jeder Person vor dem Familienhöchstbetrag; wer nicht neu gerechnet wird, behält das Geforderte
+        var soll = schon.ToDictionary(g => g.Key, g => (Haushalt: g.First().HaushaltId, Cent: g.Where(b => b.Art != Positionsart.FamilieHoechstens && ZaehltZurFamilie(b.Art)).Sum(b => b.BetragCent)));
         var abweichungen = new List<(Guid, Beitragsabweichung)>();
         foreach (var m in mitglieder)
         {
@@ -92,22 +100,39 @@ public static class Beitragsrechner
                 continue;
             }
 
-            if (Satz(saetze, ordnung.EinheitId, m.Status, alter) is not { } grund)
+            List<Beitragsposten> einzeln = [];
+            if (m.Mitgliedsmonate > 0)
             {
-                abweichungen.Add((m.PersonId, Beitragsabweichung.KeinSatz));
-                continue;
+                if (Satz(saetze, ordnung.EinheitId, m.Status, alter) is not { } grund)
+                {
+                    abweichungen.Add((m.PersonId, Beitragsabweichung.KeinSatz));
+                    continue;
+                }
+
+                einzeln = Einzeln(ordnung, saetze, m, alter, grund, ordnung.Anteilig ? m.Mitgliedsmonate : zeitraum.Monate);
             }
 
-            posten.AddRange(Einzeln(ordnung, saetze, m, alter, grund, ordnung.Anteilig ? m.Mitgliedsmonate : zeitraum.Monate));
+            soll[m.PersonId] = (m.HaushaltId, einzeln.Where(p => ZaehltZurFamilie(p.Art)).Sum(p => p.BetragCent));
+            posten.AddRange(schon.Contains(m.PersonId) ? Unterschied(m.PersonId, einzeln, schon[m.PersonId], zeitraum) : einzeln);
         }
 
-        if (ordnung.FamilieHoechstensCent is { } familie)
-        {
-            posten.AddRange(Familienabzug(Anteil(familie, zeitraum.Monate), posten, mitglieder, schonBerechnet ?? new Dictionary<Guid, long>()));
-        }
-
+        posten.AddRange(Familienabzug(ordnung.FamilieHoechstensCent is { } familie ? Anteil(familie, zeitraum.Monate) : null, posten, soll, schon, zeitraum));
         return new(posten, abweichungen);
     }
+
+    private static IEnumerable<Beitragsposten> Unterschied(Guid person, List<Beitragsposten> soll, IEnumerable<Berechnet> berechnet, Abrechnungszeitraum zeitraum)
+    {
+        var ist = berechnet.Where(b => b.Art != Positionsart.FamilieHoechstens).ToLookup(b => (b.Art, b.EinheitId));
+        var neu = soll.ToLookup(p => (p.Art, p.EinheitId));
+        return ist.Select(g => g.Key).Union(neu.Select(g => g.Key)).OrderBy(k => k.Art).ThenBy(k => k.EinheitId)
+            .Select(k => new Beitragsposten(person, k.EinheitId, k.Art, neu[k].Sum(p => p.BetragCent) - ist[k].Sum(b => b.BetragCent),
+                Nachberechnung(neu[k].Select(p => p.Text).Concat(ist[k].Select(b => b.Text)).First(), zeitraum), zeitraum.Von))
+            .Where(p => p.BetragCent != 0);
+    }
+
+    /// <summary>Aus „Schach, 4 Monate“ wird „Schach, Nachberechnung 1. Halbjahr 2026“.</summary>
+    private static string Nachberechnung(string text, Abrechnungszeitraum zeitraum) =>
+        $"{(text.LastIndexOf(", ", StringComparison.Ordinal) is > 0 and var i ? text[..i] : text)}, Nachberechnung {zeitraum.Text}";
 
     /// <summary>Der Satz mit der höchsten erreichten Altersstufe; <c>null</c> = keiner festgelegt.</summary>
     public static Beitragssatz? Satz(IEnumerable<Beitragssatz> saetze, Guid einheit, Mitgliedsstatus status, int alter) =>
@@ -159,28 +184,37 @@ public static class Beitragsrechner
         return posten;
     }
 
-    /// <summary>Verteilt den Abzug im Verhältnis der Beiträge; die letzten Cent gehen an die größten Reste (gleich viel: Reihenfolge der Ids).</summary>
-    private static List<Beitragsposten> Familienabzug(long hoechstens, List<Beitragsposten> posten, IReadOnlyCollection<Beitragsmitglied> mitglieder,
-        IReadOnlyDictionary<Guid, long> schonBerechnet)
+    /// <summary>
+    /// Bringt jeden Haushalt auf den Höchstbetrag und berücksichtigt, was davon schon abgezogen ist. Der Betrag verteilt sich auf die Personen mit neuen Posten, im Verhältnis ihrer
+    /// Beträge; die letzten Cent gehen an die größten Reste (gleich viel: Reihenfolge der Ids).
+    /// </summary>
+    private static List<Beitragsposten> Familienabzug(long? hoechstens, List<Beitragsposten> posten, Dictionary<Guid, (Guid? Haushalt, long Cent)> soll,
+        ILookup<Guid, Berechnet> schon, Abrechnungszeitraum zeitraum)
     {
         var abzuege = new List<Beitragsposten>();
-        foreach (var haushalt in mitglieder.Where(m => m.HaushaltId is not null).GroupBy(m => m.HaushaltId!.Value))
+        foreach (var haushalt in soll.Where(s => s.Value.Haushalt is not null).GroupBy(s => s.Value.Haushalt!.Value))
         {
-            var beitraege = haushalt.Select(m => (m.PersonId, Cent: posten.Where(p => p.PersonId == m.PersonId && ZaehltZurFamilie(p.Art)).Sum(p => p.BetragCent)))
-                .Where(b => b.Cent > 0).OrderBy(b => b.PersonId).ToList();
-            var schon = schonBerechnet.GetValueOrDefault(haushalt.Key);
-            var summe = beitraege.Sum(b => b.Cent);
-            var zuViel = Math.Min(summe, summe + schon - hoechstens);
-            if (zuViel <= 0 || (beitraege.Count < 2 && schon == 0))
+            var summe = haushalt.Sum(s => s.Value.Cent);
+            var zuViel = hoechstens is { } h && haushalt.Count(s => s.Value.Cent > 0) > 1 ? Math.Max(0, summe - h) : 0;
+            var offen = -zuViel - haushalt.SelectMany(s => schon[s.Key]).Where(b => b.Art == Positionsart.FamilieHoechstens).Sum(b => b.BetragCent);
+            if (offen == 0)
             {
                 continue;
             }
 
-            var anteile = beitraege.Select(b => (b.PersonId, Cent: zuViel * b.Cent / summe, Uebrig: zuViel * b.Cent % summe)).ToList();
-            var uebrig = (int)(zuViel - anteile.Sum(a => a.Cent));
-            var mitRest = anteile.OrderByDescending(a => a.Uebrig).ThenBy(a => a.PersonId).Take(uebrig).Select(a => a.PersonId).ToHashSet();
-            abzuege.AddRange(anteile.Select(a => new Beitragsposten(a.PersonId, null, Positionsart.FamilieHoechstens,
-                -(a.Cent + (mitRest.Contains(a.PersonId) ? 1 : 0)), "Familienhöchstbetrag")).Where(p => p.BetragCent != 0));
+            var gewichte = haushalt.Select(s => (PersonId: s.Key, Cent: Math.Abs(posten.Where(p => p.PersonId == s.Key && ZaehltZurFamilie(p.Art)).Sum(p => p.BetragCent)))).Where(g => g.Cent > 0).ToList();
+            if (gewichte.Count == 0)
+            {
+                gewichte = haushalt.Select(s => (s.Key, Math.Max(1, s.Value.Cent))).ToList();   // nur die Regel selbst hat sich geändert
+            }
+
+            var (betrag, gesamt) = (Math.Abs(offen), gewichte.Sum(g => g.Cent));
+            var anteile = gewichte.OrderBy(g => g.PersonId).Select(g => (g.PersonId, Cent: betrag * g.Cent / gesamt, Uebrig: betrag * g.Cent % gesamt)).ToList();
+            var mitRest = anteile.OrderByDescending(a => a.Uebrig).ThenBy(a => a.PersonId).Take((int)(betrag - anteile.Sum(a => a.Cent))).Select(a => a.PersonId).ToHashSet();
+            abzuege.AddRange(anteile.Select(a => schon.Contains(a.PersonId)
+                ? new Beitragsposten(a.PersonId, null, Positionsart.FamilieHoechstens, Betrag(a), Nachberechnung("Familienhöchstbetrag", zeitraum), zeitraum.Von)
+                : new Beitragsposten(a.PersonId, null, Positionsart.FamilieHoechstens, Betrag(a), "Familienhöchstbetrag")).Where(p => p.BetragCent != 0));
+            long Betrag((Guid PersonId, long Cent, long) a) => Math.Sign(offen) * (a.Cent + (mitRest.Contains(a.PersonId) ? 1 : 0));
         }
 
         return abzuege;

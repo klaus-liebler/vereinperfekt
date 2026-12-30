@@ -156,6 +156,7 @@ seiner Altersstufe; sie endet, wo die nächste beginnt, so kann keine Lücke ent
 alle Posten) sichert, dass genau das Gesehene freigegeben wird. Die Freigabe legt `Forderung` (fortlaufende Nummer) mit `Forderungsposition` an. Beide sind
 Ereignisse, `Forderungsstorno` ebenso. Summen und der Stand einer Forderung werden berechnet. Bewusst festgeschrieben sind zwei Angaben, die sich auch
 herleiten ließen: Text und Betrag der Position (Beleg) und die Fälligkeit an der Forderung, weil Forderungen später auch ohne Beitragslauf entstehen.
+Eine Nachberechnung (FA-324) ist eine Position mit `LeistungAb` = Beginn des berichtigten Zeitraums; was schon gefordert ist, liest der Lauf aus den Positionen, ein Guthaben wird nie gespeichert.
 Beträge sind ganze Cent. `Kassenrechte` zählt nur Funktionen im Verein oder in einem Gremium.
 
 **Pflichtstunden** (FA-1403): `Pflichtstundenregel`, `Pflichtstundensatz` und `Befreiung` sind bitemporal, `Stundengutschrift` sind Arbeitsdaten. Das Konto wird in

@@ -58,7 +58,8 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 
 **Paket 3 – Beiträge, Kasse und Spenden**
 
-- Beiträge: rückwirkende Änderungen nach der Abrechnung als Differenz berechnen (heute Storno und Nachlauf); Beitragsrechner im Online-Antrag (UC-310).
+- ✅ 30.12.2026 Beiträge: rückwirkende Änderungen nach der Abrechnung als Differenz (FA-324).
+- Beitragsrechner im Online-Antrag (UC-310).
 - Barkassen: Übergabe mit Gegenzeichnung, eigene Rechte für Kassenführende einer Abteilung (FA-308); Belege direkt beim Buchen fotografieren.
 - Verzicht auf Übungsleitervergütung als Aufwandsspende (steuerliche Prüfung siehe C).
 - Spenden: Sachspenden (FA-2103); Hinweis, wenn ein bestätigter Beitrag später zurückgeht; alle Bestätigungen eines Jahres auf einmal; Unterschrift als Bild.
@@ -180,7 +181,7 @@ Alles ⚑.
 
 Alles ⚑.
 
-- Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Unterschrift auf dem Bildschirm unter Protokollen (FA-1205), Rücktritt und Nachwahl (FA-1212), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen.
+- Satzungen der Zielvereine: Frist, Quorum, Stimmrecht, Wahlvorschläge, Quoten und Listenwahl nach Statut (Rundung, Höchstzahlen), Stimmverbot (FA-1210: wer betroffen ist, Vollmachten, Beschlussfähigkeit), Unterschrift auf dem Bildschirm unter Protokollen (FA-1205), Rücktritt und Nachwahl (FA-1212), Anfechtungsfristen gegen die Aufbewahrung der Stimmzettel; Beitragsordnungen, darunter wie weit rückwirkend nachberechnet werden darf (FA-324, heute bis zum Beginn des Vorjahres).
 - Datenschutz: Brieftext der Auskunft, zehn Jahre nach § 147 AO, Zurückhalten von Sperren (Art. 15 Abs. 4), Einschränken (FA-222), Löschfrist der Anträge (FA-223), Rundschreiben (730 Tage),
   Mandate (14 Monate nach letztem Einzug), Namen nach dem Turnier, Protokoll der Auswertungen, Ablage der Hinweise auf dem Gerät.
 - Verkauf: Widerrufsbelehrung, Bestellbestätigung und Rückgabefrist im Shop; Haftungstext, Altersklassen und Rundung der Zeiten bei Läufen.
