@@ -31,6 +31,12 @@ public sealed class Feldschutz : IFeldschutz
         schluessel = hauptschluessel.Select(h => (Ableiten(h, "Kennung", Kennungslaenge), Ableiten(h, "AES-256-GCM", 32))).ToList();
     }
 
+    /// <summary>Länge des Anfangs, an dem <see cref="Kennt"/> den Schlüssel erkennt: 6 Zeichen Base64 enthalten Format und 28 Bit der Kennung.</summary>
+    internal const int Anfang = 6;
+
+    /// <summary>Ob ein Geheimtext, der so beginnt, mit einem der vorhandenen Hauptschlüssel entstanden ist.</summary>
+    internal bool Kennt(string anfang) => schluessel.Exists(s => Convert.ToBase64String([Format, .. s.Kennung, 0])[..Anfang] == anfang);
+
     public string Verschluesseln(string klartext, string bindung) => Convert.ToBase64String(Verschluesseln(Encoding.UTF8.GetBytes(klartext), bindung));
 
     public string Entschluesseln(string geheimtext, string bindung)

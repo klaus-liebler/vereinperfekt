@@ -116,7 +116,9 @@ public sealed class MandantenTests(Testvorlage vorlage) : IAsyncLifetime
         var mandanten = Path.Combine(ordner, "mandanten");
         (await StandlaufAsync()).ShouldSatisfyAllConditions(
             s => s.Code.ShouldBe(0),
-            s => s.Zeilen.Select(z => (z[1], z[3])).ShouldBe([("musik", "Aktuell"), ("sport", "Aktuell")], ignoreOrder: true));
+            s => s.Zeilen.Select(z => (z[1], z[3])).ShouldBe([("musik", "Aktuell"), ("sport", "Aktuell")], ignoreOrder: true),
+            // Die Kopien der Vorlage sind mit einem anderen Schlüssel verschlüsselt, wie bei einer Umstellung mit vergessenem Schlüsselordner
+            s => s.Zeilen.ShouldAllBe(z => z[6].StartsWith("ACHTUNG: Die Schlüssel passen nicht", StringComparison.Ordinal)));
 
         await File.WriteAllTextAsync(Path.Combine(mandanten, "neuling.json"), "{ kaputt", Abbruch);
         var (code, zeilen) = await StandlaufAsync();

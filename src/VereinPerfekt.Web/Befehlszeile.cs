@@ -1,7 +1,9 @@
 using CorePerfect.Mandanten;
 using CorePerfect.Sicherheit;
 
+using VereinPerfekt.Application.Teilhabe;
 using VereinPerfekt.Infrastructure.Persistenz;
+using VereinPerfekt.Infrastructure.Schutz;
 using VereinPerfekt.Web.Oeffentlich;
 
 namespace VereinPerfekt.Web;
@@ -85,6 +87,11 @@ public static class Befehlszeile
     {
         await using var bereich = app.Services.CreateAsyncScope();
         var stand = await DatenbankInitialisierung.StandAsync(bereich.ServiceProvider.GetRequiredService<PostgresDatenbank>());
+        if (stand.Stand == Standart.Aktuell && !await Schluesselprobe.PasstAsync(bereich.ServiceProvider.GetRequiredService<PostgresDatenbank>(), bereich.ServiceProvider.GetRequiredService<IFeldschutz>()))
+        {
+            stand = stand with { Hinweis = Schluesselprobe.Hinweis };
+        }
+
         Console.WriteLine((stand with { Rolle = rolle }).Zeile);
         return stand.Exitcode;
     }

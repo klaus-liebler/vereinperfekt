@@ -183,6 +183,11 @@ public static class Anwendung
                 await Demodaten.EinspielenAsync(db, tag, feldschutz: bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Teilhabe.IFeldschutz>());
             }
 
+            if (!await Schluesselprobe.PasstAsync(db, bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Teilhabe.IFeldschutz>()))
+            {
+                app.Logger.LogError("{Hinweis}", Schluesselprobe.Hinweis);
+            }
+
             // Leere Datenbank ohne Demodaten: Ersteinrichtung mit Code aus diesem Protokoll (FA-228).
             var einrichtung = app.Services.GetRequiredService<Einrichtungscode>();
             einrichtung.Offen = await bereich.ServiceProvider.GetRequiredService<VereinPerfekt.Application.Verein.EinrichtungsDienst>().NoetigAsync();

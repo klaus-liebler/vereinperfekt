@@ -167,7 +167,7 @@ public static class DatenbankInitialisierung
     {
         var vorhanden = await db.Database.SqlQueryRaw<bool>("SELECT to_regclass('\"Schemaversion\"') IS NOT NULL AS \"Value\"").SingleAsync(abbruch);
         return vorhanden
-            ? await db.Database.SqlQueryRaw<string>("SELECT \"Pruefwert\" AS \"Value\" FROM \"Schemaversion\" LIMIT 1").FirstOrDefaultAsync(abbruch)
+            ? await db.Database.SqlQueryRaw<string?>("SELECT max(\"Pruefwert\") AS \"Value\" FROM \"Schemaversion\"").SingleAsync(abbruch)
             : null;
     }
 }

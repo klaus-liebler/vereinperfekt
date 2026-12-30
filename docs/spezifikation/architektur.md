@@ -639,6 +639,7 @@ Geheimtext lässt sich also nicht lesen. Schlüsselwechsel: neuen Hauptschlüsse
 
 **Die Schlüsseldatei gehört in die Datensicherung, getrennt von der Datenbank.** Geht sie verloren, sind alle Teilhabeangaben verloren. Bei
 mehreren Vereinen je Installation hat jeder seinen eigenen Schlüsselordner und damit eigene Hauptschlüssel (WK-404).
+Passen die Schlüssel nicht zu den vorhandenen Angaben, meldet das `--datenbankstand` und beim Start das Protokoll (`Schluesselprobe`); die Anwendung läuft trotzdem.
 
 ## Vereinsprofil
 

@@ -299,6 +299,17 @@ public class TeilhabeDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Schluesselprobe_erkennt_einen_fremden_Schluesselordner()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        byte[] neu = RandomNumberGenerator.GetBytes(32);
+        (await db.Q<Teilhabeangabe>().AnyAsync(A)).ShouldBeTrue();
+        (await Schluesselprobe.PasstAsync(db, Testdatenbank.Feldschutz, A)).ShouldBeTrue();
+        (await Schluesselprobe.PasstAsync(db, new Feldschutz([neu]), A)).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Feldschutz_bindet_den_Wert_an_seine_Zeile_und_uebersteht_den_Schluesselwechsel()
     {
         byte[] alt = RandomNumberGenerator.GetBytes(32), neu = RandomNumberGenerator.GetBytes(32);

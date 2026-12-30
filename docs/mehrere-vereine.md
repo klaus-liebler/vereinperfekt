@@ -72,18 +72,39 @@ Weitere Namen, die zum selben Verein führen sollen, stehen in `Mandant:Hostname
 
 ## Von einem Verein auf mehrere umstellen
 
-Der vorhandene Verein behält Datenbank, Schlüssel, Medien und Adresse, wenn seine Mandantendatei sie nennt:
+Der vorhandene Verein behält Datenbank, Schlüssel, Medien und Adresse, wenn seine Mandantendatei sie nennt. Durchgespielt am 30.12.2026 auf einem
+Entwicklungsrechner mit einem erfundenen Verein, hin und zurück, noch nicht auf einem Server.
 
-```json
-{
-  "Mandant": { "Datenbank": "vereinperfekt" },
-  "Verein": { "OeffentlicheAdresse": "https://verein.example.org/" },
-  "Speicher": { "Schluessel": "<bisheriger Schlüsselordner>", "Medien": "<bisheriger Medienordner>" }
-}
-```
+1. **Sichern:** Datenbank, Schlüsselordner und die bisherige Konfiguration.
+2. **Mandantendatei** `<kennung>.json` anlegen. Alle drei Abschnitte sind nötig:
 
-Dazu alles, was bisher in der gemeinsamen Konfiguration stand und nicht geerbt wird. Vorher sichern. Alle melden sich danach einmal neu an, und offene
-Zugangslinks verfallen: Cookies und Links tragen nun die Kennung. Diese Umstellung ist noch mit keinem echten Bestand durchgespielt (⚑ prüfen).
+   ```json
+   {
+     "Mandant": { "Datenbank": "vereinperfekt" },
+     "Verein": { "OeffentlicheAdresse": "https://verein.example.org/" },
+     "Speicher": { "Schluessel": "<bisheriger Schlüsselordner>", "Medien": "<bisheriger Medienordner>" }
+   }
+   ```
+
+   Mit dem Deploy-Kit sind das `/var/lib/<dienst>/schluessel` und `/var/lib/<dienst>/medien`; zur Adresse gehört der Pfad, zum Beispiel
+   `https://verein.example.org/vereinperfekt/`.
+3. **Einstellungen mitnehmen,** die nicht geerbt werden (Tabelle oben). Vor allem `Push`, `Mail:Absender`, `Mail:Echtbetrieb`, `Zahlung` und `Anmeldung`: Fehlt `Push`,
+   gelten Mitteilungen als zugestellt, kommen aber auf keinem Handy an.
+4. **Prüfen, bevor etwas startet:** `Mandanten:Ordner` setzen und `VereinPerfekt.Web --datenbankstand` aufrufen. Die Zeile des Vereins muss `Aktuell` und `passt` melden.
+   - `Neu`: `Mandant:Datenbank` fehlt oder ist falsch. Ein Start legte einen leeren Verein an, die alten Daten blieben unberührt.
+   - `ACHTUNG: Die Schlüssel passen nicht …`: `Speicher:Schluessel` fehlt oder ist falsch. So nicht starten, sonst entstehen neue Teilhabeangaben mit einem anderen Schlüssel.
+5. **Neu starten.** Das Protokoll nennt gemeinsame Einstellungen, die kein Verein bekommt. Fehlt davon etwas, gehört es in die Mandantendatei.
+6. Erst danach weitere Vereine anlegen.
+
+**Was sich für die Mitglieder ändert:** Alle melden sich einmal neu an, mit demselben Passwort und demselben zweiten Faktor. Offene Links zum Setzen des Passworts verfallen,
+die Verwaltung schickt neue. Kalender-Abos, Feld-Links, Mitteilungen und die installierte App bleiben, solange die Adresse bleibt.
+
+**Bekommt der Verein dabei einen neuen Hostnamen,** gilt das nicht: Passkeys, Mitteilungen und die installierte App hängen im Browser am Hostnamen und sind neu einzurichten.
+Verschickte Links führen nur weiter, wenn der alte Name in `Mandant:Hostnamen` steht (⚑ nicht durchgespielt). Umstellung und Umzug deshalb besser trennen.
+
+**Zurück zu einem Verein:** `Mandanten:Ordner` wieder entfernen und neu starten. Die bisherige Konfiguration muss dafür noch da sein. Der Verein läuft mit allen inzwischen
+erfassten Daten weiter, alle melden sich erneut an; Sitzungen von vor der Umstellung gelten wieder, soweit sie nicht abgelaufen sind. Weitere Vereine sind dann nicht
+erreichbar, ihre Datenbanken und Ordner bleiben.
 
 ## Offen
 
