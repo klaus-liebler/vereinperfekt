@@ -28,5 +28,7 @@ public class FolienplanTests
         Folienplan.Folgen(plan, Turnierphase.Gruppenphase, 0).Count.ShouldBe(1);
         Folienplan.Folgen(plan, Turnierphase.Gruppenphase, 0, fundsachen: true).Last().Art.ShouldBe(Folienart.Fundsachen);
         Folienplan.Folgen(Folienplan.Vorgabe, Turnierphase.Gruppenphase, 0, service: true).Last().Art.ShouldBe(Folienart.Service);
+        Folienplan.Folgen(Folienplan.Vorgabe, Turnierphase.Beendet, 0, live: true).Last().Art.ShouldBe(Folienart.Live);
+        (Lageplanfeld.Lesen(" j10 "), Lageplanfeld.Lesen("K1"), Lageplanfeld.Lesen("A0"), Lageplanfeld.Lesen("A11"), Lageplanfeld.Lesen("")).ShouldBe(("J10", null, null, null, null));
     }
 }

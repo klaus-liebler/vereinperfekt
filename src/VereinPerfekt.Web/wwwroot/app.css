@@ -741,3 +741,21 @@ button.coreperfect-neu { background: var(--vp-grund); color: #fff; border-color:
 .besetzungsplan { border-collapse: collapse; }
 .besetzungsplan :is(th, td) { padding: .45rem .7rem; border-bottom: 1px solid var(--vp-linie); text-align: left; white-space: nowrap; }
 .besetzungsplan tbody th { position: sticky; left: 0; background: var(--vp-flaeche); font-weight: 600; }
+
+/* Lageplan und Bilder auf Hinweisfolien (FA-903) */
+.lageplan { position: relative; width: fit-content; max-width: 100%; }
+.lageplan img { display: block; max-width: 100%; border-radius: 6px; }
+.planraster { position: absolute; inset: 0; display: grid; grid-template: repeat(10, 1fr) / repeat(10, 1fr); }
+.planraster .hier { position: relative; }
+.planraster .hier::after { content: ''; position: absolute; left: 50%; top: 50%; width: 1.6em; height: 1.6em; transform: translate(-50%, -50%); box-sizing: border-box; border: .35em solid #c8102e; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .2em #fff; }
+.lageplan.waehlbar button { all: unset; position: relative; display: grid; place-items: center; font-size: .65rem; color: #14261c; text-shadow: 0 0 3px #fff, 0 0 3px #fff; outline: 1px solid #0003; cursor: pointer; min-width: 0; }
+.lageplan.waehlbar button:hover { background: #ffc94088; }
+.monitor-hinweis.mit-bild { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3vw; align-items: center; }
+.monitor-hinweis .folienbild, .monitor-hinweis .lageplan img { max-height: 66vh; max-width: 100%; border-radius: 1vw; }
+.monitor-live { display: flex; align-items: center; gap: 4vw; min-height: 70vh; }
+.monitor-live img { width: 34vw; max-height: 66vh; background: #fff; border-radius: 1vw; flex: none; }
+.einschub .monitor-hinweis.mit-bild { text-align: left; }
+.einschub .monitor-hinweis .folienbild, .einschub .monitor-hinweis .lageplan img { max-height: 24vh; }
+.einschub .monitor-live { min-height: 0; gap: 2vw; }
+.einschub .monitor-live img { width: auto; height: 24vh; }
+.einschub .mit-bild > .folienbild:has(+ .lageplan) { display: none; }

@@ -122,6 +122,7 @@ Namen im Einzelturnier (FA-912): `Namensfreigabe` ist ein Ereignis (Einwilligung
 nur `TurnierDienst`: `AnsichtAsync` ist die öffentliche Ansicht und deshalb die Vorgabe, `EigeneAnsichtAsync` zeigt der Turnierleitung alles. Der Setzplatz ist
 je Turnier eindeutig und zugleich die Startnummer. `Turniermannschaft.PersonId` (nur Einzelturnier, nur eigene Mitglieder) verknüpft Meldung und Mitglied; Melden, Zuordnen und die
 Entscheidung in der App liegen im `EinzelmeldeDienst`.
+Bilder der Monitorfolien liefert `/folienbild/{id}`; was öffentlich ist, entscheidet `MonitorDienst.BildAsync`. Eine kopierte Veranstaltung teilt sich die Bilder mit der alten.
 
 Feste Adressen (FA-916, `AdressenDienst`, `Turniercodes`): Monitore stehen unter `/m/{Code}` und `/m/{Code}/{Feld}`; der Code ist eine öffentliche Spalte des
 Turniers (`Monitorcode`, fünf Zeichen, eindeutig). Geräte, die etwas eintragen (FA-804, FA-2609), bekommen einen `Zugangslink` (Art Feld oder Regie) mit acht

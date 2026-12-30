@@ -386,7 +386,26 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var (folien, inhalt) = await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A);
         inhalt.Hinweise.Single().Titel.ShouldBe("Grill");
         folien.Count(f => f.Art == Folienart.Hinweise).ShouldBe(1);
-        await monitore.HinweisAusblendenAsync(inhalt.Hinweise.Single().Id, A);
+        folien.Count(f => f.Art == Folienart.Hinweise).ShouldBe(1);
+
+        // Bild und Lageplan (FA-903): öffentlich nur, solange die Folie zu sehen ist
+        var grill = inhalt.Hinweise.Single().Id;
+        var foto = await db.Q<Bild>().Where(b => b.Alternativtext == "Grill mit Würstchen").Select(b => b.Inhalt).SingleAsync(A);
+        await monitore.HinweisBildAsync(grill, foto, "Grill", A);
+        await monitore.LageplanAsync(id, foto, "Plan der Halle", A);
+        (await Should.ThrowAsync<FachlicherFehler>(() => monitore.HinweisAendernAsync(grill, "Grill", "Am Eingang", null, "K4", A))).Grundcode.ShouldBe("PLANFELD");
+        await monitore.HinweisAendernAsync(grill, "Grill", "Am Eingang", null, "c10", A);
+        inhalt = (await monitore.FolienAsync(id, beamer, Turnierphase.Planung, A)).Inhalt;
+        (inhalt.Hinweise.Single().Planfeld, inhalt.Hinweise.Single().Bildtext, inhalt.Lageplan!.Alternativtext).ShouldBe(("C10", "Grill", "Plan der Halle"));
+        var bild = inhalt.Hinweise.Single().BildId!.Value;
+        (await monitore.BildAsync(bild, A)).ShouldNotBeNull();
+        await monitore.HinweisAusblendenAsync(grill, A);
+        (await monitore.BildAsync(bild, A)).ShouldBeNull();
+        (await monitore.BildAsync(inhalt.Lageplan.Id, A)).ShouldNotBeNull();
+        await monitore.HinweisZeigenAsync(grill, A);
+        await monitore.HinweisBildAsync(grill, null, null, A);
+        (await db.Q<Bild>().AnyAsync(b => b.Id == bild, A)).ShouldBeFalse();
+        await monitore.HinweisAusblendenAsync(grill, A);
         (await monitore.HinweiseAsync(id, true, A)).ShouldBeEmpty();
         (await monitore.HinweiseAsync(id, false, A)).Single().SichtbarJetzt.ShouldBeFalse();
 

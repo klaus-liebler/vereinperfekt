@@ -617,7 +617,7 @@ public static class Fremdschluessel
     private static readonly Dictionary<string, string> Synonyme = new()
     {
         ["NimmtZurueck"] = "Vorgang", ["Kind"] = "Person", ["GesperrtePerson"] = "Person", ["HandelndePerson"] = "Person", ["EmpfaengerPerson"] = "Person", ["UebergeordneteEinheit"] = "Einheit",
-        ["UebergeordneterRaum"] = "Raum",
+        ["UebergeordneterRaum"] = "Raum", ["Lageplan"] = "Bild",
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["AnPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
         ["StornierteBuchung"] = "Buchung", ["AusgabeBuchung"] = "Buchung", ["Liste"] = "Abstimmungsoption", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",

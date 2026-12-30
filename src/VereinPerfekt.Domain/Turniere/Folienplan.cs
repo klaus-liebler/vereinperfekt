@@ -16,8 +16,13 @@ public class Hinweisfolie : Arbeitsdatensatz
 
     public string Text { get; set; } = string.Empty;
 
-    /// <summary>Ort auf dem Gelände, z. B. „Eingang Halle“ (Lageplan folgt).</summary>
+    /// <summary>Ort auf dem Gelände, z. B. „Eingang Halle“.</summary>
     public string? Ort { get; set; }
+
+    public Guid? BildId { get; set; }
+
+    /// <summary>Feld im Lageplan des Turniers, z. B. „C4“ (<see cref="Lageplanfeld"/>); leer = der Plan erscheint nicht.</summary>
+    public string? Planfeld { get; set; }
 
     public int Reihenfolge { get; set; }
 
@@ -26,6 +31,21 @@ public class Hinweisfolie : Arbeitsdatensatz
     public DateTimeOffset? SichtbarBis { get; set; }
 
     public bool Sichtbar(DateTimeOffset jetzt) => (SichtbarAb is null || SichtbarAb <= jetzt) && (SichtbarBis is null || jetzt < SichtbarBis);
+}
+
+/// <summary>Raster über dem Lageplan wie auf einem Stadtplan: Spalten A bis J, Zeilen 1 bis 10. So lässt sich ein Ort auch ohne Maus und ohne den Plan zu sehen angeben.</summary>
+public static class Lageplanfeld
+{
+    public const int Seite = 10;
+
+    public static string Name(int spalte, int zeile) => $"{(char)('A' + spalte)}{zeile + 1}";
+
+    /// <summary>„c4“ → „C4“; null, wenn es das Feld nicht gibt.</summary>
+    public static string? Lesen(string? eingabe)
+    {
+        var e = eingabe?.Trim().ToUpperInvariant() ?? string.Empty;
+        return e.Length is 2 or 3 && e[0] is >= 'A' and <= 'J' && int.TryParse(e[1..], System.Globalization.NumberStyles.None, null, out var z) && z is >= 1 and <= Seite ? Name(e[0] - 'A', z - 1) : null;
+    }
 }
 
 public enum Folienart
@@ -49,6 +69,10 @@ public enum Folienart
     /// <summary>Fundbüro, Menü, Antrag und Ruheraum mit QR-Code (FA-914).</summary>
     [Description("Service für Gäste (QR-Codes)")]
     Service,
+
+    /// <summary>QR-Code der Live-Seite: Ergebnisse zum Mitnehmen (UC-903).</summary>
+    [Description("Live-Seite fürs Handy (QR-Code)")]
+    Live,
 }
 
 public enum Folienbedingung
@@ -96,7 +120,7 @@ public sealed record Folie(Folienart Art, int DauerSekunden, int? HinweisIndex =
 /// <summary>Planung der Monitorfolien. Reine Funktionen.</summary>
 public static class Folienplan
 {
-    /// <summary>Vorgabe, solange niemand einen Plan festlegt: Tabellen (Gruppenphase), Jetzt/Als Nächstes, Endrunde, Hinweise, Sponsoren, Service.</summary>
+    /// <summary>Vorgabe, solange niemand einen Plan festlegt: Tabellen (Gruppenphase), Jetzt/Als Nächstes, Endrunde, Hinweise, Sponsoren, Live-Seite, Service.</summary>
     public static IReadOnlyList<(Folienart Art, int Dauer, Folienbedingung Bedingung)> Vorgabe { get; } =
     [
         (Folienart.Tabellen, 12, Folienbedingung.NurGruppenphase),
@@ -104,6 +128,7 @@ public static class Folienplan
         (Folienart.Endrunde, 12, Folienbedingung.NurEndrunde),
         (Folienart.Hinweise, 8, Folienbedingung.Immer),
         (Folienart.Sponsoren, 8, Folienbedingung.Immer),
+        (Folienart.Live, 10, Folienbedingung.Immer),
         (Folienart.Service, 12, Folienbedingung.Immer),
     ];
 
@@ -118,7 +143,7 @@ public static class Folienplan
     /// Monitor „Jetzt und als Nächstes“.
     /// </summary>
     public static IReadOnlyList<Folie> Folgen(IReadOnlyList<(Folienart Art, int Dauer, Folienbedingung Bedingung)> plan, Turnierphase phase,
-        int hinweise, bool fundsachen = false, bool sponsoren = false, bool service = false)
+        int hinweise, bool fundsachen = false, bool sponsoren = false, bool service = false, bool live = false)
     {
         ArgumentNullException.ThrowIfNull(plan);
         var folgen = new List<Folie>();
@@ -130,7 +155,7 @@ public static class Folienplan
                 Folienbedingung.NurEndrunde => phase is Turnierphase.Endrunde or Turnierphase.Beendet,
                 _ => true,
             };
-            if (!passt || (art == Folienart.Fundsachen && !fundsachen) || (art == Folienart.Sponsoren && !sponsoren) || (art == Folienart.Service && !service))
+            if (!passt || (art == Folienart.Fundsachen && !fundsachen) || (art == Folienart.Sponsoren && !sponsoren) || (art == Folienart.Service && !service) || (art == Folienart.Live && !live))
             {
                 continue;
             }

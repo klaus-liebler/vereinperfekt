@@ -72,6 +72,9 @@ public class Turnier : Arbeitsdatensatz
     /// <summary>Wie die Monitore ein Tor feiern (UC-2602).</summary>
     public Toranimation Toranimation { get; set; }
 
+    /// <summary>Bild mit dem Lageplan des Geländes für die Hinweisfolien (FA-903).</summary>
+    public Guid? LageplanId { get; set; }
+
     /// <summary>Live-Seite: höchstens alle so viele Sekunden ein neues Datenpaket (FA-908).</summary>
     public int LiveTaktSekunden { get; set; } = Liveregeln.TaktVorgabe;
 

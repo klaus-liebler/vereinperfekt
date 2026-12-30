@@ -13,7 +13,17 @@ namespace VereinPerfekt.Application.Turniere;
 public sealed record Planschritt(Folienart Art, int DauerSekunden, Folienbedingung Bedingung);
 
 /// <summary>Hinweis zur Anzeige und Pflege.</summary>
-public sealed record HinweisAnsicht(Guid Id, string Titel, string Text, string? Ort, DateTimeOffset? SichtbarAb, DateTimeOffset? SichtbarBis, bool SichtbarJetzt);
+public sealed record HinweisAnsicht(Guid Id, string Titel, string Text, string? Ort, DateTimeOffset? SichtbarAb, DateTimeOffset? SichtbarBis, bool SichtbarJetzt)
+{
+    public Guid? BildId { get; init; }
+
+    public string? Bildtext { get; init; }
+
+    public string? Planfeld { get; init; }
+}
+
+/// <summary>Bild, wie es die Folien zeigen.</summary>
+public sealed record Folienbild(Guid Id, string Alternativtext);
 
 /// <summary>Fundsachen-Folie (UC-2005): nur unkritische Sachen mit Beschreibung; von Wertsachen und Hilfsmitteln nur, dass es welche gibt.</summary>
 public sealed record FundFolie(IReadOnlyList<(Fundkategorie Kategorie, string Beschreibung)> Sachen, int Weitere, bool Wertsachen)
@@ -24,7 +34,7 @@ public sealed record FundFolie(IReadOnlyList<(Fundkategorie Kategorie, string Be
 }
 
 /// <summary>Was die Folien neben Spielen und Tabellen zeigen.</summary>
-public sealed record Monitorinhalt(IReadOnlyList<HinweisAnsicht> Hinweise, FundFolie Fundsachen, IReadOnlyList<Sponsorlogo> Sponsoren, IReadOnlyList<Servicepunkt> Service);
+public sealed record Monitorinhalt(IReadOnlyList<HinweisAnsicht> Hinweise, FundFolie Fundsachen, IReadOnlyList<Sponsorlogo> Sponsoren, IReadOnlyList<Servicepunkt> Service, Folienbild? Lageplan = null);
 
 /// <summary>
 /// Monitorinhalte (Modul 9): Hinweisfolien und Folienpläne je Turnier bzw. je Feldmonitor. Lesen ist öffentlich (der Monitor läuft ohne
@@ -36,30 +46,23 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
     {
         var jetzt = zeit.GetUtcNow();
         var alle = await db.Q<Hinweisfolie>().AsNoTracking().Where(h => h.TurnierId == turnierId).OrderBy(h => h.Reihenfolge).ThenBy(h => h.Id).ToListAsync(abbruch);
+        var texte = await Bilder.TexteAsync(db, alle.Select(h => h.BildId), abbruch);
         return alle.Where(h => !nurSichtbare || h.Sichtbar(jetzt))
-            .Select(h => new HinweisAnsicht(h.Id, h.Titel, h.Text, h.Ort, h.SichtbarAb, h.SichtbarBis, h.Sichtbar(jetzt))).ToList();
+            .Select(h => new HinweisAnsicht(h.Id, h.Titel, h.Text, h.Ort, h.SichtbarAb, h.SichtbarBis, h.Sichtbar(jetzt)) { BildId = h.BildId, Bildtext = h.BildId is { } b ? texte[b] : null, Planfeld = h.Planfeld }).ToList();
     }
 
     public async Task<NaechsteSchritte> HinweisAnlegenAsync(Guid turnierId, string titel, string text, string? ort, DateTimeOffset? ab = null,
-        DateTimeOffset? bis = null, CancellationToken abbruch = default)
+        DateTimeOffset? bis = null, string? planfeld = null, CancellationToken abbruch = default)
     {
         (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
-        if (string.IsNullOrWhiteSpace(titel) || string.IsNullOrWhiteSpace(text))
-        {
-            throw new FachlicherFehler("TEXT_FEHLT", "Bitte Überschrift und Text der Hinweisfolie angeben.");
-        }
-
         if (ab is not null && bis is not null && bis <= ab)
         {
             throw new FachlicherFehler("ZEITRAUM", "„Sichtbar bis“ muss nach „sichtbar ab“ liegen.");
         }
 
         var naechste = await db.Q<Hinweisfolie>().Where(h => h.TurnierId == turnierId).Select(h => (int?)h.Reihenfolge).MaxAsync(abbruch) ?? 0;
-        var hinweis = new Hinweisfolie
-        {
-            TurnierId = turnierId, Titel = titel.Trim(), Text = text.Trim(), Ort = string.IsNullOrWhiteSpace(ort) ? null : ort.Trim(),
-            Reihenfolge = naechste + 1, SichtbarAb = ab, SichtbarBis = bis,
-        };
+        var hinweis = new Hinweisfolie { TurnierId = turnierId, Reihenfolge = naechste + 1, SichtbarAb = ab, SichtbarBis = bis };
+        Fuellen(hinweis, titel, text, ort, planfeld);
         hinweis.AngelegtVon(db.NeuerVorgang("Hinweisfolie angelegt", ausfuehrung, zeit));
         db.Add(hinweis);
         await db.SaveChangesAsync(abbruch);
@@ -67,12 +70,104 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
         return NaechsteSchritte.Mit($"Hinweis „{titel.Trim()}“ ist auf den Monitoren.");
     }
 
+    public async Task<NaechsteSchritte> HinweisAendernAsync(Guid hinweisId, string titel, string text, string? ort, string? planfeld, CancellationToken abbruch = default)
+    {
+        var h = await HinweisAsync(hinweisId, abbruch);
+        Fuellen(h, titel, text, ort, planfeld);
+        h.GeaendertVon(db.NeuerVorgang("Hinweisfolie geändert", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(h.TurnierId);
+        return NaechsteSchritte.Mit($"Hinweis „{h.Titel}“ ist geändert.");
+    }
+
+    /// <summary>Bild zur Folie; ohne Inhalt wird es entfernt.</summary>
+    public async Task<NaechsteSchritte> HinweisBildAsync(Guid hinweisId, byte[]? inhalt, string? alternativtext, CancellationToken abbruch = default)
+    {
+        var h = await HinweisAsync(hinweisId, abbruch);
+        var vorgang = db.NeuerVorgang("Bild der Hinweisfolie geändert", ausfuehrung, zeit);
+        var alt = h.BildId;
+        h.BildId = Bilder.Neu(db, vorgang, inhalt, alternativtext);
+        h.GeaendertVon(vorgang);
+        await db.SaveChangesAsync(abbruch);
+        await AufraeumenAsync(alt, abbruch);
+        ereignisse.Melden(h.TurnierId);
+        return NaechsteSchritte.Mit(inhalt is null ? "Das Bild ist entfernt." : $"Das Bild steht auf der Folie „{h.Titel}“.");
+    }
+
+    /// <summary>Lageplan des Geländes für alle Hinweisfolien des Turniers.</summary>
+    public async Task<NaechsteSchritte> LageplanAsync(Guid turnierId, byte[]? inhalt, string? alternativtext, CancellationToken abbruch = default)
+    {
+        (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
+        var (t, _) = await turniere.LadenAsync(turnierId, true, abbruch);
+        var vorgang = db.NeuerVorgang("Lageplan geändert", ausfuehrung, zeit);
+        var alt = t.LageplanId;
+        t.LageplanId = Bilder.Neu(db, vorgang, inhalt, alternativtext);
+        t.GeaendertVon(vorgang);
+        await db.SaveChangesAsync(abbruch);
+        await AufraeumenAsync(alt, abbruch);
+        ereignisse.Melden(turnierId);
+        return NaechsteSchritte.Mit(inhalt is null ? "Der Lageplan ist entfernt." : "Der Lageplan ist gespeichert. Bitte prüfen, ob die Felder der Hinweise noch stimmen.");
+    }
+
+    public async Task<Folienbild?> LageplanAsync(Guid turnierId, CancellationToken abbruch = default) =>
+        await (from t in db.Q<Turnier>() join b in db.Q<Bild>() on t.LageplanId equals b.Id where t.Id == turnierId select new Folienbild(b.Id, b.Alternativtext)).FirstOrDefaultAsync(abbruch);
+
+    /// <summary>Bild einer Folie, öffentlich: nur, was gerade auf einem Monitor stehen darf.</summary>
+    public async Task<(Dateiformat Format, byte[] Inhalt)?> BildAsync(Guid bildId, CancellationToken abbruch = default)
+    {
+        var jetzt = zeit.GetUtcNow();
+        return await db.Q<Turnier>().AnyAsync(t => t.LageplanId == bildId, abbruch)
+               || await db.Q<Hinweisfolie>().AnyAsync(h => h.BildId == bildId && (h.SichtbarAb == null || h.SichtbarAb <= jetzt) && (h.SichtbarBis == null || h.SichtbarBis > jetzt), abbruch)
+            ? await Bilder.LadenAsync(db, bildId, abbruch) : null;
+    }
+
+    /// <summary>Eine kopierte Veranstaltung teilt sich die Bilder mit der alten; gelöscht wird erst das letzte.</summary>
+    private async Task AufraeumenAsync(Guid? bild, CancellationToken abbruch)
+    {
+        if (bild is { } b && !await db.Q<Hinweisfolie>().AnyAsync(h => h.BildId == b, abbruch) && !await db.Q<Turnier>().AnyAsync(t => t.LageplanId == b, abbruch))
+        {
+            await Bilder.LoeschenAsync(db, b, abbruch);
+        }
+    }
+
+    private static void Fuellen(Hinweisfolie h, string titel, string text, string? ort, string? planfeld)
+    {
+        if (string.IsNullOrWhiteSpace(titel) || string.IsNullOrWhiteSpace(text))
+        {
+            throw new FachlicherFehler("TEXT_FEHLT", "Bitte Überschrift und Text der Hinweisfolie angeben.");
+        }
+
+        var feld = Lageplanfeld.Lesen(planfeld);
+        if (feld is null && !string.IsNullOrWhiteSpace(planfeld))
+        {
+            throw new FachlicherFehler("PLANFELD", "Das Feld im Lageplan besteht aus einem Buchstaben von A bis J und einer Zahl von 1 bis 10, z. B. C4.");
+        }
+
+        (h.Titel, h.Text, h.Ort, h.Planfeld) = (titel.Trim(), text.Trim(), string.IsNullOrWhiteSpace(ort) ? null : ort.Trim(), feld);
+    }
+
+    private async Task<Hinweisfolie> HinweisAsync(Guid id, CancellationToken abbruch)
+    {
+        var h = await db.Q<Hinweisfolie>().FirstOrDefaultAsync(x => x.Id == id, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Hinweis gibt es nicht.");
+        (await turniere.DarfLeitenAsync(h.TurnierId, abbruch)).Sicherstellen();
+        return h;
+    }
+
+    /// <summary>Zeigt einen ausgeblendeten Hinweis wieder, ohne Enddatum.</summary>
+    public async Task<NaechsteSchritte> HinweisZeigenAsync(Guid hinweisId, CancellationToken abbruch = default)
+    {
+        var h = await HinweisAsync(hinweisId, abbruch);
+        (h.SichtbarAb, h.SichtbarBis) = (null, null);
+        h.GeaendertVon(db.NeuerVorgang("Hinweisfolie eingeblendet", ausfuehrung, zeit));
+        await db.SaveChangesAsync(abbruch);
+        ereignisse.Melden(h.TurnierId);
+        return NaechsteSchritte.Mit($"Hinweis „{h.Titel}“ ist wieder auf den Monitoren.");
+    }
+
     /// <summary>Blendet einen Hinweis ab jetzt aus (der Eintrag bleibt für die Nachvollziehbarkeit).</summary>
     public async Task<NaechsteSchritte> HinweisAusblendenAsync(Guid hinweisId, CancellationToken abbruch = default)
     {
-        var h = await db.Q<Hinweisfolie>().FirstOrDefaultAsync(x => x.Id == hinweisId, abbruch)
-                ?? throw new FachlicherFehler("UNBEKANNT", "Diesen Hinweis gibt es nicht.");
-        (await turniere.DarfLeitenAsync(h.TurnierId, abbruch)).Sicherstellen();
+        var h = await HinweisAsync(hinweisId, abbruch);
         var vorgang = db.NeuerVorgang("Hinweisfolie ausgeblendet", ausfuehrung, zeit);
         h.SichtbarBis = vorgang.Zeitpunkt;
         h.GeaendertVon(vorgang);
@@ -103,7 +198,7 @@ public sealed class MonitorDienst(Datenbank db, TurnierDienst turniere, IAusfueh
         var fund = await FundsachenAsync(turnierId, abbruch);
         var sponsoren = await SponsoringDienst.LogosAsync(db, Vereinszeit.Heute(zeit), Domain.Sponsoring.Leistungsart.Monitor, abbruch);
         var service = await GastserviceDienst.PunkteAsync(db, await db.Q<Turnier>().Where(t => t.Id == turnierId).Select(t => t.VeranstaltungId).FirstOrDefaultAsync(abbruch), abbruch);
-        return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count, !fund.Leer, sponsoren.Count > 0, service.Count > 0), new(hinweise, fund, sponsoren, service));
+        return (Folienplan.Folgen(plan.Select(p => (p.Art, p.DauerSekunden, p.Bedingung)).ToList(), phase, hinweise.Count, !fund.Leer, sponsoren.Count > 0, service.Count > 0, live: true), new(hinweise, fund, sponsoren, service, hinweise.Any(h => h.Planfeld is not null) ? await LageplanAsync(turnierId, abbruch) : null));
     }
 
     /// <summary>

@@ -88,7 +88,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 **Paket 6 – Turniere, Fundbüro und Auswärtsfahrten**
 
 - ✅ 30.12.2026 Einzelturnier: Eltern und volljährige Mitglieder willigen in der App selbst ein und widerrufen dort; Überschriften „Name“ statt „Mannschaft“.
-- Live-Seite: QR-Code als Monitor-Folie; Bild und Lageplan auf Hinweisfolien.
+- ✅ 30.12.2026 Live-Seite: QR-Code als Monitor-Folie; Bild und Lageplan auf Hinweisfolien.
 - Fundbüro: Fotos, auch auf der Folie; Trainingsgruppe benachrichtigen (UC-2002); Verbleib und Wertgrenze je Verein (FA-2004); gefundene Vereinsgegenstände dem Inventar zuordnen (FA-2005).
 - Auswärtsturniere: Einwilligung Privat-Pkw (UC-1004), Kilometer (UC-1005), Ergebnisse (FA-1003), Ausschreibung als Anhang.
 - Fremdergebnisse: Bericht für die Website, Wertungszahlen (UC-1103).

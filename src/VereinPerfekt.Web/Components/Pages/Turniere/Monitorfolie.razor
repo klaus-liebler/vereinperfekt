@@ -12,13 +12,28 @@
         </div>
         break;
     case Folienart.Hinweise when Folie.HinweisIndex is { } h && h < Hinweise.Count:
-        <div class="monitor-hinweis">
-            <h1>@Hinweise[h].Titel</h1>
-            <p class="monitor-gross">@Hinweise[h].Text</p>
-            @if (Hinweise[h].Ort is { } ort)
-            {
-                <p class="monitor-ort">📍 @ort</p>
-            }
+        var plan = Hinweise[h].Planfeld is null ? null : Inhalt.Lageplan;
+        <div class="monitor-hinweis @(plan is not null || Hinweise[h].BildId is not null ? "mit-bild" : "")">
+            <div>
+                <h1>@Hinweise[h].Titel</h1>
+                <p class="monitor-gross">@Hinweise[h].Text</p>
+                @if (Hinweise[h].Ort is { } ort)
+                {
+                    <p class="monitor-ort">📍 @ort</p>
+                }
+            </div>
+            @if (Hinweise[h].BildId is { } bild) { <img class="folienbild" src="folienbild/@bild" alt="@Hinweise[h].Bildtext" /> }
+            @if (plan is not null) { <Lageplan Bild="plan" Feld="@Hinweise[h].Planfeld" /> }
+        </div>
+        break;
+    case Folienart.Live:
+        var adresse = $"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/{VereinPerfekt.Web.Oeffentlich.Liveschnittstelle.Pfad(Ansicht.Id)}";
+        <div class="monitor-live">
+            <img src="@CorePerfect.Sicherheit.QrCode.SvgDatenUri(adresse)" alt="@($"QR-Code zu {adresse}")" />
+            <div>
+                <h1>Alle Ergebnisse auf dem Handy</h1>
+                <p class="monitor-gross">Code scannen, ohne Anmeldung und ohne App. Die Seite aktualisiert sich selbst.</p>
+            </div>
         </div>
         break;
     case Folienart.Sponsoren when Sponsoren.Count > 0:

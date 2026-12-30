@@ -22,7 +22,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | --- | --- | --- | --- |
 | FA-901 | ✅ Monitoransicht als eigene, schlanke Seite ohne Anmeldung unter einer festen, kurzen Adresse (FA-916), große Schrift, hoher Kontrast, lesbar aus 10 m (Muster: Beamer-Endpunkte aus FraktionPerfekt) | Muss | 1 |
 | FA-902 | Folienplan: Reihenfolge, Dauer, Bedingungen („nur während der Gruppenphase“), auf Wunsch eigener Plan je Feldmonitor | Muss | 1 |
-| FA-903 | Hinweise und Werbung als eigene Inhalte mit Bild, Gültigkeit und Ort (Essensverkaufsstellen mit Lageplan) | Muss | 1 |
+| FA-903 | ✅ Hinweise und Werbung als eigene Inhalte mit Bild, Gültigkeit und Ort (Essensverkaufsstellen mit Lageplan) | Muss | 1 |
 | FA-904 | Aktualisierung ohne Neuladen; bei Verbindungsverlust letzter Stand mit Zeitstempel | Muss | 1 |
 | FA-905 | Auch für den Belegungsplan nutzbar ✅ (FA-706, eigene Seite im Monitor-Layout); Vereinsheim-Infobildschirm mit weiteren Folien offen | Kann | 2 |
 | FA-906 | ✅ **Live-Modul für Teilnehmende und Zuschauer** (Klaus, 20.12.2026): schlanke Einzelseiten-Anwendung unter `/live/{code}`, zuerst fürs Handy, ohne Anmeldung, statisch ausgeliefert und ohne Blazor-Verbindung je Zuschauer, gebaut mit Vite, Lit und TypeScript (Klaus, 20.12.2026). Zeigt aktuellen Turnierstand, laufende und nächste Spiele, Tabellen und Ergebnisse; für Läufe FA-2309 | Muss | 1 |
@@ -60,6 +60,9 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Mitglieder entscheiden selbst** (30.12.2026): Die Turnierleitung meldet Mitglieder der ausrichtenden Abteilung aus der Liste oder ordnet eine von Hand eingetragene Meldung später zu. Die
   Person bzw. die Eltern bekommen eine Nachricht und entscheiden unter „Turniere“, „Name öffentlich?“. Ein Elternteil mit dem Recht zur Einwilligung genügt; widerrufen darf auch das Kind selbst.
   Wird die Person anonymisiert, bleibt nur die Startnummer. Bei Gästen kennt der Verein die Person nicht; dort bleibt es beim bisherigen Weg.
+- **Bild und Lageplan auf Hinweisfolien** (FA-903): Jede Folie kann ein Bild haben. Den Lageplan gibt es einmal je Turnier; ein Raster wie auf einem Stadtplan (A bis J, 1 bis 10) sagt, wo der
+  Hinweis gilt. Das Feld lässt sich antippen oder eintippen, damit es auch ohne Maus geht. Beide Bilder brauchen eine Beschreibung und sind nur abrufbar, solange sie auf einem Monitor stehen können.
+- **QR-Code der Live-Seite** ist eine eigene Folie und in der Vorgabe enthalten, auch nach dem Turnier.
 - **Überschriften:** Tabellen, Monitor und Live-Seite nennen im Einzelturnier „Name“ statt „Mannschaft“.
 - **Widerruf** wirkt sofort auf neue Abrufe, ohne auf den Takt zu warten. Was ein Gerät schon geladen hat, lässt sich nicht zurückholen.
 - **Im Hintergrund** trennt die Seite nach einer Minute die Verbindung und holt beim Zurückkehren alles nach. Das schont den Akku.

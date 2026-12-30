@@ -1,0 +1,23 @@
+@* Lageplan mit Markierung; mit Gewaehlt lässt sich das Feld antippen. Ohne Maus reicht das Eingabefeld daneben (FA-903). *@
+<div class="lageplan @(Gewaehlt.HasDelegate ? "waehlbar" : "")">
+    <img src="folienbild/@Bild.Id" alt="@(Feld is null ? Bild.Alternativtext : $"{Bild.Alternativtext}, markiert ist Feld {Feld}")" />
+    <div class="planraster" aria-hidden="true">
+        @for (var z = 0; z < Lageplanfeld.Seite; z++)
+        {
+            @for (var s = 0; s < Lageplanfeld.Seite; s++)
+            {
+                var name = Lageplanfeld.Name(s, z);
+                if (Gewaehlt.HasDelegate) { <button type="button" tabindex="-1" class="@(name == Feld ? "hier" : null)" @onclick="() => Gewaehlt.InvokeAsync(name)">@name</button> }
+                else { <span class="@(name == Feld ? "hier" : null)"></span> }
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Folienbild Bild { get; set; } = default!;
+
+    [Parameter] public string? Feld { get; set; }
+
+    [Parameter] public EventCallback<string> Gewaehlt { get; set; }
+}

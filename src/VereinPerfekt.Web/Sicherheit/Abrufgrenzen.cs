@@ -31,7 +31,7 @@ public static class Abrufgrenzen
     ];
 
     /// <summary>Live-Seiten und Wappen für viele Zuschauende (<c>Sicherheit:RateLimitZuschauer</c>, Vorgabe 20.000: 1.000 Handys in einem WLAN, NFA-04).</summary>
-    public static readonly IReadOnlyList<string> Zuschauer = ["/live", "/wappen", "/sponsor", Sponsoringdateien.Websitepfad];
+    public static readonly IReadOnlyList<string> Zuschauer = ["/live", "/wappen", "/folienbild", "/sponsor", Sponsoringdateien.Websitepfad];
 
     /// <summary>Nach <c>AddWebschutz</c> aufrufen: ergänzt dessen Grenze um die beiden höheren.</summary>
     public static IServiceCollection AddAbrufgrenzen(this IServiceCollection dienste, IConfiguration konfiguration)
