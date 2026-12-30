@@ -4,6 +4,7 @@ using VereinPerfekt.Application.Personen;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Personen;
+using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Finanzen;
@@ -45,7 +46,15 @@ internal static class Zahlerregel
     {
         var bleibend = await Personenverbleib.BleibendAsync(db, personen, abbruch);
         var namen = (await db.Q<Personenname>().AsNoTracking().Where(n => n.ErsetztDurchId == null && bleibend.Values.Contains(n.PersonId)).ToListAsync(abbruch)).ToLookup(n => n.PersonId);
-        var gaeste = await db.Q<Bestellung>().Where(m => personen.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name ?? (m.Zahlweg == Zahlweg.VorOrt ? "Verkauf vor Ort" : "Gast (Name gelöscht)"), abbruch);
+        // Startgeld eines Turniers zahlt der Gastverein; ohne Verein steht hier die gemeldete Person oder Mannschaft.
+        var turnier = (await (from p in db.Q<Forderungsposition>()
+                              join f in db.Q<Forderung>() on p.ForderungId equals f.Id
+                              join m in db.Q<Turniermannschaft>() on p.TurniermannschaftId equals m.Id
+                              where f.BestellungId != null && personen.Contains(f.BestellungId.Value)
+                              select new { Bestellung = f.BestellungId!.Value, Name = db.Q<Organisation>().Where(o => o.Id == m.OrganisationId).Select(o => o.Name).FirstOrDefault() ?? m.Name })
+            .Distinct().ToListAsync(abbruch)).ToLookup(x => x.Bestellung, x => x.Name);
+        var gaeste = await db.Q<Bestellung>().Where(m => personen.Contains(m.Id)).ToDictionaryAsync(m => m.Id,
+            m => turnier[m.Id].FirstOrDefault() ?? m.Name ?? (m.Zahlweg == Zahlweg.VorOrt ? "Verkauf vor Ort" : "Gast (Name gelöscht)"), abbruch);
         foreach (var o in await db.Q<Organisation>().Where(o => personen.Contains(o.Id)).Select(o => new { o.Id, o.Name }).ToListAsync(abbruch))
         {
             gaeste[o.Id] = o.Name;

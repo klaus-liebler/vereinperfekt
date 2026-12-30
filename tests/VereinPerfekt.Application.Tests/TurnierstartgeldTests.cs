@@ -1,0 +1,206 @@
+using Microsoft.EntityFrameworkCore;
+using VereinPerfekt.Adapters.Mocks;
+using VereinPerfekt.Application.Finanzen;
+using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Kommunikation;
+using VereinPerfekt.Application.Turniere;
+using VereinPerfekt.Domain.Finanzen;
+using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Kommunikation;
+using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Infrastructure.Persistenz;
+using VereinPerfekt.Infrastructure.Startdaten;
+
+namespace VereinPerfekt.Application.Tests;
+
+/// <summary>Startgeld für Turniere (FA-819): einschalten, melden, zahlen, zurückziehen, erlassen, löschen.</summary>
+public class TurnierstartgeldTests(Testdatenbank t) : IClassFixture<Testdatenbank>
+{
+    private static readonly DateOnly Heute = Testdatenbank.Turniertag;
+
+    private readonly MockZahlungsanbieter mock = new();
+
+    private sealed record Dienste(StartgeldDienst S, MeldeDienst M, TurnierDienst T, ZahlungsDienst Z, OnlinezahlungsDienst O, BestellDienst B);
+
+    private static CancellationToken A => TestContext.Current.CancellationToken;
+
+    private static async Task<string> GrundcodeAsync(Func<Task> aktion) => (await Should.ThrowAsync<FachlicherFehler>(aktion)).Grundcode;
+
+    private static Uri Rueckkehr(Guid id) => new($"https://verein.example.org/meldung/x?zahlung={id}");
+
+    private static async Task<Guid> PersonAsync(PostgresDatenbank db, string kennung) => await db.Q<Zugang>().Where(z => z.Kennung == kennung).Select(z => z.PersonId).SingleAsync(A);
+
+    private Dienste Als(PostgresDatenbank db, Guid? person, int tage = 0)
+    {
+        var (wer, uhr) = (new FesteAusfuehrung(person), new FesteZeit(new DateTimeOffset(Heute.AddDays(tage).ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero)));
+        var post = new Postausgang(db, wer, uhr);
+        var (z, o, turniere) = (new ZahlungsDienst(db, wer, uhr, post), new OnlinezahlungsDienst(db, wer, uhr, [mock]), t.Turniere(db, person));
+        var b = new BestellDienst(db, uhr, post, o, new("https://verein.example.org"));
+        return new(new(db, turniere, z, o, b, wer, uhr, new()), t.Meldungen(db, person), turniere, z, o, b);
+    }
+
+    private static async Task<(Guid Turnier, string Code)> TurnierAsync(Dienste leitung, bool einzel = false)
+    {
+        var einheit = (await leitung.T.EinheitenZumLeitenAsync(A)).First(e => e.Name == "Fußball E-Jugend");
+        var (id, _) = await leitung.T.AnlegenAsync(new TurnierEntwurf("Startgeldtest", einheit.EinheitId, Heute.AddDays(30), new TimeOnly(10, 0), "Halle", Regelwerk.Fussball, Gruppen: 1, Einzelturnier: einzel,
+            Ausschreibung: new Kaderregeln(null, null, null, false, Kaderangabe.Keine)), A);
+        return (id, (await leitung.M.EinladenAsync(id, "FC Wiesenau", A)).Wert["meldung/".Length..]);
+    }
+
+    [Fact]
+    public async Task Vorgabe_ist_kostenlos_und_nur_die_Leitung_schaltet_ein()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (leitung, gast) = (Als(db, Demodaten.Vorfuehrperson), Als(db, null));
+        var (id, code) = await TurnierAsync(leitung);
+
+        await gast.M.MannschaftMeldenAsync(code, "FC Wiesenau E1", abbruch: A);
+        var portal = (await gast.S.PortalAsync(code, A)).ShouldNotBeNull();
+        (portal.BetragCent, portal.Forderungen.Count).ShouldBe((null, 0));
+        (await gast.S.PortalAsync("FALSCH", A)).ShouldBeNull();
+
+        var anna = Als(db, await PersonAsync(db, "anna.brinkmann"));
+        (await GrundcodeAsync(() => anna.S.SetzenAsync(id, 3500, true, A))).ShouldBe("KEINE_TURNIERLEITUNG");
+        (await GrundcodeAsync(() => gast.S.SetzenAsync(id, 3500, true, A))).ShouldBe("NICHT_ANGEMELDET");
+        (await GrundcodeAsync(() => leitung.S.SetzenAsync(id, -1, false, A))).ShouldBe("BETRAG_UNGUELTIG");
+        (await GrundcodeAsync(() => leitung.S.FordernAsync(leitung.M.UebersichtAsync(id, A).Result[0].MannschaftId, A))).ShouldBe("KEIN_STARTGELD");
+
+        // Einschalten allein fordert von Gemeldeten nichts; mit Nachfordern schon, aber nur von Gästen und nur einmal.
+        await leitung.S.SetzenAsync(id, 3500, false, A);
+        (await gast.S.PortalAsync(code, A))!.Forderungen.ShouldBeEmpty();
+        await leitung.T.MannschaftMeldenAsync(id, "SC26 Eigene", "SC26 Greven", abbruch: A);
+        (await leitung.S.SetzenAsync(id, 3500, true, A)).Meldung.ShouldContain("35,00");
+        (await leitung.S.SetzenAsync(id, 3500, true, A)).Meldung.ShouldNotContain("gefordert");
+        (await leitung.M.UebersichtAsync(id, A)).Select(k => (k.Eigene, k.Startgeld)).ShouldBe([(false, Startgeldstand.Offen), (true, Startgeldstand.Frei)]);
+
+        // Preisänderung: Der Beleg behält seinen Betrag.
+        await leitung.S.SetzenAsync(id, 5000, true, A);
+        (await gast.S.PortalAsync(code, A))!.Forderungen.ShouldHaveSingleItem().Forderung.BetragCent.ShouldBe(3500);
+    }
+
+    [Fact]
+    public async Task Gastverein_zahlt_per_Ueberweisung_oder_online_und_zieht_zurueck()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (leitung, gast, kasse) = (Als(db, Demodaten.Vorfuehrperson), Als(db, null), Als(db, await PersonAsync(db, "bernd.albers")));
+        var (id, code) = await TurnierAsync(leitung);
+        await leitung.S.SetzenAsync(id, 3500, false, A);
+
+        (await gast.M.MannschaftMeldenAsync(code, "FC Wiesenau E1", abbruch: A)).Meldung.ShouldContain("35,00");
+        await gast.M.MannschaftMeldenAsync(code, "FC Wiesenau E2", abbruch: A);
+        await gast.M.MannschaftMeldenAsync(code, "FC Wiesenau E3", abbruch: A);
+        var portal = (await gast.S.PortalAsync(code, A))!;
+        portal.Forderungen.Count.ShouldBe(3);
+        portal.Forderungen.ShouldAllBe(f => f.Forderung.Faellig == Heute.AddDays(14) && f.Ueberweisung != null);
+        (await db.Q<Bestellung>().CountAsync(b => db.Q<Forderung>().Any(f => f.BestellungId == b.Id
+            && db.Q<Forderungsposition>().Any(p => p.ForderungId == f.Id && db.Q<Turniermannschaft>().Any(m => m.Id == p.TurniermannschaftId && m.TurnierId == id))), A)).ShouldBe(1);
+
+        // Die Kasse sieht den Verein als Zahler, auch ohne Ansprechperson.
+        (await kasse.Z.ForderungenAsync(abbruch: A)).Count(f => f.Zahler == "FC Wiesenau").ShouldBe(3);
+
+        // Freiwilliger Kontakt bekommt die Zahlungsinfo; Mannschaftsnamen stehen nicht in der Mail.
+        (await GrundcodeAsync(() => gast.S.KontaktAsync(code, "Uwe", "keine-adresse", A))).ShouldBe("KONTAKT_UNGUELTIG");
+        await gast.S.KontaktAsync(code, "Uwe Trainer", "uwe@verein.example.org", A);
+        var mail = await db.Q<Postausgangseintrag>().SingleAsync(p => p.Adresse == "uwe@verein.example.org", A);
+        mail.Text.ShouldContain($"/meldung/{code}");
+        mail.Text.ShouldContain("35,00");
+        mail.Text.ShouldNotContain("Wiesenau E");
+
+        // E1 überwiesen, E2 online
+        var (erste, zweite) = (portal.Forderungen[0].Forderung, portal.Forderungen[1].Forderung);
+        await kasse.Z.ZahlungEintragenAsync(erste.Id, Zahlungsart.Ueberweisung, 3500, Heute, abbruch: A);
+        await kasse.O.SchaltenAsync(Zahlungszweck.Startgeld, Onlinezahlart.PayPal, mock.Name, true, A);
+        (await GrundcodeAsync(() => gast.S.BezahlenAsync("FALSCH", zweite.Id, Onlinezahlart.PayPal, Rueckkehr, A))).ShouldBe("LINK_UNGUELTIG");
+        (await GrundcodeAsync(() => gast.S.BezahlenAsync(Demodaten.DemoMeldecode, zweite.Id, Onlinezahlart.PayPal, Rueckkehr, A))).ShouldBe("FORDERUNG_UNBEKANNT");
+        await gast.S.BezahlenAsync(code, zweite.Id, Onlinezahlart.PayPal, Rueckkehr, A);
+        var o = await db.Q<Onlinezahlung>().AsNoTracking().SingleAsync(x => x.ForderungId == zweite.Id, A);
+        mock.Setzen(o.Referenz!, Anbieterstand.Bezahlt);
+        await gast.O.AbgleichenAsync(o.Id, A);
+        var mannschaften = (await gast.M.PortalAsync(code, A))!.Mannschaften;
+        mannschaften.Select(m => m.Startgeld).ShouldBe([Startgeldstand.Bezahlt, Startgeldstand.Bezahlt, Startgeldstand.Offen]);
+
+        // Unbezahlt zurückziehen storniert, bezahlt bleibt stehen; die Mannschaft verschwindet überall, der Beleg behält seinen Bezug.
+        (await gast.M.MannschaftZurueckziehenAsync(code, mannschaften[2].MannschaftId, A)).Meldung.ShouldNotContain("gezahlt");
+        (await gast.M.MannschaftZurueckziehenAsync(code, mannschaften[0].MannschaftId, A)).Meldung.ShouldContain("schon gezahlt");
+        (await gast.S.PortalAsync(code, A))!.Forderungen.Select(f => f.Forderung.Nummer).ShouldBe([erste.Nummer, zweite.Nummer]);
+        (await leitung.T.AnsichtAsync(id, A)).Mannschaften.Select(m => m.Name).ShouldBe(["FC Wiesenau E2"]);
+        (await db.Q<Turniermannschaft>().CountAsync(m => m.TurnierId == id && m.BeendetDurchId != null, A)).ShouldBe(2);
+
+        // Derselbe Name darf wieder gemeldet werden, die Startnummer nicht.
+        await gast.M.MannschaftMeldenAsync(code, "FC Wiesenau E3", abbruch: A);
+        (await leitung.T.AnsichtAsync(id, A)).Mannschaften.Select(m => m.Setzplatz).ShouldBe([2, 4]);
+    }
+
+    [Fact]
+    public async Task Leitung_erlaesst_und_fordert_nach_und_eine_gemeinsame_Forderung_wird_geteilt()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (leitung, gast, kasse) = (Als(db, Demodaten.Vorfuehrperson), Als(db, null), Als(db, await PersonAsync(db, "bernd.albers")));
+        var (id, code) = await TurnierAsync(leitung, einzel: true);
+        await gast.M.MannschaftMeldenAsync(code, "Ada Beispiel", abbruch: A);
+        await gast.M.MannschaftMeldenAsync(code, "Ben Beispiel", abbruch: A);
+        await leitung.T.MannschaftMeldenAsync(id, "Cem Beispiel", "", abbruch: A);
+        await leitung.S.SetzenAsync(id, 800, true, A);
+
+        // Eine Forderung für den Verein, eine für die Person ohne Verein; im Einzelturnier steht kein Name im Beleg.
+        var f = (await gast.S.PortalAsync(code, A))!.Forderungen.ShouldHaveSingleItem().Forderung;
+        f.BetragCent.ShouldBe(1600);
+        (await db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Select(p => p.Text).ToListAsync(A)).ShouldAllBe(x => !x.Contains("Beispiel"));
+        (await kasse.Z.ForderungenAsync(abbruch: A)).ShouldContain(x => x.Zahler == "Cem Beispiel" && x.BetragCent == 800);
+
+        var ada = (await leitung.M.UebersichtAsync(id, A)).Single(k => k.Name == "Ada Beispiel");
+        (await GrundcodeAsync(() => leitung.S.ErlassenAsync(ada.MannschaftId, " ", A))).ShouldBe("GRUND_FEHLT");
+        (await GrundcodeAsync(() => gast.S.ErlassenAsync(ada.MannschaftId, "x", A))).ShouldBe("NICHT_ANGEMELDET");
+        db.ChangeTracker.Clear();
+        await leitung.S.ErlassenAsync(ada.MannschaftId, "hilft beim Aufbau", A);
+        (await gast.S.PortalAsync(code, A))!.Forderungen.ShouldHaveSingleItem().Forderung.BetragCent.ShouldBe(800);
+        (await leitung.M.UebersichtAsync(id, A)).Select(k => k.Startgeld).ShouldBe([Startgeldstand.Erlassen, Startgeldstand.Offen, Startgeldstand.Offen]);
+        (await GrundcodeAsync(() => leitung.S.ErlassenAsync(ada.MannschaftId, "nochmal", A))).ShouldBe("NICHTS_OFFEN");
+        db.ChangeTracker.Clear();
+
+        await leitung.S.FordernAsync(ada.MannschaftId, A);
+        (await GrundcodeAsync(() => leitung.S.FordernAsync(ada.MannschaftId, A))).ShouldBe("SCHON_GEFORDERT");
+        db.ChangeTracker.Clear();
+
+        // Gezahltes erlässt niemand, das ist eine Erstattung der Kasse.
+        var offen = (await gast.S.PortalAsync(code, A))!.Forderungen;
+        offen.Count.ShouldBe(2);
+        await kasse.Z.ZahlungEintragenAsync(offen[1].Forderung.Id, Zahlungsart.Ueberweisung, 300, Heute, abbruch: A);
+        (await GrundcodeAsync(() => leitung.S.ErlassenAsync(ada.MannschaftId, "doch nicht", A))).ShouldBe("SCHON_GEZAHLT");
+        db.ChangeTracker.Clear();
+
+        // Zurückgezogen: Der Name der Person ist weg.
+        var ben = (await leitung.M.UebersichtAsync(id, A)).Single(k => k.Name == "Ben Beispiel");
+        await gast.M.MannschaftZurueckziehenAsync(code, ben.MannschaftId, A);
+        (await db.Q<Turniermannschaft>().AsNoTracking().SingleAsync(m => m.Id == ben.MannschaftId, A)).Name.ShouldBe("Startnr. 2");
+    }
+
+    [Fact]
+    public async Task Kontakt_wird_nach_der_Frist_geloescht_und_eine_Verlegung_erreicht_ihn()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (leitung, gast) = (Als(db, Demodaten.Vorfuehrperson), Als(db, null));
+        var (id, code) = await TurnierAsync(leitung);
+        await leitung.S.SetzenAsync(id, 3500, false, A);
+        (await GrundcodeAsync(() => gast.S.KontaktAsync(code, "Uwe", null, A))).ShouldBe("NICHTS_OFFEN");
+        await gast.M.MannschaftMeldenAsync(code, "FC Wiesenau E1", abbruch: A);
+        await gast.S.KontaktAsync(code, "Uwe Trainer", "uwe@verein.example.org", A);
+
+        var veranstaltung = await db.Q<Turnier>().Where(x => x.Id == id).Select(x => x.VeranstaltungId).SingleAsync(A);
+        var (wer, uhr) = (new FesteAusfuehrung(Demodaten.Vorfuehrperson), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new TimeOnly(9, 0)), TimeSpan.Zero)));
+        (await BestellDienst.AlleBenachrichtigenAsync(db, new Postausgang(db, wer, uhr), db.NeuerVorgang("Test", wer, uhr), veranstaltung, "Verlegt", "Neuer Tag.", A)).ShouldBe(1);
+        await db.SaveChangesAsync(A);
+
+        await Als(db, null, 31).B.AlteLoeschenAsync(A);
+        (await db.Q<Bestellung>().AsNoTracking().AnyAsync(b => b.Mail == "uwe@verein.example.org", A)).ShouldBeTrue();
+        await Als(db, null, 30 + 400).B.AlteLoeschenAsync(A);
+        db.ChangeTracker.Clear();
+        (await db.Q<Bestellung>().AsNoTracking().AnyAsync(b => b.Mail == "uwe@verein.example.org", A)).ShouldBeFalse();
+        (await gast.S.PortalAsync(code, A))!.Forderungen.ShouldHaveSingleItem().Forderung.Zahler.ShouldBe("FC Wiesenau");
+    }
+}

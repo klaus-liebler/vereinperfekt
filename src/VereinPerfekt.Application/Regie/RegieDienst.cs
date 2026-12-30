@@ -188,7 +188,7 @@ public sealed class RegieDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
             throw Unbekannt();
         }
 
-        if (e.MannschaftId is { } m && (e.Ereignis != Spielereignisart.Tor || !await db.Q<Turniermannschaft>().AnyAsync(x => x.Id == m && x.TurnierId == turnierId, abbruch)))
+        if (e.MannschaftId is { } m && (e.Ereignis != Spielereignisart.Tor || !await db.Q<Turniermannschaft>().AnyAsync(x => x.Id == m && x.TurnierId == turnierId && x.BeendetDurchId == null, abbruch)))
         {
             throw new FachlicherFehler("MANNSCHAFT_UNGUELTIG", "Einen eigenen Jingle gibt es für Tore einer Mannschaft dieses Turniers.");
         }

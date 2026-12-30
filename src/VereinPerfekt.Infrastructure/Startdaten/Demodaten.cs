@@ -195,6 +195,7 @@ public static partial class Demodaten
         Laeufe(db, tag, verein, jonas);
         Konzert(db, tag, verein, jonas, anna);
         Shop(db, tag, verein, bernd, anna, mats);
+        Turnierstartgeld(db, tag);
         Inventar(db, tag, jonas, anna, eJugend);
         Verguetung(db, tag, feldschutz, inklusionsteam, tischtennis, ute, petra, nina, lena);
         Jahresplan(db, tag, vorstand, fussball, tischtennis, inklusion, ute, bernd);
@@ -352,7 +353,7 @@ public static partial class Demodaten
         var nord = Neu(new Veranstaltung { EinheitId = eJugend, Name = "Frühjahrscup E-Jugend", Ort = "Sportpark Greven-Nord", Datum = tag.AddDays(56) }, ausschreibung);
         var fruehjahr = Neu(new Turnier
         {
-            VeranstaltungId = nord.Id, Beginn = new TimeOnly(10, 0), Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2,
+            VeranstaltungId = nord.Id, Beginn = new TimeOnly(10, 0), Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2, StartgeldCent = 3500,
             Meldeschluss = Zeitpunkt(tag.AddDays(42)), JahrgangAb = 2016, JahrgangBis = 2017, KaderHoechstzahl = 10, KaderVorlaufMinuten = 60,
             Monitorcode = "FRUEH", RanglisteOeffentlich = false, // Kinder: Vorgabe nach FA-912; der Hallencup zeigt seine Tabellen bewusst
         }, ausschreibung);
@@ -650,6 +651,18 @@ public static partial class Demodaten
         }
 
         db.Add(Zeitachse.Erfassen(new Qualifikationsnachweis { PersonId = anna, Qualifikation = Qualifikation.Hygienebelehrung }, tag.AddDays(-100), null, anlage));
+    }
+
+    /// <summary>Der SV Auental hat sein Startgeld für den Frühjahrscup noch nicht überwiesen (FA-819).</summary>
+    private static void Turnierstartgeld(Datenbank db, DateOnly tag)
+    {
+        var turnier = db.Set<Turnier>().Local.Single(t => t.StartgeldCent != null);
+        var m = db.Set<Turniermannschaft>().Local.Single(x => x.TurnierId == turnier.Id && x.OrganisationId != null);
+        var vorgang = db.Set<Vorgang>().Local.Single(v => v.Id == m.AngelegtDurchId);
+        var b = Neu(new Bestellung { Zahlweg = Zahlweg.Ueberweisung }, vorgang);
+        var f = new Forderung { Nummer = db.Set<Forderung>().Local.Select(x => x.Nummer).DefaultIfEmpty().Max() + 1, BestellungId = b.Id, Faellig = tag.AddDays(9) };
+        f.Durch(vorgang);
+        db.AddRange(b, f, new Forderungsposition { ForderungId = f.Id, TurniermannschaftId = m.Id, Art = Positionsart.Startgeld, BetragCent = turnier.StartgeldCent!.Value, Text = $"Startgeld {m.Name}" });
     }
 
     /// <summary>Abendlauf von gestern mit Ergebnissen und der Sonnenwendlauf in sieben Wochen mit offener Anmeldung; alle Teilnehmenden erfunden.</summary>

@@ -125,6 +125,10 @@ Monitorinhalte (Modul 9) verwaltet `MonitorDienst`: `Hinweisfolie` (Zeitraum sta
 Online-Meldung (FA-809) nutzt denselben `Zugangslink` mit Art Gastverein und `OrganisationId`; die gemeldete `Turniermannschaft` trägt
 dieselbe Organisation, der Vorgang den Link. `Kadereintrag` (Schutzstufe sensibel, nur Geburtsjahr) und `Kaderbestaetigung` (gilt nur, solange danach nichts geändert wurde, `Kaderstand.Bestaetigt`). Die Prüfregeln der Ausschreibung stehen am `Turnier` und rechnet `Kaderpruefung` deterministisch; die Spielberechtigung selbst prüft der Verband ⚑.
 
+Startgeld (FA-819): `Turnier.StartgeldCent` gilt nur für neue Meldungen, der geschuldete Betrag steht in der `Forderungsposition` mit `TurniermannschaftId`.
+Zahler ist eine `Bestellung` je Gastverein und Turnier; welche, ergibt sich aus den Belegen, der Vereinsname aus der Mannschaft. Die Regeln (Fälligkeit, Stand, Zurücknehmen)
+teilen sich Turniere und Läufe in `Finanzen/Startgeldregel`. Deshalb wird eine `Turniermannschaft` beendet statt gelöscht, Startnummern werden nie neu vergeben.
+
 Grenze der heutigen Fassung: Der direkte Vergleich wird einmal auf die ganze gleichstehende Gruppe angewandt (keine erneute Anwendung
 auf Teilgruppen wie in manchen Verbandsordnungen ⚑ je Sportart prüfen).
 

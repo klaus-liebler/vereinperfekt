@@ -45,7 +45,7 @@ public sealed class ZeichenDienst(Datenbank db, TurnierDienst turniere, Vereinsp
     public async Task<IReadOnlyList<Zeichenpflege>> GastvereineAsync(Guid turnierId, CancellationToken abbruch = default)
     {
         (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
-        var vereine = await db.Q<Organisation>().AsNoTracking().Where(o => db.Q<Turniermannschaft>().Any(m => m.TurnierId == turnierId && m.OrganisationId == o.Id)).OrderBy(o => o.Name).ToListAsync(abbruch);
+        var vereine = await db.Q<Organisation>().AsNoTracking().Where(o => db.Q<Turniermannschaft>().Any(m => m.TurnierId == turnierId && m.OrganisationId == o.Id && m.BeendetDurchId == null)).OrderBy(o => o.Name).ToListAsync(abbruch);
         var ids = vereine.Select(o => (Guid?)o.Id).ToList();
         var zeichen = await db.Q<Vereinszeichen>().AsNoTracking().Where(z => ids.Contains(z.OrganisationId)).ToListAsync(abbruch);
         return vereine.Select(o => Pflege(o.Id, o.Name, zeichen.FirstOrDefault(z => z.OrganisationId == o.Id))).ToList();
@@ -92,7 +92,7 @@ public sealed class ZeichenDienst(Datenbank db, TurnierDienst turniere, Vereinsp
 
     /// <summary>Öffentliches Wappen: das eigene oder das eines Vereins, der an einem Turnier teilnimmt.</summary>
     public async Task<(Dateiformat Format, byte[] Inhalt)?> BildAsync(Guid bildId, CancellationToken abbruch = default) =>
-        await db.Q<Vereinszeichen>().AnyAsync(z => z.BildId == bildId && (z.EinheitId != null || db.Q<Turniermannschaft>().Any(m => m.OrganisationId == z.OrganisationId)), abbruch)
+        await db.Q<Vereinszeichen>().AnyAsync(z => z.BildId == bildId && (z.EinheitId != null || db.Q<Turniermannschaft>().Any(m => m.OrganisationId == z.OrganisationId && m.BeendetDurchId == null)), abbruch)
             ? await Bilder.LadenAsync(db, bildId, abbruch) : null;
 
     /// <summary>Zeichen je Mannschaft; Teilnehmende ohne Verein haben keins.</summary>
@@ -181,7 +181,7 @@ public sealed class ZeichenDienst(Datenbank db, TurnierDienst turniere, Vereinsp
     private async Task GastPruefenAsync(Guid turnierId, Guid organisationId, CancellationToken abbruch)
     {
         (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
-        if (!await db.Q<Turniermannschaft>().AnyAsync(m => m.TurnierId == turnierId && m.OrganisationId == organisationId, abbruch))
+        if (!await db.Q<Turniermannschaft>().AnyAsync(m => m.TurnierId == turnierId && m.OrganisationId == organisationId && m.BeendetDurchId == null, abbruch))
         {
             throw new FachlicherFehler("UNBEKANNT", "Dieser Verein nimmt an diesem Turnier nicht teil.");
         }

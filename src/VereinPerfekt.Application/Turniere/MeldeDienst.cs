@@ -23,6 +23,11 @@ public sealed record KaderAnsicht(Guid MannschaftId, string Name, string Verein,
 
     public int Startnummer { get; init; }
 
+    public Domain.Finanzen.Startgeldstand Startgeld { get; init; }
+
+    /// <summary>Mannschaft des ausrichtenden Vereins; sie zahlt kein Startgeld.</summary>
+    public bool Eigene { get; init; }
+
     public bool Bestaetigbar => !Befunde.Any(b => b.Sperrt);
 }
 
@@ -179,24 +184,28 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
 
         var vorhandene = await db.Q<Turniermannschaft>().Where(m => m.TurnierId == t.Id).ToListAsync(abbruch);
         // Im Einzelturnier nur unter den eigenen prüfen: Gleiche Namen gibt es, und die Meldung verriete sonst fremde Teilnehmende.
-        if (vorhandene.Any(m => (!t.Einzelturnier || m.OrganisationId == zugang.OrganisationId) && string.Equals(m.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase)))
+        if (vorhandene.Any(m => !m.Beendet && (!t.Einzelturnier || m.OrganisationId == zugang.OrganisationId) && string.Equals(m.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase)))
         {
             throw new FachlicherFehler("DOPPELT", $"Eine Mannschaft „{name.Trim()}“ ist schon gemeldet. Bitte einen eindeutigen Namen wählen.");
         }
 
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         var mannschaft = new Turniermannschaft { TurnierId = t.Id, Name = name.Trim(), OrganisationId = zugang.OrganisationId, Setzplatz = TurnierDienst.NaechsterSetzplatz(vorhandene) };
         var vorgang = db.NeuerVorgang("Mannschaft gemeldet", ausfuehrung, zeit, zugangslink: zugang.Id);
         mannschaft.AngelegtVon(vorgang);
         db.Add(mannschaft);
+        var datum = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.Datum).FirstAsync(abbruch);
         if (nameOeffentlich is not null)
         {
-            var jahr = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.Datum.Year).FirstAsync(abbruch);
-            TurnierDienst.Namensfreigeben(db, t, jahr, mannschaft.Id, nameOeffentlich, vorgang);
+            TurnierDienst.Namensfreigeben(db, t, datum.Year, mannschaft.Id, nameOeffentlich, vorgang);
         }
 
+        var startgeld = await Turnierstartgeld.FordernAsync(db, vorgang, t, datum, Vereinszeit.Heute(zeit), [mannschaft], abbruch);
         await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
         ereignisse.Melden(t.Id);
         return NaechsteSchritte.Mit($"„{name.Trim()}“ ist gemeldet." + TurnierDienst.OhneFreigabe(t, mannschaft, nameOeffentlich) +
+            (startgeld > 0 ? $" Das Startgeld beträgt {Domain.Finanzen.Geld.Text(startgeld)}; wie Sie zahlen, steht unten." : string.Empty) +
             (Regeln(t).KaderNoetig ? " Jetzt den Kader eintragen und bestätigen." : string.Empty));
     }
 
@@ -207,10 +216,23 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         db.RemoveRange(await db.Q<Kadereintrag>().Where(k => k.TurniermannschaftId == m.Id).ToListAsync(abbruch));
         db.RemoveRange(await db.Q<Kaderbestaetigung>().Where(k => k.TurniermannschaftId == m.Id).ToListAsync(abbruch));
         db.RemoveRange(await db.Q<Namensfreigabe>().Where(f => f.TurniermannschaftId == m.Id).ToListAsync(abbruch));
-        db.Remove(m);
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        var vorgang = db.NeuerVorgang("Mannschaft zurückgezogen", ausfuehrung, zeit, zugangslink: zugang.Id);
+        var datum = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.Datum).FirstAsync(abbruch);
+        var gezahlt = await Turnierstartgeld.ZuruecknehmenAsync(db, vorgang, [m.Id], datum, Vereinszeit.Heute(zeit), abbruch);
+        var name = m.Name;
+        if (t.Einzelturnier)
+        {
+            m.Name = Namensregeln.Startnummer(m.Setzplatz);   // der Name der Person wird nicht mehr gebraucht
+        }
+
+        m.Bemerkung = null;
+        m.BeendetVon(vorgang);
         await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
         ereignisse.Melden(t.Id);
-        return NaechsteSchritte.Mit($"„{m.Name}“ ist zurückgezogen; der Kader ist gelöscht.");
+        return NaechsteSchritte.Mit($"„{name}“ ist zurückgezogen; der Kader ist gelöscht."
+            + (gezahlt ? " Das Startgeld ist schon gezahlt; ob es zurückgeht, klären Sie bitte mit dem Ausrichter." : string.Empty));
     }
 
     public async Task<NaechsteSchritte> KaderEintragenAsync(string code, Guid mannschaftId, Kaderrolle rolle, string name, int? geburtsjahr,
@@ -395,13 +417,13 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
 
     /// <summary>Mannschaft des eingeladenen Vereins (auch von der Turnierleitung für ihn gemeldete).</summary>
     private async Task<Turniermannschaft> EigeneMannschaftAsync(Zugangslink zugang, Guid mannschaftId, CancellationToken abbruch) =>
-        await db.Q<Turniermannschaft>().FirstOrDefaultAsync(m => m.Id == mannschaftId && m.TurnierId == zugang.TurnierId && m.OrganisationId == zugang.OrganisationId, abbruch)
+        await db.Q<Turniermannschaft>().FirstOrDefaultAsync(m => m.Id == mannschaftId && m.BeendetDurchId == null && m.TurnierId == zugang.TurnierId && m.OrganisationId == zugang.OrganisationId, abbruch)
         ?? throw new FachlicherFehler("FREMD", "Diese Mannschaft gehört nicht zu diesem Meldelink.");
 
     private async Task<IReadOnlyList<KaderAnsicht>> KaderAsync(Turnier t, Veranstaltung v, Guid? nurOrganisation, CancellationToken abbruch)
     {
         var mannschaften = await db.Q<Turniermannschaft>().AsNoTracking()
-            .Where(m => m.TurnierId == t.Id && (nurOrganisation == null || m.OrganisationId == nurOrganisation)).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
+            .Where(m => m.TurnierId == t.Id && m.BeendetDurchId == null && (nurOrganisation == null || m.OrganisationId == nurOrganisation)).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
         var vereine = await turniere.VereineAsync(mannschaften, abbruch);
         var ids = mannschaften.Select(m => (Guid?)m.Id).ToList();
         var kader = await db.Q<Kadereintrag>().AsNoTracking().Include(k => k.AngelegtDurch).Include(k => k.GeaendertDurch)
@@ -411,6 +433,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         // Nach der Löschfrist wird kein Kader mehr erwartet (sonst erschiene er als versäumt).
         var regeln = geloescht ? Regeln(t) with { Angabe = Kaderangabe.Keine } : Regeln(t);
         var freigaben = await TurnierDienst.NamensfreigabenAsync(db, mannschaften.Select(m => m.Id).ToList(), abbruch);
+        var startgeld = await Turnierstartgeld.StaendeAsync(db, mannschaften.Select(m => m.Id).ToList(), abbruch);
         var ergebnis = new List<KaderAnsicht>();
         foreach (var m in mannschaften)
         {
@@ -422,6 +445,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
                 letzte?.Vorgang.Zeitpunkt, letzte?.BestaetigtVon, frist, offen, regeln.KaderNoetig, geloescht)
             {
                 NameOeffentlich = freigaben.GetValueOrDefault(m.Id), Startnummer = m.Setzplatz,
+                Startgeld = startgeld[m.Id], Eigene = m.EinheitId is not null,
             });
         }
 

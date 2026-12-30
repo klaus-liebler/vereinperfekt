@@ -96,6 +96,9 @@ public sealed record Turnieransicht(
 
     public int SpieldauerMinuten { get; init; }
 
+    /// <summary>Startgeld je neuer Meldung eines Gastvereins (FA-819); leer = keins.</summary>
+    public int? StartgeldCent { get; init; }
+
     /// <summary>Kurzer Code der Monitoradressen (FA-901); leer, wenn sie nach dem Turnier aufgeräumt sind.</summary>
     public string? Monitorcode { get; init; }
 

@@ -20,11 +20,26 @@ public enum Zahlweg
     Beitragskonto,
 }
 
+/// <summary>Stand des Startgelds eines Startplatzes oder einer Turniermannschaft; nicht gespeichert, sondern aus Belegen und Zahlungen gerechnet.</summary>
+public enum Startgeldstand
+{
+    [Description("kostenlos")]
+    Frei,
+    [Description("Startgeld offen")]
+    Offen,
+    [Description("bezahlt")]
+    Bezahlt,
+
+    /// <summary>Gefordert und storniert, ohne neue Forderung.</summary>
+    [Description("erlassen")]
+    Erlassen,
+}
+
 /// <summary>
-/// Was jemand in einem Zug bestellt oder anmeldet: Startplätze (FA-2301), Eintrittskarten (FA-1505), Artikel (FA-2501). Bei Gästen ohne Konto zahlt sie
-/// die Forderung, empfängt die Mails und gehört zum persönlichen Link; bei Mitgliedern steht nur die Person hier. Worum es geht, sagen
-/// <c>Laufstart</c>, <c>Karte</c> und <c>Artikelposten</c>. Name und Kontakt sind beim Verkauf vor Ort und nach der Löschfrist leer, die Zeile bleibt
-/// als Bezug der Forderung.
+/// Was jemand in einem Zug bestellt oder anmeldet: Startplätze (FA-2301), Eintrittskarten (FA-1505), Artikel (FA-2501); beim Turnier alle Mannschaften
+/// eines Gastvereins (FA-819). Bei Gästen ohne Konto zahlt sie die Forderung, empfängt die Mails und gehört zum persönlichen Link; bei Mitgliedern
+/// steht nur die Person hier. Worum es geht, sagen <c>Laufstart</c>, <c>Karte</c> und <c>Artikelposten</c>, beim Turnier die Positionen der Forderung.
+/// Name und Kontakt sind beim Verkauf vor Ort, vor der Angabe durch den Gastverein und nach der Löschfrist leer, die Zeile bleibt als Bezug der Forderung.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 [Schutzstufe(Schutzstufe.Sensibel)]

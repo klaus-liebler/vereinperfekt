@@ -219,7 +219,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Forderung>().ToTable(t => t.HasCheckConstraint("Forderung_Zahler",
             "num_nonnulls(\"ZahlerPersonId\", \"BestellungId\", \"OrganisationId\") = 1 AND (\"ZahlerPersonId\" IS NOT NULL OR \"BeitragslaufId\" IS NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsposition>().ToTable(t => t.HasCheckConstraint("Forderungsposition_Wofuer",
-            "(\"Art\" = 'Ware') = (\"ArtikelpostenId\" IS NOT NULL) AND num_nonnulls(\"LaufstartId\", \"KarteId\", \"ArtikelpostenId\", \"SponsoringvertragId\") + num_nonnulls(\"PersonId\") BETWEEN 1 AND (CASE WHEN \"Art\" = 'Ware' THEN 2 ELSE 1 END) AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (\"LaufstartId\" IS NOT NULL) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL) AND (\"Art\" IN ('Sponsoring', 'Umsatzsteuer')) = (\"SponsoringvertragId\" IS NOT NULL) AND (\"Art\" = 'Sponsoring') = (\"LeistungAb\" IS NOT NULL)"));
+            "(\"Art\" = 'Ware') = (\"ArtikelpostenId\" IS NOT NULL) AND num_nonnulls(\"LaufstartId\", \"TurniermannschaftId\", \"KarteId\", \"ArtikelpostenId\", \"SponsoringvertragId\") + num_nonnulls(\"PersonId\") BETWEEN 1 AND (CASE WHEN \"Art\" = 'Ware' THEN 2 ELSE 1 END) AND (\"Art\" = 'Ruecklastschrift') = (\"LastschriftId\" IS NOT NULL) AND (\"Art\" = 'Startgeld') = (num_nonnulls(\"LaufstartId\", \"TurniermannschaftId\") = 1) AND (\"Art\" = 'Eintritt') = (\"KarteId\" IS NOT NULL) AND (\"Art\" IN ('Sponsoring', 'Umsatzsteuer')) = (\"SponsoringvertragId\" IS NOT NULL) AND (\"Art\" = 'Sponsoring') = (\"LeistungAb\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Forderungsstorno>().HasIndex(s => s.ForderungId).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.Referenz).IsUnique();
         builder.Entity<Domain.Finanzen.SepaMandat>().HasIndex(m => m.PersonId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");   // höchstens ein gültiges
@@ -321,6 +321,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Regie.Jinglezuordnung>().HasIndex(j => new { j.TurnierId, j.Ereignis }).IsUnique().HasFilter("\"TurniermannschaftId\" IS NULL");
         builder.Entity<Domain.Regie.Jinglezuordnung>().ToTable(t => t.HasCheckConstraint("Jinglezuordnung_Klang",
             "(\"KlangId\" IS NULL) <> (\"Muster\" IS NULL) AND (\"TurniermannschaftId\" IS NULL OR \"Ereignis\" = 'Tor')"));
+        builder.Entity<Domain.Turniere.Turnier>().ToTable(t => t.HasCheckConstraint("Turnier_Startgeld", "\"StartgeldCent\" > 0"));
         builder.Entity<Domain.Turniere.Turnier>().ToTable(t => t.HasCheckConstraint("Turnier_LiveTakt",
             $"\"LiveTaktSekunden\" BETWEEN {Domain.Turniere.Liveregeln.TaktMindestens} AND {Domain.Turniere.Liveregeln.TaktHoechstens}"));
         builder.Entity<Domain.Turniere.Turniermannschaft>().HasIndex(m => new { m.TurnierId, m.Setzplatz }).IsUnique();   // zugleich Startnummer

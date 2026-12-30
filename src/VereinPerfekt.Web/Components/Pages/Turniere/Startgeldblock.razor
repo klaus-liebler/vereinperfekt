@@ -1,0 +1,51 @@
+@using VereinPerfekt.Application.Finanzen
+@using VereinPerfekt.Domain.Finanzen
+@inject StartgeldDienst Dienst
+
+@* Startgeld des Gastvereins im Meldeportal: Forderungen mit Überweisung und Online-Zahlung, freiwilliger Kontakt (FA-819). Die Seite lädt und reicht die Daten herein. *@
+@foreach (var (f, u) in Startgeld.Forderungen)
+{
+    <section class="flaeche" aria-labelledby="@($"f{f.Nummer}")">
+        <h2 id="@($"f{f.Nummer}")">Startgeld RE@(f.Nummer): @Geld.Text(f.BetragCent)</h2>
+        @if (f.OffenCent <= 0)
+        {
+            <p><strong>Bezahlt.</strong> Danke!</p>
+        }
+        else if (u is null)
+        {
+            <p>Bitte bis zum @f.Faellig.ToString("dd.MM.yyyy") zahlen. Wie, sagt Ihnen der Ausrichter.</p>
+        }
+        else
+        {
+            <p>Bitte bis zum @f.Faellig.ToString("dd.MM.yyyy") überweisen:</p>
+            <Ueberweisungsblock Angaben="u" BetragCent="f.OffenCent" />
+            @if (Startgeld.Zahlarten.Count > 0)
+            {
+                <p>Oder gleich online:</p>
+                <Onlinezahlen Zahlarten="Startgeld.Zahlarten" Zurueck="@($"meldung/{Code}")" Bezahlen="(art, zurueck) => Dienst.BezahlenAsync(Code, f.Id, art, zurueck)" />
+            }
+        }
+    </section>
+}
+@if (Startgeld.Forderungen.Any(f => f.Forderung.OffenCent > 0))
+{
+    <Dialogfenster Knopf="Zahlungsinfo per Mail (freiwillig)" BeimOeffnen="() => { (name, mail) = (Startgeld.Name, Startgeld.Mail); return Task.CompletedTask; }">
+        <form class="formular" @onsubmit="() => Ausfuehren(() => Dienst.KontaktAsync(Code, name, mail))" @onsubmit:preventDefault>
+            <label>Ansprechperson <input @bind="name" maxlength="120" autocomplete="name" /></label>
+            <label>Mailadresse <input type="email" @bind="mail" maxlength="200" autocomplete="email" /></label>
+            <p class="fussnote">Wir nutzen beides nur für dieses Turnier und löschen es einige Zeit danach.</p>
+            <button type="submit" class="knopf">Speichern und zusenden</button>
+        </form>
+    </Dialogfenster>
+}
+
+@code {
+    private string? name, mail;
+
+    [Parameter, EditorRequired] public Startgeldportal Startgeld { get; set; } = null!;
+
+    [Parameter, EditorRequired] public string Code { get; set; } = "";
+
+    /// <summary>Führt eine Änderung aus und lädt die Seite neu.</summary>
+    [Parameter, EditorRequired] public Func<Func<Task<NaechsteSchritte>>, Task> Ausfuehren { get; set; } = null!;
+}

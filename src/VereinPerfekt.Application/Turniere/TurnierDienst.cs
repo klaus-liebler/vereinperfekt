@@ -150,7 +150,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     {
         var (t, v) = await LadenAsync(turnierId, abbruch: abbruch);
         var ausrichter = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == v.EinheitId).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "?";
-        var mannschaften = await db.Q<Turniermannschaft>().AsNoTracking().Where(m => m.TurnierId == turnierId).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
+        var mannschaften = await db.Q<Turniermannschaft>().AsNoTracking().Where(m => m.TurnierId == turnierId && m.BeendetDurchId == null).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
         var vereine = await VereineAsync(mannschaften, abbruch);
         var zeichen = await Verein.ZeichenDienst.JeMannschaftAsync(db, mannschaften, vereine, Heute, abbruch);
         var freigegeben = t.Einzelturnier
@@ -245,7 +245,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             los?.Startwert, los?.Verfahren, los?.Vorgang.Zeitpunkt, tabellen, spielansichten, vorschau, regeln.Reihenfolge,
             lose.Select(l => new LosAnsicht(l.Gruppe!, l.Startwert, l.Vorgang.Zeitpunkt, Reihenfolge(l).Select(m => namen.GetValueOrDefault(m, "?")).ToList())).ToList())
         {
-            Einzelturnier = t.Einzelturnier, RanglisteOeffentlich = t.RanglisteOeffentlich, LiveTaktSekunden = t.LiveTaktSekunden, Monitorcode = t.Monitorcode, SpieldauerMinuten = t.SpieldauerMinuten,
+            Einzelturnier = t.Einzelturnier, RanglisteOeffentlich = t.RanglisteOeffentlich, LiveTaktSekunden = t.LiveTaktSekunden, Monitorcode = t.Monitorcode, SpieldauerMinuten = t.SpieldauerMinuten, StartgeldCent = t.StartgeldCent,
         };
     }
 
@@ -280,7 +280,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     /// <summary>Turnierleitung trägt Einwilligung oder Widerruf ein, auch nach Auslosung und Turnierende (FA-912).</summary>
     public async Task<NaechsteSchritte> NamensfreigabeAsync(Guid mannschaftId, Einwilligende? einwilligung, CancellationToken abbruch = default)
     {
-        var m = await db.Q<Turniermannschaft>().FirstOrDefaultAsync(x => x.Id == mannschaftId, abbruch)
+        var m = await db.Q<Turniermannschaft>().FirstOrDefaultAsync(x => x.Id == mannschaftId && x.BeendetDurchId == null, abbruch)
                 ?? throw new FachlicherFehler("UNBEKANNT", "Diese Meldung gibt es nicht.");
         (await DarfLeitenAsync(m.TurnierId, abbruch)).Sicherstellen();
         var (t, v) = await LadenAsync(m.TurnierId, abbruch: abbruch);
@@ -462,11 +462,12 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         var vorhandene = await db.Q<Turniermannschaft>().Where(m => m.TurnierId == turnierId).ToListAsync(abbruch);
-        if (vorhandene.Any(m => string.Equals(m.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase)))
+        if (vorhandene.Any(m => !m.Beendet && string.Equals(m.Name, name.Trim(), StringComparison.CurrentCultureIgnoreCase)))
         {
             throw new FachlicherFehler("DOPPELT", $"„{name.Trim()}“ ist schon gemeldet.");
         }
 
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         var vorgang = db.NeuerVorgang("Mannschaft gemeldet", ausfuehrung, zeit);
         var (t, v) = await LadenAsync(turnierId, abbruch: abbruch);
         var mannschaft = new Turniermannschaft
@@ -492,12 +493,15 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             Namensfreigeben(db, t, v.Datum.Year, mannschaft.Id, nameOeffentlich, vorgang);
         }
 
+        var startgeld = await Turnierstartgeld.FordernAsync(db, vorgang, t, v.Datum, Heute, [mannschaft], abbruch);
         await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
         ereignisse.Melden(turnierId);
-        return NaechsteSchritte.Mit($"„{name.Trim()}“ ist gemeldet (Setzplatz {mannschaft.Setzplatz})." + OhneFreigabe(t, mannschaft, nameOeffentlich));
+        return NaechsteSchritte.Mit($"„{name.Trim()}“ ist gemeldet (Setzplatz {mannschaft.Setzplatz})." + OhneFreigabe(t, mannschaft, nameOeffentlich)
+            + (startgeld > 0 ? $" Startgeld {Domain.Finanzen.Geld.Text(startgeld)} ist gefordert." : string.Empty));
     }
 
-    /// <summary>Höchster plus eins, nicht die Anzahl: Nach einem Rückzug darf keine Startnummer doppelt vorkommen.</summary>
+    /// <summary>Höchster plus eins, Zurückgezogene mitgezählt: Keine Startnummer darf doppelt vorkommen.</summary>
     internal static int NaechsterSetzplatz(IEnumerable<Turniermannschaft> vorhandene) => vorhandene.Select(m => m.Setzplatz).DefaultIfEmpty().Max() + 1;
 
     internal static string OhneFreigabe(Turnier t, Turniermannschaft m, Einwilligende? einwilligung) =>
@@ -526,7 +530,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         var t = await db.Q<Turnier>().FirstAsync(x => x.Id == turnierId, abbruch);
-        var anzahl = await db.Q<Turniermannschaft>().CountAsync(m => m.TurnierId == turnierId, abbruch);
+        var anzahl = await db.Q<Turniermannschaft>().CountAsync(m => m.TurnierId == turnierId && m.BeendetDurchId == null, abbruch);
         return anzahl < t.Gruppen * 2
             ? Freigabe.Nein("ZU_WENIGE", $"Für {t.Gruppen} Gruppen braucht es mindestens {t.Gruppen * 2} Mannschaften; gemeldet sind {anzahl}.")
             : Freigabe.Ja;
@@ -540,7 +544,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     {
         (await DarfAuslosenAsync(turnierId, abbruch)).Sicherstellen();
         var (t, v) = await LadenAsync(turnierId, abbruch: abbruch);
-        var mannschaften = await db.Q<Turniermannschaft>().Where(m => m.TurnierId == turnierId).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
+        var mannschaften = await db.Q<Turniermannschaft>().Where(m => m.TurnierId == turnierId && m.BeendetDurchId == null).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
         var vereine = await VereineAsync(mannschaften, abbruch);
         var wert = startwert ?? System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, 1_000_000);
         var (los, einteilung, spiele) = LosUndSpielplan(t, v.Datum, mannschaften, vereine, wert, db.NeuerVorgang("Gruppen ausgelost", ausfuehrung, zeit));
@@ -1057,7 +1061,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         }
 
         var t = await db.Q<Turnier>().FirstAsync(x => x.Id == turnierId, abbruch);
-        if (t.Einzelturnier && einzelturnier == false && await db.Q<Turniermannschaft>().AnyAsync(m => m.TurnierId == turnierId, abbruch))
+        if (t.Einzelturnier && einzelturnier == false && await db.Q<Turniermannschaft>().AnyAsync(m => m.TurnierId == turnierId && m.BeendetDurchId == null, abbruch))
         {
             throw new FachlicherFehler("EINZEL_HAT_MELDUNGEN", "Es sind schon Personen gemeldet. Ein Mannschaftsturnier würde alle Namen öffentlich zeigen.");
         }

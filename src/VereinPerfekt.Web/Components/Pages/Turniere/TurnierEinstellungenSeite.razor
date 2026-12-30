@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @attribute [Authorize]
 @inherits TurnierAnsichtBasis
+@using VereinPerfekt.Domain.Finanzen
 
 <PageTitle>@(Ansicht?.Name ?? "Turnier") – Einstellungen</PageTitle>
 
@@ -33,6 +34,12 @@ else if (Ansicht is { } a && leiten is not null)
                 @if (!a.Einzelturnier) { <Spalte Titel="Spieler/innen" Kennung="spieler" Wert="k => k.Spieler" Zahl /> }
                 <Spalte Titel="Kader" Kennung="stand" Wert="k => Kaderstand(k)" Filterbar Breit="a.Einzelturnier" />
                 <Spalte Titel="Prüfung" Wert="k => Pruefung(k)" Breit />
+                @if (mitStartgeld)
+                {
+                    <Spalte Titel="Startgeld" Kennung="geld" Wert="k => Startgeld(k)" Filterbar Context="k">
+                        @if (k.Startgeld is Startgeldstand.Offen or Startgeldstand.Bezahlt) { <span class="status @(k.Startgeld == Startgeldstand.Offen ? "offen" : "ok")">@Startgeld(k)</span> } else { @Startgeld(k) }
+                    </Spalte>
+                }
                 @if (a.Einzelturnier)
                 {
                     <Spalte Titel="Öffentlich" Kennung="name" Wert="@(k => k.NameOeffentlich is { } f ? $"Name ({Anzeige.Text(f)})" : "nur Startnummer")" Filterbar />
@@ -40,6 +47,8 @@ else if (Ansicht is { } a && leiten is not null)
                 <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="k">
                     <Aktionsmenue Beschriftung="@($"Aktionen für {k.Name}")">
                         @if (!a.Einzelturnier || k.Kader.Count > 0) { <button type="button" @onclick="() => kaderZeigen = k">Kader ansehen</button> }
+                        @if (k.Startgeld == Startgeldstand.Offen) { <button type="button" @onclick="() => (erlassen, grund) = (k, string.Empty)">Startgeld erlassen</button> }
+                        @if (a.StartgeldCent is not null && !k.Eigene && k.Startgeld is Startgeldstand.Frei or Startgeldstand.Erlassen) { <button type="button" @onclick="() => AusfuehrenAsync(() => Startgelder.FordernAsync(k.MannschaftId))">Startgeld fordern</button> }
                         @if (a.Einzelturnier)
                         {
                             @if (k.NameOeffentlich is not null) { <button type="button" @onclick="() => FreigebenAsync(k.MannschaftId, null)">Einwilligung widerrufen</button> }
@@ -55,6 +64,21 @@ else if (Ansicht is { } a && leiten is not null)
                 </Spalte>
             </Spalten>
         </Datentabelle>
+    </Abschnitt>
+
+    <Abschnitt Titel="Startgeld" Kennung="startgeld" Hinweis="Zahlen nur Gastvereine und Gemeldete ohne Verein, eigene Mannschaften nie. Überweisung oder Online-Zahlung stehen im Meldelink; wer bar zahlt, geht zur Kasse des Vereins.">
+        <Aktionen>
+            <Dialogfenster Knopf="Ändern" Titel="Startgeld" Erklaerung="Der Betrag gilt für neue Meldungen. Schon Gefordertes ändert sich nicht." BeimOeffnen="StartgeldLadenAsync">
+                <form class="formular" @onsubmit="() => AusfuehrenAsync(StartgeldAsync)" @onsubmit:preventDefault>
+                    <label>Startgeld in Euro je @(a.Einzelturnier ? "Person" : "Mannschaft") (leer = keins) <input type="number" min="0" max="1000" step="0.01" class="schmal" @bind="euro" /></label>
+                    <label class="auswahl"><input type="checkbox" @bind="nachfordern" /> auch von schon gemeldeten Gästen fordern</label>
+                    <button type="submit" class="knopf">Speichern</button>
+                </form>
+            </Dialogfenster>
+        </Aktionen>
+        <ChildContent>
+            <p>@(a.StartgeldCent is { } cent ? $"{Geld.Text(cent)} je {(a.Einzelturnier ? "Person" : "Mannschaft")}. Offen: {kader.Count(k => k.Startgeld == Startgeldstand.Offen)}, bezahlt: {kader.Count(k => k.Startgeld == Startgeldstand.Bezahlt)}." : "Kein Startgeld.")</p>
+        </ChildContent>
     </Abschnitt>
 
     <Abschnitt Titel="Hinweisfolien" Kennung="hinweise">
@@ -196,6 +220,16 @@ else if (Ansicht is { } a && leiten is not null)
             }
         </Dialogfenster>
     }
+    @if (erlassen is { } e)
+    {
+        <Dialogfenster @key="e.MannschaftId" Titel="@($"Startgeld für {e.Name} erlassen")" Offen Geschlossen="() => erlassen = null">
+            <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Startgelder.ErlassenAsync(e.MannschaftId, grund))" @onsubmit:preventDefault>
+                <label>Grund <input @bind="grund" maxlength="300" required /></label>
+                <p class="fussnote">Die Forderung wird storniert. Der Gastverein sieht den Grund nicht.</p>
+                <button type="submit" class="knopf">Startgeld erlassen</button>
+            </form>
+        </Dialogfenster>
+    }
     @if (zeichen is { } g)
     {
         <Dialogfenster @key="g.OrganisationId" Titel="@g.Verein" Offen Geschlossen="() => zeichen = null">
@@ -208,7 +242,10 @@ else if (Ansicht is { } a && leiten is not null)
     private Freigabe? leiten;
     private NaechsteSchritte? schritte;
     private FachlicherFehler? fehler;
-    private KaderAnsicht? kaderZeigen;
+    private KaderAnsicht? kaderZeigen, erlassen;
+    private string grund = "";
+    private decimal? euro;
+    private bool nachfordern;
     private Turnierplan? format;
     private VereinPerfekt.Application.Verein.Zeichenpflege? zeichen;
     private IReadOnlyList<HinweisAnsicht> hinweise = [];
@@ -224,6 +261,21 @@ else if (Ansicht is { } a && leiten is not null)
     [Inject] private VereinPerfekt.Application.Verein.ZeichenDienst Zeichen { get; set; } = default!;
 
     [Inject] private MeldeDienst Meldungen { get; set; } = default!;
+
+    [Inject] private StartgeldDienst Startgelder { get; set; } = default!;
+
+    private bool mitStartgeld => Ansicht?.StartgeldCent is not null || kader.Any(k => k.Startgeld != Startgeldstand.Frei);
+
+    private static string Startgeld(KaderAnsicht k) => k.Eigene ? "eigene Mannschaft" : k.Startgeld switch { Startgeldstand.Frei => "nicht gefordert", Startgeldstand.Offen => "offen", _ => Anzeige.Text(k.Startgeld) };
+
+    private Task StartgeldLadenAsync()
+    {
+        (euro, nachfordern) = (Ansicht?.StartgeldCent / 100m, false);
+        return Task.CompletedTask;
+    }
+
+    private Task<NaechsteSchritte> StartgeldAsync() =>
+        Startgelder.SetzenAsync(Id, euro is { } e ? (int)Math.Clamp(Math.Round(e * 100, MidpointRounding.AwayFromZero), -1, 10_000_000) : null, nachfordern);
 
     [Inject] private VereinPerfekt.Application.Kern.Sammellauf Lauf { get; set; } = default!;
 

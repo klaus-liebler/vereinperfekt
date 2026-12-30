@@ -114,8 +114,11 @@ public class Forderungsposition
     /// <summary>Das Mitglied, für das gezahlt wird; leer, wenn ein Gast zahlt.</summary>
     public Guid? PersonId { get; set; }
 
-    /// <summary>Der Startplatz, für den gezahlt wird; nur beim Startgeld.</summary>
+    /// <summary>Der Startplatz eines Laufs, für den gezahlt wird; nur beim Startgeld.</summary>
     public Guid? LaufstartId { get; set; }
+
+    /// <summary>Die gemeldete Mannschaft oder Person eines Turniers, für die gezahlt wird; nur beim Startgeld.</summary>
+    public Guid? TurniermannschaftId { get; set; }
 
     /// <summary>Die Eintrittskarte, für die gezahlt wird; nur beim Eintritt.</summary>
     public Guid? KarteId { get; set; }

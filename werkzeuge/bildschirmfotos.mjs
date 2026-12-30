@@ -138,6 +138,15 @@ const szenen = {
     bilder += 10;
   },
 
+  // Startgeld (FA-819): Einstellungen der Turnierleitung, Meldeportal des Gastvereins mit Rechnung
+  async startgeld() {
+    const j = await seite('jonas.brinkmann', PC); await geh(j, 'turniere');
+    const id = (await j.locator('a', { hasText: 'Frühjahrscup E-Jugend' }).first().getAttribute('href')).match(/[0-9a-f-]{36}/)[0];
+    await geh(j, `turniere/${id}/einstellungen`); await foto(j, 'turnier-startgeld');
+    await j.getByRole('region', { name: 'Startgeld' }).getByRole('button', { name: 'Ändern' }).first().click(); await ruhe(j, 500); await foto(j, 'turnier-startgeld-aendern', { fenster: true });
+    const g = await seite(null); await geh(g, 'meldung/SVAUENTAL-DEMO'); await g.locator('section.flaeche', { hasText: 'Startgeld RE' }).screenshot({ path: `${ordner}/turniermeldung-startgeld-handy.png` }); bilder++;
+  },
+
   async sponsoren() {
     const u = await seite('ute.hoffmann');
     await geh(u, 'sponsoren'); await foto(u, 'sponsoren-liste-handy');

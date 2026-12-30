@@ -213,7 +213,7 @@ internal static class Einladungsziele
         var eigene = await (from m in db.Q<Turniermannschaft>().AsNoTracking()
                             join t in db.Q<Turnier>().AsNoTracking() on m.TurnierId equals t.Id
                             join v in db.Q<Veranstaltung>().AsNoTracking() on t.VeranstaltungId equals v.Id
-                            where ids.Contains(m.Id) && m.EinheitId != null
+                            where ids.Contains(m.Id) && m.EinheitId != null && m.BeendetDurchId == null
                             select new { m, t, v }).ToListAsync(abbruch);
         var liga = await (from s in db.Q<Fremdspiel>().AsNoTracking()
                           join w in db.Q<Fremdwettbewerb>().AsNoTracking() on s.FremdwettbewerbId equals w.Id

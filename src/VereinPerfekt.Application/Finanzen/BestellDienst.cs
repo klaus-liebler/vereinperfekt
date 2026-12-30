@@ -14,6 +14,7 @@ using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Kommunikation;
 using VereinPerfekt.Domain.Laeufe;
 using VereinPerfekt.Domain.Shop;
+using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 
 namespace VereinPerfekt.Application.Finanzen;
@@ -98,6 +99,8 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
         var gaeste = await db.Q<Bestellung>().Where(b => b.Mail != null
             && (db.Q<Laufstart>().Any(s => s.BestellungId == b.Id && s.BeendetDurchId == null && db.Q<Laufwettbewerb>().Any(w => w.Id == s.LaufwettbewerbId
                     && db.Q<Lauf>().Any(l => l.Id == w.LaufId && l.VeranstaltungId == veranstaltungId && l.BeendetDurchId == null)))
+                || db.Q<Forderung>().Any(f => f.BestellungId == b.Id && db.Q<Forderungsposition>().Any(p => p.ForderungId == f.Id && db.Q<Turniermannschaft>().Any(m => m.Id == p.TurniermannschaftId && m.BeendetDurchId == null
+                    && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && t.VeranstaltungId == veranstaltungId))))
                 || db.Q<Karte>().Any(k => k.BestellungId == b.Id && k.BeendetDurchId == null && db.Q<Kartenverkauf>().Any(x => x.Id == k.KartenverkaufId && x.VeranstaltungId == veranstaltungId && x.BeendetDurchId == null))))
             .ToListAsync(abbruch);
         gaeste.ForEach(b => postausgang.Einstellen(vorgang, b, betreff, $"Guten Tag,\n\n{text}\n\nDiese Nachricht geht an alle Angemeldeten und alle mit Karten.", "Veranstaltung geändert"));
@@ -164,7 +167,14 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
             .Concat(from k in db.Q<Karte>()
                     join x in db.Q<Kartenverkauf>() on k.KartenverkaufId equals x.Id
                     join v in db.Q<Veranstaltung>() on x.VeranstaltungId equals v.Id
-                    select new { k.BestellungId, v.Datum });
+                    select new { k.BestellungId, v.Datum })
+            .Concat(from p in db.Q<Forderungsposition>()
+                    join f in db.Q<Forderung>() on p.ForderungId equals f.Id
+                    join m in db.Q<Turniermannschaft>() on p.TurniermannschaftId equals m.Id
+                    join t in db.Q<Turnier>() on m.TurnierId equals t.Id
+                    join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id
+                    where f.BestellungId != null
+                    select new { BestellungId = f.BestellungId!.Value, v.Datum });
         var seit = new DateTimeOffset(grenze.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var waren = db.Q<Artikelposten>();   // gehören zu keiner Veranstaltung: Es zählt die Ausgabe, und nichts darf noch abzuholen sein
         var alte = await db.Q<Bestellung>().Where(b => (b.Name != null || b.Mail != null || b.Telefon != null) && (bezuege.Any(x => x.BestellungId == b.Id) || waren.Any(x => x.BestellungId == b.Id))

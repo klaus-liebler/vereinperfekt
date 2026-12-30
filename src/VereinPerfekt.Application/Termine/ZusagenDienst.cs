@@ -654,7 +654,7 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
     {
         var veranstaltungen = db.Q<Veranstaltung>().Where(v => v.BeendetDurchId == null && v.Datum >= Heute && v.Datum <= bis);
         var auswaerts = await db.Q<Auswaertsteilnahme>().Where(a => veranstaltungen.Any(v => v.Id == a.VeranstaltungId && v.EinheitId == einheitId)).Select(a => a.Id).ToListAsync(abbruch);
-        var eigene = await db.Q<Turniermannschaft>().Where(m => m.EinheitId == einheitId && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && veranstaltungen.Any(v => v.Id == t.VeranstaltungId))).Select(m => m.Id).ToListAsync(abbruch);
+        var eigene = await db.Q<Turniermannschaft>().Where(m => m.EinheitId == einheitId && m.BeendetDurchId == null && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && veranstaltungen.Any(v => v.Id == t.VeranstaltungId))).Select(m => m.Id).ToListAsync(abbruch);
         var liga = (await Fremdergebnisse.FremdergebnisDienst.LigaspieleAsync(db, [einheitId], Heute, bis, abbruch)).Select(x => x.Spiel.Id);
         return [.. auswaerts, .. eigene, .. liga];
     }

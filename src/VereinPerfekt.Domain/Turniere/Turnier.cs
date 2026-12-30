@@ -101,6 +101,9 @@ public class Turnier : Arbeitsdatensatz
 
     /// <summary>Verlangt die Turnierordnung eine Pass- oder Lizenznummer? (Angabe; prüfen kann sie nur der Verband ⚑)</summary>
     public bool PassnummerPflicht { get; set; }
+
+    /// <summary>Startgeld je gemeldeter Mannschaft oder Person eines Gastvereins (FA-819); leer = kein Startgeld. Gilt für neue Meldungen, der Beleg behält seinen Betrag.</summary>
+    public int? StartgeldCent { get; set; }
 }
 
 public enum Toranimation
@@ -136,10 +139,11 @@ public static class Liveregeln
 /// <summary>
 /// Gemeldete Mannschaft (oder Einzelspieler/in) eines Turniers mit Setzplatz für Lostöpfe (UC-803). Der Verein ist entweder eine fremde
 /// <see cref="Verein.Organisation"/> oder eine eigene <see cref="Verein.Einheit"/>, höchstens eines (Prüfbedingung); bei Einzelspielern ohne
-/// Verein beides leer. Vereinskollegen werden bei der Auslosung möglichst getrennt.
+/// Verein beides leer. Vereinskollegen werden bei der Auslosung möglichst getrennt. Zurückgezogen = beendet: Der Beleg über das Startgeld verweist
+/// weiter hierher, und die Startnummer wird nicht noch einmal vergeben.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Turniermannschaft : Arbeitsdatensatz
+public class Turniermannschaft : BeendbarerArbeitsdatensatz
 {
     public Guid TurnierId { get; set; }
 

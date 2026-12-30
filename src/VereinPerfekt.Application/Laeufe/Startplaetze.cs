@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Finanzen;
@@ -9,15 +8,6 @@ using VereinPerfekt.Domain.Turniere;
 
 namespace VereinPerfekt.Application.Laeufe;
 
-public enum Startgeldstand
-{
-    [Description("kostenlos")]
-    Frei,
-    [Description("Startgeld offen")]
-    Offen,
-    [Description("bezahlt")]
-    Bezahlt,
-}
 
 /// <summary>Startplätze und ihr Startgeld, gemeinsam für Gäste, Leitung und Automatik. Ohne Rechteprüfung und ohne zu speichern; gerufen in deren Transaktion.</summary>
 internal static class Startplaetze
@@ -36,23 +26,15 @@ internal static class Startplaetze
         CancellationToken abbruch)
     {
         // Kein Name im Beleg: Er bliebe sonst nach der Löschfrist stehen.
-        return await BestellDienst.FordernAsync(db, vorgang, bestellungId, heute.AddDays(14) < lauftag ? heute.AddDays(14) : lauftag > heute ? lauftag : heute,
+        return await BestellDienst.FordernAsync(db, vorgang, bestellungId, Startgeldregel.Faellig(heute, lauftag),
             posten.Select(p => new Forderungsposition { LaufstartId = p.Start.Id, Art = Positionsart.Startgeld, BetragCent = p.Cent, Text = $"Startplatz {p.Wettbewerb}" }), abbruch);
     }
 
     /// <summary>Frei ist ein Platz nur, wenn nie etwas gefordert wurde: Ein Storno macht ihn nicht kostenlos.</summary>
     public static async Task<Dictionary<Guid, Startgeldstand>> StaendeAsync(Datenbank db, IReadOnlyCollection<Guid> starts, CancellationToken abbruch)
     {
-        var posten = await (from p in db.Q<Forderungsposition>()
-                            where p.LaufstartId != null && starts.Contains(p.LaufstartId.Value)
-                            select new { Start = p.LaufstartId!.Value, p.ForderungId, Storniert = db.Q<Forderungsstorno>().Any(s => s.ForderungId == p.ForderungId) }).ToListAsync(abbruch);
-        var forderungen = posten.Where(p => !p.Storniert).Select(p => p.ForderungId).Distinct().ToList();
-        var bezahlt = (await db.Q<Forderung>().Where(f => forderungen.Contains(f.Id)
-                && db.Q<Zahlung>().Where(z => z.ForderungId == f.Id).Sum(z => z.BetragCent) >= db.Q<Forderungsposition>().Where(p => p.ForderungId == f.Id).Sum(p => p.BetragCent))
-            .Select(f => f.Id).ToListAsync(abbruch)).ToHashSet();
-        var je = posten.ToLookup(p => p.Start);
-        return starts.Distinct().ToDictionary(s => s, s => !je[s].Any() ? Startgeldstand.Frei
-            : je[s].Any(p => !p.Storniert) && je[s].Where(p => !p.Storniert).All(p => bezahlt.Contains(p.ForderungId)) ? Startgeldstand.Bezahlt : Startgeldstand.Offen);
+        var staende = await Startgeldregel.StaendeAsync(db, db.Q<Forderungsposition>().Where(p => p.LaufstartId != null && starts.Contains(p.LaufstartId.Value)), p => p.LaufstartId!.Value, starts, abbruch);
+        return staende.ToDictionary(s => s.Key, s => s.Value == Startgeldstand.Erlassen ? Startgeldstand.Offen : s.Value);
     }
 
     /// <summary>
@@ -67,30 +49,8 @@ internal static class Startplaetze
             s.BeendetVon(vorgang);
         }
 
-        var forderungen = await db.Q<Forderungsposition>().Where(p => p.LaufstartId == start.Id && !db.Q<Forderungsstorno>().Any(s => s.ForderungId == p.ForderungId)).Select(p => p.ForderungId).Distinct().ToListAsync(abbruch);
-        var gezahlt = false;
-        foreach (var id in forderungen)
-        {
-            await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
-            if (await db.Q<Zahlung>().Where(z => z.ForderungId == id).SumAsync(z => z.BetragCent, abbruch) > 0 || await OnlinezahlungsDienst.Laufende(db).AnyAsync(o => o.ForderungId == id, abbruch))
-            {
-                gezahlt = true;
-                continue;
-            }
-
-            BestellDienst.Stornieren(db, id, vorgang);
-            var rest = await (from p in db.Q<Forderungsposition>()
-                              join s in db.Q<Laufstart>() on p.LaufstartId equals s.Id
-                              join w in db.Q<Laufwettbewerb>() on s.LaufwettbewerbId equals w.Id
-                              where p.ForderungId == id && s.Id != start.Id && s.BeendetDurchId == null
-                              select new { Start = s, w.Name, p.BetragCent }).ToListAsync(abbruch);
-            if (rest.Count > 0)
-            {
-                await FordernAsync(db, vorgang, start.BestellungId, heute, lauftag, rest.Select(r => (r.Start, r.Name, (int)r.BetragCent)).ToList(), abbruch);
-            }
-        }
-
-        return gezahlt;
+        return await Startgeldregel.ZuruecknehmenAsync(db, vorgang, db.Q<Forderungsposition>().Where(p => p.LaufstartId == start.Id),
+            db.Q<Forderungsposition>().Where(p => p.LaufstartId != start.Id && db.Q<Laufstart>().Any(s => s.Id == p.LaufstartId && s.BeendetDurchId == null)), Startgeldregel.Faellig(heute, lauftag), abbruch);
     }
 
     public static IQueryable<Laufstart> DesLaufs(Datenbank db, Guid laufId) => db.Q<Laufstart>().Where(s => db.Q<Laufwettbewerb>().Any(w => w.Id == s.LaufwettbewerbId && w.LaufId == laufId));

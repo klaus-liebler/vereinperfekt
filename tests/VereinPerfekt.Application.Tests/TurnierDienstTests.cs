@@ -583,7 +583,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         await gast.MannschaftZurueckziehenAsync(code, portal.Mannschaften[0].MannschaftId, A);
         await gast.MannschaftMeldenAsync(code, "Emil Muster", Einwilligende.Vertretung, A);
         await leitung.MannschaftMeldenAsync(id, "Fine Muster", "", abbruch: A);
-        (await leitung.AnsichtAsync(id, A)).Mannschaften.Select(m => m.Name).ShouldBe(["Startnr. 1", "Emil Muster", "Startnr. 3"]);
+        (await leitung.AnsichtAsync(id, A)).Mannschaften.Select(m => m.Name).ShouldBe(["Startnr. 1", "Emil Muster", "Startnr. 5"]);
 
         await melde.AusschreibungSetzenAsync(id, schluss.AddDays(-5), new Kaderregeln(jahr - 17, jahr - 8, null, false, Kaderangabe.Keine), A);
         var emil = (await gast.PortalAsync(code, A))!.Mannschaften.Single();
