@@ -7,6 +7,7 @@
 @using VereinPerfekt.Web.Components.Pages.Karten
 @using VereinPerfekt.Web.Components.Pages.Laeufe
 @using VereinPerfekt.Web.Components.Pages.Versammlungen
+@using VereinPerfekt.Domain.Finanzen
 @using VereinPerfekt.Domain.Veranstaltungen
 @inject VeranstaltungsDienst Dienst
 @inject VereinPerfekt.Application.Termine.ZusagenDienst Zusagen
@@ -19,6 +20,7 @@
 @inject VereinPerfekt.Application.Karten.KartenDienst Karten
 @inject VersammlungsDienst Versammlungen
 @inject MitgliederDienst Mitglieder
+@inject VereinPerfekt.Application.Finanzen.PlanungsDienst Planung
 @inject NavigationManager Navigation
 
 @* Rahmen, Programm, Checkliste und Leitung einer Veranstaltung (UC-1401, UC-1408, UC-1409). *@
@@ -60,6 +62,14 @@
             @if (plan is { Schichten.Count: > 0 }) { <Kennzahl Name="Helfer" Wert="@($"{plan.Schichten.Sum(s => s.Besetzt)} von {plan.Schichten.Sum(s => s.Angaben.Bedarf)}")" Zusatz="@(plan.Frei == 0 ? "nichts mehr frei" : plan.Frei == 1 ? "1 Platz frei" : $"{plan.Frei} Plätze frei")" Ziel="@($"veranstaltungen/{Id}#schichten")" /> }
             @if (gaeste?.Alle is { Count: > 0 } alle) { <Kennzahl Name="Gäste" Wert="@($"{gaeste.Erwartet}")" Zusatz="@($"erwartet, {alle.Count(z => z.Antwort is null)} ohne Antwort")" Ziel="@($"veranstaltungen/{Id}#gaeste")" /> }
         </div>
+    }
+    @if (geld is { } g)
+    {
+        <div class="kennzahlen">
+            <Kennzahl Name="Einnahmen" Wert="@Geld.Text(g.Einnahmen.IstCent)" Zusatz="@Plan(g.Einnahmen)" Ziel="@Geldziel(g)" />
+            <Kennzahl Name="Ausgaben" Wert="@Geld.Text(g.Ausgaben.IstCent)" Zusatz="@Plan(g.Ausgaben)" Ziel="@Geldziel(g)" />
+        </div>
+        @if (g.Jahre.Count > 1) { <p class="fussnote">Zusammen aus mehreren Jahren. Im Finanzcockpit: @foreach (var j in g.Jahre) { <a href="@($"finanzen/cockpit?jahr={j}&veranstaltung={Id}")">@j</a> @(" ") }</p> }
     }
     <dl class="angaben">
         @if (v.Abgesagt) { <dt>Stand</dt><dd><span class="status offen">@(stand?.Lage?.Stand == Domain.Termine.Terminzusage.Angefragt ? "Wir nehmen nicht teil" : "abgesagt")</span></dd> }
@@ -199,6 +209,7 @@
     private Einladungsansicht? gaeste;
     private IReadOnlyList<Stellenzeile>? stellen;
     private Vorjahr? vorjahr;
+    private VereinPerfekt.Application.Finanzen.Veranstaltungsgeld? geld;
     private VereinPerfekt.Application.Karten.Verkaufsauswahl? verkauf;
     private Versammlungsentwurf versammlung = null!;
     private Aufgabenentwurf neueAufgabe = null!;
@@ -226,6 +237,7 @@
         versammlung = new(neu.Angaben.EinheitId, neu.Angaben.Name, neu.Angaben.Datum, neu.Angaben.Beginn ?? new(19, 0), neu.Angaben.Ort, Domain.Versammlungen.Versammlungsform.Praesenz, null);
         stellen = await Gastservice.StellenAsync(Id);
         stand = neu.Leiten.Erlaubt ? await Zusagen.VorabansichtAsync(Id) : null;
+        geld = await Planung.VeranstaltungsgeldAsync(Id);
         mailen = neu.Leiten.Erlaubt && (await Mitglieder.DarfVerwaltenAsync()).Erlaubt;
         (c, plan, vorjahr, gaeste, a) = (await Aufgaben.ChecklisteAsync(Id), await Schichten.PlanAsync(Id), await Duplizierer.VorjahrAsync(Id), await Einladungen.AnsichtAsync(Id), neu);
         (neuerName, neuerTag) = NaechstesMal(a.Angaben);
@@ -235,6 +247,10 @@
 
     /// <summary>Überfälliges zuerst, dann nach Bereich in der Reihenfolge der Checkliste.</summary>
     private void Aufgabenauswahl() => aufgaben = c is null ? [] : [.. c.Zeilen.Where(z => mitErledigten || !z.Erledigt).OrderByDescending(z => z.Ueberfaellig).ThenBy(z => z.Angaben.Ebene)];
+
+    private string Geldziel(VereinPerfekt.Application.Finanzen.Veranstaltungsgeld g) => $"finanzen/cockpit?jahr={g.Jahre[^1]}&veranstaltung={Id}";
+
+    private static string Plan(CorePerfect.Planung.Budgetzeile z) => z.PlanCent is { } p ? $"von {Geld.Text(p)} geplant" : "nichts geplant";
 
     private static string Wann(Veranstaltungsentwurf e) => e.Datum.ToString("dddd, d. MMMM yyyy", Kultur) + (e.Beginn is { } b ? $", {b:HH:mm} Uhr" : "");
 

@@ -15,6 +15,9 @@ public class Auslage : BeendbarerArbeitsdatensatz
     /// <summary>Kostenstelle.</summary>
     public Guid EinheitId { get; set; }
 
+    /// <summary>Veranstaltung, zu der das Geld gehört (FA-321); leer = keine bestimmte.</summary>
+    public Guid? VeranstaltungId { get; set; }
+
     /// <summary>Tag des Kaufs.</summary>
     public DateOnly Tag { get; set; }
 

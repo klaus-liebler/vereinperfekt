@@ -9,7 +9,7 @@ internal static class Planadresse
 {
     private const string OhneZuordnung = "-";
 
-    private static readonly string[] merkmale = [PlanungsDienst.Abteilung, PlanungsDienst.Kategorie, PlanungsDienst.Bereich];
+    private static readonly string[] merkmale = [PlanungsDienst.Abteilung, PlanungsDienst.Kategorie, PlanungsDienst.Bereich, PlanungsDienst.Veranstaltung];
 
     internal sealed record Ziel(Geldart Art, Geldseite? Seite, IReadOnlyDictionary<string, string> Filter);
 

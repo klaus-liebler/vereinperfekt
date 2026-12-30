@@ -1,0 +1,22 @@
+@using VereinPerfekt.Application.Finanzen
+
+@* Zu welcher Veranstaltung geplantes, vorgemerktes oder gebuchtes Geld gehört (FA-321). *@
+@if (Auswahl.Count > 0 || Wert is not null)
+{
+    <label>
+        Veranstaltung (freiwillig)
+        <select value="@Wert" @onchange="e => WertChanged.InvokeAsync(Guid.TryParse(e.Value as string, out var g) ? g : null)">
+            <option value="">keine bestimmte</option>
+            @if (Wert is { } w && Auswahl.All(v => v.Id != w)) { <option value="@w">wie bisher</option> }
+            @foreach (var v in Auswahl) { <option value="@v.Id">@v.Text</option> }
+        </select>
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<Veranstaltungswahl> Auswahl { get; set; } = [];
+
+    [Parameter] public Guid? Wert { get; set; }
+
+    [Parameter] public EventCallback<Guid?> WertChanged { get; set; }
+}

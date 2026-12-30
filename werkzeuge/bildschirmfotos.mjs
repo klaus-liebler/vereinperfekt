@@ -139,6 +139,14 @@ const szenen = {
   },
 
   // Startgeld (FA-819): Einstellungen der Turnierleitung, Meldeportal des Gastvereins mit Rechnung
+  async veranstaltungsbudget() {
+    const b = await seite('bernd.albers', PC); await geh(b, 'finanzen/cockpit?nach=veranstaltung'); await foto(b, 'finanzcockpit-veranstaltungen');
+    await geh(b, 'veranstaltungen'); await klick(b, 'main a:has-text("Sommerfest")'); await foto(b, 'veranstaltung-geld', { fenster: true });
+    const h = await seite('bernd.albers'); await geh(h, 'finanzen/cockpit?nach=veranstaltung'); await foto(h, 'finanzcockpit-veranstaltungen-handy');
+    await geh(h, 'finanzen/bewegungen?art=vorgemerkt'); await knopf(h, '+ Vormerkung'); await dialog(h).getByLabel('Veranstaltung (freiwillig)').selectOption({ index: 1 }); await ruhe(h, 400); await foto(h, 'vormerkung-veranstaltung-handy', { fenster: true });
+    await b.setViewportSize({ width: PC, height: 900 }); await geh(b, 'finanzen/plan'); await foto(b, 'jahresplan');
+  },
+
   async startgeld() {
     const j = await seite('jonas.brinkmann', PC); await geh(j, 'turniere');
     const id = (await j.locator('a', { hasText: 'Frühjahrscup E-Jugend' }).first().getAttribute('href')).match(/[0-9a-f-]{36}/)[0];

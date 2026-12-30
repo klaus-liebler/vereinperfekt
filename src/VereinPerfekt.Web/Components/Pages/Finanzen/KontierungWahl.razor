@@ -1,7 +1,7 @@
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 
-@* Auswahl von Kategorie und Kostenstelle für eine Buchung. *@
+@* Auswahl von Kategorie, Kostenstelle und Veranstaltung für eine Buchung. *@
 <label>
     Kategorie
     <select required value="@Wert?.KategorieId" @onchange="KategorieAsync">
@@ -27,27 +27,38 @@
         }
     </select>
 </label>
+<Veranstaltungsfeld Auswahl="Veranstaltungen" Wert="veranstaltung" WertChanged="VeranstaltungAsync" />
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<Kategoriezeile> Kategorien { get; set; } = [];
 
     [Parameter, EditorRequired] public IReadOnlyList<Kostenstelle> Kostenstellen { get; set; } = [];
 
+    [Parameter, EditorRequired] public IReadOnlyList<Veranstaltungswahl> Veranstaltungen { get; set; } = [];
+
     [Parameter] public Kontierung? Wert { get; set; }
 
     [Parameter] public EventCallback<Kontierung?> WertChanged { get; set; }
 
-    private Guid? einheit;
+    private Guid? einheit, veranstaltung;
 
-    protected override void OnParametersSet() => einheit = Wert is null ? einheit : Wert.EinheitId;
+    protected override void OnParametersSet() => (einheit, veranstaltung) = Wert is null ? (einheit, veranstaltung) : (Wert.EinheitId, Wert.VeranstaltungId);
 
     private static Guid? Id(ChangeEventArgs e) => Guid.TryParse(e.Value as string, out var g) ? g : null;
 
-    private Task KategorieAsync(ChangeEventArgs e) => WertChanged.InvokeAsync(Id(e) is { } k ? new(k, einheit) : null);
+    private Task KategorieAsync(ChangeEventArgs e) => WertChanged.InvokeAsync(Id(e) is { } k ? new(k, einheit, veranstaltung) : null);
 
     private Task EinheitAsync(ChangeEventArgs e)
     {
         einheit = Id(e);
         return WertChanged.InvokeAsync(Wert is { } w ? w with { EinheitId = einheit } : null);
+    }
+
+    /// <summary>Mit der Veranstaltung kommt ihre Abteilung oder Gruppe, solange keine gewählt ist.</summary>
+    private Task VeranstaltungAsync(Guid? id)
+    {
+        veranstaltung = id;
+        einheit ??= Veranstaltungen.FirstOrDefault(v => v.Id == id)?.EinheitId is { } e && Kostenstellen.Any(k => k.EinheitId == e) ? e : null;
+        return WertChanged.InvokeAsync(Wert is { } w ? w with { EinheitId = einheit, VeranstaltungId = id } : null);
     }
 }

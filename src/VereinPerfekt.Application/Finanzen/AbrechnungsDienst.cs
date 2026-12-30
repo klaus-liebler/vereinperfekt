@@ -422,7 +422,7 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     /// <param name="BelegId">Abrechnung oder Auslage.</param>
     /// <param name="Tag">Monat der Abrechnung oder Tag des Kaufs.</param>
     /// <param name="Auslage">Zweck der Auslage; leer = Abrechnung.</param>
-    private sealed record Posten(Guid AuszahlungId, Guid BelegId, Guid PersonId, DateOnly Tag, Guid EinheitId, long BetragCent, string? Auslage);
+    private sealed record Posten(Guid AuszahlungId, Guid BelegId, Guid PersonId, DateOnly Tag, Guid EinheitId, long BetragCent, string? Auslage, Guid? VeranstaltungId = null);
 
     /// <summary>Was überwiesen wird: Auslagen und alles aus Abrechnungen außer Minijobs.</summary>
     private async Task<List<Posten>> PostenAsync(IReadOnlyCollection<Guid> auszahlungen, CancellationToken abbruch) =>
@@ -430,9 +430,9 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         .. await (from a in db.Q<Verguetungsabrechnung>()
                join p in db.Q<Abrechnungsposition>() on a.Id equals p.VerguetungsabrechnungId
                where a.AuszahlungId != null && auszahlungen.Contains(a.AuszahlungId.Value) && p.Art != Verguetungsart.Minijob && p.BetragCent > 0
-               select new Posten(a.AuszahlungId!.Value, a.Id, a.PersonId, a.Monat, p.EinheitId, p.BetragCent, null)).ToListAsync(abbruch),
+               select new Posten(a.AuszahlungId!.Value, a.Id, a.PersonId, a.Monat, p.EinheitId, p.BetragCent, null, null)).ToListAsync(abbruch),
         .. await db.Q<Auslage>().Where(a => a.AuszahlungId != null && auszahlungen.Contains(a.AuszahlungId.Value)).OrderBy(a => a.Id)
-            .Select(a => new Posten(a.AuszahlungId!.Value, a.Id, a.PersonId, a.Tag, a.EinheitId, a.BetragCent, a.Zweck)).ToListAsync(abbruch),
+            .Select(a => new Posten(a.AuszahlungId!.Value, a.Id, a.PersonId, a.Tag, a.EinheitId, a.BetragCent, a.Zweck, a.VeranstaltungId)).ToListAsync(abbruch),
     ];
 
     /// <summary>pain.001 mit den Konten, wie sie beim Erstellen bekannt waren; dieselbe Datei auch beim zweiten Herunterladen.</summary>
@@ -473,7 +473,7 @@ public sealed class AbrechnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             throw new FachlicherFehler("KATEGORIE_FEHLT", "Bitte für die Vergütung und für jede Auslage eine Kategorie wählen.");
         }
 
-        var teile = ausgelegt.Select(p => (new Kontierung(auslagen[p.BelegId], Stelle(p)), -p.BetragCent, (string?)$"Auslage: {p.Auslage}"))
+        var teile = ausgelegt.Select(p => (new Kontierung(auslagen[p.BelegId], Stelle(p), p.VeranstaltungId), -p.BetragCent, (string?)$"Auslage: {p.Auslage}"))
             .Concat(posten.Where(p => p.Auslage is null).GroupBy(Stelle).Select(g => (new Kontierung(kategorieId!.Value, g.Key), -g.Sum(p => p.BetragCent), (string?)$"Vergütung, Auszahlung {lauf.Ausfuehrung:dd.MM.yyyy}"))).ToList();
         var (buchungen, schritte) = await buchhaltung.AufteilenAsync(umsatzId, teile, abbruch);
         var vorgang = db.NeuerVorgang("Auszahlung gebucht", ausfuehrung, zeit);

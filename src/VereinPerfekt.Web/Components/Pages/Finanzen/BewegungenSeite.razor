@@ -34,6 +34,7 @@
             <Spalte Titel="@(art == Geldart.Ist ? "Tag" : "Erwartet am")" Kennung="tag" Wert="z => z.Tag" Filterbar="false" />
             <Spalte Titel="Kategorie" Wert="z => z.Kategorie" Filterbar Breit />
             <Spalte Titel="Abteilung" Wert="z => z.Abteilung" Filterbar Breit />
+            @if (zeilen.Any(z => z.Veranstaltung is not null)) { <Spalte Titel="Veranstaltung" Wert="z => z.Veranstaltung" Filterbar Breit /> }
             <Spalte Titel="Herkunft" Wert="z => z.Herkunft" Filterwert="z => z.Herkunft.Split(' ')[0]" Breit />
             <Spalte Titel="Betrag" Wert="z => z.BetragCent / 100m" Text="z => Geld.Text(z.BetragCent)" Filterwert="@(z => z.BetragCent > 0 ? "Einnahme" : "Ausgabe")" Zahl />
             @if (art == Geldart.Vorgemerkt)
@@ -50,7 +51,7 @@
                 </Spalte>
             }
         </Spalten>
-        <Fuss><tr><th scope="row" colspan="5">Summe</th><td class="coreperfect-zahl">@Geld.Text(zeilen.Sum(z => z.BetragCent))</td></tr></Fuss>
+        <Fuss><tr><th scope="row" colspan="@(zeilen.Any(z => z.Veranstaltung is not null) ? 6 : 5)">Summe</th><td class="coreperfect-zahl">@Geld.Text(zeilen.Sum(z => z.BetragCent))</td></tr></Fuss>
     </Datentabelle>
     @if (art == Geldart.Ist) { <p class="fussnote">Beiträge und andere Zahlungen auf Rechnungen stehen hier je Monat zusammengefasst, ohne Namen.</p> }
 }
@@ -103,10 +104,12 @@
 
     [SupplyParameterFromQuery(Name = PlanungsDienst.Bereich)] private string? Bereich { get; set; }
 
+    [SupplyParameterFromQuery(Name = PlanungsDienst.Veranstaltung)] private string? Veranstaltung { get; set; }
+
     protected override async Task LadenAsync()
     {
         (jahr, art, seite) = (Math.Clamp(Jahr ?? Dienst.Heute.Year, 2000, 2200), Planadresse.Art(Art), Planadresse.Seite(Seite));
-        filter = Planadresse.Filter(Abteilung, Kategorie, Bereich);
+        filter = Planadresse.Filter(Abteilung, Kategorie, Bereich, Veranstaltung);
         titel = art == Geldart.Ist ? $"Einnahmen und Ausgaben {jahr}" : $"Vormerkungen {jahr}";
         auswahl = await Dienst.AuswahlAsync(jahr);
         zeilen = await Dienst.BewegungenAsync(jahr, art, seite, filter);
@@ -118,6 +121,7 @@
         if (filter.TryGetValue(PlanungsDienst.Abteilung, out var a)) { yield return a.Length == 0 ? "ganzer Verein" : auswahl?.Abteilungen.FirstOrDefault(x => x.EinheitId.ToString() == a)?.Name ?? "eine Abteilung"; }
         if (filter.TryGetValue(PlanungsDienst.Kategorie, out var k)) { yield return zeilen?.FirstOrDefault()?.Kategorie ?? auswahl?.Kategorien.FirstOrDefault(x => x.Id.ToString() == k)?.Name ?? "eine Kategorie"; }
         if (filter.TryGetValue(PlanungsDienst.Bereich, out var b)) { yield return Enum.TryParse<Sphaere>(b, out var x) ? Anzeige.Text(x) : "ohne Bereich"; }
+        if (filter.TryGetValue(PlanungsDienst.Veranstaltung, out var v)) { yield return v.Length == 0 ? "ohne Veranstaltung" : zeilen?.FirstOrDefault()?.Veranstaltung ?? auswahl?.Veranstaltungen.FirstOrDefault(x => x.Id.ToString() == v)?.Text ?? "eine Veranstaltung"; }
     }
 
     private void Wechseln(int j, Geldart x, Geldseite? s, IReadOnlyDictionary<string, string> f) => Listenadresse.Setzen(Navigation, Planadresse.Bewegungen(j, new(x, s, f)));

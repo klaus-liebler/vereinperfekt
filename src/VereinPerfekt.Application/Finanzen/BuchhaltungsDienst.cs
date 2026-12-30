@@ -6,6 +6,7 @@ using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Karten;
 using VereinPerfekt.Domain.Shop;
 using VereinPerfekt.Domain.Sponsoring;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Finanzen;
@@ -29,8 +30,9 @@ public sealed record Kassenzeile(Guid Id, string Name, long BestandCent);
 /// <param name="Storniert">Wurde aufgehoben.</param>
 /// <param name="Grund">Grund des Stornos.</param>
 /// <param name="Belege">Belege dazu.</param>
+/// <param name="Veranstaltung">Name und Tag, wenn das Geld zu einer gehört.</param>
 public sealed record Buchungszeile(Guid Id, int Nummer, DateOnly Tag, long BetragCent, string Wofuer, Sphaere? Sphaere, string? Kostenstelle, string Text, string Ort,
-    int? StornoZu, bool Storniert, string? Grund, IReadOnlyList<Belegzeile> Belege)
+    int? StornoZu, bool Storniert, string? Grund, IReadOnlyList<Belegzeile> Belege, string? Veranstaltung = null)
 {
     /// <summary>Verzicht auf eine Erstattung: gebucht, ohne dass Geld geflossen ist.</summary>
     public const string OhneGeldfluss = "ohne Geldfluss";
@@ -56,7 +58,7 @@ public sealed record Jahresuebersicht(int Jahr, IReadOnlyList<Jahreszeile> Zeile
 }
 
 /// <summary>Wohin eine Buchung gehört.</summary>
-public sealed record Kontierung(Guid KategorieId, Guid? EinheitId = null);
+public sealed record Kontierung(Guid KategorieId, Guid? EinheitId = null, Guid? VeranstaltungId = null);
 
 /// <summary>
 /// Buchhaltung als Einnahmen-Überschuss-Rechnung nach Sphären (FA-303) und Barkassen (FA-308). Was schon als Beitragszahlung bekannt ist, wird hier
@@ -191,6 +193,13 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         await LesenAsync(abbruch);
         return await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.Art != Einheitsart.Verein).OrderBy(e => e.Name).Select(e => new Kostenstelle(e.EinheitId, e.Name)).ToListAsync(abbruch);
+    }
+
+    /// <summary>Veranstaltungen, zu denen eine Buchung jetzt gehören kann: ein Jahr zurück und ein Jahr voraus, die nächstgelegenen zuerst.</summary>
+    public async Task<IReadOnlyList<Veranstaltungswahl>> VeranstaltungenAsync(CancellationToken abbruch = default)
+    {
+        await LesenAsync(abbruch);
+        return [.. (await Veranstaltungsbezug.WaehlbareAsync(db, Heute.AddYears(-1), Heute.AddYears(1), abbruch)).OrderBy(v => Math.Abs(v.Datum.DayNumber - Heute.DayNumber)).ThenBy(v => v.Datum)];
     }
 
     // ---- Konto ----
@@ -442,12 +451,17 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             {
                 throw new FachlicherFehler("KOSTENSTELLE_UNBEKANNT", "Diese Abteilung gab es an dem Tag nicht.");
             }
+
+            if (wohin.VeranstaltungId is { } v && !await db.Q<Veranstaltung>().AnyAsync(x => x.Id == v, abbruch))
+            {
+                throw new FachlicherFehler("VERANSTALTUNG_UNBEKANNT", "Diese Veranstaltung gibt es nicht.");
+            }
         }
 
         var b = new Buchung
         {
             Nummer = await db.Q<Buchung>().MaxAsync(x => (int?)x.Nummer, abbruch) + 1 ?? 1, Tag = tag, BetragCent = cent, Text = string.IsNullOrWhiteSpace(text) ? null : text.Trim(),
-            BuchungskategorieId = wohin?.KategorieId, EinheitId = wohin?.EinheitId, KontoumsatzId = umsatz, BarkasseId = kasse, StornierteBuchungId = storniert,
+            BuchungskategorieId = wohin?.KategorieId, EinheitId = wohin?.EinheitId, VeranstaltungId = wohin?.VeranstaltungId, KontoumsatzId = umsatz, BarkasseId = kasse, StornierteBuchungId = storniert,
         };
         b.Durch(vorgang);
         db.Add(b);
@@ -458,7 +472,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// Verzicht auf die Erstattung einer Auslage: Ausgabe und Spende in gleicher Höhe am Tag des Verzichts. In einem abgeschlossenen Jahr geht das nicht mehr,
     /// weil die Zuwendung sonst im falschen Jahr stünde.
     /// </summary>
-    internal async Task<(Guid Ausgabe, Guid Spende)> OhneGeldflussBuchenAsync(DateOnly tag, long cent, string zweck, Guid ausgabeKategorieId, Guid spendenKategorieId, Guid? einheit, Vorgang vorgang, CancellationToken abbruch)
+    internal async Task<(Guid Ausgabe, Guid Spende)> OhneGeldflussBuchenAsync(DateOnly tag, long cent, string zweck, Guid ausgabeKategorieId, Guid spendenKategorieId, Guid? einheit, Guid? veranstaltung, Vorgang vorgang, CancellationToken abbruch)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         await db.SperrenAsync(ZahlungsDienst.Sperre, abbruch);
@@ -473,9 +487,9 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             throw new FachlicherFehler("KATEGORIE_UNPASSEND", "Bitte für die Ausgabe eine gewöhnliche Kategorie und für die Einnahme eine Kategorie für Spenden wählen.", abhilfe: new("Kategorien", "finanzen/kategorien"));
         }
 
-        var ausgabe = await BuchenAsync(tag, -cent, $"Auslage: {zweck}", new(ausgabeKategorieId, einheit), null, null, null, vorgang, abbruch);
+        var ausgabe = await BuchenAsync(tag, -cent, $"Auslage: {zweck}", new(ausgabeKategorieId, einheit, veranstaltung), null, null, null, vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);   // die nächste Nummer zählt weiter
-        var spende = await BuchenAsync(tag, cent, $"Verzicht auf Erstattung: {zweck}", new(spendenKategorieId, einheit), null, null, null, vorgang, abbruch);
+        var spende = await BuchenAsync(tag, cent, $"Verzicht auf Erstattung: {zweck}", new(spendenKategorieId, einheit, veranstaltung), null, null, null, vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);
         return (ausgabe.Id, spende.Id);
     }
@@ -515,7 +529,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
             return await VerzichtStornierenAsync(b, tag, vorgang, transaktion, abbruch);
         }
 
-        var neu = await BuchenAsync(tag, -b.BetragCent, b.Text, b.BuchungskategorieId is { } k ? new(k, b.EinheitId) : null, b.KontoumsatzId, b.BarkasseId, b.Id,
+        var neu = await BuchenAsync(tag, -b.BetragCent, b.Text, b.BuchungskategorieId is { } k ? new(k, b.EinheitId, b.VeranstaltungId) : null, b.KontoumsatzId, b.BarkasseId, b.Id,
             vorgang, abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
@@ -538,7 +552,7 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var nummern = new List<(int Alt, int Neu)>();
         foreach (var x in await db.Q<Buchung>().AsNoTracking().Where(x => x.Id == paar.Ausgabe || x.Id == paar.Spende.BuchungId).OrderBy(x => x.Nummer).ToListAsync(abbruch))
         {
-            nummern.Add((x.Nummer, (await BuchenAsync(tag, -x.BetragCent, x.Text, new(x.BuchungskategorieId!.Value, x.EinheitId), null, null, x.Id, vorgang, abbruch)).Nummer));
+            nummern.Add((x.Nummer, (await BuchenAsync(tag, -x.BetragCent, x.Text, new(x.BuchungskategorieId!.Value, x.EinheitId, x.VeranstaltungId), null, null, x.Id, vorgang, abbruch)).Nummer));
             await db.SaveChangesAsync(abbruch);
         }
 
@@ -582,13 +596,15 @@ public sealed class BuchhaltungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         // Kostenstellen heißen im Beleg, wie sie am Tag der Buchung hießen.
         var einheiten = liste.Select(x => x.Buchung.EinheitId).OfType<Guid>().Distinct().ToList();
         var namen = (await db.Q<Einheitsangaben>().AsNoTracking().Where(e => einheiten.Contains(e.EinheitId) && e.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(e => e.EinheitId);
+        var veranstaltungIds = liste.Select(x => x.Buchung.VeranstaltungId).OfType<Guid>().Distinct().ToList();
+        var veranstaltungen = (await Veranstaltungsbezug.LadenAsync(db, db.Q<Veranstaltung>().Where(v => veranstaltungIds.Contains(v.Id)), abbruch)).ToDictionary(v => v.Id, v => v.Text);
         return liste.Select(x =>
         {
             var b = x.Buchung;
             return new Buchungszeile(b.Id, b.Nummer, b.Tag, b.BetragCent, x.Kategorie ?? (b.BetragCent < 0 ? $"Bargeld vom Konto in „{x.Kasse}“" : $"Bargeld aus „{x.Kasse}“ aufs Konto"), x.Sphaere,
                 b.EinheitId is { } e ? (namen[e].FirstOrDefault(n => n.GiltAm(b.Tag)) ?? namen[e].First()).Name : null,
                 b.Text ?? string.Join(": ", new[] { x.Gegenname, x.Verwendungszweck }.Where(t => !string.IsNullOrWhiteSpace(t))),
-                b.KontoumsatzId is null ? x.Kasse ?? Buchungszeile.OhneGeldfluss : "Konto", x.StornoZu, x.Storniert, x.StornoZu is null ? null : x.Grund, belege[b.Id].ToList());
+                b.KontoumsatzId is null ? x.Kasse ?? Buchungszeile.OhneGeldfluss : "Konto", x.StornoZu, x.Storniert, x.StornoZu is null ? null : x.Grund, belege[b.Id].ToList(), b.VeranstaltungId is { } v ? veranstaltungen[v] : null);
         }).ToList();
     }
 

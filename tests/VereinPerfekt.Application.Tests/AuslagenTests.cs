@@ -119,6 +119,24 @@ public class AuslagenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Fuer_eine_Veranstaltung_ausgelegt_steht_so_in_der_Buchung()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (nina, ute, bernd) = (await AlsAsync(db, "nina.rolfes"), await AlsAsync(db, "ute.hoffmann"), await AlsAsync(db, "bernd.albers"));
+        var ziel = (await nina.A.MeineAuslagenAsync(A)).Ziele.Single(z => z.Name.StartsWith("Sommerfest (", StringComparison.Ordinal));
+        var id = await EinreichenAsync(nina.A, ziel.Id, "Kuchenplatten", 640);
+        (await nina.A.MeineAuslagenAsync(A)).Zeilen.Single(z => z.Id == id).Ziel.ShouldEndWith(ziel.Name);
+        await ute.A.AuslageFreigebenAsync(id, A);
+        var wareneinkauf = (await bernd.B.KategorienAsync(false, A)).Single(k => k.Name == "Wareneinkauf").Id;
+        await bernd.B.KasseAnlegenAsync("Festkasse", A);
+        var kasse = (await bernd.B.KassenAsync(A)).Single(k => k.Name == "Festkasse").Id;
+        await bernd.B.BarBuchenAsync(kasse, Heute, 100_00, new(wareneinkauf), "Anfang", A);
+        await bernd.A.BarErstattenAsync(id, kasse, wareneinkauf, A);
+        (await db.Q<Buchung>().OrderByDescending(b => b.Nummer).FirstAsync(A)).ShouldSatisfyAllConditions(b => b.BetragCent.ShouldBe(-640), b => b.VeranstaltungId.ShouldBe(ziel.Id), b => b.EinheitId.ShouldBeNull());
+    }
+
+    [Fact]
     public async Task Verzicht_wird_Ausgabe_und_Spende_ohne_Geldfluss_und_steht_auf_der_Bestaetigung()
     {
         t.SicherstellenOderUeberspringen();

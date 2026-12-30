@@ -230,7 +230,7 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Buchung>().HasIndex(b => b.Tag);
         builder.Entity<Domain.Finanzen.Buchung>().HasIndex(b => b.StornierteBuchungId).IsUnique();
         builder.Entity<Domain.Finanzen.Buchung>().ToTable(t => t.HasCheckConstraint("Buchung_Werte",
-            "\"BetragCent\" <> 0 AND (\"BuchungskategorieId\" IS NULL) = (\"KontoumsatzId\" IS NOT NULL AND \"BarkasseId\" IS NOT NULL) AND (\"EinheitId\" IS NULL OR \"BuchungskategorieId\" IS NOT NULL)"));
+            "\"BetragCent\" <> 0 AND (\"BuchungskategorieId\" IS NULL) = (\"KontoumsatzId\" IS NOT NULL AND \"BarkasseId\" IS NOT NULL) AND (num_nonnulls(\"EinheitId\", \"VeranstaltungId\") = 0 OR \"BuchungskategorieId\" IS NOT NULL)"));
         builder.Entity<Domain.Finanzen.Buchungskategorie>().HasIndex(k => new { k.Name, k.Sphaere }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Finanzen.Buchungskategorie>().ToTable(t => t.HasCheckConstraint("Buchungskategorie_Spenden", "NOT \"FuerSpenden\" OR \"Sphaere\" = 'Ideell'"));
         builder.Entity<Domain.Finanzen.Spende>().HasIndex(s => s.BuchungId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
@@ -246,9 +246,9 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Finanzen.Planfassung>().ToTable(t => t.HasCheckConstraint("Planfassung_Stand", "num_nonnulls(\"FestgelegtDurchId\", \"BeschlussId\") <> 1 AND num_nonnulls(\"FestgelegtDurchId\", \"BeendetDurchId\") < 2"));
         builder.Entity<Domain.Finanzen.Planposten>().ToTable(t => t.HasCheckConstraint("Planposten_Werte",
             "\"BetragCent\" <> 0 AND num_nonnulls(\"BuchungskategorieId\", \"Quelle\") = 1 AND (\"Quelle\" IS NULL OR \"BetragCent\" > 0)"));
-        foreach (var (seite, vorzeichen) in new[] { ("Einnahme", ">"), ("Ausgabe", "<") })   // je Seite, Kategorie und Abteilung ein Posten
+        foreach (var (seite, vorzeichen) in new[] { ("Einnahme", ">"), ("Ausgabe", "<") })   // je Seite, Kategorie, Abteilung und Veranstaltung ein Posten
         {
-            builder.Entity<Domain.Finanzen.Planposten>().HasIndex(p => new { p.PlanfassungId, p.BuchungskategorieId, p.Quelle, p.EinheitId }, $"Planposten_eine_{seite}").IsUnique().HasAnnotation("Npgsql:NullsDistinct", false)
+            builder.Entity<Domain.Finanzen.Planposten>().HasIndex(p => new { p.PlanfassungId, p.BuchungskategorieId, p.Quelle, p.EinheitId, p.VeranstaltungId }, $"Planposten_eine_{seite}").IsUnique().HasAnnotation("Npgsql:NullsDistinct", false)
                 .HasFilter($"\"BeendetDurchId\" IS NULL AND \"BetragCent\" {vorzeichen} 0");
         }
 

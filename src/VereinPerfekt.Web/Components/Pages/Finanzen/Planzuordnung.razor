@@ -1,7 +1,7 @@
 @using VereinPerfekt.Application.Finanzen
 @using VereinPerfekt.Domain.Finanzen
 
-@* Kategorie und Abteilung für Posten und Vormerkungen. *@
+@* Kategorie, Abteilung und Veranstaltung für Posten und Vormerkungen. *@
 <label>
     Kategorie
     <select required value="@Kategorie" @onchange="e => KategorieChanged.InvokeAsync(e.Value as string)">
@@ -27,6 +27,7 @@
         @foreach (var a in Auswahl.Abteilungen) { <option value="@a.EinheitId">@a.Name</option> }
     </select>
 </label>
+<Veranstaltungsfeld Auswahl="Auswahl.Veranstaltungen" Wert="Veranstaltung" WertChanged="VeranstaltungAsync" />
 
 @code {
     [Parameter, EditorRequired] public Planauswahl Auswahl { get; set; } = default!;
@@ -40,6 +41,20 @@
 
     [Parameter] public EventCallback<Guid?> EinheitChanged { get; set; }
 
+    [Parameter] public Guid? Veranstaltung { get; set; }
+
+    [Parameter] public EventCallback<Guid?> VeranstaltungChanged { get; set; }
+
     /// <summary>Auch Beiträge und Startgelder anbieten, die nicht gebucht werden.</summary>
     [Parameter] public bool MitZahlungen { get; set; }
+
+    /// <summary>Mit der Veranstaltung kommt ihre Abteilung, solange keine gewählt ist.</summary>
+    private async Task VeranstaltungAsync(Guid? id)
+    {
+        await VeranstaltungChanged.InvokeAsync(id);
+        if (Einheit is null && Auswahl.Veranstaltungen.FirstOrDefault(v => v.Id == id)?.EinheitId is { } e && Auswahl.Abteilungen.Any(a => a.EinheitId == e))
+        {
+            await EinheitChanged.InvokeAsync(e);
+        }
+    }
 }

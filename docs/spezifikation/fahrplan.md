@@ -41,7 +41,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 **Paket 1 – Geld rund um Veranstaltungen**
 
 - ✅ 30.12.2026 Startgeld für Turniere (FA-819).
-- Budget je Veranstaltung in Jahresplan und Finanzcockpit.
+- ✅ 30.12.2026 Budget je Veranstaltung in Jahresplan und Finanzcockpit (FA-321).
 - Vergleich mit dem Vorjahr: Helfer, Umsatz, Teilnehmende (FA-1406).
 - Eigene Auswertungen (FA-1704) um Finanzen (Einnahmen, Ausgaben) und Veranstaltungen (Anzahl, Besucher, verkaufte Karten) erweitern.
 - Auszahlungen von Mollie und Kartengerät als Geldtransit buchen (sonst zählt Eintritt doppelt, wenn der Kontoauszug ihn als Einnahme bucht).

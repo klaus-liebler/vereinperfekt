@@ -83,7 +83,7 @@ public class DatenmodellTests
 
     /// <summary>… und diese nicht: Personen, Anmeldungen, Ergebnisse, Nachweise und Zugänge.</summary>
     private static readonly string[] Livedaten = ["Veranstaltungsleitung", "Einladung", "Rueckmeldung", "Schichtzusage", "Helferanfrage", "Auswaertsteilnahme", "Fahrangebot", "Fremdwettbewerb", "Mitfahrgesuch", "Fundsache", "Verlustmeldung", "Zugangslink", "Turniermannschaft", "Losprotokoll", "Spiel",
-        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte", "Durchsage", "Klangeinsatz", "Musikmeldung", "Terminstand"];
+        "Versammlungsteilnahme", "Abstimmung", "Versammlungsprotokoll", "Versammlungsunterlage", "Versammlungsantrag", "Versammlungseinladung", "Laufstart", "Karte", "Durchsage", "Klangeinsatz", "Musikmeldung", "Terminstand", "Auslage", "Buchung", "Planposten", "Vormerkung"];
 
     /// <summary>Eine neue Tabelle an einer Veranstaltung muss sich entscheiden, sonst fehlt sie beim Duplizieren unbemerkt.</summary>
     [Fact]

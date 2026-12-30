@@ -4,6 +4,7 @@ using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
 using CorePerfect.Planung;
@@ -16,7 +17,7 @@ namespace VereinPerfekt.Application.Finanzen;
 /// </summary>
 public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, BeschlussDienst beschluesse, IEnumerable<IVormerkungsquelle> quellen)
 {
-    public const string Kategorie = "kategorie", Abteilung = "abteilung", Bereich = "bereich";
+    public const string Kategorie = "kategorie", Abteilung = "abteilung", Bereich = "bereich", Veranstaltung = "veranstaltung";
 
     private const string GanzerVerein = "ganzer Verein", WerFestlegt = "Kassenwart/in, Vorstand, Geschäftsführung";
 
@@ -31,23 +32,62 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public async Task<Cockpitansicht> CockpitAsync(int jahr, CancellationToken abbruch = default)
     {
         var sicht = await SichtAsync(jahr, abbruch);
-        var fakten = (await BewegungenAsync(sicht, jahr, abbruch)).Select(b => sicht.Fakt(Geldart.Ist, b.Einnahme, b.BetragCent, b.KategorieId, b.Quelle, b.EinheitId)).ToList();
+        var fakten = (await BewegungenAsync(sicht, jahr, abbruch)).Select(b => sicht.Fakt(Geldart.Ist, b.Einnahme, b.BetragCent, b.KategorieId, b.Quelle, b.EinheitId, b.VeranstaltungId)).ToList();
         fakten.AddRange((await VorgemerktAsync(sicht, jahr, abbruch)).Select(v => v.Fakt));
         var fassungen = await FassungenAsync(jahr, abbruch);
         var plan = fassungen.FirstOrDefault(f => f.FestgelegtDurchId != null) ?? fassungen.FirstOrDefault();
         if (plan is not null)
         {
-            fakten.AddRange((await PostenAsync(sicht, plan.Id, abbruch)).Select(p => sicht.Fakt(Geldart.Plan, p.BetragCent > 0, p.BetragCent, p.BuchungskategorieId, p.Quelle, p.EinheitId)));
+            var geplant = (await PostenAsync(sicht, plan.Id, abbruch)).Select(p => sicht.Fakt(Geldart.Plan, p.BetragCent > 0, p.BetragCent, p.BuchungskategorieId, p.Quelle, p.EinheitId, p.VeranstaltungId)).ToList();
+            var posten = geplant.Select(f => (f.Seite, Geldfakt.Schluessel(f.Merkmale))).ToHashSet();
+            // Hat die Veranstaltung keinen eigenen Posten, zählt ihr Geld gegen den allgemeinen derselben Kategorie und Abteilung.
+            fakten = [.. geplant, .. fakten.Select(f => f.Merkmale[Veranstaltung].Length == 0 || posten.Contains((f.Seite, Geldfakt.Schluessel(f.Merkmale))) ? f
+                : f with { Posten = Geldfakt.Schluessel(new Dictionary<string, string>(f.Merkmale) { [Veranstaltung] = "" }) })];
         }
 
         var abteilungen = Merkmal(Abteilung, "Abteilung", w => w.Length == 0 ? GanzerVerein : sicht.Einheiten.Name(Guid.Parse(w)), w => (w.Length > 0, 0));
         var kategorien = Merkmal(Kategorie, "Kategorie", sicht.Kategoriename, w => (w.Length == 0, 0));
         var bereiche = Merkmal(Bereich, "Bereich", w => w.Length == 0 ? "noch offen" : Anzeige.Text(Enum.Parse<Sphaere>(w)), w => (w.Length == 0, w.Length == 0 ? 0 : (int)Enum.Parse<Sphaere>(w)));
-        return new(jahr, jahr < Heute.Year, abteilungen.Werte.Count > 1 ? [abteilungen, kategorien, bereiche] : [kategorien, abteilungen, bereiche], fakten,
+        List<Planmerkmal> merkmale = abteilungen.Werte.Count > 1 ? [abteilungen, kategorien, bereiche] : [kategorien, abteilungen, bereiche];
+        var veranstaltungen = Merkmal(Veranstaltung, "Veranstaltung", w => w.Length == 0 ? "ohne Veranstaltung" : sicht.Veranstaltungen[Guid.Parse(w)].Text, w => (w.Length == 0, w.Length == 0 ? 0 : sicht.Veranstaltungen[Guid.Parse(w)].Datum.DayNumber));
+        if (veranstaltungen.Werte.Any(w => w.Schluessel.Length > 0))
+        {
+            merkmale.Add(veranstaltungen);
+        }
+
+        return new(jahr, jahr < Heute.Year, merkmale, fakten,
             plan is null ? null : (await ZeilenAsync([plan], abbruch))[0], sicht.NurAbteilungen);
 
         Planmerkmal Merkmal(string id, string titel, Func<string, string> name, Func<string, (bool, int)> folge) =>
             new(id, titel, [.. fakten.Select(f => f.Merkmale[id]).Distinct().Select(w => new Merkmalswert(w, name(w))).OrderBy(w => folge(w.Schluessel)).ThenBy(w => w.Name, Woerter)]);
+    }
+
+    /// <summary>
+    /// Geplantes und Geflossenes einer Veranstaltung, auch aus den Jahren davor und danach: Fürs Karnevalsfest im Februar fließt schon im Herbst Geld. Leer, wenn die
+    /// Person das Finanzcockpit nicht sieht oder es nichts gibt.
+    /// </summary>
+    public async Task<Veranstaltungsgeld?> VeranstaltungsgeldAsync(Guid id, CancellationToken abbruch = default)
+    {
+        if (await db.Q<Veranstaltung>().Where(v => v.Id == id).Select(v => (DateOnly?)v.Datum).FirstOrDefaultAsync(abbruch) is not { } tag || await SichtOderNullAsync(tag.Year, abbruch) is null)
+        {
+            return null;
+        }
+
+        var filter = new Dictionary<string, string> { [Veranstaltung] = id.ToString() };
+        var jahre = new List<int>();
+        var fakten = new List<Geldfakt>();
+        for (var jahr = tag.Year - 1; jahr <= tag.Year + 1; jahr++)
+        {
+            var gefunden = Planrechner.Filtern((await CockpitAsync(jahr, abbruch)).Fakten, filter).ToList();
+            if (gefunden.Count > 0)
+            {
+                jahre.Add(jahr);
+                fakten.AddRange(gefunden);
+            }
+        }
+
+        var bild = Planrechner.Rechnen(fakten, new(Veranstaltung, "Veranstaltung", []), jahre.Count > 0 && jahre[^1] < Heute.Year);
+        return jahre.Count == 0 ? null : new(jahre, bild.Einnahmen, bild.Ausgaben);
     }
 
     /// <summary>Beträge hinter einer Zahl des Cockpits. Zahlungen von Mitgliedern stehen je Monat zusammengefasst, ohne Namen.</summary>
@@ -62,7 +102,7 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             return [.. (await VorgemerktAsync(sicht, jahr, abbruch)).Where(v => Passt(v.Fakt)).Select(v => v.Zeile).OrderBy(z => z.Tag).ThenBy(z => z.Text, Woerter)];
         }
 
-        var liste = (await BewegungenAsync(sicht, jahr, abbruch)).Where(b => Passt(sicht.Fakt(Geldart.Ist, b.Einnahme, b.BetragCent, b.KategorieId, b.Quelle, b.EinheitId))).ToList();
+        var liste = (await BewegungenAsync(sicht, jahr, abbruch)).Where(b => Passt(sicht.Fakt(Geldart.Ist, b.Einnahme, b.BetragCent, b.KategorieId, b.Quelle, b.EinheitId, b.VeranstaltungId))).ToList();
         var umsatzIds = sicht.Alles ? liste.Where(b => b.Buchung is { Text: null }).Select(b => b.Buchung!.KontoumsatzId).OfType<Guid>().Distinct().ToList() : [];
         var umsaetze = await db.Q<Kontoumsatz>().Where(u => umsatzIds.Contains(u.Id)).Select(u => new { u.Id, u.Gegenname, u.Verwendungszweck }).ToDictionaryAsync(u => u.Id, abbruch);
         var gebucht = liste.Where(b => b.Buchung is not null).Select(b =>
@@ -70,11 +110,11 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             var u = b.Buchung!.KontoumsatzId is { } id ? umsaetze.GetValueOrDefault(id) : null;
             var text = b.Buchung.Text ?? string.Join(": ", new[] { u?.Gegenname, u?.Verwendungszweck }.Where(t => !string.IsNullOrWhiteSpace(t)));
             return new Bewegungszeile(b.Buchung.Id, b.Tag, b.BetragCent, sicht.Kategoriename(b.KategorieId, b.Quelle), sicht.Einheiten.Name(b.EinheitId), text,
-                $"{(b.Buchung.StornierteBuchungId is null ? "Buchung" : "Storno")} B{b.Buchung.Nummer}", sicht.Alles ? Listenziel(jahr, b.Buchung.Nummer) : null, null);
+                $"{(b.Buchung.StornierteBuchungId is null ? "Buchung" : "Storno")} B{b.Buchung.Nummer}", sicht.Alles ? Listenziel(jahr, b.Buchung.Nummer) : null, sicht.Veranstaltungsname(b.VeranstaltungId), null);
         });
-        var gezahlt = liste.Where(b => b.Buchung is null).GroupBy(b => (b.Tag.Month, b.KategorieId, b.Quelle, Einheit: sicht.Einheiten.Abteilung(b.EinheitId)))
+        var gezahlt = liste.Where(b => b.Buchung is null).GroupBy(b => (b.Tag.Month, b.KategorieId, b.Quelle, Einheit: sicht.Einheiten.Abteilung(b.EinheitId), b.VeranstaltungId))
             .Select(g => new Bewegungszeile(null, g.Max(b => b.Tag), g.Sum(b => b.BetragCent), sicht.Kategoriename(g.Key.KategorieId, g.Key.Quelle), sicht.Einheiten.Name(g.Key.Einheit),
-                g.Count() == 1 ? "1 Zahlung im Monat" : $"{g.Count()} Zahlungen im Monat", "Zahlungen", null, null));
+                g.Count() == 1 ? "1 Zahlung im Monat" : $"{g.Count()} Zahlungen im Monat", "Zahlungen", null, sicht.Veranstaltungsname(g.Key.VeranstaltungId), null));
         return [.. gebucht.Concat(gezahlt).OrderByDescending(z => z.Tag).ThenByDescending(z => z.Herkunft, StringComparer.Ordinal)];
     }
 
@@ -90,9 +130,12 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var gezeigt = fassungen.FirstOrDefault(f => f.Id == fassungId) ?? fassungen.FirstOrDefault();
         var davor = gezeigt is null ? null : fassungen.FirstOrDefault(f => f.Nummer < gezeigt.Nummer && f.FestgelegtDurchId != null);
         var zeilen = await ZeilenAsync(fassungen, abbruch);
-        var vorjahr = (await BewegungenAsync(sicht, jahr - 1, abbruch)).GroupBy(b => sicht.Schluessel(b.Einnahme, b.KategorieId, b.Quelle, b.EinheitId)).ToDictionary(g => g.Key, g => Math.Abs(g.Sum(b => b.BetragCent)));
         var alt = davor is null ? [] : (await PostenAsync(sicht, davor.Id, abbruch)).ToDictionary(sicht.Schluessel);
         var neu = gezeigt is null ? [] : await PostenAsync(sicht, gezeigt.Id, abbruch);
+        var folgen = await FolgenAsync(jahr, abbruch);
+        var geplant = neu.Select(sicht.Schluessel).Concat(alt.Keys).ToHashSet();
+        var vorjahr = (await BewegungenAsync(sicht, jahr - 1, abbruch)).GroupBy(b => sicht.Schluessel(b.Einnahme, b.KategorieId, b.Quelle, b.EinheitId, folgen.Folge(b.VeranstaltungId)) is var s && geplant.Contains(s) ? s : s with { VeranstaltungId = null })
+            .ToDictionary(g => g.Key, g => Math.Abs(g.Sum(b => b.BetragCent)));
         var entwurf = gezeigt is { FestgelegtDurchId: null };
         var alle = sicht.Alles ? Freigabe.Ja : Freigabe.Nein("NICHT_FUER_VEREIN", "Den Plan des ganzen Vereins legen Kasse, Vorstand und Geschäftsführung an und fest.", WerFestlegt);
         var nurEntwurf = entwurf ? Freigabe.Ja : Freigabe.Nein("KEIN_ENTWURF", "Eine festgelegte Fassung ändert sich nicht mehr. Für Änderungen gibt es den Nachtrag.");
@@ -100,7 +143,7 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         {
             var s = sicht.Schluessel(p);
             return new(p.Id, s, sicht.Kategoriename(p.BuchungskategorieId, p.Quelle), sicht.Sphaere(p.BuchungskategorieId, p.Quelle)!.Value, sicht.Einheiten.Name(p.EinheitId), Math.Abs(p.BetragCent), p.Text,
-                vorjahr.GetValueOrDefault(s), bisher, aenderbar);
+                vorjahr.GetValueOrDefault(s), bisher, aenderbar, sicht.Veranstaltungsname(p.VeranstaltungId));
         }
 
         var schluessel = neu.Select(sicht.Schluessel).ToHashSet();
@@ -111,7 +154,7 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
             Freigabe.Alle(alle, nurEntwurf), Freigabe.Alle(nurEntwurf, Offen(jahr)), sicht.NurAbteilungen);
 
         static List<Jahresposten> Sortiert(IEnumerable<Jahresposten> z) =>
-            [.. z.OrderBy(p => p.Posten.Seite).ThenBy(p => p.Posten.EinheitId is not null).ThenBy(p => p.Abteilung, Woerter).ThenBy(p => p.Kategorie, Woerter)];
+            [.. z.OrderBy(p => p.Posten.Seite).ThenBy(p => p.Posten.EinheitId is not null).ThenBy(p => p.Abteilung, Woerter).ThenBy(p => p.Kategorie, Woerter).ThenBy(p => p.Veranstaltung, Woerter)];
     }
 
     /// <summary>Kategorien und Abteilungen, für die diese Person plant und vormerkt.</summary>
@@ -119,7 +162,8 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         var sicht = await SichtAsync(jahr, abbruch);
         return new([.. sicht.Kategorien.Values.Where(k => !k.Beendet).OrderBy(k => k.Sphaere).ThenBy(k => k.Name, Woerter).Select(k => new Kategoriezeile(k.Id, k.Name, k.Sphaere, false, k.FuerSpenden))],
-            [.. sicht.Einheiten.Planbare.Where(sicht.Sieht).Select(e => new Kostenstelle(e, sicht.Einheiten.Name(e))).OrderBy(e => e.Name, Woerter)], sicht.Alles);
+            [.. sicht.Einheiten.Planbare.Where(sicht.Sieht).Select(e => new Kostenstelle(e, sicht.Einheiten.Name(e))).OrderBy(e => e.Name, Woerter)], sicht.Alles,
+            [.. (await Veranstaltungsbezug.WaehlbareAsync(db, new(jahr - 1, 10, 1), new(jahr + 1, 6, 30), abbruch)).Where(v => sicht.Plant(v)).OrderBy(v => v.Datum.Year != jahr)]);
     }
 
     /// <summary>Geltende Beschlüsse der letzten zwei Jahre, mit denen sich eine Fassung festlegen lässt.</summary>
@@ -144,15 +188,23 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var geltend = bisher.FirstOrDefault();
+        var folgen = await FolgenAsync(jahr, abbruch);
         var quelle = geltend ?? (vorlage == Planvorlage.PlanDesVorjahres ? (await FassungenAsync(jahr - 1, abbruch)).FirstOrDefault(f => f.FestgelegtDurchId != null)
             ?? throw new FachlicherFehler("KEIN_VORJAHRESPLAN", $"Für {jahr - 1} ist kein Plan festgelegt.") : null);
         IEnumerable<Planposten> posten = quelle is not null
-            ? (await PostenAsync(sicht, quelle.Id, abbruch)).Select(p => new Planposten { BuchungskategorieId = p.BuchungskategorieId, Quelle = p.Quelle, EinheitId = p.EinheitId, BetragCent = p.BetragCent, Text = geltend is null ? null : p.Text })
+            ? (await PostenAsync(sicht, quelle.Id, abbruch)).Select(p => new Planposten { BuchungskategorieId = p.BuchungskategorieId, Quelle = p.Quelle, EinheitId = p.EinheitId, VeranstaltungId = p.VeranstaltungId, BetragCent = p.BetragCent, Text = geltend is null ? null : p.Text })
             : vorlage == Planvorlage.ZahlenDesVorjahres
-                ? (await BewegungenAsync(sicht, jahr - 1, abbruch)).GroupBy(b => sicht.Schluessel(b.Einnahme, b.KategorieId, b.Quelle, b.EinheitId))
-                    .Select(g => new Planposten { BuchungskategorieId = g.Key.KategorieId, Quelle = g.Key.Quelle, EinheitId = g.Key.EinheitId, BetragCent = (long)Math.Round(g.Sum(b => b.BetragCent) / 100m, MidpointRounding.AwayFromZero) * 100 })
+                ? (await BewegungenAsync(sicht, jahr - 1, abbruch)).GroupBy(b => sicht.Schluessel(b.Einnahme, b.KategorieId, b.Quelle, b.EinheitId, folgen.Folge(b.VeranstaltungId)))
+                    .Select(g => new Planposten { BuchungskategorieId = g.Key.KategorieId, Quelle = g.Key.Quelle, EinheitId = g.Key.EinheitId, VeranstaltungId = g.Key.VeranstaltungId, BetragCent = (long)Math.Round(g.Sum(b => b.BetragCent) / 100m, MidpointRounding.AwayFromZero) * 100 })
                     .Where(p => p.BetragCent != 0 && (p.BetragCent > 0 || p.Quelle is null))
                 : [];
+        if (geltend is null && quelle is not null)
+        {
+            // Das Sommerfest des Vorjahres wird zu dem dieses Jahres; gibt es noch keins, zählt der Betrag allgemein.
+            posten = posten.GroupBy(p => sicht.Schluessel(p) with { VeranstaltungId = folgen.Folge(p.VeranstaltungId) })
+                .Select(g => new Planposten { BuchungskategorieId = g.Key.KategorieId, Quelle = g.Key.Quelle, EinheitId = g.Key.EinheitId, VeranstaltungId = g.Key.VeranstaltungId, BetragCent = g.Sum(p => p.BetragCent) });
+        }
+
         if (geltend is null)
         {
             // Aus dem Vorjahr nur, was es noch gibt; ein Nachtrag übernimmt den Plan unverändert.
@@ -189,9 +241,9 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var bisher = (await PostenAsync(sicht, fassung.Id, abbruch)).FirstOrDefault(p => sicht.Schluessel(p) == posten);
-        ZuordnungPruefen(sicht, posten.KategorieId, posten.EinheitId, bisher is not null);
+        ZuordnungPruefen(sicht, posten.KategorieId, posten.EinheitId, posten.VeranstaltungId, bisher is not null);
         var vorgang = db.NeuerVorgang("Posten im Jahresplan gesetzt", ausfuehrung, zeit);
-        var p = bisher is null ? new() { PlanfassungId = fassung.Id, BuchungskategorieId = posten.KategorieId, Quelle = posten.Quelle, EinheitId = posten.EinheitId } : await db.Q<Planposten>().SingleAsync(x => x.Id == bisher.Id, abbruch);
+        var p = bisher is null ? new() { PlanfassungId = fassung.Id, BuchungskategorieId = posten.KategorieId, Quelle = posten.Quelle, EinheitId = posten.EinheitId, VeranstaltungId = posten.VeranstaltungId } : await db.Q<Planposten>().SingleAsync(x => x.Id == bisher.Id, abbruch);
         (p.BetragCent, p.Text) = (posten.Seite == Geldseite.Einnahme ? betragCent : -betragCent, Kurz(text, 200));
         if (bisher is null)
         {
@@ -204,7 +256,7 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         await FertigAsync(transaktion, abbruch);
-        return NaechsteSchritte.Mit($"{sicht.Kategoriename(p.BuchungskategorieId, p.Quelle)}, {sicht.Einheiten.Name(p.EinheitId)}: {Geld.Text(betragCent)} sind geplant.");
+        return NaechsteSchritte.Mit($"{sicht.Kategoriename(p.BuchungskategorieId, p.Quelle)}, {sicht.Einheiten.Name(p.EinheitId)}{(sicht.Veranstaltungsname(p.VeranstaltungId) is { } v ? $", {v}" : "")}: {Geld.Text(betragCent)} sind geplant.");
     }
 
     public async Task<NaechsteSchritte> PostenStreichenAsync(Guid postenId, CancellationToken abbruch = default)
@@ -262,9 +314,9 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var name = Kurz(angabe.Bezeichnung, 200) ?? throw new FachlicherFehler("ANGABE_FEHLT", "Bitte kurz angeben, wofür.");
         Offen(angabe.Faellig.Year).Sicherstellen();
         var v = id is { } vorhanden ? await OffeneVormerkungAsync(sicht, vorhanden, abbruch) : new();
-        ZuordnungPruefen(sicht, angabe.KategorieId, angabe.EinheitId, id is not null && v.BuchungskategorieId == angabe.KategorieId && v.EinheitId == angabe.EinheitId);
+        ZuordnungPruefen(sicht, angabe.KategorieId, angabe.EinheitId, angabe.VeranstaltungId, id is not null && v.BuchungskategorieId == angabe.KategorieId && v.EinheitId == angabe.EinheitId && v.VeranstaltungId == angabe.VeranstaltungId);
         (v.Bezeichnung, v.BetragCent, v.Faellig) = (name, angabe.Seite == Geldseite.Einnahme ? angabe.BetragCent : -angabe.BetragCent, angabe.Faellig);
-        (v.BuchungskategorieId, v.EinheitId) = (angabe.KategorieId, angabe.EinheitId);
+        (v.BuchungskategorieId, v.EinheitId, v.VeranstaltungId) = (angabe.KategorieId, angabe.EinheitId, angabe.VeranstaltungId);
         var vorgang = db.NeuerVorgang(id is null ? "Betrag vorgemerkt" : "Vormerkung geändert", ausfuehrung, zeit);
         if (id is null)
         {
@@ -340,19 +392,19 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var (von, bis) = (new DateOnly(jahr, 1, 1), new DateOnly(jahr + 1, 1, 1));
         var ab = jahr < Heute.Year ? bis : jahr == Heute.Year ? DateOnly.MinValue : von;   // Überfälliges steht noch aus und belastet deshalb das laufende Jahr
         var ergebnis = (await OffeneVormerkungen().AsNoTracking().Where(v => v.Faellig >= ab && v.Faellig < bis).ToListAsync(abbruch)).Where(v => sicht.Sieht(v.EinheitId))
-            .Select(v => (sicht.Fakt(Geldart.Vorgemerkt, v.BetragCent > 0, v.BetragCent, v.BuchungskategorieId, null, v.EinheitId),
-                new Bewegungszeile(v.Id, v.Faellig, v.BetragCent, sicht.Kategoriename(v.BuchungskategorieId, null), sicht.Einheiten.Name(v.EinheitId), v.Bezeichnung, "Vormerkung", null,
-                    new(v.Bezeichnung, v.BetragCent > 0 ? Geldseite.Einnahme : Geldseite.Ausgabe, Math.Abs(v.BetragCent), v.Faellig, v.BuchungskategorieId, v.EinheitId)))).ToList();
+            .Select(v => (sicht.Fakt(Geldart.Vorgemerkt, v.BetragCent > 0, v.BetragCent, v.BuchungskategorieId, null, v.EinheitId, v.VeranstaltungId),
+                new Bewegungszeile(v.Id, v.Faellig, v.BetragCent, sicht.Kategoriename(v.BuchungskategorieId, null), sicht.Einheiten.Name(v.EinheitId), v.Bezeichnung, "Vormerkung", null, sicht.Veranstaltungsname(v.VeranstaltungId),
+                    new(v.Bezeichnung, v.BetragCent > 0 ? Geldseite.Einnahme : Geldseite.Ausgabe, Math.Abs(v.BetragCent), v.Faellig, v.BuchungskategorieId, v.EinheitId, v.VeranstaltungId)))).ToList();
         foreach (var quelle in quellen)
         {
             foreach (var o in await quelle.OffeneBetraegeAsync(von, bis, abbruch))
             {
                 Guid? Wert(string merkmal) => Guid.TryParse(o.Merkmale.GetValueOrDefault(merkmal), out var g) ? g : null;
-                var (kategorie, einheit, cent) = (Wert(Kategorie), sicht.Einheiten.Abteilung(Wert(Abteilung)), o.Seite == Geldseite.Einnahme ? o.BetragCent : -o.BetragCent);
+                var (kategorie, einheit, veranstaltung, cent) = (Wert(Kategorie), sicht.Einheiten.Abteilung(Wert(Abteilung)), Wert(Veranstaltung), o.Seite == Geldseite.Einnahme ? o.BetragCent : -o.BetragCent);
                 if (sicht.Sieht(einheit))
                 {
-                    ergebnis.Add((sicht.Fakt(Geldart.Vorgemerkt, cent > 0, cent, kategorie, null, einheit),
-                        new(null, o.Tag, cent, sicht.Kategoriename(kategorie, null), sicht.Einheiten.Name(einheit), o.Text, o.Herkunft, o.Adresse, null)));
+                    ergebnis.Add((sicht.Fakt(Geldart.Vorgemerkt, cent > 0, cent, kategorie, null, einheit, veranstaltung),
+                        new(null, o.Tag, cent, sicht.Kategoriename(kategorie, null), sicht.Einheiten.Name(einheit), o.Text, o.Herkunft, o.Adresse, sicht.Veranstaltungsname(veranstaltung), null)));
                 }
             }
         }
@@ -383,10 +435,18 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     private async Task<List<Planposten>> PostenAsync(Sicht sicht, Guid fassungId, CancellationToken abbruch) =>
         (await db.Q<Planposten>().AsNoTracking().Where(p => p.PlanfassungId == fassungId && p.BeendetDurchId == null).ToListAsync(abbruch)).Where(p => sicht.Sieht(p.EinheitId)).ToList();
 
+    /// <summary>Veranstaltungen des Jahres, die aus einer früheren dupliziert wurden, nach dieser.</summary>
+    private async Task<Folgeveranstaltungen> FolgenAsync(int jahr, CancellationToken abbruch) =>
+        new((await db.Q<Veranstaltung>().Where(v => v.VorbildveranstaltungId != null && v.BeendetDurchId == null && v.Datum.Year == jahr).OrderBy(v => v.Datum).ThenBy(v => v.Id)
+            .Select(v => new { Vorbild = v.VorbildveranstaltungId!.Value, v.Id }).ToListAsync(abbruch)).GroupBy(v => v.Vorbild).ToDictionary(g => g.Key, g => g.First().Id));
+
     // ---- Rechte und Prüfungen ----
 
     /// <summary>Was die Person sieht und plant; wirft, wenn es nichts ist.</summary>
-    private async Task<Sicht> SichtAsync(int jahr, CancellationToken abbruch)
+    private async Task<Sicht> SichtAsync(int jahr, CancellationToken abbruch) => await SichtOderNullAsync(jahr, abbruch)
+        ?? throw new FachlicherFehler("KEINE_PLANUNG", "Das Finanzcockpit sehen Kasse, Vorstand und Geschäftsführung, die Abteilungsleitung für ihre Abteilung.", "Kassenwart/in, Vorstand, Abteilungsleitung");
+
+    private async Task<Sicht?> SichtOderNullAsync(int jahr, CancellationToken abbruch)
     {
         if (jahr is < 2000 or > 2200)
         {
@@ -398,9 +458,9 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var ich = ausfuehrung.PersonId;
         var geleitet = alles ? [] : (await db.Gueltig<Funktion>(Heute).Where(f => f.PersonId == ich && f.Rolle == Rolle.Abteilungsleitung).Select(f => f.EinheitId).ToListAsync(abbruch))
             .Where(e => einheiten.Abteilung(e) == e).ToHashSet();
-        return !alles && geleitet.Count == 0
-            ? throw new FachlicherFehler("KEINE_PLANUNG", "Das Finanzcockpit sehen Kasse, Vorstand und Geschäftsführung, die Abteilungsleitung für ihre Abteilung.", "Kassenwart/in, Vorstand, Abteilungsleitung")
-            : new(alles, geleitet, einheiten, await db.Q<Buchungskategorie>().AsNoTracking().ToDictionaryAsync(k => k.Id, abbruch));
+        return !alles && geleitet.Count == 0 ? null
+            : new(alles, geleitet, einheiten, await db.Q<Buchungskategorie>().AsNoTracking().ToDictionaryAsync(k => k.Id, abbruch),
+                (await Veranstaltungsbezug.LadenAsync(db, db.Q<Veranstaltung>(), abbruch)).ToDictionary(v => v.Id));
     }
 
     private async Task<Sicht> NurAllesAsync(int jahr, CancellationToken abbruch) => await SichtAsync(jahr, abbruch) is { Alles: true } sicht ? sicht
@@ -425,7 +485,7 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
     }
 
-    private static void ZuordnungPruefen(Sicht sicht, Guid? kategorie, Guid? einheit, bool unveraendert)
+    private static void ZuordnungPruefen(Sicht sicht, Guid? kategorie, Guid? einheit, Guid? veranstaltung, bool unveraendert)
     {
         Zustaendig(sicht, einheit);
         if (!unveraendert && kategorie is { } k && (!sicht.Kategorien.TryGetValue(k, out var gefunden) || gefunden.Beendet))
@@ -436,6 +496,11 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         if (!unveraendert && einheit is { } e && !sicht.Einheiten.Planbare.Contains(e))
         {
             throw new FachlicherFehler("KOSTENSTELLE_UNBEKANNT", "Geplant wird für Abteilungen, nicht für einzelne Gruppen. Diese Abteilung gibt es in dem Jahr nicht.");
+        }
+
+        if (!unveraendert && veranstaltung is { } v && !(sicht.Veranstaltungen.TryGetValue(v, out var wahl) && sicht.Plant(wahl)))
+        {
+            throw new FachlicherFehler("VERANSTALTUNG_UNBEKANNT", "Diese Veranstaltung gibt es nicht, oder sie gehört zu einer anderen Abteilung.");
         }
     }
 
@@ -468,10 +533,21 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
     }
 
+    /// <param name="Nach">Vorbild und die daraus duplizierte Veranstaltung.</param>
+    private sealed record Folgeveranstaltungen(IReadOnlyDictionary<Guid, Guid> Nach)
+    {
+        public Guid? Folge(Guid? vorjahr) => vorjahr is { } v && Nach.TryGetValue(v, out var neu) ? neu : null;
+    }
+
     /// <summary>Was eine Person sieht, mit den Namen dazu.</summary>
     /// <param name="Alles">Ganzer Verein; sonst nur <paramref name="Geleitet"/>.</param>
-    private sealed record Sicht(bool Alles, IReadOnlySet<Guid> Geleitet, Kostenstellenbaum Einheiten, IReadOnlyDictionary<Guid, Buchungskategorie> Kategorien)
+    private sealed record Sicht(bool Alles, IReadOnlySet<Guid> Geleitet, Kostenstellenbaum Einheiten, IReadOnlyDictionary<Guid, Buchungskategorie> Kategorien, IReadOnlyDictionary<Guid, Veranstaltungswahl> Veranstaltungen)
     {
+        /// <summary>Eine Abteilungsleitung plant für Veranstaltungen ihrer Abteilung und des ganzen Vereins.</summary>
+        public bool Plant(Veranstaltungswahl v) => Einheiten.Abteilung(v.EinheitId) is not { } a || Sieht(a);
+
+        public string? Veranstaltungsname(Guid? id) => id is { } v ? Veranstaltungen[v].Text : null;
+
         public string? NurAbteilungen => Alles ? null : string.Join(", ", Geleitet.Select(e => Einheiten.Name(e)).Order(Woerter));
 
         /// <param name="abteilung">Abteilung direkt unter dem Verein; leer = ganzer Verein.</param>
@@ -485,14 +561,16 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
         public string Kategoriename(string schluessel) => Guid.TryParse(schluessel, out var k) ? Kategoriename(k, null) : Enum.TryParse<Zahlungsquelle>(schluessel, out var q) ? Kategoriename(null, q) : Kategoriename(null, null);
 
-        public Postenschluessel Schluessel(bool einnahme, Guid? kategorie, Zahlungsquelle? quelle, Guid? einheit) => new(einnahme ? Geldseite.Einnahme : Geldseite.Ausgabe, kategorie, quelle, Einheiten.Abteilung(einheit));
+        public Postenschluessel Schluessel(bool einnahme, Guid? kategorie, Zahlungsquelle? quelle, Guid? einheit, Guid? veranstaltung) =>
+            new(einnahme ? Geldseite.Einnahme : Geldseite.Ausgabe, kategorie, quelle, Einheiten.Abteilung(einheit), veranstaltung);
 
-        public Postenschluessel Schluessel(Planposten p) => new(p.BetragCent > 0 ? Geldseite.Einnahme : Geldseite.Ausgabe, p.BuchungskategorieId, p.Quelle, p.EinheitId);
+        public Postenschluessel Schluessel(Planposten p) => new(p.BetragCent > 0 ? Geldseite.Einnahme : Geldseite.Ausgabe, p.BuchungskategorieId, p.Quelle, p.EinheitId, p.VeranstaltungId);
 
-        public Geldfakt Fakt(Geldart art, bool einnahme, long cent, Guid? kategorie, Zahlungsquelle? quelle, Guid? einheit) =>
+        public Geldfakt Fakt(Geldart art, bool einnahme, long cent, Guid? kategorie, Zahlungsquelle? quelle, Guid? einheit, Guid? veranstaltung) =>
             new(art, einnahme ? Geldseite.Einnahme : Geldseite.Ausgabe, einnahme ? cent : -cent, new Dictionary<string, string>
             {
                 [Abteilung] = Einheiten.Abteilung(einheit)?.ToString() ?? "", [Kategorie] = kategorie?.ToString() ?? quelle?.ToString() ?? "", [Bereich] = Sphaere(kategorie, quelle)?.ToString() ?? "",
+                [Veranstaltung] = veranstaltung?.ToString() ?? "",
             });
     }
 }

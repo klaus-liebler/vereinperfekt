@@ -34,6 +34,7 @@
             <Spalte Titel="Text" Wert="b => b.Text" Filterbar="false" Vertraulich Breit Context="b">@b.Text@if (b.Grund is { } g) { <small>Grund: @g</small> }</Spalte>
             <Spalte Titel="Bereich" Wert="@(b => b.Sphaere is { } s ? Anzeige.Text(s) : null)" Breit />
             <Spalte Titel="Abteilung" Wert="b => b.Kostenstelle" Breit />
+            @if (liste.Any(b => b.Veranstaltung is not null)) { <Spalte Titel="Veranstaltung" Wert="b => b.Veranstaltung" Breit /> }
             <Spalte Titel="Konto oder Kasse" Kennung="ort" Wert="b => b.Ort" Breit />
             <Spalte Titel="Beleg" Wert="b => Beleg(b)" Filterbar Context="b">@if (Beleg(b) == "fehlt") { <span class="status offen">fehlt</span> } else { @Beleg(b) }</Spalte>
             <Spalte Titel="Stand" Wert="@(b => b.Storniert ? "storniert" : b.StornoZu is not null ? "Storno" : "gebucht")" Context="b">@if (b.Storniert) { <span class="status offen">storniert</span> } else if (b.StornoZu is { } s) { <span class="status offen">Storno zu B@(s)</span> } else { <text>gebucht</text> }</Spalte>

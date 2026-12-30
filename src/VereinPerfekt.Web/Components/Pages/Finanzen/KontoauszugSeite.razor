@@ -58,7 +58,7 @@
         else if (d.Art == Umsatzdialog.Buchen)
         {
             <form class="formular" @onsubmit="() => BuchenAsync(u)" @onsubmit:preventDefault>
-                <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" @bind-Wert="kontierung" />
+                <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Veranstaltungen="veranstaltungen" @bind-Wert="kontierung" />
                 <label>Euro (leer = alles Offene, @Geld.Text(Math.Abs(u.RestCent))) <input type="number" step="0.01" min="0.01" @bind="teil" /></label>
                 <button type="submit" class="knopf" disabled="@laeuft">Als @(u.RestCent > 0 ? "Einnahme" : "Ausgabe") buchen</button>
             </form>
@@ -77,6 +77,7 @@
 
     private IReadOnlyList<Kategoriezeile> kategorien = [];
     private IReadOnlyList<Kostenstelle> kostenstellen = [];
+    private IReadOnlyList<Veranstaltungswahl> veranstaltungen = [];
     private IReadOnlyList<Kassenzeile> kassen = [];
     private IReadOnlyList<Umsatzzeile> sichere = [];
     private Kontoansicht? ansicht;
@@ -93,7 +94,7 @@
             <Dialogfenster Knopf="Buchen" Titel="@($"{t.Anzahl} {(t.Anzahl == 1 ? "Umsatz" : "Umsätze")} buchen")" BeimOeffnen="() => kontierung = null">
                 <form class="formular" @onsubmit="@(() => kontierung is { } k ? SammelnAsync(t, id => Buchhaltung.UmsatzBuchenAsync(id, k, null), n => $"{n} {(n == 1 ? "Umsatz" : "Umsätze")} gebucht.") : Task.CompletedTask)" @onsubmit:preventDefault>
                     <p>Jeweils alles Offene in dieselbe Kategorie.</p>
-                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" @bind-Wert="kontierung" />
+                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Veranstaltungen="veranstaltungen" @bind-Wert="kontierung" />
                     <button type="submit" class="knopf">Buchen</button>
                 </form>
             </Dialogfenster>
@@ -132,7 +133,7 @@
         sichere = [.. ansicht.Umsaetze.Where(u => u.Vorschlag is { Sicher: true })];
         darfFuehren = (await Dienst.DarfFuehrenAsync()).Erlaubt;
         forderungen = await Zahlungen.ForderungenAsync(auchBezahlte: true);
-        (kategorien, kostenstellen, kassen) = (await Buchhaltung.KategorienAsync(), await Buchhaltung.KostenstellenAsync(), await Buchhaltung.KassenAsync());
+        (kategorien, kostenstellen, veranstaltungen, kassen) = (await Buchhaltung.KategorienAsync(), await Buchhaltung.KostenstellenAsync(), await Buchhaltung.VeranstaltungenAsync(), await Buchhaltung.KassenAsync());
     }
 
     private static string Stand(Umsatzzeile u) => u.RestCent == 0 ? "zugeordnet" : u.RestCent != u.Umsatz.BetragCent ? "Rest offen" : u.Vorschlag is { } v ? (v.Sicher ? "eindeutiger Vorschlag" : "bitte prüfen") : "offen";

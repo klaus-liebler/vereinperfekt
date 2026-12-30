@@ -7,6 +7,7 @@ using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 using CorePerfect.Auslagen;
 
@@ -36,6 +37,7 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var ich = Ich;
         var zeilen = await ZeilenAsync(db, Heute, db.Q<Auslage>().Where(a => a.PersonId == ich), abbruch);
         var ziele = await db.Gueltig<Einheitsangaben>(Heute).OrderBy(e => e.Art != Einheitsart.Verein).ThenBy(e => e.Name).Select(e => new Auslagenziel(e.EinheitId, e.Name)).ToListAsync(abbruch);
+        ziele.AddRange((await WaehlbareAsync(abbruch)).Select(v => new Auslagenziel(v.Id, v.Text)));
         var grundlage = await VerzichtgrundlageAsync(abbruch);
         return new([.. zeilen.Select(z => grundlage is null || z.VerzichtAm is not null || !Auslagenregeln.Zurueckziehbar(z.Stand) ? z : z with { Verzicht = DarfVerzichten(z, grundlage) })
             .OrderByDescending(z => z.Tag).ThenByDescending(z => z.Id)], ziele, Freigabe.Ja);
@@ -90,13 +92,16 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var ich = Ich;
         regeln.Pruefen(angabe, Heute).Sicherstellen();
         var belege = Belegpruefung.Pruefen(angabe.Belege);
+        var (einheit, veranstaltung) = (angabe.ZielId, (Guid?)null);
         if (!await db.Gueltig<Einheitsangaben>(Heute).AnyAsync(e => e.EinheitId == angabe.ZielId, abbruch))
         {
-            throw new FachlicherFehler("KOSTENSTELLE_UNBEKANNT", "Bitte auswählen, für welche Abteilung oder Gruppe das war.");
+            veranstaltung = (await WaehlbareAsync(abbruch)).FirstOrDefault(v => v.Id == angabe.ZielId)?.Id
+                ?? throw new FachlicherFehler("KOSTENSTELLE_UNBEKANNT", "Bitte auswählen, für welche Abteilung, Gruppe oder Veranstaltung das war.");
+            einheit = await db.Q<Veranstaltung>().Where(v => v.Id == veranstaltung).Select(v => v.EinheitId).SingleAsync(abbruch);
         }
 
         var vorgang = db.NeuerVorgang("Auslage eingereicht", ausfuehrung, zeit);
-        var auslage = new Auslage { PersonId = ich, EinheitId = angabe.ZielId, Tag = angabe.Tag, Zweck = angabe.Zweck.Trim(), BetragCent = angabe.BetragCent };
+        var auslage = new Auslage { PersonId = ich, EinheitId = einheit, VeranstaltungId = veranstaltung, Tag = angabe.Tag, Zweck = angabe.Zweck.Trim(), BetragCent = angabe.BetragCent };
         auslage.AngelegtVon(vorgang);
         db.Add(auslage);
         foreach (var b in belege)
@@ -109,6 +114,9 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"{Geld.Text(auslage.BetragCent)} sind eingereicht. Nach der Freigabe erstattet die Kasse; der Stand steht hier.");
     }
+
+    /// <summary>Veranstaltungen, für die gerade eingekauft oder noch abgerechnet wird. Freigeben muss die Einheit, die sie verantwortet.</summary>
+    private Task<List<Veranstaltungswahl>> WaehlbareAsync(CancellationToken abbruch) => Veranstaltungsbezug.WaehlbareAsync(db, Heute.AddMonths(-3), Heute.AddMonths(6), abbruch);
 
     public async Task<NaechsteSchritte> AuslageZurueckziehenAsync(Guid id, CancellationToken abbruch = default)
     {
@@ -203,7 +211,7 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var verein = await db.Gueltig<Einheitsangaben>(Heute).AnyAsync(e => e.EinheitId == a.EinheitId && e.Art == Einheitsart.Verein, abbruch);
-        var (buchung, schritte) = await buchhaltung.BarBuchenAsync(kasseId, Heute, -a.BetragCent, new(kategorieId, verein ? null : a.EinheitId), $"Auslage: {a.Zweck}", abbruch);
+        var (buchung, schritte) = await buchhaltung.BarBuchenAsync(kasseId, Heute, -a.BetragCent, new(kategorieId, verein ? null : a.EinheitId, a.VeranstaltungId), $"Auslage: {a.Zweck}", abbruch);
         a.BuchungId = buchung;
         a.GeaendertVon(db.NeuerVorgang("Auslage bar erstattet", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
@@ -241,7 +249,7 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
         var verein = await db.Gueltig<Einheitsangaben>(Heute).AnyAsync(e => e.EinheitId == a.EinheitId && e.Art == Einheitsart.Verein, abbruch);
         var vorgang = db.NeuerVorgang("Verzicht als Spende gebucht", ausfuehrung, zeit);
-        var (ausgabe, einnahme) = await buchhaltung.OhneGeldflussBuchenAsync(tag, a.BetragCent, a.Zweck, ausgabeKategorieId, spendenKategorieId, verein ? null : a.EinheitId, vorgang, abbruch);
+        var (ausgabe, einnahme) = await buchhaltung.OhneGeldflussBuchenAsync(tag, a.BetragCent, a.Zweck, ausgabeKategorieId, spendenKategorieId, verein ? null : a.EinheitId, a.VeranstaltungId, vorgang, abbruch);
         a.BuchungId = ausgabe;
         a.GeaendertVon(vorgang);
         var spende = new Spende { BuchungId = einnahme, SpenderPersonId = a.PersonId, AuslageId = a.Id };
@@ -309,12 +317,14 @@ public sealed class AuslagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var einheitIds = zeilen.Select(a => a.EinheitId).Distinct().ToList();
         var einheiten = (await db.Q<Einheitsangaben>().Where(e => einheitIds.Contains(e.EinheitId) && e.ErsetztDurchId == null).OrderBy(e => e.GueltigVon).Select(e => new { e.EinheitId, e.Name }).ToListAsync(abbruch))
             .GroupBy(e => e.EinheitId).ToDictionary(g => g.Key, g => g.Last().Name);
+        var veranstaltungIds = zeilen.Select(a => a.VeranstaltungId).OfType<Guid>().ToList();
+        var veranstaltungen = (await Veranstaltungsbezug.LadenAsync(db, db.Q<Veranstaltung>().Where(v => veranstaltungIds.Contains(v.Id)), abbruch)).ToDictionary(v => v.Id, v => v.Text);
         return zeilen.Select(a =>
         {
             DateOnly? gebucht = a.BuchungId is { } b && buchungen.TryGetValue(b, out var tag) ? tag : null;
             var lauf = a.AuszahlungId is { } l ? laeufe[l] : (DateOnly?)null;
             var zurueckgezogen = a.Beendet && a.BeendetDurch!.HandelndePersonId == a.PersonId;
-            return new Auslagenzeile(a.Id, a.PersonId, namen.GetValueOrDefault(a.PersonId, "?"), a.Tag, a.Zweck, a.BetragCent, einheiten.GetValueOrDefault(a.EinheitId, "?"),
+            return new Auslagenzeile(a.Id, a.PersonId, namen.GetValueOrDefault(a.PersonId, "?"), a.Tag, a.Zweck, a.BetragCent, einheiten.GetValueOrDefault(a.EinheitId, "?") + (a.VeranstaltungId is { } fest ? $", {veranstaltungen[fest]}" : ""),
                 Auslagenregeln.Stand(a.Beendet && !zurueckgezogen, zurueckgezogen, a.FreigegebenDurchId is not null, lauf is not null, gebucht is not null, a.VerzichtDurchId is not null), a.BeendetDurch?.Grund,
                 a.FreigegebenDurch?.HandelndePersonId is { } p ? namen.GetValueOrDefault(p) : null, lauf ?? gebucht, [.. belege[a.Id].Select(x => new Belegverweis(x.Id, x.Dateiname))],
                 a.VerzichtDurch is { } v ? DateOnly.FromDateTime(Vereinszeit.Lokal(v.Zeitpunkt)) : null);

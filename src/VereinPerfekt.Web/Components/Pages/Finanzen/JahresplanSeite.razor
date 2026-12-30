@@ -45,7 +45,7 @@
                 <Dialogfenster @key="neu" Knopf="Posten" Titel="Posten planen" Neu Klasse="knopf">
                     <form class="formular" @onsubmit="() => PostenAsync(e.Id)" @onsubmit:preventDefault>
                         <label>Art <select @bind="seite"><option value="@Geldseite.Ausgabe">Ausgabe</option><option value="@Geldseite.Einnahme">Einnahme</option></select></label>
-                        <Planzuordnung Auswahl="w" @bind-Kategorie="kategorie" @bind-Einheit="einheit" MitZahlungen="seite == Geldseite.Einnahme" />
+                        <Planzuordnung Auswahl="w" @bind-Kategorie="kategorie" @bind-Einheit="einheit" @bind-Veranstaltung="veranstaltung" MitZahlungen="seite == Geldseite.Einnahme" />
                         <label>Betrag im Jahr, in Euro <input type="number" min="0.01" step="0.01" required @bind="betrag" /></label>
                         <label>Erläuterung (freiwillig) <input maxlength="200" @bind="text" placeholder="z. B. 2 Sätze Trikots" /></label>
                         <button type="submit" class="knopf">Planen</button>
@@ -100,6 +100,7 @@
             <Spalten>
                 <Spalte Titel="Kategorie" Wert="z => z.Kategorie" Haupt Context="z">@z.Kategorie@if (z.Text is { } t) { <small> @t</small> }</Spalte>
                 <Spalte Titel="Abteilung" Wert="z => z.Abteilung" Filterbar />
+                @if (a.Zeilen.Any(z => z.Veranstaltung is not null)) { <Spalte Titel="Veranstaltung" Wert="z => z.Veranstaltung" Filterbar /> }
                 <Spalte Titel="Art" Wert="@(z => z.Posten.Seite == Geldseite.Einnahme ? "Einnahme" : "Ausgabe")" Filterbar Breit />
                 <Spalte Titel="Bereich" Wert="z => Anzeige.Text(z.Sphaere)" Filterbar Breit />
                 <Spalte Titel="Geplant" Wert="z => z.BetragCent / 100m" Text="z => Geld.Text(z.BetragCent)" Filterbar="false" Zahl />
@@ -111,7 +112,7 @@
                 <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="z">
                     @if (z.Aenderbar)
                     {
-                        <Aktionsmenue Beschriftung="@($"Aktionen für {z.Kategorie}, {z.Abteilung}")">
+                        <Aktionsmenue Beschriftung="@($"Aktionen für {Name(z)}")">
                             <button type="button" @onclick="() => (aendern, neuBetrag, neuText) = (z, z.BetragCent / 100m, z.Text)">Ändern</button>
                             <button type="button" @onclick="() => AusfuehrenAsync(() => Dienst.PostenStreichenAsync(z.Id))">Streichen</button>
                         </Aktionsmenue>
@@ -122,7 +123,7 @@
         @if (a.Weggefallen.Count > 0)
         {
             <Abschnitt Titel="@($"Nicht mehr geplant (gegenüber: {a.Davor})")">
-                <ul>@foreach (var z in a.Weggefallen) { <li>@z.Kategorie, @z.Abteilung: @Geld.Text(z.BetragCent) @(z.Posten.Seite == Geldseite.Einnahme ? "Einnahme" : "Ausgabe")</li> }</ul>
+                <ul>@foreach (var z in a.Weggefallen) { <li>@Name(z): @Geld.Text(z.BetragCent) @(z.Posten.Seite == Geldseite.Einnahme ? "Einnahme" : "Ausgabe")</li> }</ul>
             </Abschnitt>
         }
         @if (jahr - 1 == Dienst.Heute.Year) { <p class="fussnote">@(jahr - 1) läuft noch: „Geflossen“ zählt nur bis heute.</p> }
@@ -130,7 +131,7 @@
 }
 @if (aendern is { } u && ansicht?.Gezeigt is { } fassung)
 {
-    <Dialogfenster @key="u.Id" Titel="@($"{u.Kategorie}, {u.Abteilung}")" Offen Geschlossen="() => aendern = null">
+    <Dialogfenster @key="u.Id" Titel="@Name(u)" Offen Geschlossen="() => aendern = null">
         <form class="formular" @onsubmit="() => AusfuehrenAsync(() => Dienst.PostenSetzenAsync(fassung.Id, u.Posten, Cent(neuBetrag), neuText))" @onsubmit:preventDefault>
             <label>Betrag im Jahr, in Euro <input type="number" min="0.01" step="0.01" required @bind="neuBetrag" /></label>
             <label>Erläuterung (freiwillig) <input maxlength="200" @bind="neuText" /></label>
@@ -146,7 +147,7 @@
     private Jahresposten? aendern;
     private Planvorlage vorlage = Planvorlage.ZahlenDesVorjahres;
     private Geldseite seite = Geldseite.Ausgabe;
-    private Guid? einheit, beschluss;
+    private Guid? einheit, veranstaltung, beschluss;
     private decimal? betrag, neuBetrag;
     private string? text, neuText, kategorie;
     private int jahr, neu;
@@ -168,6 +169,8 @@
 
     private static List<Filterwert<Guid>> Fassungen(Planansicht a) => [.. a.Fassungen.Reverse().Select(f => new Filterwert<Guid>(f.Id, f.Entwurf ? $"{f.Name} (Entwurf)" : f.Gilt ? $"{f.Name} (gilt)" : f.Name))];
 
+    private static string Name(Jahresposten z) => $"{z.Kategorie}, {z.Abteilung}{(z.Veranstaltung is { } v ? $", {v}" : "")}";
+
     private static long Summe(Planansicht a, Geldseite s) => a.Zeilen.Where(z => z.Posten.Seite == s).Sum(z => z.BetragCent);
 
     private void Wechseln(int j, Guid? fassung) => Listenadresse.Setzen(Navigation, Listenadresse.Bilden("finanzen/plan", ("jahr", $"{j}"), ("fassung", fassung?.ToString())));
@@ -180,10 +183,10 @@
 
     private async Task PostenAsync(Guid fassung)
     {
-        var posten = new Postenschluessel(seite, Guid.TryParse(kategorie, out var k) ? k : null, Enum.TryParse<Zahlungsquelle>(kategorie, out var q) ? q : null, einheit);
+        var posten = new Postenschluessel(seite, Guid.TryParse(kategorie, out var k) ? k : null, Enum.TryParse<Zahlungsquelle>(kategorie, out var q) ? q : null, einheit, veranstaltung);
         if (await AusfuehrenAsync(() => Dienst.PostenSetzenAsync(fassung, posten, Cent(betrag), text)))
         {
-            (betrag, text, kategorie) = (null, null, null);
+            (betrag, text, kategorie) = (null, null, null);   // Abteilung und Veranstaltung bleiben für den nächsten Posten
             neu++;
         }
     }

@@ -17,7 +17,10 @@ public sealed class Auslagenvormerkung(Datenbank db, TimeProvider zeit) : IVorme
         var heute = Vereinszeit.Heute(zeit);
         return heute < von || heute >= bis ? []
             : [.. (await db.Q<Auslage>().Where(a => a.BeendetDurchId == null && a.FreigegebenDurchId != null && a.VerzichtDurchId == null && (a.BuchungId == null || db.Q<Buchung>().Any(s => s.StornierteBuchungId == a.BuchungId)))
-                .OrderBy(a => a.Id).Select(a => new { a.BetragCent, a.Zweck, a.EinheitId }).ToListAsync(abbruch))
-                .Select(a => new OffenerBetrag(Geldseite.Ausgabe, a.BetragCent, heute, a.Zweck, "Auslage", null, new Dictionary<string, string> { [PlanungsDienst.Abteilung] = a.EinheitId.ToString() }))];
+                .OrderBy(a => a.Id).Select(a => new { a.BetragCent, a.Zweck, a.EinheitId, a.VeranstaltungId }).ToListAsync(abbruch))
+                .Select(a => new OffenerBetrag(Geldseite.Ausgabe, a.BetragCent, heute, a.Zweck, "Auslage", null, new Dictionary<string, string>
+                {
+                    [PlanungsDienst.Abteilung] = a.EinheitId.ToString(), [PlanungsDienst.Veranstaltung] = a.VeranstaltungId?.ToString() ?? "",
+                }))];
     }
 }

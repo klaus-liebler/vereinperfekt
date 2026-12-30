@@ -1103,9 +1103,11 @@ public static partial class Demodaten
         db.AddRange(beschluss, plan);
         var kategorien = db.Set<Buchungskategorie>().Local.ToDictionary(k => k.Name, k => k.Id);
         var geplant = V(db, "Posten geplant", Zeitpunkt(tag.AddDays(-119)), bernd);
-        void Posten(string? kategorie, Guid? einheit, int euro, string? text = null) => db.Add(Neu(new Planposten
+        var fest = db.Set<Veranstaltung>().Local.Single(v => v.Name == "Sommerfest").Id;
+        var cup = db.Set<Veranstaltung>().Local.Single(v => v.Name == "Frühjahrscup E-Jugend").Id;
+        void Posten(string? kategorie, Guid? einheit, int euro, string? text = null, Guid? veranstaltung = null, Zahlungsquelle quelle = Zahlungsquelle.Mitgliedsbeitraege) => db.Add(Neu(new Planposten
         {
-            PlanfassungId = plan.Id, BuchungskategorieId = kategorie is null ? null : kategorien[kategorie], Quelle = kategorie is null ? Zahlungsquelle.Mitgliedsbeitraege : null, EinheitId = einheit, BetragCent = euro * 100, Text = text,
+            PlanfassungId = plan.Id, BuchungskategorieId = kategorie is null ? null : kategorien[kategorie], Quelle = kategorie is null ? quelle : null, EinheitId = einheit, VeranstaltungId = veranstaltung, BetragCent = euro * 100, Text = text,
         }, geplant));
 
         Posten(null, null, 2600);
@@ -1119,16 +1121,22 @@ public static partial class Demodaten
         Posten("Geräte, Instrumente und Material", tischtennis, -1700, "2 unterfahrbare Platten");
         Posten("Geräte, Instrumente und Material", fussball, -600, "Trikots E-Jugend");
         Posten("Geräte, Instrumente und Material", inklusion, -250, "Weiche Bälle, Leibchen");
+        Posten("Speisen und Getränke", null, 1400, "Kuchen, Grill, Getränke", fest);
+        Posten("Wareneinkauf", null, -550, "Grillgut und Getränke", fest);
+        Posten("Veranstaltungskosten", null, -350, "Tontechnik und Geschirrmobil", fest);
+        Posten(null, fussball, 210, "6 Gastmannschaften", cup, Zahlungsquelle.Startgelder);
+        Posten("Veranstaltungskosten", fussball, -120, "Medaillen und Obst", cup);
 
         var jahresende = new DateOnly(tag.Year, 12, 31);
-        void Vormerken(string bezeichnung, string kategorie, Guid einheit, int euro, int inTagen) => db.Add(Neu(new Vormerkung
+        void Vormerken(string bezeichnung, string kategorie, Guid? einheit, int euro, int inTagen, Guid? veranstaltung = null) => db.Add(Neu(new Vormerkung
         {
-            Bezeichnung = bezeichnung, BuchungskategorieId = kategorien[kategorie], EinheitId = einheit, BetragCent = euro * 100, Faellig = tag.AddDays(inTagen) < jahresende ? tag.AddDays(inTagen) : jahresende,
+            Bezeichnung = bezeichnung, BuchungskategorieId = kategorien[kategorie], EinheitId = einheit, VeranstaltungId = veranstaltung, BetragCent = euro * 100, Faellig = tag.AddDays(inTagen) < jahresende ? tag.AddDays(inTagen) : jahresende,
         }, V(db, "Betrag vorgemerkt", Zeitpunkt(tag.AddDays(-5)), bernd)));
 
         Vormerken("Zwei Tischtennisplatten bestellt", "Geräte, Instrumente und Material", tischtennis, -1780, 14);
         Vormerken("Zuschuss für die Rampe bewilligt", "Zuschüsse", inklusion, 5000, 30);
         Vormerken("Trikots E-Jugend bestellt", "Geräte, Instrumente und Material", fussball, -480, 21);
+        Vormerken("Geschirrmobil und Tontechnik reserviert", "Veranstaltungskosten", null, -290, 36, fest);
     }
 
     /// <summary>Kleines graues Bild als Beleg der Demodaten.</summary>

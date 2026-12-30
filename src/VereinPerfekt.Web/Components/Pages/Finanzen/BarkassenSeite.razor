@@ -47,7 +47,7 @@
                     <label>Euro <input type="number" step="0.01" min="0.01" max="100000" required @bind="euro" /></label>
                     <label>Tag <input type="date" max="@Dienst.Heute.ToString("yyyy-MM-dd")" required @bind="tag" /></label>
                     <label>Wofür <input maxlength="200" required @bind="text" /></label>
-                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" @bind-Wert="wohin" />
+                    <KontierungWahl Kategorien="kategorien" Kostenstellen="kostenstellen" Veranstaltungen="veranstaltungen" @bind-Wert="wohin" />
                     <button type="submit" class="knopf">Buchen</button>
                 </form>
                 <p class="fussnote">Geld zwischen Konto und Kasse buchen Sie beim <a href="finanzen/auszug">Kontoauszug</a>.</p>
@@ -96,6 +96,7 @@
     private IReadOnlyList<Kassenzeile>? kassen;
     private IReadOnlyList<Kategoriezeile> kategorien = [];
     private IReadOnlyList<Kostenstelle> kostenstellen = [];
+    private IReadOnlyList<Veranstaltungswahl> veranstaltungen = [];
     private IReadOnlyList<Kassenbuchzeile> buch = [];
     private IReadOnlyList<(int Stelle, Sturzzeile Zeile)> stuerze = [];   // zweimal am Tag dasselbe gezählt ist trotzdem zweierlei
     private Kassenansicht? ansicht;
@@ -119,7 +120,7 @@
 
         ansicht = gewaehlt == Guid.Empty ? null : await Dienst.KasseAsync(gewaehlt);
         (buch, stuerze) = ([.. ansicht?.Buch.Reverse() ?? []], [.. ansicht?.Stuerze.Select((s, i) => (i, s)) ?? []]);
-        (kategorien, kostenstellen) = (await Dienst.KategorienAsync(), await Dienst.KostenstellenAsync());
+        (kategorien, kostenstellen, veranstaltungen) = (await Dienst.KategorienAsync(), await Dienst.KostenstellenAsync(), await Dienst.VeranstaltungenAsync());
     }
 
     private async Task AnlegenAsync()

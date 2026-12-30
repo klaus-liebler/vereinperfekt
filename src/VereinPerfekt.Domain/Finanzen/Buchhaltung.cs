@@ -62,6 +62,9 @@ public class Buchung : Ereignissatz
     /// <summary>Kostenstelle: Abteilung oder Gruppe; leer = ganzer Verein.</summary>
     public Guid? EinheitId { get; set; }
 
+    /// <summary>Veranstaltung, zu der das Geld gehört (FA-321); leer = keine bestimmte.</summary>
+    public Guid? VeranstaltungId { get; set; }
+
     public Guid? KontoumsatzId { get; set; }
 
     public Guid? BarkasseId { get; set; }

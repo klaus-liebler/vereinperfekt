@@ -41,7 +41,7 @@ public class Planfassung : BeendbarerArbeitsdatensatz
 }
 
 /// <summary>
-/// Geplanter Betrag eines Jahres je Kategorie und Kostenstelle: positiv = Einnahme, negativ = Ausgabe. Genau eins von Kategorie und Quelle ist gesetzt
+/// Geplanter Betrag eines Jahres je Kategorie, Kostenstelle und Veranstaltung: positiv = Einnahme, negativ = Ausgabe. Genau eins von Kategorie und Quelle ist gesetzt
 /// (Prüfbedingung). Beendet = aus dem Entwurf gestrichen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
@@ -55,6 +55,9 @@ public class Planposten : BeendbarerArbeitsdatensatz
 
     /// <summary>Abteilung direkt unter dem Verein; leer = ganzer Verein. Was in ihren Gruppen gebucht wird, zählt dazu.</summary>
     public Guid? EinheitId { get; set; }
+
+    /// <summary>Veranstaltung, zu der das Geld gehört (FA-321); leer = keine bestimmte.</summary>
+    public Guid? VeranstaltungId { get; set; }
 
     public long BetragCent { get; set; }
 
@@ -79,6 +82,9 @@ public class Vormerkung : BeendbarerArbeitsdatensatz
     public Guid BuchungskategorieId { get; set; }
 
     public Guid? EinheitId { get; set; }
+
+    /// <summary>Veranstaltung, zu der das Geld gehört (FA-321); leer = keine bestimmte.</summary>
+    public Guid? VeranstaltungId { get; set; }
 
     public Guid? BuchungId { get; set; }
 }

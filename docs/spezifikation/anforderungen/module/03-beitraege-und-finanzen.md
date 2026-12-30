@@ -30,7 +30,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-302 | SEPA-Lastschrift (pain.008) mit Mandatsverwaltung, Pre-Notification-Frist, Erst-/Folgelastschrift; Überweisung mit GiroCode | Muss | 1 |
 | FA-303 | ⏳ Buchhaltung als Einnahmen-Überschuss-Rechnung mit den vier Sphären (ideeller Bereich, Vermögensverwaltung, Zweckbetrieb, wirtschaftlicher Geschäftsbetrieb), Kostenstellen je Abteilung, GoBD-konform (unveränderlich, Storno statt Löschen) | Muss | 1 |
 | FA-304 | Freibetragsüberwachung Übungsleiter- und Ehrenamtspauschale je Person und Jahr (Beträge als Regel ⚑) | Muss | 2 |
-| FA-305 | Budget je Abteilung und Kategorie mit Ist-Vergleich ✅ (22.12.2026; Budget je Veranstaltung folgt): Geplantes, Geflossenes, Vorgemerktes, Rest und Voraussicht, filterbar; Abteilungsleitung sieht nur ihre Kostenstelle | Soll | 2 |
+| FA-305 | Budget je Abteilung und Kategorie mit Ist-Vergleich ✅ (22.12.2026; je Veranstaltung siehe FA-321): Geplantes, Geflossenes, Vorgemerktes, Rest und Voraussicht, filterbar; Abteilungsleitung sieht nur ihre Kostenstelle | Soll | 2 |
 | FA-306 | DATEV-Export und Jahresabschluss-Bericht für die Versammlung | Soll | 2 |
 | FA-307 | Wirtschaftlicher Geschäftsbetrieb: Umsatzgrenze überwachen, Hinweis an Vorstand (Grenzen als Regel ⚑) | Soll | 2 |
 | FA-308 | ⏳ Kassenbuch je Barkasse: fortlaufend nummeriert, unveränderlich (Storno statt Löschen), Bestand nie negativ, Kassensturz mit Stückelung, Übergabe zwischen Kassenführenden mit Gegenzeichnung, Übernahme in die Buchhaltung mit Sphäre und Kostenstelle (GoBD ⚑) | Muss | 1 |
@@ -46,6 +46,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-318 | **Kategorien und Barkassen umbenennen** (22.12.2026) ✅: Die Kasse benennt Buchungskategorien (im Aktionsmenü der Zeile) und Barkassen (oben auf der Kassenseite) um. Der Name bleibt im Bereich bzw. unter den offenen Kassen eindeutig, gilt auch für alte Buchungen; der alte Name steht im Vorgang. Die Sphäre einer Kategorie ändert sich nie | Muss | 1 |
 | FA-319 | **Jahresplan in Fassungen** (Klaus, 22.12.2026) ✅: Entwurf, festgelegter Plan und Nachträge je Kalenderjahr. Eine festgelegte Fassung ändert sich nie und nennt ihren Beschluss; der Nachtrag zeigt, was gegenüber der letzten Fassung neu, geändert oder weggefallen ist | Soll | 2 |
 | FA-320 | **Vormerkungen** (22.12.2026) ✅: zugesagtes, noch nicht geflossenes Geld mit Betrag, Tag, Kategorie und Abteilung. Sie endet mit der Buchung oder wenn der Betrag entfällt. Freigegebene, noch nicht gebuchte Auslagen (FA-309) zählen von selbst dazu | Soll | 2 |
+| FA-321 | **Budget je Veranstaltung** (30.12.2026) ✅: Posten im Jahresplan, Vormerkungen, Buchungen und Auslagen nennen auf Wunsch die Veranstaltung. Das Finanzcockpit filtert und fasst danach zusammen, die Seite der Veranstaltung zeigt Einnahmen und Ausgaben gegen den Plan. Eintritt und Startgeld gehören von selbst dazu | Soll | 2 |
 
 ## Regeln zum Beitrag je Termin (UC-311, FA-311, umgesetzt 23.12.2026)
 
@@ -73,6 +74,13 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 - **Voraussicht:** Je Posten das Geplante oder, wenn mehr geflossen und vorgemerkt ist, dieses. In vergangenen Jahren zählt nur das Geflossene.
 - **Bewegungen** (`/finanzen/bewegungen`): Buchungen einzeln, Zahlungen auf Rechnungen je Monat zusammengefasst und ohne Namen. Zur einzelnen Buchung springt nur, wer Buchungen sehen darf.
 - **Vormerkungen** überfälliger Tage zählen weiter im laufenden Jahr. Wird die zugeordnete Buchung storniert, ist die Vormerkung wieder offen.
+- **Veranstaltung** (FA-321): eine freiwillige Angabe neben Kategorie und Abteilung, kein eigener Plan. Wer sie wählt, bekommt deren Abteilung vorgeschlagen. Zur Wahl stehen
+  keine abgesagten Veranstaltungen, keine Sitzungen von Gremien und keine Versammlung, zu der noch nicht eingeladen ist.
+- **Ohne eigenen Posten** zählt das Geld einer Veranstaltung gegen den allgemeinen Posten derselben Kategorie und Abteilung, sonst käme es in der Voraussicht obendrauf.
+- **Eintritt und Startgeld** zählen zur Veranstaltung und zu der Abteilung, die sie verantwortet, ohne dass jemand etwas zuordnet.
+- **Neues Jahr:** Ein Entwurf aus dem Vorjahr überträgt die Beträge auf die Veranstaltung, die aus der alten dupliziert wurde. Gibt es noch keine, gehen sie im allgemeinen Posten auf.
+- **Auslagen** lassen sich statt für eine Abteilung für eine Veranstaltung einreichen; freigeben muss die Einheit, die sie verantwortet.
+- Plan und Cockpit gelten je Kalenderjahr. Die Seite der Veranstaltung zählt die Jahre davor und danach mit, denn für ein Fest im Februar fließt schon im Herbst Geld.
 - Rechnen und Oberfläche kommen aus coreperfect (`CorePerfect.Planung`, WK-1117).
 
 ## Regeln zu Auslagen (umgesetzt 22.12.2026)

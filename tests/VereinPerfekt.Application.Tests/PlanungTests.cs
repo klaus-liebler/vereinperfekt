@@ -6,7 +6,10 @@ using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Identitaet;
+using VereinPerfekt.Domain.Turniere;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
+using VereinPerfekt.Domain.Versammlungen;
 using VereinPerfekt.Infrastructure.Persistenz;
 using CorePerfect.Planung;
 
@@ -255,6 +258,106 @@ public class PlanungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         (await quelle.OffeneBetraegeAsync(von, bis, A)).ShouldBeEmpty();
         await buch.StornierenAsync(auslage.BuchungId.Value, "Falsche Kasse", A);
         (await quelle.OffeneBetraegeAsync(von, bis, A)).ShouldHaveSingleItem();
+    }
+
+    /// <summary>Budget je Veranstaltung (FA-321): eigener Posten, Geld ohne eigenen Posten, Vorjahr über das Vorbild, Rechte.</summary>
+    [Fact]
+    public async Task Veranstaltung_hat_eigene_Posten_und_uebernimmt_sie_von_ihrem_Vorbild()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (abteilung, gruppe, andere, _) = await EinheitenAsync(db);
+        var (kasse, buch, _) = await AlsAsync(db, "bernd.albers");
+        var (petra, _, _) = await AlsAsync(db, "petra.lohmann");
+        var (lena, _, _) = await AlsAsync(db, "lena.kemper");
+        var kategorien = await buch.KategorienAsync(false, A);
+        Guid K(string name) => kategorien.Single(k => k.Name == name).Id;
+        var verein = await db.Gueltig<Einheitsangaben>(Vereinszeit.Heute(Zeit)).Where(e => e.Art == Einheitsart.Verein).Select(e => e.EinheitId).SingleAsync(A);
+        var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(null), Zeit);
+        Guid Fest(string name, DateOnly tag, Guid einheit, Guid? vorbild = null)
+        {
+            var v = new Veranstaltung { Name = name, Ort = "Platz", Datum = tag, EinheitId = einheit, VorbildveranstaltungId = vorbild };
+            v.AngelegtVon(vorgang);
+            db.Add(v);
+            return v.Id;
+        }
+
+        var alt = Fest("Hoffest", new(2034, 8, 1), verein);
+        var ohneFolge = Fest("Jubiläum", new(2034, 9, 1), verein);
+        var neu = Fest("Hoffest", new(2035, 8, 1), verein, alt);
+        var fremd = Fest("Tischtennis-Turnier", new(2035, 9, 1), andere);
+        var eigen = Fest("Miniturnier", new(2035, 10, 1), gruppe);
+        await db.SaveChangesAsync(A);
+        var bar = await KasseAsync(buch);
+        async Task<Guid> Bar(DateOnly tag, long cent, string kategorie, Guid? fest) => (await buch.BarBuchenAsync(bar, tag, cent, new(K(kategorie), null, fest), "Test", A)).BuchungId;
+        await Bar(new(2034, 8, 1), 800_00, "Speisen und Getränke", alt);
+        await Bar(new(2034, 9, 1), 200_00, "Speisen und Getränke", ohneFolge);
+        (await GrundcodeAsync(() => Bar(new(2034, 9, 2), 1_00, "Spenden", Guid.NewGuid()))).ShouldBe("VERANSTALTUNG_UNBEKANNT");
+
+        await kasse.EntwurfAnlegenAsync(2035, Planvorlage.ZahlenDesVorjahres, A);
+        var plan = await kasse.PlanAsync(2035, null, A);
+        var allgemein = new Postenschluessel(Geldseite.Einnahme, K("Speisen und Getränke"), null, null);
+        Zeile(plan, allgemein with { VeranstaltungId = neu }).ShouldSatisfyAllConditions(z => (z.BetragCent, z.VorjahrCent).ShouldBe((800_00, 800_00)), z => z.Veranstaltung.ShouldBe("Hoffest (01.08.2035)"));
+        Zeile(plan, allgemein).ShouldSatisfyAllConditions(z => (z.BetragCent, z.VorjahrCent).ShouldBe((200_00, 200_00)));
+
+        // Die Abteilungsleitung plant für Feste des Vereins und der eigenen Gruppen, nicht für die anderer Abteilungen
+        var wahl = (await petra.AuswahlAsync(2035, A)).Veranstaltungen.Select(v => v.Id).ToList();
+        (wahl.Contains(neu), wahl.Contains(eigen), wahl.Contains(fremd)).ShouldBe((true, true, false));
+        var material = new Postenschluessel(Geldseite.Ausgabe, K("Geräte, Instrumente und Material"), null, abteilung, eigen);
+        await petra.PostenSetzenAsync(plan.Gezeigt!.Id, material, 50_00, null, A);
+        await petra.PostenSetzenAsync(plan.Gezeigt.Id, material with { VeranstaltungId = null }, 70_00, null, A);
+        (await GrundcodeAsync(() => petra.PostenSetzenAsync(plan.Gezeigt.Id, material with { VeranstaltungId = fremd }, 1_00, null, A))).ShouldBe("VERANSTALTUNG_UNBEKANNT");
+
+        await Bar(new(2035, 1, 5), 300_00, "Speisen und Getränke", neu);       // gegen den eigenen Posten
+        await Bar(new(2035, 1, 6), 60_00, "Speisen und Getränke", eigen);      // ohne eigenen Posten: gegen den allgemeinen
+        var falsch = await Bar(new(2035, 1, 7), -20_00, "Veranstaltungskosten", neu);
+        await buch.StornierenAsync(falsch, "Falsches Fest", A);
+        await kasse.VormerkenAsync(null, new("Zelt", Geldseite.Ausgabe, 90_00, new(2035, 7, 1), K("Veranstaltungskosten"), null, neu), A);
+        var c = await kasse.CockpitAsync(2035, A);
+        c.Merkmale[^1].Id.ShouldBe(PlanungsDienst.Veranstaltung);
+        var fest = Planrechner.Rechnen(Planrechner.Filtern(c.Fakten, new Dictionary<string, string> { [PlanungsDienst.Veranstaltung] = neu.ToString() }), c.Merkmale[0], false);
+        (fest.Einnahmen.PlanCent, fest.IstCent, fest.Ausgaben.IstCent, fest.Ausgaben.VorgemerktCent).ShouldBe((800_00, 300_00, 0, 90_00));
+        Planrechner.Rechnen(Planrechner.Filtern(c.Fakten, new Dictionary<string, string> { [PlanungsDienst.Kategorie] = K("Speisen und Getränke").ToString() }), c.Merkmale[0], false).Einnahmen.VoraussichtCent.ShouldBe(1000_00);   // 800 + 200, das Miniturnier kommt nicht obendrauf
+        (await kasse.BewegungenAsync(2035, Geldart.Vorgemerkt, null, new Dictionary<string, string> { [PlanungsDienst.Veranstaltung] = neu.ToString() }, A)).ShouldHaveSingleItem()
+            .ShouldSatisfyAllConditions(z => z.Veranstaltung.ShouldBe("Hoffest (01.08.2035)"), z => z.Vormerkung!.VeranstaltungId.ShouldBe(neu));
+        (await buch.BuchungenAsync(2035, A)).Count(b => b.Veranstaltung == "Hoffest (01.08.2035)").ShouldBe(3);   // auch das Storno
+
+        (await kasse.VeranstaltungsgeldAsync(neu, A))!.ShouldSatisfyAllConditions(g => g.Jahre.ShouldBe([2035]), g => g.Einnahmen.IstCent.ShouldBe(300_00));
+        (await petra.VeranstaltungsgeldAsync(eigen, A))!.Ausgaben.PlanCent.ShouldBe(50_00);
+        (await lena.VeranstaltungsgeldAsync(neu, A)).ShouldBeNull();
+        (await kasse.VeranstaltungsgeldAsync(fremd, A)).ShouldBeNull();   // nichts geplant, nichts geflossen
+        await Bar(new(2035, 1, 8), 10_00, "Speisen und Getränke", ohneFolge);   // Nachzügler im Jahr danach
+        (await kasse.VeranstaltungsgeldAsync(ohneFolge, A))!.ShouldSatisfyAllConditions(g => g.Jahre.ShouldBe([2034, 2035]), g => g.Einnahmen.IstCent.ShouldBe(210_00));
+
+        // Der Plan des Vorjahres geht ohne Folgeveranstaltung im allgemeinen Posten auf
+        var zahl = plan.Zeilen.Count;
+        await db.Q<Planfassung>().Where(f => f.Id == plan.Gezeigt.Id).ExecuteUpdateAsync(s => s.SetProperty(f => f.FestgelegtDurchId, vorgang.Id).SetProperty(f => f.BeschlussId, db.Q<Beschluss>().Select(b => (Guid?)b.Id).First()), A);
+        await kasse.EntwurfAnlegenAsync(2036, Planvorlage.PlanDesVorjahres, A);
+        var folgejahr = await kasse.PlanAsync(2036, null, A);
+        folgejahr.Zeilen.ShouldAllBe(z => z.Veranstaltung == null);
+        Zeile(folgejahr, allgemein).BetragCent.ShouldBe(1000_00);
+        Zeile(folgejahr, material with { VeranstaltungId = null }).BetragCent.ShouldBe(120_00);
+        zahl.ShouldBeGreaterThan(1);
+    }
+
+    [Fact]
+    public async Task Startgeld_zaehlt_zur_Veranstaltung_und_zu_der_Abteilung_die_sie_ausrichtet()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var heute = Testdatenbank.Turniertag;
+        var (forderung, turnier) = await (from p in db.Q<Forderungsposition>()
+                                          join m in db.Q<Turniermannschaft>() on p.TurniermannschaftId equals m.Id
+                                          join x in db.Q<Turnier>() on m.TurnierId equals x.Id
+                                          select new ValueTuple<Forderungsposition, Turnier>(p, x)).FirstAsync(A);
+        var zahlung = new Zahlung { ForderungId = forderung.ForderungId, BetragCent = forderung.BetragCent, Buchungstag = heute, Art = Zahlungsart.Ueberweisung };
+        zahlung.Durch(db.NeuerVorgang("Test", new FesteAusfuehrung(null), Zeit));
+        db.Add(zahlung);
+        await db.SaveChangesAsync(A);
+
+        var bewegung = (await Geldfluss.LadenAsync(db, heute, heute.AddDays(1), A)).Single(b => b.VeranstaltungId == turnier.VeranstaltungId);
+        var veranstaltung = await db.Q<Veranstaltung>().SingleAsync(v => v.Id == turnier.VeranstaltungId, A);
+        (bewegung.BetragCent, bewegung.Quelle, bewegung.EinheitId).ShouldBe((forderung.BetragCent, Zahlungsquelle.Startgelder, veranstaltung.EinheitId));
     }
 
     [Fact]
