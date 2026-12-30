@@ -340,6 +340,12 @@
     }
   }
 
+  /** <verein-sponsoren></verein-sponsoren>: Logos der Sponsoren, deren Vertrag die Website nennt. */
+  class VereinSponsoren extends VereinRahmen {
+    seite() { return { pfad: '/unsere-sponsoren', titel: 'Unsere Sponsoren' }; }
+  }
+
+  customElements.define('verein-sponsoren', VereinSponsoren);
   customElements.define('verein-spendenaktion', VereinSpendenaktion);
   customElements.define('verein-karten', VereinKarten);
   customElements.define('verein-shop', VereinShop);

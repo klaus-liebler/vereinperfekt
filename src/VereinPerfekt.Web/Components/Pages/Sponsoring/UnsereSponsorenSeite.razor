@@ -1,0 +1,30 @@
+@page "/unsere-sponsoren"
+@layout LeeresLayout
+@attribute [AllowAnonymous]
+@using VereinPerfekt.Application.Sponsoring
+@inject SponsoringDienst Dienst
+
+@* Sponsoren mit vereinbarter Nennung auf der Website (FA-2404), ohne Anmeldung und ohne Skript. Mit ?rahmen=1 in der Vereinswebsite. *@
+<PageTitle>Unsere Sponsoren</PageTitle>
+<div class="kartenkauf">
+    @if (Rahmen is null) { <h1>Unsere Sponsoren</h1> }
+    @if (logos is { Count: > 0 })
+    {
+        <ul class="sponsorenreihe">
+            @foreach (var s in logos)
+            {
+                <li>@if (s.MitLogo) { <img src="sponsor/@s.OrganisationId/logo" alt="@s.Name" /> } else { <strong>@s.Name</strong> }</li>
+            }
+        </ul>
+    }
+    else if (Rahmen is null) { <p>Zurzeit steht hier niemand.</p> }
+</div>
+@if (Rahmen is not null) { <script src="@Assets["einbetten/rahmen.js"]" defer></script> }
+
+@code {
+    private IReadOnlyList<Sponsorlogo>? logos;
+
+    [SupplyParameterFromQuery(Name = "rahmen")] public string? Rahmen { get; set; }
+
+    protected override async Task OnInitializedAsync() => logos = await Dienst.WebsiteAsync();
+}

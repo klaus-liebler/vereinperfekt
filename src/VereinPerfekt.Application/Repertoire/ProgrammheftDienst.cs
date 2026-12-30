@@ -86,7 +86,8 @@ public sealed class ProgrammheftDienst(Datenbank db, TimeProvider zeit, Programm
             f.OhneDauer == 0 ? $"Dauer etwa {Math.Max(1, (int)Math.Round(f.DauerSekunden / 60.0))} Minuten" : null, v.Barrierefreiheit,
             zeilen.Select(z => new Heftzeile(z.Titel, z.Urheber, z.Ensemble)).ToList(),
             wahl.Mitwirkende.Where(m => gewaehlt.Contains(m.Schluessel)).GroupBy(m => m.Bereich)
-                .Select(g => new Heftgruppe(g.Key, g.GroupBy(m => m.Aufgabe).Select(a => (a.Key, string.Join(", ", a.Select(m => m.Name)))).ToList())).ToList());
+                .Select(g => new Heftgruppe(g.Key, g.GroupBy(m => m.Aufgabe).Select(a => (a.Key, string.Join(", ", a.Select(m => m.Name)))).ToList())).ToList(),
+            await Sponsoring.SponsoringDienst.BilderAsync(db, v.Datum, Domain.Sponsoring.Leistungsart.Programmheft, abbruch));
         return (pdf.Programmheft(heft), $"programmheft-{v.Datum:yyyy-MM-dd}.pdf");
     }
 }

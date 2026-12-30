@@ -198,6 +198,34 @@ public class SponsoringTests(Testdatenbank t) : IClassFixture<Testdatenbank>
     }
 
     [Fact]
+    public async Task Einblendungen_zaehlen_am_Turniertag_und_stehen_im_Bericht()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var heute = Testdatenbank.Turniertag;
+        var turnier = await (from x in db.Q<Domain.Turniere.Turnier>() join v in db.Q<Domain.Veranstaltungen.Veranstaltung>() on x.VeranstaltungId equals v.Id where v.Datum == heute select x.Id).FirstAsync(A);
+        var spaeter = await (from x in db.Q<Domain.Turniere.Turnier>() join v in db.Q<Domain.Veranstaltungen.Veranstaltung>() on x.VeranstaltungId equals v.Id where v.Datum > heute select x.Id).FirstAsync(A);
+        var firmen = (await SponsoringDienst.LogosAsync(db, heute, Leistungsart.Monitor, A)).Select(s => s.OrganisationId).ToList();
+        var zaehler = new Einblendungszaehler();
+        var dienst = new EinblendungsDienst(db, new FesteZeit(new DateTimeOffset(heute.ToDateTime(new(10, 0)), TimeSpan.Zero)), zaehler);
+        (await dienst.SchreibenAsync(A)).ShouldBe(0);
+        Parallel.For(0, 40, _ => zaehler.Zaehlen(turnier, firmen));
+        zaehler.Zaehlen(spaeter, firmen);   // Probelauf vor dem Turniertag zählt nicht
+        (await dienst.SchreibenAsync(A)).ShouldBe(2);
+        (await dienst.SchreibenAsync(A)).ShouldBe(0);
+        zaehler.Zaehlen(turnier, [firmen[0]]);
+        await dienst.SchreibenAsync(A);
+
+        var ute = await AlsAsync(db, "ute.hoffmann", heute);
+        var vertrag = await db.Q<Sponsoringvertrag>().Where(v => v.OrganisationId == firmen[0]).Select(v => v.Id).FirstAsync(A);
+        (await ute.Vertraege.VertragAsync(vertrag, A)).Einblendungen.ShouldBe(new Einblendungen(41, 1));
+
+        // Website: nur mit dieser Gegenleistung
+        (await ute.Vertraege.WebsiteAsync(A)).Select(s => s.Name).ShouldBe(["Bäckerei Ährengold"]);
+        (await SponsoringDienst.BilderAsync(db, heute, Leistungsart.Programmheft, A)).ShouldHaveSingleItem().Logo.ShouldNotBeNull();
+    }
+
+    [Fact]
     public async Task Monitor_zeigt_Sponsoren_mit_laufendem_Vertrag()
     {
         t.SicherstellenOderUeberspringen();

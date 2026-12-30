@@ -38,7 +38,7 @@ public sealed record Nachweiszeile(Guid Id, DateOnly Tag, string? Text, Guid? Bi
 
 public sealed record Leistungszeile(Guid Id, Leistungsart Art, string Text, IReadOnlyList<Nachweiszeile> Nachweise);
 
-public sealed record Vertragsansicht(Vertragszeile Zeile, string Verein, int UmsatzsteuerProzent, IReadOnlyList<Ratenzeile> Raten, IReadOnlyList<Leistungszeile> Leistungen);
+public sealed record Vertragsansicht(Vertragszeile Zeile, string Verein, int UmsatzsteuerProzent, IReadOnlyList<Ratenzeile> Raten, IReadOnlyList<Leistungszeile> Leistungen, Einblendungen? Einblendungen);
 
 public sealed record Quelle(string Name, long Cent);
 
@@ -327,7 +327,9 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var paket = await db.Q<Sponsoringvertrag>().Where(v => v.Id == id).Select(v => v.SponsoringpaketId).SingleAsync(abbruch);
         return new(zeile, await Verein.VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), (await NeuesteAsync(paket, abbruch)).UmsatzsteuerProzent, raten,
             leistungen.Select(g => new Leistungszeile(g.Id, g.Art, g.Text,
-                nachweise[g.Id].Select(n => new Nachweiszeile(n.Id, n.Tag, n.Text, n.BildId, n.BildId is { } b ? texte.GetValueOrDefault(b) : null)).ToList())).ToList());
+                nachweise[g.Id].Select(n => new Nachweiszeile(n.Id, n.Tag, n.Text, n.BildId, n.BildId is { } b ? texte.GetValueOrDefault(b) : null)).ToList())).ToList(),
+            leistungen.Exists(g => g.Art == Leistungsart.Monitor)
+                ? await EinblendungsDienst.SummeAsync(db, await db.Q<Sponsoringvertrag>().Where(v => v.Id == id).Select(v => v.OrganisationId).SingleAsync(abbruch), zeile.Ab, zeile.LetzterTag.AddDays(1), abbruch) : null);
     }
 
     // ---- Gegenleistungen ----
@@ -473,7 +475,7 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             ? await Bilder.LadenAsync(db, bildId, abbruch) : null;
     }
 
-    // ---- Monitor ----
+    // ---- Monitor, Website, Druck ----
 
     /// <summary>Wo ein Logo öffentlich stehen kann; nur dann ist es ohne Anmeldung abrufbar.</summary>
     private static readonly Leistungsart[] Oeffentlich = [Leistungsart.Monitor, Leistungsart.Website, Leistungsart.Programmheft, Leistungsart.Urkunde];
@@ -481,6 +483,9 @@ public sealed class SponsoringDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     /// <summary>Wem diese Gegenleistung an diesem Tag zusteht, z. B. die Folie auf dem Monitor. Öffentlich, deshalb nur Name und Logo.</summary>
     internal static async Task<IReadOnlyList<Sponsorlogo>> LogosAsync(Datenbank db, DateOnly heute, Leistungsart art, CancellationToken abbruch) =>
         await db.Q<Organisation>().Where(o => MitLeistung(db, heute, new[] { art }).Contains(o.Id)).OrderBy(o => o.Name).Select(o => new Sponsorlogo(o.Id, o.Name, db.Q<Domain.Verein.Vereinszeichen>().Any(z => z.OrganisationId == o.Id && z.BildId != null))).ToListAsync(abbruch);
+
+    /// <summary>Wer heute auf der Vereinswebsite steht; öffentlich.</summary>
+    public Task<IReadOnlyList<Sponsorlogo>> WebsiteAsync(CancellationToken abbruch = default) => LogosAsync(db, Heute, Leistungsart.Website, abbruch);
 
     /// <summary>Dasselbe samt Bildern, für Urkunden und Programmhefte.</summary>
     internal static async Task<IReadOnlyList<Sponsorbild>> BilderAsync(Datenbank db, DateOnly tag, Leistungsart art, CancellationToken abbruch) =>

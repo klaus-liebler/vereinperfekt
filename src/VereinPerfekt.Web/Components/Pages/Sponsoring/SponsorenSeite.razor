@@ -5,6 +5,7 @@
 @using VereinPerfekt.Application.Sponsoring
 @using VereinPerfekt.Domain.Finanzen
 @inject SponsorDienst Dienst
+@inject IConfiguration Konfiguration
 
 @* Sponsoren und Förderer mit laufenden Verträgen (UC-2401). *@
 <PageTitle>Sponsoren – VereinPerfekt</PageTitle>
@@ -13,6 +14,11 @@
     {
         <a href="sponsoren/pakete">Sponsoringpakete</a>
         <a href="foerderung/auswertung">Einnahmen nach Quelle</a>
+        <Dialogfenster Knopf="Auf der Website" Titel="Sponsoren auf der Vereinswebsite">
+            <p>Dort steht, wer „Nennung auf der Website“ im laufenden Vertrag hat. <a href="unsere-sponsoren" target="_blank" rel="noopener">So sieht es aus</a></p>
+            <p>Die Vereinswebsite muss unter <a href="verwaltung/einbettung">Einbettung</a> eingetragen sein.</p>
+            <textarea readonly class="code" rows="3" aria-label="Code zum Einbetten">@($"<script src=\"{VereinPerfekt.Web.Oeffentlich.Antragslink.Server(Konfiguration)}/einbetten/verein.js\" defer></script>\n<verein-sponsoren></verein-sponsoren>")</textarea>
+        </Dialogfenster>
         <Dialogfenster Knopf="Sponsor aufnehmen" Neu>
             <form class="formular" @onsubmit="AufnehmenAsync" @onsubmit:preventDefault>
                 <label>Name der Firma oder Organisation <input maxlength="200" required @bind="name" /></label>

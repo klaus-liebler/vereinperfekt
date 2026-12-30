@@ -19,7 +19,9 @@
         {
             <section>
                 <h2>@g.Text</h2>
-                @if (g.Nachweise.Count == 0) { <p>folgt noch</p> }
+                @{ var gezeigt = g.Art == VereinPerfekt.Domain.Sponsoring.Leistungsart.Monitor ? x.Einblendungen : null; }
+                @if (gezeigt is not null) { <p>@gezeigt.Text</p> }
+                else if (g.Nachweise.Count == 0) { <p>folgt noch</p> }
                 @foreach (var n in g.Nachweise)
                 {
                     <p>@n.Tag.ToString("dd.MM.yyyy")@(n.Text is { } t ? $": {t}" : "")</p>

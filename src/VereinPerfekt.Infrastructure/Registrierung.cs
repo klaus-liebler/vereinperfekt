@@ -118,6 +118,8 @@ public static class Registrierung
         dienste.AddScoped<CorePerfect.Planung.IVormerkungsquelle, Application.Finanzen.Auslagenvormerkung>();
         dienste.AddScoped<Application.Finanzen.AuslagenDienst>();
         dienste.AddScoped<Application.Sponsoring.SponsoringDienst>();
+        dienste.AddSingleton<Application.Sponsoring.Einblendungszaehler>();
+        dienste.AddScoped<Application.Sponsoring.EinblendungsDienst>();
         dienste.AddScoped<Application.Sponsoring.SponsorDienst>();
         dienste.AddScoped<Application.Sponsoring.KampagnenDienst>();
         dienste.AddScoped<Application.Sponsoring.FoerderDienst>();

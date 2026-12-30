@@ -44,7 +44,8 @@ public sealed record Heftgruppe(string Titel, IReadOnlyList<(string Aufgabe, str
 
 /// <summary>Programmheft in A5 (UC-2707).</summary>
 /// <param name="Reihe">Name der Veranstaltung, wenn der Titel anders lautet.</param>
-public sealed record Programmheft(string Verein, string? Reihe, string Titel, string Wann, string Ort, string? Dauer, string? Barrierefreiheit, IReadOnlyList<Heftzeile> Folge, IReadOnlyList<Heftgruppe> Gruppen);
+public sealed record Programmheft(string Verein, string? Reihe, string Titel, string Wann, string Ort, string? Dauer, string? Barrierefreiheit, IReadOnlyList<Heftzeile> Folge, IReadOnlyList<Heftgruppe> Gruppen,
+    IReadOnlyList<Sponsorbild>? Sponsoren = null);
 
 /// <summary>Unterschrift auf dem Bildschirm (FA-1205).</summary>
 /// <param name="Bild">PNG.</param>

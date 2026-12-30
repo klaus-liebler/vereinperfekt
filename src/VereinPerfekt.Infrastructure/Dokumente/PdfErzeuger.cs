@@ -173,6 +173,7 @@ public sealed class PdfErzeuger : IPdfErzeuger
             Zeile(wege, 9.5, false, 0.08);
         }
 
+        Sponsorenreihe(s.AddParagraph, heft.Sponsoren, "Wir danken unseren Sponsoren", 1);
         return Speichern(dok);
     }
 

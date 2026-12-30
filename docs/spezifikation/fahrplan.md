@@ -83,7 +83,7 @@ Reihenfolge des Baus: Paket 1 bis 8. Fertiges bekommt ✅ mit Datum, der Stand s
 - ✅ 30.12.2026 Shop: Teambestellung mit Zuschuss (UC-2505, FA-2511), Vorverkaufsstellen (FA-2513; ⚑ C).
 - ✅ 30.12.2026 Laufevents: Sammelanmeldung per Tabelle mit Rechnung (UC-2303), Ummeldung und Übertragung (UC-2305), Ausgabe der Startunterlagen per QR-Scan (UC-2306), Rabattcodes,
   Kontingentstufen und Spendenaufschlag (FA-2302), Vereinszeichen, Unterschrift und Sponsoren auf der Urkunde (FA-2308); ⚑ C.
-- Sponsoren: Einblendungen zählen (FA-2404), Logos auf der Website und in Programmheften.
+- ✅ 30.12.2026 Sponsoren: Einblendungen zählen (FA-2404), Logos auf der Website und in Programmheften.
 
 **Paket 6 – Turniere, Fundbüro und Auswärtsfahrten**
 

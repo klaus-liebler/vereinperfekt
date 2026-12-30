@@ -64,6 +64,7 @@
                     <Spalte Titel="Art" Wert="g => Anzeige.Text(g.Art)" Breit />
                     <Spalte Titel="Stand" Wert="@(g => g.Nachweise.Count > 0 ? "nachgewiesen" : "offen")" Context="g"><span class="status @(g.Nachweise.Count > 0 ? "ok" : "offen")">@(g.Nachweise.Count > 0 ? "nachgewiesen" : "offen")</span></Spalte>
                     <Spalte Titel="Nachweise" Wert="g => g.Nachweise.Select(Nachweistext)" Breit Filterbar="false" Context="g">
+                        @if (g.Art == Leistungsart.Monitor && v.Einblendungen is { } gezeigt) { <div>@gezeigt.Text</div> }
                         @foreach (var n in g.Nachweise)
                         {
                             <div @key="n.Id">@if (n.BildId is { } bild) { <img class="zeilenbild" src="sponsoren/bild/@bild" alt="@n.Bildtext" loading="lazy" /> }@Nachweistext(n)</div>

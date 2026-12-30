@@ -8,6 +8,7 @@
 @inject MonitorDienst Monitore
 @inject AdressenDienst Adressen
 @inject VereinPerfekt.Application.Regie.RegieDienst Regie
+@inject VereinPerfekt.Application.Sponsoring.Einblendungszaehler Einblendungen
 @inject IJSRuntime JS
 
 <PageTitle>Monitor – @(Ansicht?.Name ?? "Turnier")</PageTitle>
@@ -158,7 +159,12 @@ else if (Ansicht is { } a && folien.Count > 0)
             return;
         }
 
-        sekunden++;
+        // Jede Folie einmal, sobald sie eine Sekunde steht; die Vorschau beim Laden zählt so nicht mit (FA-2404).
+        if (++sekunden == 1 && !(felder.Count == 1 && pause) && folien[index % folien.Count].Art == Folienart.Sponsoren)
+        {
+            Einblendungen.Zaehlen(Id, inhalt.Sponsoren.Select(s => s.OrganisationId));
+        }
+
         if (felder.Count == 1)
         {
             if (sekunden >= (pause ? Folienplan.PauseSekunden : folien[index % folien.Count].DauerSekunden))

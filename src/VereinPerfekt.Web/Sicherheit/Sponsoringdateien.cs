@@ -4,11 +4,14 @@ using VereinPerfekt.Domain.Gemeinsam;
 
 namespace VereinPerfekt.Web.Sicherheit;
 
-/// <summary>Rechnungen, Nachweisfotos und Verwendungsnachweis für das Sponsoringteam; öffentlich nur die Logos, die gerade auf dem Monitor laufen.</summary>
+/// <summary>Rechnungen, Nachweisfotos und Verwendungsnachweis für das Sponsoringteam; öffentlich nur Logos, deren Vertrag das vorsieht.</summary>
 public static class Sponsoringdateien
 {
     /// <summary>Öffentliche Seiten der Spendenaktionen.</summary>
     public const string Spendenpfad = "/spenden";
+
+    /// <summary>Sponsoren auf der Vereinswebsite.</summary>
+    public const string Websitepfad = "/unsere-sponsoren";
 
     public static IEndpointRouteBuilder MapSponsoring(this IEndpointRouteBuilder app)
     {

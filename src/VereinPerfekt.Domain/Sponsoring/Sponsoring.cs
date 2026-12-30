@@ -174,6 +174,17 @@ public class Leistungsnachweis : Ereignissatz
     public Guid? BildId { get; set; }
 }
 
+/// <summary>So oft lief das Logo seit dem letzten Eintrag auf den Monitoren eines Turniers (FA-2404); jeder Bildschirm zählt einzeln.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Sponsoreinblendung : Ereignissatz
+{
+    public Guid OrganisationId { get; set; }
+
+    public Guid TurnierId { get; set; }
+
+    public int Anzahl { get; set; }
+}
+
 /// <summary>Verschickte Rechnung als Datei; sie bleibt, wie sie war, auch wenn die Firma umzieht.</summary>
 [Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
 public class Rechnung : Ereignissatz

@@ -115,6 +115,8 @@ Live-Pakete nennen statt der Spielzeit den Zeitpunkt, an dem die Uhr auf 0:00 st
 
 `Vereinszeichen` (Arbeitsdaten, FA-815): Bild, Farbe und Schlachtruf, genau eine Zeile je Organisation oder eigener Einheit (Prüfbedingung); trägt auch das Logo der
 Sponsoren, `Organisation` hat keins mehr. Der `ZeichenDienst` entscheidet, wer pflegt und welches Wappen `/wappen/{id}` öffentlich ausliefert.
+Wo das Logo eines Sponsors erscheint, folgt allein aus den Gegenleistungen seines laufenden Vertrags (`SponsoringDienst.LogosAsync`). `Sponsoreinblendung` (Ereignis: Sponsor, Turnier, Anzahl)
+schreibt der `Platzabgleich` gesammelt aus dem `Einblendungszaehler`.
 
 Namen im Einzelturnier (FA-912): `Namensfreigabe` ist ein Ereignis (Einwilligung oder Widerruf, es gilt der jüngste Eintrag). Öffentliche Namen entscheidet
 nur `TurnierDienst`: `AnsichtAsync` ist die öffentliche Ansicht und deshalb die Vorgabe, `EigeneAnsichtAsync` zeigt der Turnierleitung alles. Der Setzplatz ist
@@ -581,7 +583,7 @@ Baukästen erlauben oft nur HTML-Elemente, die als iframe dargestellt werden –
 | Baustein | Für | Inhalt |
 | --- | --- | --- |
 | Öffentliche API `/api/v1/oeffentlich` | alle | OpenAPI 3.1, versioniert; Katalog, Verfügbarkeit, Warenkorb, Buchen mit `Idempotency-Key`, Mitgliedsantrag; Ablehnungen mit Begründungscode und Text |
-| Web-Komponenten | eigene Seiten, WordPress, Joomla, TYPO3 | ein Script-Tag, Shadow DOM, ohne Framework: `<verein-mitgliedsantrag abteilung="fussball">`, `<verein-shop>`, `<verein-karten veranstaltung="…">`, `<verein-lauf>`, `<verein-spenden kampagne="…">`, `<verein-ergebnisse turnier="…">`; Farben und Schrift über CSS-Variablen |
+| Web-Komponenten | eigene Seiten, WordPress, Joomla, TYPO3 | ein Script-Tag, Shadow DOM, ohne Framework: `<verein-mitgliedsantrag abteilung="fussball">`, `<verein-shop>`, `<verein-sponsoren>`, `<verein-karten veranstaltung="…">`, `<verein-lauf>`, `<verein-spenden kampagne="…">`, `<verein-ergebnisse turnier="…">`; Farben und Schrift über CSS-Variablen |
 | iframe-Seiten | Baukästen (Jimdo, Wix u. a.) | dieselben Komponenten als eigene Seite `/einbetten/…`, Höhe passt sich per `postMessage` an, Farben per Parameter |
 | WordPress-Plugin `vereinperfekt` | WordPress | Gutenberg-Blöcke und Shortcodes (`[vereinperfekt_antrag abteilung="fussball"]`), Einstellungsseite mit Adresse und Schlüssel; lädt nur die Web-Komponente |
 | TYPO3-Extension `vereinperfekt` (zuerst, Klaus 19.12.2026) | TYPO3 | Plugins für Redakteure; optional serverseitige Artikelliste über Delta-Abgleich (`?geaendertSeit=`) für Suchmaschinen wie in VhsPerfekt |

@@ -77,6 +77,9 @@ button.leise { background: transparent; color: var(--vp-grund); }
 .monitor-sponsoren { list-style: none; padding: 0; display: grid; gap: 2vw; grid-template-columns: repeat(auto-fit, minmax(24vw, 1fr)); }
 .monitor-sponsoren li { display: grid; place-items: center; min-height: 26vh; padding: 1.5vw; background: #fff; color: #14261c; border-radius: 1.2vw; font-size: 2.6vw; text-align: center; overflow-wrap: anywhere; }
 .monitor-sponsoren img { max-width: 100%; max-height: 30vh; object-fit: contain; }
+.sponsorenreihe { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+.sponsorenreihe li { display: grid; place-items: center; min-height: 6rem; padding: .75rem; background: #fff; color: #14261c; border: 1px solid var(--vp-linie, #d5dfd9); border-radius: .5rem; text-align: center; overflow-wrap: anywhere; }
+.sponsorenreihe img { max-width: 100%; max-height: 5rem; object-fit: contain; }
 .monitor-gross { font-size: 3.4vw; line-height: 1.4; }
 .monitor-durchsage { position: fixed; left: 2vw; right: 2vw; bottom: 3vh; z-index: 11; background: #FFC940; color: #1B1300; border-radius: 1.5vw; padding: 1.5vh 2.5vw; font-size: 2.6vw; line-height: 1.25; box-shadow: 0 1vw 4vw #000A; }
 .monitor-durchsage strong { font-size: 1.6vw; text-transform: uppercase; letter-spacing: .06em; }

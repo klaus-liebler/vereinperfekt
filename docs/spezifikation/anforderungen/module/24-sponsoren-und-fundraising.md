@@ -27,7 +27,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-2401 | Organisationen mit Ansprechpartnern (gleiche Personenregeln wie Modul 2, ohne Mitgliedschaft), Kontaktverlauf, Zuständige, Wiedervorlagen | Muss | 2 |
 | FA-2402 | Pakete und Verträge bitemporal, Gegenleistungen als Liste mit Status und Nachweis (Foto, Datum), Kontingente (z. B. Banden je Platz) ohne Überbuchung | Muss | 2 |
 | FA-2403 | Rechnungen für Sponsoring mit Umsatzsteuer nach Regel des Vereinsprofils ⚑, Buchung in der passenden Sphäre (Modul 3); Spende und Sponsoring nie in einem Beleg vermischt | Muss | 2 |
-| FA-2404 | Sponsorenlogos als Inhalte für Monitor, Website-Komponente, Turnierseiten und Programmhefte; Einblendungen werden gezählt (für den Bericht) | Soll | 2 |
+| FA-2404 | ✅ Sponsorenlogos als Inhalte für Monitor, Website-Komponente, Turnierseiten und Programmhefte; Einblendungen werden gezählt (für den Bericht) | Soll | 2 |
 | FA-2405 | Kampagnen mit Ziel, Fortschritt zur Laufzeit aus gebuchten Spenden, Spendenseite als Web-Komponente, Einwilligung zur öffentlichen Nennung (FA-2107) | Muss | 2 |
 | FA-2406 | Fördermittelverwaltung: Programm, Antrag, Bewilligung, Auflagen, Abruf, Zweckbindung als Kostenstelle, Verwendungsnachweis mit Belegen; Fristen in den Aufgabenkörben (Modul 18) | Muss | 2 |
 | FA-2407 | Auswertungen: Einnahmen je Quelle (Beiträge, Spenden, Sponsoring, Fördermittel, Veranstaltungen) und Jahr, Verlängerungsquote der Sponsoren | Soll | 2 |
@@ -52,5 +52,11 @@ Regeln:
 Entschieden mit Empfehlung: Verlängerung wird 90 Tage vor Ende vorgeschlagen, Rechnungen lassen sich 30 Tage vor dem Zeitraum schreiben, Zahlungsziel 14 Tage. Rechnung und Bericht lädt das Team herunter
 und verschickt sie selbst.
 
-Offen: Umsatzsteuer ⚑ (je Paket 0, 7 oder 19 %; bei 0 % steht § 19 UStG auf der Rechnung) und Pflichtangaben der Rechnung ⚑; Zählung der Einblendungen (Soll-Teil von FA-2404); Logos auf der Website
-und in Programmheften; Online-Zahlung auf der Spendenseite, sobald das Mollie-Testkonto da ist; Crowdfunding und Bußgelder (UC-2408, Phase 3).
+Ergänzt am 30.12.2026 (FA-2404):
+- **Einblendungen** zählt jeder Monitor, sobald die Folie „Sponsoren“ eine Sekunde steht; jeder Bildschirm zählt einzeln, Probeläufe vor dem Turniertag nicht. Geschrieben wird gesammelt alle zehn
+  Minuten und beim Beenden; bei einem Absturz fehlen höchstens zehn Minuten. Die Summe der Laufzeit steht am Vertrag und im Bericht.
+- **Website:** `<verein-sponsoren>` zeigt, wer „Nennung auf der Website“ im laufenden Vertrag hat; Seite `/unsere-sponsoren`.
+- **Programmheft und Urkunde:** Logos nach den Gegenleistungen „Anzeige im Programmheft“ und „Logo auf Urkunden“ am Tag der Veranstaltung; ohne Logo steht der Name.
+
+Offen: Umsatzsteuer ⚑ (je Paket 0, 7 oder 19 %; bei 0 % steht § 19 UStG auf der Rechnung) und Pflichtangaben der Rechnung ⚑; Sponsoren auf
+den Live-Seiten der Turniere; Online-Zahlung auf der Spendenseite, sobald das Mollie-Testkonto da ist; Crowdfunding und Bußgelder (UC-2408, Phase 3).
