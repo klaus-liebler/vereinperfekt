@@ -11,7 +11,7 @@
 <PageTitle>@termin.Ueberschrift – VereinPerfekt</PageTitle>
 <Seitenkopf Titel="@termin.Ueberschrift" Unterzeile="@(a is null ? null : nurEine is { } g ? g : alle ? "alle Gruppen" : "meine Gruppen")">
     <a href="regeltermin/belegung">Belegungsplan</a>
-    <a href="regeltermin/ferien">Ferien</a>
+    <a href="verwaltung/ferien">Ferien</a>
     @if (planbar)
     {
         <a href="@Neu("zusatz")">+ Zusatztermin</a>

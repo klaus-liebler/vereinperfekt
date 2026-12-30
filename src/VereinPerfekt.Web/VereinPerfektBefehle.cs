@@ -65,6 +65,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Zugänge verwalten", "verwaltung/zugaenge", "zugangslink sperren konten", nummer: 91))
         .Bereich("Verwaltung", g => g
             .Ansicht("Vereinsprofil", "verwaltung/vereinsprofil", "grundart begriffe bezeichnung training probe stimmrecht altersgrenzen satzung", nummer: 92)
+            .Ansicht("Ferien", "verwaltung/ferien", "ferien importieren trainingsfrei schulferien kalenderdatei ical ics hochladen bundesland", nummer: 44)
             .Ansicht("Postausgang", "postausgang", "mail versand nachrichten zustellung", nummer: 93)
             .Ansicht("Einbettung in die Website", "verwaltung/einbettung", "website typo3 wordpress iframe formular einbinden homepage", nummer: 94)
             .Ansicht("Aushang Mitglied werden", "verwaltung/einbettung/aushang", "qr code plakat drucken a4 schwarzes brett mitgliedsantrag", nummer: 95))
@@ -85,8 +86,7 @@ public static class VereinPerfektBefehle
             .Ansicht("Räume und Plätze", "raeume", "halle hallenteil platz proberaum bühne sperren gesperrt barrierefrei", nummer: 43)
             .Formular("Raum reservieren", "raeume/reservieren", "freien raum finden buchen belegen reservierung anfrage freigeben sitzung feier", nummer: 75)
             .Ansicht("Ausstattung der Räume", "raeume/ausstattung", "merkmal beamer boden fläche kapazität personen", nummer: 76)
-            .Ansicht("Etiketten für Räume", "raeume/etiketten", "qr code tür aufkleber mangel melden", nummer: 77)
-            .Ansicht("Ferien", "regeltermin/ferien", "ferien importieren trainingsfrei schulferien kalenderdatei ical ics hochladen bundesland", nummer: 44))
+            .Ansicht("Etiketten für Räume", "raeume/etiketten", "qr code tür aufkleber mangel melden", nummer: 77))
         .Bereich("Versammlungen", g => g
             .Ansicht("Versammlungen", "veranstaltungen?t.enthaelt=Versammlung", "mitgliederversammlung jahreshauptversammlung vorstandssitzung tagesordnung einladung antrag abstimmung", nummer: 60)
             .Formular("Versammlung vorbereiten", "veranstaltungen/neu?vorlage=versammlung", "einberufen einladen hauptversammlung sitzung anlegen", nummer: 61)

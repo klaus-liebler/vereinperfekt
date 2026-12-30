@@ -69,7 +69,7 @@ const szenen = {
   // Übersichtsseiten mit Menü „Termine und Ressourcen“; dazu das Feld, in dem der Verein seine Termine benennt (FA-235)
   async menueseiten() {
     const j = await seite('jonas.brinkmann', PC);
-    for (const [weg, name] of [['regeltermin/belegung', 'belegungsplan-desktop'], ['raeume', 'raeume-und-plaetze-desktop'], ['regeltermin/ferien', 'ferien-desktop'], ['verwaltung/meldefristen', 'meldefristen'],
+    for (const [weg, name] of [['regeltermin/belegung', 'belegungsplan-desktop'], ['raeume', 'raeume-und-plaetze-desktop'], ['verwaltung/ferien', 'ferien-desktop'], ['verwaltung/meldefristen', 'meldefristen'],
       ['mitglieder/gruppen', 'organigramm'], ['jahrestage?teil=jubilaeen', 'ehrungen-und-jahrestage'], ['repertoire', 'repertoire-liste'], ['veranstaltungen', 'veranstaltungen-desktop'], ['verwaltung/organisationen', 'vereine-und-firmen']]) {
       await geh(j, weg); await foto(j, name);
     }
@@ -238,7 +238,7 @@ const szenen = {
     await dialog(j).getByRole('button', { name: '+ Punkt' }).click(); await dialog(j).getByLabel('Was ist zu tun?').last().fill('Fundsachen einsammeln'); await dialog(j).getByRole('button', { name: 'Speichern' }).click(); await j.getByText(/Fassung 2/).first().waitFor();
     const tag = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10).replaceAll('-', '');
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...[['Osterferien', 40, 54], ['Pfingstferien', 90, 97]].flatMap(([n, a, b]) => ['BEGIN:VEVENT', `UID:${n}@example.org`, `SUMMARY:${n}`, `DTSTART;VALUE=DATE:${tag(a)}`, `DTEND;VALUE=DATE:${tag(b)}`, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
-    await geh(j, 'regeltermin/ferien'); await knopf(j, 'Kalenderdatei hochladen'); await dialog(j).locator('input[type=file]').setInputFiles({ name: 'ferien.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) }); await ruhe(j, 500);
+    await geh(j, 'verwaltung/ferien'); await knopf(j, 'Kalenderdatei hochladen'); await dialog(j).locator('input[type=file]').setInputFiles({ name: 'ferien.ics', mimeType: 'text/calendar', buffer: Buffer.from(ics) }); await ruhe(j, 500);
     await dialog(j).locator('button[type=submit]').click(); await ruhe(j, 1200); await foto(j, 'ferien-vorschau'); await knopf(j, 'Auswahl übernehmen'); await j.getByText('Pfingstferien').first().waitFor();
     const b = await seite('bernd.albers'); await geh(b, 'finanzen/pflichtstunden'); await foto(b, 'pflichtstunden-handy'); await b.getByRole('button', { name: /Regel/ }).first().click(); await ruhe(b, 400);
     await dialog(b).getByLabel('Gilt für').selectOption({ label: 'Tischtennis' }); await ruhe(b, 400); await foto(b, 'pflichtstunden-regel-abteilung-handy', { fenster: true });

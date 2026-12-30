@@ -13,6 +13,7 @@ public static class AlteAdressen
 
     private static readonly Umzug[] umzuege =
     [
+        new("/training/ferien", "/verwaltung/ferien"),
         new("/training", "/regeltermin"),
         new("/mitglieder/ehrungen", "/jahrestage/ehrungen", "/jahrestage", "?teil=ehrungen"),
         new("/geburtstage", "/jahrestage", "/jahrestage", "?teil=geburtstage"),

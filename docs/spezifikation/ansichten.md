@@ -33,8 +33,8 @@ Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansi
 
 ## Bereiche des Seitenmenüs
 
-Übersicht, Mitglieder, Termine und Ressourcen (regelmäßige Termine, Ferien, Räume und Plätze, Belegung, Repertoire), Veranstaltungen (Veranstaltungen, Turniere, Auswärts, Ergebnisse),
-Vereinsleben (Beschlüsse, Ordnungen, Ablage, Umfragen, Formulare), Geld, Material, Verwaltung, Für mich. Die Befehlssuche benutzt dieselbe Einteilung.
+Übersicht, Mitglieder, Termine und Ressourcen (regelmäßige Termine, Räume und Plätze, Belegung, Repertoire), Veranstaltungen (Veranstaltungen, Turniere, Auswärts, Ergebnisse),
+Vereinsleben (Beschlüsse, Ordnungen, Ablage, Umfragen, Formulare), Geld, Material, Verwaltung (darin die Ferien, auch für Leitungen von Gruppen), Für mich. Die Befehlssuche benutzt dieselbe Einteilung.
 
 ## Ausnahmen
 

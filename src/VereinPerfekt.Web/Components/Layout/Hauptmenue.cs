@@ -30,7 +30,7 @@ public static class Hauptmenue
         new("Mitglieder", "Ehrungen und Jahrestage", "jahrestage", "stern", Leitung), new("Mitglieder", "Geburtstage", "jahrestage", "stern", Trainer),   // eine Seite, jeder Rolle ihr Name
         new("Mitglieder", "Verbände", "mitglieder/verbaende", "hammer", Leitung), new("Mitglieder", "Auswertungen", "mitglieder/statistik", "balken", Leitung),
         new("Mitglieder", "Eigene Auswertungen", "mitglieder/auswertungen", "balken", [.. Leitung, Rolle.Kassenwart]),
-        new("Termine und Ressourcen", Regeltermine, "regeltermin", "uhr"), new("Termine und Ressourcen", "Ferien", "regeltermin/ferien", "stern", [.. Leitung, .. Trainer]),
+        new("Termine und Ressourcen", Regeltermine, "regeltermin", "uhr"),
         new("Termine und Ressourcen", "Räume und Plätze", "raeume", "haus"), new("Termine und Ressourcen", "Belegung", "regeltermin/belegung", "kalender"),
         new("Termine und Ressourcen", "Repertoire", "repertoire", "blatt"),
         new("Veranstaltungen", "Veranstaltungen", "veranstaltungen", "kalender"), new("Veranstaltungen", "Turniere", "turniere", "pokal"),
@@ -45,6 +45,7 @@ public static class Hauptmenue
         new("Material", "Inventar", "inventar", "kiste"), new("Material", "Shop", "shop", "tasche"), new("Material", "Shop-Ausgabe", "shop/ausgabe", "tasche", [.. Leitung, Rolle.Shop]), new("Material", "Teambestellungen", "shop/team", "tasche", [.. Leitung, .. Trainer, Rolle.Shop]),
         new("Material", "Fundbüro", "fundbuero", "lupe"),
         new("Verwaltung", "Postausgang", "postausgang", "brief", Leitung), new("Verwaltung", "Vereinsprofil", "verwaltung/vereinsprofil", "rad", Leitung),
+        new("Verwaltung", "Ferien", "verwaltung/ferien", "kalender", [.. Leitung, .. Trainer]),   // jede Leitung für ihre Gruppen
         new("Verwaltung", "Website und Aushang", "verwaltung/einbettung", "monitor", Leitung), new("Verwaltung", "Zugänge", "verwaltung/zugaenge", "personen", Leitung),
         new("Verwaltung", "Datenschutz", "verwaltung/datenschutz", "blatt", Leitung),
         new("Verwaltung", "Änderungsprotokoll", "verwaltung/protokoll", "blatt", [.. Leitung, Rolle.Abteilungsleitung]),

@@ -52,6 +52,17 @@ public sealed class HauptmenueTests
     }
 
     [Fact]
+    public void Ferien_stehen_in_der_Verwaltung_bei_allen_die_sie_eintragen()
+    {
+        foreach (var rolle in new[] { Rolle.Vorstand, Rolle.Geschaeftsfuehrung, Rolle.Abteilungsleitung, Rolle.Jugendleitung, Rolle.Uebungsleitung })
+        {
+            Hauptmenue.Fuer(Person(rolle), Training).Single(p => p.Ziel == "verwaltung/ferien").Gruppe.ShouldBe("Verwaltung");
+        }
+
+        Hauptmenue.Fuer(Person(), Training).ShouldNotContain(p => p.Titel == "Ferien");
+    }
+
+    [Fact]
     public void Jede_Rolle_sieht_nur_ihre_Punkte()
     {
         Hauptmenue.Fuer(Person(Rolle.Uebungsleitung), Training).ShouldNotContain(p => p.Ziel == "finanzen" || p.Ziel == "postausgang");

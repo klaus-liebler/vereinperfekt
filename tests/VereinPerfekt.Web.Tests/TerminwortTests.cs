@@ -50,7 +50,7 @@ public sealed partial class TerminwortTests
     [Theory]
     [InlineData("""<h2>Gäste und Probetraining</h2>""", true)]
     [InlineData("""Titel="Training und Proben" """, true)]
-    [InlineData("""<a href="regeltermin/ferien">Ferien</a>""", false)]
+    [InlineData("""<a href="regeltermin/belegung">Ferien</a>""", false)]
     [InlineData("""@if (t.Art == Terminart.Training)""", false)]
     [InlineData("""Stichprobe ziehen""", false)]
     public void Erkennt_das_Wort(string zeile, bool fund) => Wort().IsMatch(zeile).ShouldBe(fund);

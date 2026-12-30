@@ -71,6 +71,21 @@ public sealed class SeitenTests(Testvorlage vorlage) : IAsyncLifetime
         (await SeiteAsync("jahrestage?teil=geburtstage", "ute.hoffmann")).ShouldContain("Mein Geburtstag");
     }
 
+    /// <summary>Die Adresse beginnt mit „verwaltung“, sperrt aber niemanden aus: Leitungen tragen für ihre Gruppen ein, Mitglieder lesen.</summary>
+    [Theory]
+    [InlineData("ute.hoffmann", true)]
+    [InlineData("lena.kemper", true)]
+    [InlineData("derya.yilmaz", false)]
+    public async Task Ferien_oeffnen_sich_fuer_jede_Rolle(string kennung, bool traegtEin)
+    {
+        Assert.SkipUnless(vorlage.Verfuegbar, "PostgreSQL nicht erreichbar (VEREINPERFEKT_TEST_DB setzen).");
+        var seite = await SeiteAsync("verwaltung/ferien", kennung);
+        seite.ShouldContain("<h1>Ferien</h1>");
+        seite.Contains("Ferien eintragen", StringComparison.Ordinal).ShouldBe(traegtEin);
+        (await SeiteAsync("regeltermin", kennung)).ShouldContain("href=\"verwaltung/ferien\"");
+        (await SeiteAsync("regeltermin/belegung", kennung)).ShouldContain("href=\"verwaltung/ferien\"");
+    }
+
     /// <summary>Titel und Inhalt der Seite, ohne Menü.</summary>
     private async Task<string> SeiteAsync(string pfad, string kennung)
     {

@@ -161,6 +161,7 @@ public static class Anwendung
             o.OhneCache.Add("/nachrichten");
             o.OhneCache.Add("/teilhabe");
             o.OhneCache.Add("/regeltermin");
+            o.OhneCache.Add("/verwaltung/ferien");
             o.OhneCache.Add("/raeume");
             o.OhneCache.Add("/maengel");
             o.Ergaenzen = VereinPerfekt.Web.Oeffentlich.AntragsSchnittstelle.Ergaenzen;

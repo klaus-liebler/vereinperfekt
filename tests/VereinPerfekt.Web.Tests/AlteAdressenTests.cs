@@ -42,6 +42,7 @@ public sealed class AlteAdressenTests : IAsyncLifetime
     [InlineData("/training/regeltermin/1", "/regeltermin/regeltermin/1")]
     [InlineData("/verein/training/belegung?raum=7", "/verein/regeltermin/belegung?raum=7")]
     [InlineData("/Training/termin/1", "/regeltermin/termin/1")]
+    [InlineData("/Training/ferien?t.q=x", "/verwaltung/ferien?t.q=x")]
     [InlineData("/geburtstage", "/jahrestage?teil=geburtstage")]
     [InlineData("/verein/geburtstage/?t.x=1", "/verein/jahrestage?teil=geburtstage&t.x=1")]
     [InlineData("/mitglieder/ehrungen?v.stand=offen", "/jahrestage?teil=ehrungen&v.stand=offen")]

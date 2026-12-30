@@ -67,7 +67,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
   einer Abteilung gelten auch für die Gruppen darunter.
 - **Ausfall:** Der Grund ist Pflicht. Die Nachricht an die Gruppe samt Eltern ist vorausgewählt und abwählbar; die Seite bittet, keine
   Krankheiten zu nennen. Den Grund sehen nur die Gruppe, ihre Familien und die Leitung, alle anderen nur „fällt aus“.
-- **Ferien und Raumsperren sind getrennt** (Klaus, 21.12.2026): Ferien gehören zu Gruppen (`Ferienzeit`, `/regeltermin/ferien`), Sperren zu Räumen (`Raumsperre`, `/raeume`).
+- **Ferien und Raumsperren sind getrennt** (Klaus, 21.12.2026): Ferien gehören zu Gruppen (`Ferienzeit`, `/verwaltung/ferien`, seit 30.12.2026 im Menübereich „Verwaltung“), Sperren zu Räumen (`Raumsperre`, `/raeume`).
   Regeltermine fallen in den Ferien aus, außer sie finden „auch in den Ferien“ statt. Zusatztermine und auf einen
   Ferientag verlegte Termine finden statt, weil sie jemand bewusst dorthin gelegt hat. Eine Raumsperre trifft jeden Termin in diesem Raum,
   seinen Teilen und dem Ganzen.
