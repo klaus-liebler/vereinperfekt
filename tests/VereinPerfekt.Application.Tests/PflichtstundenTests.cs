@@ -46,7 +46,7 @@ public class PflichtstundenTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         konten.Select(z => z.Name).ShouldBe(konten.Select(z => z.Name).OrderBy(n => n, StringComparer.CurrentCulture));
 
         // Vorstand sieht die Regel, aber keine Konten und keine Befreiung; andere sehen nur sich und ihre Kinder
-        (await vorstand.S.UebersichtAsync(2025, A)).ShouldSatisfyAllConditions(u => u.Regel.ShouldNotBeNull(), u => u.Konten.ShouldBeEmpty());
+        (await vorstand.S.UebersichtAsync(2025, A)).ShouldSatisfyAllConditions(u => u.Regeln.ShouldHaveSingleItem(), u => u.Konten.ShouldBeEmpty());
         (await GrundcodeAsync(() => vorstand.S.PersonAsync(lena.Ich, A))).ShouldBe("NICHT_KASSENWART");
         (await GrundcodeAsync(() => lena.S.UebersichtAsync(2025, A))).ShouldBe("KEINE_KASSE");
         (await GrundcodeAsync(() => lena.S.GutschreibenAsync(lena.Ich, Heute, 60, "selbst", A))).ShouldBe("NICHT_KASSENWART");

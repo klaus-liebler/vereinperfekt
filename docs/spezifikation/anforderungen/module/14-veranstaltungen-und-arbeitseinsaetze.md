@@ -66,6 +66,10 @@ keine eigene Tabelle. Aufgabenkorb, „Heute“ und Checkliste zeigen dieselbe Z
 
 - **Regel** (`/finanzen/pflichtstunden`, Kasse): Stunden im Jahr je Mitgliedsstatus und Altersstufe, Ersatzbetrag je fehlender Stunde, Ausgleich in der Familie
   (gleicher Haushalt) ja oder nein. Sie gilt je Kalenderjahr ab dem 1. Januar. Ohne Regel gibt es keine Pflichtstunden. ⚑ prüfen: Grundlage in Satzung oder Ordnung.
+- **Eigene Regel je Abteilung oder Gruppe** (30.12.2026): Sie ersetzt für deren Mitglieder die des Vereins, auch wenn sie weniger verlangt; bei mehreren gilt die mit den meisten Stunden.
+  Stunden zählen für alle Bereiche gemeinsam und nie doppelt. Wechselt die Regel im Jahr, zählt jeder Monat für sich, der Ersatzbetrag nach Anteil am Soll. ⚑ prüfen: Grundlage in der
+  Abteilungsordnung.
+- **Austritt** (UC-204, 30.12.2026): Die Meldung nennt fehlende Stunden bis zum Austrittstag; abgerechnet wird wie sonst nach dem Jahresende.
 - **Soll:** je Monat der Mitgliedschaft ein Zwölftel. Das Alter zählt am 1. Januar, bei späterem Eintritt am Eintrittstag.
 - **Geleistet** sind bestätigte Schichten und Gutschriften der Kasse, z. B. für Platzpflege. Hilft im Haushalt jemand ohne eigenes Soll, zählt das für die Familie mit.
 - **Befreiung** (Q-26): Zur Wahl stehen nur „Ehrenamt im Verein“ und „persönliche Gründe“, Gesundheitsangaben werden nicht erfasst. Jeder berührte Monat entfällt. Nur die Kasse

@@ -42,9 +42,9 @@
                     <li @key="z.Konto.PersonId">@z.Name: @Zahl(z.Konto.Geleistet)@(z.Konto.Soll > 0 ? $" von {Zahl(z.Konto.Soll)}" : "") Stunden bestätigt@(z.Konto.AusFamilie > 0 ? $", {Zahl(z.Konto.AusFamilie)} aus der Familie angerechnet" : "")@(z.Konto.Fehlend > 0 ? $", es fehlen noch {Zahl(z.Konto.Fehlend)}" : "")</li>
                 }
             </ul>
-            @if (m.ErsatzCentJeStunde > 0 && m.Zeilen.Any(z => z.Konto.Fehlend > 0))
+            @if (m.Zeilen.Sum(z => z.Konto.ErsatzCent) is > 0 and var ersatz)
             {
-                <p class="fussnote">Fehlt am Jahresende etwas, kostet jede Stunde @VereinPerfekt.Domain.Finanzen.Geld.Text(m.ErsatzCentJeStunde). Wenn Helfen gerade nicht geht, sprechen Sie die Kasse an. Das bleibt vertraulich.</p>
+                <p class="fussnote">Bleibt es dabei, kosten die fehlenden Stunden am Jahresende @VereinPerfekt.Domain.Finanzen.Geld.Text(ersatz).@(m.Eigene.Count > 0 ? $" Es gilt die Regel von {string.Join(" und ", m.Eigene.Select(e => e.Bereich))}." : "") Wenn Helfen gerade nicht geht, sprechen Sie die Kasse an. Das bleibt vertraulich.</p>
             }
         </Abschnitt>
     }

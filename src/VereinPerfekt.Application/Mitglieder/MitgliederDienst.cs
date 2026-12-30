@@ -416,7 +416,14 @@ public sealed class MitgliederDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         // FA-1603: Was noch bei der Person ist, soll zurück, bevor sie weg ist
         var geliehen = await Inventar.InventarDienst.OffeneAsync(db, a => a.PersonId == personId, abbruch);
         schritte.AddRange(geliehen.Select(g => new Folgeschritt($"Rückgabe klären: {g.Bezeichnung}", $"inventar/{g.StueckId}")));
-        return new NaechsteSchritte($"Austritt zum {zum:dd.MM.yyyy} erfasst.{(geliehen.Count > 0 ? $" Noch ausgeliehen: {string.Join(", ", geliehen.Select(g => g.Bezeichnung))}." : "")}", schritte);
+        // UC-204: offene Pflichtstunden bis zum Austritt. Der Ersatzbetrag läuft nach dem Jahresende über die Kasse
+        var stunden = (await Finanzen.Stundenrechnung.RechnenAsync(db, zum.AddDays(-1).Year, Vereinszeit.Heute(zeit), abbruch)).Konten.GetValueOrDefault(personId)?.Fehlend ?? 0;
+        if (stunden > 0 && (await Finanzen.Kassenrechte.LesenAsync(db, ausfuehrung, Vereinszeit.Heute(zeit), abbruch)).Erlaubt)
+        {
+            schritte.Add(new Folgeschritt("Pflichtstunden ansehen", $"finanzen/pflichtstunden?jahr={zum.AddDays(-1).Year}"));
+        }
+
+        return new NaechsteSchritte($"Austritt zum {zum:dd.MM.yyyy} erfasst.{(geliehen.Count > 0 ? $" Noch ausgeliehen: {string.Join(", ", geliehen.Select(g => g.Bezeichnung))}." : "")}{(stunden > 0 ? $" Bis dahin fehlen {zum.AddDays(-1).Year} noch {Finanzen.Stundenrechnung.Stunden(stunden)} Arbeitseinsatz." : "")}", schritte);
     }
 
     private async Task<(Guid Id, string Name)> VereinAsync(DateOnly tag, CancellationToken abbruch) =>

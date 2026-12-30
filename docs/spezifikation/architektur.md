@@ -161,7 +161,8 @@ Beträge sind ganze Cent. `Kassenrechte` zählt nur Funktionen im Verein oder in
 
 **Pflichtstunden** (FA-1403): `Pflichtstundenregel`, `Pflichtstundensatz` und `Befreiung` sind bitemporal, `Stundengutschrift` sind Arbeitsdaten. Das Konto wird in
 `Stundenrechnung` aus Mitgliedschaften, bestätigten Schichten und Gutschriften gerechnet und nie gespeichert. Der Ersatzbetrag nutzt Lauf, Forderung, Freigabe und Storno des Beitrags;
-`Beitragslauf.Art` trennt beide, damit ein Zeitraum für Beitrag und Pflichtstunden je einmal abgerechnet wird. `Pflichtstundensatz` gleicht im Aufbau dem `Beitragssatz`, bleibt aber
+`Beitragslauf.Art` trennt beide, damit ein Zeitraum für Beitrag und Pflichtstunden je einmal abgerechnet wird. Regel und Stufen hängen an einer Einheit: am Verein oder an einer Abteilung mit eigener Regel
+(`Pflichtstundenrechner.Monat` wählt je Monat). `Pflichtstundensatz` gleicht im Aufbau dem `Beitragssatz`, bleibt aber
 eigene Tabelle: Minuten und Cent in einer Spalte würden ihre Bedeutung je Zeile wechseln.
 
 **Beitrag je Termin** (FA-311): `Terminbeitrag` ist bitemporal je Gruppe. `Terminabrechnung` rechnet aus `Anwesenheit`, gespeichert wird nur die Forderung (`Laufart.Termine`, Zeitraum immer ein

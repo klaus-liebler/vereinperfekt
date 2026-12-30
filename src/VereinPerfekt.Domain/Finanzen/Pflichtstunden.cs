@@ -11,7 +11,7 @@ namespace VereinPerfekt.Domain.Finanzen;
 [Zeitlichkeit(Zeitlichkeitsart.Bitemporal, nameof(EinheitId))]
 public class Pflichtstundenregel : BitemporaleVersion
 {
-    /// <summary>Die Einheit der Art „Verein“.</summary>
+    /// <summary>Der Verein oder eine Abteilung bzw. Gruppe mit eigener Regel; für deren Mitglieder gilt dann diese statt der des Vereins.</summary>
     public Guid EinheitId { get; set; }
 
     /// <summary>Ersatzbetrag je fehlender Stunde; 0 = es wird nur gezählt.</summary>
@@ -83,26 +83,53 @@ public class Stundengutschrift : BeendbarerArbeitsdatensatz
 /// <param name="PersonId">Mitglied, oder jemand ohne Mitgliedschaft, der für die Familie hilft.</param>
 /// <param name="Soll">Minuten im Jahr.</param>
 /// <param name="Geleistet">Bestätigte Minuten.</param>
-/// <param name="HaushaltId">Hauptwohnung; ohne sie zählt jeder für sich.</param>
+/// <param name="HaushaltId">Hauptwohnung, soweit die Regel in der Familie ausgleicht; ohne sie zählt jeder für sich.</param>
 public sealed record Stundenstand(Guid PersonId, int Soll, int Geleistet, Guid? HaushaltId);
+
+/// <summary>Was in einem Monat gilt: Stunden im ganzen Jahr und wessen Regel es ist.</summary>
+public readonly record struct Monatssoll(int Jahresminuten, Guid EinheitId);
 
 /// <summary>Rechnet Soll und Fehlendes, ohne Datenbank.</summary>
 public static class Pflichtstundenrechner
 {
-    /// <summary>Soll in Minuten: je Monat ein Zwölftel des Satzes, der für den Status gilt; <c>null</c> = kein Mitglied oder befreit. Abgerundet.</summary>
-    public static int Soll(IReadOnlyCollection<Pflichtstundensatz> saetze, IReadOnlyCollection<Mitgliedsstatus?> monate, int alter)
+    /// <summary>
+    /// Welche Regel in einem Monat gilt: Wer zu einer Abteilung mit eigener Regel gehört, für den zählt sie statt der des Vereins, auch wenn sie weniger verlangt; bei mehreren die mit den
+    /// meisten Stunden. Stunden zählen nie doppelt.
+    /// </summary>
+    /// <param name="regeln">Einheiten mit Regel und ihre Stufen; eine Regel ohne passende Stufe verlangt nichts.</param>
+    /// <param name="verein">Die Einheit der Art „Verein“.</param>
+    /// <param name="dabei">Mitgliedschaften des Monats.</param>
+    /// <param name="alter">Alter am Stichtag.</param>
+    public static Monatssoll? Monat(IReadOnlyDictionary<Guid, IReadOnlyList<Pflichtstundensatz>> regeln, Guid verein, IReadOnlyCollection<(Guid EinheitId, Mitgliedsstatus Status)> dabei, int alter)
     {
-        ArgumentNullException.ThrowIfNull(monate);
-        return monate.OfType<Mitgliedsstatus>()
-            .Sum(status => saetze.Where(s => s.Status == status && s.AbAlter <= alter).MaxBy(s => s.AbAlter)?.Minuten ?? 0) / 12;
+        ArgumentNullException.ThrowIfNull(dabei);
+        if (dabei.All(d => d.EinheitId != verein))
+        {
+            return null;   // nur Mitglieder des Vereins haben Pflichten
+        }
+
+        var mitRegel = dabei.Where(d => regeln.ContainsKey(d.EinheitId)).ToList();
+        var eigene = mitRegel.Where(d => d.EinheitId != verein).ToList();
+        return (eigene.Count > 0 ? eigene : mitRegel).Select(d => (Monatssoll?)new Monatssoll(regeln[d.EinheitId].Where(s => s.Status == d.Status && s.AbAlter <= alter).MaxBy(s => s.AbAlter)?.Minuten ?? 0, d.EinheitId))
+            .OrderByDescending(m => m!.Value.Jahresminuten).ThenBy(m => m!.Value.EinheitId).FirstOrDefault();
+    }
+
+    /// <summary>Soll in Minuten: je Monat ein Zwölftel; <c>null</c> = kein Mitglied, befreit oder ohne Regel. Abgerundet.</summary>
+    public static int Soll(IEnumerable<Monatssoll?> monate) => monate.Sum(m => m?.Jahresminuten ?? 0) / 12;
+
+    /// <summary>Ersatzbetrag je Stunde; galten im Jahr verschiedene Regeln, nach ihrem Anteil am Soll.</summary>
+    public static decimal Satz(IEnumerable<Monatssoll?> monate, Func<Guid, long> centJeStunde)
+    {
+        var teile = monate.OfType<Monatssoll>().Where(m => m.Jahresminuten > 0).ToList();
+        return teile.Count == 0 ? 0 : teile.Sum(m => (decimal)m.Jahresminuten * centJeStunde(m.EinheitId)) / teile.Sum(m => m.Jahresminuten);
     }
 
     /// <summary>Fehlende Minuten je Person, nach dem Ausgleich in der Familie. Reihenfolge der Ids, damit jede Rechnung gleich ausgeht.</summary>
-    public static IReadOnlyDictionary<Guid, int> Fehlend(IEnumerable<Stundenstand> staende, bool familieGemeinsam)
+    public static IReadOnlyDictionary<Guid, int> Fehlend(IEnumerable<Stundenstand> staende)
     {
         ArgumentNullException.ThrowIfNull(staende);
         var ergebnis = new Dictionary<Guid, int>();
-        foreach (var gruppe in staende.GroupBy(s => familieGemeinsam ? s.HaushaltId ?? s.PersonId : s.PersonId))
+        foreach (var gruppe in staende.GroupBy(s => s.HaushaltId ?? s.PersonId))
         {
             var uebrig = gruppe.Sum(s => Math.Max(0, s.Geleistet - s.Soll));
             foreach (var s in gruppe.OrderBy(s => s.PersonId))
@@ -117,5 +144,5 @@ public static class Pflichtstundenrechner
         return ergebnis;
     }
 
-    public static long Ersatz(int minuten, long centJeStunde) => (long)Math.Round(minuten * centJeStunde / 60m, MidpointRounding.AwayFromZero);
+    public static long Ersatz(int minuten, decimal centJeStunde) => (long)Math.Round(minuten * centJeStunde / 60m, MidpointRounding.AwayFromZero);
 }

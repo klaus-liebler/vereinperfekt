@@ -521,7 +521,7 @@ public sealed class BeitragsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         }
 
         var stand = await Stundenrechnung.RechnenAsync(db, jahr, Heute, abbruch);
-        if (stand.Regel is null)
+        if (!stand.HatRegel)
         {
             throw new FachlicherFehler("KEINE_REGEL", $"Für {jahr} sind keine Pflichtstunden festgelegt.");
         }

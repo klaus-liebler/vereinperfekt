@@ -9,13 +9,25 @@ using VereinPerfekt.Domain.Verein;
 
 namespace VereinPerfekt.Application.Finanzen;
 
-public sealed record Stundenzeile(string Name, Stundenkonto Konto);
+/// <param name="Abteilung">Deren eigene Regel gilt; leer = die des Vereins.</param>
+public sealed record Stundenzeile(string Name, Stundenkonto Konto, string? Abteilung);
 
 /// <param name="Soll">Gibt es in dem Jahr überhaupt Pflichtstunden.</param>
-public sealed record MeineStunden(bool Soll, long ErsatzCentJeStunde, bool FamilieGemeinsam, IReadOnlyList<Stundenzeile> Zeilen);
+/// <param name="ErsatzCentJeStunde">Regel des Vereins; Abteilungen können eigene haben, sie stehen in <paramref name="Eigene"/>.</param>
+public sealed record MeineStunden(bool Soll, long ErsatzCentJeStunde, bool FamilieGemeinsam, IReadOnlyList<Stundenzeile> Zeilen, IReadOnlyList<Stundenregel> Eigene);
+
+/// <summary>Regel eines Bereichs mit ihren Stufen.</summary>
+/// <param name="Bereich">Leer = der ganze Verein.</param>
+public sealed record Stundenregel(string? Bereich, Pflichtstundenregel Regel, IReadOnlyList<Pflichtstundensatz> Saetze);
 
 /// <param name="Konten">Nur für die Kasse, nach Namen sortiert und ohne Rangfolge; für andere leer.</param>
-public sealed record Stundenuebersicht(Pflichtstundenregel? Regel, IReadOnlyList<Pflichtstundensatz> Saetze, IReadOnlyList<Stundenzeile> Konten, Freigabe DarfFuehren);
+/// <param name="Regeln">Zuerst die des Vereins, dann die der Abteilungen und Gruppen.</param>
+/// <param name="Bereiche">Wofür sich eine eigene Regel festlegen lässt.</param>
+public sealed record Stundenuebersicht(IReadOnlyList<Stundenregel> Regeln, IReadOnlyList<Stundenzeile> Konten, Freigabe DarfFuehren, IReadOnlyList<Einheitsangaben> Bereiche)
+{
+    /// <summary>Fehlende Stunden kosten irgendwo etwas.</summary>
+    public bool MitErsatz => Regeln.Any(r => r.Regel.ErsatzCentJeStunde > 0);
+}
 
 public sealed record PersonStunden(IReadOnlyList<Befreiung> Befreiungen, IReadOnlyList<Stundengutschrift> Gutschriften);
 
@@ -38,8 +50,10 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         var meine = await familie.VertreteneAsync(ich, abbruch);
         meine.Add(ich);
         var stand = await Stundenrechnung.RechnenAsync(db, jahr, Heute, abbruch);
-        return new(stand.Regel is not null, stand.Regel?.ErsatzCentJeStunde ?? 0, stand.Regel?.FamilieGemeinsam == true,
-            await ZeilenAsync(stand.Konten.Values.Where(k => meine.Contains(k.PersonId)), abbruch));
+        var zeilen = await ZeilenAsync(stand.Konten.Values.Where(k => meine.Contains(k.PersonId)), abbruch);
+        var bereiche = zeilen.Select(z => z.Konto.AbteilungId).OfType<Guid>().ToHashSet();
+        return new(stand.HatRegel, stand.Regel?.ErsatzCentJeStunde ?? 0, stand.Regel?.FamilieGemeinsam == true, zeilen,
+            await RegelnAsync(stand.Eigene.Where(r => bereiche.Contains(r.EinheitId)), new(jahr, 1, 1), abbruch));
     }
 
     public async Task<Stundenuebersicht> UebersichtAsync(int jahr, CancellationToken abbruch = default)
@@ -49,12 +63,20 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         DateOnly von = new(jahr, 1, 1);
         var fuehren = await DarfFuehrenAsync(abbruch);
         var stand = await Stundenrechnung.RechnenAsync(db, jahr, Heute, abbruch);
-        var saetze = await db.Gueltig<Pflichtstundensatz>(von).AsNoTracking().ToListAsync(abbruch);
-        return new(stand.Regel, saetze.OrderBy(s => s.Status).ThenBy(s => s.AbAlter).ToList(), fuehren.Erlaubt ? await ZeilenAsync(stand.Konten.Values, abbruch) : [], fuehren);
+        var bereiche = await db.Gueltig<Einheitsangaben>(Heute).AsNoTracking().Where(e => e.Art != Einheitsart.Verein && e.Art != Einheitsart.Gremium).ToListAsync(abbruch);
+        return new(await RegelnAsync(stand.Eigene.Prepend(stand.Regel).OfType<Pflichtstundenregel>(), von, abbruch), fuehren.Erlaubt ? await ZeilenAsync(stand.Konten.Values, abbruch) : [], fuehren,
+            [.. bereiche.OrderBy(e => e.Name, StringComparer.CurrentCulture)]);
+    }
+
+    private async Task<IReadOnlyList<Stundenregel>> RegelnAsync(IEnumerable<Pflichtstundenregel> regeln, DateOnly tag, CancellationToken abbruch)
+    {
+        var saetze = (await db.Gueltig<Pflichtstundensatz>(tag).AsNoTracking().ToListAsync(abbruch)).ToLookup(s => s.EinheitId);
+        var namen = await db.Gueltig<Einheitsangaben>(tag).Where(e => e.Art != Einheitsart.Verein).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
+        return [.. regeln.Select(r => new Stundenregel(namen.GetValueOrDefault(r.EinheitId), r, [.. saetze[r.EinheitId].OrderBy(s => s.Status).ThenBy(s => s.AbAlter)])).OrderBy(r => r.Bereich, StringComparer.CurrentCulture)];
     }
 
     /// <summary>Gilt ab dem 1. Januar des Jahres, damit niemand mitten im Jahr neue Pflichten bekommt.</summary>
-    public async Task<NaechsteSchritte> RegelSetzenAsync(int abJahr, long ersatzCentJeStunde, bool familieGemeinsam, CancellationToken abbruch = default)
+    public async Task<NaechsteSchritte> RegelSetzenAsync(int abJahr, long ersatzCentJeStunde, bool familieGemeinsam, CancellationToken abbruch = default, Guid? einheitId = null)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         AbJahrPruefen(abJahr);
@@ -64,12 +86,35 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         }
 
         DateOnly ab = new(abJahr, 1, 1);
-        var verein = await VereinAsync(ab, abbruch);
-        var bisher = await db.Q<Pflichtstundenregel>().Where(r => r.EinheitId == verein && r.ErsetztDurchId == null).ToListAsync(abbruch);
-        db.Anwenden(Zeitachse.Setzen(bisher, new Pflichtstundenregel { EinheitId = verein, ErsatzCentJeStunde = ersatzCentJeStunde, FamilieGemeinsam = familieGemeinsam },
+        var bereich = await BereichAsync(einheitId, ab, abbruch);
+        var bisher = await db.Q<Pflichtstundenregel>().Where(r => r.EinheitId == bereich && r.ErsetztDurchId == null).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, new Pflichtstundenregel { EinheitId = bereich, ErsatzCentJeStunde = ersatzCentJeStunde, FamilieGemeinsam = familieGemeinsam },
             ab, null, db.NeuerVorgang("Regel zu Pflichtstunden geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"Die Regel gilt ab {abJahr}.", new Folgeschritt("Stunden ansehen", Seite, true));
+    }
+
+    /// <summary>Die Abteilung hat keine eigene Regel mehr; für ihre Mitglieder gilt wieder die des Vereins.</summary>
+    public async Task<NaechsteSchritte> EigeneRegelBeendenAsync(int abJahr, Guid einheitId, CancellationToken abbruch = default)
+    {
+        (await DarfFuehrenAsync(abbruch)).Sicherstellen();
+        AbJahrPruefen(abJahr);
+        DateOnly ab = new(abJahr, 1, 1);
+        var regeln = await db.Q<Pflichtstundenregel>().Where(r => r.EinheitId == einheitId && r.ErsetztDurchId == null && (r.GueltigBis == null || r.GueltigBis > ab)).ToListAsync(abbruch);
+        if (regeln.Count == 0 || await db.Q<Einheitsangaben>().AnyAsync(e => e.EinheitId == einheitId && e.Art == Einheitsart.Verein, abbruch))
+        {
+            throw new FachlicherFehler("KEINE_REGEL", $"Ab {abJahr} gibt es hier keine eigene Regel.");
+        }
+
+        var vorgang = db.NeuerVorgang("Regel zu Pflichtstunden beendet", ausfuehrung, zeit);
+        db.Anwenden(Zeitachse.Setzen(regeln, null, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
+        foreach (var stufe in (await db.Q<Pflichtstundensatz>().Where(s => s.EinheitId == einheitId && s.ErsetztDurchId == null && (s.GueltigBis == null || s.GueltigBis > ab)).ToListAsync(abbruch)).GroupBy(s => (s.Status, s.AbAlter)))
+        {
+            db.Anwenden(Zeitachse.Setzen(stufe, null, ab, null, vorgang, Erfassungsart.AenderungAbDatum));
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        return NaechsteSchritte.Mit($"Ab {abJahr} gilt für diesen Bereich wieder die Regel des Vereins.", new Folgeschritt("Stunden ansehen", Seite, true));
     }
 
     /// <param name="abJahr">Gilt ab dem 1. Januar.</param>
@@ -77,7 +122,8 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <param name="abAlter">Beginn der Altersstufe.</param>
     /// <param name="minuten">Im Jahr; 0 = ab diesem Alter keine mehr, <c>null</c> = die Stufe entfällt.</param>
     /// <param name="abbruch">Abbruch.</param>
-    public async Task<NaechsteSchritte> SatzSetzenAsync(int abJahr, Mitgliedsstatus status, int abAlter, int? minuten, CancellationToken abbruch = default)
+    /// <param name="einheitId">Abteilung oder Gruppe mit eigener Regel; leer = Verein.</param>
+    public async Task<NaechsteSchritte> SatzSetzenAsync(int abJahr, Mitgliedsstatus status, int abAlter, int? minuten, CancellationToken abbruch = default, Guid? einheitId = null)
     {
         (await DarfFuehrenAsync(abbruch)).Sicherstellen();
         AbJahrPruefen(abJahr);
@@ -92,9 +138,14 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         }
 
         DateOnly ab = new(abJahr, 1, 1);
-        var verein = await VereinAsync(ab, abbruch);
-        var bisher = await db.Q<Pflichtstundensatz>().Where(s => s.EinheitId == verein && s.Status == status && s.AbAlter == abAlter && s.ErsetztDurchId == null).ToListAsync(abbruch);
-        db.Anwenden(Zeitachse.Setzen(bisher, minuten is { } m ? new Pflichtstundensatz { EinheitId = verein, Status = status, AbAlter = abAlter, Minuten = m } : null,
+        var bereich = await BereichAsync(einheitId, ab, abbruch);
+        if (einheitId is not null && !await db.Gueltig<Pflichtstundenregel>(ab).AnyAsync(r => r.EinheitId == bereich, abbruch))
+        {
+            throw new FachlicherFehler("KEINE_REGEL", "Bitte zuerst die Regel mit dem Ersatzbetrag für diesen Bereich speichern.");
+        }
+
+        var bisher = await db.Q<Pflichtstundensatz>().Where(s => s.EinheitId == bereich && s.Status == status && s.AbAlter == abAlter && s.ErsetztDurchId == null).ToListAsync(abbruch);
+        db.Anwenden(Zeitachse.Setzen(bisher, minuten is { } m ? new Pflichtstundensatz { EinheitId = bereich, Status = status, AbAlter = abAlter, Minuten = m } : null,
             ab, null, db.NeuerVorgang("Pflichtstunden geändert", ausfuehrung, zeit), Erfassungsart.AenderungAbDatum));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit(minuten is { } n
@@ -185,8 +236,14 @@ public sealed class StundenkontoDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     {
         var liste = konten.ToList();
         var namen = await Zahlerregel.NamenAsync(db, Heute, liste.Select(k => k.PersonId).ToList(), abbruch);
-        return liste.Select(k => new Stundenzeile(namen[k.PersonId], k)).OrderBy(z => z.Name, StringComparer.CurrentCulture).ThenBy(z => z.Konto.PersonId).ToList();
+        var ids = liste.Select(k => k.AbteilungId).OfType<Guid>().ToHashSet();
+        var bereiche = await db.Gueltig<Einheitsangaben>(Heute).Where(e => ids.Contains(e.EinheitId)).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
+        return liste.Select(k => new Stundenzeile(namen[k.PersonId], k, k.AbteilungId is { } a ? bereiche.GetValueOrDefault(a) : null)).OrderBy(z => z.Name, StringComparer.CurrentCulture).ThenBy(z => z.Konto.PersonId).ToList();
     }
+
+    private async Task<Guid> BereichAsync(Guid? einheitId, DateOnly tag, CancellationToken abbruch) => einheitId is not { } id ? await VereinAsync(tag, abbruch)
+        : await db.Gueltig<Einheitsangaben>(tag).AnyAsync(e => e.EinheitId == id && e.Art != Einheitsart.Verein && e.Art != Einheitsart.Gremium, abbruch) ? id
+        : throw new FachlicherFehler("EINHEIT_UNGUELTIG", "Eine eigene Regel gibt es nur für Abteilungen, Gruppen und Ensembles, die es an diesem Tag gibt.");
 
     private async Task<Guid> VereinAsync(DateOnly tag, CancellationToken abbruch) =>
         await db.Gueltig<Einheitsangaben>(tag).Where(e => e.Art == Einheitsart.Verein).Select(e => (Guid?)e.EinheitId).FirstOrDefaultAsync(abbruch)
