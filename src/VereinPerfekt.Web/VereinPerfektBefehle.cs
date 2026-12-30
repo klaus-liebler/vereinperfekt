@@ -70,6 +70,7 @@ public static class VereinPerfektBefehle
         .Bereich("Sponsoren und Förderung", g => g
             .Ansicht("Sponsoren", "sponsoren", "sponsor firma förderer ansprechpartner werbung vertrag bande", nummer: 10)
             .Ansicht("Sponsoringpakete", "sponsoren/pakete", "paket bande trikot leistung preis kontingent", nummer: 11)
+            .Ansicht("Sponsoren auf der Website", "unsere-sponsoren", "sponsor logo website einbetten danke", oeffentlich: true, nummer: 117)
             .Ansicht("Spendenaktionen", "spendenaktionen", "kampagne fundraising spendenziel sammeln crowdfunding", nummer: 12)
             .Ansicht("Fördermittel", "foerderung", "zuschuss förderantrag stiftung bewilligung verwendungsnachweis", nummer: 13)
             .Ansicht("Einnahmen nach Quelle", "foerderung/auswertung", "sponsoring spenden beiträge verlängerungsquote", nummer: 14)

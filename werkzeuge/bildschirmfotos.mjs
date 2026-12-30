@@ -231,7 +231,7 @@ const szenen = {
     await dialog(j).locator('button[type=submit]').click(); await ruhe(j, 1200); await foto(j, 'ferien-vorschau'); await knopf(j, 'Auswahl übernehmen'); await j.getByText('Pfingstferien').first().waitFor();
     const b = await seite('bernd.albers'); await geh(b, 'finanzen/pflichtstunden'); await foto(b, 'pflichtstunden-handy'); await b.getByRole('button', { name: /Regel/ }).first().click(); await ruhe(b, 400);
     await dialog(b).getByLabel('Gilt für').selectOption({ label: 'Tischtennis' }); await ruhe(b, 400); await foto(b, 'pflichtstunden-regel-abteilung-handy', { fenster: true });
-    const c = await seite('jonas.brinkmann'); await geh(c, 'training'); const th = await c.locator('tr:has-text("Theatergruppe") a[href*="training/gruppe/"], li:has-text("Theatergruppe") a[href*="training/gruppe/"]').first().getAttribute('href'); await geh(c, th.replace('gruppe', 'besetzung')); await foto(c, 'probenplan-theater-handy');
+    const c = await seite('jonas.brinkmann'); await geh(c, 'repertoire'); await klick(c, 'main a:has-text("Das Rätsel der alten Mühle")'); const th = await c.locator('a[href*="/einstudieren/"]').first().getAttribute('href'); await geh(c, `training/besetzung/${th.split('/').pop()}`); await foto(c, 'probenplan-theater-handy');
   },
 
   // Liste mitnehmen, Netz aus, erfassen, Netz an: wird von selbst nachgetragen
