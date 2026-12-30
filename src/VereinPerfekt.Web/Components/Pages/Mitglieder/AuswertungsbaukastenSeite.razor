@@ -3,13 +3,19 @@
 @attribute [Authorize]
 @using CorePerfect.Auswertung
 @inject Auswertungsdienst Dienst
+@inject MitgliederDienst Mitglieder
 
 @* Auswertungen selbst zusammenstellen, speichern und teilen (UC-1705, FA-1704). Oberfläche und Regeln kommen aus coreperfect, Kennzahlen aus Vereinsauswertung. *@
 <PageTitle>Eigene Auswertungen – VereinPerfekt</PageTitle>
-<Seitenkopf Titel="Eigene Auswertungen" Zurueck="mitglieder/statistik" ZurueckText="Auswertungen" Angesagt Unterzeile="Zahlen und Diagramme selbst zusammenstellen, ohne Namen" />
-<Auswertungsbaukasten Dienst="Dienst" Geoeffnet="Auswertung" Fehlerklasse="hinweis" Meldungsklasse="naechste-schritte" Fehlertext="@(e => (e as FachlicherFehler)?.Message)" />
+<Seitenkopf Titel="Eigene Auswertungen" Zurueck="@(statistik ? "mitglieder/statistik" : "finanzen")" ZurueckText="@(statistik ? "Auswertungen" : "Finanzen")" Angesagt Unterzeile="Zahlen und Diagramme selbst zusammenstellen, ohne Namen" />
+@if (geladen) { <Auswertungsbaukasten Dienst="Dienst" Geoeffnet="Auswertung" Fehlerklasse="hinweis" Meldungsklasse="naechste-schritte" Fehlertext="@(e => (e as FachlicherFehler)?.Message)" /> }
 
 @code {
+    private bool statistik, geladen;
+
     /// <summary>Gespeicherte Auswertung, die gleich gerechnet wird (Ziel der Kacheln auf der Startseite).</summary>
     [SupplyParameterFromQuery] private Guid? Auswertung { get; set; }
+
+    /// <summary>Die Kasse wertet Geld und Veranstaltungen aus, sieht die Mitgliederstatistik aber nicht. Der Baukasten lädt erst danach, beide teilen sich die Datenbankverbindung.</summary>
+    protected override async Task OnInitializedAsync() => (statistik, geladen) = ((await Mitglieder.DarfVerwaltenAsync()).Erlaubt, true);
 }

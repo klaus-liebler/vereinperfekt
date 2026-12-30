@@ -139,6 +139,14 @@ const szenen = {
   },
 
   // Startgeld (FA-819): Einstellungen der Turnierleitung, Meldeportal des Gastvereins mit Rechnung
+  async geldauswertung() {
+    const b = await seite('bernd.albers', PC); await geh(b, 'mitglieder/auswertungen'); const wahl = b.locator('form.coreperfect-baukasten select');
+    await wahl.first().selectOption('einnahmen'); await ruhe(b, 300); await b.getByLabel('Aufteilen nach').selectOption({ label: 'Kategorie' }); await knopf(b, /^Auswerten$/); await foto(b, 'eigene-auswertung-einnahmen');
+    const h = await seite('bernd.albers'); await geh(h, 'mitglieder/auswertungen'); await h.locator('form.coreperfect-baukasten select').first().selectOption('karten'); await ruhe(h, 300); await h.locator('form.coreperfect-baukasten select').nth(1).selectOption('Fest');
+    const jahr = new Date().getFullYear(); await h.locator('form.coreperfect-baukasten input[type=date]').first().fill(`${jahr}-01-01`); await h.locator('form.coreperfect-baukasten input[type=date]').last().fill(`${jahr + 1}-12-31`);
+    await h.getByLabel('Aufteilen nach').selectOption({ label: 'Veranstaltung' }); await knopf(h, /^Auswerten$/); await foto(h, 'eigene-auswertung-karten-handy');
+  },
+
   async veranstaltungsbudget() {
     const b = await seite('bernd.albers', PC); await geh(b, 'finanzen/cockpit?nach=veranstaltung'); await foto(b, 'finanzcockpit-veranstaltungen');
     await geh(b, 'veranstaltungen'); await klick(b, 'main a:has-text("Sommerfest")'); await foto(b, 'veranstaltung-geld', { fenster: true });

@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
+using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Mitglieder;
+using VereinPerfekt.Application.Veranstaltungen;
 using VereinPerfekt.Domain.Finanzen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Personen;
@@ -13,22 +15,39 @@ using CorePerfect.Auswertung;
 namespace VereinPerfekt.Application.Auswertungen;
 
 /// <summary>
-/// Kennzahlen des Vereins für den Baustein <c>CorePerfect.Auswertung</c> (FA-1704). Rechte wie im <see cref="MitgliederDienst"/>: Wer den Verein nicht
-/// verwaltet, bekommt einen leeren Katalog. Eine neue Kennzahl braucht nur einen Eintrag im Katalog und ihre Abfrage.
+/// Kennzahlen des Vereins für den Baustein <c>CorePerfect.Auswertung</c> (FA-1704). Der Katalog enthält nur, was die Person nach
+/// <see cref="Auswertungsrechte"/> auswerten darf. Eine neue Kennzahl braucht nur einen Eintrag im Katalog und ihre Abfrage.
 /// </summary>
-public sealed class Vereinsauswertung(Datenbank db, TimeProvider zeit, MitgliederDienst mitglieder) : IAuswertungsquelle
+public sealed class Vereinsauswertung(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder) : IAuswertungsquelle
 {
     public const string Mitglieder = "mitglieder";
     public const string Eintritte = "eintritte";
     public const string Austritte = "austritte";
     public const string Beteiligung = "beteiligung";
     public const string Helferstunden = "helferstunden";
+    public const string Einnahmen = "einnahmen";
+    public const string Ausgaben = "ausgaben";
+    public const string Veranstaltungen = "veranstaltungen";
+    public const string Besucher = "besucher";
+    public const string Karten = "karten";
 
     public const string Abteilung = "abteilung";
     public const string Gruppe = "gruppe";
     public const string Alter = "altersgruppe";
     public const string Geschlechter = "geschlecht";
     public const string Status = "status";
+
+    /// <summary>Abteilung, für die Geld fließt oder die eine Veranstaltung verantwortet; anders als bei Mitgliedern gibt es auch „ganzer Verein“.</summary>
+    public const string Kostenstelle = "kostenstelle";
+    public const string Kategorie = "kategorie";
+    public const string Bereich = "bereich";
+    public const string Veranstaltung = "veranstaltung";
+    public const string Programm = "programm";
+
+    private const string GanzerVerein = "ganzer Verein";
+    private const string OhneVeranstaltung = "ohne Veranstaltung";
+    private const string OhneProgramm = "ohne Programm";
+    private const string Gemischt = "gemischtes Programm";
 
     private static readonly string[] Person = [Alter, Geschlechter];
     private static readonly string[] Zeit = [Zeitdimension.Monat, Zeitdimension.Jahr];
@@ -37,7 +56,8 @@ public sealed class Vereinsauswertung(Datenbank db, TimeProvider zeit, Mitgliede
 
     public async Task<Auswertungskatalog> KatalogAsync(CancellationToken abbruch = default)
     {
-        if (!(await mitglieder.DarfVerwaltenAsync(abbruch)).Erlaubt)
+        var rechte = await Auswertungsrechte.LadenAsync(db, ausfuehrung, zeit, mitglieder, abbruch);
+        if (!rechte.Ueberhaupt.Erlaubt)
         {
             return new([], []);
         }
@@ -46,7 +66,7 @@ public sealed class Vereinsauswertung(Datenbank db, TimeProvider zeit, Mitgliede
         List<string> Namen(Func<Einheitsangaben, bool> welche) => [.. einheiten.Where(welche).Select(e => e.Name).Distinct().Order(StringComparer.CurrentCulture)];
 
         // Die Mitgliederliste zeigt der Verwaltung jede Person einzeln, Anwesenheit und Arbeitsstunden aller nicht
-        return new(
+        List<Kennzahl> kennzahlen =
             [
                 new(Mitglieder, "Mitglieder", "Personen", "Bestand an einem Tag. Wer in mehreren Abteilungen ist, zählt in jeder, in der Summe einmal.", Zusammenfassung.Personen,
                     [Abteilung, .. Person, Status], Stichtag: true, EinzelnSichtbar: true),
@@ -57,20 +77,43 @@ public sealed class Vereinsauswertung(Datenbank db, TimeProvider zeit, Mitgliede
                 new(Beteiligung, "Beteiligung an Training und Proben", "Prozent", "Anteil der Anwesenden an allen Erfassten, um Zeiten und Gruppen zu planen. Reicht so weit zurück wie die Aufbewahrungsfrist.",
                     Zusammenfassung.Mittel, [Gruppe, .. Zeit, Zeitdimension.Wochentag, .. Person]),
                 new(Helferstunden, "Geleistete Arbeitsstunden", "Stunden", "Bestätigte Schichten und Gutschriften, um Arbeitseinsätze zu planen.", Zusammenfassung.Summe, [.. Zeit, .. Person]),
-            ],
+                // Dieselben Beträge zeigt das Finanzcockpit denselben Personen
+                new(Einnahmen, "Einnahmen", "Euro", "Geflossenes Geld wie im Finanzcockpit; ein Storno mindert die Summe.", Zusammenfassung.Summe, [Kategorie, Bereich, Kostenstelle, Veranstaltung, .. Zeit], Personenbezug: false, Nachkommastellen: 2),
+                new(Ausgaben, "Ausgaben", "Euro", "Geflossenes Geld wie im Finanzcockpit; ein Storno mindert die Summe.", Zusammenfassung.Summe, [Kategorie, Bereich, Kostenstelle, Veranstaltung, .. Zeit], Personenbezug: false, Nachkommastellen: 2),
+                new(Veranstaltungen, "Veranstaltungen", "Veranstaltungen", "Ohne Abgesagtes und ohne Sitzungen von Gremien.", Zusammenfassung.Anzahl, [Programm, Kostenstelle, .. Zeit, Zeitdimension.Wochentag], Personenbezug: false),
+                new(Besucher, "Besucher mit Karte", "Besucher", "Am Einlass entwertete Karten, auch Freikarten, am Tag der Veranstaltung.", Zusammenfassung.Summe, [Veranstaltung, Kostenstelle, .. Zeit, Zeitdimension.Wochentag], Personenbezug: false),
+                new(Karten, "Verkaufte Karten", "Karten", "Ausgestellte Karten ohne Freikarten und Begleitpersonen, am Tag der Veranstaltung.", Zusammenfassung.Summe, [Veranstaltung, Kostenstelle, .. Zeit, Zeitdimension.Wochentag], Personenbezug: false),
+            ];
+        return new(
+            [.. kennzahlen.Where(k => rechte.Fuer(k.Schluessel).Erlaubt)],
             [
                 new(Abteilung, "Abteilung", Namen(IstAbteilung), WerteVertraulich: true),
                 new(Gruppe, "Gruppe", Namen(e => e.Art != Einheitsart.Verein), WerteVertraulich: true),
                 new(Alter, "Altersgruppe", Texte<Altersgruppe>()),
                 new(Geschlechter, "Geschlecht", [.. Texte<Geschlecht>().Where(t => t != Auswertungsrechner.OhneAngabe)]),
                 new(Status, "Status", Texte<Mitgliedsstatus>()),
+                new(Kostenstelle, "Abteilung", [GanzerVerein, .. Namen(IstAbteilung)], WerteVertraulich: true),
+                new(Kategorie, "Kategorie", rechte.Geld.Erlaubt ? [.. Texte<Zahlungsquelle>().Concat(await db.Q<Buchungskategorie>().OrderBy(k => k.Name).Select(k => k.Name).ToListAsync(abbruch)).Distinct()] : null, WerteVertraulich: true),
+                new(Bereich, "Bereich", Texte<Sphaere>()),
+                new(Veranstaltung, "Veranstaltung"),
+                new(Programm, "Programm"),
             ]);
     }
 
     public async Task<IReadOnlyList<Fakt>> FaktenAsync(Kennzahl kennzahl, DateOnly von, DateOnly bis, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(kennzahl);
-        (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        (await Auswertungsrechte.LadenAsync(db, ausfuehrung, zeit, mitglieder, abbruch)).Fuer(kennzahl.Schluessel).Sicherstellen();
+        if (kennzahl.Schluessel is Einnahmen or Ausgaben)
+        {
+            return await GeldAsync(kennzahl.Schluessel == Einnahmen, von, bis, abbruch);
+        }
+
+        if (kennzahl.Schluessel is Veranstaltungen or Besucher or Karten)
+        {
+            return await VeranstaltungenAsync(kennzahl.Schluessel, von, bis, abbruch);
+        }
+
         var kerne = (await db.Q<Personenkern>().AsNoTracking().Where(k => k.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(k => k.PersonId);
         return kennzahl.Schluessel switch
         {
@@ -97,6 +140,43 @@ public sealed class Vereinsauswertung(Datenbank db, TimeProvider zeit, Mitgliede
 
         return merkmale;
     }
+
+    private async Task<List<Fakt>> GeldAsync(bool einnahmen, DateOnly von, DateOnly bis, CancellationToken abbruch)
+    {
+        var baum = await Kostenstellenbaum.LadenAsync(db, Heute, abbruch);
+        var kategorien = await db.Q<Buchungskategorie>().AsNoTracking().ToDictionaryAsync(k => k.Id, abbruch);
+        var namen = (await Veranstaltungsbezug.LadenAsync(db, db.Q<Veranstaltung>(), abbruch)).ToDictionary(v => v.Id, v => v.Text);
+        return [.. (await Geldfluss.LadenAsync(db, von, bis.AddDays(1), abbruch)).Where(b => b.Einnahme == einnahmen).Select(b => new Fakt(null, b.Tag, new Dictionary<string, string>
+        {
+            [Kategorie] = b.Quelle is { } q ? Anzeige.Text(q) : kategorien[b.KategorieId!.Value].Name,
+            [Bereich] = Anzeige.Text(b.Quelle?.Bereich() ?? kategorien[b.KategorieId!.Value].Sphaere),
+            [Kostenstelle] = Abteilungsname(baum, b.EinheitId),
+            [Veranstaltung] = b.VeranstaltungId is { } v ? namen[v] : OhneVeranstaltung,
+        }, (einnahmen ? b.BetragCent : -b.BetragCent) / 100m))];
+    }
+
+    private async Task<List<Fakt>> VeranstaltungenAsync(string kennzahl, DateOnly von, DateOnly bis, CancellationToken abbruch)
+    {
+        var baum = await Kostenstellenbaum.LadenAsync(db, Heute, abbruch);
+        var alle = await Veranstaltungsbezug.WaehlbareAsync(db, von, bis, abbruch);
+        var ids = alle.Select(v => v.Id).ToList();
+        if (kennzahl == Veranstaltungen)
+        {
+            var arten = await VeranstaltungsDienst.ProgrammartenAsync(db, ids, abbruch);
+            return [.. alle.Select(v => new Fakt(null, v.Datum, new Dictionary<string, string> { [Kostenstelle] = Abteilungsname(baum, v.EinheitId), [Programm] = Art(arten[v.Id].ToList()) }))];
+        }
+
+        var zahlen = await Veranstaltungszahlen.LadenAsync(db, ids, abbruch);
+        return [.. alle.Select(v => (V: v, Zahl: kennzahl == Besucher ? zahlen[v.Id].Eingelassen : zahlen[v.Id].Verkauft)).Where(x => x.Zahl > 0)
+            .Select(x => new Fakt(null, x.V.Datum, new Dictionary<string, string> { [Kostenstelle] = Abteilungsname(baum, x.V.EinheitId), [Veranstaltung] = x.V.Text }, x.Zahl))];
+
+        // Karten gehören zum Konzert und sind keine eigene Art
+        static string Art(List<string> arten) => arten.Where(a => a != Programmarten.Kartenverkauf).ToList() is { Count: > 0 } ohneKarten
+            ? ohneKarten.Count == 1 ? ohneKarten[0] : Gemischt
+            : arten.Count > 0 ? arten[0] : OhneProgramm;
+    }
+
+    private static string Abteilungsname(Kostenstellenbaum baum, Guid? einheit) => baum.Abteilung(einheit) is { } a ? baum.Name(a) : GanzerVerein;
 
     private async Task<List<Fakt>> MitgliedschaftenAsync(string kennzahl, DateOnly von, DateOnly bis, ILookup<Guid, Personenkern> kerne, CancellationToken abbruch)
     {

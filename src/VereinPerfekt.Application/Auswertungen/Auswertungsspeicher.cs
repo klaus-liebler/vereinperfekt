@@ -8,12 +8,13 @@ using CorePerfect.Auswertung;
 
 namespace VereinPerfekt.Application.Auswertungen;
 
-/// <summary>Gespeicherte Auswertungen und Läufe (FA-1704, FA-1705). Rechte wie in <see cref="Vereinsauswertung"/>; ändern und löschen darf nur, wer sie angelegt hat.</summary>
+/// <summary>Gespeicherte Auswertungen und Läufe (FA-1704, FA-1705). Rechte je Kennzahl nach <see cref="Auswertungsrechte"/>, auch bei Geteiltem; ändern und löschen darf nur, wer sie angelegt hat.</summary>
 public sealed class Auswertungsspeicher(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, MitgliederDienst mitglieder) : IAuswertungsspeicher
 {
     public async Task<IReadOnlyList<GespeicherteAuswertung>> ListeAsync(CancellationToken abbruch = default)
     {
-        if (ausfuehrung.PersonId is not { } ich || !(await mitglieder.DarfVerwaltenAsync(abbruch)).Erlaubt)
+        var rechte = await RechteAsync(abbruch);
+        if (ausfuehrung.PersonId is not { } ich || !rechte.Ueberhaupt.Erlaubt)
         {
             return [];
         }
@@ -21,12 +22,13 @@ public sealed class Auswertungsspeicher(Datenbank db, IAusfuehrung ausfuehrung, 
         var vorlagen = await db.Q<Auswertungsvorlage>().AsNoTracking().Where(v => v.BeendetDurchId == null && (v.Geteilt || v.AngelegtDurch.HandelndePersonId == ich))
             .Select(v => new { v.Id, v.Titel, v.AuswertungsfrageId, v.Geteilt, v.Kachel, Eigen = v.AngelegtDurch.HandelndePersonId == ich }).ToListAsync(abbruch);
         var fragen = await BeschreibungenAsync(db.Q<Auswertungsfrage>().Where(f => vorlagen.Select(v => v.AuswertungsfrageId).Contains(f.Id)), abbruch);
-        return [.. vorlagen.OrderBy(v => v.Titel, StringComparer.CurrentCulture).Select(v => new GespeicherteAuswertung(v.Id, v.Titel, fragen[v.AuswertungsfrageId], v.Geteilt, v.Kachel, v.Eigen))];
+        return [.. vorlagen.Where(v => rechte.Fuer(fragen[v.AuswertungsfrageId].Kennzahl).Erlaubt).OrderBy(v => v.Titel, StringComparer.CurrentCulture).Select(v => new GespeicherteAuswertung(v.Id, v.Titel, fragen[v.AuswertungsfrageId], v.Geteilt, v.Kachel, v.Eigen))];
     }
 
     public async Task<Guid> SpeichernAsync(Guid? id, string titel, Auswertungsbeschreibung beschreibung, bool geteilt, bool kachel, CancellationToken abbruch = default)
     {
-        (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        ArgumentNullException.ThrowIfNull(beschreibung);
+        (await RechteAsync(abbruch)).Fuer(beschreibung.Kennzahl).Sicherstellen();
         db.NeuBeginnen();
         var vorgang = db.NeuerVorgang(id is null ? "Auswertung gespeichert" : "Auswertung geändert", ausfuehrung, zeit);
         var vorlage = id is { } alt ? await EigeneAsync(alt, abbruch) : new();
@@ -47,7 +49,7 @@ public sealed class Auswertungsspeicher(Datenbank db, IAusfuehrung ausfuehrung, 
 
     public async Task EntfernenAsync(Guid id, CancellationToken abbruch = default)
     {
-        (await mitglieder.DarfVerwaltenAsync(abbruch)).Sicherstellen();
+        (await RechteAsync(abbruch)).Ueberhaupt.Sicherstellen();
         db.NeuBeginnen();
         (await EigeneAsync(id, abbruch)).BeendetVon(db.NeuerVorgang("Auswertung gelöscht", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
@@ -77,6 +79,8 @@ public sealed class Auswertungsspeicher(Datenbank db, IAusfuehrung ausfuehrung, 
         db.Add(lauf);
         await db.SaveChangesAsync(abbruch);
     }
+
+    private Task<Auswertungsrechte> RechteAsync(CancellationToken abbruch) => Auswertungsrechte.LadenAsync(db, ausfuehrung, zeit, mitglieder, abbruch);
 
     private IQueryable<Auswertungslauf> MeineLaeufe() => db.Q<Auswertungslauf>().Where(l => l.Vorgang.HandelndePersonId == ausfuehrung.PersonId);
 

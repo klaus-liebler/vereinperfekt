@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Auswertungen;
+using VereinPerfekt.Application.Finanzen;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Application.Mitglieder;
 using VereinPerfekt.Application.Verbaende;
@@ -29,7 +30,7 @@ public class VereinsauswertungTests(Testdatenbank t) : IClassFixture<Testdatenba
         var tag = Heute.AddDays(tageSpaeter);
         var zeit = new FesteZeit(new DateTimeOffset(tag.ToDateTime(new(10, 0)), TimeSpan.Zero));
         var mitglieder = t.Dienst(db, person, tag);
-        return new(new Vereinsauswertung(db, zeit, mitglieder), new Auswertungsspeicher(db, new FesteAusfuehrung(person), zeit, mitglieder));
+        return new(new Vereinsauswertung(db, new FesteAusfuehrung(person), zeit, mitglieder), new Auswertungsspeicher(db, new FesteAusfuehrung(person), zeit, mitglieder));
     }
 
     private static Auswertungsbeschreibung B(string kennzahl, string[]? nach = null, Dictionary<string, IReadOnlyList<string>>? filter = null, Zeitraum? z = null) =>
@@ -49,7 +50,7 @@ public class VereinsauswertungTests(Testdatenbank t) : IClassFixture<Testdatenba
         }
 
         var s = await StatistikDienst.RechnenAsync(db, Heute, Heute, A);
-        var quelle = new Vereinsauswertung(db, new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero)), mitglieder);
+        var quelle = new Vereinsauswertung(db, new FesteAusfuehrung(jonas), new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero)), mitglieder);
         var katalog = await quelle.KatalogAsync(A);
         async Task<Auswertungsergebnis> Rechnen(Auswertungsbeschreibung b)
         {
@@ -98,6 +99,54 @@ public class VereinsauswertungTests(Testdatenbank t) : IClassFixture<Testdatenba
             (await dienst.GespeicherteAsync(A)).ShouldBeEmpty();
             (await dienst.SpeichernAsync(null, "X", B(Vereinsauswertung.Mitglieder), false, false, A)).Id.ShouldBeNull();
             (await Should.ThrowAsync<FachlicherFehler>(() => dienst.EntfernenAsync(id!.Value, A))).Grundcode.ShouldBe("NICHT_VERWALTEND");
+        }
+    }
+
+    [Fact]
+    public async Task Kasse_wertet_Geld_und_Veranstaltungen_aus_aber_keine_Mitglieder()
+    {
+        t.SicherstellenOderUeberspringen();
+        await using var db = t.Neu();
+        var (bernd, ute, petra) = (await PersonAsync(db, "bernd.albers"), await PersonAsync(db, "ute.hoffmann"), await PersonAsync(db, "petra.lohmann"));
+        var kasse = Dienst(db, bernd);
+        (await kasse.KatalogAsync(A)).Kennzahlen.Select(k => k.Schluessel).ShouldBe([Vereinsauswertung.Einnahmen, Vereinsauswertung.Ausgaben, Vereinsauswertung.Veranstaltungen, Vereinsauswertung.Besucher, Vereinsauswertung.Karten]);
+        (await Dienst(db, ute).KatalogAsync(A)).Kennzahlen.Count.ShouldBe(10);
+        (await Dienst(db, petra).KatalogAsync(A)).Kennzahlen.ShouldBeEmpty();   // Abteilungsleitung: ihr Finanzcockpit, nicht das des Vereins
+
+        // Dieselben Zahlen wie im Finanzcockpit
+        var zeit = new FesteZeit(new DateTimeOffset(Heute.ToDateTime(new(10, 0)), TimeSpan.Zero));
+        var wer = new FesteAusfuehrung(bernd);
+        var planung = new PlanungsDienst(db, wer, zeit, new Versammlungen.BeschlussDienst(db, wer, zeit, new Kommunikation.Postausgang(db, wer, zeit)), []);
+        var cockpit = await planung.CockpitAsync(Heute.Year, A);
+        var bild = CorePerfect.Planung.Planrechner.Rechnen(cockpit.Fakten, cockpit.Merkmale[0], false);
+        var jahr = Zeitraum.Fest(new(Heute.Year, 1, 1), new(Heute.Year, 12, 31));
+        var einnahmen = (await kasse.AusfuehrenAsync(B(Vereinsauswertung.Einnahmen, [Vereinsauswertung.Kategorie, Vereinsauswertung.Kostenstelle], z: jahr), A)).Ergebnis!;
+        einnahmen.Gesamt.ShouldBe(bild.Einnahmen.IstCent / 100m);
+        einnahmen.Zellen.ShouldContain(z => z.Schluessel[0] == "Spenden" && z.Schluessel[1] == "ganzer Verein" && z.Wert > 0);
+        (await kasse.AusfuehrenAsync(B(Vereinsauswertung.Ausgaben, z: jahr), A)).Ergebnis!.Gesamt.ShouldBe(bild.Ausgaben.IstCent / 100m);
+
+        // Das Sommerfest vom letzten Mal: 1.186,50 Euro am Grill, 487,20 Euro Einkauf
+        var zweiJahre = Zeitraum.Fest(new(Heute.Year - 1, 1, 1), new(Heute.Year, 12, 31));
+        var jeFest = (await kasse.AusfuehrenAsync(B(Vereinsauswertung.Ausgaben, [Vereinsauswertung.Veranstaltung], z: zweiJahre), A)).Ergebnis!;
+        jeFest.Zellen.Single(z => z.Schluessel[0].StartsWith("Sommerfest", StringComparison.Ordinal)).Wert.ShouldBe(487.20m);
+
+        var feste = (await kasse.AusfuehrenAsync(B(Vereinsauswertung.Veranstaltungen, [Vereinsauswertung.Programm], z: zweiJahre), A)).Ergebnis!;
+        feste.Zellen.Select(z => z.Schluessel[0]).ShouldContain("Turnier");
+        feste.Zellen.ShouldAllBe(z => !z.Verdeckt);   // Veranstaltungen sind keine Personen
+        var karten = (await kasse.AusfuehrenAsync(B(Vereinsauswertung.Karten, [Vereinsauswertung.Veranstaltung], z: Zeitraum.Fest(Heute.AddYears(-1), Heute.AddYears(1))), A)).Ergebnis!;
+        karten.Gesamt.ShouldBe(await db.Q<Domain.Karten.Karte>().CountAsync(k => k.AusgestelltDurchId != null && k.BeendetDurchId == null
+            && db.Q<Domain.Karten.Kartenpreis>().Any(p => p.Id == k.KartenpreisId && (p.Art == Domain.Karten.Kartenart.Normal || p.Art == Domain.Karten.Kartenart.Ermaessigt)), A));
+        karten.Gesamt!.Value.ShouldBeGreaterThan(0);
+
+        // Geteiltes sieht nur, wer die Kennzahl selbst auswerten darf
+        await Dienst(db, ute).SpeichernAsync(null, "Bestand", B(Vereinsauswertung.Mitglieder), geteilt: true, kachel: false, A);
+        await Dienst(db, ute).SpeichernAsync(null, "Einnahmen im Jahr", B(Vereinsauswertung.Einnahmen, [Zeitdimension.Monat]), geteilt: true, kachel: false, A);
+        (await kasse.GespeicherteAsync(A)).Select(g => g.Titel).ShouldBe(["Einnahmen im Jahr"]);
+        (await kasse.SpeichernAsync(null, "Bestand", B(Vereinsauswertung.Mitglieder), false, false, A)).Id.ShouldBeNull();
+        (await kasse.AusfuehrenAsync(B(Vereinsauswertung.Mitglieder), A)).Ergebnis.ShouldBeNull();
+        foreach (var k in new[] { Vereinsauswertung.Einnahmen, Vereinsauswertung.Besucher })
+        {
+            (await kasse.ProbierenAsync(B(k, [Vereinsauswertung.Veranstaltung]), A)).Ergebnis!.Gesamt!.Value.ShouldBeGreaterThan(0);
         }
     }
 

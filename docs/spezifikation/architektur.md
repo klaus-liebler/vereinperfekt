@@ -529,7 +529,7 @@ Ob der Kader vollständig ist, wer schon vor der Zusage geantwortet hat und ob e
 
 ## Eigene Auswertungen (Modul 17)
 
-Rechnen, Verdecken kleiner Gruppen, Formular und Diagramme kommen aus `CorePerfect.Auswertung` und `CorePerfect.Oberflaeche`. Hier liegen `Vereinsauswertung` (Kennzahlen und Rechte)
+Rechnen, Verdecken kleiner Gruppen, Formular und Diagramme kommen aus `CorePerfect.Auswertung` und `CorePerfect.Oberflaeche`. Hier liegen `Vereinsauswertung` (Kennzahlen), `Auswertungsrechte` (wer welche auswertet)
 und `Auswertungsspeicher`. Ergebnisse werden nirgends gespeichert.
 
 | Tabelle | Zeitlichkeit | Inhalt |
