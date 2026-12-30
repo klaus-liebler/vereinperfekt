@@ -600,7 +600,7 @@ public sealed class VersammlungsDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
     private async Task<Geladen> LadenAsync(Guid id, CancellationToken abbruch)
     {
-        var v = await db.Q<Versammlung>().FirstOrDefaultAsync(x => x.Id == id, abbruch) ?? throw new FachlicherFehler("VERSAMMLUNG_UNBEKANNT", "Diese Versammlung gibt es nicht.", abhilfe: new("Versammlungen", "versammlungen"));
+        var v = await db.Q<Versammlung>().FirstOrDefaultAsync(x => x.Id == id, abbruch) ?? throw new FachlicherFehler("VERSAMMLUNG_UNBEKANNT", "Diese Versammlung gibt es nicht.", abhilfe: new("Versammlungen", "veranstaltungen?t.enthaelt=Versammlung"));
         var r = await db.Q<Veranstaltung>().SingleAsync(x => x.Id == v.VeranstaltungId, abbruch);
         return new(v, r, await db.Gueltig<Einheitsangaben>(Heute).SingleAsync(e => e.EinheitId == r.EinheitId, abbruch));
     }

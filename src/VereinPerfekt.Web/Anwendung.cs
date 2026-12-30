@@ -217,7 +217,6 @@ public static class Anwendung
             }
         }
 
-        app.UseAlteAdressen();
         app.UseRouting();   // ausdrücklich nach der Pfad-Basis, sonst sucht das Routing noch mit ihr
         app.Use(async (kontext, weiter) =>
         {

@@ -6,7 +6,7 @@
 const [, , B = 'http://localhost:5310', konten = 'jonas.brinkmann,bernd.albers,anna.brinkmann,lena.kemper'] = process.argv;
 const PFAD = new URL(B).pathname.replace(/\/$/, '');   // leer oder Pfad-Basis, z. B. /vereinperfekt
 const JE_MUSTER = 4;   // so viele Seiten derselben Art, z. B. vier Personen
-const START = ['', 'veranstaltungen', 'turniere', 'regeltermin', 'finanzen', 'mitglieder', 'hilfe', 'versammlungen', 'beschluesse', 'ordnungen', 'aufgaben', 'auswaerts', 'fundbuero', 'teilhabe',
+const START = ['', 'veranstaltungen', 'turniere', 'regeltermin', 'finanzen', 'mitglieder', 'hilfe', 'veranstaltungen?t.enthaelt=Versammlung', 'beschluesse', 'ordnungen', 'aufgaben', 'auswaerts', 'fundbuero', 'teilhabe',
   'beitraege', 'nachrichten', 'kalender', 'mitteilungen', 'postausgang', 'rundschreiben', 'abwesenheit', 'ablage', 'umfragen', 'verwaltung/vereinsprofil', 'veranstaltungen/vorlagen', 'veranstaltungen/saalplaene', 'antrag', 'shop', 'shop/verwaltung', 'shop/ausgabe', 'shop/bestellungen', 'jahrestage', 'jahrestage?teil=jubilaeen', 'jahrestage?teil=geburtstage', 'mitglieder/verbaende', 'mitglieder/statistik', 'mitglieder/auswertungen', 'inventar', 'inventar/etiketten', 'repertoire', 'repertoire/import', 'verwaltung/meldefristen', 'abrechnung', 'abrechnung/freigabe', 'auslagen', 'auslagen/freigabe', 'finanzen/verguetung', 'finanzen/verguetung/auszahlung', 'finanzen/cockpit', 'finanzen/plan', 'finanzen/bewegungen', 'finanzen/terminbeitraege'].map(p => `${PFAD}/${p}`);
 
 const entmaskt = s => s.replaceAll('&amp;', '&').replaceAll('&#x2B;', '+');

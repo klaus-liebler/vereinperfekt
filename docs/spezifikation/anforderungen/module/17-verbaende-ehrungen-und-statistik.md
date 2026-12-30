@@ -32,7 +32,7 @@ Umgesetzt: Verbände mit Vereinsnummer und Code je Abteilung; Bestandsmeldung zu
 eigenen Gruppe mit Gruß (`/jahrestage`, Reiter Geburtstage); eigene Auswertungen mit Diagrammen und Kacheln (`/mitglieder/auswertungen`, Oberfläche und Regeln aus `CorePerfect.Auswertung`).
 
 Ehrungen, Jubiläen und Geburtstage stehen auf einer Seite „Ehrungen und Jahrestage“ (Klaus, 30.12.2026). Wer den Verein nicht verwaltet, sieht dort nur die Geburtstage wie bisher,
-auch keinen Hinweis auf den Rest; Seite und Menüpunkt heißen dann „Geburtstage“. `/mitglieder/ehrungen` und `/geburtstage` leiten weiter.
+auch keinen Hinweis auf den Rest; Seite und Menüpunkt heißen dann „Geburtstage“.
 
 Regeln: Eine Meldung wird nur vermerkt, nicht kopiert; die Zahlen von damals entstehen jederzeit wieder aus Stichtag und Zeitpunkt der Meldung. Geburtstage sieht nur die Leitung der eigenen Gruppe und
 nur mit Einwilligung, bei Kindern durch die Eltern; der Gruß geht an die Eltern.

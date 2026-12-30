@@ -406,7 +406,7 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
     {
         var ich = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
         var v = await db.Q<Versammlung>().AsTracking(nurLesen ? QueryTrackingBehavior.NoTracking : QueryTrackingBehavior.TrackAll).Include(x => x.EroeffnetDurch).Include(x => x.GeschlossenDurch).FirstOrDefaultAsync(x => x.Id == id, abbruch)
-                ?? throw new FachlicherFehler("VERSAMMLUNG_UNBEKANNT", "Diese Versammlung gibt es nicht.", abhilfe: new("Versammlungen", "versammlungen"));
+                ?? throw new FachlicherFehler("VERSAMMLUNG_UNBEKANNT", "Diese Versammlung gibt es nicht.", abhilfe: new("Versammlungen", "veranstaltungen?t.enthaelt=Versammlung"));
         var r = await db.Q<Veranstaltung>().AsNoTracking().SingleAsync(x => x.Id == v.VeranstaltungId, abbruch);
         var leiten = await Versammlungsrechte.SehenAsync(db, ausfuehrung, Heute, id, r.EinheitId, abbruch);
         var aufgaben = await db.Q<Versammlungsfunktion>().AsTracking(nurLesen ? QueryTrackingBehavior.NoTracking : QueryTrackingBehavior.TrackAll).Include(f => f.AngelegtDurch).Include(f => f.BeendetDurch)
