@@ -16,6 +16,13 @@ public sealed record Personenwahl(Guid PersonId, string Name);
 
 public sealed record Anwesend(Guid TeilnahmeId, Guid PersonId, string Name, string? OhneStimmrecht, bool Online, string? VertretenDurch);
 
+public sealed record Aufgabenzeit(Versammlungsaufgabe Aufgabe, Guid PersonId, string Name, DateTimeOffset Von, DateTimeOffset? Bis);
+
+/// <param name="Listen">Listenwahl ist erlaubt.</param>
+/// <param name="AnteilFrauen">Mindestens so viel Prozent der Sitze; 0 = keine Vorgabe.</param>
+/// <param name="AnteilMaenner">Ebenso.</param>
+public sealed record Wahlvorgaben(bool Listen, int AnteilFrauen, int AnteilMaenner);
+
 /// <param name="Id">Punkt.</param>
 /// <param name="Nummer">Laufende Nummer.</param>
 /// <param name="Art">Art.</param>
@@ -50,10 +57,18 @@ public sealed record Sitzungspunkt(Guid Id, int Nummer, Punktart Art, string Tit
 /// <param name="EroeffnetAm">Beginn.</param>
 /// <param name="GeschlossenAm">Ende.</param>
 /// <param name="StimmenZuBeginn">Stimmen im Saal bei der Eröffnung.</param>
+/// <param name="Aufgaben">Wer von wann bis wann geleitet oder Protokoll geführt hat.</param>
+/// <param name="Wahl">Was die Satzung zu Wahlen vorgibt.</param>
 public sealed record Sitzungsansicht(Guid Id, Guid EinheitId, string Name, DateOnly Datum, Versammlungsstand Stand, bool Einlass, string? Einlasscode, bool OnlineMoeglich, string? Onlinezugang, string? Leitung, string? Protokoll,
     int Stimmberechtigte, int Stimmen, int NoetigeStimmen, int Vollmachten, IReadOnlyList<Anwesend> Anwesende, IReadOnlyList<Personenwahl> Fehlende, bool BinDa, IReadOnlyList<Sitzungspunkt> Punkte, Freigabe Leiten,
-    DateTimeOffset? EroeffnetAm, DateTimeOffset? GeschlossenAm, int StimmenZuBeginn)
+    DateTimeOffset? EroeffnetAm, DateTimeOffset? GeschlossenAm, int StimmenZuBeginn, IReadOnlyList<Aufgabenzeit> Aufgaben, Wahlvorgaben Wahl)
 {
+    /// <summary>Wer gerade die Wahlen leitet; leer = die Versammlungsleitung.</summary>
+    public Aufgabenzeit? Wahlleitung => Aufgaben.LastOrDefault(x => x is { Aufgabe: Versammlungsaufgabe.Wahlleitung, Bis: null });
+
+    /// <summary>Wer gerade am Mikrofon ist: die Wahlleitung, sonst die Versammlungsleitung.</summary>
+    public Aufgabenzeit? Amtierend => Wahlleitung ?? Aufgaben.LastOrDefault(x => x is { Aufgabe: Versammlungsaufgabe.Leitung, Bis: null });
+
     public bool Beschlussfaehig => Stimmen >= NoetigeStimmen;
 
     public Abstimmungsansicht? OffeneAbstimmung => Punkte.SelectMany(p => p.Abstimmungen).FirstOrDefault(a => a.Offen);
@@ -64,7 +79,10 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
 {
     private DateOnly Heute => Vereinszeit.Heute(zeit);
 
-    private sealed record Geladen(Versammlung V, Veranstaltung Rahmen, Freigabe Leiten);
+    private sealed record Geladen(Versammlung V, Veranstaltung Rahmen, Freigabe Leiten, List<Versammlungsfunktion> Aufgaben)
+    {
+        public Guid? Person(Versammlungsaufgabe a) => Aufgaben.LastOrDefault(f => f.Aufgabe == a && !f.Beendet)?.PersonId;
+    }
 
     /// <summary>Anwesenheit samt Stimmrecht am Tag der Versammlung.</summary>
     private sealed record Saal(Dictionary<Guid, Teilnahmeberechtigt> Mitglieder, List<Versammlungsteilnahme> Teilnahmen, Satzungsregeln Regeln)
@@ -74,8 +92,12 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
         public bool Stimmrecht(Guid person) => Mitglieder.GetValueOrDefault(person) is { Stimmrecht: true };
 
         /// <summary>Anwesende und vertretene Stimmen zu einem Zeitpunkt; ohne Zeitpunkt jetzt.</summary>
-        public int Stimmen(DateTimeOffset? am = null) => Teilnahmen.Where(t => Stimmrecht(t.PersonId)
+        /// <param name="am">Zeitpunkt.</param>
+        /// <param name="ohne">Wer wegen § 34 BGB nicht mitstimmt, auch nicht für andere.</param>
+        public int Stimmen(DateTimeOffset? am = null, IReadOnlyCollection<Guid>? ohne = null) => Teilnahmen.Where(t => Stimmrecht(t.PersonId) && (ohne is null || Stimmt(t, ohne))
             && (am is { } z ? t.AngelegtDurch.Zeitpunkt <= z && (t.BeendetDurch is null || t.BeendetDurch.Zeitpunkt > z) : t.BeendetDurchId is null)).Select(t => t.PersonId).Distinct().Count();
+
+        public static bool Stimmt(Versammlungsteilnahme t, IReadOnlyCollection<Guid> ohne) => !ohne.Contains(t.PersonId) && !(t.BevollmaechtigtePersonId is { } b && ohne.Contains(b));
     }
 
     // ---- Ansicht ----
@@ -91,12 +113,12 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
         var abstimmungen = await AbstimmungenAsync(punkte.Select(p => p.Id).ToList(), g, saal, da, ich, abbruch);
         var letzter = saal.Regeln.LetzterEinladungstag(g.Rahmen.Datum);
         var einladungen = await db.Q<Versammlungseinladung>().Where(e => e.VersammlungId == id).Select(e => e.Vorgang.Zeitpunkt).ToListAsync(abbruch);
-        var personen = saal.Mitglieder.Keys.Concat(da.Select(t => t.PersonId)).Append(g.V.LeitungPersonId ?? ich).Append(g.V.ProtokollPersonId ?? ich).Distinct().ToList();
+        var personen = saal.Mitglieder.Keys.Concat(da.Select(t => t.PersonId)).Concat(g.Aufgaben.Select(f => f.PersonId)).Distinct().ToList();
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, personen, abbruch);
         string Name(Guid p) => namen.GetValueOrDefault(p, "?");
         return new(id, g.Rahmen.EinheitId, g.Rahmen.Name, g.Rahmen.Datum, VersammlungsDienst.Stand(g.V, einladungen.Count > 0), g.V.EinlassDurchId is not null, leiten && g.V.GeschlossenDurchId is null ? g.V.Einlasscode : null,
             g.V.Form != Versammlungsform.Praesenz, g.V.Onlinezugang,
-            g.V.LeitungPersonId is { } l ? Name(l) : null, g.V.ProtokollPersonId is { } s ? Name(s) : null, saal.Stimmberechtigte, saal.Stimmen(), saal.Regeln.NoetigeStimmen(saal.Stimmberechtigte),
+            g.Person(Versammlungsaufgabe.Leitung) is { } l ? Name(l) : null, g.Person(Versammlungsaufgabe.Protokoll) is { } s ? Name(s) : null, saal.Stimmberechtigte, saal.Stimmen(), saal.Regeln.NoetigeStimmen(saal.Stimmberechtigte),
             saal.Regeln[Satzungsregelart.Vollmachten].Wert,
             !leiten ? [] : da.Select(t => new Anwesend(t.Id, t.PersonId, Name(t.PersonId), saal.Mitglieder.GetValueOrDefault(t.PersonId) is { } m ? m.Hindernis : "kein Mitglied", t.Online, t.BevollmaechtigtePersonId is { } b ? Name(b) : null))
                 .OrderBy(a => a.Name, StringComparer.CurrentCulture).ToList(),
@@ -104,7 +126,9 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
             da.Any(t => t.PersonId == ich && t.BevollmaechtigtePersonId is null),
             punkte.Select((p, i) => new Sitzungspunkt(p.Id, i + 1, p.Art, p.Titel, p.Text, p.Stand, leiten ? p.Protokolltext : null,
                 !einladungen.Any(e => e >= p.AngelegtDurch.Zeitpunkt && DateOnly.FromDateTime(Vereinszeit.Lokal(e)) <= letzter), abstimmungen[p.Id].ToList())).ToList(), g.Leiten,
-            g.V.EroeffnetDurch?.Zeitpunkt, g.V.GeschlossenDurch?.Zeitpunkt, g.V.EroeffnetDurch is { } beginn ? saal.Stimmen(beginn.Zeitpunkt) : 0);
+            g.V.EroeffnetDurch?.Zeitpunkt, g.V.GeschlossenDurch?.Zeitpunkt, g.V.EroeffnetDurch is { } beginn ? saal.Stimmen(beginn.Zeitpunkt) : 0,
+            g.Aufgaben.Select(f => new Aufgabenzeit(f.Aufgabe, f.PersonId, Name(f.PersonId), f.AngelegtDurch.Zeitpunkt, f.BeendetDurch?.Zeitpunkt)).ToList(),
+            new(saal.Regeln.Ja(Satzungsregelart.Listenwahl), saal.Regeln[Satzungsregelart.MindestanteilFrauen].Wert, saal.Regeln[Satzungsregelart.MindestanteilMaenner].Wert));
     }
 
     // ---- Einlass und Anwesenheit ----
@@ -247,10 +271,60 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
         }
 
         var vorgang = db.NeuerVorgang("Versammlung eröffnet", ausfuehrung, zeit);
-        (g.V.LeitungPersonId, g.V.ProtokollPersonId, g.V.EroeffnetDurch, g.V.EroeffnetDurchId) = (leitung, protokoll, vorgang, vorgang.Id);
+        (g.V.EroeffnetDurch, g.V.EroeffnetDurchId) = (vorgang, vorgang.Id);
+        Uebertragen(id, Versammlungsaufgabe.Leitung, leitung, vorgang);
+        Uebertragen(id, Versammlungsaufgabe.Protokoll, protokoll, vorgang);
         var noetig = saal.Regeln.NoetigeStimmen(saal.Stimmberechtigte);
         return await FertigAsync(id, saal.Stimmen() >= noetig ? "Die Versammlung ist eröffnet und beschlussfähig."
             : $"Die Versammlung ist eröffnet, aber noch nicht beschlussfähig: {saal.Stimmen()} von {noetig} nötigen Stimmen.", abbruch);
+    }
+
+    private void Uebertragen(Guid versammlung, Versammlungsaufgabe aufgabe, Guid person, Vorgang vorgang)
+    {
+        var neu = new Versammlungsfunktion { VersammlungId = versammlung, Aufgabe = aufgabe, PersonId = person };
+        neu.AngelegtVon(vorgang);
+        db.Add(neu);
+    }
+
+    /// <summary>
+    /// Leitung oder Protokoll während der Versammlung abgeben, oder eine Wahlleitung einsetzen, z. B. weil sich die Versammlungsleitung selbst bewirbt. Wer eine Aufgabe hat, darf
+    /// die Versammlung im Programm führen; mit dem Abgeben endet das, außer für Vorstand und Geschäftsführung.
+    /// </summary>
+    /// <param name="id">Versammlung.</param>
+    /// <param name="aufgabe">Aufgabe.</param>
+    /// <param name="person">Neue Person; leer nur bei der Wahlleitung: Die Versammlungsleitung übernimmt wieder.</param>
+    /// <param name="abbruch">Abbruch.</param>
+    public async Task<NaechsteSchritte> AufgabeUebertragenAsync(Guid id, Versammlungsaufgabe aufgabe, Guid? person, CancellationToken abbruch = default)
+    {
+        var g = await LaufendAsync(id, abbruch);
+        if (!Enum.IsDefined(aufgabe) || (person is null && aufgabe != Versammlungsaufgabe.Wahlleitung) || (person is { } p && !(await SaalAsync(g, abbruch)).Mitglieder.ContainsKey(p)))
+        {
+            throw new FachlicherFehler("PERSON_FEHLT", "Bitte ein Mitglied auswählen, das diese Aufgabe übernimmt.");
+        }
+
+        var bisher = g.Aufgaben.LastOrDefault(f => f.Aufgabe == aufgabe && !f.Beendet);
+        if (bisher?.PersonId == person)
+        {
+            throw new FachlicherFehler("SCHON_SO", person is null ? "Es gibt gerade keine Wahlleitung." : "Diese Person hat die Aufgabe schon.");
+        }
+
+        await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
+        var vorgang = db.NeuerVorgang($"{Anzeige.Text(aufgabe)} {(person is null ? "beendet" : "übertragen")}", ausfuehrung, zeit);
+        if (bisher is not null)
+        {
+            bisher.BeendetVon(vorgang);
+            await db.SaveChangesAsync(abbruch);   // erst beenden, dann neu anlegen (eindeutiger Index)
+        }
+
+        if (person is { } neu)
+        {
+            Uebertragen(id, aufgabe, neu, vorgang);
+        }
+
+        await db.SaveChangesAsync(abbruch);
+        await transaktion.CommitAsync(abbruch);
+        ereignisse.Melden(id);
+        return NaechsteSchritte.Mit(person is null ? "Die Versammlungsleitung übernimmt wieder." : "Übertragen. Der Wechsel steht mit Uhrzeit im Protokoll.");
     }
 
     /// <summary>Dringlicher Punkt während der Versammlung; er gilt als nicht rechtzeitig angekündigt.</summary>
@@ -320,6 +394,7 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
             p.GeaendertVon(vorgang);
         }
 
+        g.Aufgaben.LastOrDefault(f => f.Aufgabe == Versammlungsaufgabe.Wahlleitung && !f.Beendet)?.BeendetVon(vorgang);
         (g.V.GeschlossenDurch, g.V.GeschlossenDurchId) = (vorgang, vorgang.Id);
         return await FertigAsync(id, "Die Versammlung ist geschlossen.", abbruch);
     }
@@ -334,8 +409,10 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
                 ?? throw new FachlicherFehler("VERSAMMLUNG_UNBEKANNT", "Diese Versammlung gibt es nicht.", abhilfe: new("Versammlungen", "versammlungen"));
         var r = await db.Q<Veranstaltung>().AsNoTracking().SingleAsync(x => x.Id == v.VeranstaltungId, abbruch);
         var leiten = await Versammlungsrechte.SehenAsync(db, ausfuehrung, Heute, id, r.EinheitId, abbruch);
+        var aufgaben = await db.Q<Versammlungsfunktion>().AsTracking(nurLesen ? QueryTrackingBehavior.NoTracking : QueryTrackingBehavior.TrackAll).Include(f => f.AngelegtDurch).Include(f => f.BeendetDurch)
+            .Where(f => f.VersammlungId == id).OrderBy(f => f.Id).ToListAsync(abbruch);
         return v.Beendet ? throw new FachlicherFehler("ABGESAGT", "Die Versammlung ist abgesagt.")
-            : new(v, r, v.LeitungPersonId == ich || v.ProtokollPersonId == ich ? Freigabe.Ja : leiten);
+            : new(v, r, aufgaben.Any(f => f.PersonId == ich && !f.Beendet) ? Freigabe.Ja : leiten, aufgaben);
     }
 
     private async Task<Geladen> ZumLeitenAsync(Guid id, CancellationToken abbruch)

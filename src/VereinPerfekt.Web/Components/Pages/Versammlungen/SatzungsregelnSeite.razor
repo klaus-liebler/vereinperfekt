@@ -76,6 +76,7 @@
         Regeleinheit.JaNein => r.Gilt.Wert != 0 ? "ja" : "nein",
         Regeleinheit.Tage => $"{r.Gilt.Wert} Tage vorher",
         Regeleinheit.Prozent => r.Gilt.Wert == 0 ? "immer, unabhängig von der Zahl der Anwesenden" : $"{r.Gilt.Wert} % der Stimmberechtigten",
+        Regeleinheit.Sitzanteil => r.Gilt.Wert == 0 ? "keine Vorgabe" : $"mindestens {r.Gilt.Wert} % der Sitze",
         Regeleinheit.Jahre => r.Gilt.Wert switch { 0 => "nicht eingetragen", 1 => "1 Jahr", var n => $"{n} Jahre" },
         _ => r.Gilt.Wert == 0 ? "keine" : $"{r.Gilt.Wert}",
     };

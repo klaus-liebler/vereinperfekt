@@ -29,10 +29,6 @@ public class Versammlung : BeendbarerArbeitsdatensatz
     /// <summary>Adresse der Videokonferenz; nur bei Teilnahme online.</summary>
     public string? Onlinezugang { get; set; }
 
-    public Guid? LeitungPersonId { get; set; }
-
-    public Guid? ProtokollPersonId { get; set; }
-
     /// <summary>Code im Raum (QR) für den Check-in am eigenen Handy; gilt nur zusammen mit der Anmeldung und nur bis zum Ende der Versammlung.</summary>
     public string? Einlasscode { get; set; }
 
@@ -47,6 +43,29 @@ public class Versammlung : BeendbarerArbeitsdatensatz
     public Guid? GeschlossenDurchId { get; set; }
 
     public Vorgang? GeschlossenDurch { get; set; }
+}
+
+public enum Versammlungsaufgabe
+{
+    [Description("Versammlungsleitung")]
+    Leitung,
+
+    /// <summary>Leitet nur die Wahlen; die Versammlungsleitung hat so lange Pause.</summary>
+    [Description("Wahlleitung")]
+    Wahlleitung,
+    [Description("Protokoll")]
+    Protokoll,
+}
+
+/// <summary>Wer eine Versammlung leitet oder das Protokoll führt, je Aufgabe höchstens eine Person zur selben Zeit. Beendet = abgegeben; so steht im Protokoll, wer wann geleitet hat.</summary>
+[Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
+public class Versammlungsfunktion : BeendbarerArbeitsdatensatz
+{
+    public Guid VersammlungId { get; set; }
+
+    public Guid PersonId { get; set; }
+
+    public Versammlungsaufgabe Aufgabe { get; set; }
 }
 
 public enum Punktart

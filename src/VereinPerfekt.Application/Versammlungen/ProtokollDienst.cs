@@ -112,7 +112,7 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
         var text = new List<Absatz>
         {
-            new($"{einheit.Name}\n{a.Datum.ToString("dddd, d. MMMM yyyy", Deutsch)}, {Uhr(a.EroeffnetAm!.Value)} bis {Uhr(a.GeschlossenAm!.Value)} Uhr\nOrt: {r.Ort} ({Anzeige.Text(v.Form)})\nLeitung: {a.Leitung}\nProtokoll: {a.Protokoll}"),
+            new($"{einheit.Name}\n{a.Datum.ToString("dddd, d. MMMM yyyy", Deutsch)}, {Uhr(a.EroeffnetAm!.Value)} bis {Uhr(a.GeschlossenAm!.Value)} Uhr\nOrt: {r.Ort} ({Anzeige.Text(v.Form)})\n{string.Join("\n", Aufgaben(a))}"),
             new($"Eingeladen am {string.Join(", ", einladungen.Select(e => Vereinszeit.Lokal(e).ToString("dd.MM.yyyy", Deutsch)).Distinct())}. "
                 + (a.Punkte.All(p => p.ZuSpaet) ? "Die Ladungsfrist war nicht eingehalten. " : "")
                 + $"Zu Beginn waren {a.StimmenZuBeginn} von {a.Stimmberechtigte} Stimmen anwesend oder vertreten, nötig waren {a.NoetigeStimmen}. Die Versammlung war {(a.StimmenZuBeginn >= a.NoetigeStimmen ? "" : "zu Beginn nicht ")}beschlussfähig."),
@@ -136,6 +136,8 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             }
 
             text.AddRange(p.Abstimmungen.Where(x => !x.Offen).Select(x => new Absatz(Ergebnis(x))));
+            text.AddRange(p.Abstimmungen.Where(x => !x.Offen && x.OhneStimme.Count > 0).Select(x => new Absatz($"Nicht mitgestimmt haben, weil es um sie selbst ging (§ 34 BGB): {string.Join(", ", x.OhneStimme.Select(p => p.Name))}.")));
+            text.AddRange(p.Abstimmungen.SelectMany(x => x.Anteile).Select(x => new Absatz($"Vorgabe der Satzung, mindestens {x.Noetig} {x.Wer}: {(x.Erreicht ? "erreicht" : "nicht erreicht")}.", Klein: true)));
             text.AddRange(p.Abstimmungen.Where(x => !x.Offen && x.Urne is not null).Select(x => new Absatz(
                 $"Geheim am Handy mit verdeckter Unterschrift (RFC 9474): {x.Urne!.Ausgegeben} Stimmzettel ausgegeben, {x.Abgegeben} abgegeben. Sie bleiben ohne Namen {frist} Tage zum Nachzählen gespeichert.", Klein: true)));
             if (p.Stand == Punktstand.Vertagt)
@@ -149,15 +151,23 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             text.Add(new($"Berichtigte Fassung vom {Heute:dd.MM.yyyy}: {grund}", Klein: true));
         }
 
-        text.AddRange(new[] { $"{a.Leitung}, Versammlungsleitung", $"{a.Protokoll}, Protokoll" }.Select(x => new Absatz($"\n\n______________________________\n{x}")));
+        text.AddRange(Unterzeichnende(a).Select(x => $"{x.Name}, {string.Join(" und ", x.Aufgaben.Select(y => Anzeige.Text(y)))}").Select(x => new Absatz($"\n\n______________________________\n{x}")));
         return new(absender, [], $"{ort}, {Heute:dd.MM.yyyy}", $"Protokoll: {a.Name}", text);
     }
+
+    /// <summary>Alle, die geleitet oder Protokoll geführt haben, je Person einmal.</summary>
+    internal static List<(Guid PersonId, string Name, IReadOnlyList<Versammlungsaufgabe> Aufgaben)> Unterzeichnende(Sitzungsansicht a) =>
+        a.Aufgaben.GroupBy(x => x.PersonId).Select(g => (g.Key, g.First().Name, Liste: (IReadOnlyList<Versammlungsaufgabe>)g.Select(x => x.Aufgabe).Distinct().Order().ToList())).OrderBy(x => x.Liste[0]).ToList();
+
+    /// <summary>„Leitung: …“, bei einem Wechsel mit Uhrzeiten.</summary>
+    private static IEnumerable<string> Aufgaben(Sitzungsansicht a) => a.Aufgaben.GroupBy(x => x.Aufgabe).OrderBy(g => g.Key).Select(g => $"{Anzeige.Text(g.Key)}: "
+        + string.Join(", ", g.Select(x => g.Count() == 1 && g.Key != Versammlungsaufgabe.Wahlleitung ? x.Name : $"{x.Name} ({Uhr(x.Von)} bis {Uhr(x.Bis ?? a.GeschlossenAm!.Value)} Uhr)")));
 
     /// <summary>Abstimmung in Worten, für Protokoll und Beschlusssammlung gleich.</summary>
     internal static string Ergebnis(Abstimmungsansicht a)
     {
         var zahlen = string.Join(", ", a.Optionen.Where(o => o.Stimmen is not null).Select(o => $"{o.Name} {o.Stimmen}"));
-        var wie = $"{zahlen} ({Anzeige.Text(a.Verfahren)}{(a.Auswahl ? "" : $", nötig: {Anzeige.Text(a.Mehrheit)}")})";
+        var wie = $"{zahlen} ({Anzeige.Text(a.Verfahren)}{(a.Auswahl || a.Listenwahl ? "" : $", nötig: {Anzeige.Text(a.Mehrheit)}")})";
         if (a.Sitze is null)
         {
             return $"Beschluss: {a.Text}\n{(a.Ergebnis!.Angenommen ? "Angenommen" : "Abgelehnt")}: {wie}";

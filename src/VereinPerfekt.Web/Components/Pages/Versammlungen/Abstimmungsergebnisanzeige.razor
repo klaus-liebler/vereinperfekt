@@ -5,10 +5,15 @@
 <div class="posten">
     <p class="umbruch">@Abstimmung.Text <span class="status @(e.Angenommen ? "ok" : "offen")">@(Abstimmung.Sitze is null ? (e.Angenommen ? "angenommen" : "abgelehnt") : e.Stichwahl.Count > 0 ? "Stichwahl nötig" : e.Gewaehlt.Count > 0 ? "gewählt" : "niemand gewählt")</span></p>
     <p>@string.Join(", ", Abstimmung.Optionen.Where(o => o.Stimmen is not null).Select(o => $"{o.Name} {o.Stimmen}"))</p>
-    <p class="fussnote">@Anzeige.Text(Abstimmung.Verfahren), @Abstimmung.Stimmen Stimmen im Saal@(Abstimmung.Auswahl ? "" : $", nötig: {Anzeige.Text(Abstimmung.Mehrheit)}")</p>
+    <p class="fussnote">@Anzeige.Text(Abstimmung.Verfahren), @Abstimmung.Stimmen Stimmen im Saal@(Abstimmung.Auswahl || Abstimmung.Listenwahl ? "" : $", nötig: {Anzeige.Text(Abstimmung.Mehrheit)}")</p>
+    @if (Abstimmung.OhneStimme.Count > 0) { <p class="fussnote">Nicht mitgestimmt (§ 34 BGB): @string.Join(", ", Abstimmung.OhneStimme.Select(p => p.Name))</p> }
+    @foreach (var x in Abstimmung.Anteile)
+    {
+        <p @key="x.Wer" class="@(x.Erreicht ? "fussnote" : "hinweis")">@x.Wer: @x.Gewaehlt von @Abstimmung.Sitze Sitzen, nach der Satzung mindestens @x.Noetig.@(x.Erreicht ? "" : " Das Programm ändert am Ergebnis nichts: Wie es weitergeht, sagt die Satzung, oft mit einem neuen Wahlgang.")</p>
+    }
     @foreach (var o in Abstimmung.Optionen.Where(o => o.Gewaehlt))
     {
-        <p class="fund-kopf" @key="o.Id"><strong>@o.Name</strong> @(o.Angenommen switch { true => "nimmt die Wahl an", false => "nimmt die Wahl nicht an", _ => "ist gewählt" })
+        <p class="fund-kopf" @key="o.Id"><strong>@o.Name</strong> @(o.Angenommen switch { true => "nimmt die Wahl an", false => "nimmt die Wahl nicht an", _ => "ist gewählt" })@(o.Liste is { } l ? $" ({Abstimmung.Optionen.First(x => x.Id == l).Name})" : "")
             @if (Leiten && o.Angenommen is null)
             {
                 <button type="button" aria-label="@($"{o.Name} nimmt an")" @onclick="() => Annahme(o.Id, true)">Nimmt an</button>

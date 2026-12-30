@@ -113,8 +113,8 @@ public static class Personendaten
         new("Veranstaltungsleitung", "PersonId", "Leitung von Veranstaltungen", Umgang.Behalten),
 
         // Versammlungen: Protokolle bleiben vollständig
-        new("Versammlung", "LeitungPersonId", "Versammlungsleitung", Umgang.Behalten),
-        new("Versammlung", "ProtokollPersonId", "Protokollführung", Umgang.Behalten),
+        new("Versammlungsfunktion", "PersonId", "Leitung und Protokoll von Versammlungen", Umgang.Behalten),
+        new("Stimmausschluss", "PersonId", "Nicht mitgestimmt, weil selbst betroffen", Umgang.Behalten),
         new("Versammlungsteilnahme", "PersonId", "Teilnahme an Versammlungen", Umgang.Behalten),
         new("Versammlungsteilnahme", "BevollmaechtigtePersonId", "Vollmachten", Umgang.Behalten),
         new("Einladungsempfaenger", "PersonId", "Einladungen zu Versammlungen", Umgang.Behalten),

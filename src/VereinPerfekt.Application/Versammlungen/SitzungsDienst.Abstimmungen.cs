@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Personen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
 
@@ -15,7 +16,13 @@ namespace VereinPerfekt.Application.Versammlungen;
 /// <param name="Bewerbungen">Nur bei Wahlen.</param>
 /// <param name="Rolle">Amt im Programm, das die Gewählten bekommen; leer = keines.</param>
 /// <param name="EinheitId">Einheit, in der das Amt gilt.</param>
-public sealed record Abstimmungsentwurf(string Text, Abstimmungsverfahren Verfahren, Mehrheit Mehrheit, int? Sitze, IReadOnlyList<Guid> Bewerbungen, Rolle? Rolle, Guid? EinheitId);
+/// <param name="OhneStimme">Wer nicht mitstimmt, weil es um die eigene Person geht (§ 34 BGB ⚑); bei der Entlastung Pflicht.</param>
+/// <param name="Listen">Nur bei einer Listenwahl, dann statt <paramref name="Bewerbungen"/>.</param>
+public sealed record Abstimmungsentwurf(string Text, Abstimmungsverfahren Verfahren, Mehrheit Mehrheit, int? Sitze, IReadOnlyList<Guid> Bewerbungen, Rolle? Rolle, Guid? EinheitId,
+    IReadOnlyList<Guid>? OhneStimme = null, IReadOnlyList<Listenvorschlag>? Listen = null);
+
+/// <summary>Vorschlagsliste mit den Personen in ihrer Reihenfolge.</summary>
+public sealed record Listenvorschlag(string Name, IReadOnlyList<Guid> Personen);
 
 /// <param name="Id">Antwort.</param>
 /// <param name="Art">Art.</param>
@@ -24,7 +31,17 @@ public sealed record Abstimmungsentwurf(string Text, Abstimmungsverfahren Verfah
 /// <param name="Stimmen">Nach dem Ende.</param>
 /// <param name="Gewaehlt">Gewählt.</param>
 /// <param name="Angenommen">Wahl angenommen.</param>
-public sealed record Optionszeile(Guid Id, Optionsart Art, string Name, bool Waehlbar, int? Stimmen, bool Gewaehlt, bool? Angenommen);
+/// <param name="Liste">Bei einer Listenwahl die Liste der Person.</param>
+public sealed record Optionszeile(Guid Id, Optionsart Art, string Name, bool Waehlbar, int? Stimmen, bool Gewaehlt, bool? Angenommen, Guid? Liste);
+
+/// <summary>Vorgabe der Satzung zur Zusammensetzung, nach der Wahl.</summary>
+/// <param name="Wer">„Frauen“ oder „Männer“.</param>
+/// <param name="Noetig">Sitze nach der Vorgabe.</param>
+/// <param name="Gewaehlt">So viele sind gewählt; ohne Angabe zum Geschlecht zählt niemand mit.</param>
+public sealed record Anteilsstand(string Wer, int Noetig, int Gewaehlt)
+{
+    public bool Erreicht => Gewaehlt >= Noetig;
+}
 
 /// <param name="Id">Abstimmung.</param>
 /// <param name="Text">Wortlaut.</param>
@@ -41,11 +58,17 @@ public sealed record Optionszeile(Guid Id, Optionsart Art, string Name, bool Wae
 /// <param name="BeendetAm">Ende.</param>
 /// <param name="MeineStimmen">Für wen die angemeldete Person abstimmen kann, selbst und mit Vollmacht. Ob es geschehen ist, weiß nur ihr Handy.</param>
 /// <param name="Urne">Nur am Handy, bis die Stimmzettel nach der Frist gelöscht sind.</param>
+/// <param name="OhneStimme">Stimmen nicht mit, weil es um sie selbst geht.</param>
+/// <param name="Anteile">Nach einer Wahl: Mindestanteile aus der Satzung, nur für die Leitung.</param>
 public sealed record Abstimmungsansicht(Guid Id, string Text, Abstimmungsverfahren Verfahren, Mehrheit Mehrheit, int? Sitze, Rolle? Rolle, Guid? EinheitId, bool Offen, int Stimmen, int Abgegeben,
-    IReadOnlyList<Optionszeile> Optionen, Abstimmungsergebnis? Ergebnis, DateTimeOffset? BeendetAm, IReadOnlyList<Personenwahl> MeineStimmen, Urnenansicht? Urne)
+    IReadOnlyList<Optionszeile> Optionen, Abstimmungsergebnis? Ergebnis, DateTimeOffset? BeendetAm, IReadOnlyList<Personenwahl> MeineStimmen, Urnenansicht? Urne,
+    IReadOnlyList<Personenwahl> OhneStimme, IReadOnlyList<Anteilsstand> Anteile)
 {
+    /// <summary>Auf dem Stimmzettel stehen Listen, je Stimme ein Kreuz.</summary>
+    public bool Listenwahl => Optionen.Any(o => o.Art == Optionsart.Liste);
+
     /// <summary>Mehrere Bewerbungen um weniger Sitze: Auf dem Stimmzettel stehen Namen statt Ja und Nein.</summary>
-    public bool Auswahl => Sitze is { } s && !Abstimmungsregeln.Blockwahl(Optionen.Count(o => o.Art == Optionsart.Person), s);
+    public bool Auswahl => Sitze is { } s && !Listenwahl && !Abstimmungsregeln.Blockwahl(Optionen.Count(o => o.Art == Optionsart.Person), s);
 }
 
 /// <param name="Id">Urne; Adresse für die Stimmen.</param>
@@ -77,20 +100,54 @@ public sealed partial class SitzungsDienst
         var vermerke = (await db.Q<Stimmvermerk>().AsNoTracking().Where(v => urnenIds.Contains(v.StimmurneId)).Select(v => new { v.StimmurneId, v.PersonId }).ToListAsync(abbruch)).ToLookup(v => v.StimmurneId, v => v.PersonId);
         var abgegeben = await db.Q<Stimmnachweis>().Where(n => urnenIds.Contains(n.StimmurneId)).GroupBy(n => n.StimmurneId).Select(x => new { x.Key, Zahl = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Zahl, abbruch);
         var meine = da.Where(t => (t.BevollmaechtigtePersonId ?? t.PersonId) == ich && saal.Stimmrecht(t.PersonId)).Select(t => t.PersonId).ToList();
-        var namen = await Versammlungsrechte.NamenAsync(db, Heute, optionen.SelectMany(o => o).Select(o => o.PersonId).OfType<Guid>().Concat(meine).Distinct().ToList(), abbruch);
+        var ohne = await OhneStimmeAsync(ids, abbruch);
+        var geschlecht = saal.Regeln[Satzungsregelart.MindestanteilFrauen].Wert + saal.Regeln[Satzungsregelart.MindestanteilMaenner].Wert == 0 || !g.Leiten.Erlaubt ? []
+            : await GeschlechterAsync(optionen.SelectMany(o => o).Select(o => o.PersonId).OfType<Guid>().Distinct().ToList(), g.Rahmen.Datum, abbruch);
+        var namen = await Versammlungsrechte.NamenAsync(db, Heute, optionen.SelectMany(o => o).Select(o => o.PersonId).OfType<Guid>().Concat(meine).Concat(ohne.SelectMany(x => x)).Distinct().ToList(), abbruch);
         var warDa = saal.Teilnahmen.Any(t => (t.BevollmaechtigtePersonId ?? t.PersonId) == ich);
         return alle.ToLookup(a => a.TagesordnungspunktId, a =>
         {
             var o = optionen[a.Id].ToList();
             var urne = urnen.GetValueOrDefault(a.Id);
             var ergebnis = a.GeschlossenDurchId is null ? null : Auswerten(a, o, saal.Regeln);
-            return new Abstimmungsansicht(a.Id, a.Text, a.Verfahren, a.Mehrheit, a.Sitze, a.Rolle, a.EinheitId, ergebnis is null, saal.Stimmen(a.GeschlossenDurch?.Zeitpunkt), urne is null ? 0 : abgegeben.GetValueOrDefault(urne.Id),
-                o.Select(x => new Optionszeile(x.Id, x.Art, x.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : Anzeige.Text(x.Art), Waehlbar(a, o, x), x.Stimmen, ergebnis?.Gewaehlt.Contains(x.Id) ?? false, x.Angenommen)).ToList(),
+            var betroffen = ohne[a.Id].ToList();
+            var fuer = da.Where(t => meine.Contains(t.PersonId) && Saal.Stimmt(t, betroffen)).Select(t => t.PersonId).ToList();
+            return new Abstimmungsansicht(a.Id, a.Text, a.Verfahren, a.Mehrheit, a.Sitze, a.Rolle, a.EinheitId, ergebnis is null, saal.Stimmen(a.GeschlossenDurch?.Zeitpunkt, betroffen), urne is null ? 0 : abgegeben.GetValueOrDefault(urne.Id),
+                o.Select(x => new Optionszeile(x.Id, x.Art, x.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : x.Listenname ?? Anzeige.Text(x.Art), Waehlbar(a, o, x), x.Stimmen, ergebnis?.Gewaehlt.Contains(x.Id) ?? false, x.Angenommen, x.ListeId)).ToList(),
                 ergebnis, a.GeschlossenDurch?.Zeitpunkt,
                 ergebnis is not null || a.Verfahren != Abstimmungsverfahren.Elektronisch || g.V.GeschlossenDurchId is not null ? []
-                    : meine.Select(p => new Personenwahl(p, namen.GetValueOrDefault(p, "?"))).ToList(),
-                urne is null ? null : new(urne.Id, urne.OeffentlicherSchluessel, vermerke[urne.Id].Count(), vermerke[urne.Id].Intersect(meine).ToList(), ergebnis is not null && (g.Leiten.Erlaubt || warDa)));
+                    : fuer.Select(p => new Personenwahl(p, namen.GetValueOrDefault(p, "?"))).ToList(),
+                urne is null ? null : new(urne.Id, urne.OeffentlicherSchluessel, vermerke[urne.Id].Count(), vermerke[urne.Id].Intersect(meine).ToList(), ergebnis is not null && (g.Leiten.Erlaubt || warDa)),
+                betroffen.Select(p => new Personenwahl(p, namen.GetValueOrDefault(p, "?"))).OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList(),
+                geschlecht.Count == 0 || a.Sitze is not { } sitze || ergebnis is not { Gewaehlt.Count: > 0 } ? [] : new (string Wer, Geschlecht Wert, Satzungsregelart Regel)[]
+                    {
+                        ("Frauen", Geschlecht.Weiblich, Satzungsregelart.MindestanteilFrauen), ("Männer", Geschlecht.Maennlich, Satzungsregelart.MindestanteilMaenner),
+                    }.Select(x => new Anteilsstand(x.Wer, Abstimmungsregeln.NoetigeSitze(sitze, saal.Regeln[x.Regel].Wert),
+                        o.Count(y => ergebnis.Gewaehlt.Contains(y.Id) && geschlecht.GetValueOrDefault(y.PersonId!.Value, Geschlecht.OhneAngabe) == x.Wert))).Where(x => x.Noetig > 0).ToList());
         });
+    }
+
+    private async Task<ILookup<Guid, Guid>> OhneStimmeAsync(IReadOnlyCollection<Guid> abstimmungen, CancellationToken abbruch) =>
+        (await db.Q<Stimmausschluss>().Where(x => abstimmungen.Contains(x.AbstimmungId)).Select(x => new { x.AbstimmungId, x.PersonId }).ToListAsync(abbruch)).ToLookup(x => x.AbstimmungId, x => x.PersonId);
+
+    private Task<Dictionary<Guid, Geschlecht>> GeschlechterAsync(IReadOnlyCollection<Guid> personen, DateOnly tag, CancellationToken abbruch) =>
+        db.Gueltig<Personenkern>(tag).Where(k => personen.Contains(k.PersonId)).ToDictionaryAsync(k => k.PersonId, k => k.Geschlecht, abbruch);
+
+    /// <summary>
+    /// Wen die Entlastung betrifft: Vorstand und Kasse seit Beginn des Vorjahres, in einer Abteilung ihre Leitung (⚑ prüfen: Satzung). Ein Vorschlag, die Leitung entscheidet.
+    /// </summary>
+    public async Task<IReadOnlyList<Personenwahl>> EntlastbareAsync(Guid id, CancellationToken abbruch = default) => await EntlastbareAsync(await ZumLeitenAsync(id, abbruch), abbruch);
+
+    private async Task<List<Personenwahl>> EntlastbareAsync(Geladen g, CancellationToken abbruch)
+    {
+        var (seit, bis) = (new DateOnly(g.Rahmen.Datum.Year - 1, 1, 1), g.Rahmen.Datum);
+        var einheiten = await db.Gueltig<Einheitsangaben>(bis).ToListAsync(abbruch);
+        var verein = einheiten.Single(e => e.EinheitId == g.Rahmen.EinheitId).Art == Einheitsart.Verein;
+        var ziele = verein ? einheiten.Where(e => e.Art is Einheitsart.Verein or Einheitsart.Gremium).Select(e => e.EinheitId).ToList() : [g.Rahmen.EinheitId];
+        Rolle[] rollen = verein ? [Rolle.Vorstand, Rolle.Kassenwart] : [Rolle.Vorstand, Rolle.Abteilungsleitung, Rolle.Kassenwart];
+        var personen = await db.Q<Funktion>().Where(f => f.ErsetztDurchId == null && ziele.Contains(f.EinheitId) && rollen.Contains(f.Rolle) && f.GueltigVon <= bis && (f.GueltigBis == null || f.GueltigBis > seit))
+            .Select(f => f.PersonId).Distinct().ToListAsync(abbruch);
+        return (await Versammlungsrechte.NamenAsync(db, Heute, personen, abbruch)).Select(n => new Personenwahl(n.Key, n.Value)).OrderBy(n => n.Name, StringComparer.CurrentCulture).ToList();
     }
 
     public async Task<NaechsteSchritte> AbstimmungEroeffnenAsync(Guid punktId, Abstimmungsentwurf e, CancellationToken abbruch = default)
@@ -114,9 +171,27 @@ public sealed partial class SitzungsDienst
             throw new FachlicherFehler("NICHT_BESCHLUSSFAEHIG", $"Die Versammlung ist nicht beschlussfähig: {saal.Stimmen()} von {noetig} nötigen Stimmen sind da.", "Anwesende anmelden oder den Punkt vertagen");
         }
 
-        if (e.Verfahren == Abstimmungsverfahren.Elektronisch && saal.Stimmen() < Umfrageregeln.MindestensAnonym)
+        // Vor jedem Stimmzettel: Wer betroffen ist, steht mit der Eröffnung fest (§ 34 BGB)
+        List<Guid> ohne = [.. (e.OhneStimme ?? []).Distinct()];
+        if (punkt.Art == Punktart.Entlastung && ohne.Count == 0)
         {
-            throw new FachlicherFehler("ZU_WENIGE_STIMMEN", $"Geheim am Handy geht erst ab {Umfrageregeln.MindestensAnonym} Stimmen, jetzt sind {saal.Stimmen()} da. Sonst verrät schon das Ergebnis, wer wie gestimmt hat.", "Mit Stimmzetteln aus Papier abstimmen");
+            throw new FachlicherFehler("ENTLASTETE_FEHLEN", "Bitte ankreuzen, wer entlastet wird. Diese Personen stimmen nicht mit ab (§ 34 BGB).");
+        }
+
+        if (ohne.Count > 0 && (e.Sitze is not null || (await EntlastbareAsync(g, abbruch)).Select(p => p.PersonId).Concat(saal.Mitglieder.Keys).ToHashSet() is var bekannt && ohne.Any(p => !bekannt.Contains(p))))
+        {
+            throw new FachlicherFehler("AUSSCHLUSS_UNGUELTIG", e.Sitze is null ? "Vom Abstimmen ausnehmen lassen sich nur Mitglieder dieser Versammlung und wer entlastet wird." : "Bei einer Wahl stimmen auch alle mit, die sich bewerben.");
+        }
+
+        var stimmen = saal.Stimmen(ohne: ohne);
+        if (stimmen == 0)
+        {
+            throw new FachlicherFehler("NIEMAND_STIMMT", "Von den Anwesenden darf hier niemand abstimmen: Alle sind selbst betroffen.", "Weitere Stimmberechtigte anmelden oder den Punkt vertagen");
+        }
+
+        if (e.Verfahren == Abstimmungsverfahren.Elektronisch && stimmen < Umfrageregeln.MindestensAnonym)
+        {
+            throw new FachlicherFehler("ZU_WENIGE_STIMMEN", $"Geheim am Handy geht erst ab {Umfrageregeln.MindestensAnonym} Stimmen, jetzt sind {stimmen} da. Sonst verrät schon das Ergebnis, wer wie gestimmt hat.", "Mit Stimmzetteln aus Papier abstimmen");
         }
 
         if (await (from a in db.Q<Abstimmung>()
@@ -127,13 +202,22 @@ public sealed partial class SitzungsDienst
             throw new FachlicherFehler("ABSTIMMUNG_LAEUFT", "Es läuft schon eine Abstimmung. Bitte zuerst beenden.");
         }
 
-        await EntwurfPruefenAsync(e, g, abbruch);
+        await EntwurfPruefenAsync(e, g, saal.Regeln, abbruch);
         var vorgang = db.NeuerVorgang(e.Sitze is null ? "Abstimmung eröffnet" : "Wahl eröffnet", ausfuehrung, zeit);
         var neu = new Abstimmung { TagesordnungspunktId = punktId, Text = e.Text.Trim(), Verfahren = e.Verfahren, Mehrheit = e.Mehrheit, Sitze = e.Sitze, Rolle = e.Rolle, EinheitId = e.EinheitId };
         neu.AngelegtVon(vorgang);
         db.Add(neu);
-        var jaNein = e.Sitze is not { } s || Abstimmungsregeln.Blockwahl(e.Bewerbungen.Count, s);
-        var optionen = e.Bewerbungen.Select(p => new Abstimmungsoption { Art = Optionsart.Person, PersonId = p })
+        foreach (var p in ohne)
+        {
+            var x = new Stimmausschluss { AbstimmungId = neu.Id, PersonId = p };
+            x.Durch(vorgang);
+            db.Add(x);
+        }
+
+        var listen = (e.Listen ?? []).Select(l => (Liste: new Abstimmungsoption { Art = Optionsart.Liste, Listenname = l.Name.Trim() }, l.Personen)).ToList();
+        var jaNein = listen.Count == 0 && (e.Sitze is not { } s || Abstimmungsregeln.Blockwahl(e.Bewerbungen.Count, s));
+        var optionen = listen.SelectMany(l => l.Personen.Select(p => new Abstimmungsoption { Art = Optionsart.Person, PersonId = p, ListeId = l.Liste.Id }).Prepend(l.Liste))
+            .Concat(e.Bewerbungen.Select(p => new Abstimmungsoption { Art = Optionsart.Person, PersonId = p }))
             .Concat((jaNein ? [Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung] : new[] { Optionsart.Enthaltung }).Select(a => new Abstimmungsoption { Art = a })).ToList();
         foreach (var (o, i) in optionen.Select((o, i) => (o, i)))
         {
@@ -153,7 +237,7 @@ public sealed partial class SitzungsDienst
         return schritte;
     }
 
-    private async Task EntwurfPruefenAsync(Abstimmungsentwurf e, Geladen g, CancellationToken abbruch)
+    private async Task EntwurfPruefenAsync(Abstimmungsentwurf e, Geladen g, Satzungsregeln regeln, CancellationToken abbruch)
     {
         if (string.IsNullOrWhiteSpace(e.Text) || e.Text.Length > 4000 || !Enum.IsDefined(e.Verfahren) || !Enum.IsDefined(e.Mehrheit))
         {
@@ -162,7 +246,7 @@ public sealed partial class SitzungsDienst
 
         if (e.Sitze is null)
         {
-            if (e.Bewerbungen.Count > 0 || e.Rolle is not null || e.EinheitId is not null)
+            if (e.Bewerbungen.Count > 0 || e.Listen is { Count: > 0 } || e.Rolle is not null || e.EinheitId is not null)
             {
                 throw new FachlicherFehler("KEINE_WAHL", "Personen und Ämter gehören nur zu einer Wahl.");
             }
@@ -170,10 +254,25 @@ public sealed partial class SitzungsDienst
             return;
         }
 
-        if (e.Sitze is < 1 or > 50 || e.Bewerbungen.Count is 0 or > 100 || e.Bewerbungen.Distinct().Count() != e.Bewerbungen.Count
-            || await db.Gueltig<Mitgliedschaft>(g.Rahmen.Datum).Where(m => e.Bewerbungen.Contains(m.PersonId)).Select(m => m.PersonId).Distinct().CountAsync(abbruch) != e.Bewerbungen.Count)
+        if (e.Listen is { Count: > 0 } listen)
         {
-            throw new FachlicherFehler("BEWERBUNG_FEHLT", "Bitte die Zahl der Sitze und mindestens ein Mitglied angeben, das sich bewirbt.");
+            if (!regeln.Ja(Satzungsregelart.Listenwahl))
+            {
+                throw new FachlicherFehler("KEINE_LISTENWAHL", "Eine Listenwahl braucht eine Regel in der Satzung.", "Vorstand trägt die Regel ein", new("Regeln aus der Satzung", "verwaltung/satzungsregeln"));
+            }
+
+            if (listen.Count is < 2 or > 20 || e.Bewerbungen.Count > 0 || listen.Any(l => string.IsNullOrWhiteSpace(l.Name) || l.Name.Length > 100 || l.Personen.Count == 0)
+                || listen.Select(l => l.Name.Trim()).Distinct(StringComparer.CurrentCultureIgnoreCase).Count() != listen.Count)
+            {
+                throw new FachlicherFehler("LISTEN_UNVOLLSTAENDIG", "Eine Listenwahl braucht mindestens zwei Listen mit verschiedenen Namen und je mindestens einer Person.");
+            }
+        }
+
+        var bewerbungen = e.Listen is { Count: > 0 } l2 ? l2.SelectMany(l => l.Personen).ToList() : e.Bewerbungen;
+        if (e.Sitze is < 1 or > 50 || bewerbungen.Count is 0 or > 100 || bewerbungen.Distinct().Count() != bewerbungen.Count
+            || await db.Gueltig<Mitgliedschaft>(g.Rahmen.Datum).Where(m => bewerbungen.Contains(m.PersonId)).Select(m => m.PersonId).Distinct().CountAsync(abbruch) != bewerbungen.Count)
+        {
+            throw new FachlicherFehler("BEWERBUNG_FEHLT", "Bitte die Zahl der Sitze und mindestens ein Mitglied angeben, das sich bewirbt, jede Person nur einmal.");
         }
 
         if ((e.Rolle is null) != (e.EinheitId is null) || (e.Rolle is { } r && !(await AemterAsync(g, abbruch)).Any(a => a.Rolle == r && a.EinheitId == e.EinheitId)))
@@ -228,6 +327,12 @@ public sealed partial class SitzungsDienst
             throw new FachlicherFehler("KEIN_STIMMRECHT", "Abstimmen können nur angemeldete Stimmberechtigte.", "Versammlungsleitung");
         }
 
+        var betroffen = (await OhneStimmeAsync([abstimmungId], abbruch))[abstimmungId].ToList();
+        if (saal.Teilnahmen.Any(t => t.BeendetDurchId is null && t.PersonId == fuerPersonId && !Saal.Stimmt(t, betroffen)))
+        {
+            throw new FachlicherFehler("STIMMVERBOT", "Wer selbst betroffen ist, stimmt hier nicht mit, auch nicht mit Vollmacht für andere (§ 34 BGB).");
+        }
+
         // Kein Ereignis: Wie viele abgestimmt haben, fragt nur die Seite der Leitung nach.
         var unterschrift = await wahlurne.AusgebenAsync(await UrneAsync(abstimmungId, abbruch), fuerPersonId, verdeckt, abbruch);
         await transaktion.CommitAsync(abbruch);
@@ -243,7 +348,7 @@ public sealed partial class SitzungsDienst
         var personen = gewaehlt.Count(o => o.Art == Optionsart.Person);
         if (gewaehlt.Count != optionen.Count || gewaehlt.Count == 0 || gewaehlt.Any(o => !Waehlbar(a, alle, o)) || (personen > 0 ? personen != gewaehlt.Count || personen > a.Sitze : gewaehlt.Count != 1))
         {
-            throw new FachlicherFehler("STIMMZETTEL_UNGUELTIG", a.Sitze > 1 && alle.Any(o => o.Art == Optionsart.Person) ? $"Bitte höchstens {a.Sitze} Personen ankreuzen oder sich enthalten." : "Bitte genau eine Antwort ankreuzen.");
+            throw new FachlicherFehler("STIMMZETTEL_UNGUELTIG", a.Sitze > 1 && alle.Any(o => Waehlbar(a, alle, o) && o.Art == Optionsart.Person) ? $"Bitte höchstens {a.Sitze} Personen ankreuzen oder sich enthalten." : "Bitte genau eine Antwort ankreuzen.");
         }
 
         return [.. gewaehlt.Select(o => new Stimmkreuz { AbstimmungsoptionId = o.Id })];
@@ -320,7 +425,7 @@ public sealed partial class SitzungsDienst
             verfahren = "RSABSSA-SHA384-PSS-Deterministic (RFC 9474)",
             versammlung = g.Rahmen.Name, datum = g.Rahmen.Datum, abstimmung = a.Text, hoechstens = alle.Any(o => o.Art == Optionsart.Person && Waehlbar(a, alle, o)) ? a.Sitze : 1,
             schluessel = urne.OeffentlicherSchluessel, ausgegeben = await db.Q<Stimmvermerk>().CountAsync(v => v.StimmurneId == urne.Id, abbruch),
-            antworten = alle.Where(o => Waehlbar(a, alle, o)).Select(o => new { id = o.Id, text = o.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : Anzeige.Text(o.Art), stimmen = o.Stimmen }),
+            antworten = alle.Where(o => Waehlbar(a, alle, o)).Select(o => new { id = o.Id, text = o.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : o.Listenname ?? Anzeige.Text(o.Art), stimmen = o.Stimmen }),
             nachweise = nachweise.Select(n => new { nummer = n.Nummer, unterschrift = n.Unterschrift }), stimmzettel = zettel.Select(z => kreuze[z]),
         }, Dateiform);
         return ($"stimmzettel-{g.Rahmen.Datum:yyyy-MM-dd}-{a.Id.ToString("N")[^6..]}.json", inhalt);
@@ -392,7 +497,7 @@ public sealed partial class SitzungsDienst
         }
         else
         {
-            ZahlenPruefen(a, alle, zahlen, saal.Stimmen());
+            ZahlenPruefen(a, alle, zahlen, saal.Stimmen(ohne: (await OhneStimmeAsync([a.Id], abbruch))[a.Id].ToList()));
             vorgang = NeuerVorgang();
         }
 
@@ -426,7 +531,7 @@ public sealed partial class SitzungsDienst
         }
 
         var saal = await SaalAsync(g, abbruch);
-        ZahlenPruefen(a, alle, gezaehlt, saal.Stimmen(ende.Zeitpunkt));
+        ZahlenPruefen(a, alle, gezaehlt, saal.Stimmen(ende.Zeitpunkt, (await OhneStimmeAsync([a.Id], abbruch))[a.Id].ToList()));
         var vorher = string.Join(", ", alle.Where(o => o.Stimmen is not null).Select(o => $"{o.Reihenfolge}. {Anzeige.Text(o.Art)} {o.Stimmen}"));
         Eintragen(alle, gezaehlt, db.NeuerVorgang("Abstimmungsergebnis berichtigt", ausfuehrung, zeit, $"{VersammlungsDienst.Leer(grund) ?? "innerhalb von 30 Minuten"} (vorher: {vorher})"));
         await FertigAsync(versammlung, "", abbruch);
@@ -525,10 +630,10 @@ public sealed partial class SitzungsDienst
     // ---- Hilfen ----
 
     private static bool Waehlbar(Abstimmung a, IReadOnlyCollection<Abstimmungsoption> alle, Abstimmungsoption o) =>
-        o.Art != Optionsart.Person || !Abstimmungsregeln.Blockwahl(alle.Count(x => x.Art == Optionsart.Person), a.Sitze ?? 0);
+        o.Art != Optionsart.Person || (o.ListeId is null && !Abstimmungsregeln.Blockwahl(alle.Count(x => x.Art == Optionsart.Person), a.Sitze ?? 0));
 
     private static Abstimmungsergebnis Auswerten(Abstimmung a, IReadOnlyList<Abstimmungsoption> alle, Satzungsregeln regeln) =>
-        Abstimmungsregeln.Auswerten(alle.Select(o => new Stimmenzahl(o.Id, o.Art, o.Stimmen ?? 0)).ToList(), a.Mehrheit, a.Sitze, regeln.Ja(Satzungsregelart.RelativeMehrheitBeiWahlen));
+        Abstimmungsregeln.Auswerten(alle.Select(o => new Stimmenzahl(o.Id, o.Art, o.Stimmen ?? 0, o.ListeId)).ToList(), a.Mehrheit, a.Sitze, regeln.Ja(Satzungsregelart.RelativeMehrheitBeiWahlen));
 
     private static string Meldung(Abstimmung a, Abstimmungsergebnis e) =>
         a.Sitze is null ? e.Angenommen ? "Angenommen." : "Abgelehnt."

@@ -330,12 +330,14 @@ Wer tagt, steht an der `Veranstaltung` (Verein, Abteilung, Gremium), deshalb gib
 | Tabelle | Zeitlichkeit | Inhalt |
 | --- | --- | --- |
 | `Satzungsregel` | bitemporal | Frist, Quorum, Stimmrecht, Amtszeit … mit Fundstelle; ohne Zeile gilt `Satzungsregeln.Vorgabe` (⚑ Satzung) |
-| `Versammlung` | Arbeitsdaten | Programmpunkt einer Veranstaltung: Form, Beginn, Onlinezugang, Leitung, Protokollführung; eröffnet und geschlossen durch Vorgang; beendet = abgesagt |
+| `Versammlung` | Arbeitsdaten | Programmpunkt einer Veranstaltung: Form, Beginn, Onlinezugang; eröffnet und geschlossen durch Vorgang; beendet = abgesagt |
+| `Versammlungsfunktion` | Arbeitsdaten | wer leitet, die Wahlen leitet oder Protokoll führt, je Aufgabe höchstens eine offene Zeile (FA-1209); beendet = abgegeben. Ersetzt zwei Spalten an `Versammlung` |
 | `Tagesordnungspunkt` | Arbeitsdaten | Reihenfolge, Art, Titel, Erläuterung, Stand und Protokolltext; verweist auf einen Antrag oder den vertagten Punkt |
 | `Versammlungsantrag` | Arbeitsdaten | Antrag eines Mitglieds (Person des Vorgangs); aufgenommen = ein Punkt verweist darauf |
 | `Versammlungsunterlage` | Ereignis | Datei zu einem Punkt |
 | `Versammlungsteilnahme` | Arbeitsdaten | Wer da ist, selbst, online oder mit Vollmacht vertreten; beendet = gegangen |
-| `Abstimmung`, `Abstimmungsoption` | Arbeitsdaten | Wortlaut, Verfahren, Mehrheit, bei Wahlen Sitze und Amt; Antworten und Bewerbungen mit Stimmenzahl und Annahme |
+| `Abstimmung`, `Abstimmungsoption` | Arbeitsdaten | Wortlaut, Verfahren, Mehrheit, bei Wahlen Sitze und Amt; Antworten, Bewerbungen und Listen mit Stimmenzahl und Annahme; Personen einer Listenwahl verweisen auf ihre Liste |
+| `Stimmausschluss` | Ereignis | wer bei einer Abstimmung nicht mitstimmt (§ 34 BGB, FA-1210); entsteht mit der Eröffnung, also vor jedem Stimmzettel, und sagt nichts über Stimmen |
 | `Stimmurne` | Arbeitsdaten | Schlüsselpaar einer geheimen Abstimmung oder anonymen Umfrage (Prüfbedingung: genau eins). Der geheime Schlüssel liegt verschlüsselt mit dem Feldschutz und wird mit dem Ende gelöscht: Dann ist die Urne zu |
 | `Stimmvermerk`, `Stimmnachweis`, `Stimmzettel`, `Stimmkreuz` | Ereignis ohne Vorgang | wer einen Stimmzettel bekommen hat; Nummer mit Unterschrift (daraus der Prüfcode); Stimmzettel und seine Kreuze. Zwischen den ersten dreien gibt es bewusst keinen Verweis. Ohne Zeitpunkt, mit zufälligen Ids |
 | `Versammlungsprotokoll` | Ereignis | fertige Datei; eine Berichtigung ist eine neue Zeile mit Grund |

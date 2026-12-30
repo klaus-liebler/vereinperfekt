@@ -36,6 +36,12 @@ public enum Satzungsregelart
     AmtszeitKassenpruefung,
     [Description("Amtszeit der weiteren gewählten Ämter")]
     AmtszeitWeitereAemter,
+    [Description("Listenwahl erlaubt (Sitze nach Höchstzahlen, Sainte-Laguë)")]
+    Listenwahl,
+    [Description("Mindestanteil Frauen bei Wahlen ab zwei Sitzen")]
+    MindestanteilFrauen,
+    [Description("Mindestanteil Männer bei Wahlen ab zwei Sitzen")]
+    MindestanteilMaenner,
 }
 
 public enum Regeleinheit
@@ -48,6 +54,8 @@ public enum Regeleinheit
     Anzahl,
     [Description("Jahre, 0 = nicht eingetragen")]
     Jahre,
+    [Description("Prozent der Sitze, 0 = keine Vorgabe")]
+    Sitzanteil,
 }
 
 /// <summary>
@@ -96,6 +104,7 @@ public sealed class Satzungsregeln(IReadOnlyDictionary<Satzungsregelart, Regelwe
         Satzungsregelart.Ladungsfrist or Satzungsregelart.Antragsfrist => (Regeleinheit.Tage, 180),
         Satzungsregelart.Beschlussfaehigkeit => (Regeleinheit.Prozent, 100),
         Satzungsregelart.Vollmachten => (Regeleinheit.Anzahl, 20),
+        Satzungsregelart.MindestanteilFrauen or Satzungsregelart.MindestanteilMaenner => (Regeleinheit.Sitzanteil, 100),
         Satzungsregelart.AmtszeitVorstand or Satzungsregelart.AmtszeitKassenpruefung or Satzungsregelart.AmtszeitWeitereAemter => (Regeleinheit.Jahre, 10),
         _ => (Regeleinheit.JaNein, 1),
     };

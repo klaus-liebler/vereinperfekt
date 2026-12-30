@@ -1,0 +1,33 @@
+@using VereinPerfekt.Application.Versammlungen
+
+@* Personen nacheinander in eine Reihenfolge bringen: Bewerbungen einer Wahl oder einer Liste. *@
+<Auswahlfeld @key="Personen.Count" Bezeichnung="@Bezeichnung" Leertext="Person hinzufügen" Eintraege="Bewerbbare.Where(p => !Vergeben.Contains(p.PersonId)).ZurAuswahl()" WertChanged="HinzuAsync" />
+<ol>@foreach (var p in Personen) { <li @key="p.PersonId">@p.Name <button type="button" class="leise" aria-label="@($"{p.Name} entfernen")" @onclick="() => EntfernenAsync(p)">Entfernen</button></li> }</ol>
+
+@code {
+    [Parameter, EditorRequired] public string Bezeichnung { get; set; } = string.Empty;
+
+    [Parameter, EditorRequired] public List<Personenwahl> Personen { get; set; } = [];
+
+    /// <summary>Wer schon irgendwo auf dem Stimmzettel steht.</summary>
+    [Parameter, EditorRequired] public IReadOnlySet<Guid> Vergeben { get; set; } = new HashSet<Guid>();
+
+    [Parameter, EditorRequired] public IReadOnlyList<Personenwahl> Bewerbbare { get; set; } = [];
+
+    [Parameter] public EventCallback Geaendert { get; set; }
+
+    private async Task HinzuAsync(Guid? id)
+    {
+        if (Bewerbbare.FirstOrDefault(p => p.PersonId == id) is { } p && !Vergeben.Contains(p.PersonId))
+        {
+            Personen.Add(p);
+            await Geaendert.InvokeAsync();
+        }
+    }
+
+    private Task EntfernenAsync(Personenwahl p)
+    {
+        Personen.Remove(p);
+        return Geaendert.InvokeAsync();
+    }
+}

@@ -4,7 +4,11 @@
 @* Geheimer Stimmzettel am Handy (FA-1202, WK-1121): Was angekreuzt ist, erfährt diese Seite nie. *@
 <Geheimzettel Kennung="@($"{Abstimmung.Id:N}-{Fuer.PersonId:N}")" Bezeichnung="@Bezeichnung" Optionen="Abstimmung.Optionen.Where(o => o.Waehlbar).Select(o => new Zetteloption(o.Id, o.Name, o.Art != Optionsart.Person)).ToList()"
               Hoechstens="@(Abstimmung.Auswahl ? Abstimmung.Sitze ?? 1 : 1)" Schluessel="Urne.Schluessel" Adresse="@($"stimme/{Urne.Id}")" Ausgegeben="Urne.Fuer.Contains(Fuer.PersonId)" Frueh="Frueh" Unterschreiben="Unterschreiben">
-    @if (!Abstimmung.Auswahl && Abstimmung.Sitze is not null)
+    @if (Abstimmung.Listenwahl)
+    {
+        <ul>@foreach (var l in Abstimmung.Optionen.Where(o => o.Art == Optionsart.Liste)) { <li @key="l.Id"><strong>@l.Name:</strong> @string.Join(", ", Abstimmung.Optionen.Where(o => o.Liste == l.Id).Select(o => o.Name))</li> }</ul>
+    }
+    else if (!Abstimmung.Auswahl && Abstimmung.Sitze is not null)
     {
         <p>Zur Wahl stehen: @string.Join(", ", Abstimmung.Optionen.Where(o => !o.Waehlbar).Select(o => o.Name))</p>
     }

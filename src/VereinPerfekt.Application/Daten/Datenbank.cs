@@ -269,7 +269,11 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Tagesordnungspunkt>().HasIndex(p => p.VersammlungsantragId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Tagesordnungspunkt>().HasIndex(p => p.VertagterPunktId).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Versammlungen.Versammlungsteilnahme>().HasIndex(t => new { t.VersammlungId, t.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Versammlungen.Versammlungsfunktion>().HasIndex(f => new { f.VersammlungId, f.Aufgabe }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
+        builder.Entity<Domain.Versammlungen.Stimmausschluss>().HasIndex(x => new { x.AbstimmungId, x.PersonId }).IsUnique();
         builder.Entity<Domain.Versammlungen.Abstimmungsoption>().HasIndex(o => new { o.AbstimmungId, o.Reihenfolge }).IsUnique();
+        builder.Entity<Domain.Versammlungen.Abstimmungsoption>().ToTable(t => t.HasCheckConstraint("Abstimmungsoption_Art",
+            "(\"Art\" = 'Person') = (\"PersonId\" IS NOT NULL) AND (\"Art\" = 'Liste') = (\"Listenname\" IS NOT NULL) AND (\"ListeId\" IS NULL OR \"Art\" = 'Person')"));
         builder.Entity<Domain.Versammlungen.Stimmurne>().HasIndex(u => u.AbstimmungId).IsUnique();
         builder.Entity<Domain.Versammlungen.Stimmurne>().HasIndex(u => u.UmfrageId).IsUnique();
         builder.Entity<Domain.Versammlungen.Stimmurne>().ToTable(t => t.HasCheckConstraint("Stimmurne_Wozu", "num_nonnulls(\"AbstimmungId\", \"UmfrageId\") = 1"));
@@ -592,7 +596,7 @@ public static class Fremdschluessel
         ["UebergeordneterRaum"] = "Raum",
         ["FuerPerson"] = "Person", ["ZahlerPerson"] = "Person", ["SpenderPerson"] = "Person", ["FahrendePerson"] = "Person", ["MitfahrendePerson"] = "Person",
         ["HeimMannschaft"] = "Turniermannschaft", ["GastMannschaft"] = "Turniermannschaft", ["HeimVorspiel"] = "Spiel", ["GastVorspiel"] = "Spiel",
-        ["StornierteBuchung"] = "Buchung", ["LeitungPerson"] = "Person", ["ProtokollPerson"] = "Person", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
+        ["StornierteBuchung"] = "Buchung", ["Liste"] = "Abstimmungsoption", ["BevollmaechtigtePerson"] = "Person", ["ErsetzenderBeschluss"] = "Beschluss", ["VertagterPunkt"] = "Tagesordnungspunkt",
         ["Vorbildveranstaltung"] = "Veranstaltung", ["Vorbildaufgabe"] = "Aufgabe", ["BegleiteterStart"] = "Laufstart", ["BetreuendePerson"] = "Person",
         ["ZusammengefuehrtIn"] = "Organisation", ["AnderePerson"] = "Person", ["VertretendePerson"] = "Person", ["UebergeordneterOrdner"] = "Ordner",
     };

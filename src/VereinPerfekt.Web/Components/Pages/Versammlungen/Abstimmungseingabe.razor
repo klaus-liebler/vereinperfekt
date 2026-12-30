@@ -5,7 +5,13 @@
 <form class="formular" @onsubmit="SendenAsync" @onsubmit:preventDefault>
     @if (Punkt.Art == Punktart.Entlastung)
     {
-        <p class="hinweis">Wer entlastet wird, stimmt nicht mit ab (§ 34 BGB). Am einfachsten geht das mit Handzeichen.</p>
+        <fieldset><legend>Wer wird entlastet?</legend>
+            @foreach (var p in Entlastbare)
+            {
+                <label class="auswahl" @key="p.PersonId"><input type="checkbox" checked="@ohne.Contains(p.PersonId)" @onchange="_ => { if (!ohne.Remove(p.PersonId)) { ohne.Add(p.PersonId); } }" /> @p.Name</label>
+            }
+        </fieldset>
+        <p class="hinweis">Wer angekreuzt ist, stimmt nicht mit, auch nicht mit Vollmacht für andere (§ 34 BGB). Das Programm gibt diesen Personen keinen Stimmzettel und zählt sie nicht zu den Stimmen im Saal.</p>
     }
     <label>@(Wahl ? "Was wird gewählt?" : "Wortlaut des Beschlusses") <textarea rows="3" maxlength="4000" required @bind="text"></textarea></label>
     <label>Verfahren <select @bind="verfahren">@foreach (var v in Enum.GetValues<Abstimmungsverfahren>().Where(v => Punkt.Art != Punktart.Aufstellung || v == Abstimmungsverfahren.Papier)) { <option value="@v">@Anzeige.Text(v)</option> }</select></label>
@@ -20,8 +26,34 @@
     @if (Wahl)
     {
         <label>Zahl der Sitze <input type="number" min="1" max="50" class="schmal" @bind="sitze" /></label>
-        <Auswahlfeld @key="bewerbungen.Count" Bezeichnung="Bewirbt sich" Leertext="Person hinzufügen" Eintraege="Bewerbbare.Where(p => !bewerbungen.Contains(p)).ZurAuswahl()" WertChanged="Hinzu" />
-        <ul>@foreach (var p in bewerbungen) { <li @key="p.PersonId">@p.Name <button type="button" class="leise" aria-label="@($"{p.Name} entfernen")" @onclick="() => bewerbungen.Remove(p)">Entfernen</button></li> }</ul>
+        @if (Vorgaben.Listen)
+        {
+            <label>Zur Wahl stehen <select @bind="mitListen"><option value="false">einzelne Personen</option><option value="true">Listen, eine Stimme je Liste</option></select></label>
+        }
+        @if (mitListen)
+        {
+            <p class="fussnote">Die Sitze gehen nach Höchstzahlen (Sainte-Laguë) an die Listen, in der Reihenfolge der Namen. ⚑ Bitte mit der Satzung vergleichen.</p>
+            @foreach (var (l, i) in listen.Select((l, i) => (l, i)))
+            {
+                <fieldset @key="l"><legend>Liste @(i + 1)</legend>
+                    <label>Name der Liste <input maxlength="100" required @bind="l.Name" /></label>
+                    <Personenliste Bezeichnung="@($"Person auf Liste {i + 1}")" Personen="l.Personen" Vergeben="Vergeben" Bewerbbare="Bewerbbare" Geaendert="StateHasChanged" />
+                </fieldset>
+            }
+            <button type="button" class="leise" @onclick="() => listen.Add(new() { Name = NaechsterName })">Weitere Liste</button>
+        }
+        else
+        {
+            <Personenliste Bezeichnung="Bewirbt sich" Personen="bewerbungen" Vergeben="Vergeben" Bewerbbare="Bewerbbare" Geaendert="StateHasChanged" />
+        }
+        @if (Amtierend is { } wer && Vergeben.Contains(wer.PersonId))
+        {
+            <p class="hinweis">@wer.Name leitet gerade und bewirbt sich selbst. Übergeben Sie die Wahl besser vorher an eine Wahlleitung („Leitung wechseln“).</p>
+        }
+        @if (Vorgaben.AnteilFrauen + Vorgaben.AnteilMaenner > 0 && sitze > 1)
+        {
+            <p class="fussnote">Nach der Satzung mindestens @string.Join(" und ", new[] { (Vorgaben.AnteilFrauen, "Frauen"), (Vorgaben.AnteilMaenner, "Männer") }.Where(x => x.Item1 > 0).Select(x => $"{Abstimmungsregeln.NoetigeSitze(sitze, x.Item1)} {x.Item2}")) auf @sitze Sitzen. Ob das erreicht ist, sehen Sie nach der Wahl.</p>
+        }
         <label>Amt im Programm <select @bind="amt"><option value="-1">keines</option>@for (var i = 0; i < Aemter.Count; i++) { <option value="@i">@Aemter[i].Name</option> }</select></label>
         <p class="fussnote">Das Amt bekommen die Gewählten erst, wenn Sie es nach der Annahme eintragen.</p>
     }
@@ -33,7 +65,17 @@
 </form>
 
 @code {
+    private sealed class Liste
+    {
+        public string Name { get; set; } = string.Empty;
+
+        public List<Personenwahl> Personen { get; } = [];
+    }
+
     private readonly List<Personenwahl> bewerbungen = [];
+    private readonly List<Liste> listen = [new() { Name = "Liste A" }, new() { Name = "Liste B" }];
+    private readonly HashSet<Guid> ohne = [];
+    private bool mitListen;
     private string text = string.Empty;
     private Abstimmungsverfahren verfahren;
     private Mehrheit mehrheit;
@@ -45,25 +87,31 @@
 
     [Parameter, EditorRequired] public IReadOnlyList<(Rolle Rolle, Guid EinheitId, string Name)> Aemter { get; set; } = [];
 
+    /// <summary>Vorschlag, wen die Entlastung betrifft; alle sind angekreuzt.</summary>
+    [Parameter] public IReadOnlyList<Personenwahl> Entlastbare { get; set; } = [];
+
+    [Parameter, EditorRequired] public Wahlvorgaben Vorgaben { get; set; } = default!;
+
+    /// <summary>Wer gerade leitet.</summary>
+    [Parameter] public Aufgabenzeit? Amtierend { get; set; }
+
     [Parameter] public EventCallback<Abstimmungsentwurf> Eroeffnen { get; set; }
 
     private bool Wahl => Punkt.Art.IstWahl();
 
+    private HashSet<Guid> Vergeben => (mitListen ? listen.SelectMany(l => l.Personen) : bewerbungen).Select(p => p.PersonId).ToHashSet();
+
+    private string NaechsterName => $"Liste {(char)('A' + Math.Min(listen.Count, 25))}";
+
     protected override void OnInitialized()
     {
         text = Punkt.Titel;
+        ohne.UnionWith(Punkt.Art == Punktart.Entlastung ? Entlastbare.Select(p => p.PersonId) : []);
         verfahren = Punkt.Art == Punktart.Aufstellung ? Abstimmungsverfahren.Papier : verfahren;
         mehrheit = Punkt.Art == Punktart.Satzungsaenderung ? Mehrheit.DreiViertel : Mehrheit.Einfach;   // ⚑ § 33 Abs. 1 BGB, wenn die Satzung nichts anderes sagt
     }
 
-    private void Hinzu(Guid? id)
-    {
-        if (Bewerbbare.FirstOrDefault(p => p.PersonId == id) is { } p)
-        {
-            bewerbungen.Add(p);
-        }
-    }
-
-    private Task SendenAsync() => Eroeffnen.InvokeAsync(new(text, verfahren, Wahl ? Mehrheit.Einfach : mehrheit, Wahl ? sitze : null, Wahl ? bewerbungen.Select(p => p.PersonId).ToList() : [],
-        Wahl && amt >= 0 ? Aemter[amt].Rolle : null, Wahl && amt >= 0 ? Aemter[amt].EinheitId : null));
+    private Task SendenAsync() => Eroeffnen.InvokeAsync(new(text, verfahren, Wahl ? Mehrheit.Einfach : mehrheit, Wahl ? sitze : null, Wahl && !mitListen ? bewerbungen.Select(p => p.PersonId).ToList() : [],
+        Wahl && amt >= 0 ? Aemter[amt].Rolle : null, Wahl && amt >= 0 ? Aemter[amt].EinheitId : null,
+        [.. ohne], Wahl && mitListen ? listen.Select(l => new Listenvorschlag(l.Name, l.Personen.Select(p => p.PersonId).ToList())).ToList() : null));
 }

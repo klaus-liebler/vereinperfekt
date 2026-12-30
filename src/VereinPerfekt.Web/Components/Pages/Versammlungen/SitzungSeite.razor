@@ -18,7 +18,13 @@
 @if (a is not null)
 {
     <p><span class="status @(a.Stand == Versammlungsstand.Laeuft ? "ok" : "offen")">@(a.Stand == Versammlungsstand.Eingeladen && a.Einlass ? "Einlass läuft" : Anzeige.Text(a.Stand))</span>
-        @if (a.Leitung is not null) { <text>&nbsp;Leitung: @a.Leitung, Protokoll: @a.Protokoll</text> }</p>
+        @if (a.Leitung is not null) { <text>&nbsp;Leitung: @a.Leitung, @(a.Wahlleitung is { } w ? $"Wahlleitung: {w.Name}, " : "")Protokoll: @a.Protokoll</text> }</p>
+    @if (a.Leiten.Erlaubt && a.Stand == Versammlungsstand.Laeuft)
+    {
+        <Dialogfenster Knopf="Leitung wechseln" Klasse="leise">
+            <Leitungswechsel @key="stand" Ansicht="a" Personen="alle.ToList()" Speichern="(x, p) => AusfuehrenAsync(() => Dienst.AufgabeUebertragenAsync(Id, x, p))" />
+        </Dialogfenster>
+    }
     @if (a.Stand != Versammlungsstand.Geschlossen && a.Einlass)
     {
         <p role="status"><strong>@a.Stimmen von @a.Stimmberechtigte Stimmen</strong> sind da oder vertreten. @(a.Beschlussfaehig ? "Beschlussfähig." : $"Nicht beschlussfähig, nötig sind {a.NoetigeStimmen}.")</p>
@@ -43,6 +49,7 @@
         <section class="posten" aria-live="polite">
             <h2>@(laufend.Sitze is null ? "Abstimmung läuft" : "Wahl läuft")</h2>
             <p class="umbruch"><strong>@laufend.Text</strong></p>
+            @if (laufend.OhneStimme.Count > 0) { <p>Nicht mit stimmen (§ 34 BGB): @string.Join(", ", laufend.OhneStimme.Select(p => p.Name))</p> }
             @if (laufend.Verfahren != Abstimmungsverfahren.Elektronisch)
             {
                 <p>@Anzeige.Text(laufend.Verfahren) – @laufend.Stimmen Stimmen im Saal.</p>
@@ -143,7 +150,7 @@
                     @if (p.Stand != Punktstand.Vertagt && a.OffeneAbstimmung is null)
                     {
                         <Dialogfenster Klasse="leise"><Kopf>@(p.Art.IstWahl() ? "Wahl eröffnen" : "Abstimmen lassen")</Kopf><ChildContent>
-                            <Abstimmungseingabe Punkt="p" Bewerbbare="bewerbbare" Aemter="aemter" Eroeffnen="e => AusfuehrenAsync(() => Dienst.AbstimmungEroeffnenAsync(p.Id, e))" />
+                            <Abstimmungseingabe Punkt="p" Bewerbbare="bewerbbare" Aemter="aemter" Entlastbare="entlastbare" Vorgaben="a.Wahl" Amtierend="a.Amtierend" Eroeffnen="e => AusfuehrenAsync(() => Dienst.AbstimmungEroeffnenAsync(p.Id, e))" />
                         </ChildContent></Dialogfenster>
                     }
                     <Dialogfenster Knopf="Mitschreiben">
@@ -187,7 +194,7 @@
     private Sitzungsansicht? a;
     private FachlicherFehler? fehler;
     private NaechsteSchritte? schritte;
-    private IReadOnlyList<Personenwahl> bewerbbare = [];
+    private IReadOnlyList<Personenwahl> bewerbbare = [], entlastbare = [];
     private IReadOnlyList<(VereinPerfekt.Domain.Verein.Rolle Rolle, Guid EinheitId, string Name)> aemter = [];
     private Guid? leitung, protokoll, person, vollmacht;
     private string? code, grund;
@@ -209,7 +216,7 @@
         await AusfuehrenAsync(null);
         if (a?.Leiten.Erlaubt == true && a.Stand != Versammlungsstand.Geschlossen)
         {
-            await ExklusivAsync(async () => (bewerbbare, aemter) = (await Dienst.BewerbbareAsync(Id), await Dienst.AemterAsync(Id)));
+            await ExklusivAsync(async () => (bewerbbare, aemter, entlastbare) = (await Dienst.BewerbbareAsync(Id), await Dienst.AemterAsync(Id), await Dienst.EntlastbareAsync(Id)));
             // Abgegebene Stimmen meldet der Dienst nicht einzeln; die Leitung fragt nach, solange am Handy abgestimmt wird
             takt = Zeit.CreateTimer(_ => { if (a?.OffeneAbstimmung is { Verfahren: Abstimmungsverfahren.Elektronisch }) { Geaendert(Id); } }, null, TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(3));
         }

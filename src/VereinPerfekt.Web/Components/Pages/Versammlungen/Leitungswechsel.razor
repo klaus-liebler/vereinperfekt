@@ -1,0 +1,23 @@
+@using VereinPerfekt.Application.Versammlungen
+@using VereinPerfekt.Domain.Versammlungen
+
+@* Leitung oder Protokoll abgeben, Wahlleitung einsetzen (UC-1205). *@
+<form class="formular" @onsubmit="() => Speichern(aufgabe, person)" @onsubmit:preventDefault>
+    <label>Aufgabe <select @bind="aufgabe">@foreach (var x in Enum.GetValues<Versammlungsaufgabe>()) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+    <Auswahlfeld Bezeichnung="Übernimmt" Eintraege="Personen.ZurAuswahl()" @bind-Wert="person" Pflicht />
+    <p class="fussnote">@(aufgabe == Versammlungsaufgabe.Wahlleitung ? "Die Wahlleitung führt durch die Wahlen, danach übernimmt die Versammlungsleitung wieder. Üblich ist jemand, der sich nicht selbst bewirbt." : "Wer übernimmt, darf die Versammlung hier im Programm führen.")
+        Der Wechsel steht mit Uhrzeit im Protokoll.</p>
+    <button type="submit">Übertragen</button>
+    @if (Ansicht.Wahlleitung is { } w) { <button type="button" class="leise" @onclick="() => Speichern(Versammlungsaufgabe.Wahlleitung, null)">Wahlleitung von @w.Name beenden</button> }
+</form>
+
+@code {
+    private Versammlungsaufgabe aufgabe = Versammlungsaufgabe.Wahlleitung;
+    private Guid? person;
+
+    [Parameter, EditorRequired] public Sitzungsansicht Ansicht { get; set; } = default!;
+
+    [Parameter, EditorRequired] public IReadOnlyList<Personenwahl> Personen { get; set; } = [];
+
+    [Parameter, EditorRequired] public Func<Versammlungsaufgabe, Guid?, Task> Speichern { get; set; } = default!;
+}

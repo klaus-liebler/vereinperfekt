@@ -71,15 +71,32 @@ public class Abstimmung : BeendbarerArbeitsdatensatz
     public Vorgang? GeschlossenDurch { get; set; }
 }
 
+/// <summary>
+/// Diese Person stimmt bei einer Abstimmung nicht mit, weder selbst noch mit Vollmacht für andere (§ 34 BGB ⚑), z. B. wer entlastet wird. Steht mit der Eröffnung fest, also
+/// bevor ein Stimmzettel ausgegeben wird, und sagt nichts darüber, wie jemand gestimmt hat.
+/// </summary>
+[Zeitlichkeit(Zeitlichkeitsart.Ereignis)]
+public class Stimmausschluss : Ereignissatz
+{
+    public Guid AbstimmungId { get; set; }
+
+    public Guid PersonId { get; set; }
+}
+
 public enum Optionsart
 {
     Ja,
     Nein,
     Enthaltung,
     Person,
+
+    /// <summary>Vorschlagsliste einer Listenwahl; ihre Personen verweisen mit <see cref="Abstimmungsoption.ListeId"/> darauf.</summary>
+    Liste,
 }
 
-/// <summary>Wählbare Antwort mit der Zahl der Stimmen nach dem Ende. Bewerberinnen und Bewerber nehmen die Wahl an oder nicht.</summary>
+/// <summary>
+/// Antwort mit der Zahl der Stimmen nach dem Ende. Bewerberinnen und Bewerber nehmen die Wahl an oder nicht; bei einer Listenwahl stehen sie in der Reihenfolge ihrer Liste.
+/// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
 public class Abstimmungsoption : Arbeitsdatensatz
 {
@@ -91,6 +108,12 @@ public class Abstimmungsoption : Arbeitsdatensatz
 
     public Guid? PersonId { get; set; }
 
+    /// <summary>Nur bei einer Person der Listenwahl: ihre Liste.</summary>
+    public Guid? ListeId { get; set; }
+
+    /// <summary>Nur bei einer Liste.</summary>
+    public string? Listenname { get; set; }
+
     public int? Stimmen { get; set; }
 
     public bool? Angenommen { get; set; }
@@ -99,7 +122,8 @@ public class Abstimmungsoption : Arbeitsdatensatz
 /// <param name="Option">Antwort oder Person.</param>
 /// <param name="Art">Art der Antwort.</param>
 /// <param name="Stimmen">Gezählte Stimmen.</param>
-public sealed record Stimmenzahl(Guid Option, Optionsart Art, int Stimmen);
+/// <param name="Liste">Bei einer Person der Listenwahl: ihre Liste.</param>
+public sealed record Stimmenzahl(Guid Option, Optionsart Art, int Stimmen, Guid? Liste = null);
 
 /// <param name="Angenommen">Beschluss gefasst oder Blockwahl gelungen; bei einer Wahl zwischen mehreren: alle Sitze besetzt.</param>
 /// <param name="Gewaehlt">Optionen der gewählten Personen.</param>
@@ -124,7 +148,10 @@ public static class Abstimmungsregeln
     /// <summary>Gibt es höchstens so viele Bewerbungen wie Sitze, wird über alle gemeinsam mit Ja oder Nein abgestimmt.</summary>
     public static bool Blockwahl(int bewerbungen, int sitze) => bewerbungen <= sitze;
 
-    /// <param name="stimmen">Alle Antworten mit ihren Stimmen; Personen einer Blockwahl ohne.</param>
+    /// <summary>So viele Sitze braucht ein Mindestanteil, aufgerundet; erst bei zwei Sitzen, weil sich einer nicht teilen lässt (⚑ prüfen: Satzung).</summary>
+    public static int NoetigeSitze(int sitze, int prozent) => sitze < 2 ? 0 : (sitze * prozent + 99) / 100;
+
+    /// <param name="stimmen">Alle Antworten mit ihren Stimmen in ihrer Reihenfolge; Personen einer Block- oder Listenwahl ohne.</param>
     /// <param name="mehrheit">Nötige Mehrheit der Ja-Stimmen.</param>
     /// <param name="sitze">Leer bei Sachabstimmungen.</param>
     /// <param name="relativ">Bei einem Sitz genügt die höchste Stimmenzahl; sonst braucht es mehr als die Hälfte der Stimmen für Personen.</param>
@@ -133,6 +160,12 @@ public static class Abstimmungsregeln
         ArgumentNullException.ThrowIfNull(stimmen);
         int Zahl(Optionsart art) => stimmen.Where(s => s.Art == art).Sum(s => s.Stimmen);
         var personen = stimmen.Where(s => s.Art == Optionsart.Person).ToList();
+        if (sitze is { } plaetze && stimmen.Any(s => s.Art == Optionsart.Liste))
+        {
+            var listen = Wahlauswertung.NachListen(stimmen.Where(s => s.Art == Optionsart.Liste).Select(l => new Listenstimmen(l.Stimmen, personen.Where(p => p.Liste == l.Option).Select(p => p.Option).ToList())).ToList(), plaetze);
+            return new(listen.OffeneSitze == 0, listen.Gewaehlt, listen.Strittig, listen.OffeneSitze);
+        }
+
         if (sitze is not { } n || Blockwahl(personen.Count, n))
         {
             var ja = Erreicht(mehrheit, Zahl(Optionsart.Ja), Zahl(Optionsart.Nein));
