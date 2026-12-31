@@ -114,7 +114,7 @@ const szenen = {
       await geh(u, pfad); await foto(u, `veranstaltung-mehrtaegig-${endung}`);
       const service = await u.locator('main a', { hasText: 'Seite für Gäste' }).first().getAttribute('href');
       if (breite === PC) {
-        const programm = u.locator('main section').filter({ has: u.getByRole('heading', { name: 'Programm', exact: true }) }).last(); await programm.screenshot({ path: `${ordner}/programm-nach-tagen-desktop.png` }); bilder++;
+        const programm = u.locator('main section').filter({ has: u.getByRole('heading', { name: 'Programm', exact: true }) }).last(); await u.setViewportSize({ width: PC, height: 1800 }); await programm.evaluate(e => scrollTo(0, e.getBoundingClientRect().top + scrollY - 120)); await ruhe(u, 300); await programm.screenshot({ path: `${ordner}/programm-nach-tagen-desktop.png` }); bilder++; await u.setViewportSize({ width: PC, height: 900 });
         await geh(u, `${pfad}/aushang`); await u.locator('article[aria-label="Aushang: Programm"]').screenshot({ path: `${ordner}/aushang-programm.png` }); bilder++;
       } else { const g = await seite(null); await geh(g, service.replace(/^\//, '')); await foto(g, 'service-programm-handy'); }
       await geh(u, 'veranstaltungen/neu?vorlage=mehrtaegig'); await ruhe(u, 1500); await foto(u, `assistent-mehrtaegig-${endung}`);
