@@ -203,8 +203,8 @@ public class SponsoringTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         t.SicherstellenOderUeberspringen();
         await using var db = t.Neu();
         var heute = Testdatenbank.Turniertag;
-        var turnier = await (from x in db.Q<Domain.Turniere.Turnier>() join v in db.Q<Domain.Veranstaltungen.Veranstaltung>() on x.VeranstaltungId equals v.Id where v.Datum == heute select x.Id).FirstAsync(A);
-        var spaeter = await (from x in db.Q<Domain.Turniere.Turnier>() join v in db.Q<Domain.Veranstaltungen.Veranstaltung>() on x.VeranstaltungId equals v.Id where v.Datum > heute select x.Id).FirstAsync(A);
+        var turnier = await (from x in db.Q<Domain.Turniere.Turnier>() join v in db.Q<Domain.Veranstaltungen.Veranstaltung>() on x.VeranstaltungId equals v.Id where v.ErsterTag == heute select x.Id).FirstAsync(A);
+        var spaeter = await (from x in db.Q<Domain.Turniere.Turnier>() join v in db.Q<Domain.Veranstaltungen.Veranstaltung>() on x.VeranstaltungId equals v.Id where v.ErsterTag > heute select x.Id).FirstAsync(A);
         var firmen = (await SponsoringDienst.LogosAsync(db, heute, Leistungsart.Monitor, A)).Select(s => s.OrganisationId).ToList();
         var zaehler = new Einblendungszaehler();
         var dienst = new EinblendungsDienst(db, new FesteZeit(new DateTimeOffset(heute.ToDateTime(new(10, 0)), TimeSpan.Zero)), zaehler);

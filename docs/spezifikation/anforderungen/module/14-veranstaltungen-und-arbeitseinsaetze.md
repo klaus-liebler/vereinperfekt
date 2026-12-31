@@ -26,6 +26,25 @@ Programmpunkte samt Tagesordnungsgerüst, aber ohne Live-Daten (Anwesenheit, Sti
 **Auswärtsturniere in der Liste** (Klaus, 30.12.2026): Liste und Kalender zeigen auch die Turniere anderer Vereine, siehe [Modul 10](10-auswaertsturniere-und-fahrgemeinschaften.md). Alles andere
 (Absagen, Duplizieren, Checkliste, Vergleich mit dem Vorjahr, Budget, Auswertungen, Belegungsplan) gilt weiter nur für eigene Veranstaltungen.
 
+## Mehrere Tage (Klaus, 30.12.2026)
+
+Eine Veranstaltung kann mehrere Tage dauern und Teile ganz verschiedener Art enthalten, z. B. eine Tagung mit Konzert, Spiel, Vereinsversammlung und Technikführung durch das Stadion.
+
+- **Ein Datum, sonst nur Abstände:** Die Veranstaltung hat einen ersten Tag und eine Dauer (1 bis 31 Tage). Programmpunkt, Turnier, Lauf, Versammlung, Kartenverkauf und Schicht nennen nur, am
+  wievielten Tag sie liegen. Verlegen und Duplizieren nehmen deshalb alles mit, samt Meldeschluss und Verkaufsende bei gleicher Uhrzeit.
+- **Eintägig bleibt einfach:** Tage erscheinen erst nach „Dauert mehrere Tage“. Jeder Teil kann einen eigenen Ort haben.
+- **Was ab wann zählt:**
+
+| Ab dem Tag des Teils | Ab dem Tag der Schicht | Bis zum letzten Tag | Ab dem ersten Tag |
+| --- | --- | --- | --- |
+| Ladungs- und Antragsfrist, Stimmrecht, Einlass und Protokoll der Versammlung; Altersklasse und Meldeschluss des Laufs; Spielplan, Live und Kaderfrist des Turniers; Verkaufsende, Einlass und Abendkasse; Aufführungsrechte, Musikfolge, Zusagen der Mitwirkenden; „Heute“ je Teil | Erinnerung am Vortag, Mindestalter, Überschneidungen, Pflichtstunden | „kommend“ oder „vergangen“, Absagen, Serviceseite und Fundbüro (je einen Tag länger), Fahrten, Löschfristen der Anwesenheit, Jahresfilter und Vergleich | Fristen der Checkliste, Antwortfristen der Einladung, Beginn, Sortierung |
+
+- **Verkürzen** geht erst, wenn an den wegfallenden Tagen nichts mehr liegt. Das Programm zählt auf, was dort noch steht: Teile, Schichten, reservierte Räume.
+- **Nach dem Beginn** lässt sich eine laufende Veranstaltung noch verlängern und ändern, aber nicht mehr verlegen.
+- **Mit eingeladener Versammlung** weist das Verlegen auf den nötigen Nachtrag zur Einladung hin; ändern darf dann nur, wer die Versammlung vorbereitet.
+- **Öffentlich** (Serviceseite, Aushang) steht das Programm nach Tagen. Versammlungen fehlen dort, sie gehen nur Mitglieder an.
+- Ein Turnier und ein Lauf dauern je einen Tag; ein Turnier über zwei Tage sind zwei Turniere in einer Veranstaltung. Eine Veranstaltung hat weiter höchstens eine Versammlung (FA-1419).
+
 ## Checkliste: Punkte sind Aufgaben (20.12.2026)
 
 Ein Punkt der Checkliste ist eine **Aufgabe** (Modul 18) mit Bezug zur Veranstaltung oder zum Programmpunkt, kein eigener Begriff und
@@ -101,6 +120,8 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | UC-1411 | Stände mit Speisekarte, Ruheraum und Fundbüro vor Ort eintragen, „ausverkauft“ setzen, Aushänge drucken | Veranstaltungsleitung | Gäste lesen ohne Anmeldung (UC-907) | 1 |
 | UC-1412 | Veranstaltungen filtern: Zeitraum, enthaltene Programmpunkte, Abteilung oder Gremium, Status, Suchtext (umgesetzt 21.12.2026) | Alle | Veranstaltung öffnen, Adresse mit Filter weitergeben | 1 |
 | UC-1413 | Veranstaltung mit Vorlage oder Assistent anlegen (umgesetzt 21.12.2026) | Veranstaltungsleitung, Vorstand | Tagesordnung prüfen und einladen, Turnier oder Karten einrichten | 1 |
+| UC-1414 | Mehrtägige Veranstaltung mit mehreren Teilen in einem Schritt anlegen: Vorlage „Tagung oder Festtage“, Tage wählen, je Tag Teile ergänzen (Konzert, Spiel, Versammlung, Lauf, Führung mit Anmeldung …) | Veranstaltungsleitung, Vorstand | „Das fehlt noch“: Turnier einrichten, Anmeldung öffnen, Tagesordnung prüfen und einladen | 1 |
+
 ## Funktionale Anforderungen
 
 | ID | Anforderung | Prio | Phase |
@@ -114,7 +135,7 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1407 | Beim Duplizieren prüft das System Gültigkeiten neu (Preise, Altersklassen-Stichtage, Ferien, Raumverfügbarkeit, abgelaufene Genehmigungen) und zeigt Abweichungen als Liste mit Folgeschritten | Muss | 2 |
 | FA-1408 | **Programmpunkte** (Klaus, 20.12.2026): je Veranstaltung beliebig viele Programmpunkte mit Typ (Versammlung, Turnier, Lauf, Konzert, Vorstellung, Ehrungen, Geselliges), Zeitfenster und Ort; typabhängige Daten in eigenen Tabellen mit Verweis auf den Programmpunkt (keine leeren Typ-Spalten); Einladung, Aushang und Monitor zeigen das Gesamtprogramm; Rechte am Programmpunkt können von der Veranstaltung abweichen (z. B. Versammlungsleitung) | Muss | 2 |
 | FA-1409 | **Checkliste** (Wunsch Klaus, 20.12.2026; Vorbild ToDo-Listen aus FraktionPerfekt) je Veranstaltung und je Programmpunkt. Ein Punkt hat Text, Reihenfolge, Ebene (Organisation, Helfer, Catering, Finanzen, Programm), freiwillig eine Frist und eine Zuständigkeit (Person oder Rolle). Abhaken hält im Vorgang fest, wer wann; Zurücknehmen ist möglich. Fortschritt je Ebene („7 von 12 erledigt“) wird gerechnet, nicht gespeichert | Muss | 2 |
-| FA-1410 | Fristen zählen **relativ zum Veranstaltungstag** (14 Tage vorher, 2 Tage danach); gespeichert sind nur die Tage, das Datum wird gerechnet und wandert mit, wenn die Veranstaltung verlegt wird | Muss | 2 |
+| FA-1410 | Fristen zählen **relativ zum ersten Veranstaltungstag** (14 Tage vorher, 2 Tage danach); gespeichert sind nur die Tage, das Datum wird gerechnet und wandert mit, wenn die Veranstaltung verlegt wird | Muss | 2 |
 | FA-1411 | **Checklisten-Vorlagen** je Veranstaltungsart oder Art des Programmpunkts („Pfingstturnier“, „Konzert“, „Jahreshauptversammlung“) mit Text, Ebene, relativer Frist und zuständiger Rolle, nie mit Personen. Es sind Kopiervorlagen: Erzeugte Punkte sind eigenständig und ändern sich mit der Vorlage nicht mit. Vorlagen lassen sich auch direkt anlegen und bearbeiten, Speichern ergibt eine neue Fassung (30.12.2026). Zweimal dieselbe Vorlage anwenden warnt vor Dubletten. Die Fassung der Vorlage steht an der Veranstaltung (FA-1406) | Muss | 2 |
 | FA-1412 | Beim Duplizieren (FA-1405) kommen alle Punkte mit, aber ohne Erledigt-Stand. Wer im Vorjahr zuständig war, erscheint nur als Vorschlag „wie im Vorjahr“ und wird erst mit Bestätigung der Veranstaltungsleitung zuständig | Muss | 2 |
 | FA-1413 | **Einladung mit Rückmeldung** (umgesetzt 20.12.2026): Text und Antwortfrist je eingeladener Einheit, Ort und Barrierefreiheit stehen in jeder Mail; für Minderjährige antworten die Eltern; bis zu 5 Menschen ohne eigene Einladung (Begleitperson, Partner); Hinweise liest nur die Leitung, die Gesamtzahl wird gerechnet. Wer über mehrere Gruppen eingeladen ist, bekommt eine Mail. Rückmeldungen werden nach der Frist für Anwesenheit gelöscht. Geplant: Antwort mit einem Klick aus der Mail und Einladung der Mitwirkenden zur Aufführung (FA-712, FA-713) | Muss | 2 |
@@ -124,4 +145,5 @@ Jeder Anwendungsfall nennt den Folgeschritt, den das System danach anbietet.
 | FA-1417 | ✅ Öffentliche Serviceseite `/service/{code}` ohne Anmeldung, bis einen Tag nach der Veranstaltung; Aushänge A4 mit QR-Code je Hinweis unter `/veranstaltungen/{id}/aushang`. Duplizieren (FA-1405) übernimmt Stände und Karte, nicht „ausverkauft“ | Muss | 1 |
 | FA-1418 | ✅ **Mitgelieferte Vorlagen** (Klaus, 21.12.2026): General-/Hauptversammlung, Vorstandssitzung, Abteilungs- oder Jugendversammlung, Sommerfest, Hallenturnier, Konzert, Theatervorstellung. Eine Vorlage schlägt Name, Uhrzeit, Tagesordnung, Programm, Helferschichten und Checkliste (FA-1411) vor, alles lässt sich vor dem Anlegen ändern. Der Assistent für Versammlungen ergänzt fällige Wahlen (FA-1208) und nennt den letzten Einladungstag. Angelegt wird alles oder nichts. Eigene Vorlagen bleiben Checklisten-Vorlagen und „wie beim letzten Mal“ (FA-1405) | Muss | 1 |
 | FA-1419 | ✅ **Versammlung nur als Programmpunkt** (Klaus, 21.12.2026): Eine Veranstaltung ist nur der Rahmen und hat keinen Typ. Es gibt keine eigene Versammlungsliste, eine Veranstaltung ist ein Eintrag; Marken zeigen, was sie enthält. Höchstens eine Versammlung je Veranstaltung. Vor der Einladung sehen nur Leitung und Vorbereitende den Programmpunkt. Wird die Versammlung abgesagt und enthält die Veranstaltung sonst nichts, fällt sie mit aus | Muss | 1 |
+| FA-1420 | ✅ **Mehrere Tage und mehrere Teilveranstaltungen** (Klaus, 30.12.2026): Dauer an der Veranstaltung, Tag und Ort je Teil und Schicht, Fristen nach der Tabelle oben. Der Assistent legt beliebig viele Teile verschiedener Art auf einmal an, alles oder nichts; öffentlich oder eingeladen ist danach noch nichts. Führungen, Workshops und Vorträge bekommen auf Wunsch eine kostenlose Anmeldung mit begrenzten Plätzen (Kartenverkauf ohne Preis, Modul 15). Ein Lauf öffnet erst mit eigener Ausschreibung. Programm, Aushang und Serviceseite sind nach Tagen gegliedert, Liste, Kalender und Kalender-Abo zeigen den Zeitraum | Muss | 1 |
 

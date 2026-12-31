@@ -63,9 +63,15 @@ public class Platz : BeendbarerArbeitsdatensatz
 /// Platzwahl bis zu einer Höchstzahl. Beendet = gestrichen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Kartenverkauf : BeendbarerArbeitsdatensatz
+public class Kartenverkauf : BeendbarerArbeitsdatensatz, Veranstaltungen.ITagespunkt
 {
     public Guid VeranstaltungId { get; set; }
+
+    /// <summary>Tag der Veranstaltung: 0 = erster Tag (<see cref="Veranstaltungen.ITagespunkt"/>).</summary>
+    public int Tagversatz { get; set; }
+
+    /// <summary>Leer = Ort der Veranstaltung.</summary>
+    public string? Ort { get; set; }
 
     public string Bezeichnung { get; set; } = string.Empty;
 

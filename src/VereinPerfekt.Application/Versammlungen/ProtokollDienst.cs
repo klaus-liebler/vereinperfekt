@@ -168,7 +168,7 @@ public sealed class ProtokollDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var (absender, ort) = await Briefe.BriefkopfAsync(db, Heute, abbruch);
         var text = new List<Absatz>
         {
-            new($"{einheit.Name}\n{a.Datum.ToString("dddd, d. MMMM yyyy", Deutsch)}, {Uhr(a.EroeffnetAm!.Value)} bis {Uhr(a.GeschlossenAm!.Value)} Uhr\nOrt: {r.Ort} ({Anzeige.Text(v.Form)})\n{string.Join("\n", Aufgaben(a))}"),
+            new($"{einheit.Name}\n{a.Datum.ToString("dddd, d. MMMM yyyy", Deutsch)}, {Uhr(a.EroeffnetAm!.Value)} bis {Uhr(a.GeschlossenAm!.Value)} Uhr\nOrt: {r.OrtVon(v)} ({Anzeige.Text(v.Form)})\n{string.Join("\n", Aufgaben(a))}"),
             new($"Eingeladen am {string.Join(", ", einladungen.Select(e => Vereinszeit.Lokal(e).ToString("dd.MM.yyyy", Deutsch)).Distinct())}. "
                 + (a.Punkte.All(p => p.ZuSpaet) ? "Die Ladungsfrist war nicht eingehalten. " : "")
                 + $"Zu Beginn waren {a.StimmenZuBeginn} von {a.Stimmberechtigte} Stimmen anwesend oder vertreten, nötig waren {a.NoetigeStimmen}. Die Versammlung war {(a.StimmenZuBeginn >= a.NoetigeStimmen ? "" : "zu Beginn nicht ")}beschlussfähig."),

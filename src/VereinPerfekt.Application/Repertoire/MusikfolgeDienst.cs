@@ -99,7 +99,7 @@ public sealed class MusikfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var stand = await StandAsync(db, [programmpunktId], abbruch);
         return new((await MitMusikAsync(db, [v.Id], abbruch)).Contains(programmpunktId), f.Bestaetigt, Arten.Select(a =>
         {
-            var (frist, m) = (plan.Tag(a, v.Datum), stand.GetValueOrDefault((programmpunktId, a)));
+            var (frist, m) = (plan.Tag(a, f.Datum), stand.GetValueOrDefault((programmpunktId, a)));
             var s = m?.Stand ?? Meldestand.Offen;
             return new Meldungszeile(a, frist, s, m?.Am, m?.Kennung, s == Meldestand.Offen && frist < Heute);
         }).ToList(), titel, await MeldefristDienst.VorlageAsync(db, abbruch));
@@ -157,8 +157,8 @@ public sealed class MusikfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         var punkt = await db.Q<Programmpunkt>().Where(p => p.Id == programmpunktId).Select(p => new { p.Ort, p.Art }).SingleAsync(abbruch);
-        var name = $"musikfolge-{v.Datum:yyyy-MM-dd}{(titel.Any(t => t.Fehlt.Count > 0) ? "-unvollstaendig" : "")}";
-        var kopf = new Musikfolgenkopf(f.Titel == v.Name ? v.Name : $"{v.Name}: {f.Titel}", v.Datum, punkt.Ort ?? v.Ort);
+        var name = $"musikfolge-{f.Datum:yyyy-MM-dd}{(titel.Any(t => t.Fehlt.Count > 0) ? "-unvollstaendig" : "")}";
+        var kopf = new Musikfolgenkopf(f.Titel == v.Name ? v.Name : $"{v.Name}: {f.Titel}", f.Datum, punkt.Ort ?? v.Ort);
         return await AusgebenAsync(db, format, kopf, titel, punkt.Art == Programmart.Vorstellung, name, abbruch);
     }
 
@@ -185,7 +185,7 @@ public sealed class MusikfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     /// <param name="am">Tag der Meldung, nur bei „erledigt“.</param>
     public async Task<NaechsteSchritte> VermerkenAsync(Guid programmpunktId, Meldeart art, Meldestand stand, DateOnly? am, string? kennung, CancellationToken abbruch = default)
     {
-        var (_, v) = await LadenAsync(programmpunktId, abbruch);
+        var (f, v) = await LadenAsync(programmpunktId, abbruch);
         kennung = string.IsNullOrWhiteSpace(kennung) || stand != Meldestand.Erledigt ? null : kennung.Trim();
         am = stand == Meldestand.Erledigt ? am ?? Heute : null;
         if (!Arten.Contains(art) || !Enum.IsDefined(stand) || kennung?.Length > 100)
@@ -193,7 +193,7 @@ public sealed class MusikfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             throw new FachlicherFehler("VERMERK_UNGUELTIG", "Bitte die Angaben prüfen; die Vorgangsnummer hat höchstens 100 Zeichen.");
         }
 
-        if (am > Heute || (art == Meldeart.Musikfolge && am < v.Datum))
+        if (am > Heute || (art == Meldeart.Musikfolge && am < f.Datum))
         {
             throw new FachlicherFehler("TAG_UNGUELTIG", art == Meldeart.Musikfolge ? "Die Musikfolge lässt sich erst nach der Aufführung einreichen, und der Tag darf nicht in der Zukunft liegen." : "Der Tag darf nicht in der Zukunft liegen.");
         }
@@ -229,7 +229,7 @@ public sealed class MusikfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     internal static async Task<IReadOnlyList<Termine.ZuTun>> ZuTunAsync(Datenbank db, Guid person, DateOnly heute, CancellationToken abbruch)
     {
         var (von, bis) = (heute.AddDays(-RueckblickTage), heute.AddDays(Fristenplan.HoechstensTage));
-        var meine = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.BeendetDurchId == null && v.Datum >= von && v.Datum <= bis
+        var meine = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.BeendetDurchId == null && v.LetzterTag >= von && v.ErsterTag <= bis
             && db.Q<Programmpunkt>().Any(p => p.VeranstaltungId == v.Id && p.BeendetDurchId == null && ProgrammfolgeDienst.MitFolge.Contains(p.Art))
             && (db.Q<Veranstaltungsleitung>().Any(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null)
                 ? db.Q<Veranstaltungsleitung>().Any(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null && l.PersonId == person) : v.AngelegtDurch.HandelndePersonId == person)).ToDictionaryAsync(v => v.Id, abbruch);
@@ -251,7 +251,7 @@ public sealed class MusikfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var liste = new List<(DateOnly Tag, Termine.ZuTun Zeile)>();
         foreach (var p in punkte)
         {
-            var (tag, link) = (meine[p.VeranstaltungId].Datum, $"veranstaltungen/programm/{p.Id}");
+            var (tag, link) = (meine[p.VeranstaltungId].Tag(p), $"veranstaltungen/programm/{p.Id}");
             if (tag < heute && offen.Contains(p.Id))
             {
                 liste.Add((tag, new($"Was wurde aufgeführt? {p.Titel} am {tag:dd.MM.} bestätigen", link)));

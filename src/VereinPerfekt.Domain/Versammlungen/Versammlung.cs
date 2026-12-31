@@ -18,9 +18,18 @@ public enum Versammlungsform
 /// Abteilung, Vorstand); Tag und Ort ebenso. Beendet = abgesagt.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Versammlung : BeendbarerArbeitsdatensatz
+public class Versammlung : BeendbarerArbeitsdatensatz, Veranstaltungen.ITagespunkt
 {
     public Guid VeranstaltungId { get; set; }
+
+    /// <summary>Tag der Veranstaltung: 0 = erster Tag (<see cref="Veranstaltungen.ITagespunkt"/>).</summary>
+    public int Tagversatz { get; set; }
+
+    /// <summary>Leer = Ort der Veranstaltung.</summary>
+    public string? Ort { get; set; }
+
+    /// <summary>Name in Einladung und Protokoll, wenn die Veranstaltung anders heißt (z. B. „Vereinsversammlung“ in einer Tagung); leer = Name der Veranstaltung.</summary>
+    public string? Bezeichnung { get; set; }
 
     public Versammlungsform Form { get; set; }
 

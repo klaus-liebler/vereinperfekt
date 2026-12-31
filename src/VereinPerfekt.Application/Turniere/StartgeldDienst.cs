@@ -107,7 +107,7 @@ public sealed class StartgeldDienst(Datenbank db, TurnierDienst turniere, Zahlun
         {
             var gaeste = await db.Q<Turniermannschaft>().Where(m => m.TurnierId == turnierId && m.BeendetDurchId == null && m.EinheitId == null).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
             var staende = await Turnierstartgeld.StaendeAsync(db, gaeste.ConvertAll(m => m.Id), abbruch);
-            summe = await Turnierstartgeld.FordernAsync(db, vorgang, t, v.Datum, Heute, gaeste.Where(m => staende[m.Id] == Startgeldstand.Frei).ToList(), abbruch);
+            summe = await Turnierstartgeld.FordernAsync(db, vorgang, t, v.Tag(t), Heute, gaeste.Where(m => staende[m.Id] == Startgeldstand.Frei).ToList(), abbruch);
         }
 
         await db.SaveChangesAsync(abbruch);
@@ -168,7 +168,7 @@ public sealed class StartgeldDienst(Datenbank db, TurnierDienst turniere, Zahlun
         var m = await db.Q<Turniermannschaft>().FirstOrDefaultAsync(x => x.Id == mannschaftId && x.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Meldung gibt es nicht.");
         (await turniere.DarfLeitenAsync(m.TurnierId, abbruch)).Sicherstellen();
         var (t, v) = await turniere.LadenAsync(m.TurnierId, abbruch: abbruch);
-        return (m, t, v.Datum);
+        return (m, t, v.Tag(t));
     }
 
     // ---- Meldeportal (ohne Konto) ----
@@ -203,7 +203,7 @@ public sealed class StartgeldDienst(Datenbank db, TurnierDienst turniere, Zahlun
         var offen = (await zahlungen.BestellungAsync(b.Id, abbruch)).Where(f => f.Forderung.OffenCent > 0).ToList();
         var zeilen = offen.Select(f => $"- {Geld.Text(f.Forderung.OffenCent)} bis zum {f.Forderung.Faellig:dd.MM.yyyy}"
             + (f.Ueberweisung is { } u ? $"\n  {u.Empfaenger}, IBAN {u.Iban}, Verwendungszweck: {u.Verwendungszweck}" : string.Empty));
-        var gesendet = offen.Count > 0 && await bestellungen.MailAsync(vorgang, b, TurnierDienst.Turniername(v, t), v, "Startgeld", $"für Ihre Meldung ist noch Startgeld offen:\n\n{string.Join("\n", zeilen)}",
+        var gesendet = offen.Count > 0 && await bestellungen.MailAsync(vorgang, b, TurnierDienst.Turniername(v, t), v, t, "Startgeld", $"für Ihre Meldung ist noch Startgeld offen:\n\n{string.Join("\n", zeilen)}",
             ("Mannschaften und Zahlung", $"/meldung/{code}"), string.Empty, Mailanlass, abbruch);
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit(mail is null ? "Gespeichert, ohne Mailadresse." : gesendet ? "Gespeichert. Die Zahlungsinfo kommt per Mail." : "Gespeichert.");

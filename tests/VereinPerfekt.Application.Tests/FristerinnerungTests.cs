@@ -127,7 +127,7 @@ public class FristerinnerungTests(Testdatenbank t) : IClassFixture<Testdatenbank
 
         // Um eine Woche verlegt: am neuen Vortag noch einmal
         var teilnahme = await db.Q<Auswaertsteilnahme>().SingleAsync(x => x.Id == id, A);
-        await db.Q<Veranstaltung>().Where(x => x.Id == teilnahme.VeranstaltungId).ExecuteUpdateAsync(x => x.SetProperty(y => y.Datum, tag.AddDays(7)), A);
+        await db.Q<Veranstaltung>().Where(x => x.Id == teilnahme.VeranstaltungId).ExecuteUpdateAsync(x => x.SetProperty(y => y.ErsterTag, tag.AddDays(7)), A);
         db.ChangeTracker.Clear();
         (await Dienst(db, tag.AddDays(6)).FahrtenAsync(A)).ShouldBeGreaterThan(0);
     }

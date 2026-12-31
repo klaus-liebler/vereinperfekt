@@ -153,10 +153,10 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
 
         var (t, v) = await turniere.LadenAsync(zugang.TurnierId!.Value, abbruch: abbruch);
         var verein = await db.Q<Domain.Verein.Organisation>().Where(o => o.Id == zugang.OrganisationId).Select(o => o.Name).FirstAsync(abbruch);
-        return new Portalansicht(t.Id, TurnierDienst.Turniername(v, t), v.Datum, v.Ort, verein, t.Meldeschluss, Regeln(t), await OffenAsync(t, abbruch),
+        return new Portalansicht(t.Id, TurnierDienst.Turniername(v, t), v.Tag(t), v.OrtVon(t), verein, t.Meldeschluss, Regeln(t), await OffenAsync(t, abbruch),
             await KaderAsync(t, v, zugang.OrganisationId, abbruch), await LoeschfristAsync(abbruch))
         {
-            Einzelturnier = t.Einzelturnier, NurVertretung = Namensregeln.NurVertretung(t.JahrgangAb, v.Datum.Year),
+            Einzelturnier = t.Einzelturnier, NurVertretung = Namensregeln.NurVertretung(t.JahrgangAb, v.Tag(t).Year),
         };
     }
 
@@ -170,7 +170,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
                      ?? throw new FachlicherFehler("LINK_UNGUELTIG", "Dieser Meldelink gilt nicht (mehr). Bitte bei der Turnierleitung nachfragen.");
         var (t, v) = await turniere.LadenAsync(zugang.TurnierId!.Value, abbruch: abbruch);
         var m = await EigeneMannschaftAsync(zugang, mannschaftId, abbruch);
-        TurnierDienst.Namensfreigeben(db, t, v.Datum.Year, m.Id, einwilligung,
+        TurnierDienst.Namensfreigeben(db, t, v.Tag(t).Year, m.Id, einwilligung,
             db.NeuerVorgang(einwilligung is null ? "Namensfreigabe widerrufen" : "Namensfreigabe erteilt", ausfuehrung, zeit, zugangslink: zugang.Id));
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(t.Id);
@@ -197,7 +197,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         var vorgang = db.NeuerVorgang("Mannschaft gemeldet", ausfuehrung, zeit, zugangslink: zugang.Id);
         mannschaft.AngelegtVon(vorgang);
         db.Add(mannschaft);
-        var datum = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.Datum).FirstAsync(abbruch);
+        var datum = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.ErsterTag.AddDays(t.Tagversatz)).FirstAsync(abbruch);
         if (nameOeffentlich is not null)
         {
             TurnierDienst.Namensfreigeben(db, t, datum.Year, mannschaft.Id, nameOeffentlich, vorgang);
@@ -276,7 +276,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         db.RemoveRange(await db.Q<Namensfreigabe>().Where(f => f.TurniermannschaftId == m.Id).ToListAsync(abbruch));
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         var vorgang = db.NeuerVorgang("Mannschaft zurückgezogen", ausfuehrung, zeit, grund, link);
-        var datum = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.Datum).FirstAsync(abbruch);
+        var datum = await db.Q<Veranstaltung>().Where(v => v.Id == t.VeranstaltungId).Select(v => v.ErsterTag.AddDays(t.Tagversatz)).FirstAsync(abbruch);
         var gezahlt = await Turnierstartgeld.ZuruecknehmenAsync(db, vorgang, [m.Id], datum, Vereinszeit.Heute(zeit), abbruch);
         var name = m.Name;
         if (t.Einzelturnier)
@@ -393,7 +393,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
     {
         var frist = await LoeschfristAsync(abbruch);
         var grenze = Vereinszeit.Heute(zeit).AddDays(-frist);
-        var vergangen = from t in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id where v.Datum < grenze select t.Id;
+        var vergangen = from t in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id where v.ErsterTag.AddDays(t.Tagversatz) < grenze select t.Id;
         var mannschaften = db.Q<Turniermannschaft>().Where(m => vergangen.Contains(m.TurnierId)).Select(m => (Guid?)m.Id);
         var kader = await db.Q<Kadereintrag>().Where(k => mannschaften.Contains(k.TurniermannschaftId)).ToListAsync(abbruch);
         var bestaetigungen = await db.Q<Kaderbestaetigung>().Where(b => mannschaften.Contains(b.TurniermannschaftId)).ToListAsync(abbruch);
@@ -448,7 +448,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
                      ?? throw new FachlicherFehler("LINK_UNGUELTIG", "Dieser Meldelink gilt nicht (mehr). Bitte bei der Turnierleitung nachfragen.");
         var (t, v) = await turniere.LadenAsync(zugang.TurnierId!.Value, abbruch: abbruch);
         var m = await EigeneMannschaftAsync(zugang, mannschaftId, abbruch);
-        (await KaderfristAsync(t, v.Datum, m.Id, abbruch)).Offen.Sicherstellen();
+        (await KaderfristAsync(t, v.Tag(t), m.Id, abbruch)).Offen.Sicherstellen();
         return (m, t, zugang.Id);
     }
 
@@ -487,7 +487,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
         var kader = await db.Q<Kadereintrag>().AsNoTracking().Include(k => k.AngelegtDurch).Include(k => k.GeaendertDurch)
             .Where(k => ids.Contains(k.TurniermannschaftId)).ToListAsync(abbruch);
         var bestaetigungen = await db.Q<Kaderbestaetigung>().AsNoTracking().Include(b => b.Vorgang).Where(b => ids.Contains(b.TurniermannschaftId)).ToListAsync(abbruch);
-        var geloescht = Kaderloeschung.Faellig(v.Datum, Vereinszeit.Heute(zeit), await LoeschfristAsync(abbruch));
+        var geloescht = Kaderloeschung.Faellig(v.Tag(t), Vereinszeit.Heute(zeit), await LoeschfristAsync(abbruch));
         // Nach der Löschfrist wird kein Kader mehr erwartet (sonst erschiene er als versäumt).
         var regeln = geloescht ? Regeln(t) with { Angabe = Kaderangabe.Keine } : Regeln(t);
         var freigaben = await TurnierDienst.NamensfreigabenAsync(db, mannschaften.Select(m => m.Id).ToList(), abbruch);
@@ -498,7 +498,7 @@ public sealed class MeldeDienst(Datenbank db, TurnierDienst turniere, IAusfuehru
             var eigene = kader.Where(k => k.TurniermannschaftId == m.Id).OrderBy(k => k.Rolle).ThenBy(k => k.Rueckennummer ?? int.MaxValue)
                 .ThenBy(k => k.Name, StringComparer.CurrentCulture).ToList();
             var letzte = bestaetigungen.Where(b => b.TurniermannschaftId == m.Id).OrderBy(b => b.Vorgang.Zeitpunkt).LastOrDefault();
-            var (frist, offen) = await KaderfristAsync(t, v.Datum, m.Id, abbruch);
+            var (frist, offen) = await KaderfristAsync(t, v.Tag(t), m.Id, abbruch);
             ergebnis.Add(new KaderAnsicht(m.Id, m.Anzeigename, vereine[m.Id], eigene, Kaderpruefung.Pruefen(regeln, eigene), Kaderstand.Bestaetigt(letzte, eigene),
                 letzte?.Vorgang.Zeitpunkt, letzte?.BestaetigtVon, frist, offen, regeln.KaderNoetig && !(t.Einzelturnier && m.EinheitId is not null), geloescht)
             {

@@ -32,9 +32,15 @@ public static class Regelwerke
 /// gespeichert, sondern aus Auslosung, Spielen und Ergebnissen abgeleitet (<see cref="Turnierphase"/>).
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Turnier : Arbeitsdatensatz
+public class Turnier : Arbeitsdatensatz, Veranstaltungen.ITagespunkt
 {
     public Guid VeranstaltungId { get; set; }
+
+    /// <summary>Tag der Veranstaltung: 0 = erster Tag (<see cref="Veranstaltungen.ITagespunkt"/>).</summary>
+    public int Tagversatz { get; set; }
+
+    /// <summary>Leer = Ort der Veranstaltung.</summary>
+    public string? Ort { get; set; }
 
     /// <summary>Zusatz, wenn eine Veranstaltung mehrere Turniere hat (z. B. „E-Jugend“); sonst leer.</summary>
     public string? Bezeichnung { get; set; }

@@ -33,7 +33,7 @@
         <Dialogfenster Knopf="Duplizieren" Titel="Duplizieren, z. B. fürs nächste Jahr" Erklaerung="Übernommen werden Programm, Aufgaben mit Fristen, Schichten und Einstellungen. Anmeldungen, Ergebnisse, Zusagen und Protokolle bleiben hier; wer zuletzt dabei war, schlägt das Programm Ihnen vor.">
             <form class="formular" @onsubmit="DuplizierenAsync" @onsubmit:preventDefault>
                 <label>Name <input maxlength="200" required @bind="neuerName" /></label>
-                <label>Tag <input type="date" required @bind="neuerTag" /></label>
+                <label>@(a.Mehrtaegig ? "Erster Tag" : "Tag") <input type="date" required @bind="neuerTag" /></label>
                 <button type="submit">Duplizieren</button>
             </form>
         </Dialogfenster>
@@ -77,12 +77,12 @@
         @if (v.Abgesagt) { <dt>Stand</dt><dd><span class="status offen">@(stand?.Lage?.Stand == Domain.Termine.Terminzusage.Angefragt ? "Wir nehmen nicht teil" : "abgesagt")</span></dd> }
         <dt>Wann</dt><dd>@Wann(v.Angaben)</dd>
         <dt>Wo</dt><dd>@v.Angaben.Ort</dd>
-        @if (raeume.Count > 0 || (v.Leiten.Erlaubt && !v.Abgesagt && v.Angaben.Datum >= Dienst.Heute))
+        @if (raeume.Count > 0 || (v.Leiten.Erlaubt && !v.Abgesagt && v.Bis >= Dienst.Heute))
         {
             <dt>Räume</dt>
             <dd>
-                @foreach (var r in raeume) { <div><a href="raeume/@r.RaumId">@r.Raum</a>, @r.Von.ToString(r.Von.Date == v.Angaben.Datum.ToDateTime(TimeOnly.MinValue) ? "HH:mm" : "dd.MM. HH:mm")–@r.Bis.ToString("HH:mm") Uhr @if (!r.Freigegeben) { <span class="status offen">angefragt</span> }</div> }
-                @if (v.Leiten.Erlaubt && !v.Abgesagt && v.Angaben.Datum >= Dienst.Heute) { <a href="raeume/reservieren?veranstaltung=@Id">Raum reservieren</a> }
+                @foreach (var r in raeume) { <div><a href="raeume/@r.RaumId">@r.Raum</a>, @r.Von.ToString(!v.Mehrtaegig && r.Von.Date == v.Angaben.Datum.ToDateTime(TimeOnly.MinValue) ? "HH:mm" : "ddd dd.MM. HH:mm", Kultur)–@r.Bis.ToString(r.Bis.Date == r.Von.Date ? "HH:mm" : "ddd dd.MM. HH:mm", Kultur) Uhr @if (!r.Freigegeben) { <span class="status offen">angefragt</span> }</div> }
+                @if (v.Leiten.Erlaubt && !v.Abgesagt && v.Bis >= Dienst.Heute) { <a href="raeume/reservieren?veranstaltung=@Id">Raum reservieren</a> }
             </dd>
         }
         <dt>Wer</dt><dd>@v.Einheit</dd>
@@ -109,31 +109,35 @@
             }
         </Aktionen>
         <ChildContent>
-            <Datentabelle Bezeichnung="Programm" Zeilen="v.Programm" Schluessel="p => p.Id" Kennung="p" Ausgabename="Programm" Leer="Noch kein Programm.">
-                <Spalten>
-                    <Spalte Titel="Beginn" Wert="p => p.Beginn" Context="p">@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr" : "")</Spalte>
-                    <Spalte Titel="Was" Wert="p => p.Titel" Haupt Context="p">@if (((v.Leiten.Erlaubt ? p.Verwalten : null) ?? p.Link ?? p.Folge) is { } ziel) { <a href="@ziel">@p.Titel</a> } else { @p.Titel }</Spalte>
-                    <Spalte Titel="Art" Wert="p => p.Art" Breit />
-                    <Spalte Titel="Ort" Wert="p => p.Ort" Breit />
-                    <Spalte Titel="Stand" Wert="p => p.Stand is { } s ? Anzeige.Text(s) : null" Context="p">@if (p.Stand is { } stand) { <span class="status @(stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(stand)</span> }</Spalte>
-                    <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
-                        @if (p.Stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (p.Stand == Versammlungsstand.Eingeladen && v.Angaben.Datum == Dienst.Heute)) { <a href="versammlungen/@p.Id/sitzung">@(p.Stand == Versammlungsstand.Geschlossen ? "Verlauf und Ergebnisse" : "Zur Versammlung")</a> }
-                        @if (v.Leiten.Erlaubt && (p.Verwalten is not null || p.Eigen is not null))
-                        {
-                            <Aktionsmenue Beschriftung="@($"Aktionen für {p.Titel}")">
-                                @if (p.Verwalten is { } verwalten) { <a href="@verwalten">Verwalten</a> }
-                                @if (p.Link is { } link) { <a href="@link">Öffentliche Seite</a> }
-                                @if (p.Folge is { } folge) { <a href="@folge">Programmfolge</a> }
-                                @if (p.Eigen is not null)
-                                {
-                                    <button type="button" @onclick="() => dialog = (Programmneu.Punkt, p)">Ändern</button>
-                                    <button type="button" @onclick="() => TunAsync(() => Dienst.ProgrammpunktEntfernenAsync(p.Id))">Aus dem Programm nehmen</button>
-                                }
-                            </Aktionsmenue>
-                        }
-                    </Spalte>
-                </Spalten>
-            </Datentabelle>
+            @foreach (var (tag, teile) in v.Programmtage)
+            {
+                @if (v.Mehrtaegig) { <h3>@tag.ToString("dddd, d. MMMM", Kultur)</h3> }
+                <Datentabelle Bezeichnung="@(v.Mehrtaegig ? $"Programm am {tag:dd.MM.}" : "Programm")" Zeilen="teile" Schluessel="p => p.Id" @key="tag" Kennung="@($"p{(v.Mehrtaegig ? tag.DayNumber - v.Angaben.Datum.DayNumber + 1 : null)}")" Suchbar="!v.Mehrtaegig" Ausgabename="@(v.Mehrtaegig ? $"Programm {tag:yyyy-MM-dd}" : "Programm")" Leer="@(v.Mehrtaegig ? "An diesem Tag noch kein Programm." : "Noch kein Programm.")">
+                    <Spalten>
+                        <Spalte Titel="Beginn" Wert="p => p.Beginn" Context="p">@(p.Beginn is { } von ? $"{von:HH:mm}{(p.Ende is { } bis ? $"–{bis:HH:mm}" : "")} Uhr" : "")</Spalte>
+                        <Spalte Titel="Was" Wert="p => p.Titel" Haupt Context="p">@if (((v.Leiten.Erlaubt ? p.Verwalten : null) ?? p.Link ?? p.Folge) is { } ziel) { <a href="@ziel">@p.Titel</a> } else { @p.Titel }</Spalte>
+                        <Spalte Titel="Art" Wert="p => p.Art" Breit />
+                        <Spalte Titel="Ort" Wert="p => p.Ort" Breit />
+                        <Spalte Titel="Stand" Wert="p => p.Stand is { } s ? Anzeige.Text(s) : null" Context="p">@if (p.Stand is { } stand) { <span class="status @(stand is Versammlungsstand.Vorbereitung or Versammlungsstand.Laeuft ? "offen" : "ok")">@Anzeige.Text(stand)</span> }</Spalte>
+                        <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="p">
+                            @if (p.Stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (p.Stand == Versammlungsstand.Eingeladen && p.Tag == Dienst.Heute)) { <a href="versammlungen/@p.Id/sitzung">@(p.Stand == Versammlungsstand.Geschlossen ? "Verlauf und Ergebnisse" : "Zur Versammlung")</a> }
+                            @if (v.Leiten.Erlaubt && (p.Verwalten is not null || p.Eigen is not null))
+                            {
+                                <Aktionsmenue Beschriftung="@($"Aktionen für {p.Titel}")">
+                                    @if (p.Verwalten is { } verwalten) { <a href="@verwalten">Verwalten</a> }
+                                    @if (p.Link is { } link) { <a href="@link">Öffentliche Seite</a> }
+                                    @if (p.Folge is { } folge) { <a href="@folge">Programmfolge</a> }
+                                    @if (p.Eigen is not null)
+                                    {
+                                        <button type="button" @onclick="() => dialog = (Programmneu.Punkt, p)">Ändern</button>
+                                        <button type="button" @onclick="() => TunAsync(() => Dienst.ProgrammpunktEntfernenAsync(p.Id))">Aus dem Programm nehmen</button>
+                                    }
+                                </Aktionsmenue>
+                            }
+                        </Spalte>
+                    </Spalten>
+                </Datentabelle>
+            }
         </ChildContent>
     </Abschnitt>
 
@@ -153,7 +157,7 @@
         </Abschnitt>
     }
 
-    @if (plan is not null && (plan.Leiten || plan.Schichten.Count > 0)) { <Schichtplananzeige Id="Id" Plan="plan" Personen="v.Waehlbar" Aktion="TunAsync" /> }
+    @if (plan is not null && (plan.Leiten || plan.Schichten.Count > 0)) { <Schichtplananzeige Id="Id" Rahmen="v.Rahmen" Plan="plan" Personen="v.Waehlbar" Aktion="TunAsync" /> }
     @if (stellen is not null) { <Gastserviceanzeige Id="Id" Stellen="stellen" Aktion="TunAsync" /> }
 
     @if (v.Leiten.Erlaubt)
@@ -185,17 +189,17 @@
             @switch (d.Was)
             {
                 case Programmneu.Versammlung:
-                    <Versammlungsangaben Angaben="versammlung" ImRahmen Knopf="Ergänzen" Speichern="VersammlungAnlegenAsync" />
+                    <Versammlungsangaben Rahmen="v.Rahmen" Angaben="versammlung" ImRahmen Knopf="Ergänzen" Speichern="VersammlungAnlegenAsync" />
                     <p class="fussnote">Es entsteht eine übliche Tagesordnung, die Sie noch ändern können. Eingeladen wird erst danach.</p>
                     break;
                 case Programmneu.Lauf:
-                    <Laufformular Tag="v.Angaben.Datum" Speichern="LaufAnlegenAsync" />
+                    <Laufformular Rahmen="v.Rahmen" Speichern="LaufAnlegenAsync" />
                     break;
                 case Programmneu.Kartenverkauf when verkauf is not null:
-                    <Verkaufsformular Auswahl="verkauf" Tag="v.Angaben.Datum" Vorschlag="@v.Angaben.Name" Beginn="v.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" />
+                    <Verkaufsformular Auswahl="verkauf" Rahmen="v.Rahmen" Vorschlag="@v.Angaben.Name" Beginn="v.Angaben.Beginn" Speichern="VerkaufAnlegenAsync" />
                     break;
                 default:
-                    <Programmformular Teil="d.Teil" Speichern="e => TunAsync(() => d.Teil is { } alt ? Dienst.ProgrammpunktAendernAsync(alt.Id, e) : Dienst.ProgrammpunktAnlegenAsync(Id, e))" />
+                    <Programmformular Rahmen="v.Rahmen" Teil="d.Teil" Speichern="e => TunAsync(() => d.Teil is { } alt ? Dienst.ProgrammpunktAendernAsync(alt.Id, e) : Dienst.ProgrammpunktAnlegenAsync(Id, e))" />
                     break;
             }
         </Dialogfenster>
@@ -246,8 +250,8 @@
 
         // erst alles laden, dann zeigen: Bausteine wie die Vorlagenwahl laden selbst und teilen sich die Datenbankverbindung
         var neu = await Dienst.AnsichtAsync(Id);
-        verkauf = neu.Leiten.Erlaubt && neu.Angaben.Datum >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
-        versammlung = new(neu.Angaben.EinheitId, neu.Angaben.Name, neu.Angaben.Datum, neu.Angaben.Beginn ?? new(19, 0), neu.Angaben.Ort, Domain.Versammlungen.Versammlungsform.Praesenz, null);
+        verkauf = neu.Leiten.Erlaubt && neu.Bis >= Dienst.Heute && !neu.Abgesagt ? await Karten.AuswahlAsync() : null;
+        versammlung = new(neu.Angaben.EinheitId, neu.Mehrtaegig ? "Versammlung" : neu.Angaben.Name, neu.Angaben.Datum, neu.Angaben.Beginn ?? new(19, 0), neu.Angaben.Ort, Domain.Versammlungen.Versammlungsform.Praesenz, null);
         raeume = await Reservierungen.ZuVeranstaltungAsync(Id);
         stellen = await Gastservice.StellenAsync(Id);
         stand = neu.Leiten.Erlaubt ? await Zusagen.VorabansichtAsync(Id) : null;
@@ -267,7 +271,9 @@
 
     private static string Plan(CorePerfect.Planung.Budgetzeile z) => z.PlanCent is { } p ? $"von {Geld.Text(p)} geplant" : "nichts geplant";
 
-    private static string Wann(Veranstaltungsentwurf e) => e.Datum.ToString("dddd, d. MMMM yyyy", Kultur) + (e.Beginn is { } b ? $", {b:HH:mm} Uhr" : "");
+    private static string Wann(Veranstaltungsentwurf e) => e.Tage > 1
+        ? $"{e.Datum.ToString("dddd, d. MMMM", Kultur)}, bis {e.Datum.AddDays(e.Tage - 1).ToString("dddd, d. MMMM yyyy", Kultur)}" + (e.Beginn is { } erster ? $", Beginn am ersten Tag {erster:HH:mm} Uhr" : "")
+        : e.Datum.ToString("dddd, d. MMMM yyyy", Kultur) + (e.Beginn is { } b ? $", {b:HH:mm} Uhr" : "");
 
     /// <summary>Vorschlag: ein Jahr später am selben Wochentag; eine Jahreszahl im Namen zählt mit.</summary>
     private (string Name, DateOnly Tag) NaechstesMal(Veranstaltungsentwurf e)

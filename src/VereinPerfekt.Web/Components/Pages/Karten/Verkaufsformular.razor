@@ -4,6 +4,7 @@
 @* Angaben eines Kartenverkaufs, beim Anlegen und Ändern (UC-1501). *@
 <form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
     <label>Was steht auf der Karte? <input @bind="name" maxlength="200" placeholder="z. B. Frühjahrskonzert" required /></label>
+    <VereinPerfekt.Web.Components.Pages.Veranstaltungen.Tagfelder Rahmen="Rahmen" Tagversatz="versatz" TagversatzChanged="TagGewaehlt" @bind-Ort="ort" />
     <label>Beginn <input type="time" @bind="beginn" required /></label>
     <label>Einlass ab (freiwillig) <input type="time" @bind="einlass" /></label>
     <label>Plätze
@@ -37,6 +38,8 @@
     private string name = "", plan = "", kategorie = "", kasse = "", text = "", barrierefrei = "";
     private TimeOnly beginn = new(19, 30);
     private TimeOnly? einlass;
+    private string? ort;
+    private int versatz;
     private int? kontingent = 100;
     private DateTime? ab;
     private DateTime bis;
@@ -48,7 +51,7 @@
     /// <summary>Lädt die Seite: Zwei Bausteine, die gleichzeitig selbst laden, teilen sich eine Datenbankverbindung und stören sich.</summary>
     [Parameter, EditorRequired] public Verkaufsauswahl Auswahl { get; set; } = null!;
 
-    [Parameter, EditorRequired] public DateOnly Tag { get; set; }
+    [Parameter, EditorRequired] public VereinPerfekt.Application.Veranstaltungen.Tagesrahmen Rahmen { get; set; } = null!;
 
     /// <summary>Vorschlag aus der Veranstaltung.</summary>
     [Parameter] public string Vorschlag { get; set; } = "";
@@ -60,18 +63,22 @@
     protected override void OnInitialized()
     {
         (name, beginn) = (Vorschlag, Beginn ?? beginn);
-        bis = Tag.ToDateTime(beginn).AddHours(-2);
+        bis = Rahmen.Von.ToDateTime(beginn).AddHours(-2);
         if (Angaben is { } a)
         {
             (name, beginn, einlass, plan, kontingent) = (a.Bezeichnung, a.Beginn, a.Einlass, $"{a.SaalplanId}", a.Kontingent);
+            (versatz, ort) = (a.Tagversatz, a.Ort);
             (ab, bis) = (a.VerkaufAb is { } x ? Vereinszeit.Lokal(x) : null, Vereinszeit.Lokal(a.VerkaufBis));
             (reservierung, abholung, kategorie, kasse, text, barrierefrei) = (a.Reservierung, a.AbholungMinuten, $"{a.KategorieId}", $"{a.BarkasseId}", a.Text ?? "", a.Barrierefreiheit ?? "");
         }
     }
 
+    /// <summary>Das Ende des Verkaufs wandert mit der Vorstellung.</summary>
+    private void TagGewaehlt(int neu) => (bis, versatz) = (bis.AddDays(neu - versatz), neu);
+
     private static Guid? Id(string wert) => Guid.TryParse(wert, out var id) ? id : null;
 
     private static DateTimeOffset Zeitpunkt(DateTime lokal) => Kartenregeln.Beginn(DateOnly.FromDateTime(lokal), TimeOnly.FromDateTime(lokal)).ToUniversalTime();
 
-    private Task AbsendenAsync() => Speichern(new(name, beginn, einlass, Id(plan), plan.Length == 0 ? kontingent : null, ab is { } x ? Zeitpunkt(x) : null, Zeitpunkt(bis), reservierung, abholung, Id(kategorie) ?? Guid.Empty, Id(kasse), text, barrierefrei));
+    private Task AbsendenAsync() => Speichern(new(name, beginn, einlass, Id(plan), plan.Length == 0 ? kontingent : null, ab is { } x ? Zeitpunkt(x) : null, Zeitpunkt(bis), reservierung, abholung, Id(kategorie) ?? Guid.Empty, Id(kasse), text, barrierefrei, versatz, ort));
 }

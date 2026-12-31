@@ -89,9 +89,9 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                            from r in rahmen.DefaultIfEmpty()
                            join u0 in db.Q<Umlaufverfahren>().Include(u => u.GeschlossenDurch) on b.UmlaufverfahrenId equals u0.Id into umlaeufe
                            from u in umlaeufe.DefaultIfEmpty()
-                           select new { B = b, A = a, R = r, U = u, Versammlung = (Guid?)v.Id, UmlaufEnde = (DateTimeOffset?)u.GeschlossenDurch!.Zeitpunkt }).ToListAsync(abbruch))
+                           select new { B = b, A = a, R = r, U = u, Versammlung = (Guid?)v.Id, Tag = (DateOnly?)r.ErsterTag.AddDays(v.Tagversatz), v.Bezeichnung, UmlaufEnde = (DateTimeOffset?)u.GeschlossenDurch!.Zeitpunkt }).ToListAsync(abbruch))
             .Where(x => !nurGeltende || x.B.Stand == Beschlussstand.Gilt)
-            .Select(x => (x.B, x.A, x.R, x.U, x.Versammlung, Einheit: x.B.EinheitId ?? x.U?.EinheitId ?? x.R!.EinheitId, Datum: x.B.Datum ?? x.R?.Datum ?? Tag(x.UmlaufEnde!.Value), Text: x.B.Text ?? x.U?.Text ?? x.A!.Text))
+            .Select(x => (x.B, x.A, Name: x.Bezeichnung ?? x.R?.Name, x.R, x.U, x.Versammlung, Einheit: x.B.EinheitId ?? x.U?.EinheitId ?? x.R!.EinheitId, Datum: x.B.Datum ?? x.Tag ?? Tag(x.UmlaufEnde!.Value), Text: x.B.Text ?? x.U?.Text ?? x.A!.Text))
             .Where(x => Sichtbar(x.B.Id, x.Einheit))
             .Where(x => string.IsNullOrWhiteSpace(suche) || suche.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => x.Text.Contains(w, StringComparison.CurrentCultureIgnoreCase))).ToList();
         var betrifft = await BetrifftAsync(alle.Select(x => vertraulich.GetValueOrDefault(x.B.Id)).OfType<Vertraulichkeit>().ToList(), abbruch);
@@ -103,7 +103,7 @@ public sealed class BeschlussDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return new(alle.OrderByDescending(x => x.Datum).ThenByDescending(x => x.B.Id).Select(x => new Beschlusszeile(x.B.Id, x.Einheit, name.GetValueOrDefault(x.Einheit, "?"), x.Datum, x.Text,
                 !Intern(x.Einheit) ? null : x.A is { } a ? string.Join(", ", zahlen[a.Id].Select(o => $"{Anzeige.Text(o.Art)} {o.Stimmen}"))
                     : x.U is { } u ? string.Join(", ", new[] { Optionsart.Ja, Optionsart.Nein, Optionsart.Enthaltung }.Select(o => $"{Anzeige.Text(o)} {umlaufzahlen[u.Id].Count(s => s == o)}")) : null,
-                Intern(x.Einheit) ? x.Versammlung : null, Intern(x.Einheit) ? x.R?.Name : null, x.U is not null, x.B.Stand, x.B.GeaendertDurch?.Zeitpunkt, Intern(x.Einheit) ? x.B.GeaendertDurch?.Grund : null, x.B.ErsetzenderBeschlussId,
+                Intern(x.Einheit) ? x.Versammlung : null, Intern(x.Einheit) ? x.Name : null, x.U is not null, x.B.Stand, x.B.GeaendertDurch?.Zeitpunkt, Intern(x.Einheit) ? x.B.GeaendertDurch?.Grund : null, x.B.ErsetzenderBeschlussId,
                 Leitet(x.Einheit), vertraulich.GetValueOrDefault(x.B.Id) is { } g ? new(g.Thema, g.PersonId, g.OrganisationId) : null, betrifft.GetValueOrDefault(x.B.Id), x.A is null && x.U is null)).ToList(),
             await UmlaeufeAsync(ich, leitend, meine, name, abbruch), einheiten.Where(e => Leitet(e.EinheitId)).ToList(),
             einheiten.Where(e => e.Art == Einheitsart.Gremium && (Leitet(e.EinheitId) || meine.Contains(e.EinheitId))).ToList());

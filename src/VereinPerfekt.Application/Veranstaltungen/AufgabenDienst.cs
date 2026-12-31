@@ -169,13 +169,13 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var offen = await db.Q<Aufgabe>().Include(a => a.AngelegtDurch).Where(a => a.BeendetDurchId == null && a.ErledigtDurchId == null && (a.FesteFrist < Heute || a.Fristtage != null || a.Meldeart != null)).ToListAsync(abbruch);
         var bezug = await Aufgabenbezug.VeranstaltungenAsync(db, offen, abbruch);
         var fristen = await Repertoire.MeldefristDienst.PlanAsync(db, Heute, abbruch);
-        offen = offen.Where(a => bezug.GetValueOrDefault(a.Id) is not { Gestrichen: true } && Aufgabenregeln.Frist(a, bezug.GetValueOrDefault(a.Id)?.Veranstaltung.Datum, fristen) < Heute).ToList();
+        offen = offen.Where(a => bezug.GetValueOrDefault(a.Id) is not { Gestrichen: true } && Aufgabenregeln.Frist(a, bezug.GetValueOrDefault(a.Id)?.Veranstaltung.ErsterTag, fristen) < Heute).ToList();
         var koerbe = await RollenpersonenAsync(offen.Where(a => a.Rolle is not null).Select(a => (a.Rolle!.Value, bezug.GetValueOrDefault(a.Id)?.Veranstaltung.EinheitId)).Distinct().ToList(), abbruch);
         return offen.Select(a =>
         {
             var v = bezug.GetValueOrDefault(a.Id)?.Veranstaltung;
             IReadOnlyCollection<Guid> wer = a.PersonId is { } p ? [p] : a.Rolle is { } r ? koerbe[(r, v?.EinheitId)] : [];
-            return (a, Aufgabenregeln.Verzug(a, Aufgabenregeln.Frist(a, v?.Datum, fristen), Heute, a.AngelegtDurch.HandelndePersonId, wer.Count == 0), wer);
+            return (a, Aufgabenregeln.Verzug(a, Aufgabenregeln.Frist(a, v?.ErsterTag, fristen), Heute, a.AngelegtDurch.HandelndePersonId, wer.Count == 0), wer);
         }).Where(x => x.Item2 != Verzugsstufe.Keiner).ToList();
     }
 
@@ -244,7 +244,7 @@ public sealed class AufgabenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return aufgaben.Select(a =>
         {
             var b = bezug.GetValueOrDefault(a.Id);
-            var frist = Aufgabenregeln.Frist(a, b?.Veranstaltung.Datum, fristen);
+            var frist = Aufgabenregeln.Frist(a, b?.Veranstaltung.ErsterTag, fristen);
             var rolle = a.Rolle is { } r ? koerbe[(r, b?.Veranstaltung.EinheitId)] : null;
             var (meine, korb) = (a.PersonId == ich, a.PersonId is null && rolle?.Contains(ich) == true);
             var vertritt = a.PersonId is { } wessen && fuer.Contains(wessen);

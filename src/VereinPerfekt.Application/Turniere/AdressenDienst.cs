@@ -38,7 +38,7 @@ public sealed class AdressenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         var (t, v) = await turniere.LadenAsync(turnierId, abbruch: abbruch);
         var links = await Links(turnierId).AsNoTracking().Include(z => z.AngelegtDurch).Where(z => z.Art == Zugangslinkart.Feld).OrderBy(z => z.Feld).ToListAsync(abbruch);
         return new(t.Monitorcode, t.Felder, links.Select(z => new Feldadresse(z.Feld!.Value, $"feld/{Turniercodes.Klartext(schutz, z)}", z.AngelegtDurch.Zeitpunkt)).ToList(),
-            v.Datum.AddDays(Nachlauftage));
+            v.Tag(t).AddDays(Nachlauftage));
     }
 
     /// <summary>Turnier zu einem Monitor-Code (Groß- und Kleinschreibung zählt nicht), sonst null.</summary>
@@ -53,8 +53,8 @@ public sealed class AdressenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public async Task<IReadOnlyList<Monitorziel>> AktuelleAsync(CancellationToken abbruch = default)
     {
         var heute = Heute;
-        var liste = await Ziel(z => z.Turnier.Monitorcode != null && z.Veranstaltung.Datum == heute).ToListAsync(abbruch);
-        return liste.Count > 0 ? liste : await Ziel(z => z.Turnier.Monitorcode != null && z.Veranstaltung.Datum > heute).Take(1).ToListAsync(abbruch);
+        var liste = await Ziel(z => z.Turnier.Monitorcode != null && z.Veranstaltung.ErsterTag.AddDays(z.Turnier.Tagversatz) == heute).ToListAsync(abbruch);
+        return liste.Count > 0 ? liste : await Ziel(z => z.Turnier.Monitorcode != null && z.Veranstaltung.ErsterTag.AddDays(z.Turnier.Tagversatz) > heute).Take(1).ToListAsync(abbruch);
     }
 
     /// <summary>Neuer Link für ein Feld; der alte gilt sofort nicht mehr (UC-805).</summary>
@@ -84,7 +84,7 @@ public sealed class AdressenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     {
         (await turniere.DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
         var (t, v) = await turniere.LadenAsync(turnierId, true, abbruch);
-        if (v.Datum.AddDays(Nachlauftage) < Heute)
+        if (v.Tag(t).AddDays(Nachlauftage) < Heute)
         {
             throw new FachlicherFehler("TURNIER_VORBEI", "Das Turnier ist vorbei. Adressen für Monitore und Felder gibt es nur bis kurz danach.");
         }
@@ -104,7 +104,7 @@ public sealed class AdressenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     public async Task<int> AufraeumenAsync(CancellationToken abbruch = default)
     {
         var grenze = Heute.AddDays(-Nachlauftage);
-        var vorbei = await (from t in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id where v.Datum < grenze && t.Monitorcode != null select t).ToListAsync(abbruch);
+        var vorbei = await (from t in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id where v.ErsterTag.AddDays(t.Tagversatz) < grenze && t.Monitorcode != null select t).ToListAsync(abbruch);
         if (vorbei.Count == 0)
         {
             return 0;
@@ -137,6 +137,6 @@ public sealed class AdressenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     private IQueryable<Monitorziel> Ziel(System.Linq.Expressions.Expression<Func<Paar, bool>> bedingung) =>
         db.Q<Turnier>().AsNoTracking().Join(db.Q<Veranstaltung>(), t => t.VeranstaltungId, v => v.Id, (t, v) => new Paar { Turnier = t, Veranstaltung = v }).Where(bedingung)
-            .OrderBy(z => z.Veranstaltung.Datum).ThenBy(z => z.Turnier.Beginn).ThenBy(z => z.Turnier.Id)
-            .Select(z => new Monitorziel(z.Turnier.Id, z.Turnier.Bezeichnung == null ? z.Veranstaltung.Name : z.Veranstaltung.Name + " (" + z.Turnier.Bezeichnung + ")", z.Veranstaltung.Datum, z.Turnier.Monitorcode!, z.Turnier.Felder));
+            .OrderBy(z => z.Veranstaltung.ErsterTag.AddDays(z.Turnier.Tagversatz)).ThenBy(z => z.Turnier.Beginn).ThenBy(z => z.Turnier.Id)
+            .Select(z => new Monitorziel(z.Turnier.Id, z.Turnier.Bezeichnung == null ? z.Veranstaltung.Name : z.Veranstaltung.Name + " (" + z.Turnier.Bezeichnung + ")", z.Veranstaltung.ErsterTag.AddDays(z.Turnier.Tagversatz), z.Turnier.Monitorcode!, z.Turnier.Felder));
 }

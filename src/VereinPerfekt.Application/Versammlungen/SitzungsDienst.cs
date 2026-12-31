@@ -81,6 +81,10 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
 
     private sealed record Geladen(Versammlung V, Veranstaltung Rahmen, Freigabe Leiten, List<Versammlungsfunktion> Aufgaben)
     {
+        public DateOnly Tag => Rahmen.Tag(V);
+
+        public string Name => V.Bezeichnung ?? Rahmen.Name;
+
         public Guid? Person(Versammlungsaufgabe a) => Aufgaben.LastOrDefault(f => f.Aufgabe == a && !f.Beendet)?.PersonId;
     }
 
@@ -111,12 +115,12 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
         var da = saal.Teilnahmen.Where(t => t.BeendetDurchId is null).ToList();
         var punkte = await db.Q<Tagesordnungspunkt>().AsNoTracking().Include(p => p.AngelegtDurch).Where(p => p.VersammlungId == id && p.BeendetDurchId == null).OrderBy(p => p.Reihenfolge).ToListAsync(abbruch);
         var abstimmungen = await AbstimmungenAsync(punkte.Select(p => p.Id).ToList(), g, saal, da, ich, abbruch);
-        var letzter = saal.Regeln.LetzterEinladungstag(g.Rahmen.Datum);
+        var letzter = saal.Regeln.LetzterEinladungstag(g.Tag);
         var einladungen = await db.Q<Versammlungseinladung>().Where(e => e.VersammlungId == id).Select(e => e.Vorgang.Zeitpunkt).ToListAsync(abbruch);
         var personen = saal.Mitglieder.Keys.Concat(da.Select(t => t.PersonId)).Concat(g.Aufgaben.Select(f => f.PersonId)).Distinct().ToList();
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, personen, abbruch);
         string Name(Guid p) => namen.GetValueOrDefault(p, "?");
-        return new(id, g.Rahmen.EinheitId, g.Rahmen.Name, g.Rahmen.Datum, VersammlungsDienst.Stand(g.V, einladungen.Count > 0), g.V.EinlassDurchId is not null, leiten && g.V.GeschlossenDurchId is null ? g.V.Einlasscode : null,
+        return new(id, g.Rahmen.EinheitId, g.Name, g.Tag, VersammlungsDienst.Stand(g.V, einladungen.Count > 0), g.V.EinlassDurchId is not null, leiten && g.V.GeschlossenDurchId is null ? g.V.Einlasscode : null,
             g.V.Form != Versammlungsform.Praesenz, g.V.Onlinezugang,
             g.Person(Versammlungsaufgabe.Leitung) is { } l ? Name(l) : null, g.Person(Versammlungsaufgabe.Protokoll) is { } s ? Name(s) : null, saal.Stimmberechtigte, saal.Stimmen(), saal.Regeln.NoetigeStimmen(saal.Stimmberechtigte),
             saal.Regeln[Satzungsregelart.Vollmachten].Wert,
@@ -137,9 +141,9 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
     public async Task<NaechsteSchritte> EinlassOeffnenAsync(Guid id, CancellationToken abbruch = default)
     {
         var g = await ZumLeitenAsync(id, abbruch);
-        if (g.Rahmen.Datum != Heute)
+        if (g.Tag != Heute)
         {
-            throw new FachlicherFehler("NICHT_HEUTE", $"Der Einlass öffnet am Tag der Versammlung, dem {g.Rahmen.Datum:dd.MM.yyyy}.");
+            throw new FachlicherFehler("NICHT_HEUTE", $"Der Einlass öffnet am Tag der Versammlung, dem {g.Tag:dd.MM.yyyy}.");
         }
 
         if (!await db.Q<Versammlungseinladung>().AnyAsync(e => e.VersammlungId == id, abbruch))
@@ -432,9 +436,9 @@ public sealed partial class SitzungsDienst(Datenbank db, IAusfuehrung ausfuehrun
     }
 
     private async Task<Saal> SaalAsync(Geladen g, CancellationToken abbruch, bool nurLesen = false) =>
-        new((await Versammlungsrechte.MitgliederAsync(db, g.Rahmen.EinheitId, g.Rahmen.Datum, abbruch)).ToDictionary(m => m.PersonId),
+        new((await Versammlungsrechte.MitgliederAsync(db, g.Rahmen.EinheitId, g.Tag, abbruch)).ToDictionary(m => m.PersonId),
             await db.Q<Versammlungsteilnahme>().AsTracking(nurLesen ? QueryTrackingBehavior.NoTracking : QueryTrackingBehavior.TrackAll).Include(t => t.AngelegtDurch).Include(t => t.BeendetDurch).Where(t => t.VersammlungId == g.V.Id).ToListAsync(abbruch),
-            await Versammlungsrechte.RegelnAsync(db, g.Rahmen.EinheitId, g.Rahmen.Datum, abbruch));
+            await Versammlungsrechte.RegelnAsync(db, g.Rahmen.EinheitId, g.Tag, abbruch));
 
     private async Task<NaechsteSchritte> FertigAsync(Guid id, string meldung, CancellationToken abbruch)
     {

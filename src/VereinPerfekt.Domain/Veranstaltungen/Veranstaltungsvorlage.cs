@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
 
@@ -6,8 +7,38 @@ namespace VereinPerfekt.Domain.Veranstaltungen;
 /// <summary>Punkt einer Tagesordnung, bevor es die Versammlung gibt.</summary>
 public sealed record Punktvorlage(Punktart Art, string Titel);
 
-/// <summary>Schicht im Abstand zum Beginn der Veranstaltung.</summary>
-public sealed record Schichtvorlage(string Titel, int MinutenNachBeginn, int DauerMinuten, int Bedarf);
+/// <summary>An welchen Tagen einer mehrtägigen Veranstaltung eine Schicht gebraucht wird.</summary>
+public enum Schichttage
+{
+    ErsterTag,
+    JederTag,
+    LetzterTag,
+}
+
+/// <summary>Schicht im Abstand zum Beginn der Veranstaltung, gerechnet am jeweiligen Tag.</summary>
+public sealed record Schichtvorlage(string Titel, int MinutenNachBeginn, int DauerMinuten, int Bedarf, Schichttage Tage = Schichttage.ErsterTag);
+
+/// <summary>Was in einer Veranstaltung stattfinden kann. Turnier, Versammlung und Lauf haben eigene Regeln und Tabellen, der Rest ist ein <see cref="Programmpunkt"/>.</summary>
+public enum Teilart
+{
+    Konzert,
+    Vorstellung,
+    [Description("Spiel oder Turnier")]
+    Turnier,
+    Versammlung,
+    Lauf,
+    [Description("Führung oder Workshop")]
+    Fuehrung,
+    [Description("Vortrag oder Tagungsrunde")]
+    Vortrag,
+    Ehrungen,
+    Geselliges,
+    Sonstiges,
+}
+
+/// <param name="Tag">Tage nach dem ersten Tag.</param>
+/// <param name="Plaetze">Mit Anmeldung, höchstens so viele; leer = ohne Anmeldung.</param>
+public sealed record Teilvorlage(Teilart Art, string Titel, int Tag, TimeOnly Beginn, TimeOnly? Ende = null, int? Plaetze = null);
 
 /// <summary>Programmpunkt im Abstand zum Beginn.</summary>
 public sealed record Programmvorlage(Programmart Art, string Titel, int MinutenNachBeginn);
@@ -38,6 +69,12 @@ public sealed record Veranstaltungsvorlage(string Schluessel, string Name, strin
     public string? Checkliste { get; init; }
 
     public bool Turnier { get; init; }
+
+    /// <summary>Vorgeschlagene Dauer; mehr als ein Tag lässt sich bei jeder Vorlage ohne Tagesordnung wählen.</summary>
+    public int Tage { get; init; } = 1;
+
+    /// <summary>Vorschlag für die Teile einer mehrtägigen Veranstaltung (FA-1420).</summary>
+    public IReadOnlyList<Teilvorlage> Teile { get; init; } = [];
 }
 
 public static class Tagesordnungen
@@ -102,6 +139,17 @@ public static class Veranstaltungsvorlagen
         {
             Arten = [Vereinsart.Theater], Programm = [new(Programmart.Vorstellung, "Vorstellung", 0)],
             Schichten = [new("Technik und Bühne", -180, 360, 3), new("Einlass und Platzanweisung", -60, 75, 4), new("Bewirtung in der Pause", -30, 180, 4), new("Aufräumen", 150, 60, 4)],
+        },
+        new("mehrtaegig", "Tagung oder Festtage", "Mehrere Tage mit Konzert, Spiel, Versammlung, Führung und mehr: alle Teile in einem Schritt", Alle, new(10, 0), 120)
+        {
+            Tage = 3,
+            Teile =
+            [
+                new(Teilart.Vortrag, "Eröffnung", 0, new(17, 0), new(18, 0)), new(Teilart.Konzert, "Konzert", 0, new(19, 30), new(21, 30)),
+                new(Teilart.Turnier, "Spiel", 1, new(11, 0)), new(Teilart.Fuehrung, "Führung", 1, new(15, 0), new(16, 30), 25), new(Teilart.Geselliges, "Gemeinsamer Abend", 1, new(19, 0), new(23, 0)),
+                new(Teilart.Versammlung, "Versammlung", 2, new(11, 0)),
+            ],
+            Schichten = [new("Aufbau", -180, 150, 6), new("Anmeldung und Auskunft", -30, 240, 2, Schichttage.JederTag), new("Bewirtung", 60, 300, 4, Schichttage.JederTag), new("Abbau", 360, 120, 6, Schichttage.LetzterTag)],
         },
     ];
 }

@@ -16,10 +16,12 @@ else
 {
     var pfad = GastserviceDienst.Pfad(s.VeranstaltungId);
     <h1>@s.Name</h1>
-    <p class="einleitung">@s.Datum.ToString("dddd, d. MMMM", Kultur) · @s.Ort</p>
+    <p class="einleitung">@(s.Mehrtaegig ? Veranstaltungstage.Text(s.Datum, s.Bis) : s.Datum.ToString("dddd, d. MMMM", Kultur)) · @s.Ort</p>
     <nav class="servicepunkte" aria-label="Service">
+        @if (s.Programm.Count > 0) { <a href="@pfad#programm">Was ist wann?<strong>Hier das Programm!</strong></a> }
         @foreach (var p in s.Punkte) { <a href="@p.Ziel">@p.Frage<strong>@p.Ruf</strong></a> }
     </nav>
+    @if (s.Programm.Count > 0) { <section id="programm"><h2>Programm</h2><Programmtage Programm="s.Programm" Verweise /></section> }
     @if (s.Nach(Servicestellenart.Verkauf).ToList() is { Count: > 0 } staende)
     {
         <section id="menue">

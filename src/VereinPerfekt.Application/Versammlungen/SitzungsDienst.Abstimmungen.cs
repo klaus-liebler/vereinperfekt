@@ -102,7 +102,7 @@ public sealed partial class SitzungsDienst
         var meine = da.Where(t => (t.BevollmaechtigtePersonId ?? t.PersonId) == ich && saal.Stimmrecht(t.PersonId)).Select(t => t.PersonId).ToList();
         var ohne = await OhneStimmeAsync(ids, abbruch);
         var geschlecht = saal.Regeln[Satzungsregelart.MindestanteilFrauen].Wert + saal.Regeln[Satzungsregelart.MindestanteilMaenner].Wert == 0 || !g.Leiten.Erlaubt ? []
-            : await GeschlechterAsync(optionen.SelectMany(o => o).Select(o => o.PersonId).OfType<Guid>().Distinct().ToList(), g.Rahmen.Datum, abbruch);
+            : await GeschlechterAsync(optionen.SelectMany(o => o).Select(o => o.PersonId).OfType<Guid>().Distinct().ToList(), g.Tag, abbruch);
         var namen = await Versammlungsrechte.NamenAsync(db, Heute, optionen.SelectMany(o => o).Select(o => o.PersonId).OfType<Guid>().Concat(meine).Concat(ohne.SelectMany(x => x)).Distinct().ToList(), abbruch);
         var warDa = saal.Teilnahmen.Any(t => (t.BevollmaechtigtePersonId ?? t.PersonId) == ich);
         return alle.ToLookup(a => a.TagesordnungspunktId, a =>
@@ -140,7 +140,7 @@ public sealed partial class SitzungsDienst
 
     private async Task<List<Personenwahl>> EntlastbareAsync(Geladen g, CancellationToken abbruch)
     {
-        var (seit, bis) = (new DateOnly(g.Rahmen.Datum.Year - 1, 1, 1), g.Rahmen.Datum);
+        var (seit, bis) = (new DateOnly(g.Tag.Year - 1, 1, 1), g.Tag);
         var einheiten = await db.Gueltig<Einheitsangaben>(bis).ToListAsync(abbruch);
         var verein = einheiten.Single(e => e.EinheitId == g.Rahmen.EinheitId).Art == Einheitsart.Verein;
         var ziele = verein ? einheiten.Where(e => e.Art is Einheitsart.Verein or Einheitsart.Gremium).Select(e => e.EinheitId).ToList() : [g.Rahmen.EinheitId];
@@ -270,7 +270,7 @@ public sealed partial class SitzungsDienst
 
         var bewerbungen = e.Listen is { Count: > 0 } l2 ? l2.SelectMany(l => l.Personen).ToList() : e.Bewerbungen;
         if (e.Sitze is < 1 or > 50 || bewerbungen.Count is 0 or > 100 || bewerbungen.Distinct().Count() != bewerbungen.Count
-            || await db.Gueltig<Mitgliedschaft>(g.Rahmen.Datum).Where(m => bewerbungen.Contains(m.PersonId)).Select(m => m.PersonId).Distinct().CountAsync(abbruch) != bewerbungen.Count)
+            || await db.Gueltig<Mitgliedschaft>(g.Tag).Where(m => bewerbungen.Contains(m.PersonId)).Select(m => m.PersonId).Distinct().CountAsync(abbruch) != bewerbungen.Count)
         {
             throw new FachlicherFehler("BEWERBUNG_FEHLT", "Bitte die Zahl der Sitze und mindestens ein Mitglied angeben, das sich bewirbt, jede Person nur einmal.");
         }
@@ -286,7 +286,7 @@ public sealed partial class SitzungsDienst
 
     private async Task<List<(Rolle Rolle, Guid EinheitId, string Name)>> AemterAsync(Geladen g, CancellationToken abbruch)
     {
-        var einheiten = await db.Gueltig<Einheitsangaben>(g.Rahmen.Datum).ToListAsync(abbruch);
+        var einheiten = await db.Gueltig<Einheitsangaben>(g.Tag).ToListAsync(abbruch);
         var tagt = einheiten.Single(e => e.EinheitId == g.Rahmen.EinheitId);
         var rollen = Wahlregeln.Waehlbar(tagt.Art);
         var ziele = tagt.Art == Einheitsart.Verein ? einheiten.Where(e => e.Art is Einheitsart.Verein or Einheitsart.Gremium).OrderBy(e => e.Art) : einheiten.Where(e => e.EinheitId == tagt.EinheitId);
@@ -297,8 +297,8 @@ public sealed partial class SitzungsDienst
     public async Task<IReadOnlyList<Personenwahl>> BewerbbareAsync(Guid id, CancellationToken abbruch = default)
     {
         var g = await ZumLeitenAsync(id, abbruch);
-        var gremium = await db.Gueltig<Einheitsangaben>(g.Rahmen.Datum).AnyAsync(e => e.EinheitId == g.Rahmen.EinheitId && e.Art == Einheitsart.Gremium, abbruch);
-        var ids = await db.Gueltig<Mitgliedschaft>(g.Rahmen.Datum).Where(m => gremium || m.EinheitId == g.Rahmen.EinheitId).Select(m => m.PersonId).Distinct().ToListAsync(abbruch);
+        var gremium = await db.Gueltig<Einheitsangaben>(g.Tag).AnyAsync(e => e.EinheitId == g.Rahmen.EinheitId && e.Art == Einheitsart.Gremium, abbruch);
+        var ids = await db.Gueltig<Mitgliedschaft>(g.Tag).Where(m => gremium || m.EinheitId == g.Rahmen.EinheitId).Select(m => m.PersonId).Distinct().ToListAsync(abbruch);
         return (await Versammlungsrechte.NamenAsync(db, Heute, ids, abbruch)).Select(n => new Personenwahl(n.Key, n.Value)).OrderBy(n => n.Name, StringComparer.CurrentCulture).ToList();
     }
 
@@ -423,12 +423,12 @@ public sealed partial class SitzungsDienst
         var inhalt = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new
         {
             verfahren = "RSABSSA-SHA384-PSS-Deterministic (RFC 9474)",
-            versammlung = g.Rahmen.Name, datum = g.Rahmen.Datum, abstimmung = a.Text, hoechstens = alle.Any(o => o.Art == Optionsart.Person && Waehlbar(a, alle, o)) ? a.Sitze : 1,
+            versammlung = g.Name, datum = g.Tag, abstimmung = a.Text, hoechstens = alle.Any(o => o.Art == Optionsart.Person && Waehlbar(a, alle, o)) ? a.Sitze : 1,
             schluessel = urne.OeffentlicherSchluessel, ausgegeben = await db.Q<Stimmvermerk>().CountAsync(v => v.StimmurneId == urne.Id, abbruch),
             antworten = alle.Where(o => Waehlbar(a, alle, o)).Select(o => new { id = o.Id, text = o.PersonId is { } p ? namen.GetValueOrDefault(p, "?") : o.Listenname ?? Anzeige.Text(o.Art), stimmen = o.Stimmen }),
             nachweise = nachweise.Select(n => new { nummer = n.Nummer, unterschrift = n.Unterschrift }), stimmzettel = zettel.Select(z => kreuze[z]),
         }, Dateiform);
-        return ($"stimmzettel-{g.Rahmen.Datum:yyyy-MM-dd}-{a.Id.ToString("N")[^6..]}.json", inhalt);
+        return ($"stimmzettel-{g.Tag:yyyy-MM-dd}-{a.Id.ToString("N")[^6..]}.json", inhalt);
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions Dateiform = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -607,13 +607,13 @@ public sealed partial class SitzungsDienst
         var g = await LadenAsync(versammlung, abbruch);
         (await Versammlungsrechte.VorbereitenAsync(db, ausfuehrung, Heute, g.Rahmen.EinheitId, abbruch)).Sicherstellen();
         var gewaehlt = alle.Where(o => o.Angenommen == true).Select(o => o.PersonId!.Value).ToList();
-        if (a.Rolle is not { } rolle || a.EinheitId is not { } einheit || gewaehlt.Count == 0 || ab < g.Rahmen.Datum || ab > g.Rahmen.Datum.AddYears(1))
+        if (a.Rolle is not { } rolle || a.EinheitId is not { } einheit || gewaehlt.Count == 0 || ab < g.Tag || ab > g.Tag.AddYears(1))
         {
             throw new FachlicherFehler("AMT_UNGUELTIG", "Ein Amt beginnt frühestens am Tag der Wahl und erst, wenn jemand die Wahl angenommen hat.");
         }
 
         var versionen = (await db.Q<Funktion>().Where(f => f.Rolle == rolle && f.EinheitId == einheit && f.ErsetztDurchId == null).ToListAsync(abbruch)).ToLookup(f => f.PersonId);
-        var vorgang = db.NeuerVorgang("Amt nach Wahl eingetragen", ausfuehrung, zeit, $"{g.Rahmen.Name} am {g.Rahmen.Datum:dd.MM.yyyy}");
+        var vorgang = db.NeuerVorgang("Amt nach Wahl eingetragen", ausfuehrung, zeit, $"{g.Name} am {g.Tag:dd.MM.yyyy}");
         foreach (var p in ausscheidend.Except(gewaehlt).Where(p => versionen[p].Any(f => f.GueltigBis is null || f.GueltigBis > ab)))
         {
             db.Anwenden(Zeitachse.Setzen(versionen[p], null, ab, null, vorgang, Erfassungsart.AenderungAbDatum));

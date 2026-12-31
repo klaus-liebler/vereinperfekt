@@ -68,7 +68,7 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
     /// </summary>
     public async Task<Veranstaltungsgeld?> VeranstaltungsgeldAsync(Guid id, CancellationToken abbruch = default)
     {
-        if (await db.Q<Veranstaltung>().Where(v => v.Id == id).Select(v => (DateOnly?)v.Datum).FirstOrDefaultAsync(abbruch) is not { } tag || await SichtOderNullAsync(tag.Year, abbruch) is null)
+        if (await db.Q<Veranstaltung>().Where(v => v.Id == id).Select(v => (DateOnly?)v.ErsterTag).FirstOrDefaultAsync(abbruch) is not { } tag || await SichtOderNullAsync(tag.Year, abbruch) is null)
         {
             return null;
         }
@@ -437,7 +437,7 @@ public sealed class PlanungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
 
     /// <summary>Veranstaltungen des Jahres, die aus einer früheren dupliziert wurden, nach dieser.</summary>
     private async Task<Folgeveranstaltungen> FolgenAsync(int jahr, CancellationToken abbruch) =>
-        new((await db.Q<Veranstaltung>().Where(v => v.VorbildveranstaltungId != null && v.BeendetDurchId == null && v.Datum.Year == jahr).OrderBy(v => v.Datum).ThenBy(v => v.Id)
+        new((await db.Q<Veranstaltung>().Where(v => v.VorbildveranstaltungId != null && v.BeendetDurchId == null && v.ErsterTag.Year == jahr).OrderBy(v => v.ErsterTag).ThenBy(v => v.Id)
             .Select(v => new { Vorbild = v.VorbildveranstaltungId!.Value, v.Id }).ToListAsync(abbruch)).GroupBy(v => v.Vorbild).ToDictionary(g => g.Key, g => g.First().Id));
 
     // ---- Rechte und Prüfungen ----

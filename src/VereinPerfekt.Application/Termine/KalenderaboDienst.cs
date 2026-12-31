@@ -71,7 +71,7 @@ public sealed class KalenderaboDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         return Kalenderdatei.Erzeugen(verein, termine.Where(t => !t.Abgesagt && t.Ausfall is null).Select(t => new Kalendereintrag(t.Id, $"{(t.Vorab ? "Vorabanfrage: " : "")}{t.Titel} ({t.Mannschaft})", t.Datum, t.Beginn, t.Ort,
             string.Join('\n', new[] { t.Treffpunkt is { } p ? $"Treffpunkt: {p}" : null }
                 .Concat(t.Personen.Select(x => t.Art == Terminart.Training ? x.Antwort == Antwort.Absage ? $"{x.Vorname}: abgemeldet" : t.Zusagepflicht && x.Antwort is null ? $"{x.Vorname}: Antwort fehlt" : x.Vorname : $"{x.Vorname}: {(x.Antwort is { } a ? t.Vorab ? a == Antwort.Zusage ? "könnte" : "kann nicht" : Anzeige.Text(a) : "Antwort fehlt")}"))
-                .Append($"{server}/{t.Link}").OfType<string>()), t.Ende, t.Zusage is null ? null : !t.Vorab)), zeit.GetUtcNow());
+                .Append($"{server}/{t.Link}").OfType<string>()), t.Ende, t.Zusage is null ? null : !t.Vorab, t.Bis)), zeit.GetUtcNow());
     }
 
     /// <summary>Beendet gültige Links der Person; den Vorgang gibt es nur, wenn es einen gab.</summary>

@@ -268,7 +268,7 @@ public sealed class GliederungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
             throw new FachlicherFehler("HAT_TERMINE", $"{name} hat nach dem {letzterTag:dd.MM.yyyy} noch Termine. Bitte zuerst beenden oder absagen.", null, new("Termine der Gruppe öffnen", $"regeltermin?gruppe={id}"));
         }
 
-        var veranstaltungen = await db.Q<Veranstaltung>().Where(v => v.EinheitId == id && v.BeendetDurchId == null && v.Datum >= ende).OrderBy(v => v.Datum).Select(v => v.Name).Take(3).ToListAsync(abbruch);
+        var veranstaltungen = await db.Q<Veranstaltung>().Where(v => v.EinheitId == id && v.BeendetDurchId == null && v.LetzterTag >= ende).OrderBy(v => v.ErsterTag).Select(v => v.Name).Take(3).ToListAsync(abbruch);
         if (veranstaltungen.Count > 0)
         {
             throw new FachlicherFehler("HAT_VERANSTALTUNGEN", $"{name} ist danach noch verantwortlich für: {string.Join(", ", veranstaltungen)}.", null, new("Veranstaltungen öffnen", "veranstaltungen"));

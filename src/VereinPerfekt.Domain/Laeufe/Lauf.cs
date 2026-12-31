@@ -9,9 +9,15 @@ namespace VereinPerfekt.Domain.Laeufe;
 /// Beendet = aus dem Programm genommen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Lauf : BeendbarerArbeitsdatensatz
+public class Lauf : BeendbarerArbeitsdatensatz, Veranstaltungen.ITagespunkt
 {
     public Guid VeranstaltungId { get; set; }
+
+    /// <summary>Tag der Veranstaltung: 0 = erster Tag (<see cref="Veranstaltungen.ITagespunkt"/>).</summary>
+    public int Tagversatz { get; set; }
+
+    /// <summary>Leer = Ort der Veranstaltung.</summary>
+    public string? Ort { get; set; }
 
     public string Bezeichnung { get; set; } = string.Empty;
 

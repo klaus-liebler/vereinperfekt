@@ -21,6 +21,15 @@
 </div>
 @if (seite is not null)
 {
+    @if (seite.Programm.Count > 0)
+    {
+        <article class="aushang service" aria-label="Aushang: Programm">
+            <p class="aushang-verein">@seite.Name</p>
+            <h2>Programm</h2>
+            <p class="aushang-abteilung">@Domain.Veranstaltungen.Veranstaltungstage.Text(seite.Datum, seite.Bis)</p>
+            <Programmtage Programm="seite.Programm" />
+        </article>
+    }
     @foreach (var p in seite.Punkte)
     {
         <article class="aushang service" aria-label="@($"Aushang: {p.Frage}")">

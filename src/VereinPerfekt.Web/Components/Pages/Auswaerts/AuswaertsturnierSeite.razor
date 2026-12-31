@@ -65,7 +65,7 @@
 {
     <dl class="angaben">
         <dt>Eingeladen von</dt><dd>@a.Veranstalter</dd>
-        <dt>Wann und wo</dt><dd>@a.Datum.ToString("dddd, dd.MM.yyyy", Kultur)@(a.Beginn is { } b ? $" ab {b:HH:mm} Uhr" : "") · @a.Ort</dd>
+        <dt>Wann und wo</dt><dd>@(a.Bis > a.Datum ? VereinPerfekt.Domain.Veranstaltungen.Veranstaltungstage.Text(a.Datum, a.Bis) : a.Datum.ToString("dddd, dd.MM.yyyy", Kultur))@(a.Beginn is { } b ? $" ab {b:HH:mm} Uhr" : "") · @a.Ort</dd>
         @if (a.Treffpunkt is { } t) { <dt>Treffpunkt</dt><dd>@t</dd> }
         @if (stand is null && a.Ziel.Lage is { } lage) { <dt>Stand</dt><dd>@(a.Ziel.Ausfall ?? lage.Satz)</dd> }
         @if (a.AntwortBis is { } bis) { <dt>Antwort erbeten</dt><dd>bis @bis.ToString("dddd, dd.MM.yyyy", Kultur)</dd> }

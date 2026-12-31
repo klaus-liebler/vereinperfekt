@@ -43,8 +43,8 @@ public static partial class Demodaten
 
     /// <param name="turniertag">Tag des laufenden Vorführturniers (Standard: heute), damit Monitor und Live-Erfassung etwas zeigen.</param>
     /// <param name="feldschutz">Verschlüsselt das Teilhabeprofil der Demodaten; ohne ihn gibt es keines.</param>
-    /// <param name="mitFamilie">Mit Familie Reuter; die Tests der Dienste rechnen ohne sie.</param>
-    public static async Task EinspielenAsync(Datenbank db, DateOnly? turniertag = null, IFeldschutz? feldschutz = null, bool mitFamilie = true, CancellationToken abbruch = default)
+    /// <param name="vollstaendig">Mit Familie Reuter und den Vereinstagen im Stadion; die Tests der Dienste rechnen ohne beide.</param>
+    public static async Task EinspielenAsync(Datenbank db, DateOnly? turniertag = null, IFeldschutz? feldschutz = null, bool vollstaendig = true, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(db);
         var d = new Aufbau(db);
@@ -206,9 +206,10 @@ public static partial class Demodaten
         Verbaende(db, tag, jonas, anna, mats, verein, [fussball, tischtennis, schach], bernd, ute);
         Sponsoren(db, tag, ute, bernd, inklusionsteam);
         Repertoire(db, tag, verein, d.Einheit("Blasorchester", Einheitsart.Ensemble, verein, Vereinsart.Musik), d.Einheit("Theatergruppe", Einheitsart.Ensemble, verein, Vereinsart.Theater), jonas, ute, bernd, weitereIds);
-        if (mitFamilie)
+        if (vollstaendig)
         {
             Familie(d, tag, verein, tischtennis, fussball, schach);
+            Festtage(db, tag, verein, [fussball, tischtennis, schach], jonas, ute, petra, lena, bernd);
         }
 
         await db.SaveChangesAsync(abbruch);
@@ -281,7 +282,7 @@ public static partial class Demodaten
             db.Add(Neu(new Vereinszeichen { OrganisationId = gastvereine[gast].Id, BildId = datei is null ? null : Foto(db, anlage, datei, $"Wappen {gast}"), Farbe = farbe, Schlachtruf = ruf }, anlage));
         }
 
-        var halle = Neu(new Veranstaltung { EinheitId = eJugend, Name = "Hallencup E-Jugend", Ort = "Sporthalle am Schulzentrum", Datum = tag, Beginn = new TimeOnly(9, 30) },
+        var halle = Neu(new Veranstaltung { EinheitId = eJugend, Name = "Hallencup E-Jugend", Ort = "Sporthalle am Schulzentrum", ErsterTag = tag, Beginn = new TimeOnly(9, 30) },
             anlage);
         var cup = Neu(new Turnier
         {
@@ -305,7 +306,7 @@ public static partial class Demodaten
         }, anlage)).ToList();
         db.AddRange(mannschaften);
         var vereine = mannschaften.ToDictionary(m => m.Id, m => m.OrganisationId is { } o ? gastvereine.Values.First(x => x.Id == o).Name : "SC26 Greven");
-        var (los, einteilung, spiele) = Application.Turniere.TurnierDienst.LosUndSpielplan(cup, halle.Datum, mannschaften, vereine, 2026,
+        var (los, einteilung, spiele) = Application.Turniere.TurnierDienst.LosUndSpielplan(cup, halle.ErsterTag, mannschaften, vereine, 2026,
             V(db, "Gruppen ausgelost", Zeitpunkt(tag.AddDays(-7)), leitung));
         db.Add(los);
         db.AddRange(einteilung);
@@ -347,7 +348,7 @@ public static partial class Demodaten
         var planung = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-3)), leitung);
         var meisterschaft = Neu(new Veranstaltung
         {
-            EinheitId = tischtennis, Name = "Vereinsmeisterschaft Tischtennis", Ort = "Turnhalle Lindenweg", Datum = tag.AddDays(28), Beginn = new TimeOnly(14, 0),
+            EinheitId = tischtennis, Name = "Vereinsmeisterschaft Tischtennis", Ort = "Turnhalle Lindenweg", ErsterTag = tag.AddDays(28), Beginn = new TimeOnly(14, 0),
         }, planung);
         var tischtennisturnier = Neu(new Turnier
         {
@@ -365,7 +366,7 @@ public static partial class Demodaten
 
         // Frühjahrscup mit offener Online-Meldung: Gastverein SV Auental hat eine Mannschaft gemeldet, ein Kind ist zu alt (Prüfbefund).
         var ausschreibung = V(db, "Turnier angelegt", Zeitpunkt(tag.AddDays(-10)), leitung);
-        var nord = Neu(new Veranstaltung { EinheitId = eJugend, Name = "Frühjahrscup E-Jugend", Ort = "Sportpark Greven-Nord", Datum = tag.AddDays(56) }, ausschreibung);
+        var nord = Neu(new Veranstaltung { EinheitId = eJugend, Name = "Frühjahrscup E-Jugend", Ort = "Sportpark Greven-Nord", ErsterTag = tag.AddDays(56) }, ausschreibung);
         var fruehjahr = Neu(new Turnier
         {
             VeranstaltungId = nord.Id, Beginn = new TimeOnly(10, 0), Regelwerk = Regelwerk.Fussball, Felder = 3, SpieldauerMinuten = 10, WechselzeitMinuten = 2, Gruppen = 2, StartgeldCent = 3500,
@@ -443,7 +444,7 @@ public static partial class Demodaten
         var eingestellt = V(db, "Einladung eingestellt", Am(-3, 18), trainer);
         var cup = Neu(new Veranstaltung
         {
-            EinheitId = eJugend, OrganisationId = auental, Name = "Auental-Cup E-Jugend", Ort = "Auehalle, Auental", Datum = tag.AddDays(14), Beginn = new TimeOnly(10, 0),
+            EinheitId = eJugend, OrganisationId = auental, Name = "Auental-Cup E-Jugend", Ort = "Auehalle, Auental", ErsterTag = tag.AddDays(14), Beginn = new TimeOnly(10, 0),
         }, eingestellt);
         var a = Neu(new Auswaertsteilnahme
         {
@@ -464,7 +465,7 @@ public static partial class Demodaten
         var gefragt = V(db, "Einladung eingestellt", Am(-1, 18), trainer);
         var wiesenau = Neu(new Veranstaltung
         {
-            EinheitId = eJugend, OrganisationId = db.Set<Organisation>().Local.First(o => o.Name == "FC Wiesenau").Id, Name = "Wiesenauer Kleinfeldturnier", Ort = "Sportplatz Wiesenau", Datum = tag.AddDays(35), Beginn = new TimeOnly(11, 0),
+            EinheitId = eJugend, OrganisationId = db.Set<Organisation>().Local.First(o => o.Name == "FC Wiesenau").Id, Name = "Wiesenauer Kleinfeldturnier", Ort = "Sportplatz Wiesenau", ErsterTag = tag.AddDays(35), Beginn = new TimeOnly(11, 0),
         }, gefragt);
         var klein = Neu(new Auswaertsteilnahme { VeranstaltungId = wiesenau.Id, Hinweis = "Gespielt wird mit fünf Feldspielern und Torwart.", Meldeweg = "Antwort an die Turnierleitung des FC Wiesenau", Uebernachtung = true }, gefragt);
         db.AddRange(wiesenau, klein, Stand(wiesenau, Terminzusage.Angefragt, tag.AddDays(8), gefragt));
@@ -610,7 +611,7 @@ public static partial class Demodaten
         var anlage = V(db, "Versammlung angelegt", Zeitpunkt(tag.AddDays(-16)), jonas);
         Guid Anlegen(Guid einheit, string name, string ort, DateOnly datum, params (Punktart, string, string?)[] punkte)
         {
-            var r = Neu(new Veranstaltung { EinheitId = einheit, Name = name, Ort = ort, Datum = datum, Beginn = new(19, 30) }, anlage);
+            var r = Neu(new Veranstaltung { EinheitId = einheit, Name = name, Ort = ort, ErsterTag = datum, Beginn = new(19, 30) }, anlage);
             var v = Neu(new Versammlung { VeranstaltungId = r.Id, Beginn = new(19, 30) }, anlage);
             db.AddRange(r, v);
             db.AddRange(punkte.Select((p, i) => Neu(new Tagesordnungspunkt { VersammlungId = v.Id, Reihenfolge = i + 1, Art = p.Item1, Titel = p.Item2, Text = p.Item3 }, anlage)));
@@ -646,12 +647,12 @@ public static partial class Demodaten
         }
 
         var vorjahr = V(db, "Veranstaltung angelegt", Zeitpunkt(damals.AddDays(-60)), jonas);
-        var letztes = Neu(new Veranstaltung { EinheitId = verein, Name = $"Sommerfest {damals.Year}", Ort = "Vereinsheim", Datum = damals, Beginn = new(14, 0) }, vorjahr);
+        var letztes = Neu(new Veranstaltung { EinheitId = verein, Name = $"Sommerfest {damals.Year}", Ort = "Vereinsheim", ErsterTag = damals, Beginn = new(14, 0) }, vorjahr);
         var einsatz = Neu(new Schicht { VeranstaltungId = letztes.Id, Titel = "Aufbau und Grill", Beginn = new(12, 0), Ende = new(18, 0), Bedarf = 5 }, vorjahr);
         db.AddRange(letztes, einsatz);
         // Nicht Jonas, Anna, Lena oder Ute: Ihre Stundenkonten des Vorjahres stehen bei den Pflichtstunden, diese Stunden kämen dort dazu
         db.AddRange(new[] { kerstin, bernd, petra, nina }.Select(p => Neu(new Schichtzusage { SchichtId = einsatz.Id, PersonId = p, GeleisteteMinuten = p == nina ? 180 : 360 }, vorjahr)));
-        var fest = Neu(new Veranstaltung { EinheitId = verein, Name = "Sommerfest", Ort = "Vereinsheim und Kunstrasenplatz", Datum = tag.AddDays(36), Beginn = new(14, 0), VorbildveranstaltungId = letztes.Id }, anlage);
+        var fest = Neu(new Veranstaltung { EinheitId = verein, Name = "Sommerfest", Ort = "Vereinsheim und Kunstrasenplatz", ErsterTag = tag.AddDays(36), Beginn = new(14, 0), VorbildveranstaltungId = letztes.Id }, anlage);
         var spiele = Neu(new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Geselliges, Titel = "Spielenachmittag für alle", Beginn = new(14, 0), Ende = new(17, 0) }, anlage);
         var musik = Neu(new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Konzert, Titel = "Musik am Grill", Beginn = new(18, 0), Ende = new(22, 0), Ort = "Terrasse" }, anlage);
         db.AddRange(fest, spiele, musik, Neu(new Veranstaltungsleitung { VeranstaltungId = fest.Id, PersonId = anna }, anlage));
@@ -714,7 +715,7 @@ public static partial class Demodaten
         var anlage = V(db, "Lauf angelegt", Zeitpunkt(tag.AddDays(-45)), jonas);
         Laufwettbewerb[] Lauf(string name, DateOnly am, string ort, params Laufwettbewerb[] wettbewerbe)
         {
-            var v = Neu(new Veranstaltung { EinheitId = verein, Name = name, Ort = ort, Datum = am, Beginn = new(17, 0),
+            var v = Neu(new Veranstaltung { EinheitId = verein, Name = name, Ort = ort, ErsterTag = am, Beginn = new(17, 0),
                 Barrierefreiheit = "Parkplätze und rollstuhlgerechtes WC direkt am Start. Ruheraum im Vereinsheim. Assistenzhunde sind willkommen." }, anlage);
             var l = Neu(new Lauf
             {
@@ -829,7 +830,7 @@ public static partial class Demodaten
         }
 
         db.AddRange(plaetze);
-        var v = Neu(new Veranstaltung { EinheitId = verein, Name = "Frühjahrskonzert im Bürgersaal", Ort = "Bürgersaal Auental", Datum = tag.AddDays(12), Beginn = new(18, 30),
+        var v = Neu(new Veranstaltung { EinheitId = verein, Name = "Frühjahrskonzert im Bürgersaal", Ort = "Bürgersaal Auental", ErsterTag = tag.AddDays(12), Beginn = new(18, 30),
             Barrierefreiheit = "Stufenloser Eingang an der Parkseite, rollstuhlgerechtes WC im Erdgeschoss. Die Empore ist nur über eine Treppe erreichbar." }, anlage);
         var k = Neu(new Kartenverkauf
         {
@@ -866,7 +867,7 @@ public static partial class Demodaten
         {
             var vorgang = V(db, "Karten bestellt", Zeitpunkt(tag.AddDays(-12 + nummer)), null, kanal: Kanal.Oeffentlich);
             var b = Neu(new Bestellung { Name = x.Name, Mail = $"konzert{++nummer}@verein.example.org", Zahlweg = x.Bezahlt && !tresen.Contains(x.Name) ? Zahlweg.Ueberweisung : Zahlweg.VorOrt }, vorgang);
-            var f = new Forderung { Nummer = nummer, BestellungId = b.Id, Faellig = v.Datum };
+            var f = new Forderung { Nummer = nummer, BestellungId = b.Id, Faellig = v.ErsterTag };
             f.Durch(vorgang);
             db.AddRange(b, f);
             var summe = 0;
@@ -979,8 +980,8 @@ public static partial class Demodaten
         var letztes = db.Set<Veranstaltung>().Local.Single(x => x.Id == db.Set<Veranstaltung>().Local.Single(f => f.Name == "Sommerfest").VorbildveranstaltungId);
         foreach (var (kategorie, cent, text, i) in new[] { ("Speisen und Getränke", 118650, "Einnahmen am Grill und Kuchenstand", 1), ("Wareneinkauf", -48720, "Grillgut und Getränke", 2) })
         {
-            var buchung = new Buchung { Nummer = i, Tag = letztes.Datum, BetragCent = cent, Text = text, BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == kategorie).Id, VeranstaltungId = letztes.Id, BarkasseId = kasse };
-            buchung.Durch(V(db, "Bar gebucht", Zeitpunkt(letztes.Datum), bernd));
+            var buchung = new Buchung { Nummer = i, Tag = letztes.ErsterTag, BetragCent = cent, Text = text, BuchungskategorieId = db.Set<Buchungskategorie>().Local.Single(k => k.Name == kategorie).Id, VeranstaltungId = letztes.Id, BarkasseId = kasse };
+            buchung.Durch(V(db, "Bar gebucht", Zeitpunkt(letztes.ErsterTag), bernd));
             db.Add(buchung);
         }
 

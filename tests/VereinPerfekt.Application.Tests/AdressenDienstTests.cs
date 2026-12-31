@@ -96,7 +96,7 @@ public sealed class AdressenDienstTests(Testdatenbank t) : IClassFixture<Testdat
         await CodeAsync("TURNIER_VORBEI", () => leitung.AnlegenAsync(cup, A));
 
         // Auf einen neuen Tag verschoben: Adressen lassen sich wieder anlegen
-        await db.Q<Veranstaltung>().Where(v => v.Name == "Aufräumen").ExecuteUpdateAsync(x => x.SetProperty(v => v.Datum, Testdatenbank.Turniertag.AddDays(30)), A);
+        await db.Q<Veranstaltung>().Where(v => v.Name == "Aufräumen").ExecuteUpdateAsync(x => x.SetProperty(v => v.ErsterTag, Testdatenbank.Turniertag.AddDays(30)), A);
         db.ChangeTracker.Clear();
         await leitung.AnlegenAsync(cup, A);
         (await leitung.AdressenAsync(cup, A)).ShouldSatisfyAllConditions(x => x.Monitorcode.ShouldNotBeNull(), x => x.Feldsteuerung.Count.ShouldBe(3));

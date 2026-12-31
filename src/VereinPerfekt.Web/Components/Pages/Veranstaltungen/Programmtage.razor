@@ -1,0 +1,22 @@
+@using VereinPerfekt.Application.Veranstaltungen
+
+@* Programm nach Tagen, nur zum Lesen: öffentliche Serviceseite und Aushang (FA-1420). *@
+@foreach (var tag in Programm.GroupBy(p => p.Tag))
+{
+    <h3 @key="tag.Key">@tag.Key.ToString("dddd, d. MMMM", Kultur)</h3>
+    <ul class="programmtag">
+        @foreach (var p in tag)
+        {
+            <li @key="p.Id">@if (p.Beginn is { } von) { <span class="zeit">@von.ToString("HH:mm") Uhr</span> }<span>@if (Verweise && p.Link is { } ziel) { <a href="@ziel">@p.Titel</a> } else { @p.Titel }@if (p.Ort is { } ort) { <small> · @ort</small> }</span></li>
+        }
+    </ul>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter, EditorRequired] public IReadOnlyList<Programmteil> Programm { get; set; } = [];
+
+    /// <summary>Mit Verweisen auf Live-Seite und Anmeldung; im Druck ohne.</summary>
+    [Parameter] public bool Verweise { get; set; }
+}

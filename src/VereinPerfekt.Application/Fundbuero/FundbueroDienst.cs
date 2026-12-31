@@ -61,7 +61,7 @@ public sealed record VerlustEntwurf(Fundkategorie Kategorie, string Beschreibung
     string? Name, string? Kontakt);
 
 /// <summary>Kurzangabe einer Veranstaltung für Auswahllisten und den Link „Etwas verloren?“ der Verlustmeldung.</summary>
-public sealed record VeranstaltungWahl(Guid Id, string Name, DateOnly Datum);
+public sealed record VeranstaltungWahl(Guid Id, string Name, DateOnly Datum, DateOnly Bis);
 
 /// <summary>
 /// Fundbüro (Modul 20): Fundsachen erfassen (UC-2001), Verlust melden auch ohne Konto (UC-2003, FA-2003), Abgleich als Vorschlag
@@ -169,13 +169,13 @@ public sealed class FundbueroDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     {
         var von = Heute.AddDays(-30);
         var bis = Heute.AddDays(7);
-        return await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.OrganisationId == null && v.Datum >= von && v.Datum <= bis).OrderByDescending(v => v.Datum)
-            .Select(v => new VeranstaltungWahl(v.Id, v.Name, v.Datum)).ToListAsync(abbruch);
+        return await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.OrganisationId == null && v.LetzterTag >= von && v.ErsterTag <= bis).OrderByDescending(v => v.ErsterTag)
+            .Select(v => new VeranstaltungWahl(v.Id, v.Name, v.ErsterTag, v.LetzterTag)).ToListAsync(abbruch);
     }
 
     /// <summary>Veranstaltung zum Link „Etwas verloren?“ (öffentlich, nur Name und Datum).</summary>
     public async Task<VeranstaltungWahl?> VeranstaltungAsync(Guid id, CancellationToken abbruch = default) =>
-        await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.Id == id && v.OrganisationId == null).Select(v => new VeranstaltungWahl(v.Id, v.Name, v.Datum))
+        await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.Id == id && v.OrganisationId == null).Select(v => new VeranstaltungWahl(v.Id, v.Name, v.ErsterTag, v.LetzterTag))
             .FirstOrDefaultAsync(abbruch);
 
     // ---------- Fundbüro ----------

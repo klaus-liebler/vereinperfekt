@@ -222,7 +222,7 @@ public sealed class LiveVerteilerTests : IDisposable
         var zeilen = Enumerable.Range(1, starts).Select(i => new Ranglistenzeile(Guid.NewGuid(), i, namen ? $"Maximiliane Überlanger-Nachname {i}" : $"Startnr. {i}", namen,
             namen ? "SG Überlanger Vereinsname mit Ortsteil, Lauftreff 1921 e. V." : null, i % 2 == 0 ? "W40" : "MU18", i % 2 == 0 ? Laufwertung.Frauen : Laufwertung.Maenner, Startart.ZuFuss, Zielstand.ImZiel, 1_200_000 + i, i, i,
             namen ? "Überlanger-Nachname" : null)).ToList();
-        return Laufzuschnitt.Schneiden(new Lauf { VeranstaltungId = Guid.NewGuid(), Bezeichnung = "Volkslauf", Text = "vertraulich", Meldeschluss = default }, new() { EinheitId = Guid.NewGuid(), Name = "Fest", Ort = "Park", Datum = new(2026, 12, 20), Beginn = new(9, 0) },
+        return Laufzuschnitt.Schneiden(new Lauf { VeranstaltungId = Guid.NewGuid(), Bezeichnung = "Volkslauf", Text = "vertraulich", Meldeschluss = default }, new() { EinheitId = Guid.NewGuid(), Name = "Fest", Ort = "Park", ErsterTag = new(2026, 12, 20), Beginn = new(9, 0) },
             [(new Laufwettbewerb { Name = "10 km", Beginn = new(10, 0), NummerVon = 1, NummerBis = starts }, zeilen)]);
     }
 

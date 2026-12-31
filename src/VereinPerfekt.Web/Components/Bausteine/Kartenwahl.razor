@@ -35,15 +35,18 @@ else
     <div class="stueckzahlen">
         @foreach (var k in Preise)
         {
-            <label @key="k.Id">@k.Name, @Geld.Text(k.BetragCent)
+            <label @key="k.Id">@k.Name, @(k.BetragCent == 0 ? "kostenlos" : Geld.Text(k.BetragCent))
                 <input type="number" min="0" max="@Hoechstens" inputmode="numeric" value="@wahl.Count(w => w.Preis == k.Id)" @onchange="e => MengeAsync(k, e.Value)" />
             </label>
         }
     </div>
 }
-<p role="status"><strong>@(wahl.Count == 0 ? "Noch keine Karte gewählt." : $"{wahl.Count} {(wahl.Count == 1 ? "Karte" : "Karten")}, zusammen {Geld.Text(SummeCent)}")</strong></p>
+<p role="status"><strong>@(wahl.Count == 0 ? $"Noch {(Kostenlos ? "kein Platz" : "keine Karte")} gewählt." : Kostenlos ? $"{wahl.Count} {(wahl.Count == 1 ? "Platz" : "Plätze")}, kostenlos" : $"{wahl.Count} {(wahl.Count == 1 ? "Karte" : "Karten")}, zusammen {Geld.Text(SummeCent)}")</strong></p>
 
 @code {
+    /// <summary>Reine Anmeldung ohne Preis, z. B. Führung oder Workshop (FA-1420).</summary>
+    private bool Kostenlos => Preise.All(p => p.BetragCent == 0);
+
     private sealed class Eintrag
     {
         public Platz? Platz { get; init; }

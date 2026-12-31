@@ -50,7 +50,7 @@ public sealed record Termin(Guid Id, Terminart Art, string Titel, string Mannsch
     DateTimeOffset? RueckmeldungBis, Freigabe Antworten, string Link, IReadOnlyList<Terminperson> Personen,
     TimeOnly? Ende = null, string? Ausfall = null, string? Feiertag = null,
     Terminschluessel? Schluessel = null, bool Zusagepflicht = true, bool Geleitet = false, bool Vertretung = false,
-    Terminzusage? Zusage = null)
+    Terminzusage? Zusage = null, DateOnly? Bis = null)
 {
     /// <summary>Der Verein hat dem Veranstalter noch nicht zugesagt (FA-725).</summary>
     public bool Vorab => Zusage == Terminzusage.Angefragt && Ausfall is null;
@@ -87,7 +87,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var ich = ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
         return new HeuteAnsicht((await VornamenAsync([ich], abbruch)).GetValueOrDefault(ich, ""), Heute,
             (await TermineAsync(ich, Heute.AddDays(-1), Heute.AddDays(Vorschautage), abbruch))
-                .Where(t => t.Datum >= Heute || (t.Ende < t.Beginn && Heute.ToDateTime(t.Ende.Value) > Vereinszeit.Lokal(zeit.GetUtcNow())))   // läuft noch seit gestern Abend
+                .Where(t => (t.Bis ?? t.Datum) >= Heute || (t.Ende < t.Beginn && Heute.ToDateTime(t.Ende.Value) > Vereinszeit.Lokal(zeit.GetUtcNow())))   // läuft noch seit gestern Abend
                 .Where(t => t.Art != Terminart.Training || t.Vertretung || t.Datum < Heute.AddDays(VorschautageTraining)).ToList(), await AufgabenAsync(ich, abbruch));
     }
 
@@ -121,10 +121,10 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
 
         termine.AddRange((await (from t in db.Q<Turnier>().AsNoTracking()
                                  join v in db.Q<Veranstaltung>().AsNoTracking() on t.VeranstaltungId equals v.Id
-                                 where v.Datum >= von && v.Datum <= bis && ausrichtend.Contains(v.EinheitId) && !turniereMitEinladung.Contains(t.Id)
+                                 where v.ErsterTag.AddDays(t.Tagversatz) >= von && v.ErsterTag.AddDays(t.Tagversatz) <= bis && ausrichtend.Contains(v.EinheitId) && !turniereMitEinladung.Contains(t.Id)
                                  select new { t, v }).ToListAsync(abbruch))
             .Select(x => new Termin(x.t.Id, Terminart.EigenesTurnier, TurnierDienst.Turniername(x.v, x.t),
-                einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Datum, x.t.Beginn, x.v.Ort, null, null,
+                einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Tag(x.t), x.t.Beginn, x.v.OrtVon(x.t), null, null,
                 Freigabe.Nein("KEINE_RUECKMELDUNG", "Zu diesem Turnier ist noch nicht eingeladen."), $"turniere/{x.t.Id}/live", [])));
         termine.AddRange((await Fremdergebnisse.FremdergebnisDienst.LigaspieleAsync(db, meine, von, bis, abbruch)).Where(x => !schon.Contains(x.Spiel.Id)).Select(x => new Termin(x.Spiel.Id, Terminart.Ligaspiel, $"{x.Spiel.Heim} – {x.Spiel.Gast}",
             einheiten.GetValueOrDefault(x.Wettbewerb.EinheitId!.Value)?.Name ?? "?", x.Spiel.Tag!.Value, x.Spiel.Beginn, x.Wettbewerb.Bezeichnung!, null, null,
@@ -132,34 +132,33 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         var tagende = await Versammlungen.Versammlungsrechte.MeineEinheitenAsync(db, person, Heute, abbruch);
         termine.AddRange((await (from s in db.Q<Versammlung>().AsNoTracking()
                                  join v in db.Q<Veranstaltung>().AsNoTracking() on s.VeranstaltungId equals v.Id
-                                 where s.BeendetDurchId == null && v.Datum >= von && v.Datum <= bis && tagende.Contains(v.EinheitId) && db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id)
+                                 where s.BeendetDurchId == null && v.ErsterTag.AddDays(s.Tagversatz) >= von && v.ErsterTag.AddDays(s.Tagversatz) <= bis && tagende.Contains(v.EinheitId) && db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id)
                                  select new { s, v }).ToListAsync(abbruch))
-            .Select(x => new Termin(x.s.Id, Terminart.Versammlung, x.v.Name, einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Datum, x.s.Beginn, x.v.Ort, null, null,
+            .Select(x => new Termin(x.s.Id, Terminart.Versammlung, x.s.Bezeichnung ?? x.v.Name, einheiten.GetValueOrDefault(x.v.EinheitId)?.Name ?? "?", x.v.Tag(x.s), x.s.Beginn, x.v.OrtVon(x.s), null, null,
                 Freigabe.Nein("KEINE_RUECKMELDUNG", "Für Versammlungen gibt es keine Zu- oder Absage."), $"versammlungen/{x.s.Id}", [])));
-        // Aufbau und Abbau liegen bis zu 30 Tage neben dem Veranstaltungstag
         termine.AddRange((await (from z in db.Q<Schichtzusage>().AsNoTracking()
                                  join s in db.Q<Schicht>().AsNoTracking() on z.SchichtId equals s.Id
                                  join v in db.Q<Veranstaltung>().AsNoTracking() on s.VeranstaltungId equals v.Id
-                                 where z.BeendetDurchId == null && s.BeendetDurchId == null && v.BeendetDurchId == null && betroffen.Contains(z.PersonId) && v.Datum >= von.AddDays(-30) && v.Datum <= bis.AddDays(30)
+                                 where z.BeendetDurchId == null && s.BeendetDurchId == null && v.BeendetDurchId == null && betroffen.Contains(z.PersonId) && v.ErsterTag.AddDays(s.Tagversatz) >= von && v.ErsterTag.AddDays(s.Tagversatz) <= bis
                                  select new { z, s, v }).ToListAsync(abbruch))
-            .Where(x => x.v.Datum.AddDays(x.s.Tagversatz) >= von && x.v.Datum.AddDays(x.s.Tagversatz) <= bis).GroupBy(x => x.s.Id)
+            .GroupBy(x => x.s.Id)
             .Select(g => (g.First().s, g.First().v, Personen: g.Select(x => x.z.PersonId).ToList()))
-            .Select(x => new Termin(x.s.Id, Terminart.Schicht, $"Helfen: {x.s.Titel}", x.v.Name, x.v.Datum.AddDays(x.s.Tagversatz), x.s.Beginn, x.s.Ort ?? x.v.Ort, null, null,
+            .Select(x => new Termin(x.s.Id, Terminart.Schicht, $"Helfen: {x.s.Titel}", x.v.Name, x.v.Tag(x.s), x.s.Beginn, x.v.OrtVon(x.s), null, null,
                 Freigabe.Nein("KEINE_RUECKMELDUNG", "Austragen können Sie sich im Schichtplan der Veranstaltung."), SchichtDienst.Link(x.v.Id),
                 x.Personen.Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, Antwort.Zusage, false)).OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), x.s.Ende)));
         var feste = (await (from e in db.Q<Einladung>().AsNoTracking()
                             join v in db.Q<Veranstaltung>().AsNoTracking() on e.VeranstaltungId equals v.Id
-                            where v.BeendetDurchId == null && v.Datum >= von && v.Datum <= bis && meineEinheiten.Contains(e.EinheitId!.Value)
+                            where v.BeendetDurchId == null && v.LetzterTag >= von && v.ErsterTag <= bis && meineEinheiten.Contains(e.EinheitId!.Value)
                             select new { e, v }).ToListAsync(abbruch)).GroupBy(x => x.v.Id).ToList();
         var zusagen = await EinladungsDienst.LetzteAsync(db, feste.Select(g => g.Key).ToList(), betroffen, abbruch);
         termine.AddRange(feste.Select(g =>
         {
             var v = g.First().v;
-            return new Termin(v.Id, Terminart.Veranstaltung, v.Name, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.Datum, v.Beginn, v.Ort, null,
+            return new Termin(v.Id, Terminart.Veranstaltung, v.Name, einheiten.GetValueOrDefault(v.EinheitId)?.Name ?? "?", v.ErsterTag, v.Beginn, v.Ort, null,
                 Domain.Karten.Kartenregeln.Beginn(g.Max(x => x.e.AntwortBis), new(23, 59)), Freigabe.Ja, $"veranstaltungen/{v.Id}",
                 alleMitgliedschaften.Where(m => g.Any(x => x.e.EinheitId == m.EinheitId)).Select(m => m.PersonId).Distinct()
-                    .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, zusagen.GetValueOrDefault((v.Id, p))?.Antwort, v.Datum >= Heute && vertreten.Contains(p)))
-                    .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList());
+                    .Select(p => new Terminperson(p, vornamen.GetValueOrDefault(p, "?"), p == person, zusagen.GetValueOrDefault((v.Id, p))?.Antwort, v.LetzterTag >= Heute && vertreten.Contains(p)))
+                    .OrderByDescending(p => p.Ich).ThenBy(p => p.Vorname, StringComparer.CurrentCulture).ToList(), Bis: v.Mehrtaegig ? v.LetzterTag : null);
         }));
         var profil = await Verein.VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
         var begriffe = await Verein.VereinsprofilDienst.BegriffeAsync(db, abbruch);
@@ -200,15 +199,14 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         Dictionary<Guid, string> vornamen, List<Guid> geleitet, CancellationToken abbruch)
     {
         var einheiten = mitgliedschaften.Select(m => m.EinheitId).Concat(geleitet).ToHashSet();
-        var veranstaltungen = db.Q<Veranstaltung>().Where(v => v.Datum >= von && v.Datum <= bis);
         var einladungen = await db.Q<Einladung>().AsNoTracking().Include(e => e.Vorgang)
             .Where(e => ((e.EinheitId != null && einheiten.Contains(e.EinheitId.Value)) || (e.PersonId != null && betroffen.Contains(e.PersonId.Value)))
-                && (db.Q<Programmpunkt>().Any(p => p.Id == e.ProgrammpunktId && veranstaltungen.Any(v => v.Id == p.VeranstaltungId))
-                    || db.Q<Auswaertsteilnahme>().Any(a => a.Id == e.AuswaertsteilnahmeId && veranstaltungen.Any(v => v.Id == a.VeranstaltungId))
-                    || db.Q<Turniermannschaft>().Any(m => m.Id == e.TurniermannschaftId && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && veranstaltungen.Any(v => v.Id == t.VeranstaltungId)))
+                && (db.Q<Programmpunkt>().Any(p => p.Id == e.ProgrammpunktId && db.Q<Veranstaltung>().Any(v => v.Id == p.VeranstaltungId && v.ErsterTag.AddDays(p.Tagversatz) >= von && v.ErsterTag.AddDays(p.Tagversatz) <= bis))
+                    || db.Q<Auswaertsteilnahme>().Any(a => a.Id == e.AuswaertsteilnahmeId && db.Q<Veranstaltung>().Any(v => v.Id == a.VeranstaltungId && v.LetzterTag >= von && v.ErsterTag <= bis))
+                    || db.Q<Turniermannschaft>().Any(m => m.Id == e.TurniermannschaftId && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && db.Q<Veranstaltung>().Any(v => v.Id == t.VeranstaltungId && v.ErsterTag.AddDays(t.Tagversatz) >= von && v.ErsterTag.AddDays(t.Tagversatz) <= bis)))
                     || db.Q<Domain.Fremdergebnisse.Fremdspiel>().Any(s => s.Id == e.FremdspielId && s.Tag >= von && s.Tag <= bis))).ToListAsync(abbruch);
         var ziele = await Einladungsziele.FuerAsync(db, Heute, einladungen, abbruch);
-        var auswaertige = await db.Q<Auswaertsteilnahme>().Where(a => veranstaltungen.Any(v => v.Id == a.VeranstaltungId && einheiten.Contains(v.EinheitId))).Select(a => a.Id).ToListAsync(abbruch);
+        var auswaertige = await db.Q<Auswaertsteilnahme>().Where(a => db.Q<Veranstaltung>().Any(v => v.Id == a.VeranstaltungId && v.LetzterTag >= von && v.ErsterTag <= bis && einheiten.Contains(v.EinheitId))).Select(a => a.Id).ToListAsync(abbruch);
         var alle = einladungen.Where(e => ziele.ContainsKey(e.Id)).Select(e => (Ziel: ziele[e.Id], Einladung: (Einladung?)e))
             .Concat((await Einladungsziele.SpieleAsync(db, Heute, auswaertige, abbruch)).Select(z => (Ziel: z, Einladung: (Einladung?)null))).ToList();
         var antworten = await Rueckmeldungen.LetzteJeZielAsync(db, alle.Select(x => x.Ziel.Id!.Value).Distinct().ToList(), abbruch);
@@ -293,7 +291,7 @@ public sealed class HeuteDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProv
         }
 
         aufgaben.AddRange((await SchichtDienst.UnterbesetztAsync(db, ich, Heute, abbruch)).Select(x => new ZuTun(
-            $"{x.V.Name} am {x.V.Datum:dd.MM.}: {(x.Frei == 1 ? "1 Helferplatz ist" : $"{x.Frei} Helferplätze sind")} noch frei", SchichtDienst.Link(x.V.Id))));
+            $"{x.V.Name} am {x.V.ErsterTag:dd.MM.}: {(x.Frei == 1 ? "1 Helferplatz ist" : $"{x.Frei} Helferplätze sind")} noch frei", SchichtDienst.Link(x.V.Id))));
 
         var gefragt = (await db.Q<Vertretungsanfrage>().Where(a => a.PersonId == ich && a.BeendetDurchId == null && a.Antwort == null).Select(a => a.GruppenterminId).ToListAsync(abbruch)).ToHashSet();
         if (gefragt.Count > 0)

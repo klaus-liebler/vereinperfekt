@@ -106,6 +106,25 @@ const szenen = {
     }
   },
 
+  // Dreitägige Veranstaltung mit Konzert, Turnier, Führung und Versammlung (UC-1414, FA-1420); danach eine zweite über den Assistenten angelegt
+  async mehrtaegig() {
+    for (const [breite, endung] of [[PC, 'desktop'], [HANDY, 'handy']]) {
+      const u = await seite('ute.hoffmann', breite); await geh(u, 'veranstaltungen?t.ansicht=tabelle');
+      const pfad = (await u.locator('main a', { hasText: 'Vereinstage im Stadion' }).first().getAttribute('href')).replace(/^\//, '');
+      await geh(u, pfad); await foto(u, `veranstaltung-mehrtaegig-${endung}`);
+      const service = await u.locator('main a', { hasText: 'Seite für Gäste' }).first().getAttribute('href');
+      if (breite === PC) {
+        const programm = u.locator('main section').filter({ has: u.getByRole('heading', { name: 'Programm', exact: true }) }).last(); await programm.screenshot({ path: `${ordner}/programm-nach-tagen-desktop.png` }); bilder++;
+        await geh(u, `${pfad}/aushang`); await u.locator('article[aria-label="Aushang: Programm"]').screenshot({ path: `${ordner}/aushang-programm.png` }); bilder++;
+      } else { const g = await seite(null); await geh(g, service.replace(/^\//, '')); await foto(g, 'service-programm-handy'); }
+      await geh(u, 'veranstaltungen/neu?vorlage=mehrtaegig'); await ruhe(u, 1500); await foto(u, `assistent-mehrtaegig-${endung}`);
+      if (breite === PC) {
+        await u.getByLabel('Name', { exact: true }).fill('Tagung Vereinsarbeit'); await u.getByLabel('Ort', { exact: true }).fill('Bürgersaal'); await u.locator('form.formular button[type=submit]').click(); await ruhe(u, 4000);
+        await foto(u, 'assistent-mehrtaegig-fertig-desktop');
+      }
+    }
+  },
+
   // Heirat, Umzug und Geburt mit alten und neuen Ständen (FA-236); danach eine Aufnahme durchgespielt
   async haushalt() {
     const tag = monate => { const d = new Date(); d.setDate(28); d.setMonth(d.getMonth() - monate); return d.toISOString().slice(0, 10); };

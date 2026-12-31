@@ -18,7 +18,7 @@ using VereinPerfekt.Domain.Veranstaltungen;
 namespace VereinPerfekt.Application.Laeufe;
 
 public sealed record Laufangaben(string Bezeichnung, DateTimeOffset? MeldungAb, DateTimeOffset Meldeschluss, string Text, string? Barrierefreiheit, int LiveTaktSekunden = Laufregeln.TaktVorgabe,
-    string? Spendenzweck = null, string? Urkundenunterschrift = null);
+    string? Spendenzweck = null, string? Urkundenunterschrift = null, int Tagversatz = 0, string? Ort = null);
 
 /// <param name="Kontingent">Nur solange weniger Startplätze belegt sind; leer = ohne Grenze.</param>
 public sealed record Preisangabe(DateOnly? Bis, int? BisAlter, int BetragCent, int? Kontingent = null);
@@ -35,7 +35,10 @@ public sealed record Wettbewerbsangaben(string Name, TimeOnly Beginn, int? Hoech
 public sealed record Wettbewerbszeile(Guid Id, Wettbewerbsangaben Angaben, int Angemeldet, int Warteliste, int OhneNummer, int Ergebnisse, bool Freigegeben);
 
 public sealed record Laufansicht(Guid Id, Guid VeranstaltungId, string Veranstaltung, DateOnly Datum, string Ort, Laufangaben Angaben, string Code, IReadOnlyList<Wettbewerbszeile> Wettbewerbe,
-    IReadOnlyList<Rabattzeile> Rabatte, bool AusgabeLink);
+    IReadOnlyList<Rabattzeile> Rabatte, bool AusgabeLink)
+{
+    public required Tagesrahmen Rahmen { get; init; }
+}
 
 /// <param name="Nummer">Mit Zusatz „B“ bei Begleitung.</param>
 /// <param name="Doppelt">Derselbe Name und Jahrgang ist im selben Wettbewerb noch einmal gemeldet.</param>
@@ -68,6 +71,17 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         return (l.Id, NaechsteSchritte.Mit($"„{l.Bezeichnung}“ ist angelegt. Jetzt kommen die Wettbewerbe.", new Folgeschritt("Wettbewerbe eintragen", $"/veranstaltungen/laeufe/{l.Id}", true)));
     }
 
+    /// <summary>Platzhalter, bis die Leitung die Ausschreibung schreibt; damit lässt sich die Anmeldung nicht öffnen.</summary>
+    public const string AusschreibungFolgt = "Ausschreibung und Haftungshinweis folgen.";
+
+    /// <summary>Lauf als Teil einer neuen Veranstaltung, noch ohne Ausschreibung (FA-1420). Meldeschluss ist vorerst der Vorabend.</summary>
+    internal async Task<Guid> EntwurfAnlegenAsync(Guid veranstaltungId, string titel, int tagversatz, string? ort, CancellationToken abbruch)
+    {
+        var v = await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
+        var schluss = Vereinszeit.Zeitpunkt(v.ErsterTag.AddDays(tagversatz - 1).ToDateTime(new(20, 0)));
+        return (await AnlegenAsync(veranstaltungId, new(titel, null, schluss, AusschreibungFolgt, null, Tagversatz: tagversatz, Ort: ort), abbruch)).Id;
+    }
+
     public async Task<NaechsteSchritte> AendernAsync(Guid laufId, Laufangaben e, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(e);
@@ -75,6 +89,10 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         if (e.MeldungAb is not null)
         {
             await OeffnenPruefenAsync(laufId, abbruch);
+            if (e.Text.Trim() == AusschreibungFolgt)
+            {
+                throw new FachlicherFehler("AUSSCHREIBUNG_FEHLT", "Vor dem Öffnen der Anmeldung bitte Ausschreibung und Haftungshinweis schreiben; Teilnehmende stimmen genau diesem Text zu.");
+            }
         }
 
         var offen = l.MeldungAb is not null;
@@ -105,9 +123,10 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     private void Uebernehmen(Lauf l, Laufangaben e, Veranstaltung v)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (Vereinszeit.Lokal(e.Meldeschluss).Date > v.Datum.ToDateTime(TimeOnly.MinValue) || e.MeldungAb >= e.Meldeschluss)
+        (l.Tagversatz, l.Ort) = VeranstaltungsDienst.TagUndOrt(v, e.Tagversatz, e.Ort);
+        if (Vereinszeit.Lokal(e.Meldeschluss).Date > v.Tag(l).ToDateTime(TimeOnly.MinValue) || e.MeldungAb >= e.Meldeschluss)
         {
-            throw new FachlicherFehler("MELDESCHLUSS", "Der Meldeschluss liegt nach dem Anmeldestart und spätestens am Tag der Veranstaltung.");
+            throw new FachlicherFehler("MELDESCHLUSS", "Der Meldeschluss liegt nach dem Anmeldestart und spätestens am Tag des Laufs.");
         }
 
         if (string.IsNullOrWhiteSpace(e.Text) || e.Text.Length > 10_000)
@@ -134,7 +153,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     public async Task<NaechsteSchritte> WettbewerbSpeichernAsync(Guid laufId, Guid? wettbewerbId, Wettbewerbsangaben e, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(e);
-        var (_, v) = await ZumLeitenAsync(laufId, abbruch);
+        var (l, v) = await ZumLeitenAsync(laufId, abbruch);
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Startplaetze.Sperre(laufId), abbruch);
         var w = wettbewerbId is { } id ? await WettbewerbAsync(laufId, id, abbruch) : new Laufwettbewerb { LaufId = laufId };
@@ -142,7 +161,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var vorgang = db.NeuerVorgang(wettbewerbId is null ? "Wettbewerb angelegt" : "Wettbewerb geändert", ausfuehrung, zeit);
         (w.Name, w.Beginn, w.Hoechstzahl, w.NummerVon, w.NummerBis) = (VersammlungsDienst.Kurz(e.Name, "Bitte einen Namen angeben, z. B. „10 km“"), e.Beginn, e.Hoechstzahl, e.NummerVon, e.NummerBis);
         (w.JahrgangAb, w.JahrgangBis, w.Zeitwertung, w.Strecke) = (e.JahrgangAb, e.JahrgangBis, e.Zeitwertung, Hinweis(e.Strecke));
-        w.RanglisteOeffentlich = e.Zeitwertung && (e.RanglisteOeffentlich ?? Liveregeln.RanglisteVorgabe(e.JahrgangAb, v.Datum.Year));
+        w.RanglisteOeffentlich = e.Zeitwertung && (e.RanglisteOeffentlich ?? Liveregeln.RanglisteVorgabe(e.JahrgangAb, v.Tag(l).Year));
         if (wettbewerbId is null)
         {
             w.AngelegtVon(vorgang);
@@ -240,7 +259,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
                 g.Key, Angemeldet = g.Count(s => !s.Warteliste), Warteliste = g.Count(s => s.Warteliste), OhneNummer = g.Count(s => !s.Warteliste && s.Startnummer == null),
                 Ergebnisse = g.Count(s => db.Q<Laufergebnis>().Any(e => e.LaufstartId == s.Id)),
             }).ToDictionaryAsync(g => g.Key, abbruch);
-        return new(l.Id, v.Id, v.Name, v.Datum, v.Ort, new(l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, v.Barrierefreiheit, l.LiveTaktSekunden, l.Spendenzweck, l.Urkundenunterschrift), LiveVerteiler.Code(l.Id),
+        return new(l.Id, v.Id, v.Name, v.Tag(l), v.OrtVon(l), new(l.Bezeichnung, l.MeldungAb, l.Meldeschluss, l.Text, v.Barrierefreiheit, l.LiveTaktSekunden, l.Spendenzweck, l.Urkundenunterschrift, l.Tagversatz, l.Ort), LiveVerteiler.Code(l.Id),
             wettbewerbe.Select(w =>
             {
                 var z = zahlen.GetValueOrDefault(w.Id);
@@ -249,7 +268,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             }).ToList(),
             await db.Q<Laufrabatt>().Where(r => r.LaufId == laufId && r.BeendetDurchId == null).OrderBy(r => r.Code)
                 .Select(r => new Rabattzeile(r.Id, new(r.Code, r.Zweck, r.Prozent, r.BetragCent, r.Hoechstens, r.Bis), db.Q<Laufstart>().Count(s => s.LaufrabattId == r.Id && s.BeendetDurchId == null))).ToListAsync(abbruch),
-            await db.Q<Zugangslink>().AnyAsync(z => z.LaufId == laufId && z.BeendetDurchId == null, abbruch));
+            await db.Q<Zugangslink>().AnyAsync(z => z.LaufId == laufId && z.BeendetDurchId == null, abbruch)) { Rahmen = Tagesrahmen.Aus(v) };
     }
 
     internal static List<Preisangabe> Preise(IEnumerable<Startpreis> preise) =>
@@ -332,7 +351,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
 
     public async Task<IReadOnlyList<Teilnehmerzeile>> TeilnehmendeAsync(Guid laufId, CancellationToken abbruch = default)
     {
-        var (_, v) = await ZumLeitenAsync(laufId, abbruch);
+        var (l, v) = await ZumLeitenAsync(laufId, abbruch);
         var zeilen = await (from s in db.Q<Laufstart>()
                             join w in db.Q<Laufwettbewerb>() on s.LaufwettbewerbId equals w.Id
                             join m in db.Q<Bestellung>() on s.BestellungId equals m.Id
@@ -348,7 +367,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         {
             var s = z.Start;
             return new Teilnehmerzeile(s.Id, Nummer(s, nummern), s.Nachname is null ? "(gelöscht)" : $"{s.Nachname}, {s.Vorname}", s.Geburtsjahr,
-                s.BegleiteterStartId is null ? Laufregeln.Klasse(s.Wertung, s.Startart, s.Geburtsjahr, v.Datum.Year) : "", z.Wettbewerb, s.Verein, s.BegleiteterStartId is not null, s.Warteliste,
+                s.BegleiteterStartId is null ? Laufregeln.Klasse(s.Wertung, s.Startart, s.Geburtsjahr, v.Tag(l).Year) : "", z.Wettbewerb, s.Verein, s.BegleiteterStartId is not null, s.Warteliste,
                 s.Beendet, geld[s.Id], s.AusgegebenDurchId is not null, s.Rueckruf, z.Name is null ? null : $"{z.Name}, {z.Mail}{(z.Telefon is { } t ? $", {t}" : "")}",
                 freigaben.GetValueOrDefault(s.Id), !s.Beendet && doppelt.Contains(Schluessel(s)));
         }).ToList();
@@ -362,7 +381,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         var (s, l, v) = await StartAsync(startId, abbruch);
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Startplaetze.Sperre(l.Id), abbruch);
-        var gezahlt = await Startplaetze.AbmeldenAsync(db, db.NeuerVorgang("Startplatz abgemeldet", ausfuehrung, zeit, grund), s, Heute, v.Datum, abbruch);
+        var gezahlt = await Startplaetze.AbmeldenAsync(db, db.NeuerVorgang("Startplatz abgemeldet", ausfuehrung, zeit, grund), s, Heute, v.Tag(l), abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         ereignisse.Melden(l.Id);
@@ -380,7 +399,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     public async Task<NaechsteSchritte> NamensfreigabeAsync(Guid startId, Einwilligende? einwilligung, CancellationToken abbruch = default)
     {
         var (s, l, v) = await StartAsync(startId, abbruch);
-        Startplaetze.Namensfreigeben(db, s, v.Datum.Year, einwilligung, db.NeuerVorgang(einwilligung is null ? "Namensfreigabe widerrufen" : "Namensfreigabe erteilt", ausfuehrung, zeit));
+        Startplaetze.Namensfreigeben(db, s, v.Tag(l).Year, einwilligung, db.NeuerVorgang(einwilligung is null ? "Namensfreigabe widerrufen" : "Namensfreigabe erteilt", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(l.Id);
         return Schritte(l.Id, einwilligung is null ? "Öffentlich steht jetzt nur die Startnummer." : "Der Name ist öffentlich zu sehen.");
@@ -397,7 +416,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
     /// <summary>Teilnehmerliste für die Zeitnahme (FA-2305): nur vergebene Nummern, ohne Kontaktdaten. UTF-8 mit BOM, damit Excel Umlaute erkennt.</summary>
     public async Task<byte[]> ZeitnahmelisteAsync(Guid laufId, CancellationToken abbruch = default)
     {
-        var (_, v) = await ZumLeitenAsync(laufId, abbruch);
+        var (l, v) = await ZumLeitenAsync(laufId, abbruch);
         var zeilen = await (from s in db.Q<Laufstart>()
                             join w in db.Q<Laufwettbewerb>() on s.LaufwettbewerbId equals w.Id
                             where w.LaufId == laufId && s.BeendetDurchId == null && s.Startnummer != null
@@ -408,7 +427,7 @@ public sealed class LaufDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         {
             var s = z.Start;
             text.AppendJoin(';', s.Startnummer, Csv.Feld(s.Nachname), Csv.Feld(s.Vorname), s.Geburtsjahr, s.Wertung switch { Laufwertung.Frauen => "W", Laufwertung.Maenner => "M", _ => "X" }, Csv.Feld(s.Verein), Csv.Feld(z.Name),
-                Laufregeln.Klasse(s.Wertung, s.Startart, s.Geburtsjahr, v.Datum.Year)).Append("\r\n");
+                Laufregeln.Klasse(s.Wertung, s.Startart, s.Geburtsjahr, v.Tag(l).Year)).Append("\r\n");
         }
 
         return [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(text.ToString())];

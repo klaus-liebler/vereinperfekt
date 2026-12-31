@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using VereinPerfekt.Application.Daten;
 using VereinPerfekt.Application.Kern;
+using VereinPerfekt.Application.Turniere;
 using VereinPerfekt.Application.Verein;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
+using VereinPerfekt.Domain.Turniere;
 using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 using VereinPerfekt.Domain.Versammlungen;
@@ -13,7 +15,8 @@ namespace VereinPerfekt.Application.Veranstaltungen;
 /// <param name="Vorlage">Mitgelieferte Vorlage.</param>
 /// <param name="Einheiten">Für wen die angemeldete Person sie anwenden darf.</param>
 /// <param name="Passend">Passt zur Art des Vereins.</param>
-public sealed record Vorlagenangebot(Veranstaltungsvorlage Vorlage, IReadOnlyList<Einheitsangaben> Einheiten, bool Passend);
+/// <param name="Einberufen">Einheiten, deren Versammlungen sie einberufen darf.</param>
+public sealed record Vorlagenangebot(Veranstaltungsvorlage Vorlage, IReadOnlyList<Einheitsangaben> Einheiten, bool Passend, IReadOnlySet<Guid> Einberufen);
 
 /// <param name="Art">Art des Punkts.</param>
 /// <param name="Titel">Titel.</param>
@@ -26,6 +29,12 @@ public sealed record Punktvorschlag(Punktart Art, string Titel, bool Gewaehlt, s
 /// <param name="AmtszeitFehlt">Für mindestens ein Amt steht die Amtszeit nicht in den Regeln aus der Satzung.</param>
 public sealed record Assistentenvorschlag(IReadOnlyList<Punktvorschlag> Tagesordnung, DateOnly? LetzterEinladungstag, bool AmtszeitFehlt);
 
+/// <summary>Ein Teil der Veranstaltung, wie ihn der Assistent anlegt. Einzelheiten (Tagesordnung, Mannschaften, Preise) kommen danach.</summary>
+/// <param name="Tagversatz">Tage nach dem ersten Tag.</param>
+/// <param name="Ort">Leer = Ort der Veranstaltung.</param>
+/// <param name="Plaetze">Mit kostenloser Anmeldung, höchstens so viele; leer = ohne.</param>
+public sealed record Teilentwurf(Teilart Art, string Titel, int Tagversatz, TimeOnly? Beginn, TimeOnly? Ende = null, string? Ort = null, int? Plaetze = null);
+
 /// <param name="Vorlage">Schlüssel der Vorlage.</param>
 /// <param name="Angaben">Rahmen; bei einer Versammlung braucht er einen Beginn.</param>
 /// <param name="Form">Form der Versammlung.</param>
@@ -33,14 +42,16 @@ public sealed record Assistentenvorschlag(IReadOnlyList<Punktvorschlag> Tagesord
 /// <param name="Tagesordnung">Gewählte Punkte in ihrer Reihenfolge.</param>
 /// <param name="Schichten">Helferschichten der Vorlage anlegen.</param>
 /// <param name="Checkliste">Aufgaben der Vorlage in die Checkliste stellen.</param>
+/// <param name="Teile">Teile einer mehrtägigen Veranstaltung (FA-1420); leer = das Programm der Vorlage.</param>
 public sealed record Assistentenauftrag(string Vorlage, Veranstaltungsentwurf Angaben, Versammlungsform Form = Versammlungsform.Praesenz, string? Onlinezugang = null, IReadOnlyList<Punktvorlage>? Tagesordnung = null,
-    bool Schichten = true, bool Checkliste = true);
+    bool Schichten = true, bool Checkliste = true, IReadOnlyList<Teilentwurf>? Teile = null);
 
 /// <summary>
 /// Veranstaltungen aus mitgelieferten Vorlagen anlegen (UC-1413, FA-1418), bei Versammlungen mit Vorschlägen für fällige Wahlen (UC-1210, FA-1208). Der
 /// Assistent ruft nur die vorhandenen Dienste auf; deren Rechte und Prüfungen gelten.
 /// </summary>
-public sealed class AssistentDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, VeranstaltungsDienst veranstaltungen, VersammlungsDienst versammlungen, SchichtDienst schichten, VorlagenDienst vorlagen)
+public sealed class AssistentDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvider zeit, VeranstaltungsDienst veranstaltungen, VersammlungsDienst versammlungen, SchichtDienst schichten, VorlagenDienst vorlagen,
+    TurnierDienst turniere, Laeufe.LaufDienst laeufe, Karten.KartenDienst karten)
 {
     public DateOnly Heute => Vereinszeit.Heute(zeit);
 
@@ -52,7 +63,7 @@ public sealed class AssistentDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var art = (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Vorlage.Art;
         return Veranstaltungsvorlagen.Mitgeliefert
             .Select(v => new Vorlagenangebot(v, veranstalten.Where(e => v.Einheiten.Contains(e.Art) && (v.Tagesordnung is null || einberufen.Contains(e.EinheitId))).OrderBy(e => e.Art).ThenBy(e => e.Name, StringComparer.CurrentCulture).ToList(),
-                v.Arten.Count == 0 || v.Arten.Contains(art)))
+                v.Arten.Count == 0 || v.Arten.Contains(art), einberufen))
             .Where(a => a.Einheiten.Count > 0).OrderBy(a => a.Passend ? 0 : 1).ToList();
     }
 
@@ -92,9 +103,16 @@ public sealed class AssistentDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                 await veranstaltungen.ProgrammpunktAnlegenAsync(id, new(p.Art, p.Titel, TimeOnly.FromDateTime(beginn.AddMinutes(p.MinutenNachBeginn)), null, null), abbruch);
             }
 
-            foreach (var s in a.Schichten ? v.Schichten : [])
+            var danach = new List<Folgeschritt>();
+            foreach (var t in a.Teile ?? [])
             {
-                var von = beginn.AddMinutes(s.MinutenNachBeginn);
+                danach.AddRange(await TeilAsync(id, a.Angaben, t, abbruch));
+            }
+
+            var letzter = a.Angaben.Tage - 1;
+            foreach (var (s, tag) in (a.Schichten ? v.Schichten : []).SelectMany(s => (s.Tage switch { Schichttage.JederTag => Enumerable.Range(0, letzter + 1), Schichttage.LetzterTag => [letzter], _ => [0] }).Select(t => (s, t))))
+            {
+                var von = beginn.AddDays(tag).AddMinutes(s.MinutenNachBeginn);
                 await schichten.AnlegenAsync(id, new(s.Titel, DateOnly.FromDateTime(von).DayNumber - a.Angaben.Datum.DayNumber, TimeOnly.FromDateTime(von), TimeOnly.FromDateTime(von.AddMinutes(s.DauerMinuten)), null, s.Bedarf, null, null, null), abbruch);
             }
 
@@ -104,6 +122,12 @@ public sealed class AssistentDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             }
 
             await transaktion.CommitAsync(abbruch);
+            if (danach.Count > 0)
+            {
+                return (id, NaechsteSchritte.Mit($"„{a.Angaben.Name.Trim()}“ ist angelegt, mit {(a.Teile!.Count == 1 ? "einem Teil" : $"{a.Teile.Count} Teilen")}. Das fehlt noch:",
+                    [.. danach, new Folgeschritt("Zur Veranstaltung", $"/veranstaltungen/{id}", true)]));
+            }
+
             return (id, v.Turnier ? NaechsteSchritte.Mit($"„{a.Angaben.Name.Trim()}“ ist angelegt. Jetzt fehlt noch das Turnier.", new Folgeschritt("Turnier einrichten", $"/turniere/neu?veranstaltung={id}", true), new Folgeschritt("Zur Veranstaltung", $"/veranstaltungen/{id}")) : schritte);
         }
         catch
@@ -112,6 +136,49 @@ public sealed class AssistentDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw;
         }
     }
+
+    /// <summary>Legt einen Teil mit dem Dienst seiner Art an. Rückgabe: was danach noch zu tun ist.</summary>
+    private async Task<IReadOnlyList<Folgeschritt>> TeilAsync(Guid id, Veranstaltungsentwurf rahmen, Teilentwurf t, CancellationToken abbruch)
+    {
+        var titel = VersammlungsDienst.Kurz(t.Titel, "Bitte jedem Teil der Veranstaltung einen Titel geben");
+        var tag = rahmen.Datum.AddDays(t.Tagversatz);
+        var ort = VersammlungsDienst.Leer(t.Ort);
+        if (t.Beginn is not { } beginn && (t.Art is Teilart.Turnier or Teilart.Versammlung || t.Plaetze is not null))
+        {
+            throw new FachlicherFehler("BEGINN_FEHLT", $"Bitte für „{titel}“ einen Beginn angeben.");
+        }
+
+        beginn = t.Beginn.GetValueOrDefault();
+        switch (t.Art)
+        {
+            case Teilart.Turnier:
+                var (turnier, _) = await turniere.AnlegenAsync(new(titel, rahmen.EinheitId, tag, beginn, ort ?? rahmen.Ort, Regelwerk.Fussball, VeranstaltungId: id), abbruch);
+                return [new($"{titel}: Modus und Mannschaften", $"/turniere/{turnier}")];
+            case Teilart.Versammlung:
+                var art = await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == rahmen.EinheitId).Select(e => e.Art).SingleAsync(abbruch);
+                var schluessel = art switch { Einheitsart.Verein => "hauptversammlung", Einheitsart.Gremium => "sitzung", _ => "abteilungsversammlung" };
+                var punkte = (await VorschlagAsync(schluessel, rahmen.EinheitId, tag, abbruch)).Tagesordnung.Where(p => p.Gewaehlt).Select(p => new Punktvorlage(p.Art, p.Titel)).ToList();
+                var versammlung = (await versammlungen.AnlegenAsync(new(rahmen.EinheitId, titel, tag, beginn, ort ?? rahmen.Ort, Versammlungsform.Praesenz, null), punkte, id, abbruch)).Id;
+                return [new($"{titel}: Tagesordnung prüfen und einladen", $"/versammlungen/{versammlung}")];
+            case Teilart.Lauf:
+                var lauf = await laeufe.EntwurfAnlegenAsync(id, titel, t.Tagversatz, ort, abbruch);
+                return [new($"{titel}: Ausschreibung und Wettbewerbe", $"/veranstaltungen/laeufe/{lauf}")];
+            default:
+                await veranstaltungen.ProgrammpunktAnlegenAsync(id, new(Programm(t.Art), titel, t.Beginn, t.Ende, ort, t.Tagversatz), abbruch);
+                if (t.Plaetze is not { } plaetze)
+                {
+                    return [];
+                }
+
+                var karte = await karten.AnmeldungAnlegenAsync(id, titel, t.Tagversatz, beginn, plaetze, ort, abbruch);
+                return [new($"{titel}: Anmeldung prüfen und öffnen", $"/veranstaltungen/karten/{karte}")];
+        }
+    }
+
+    private static Programmart Programm(Teilart art) => art switch
+    {
+        Teilart.Konzert => Programmart.Konzert, Teilart.Vorstellung => Programmart.Vorstellung, Teilart.Ehrungen => Programmart.Ehrungen, Teilart.Geselliges => Programmart.Geselliges, _ => Programmart.Sonstiges,
+    };
 
     private async Task<(Guid Id, NaechsteSchritte Schritte)> VersammlungAsync(Veranstaltungsvorlage v, Assistentenauftrag a, CancellationToken abbruch)
     {
@@ -155,7 +222,7 @@ public sealed class AssistentDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
                             join s in db.Q<Versammlung>() on p.VersammlungId equals s.Id
                             join v in db.Q<Veranstaltung>() on s.VeranstaltungId equals v.Id
                             where o.Angenommen == true && a.BeendetDurchId == null && a.Rolle != null && a.EinheitId != null && ziele.Contains(a.EinheitId!.Value)
-                            select new { o.PersonId, a.Rolle, a.EinheitId, v.Datum }).ToListAsync(abbruch);
+                            select new { o.PersonId, a.Rolle, a.EinheitId, Datum = v.ErsterTag.AddDays(s.Tagversatz) }).ToListAsync(abbruch);
         var inhaber = funktionen.Select(f => new Amtsdauer(f.Rolle, f.PersonId,
             wahlen.Where(w => w.PersonId == f.PersonId && w.Rolle == f.Rolle && w.EinheitId == f.EinheitId).Select(w => w.Datum).Append(f.GueltigVon).Max(), f.GueltigBis)).ToList();
         var ruecktritte = (await db.Q<Funktion>().Where(f => ziele.Contains(f.EinheitId) && f.ErsetztDurchId == null && f.GueltigBis != null && f.ErfasstDurch.Art == GliederungsDienst.Ruecktritt).Select(f => new { f.Rolle, f.PersonId, f.GueltigBis }).ToListAsync(abbruch))

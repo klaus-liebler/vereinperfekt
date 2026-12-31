@@ -3,9 +3,9 @@ using CorePerfect.Kalender;
 
 namespace VereinPerfekt.Domain.Termine;
 
-/// <summary>Ein Termin für die Kalenderdatei; ohne <see cref="Beginn"/> ganztägig. <see cref="Fest"/>: bestätigt oder nur vorgemerkt (Vorabanfrage).</summary>
+/// <summary>Ein Termin für die Kalenderdatei; ohne <see cref="Beginn"/> oder mit <see cref="Bis"/> (letzter Tag) ganztägig. <see cref="Fest"/>: bestätigt oder nur vorgemerkt (Vorabanfrage).</summary>
 public sealed record Kalendereintrag(Guid Id, string Titel, DateOnly Datum, TimeOnly? Beginn, string? Ort, string? Beschreibung,
-    TimeOnly? Ende = null, bool? Fest = null);
+    TimeOnly? Ende = null, bool? Fest = null, DateOnly? Bis = null);
 
 /// <summary>Kalenderdatei (iCalendar, RFC 5545) für das Abo in der Kalender-App.</summary>
 public static class Kalenderdatei
@@ -23,9 +23,12 @@ public static class Kalenderdatei
     private static Kalendertermin Termin(Kalendereintrag e)
     {
         var kennung = $"{e.Id:N}@vereinperfekt";
-        if (e.Beginn is not { } b)
+        if (e.Beginn is not { } b || e.Bis > e.Datum)
         {
-            return Kalendertermin.Ganztaegig(kennung, e.Titel, e.Datum, e.Datum) with { Fest = e.Fest, Ort = e.Ort, Beschreibung = e.Beschreibung };
+            return Kalendertermin.Ganztaegig(kennung, e.Titel, e.Datum, e.Bis ?? e.Datum) with
+            {
+                Fest = e.Fest, Ort = e.Ort, Beschreibung = e.Bis > e.Datum && e.Beginn is { } erster ? $"Beginn am ersten Tag: {erster:HH:mm} Uhr\n{e.Beschreibung}".TrimEnd('\n') : e.Beschreibung,
+            };
         }
 
         var beginn = Vereinszeit.Zeitpunkt(e.Datum.ToDateTime(b));

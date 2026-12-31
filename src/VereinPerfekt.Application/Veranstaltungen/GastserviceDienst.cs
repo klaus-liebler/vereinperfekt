@@ -20,8 +20,12 @@ public sealed record Stellenzeile(Guid Id, Stellenentwurf Angaben, IReadOnlyList
 public sealed record Servicepunkt(string Frage, string Ruf, string Ziel);
 
 /// <summary>Öffentliche Serviceseite einer Veranstaltung.</summary>
-public sealed record Serviceseite(Guid VeranstaltungId, string Name, DateOnly Datum, string Ort, string? Barrierefreiheit, IReadOnlyList<Servicepunkt> Punkte, IReadOnlyList<Stellenzeile> Stellen)
+/// <param name="Programm">Nur bei mehreren Tagen; Versammlungen sind nicht öffentlich und fehlen.</param>
+public sealed record Serviceseite(Guid VeranstaltungId, string Name, DateOnly Datum, string Ort, string? Barrierefreiheit, IReadOnlyList<Servicepunkt> Punkte, IReadOnlyList<Stellenzeile> Stellen,
+    DateOnly Bis, IReadOnlyList<Programmteil> Programm)
 {
+    public bool Mehrtaegig => Bis > Datum;
+
     public IEnumerable<Stellenzeile> Nach(Servicestellenart art) => Stellen.Where(s => s.Angaben.Art == art);
 }
 
@@ -67,9 +71,19 @@ public sealed class GastserviceDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     public async Task<Serviceseite?> SeiteAsync(string code, CancellationToken abbruch = default)
     {
         var ab = Vereinszeit.Heute(zeit).AddDays(-1);
-        var v = (await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.OrganisationId == null && v.BeendetDurchId == null && v.Datum >= ab).ToListAsync(abbruch))
+        var v = (await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.OrganisationId == null && v.BeendetDurchId == null && v.LetzterTag >= ab).ToListAsync(abbruch))
             .FirstOrDefault(v => LiveVerteiler.Code(v.Id) == code);
-        return v is null ? null : new(v.Id, v.Name, v.Datum, v.Ort, v.Barrierefreiheit, await PunkteAsync(db, v.Id, abbruch), await StellenLesenAsync(v.Id, abbruch));
+        return v is null ? null : new(v.Id, v.Name, v.ErsterTag, v.Ort, v.Barrierefreiheit, await PunkteAsync(db, v.Id, abbruch), await StellenLesenAsync(v.Id, abbruch), v.LetzterTag,
+            v.Mehrtaegig ? Oeffentlich(await veranstaltungen.ProgrammAsync(v, abbruch)) : []);
+    }
+
+    /// <summary>Ohne Versammlungen. Karten oder Anmeldung zu einem Programmpunkt mit gleichem Titel und Beginn sind dessen Verweis, keine zweite Zeile.</summary>
+    private static List<Programmteil> Oeffentlich(IReadOnlyList<Programmteil> programm)
+    {
+        var karten = programm.Where(p => p.Art == Programmarten.Kartenverkauf).ToLookup(p => (p.Tag, p.Beginn, p.Titel));
+        var punkte = programm.Where(p => p.Eigen is not null).Select(p => (p.Tag, p.Beginn, p.Titel)).ToHashSet();
+        return [.. programm.Where(p => p.Art != Programmarten.Versammlung && !(p.Art == Programmarten.Kartenverkauf && punkte.Contains((p.Tag, p.Beginn, p.Titel))))
+            .Select(p => p.Eigen is not null && karten[(p.Tag, p.Beginn, p.Titel)].FirstOrDefault() is { } k ? p with { Link = k.Link } : p)];
     }
 
     /// <summary>Für die Pflege auf der Seite der Veranstaltung; null, wenn man nicht leitet oder ein anderer Verein ausrichtet.</summary>

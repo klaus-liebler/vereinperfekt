@@ -21,7 +21,7 @@
                 <label>Beschreibung (Farbe, Marke, Größe, Aufdruck) <input @bind="neu.Beschreibung" maxlength="300" /></label>
                 <label>Fundort <input @bind="neu.Fundort" maxlength="120" placeholder="z. B. Halle 2, Umkleide Gäste" /></label>
                 <label>Gefunden am <input type="datetime-local" @bind="neu.GefundenAm" /></label>
-                <label>Bei einer Veranstaltung? <select @bind="neu.VeranstaltungId"><option value="">nein</option>@foreach (var t in veranstaltungen) { <option value="@t.Id">@t.Name (@t.Datum.ToString("dd.MM."))</option> }</select></label>
+                <label>Bei einer Veranstaltung? <select @bind="neu.VeranstaltungId"><option value="">nein</option>@foreach (var t in veranstaltungen) { <option value="@t.Id">@t.Name (@VereinPerfekt.Domain.Veranstaltungen.Veranstaltungstage.Text(t.Datum, t.Bis))</option> }</select></label>
                 @if (neu.VeranstaltungId is not null && !Fundregeln.Wertsache(neu.Kategorie)) { <p class="fussnote">Die Beschreibung kann auf dem Monitor der Veranstaltung erscheinen: bitte keine Namen (z. B. vom Namensschild) eintragen.</p> }
                 <label>Liegt jetzt (Aufbewahrungsort) <input @bind="neu.Aufbewahrungsort" maxlength="120" placeholder="z. B. Fundkiste im Geräteraum" /></label>
                 <label>Bei einer Gruppe liegen geblieben? <select @bind="neu.EinheitId"><option value="">nein oder unbekannt</option>@foreach (var g in gruppen) { <option value="@g.Id">@g.Name</option> }</select></label>

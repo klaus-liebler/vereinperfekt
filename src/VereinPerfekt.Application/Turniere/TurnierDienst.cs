@@ -99,7 +99,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     public async Task<IReadOnlyList<TurnierZeile>> ListeAsync(CancellationToken abbruch = default)
     {
         var turniere = await (from t in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id
-                              orderby v.Datum descending select t.Id).ToListAsync(abbruch);
+                              orderby v.ErsterTag.AddDays(t.Tagversatz) descending select t.Id).ToListAsync(abbruch);
         var zeilen = new List<TurnierZeile>(turniere.Count);
         foreach (var id in turniere)
         {
@@ -250,7 +250,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                 .ToList();
         }
 
-        return new Turnieransicht(t.Id, v.Id, Turniername(v, t), v.Ort, v.Datum, t.Beginn, ausrichter, t.Regelwerk, t.Felder, t.Gruppen, phase,
+        return new Turnieransicht(t.Id, v.Id, Turniername(v, t), v.OrtVon(t), v.Tag(t), t.Beginn, ausrichter, t.Regelwerk, t.Felder, t.Gruppen, phase,
             mannschaften.Select(m => new MannschaftAnsicht(m.Id, namen[m.Id], Sichtbar(m) ? vereine[m.Id] : string.Empty, m.Setzplatz,
                 gruppeVon.GetValueOrDefault(m.Id), intern ? m.Bemerkung : null) { NameOeffentlich = freigegeben.Contains(m.Id), Zeichen = Sichtbar(m) ? zeichen.GetValueOrDefault(m.Id) : null }).ToList(),
             los?.Startwert, los?.Verfahren, los?.Vorgang.Zeitpunkt, tabellen, spielansichten.Where(s => !entfallen.Contains(s.Id)).ToList(), vorschau, regeln.Reihenfolge,
@@ -296,7 +296,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
                 ?? throw new FachlicherFehler("UNBEKANNT", "Diese Meldung gibt es nicht.");
         (await DarfLeitenAsync(m.TurnierId, abbruch)).Sicherstellen();
         var (t, v) = await LadenAsync(m.TurnierId, abbruch: abbruch);
-        Namensfreigeben(db, t, v.Datum.Year, m.Id, einwilligung,
+        Namensfreigeben(db, t, v.Tag(t).Year, m.Id, einwilligung,
             db.NeuerVorgang(einwilligung is null ? "Namensfreigabe widerrufen" : "Namensfreigabe erteilt", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(m.TurnierId);
@@ -318,7 +318,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     // ---------- Anlegen und melden ----------
 
     /// <summary>
-    /// Legt ein Turnier an (UC-801), mit eigener Veranstaltung oder in einer bestehenden; dann gelten deren Tag, Ort und Einheit. Folgeschritt:
+    /// Legt ein Turnier an (UC-801), mit eigener Veranstaltung oder in einer bestehenden; dann gilt deren Einheit, bei nur einem Tag auch dieser. Folgeschritt:
     /// Mannschaften melden.
     /// </summary>
     public async Task<Ergebnis<Guid>> AnlegenAsync(TurnierEntwurf entwurf, CancellationToken abbruch = default)
@@ -327,7 +327,8 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var veranstaltung = entwurf.VeranstaltungId is { } rahmen
             ? await db.Q<Veranstaltung>().FirstOrDefaultAsync(v => v.Id == rahmen && v.OrganisationId == null && v.BeendetDurchId == null, abbruch) ?? throw new FachlicherFehler("UNBEKANNT", "Diese Veranstaltung gibt es nicht oder sie ist abgesagt.")
             : null;
-        entwurf = veranstaltung is null ? entwurf : entwurf with { EinheitId = veranstaltung.EinheitId, Datum = veranstaltung.Datum, Ort = veranstaltung.Ort };
+        entwurf = veranstaltung is null ? entwurf : entwurf with { EinheitId = veranstaltung.EinheitId, Datum = veranstaltung.Mehrtaegig ? entwurf.Datum : veranstaltung.ErsterTag };
+        var (versatz, ort) = veranstaltung is null ? (0, null) : Veranstaltungen.VeranstaltungsDienst.TagUndOrt(veranstaltung, entwurf.Datum.DayNumber - veranstaltung.ErsterTag.DayNumber, entwurf.Ort);
         (await DarfEinheitLeitenAsync(entwurf.EinheitId, abbruch)).Sicherstellen();
         if (string.IsNullOrWhiteSpace(entwurf.Name))
         {
@@ -347,14 +348,14 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var vorgang = db.NeuerVorgang("Turnier angelegt", ausfuehrung, zeit);
         if (veranstaltung is null)
         {
-            veranstaltung = new Veranstaltung { EinheitId = entwurf.EinheitId, Name = entwurf.Name.Trim(), Ort = entwurf.Ort.Trim(), Datum = entwurf.Datum, Beginn = entwurf.Beginn };
+            veranstaltung = new Veranstaltung { EinheitId = entwurf.EinheitId, Name = entwurf.Name.Trim(), Ort = entwurf.Ort.Trim(), ErsterTag = entwurf.Datum, Beginn = entwurf.Beginn };
             veranstaltung.AngelegtVon(vorgang);
             db.Add(veranstaltung);
         }
 
         var turnier = new Turnier
         {
-            VeranstaltungId = veranstaltung.Id, Beginn = entwurf.Beginn, Bezeichnung = veranstaltung.Name == entwurf.Name.Trim() ? null : entwurf.Name.Trim(),
+            VeranstaltungId = veranstaltung.Id, Tagversatz = versatz, Ort = ort, Beginn = entwurf.Beginn, Bezeichnung = veranstaltung.Name == entwurf.Name.Trim() ? null : entwurf.Name.Trim(),
             Regelwerk = entwurf.Regelwerk, Einzelturnier = entwurf.Einzelturnier, Felder = entwurf.Felder, SpieldauerMinuten = entwurf.SpieldauerMinuten,
             WechselzeitMinuten = entwurf.WechselzeitMinuten, Gruppen = entwurf.Gruppen, SpielUmPlatzDrei = entwurf.SpielUmPlatzDrei,
             Meldeschluss = entwurf.Meldeschluss,
@@ -397,8 +398,8 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
     public async Task<Turnierplan> PlanAsync(Guid turnierId, CancellationToken abbruch = default)
     {
         (await DarfLeitenAsync(turnierId, abbruch)).Sicherstellen();
-        var (t, _) = await LadenAsync(turnierId, abbruch: abbruch);
-        return new(t.Regelwerk, t.Einzelturnier, t.Gruppen, t.SpielUmPlatzDrei, t.Felder, t.Beginn, t.SpieldauerMinuten, t.WechselzeitMinuten);
+        var (t, v) = await LadenAsync(turnierId, abbruch: abbruch);
+        return new(t.Regelwerk, t.Einzelturnier, t.Gruppen, t.SpielUmPlatzDrei, t.Felder, t.Beginn, t.SpieldauerMinuten, t.WechselzeitMinuten, t.Tagversatz, t.Ort) { Rahmen = Veranstaltungen.Tagesrahmen.Aus(v) };
     }
 
     public async Task<NaechsteSchritte> PlanAendernAsync(Guid turnierId, Turnierplan plan, CancellationToken abbruch = default)
@@ -418,8 +419,9 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var (t, v) = await LadenAsync(turnierId, verfolgen: true, abbruch: abbruch);
         var spiele = await db.Q<Spiel>().Where(s => s.TurnierId == turnierId).ToListAsync(abbruch);
         var modusNeu = (plan.Regelwerk, plan.Einzelturnier, plan.Gruppen, plan.SpielUmPlatzDrei) != (t.Regelwerk, t.Einzelturnier, t.Gruppen, t.SpielUmPlatzDrei);
-        var zeitNeu = (plan.Felder, plan.Beginn, plan.SpieldauerMinuten, plan.WechselzeitMinuten) != (t.Felder, t.Beginn, t.SpieldauerMinuten, t.WechselzeitMinuten);
-        if (!modusNeu && !zeitNeu)
+        var (versatz, ort) = Veranstaltungen.VeranstaltungsDienst.TagUndOrt(v, plan.Tagversatz, plan.Ort);
+        var zeitNeu = (plan.Felder, plan.Beginn, plan.SpieldauerMinuten, plan.WechselzeitMinuten, versatz) != (t.Felder, t.Beginn, t.SpieldauerMinuten, t.WechselzeitMinuten, t.Tagversatz);
+        if (!modusNeu && !zeitNeu && ort == t.Ort)
         {
             return NaechsteSchritte.Mit("Es hat sich nichts geändert.");
         }
@@ -438,6 +440,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
 
         (t.Regelwerk, t.Einzelturnier, t.Gruppen, t.SpielUmPlatzDrei) = (plan.Regelwerk, plan.Einzelturnier, plan.Gruppen, plan.SpielUmPlatzDrei);
         (t.Felder, t.Beginn, t.SpieldauerMinuten, t.WechselzeitMinuten) = (plan.Felder, plan.Beginn, plan.SpieldauerMinuten, plan.WechselzeitMinuten);
+        (t.Tagversatz, t.Ort) = (versatz, ort);
         var vorgang = db.NeuerVorgang("Turnierplan geändert", ausfuehrung, zeit);
         t.GeaendertVon(vorgang);
         if (spiele.Count > 0)
@@ -446,7 +449,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
             var gruppen = (await db.Q<Gruppeneinteilung>().Where(g => g.LosprotokollId == los).ToListAsync(abbruch))
                 .GroupBy(g => g.Gruppe).OrderBy(g => g.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<Guid>)[.. g.OrderBy(x => spiele.Min(s => s.HeimMannschaftId == x.TurniermannschaftId || s.GastMannschaftId == x.TurniermannschaftId ? s.Nummer : int.MaxValue)).Select(x => x.TurniermannschaftId)]);
-            var neu = Turnierplanung.Gruppenspiele(gruppen, t.Felder, Anpfiff(v.Datum, t), Takt(t));
+            var neu = Turnierplanung.Gruppenspiele(gruppen, t.Felder, Anpfiff(v.Tag(t), t), Takt(t));
             // Die Spielnummern bleiben: Monitore, Aushänge und Feldgeräte kennen die Spiele schon darunter
             foreach (var s in spiele)
             {
@@ -502,10 +505,10 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         db.Add(mannschaft);
         if (nameOeffentlich is not null)
         {
-            Namensfreigeben(db, t, v.Datum.Year, mannschaft.Id, nameOeffentlich, vorgang);
+            Namensfreigeben(db, t, v.Tag(t).Year, mannschaft.Id, nameOeffentlich, vorgang);
         }
 
-        var startgeld = await Turnierstartgeld.FordernAsync(db, vorgang, t, v.Datum, Heute, [mannschaft], abbruch);
+        var startgeld = await Turnierstartgeld.FordernAsync(db, vorgang, t, v.Tag(t), Heute, [mannschaft], abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         ereignisse.Melden(turnierId);
@@ -559,7 +562,7 @@ public sealed class TurnierDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePr
         var mannschaften = await db.Q<Turniermannschaft>().Where(m => m.TurnierId == turnierId && m.BeendetDurchId == null).OrderBy(m => m.Setzplatz).ToListAsync(abbruch);
         var vereine = await VereineAsync(mannschaften, abbruch);
         var wert = startwert ?? System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, 1_000_000);
-        var (los, einteilung, spiele) = LosUndSpielplan(t, v.Datum, mannschaften, vereine, wert, db.NeuerVorgang("Gruppen ausgelost", ausfuehrung, zeit));
+        var (los, einteilung, spiele) = LosUndSpielplan(t, v.Tag(t), mannschaften, vereine, wert, db.NeuerVorgang("Gruppen ausgelost", ausfuehrung, zeit));
         db.Add(los);
         db.AddRange(einteilung);
         db.AddRange(spiele);

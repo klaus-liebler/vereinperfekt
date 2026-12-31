@@ -521,9 +521,9 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
     {
         var einladungen = await db.Q<Einladung>().AsNoTracking().Where(e => e.VeranstaltungId == null
             && (db.Q<Gruppentermin>().Any(g => g.Id == e.GruppenterminId && (g.NeuesDatum ?? g.Datum) >= Heute)
-                || db.Q<Programmpunkt>().Any(p => p.Id == e.ProgrammpunktId && db.Q<Veranstaltung>().Any(v => v.Id == p.VeranstaltungId && v.Datum >= Heute))
-                || db.Q<Auswaertsteilnahme>().Any(a => a.Id == e.AuswaertsteilnahmeId && db.Q<Veranstaltung>().Any(v => v.Id == a.VeranstaltungId && v.Datum >= Heute))
-                || db.Q<Turniermannschaft>().Any(m => m.Id == e.TurniermannschaftId && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && db.Q<Veranstaltung>().Any(v => v.Id == t.VeranstaltungId && v.Datum >= Heute)))
+                || db.Q<Programmpunkt>().Any(p => p.Id == e.ProgrammpunktId && db.Q<Veranstaltung>().Any(v => v.Id == p.VeranstaltungId && v.ErsterTag.AddDays(p.Tagversatz) >= Heute))
+                || db.Q<Auswaertsteilnahme>().Any(a => a.Id == e.AuswaertsteilnahmeId && db.Q<Veranstaltung>().Any(v => v.Id == a.VeranstaltungId && v.LetzterTag >= Heute))
+                || db.Q<Turniermannschaft>().Any(m => m.Id == e.TurniermannschaftId && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && db.Q<Veranstaltung>().Any(v => v.Id == t.VeranstaltungId && v.ErsterTag.AddDays(t.Tagversatz) >= Heute)))
                 || db.Q<Fremdspiel>().Any(s => s.Id == e.FremdspielId && s.Tag >= Heute))).ToListAsync(abbruch);
         var ziele = (await Einladungsziele.FuerAsync(db, Heute, einladungen, abbruch)).Values.Where(z => Einladbar(z).Erlaubt).DistinctBy(z => (z.Schluesseltext, z.EinheitId)).ToList();
         var ergebnis = new List<(Einladungsziel, Zusagestaende)>();
@@ -649,7 +649,7 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
 
         return (await (from p in db.Q<Programmpunkt>()
                        join v in db.Q<Veranstaltung>() on p.VeranstaltungId equals v.Id
-                       where Einladungsziele.Auffuehrungsarten.Contains(p.Art) && p.BeendetDurchId == null && v.BeendetDurchId == null && v.Datum >= Heute && v.Datum <= bis
+                       where Einladungsziele.Auffuehrungsarten.Contains(p.Art) && p.BeendetDurchId == null && v.BeendetDurchId == null && v.ErsterTag.AddDays(p.Tagversatz) >= Heute && v.ErsterTag.AddDays(p.Tagversatz) <= bis
                              && (ueber.Contains(v.EinheitId) || db.Q<Programmfolge>().Any(f => f.ProgrammpunktId == p.Id && f.EinheitId == einheitId && f.BeendetDurchId == null)
                                  || db.Q<Einladung>().Any(e => e.ProgrammpunktId == p.Id && e.EinheitId == einheitId))
                        select p.Id).ToListAsync(abbruch)).ConvertAll(p => (p, einheitId));
@@ -658,9 +658,9 @@ public sealed partial class ZusagenDienst(Datenbank db, IAusfuehrung ausfuehrung
     /// <summary>Auswärtsturniere, eigene Mannschaften in eigenen Turnieren und eigene Ligaspiele der Gruppe.</summary>
     private async Task<List<Guid>> SpieleAsync(Guid einheitId, DateOnly bis, CancellationToken abbruch)
     {
-        var veranstaltungen = db.Q<Veranstaltung>().Where(v => v.BeendetDurchId == null && v.Datum >= Heute && v.Datum <= bis);
-        var auswaerts = await db.Q<Auswaertsteilnahme>().Where(a => veranstaltungen.Any(v => v.Id == a.VeranstaltungId && v.EinheitId == einheitId)).Select(a => a.Id).ToListAsync(abbruch);
-        var eigene = await db.Q<Turniermannschaft>().Where(m => m.EinheitId == einheitId && m.BeendetDurchId == null && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && !t.Einzelturnier && veranstaltungen.Any(v => v.Id == t.VeranstaltungId))).Select(m => m.Id).ToListAsync(abbruch);
+        var veranstaltungen = db.Q<Veranstaltung>().Where(v => v.BeendetDurchId == null);
+        var auswaerts = await db.Q<Auswaertsteilnahme>().Where(a => veranstaltungen.Any(v => v.Id == a.VeranstaltungId && v.EinheitId == einheitId && v.LetzterTag >= Heute && v.ErsterTag <= bis)).Select(a => a.Id).ToListAsync(abbruch);
+        var eigene = await db.Q<Turniermannschaft>().Where(m => m.EinheitId == einheitId && m.BeendetDurchId == null && db.Q<Turnier>().Any(t => t.Id == m.TurnierId && !t.Einzelturnier && veranstaltungen.Any(v => v.Id == t.VeranstaltungId && v.ErsterTag.AddDays(t.Tagversatz) >= Heute && v.ErsterTag.AddDays(t.Tagversatz) <= bis))).Select(m => m.Id).ToListAsync(abbruch);
         var liga = (await Fremdergebnisse.FremdergebnisDienst.LigaspieleAsync(db, [einheitId], Heute, bis, abbruch)).Select(x => x.Spiel.Id);
         return [.. auswaerts, .. eigene, .. liga];
     }

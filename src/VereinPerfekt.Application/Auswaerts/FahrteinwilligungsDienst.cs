@@ -130,12 +130,12 @@ public sealed class FahrteinwilligungsDienst(Datenbank db, IAusfuehrung ausfuehr
                              join g in db.Q<Mitfahrgesuch>() on m.MitfahrgesuchId equals g.Id
                              join a in db.Q<Fahrangebot>() on m.FahrangebotId equals a.Id
                              join v in db.Q<Veranstaltung>() on g.VeranstaltungId equals v.Id
-                             where g.MitfahrendePersonId == kindId && m.BeendetDurchId == null && v.Datum >= Heute && !eltern.Contains(a.FahrendePersonId)
-                             select new { Mitfahrt = m, a.FahrendePersonId, v.Name, v.Datum }).ToListAsync(abbruch);
+                             where g.MitfahrendePersonId == kindId && m.BeendetDurchId == null && v.LetzterTag >= Heute && !eltern.Contains(a.FahrendePersonId)
+                             select new { Mitfahrt = m, a.FahrendePersonId, v.Name, v.ErsterTag }).ToListAsync(abbruch);
         foreach (var f in fahrten)
         {
             f.Mitfahrt.BeendetVon(vorgang);
-            await Familienpost.AnAsync(db, post, vorgang, Heute, [f.FahrendePersonId], "auswaerts", "Mitfahrt gelöst", $"zu „{f.Name}“ am {f.Datum:dd.MM.yyyy} fährt ein Kind nicht mehr bei Ihnen mit. Wer noch mitfährt, steht in VereinPerfekt unter „Auswärts“.", "Mitfahrt", abbruch);
+            await Familienpost.AnAsync(db, post, vorgang, Heute, [f.FahrendePersonId], "auswaerts", "Mitfahrt gelöst", $"zu „{f.Name}“ am {f.ErsterTag:dd.MM.yyyy} fährt ein Kind nicht mehr bei Ihnen mit. Wer noch mitfährt, steht in VereinPerfekt unter „Auswärts“.", "Mitfahrt", abbruch);
         }
 
         return fahrten.Count;

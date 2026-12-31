@@ -49,7 +49,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var schon = einladungen.Select(e => e.EinheitId).ToHashSet();
         return new(letzte?.Text, einladungen.Count == 0 ? null : einladungen.Max(e => e.AntwortBis), AntwortenDarf(v),
             zeilen.Where(z => vertreten.Contains(z.PersonId)).ToList(), leiten ? zeilen : null,
-            leiten && !v.Beendet && v.Datum >= Heute ? (await EinheitenUnterAsync(db, Heute, v.EinheitId, abbruch)).Where(e => !schon.Contains(e.EinheitId)).ToList() : []);
+            leiten && !v.Beendet && v.LetzterTag >= Heute ? (await EinheitenUnterAsync(db, Heute, v.EinheitId, abbruch)).Where(e => !schon.Contains(e.EinheitId)).ToList() : []);
     }
 
     /// <summary>Lädt die Mitglieder einer Einheit ein; für Kinder bekommen die Eltern die Mail.</summary>
@@ -61,9 +61,9 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             throw new FachlicherFehler("TEXT_FEHLT", "Bitte ein paar Worte zur Einladung schreiben (höchstens 2.000 Zeichen).");
         }
 
-        if (antwortBis < Heute || antwortBis > v.Datum)
+        if (antwortBis < Heute || antwortBis > v.ErsterTag)
         {
-            throw new FachlicherFehler("ANTWORTFRIST", "Um Antwort bitten können Sie ab heute bis zum Tag der Veranstaltung.");
+            throw new FachlicherFehler("ANTWORTFRIST", "Um Antwort bitten können Sie ab heute bis zum Beginn der Veranstaltung.");
         }
 
         if ((await EinheitenUnterAsync(db, Heute, v.EinheitId, abbruch)).All(e => e.EinheitId != einheitId))
@@ -92,7 +92,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         e.Durch(vorgang);
         db.Add(e);
         var anzahl = await SchichtDienst.BenachrichtigenAsync(db, postausgang, vorgang, Heute, neu, v.Id, $"Einladung: {v.Name}",
-            $"{e.Text}\n\nWann: {v.Datum:dd.MM.yyyy}{(v.Beginn is { } um ? $", {um:HH:mm} Uhr" : "")}\nWo: {v.Ort}{(v.Barrierefreiheit is { } b ? $"\nBarrierefreiheit: {b}" : "")}\n\n" +
+            $"{e.Text}\n\nWann: {v.Zeitraum()}{(v.Beginn is { } um ? $", {um:HH:mm} Uhr" : "")}\nWo: {v.Ort}{(v.Barrierefreiheit is { } b ? $"\nBarrierefreiheit: {b}" : "")}\n\n" +
             $"Bitte sagen Sie bis zum {antwortBis:dd.MM.yyyy} in VereinPerfekt unter „Veranstaltungen“ zu oder ab, für jedes eingeladene Familienmitglied. " +
             "Eine Begleitperson ist willkommen, tragen Sie sie einfach mit ein.", abbruch, "Einladung");
         await db.SaveChangesAsync(abbruch);
@@ -131,7 +131,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         db.Add(r);
         if (bisher?.Antwort != antwort)
         {
-            await Personen.Selbstantworten.WechselMeldenAsync(db, postausgang, zeit, bisher, personId, ich, antwort, $"{v.Name}, {v.Datum:dd.MM.yyyy}", $"veranstaltungen/{veranstaltungId}", abbruch);
+            await Personen.Selbstantworten.WechselMeldenAsync(db, postausgang, zeit, bisher, personId, ich, antwort, $"{v.Name}, {v.Zeitraum()}", $"veranstaltungen/{veranstaltungId}", abbruch);
         }
 
         await db.SaveChangesAsync(abbruch);
@@ -162,7 +162,7 @@ public sealed class EinladungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
     /// <summary>Die Frist ist eine Bitte: Wer später antwortet, hilft der Planung immer noch.</summary>
     private Freigabe AntwortenDarf(Veranstaltung v) => v.Beendet ? Freigabe.Nein("ABGESAGT", "Diese Veranstaltung ist abgesagt.")
-        : v.Datum < Heute ? Freigabe.Nein("VORBEI", "Die Veranstaltung ist vorbei.") : Freigabe.Ja;
+        : v.LetzterTag < Heute ? Freigabe.Nein("VORBEI", "Die Veranstaltung ist vorbei.") : Freigabe.Ja;
 
     private Guid Angemeldet() => ausfuehrung.PersonId ?? throw new FachlicherFehler("NICHT_ANGEMELDET", "Bitte zuerst anmelden.");
 }

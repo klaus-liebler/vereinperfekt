@@ -143,7 +143,7 @@ public class PostausgangUndProfilTests(Testdatenbank t) : IClassFixture<Testdate
             .Select(f => (f.Art, f.Tage)).ShouldBe([(Aufbewahrungsart.Kaderdaten, 10), (Aufbewahrungsart.Fundsachen, 5)], ignoreOrder: true);   // Wertsachen gleich der Vorgabe: folgt ihr
 
         var v = Vorgang.Neu("Testdaten", zeit.GetUtcNow().AddDays(-20), Kanal.Startdaten);
-        var veranstaltung = new Domain.Veranstaltungen.Veranstaltung { EinheitId = gespeichert.EinheitId, Name = "Fristtest", Ort = "Halle", Datum = tag.AddDays(-11) };
+        var veranstaltung = new Domain.Veranstaltungen.Veranstaltung { EinheitId = gespeichert.EinheitId, Name = "Fristtest", Ort = "Halle", ErsterTag = tag.AddDays(-11) };
         var turnier = new Domain.Turniere.Turnier { VeranstaltungId = veranstaltung.Id, Beginn = new(10, 0) };
         var mannschaft = new Domain.Turniere.Turniermannschaft { TurnierId = turnier.Id, Name = "Fristtest E1", Setzplatz = 1 };
         var kader = new Domain.Turniere.Kadereintrag { TurniermannschaftId = mannschaft.Id, Name = "Ada" };

@@ -38,7 +38,7 @@
             </form>
         </Dialogfenster>
     }
-    <Dialogfenster Knopf="Schicht ergänzen" Neu><Schichtformular Angaben="neu" Knopf="In den Schichtplan" Speichern="e => Aktion(() => Dienst.AnlegenAsync(Id, e))" /></Dialogfenster>
+    <Dialogfenster Knopf="Schicht ergänzen" Neu><Schichtformular Rahmen="Rahmen" Angaben="neu" Knopf="In den Schichtplan" Speichern="e => Aktion(() => Dienst.AnlegenAsync(Id, e))" /></Dialogfenster>
 }
 </Aktionen>
 <ChildContent>
@@ -104,7 +104,7 @@
                                 <button type="submit" class="leise">Eintragen</button>
                             </form>
                         }
-                        <Schichtformular Angaben="s.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.AendernAsync(s.Id, e))" />
+                        <Schichtformular Rahmen="Rahmen" Angaben="s.Angaben" Knopf="Speichern" Speichern="e => Aktion(() => Dienst.AendernAsync(s.Id, e))" />
                         <button type="button" class="leise" @onclick="() => Aktion(() => Dienst.StreichenAsync(s.Id))">Schicht streichen</button>
                     </Dialogfenster>
                 }
@@ -130,6 +130,8 @@
     [Parameter, EditorRequired] public Guid Id { get; set; }
 
     [Parameter, EditorRequired] public Schichtplan Plan { get; set; } = null!;
+
+    [Parameter, EditorRequired] public Tagesrahmen Rahmen { get; set; } = null!;
 
     [Parameter] public IReadOnlyList<Personenwahl> Personen { get; set; } = [];
 

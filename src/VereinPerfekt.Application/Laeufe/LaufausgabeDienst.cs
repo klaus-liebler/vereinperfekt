@@ -40,7 +40,7 @@ public sealed class LaufausgabeDienst(Datenbank db, TimeProvider zeit)
                        join v in db.Q<Veranstaltung>() on l.VeranstaltungId equals v.Id
                        where x.CodeHash == hash && x.Art == Zugangslinkart.Startunterlagen && x.BeendetDurchId == null && l.BeendetDurchId == null
                        select new { x.Id, Lauf = l, Veranstaltung = v }).AsNoTracking().FirstOrDefaultAsync(abbruch);
-        return z is null || z.Veranstaltung.Datum < Vereinszeit.Heute(zeit) ? null : (z.Id, z.Lauf, z.Veranstaltung);
+        return z is null || z.Veranstaltung.Tag(z.Lauf) < Vereinszeit.Heute(zeit) ? null : (z.Id, z.Lauf, z.Veranstaltung);
     }
 
     private static FachlicherFehler Ungueltig() => new("LINK_UNGUELTIG", "Dieser Link gilt nicht (mehr). Bitte die Veranstaltungsleitung nach dem neuen fragen.");

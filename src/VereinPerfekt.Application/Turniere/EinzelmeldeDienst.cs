@@ -106,11 +106,11 @@ public sealed class EinzelmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
                             select new { m, t, v }).ToListAsync(abbruch);
         var freigaben = await TurnierDienst.NamensfreigabenAsync(db, zeilen.Select(z => z.m.Id).ToList(), abbruch);
         var volljaehrig = await Familienrechte.VolljaehrigeAsync(db, Heute, personen, abbruch);
-        return zeilen.OrderByDescending(z => z.v.Datum).ThenBy(z => z.m.Name, StringComparer.CurrentCulture).Select(z =>
+        return zeilen.OrderByDescending(z => z.v.Tag(z.t)).ThenBy(z => z.m.Name, StringComparer.CurrentCulture).Select(z =>
         {
             var person = z.m.PersonId!.Value;
             var selbst = person == ich;
-            return new Einzelmeldung(z.m.Id, z.m.Name, selbst, TurnierDienst.Turniername(z.v, z.t), z.v.Datum, z.v.Ort, z.m.Setzplatz, freigaben.GetValueOrDefault(z.m.Id), Darf(selbst, volljaehrig.Contains(person)),
+            return new Einzelmeldung(z.m.Id, z.m.Name, selbst, TurnierDienst.Turniername(z.v, z.t), z.v.Tag(z.t), z.v.OrtVon(z.t), z.m.Setzplatz, freigaben.GetValueOrDefault(z.m.Id), Darf(selbst, volljaehrig.Contains(person)),
                 selbst ? Einwilligende.Selbst : Einwilligende.Vertretung);
         }).ToList();
     }
@@ -132,7 +132,7 @@ public sealed class EinzelmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         db.NeuBeginnen();
         var m = await db.Q<Turniermannschaft>().AsNoTracking().SingleAsync(x => x.Id == mannschaftId, abbruch);
         var (t, v) = await turniere.LadenAsync(m.TurnierId, abbruch: abbruch);
-        TurnierDienst.Namensfreigeben(db, t, v.Datum.Year, m.Id, oeffentlich ? meine.Ich : null, db.NeuerVorgang(oeffentlich ? "Namensfreigabe erteilt" : "Namensfreigabe widerrufen", ausfuehrung, zeit));
+        TurnierDienst.Namensfreigeben(db, t, v.Tag(t).Year, m.Id, oeffentlich ? meine.Ich : null, db.NeuerVorgang(oeffentlich ? "Namensfreigabe erteilt" : "Namensfreigabe widerrufen", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(t.Id);
         return NaechsteSchritte.Mit(TurnierDienst.Freigabetext(m, oeffentlich ? meine.Ich : null));
@@ -169,7 +169,7 @@ public sealed class EinzelmeldeDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     {
         var turnier = TurnierDienst.Turniername(v, t);
         return await Familienpost.AnAsync(db, post, vorgang, Heute, [m.PersonId!.Value], Seite, $"Gemeldet: {turnier}",
-            $"{m.Name} ist zum Turnier „{turnier}“ am {v.Datum:dd.MM.yyyy} ({v.Ort}) gemeldet, mit der Startnummer {m.Setzplatz}.\n\nÖffentlich steht bisher nur die Startnummer. Ob auch der Name zu sehen sein darf, entscheiden Sie in VereinPerfekt "
+            $"{m.Name} ist zum Turnier „{turnier}“ am {v.Tag(t):dd.MM.yyyy} ({v.OrtVon(t)}) gemeldet, mit der Startnummer {m.Setzplatz}.\n\nÖffentlich steht bisher nur die Startnummer. Ob auch der Name zu sehen sein darf, entscheiden Sie in VereinPerfekt "
             + "unter „Turniere“, „Name öffentlich?“. Das ist freiwillig und lässt sich jederzeit zurücknehmen. Bei Minderjährigen entscheiden die Eltern.", "Turnier", abbruch) > 0;
     }
 

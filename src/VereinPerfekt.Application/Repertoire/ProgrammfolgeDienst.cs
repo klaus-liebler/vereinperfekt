@@ -56,7 +56,7 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
                 f.EinheitId is { } e ? gruppen.GetValueOrDefault(e, "Gruppe") : null, f.Zugabe, f.BestaetigtDurchId is not null);
         }).ToList();
         var geplant = ansicht.Where(z => !z.Zugabe).ToList();
-        return new(programmpunktId, v.Id, p.Titel, v.Datum, v.Beendet ? Freigabe.Nein("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : await veranstaltungen.LeitenAsync(v, abbruch), ansicht,
+        return new(programmpunktId, v.Id, p.Titel, v.Tag(p), v.Beendet ? Freigabe.Nein("ABGESAGT", "Diese Veranstaltung ist abgesagt.") : await veranstaltungen.LeitenAsync(v, abbruch), ansicht,
             geplant.Sum(z => z.DauerSekunden ?? 0), geplant.Count(z => z.DauerSekunden is null), ansicht.Any(z => z.Bestaetigt));
     }
 
@@ -121,7 +121,7 @@ public sealed class ProgrammfolgeDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         ArgumentNullException.ThrowIfNull(zugaben);
         MusikfolgeDienst.AnzahlPruefen(mitwirkende);
         var punkt = await ZumPflegenAsync(programmpunktId, abbruch);
-        if (await db.Q<Veranstaltung>().Where(v => v.Id == punkt.VeranstaltungId).Select(v => v.Datum).SingleAsync(abbruch) > Heute)
+        if (await db.Q<Veranstaltung>().Where(v => v.Id == punkt.VeranstaltungId).Select(v => v.ErsterTag.AddDays(punkt.Tagversatz)).SingleAsync(abbruch) > Heute)
         {
             throw new FachlicherFehler("NOCH_NICHT_AUFGEFUEHRT", "Bestätigen lässt sich das erst ab dem Tag der Aufführung.");
         }

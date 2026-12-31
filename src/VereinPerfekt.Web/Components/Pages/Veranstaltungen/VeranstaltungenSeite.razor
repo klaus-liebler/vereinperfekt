@@ -28,7 +28,7 @@
                       Anlegen="@(liste.DarfAnlegen ? EventCallback.Factory.Create<DateTime>(this, zeit => Navigation.NavigateTo($"veranstaltungen/neu?am={zeit:yyyy-MM-dd}")) : default)" />
         </Kalenderansicht>
         <Spalten>
-            <Spalte Titel="Datum" Wert="z => z.Datum" Filterwert="z => Wann(z)" Werte="wann" Context="z">@z.Datum.ToString("ddd, dd.MM.yyyy")@(z.Beginn is { } b ? $", {b:HH:mm}" : "")</Spalte>
+            <Spalte Titel="Datum" Wert="z => z.Datum" Filterwert="z => Wann(z)" Werte="wann" Context="z">@(z.Bis > z.Datum ? z.Zeitraum : z.Datum.ToString("ddd, dd.MM.yyyy") + (z.Beginn is { } b ? $", {b:HH:mm}" : ""))</Spalte>
             <Spalte Titel="Name" Wert="z => z.Name" Haupt Context="z"><a href="@z.Ziel">@z.Name</a>@if (z.Ausrichter is { } a) { <small class="nur-schmal">auswärts bei @a</small> }@if (z.Leite) { <small>Sie leiten</small> }</Spalte>
             <Spalte Titel="Enthält" Kennung="enthaelt" Wert="z => z.Programm" Filterbar Context="z">@foreach (var p in z.Programm) { <span class="marker">@p</span> }</Spalte>
             <Spalte Titel="Ausrichter" Wert="z => z.Ausrichter" Breit Filterbar />
@@ -72,25 +72,28 @@
         {
             l = await Dienst.ListeAsync();
             var alle = l.Kommende.Concat(l.Vergangene).Select(Zeile.Eigene).Concat((await Auswaerts.ListeAsync()).Select(Zeile.Fremde)).ToList();
-            zeilen = [.. alle.Where(z => z.Datum >= Heute).OrderBy(z => z.Datum).ThenBy(z => z.Beginn), .. alle.Where(z => z.Datum < Heute).OrderByDescending(z => z.Datum)];   // die nächste zuerst, dann die jüngste vergangene
-            wann = [.. new[] { "kommend", "vergangen" }, .. zeilen.Select(z => $"{z.Datum.Year}").Distinct().OrderDescending()];
+            zeilen = [.. alle.Where(z => z.Bis >= Heute).OrderBy(z => z.Datum).ThenBy(z => z.Beginn), .. alle.Where(z => z.Bis < Heute).OrderByDescending(z => z.Datum)];   // die nächste zuerst, dann die jüngste vergangene
+            wann = [.. new[] { "kommend", "vergangen" }, .. zeilen.SelectMany(z => new[] { $"{z.Datum.Year}", $"{z.Bis.Year}" }).Distinct().OrderDescending()];
             profil = await Profile.ProfilAsync(Heute);
             stunden = await Stunden.MeineAsync(Heute.Year);
         }
     }
 
-    private IEnumerable<string> Wann(Zeile z) => [z.Datum >= Heute ? "kommend" : "vergangen", $"{z.Datum.Year}"];
+    private IEnumerable<string> Wann(Zeile z) => [z.Bis >= Heute ? "kommend" : "vergangen", .. Enumerable.Range(z.Datum.Year, z.Bis.Year - z.Datum.Year + 1).Select(j => $"{j}")];
 
     private static Kalenderposten Posten(Zeile z)
     {
-        var von = z.Datum.ToDateTime(z.Beginn ?? TimeOnly.MinValue);
-        return new($"{z.Id}", von, von, z.Kalendertitel, z.Ziel, z.Ort, z.Ausgefallen ? CorePerfect.Ressourcen.Belegungsart.Ausfall : CorePerfect.Ressourcen.Belegungsart.Termin, z.Beginn is null);
+        var ganztags = z.Beginn is null || z.Bis > z.Datum;   // mehrere Tage als Balken über alle Tage
+        var von = z.Datum.ToDateTime(ganztags ? TimeOnly.MinValue : z.Beginn!.Value);
+        return new($"{z.Id}", von, z.Bis > z.Datum ? z.Bis.ToDateTime(TimeOnly.MinValue) : von, z.Kalendertitel, z.Ziel, z.Ort, z.Ausgefallen ? CorePerfect.Ressourcen.Belegungsart.Ausfall : CorePerfect.Ressourcen.Belegungsart.Termin, ganztags);
     }
 
-    private sealed record Zeile(Guid Id, string Ziel, string Name, string Einheit, DateOnly Datum, TimeOnly? Beginn, string Ort, bool Leite, IReadOnlyList<string> Programm, string Stand, bool Ausgefallen)
+    private sealed record Zeile(Guid Id, string Ziel, string Name, string Einheit, DateOnly Datum, DateOnly Bis, TimeOnly? Beginn, string Ort, bool Leite, IReadOnlyList<string> Programm, string Stand, bool Ausgefallen)
     {
         /// <summary>Leer, wenn der Verein selbst ausrichtet.</summary>
         public string? Ausrichter { get; init; }
+
+        public string Zeitraum => Domain.Veranstaltungen.Veranstaltungstage.Text(Datum, Bis);
 
         public bool Vorab { get; init; }
 
@@ -99,10 +102,10 @@
         public string Kalendertitel => (Vorab ? "Vorabanfrage: " : "") + (Ausrichter is { } a ? $"{Name}, auswärts bei {a}" : Name);
 
         public static Zeile Eigene(Veranstaltungszeile v) =>
-            new(v.Id, $"veranstaltungen/{v.Id}", v.Name, v.Einheit, v.Datum, v.Beginn, v.Ort, v.Leite, v.Programm, v.Abgesagt ? "abgesagt" : "geplant", v.Abgesagt);
+            new(v.Id, $"veranstaltungen/{v.Id}", v.Name, v.Einheit, v.Datum, v.Bis, v.Beginn, v.Ort, v.Leite, v.Programm, v.Abgesagt ? "abgesagt" : "geplant", v.Abgesagt);
 
         public static Zeile Fremde(AuswaertsZeile a) =>
-            new(a.Id, $"auswaerts/{a.Id}", a.Name, a.Mannschaft, a.Datum, a.Beginn, a.Ort, a.Leitend, ["Turnier", "auswärts"], a.Stand, a.Ausfall is not null) { Ausrichter = a.Veranstalter, Vorab = a.Vorab };
+            new(a.Id, $"auswaerts/{a.Id}", a.Name, a.Mannschaft, a.Datum, a.Bis, a.Beginn, a.Ort, a.Leitend, ["Turnier", "auswärts"], a.Stand, a.Ausfall is not null) { Ausrichter = a.Veranstalter, Vorab = a.Vorab };
     }
 
     private static string Zahl(int minuten) => (minuten / 60m).ToString("0.##");

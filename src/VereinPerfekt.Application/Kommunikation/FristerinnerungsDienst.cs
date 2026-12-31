@@ -158,7 +158,7 @@ public sealed class FristerinnerungsDienst(Datenbank db, TimeProvider zeit, Post
         var (heute, morgen) = (Heute, Heute.AddDays(1));
         var fahrten = await (from t in db.Q<Auswaertsteilnahme>().Include(t => t.ErinnertDurch)
                              join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id
-                             where v.Datum == morgen && v.BeendetDurchId == null
+                             where v.ErsterTag == morgen && v.BeendetDurchId == null
                              select new { T = t, V = v }).ToListAsync(abbruch);
         // Verlegt nach einer Erinnerung: Dann gilt sie nicht mehr
         fahrten = fahrten.Where(f => f.T.ErinnertDurch is not { } e || Tag(e.Zeitpunkt) < heute).ToList();

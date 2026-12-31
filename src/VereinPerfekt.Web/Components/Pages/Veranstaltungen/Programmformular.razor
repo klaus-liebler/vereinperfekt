@@ -6,16 +6,19 @@
     <label>Art <select @bind="art">@foreach (var a in Enum.GetValues<Programmart>()) { <option value="@a">@Anzeige.Text(a)</option> }</select></label>
     <label>Beginn <input type="time" @bind="beginn" /></label>
     <label>Ende <input type="time" @bind="ende" /></label>
-    <label>Ort, wenn abweichend <input maxlength="200" @bind="ort" /></label>
+    <Tagfelder Rahmen="Rahmen" @bind-Tagversatz="versatz" @bind-Ort="ort" OrtImmer />
     <button type="submit">@(Teil is null ? "Ins Programm" : "Speichern")</button>
 </form>
 
 @code {
     private string titel = string.Empty;
     private string? ort;
+    private int versatz;
     private Programmart art;
     private TimeOnly? beginn, ende;
     private Programmteil? geladen;
+
+    [Parameter, EditorRequired] public Tagesrahmen Rahmen { get; set; } = null!;
 
     [Parameter] public Programmteil? Teil { get; set; }
 
@@ -25,13 +28,13 @@
     {
         if (Teil is { Eigen: { } a } t && t != geladen)
         {
-            (geladen, titel, art, beginn, ende, ort) = (t, t.Titel, a, t.Beginn, t.Ende, t.Ort);
+            (geladen, titel, art, beginn, ende, ort, versatz) = (t, t.Titel, a, t.Beginn, t.Ende, t.Ort, t.Tag.DayNumber - Rahmen.Von.DayNumber);
         }
     }
 
     private async Task AbsendenAsync()
     {
-        await Speichern.InvokeAsync(new(art, titel, beginn, ende, ort));
+        await Speichern.InvokeAsync(new(art, titel, beginn, ende, ort, versatz));
         if (Teil is null)
         {
             (titel, beginn, ende, ort) = (string.Empty, null, null, null);

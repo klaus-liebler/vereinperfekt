@@ -22,9 +22,12 @@ public enum Programmart
 /// (<see cref="Turniere.Turnier"/>, <see cref="Laeufe.Lauf"/>, <see cref="Versammlungen.Versammlung"/>) stehen in ihrer Tabelle. Beendet = gestrichen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Programmpunkt : BeendbarerArbeitsdatensatz
+public class Programmpunkt : BeendbarerArbeitsdatensatz, ITagespunkt
 {
     public Guid VeranstaltungId { get; set; }
+
+    /// <summary>Tag der Veranstaltung: 0 = erster Tag (<see cref="ITagespunkt"/>).</summary>
+    public int Tagversatz { get; set; }
 
     public Programmart Art { get; set; }
 

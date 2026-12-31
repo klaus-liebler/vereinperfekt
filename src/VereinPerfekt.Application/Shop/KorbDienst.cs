@@ -94,7 +94,7 @@ public sealed class KorbDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
         });
         // Online oder ganz mit Gutschein kommen die Mails mit der Zahlung.
         var gemailt = e.Zahlweg != Zahlweg.Online && offen > 0 && await shop.MailAsync(vorgang, b, "Ihre Bestellung",
-            $"{text}\n\nKarten: {halt.Verkauf.Bezeichnung}, {halt.Veranstaltung.Datum:dd.MM.yyyy}, {halt.Verkauf.Beginn:HH:mm} Uhr, {halt.Veranstaltung.Ort}\n{ShopkaufDienst.Lieferung(b, angaben)}\n\n{angaben.Text}", code, ShopkaufDienst.Anlass, abbruch);
+            $"{text}\n\nKarten: {halt.Verkauf.Bezeichnung}, {halt.Veranstaltung.Tag(halt.Verkauf):dd.MM.yyyy}, {halt.Verkauf.Beginn:HH:mm} Uhr, {halt.Veranstaltung.OrtVon(halt.Verkauf)}\n{ShopkaufDienst.Lieferung(b, angaben)}\n\n{angaben.Text}", code, ShopkaufDienst.Anlass, abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         if (gutschein > 0)   // was der Gutschein ganz deckt, gilt gleich

@@ -7,6 +7,7 @@ using VereinPerfekt.Application.Kommunikation;
 using VereinPerfekt.Application.Versammlungen;
 using VereinPerfekt.Domain.Gemeinsam;
 using VereinPerfekt.Domain.Termine;
+using VereinPerfekt.Domain.Veranstaltungen;
 using VereinPerfekt.Domain.Verein;
 using CorePerfect.Ressourcen;
 
@@ -127,9 +128,9 @@ public sealed class ReservierungsDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         if (veranstaltung is { } fuer)
         {
             var v = await veranstaltungen.ZumLeitenAsync(fuer, abbruch);
-            if (DateOnly.FromDateTime(von) > v.Datum.AddDays(HoechstensTage) || DateOnly.FromDateTime(bis) < v.Datum.AddDays(-HoechstensTage))
+            if (DateOnly.FromDateTime(von) > v.LetzterTag.AddDays(HoechstensTage) || DateOnly.FromDateTime(bis) < v.ErsterTag.AddDays(-HoechstensTage))
             {
-                throw new FachlicherFehler("ZEIT_PASST_NICHT", $"„{v.Name}“ ist am {v.Datum:dd.MM.yyyy}. Bitte den Zeitraum prüfen.");
+                throw new FachlicherFehler("ZEIT_PASST_NICHT", $"„{v.Name}“ ist {v.ImSatz()}. Bitte den Zeitraum prüfen.");
             }
         }
 

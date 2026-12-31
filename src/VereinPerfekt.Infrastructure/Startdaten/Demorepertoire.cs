@@ -96,7 +96,7 @@ public static partial class Demodaten
         void Auffuehrung(Guid einheit, string name, Programmart art, int tage, params (Guid? Werk, string? Titel, int? Dauer)[] folge)
         {
             var angelegt = V(db, "Veranstaltung angelegt", Zeitpunkt(tag.AddDays(-80)), jonas);
-            var a = Neu(new Veranstaltung { EinheitId = einheit, Name = name, Ort = "Bürgersaal Auental", Datum = tag.AddDays(tage), Beginn = new(19, 0), Barrierefreiheit = "Stufenloser Eingang an der Parkseite." }, angelegt);
+            var a = Neu(new Veranstaltung { EinheitId = einheit, Name = name, Ort = "Bürgersaal Auental", ErsterTag = tag.AddDays(tage), Beginn = new(19, 0), Barrierefreiheit = "Stufenloser Eingang an der Parkseite." }, angelegt);
             var punkt = Neu(new Programmpunkt { VeranstaltungId = a.Id, Art = art, Titel = name, Beginn = new(19, 0) }, angelegt);
             db.AddRange(a, punkt);
             db.AddRange(folge.Select((f, i) => Neu(new Programmfolge { ProgrammpunktId = punkt.Id, Position = i + 1, WerkId = f.Werk, Titel = f.Titel, DauerSekunden = f.Dauer, EinheitId = f.Werk is null ? null : einheit }, angelegt)));

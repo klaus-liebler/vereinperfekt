@@ -23,7 +23,7 @@ public sealed partial class LaufmeldeDienst
 {
     private Freigabe UmmeldenDarf(Lauf l, Veranstaltung v) =>
         v.Beendet ? Freigabe.Nein("ABGESAGT", "Die Veranstaltung fällt aus.")
-        : zeit.GetUtcNow() > l.Meldeschluss || Heute > v.Datum ? Freigabe.Nein("MELDESCHLUSS", "Nach dem Meldeschluss ändert nur noch der Verein. Bitte dort melden.") : Freigabe.Ja;
+        : zeit.GetUtcNow() > l.Meldeschluss || Heute > v.Tag(l) ? Freigabe.Nein("MELDESCHLUSS", "Nach dem Meldeschluss ändert nur noch der Verein. Bitte dort melden.") : Freigabe.Ja;
 
     public async Task<NaechsteSchritte> UmmeldenAsync(string code, Guid startId, Guid wettbewerbId, CancellationToken abbruch = default)
     {
@@ -56,7 +56,7 @@ public sealed partial class LaufmeldeDienst
     private async Task<(Lauf, Veranstaltung, Laufstart)> StartZumLeitenAsync(Guid laufId, Guid startId, CancellationToken abbruch)
     {
         var (l, v) = await laeufe.ZumLeitenAsync(laufId, abbruch);
-        if (v.Datum < Heute)
+        if (v.Tag(l) < Heute)
         {
             throw new FachlicherFehler("VORBEI", "Der Lauf ist vorbei.");
         }
@@ -126,7 +126,7 @@ public sealed partial class LaufmeldeDienst
         // Es gilt der Preis vom Tag der Anmeldung, wie beim Nachrücken.
         var preise = await db.Q<Startpreis>().Where(p => p.LaufwettbewerbId == ziel && p.BeendetDurchId == null).ToListAsync(abbruch);
         var tag = DateOnly.FromDateTime(Vereinszeit.Lokal(await db.Q<Vorgang>().Where(x => x.Id == s.AngelegtDurchId).Select(x => x.Zeitpunkt).SingleAsync(abbruch)));
-        var cent = Startplaetze.Preis(preise, tag, s.Geburtsjahr, v.Datum.Year, belegt, await RabattDesStartsAsync(s, abbruch));
+        var cent = Startplaetze.Preis(preise, tag, s.Geburtsjahr, v.Tag(l).Year, belegt, await RabattDesStartsAsync(s, abbruch));
         return await AbschliessenAsync(l, v, s, w, _ => cent, vorgang, $"Umgemeldet: Der Start ist jetzt bei „{w.Name}“ um {w.Beginn:HH:mm} Uhr.", transaktion, abbruch);
     }
 
@@ -165,7 +165,7 @@ public sealed partial class LaufmeldeDienst
         var preise = await db.Q<Startpreis>().Where(p => p.LaufwettbewerbId == w.Id && p.BeendetDurchId == null).ToListAsync(abbruch);
         var tag = DateOnly.FromDateTime(Vereinszeit.Lokal(await db.Q<Vorgang>().Where(x => x.Id == s.AngelegtDurchId).Select(x => x.Zeitpunkt).SingleAsync(abbruch)));
         var rabatt = await RabattDesStartsAsync(s, abbruch);
-        int Fuer(int jahrgang) => Startplaetze.Preis(preise, tag, jahrgang, v.Datum.Year, 0, rabatt);
+        int Fuer(int jahrgang) => Startplaetze.Preis(preise, tag, jahrgang, v.Tag(l).Year, 0, rabatt);
         var mehr = s.BegleiteterStartId is null ? Math.Max(0, Fuer(e.Geburtsjahr) - Fuer(s.Geburtsjahr)) : 0;
 
         (s.Vorname, s.Nachname) = (VersammlungsDienst.Kurz(e.Vorname, "Bitte den Vornamen angeben"), VersammlungsDienst.Kurz(e.Nachname, "Bitte den Nachnamen angeben"));
@@ -175,11 +175,11 @@ public sealed partial class LaufmeldeDienst
             (s.Wertung, s.Startart, s.Verein) = (e.Wertung, e.Startart, VersammlungsDienst.Leer(e.Verein) is null ? null : VersammlungsDienst.Kurz(e.Verein!, "Bitte den Verein kürzer angeben"));
         }
 
-        (s.Rueckruf, s.Zustimmung) = (false, Laufregeln.KannMinderjaehrigSein(e.Geburtsjahr, v.Datum.Year) ? Einwilligende.Vertretung : Einwilligende.Selbst);
+        (s.Rueckruf, s.Zustimmung) = (false, Laufregeln.KannMinderjaehrigSein(e.Geburtsjahr, v.Tag(l).Year) ? Einwilligende.Vertretung : Einwilligende.Selbst);
         s.GeaendertVon(vorgang);
         if (e.NameOeffentlich || (await Startplaetze.NamensfreigabenAsync(db, db.Q<Laufstart>().Where(x => x.Id == s.Id), abbruch)).GetValueOrDefault(s.Id) is not null)
         {
-            Startplaetze.Namensfreigeben(db, s, v.Datum.Year, e.NameOeffentlich ? s.Zustimmung : null, vorgang);
+            Startplaetze.Namensfreigeben(db, s, v.Tag(l).Year, e.NameOeffentlich ? s.Zustimmung : null, vorgang);
         }
 
         await db.SaveChangesAsync(abbruch);
@@ -192,7 +192,7 @@ public sealed partial class LaufmeldeDienst
     {
         if (!s.Warteliste && s.BegleiteterStartId is null)
         {
-            var (dazu, zuviel) = await Startplaetze.NeuBerechnenAsync(db, vorgang, s, w.Name, soll, Heute, v.Datum, abbruch);
+            var (dazu, zuviel) = await Startplaetze.NeuBerechnenAsync(db, vorgang, s, w.Name, soll, Heute, v.Tag(l), abbruch);
             text += dazu > 0 ? $" Für diesen Start sind noch {Geld.Text(dazu)} zu zahlen." : zuviel > 0 ? $" Es sind {Geld.Text(zuviel)} zu viel gezahlt; ob sie zurückgehen, steht in der Ausschreibung." : "";
             if (s.Startnummer is null && (await Startplaetze.StaendeAsync(db, [s.Id], abbruch))[s.Id] != Startgeldstand.Offen && (await NummernAsync(l.Id, [s], db.AutomatikVorgang("Startplätze abgeglichen", "Nachrücken und Startnummern", zeit), abbruch)).Count > 0)
             {

@@ -259,7 +259,7 @@ public partial class AntwortTests(Testdatenbank t) : IClassFixture<Testdatenbank
         var gruppe = await EinheitAsync(db, "Tischtennis");
         var (jonas, lena, gast) = (await AlsAsync(db, "jonas.brinkmann"), await AlsAsync(db, "lena.kemper"), await AlsAsync(db, null));
         var tag = Heute.AddDays(20);
-        var fest = new Veranstaltung { EinheitId = gruppe, Name = "Sommerkonzert", Ort = "Musikpavillon", Datum = tag, Beginn = new(19, 0) };
+        var fest = new Veranstaltung { EinheitId = gruppe, Name = "Sommerkonzert", Ort = "Musikpavillon", ErsterTag = tag, Beginn = new(19, 0) };
         var punkt = new Programmpunkt { VeranstaltungId = fest.Id, Art = Programmart.Konzert, Titel = "Sommerkonzert", Beginn = new(19, 0) };
         var vorgang = db.AutomatikVorgang("Testdaten", "Test", new FesteZeit(Um(Heute)));
         fest.AngelegtVon(vorgang);

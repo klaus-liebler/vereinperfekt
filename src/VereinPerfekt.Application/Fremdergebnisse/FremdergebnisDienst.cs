@@ -116,7 +116,7 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
             spiele, await TabelleAsync(w, abbruch), plaetze.Select(p => new Einzelzeile(p.PersonId, namen.GetValueOrDefault(p.PersonId)?.Anzeigename ?? "?", p.Platz, p.Wertung)).ToList(), vom, letzter?.Fehler, leiten)
         {
             Endplatz = w.Endplatz, Teilnehmende = w.Teilnehmende,
-            Bericht = !leiten ? null : Ergebnisbericht.Text(new(mannschaft, w.EigenerName, turnier?.Name ?? w.Bezeichnung!, turnier?.Datum, turnier?.Ort, platz, von,
+            Bericht = !leiten ? null : Ergebnisbericht.Text(new(mannschaft, w.EigenerName, turnier?.Name ?? w.Bezeichnung!, turnier?.ErsterTag, turnier?.Ort, platz, von,
                 spiele.Where(s => s.Eigenes).Select(s => new Gelesenesspiel(s.Tag, s.Beginn, s.Heim, s.Gast, s.PunkteHeim, s.PunkteGast)).ToList()), Heute),
         };
     }
@@ -227,7 +227,7 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var w = await ZumPflegenAsync(id, abbruch);
         if (art == Einfuegeart.Spiele)
         {
-            var jahr = w.VeranstaltungId is { } v ? (await db.Q<Veranstaltung>().Where(x => x.Id == v).Select(x => x.Datum).FirstAsync(abbruch)).Year : Heute.Year;
+            var jahr = w.VeranstaltungId is { } v ? (await db.Q<Veranstaltung>().Where(x => x.Id == v).Select(x => x.ErsterTag).FirstAsync(abbruch)).Year : Heute.Year;
             var spiele = Ergebnistext.Spiele(text, jahr, w.VeranstaltungId is not null);
             return new(spiele.Zeilen, [], spiele.Unklar, []);
         }
@@ -302,7 +302,7 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
         var (von, seit, arten) = (Heute.AddDays(-2), zeit.GetUtcNow().AddHours(-20), quellen.Select(q => q.Art).ToList());
         var frei = await FreieAbrufeAsync(abbruch);
         var faellig = await db.Q<Fremdwettbewerb>().Where(w => w.BeendetDurchId == null && arten.Contains(w.Quelle)
-                && (w.VeranstaltungId == null || db.Q<Veranstaltung>().Any(v => v.Id == w.VeranstaltungId && v.Datum >= von && v.Datum <= Heute))
+                && (w.VeranstaltungId == null || db.Q<Veranstaltung>().Any(v => v.Id == w.VeranstaltungId && v.LetzterTag >= von && v.ErsterTag <= Heute))
                 && !db.Q<Fremdstand>().Any(s => s.FremdwettbewerbId == w.Id && s.Vorgang.Zeitpunkt > seit))
             .OrderBy(w => db.Q<Fremdstand>().Where(s => s.FremdwettbewerbId == w.Id).Max(s => (DateTimeOffset?)s.Vorgang.Zeitpunkt) ?? DateTimeOffset.UnixEpoch).Take(Math.Max(0, frei)).ToListAsync(abbruch);
         foreach (var w in faellig)
@@ -482,7 +482,7 @@ public sealed class FremdergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, 
     {
         var v = w.VeranstaltungId is { } id ? await db.Q<Veranstaltung>().AsNoTracking().FirstAsync(x => x.Id == id, abbruch) : null;
         var einheit = v?.EinheitId ?? w.EinheitId!.Value;
-        return (v is null ? w.Bezeichnung! : $"{v.Name}, {v.Datum:dd.MM.yyyy}", await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheit).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "?", einheit);
+        return (v is null ? w.Bezeichnung! : $"{v.Name}, {v.Zeitraum()}", await db.Gueltig<Einheitsangaben>(Heute).Where(e => e.EinheitId == einheit).Select(e => e.Name).FirstOrDefaultAsync(abbruch) ?? "?", einheit);
     }
 
     private async Task<Ergebnis<Guid>> NeuAsync(Fremdwettbewerb w, Wettbewerbsentwurf e, CancellationToken abbruch)

@@ -8,7 +8,7 @@ namespace VereinPerfekt.Domain.Veranstaltungen;
 /// wandert mit, wenn verlegt wird. Beendet = gestrichen.
 /// </summary>
 [Zeitlichkeit(Zeitlichkeitsart.Arbeitsdaten)]
-public class Schicht : BeendbarerArbeitsdatensatz
+public class Schicht : BeendbarerArbeitsdatensatz, ITagespunkt
 {
     public Guid VeranstaltungId { get; set; }
 
@@ -70,6 +70,9 @@ public class Helferanfrage : Ereignissatz
 
 public static class Schichtregeln
 {
+    /// <summary>So viele Tage vor dem ersten und nach dem letzten Tag der Veranstaltung gibt es noch Schichten für Aufbau und Abbau.</summary>
+    public const int AufbauTage = 30;
+
     public const int HoechstbedarfJeSchicht = 200;
 
     /// <summary>So lange vor der Veranstaltung erinnert „Heute“ die Leitung an freie Plätze.</summary>

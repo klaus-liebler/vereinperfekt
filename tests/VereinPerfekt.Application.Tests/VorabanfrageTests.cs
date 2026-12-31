@@ -206,7 +206,7 @@ public partial class AntwortTests
         var gruppe = await EinheitAsync(db, "Fußball E-Jugend");
         var jonas = await AlsAsync(db, "jonas.brinkmann");
         var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(jonas.Ich), new LaufendeZeit(Um(Heute)));
-        var fest = new Veranstaltung { EinheitId = gruppe, Name = "Auftritt Stadtfest", Ort = "Marktplatz", Datum = Spieltag };
+        var fest = new Veranstaltung { EinheitId = gruppe, Name = "Auftritt Stadtfest", Ort = "Marktplatz", ErsterTag = Spieltag };
         fest.AngelegtVon(vorgang);
         db.Add(fest);
         await db.SaveChangesAsync(A);

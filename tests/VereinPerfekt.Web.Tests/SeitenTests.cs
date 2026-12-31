@@ -35,7 +35,7 @@ public sealed class SeitenTests(Testvorlage vorlage) : IAsyncLifetime
         await using (var quelle = Npgsql.NpgsqlDataSource.Create(datenbank))
         {
             // Die Vorlage hat ein festes Datum, die Anwendung die echte Uhr; „Auswärts“ zeigt nur Kommendes
-            await using var befehl = quelle.CreateCommand("""UPDATE "Veranstaltung" SET "Datum" = current_date + 20 WHERE "Name" = 'Auental-Cup E-Jugend'""");
+            await using var befehl = quelle.CreateCommand("""UPDATE "Veranstaltung" SET "ErsterTag" = current_date + 20 WHERE "Name" = 'Auental-Cup E-Jugend'""");
             (await befehl.ExecuteNonQueryAsync(Abbruch)).ShouldBe(1);
         }
 

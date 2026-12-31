@@ -213,7 +213,7 @@ public sealed class LoeschfristDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var starts = await (from m in db.Q<Turniermannschaft>()
                             join t in db.Q<Turnier>() on m.TurnierId equals t.Id
                             join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id
-                            where t.Einzelturnier && v.Datum < grenze
+                            where t.Einzelturnier && v.ErsterTag.AddDays(t.Tagversatz) < grenze
                             select new { m.Id, m.Name, m.Setzplatz, m.PersonId, m.Bemerkung }).ToListAsync(abbruch);
         var freigaben = await Turniere.TurnierDienst.NamensfreigabenAsync(db, starts.ConvertAll(m => m.Id), abbruch);
         var ohneNamen = starts.Where(m => freigaben.GetValueOrDefault(m.Id) is null && (m.PersonId is not null || (m.Name.Length > 0 && m.Name != Namensregeln.Startnummer(m.Setzplatz)))).Select(m => m.Id).ToList();
@@ -239,7 +239,7 @@ public sealed class LoeschfristDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
     private async Task<int> ArbeitseinsaetzeAsync(DateOnly jahresanfang, Vorgang? vorgang, CancellationToken abbruch)
     {
         var vor = Vereinszeit.Zeitpunkt(jahresanfang.ToDateTime(TimeOnly.MinValue)).ToUniversalTime();
-        return await ErledigenAsync(db.Q<Schichtzusage>().Where(z => db.Q<Schicht>().Any(s => s.Id == z.SchichtId && db.Q<Veranstaltung>().Any(v => v.Id == s.VeranstaltungId && v.Datum < jahresanfang))), vorgang, abbruch)
+        return await ErledigenAsync(db.Q<Schichtzusage>().Where(z => db.Q<Schicht>().Any(s => s.Id == z.SchichtId && db.Q<Veranstaltung>().Any(v => v.Id == s.VeranstaltungId && v.ErsterTag.AddDays(s.Tagversatz) < jahresanfang))), vorgang, abbruch)
                + await ErledigenAsync(db.Q<Stundengutschrift>().Where(g => g.Datum < jahresanfang), vorgang, abbruch)
                + await ErledigenAsync(db.Q<Befreiung>().Where(b => b.GueltigBis <= jahresanfang || (b.ErsetztDurchId != null && b.ErsetztDurch!.Zeitpunkt < vor)), vorgang, abbruch)
                + await ErledigenAsync(db.Q<Qualifikationsnachweis>().Where(q => q.GueltigBis <= jahresanfang || (q.ErsetztDurchId != null && q.ErsetztDurch!.Zeitpunkt < vor)), vorgang, abbruch);

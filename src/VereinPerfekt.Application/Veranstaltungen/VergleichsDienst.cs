@@ -78,6 +78,6 @@ public sealed class VergleichsDienst(Datenbank db, TimeProvider zeit, Veranstalt
             Zeile(was, geld is null ? null : seite(geld).PlanCent, geld is null ? 0 : seite(geld).IstCent, zuletzt is null ? 0 : seite(zuletzt).IstCent, Vergleichsart.Geld);
         Geldzeile("Einnahmen", g => g.Einnahmen);
         Geldzeile("Ausgaben", g => g.Ausgaben);
-        return zeilen.Count == 0 ? null : new(vorbild.Name, vorbild.Datum, vorbildId, v.Datum < Vereinszeit.Heute(zeit), zeilen);
+        return zeilen.Count == 0 ? null : new(vorbild.Name, vorbild.ErsterTag, vorbildId, v.LetzterTag < Vereinszeit.Heute(zeit), zeilen);
     }
 }

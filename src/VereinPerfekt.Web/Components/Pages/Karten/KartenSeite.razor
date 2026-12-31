@@ -43,13 +43,13 @@
         }
         else
         {
-            @if (shopOffen && Rahmen is null) { <p><a href="shop?karten=@Code">Karten und Fanartikel zusammen bestellen</a></p> }
-            <h2>Karten wählen</h2>
-            <p>@(k.Frei <= 20 ? $"Noch {k.Frei} Karten. " : "")Höchstens @Kartenregeln.HoechstensJeBestellung je Bestellung.</p>
+            @if (shopOffen && Rahmen is null && !kostenlos) { <p><a href="shop?karten=@Code">Karten und Fanartikel zusammen bestellen</a></p> }
+            <h2>@(kostenlos ? "Anmelden" : "Karten wählen")</h2>
+            <p>@(k.Frei <= 20 ? $"Noch {k.Frei} {(kostenlos ? "Plätze" : "Karten")}. " : "")Höchstens @Kartenregeln.HoechstensJeBestellung je Bestellung.</p>
             <Kartenwahl Plan="k.Plan" Belegt="k.Belegt" Preise="k.Preise" Geaendert="x => (karten, cent) = x" />
             @if (karten.Count > 0)
             {
-                <h2>Bestellen</h2>
+                <h2>@(kostenlos ? "Ihre Angaben" : "Bestellen")</h2>
                 <form class="formular" @onsubmit="BestellenAsync" @onsubmit:preventDefault>
                     <label>Name <input autocomplete="name" maxlength="200" required @bind="name" /></label>
                     <label>E-Mail (dorthin kommen die Karten) <input type="email" autocomplete="email" maxlength="200" required @bind="mail" /></label>
@@ -64,7 +64,7 @@
                     }
                     @if (cent > 0) { <label>Gutscheincode (freiwillig) <input maxlength="20" autocomplete="off" @bind="gutschein" /></label> }
                     <FehlerHinweis Fehler="fehler" />
-                    <button type="submit" class="knopf gross" disabled="@laeuft">@(cent == 0 ? "Kostenlos bestellen" : zahlweg == Zahlweg.VorOrt ? $"Für {Geld.Text(cent)} reservieren" : $"Zahlungspflichtig bestellen: {Geld.Text(cent)}")</button>
+                    <button type="submit" class="knopf gross" disabled="@laeuft">@(cent == 0 ? kostenlos ? "Kostenlos anmelden" : "Kostenlos bestellen" : zahlweg == Zahlweg.VorOrt ? $"Für {Geld.Text(cent)} reservieren" : $"Zahlungspflichtig bestellen: {Geld.Text(cent)}")</button>
                 </form>
                 <p class="fussnote">Name und E-Mail brauchen wir nur für diese Bestellung. @k.LoeschfristTage Tage nach der Veranstaltung löschen wir beides.</p>
             }
@@ -84,6 +84,9 @@
     private Zahlweg zahlweg;
     private long cent;
     private bool geladen, laeuft, shopOffen;
+
+    /// <summary>Reine Anmeldung ohne Preis (FA-1420).</summary>
+    private bool kostenlos => a?.Preise.All(p => p.BetragCent == 0) == true;
 
     [Parameter] public string Code { get; set; } = "";
 

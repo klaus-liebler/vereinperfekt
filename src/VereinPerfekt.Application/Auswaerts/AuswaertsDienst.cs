@@ -20,6 +20,8 @@ public sealed record AuswaertsZeile(Guid Id, string Name, string Veranstalter, D
 {
     public required string Ort { get; init; }
 
+    public required DateOnly Bis { get; init; }
+
     public TimeOnly? Beginn { get; init; }
 
     /// <summary>„Vorabanfrage“, solange der Verein dem Veranstalter noch nicht zugesagt hat.</summary>
@@ -50,6 +52,9 @@ public sealed record AuswaertsAnsicht(Guid Id, string Name, string Veranstalter,
 
     public bool Uebernachtung { get; init; }
 
+    /// <summary>Tag der Rückfahrt; beim eintägigen Turnier derselbe Tag.</summary>
+    public required DateOnly Bis { get; init; }
+
     public int Absagen => Teilnehmer.Count(t => t.Antwort == Antwort.Absage);
 
     public int Offen => Teilnehmer.Count(t => t.Mitglied && t.Antwort is null);
@@ -60,7 +65,7 @@ public sealed record AuswaertsAnsicht(Guid Id, string Name, string Veranstalter,
 /// <param name="Zugesagt">Hat der Verein dem Veranstalter schon zugesagt? Leer = nicht beantwortet, dann geht es nicht weiter (FA-725).</param>
 /// <param name="EntscheidungBis">Nur, wenn noch nicht zugesagt: bis wann der Verein entscheidet.</param>
 public sealed record AuswaertsEntwurf(Guid EinheitId, string Name, string Veranstalter, string Ort, DateOnly Datum, TimeOnly? Beginn, string? Treffpunkt,
-    string? Hinweis, string? Meldeweg, bool? Zugesagt, DateOnly? EntscheidungBis = null)
+    string? Hinweis, string? Meldeweg, bool? Zugesagt, DateOnly? EntscheidungBis = null, int Tage = 1)
 {
     public bool Uebernachtung { get; init; }
 }
@@ -74,7 +79,7 @@ internal sealed record Auswaertseinladung(Auswaertsteilnahme Teilnahme, Veransta
 
     public string Name => Veranstaltung.Name;
 
-    public DateOnly Datum => Veranstaltung.Datum;
+    public DateOnly Datum => Veranstaltung.ErsterTag;
 }
 
 /// <summary>
@@ -148,7 +153,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var vertreten = await VertreteneAsync(abbruch);
         var ab = Heute.AddDays(-7);
         var ids = await (from t in db.Q<Auswaertsteilnahme>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id
-                         where v.Datum >= ab orderby v.Datum select t.Id).ToListAsync(abbruch);
+                         where v.LetzterTag >= ab orderby v.ErsterTag select t.Id).ToListAsync(abbruch);
         var namen = await db.Gueltig<Einheitsangaben>(Heute).ToDictionaryAsync(e => e.EinheitId, e => e.Name, abbruch);
         var zeilen = new List<AuswaertsZeile>();
         foreach (var id in ids)
@@ -165,7 +170,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             var z = (await Einladungsziele.SpieleAsync(db, Heute, [a.Id], abbruch))[0];
             zeilen.Add(new AuswaertsZeile(a.Id, a.Name, a.Veranstalter, a.Datum, namen.GetValueOrDefault(a.EinheitId, "?"), leitend,
                 antworten.Values.Count(r => r.Antwort == Antwort.Zusage), z.Ausfall is null ? meine.Count(k => antworten.GetValueOrDefault(k)?.Antwort is null) : 0, z.Vorab && z.Ausfall is null, z.Ausfall)
-                { Ort = a.Veranstaltung.Ort, Beginn = a.Veranstaltung.Beginn });
+                { Bis = a.Veranstaltung.LetzterTag, Ort = a.Veranstaltung.Ort, Beginn = a.Veranstaltung.Beginn });
         }
 
         return zeilen;
@@ -239,7 +244,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             leitend ? t.Meldeweg : null, (await db.Gueltig<Einheitsangaben>(Heute).FirstOrDefaultAsync(e => e.EinheitId == a.EinheitId, abbruch))?.Name ?? "?",
             einladung?.Vorgang.Zeitpunkt, leitend, offen, teilnehmer, angebotAnsichten, gesuchAnsichten, vorschlag)
         {
-            VeranstaltungId = a.Veranstaltung.Id, Ziel = ziel, Uebernachtung = t.Uebernachtung,
+            VeranstaltungId = a.Veranstaltung.Id, Bis = a.Veranstaltung.LetzterTag, Ziel = ziel, Uebernachtung = t.Uebernachtung,
         };
     }
 
@@ -274,6 +279,11 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             throw new FachlicherFehler("VERGANGEN", "Das Turnier liegt in der Vergangenheit.");
         }
 
+        if (e.Tage is < 1 or > Veranstaltungstage.Hoechstens)
+        {
+            throw new FachlicherFehler("DAUER_UNGUELTIG", $"Die Rückfahrt liegt nach der Hinfahrt und höchstens {Veranstaltungstage.Hoechstens - 1} Tage später.");
+        }
+
         if (e.Zugesagt is not { } zugesagt || (!zugesagt && e.EntscheidungBis is null))
         {
             throw new FachlicherFehler("ZUSAGE_OFFEN", "Bitte angeben, ob der Verein dem Veranstalter schon zugesagt hat, und wenn nicht, bis wann er entscheidet.");
@@ -286,7 +296,7 @@ public sealed class AuswaertsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
         var vorgang = db.NeuerVorgang("Einladung zu Auswärtsturnier angelegt", ausfuehrung, zeit);
         var veranstalter = await Verein.OrganisationsDienst.FindenOderAnlegenAsync(db, e.Veranstalter, vorgang, abbruch);
-        var v = new Veranstaltung { EinheitId = e.EinheitId, OrganisationId = veranstalter.Id, Name = e.Name.Trim(), Ort = e.Ort.Trim(), Datum = e.Datum, Beginn = e.Beginn };
+        var v = new Veranstaltung { EinheitId = e.EinheitId, OrganisationId = veranstalter.Id, Name = e.Name.Trim(), Ort = e.Ort.Trim(), ErsterTag = e.Datum, Tage = e.Tage, Beginn = e.Beginn };
         v.AngelegtVon(vorgang);
         var a = new Auswaertsteilnahme
         {

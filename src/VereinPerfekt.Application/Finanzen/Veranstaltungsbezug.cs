@@ -21,11 +21,11 @@ internal static class Veranstaltungsbezug
     /// nicht eingeladen ist. So nennt die Auswahl nichts, was nur wenige sehen dürfen.
     /// </summary>
     public static async Task<List<Veranstaltungswahl>> WaehlbareAsync(Datenbank db, DateOnly von, DateOnly bis, CancellationToken abbruch) =>
-        await LadenAsync(db, db.Q<Veranstaltung>().Where(v => v.BeendetDurchId == null && v.Datum >= von && v.Datum <= bis
+        await LadenAsync(db, db.Q<Veranstaltung>().Where(v => v.BeendetDurchId == null && v.LetzterTag >= von && v.ErsterTag <= bis
             && !db.Q<Einheitsangaben>().Any(e => e.EinheitId == v.EinheitId && e.ErsetztDurchId == null && e.Art == Einheitsart.Gremium)
             && !db.Q<Versammlung>().Any(s => s.VeranstaltungId == v.Id && !db.Q<Versammlungseinladung>().Any(e => e.VersammlungId == s.Id))), abbruch);
 
     public static async Task<List<Veranstaltungswahl>> LadenAsync(Datenbank db, IQueryable<Veranstaltung> auswahl, CancellationToken abbruch) =>
-        await auswahl.OrderBy(v => v.Datum).ThenBy(v => v.Name).Select(v => new Veranstaltungswahl(v.Id, v.Name, v.Datum,
+        await auswahl.OrderBy(v => v.ErsterTag).ThenBy(v => v.Name).Select(v => new Veranstaltungswahl(v.Id, v.Name, v.ErsterTag,
             db.Q<Einheitsangaben>().Any(e => e.EinheitId == v.EinheitId && e.ErsetztDurchId == null && e.Art == Einheitsart.Verein) ? null : v.EinheitId)).ToListAsync(abbruch);
 }

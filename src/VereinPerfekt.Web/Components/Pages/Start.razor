@@ -76,7 +76,7 @@ else if (ansicht is { } a)
             {
                 <li class="@(t.AntwortFehlt || t.Ausfall is not null ? "dringend" : null)">
                     <p class="fund-kopf">
-                        <strong>@Tag(t.Datum, a.Heute)</strong>@(t.Beginn is { } b ? $" ab {b:HH:mm} Uhr" : "")
+                        <strong>@(t.Bis is { } letzter && letzter > t.Datum ? $"{Tag(t.Datum, a.Heute)} bis {Tag(letzter, a.Heute)}" : Tag(t.Datum, a.Heute))</strong>@(t.Beginn is { } b ? $" ab {b:HH:mm} Uhr" : "")
                         @if (t.Ausfall is not null)
                         {
                             <span class="status offen">fällt aus</span>

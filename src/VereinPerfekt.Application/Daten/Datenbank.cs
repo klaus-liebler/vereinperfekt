@@ -433,6 +433,14 @@ public abstract class Datenbank(DbContextOptions optionen)
         builder.Entity<Domain.Versammlungen.Vertraulichkeit>().ToTable(t => t.HasCheckConstraint("Vertraulichkeit_Bezug",
             "num_nonnulls(\"TagesordnungspunktId\", \"UmlaufverfahrenId\", \"BeschlussId\") = 1 AND (\"Thema\" <> 'Person' OR \"PersonId\" IS NOT NULL) AND (\"Thema\" <> 'Organisation' OR \"OrganisationId\" IS NOT NULL)"));
         builder.Entity<Domain.Versammlungen.Satzungsregel>().ToTable(t => t.HasCheckConstraint("Satzungsregel_Wert", "\"Wert\" >= 0"));
+        builder.Entity<Domain.Veranstaltungen.Veranstaltung>().Property(v => v.LetzterTag).HasComputedColumnSql("\"ErsterTag\" + \"Tage\" - 1", stored: true);
+        builder.Entity<Domain.Veranstaltungen.Veranstaltung>().ToTable(t => t.HasCheckConstraint("Veranstaltung_Tage", $"\"Tage\" BETWEEN 1 AND {Domain.Veranstaltungen.Veranstaltungstage.Hoechstens}"));
+        // Schichten dürfen davor (Aufbau) liegen; dass ein Teil nicht nach dem letzten Tag liegt, prüft der Dienst, weil es zwei Tabellen betrifft
+        foreach (var teil in new[] { typeof(Domain.Veranstaltungen.Programmpunkt), typeof(Domain.Turniere.Turnier), typeof(Domain.Laeufe.Lauf), typeof(Domain.Versammlungen.Versammlung), typeof(Domain.Karten.Kartenverkauf) })
+        {
+            builder.Entity(teil).ToTable(t => t.HasCheckConstraint($"{teil.Name}_Tagversatz", "\"Tagversatz\" >= 0"));
+        }
+
         builder.Entity<Domain.Veranstaltungen.Veranstaltungsleitung>().HasIndex(l => new { l.VeranstaltungId, l.PersonId }).IsUnique().HasFilter("\"BeendetDurchId\" IS NULL");
         builder.Entity<Domain.Veranstaltungen.Checklistenfassung>().HasIndex(f => new { f.ChecklistenvorlageId, f.Nummer }).IsUnique();
         builder.Entity<Domain.Veranstaltungen.Checklistenpunkt>().HasIndex(p => new { p.ChecklistenfassungId, p.Reihenfolge }).IsUnique();

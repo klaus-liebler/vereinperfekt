@@ -276,7 +276,7 @@ public class PlanungTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         var vorgang = db.NeuerVorgang("Test", new FesteAusfuehrung(null), Zeit);
         Guid Fest(string name, DateOnly tag, Guid einheit, Guid? vorbild = null)
         {
-            var v = new Veranstaltung { Name = name, Ort = "Platz", Datum = tag, EinheitId = einheit, VorbildveranstaltungId = vorbild };
+            var v = new Veranstaltung { Name = name, Ort = "Platz", ErsterTag = tag, EinheitId = einheit, VorbildveranstaltungId = vorbild };
             v.AngelegtVon(vorgang);
             db.Add(v);
             return v.Id;

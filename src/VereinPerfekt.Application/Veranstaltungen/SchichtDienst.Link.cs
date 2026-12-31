@@ -26,7 +26,7 @@ public sealed partial class SchichtDienst
     {
         var link = await OeffnenAsync(code, abbruch);
         var v = await veranstaltungen.LadenAsync(link.VeranstaltungId!.Value, abbruch);
-        return new(v.Name, v.Datum, v.Ort, v.Beendet, v.Beendet ? [] : [.. (await PlanAsync(v, link.PersonId!.Value, false, abbruch)).Schichten.Where(s => !s.Begonnen)]);
+        return new(v.Name, v.ErsterTag, v.Ort, v.Beendet, v.Beendet ? [] : [.. (await PlanAsync(v, link.PersonId!.Value, false, abbruch)).Schichten.Where(s => !s.Begonnen)]);
     }
 
     public async Task<NaechsteSchritte> EintragenPerLinkAsync(string? code, Guid schichtId, Guid personId, CancellationToken abbruch = default) =>

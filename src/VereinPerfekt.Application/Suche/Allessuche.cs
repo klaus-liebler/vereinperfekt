@@ -138,8 +138,8 @@ public sealed class Allessuche(Datenbank db, IAusfuehrung ausfuehrung, TimeProvi
             .OrderBy(t => t.Datum).ThenBy(t => t.Beginn).DistinctBy(t => (t.Art, t.Titel, t.Mannschaft))   // vom wöchentlichen Training nur das nächste
             .Select(t => new Fund(t.Titel, Reihe([t.Mannschaft, Tag(t.Datum), t.Ort]), t.Link)).ToList(),
         Suchart.Veranstaltung => await VeranstaltungenAsync(abbruch),
-        Suchart.Turnier => (await (from t in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id orderby v.Datum descending
-                                   select new { t.Id, v.Name, v.Datum, v.Ort }).ToListAsync(abbruch))   // Turniere sind öffentlich
+        Suchart.Turnier => (await (from t in db.Q<Turnier>() join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id orderby v.ErsterTag.AddDays(t.Tagversatz) descending
+                                   select new { t.Id, v.Name, Datum = v.ErsterTag.AddDays(t.Tagversatz), Ort = t.Ort ?? v.Ort }).ToListAsync(abbruch))   // Turniere sind öffentlich
             .Select(t => new Fund(t.Name, Reihe([Tag(t.Datum), t.Ort]), $"turniere/{t.Id}")).ToList(),
         Suchart.Auswaertsturnier => (await auswaerts.ListeAsync(abbruch)).Select(a => new Fund(a.Name, Reihe([Tag(a.Datum), a.Mannschaft, a.Veranstalter]), $"auswaerts/{a.Id}")).ToList(),
         Suchart.Fremdwettbewerb => (await ergebnisse.ListeAsync(abbruch)).Select(w => new Fund(w.Bezeichnung, w.Mannschaft, $"ergebnisse/{w.Id}")).ToList(),

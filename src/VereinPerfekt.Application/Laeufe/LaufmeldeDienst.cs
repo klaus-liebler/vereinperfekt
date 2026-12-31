@@ -79,7 +79,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
         }
 
         var (l, v) = await LadenAsync(id, abbruch);
-        return new(id, l.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Datum, v.Ort, l.Text, v.Barrierefreiheit, l.Meldeschluss, Offen(l, v), await FristAsync(abbruch), await WettbewerbeAsync(id, abbruch),
+        return new(id, l.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Tag(l), v.OrtVon(l), l.Text, v.Barrierefreiheit, l.Meldeschluss, Offen(l, v), await FristAsync(abbruch), await WettbewerbeAsync(id, abbruch),
             l.Spendenzweck, await db.Q<Laufrabatt>().AnyAsync(r => r.LaufId == id && r.BeendetDurchId == null, abbruch));
     }
 
@@ -99,7 +99,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
         return v.Beendet ? Freigabe.Nein("ABGESAGT", "Die Veranstaltung fällt aus.")
             : l.MeldungAb is not { } ab ? Freigabe.Nein("NOCH_NICHT_OFFEN", "Die Anmeldung ist noch nicht geöffnet.")
             : jetzt < ab ? Freigabe.Nein("NOCH_NICHT_OFFEN", $"Die Anmeldung öffnet am {Vereinszeit.Lokal(ab):dd.MM.yyyy} um {Vereinszeit.Lokal(ab):HH:mm} Uhr.")
-            : jetzt > l.Meldeschluss || Heute > v.Datum ? Freigabe.Nein("MELDESCHLUSS", "Der Meldeschluss ist vorbei. Ob eine Nachmeldung vor Ort geht, steht in der Ausschreibung.")
+            : jetzt > l.Meldeschluss || Heute > v.Tag(l) ? Freigabe.Nein("MELDESCHLUSS", "Der Meldeschluss ist vorbei. Ob eine Nachmeldung vor Ort geht, steht in der Ausschreibung.")
             : Freigabe.Ja;
     }
 
@@ -116,7 +116,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
     public async Task<NaechsteSchritte> NachmeldenAsync(Guid laufId, Meldeentwurf e, CancellationToken abbruch = default)
     {
         var (l, v) = await laeufe.ZumLeitenAsync(laufId, abbruch);
-        if (v.Datum < Heute)
+        if (v.Tag(l) < Heute)
         {
             throw new FachlicherFehler("VORBEI", "Der Lauf ist vorbei.");
         }
@@ -128,7 +128,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
     private async Task<Ergebnis<string>> MeldenAsync(Lauf l, Veranstaltung v, Meldeentwurf e, Vorgang vorgang, bool leitung, CancellationToken abbruch, int hoechstens = StartsHoechstens)
     {
         ArgumentNullException.ThrowIfNull(e);
-        Pruefen(e, v.Datum.Year, leitung, hoechstens);
+        Pruefen(e, v.Tag(l).Year, leitung, hoechstens);
         SpendePruefen(l, e.SpendeCent);
         db.NeuBeginnen();   // Reste eines abgelehnten Versuchs derselben Seite
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
@@ -170,20 +170,20 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
             }
 
             var voll = wettbewerb.Hoechstzahl is { } h && (wartend.Contains(wettbewerb.Id) || belegt.GetValueOrDefault(wettbewerb.Id) >= h);
-            var start = Start(meldung, w, v.Datum.Year, vorgang, platz++);
+            var start = Start(meldung, w, v.Tag(l).Year, vorgang, platz++);
             (start.Warteliste, start.LaufrabattId) = (voll, rabatt?.Id);
             db.Add(start);
             if (w.Begleitung is { } b)
             {
                 var begleitung = Start(meldung, w with { Vorname = b.Vorname, Nachname = b.Nachname, Geburtsjahr = b.Geburtsjahr, Wertung = Laufwertung.Offen, Startart = Startart.ZuFuss, Verein = null, Rueckruf = false },
-                    v.Datum.Year, vorgang, platz++);
+                    v.Tag(l).Year, vorgang, platz++);
                 begleitung.BegleiteterStartId = start.Id;
                 db.Add(begleitung);
             }
 
             if (w.NameOeffentlich)
             {
-                Startplaetze.Namensfreigeben(db, start, v.Datum.Year, start.Zustimmung, vorgang);
+                Startplaetze.Namensfreigeben(db, start, v.Tag(l).Year, start.Zustimmung, vorgang);
             }
 
             if (voll)
@@ -194,10 +194,10 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
 
             var vorher = belegt.GetValueOrDefault(wettbewerb.Id);
             belegt[wettbewerb.Id] = vorher + 1;
-            posten.Add((start, wettbewerb.Name, Startplaetze.Preis(preise[wettbewerb.Id], Heute, w.Geburtsjahr, v.Datum.Year, vorher, rabatt)));
+            posten.Add((start, wettbewerb.Name, Startplaetze.Preis(preise[wettbewerb.Id], Heute, w.Geburtsjahr, v.Tag(l).Year, vorher, rabatt)));
         }
 
-        var betrag = await Startplaetze.FordernAsync(db, vorgang, meldung.Id, Heute, v.Datum, posten, abbruch, e.SpendeCent);
+        var betrag = await Startplaetze.FordernAsync(db, vorgang, meldung.Id, Heute, v.Tag(l), posten, abbruch, e.SpendeCent);
         await db.SaveChangesAsync(abbruch);
         var nummern = (await NummernAsync(l.Id, posten.Where(p => p.Cent == 0).Select(p => p.Start).ToList(), vorgang, abbruch)).Count;
         var code = Link(meldung, vorgang);
@@ -319,7 +319,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
         var geld = await Startplaetze.StaendeAsync(db, ids, abbruch);
         var freigaben = await Startplaetze.NamensfreigabenAsync(db, db.Q<Laufstart>().Where(s => s.BestellungId == meldung.Id), abbruch);
         var ergebnisse = await LaufergebnisDienst.GeltendeAsync(db, ids, abbruch);
-        return new(l.Id, l.Bezeichnung, v.Datum, v.Ort, l.Text, v.Barrierefreiheit, AbmeldenDarf(v), starts.Select(x =>
+        return new(l.Id, l.Bezeichnung, v.Tag(l), v.OrtVon(l), l.Text, v.Barrierefreiheit, AbmeldenDarf(l, v), starts.Select(x =>
         {
             var s = x.Start;
             var haupt = s.BegleiteterStartId is { } b ? starts.Find(y => y.Start.Id == b)?.Start : s;
@@ -331,16 +331,16 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
             meldung.Strasse is null ? null : new(meldung.Strasse, meldung.Postleitzahl!, meldung.Ort!));
     }
 
-    private Freigabe AbmeldenDarf(Veranstaltung v) =>
-        Heute < v.Datum ? Freigabe.Ja : Freigabe.Nein("ZU_SPAET", "Am Lauftag geht das nicht mehr online. Sie müssen nichts tun, wenn Sie nicht starten.");
+    private Freigabe AbmeldenDarf(Lauf l, Veranstaltung v) =>
+        Heute < v.Tag(l) ? Freigabe.Ja : Freigabe.Nein("ZU_SPAET", "Am Lauftag geht das nicht mehr online. Sie müssen nichts tun, wenn Sie nicht starten.");
 
     public async Task<NaechsteSchritte> AbmeldenAsync(string code, Guid startId, CancellationToken abbruch = default)
     {
         var (link, _, l, v, s) = await EigenerStartAsync(code, startId, abbruch);
-        AbmeldenDarf(v).Sicherstellen();
+        AbmeldenDarf(l, v).Sicherstellen();
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Startplaetze.Sperre(l.Id), abbruch);
-        var gezahlt = await Startplaetze.AbmeldenAsync(db, db.NeuerVorgang("Vom Lauf abgemeldet", ausfuehrung, zeit, zugangslink: link), s, Heute, v.Datum, abbruch);
+        var gezahlt = await Startplaetze.AbmeldenAsync(db, db.NeuerVorgang("Vom Lauf abgemeldet", ausfuehrung, zeit, zugangslink: link), s, Heute, v.Tag(l), abbruch);
         await db.SaveChangesAsync(abbruch);
         await transaktion.CommitAsync(abbruch);
         ereignisse.Melden(l.Id);
@@ -350,7 +350,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
     public async Task<NaechsteSchritte> NamensfreigabeAsync(string code, Guid startId, Einwilligende? einwilligung, CancellationToken abbruch = default)
     {
         var (link, _, l, v, s) = await EigenerStartAsync(code, startId, abbruch);
-        Startplaetze.Namensfreigeben(db, s, v.Datum.Year, einwilligung, db.NeuerVorgang(einwilligung is null ? "Namensfreigabe widerrufen" : "Namensfreigabe erteilt", ausfuehrung, zeit, zugangslink: link));
+        Startplaetze.Namensfreigeben(db, s, v.Tag(l).Year, einwilligung, db.NeuerVorgang(einwilligung is null ? "Namensfreigabe widerrufen" : "Namensfreigabe erteilt", ausfuehrung, zeit, zugangslink: link));
         await db.SaveChangesAsync(abbruch);
         ereignisse.Melden(l.Id);
         return NaechsteSchritte.Mit(einwilligung is null ? "Gespeichert: Öffentlich steht nur noch die Startnummer." : "Gespeichert: Der Name erscheint in den Ergebnissen.");
@@ -459,7 +459,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
     {
         var offen = await (from l in db.Q<Lauf>()
                            join v in db.Q<Veranstaltung>() on l.VeranstaltungId equals v.Id
-                           where l.BeendetDurchId == null && v.BeendetDurchId == null && v.Datum >= Heute
+                           where l.BeendetDurchId == null && v.BeendetDurchId == null && v.ErsterTag.AddDays(l.Tagversatz) >= Heute
                                  && db.Q<Laufstart>().Any(s => s.BeendetDurchId == null && s.Startnummer == null && s.BegleiteterStartId == null
                                                                && db.Q<Laufwettbewerb>().Any(w => w.Id == s.LaufwettbewerbId && w.LaufId == l.Id))
                            select l.Id).ToListAsync(abbruch);
@@ -487,7 +487,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
         void Sagen(Laufstart s, string text) => (mails.TryGetValue(s.BestellungId, out var liste) ? liste : mails[s.BestellungId] = []).Add(text);
 
         // Am Lauftag rückt niemand mehr von selbst nach; dann entscheidet der Meldetisch.
-        if (Heute < v.Datum)
+        if (Heute < v.Tag(l))
         {
             var belegt = await Startplaetze.BelegtAsync(db, laufId, abbruch);
             var preise = (await db.Q<Startpreis>().Where(p => ids.Contains(p.LaufwettbewerbId) && p.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(p => p.LaufwettbewerbId);
@@ -501,7 +501,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
                     s.GeaendertVon(Automatik());
                     var meldung = await db.Q<Bestellung>().SingleAsync(m => m.Id == s.BestellungId, abbruch);
                     // Es gilt der Preis vom Tag der Anmeldung: Warten soll nicht teurer werden. Preise mit Kontingent sind dann vergeben.
-                    var cent = await Startplaetze.FordernAsync(db, Automatik(), meldung.Id, Heute, v.Datum, [(s, w.Name, Startplaetze.Preis(preise[w.Id], DateOnly.FromDateTime(Vereinszeit.Lokal(s.AngelegtDurch.Zeitpunkt)), s.Geburtsjahr, v.Datum.Year, belegt.GetValueOrDefault(w.Id), s.LaufrabattId is { } r ? rabatte[r] : null))], abbruch);
+                    var cent = await Startplaetze.FordernAsync(db, Automatik(), meldung.Id, Heute, v.Tag(l), [(s, w.Name, Startplaetze.Preis(preise[w.Id], DateOnly.FromDateTime(Vereinszeit.Lokal(s.AngelegtDurch.Zeitpunkt)), s.Geburtsjahr, v.Tag(l).Year, belegt.GetValueOrDefault(w.Id), s.LaufrabattId is { } r ? rabatte[r] : null))], abbruch);
                     await db.SaveChangesAsync(abbruch);   // die nächste Forderung braucht die nächste Nummer
                     Sagen(s, $"Es ist ein Platz frei geworden: Ihr Start bei „{w.Name}“ ist von der Warteliste nachgerückt.{(cent > 0 ? $" Das Startgeld beträgt {Geld.Text(cent)}." : "")}");
                 }
@@ -544,7 +544,7 @@ public sealed partial class LaufmeldeDienst(Datenbank db, IAusfuehrung ausfuehru
     private string Link(Bestellung meldung, Vorgang vorgang) => bestellungen.Link(meldung, vorgang);
 
     private Task<bool> MailAsync(Vorgang vorgang, Bestellung meldung, Lauf l, Veranstaltung v, string betreff, string inhalt, string code, bool ausschreibung, CancellationToken abbruch) =>
-        bestellungen.MailAsync(vorgang, meldung, l.Bezeichnung, v, betreff, inhalt, ("Startnummer, Bezahlen, Abmelden und später der Urkunde", $"/lauf/start/{code}"),
+        bestellungen.MailAsync(vorgang, meldung, l.Bezeichnung, v, l, betreff, inhalt, ("Startnummer, Bezahlen, Abmelden und später der Urkunde", $"/lauf/start/{code}"),
             ausschreibung ? $"\nDiesen Bedingungen wurde bei der Anmeldung zugestimmt:\n\n{l.Text}\n\nSie haben niemanden angemeldet? Dann hat jemand Ihre Adresse angegeben; geben Sie uns bitte kurz Bescheid.\n" : "",
             Anlass, abbruch);
 

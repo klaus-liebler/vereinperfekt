@@ -44,9 +44,9 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             (await Versammlungsrechte.VorbereitenAsync(db, ausfuehrung, Heute, alt.EinheitId, abbruch)).Sicherstellen();
         }
 
-        var tage = datum.DayNumber - alt.Datum.DayNumber;
+        var tage = datum.DayNumber - alt.ErsterTag.DayNumber;
         var vorgang = db.NeuerVorgang("Veranstaltung dupliziert", ausfuehrung, zeit);
-        var neu = Kopie(alt, vorgang, v => (v.Name, v.Datum, v.VorbildveranstaltungId, v.BeendetDurchId) = (name.Trim(), datum, quelle, null));
+        var neu = Kopie(alt, vorgang, v => (v.Name, v.ErsterTag, v.VorbildveranstaltungId, v.BeendetDurchId) = (name.Trim(), datum, quelle, null));
         var ersatz = new Dictionary<Guid, Guid>();   // alter Programmpunkt → neuer
 
         foreach (var p in await db.Q<Programmpunkt>().AsNoTracking().Where(p => p.VeranstaltungId == quelle && p.BeendetDurchId == null).ToListAsync(abbruch))
@@ -87,7 +87,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
             {
                 VeranstaltungId = a.VeranstaltungId is null ? null : neu.Id, ProgrammpunktId = Neu(a.ProgrammpunktId), TurnierId = Neu(a.TurnierId), VersammlungId = Neu(a.VersammlungId),
                 LaufId = Neu(a.LaufId),
-                Ebene = a.Ebene, Reihenfolge = a.Reihenfolge, Text = a.Text, Fristtage = Aufgabenregeln.Tage(a, alt.Datum), Meldeart = a.Meldeart, Rolle = a.Rolle, VorbildaufgabeId = a.Id,
+                Ebene = a.Ebene, Reihenfolge = a.Reihenfolge, Text = a.Text, Fristtage = Aufgabenregeln.Tage(a, alt.ErsterTag), Meldeart = a.Meldeart, Rolle = a.Rolle, VorbildaufgabeId = a.Id,
             };
             n.AngelegtVon(vorgang);
             db.Add(n);
@@ -110,7 +110,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         }
 
         await db.SaveChangesAsync(abbruch);
-        return (neu.Id, VeranstaltungsDienst.Schritte(neu.Id, $"„{neu.Name}“ am {datum:dd.MM.yyyy} ist angelegt, übernommen sind {Anzahl(ersatz.Count, "Programmpunkt", "Programmpunkte")}, {Anzahl(aufgaben.Count, "Aufgabe", "Aufgaben")} und {Anzahl(schichten.Count, "Schicht", "Schichten")}.",
+        return (neu.Id, VeranstaltungsDienst.Schritte(neu.Id, $"„{neu.Name}“ {neu.ImSatz()} ist angelegt, übernommen sind {Anzahl(ersatz.Count, "Programmpunkt", "Programmpunkte")}, {Anzahl(aufgaben.Count, "Aufgabe", "Aufgaben")} und {Anzahl(schichten.Count, "Schicht", "Schichten")}.",
             "Abweichungen prüfen"));
     }
 
@@ -170,7 +170,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     /// <summary>Ausschreibung, Wettbewerbe und Preise; keine Anmeldungen und Ergebnisse. Die Anmeldung bleibt zu, bis die Leitung sie öffnet.</summary>
     private async Task<Guid> LaufAsync(Lauf alt, Guid veranstaltung, int tage, Vorgang vorgang, CancellationToken abbruch)
     {
-        var neu = Kopie(alt, vorgang, l => (l.VeranstaltungId, l.MeldungAb, l.Meldeschluss) = (veranstaltung, null, alt.Meldeschluss.AddDays(tage)));
+        var neu = Kopie(alt, vorgang, l => (l.VeranstaltungId, l.MeldungAb, l.Meldeschluss) = (veranstaltung, null, Verschoben(alt.Meldeschluss, tage)!.Value));
         foreach (var w in await db.Q<Laufwettbewerb>().AsNoTracking().Where(w => w.LaufId == alt.Id && w.BeendetDurchId == null).ToListAsync(abbruch))
         {
             var id = Kopie(w, vorgang, x => (x.LaufId, x.ErgebnisseFreigegebenDurchId) = (neu.Id, null)).Id;
@@ -201,7 +201,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     /// </summary>
     private async Task<Guid> VersammlungAsync(Versammlung alt, Veranstaltung rahmen, Vorgang vorgang, CancellationToken abbruch)
     {
-        var neu = new Versammlung { VeranstaltungId = rahmen.Id, Form = alt.Form, Beginn = alt.Beginn, Onlinezugang = alt.Onlinezugang };
+        var neu = new Versammlung { VeranstaltungId = rahmen.Id, Tagversatz = alt.Tagversatz, Ort = alt.Ort, Bezeichnung = alt.Bezeichnung, Form = alt.Form, Beginn = alt.Beginn, Onlinezugang = alt.Onlinezugang };
         neu.AngelegtVon(vorgang);
         db.Add(neu);
         var punkte = await db.Q<Tagesordnungspunkt>().AsNoTracking().Where(p => p.VersammlungId == alt.Id && p.BeendetDurchId == null && p.VersammlungsantragId == null && p.VertagterPunktId == null && p.Stand != Punktstand.Vertagt)
@@ -220,7 +220,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     }
 
     /// <summary>Gleiche Uhrzeit in Ortszeit, auch über die Zeitumstellung.</summary>
-    private static DateTimeOffset? Verschoben(DateTimeOffset? zeitpunkt, int tage)
+    internal static DateTimeOffset? Verschoben(DateTimeOffset? zeitpunkt, int tage)
     {
         if (zeitpunkt is not { } z)
         {
@@ -237,7 +237,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     public async Task<Vorjahr?> VorjahrAsync(Guid veranstaltungId, CancellationToken abbruch = default)
     {
         var v = await veranstaltungen.SehenAsync(veranstaltungId, abbruch);
-        if (v.VorbildveranstaltungId is not { } vorbildId || v.Beendet || v.Datum < Heute || !(await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt)
+        if (v.VorbildveranstaltungId is not { } vorbildId || v.Beendet || v.LetzterTag < Heute || !(await veranstaltungen.LeitenAsync(v, abbruch)).Erlaubt)
         {
             return null;
         }
@@ -249,7 +249,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         var offen = (await Aufgabenbezug.AufgabenAsync(db, veranstaltungId, abbruch)).Where(a => a.PersonId is null && !a.Erledigt && a.VorbildaufgabeId is not null).ToList();
         var alte = offen.Select(a => a.VorbildaufgabeId!.Value).ToList();
         var zustaendig = await db.Q<Aufgabe>().Where(a => alte.Contains(a.Id) && a.PersonId != null).ToDictionaryAsync(a => a.Id, a => a.PersonId!.Value, abbruch);
-        return new(vorbild.Name, vorbild.Datum, vorbildId, leiteten.Except(leiten).Where(waehlbar.ContainsKey).Select(p => waehlbar[p]).ToList(),
+        return new(vorbild.Name, vorbild.ErsterTag, vorbildId, leiteten.Except(leiten).Where(waehlbar.ContainsKey).Select(p => waehlbar[p]).ToList(),
             offen.Where(a => zustaendig.TryGetValue(a.VorbildaufgabeId!.Value, out var p) && waehlbar.ContainsKey(p)).Select(a => (a.Id, a.Text, waehlbar[zustaendig[a.VorbildaufgabeId!.Value]])).ToList(),
             (await SchichtDienst.VorjahreshelferAsync(db, v, waehlbar.Keys, Heute, abbruch)).Count, await HinweiseAsync(v, vorbild, abbruch));
     }
@@ -258,25 +258,29 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
     {
         var hinweise = new List<Pruefhinweis>();
         var de = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
-        if (v.Datum.DayOfWeek != vorbild.Datum.DayOfWeek)
+        if (v.ErsterTag.DayOfWeek != vorbild.ErsterTag.DayOfWeek)
         {
-            hinweise.Add(new($"Die Veranstaltung liegt auf einem {v.Datum.ToString("dddd", de)}, beim letzten Mal war es ein {vorbild.Datum.ToString("dddd", de)}."));
+            hinweise.Add(new($"Die Veranstaltung {(v.Mehrtaegig ? "beginnt an" : "liegt auf")} einem {v.ErsterTag.ToString("dddd", de)}, beim letzten Mal war es ein {vorbild.ErsterTag.ToString("dddd", de)}."));
         }
 
-        if ((await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Feiertag(v.Datum) is { } feiertag)
+        var profil = await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch);
+        for (var tag = v.ErsterTag; tag <= v.LetzterTag; tag = tag.AddDays(1))
         {
-            hinweise.Add(new($"Der Tag ist ein Feiertag: {feiertag}."));
+            if (profil.Feiertag(tag) is { } feiertag)
+            {
+                hinweise.Add(new(v.Mehrtaegig ? $"Der {tag:dd.MM.} ist ein Feiertag: {feiertag}." : $"Der Tag ist ein Feiertag: {feiertag}."));
+            }
         }
 
         var um = await VeranstaltungsDienst.EinheitenUmAsync(db, Heute, v.EinheitId, abbruch);
-        var ferien = await db.Q<Ferienzeit>().Where(s => s.BeendetDurchId == null && s.Von <= v.Datum && s.Bis >= v.Datum && um.Contains(s.EinheitId)).Select(s => s.Bezeichnung).Distinct().ToListAsync(abbruch);
-        hinweise.AddRange(ferien.Select(s => new Pruefhinweis($"An dem Tag ist eingetragen: {s}.", "verwaltung/ferien")));
-        hinweise.AddRange((await veranstaltungen.ListeAsync(abbruch)).Kommende.Where(x => x.Datum == v.Datum && x.Id != v.Id && !x.Abgesagt)
-            .Select(x => new Pruefhinweis($"Am selben Tag ist auch „{x.Name}“ ({x.Einheit}).", $"veranstaltungen/{x.Id}")));
+        var ferien = await db.Q<Ferienzeit>().Where(s => s.BeendetDurchId == null && s.Von <= v.LetzterTag && s.Bis >= v.ErsterTag && um.Contains(s.EinheitId)).Select(s => s.Bezeichnung).Distinct().ToListAsync(abbruch);
+        hinweise.AddRange(ferien.Select(s => new Pruefhinweis($"{(v.Mehrtaegig ? "In diesen Tagen" : "An dem Tag")} ist eingetragen: {s}.", "verwaltung/ferien")));
+        hinweise.AddRange((await veranstaltungen.ListeAsync(abbruch)).Kommende.Where(x => x.Datum <= v.LetzterTag && x.Bis >= v.ErsterTag && x.Id != v.Id && !x.Abgesagt)
+            .Select(x => new Pruefhinweis($"{(v.Mehrtaegig ? "In denselben Tagen" : "Am selben Tag")} ist auch „{x.Name}“ ({x.Einheit}).", $"veranstaltungen/{x.Id}")));
 
         foreach (var t in await db.Q<Turnier>().AsNoTracking().Where(t => t.VeranstaltungId == v.Id).ToListAsync(abbruch))
         {
-            if ((t.JahrgangAb ?? t.JahrgangBis) is not null && v.Datum.Year != vorbild.Datum.Year)
+            if ((t.JahrgangAb ?? t.JahrgangBis) is not null && v.Tag(t).Year != vorbild.ErsterTag.Year)
             {
                 hinweise.Add(new($"Zugelassene Jahrgänge ({string.Join(" bis ", new[] { t.JahrgangAb, t.JahrgangBis }.OfType<int>())}) stammen vom letzten Mal. Passen sie noch zur Altersklasse?", $"turniere/{t.Id}"));
             }
@@ -302,7 +306,7 @@ public sealed class DuplizierDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
 
         foreach (var s in await db.Q<Versammlung>().AsNoTracking().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null).ToListAsync(abbruch))
         {
-            var bis = (await Versammlungsrechte.RegelnAsync(db, v.EinheitId, Heute, abbruch)).LetzterEinladungstag(v.Datum);
+            var bis = (await Versammlungsrechte.RegelnAsync(db, v.EinheitId, Heute, abbruch)).LetzterEinladungstag(v.Tag(s));
             if (!await db.Q<Versammlungseinladung>().AnyAsync(e => e.VersammlungId == s.Id, abbruch))
             {
                 hinweise.Add(new(bis < Heute ? "Für die Ladungsfrist der Versammlung ist es schon zu spät." : $"Die Einladung zur Versammlung muss spätestens am {bis:dd.MM.yyyy} hinaus. Wortlaut und Tagesordnung vorher prüfen.", $"versammlungen/{s.Id}"));

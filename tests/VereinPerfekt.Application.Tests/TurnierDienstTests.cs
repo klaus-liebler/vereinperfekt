@@ -423,7 +423,7 @@ public class TurnierDienstTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         async Task<(Guid Turnier, Guid Mannschaft)> MitKaderAsync(string name, DateOnly datum)
         {
             var v = Vorgang.Neu("Testdaten", new DateTimeOffset(Testdatenbank.Turniertag.AddDays(-100).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero), Kanal.Startdaten);
-            var veranstaltung = new Veranstaltung { EinheitId = einheit, Name = name, Ort = "Halle", Datum = datum };
+            var veranstaltung = new Veranstaltung { EinheitId = einheit, Name = name, Ort = "Halle", ErsterTag = datum };
             var turnier = new Turnier { VeranstaltungId = veranstaltung.Id, Beginn = new(10, 0) };
             var m = new Turniermannschaft { TurnierId = turnier.Id, Name = name + " E1", Setzplatz = 1 };
             var k = new Kadereintrag { TurniermannschaftId = m.Id, Name = "Ada" };

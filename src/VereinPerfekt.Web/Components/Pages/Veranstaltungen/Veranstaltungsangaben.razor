@@ -1,13 +1,15 @@
 @using VereinPerfekt.Application.Veranstaltungen
 
 @* Name, Tag und Ort; beim Anlegen, Ändern und Duplizieren gleich. *@
-<form class="formular" @onsubmit="() => Speichern.InvokeAsync(new(einheit, name, ort, datum, beginn, barrierefrei))" @onsubmit:preventDefault>
+<form class="formular" @onsubmit="() => Speichern.InvokeAsync(new(einheit, name, ort, datum, beginn, barrierefrei, mehrere ? letzter.DayNumber - datum.DayNumber + 1 : 1))" @onsubmit:preventDefault>
     @if (Einheiten is not null)
     {
         <label>Wer veranstaltet? <select @bind="einheit">@foreach (var e in Einheiten) { <option value="@e.EinheitId">@e.Name (@Anzeige.Text(e.Art))</option> }</select></label>
     }
     <label>Name <input maxlength="200" required @bind="name" placeholder="Sommerfest, Frühjahrskonzert …" /></label>
-    <label>Tag <input type="date" required @bind="datum" /></label>
+    <label>@(mehrere ? "Erster Tag" : "Tag") <input type="date" required @bind="datum" @bind:after="Verschoben" /></label>
+    <label class="auswahl"><input type="checkbox" @bind="mehrere" @bind:after="Verschoben" /> Dauert mehrere Tage</label>
+    @if (mehrere) { <label>Letzter Tag <input type="date" required min="@datum.ToString("yyyy-MM-dd")" @bind="letzter" /></label> }
     <label>Beginn (wenn bekannt) <input type="time" @bind="beginn" /></label>
     <label>Ort <input maxlength="200" required @bind="ort" /></label>
     <label>Barrierefreiheit: Wege, Parken, WC, Ruheraum, Ansprechperson <textarea rows="3" maxlength="400" @bind="barrierefrei"></textarea></label>
@@ -18,7 +20,8 @@
     private Guid einheit;
     private string name = string.Empty, ort = string.Empty;
     private string? barrierefrei;
-    private DateOnly datum;
+    private DateOnly datum, letzter, vorher;
+    private bool mehrere;
     private TimeOnly? beginn;
     private Veranstaltungsentwurf? geladen;
 
@@ -37,6 +40,18 @@
         {
             geladen = Angaben;
             (einheit, name, ort, datum, beginn, barrierefrei) = (Angaben.EinheitId, Angaben.Name, Angaben.Ort, Angaben.Datum, Angaben.Beginn, Angaben.Barrierefreiheit);
+            (vorher, letzter, mehrere) = (datum, datum.AddDays(Angaben.Tage - 1), Angaben.Tage > 1);
+        }
+    }
+
+    /// <summary>Beim Verlegen wandert der letzte Tag mit; aus einem Tag werden zunächst zwei.</summary>
+    private void Verschoben()
+    {
+        letzter = letzter.AddDays(datum.DayNumber - vorher.DayNumber);
+        vorher = datum;
+        if (mehrere && letzter <= datum)
+        {
+            letzter = datum.AddDays(1);
         }
     }
 }

@@ -120,10 +120,10 @@ public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehru
         var ids = (await LageAsync(db, [recht.WerkId], abbruch))[recht.WerkId].Deckung.Where(d => d.RechtId == rechtId && d.Vorstellung.Datum <= Heute).Select(d => d.Vorstellung.ProgrammpunktId).ToList();
         var punkte = await db.Q<Programmpunkt>().AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, abbruch);
         var rahmen = punkte.Values.Select(p => p.VeranstaltungId).Distinct().ToList();
-        var tage = await db.Q<Veranstaltung>().Where(v => rahmen.Contains(v.Id)).ToDictionaryAsync(v => v.Id, v => v.Datum, abbruch);
+        var veranstaltungenJeId = await db.Q<Veranstaltung>().AsNoTracking().Where(v => rahmen.Contains(v.Id)).ToDictionaryAsync(v => v.Id, abbruch);
         var auffuehrungen = (await db.Q<Programmpunkt>().Where(p => rahmen.Contains(p.VeranstaltungId) && p.BeendetDurchId == null && ProgrammfolgeDienst.MitFolge.Contains(p.Art))
-            .Select(p => new { p.VeranstaltungId, p.Id }).ToListAsync(abbruch)).ToLookup(p => p.VeranstaltungId);
-        var verkaeufe = (await db.Q<Kartenverkauf>().AsNoTracking().Where(k => rahmen.Contains(k.VeranstaltungId) && k.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(k => k.VeranstaltungId);
+            .Select(p => new { p.VeranstaltungId, p.Id, p.Tagversatz }).ToListAsync(abbruch)).ToLookup(p => (p.VeranstaltungId, p.Tagversatz));
+        var verkaeufe = (await db.Q<Kartenverkauf>().AsNoTracking().Where(k => rahmen.Contains(k.VeranstaltungId) && k.BeendetDurchId == null).ToListAsync(abbruch)).ToLookup(k => (k.VeranstaltungId, k.Tagversatz));
         var alle = verkaeufe.SelectMany(g => g).Select(k => k.Id).ToList();
         var karten = (await (from k in db.Q<Karte>()
                              join p in db.Q<Kartenpreis>() on k.KartenpreisId equals p.Id
@@ -134,10 +134,10 @@ public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehru
         {
             var p = punkte[id];
             // Mehrere Aufführungen am selben Tag unterscheidet die Uhrzeit
-            var dazu = verkaeufe[p.VeranstaltungId].Where(k => auffuehrungen[p.VeranstaltungId].Count() == 1 || k.Beginn == p.Beginn).ToList();
+            var dazu = verkaeufe[(p.VeranstaltungId, p.Tagversatz)].Where(k => auffuehrungen[(p.VeranstaltungId, p.Tagversatz)].Count() == 1 || k.Beginn == p.Beginn).ToList();
             var zahlen = dazu.Select(k => karten.GetValueOrDefault(k.Id)).Where(x => x is not null).ToList();
             var brutto = zahlen.Sum(x => x!.Cent);
-            return new Abrechnungszeile(p.Titel, tage[p.VeranstaltungId], dazu.Count > 0, zahlen.Sum(x => x!.Anzahl), zahlen.Sum(x => x!.Drin), brutto, Rechteregeln.Abgabe(recht.Abgabesatz, recht.MindestbetragCent, brutto));
+            return new Abrechnungszeile(p.Titel, veranstaltungenJeId[p.VeranstaltungId].Tag(p), dazu.Count > 0, zahlen.Sum(x => x!.Anzahl), zahlen.Sum(x => x!.Drin), brutto, Rechteregeln.Abgabe(recht.Abgabesatz, recht.MindestbetragCent, brutto));
         }).OrderBy(z => z.Datum).ToList();
         return new(zeilen, zeilen.Sum(z => z.BruttoCent), zeilen.Any(z => z.AbgabeCent is null) ? null : zeilen.Sum(z => z.AbgabeCent));
     }
@@ -266,7 +266,7 @@ public sealed class AuffuehrungsrechtDienst(Datenbank db, IAusfuehrung ausfuehru
                                     join p in db.Q<Programmpunkt>() on f.ProgrammpunktId equals p.Id
                                     join v in db.Q<Veranstaltung>() on p.VeranstaltungId equals v.Id
                                     where f.WerkId != null && werke.Contains(f.WerkId.Value) && f.BeendetDurchId == null && p.BeendetDurchId == null && v.BeendetDurchId == null
-                                    select new { f.WerkId, p.Id, v.Datum, Beginn = p.Beginn ?? v.Beginn }).Distinct().ToListAsync(abbruch)).ToLookup(x => x.WerkId!.Value, x => new Vorstellung(x.Id, x.Datum, x.Beginn));
+                                    select new { f.WerkId, p.Id, Datum = v.ErsterTag.AddDays(p.Tagversatz), Beginn = p.Beginn ?? v.Beginn }).Distinct().ToListAsync(abbruch)).ToLookup(x => x.WerkId!.Value, x => new Vorstellung(x.Id, x.Datum, x.Beginn));
         var proben = (await (from t in db.Q<Terminabschnitt>()
                              join a in db.Q<Probenabschnitt>() on t.ProbenabschnittId equals a.Id
                              join g in db.Q<Gruppentermin>() on t.GruppenterminId equals g.Id

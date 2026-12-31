@@ -3,9 +3,16 @@
 
 @* Name, Tag, Ort und Form; beim Ändern und beim Ergänzen einer Veranstaltung gleich. *@
 <form class="formular" @onsubmit="() => Speichern.InvokeAsync(new(einheit, name, datum, beginn, ort, form, form == Versammlungsform.Praesenz ? null : online))" @onsubmit:preventDefault>
-    @if (!ImRahmen)
+    @if (!ImRahmen || Mehrtaegig)
     {
         <label>Name <input maxlength="200" required @bind="name" /></label>
+    }
+    @if (Mehrtaegig)
+    {
+        <VereinPerfekt.Web.Components.Pages.Veranstaltungen.Tagfelder Rahmen="Rahmen" Tagversatz="datum.DayNumber - Rahmen.Von.DayNumber" TagversatzChanged="n => datum = Rahmen.Von.AddDays(n)" Ort="@(ort == Rahmen.Ort ? null : ort)" OrtChanged="o => ort = string.IsNullOrWhiteSpace(o) ? Rahmen.Ort : o" />
+    }
+    else if (!ImRahmen)
+    {
         <label>Tag <input type="date" required @bind="datum" /></label>
     }
     <label>Beginn <input type="time" required @bind="beginn" /></label>
@@ -18,7 +25,7 @@
             }
         </select>
     </label>
-    @if (form != Versammlungsform.Virtuell && !ImRahmen)
+    @if (form != Versammlungsform.Virtuell && !ImRahmen && !Mehrtaegig)
     {
         <label>Ort <input maxlength="200" required @bind="ort" /></label>
     }
@@ -40,7 +47,12 @@
 
     [Parameter, EditorRequired] public Versammlungsentwurf Angaben { get; set; } = null!;
 
-    /// <summary>Programmpunkt einer bestehenden Veranstaltung: Name, Tag und Ort stehen dort.</summary>
+    /// <summary>Zeitraum der Veranstaltung. Dauert sie mehrere Tage, hat die Versammlung darin eigenen Namen, Tag und Ort.</summary>
+    [Parameter, EditorRequired] public VereinPerfekt.Application.Veranstaltungen.Tagesrahmen Rahmen { get; set; } = null!;
+
+    private bool Mehrtaegig => Rahmen.Tage > 1;
+
+    /// <summary>Programmpunkt einer bestehenden eintägigen Veranstaltung: Name, Tag und Ort stehen dort.</summary>
     [Parameter] public bool ImRahmen { get; set; }
 
     [Parameter, EditorRequired] public string Knopf { get; set; } = string.Empty;

@@ -238,7 +238,7 @@ public sealed class VorverkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             rechnungen.AddRange((await zahlungen.BestellungAsync(b, abbruch)).Where(f => f.Forderung.OffenCent > 0));
         }
 
-        return new(await NameAsync(s, abbruch), await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), k.Bezeichnung, v.Datum, k.Beginn, v.Ort, v.Barrierefreiheit, kauf.Offen(k, v), plan, await KartenkaufDienst.BelegtAsync(db, k.Id, abbruch),
+        return new(await NameAsync(s, abbruch), await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), k.Bezeichnung, v.Tag(k), k.Beginn, v.OrtVon(k), v.Barrierefreiheit, kauf.Offen(k, v), plan, await KartenkaufDienst.BelegtAsync(db, k.Id, abbruch),
             (await Kartenbestand.PreiseAsync(db, k.Id, abbruch)).Where(x => x.Art != Kartenart.Freikarte).ToList(),
             Math.Max(0, Math.Min(s.Kontingent - await VerkauftAsync(s.Id, abbruch), (await KartenDienst.StandAsync(db, k, abbruch)).Frei)), await VerkaeufeAsync(s, k, v, abbruch), await NichtAbgerechnetAsync(s.Id, abbruch), rechnungen);
     }

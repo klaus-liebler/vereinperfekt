@@ -39,7 +39,7 @@
             <h2>Wie beim letzten Mal</h2>
             <p>Übernommen werden Programm, Aufgaben mit Fristen und Schichten einer früheren Veranstaltung. Wer damals geholfen hat, schlägt das Programm Ihnen danach vor.</p>
             <form class="filter" @onsubmit="DuplizierenAsync" @onsubmit:preventDefault>
-                <label>Vorbild <select required @bind="vorbild" @bind:after="VorbildGewaehlt"><option value="">Bitte wählen</option>@foreach (var z in frueher) { <option value="@z.Id">@z.Name, @z.Datum.ToString("dd.MM.yyyy")</option> }</select></label>
+                <label>Vorbild <select required @bind="vorbild" @bind:after="VorbildGewaehlt"><option value="">Bitte wählen</option>@foreach (var z in frueher) { <option value="@z.Id">@z.Name, @z.Zeitraum</option> }</select></label>
                 <label>Name <input maxlength="200" required @bind="name" /></label>
                 <label>Tag <input type="date" required @bind="datum" /></label>
                 <button type="submit">So anlegen</button>
@@ -59,8 +59,13 @@
                 <p>@angebot.Einheiten[0].Name</p>
             }
             <label>Name <input maxlength="200" required @bind="name" /></label>
-            <label>Tag <input type="date" required @bind="datum" @bind:after="VorschlagenAsync" /></label>
-            <label>Beginn <input type="time" required @bind="beginn" /></label>
+            <label>@(mehrere ? "Erster Tag" : "Tag") <input type="date" required @bind="datum" @bind:after="VorschlagenAsync" /></label>
+            @if (v.Tagesordnung is null)
+            {
+                <label class="auswahl"><input type="checkbox" checked="@mehrere" @onchange="e => DauerSetzen(e.Value is true ? 2 : 1)" /> Dauert mehrere Tage</label>
+                @if (mehrere) { <label>Letzter Tag <input type="date" required min="@datum.AddDays(1).ToString("yyyy-MM-dd")" max="@datum.AddDays(Veranstaltungstage.Hoechstens - 1).ToString("yyyy-MM-dd")" value="@datum.AddDays(tage - 1).ToString("yyyy-MM-dd")" @onchange="LetzterTagGewaehlt" /></label> }
+            }
+            <label>@(mehrere ? "Beginn am ersten Tag" : "Beginn") <input type="time" required @bind="beginn" /></label>
             @if (v.Tagesordnung is not null)
             {
                 <label>Teilnahme <select @bind="form">@foreach (var f in Enum.GetValues<Versammlungsform>()) { <option value="@f">@Anzeige.Text(f)</option> }</select></label>
@@ -92,8 +97,39 @@
                     <p class="fussnote">Vertagte Punkte aus früheren Versammlungen kommen von selbst dazu. Eingeladen wird erst danach; bis dahin sehen nur Sie und die Leitung die Veranstaltung.</p>
                 </fieldset>
             }
+            @if (v.Tagesordnung is null)
+            {
+                @for (var i = 0; i < tage && teile.Count > 0; i++)
+                {
+                    var versatz = i;
+                    <fieldset @key="versatz">
+                        <legend>@(mehrere ? datum.AddDays(versatz).ToString("dddd, d. MMMM", Kultur) : "Was findet statt?")</legend>
+                        @if (teile.All(t => t.Tag != versatz)) { <p class="fussnote">Noch nichts geplant.</p> }
+                        @foreach (var t in teile.Where(t => t.Tag == versatz))
+                        {
+                            <div class="veranstaltungsteil" @key="t" role="group" aria-label="@(t.Titel is { Length: > 0 } name ? name : "Neuer Teil")">
+                                <label>Was <select @bind="t.Art">@foreach (var x in Enum.GetValues<Teilart>().Where(x => x != Teilart.Versammlung || angebot.Einberufen.Contains(einheit))) { <option value="@x">@Anzeige.Text(x)</option> }</select></label>
+                                <label>Titel <input maxlength="200" required @bind="t.Titel" /></label>
+                                @if (mehrere) { <label>Tag <select @bind="t.Tag">@for (var j = 0; j < tage; j++) { <option value="@j">@datum.AddDays(j).ToString("ddd, dd.MM.", Kultur)</option> }</select></label> }
+                                <label>Beginn <input type="time" required="@t.BrauchtBeginn" @bind="t.Beginn" /></label>
+                                @if (t.Einfach) { <label>Ende <input type="time" @bind="t.Ende" /></label> }
+                                <label>Ort, wenn abweichend <input maxlength="200" @bind="t.Ort" /></label>
+                                @if (t.Einfach)
+                                {
+                                    <label class="auswahl"><input type="checkbox" @bind="t.Anmeldung" /> mit Anmeldung</label>
+                                    @if (t.Anmeldung) { <label>Plätze <input type="number" min="1" max="100000" class="schmal" required @bind="t.Plaetze" /></label> }
+                                }
+                                <button type="button" class="leise" aria-label="@($"Weglassen: {t.Titel}")" @onclick="() => teile.Remove(t)">Weglassen</button>
+                            </div>
+                        }
+                        <button type="button" class="leise" aria-label="@($"Teil ergänzen{(mehrere ? $" am {datum.AddDays(versatz).ToString("dddd", Kultur)}" : "")}")" @onclick="() => teile.Add(new() { Tag = versatz })">+ Teil</button>
+                    </fieldset>
+                }
+                @if (teile.Count == 0) { <p><button type="button" class="leise" @onclick="() => teile.Add(new())">+ Teil, z. B. Konzert, Turnier, Versammlung oder Führung</button></p> }
+                else { <p class="fussnote">Turniere, Läufe, Versammlungen und Anmeldungen richten Sie danach fertig ein; das Programm führt Sie der Reihe nach hin. Vorher ist nichts davon öffentlich und niemand eingeladen.</p> }
+            }
             @if (v.Programm.Count > 0) { <p>Im Programm: @string.Join(", ", v.Programm.Select(p => p.Titel))</p> }
-            @if (v.Schichten.Count > 0) { <label class="auswahl"><input type="checkbox" @bind="schichten" /> Helferschichten anlegen: @string.Join(", ", v.Schichten.Select(s => $"{s.Titel} ({s.Bedarf})"))</label> }
+            @if (v.Schichten.Count > 0) { <label class="auswahl"><input type="checkbox" @bind="schichten" /> Helferschichten anlegen: @string.Join(", ", v.Schichten.Select(s => $"{s.Titel} ({s.Bedarf}{(mehrere && s.Tage == Schichttage.JederTag ? ", jeden Tag" : "")})"))</label> }
             @if (v.Checkliste is not null) { <label class="auswahl"><input type="checkbox" @bind="checkliste" /> Checkliste „@v.Checkliste“ mit Fristen anlegen</label> }
             <button type="submit">Anlegen</button>
         </form>
@@ -114,6 +150,35 @@
         public string? Grund { get; init; }
     }
 
+    private sealed class Teil
+    {
+        public Teilart Art { get; set; }
+
+        public string Titel { get; set; } = string.Empty;
+
+        public int Tag { get; set; }
+
+        public TimeOnly? Beginn { get; set; }
+
+        public TimeOnly? Ende { get; set; }
+
+        public string? Ort { get; set; }
+
+        public bool Anmeldung { get; set; }
+
+        public int Plaetze { get; set; } = 25;
+
+        /// <summary>Ohne eigene Seite; nur diese lassen sich hier mit einer Anmeldung versehen.</summary>
+        public bool Einfach => Art is not (Teilart.Turnier or Teilart.Versammlung or Teilart.Lauf);
+
+        public bool BrauchtBeginn => Art is Teilart.Turnier or Teilart.Versammlung || (Einfach && Anmeldung);
+
+        public Teilentwurf Entwurf => new(Art, Titel, Tag, Beginn, Einfach ? Ende : null, Ort, Einfach && Anmeldung ? Plaetze : null);
+    }
+
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+    private readonly List<Teil> teile = [];
+    private int tage = 1;
     private IReadOnlyList<Einheitsangaben> einheiten = [];
     private IReadOnlyList<Vorlagenangebot> angebote = [];
     private IReadOnlyList<Veranstaltungszeile> frueher = [];
@@ -130,6 +195,8 @@
     private TimeOnly beginn;
     private Versammlungsform form;
     private bool schichten = true, checkliste = true;
+
+    private bool mehrere => tage > 1;
 
     /// <summary>Schlüssel einer Vorlage, „leer“ oder „versammlung“ für die Auswahl der Versammlungen.</summary>
     [SupplyParameterFromQuery] public string? Vorlage { get; set; }
@@ -167,12 +234,31 @@
         (einheit, beginn, form) = (angebot.Einheiten[0].EinheitId, v.Beginn, Versammlungsform.Praesenz);
         name = v.Namensvorschlag ?? v.Name;
         name = v.Schluessel == "sitzung" ? name : $"{name} {datum.Year}";
+        tage = v.Tage;
+        teile.Clear();
+        teile.AddRange(v.Teile.Where(t => t.Art != Teilart.Versammlung || angebot.Einberufen.Contains(einheit)).Select(t => new Teil { Art = t.Art, Titel = t.Titel, Tag = t.Tag, Beginn = t.Beginn, Ende = t.Ende, Anmeldung = t.Plaetze is not null, Plaetze = t.Plaetze ?? 25 }));
         await VorschlagenAsync();
+    }
+
+    private void LetzterTagGewaehlt(ChangeEventArgs e)
+    {
+        if (DateOnly.TryParseExact((string?)e.Value, "yyyy-MM-dd", out var letzter))
+        {
+            DauerSetzen(letzter.DayNumber - datum.DayNumber + 1);
+        }
+    }
+
+    /// <summary>Fällt ein Tag weg, rückt sein Programm auf den letzten.</summary>
+    private void DauerSetzen(int neu)
+    {
+        tage = Math.Clamp(neu, 1, Veranstaltungstage.Hoechstens);
+        teile.ForEach(t => t.Tag = Math.Min(t.Tag, tage - 1));
     }
 
     private async Task VorschlagenAsync()
     {
         fehler = null;
+        teile.RemoveAll(t => t.Art == Teilart.Versammlung && !angebot!.Einberufen.Contains(einheit));
         try
         {
             vorschlag = await Assistent.VorschlagAsync(angebot!.Vorlage.Schluessel, einheit, datum);
@@ -208,8 +294,8 @@
 
     private Task AnlegenAsync() => VersuchenAsync(async () =>
     {
-        var auftrag = new Assistentenauftrag(angebot!.Vorlage.Schluessel, new(einheit, name, ort, datum, beginn, barrierefrei), form, form == Versammlungsform.Praesenz ? null : online,
-            angebot.Vorlage.Tagesordnung is null ? null : punkte.Where(p => p.Gewaehlt).Select(p => new Punktvorlage(p.Art, p.Titel.ReplaceLineEndings(" "))).ToList(), schichten, checkliste);
+        var auftrag = new Assistentenauftrag(angebot!.Vorlage.Schluessel, new(einheit, name, ort, datum, beginn, barrierefrei, tage), form, form == Versammlungsform.Praesenz ? null : online,
+            angebot.Vorlage.Tagesordnung is null ? null : punkte.Where(p => p.Gewaehlt).Select(p => new Punktvorlage(p.Art, p.Titel.ReplaceLineEndings(" "))).ToList(), schichten, checkliste, teile.Select(t => t.Entwurf).ToList());
         schritte = (await Assistent.AnlegenAsync(auftrag)).Schritte;
     });
 

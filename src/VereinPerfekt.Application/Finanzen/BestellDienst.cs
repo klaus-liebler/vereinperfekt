@@ -64,7 +64,8 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
     /// <param name="vorgang">Vorgang, zu dem die Mail gehört.</param>
     /// <param name="bestellung">Empfänger; ohne Mailadresse geschieht nichts.</param>
     /// <param name="wozu">Name des Laufs oder der Vorstellung.</param>
-    /// <param name="v">Tag und Ort.</param>
+    /// <param name="v">Veranstaltung.</param>
+    /// <param name="teil">Programmpunkt: Tag und Ort.</param>
     /// <param name="betreff">Betreff ohne Namen der Veranstaltung.</param>
     /// <param name="inhalt">Was geschehen ist.</param>
     /// <param name="seite">Was auf der persönlichen Seite steht, und deren Pfad mit Code.</param>
@@ -72,8 +73,8 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
     /// <param name="anlass">Für die Mailgrenze und den Postausgang.</param>
     /// <param name="abbruch">Abbruch.</param>
     /// <returns>Ob eine Mail rausgeht.</returns>
-    internal Task<bool> MailAsync(Vorgang vorgang, Bestellung bestellung, string wozu, Veranstaltung v, string betreff, string inhalt, (string Was, string Pfad) seite, string anhang, string anlass,
-        CancellationToken abbruch) => MailAsync(vorgang, bestellung, wozu, $"{wozu}, {v.Datum:dd.MM.yyyy}, {v.Ort}\n\n", betreff, inhalt, seite, anhang, anlass, abbruch);
+    internal Task<bool> MailAsync(Vorgang vorgang, Bestellung bestellung, string wozu, Veranstaltung v, ITagespunkt teil, string betreff, string inhalt, (string Was, string Pfad) seite, string anhang, string anlass,
+        CancellationToken abbruch) => MailAsync(vorgang, bestellung, wozu, $"{wozu}, {v.Tag(teil):dd.MM.yyyy}, {v.OrtVon(teil)}\n\n", betreff, inhalt, seite, anhang, anlass, abbruch);
 
     /// <summary>Dasselbe ohne Veranstaltung; <paramref name="bezug"/> ist leer oder ein Absatz mit Leerzeile am Ende.</summary>
     internal async Task<bool> MailAsync(Vorgang vorgang, Bestellung bestellung, string wozu, string bezug, string betreff, string inhalt, (string Was, string Pfad) seite, string anhang, string anlass,
@@ -171,18 +172,18 @@ public sealed class BestellDienst(Datenbank db, TimeProvider zeit, Postausgang p
                        join w in db.Q<Laufwettbewerb>() on s.LaufwettbewerbId equals w.Id
                        join l in db.Q<Lauf>() on w.LaufId equals l.Id
                        join v in db.Q<Veranstaltung>() on l.VeranstaltungId equals v.Id
-                       select new { s.BestellungId, v.Datum })
+                       select new { s.BestellungId, Datum = v.ErsterTag.AddDays(l.Tagversatz) })
             .Concat(from k in db.Q<Karte>()
                     join x in db.Q<Kartenverkauf>() on k.KartenverkaufId equals x.Id
                     join v in db.Q<Veranstaltung>() on x.VeranstaltungId equals v.Id
-                    select new { k.BestellungId, v.Datum })
+                    select new { k.BestellungId, Datum = v.ErsterTag.AddDays(x.Tagversatz) })
             .Concat(from p in db.Q<Forderungsposition>()
                     join f in db.Q<Forderung>() on p.ForderungId equals f.Id
                     join m in db.Q<Turniermannschaft>() on p.TurniermannschaftId equals m.Id
                     join t in db.Q<Turnier>() on m.TurnierId equals t.Id
                     join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id
                     where f.BestellungId != null
-                    select new { BestellungId = f.BestellungId!.Value, v.Datum });
+                    select new { BestellungId = f.BestellungId!.Value, Datum = v.ErsterTag.AddDays(t.Tagversatz) });
         var seit = new DateTimeOffset(grenze.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var waren = db.Q<Artikelposten>();   // gehören zu keiner Veranstaltung: Es zählt die Ausgabe, und nichts darf noch abzuholen sein
         var alte = await db.Q<Bestellung>().Where(b => (b.Name != null || b.Mail != null || b.Telefon != null || b.Strasse != null) && (bezuege.Any(x => x.BestellungId == b.Id) || waren.Any(x => x.BestellungId == b.Id))

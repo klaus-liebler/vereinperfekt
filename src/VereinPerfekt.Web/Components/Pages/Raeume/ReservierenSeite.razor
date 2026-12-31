@@ -44,7 +44,7 @@
             <label>Wofür? <input maxlength="200" required @bind="zweck" placeholder="z. B. Vorstandssitzung" /></label>
             @if (feste.Count > 0)
             {
-                <label>Für eine Veranstaltung? <select @bind="veranstaltung" @bind:after="ZweckVorschlagen"><option value="">nein</option>@foreach (var f in feste) { <option value="@f.Id">@f.Name, @f.Datum.ToString("dd.MM.yyyy")</option> }</select></label>
+                <label>Für eine Veranstaltung? <select @bind="veranstaltung" @bind:after="ZweckVorschlagen"><option value="">nein</option>@foreach (var f in feste) { <option value="@f.Id">@f.Name, @f.Zeitraum</option> }</select></label>
             }
             @if (mitglieder.Count > 0) { <Personenauswahl Bezeichnung="Für wen?" Leertext="für mich" Eintraege="mitglieder.ZurAuswahl()" @bind-Wert="person" /> }
             <button type="submit" class="knopf" disabled="@(raum is null)">@(rechte?.Direkt == true ? "Reservieren" : "Anfragen")</button>
@@ -122,7 +122,8 @@
             feste = await Dienst.VeranstaltungenAsync();
             if (Guid.TryParse(VeranstaltungText, out var id) && feste.FirstOrDefault(f => f.Id == id) is { } fest)
             {
-                (veranstaltung, zweck, von) = (id, fest.Name, fest.Datum.ToDateTime(fest.Beginn ?? new(18, 0)));
+                var ab = fest.Datum >= Dienst.Heute ? fest.Datum : Dienst.Heute < fest.Bis ? Dienst.Heute.AddDays(1) : fest.Bis;   // läuft schon: der nächste Tag
+                (veranstaltung, zweck, von) = (id, fest.Name, ab.ToDateTime(fest.Beginn ?? new(18, 0)));
                 bis = von.AddHours(4);
             }
         }

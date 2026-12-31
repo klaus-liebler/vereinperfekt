@@ -83,13 +83,13 @@ public sealed class ProgrammheftDienst(Datenbank db, TimeProvider zeit, Programm
         var v = await veranstaltungen.SehenAsync(f.VeranstaltungId, abbruch);
         var p = await db.Q<Programmpunkt>().AsNoTracking().SingleAsync(x => x.Id == programmpunktId, abbruch);
         var beginn = p.Beginn ?? v.Beginn;
-        var heft = new Programmheft(await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), f.Titel == v.Name ? null : v.Name, f.Titel, $"{v.Datum:dd.MM.yyyy}{(beginn is { } b ? $", {b:HH:mm} Uhr" : "")}", p.Ort ?? v.Ort,
+        var heft = new Programmheft(await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), f.Titel == v.Name ? null : v.Name, f.Titel, $"{v.Tag(p):dd.MM.yyyy}{(beginn is { } b ? $", {b:HH:mm} Uhr" : "")}", v.OrtVon(p),
             f.OhneDauer == 0 ? $"Dauer etwa {Math.Max(1, (int)Math.Round(f.DauerSekunden / 60.0))} Minuten" : null, v.Barrierefreiheit,
             zeilen.Select(z => new Heftzeile(z.Titel, z.Urheber, z.Ensemble)).ToList(),
             wahl.Mitwirkende.Where(m => gewaehlt.Contains(m.Schluessel)).GroupBy(m => m.Bereich)
                 .Select(g => new Heftgruppe(g.Key, g.GroupBy(m => m.Aufgabe).Select(a => (a.Key, string.Join(", ", a.Select(m => m.Name)))).ToList())).ToList(),
-            await Sponsoring.SponsoringDienst.BilderAsync(db, v.Datum, Domain.Sponsoring.Leistungsart.Programmheft, abbruch));
+            await Sponsoring.SponsoringDienst.BilderAsync(db, v.Tag(p), Domain.Sponsoring.Leistungsart.Programmheft, abbruch));
         var seiten = pdf.Programmheft(heft);
-        return (falten ? pdf.ZumFalten(seiten) : seiten, $"programmheft-{v.Datum:yyyy-MM-dd}{(falten ? "-zum-falten" : "")}.pdf");
+        return (falten ? pdf.ZumFalten(seiten) : seiten, $"programmheft-{v.Tag(p):yyyy-MM-dd}{(falten ? "-zum-falten" : "")}.pdf");
     }
 }

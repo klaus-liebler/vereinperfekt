@@ -97,7 +97,7 @@ internal static class Abwesenheitsverlegung
         var feste = absagen.Select(r => r.VeranstaltungId).OfType<Guid>().Distinct().ToList();
         foreach (var v in await db.Q<Veranstaltung>().AsNoTracking().Where(v => feste.Contains(v.Id) && v.BeendetDurchId == null).ToListAsync(abbruch))
         {
-            ergebnis[v.Id] = new(v.Name, v.Datum, "");
+            ergebnis[v.Id] = new(v.Name, v.ErsterTag, "");
         }
 
         return ergebnis;

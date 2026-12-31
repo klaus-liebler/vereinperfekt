@@ -54,7 +54,7 @@ public sealed class EinlassDienst(Datenbank db, TimeProvider zeit)
         }
 
         var (k, v) = await Kartenbestand.LadenAsync(db, z.Verkauf, abbruch);
-        return new(k.Bezeichnung, v.Datum, k.Beginn, (await Kartenbestand.ZeilenAsync(db, db.Q<Karte>().Where(x => x.KartenverkaufId == k.Id && x.BeendetDurchId == null && x.AusgestelltDurchId != null), abbruch))
+        return new(k.Bezeichnung, v.Tag(k), k.Beginn, (await Kartenbestand.ZeilenAsync(db, db.Q<Karte>().Where(x => x.KartenverkaufId == k.Id && x.BeendetDurchId == null && x.AusgestelltDurchId != null), abbruch))
             .Select(x => new Einlasszeile(Kartenregeln.Hash(x.Code!), x.Platz, x.Art, x.Entwertet)).ToList());
     }
 

@@ -48,7 +48,7 @@ public static class Laufzuschnitt
         var listen = new List<(Laufwettbewerb, IReadOnlyList<Ranglistenzeile>)>();
         foreach (var w in wettbewerbe)
         {
-            listen.Add((w, await LaufergebnisDienst.ZeilenAsync(db, w, v.Datum.Year, true, abbruch)));
+            listen.Add((w, await LaufergebnisDienst.ZeilenAsync(db, w, v.Tag(l).Year, true, abbruch)));
         }
 
         return Schneiden(l, v, listen);
@@ -97,7 +97,7 @@ public static class Laufzuschnitt
             Livezuschnitt.Teilen(pakete, $"name-{g.Key}", g.Select(z => z.Live).ToList(), (teil, _) => new Liveergebnisse(teil));
         }
 
-        pakete["start"] = Livezuschnitt.Bytes(new Livelauf("lauf", lauf.Bezeichnung, veranstaltung.Ort, veranstaltung.Datum,
+        pakete["start"] = Livezuschnitt.Bytes(new Livelauf("lauf", lauf.Bezeichnung, veranstaltung.OrtVon(lauf), veranstaltung.Tag(lauf),
             Uhrzeit(listen.Count > 0 ? listen.Min(x => x.Wettbewerb.Beginn) : veranstaltung.Beginn ?? default), kopf));
         return new(lauf.LiveTaktSekunden, oeffentlich, pakete);
     }

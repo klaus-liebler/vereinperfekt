@@ -493,9 +493,9 @@ public sealed class PruefungsDienst(Datenbank db, IAusfuehrung ausfuehrung, Time
         return (await (from p in db.Q<Tagesordnungspunkt>()
                        join v in db.Q<Versammlung>() on p.VersammlungId equals v.Id
                        join r in db.Q<Veranstaltung>() on v.VeranstaltungId equals r.Id
-                       where p.Art == Punktart.Entlastung && p.BeendetDurchId == null && v.BeendetDurchId == null && v.GeschlossenDurchId == null && r.BeendetDurchId == null && r.Datum >= Heute && verein.Contains(r.EinheitId)
-                       orderby r.Datum, p.Reihenfolge
-                       select new { p.Id, p.Titel, r.Name, r.Datum, Liegt = db.Q<Versammlungsunterlage>().Any(u => u.TagesordnungspunktId == p.Id && u.PruefberichtId != null && berichte.Contains(u.PruefberichtId.Value)) }).ToListAsync(abbruch))
+                       where p.Art == Punktart.Entlastung && p.BeendetDurchId == null && v.BeendetDurchId == null && v.GeschlossenDurchId == null && r.BeendetDurchId == null && r.ErsterTag.AddDays(v.Tagversatz) >= Heute && verein.Contains(r.EinheitId)
+                       orderby r.ErsterTag.AddDays(v.Tagversatz), p.Reihenfolge
+                       select new { p.Id, p.Titel, Name = v.Bezeichnung ?? r.Name, Datum = r.ErsterTag.AddDays(v.Tagversatz), Liegt = db.Q<Versammlungsunterlage>().Any(u => u.TagesordnungspunktId == p.Id && u.PruefberichtId != null && berichte.Contains(u.PruefberichtId.Value)) }).ToListAsync(abbruch))
             .Select(x => new Entlastungspunkt(x.Id, $"{x.Name} am {x.Datum:dd.MM.yyyy}: {x.Titel}", x.Liegt)).ToList();
     }
 

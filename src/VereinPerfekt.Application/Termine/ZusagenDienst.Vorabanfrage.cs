@@ -53,13 +53,13 @@ public sealed partial class ZusagenDienst
 
         // Wer in zwei Programmpunkten mitwirkt, zählt einmal: mit einer Absage irgendwo als Absage
         var je = staende.SelectMany(x => x.Stand.Personen.Select(p => (Person: p, Stand: x.Stand.Kommt(p)))).GroupBy(x => x.Person).Select(g => g.Max(x => x.Stand)).ToList();
-        return new(v.Id, v.Name, v.Datum, v.Beginn, lage, v.Beendet, staende.Any(x => x.Stand.Einladung is not null || x.Stand.Aushilfeneinladungen.Count > 0), je.Count(s => s == CorePerfect.Ressourcen.Zusagestand.Kommt),
+        return new(v.Id, v.Name, v.ErsterTag, v.Beginn, lage, v.Beendet, staende.Any(x => x.Stand.Einladung is not null || x.Stand.Aushilfeneinladungen.Count > 0), je.Count(s => s == CorePerfect.Ressourcen.Zusagestand.Kommt),
             je.Count(s => s == CorePerfect.Ressourcen.Zusagestand.Offen), je.Count(s => s == CorePerfect.Ressourcen.Zusagestand.Abgesagt), kader, Fuehrbar(v, lage, ziele, staende),
-            Einladungsregeln.Antwortfrist(Heute, v.Datum, lage?.Stand == Terminzusage.Angefragt ? lage.EntscheidungBis : null));
+            Einladungsregeln.Antwortfrist(Heute, v.ErsterTag, lage?.Stand == Terminzusage.Angefragt ? lage.EntscheidungBis : null));
     }
 
     private Freigabe Fuehrbar(Veranstaltung v, Terminlage? lage, IReadOnlyCollection<Einladungsziel> ziele, IReadOnlyCollection<(Einladungsziel, Zusagestaende Stand)> staende) =>
-        v.Beendet || v.Datum < Heute ? Freigabe.Nein("VORBEI", "Diese Veranstaltung ist vorbei oder abgesagt.")
+        v.Beendet || v.LetzterTag < Heute ? Freigabe.Nein("VORBEI", "Diese Veranstaltung ist vorbei oder abgesagt.")
         : ziele.Count == 0 ? Freigabe.Nein("NICHTS_ZU_FRAGEN", "Bitte zuerst eine Aufführung ins Programm nehmen.")
         : lage?.Stand == Terminzusage.Zugesagt || (lage is null && staende.Any(x => x.Stand.Einladung is not null || x.Stand.Aushilfeneinladungen.Count > 0))
             ? Freigabe.Nein("SCHON_FEST", "Die Mitglieder wissen schon, dass der Termin feststeht. Er wird nicht wieder zur Vorabanfrage.") : Freigabe.Ja;
@@ -70,7 +70,7 @@ public sealed partial class ZusagenDienst
         var v = await ZumLeitenAsync(veranstaltungId, abbruch);
         var ziele = await ZieleAsync(v, abbruch);
         Fuehrbar(v, (await Terminstaende.LadenAsync(db, [v.Id], abbruch)).GetValueOrDefault(v.Id), ziele, await StaendeAsync(ziele, abbruch)).Sicherstellen();
-        EntscheidungPruefen(entscheidungBis, v.Datum, Heute);
+        EntscheidungPruefen(entscheidungBis, v.ErsterTag, Heute);
         StandSetzen(db, v.Id, Terminzusage.Angefragt, entscheidungBis, db.NeuerVorgang("Als Vorabanfrage geführt", ausfuehrung, zeit));
         await db.SaveChangesAsync(abbruch);
         return NaechsteSchritte.Mit($"„{v.Name}“ ist eine Vorabanfrage; Sie entscheiden bis zum {entscheidungBis:dd.MM.yyyy}.");
@@ -106,13 +106,13 @@ public sealed partial class ZusagenDienst
         return await UnterSperreAsync(async () =>
         {
             var v = await AngefragtAsync(veranstaltungId, abbruch);
-            var neu = (datum is { } d && d != v.Datum) || (beginn is { } b && b != v.Beginn);
-            if ((datum ?? v.Datum) < Heute)
+            var neu = (datum is { } d && d != v.ErsterTag) || (beginn is { } b && b != v.Beginn);
+            if ((datum ?? v.ErsterTag) < Heute)
             {
                 throw new FachlicherFehler("VERGANGEN", "Der Termin liegt in der Vergangenheit.");
             }
 
-            if (antwortBis < Heute || antwortBis > (datum ?? v.Datum))
+            if (antwortBis < Heute || antwortBis > (datum ?? v.ErsterTag))
             {
                 throw new FachlicherFehler("ANTWORTFRIST", "Um Antwort bitten können Sie ab heute bis zum Tag des Termins.");
             }
@@ -120,7 +120,7 @@ public sealed partial class ZusagenDienst
             var vorgang = db.NeuerVorgang("Veranstalter zugesagt", ausfuehrung, zeit);
             if (neu)
             {
-                (v.Datum, v.Beginn) = (datum ?? v.Datum, beginn ?? v.Beginn);
+                (v.ErsterTag, v.Beginn) = (datum ?? v.ErsterTag, beginn ?? v.Beginn);
                 v.GeaendertVon(vorgang);
             }
 
@@ -186,11 +186,11 @@ public sealed partial class ZusagenDienst
                 x.BeendetVon(vorgang);
             }
 
-            var (betreff, satz) = ($"Wir nehmen nicht teil: {v.Name}", $"wir nehmen nicht teil: {v.Name} am {v.Datum:dd.MM.yyyy}.{(worte.Length > 0 ? $"\n\n{worte}" : "")}");
+            var (betreff, satz) = ($"Wir nehmen nicht teil: {v.Name}", $"wir nehmen nicht teil: {v.Name} {v.ImSatz()}.{(worte.Length > 0 ? $"\n\n{worte}" : "")}");
             var um = staende.SelectMany(x => x.Stand.Personen.Where(p => (x.Stand.Einladung is not null || x.Stand.Aushilfen.ContainsKey(p) || x.Stand.Antworten.ContainsKey(p)) && x.Stand.Antworten.GetValueOrDefault(p)?.Antwort != Antwort.Absage)).ToHashSet();
             var paare = await Einladungspost.EmpfaengerAsync(db, Heute, um, staende.SelectMany(x => x.Stand.Aushilfen.Keys).ToHashSet(), abbruch);
             var an = paare.Select(p => p.Empfaenger).Distinct().ToList();
-            var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, "Wir nehmen nicht teil", $"{v.Name}, {v.Datum:dd.MM.}. Der Termin entfällt.", "/", Einladungsanlass.Abgelehnt, abbruch)).ToHashSet();
+            var erreicht = (await postausgang.PushEinstellenAsync(vorgang, an, "Wir nehmen nicht teil", $"{v.Name}, {v.ErsterTag:dd.MM.}. Der Termin entfällt.", "/", Einladungsanlass.Abgelehnt, abbruch)).ToHashSet();
             foreach (var (person, mail) in await postausgang.MailadressenAsync(an, abbruch))
             {
                 postausgang.Einstellen(vorgang, person, Zustellweg.Mail, mail, betreff, $"Guten Tag,\n\n{satz}\n\nDer Termin entfällt, Sie brauchen nichts weiter zu tun.", Einladungsanlass.Abgelehnt);
@@ -208,7 +208,7 @@ public sealed partial class ZusagenDienst
     internal static async Task<IReadOnlyList<ZuTun>> ZuTunAsync(Datenbank db, Guid ich, DateOnly heute, CancellationToken abbruch)
     {
         var geleitet = db.Gueltig<Funktion>(heute).Where(f => f.PersonId == ich && f.Rolle == Rolle.Uebungsleitung).Select(f => f.EinheitId);
-        var alle = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.BeendetDurchId == null && v.Datum >= heute && db.Q<Terminstand>().Any(s => s.VeranstaltungId == v.Id)
+        var alle = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.BeendetDurchId == null && v.LetzterTag >= heute && db.Q<Terminstand>().Any(s => s.VeranstaltungId == v.Id)
             && (geleitet.Contains(v.EinheitId) || db.Q<Veranstaltungsleitung>().Any(l => l.VeranstaltungId == v.Id && l.PersonId == ich && l.BeendetDurchId == null))).ToListAsync(abbruch);
         var lagen = await Terminstaende.LadenAsync(db, alle.ConvertAll(v => v.Id), abbruch);
         var ergebnis = new List<ZuTun>();
@@ -216,7 +216,7 @@ public sealed partial class ZusagenDienst
         {
             var teilnahme = await db.Q<Auswaertsteilnahme>().Where(a => a.VeranstaltungId == v.Id).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(abbruch);
             var kader = teilnahme is { } a && (await Einladungsziele.SpieleAsync(db, heute, [a], abbruch)).FirstOrDefault() is { } z ? await Besetzungspruefung.KaderAsync(db, heute, z, abbruch) : null;
-            ergebnis.Add(new($"Dem Veranstalter antworten: {v.Name} am {v.Datum:dd.MM.}{(kader is null ? "" : $" ({kader.Text(true)})")}", teilnahme is { } t ? $"auswaerts/{t}" : $"veranstaltungen/{v.Id}"));
+            ergebnis.Add(new($"Dem Veranstalter antworten: {v.Name} am {v.ErsterTag:dd.MM.}{(kader is null ? "" : $" ({kader.Text(true)})")}", teilnahme is { } t ? $"auswaerts/{t}" : $"veranstaltungen/{v.Id}"));
         }
 
         return ergebnis;

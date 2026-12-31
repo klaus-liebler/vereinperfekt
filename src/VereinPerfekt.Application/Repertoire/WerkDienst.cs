@@ -118,7 +118,7 @@ public sealed partial class WerkDienst(Datenbank db, IAusfuehrung ausfuehrung, T
                              join p in db.Q<Programmpunkt>() on f.ProgrammpunktId equals p.Id
                              join v in db.Q<Veranstaltung>() on p.VeranstaltungId equals v.Id
                              where f.WerkId != null && ids.Contains(f.WerkId.Value) && f.BestaetigtDurchId != null && f.BeendetDurchId == null
-                             group v.Datum by f.WerkId!.Value into g
+                             group v.ErsterTag.AddDays(p.Tagversatz) by f.WerkId!.Value into g
                              select new { g.Key, Tag = g.Max() }).ToDictionaryAsync(x => x.Key, x => x.Tag, abbruch);
         return werke.OrderBy(w => w.Titel, StringComparer.CurrentCulture).Select(w =>
         {

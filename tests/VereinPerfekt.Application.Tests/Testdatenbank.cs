@@ -30,7 +30,7 @@ public sealed class Testvorlage : IAsyncLifetime
             // Ohne Pool: Solange jemand mit der Vorlage verbunden ist, lässt sie sich nicht kopieren.
             await using var db = Testdatenbank.Neu(new NpgsqlConnectionStringBuilder(basis.ConnectionString) { Pooling = false }.ConnectionString);
             await DatenbankInitialisierung.InitialisierenAsync(db, beiAbweichungNeuAnlegen: true);
-            await Demodaten.EinspielenAsync(db, Testdatenbank.Turniertag, Testdatenbank.Feldschutz, mitFamilie: false);
+            await Demodaten.EinspielenAsync(db, Testdatenbank.Turniertag, Testdatenbank.Feldschutz, vollstaendig: false);
             Verfuegbar = true;
         }
         catch (NpgsqlException)
@@ -115,7 +115,7 @@ public sealed class Testdatenbank(Testvorlage vorlage) : IDisposable
         var vorgang = Vorgang.Neu("Testdaten", new DateTimeOffset(Turniertag.ToDateTime(new TimeOnly(8, 0)), TimeSpan.Zero), Kanal.Startdaten);
         var veranstaltung = new Domain.Veranstaltungen.Veranstaltung
         {
-            EinheitId = einheit, OrganisationId = wiesenau, Name = name, Ort = "Wiesenau", Datum = Turniertag.AddDays(20), Beginn = new(10, 0),
+            EinheitId = einheit, OrganisationId = wiesenau, Name = name, Ort = "Wiesenau", ErsterTag = Turniertag.AddDays(20), Beginn = new(10, 0),
         };
         var teilnahme = new Domain.Auswaerts.Auswaertsteilnahme { VeranstaltungId = veranstaltung.Id };
         var einladung = new Domain.Termine.Einladung { EinheitId = einheit, AuswaertsteilnahmeId = teilnahme.Id, AntwortBis = Turniertag.AddDays(15) };

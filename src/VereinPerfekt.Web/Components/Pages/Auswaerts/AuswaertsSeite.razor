@@ -26,7 +26,8 @@
                 <label>Turnier <input @bind="neu.Name" maxlength="120" placeholder="z. B. Auental-Cup E-Jugend" /></label>
                 <label>Einladender Verein <input @bind="neu.Veranstalter" maxlength="120" /></label>
                 <label>Ort <input @bind="neu.Ort" maxlength="200" /></label>
-                <label>Datum <input type="date" @bind="neu.Datum" /></label>
+                <label>@(neu.Letzter is null ? "Datum" : "Erster Tag") <input type="date" @bind="neu.Datum" /></label>
+                <label>Letzter Tag, wenn es mehrere sind <input type="date" min="@neu.Datum.ToString("yyyy-MM-dd")" @bind="neu.Letzter" /></label>
                 <label>Beginn (optional) <input type="time" @bind="neu.Beginn" /></label>
                 <label>Treffpunkt und Abfahrt (optional) <input @bind="neu.Treffpunkt" maxlength="200" placeholder="z. B. Vereinsheim, 8:15 Uhr" /></label>
                 <label>Hat der Verein schon zugesagt? <select required @bind="neu.Zugesagt"><option value="">bitte wählen</option><option value="ja">ja, der Termin steht fest</option><option value="nein">nein, erst fragen, wer könnte (Vorabanfrage)</option></select></label>
@@ -48,7 +49,7 @@
         <Spalten>
             <Spalte Titel="Turnier" Wert="z => z.Name" Haupt Context="z"><a href="auswaerts/@z.Id">@z.Name</a>@if (z.Ausfall is { } aus) { <small>@aus</small> }</Spalte>
             <Spalte Titel="Stand" Wert="z => z.Stand" Filterbar Context="z"><span class="status @(z.Vorab ? "offen" : z.Ausfall is null ? "ok" : null)">@z.Stand</span></Spalte>
-            <Spalte Titel="Datum" Wert="z => z.Datum" Filterbar="false" Context="z">@z.Datum.ToString("ddd dd.MM.yyyy", Kultur)</Spalte>
+            <Spalte Titel="Datum" Wert="z => z.Datum" Filterbar="false" Context="z">@(z.Bis > z.Datum ? VereinPerfekt.Domain.Veranstaltungen.Veranstaltungstage.Text(z.Datum, z.Bis) : z.Datum.ToString("ddd dd.MM.yyyy", Kultur))</Spalte>
             <Spalte Titel="Mannschaft" Wert="z => z.Mannschaft" Filterbar />
             <Spalte Titel="Eingeladen von" Kennung="von" Wert="z => z.Veranstalter" Breit />
             <Spalte Titel="Zusagen" Wert="z => z.Zusagen" Zahl />
@@ -82,7 +83,7 @@
         if (await AusfuehrenAsync(async () =>
             {
                 (id, var folge) = await Dienst.AnlegenAsync(new AuswaertsEntwurf(neu.EinheitId, neu.Name, neu.Veranstalter, neu.Ort, neu.Datum, neu.Beginn, neu.Treffpunkt,
-                    neu.Hinweis, neu.Meldeweg, neu.Zugesagt switch { "ja" => true, "nein" => false, _ => null }, neu.Zugesagt == "nein" ? neu.EntscheidungBis : null) { Uebernachtung = neu.Uebernachtung });
+                    neu.Hinweis, neu.Meldeweg, neu.Zugesagt switch { "ja" => true, "nein" => false, _ => null }, neu.Zugesagt == "nein" ? neu.EntscheidungBis : null, neu.Letzter is { } bis ? bis.DayNumber - neu.Datum.DayNumber + 1 : 1) { Uebernachtung = neu.Uebernachtung });
                 return folge;
             }))
         {
@@ -101,6 +102,9 @@
         public string Ort { get; set; } = "";
 
         public DateOnly Datum { get; set; }
+
+        /// <summary>Leer = nur ein Tag.</summary>
+        public DateOnly? Letzter { get; set; }
 
         public TimeOnly? Beginn { get; set; }
 

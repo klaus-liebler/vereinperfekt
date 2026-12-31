@@ -50,7 +50,7 @@ public sealed class LaufrechnungDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         List<Absatz> absaetze =
         [
             new("Guten Tag,"),
-            new($"für die Teilnahme am {l.Bezeichnung} am {v.Datum:dd.MM.yyyy} ({v.Ort}) berechnen wir:"),
+            new($"für die Teilnahme am {l.Bezeichnung} am {v.Tag(l):dd.MM.yyyy} ({v.OrtVon(l)}) berechnen wir:"),
             new(string.Join('\n', zeilen) + (spende > 0 ? $"\nFreiwillige Spende: {Geld.Text(spende)}" : "")),
             new($"Rechnungsbetrag: {Geld.Text(summe)}", Fett: true),
             new("Umsatzsteuer wird nicht gesondert ausgewiesen."),

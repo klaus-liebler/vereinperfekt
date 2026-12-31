@@ -46,8 +46,8 @@ internal static class Stundenrechnung
         var schichten = await (from z in db.Q<Schichtzusage>()
                                join s in db.Q<Schicht>() on z.SchichtId equals s.Id
                                join v in db.Q<Veranstaltung>() on s.VeranstaltungId equals v.Id
-                               where z.BeendetDurchId == null && v.Datum >= von && v.Datum < ende
-                                     && (z.GeleisteteMinuten > 0 || (z.GeleisteteMinuten == null && s.BeendetDurchId == null && v.BeendetDurchId == null && v.Datum < heute))
+                               where z.BeendetDurchId == null && v.ErsterTag.AddDays(s.Tagversatz) >= von && v.ErsterTag.AddDays(s.Tagversatz) < ende
+                                     && (z.GeleisteteMinuten > 0 || (z.GeleisteteMinuten == null && s.BeendetDurchId == null && v.BeendetDurchId == null && v.ErsterTag.AddDays(s.Tagversatz) < heute))
                                select new { z.PersonId, z.GeleisteteMinuten }).ToListAsync(abbruch);
         var gutschriften = await db.Q<Stundengutschrift>().Where(g => g.BeendetDurchId == null && g.Datum >= von && g.Datum < ende)
             .Select(g => new { g.PersonId, g.Minuten }).ToListAsync(abbruch);

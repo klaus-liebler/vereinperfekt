@@ -35,7 +35,7 @@ internal static class Kartenbestand
         return (k, await db.Q<Veranstaltung>().SingleAsync(v => v.Id == k.VeranstaltungId, abbruch));
     }
 
-    public static DateTimeOffset Beginn(Kartenverkauf k, Veranstaltung v) => Kartenregeln.Beginn(v.Datum, k.Beginn);
+    public static DateTimeOffset Beginn(Kartenverkauf k, Veranstaltung v) => Kartenregeln.Beginn(v.Tag(k), k.Beginn);
 
     public static Task<List<Kartenpreis>> PreiseAsync(Datenbank db, Guid verkaufId, CancellationToken abbruch) =>
         db.Q<Kartenpreis>().AsNoTracking().Where(p => p.KartenverkaufId == verkaufId && p.BeendetDurchId == null).OrderBy(p => p.Id).ToListAsync(abbruch);

@@ -190,8 +190,8 @@ internal static class Einladungsziele
         {
             var (k, v) = (zeilen[p.Programmpunkt].k, zeilen[p.Programmpunkt].v);
             var lage = lagen.GetValueOrDefault(v.Id);
-            return new Einladungsziel(Zielart.Auffuehrung, k.Id, p.Einheit, gruppen.GetValueOrDefault(p.Einheit, "?"), null, k.Id, k.Titel == v.Name ? k.Titel : $"{k.Titel}, {v.Name}", v.Datum, k.Beginn ?? v.Beginn, k.Ende,
-                k.Ort ?? v.Ort, v.Barrierefreiheit, folge[k.Id].Where(f => f.EinheitId is null || f.EinheitId == p.Einheit).Select(f => f.Titel).ToList(),
+            return new Einladungsziel(Zielart.Auffuehrung, k.Id, p.Einheit, gruppen.GetValueOrDefault(p.Einheit, "?"), null, k.Id, k.Titel == v.Name ? k.Titel : $"{k.Titel}, {v.Name}", v.Tag(k), k.Beginn ?? v.Beginn, k.Ende,
+                v.OrtVon(k), v.Barrierefreiheit, folge[k.Id].Where(f => f.EinheitId is null || f.EinheitId == p.Einheit).Select(f => f.Titel).ToList(),
                 Ausfall(k.Beendet || v.Beendet, lage), $"veranstaltungen/{v.Id}", lage);
         }).ToList();
     }
@@ -222,10 +222,10 @@ internal static class Einladungsziele
         return fremd.Select(x =>
             {
                 var lage = lagen.GetValueOrDefault(x.v.Id) ?? new(Terminzusage.Zugesagt);
-                return new Einladungsziel(Zielart.Auswaertsturnier, x.a.Id, x.v.EinheitId, Gruppe(x.v.EinheitId), null, x.a.Id, x.v.Name, x.v.Datum, x.v.Beginn, null, x.v.Ort, x.v.Barrierefreiheit, [], Ausfall(x.v.Beendet, lage),
+                return new Einladungsziel(Zielart.Auswaertsturnier, x.a.Id, x.v.EinheitId, Gruppe(x.v.EinheitId), null, x.a.Id, x.v.Name, x.v.ErsterTag, x.v.Beginn, null, x.v.Ort, x.v.Barrierefreiheit, [], Ausfall(x.v.Beendet, lage),
                     $"auswaerts/{x.a.Id}", lage, x.a.Treffpunkt, x.a.Hinweis);
             })
-            .Concat(eigene.Select(x => new Einladungsziel(Zielart.EigenesTurnier, x.m.Id, x.m.EinheitId!.Value, Gruppe(x.m.EinheitId.Value), null, x.m.Id, Turniere.TurnierDienst.Turniername(x.v, x.t), x.v.Datum, x.t.Beginn, null, x.v.Ort,
+            .Concat(eigene.Select(x => new Einladungsziel(Zielart.EigenesTurnier, x.m.Id, x.m.EinheitId!.Value, Gruppe(x.m.EinheitId.Value), null, x.m.Id, Turniere.TurnierDienst.Turniername(x.v, x.t), x.v.Tag(x.t), x.t.Beginn, null, x.v.OrtVon(x.t),
                 x.v.Barrierefreiheit, [], Ausfall(x.v.Beendet, null), $"turniere/{x.t.Id}/live")))
             .Concat(liga.Select(x => new Einladungsziel(Zielart.Ligaspiel, x.s.Id, x.w.EinheitId!.Value, Gruppe(x.w.EinheitId.Value), null, x.s.Id, $"{x.s.Heim} – {x.s.Gast}", x.s.Tag!.Value, x.s.Beginn, null, "", null,
                 x.w.Bezeichnung is { Length: > 0 } b ? [b] : [], x.s.Beendet || x.w.Beendet ? "Das Spiel steht nicht mehr im Spielplan." : null, $"ergebnisse/{x.w.Id}")))

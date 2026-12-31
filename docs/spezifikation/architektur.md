@@ -305,11 +305,11 @@ Finanzen nutzen die Programmebene nicht und funktionieren für jede Art gleich.
 
 | Tabelle | Zeitlichkeit | Inhalt |
 | --- | --- | --- |
-| `Veranstaltung` | Arbeitsdaten | Einheit, Name, Ort, Tag, Beginn; beendet = abgesagt |
+| `Veranstaltung` | Arbeitsdaten | Einheit, Name, Ort, `ErsterTag`, `Tage` (1 bis 31), Beginn; `LetzterTag` rechnet die Datenbank; beendet = abgesagt |
 | `Veranstaltungsleitung` | Arbeitsdaten | zusätzlich benannte Leitung; die Leitung der Einheit, Vorstand und Geschäftsführung dürfen es ohnehin |
 | `Programmpunkt` | Arbeitsdaten | Programm ohne eigene Fachtabelle (Ehrungen, Geselliges, Konzert …); `Turnier` und `Versammlung` verweisen selbst auf die Veranstaltung |
 | `Aufgabe` | Arbeitsdaten | einzige Aufgabentabelle: hängt an höchstens einem von Veranstaltung, Programmpunkt, Turnier, Versammlung, Lauf, Sponsor, Förderantrag, Beschluss (Prüfbedingung); ohne Bezug ist es eine allgemeine Aufgabe |
-| `Schicht` | Arbeitsdaten | Zeitfenster mit Bedarf; Tag relativ zum Veranstaltungstag wie bei der Aufgabe, freie Plätze werden gerechnet |
+| `Schicht` | Arbeitsdaten | Zeitfenster mit Bedarf; `Tagversatz` wie beim Programm, dazu Aufbau und Abbau bis 30 Tage davor und danach; freie Plätze werden gerechnet |
 | `Schichtzusage` | Arbeitsdaten | eine geltende Zusage je Schicht und Person (eindeutiger Index); „sucht Ersatz“ und „erinnert“ als Verweis auf den Vorgang, bestätigte Minuten |
 | `Servicestelle`, `Speiseangebot` | Arbeitsdaten | Stand, Ruheraum oder Fundbüro vor Ort je Veranstaltung, mit Speisekarte; alles öffentlich, daher keine Personenbezüge (FA-1415, FA-1416) |
 | `Fremdwettbewerb`, `Fremdspiel`, `Einzelplatzierung` | Arbeitsdaten | Wettbewerb, den andere führen: gehört zu genau einer Mannschaft oder zu einem Auswärtsturnier; Spiele und bestätigte Plätze eigener Mitglieder (Modul 11) |
@@ -326,13 +326,26 @@ Herkunft. Vorschläge „wie im Vorjahr“ und Prüfhinweise werden daraus gerec
 Tagesordnungspunkt, eine Aufgabe oder eine Schicht verweist, steht in `DatenmodellTests` als Struktur oder als Live-Daten; eine neue Tabelle ohne diese Entscheidung lässt den Test scheitern.
 
 `VeranstaltungsDienst` entscheidet, wer leitet und wer den Rahmen sieht; `AufgabenDienst` liefert Checkliste, Aufgabenkorb und „Heute“ aus denselben Zeilen.
-Berechnet, nicht gespeichert: Datum der Frist (Veranstaltungstag plus `Fristtage`), Fortschritt, wer den Korb einer Rolle sieht, ob eine Rolle unbesetzt ist.
+Berechnet, nicht gespeichert: Datum der Frist (erster Veranstaltungstag plus `Fristtage`), Fortschritt, wer den Korb einer Rolle sieht, ob eine Rolle unbesetzt ist.
+
+**Mehrere Tage** (FA-1420): Ein Datum steht nur an der Veranstaltung. `Programmpunkt`, `Turnier`, `Lauf`, `Versammlung`, `Kartenverkauf` und `Schicht` (`ITagespunkt`) tragen `Tagversatz` (0 = erster Tag) und einen
+abweichenden Ort. Ihren Tag rechnet allein `Veranstaltung.Tag(…)`, in Abfragen `ErsterTag.AddDays(Tagversatz)`; den Ort `OrtVon(…)`. `LetzterTag` ist eine gerechnete Spalte, damit Listen ohne Kopie danach filtern.
+Prüfbedingungen sichern Dauer und Vorzeichen; dass ein Versatz innerhalb der Dauer liegt, prüft `Tagesrahmen` im Dienst, weil es zwei Tabellen betrifft. `Auswaertsteilnahme` hat keinen Versatz, sie umfasst die ganze Fahrt.
+
+| Welcher Tag zählt | Stellen |
+| --- | --- |
+| Tag des Teils | `VersammlungsDienst`, `SitzungsDienst`, `ProtokollDienst`, Beschlüsse, Ordnungen, Amtszeiten; `LaufDienst`, `LaufmeldeDienst`; `KartenDienst`, `KartenkaufDienst`, `AbendkasseDienst`, `EinlassDienst`; `TurnierDienst`, `MeldeDienst`, Startgeld, Adressen und Live, Löschfrist der Kaderdaten; Repertoire (Rechte, Musikfolge, Programmheft); Zusagen zu Aufführungen; „Heute“ je Teil; Sponsoren auf Folien; Alles-Suche |
+| Tag der Schicht | `SchichtDienst` (Erinnerung, Mindestalter, Überschneidung), Pflichtstunden, Auswertung, Löschfrist |
+| Letzter Tag oder Zeitraum | Listen, Kalender und Kalender-Abo, Absagen, `GastserviceDienst`, `FundbueroDienst`, Einladung zum Fest, Raumreservierung, Übertragen des Dienstplans, unterbesetzte Schichten, Vorabanfrage, Vergleich, Mitfahrten und Auswärtsliste, Fremdergebnisse |
+| Erster Tag | Anlegen, Verlegen, Duplizieren, Checkliste, Antwortfristen, Planung und Budget, Fahrtkosten, Sortierung |
+
+Verlegen verschiebt die einzigen festen Zeitpunkte mit: `Turnier.Meldeschluss`, `Lauf.Meldeschluss`, `Kartenverkauf.VerkaufBis` (gleiche Ortszeit, auch über die Zeitumstellung).
 
 ## Laufevents (Modul 23)
 
 | Tabelle | Zeitlichkeit | Inhalt |
 | --- | --- | --- |
-| `Lauf` | Arbeitsdaten | Programmpunkt mit Meldefenster, Ausschreibung, Barrierefreiheit, Live-Takt; Tag und Ort stehen an der Veranstaltung |
+| `Lauf` | Arbeitsdaten | Programmpunkt mit Meldefenster, Ausschreibung, Barrierefreiheit, Live-Takt; Tag als `Tagversatz`, Ort nur, wenn er vom Ort der Veranstaltung abweicht |
 | `Laufwettbewerb`, `Startpreis` | Arbeitsdaten | Nummernkreis, Jahrgänge, Höchstzahl, Wertung; Preise als Zeilen mit Stichtag, Alter und Kontingent, der günstigste passende gilt |
 | `Laufrabatt` | Arbeitsdaten | Rabattcode je Lauf in Prozent oder Euro; der `Laufstart` merkt sich nur, welcher galt |
 | `Bestellung` | Arbeitsdaten | Zahler ohne Konto, für Läufe und Karten gemeinsam; Kontakt wird nach der Frist geleert (`Aufbewahrungsart.Bestellungen`, Vorgabe 90 Tage) |

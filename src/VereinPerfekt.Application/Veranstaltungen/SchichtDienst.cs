@@ -63,7 +63,7 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
     {
         var veranstaltungId = v.Id;
         var schichten = (await db.Q<Schicht>().AsNoTracking().Where(s => s.VeranstaltungId == veranstaltungId && s.BeendetDurchId == null).ToListAsync(abbruch))
-            .Select(s => (S: s, Z: Schichtregeln.Zeitraum(s, v.Datum))).OrderBy(x => x.Z.Von).ThenBy(x => x.Z.Bis).ThenBy(x => x.S.Titel, StringComparer.CurrentCulture).ToList();
+            .Select(s => (S: s, Z: Schichtregeln.Zeitraum(s, v.ErsterTag))).OrderBy(x => x.Z.Von).ThenBy(x => x.Z.Bis).ThenBy(x => x.S.Titel, StringComparer.CurrentCulture).ToList();
         var ids = schichten.Select(x => x.S.Id).ToList();
         var zusagen = (await db.Q<Schichtzusage>().AsNoTracking().Where(z => ids.Contains(z.SchichtId) && z.BeendetDurchId == null).OrderBy(z => z.Id).ToListAsync(abbruch)).ToLookup(z => z.SchichtId);
         var vertreten = await familie.VertreteneAsync(ich, abbruch);
@@ -101,9 +101,9 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
     public async Task<NaechsteSchritte> AnlegenAsync(Guid veranstaltungId, Schichtentwurf e, CancellationToken abbruch = default)
     {
         ArgumentNullException.ThrowIfNull(e);
-        await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
+        var v = await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
         var s = new Schicht { VeranstaltungId = veranstaltungId };
-        Uebernehmen(s, e);
+        Uebernehmen(s, e, v);
         s.AngelegtVon(db.NeuerVorgang("Schicht angelegt", ausfuehrung, zeit));
         db.Add(s);
         return await FertigAsync(veranstaltungId, $"„{s.Titel}“ steht im Schichtplan.", abbruch);
@@ -130,9 +130,9 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
         foreach (var ziel in an)
         {
             var v = await veranstaltungen.ZumLeitenAsync(ziel, abbruch);
-            if (v.Datum < Heute)
+            if (v.LetzterTag < Heute)
             {
-                throw new FachlicherFehler("VORBEI", $"„{v.Name}“ am {v.Datum:dd.MM.yyyy} ist schon vorbei.");
+                throw new FachlicherFehler("VORBEI", $"„{v.Name}“ ({v.Zeitraum()}) ist schon vorbei.");
             }
 
             foreach (var s in plan.Where(s => !vorhanden.Contains((ziel, s.Titel, s.Tagversatz, s.Beginn))))
@@ -152,11 +152,11 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
     {
         ArgumentNullException.ThrowIfNull(e);
         var (s, v) = await ZumLeitenAsync(schichtId, abbruch);
-        var vorher = Schichtregeln.Zeitraum(s, v.Datum);
-        Uebernehmen(s, e);
+        var vorher = Schichtregeln.Zeitraum(s, v.ErsterTag);
+        Uebernehmen(s, e, v);
         var vorgang = db.NeuerVorgang("Schicht geändert", ausfuehrung, zeit);
         s.GeaendertVon(vorgang);
-        var neu = Schichtregeln.Zeitraum(s, v.Datum);
+        var neu = Schichtregeln.Zeitraum(s, v.ErsterTag);
         var informiert = neu == vorher ? 0 : await BenachrichtigenAsync(db, postausgang, vorgang, Heute, await HelferAsync(db, [s.Id], abbruch), v.Id, "Schicht verschoben",
             $"Die Schicht „{s.Titel}“ bei „{v.Name}“ ist jetzt {Wann(neu)}. Wenn Sie da nicht können, tragen Sie sich bitte aus.", abbruch);
         return await FertigAsync(v.Id, "Die Schicht ist geändert." + Informiert(informiert), abbruch);
@@ -167,7 +167,7 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
         var (s, v) = await ZumLeitenAsync(schichtId, abbruch);
         var vorgang = db.NeuerVorgang("Schicht gestrichen", ausfuehrung, zeit);
         s.BeendetVon(vorgang);
-        var informiert = await BenachrichtigenAsync(db, postausgang, vorgang, Heute, await HelferAsync(db, [s.Id], abbruch), v.Id, "Schicht entfällt", $"Die Schicht „{s.Titel}“ bei „{v.Name}“ ({Wann(Schichtregeln.Zeitraum(s, v.Datum))}) entfällt.", abbruch);
+        var informiert = await BenachrichtigenAsync(db, postausgang, vorgang, Heute, await HelferAsync(db, [s.Id], abbruch), v.Id, "Schicht entfällt", $"Die Schicht „{s.Titel}“ bei „{v.Name}“ ({Wann(Schichtregeln.Zeitraum(s, v.ErsterTag))}) entfällt.", abbruch);
         return await FertigAsync(v.Id, $"„{s.Titel}“ ist gestrichen." + Informiert(informiert), abbruch);
     }
 
@@ -201,7 +201,7 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
             throw new FachlicherFehler("NICHT_FUER_ANDERE", "Eintragen können Sie sich selbst und Ihre Kinder. Andere Volljährige trägt die Veranstaltungsleitung ein.", "Veranstaltungsleitung");
         }
 
-        var zeitraum = Schichtregeln.Zeitraum(s, v.Datum);
+        var zeitraum = Schichtregeln.Zeitraum(s, v.ErsterTag);
         if (v.Beendet || zeitraum.Von <= Jetzt)
         {
             throw new FachlicherFehler("SCHICHT_BEGONNEN", "Für diese Schicht kann man sich nicht mehr eintragen.");
@@ -218,12 +218,13 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
             throw new FachlicherFehler("SCHON_DABEI", "Diese Person ist schon eingetragen.");
         }
 
+        var tag = v.Tag(s);
         var andere = await (from z in db.Q<Schichtzusage>()
                             join x in db.Q<Schicht>() on z.SchichtId equals x.Id
                             join r in db.Q<Veranstaltung>() on x.VeranstaltungId equals r.Id
-                            where z.PersonId == personId && z.BeendetDurchId == null && x.BeendetDurchId == null && r.BeendetDurchId == null && r.Datum >= v.Datum.AddDays(-30) && r.Datum <= v.Datum.AddDays(30)
+                            where z.PersonId == personId && z.BeendetDurchId == null && x.BeendetDurchId == null && r.BeendetDurchId == null && r.ErsterTag.AddDays(x.Tagversatz) >= tag.AddDays(-1) && r.ErsterTag.AddDays(x.Tagversatz) <= tag.AddDays(1)
                             select new { x, r }).AsNoTracking().ToListAsync(abbruch);
-        if (andere.FirstOrDefault(a => Schichtregeln.Ueberschneidet(Schichtregeln.Zeitraum(a.x, a.r.Datum), zeitraum)) is { } doppelt)
+        if (andere.FirstOrDefault(a => Schichtregeln.Ueberschneidet(Schichtregeln.Zeitraum(a.x, a.r.ErsterTag), zeitraum)) is { } doppelt)
         {
             throw new FachlicherFehler("UEBERSCHNEIDUNG", $"Zur selben Zeit ist schon „{doppelt.x.Titel}“ bei „{doppelt.r.Name}“ zugesagt.");
         }
@@ -261,7 +262,7 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
         VorBeginn(s, v);
         var vorgang = db.NeuerVorgang("Aus Schicht ausgetragen", ausfuehrung, zeit, zugangslink: link?.Id);
         z.BeendetVon(vorgang);
-        var wann = Wann(Schichtregeln.Zeitraum(s, v.Datum));
+        var wann = Wann(Schichtregeln.Zeitraum(s, v.ErsterTag));
         if (vertreten)
         {
             var leitung = (await LeitendeAsync(v, abbruch)).Where(p => p != (link?.PersonId ?? ausfuehrung.PersonId)).ToList();
@@ -321,7 +322,7 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
         var dabei = await HelferAsync(db, (await db.Q<Schicht>().Where(s => s.VeranstaltungId == veranstaltungId && s.BeendetDurchId == null).Select(s => s.Id).ToListAsync(abbruch)), abbruch);
         var gefragt = einheitId is null ? await VorjahreshelferAsync(db, v, (await veranstaltungen.WaehlbareAsync(v, abbruch)).Select(p => p.Id).ToList(), Heute, abbruch) : (await db.Gueltig<Mitgliedschaft>(Heute).Where(m => m.EinheitId == einheitId && m.Status != Mitgliedsstatus.Ruhend).Select(m => m.PersonId).Distinct().ToListAsync(abbruch)).Except(dabei).ToList();
         var (anzahl, _) = await Familienpost.ZustellenAsync(db, postausgang, vorgang, Heute, gefragt, Link(v.Id), $"Helfer gesucht: {v.Name}",
-            $"Für „{v.Name}“ am {v.Datum:dd.MM.yyyy} fehlen noch Helferinnen und Helfer:\n\n{string.Join("\n", frei.Select(s => $"– {s.Angaben.Titel}, {Wann((s.Von, s.Bis))}: {(s.Frei > 0 ? $"{s.Frei} frei" : "Ersatz gesucht")}"))}\n\nEintragen können Sie sich in VereinPerfekt unter „Veranstaltungen“. Jede Stunde hilft.", Termine.Einladungspost.Helferanlass, abbruch, p => Linkabsatz(vorgang, v.Id, p));
+            $"Für „{v.Name}“ {v.ImSatz()} fehlen noch Helferinnen und Helfer:\n\n{string.Join("\n", frei.Select(s => $"– {s.Angaben.Titel}, {Wann((s.Von, s.Bis))}: {(s.Frei > 0 ? $"{s.Frei} frei" : "Ersatz gesucht")}"))}\n\nEintragen können Sie sich in VereinPerfekt unter „Veranstaltungen“. Jede Stunde hilft.", Termine.Einladungspost.Helferanlass, abbruch, p => Linkabsatz(vorgang, v.Id, p));
         return await FertigAsync(veranstaltungId, anzahl == 0 ? "Niemand aus dieser Gruppe ist per Mail oder Handy erreichbar." : anzahl == 1 ? "1 Person ist angefragt." : $"{anzahl} Personen sind angefragt.", abbruch);
     }
 
@@ -344,7 +345,7 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
     {
         var (z, s, v, _) = await ZusageAsync(zusageId, abbruch);
         (await veranstaltungen.LeitenAsync(v, abbruch)).Sicherstellen();
-        if (minuten is < 0 or > 1440 || Schichtregeln.Zeitraum(s, v.Datum).Von > Jetzt)
+        if (minuten is < 0 or > 1440 || Schichtregeln.Zeitraum(s, v.ErsterTag).Von > Jetzt)
         {
             throw new FachlicherFehler("ZEIT_UNGUELTIG", "Bestätigen lassen sich höchstens 24 Stunden und erst, wenn die Schicht begonnen hat.");
         }
@@ -362,13 +363,13 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
                            join s in db.Q<Schicht>() on z.SchichtId equals s.Id
                            where s.VeranstaltungId == veranstaltungId && s.BeendetDurchId == null && z.BeendetDurchId == null && z.GeleisteteMinuten == null
                            select new { z, s }).ToListAsync(abbruch);
-        offen = offen.Where(x => Schichtregeln.Zeitraum(x.s, v.Datum).Bis <= Jetzt).ToList();
+        offen = offen.Where(x => Schichtregeln.Zeitraum(x.s, v.ErsterTag).Bis <= Jetzt).ToList();
         if (offen.Count > 0)
         {
             var vorgang = db.NeuerVorgang("Einsatzzeiten wie geplant bestätigt", ausfuehrung, zeit);
             foreach (var x in offen)
             {
-                x.z.GeleisteteMinuten = Schichtregeln.Minuten(Schichtregeln.Zeitraum(x.s, v.Datum));
+                x.z.GeleisteteMinuten = Schichtregeln.Minuten(Schichtregeln.Zeitraum(x.s, v.ErsterTag));
                 x.z.GeaendertVon(vorgang);
             }
         }
@@ -387,11 +388,11 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
         }
 
         var morgen = Heute.AddDays(1);
-        var offen = (await (from z in db.Q<Schichtzusage>()
+        var offen = await (from z in db.Q<Schichtzusage>()
                             join s in db.Q<Schicht>() on z.SchichtId equals s.Id
                             join v in db.Q<Veranstaltung>() on s.VeranstaltungId equals v.Id
-                            where z.BeendetDurchId == null && z.ErinnertDurchId == null && s.BeendetDurchId == null && v.BeendetDurchId == null && v.Datum >= Heute.AddDays(-60) && v.Datum <= Heute.AddDays(60)
-                            select new { z, s, v }).ToListAsync(abbruch)).Where(x => x.v.Datum.AddDays(x.s.Tagversatz) == morgen).ToList();
+                            where z.BeendetDurchId == null && z.ErinnertDurchId == null && s.BeendetDurchId == null && v.BeendetDurchId == null && v.ErsterTag.AddDays(s.Tagversatz) == morgen
+                            select new { z, s, v }).ToListAsync(abbruch);
         if (offen.Count == 0)
         {
             return 0;
@@ -402,7 +403,7 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
         {
             var (s, v) = (g.First().s, g.First().v);
             await BenachrichtigenAsync(db, postausgang, vorgang, Heute, g.Select(x => x.z.PersonId).ToList(), v.Id, $"Morgen: {s.Titel}",
-                $"Morgen ist die Schicht „{s.Titel}“ bei „{v.Name}“: {Wann(Schichtregeln.Zeitraum(s, v.Datum))}, {s.Ort ?? v.Ort}.{(s.Bemerkung is { } b ? $" {b}" : "")}", abbruch);
+                $"Morgen ist die Schicht „{s.Titel}“ bei „{v.Name}“: {Wann(Schichtregeln.Zeitraum(s, v.ErsterTag))}, {s.Ort ?? v.Ort}.{(s.Bemerkung is { } b ? $" {b}" : "")}", abbruch);
             foreach (var x in g)
             {
                 (x.z.ErinnertDurch, x.z.ErinnertDurchId) = (vorgang, vorgang.Id);
@@ -422,11 +423,12 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
     internal static async Task<IReadOnlyList<(Veranstaltung V, int Frei)>> UnterbesetztAsync(Datenbank db, Guid person, DateOnly heute, CancellationToken abbruch)
     {
         var bis = heute.AddDays(Schichtregeln.HinweisTage);
-        var meine = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.BeendetDurchId == null && v.Datum >= heute && v.Datum <= bis
+        var meine = await db.Q<Veranstaltung>().AsNoTracking().Where(v => v.BeendetDurchId == null && v.LetzterTag >= heute && v.ErsterTag <= bis
             && (db.Q<Veranstaltungsleitung>().Any(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null)
                 ? db.Q<Veranstaltungsleitung>().Any(l => l.VeranstaltungId == v.Id && l.BeendetDurchId == null && l.PersonId == person) : v.AngelegtDurch.HandelndePersonId == person)).ToListAsync(abbruch);
         var ids = meine.Select(v => v.Id).ToList();
-        var plaetze = await db.Q<Schicht>().Where(s => ids.Contains(s.VeranstaltungId) && s.BeendetDurchId == null)
+        // Was bei einer laufenden Veranstaltung schon vorbei ist, braucht niemanden mehr
+        var plaetze = await db.Q<Schicht>().Where(s => ids.Contains(s.VeranstaltungId) && s.BeendetDurchId == null && db.Q<Veranstaltung>().Any(v => v.Id == s.VeranstaltungId && v.ErsterTag.AddDays(s.Tagversatz) >= heute))
             .Select(s => new { s.VeranstaltungId, s.Bedarf, Besetzt = db.Q<Schichtzusage>().Count(z => z.SchichtId == s.Id && z.BeendetDurchId == null) }).ToListAsync(abbruch);
         return meine.Select(v => (v, plaetze.Where(p => p.VeranstaltungId == v.Id).Sum(p => Math.Max(0, p.Bedarf - p.Besetzt)))).Where(x => x.Item2 > 0).ToList();
     }
@@ -476,9 +478,9 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
 
     private static bool AltGenug(Schicht s, DateOnly? geburt, DateTime von) => s.Mindestalter is not { } ab || (geburt is { } g && Lebensalter.Alter(g, DateOnly.FromDateTime(von)) >= ab);
 
-    private static void Uebernehmen(Schicht s, Schichtentwurf e)
+    private static void Uebernehmen(Schicht s, Schichtentwurf e, Veranstaltung v)
     {
-        if (e.Beginn == e.Ende || e.Bedarf is < 1 or > Schichtregeln.HoechstbedarfJeSchicht || Math.Abs(e.Tagversatz) > 30 || e.Mindestalter is < 0 or > 99 || (e.Qualifikation is { } q && !Enum.IsDefined(q)) || e.Ort?.Length > 200 || e.Bemerkung?.Length > 1000)
+        if (e.Beginn == e.Ende || e.Bedarf is < 1 or > Schichtregeln.HoechstbedarfJeSchicht || e.Tagversatz < -Schichtregeln.AufbauTage || e.Tagversatz >= v.Tage + Schichtregeln.AufbauTage || e.Mindestalter is < 0 or > 99 || (e.Qualifikation is { } q && !Enum.IsDefined(q)) || e.Ort?.Length > 200 || e.Bemerkung?.Length > 1000)
         {
             throw new FachlicherFehler("SCHICHT_UNVOLLSTAENDIG", $"Bitte Beginn und Ende und einen Bedarf zwischen 1 und {Schichtregeln.HoechstbedarfJeSchicht} angeben.");
         }
@@ -489,7 +491,7 @@ public sealed partial class SchichtDienst(Datenbank db, IAusfuehrung ausfuehrung
 
     private void VorBeginn(Schicht s, Veranstaltung v)
     {
-        if (Schichtregeln.Zeitraum(s, v.Datum).Von <= Jetzt)
+        if (Schichtregeln.Zeitraum(s, v.ErsterTag).Von <= Jetzt)
         {
             throw new FachlicherFehler("SCHICHT_BEGONNEN", "Die Schicht hat schon begonnen. Bitte sprechen Sie mit der Veranstaltungsleitung.");
         }

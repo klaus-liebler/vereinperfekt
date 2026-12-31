@@ -230,8 +230,8 @@ public sealed class Vereinsauswertung(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var schichten = await (from z in db.Q<Schichtzusage>()
                                join s in db.Q<Schicht>() on z.SchichtId equals s.Id
                                join v in db.Q<Veranstaltung>() on s.VeranstaltungId equals v.Id
-                               where z.BeendetDurchId == null && z.GeleisteteMinuten > 0 && v.Datum >= von && v.Datum <= bis
-                               select new { z.PersonId, v.Datum, Minuten = z.GeleisteteMinuten!.Value }).ToListAsync(abbruch);
+                               where z.BeendetDurchId == null && z.GeleisteteMinuten > 0 && v.ErsterTag.AddDays(s.Tagversatz) >= von && v.ErsterTag.AddDays(s.Tagversatz) <= bis
+                               select new { z.PersonId, Datum = v.ErsterTag.AddDays(s.Tagversatz), Minuten = z.GeleisteteMinuten!.Value }).ToListAsync(abbruch);
         var gutschriften = await db.Q<Stundengutschrift>().Where(g => g.BeendetDurchId == null && g.Datum >= von && g.Datum <= bis)
             .Select(g => new { g.PersonId, g.Datum, g.Minuten }).ToListAsync(abbruch);
         return [.. schichten.Concat(gutschriften).Select(x => new Fakt(x.PersonId.ToString("N"), x.Datum, Merkmale(kerne, x.PersonId, x.Datum), x.Minuten / 60m))];

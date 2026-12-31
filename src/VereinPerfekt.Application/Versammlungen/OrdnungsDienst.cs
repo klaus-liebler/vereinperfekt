@@ -208,9 +208,9 @@ public sealed class OrdnungsDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         return (await (from p in db.Q<Tagesordnungspunkt>()
                        join v in db.Q<Versammlung>() on p.VersammlungId equals v.Id
                        join r in db.Q<Veranstaltung>() on v.VeranstaltungId equals r.Id
-                       where p.BeendetDurchId == null && v.BeendetDurchId == null && v.EroeffnetDurchId == null && r.Datum >= Heute && p.Art == (art == Ordnungsart.Satzung ? Punktart.Satzungsaenderung : Punktart.Antrag)
-                       orderby r.Datum, p.Reihenfolge
-                       select new { p.Id, p.Titel, r.Name, r.Datum }).ToListAsync(abbruch)).Select(x => (x.Id, $"{x.Name} {x.Datum:dd.MM.yyyy}: {x.Titel}")).ToList();
+                       where p.BeendetDurchId == null && v.BeendetDurchId == null && v.EroeffnetDurchId == null && r.ErsterTag.AddDays(v.Tagversatz) >= Heute && p.Art == (art == Ordnungsart.Satzung ? Punktart.Satzungsaenderung : Punktart.Antrag)
+                       orderby r.ErsterTag.AddDays(v.Tagversatz), p.Reihenfolge
+                       select new { p.Id, p.Titel, Name = v.Bezeichnung ?? r.Name, Datum = r.ErsterTag.AddDays(v.Tagversatz) }).ToListAsync(abbruch)).Select(x => (x.Id, $"{x.Name} {x.Datum:dd.MM.yyyy}: {x.Titel}")).ToList();
     }
 
     /// <summary>Entwurf mit Änderungen als Unterlage zu einem Tagesordnungspunkt (Folgeschritt von UC-1301).</summary>

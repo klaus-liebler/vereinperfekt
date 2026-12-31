@@ -1,0 +1,28 @@
+@using VereinPerfekt.Application.Veranstaltungen
+
+@* Tag und Ort eines Teils einer mehrtägigen Veranstaltung (FA-1420). Bei einem Tag gibt es nichts zu wählen, der Ort steht bei der Veranstaltung. *@
+@if (Rahmen.Tage > 1)
+{
+    <label>Tag <select value="@Tagversatz" @onchange="e => TagversatzChanged.InvokeAsync(int.Parse((string)e.Value!, System.Globalization.CultureInfo.InvariantCulture))">@foreach (var (tag, i) in Rahmen.Alle.Select((t, i) => (t, i))) { <option value="@i">@tag.ToString("dddd, d. MMMM", Kultur)</option> }</select></label>
+}
+@if (Rahmen.Tage > 1 || OrtImmer || Ort is { Length: > 0 })
+{
+    <label>Ort, wenn nicht „@Rahmen.Ort“ <input maxlength="200" value="@Ort" @onchange="e => OrtChanged.InvokeAsync((string?)e.Value)" /></label>
+}
+
+@code {
+    private static readonly System.Globalization.CultureInfo Kultur = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter, EditorRequired] public Tagesrahmen Rahmen { get; set; } = null!;
+
+    [Parameter] public int Tagversatz { get; set; }
+
+    [Parameter] public EventCallback<int> TagversatzChanged { get; set; }
+
+    [Parameter] public string? Ort { get; set; }
+
+    [Parameter] public EventCallback<string?> OrtChanged { get; set; }
+
+    /// <summary>Auch bei eintägigen Veranstaltungen nach dem Ort fragen.</summary>
+    [Parameter] public bool OrtImmer { get; set; }
+}

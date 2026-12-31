@@ -162,7 +162,11 @@ public sealed record TurnierEntwurf(
     Guid? VeranstaltungId = null);
 
 /// <summary>Modus, Felder und Zeiten eines angelegten Turniers (FA-818).</summary>
-public sealed record Turnierplan(Regelwerk Regelwerk, bool Einzelturnier, int Gruppen, bool SpielUmPlatzDrei, int Felder, TimeOnly Beginn, int SpieldauerMinuten, int WechselzeitMinuten);
+public sealed record Turnierplan(Regelwerk Regelwerk, bool Einzelturnier, int Gruppen, bool SpielUmPlatzDrei, int Felder, TimeOnly Beginn, int SpieldauerMinuten, int WechselzeitMinuten, int Tagversatz = 0, string? Ort = null)
+{
+    /// <summary>Nur beim Lesen: woraus sich Tag und Ort wählen lassen.</summary>
+    public Veranstaltungen.Tagesrahmen? Rahmen { get; init; }
+}
 
 /// <summary>Protokollierter Losentscheid in einer Gruppe.</summary>
 public sealed record LosAnsicht(string Gruppe, int Startwert, DateTimeOffset Zeitpunkt, IReadOnlyList<string> Reihenfolge);

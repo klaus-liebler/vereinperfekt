@@ -30,6 +30,7 @@ Hat ein Eintrag nichts, was über die Zeile hinausgeht, gibt es keine Detailansi
 | Detailseite | Person, Werk (Stimmen oder Rollen, Material, Aufführungen), Umfrage, Einträge vergleichen, Raum, Gegenstand, Veranstaltung, Versammlung, Turnier (Einstellungen), Auswärtsturnier, Lauf, Sponsor, Vertrag, Förderantrag, Ordnung, Artikel, Teambestellung, Gruppe, Kartenverkauf |
 | Geplant (Modul 27) | Tabelle: Aufführungsrechte |
 | Haushalt in der Akte | Abschnitt „Haushalt“ der Person: Tabelle je Haushalt zum Stand der Akte. Dialoge: Partner/in oder Kind aufnehmen, Einzugstag berichtigen, Umzug oder Auszug (FA-236) |
+| Programm mehrtägiger Veranstaltungen | `/veranstaltungen/{id}`: je Tag eine Überschrift und eine Tabelle; bei einem Tag wie bisher eine Tabelle (FA-1420). `/veranstaltungen/neu`: Formular mit einem Abschnitt je Tag und „+ Teil“ |
 | Einladen und Zusagen | `/regeltermin/zusagen/{gruppe}`: Tabelle der Termine mit Mehrfachauswahl, bei Spielen mit Spalte Kader, darunter Besetzung je Termin (Zeilen Posten, Spalten Termine); `/regeltermin/zusagen/{gruppe}/{termin}`: Tabellen Besetzung und Antworten. Dialoge: Einladen, Aushilfe, Bedarf, Kaderzahl. Auswärtsturnier und Veranstaltung haben den Abschnitt „Zusage an den Veranstalter“ (Baustein `Terminstandanzeige`) mit den Dialogen Zusagen, Nicht teilnehmen, Frist und Text für den Veranstalter. `/antwort/{code}` ist eine Seite für Gäste |
 
 ## Bereiche des Seitenmenüs

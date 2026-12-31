@@ -47,7 +47,7 @@ public sealed class EinblendungsDienst(Datenbank db, TimeProvider zeit, Einblend
             var turniere = gezaehlt.Select(g => g.TurnierId).Distinct().ToList();
             var laufend = await (from t in db.Q<Turnier>()
                                  join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id
-                                 where turniere.Contains(t.Id) && v.Datum <= heute && v.Datum >= heute.AddDays(-1)
+                                 where turniere.Contains(t.Id) && v.ErsterTag.AddDays(t.Tagversatz) <= heute && v.ErsterTag.AddDays(t.Tagversatz) >= heute.AddDays(-1)
                                  select t.Id).ToListAsync(abbruch);
             var zaehlt = gezaehlt.Where(g => laufend.Contains(g.TurnierId)).ToList();
             if (zaehlt.Count == 0)
@@ -83,7 +83,7 @@ public sealed class EinblendungsDienst(Datenbank db, TimeProvider zeit, Einblend
         var je = await (from e in db.Q<Sponsoreinblendung>()
                         join t in db.Q<Turnier>() on e.TurnierId equals t.Id
                         join v in db.Q<Veranstaltung>() on t.VeranstaltungId equals v.Id
-                        where e.OrganisationId == organisationId && v.Datum >= ab && v.Datum < ende
+                        where e.OrganisationId == organisationId && v.ErsterTag.AddDays(t.Tagversatz) >= ab && v.ErsterTag.AddDays(t.Tagversatz) < ende
                         group e.Anzahl by e.TurnierId into g
                         select g.Sum()).ToListAsync(abbruch);
         return je.Count == 0 ? null : new(je.Sum(), je.Count);

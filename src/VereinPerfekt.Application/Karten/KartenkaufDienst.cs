@@ -67,9 +67,9 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     public async Task<IReadOnlyList<Kartenhinweis>> OffeneAsync(CancellationToken abbruch = default) =>
         (await (from k in db.Q<Kartenverkauf>()
                 join v in db.Q<Veranstaltung>() on k.VeranstaltungId equals v.Id
-                where k.BeendetDurchId == null && v.BeendetDurchId == null && v.Datum >= Heute
-                orderby v.Datum, k.Beginn
-                select new { k, v }).AsNoTracking().ToListAsync(abbruch)).Where(x => Offen(x.k, x.v).Erlaubt).Select(x => new Kartenhinweis(LiveVerteiler.Code(x.k.Id), x.k.Bezeichnung, x.v.Datum, x.k.Beginn, x.v.Ort)).ToList();
+                where k.BeendetDurchId == null && v.BeendetDurchId == null && v.ErsterTag.AddDays(k.Tagversatz) >= Heute
+                orderby v.ErsterTag.AddDays(k.Tagversatz), k.Beginn
+                select new { k, v }).AsNoTracking().ToListAsync(abbruch)).Where(x => Offen(x.k, x.v).Erlaubt).Select(x => new Kartenhinweis(LiveVerteiler.Code(x.k.Id), x.k.Bezeichnung, x.v.Tag(x.k), x.k.Beginn, x.v.OrtVon(x.k))).ToList();
 
     public async Task<Kartenangebot?> AngebotAsync(string code, CancellationToken abbruch = default)
     {
@@ -80,7 +80,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
         var (k, v) = await Kartenbestand.LadenAsync(db, id, abbruch);
         var plan = k.SaalplanId is { } p ? await SaalplanDienst.LadenAsync(db, p, abbruch) : null;
-        return new(id, k.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Datum, k.Beginn, k.Einlass, v.Ort, k.Text, v.Barrierefreiheit, Offen(k, v), plan, await BelegtAsync(db, id, abbruch),
+        return new(id, k.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Tag(k), k.Beginn, k.Einlass, v.OrtVon(k), k.Text, v.Barrierefreiheit, Offen(k, v), plan, await BelegtAsync(db, id, abbruch),
             (await KartenDienst.StandAsync(db, k, abbruch)).Frei, (await Kartenbestand.PreiseAsync(db, id, abbruch)).Where(x => x.Art != Kartenart.Freikarte).ToList(), await ZahlwegeAsync(k, v, abbruch), k.AbholungMinuten,
             (await VereinsprofilDienst.ProfilAsync(db, Heute, abbruch)).Fristen.Bestellungen);
     }
@@ -107,7 +107,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             wege.Add(Zahlweg.Online);
         }
 
-        if (v.Datum >= Heute.AddDays(Kartenregeln.UeberweisungVorherTage) && await ZahlungsDienst.KontoAsync(db, Heute, abbruch) is not null)
+        if (v.Tag(k) >= Heute.AddDays(Kartenregeln.UeberweisungVorherTage) && await ZahlungsDienst.KontoAsync(db, Heute, abbruch) is not null)
         {
             wege.Add(Zahlweg.Ueberweisung);
         }
@@ -187,7 +187,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         var (positionen, karten) = await Kartenbestand.HaltenAsync(db, vorgang, b.Id, k, wuensche, gast: true, abbruch);
-        var halt = new Kartenhalt(k, v, positionen, karten, b.Zahlweg switch { Zahlweg.Online => Heute, Zahlweg.Ueberweisung => Heute.AddDays(Kartenregeln.UeberweisungTage), _ => v.Datum },
+        var halt = new Kartenhalt(k, v, positionen, karten, b.Zahlweg switch { Zahlweg.Online => Heute, Zahlweg.Ueberweisung => Heute.AddDays(Kartenregeln.UeberweisungTage), _ => v.Tag(k) },
             Vereinszeit.Lokal(Kartenregeln.FreiAb(b.Zahlweg, vorgang.Zeitpunkt, Kartenbestand.Beginn(k, v), k.AbholungMinuten, false)));
         if (halt.Cent > 0 && !(await ZahlwegeAsync(k, v, abbruch)).Contains(b.Zahlweg))
         {
@@ -219,7 +219,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
     private static string Sind(int n) => n == 1 ? "ist" : "sind";
 
     private Task<bool> MailAsync(Vorgang vorgang, Bestellung b, Kartenverkauf k, Veranstaltung v, string betreff, string inhalt, string code, CancellationToken abbruch) =>
-        bestellungen.MailAsync(vorgang, b, k.Bezeichnung, v, betreff, $"{inhalt}\n\nBeginn: {k.Beginn:HH:mm} Uhr{(k.Einlass is { } e ? $", Einlass ab {e:HH:mm} Uhr" : "")}", ("Ihren Karten, QR-Codes und PDF", $"/karten/bestellung/{code}"),
+        bestellungen.MailAsync(vorgang, b, k.Bezeichnung, v, k, betreff, $"{inhalt}\n\nBeginn: {k.Beginn:HH:mm} Uhr{(k.Einlass is { } e ? $", Einlass ab {e:HH:mm} Uhr" : "")}", ("Ihren Karten, QR-Codes und PDF", $"/karten/bestellung/{code}"),
             "\nSie haben nichts bestellt? Dann hat jemand Ihre Adresse angegeben; unbezahlte Reservierungen verfallen von selbst.\n", Anlass, abbruch);
 
     // ---- Meine Karten ----
@@ -250,7 +250,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var geld = (await Kartenbestand.GeldAsync(db, [b.Id], abbruch)).GetValueOrDefault(b.Id);
         var eigene = (await Kartenbestand.PaareAsync(db, [b.Id], abbruch)).Select(p => p.Forderung).ToHashSet();
         var offen = gueltig.Any(x => x.Code is null);
-        return new(k.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Datum, k.Beginn, k.Einlass, v.Ort, v.Barrierefreiheit, v.Beendet, b.Zahlweg, karten,
+        return new(k.Bezeichnung, await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch), v.Tag(k), k.Beginn, k.Einlass, v.OrtVon(k), v.Barrierefreiheit, v.Beendet, b.Zahlweg, karten,
             offen ? Kartenregeln.FreiAb(b.Zahlweg, await BestelltAsync(b, abbruch), Kartenbestand.Beginn(k, v), k.AbholungMinuten, geld?.Laeuft == true) : null,
             offen ? (await zahlungen.BestellungAsync(b.Id, abbruch)).Where(f => f.Forderung.OffenCent > 0 && eigene.Contains(f.Forderung.Id)).ToList() : [], offen ? await online.ZahlartenAsync(Zahlungszweck.Ticket, abbruch) : [], geld?.Laeuft == true,
             AbbestellenDarf(gueltig, geld, k, v), geld?.GutscheinCent ?? 0, await db.Q<Domain.Shop.Artikelposten>().AnyAsync(p => p.BestellungId == b.Id, abbruch));
@@ -314,8 +314,8 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         }
 
         var verein = await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
-        var wann = $"{v.Datum.ToString("dddd, d. MMMM yyyy", Deutsch)}, {k.Beginn:HH:mm} Uhr{(k.Einlass is { } e ? $" (Einlass ab {e:HH:mm} Uhr)" : "")}";
-        return pdf.Karten([.. zeilen.Select(z => new Eintrittskarte(verein, k.Bezeichnung, wann, v.Ort, z.Platz, $"{z.Art}, {Geld.Text(z.BetragCent)}", z.Code!))]);
+        var wann = $"{v.Tag(k).ToString("dddd, d. MMMM yyyy", Deutsch)}, {k.Beginn:HH:mm} Uhr{(k.Einlass is { } e ? $" (Einlass ab {e:HH:mm} Uhr)" : "")}";
+        return pdf.Karten([.. zeilen.Select(z => new Eintrittskarte(verein, k.Bezeichnung, wann, v.OrtVon(k), z.Platz, $"{z.Art}, {Geld.Text(z.BetragCent)}", z.Code!))]);
     }
 
     // ---- Automatik ----
@@ -398,7 +398,7 @@ public sealed class KartenkaufDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
             }
 
             var spaet = db.AutomatikVorgang("Zahlung nach Ablauf der Frist", "Plätze inzwischen vergeben", zeit);
-            await bestellungen.MailAsync(spaet, b, k.Bezeichnung, v, "Ihre Zahlung kam zu spät", "Ihre Zahlung ist eingegangen, aber erst nach Ablauf der Frist. Ihre Plätze sind inzwischen vergeben. Sie bekommen Ihr Geld zurück; der Verein meldet sich.",
+            await bestellungen.MailAsync(spaet, b, k.Bezeichnung, v, k, "Ihre Zahlung kam zu spät", "Ihre Zahlung ist eingegangen, aber erst nach Ablauf der Frist. Ihre Plätze sind inzwischen vergeben. Sie bekommen Ihr Geld zurück; der Verein meldet sich.",
                 ("dem Stand Ihrer Bestellung", $"/karten/bestellung/{bestellungen.Link(b, spaet)}"), "", AnlassErstatten, abbruch);
             return true;
         }

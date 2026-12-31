@@ -15,7 +15,8 @@
         <label>Name <input @bind="name" required maxlength="120" /></label>
         @if (rahmen is not null)
         {
-            <p>Teil der Veranstaltung <a href="veranstaltungen/@rahmen.Id">@rahmen.Angaben.Name</a> am @rahmen.Angaben.Datum.ToString("dd.MM.yyyy"), @rahmen.Angaben.Ort</p>
+            <p>Teil der Veranstaltung <a href="veranstaltungen/@rahmen.Id">@rahmen.Angaben.Name</a> @Domain.Veranstaltungen.Veranstaltungstage.Satz(rahmen.Angaben.Datum, rahmen.Bis), @rahmen.Angaben.Ort</p>
+            <VereinPerfekt.Web.Components.Pages.Veranstaltungen.Tagfelder Rahmen="rahmen.Rahmen" @bind-Tagversatz="versatz" @bind-Ort="ortImRahmen" />
         }
         else
         {
@@ -85,7 +86,8 @@
     private Regelwerk regelwerk;
     private int felder = 2, gruppen = 2, spieldauer = 12, wechselzeit = 3;
     private bool platzDrei = true, einzel;
-    private int variante;
+    private int variante, versatz;
+    private string? ortImRahmen;
     private string? fehler;
     private readonly AusschreibungEingabe ausschreibung = new();
 
@@ -101,7 +103,7 @@
             try
             {
                 rahmen = await Veranstaltungen.AnsichtAsync(v);
-                (name, beginn) = (rahmen.Angaben.Name, rahmen.Angaben.Beginn ?? beginn);
+                (name, beginn) = (rahmen.Mehrtaegig ? "" : rahmen.Angaben.Name, rahmen.Angaben.Beginn ?? beginn);
             }
             catch (FachlicherFehler f)
             {
@@ -120,7 +122,7 @@
         fehler = null;
         try
         {
-            var (id, _) = await Dienst.AnlegenAsync(new TurnierEntwurf(name, einheitId, datum, beginn, ort, regelwerk, felder, spieldauer, wechselzeit, gruppen, platzDrei,
+            var (id, _) = await Dienst.AnlegenAsync(new TurnierEntwurf(name, einheitId, rahmen?.Angaben.Datum.AddDays(versatz) ?? datum, beginn, rahmen is null ? ort : ortImRahmen ?? "", regelwerk, felder, spieldauer, wechselzeit, gruppen, platzDrei,
                 Losziehung.Varianten(regelwerk)[Math.Clamp(variante, 0, Losziehung.Varianten(regelwerk).Count - 1)].Reihenfolge,
                 ausschreibung.MeldeschlussUtc, ausschreibung.Regeln, einzel, rahmen?.Id));
             Navigation.NavigateTo($"turniere/{id}");

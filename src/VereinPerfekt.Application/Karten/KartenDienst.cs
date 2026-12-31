@@ -17,7 +17,7 @@ namespace VereinPerfekt.Application.Karten;
 /// <param name="VerkaufAb">Leer = Online-Verkauf noch zu.</param>
 /// <param name="KategorieId">Buchungskategorie des Eintritts; sie bestimmt den steuerlichen Bereich.</param>
 public sealed record Verkaufsangaben(string Bezeichnung, TimeOnly Beginn, TimeOnly? Einlass, Guid? SaalplanId, int? Kontingent, DateTimeOffset? VerkaufAb, DateTimeOffset VerkaufBis, bool Reservierung, int AbholungMinuten,
-    Guid KategorieId, Guid? BarkasseId, string? Text, string? Barrierefreiheit);
+    Guid KategorieId, Guid? BarkasseId, string? Text, string? Barrierefreiheit, int Tagversatz = 0, string? Ort = null);
 
 /// <param name="PlatzgruppeId">Leer = für alle Bereiche.</param>
 public sealed record Kartenpreisangabe(Guid? PlatzgruppeId, Kartenart Art, string Name, int BetragCent);
@@ -29,7 +29,10 @@ public sealed record Verkaufsstand(int Plaetze, int Ausgestellt, int Gehalten, i
 }
 
 public sealed record Verkaufsansicht(Guid Id, Guid VeranstaltungId, string Veranstaltung, DateOnly Datum, string Ort, Verkaufsangaben Angaben, string? Saalplan, IReadOnlyList<Platzgruppe> Gruppen,
-    IReadOnlyList<Kartenpreisangabe> Preise, string Code, Verkaufsstand Stand, bool EinlassLink);
+    IReadOnlyList<Kartenpreisangabe> Preise, string Code, Verkaufsstand Stand, bool EinlassLink)
+{
+    public required Tagesrahmen Rahmen { get; init; }
+}
 
 /// <param name="FreiAb">Wann die Plätze ohne Zahlung frei werden; leer, wenn bezahlt.</param>
 /// <param name="ZuErstattenCent">Gezahlt, aber ohne gültige Karte.</param>
@@ -74,6 +77,20 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
         db.Add(k);
         await db.SaveChangesAsync(abbruch);
         return (k.Id, NaechsteSchritte.Mit($"„{k.Bezeichnung}“ ist angelegt. Jetzt kommen die Preise.", new Folgeschritt("Preise eintragen", Pfad(k.Id), true)));
+    }
+
+    /// <summary>Kostenlose Anmeldung mit begrenzten Plätzen, z. B. für eine Führung; noch zu, bis die Leitung sie öffnet (FA-1420).</summary>
+    internal async Task<Guid> AnmeldungAnlegenAsync(Guid veranstaltungId, string titel, int tagversatz, TimeOnly beginn, int plaetze, string? ort, CancellationToken abbruch)
+    {
+        var v = await veranstaltungen.ZumLeitenAsync(veranstaltungId, abbruch);
+        var kategorie = await Einnahmen().OrderBy(k => k.Sphaere).ThenBy(k => k.Name).Select(k => (Guid?)k.Id).FirstOrDefaultAsync(abbruch)
+            ?? throw new FachlicherFehler("KATEGORIE", "Für Anmeldungen fehlt eine Buchungskategorie für Eintritt.", "Kassenwart/in", new("Kategorien", "finanzen/kategorien"));
+        var id = (await AnlegenAsync(veranstaltungId, new(titel, beginn, null, null, plaetze, null, Kartenregeln.Beginn(v.ErsterTag.AddDays(tagversatz), beginn), true, 0, kategorie, null, null, null, tagversatz, ort), abbruch)).Id;
+        var preis = new Kartenpreis { KartenverkaufId = id, Art = Kartenart.Normal, Name = "Teilnahme", BetragCent = 0 };
+        preis.AngelegtVon(db.NeuerVorgang("Kartenpreise geändert", ausfuehrung, zeit));
+        db.Add(preis);
+        await db.SaveChangesAsync(abbruch);
+        return id;
     }
 
     public async Task<NaechsteSchritte> AendernAsync(Guid id, Verkaufsangaben e, CancellationToken abbruch = default)
@@ -122,7 +139,8 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
             throw new FachlicherFehler("PLAETZE", "Bitte einen Saalplan wählen oder bei freier Platzwahl die Höchstzahl der Karten angeben.");
         }
 
-        if (e.VerkaufBis > Kartenregeln.Beginn(v.Datum, e.Beginn) || e.VerkaufAb >= e.VerkaufBis)
+        (k.Tagversatz, k.Ort) = VeranstaltungsDienst.TagUndOrt(v, e.Tagversatz, e.Ort);
+        if (e.VerkaufBis > Kartenregeln.Beginn(v.Tag(k), e.Beginn) || e.VerkaufAb >= e.VerkaufBis)
         {
             throw new FachlicherFehler("VERKAUFSZEIT", "Der Online-Verkauf endet nach seinem Anfang und spätestens zum Beginn der Veranstaltung. Danach verkauft die Abendkasse.");
         }
@@ -235,9 +253,9 @@ public sealed class KartenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimePro
     {
         var (k, v) = await ZumLeitenAsync(id, abbruch);
         var plan = k.SaalplanId is { } p ? await SaalplanDienst.LadenAsync(db, p, abbruch) : null;
-        var angaben = new Verkaufsangaben(k.Bezeichnung, k.Beginn, k.Einlass, k.SaalplanId, k.Kontingent, k.VerkaufAb, k.VerkaufBis, k.Reservierung, k.AbholungMinuten, k.BuchungskategorieId, k.BarkasseId, k.Text, v.Barrierefreiheit);
-        return new(id, v.Id, v.Name, v.Datum, v.Ort, angaben, plan?.Name, plan?.Gruppen ?? [], (await Kartenbestand.PreiseAsync(db, id, abbruch)).Select(x => new Kartenpreisangabe(x.PlatzgruppeId, x.Art, x.Name, x.BetragCent)).ToList(),
-            LiveVerteiler.Code(id), await StandAsync(db, k, abbruch), await db.Q<Zugangslink>().AnyAsync(z => z.KartenverkaufId == id && z.BeendetDurchId == null, abbruch));
+        var angaben = new Verkaufsangaben(k.Bezeichnung, k.Beginn, k.Einlass, k.SaalplanId, k.Kontingent, k.VerkaufAb, k.VerkaufBis, k.Reservierung, k.AbholungMinuten, k.BuchungskategorieId, k.BarkasseId, k.Text, v.Barrierefreiheit, k.Tagversatz, k.Ort);
+        return new(id, v.Id, v.Name, v.Tag(k), v.OrtVon(k), angaben, plan?.Name, plan?.Gruppen ?? [], (await Kartenbestand.PreiseAsync(db, id, abbruch)).Select(x => new Kartenpreisangabe(x.PlatzgruppeId, x.Art, x.Name, x.BetragCent)).ToList(),
+            LiveVerteiler.Code(id), await StandAsync(db, k, abbruch), await db.Q<Zugangslink>().AnyAsync(z => z.KartenverkaufId == id && z.BeendetDurchId == null, abbruch)) { Rahmen = Tagesrahmen.Aus(v) };
     }
 
     internal static async Task<Verkaufsstand> StandAsync(Datenbank db, Kartenverkauf k, CancellationToken abbruch)

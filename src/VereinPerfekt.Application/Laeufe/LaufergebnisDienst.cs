@@ -104,8 +104,8 @@ public sealed class LaufergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <summary>Trägt geprüfte Zeilen ein. Ändert eine Zeile ein vorhandenes Ergebnis, braucht es einen Grund.</summary>
     public async Task<NaechsteSchritte> EintragenAsync(Guid laufId, string text, string? grund, CancellationToken abbruch = default)
     {
-        var (_, v) = await laeufe.ZumLeitenAsync(laufId, abbruch);
-        if (v.Datum > Heute)
+        var (l, v) = await laeufe.ZumLeitenAsync(laufId, abbruch);
+        if (v.Tag(l) > Heute)
         {
             throw new FachlicherFehler("NOCH_NICHT", "Ergebnisse gibt es ab dem Lauftag.");
         }
@@ -164,8 +164,8 @@ public sealed class LaufergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, T
     /// <summary>Alle Ergebnisse mit Namen und Plätzen, nur für die Leitung.</summary>
     public async Task<IReadOnlyList<Ranglistenzeile>> RanglisteAsync(Guid laufId, Guid wettbewerbId, CancellationToken abbruch = default)
     {
-        var (_, v) = await laeufe.ZumLeitenAsync(laufId, abbruch);
-        return await ZeilenAsync(db, await laeufe.WettbewerbAsync(laufId, wettbewerbId, abbruch), v.Datum.Year, false, abbruch);
+        var (l, v) = await laeufe.ZumLeitenAsync(laufId, abbruch);
+        return await ZeilenAsync(db, await laeufe.WettbewerbAsync(laufId, wettbewerbId, abbruch), v.Tag(l).Year, false, abbruch);
     }
 
     /// <summary>
@@ -229,14 +229,14 @@ public sealed class LaufergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, T
         }
 
         // Die eigene Urkunde nennt den Platz, auch wenn er öffentlich nicht erscheint; nur reine Kinderwettbewerbe bleiben ohne (Q-21).
-        var zeile = w.RanglisteOeffentlich ? (await ZeilenAsync(db, w, v.Datum.Year, oeffentlich, abbruch)).Find(z => z.StartId == startId) : null;
-        var zeitMs = oeffentlich && !Laufregeln.PlatzOeffentlich(w.RanglisteOeffentlich, s.Geburtsjahr, v.Datum.Year) ? null : e.ZeitMs;
+        var zeile = w.RanglisteOeffentlich ? (await ZeilenAsync(db, w, v.Tag(l).Year, oeffentlich, abbruch)).Find(z => z.StartId == startId) : null;
+        var zeitMs = oeffentlich && !Laufregeln.PlatzOeffentlich(w.RanglisteOeffentlich, s.Geburtsjahr, v.Tag(l).Year) ? null : e.ZeitMs;
         var verein = await VereinsprofilDienst.VereinsnameAsync(db, Heute, abbruch);
         return pdf.Urkunde(new(verein, "Urkunde", $"{s.Vorname} {s.Nachname}", s.Verein,
-            $"hat beim {l.Bezeichnung} am {v.Datum:dd.MM.yyyy} in „{w.Name}“ das Ziel erreicht.", zeitMs is { } ms ? Laufregeln.Zeit(ms) : "Finisher",
-            Platztext(zeile), $"{v.Ort}, {v.Datum:dd.MM.yyyy}", $"{adresse.Server}/urkunde/{e.Id:N}",
+            $"hat beim {l.Bezeichnung} am {v.Tag(l):dd.MM.yyyy} in „{w.Name}“ das Ziel erreicht.", zeitMs is { } ms ? Laufregeln.Zeit(ms) : "Finisher",
+            Platztext(zeile), $"{v.OrtVon(l)}, {v.Tag(l):dd.MM.yyyy}", $"{adresse.Server}/urkunde/{e.Id:N}",
             await db.Q<Domain.Verein.Vereinszeichen>().Where(z => z.EinheitId != null).Select(z => db.Q<Bild>().Where(b => b.Id == z.BildId).Select(b => b.Inhalt).FirstOrDefault()).FirstOrDefaultAsync(abbruch),
-            l.Urkundenunterschrift, await SponsoringDienst.BilderAsync(db, v.Datum, Domain.Sponsoring.Leistungsart.Urkunde, abbruch)));
+            l.Urkundenunterschrift, await SponsoringDienst.BilderAsync(db, v.Tag(l), Domain.Sponsoring.Leistungsart.Urkunde, abbruch)));
     }
 
     private static string? Platztext(Ranglistenzeile? z) =>
@@ -254,8 +254,8 @@ public sealed class LaufergebnisDienst(Datenbank db, IAusfuehrung ausfuehrung, T
 
         var (s, w, l, v) = await StartAsync(e.LaufstartId, abbruch);
         var gueltig = w.ErgebnisseFreigegebenDurchId is not null && !s.Beendet && (await GeltendeAsync(db, [s.Id], abbruch))[s.Id].Id == e.Id;
-        var zeile = gueltig ? (await ZeilenAsync(db, w, v.Datum.Year, true, abbruch)).Find(z => z.StartId == s.Id) : null;
-        return new(gueltig, l.Bezeichnung, v.Datum, w.Name, zeile?.Wer ?? $"Startnr. {s.Startnummer}", zeile?.Ergebnis ?? "", Platztext(zeile));
+        var zeile = gueltig ? (await ZeilenAsync(db, w, v.Tag(l).Year, true, abbruch)).Find(z => z.StartId == s.Id) : null;
+        return new(gueltig, l.Bezeichnung, v.Tag(l), w.Name, zeile?.Wer ?? $"Startnr. {s.Startnummer}", zeile?.Ergebnis ?? "", Platztext(zeile));
     }
 
     private async Task<(Laufstart Start, Laufwettbewerb Wettbewerb, Lauf Lauf, Veranstaltung Veranstaltung)> StartAsync(Guid id, CancellationToken abbruch)

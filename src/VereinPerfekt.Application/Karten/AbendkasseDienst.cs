@@ -55,7 +55,7 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
 
         var schichten = await db.Q<Schicht>().Where(s => s.VeranstaltungId == v.Id && s.BeendetDurchId == null && s.Qualifikation == Qualifikation.Kasse
                                                          && db.Q<Schichtzusage>().Any(z => z.SchichtId == s.Id && z.PersonId == ich && z.BeendetDurchId == null)).ToListAsync(abbruch);
-        return schichten.Any(s => v.Datum.AddDays(s.Tagversatz) == Heute || (s.Ende <= s.Beginn && v.Datum.AddDays(s.Tagversatz + 1) == Heute));
+        return schichten.Any(s => v.Tag(s) == Heute || (s.Ende <= s.Beginn && v.Tag(s).AddDays(1) == Heute));
     }
 
     /// <summary>Ob die angemeldete Person diese Kasse öffnen darf; für Knöpfe und Menüs.</summary>
@@ -78,7 +78,7 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         var kasse = k.BarkasseId is { } b ? await db.Q<Barkasse>().Where(x => x.Id == b && x.BeendetDurchId == null).Select(x => new { x.Id, x.Name }).FirstOrDefaultAsync(abbruch) : null;
         var heute = await KartenDienst.Zahlungen(db, id).Where(z => z.Buchungstag == Heute && (z.Art == Zahlungsart.Bar || z.Art == Zahlungsart.Karte)).GroupBy(z => z.Art).Select(g => new { g.Key, Cent = g.Sum(z => z.BetragCent) })
             .ToDictionaryAsync(g => g.Key, g => g.Cent, abbruch);
-        return new(id, k.Bezeichnung, v.Datum, k.Beginn, kasse is null ? null : (kasse.Id, kasse.Name), k.SaalplanId is { } p ? await SaalplanDienst.LadenAsync(db, p, abbruch) : null,
+        return new(id, k.Bezeichnung, v.Tag(k), k.Beginn, kasse is null ? null : (kasse.Id, kasse.Name), k.SaalplanId is { } p ? await SaalplanDienst.LadenAsync(db, p, abbruch) : null,
             await KartenkaufDienst.BelegtAsync(db, id, abbruch), await Kartenbestand.PreiseAsync(db, id, abbruch), await KartenDienst.StandAsync(db, k, abbruch),
             (await KartenDienst.BestellungenAsync(db, k, v, abbruch)).Where(z => z.OffenCent > 0).OrderBy(z => z.Name, StringComparer.CurrentCulture).ToList(),
             heute.GetValueOrDefault(Zahlungsart.Bar), heute.GetValueOrDefault(Zahlungsart.Karte));
@@ -103,7 +103,7 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         await using var transaktion = await db.Database.BeginTransactionAsync(abbruch);
         await db.SperrenAsync(Kartenbestand.Sperre(id), abbruch);
         var (k, v) = await ZurKasseAsync(id, abbruch);
-        if (v.Beendet || v.Datum < Heute)
+        if (v.Beendet || v.Tag(k) < Heute)
         {
             throw new FachlicherFehler("VORBEI", v.Beendet ? "Die Veranstaltung ist abgesagt." : "Die Veranstaltung ist vorbei.");
         }
@@ -119,7 +119,7 @@ public sealed class AbendkasseDienst(Datenbank db, IAusfuehrung ausfuehrung, Tim
         b.AngelegtVon(vorgang);
         db.Add(b);
         var (positionen, karten) = await Kartenbestand.HaltenAsync(db, vorgang, b.Id, k, e.Karten, gast: false, abbruch);
-        var (cent, _) = await BestellDienst.FordernAsync(db, vorgang, b.Id, e.Zahlart is null ? v.Datum : Heute, positionen, abbruch);
+        var (cent, _) = await BestellDienst.FordernAsync(db, vorgang, b.Id, e.Zahlart is null ? v.Tag(k) : Heute, positionen, abbruch);
         if (e.Zahlart is not null || cent == 0)
         {
             Kartenbestand.Ausstellen(vorgang, karten);

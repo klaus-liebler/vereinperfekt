@@ -21,7 +21,7 @@
                 <button type="submit" data-coreperfect-rueckfrage="Eingeladene mit Mailadresse bekommen Bescheid. Die Absage lässt sich nicht zurücknehmen." class="leise">Versammlung absagen</button>
             </form>
         </Dialogfenster>
-        <Dialogfenster Knopf="Ändern" Titel="Versammlung ändern"><Versammlungsangaben Angaben="a.Angaben" Knopf="Speichern" Speichern="e => TunAsync(() => Dienst.AendernAsync(Id, e))" /></Dialogfenster>
+        <Dialogfenster Knopf="Ändern" Titel="Versammlung ändern"><Versammlungsangaben Angaben="a.Angaben" Rahmen="a.Zeitrahmen" Knopf="Speichern" Speichern="e => TunAsync(() => Dienst.AendernAsync(Id, e))" /></Dialogfenster>
     }
     @if (a is not null && (a.Stand is Versammlungsstand.Laeuft or Versammlungsstand.Geschlossen || (a.Stand == Versammlungsstand.Eingeladen && a.Angaben.Datum == Dienst.Heute)))
     {
@@ -105,6 +105,7 @@
             <ChildContent>
                 <Datentabelle Bezeichnung="Rahmenprogramm" Zeilen="a.Rahmen" Schluessel="r => r.Id" Leer="Nichts geplant.">
                     <Spalten>
+                        @if (a.Zeitrahmen.Tage > 1) { <Spalte Titel="Tag" Wert="r => r.Tag" Context="r">@r.Tag.ToString("ddd, dd.MM.", Kultur)</Spalte> }
                         <Spalte Titel="Beginn" Wert="r => r.Beginn" Context="r">@(r.Beginn is { } b ? $"{b:HH:mm} Uhr" : "")</Spalte>
                         <Spalte Titel="Was" Wert="r => r.Titel" Haupt />
                         <Spalte Titel="Aktionen" Klasse="zeilenaktionen" Context="r">@if (a.Aendern.Erlaubt) { <button type="button" class="leise" aria-label="@($"{r.Titel} entfernen")" @onclick="() => StillAsync(() => Dienst.RahmenpunktEntfernenAsync(Id, r.Id))">Entfernen</button> }</Spalte>

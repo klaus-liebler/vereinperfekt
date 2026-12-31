@@ -75,7 +75,7 @@ public sealed class VorlagenDienst(Datenbank db, IAusfuehrung ausfuehrung, TimeP
         await SicherstellenAsync(abbruch);
         var v = await veranstaltungen.LadenAsync(veranstaltungId, abbruch);
         (await veranstaltungen.LeitenAsync(v, abbruch)).Sicherstellen();
-        var punkte = (await Aufgabenbezug.AufgabenAsync(db, veranstaltungId, abbruch)).Select(a => new Vorlagenpunkt(a.Ebene!.Value, a.Text, Aufgabenregeln.Tage(a, v.Datum), a.Rolle, a.Meldeart)).ToList();
+        var punkte = (await Aufgabenbezug.AufgabenAsync(db, veranstaltungId, abbruch)).Select(a => new Vorlagenpunkt(a.Ebene!.Value, a.Text, Aufgabenregeln.Tage(a, v.ErsterTag), a.Rolle, a.Meldeart)).ToList();
         if (punkte.Count == 0)
         {
             throw new FachlicherFehler("CHECKLISTE_LEER", "Die Checkliste ist noch leer.");

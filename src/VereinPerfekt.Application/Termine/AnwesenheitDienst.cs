@@ -469,9 +469,9 @@ public sealed class AnwesenheitDienst(Datenbank db, IAusfuehrung ausfuehrung, Ti
         var grenze = Heute.AddDays(-frist);
         var termine = db.Q<Gruppentermin>().Where(g => (g.NeuesDatum ?? g.Datum) < grenze).Select(g => g.Id);
         var anwesenheit = await db.Q<Anwesenheit>().Where(a => termine.Contains(a.GruppenterminId)).ToListAsync(abbruch);
-        var feste = db.Q<Domain.Veranstaltungen.Veranstaltung>().Where(v => v.Datum < grenze).Select(v => v.Id);
-        var punkte = db.Q<Domain.Veranstaltungen.Programmpunkt>().Where(p => feste.Contains(p.VeranstaltungId)).Select(p => p.Id);
-        var spiele = await (from m in db.Q<Domain.Turniere.Turniermannschaft>() join t in db.Q<Domain.Turniere.Turnier>() on m.TurnierId equals t.Id where feste.Contains(t.VeranstaltungId) select m.Id)
+        var feste = db.Q<Domain.Veranstaltungen.Veranstaltung>().Where(v => v.LetzterTag < grenze).Select(v => v.Id);
+        var punkte = db.Q<Domain.Veranstaltungen.Programmpunkt>().Where(p => db.Q<Domain.Veranstaltungen.Veranstaltung>().Any(v => v.Id == p.VeranstaltungId && v.ErsterTag.AddDays(p.Tagversatz) < grenze)).Select(p => p.Id);
+        var spiele = await (from m in db.Q<Domain.Turniere.Turniermannschaft>() join t in db.Q<Domain.Turniere.Turnier>() on m.TurnierId equals t.Id where db.Q<Domain.Veranstaltungen.Veranstaltung>().Any(v => v.Id == t.VeranstaltungId && v.ErsterTag.AddDays(t.Tagversatz) < grenze) select m.Id)
             .Union(db.Q<Domain.Fremdergebnisse.Fremdspiel>().Where(s => s.Tag < grenze).Select(s => s.Id)).ToListAsync(abbruch);
         var rueckmeldungen = await db.Q<Rueckmeldung>().Include(r => r.Vorgang)
             .Where(r => (r.GruppenterminId != null && termine.Contains(r.GruppenterminId.Value)) || (r.VeranstaltungId != null && feste.Contains(r.VeranstaltungId.Value))

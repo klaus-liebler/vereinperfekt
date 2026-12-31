@@ -14,7 +14,7 @@
     Beschreiben Sie kurz, was fehlt. Wir gleichen es mit den Fundsachen ab und melden uns.
     @if (veranstaltung is { } t)
     {
-        <br />@($"Veranstaltung: {t.Name} am {t.Datum:dd.MM.yyyy}")
+        <br />@($"Veranstaltung: {t.Name} {VereinPerfekt.Domain.Veranstaltungen.Veranstaltungstage.Satz(t.Datum, t.Bis)}")
     }
 </p>
 
@@ -77,9 +77,9 @@ else
         if (VeranstaltungId is { } id)
         {
             veranstaltung = await Dienst.VeranstaltungAsync(id);
-            if (veranstaltung is not null && veranstaltung.Datum <= tag)
+            if (veranstaltung is not null && veranstaltung.Bis < tag)
             {
-                tag = veranstaltung.Datum;
+                tag = veranstaltung.Bis;
             }
         }
     }

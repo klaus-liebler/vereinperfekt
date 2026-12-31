@@ -4,6 +4,7 @@
 @* Angaben eines Laufs, beim Anlegen und Ändern (UC-2301). *@
 <form class="formular" @onsubmit="AbsendenAsync" @onsubmit:preventDefault>
     <label>Name <input @bind="name" maxlength="200" placeholder="z. B. Volkslauf" required /></label>
+    <VereinPerfekt.Web.Components.Pages.Veranstaltungen.Tagfelder Rahmen="Rahmen" Tagversatz="versatz" TagversatzChanged="TagGewaehlt" @bind-Ort="ort" />
     <label>Meldeschluss (im Netz) <input type="datetime-local" @bind="schluss" required /></label>
     @if (Angaben is not null)
     {
@@ -20,27 +21,33 @@
 @code {
     [Parameter] public Laufangaben? Angaben { get; set; }
 
-    [Parameter, EditorRequired] public DateOnly Tag { get; set; }
+    [Parameter, EditorRequired] public VereinPerfekt.Application.Veranstaltungen.Tagesrahmen Rahmen { get; set; } = null!;
 
     [Parameter, EditorRequired] public Func<Laufangaben, Task> Speichern { get; set; } = null!;
 
     private string name = "", text = "", barrierefrei = "", spende = "", unterschrift = "";
+    private string? ort;
+    private int versatz;
     private DateTime? ab;
     private DateTime schluss;
     private int takt = Laufregeln.TaktVorgabe;
 
     protected override void OnInitialized()
     {
-        schluss = Tag.AddDays(-3).ToDateTime(new(20, 0));
+        schluss = Rahmen.Von.AddDays(-3).ToDateTime(new(20, 0));
         if (Angaben is { } a)
         {
             (name, text, barrierefrei, takt) = (a.Bezeichnung, a.Text, a.Barrierefreiheit ?? "", a.LiveTaktSekunden);
+            (versatz, ort) = (a.Tagversatz, a.Ort);
             (spende, unterschrift) = (a.Spendenzweck ?? "", a.Urkundenunterschrift ?? "");
             (ab, schluss) = (a.MeldungAb is { } m ? Vereinszeit.Lokal(m) : null, Vereinszeit.Lokal(a.Meldeschluss));
         }
     }
 
+    /// <summary>Der Meldeschluss wandert mit dem Lauf.</summary>
+    private void TagGewaehlt(int neu) => (schluss, versatz) = (schluss.AddDays(neu - versatz), neu);
+
     private static DateTimeOffset Utc(DateTime lokal) => new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(lokal, DateTimeKind.Unspecified), Vereinszeit.Zone), TimeSpan.Zero);
 
-    private Task AbsendenAsync() => Speichern(new(name, ab is { } x ? Utc(x) : null, Utc(schluss), text, barrierefrei, takt, spende, unterschrift));
+    private Task AbsendenAsync() => Speichern(new(name, ab is { } x ? Utc(x) : null, Utc(schluss), text, barrierefrei, takt, spende, unterschrift, versatz, ort));
 }

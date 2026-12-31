@@ -371,7 +371,7 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
         async Task<(Guid V, Guid P)> KonzertAsync(string name, int tage)
         {
             var v = (await jonas.V.AnlegenAsync(new(await EinheitAsync(db, "SC26 Greven"), name, "Halle", Heute.AddDays(Math.Max(tage, 0)), new(19, 0)), A)).Id;
-            await db.Q<Veranstaltung>().Where(x => x.Id == v).ExecuteUpdateAsync(s => s.SetProperty(x => x.Datum, Heute.AddDays(tage)), A);   // Anlegen geht nur ab heute
+            await db.Q<Veranstaltung>().Where(x => x.Id == v).ExecuteUpdateAsync(s => s.SetProperty(x => x.ErsterTag, Heute.AddDays(tage)), A);   // Anlegen geht nur ab heute
             db.ChangeTracker.Clear();
             await jonas.V.ProgrammpunktAnlegenAsync(v, new(Programmart.Konzert, name, null, null, null), A);
             return (v, (await jonas.V.AnsichtAsync(v, A)).Programm.Single().Id);
@@ -517,7 +517,7 @@ public class RepertoireTests(Testdatenbank t) : IClassFixture<Testdatenbank>
 
         // Das Stück läuft bei einer Veranstaltung mit verkauften Karten und noch einmal später
         var verkauf = await db.Q<Domain.Karten.Kartenverkauf>().AsNoTracking().FirstAsync(k => k.BeendetDurchId == null && db.Q<Domain.Karten.Karte>().Any(x => x.KartenverkaufId == k.Id && x.AusgestelltDurchId != null && x.BeendetDurchId == null), A);
-        await db.Q<Veranstaltung>().Where(v => v.Id == verkauf.VeranstaltungId).ExecuteUpdateAsync(s => s.SetProperty(v => v.Datum, Heute), A);
+        await db.Q<Veranstaltung>().Where(v => v.Id == verkauf.VeranstaltungId).ExecuteUpdateAsync(s => s.SetProperty(v => v.ErsterTag, Heute), A);
         await db.Q<Programmpunkt>().Where(p => p.VeranstaltungId == verkauf.VeranstaltungId && p.Art == Programmart.Konzert).ExecuteUpdateAsync(s => s.SetProperty(p => p.Art, Programmart.Geselliges), A);
         db.ChangeTracker.Clear();
         await jonas.V.ProgrammpunktAnlegenAsync(verkauf.VeranstaltungId, new(Programmart.Vorstellung, "Hut, Premiere", null, null, null), A);

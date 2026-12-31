@@ -203,6 +203,7 @@ else if (Ansicht is { } a && leiten is not null)
                         </label>
                         <label class="auswahl"><input type="checkbox" checked="@f.SpielUmPlatzDrei" @onchange="e => format = f with { SpielUmPlatzDrei = (bool)e.Value! }" /> Spiel um Platz 3</label>
                         <label>Felder bzw. Platten <input type="number" min="1" max="20" value="@f.Felder" @onchange="e => format = f with { Felder = int.TryParse((string?)e.Value, out var x) ? x : 0 }" /></label>
+                        @if (f.Rahmen is { } rahmen) { <VereinPerfekt.Web.Components.Pages.Veranstaltungen.Tagfelder Rahmen="rahmen" Tagversatz="f.Tagversatz" TagversatzChanged="n => format = f with { Tagversatz = n }" Ort="@f.Ort" OrtChanged="o => format = f with { Ort = o }" /> }
                         <label>Beginn <input type="time" value="@f.Beginn.ToString("HH:mm")" @onchange="e => format = f with { Beginn = TimeOnly.TryParse((string?)e.Value, out var x) ? x : f.Beginn }" /></label>
                         <label>Minuten je Spiel <input type="number" min="1" max="240" value="@f.SpieldauerMinuten" @onchange="e => format = f with { SpieldauerMinuten = int.TryParse((string?)e.Value, out var x) ? x : 0 }" /></label>
                         <label>Wechselzeit in Minuten <input type="number" min="0" max="120" value="@f.WechselzeitMinuten" @onchange="e => format = f with { WechselzeitMinuten = int.TryParse((string?)e.Value, out var x) ? x : -1 }" /></label>
